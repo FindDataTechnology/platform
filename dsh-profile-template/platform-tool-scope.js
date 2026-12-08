@@ -244,19 +244,54 @@ export const mcpScopeMode = () => {
   return v === "cell" || v === "tenant" ? v : "off";
 };
 
+const SCOPED_GUARD_LABEL = "platform.tool-scope.scoped-guard";
+
+// The shared baseline the host records in the filter doc under scope mode:
+// `scope: { mode, shared: ["<server>", …] }`. Only servers in this list may be
+// reached when a preset's closed-world face cannot be read — everything else
+// is private and is denied (fail closed, never fail open).
+function scopeSharedSet(raw) {
+  const list = raw?.scope?.shared;
+  if (!Array.isArray(list)) return null;
+  return new Set(list.filter((n) => typeof n === "string" && n));
+}
+
+// Degradation body for an unreadable face. `raw` is the parsed doc when the
+// doc itself was readable (a corrupt subsection) and null when it was not:
+//   - shared baseline known  → allow shared, deny every other MCP server
+//   - shared baseline unknown → deny every MCP call (strictest)
+// Built-ins keep working; `denyTools` still applies.
+function degradedGuardReason(raw, name) {
+  if (name && readDeniedToolNames().includes(name)) {
+    return "this tool is not available to an external-facing role";
+  }
+  const parts = mcpNameParts(name);
+  if (!parts) return undefined;
+  const shared = scopeSharedSet(raw);
+  if (shared && shared.has(parts.server)) return undefined;
+  return `MCP tool-scope face is unreadable; blocking '${name}' (closed-world fail-closed)`;
+}
+
 export function mcpToolGuardReasonFor(presetId, name) {
   // A read/parse failure in this guard must not fail open: unlike the global
   // guard (whose "no filter" is the pre-change full-surface behavior), in
   // scope mode this is the ONLY server-dimension gate, so an unreadable face
-  // denies MCP calls outright (built-ins keep working — they are not MCP).
+  // degrades to "shared baseline only" (all MCP when even that is unknown).
+  // Built-ins keep working — they are not MCP.
   let raw;
   try {
     const parsed = JSON.parse(readFileSync(FILTER_FILE, "utf8"));
     raw = parsed && typeof parsed === "object" ? parsed : null;
   } catch {
-    return mcpNameParts(name)
-      ? `MCP tool-scope face is unreadable; blocking '${name}' (closed-world fail-closed)`
-      : undefined;
+    return degradedGuardReason(null, name);
+  }
+  // A readable doc can still carry a corrupt per-preset section (truncated
+  // write, bad hand edit). Treat it like an unreadable doc: shared baseline
+  // only, never the union of every preset's private entries.
+  const section = raw?.byPreset?.[presetId];
+  const face = section?.mcpTools;
+  if (face !== undefined && !Array.isArray(face) && (typeof face !== "object" || face === null)) {
+    return degradedGuardReason(raw, name);
   }
   const filter = resolvePresetFace(raw, presetId);
   return guardReasonWith(filter, raw, name, deniedNamesFor(raw, presetId));
@@ -266,17 +301,34 @@ export function mcpToolGuardReasonFor(presetId, name) {
 // rides a WeakMap so a live `preset/select` can retarget the SAME guard (the
 // effect owns the guard; installing a second one would stack the old face's
 // denials on top of the new one). Reached from the preset bridge's setup hook
-// (and delegated children inherit the agent scope). A throwing install is
-// propagated — setup then fails the session closed rather than publishing an
-// unguarded agent.
+// (and delegated children inherit the agent scope).
+//
+// Degradation (D6): a failed install must never leave the agent unguarded. The
+// retry installs a degraded body that allows ONLY the shared baseline (denies
+// every non-shared private server; all MCP when even the shared list is
+// unreadable) and warns. If that retry also fails, the error propagates and
+// setup fails the session closed rather than publishing an unguarded agent.
 export function installMcpToolGuardFor(agentCtx, presetId) {
   scopePresetByCtx.set(agentCtx, presetId ?? null);
   const reason = (execution) =>
     mcpToolGuardReasonFor(scopePresetByCtx.get(agentCtx) ?? null, execution?.name);
-  agentCtx.effect(
-    () => agentCtx.tools.guard(reason, "platform.tool-scope.scoped-guard"),
-    "platform.tool-scope.scoped-guard",
-  );
+  try {
+    agentCtx.effect(
+      () => agentCtx.tools.guard(reason, SCOPED_GUARD_LABEL),
+      SCOPED_GUARD_LABEL,
+    );
+  } catch (err) {
+    const degraded = (execution) => degradedGuardReason(readFilterDoc(), execution?.name);
+    const note =
+      `platform.tool-scope: scoped guard install failed; degrading to deny-non-shared-private ` +
+      `(${err?.message || err})`;
+    if (typeof agentCtx.logger?.warn === "function") agentCtx.logger.warn(note);
+    else console.warn(note);
+    agentCtx.effect(
+      () => agentCtx.tools.guard(degraded, `${SCOPED_GUARD_LABEL}.degraded`),
+      `${SCOPED_GUARD_LABEL}.degraded`,
+    );
+  }
 }
 
 export function setMcpToolGuardPreset(agentCtx, presetId) {
