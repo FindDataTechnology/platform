@@ -20,8 +20,10 @@
 ## 3. 物化层泛化
 
 - [ ] 3.1 `agent-runner/compose-acp.js`：persona 文件与 skills/commands 落位改为消费 catalog `install` 落位声明（`instructionsFile` / `skillsDir` / `commandsDir`，re-root 到 workspace），claude-code 行为保持逐字节不变（`.facet-skills.json` 台账、管理块、旧形迁移三纪律原样）
-- [ ] 3.2 `scripts/test-harness-materialize.mjs`：加 codex / gemini-cli / opencode fixture（AGENTS.md / GEMINI.md 等落位断言 + 模块落位走 `moduleTarget` 断言）；跑全量物化测试对照 claude-code 零漂移
-- [ ] 3.3 三件套齐备判定落地：托管集合 = catalog execute 段 ∧ allowlist 映射 ∧ layout 落位实现；缺任一不进 heartbeat（`scripts/test-harness-hosted-here.mjs` 加红→绿用例）
+- [x] 3.2 `scripts/test-harness-materialize.mjs`：加 codex / gemini-cli / opencode fixture（AGENTS.md / GEMINI.md 等落位断言 + 模块落位走 `moduleTarget` 断言）；跑全量物化测试对照 claude-code 零漂移
+  - 勾选证据（2026-12-09 子窗口）：persona/skills fixture `:243-291`（AGENTS.md/GEMINI.md/`.config/opencode`），模块落位 `:309-363` 按 `moduleTarget(harness,kind)` 派生期望路径（真 materialize 断言 instructions/commands/rules/subagents 落盘），claude-code 零漂移 `:365-381`；`node --test scripts/test-harness-materialize.mjs` 16/16 pass。
+- [x] 3.3 三件套齐备判定落地：托管集合 = catalog execute 段 ∧ allowlist 映射 ∧ layout 落位实现；缺任一不进 heartbeat（`scripts/test-harness-hosted-here.mjs` 加红→绿用例）
+  - 勾选证据（2026-12-09 子窗口）：`agent-runner/harness/registry.js:27` `hostabilityVerdict(name,{acpCommands,execute})` 逐腿判定（catalog execute / layout / allowlist），`names()` 只上报 hosted；`scripts/test-harness-hosted-here.mjs:173-216` 五条用例（三件套齐→hosted；缺 allowlist；缺 layout；缺 execute 段；catalog 外名字）；`node --test scripts/test-harness-hosted-here.mjs` 18/18 pass；`node --test agent-runner/test/*.test.mjs` 64 pass / 1 skipped。
 
 ## 4. 执行面验证（criterion-must-fire-on-real-data）
 

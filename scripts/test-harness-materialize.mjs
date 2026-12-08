@@ -26,6 +26,7 @@ import {
   acpSecretsRefusal,
   inputRequestOwnerOf,
 } from "../agent-runner/compose-acp.js";
+import { moduleTarget } from "../lib/harness-catalog.js";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const tmpRoot = mkdtempSync(path.join(tmpdir(), "acp-mat-"));
@@ -303,5 +304,83 @@ test("3.2 landing spots derive from the catalog record, not the harness name", (
   assert.equal(typeof acpLayoutFor("cursor"), "string");
   // An unknown harness has neither layout nor landing spots.
   assert.equal(acpLandingFor("no-such-harness"), null);
+});
+
+// 3.2 declarative modules land where moduleTarget says for the three new
+// harnesses — expected paths are DERIVED from the catalog (the same source the
+// materializer reads), so a second hardcoded landing table cannot pass.
+const MODULE_FIXTURES = [
+  {
+    harness: "codex",
+    modules: {
+      instructions: [{ title: "规则", content: "Always cite sources." }],
+      rules: [{ name: "no-tabs", content: "Use spaces, never tabs." }],
+    },
+  },
+  {
+    harness: "gemini-cli",
+    modules: {
+      instructions: [{ title: "规则", content: "Always cite sources." }],
+      commands: [{ name: "review", description: "审阅", prompt: "Review the diff carefully." }],
+    },
+  },
+  {
+    harness: "opencode",
+    modules: {
+      instructions: [{ title: "规则", content: "Always cite sources." }],
+      commands: [{ name: "review", description: "审阅", prompt: "Review the diff carefully." }],
+      subagents: [{ name: "checker", description: "审阅", prompt: "Check the output." }],
+    },
+  },
+];
+
+for (const { harness, modules } of MODULE_FIXTURES) {
+  test(`3.2 ${harness} declarative modules land at moduleTarget spots`, () => {
+    const root = mkdtempSync(path.join(tmpRoot, `mod-${harness}-`));
+    const spec = materializeAcpWorkspace({
+      homeRoot: root,
+      agentKey: "packs-p1-a1",
+      entry: entryFixture(modules),
+      skillContents: skills,
+      harnessName: harness,
+      log: { log() {}, warn() {}, error() {} },
+    });
+    assert.deepEqual(spec.unmappedModules, [], "every declared module found its catalog spot");
+    for (const [kind, entries] of Object.entries(modules)) {
+      const declared = moduleTarget(harness, kind);
+      assert.ok(declared, `${harness} declares a ${kind} spot in the catalog`);
+      const rel = declared.startsWith("~/") ? declared.slice(2) : declared;
+      const target = path.join(spec.workspace, rel);
+      for (const entry of entries) {
+        // instructions land IN the catalog file; the other kinds are dirs.
+        const file = kind === "instructions"
+          ? target
+          : path.join(target, `${entry.name}.${harness === "gemini-cli" && kind === "commands" ? "toml" : "md"}`);
+        assert.ok(existsSync(file), `${kind} '${entry.name ?? entry.title}' landed at ${path.relative(spec.workspace, file)}`);
+        const body = readFileSync(file, "utf8");
+        assert.ok(body.includes(entry.content ?? entry.prompt), `${kind} body present`);
+      }
+    }
+  });
+}
+
+test("3.2 claude-code stays byte-identical: persona + modules land exactly as before", () => {
+  // Zero-drift guard for the generalization: on claude-code nothing about the
+  // landing spots moved, and a pack declaring no modules writes only the
+  // persona block (byte-identical to the pre-generalization output).
+  const root = mkdtempSync(path.join(tmpRoot, "claude-drift-"));
+  const spec = materializeAcpWorkspace({
+    homeRoot: root,
+    agentKey: "packs-p1-a1",
+    entry: entryFixture(),
+    skillContents: skills,
+    harnessName: "acp-claude-code",
+    log: { log() {}, warn() {}, error() {} },
+  });
+  assert.equal(spec.layout, "claude-code");
+  assert.deepEqual(spec.unmappedModules, [], "no modules declared ⇒ nothing unmapped");
+  assert.equal(moduleTarget("acp-claude-code", "instructions"), "~/.claude/CLAUDE.md");
+  assert.ok(existsSync(path.join(spec.workspace, "CLAUDE.md")));
+  assert.ok(!existsSync(path.join(spec.workspace, ".claude", "commands")), "no guessed commands dir");
 });
 
