@@ -29,6 +29,17 @@ export function isPersonaBackedTargetKind(kind) {
   return PERSONA_BACKED_KINDS.includes(kind);
 }
 
+// 归因候选（give-acp-members-fleet-attribution 3.x）：a2a 岗（ACP 服务化成员）
+// 也有岗位坐标——它们是真实岗位，只是不跑对话 persona。归因、自报校验与
+// fleet_post 写面都必须把它们算进来，否则 a2a 岗的 report_status 会落到
+// 「唯一在飞回合」的别家岗位上（2026-11-12 同类事故的 a2a 版本）。
+// 仅用于「谁是这一轮」这一族判断；persona 专属的分流（模型声明、编导边
+// 上下文、preset 匹配）继续问 isPersonaBackedTargetKind。
+export const ATTRIBUTABLE_TARGET_KINDS = Object.freeze(["persona", "auditor", "a2a"]);
+export function isAttributableTargetKind(kind) {
+  return ATTRIBUTABLE_TARGET_KINDS.includes(kind);
+}
+
 export function createFleetDatabase({ file } = {}) {
   const dbPath = file || path.join(storeDir("data"), "fleets.db");
 

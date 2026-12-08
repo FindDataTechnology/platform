@@ -32,8 +32,10 @@
 
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
-import { isAbsolute } from "node:path";
+import { isAbsolute, join, dirname } from "node:path";
+import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { unsupportedCapability } from "./adapter.js";
+import { normalizePermissionRequest } from "../acp-permission-policy.js";
 
 const HANDSHAKE_TIMEOUT_MS = 30_000;
 const STOP_GRACE_MS = 3_000;
@@ -228,7 +230,17 @@ export class AcpHarnessAdapter {
       const options = Array.isArray(msg.params?.options) ? msg.params.options : [];
       this.#permissionRequestSeen = true;
       const toolCall = msg.params?.toolCall ?? {};
-      const req = { name: toolCall.name, kind: toolCall.kind, title: toolCall.title };
+      // claude-code-acp 0.16.2 sends only { toolCallId, rawInput, title } here —
+      // no `name`, no `kind` (verified on runner sha-1f90c40: a public-facing
+      // `printf hi` arrived as title "`printf hi`" and the policy, which keys on
+      // name/kind, answered allow_always). Recover the structured identity from
+      // the `session/update` tool_call we already saw for this id, then from the
+      // title format. Without this the gate is present but can never fire.
+      const remembered = toolCall.toolCallId ? this.#toolMeta.get(toolCall.toolCallId) : null;
+      const req = normalizePermissionRequest(
+        { name: toolCall.name, kind: toolCall.kind, title: toolCall.title },
+        remembered ?? null,
+      );
       // Policy-driven decision: agent's own strategy, not a global env switch.
       // When no policy is injected, fall back to the legacy behavior.
       let verdict;
@@ -258,9 +270,28 @@ export class AcpHarnessAdapter {
   #onUpdate(params) {
     const sessionId = params?.sessionId;
     const update = params?.update;
+    // Remember tool-call identity: the ACP permission request for the same
+    // toolCallId often omits name/kind, but the tool_call notification carries
+    // them (kind: execute / read / edit / search).
+    if (update && (update.sessionUpdate === "tool_call" || update.sessionUpdate === "tool_call_update")) {
+      const id = update.toolCallId;
+      if (id) {
+        this.#toolMeta.set(id, {
+          name: update.name ?? this.#toolMeta.get(id)?.name ?? null,
+          kind: update.kind ?? this.#toolMeta.get(id)?.kind ?? null,
+          title: update.title ?? this.#toolMeta.get(id)?.title ?? null,
+        });
+        if (this.#toolMeta.size > 200) {
+          const oldest = this.#toolMeta.keys().next().value;
+          if (oldest !== undefined) this.#toolMeta.delete(oldest);
+        }
+      }
+    }
     const collector = sessionId ? this.#turnCollectors?.get(sessionId) : null;
     collector?.(update);
   }
+
+  #toolMeta = new Map(); // toolCallId → { name, kind, title }
 
   #turnCollectors = new Map(); // acp session id → update collector
 
@@ -295,27 +326,66 @@ export class AcpHarnessAdapter {
     } catch { /* a dead pipe surfaces on the next request */ }
   }
 
+  // Platform-owned manifest mapping our context id → the session UUID the
+  // agent issued on `session/new`. Disk-persisted so a post-restart adapter
+  // generation can resume the same agent-side session (claude-code-acp stores
+  // `<uuid>.jsonl` under `~/.claude/projects/<encoded-cwd>/`; only that UUID
+  // resolves). Read/write failures are non-blocking: a missing or unreadable
+  // store just means we start a fresh session, never a failed turn.
+  #sessionStorePath() {
+    if (!this.spawnSpec.cwd) return null;
+    return join(this.spawnSpec.cwd, ".facet-acp-sessions.json");
+  }
+
+  #readSessionStore() {
+    const p = this.#sessionStorePath();
+    if (!p) return {};
+    try {
+      if (!existsSync(p)) return {};
+      const raw = JSON.parse(readFileSync(p, "utf8"));
+      return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+    } catch {
+      return {};
+    }
+  }
+
+  #persistSession(sessionId, acpSessionId) {
+    const p = this.#sessionStorePath();
+    if (!p) return;
+    try {
+      const store = this.#readSessionStore();
+      store[sessionId] = acpSessionId;
+      mkdirSync(dirname(p), { recursive: true });
+      writeFileSync(p, JSON.stringify(store));
+    } catch (err) {
+      this.log.warn?.(`[acp] persist session id failed (non-blocking): ${err?.message || err}`);
+    }
+  }
+
   // Ensure (create or resume) the ACP session for one context id.
   async #ensureSession(sessionId) {
     const existing = this.#sessions.get(sessionId);
     if (existing) return existing;
     const cwd = this.spawnSpec.cwd;
     const mcpServers = Array.isArray(this.spawnSpec.acpMcpServers) ? this.spawnSpec.acpMcpServers : [];
-    // A context whose ACP session this runtime no longer holds is either new
-    // (fresh session) or a post-restart continuation — resume it when the
-    // agent supports resume, otherwise start fresh (never mixed histories).
-    const acpSessionId = `ctx-${String(sessionId).replace(/[^A-Za-z0-9._-]+/g, "-")}`;
-    if (this.#loadSession) {
+    // Resume only with a UUID the agent actually issued and we persisted.
+    // Synthesizing a `ctx-<context>` id matches no agent-side session file and
+    // the real agent rejects it; without a persisted id we go straight to new
+    // rather than fire a doomed resume round-trip.
+    const persistedId = this.#readSessionStore()[sessionId] ?? null;
+    if (this.#loadSession && persistedId) {
       try {
         // resume with mcpServers (resend-mcp-servers-on-acp-resume): the
         // protocol allows mcpServers on resume (zResumeSessionRequest has
         // mcpServers?), so the resumed session gets the CURRENT generation's
         // MCP rows, not the stale ones from the previous process.
-        await this.#request("session/resume", { sessionId: acpSessionId, cwd, mcpServers });
-        const rec = { acpSessionId, model: null, mcpServersSnapshot: mcpServers };
+        await this.#request("session/resume", { sessionId: persistedId, cwd, mcpServers });
+        const rec = { acpSessionId: persistedId, model: null, mcpServersSnapshot: mcpServers };
         this.#sessions.set(sessionId, rec);
         return rec;
-      } catch { /* unknown session → create below */ }
+      } catch (err) {
+        this.log.warn?.(`[acp] resume ${persistedId} failed, falling back to new: ${err?.message || err}`);
+      }
     }
     // mcpServers is an ARRAY on the ACP wire (schema.json: items → McpServer;
     // SDK 0.14+). The dsh-era object-map shape came from contract ⑬'s dsh ACP
@@ -337,7 +407,12 @@ export class AcpHarnessAdapter {
       ...(this.spawnSpec.model ? { _meta: { claudeCode: { options: { model: this.spawnSpec.model } } } } : {}),
     };
     const res = await this.#request("session/new", createParams);
-    const rec = { acpSessionId: res?.sessionId ?? acpSessionId, model: null, mcpServersSnapshot: mcpServers };
+    const syntheticFallback = `ctx-${String(sessionId).replace(/[^A-Za-z0-9._-]+/g, "-")}`;
+    const acpSessionId = res?.sessionId ?? syntheticFallback;
+    // Persist only the agent-issued UUID; never round-trip a synthetic id back
+    // through resume.
+    if (res?.sessionId) this.#persistSession(sessionId, res.sessionId);
+    const rec = { acpSessionId, model: null, mcpServersSnapshot: mcpServers };
     this.#sessions.set(sessionId, rec);
     return rec;
   }

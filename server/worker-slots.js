@@ -18,10 +18,11 @@
 import { DshBridge } from "../dsh-bridge.js";
 import * as engine from "../task-engine.js";
 import * as chatHistory from "../chat-history.js";
-import { resolveTaskConcurrency, resolveTaskWorkbench } from "./cron-runner.js";
+import { resolveTaskConcurrency, resolveTaskWorkbench, resolveTaskHarness, isHarnessHostedHere, HOSTED_HARNESS_IDS } from "./cron-runner.js";
 import { concurrencyCeiling } from "../lib/fleet-concurrency.js";
 import { collectTurn, resolveTurnBudgetMs, roundChildSessionId, fleetTagOf, parkPersonaForTurn, attributeFailureAndSalvage, shouldSalvageReport, salvageReportAfterStop, _queueWaitMs } from "./cron-runner.js";
 import { redactDetail } from "../lib/error-redaction.js";
+import { isPersonaBackedTargetKind } from "./routes/fleets-db.js";
 
 const REAP_SCAN_MS = 60_000;
 const IDLE_REAP_MS = 5 * 60_000;
@@ -254,6 +255,30 @@ export function attachWorkerPool(ctx, { spawnBridge = null, idleReapMs = IDLE_RE
     // collector already produced an outcome, and both branches must not each
     // write a row.
     const startedAt = Date.now();
+    // honor-declared-execution-harness A — worker-pool gate. `runOnWorker` is a
+    // PARALLEL execution path beside the serial `runCronJobTurn`; it never
+    // enters that wrapper or `runPersonaTurn`. The declaration gate therefore
+    // has to sit here too: a member that declares an unhosted harness must fail
+    // the round, never silently execute on dsh (live 2026-12-08: event 20269
+    // status=ok / carrier=worker while the member declared cursor).
+    if (isPersonaBackedTargetKind(task.targetType) && task.sourceTag?.fleetId) {
+      const declared = resolveTaskHarness(task);
+      if (declared && !isHarnessHostedHere(declared)) {
+        const refused = {
+          ok: false,
+          code: "harness_not_hosted_here",
+          error: `harness '${declared}' is not hosted here (hosted: ${HOSTED_HARNESS_IDS.join(", ")})`,
+          detail: { declared, hosted: HOSTED_HARNESS_IDS },
+        };
+        try {
+          ctx.recordFleetTurnEvent?.(task, refused, { startedAt, endedAt: Date.now(), model: null, ledgerTurn: null });
+        } catch (e) {
+          console.warn(`[worker-pool] harness-refused record failed for ${task.id}: ${e?.message || e}`);
+        }
+        console.warn(`[worker-pool] harness '${declared}' is not hosted here (hosted: ${HOSTED_HARNESS_IDS.join(", ")})`);
+        return refused;
+      }
+    }
     // Run ledger on the pool path (ledger E21's last gap, live 2026-11-10): the
     // serial chain opens one in runCronJobTurn, which registers the session for
     // collectTurn's trace tap and yields the turnId the row carries. The pool

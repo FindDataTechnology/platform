@@ -304,6 +304,18 @@ test("registry: the dsh entry delegates to the manager's factory (clientFactory 
   assert.equal(got.key, "k", "the factory receives the spawn arguments unchanged");
 });
 
+test("registry: an allowlisted name with no catalog execute facet is not hostable", async () => {
+  // Three-piece gate (acp-harness-execute-rollout 3.3): a command in the
+  // allowlist does NOT make a harness hostable — the heartbeat set excludes it,
+  // so the deploy gate refuses a deployment declaring it.
+  const { createHarnessRegistry } = await import("../agent-runner/harness/registry.js");
+  const reg = createHarnessRegistry({
+    acpCommands: { "acp-fake": [process.execPath, FAKE_ACP] },
+  });
+  assert.ok(!reg.names().includes("acp-fake"), "a name with no catalog execute facet must not be reported hostable");
+  assert.deepEqual(reg.names(), ["dsh"], "only genuinely hostable harnesses ride the heartbeat");
+});
+
 test("registry: an ACP entry builds the ACP adapter from the allowlisted command", async () => {
   const { createHarnessRegistry } = await import("../agent-runner/harness/registry.js");
   const reg = createHarnessRegistry({

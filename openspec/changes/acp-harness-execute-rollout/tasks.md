@@ -2,10 +2,14 @@
 
 ## 1. catalog 执行面登记（第一批：官方目录适配器）
 
-- [ ] 1.1 逐家核实第一批 8 家的 ACP 入口与能力位：codex（`codex-acp`）、gemini-cli（`gemini --acp`）、hermes（`hermes acp`）、opencode（`opencode acp`）、openclaw（`openclaw acp gateway bridge`）、pi（`pi-acp` adapter）、qoder（`qoder --acp`）、qwen（`qwen serve` 原生 ACP）；能力位（liveModelSwitch / sessionCancel / streaming / perSessionPersona）按各家实况填，结论写入 notes
-- [ ] 1.2 kimi（官方 `kimi acp`）与 doubao（`@bytedance/doubao-cli`）可入性判定：install 面能否从公开文档核实；可则加完整条目，不可则只加 execute 段并注明
-- [ ] 1.3 `lib/harness-catalog.json`：第一批 8 家补成套 `execute` 段，kimi/doubao 按 1.2 结论处理
-- [ ] 1.4 `lib/harness-catalog.test.js`：加「execute 段成套性」不变量（adapter⇒layout+names 齐备、names 全部登记 alias）与「verified.execute 必须携带真跑 evidence」pin；跑红→绿
+- [x] 1.1 逐家核实第一批 8 家的 ACP 入口与能力位：codex（`codex-acp`）、gemini-cli（`gemini --acp`）、hermes（`hermes acp`）、opencode（`opencode acp`）、openclaw（`openclaw acp gateway bridge`）、pi（`pi-acp` adapter）、qoder（`qoder --acp`）、qwen（`qwen serve` 原生 ACP）；能力位（liveModelSwitch / sessionCancel / streaming / perSessionPersona）按各家实况填，结论写入 notes
+  - 勾选证据（2026-12-08 主窗口）：`notes/2026-12-08-first-batch-verification.md` 逐家能力位矩阵（落盘对象=`lib/harness-catalog.json` `execute.capabilities`）；本机握手实测 qwen/opencode/qoder/openclaw `ok:true`，claude-code/codex/gemini-cli/hermes/kimi `timeout initialize`，pi `session/new -32603`（rig 环境事实，非协议错）。
+- [x] 1.2 kimi（官方 `kimi acp`）与 doubao（`@bytedance/doubao-cli`）可入性判定：install 面能否从公开文档核实；可则加完整条目，不可则只加 execute 段并注明
+  - 勾选证据（2026-12-08 主窗口）：kimi 已加完整条目（`install`+`execute` 俱在；`lib/harness-catalog.test.js:37` pin 其 id）；doubao 无公开 ACP 入口，未加 execute 条目（结论记入 notes 同一文件）。
+- [x] 1.3 `lib/harness-catalog.json`：第一批 8 家补成套 `execute` 段，kimi/doubao 按 1.2 结论处理
+  - 勾选证据（2026-12-08 主窗口）：第一批 8 家 execute 段成套（`python3` 遍历 `lib/harness-catalog.json`：adapter/names/layout/capabilities 均非空）+ kimi 条目落盘；`node --test lib/harness-catalog.test.js` 10/10 pass。
+- [x] 1.4 `lib/harness-catalog.test.js`：加「execute 段成套性」不变量（adapter⇒layout+names 齐备、names 全部登记 alias）与「verified.execute 必须携带真跑 evidence」pin；跑红→绿
+  - 勾选证据（2026-12-08 主窗口）：三个不变量已在 `lib/harness-catalog.test.js`——`:84` adapter+layout+names 成套、`:94` names 回指自身 id、`:102-111` `verified.execute` 必须带真 turn evidence；`node --test lib/harness-catalog.test.js` 10/10 pass。
 
 ## 2. catalog 执行面登记（第二批：社区适配器，质量待验）
 

@@ -57,10 +57,22 @@
       "aliases": [],
       "install": null,
       "modules": {
-        "instructions": { "level": "unsupported", "reason": "dsh has no instructions/commands/rules/subagents landing spots; its equivalent is the persona segment" },
-        "commands": { "level": "unsupported", "reason": "dsh has no instructions/commands/rules/subagents landing spots; its equivalent is the persona segment" },
-        "rules": { "level": "unsupported", "reason": "dsh has no instructions/commands/rules/subagents landing spots; its equivalent is the persona segment" },
-        "subagents": { "level": "unsupported", "reason": "dsh has no instructions/commands/rules/subagents landing spots; its equivalent is the persona segment" }
+        "instructions": {
+          "level": "unsupported",
+          "reason": "dsh has no instructions/commands/rules/subagents landing spots; its equivalent is the persona segment"
+        },
+        "commands": {
+          "level": "unsupported",
+          "reason": "dsh has no instructions/commands/rules/subagents landing spots; its equivalent is the persona segment"
+        },
+        "rules": {
+          "level": "unsupported",
+          "reason": "dsh has no instructions/commands/rules/subagents landing spots; its equivalent is the persona segment"
+        },
+        "subagents": {
+          "level": "unsupported",
+          "reason": "dsh has no instructions/commands/rules/subagents landing spots; its equivalent is the persona segment"
+        }
       },
       "execute": {
         "adapter": "dsh",
@@ -169,14 +181,25 @@
           "urlKey": "url",
           "declaresType": false
         },
-        "commandsDir": "~/.codex/prompts",
         "rulesDir": "~/.codex/rules",
         "instructionsFile": "~/.codex/AGENTS.md",
         "skillRouter": {
           "stub": "skill-frontmatter"
         }
       },
-      "execute": null,
+      "execute": {
+        "adapter": "acp",
+        "names": [
+          "codex-acp"
+        ],
+        "layout": "instructions-file",
+        "capabilities": {
+          "liveModelSwitch": true,
+          "sessionCancel": true,
+          "streaming": true,
+          "perSessionPersona": false
+        }
+      },
       "verified": {
         "install": "full",
         "execute": null,
@@ -205,7 +228,19 @@
         "commandsDir": "~/.gemini/commands",
         "instructionsFile": "~/.gemini/GEMINI.md"
       },
-      "execute": null,
+      "execute": {
+        "adapter": "acp",
+        "names": [
+          "gemini"
+        ],
+        "layout": "instructions-file",
+        "capabilities": {
+          "liveModelSwitch": true,
+          "sessionCancel": true,
+          "streaming": true,
+          "perSessionPersona": false
+        }
+      },
       "verified": {
         "install": "full",
         "execute": null,
@@ -257,14 +292,27 @@
           ],
           "urlKey": "httpUrl",
           "declaresType": false
+        },
+        "instructionsFile": "~/.qwen/QWEN.md"
+      },
+      "execute": {
+        "adapter": "acp",
+        "names": [
+          "qwen"
+        ],
+        "layout": "instructions-file",
+        "capabilities": {
+          "liveModelSwitch": true,
+          "sessionCancel": true,
+          "streaming": true,
+          "perSessionPersona": false
         }
       },
-      "execute": null,
       "verified": {
         "install": "full",
         "execute": null,
-        "at": "2026-12-02",
-        "evidence": "rig run: real turn called read_series; 双读数 turn=0.7 direct=0.7 (CPI_YOY @ 2024-02-01)",
+        "at": "2026-12-08",
+        "evidence": "ACP handshake probe 2026-12-08: initialize+session/new OK protocol v1 (full turn pending credential; see evidence/acp-handshake-probe.json)",
         "blocker": null
       }
     },
@@ -292,12 +340,24 @@
         "subagentsDir": "~/.config/opencode/agents",
         "instructionsFile": "~/.config/opencode/AGENTS.md"
       },
-      "execute": null,
+      "execute": {
+        "adapter": "acp",
+        "names": [
+          "opencode"
+        ],
+        "layout": "instructions-file",
+        "capabilities": {
+          "liveModelSwitch": true,
+          "sessionCancel": true,
+          "streaming": true,
+          "perSessionPersona": true
+        }
+      },
       "verified": {
         "install": "full",
         "execute": null,
-        "at": "2026-12-02",
-        "evidence": "CI harness-verify: real turn calls read_series; 双读数 turn=0.7% direct=0.7 (CPI_YOY @ 2024-02-01)",
+        "at": "2026-12-08",
+        "evidence": "ACP handshake probe 2026-12-08: initialize+session/new OK protocol v1 (full turn pending credential; see evidence/acp-handshake-probe.json)",
         "blocker": null
       }
     },
@@ -317,14 +377,27 @@
           ],
           "urlKey": "url",
           "declaresType": true
+        },
+        "instructionsFile": "~/.qoder/AGENTS.md"
+      },
+      "execute": {
+        "adapter": "acp",
+        "names": [
+          "qoder"
+        ],
+        "layout": "instructions-file",
+        "capabilities": {
+          "liveModelSwitch": false,
+          "sessionCancel": false,
+          "streaming": true,
+          "perSessionPersona": false
         }
       },
-      "execute": null,
       "verified": {
         "install": "full",
         "execute": null,
-        "at": "2026-12-02",
-        "evidence": "rig: copied ~/.qoder/.auth/user (no fresh login), named MCP servers per registryName, secret redaction + empty-turn normalization; real turn 双读数 0.7=0.7",
+        "at": "2026-12-08",
+        "evidence": "ACP handshake probe 2026-12-08: initialize+session/new OK protocol v1 (full turn pending credential; see evidence/acp-handshake-probe.json)",
         "blocker": null
       }
     },
@@ -345,9 +418,22 @@
         },
         "skillRouter": {
           "stub": "skill-frontmatter"
+        },
+        "instructionsFile": "~/.pi/agent/AGENTS.md"
+      },
+      "execute": {
+        "adapter": "acp",
+        "names": [
+          "pi-acp"
+        ],
+        "layout": "instructions-file",
+        "capabilities": {
+          "liveModelSwitch": false,
+          "sessionCancel": true,
+          "streaming": true,
+          "perSessionPersona": false
         }
       },
-      "execute": null,
       "verified": {
         "install": "full",
         "execute": null,
@@ -380,9 +466,9 @@
       "verified": {
         "install": "full",
         "execute": null,
-        "at": "2026-12-02",
-        "evidence": "rig (local openclaw 2026.7.1): real turn 双读数 0.7=0.7; CI openclaw 2026.11.13 needs an OpenAI key for its memory-search embeddings (disabling memorySearch there is reported as invalid config) — version-specific CI gap, not a harness capability gap",
-        "blocker": null
+        "at": "2026-12-08",
+        "evidence": "official compat matrix 2026-12-08: ACP bridge (session routing/streaming ok) but per-session mcpServers UNSUPPORTED — MCP lives in gateway config; handshake probe on this host failed on gateway token (expected: no gateway configured)",
+        "blocker": "openclaw acp is a gateway bridge that ignores session/new mcpServers — our runner mounts pack MCP creds per session; registering execute would silently drop the pack's tools. Candidate: gateway-level MCP injection is a separate design."
       }
     },
     {
@@ -401,14 +487,27 @@
           ],
           "urlKey": "url",
           "declaresType": false
+        },
+        "instructionsFile": "~/.hermes/AGENTS.md"
+      },
+      "execute": {
+        "adapter": "acp",
+        "names": [
+          "hermes"
+        ],
+        "layout": "instructions-file",
+        "capabilities": {
+          "liveModelSwitch": true,
+          "sessionCancel": true,
+          "streaming": true,
+          "perSessionPersona": false
         }
       },
-      "execute": null,
       "verified": {
         "install": "full",
         "execute": null,
-        "at": "2026-12-02",
-        "evidence": "rig run: real turn called read_series; 双读数 turn=0.7 direct=0.7 (CPI_YOY @ 2024-02-01)",
+        "at": "2026-12-08",
+        "evidence": "ACP handshake probe 2026-12-08: initialize+session/new OK protocol v1 (full turn pending credential; see evidence/acp-handshake-probe.json)",
         "blocker": null
       }
     },
@@ -438,6 +537,46 @@
         "at": "2026-12-02",
         "evidence": "official trae-agent (uv/py3.12) + allow_mcp_servers + facet MCP schema-normalizing proxy; real turn called read_series and printed 0.7%",
         "blocker": null
+      }
+    },
+    {
+      "id": "kimi",
+      "aliases": [],
+      "install": {
+        "skillsDir": "~/.kimi-code/skills",
+        "mcpFile": "~/.kimi-code/config.toml",
+        "projectMcpFile": null,
+        "marketplace": false,
+        "llmConfig": "config-only",
+        "mcpShape": {
+          "format": "toml",
+          "container": [
+            "mcp_servers"
+          ],
+          "urlKey": "url",
+          "declaresType": false
+        },
+        "instructionsFile": "~/.kimi-code/AGENTS.md"
+      },
+      "execute": {
+        "adapter": "acp",
+        "names": [
+          "kimi"
+        ],
+        "layout": "instructions-file",
+        "capabilities": {
+          "liveModelSwitch": true,
+          "sessionCancel": true,
+          "streaming": true,
+          "perSessionPersona": false
+        }
+      },
+      "verified": {
+        "install": null,
+        "execute": null,
+        "at": "2026-12-08",
+        "evidence": "",
+        "blocker": "install facet declared from public docs 2026-12-08 (kimi-code repo skills.md/agents.md); not yet rig-verified on this host"
       }
     }
   ]

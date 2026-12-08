@@ -31,6 +31,7 @@ import {
   FLEET_STATES,
   MEMBER_TARGET_KINDS,
   isPersonaBackedTargetKind,
+  isAttributableTargetKind,
   LOCKED_BY_DEFAULT_CATEGORIES,
   REVOKE_WINDOW_MIN,
   REVOKE_WINDOW_MAX,
@@ -57,32 +58,61 @@ import { validateRule } from "../../lib/precedent-candidate.js";
 import { agentMayHandle, NON_DOWNGRADABLE } from "../../lib/personal-mandate.js";
 import { setAgentFleetPost } from "../../lib/agent-serving.js";
 
+// Registry path of a member's deployed agent (give-acp-members-fleet-attribution
+// 1.1, live 2026-12-08). `member.targetId` names a chat-agent entry; the
+// registry row lives at the deployment's serving face `/packs/<packId>/<agentId>`.
+// Writing coordinates onto the catalog id 404s at the registry, so the write only
+// ever appeared to run. resolveTarget already derives the serving path for the
+// summon face — reuse that one answer instead of a second parser.
+export function memberAgentPath(member) {
+  const id = String(member?.targetId ?? "");
+  if (id.startsWith("/")) return id;
+  try {
+    return resolveTarget(member)?.servingPath ?? null;
+  } catch {
+    return null;
+  }
+}
+
 // Write fleet attribution coordinates to an agent's registry metadata
 // (give-acp-members-fleet-attribution 1.1). Fire-and-forget: a registry write
 // failure must not block fleet operations — degrade open like the plugin landing.
+// Logged, never silent: "degrade open" hides the write, so the reason must
+// survive in the platform log (a swallowed 500 is how fleet_post stayed null).
 async function writeMemberFleetPost(fleet, member) {
-  if (!member || !isPersonaBackedTargetKind(member.targetKind)) return;
+  if (!member || !isAttributableTargetKind(member.targetKind)) return;
   const registryUrl = String(process.env.AGENT_SERVING_REGISTRY_URL || process.env.REGISTRY_URL || "").replace(/\/+$/, "");
   const token = String(process.env.AGENT_SERVING_REGISTRY_TOKEN || "");
   if (!registryUrl || !token) return;
+  const agentPath = memberAgentPath(member);
+  if (!agentPath) {
+    console.warn(`[fleets] fleet_post skipped for member ${member.id}: no serving path for target '${member.targetId}'`);
+    return;
+  }
   const persona = member.targetId;
   try {
     await setAgentFleetPost({
       registryUrl, token,
-      agentPath: member.targetId,
+      agentPath,
       fleetPost: { fleetId: fleet.id, memberId: member.id, persona },
     });
-  } catch { /* degrade open — fleet action must not fail on registry hiccup */ }
+  } catch (err) {
+    console.warn(`[fleets] fleet_post write failed for ${agentPath}: ${err?.message || err}`);
+  }
 }
 
 async function clearMemberFleetPost(member) {
-  if (!member || !isPersonaBackedTargetKind(member.targetKind)) return;
+  if (!member || !isAttributableTargetKind(member.targetKind)) return;
   const registryUrl = String(process.env.AGENT_SERVING_REGISTRY_URL || process.env.REGISTRY_URL || "").replace(/\/+$/, "");
   const token = String(process.env.AGENT_SERVING_REGISTRY_TOKEN || "");
   if (!registryUrl || !token) return;
+  const agentPath = memberAgentPath(member);
+  if (!agentPath) return;
   try {
-    await setAgentFleetPost({ registryUrl, token, agentPath: member.targetId, fleetPost: null });
-  } catch { /* degrade open */ }
+    await setAgentFleetPost({ registryUrl, token, agentPath, fleetPost: null });
+  } catch (err) {
+    console.warn(`[fleets] fleet_post clear failed for ${agentPath}: ${err?.message || err}`);
+  }
 }
 
 // Team plugin landing (add-fleet-plugin-declaration 2.1). Called after a team is
@@ -803,6 +833,19 @@ function repairsFor(db, fleetId, members, { windowMs = 24 * 3600_000, now = Date
   return updates.length ? { ok: true, updates } : null;
 }
 
+// Whose inventory does the owner overview present? (surface-facet-org-in-owner-
+// overview 4.3.) A hosted cell is single-owner: the cell is the tenant, and the
+// gateway/admin callers that sample or probe it authenticate with their own
+// mailbox. Reading the supply-domain org (and the cell DB) for that caller
+// returned THEIR personal teams — measured 2026-12-08: an operator identity read
+// facet as themselves and the board froze at their 4 teams while the tenant had
+// 88 cell fleets + 5 org teams. The tenant is the inventory owner; self-hosted
+// (no cellUserEmail) keeps the caller's identity.
+export function ownerInventoryEmail(ctx, user) {
+  const cellOwner = String(ctx?.cellUserEmail || "").trim();
+  return cellOwner || String(user?.email || "").trim();
+}
+
 // Two-domain owner inventory (unified-owner-inventory / surface-facet-org-in-owner-
 // overview 2.1): the overview lists the union of this cell's fleets and the supply
 // domain's self-held teams. Same-source rows (owner + source pack) merge into one;
@@ -913,7 +956,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
   // name any owner, so it is narrowed to an explicit verb allowlist AND the
   // caller must state the owner (x-facet-owner); requireOwnedFleet then still
   // enforces fleet.ownerEmail === that owner. Nothing wider than answer /
-  // start / pause / archive — no execute-now, no dispatch, no member edits.
+  // start / pause / archive / dissolve — no execute-now, no dispatch, no member edits.
   const SERVICE_WRITE_MATCHERS = [
     (req) => req.method === "POST" && /^\/[^/]+\/decisions\/[^/]+\/(approve|reject|reopen|amend)$/.test(req.path),
     (req) => req.method === "POST" && /^\/[^/]+\/start$/.test(req.path),
@@ -922,6 +965,11 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       /^\/[^/]+$/.test(req.path) &&
       ["active", "paused", "archived"].includes(req.body?.state) &&
       Object.keys(req.body ?? {}).every((k) => k === "state"),
+    // Linked-fleet deletion reaches the run domain over the same service channel
+    // (propagate-linked-fleet-deletion 4.3): the facet's DELETE /:id must resolve
+    // the owner like the other controlled writes. Owner match is still enforced
+    // by requireOwnedFleet; member/credential subroutes are NOT admitted here.
+    (req) => req.method === "DELETE" && /^\/[^/]+$/.test(req.path),
   ];
   const serviceOwnerFor = (req) => {
     if (req.__facetServiceOwner !== undefined) return req.__facetServiceOwner;
@@ -1208,7 +1256,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         // not collide with its live post and wedge report/escalate with 409s.
         if (f.state === "archived") continue;
         for (const m of db.listMembers(f.id)) {
-          if (isPersonaBackedTargetKind(m.targetKind)) personaMembers.push(m);
+          if (isAttributableTargetKind(m.targetKind)) personaMembers.push(m);
         }
       }
       const attribution = resolveAttribution({
@@ -1834,7 +1882,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       for (const f of db.listFleets()) {
         if (f.state === "archived") continue;
         for (const m of db.listMembers(f.id)) {
-          if (isPersonaBackedTargetKind(m.targetKind)) personaMembers.push(m);
+          if (isAttributableTargetKind(m.targetKind)) personaMembers.push(m);
         }
       }
       const attribution = resolveAttribution({
@@ -2001,10 +2049,13 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         return res.status(403).json({ error: "Admin group or cell ownership required" });
       }
       const db = getFleetDatabase();
+      // Both reads below answer for ONE owner (see ownerInventoryEmail): the
+      // tenant of this cell, not whichever operator identity the gateway used.
+      const inventoryOwner = ownerInventoryEmail(ctx, user);
       // Supply domain (unified-owner-inventory): a self-held org team that was
       // never cast into this cell still belongs to the owner's inventory. Never
       // let this read fail the whole overview — it degrades to a named source.
-      const facetOrg = await fetchCachedFacetOrg(user.email);
+      const facetOrg = await fetchCachedFacetOrg(inventoryOwner);
       const clip = (s, n) =>
         typeof s === "string" ? (s.length > n ? s.slice(0, Math.max(0, n - 1)) + "…" : s) : (s ?? null);
       // One catalog merge + one job list for the whole projection: this route
@@ -2014,7 +2065,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       const jobs = cron.listJobs();
       const model = modelCtx();
       const fleets = db
-        .listFleets({ ownerEmail: user.email });
+        .listFleets({ ownerEmail: inventoryOwner });
       // The projection walks every member of every fleet; keep the sampled
       // ceiling but say so out loud (fix-fleets-overview-truncation). A silent
       // slice(0,50) made 51..N invisible to the anomaly judge while the header
@@ -2150,6 +2201,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         truncated: cellTruncated,
         fleets: merged.fleets,
         sources: merged.sources,
+        owner: inventoryOwner,
       });
     } catch (err) {
       console.error("[fleets] overview error:", err.message);
@@ -3070,7 +3122,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         // not collide with its live post and wedge report/escalate with 409s.
         if (f.state === "archived") continue;
         for (const m of db.listMembers(f.id)) {
-          if (isPersonaBackedTargetKind(m.targetKind)) personaMembers.push(m);
+          if (isAttributableTargetKind(m.targetKind)) personaMembers.push(m);
         }
       }
       const attribution = resolveAttribution({
@@ -3307,7 +3359,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       for (const f of db.listFleets()) {
         if (f.state === "archived") continue;
         for (const m of db.listMembers(f.id)) {
-          if (isPersonaBackedTargetKind(m.targetKind)) personaMembers.push(m);
+          if (isAttributableTargetKind(m.targetKind)) personaMembers.push(m);
         }
       }
       const attribution = resolveAttribution({
@@ -3388,7 +3440,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       for (const f of db.listFleets()) {
         if (f.state === "archived") continue;
         for (const m of db.listMembers(f.id)) {
-          if (isPersonaBackedTargetKind(m.targetKind)) personaMembers.push(m);
+          if (isAttributableTargetKind(m.targetKind)) personaMembers.push(m);
         }
       }
       const attribution = resolveAttribution({
@@ -3485,7 +3537,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       for (const f of db.listFleets()) {
         if (f.state === "archived") continue;
         for (const m of db.listMembers(f.id)) {
-          if (isPersonaBackedTargetKind(m.targetKind)) personaMembers.push(m);
+          if (isAttributableTargetKind(m.targetKind)) personaMembers.push(m);
         }
       }
       const attribution = resolveAttribution({
@@ -3672,7 +3724,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       for (const f of db.listFleets()) {
         if (f.state === "archived") continue;
         for (const m of db.listMembers(f.id)) {
-          if (isPersonaBackedTargetKind(m.targetKind)) personaMembers.push(m);
+          if (isAttributableTargetKind(m.targetKind)) personaMembers.push(m);
         }
       }
       const attribution = resolveAttribution({
@@ -5576,7 +5628,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       // fleet_post 清空，新 target 的写入。旧成员若不再属于任何舰队则清空。
       {
         const oldTargetId = member.targetId;
-        if (oldTargetId && oldTargetId !== targetId && isPersonaBackedTargetKind(member.targetKind)) {
+        if (oldTargetId && oldTargetId !== targetId && isAttributableTargetKind(member.targetKind)) {
           clearMemberFleetPost({ ...member, targetId: oldTargetId });
         }
         writeMemberFleetPost(fleet, updated);

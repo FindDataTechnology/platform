@@ -435,7 +435,38 @@ export async function overlayRunBlocks({ view, fleet, runClient }) {  // Share s
       if (RUN_OWNED_BLOCKS.has(b.block) && runById.has(b.block)) return { ...runById.get(b.block), authority: "run-domain" };
       if (MERGED_BLOCKS.has(b.block)) {
         const runTeam = runById.get(b.block);
-        return runTeam?.state === "ready" ? { ...mergeTeamBlock({ localTeam: b, runTeam }), authority: "local" } : b;
+        if (runTeam?.state === "ready") {
+          return { ...mergeTeamBlock({ localTeam: b, runTeam }), authority: "local" };
+        }
+        // res.ok but the run team block is missing or not ready: the linked
+        // post's role state still cannot be read (expose-role-state-to-facet
+        // 4.3). Mark every local member role-unreadable instead of passing the
+        // local row through — the frontend gate `roleReadable === undefined`
+        // would otherwise render "no role was established" rather than
+        // "role unreadable".
+        //
+        // merge-member-status-into-linked-console 5.4: the same fact applies to
+        // the runtime status. A linked post's status is a run-domain fact; when
+        // the run team block is absent we cannot read it, so the local
+        // "no_executor_attached" must not pass for a run answer — it reads as
+        // "nothing is assigned" instead of "runtime unreadable"
+        // (2026-12-08 prod: flt_mxd51qu9fbqroh, linked + run team gone, five
+        // posts showed no_executor while the run domain was unreadable).
+        if (b.state === "ready") {
+          const reason = runTeam?.absentReason ? `run_team_${runTeam.absentReason}` : "run_team_unreadable";
+          const linked = Boolean(fleet.sourcePackId);
+          const members = (b.data?.members ?? []).map((m) => ({
+            ...m,
+            ...(linked ? { status: "run_unreadable", statusReason: reason } : {}),
+            roleState: null,
+            roleReadable: false,
+            roleUnreadableReason: reason,
+          }));
+          const statusCounts = {};
+          for (const m of members) statusCounts[m.status] = (statusCounts[m.status] ?? 0) + 1;
+          return { ...b, data: { ...b.data, members, statusCounts } };
+        }
+        return b;
       }
       return b;
     });

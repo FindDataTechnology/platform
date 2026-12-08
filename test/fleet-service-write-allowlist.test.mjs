@@ -9,6 +9,7 @@ import path from "node:path";
 import express from "express";
 import { createFleetDatabase, setFleetDatabase } from "../server/routes/fleets-db.js";
 import { createFleetRoutes } from "../server/routes/fleets.js";
+import { AUTH_EXEMPT_SERVICE } from "../server/auth.js";
 
 const TOKEN = "facet-service-token";
 
@@ -35,6 +36,16 @@ function setup() {
               ...extraHeaders,
             },
             body: JSON.stringify(body),
+          }).then(async (r) => ({ status: r.status, body: await r.json().catch(() => null) })),
+        del: (id, owner = "owner@x", extraHeaders = {}) =>
+          fetch(`${base}/api/fleets/${id}`, {
+            method: "DELETE",
+            headers: {
+              "content-type": "application/json",
+              "x-facet-token": TOKEN,
+              "x-facet-owner": owner,
+              ...extraHeaders,
+            },
           }).then(async (r) => ({ status: r.status, body: await r.json().catch(() => null) })),
         close: () => new Promise((r) => server.close(r)),
       });
@@ -73,4 +84,46 @@ test("write stays narrowed: a state write carrying an extra key is refused", asy
   } finally {
     await h.close();
   }
+});
+
+test("service channel admits fleet DELETE (linked-fleet deletion propagation 4.3)", async () => {
+  const h = await setup();
+  try {
+    const r = await h.del("fl_svc");
+    assert.equal(r.status, 200);
+    assert.equal(r.body.dissolved, true);
+    assert.equal(r.body.fleet.state, "archived");
+  } finally {
+    await h.close();
+  }
+});
+
+test("service DELETE still enforces owner match: another owner is refused 403", async () => {
+  const h = await setup();
+  try {
+    const r = await h.del("fl_svc", "intruder@y");
+    assert.equal(r.status, 403);
+  } finally {
+    await h.close();
+  }
+});
+
+test("service DELETE does not widen to member/credential subroutes", async () => {
+  const h = await setup();
+  try {
+    const r = await h.del("fl_svc/credentials/bench");
+    assert.equal(r.status, 401);
+  } finally {
+    await h.close();
+  }
+});
+
+const gateExempt = (method, path) => AUTH_EXEMPT_SERVICE.some((e) => e.method === method && e.re.test(path));
+
+test("session gate exempts only the fleet-detail DELETE, not subroutes or other methods", () => {
+  assert.equal(gateExempt("DELETE", "/api/fleets/fl_svc"), true);
+  assert.equal(gateExempt("DELETE", "/api/fleets/fl_svc/members"), false);
+  assert.equal(gateExempt("DELETE", "/api/fleets/fl_svc/credentials/bench"), false);
+  assert.equal(gateExempt("GET", "/api/fleets/fl_svc"), false);
+  assert.equal(gateExempt("PUT", "/api/fleets/fl_svc"), false);
 });

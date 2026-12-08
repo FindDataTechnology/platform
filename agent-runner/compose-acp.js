@@ -48,6 +48,28 @@ export function acpLayoutFor(harnessName) {
   return getHarness(harnessName)?.execute?.layout ?? null;
 }
 
+// The workspace-native landing spots for one ACP harness, derived from the
+// catalog's install facet (one source — never a second table here):
+//   persona file = the instructions file's BASENAME at the workspace root
+//     (~/.claude/CLAUDE.md → CLAUDE.md, ~/.codex/AGENTS.md → AGENTS.md):
+//     every ACP harness reads project-level instructions from its session cwd,
+//     and the basename is the harness's own project-file convention.
+//   skills dir  = the skills dir's tail under the workspace
+//     (~/.claude/skills → .claude/skills, ~/.config/opencode/skills → .config/opencode/skills).
+// A harness with no instructionsFile (or no skillsDir) gets null for that part:
+// the caller NAMES it as unmapped, never guesses a spot.
+export function acpLandingFor(harnessName) {
+  const rec = getHarness(harnessName);
+  if (!rec?.execute?.layout) return null;
+  const instructions = rec.install?.instructionsFile ?? null;
+  const skills = rec.install?.skillsDir ?? null;
+  const rel = (p) => (p?.startsWith("~/") ? p.slice(2) : p && p.startsWith("/") ? p.slice(1) : p);
+  return {
+    personaFile: instructions ? path.basename(instructions) : null,
+    skillsDir: skills ? rel(skills) : null,
+  };
+}
+
 // Materialize `<homeRoot>/ws/<agentKey>/` for one ACP-harness deployment.
 // `entry` is the registry agent entry (descriptor = entry.metadata),
 // `skillContents` maps descriptor.skills paths → SKILL.md bodies (fetched by
@@ -85,32 +107,34 @@ export function materializeAcpWorkspace({ homeRoot, agentKey, entry, skillConten
     return { workspace, dataDir, dataQuotaMb, unmapped, layout: null };
   }
 
-  // claude-code layout (verified against claude-code-acp src/acp-agent.ts,
-  // 2026-10-15): the SDK loads project setting sources
-  // (settingSources ["user","project","local"]), so CLAUDE.md in the session
-  // cwd IS the persona channel; skills land as native Agent Skills under
-  // .claude/skills/<name>/SKILL.md — a near-identity copy of the pack rows.
-  //
-  // Persona writes into a managed block, not the whole file: the workspace
-  // is also the agent's own cwd, so it may write notes into CLAUDE.md.
-  // upsertModuleBlock replaces only the facet:instructions:<packId> block,
-  // preserving bytes outside it (task 1.1).
+  // Layout-driven materialization (D1/D2): the landing spots come from the
+  // catalog's install facet, so a new ACP harness materializes with no new
+  // branch here. claude-code stays byte-identical: ~/.claude/CLAUDE.md →
+  // CLAUDE.md at the root, ~/.claude/skills → .claude/skills.
+  const landing = acpLandingFor(harnessName);
+  const unmapped = [];
   const name = entry.name || descriptor.agentName || null;
   const persona = descriptor.persona || name;
   const packId = descriptor.packId ?? "pack";
   if (persona) {
-    const claudeMd = path.join(workspace, "CLAUDE.md");
-    // One-time migration: old form (whole file = persona, no marker) →
-    // block form. Detect by checking if the file exists and lacks our marker.
-    let current = "";
-    try { current = readFileSync(claudeMd, "utf8"); } catch (err) { if (err?.code !== "ENOENT") throw err; }
-    const marker = moduleMarker("instructions", packId);
-    const blockText = `<!-- ${marker}:begin -->\n## Persona\n\n${persona}${SERVING_SUFFIX}${memoryDiscipline ?? ""}\n<!-- ${marker}:end -->\n`;
-    if (current && !current.includes(`<!-- ${marker}:begin -->`)) {
-      // Old shape: entire file was persona. Replace with block form.
-      writeFileSync(claudeMd, blockText);
+    if (!landing?.personaFile) {
+      // A harness with no declared instructions file cannot take a persona.
+      unmapped.push("persona");
+      log.warn(`[agent-runner] harness '${harnessName}' declares no instructionsFile — persona did not land`);
     } else {
-      writeFileSync(claudeMd, upsertModuleBlock(current, marker, blockText));
+      const personaFile = path.join(workspace, landing.personaFile);
+      // One-time migration: old form (whole file = persona, no marker) →
+      // block form. Detect by checking if the file exists and lacks our marker.
+      let current = "";
+      try { current = readFileSync(personaFile, "utf8"); } catch (err) { if (err?.code !== "ENOENT") throw err; }
+      const marker = moduleMarker("instructions", packId);
+      const blockText = `<!-- ${marker}:begin -->\n## Persona\n\n${persona}${SERVING_SUFFIX}${memoryDiscipline ?? ""}\n<!-- ${marker}:end -->\n`;
+      if (current && !current.includes(`<!-- ${marker}:begin -->`)) {
+        // Old shape: entire file was persona. Replace with block form.
+        writeFileSync(personaFile, blockText);
+      } else {
+        writeFileSync(personaFile, upsertModuleBlock(current, marker, blockText));
+      }
     }
   } else {
     log.warn(`[agent-runner] no persona for ${agentKey}; the ACP harness runs on its bare preset`);
@@ -119,37 +143,43 @@ export function materializeAcpWorkspace({ homeRoot, agentKey, entry, skillConten
   // Skills: only delete platform-owned subdirectories, never the whole root.
   // A manifest file (.facet-skills.json) tracks which dirs the platform wrote;
   // on re-materialize we delete only those, preserving agent-authored skills
-  // (task 2.1).
-  const skillsRoot = path.join(workspace, ".claude", "skills");
-  const manifestPath = path.join(skillsRoot, ".facet-skills.json");
-  const previousOwned = new Set();
-  try {
-    const raw = JSON.parse(readFileSync(manifestPath, "utf8"));
-    if (Array.isArray(raw)) for (const n of raw) previousOwned.add(String(n));
-  } catch { /* first materialize or corrupt manifest — nothing to clean */ }
-  for (const oldName of previousOwned) {
-    rmSync(path.join(skillsRoot, oldName), { recursive: true, force: true });
-  }
-  mkdirSync(skillsRoot, { recursive: true });
-  const currentOwned = [];
-  for (const skillPath of descriptor.skills ?? []) {
-    const skillName = String(skillPath).split("/").pop();
-    const body = skillContents?.[skillPath];
-    if (typeof body !== "string") {
-      throw new Error(`skill content unavailable for ${skillPath} (cannot compose ${agentKey})`);
+  // (task 2.1). The root itself is the catalog-declared skills dir.
+  const declaredSkills = (descriptor.skills ?? []);
+  let currentOwned = [];
+  if (declaredSkills.length > 0 && !landing?.skillsDir) {
+    unmapped.push("skills");
+    log.warn(`[agent-runner] harness '${harnessName}' declares no skillsDir — skills did not land`);
+  } else if (landing?.skillsDir) {
+    const skillsRoot = path.join(workspace, landing.skillsDir);
+    const manifestPath = path.join(skillsRoot, ".facet-skills.json");
+    const previousOwned = new Set();
+    try {
+      const raw = JSON.parse(readFileSync(manifestPath, "utf8"));
+      if (Array.isArray(raw)) for (const n of raw) previousOwned.add(String(n));
+    } catch { /* first materialize or corrupt manifest — nothing to clean */ }
+    for (const oldName of previousOwned) {
+      rmSync(path.join(skillsRoot, oldName), { recursive: true, force: true });
     }
-    const dir = path.join(skillsRoot, skillName);
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(path.join(dir, "SKILL.md"), body);
-    currentOwned.push(skillName);
+    mkdirSync(skillsRoot, { recursive: true });
+    for (const skillPath of declaredSkills) {
+      const skillName = String(skillPath).split("/").pop();
+      const body = skillContents?.[skillPath];
+      if (typeof body !== "string") {
+        throw new Error(`skill content unavailable for ${skillPath} (cannot compose ${agentKey})`);
+      }
+      const dir = path.join(skillsRoot, skillName);
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(path.join(dir, "SKILL.md"), body);
+      currentOwned.push(skillName);
+    }
+    writeFileSync(manifestPath, JSON.stringify(currentOwned));
   }
-  writeFileSync(manifestPath, JSON.stringify(currentOwned));
 
   const unmappedModules = materializeDeclaredModules({
     workspace, descriptor, harnessName, log,
   });
 
-  return { workspace, dataDir, dataQuotaMb, unmapped: [], unmappedModules, layout };
+  return { workspace, dataDir, dataQuotaMb, unmapped, unmappedModules, layout };
 }
 
 // §6: the four declaration-only module kinds, into the landing spots the

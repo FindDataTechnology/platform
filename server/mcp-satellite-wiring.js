@@ -152,6 +152,10 @@ export async function ensureSatelliteHost({ ctx, logger = console, ...opts }) {
   const hosts = ctx.mcpSatelliteHosts;
   const live = hosts.find((h) => h && h.isStopping?.() !== true);
   if (live) {
+    // The retry ladder re-enters this function after a pre-bridge boot failure;
+    // saying "reused" (and on which port) is the only boot-log evidence that the
+    // second pass did not mint a second host/token.
+    logger.log(`[satellite-host] reusing live host on 127.0.0.1:${live.port} (${hosts.length} host(s) in this cell)`);
     return { host: live, url: live.url, authToken: live.authToken, reason: "reused" };
   }
   // A dead/stopping host's children must be reaped before a new one binds.

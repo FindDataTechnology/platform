@@ -26,13 +26,14 @@ fs.mkdirSync(process.env.DSH_HOME, { recursive: true });
 delete process.env.CELL_CARRIER_DEFAULT;
 delete process.env.FLEET_MAX_INFLIGHT;
 
-const { createFleetDatabase } = await import("../server/routes/fleets-db.js");
+const { createFleetDatabase, setFleetDatabase } = await import("../server/routes/fleets-db.js");
 const { resolveTaskCarrier, runnerEntryFor, attachCronRunner } = await import("../server/cron-runner.js");
 const { materializedSpec, specDrift } = await import("../server/fleet-reconcile.js");
 const { CARRIERS } = await import("../server/fleet-orchestration.js");
 
 const DB_FILE = path.join(tmpRoot, `fleets-${Date.now()}.db`);
 const db = createFleetDatabase({ file: DB_FILE });
+setFleetDatabase(db);
 db.createFleet({
   id: "fleet_c1", name: "承载舰队", ownerEmail: "c@test", state: "active", decisionPolicy: null,
   sourceTemplate: null, defaultModel: null, effort: null, contextBudget: null,
@@ -205,6 +206,7 @@ const releaseAll = () => {
 test.after(() => releaseAll());
 
 let poolReady = false;
+let poolCtx = null;
 async function bootPoolOnce() {
   if (poolReady) return;
   process.env.CRON_STORAGE_PATH = path.join(tmpRoot, "jobs");
@@ -214,8 +216,9 @@ async function bootPoolOnce() {
     runTurn: async () => ({ ok: true }), // the primary chain completes instantly
     isBusy: () => false,
   });
-  const ctx = { broadcast: () => {}, sessionCollectors: new Map(), workerSpawnParams: { provider: "finddata", model: "stub" } };
+  const ctx = { broadcast: () => {}, sessionCollectors: new Map(), events: [], workerSpawnParams: { provider: "finddata", model: "stub" }, recordFleetTurnEvent: (job, out, meta) => { ctx.events.push({ job, out, meta }); } };
   attachWorkerPool(ctx, { spawnBridge: (p) => new FakeBridge(p) });
+  poolCtx = ctx;
   poolReady = true;
 }
 
@@ -227,6 +230,28 @@ test("claim gate: a cell-carried task is NOT claimed by an active pool", async (
   await settle(); await settle();
   assert.equal(engine.getTask(t.id).state, "done", "the primary chain ran it to completion");
   assert.equal(FakeBridge.byPersona.get("pack-a")?.prompts.length ?? 0, 0, "no worker claimed it");
+});
+
+test("worker gate: a declared unhosted harness is refused before the worker prompts", async () => {
+  await bootPoolOnce();
+  db.createFleet({
+    id: "fleet_h", name: "harness 舰队", ownerEmail: "h@test", state: "active", decisionPolicy: null,
+    sourceTemplate: null, defaultModel: null, effort: null, contextBudget: null,
+    orchestration: { posts: [], edges: [], constraints: { carrier: "worker" } },
+    createdAt: Date.now(), updatedAt: Date.now(),
+  });
+  db.createMember({ id: "m_h", fleetId: "fleet_h", title: "声明岗", parentId: null, targetKind: "persona", targetId: "pack-h", harness: "cursor", kpiSlots: [], cadence: null, sortKey: 0, createdAt: Date.now(), updatedAt: Date.now() });
+  const t = engine.createManualTask({
+    prompt: "声明 cursor 的回合不该跑",
+    persona: "pack-h",
+    initiator: "s1",
+    carrier: "worker",
+    origin: { fleet: { fleetId: "fleet_h", memberId: "m_h" } },
+  });
+  await settle(); await settle();
+  const refusal = poolCtx.events.find((e) => e.job.id === t.id);
+  assert.equal(refusal?.out?.code, "harness_not_hosted_here", "the worker lane refuses the declaration");
+  assert.equal(FakeBridge.byPersona.get("pack-h")?.prompts.length ?? 0, 0, "no prompt reached dsh");
 });
 
 test("admission gate: second fleet task stays queued at the cap, FIFO on release", async () => {

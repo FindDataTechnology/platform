@@ -20,6 +20,7 @@ import { fileURLToPath } from "node:url";
 import {
   materializeAcpWorkspace,
   acpLayoutFor,
+  acpLandingFor,
   acpMcpServers,
   acpCredentialEnv,
   acpSecretsRefusal,
@@ -234,3 +235,73 @@ test("2.4 inputRequestOwnerOf: descriptor deployer first, deployment email as th
   // Blank strings are "no value", not an owner.
   assert.equal(inputRequestOwnerOf({ deployer_email: "   " }, { inputRequestMcpOwner: "" }), "");
 });
+
+// ── acp-harness-execute-rollout 3.2: layout-driven landing for the second ────
+// harnesses (the landing spots come from the catalog install facet, so the
+// matcher has no per-harness branch — these tests prove the generalization).
+
+test("3.2 codex lands persona in AGENTS.md and skills under .codex/skills", () => {
+  const root = mkdtempSync(path.join(tmpRoot, "codex-"));
+  const spec = materializeAcpWorkspace({
+    homeRoot: root,
+    agentKey: "packs-p1-a1",
+    entry: entryFixture(),
+    skillContents: skills,
+    harnessName: "codex",
+    log: { log() {}, warn() {}, error() {} },
+  });
+  assert.equal(spec.layout, "instructions-file", "codex uses the catalog-driven instructions-file layout family");
+  assert.deepEqual(spec.unmapped, []);
+  const persona = readFileSync(path.join(spec.workspace, "AGENTS.md"), "utf8");
+  assert.match(managedBody(persona), /你是探针代理。/);
+  assert.ok(!existsSync(path.join(spec.workspace, "CLAUDE.md")), "codex must not get a claude file");
+  for (const name of ["alpha", "beta"]) {
+    assert.ok(existsSync(path.join(spec.workspace, ".codex", "skills", name, "SKILL.md")), `${name} skill under .codex`);
+  }
+});
+
+test("3.2 gemini-cli lands persona in GEMINI.md and skills under .gemini/skills", () => {
+  const root = mkdtempSync(path.join(tmpRoot, "gemini-"));
+  const spec = materializeAcpWorkspace({
+    homeRoot: root,
+    agentKey: "packs-p1-a1",
+    entry: entryFixture(),
+    skillContents: skills,
+    harnessName: "gemini-cli",
+    log: { log() {}, warn() {}, error() {} },
+  });
+  assert.deepEqual(spec.unmapped, []);
+  assert.match(managedBody(readFileSync(path.join(spec.workspace, "GEMINI.md"), "utf8")), /你是探针代理。/);
+  assert.ok(existsSync(path.join(spec.workspace, ".gemini", "skills", "alpha", "SKILL.md")));
+});
+
+test("3.2 opencode lands persona in AGENTS.md and skills in its config tail", () => {
+  const root = mkdtempSync(path.join(tmpRoot, "opencode-"));
+  const spec = materializeAcpWorkspace({
+    homeRoot: root,
+    agentKey: "packs-p1-a1",
+    entry: entryFixture(),
+    skillContents: skills,
+    harnessName: "opencode",
+    log: { log() {}, warn() {}, error() {} },
+  });
+  assert.deepEqual(spec.unmapped, []);
+  assert.match(managedBody(readFileSync(path.join(spec.workspace, "AGENTS.md"), "utf8")), /你是探针代理。/);
+  assert.ok(existsSync(path.join(spec.workspace, ".config", "opencode", "skills", "alpha", "SKILL.md")));
+});
+
+test("3.2 landing spots derive from the catalog record, not the harness name", () => {
+  // The generic landing (acp-harness-execute-rollout 3.1): persona lands at the
+  // instructionsFile basename, skills at the skillsDir tail. Partial records
+  // land what they declare and name the rest unmapped — e.g. Cursor declares a
+  // skillsDir but no instructionsFile, so skills land and the persona would be
+  // reported unmapped rather than written to a guessed file.
+  assert.deepEqual(acpLandingFor("claude-code"), { personaFile: "CLAUDE.md", skillsDir: ".claude/skills" });
+  const cursor = acpLandingFor("cursor");
+  assert.equal(cursor?.personaFile, null, "Cursor declares no instructionsFile — no persona landing spot");
+  assert.equal(cursor?.skillsDir, ".cursor/skills", "Cursor skills still land");
+  assert.equal(typeof acpLayoutFor("cursor"), "string");
+  // An unknown harness has neither layout nor landing spots.
+  assert.equal(acpLandingFor("no-such-harness"), null);
+});
+

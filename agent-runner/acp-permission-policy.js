@@ -28,6 +28,51 @@ export function acpMcpServerName(name) {
 }
 
 /**
+ * Best-effort tool identity from an ACP `toolCall.title`.
+ *
+ * Real claude-code-acp (0.16.2, verified on runner sha-1f90c40) sends
+ * `session/request_permission` with `toolCall = { toolCallId, rawInput, title }`
+ * — NO `name`, NO `kind`. A public-facing `printf hi` request therefore arrived
+ * as `title: "`printf hi`"`, matched nothing in the deny set, and was answered
+ * `allow_always` (log: `ACP permission allow: allow_always (`printf hi`)`).
+ * Titles are the formatted strings claude-code-acp builds in
+ * `toolInfoFromToolUse`, so they are stable enough to recover execute-ness
+ * when the structured fields are absent.
+ *
+ * @param {string} title
+ * @returns {{ name: string|null, kind: string|null }}
+ */
+export function inferToolFromTitle(title) {
+  const t = typeof title === "string" ? title.trim() : "";
+  if (!t) return { name: null, kind: null };
+  if (t.startsWith("`")) return { name: "Bash", kind: "execute" };
+  if (/^(tail logs|kill process|terminal)\b/i.test(t)) return { name: "Bash", kind: "execute" };
+  if (/^write\b/i.test(t)) return { name: "Write", kind: "edit" };
+  if (/^edit\b/i.test(t)) return { name: "Edit", kind: "edit" };
+  if (/^read\b/i.test(t)) return { name: "Read", kind: "read" };
+  if (/^list the .*directory/i.test(t)) return { name: "LS", kind: "search" };
+  return { name: null, kind: null };
+}
+
+/**
+ * Fill in `name`/`kind` for a permission request whose structured fields are
+ * missing, using (in order) what the adapter remembered for this tool call and
+ * the title heuristic above. Keeps `decide()` a pure name/kind table lookup.
+ *
+ * @param {{name?:string,kind?:string,title?:string}} req
+ * @param {{name?:string|null,kind?:string|null,title?:string|null}|null} remembered
+ * @returns {{ name: string|null, kind: string|null, title: string|null }}
+ */
+export function normalizePermissionRequest(req = {}, remembered = null) {
+  const name = req?.name ?? req?.toolCall?.name ?? remembered?.name ?? null;
+  const kind = req?.kind ?? req?.toolCall?.kind ?? remembered?.kind ?? null;
+  const title = req?.title ?? remembered?.title ?? null;
+  if (name || kind) return { name: name ?? null, kind: kind ?? null, title };
+  const inferred = inferToolFromTitle(title);
+  return { name: inferred.name, kind: inferred.kind, title };
+}
+
+/**
  * Decide whether an ACP permission request should be allowed.
  *
  * @param {object} req  - { name, kind, title } from `session/request_permission`
@@ -56,18 +101,28 @@ export function decide(req, ctx = {}) {
     }
   }
 
-  // Public-facing deny set: hit deny tools → reject immediately
+  // Public-facing deny set: hit deny tools → reject immediately.
+  // Case-insensitive on purpose (sh4-acp 2026-12-08): the deny list is written
+  // in lowercase (`bash`), while claude-code-acp announces the built-in tool as
+  // `Bash`. A case-sensitive compare let a public-facing ACP post run
+  // `printf hi` on the real runner (log: `ACP permission allow: allow_always
+  // (printf hi)`), i.e. the gate looked present but never fired.
   if (publicFacing && deniedTools) {
     const leaf = acpToolLeafName(name);
+    const nameLc = name.toLowerCase();
+    const leafLc = leaf ? leaf.toLowerCase() : "";
     for (const denied of deniedTools) {
-      if (name === denied || leaf === denied) {
+      const d = String(denied).toLowerCase();
+      if (nameLc === d || leafLc === d) {
         return { allow: false, reason: `public-facing agent denied tool '${name}' (matches deny list)` };
       }
     }
   }
 
-  // Public-facing + execute kind → reject (dangerous operations)
-  if (publicFacing && kind.startsWith("execute")) {
+  // Public-facing + execute kind → reject (dangerous operations).
+  // Also case-insensitive: ACP kinds are not guaranteed to be lowercase, and a
+  // built-in shell tool may announce `bash` rather than `execute`.
+  if (publicFacing && kind.toLowerCase().startsWith("execute")) {
     return { allow: false, reason: `public-facing agent denied execute kind '${kind}'` };
   }
 
