@@ -13,7 +13,7 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import Database from "better-sqlite3";
 
-const PROBE_SCRIPT = path.resolve("/private/tmp/paas-gpc/scripts/probe-tide-gate.mjs");
+const PROBE_SCRIPT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "probe-tide-gate.mjs");
 const WAVE_LEDGER = await import("../lib/wave-ledger.js");
 
 let testDbDir;

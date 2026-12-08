@@ -19,6 +19,7 @@
 //   - openspec: runs `openspec validate <change> --strict` if task.changeId exists, else unknown
 
 import { existsSync } from "node:fs";
+import path from "node:path";
 import { createRequire } from "node:module";
 import { spawn } from "node:child_process";
 
@@ -142,11 +143,13 @@ async function main() {
     if (!changeId) {
       return { status: "unknown", reason: "task has no changeId — cannot run openspec validate" };
     }
-    // Find the change directory
+    // Find the change directory. Derive from this script's location (repo/scripts/),
+    // never a machine-absolute path — CI checks out the repo elsewhere.
+    const repoRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+    const workspace = path.resolve(repoRoot, "..");
     const changeDirs = [
-      `/Users/chengsishi/finddata/openspec/changes/${changeId}`,
-      `/Users/chengsishi/finddata/paas/openspec/changes/${changeId}`,
-      `/private/tmp/paas-gpc/openspec/changes/${changeId}`,
+      `${workspace}/openspec/changes/${changeId}`,
+      `${repoRoot}/openspec/changes/${changeId}`,
     ];
     let changePath = null;
     for (const dir of changeDirs) {
@@ -161,7 +164,7 @@ async function main() {
     // Run openspec validate
     return new Promise((resolve) => {
       const child = spawn("openspec", ["validate", changeId, "--strict"], {
-        cwd: "/Users/chengsishi/finddata",
+        cwd: workspace,
         stdio: ["ignore", "pipe", "pipe"],
         env: process.env,
       });

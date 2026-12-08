@@ -33,10 +33,15 @@ test("condense caps to known fields and tolerates junk", () => {
 // AiDraftOverlay kept a bare `history.length` with no `history` prop (won't
 // compile). Pin the wiring so a future mechanical revert of these files fails
 // loudly instead of shipping half-removed.
-test("AgentStudioPage wires composeDraftPrompt (multi-turn drafting alive)", () => {
+test("AgentStudioPage wires multi-turn drafting (composeDraftPrompt alive via helper)", () => {
   const page = read("web/src/pages/AgentStudioPage.tsx");
-  assert.match(page, /import\s*\{[^}]*composeDraftPrompt[^}]*\}\s*from\s*"@\/lib\/studio-draft-thread"/);
-  assert.match(page, /composeDraftPrompt\(/, "composeDraftPrompt must be called, not just imported");
+  // 1.3: the page builds the turn body through the pure helper (draftThreadBody),
+  // which is where composeDraftPrompt's live caller now lives. Pin BOTH so a
+  // mechanical revert of either half still fails loudly.
+  assert.match(page, /draftThreadBody\(/, "the page must build the turn body via the pure helper");
+  const helper = read("web/src/lib/studio-draft-thread.ts");
+  assert.match(helper, /composeDraftPrompt\(/, "composeDraftPrompt must have a live caller (in the helper)");
+  assert.match(helper, /prompt:\s*composeDraftPrompt\(/, "the helper composes the prompt, not just imports it");
 });
 
 test("AiDraftOverlay declares the history prop it renders", () => {
