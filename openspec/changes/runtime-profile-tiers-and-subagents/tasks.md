@@ -42,9 +42,12 @@
 
 ## 5. 子会话计量（独立价值，先于子代理开启）
 
-- [ ] 5.1 `server/dsh-events.js`：把 `notifSid && !isWebScoped` 的丢弃分支改成"子会话且有父归属键 → 落计量行"，父行不再合并子会话 token。判据：新增单测用合成的子会话事件序列断言落一条子行、父行 token 不含子会话部分。
-- [ ] 5.2 归属键来源：优先取运行时的 `subagent/descriptor`（父会话身份），缺失时用平台派发时写入的键；两条路径都写不到时**落行但键为空并 warn**，不丢行。判据：单测覆盖三条路径。
+- [x] 5.1 `server/dsh-events.js`：把 `notifSid && !isWebScoped` 的丢弃分支改成"子会话且有父归属键 → 落计量行"，父行不再合并子会话 token。判据：新增单测用合成的子会话事件序列断言落一条子行、父行 token 不含子会话部分。
+  > 证据：v154 迁移建 `subagent_usage_events`（父会话/父回合/子会话、归因来源、prompt/completion/total tokens、model、outcome）；`server/usage-telemetry.js` `recordSubagentUsage()` 失败隔离落账，`subagentUsageByParent()` 反链读回；`server/dsh-events.js` 丢弃分支先经 `ctx.captureSubagentChildTurn()` 截获子会话回合，事件在到达父回合状态之前被拦，父行不合并子会话 token。测试 `scripts/test-subagent-metering.mjs`：子回合序列落一条子行、`ctx.turnStateBySession` 无子会话条目；父 `pack_usage_events` 行不带子 token 列；recorder total 计算 = prompt+completion；recorder 不抛进回合。复跑：`node --test scripts/test-subagent-metering.mjs` → tests 8 / pass 8 / fail 0。
+- [x] 5.2 归属键来源：优先取运行时的 `subagent/descriptor`（父会话身份），缺失时用平台派发时写入的键；两条路径都写不到时**落行但键为空并 warn**，不丢行。判据：单测覆盖三条路径。
+  > 证据：`lib/subagent-metering.js` `resolveParentIdentity()` 优先级 upstream（`data.parentSessionId/parentTurnId` 或 `data.descriptor.*`，模型/子会话不可伪造）→ dispatch（`ctx.subagentParentLinks`，派发时由平台经 `ctx.linkSubagentChild` 确定性写入）→ none（键为空、source `none`，关闭时 `console.warn` 点名，行仍落）。测试三路径：upstream 覆盖 dispatch；无上游取 dispatch；两路皆无 → 空键 + none + 行不丢。复跑同 5.1，8/8 绿。
 - [ ] 5.3 双读数验收：真机跑一次 fan-out（3 个子代理），断言台账 Σ(子行 token) + 父行 token 与按模型真数核对一致，证据落 `notes/subagent-metering-evidence.md`。判据：文档含三行子行 + 一行父行的实际数值与核对过程。
+  > 进度：**BLOCKED_ENV**。本机无可用 LLM 凭据、8GB 内存，无法起真 fan-out 回合；落表/归因/隔离合同已由 5.1/5.2 单测覆盖。证据与对账 SQL 口径见 `notes/subagent-metering-evidence.md`。解除：新片 provisioned runner 上跑 3 子代理 fan-out，回填三行子行 + 一行父行实际 token 与按模型真数核对过程。
 
 ## 6. 服务面子代理：准入、模型面、不逃逸
 
