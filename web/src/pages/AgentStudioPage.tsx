@@ -36,7 +36,7 @@ import { ValidationPanel } from "@/components/studio/ValidationPanel";
 import { AiDraftOverlay, type DraftField } from "@/components/studio/AiDraftOverlay";
 import { BuildConversation } from "@/components/studio/BuildConversation";
 import { buildConversationEnabled } from "@/lib/build-conversation-flag";
-import { draftThreadBody, withDraftTurn } from "@/lib/studio-draft-thread";
+import { draftThreadBody, withDraftTurn, type DraftTurnSummary } from "@/lib/studio-draft-thread";
 import { PostDrawer } from "@/components/studio/PostDrawer";
 import { AcceptanceEditor, type AcceptanceRow } from "@/components/studio/AcceptanceEditor";
 import { addPost, removePost, type DocAgent, type DocMember } from "@/lib/member-agents-projection";
@@ -175,7 +175,7 @@ export function AgentStudioPage({
     busy: boolean;
     draft: Record<string, unknown> | null;
     error: string | null;
-    history: { prompt: string; draft: Record<string, unknown>; at: number }[];
+    history: DraftTurnSummary[];
   }>(() => ({
     prompt: seedAiPrompt, busy: false, draft: null, error: null, history: [],
   }));

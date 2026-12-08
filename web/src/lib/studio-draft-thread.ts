@@ -20,7 +20,7 @@ export interface DraftThreadState {
  * the prompt as marked machine state — no server-side session (task 1.3).
  */
 export function draftThreadBody(state: DraftThreadState, instruction: string, kind: string): { kind: string; prompt: string } {
-  const last = state.turns.length ? state.turns[state.turns.length - 1] : null;
+  const last = state.turns.length ? state.turns[state.turns.length - 1] ?? null : null;
   return { kind, prompt: composeDraftPrompt(instruction, last) };
 }
 
