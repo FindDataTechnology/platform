@@ -7,7 +7,7 @@
 export interface DraftTurnSummary {
   prompt: string;
   draft: Record<string, unknown>;
-  at?: number;
+  at: number;
 }
 
 /** Client-side draft thread state: the only thing that accumulates across turns. */

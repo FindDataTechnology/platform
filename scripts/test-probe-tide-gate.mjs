@@ -128,9 +128,17 @@ function initSchema(dbPath) {
 
 function runProbe(dbPath, extraArgs = []) {
   return new Promise((resolve) => {
+    // Strip the test-runner's env before spawning a plain node probe: under
+    // `node --test` (esp. --test-concurrency=1 on CI) these leak into the child
+    // and make it behave as a test subprocess instead of running the probe,
+    // so the exit code is never the 0/1/2/3 the assertions expect.
+    const env = { ...process.env };
+    delete env.NODE_TEST_CONTEXT;
+    delete env.NODE_OPTIONS;
+    delete env.NODE_V8_COVERAGE;
     const child = spawn("node", [PROBE_SCRIPT, "--db", dbPath, ...extraArgs], {
       stdio: ["ignore", "pipe", "pipe"],
-      env: { ...process.env, NODE_OPTIONS: "--experimental-vm-modules" },
+      env,
     });
     let stdout = "";
     let stderr = "";
