@@ -45,4 +45,4 @@
 - [ ] 5.2 生产实证：部署一个声明已接 harness 的最小 pack，A2A 真 turn 走通 + 结算 failed/成功口径与 dsh 一致
   - 状态：**BLOCKED_ENV — 等第二片 sha**，待 5.1 镜像/allowlist 落地后真机；双读数与结算口径原始输出留证。
 - [ ] 5.3 收尾：本仓提交（只 add 本 change 相关文件）+ 推 gitee + CI 绿；openspec validate --strict 通过后按流程归档
-  - 状态：分支提交与推送已完成（`integrate/acp-rollout` tip `e7fd2704d24826902e803a8375f12e9116fa4f2d`，基于 gitee/main `3ea3e6f6e`）；`openspec validate acp-harness-execute-rollout --strict` = valid。归档（`openspec archive` + spec delta 落 `openspec/specs/`）待 5.1/5.2 真机收口、MainAgent 合并后执行。
+  - 状态：分支提交与推送已完成（`integrate/acp-rollout` tip `422fb6df564ce0e097048de06e0ec62f70d075c7`，基于 gitee/main `3ea3e6f6e`，ls-remote 与本地一致）；`openspec validate acp-harness-execute-rollout --strict` = valid。归档（`openspec archive` + spec delta 落 `openspec/specs/`）待 5.1/5.2 真机收口、MainAgent 合并后执行。
