@@ -210,13 +210,16 @@ test("4.2 home layout: preset, skills root, three patch formats", async () => {
   assert.match(questions, /platform-serving-questions-server/);
   assert.match(questions, /platform-serving-questions-bridge\.js/);
   assert.ok(existsSync(path.join(spec.home, "profiles", "platform", "platform-serving-questions-bridge.js")));
-  assert.equal(spec.patchPaths.length, 5);
+  // 6.1/D5 contract change: the face overlay now lands even for the standard
+  // `full` face (fork drop only), so the legacy four grow by that one patch.
+  assert.equal(spec.patchPaths.length, 6);
   // Layer order: the notify overlay must apply AFTER the presets overlay that
   // inserted the row it disables, and the questions overlay after notify for
-  // the same reason.
+  // the same reason; the face overlay composes last.
   assert.equal(spec.patchPaths[0], path.join(spec.home, "profiles", "platform", "presets.patch.yml"));
-  assert.equal(spec.patchPaths.at(-2), path.join(spec.home, "profiles", "platform", "notify.patch.yml"));
-  assert.equal(spec.patchPaths.at(-1), path.join(spec.home, "profiles", "platform", "serving-questions.patch.yml"));
+  assert.equal(spec.patchPaths.at(-3), path.join(spec.home, "profiles", "platform", "notify.patch.yml"));
+  assert.equal(spec.patchPaths.at(-2), path.join(spec.home, "profiles", "platform", "serving-questions.patch.yml"));
+  assert.equal(spec.patchPaths.at(-1), path.join(spec.home, "profiles", "platform", "tool-face.patch.yml"));
 });
 
 test("4.2 missing skill content refuses to compose (never a silent half-bundle)", async () => {
@@ -2415,7 +2418,7 @@ test("4.2b tool_face=chat materializes the disable overlay after the bridge chai
   assert.equal(spec.patchPaths.at(-1), face);
 });
 
-test("4.2b no tool_face: no overlay, patchPaths identical to legacy", async () => {
+test("4.2b no tool_face: the fork-drop overlay lands, patchPaths grow by one", async () => {
   const homeRoot = path.join(tmpRoot, "toolface-legacy");
   const spec = await materializeAgentHome({
     homeRoot,
@@ -2425,8 +2428,11 @@ test("4.2b no tool_face: no overlay, patchPaths identical to legacy", async () =
     mcpServers: [],
     template: TEMPLATE,
   });
-  assert.equal(spec.patchPaths.some((p) => p.includes("tool-face")), false);
-  assert.equal(spec.patchPaths.length, 4, "presets+skills+notify+questions (no mcp patch with no servers), byte-identical legacy");
+  // 6.1/D5: an undeclared face is `full`, and the face overlay still drops fork.
+  const face = spec.patchPaths.find((p) => p.endsWith("tool-face.patch.yml"));
+  assert.ok(face, "the fork-drop overlay rides patchPaths");
+  assert.deepEqual(yaml.load(readFileSync(face, "utf8")), [{ id: "tool-subagent-fork", disabled: true }]);
+  assert.equal(spec.patchPaths.length, 5, "presets+skills+notify+questions+fork-drop (no mcp patch with no servers)");
 });
 
 test("4.2b an unknown tool face refuses materialization loud", async () => {
@@ -2442,6 +2448,89 @@ test("4.2b an unknown tool face refuses materialization loud", async () => {
       }),
     /unknown tool face/,
   );
+});
+
+// ── runtime-profile-tiers-and-subagents 6.1: serving subagent face ──────────
+//
+// The service face exposes ONE dispatch tool (spawn). Fork is disabled on the
+// materialized face at every tier; the slot count is the tier's
+// `subagents.max`, and a slot-exhausted dispatch fails structured (-32011)
+// instead of queueing.
+
+test("6.1 the materialized face exposes spawn only — fork is disabled at every tier", async () => {
+  for (const tier of ["standard", "service-minimal", "service-reception"]) {
+    const spec = await materializeAgentHome({
+      homeRoot: path.join(tmpRoot, `face-${tier}`),
+      agentKey: agentKeyFor(ENTRY),
+      entry: { ...ENTRY, metadata: { ...ENTRY.metadata, runtime_profile: tier } },
+      skillContents: { "packs/pk-abc/fin-statement-analysis": "# 财报分析\nstep 1" },
+      mcpServers: [],
+      template: TEMPLATE,
+    });
+    const face = spec.patchPaths.find((p) => p.endsWith("tool-face.patch.yml"));
+    assert.ok(face, `${tier}: the tool-face overlay rides patchPaths`);
+    const rows = yaml.load(readFileSync(face, "utf8")).map((r) => r.id);
+    assert.ok(rows.includes("tool-subagent-fork"), `${tier}: fork is disabled`);
+    // Exactly one dispatch row stays open: spawn. The lane's other rows
+    // (list/control) are management, not dispatch, and close only at slot 0.
+    const dispatchOpen = ["tool-subagent", "tool-subagent-fork"].filter((r) => !rows.includes(r));
+    const expectDispatch = tier === "standard" ? ["tool-subagent"] : [];
+    assert.deepEqual(dispatchOpen, expectDispatch, `${tier}: one dispatch tool (spawn) at most`);
+  }
+});
+
+test("6.1 the composition slot value equals the tier's subagents.max", async () => {
+  for (const [tier, max] of [["standard", 8], ["service-minimal", 0], ["service-reception", 0]]) {
+    const tierDesc = { ...ENTRY, metadata: { ...ENTRY.metadata, runtime_profile: tier } };
+    const spec = await materializeAgentHome({
+      homeRoot: path.join(tmpRoot, `slots-${tier}`),
+      agentKey: agentKeyFor(tierDesc),
+      entry: tierDesc,
+      skillContents: { "packs/pk-abc/fin-statement-analysis": "# s" },
+      mcpServers: [],
+      template: TEMPLATE,
+    });
+    const profile = spec.patchPaths.find((p) => p.endsWith("runtime-profile.patch.yml"));
+    if (max === 8) {
+      // standard == upstream default: no slot row needed (byte-identical axis).
+      assert.equal(profile, undefined, "standard writes no runtime-profile patch");
+    } else {
+      const rows = yaml.load(readFileSync(profile, "utf8"));
+      const slot = rows.find((r) => r.id === "subagent");
+      assert.equal(slot?.config?.maxActiveSubagents, max, `${tier}: slot row carries max`);
+    }
+  }
+});
+
+test("6.1 slot-exhausted dispatch fails structured (-32011), never queues", async () => {
+  // A standard-tier agent takes its slot count from the tier (8); pin it to 1
+  // via the tier data the manager reads, so the second in-flight dispatch is
+  // over the cap. The first turn parks on a slow reply to stay in flight.
+  const entry = { ...ENTRY, metadata: { ...ENTRY.metadata, runtime_profile: "standard" } };
+  const h = await bootRunner({ entries: [entry], skills: { "packs/pk-abc/fin-statement-analysis": "# s" }, clientOpts: { delayMs: 300 } });
+  try {
+    await h.manager.reconcile();
+    const auth = { Authorization: "Bearer backend-secret" };
+    const call = (id, depth) =>
+      h.callAgent(entry, "POST", "/", { headers: { ...auth, "X-Delegation-Depth": String(depth) }, body: SEND(id, "hi", "c") });
+    // First depth-1 turn holds one of the 8 tier slots.
+    const first = call(1, 1);
+    await new Promise((r) => setTimeout(r, 50));
+    // Fill the remaining 7 slots synchronously at the manager seam, then the
+    // next dispatch must be refused by the tier cap, not wait.
+    h.manager.delegationInFlight.set(agentKeyFor(entry), 8);
+    try {
+      const refused = await call(2, 1);
+      const doc = JSON.parse(refused.text);
+      assert.equal(doc.error.code, -32011, "structured slot-bound error");
+      assert.match(doc.error.message, /slot bound \(8\)/);
+    } finally {
+      h.manager.delegationInFlight.delete(agentKeyFor(entry));
+    }
+    await first;
+  } finally {
+    await h.close();
+  }
 });
 
 // ── Skill catalog frontmatter (fix-skill-catalog-frontmatter) ────────────────

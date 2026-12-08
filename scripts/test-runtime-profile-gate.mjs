@@ -8,12 +8,12 @@
 //    tiers listed), and the rejection lands BEFORE the registry GET/PUT — the
 //    stored deployment config is unchanged.
 //
-// B) STANDARD EQUIVALENCE: the default (no declared tier) materializes the
-//    legacy home byte-for-byte: no runtime-profile patch file, no tool-face
-//    patch file, the legacy patch set only, and two standard homes hash
-//    identical. A service-reception tier is the negative control: it DOES write
-//    the runtime-profile patch, proving the writer is wired rather than a
-//    silent no-op.
+// B) STANDARD EQUIVALENCE: the default (no declared tier) materializes no
+//    runtime-profile patch, and its ONE added overlay is the fork drop — the
+//    service face exposes a single dispatch tool (task 6.1 / D5). Two standard
+//    homes hash identical. A service-reception tier is the negative control: it
+//    DOES write the runtime-profile patch, proving the writer is wired rather
+//    than a silent no-op.
 //
 // Run: node --test scripts/test-runtime-profile-gate.mjs
 
@@ -25,6 +25,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 import { test } from "node:test";
+import yaml from "js-yaml";
 
 const tmpRoot = mkdtempSync(path.join(tmpdir(), "runtime-profile-gate-"));
 test.after(() => rmSync(tmpRoot, { recursive: true, force: true }));
@@ -220,15 +221,21 @@ async function composeHome(tag, entry) {
   return spec;
 }
 
-test("B1) standard (no declared tier) writes the legacy patch set only — no profile/face patch", async () => {
+test("B1) standard (no declared tier) writes no runtime-profile patch; the tool-face patch carries ONLY the fork drop", async () => {
   const spec = await composeHome("std", BASE_ENTRY);
   const profileDir = path.join(spec.home, "profiles", "platform");
   const files = readdirSync(profileDir);
-  // Legacy overlays only (presets, skills, mcp, notify, questions + bridge js).
+  // Runtime-profile overlay stays absent for standard (byte-identical tier axes).
   assert.ok(!files.includes("runtime-profile.patch.yml"), "standard must not write a runtime-profile patch");
-  assert.ok(!files.includes("tool-face.patch.yml"), "standard must not write a tool-face patch");
-  // The legacy patch count stays at the pre-change five.
-  assert.equal(spec.patchPaths.length, 5, `legacy patch set: ${spec.patchPaths.map((p) => path.basename(p)).join(", ")}`);
+  // Contract change (runtime-profile-tiers-and-subagents 6.1 / D5): the service
+  // face exposes one dispatch tool. The face overlay now lands even for the
+  // standard `full` face, disabling fork and nothing else.
+  assert.ok(files.includes("tool-face.patch.yml"), "standard writes the fork-drop face overlay");
+  const face = yaml.load(readFileSync(path.join(profileDir, "tool-face.patch.yml"), "utf8"));
+  assert.deepEqual(face, [{ id: "tool-subagent-fork", disabled: true }]);
+  // The legacy patch count grows by exactly that one overlay (pre-change five).
+  assert.equal(spec.patchPaths.length, 6, `patch set: ${spec.patchPaths.map((p) => path.basename(p)).join(", ")}`);
+  assert.equal(spec.patchPaths.at(-1), path.join(profileDir, "tool-face.patch.yml"), "the face overlay composes last");
 });
 
 test("B2) two standard homes hash identical (deterministic, no tier-derived drift)", async () => {
@@ -262,13 +269,20 @@ import {
 import { tierRequiredKnobs } from "../lib/pack-manifest.js";
 import { runtimeKnobsFor } from "../lib/harness-catalog.js";
 
-test("C1) subagent tool rows derive from one list; lane closes at slot 0, opens above", () => {
+test("C1) subagent rows derive from one list; lane closes at slot 0, opens above, fork always off", () => {
   const rows = subagentToolRows();
-  assert.equal(rows.length, 4, "four subagent tool rows");
+  assert.equal(rows.length, 3, "three dispatch/control rows (fork is its own forced drop)");
+  assert.ok(!rows.includes("tool-subagent-fork"), "fork is not part of the openable lane");
   const fullZero = toolFaceDropRows("full", { subagentMax: 0 });
   for (const r of rows) assert.ok(fullZero.includes(r), `full/0 drops ${r}`);
   const fullOpen = toolFaceDropRows("full", { subagentMax: 2 });
   for (const r of rows) assert.ok(!fullOpen.includes(r), `full/2 keeps ${r}`);
+  // Fork is dropped on every face and every slot (D5: one dispatch tool).
+  for (const face of ["full", "chat"]) {
+    for (const subagentMax of [0, 2]) {
+      assert.ok(toolFaceDropRows(face, { subagentMax }).includes("tool-subagent-fork"), `${face}/${subagentMax} drops fork`);
+    }
+  }
   // chat face strips the subagent rows regardless of the slot.
   for (const r of rows) assert.ok(toolFaceDropRows("chat", { subagentMax: 2 }).includes(r));
 });

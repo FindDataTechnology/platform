@@ -4755,8 +4755,12 @@ export function writeConnectorPatch({ dirs } = {}) {
 // subagents axis derive from (runtime-profile-tier 4.1). No second copy of these
 // names lives in the materialization path.
 const SUBAGENT_TOOL_ROWS = Object.freeze([
-  "tool-subagent", "tool-subagent-fork", "tool-subagent-list-agents", "tool-subagent-control",
+  "tool-subagent", "tool-subagent-list-agents", "tool-subagent-control",
 ]);
+// The service face exposes exactly ONE dispatch tool (spawn, design D5): two
+// dispatch tools make the model guess whether history matters, and fork cannot
+// pick a cheaper model. Forced off every materialized face, open lane included.
+const SERVICE_FACE_FORCED_DROPS = Object.freeze(["tool-subagent-fork"]);
 const CHAT_NON_SUBAGENT_DROPS = Object.freeze([
   "tool-bash", "tool-pwsh", "tool-jobs",
   "tool-fs", "tool-fs-search",
@@ -4783,6 +4787,8 @@ export function toolFaceDropRows(face, { subagentMax } = {}) {
   if (subagentMax === 0) {
     for (const row of SUBAGENT_TOOL_ROWS) if (!base.includes(row)) base.push(row);
   }
+  // Fork is dropped even when the lane is open (D5): one dispatch tool per face.
+  for (const row of SERVICE_FACE_FORCED_DROPS) if (!base.includes(row)) base.push(row);
   return base;
 }
 

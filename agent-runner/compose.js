@@ -327,8 +327,9 @@ export async function materializeAgentHome({ homeRoot, agentKey, entry, skillCon
   }
 
   // toolFace axis: an explicit legacy declaration wins; otherwise the tier's
-  // own face applies. standard's `full` writes no patch (byte-identical legacy).
-  const effectiveFace = descriptor.tool_face ?? (runtimeTier.toolFace === "chat" ? "chat" : null);
+  // own face applies. The overlay always lands: even the `full` face must
+  // disable the fork dispatch row (D5 — one dispatch tool, spawn only).
+  const effectiveFace = descriptor.tool_face ?? (runtimeTier.toolFace === "chat" ? "chat" : "full");
   if (effectiveFace) {
     const toolFacePatchPath = writeToolFacePatch({
       dirs: { dshHome: home, profileName: "platform" },
