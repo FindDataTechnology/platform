@@ -176,7 +176,7 @@ test("non-public bash request ⇒ allowed (selected), toolPolicy.enforced=true",
 test("adapter without policy ⇒ no toolPolicy field (legacy env path untouched)", async () => {
   await withAdapter({ publicFacing: true, mode: "none", withPolicy: false }, async (a) => {
     const res = await a.turn("ctx-4", "hi", {});
-    assert.equal(Object.prototype.hasOwnProperty.call(res, "toolPolicy"), false, "no injected policy → legacy env path, no toolPolicy");
+    assert.equal(Object.hasOwn(res, "toolPolicy"), false, "no injected policy → legacy env path, no toolPolicy");
   });
 });
 

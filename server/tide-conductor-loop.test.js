@@ -63,7 +63,7 @@ test("loop：in-flight 期间的第二次 tick 被跳过，不双派", async () 
   const loop = startConductorLoop({
     runners: () => ({
       managerRunner: { name: "m", async runTask() { await gate; return { text: '{"chosen":["task-0"],"reason":"x"}' }; } },
-      workerRunner: { name: "w", async runTask(t) { return { text: "ok", usage: {} }; } },
+      workerRunner: { name: "w", async runTask() { return { text: "ok", usage: {} }; } },
     }),
     limits: { maxLive: 7, maxNewPerHour: 20, maxChildrenPerSession: 4, windowMs: 3600_000 },
   });
