@@ -79,8 +79,11 @@ function openSqlite(filePath) {
   // for JSONL users.
   const { DatabaseSync } = require("node:sqlite");
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  const db = new DatabaseSync(filePath);
-  db.exec(`
+  // `timeout` makes SQLite wait for a competing writer instead of returning
+  // SQLITE_BUSY from `BEGIN IMMEDIATE` (observed as an intermittent
+  // "database is locked" when two fresh processes open the same store).
+  const db = new DatabaseSync(filePath, { timeout: 5000 });
+  const pragmas = `
     PRAGMA busy_timeout = 5000;
     PRAGMA journal_mode = WAL;
     CREATE TABLE IF NOT EXISTS tasks (
@@ -109,7 +112,20 @@ function openSqlite(filePath) {
       json TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS records_kind_task ON records(kind, task_id, seq);
-  `);
+  `;
+  let pragmaError = null;
+  for (let attempt = 0; attempt < 50; attempt += 1) {
+    try {
+      db.exec(pragmas);
+      pragmaError = null;
+      break;
+    } catch (err) {
+      pragmaError = err;
+      if (!/locked|busy/i.test(err?.message || "")) throw err;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+    }
+  }
+  if (pragmaError) throw pragmaError;
 
   function tx(fn) {
     db.exec("BEGIN IMMEDIATE");

@@ -283,3 +283,26 @@ test("deferred executor: no premature commit; complete() evaluates the host evid
   assert.equal(again.settled, false, "a duplicate host callback cannot settle twice");
   assert.equal(store.listRecords("ledger", { taskId: "deferred" }).length, 1, "still one book row");
 });
+
+test("update keeps the id, runs and paused state; cadence is replaced", async () => {
+  const store = createWorkStore({ backend: "memory" });
+  const engine = createWorkEngine({ store, holder: "HOST", executors: [{ name: "h", kind: "harness", capabilities: [], async execute() { return { success: true, output: "" }; } }] });
+  engine.declare(card("upd", { requires: { kinds: ["harness"], capabilities: [] }, cadence: { every: { number: 1, unit: "hour" }, anchor: new Date(T0).toISOString() } }), { now: T0 });
+  await engine.tick(T0 + 3600_000);
+  assert.equal(engine.get("upd").runs, 1);
+  engine.pause("upd");
+  const updated = engine.update("upd", {
+    ...card("upd", {
+      requires: { kinds: ["harness"], capabilities: [] },
+      acceptance: [{ id: "out", kind: "output-contains", expect: "NEW" }],
+      cadence: { every: { number: 2, unit: "hour" }, anchor: new Date(T0).toISOString() },
+    }),
+    input: { prompt: "updated prompt" },
+  }, { now: T0 + 4000_000 });
+  assert.equal(updated.id, "upd");
+  assert.equal(updated.runs, 1, "run history is not reset");
+  assert.equal(updated.paused, true, "paused state survives the update");
+  assert.equal(updated.card.input.prompt, "updated prompt");
+  assert.equal(updated.nextAt, new Date(T0 + 2 * 3600_000).toISOString(), "next window follows the new every-2h grid");
+  assert.equal(updated.acceptance[0].expect, "NEW");
+});

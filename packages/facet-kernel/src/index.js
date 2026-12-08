@@ -14,7 +14,7 @@ import { createEconomicRoute } from "./economic.js";
 export * as harness from "./harness.js";
 export * as capability from "./capability.js";
 export * as work from "./work.js";
-export { createWorkEngine, createWorkStore, createExecutorRegistry, createToolExecutor, createHarnessExecutor, dispatch, evaluateEvidence, parseCadence, nextOccurrence, WORK_STATES, NOT_EXECUTED_REASONS, EVIDENCE_KINDS } from "./work.js";
+export { createWorkEngine, createWorkStore, createExecutorRegistry, createToolExecutor, createHarnessExecutor, dispatch, evaluateEvidence, parseCadence, nextOccurrence, cadencePeriodMs, occurrencesBetween, WORK_STATES, NOT_EXECUTED_REASONS, EVIDENCE_KINDS } from "./work.js";
 export { createMemoryRoute, createHttpMemoryRoute } from "./memory.js";
 export { createEconomicRoute } from "./economic.js";
 

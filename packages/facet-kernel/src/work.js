@@ -1022,6 +1022,25 @@ export function createWorkEngine({
       store.putTask(task);
       return engine.get(taskId, { now: nowMs });
     },
+    /**
+     * Update the envelope of an existing task (host `cron_update`): the id,
+     * execution history, run counter and paused state survive; only the card,
+     * acceptance and cadence are replaced. A terminal task is not revived.
+     */
+    update(id, card, { now = Date.now() } = {}) {
+      const nowMs = toMs(now);
+      const task = store.getTask(id);
+      if (!task) return null;
+      const normalized = validateRunCard({ ...card, id });
+      task.card = normalized;
+      task.acceptance = normalized.acceptance;
+      task.cadence = normalized.cadence;
+      task.nextAt = normalized.cadence ? iso(nextOccurrence(normalized.cadence, nowMs) ?? nowMs) : null;
+      task.paused = task.paused || normalized.cadence?.paused === true;
+      task.updatedAt = nowMs;
+      store.putTask(task);
+      return engine.get(id, { now: nowMs });
+    },
     get(id, { now } = {}) {
       const task = store.getTask(id);
       if (!task) return null;

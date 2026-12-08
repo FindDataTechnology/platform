@@ -8,9 +8,12 @@
 // enqueueExecution. The public API shape (server.js, server/ws.js,
 // server/routes/cron.js) is unchanged from the pre-engine cron module.
 
+import path from "node:path";
 import schedule from "node-schedule";
 import cronParser from "cron-parser";
 import * as engine from "./task-engine.js";
+import { storeDir } from "./paths.js";
+import { getFacetWorkCell } from "./server/facet-work-cell.js";
 import {
   catchUpWindowMs,
   withinCatchUpWindow,
@@ -22,9 +25,27 @@ import { assertPromptPlaceholders } from "./server/prompt-placeholders.js";
 
 // ── Initialization ────────────────────────────────────────────────────────────
 
+let facetCell = null;
+
 async function initCron({ broadcast, runJobTurn, isBusy, workerStats, renderFleetContext, abortTurn }) {
+  facetCell = null;
   setFleetContextRenderer(renderFleetContext ?? null);
+  // Work-route adoption (change adopt-facet-work-route): the kernel owns task
+  // identity, state and rhythm; this cell owns the driver, the bindings and the
+  // execution queue. Gated to the single-cell pilot (D6).
+  if (process.env.FACET_WORK_ENABLED === "1") {
+    facetCell = await getFacetWorkCell({
+      root: process.env.FACET_ROOT || storeDir("facet-work"),
+      space: process.env.FACET_WORK_SPACE || "cell",
+      jobsFile: path.join(storeDir("cron-store", process.env.CRON_STORAGE_PATH), "jobs.json"),
+    }).init();
+    if (Object.keys(facetCell.bindings.rows).length === 0) {
+      const report = facetCell.importJobs({ apply: true });
+      console.log(`[facet-work] imported jobs: total=${report.total} imported=${report.imported} excluded=${report.excluded} rejected=${report.rejected}`);
+    }
+  }
   await engine.initTaskEngine({
+    facetWorkCell: facetCell,
     broadcast,
     runTurn: runJobTurn,
     isBusy,
@@ -51,6 +72,16 @@ async function initCron({ broadcast, runJobTurn, isBusy, workerStats, renderFlee
     // the serial queue has moved on.
     ...(typeof abortTurn === "function" ? { abortTurn } : {}),
   });
+
+  if (facetCell) {
+    // ONE clock in this cell: the kernel driver. The old node-schedule pass is
+    // not entered at all (no second timer, no jobs.json write).
+    facetCell.setRunner(({ id }) => engine.runTaskNow(id));
+    const driver = facetCell.startDriver();
+    console.log(`[facet-work] driver ${driver.ok ? "started" : driver.code} holder=${driver.holder}`);
+    engine.drainRepairQueue();
+    return;
+  }
 
   // Scheduling pass over the engine's loaded records: downtime accounting
   // before rescheduling, then arm timers / mark expiry. Afterwards the engine
@@ -873,7 +904,12 @@ async function addJob({
   // insertTask validates the target (engine SUPPORTED_TARGET_TYPES: persona,
   // a2a, cluster, tool) before anything is scheduled or persisted.
   const record = engine.insertTask(taskData);
-  scheduleJob(record);
+  if (facetCell) {
+    const declared = facetCell.declareRecord(taskData);
+    if (!declared.ok) throw new Error(declared.reason || "work route rejected the task");
+  } else {
+    scheduleJob(record);
+  }
   await engine.saveTasks();
   engine.broadcastStatus(id);
   // Return the client-facing shape, never the live record: it carries the
@@ -1107,6 +1143,10 @@ async function updateJob(id, changes = {}) {
     if (targetAgents !== undefined) task.targetAgents = targetAgents ?? null;
   }
 
+  if (facetCell) {
+    const updated = facetCell.updateRecord(id, changes);
+    if (!updated) throw new Error(`work route refused the update for ${id}`);
+  }
   // Re-arm the live handle under the new schedule (paused tasks stay parked —
   // the paused bit is owned by the reconcile layer, never flipped here).
   // Interval rows re-arm through scheduleJob (next occurrence recomputed from
@@ -1117,7 +1157,7 @@ async function updateJob(id, changes = {}) {
     task.job.cancel();
     task.job = null;
   }
-  if (!task.paused) {
+  if (!facetCell && !task.paused) {
     if (task.type === "recurring" && (task.cron || task.interval)) {
       scheduleJob(task);
     } else if (task.type === "once" && task.when) {
@@ -1138,6 +1178,12 @@ async function updateJob(id, changes = {}) {
 async function removeJob(id) {
   const task = engine.getRecord(id);
   if (!task) return false;
+  if (facetCell) {
+    facetCell.remove(id);
+    engine.deleteRecord(id);
+    engine.broadcastEvent({ type: "cron_removed", jobId: id });
+    return true;
+  }
   if (task.job) {
     task.job.cancel();
   }
@@ -1167,6 +1213,7 @@ async function pauseJob(id, options = {}) {
   // caller — reconcile calls pauseJob bare — at the old shape.
   task.pausedBy = options.by === "operator" ? "operator" : "fleet";
   task.status = "paused";
+  if (facetCell) facetCell.pause(id);
   await engine.saveTasks();
   engine.broadcastStatus(id);
   return true;
@@ -1181,10 +1228,13 @@ async function resumeJob(id) {
   // pass owns the decision again (fix-fleet-operator-pause-durability).
   task.pausedBy = null;
   task.status = "scheduled";
+  if (facetCell) facetCell.resume(id);
   // Reschedule — interval rows re-arm through scheduleJob too (the rule's next
   // occurrence is recomputed from the anchor grid; spec: on resume a recurring
   // task continues from the next future occurrence).
-  if (task.type === "recurring" && (task.cron || task.interval)) {
+  if (facetCell) {
+    // The kernel re-armed the next window; the host does not schedule.
+  } else if (task.type === "recurring" && (task.cron || task.interval)) {
     if (task.cron) {
       // 恢复时同样不把暂停窗口算成缺口：那段时间没跑是所有者按下的暂停。
       // 把水位推到 now，等于"暂停期间的触发点不欠"，之后再积累的才计数。
@@ -1227,7 +1277,7 @@ function reenqueueJob(id, delayMs) {
 }
 
 function listJobs() {
-  return engine.listTasks();
+  return facetCell ? facetCell.list() : engine.listTasks();
 }
 
 // Engine readiness passthrough (agent-fleet-core): the fleet reconcile hook on
@@ -1237,11 +1287,11 @@ function isEngineInitialized() {
 }
 
 function getJob(id) {
-  return engine.getTask(id);
+  return facetCell ? facetCell.get(id) : engine.getTask(id);
 }
 
 function getDashboardState() {
-  return engine.getDashboardState();
+  return facetCell ? facetCell.summary() : engine.getDashboardState();
 }
 
 // ── Interrupted-execution turn events (fix-interrupted-turn-event-on-restart) ─
