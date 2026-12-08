@@ -86,6 +86,7 @@ export function buildTidePrompt(card) {
     `基线: ${t.baseSha}`,
     `分支: ${t.branch}`,
     "",
+    ...(t.prompt ? ["任务说明:", t.prompt, ""] : []),
     "只允许改这些文件:",
     ...t.fileWhitelist.map((f) => `- ${f}`),
     "",

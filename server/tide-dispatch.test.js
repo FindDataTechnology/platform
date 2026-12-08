@@ -72,6 +72,7 @@ test("② 卡片完整往返；缺 acceptance / base_sha 拒绝（不填默认�
   assert.equal(back.repo, "/Users/chengsishi/finddata/paas-tide");
   assert.equal(back.branch, "integrate/tide");
   const prompt = buildTidePrompt(c);
+  assert.match(prompt, /任务说明:\n实现切片 1/);
   assert.match(prompt, /只允许改这些文件/);
   assert.match(prompt, /node --test lib\/task-ledger\.test\.js/);
   assert.match(prompt, /不要提交/);
