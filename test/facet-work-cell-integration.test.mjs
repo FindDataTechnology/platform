@@ -8,7 +8,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { initCron, addJob, listJobs, getJob, pauseJob, resumeJob, removeJob, updateJob, runJobNow, shutdown } from "../cron.js";
-import { resetFacetWorkCellForTests } from "../server/facet-work-cell.js";
+import { FacetWorkCell, resetFacetWorkCellForTests } from "../server/facet-work-cell.js";
 
 async function waitFor(predicate, timeoutMs = 4000) {
   const started = Date.now();
@@ -52,7 +52,8 @@ test("cell driver: one clock, kernel address, deferred turn settled by the kerne
 
   const beforeRunNow = turns;
   const runNow = await runJobNow(created.id);
-  assert.equal(runNow.ok, true);
+  assert.equal(runNow.taskId, created.id);
+  assert.equal(runNow.deferred, true);
   assert.equal(await waitFor(() => turns > beforeRunNow), true, "run-now executes once immediately");
   assert.equal(await waitFor(() => getJob(created.id)?.state === "completed"), true);
 
@@ -100,6 +101,35 @@ test("host persistence is bindings only: no jobs.json, survives a cell restart",
   assert.equal(after[0].id, created.id);
   assert.equal(after[0].state, "queued");
   assert.equal(after[0].binding.preset, "ops", "the binding survived in the host table");
+  shutdown();
+  await resetFacetWorkCellForTests();
+  delete process.env.FACET_WORK_ENABLED;
+  delete process.env.FACET_WORK_LOG;
+});
+
+test("queued execution survives a crash and is replayed by the host on boot", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "facet-replay-"));
+  process.env.CRON_STORAGE_PATH = path.join(root, "cron-store");
+  process.env.FACET_ROOT = path.join(root, "facet");
+  process.env.FACET_WORK_ENABLED = "1";
+  process.env.FACET_WORK_TICK_MS = "50";
+  process.env.FACET_WORK_LOG = "0";
+  await resetFacetWorkCellForTests();
+
+  // Seed: a task was accepted and its turn queued, then the process died.
+  const seed = await new FacetWorkCell({ root: process.env.FACET_ROOT, holder: "seed" }).init();
+  seed.setRunner(async () => {});
+  seed.declareRecord({ id: "job_replay", createdAt: "2026-01-02T00:00:00Z", prompt: "replay me", preset: "ops", when: "2026-01-02T00:00:00Z" }, { now: Date.parse("2026-01-02T00:00:00Z") });
+  await seed.runNow("job_replay");
+  seed.saveExecutionQueue([{ id: "job_replay", queuedAt: Date.now(), queuedBy: "human" }]);
+  seed.store.close();
+
+  let turns = 0;
+  await initCron({ broadcast: () => {}, runJobTurn: async () => { turns += 1; return { ok: true }; }, isBusy: () => false });
+  assert.equal(await waitFor(() => turns > 0), true, "boot replays the queued round");
+  assert.equal(await waitFor(() => getJob("job_replay")?.state === "completed"), true);
+  assert.equal(turns, 1, "replayed exactly once");
+
   shutdown();
   await resetFacetWorkCellForTests();
   delete process.env.FACET_WORK_ENABLED;

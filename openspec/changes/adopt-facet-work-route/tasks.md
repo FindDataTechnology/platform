@@ -6,8 +6,8 @@
 
 - [x] 1.1 cell 启动时创建 work 引擎（用户根 store）并建 `bindings` 表（taskId → preset / 专属会话 / 集群字段 / 承载位）；验证：启动后 `kernelSummary()` 含 work 路由，`bindings` 可读写。
   - 证据：`server/facet-work-cell.js:186` `FacetWorkCell`、`:216` `init()`（`createWorkStore({dir:<root>/work})` + `createWorkEngine` + 读取 `bindings.json`）、`:265` `declareRecord` 写 binding；`cron.js:36` 在 `initCron` 建 cell。
-  - 命令：`node --test test/facet-work-cell.test.mjs` → 8/8 pass；其中 “bindings hold execution binding only — no status, no next_run” 断言 binding 无 `status`/`nextRun`，文件同样没有。
-  - 命令：`node --test test/facet-work-cell-integration.test.mjs` → 2/2 pass；“Loaded 1 task(s) from the work route” 证明 cell 启动即接内核。
+  - 命令：`node --test test/facet-work-cell.test.mjs` → 10/10 pass；其中 “bindings hold execution binding only — no status, no next_run” 断言 binding 无 `status`/`nextRun`，文件同样没有。
+  - 命令：`node --test test/facet-work-cell-integration.test.mjs` → 3/3 pass；“Loaded 1 task(s) from the work route” 证明 cell 启动即接内核。
 - [x] 1.2 增加 cell 内 driver：等待引擎初始化完成后按 `FACET_WORK_TICK_MS` 调 `tick(now)`，`SIGTERM` 干净退出；验证：同一 cell 只有一个 driver，日志可证无第二时钟。
   - 证据：`server/facet-work-cell.js:508` `startDriver`（第二次启动返回 `{ok:false,code:"DRIVER_ALREADY_RUNNING"}`）、`:523` `stopDriver`、`:529` `tickOnce`；`cron.js:79` 只在 `initTaskEngine` 完成后 `setRunner` + `startDriver`，随后 `return`，不进入旧 `node-schedule` 排期环。
   - 命令：`node --test test/facet-work-cell.test.mjs` → “one driver per cell; a second start is refused with a structured code” pass；集成测试日志只出现一个 `driver started holder=cell-<pid>`，tick 按 50ms 单线推进。
@@ -42,6 +42,7 @@
 - [x] 3.3 任务中心与流转面读同一状态源并按标签映射；验证：页面状态与内核读面逐条一致，五档不因换源改变。
   - 证据：`cron.js:1280-1294` 的 `listJobs`/`getJob`/`getDashboardState` 在 facet 模式返回 `facetCell.list()/get()/summary()`；`shape()` 的 `state` 来自 `toReadLabel(task.state)`，只产出六个旧标签。
   - 命令：集成测试 `listJobs()[0].state === "queued"`、结算后 `state === "completed"`，与 kernel `taskState`（pending/committed）逐条对应；`mapLegacyRecord` 752 条 `unmapped:0`。
+  - 重启读面：`node --test test/facet-work-cell-integration.test.mjs` → “queued execution survives a crash and is replayed by the host on boot” pass（queued 续跑、running 变 abandoned 均从内核读面判定）；`test/facet-work-cell.test.mjs` → “restart repair: a task left working at crash reads interrupted” 与 “restart: a queued execution intent is not abandoned; it is replayed” pass。
 
 ## 4. 切换与回滚
 
@@ -64,6 +65,7 @@
   - 证据：`server/facet-work-cell.js` `cadenceInputFromJob` 对 cron 声明 `missPolicy:"catchUpOnce"` + `toleranceMs=max(2×period, 6h)`，`PLATFORM_CRON_CATCHUP=0` 时声明 `skip`；kernel `run` 记录保留 `catchUp` / `missed` / `windowStart`。
   - 命令：`node --test test/facet-work-cell.test.mjs` → 日任务 tolerance=48h（2×24h 胜过 6h 下限）、5 分钟任务 tolerance=6h（下限胜出）、kill switch 下 `missPolicy:"skip"` 三条断言 pass。
   - 命令：`node --test test/facet-work-engine.test.mjs` → “late tick fires once and records missed”“catchUpOnce fires exactly once”“one execution writes exactly one ledger row” pass。
+  - 命令：`node --test --test-concurrency=1 scripts/test-cron-catchup.mjs scripts/test-cron-decisions.mjs` → 24/24 pass（存量补跑/错窗用例逐条通过，含 2×周期、6h 下限、kill switch、make-up 标记）。
 
 ## 6. 删旧与文档
 
@@ -78,7 +80,7 @@
 - [x] 7.1 `openspec validate adopt-facet-work-route --strict` 通过。
   - 命令：`cd /Users/chengsishi/finddata/paas-facet-work && openspec validate adopt-facet-work-route --strict` → `Change 'adopt-facet-work-route' is valid`，exit 0。
 - [x] 7.2 跑受影响单测（task-engine 映射、导入器、cron 入口）并记录；全量交 CI。
-  - 命令：`node --test --test-concurrency=1 test/facet-work-*.test.mjs` → **53 tests / 53 pass / 0 fail**：store 7、cadence 9、dispatch-evidence 7、engine 14、import-purity 1、compat 5、cell 8、cell-integration 2。
+  - 命令：`node --test --test-concurrency=1 test/facet-work-*.test.mjs` → **56 tests / 56 pass / 0 fail**：store 7、cadence 9、dispatch-evidence 7、engine 14、import-purity 1、compat 5、cell 10、cell-integration 3。
   - 命令：`node --test test/tasks-classify.test.mjs` → 3/3 pass；`node --test test/fleet-tool-delivery.test.mjs` → 2/2 pass。
   - 既有 `test/cron-store-update.test.mjs` 在本机因 `node_modules -> /tmp/paas-ship2` 缺 `react`（zustand peer）无法导入，属环境欠账，非本变更；CI 全量仍交 CI。
 

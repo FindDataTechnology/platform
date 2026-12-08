@@ -76,7 +76,20 @@ async function initCron({ broadcast, runJobTurn, isBusy, workerStats, renderFlee
   if (facetCell) {
     // ONE clock in this cell: the kernel driver. The old node-schedule pass is
     // not entered at all (no second timer, no jobs.json write).
-    facetCell.setRunner(({ id }) => engine.runTaskNow(id));
+    facetCell.setRunner(async ({ id }) => {
+      let enqueued;
+      try {
+        enqueued = engine.runTaskNow(id);
+      } catch (err) {
+        enqueued = { ok: false, error: err?.message || String(err) };
+      }
+      if (!enqueued?.ok) {
+        // The host queue refused the round (paused/removed/busy). Settle it in
+        // the kernel instead of leaving the task in `working` forever.
+        await facetCell.complete(id, { ok: false, error: enqueued?.error || "host enqueue refused" });
+      }
+      return enqueued;
+    });
     const driver = facetCell.startDriver();
     console.log(`[facet-work] driver ${driver.ok ? "started" : driver.code} holder=${driver.holder}`);
     engine.drainRepairQueue();
@@ -1264,6 +1277,7 @@ async function resumeJob(id) {
 // pre-turn 缝（见 composeFleetPrompt）。这条路径曾两次成为「注入被绕过」的
 // 现场（2026-10-29 手动、2026-10-30 恢复），现在缝在汇合点，路径再增也不漏。
 async function runJobNow(id) {
+  if (facetCell) return facetCell.runNow(id);
   const task = engine.getRecord(id);
   if (!task) return engine.runTaskNow(id);
   return engine.runTaskNow(id);

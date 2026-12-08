@@ -291,8 +291,13 @@ function saveTasks() {
   if (facetWorkCell) {
     // The host has no writable schedule store: only execution bindings land,
     // keyed by the kernel task address (no status / next_run fields).
+    const queueRows = [...tasks.values()]
+      .filter((t) => t.state === "queued")
+      .sort((a, b) => (a.firstQueuedAt ?? a.queuedAt ?? 0) - (b.firstQueuedAt ?? b.queuedAt ?? 0))
+      .map((t) => ({ id: t.id, queuedAt: t.firstQueuedAt ?? t.queuedAt ?? null, queuedBy: t.queuedBy ?? null }));
     return writeChain.mutate(async () => {
       facetWorkCell.syncBindings([...tasks.values()]);
+      facetWorkCell.saveExecutionQueue(queueRows);
     });
   }
   return writeChain.mutate(async () => {
@@ -545,7 +550,16 @@ async function initTaskEngine({ broadcast, runTurn, isBusy, onFinished, workerSt
     // Identity/state/rhythm come from the work route; this loader only
     // materializes execution records from kernel tasks + bindings.
     for (const record of facetWorkCell.hydrateTaskRecords()) tasks.set(record.id, { ...record, job: null });
-    console.log(`[task-engine] Loaded ${tasks.size} task(s) from the work route`);
+    for (const row of facetWorkCell.loadExecutionQueue()) {
+      const t = row?.id ? tasks.get(row.id) : null;
+      if (!t) continue;
+      t.state = "queued";
+      t.queuedAt = Date.now();
+      t.firstQueuedAt = Number.isFinite(row.queuedAt) ? row.queuedAt : null;
+      t.queuedBy = row.queuedBy ?? "cadence";
+      repairQueue.push(t.id);
+    }
+    console.log(`[task-engine] Loaded ${tasks.size} task(s) from the work route (queued replay: ${repairQueue.length})`);
   } else if (loadTasks()) await saveTasks();
   initialized = true;
   // Staleness sweep (fix-queue-staleness-sweep): the dequeue-time check only

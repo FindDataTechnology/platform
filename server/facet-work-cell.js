@@ -198,6 +198,9 @@ export class FacetWorkCell {
     this.space = space;
     this.holder = holder;
     this.bindingsFile = bindingsFile || path.join(root, "bindings.json");
+    // Execution intent (queued rounds), not task state: the engine owns this
+    // and the kernel stays the only task-state holder.
+    this.executionQueueFile = path.join(path.dirname(this.bindingsFile), "execution-queue.json");
     this.jobsFile = jobsFile || null;
     this.tickMs = tickMs;
     this.catchup = catchup;
@@ -229,6 +232,17 @@ export class FacetWorkCell {
       ],
       tickTtlMs: Math.max(this.tickMs * 2, 60_000),
     });
+    // Restart repair (design Risks: a turn running at crash becomes abandoned,
+    // not silently re-run; a queued round resumes). The queue file is the
+    // engine's execution intent, not task state, so a task recorded there is
+    // left alone for the engine to replay.
+    const queueRows = readJsonOr(this.executionQueueFile, { version: 1, rows: [] }, { label: "facet-work execution queue" });
+    const queuedIds = new Set((queueRows?.rows ?? []).map((row) => row?.id).filter(Boolean));
+    for (const task of this.engine.list()) {
+      if ((task.state === "working" || task.state === "leased") && !queuedIds.has(task.id)) {
+        this.engine.transition(task.id, "abandoned", { now: Date.now(), reason: "interrupted" });
+      }
+    }
     const state = readJsonOr(this.bindingsFile, { version: 1, rows: {} }, { label: "facet-work bindings" });
     this.bindings = state && typeof state === "object" && state.rows ? state : { version: 1, rows: {} };
     return this;
@@ -334,6 +348,16 @@ export class FacetWorkCell {
     this.bindings.rows[id] = { ...(existing ?? {}), ...bindingOf(record) };
     this.saveBindings();
     return this.get(id);
+  }
+
+  /** Execution intent written by the engine; not a task-state store. */
+  loadExecutionQueue() {
+    const state = readJsonOr(this.executionQueueFile, { version: 1, rows: [] }, { label: "facet-work execution queue" });
+    return Array.isArray(state?.rows) ? state.rows : [];
+  }
+
+  saveExecutionQueue(rows = []) {
+    atomicWriteJsonSync(this.executionQueueFile, { version: 1, rows, savedAt: new Date().toISOString() }, { mode: 0o600 });
   }
 
   /**
@@ -485,21 +509,21 @@ export class FacetWorkCell {
    */
   hydrateTaskRecords() {
     return this.list().map((task) => ({
+      ...task.binding,
       id: task.id,
-      trigger: task.trigger,
-      type: task.type,
-      cron: task.binding.cron ?? null,
-      when: task.binding.when ?? null,
-      interval: task.binding.interval ?? null,
-      anchor: task.binding.anchor ?? null,
+      trigger: task.trigger ?? task.binding.trigger ?? "schedule",
+      type: task.type ?? task.binding.type ?? "schedule",
       prompt: task.prompt,
-      preset: task.binding.preset ?? null,
       targetType: task.binding.targetType ?? "persona",
-      sessionId: task.binding.sessionId ?? null,
-      sessionTitle: task.binding.sessionTitle ?? null,
       state: null,
+      status: null,
       paused: task.paused,
-      createdAt: task.binding.createdAt ?? null,
+      runs: task.runs ?? 0,
+      maxRuns: task.binding.maxRuns ?? null,
+      error: null,
+      nextRun: task.nextAt ?? null,
+      history: [],
+      missed: 0,
       lastRun: task.lastRun,
       job: null,
     }));

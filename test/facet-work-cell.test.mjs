@@ -187,3 +187,38 @@ test("legacy records: every status/state pair maps into the closed set or is exp
   }
   assert.equal(mapLegacyRecord({ trigger: "schedule", status: "weird" }).label, "unmapped");
 });
+
+test("restart repair: a task left working at crash reads interrupted, never re-runs", async () => {
+  const root = tmpRoot();
+  const first = await new FacetWorkCell({ root, holder: "crash-1" }).init();
+  first.setRunner(async () => {});
+  const now = Date.parse("2026-01-02T00:00:00Z");
+  first.declareRecord(job({ cron: null, interval: { number: 1, unit: "hour" }, anchor: "2026-01-02T00:00:00Z" }), { now });
+  await first.tickOnce(now + 3_600_000);
+  assert.equal(first.get("task_1").taskState, "working");
+  // simulate a crash: close without complete()
+  first.store.close();
+  const second = await new FacetWorkCell({ root, holder: "crash-2" }).init();
+  assert.equal(second.get("task_1").taskState, "abandoned");
+  assert.equal(second.get("task_1").state, "interrupted");
+  const immediate = await second.tickOnce(now + 3_600_001);
+  assert.equal(immediate.triggers.length, 0, "the interrupted window is not replayed");
+  const future = await second.tickOnce(now + 7_200_001);
+  assert.equal(future.triggers.length, 1, "the next future occurrence still fires");
+  second.close();
+});
+
+test("restart: a queued execution intent is not abandoned; it is replayed", async () => {
+  const root = tmpRoot();
+  const first = await new FacetWorkCell({ root, holder: "q-1" }).init();
+  first.setRunner(async () => {});
+  first.declareRecord(job({ cron: null, interval: { number: 1, unit: "hour" }, anchor: "2026-01-02T00:00:00Z" }), { now: Date.parse("2026-01-02T00:00:00Z") });
+  await first.runNow("task_1");
+  assert.equal(first.get("task_1").taskState, "working");
+  first.saveExecutionQueue([{ id: "task_1", queuedAt: Date.now(), queuedBy: "human" }]);
+  first.store.close();
+  const second = await new FacetWorkCell({ root, holder: "q-2" }).init();
+  assert.equal(second.get("task_1").taskState, "working", "queued intent keeps the kernel task out of abandoned");
+  assert.equal(second.loadExecutionQueue().length, 1);
+  second.close();
+});
