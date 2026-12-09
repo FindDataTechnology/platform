@@ -349,3 +349,41 @@ test("run --pack: missing role/task and unknown role fail with concrete guidance
     fs.rmSync(home, { recursive: true, force: true });
   }
 });
+
+// ── packs --outdated / --target (reverse view + update precheck) ────────────
+
+test("packs --outdated reports a newer market version without installing; --target reverse-filters", async () => {
+  // Stub serves v2; installed row records v1 from the same base → outdated.
+  const stub = await startRegistryStub({ packId: "p1", version: "2", manifest: { skills: [] }, skillName: "s", skillBody: "# s\n" });
+  const { home, env } = sandbox();
+  try {
+    const installedDir = path.join(home, ".facet");
+    fs.mkdirSync(installedDir, { recursive: true });
+    fs.writeFileSync(path.join(installedDir, "installed.json"), JSON.stringify({
+      installs: [
+        { packId: "p1", name: "旧包", target: "claude-code", scope: "用户级", project: null, version: "1", base: stub.url, installedAt: "2026-01-01T00:00:00Z", manifest: { skills: [] } },
+        { packId: "p2", name: "他包", target: "codex", scope: "用户级", project: null, version: "9", base: stub.url, installedAt: "2026-01-01T00:00:00Z", manifest: { skills: [] } },
+      ],
+    }));
+
+    const out = await run(["packs", "--outdated", "--json"], { ...env });
+    assert.equal(out.code, 0, out.stderr);
+    const doc = JSON.parse(out.stdout);
+    assert.equal(doc.checked, 2, "checks every install row");
+    const p1 = doc.outdated.find((r) => r.packId === "p1");
+    assert.ok(p1, "p1 is outdated (v1 → v2)");
+    assert.equal(p1.installed, "1");
+    assert.equal(p1.latest, "2");
+
+    const byTarget = await run(["packs", "--target", "codex", "--json"], { ...env });
+    const t = JSON.parse(byTarget.stdout);
+    assert.equal(t.packs.length, 1, "only the codex row");
+    assert.equal(t.packs[0].packId, "p2");
+
+    const empty = await run(["packs", "--target", "noharness"], { ...env });
+    assert.match(empty.stdout, /无安装记录/);
+  } finally {
+    await stub.close();
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});

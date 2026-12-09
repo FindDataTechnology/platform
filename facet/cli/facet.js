@@ -631,14 +631,16 @@ export const COMMANDS = [
   },
   {
     name: "packs",
-    summary: "列已装 pack（岗位 / 命令 / MCP）与单包详情——读安装台账，离线可用",
-    usage: "  facet packs [--json]        # 列已装 pack：岗位、命令、MCP 引用（读台账，离线）\n  facet packs <packId> [--json]   # 单包详情 + 磁盘落点（applied.json）",
+    summary: "列已装 pack（岗位 / 命令 / MCP）与单包详情——读安装台账，离线可用；可查可更新 / 按 harness 反查",
+    usage: "  facet packs [--json] [--target <t>] [--outdated]\n  facet packs <packId> [--json]",
     usageLines: [
-      "  facet packs [--json]        # 列已装 pack：岗位、命令、MCP 引用（读台账，离线）",
+      "  facet packs [--json] [--target <t>] [--outdated]   # 列已装（读台账，离线）",
       "  facet packs <packId> [--json]   # 单包详情 + 磁盘落点（applied.json）",
     ],
     flags: [
       { flag: "[packId]", desc: "单包详情；省略则列全部" },
+      { flag: "--target <t>", desc: "只看装进这个 harness 的包（按 target 反查）" },
+      { flag: "--outdated", desc: "查哪些已装包在市场上已有更新（只报告，不装；装用 facet update）" },
       { flag: "--json", desc: "结构化输出" },
     ],
     subcommands: [
@@ -646,10 +648,13 @@ export const COMMANDS = [
     exitCodes: {"0":"读到了（含旧行回落失败的如实标注）","1":"台账不可读 / 没有这个 pack","2":"未知参数"},
     examples: [
       "facet packs --json",
+      "facet packs --target claude-code",
+      "facet packs --outdated",
       "facet packs <packId> --json",
     ],
     details: [
       "manifestSource 标明这份 manifest 从哪来：installed（安装行自带）/ registry（旧行按 base 在线回取）/ null（离线不可得，如实标缺，不伪造）。",
+      "--outdated 对每行按其记录来源市场比对版本，报告 v旧→v新，不下装；比不上的行（下架/网络）按原版本保留并如实注明。--target 与 --outdated 可组合。",
     ],
   },
   {
@@ -906,6 +911,7 @@ function parseArgs(argv) {
       out.status = true;
     }
     else if (a === "--json") out.json = true;
+    else if (a === "--outdated") out.outdated = true;
     else if (a === "--new") out.fresh = true;
     else if (a === "--set-callback") {
       const url = rest.shift();
@@ -2882,18 +2888,67 @@ export async function installedPackReport(installs, { fetchDetail = null } = {})
   return rows;
 }
 
+// --outdated: report packs whose recorded market has a newer version. Does NOT
+// install (that is `facet update`); just answers "what could be updated".
+async function reportOutdated(installs, { json = false } = {}) {
+  const rows = [];
+  for (const rec of installs) {
+    const base = String(rec.base || DEFAULT_BASE).replace(/\/+$/, "");
+    let latest = null;
+    let error = null;
+    try {
+      const detail = await fetchJson(`${base}/api/packs/${encodeURIComponent(rec.packId)}`);
+      latest = detail?.version ?? null;
+      if (!detail?.id) error = "unresolvable (下架/私有/网络)";
+    } catch (e) {
+      error = String(e?.message ?? e).slice(0, 120);
+    }
+    const outdated = !error && latest != null && String(latest) !== String(rec.version);
+    rows.push({ packId: rec.packId, name: rec.name ?? rec.packId, target: rec.target, installed: rec.version, latest, outdated, base, error });
+  }
+  const out = rows.filter((r) => r.outdated);
+  if (json) {
+    const doc = { ok: true, checked: rows.length, outdated: out, all: rows };
+    console.log(JSON.stringify(doc, null, 2));
+    return doc;
+  }
+  if (rows.length === 0) {
+    console.log("本地无安装记录——先 facet install。");
+    return out;
+  }
+  if (out.length === 0) {
+    console.log(`facet packs --outdated · 全部已最新（查了 ${rows.length} 行）`);
+  } else {
+    console.log(`facet packs --outdated · ${out.length}/${rows.length} 行有更新（facet update 装它们）：`);
+    for (const r of out) console.log(`  ↻ ${r.name}（${r.packId}）v${r.installed} → v${r.latest} → ${r.target}`);
+  }
+  const bad = rows.filter((r) => r.error);
+  if (bad.length) {
+    console.log(`  注：${bad.length} 行无法比对（下架/网络），按原版本保留：`);
+    for (const r of bad) console.log(`    ! ${r.name}（${r.packId}）v${r.installed} — ${r.error}`);
+  }
+  return out;
+}
+
 async function packsRun(opts) {
   if (opts.pack) throw new Error("packs 用位置参数 <packId>（--pack 是 chat/run 的参数）");
   if ((opts.args ?? []).length > 0) throw new Error(`packs 只接一个位置参数 <packId>（多了「${opts.args[0]}」）`);
-  const installs = await loadInstalled();
+  const allInstalls = await loadInstalled();
+  // --target <t>: reverse view — which packs are installed into one harness.
+  const installs = opts.targetExplicit ? allInstalls.filter((r) => r.target === opts.target) : allInstalls;
   const want = opts.packRef ? extractPackId(opts.packRef) : null;
+
+  // --outdated: compare each install row against its recorded market; report
+  // which have a newer version WITHOUT installing (update does the install).
+  if (opts.outdated) return await reportOutdated(installs, { json: opts.json });
   if (!want && installs.length === 0) {
     if (opts.json) {
       const empty = { ok: true, packs: [], commands: [] };
       console.log(JSON.stringify(empty, null, 2));
       return empty;
     }
-    console.log("本地无安装记录——facet install 会落记录（旧安装重跑一次 install 即入册）。");
+    if (opts.targetExplicit) console.log(`该 target（${opts.target}）无安装记录——facet install … --target ${opts.target} 会落记录。`);
+    else console.log("本地无安装记录——facet install 会落记录（旧安装重跑一次 install 即入册）。");
     return null;
   }
   const rows = await installedPackReport(installs);
