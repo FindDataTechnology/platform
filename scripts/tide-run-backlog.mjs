@@ -127,13 +127,25 @@ function whitelistFor(changeDir) {
   };
   walk(changeDir);
   const files = new Set();
+  const repoName = path.basename(repoRoot); // e.g. "paas-tide" — strip from doc paths
+  const variants = (p) => {
+    // Docs name files loosely: "WorkbenchSection.ts" for the real .tsx; a
+    // "paas-tide/foo" that is really "foo". Emit every shape the git diff could
+    // actually carry so a real change to the file counts as a whitelist hit.
+    const out = new Set([p]);
+    if (p.startsWith(`${repoName}/`)) out.add(p.slice(repoName.length + 1));
+    if (p.startsWith("./")) out.add(p.slice(2));
+    const m = /^(.*)\.(ts|tsx|js|jsx)$/.exec(p);
+    if (m) for (const ext of ["ts", "tsx", "js", "jsx"]) out.add(`${m[1]}.${ext}`);
+    return [...out];
+  };
   for (const f of mdPaths) {
     let txt = "";
     try { txt = readFileSync(f, "utf8"); } catch { continue; }
     for (const m of txt.matchAll(/[a-zA-Z0-9_][a-zA-Z0-9_./-]*\.(?:js|mjs|cjs|ts|tsx|jsx|py|go|json|css|yaml|yml)/g)) {
       const p = m[0];
       if (p.startsWith("openspec") || p.includes("node_modules") || p.endsWith(".json")) continue;
-      files.add(p);
+      for (const v of variants(p)) files.add(v);
     }
   }
   // Also accept any path under the change's own directory (editing tasks.md etc).
@@ -234,6 +246,30 @@ try {
   }).map((b) => b.change);
   console.log(`[tide-run-backlog] dispatching ${built.length} change(s) at ${new Date().toISOString()} …`);
   const startedAt = Date.now();
+  // Baseline: the files already dirty BEFORE this run (other sessions' work, the
+  // operator's WIP). A worker's real delivery = files that changed SINCE here
+  // and are not under openspec/ or this run's own scratch. Without this a dirty
+  // tree makes every task read "delivered" (false positive), and the strict
+  // whitelist misses files the docs never named (false negative).
+  const dirtyNow = () => {
+    try {
+      return new Set(execFileSync("git", ["-C", runCwd, "status", "--porcelain=v1", "--untracked-files=all"], { encoding: "utf8" })
+        .split("\n").filter((l) => l.length > 3).map((l) => { let p = l.slice(3); const a = p.indexOf(" -> "); if (a >= 0) p = p.slice(a + 4); return p.replace(/^"|"$/g, ""); }));
+    } catch { return new Set(); }
+  };
+  const baseline = dirtyNow();
+  const { probeDeliverable } = await import("../server/tide-convergence.js");
+  const scopedProbe = async (ctx) => {
+    const obs = await probeDeliverable(ctx);
+    if (!obs || obs.observed === true) return obs;
+    // Broaden: a real source change since baseline (excluding openspec + the
+    // pre-existing dirt + this script's own .facet-home) IS a deliverable.
+    const anyFiles = Array.isArray(obs.anyFiles) ? obs.anyFiles : [];
+    const fresh = anyFiles.filter((f) => !baseline.has(f) && !f.startsWith("openspec/") && !f.startsWith(".facet"));
+    if (fresh.length > 0 && WORKTREE_OK(obs.reason)) return { ...obs, observed: true, reason: "deliverable_observed", fresh };
+    return obs;
+  };
+  const WORKTREE_OK = (reason) => ["deliverable_observed", "no_deliverable", "base_unreadable"].includes(String(reason ?? ""));
   const beat = setInterval(() => {
     const p = pending();
     console.log(`[tide-run-backlog] still running (${Math.round((Date.now() - startedAt) / 1000)}s) — pending: ${p.join(", ") || "(settling)"}`);
@@ -248,6 +284,7 @@ try {
       heartbeatMs: 5000,
       turnDeadlineMs: Number(arg("turn-deadline-ms", String(20 * 60 * 1000))),
       openspecRoot: path.join(repoRoot, openspecRoot),
+      probe: scopedProbe,
     });
   } finally {
     clearInterval(beat);
