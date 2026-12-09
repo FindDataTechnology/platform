@@ -1,0 +1,4 @@
+schema: spec-driven
+skip_specs: true
+created: 2026-12-09
+goal: facet chat 作为 tide 可派发可接续的执行底座（acp harness + --resume 跨进程 + --json），tide --runner facet 经它派 worker
