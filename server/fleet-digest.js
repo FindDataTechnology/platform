@@ -43,11 +43,14 @@ export function formatMetricValue(raw) {
 
 export function renderDigest({ db, fleet, now = Date.now() }) {
   const members = db.listMembers(fleet.id);
-  const openDecisions = db.listDecisions({ fleetId: fleet.id, state: "open" });
+  // Badge caliber (align-owner-decision-badge-caliber): the digest is written
+  // into the OWNER's own chat session — 「拍板待决」 must count only route=owner
+  // open items, or the owner reads 66 where 40 are already delegated.
+  const openDecisionCount = db.countOwnerOpenDecisions(fleet.id);
   const spend = db.spendProjection(fleet.id, { now });
   const line = [];
   line.push(`集群日报 · ${fleet.name}`.slice(0, 120));
-  line.push(`拍板待决: ${openDecisions.length} 项 · 集群状态: ${fleet.state}`);
+  line.push(`拍板待决: ${openDecisionCount} 项 · 集群状态: ${fleet.state}`);
   const missing = [];
   for (const m of members) {
     const latest = db.latestReportFor(m.id);
