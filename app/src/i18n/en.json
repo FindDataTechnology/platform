@@ -130,13 +130,30 @@
   "common": {
     "loading": "Loading…",
     "retry": "Retry",
-    "error": "Something went wrong"
+    "error": "Something went wrong",
+    "cancel": "Cancel"
   },
   "history": {
     "title": "History",
     "newSession": "＋ New session",
     "untitled": "Untitled",
-    "empty": "No sessions yet"
+    "empty": "No sessions yet",
+    "share": "Share this session",
+    "shares": {
+      "title": "Active shares",
+      "loading": "Loading shares…",
+      "empty": "No share links yet",
+      "revoke": "Revoke",
+      "revoking": "Revoking…",
+      "revokeTitle": "Revoke share",
+      "revokeBody": "Links already sent out will stop opening. Revoke this share?",
+      "copied": "Share link copied: {{url}}",
+      "createFailed": "Couldn't create the share: {{message}}",
+      "copyFailed": "Share created, but copying failed — copy it manually: {{url}}",
+      "loadFailed": "Couldn't load shares: {{message}}",
+      "revoked": "Share revoked",
+      "revokeFailed": "Couldn't revoke the share: {{message}}"
+    }
   },
   "panel": {
     "models": "Models",

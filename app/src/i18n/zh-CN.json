@@ -130,13 +130,30 @@
   "common": {
     "loading": "加载中…",
     "retry": "重试",
-    "error": "出错了"
+    "error": "出错了",
+    "cancel": "取消"
   },
   "history": {
     "title": "历史会话",
     "newSession": "＋ 新会话",
     "untitled": "未命名会话",
-    "empty": "还没有会话"
+    "empty": "还没有会话",
+    "share": "分享此会话",
+    "shares": {
+      "title": "活跃分享",
+      "loading": "正在加载分享…",
+      "empty": "暂无分享链接",
+      "revoke": "撤销",
+      "revoking": "撤销中…",
+      "revokeTitle": "撤销分享",
+      "revokeBody": "撤销后，已发出去的链接将无法打开。确定撤销吗？",
+      "copied": "分享链接已复制：{{url}}",
+      "createFailed": "分享失败：{{message}}",
+      "copyFailed": "分享已创建，但复制到剪贴板失败，请手动复制：{{url}}",
+      "loadFailed": "分享列表加载失败：{{message}}",
+      "revoked": "已撤销分享",
+      "revokeFailed": "撤销失败：{{message}}"
+    }
   },
   "panel": {
     "models": "模型",
