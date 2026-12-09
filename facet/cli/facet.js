@@ -44,6 +44,12 @@ import {
 import { moduleTarget, skillRouterCapability } from "../../lib/harness-catalog.js";
 import * as appliedLedger from "../../lib/applied-ledger.js";
 import * as skillRouter from "../../skill-materialize.js";
+// Pack capability without the dashboard (pack-headless D8): a role's declared
+// skills resolve through the SAME function the serving plane uses
+// (roleSkillReport), and the role's MCP narrowing through the SAME
+// effectiveMcpTools the deploy gate uses — two surfaces, one definition.
+import { roleSkillReport } from "../../lib/agent-serving.js";
+import { effectiveMcpTools } from "../../lib/pack-manifest.js";
 
 // Version lives in package.json only — a hardcoded copy shipped 0.1.0 for
 // three releases (caught by `npx @finddatatechnology/facet@0.1.2 --version`).
@@ -87,9 +93,14 @@ const USAGE = `facet v${VERSION} — 谦面智能体安装器 / 萬星调用者�
   facet connect [--key wgk-…] [--registry <url>] [--clear] [--show] [--no-open]
   facet provider [--base-url <url> --api-key <key> [--model <name>]] [--show] [--clear]
                           # 你自己的模型凭证（BYOK）：落 ~/.facet/provider.json（0600）
-  facet chat [--prompt "..." ] [--harness dsh] [--base-url <url> --api-key <key> --model <name>]
+  facet chat [--prompt "..." ] [--harness dsh] [--pack <packRef> [--agent <id>]]
+                          [--base-url <url> --api-key <key> --model <name>]
                           # 在本机跑一轮会话（状态在 ~/.facet/chat）；默认内建 dsh，
                           # 用 provider 解析出的凭证直连，不触达平台
+                          # --pack：把包的 persona+技能装进会话工作区再跑（不开控制台/IDE）
+  facet run --pack <packRef> --role <roleId> --task "..." [--endpoint <url>] [--a2a-token <t>]
+                          # 把一个任务派给包里的岗位：声明 a2a 且给了端点 → 调 A2A；
+                          # 否则本地 createSession 跑（同一套 persona+技能物化），并如实报路径
   facet prefs <agent-slug> [--key sk-…] [--wanxing <url>]
                           [--set-callback <url> <secret>] [--set-reap <minutes>]
                           [--clear callback|reap|all] [--show]
@@ -105,7 +116,8 @@ const USAGE = `facet v${VERSION} — 谦面智能体安装器 / 萬星调用者�
   facet self-test [--target <t>]    # 凭据自检：三种状态各断言一次（离线，不碰真 ~/.facet）
   facet help | --version
 
-  <packRef>  智能体 id（市场详情页可见）或含 id 的 URL
+  <packRef>  智能体 id（市场详情页可见）或含 id 的 URL；--pack 另接受本地
+             manifest.json 路径或含 manifest.json 的目录（离线可用）
   --target   安装目标（CC 是别名）：写技能到目标编辑器的技能目录。不给时自动
              发现本机已装的 harness（唯一命中即用，多个列出让你选，零命中回落 claude-code）
   --project  项目级安装：写进 <dir>/<dotdir>/skills/ 而非用户级目录
@@ -247,6 +259,31 @@ function parseArgs(argv) {
     else if (a === "--router") out.router = rest.shift();
     else if (a === "--task") out.task = rest.shift();
     else if (a === "--model") out.model = rest.shift();
+    // Pack capability without the dashboard (pack-headless D8). Values are
+    // required for the same reason --prompt's is: a bare `--pack` that became
+    // "no pack" would run a persona-less session the caller thought carried a
+    // role, and the wrong answer would look exactly like the right one.
+    else if (a === "--pack") {
+      const v = rest.shift();
+      if (v === undefined || v === "" || v.startsWith("--")) throw new Error("--pack 需要一个值（本地 manifest.json / 含 manifest.json 的目录，或市场智能体 id）");
+      out.pack = v;
+    }
+    else if (a === "--agent") {
+      const v = rest.shift();
+      if (v === undefined || v === "" || v.startsWith("--")) throw new Error("--agent 需要一个值（多岗包里的角色 id）");
+      out.agent = v;
+    }
+    else if (a === "--role") {
+      const v = rest.shift();
+      if (v === undefined || v === "" || v.startsWith("--")) throw new Error("--role 需要一个值（包里的角色 id）");
+      out.role = v;
+    }
+    else if (a === "--endpoint") {
+      const v = rest.shift();
+      if (v === undefined || v === "" || v.startsWith("--")) throw new Error("--endpoint 需要一个值（A2A 端点 URL）");
+      out.endpoint = v;
+    }
+    else if (a === "--a2a-token") out.a2aToken = rest.shift();
     // chat (facet-cli-local-host 3.1). A missing value must throw for the same
     // reason --repo does: an empty --prompt silently becoming "no prompt" would
     // start a REPL when the caller asked for one turn.
@@ -3119,8 +3156,483 @@ function externalHarnessInstallHint(harness) {
   return `按 ${harness} 官方文档安装它的 CLI`;
 }
 
+// ── pack capability without the dashboard (pack-headless D8) ───────────────
+// A pack's persona + skills (+ its declared MCP references) used to be
+// consumable only through the 壹座/facet dashboard or an editor install. These
+// two entries make the pack a first-class local host object:
+//
+//   facet chat --pack <packRef> [--agent <id>] --prompt "…"
+//   facet run  --pack <packRef> --role <roleId> --task "…"
+//
+// Resolution mirrors install: a packRef is a market id (fetched from
+// /api/packs/<id>) OR — the offline path — a local manifest.json or a
+// directory holding one. Role skill resolution is roleSkillReport (the same
+// function the serving plane uses) and MCP narrowing is effectiveMcpTools
+// (the same function the deploy gate uses): one definition, two surfaces.
+//
+// Materialization lands the pack in the session workspace, not in a user
+// dotdir: <work>/.facet/pack/<packId>/<agentId>/ carries persona.md,
+// skills/<name>/SKILL.md (via the dsh tree writer), mcp.json, pack.json and
+// system-prompt.md (the exact bytes injected). The built-in dsh profile has
+// no skill-loader row, so the persona rides DSH_SYSTEM_PROMPT and the skill
+// bodies ride the same prompt as text — the output says so instead of
+// implying a skill tool exists.
+const PACK_MANIFEST_FILE = "manifest.json";
+// Env vars have a per-string ceiling (Linux MAX_ARG_STRLEN = 128 KiB); the
+// budget is in characters, so 24k stays under it even at 3 bytes/char.
+const PACK_PROMPT_SKILL_BUDGET = 24_000;
+
+function safePackSegment(value) {
+  const clean = String(value ?? "").replace(/[^A-Za-z0-9._-]/g, "_").replace(/^_+|_+$/g, "");
+  // "." / ".." survive the character filter and would climb out of the root.
+  if (!clean || clean === "." || clean === "..") return "pack";
+  return clean;
+}
+
+function packIdOf(ref) {
+  const raw = String(ref ?? "").trim();
+  try {
+    const url = new URL(raw);
+    const segs = url.pathname.split("/").filter(Boolean);
+    const i = segs.indexOf("packs");
+    if (i >= 0 && segs[i + 1]) return segs[i + 1];
+    return segs[segs.length - 1] ?? raw;
+  } catch {
+    return raw;
+  }
+}
+
+// A ref is LOCAL when it resolves to an existing path: a manifest.json file,
+// or a directory containing one. A market id resolves to nothing on disk and
+// falls through to the registry route.
+async function localPackManifestPath(ref) {
+  const value = String(ref ?? "").trim();
+  if (!value || /^(?:https?|file):\/\//i.test(value)) return null;
+  const abs = path.resolve(value);
+  const st = await stat(abs).catch(() => null);
+  if (!st) return null;
+  if (st.isDirectory()) {
+    const file = path.join(abs, PACK_MANIFEST_FILE);
+    return existsSync(file) ? file : null;
+  }
+  return st.isFile() ? abs : null;
+}
+
+export function loadLocalPack(file) {
+  let manifest;
+  try {
+    manifest = JSON.parse(readFileSync(file, "utf8"));
+  } catch (e) {
+    throw new Error(`不能用这个 pack manifest：${file}（${e.message}）`);
+  }
+  const dir = path.dirname(file);
+  const dirName = path.basename(dir);
+  const id = String(manifest.id ?? (dirName && dirName !== "." ? dirName : path.basename(file, ".json")));
+  return {
+    id,
+    name: String(manifest.name ?? id),
+    version: String(manifest.version ?? "local"),
+    manifest,
+    source: { kind: "local", path: file, dir },
+  };
+}
+
+async function fetchRegistryPack(ref, base) {
+  const packId = packIdOf(ref);
+  const endpoint = `${String(base).replace(/\/+$/, "")}/api/packs/${encodeURIComponent(packId)}`;
+  let detail;
+  try {
+    detail = await fetchJson(endpoint);
+  } catch (e) {
+    throw new Error(`pack 未找到：${ref}——本地无此路径，市场 ${endpoint} 也取不到（${e.message}）`);
+  }
+  if (!detail?.id) throw new Error(`pack 未找到：${ref}（${endpoint} 没有返回 id）`);
+  return {
+    id: String(detail.id),
+    name: String(detail.name ?? detail.id),
+    version: String(detail.version ?? "0"),
+    manifest: detail.manifest ?? {},
+    source: { kind: "registry", base, detail },
+  };
+}
+
+/** Resolve a packRef: local manifest path first (offline), market id second. */
+export async function resolvePack(ref, { base = DEFAULT_BASE } = {}) {
+  if (!String(ref ?? "").trim()) throw new Error("缺少 pack 引用——给本地 manifest.json / 含 manifest.json 的目录，或市场智能体 id");
+  const file = await localPackManifestPath(ref);
+  if (file) return loadLocalPack(file);
+  return fetchRegistryPack(ref, base);
+}
+
+// The agents a pack can be used as. A manifest may instead carry a top-level
+// string `instructions` (single-persona packs do); it becomes one synthetic
+// agent so `--agent`/`--role` still name something real. An `instructions`
+// module LIST (the nav-entry packs) is not a persona and yields no agent — the
+// caller gets "no role to run", not a fabricated one.
+export function packAgents(pack) {
+  const declared = Array.isArray(pack?.manifest?.agents) ? pack.manifest.agents.filter((a) => a && typeof a.id === "string" && a.id) : [];
+  if (declared.length > 0) return declared;
+  const persona = typeof pack?.manifest?.instructions === "string" ? pack.manifest.instructions.trim() : "";
+  if (persona) return [{ id: "default", name: pack.name, persona }];
+  return [];
+}
+
+export function selectPackAgent(pack, agentId, { flag = "--agent" } = {}) {
+  const agents = packAgents(pack);
+  if (agents.length === 0) {
+    throw new Error(`pack「${pack.name}」没有可跑的岗位——manifest 既无 agents[].persona 也无 instructions`);
+  }
+  const wanted = String(agentId ?? "").trim();
+  if (wanted) {
+    const hit = agents.find((a) => a.id === wanted || a.name === wanted);
+    if (!hit) throw new Error(`pack「${pack.name}」没有${flag}「${wanted}」——可选：${agents.map((a) => a.id).join("、")}`);
+    return { agent: hit, agents, explicit: true };
+  }
+  return { agent: agents[0], agents, explicit: false };
+}
+
+// Persona precedence mirrors composeDescriptor: the ROLE's persona first; a
+// pack with no agents[] falls back to its manifest-level instructions.
+export function packPersonaOf(pack, agent) {
+  const role = typeof agent?.persona === "string" ? agent.persona.trim() : "";
+  if (role) return { text: role, source: `agents[${agent.id}].persona` };
+  const instructions = typeof pack?.manifest?.instructions === "string" ? pack.manifest.instructions.trim() : "";
+  if (instructions) return { text: instructions, source: "manifest.instructions" };
+  const top = typeof pack?.manifest?.persona === "string" ? pack.manifest.persona.trim() : "";
+  if (top) return { text: top, source: "manifest.persona" };
+  return { text: "", source: "absent" };
+}
+
+// The materialized SKILL.md keeps the shipped bytes (frontmatter included);
+// the prompt shows the body without frontmatter, where it is just noise.
+function stripSkillFrontmatter(text) {
+  const body = String(text ?? "").replace(/^\uFEFF/, "");
+  const m = body.match(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/);
+  return (m ? body.slice(m[0].length) : body).trim();
+}
+
+// Resolve a skill's body: inline manifest content > local skills/<name>/SKILL.md
+// > the market's versioned raw-md route. Unavailable is a named state, never
+// an empty skill that reads as "loaded".
+async function loadPackSkill(pack, skill) {
+  const name = String(skill?.name ?? "");
+  const base = { name, description: skill?.description ?? null, files: skill?.files ?? null, body: null, bodySource: "unavailable" };
+  if (typeof skill?.content === "string" && skill.content.trim()) {
+    return { ...base, body: skill.content, bodySource: "manifest.skills[].content" };
+  }
+  if (pack.source.kind === "local") {
+    for (const rel of [path.join("skills", name, "SKILL.md"), path.join(name, "SKILL.md")]) {
+      const file = path.join(pack.source.dir, rel);
+      if (!existsSync(file)) continue;
+      return { ...base, body: readFileSync(file, "utf8"), bodySource: `local:${rel}` };
+    }
+  }
+  if (pack.source.kind === "registry") {
+    const baseUrl = String(pack.source.base).replace(/\/+$/, "");
+    const url = `${baseUrl}/api/packs/${encodeURIComponent(pack.id)}/versions/${encodeURIComponent(pack.version)}/skills/${encodeURIComponent(name)}.md`;
+    try {
+      const r = await fetch(url, { headers: { Accept: "text/markdown" } });
+      if (r.ok) return { ...base, body: await r.text(), bodySource: `registry:${url}` };
+      return { ...base, bodySource: `registry HTTP ${r.status}` };
+    } catch (e) {
+      return { ...base, bodySource: `registry 不可达：${e.message}` };
+    }
+  }
+  return base;
+}
+
+export function packMaterializeRoot(work, pack, agent) {
+  return path.join(work, ".facet", "pack", safePackSegment(pack.id), safePackSegment(agent.id));
+}
+
+async function materializePackTurn({ work, pack, agent, persona, skills, mcpServers, mcpTools, report, systemPrompt }) {
+  const root = packMaterializeRoot(work, pack, agent);
+  await rm(root, { recursive: true, force: true });
+  await mkdir(root, { recursive: true });
+  const files = [];
+
+  const personaFile = path.join(root, "persona.md");
+  await writeFile(personaFile, `${persona.text}\n`, "utf8");
+  files.push(personaFile);
+
+  const skillsRoot = path.join(root, "skills");
+  await mkdir(skillsRoot, { recursive: true });
+  for (const skill of skills) {
+    if (!skill.body) continue;
+    const dir = path.join(skillsRoot, safePackSegment(skill.name));
+    await mkdir(dir, { recursive: true });
+    skillRouter.writeSkillTree(dir, { name: skill.name, description: skill.description, content: skill.body, files: skill.files ?? undefined });
+    files.push(path.join(dir, "SKILL.md"));
+  }
+
+  const mcpFile = path.join(root, "mcp.json");
+  await writeFile(mcpFile, `${JSON.stringify({ packId: pack.id, agentId: agent.id, mcpServers, tools: mcpTools }, null, 2)}\n`, "utf8");
+  files.push(mcpFile);
+
+  const packFile = path.join(root, "pack.json");
+  await writeFile(packFile, `${JSON.stringify({
+    id: pack.id,
+    name: pack.name,
+    version: pack.version,
+    source: pack.source.kind === "local"
+      ? { kind: "local", path: pack.source.path }
+      : { kind: "registry", base: pack.source.base },
+    agent: { id: agent.id, name: agent.name ?? agent.id },
+    persona: { source: persona.source, chars: persona.text.length, file: personaFile },
+    skills: skills.map((s) => ({ name: s.name, description: s.description, body: s.bodySource, chars: s.body ? s.body.length : 0 })),
+    unresolvedSkills: report.unresolved,
+    mcpServers,
+    mcpTools,
+  }, null, 2)}\n`, "utf8");
+  files.push(packFile);
+
+  const promptFile = path.join(root, "system-prompt.md");
+  await writeFile(promptFile, `${systemPrompt}\n`, "utf8");
+  files.push(promptFile);
+
+  return { root, files, personaFile, skillsRoot, mcpFile, packFile, promptFile };
+}
+
+/** The exact system prompt the turn will carry: persona, skills, MCP truth. */
+export function buildPackSystemPrompt({ pack, agent, persona, skills, mcpTools, mcpServers, root }) {
+  const parts = [];
+  if (persona.text) {
+    parts.push(persona.text);
+  } else {
+    parts.push(`（岗位包「${pack.name}」未声明 persona——本次会话按包内技能工作）`);
+  }
+  parts.push(`\n\n# 岗位包：${pack.name}（${pack.id}）· 角色 ${agent.name ?? agent.id}（${agent.id}）`);
+
+  if (skills.length > 0) {
+    const catalog = skills.map((s) => `- ${s.name}${s.description ? ` — ${s.description}` : ""}`).join("\n");
+    parts.push(`\n\n## 包内技能（已物化到 ${root}/skills/；正文如下，动手前先按相关技能执行）\n${catalog}`);
+    let used = 0;
+    const bodies = [];
+    for (const skill of skills) {
+      if (!skill.body) {
+        bodies.push(`### 技能 ${skill.name}\n（正文不可得：${skill.bodySource}——不要假装读过它）`);
+        continue;
+      }
+      const body = stripSkillFrontmatter(skill.body);
+      if (used + body.length > PACK_PROMPT_SKILL_BUDGET) {
+        bodies.push(`### 技能 ${skill.name}\n（正文 ${body.length} 字超出注入预算，未注入——全文在 ${root}/skills/${safePackSegment(skill.name)}/SKILL.md）`);
+        continue;
+      }
+      used += body.length;
+      bodies.push(`### 技能 ${skill.name}\n${body}`);
+    }
+    parts.push(`\n\n${bodies.join("\n\n")}`);
+  } else {
+    parts.push("\n\n## 包内技能\n（该岗位未声明技能）");
+  }
+
+  if (mcpServers.length > 0) {
+    const rows = mcpServers.map((s) => {
+      const tools = mcpTools?.[s.registryName];
+      const narrowed = Array.isArray(tools) && tools.length > 0 ? `允许工具 ${tools.join("、")}` : "允许工具未收窄";
+      return `- ${s.registryName}：${narrowed}`;
+    });
+    parts.push(
+      `\n\n## 包声明的 MCP 连接（本次本地会话未接入）\n${rows.join("\n")}\n` +
+      "你没有这些工具：不要假装调用，也不要伪造它们的结果；需要真连接时用 facet connect + facet install。",
+    );
+  }
+  return parts.join("");
+}
+
+// A2A endpoint precedence: --endpoint > role-specific env > generic env >
+// the pack's own declaration (serving.endpoint on the agent or manifest).
+// The manifest shape has no endpoint today — the declaration is read so a
+// pack that grows one is honored, not silently ignored.
+export function a2aEndpointFor(pack, agent, { endpoint = null, env = process.env } = {}) {
+  const roleEnv = `FACET_A2A_ENDPOINT_${String(agent?.id ?? "").toUpperCase().replace(/[^A-Z0-9]+/g, "_")}`;
+  const candidates = [
+    endpoint,
+    env?.[roleEnv],
+    env?.FACET_A2A_ENDPOINT,
+    agent?.serving?.endpoint,
+    pack?.manifest?.serving?.endpoint,
+    pack?.manifest?.endpoint,
+  ];
+  for (const value of candidates) {
+    if (typeof value === "string" && value.trim()) return value.trim();
+  }
+  return null;
+}
+
+function a2aTextOf(result) {
+  if (!result || typeof result !== "object") return "";
+  const fromParts = (parts) => (Array.isArray(parts) ? parts : [])
+    .filter((p) => typeof p?.text === "string")
+    .map((p) => p.text)
+    .join("")
+    .trim();
+  const direct = fromParts(result.parts);
+  if (direct) return direct;
+  const artifacts = Array.isArray(result.artifacts)
+    ? result.artifacts.map((a) => fromParts(a?.parts)).filter(Boolean).join("\n").trim()
+    : "";
+  if (artifacts) return artifacts;
+  return fromParts(result.status?.message?.parts);
+}
+
+/** One A2A `message/send` call. Failures stay failures — never a silent local rerun. */
+export async function callA2A({ endpoint, text, token = null, timeoutMs = 120_000 }) {
+  const url = `${String(endpoint).replace(/\/+$/, "")}/`;
+  const body = {
+    jsonrpc: "2.0",
+    id: `facet-${Date.now().toString(36)}`,
+    method: "message/send",
+    params: {
+      message: {
+        role: "user",
+        message_id: `m-facet-${Date.now().toString(36)}`,
+        parts: [{ kind: "text", text: String(text) }],
+      },
+    },
+  };
+  const headers = { "content-type": "application/json", accept: "application/json" };
+  if (token) headers.authorization = `Bearer ${token}`;
+  let res;
+  try {
+    res = await fetch(url, { method: "POST", headers, body: JSON.stringify(body), signal: AbortSignal.timeout(timeoutMs) });
+  } catch (e) {
+    throw new Error(`A2A 不可达：${url}（${e.cause?.code || e.message}）`);
+  }
+  const raw = await res.text();
+  if (!res.ok) throw new Error(`A2A 调用失败：HTTP ${res.status}（${url}）：${raw.slice(0, 300)}`);
+  let doc;
+  try {
+    doc = JSON.parse(raw);
+  } catch {
+    throw new Error(`A2A 返回非 JSON（${url}）：${raw.slice(0, 200)}`);
+  }
+  if (doc?.error) throw new Error(`A2A 返回 JSON-RPC 错误 ${doc.error.code ?? ""}：${doc.error.message ?? "(无消息)"}`);
+  const textOut = a2aTextOf(doc?.result);
+  if (!textOut) throw new Error(`A2A 返回里没有文本（${url}）：${raw.slice(0, 300)}`);
+  return { text: textOut, status: res.status, raw: doc };
+}
+
+async function preparePackTurn({ packRef, pack: preResolved = null, agentId, work, base, flag = "--agent" }) {
+  const pack = preResolved ?? await resolvePack(packRef, { base });
+  const selection = selectPackAgent(pack, agentId, { flag });
+  const agent = selection.agent;
+  const persona = packPersonaOf(pack, agent);
+  const report = roleSkillReport(pack.manifest ?? {}, agent);
+  const skills = [];
+  for (const skill of report.resolved) skills.push(await loadPackSkill(pack, skill));
+  const mcpServers = Array.isArray(pack.manifest?.mcpServers) ? pack.manifest.mcpServers : [];
+  const mcpTools = effectiveMcpTools(pack.manifest ?? {}, agent);
+  // The root is deterministic, so the prompt can name exact skill files
+  // before those files are written.
+  const root = packMaterializeRoot(work, pack, agent);
+  const systemPrompt = buildPackSystemPrompt({ pack, agent, persona, skills, mcpTools, mcpServers, root });
+  const materialized = await materializePackTurn({ work, pack, agent, persona, skills, mcpServers, mcpTools, report, systemPrompt });
+  return { pack, agent, selection, persona, report, skills, mcpServers, mcpTools, root, systemPrompt, materialized };
+}
+
+function printPackBanner(capability, { command, identity = true }) {
+  const { pack, agent, selection, persona, report, skills, mcpServers, mcpTools, root } = capability;
+  const source = pack.source.kind === "local" ? `local:${pack.source.path}` : `registry:${pack.source.base}`;
+  if (identity) {
+    console.log(`  pack  ${pack.name}（${pack.id}）v${pack.version} ← ${source}`);
+    if (selection.agents.length > 1 && !selection.explicit) {
+      console.log(`  选岗  多岗包（${selection.agents.length} 岗）——默认第 1 岗；用 --${command === "run" ? "role" : "agent"} <id> 选：${selection.agents.map((a) => a.id).join("、")}`);
+    }
+    console.log(`  角色  ${agent.name ?? agent.id}（${agent.id}）· persona ${persona.text.length} 字（${persona.source}）`);
+  }
+  const withBody = skills.filter((s) => s.body);
+  const unavailable = skills.filter((s) => !s.body);
+  console.log(`  技能  ${skills.length} 个已解析（${withBody.length} 个有正文，${report.unresolved.length} 个未解析）→ ${root}/skills/`);
+  for (const skill of withBody) {
+    console.log(`        · ${skill.name}（${skill.body.length} 字；${skill.bodySource}）→ ${path.join(root, "skills", safePackSegment(skill.name), "SKILL.md")}`);
+  }
+  for (const skill of unavailable) console.log(`        · ${skill.name} — 正文不可得（${skill.bodySource}），未物化`);
+  if (report.unresolved.length > 0) console.log(`        · 未解析：${report.unresolved.map((u) => `${u.name}（${u.reason}）`).join("、")}`);
+  if (mcpServers.length > 0) {
+    const rows = mcpServers.map((s) => {
+      const tools = mcpTools?.[s.registryName];
+      return `${s.registryName}${Array.isArray(tools) && tools.length ? `（${tools.length} 个工具）` : ""}`;
+    });
+    console.log(`  MCP   ${rows.join("、")}——声明已物化到 mcp.json，本次本地会话未接入（内建 dsh profile 无 MCP 行）`);
+  } else {
+    console.log("  MCP   该包未声明 mcpServers");
+  }
+  console.log(`  注入   persona + ${withBody.length} 个技能正文 → SYSTEM_PROMPT（全文 ${root}/system-prompt.md）`);
+}
+
+// The built-in dsh runtime preflight (node floor + binary), read from the
+// installed package so it cannot drift from a hardcoded copy.
+function chatDshRuntime() {
+  const require = createRequire(import.meta.url);
+  let dshPkgFile;
+  try {
+    dshPkgFile = require.resolve("@deepseek-ai/dsh/package.json");
+  } catch (e) {
+    throw new Error(`chat 需要 dsh SDK（@deepseek-ai/dsh、dsh-sdk-client、dsh-sdk-minimal）——没找到：${String(e.message).split("\n")[0]}。全局装 facet 时它们随包安装：npm i -g @finddatatechnology/facet@latest`);
+  }
+  const dshPkg = JSON.parse(readFileSync(dshPkgFile, "utf8"));
+  const minNode = String(dshPkg.engines?.node ?? "").replace(/^[>=^~]+/, "");
+  if (minNode && !versionAtLeast(process.versions.node, minNode)) {
+    throw new Error(`chat 前置不满足：dsh 运行时要求 node ${dshPkg.engines.node}，当前是 ${process.versions.node}——升级 node 后重试。`);
+  }
+  const modulesDir = path.dirname(path.dirname(path.dirname(dshPkgFile)));
+  const dshBin = path.join(modulesDir, "@deepseek-ai", "dsh", "lib", "bin.js");
+  if (!existsSync(dshBin)) throw new Error(`dsh 运行时缺失：${dshBin}（依赖未完整安装，重装 facet 包即可）`);
+  return { dshBin, modulesDir };
+}
+
+// One local session (createSession + dsh adapter). Shared by `chat` and the
+// local branch of `run`, so the two cannot disagree about transport or state.
+async function openLocalSession({ prelude, resolved, dshHome, work, extraEnv = {}, sessionId = null }) {
+  const { profile } = materializeDshProfile({ home: dshHome, name: CHAT_DSH_PROFILE, modulesDir: prelude.modulesDir });
+  const { HarnessClient } = await import("@deepseek-ai/dsh-sdk-client");
+  const { dshClientRuntime } = await import("../../lib/dsh-client-launch.js");
+  const quiet = { warn() {}, error() {}, info() {}, log() {} };
+  // Spawn policy is host-side (design: kernel ships the profile, the host ships
+  // the transport). Same shape the offline acceptance script runs.
+  const clientFactory = ({ args, cwd, env: specEnv }) => {
+    const client = new HarnessClient(
+      {},
+      dshClientRuntime({ command: process.execPath, args: [prelude.dshBin, ...args], cwd, env: specEnv, requestTimeoutMs: 90_000, shutdownTimeoutMs: 5_000, initializeTimeoutMs: 60_000 }),
+    );
+    return {
+      start: () => client.start(),
+      initialize: (params) => client.initialize(params),
+      subscribe: () => client.subscribe(),
+      prompt: (sessionId, blocks) => client.prompt(sessionId, blocks),
+      pid: () => client.child?.pid ?? null,
+      stop: async () => { await client.close?.(); },
+    };
+  };
+  const session = createSession({
+    harness: createHarnessRegistry({ adapters: { dsh: createDshAdapterFactory({ clientFactory, log: quiet }) } }),
+    key: "dsh",
+    spawnSpec: {
+      profile,
+      cwd: work,
+      provider: CHAT_DSH_ROUTE,
+      model: resolved.model,
+      // DSH_HOME is the user-root state; the rest of the env is the user's own
+      // shell (the kernel merges DEEPSEEK_BASE_URL/DEEPSEEK_API_KEY in).
+      // extraEnv rides LAST so a pack persona wins over an inherited
+      // DSH_SYSTEM_PROMPT.
+      env: { ...process.env, DSH_HOME: dshHome, ...extraEnv },
+    },
+    provider: { api: "deepseek", baseUrl: resolved.baseUrl, apiKey: resolved.apiKey, model: resolved.model },
+    // A fresh id per invocation: dsh's JSONL persistence refuses a second
+    // process claiming "main" in the same DSH_HOME, which is exactly what a
+    // chat run followed by a run dispatch is.
+    sessionId: sessionId ?? `facet-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+  });
+  return { session };
+}
+
 async function chatRun(opts) {
-  if (opts.packRef) throw new Error(`chat 不接受位置参数「${opts.packRef}」——用法：facet chat --prompt "..."`);
+  if (opts.role) throw new Error("chat 选岗用 --agent（--role 是 facet run 的参数）");
+  if (opts.agent && !opts.pack) throw new Error("--agent 只在 facet chat --pack <packRef> 下有意义（没有 --pack 就没有岗位）");
+  if (opts.endpoint) throw new Error("chat 不派发 A2A——要派任务给岗位用 facet run --pack <packRef> --role <id> --task \"...\"");
+  if (opts.packRef) throw new Error(`chat 不接受位置参数「${opts.packRef}」——用法：facet chat --pack <packRef> --prompt "..."`);
   const harness = (String(opts.harness ?? CHAT_DEFAULT_HARNESS).trim().toLowerCase()) || CHAT_DEFAULT_HARNESS;
   const hits = detectInstalledHarnesses();
   const hitsLine = hits.length > 0
@@ -3148,21 +3660,7 @@ async function chatRun(opts) {
 
   // Preflight (design risk: dsh SDK has a node floor). Read the floor from the
   // installed dsh package itself so it cannot drift from a hardcoded copy.
-  const require = createRequire(import.meta.url);
-  let dshPkgFile;
-  try {
-    dshPkgFile = require.resolve("@deepseek-ai/dsh/package.json");
-  } catch (e) {
-    throw new Error(`chat 需要 dsh SDK（@deepseek-ai/dsh、dsh-sdk-client、dsh-sdk-minimal）——没找到：${String(e.message).split("\n")[0]}。全局装 facet 时它们随包安装：npm i -g @finddatatechnology/facet@latest`);
-  }
-  const dshPkg = JSON.parse(readFileSync(dshPkgFile, "utf8"));
-  const minNode = String(dshPkg.engines?.node ?? "").replace(/^[>=^~]+/, "");
-  if (minNode && !versionAtLeast(process.versions.node, minNode)) {
-    throw new Error(`chat 前置不满足：dsh 运行时要求 node ${dshPkg.engines.node}，当前是 ${process.versions.node}——升级 node 后重试。`);
-  }
-  const modulesDir = path.dirname(path.dirname(path.dirname(dshPkgFile)));
-  const dshBin = path.join(modulesDir, "@deepseek-ai", "dsh", "lib", "bin.js");
-  if (!existsSync(dshBin)) throw new Error(`dsh 运行时缺失：${dshBin}（依赖未完整安装，重装 facet 包即可）`);
+  const prelude = chatDshRuntime();
 
   // Session state under the user root (3.2): the dsh home (profiles, session
   // JSONL) and the working directory both sit beside provider.json.
@@ -3171,7 +3669,13 @@ async function chatRun(opts) {
   const work = path.join(stateRoot, "workspace");
   await mkdir(dshHome, { recursive: true });
   await mkdir(work, { recursive: true });
-  const { profile } = materializeDshProfile({ home: dshHome, name: CHAT_DSH_PROFILE, modulesDir });
+
+  // Pack capability (pack-headless D8): resolve + materialize BEFORE the
+  // session exists, because the persona is spawn env (DSH_SYSTEM_PROMPT) and
+  // createSession snapshots the env at creation.
+  const capability = opts.pack
+    ? await preparePackTurn({ packRef: opts.pack, agentId: opts.agent, work, base: opts.base, flag: "--agent" })
+    : null;
 
   console.log("facet chat · 本地会话（内核会话运行层 createSession + turn；harness=dsh 内建）");
   console.log(`  ${hitsLine}`);
@@ -3179,39 +3683,14 @@ async function chatRun(opts) {
   console.log(`  ${resolved.baseUrl} · model ${resolved.model} · key ${maskKey(resolved.apiKey)}`);
   if (resolved.platform) console.log("  注：dsh 内建路由要求 /v1/messages 兼容端点；平台网关不提供时本回合会失败——改用 facet provider 配 BYOK 最稳。");
   console.log(`  会话状态 ${stateRoot}（dsh 家目录 + 工作区；与 provider.json 同级，全在本机）`);
+  if (capability) printPackBanner(capability, { command: "chat" });
 
-  const { HarnessClient } = await import("@deepseek-ai/dsh-sdk-client");
-  const { dshClientRuntime } = await import("../../lib/dsh-client-launch.js");
-  const quiet = { warn() {}, error() {}, info() {}, log() {} };
-  // Spawn policy is host-side (design: kernel ships the profile, the host ships
-  // the transport). Same shape the offline acceptance script runs.
-  const clientFactory = ({ args, cwd, env: specEnv }) => {
-    const client = new HarnessClient(
-      {},
-      dshClientRuntime({ command: process.execPath, args: [dshBin, ...args], cwd, env: specEnv, requestTimeoutMs: 90_000, shutdownTimeoutMs: 5_000, initializeTimeoutMs: 60_000 }),
-    );
-    return {
-      start: () => client.start(),
-      initialize: (params) => client.initialize(params),
-      subscribe: () => client.subscribe(),
-      prompt: (sessionId, blocks) => client.prompt(sessionId, blocks),
-      pid: () => client.child?.pid ?? null,
-      stop: async () => { await client.close?.(); },
-    };
-  };
-  const session = createSession({
-    harness: createHarnessRegistry({ adapters: { dsh: createDshAdapterFactory({ clientFactory, log: quiet }) } }),
-    key: "dsh",
-    spawnSpec: {
-      profile,
-      cwd: work,
-      provider: CHAT_DSH_ROUTE,
-      model: resolved.model,
-      // DSH_HOME is the user-root state; the rest of the env is the user's own
-      // shell (the kernel merges DEEPSEEK_BASE_URL/DEEPSEEK_API_KEY in).
-      env: { ...process.env, DSH_HOME: dshHome },
-    },
-    provider: { api: "deepseek", baseUrl: resolved.baseUrl, apiKey: resolved.apiKey, model: resolved.model },
+  const { session } = await openLocalSession({
+    prelude,
+    resolved,
+    dshHome,
+    work,
+    extraEnv: capability ? { DSH_SYSTEM_PROMPT: capability.systemPrompt } : {},
   });
   const info = session.info();
   console.log(`  会话就绪：provider tier=${info.provider.kind}（request=用户凭证直供）api=${info.provider.api} model=${info.provider.model}`);
@@ -3223,7 +3702,8 @@ async function chatRun(opts) {
       console.log("");
       console.log(result.text);
       console.log("");
-      console.log(`[turn ok · harness dsh · model ${info.provider.model} · stop ${result.stopReason} · ${Date.now() - started}ms]`);
+      const packTag = capability ? ` · pack ${capability.pack.id}/${capability.agent.id}` : "";
+      console.log(`[turn ok · harness dsh · model ${info.provider.model} · stop ${result.stopReason} · ${Date.now() - started}ms${packTag}]`);
       return;
     }
     if (!process.stdin.isTTY) throw new Error('chat 需要 --prompt "..."（单轮）；当前没有 TTY，不能进 REPL');
@@ -3245,6 +3725,91 @@ async function chatRun(opts) {
     } finally {
       rl.close();
     }
+  } finally {
+    await session.stop().catch(() => {});
+  }
+}
+
+// ── run subcommand (pack-headless D8 task 2) ────────────────────────────────
+// Dispatch ONE task to a pack role. Path selection is declared-first:
+//   serving.protocol=a2a AND an endpoint configured → A2A message/send;
+//   otherwise → the same local createSession path chat uses (same persona /
+//   skills materialization). The printed path is the truth: an A2A failure is
+//   reported as an A2A failure, never silently rerun locally (that would hide
+//   the only thing the caller asked to verify).
+async function runRun(opts) {
+  if (opts.agent) throw new Error("run 选岗用 --role（--agent 是 facet chat 的参数）");
+  if (opts.prompt) throw new Error("run 用 --task \"...\"（--prompt 是 facet chat 的参数）");
+  if (opts.packRef) throw new Error(`run 不接受位置参数「${opts.packRef}」——用法：facet run --pack <packRef> --role <roleId> --task "..."`);
+  if (!opts.pack) throw new Error('run 需要 --pack <packRef>——用法：facet run --pack <packRef> --role <roleId> --task "..."');
+  if (!opts.role) throw new Error('run 需要 --role <roleId>——先看包里有哪些岗：facet chat --pack <packRef>（会列出多岗 id）');
+  const task = String(opts.task ?? "").trim();
+  if (!task) throw new Error('run 需要 --task "..."（要派给该岗位的任务文本）');
+
+  const pack = await resolvePack(opts.pack, { base: opts.base });
+  const selection = selectPackAgent(pack, opts.role, { flag: "--role" });
+  const agent = selection.agent;
+  const protocol = agent?.serving?.protocol ?? null;
+  const endpoint = a2aEndpointFor(pack, agent, { endpoint: opts.endpoint ?? null });
+  const viaA2A = protocol === "a2a" && Boolean(endpoint);
+  const source = pack.source.kind === "local" ? `local:${pack.source.path}` : `registry:${pack.source.base}`;
+
+  console.log("facet run · 岗位派发（不开控制台/IDE）");
+  console.log(`  pack  ${pack.name}（${pack.id}）v${pack.version} ← ${source}`);
+  console.log(`  角色  ${agent.name ?? agent.id}（${agent.id}）`);
+  console.log(`  任务  ${task}`);
+  if (viaA2A) {
+    console.log(`  路径  a2a → ${endpoint}（serving.protocol=a2a + 已给端点）`);
+  } else if (protocol === "a2a") {
+    console.log("  路径  local（serving.protocol=a2a 但未给端点——--endpoint 或 FACET_A2A_ENDPOINT 才走 A2A）");
+  } else {
+    const ignored = endpoint ? "（已给 --endpoint，但该岗未声明 a2a——未调用，按声明走本地）" : "";
+    console.log(`  路径  local（serving.protocol=${protocol ?? "未声明"}——该岗不声明 a2a）${ignored}`);
+  }
+
+  if (viaA2A) {
+    const started = Date.now();
+    const out = await callA2A({ endpoint, text: task, token: opts.a2aToken ?? process.env.FACET_A2A_TOKEN ?? null });
+    console.log("");
+    console.log(out.text);
+    console.log("");
+    console.log(`[run ok · path=a2a · http ${out.status} · pack ${pack.id}/${agent.id} · ${Date.now() - started}ms]`);
+    return { path: "a2a", text: out.text, packId: pack.id, roleId: agent.id, endpoint };
+  }
+
+  // Local dispatch: provider + the built-in dsh runtime, exactly like chat.
+  const resolved = await resolveProvider({ flags: { baseUrl: opts.baseUrl, apiKey: opts.apiKey, model: opts.model } });
+  if (!resolved) throw new Error(providerMissingMessage());
+  const prelude = chatDshRuntime();
+  const stateRoot = chatStateRoot();
+  const dshHome = path.join(stateRoot, "dsh");
+  const work = path.join(stateRoot, "workspace");
+  await mkdir(dshHome, { recursive: true });
+  await mkdir(work, { recursive: true });
+
+  const capability = await preparePackTurn({ pack, agentId: opts.role, work, base: opts.base, flag: "--role" });
+  printPackBanner(capability, { command: "run", identity: false });
+  console.log(`  provider ${resolved.source}（${resolved.origin}）${resolved.platform ? " —— 平台词元键，非 BYOK" : " —— BYOK，本地直连，不触达平台"}`);
+  console.log(`  ${resolved.baseUrl} · model ${resolved.model} · key ${maskKey(resolved.apiKey)}`);
+  console.log(`  会话状态 ${stateRoot}（本地 createSession + 内建 dsh；与 chat 同一套状态）`);
+
+  const { session } = await openLocalSession({
+    prelude,
+    resolved,
+    dshHome,
+    work,
+    extraEnv: { DSH_SYSTEM_PROMPT: capability.systemPrompt },
+  });
+  const info = session.info();
+  console.log(`  会话就绪：provider tier=${info.provider.kind}（request=用户凭证直供）api=${info.provider.api} model=${info.provider.model}`);
+  try {
+    const started = Date.now();
+    const result = await session.turn(task);
+    console.log("");
+    console.log(result.text);
+    console.log("");
+    console.log(`[run ok · path=local · harness dsh · model ${info.provider.model} · stop ${result.stopReason} · pack ${pack.id}/${agent.id} · ${Date.now() - started}ms]`);
+    return { path: "local", text: result.text, packId: pack.id, roleId: agent.id, stopReason: result.stopReason };
   } finally {
     await session.stop().catch(() => {});
   }
@@ -3501,6 +4066,7 @@ if (isMain) {
     else if (opts.command === "connect") await connectRun(opts);
     else if (opts.command === "provider") await providerRun(opts);
     else if (opts.command === "chat") await chatRun(opts);
+    else if (opts.command === "run") await runRun(opts);
     else if (opts.command === "auth") await authRun(opts);
     else if (opts.command === "prefs") await prefs(opts);
     else if (opts.command === "router") await routerRun(opts);

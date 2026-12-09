@@ -29,6 +29,21 @@ npx @finddatatechnology/facet list --base https://facet.example.internal   # 自
 - `--json`：输出服务端原始行（字段与目录 API 一致），不做任何重排或改写。
 - 目录不可达时**报出尝试过的地址与原因，不打印半截目录**；无匹配时明说「无匹配」而不是给一张空表。
 
+## 不开编辑器/控制台也能用包（chat --pack / run --pack）
+
+包不只是「装进编辑器」：`chat --pack` 把它的 **persona + 技能** 物化进本地会话工作区，直接跑一轮；`run --pack` 把任务派给包里某个岗位。
+
+```bash
+facet provider --base-url https://api.example/v1 --api-key sk-… --model <model>   # BYOK 一次
+facet chat --pack <packRef> [--agent <roleId>] --prompt "…"   # 一轮会话；多岗包默认第 1 岗
+facet run  --pack <packRef> --role <roleId> --task "…" [--endpoint <a2a-url>]
+```
+
+- `<packRef>`（--pack）：市场智能体 id，**或本地 `manifest.json` / 含 manifest.json 的目录**——离线也能跑，不触达平台。
+- 物化落点：`~/.facet/chat/workspace/.facet/pack/<packId>/<agentId>/`（`persona.md`、`skills/<name>/SKILL.md`、`mcp.json`、`pack.json`、`system-prompt.md`）。内建 dsh profile 没有技能加载行，技能正文随 `DSH_SYSTEM_PROMPT` 注入，输出会如实说明。
+- `run` 的路径选择：该岗声明 `serving.protocol=a2a` **且**给了 `--endpoint`（或 `FACET_A2A_ENDPOINT[_<ROLE>]`）→ 调 A2A `message/send`；否则本地 `createSession` 跑（同一套 persona/技能）。打印的 `path=a2a` / `path=local` 就是实际走的那条；A2A 失败不会被悄悄改成本地重跑。
+- 包声明的 MCP 连接只物化声明（`mcp.json`），本地会话不接；真连接走 `facet connect` + `facet install`。
+
 ## 连接 MCP（connect）
 
 智能体引用的 MCP 经谦面注册处网关调用，需要一把 `wgk-` 调用键（免费注册即得，带月度免费额度）：
