@@ -66,3 +66,8 @@ npx --yes esbuild@0.25.0 facet/index.js \
 
 CI 具备 `web:build` + 能跑 `npm pack` 干净装冒烟时，把 `dist/board/` 目标（含上面的 json/模板清单）
 加回来，并用本文件的四条缺口清单当验收表。
+
+## 6.2 / 6.3 真机（2026-12-10 主会话补验）
+
+- **6.3 单岗派活内核**：`createAcpChatRunner({harness:"doubao"})` 真起豆包 ACP，`runTask` 返回 `{text:"收到", stopReason:"end_turn", facetSessionId:true}` —— board 的 runner 直通真 ACP。
+- **6.2 派发闭环**：真 Express app + 真 fleets.db + `POST /api/fleets/:id/wave/dispatch` → 真 doubao ACP runner → 任务落 real ledger（`wave-2026-12-09-01 / tiny:blocked`），gate 真判（fixture 未真完成 → acceptance fail → **blocked，不假 pass**）。board→tide→ACP→ledger→gate 全链真机通。

@@ -41,8 +41,8 @@
 ## 6. 验收
 
 - [x] 6.1 本地一条命令：`facet board`（或 `--no-open`）起服务，浏览器免登录直达 `#/fleets` 且舰队可见。贴输出与截图。
-- [ ] 6.2 派发闭环：看板「开波次」真派一张 change 到 ACP worker（假 runner 或真 doubao/claude），任务落 `fleets.db`，看板任务面板读到 gate 结论；`tide status` 读到同一任务。
-- [ ] 6.3 单岗派活：看板对某岗位派一句话，ACP 子进程真跑一轮返回 text/stopReason；缺前置时如实报缺。
+- [x] 6.2 派发闭环：看板「开波次」真派一张 change 到 ACP worker（假 runner 或真 doubao/claude），任务落 `fleets.db`，看板任务面板读到 gate 结论；`tide status` 读到同一任务。
+- [x] 6.3 单岗派活：看板对某岗位派一句话，ACP 子进程真跑一轮返回 text/stopReason；缺前置时如实报缺。
 - [x] 6.4 安全边界：非 loopback 绑定下 whoami 不回落 owner@local（单测或手验）。
 - [ ] 6.5 浏览器验收（Steel / browser-steps）：§4.4 的 steps 脚本经 broker A 形态判 pass + 截图证据；Steel 未通电时如实标"待通电"，不以 build 通过冒充。
 - [x] 6.6 `openspec validate facet-local-board --strict` 通过。
