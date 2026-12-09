@@ -7,7 +7,7 @@ facet CLI 与 tide CLI 对「人和 AI 用」都还没有收口，2026-12-09 实
 - **装完的 pack，facet 自己读不到也跑不了**。`install` 只把 skills/commands/rules/subagents 写进各 harness 目录；`~/.facet/installed.json` 只记 `packId/name/version/target`，**不存 manifest**——装了什么命令、什么岗位、什么 MCP，本地离线无从得知。pack 声明的 `commands` 模块（`{name,description,prompt}`）只写进 harness 的命令目录，facet 自己从不执行；要跑只能靠那个 harness 的斜杠命令，无 harness/跨 harness 时没有统一入口。全仓 0 个 pack 在用 `commands`——机制先于语义，现在把语义定对的窗口。
 - **install 不可脚本化**。`--target`/`--write-mcp` 已有，但 install **没有任何 `--json`**（输出是人读 prose）；AI/CI 只能解析自然语言或包一个 skill 教它跑。
 - **help 是 215KB 单文件里一块手写 USAGE**。19 个命令的 usage 行与长文案混排，没有 `facet <cmd> --help`，没有机器可读形态；新增/改命令要人肉同步这坨文本。
-- **tide 命令行更薄**：`scripts/tide.mjs` 无 bin、未发布；`tide help` 落 default 分支 **exit 2**（当错误处理）；无 `--json`；其 facet 依赖是一行硬编码（`facet/cli/facet.js … --harness acp`），换机器必挂，用户已确认"tide 现在必须基于 facet 跑，希望可配置"。
+- **tide 命令行不完整**：`scripts/tide.mjs` 无 bin、未发布；无参 `tide` 已退 0（勿动），但 `tide help`/`--help` 子命令仍落 default 分支 **exit 2**；读命令无 `--json`；其 facet 依赖是两处硬编码（`tide.mjs:120` 与 `tide-run-backlog.mjs:219` 的 `facet/cli/facet.js … --harness acp`），换机器必挂，用户已确认"tide 现在必须基于 facet 跑，希望可配置"。
 
 ## What Changes
 

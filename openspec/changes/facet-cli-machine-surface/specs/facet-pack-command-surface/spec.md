@@ -2,9 +2,9 @@
 
 ## ADDED Requirements
 
-### Requirement: 安装台账携带 manifest，装完离线可读
+### Requirement: 安装台账携带精简 manifest，装完离线可读
 
-`facet install` SHALL 在 `~/.facet/installed.json` 的安装行上落该 pack 的 `manifest`（或等价的结构化快照），使已装 pack 的岗位、命令、MCP 引用在**离线**时可由 `facet packs` 读取。MUST NOT 为同一信息新增第三个状态文件（applied.json 管写入字节，installed.json 管已装包）。
+`facet install` SHALL 在 `~/.facet/installed.json` 的安装行上落该 pack 的**精简 manifest 投影**（name/version/skills/agents/commands/mcpServers 等离线读所需字段），使已装 pack 的岗位、命令、MCP 引用在**离线**时可由 `facet packs` 读取。MUST NOT 为同一信息新增第三个状态文件（applied.json 管写入字节，installed.json 管已装包）；MUST NOT 落整份历史/i18n 全量。
 
 #### Scenario: 装完离线列得出来
 
