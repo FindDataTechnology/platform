@@ -33,8 +33,8 @@
 // The script exits 1 if any task ends blocked; the report names each one so a
 // failed backlog is never a silent green (same posture as the gate itself).
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -75,7 +75,9 @@ try {
   process.exit(2);
 }
 
-const dbPath = arg("db", path.join(mkdtempSync(path.join(tmpdir(), "tide-backlog-")), "fleets.db"));
+const DEFAULT_DB = process.env.TIDE_DB || path.join(homedir(), ".facet", "tide.db");
+const dbPath = arg("db", DEFAULT_DB);
+try { mkdirSync(path.dirname(dbPath), { recursive: true }); } catch {}
 
 const {
   configureWaveLedgerDb, createWave, offerTask, listTaskOffers, getTask,
