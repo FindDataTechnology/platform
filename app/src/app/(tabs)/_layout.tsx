@@ -34,17 +34,19 @@ export default function TabsLayout() {
   // requires a paired instance. Inbox badge polls only when paired (it is a
   // work-mode signal, 404/absent ⇒ no badge, never a fabricated 0).
   const redirect = tabsRedirect(mode, paired, pathname ?? "/");
-  if (redirect) return <Redirect href={redirect} />;
-
   const inWork = mode === "work";
   const zhiyuVisible = inWork && tabDeclared(declaredNav, "zhiyu");
-  // A deep link into an uninstalled pack's tab lands on the work home, never a
-  // blank shell (the screen still exists but its surface is not declared).
-  if (inWork && !zhiyuVisible && pathname.startsWith("/zhiyu")) return <Redirect href="/work" />;
+  const zhiyuBlocked = inWork && !zhiyuVisible && pathname.startsWith("/zhiyu");
 
+  // Hooks MUST run before any conditional return (same order every render).
   useInboxWaiting(paired);
   const inboxWaiting = useAppStore((s) => s.inboxWaiting);
   const inboxBadge = inboxBadgeLabel(inboxWaiting);
+
+  if (redirect) return <Redirect href={redirect} />;
+  // A deep link into an uninstalled pack's tab lands on the work home, never a
+  // blank shell (the screen still exists but its surface is not declared).
+  if (zhiyuBlocked) return <Redirect href="/work" />;
 
   return (
     <Tabs
