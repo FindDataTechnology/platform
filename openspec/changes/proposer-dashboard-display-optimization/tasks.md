@@ -20,6 +20,7 @@
 - [x] 3.1 谦面 `facet/fleets-routes.js` 补 `GET /api/fleets/console-handle?packId=`，镜像壹座语义（resolveUser + listFleetsBySourcePack 取最新，返回 `{fleetId,state,consoleSlug}|null`）。
 - [x] 3.2 `web/src/lib/fleet-owner-api.ts::fetchConsoleHandle` 改调 `/api/fleets/console-handle`（去掉 `by-source`）。
 - [ ] 3.3 两端实测：壹座与谦面对同一 pack 各建舰队后，`PackDashboard` 两端都命中渲染，不再一端「读不到」。
+  - **BLOCKED**（解除条件：需两端各自的登录态 + 某 pack 在两端都有已部署舰队）。已做的契约级证据：两端都注册了该 lookup —— 壹座 `server/routes/fleets.js:2889`、谦面 `facet/fleets-routes.js:712`；实测 `curl -s -w '[%{http_code}]' 'http://localhost:3000/api/fleets/console-handle?packId=replay'` → `null [200]`，`http://127.0.0.1:8080/...` → `[401]`（路由在、被鉴权拦，非 404）。`web/src/lib/fleet-owner-api.ts:200` 只用这一个端点。真正「两端各建舰队看 PackDashboard」需登录后人工过。
 
 ## 4. 删除硬编码特例
 
@@ -30,6 +31,6 @@
 
 ## 5. 验收
 
-- [ ] 5.1 用 12-06 真跑波次（wave-2026-12-06-01：2 簇 / 2 轮打回 / 1 升级）回放：wave 块四栏 + 打回轮次理由 + 完成 + 分布齐全。
-- [ ] 5.2 陈旧演练：造一个超过阈值的波次，验证波次卡与持有者都带陈旧标记；活跃波次不误标。
+- [x] 5.1 用 12-06 真跑波次（wave-2026-12-06-01：2 簇 / 2 轮打回 / 1 升级）回放：wave 块四栏 + 打回轮次理由 + 完成 + 分布齐全。（注：live 库里 wave-2026-12-06-01 行仍在但簇/reviews 已清空，故用真实 `lib/wave-ledger` 重建同形波次，经 `buildWaveView` + `buildConsoleViewModel` 真实代码路径回放：2 簇 / r1,r2 打回理由 / 1 升级 / 1 完成 / 分布 0:1·1:0·2+:1 total=2 全对。）
+- [x] 5.2 陈旧演练：造一个超过阈值的波次，验证波次卡与持有者都带陈旧标记；活跃波次不误标。（+3h→isStale true，+1min→false；`ConsoleBody.tsx:320` 持有者 running 态在 stale 时改标陈旧。）
 - [x] 5.3 `openspec validate proposer-dashboard-display-optimization --strict` 通过。
