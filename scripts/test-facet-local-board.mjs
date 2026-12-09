@@ -102,7 +102,7 @@ test("2.3 a valueless --port / --data is a usage error, not a silent default", a
   for (const args of [["board", "--port"], ["board", "--port", "abc"], ["board", "--port", "70000"], ["board", "--data"]]) {
     const r = await run(process.execPath, [CLI, ...args], { timeout: 30_000 }).catch((e) => ({ code: e.code, stdout: e.stdout, stderr: e.stderr }));
     assert.equal(r.code, 1, `${args.join(" ")} → exit 1 (got ${r.code})`);
-    assert.match(`${r.stdout ?? ""}${r.stderr ?? ""}`, /--port 需要|--port 不是|--data 需要/, args.join(" "));
+    assert.match(`${r.stdout ?? ""}${r.stderr ?? ""}`, /--port (needs a value|is not a valid port)|--data needs a value/, args.join(" "));
   }
 });
 

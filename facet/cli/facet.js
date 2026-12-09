@@ -2230,7 +2230,7 @@ export async function pkceAuthorize({ authBase, clientId, scope, resource, noOpe
     // Test seam: the caller drives the authorization URL itself (no browser).
     Promise.resolve(onAuthorizeUrl(url.toString())).catch(() => {});
   } else if (noOpen) {
-    console.log(`请手动打开下面的地址完成授权：\n${url.toString()}\n`);
+    console.log(tmsgT("请手动打开下面的地址完成授权：\n{0}\n", [url.toString()]));
   } else {
     const { execFile } = await import("node:child_process");
     const openCmd = process.platform === "darwin" ? "open" : "xdg-open";
@@ -2298,17 +2298,17 @@ function printTokenStatus(doc, { target } = {}) {
   }
   const s = describeToken(doc);
   console.log(tmsg("\n免键令牌："));
-  console.log(`  账号    ${s.username ?? "（令牌无 username 声明）"}`);
-  console.log(`  受众    ${s.audience ?? "（无 aud）"}`);
-  console.log(`  角色    ${s.roles.length ? s.roles.join("、") : "（无）"}`);
+  console.log(tmsgT("  账号    {0}", [s.username ?? tmsg("（令牌无 username 声明）")]));
+  console.log(tmsgT("  受众    {0}", [s.audience ?? tmsg("（无 aud）")]));
+  console.log(tmsgT("  角色    {0}", [s.roles.length ? s.roles.join("、") : tmsg("（无）")]));
   console.log(
     `  有效期  ${s.expiresAt ? `${s.expiresAt.toLocaleString()}（${s.expired ? `已过期 ${Math.abs(s.minutesLeft)} 分钟` : `剩 ${s.minutesLeft} 分钟`}）` : "未知"}`,
   );
-  console.log(`  可续期  ${s.renewable ? "是（有 refresh_token，--refresh 静默续期）" : "否（无 refresh_token——需重跑授权）"}`);
+  console.log(tmsgT("  可续期  {0}", [s.renewable ? tmsg("是（有 refresh_token，--refresh 静默续期）") : tmsg("否（无 refresh_token——需重跑授权）")]));
   if (target) {
     const rec = findCapability(target);
     if (rec) {
-      console.log(`  ${target} 能力表：原生 OAuth ${rec.oauthClientId === true ? "✅" : rec.oauthClientId === false ? "❌" : "未验"}　静态头 ${rec.headerStatic ? "✅" : "❌"}　证据 ${rec.evidence.build}${rec.stale ? "（stale）" : ""}`);
+      console.log(tmsgT("  {0} 能力表：原生 OAuth {1}　静态头 {2}　证据 {3}{4}", [target, rec.oauthClientId === true ? "✅" : rec.oauthClientId === false ? "❌" : tmsg("未验"), rec.headerStatic ? "✅" : "❌", rec.evidence.build, rec.stale ? tmsg("（stale）") : ""]));
     }
   }
 }
@@ -2424,7 +2424,7 @@ export async function authRun(opts) {
     });
     await saveOAuthToken(doc);
     const s = describeToken(doc);
-    console.log(`✓ 已重新授权（剩 ${s.minutesLeft} 分钟${s.renewable ? "，可静默续期" : "，无 refresh_token"}）`);
+    console.log(tmsgT("✓ 已重新授权（剩 {0} 分钟{1}）", [s.minutesLeft, s.renewable ? tmsg("，可静默续期") : tmsg("，无 refresh_token")]));
     const files = await rewriteBrokeredTokens({ newToken: doc.access_token, project: opts.project });
     if (files.length > 0) {
       console.log(tmsg("  已原地改写配置："));
@@ -2438,7 +2438,7 @@ export async function authRun(opts) {
   // headless environment (FACET_NO_BROWSER) does that.
   const hasBrowser = process.env.FACET_NO_BROWSER !== "1";
   const pick = selectLane(opts.target, { hasBrowser, hasCallerKey: Boolean(await loadCredentials()) });
-  console.log(`\n选道：${LANE_LABEL[pick.lane]}`);
+  console.log(tmsgT("\n选道：{0}", [LANE_LABEL[pick.lane]]));
   console.log(tmsgT("  理由：{0}", [pick.reason]));
 
   if (pick.lane === LANE.KEY) {
@@ -2478,7 +2478,7 @@ export async function authRun(opts) {
   }
 
   if (!opts.packRef && !opts.server) {
-    console.log(`\n已取得令牌（剩 ${s.minutesLeft} 分钟，账号 ${s.username ?? "?"}）。`);
+    console.log(tmsgT("\n已取得令牌（剩 {0} 分钟，账号 {1}）。", [s.minutesLeft, s.username ?? "?"]));
     console.log(tmsg("要写入某个智能体的 MCP 配置：facet auth <packRef> --target <t> --write-mcp"));
     console.log(tmsg("要看状态：facet auth --status"));
     return;
@@ -2530,9 +2530,9 @@ export async function connectRun(opts) {
   if (opts.show) {
     const doc = await loadCredentials();
     if (!doc) return console.log(tmsg("本地未存调用键——运行 facet connect 铸取。"));
-    console.log(`调用键 ${maskKey(doc.key)}（验活于 ${doc.verifiedAt}）`);
+    console.log(tmsgT("调用键 {0}（验活于 {1}）", [maskKey(doc.key), doc.verifiedAt]));
     console.log(tmsgT("注册处 {0}", [doc.registry]));
-    if (doc.servers?.length) console.log(`可见 server：${doc.servers.join("、")}`);
+    if (doc.servers?.length) console.log(tmsgT("可见 server：{0}", [doc.servers.join("、")]));
     return;
   }
 
@@ -2557,8 +2557,8 @@ export async function connectRun(opts) {
 
   const { servers } = await verifyCallerKey(registry, key);
   await saveCredentials({ key, registry, verifiedAt: new Date().toISOString(), servers });
-  console.log(`✓ 键验活通过，已存 ${credentialsPath()}（0600）`);
-  if (servers?.length) console.log(`  可见 server：${servers.join("、")}`);
+  console.log(tmsgT("✓ 键验活通过，已存 {0}（0600）", [credentialsPath()]));
+  if (servers?.length) console.log(tmsgT("  可见 server：{0}", [servers.join("、")]));
   console.log(tmsg("之后 install 将在征得同意后写入各编辑器的 MCP 连接配置。"));
 
   // First-party capability guides (facet-capability-skills): install facet/tide
@@ -2570,7 +2570,7 @@ export async function connectRun(opts) {
     try {
       const { results, reason } = await installFirstPartyGuides({ harness: target, project: opts.project });
       if (results.length === 0) {
-        console.log(`  · 能力指南未装：${reason ?? "无"}`);
+        console.log(tmsgT("  · 能力指南未装：{0}", [reason ?? tmsg("无")]));
       } else {
         for (const r of results) {
           if (r.status === "absent") { console.log(tmsgT("  · {0}：未随 CLI 提供，跳过", [r.packId])); continue; }
@@ -2580,7 +2580,7 @@ export async function connectRun(opts) {
         }
       }
     } catch (e) {
-      console.log(`  · 能力指南安装失败（不影响铸键）：${String(e?.message ?? e).slice(0, 160)}`);
+      console.log(tmsgT("  · 能力指南安装失败（不影响铸键）：{0}", [String(e?.message ?? e).slice(0, 160)]));
     }
   }
 }
@@ -2855,7 +2855,7 @@ async function uninstall(opts) {
     // reporting "nothing to do" for a pack that is plainly installed.
     const elsewhere = appliedLedger.list({ packId }).map((r) => r.harness);
     if (elsewhere.length > 0) {
-      console.log(`台账里没有 ${packId} 在 ${harness} 的写入；它装在：${[...new Set(elsewhere)].join("、")}。`);
+      console.log(tmsgT("台账里没有 {0} 在 {1} 的写入；它装在：{2}。", [packId, harness, [...new Set(elsewhere)].join("、")]));
       return;
     }
     console.log(tmsgT("台账里没有 {0} 的任何写入——不删任何字节（无记录的片段不是我们的）。", [packId]));
@@ -2884,7 +2884,7 @@ async function uninstall(opts) {
   }
   const installs = (await loadInstalled()).filter((r) => !(r.packId === packId && r.target === harness));
   await saveInstalled(installs);
-  console.log(`\n完成：移除 ${removed} 处写入${warned > 0 ? `；${warned} 处被手工改过、未动（加 --force 才删）` : ""}。MCP 配置未动。`);
+  console.log(tmsgT("\n完成：移除 {0} 处写入{1}。MCP 配置未动。", [removed, warned > 0 ? tmsgT("；{0} 处被手工改过、未动（加 --force 才删）", [warned]) : ""]));
 }
 
 // ── disable / enable (disable removes bytes but KEEPS the install record) ────
@@ -3080,15 +3080,15 @@ async function packsRun(opts) {
     console.log(JSON.stringify(doc, null, 2));
     return doc;
   }
-  const sourceLabel = (r) => (r.manifestSource === "installed" ? "安装行自带（离线）"
-    : r.manifestSource === "registry" ? `按记录来源在线回取（${r.base}）`
-      : `缺（${r.manifestError || "离线不可得"}）`);
-  console.log(`facet packs · 已装 ${rows.length} 行${want ? `（筛「${want}」）` : ""} ← ${installedPath()}`);
+  const sourceLabel = (r) => (r.manifestSource === "installed" ? tmsg("安装行自带（离线）")
+    : r.manifestSource === "registry" ? tmsgT("按记录来源在线回取（{0}）", [r.base])
+      : tmsgT("缺（{0}）", [r.manifestError || tmsg("离线不可得")]));
+  console.log(tmsgT("facet packs · 已装 {0} 行{1} ← {2}", [rows.length, want ? tmsgT("（筛「{0}」）", [want]) : "", installedPath()]));
   for (const row of selected) {
-    console.log(`  · ${row.name}（${row.packId}）v${row.version} → ${row.target}（${row.scope}${row.project ? ` · ${row.project}` : ""}）${row.disabled ? "  [已禁用 — facet enable 恢复]" : ""}`);
-    console.log(`      岗位  ${row.agents.length ? row.agents.map((a) => a.id).join("、") : "（未声明）"}`);
-    console.log(`      命令  ${row.commands.length ? row.commands.map((c) => (c.description ? `${c.name}（${c.description}）` : c.name)).join("、") : "（未声明）"}`);
-    console.log(`      MCP   ${row.mcpServers.length ? row.mcpServers.join("、") : "（未声明）"}`);
+    console.log(tmsgT("  · {0}（{1}）v{2} → {3}（{4}{5}）{6}", [row.name, row.packId, row.version, row.target, row.scope, row.project ? tmsgT(" · {0}", [row.project]) : "", row.disabled ? tmsg("  [已禁用 — facet enable 恢复]") : ""]));
+    console.log(tmsgT("      岗位  {0}", [row.agents.length ? row.agents.map((a) => a.id).join("、") : tmsg("（未声明）")]));
+    console.log(tmsgT("      命令  {0}", [row.commands.length ? row.commands.map((c) => (c.description ? tmsgT("{0}（{1}）", [c.name, c.description]) : c.name)).join("、") : tmsg("（未声明）")]));
+    console.log(tmsgT("      MCP   {0}", [row.mcpServers.length ? row.mcpServers.join("、") : tmsg("（未声明）")]));
     console.log(tmsgT("      技能  {0} 个", [row.skills.length]));
     console.log(`      manifest  ${sourceLabel(row)}`);
     if (want) {
@@ -3166,9 +3166,9 @@ async function cmdRun(opts) {
     : pack.source.kind === "local" ? `local:${pack.source.path}` : `registry:${pack.source.base}`;
   if (opts.json !== true) {
     console.log(`facet cmd · pack ${pack.name}（${pack.id}）v${pack.version} ← ${source}`);
-    console.log(`  命令  ${commandName}（prompt ${commandPrompt.length} 字${extra ? ` + 追加 ${extra.length} 字` : ""}）`);
-    console.log(`  角色  ${opts.agent ?? agents[0]?.id ?? "(未声明)"}`);
-    if (mcpNames.length) console.log(`  MCP   ${mcpNames.join("、")}——本会话未接入；命令照常跑，缺工具如常报告`);
+    console.log(tmsgT("  命令  {0}（prompt {1} 字{2}）", [commandName, commandPrompt.length, extra ? tmsgT(" + 追加 {0} 字", [extra.length]) : ""]));
+    console.log(tmsgT("  角色  {0}", [opts.agent ?? agents[0]?.id ?? tmsg("(未声明)")]));
+    if (mcpNames.length) console.log(tmsgT("  MCP   {0}——本会话未接入；命令照常跑，缺工具如常报告", [mcpNames.join("、")]));
   }
   const jsonExtra = {
     packId: pack.id,
@@ -3234,8 +3234,8 @@ async function prefs(opts) {
 
   const show = (p) => {
     console.log(tmsgT("调用者偏好 · {0}", [slug]));
-    console.log(`  回合完成回调：${p.callbackUrl ?? "（未设）"}${p.callbackSecretSet ? "（签名密钥已设）" : ""}`);
-    console.log(`  上下文收割窗：${p.reapMinutes != null ? `${p.reapMinutes} 分钟` : "（平台默认）"}`);
+    console.log(tmsgT("  回合完成回调：{0}{1}", [p.callbackUrl ?? tmsg("（未设）"), p.callbackSecretSet ? tmsg("（签名密钥已设）") : ""]));
+    console.log(`  上下文收割窗：${p.reapMinutes != null ? `${p.reapMinutes} 分钟` : tmsg("（平台默认）")}`);
   };
   if (Object.keys(patch).length > 0) {
     show((await call("PUT", patch)).prefs);
@@ -3338,12 +3338,12 @@ async function keyProvision(opts) {
   const v = await verifyLlmKey(router, key);
   if (!v.ok) throw new Error(tmsgT("键验活失败（HTTP {0}）——未存任何内容", [v.status]));
   await saveLlmKey({ key, router, name, groupId: usedGid, verifiedAt: new Date().toISOString() });
-  console.log(`✓ 模型调用键已就绪，存 ${llmKeyPath()}（0600）`);
+  console.log(tmsgT("✓ 模型调用键已就绪，存 {0}（0600）", [llmKeyPath()]));
   console.log(`  ${maskKey(key)}${createdInfo ? `  ${createdInfo}` : ""}`);
   console.log(tmsgT("  计入你自己的词元余额（萬星词元·{0}）。", [router]));
   if (opts.targetExplicit) {
     const files = await writeLlmConfig(opts.target, key, router);
-    console.log(`  已写入 ${opts.target} 的 LLM 配置：${files.join("、")}`);
+    console.log(tmsgT("  已写入 {0} 的 LLM 配置：{1}", [opts.target, files.join("、")]));
     // 4.2: writing the file is not proof — a real turn must come back. The
     // round runs in a throwaway cwd so the customer's own project instructions
     // (which the edge WAF may block) do not pollute the probe.
@@ -3495,7 +3495,7 @@ async function keyStatus(opts) {
   if (opts.key) {
     assertDomain(opts.key, "model");
     const v = await verifyLlmKey(router, opts.key);
-    console.log(`${v.ok ? "✓ 有效" : "✗ 已失效"}：${maskKey(opts.key)}（${router}）`);
+    console.log(tmsgT("{0}：{1}（{2}）", [v.ok ? tmsg("✓ 有效") : tmsg("✗ 已失效"), maskKey(opts.key), router]));
     if (!v.ok) console.log(tmsg("  重铸：facet key provision"));
     return;
   }
@@ -3505,9 +3505,9 @@ async function keyStatus(opts) {
     return;
   }
   const v = await verifyLlmKey(doc.router || router, doc.key);
-  console.log(`模型调用键 ${maskKey(doc.key)}（${doc.router || router}）`);
-  console.log(`  状态：${v.ok ? "有效" : `已失效（HTTP ${v.status}）`}`);
-  console.log(`  归属组：${doc.groupId ?? "（未绑定）"}  验证于：${doc.verifiedAt}`);
+  console.log(tmsgT("模型调用键 {0}（{1}）", [maskKey(doc.key), doc.router || router]));
+  console.log(`  状态：${v.ok ? tmsg("有效") : `已失效（HTTP ${v.status}）`}`);
+  console.log(tmsgT("  归属组：{0}  验证于：{1}", [doc.groupId ?? tmsg("（未绑定）"), doc.verifiedAt]));
   if (!v.ok) console.log(tmsg("  重铸：facet key provision"));
 }
 
@@ -3546,7 +3546,7 @@ async function update(opts) {
     return;
   }
   if (wantRef && targets.length === 0) {
-    console.log(`记录里没有 ${wantRef}${opts.targetExplicit ? `（target=${opts.target}）` : ""} 的安装——先 facet install。`);
+    console.log(tmsgT("记录里没有 {0}{1} 的安装——先 facet install。", [wantRef, opts.targetExplicit ? tmsgT("（target={0}）", [opts.target]) : ""]));
     return;
   }
   let upgraded = 0;
@@ -3595,10 +3595,10 @@ async function update(opts) {
   }
   if (failed > 0) {
     // 退出码必须反映失败：脚本化调用靠它判断「这轮是否全成功」。
-    console.log(`${upgraded > 0 ? `完成：${upgraded} 笔更新` : "没有需要更新的安装"}；${failed} 笔失败（见上方 ✗）。`);
+    console.log(`${upgraded > 0 ? `完成：${upgraded} 笔更新` : tmsg("没有需要更新的安装")}；${failed} 笔失败（见上方 ✗）。`);
     process.exitCode = 1;
   } else {
-    console.log(upgraded > 0 ? `完成：${upgraded} 笔更新（无订阅副作用——快照模型）。` : "没有需要更新的安装。");
+    console.log(upgraded > 0 ? `完成：${upgraded} 笔更新（无订阅副作用——快照模型）。` : tmsg("没有需要更新的安装。"));
   }
 }
 
@@ -3649,7 +3649,7 @@ function printListing({ base, payload }, { search = "" } = {}) {
   if (total > rows.length) {
     console.log(tmsgT("\n共 {0} 个，显示前 {1} 个（--limit 可到 100）。", [total, rows.length]));
   }
-  console.log(`\n安装：npx @finddatatechnology/facet install <id>${base === DEFAULT_BASE ? "" : ` --base ${base}`}`);
+  console.log(tmsgT("\n安装：npx @finddatatechnology/facet install <id>{0}", [base === DEFAULT_BASE ? "" : tmsgT(" --base {0}", [base])]));
 }
 
 // ── credential self-check (add-caller-key-provisioning 2.1/2.2) ──────────────
@@ -3927,12 +3927,12 @@ export function printCredentialGuidance({ tool, model }, target, base = DEFAULT_
   console.log(tmsg("\n凭据自检（两把键，两个域，缺哪把补哪把）："));
   if (!tool) {
     console.log(tmsg("  缺 · 工具面调用键（wgk-）：授权访问谦面 MCP / 工具面。"));
-    console.log(`    补：facet connect --registry ${String(base).replace(/\/+$/, "")}   （登录后铸 wgk- 键，存本地 0600）`);
+    console.log(tmsgT("    补：facet connect --registry {0}   （登录后铸 wgk- 键，存本地 0600）", [String(base).replace(/\/+$/, "")]));
   }
   if (!model) {
     console.log(tmsg("  缺 · 模型调用键（sk-）：付你自己的 LLM 调用费（萬星词元）。"));
-    console.log("    补：facet key provision --target " + target + "   （一键铸 sk- 键 + 写入该 harness 的 LLM 配置）");
-    console.log(`        —— 无浏览器/CI：facet key provision --key sk-…（先到 router 控制台建键）`);
+    console.log(tmsg("    补：facet key provision --target ") + target + tmsg("   （一键铸 sk- 键 + 写入该 harness 的 LLM 配置）"));
+    console.log(tmsg("        —— 无浏览器/CI：facet key provision --key sk-…（先到 router 控制台建键）"));
   }
   console.log(tmsg("  说明：wgk- 与 sk- 是不同域的键，不能互相替代。"));
 }
@@ -4013,7 +4013,7 @@ async function routerRun(opts) {
   const state = await readSkillRouterState();
   const arg = String(opts.packRef ?? "").trim();
   if (opts.showStatus || (!arg && !opts.direct)) {
-    console.log(`技能路由：${state.enabled ? "开" : "关"}${state.direct.length ? `（直连：${state.direct.join(", ")}）` : ""}`);
+    console.log(`技能路由：${state.enabled ? tmsg("开") : tmsg("关")}${state.direct.length ? `（直连：${state.direct.join(", ")}）` : ""}`);
     return;
   }
   if (arg !== "on" && arg !== "off") throw new Error(tmsg("用法：facet router on|off [--direct <skill,…>] [--status]"));
@@ -4021,7 +4021,7 @@ async function routerRun(opts) {
     enabled: arg === "on",
     direct: opts.direct ?? state.direct,
   });
-  console.log(`技能路由已${next.enabled ? "打开" : "关闭"}${next.direct.length ? `（直连：${next.direct.join(", ")}）` : ""}。`);
+  console.log(`技能路由已${next.enabled ? tmsg("打开") : tmsg("关闭")}${next.direct.length ? `（直连：${next.direct.join(", ")}）` : ""}。`);
   if (next.enabled) console.log(tmsg("下次 install 时按各目标的 catalog 能力写 router 与 stub；已装目标用 facet update --target <t> 重写。"));
 }
 
@@ -4031,7 +4031,7 @@ async function listRun(opts) {
     console.log(JSON.stringify(listing.payload.packs ?? [], null, 2));
     return;
   }
-  console.log(`谦面目录 · ${listing.base}${opts.line ? ` · ${opts.line}` : ""}`);
+  console.log(tmsgT("谦面目录 · {0}{1}", [listing.base, opts.line ? tmsgT(" · {0}", [opts.line]) : ""]));
   console.log("");
   printListing(listing);
 }
@@ -4180,7 +4180,7 @@ async function publishToken(market, opts, device) {
   const pd = await pr.json().catch(() => ({}));
   if (!pr.ok) throw new Error(`配对失败（HTTP ${pr.status}）${pd.error ? `：${pd.error}` : ""}`);
   await savePublishIdentity(market, { email: pd.email, pairedAt: new Date().toISOString() });
-  console.log(`✓ 已配对为 ${pd.email}（设备身份存 ${publishKeypairPath()}，0600）`);
+  console.log(tmsgT("✓ 已配对为 {0}（设备身份存 {1}，0600）", [pd.email, publishKeypairPath()]));
   return { token: pd.token, email: pd.email };
 }
 
@@ -4231,7 +4231,7 @@ async function publishRun(opts) {
       throw new Error(tmsgT("源实例 {0} 上找不到公开智能体 {1}——私有/已下架的智能体不可搬运（先转公开，或改用本地清单文件）", [fromBase, sourceId]));
     }
     manifest = detail.manifest;
-    console.log(`载荷：${fromBase} 的 ${detail.name ?? sourceId} v${detail.version}（存储 manifest，含技能内容）`);
+    console.log(tmsgT("载荷：{0} 的 {1} v{2}（存储 manifest，含技能内容）", [fromBase, detail.name ?? sourceId, detail.version]));
   }
   if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) {
     throw new Error(tmsg("载荷不是 manifest 对象——官方侧校验是唯一权威，但基本形状须成立"));
@@ -4306,7 +4306,7 @@ async function bindRun(opts) {
     const all = loadBindings();
     if (!all.length) { console.log(tmsg("(无绑定)")); return; }
     for (const b of all) {
-      console.log(`${b.harness}${b.task ? ` / ${b.task}` : ""}  ·  ${maskKey(b.key)}  ·  model ${b.model || "(默认)"}  ·  ${b.router || DEFAULT_ROUTER}`);
+      console.log(`${b.harness}${b.task ? ` / ${b.task}` : ""}  ·  ${maskKey(b.key)}  ·  model ${b.model || tmsg("(默认)")}  ·  ${b.router || DEFAULT_ROUTER}`);
     }
     return;
   }
@@ -4314,17 +4314,17 @@ async function bindRun(opts) {
   if (!harness) throw new Error(tmsg("bind 需要 --target <harness>"));
   if (opts.unbind) {
     removeBinding({ harness, task: opts.task || null });
-    console.log(`已解除 ${harness}${opts.task ? ` / ${opts.task}` : ""}`);
+    console.log(tmsgT("已解除 {0}{1}", [harness, opts.task ? tmsgT(" / {0}", [opts.task]) : ""]));
     return;
   }
   const key = opts.key || process.env.FACET_MODEL_KEY;
   if (!key) throw new Error(tmsg("需要 --key sk-… 或 FACET_MODEL_KEY"));
   const router = String(opts.router || DEFAULT_ROUTER).replace(/\/+$/, "");
   const entry = upsertBinding({ harness, task: opts.task || null, key, model: opts.model || null, router });
-  console.log(`已绑定 ${harness}${entry.task ? ` / ${entry.task}` : ""}  ·  ${maskKey(key)}  ·  model ${entry.model || "(默认)"}`);
+  console.log(`已绑定 ${harness}${entry.task ? ` / ${entry.task}` : ""}  ·  ${maskKey(key)}  ·  model ${entry.model || tmsg("(默认)")}`);
   if (!entry.task) {
     const files = await writeLlmConfig(harness, key, router);
-    console.log(`  已写入 ${harness} 的默认 LLM 配置：${files.join("、")}`);
+    console.log(tmsgT("  已写入 {0} 的默认 LLM 配置：{1}", [harness, files.join("、")]));
   } else {
     console.log(tmsgT("  任务级绑定在回合时由 bridge/runner 注入；未改 {0} 的默认配置。", [harness]));
   }
@@ -4337,7 +4337,7 @@ async function bridgeRun(opts) {
   if (!b) throw new Error(`没有 ${harness}${opts.task ? ` / ${opts.task}` : ""} 的绑定——先 facet bind --target ${harness} --key sk-…`);
   const model = b.model || process.env.FACET_KEY_MODEL || "deepseek-v4-pro";
   const bridge = await startWireBridge({ apiKey: b.key, router: b.router || DEFAULT_ROUTER, model, port: Number(opts.port) || 0 });
-  console.log(`bridge ${harness}${b.task ? ` / ${b.task}` : ""} → ${bridge.url}  (Ctrl-C 结束)`);
+  console.log(tmsgT("bridge {0}{1} → {2}  (Ctrl-C 结束)", [harness, b.task ? tmsgT(" / {0}", [b.task]) : "", bridge.url]));
   process.on("SIGINT", async () => { await bridge.close(); process.exit(0); });
   await new Promise(() => {});
 }
@@ -4359,11 +4359,11 @@ async function providerRun(opts) {
   if (!writing) {
     // Bare `facet provider` is the read face, same as `--show`.
     const stored = await loadProviderFile();
-    console.log(`provider 文件：${file}${stored ? "（0600）" : "（未配置）"}`);
+    console.log(tmsgT("provider 文件：{0}{1}", [file, stored ? "（0600）" : tmsg("（未配置）")]));
     if (stored) {
       console.log(`  baseUrl  ${stored.baseUrl}`);
-      console.log(`  apiKey   ${maskKey(stored.apiKey)}（掩码回显，明文不打印）`);
-      console.log(`  model    ${stored.model ?? `（未设，默认 ${DEFAULT_PROVIDER_MODEL}）`}`);
+      console.log(tmsgT("  apiKey   {0}（掩码回显，明文不打印）", [maskKey(stored.apiKey)]));
+      console.log(tmsgT("  model    {0}", [stored.model ?? tmsgT("（未设，默认 {0}）", [DEFAULT_PROVIDER_MODEL])]));
     }
     let resolved = null;
     try {
@@ -4376,7 +4376,7 @@ async function providerRun(opts) {
       console.log(providerMissingMessage());
       return;
     }
-    console.log(`当前生效：${resolved.source}（${resolved.origin}）${resolved.platform ? " —— 平台词元键，非 BYOK" : " —— 本地直连，不触达平台"}`);
+    console.log(tmsgT("当前生效：{0}（{1}）{2}", [resolved.source, resolved.origin, resolved.platform ? tmsg(" —— 平台词元键，非 BYOK") : tmsg(" —— 本地直连，不触达平台")]));
     console.log(`  ${resolved.baseUrl} · ${maskKey(resolved.apiKey)} · ${resolved.model}`);
     return;
   }
@@ -4401,7 +4401,7 @@ async function providerRun(opts) {
   console.log(tmsgT("✓ provider 已写入 {0}（0600，明文不进日志）", [wrote]));
   console.log(`  baseUrl  ${doc.baseUrl}`);
   console.log(`  apiKey   ${maskKey(doc.apiKey)}`);
-  console.log(`  model    ${doc.model ?? `（未设，默认 ${DEFAULT_PROVIDER_MODEL}）`}`);
+  console.log(tmsgT("  model    {0}", [doc.model ?? tmsgT("（未设，默认 {0}）", [DEFAULT_PROVIDER_MODEL])]));
   console.log(tmsg("之后本地会话用你自己的 baseUrl/key 直连——完全离线，不触达平台。"));
 }
 
@@ -5408,7 +5408,7 @@ async function runRun(opts) {
 
   console.log(tmsg("facet run · 岗位派发（不开控制台/IDE）"));
   console.log(`  pack  ${pack.name}（${pack.id}）v${pack.version} ← ${source}`);
-  console.log(`  角色  ${agent.name ?? agent.id}（${agent.id}）`);
+  console.log(tmsgT("  角色  {0}（{1}）", [agent.name ?? agent.id, agent.id]));
   console.log(tmsgT("  任务  {0}", [task]));
   if (viaA2A) {
     console.log(tmsgT("  路径  a2a → {0}（serving.protocol=a2a + 已给端点）", [endpoint]));
@@ -5416,7 +5416,7 @@ async function runRun(opts) {
     console.log(tmsg("  路径  local（serving.protocol=a2a 但未给端点——--endpoint 或 FACET_A2A_ENDPOINT 才走 A2A）"));
   } else {
     const ignored = endpoint ? "（已给 --endpoint，但该岗未声明 a2a——未调用，按声明走本地）" : "";
-    console.log(`  路径  local（serving.protocol=${protocol ?? "未声明"}——该岗不声明 a2a）${ignored}`);
+    console.log(tmsgT("  路径  local（serving.protocol={0}——该岗不声明 a2a）{1}", [protocol ?? tmsg("未声明"), ignored]));
   }
 
   if (viaA2A) {
@@ -5441,7 +5441,7 @@ async function runRun(opts) {
 
   const capability = await preparePackTurn({ pack, agentId: opts.role, work, base: opts.base, flag: "--role" });
   printPackBanner(capability, { command: "run", identity: false });
-  console.log(`  provider ${resolved.source}（${resolved.origin}）${resolved.platform ? " —— 平台词元键，非 BYOK" : " —— BYOK，本地直连，不触达平台"}`);
+  console.log(tmsgT("  provider {0}（{1}）{2}", [resolved.source, resolved.origin, resolved.platform ? tmsg(" —— 平台词元键，非 BYOK") : tmsg(" —— BYOK，本地直连，不触达平台")]));
   console.log(`  ${resolved.baseUrl} · model ${resolved.model} · key ${maskKey(resolved.apiKey)}`);
   console.log(tmsgT("  会话状态 {0}（本地 createSession + 内建 dsh；与 chat 同一套状态）", [stateRoot]));
 
@@ -5737,8 +5737,8 @@ async function harnessRun(opts) {
 
   if (sub === "list") {
     const eff = resolveHarness({ config: cfg });
-    console.log(`harness 配置（${harnessConfigPath()}）`);
-    console.log(`  default   ${cfg.default ?? "（未设，回落内建 dsh）"}`);
+    console.log(tmsgT("harness 配置（{0}）", [harnessConfigPath()]));
+    console.log(tmsgT("  default   {0}", [cfg.default ?? tmsg("（未设，回落内建 dsh）")]));
     for (const [p, v] of Object.entries(cfg.packs ?? {})) console.log(`  pack ${p}   ${v}`);
     for (const [p, m] of Object.entries(cfg.agents ?? {})) for (const [a, v] of Object.entries(m ?? {})) console.log(`  agent ${p}/${a}   ${v}`);
     console.log(tmsgT("  生效（无 pack 上下文）  {0}（来源 {1}）", [eff.name, eff.origin]));
@@ -5917,7 +5917,7 @@ async function boardRun(opts) {
     // write faces) is usable over HTTP; only the SPA shell is missing.
     console.log(tmsg("  页面壳    缺失——SPA 未构建（npm --prefix facet/web run build）。API 可用，打开页面会 404。"));
   }
-  console.log(`  地址      ${boardUrl(port)}`);
+  console.log(tmsgT("  地址      {0}", [boardUrl(port)]));
 
   const { spawn } = await import("node:child_process");
   const child = spawn(process.execPath, [located.entry], {
@@ -5954,11 +5954,11 @@ async function boardRun(opts) {
   process.on("SIGTERM", () => stop(0));
   child.on("exit", (code, signal) => {
     if (exiting) return;
-    console.log(`[facet board] 服务退出（code=${code ?? "null"} signal=${signal ?? "null"}）`);
+    console.log(tmsgT("[facet board] 服务退出（code={0} signal={1}）", [code ?? "null", signal ?? "null"]));
     process.exit(code ?? 1);
   });
   child.on("error", (err) => {
-    console.log(`[facet board] 服务起不来：${err?.message ?? err}`);
+    console.log(tmsgT("[facet board] 服务起不来：{0}", [err?.message ?? err]));
     stop(1);
   });
 
