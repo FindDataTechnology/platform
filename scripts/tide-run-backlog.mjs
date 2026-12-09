@@ -214,7 +214,9 @@ function facetChatRunner() {
     name: "facet-chat",
     async runTask(task, { prompt, cwd = null } = {}) {
       const work = cwd || runCwd;
-      const args = ["facet/cli/facet.js", "chat", "--harness", "acp", "--json", "--prompt", prompt];
+      // Run the turn IN the repo (--work) so the agent edits real files, not
+      // facet's private chat workspace.
+      const args = ["facet/cli/facet.js", "chat", "--harness", "acp", "--json", "--work", work, "--prompt", prompt];
       const r = execFileSync(process.execPath, args, {
         cwd: repoRoot,
         encoding: "utf8",
@@ -292,6 +294,9 @@ try {
       turnDeadlineMs: Number(arg("turn-deadline-ms", String(20 * 60 * 1000))),
       openspecRoot: path.join(repoRoot, openspecRoot),
       probe: scopedProbe,
+      // The worker edits (and the deliverable probe reads) the run worktree —
+      // not facet's private chat workspace. Same dir the runner passes as --work.
+      cwdForTask: () => runCwd,
     });
   } finally {
     clearInterval(beat);

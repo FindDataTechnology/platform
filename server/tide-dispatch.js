@@ -420,6 +420,14 @@ export async function dispatchTask({
       priorText = typeof result?.text === "string" ? result.text : null;
     }
 
+    // Record the worker's own execution-session id (facet chat / ACP), so
+    // `tide ask <taskId>` can `facet chat --resume <id>` back INTO this exact
+    // worker conversation later (audit + follow-up). The facet runner returns
+    // it; a raw adapter runner that doesn't is simply absent.
+    if (result?.facetSessionId) {
+      recordTaskEvent(taskId, "task.session", { attempt, detail: { facetSessionId: result.facetSessionId }, now: Date.now() });
+    }
+
     const evidenceBase = {
       runner: runner.name ?? "acp",
       attempt,

@@ -317,7 +317,7 @@ function parseArgs(argv) {
     // `--repo` that silently becomes `undefined` resolves to cwd and scans a
     // different repository than the caller named — a wrong answer that looks
     // exactly like a right one.
-    else if (a === "--repo" || a === "--goal" || a === "--out" || a === "--factory") {
+    else if (a === "--repo" || a === "--goal" || a === "--out" || a === "--factory" || a === "--work") {
       const v = rest.shift();
       if (v === undefined || v === "" || v.startsWith("--")) {
         throw new Error(`${a} 需要一个值${v ? `（下一项是参数「${v}」）` : ""}`);
@@ -3888,7 +3888,11 @@ async function chatRun(opts) {
   // JSONL) and the working directory both sit beside provider.json.
   const stateRoot = chatStateRoot();
   const dshHome = acp ? null : path.join(stateRoot, "dsh");
-  const work = path.join(stateRoot, "workspace");
+  // A coding task (`--work <repo>`) runs the session IN that repo so the agent
+  // edits real files; without it chat uses a private throwaway workspace, which
+  // is right for a casual chat but wrong for "implement this change" (the worker
+  // would edit .facet/chat/workspace, not the repo — the 2026-12-09 no_cwd bug).
+  const work = opts.work ? path.resolve(opts.work) : path.join(stateRoot, "workspace");
   if (dshHome) await mkdir(dshHome, { recursive: true });
   await mkdir(work, { recursive: true });
 

@@ -106,13 +106,16 @@ function cmdAsk(taskId, text) {
   if (!taskId || !text) { console.error('tide ask <taskId> "text"'); process.exit(2); }
   const t = ledger.getTask(taskId);
   if (!t) { console.error(`tide: no task ${taskId}`); process.exit(1); }
-  // The worker's facet chat sessionId is folded into the task card/evidence by
-  // the facet runner; resume that session to ask it mid/post-run.
-  const sid = t.gate?.facetSessionId ?? t.facetSessionId ?? arg("session");
+  // The worker's facet chat / ACP session id is recorded by dispatchTask as a
+  // `task.session` event (facet runner returns facetSessionId). Resume THAT
+  // session so the follow-up lands in the SAME worker conversation. Fall back
+  // to explicit --session only when there is no recorded one.
+  const sid = (ledger.listTaskEvents(taskId).find((e) => e.kind === "task.session")?.detail?.facetSessionId)
+    ?? t.gate?.facetSessionId ?? t.facetSessionId ?? arg("session");
   const cwd = arg("cwd", REPO);
   if (!sid) {
-    // No recorded session — start the follow-up against the change dossier dir.
-    console.log(`tide: 该任务无记录 sessionId；用 facet chat --resume last 接最近会话（cwd=${cwd}）。`);
+    console.log(`tide: 该任务无记录 sessionId（可能是 acp runner 非 facet，或 turn 未产会话）。`);
+    console.log(`      可显式: tide ask <id> "..." --session <sid>，或在该 worker 的 cwd 用 facet chat --resume last。`);
   }
   const args = ["facet/cli/facet.js", "chat", "--harness", "acp", "--cwd", cwd, "--prompt", text];
   if (sid) args.splice(3, 0, "--resume", sid);
