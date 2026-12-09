@@ -39,7 +39,6 @@ import { registerMarketplaceJson } from "./marketplace-json.js";
 import { createFacetPairing, registerPairingRoutes, withAppBearer } from "./pairing.js";
 import { registerSameNamePublishGate } from "./publish-gate.js";
 import { registerStudioRoutes } from "./studio.js";
-import { registerWorkbenchRoute } from "./workbench-routes.js";
 import { configureWaveLedgerDb } from "../lib/wave-ledger.js";
 import { createFleetDatabase } from "./fleets-db.js";
 import { registerFleetRoutes } from "./fleets-routes.js";
@@ -231,11 +230,6 @@ registerFleetRoutes(app, {
 // AG-UI stream proxy, owner-only inbox and answer lane. Same app-token identity
 // as the rest of the facet; no cell is ever reachable from the phone directly.
 registerMobileDispatchRoutes(app, { resolveUser, fleetDb, runClient, registry, adminGroups });
-
-// Workbench read face (fleet-work-visibility): one aggregation over wave
-// reviews, escalations and run bookkeeping. Read-only by spec — it writes no
-// table. Mounted next to the fleet routes because it reads the same fleets.db.
-registerWorkbenchRoute(app, { resolveUser, fleetDb });
 
 // Solution projection API (read-only domain details + install state + evidence placeholder).
 registerSolutionRoutes(app, {

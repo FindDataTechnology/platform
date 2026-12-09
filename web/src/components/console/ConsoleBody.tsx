@@ -261,10 +261,11 @@ function OrchestrationBlock({ block }: { block: ConsoleBlockView }) {
 
 // ── wave (潮汐波次泳道) ──────────────────────────────────────────────────────
 function WaveBlock({ block }: { block: ConsoleBlockView }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const d = block.data as ConsoleWaveData;
   const statusPill = (s: string) =>
     s === "merged" ? "neutral" : s === "claimed" ? "running" : s === "blocked" ? "failed" : "waiting";
+  const stale = d.stale?.isStale === true;
   return (
     <div className="space-y-3" data-testid="console-block-wave">
       <p className="text-xs text-muted-foreground">
@@ -276,35 +277,133 @@ function WaveBlock({ block }: { block: ConsoleBlockView }) {
           blocking: d.blockingEscalations,
         })}
       </p>
+      {/* Staleness: show the last activity, and the "stale" badge only past the
+          threshold — an active wave must never be mislabelled. */}
+      {d.stale ? (
+        <div className="flex flex-wrap items-center gap-2 text-xs" data-testid="console-wave-stale">
+          <span className="text-muted-foreground">
+            {t("console.wave.lastActive")} {time(d.stale.lastActivityMs, i18n.language)}
+          </span>
+          {stale ? (
+            <span className="rounded border border-warning/40 bg-warning/10 px-1.5 py-1 text-xs text-warning">
+              {t("console.wave.stale")}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
       <ul className="space-y-2">
-        {(d.clusters ?? []).map((c) => (
-          <li
-            key={c.clusterId}
-            className="rounded-md border border-border/70 p-2"
-            data-testid={`console-wave-cluster-${c.clusterId}`}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-sm font-medium text-foreground">
-                {c.clusterId} · {t("console.wave.changes", { n: c.width })}
-              </span>
-              <StatusPill
-                status={statusPill(c.status)}
-                label={t(`console.wave.status.${c.status}`, { defaultValue: c.status })}
-              />
-            </div>
-            <div className="mt-1 truncate text-xs text-muted-foreground">
-              {c.holder
-                ? `${c.holderRole ?? ""} · ${c.holder}`
-                : t("console.wave.unclaimed")}
-            </div>
-            {c.sharedFiles.length > 0 ? (
-              <div className="mt-1 truncate text-[11px] text-muted-foreground">
-                {t("console.wave.shared")}: {c.sharedFiles.slice(0, 3).join(", ")}
+        {(d.clusters ?? []).map((c) => {
+          const reviews = c.reviews ?? [];
+          return (
+            <li
+              key={c.clusterId}
+              className="rounded-md border border-border/70 p-2"
+              data-testid={`console-wave-cluster-${c.clusterId}`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm font-medium text-foreground">
+                  {c.clusterId} · {t("console.wave.changes", { n: c.width })}
+                </span>
+                <StatusPill
+                  status={statusPill(c.status)}
+                  label={t(`console.wave.status.${c.status}`, { defaultValue: c.status })}
+                />
               </div>
-            ) : null}
-          </li>
-        ))}
+              <div className="mt-1 flex flex-wrap items-center gap-2 truncate text-xs text-muted-foreground">
+                <span>
+                  {c.holder
+                    ? `${c.holderRole ?? ""} · ${c.holder}`
+                    : t("console.wave.unclaimed")}
+                </span>
+                {/* A holder that has been "running" past the wave's staleness
+                    threshold gets the same badge as the wave card. */}
+                {stale && c.holder ? (
+                  <span className="rounded border border-warning/40 bg-warning/10 px-1.5 py-1 text-[11px] text-warning">
+                    {t("console.wave.stale")}
+                  </span>
+                ) : null}
+              </div>
+              {c.sharedFiles.length > 0 ? (
+                <div className="mt-1 truncate text-[11px] text-muted-foreground">
+                  {t("console.wave.shared")}: {c.sharedFiles.slice(0, 3).join(", ")}
+                </div>
+              ) : null}
+              {/* Review rounds + reasons: "第几轮打回" must be readable, with the
+                  reason text beside the round number. */}
+              {reviews.length > 0 ? (
+                <ul className="mt-1 space-y-0.5" data-testid={`console-wave-reviews-${c.clusterId}`}>
+                  {reviews.map((r) => (
+                    <li key={`${r.changeId ?? "x"}-${r.round}`} className="text-[11px] text-muted-foreground">
+                      <span className="font-medium text-foreground">
+                        {t("console.wave.reviewRound", { n: r.round })}
+                      </span>
+                      {r.reasons.length > 0 ? ` · ${r.reasons.join("; ")}` : ""}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </li>
+          );
+        })}
       </ul>
+      {/* Live post state: who is running / idle right now, and for how long. */}
+      {(d.posts ?? []).length > 0 ? (
+        <div data-testid="console-wave-posts">
+          <div className="text-xs font-medium text-muted-foreground">{t("console.wave.posts")}</div>
+          <ul className="mt-1 space-y-1">
+            {(d.posts ?? []).map((p) => (
+              <li key={p.memberId} className="flex items-center justify-between gap-2 text-xs">
+                <span className="truncate text-foreground">
+                  {p.title}
+                  {p.clusterId ? ` · ${p.clusterId}` : ""}
+                </span>
+                <StatusPill
+                  status={p.state === "running" ? (stale ? "waiting" : "running") : "neutral"}
+                  label={
+                    p.state === "running"
+                      ? stale
+                        ? t("console.wave.stale")
+                        : t("console.wave.running")
+                      : t("console.wave.idle")
+                  }
+                />
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {/* Completed lanes + review distribution. `metrics` sums to the number of
+          changes; a narrow host (facet) simply omits both and nothing renders. */}
+      {(d.completed ?? []).length > 0 ? (
+        <div data-testid="console-wave-completed">
+          <div className="text-xs font-medium text-muted-foreground">{t("console.wave.completed")}</div>
+          <ul className="mt-1 space-y-1">
+            {(d.completed ?? []).map((c) => (
+              <li key={c.clusterId} className="flex items-center justify-between gap-2 text-xs">
+                <span className="truncate text-foreground">
+                  {c.clusterId} · {t("console.wave.changes", { n: c.changeIds.length })}
+                </span>
+                <span className="text-[11px] text-muted-foreground">
+                  {t("console.wave.ciUnknown", { status: c.ci.status })}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {d.metrics ? (
+        <div data-testid="console-wave-distribution">
+          <div className="text-xs font-medium text-muted-foreground">{t("console.wave.reviewDistribution")}</div>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {t("console.wave.distribution", {
+              zero: d.metrics.reviewRounds.zero,
+              one: d.metrics.reviewRounds.one,
+              twoPlus: d.metrics.reviewRounds.twoPlus,
+              total: d.metrics.reviewRoundsTotal,
+            })}
+          </p>
+        </div>
+      ) : null}
       {(d.escalations ?? []).length > 0 ? (
         <div>
           <div className="text-xs font-medium text-muted-foreground">{t("console.wave.escalations")}</div>

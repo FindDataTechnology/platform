@@ -160,6 +160,15 @@ export interface ConsoleDecisionsData {
 }
 
 // ── wave (潮汐波次泳道, add-tide-coding-domain 4.5) ─────────────────────────
+export interface ConsoleWaveReview {
+  changeId?: string;
+  round: number;
+  verdict: string;
+  reasons: string[];
+  reviewer?: string;
+  at?: number;
+}
+
 export interface ConsoleWaveCluster {
   clusterId: string;
   changeIds: string[];
@@ -168,6 +177,11 @@ export interface ConsoleWaveCluster {
   status: string;
   holder: string | null;
   holderRole: string | null;
+  holderBranch?: string | null;
+  holderStartedAt?: number | null;
+  holderRunningMs?: number | null;
+  /** Rounds this cluster's changes were sent back — readable "第 N 轮 + 理由". */
+  reviews?: ConsoleWaveReview[];
 }
 
 export interface ConsoleWaveEscalation {
@@ -179,6 +193,38 @@ export interface ConsoleWaveEscalation {
   createdAt: number;
 }
 
+export interface ConsoleWavePost {
+  memberId: string;
+  title: string;
+  state: "running" | "idle";
+  clusterId: string | null;
+  runningMs: number | null;
+  lastActiveAt: number | null;
+  // Stripped on the share surface; absent there rather than null.
+  harness?: string | null;
+  tokens?:
+    | { status: "unknown"; note?: string }
+    | { input: number | null; output: number | null };
+}
+
+export interface ConsoleWaveCompleted {
+  clusterId: string;
+  changeIds: string[];
+  /** The wave ledger never carries a CI verdict — "unknown" is the honest read. */
+  ci: { status: string; note?: string };
+}
+
+export interface ConsoleWaveMetrics {
+  reviewRounds: { zero: number; one: number; twoPlus: number };
+  /** Sum of the distribution — must equal the number of changes in the wave. */
+  reviewRoundsTotal: number;
+}
+
+export interface ConsoleWaveStale {
+  lastActivityMs: number;
+  isStale: boolean;
+}
+
 export interface ConsoleWaveData {
   waveId: string | null;
   capacity: number;
@@ -188,6 +234,16 @@ export interface ConsoleWaveData {
   blockingEscalations: number;
   clusters: ConsoleWaveCluster[];
   escalations: ConsoleWaveEscalation[];
+  // Full projection (proposer-dashboard-display-optimization 2.2). Optional so
+  // a host that only builds the older, narrower wave lane (facet) still renders.
+  wipUsed?: number;
+  clusterCount?: number;
+  mergedCount?: number;
+  startedAt?: number;
+  posts?: ConsoleWavePost[];
+  completed?: ConsoleWaveCompleted[];
+  metrics?: ConsoleWaveMetrics;
+  stale?: ConsoleWaveStale;
   sampledAt: number;
 }
 

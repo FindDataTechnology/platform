@@ -6236,7 +6236,17 @@
         "block-until-human": "Block until human",
         "record-and-continue": "Record and continue",
         "silent": "Silent"
-      }
+      },
+      "lastActive": "Last activity",
+      "stale": "Stale",
+      "reviewRound": "Round {{n}}",
+      "posts": "Posts",
+      "completed": "Completed",
+      "ciUnknown": "CI {{status}}",
+      "reviewDistribution": "Review distribution",
+      "distribution": "0 rounds {{zero}} · 1 round {{one}} · 2+ rounds {{twoPlus}} · total {{total}}",
+      "running": "Running",
+      "idle": "Idle"
     }
   },
   "context": {
@@ -7214,28 +7224,6 @@
       "uses": "Capabilities used ({{count}})",
       "readSolution": "View solution"
     }
-  },
-  "workbench": {
-    "changeCount": "pending changes",
-    "ciUnknown": "CI unknown",
-    "clusterLane": "cluster lane",
-    "clusters": "clusters",
-    "completed": "completed",
-    "escalationInbox": "escalation inbox",
-    "escalations": "escalations",
-    "idle": "idle",
-    "loading": "loading",
-    "merged": "merged",
-    "noWave": "no wave",
-    "posts": "posts",
-    "reviewDistribution": "review distribution",
-    "reviewRound": "review round",
-    "running": "running",
-    "title": "Wave workbench",
-    "tokensUnknown": "token usage unknown",
-    "unavailable": "unavailable",
-    "unclaimed": "unclaimed",
-    "wip": "in progress"
   },
   "recruitmentProvenance": {
     "manualPaste": "Manual paste, unofficial integration",

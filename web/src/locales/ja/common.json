@@ -6236,7 +6236,17 @@
         "block-until-human": "人を待つ",
         "record-and-continue": "記録して継続",
         "silent": "サイレント"
-      }
+      },
+      "lastActive": "最終アクティビティ",
+      "stale": "停滞",
+      "reviewRound": "第 {{n}} ラウンド",
+      "posts": "ポスト",
+      "completed": "完了",
+      "ciUnknown": "CI {{status}}",
+      "reviewDistribution": "レビュー分布",
+      "distribution": "0 回 {{zero}} · 1 回 {{one}} · 2+ 回 {{twoPlus}} · 合計 {{total}}",
+      "running": "実行中",
+      "idle": "待機"
     }
   },
   "context": {
@@ -7214,28 +7224,6 @@
       "uses": "(ja) Capabilities used ({{count}})",
       "readSolution": "(ja) View solution"
     }
-  },
-  "workbench": {
-    "changeCount": "(ja) pending changes",
-    "ciUnknown": "(ja) CI unknown",
-    "clusterLane": "(ja) cluster lane",
-    "clusters": "(ja) clusters",
-    "completed": "(ja) completed",
-    "escalationInbox": "(ja) escalation inbox",
-    "escalations": "(ja) escalations",
-    "idle": "(ja) idle",
-    "loading": "(ja) loading",
-    "merged": "(ja) merged",
-    "noWave": "(ja) no wave",
-    "posts": "(ja) posts",
-    "reviewDistribution": "(ja) review distribution",
-    "reviewRound": "(ja) review round",
-    "running": "(ja) running",
-    "title": "(ja) Wave workbench",
-    "tokensUnknown": "(ja) token usage unknown",
-    "unavailable": "(ja) unavailable",
-    "unclaimed": "(ja) unclaimed",
-    "wip": "(ja) in progress"
   },
   "recruitmentProvenance": {
     "manualPaste": "手動貼り付け、非公式連携",

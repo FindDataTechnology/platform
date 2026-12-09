@@ -61,7 +61,7 @@ export function computeStale({ wave, turnEvents, now }) {
  *   - db: object            fleet DB handle（提供 listMembers / spendProjection / listRunningTurnEvents）
  *   - turnEvents: array     可选，直接注入的回合事件（测试用）
  *   - waveId: string        可选，显式指定波次 ID（优先于 fleetId/全局查找）
- * @returns {object} 同 buildWorkbenchView 的返回结构，额外包含 wave.stale
+ * @returns {object} wave 视图：wave（含 stale）/ clusters / escalations / completed / posts / metrics / sources
  */
 export function buildWaveView({
   fleetId = null,
@@ -231,14 +231,6 @@ export function buildWaveView({
       posts: "member_turn_events + member_reports + spendProjection",
     },
   };
-}
-
-/**
- * 兼容层：全局模式的薄别名，保持原有签名与行为完全一致。
- * 既有测试全部走这个入口，不应有任何行为差异。
- */
-export function buildWorkbenchView(db, { now = Date.now(), waveId = null, turnEvents = null } = {}) {
-  return buildWaveView({ fleetId: null, now, db, turnEvents, waveId });
 }
 
 /**

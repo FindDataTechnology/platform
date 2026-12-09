@@ -8,7 +8,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { PackMarketView } from "@/components/packs/PackMarketView";
-import { WorkbenchSection } from "./WorkbenchSection";
 import { ToastV2Host } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -569,7 +568,8 @@ export function App() {
                   only surfaces with NO heading at all, so a screen reader got a
                   page with no title and the document outline had no root. */}
               <h1 className="text-2xl font-semibold tracking-tight">{t("facetShell.entries.packs")}</h1>
-              <WorkbenchSection />
+              {/* The wave dashboard is not a market-page section: a pack that
+                  declares `wave` renders it in its own console (ConsoleBody). */}
               {/* The install next-step now lands in this page's own chat
                   window (facet-market-conversation-surface 2.2); 壹座 remains
                   the secondary "more" link, not the only way to talk. */}

@@ -6236,7 +6236,17 @@
         "block-until-human": "Attendre un humain",
         "record-and-continue": "Consigner et continuer",
         "silent": "Silencieux"
-      }
+      },
+      "lastActive": "Dernière activité",
+      "stale": "Obsolète",
+      "reviewRound": "Tour {{n}}",
+      "posts": "Postes",
+      "completed": "Terminé",
+      "ciUnknown": "CI {{status}}",
+      "reviewDistribution": "Répartition des revues",
+      "distribution": "0 tour {{zero}} · 1 tour {{one}} · 2+ tours {{twoPlus}} · total {{total}}",
+      "running": "En cours",
+      "idle": "Inactif"
     }
   },
   "context": {
@@ -7214,28 +7224,6 @@
       "uses": "(fr) Capabilities used ({{count}})",
       "readSolution": "(fr) View solution"
     }
-  },
-  "workbench": {
-    "changeCount": "(fr) pending changes",
-    "ciUnknown": "(fr) CI unknown",
-    "clusterLane": "(fr) cluster lane",
-    "clusters": "(fr) clusters",
-    "completed": "(fr) completed",
-    "escalationInbox": "(fr) escalation inbox",
-    "escalations": "(fr) escalations",
-    "idle": "(fr) idle",
-    "loading": "(fr) loading",
-    "merged": "(fr) merged",
-    "noWave": "(fr) no wave",
-    "posts": "(fr) posts",
-    "reviewDistribution": "(fr) review distribution",
-    "reviewRound": "(fr) review round",
-    "running": "(fr) running",
-    "title": "(fr) Wave workbench",
-    "tokensUnknown": "(fr) token usage unknown",
-    "unavailable": "(fr) unavailable",
-    "unclaimed": "(fr) unclaimed",
-    "wip": "(fr) in progress"
   },
   "recruitmentProvenance": {
     "manualPaste": "Collage manuel, intégration non officielle",

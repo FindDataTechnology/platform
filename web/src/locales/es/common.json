@@ -6236,7 +6236,17 @@
         "block-until-human": "Esperar a persona",
         "record-and-continue": "Registrar y continuar",
         "silent": "Silencioso"
-      }
+      },
+      "lastActive": "Última actividad",
+      "stale": "Obsoleto",
+      "reviewRound": "Ronda {{n}}",
+      "posts": "Puestos",
+      "completed": "Completado",
+      "ciUnknown": "CI {{status}}",
+      "reviewDistribution": "Distribución de revisiones",
+      "distribution": "0 rondas {{zero}} · 1 ronda {{one}} · 2+ rondas {{twoPlus}} · total {{total}}",
+      "running": "En ejecución",
+      "idle": "Inactivo"
     }
   },
   "context": {
@@ -7214,28 +7224,6 @@
       "uses": "(es) Capabilities used ({{count}})",
       "readSolution": "(es) View solution"
     }
-  },
-  "workbench": {
-    "changeCount": "(es) pending changes",
-    "ciUnknown": "(es) CI unknown",
-    "clusterLane": "(es) cluster lane",
-    "clusters": "(es) clusters",
-    "completed": "(es) completed",
-    "escalationInbox": "(es) escalation inbox",
-    "escalations": "(es) escalations",
-    "idle": "(es) idle",
-    "loading": "(es) loading",
-    "merged": "(es) merged",
-    "noWave": "(es) no wave",
-    "posts": "(es) posts",
-    "reviewDistribution": "(es) review distribution",
-    "reviewRound": "(es) review round",
-    "running": "(es) running",
-    "title": "(es) Wave workbench",
-    "tokensUnknown": "(es) token usage unknown",
-    "unavailable": "(es) unavailable",
-    "unclaimed": "(es) unclaimed",
-    "wip": "(es) in progress"
   },
   "recruitmentProvenance": {
     "manualPaste": "Pegado manual, integración no oficial",

@@ -6236,7 +6236,17 @@
         "block-until-human": "停下等人",
         "record-and-continue": "记录后继续",
         "silent": "静默"
-      }
+      },
+      "lastActive": "最后活动",
+      "stale": "陈旧",
+      "reviewRound": "第 {{n}} 轮",
+      "posts": "岗位",
+      "completed": "已完成",
+      "ciUnknown": "CI {{status}}",
+      "reviewDistribution": "打回分布",
+      "distribution": "0 轮 {{zero}} · 1 轮 {{one}} · 2+ 轮 {{twoPlus}} · 共 {{total}}",
+      "running": "运行中",
+      "idle": "空闲"
     }
   },
   "context": {
@@ -7214,28 +7224,6 @@
       "uses": "引用能力（{{count}}）",
       "readSolution": "查看方案"
     }
-  },
-  "workbench": {
-    "changeCount": "待审变更",
-    "ciUnknown": "CI 状态未知",
-    "clusterLane": "集群通道",
-    "clusters": "集群",
-    "completed": "已完成",
-    "escalationInbox": "升级收件箱",
-    "escalations": "升级",
-    "idle": "空闲",
-    "loading": "加载中",
-    "merged": "已合并",
-    "noWave": "无波次",
-    "posts": "岗位",
-    "reviewDistribution": "审核分布",
-    "reviewRound": "审核轮次",
-    "running": "运行中",
-    "title": "波次工作台",
-    "tokensUnknown": "用量未知",
-    "unavailable": "读不到",
-    "unclaimed": "未认领",
-    "wip": "进行中"
   },
   "recruitmentProvenance": {
     "manualPaste": "手动粘贴，非官方接入",
