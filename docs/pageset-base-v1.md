@@ -51,6 +51,12 @@
   编译并按 `pages/<surface>/<page-id 去前缀>` 命名空间追加；「未授权不可见」落在
   **入口渲染（`useVisiblePagesets`）+ 路由守卫（`<PagesetGate>`）**，永不动态装载代码
   （装载/授权实现在 `src/pagesets/`，fail-closed：授权读面未就绪/失败/畸形一律不可见）。
+- **分包落位**：页面集页登记在 `src/app.config.ts` 的 `subPackages`（每个 surface 一个
+  `root: "pages/<surface>"`），主包只留启动/核心页。不用微信「独立分包」
+  （`independent: true`）——页面集页依赖主包的 `PageHeader`、`pagesets/guard`、`lib/*`，
+  独立分包会在真机上报模块不存在。机检两道：`scripts/verify-miniapp-zhiyu-pages.mjs`
+  （分包划分与 registry 一致 + 全注册页可达）与 `scripts/verify-miniapp-size.mjs`
+  （主包 ≤ 2MB，分包字节不计入）。
 - **无旁路**：页面集全部 REST/WS 必须经 `src/lib/runtime.ts`/`taro-http.ts`/`taro-socket.ts`
   与 `packages/core` 的 http 传输；禁止第二套前端框架、第二套色板、直连后端。
 - **服务端逐页校验为准**：端上守卫是体验层隐藏/拦截（spec `erp-pageset-hosting`）。
@@ -60,7 +66,7 @@
 新页面集接入（P1-P3 及以后）自查：
 
 - [ ] manifest `base.minBaseContract = "pageset-base/v1"`，base 段字段与 §2 schema 一致；
-- [ ] 页面路由入 `src/app.config.ts` 静态注册，并在 `src/pagesets/registry.ts` 登记清单；
+- [ ] 页面路由入 `src/app.config.ts` 静态注册（页面集页进 `subPackages`，核心页进 `pages`），并在 `src/pagesets/registry.ts` 登记清单；
 - [ ] 每页包 `<PagesetGate pagePath=...>`，页面集首页用 `useVisiblePagesets()` 出入口；
 - [ ] confirmGate 页走 `src/components/ConfirmGate/`，禁乐观关闭、超时不假报成功；
 - [ ] 样式只用 DESIGN.md 闭色板 hex；网络面 grep 无 runtime/taro-http/taro-socket 旁路。

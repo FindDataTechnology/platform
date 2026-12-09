@@ -29,7 +29,14 @@ function pageDirs() {
   return out;
 }
 
-/** app.config.ts 里以 pages/ 开头的静态登记（注释里的路径不算，注释行先剔掉）。 */
+/**
+ * app.config.ts 的静态登记（注释里的路径不算，注释行先剔掉）。
+ *
+ * 分包（ship-miniprogram-inside-wechat-limit）之后，页集页不再以完整路径出现在
+ * pages[]，而是 `subPackages: [{ root: "pages/ue", pages: ["home", …] }]`。这里
+ * 把 root + "/" + 页名还原成 registry 的完整路径；主包 pages[] 只按「至少两段」
+ * 的路径匹配（`root: "pages/ue"` 只有一段，不会被当成页面）。
+ */
 function declaredPages() {
   const path = join(srcDir, "app.config.ts");
   assert.ok(existsSync(path), "app.config.ts 必须在 miniapp/src 下");
@@ -37,7 +44,11 @@ function declaredPages() {
     .split("\n")
     .filter((line) => !line.trim().startsWith("//"))
     .join("\n");
-  return [...code.matchAll(/"(pages\/[^"]+)"/g)].map((m) => m[1]);
+  const main = [...code.matchAll(/"pages\/[^"/]+\/[^"]+"/g)].map((m) => m[1]);
+  const sub = [...code.matchAll(/root:\s*"([^"]+)"\s*,\s*pages:\s*\[([\s\S]*?)\]/g)].flatMap((m) =>
+    [...m[2].matchAll(/"([^"]+)"/g)].map((page) => `${m[1]}/${page[1]}`),
+  );
+  return [...main, ...sub];
 }
 
 test("真树：页面集入口三处一致（registry / 落盘 / app.config）", () => {

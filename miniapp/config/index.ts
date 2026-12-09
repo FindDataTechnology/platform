@@ -31,6 +31,10 @@ export default defineConfig({
   },
   cache: { enable: false },
   mini: {
+    // 智能提取分包依赖（Taro ≥ 3.3.11，仅 weapp）：只被分包消费的模块落进
+    // 分包自己的 sub-vendors.js，而不是主包 vendors.js —— 主包 ≤2MB 闸
+    // （scripts/verify-miniapp-size.mjs）之外的第二道体积缓冲。
+    optimizeMainPackage: { enable: true },
     postcss: {
       pxtransform: { enable: true, config: {} },
       url: { enable: true, config: { limit: 1024 } },

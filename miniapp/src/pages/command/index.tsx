@@ -9,6 +9,7 @@ import { useCallback, useState } from "react";
 import { ScrollView, Text, View } from "@tarojs/components";
 import Taro, { useDidShow } from "@tarojs/taro";
 import PageHeader from "@/components/PageHeader";
+import { useVisiblePagesets } from "@/pagesets";
 import {
   COMMAND_SUMMARY_ABSENT,
   fetchCommandSummary,
@@ -34,6 +35,10 @@ export default function CommandPage() {
   const [absent, setAbsent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  // 业务台入口（ship-miniprogram-inside-wechat-limit 3.2）：页集首页是分包页，
+  // 从指挥台一条真实 navigateTo 进站；可见性沿用同一授权面（未授权不出现）。
+  // 不依赖 command-summary 端点——老 cell 上 summary 缺席，这里仍要能进业务台。
+  const pagesetHomes = useVisiblePagesets();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -74,6 +79,27 @@ export default function CommandPage() {
           刷新
         </Text>
       </View>
+
+      {pagesetHomes.length > 0 ? (
+        <View className="command-portal" data-testid="mp-command-pagesets">
+          <View className="command-section">
+            <Text className="command-section-title">业务台</Text>
+            {pagesetHomes.map(({ def }) => (
+              <View
+                key={def.key}
+                className="command-card"
+                data-testid="mp-command-pageset-item"
+                onClick={() => Taro.navigateTo({ url: "/" + def.homePath })}
+              >
+                <View className="command-card-head">
+                  <Text className="command-card-title">{def.name}</Text>
+                </View>
+                <Text className="command-card-line">点开进入该业务台首页</Text>
+              </View>
+            ))}
+          </View>
+        </View>
+      ) : null}
 
       {loading && !summary ? (
         <View className="sessions-loading">
