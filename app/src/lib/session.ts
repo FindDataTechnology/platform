@@ -89,8 +89,10 @@ async function refreshConfig(): Promise<void> {
 }
 
 async function start(): Promise<void> {
-  const { baseUrl, token } = useAppStore.getState();
-  if (!baseUrl || !token) return;
+  const { baseUrl, token, mode } = useAppStore.getState();
+  // Chat mode is the phone-local lane and holds NO cell connection — this
+  // guard also covers AppState foreground boots after a work session ended.
+  if (mode !== "work" || !baseUrl || !token) return;
   // A REST 401 re-mints the token once before the client surfaces the error.
   wireCore({
     baseUrl,
@@ -155,6 +157,14 @@ export const runtime = {
   refresher,
   refreshConfig,
 
+  // Leaving work mode closes the instance socket so chat mode really is
+  // cell-free; work's screen boot() reconnects when it is entered again.
+  suspend() {
+    client?.close();
+    client = null;
+    useChatStore.getState().setStatus("disconnected");
+  },
+
   reconnectNow() {
     if (client) {
       // Refresh first: redialing with an expired 12h token just bounces.
@@ -183,7 +193,8 @@ export const runtime = {
     void this.boot();
   },
 
-  // Settings → unbind: revoke server-side, wipe local state, land on pairing.
+  // Settings → unbind: revoke server-side, wipe local state, fall back to the
+  // always-available chat mode (never trap the app on the pairing wall).
   async unbind(): Promise<void> {
     const { baseUrl, token } = useAppStore.getState();
     const identity = await loadOrCreateIdentity(secureKeyStore, expoRandom);
@@ -195,7 +206,7 @@ export const runtime = {
     client = null;
     useChatStore.getState().setStatus("disconnected");
     useAppStore.getState().disconnect();
-    routerRef?.replace("/pair");
+    routerRef?.replace("/");
   },
 };
 

@@ -1,9 +1,10 @@
-// The tab shell: 对话 / 待办 / 定时 / 资源 are kernel tabs and always render.
-// Pack-declared entries (currently 智语) render only when /api/config's
-// resolvedLayout.declared names them (mobile-tabs-follow-declared-surfaces);
-// when the server ships no declared field the pre-change list is kept whole.
-// The pairing gate redirects here pre-pairing, so tabs never render without an
-// instance.
+// The tab shell is mode-aware (openspec: split-mobile-chat-and-work-modes 2.1).
+// Chat is the DEFAULT surface and needs no pairing — an unpaired launch lands
+// on the local chat tab, never the pairing wall. Work mode is entered
+// explicitly and needs a paired instance; pairing only appears on that path.
+// The whole redirect policy lives in tabsRedirect (lib/chat-mode.ts) so tests
+// pin it. Pack-declared entries (currently 智语) still follow /api/config's
+// resolvedLayout.declared and render only in work mode.
 
 import { Tabs, Redirect, usePathname } from "expo-router";
 import { Text } from "react-native";
@@ -12,6 +13,7 @@ import { palette } from "@/components/palette";
 import { tabDeclared } from "@/lib/declared-surfaces";
 import { inboxBadgeLabel } from "@/lib/inbox-badge";
 import { useInboxWaiting } from "@/lib/inbox-waiting";
+import { tabsRedirect } from "@/lib/chat-mode";
 import { useAppStore } from "@/store/app-store";
 
 function TabIcon({ glyph, focused }: { glyph: string; focused: boolean }) {
@@ -24,19 +26,25 @@ function TabIcon({ glyph, focused }: { glyph: string; focused: boolean }) {
 
 export default function TabsLayout() {
   const { t } = useTranslation();
+  const mode = useAppStore((s) => s.mode);
   const paired = useAppStore((s) => Boolean(s.baseUrl && s.token));
   const declaredNav = useAppStore((s) => s.declaredNav);
   const pathname = usePathname();
-  const zhiyuVisible = tabDeclared(declaredNav, "zhiyu");
-  // The 待办 badge reads the server's 等你 count (same envelope as the inbox
-  // screen). 404/absent ⇒ null ⇒ no badge at all, never a fabricated 0.
+  // Mode drives navigation: chat is the default (no pairing needed), work
+  // requires a paired instance. Inbox badge polls only when paired (it is a
+  // work-mode signal, 404/absent ⇒ no badge, never a fabricated 0).
+  const redirect = tabsRedirect(mode, paired, pathname ?? "/");
+  if (redirect) return <Redirect href={redirect} />;
+
+  const inWork = mode === "work";
+  const zhiyuVisible = inWork && tabDeclared(declaredNav, "zhiyu");
+  // A deep link into an uninstalled pack's tab lands on the work home, never a
+  // blank shell (the screen still exists but its surface is not declared).
+  if (inWork && !zhiyuVisible && pathname.startsWith("/zhiyu")) return <Redirect href="/work" />;
+
   useInboxWaiting(paired);
   const inboxWaiting = useAppStore((s) => s.inboxWaiting);
   const inboxBadge = inboxBadgeLabel(inboxWaiting);
-  if (!paired) return <Redirect href="/pair" />;
-  // A deep link into an uninstalled pack's tab lands on chat, never a blank
-  // shell (the screen still exists but its surface is not declared).
-  if (!zhiyuVisible && pathname.startsWith("/zhiyu")) return <Redirect href="/" />;
 
   return (
     <Tabs
@@ -46,37 +54,63 @@ export default function TabsLayout() {
         tabBarInactiveTintColor: palette.muted,
         tabBarStyle: { backgroundColor: palette.paper },
         tabBarLabelStyle: { fontSize: 11 },
-      }
-      }
+      }}
     >
       <Tabs.Screen
         name="index"
-        options={{
-          title: t("tabs.chat"),
-          tabBarIcon: ({ focused }) => <TabIcon glyph="◎" focused={focused} />,
-        }}
+        options={
+          inWork
+            ? { href: null }
+            : {
+                title: t("tabs.chat"),
+                tabBarIcon: ({ focused }) => <TabIcon glyph="◎" focused={focused} />,
+              }
+        }
+      />
+      <Tabs.Screen
+        name="work"
+        options={
+          inWork
+            ? {
+                title: t("tabs.work"),
+                tabBarIcon: ({ focused }) => <TabIcon glyph="▣" focused={focused} />,
+              }
+            : { href: null }
+        }
       />
       <Tabs.Screen
         name="inbox"
-        options={{
-          title: t("tabs.inbox"),
-          tabBarBadge: inboxBadge,
-          tabBarIcon: ({ focused }) => <TabIcon glyph="☑" focused={focused} />,
-        }}
+        options={
+          inWork
+            ? {
+                title: t("tabs.inbox"),
+                tabBarBadge: inboxBadge,
+                tabBarIcon: ({ focused }) => <TabIcon glyph="☑" focused={focused} />,
+              }
+            : { href: null }
+        }
       />
       <Tabs.Screen
         name="cron"
-        options={{
-          title: t("tabs.cron"),
-          tabBarIcon: ({ focused }) => <TabIcon glyph="⏱" focused={focused} />,
-        }}
+        options={
+          inWork
+            ? {
+                title: t("tabs.cron"),
+                tabBarIcon: ({ focused }) => <TabIcon glyph="⏱" focused={focused} />,
+              }
+            : { href: null }
+        }
       />
       <Tabs.Screen
         name="resources"
-        options={{
-          title: t("tabs.resources"),
-          tabBarIcon: ({ focused }) => <TabIcon glyph="▦" focused={focused} />,
-        }}
+        options={
+          inWork
+            ? {
+                title: t("tabs.resources"),
+                tabBarIcon: ({ focused }) => <TabIcon glyph="▦" focused={focused} />,
+              }
+            : { href: null }
+        }
       />
       <Tabs.Screen
         name="zhiyu"

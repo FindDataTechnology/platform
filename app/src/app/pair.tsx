@@ -35,6 +35,7 @@ export default function PairScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<PairError>(null);
   const connect = useAppStore((s) => s.connect);
+  const setMode = useAppStore((s) => s.setMode);
 
   const client = (base: string) =>
     createPairingClient((path, init) =>
@@ -67,6 +68,9 @@ export default function PairScreen() {
         return;
       }
       connect(base, result.token, result.email);
+      // Pairing was entered to reach work mode; land there, not on the chat
+      // default (the switch that sent the user here promised work).
+      setMode("work");
       router.replace("/");
     } catch (err) {
       console.error("[pair] network failure:", err);
@@ -106,6 +110,17 @@ export default function PairScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.title}>{t("pair.title")}</Text>
         <Text style={styles.subtitle}>{t("pair.subtitle")}</Text>
+        {/* Pairing is on-demand now: chat is the default and always available. */}
+        <Pressable
+          testID="pair-back"
+          style={styles.backButton}
+          onPress={() => {
+            setMode("chat");
+            router.replace("/");
+          }}
+        >
+          <Text style={styles.backText}>{t("pair.backToChat")}</Text>
+        </Pressable>
 
         {scanning ? (
           <View style={styles.cameraBox}>
@@ -178,6 +193,8 @@ const styles = StyleSheet.create({
   content: { padding: 24, gap: 10, paddingTop: 72 },
   title: { fontSize: 26, fontWeight: "700", color: palette.ink },
   subtitle: { fontSize: 14, color: palette.muted, lineHeight: 20, marginBottom: 12 },
+  backButton: { alignSelf: "flex-start", paddingVertical: 6, paddingHorizontal: 2 },
+  backText: { fontSize: 12.5, color: palette.primary },
   scanButton: {
     backgroundColor: palette.primary,
     borderRadius: 12,

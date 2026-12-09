@@ -1,6 +1,6 @@
-// Root layout: init i18n once, then route. The tab shell requires a connected
-// instance — unpaired launches land on /pair via (tabs)/_layout's gate; share
-// and pair themselves stay reachable pre-pairing.
+// Root layout: init i18n once, then route. Chat mode is the default surface
+// and needs no instance; work mode's tab shell redirects to /pair only when a
+// paired instance is required. Share and pair stay reachable standalone.
 
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";

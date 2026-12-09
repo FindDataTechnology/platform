@@ -1,5 +1,5 @@
-// Settings (task 5.2): the connected instance with live reachability, unbind
-// and switch (revoke server-side → clear → pairing screen), the zh/en
+// Settings (task 5.2): the connected instance with live reachability when one
+// exists, unbind (revoke server-side → clear → back to chat), the zh/en
 // language switch applying immediately, and app version info.
 
 import { useCallback, useEffect, useState } from "react";
@@ -7,6 +7,7 @@ import { View, Text, Pressable, ScrollView, ActivityIndicator, StyleSheet, Alert
 import Constants from "expo-constants";
 import * as Device from "expo-device";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { palette } from "@/components/palette";
 import { changeLocale } from "@/i18n";
@@ -18,11 +19,15 @@ import { Linking } from "react-native";
 export default function SettingsScreen() {
   const { t, i18n } = useTranslation();
   const insets = useSafeAreaInsets();
+  const router = useRouter();
   const baseUrl = useAppStore((s) => s.baseUrl);
   const email = useAppStore((s) => s.email);
   const [reachable, setReachable] = useState<"checking" | "up" | "down">("checking");
 
   useEffect(() => {
+    // Chat mode is the default and may have no instance at all — nothing to
+    // probe, and no phantom request to "undefined/api/config".
+    if (!baseUrl) return;
     let alive = true;
     const probe = async () => {
       try {
@@ -82,20 +87,32 @@ export default function SettingsScreen() {
 
       <View style={styles.card}>
         <Text style={styles.cardLabel}>{t("settings.instance")}</Text>
-        <Text style={styles.instance} selectable>
-          {baseUrl}
-        </Text>
-        {email && <Text style={styles.email}>{email}</Text>}
-        <View style={styles.reachRow}>
-          {reachable === "checking" ? (
-            <ActivityIndicator size="small" />
-          ) : (
-            <View style={[styles.dot, reachable === "up" ? styles.dotUp : styles.dotDown]} />
-          )}
-          <Text style={styles.reachText}>
-            {reachable === "up" ? t("settings.reachability") : t("settings.unreachable")}
-          </Text>
-        </View>
+        {baseUrl ? (
+          <>
+            <Text style={styles.instance} selectable>
+              {baseUrl}
+            </Text>
+            {email && <Text style={styles.email}>{email}</Text>}
+            <View style={styles.reachRow}>
+              {reachable === "checking" ? (
+                <ActivityIndicator size="small" />
+              ) : (
+                <View style={[styles.dot, reachable === "up" ? styles.dotUp : styles.dotDown]} />
+              )}
+              <Text style={styles.reachText}>
+                {reachable === "up" ? t("settings.reachability") : t("settings.unreachable")}
+              </Text>
+            </View>
+          </>
+        ) : (
+          // Chat mode needs no instance; pair only when work mode is wanted.
+          <>
+            <Text style={styles.email}>{t("settings.notConnected")}</Text>
+            <Pressable style={styles.connectButton} onPress={() => router.push("/pair")}>
+              <Text style={styles.connectText}>{t("settings.connectInstance")}</Text>
+            </Pressable>
+          </>
+        )}
       </View>
 
       <View style={styles.card}>
@@ -115,9 +132,11 @@ export default function SettingsScreen() {
         </View>
       </View>
 
-      <Pressable style={styles.dangerCard} onPress={unbind}>
-        <Text style={styles.dangerText}>{t("settings.unbind")}</Text>
-      </Pressable>
+      {baseUrl && (
+        <Pressable style={styles.dangerCard} onPress={unbind}>
+          <Text style={styles.dangerText}>{t("settings.unbind")}</Text>
+        </Pressable>
+      )}
 
       <View style={styles.card}>
         <Text style={styles.cardLabel}>{t("settings.about")}</Text>
@@ -163,6 +182,8 @@ const styles = StyleSheet.create({
   instance: { fontSize: 15, color: palette.ink },
   email: { fontSize: 13, color: palette.muted },
   reachRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 2 },
+  connectButton: { marginTop: 6, paddingVertical: 9, borderRadius: 10, borderWidth: 1, borderColor: palette.primary, alignItems: "center" },
+  connectText: { fontSize: 13.5, color: palette.primary, fontWeight: "600" },
   dot: { width: 8, height: 8, borderRadius: 4 },
   dotUp: { backgroundColor: palette.good },
   dotDown: { backgroundColor: palette.danger },
