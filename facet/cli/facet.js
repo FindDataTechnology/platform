@@ -30,6 +30,12 @@ import { fileURLToPath } from "node:url";
 import { createSession } from "../../packages/facet-kernel/src/session.js";
 import { createHarnessRegistry } from "../../packages/facet-kernel/src/harness.js";
 import { createDshAdapterFactory, materializeDshProfile } from "../../packages/facet-kernel/src/dsh.js";
+// facet-kernel-session-runtime 2.2 / 5.1: ACP is a HOST-owned harness adapter.
+// The kernel must not import it (no host dependency in the kernel), so the CLI —
+// which IS the host in this process — injects the factory. Pure module (node
+// builtins only, no side effects): importing it costs nothing until a turn runs,
+// and dsh-only machines never spawn it.
+import { AcpHarnessAdapter } from "../../agent-runner/harness/acp.js";
 import { LANE, LANE_LABEL, findCapability, selectLane } from "./mcp-auth-capability.js";
 import { loadBindings, upsertBinding, removeBinding, resolveBinding } from "./key-bindings.mjs";
 import { startWireBridge } from "./wire-bridge.mjs";
@@ -93,7 +99,7 @@ const USAGE = `facet v${VERSION} — 谦面智能体安装器 / 萬星调用者�
   facet connect [--key wgk-…] [--registry <url>] [--clear] [--show] [--no-open]
   facet provider [--base-url <url> --api-key <key> [--model <name>]] [--show] [--clear]
                           # 你自己的模型凭证（BYOK）：落 ~/.facet/provider.json（0600）
-  facet chat [--prompt "..." ] [--harness dsh] [--pack <packRef> [--agent <id>]]
+  facet chat [--prompt "..." ] [--harness dsh|acp] [--pack <packRef> [--agent <id>]]
                           [--base-url <url> --api-key <key> --model <name>]
                           # 在本机跑一轮会话（状态在 ~/.facet/chat）；默认内建 dsh，
                           # 用 provider 解析出的凭证直连，不触达平台
@@ -148,8 +154,10 @@ const USAGE = `facet v${VERSION} — 谦面智能体安装器 / 萬星调用者�
   （createSession + turn）在本机起一轮——会话状态落 ~/.facet/chat（dsh 家目录
   与工作区；与 provider.json 同级），provider 按上面的解析序注入会话。
   --prompt 单轮；缺省在 TTY 上进 REPL（/exit 结束）。--harness 默认 dsh（内建，
-  随包就绪，零外部二进制）；外部 harness（claude-code / cursor …）本版不驱动，
-  给出安装指引而不是静默失败。dsh 内建路由走 DeepSeek 的 Anthropic-Messages
+  随包就绪，零外部二进制）；--harness acp 驱动本机的外部 ACP stdio agent
+  （claude-code-acp / claude-agent-acp；FACET_ACP_BIN 可指定，凭证用它自己的
+  Claude env）。其余外部 harness（claude-code / cursor …）本版不驱动，给出安装
+  指引而不是静默失败。dsh 内建路由走 DeepSeek 的 Anthropic-Messages
   兼容线：base url 需提供 /v1/messages，key 以 x-api-key 发送。
   前置：node 版本需满足随包 dsh 的 engines（当前 >=24.9）。
 
@@ -3130,6 +3138,11 @@ const CHAT_DSH_PROFILE = "facet-chat";
 // The only provider route the kernel's minimal dsh profile registers; it
 // speaks the DeepSeek Anthropic-Messages wire (/v1/messages, x-api-key).
 const CHAT_DSH_ROUTE = "deepseek-official";
+// The ACP harness (facet-kernel-session-runtime 5.1): an EXTERNAL stdio agent
+// speaking Agent Client Protocol. The adapter class is the host's
+// (agent-runner/harness/acp.js); only the spawn transport differs per machine.
+const CHAT_ACP_HARNESS = "acp";
+const CHAT_ACP_BIN_ENV = "FACET_ACP_BIN";
 
 export function chatStateRoot(home = HOME()) {
   return path.join(home, ".facet", "chat");
@@ -3628,6 +3641,150 @@ async function openLocalSession({ prelude, resolved, dshHome, work, extraEnv = {
   return { session };
 }
 
+// ── ACP harness wiring (facet-kernel-session-runtime 2.2 / 5.1) ─────────────
+// Two things dsh gets from the kernel and ACP cannot: a profile (ACP agents have
+// none) and credential projection (the ACP agent authenticates as Claude Code,
+// not as our gateway). Both live host-side here, so the kernel stays
+// host-agnostic — packages/facet-kernel never imports agent-runner.
+function quietHarnessLog() {
+  return { log() {}, warn() {}, error() {}, info() {}, debug() {} };
+}
+
+// One ANTHROPIC pair, or nothing: a base URL without a credential (or the
+// reverse) is a half-configured tier, never a mix across tiers.
+function anthropicPairOf(env) {
+  const baseUrl = nonEmpty(env?.ANTHROPIC_BASE_URL);
+  const apiKey = nonEmpty(env?.ANTHROPIC_AUTH_TOKEN) ?? nonEmpty(env?.ANTHROPIC_API_KEY);
+  return baseUrl && apiKey ? { baseUrl, apiKey } : null;
+}
+
+function readClaudeSettings(home) {
+  try {
+    const doc = JSON.parse(readFileSync(path.join(home, ".claude", "settings.json"), "utf8"));
+    return doc && typeof doc === "object" ? doc : {};
+  } catch {
+    return null; // no Claude settings on this machine
+  }
+}
+
+// The credential an ACP agent authenticates with is Claude's OWN env
+// (~/.claude/settings.json `env`), read the way verify-tide-real-runner does —
+// the CLI must never print it. The facet provider chain stays a fallback for a
+// BYOK Anthropic-compatible endpoint: a gateway key for an OpenAI wire would be
+// honest here but unusable for a Claude-backed agent.
+function claudeAcpCredential(home = HOME()) {
+  const settings = readClaudeSettings(home);
+  const settingsEnv = settings?.env && typeof settings.env === "object" && !Array.isArray(settings.env)
+    ? { ...settings.env }
+    : {};
+  const fromSettings = anthropicPairOf(settingsEnv) !== null;
+  const pair = fromSettings ? anthropicPairOf(settingsEnv) : anthropicPairOf(process.env);
+  if (!pair) return null;
+  return {
+    ...pair,
+    env: settingsEnv,
+    model: nonEmpty(settings?.model),
+    source: fromSettings ? "claude-settings" : "env",
+    origin: fromSettings ? path.join(home, ".claude", "settings.json") : "环境变量",
+  };
+}
+
+function findOnPath(name) {
+  for (const dir of String(process.env.PATH ?? "").split(path.delimiter)) {
+    if (!dir) continue;
+    const candidate = path.join(dir, name);
+    if (existsSync(candidate)) return candidate;
+  }
+  return null;
+}
+
+// The ACP agent binary: FACET_ACP_BIN → the C1 local catalog's measured claude
+// spec → PATH. Null means "nothing installed" — the caller prints the install
+// hint instead of spawning a half spec.
+async function resolveAcpAgent({ cwd }) {
+  const explicit = nonEmpty(process.env[CHAT_ACP_BIN_ENV]);
+  if (explicit) {
+    if (!existsSync(explicit)) {
+      throw new Error(`${CHAT_ACP_BIN_ENV} 指向的 ACP agent 不存在：${explicit}——去掉它，或指向一个可执行的 ACP stdio agent`);
+    }
+    return { command: explicit, args: [], env: {}, origin: CHAT_ACP_BIN_ENV };
+  }
+  // server/acp-local-harnesses.js pins claude's two measured facts (the
+  // npm-global adapter path + CLAUDE_CODE_EXECUTABLE pointing at a CLI that
+  // actually execs). The published bundle can ship without the server tree, so
+  // a missing module is a fall-through, never a failure.
+  let spec = null;
+  try {
+    const { localAcpSpawnSpec } = await import("../../server/acp-local-harnesses.js");
+    spec = localAcpSpawnSpec("claude", { cwd });
+  } catch {
+    /* CLI bundle without the server tree */
+  }
+  const probed = spec ? (spec.command === "node" ? spec.args?.[0] : spec.command) : null;
+  if (spec && probed && existsSync(probed)) {
+    return { command: spec.command, args: spec.args ?? [], env: spec.env ?? {}, origin: "local catalog: claude" };
+  }
+  for (const name of ["claude-code-acp", "claude-agent-acp"]) {
+    const hit = findOnPath(name);
+    if (hit) return { command: hit, args: [], env: {}, origin: `PATH: ${hit}` };
+  }
+  return null;
+}
+
+function acpAgentMissingMessage() {
+  return [
+    "chat --harness acp 需要外部 ACP agent（stdio），本机没找到——没有会话被起。",
+    `  · 指定二进制：${CHAT_ACP_BIN_ENV}=/path/to/claude-code-acp`,
+    "  · 或装一个：npm i -g @agentclientprotocol/claude-agent-acp",
+    "  · claude 系还要能用：CLAUDE_CODE_EXECUTABLE=<能跑的原生 claude>（本机 /opt/homebrew/bin/claude）",
+  ].join("\n");
+}
+
+// One local ACP session: kernel createSession + the HOST's AcpHarnessAdapter
+// registered under "acp". Mirrors verify-tide-real-runner's construction — the
+// spawn transport lives here, nothing about the wire protocol does.
+async function openAcpSession({ work, credential, systemPrompt = null, sessionId = null }) {
+  const agent = await resolveAcpAgent({ cwd: work });
+  if (!agent) return null;
+  // "" is the explicit "leave the agent's own model alone": the kernel fills
+  // spec.model from the credential, and an injected model name a gateway-backed
+  // account cannot resolve breaks session/new (live E2E finding, harness/acp.js).
+  // Claude's declared model, when there is one, IS injected — that is exactly
+  // what Claude itself would have chosen.
+  const model = credential.model ?? "";
+  // claude's ACP adapter otherwise spawns the CLI bundled inside the Agent SDK,
+  // which fails to exec on some hosts (measured: spawn -88, session/new -32603).
+  // The working native CLI is the documented override; an explicit one always
+  // wins, and agents that are not claude-backed simply ignore the variable.
+  const claudeExecutable = nonEmpty(process.env.CLAUDE_CODE_EXECUTABLE) ?? nonEmpty(agent.env.CLAUDE_CODE_EXECUTABLE) ?? findOnPath("claude");
+  const session = createSession({
+    harness: createHarnessRegistry({
+      adapters: { [CHAT_ACP_HARNESS]: (options) => new AcpHarnessAdapter({ ...options, log: quietHarnessLog() }) },
+    }),
+    key: CHAT_ACP_HARNESS,
+    spawnSpec: {
+      command: agent.command,
+      args: agent.args,
+      cwd: work,
+      // Claude's own env LAST on ANTHROPIC_*: the agent authenticates as Claude,
+      // so a facet gateway credential must never overwrite it.
+      env: {
+        ...process.env,
+        ...agent.env,
+        ...credential.env,
+        ...(claudeExecutable ? { CLAUDE_CODE_EXECUTABLE: claudeExecutable } : {}),
+        NO_COLOR: "1",
+      },
+      provider: "anthropic",
+      model,
+      ...(systemPrompt ? { acpSystemPrompt: systemPrompt } : {}),
+    },
+    provider: { api: "anthropic", baseUrl: credential.baseUrl, apiKey: credential.apiKey, model: model || "agent-default" },
+    sessionId: sessionId ?? `facet-acp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+  });
+  return { session, agent };
+}
+
 async function chatRun(opts) {
   if (opts.role) throw new Error("chat 选岗用 --agent（--role 是 facet run 的参数）");
   if (opts.agent && !opts.pack) throw new Error("--agent 只在 facet chat --pack <packRef> 下有意义（没有 --pack 就没有岗位）");
@@ -3639,35 +3796,63 @@ async function chatRun(opts) {
     ? `本机发现 ${hits.length} 个 harness：${hits.map((h) => h.target).join("、")}——chat 默认仍用内建 dsh。`
     : `未发现已装的 harness（扫过 ${Object.values(SKILLS_SUBDIR).map((d) => `~/${d}`).join("、")}）——用内建 dsh 直接跑（它随包就绪，不需要装外部二进制）。`;
 
-  if (harness !== CHAT_DEFAULT_HARNESS) {
+  const acp = harness === CHAT_ACP_HARNESS;
+  if (!acp && harness !== CHAT_DEFAULT_HARNESS) {
     // 3.3 / D1: an external harness needs its own spawnSpec (e.g. an ACP
-    // binary). This build does not drive one — say exactly what to install
-    // and what still works, instead of failing silently or faking a session.
+    // binary) and a credential its agent can actually use. Only the ACP wire is
+    // wired (5.1); everything else says exactly what to install and what still
+    // works, instead of failing silently or faking a session.
     const known = hits.find((h) => h.target === harness);
     console.log(`chat 的内建 harness 只有 dsh（零外部二进制）；你指定了 --harness ${harness}。`);
     console.log(known
       ? `  · ${harness} 已在本机被发现：${known.dir}（技能落点）。`
       : `  · 本机未发现 ${harness}——先装它：${externalHarnessInstallHint(harness)}`);
     console.log(`  · 把 pack 的技能装进 ${harness}：facet install <packRef> --target ${harness}`);
-    console.log("  · 用它自己的 CLI 起会话；chat 驱动外部 harness 的 ACP 接线本版未接（design D1：需外部 spawnSpec）。");
-    throw new Error(`未起会话——加 --harness dsh 用内建 harness，或按上面的指引装/用 ${harness}。`);
+    console.log("  · 走 ACP 线：--harness acp（外部 ACP agent 用自己的凭证跑回合）。");
+    throw new Error(`未起会话——加 --harness dsh 用内建 harness、--harness acp 走 ACP，或按上面的指引装/用 ${harness}。`);
   }
 
   // 3.2 provider resolution — injected into the session below. Null means the
   // three paths were already printed; never a silent platform account.
-  const resolved = await resolveProvider({ flags: { baseUrl: opts.baseUrl, apiKey: opts.apiKey, model: opts.model } });
-  if (!resolved) throw new Error(providerMissingMessage());
+  // ACP is the documented exception: the agent authenticates as Claude Code, so
+  // Claude's own env wins; the facet chain is the fallback for a BYOK
+  // Anthropic-compatible endpoint. An explicit --base-url/--api-key still wins
+  // over both (the caller said which credential to use).
+  let resolved = null;
+  let acpCredential = null;
+  if (acp) {
+    const explicit = Boolean(nonEmpty(opts.baseUrl) || nonEmpty(opts.apiKey));
+    acpCredential = explicit ? null : claudeAcpCredential();
+    if (!acpCredential) {
+      resolved = await resolveProvider({ flags: { baseUrl: opts.baseUrl, apiKey: opts.apiKey, model: opts.model } });
+      if (!resolved) throw new Error(providerMissingMessage());
+      acpCredential = {
+        baseUrl: resolved.baseUrl,
+        apiKey: resolved.apiKey,
+        model: resolved.model,
+        env: {},
+        source: resolved.source,
+        origin: resolved.origin,
+        platform: resolved.platform,
+      };
+    }
+  } else {
+    resolved = await resolveProvider({ flags: { baseUrl: opts.baseUrl, apiKey: opts.apiKey, model: opts.model } });
+    if (!resolved) throw new Error(providerMissingMessage());
+  }
 
   // Preflight (design risk: dsh SDK has a node floor). Read the floor from the
-  // installed dsh package itself so it cannot drift from a hardcoded copy.
-  const prelude = chatDshRuntime();
+  // installed dsh package itself so it cannot drift from a hardcoded copy. An
+  // ACP session needs no dsh at all — its preflight is the agent binary, which
+  // openAcpSession resolves (or refuses with the install hint).
+  const prelude = acp ? null : chatDshRuntime();
 
   // Session state under the user root (3.2): the dsh home (profiles, session
   // JSONL) and the working directory both sit beside provider.json.
   const stateRoot = chatStateRoot();
-  const dshHome = path.join(stateRoot, "dsh");
+  const dshHome = acp ? null : path.join(stateRoot, "dsh");
   const work = path.join(stateRoot, "workspace");
-  await mkdir(dshHome, { recursive: true });
+  if (dshHome) await mkdir(dshHome, { recursive: true });
   await mkdir(work, { recursive: true });
 
   // Pack capability (pack-headless D8): resolve + materialize BEFORE the
@@ -3677,23 +3862,39 @@ async function chatRun(opts) {
     ? await preparePackTurn({ packRef: opts.pack, agentId: opts.agent, work, base: opts.base, flag: "--agent" })
     : null;
 
-  console.log("facet chat · 本地会话（内核会话运行层 createSession + turn；harness=dsh 内建）");
+  console.log(`facet chat · 本地会话（内核会话运行层 createSession + turn；harness=${harness}${acp ? " 外部 ACP agent" : " 内建"}）`);
   console.log(`  ${hitsLine}`);
-  console.log(`  provider ${resolved.source}（${resolved.origin}）${resolved.platform ? " —— 平台词元键，非 BYOK" : " —— BYOK，本地直连，不触达平台"}`);
-  console.log(`  ${resolved.baseUrl} · model ${resolved.model} · key ${maskKey(resolved.apiKey)}`);
-  if (resolved.platform) console.log("  注：dsh 内建路由要求 /v1/messages 兼容端点；平台网关不提供时本回合会失败——改用 facet provider 配 BYOK 最稳。");
-  console.log(`  会话状态 ${stateRoot}（dsh 家目录 + 工作区；与 provider.json 同级，全在本机）`);
+  if (acp) {
+    console.log(`  provider ${acpCredential.source}（${acpCredential.origin}）${acpCredential.platform ? " —— 平台词元键，非 BYOK" : " —— ACP agent 用它自己的凭证，不触达平台"}`);
+    console.log(`  ${acpCredential.baseUrl} · model ${acpCredential.model ?? "(agent 默认)"} · key ${maskKey(acpCredential.apiKey)}`);
+    console.log(`  会话状态 ${stateRoot}（workspace 一个目录；与 provider.json 同级，全在本机）`);
+  } else {
+    console.log(`  provider ${resolved.source}（${resolved.origin}）${resolved.platform ? " —— 平台词元键，非 BYOK" : " —— BYOK，本地直连，不触达平台"}`);
+    console.log(`  ${resolved.baseUrl} · model ${resolved.model} · key ${maskKey(resolved.apiKey)}`);
+    if (resolved.platform) console.log("  注：dsh 内建路由要求 /v1/messages 兼容端点；平台网关不提供时本回合会失败——改用 facet provider 配 BYOK 最稳。");
+    console.log(`  会话状态 ${stateRoot}（dsh 家目录 + 工作区；与 provider.json 同级，全在本机）`);
+  }
   if (capability) printPackBanner(capability, { command: "chat" });
 
-  const { session } = await openLocalSession({
-    prelude,
-    resolved,
-    dshHome,
-    work,
-    extraEnv: capability ? { DSH_SYSTEM_PROMPT: capability.systemPrompt } : {},
-  });
+  let session;
+  let acpAgent = null;
+  if (acp) {
+    const opened = await openAcpSession({ work, credential: acpCredential, systemPrompt: capability?.systemPrompt ?? null });
+    if (!opened) throw new Error(acpAgentMissingMessage());
+    session = opened.session;
+    acpAgent = opened.agent;
+    console.log(`  ACP agent ${[acpAgent.command, ...acpAgent.args].join(" ")}（${acpAgent.origin}）${capability ? " · persona 走 _meta.systemPrompt.append" : ""}`);
+  } else {
+    ({ session } = await openLocalSession({
+      prelude,
+      resolved,
+      dshHome,
+      work,
+      extraEnv: capability ? { DSH_SYSTEM_PROMPT: capability.systemPrompt } : {},
+    }));
+  }
   const info = session.info();
-  console.log(`  会话就绪：provider tier=${info.provider.kind}（request=用户凭证直供）api=${info.provider.api} model=${info.provider.model}`);
+  console.log(`  会话就绪：provider tier=${info.provider.kind}（request=用户凭证直供）api=${info.provider.api} model=${info.provider.model || "(agent 默认)"}`);
 
   try {
     if (opts.prompt) {
@@ -3703,7 +3904,7 @@ async function chatRun(opts) {
       console.log(result.text);
       console.log("");
       const packTag = capability ? ` · pack ${capability.pack.id}/${capability.agent.id}` : "";
-      console.log(`[turn ok · harness dsh · model ${info.provider.model} · stop ${result.stopReason} · ${Date.now() - started}ms${packTag}]`);
+      console.log(`[turn ok · harness ${harness} · model ${info.provider.model || "(agent 默认)"} · stop ${result.stopReason} · ${Date.now() - started}ms${packTag}]`);
       return;
     }
     if (!process.stdin.isTTY) throw new Error('chat 需要 --prompt "..."（单轮）；当前没有 TTY，不能进 REPL');

@@ -133,6 +133,21 @@ export function acpToolEvent(update, toolNames) {
   return null;
 }
 
+// `session/new` `_meta`: the host-side knobs a claude-backed ACP agent reads.
+//   claudeCode.options.model → the BOOT model (without it the SDK boots on its
+//     built-in default, which a gateway-backed account cannot resolve — live
+//     E2E finding, 2026-10-14).
+//   systemPrompt.append → a persona appended NEXT TO the Claude Code preset,
+//     never replacing it (claude-code-acp maps a bare string to a full replace).
+// Returns null when neither applies, so a plain agent sees the legacy shape.
+export function acpCreateMeta(spawnSpec) {
+  const meta = {};
+  if (spawnSpec?.model) meta.claudeCode = { options: { model: spawnSpec.model } };
+  const append = typeof spawnSpec?.acpSystemPrompt === "string" ? spawnSpec.acpSystemPrompt.trim() : "";
+  if (append) meta.systemPrompt = { append };
+  return Object.keys(meta).length ? meta : null;
+}
+
 export class AcpHarnessAdapter {
   #proc = null;
   #rl = null;
@@ -506,10 +521,11 @@ export class AcpHarnessAdapter {
     // cannot resolve (live E2E finding, 2026-10-14). set_config_option stays
     // for agents that support live model config, but the boot model must be
     // right for the ones that do not.
+    const createMeta = acpCreateMeta(this.spawnSpec);
     const createParams = {
       cwd,
       mcpServers: Array.isArray(this.spawnSpec.acpMcpServers) ? this.spawnSpec.acpMcpServers : [],
-      ...(this.spawnSpec.model ? { _meta: { claudeCode: { options: { model: this.spawnSpec.model } } } } : {}),
+      ...(createMeta ? { _meta: createMeta } : {}),
     };
     const res = await this.#request("session/new", createParams);
     const syntheticFallback = `ctx-${String(sessionId).replace(/[^A-Za-z0-9._-]+/g, "-")}`;
