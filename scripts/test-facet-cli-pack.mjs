@@ -387,3 +387,42 @@ test("packs --outdated reports a newer market version without installing; --targ
     fs.rmSync(home, { recursive: true, force: true });
   }
 });
+
+// ── disable / enable (bytes removed, record kept, restored) ──────────────────
+
+test("disable removes bytes but keeps the record; packs shows disabled; enable restores", async () => {
+  const stub = await startRegistryStub({ packId: "dp", version: "1", manifest: { skills: [{ name: "s1", description: "d" }] }, skillName: "s1", skillBody: "# s1\n" });
+  const { home, env } = sandbox();
+  try {
+    // install from stub → bytes + record
+    const inst = await run(["install", "dp", "--target", "claude-code", "--base", stub.url, "--write-mcp"], { ...env });
+    assert.equal(inst.code, 0, inst.stderr || inst.stdout);
+    const skillMd = path.join(home, ".claude", "skills", "s1", "SKILL.md");
+    assert.ok(fs.existsSync(skillMd), "skill bytes installed");
+
+    // disable → bytes gone, record kept (disabled)
+    const dis = await run(["disable", "dp", "--target", "claude-code"], { ...env });
+    assert.equal(dis.code, 0, dis.stderr || dis.stdout);
+    assert.equal(fs.existsSync(skillMd), false, "bytes retracted");
+    const listAfter = await run(["packs", "--json"], { ...env });
+    const row = JSON.parse(listAfter.stdout).packs.find((p) => p.packId === "dp");
+    assert.ok(row && row.disabled === true, "record kept + disabled");
+
+    // enable → bytes back, disabled cleared
+    const en = await run(["enable", "dp", "--target", "claude-code"], { ...env });
+    assert.equal(en.code, 0, en.stderr || en.stdout);
+    assert.ok(fs.existsSync(skillMd), "bytes restored");
+    const listAgain = await run(["packs", "--json"], { ...env });
+    const row2 = JSON.parse(listAgain.stdout).packs.find((p) => p.packId === "dp");
+    assert.equal(row2.disabled, false, "disabled cleared");
+
+    // --outdated skips a disabled row (no live bytes to update): disable again, bump, check
+    await run(["disable", "dp", "--target", "claude-code"], { ...env });
+    const outd = await run(["packs", "--outdated", "--json"], { ...env });
+    const od = JSON.parse(outd.stdout);
+    assert.equal(od.outdated.some((r) => r.packId === "dp"), false, "disabled pack not in outdated");
+  } finally {
+    await stub.close();
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});

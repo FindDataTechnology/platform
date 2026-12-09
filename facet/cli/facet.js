@@ -264,6 +264,44 @@ export const COMMANDS = [
     ],
   },
   {
+    name: "disable",
+    summary: "停用一个已装 pack：撤字节但保留安装记录（enable 可恢复）",
+    usage: "  facet disable <packRef> --target <t> [--force]",
+    usageLines: [
+      "  facet disable <packRef> --target <t> [--force]   # 撤字节、留记录（disabled）",
+    ],
+    flags: [
+      { flag: "<packRef>", desc: "要停用的 pack" },
+      { flag: "--target <t>", desc: "这个 target 下的安装" },
+      { flag: "--force", desc: "手工改过的块也撤（默认只警告不撤）" },
+    ],
+    subcommands: [],
+    exitCodes: {"0":"成功","1":"无安装记录 / 参数","2":"用法错误"},
+    examples: ["facet disable <id> --target claude-code"],
+    details: [
+      "disable = 与 uninstall 同样撤字节，但保留 installed.json 那一行（标 disabled），facet packs 显示 [已禁用]。恢复用 facet enable。",
+    ],
+  },
+  {
+    name: "enable",
+    summary: "恢复一个被 disable 的 pack（从记录来源重取快照）——需联网",
+    usage: "  facet enable <packRef> --target <t> [--base <url>]",
+    usageLines: [
+      "  facet enable <packRef> --target <t> [--base <url>]   # 重取快照、清 disabled",
+    ],
+    flags: [
+      { flag: "<packRef>", desc: "要恢复的 pack" },
+      { flag: "--target <t>", desc: "这个 target 下的安装" },
+      { flag: "--base <url>", desc: "覆盖来源市场（缺省随安装记录）" },
+    ],
+    subcommands: [],
+    exitCodes: {"0":"成功","1":"无法解析（下架/离线）/ 无记录","2":"用法错误"},
+    examples: ["facet enable <id> --target claude-code"],
+    details: [
+      "enable 从安装记录的市场重取该 pack 的快照并重新物化（技能正文不在记录里，故需联网）；解析不到源时如实报错，不假装恢复。",
+    ],
+  },
+  {
     name: "list",
     summary: "列市场目录（不知道 id 时用）",
     usage: "  facet list [--base <url>] [--line <l>] [--limit <n>] [--json]     # 列目录（不知 id 时用）",
@@ -2827,6 +2865,55 @@ async function uninstall(opts) {
   console.log(`\n完成：移除 ${removed} 处写入${warned > 0 ? `；${warned} 处被手工改过、未动（加 --force 才删）` : ""}。MCP 配置未动。`);
 }
 
+// ── disable / enable (disable removes bytes but KEEPS the install record) ────
+// disable = uninstall the bytes yet retain the installed.json row (disabled:true),
+// so enable can restore later. enable re-materializes from the recorded market
+// (same path as update) — it NEEDS the network, because the row's slim manifest
+// carries skill names but not bodies. Honest about that requirement.
+async function disablePack(opts) {
+  const packId = opts.packRef ? extractPackId(opts.packRef) : null;
+  if (!packId) throw new Error("缺少智能体引用——facet disable <packRef> --target <t>");
+  const harness = opts.target;
+  const records = appliedLedger.list({ harness, packId });
+  let removed = 0;
+  for (const rec of records) {
+    const out = appliedLedger.retract(rec, { confirmModified: Boolean(opts.force) });
+    if (out.outcome === appliedLedger.retractOutcome.REMOVED) { removed += 1; console.log(`  ✓ ${rec.kind} ${rec.path}`); }
+    else console.log(`  · ${rec.kind} ${rec.path} — ${out.reason}`);
+  }
+  const installs = await loadInstalled();
+  const row = installs.find((r) => r.packId === packId && r.target === harness);
+  if (!row) {
+    if (removed === 0) throw new Error(`台账里没有 ${packId} 在 ${harness} 的安装——disable 需要一条安装记录（先 facet install）`);
+  } else {
+    row.disabled = true;
+    await saveInstalled(installs);
+  }
+  console.log(`\n已禁用 ${packId} → ${harness}：撤了 ${removed} 处写入；安装记录保留（disabled）。facet enable 可恢复（需联网重取快照）。`);
+}
+
+async function enablePack(opts) {
+  const packId = opts.packRef ? extractPackId(opts.packRef) : null;
+  if (!packId) throw new Error("缺少智能体引用——facet enable <packRef> --target <t>");
+  const harness = opts.target;
+  const installs = await loadInstalled();
+  const row = installs.find((r) => r.packId === packId && r.target === harness);
+  if (!row) throw new Error(`台账里没有 ${packId} 在 ${harness} 的安装——enable 恢复的是禁用的包（先 facet install）`);
+  const base = String(opts.baseExplicit ? opts.base : row.base || DEFAULT_BASE).replace(/\/+$/, "");
+  const detail = await fetchJson(`${base}/api/packs/${encodeURIComponent(packId)}`).catch(() => null);
+  if (!detail?.id) throw new Error(`无法从 ${base} 解析 ${packId}（下架/私有/网络离断）——enable 需联网重取快照，未能恢复`);
+  const root = row.scope === "项目级" && row.project ? row.project : HOME();
+  const dir = path.join(root, SKILLS_SUBDIR[harness], "skills");
+  await writeSkillSnapshot(base, detail, dir, { harness });
+  await writeModuleSnapshot(detail, { harness, project: row.project, quiet: true });
+  row.disabled = false;
+  row.version = detail.version;
+  row.installedAt = new Date().toISOString();
+  row.manifest = slimManifest(detail.manifest, { name: detail.name, version: detail.version });
+  await saveInstalled(installs);
+  console.log(`✓ 已启用 ${packId} → ${harness} v${detail.version}（从 ${base} 重取快照）`);
+}
+
 // ── packs: read what is installed, offline (facet-pack-command-surface §3) ──
 // installed.json owns "which packs" and its rows carry the slim manifest;
 // applied.json owns "which bytes". `facet packs` joins both and never invents a
@@ -2879,6 +2966,7 @@ export async function installedPackReport(installs, { fetchDetail = null } = {})
       project: rec?.project ?? null,
       installedAt: rec?.installedAt ?? null,
       base: rec?.base ?? null,
+      disabled: Boolean(rec?.disabled),
       manifestSource,
       manifestError,
       manifest,
@@ -2893,6 +2981,7 @@ export async function installedPackReport(installs, { fetchDetail = null } = {})
 async function reportOutdated(installs, { json = false } = {}) {
   const rows = [];
   for (const rec of installs) {
+    if (rec.disabled) continue; // disabled packs have no live bytes to update
     const base = String(rec.base || DEFAULT_BASE).replace(/\/+$/, "");
     let latest = null;
     let error = null;
@@ -2974,7 +3063,7 @@ async function packsRun(opts) {
       : `缺（${r.manifestError || "离线不可得"}）`);
   console.log(`facet packs · 已装 ${rows.length} 行${want ? `（筛「${want}」）` : ""} ← ${installedPath()}`);
   for (const row of selected) {
-    console.log(`  · ${row.name}（${row.packId}）v${row.version} → ${row.target}（${row.scope}${row.project ? ` · ${row.project}` : ""}）`);
+    console.log(`  · ${row.name}（${row.packId}）v${row.version} → ${row.target}（${row.scope}${row.project ? ` · ${row.project}` : ""}）${row.disabled ? "  [已禁用 — facet enable 恢复]" : ""}`);
     console.log(`      岗位  ${row.agents.length ? row.agents.map((a) => a.id).join("、") : "（未声明）"}`);
     console.log(`      命令  ${row.commands.length ? row.commands.map((c) => (c.description ? `${c.name}（${c.description}）` : c.name)).join("、") : "（未声明）"}`);
     console.log(`      MCP   ${row.mcpServers.length ? row.mcpServers.join("、") : "（未声明）"}`);
@@ -5905,6 +5994,8 @@ if (isMain) {
     else if (opts.command === "bridge") await bridgeRun(opts);
     else if (opts.command === "update") await update(opts);
     else if (opts.command === "uninstall") await uninstall(opts);
+    else if (opts.command === "disable") await disablePack(opts);
+    else if (opts.command === "enable") await enablePack(opts);
     else if (opts.command === "packs") await packsRun(opts);
     else if (opts.command === "cmd") await cmdRun(opts);
     else if (opts.command === "list") await listRun(opts);
