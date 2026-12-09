@@ -20,6 +20,7 @@ facet --version            # 有输出就绪；没有 → npm i -g @finddatatech
 ```bash
 facet list --line <line>                       # 先列目录找 id
 facet install <packRef> --target <harness>     # harness ∈ claude-code|cursor|codex|qwen|opencode|gemini-cli|zcode|workbuddy|qoder|pi|openclaw|hermes|trae
+facet update [packRef] [--target <harness>]    # 把已装 pack 重取到最新版（无订阅副作用）
 facet uninstall <packRef> --target <harness>   # 只撤台账记过的字节，MCP 配置与别人装的不动
 ```
 
@@ -54,7 +55,17 @@ facet chat --harness doubao --prompt "..."         # 用豆包 ACP
 facet chat --pack <packRef> --agent <id> --prompt "..."  # 带 pack 的 persona+技能+MCP
 ```
 
-## 5. MCP 工具面
+## 5. 本地看板（dashboard）
+
+想在浏览器里看舰队 / 派活 / 看任务轨迹——本地起一个免登录看板，不用登录平台：
+
+```bash
+facet dashboard [--port <n>] [--no-open] [--data <dir>]   # 主名；别名 facet board，同实现
+```
+
+只绑 `127.0.0.1`、免登录（匿名即机主 `owner@local`），打开 `#/fleets` 即可见你的团队、舰队、波次与任务面板。`--no-open` 只打印地址；`--data` 指定数据根（`fleets.db` / 波次台账都在那）。**绑到非 loopback 地址时免登录关闭**，按未认证处理（防公网暴露管理员）。
+
+## 6. MCP 工具面
 
 `facet connect` 成功后，本会话里就有 `mcp__facet__*`（或 registry 暴露）的工具——按工具描述调用即可，不必自己拼 HTTP。
 
