@@ -134,7 +134,7 @@ import { createMatters } from "./matters.js";
 import { createConnectorActions } from "./connector-actions.js";
 import { maskSecretRef, resolveAgentPort } from "../lib/agent-serving.js";
 import { resolveSubagents } from "../lib/runtime-profiles.js";
-import { subagentTurnPacket, splitUsage } from "../lib/subagent-metering.js";
+import { subagentTurnPacket, splitUsage, runnerEntryIdentity } from "../lib/subagent-metering.js";
 import { createAgentApp } from "./a2a.js";
 import {
   FLEET_BRIDGE_SERVERS,
@@ -1119,6 +1119,25 @@ export class ChildManager {
     const subagent = dispatchLink
       ? { childSessionId: sessionId, childTurnId: `${key}:${startedAt}`, dispatchLink, startedAt }
       : null;
+    // Ledger identity of this turn's serving agent (subagent-metering-runner-hook
+    // 4.1): the descriptor pair (catalog agent id + pack id), NEVER the runner
+    // mount-path slug. Every turn event carries it so the platform's parent-row
+    // owner writes what the cell path writes.
+    const identity = runnerEntryIdentity(entry);
+    const turnIdentity = {
+      ...(identity.agentId ? { agent_id: identity.agentId } : {}),
+      ...(identity.packId ? { pack_id: identity.packId } : {}),
+    };
+    // A dispatched turn's fleet event is a CHILD turn: mark it so the platform's
+    // parent-row owner skips `pack_usage_events` for it (the spend lands ONCE,
+    // on its own subagent row — tasks 2.2 / 4.2).
+    const subagentMark = subagent
+      ? {
+          subagent: true,
+          parent_session_id: dispatchLink.parentSessionId ?? null,
+          parent_turn_id: dispatchLink.parentTurnId ?? null,
+        }
+      : {};
     // Session attribution (add-mission-runner-attribution D1): the session
     // name rides both turn events so the observer can attribute turns to
     // their origin (mission dispatches arrive as srv-mission-<id>).
@@ -1187,6 +1206,8 @@ export class ChildManager {
           harness: (typeof entry.metadata?.harness === "string" && entry.metadata.harness) || DEFAULT_HARNESS,
           duration_ms: this.now() - startedAt,
           outcome: out?.cancelled ? "cancelled" : "ok",
+          ...turnIdentity,
+          ...subagentMark,
           ...(() => { const t = tokensOf(out?.usage); return t == null ? {} : { tokens: t }; })(),
           ...(out?.cpuMs != null ? { cpu_ms: out.cpuMs } : {}),
           ...(out?.memMbMs != null ? { mem_mb_ms: out.memMbMs } : {}),
@@ -1254,6 +1275,8 @@ export class ChildManager {
           harness: (typeof entry.metadata?.harness === "string" && entry.metadata.harness) || DEFAULT_HARNESS,
           duration_ms: this.now() - startedAt,
           outcome: "error",
+          ...turnIdentity,
+          ...subagentMark,
           budget_killed: budgetKilled || undefined,
           ...(errorKind ? { error_kind: errorKind } : {}),
         });
@@ -1858,36 +1881,50 @@ export class ChildManager {
   }
 
   // Fleet event emit (add-fleet-event-backbone): the reporter slugifies the
-  // agent identity; a broken sink never breaks serving.
+  // agent identity; a broken sink never breaks serving. Returns whether the
+  // event reached the sink, so a metering packet that vanished is a warn-able
+  // gap instead of a silent no-op (subagent-metering-runner-hook 2.3).
   #fleetEmit(kind, entryOrKey, payload = {}) {
-    if (!this.events) return;
+    if (!this.events) return false;
     try {
       const entry = typeof entryOrKey === "string" ? this.entries.get(entryOrKey) : entryOrKey;
       this.events({ kind, agent: entry?.path ?? String(entryOrKey), payload });
-    } catch { /* observability must never break a turn */ }
+      return true;
+    } catch {
+      return false; // observability must never break a turn
+    }
   }
 
   // Child-turn metering (subagent-metering-runner-hook 1.1). A dispatched turn
   // (`subagent` non-null, i.e. it carried parent keys) emits a child-turn packet
   // to the same metering channel the dsh path uses: `splitUsage` reads the token
   // counts, `subagentTurnPacket` resolves attribution (upstream→dispatch→none)
-  // and stamps prompt/completion/total. Memory-only: no ledger row is kept here.
-  // Never throws — metering must not break the turn.
+  // and stamps prompt/completion/total plus the descriptor identity pair.
+  // Memory-only: no ledger row is kept here. Never throws — metering must not
+  // break the turn; a packet that reaches no sink is warned with the child
+  // session named (a ledger gap is observable, never silently swallowed).
   #emitSubagentTurn(entry, subagent, { usage = null, model = null, outcome = "ok" } = {}) {
     if (!subagent) return;
     try {
       const { promptTokens, completionTokens } = splitUsage(usage);
+      const identity = runnerEntryIdentity(entry);
       const packet = subagentTurnPacket({
         childSessionId: subagent.childSessionId,
         childTurnId: subagent.childTurnId ?? null,
         dispatchLink: subagent.dispatchLink ?? null,
+        agentId: identity.agentId,
+        packId: identity.packId,
         promptTokens,
         completionTokens,
         model,
         outcome,
       });
-      this.#fleetEmit("subagent_turn", entry, packet);
-    } catch { /* observability must never break a turn */ }
+      if (!this.#fleetEmit("subagent_turn", entry, packet)) {
+        this.log.warn(`[agent-runner] subagent turn ${subagent.childSessionId} not reported (no fleet event sink) — metering gap`);
+      }
+    } catch (e) {
+      this.log.warn(`[agent-runner] subagent turn ${subagent.childSessionId} report failed: ${e?.message || e}`);
+    }
   }
 
   async #spawnChild(key, entry) {

@@ -25,11 +25,14 @@ let pruneTimer = null;
 // record time; local personas and custom presets (no catalog entry — or an
 // entry with no packId) record NULL rather than dropping the row — losing the
 // dimension is acceptable, losing the fact is not.
-export function recordPackUsage({ userEmail, sessionId, agentId, outcome, durationMs, startedAt }) {
+export function recordPackUsage({ userEmail, sessionId, agentId, packId: explicitPackId = undefined, outcome, durationMs, startedAt }) {
   try {
-    if (!isDbReady()) return;
-    let packId = null;
-    if (agentId && agentId !== "local") {
+    if (!isDbReady()) return { ok: false, error: "db not ready" };
+    // An explicit pack id (the runner path carries the descriptor's own
+    // packId) wins over the catalog lookup: the receive process need not
+    // have that pack installed to attribute the spend correctly.
+    let packId = typeof explicitPackId === "string" && explicitPackId ? explicitPackId : null;
+    if (!packId && agentId && agentId !== "local") {
       const entry = getChatAgentEntries().find((e) => e.id === agentId);
       packId = entry?.packId ?? null;
     }
@@ -70,8 +73,10 @@ export function recordPackUsage({ userEmail, sessionId, agentId, outcome, durati
         roomId ?? null,
         conversationId ?? null,
       );
+    return { ok: true };
   } catch (e) {
     console.warn(`[usage-telemetry] record failed (turn unaffected): ${e?.message || e}`);
+    return { ok: false, error: e?.message || String(e) };
   }
 }
 
@@ -88,6 +93,7 @@ export function recordSubagentUsage({
   parentSessionId = null,
   parentTurnId = null,
   agentId,
+  packId: explicitPackId = undefined,
   outcome = "ok",
   model = null,
   attributionSource = "none",
@@ -96,9 +102,12 @@ export function recordSubagentUsage({
   startedAt,
 } = {}) {
   try {
-    if (!isDbReady()) return;
-    let packId = null;
-    if (agentId && agentId !== "local") {
+    if (!isDbReady()) return { ok: false, error: "db not ready" };
+    // Descriptor packId (runner lane) wins over the catalog lookup, so the
+    // runner path writes the SAME `(agent_id, pack_id)` pair the cell path
+    // resolves for the same agent — never the runner's mount-path slug.
+    let packId = typeof explicitPackId === "string" && explicitPackId ? explicitPackId : null;
+    if (!packId && agentId && agentId !== "local") {
       const entry = getChatAgentEntries().find((e) => e.id === agentId);
       packId = entry?.packId ?? null;
     }
@@ -127,8 +136,10 @@ export function recordSubagentUsage({
         prompt + completion,
       );
     void duration;
+    return { ok: true };
   } catch (e) {
     console.warn(`[usage-telemetry] subagent row failed (turn unaffected): ${e?.message || e}`);
+    return { ok: false, error: e?.message || String(e) };
   }
 }
 
