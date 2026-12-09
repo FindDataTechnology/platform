@@ -102,7 +102,11 @@ export function createMpBindings({ file }) {
       const raw = { bindings: Object.fromEntries(bindings) };
       await mkdir(path.dirname(file), { recursive: true });
       const tmp = `${file}.tmp`;
-      await writeFile(tmp, JSON.stringify(raw, null, 2));
+      // Device records are sensitive (owner email + Ed25519 pubkey, later an
+      // APNs token): owner-only on disk (facet-mobile-dispatch 5.2). Written
+      // on the temp file so the rename carries the mode — a pre-existing file
+      // is replaced, never re-opened with the old permissions.
+      await writeFile(tmp, JSON.stringify(raw, null, 2), { mode: 0o600 });
       await rename(tmp, file);
     });
     return flushing;

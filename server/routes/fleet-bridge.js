@@ -19,6 +19,7 @@
 
 import { timingSafeEqual } from "node:crypto";
 import { getFleetDatabase } from "./fleets-db.js";
+import { fleetItem } from "../owner-inbox.js";
 
 function authorized(req) {
   const expected = String(process.env.FACET_INTERNAL_TOKEN || "");
@@ -84,6 +85,76 @@ export function toAgui(event) {
   }
 }
 
+// Owner-only pending decisions for the mobile inbox (facet-mobile-dispatch
+// 3.1/3.3). This is the ONE source of the phone's badge number: it sums the
+// run domain's own `countOwnerOpenDecisions` — `state='open' AND route='owner'`,
+// exactly the caliber the web badge reads — and lists only those rows. Deputy
+// and triage items belong to the deputy's queue and MUST NOT inflate this.
+//
+// Consequence text and the approve/amend suppression come from owner-inbox.js's
+// own `fleetItem`, so the phone and the web face cannot drift into two readings
+// of the same item. Only the action endpoints are rewritten: a phone calls the
+// facet's mobile lane, never a browser session route on this host.
+export function buildOwnerDecisionsInbox({ db, ownerEmail, now = Date.now() } = {}) {
+  const items = [];
+  let count = 0;
+  for (const fleet of db.listFleets({ ownerEmail })) {
+    const open = db.listDecisions({ fleetId: fleet.id, state: "open", route: "owner" });
+    count += db.countOwnerOpenDecisions(fleet.id);
+    if (!open.length) continue;
+    const members = new Map(db.listMembers(fleet.id).map((m) => [m.id, m]));
+    const expiryHours = fleet.decisionPolicy?.expiryHours ?? 72;
+    for (const item of open) {
+      const member = members.get(item.memberId) ?? null;
+      const memberTitle = member?.title ?? null;
+      const packId = fleet.sourceTemplate?.packId ?? null;
+      const projected = fleetItem({
+        fleet,
+        item: { ...item, memberTitle },
+        member,
+        bucket: "waiting",
+        memberDeleted: !member,
+      });
+      items.push({
+        ...projected,
+        source: "run",
+        state: "open",
+        // The badge caliber travels with every row: a client that re-filters
+        // locally can only narrow, never widen, the owner's queue.
+        route: "owner",
+        fleetId: fleet.id,
+        fleetName: fleet.name,
+        // The phone answers through the facet by (packId, decisionId); without
+        // this the mobile lane could not address the run domain's fleet.
+        packId,
+        // A cell-created fleet has no pack anchor, and the run domain's answer
+        // lane is addressed by (owner, packId). Advertising an approve button
+        // there would be a dead control, so the item is listed read-only and
+        // says why instead.
+        answerable: Boolean(packId),
+        memberId: item.memberId ?? null,
+        memberTitle,
+        itemRef: item.id,
+        title: item.question ?? projected.title,
+        submittedAt: item.submittedAt ?? null,
+        expiresAt:
+          expiryHours > 0 && Number.isFinite(item.submittedAt) ? item.submittedAt + expiryHours * 3600_000 : null,
+        actions: packId
+          ? (projected.actions ?? []).map((action) => ({
+              op: action.op,
+              label: action.label,
+              endpoint: `/api/facet/mobile/decisions/${encodeURIComponent(item.id)}/${encodeURIComponent(action.op)}`,
+              method: "POST",
+              bodyShape: { packId: "string", choice: "string?", note: "string?" },
+              safe: action.safe,
+            }))
+          : [],
+      });
+    }
+  }
+  return { v: 1, count, items, sampledAt: now };
+}
+
 export function createFleetBridgeRoutes(app, ctx) {
   // Snapshot half of the pair: resolve (owner, packId) → fleet id. No run
   // summary is emitted because no caller reads one; fetchRun forwards `run` as
@@ -92,6 +163,23 @@ export function createFleetBridgeRoutes(app, ctx) {
     const fleet = resolveFleetFromQuery(req, res);
     if (!fleet) return;
     res.json({ linked: true, fleetId: fleet.id, run: null });
+  });
+
+  // Owner-only inbox read (facet-mobile-dispatch 3.1/3.3): READ-ONLY, service
+  // channel, resolved by the named owner. Never writes, never expires rows on
+  // read (the web badge counts state='open' as-is).
+  app.get("/api/fleet-bridge/inbox", (req, res) => {
+    if (!authorized(req)) {
+      return res.status(401).json({ error: "fleet-bridge is a service channel (x-facet-token required)", code: "fleet_bridge_unauthorized" });
+    }
+    const owner = String(req.query?.owner || "").trim();
+    if (!owner) return res.status(400).json({ error: "owner is required", code: "fleet_bridge_params" });
+    try {
+      res.json(buildOwnerDecisionsInbox({ db: getFleetDatabase(), ownerEmail: owner }));
+    } catch (err) {
+      console.error("[fleet-bridge] owner inbox failed:", err?.message ?? err);
+      res.status(500).json({ error: "inbox build failed" });
+    }
   });
 
   app.get("/api/fleet-bridge/stream", (req, res) => {
