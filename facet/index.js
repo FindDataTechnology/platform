@@ -45,6 +45,10 @@ import { registerFleetRoutes } from "./fleets-routes.js";
 import { registerMobileDispatchRoutes } from "./mobile-dispatch-routes.js";
 import { registerSolutionRoutes } from "./solution-routes.js";
 import { registerSessionRoutes } from "./session-routes.js";
+import { createBrowserBroker, registerBrowserRoutes } from "./browser-domain/broker.js";
+import { createContextStore } from "./browser-domain/context-store.js";
+import { createSteelProvider } from "./browser-domain/providers/steel.js";
+import { createCdpCloudProvider } from "./browser-domain/providers/cdp.js";
 import { createRunBridgeClient } from "./run-bridge-client.js";
 import { machineSurfaceGuard } from "./machine-paths.js";
 import { startExportSchedule, plazaExportState } from "./plaza-export-schedule.js";
@@ -245,6 +249,28 @@ registerSolutionRoutes(app, {
 // The handle's stopAll() runs on SIGTERM so no runtime child outlives the
 // process and every in-memory provider dies with its session record.
 const sessionRoutes = registerSessionRoutes(app, { resolveUser, dataRoot: DATA_ROOT });
+
+// Browser capability domain (openspec: facet-browser-capability-domain). The
+// broker is armed only when a Steel (or CDP) endpoint is configured; unset env
+// leaves `/api/browser/*` unmounted, so the facet boots and degrades honestly.
+const browserProviders = {};
+if (process.env.STEEL_BASE_URL) {
+  browserProviders.steel = createSteelProvider({
+    baseUrl: process.env.STEEL_BASE_URL,
+    apiKey: process.env.STEEL_API_KEY ?? null,
+  });
+}
+if (process.env.BROWSER_CDP_ENDPOINT) {
+  browserProviders["cdp-cloud"] = createCdpCloudProvider({ cdpEndpoint: process.env.BROWSER_CDP_ENDPOINT });
+}
+if (Object.keys(browserProviders).length > 0) {
+  const browserBroker = createBrowserBroker({
+    providers: browserProviders,
+    contextStore: createContextStore(),
+    order: ["steel", "cdp-cloud"],
+  });
+  registerBrowserRoutes(app, { resolveUser, broker: browserBroker, rejectUnauthenticated });
+}
 
 // In-service plaza export (unify-supply-spine-lineage D2): one run shortly
 // after boot, a bounded periodic run, and a debounced publish trigger. The

@@ -27,16 +27,24 @@ import { evaluateAcceptance } from "./task-flow.js";
  * the gate's contract. A task that declared no criteria returns `[]`, which the
  * gate reports as "no verdicts" (unknown), never as a pass.
  */
-export function buildAcceptanceProbe(task, evidence = {}) {
+export function buildAcceptanceProbe(task, evidence = {}, { browserRunner = null } = {}) {
   if (!task || typeof task !== "object") throw new Error("TIDE_ACCEPTANCE_PROBE_TASK_REQUIRED");
 
   return async function acceptanceProbe(hookTask = null) {
     const t = hookTask && typeof hookTask === "object" ? hookTask : task;
     const declared = declaredAcceptance(t);
+    const facts = evaluatorEvidence(evidence);
+    // browser-steps run through the browser capability domain (async, out of
+    // process). Pre-resolve them into facts.browserSteps; the sync evaluator
+    // reads only that map. No runner = they stay unresolved = unknown.
+    if (typeof browserRunner === "function") {
+      const { resolveBrowserSteps } = await import("./browser-steps-probe.js");
+      facts.facts.browserSteps = await resolveBrowserSteps(declared, browserRunner);
+    }
     // No judge, on purpose. `evaluateAcceptance` defaults `judge` to null, which
     // makes every llm-judged criterion `unknown` — the gate then refuses to
     // merge, which is the fail-closed answer for "nobody read the rubric".
-    const result = evaluateAcceptance(declared, evaluatorEvidence(evidence));
+    const result = evaluateAcceptance(declared, facts);
     return orderedVerdicts(declared, result);
   };
 }
@@ -131,6 +139,10 @@ function assertionText(kind, assertion) {
       return `${kind} ${assertion?.target}`;
     case "llm-judged":
       return `${kind} ${JSON.stringify(String(assertion?.rubric ?? ""))}`;
+    case "browser-steps": {
+      const n = Array.isArray(assertion?.steps) ? assertion.steps.length : 0;
+      return `${kind} (${n} step${n === 1 ? "" : "s"}${assertion?.provider ? `, ${assertion.provider}` : ""})`;
+    }
     default:
       return kind;
   }
@@ -147,6 +159,8 @@ function failReason(kind) {
       return "artifact missing or empty";
     case "llm-judged":
       return "judge said no";
+    case "browser-steps":
+      return "a step failed or the page did not meet the assertion";
     default:
       return "";
   }
@@ -162,6 +176,8 @@ function unknownReason(kind, verdict) {
       // The evaluator's own reason ("no judge supplied") — the gate lane's
       // fail-closed path must say WHY it did not pass.
       return verdict?.reason ?? "not evaluated";
+    case "browser-steps":
+      return "not evaluated: no browser runner wired (broker unreachable or unconfigured)";
     default:
       return "not evaluated: unsupported assertion kind";
   }

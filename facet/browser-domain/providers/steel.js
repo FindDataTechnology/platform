@@ -1,0 +1,155 @@
+// Steel provider adapter for the browser capability domain.
+//
+// Steel (github.com/steel-dev/steel-browser, Apache-2.0) is the self-hosted
+// runtime. Its REST API is the contract we speak:
+//   POST /v1/sessions                  → { id, websocketUrl, debugUrl }  (B handle)
+//   POST /v1/sessions/:id/commands     → { results[] }                    (A steps)
+//   POST /v1/sessions/:id/release
+//   GET  /v1/sessions/:id/live-details → { sessionViewerUrl, wsUrl }      (live view)
+//
+// Login state is carried by Steel "sessionContext" (exported cookies/storage
+// the caller keeps itself), so the broker's context-store is the sole owner of
+// each owner's login — Steel never persists anything across our sessions.
+// This keeps isolation on our side: owner A's context JSON never enters a
+// session created for owner B unless the broker hands it over.
+
+const DEFAULT_TIMEOUT_MS = 30_000;
+
+export function createSteelProvider({ baseUrl, apiKey = null, fetchImpl = globalThis.fetch, timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
+  if (!baseUrl) throw new Error("STEEL_BASE_URL_REQUIRED");
+  const root = String(baseUrl).replace(/\/+$/, "");
+
+  async function request(method, path, body) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      const res = await fetchImpl(`${root}${path}`, {
+        method,
+        headers: {
+          "content-type": "application/json",
+          ...(apiKey ? { "steel-api-key": apiKey } : {}),
+        },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: ctrl.signal,
+      });
+      const text = await res.text();
+      const json = text ? safeJson(text) : {};
+      return { ok: res.ok, status: res.status, json };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  // B form: create a session and hand back the CDP handle. `context` (Steel
+  // sessionContext) seeds the login state the broker loaded for this owner.
+  async function acquire({ context = null, dimensions, headless = true } = {}) {
+    const body = {};
+    if (headless !== undefined) body.headless = headless;
+    if (dimensions) body.dimensions = dimensions;
+    if (context) body.sessionContext = context;
+    const r = await request("POST", "/v1/sessions", body);
+    if (!r.ok) return unavailable(r, "create session");
+    const s = r.json ?? {};
+    return {
+      ok: true,
+      sessionId: s.id,
+      cdpEndpoint: s.websocketUrl ?? null,
+      liveViewUrl: s.debugUrl ?? null,
+      raw: s,
+    };
+  }
+
+  // A form: run the broker's fixed command vocabulary against one session and
+  // return a verdict. Steps map 1:1 onto Steel commands; a command that fails
+  // is a definite `fail`; an unreachable/timed-out session is `unknown`.
+  async function run({ sessionId, steps = [], observe = null } = {}) {
+    if (!sessionId) return { status: "unknown", reason: "steel run needs a sessionId" };
+    const commands = steps.map(toSteelCommand).filter(Boolean);
+    if (commands.length === 0) return { status: "unknown", reason: "no recognizable steps" };
+    const body = { commands };
+    if (observe) body.observe = observe;
+    const r = await request("POST", `/v1/sessions/${sessionId}/commands`, body);
+    if (!r.ok) return unavailable(r, "run commands");
+    const results = Array.isArray(r.json?.results) ? r.json.results : [];
+    const failedAt = results.findIndex((x) => x && x.ok === false);
+    if (failedAt >= 0) {
+      const f = results[failedAt];
+      return { status: "fail", failedStep: failedAt, reason: f?.error ?? f?.effect ?? "command failed", evidence: { command: f?.command, page: r.json?.page ?? null } };
+    }
+    return { status: "pass", evidence: { page: r.json?.page ?? null, ran: results.length } };
+  }
+
+  async function release(sessionId) {
+    if (!sessionId) return { ok: false, reason: "no sessionId" };
+    const r = await request("POST", `/v1/sessions/${sessionId}/release`);
+    return { ok: r.ok, status: r.status };
+  }
+
+  // The live view for human takeover (CAPTCHA/2FA). Owner-authed by the broker;
+  // Steel's URL itself is the interactive canvas.
+  async function liveView(sessionId) {
+    if (!sessionId) return { ok: false };
+    const r = await request("GET", `/v1/sessions/${sessionId}/live-details`);
+    if (!r.ok) return unavailable(r, "live view");
+    return {
+      ok: true,
+      url: r.json?.sessionViewerUrl ?? r.json?.wsUrl ?? null,
+      wsUrl: r.json?.wsUrl ?? null,
+    };
+  }
+
+  async function health() {
+    // Self-host answers /v1/health (and /health in older images); treat 200 as alive.
+    for (const p of ["/v1/health", "/health"]) {
+      try {
+        const r = await request("GET", p);
+        if (r.ok) return { ok: true, status: r.status };
+      } catch {
+        /* try next */
+      }
+    }
+    return { ok: false };
+  }
+
+  return { name: "steel", capabilities: { liveView: true, headless: true, cdp: true, screenshots: true, contextReuse: true }, acquire, run, release, liveView, health };
+}
+
+function toSteelCommand(step) {
+  if (!step || typeof step !== "object") return null;
+  switch (step.op) {
+    case "goto":
+      return { command: "navigate", url: step.url };
+    case "waitFor":
+      return { command: "wait", ...(step.text ? { text: step.text } : {}), ...(step.state ? { state: step.state, target: step.target } : {}), ...(step.ms ? { ms: step.ms } : {}), ...(step.timeout ? { timeout: step.timeout } : {}) };
+    case "assertText":
+      // Steel has no assert; assertText becomes a wait-for-text (present ⇒ pass,
+      // timeout ⇒ the command fails ⇒ fail). Absence assertions use `absent:true`
+      // and are NOT expressible as a wait — the broker refuses those upstream.
+      return { command: "wait", text: step.text };
+    case "assertVisible":
+      return { command: "wait", target: step.target, state: "visible" };
+    case "click":
+      return { command: "click", target: step.target };
+    case "fill":
+      return { command: "type", target: step.target, text: String(step.value ?? ""), clear: true };
+    case "screenshot":
+      return { command: "screenshot", ...(step.fullPage ? { fullPage: true } : {}) };
+    default:
+      return null;
+  }
+}
+
+function unavailable(r, what) {
+  const reason = r.json?.message ?? r.json?.error ?? `steel ${what} failed (${r.status})`;
+  return { ok: false, status: "unknown", reason: String(reason).slice(0, 300) };
+}
+
+// Steel command args are case-sensitive strings; a body that isn't JSON at all
+// is a provider fault (unknown), never a page-level fail.
+function safeJson(text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return { raw: text.slice(0, 500) };
+  }
+}

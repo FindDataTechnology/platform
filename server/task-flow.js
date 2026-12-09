@@ -67,6 +67,10 @@ export const CARD_ASSERTION_KINDS = Object.freeze([
   // are the only vocabulary extension; evaluation still lives in this file.
   "file-contains",
   "exit-code",
+  // A browser step sequence judged through the browser capability domain's A
+  // form. steps is a NON-EMPTY array; the verdict is pass|fail|unknown and a
+  // page-unreachable / provider-down answer is unknown, never a fake pass.
+  "browser-steps",
 ]);
 
 // The normalizer rejects anything outside TRIAL_ASSERTION_KINDS, so card-only
@@ -115,7 +119,13 @@ export function normalizeCardAcceptance(acceptance) {
     if (item.kind === "exit-code" && !Number.isFinite(Number(item.expect))) {
       errors.push({ error: `acceptance '${id}' (exit-code) needs a numeric expect` });
     }
-    asserted.push({ id, kind: item.kind, target: item.target ?? null, expect: item.expect ?? null });
+    if (item.kind === "browser-steps" && (!Array.isArray(item.steps) || item.steps.length === 0)) {
+      errors.push({ error: `acceptance '${id}' (browser-steps) needs a non-empty steps array` });
+    }
+    // browser-steps carries its own payload (steps + optional provider); the
+    // judge reads them, so they ride on the assertion rather than in target/expect.
+    const extra = item.kind === "browser-steps" ? { steps: item.steps ?? null, provider: item.provider ?? null } : {};
+    asserted.push({ id, kind: item.kind, target: item.target ?? null, expect: item.expect ?? null, ...extra });
   }
   const judged = asserted.filter((a) => a.kind === "llm-judged");
   if (judged.length > JUDGE_ASSERTION_CAP) {
@@ -465,6 +475,17 @@ function machineAssertionPasses(assertion, evidence) {
     case "exit-code": {
       if (!Number.isFinite(Number(facts.exitCode))) return null;
       return Number(facts.exitCode) === Number(assertion.expect);
+    }
+    // browser-steps is executed ASYNC by the browser-steps probe (the gate lane
+    // has no browser); this sync evaluator only reads the already-resolved
+    // per-id verdict. A missing entry is unknown — a step run nobody performed
+    // is never a pass.
+    case "browser-steps": {
+      const map = facts.browserSteps && typeof facts.browserSteps === "object" ? facts.browserSteps : {};
+      const v = map[assertion.id];
+      if (v === "pass") return true;
+      if (v === "fail") return false;
+      return null;
     }
     case "post-materialized":
       return facts.postMaterialized === true;

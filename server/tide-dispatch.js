@@ -221,7 +221,26 @@ async function gateProbesOf({ task, evidence, cwd, openspecRoot = null, ciVerdic
       // Lazy so a host that trimmed the evaluator still boots; a missing
       // module leaves the check unwired (unknown), never green.
       const mod = await import("./tide-acceptance-probe.js");
-      probes.acceptance = mod.buildAcceptanceProbe(task, evidence);
+      // browser-steps run through the facet broker when one is configured
+      // (FACET_BROWSER_BASE_URL); otherwise they stay unresolved = unknown.
+      let browserRunner = null;
+      const browserBase = process.env.FACET_BROWSER_BASE_URL ?? null;
+      if (browserBase) {
+        try {
+          const bp = await import("./browser-steps-probe.js");
+          browserRunner = bp.buildBrowserStepsRunner({
+            baseUrl: browserBase,
+            token: process.env.FACET_INTERNAL_TOKEN ?? null,
+            // The identity browser steps run as. tide is a service lane, not a
+            // logged-in user, so the owner is configured (the gate cannot mint
+            // an identity). Unset = browser-steps stay unknown, never a fake pass.
+            owner: process.env.FACET_BROWSER_OWNER ?? null,
+          });
+        } catch {
+          // unwired = browser-steps stay unknown
+        }
+      }
+      probes.acceptance = mod.buildAcceptanceProbe(task, evidence, { browserRunner });
     } catch {
       // intentionally unwired
     }
