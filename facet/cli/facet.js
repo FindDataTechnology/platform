@@ -670,6 +670,26 @@ export const COMMANDS = [
     ],
   },
   {
+    name: "doctor",
+    summary: "环境体检：检查 node/harness/provider/两把键/已装包/tide 台账，并给出下一步命令（只读，不改任何东西）",
+    usage: "  facet doctor [--target <t>]    # 环境体检 + 下一步（只读）",
+    usageLines: [
+      "  facet doctor [--target <t>]    # 环境体检 + 下一步（只读）",
+    ],
+    flags: [
+      { flag: "--target <t>", desc: "按该 target 检查键面（缺省用发现的第一个 harness）" },
+    ],
+    subcommands: [
+    ],
+    exitCodes: {"0":"一切就绪","1":"有缺失项（看 → 下一步）"},
+    examples: [
+      "facet doctor",
+    ],
+    details: [
+      "doctor 是「从哪开始」的命令：只读检查真实环境（node 版本、已装 harness、provider、wgk-/sk- 两把键、已装 pack、tide 台账），每项给出 ✓ 或带下一步命令的 ✗，末尾点名最该做的一件事。不写任何文件；与 self-test（用假 HOME 断言凭据检测逻辑）互补。",
+    ],
+  },
+  {
     name: "packs",
     summary: "列已装 pack（岗位 / 命令 / MCP）与单包详情——读安装台账，离线可用；可查可更新 / 按 harness 反查",
     usage: "  facet packs [--json] [--target <t>] [--outdated]\n  facet packs <packId> [--json]",
@@ -3000,7 +3020,7 @@ export async function installedPackReport(installs, { fetchDetail = null } = {})
 
 // --outdated: report packs whose recorded market has a newer version. Does NOT
 // install (that is `facet update`); just answers "what could be updated".
-async function reportOutdated(installs, { json = false } = {}) {
+async function reportOutdated(installs, { json = false, silent = false } = {}) {
   const rows = [];
   for (const rec of installs) {
     if (rec.disabled) continue; // disabled packs have no live bytes to update
@@ -3020,7 +3040,7 @@ async function reportOutdated(installs, { json = false } = {}) {
   const out = rows.filter((r) => r.outdated);
   if (json) {
     const doc = { ok: true, checked: rows.length, outdated: out, all: rows };
-    console.log(JSON.stringify(doc, null, 2));
+    if (!silent) console.log(JSON.stringify(doc, null, 2));
     return doc;
   }
   if (rows.length === 0) {
@@ -4004,6 +4024,68 @@ async function selfTestRun(opts) {
   }
   if (!allOk) { console.error(tmsg("自检失败")); process.exit(1); }
   console.log(tmsgT("\n自检通过（{0} 项，target={1}）。", [results.length, target]));
+}
+
+// ── doctor: read-only environment + state check, ending with the next step ───
+// The "where do I start" command. Unlike self-test (which asserts credential
+// detection against a fake HOME), doctor inspects the REAL environment and
+// tells a new user exactly what to do next. Read-only: it changes nothing.
+async function doctorRun(opts) {
+  const target = opts.target || (detectInstalledHarnesses()[0]?.target ?? "claude-code");
+  const rows = [];
+  const row = (ok, label, next = null) => rows.push({ ok, label, next });
+
+  // 1. node + facet version (always fine if we got here)
+  row(true, tmsgT("facet {0} · node {1}", [VERSION, process.versions.node]));
+
+  // 2. harness detected
+  const hits = detectInstalledHarnesses();
+  if (hits.length) row(true, tmsgT("harness 已发现 {0} 个：{1}", [hits.length, hits.map((h) => h.target).join(", ")]));
+  else row(false, tmsg("未发现已装的 AI harness"), tmsg("装一个（claude-code / cursor / codex / qwen…），或 --target 手动指定"));
+
+  // 3. provider (BYOK / platform) for model calls
+  let provider = null;
+  try { provider = await resolveProvider({ flags: {} }); } catch { provider = null; }
+  if (provider) row(true, tmsgT("provider：{0}（{1}）· model {2}", [provider.source, provider.origin, provider.model || DEFAULT_PROVIDER_MODEL]));
+  else row(false, tmsg("未配置 provider（模型调用没有凭证）"), tmsg("facet provider --base-url <url> --api-key <key>（或 facet key provision 用平台词元键）"));
+
+  // 4. two key domains
+  const cred = await detectCredentials(target);
+  if (cred.tool) row(true, tmsg("工具面调用键 wgk- 已存"));
+  else row(false, tmsg("缺工具面调用键 wgk-（授权访问 MCP / 工具面）"), tmsgT("facet connect --registry {0}", [String(DEFAULT_REGISTRY).replace(/\/+$/, "")]));
+  if (cred.model) row(true, tmsg("模型调用键 sk- 已存"));
+  else row(false, tmsg("缺模型调用键 sk-（付你自己的 LLM 调用费）"), tmsgT("facet key provision --target {0}", [target]));
+
+  // 5. installed packs
+  const installs = await loadInstalled();
+  const enabled = installs.filter((r) => !r.disabled);
+  const disabledN = installs.length - enabled.length;
+  if (enabled.length) {
+    let outdated = 0;
+    try { outdated = (await reportOutdated(enabled, { json: true, silent: true })).length; } catch { outdated = 0; }
+    row(true, tmsgT("已装 {0} 个 pack{1}{2}", [enabled.length, disabledN ? tmsgT("（{0} 个已禁用）", [disabledN]) : "", outdated ? tmsgT("，{0} 个有更新", [outdated]) : ""]));
+  } else {
+    row(true, tmsg("尚未安装任何 pack（可选：facet install <id>）"));
+  }
+
+  // 6. tide ledger
+  try {
+    const dbFile = process.env.TIDE_DB || path.join(HOME(), ".facet", "tide.db");
+    const has = existsSync(dbFile);
+    row(has, has ? tmsgT("tide 台账：{0}", [dbFile]) : tmsg("tide 台账尚未建立（首次 dispatch 会自动创建）"));
+  } catch { /* non-fatal */ }
+
+  // print
+  console.log(tmsgT("facet doctor · 环境体检（target={0}）", [target]));
+  for (const r of rows) {
+    console.log(`  ${r.ok ? "✓" : "✗"} ${r.label}`);
+    if (!r.ok && r.next) console.log(`      → ${r.next}`);
+  }
+  const firstMissing = rows.find((r) => !r.ok && r.next);
+  console.log("");
+  if (firstMissing) { console.log(tmsgT("下一步：{0}", [firstMissing.next])); process.exitCode = 1; }
+  else console.log(tmsg("一切就绪——试 facet chat --prompt \"hi\" 跑一轮本地会话。"));
+  return { ok: !firstMissing, rows };
 }
 
 // Local skill-routing switch (harness-skill-router). Without a door the pref
@@ -6025,6 +6107,7 @@ if (isMain) {
     else if (opts.command === "publish") await publishRun(opts);
     else if (opts.command === "init") await initRun(opts);
     else if (opts.command === "self-test") await selfTestRun(opts);
+    else if (opts.command === "doctor") await doctorRun(opts);
     else if (opts.command === "dashboard" || opts.command === "board") await boardRun(opts);
     else {
       console.error(tmsgT("未知命令：{0}\n\n{1}", [opts.command, USAGE]));

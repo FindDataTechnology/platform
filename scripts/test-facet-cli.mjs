@@ -12,6 +12,8 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import http from "node:http";
+import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
@@ -117,5 +119,20 @@ test("facet prefs: refusals — missing key, bad reap value, bad --clear, facade
     assert.match(r.stderr, /需要两个值/);
   } finally {
     await new Promise((res) => server.close(res));
+  }
+});
+test("facet doctor: empty HOME flags missing keys/provider and names a next step", async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "facet-doctor-"));
+  try {
+    const r = await runCli(["doctor"], { HOME: home, FACET_HOME: home, FACET_CREDENTIALS_PATH: "" });
+    assert.equal(r.code, 1, "missing state → exit 1");
+    assert.match(r.stdout, /未配置 provider/);
+    assert.match(r.stdout, /缺工具面调用键 wgk-/);
+    assert.match(r.stdout, /缺模型调用键 sk-/);
+    assert.match(r.stdout, /下一步：/, "always names the single next action");
+    // read-only: doctor created no credentials/installed files
+    assert.equal(fs.existsSync(path.join(home, ".facet", "credentials.json")), false, "doctor writes nothing");
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
   }
 });
