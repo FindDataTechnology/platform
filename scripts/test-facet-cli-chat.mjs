@@ -10,6 +10,8 @@
 //     credential (auth=x-api-key). Session state lands under the user root
 //     (~/.facet/chat: dsh home + workspace);
 //   · `--harness claude-code` (external) → install guidance, exit 1, no turn;
+//   · `--harness acp` → the host's AcpHarnessAdapter is registered as "acp" and
+//     a real stdio ACP turn settles (facet-kernel-session-runtime 5.1);
 //   · `--prompt` is required when stdin is not a TTY.
 //
 // Spawn-level: the CLI is a self-contained bin, and the turn runs the REAL dsh
@@ -93,6 +95,47 @@ test("chat: --prompt runs one BYOK turn against a local stub, state under user r
     assert.ok(fs.existsSync(path.join(state, "workspace")), "workspace under ~/.facet/chat");
   } finally {
     await stub.close();
+  }
+});
+
+test("chat: --harness acp registers the host ACP adapter and settles a real turn", async () => {
+  // facet-kernel-session-runtime 5.1: `--harness acp` must reach the kernel as
+  // key "acp" (createSession refuses an unregistered key), which means chatRun
+  // injected the host's AcpHarnessAdapter factory. The agent below is a real
+  // stdio ACP process — the turn travels the actual wire, not a stub object.
+  const { home, env } = sandbox();
+  const fake = path.join(home, "fake-acp-agent.js");
+  const fakeSource = `#!${process.execPath}
+const { createInterface } = require("node:readline");
+const send = (id, result) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id, result }) + "\\n");
+const rl = createInterface({ input: process.stdin });
+rl.on("line", (line) => {
+  let msg;
+  try { msg = JSON.parse(line); } catch { return; }
+  if (msg.method === "initialize") return send(msg.id, { protocolVersion: 1, agentCapabilities: { loadSession: false } });
+  if (msg.method === "session/new") return send(msg.id, { sessionId: "fake-acp-session" });
+  if (msg.method === "session/prompt") {
+    process.stdout.write(JSON.stringify({ jsonrpc: "2.0", method: "session/update", params: { sessionId: "fake-acp-session", update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "FACETOK" } } } }) + "\\n");
+    return send(msg.id, { stopReason: "end_turn" });
+  }
+  if (msg.id !== undefined) send(msg.id, {});
+});
+`;
+  fs.writeFileSync(fake, fakeSource, { mode: 0o755 });
+  // No Claude env and no ambient ANTHROPIC pair: the ACP credential falls back
+  // to the facet provider file, exactly the documented fallback order.
+  const acpEnv = { ...env, FACET_ACP_BIN: fake };
+  for (const key of ["ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY"]) delete acpEnv[key];
+  try {
+    writeProvider(home, { baseUrl: "http://127.0.0.1:1", apiKey: BYOK_KEY, model: "acp-test-model" });
+    const r = await run(["chat", "--harness", "acp", "--prompt", "Reply with exactly: FACETOK"], acpEnv);
+    assert.equal(r.code, 0, r.stderr);
+    assert.match(r.stdout, /harness=acp/, "the banner names the acp harness");
+    assert.match(r.stdout, /provider-file/, "the fallback credential tier is stated");
+    assert.ok(r.stdout.includes("FACETOK"), "the assistant text is printed");
+    assert.match(r.stdout, /\[turn ok · harness acp/, "the turn settled through the acp registry key");
+  } finally {
+    fs.rmSync(fake, { force: true });
   }
 });
 
