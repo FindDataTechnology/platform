@@ -3,7 +3,8 @@
 //    slim-and-automate-android-release 2.1) ─────────────────────────────────
 //
 // The manual fallback of the app release chain. The automatic path is:
-// tag build → per-ABI APKs on the GitHub Release + a bundle image on hkccr →
+// tag build → per-ABI APKs on the GitHub Release + a bundle image on the
+// private image registry →
 // the download host's timer runs scripts/mobile-dl-apply.mjs, which copies the
 // APKs and only then advances the manifest.
 //
