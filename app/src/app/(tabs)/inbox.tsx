@@ -22,6 +22,8 @@ import {
   type InboxPayload,
 } from "@platform/core";
 import { palette } from "@/components/palette";
+import { inboxWaitingFrom, isInboxAbsent } from "@/lib/inbox-badge";
+import { useAppStore } from "@/store/app-store";
 
 type Segment = "waiting" | "inflight";
 
@@ -35,6 +37,10 @@ export default function InboxScreen() {
   const [segment, setSegment] = useState<Segment>("waiting");
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // Publish the badge count from the same envelope this screen renders: the
+  // tab badge and the 等你 segment are one number, and it moves the moment an
+  // approval lands (no waiting for the 60s poll).
+  const setInboxWaiting = useAppStore((s) => s.setInboxWaiting);
 
   const load = useCallback(async () => {
     setRefreshing(true);
@@ -43,20 +49,22 @@ export default function InboxScreen() {
       const body = await fetchInbox();
       setAbsent(false);
       setPayload(body);
+      setInboxWaiting(inboxWaitingFrom(body));
     } catch (e) {
       const msg = String((e as Error)?.message ?? e);
       // 404 = an instance older than this capability: honest absence, not an
-      // empty queue and not an error page.
-      if (/\b404\b/.test(msg)) {
+      // empty queue and not an error page — and no badge.
+      if (isInboxAbsent(e)) {
         setAbsent(true);
         setPayload(null);
+        setInboxWaiting(null);
       } else {
         setError(msg);
       }
     } finally {
       setRefreshing(false);
     }
-  }, []);
+  }, [setInboxWaiting]);
 
   useEffect(() => {
     void load();

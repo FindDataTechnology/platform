@@ -21,10 +21,15 @@ interface AppState {
   // surfaces). null = no declared field / fetch failed ⇒ keep the old tabs.
   // Not persisted: it is live deployment config, refetched on boot/foreground.
   declaredNav: string[] | null;
+  // Live 等你 count for the 待办 tab badge (wire-mobile-gaps-found-in-audit).
+  // null = unknown / absent endpoint: the badge renders nothing, never a fake 0.
+  // Not persisted: a fresh launch re-derives it from /api/inbox.
+  inboxWaiting: number | null;
   connect: (baseUrl: string, token: string, email: string) => void;
   setToken: (token: string) => void;
   setLocale: (locale: Locale) => void;
   setDeclaredNav: (declaredNav: string[] | null) => void;
+  setInboxWaiting: (inboxWaiting: number | null) => void;
   clearChatError: () => void;
   disconnect: () => void;
 }
@@ -38,12 +43,15 @@ export const useAppStore = create<AppState>()(
       locale: null,
       lastChatError: null,
       declaredNav: null,
+      inboxWaiting: null,
       connect: (baseUrl, token, email) => set({ baseUrl, token, email }),
       setToken: (token) => set({ token }),
       setLocale: (locale) => set({ locale }),
       setDeclaredNav: (declaredNav) => set({ declaredNav }),
+      setInboxWaiting: (inboxWaiting) => set({ inboxWaiting }),
       clearChatError: () => set({ lastChatError: null }),
-      disconnect: () => set({ baseUrl: null, token: null, email: null, lastChatError: null, declaredNav: null }),
+      disconnect: () =>
+        set({ baseUrl: null, token: null, email: null, lastChatError: null, declaredNav: null, inboxWaiting: null }),
     }),
     { name: "yizuo.app", storage: createJSONStorage(() => AsyncStorage), partialize: (s) => ({ baseUrl: s.baseUrl, token: s.token, email: s.email, locale: s.locale }) },
   ),

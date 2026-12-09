@@ -9,7 +9,7 @@
 //   - Identity switches (runtime.switchBase, re-bind): call resetPagesetAuth()
 //     before the next boot so grants from the previous origin never leak.
 
-export { PAGESETS, pageByPath, pagesetByPagePath, pagesetByKey } from "./registry.ts";
+export { PAGESETS, pageByPath, pagesetByPagePath, pagesetByKey, pagesetHomeUrl, surfaceOfPath } from "./registry.ts";
 export {
   isPageReachable,
   isPagesetVisible,
@@ -19,5 +19,7 @@ export {
   visiblePagesets,
 } from "./authorize.ts";
 export { resetPagesetAuth, usePagesetAuthStore } from "./store.ts";
-export { guardDecision, PagesetGate, useVisiblePagesets } from "./guard.tsx";
+export { guardDecision, PagesetGate, usePagesetPortal, useVisiblePagesets } from "./guard.tsx";
+export { pagesetPortal, PORTAL_ERROR_NOTE, PORTAL_LOADING_NOTE } from "./portal.ts";
+export type { PagesetPortalEntry, PagesetPortalView } from "./portal.ts";
 export type { PagesetDef, PagesetKey, PagesetPageDef } from "./types.ts";

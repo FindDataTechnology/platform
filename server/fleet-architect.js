@@ -605,7 +605,10 @@ export function registerFleetArchitectRoutes(ctx, { mount = "/api/fleet-architec
           name: f.name,
           state: f.state,
           memberCount: members.length,
-          openDecisions: db.countOpenDecisions(f.id),
+          // Badge caliber (align-owner-decision-badge-caliber): the roster
+          // feeds `fleet_list`, so this must be the owner-only count — a
+          // deputy-delegated item is not something the owner must decide.
+          openDecisions: db.countOwnerOpenDecisions(f.id),
           failing,
         };
       });
