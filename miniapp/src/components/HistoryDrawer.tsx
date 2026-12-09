@@ -26,7 +26,7 @@ import { applyServerChange } from "@/lib/server-switch";
 import { loadResources, subscribeResources } from "@/lib/resources";
 import { runtime } from "@/lib/runtime";
 import { getLastSeen, markSessionSeen, isSessionUnseen } from "@/lib/unread";
-import { usePagesetPortal } from "@/pagesets/guard.ts";
+import { usePagesetPortal } from "@/pagesets/guard";
 
 // First paint shows 5; each 加载更多 reveals 15 more.
 const FIRST_PAGE = 5;
