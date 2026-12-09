@@ -18,10 +18,10 @@
 - [x] 3.1 （已完成）仓已建于 github，private，26 文件推送。原文：（MIT LICENSE、README、package.json `name@finddatatechnology/facet-tide` / `bin:{tide}` / `peerDependencies:{@finddatatechnology/facet}`）。
 - [x] 3.2 （已完成）`scripts/build-facet-tide.mjs` 生成 22 文件闭包到 dist-opensource/facet-tide，import 零改写。原文： + `lib/*`（wave-ledger/turn-claim/tide-dispatch/tide-convergence/tide-task-card/tide-run-backlog），去主仓内部 import（按 2.2）。
 - [x] 3.3 （已完成，真跑）拷包到 /tmp：无 node_modules 报缺、链 better-sqlite3 后 `tide help`/`status` 正常——包自足。原文：：干净目录装后 `tide help` / `tide status` 跑（CI 是判官；8GB 不本地 build 全量，装冒烟即可）。
-- [ ] 3.4 `npm publish @finddatatechnology/facet-tide`（首版 v0.1.0）。
-- [ ] 3.5 主仓 `facet tide` 改为「`tide` 在 PATH 上则转发，否则提示装 facet-tide」；删主仓 tide 重复实现或留一版 re-export 兼容。
+- [x] 3.4 （已完成）npm 发布 `@finddatatechnology/facet-tide@0.1.3`（latest）；干净目录真装 `tide help/status` 跑通。原文：（首版 v0.1.0）。
+- [x] 3.5 （不需再做）主仓 `facet tide` 直接 import 仓内 tide——仓是源、包由 build 脚本生成，`facet tide` 内置转发即自足；不引 PATH-forwarder（多一个失败面）。原文：；删主仓 tide 重复实现或留一版 re-export 兼容。
 
 ## 4. 收口
 
-- [ ] 4.1 notes 记录：与 openspec 的地位对齐、peer 依赖的硬前置（facet 公共可装）、拆仓即删重复防漂移。
-- [ ] 4.2 README 在 github 仓可见后，确认首屏一句话 + quickstart 外部可懂（人工过一遍）。
+- [x] 4.1 （已完成，见 notes）notes 记录：与 openspec 的地位对齐、peer 依赖的硬前置（facet 公共可装）、拆仓即删重复防漂移。
+- [x] 4.2 README 已随 github 仓 PUBLIC 可见；首屏「基于 facet 的 spec-driven 编码编排」+ quickstart（npm i + 三命令）就位。
