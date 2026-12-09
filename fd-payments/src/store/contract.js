@@ -1,0 +1,63 @@
+// ── 存储边界（唯一注入点）───────────────────────────────────────────────────
+//
+// fd-payments 的账务读写全部走这个接口，本 change 只交付 **内存实现**（测试用）
+// 与这份契约。生产实现 = Postgres 适配器（本 change 范围外，见 README「TODO」），
+// 它要做的事只有一件：把下面每条方法翻译成一段 SQL，并保证同样的原子性。
+//
+// 契约（全部 async；`tx` 是 `transaction()` 交出来的句柄，方法签名一致）：
+//
+//   transaction(fn)                 开事务：fn(tx) 抛错 → 整段回滚；事务体内只用 tx 句柄
+//                                   （嵌套调用 transaction 在内存实现里会自锁，生产同样不该这么写）
+//   ensureWallet(owner)             建钱包（已存在则原样返回）
+//   getWallet(owner)                {owner, balance, updatedAt} | null
+//   appendLedger(entry)             ※ 幂等键唯一 + 余额变更 **同一个原子步**
+//                                   → {entry, created}；键已存在且载荷不同 → idempotency-conflict
+//   findLedgerByIdempotencyKey(key) 账本行 | null
+//   listLedger(owner, opts)         账本行数组（默认按写入顺序，limit 默认不截断）
+//   settleLedgerEntry(id)           pending 行 → delivered，只落一次余额（幂等）
+//   createOrder(order)              订单（id 与 intent_key 各自唯一）
+//   getOrder(id) / findOrderByIntent(key)
+//   transitionOrder(id, from, to, patch)  CAS：当前状态 !== from 则不动，返回 {ok, order}
+//   createPendingQuota(row)         「待补额度」挂账行（idempotency_key 唯一）
+//   findPendingQuotaByKey(key) / listPendingQuota({owner, status}) / updatePendingQuota(id, patch)
+//   appendAudit(row) / listAudit({limit})
+//
+// 两条硬纪律（生产适配器必须照做，否则上层的证明失效）：
+//   1. appendLedger 的「查重键 + 写行 + 改余额」必须是一个事务步：先查后写在并发下
+//      会双记。Postgres 写法 = INSERT ... ON CONFLICT (idempotency_key) DO NOTHING
+//      RETURNING，再按返回行决定 created / replayed。
+//   2. 只允许 split-credit 以 pending 状态落库（供应商挂账）；其余行落库即 delivered。
+//      这条由 store 校验，不靠调用方自觉。
+import { paymentsError } from "../errors.js";
+
+const REQUIRED_METHODS = [
+  "transaction",
+  "ensureWallet",
+  "getWallet",
+  "appendLedger",
+  "findLedgerByIdempotencyKey",
+  "listLedger",
+  "settleLedgerEntry",
+  "createOrder",
+  "getOrder",
+  "findOrderByIntent",
+  "transitionOrder",
+  "createPendingQuota",
+  "findPendingQuotaByKey",
+  "listPendingQuota",
+  "updatePendingQuota",
+  "appendAudit",
+  "listAudit",
+];
+
+/** 注入任何 store 前先过这一关：缺方法就在启动时炸，而不是在转账中途。 */
+export function assertStoreShape(store) {
+  if (!store || typeof store !== "object") {
+    throw paymentsError("invalid-argument", "store 必须是对象（生产 = Postgres 适配器，测试 = createMemoryStore()）");
+  }
+  const missing = REQUIRED_METHODS.filter((name) => typeof store[name] !== "function");
+  if (missing.length) {
+    throw paymentsError("invalid-argument", `store 缺少方法：${missing.join(", ")}`);
+  }
+  return store;
+}

@@ -70,6 +70,12 @@ export const UNIT_DIRS = [
   // file no shard would ever run. Wire the subdirectory in rather than moving
   // the test: the module under test lives beside it.
   { dir: "server/workbench", test: (f) => f.endsWith(".test.mjs") },
+  // `fd-payments/` (openspec: add-payment-ledger-infrastructure) is a
+  // self-contained service core whose tests live beside their modules — the
+  // directory is meant to be extractable to its own repo unchanged, so moving
+  // the tests into test/ would be the wrong fix. Declared here so the money
+  // invariants are in the same lane as everything else.
+  { dir: "fd-payments/test", test: (f) => f.endsWith(".test.mjs") },
 ];
 
 export function unitFiles(repo = REPO) {

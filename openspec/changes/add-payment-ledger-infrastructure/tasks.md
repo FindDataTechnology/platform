@@ -1,46 +1,55 @@
 # Tasks
 
 > 新服务 `fd-payments`（独立仓/独立 DB/独立部署）。收单内核借 new-api 的 epay/stripe；额度桥用现有 `createSub2apiClient.adjustBalance`（已确认 add/subtract 双向）。迁移面 = 5 个现直连 sub2api 的模块。
+>
+> **交付分批**：本批交付**可验证内核**（`fd-payments/`：账本 / 对账 / 额度桥 / 收单状态机 / 分账，注入式、无 DB、`node --test` 全覆盖）。独立仓抽取、独立部署、真实渠道联调、5 模块迁移属 follow-up（见 §8），本批不碰。
 
 ## 1. 钱包账本（唯一事实源）
 
-- [ ] 1.1 钱包 DB schema：`wallets`(owner, balance) + `ledger`(id, owner, kind∈{recharge,consume,split}, amount, dimension, ref, idempotency_key, created_at)。
-- [ ] 1.2 入账/扣减/分账 API 全部幂等（idempotency_key 唯一约束）。
-- [ ] 1.3 对账端点 `GET /reconcile/:owner`：核 `Σrecharge − Σconsume − Σsplit = balance + 挂账`。
+- [x] 1.1 钱包 DB schema：`wallets`(owner, balance) + `ledger`(id, owner, kind∈{recharge,consume,split}, amount, dimension, ref, idempotency_key, created_at)。（DDL 与行字段钉在 `fd-payments/src/schema.js`；存储契约为 `fd-payments/src/store/contract.js`；内存实现 `store/memory.js` 带幂等键唯一约束、CAS、事务回滚。生产 Postgres 适配器为 follow-up §8.1。）
+- [x] 1.2 入账/扣减/分账 API 全部幂等（idempotency_key 唯一约束）。（`ledger.js`；重放返回同一 entry + 同一 `balance_after`；键复用但载荷不同 → `idempotency-conflict`。负例见 `test/ledger.test.mjs`。）
+- [x] 1.3 对账端点 `GET /reconcile/:owner`：核 `Σrecharge − Σconsume − Σsplit = balance + 挂账`。（`reconcile.js` + `http-api.js`；不平时抛 `reconcile-mismatch` / HTTP 409；另有 `push-missing`、`push-orphan` 两条完整性检查。负例见 `test/reconcile.test.mjs`。）
 
 ## 2. 额度桥（钱包→网关，派生+最终一致）
 
-- [ ] 2.1 入账后调 `createSub2apiClient.adjustBalance({operation:"add"})`；退款/冲正 `subtract`。
-- [ ] 2.2 "待补额度"挂账表 + 重试；读面显示"额度未同步"。
-- [ ] 2.3 先写钱包再推网关（保证"网关成功而钱包失败"不可能）；桥失败不丢、不假绿。
-- [ ] 2.4 消费流水：从 sub2api usage 事件回填（迁 `sub2api-usage.js` 的读面到 fd-payments 聚合）。
+- [x] 2.1 入账后调 `createSub2apiClient.adjustBalance({operation:"add"})`；退款/冲正 `subtract`。（桥以注入契约实现（`gateway-contract.js`：`{adjustBalance({userId, amountUsd, operation, idempotencyKey})}`），add/subtract 双向；真实 sub2api 接线为 follow-up §8.2。退款路径 `service.refund()` 已带 subtract 负例测试。）
+- [x] 2.2 "待补额度"挂账表 + 重试；读面显示"额度未同步"。（`quota-bridge.js` 的 outbox：挂账行与入账**同事务**落库，提交后才推网关；`retryPending` 排水；`getWallet().quota` 暴露 pending + last_error。测试：桥失败挂账 → 重试补齐 → 账面余额不变。）
+- [x] 2.3 先写钱包再推网关（保证"网关成功而钱包失败"不可能）；桥失败不丢、不假绿。（代码顺序 + spy 证明：网关被调用时账本行与挂账行已落库；账本写失败时网关调用次数为 0。见 `test/quota-bridge.test.mjs`。）
+- [ ] 2.4 消费流水：从 sub2api usage 事件回填（迁 `sub2api-usage.js` 的读面到 fd-payments 聚合）。（follow-up §8.2：需要真实 usage 事件形状，本批不碰网络。）
 
 ## 3. 收单（渠道 adapter，复用开源）
 
-- [ ] 3.1 下单意图 `POST /topup/intent`（金额/owner/渠道）→ 渠道 adapter → 返回支付入口。
-- [ ] 3.2 回调端点：验签 + 金额核对 + 幂等（订单 id）→ 入账 + 额度桥。签名/状态机复用 new-api 的 `service/epay.go` / `subscription_payment_epay.go` 逻辑作内核。
-- [ ] 3.3 渠道 adapter 接口统一；先接 epay，Stripe 作海外可选（不进 v1 硬依赖）。
-- [ ] 3.4 负例：回调重放不重复入账；金额不符/验签失败不入账。
+- [x] 3.1 下单意图 `POST /topup/intent`（金额/owner/渠道）→ 渠道 adapter → 返回支付入口。（`topup.createIntent` + `epay.buildPayUrl`；同一 `intentKey` 重放返回同一单同一入口。）
+- [x] 3.2 回调端点：验签 + 金额核对 + 幂等（订单 id）→ 入账 + 额度桥。签名/状态机复用 new-api 的 `service/epay.go` / `subscription_payment_epay.go` 逻辑作内核。（本仓未 vendored new-api 源码：`channels/epay.js` 实现其**协议形态**（升序拼接 + 密钥 + MD5、`TRADE_SUCCESS`、`out_trade_no` 幂等），并在文件头如实标注「等价状态机，非同源代码」；上线前以渠道文档回归验签向量（KAT 已钉在测试里）。）
+- [x] 3.3 渠道 adapter 接口统一；先接 epay，Stripe 作海外可选（不进 v1 硬依赖）。（`channels/index.js`：epay 永远注册、缺配置即不可用；stripe 显式列为「v1 未交付」。）
+- [x] 3.4 负例：回调重放不重复入账；金额不符/验签失败不入账。（`test/payment-callback.test.mjs`：重放 / 并发重放 / 金额不符 / 篡改验签 / 缺签 / 未知订单 / 非成功状态 七条负例。）
 
 ## 4. 多业务分账
 
-- [ ] 4.1 分账 API `POST /split`（dimension=pack/业务线/成交记）。
-- [ ] 4.2 市场成交：买家扣、平台抽成、供应商挂账落同一成交记同一账本，守恒校验（迁移 `gateway/market.js` 的结算到 fd-payments）。
+- [x] 4.1 分账 API `POST /split`（dimension=pack/业务线/成交记）。（`split.js` + `dimensionReport()`：同一本账按 `pack:<id>` / `line:<slug>` / `market:<settleId>` 汇总。）
+- [x] 4.2 市场成交：买家扣、平台抽成、供应商挂账落同一成交记同一账本，守恒校验（迁移 `gateway/market.js` 的结算到 fd-payments）。（结算逻辑已交付并测守恒（`test/split-conservation.test.mjs`，含四舍五入矩阵与余额不足整笔回滚）；`gateway/market.js` 的实际迁移属 §8.3。）
 
 ## 5. 迁移 5 个直连模块（BREAKING 内部）
 
-- [ ] 5.1 `server/turn-pricing.js`、`gateway/market.js`、`gateway/packs.js`、`gateway/packs-internal-routes.js`、`agent-runner/manager.js`：改调 fd-payments，不再持 sub2api admin 凭据。
-- [ ] 5.2 `createSub2apiClient` 收敛为 fd-payments 内部依赖；模块侧零 sub2api admin 凭据。
-- [ ] 5.3 语义不变：`platform-billing` 的余额闸/外部回合结算/市场成交口径不动，只换底座。
+- [ ] 5.1 `server/turn-pricing.js`、`gateway/market.js`、`gateway/packs.js`、`gateway/packs-internal-routes.js`、`agent-runner/manager.js`：改调 fd-payments，不再持 sub2api admin 凭据。（follow-up §8.3，本批不动。）
+- [ ] 5.2 `createSub2apiClient` 收敛为 fd-payments 内部依赖；模块侧零 sub2api admin 凭据。（follow-up §8.3。）
+- [ ] 5.3 语义不变：`platform-billing` 的余额闸/外部回合结算/市场成交口径不动，只换底座。（follow-up §8.3。）
 
 ## 6. 诚实边界
 
-- [ ] 6.1 渠道未配置/资质缺失 → 明确不可用 + 原因，不入账、不假"已到账"。
-- [ ] 6.2 兑换码/手动入账作为账本入账来源继续可用（兜底）。
-- [ ] 6.3 网关 admin 凭据仅存于 fd-payments；模块/前端不可见。
+- [x] 6.1 渠道未配置/资质缺失 → 明确不可用 + 原因，不入账、不假"已到账"。（`availability()` + `createIntent`/`handleCallback` 双闸；HTTP 503；测试断言钱包/订单/审计三个事实一致。）
+- [x] 6.2 兑换码/手动入账作为账本入账来源继续可用（兜底）。（`service.redeem()` / `manualCredit()`：渠道全挂时仍入账，同一兑换码重放不双记。）
+- [ ] 6.3 网关 admin 凭据仅存于 fd-payments；模块/前端不可见。（follow-up §8.3：与 5 模块迁移同批收敛。）
 
 ## 7. 验证链
 
-- [ ] 7.1 `openspec validate add-payment-ledger-infrastructure --strict` 通过。
-- [ ] 7.2 端到端：充值→钱包入账→网关额度升→消费扣减→分账→对账核平；回调重放/金额不符/桥失败三条负例各红一次。
-- [ ] 7.3 GitHub CI 绿；渠道缺失时充值如实不可用、兑换码兜底可用。
+- [x] 7.1 `openspec validate add-payment-ledger-infrastructure --strict` 通过。（已跑，见交付报告。）
+- [ ] 7.2 端到端：充值→钱包入账→网关额度升→消费扣减→分账→对账核平；回调重放/金额不符/桥失败三条负例各红一次。（单测级链路已覆盖（`reconcile.test.mjs` + `quota-bridge.test.mjs` + `split-conservation.test.mjs`）；**真实服务 + 真实网关**的端到端属 §8.2/§8.4。）
+- [ ] 7.3 GitHub CI 绿；渠道缺失时充值如实不可用、兑换码兜底可用。（本批不提交、不推 CI；`fd-payments/test` 已登记进 `scripts/unit-shard.mjs` 的 `UNIT_DIRS`，并已通过覆盖率闸 `scripts/test-unit-shard-coverage.mjs`。）
+
+## 8. Follow-up（本批范围外，未做）
+
+- [ ] 8.1 **生产存储**：把 `store/contract.js` 翻成 Postgres 适配器（`wallets` / `ledger` 两表 + `idempotency_key` 唯一索引 + 事务；挂账表 / 订单表同库）。原子性要求 = `INSERT ... ON CONFLICT (idempotency_key) DO NOTHING RETURNING` 再按返回行判 created/replayed。
+- [ ] 8.2 **网关接线**：`createQuotaBridge({gateway})` 换成 `createSub2apiClient(cfg).adjustBalance` 的薄适配；owner → sub2api userId 解析（billingAccount）、usage 事件回填（2.4）、真实 epay 商户联调与验签向量回归。
+- [ ] 8.3 **5 模块迁移 + 凭据收敛**（§5、6.3）：turn-pricing / market / packs / packs-internal-routes / agent-runner 改调 fd-payments；`createSub2apiClient` 降为内部依赖；模块/前端零 admin 凭据。
+- [ ] 8.4 **独立仓/独立部署**：抽取 `fd-payments/` 为独立仓与独立 DB、独立部署；端到端验收（7.2）与 CI（7.3）在抽取后跑。
