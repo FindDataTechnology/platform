@@ -3874,6 +3874,11 @@ export function acpPackMcpServers(mcpServers, key) {
 // the pack role). For a harness not on this list, the pack system prompt is
 // prepended to the prompt TEXT instead — the one channel every ACP agent reads.
 const ACP_HONORS_META_SYSTEM_PROMPT = new Set(["claude", "acp"]);
+// Which ACP harnesses accept HTTP (type:"http") MCP rows over the ACP wire?
+// claude's adapter does (needs Claude Code >= 2.1.328 for stdin MCP; verified
+// 2.1.337). doubao's ACP is stdio-only (rejects type:"http", verified 2026-12-10)
+// and has no local stdio server to point at, so we don't send it MCP.
+const ACP_ACCEPTS_HTTP_MCP = new Set(["claude", "acp"]);
 function promptForHarness(prompt, systemPrompt, harness) {
   if (!systemPrompt || ACP_HONORS_META_SYSTEM_PROMPT.has(harness)) return prompt;
   return `${systemPrompt}\n\n---\n\n${prompt}`;
@@ -4085,7 +4090,7 @@ async function chatRun(opts) {
     if (resolved.platform) console.log("  注：dsh 内建路由要求 /v1/messages 兼容端点；平台网关不提供时本回合会失败——改用 facet provider 配 BYOK 最稳。");
     console.log(`  会话状态 ${stateRoot}（dsh 家目录 + 工作区；与 provider.json 同级，全在本机）`);
   }
-  if (capability) printPackBanner(capability, { command: "chat", mcpConnected: acp });
+  if (capability) printPackBanner(capability, { command: "chat", mcpConnected: acp && ACP_ACCEPTS_HTTP_MCP.has(acpHarness) });
 
   let session;
   let acpAgent = null;
@@ -4097,8 +4102,17 @@ async function chatRun(opts) {
     // 401 honestly) rather than silently dropping the pack's declared MCP.
     let packMcp = [];
     if (capability?.mcpServers?.length) {
-      const stored = await loadCredentials();
-      packMcp = acpPackMcpServers(capability.mcpServers, stored?.key ?? null);
+      if (ACP_ACCEPTS_HTTP_MCP.has(acpHarness)) {
+        const stored = await loadCredentials();
+        packMcp = acpPackMcpServers(capability.mcpServers, stored?.key ?? null);
+      } else {
+        // This ACP harness cannot take our HTTP MCP rows (doubao is stdio-only
+        // and has no stdio server to point at; verified 2026-12-10: it rejects
+        // type:"http" / hangs connecting stdio). Sending them would kill the
+        // session, so we skip MCP and say so honestly — the pack's persona and
+        // skills still apply; only the MCP tools are unavailable here.
+        console.log(`  · 该 harness（${acpHarness}）不支持 HTTP MCP，跳过 pack 的 ${capability.mcpServers.length} 个 MCP（persona/技能仍生效）`);
+      }
     }
     const opened = await openAcpSession({ work, credential: acpCredential, systemPrompt: capability?.systemPrompt ?? null, mcpServers: packMcp, sessionId: wantSession, harness: acpHarness });
     if (!opened) throw new Error(acpAgentMissingMessage(acpHarness));

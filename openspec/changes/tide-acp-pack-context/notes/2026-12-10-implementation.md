@@ -32,3 +32,9 @@
 
 - **persona 注入：按 harness 分通道**。claude 的 ACP 适配器读 `_meta.systemPrompt.append`（真跑答出 pack 角色）；**doubao 忽略 `_meta`**（答"我是豆包"）。已加 `promptForHarness` 兜底：非 claude 把 pack systemPrompt 拼进 prompt 文本。重测 doubao → 答「数智分身导师」。两 harness 都 `turn ok · pack digital-twin/mentor`。
 - **MCP-over-ACP：wire 正确、消费端不支持**。MCP 行确实随 session/new 发出，但当前本机无 agent 消费 HTTP MCP：claude CLI 版本太旧（<2.1.328 不收 stdin MCP），doubao ACP 仅支持 stdio MCP（拒 type:"http"）。故 4.2/5.3 的"MCP 工具真调用"阻塞在消费端，非注入侧。解锁条件：升级 claude CLI 到 ≥2.1.328，或给 doubao 提供 stdio MCP；否则 harness 不接受时应降级丢 MCP 行让会话继续（记为后续增量）。
+
+## 2026-12-10 收口（升级 + 豆包 MCP）
+
+- **claude CLI 升到 2.1.337**（npm -g @anthropic-ai/claude-code@latest，原 2.1.325）。≥2.1.328 后 claude 能收 stdin MCP：claude + 不可达 MCP pack → **worker 正常起、turn ok、如实报 MCP 连接失败**（4.2 通过）。
+- **豆包 MCP**：doubao ACP 的 session/new 只认 stdio MCP（`{name,command,args,env[]}` 无 `type`）；我们发的是 `type:"http"`，豆包拒/挂。本机也没有可指向的 stdio MCP server。故加 **harness-aware 跳过**：`ACP_ACCEPTS_HTTP_MCP` 不含 doubao → 对豆包**不送 MCP 行**（banner 如实说"跳过 N 个 MCP"，persona/技能仍生效），会话不再因 MCP 死。claude 在集合内 → 送。
+- 真机双 harness：`turn ok · harness doubao/claude`，persona 都对。

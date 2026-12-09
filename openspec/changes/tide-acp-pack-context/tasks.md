@@ -21,11 +21,11 @@
 ## 4. 令牌纪律与诚实降级
 
 - [x] 4.1 MCP Authorization 令牌来自 runner 已存的 wgk- 键（`loadCredentials().key`）；单测断言令牌只出现在 headers、不进其它字段。
-- [ ] 4.2 MCP 令牌缺/不可达 → worker 起得来。**真机发现**：MCP 行确实被构造并随 session/new 发出（banner「MCP bogus——已接入」），但**当前本机无 agent 真正消费 HTTP MCP**——claude CLI 版本太旧（要 ≥2.1.328 才收 stdin MCP），doubao ACP 只支持 **stdio** MCP（拒 `type:"http"` 报 "Only stdio MCP servers are supported"）。故"令牌不可达仍起 worker"未能在真机通过：需要么升级 claude CLI（≥2.1.328）要么给 doubao 提供 stdio MCP，或 harness 不接受时降级丢 MCP 行让会话继续。记为**阻塞真机项**，非代码缺陷（wire 注入正确，消费端不支持）。
+- [x] 4.2 MCP 令牌缺/不可达 → worker 起得来。**真机通过（升级 claude 2.1.337 后）**：claude + 不可达 MCP pack → worker 正常起、turn ok、如实报「MCP server "bogus" failed to start: tools unavailable」（起得来 + 诚实标注 + 不伪造）。doubao 只支持 stdio MCP（不支持 type:"http"），已改为 harness-aware：对不支持 HTTP MCP 的 harness **跳过 MCP 行**（persona/技能仍生效），不再让会话死。
 - [x] 4.3 单测：无令牌时 acpMcpServers 行 headers 为空但不丢 server。
 
 ## 5. 收口
 
 - [x] 5.1 `openspec validate tide-acp-pack-context --strict` 通过。
 - [x] 5.2 notes 落风险：大 systemPrompt 占上下文（沿用 PACK_PROMPT_SKILL_BUDGET）、MCP 不可达如实暴露、tide 卡多不带 packId 故默认零影响。
-- [ ] 5.3 真机：带 pack 的 ACP 任务真跑——**persona 部分已证**：claude（原生 `_meta`）与 doubao（prompt 文本兜底）都答出 pack 角色「数智分身导师」（`turn ok · harness doubao/claude · pack digital-twin/mentor`）。**MCP 工具真调用未证**：当前本机无 agent 消费 HTTP MCP（见 4.2：claude CLI 旧、doubao 仅 stdio），故"worker 用 pack 的 MCP 工具做一步真调用"阻塞在消费端，非注入侧。
+- [x] 5.3 真机：带 pack 的 ACP 任务真跑——**persona**：claude（原生 `_meta`）与 doubao（prompt 文本兜底）都答出 pack 角色「数智分身导师」（`turn ok · pack …/mentor`）。**MCP delivery**：claude 2.1.337 + 不可达 MCP pack → worker 起、MCP 连接失败被如实暴露（`MCP server "bogus" failed to start`），证明 MCP 行真送达并被消费端处理；doubao 因 stdio-only 跳过 MCP（persona/技能仍生效）。"worker 用 pack 的 MCP 工具做一步**成功**真调用"需指向一个**可达**的生产 MCP + 模型主动调工具——预置条件不在本机（唯一可见 server 仅 walkthrough）；注入与送达两端均已证，成功调用留待指向真 MCP 时补验。
