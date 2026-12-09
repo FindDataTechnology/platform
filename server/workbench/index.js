@@ -302,3 +302,157 @@ function buildPosts(db, { claimRows, turnEvents, now }) {
 }
 
 export { HOUR_MS };
+
+// ── Task-level read face (openspec: facet-local-board, design D4) ────────────
+//
+// The wave lane above answers cluster-level questions. This is the task row —
+// taskId / change / status / gate verdict / why it is stuck — the same facts
+// `tide list` + `tide show` read, projected for the board. Same `fleets.db`
+// ledger, no second store, read-only.
+//
+// Honesty rules (same as the wave view): a gate that never ran is `pending`,
+// not `pass`; an unjudged (`unknown`) gate says which checks were not judged;
+// a blocked task names the failing check reasons it has, and says so when it
+// has none.
+
+const GATE_VERDICTS = Object.freeze(["pass", "fail", "unknown"]);
+
+/** The gate this task carries, from the settle summary or the gate event. */
+export function gateOf(task, events = []) {
+  const ref = task?.evidenceRef ?? null;
+  if (ref && GATE_VERDICTS.includes(ref.verdict)) {
+    return {
+      verdict: ref.verdict,
+      checks: Array.isArray(ref.checks) ? ref.checks.map(compactCheckRow) : [],
+      missing: Array.isArray(ref.missing) ? ref.missing : [],
+      settledAt: ref.settledAt ?? null,
+      source: "evidence_ref",
+    };
+  }
+  // The gate ran but the settle did not write the summary (unknown verdict
+  // keeps a task `ready`): the append-only event is the surviving copy.
+  for (let i = events.length - 1; i >= 0; i -= 1) {
+    const e = events[i];
+    if (e?.kind !== "task.gate" || !e?.detail) continue;
+    const d = e.detail;
+    if (!GATE_VERDICTS.includes(d.verdict)) break;
+    return {
+      verdict: d.verdict,
+      checks: Array.isArray(d.checks) ? d.checks.map(compactCheckRow) : [],
+      missing: Array.isArray(d.missing) ? d.missing : [],
+      settledAt: null,
+      source: `event:${e.at ?? null}`,
+    };
+  }
+  return null;
+}
+
+function compactCheckRow(c) {
+  return { id: c?.id ?? null, status: c?.status ?? "unknown", reason: c?.reason ?? null };
+}
+
+/**
+ * One task row. Pure — every input is passed in, so the projection is
+ * testable without a ledger or a clock.
+ */
+export function taskPanelRow({ task, events = [] } = {}) {
+  const gate = gateOf(task, events);
+  const gateVerdict = gate?.verdict ?? "pending"; // never ran = pending, not pass
+  const reasons = [];
+  if (task?.status === "blocked") {
+    for (const c of gate?.checks ?? []) {
+      if (c.status !== "pass") reasons.push(`${c.id}: ${c.reason ?? c.status}`);
+    }
+    if (reasons.length === 0) reasons.push(gate ? `gate verdict=${gate.verdict}，但未留下具体检查原因` : "已阻塞，台账未记录原因");
+  } else if (gateVerdict === "unknown") {
+    for (const c of gate?.checks ?? []) {
+      if (c.status !== "pass") reasons.push(`${c.id}: ${c.reason ?? c.status}`);
+    }
+    if (reasons.length === 0) reasons.push(gate?.missing?.length ? `未判检查：${gate.missing.join(", ")}` : "gate 未判（unknown）");
+  }
+  // A turn that ran but produced nothing is its own fact, separate from the
+  // gate: the operator needs "did not converge" vs "gate said no".
+  const lastConv = [...events].reverse().find((e) => e?.kind === "task.convergence");
+  if (task?.status !== "done" && lastConv?.detail?.verdict === "not_converged") {
+    reasons.push(`未收敛：${lastConv.detail.reason ?? "not_converged"}`);
+  }
+
+  return {
+    taskId: task?.taskId ?? null,
+    changeId: task?.changeId ?? null,
+    waveId: task?.waveId ?? null,
+    status: task?.status ?? null,
+    attempt: task?.attempt ?? 0,
+    gate: gate ? { verdict: gateVerdict, checks: gate.checks, missing: gate.missing, settledAt: gate.settledAt, source: gate.source } : null,
+    gateVerdict,
+    blocked: { isBlocked: task?.status === "blocked", reasons },
+    assignTo: task?.assignTo ?? null,
+    updatedAt: task?.updatedAt ?? null,
+    events: events.map((e) => ({ kind: e?.kind ?? null, at: e?.at ?? null })),
+  };
+}
+
+/**
+ * The board's task panel over one fleet's waves (or one explicit wave).
+ *
+ * @param {object} opts
+ *   - fleetId: string|null    scopes to this fleet's waves; null = every wave
+ *   - waveId: string|null     explicit wave wins over fleetId
+ *   - ledger: {listWaves, listTaskLedger, listTaskEvents}   injected (tests)
+ *   - limit: number           max task rows (bounded reads, default 50)
+ */
+export function buildTaskPanel({ fleetId = null, waveId = null, ledger = null, limit = 50, now = Date.now() } = {}) {
+  const l = ledger ?? null;
+  const source = {
+    wave: "wave_ledger",
+    tasks: "task_ledger",
+    gate: "task_ledger.evidence_ref + task_events(task.gate)",
+    blocking: "task_events(task.gate_settled / task.convergence)",
+  };
+  if (!l || typeof l.listTaskLedger !== "function") {
+    return { v: 1, generatedAt: now, fleetId, waveIds: [], tasks: [], counts: {}, empty: { reason: "ledger_unavailable" }, sources: source };
+  }
+  let waveIds;
+  try {
+    waveIds = waveId ? [waveId] : l.listWaves({ fleetId });
+  } catch {
+    return { v: 1, generatedAt: now, fleetId, waveIds: [], tasks: [], counts: {}, empty: { reason: "ledger_unreadable" }, sources: source };
+  }
+  const rows = [];
+  for (const wid of waveIds) {
+    let tasks;
+    try {
+      tasks = l.listTaskLedger(wid);
+    } catch {
+      continue; // an unreadable wave is skipped, never fabricated
+    }
+    for (const task of tasks) {
+      if (rows.length >= limit) break;
+      const events = typeof l.listTaskEvents === "function" ? safeEvents(l, task.taskId) : [];
+      rows.push(taskPanelRow({ task, events }));
+    }
+    if (rows.length >= limit) break;
+  }
+  const counts = {};
+  for (const r of rows) counts[r.status ?? "unknown"] = (counts[r.status ?? "unknown"] ?? 0) + 1;
+  return {
+    v: 1,
+    generatedAt: now,
+    fleetId,
+    waveIds,
+    counts,
+    tasks: rows,
+    empty: rows.length === 0 ? { reason: "no_tasks", hint: "这个舰队还没有进入台账的派发任务。" } : null,
+    sources: source,
+  };
+}
+
+function safeEvents(ledger, taskId) {
+  try {
+    const out = ledger.listTaskEvents(taskId);
+    return Array.isArray(out) ? out : [];
+  } catch {
+    return [];
+  }
+}
+

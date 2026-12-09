@@ -85,46 +85,20 @@ const DEFAULT_REGISTRY = process.env.FACET_REGISTRY || "https://mcp.finddatatech
 const DEFAULT_OAUTH_CLIENT_ID = process.env.FACET_OAUTH_CLIENT_ID || "tvmzkpz3ld5kqlmse5se9";
 const DEFAULT_OAUTH_SCOPE = "openid gateway:access offline_access";
 
-const USAGE = `facet v${VERSION} — 谦面智能体安装器 / 萬星调用者偏好
+// ── Command catalog (facet-cli-catalog-contract D3) ────────────────────────
+// The single source of truth for help. `facet help` renders the human usage
+// from this table, `facet help --json` serializes it as-is, and
+// `facet <cmd> --help` selects one entry. The dispatcher at the bottom of this
+// file stays the hand-written if-else chain (D3: help refactor only) —
+// scripts/test-facet-cli-help.mjs asserts the table's command set equals the
+// set the dispatcher accepts, by reading the chain.
+const USAGE_PREAMBLE = `facet v${VERSION} — 谦面智能体安装器 / 萬星调用者偏好
 
-用法：
-  facet install <packRef> [--target claude-code|cursor|zcode|codex|gemini-cli|qwen|opencode|qoder|pi|openclaw|hermes|trae|workbuddy]
-                          [--project <dir>] [--base <url>] [--registry <url>]
-                          [--write-mcp|--no-write-mcp] [--oauth [--oauth-client <id>]]
-  facet update [packRef] [--target <t>] [--base <url>]   # 重取最新版快照（无订阅副作用）
-  facet uninstall <packRef> [--target <t>] [--force]   # 只撤台账登记过的字节（MCP 配置不动）
-  facet list [--base <url>] [--line <l>] [--limit <n>] [--json]     # 列目录（不知 id 时用）
-  facet search <关键词> [--base <url>] [--line <l>] [--limit <n>] [--json]
-  facet auth [packRef] [--target <t>] [--project <dir>] [--write-mcp]
-                          [--server <name>] [--status] [--refresh] [--no-open]
-  facet connect [--key wgk-…] [--registry <url>] [--clear] [--show] [--no-open]
-  facet provider [--base-url <url> --api-key <key> [--model <name>]] [--show] [--clear]
-                          # 你自己的模型凭证（BYOK）：落 ~/.facet/provider.json（0600）
-  facet chat [--prompt "..." ] [--harness dsh|acp] [--pack <packRef> [--agent <id>]]
-                          [--base-url <url> --api-key <key> --model <name>]
-                          # 在本机跑一轮会话（状态在 ~/.facet/chat）；默认内建 dsh，
-                          # 用 provider 解析出的凭证直连，不触达平台
-                          # --pack：把包的 persona+技能装进会话工作区再跑（不开控制台/IDE）
-  facet run --pack <packRef> --role <roleId> --task "..." [--endpoint <url>] [--a2a-token <t>]
-                          # 把一个任务派给包里的岗位：声明 a2a 且给了端点 → 调 A2A；
-                          # 否则本地 createSession 跑（同一套 persona+技能物化），并如实报路径
-  facet prefs <agent-slug> [--key sk-…] [--wanxing <url>]
-                          [--set-callback <url> <secret>] [--set-reap <minutes>]
-                          [--clear callback|reap|all] [--show]
-  facet router on|off [--direct <skill>[,<skill>…]] [--status]
-                          # 本地技能路由开关（harness-skill-router）；--direct 列保持直连的技能
-  facet harness set-default <name> | set --pack <id> [--agent <id>] <name> | unset [--pack <id> [--agent <id>]|--default] | list
-                          # 分层选 harness（默认/pack/agent）；序：--harness > agent > pack > default > dsh
-  facet key provision [--target <t>] [--key sk-…] [--router <url>]
-                          [--email <e> --password <p>] [--group <id>] [--name <n>]
-  facet key status [--key sk-…] [--router <url>]
-  facet publish <manifest.json | packRef> [--from <自部署实例>] [--listing <挂牌.json>] [--dry-run]
-                          [--market <url>] [--pack-id <官方id>] [--new] [--no-open]
-  facet init [--repo <dir>] [--goal "..."] [--out <dir>] [--factory tide|default]
-                          # 扫目标仓的远端 main 出基线报告（零写盘、零草稿）
-  facet self-test [--target <t>]    # 凭据自检：三种状态各断言一次（离线，不碰真 ~/.facet）
-  facet help | --version
+用法：`;
 
+// The hand-written long notes that follow the command block (content unchanged
+// from the pre-catalog USAGE string; the catalog supplies the command lines).
+const GLOBAL_NOTES = `
   <packRef>  智能体 id（市场详情页可见）或含 id 的 URL；--pack 另接受本地
              manifest.json 路径或含 manifest.json 的目录（离线可用）
   --target   安装目标（CC 是别名）：写技能到目标编辑器的技能目录。不给时自动
@@ -211,6 +185,688 @@ const USAGE = `facet v${VERSION} — 谦面智能体安装器 / 萬星调用者�
   creators 门/清单校验/工具声明门/限流 全在官方侧判定，本 CLI 只搬运。
 
 说明：安装即版本快照（不产生订阅）；MCP 需 registry 账号凭据，端点仅打印。`;
+
+export const COMMANDS = [
+  {
+    name: "install",
+    summary: "安装一个 pack 的版本快照：技能 + 声明式模块（commands/rules/subagents/instructions）+ MCP 引用",
+    usage: "  facet install <packRef> [--target claude-code|cursor|zcode|codex|gemini-cli|qwen|opencode|qoder|pi|openclaw|hermes|trae|workbuddy]\n                          [--project <dir>] [--base <url>] [--registry <url>]\n                          [--write-mcp|--no-write-mcp] [--oauth [--oauth-client <id>]]",
+    usageLines: [
+      "  facet install <packRef> [--target claude-code|cursor|zcode|codex|gemini-cli|qwen|opencode|qoder|pi|openclaw|hermes|trae|workbuddy]",
+      "                          [--project <dir>] [--base <url>] [--registry <url>]",
+      "                          [--write-mcp|--no-write-mcp] [--oauth [--oauth-client <id>]]",
+    ],
+    flags: [
+      { flag: "<packRef>", desc: "智能体 id，或含 id 的 URL" },
+      { flag: "--target <t>", desc: "安装目标；不给时自动发现本机已装的 harness" },
+      { flag: "--project <dir>", desc: "项目级安装（写进 <dir>/<dotdir>/skills/）" },
+      { flag: "--base <url>", desc: "谦面地址" },
+      { flag: "--registry <url>", desc: "注册处地址（MCP 端点与验活）" },
+      { flag: "--write-mcp / --no-write-mcp", desc: "写入（或不写）目标编辑器的 MCP 连接配置" },
+      { flag: "--oauth [--oauth-client <id>]", desc: "workbuddy 免键条目（写静态 oauth.clientId）" },
+      { flag: "--json", desc: "机器可读的安装结果（抑制人读 prose）" },
+    ],
+    subcommands: [
+    ],
+    exitCodes: {"0":"安装完成（部分降级时 skippedKinds[] 如实列出）","1":"pack 未找到 / 网络失败 / 参数缺失","2":"未知参数"},
+    examples: [
+      "facet install <id> --target claude-code --json",
+      "facet install <id> --target workbuddy --oauth --write-mcp --json",
+    ],
+    details: [
+      "安装是版本快照：不产生订阅、不推更新。装完在 ~/.facet/installed.json 落一行，行上带该 pack 的精简 manifest，所以离线也能用 facet packs 读、facet cmd 跑。",
+      "--json 输出一行结构化结果 {ok, packId, name, version, target, scope, written[], skippedKinds[], mcp[]}；失败是 {ok:false, error} 且退出码 1。--json 存在时不输出人读 prose。",
+    ],
+  },
+  {
+    name: "update",
+    summary: "按安装台账重取各 pack 的最新版快照（已最新即 no-op）",
+    usage: "  facet update [packRef] [--target <t>] [--base <url>]   # 重取最新版快照（无订阅副作用）",
+    usageLines: [
+      "  facet update [packRef] [--target <t>] [--base <url>]   # 重取最新版快照（无订阅副作用）",
+    ],
+    flags: [
+      { flag: "[packRef]", desc: "只更新这个 pack；省略则更新全部" },
+      { flag: "--target <t>", desc: "只更新这个 target 的安装行" },
+      { flag: "--base <url>", desc: "覆盖来源市场（缺省随安装记录）" },
+    ],
+    subcommands: [
+    ],
+    exitCodes: {"0":"全部成功（或没有可更新的）","1":"有安装行失败（见 ✗ 行）","2":"未知参数"},
+    examples: [
+      "facet update",
+      "facet update <id> --target claude-code",
+    ],
+    details: [
+      "来源随安装记录走：装自哪个谦面就从哪个谦面更新；老记录没有 base 才回落官方并明说。",
+    ],
+  },
+  {
+    name: "uninstall",
+    summary: "只撤台账登记过的字节（MCP 配置不动）",
+    usage: "  facet uninstall <packRef> [--target <t>] [--force]   # 只撤台账登记过的字节（MCP 配置不动）",
+    usageLines: [
+      "  facet uninstall <packRef> [--target <t>] [--force]   # 只撤台账登记过的字节（MCP 配置不动）",
+    ],
+    flags: [
+      { flag: "<packRef>", desc: "要撤的 pack" },
+      { flag: "--target <t>", desc: "只撤这个 target" },
+      { flag: "--force", desc: "手工改过的块也删（默认只警告不删）" },
+    ],
+    subcommands: [
+    ],
+    exitCodes: {"0":"成功","1":"失败（网络/参数/凭证/未找到）","2":"用法错误（未知参数）"},
+    examples: [
+      "facet uninstall <id> --target cursor",
+    ],
+    details: [
+      "applied.json 是「写了哪些字节」的唯一证据：撤不回不在台账里的文件，也撤不回已被手改的块（除 --force）。",
+    ],
+  },
+  {
+    name: "list",
+    summary: "列市场目录（不知道 id 时用）",
+    usage: "  facet list [--base <url>] [--line <l>] [--limit <n>] [--json]     # 列目录（不知 id 时用）",
+    usageLines: [
+      "  facet list [--base <url>] [--line <l>] [--limit <n>] [--json]     # 列目录（不知 id 时用）",
+    ],
+    flags: [
+      { flag: "--base <url>", desc: "谦面地址" },
+      { flag: "--line <l>", desc: "按产品线过滤" },
+      { flag: "--limit <n>", desc: "最多返回条数（上限 100）" },
+      { flag: "--json", desc: "输出原始行" },
+    ],
+    subcommands: [
+    ],
+    exitCodes: {"0":"成功","1":"失败（网络/参数/凭证/未找到）","2":"用法错误（未知参数）"},
+    examples: [
+      "facet list --line lex --json",
+    ],
+    details: [
+      "读的是 install 用的同一个 /api/packs；打印出的 id 可直接喂给 install。",
+    ],
+  },
+  {
+    name: "search",
+    summary: "按关键词搜市场目录",
+    usage: "  facet search <关键词> [--base <url>] [--line <l>] [--limit <n>] [--json]",
+    usageLines: [
+      "  facet search <关键词> [--base <url>] [--line <l>] [--limit <n>] [--json]",
+    ],
+    flags: [
+      { flag: "<关键词>", desc: "搜索词" },
+      { flag: "--base <url>", desc: "谦面地址" },
+      { flag: "--line <l>", desc: "按产品线过滤" },
+      { flag: "--limit <n>", desc: "最多返回条数" },
+      { flag: "--json", desc: "输出原始行" },
+    ],
+    subcommands: [
+    ],
+    exitCodes: {"0":"成功","1":"失败（网络/参数/凭证/未找到）","2":"用法错误（未知参数）"},
+    examples: [
+      "facet search 投研 --json",
+    ],
+    details: [
+    ],
+  },
+  {
+    name: "auth",
+    summary: "为 MCP server 选免键连接车道并写入该 target 的配置",
+    usage: "  facet auth [packRef] [--target <t>] [--project <dir>] [--write-mcp]\n                          [--server <name>] [--status] [--refresh] [--no-open]",
+    usageLines: [
+      "  facet auth [packRef] [--target <t>] [--project <dir>] [--write-mcp]",
+      "                          [--server <name>] [--status] [--refresh] [--no-open]",
+    ],
+    flags: [
+      { flag: "[packRef]", desc: "pack 引用（可省）" },
+      { flag: "--target <t>", desc: "写入哪个 target" },
+      { flag: "--project <dir>", desc: "项目级配置落点" },
+      { flag: "--server <name>", desc: "只处理这个 server" },
+      { flag: "--status", desc: "看令牌余期与可续期性" },
+      { flag: "--refresh", desc: "静默续期" },
+      { flag: "--write-mcp", desc: "直接写入配置" },
+      { flag: "--no-open", desc: "不自动打开浏览器" },
+    ],
+    subcommands: [
+    ],
+    exitCodes: {"0":"成功","1":"失败（网络/参数/凭证/未找到）","2":"用法错误（未知参数）"},
+    examples: [
+      "facet auth --target cursor --status",
+    ],
+    details: [
+      "按能力表选道：L1 原生 OAuth / L2 代持令牌 / L3 调用键。--status 看余期，--refresh 静默续期。",
+    ],
+  },
+  {
+    name: "connect",
+    summary: "铸取并验活 wgk- 调用键，存本地 0600",
+    usage: "  facet connect [--key wgk-…] [--registry <url>] [--clear] [--show] [--no-open]",
+    usageLines: [
+      "  facet connect [--key wgk-…] [--registry <url>] [--clear] [--show] [--no-open]",
+    ],
+    flags: [
+      { flag: "--key wgk-…", desc: "免交互粘贴" },
+      { flag: "--registry <url>", desc: "注册处地址（验活）" },
+      { flag: "--show", desc: "看已存状态" },
+      { flag: "--clear", desc: "清除本地键" },
+      { flag: "--no-open", desc: "不自动打开铸造页" },
+    ],
+    subcommands: [
+    ],
+    exitCodes: {"0":"成功","1":"失败（网络/参数/凭证/未找到）","2":"用法错误（未知参数）"},
+    examples: [
+      "facet connect --key wgk-…",
+      "facet connect --show",
+    ],
+    details: [
+      "wgk- 是工具面调用键；install 之后可代写各编辑器的 MCP 连接配置。",
+    ],
+  },
+  {
+    name: "provider",
+    summary: "配置你自己的模型凭证（BYOK），落 ~/.facet/provider.json（0600）",
+    usage: "  facet provider [--base-url <url> --api-key <key> [--model <name>]] [--show] [--clear]\n                          # 你自己的模型凭证（BYOK）：落 ~/.facet/provider.json（0600）",
+    usageLines: [
+      "  facet provider [--base-url <url> --api-key <key> [--model <name>]] [--show] [--clear]",
+      "                          # 你自己的模型凭证（BYOK）：落 ~/.facet/provider.json（0600）",
+    ],
+    flags: [
+      { flag: "--base-url <url>", desc: "Anthropic-Messages 兼容端点（需 /v1/messages）" },
+      { flag: "--api-key <key>", desc: "你的模型 key（明文不回显）" },
+      { flag: "--model <name>", desc: "默认模型" },
+      { flag: "--show", desc: "掩码回显" },
+      { flag: "--clear", desc: "清除" },
+    ],
+    subcommands: [
+    ],
+    exitCodes: {"0":"成功","1":"失败（网络/参数/凭证/未找到）","2":"用法错误（未知参数）"},
+    examples: [
+      "facet provider --base-url https://… --api-key … --model …",
+      "facet provider --show",
+    ],
+    details: [
+      "解析序：命令/env 显式 > provider.json > 平台词元键（facet key provision 铸的 sk-）> 无。无时明说「未配置 provider」并列三条路径，绝不静默落到平台账。",
+    ],
+  },
+  {
+    name: "chat",
+    summary: "在本机起一轮会话（内建 dsh 或外部 ACP agent），可带 pack 的 persona+技能",
+    usage: "  facet chat [--prompt \"...\" ] [--harness dsh|acp] [--pack <packRef> [--agent <id>]]\n                          [--base-url <url> --api-key <key> --model <name>]\n                          # 在本机跑一轮会话（状态在 ~/.facet/chat）；默认内建 dsh，\n                          # 用 provider 解析出的凭证直连，不触达平台\n                          # --pack：把包的 persona+技能装进会话工作区再跑（不开控制台/IDE）",
+    usageLines: [
+      "  facet chat [--prompt \"...\" ] [--harness dsh|acp] [--pack <packRef> [--agent <id>]]",
+      "                          [--base-url <url> --api-key <key> --model <name>]",
+      "                          # 在本机跑一轮会话（状态在 ~/.facet/chat）；默认内建 dsh，",
+      "                          # 用 provider 解析出的凭证直连，不触达平台",
+      "                          # --pack：把包的 persona+技能装进会话工作区再跑（不开控制台/IDE）",
+    ],
+    flags: [
+      { flag: "--prompt \"…\"", desc: "单轮输入；缺省在 TTY 上进 REPL" },
+      { flag: "--harness dsh|acp", desc: "dsh 内建（默认）/ 外部 ACP stdio agent" },
+      { flag: "--pack <packRef>", desc: "把包的 persona+技能装进会话工作区再跑" },
+      { flag: "--agent <id>", desc: "多岗包里选哪个岗" },
+      { flag: "--work <dir>", desc: "会话在哪个目录跑（缺省 ~/.facet/chat/workspace）" },
+      { flag: "--resume <sid|last>", desc: "续接同 cwd 的 ACP 会话" },
+      { flag: "--base-url / --api-key / --model", desc: "显式覆盖 provider" },
+      { flag: "--json", desc: "输出一行结构化回合结果" },
+    ],
+    subcommands: [
+    ],
+    exitCodes: {"0":"回合结束（stopReason 见输出）","1":"未配置 provider / 前置不满足 / harness 不支持","2":"未知参数"},
+    examples: [
+      "facet chat --prompt \"你好\" --json",
+      "facet chat --pack <id> --agent <role> --prompt \"…\" --work ./repo",
+    ],
+    details: [
+      "会话状态落 ~/.facet/chat（dsh 家目录与工作区，与 provider.json 同级），不触达平台。",
+      "--json 输出 {ok, text, stopReason, harness, model, sessionId, pack, elapsedMs}，分发器读这一行。",
+    ],
+  },
+  {
+    name: "run",
+    summary: "把一个任务派给 pack 里的岗位（声明 a2a 且给端点 → A2A，否则本地会话）",
+    usage: "  facet run --pack <packRef> --role <roleId> --task \"...\" [--endpoint <url>] [--a2a-token <t>]\n                          # 把一个任务派给包里的岗位：声明 a2a 且给了端点 → 调 A2A；\n                          # 否则本地 createSession 跑（同一套 persona+技能物化），并如实报路径",
+    usageLines: [
+      "  facet run --pack <packRef> --role <roleId> --task \"...\" [--endpoint <url>] [--a2a-token <t>]",
+      "                          # 把一个任务派给包里的岗位：声明 a2a 且给了端点 → 调 A2A；",
+      "                          # 否则本地 createSession 跑（同一套 persona+技能物化），并如实报路径",
+    ],
+    flags: [
+      { flag: "--pack <packRef>", desc: "必填" },
+      { flag: "--role <roleId>", desc: "必填，包里岗位 id" },
+      { flag: "--task \"…\"", desc: "必填，要派的任务文本" },
+      { flag: "--endpoint <url>", desc: "A2A 端点（或用 FACET_A2A_ENDPOINT）" },
+      { flag: "--a2a-token <t>", desc: "A2A 调用 token" },
+    ],
+    subcommands: [
+    ],
+    exitCodes: {"0":"成功","1":"失败（网络/参数/凭证/未找到）","2":"用法错误（未知参数）"},
+    examples: [
+      "facet run --pack <id> --role <role> --task \"…\"",
+    ],
+    details: [
+      "路径选择是声明优先：声明 a2a 且给了端点才走 A2A；A2A 失败如实报 A2A 失败，不静默改跑本地。",
+    ],
+  },
+  {
+    name: "prefs",
+    summary: "萬星调用者偏好（回调 / 收割窗）",
+    usage: "  facet prefs <agent-slug> [--key sk-…] [--wanxing <url>]\n                          [--set-callback <url> <secret>] [--set-reap <minutes>]\n                          [--clear callback|reap|all] [--show]",
+    usageLines: [
+      "  facet prefs <agent-slug> [--key sk-…] [--wanxing <url>]",
+      "                          [--set-callback <url> <secret>] [--set-reap <minutes>]",
+      "                          [--clear callback|reap|all] [--show]",
+    ],
+    flags: [
+      { flag: "<agent-slug>", desc: "目录页的 agent 标识" },
+      { flag: "--key sk-…", desc: "sub2api 调用键；缺省读 FACET_CALLER_KEY" },
+      { flag: "--wanxing <url>", desc: "萬星门面地址" },
+      { flag: "--set-callback <url> <secret>", desc: "回合完成回调（同设同清）" },
+      { flag: "--set-reap <minutes>", desc: "上下文收割窗" },
+      { flag: "--clear callback|reap|all", desc: "显式清除" },
+      { flag: "--show", desc: "显示当前偏好" },
+    ],
+    subcommands: [
+    ],
+    exitCodes: {"0":"成功","1":"失败（网络/参数/凭证/未找到）","2":"用法错误（未知参数）"},
+    examples: [
+      "facet prefs <slug> --show",
+    ],
+    details: [
+    ],
+  },
+  {
+    name: "router",
+    summary: "本地技能路由开关（harness-skill-router）",
+    usage: "  facet router on|off [--direct <skill>[,<skill>…]] [--status]\n                          # 本地技能路由开关（harness-skill-router）；--direct 列保持直连的技能",
+    usageLines: [
+      "  facet router on|off [--direct <skill>[,<skill>…]] [--status]",
+      "                          # 本地技能路由开关（harness-skill-router）；--direct 列保持直连的技能",
+    ],
+    flags: [
+      { flag: "on|off", desc: "开 / 关" },
+      { flag: "--direct <skill>[,<skill>…]", desc: "保持直连的技能" },
+      { flag: "--status", desc: "看当前状态" },
+    ],
+    subcommands: [
+    ],
+    exitCodes: {"0":"成功","1":"失败（网络/参数/凭证/未找到）","2":"用法错误（未知参数）"},
+    examples: [
+      "facet router on --direct memory",
+      "facet router --status",
+    ],
+    details: [
+    ],
+  },
+  {
+    name: "harness",
+    summary: "分层选 harness（全局默认 / 按 pack / 按 agent）",
+    usage: "  facet harness set-default <name> | set --pack <id> [--agent <id>] <name> | unset [--pack <id> [--agent <id>]|--default] | list\n                          # 序：--harness > agent > pack > default > dsh",
+    usageLines: [
+      "  facet harness set-default <name>",
+      "  facet harness set --pack <id> [--agent <id>] <name>",
+      "  facet harness unset [--pack <id> [--agent <id>] | --default]",
+      "  facet harness list",
+    ],
+    flags: [
+      { flag: "--pack <id>", desc: "pack 级选择" },
+      { flag: "--agent <id>", desc: "agent 级选择（需同时 --pack）" },
+      { flag: "--default", desc: "unset 时清全局默认" },
+    ],
+    subcommands: [
+      { name: "set-default", desc: "设全局默认 harness" },
+      { name: "set", desc: "设 pack 级或 agent 级" },
+      { name: "unset", desc: "清除某层" },
+      { name: "list", desc: "看三层有效值 + 来源" },
+    ],
+    exitCodes: {"0":"成功","1":"失败（未知 harness 名 / 缺参数）","2":"用法错误（未知参数）"},
+    examples: [
+      "facet harness set-default doubao",
+      "facet harness set --pack my-pack --agent reviewer qwen",
+      "facet harness list",
+    ],
+    details: [
+    ],
+  },
+  {
+    name: "key",
+    summary: "模型调用键（sk-）：铸取 / 查看",
+    usage: "  facet key provision [--target <t>] [--key sk-…] [--router <url>]\n                          [--email <e> --password <p>] [--group <id>] [--name <n>]\n  facet key status [--key sk-…] [--router <url>]",
+    usageLines: [
+      "  facet key provision [--target <t>] [--key sk-…] [--router <url>]",
+      "                          [--email <e> --password <p>] [--group <id>] [--name <n>]",
+      "  facet key status [--key sk-…] [--router <url>]",
+    ],
+    flags: [
+      { flag: "--target <t>", desc: "顺带写入该编辑器的 LLM 配置" },
+      { flag: "--key sk-…", desc: "无浏览器/CI 粘贴已有键" },
+      { flag: "--router <url>", desc: "词元网关地址" },
+      { flag: "--email / --password", desc: "登一次萬星词元账号" },
+      { flag: "--group <id>", desc: "键所属组" },
+      { flag: "--name <n>", desc: "键名" },
+    ],
+    subcommands: [
+      { name: "provision", summary: "登一次萬星词元账号 → 铸一把属于你自己的 sk- 键，存本地 0600" },
+      { name: "status", summary: "看本地模型键是否在、归属哪组、是否有效" },
+    ],
+    exitCodes: {"0":"成功","1":"失败（网络/参数/凭证/未找到）","2":"用法错误（未知参数）"},
+    examples: [
+      "facet key status",
+      "facet key provision --target claude-code",
+    ],
+    details: [
+      "sk-（模型调用）与 connect 铸的 wgk-（工具面调用）是不同域，不能互换。",
+    ],
+  },
+  {
+    name: "publish",
+    summary: "把智能体 manifest 发到官方市场（回流桥）",
+    usage: "  facet publish <manifest.json | packRef> [--from <自部署实例>] [--listing <挂牌.json>] [--dry-run]\n                          [--market <url>] [--pack-id <官方id>] [--new] [--no-open]",
+    usageLines: [
+      "  facet publish <manifest.json | packRef> [--from <自部署实例>] [--listing <挂牌.json>] [--dry-run]",
+      "                          [--market <url>] [--pack-id <官方id>] [--new] [--no-open]",
+    ],
+    flags: [
+      { flag: "<manifest.json | packRef>", desc: "本地清单，或自部署实例的公开详情" },
+      { flag: "--from <base>", desc: "从自部署实例拉取" },
+      { flag: "--listing <挂牌.json>", desc: "挂牌信息" },
+      { flag: "--dry-run", desc: "只组装不发送" },
+      { flag: "--market <url>", desc: "官方市场地址" },
+      { flag: "--pack-id <官方id>", desc: "手工指定官方 id" },
+      { flag: "--new", desc: "强制新包" },
+      { flag: "--no-open", desc: "不自动打开配对页" },
+    ],
+    subcommands: [
+    ],
+    exitCodes: {"0":"成功","1":"失败（网络/参数/凭证/未找到）","2":"用法错误（未知参数）"},
+    examples: [
+      "facet publish ./manifest.json --dry-run",
+    ],
+    details: [
+      "首发走配对：打开 /api/mp/bindcode 取 6 位绑定码；token 不落盘。同源续推自动出新版本。",
+    ],
+  },
+  {
+    name: "init",
+    summary: "扫目标仓的远端 main 出基线报告（零写盘、零草稿）",
+    usage: "  facet init [--repo <dir>] [--goal \"...\"] [--out <dir>] [--factory tide|default]\n                          # 扫目标仓的远端 main 出基线报告（零写盘、零草稿）",
+    usageLines: [
+      "  facet init [--repo <dir>] [--goal \"...\"] [--out <dir>] [--factory tide|default]",
+      "                          # 扫目标仓的远端 main 出基线报告（零写盘、零草稿）",
+    ],
+    flags: [
+      { flag: "--repo <dir>", desc: "目标仓（缺省当前目录）" },
+      { flag: "--goal \"…\"", desc: "这次要立的缺口方向" },
+      { flag: "--out <dir>", desc: "草稿目录" },
+      { flag: "--factory tide|default", desc: "起草工厂档（需要构造师 pack 已装）" },
+      { flag: "--json", desc: "结构化报告" },
+    ],
+    subcommands: [
+    ],
+    exitCodes: {"0":"扫描完成","1":"目标仓不可读 / 工厂 pack 未装","2":"未知参数"},
+    examples: [
+      "facet init --repo . --json",
+    ],
+    details: [
+      "缺口判定基于 fetch 后的 origin/main，不信本地工作树（本地落后会造出假缺口）。",
+    ],
+  },
+  {
+    name: "self-test",
+    summary: "凭据自检：三种状态各断言一次（离线，不碰真 ~/.facet）",
+    usage: "  facet self-test [--target <t>]    # 凭据自检：三种状态各断言一次（离线，不碰真 ~/.facet）",
+    usageLines: [
+      "  facet self-test [--target <t>]    # 凭据自检：三种状态各断言一次（离线，不碰真 ~/.facet）",
+    ],
+    flags: [
+      { flag: "--target <t>", desc: "按该 target 的键面自检" },
+    ],
+    subcommands: [
+    ],
+    exitCodes: {"0":"全部断言通过","1":"有断言失败"},
+    examples: [
+      "facet self-test",
+    ],
+    details: [
+    ],
+  },
+  {
+    name: "packs",
+    summary: "列已装 pack（岗位 / 命令 / MCP）与单包详情——读安装台账，离线可用",
+    usage: "  facet packs [--json]        # 列已装 pack：岗位、命令、MCP 引用（读台账，离线）\n  facet packs <packId> [--json]   # 单包详情 + 磁盘落点（applied.json）",
+    usageLines: [
+      "  facet packs [--json]        # 列已装 pack：岗位、命令、MCP 引用（读台账，离线）",
+      "  facet packs <packId> [--json]   # 单包详情 + 磁盘落点（applied.json）",
+    ],
+    flags: [
+      { flag: "[packId]", desc: "单包详情；省略则列全部" },
+      { flag: "--json", desc: "结构化输出" },
+    ],
+    subcommands: [
+    ],
+    exitCodes: {"0":"读到了（含旧行回落失败的如实标注）","1":"台账不可读 / 没有这个 pack","2":"未知参数"},
+    examples: [
+      "facet packs --json",
+      "facet packs <packId> --json",
+    ],
+    details: [
+      "manifestSource 标明这份 manifest 从哪来：installed（安装行自带）/ registry（旧行按 base 在线回取）/ null（离线不可得，如实标缺，不伪造）。",
+    ],
+  },
+  {
+    name: "cmd",
+    summary: "用 facet 的本地会话跑 pack 声明的一条命令（声明式文本，不是可执行模块）",
+    usage: "  facet cmd <packRef> <command> [--prompt \"…\"] [--agent <id>] [--harness dsh|acp] [--json]\n                          # 取 pack commands[] 的 prompt 作会话首轮输入；台账 manifest 优先（离线）",
+    usageLines: [
+      "  facet cmd <packRef> <command> [--prompt \"…\"] [--agent <id>] [--harness dsh|acp] [--json]",
+      "                          # 取 pack commands[] 的 prompt 作会话首轮输入；台账 manifest 优先（离线）",
+    ],
+    flags: [
+      { flag: "<packRef>", desc: "已装 pack id / 本地 manifest.json / 目录 / 市场 id" },
+      { flag: "<command>", desc: "pack 声明的命令名" },
+      { flag: "--prompt \"…\"", desc: "追加到命令 prompt 之后的文本" },
+      { flag: "--agent <id>", desc: "多岗包必须指名" },
+      { flag: "--harness dsh|acp", desc: "同 chat" },
+      { flag: "--work <dir>", desc: "会话在哪个目录跑" },
+      { flag: "--json", desc: "结构化结果（含 packId/command/mcp）" },
+    ],
+    subcommands: [
+    ],
+    exitCodes: {"0":"命令跑完（stopReason 见输出）","1":"找不到 pack/命令 / 未配置 provider / MCP 所需能力缺失","2":"未知参数"},
+    examples: [
+      "facet cmd <packId> <command> --json",
+      "facet cmd ./packs/demo review --agent reviewer",
+    ],
+    details: [
+      "命令是声明式文本 {name, description, prompt}：作为会话首轮输入跑，不是 shell/node/python 执行，不加载可执行脚本。",
+      "命令所需 MCP 工具在本地会话里未接入时如实报告（命令已执行、MCP X 未连接），不把缺工具的回合当正常完成。",
+    ],
+  },
+  {
+    name: "help",
+    summary: "打印用法（--json 出结构化命令目录）",
+    usage: "  facet help | --version",
+    usageLines: [
+      "  facet help | --version",
+    ],
+    flags: [
+      { flag: "--json", desc: "输出命令目录 JSON" },
+    ],
+    subcommands: [
+    ],
+    exitCodes: {"0":"成功"},
+    examples: [
+      "facet help",
+      "facet help --json",
+      "facet install --help",
+    ],
+    details: [
+      "人读用法与 --json 目录由同一张命令表派生；表内命令集合与分发器接受的集合相等（有测试钉着）。",
+    ],
+  },
+  {
+    name: "version",
+    summary: "打印 CLI 版本（取自 package.json）",
+    usage: "  facet version | --version",
+    usageLines: [
+      "  facet version | --version",
+    ],
+    usageInTopLevel: false,
+    flags: [
+    ],
+    subcommands: [
+    ],
+    exitCodes: {"0":"成功"},
+    examples: [
+      "facet --version",
+    ],
+    details: [
+    ],
+  },
+  {
+    name: "bind",
+    summary: "把 sk- 模型键绑定到某个 harness（可选任务级）",
+    usage: "  facet bind --target <t> [--key sk-…] [--task <task>] [--model <name>] [--router <url>]\n  facet bind --target <t> --unbind [--task <task>] | --bind-list",
+    usageLines: [
+      "  facet bind --target <t> [--key sk-…] [--task <task>] [--model <name>] [--router <url>]",
+      "  facet bind --target <t> --unbind [--task <task>] | --bind-list",
+    ],
+    usageInTopLevel: false,
+    flags: [
+      { flag: "--target <t>", desc: "必填，harness id" },
+      { flag: "--key sk-…", desc: "模型键（缺省读 FACET_MODEL_KEY）" },
+      { flag: "--task <task>", desc: "任务级绑定（不写默认配置）" },
+      { flag: "--model <name>", desc: "绑定里记的模型" },
+      { flag: "--router <url>", desc: "词元网关地址" },
+      { flag: "--unbind", desc: "解除绑定" },
+      { flag: "--bind-list", desc: "列出全部绑定" },
+    ],
+    subcommands: [
+    ],
+    exitCodes: {"0":"成功","1":"失败（网络/参数/凭证/未找到）","2":"用法错误（未知参数）"},
+    examples: [
+      "facet bind --target codex --key sk-…",
+      "facet bind --bind-list",
+    ],
+    details: [
+    ],
+  },
+  {
+    name: "bridge",
+    summary: "把某 harness 的绑定起成本地 wire 桥（Anthropic 兼容端口）",
+    usage: "  facet bridge --target <t> [--task <task>] [--port <n>]",
+    usageLines: [
+      "  facet bridge --target <t> [--task <task>] [--port <n>]",
+    ],
+    usageInTopLevel: false,
+    flags: [
+      { flag: "--target <t>", desc: "必填，harness id" },
+      { flag: "--task <task>", desc: "任务级绑定" },
+      { flag: "--port <n>", desc: "监听端口（缺省随机）" },
+    ],
+    subcommands: [
+    ],
+    exitCodes: {"0":"成功","1":"失败（网络/参数/凭证/未找到）","2":"用法错误（未知参数）"},
+    examples: [
+      "facet bridge --target codex",
+    ],
+    details: [
+    ],
+  },
+  {
+    name: "board",
+    summary: "本地起看板：免登录单用户（owner@local）进 #/fleets，派发与任务面板一体",
+    usage: "  facet board [--port <n>] [--no-open] [--data <dir>]   # 本地看板（loopback 免登录，owner@local）",
+    usageLines: [
+      "  facet board [--port <n>] [--no-open] [--data <dir>]   # 本地看板（loopback 免登录，owner@local）",
+    ],
+    flags: [
+      { flag: "--port <n>", desc: "本地端口（缺省 3210；只绑 127.0.0.1）" },
+      { flag: "--no-open", desc: "只打印地址，不打开浏览器" },
+      { flag: "--data <dir>", desc: "数据根（缺省 ~/.facet/board-data；fleets.db / 波次台账都在这里）" },
+    ],
+    subcommands: [
+    ],
+    exitCodes: {"0":"服务正常退出（Ctrl-C 连带停子进程）","1":"服务起不来 / 前置缺失（见打印原因）","2":"用法错误（未知参数）"},
+    examples: [
+      "facet board",
+      "facet board --port 3210 --no-open",
+    ],
+    details: [
+      "board 是本机看板：服务只绑 127.0.0.1，且不配置登录——此时匿名请求即机主（owner@local），#/fleets 免登录可达。绑到非 loopback 地址时这条回落关闭，仍按未认证处理（防「免登录管理员」暴露公网）。",
+      "派发走既有底座：波次派发 = 进程内 tide 引擎（同一个 fleets.db 台账）；单岗派活 = ACP 子进程（facet chat --harness acp），与 tide runner 同一条。本机没有 ACP agent / provider 时如实报缺，不记「已派发」。",
+      "发布形态从 dist/board/index.js 起；仓内从 facet/index.js 起。两者都没有时明确报前置，不假装可用。",
+    ],
+  },
+];
+
+/** One catalog entry by command name (exact match). */
+export function commandByName(name) {
+  return COMMANDS.find((c) => c.name === name) ?? null;
+}
+
+/** Commands printed in the top-level usage block. */
+export function commandsInUsage() {
+  return COMMANDS.filter((c) => c.usageInTopLevel !== false);
+}
+
+/** Human-readable usage: preamble + command block from the table + notes. */
+export function renderUsage() {
+  const block = commandsInUsage().map((c) => c.usageLines.join("\n")).join("\n");
+  return `${USAGE_PREAMBLE}\n${block}\n${GLOBAL_NOTES}`;
+}
+
+/** Human-readable detail for `facet <cmd> --help` (one command, never the catalog). */
+export function commandHelpText(entry) {
+  const out = [];
+  out.push(`facet ${entry.name} — ${entry.summary}`);
+  out.push("");
+  out.push("用法：");
+  out.push(...entry.usageLines);
+  if (entry.subcommands.length) {
+    out.push("");
+    out.push("子命令：");
+    for (const s of entry.subcommands) out.push(`  ${s.name.padEnd(12)}${s.summary}`);
+  }
+  if (entry.flags.length) {
+    out.push("");
+    out.push("参数：");
+    for (const f of entry.flags) {
+      const head = `  ${f.flag}`;
+      // Long flags (e.g. "--write-mcp / --no-write-mcp") get their own line so
+      // the description never runs into the flag text.
+      out.push(head.length <= 26 ? `${head}${" ".repeat(26 - head.length)}${f.desc}` : `${head}\n${" ".repeat(26)}${f.desc}`);
+    }
+  }
+  if (entry.details.length) {
+    out.push("");
+    for (const line of entry.details) out.push(line);
+  }
+  if (entry.examples.length) {
+    out.push("");
+    out.push("示例：");
+    for (const e of entry.examples) out.push(`  ${e}`);
+  }
+  out.push("");
+  out.push("退出码：");
+  for (const [code, label] of Object.entries(entry.exitCodes)) out.push(`  ${code}  ${label}`);
+  return out.join("\n");
+}
+
+/** Machine-readable detail for `facet <cmd> --help --json`. */
+export function commandHelpJson(entry) {
+  return {
+    name: entry.name,
+    summary: entry.summary,
+    usage: entry.usage,
+    flags: entry.flags,
+    subcommands: entry.subcommands,
+    exitCodes: entry.exitCodes,
+    examples: entry.examples,
+    details: entry.details,
+  };
+}
+
+const USAGE = renderUsage();
 
 function parseArgs(argv) {
   const out = { command: null, packRef: null, target: "claude-code", harness: null, prompt: null, project: null, base: DEFAULT_BASE, baseExplicit: false, registry: DEFAULT_REGISTRY, market: DEFAULT_BASE, from: null, packId: null, key: null, wanxing: process.env.FACET_WANXING || "https://wanxing.finddatatech.cloud", setCallback: null, setReap: undefined, clear: null };
@@ -328,7 +984,22 @@ function parseArgs(argv) {
       }
       out[a.slice(2)] = v;
     }
-    else if (a === "--port") out.port = Number(rest.shift());
+    else if (a === "--port") {
+      // Strict like --repo: a `--port` that silently becomes NaN leaves the
+      // caller listening on the wrong socket with no error at all.
+      const v = rest.shift();
+      if (v === undefined || v === "" || v.startsWith("--")) throw new Error("--port 需要一个值（端口号，1-65535）");
+      const n = Number(v);
+      if (!Number.isInteger(n) || n < 1 || n > 65535) throw new Error(`--port 不是合法端口：${v}（1-65535）`);
+      out.port = n;
+    }
+    // board 的数据根（facet-local-board 2.1）：缺省在 ~/.facet/board-data，绝不
+    // 污染仓内 data/。无值必须抛，否则会静默落到缺省根，而不是调用方给的那个。
+    else if (a === "--data") {
+      const v = rest.shift();
+      if (v === undefined || v === "" || v.startsWith("--")) throw new Error("--data 需要一个值（数据根目录）");
+      out.data = v;
+    }
     else if (a === "--unbind") out.unbind = true;
     else if (a === "--bind-list") out.bindList = true;
     else if (a === "--email") out.email = rest.shift();
@@ -337,12 +1008,21 @@ function parseArgs(argv) {
     else if (a === "--name") out.keyName = rest.shift();
     else if (a === "--show") out.show = true;
     else if (a === "--default") out.default = true;
-    else if (a === "--help" || a === "-h") out.command = "help";
+    else if (a === "--help" || a === "-h") {
+      // `facet <cmd> --help` is per-command help; a bare `facet --help` is the
+      // catalog. Remember which command was named before switching to help, so
+      // the dispatcher can render that one entry instead of the whole catalog.
+      if (out.command && out.command !== "help" && out.command !== "version") out.helpFor = out.command;
+      out.command = "help";
+    }
     else if (a === "--version" || a === "-v") out.command = "version";
     else if (!a.startsWith("-") && out.command === "harness" && (out.harnessArgs ?? []).length < 2) {
       out.harnessArgs = [...(out.harnessArgs ?? []), a];
     }
     else if (!a.startsWith("-") && !out.packRef) out.packRef = a;
+    // `facet cmd <packRef> <command>` takes a SECOND positional. Every other
+    // command keeps rejecting extras — a stray word there is a mistake, not data.
+    else if (!a.startsWith("-") && out.command === "cmd") out.args = [...(out.args ?? []), a];
     else throw new Error(`未知参数：${a}`);
   }
   // `facet harness <sub> [name]` — first positional is the subcommand, the
@@ -352,6 +1032,11 @@ function parseArgs(argv) {
     out.subcommand = args[0] ?? "list";
     if (args[1] != null) out.packRef = args[1]; // reuse packRef as the "name" positional
     out.harnessArgs = undefined;
+  }
+  // `facet help <cmd>` means the same thing as `facet <cmd> --help`.
+  if (out.command === "help" && out.packRef) {
+    out.helpFor = out.packRef;
+    out.packRef = null;
   }
   // `facet key <provision|status>` — the first positional is the subcommand,
   // not a packRef.
@@ -796,6 +1481,56 @@ export async function writeSkillRouterState(state) {
   return next;
 }
 
+// ── Slim manifest for the install ledger (facet-pack-command-surface D1) ────
+// The ledger row answers "what did I install" without a network call: roles,
+// commands and MCP references — enough for `facet packs` to list and for
+// `facet cmd` to run a declared command offline. It is a PROJECTION, not the
+// pack: history/i18n/long copy never ride along, and prompt/persona text is
+// stored verbatim (a truncated prompt would run a different command).
+function slimString(value) {
+  return typeof value === "string" && value.trim() ? value : null;
+}
+
+export function slimManifest(manifest, { name = null, version = null } = {}) {
+  const m = manifest && typeof manifest === "object" ? manifest : {};
+  const list = (v) => (Array.isArray(v) ? v : []);
+  const agents = list(m.agents)
+    .filter((a) => a && typeof a.id === "string" && a.id)
+    .map((a) => ({
+      id: a.id,
+      name: slimString(a.name),
+      persona: slimString(a.persona),
+      // The role's resource narrowing (skills / mcpServers / mcpTools / lineage)
+      // decides what an offline run materializes. Dropping it would silently
+      // widen a narrowed role to the whole pack — a wrong answer that looks right.
+      ...(a.resources && typeof a.resources === "object" ? { resources: a.resources } : {}),
+    }));
+  // Single-persona packs declare `instructions` as a STRING; packAgents turns
+  // that into one synthetic "default" role. Keep that role in the ledger or an
+  // offline `facet cmd` would answer "no role to run" for a pack that has one.
+  const personaText = typeof m.instructions === "string" ? m.instructions.trim() : "";
+  if (agents.length === 0 && personaText) {
+    agents.push({ id: "default", name: name ?? slimString(m.name), persona: personaText });
+  }
+  return {
+    name: name ?? slimString(m.name),
+    version: version != null ? String(version) : m.version != null ? String(m.version) : null,
+    skills: list(m.skills)
+      .filter((s) => s && typeof s.name === "string" && s.name)
+      .map((s) => ({ name: s.name, description: slimString(s.description) })),
+    agents,
+    commands: list(m.commands)
+      .filter((c) => c && typeof c.name === "string" && c.name)
+      .map((c) => ({ name: c.name, description: slimString(c.description), prompt: slimString(c.prompt) })),
+    mcpServers: list(m.mcpServers)
+      .filter((s) => s && typeof s.registryName === "string" && s.registryName)
+      .map((s) => ({
+        registryName: s.registryName,
+        allowTools: Array.isArray(s.allowTools) ? s.allowTools.filter((t) => typeof t === "string") : null,
+      })),
+  };
+}
+
 async function recordInstall(rec) {
   const installs = await loadInstalled();
   const key = installKey(rec);
@@ -806,7 +1541,7 @@ async function recordInstall(rec) {
 
 // The snapshot write path shared by install and update — an update's bytes
 // are a fresh install's bytes by construction.
-async function writeSkillSnapshot(base, detail, dir, { quiet = false, harness = null } = {}) {
+async function writeSkillSnapshot(base, detail, dir, { quiet = false, harness = null, collect = null } = {}) {
   const version = detail.version;
   const skills = detail.manifest?.skills ?? [];
   let ok = 0;
@@ -820,7 +1555,9 @@ async function writeSkillSnapshot(base, detail, dir, { quiet = false, harness = 
     const body = await r.text();
     const skillDir = path.join(dir, skill.name);
     await mkdir(skillDir, { recursive: true });
-    await writeFile(path.join(skillDir, "SKILL.md"), body, "utf8");
+    const skillFile = path.join(skillDir, "SKILL.md");
+    await writeFile(skillFile, body, "utf8");
+    if (collect) collect.push(skillFile);
     // Ledger entry: skills are a directory, so the hash is the tree digest.
     // Without this an uninstall has no way to tell the pack's skill dirs from
     // directories the user made themselves.
@@ -838,14 +1575,9 @@ async function writeSkillSnapshot(base, detail, dir, { quiet = false, harness = 
 
 // ── First-party capability packs (facet-capability-skills) ──────────────────
 // Facet/tide ship their "how to use me from any harness" skills as packs WITH
-// the CLI. They are local (no market round-trip): load the pack from disk via
-// loadLocalPack + loadPackSkill, write each skill into the target's catalog
-// skillsDir with an applied-ledger entry — the SAME landing discipline
-// writeSkillSnapshot uses, so uninstall retracts exactly these bytes.
-//
-// Where the packs live: beside the repo (../.. from facet/cli = repo packs/), or
-// a bundled dist/guides/ when published. Neither present → report absent
-// honestly (a guide that can't be found is not "installed").
+// the CLI (local, no market round-trip): load via loadLocalPack + loadPackSkill,
+// write into the target's catalog skillsDir with an applied-ledger entry — the
+// same landing discipline writeSkillSnapshot uses, so uninstall retracts them.
 function firstPartyPacksRoot() {
   const here = path.dirname(fileURLToPath(import.meta.url));
   for (const cand of [path.join(here, "dist", "guides"), path.join(here, "..", "..", "packs")]) {
@@ -854,8 +1586,7 @@ function firstPartyPacksRoot() {
   return null;
 }
 
-// The first-party guides every connect installs by default. New capability =
-// add a name here + a packs/<name>/ dir; the landing pipeline is generic.
+// New capability = add a name here + a packs/<name>/ dir; landing is generic.
 export const FIRST_PARTY_GUIDES = Object.freeze(["facet-guide", "tide-guide"]);
 
 async function installFirstPartyPack(packId, root, { harness, project = null } = {}) {
@@ -890,10 +1621,16 @@ export async function installFirstPartyGuides({ harness, project = null, withPac
   return { root, results };
 }
 
-export async function installRouterStubs(target, { dir, skills, directOverrides = [], routerState = null } = {}) {
+/**
+ * Skill-routing stubs for one editor target. The target's catalog capability
+ * decides whether to write at all: an undeclared target keeps every skill
+ * direct and is told so, rather than having a guessed path written for it.
+ */
+export async function installRouterStubs(target, { dir, skills, directOverrides = [], routerState = null, quiet = false } = {}) {
+  const say = quiet ? { log() {} } : console;
   const capability = skillRouterCapability(target);
   if (!capability) {
-    console.log("  · 技能路由：该目标不支持技能路由（catalog 未声明 skillRouter），保留全直连，未写入猜测路径");
+    say.log("  · 技能路由：该目标不支持技能路由（catalog 未声明 skillRouter），保留全直连，未写入猜测路径");
     return { written: 0, reason: "unsupported" };
   }
   const state = routerState ?? await readSkillRouterState();
@@ -917,7 +1654,7 @@ export async function installRouterStubs(target, { dir, skills, directOverrides 
   if (capability.stub === "commands-dir") {
     const commandsDir = resolveHomePath(capability.dir, null);
     const out = skillRouter.writeRouterCommandStubs({ dir: commandsDir, skills: routed, harness: target });
-    if (out.written) console.log(`  ✓ 技能路由：${out.written} 个命令 stub 写入 ${commandsDir}`);
+    if (out.written) say.log(`  ✓ 技能路由：${out.written} 个命令 stub 写入 ${commandsDir}`);
     return out;
   }
   const stubRoot = path.join(dir, ".skill-router-stubs");
@@ -927,8 +1664,8 @@ export async function installRouterStubs(target, { dir, skills, directOverrides 
     readers: [target],
     understands: () => capability.stub === "skill-frontmatter",
   });
-  if (out.written) console.log(`  ✓ 技能路由：${out.written} 个用户可调用 stub 写入 ${stubRoot}`);
-  else console.log(`  · 技能路由：未写 stub — ${out.reason || "unknown reason"}`);
+  if (out.written) say.log(`  ✓ 技能路由：${out.written} 个用户可调用 stub 写入 ${stubRoot}`);
+  else say.log(`  · 技能路由：未写 stub — ${out.reason || "unknown reason"}`);
   return out;
 }
 
@@ -1784,15 +2521,16 @@ export async function connectRun(opts) {
 // Without an explicit --target the discovered harness is used; one hit is
 // unambiguous, several are listed for the user to pick (never guessed), zero
 // falls back to the historical claude-code default with the reason stated.
-async function resolveInstallTarget(opts) {
+async function resolveInstallTarget(opts, { quiet = false } = {}) {
+  const say = quiet ? { log() {} } : console;
   if (opts.targetExplicit) return opts.target;
   const hits = detectInstalledHarnesses();
   if (hits.length === 1) {
-    console.log(`自动发现 harness：${hits[0].target}（${hits[0].dir}）——想装别处加 --target。`);
+    say.log(`自动发现 harness：${hits[0].target}（${hits[0].dir}）——想装别处加 --target。`);
     return hits[0].target;
   }
   if (hits.length === 0) {
-    console.log(`未发现已装的 harness（扫过 ${Object.values(SKILLS_SUBDIR).map((d) => `~/${d}`).join("、")}）——默认 ${opts.target}。`);
+    say.log(`未发现已装的 harness（扫过 ${Object.values(SKILLS_SUBDIR).map((d) => `~/${d}`).join("、")}）——默认 ${opts.target}。`);
     return opts.target;
   }
   const list = hits.map((h, i) => `  ${i + 1}. ${h.target} → ${h.dir}`).join("\n");
@@ -1800,7 +2538,7 @@ async function resolveInstallTarget(opts) {
   if (!process.stdin.isTTY) {
     throw new Error(`本机发现多个 harness——用 --target 指定其一：\n${list}`);
   }
-  console.log(`本机发现多个 harness：\n${list}`);
+  say.log(`本机发现多个 harness：\n${list}`);
   const rl = (await import("node:readline/promises")).createInterface({ input: process.stdin });
   try {
     const answer = (await rl.question(`装进哪个（1-${hits.length}，回车取消）：`)).trim();
@@ -1815,10 +2553,29 @@ async function resolveInstallTarget(opts) {
 }
 
 async function install(opts) {
+  try {
+    return await installPack(opts);
+  } catch (e) {
+    // --json is a machine contract: a human-readable throw would leave the
+    // caller parsing prose. Emit {ok:false, error} and exit non-zero instead.
+    if (opts.json) {
+      console.log(JSON.stringify({ ok: false, error: e.message }));
+      process.exitCode = 1;
+      return null;
+    }
+    throw e;
+  }
+}
+
+async function installPack(opts) {
+  // facet-cli-catalog-contract: `--json` owns stdout, so every human line below
+  // goes through `say` — a parser never has to skip prose. Non-json keeps the
+  // exact same console the CLI always used.
+  const say = opts.json ? { log() {} } : console;
   const base = String(opts.base).replace(/\/+$/, "");
   const packId = extractPackId(opts.packRef);
   if (!packId) throw new Error("缺少智能体引用——用法见 facet help");
-  opts.target = await resolveInstallTarget(opts);
+  opts.target = await resolveInstallTarget(opts, { quiet: opts.json });
 
   const detail = await fetchJson(`${base}/api/packs/${encodeURIComponent(packId)}`).catch(() => null);
   if (!detail?.id) throw new Error(`智能体未找到：${packId}（检查 id，或该智能体为私有/已下架）`);
@@ -1828,12 +2585,16 @@ async function install(opts) {
   const skills = detail.manifest?.skills ?? [];
   const hasModules = FACET_MODULE_KINDS.some((k) => moduleEntries(detail.manifest, k).length > 0);
 
-  console.log(`谦面 Facet · 安装 ${detail.name}（${detail.id}）v${version} → ${opts.target}（${scope}）`);
-  if (skills.length === 0 && !hasModules) console.log("  （该智能体没有技能或声明式模块条目）");
-  await writeSkillSnapshot(base, detail, dir, { harness: opts.target });
-  const modules = await writeModuleSnapshot(detail, { harness: opts.target, project: opts.project });
+  say.log(`谦面 Facet · 安装 ${detail.name}（${detail.id}）v${version} → ${opts.target}（${scope}）`);
+  if (skills.length === 0 && !hasModules) say.log("  （该智能体没有技能或声明式模块条目）");
+  // Every byte this install writes is reported back: --json's `written[]` is
+  // the evidence a dispatcher checks, so it must be collected at the writer.
+  const written = [];
+  await writeSkillSnapshot(base, detail, dir, { harness: opts.target, quiet: opts.json, collect: written });
+  const modules = await writeModuleSnapshot(detail, { harness: opts.target, project: opts.project, quiet: opts.json });
+  written.push(...modules.written);
   if (modules.skipped.length > 0) {
-    console.log(`  （本 target 不支持的模块：${modules.skipped.join("、")}——已如实跳过，未写入任何猜测路径）`);
+    say.log(`  （本 target 不支持的模块：${modules.skipped.join("、")}——已如实跳过，未写入任何猜测路径）`);
   }
   const routerState = await readSkillRouterState();
   await installRouterStubs(opts.target, {
@@ -1841,19 +2602,38 @@ async function install(opts) {
     skills,
     directOverrides: routerState.direct,
     routerState,
+    quiet: opts.json,
   });
   // 记下装自哪个市场（fix-supply-machine-faces 6.1）：update 之前一律回落到
   // 官方基址，自部署者装完再更新会静默从别人的市场拉同一 id——装成不是自己
   // 发布的那份。base 随记录走，update 才能按记录解析。
-  await recordInstall({ packId: detail.id, name: detail.name, target: opts.target, scope, project: opts.project ? path.resolve(opts.project) : null, version, base, installedAt: new Date().toISOString() });
+  // facet-pack-command-surface D1：行上带精简 manifest，装完离线也能读能跑
+  // （applied.json 管「写了哪些字节」，这里管「装了什么」）。
+  await recordInstall({
+    packId: detail.id, name: detail.name, target: opts.target, scope,
+    project: opts.project ? path.resolve(opts.project) : null,
+    version, base, installedAt: new Date().toISOString(),
+    manifest: slimManifest(detail.manifest, { name: detail.name, version }),
+  });
 
   const mcp = detail.manifest?.mcpServers ?? [];
+  const mcpReport = [];
+  const noteMcp = (status) => {
+    for (const s of mcp) {
+      mcpReport.push({
+        registryName: s.registryName,
+        status,
+        endpoint: referenceEndpoint(s),
+        requiredGroup: s.requiredGroup ?? null,
+      });
+    }
+  };
   if (mcp.length > 0) {
     if (opts.oauth) {
       // 免键车道（add-workbuddy-mcp-lane）：条目带 oauth.clientId（与客户端连接器模板
       // 同形）。服务端侧端到端实证就绪；WorkBuddy 5.9.3 的用户级 mcp.json 加载器暂不
       // 消费该块（见上注），写入的是前瞻形状——token 若被消费也只存客户端加密库。
-      const shouldWrite = opts.writeMcp === true || (opts.noWriteMcp !== true && process.stdin.isTTY
+      const shouldWrite = opts.writeMcp === true || (opts.noWriteMcp !== true && !opts.json && process.stdin.isTTY
         ? await (async () => {
             const rl = (await import("node:readline/promises")).createInterface({ input: process.stdin });
             try {
@@ -1863,43 +2643,47 @@ async function install(opts) {
           })()
         : false);
       if (!shouldWrite) {
-        console.log("\nMCP 引用（--oauth 但未写入；--write-mcp 启用写入）：");
+        noteMcp("needs-oauth");
+        say.log("\nMCP 引用（--oauth 但未写入；--write-mcp 启用写入）：");
         for (const s of mcp) {
           const ep = referenceEndpoint(s);
-          console.log(ep ? `  · ${s.registryName} — 端点 ${ep}` : `  · ${s.registryName} — 服务端未给出解析端点`);
+          say.log(ep ? `  · ${s.registryName} — 端点 ${ep}` : `  · ${s.registryName} — 服务端未给出解析端点`);
         }
       } else {
         const { files, unresolved } = await writeMcpConfig(opts.target, {
           servers: mcp, project: opts.project, oauth: opts.oauthClient || true,
         });
-        console.log("\nMCP 免键连接配置已写入（无凭据落盘）：");
-        for (const f of [...new Set(files)]) console.log(`  ✓ ${f}`);
-        for (const u of unresolved) console.log(`  ⚠ ${u}`);
+        noteMcp("written");
+        written.push(...files);
+        say.log("\nMCP 免键连接配置已写入（无凭据落盘）：");
+        for (const f of [...new Set(files)]) say.log(`  ✓ ${f}`);
+        for (const u of unresolved) say.log(`  ⚠ ${u}`);
         if (opts.target === "workbuddy") {
-          console.log("  注：服务端免键车道已端到端实证（静态 client_id 绕开动态注册）。");
-          console.log("      WorkBuddy 5.9.3 的用户级 mcp.json 加载器暂不消费 oauth 块（客户端连接器/市场模板路径才消费）——");
-          console.log("      该条目为前瞻形状，与客户端连接器模板同形；今日真连接仍走贴键（facet connect 后 --write-mcp）。");
+          say.log("  注：服务端免键车道已端到端实证（静态 client_id 绕开动态注册）。");
+          say.log("      WorkBuddy 5.9.3 的用户级 mcp.json 加载器暂不消费 oauth 块（客户端连接器/市场模板路径才消费）——");
+          say.log("      该条目为前瞻形状，与客户端连接器模板同形；今日真连接仍走贴键（facet connect 后 --write-mcp）。");
         }
         for (const s of mcp) {
-          if (s.requiredGroup) console.log(`  注：${s.registryName} 需要组 ${s.requiredGroup}——授权账号不持该角色时调用会被拒。`);
+          if (s.requiredGroup) say.log(`  注：${s.registryName} 需要组 ${s.requiredGroup}——授权账号不持该角色时调用会被拒。`);
         }
       }
     } else {
     const stored = await loadCredentials();
     if (!stored) {
-      console.log("\nMCP 引用（未写入任何编辑器配置——本地未存调用键）：");
+      noteMcp("needs-key");
+      say.log("\nMCP 引用（未写入任何编辑器配置——本地未存调用键）：");
       for (const s of mcp) {
         const endpoint = referenceEndpoint(s);
         const group = s.requiredGroup ? `（需要组：${s.requiredGroup}）` : "";
-        console.log(`  · ${s.registryName}${group}`);
-        console.log(endpoint ? `    端点 ${endpoint} — 连接需 wgk- 调用键` : "    服务端未给出解析端点 — 连接需 wgk- 调用键");
+        say.log(`  · ${s.registryName}${group}`);
+        say.log(endpoint ? `    端点 ${endpoint} — 连接需 wgk- 调用键` : "    服务端未给出解析端点 — 连接需 wgk- 调用键");
       }
-      console.log("  运行 facet connect 铸取并验活调用键；之后 install 可代写连接配置。");
+      say.log("  运行 facet connect 铸取并验活调用键；之后 install 可代写连接配置。");
       if (opts.target === "workbuddy") {
-        console.log("  workbuddy 亦可免键：重跑本命令加 --oauth（写前瞻条目——服务端已实证就绪，5.9.3 客户端用户文件暂不消费该块）。");
+        say.log("  workbuddy 亦可免键：重跑本命令加 --oauth（写前瞻条目——服务端已实证就绪，5.9.3 客户端用户文件暂不消费该块）。");
       }
     } else {
-      const shouldWrite = opts.writeMcp === true || (opts.noWriteMcp !== true && process.stdin.isTTY
+      const shouldWrite = opts.writeMcp === true || (opts.noWriteMcp !== true && !opts.json && process.stdin.isTTY
         ? await (async () => {
             const rl = (await import("node:readline/promises")).createInterface({ input: process.stdin });
             try {
@@ -1909,58 +2693,81 @@ async function install(opts) {
           })()
         : false);
       if (!shouldWrite) {
-        console.log("\nMCP 引用（持键但未写入；--write-mcp 启用写入）：");
+        noteMcp("printed");
+        say.log("\nMCP 引用（持键但未写入；--write-mcp 启用写入）：");
         for (const s of mcp) {
           const endpoint = referenceEndpoint(s);
           const group = s.requiredGroup ? `（需要组：${s.requiredGroup}）` : "";
-          console.log(endpoint ? `  · ${s.registryName}${group} — 端点 ${endpoint}` : `  · ${s.registryName}${group} — 服务端未给出解析端点`);
+          say.log(endpoint ? `  · ${s.registryName}${group} — 端点 ${endpoint}` : `  · ${s.registryName}${group} — 服务端未给出解析端点`);
         }
       } else {
         const { files, unresolved } = await writeMcpConfig(opts.target, {
           servers: mcp, key: stored.key, project: opts.project,
         });
-        console.log("\nMCP 连接配置已写入：");
-        for (const f of [...new Set(files)]) console.log(`  ✓ ${f}`);
-        for (const u of unresolved) console.log(`  ⚠ ${u}`);
+        noteMcp("written");
+        written.push(...files);
+        say.log("\nMCP 连接配置已写入：");
+        for (const f of [...new Set(files)]) say.log(`  ✓ ${f}`);
+        for (const u of unresolved) say.log(`  ⚠ ${u}`);
         for (const s of mcp) {
-          if (s.requiredGroup) console.log(`  注：${s.registryName} 需要组 ${s.requiredGroup}——键的组不含它时调用会被拒。`);
+          if (s.requiredGroup) say.log(`  注：${s.registryName} 需要组 ${s.requiredGroup}——键的组不含它时调用会被拒。`);
         }
       }
     }
     }
   }
 
+  // facet-cli-catalog-contract: the machine result. `written[]` is the file
+  // list this run actually produced; `skippedKinds[]` is the honest degrade;
+  // `mcp[]` carries one status per server (written / printed / needs-key /
+  // needs-oauth). Everything after this point is human prose only.
+  if (opts.json) {
+    const result = {
+      ok: true,
+      packId: detail.id,
+      name: detail.name,
+      version,
+      target: opts.target,
+      scope,
+      written: [...new Set(written)],
+      skippedKinds: modules.skipped,
+      mcp: mcpReport,
+    };
+    console.log(JSON.stringify(result));
+    return result;
+  }
+
   if (opts.target === "cursor") {
-    console.log("\n注：Cursor 的技能目录支持随版本而异；若该目录未被读取，可将 SKILL.md 内容接入 Cursor Rules（.cursor/rules/）。");
+    say.log("\n注：Cursor 的技能目录支持随版本而异；若该目录未被读取，可将 SKILL.md 内容接入 Cursor Rules（.cursor/rules/）。");
   }
   if (opts.target === "codex") {
-    console.log("\n注：Codex 亦有 ~/.agents/skills/ 约定但发现尚不稳定；本安装写官方 ~/.codex/skills/ 路径。");
+    say.log("\n注：Codex 亦有 ~/.agents/skills/ 约定但发现尚不稳定；本安装写官方 ~/.codex/skills/ 路径。");
   }
   if (opts.target === "workbuddy") {
-    console.log(
+    say.log(
       "\n注：WorkBuddy 的技能目录是 ~/.workbuddy/skills/（真机实证：放进去的 SKILL.md 会进客户端技能列表，source=userSettings）；"
       + "MCP 配置在同目录的 mcp.json。若客户端未识别技能，检查「已安装」列表与技能开关（关闭≠未安装），并确认客户端已重启或该目录在监听表内。"
     );
-    console.log("    免键车道（两层状态，2026-10-30 定案）：授权/网关侧已端到端实证（静态 client_id 绕开动态注册，token 零落盘）；WorkBuddy 5.9.3 客户端的用户级 mcp.json 加载器暂不消费 oauth 块（仅连接器/市场模板路径消费）——`facet install … --oauth --write-mcp` 写的是同形前瞻条目，今日真连接走 facet connect 贴键 + --write-mcp。两层证据与去向见 docs/ecosystem/workbuddy.md §1a。");
+    say.log("    免键车道（两层状态，2026-10-30 定案）：授权/网关侧已端到端实证（静态 client_id 绕开动态注册，token 零落盘）；WorkBuddy 5.9.3 客户端的用户级 mcp.json 加载器暂不消费 oauth 块（仅连接器/市场模板路径消费）——`facet install … --oauth --write-mcp` 写的是同形前瞻条目，今日真连接走 facet connect 贴键 + --write-mcp。两层证据与去向见 docs/ecosystem/workbuddy.md §1a。");
   }
   if (opts.target === "qwen") {
-    console.log(
+    say.log(
       "\n注：qwen 0.28+ 对 MCP server 有审批门——刚写入的条目是 Pending approval，agent 看不到它的工具。"
       + "\n    装完请执行：qwen mcp approve <server-name>（或用 qwen mcp list 看哪些待批），之后该 server 才会注册。"
     );
   }
   if (opts.target === "opencode") {
-    console.log(
+    say.log(
       "\n注：opencode 会自动发现 ~/.claude/skills 与 ~/.agents/skills，所以 --target CC 装过的技能它也看得到。"
       + "\n    其 `opencode run` 在某些 Windows 环境会以 EUNKNOWN: read 崩溃（与配置无关）；"
       + "\n    遇到时改用 server API：opencode serve --port 4096，再 POST /session + /session/<id>/message。"
     );
   }
-  console.log(`\n完成：${detail.id} v${version}（快照安装，无订阅副作用）。`);
+  say.log(`\n完成：${detail.id} v${version}（快照安装，无订阅副作用）。`);
   // 装完不是终点：模型侧可能还是空的，如实提示缺哪把键（spec facet-key-provisioning）。
   const creds = await detectCredentials(opts.target);
   printCredentialGuidance(creds, opts.target, base);
-  console.log(`把智能体装进运行时（对话/Agent 服务）请到壹座：设置 → 智能体 → 我的（订阅后一键安装）。`);
+  say.log(`把智能体装进运行时（对话/Agent 服务）请到壹座：设置 → 智能体 → 我的（订阅后一键安装）。`);
 }
 
 // ── uninstall (§4.4) ────────────────────────────────────────────────────────
@@ -2010,6 +2817,211 @@ async function uninstall(opts) {
   const installs = (await loadInstalled()).filter((r) => !(r.packId === packId && r.target === harness));
   await saveInstalled(installs);
   console.log(`\n完成：移除 ${removed} 处写入${warned > 0 ? `；${warned} 处被手工改过、未动（加 --force 才删）` : ""}。MCP 配置未动。`);
+}
+
+// ── packs: read what is installed, offline (facet-pack-command-surface §3) ──
+// installed.json owns "which packs" and its rows carry the slim manifest;
+// applied.json owns "which bytes". `facet packs` joins both and never invents a
+// manifest it could not read: `manifestSource` says where each one came from.
+export function briefOf(manifest) {
+  const list = (v) => (Array.isArray(v) ? v : []);
+  return {
+    agents: list(manifest?.agents).map((a) => ({ id: a?.id ?? null, name: a?.name ?? null })),
+    commands: list(manifest?.commands).map((c) => ({ name: c?.name ?? null, description: c?.description ?? null })),
+    mcpServers: list(manifest?.mcpServers).map((s) => s?.registryName ?? null).filter(Boolean),
+    skills: list(manifest?.skills).map((s) => ({ name: s?.name ?? null, description: s?.description ?? null })),
+  };
+}
+
+/**
+ * One report row per installed.json line. `manifestSource` is one of
+ * "installed" | "registry" | null — null is a named state (the legacy row could
+ * not be re-fetched offline), never a silent omission of the pack.
+ */
+export async function installedPackReport(installs, { fetchDetail = null } = {}) {
+  const fetchOne = fetchDetail ?? ((url) => fetchJson(url));
+  const rows = [];
+  for (const rec of Array.isArray(installs) ? installs : []) {
+    let manifest = rec?.manifest && typeof rec.manifest === "object" ? rec.manifest : null;
+    let manifestSource = manifest ? "installed" : null;
+    let manifestError = null;
+    if (!manifest && rec?.base) {
+      const base = String(rec.base).replace(/\/+$/, "");
+      try {
+        const detail = await fetchOne(`${base}/api/packs/${encodeURIComponent(rec.packId)}`);
+        if (detail?.manifest) {
+          manifest = slimManifest(detail.manifest, { name: detail.name, version: detail.version });
+          manifestSource = "registry";
+        } else {
+          manifestError = "市场返回里没有 manifest";
+        }
+      } catch (e) {
+        // Offline (or delisted) stays a named state on the row.
+        manifestError = e.message;
+      }
+    } else if (!manifest) {
+      manifestError = "旧台账行没有 manifest，也没有记录来源 base";
+    }
+    rows.push({
+      packId: rec?.packId ?? null,
+      name: rec?.name ?? manifest?.name ?? rec?.packId ?? null,
+      version: rec?.version ?? null,
+      target: rec?.target ?? null,
+      scope: rec?.scope ?? null,
+      project: rec?.project ?? null,
+      installedAt: rec?.installedAt ?? null,
+      base: rec?.base ?? null,
+      manifestSource,
+      manifestError,
+      manifest,
+      ...briefOf(manifest),
+    });
+  }
+  return rows;
+}
+
+async function packsRun(opts) {
+  if (opts.pack) throw new Error("packs 用位置参数 <packId>（--pack 是 chat/run 的参数）");
+  if ((opts.args ?? []).length > 0) throw new Error(`packs 只接一个位置参数 <packId>（多了「${opts.args[0]}」）`);
+  const installs = await loadInstalled();
+  const want = opts.packRef ? extractPackId(opts.packRef) : null;
+  if (!want && installs.length === 0) {
+    if (opts.json) {
+      const empty = { ok: true, packs: [], commands: [] };
+      console.log(JSON.stringify(empty, null, 2));
+      return empty;
+    }
+    console.log("本地无安装记录——facet install 会落记录（旧安装重跑一次 install 即入册）。");
+    return null;
+  }
+  const rows = await installedPackReport(installs);
+  const selected = want ? rows.filter((r) => r.packId === want || r.name === want) : rows;
+  if (want && selected.length === 0) {
+    throw new Error(`台账里没有「${want}」的安装——facet packs 看已装清单（装过的 id 与名字都在里面）`);
+  }
+  for (const row of selected) {
+    row.paths = appliedLedger.list({ packId: row.packId })
+      .filter((r) => !row.target || r.harness === row.target)
+      .map((r) => ({ kind: r.kind, path: r.path, harness: r.harness, version: r.version ?? null }));
+  }
+  const commands = selected.flatMap((r) => (r.commands ?? []).map((c) => ({
+    packId: r.packId, pack: r.name, name: c.name, description: c.description,
+  })));
+  if (opts.json) {
+    const doc = { ok: true, packs: selected, commands };
+    console.log(JSON.stringify(doc, null, 2));
+    return doc;
+  }
+  const sourceLabel = (r) => (r.manifestSource === "installed" ? "安装行自带（离线）"
+    : r.manifestSource === "registry" ? `按记录来源在线回取（${r.base}）`
+      : `缺（${r.manifestError || "离线不可得"}）`);
+  console.log(`facet packs · 已装 ${rows.length} 行${want ? `（筛「${want}」）` : ""} ← ${installedPath()}`);
+  for (const row of selected) {
+    console.log(`  · ${row.name}（${row.packId}）v${row.version} → ${row.target}（${row.scope}${row.project ? ` · ${row.project}` : ""}）`);
+    console.log(`      岗位  ${row.agents.length ? row.agents.map((a) => a.id).join("、") : "（未声明）"}`);
+    console.log(`      命令  ${row.commands.length ? row.commands.map((c) => (c.description ? `${c.name}（${c.description}）` : c.name)).join("、") : "（未声明）"}`);
+    console.log(`      MCP   ${row.mcpServers.length ? row.mcpServers.join("、") : "（未声明）"}`);
+    console.log(`      技能  ${row.skills.length} 个`);
+    console.log(`      manifest  ${sourceLabel(row)}`);
+    if (want) {
+      if (row.paths.length === 0) console.log("      落点  台账无写入记录");
+      for (const p of row.paths) console.log(`      落点  ${p.kind} ${p.path}`);
+    }
+  }
+  if (!want && commands.length) {
+    console.log("\n命令总览（跑一条：facet cmd <packId> <command>）：");
+    for (const c of commands) console.log(`  ${c.name}  ← ${c.packId}${c.description ? `  ${c.description}` : ""}`);
+  }
+  return { ok: true, packs: selected, commands };
+}
+
+// ── cmd: run a pack-declared command (facet-pack-command-surface §4) ────────
+// The command is declarative text {name, description, prompt}. It becomes the
+// first turn of a local session on the SAME substrate `chat --pack` uses — not
+// a shell/node/python process, no pack script is loaded or executed. That
+// boundary is deliberate (design D2, against the executable-modules ADR).
+//
+// Resolution order is ledger-first: an installed pack's own row answers offline;
+// anything else falls through to a local manifest path or the market id, i.e.
+// exactly what `facet chat --pack` already accepts.
+export async function resolvePackForCmd(ref, { base = DEFAULT_BASE, installs = null } = {}) {
+  const want = extractPackId(ref);
+  const rows = installs ?? await loadInstalled();
+  const hit = rows.find((r) => r?.manifest && typeof r.manifest === "object" && (r.packId === want || r.name === want));
+  if (hit) {
+    return {
+      id: hit.packId,
+      name: hit.manifest.name ?? hit.name ?? hit.packId,
+      version: String(hit.manifest.version ?? hit.version ?? "installed"),
+      manifest: hit.manifest,
+      source: { kind: "installed", target: hit.target, scope: hit.scope },
+    };
+  }
+  return resolvePack(ref, { base });
+}
+
+async function cmdRun(opts) {
+  if (opts.pack) throw new Error("cmd 用位置参数 <packRef> <command>（--pack 是 chat/run 的参数）");
+  const packRef = opts.packRef;
+  if (!packRef) throw new Error('cmd 需要 <packRef> <command>——用法：facet cmd <packRef> <command> [--prompt "…"]');
+  const commandName = opts.args?.[0] ?? null;
+  if (!commandName) throw new Error("cmd 需要命令名——facet packs <packId> 看该包有哪些命令");
+  if ((opts.args ?? []).length > 1) throw new Error(`cmd 只接两个位置参数（多了「${opts.args[1]}」）——追加文本用 --prompt`);
+
+  const pack = await resolvePackForCmd(packRef, { base: opts.base });
+  const commands = Array.isArray(pack.manifest?.commands) ? pack.manifest.commands : [];
+  const hit = commands.find((c) => c?.name === commandName);
+  if (!hit) {
+    // Naming the commands is the whole point: a near-miss must not run something
+    // else "close enough", and an empty run must not read as a completed one.
+    throw new Error(commands.length
+      ? `pack「${pack.name}」没有命令「${commandName}」——现有：${commands.map((c) => c.name).join("、")}`
+      : `pack「${pack.name}」未声明 commands（manifest 没有 commands[]）——没有可跑的命令`);
+  }
+  const commandPrompt = slimString(hit.prompt);
+  if (!commandPrompt) throw new Error(`命令「${commandName}」没有 prompt 文本——不能空跑`);
+  const extra = String(opts.prompt ?? "").trim();
+  const prompt = extra ? `${commandPrompt}\n\n${extra}` : commandPrompt;
+
+  const agents = packAgents(pack);
+  if (!opts.agent && agents.length > 1) {
+    throw new Error(`pack「${pack.name}」有 ${agents.length} 个岗位——用 --agent <id> 指名：${agents.map((a) => a.id).join("、")}`);
+  }
+  if (!opts.agent && agents.length === 0) {
+    throw new Error(`pack「${pack.name}」没有可跑的岗位——manifest 既无 agents[].persona 也无 instructions`);
+  }
+
+  const mcpNames = (Array.isArray(pack.manifest?.mcpServers) ? pack.manifest.mcpServers : [])
+    .map((s) => s?.registryName).filter(Boolean);
+  const source = pack.source.kind === "installed"
+    ? `installed:${pack.source.target}`
+    : pack.source.kind === "local" ? `local:${pack.source.path}` : `registry:${pack.source.base}`;
+  if (opts.json !== true) {
+    console.log(`facet cmd · pack ${pack.name}（${pack.id}）v${pack.version} ← ${source}`);
+    console.log(`  命令  ${commandName}（prompt ${commandPrompt.length} 字${extra ? ` + 追加 ${extra.length} 字` : ""}）`);
+    console.log(`  角色  ${opts.agent ?? agents[0]?.id ?? "(未声明)"}`);
+    if (mcpNames.length) console.log(`  MCP   ${mcpNames.join("、")}——本会话未接入；命令照常跑，缺工具如常报告`);
+  }
+  const jsonExtra = {
+    packId: pack.id,
+    command: commandName,
+    packSource: source,
+    mcp: mcpNames.length
+      ? { declared: mcpNames, unconnected: mcpNames, note: `命令已执行；本地会话未接入 MCP：${mcpNames.join("、")}（声明已物化到 mcp.json）` }
+      : null,
+  };
+  return chatRun({
+    ...opts,
+    packRef: null,
+    args: [],
+    pack: packRef,
+    agent: opts.agent ?? null,
+    prompt,
+    preResolvedPack: pack,
+    quiet: opts.json === true,
+    label: "facet cmd",
+    jsonExtra,
+  });
 }
 
 // ── prefs: 萬星调用者偏好（add-caller-preferences） ─────────────────────────
@@ -2402,7 +3414,15 @@ async function update(opts) {
     console.log(`↻ ${label} v${rec.version} → v${detail.version}（重取快照）；${fromNote}`);
     await writeSkillSnapshot(base, detail, dir, { harness: rec.target });
     await writeModuleSnapshot(detail, { harness: rec.target, project: rec.project, quiet: true });
-    await recordInstall({ ...rec, base, version: detail.version, installedAt: new Date().toISOString() });
+    await recordInstall({
+      ...rec,
+      base,
+      version: detail.version,
+      installedAt: new Date().toISOString(),
+      // Re-snapshotting the bytes must also refresh the ledger's manifest copy,
+      // or `facet packs` would keep describing the old version's commands.
+      manifest: slimManifest(detail.manifest, { name: detail.name, version: detail.version }),
+    });
     upgraded += 1;
   }
   if (failed > 0) {
@@ -3640,24 +4660,24 @@ export async function preparePackTurn({ packRef, pack: preResolved = null, agent
   return { pack, agent, selection, persona, report, skills, mcpServers, mcpTools, root, systemPrompt, materialized };
 }
 
-function printPackBanner(capability, { command, identity = true, mcpConnected = false }) {
+function printPackBanner(capability, { command, identity = true, log = console.log, mcpConnected = false }) {
   const { pack, agent, selection, persona, report, skills, mcpServers, mcpTools, root } = capability;
   const source = pack.source.kind === "local" ? `local:${pack.source.path}` : `registry:${pack.source.base}`;
   if (identity) {
-    console.log(`  pack  ${pack.name}（${pack.id}）v${pack.version} ← ${source}`);
+    log(`  pack  ${pack.name}（${pack.id}）v${pack.version} ← ${source}`);
     if (selection.agents.length > 1 && !selection.explicit) {
-      console.log(`  选岗  多岗包（${selection.agents.length} 岗）——默认第 1 岗；用 --${command === "run" ? "role" : "agent"} <id> 选：${selection.agents.map((a) => a.id).join("、")}`);
+      log(`  选岗  多岗包（${selection.agents.length} 岗）——默认第 1 岗；用 --${command === "run" ? "role" : "agent"} <id> 选：${selection.agents.map((a) => a.id).join("、")}`);
     }
-    console.log(`  角色  ${agent.name ?? agent.id}（${agent.id}）· persona ${persona.text.length} 字（${persona.source}）`);
+    log(`  角色  ${agent.name ?? agent.id}（${agent.id}）· persona ${persona.text.length} 字（${persona.source}）`);
   }
   const withBody = skills.filter((s) => s.body);
   const unavailable = skills.filter((s) => !s.body);
-  console.log(`  技能  ${skills.length} 个已解析（${withBody.length} 个有正文，${report.unresolved.length} 个未解析）→ ${root}/skills/`);
+  log(`  技能  ${skills.length} 个已解析（${withBody.length} 个有正文，${report.unresolved.length} 个未解析）→ ${root}/skills/`);
   for (const skill of withBody) {
-    console.log(`        · ${skill.name}（${skill.body.length} 字；${skill.bodySource}）→ ${path.join(root, "skills", safePackSegment(skill.name), "SKILL.md")}`);
+    log(`        · ${skill.name}（${skill.body.length} 字；${skill.bodySource}）→ ${path.join(root, "skills", safePackSegment(skill.name), "SKILL.md")}`);
   }
-  for (const skill of unavailable) console.log(`        · ${skill.name} — 正文不可得（${skill.bodySource}），未物化`);
-  if (report.unresolved.length > 0) console.log(`        · 未解析：${report.unresolved.map((u) => `${u.name}（${u.reason}）`).join("、")}`);
+  for (const skill of unavailable) log(`        · ${skill.name} — 正文不可得（${skill.bodySource}），未物化`);
+  if (report.unresolved.length > 0) log(`        · 未解析：${report.unresolved.map((u) => `${u.name}（${u.reason}）`).join("、")}`);
   if (mcpServers.length > 0) {
     const rows = mcpServers.map((s) => {
       const tools = mcpTools?.[s.registryName];
@@ -3666,11 +4686,11 @@ function printPackBanner(capability, { command, identity = true, mcpConnected = 
     const where = mcpConnected
       ? "——已接入本次 ACP 会话（session/new mcpServers）"
       : "——声明已物化到 mcp.json，本次本地会话未接入（内建 dsh profile 无 MCP 行）";
-    console.log(`  MCP   ${rows.join("、")}${where}`);
+    log(`  MCP   ${rows.join("、")}${where}`);
   } else {
-    console.log("  MCP   该包未声明 mcpServers");
+    log("  MCP   该包未声明 mcpServers");
   }
-  console.log(`  注入   persona + ${withBody.length} 个技能正文 → SYSTEM_PROMPT（全文 ${root}/system-prompt.md）`);
+  log(`  注入   persona + ${withBody.length} 个技能正文 → SYSTEM_PROMPT（全文 ${root}/system-prompt.md）`);
 }
 
 // The built-in dsh runtime preflight (node floor + binary), read from the
@@ -3964,6 +4984,9 @@ async function chatRun(opts) {
   if (opts.agent && !opts.pack) throw new Error("--agent 只在 facet chat --pack <packRef> 下有意义（没有 --pack 就没有岗位）");
   if (opts.endpoint) throw new Error("chat 不派发 A2A——要派任务给岗位用 facet run --pack <packRef> --role <id> --task \"...\"");
   if (opts.packRef) throw new Error(`chat 不接受位置参数「${opts.packRef}」——用法：facet chat --pack <packRef> --prompt "..."`);
+  // `facet cmd --json` reuses this whole path and must print ONLY its JSON:
+  // quiet turns the human lines off without a second execution substrate.
+  const say = opts.quiet ? { log() {} } : console;
   // Layered resolution (harness-default-resolution): explicit --harness >
   // agent > pack > global default > builtin dsh. The resolved NAME picks the
   // harness; "dsh" is the builtin, anything else drives an external ACP agent
@@ -4001,12 +5024,12 @@ async function chatRun(opts) {
     // wired (5.1); everything else says exactly what to install and what still
     // works, instead of failing silently or faking a session.
     const known = hits.find((h) => h.target === harness);
-    console.log(`chat 的内建 harness 只有 dsh（零外部二进制）；你指定了 --harness ${harness}。`);
-    console.log(known
+    say.log(`chat 的内建 harness 只有 dsh（零外部二进制）；你指定了 --harness ${harness}。`);
+    say.log(known
       ? `  · ${harness} 已在本机被发现：${known.dir}（技能落点）。`
       : `  · 本机未发现 ${harness}——先装它：${externalHarnessInstallHint(harness)}`);
-    console.log(`  · 把 pack 的技能装进 ${harness}：facet install <packRef> --target ${harness}`);
-    console.log("  · 走 ACP 线：--harness acp（外部 ACP agent 用自己的凭证跑回合）。");
+    say.log(`  · 把 pack 的技能装进 ${harness}：facet install <packRef> --target ${harness}`);
+    say.log("  · 走 ACP 线：--harness acp（外部 ACP agent 用自己的凭证跑回合）。");
     throw new Error(`未起会话——加 --harness dsh 用内建 harness、--harness acp 走 ACP，或按上面的指引装/用 ${harness}。`);
   }
 
@@ -4075,22 +5098,22 @@ async function chatRun(opts) {
   // session exists, because the persona is spawn env (DSH_SYSTEM_PROMPT) and
   // createSession snapshots the env at creation.
   const capability = opts.pack
-    ? await preparePackTurn({ packRef: opts.pack, agentId: opts.agent, work, base: opts.base, flag: "--agent" })
+    ? await preparePackTurn({ packRef: opts.pack, pack: opts.preResolvedPack ?? null, agentId: opts.agent, work, base: opts.base, flag: "--agent" })
     : null;
 
-  console.log(`facet chat · 本地会话（内核会话运行层 createSession + turn；harness=${harness}${acp ? " 外部 ACP agent" : " 内建"}）`);
-  console.log(`  ${hitsLine}`);
+  say.log(`${opts.label ?? "facet chat"} · 本地会话（内核会话运行层 createSession + turn；harness=${harness}${acp ? " 外部 ACP agent" : " 内建"}）`);
+  say.log(`  ${hitsLine}`);
   if (acp) {
-    console.log(`  provider ${acpCredential.source}（${acpCredential.origin}）${acpCredential.platform ? " —— 平台词元键，非 BYOK" : " —— ACP agent 用它自己的凭证，不触达平台"}`);
-    console.log(`  ${acpCredential.baseUrl || "(agent 自带登录)"} · model ${acpCredential.model || "(agent 默认)"}${acpCredential.apiKey ? ` · key ${maskKey(acpCredential.apiKey)}` : ""}`);
-    console.log(`  会话状态 ${stateRoot}（workspace 一个目录；与 provider.json 同级，全在本机）`);
+    say.log(`  provider ${acpCredential.source}（${acpCredential.origin}）${acpCredential.platform ? " —— 平台词元键，非 BYOK" : " —— ACP agent 用它自己的凭证，不触达平台"}`);
+    say.log(`  ${acpCredential.baseUrl || "(agent 自带登录)"} · model ${acpCredential.model || "(agent 默认)"}${acpCredential.apiKey ? ` · key ${maskKey(acpCredential.apiKey)}` : ""}`);
+    say.log(`  会话状态 ${stateRoot}（workspace 一个目录；与 provider.json 同级，全在本机）`);
   } else {
-    console.log(`  provider ${resolved.source}（${resolved.origin}）${resolved.platform ? " —— 平台词元键，非 BYOK" : " —— BYOK，本地直连，不触达平台"}`);
-    console.log(`  ${resolved.baseUrl} · model ${resolved.model} · key ${maskKey(resolved.apiKey)}`);
-    if (resolved.platform) console.log("  注：dsh 内建路由要求 /v1/messages 兼容端点；平台网关不提供时本回合会失败——改用 facet provider 配 BYOK 最稳。");
-    console.log(`  会话状态 ${stateRoot}（dsh 家目录 + 工作区；与 provider.json 同级，全在本机）`);
+    say.log(`  provider ${resolved.source}（${resolved.origin}）${resolved.platform ? " —— 平台词元键，非 BYOK" : " —— BYOK，本地直连，不触达平台"}`);
+    say.log(`  ${resolved.baseUrl} · model ${resolved.model} · key ${maskKey(resolved.apiKey)}`);
+    if (resolved.platform) say.log("  注：dsh 内建路由要求 /v1/messages 兼容端点；平台网关不提供时本回合会失败——改用 facet provider 配 BYOK 最稳。");
+    say.log(`  会话状态 ${stateRoot}（dsh 家目录 + 工作区；与 provider.json 同级，全在本机）`);
   }
-  if (capability) printPackBanner(capability, { command: "chat", mcpConnected: acp && ACP_ACCEPTS_HTTP_MCP.has(acpHarness) });
+  if (capability) printPackBanner(capability, { command: "chat", log: say.log, mcpConnected: acp && ACP_ACCEPTS_HTTP_MCP.has(acpHarness) });
 
   let session;
   let acpAgent = null;
@@ -4122,8 +5145,8 @@ async function chatRun(opts) {
     // (or a later invocation) reattaches THIS conversation.
     acpSessionId = opened.sessionId;
     persistChatSessionId(work, opened.sessionId);
-    if (wantSession) console.log(`  续接会话 ${wantSession}（同 cwd 的 ACP 历史；历史不在则自动新建）`);
-    console.log(`  ACP agent ${[acpAgent.command, ...acpAgent.args].join(" ")}（${acpAgent.origin}）${capability ? " · persona 走 _meta.systemPrompt.append" : ""}`);
+    if (wantSession) say.log(`  续接会话 ${wantSession}（同 cwd 的 ACP 历史；历史不在则自动新建）`);
+    say.log(`  ACP agent ${[acpAgent.command, ...acpAgent.args].join(" ")}（${acpAgent.origin}）${capability ? " · persona 走 _meta.systemPrompt.append" : ""}`);
   } else {
     ({ session } = await openLocalSession({
       prelude,
@@ -4134,7 +5157,7 @@ async function chatRun(opts) {
     }));
   }
   const info = session.info();
-  console.log(`  会话就绪：provider tier=${info.provider.kind}（request=用户凭证直供）api=${info.provider.api} model=${info.provider.model || "(agent 默认)"}`);
+  say.log(`  会话就绪：provider tier=${info.provider.kind}（request=用户凭证直供）api=${info.provider.api} model=${info.provider.model || "(agent 默认)"}`);
 
   try {
     if (opts.prompt) {
@@ -4146,7 +5169,8 @@ async function chatRun(opts) {
         // Machine-readable turn result for a dispatcher (tide's runner shells
         // out to `facet chat --json` and reads exactly this line). The session
         // id rides along so the caller can --resume this worker later.
-        console.log(JSON.stringify({
+        // `jsonExtra` lets `facet cmd` add its own fields to the SAME shape.
+        const out = {
           ok: true,
           text: result.text ?? "",
           stopReason: result.stopReason ?? "unknown",
@@ -4155,18 +5179,20 @@ async function chatRun(opts) {
           sessionId: acpSessionId ?? null,
           pack: capability ? { id: capability.pack.id, agent: capability.agent.id } : null,
           elapsedMs: elapsed,
-        }));
-        return;
+          ...(opts.jsonExtra ?? {}),
+        };
+        console.log(JSON.stringify(out));
+        return out;
       }
-      console.log("");
-      console.log(result.text);
-      console.log("");
-      console.log(`[turn ok · harness ${harness} · model ${info.provider.model || "(agent 默认)"} · stop ${result.stopReason} · ${elapsed}ms${packTag}]`);
+      say.log("");
+      say.log(result.text);
+      say.log("");
+      say.log(`[turn ok · harness ${harness} · model ${info.provider.model || "(agent 默认)"} · stop ${result.stopReason} · ${elapsed}ms${packTag}]`);
       return;
     }
     if (!process.stdin.isTTY) throw new Error('chat 需要 --prompt "..."（单轮）；当前没有 TTY，不能进 REPL');
     const rl = (await import("node:readline/promises")).createInterface({ input: process.stdin, output: process.stdout });
-    console.log("进入 REPL（/exit 结束）。");
+    say.log("进入 REPL（/exit 结束）。");
     try {
       for (;;) {
         let line = "";
@@ -4178,7 +5204,7 @@ async function chatRun(opts) {
         if (!line) continue;
         if (line === "/exit" || line === "/quit") break;
         const result = await session.turn(acp ? promptForHarness(line, capability?.systemPrompt, acpHarness) : line);
-        console.log(`facet › ${result.text}\n`);
+        say.log(`facet › ${result.text}\n`);
       }
     } finally {
       rl.close();
@@ -4589,13 +5615,212 @@ async function harnessRun(opts) {
   throw new Error(`未知 harness 子命令「${sub}」——用 set-default|set|unset|list`);
 }
 
+// ── facet board (openspec: facet-local-board 2.x) ───────────────────────────
+//
+// One command, one local board: start the facet service on loopback with login
+// explicitly OFF, wait for `/api/health`, then open `#/fleets`. In that posture
+// the service's identity fallback answers `owner@local` (design D1), so the
+// fleet view is reachable without a login wall — while a non-loopback bind
+// keeps the fallback closed.
+//
+// The child is a plain `node <entry>` process, not an in-process import: the
+// service boots with top-level await and its own singletons, and a Ctrl-C must
+// be able to take it down without killing the caller's shell state.
+const BOARD_DEFAULT_PORT = 3210;
+export const BOARD_LOCAL_HOST = "127.0.0.1";
+
+/** Data root: `--data` wins, else `~/.facet/board-data` (never the repo's data/). */
+export function boardDataRoot({ data = null, home = homedir() } = {}) {
+  return data ? path.resolve(data) : path.join(home, ".facet", "board-data");
+}
+
+/**
+ * Which service entry this CLI can actually start. Published shape is
+ * `dist/board/index.js` (sibling of the bundle); in-repo it is
+ * `facet/index.js` (one directory up). `FACET_BOARD_ENTRY` is the explicit
+ * escape hatch — and the honest degradation point when a package ships without
+ * the board target (task 5.3): no entry means a clear prerequisite message,
+ * never a fake "started".
+ */
+export function boardServerEntry({
+  dir = path.dirname(fileURLToPath(import.meta.url)),
+  exists = existsSync,
+  env = process.env,
+} = {}) {
+  const explicit = String(env?.FACET_BOARD_ENTRY ?? "").trim();
+  if (explicit) {
+    return exists(explicit)
+      ? { entry: explicit, origin: "FACET_BOARD_ENTRY" }
+      : { entry: null, origin: "FACET_BOARD_ENTRY", missing: explicit };
+  }
+  const candidates = [
+    { entry: path.join(dir, "board", "index.js"), origin: "bundle" }, // dist/board/index.js
+    { entry: path.join(dir, "..", "index.js"), origin: "repo" }, // facet/index.js
+  ];
+  for (const c of candidates) if (exists(c.entry)) return c;
+  return { entry: null, origin: "none" };
+}
+
+/** The board address: loopback only, the fleet view directly. */
+export function boardUrl(port) {
+  return `http://${BOARD_LOCAL_HOST}:${port}/#/fleets`;
+}
+
+/**
+ * Where the SPA shell lives for this entry — `dist/board/web/` (published
+ * bundle) or `facet/web/dist` (repo). `null` means the shell is not built: the
+ * API still serves, the PAGE 404s, and this command says exactly that instead of
+ * opening a blank tab (task 5.3's honest prerequisite).
+ */
+export function boardWebDist({ entry, exists = existsSync } = {}) {
+  if (!entry) return null;
+  const entryDir = path.dirname(entry);
+  const candidates = [
+    path.join(entryDir, "web"), // dist/board/web/ (bundle layout)
+    path.join(entryDir, "..", "web", "dist"), // facet/web/dist (repo layout)
+  ];
+  for (const c of candidates) if (exists(path.join(c, "index.html"))) return c;
+  return null;
+}
+
+/**
+ * Poll `/api/health` until the service answers `{ok:true}`. Injectable clock +
+ * fetch so the readiness contract is testable without a real socket.
+ */
+export async function waitForBoardHealth({
+  port,
+  timeoutMs = 30_000,
+  intervalMs = 500,
+  fetchImpl = globalThis.fetch,
+  sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
+  now = Date.now,
+} = {}) {
+  const deadline = now() + timeoutMs;
+  let last = null;
+  while (now() < deadline) {
+    try {
+      const r = await fetchImpl(`http://${BOARD_LOCAL_HOST}:${port}/api/health`);
+      const body = await r.json().catch(() => null);
+      if (r.ok && body?.ok === true) return { ok: true, service: body.service ?? null };
+      last = `HTTP ${r.status}`;
+    } catch (err) {
+      last = String(err?.message ?? err).slice(0, 200);
+    }
+    await sleep(intervalMs);
+  }
+  return { ok: false, reason: last ?? "timeout" };
+}
+
+async function boardRun(opts) {
+  const port = opts.port ?? BOARD_DEFAULT_PORT;
+  const dataRoot = boardDataRoot({ data: opts.data ?? null });
+  await mkdir(dataRoot, { recursive: true });
+  const located = boardServerEntry();
+  if (!located.entry) {
+    throw new Error(
+      [
+        "facet board 找不到可起的服务入口——本地看板没有起来（这不算「已启动」）。",
+        "  · 仓内运行：在仓库根目录跑 node facet/cli/facet.js board（服务入口 facet/index.js）",
+        "  · 发布形态：需要一个带 board 资源的完整包（含 dist/board/index.js），或重新 npm pack 构建",
+        "  · 显式指定：FACET_BOARD_ENTRY=<服务入口路径>",
+      ].join("\n"),
+    );
+  }
+
+  console.log("facet board · 本地看板（loopback + 免登录单用户 owner@local）");
+  console.log(`  服务入口  ${located.entry}（${located.origin}）`);
+  console.log(`  数据根    ${dataRoot}（fleets.db / 波次台账都在这里）`);
+  const webDist = boardWebDist({ entry: located.entry });
+  if (webDist) console.log(`  页面壳    ${webDist}`);
+  else {
+    // Say it BEFORE the user opens a blank tab. The API (and thus the board's
+    // write faces) is usable over HTTP; only the SPA shell is missing.
+    console.log("  页面壳    缺失——SPA 未构建（npm --prefix facet/web run build）。API 可用，打开页面会 404。");
+  }
+  console.log(`  地址      ${boardUrl(port)}`);
+
+  const { spawn } = await import("node:child_process");
+  const child = spawn(process.execPath, [located.entry], {
+    env: {
+      ...process.env,
+      HOST: BOARD_LOCAL_HOST,
+      PORT: String(port),
+      FACET_DATA_ROOT: dataRoot,
+      // Point the service at the shell it can actually see; absent → the service
+      // keeps its own module-relative default and the page 404s (said above).
+      ...(webDist ? { FACET_WEB_DIST: webDist } : {}),
+      // EXPLICITLY "none", not merely unset: an inherited LOGTO_* config would
+      // otherwise turn login ON and silently disable the local board.
+      AUTH_MODE: "none",
+    },
+    stdio: "inherit",
+  });
+
+  let exiting = false;
+  const stop = (code) => {
+    if (exiting) return;
+    exiting = true;
+    try {
+      child.kill("SIGTERM");
+    } catch {
+      /* already gone */
+    }
+    process.exit(code);
+  };
+  process.on("SIGINT", () => {
+    console.log("\n[facet board] Ctrl-C：停止服务…");
+    stop(0);
+  });
+  process.on("SIGTERM", () => stop(0));
+  child.on("exit", (code, signal) => {
+    if (exiting) return;
+    console.log(`[facet board] 服务退出（code=${code ?? "null"} signal=${signal ?? "null"}）`);
+    process.exit(code ?? 1);
+  });
+  child.on("error", (err) => {
+    console.log(`[facet board] 服务起不来：${err?.message ?? err}`);
+    stop(1);
+  });
+
+  const health = await waitForBoardHealth({ port, timeoutMs: Number(process.env.FACET_BOARD_READY_MS || 30_000) });
+  if (!health.ok) {
+    console.log(`[facet board] /api/health 未就绪（${health.reason}）——不打开浏览器，也不假装在看板里。`);
+    stop(1);
+    return;
+  }
+  console.log(`✓ /api/health ok（service=${health.service ?? "facet"}）· ${boardUrl(port)}`);
+
+  if (opts.noOpen) {
+    console.log("--no-open：不打开浏览器，请手动打开上面的地址。Ctrl-C 停止。");
+    return;
+  }
+  const { execFile } = await import("node:child_process");
+  const openCmd = process.platform === "darwin" ? "open" : "xdg-open";
+  execFile(openCmd, [boardUrl(port)], () => {}); // best-effort; the URL is printed above
+  console.log("已在浏览器打开看板。Ctrl-C 停止。");
+}
+
 const isMain =
   process.argv[1] &&
   realOrSelf(fileURLToPath(import.meta.url)) === realOrSelf(path.resolve(process.argv[1]));
 if (isMain) {
   try {
     const opts = parseArgs(process.argv.slice(2));
-    if (opts.command === "help" || opts.command === null) console.log(USAGE);
+    if (opts.command === "help" || opts.command === null) {
+      // Per-command help (`facet install --help`) selects ONE entry; unknown
+      // names are a usage error that points back at the catalog.
+      if (opts.helpFor) {
+        const entry = commandByName(opts.helpFor);
+        if (!entry) {
+          console.error(`未知命令「${opts.helpFor}」——facet help 看命令目录`);
+          process.exit(2);
+        }
+        console.log(opts.json ? JSON.stringify(commandHelpJson(entry), null, 2) : commandHelpText(entry));
+      } else {
+        // Human usage and the JSON catalog come from the same table (D3).
+        console.log(opts.json ? JSON.stringify(COMMANDS, null, 2) : USAGE);
+      }
+    }
     else if (opts.command === "version") console.log(VERSION);
     else if (opts.command === "install") await install(opts);
     else if (opts.command === "connect") await connectRun(opts);
@@ -4611,11 +5836,14 @@ if (isMain) {
     else if (opts.command === "bridge") await bridgeRun(opts);
     else if (opts.command === "update") await update(opts);
     else if (opts.command === "uninstall") await uninstall(opts);
+    else if (opts.command === "packs") await packsRun(opts);
+    else if (opts.command === "cmd") await cmdRun(opts);
     else if (opts.command === "list") await listRun(opts);
     else if (opts.command === "search") await searchRun(opts);
     else if (opts.command === "publish") await publishRun(opts);
     else if (opts.command === "init") await initRun(opts);
     else if (opts.command === "self-test") await selfTestRun(opts);
+    else if (opts.command === "board") await boardRun(opts);
     else {
       console.error(`未知命令：${opts.command}\n\n${USAGE}`);
       process.exit(2);

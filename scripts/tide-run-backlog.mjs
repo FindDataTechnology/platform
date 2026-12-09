@@ -20,15 +20,21 @@
 // USAGE
 //   node scripts/tide-run-backlog.mjs --changes a,b,c --repo /path/to/repo \
 //        --cwd /path/to/worktree [--harness doubao|claude] [--limit 3] \
-//        [--db /tmp/tide-backlog.db] [--dry-run]
+//        [--facet-harness dsh|acp] [--model <m>] [--db /tmp/tide-backlog.db] [--dry-run]
 //
 //   --changes   comma-separated openspec change ids (proposal dirs)
 //   --repo      repository root the task binds to (git toplevel of the worktree)
 //   --cwd       where the worker runs (the isolated worktree; default = repo)
-//   --harness   ACP harness for the worker (default doubao; uses localAcpSpawnSpec)
+//   --harness   ACP harness for the raw-acp runner (default doubao; uses localAcpSpawnSpec)
+//   --facet-harness  harness passed to `facet chat` (default acp; dsh = built-in)
+//   --model     model passed through to `facet chat`
 //   --limit     max tasks dispatched per pass (default session-budget maxChildren)
 //   --db        wave-ledger db path (default a temp file — a backlog run is one wave)
 //   --dry-run   build the wave + report the plan, dispatch nothing
+//
+// FACET_BIN (default `facet`) selects the facet entry the runner shells out to,
+// so this works on a machine with facet installed globally — no repo-relative
+// `facet/cli/facet.js` path.
 //
 // The script exits 1 if any task ends blocked; the report names each one so a
 // failed backlog is never a silent green (same posture as the gate itself).
@@ -71,6 +77,8 @@ try {
 } catch {
   /* CLI bundle without harness-config: fall back to the arg */
 }
+// Model override forwarded to facet chat (board work); recalled by facetChatArgs.
+const facetModel = arg("model", null);
 const dryRun = has("dry-run");
 
 if (!existsSync(runCwd)) {
@@ -104,6 +112,9 @@ const { registerTideCard, dispatchOffered } = await import("../server/tide-dispa
 const { AcpTaskRunner } = await import("../agent-runner/acp-task-runner.js");
 const { AcpHarnessAdapter } = await import("../agent-runner/harness/acp.js");
 const { localAcpSpawnSpec } = await import("../server/acp-local-harnesses.js");
+// One argv builder for tide→facet (also exports FACET_BIN resolution), so the
+// backlog runner and `tide ask` cannot disagree about the call shape.
+const { facetChatArgs } = await import("./tide.mjs");
 
 configureWaveLedgerDb(dbPath);
 const wave = createWave({ customId: `backlog-${Date.now()}`, fleetId: "tide-backlog", capacity: Number(arg("limit", "4")) });
@@ -248,15 +259,14 @@ function facetChatRunner() {
     async runTask(task, { prompt, cwd = null } = {}) {
       const work = cwd || runCwd;
       // Run the turn IN the repo (--work) so the agent edits real files, not
-      // facet's private chat workspace. The harness is the RESOLVED one
-      // (harness-default-resolution: explicit --harness > agent > pack > config
-      // default > dsh) — no longer hardcoded to "acp", so `--runner facet
-      // --harness doubao` really runs doubao. When a pack is bound, --pack/--agent
-      // ride too so facet chat injects persona + skills + MCP (tide-acp-pack-context).
-      const args = ["facet/cli/facet.js", "chat", "--harness", resolvedHarnessName, "--json", "--work", work, "--prompt", prompt];
-      if (packRef) args.push("--pack", packRef);
-      if (agentId) args.push("--agent", agentId);
-      const r = execFileSync(process.execPath, args, {
+      // facet's private chat workspace. The argv comes from tide's single builder
+      // (testable, honors FACET_BIN + model). The harness is the RESOLVED one
+      // (harness-default-resolution) so `--harness doubao` really runs doubao via
+      // facet chat; a bound pack rides --pack/--agent for persona+skills+MCP.
+      const { command, args } = facetChatArgs({
+        prompt, work, harness: resolvedHarnessName, model: facetModel, json: true, packRef, agentId,
+      });
+      const r = execFileSync(command, args, {
         cwd: repoRoot,
         encoding: "utf8",
         maxBuffer: 32 * 1024 * 1024,

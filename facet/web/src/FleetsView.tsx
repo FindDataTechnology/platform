@@ -7,9 +7,16 @@
 // hosts; the owner-side management actions (rename, pause, cadence edit,
 // publish, answer a decision) live in this file and nowhere else.
 //
-// Organization only: there is no start, no dispatch, no turn. A post's status
-// is "no executor attached" — the view model's `executor: null` is rendered
-// explicitly, never as a running state.
+// Organization + local dispatch: the fleet list, one fleet's organization, and
+// — on a LOCAL board (openspec: facet-local-board) — two write faces over the
+// tide ledger: wave dispatch (POST /api/fleets/:id/wave/dispatch) and one-post
+// assignment (POST /api/fleets/:id/assign), plus the task-level panel
+// (GET /api/fleets/:id/tasks).
+//
+// The outward read-only posture is unchanged: a HOSTED facet has login and no
+// dispatch routes at all, and its `executor: null` still renders explicitly as
+// "no executor attached". Every write result here is the ledger's own verdict —
+// a refused/failed turn renders as such, never as a green "dispatched".
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -105,6 +112,52 @@ interface LiveRunFrame {
 }
 const LIVE_FRAME_TYPES = new Set(["RUN_STARTED", "RUN_FINISHED", "RUN_ERROR"]);
 
+// ── Board payloads (openspec: facet-local-board 4.x) ────────────────────────
+// These mirror the shapes facet/board-dispatch.js answers with. Optional fields
+// are optional on purpose: an older host must not make this view throw.
+interface BoardTaskResult {
+  taskId: string | null;
+  changeId: string | null;
+  ok: boolean;
+  status: string | null;
+  gate?: { verdict: string; checks?: Array<{ id: string; status: string; reason?: string | null }>; missing?: string[] } | null;
+  reason?: string | null;
+  stopReason?: string | null;
+}
+interface WaveDispatchResult {
+  ok: boolean;
+  waveId: string | null;
+  dispatched?: number;
+  pending?: number;
+  results?: BoardTaskResult[];
+  rejected?: Array<{ change: string; taskId: string | null; reason: string }>;
+}
+interface AssignResult {
+  memberId?: string;
+  ok: boolean;
+  text?: string | null;
+  stopReason?: string | null;
+  error?: string | null;
+  code?: string | null;
+  agentId?: string | null;
+  packId?: string | null;
+}
+interface TaskPanel {
+  v: number;
+  waveIds: string[];
+  counts: Record<string, number>;
+  tasks: Array<{
+    taskId: string | null;
+    changeId: string | null;
+    waveId: string | null;
+    status: string | null;
+    gateVerdict: "pass" | "fail" | "unknown" | "pending";
+    gate?: { checks?: Array<{ id: string; status: string; reason?: string | null }> } | null;
+    blocked: { isBlocked: boolean; reasons: string[] };
+  }>;
+  empty?: { reason: string; hint?: string } | null;
+}
+
 export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFleetId?: string | null; onOpenStudio?: (blueprintId: string | null) => void } = {}) {
   const { t } = useTranslation();
   const [fleets, setFleets] = useState<FleetSummary[] | null>(null);
@@ -140,6 +193,19 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
   const [liveFrames, setLiveFrames] = useState<LiveRunFrame[]>([]);
   const liveSeq = useRef(0);
   const [liveStatus, setLiveStatus] = useState<"idle" | "connecting" | "live" | "unavailable">("idle");
+  // Board write faces (facet-local-board 4.1): wave dispatch form + result,
+  // one-post assignment, and the task-level panel.
+  const [waveOpen, setWaveOpen] = useState(false);
+  const [waveChanges, setWaveChanges] = useState("");
+  const [waveLimit, setWaveLimit] = useState("1");
+  const [waveResult, setWaveResult] = useState<WaveDispatchResult | null>(null);
+  const [waveErr, setWaveErr] = useState<string | null>(null);
+  const [assignFor, setAssignFor] = useState<string | null>(null);
+  const [assignPrompt, setAssignPrompt] = useState("");
+  const [assignResult, setAssignResult] = useState<AssignResult | null>(null);
+  const [assignErr, setAssignErr] = useState<string | null>(null);
+  const [taskPanel, setTaskPanel] = useState<TaskPanel | null>(null);
+  const [taskErr, setTaskErr] = useState<string | null>(null);
 
   const loadList = useCallback(async () => {
     setListError(null);
@@ -165,6 +231,25 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
     void loadList();
   }, [loadList]);
 
+  // Task-level panel (design D4): the ledger's own task rows for this fleet.
+  // A 401/404/500 is reported as unreadable — never as an empty board that
+  // reads like "nothing is assigned".
+  const loadTasks = useCallback(async (id: string) => {
+    setTaskErr(null);
+    try {
+      const r = await fetch(`/api/fleets/${encodeURIComponent(id)}/tasks`);
+      if (!r.ok) {
+        setTaskPanel(null);
+        setTaskErr(r.status === 404 ? "absent" : "unavailable");
+        return;
+      }
+      setTaskPanel((await r.json()) as TaskPanel);
+    } catch {
+      setTaskPanel(null);
+      setTaskErr("unavailable");
+    }
+  }, []);
+
   const loadDetail = useCallback(async (id: string) => {
     setDetailError(null);
     setDetail(null);
@@ -172,6 +257,16 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
     setEditingMember(null);
     setRenaming(false);
     setEditErr(null);
+    // Board state is per-fleet: a stale wave/assign result from the previous
+    // fleet must not follow the selection.
+    setWaveResult(null);
+    setWaveErr(null);
+    setAssignFor(null);
+    setAssignResult(null);
+    setAssignErr(null);
+    setTaskPanel(null);
+    setTaskErr(null);
+    void loadTasks(id);
     try {
       const [detailRes, consoleRes] = await Promise.all([
         fetch(`/api/fleets/${encodeURIComponent(id)}`),
@@ -187,7 +282,7 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
     } catch {
       setDetailError("unavailable");
     }
-  }, []);
+  }, [loadTasks]);
 
   useEffect(() => {
     if (selected) void loadDetail(selected);
@@ -259,6 +354,76 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
     };
     return () => es.close();
   }, [selected, runLinked]);
+
+  // ── Board writes (facet-local-board 4.1) ──────────────────────────────────
+  // Both POSTs are long by nature (an ACP turn can run minutes). The button
+  // stays busy, and the RESULT is rendered from the server's own payload:
+  // ok / stopReason / gate verdict. Nothing here turns "HTTP 200" into "done".
+  const dispatchWave = async (fleetId: string) => {
+    const changes = waveChanges
+      .split(/[,，、\s]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    setWaveErr(null);
+    setWaveResult(null);
+    if (changes.length === 0) {
+      setWaveErr(t("facetFleets.board.waveNothing"));
+      return;
+    }
+    setBusy(true);
+    try {
+      const r = await fetch(`/api/fleets/${encodeURIComponent(fleetId)}/wave/dispatch`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ changes, limit: Math.max(1, Number(waveLimit) || 1) }),
+      });
+      const body = (await r.json().catch(() => null)) as (WaveDispatchResult & { error?: string }) | null;
+      if (!r.ok) {
+        setWaveErr(body?.error ?? `HTTP ${r.status}`);
+        return;
+      }
+      setWaveResult(body as WaveDispatchResult);
+      await loadTasks(fleetId);
+    } catch {
+      setWaveErr(t("facetFleets.board.waveFailed", { error: "network" }));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const assignPost = async (fleetId: string, memberId: string) => {
+    const prompt = assignPrompt.trim();
+    setAssignErr(null);
+    setAssignResult(null);
+    if (!prompt) return;
+    setBusy(true);
+    try {
+      const r = await fetch(`/api/fleets/${encodeURIComponent(fleetId)}/assign`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ memberId, prompt }),
+      });
+      const body = (await r.json().catch(() => null)) as AssignResult | null;
+      if (!body) {
+        setAssignErr(t("facetFleets.board.assignFailed", { stopReason: `HTTP ${r.status}` }));
+        return;
+      }
+      setAssignResult({ ...body, memberId });
+    } catch {
+      setAssignErr(t("facetFleets.board.assignFailed", { stopReason: "network" }));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const gateLabel = (v: TaskPanel["tasks"][number]["gateVerdict"]): string =>
+    v === "pass"
+      ? t("facetFleets.board.gatePass")
+      : v === "fail"
+        ? t("facetFleets.board.gateFail")
+        : v === "unknown"
+          ? t("facetFleets.board.gateUnknown")
+          : t("facetFleets.board.gatePending");
 
   const createFleet = async () => {
     setBusy(true);
@@ -700,6 +865,24 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                   </div>
                 </div>
               ) : null}
+              {detail.fleet.origin !== "platform" ? (
+                <div className="mt-2 flex flex-wrap items-center gap-2" data-testid="facet-fleet-board-entry">
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => {
+                      setWaveOpen((v) => !v);
+                      setWaveErr(null);
+                      setWaveResult(null);
+                    }}
+                    data-testid="facet-fleet-wave-toggle"
+                  >
+                    {t("facetFleets.board.waveTitle")}
+                  </Button>
+                  <span className="text-[11px] text-muted-foreground">{t("facetFleets.board.waveHint")}</span>
+                </div>
+              ) : null}
             </Card>
 
             {consoleView ? (
@@ -714,6 +897,144 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                 onAnswerDecision={runLinked ? (id, op, choice) => void answerRunDecision(id, op, choice) : undefined}
               />
             ) : null}
+
+            {/* 波次派发 (facet-local-board 4.1): one POST into the tide ledger.
+                Shown only when the owner opened the form; the result block is
+                the server's per-task verdict, not a summary this view invented. */}
+            {waveOpen || waveResult || waveErr ? (
+              <Card title={t("facetFleets.board.waveTitle")} data-testid="facet-fleet-wave">
+                <div className="space-y-2">
+                  <label className="block text-[11px] font-medium text-muted-foreground">
+                    {t("facetFleets.board.waveChanges")}
+                    <input
+                      className="mt-1 block w-full rounded border border-border bg-background px-2 py-1 font-mono text-xs"
+                      value={waveChanges}
+                      placeholder={t("facetFleets.board.wavePlaceholder")}
+                      onChange={(e) => setWaveChanges(e.target.value)}
+                      data-testid="facet-fleet-wave-changes"
+                    />
+                  </label>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="text-[11px] font-medium text-muted-foreground">
+                      {t("facetFleets.board.waveLimit")}
+                      <input
+                        type="number"
+                        min={1}
+                        max={8}
+                        className="ml-2 w-16 rounded border border-border bg-background px-2 py-1 text-xs"
+                        value={waveLimit}
+                        onChange={(e) => setWaveLimit(e.target.value)}
+                        data-testid="facet-fleet-wave-limit"
+                      />
+                    </label>
+                    <Button
+                      size="xs"
+                      disabled={busy}
+                      onClick={() => void dispatchWave(detail.fleet.id)}
+                      data-testid="facet-fleet-wave-submit"
+                    >
+                      {busy ? t("facetFleets.board.waveRunning") : t("facetFleets.board.waveSubmit")}
+                    </Button>
+                  </div>
+                  {waveErr ? (
+                    <p className="text-xs text-destructive" data-testid="facet-fleet-wave-error">
+                      {waveErr}
+                    </p>
+                  ) : null}
+                  {waveResult ? (
+                    <div className="space-y-1" data-testid="facet-fleet-wave-result">
+                      <p className="text-xs text-foreground">
+                        {t("facetFleets.board.waveDone", {
+                          waveId: waveResult.waveId ?? "—",
+                          n: waveResult.dispatched ?? 0,
+                          pending: waveResult.pending ?? 0,
+                        })}
+                      </p>
+                      <ul className="space-y-0.5">
+                        {(waveResult.results ?? []).map((r) => (
+                          <li
+                            key={r.taskId ?? r.changeId ?? "row"}
+                            className="text-[11px] text-muted-foreground"
+                            data-testid={`facet-fleet-wave-row-${r.taskId ?? r.changeId ?? "row"}`}
+                          >
+                            {r.changeId ?? r.taskId ?? "—"} · {r.status ?? "—"} ·{" "}
+                            {r.gate?.verdict ?? t("facetFleets.board.gatePending")}
+                            {r.ok ? "" : ` · ${r.reason ?? r.stopReason ?? "not ok"}`}
+                          </li>
+                        ))}
+                      </ul>
+                      {(waveResult.rejected ?? []).length ? (
+                        <ul className="space-y-0.5">
+                          {(waveResult.rejected ?? []).map((r) => (
+                            <li key={r.change} className="text-[11px] text-amber-600">
+                              · {r.change}: {r.reason}
+                            </li>
+                          ))}
+                        </ul>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
+              </Card>
+            ) : null}
+
+            {/* 任务面板 (design D4): the ledger's rows — status + gate verdict +
+                blocking reasons. Unreadable is said out loud; an empty panel is
+                only shown as empty when the read actually succeeded. */}
+            <Card
+              title={t("facetFleets.board.taskTitle")}
+              data-testid="facet-fleet-tasks"
+              actions={
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  disabled={busy}
+                  onClick={() => void loadTasks(detail.fleet.id)}
+                  data-testid="facet-fleet-tasks-refresh"
+                >
+                  {t("facetFleets.board.taskRefresh")}
+                </Button>
+              }
+            >
+              {taskErr ? (
+                <p className="text-xs text-muted-foreground" data-testid="facet-fleet-tasks-unreadable">
+                  {taskErr === "absent" ? t("facetFleets.board.taskAbsent") : t("facetFleets.board.taskUnreadable")}
+                </p>
+              ) : taskPanel === null ? (
+                <SkeletonList rows={2} />
+              ) : taskPanel.tasks.length === 0 ? (
+                <p className="text-xs text-muted-foreground" data-testid="facet-fleet-tasks-empty">
+                  {t("facetFleets.board.taskEmpty")}
+                </p>
+              ) : (
+                <ul className="divide-y divide-border/60">
+                  {taskPanel.tasks.map((x) => (
+                    <li
+                      key={x.taskId ?? `${x.waveId ?? "wave"}:${x.changeId ?? "change"}`}
+                      className="py-2 text-xs first:pt-0 last:pb-0"
+                      data-testid={`facet-fleet-task-${x.taskId ?? "row"}`}
+                    >
+                      <div className="flex flex-wrap items-baseline justify-between gap-2">
+                        <span className="min-w-0 truncate text-foreground">
+                          <code className="font-mono">{x.changeId ?? x.taskId ?? "—"}</code>
+                          <span className="ml-2 text-muted-foreground">{x.status ?? "—"}</span>
+                        </span>
+                        <span className="shrink-0 text-muted-foreground">{gateLabel(x.gateVerdict)}</span>
+                      </div>
+                      {x.blocked.reasons.length ? (
+                        <ul className="mt-1 space-y-0.5" data-testid={`facet-fleet-task-blocked-${x.taskId ?? "row"}`}>
+                          {x.blocked.reasons.map((r, i) => (
+                            <li key={i} className="text-[11px] text-amber-600">
+                              · {r}
+                            </li>
+                          ))}
+                        </ul>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
 
             {/* Live run-lifecycle overlay (transient). Only meaningful for a
                 linked team; a failed stream says so instead of pretending. */}
@@ -842,6 +1163,27 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                             <span className="text-[11px] text-muted-foreground">
                               {m.harness ? t("fleetPlane.members.harness", { name: m.harness }) : t("fleetPlane.members.noHarness")}
                             </span>
+                            <Button
+                              size="xs"
+                              variant="ghost"
+                              disabled={busy}
+                              onClick={() => {
+                                if (assignFor === m.id) {
+                                  setAssignFor(null);
+                                  setAssignErr(null);
+                                  setAssignResult(null);
+                                  setAssignPrompt("");
+                                  return;
+                                }
+                                setAssignErr(null);
+                                setAssignResult(null);
+                                setAssignPrompt("");
+                                setAssignFor(m.id);
+                              }}
+                              data-testid={`facet-fleet-member-assign-toggle-${m.id}`}
+                            >
+                              {t("facetFleets.board.assignSubmit")}
+                            </Button>
                             {canEdit ? (
                               <Button
                                 size="xs"
@@ -868,6 +1210,77 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                             ) : null}
                           </div>
                         </div>
+                        {/* 单岗派活 (design D3): one sentence, ONE ACP turn. The
+                            answer is the turn's own text/stopReason — a failed
+                            turn renders as failed, never as "已派". */}
+                        {assignFor === m.id ? (
+                          <div className="mt-2 space-y-2 rounded border border-border/60 bg-muted/20 p-2" data-testid={`facet-fleet-member-assign-${m.id}`}>
+                            <label className="block text-[11px] font-medium text-muted-foreground">
+                              {t("facetFleets.board.assignTitle")}
+                              <textarea
+                                className="mt-1 block h-16 w-full rounded border border-border bg-background p-1 text-xs"
+                                value={assignPrompt}
+                                placeholder={t("facetFleets.board.assignPlaceholder")}
+                                onChange={(e) => setAssignPrompt(e.target.value)}
+                                data-testid={`facet-fleet-member-assign-input-${m.id}`}
+                              />
+                            </label>
+                            <div className="flex items-center gap-2">
+                              <Button
+                                size="xs"
+                                variant="outline"
+                                disabled={busy || !assignPrompt.trim()}
+                                onClick={() => void assignPost(detail.fleet.id, m.id)}
+                                data-testid={`facet-fleet-member-assign-submit-${m.id}`}
+                              >
+                                {busy ? t("facetFleets.board.assignRunning") : t("facetFleets.board.assignSubmit")}
+                              </Button>
+                              <Button
+                                size="xs"
+                                variant="ghost"
+                                disabled={busy}
+                                onClick={() => {
+                                  setAssignFor(null);
+                                  setAssignErr(null);
+                                  setAssignResult(null);
+                                  setAssignPrompt("");
+                                }}
+                              >
+                                {t("fleets.collapse")}
+                              </Button>
+                            </div>
+                            {assignErr ? (
+                              <p className="text-xs text-destructive" data-testid={`facet-fleet-member-assign-error-${m.id}`}>
+                                {assignErr}
+                              </p>
+                            ) : null}
+                            {assignResult && assignResult.memberId === m.id ? (
+                              <div className="text-[11px]" data-testid={`facet-fleet-member-assign-result-${m.id}`}>
+                                <p className={assignResult.ok ? "text-foreground" : "text-amber-600"}>
+                                  {assignResult.ok
+                                    ? t("facetFleets.board.assignDone", { stopReason: assignResult.stopReason ?? "—" })
+                                    : t("facetFleets.board.assignFailed", {
+                                        stopReason: assignResult.stopReason ?? assignResult.code ?? "—",
+                                      })}
+                                </p>
+                                {!assignResult.ok && assignResult.error ? (
+                                  <p className="mt-0.5 text-muted-foreground">{assignResult.error}</p>
+                                ) : null}
+                                {assignResult.text ? (
+                                  <div className="mt-1">
+                                    <span className="text-muted-foreground">{t("facetFleets.board.assignText")}</span>
+                                    <p className="whitespace-pre-wrap break-words font-mono">{assignResult.text}</p>
+                                  </div>
+                                ) : null}
+                                {assignResult.packId || assignResult.agentId ? (
+                                  <p className="mt-0.5 text-muted-foreground">
+                                    {assignResult.packId ?? "—"} / {assignResult.agentId ?? "—"}
+                                  </p>
+                                ) : null}
+                              </div>
+                            ) : null}
+                          </div>
+                        ) : null}
                         {editorOpen && canEdit ? (
                           <div className="mt-2 space-y-2 rounded border border-border/60 bg-muted/20 p-2" data-testid={`facet-fleet-member-editor-${m.id}`}>
                             <label className="block text-[11px] font-medium text-muted-foreground">
