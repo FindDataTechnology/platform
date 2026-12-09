@@ -39,6 +39,8 @@ import { AcpHarnessAdapter } from "../../agent-runner/harness/acp.js";
 import { LANE, LANE_LABEL, findCapability, selectLane } from "./mcp-auth-capability.js";
 import { loadBindings, upsertBinding, removeBinding, resolveBinding } from "./key-bindings.mjs";
 import { resolveHarness, loadHarnessConfig, saveHarnessConfig, knownHarnessNames, harnessConfigPath } from "./harness-config.mjs";
+import { t, tList, getLocale, setLocale } from "./i18n.mjs";
+export { setLocale, getLocale };
 import { startWireBridge } from "./wire-bridge.mjs";
 import { validateListing } from "@finddatatechnology/run-card";
 import {
@@ -856,25 +858,44 @@ export function commandsInUsage() {
 
 /** Human-readable usage: preamble + command block from the table + notes. */
 export function renderUsage() {
-  const block = commandsInUsage().map((c) => c.usageLines.join("\n")).join("\n");
-  return `${USAGE_PREAMBLE}\n${block}\n${GLOBAL_NOTES}`;
+  const block = commandsInUsage().map((c) => localizedEntry(c).usageLines.join("\n")).join("\n");
+  return `${t("usage.preamble", { version: VERSION }, USAGE_PREAMBLE)}\n${block}\n${t("usage.notes", { base: DEFAULT_BASE }, GLOBAL_NOTES)}`;
+}
+
+// Localize one COMMANDS entry's human text through t(). Keys are stable by
+// command name; the Chinese literal in the table is the fallback, so a key
+// without a translation renders the source text (never a raw key). Command
+// names, flags, examples and exit-code NUMBERS are contracts and stay as-is.
+export function localizedEntry(entry) {
+  const n = entry.name;
+  return {
+    ...entry,
+    summary: t(`cmd.${n}.summary`, null, entry.summary),
+    usage: t(`cmd.${n}.usage`, null, entry.usage),
+    usageLines: entry.usageLines.map((line, i) => t(`cmd.${n}.usageLine.${i}`, null, line)),
+    flags: entry.flags.map((f, i) => ({ ...f, desc: t(`cmd.${n}.flag.${i}.desc`, null, f.desc) })),
+    subcommands: entry.subcommands.map((s, i) => ({ ...s, summary: t(`cmd.${n}.sub.${i}.summary`, null, s.summary) })),
+    details: entry.details.map((line, i) => t(`cmd.${n}.detail.${i}`, null, line)),
+    exitCodes: Object.fromEntries(Object.entries(entry.exitCodes).map(([code, label]) => [code, t(`cmd.${n}.exit.${code}`, null, label)])),
+  };
 }
 
 /** Human-readable detail for `facet <cmd> --help` (one command, never the catalog). */
 export function commandHelpText(entry) {
+  entry = localizedEntry(entry);
   const out = [];
   out.push(`facet ${entry.name} — ${entry.summary}`);
   out.push("");
-  out.push("用法：");
+  out.push(t("help.usage", null, "用法："));
   out.push(...entry.usageLines);
   if (entry.subcommands.length) {
     out.push("");
-    out.push("子命令：");
+    out.push(t("help.subcommands", null, "子命令："));
     for (const s of entry.subcommands) out.push(`  ${s.name.padEnd(12)}${s.summary}`);
   }
   if (entry.flags.length) {
     out.push("");
-    out.push("参数：");
+    out.push(t("help.flags", null, "参数："));
     for (const f of entry.flags) {
       const head = `  ${f.flag}`;
       // Long flags (e.g. "--write-mcp / --no-write-mcp") get their own line so
@@ -888,26 +909,27 @@ export function commandHelpText(entry) {
   }
   if (entry.examples.length) {
     out.push("");
-    out.push("示例：");
+    out.push(t("help.examples", null, "示例："));
     for (const e of entry.examples) out.push(`  ${e}`);
   }
   out.push("");
-  out.push("退出码：");
+  out.push(t("help.exitCodes", null, "退出码："));
   for (const [code, label] of Object.entries(entry.exitCodes)) out.push(`  ${code}  ${label}`);
   return out.join("\n");
 }
 
 /** Machine-readable detail for `facet <cmd> --help --json`. */
 export function commandHelpJson(entry) {
+  const e = localizedEntry(entry);
   return {
-    name: entry.name,
-    summary: entry.summary,
-    usage: entry.usage,
-    flags: entry.flags,
-    subcommands: entry.subcommands,
-    exitCodes: entry.exitCodes,
-    examples: entry.examples,
-    details: entry.details,
+    name: e.name,
+    summary: e.summary,
+    usage: e.usage,
+    flags: e.flags,
+    subcommands: e.subcommands,
+    exitCodes: e.exitCodes,
+    examples: e.examples,
+    details: e.details,
   };
 }
 
@@ -5976,7 +5998,7 @@ if (isMain) {
         console.log(opts.json ? JSON.stringify(commandHelpJson(entry), null, 2) : commandHelpText(entry));
       } else {
         // Human usage and the JSON catalog come from the same table (D3).
-        console.log(opts.json ? JSON.stringify(COMMANDS, null, 2) : USAGE);
+        console.log(opts.json ? JSON.stringify(COMMANDS.map(commandHelpJson), null, 2) : renderUsage());
       }
     }
     else if (opts.command === "version") console.log(VERSION);

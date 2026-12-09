@@ -111,6 +111,7 @@ test("every catalog entry carries the machine-readable fields", () => {
 });
 
 test("renderUsage keeps every legacy command line, verbatim and in order", () => {
+  cli.setLocale("zh-CN"); // these verify the Chinese SOURCE is intact
   const lines = cli.renderUsage().split("\n");
   let at = 0;
   for (const legacy of LEGACY_COMMAND_LINES) {
@@ -118,9 +119,11 @@ test("renderUsage keeps every legacy command line, verbatim and in order", () =>
     assert.ok(found >= 0, `missing or reordered: ${JSON.stringify(legacy)}`);
     at = found + 1;
   }
+  cli.setLocale("en");
 });
 
 test("renderUsage keeps the long notes tail (content unchanged by the split)", () => {
+  cli.setLocale("zh-CN"); // verify the Chinese source notes are intact
   const text = cli.renderUsage();
   for (const anchor of [
     "  <packRef>  智能体 id（市场详情页可见）或含 id 的 URL；--pack 另接受本地",
@@ -132,6 +135,7 @@ test("renderUsage keeps the long notes tail (content unchanged by the split)", (
     assert.ok(text.includes(anchor), `notes tail lost: ${JSON.stringify(anchor)}`);
   }
   assert.ok(text.trimEnd().endsWith("说明：安装即版本快照（不产生订阅）；MCP 需 registry 账号凭据，端点仅打印。"), "the tail still ends where it did");
+  cli.setLocale("en");
 });
 
 test("facet help --json is the catalog, parseable, and free of prose", async () => {
@@ -153,7 +157,7 @@ test("facet help --json is the catalog, parseable, and free of prose", async () 
 test("facet help still prints the human usage and exits 0", async () => {
   const r = await runCli(["help"]);
   assert.equal(r.code, 0);
-  assert.ok(r.stdout.includes("用法："));
+  assert.ok(r.stdout.includes("Usage:"), "default (en) usage header");
   assert.ok(r.stdout.includes("  facet packs [--json]"));
 });
 
@@ -165,7 +169,7 @@ test("facet <cmd> --help prints one command only (and its flags + exit codes)", 
   assert.ok(!r.stdout.includes("facet publish <manifest.json"), "no other command's usage");
   assert.ok(!r.stdout.includes("  facet chat ["), "no other command's usage");
   assert.ok(r.stdout.includes("--write-mcp"), "flags are listed");
-  assert.ok(r.stdout.includes("退出码："), "exit codes are listed");
+  assert.ok(r.stdout.includes("Exit codes:"), "exit codes are listed");
 });
 
 test("facet <cmd> --help --json is the same entry, structured", async () => {
@@ -196,7 +200,7 @@ test("single-command rendering never leaks the rest of the catalog", () => {
   const text = cli.commandHelpText(cli.commandByName("packs"));
   assert.ok(text.includes("facet packs"));
   assert.ok(!text.includes("facet install <packRef>"));
-  assert.ok(!text.includes("用法：\n  facet chat"));
+  assert.ok(!text.includes("Usage:\n  facet chat"));
   const json = cli.commandHelpJson(cli.commandByName("cmd"));
   assert.equal(json.name, "cmd");
   assert.ok(json.usage.includes("facet cmd <packRef> <command>"));
