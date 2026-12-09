@@ -174,3 +174,79 @@ export function buildCiProbe({ file = null, read = readFileSync } = {}) {
     };
   };
 }
+
+/**
+ * Build the `probes.ci` hook that asks GITHUB for the real CI verdict on a
+ * commit — not a locally-written file nobody produces. When the task's repo is
+ * a GitHub slug (owner/name) and a commit sha is known, `gh run list --commit`
+ * answers "did CI pass on this exact commit". Anything else (not GitHub, gh
+ * missing, no runs yet) is `unknown` — a verdict we did not read is never green.
+ *
+ * This is what makes "GitHub CI 作判据" true: the gate queries the remote CI,
+ * rather than trusting a verdict file some lane would have to write.
+ *
+ * @param {{ slug: string, sha: string, workflow?: string|null, gh?: string }} opts
+ *   slug — "owner/name"; sha — the commit; workflow — optional workflow file name
+ */
+export function buildGithubCiProbe({ slug, sha, workflow = null, gh = "gh" } = {}) {
+  return async function githubCiProbe() {
+    if (!slug || !sha) return { status: "unknown", reason: "repo slug or commit sha not provided for CI probe" };
+    const run = promisify(execFile);
+    // `gh run list --commit` matches the FULL 40-char sha only; a short sha (from
+    // the task card) returns []. Resolve it first when we were handed a short one.
+    let full = String(sha);
+    if (full.length < 40) {
+      try {
+        const { stdout } = await run(gh, ["api", `repos/${slug}/commits/${full}`, "--jq", ".sha"], { timeout: 20_000 });
+        const resolved = String(stdout ?? "").trim();
+        if (/^[0-9a-f]{40}$/.test(resolved)) full = resolved;
+      } catch (err) {
+        return { status: "unknown", reason: `cannot resolve commit ${String(sha).slice(0, 9)}: ${String(err?.message ?? err).slice(0, 120)}` };
+      }
+    }
+    const args = ["run", "list", "--repo", slug, "--commit", full, "--limit", "20", "--json", "name,status,conclusion,workflowName,databaseId,headSha"];
+    let stdout;
+    try {
+      ({ stdout } = await run(gh, args, { timeout: 30_000, maxBuffer: 8 << 20 }));
+    } catch (err) {
+      return { status: "unknown", reason: `gh run list failed: ${String(err?.message ?? err).slice(0, 160)}` };
+    }
+    let runs;
+    try { runs = JSON.parse(stdout || "[]"); } catch { return { status: "unknown", reason: "gh run list output not JSON" }; }
+    const mine = runs.filter((r) => !workflow || (r.workflowName === workflow || (r.name && r.name.includes(workflow))));
+    if (mine.length === 0) return { status: "unknown", reason: `no CI run for commit ${full.slice(0, 9)} yet` };
+    const bad = mine.filter((r) => r.conclusion && r.conclusion !== "success" && r.conclusion !== "skipped");
+    const pending = mine.filter((r) => !r.conclusion || r.status !== "completed");
+    const pick = (r) => ({ runId: r.databaseId ?? null, url: r.databaseId ? `https://github.com/${slug}/actions/runs/${r.databaseId}` : null, reason: `${r.workflowName ?? r.name ?? "CI"}: ${r.conclusion ?? r.status}` });
+    if (bad.length) return { status: "fail", ...pick(bad[0]), failures: bad.map((r) => `${r.workflowName ?? r.name}:${r.conclusion}`) };
+    if (pending.length) return { status: "unknown", reason: `CI still running (${pending.length})`, ...pick(pending[0]) };
+    return { status: "pass", ...pick(mine[0]), runs: mine.length };
+  };
+}
+
+/**
+ * Build an acceptance probe kind `http-status` — a REMOTE surface check for a
+ * deployed/browser target (ego-driven pages hit the same URL). Returns
+ * pass when the URL answers with the expected status, fail on a definite wrong
+ * status, unknown when it cannot be reached (a network blip is not a code fail).
+ *
+ *   acceptance: [{ kind: "http-status", target: "https://.../api/config", expect: 200 }]
+ */
+export function buildHttpStatusProbe({ fetchImpl = globalThis.fetch, timeoutMs = 15_000 } = {}) {
+  return async function httpStatus(item) {
+    const url = typeof item?.target === "string" ? item.target : null;
+    if (!url) return { id: item?.id, status: "unknown", reason: "http-status needs a target URL" };
+    const want = Number(item?.expect ?? 200);
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      const res = await fetchImpl(url, { method: item?.method ?? "GET", signal: ctrl.signal, redirect: "manual" });
+      const status = res.status === want ? "pass" : "fail";
+      return { id: item?.id, status, evidence: { url, got: res.status, want } };
+    } catch (err) {
+      return { id: item?.id, status: "unknown", reason: `unreachable: ${String(err?.message ?? err).slice(0, 120)}` };
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+}

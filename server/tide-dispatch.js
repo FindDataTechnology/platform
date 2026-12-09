@@ -26,7 +26,7 @@ import { HEARTBEAT_MS } from "../lib/turn-claim.js";
 import { buildTidePrompt, buildTideContinuePrompt, readTideTaskCard } from "./tide-task-card.js";
 import { TASK_FIELDS, TASK_ID_FIELD } from "./tide-task-fields.js";
 import { runTideGate, TIDE_GATE_CHECKS } from "./tide-gate.js";
-import { buildCiProbe, buildOpenSpecProbe } from "./tide-gate-probes.js";
+import { buildCiProbe, buildGithubCiProbe, buildOpenSpecProbe } from "./tide-gate-probes.js";
 import {
   classifyConvergence,
   probeDeliverable,
@@ -231,9 +231,27 @@ async function gateProbesOf({ task, evidence, cwd, openspecRoot = null, ciVerdic
   }
   if (typeof probes.ci !== "function") {
     const file = ciVerdictFile ?? process.env.TIDE_CI_VERDICT_FILE ?? null;
-    if (file) probes.ci = buildCiProbe({ file });
+    if (file) {
+      probes.ci = buildCiProbe({ file });
+    } else {
+      // No verdict file: ask GITHUB directly for the real CI verdict on this
+      // commit. This is the "GitHub CI 作判据" path — only when the repo is a
+      // GitHub slug (owner/name) and a commit sha is on the task; otherwise the
+      // probe stays unwired (gate reads `ci: unknown`, never a fake green).
+      const slug = githubSlugOf(task[TASK_FIELDS.repo] ?? cwd);
+      const sha = task[TASK_FIELDS.baseSha] ?? null;
+      if (slug && sha) probes.ci = buildGithubCiProbe({ slug, sha});
+    }
   }
   return probes;
+}
+
+/** "owner/name" when the path/URL names a github.com repo; else null. */
+function githubSlugOf(loc) {
+  if (typeof loc !== "string") return null;
+  const url = /github\.com[/:]([^/]+)\/([^/.]+?)(?:\.git)?(?:[/]|$)/.exec(loc);
+  if (url) return `${url[1]}/${url[2]}`;
+  return null;
 }
 
 function compactCheck(check) {
