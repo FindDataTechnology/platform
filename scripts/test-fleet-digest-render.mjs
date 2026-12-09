@@ -26,7 +26,9 @@ const member = (id, title, slots) => ({ id, title, fleetId: "f1", kpiSlots: slot
 function fakeDb({ reports = {}, members = [], decisions = [], subs = [] } = {}) {
   return {
     listMembers: () => members,
-    listDecisions: () => decisions,
+    // 拍板待决 counts route=owner only (align-owner-decision-badge-caliber);
+    // mirror the real SQL here so the fake cannot hide a caliber regression.
+    countOwnerOpenDecisions: () => decisions.filter((d) => (d.route ?? "owner") === "owner").length,
     spendProjection: () => ({ windows: { "24h": { turns: 7, runs: 6, usageInput: 8124, usageOutput: 4998 } } }),
     latestReportFor: (id) => reports[id] ?? null,
     getFleet: () => fleet,

@@ -2165,8 +2165,15 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
             // Same shape as /api/fleets and owner/board (fix-fleets-overview-
             // truncation): a plain number, never an object. The top rows move
             // to their own field so one field no longer has two shapes.
-            openDecisions: decisions.length,
-            openDecisionTop: decisions.slice(0, 3).map((d) => ({
+            // Badge caliber (align-owner-decision-badge-caliber): owner-only,
+            // same source as /api/fleets — deputy rows never inflate it.
+            openDecisions: db.countOwnerOpenDecisions(fleet.id),
+            // Count and deep link share one caliber: owner rows lead, the rest
+            // are only a fallback when no owner item exists.
+            openDecisionTop: (decisions.some((d) => d.route === "owner")
+                ? decisions.filter((d) => d.route === "owner")
+                : decisions
+              ).slice(0, 3).map((d) => ({
                 // object-lens-foundation: the stable address + the fields the
                 // shared summary needs. Same decision, same projection in the
                 // hub, the badge, the cockpit and the inbox.
@@ -2276,7 +2283,10 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
           if (k in counts) counts[k] += 1;
         }
         const openDecisionRows = db.listDecisions({ fleetId: fleet.id, state: "open" });
-        const openDecisions = openDecisionRows.length;
+        // Badge caliber (align-owner-decision-badge-caliber): 「等你 N」只计
+        // route=owner 的 open 项——委托给常务岗的不算主人头上，与 /api/fleets、
+        // /:id 同口径。深链仍取 owner 代表条目（取不到回退，保持既有韧性）。
+        const openDecisions = db.countOwnerOpenDecisions(fleet.id);
         // Representative decision for the count badge's deep link (read-only).
         const topDecisionId = openDecisionRows.find((d) => d.route === "owner")?.id ?? openDecisionRows[0]?.id ?? null;
         const policy = fleet.decisionPolicy ?? { expiryHours: 72 };
@@ -2630,7 +2640,10 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         members,
         statusCounts,
         decisions,
-        openDecisions: decisions.length,
+        // Badge caliber (align-owner-decision-badge-caliber): the count is the
+        // owner-only one, never the full `decisions` length (deputy rows stay
+        // visible in the cockpit's list, but they are not the owner's badge).
+        openDecisions: db.countOwnerOpenDecisions(owned.fleet.id),
         stream,
         // Orchestration read view (agent-fleet-orchestration): declared
         // section + read-time mode expansion (implicit supervisor edges are
