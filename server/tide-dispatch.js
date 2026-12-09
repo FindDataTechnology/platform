@@ -31,6 +31,7 @@ import {
   classifyConvergence,
   probeDeliverable,
   convergenceRoundsFromEnv,
+  turnDeadlineFromEnv,
   declarationOf,
   settleReasonLabel,
   DEFAULT_CONVERGENCE_ROUNDS,
@@ -288,6 +289,7 @@ export async function dispatchTask({
   turnRef = null,
   withSlot = null,
   heartbeatMs = HEARTBEAT_MS,
+  turnDeadlineMs = turnDeadlineFromEnv(),
   convergenceRounds = convergenceRoundsFromEnv(),
   probe = probeDeliverable,
   gateWire = null,
@@ -323,6 +325,7 @@ export async function dispatchTask({
   let result = null;
   let heartbeatTimer = null;
   let heartbeatCount = 0;
+  let timedOut = false;
   try {
     if (heartbeatMs > 0) {
       heartbeatTimer = setInterval(() => {
@@ -339,7 +342,33 @@ export async function dispatchTask({
         : buildTideContinuePrompt(task.card, { round, verdict: lastVerdict, priorText });
       const label = `tide:${taskId}:r${round}`;
       const body = () => runner.runTask(task, { attempt, round, cwd, prompt: roundPrompt });
-      result = withSlot ? await withSlot(label, body) : await body();
+      // Per-turn deadline: a turn that never resolves must become a bounded
+      // `turn_timeout` failure for THIS round, never an unbounded await. Without
+      // this, a genuinely-hung adapter blocks the whole wave forever (the
+      // 2026-12-09 "driver looks hung" — actually a mix of a slow multi-round
+      // run AND no ceiling on a single hung turn). The timer does not kill the
+      // adapter process (the runner owns teardown); it stops dispatchTask from
+      // awaiting it past turnDeadlineMs and marks the round timed-out.
+      const runWithDeadline = () => {
+        if (!(turnDeadlineMs > 0)) return body();
+        return Promise.race([
+          body(),
+          new Promise((resolve) => {
+            // NOT unref'd: this timer is the ONLY thing that will resolve when
+            // body() hangs (a never-settling promise does not keep the event
+            // loop alive), so an unref'd timer would never fire and the race
+            // would never settle — the exact hang this bounds.
+            setTimeout(() => resolve({ __turnTimeout: true }), turnDeadlineMs);
+          }),
+        ]);
+      };
+      result = withSlot ? await withSlot(label, runWithDeadline) : await runWithDeadline();
+      if (result && result.__turnTimeout) {
+        lastVerdict = { verdict: "not_converged", reason: "turn_timeout", stopReason: "timeout" };
+        rounds.push({ round, verdict: "not_converged", reason: "turn_timeout", stopReason: "timeout", timeoutMs: turnDeadlineMs });
+        timedOut = true;
+        break;
+      }
 
       if (result?.cancelled) {
         const settled = settleTask(taskId, {
@@ -410,18 +439,33 @@ export async function dispatchTask({
 
     if (lastVerdict?.verdict === "not_converged") {
       // Rounds exhausted without a deliverable: closed, re-runnable, and
-      // explicitly NOT a quality failure — that stays the gate's call.
-      const label = settleReasonLabel("incomplete");
+      // explicitly NOT a quality failure — that stays the gate's call. A turn
+      // that hit the per-turn deadline is its own reason (`turn_timeout`) so an
+      // operator can tell "ran long and was cut" from "ran but did not converge".
+      // Rounds exhausted without a deliverable: closed, re-runnable, and
+      // explicitly NOT a quality failure — that stays the gate's call. A turn
+      // that hit the per-turn deadline settles with reason `incomplete` (a
+      // TERMINAL_REASON — the ledger's closed set) but carries `turnOutcome:
+      // "turn_timeout"` in evidence so an operator can tell "ran long and was
+      // cut" from "ran but did not converge".
+      const timedOutReason = timedOut || lastVerdict.reason === "turn_timeout";
+      const reason = "incomplete";
+      const label = timedOutReason ? settleReasonLabel("turn_timeout") : settleReasonLabel("incomplete");
       const settled = settleTask(taskId, {
         agent,
-        reason: "incomplete",
-        evidenceRef: { ...evidenceBase, label },
+        reason,
+        evidenceRef: {
+          ...evidenceBase,
+          label,
+          ...(timedOutReason ? { turnOutcome: "turn_timeout", turnDeadlineMs } : {}),
+        },
         now: Date.now(),
       });
       return {
         ok: false,
-        stage: "convergence",
-        reason: "incomplete",
+        stage: timedOutReason ? "turn_timeout" : "convergence",
+        reason,
+        turnOutcome: timedOutReason ? "turn_timeout" : null,
         label,
         status: settled.task?.status ?? "ready",
         attempt,
@@ -531,6 +575,7 @@ export async function dispatchOffered({
   cwdForTask = null,
   withSlot = null,
   heartbeatMs = HEARTBEAT_MS,
+  turnDeadlineMs = turnDeadlineFromEnv(),
   convergenceRounds = convergenceRoundsFromEnv(),
   probe = probeDeliverable,
   gateWire = null,
@@ -551,6 +596,7 @@ export async function dispatchOffered({
       workbenchHolder: agent,
       withSlot,
       heartbeatMs,
+      turnDeadlineMs,
       convergenceRounds,
       probe,
       gateWire,

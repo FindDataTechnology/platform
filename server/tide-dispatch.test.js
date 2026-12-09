@@ -290,3 +290,24 @@ test("⑤ 真 ACP + 外部槽：两任务并行、各自 session、finally 后 a
     for (const d of [root, w1, w2]) fs.rmSync(d, { recursive: true, force: true });
   }
 });
+
+test("turn deadline: a never-resolving turn becomes blocked/turn_timeout, never hangs", async () => {
+  freshDb();
+  const hangRunner = { name: "hang", async runTask() { return new Promise(() => {}); } };
+  const t0 = Date.now();
+  const w = wave(1);
+  registerTideCard(card(w, 0));
+  offerTask("task-0");
+  const r = await dispatchTask({
+    taskId: "task-0",
+    agent: "w1",
+    runner: hangRunner,
+    turnDeadlineMs: 150, // 150ms deadline, well under the test's own timeout
+  });
+  const elapsed = Date.now() - t0;
+  assert.equal(r.ok, false, "a timed-out turn is not ok");
+  assert.equal(r.reason, "incomplete", "settles the ledger's terminal reason (re-runnable)");
+  assert.equal(r.turnOutcome, "turn_timeout", "but the turn outcome is specifically turn_timeout");
+  assert.equal(r.stage, "turn_timeout");
+  assert.ok(elapsed < 5000, `dispatch must return near the deadline, not hang (took ${elapsed}ms)`);
+});

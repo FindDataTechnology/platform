@@ -191,14 +191,34 @@ await adapter.start();
 const runner = new AcpTaskRunner({ adapter, log: { warn: () => {} } });
 
 try {
-  await dispatchOffered({
-    waveId: wave.waveId,
-    agent: `backlog-${harness}`,
-    runner,
-    limit: Number(arg("limit", "4")),
-    heartbeatMs: 5000,
-    openspecRoot: path.join(repoRoot, openspecRoot),
-  });
+  // A real backlog task takes minutes across convergence rounds. Without a sign
+  // of life the silence reads as a hang (the 2026-12-09 misread). Print start,
+  // then a heartbeat every 20s naming which changes are still outstanding, so a
+  // slow run is legibly ALIVE; the per-task settle is printed after.
+  const pending = () => built.filter((b) => {
+    const s = getTask(b.taskId)?.status;
+    return s !== "done" && s !== "blocked" && s !== "failed";
+  }).map((b) => b.change);
+  console.log(`[tide-run-backlog] dispatching ${built.length} change(s) at ${new Date().toISOString()} …`);
+  const startedAt = Date.now();
+  const beat = setInterval(() => {
+    const p = pending();
+    console.log(`[tide-run-backlog] still running (${Math.round((Date.now() - startedAt) / 1000)}s) — pending: ${p.join(", ") || "(settling)"}`);
+  }, 20000);
+  beat.unref?.();
+  try {
+    await dispatchOffered({
+      waveId: wave.waveId,
+      agent: `backlog-${harness}`,
+      runner,
+      limit: Number(arg("limit", "4")),
+      heartbeatMs: 5000,
+      turnDeadlineMs: Number(arg("turn-deadline-ms", String(20 * 60 * 1000))),
+      openspecRoot: path.join(repoRoot, openspecRoot),
+    });
+  } finally {
+    clearInterval(beat);
+  }
 } finally {
   await adapter.stop();
 }

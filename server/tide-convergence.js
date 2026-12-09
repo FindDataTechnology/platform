@@ -35,6 +35,19 @@ export const CONVERGENCE_VERDICTS = Object.freeze(["converged", "not_converged",
 export const DEFAULT_CONVERGENCE_ROUNDS = 3;
 export const MAX_CONVERGENCE_ROUNDS = 10;
 
+// Per-turn wall-clock ceiling. A single round can legitimately run minutes (a
+// real implementation + tool calls), but it must never be unbounded: a hung
+// adapter turn otherwise blocks the whole wave forever. 20min default; 0 /
+// negative / invalid falls back to the default (a 0 rollback switch would make
+// dispatch await forever, which is the very hang this bounds).
+export const DEFAULT_TURN_DEADLINE_MS = 20 * 60 * 1000;
+
+export function turnDeadlineFromEnv(env = process.env) {
+  const raw = Number(env?.TIDE_TURN_DEADLINE_MS);
+  if (!Number.isFinite(raw) || raw <= 0) return DEFAULT_TURN_DEADLINE_MS;
+  return Math.floor(raw);
+}
+
 /** Env-tunable cap; 0/negative/invalid falls back to the default. */
 export function convergenceRoundsFromEnv(env = process.env) {
   const raw = Number(env?.TIDE_CONVERGENCE_ROUNDS);
@@ -201,5 +214,7 @@ export function probeDeliverable({
 
 /** Read-face label for the one terminal reason that needs one (2.2). */
 export function settleReasonLabel(reason) {
-  return reason === "incomplete" ? "未跑完" : null;
+  if (reason === "incomplete") return "未跑完";
+  if (reason === "turn_timeout") return "回合超时（单轮超过期限，已中断）";
+  return null;
 }
