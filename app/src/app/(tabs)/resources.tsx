@@ -87,6 +87,9 @@ export default function ResourcesScreen() {
     }
   };
 
+  // Runs once on mount: `load` is recreated each render, so listing it would
+  // re-fire the fetch every render. The one-shot mount fetch is intentional.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: mount-only load
   useEffect(() => {
     void load();
   }, []);
