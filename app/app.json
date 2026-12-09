@@ -7,6 +7,15 @@
     "icon": "./assets/images/icon.png",
     "scheme": "yizuo",
     "userInterfaceStyle": "light",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://platform.finddatatech.cloud/dl/app/updates/manifest",
+      "enabled": true,
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 5000
+    },
     "ios": {
       "icon": "./assets/expo.icon",
       "bundleIdentifier": "com.finddata.platform",
