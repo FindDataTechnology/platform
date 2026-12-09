@@ -95,7 +95,8 @@
           "toolFace",
           "mcpStartup",
           "subagents"
-        ]
+        ],
+        "mcpDeferredMount": true
       },
       "verified": {
         "install": null,

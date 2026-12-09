@@ -1,0 +1,25 @@
+- insert:
+    - id: mcp-fd-core-a
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: fd-core-a
+        failOnStartupError: false
+        transport: streamable-http
+        url: https://mcp.example.test/fd-core-a/mcp
+        headers:
+          Authorization: Bearer tok-a
+    - id: mcp-fd-deferred-b
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: fd-deferred-b
+        failOnStartupError: false
+        transport: streamable-http
+        url: https://mcp.example.test/fd-deferred-b/mcp
+    - id: mcp-local-echo
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: local-echo
+        failOnStartupError: false
+        command: node
+        args:
+          - echo.js

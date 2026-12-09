@@ -1165,7 +1165,11 @@ function reconnectJitterMs(serverName) {
 // initialize + tools/list share one window, and a big server under fan-out
 // takes 4.5–5s (measured 2026-12-03). The deferred tier gets the core (15s)
 // budget instead — the human already has a workspace by then.
-function applyMcpStartupBudget(entries, { deferredTier = false } = {}) {
+//
+// Exported for the runner/compose path (openspec: deferred-mcp-mount-after-ready
+// 1.2): the post-ready deferred write there must reuse THIS branch, not re-derive
+// its own budget. One budget definition, both execution targets.
+export function applyMcpStartupBudget(entries, { deferredTier = false } = {}) {
   const core = new Set(mcpStartupCore());
   for (const e of entries || []) {
     if (!e?.config || typeof e.config !== "object") continue;

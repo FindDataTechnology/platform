@@ -11,7 +11,7 @@
 // (writeNotifyPatch) is a dsh-profile writer again — it swaps the preset
 // bridge row for its bot_notify subclass (add-agent-notifications D1).
 
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import path from "node:path";
@@ -43,12 +43,13 @@ import {
   writeRuntimeProfilePatch,
   resolveRuntimeProfile,
   filterCoreStartupMcp,
+  applyMcpStartupBudget,
   PUBLIC_FACING_DENIED_TOOLS,
   isPublicFace,
   loadResidentCapabilityWindow,
   residentViewEnabled,
 } from "../dsh-profile.js";
-import { runtimeKnobsFor } from "../lib/harness-catalog.js";
+import { runtimeKnobsFor, mcpDeferredMountFor } from "../lib/harness-catalog.js";
 import { tierRequiredKnobs } from "../lib/pack-manifest.js";
 // The deploy gate's shape definition, re-checked here before pinning
 // (add-deployment-secrets: one definition, two enforcement points — the
@@ -231,6 +232,9 @@ export async function materializeAgentHome({ homeRoot, agentKey, entry, skillCon
     yaml.dump([{ id: "skill-filesystem", config: { customSkillDirs: [skillsRoot] } }]),
   );
 
+  // Harness facts, hoisted: both the MCP deferred channel below and the tier
+  // knob coverage pass further down read the SAME harness record — one source.
+  const harnessId = typeof descriptor.harness === "string" && descriptor.harness ? descriptor.harness : "dsh";
   const patchPaths = [presetsPatchPath, path.join(profileDir, "skills.patch.yml")].filter(Boolean);
   // Public-face MCP narrowing (fix-serving-public-facing D3): drop every server
   // outside the public face BEFORE the patch is written, so a customer-facing
@@ -239,17 +243,61 @@ export async function materializeAgentHome({ homeRoot, agentKey, entry, skillCon
   // (dsh-profile.js keeps only isPublicFace names) — an unlisted server here
   // would be a client whose tools the deny list cannot un-declare.
   const publicMcp = publicFacing ? mcpServers.filter((s) => isPublicFace(s?.config?.serverName ?? s?.id)) : mcpServers;
-  // mcpStartup axis (runtime-profile-tier D9): a core-only tier keeps just the
-  // deployment-configured core startup set; the deferred servers never mount in
-  // this child. The core names themselves still come from the deployment
-  // config (mcpStartupCore env), this layer only narrows to that set.
-  const servedMcp = runtimeTier.mcpStartup === "core" ? filterCoreStartupMcp(publicMcp) : publicMcp;
-  if (servedMcp.length > 0) {
-    writeFileSync(
-      path.join(profileDir, "mcp.patch.yml"),
-      yaml.dump([{ insert: servedMcp }]),
-    );
-    patchPaths.push(path.join(profileDir, "mcp.patch.yml"));
+  // mcpStartup axis (runtime-profile-tier D9 + deferred-mcp-mount-after-ready):
+  //   all  → one-shot full write; the artifact stays byte-identical to the
+  //          pre-change shape (no budget keys added here — dsh's own client
+  //          defaults are what the all tier always used). Task 2.3 pins it.
+  //   core → the FIRST write carries ONLY the core startup set, which is what
+  //          the child mounts before it is ready. The rest is a DEFERRED PLAN
+  //          (`spec.deferredMcp`), written by the runner lifecycle AFTER the
+  //          child is ready — never at spawn time (task 1.1: spawn 前不再一次性
+  //          写死非核心 server 的最终集).
+  // The deferred half is only deliverable on a harness that declares a
+  // post-ready channel (mcpDeferredMount). Without one it has no delivery
+  // channel, so the tier degrades to the one-shot full write TODAY (byte for
+  // byte) and the materialization says which harness forced it (task 2.2) —
+  // tiering without a delivery channel is a promise with no mechanism.
+  const mcpPatchPath = path.join(profileDir, "mcp.patch.yml");
+  const coreStartup = runtimeTier.mcpStartup === "core";
+  let servedMcp = coreStartup ? filterCoreStartupMcp(publicMcp) : publicMcp;
+  /** @type {null | { patchPath: string, entries: any[], deferredNames: string[], coreNames: string[], delivery: "restart" | "hotswap" }} */
+  let deferredMcp = null;
+  if (coreStartup) {
+    const kept = new Set(servedMcp);
+    const deferredEntries = publicMcp.filter((s) => !kept.has(s));
+    const nameOf = (s) => String(s?.config?.serverName ?? s?.id ?? "");
+    if (deferredEntries.length > 0) {
+      if (mcpDeferredMountFor(harnessId)) {
+        deferredMcp = {
+          patchPath: mcpPatchPath,
+          // The FULL narrowed set (core + deferred) — the post-ready write must
+          // be the complete patch, not just the two-way difference.
+          entries: publicMcp,
+          deferredNames: deferredEntries.map(nameOf).filter(Boolean),
+          coreNames: servedMcp.map(nameOf).filter(Boolean),
+          // dsh 0.2.2 does not hot-apply a server-set change (the cell learned
+          // this live on 2026-12-08 and runs its rebuild path); the runner
+          // therefore defaults to an in-place restart, and an operator who
+          // knows the watch channel is live opts into the hot-swap branch.
+          delivery: process.env.PLATFORM_MCP_HOTSWAP === "1" ? "hotswap" : "restart",
+        };
+      } else {
+        console.warn(
+          `[agent-runner] runtime profile '${runtimeTier.id}' declares mcpStartup: core, but harness '${harnessId}' declares no ` +
+          `'mcpDeferredMount' capability — the deferred server(s) (${deferredEntries.map(nameOf).filter(Boolean).join(", ")}) ` +
+          `would have no delivery channel after ready; writing the full set once instead (no deferred mount is promised)`,
+        );
+        // One-shot full write, exactly today's bytes: no budget keys, no plan.
+        servedMcp = publicMcp;
+      }
+    }
+  }
+  if (servedMcp.length > 0 || deferredMcp) {
+    // A deferred plan keeps the patch FILE present even when the core set is
+    // empty: the spawn carries this path, and the post-ready rebuild must read
+    // the same file rather than a path that only exists after the fact.
+    writeFileSync(mcpPatchPath, yaml.dump([{ insert: servedMcp }]));
+    patchPaths.push(mcpPatchPath);
   }
 
   // Tool allowlists (add-mcp-tool-scoping D1/D6): the shared writer aims at
@@ -318,7 +366,6 @@ export async function materializeAgentHome({ homeRoot, agentKey, entry, skillCon
   // moves but the executing harness does not declare. Advisory only — the
   // materialization still completes; the publish gate already refused an
   // undeclared-knob tier at pack validation time.
-  const harnessId = typeof descriptor.harness === "string" && descriptor.harness ? descriptor.harness : "dsh";
   const harnessKnobs = runtimeKnobsFor(harnessId);
   for (const knob of tierRequiredKnobs(runtimeTier.id)) {
     if (!harnessKnobs.includes(knob)) {
@@ -410,14 +457,42 @@ export async function materializeAgentHome({ homeRoot, agentKey, entry, skillCon
   const runtimeFingerprint = computeRuntimeFingerprint({
     persona: extraPresets[0]?.persona ?? descriptor.persona ?? null,
     skills: (descriptor.skills ?? []).map((p) => ({ name: String(p).split("/").pop(), body: skillContents?.[p] ?? "" })),
-    mcpServers: (servedMcp ?? []).map((s) => ({
+    // The FULL post-narrowing set, not the first-write subset: the deferred
+    // half is part of this home's composition, so a change landing only in a
+    // deferred server must still move the identity (and thereby re-spawn).
+    mcpServers: (publicMcp ?? []).map((s) => ({
       name: s?.config?.serverName ?? s?.id ?? "",
       url: s?.config?.url ?? "",
     })),
     toolAllowlist: mcpTools ?? descriptor.mcpTools ?? null,
   });
 
-  return { home, presetId, patchPaths, skillsRoot, dataDir, dataQuotaMb, sharedWorkspace, runtimeFingerprint };
+  return {
+    home, presetId, patchPaths, skillsRoot, dataDir, dataQuotaMb, sharedWorkspace, runtimeFingerprint,
+    // Post-ready deferred mount plan (openspec: deferred-mcp-mount-after-ready):
+    // null for the all tier, for a fully-core deployment, and for a harness
+    // that cannot deliver it (that case warns above and writes the full set).
+    deferredMcp,
+  };
+}
+
+// The post-ready deferred write (openspec: deferred-mcp-mount-after-ready 1.2).
+//
+// Reuses applyMcpStartupBudget's `deferredTier` branch — the ONE budget
+// definition the cell path already uses — so entries written after ready never
+// inherit a 4s READY deadline: a site pin at 4s is raised to the core floor
+// (raise-never-lower). The write is atomic (tmp + rename): a torn patch would
+// otherwise be read by the rebuild that delivers it.
+export function writeDeferredMcpPatch({ patchPath, entries }) {
+  // Clone per entry: the budget branch mutates config, and the caller's
+  // `mcpServers` array must not silently gain post-ready keys (the all-tier
+  // snapshot and any later re-read of the same objects stay pristine).
+  const list = (Array.isArray(entries) ? entries : []).map((e) => ({ ...e, config: { ...(e?.config ?? {}) } }));
+  applyMcpStartupBudget(list, { deferredTier: true });
+  const tmpPath = `${patchPath}.tmp`;
+  writeFileSync(tmpPath, yaml.dump([{ insert: list }]));
+  renameSync(tmpPath, patchPath);
+  return { patchPath, entries: list, count: list.length };
 }
 
 // The child-visible workspace env (facet-mcp-foundation-v1 3.1): AGENT_DATA_DIR

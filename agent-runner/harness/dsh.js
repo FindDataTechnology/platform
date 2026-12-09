@@ -80,6 +80,13 @@ export class DshHarnessAdapter {
   #ready = false;
   #budgetKilled = false;
   #activeTurns = 0;
+  // Process generation (openspec: deferred-mcp-mount-after-ready 1.1): every
+  // start() — the initial one and every in-place rebuild — bumps this. The
+  // notification pump captures its generation; a pump whose process was
+  // replaced returns silently instead of tearing down the SUCCESSOR's state
+  // (the stale-pump race that would otherwise delete a live child from the
+  // manager's map through onExit).
+  #generation = 0;
 
   // `podMembers` (add-dsh-pod-adapter): Map<agentKey, {presetId, provider,
   // model, turnTimeoutMs, budgetLabel}> — non-null marks a POD runtime hosting
@@ -232,6 +239,7 @@ export class DshHarnessAdapter {
 
   async start() {
     if (this.#ready) return;
+    const gen = ++this.#generation;
     const { profile, patchPaths, cwd, env, provider, model, presetId } = this.spawnSpec;
     const args = ["--profile", profile, ...patchPaths.flatMap((p) => ["--patch", p])];
     const client = this.clientFactory
@@ -270,16 +278,46 @@ export class DshHarnessAdapter {
     this.client = client;
     this.#ready = true;
     this.subscription = client.subscribe();
-    this.#pump();
+    this.#pump(gen);
     return res;
   }
 
-  async #pump() {
-    while (this.#ready && this.client) {
+  // In-place rebuild (openspec: deferred-mcp-mount-after-ready 1.1/1.2): the
+  // delivery seam for a patch rewritten after ready when the harness cannot
+  // hot-apply it. Same spawnSpec, same patch paths — the new process reads the
+  // CURRENT bytes on disk, which is exactly the deferred full set. A rebuilt
+  // runtime starts empty: session/preset/model bookkeeping belongs to the dead
+  // process, so it is dropped here and lazily rebuilt on the next touch (the
+  // pod adapter carries the same note).
+  async restart() {
+    const wasReady = this.#ready;
+    // Retire the current pump BEFORE stopping: otherwise its catch path sees
+    // its own generation and reports "child exited unexpectedly" + onExit —
+    // the manager would then drop a child that is one line later replaced by
+    // a live one. The bump makes the old pump exit silently.
+    this.#generation += 1;
+    await this.stop();
+    // An in-flight turn cannot survive a process replacement: settle it as a
+    // child exit (the same shape a spontaneous death reports), never a hang.
+    for (const collector of this.#collectors.values()) {
+      try { collector({ method: "_child_exit", params: {} }); } catch { /* settles itself */ }
+    }
+    this.#prepared.clear();
+    this.#soloSessions.clear();
+    this.#soloLegacy.clear();
+    await this.start();
+    return { rebuilt: true, wasReady };
+  }
+
+  async #pump(gen) {
+    while (this.#ready && this.client && this.#generation === gen) {
       let notif;
       try {
         notif = await this.subscription.next();
       } catch {
+        // A pump from a REPLACED process must not touch the successor's
+        // state (its `client` is a different process now) — just exit.
+        if (this.#generation !== gen) return;
         this.#ready = false;
         this.client = null;
         // Fail every in-flight turn: the runtime that would have reported
