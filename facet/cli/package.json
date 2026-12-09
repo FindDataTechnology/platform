@@ -7,9 +7,8 @@
     "facet": "facet.js"
   },
   "files": [
-    "facet.js",
-    "README.md",
-    "mcp-auth-capability.js"
+    "dist/",
+    "README.md"
   ],
   "engines": {
     "node": ">=20"
@@ -37,5 +36,8 @@
     "cursor",
     "agent",
     "marketplace"
-  ]
+  ],
+  "scripts": {
+    "prepack": "node ../../scripts/build-facet-cli.mjs"
+  }
 }
