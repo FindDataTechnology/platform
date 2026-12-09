@@ -157,7 +157,8 @@ const built = [];
 for (const change of changeList) {
   const changeDir = path.join(repoRoot, openspecRoot, "changes", change);
   const hasSpec = existsSync(changeDir);
-  const whitelist = hasSpec ? whitelistFor(change, changeDir) : [];
+  const derivedScope = hasSpec ? whitelistFor(changeDir) : []; // reference only (logged)
+  if (hasSpec && derivedScope.length > 1) console.log(`[tide-run-backlog] ${change}: 声明改面 ${derivedScope.length - 1} 个路径（参考；gate 不窄判）`);
   const taskId = `bl-${change}`;
   const card = buildTideTaskCard({
     taskId,
@@ -169,10 +170,14 @@ for (const change of changeList) {
     baseSha,
     branch,
     // A backlog change touches arbitrary files under its own change dir + the
-    // code it names; the gate's whitelist is the change directory plus the
-    // repo's tracked source. An empty whitelist is treated by the gate as "any
-    // tracked path", which is what an implement-a-change task legitimately needs.
-    fileWhitelist: whitelist,
+    // An implement-a-change task legitimately spans files its docs never
+    // enumerate (types, locales, a deleted old module). A strict file whitelist
+    // would false-fail those at the gate. So the backlog dispatches with an
+    // EMPTY whitelist → the gate's file-whitelist check reads `unknown` (it does
+    // not block); "did real work land" is judged by scopedProbe/CI/openspec, and
+    // the acceptance ticks the change's own tasks.md. (The derived `whitelist`
+    // is logged, not enforced, for operator reference.)
+    fileWhitelist: [],
     acceptance: [{ id: "ticks", kind: "file-contains", target: `${openspecRoot}/changes/${change}/tasks.md`, expect: "- [x]" }],
     deliverable: "required",
     deadlineSeconds: 1800,
