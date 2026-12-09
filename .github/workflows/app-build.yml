@@ -6,6 +6,19 @@ name: app-build
 # any Android device (unknown-sources sideload) and bundles the JS — no
 # Metro needed. Gates (typecheck + unit incl. the integration smoke and the
 # i18n CJK lint) run first: a red gate never ships a package.
+#
+# Trigger policy (schedule-mobile-heavy-legs, 2026-12-09): two different
+# shapes in one file, deliberately.
+#   apk            landings only (push/PR/app-v* tags) + dispatch. The nightly
+#                  cron below is for the simulator leg, so this 25-45m build
+#                  EXPLICITLY excludes `schedule` — otherwise every night would
+#                  build the APK a second time, for nothing.
+#   ios-simulator  nightly + dispatch. It runs on the PUBLIC mirror
+#                  (FindDataTechnology/platform), where macOS runners are free
+#                  (the note further down says so and is still true) — the
+#                  "mac ×10 billing" reason that pinned it to dispatch only was
+#                  ever true of the private repo. Missed prerequisites (Xcode /
+#                  simulator SDK / CocoaPods) land as a visible SKIP, not a red.
 
 on:
   push:
@@ -18,6 +31,13 @@ on:
   pull_request:
     paths: ["app/**", "packages/core/**", ".github/workflows/app-build.yml"]
   workflow_dispatch:
+  # Nightly iOS-simulator build: 01:47 Beijing. Staggered 90 minutes BEHIND
+  # app-e2e's android cron (00:17) so the long macOS leg never contends with
+  # it, and clear of ios-macos-lane's weekly Sunday 20:30 UTC slot. Schedules
+  # only fire on a repo's DEFAULT branch, so this takes effect the moment the
+  # mirror publishes the file — no PAT, no pool repo, no extra secret.
+  schedule:
+    - cron: "47 17 * * *"
 
 # Creating a GitHub Release needs contents:write. Without this block the
 # default token is read-only and softprops/action-gh-release dies with
@@ -26,13 +46,21 @@ on:
 permissions:
   contents: write
 
+# Event-name-scoped for the same reason as app-e2e.yml: with `app-build-<ref>`
+# alone, any landing that touches app/** would cancel-in-progress a nightly
+# simulator build mid-flight and leave no verdict for the night. Push-vs-push
+# cancellation is unchanged.
 concurrency:
-  group: app-build-${{ github.ref }}
+  group: app-build-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   apk:
     name: gates → android APK
+    # The nightly cron exists for `ios-simulator`, not for this leg: excluding
+    # `schedule` keeps the night at one lane instead of a gratuitous second
+    # copy of the 25-45m build (landings and app-v* tags already cover it).
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -123,17 +151,74 @@ jobs:
           files: app/artifacts/*.apk
           generate_release_notes: false
 
+  ios-preflight:
+    name: iOS simulator preflight (Xcode toolchain)
+    # The build's real prerequisites are a selected Xcode, the iphonesimulator
+    # SDK and CocoaPods — NOT signing keys (this lane is unsigned on purpose).
+    # A runner-image rollover that drops one of them is an ENVIRONMENT gap, so
+    # the honest answer is a visible skip rather than a red that blames the app:
+    # `::notice::SKIPPED` + "not executed / why" in the job summary, and the
+    # output flips `ios-simulator`'s job-level `if` so the leg renders SKIPPED
+    # (grey third state) instead of green-with-nothing-built.
+    # Schedule-only on purpose: a manual dispatch is an operator asking for the
+    # real verdict, so it is NOT gated (preflight skips → `ios-simulator`'s
+    # `!cancelled()` still runs the build, red included).
+    if: github.event_name == 'schedule'
+    runs-on: macos-latest
+    timeout-minutes: 10
+    outputs:
+      skip: ${{ steps.toolchain.outputs.skip }}
+      reason: ${{ steps.toolchain.outputs.reason }}
+    steps:
+      - name: Probe Xcode / simulator SDK / CocoaPods
+        id: toolchain
+        run: |
+          set -uo pipefail
+          reason=""
+          if ! command -v xcodebuild >/dev/null 2>&1; then
+            reason="xcodebuild not found on this runner"
+          elif ! xcodebuild -version >/dev/null 2>&1; then
+            reason="no usable Xcode selected (xcodebuild -version failed)"
+          elif ! xcodebuild -showsdks 2>/dev/null | grep -q iphonesimulator; then
+            reason="no iphonesimulator SDK in the selected Xcode"
+          elif ! command -v pod >/dev/null 2>&1; then
+            reason="CocoaPods (pod) not installed on this runner"
+          fi
+          if [ -n "$reason" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "reason=$reason" >> "$GITHUB_OUTPUT"
+            echo "::notice::SKIPPED: iOS simulator build — $reason"
+            {
+              echo "## iOS simulator build — SKIPPED"
+              echo ""
+              echo "**Not executed.** Reason: $reason."
+              echo ""
+              echo "The simulator app was not built in this run. A skipped leg"
+              echo "is not a pass."
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+            xcodebuild -version | sed 's/^/xcode: /'
+            pod --version | sed 's/^/cocoapods: /'
+          fi
+
   ios-simulator:
     name: iOS simulator app (unsigned)
-    # revive-nonweb-ci（2026-10-27）：mac ×10 计费腿改手动挂载 —— public-repo
-    # 免费论在私仓不成立，本档与已删的 app-e2e nightly cron 是同一结构性
-    # 死因。需要时 workflow_dispatch。ubuntu 的 APK 档维持 paths 触发
-    # （「装得上」钉在每次 app/core 变更上，实测分钟见台账通道节）。
-    if: github.event_name == 'workflow_dispatch'
-    # macOS runners are free on public repos. Unsigned = simulator-only: a
-    # device/TestFlight build needs the Apple Developer Program (certs), which
-    # is the standing action item — this lane proves the app compiles and runs
-    # in the simulator meanwhile.
+    # Trigger policy (schedule-mobile-heavy-legs, 2026-12-09): nightly +
+    # dispatch, PROVIDED the preflight found the toolchain.
+    # `!cancelled()` is load-bearing: without a status-check function a job whose
+    # `needs` dependency was skipped is skipped too — and the preflight is
+    # schedule-only, so every workflow_dispatch would silently lose the manual
+    # path. Unsigned = simulator-only: a device/TestFlight build needs the Apple
+    # Developer Program (certs), which is the standing action item — this lane
+    # proves the app compiles in the simulator meanwhile.
+    if: |
+      !cancelled() &&
+      needs.ios-preflight.outputs.skip != 'true' &&
+      (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')
+    needs: [ios-preflight]
+    # macOS runners are free on public repos — the mirror is public, so the
+    # "mac ×10 billing" reason for dispatch-only no longer applies here.
     runs-on: macos-latest
     timeout-minutes: 45
     steps:

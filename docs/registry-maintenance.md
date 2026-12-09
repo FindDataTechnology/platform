@@ -2608,15 +2608,19 @@ run13（场景改写+预热车道）仍 FAIL，但 transcript 终局证据改写
 
 **分工铁律**：私仓（fd-craw-private）只跑 ubuntu 经济门；一切 macOS/Windows/模拟器重腿走公开池侧分支通道，永不吃私仓 2000 分钟/月。
 
+**2026-12-09 修订（schedule-mobile-heavy-legs）**：移动两条**真模拟器腿**——`app-e2e` 的 Maestro android 档、`app-build` 的 iOS 模拟器档——改在**公开 CI 镜像仓** `FindDataTechnology/platform` **自身排程**。该仓 Actions 分钟免费、公开仓 macOS runner 免费，cron 随镜像落 main 即生效（**零外部前置**：不要 PAT、不要池仓 `nonweb-daily` 派发、不要新 secret）。桌面/Windows 重腿的分工不变，仍走池侧分支通道。
+
 | 面 | 私仓（ubuntu ×1） | 公开池 `testaction003/build-pool` |
 |---|---|---|
 | web 六门 | 每次 push/PR 全量（lint→typecheck→unit→locales→web build→e2e fast） | — |
 | 移动 app | 每次 push/PR（paths `app/**|packages/core/**`）：biome→typecheck→unit | — |
 | 微信 miniapp | 每次 push/PR（paths `miniapp/**|packages/core/**`，`miniapp-ci.yml`）：biome→typecheck→markdown | — |
-| APK + Maestro android + Maestro iOS | **仅 workflow_dispatch 手动**（实测全腿 80-170 分钟，paths 触发=出血口） | 可排程（建制后） |
+| APK + Maestro android（`app-e2e` gates→apk→android） | 无（gitee 侧无 Actions） | **公开仓 `FindDataTechnology/platform` nightly + dispatch**（2026-12-09 起）：cron `17 16 * * *`（00:17 北京）；`android-preflight` 判 `/dev/kvm`，缺则 `::notice::SKIPPED` + `android` 档落 **skipped**（第三态，不冒充绿）；**永不随 push/paths 触发** |
+| iOS 模拟器档（`app-build` ios-simulator） | 无 | **同仓 nightly + dispatch**：cron `47 17 * * *`（01:47 北京，与 android 错开 90 分钟、且在池 `nonweb-daily` 03:30 派发之前）；`ios-preflight` 判 Xcode / `iphonesimulator` SDK / CocoaPods，缺则同上 skipped；该档 `apk` 作业 `if: event != schedule` 明示排除，防夜间重复出一份 APK |
+| Maestro iOS（`app-e2e` ios-nightly） | — | 仍**仅 dispatch**：不再是额度理由（macOS 在公开仓免费），是本 change 未纳入；要纳入就照上面两行的形态加 |
 | 桌面 release 矩阵/Win-smoke/dl-publish | 本仓里只是定义 — 实跑在池仓 | 侧分支 `desktop-release/<ver>`：干净快照（gitleaks 零泄漏硬门）→ `--keep-workflows` 推 → 修剪至 release+win-smoke → tag 触发；dl-publish 走 `hkccr/yizuo/desktop-installers:<ver>` 镜像轨落 cheap3 `/srv/dl/platform/<ver>/` |
 
-**快照纪律（永不入快照名单）**：`.env*`、`cell-data/`、`data/`、`uploads/`、`agents.local.json`、本地凭据；快照=源仓 origin/main 干净 clone 天然只含 tracked 文件；gitleaks 零报才可推；`.github` 修剪律=侧分支只留当次所需 workflow（防误触 mac/win 腿——`app-e2e`/`win-install-smoke` 快照进全 workflow 曾误烧 80-170 分钟）。
+**快照纪律（永不入快照名单）**：`.env*`、`cell-data/`、`data/`、`uploads/`、`agents.local.json`、本地凭据；快照=源仓 origin/main 干净 clone 天然只含 tracked 文件；gitleaks 零报才可推；`.github` 修剪律=侧分支只留当次所需 workflow（防误触 mac/win 腿——`app-e2e`/`win-install-smoke` 快照进全 workflow 曾误烧 80-170 分钟）。（2026-12-09 追加：`app-e2e`/`app-build` 已带 nightly cron，但 GitHub 的 `schedule` 只在**默认分支**生效——推侧分支不会激活它，修剪律照旧。）
 
 **实测分钟（2026-10-27 定案班，池仓私有分钟）**：桌面全套（矩阵 arm64 47+x64 64+exe 19+publish 1+win-smoke 6+dl-publish 2）≈ **139 分钟/次**；app 全腿实测定案（gates 2.3+apk 23.7+Maestro android 5.5）≈ **32 分钟/次**（`40425053536`，比历史 80-170 估值便宜数倍——修剪/init 优化已生效，dispatch-only 裁断不改判）；私仓侧新政下每次 push ≤ web 六门（~15-25）+ 命中 paths 时 app/miniapp 门（~10/~3）。池额度台账=fd-build-channel（24h 缓存）。
 
