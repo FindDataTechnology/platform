@@ -698,8 +698,8 @@ const ALLOWED = [
   },
   {
     label: "internal image registry",
-    paths: [".github/workflows/image-publish.yml"],
-    why: "hkccr.ccs.tencentyun.com / ccr.ccs.tencentyun.com are Tencent Cloud's public registry endpoints, not our internal addresses. This file ships in the snapshot as of 2026-11-19 so the public repo can publish its own images; the registry name is the destination of that publish and cannot be scrubbed without breaking it.",
+    paths: [".github/workflows/image-publish.yml", ".github/workflows/app-build.yml"],
+    why: "hkccr.ccs.tencentyun.com / ccr.ccs.tencentyun.com are Tencent Cloud's public registry endpoints, not our internal addresses. image-publish.yml ships since 2026-11-19 so the public repo can publish its own images; app-build.yml's dl-publish job (slim-and-automate-android-release) ships the per-ABI mobile bundle image to the same registry as the mobile release destination. The registry name is the destination of that publish and cannot be scrubbed without breaking it.",
   },
   {
     label: "internal CI",
