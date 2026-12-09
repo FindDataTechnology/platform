@@ -20,8 +20,16 @@ import { chmod, mkdir, readFile, rm, writeFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import crypto from "node:crypto";
 import http from "node:http";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+// facet-cli-local-host 3.1: `facet chat` runs the kernel session runtime
+// (createSession + turn) in THIS process — the CLI is the host, no platform
+// service in the path. Imported from the vendored tree; the published
+// dependency is declared in package.json (3.4).
+import { createSession } from "../../packages/facet-kernel/src/session.js";
+import { createHarnessRegistry } from "../../packages/facet-kernel/src/harness.js";
+import { createDshAdapterFactory, materializeDshProfile } from "../../packages/facet-kernel/src/dsh.js";
 import { LANE, LANE_LABEL, findCapability, selectLane } from "./mcp-auth-capability.js";
 import { loadBindings, upsertBinding, removeBinding, resolveBinding } from "./key-bindings.mjs";
 import { startWireBridge } from "./wire-bridge.mjs";
@@ -79,6 +87,9 @@ const USAGE = `facet v${VERSION} — 谦面智能体安装器 / 萬星调用者�
   facet connect [--key wgk-…] [--registry <url>] [--clear] [--show] [--no-open]
   facet provider [--base-url <url> --api-key <key> [--model <name>]] [--show] [--clear]
                           # 你自己的模型凭证（BYOK）：落 ~/.facet/provider.json（0600）
+  facet chat [--prompt "..." ] [--harness dsh] [--base-url <url> --api-key <key> --model <name>]
+                          # 在本机跑一轮会话（状态在 ~/.facet/chat）；默认内建 dsh，
+                          # 用 provider 解析出的凭证直连，不触达平台
   facet prefs <agent-slug> [--key sk-…] [--wanxing <url>]
                           [--set-callback <url> <secret>] [--set-reap <minutes>]
                           [--clear callback|reap|all] [--show]
@@ -120,6 +131,15 @@ const USAGE = `facet v${VERSION} — 谦面智能体安装器 / 萬星调用者�
   平台词元键（facet key provision 铸的 sk-）> 无——无时明说「未配置 provider」
   并列三条路径，绝不静默落到平台账。env：FACET_PROVIDER_BASE_URL /
   FACET_PROVIDER_API_KEY / FACET_PROVIDER_MODEL。
+
+  chat 子命令（facet-cli-local-host，本地会话宿主）：调内核会话运行层
+  （createSession + turn）在本机起一轮——会话状态落 ~/.facet/chat（dsh 家目录
+  与工作区；与 provider.json 同级），provider 按上面的解析序注入会话。
+  --prompt 单轮；缺省在 TTY 上进 REPL（/exit 结束）。--harness 默认 dsh（内建，
+  随包就绪，零外部二进制）；外部 harness（claude-code / cursor …）本版不驱动，
+  给出安装指引而不是静默失败。dsh 内建路由走 DeepSeek 的 Anthropic-Messages
+  兼容线：base url 需提供 /v1/messages，key 以 x-api-key 发送。
+  前置：node 版本需满足随包 dsh 的 engines（当前 >=24.9）。
 
   prefs 子命令（萬星调用者偏好，调用键即凭证）：
   <agent-slug>   目录页的 agent 标识（如 packs-xxxx-agent）
@@ -170,7 +190,7 @@ const USAGE = `facet v${VERSION} — 谦面智能体安装器 / 萬星调用者�
 说明：安装即版本快照（不产生订阅）；MCP 需 registry 账号凭据，端点仅打印。`;
 
 function parseArgs(argv) {
-  const out = { command: null, packRef: null, target: "claude-code", project: null, base: DEFAULT_BASE, baseExplicit: false, registry: DEFAULT_REGISTRY, market: DEFAULT_BASE, from: null, packId: null, key: null, wanxing: process.env.FACET_WANXING || "https://wanxing.finddatatech.cloud", setCallback: null, setReap: undefined, clear: null };
+  const out = { command: null, packRef: null, target: "claude-code", harness: "dsh", prompt: null, project: null, base: DEFAULT_BASE, baseExplicit: false, registry: DEFAULT_REGISTRY, market: DEFAULT_BASE, from: null, packId: null, key: null, wanxing: process.env.FACET_WANXING || "https://wanxing.finddatatech.cloud", setCallback: null, setReap: undefined, clear: null };
   const rest = [...argv];
   out.command = rest.shift() ?? null;
   // A bare flag in command position (`facet --version`, `facet -h`) is the
@@ -227,6 +247,19 @@ function parseArgs(argv) {
     else if (a === "--router") out.router = rest.shift();
     else if (a === "--task") out.task = rest.shift();
     else if (a === "--model") out.model = rest.shift();
+    // chat (facet-cli-local-host 3.1). A missing value must throw for the same
+    // reason --repo does: an empty --prompt silently becoming "no prompt" would
+    // start a REPL when the caller asked for one turn.
+    else if (a === "--prompt") {
+      const v = rest.shift();
+      if (v === undefined || v === "" || v.startsWith("--")) throw new Error("--prompt 需要一个值（单轮输入文本）");
+      out.prompt = v;
+    }
+    else if (a === "--harness") {
+      const v = rest.shift();
+      if (v === undefined || v === "" || v.startsWith("--")) throw new Error("--harness 需要一个值（默认 dsh）");
+      out.harness = v;
+    }
     // init flags (facet-init-pack-factory 1.1). A missing value must throw: a
     // `--repo` that silently becomes `undefined` resolves to cwd and scans a
     // different repository than the caller named — a wrong answer that looks
@@ -3043,6 +3076,180 @@ async function providerRun(opts) {
   console.log("之后本地会话用你自己的 baseUrl/key 直连——完全离线，不触达平台。");
 }
 
+// ── chat subcommand (facet-cli-local-host 3.1–3.4) ─────────────────────────
+// The local host: `facet chat --prompt "..."` runs ONE turn in this process
+// through the kernel session runtime (createSession + turn). The provider is
+// the resolved BYOK credential (command/env > provider.json > platform token),
+// injected into the session — the dsh spawn env carries baseUrl/key/model and
+// no platform tier is consulted when a user credential exists (3.2). Session
+// state lives under the user root (~/.facet/chat: dsh home + workspace).
+//
+// Harness policy (3.3, design D1/D2): dsh is BUILT IN — it needs no external
+// binary, so zero discovered harnesses still runs. Discovery only explains
+// what is on the machine; asking for an external harness prints install
+// guidance and refuses to pretend it drove one.
+const CHAT_DEFAULT_HARNESS = "dsh";
+const CHAT_DSH_PROFILE = "facet-chat";
+// The only provider route the kernel's minimal dsh profile registers; it
+// speaks the DeepSeek Anthropic-Messages wire (/v1/messages, x-api-key).
+const CHAT_DSH_ROUTE = "deepseek-official";
+
+export function chatStateRoot(home = HOME()) {
+  return path.join(home, ".facet", "chat");
+}
+
+function versionTuple(value) {
+  return String(value ?? "").replace(/^v/, "").split(".").slice(0, 3).map((n) => Number.parseInt(n, 10) || 0);
+}
+
+function versionAtLeast(current, minimum) {
+  const a = versionTuple(current);
+  const b = versionTuple(minimum);
+  for (let i = 0; i < 3; i += 1) {
+    if (a[i] !== b[i]) return a[i] > b[i];
+  }
+  return true;
+}
+
+function externalHarnessInstallHint(harness) {
+  if (harness === "claude-code") return "npm i -g @anthropic-ai/claude-code（ACP 接线再装 npm i -g @agentclientprotocol/claude-agent-acp）";
+  if (harness === "gemini-cli") return "npm i -g @google/gemini-cli";
+  if (harness === "codex") return "npm i -g @openai/codex";
+  if (harness === "cursor") return "装 Cursor 桌面客户端并从其终端调用 cursor-agent";
+  return `按 ${harness} 官方文档安装它的 CLI`;
+}
+
+async function chatRun(opts) {
+  if (opts.packRef) throw new Error(`chat 不接受位置参数「${opts.packRef}」——用法：facet chat --prompt "..."`);
+  const harness = (String(opts.harness ?? CHAT_DEFAULT_HARNESS).trim().toLowerCase()) || CHAT_DEFAULT_HARNESS;
+  const hits = detectInstalledHarnesses();
+  const hitsLine = hits.length > 0
+    ? `本机发现 ${hits.length} 个 harness：${hits.map((h) => h.target).join("、")}——chat 默认仍用内建 dsh。`
+    : `未发现已装的 harness（扫过 ${Object.values(SKILLS_SUBDIR).map((d) => `~/${d}`).join("、")}）——用内建 dsh 直接跑（它随包就绪，不需要装外部二进制）。`;
+
+  if (harness !== CHAT_DEFAULT_HARNESS) {
+    // 3.3 / D1: an external harness needs its own spawnSpec (e.g. an ACP
+    // binary). This build does not drive one — say exactly what to install
+    // and what still works, instead of failing silently or faking a session.
+    const known = hits.find((h) => h.target === harness);
+    console.log(`chat 的内建 harness 只有 dsh（零外部二进制）；你指定了 --harness ${harness}。`);
+    console.log(known
+      ? `  · ${harness} 已在本机被发现：${known.dir}（技能落点）。`
+      : `  · 本机未发现 ${harness}——先装它：${externalHarnessInstallHint(harness)}`);
+    console.log(`  · 把 pack 的技能装进 ${harness}：facet install <packRef> --target ${harness}`);
+    console.log("  · 用它自己的 CLI 起会话；chat 驱动外部 harness 的 ACP 接线本版未接（design D1：需外部 spawnSpec）。");
+    throw new Error(`未起会话——加 --harness dsh 用内建 harness，或按上面的指引装/用 ${harness}。`);
+  }
+
+  // 3.2 provider resolution — injected into the session below. Null means the
+  // three paths were already printed; never a silent platform account.
+  const resolved = await resolveProvider({ flags: { baseUrl: opts.baseUrl, apiKey: opts.apiKey, model: opts.model } });
+  if (!resolved) throw new Error(providerMissingMessage());
+
+  // Preflight (design risk: dsh SDK has a node floor). Read the floor from the
+  // installed dsh package itself so it cannot drift from a hardcoded copy.
+  const require = createRequire(import.meta.url);
+  let dshPkgFile;
+  try {
+    dshPkgFile = require.resolve("@deepseek-ai/dsh/package.json");
+  } catch (e) {
+    throw new Error(`chat 需要 dsh SDK（@deepseek-ai/dsh、dsh-sdk-client、dsh-sdk-minimal）——没找到：${String(e.message).split("\n")[0]}。全局装 facet 时它们随包安装：npm i -g @finddatatechnology/facet@latest`);
+  }
+  const dshPkg = JSON.parse(readFileSync(dshPkgFile, "utf8"));
+  const minNode = String(dshPkg.engines?.node ?? "").replace(/^[>=^~]+/, "");
+  if (minNode && !versionAtLeast(process.versions.node, minNode)) {
+    throw new Error(`chat 前置不满足：dsh 运行时要求 node ${dshPkg.engines.node}，当前是 ${process.versions.node}——升级 node 后重试。`);
+  }
+  const modulesDir = path.dirname(path.dirname(path.dirname(dshPkgFile)));
+  const dshBin = path.join(modulesDir, "@deepseek-ai", "dsh", "lib", "bin.js");
+  if (!existsSync(dshBin)) throw new Error(`dsh 运行时缺失：${dshBin}（依赖未完整安装，重装 facet 包即可）`);
+
+  // Session state under the user root (3.2): the dsh home (profiles, session
+  // JSONL) and the working directory both sit beside provider.json.
+  const stateRoot = chatStateRoot();
+  const dshHome = path.join(stateRoot, "dsh");
+  const work = path.join(stateRoot, "workspace");
+  await mkdir(dshHome, { recursive: true });
+  await mkdir(work, { recursive: true });
+  const { profile } = materializeDshProfile({ home: dshHome, name: CHAT_DSH_PROFILE, modulesDir });
+
+  console.log("facet chat · 本地会话（内核会话运行层 createSession + turn；harness=dsh 内建）");
+  console.log(`  ${hitsLine}`);
+  console.log(`  provider ${resolved.source}（${resolved.origin}）${resolved.platform ? " —— 平台词元键，非 BYOK" : " —— BYOK，本地直连，不触达平台"}`);
+  console.log(`  ${resolved.baseUrl} · model ${resolved.model} · key ${maskKey(resolved.apiKey)}`);
+  if (resolved.platform) console.log("  注：dsh 内建路由要求 /v1/messages 兼容端点；平台网关不提供时本回合会失败——改用 facet provider 配 BYOK 最稳。");
+  console.log(`  会话状态 ${stateRoot}（dsh 家目录 + 工作区；与 provider.json 同级，全在本机）`);
+
+  const { HarnessClient } = await import("@deepseek-ai/dsh-sdk-client");
+  const { dshClientRuntime } = await import("../../lib/dsh-client-launch.js");
+  const quiet = { warn() {}, error() {}, info() {}, log() {} };
+  // Spawn policy is host-side (design: kernel ships the profile, the host ships
+  // the transport). Same shape the offline acceptance script runs.
+  const clientFactory = ({ args, cwd, env: specEnv }) => {
+    const client = new HarnessClient(
+      {},
+      dshClientRuntime({ command: process.execPath, args: [dshBin, ...args], cwd, env: specEnv, requestTimeoutMs: 90_000, shutdownTimeoutMs: 5_000, initializeTimeoutMs: 60_000 }),
+    );
+    return {
+      start: () => client.start(),
+      initialize: (params) => client.initialize(params),
+      subscribe: () => client.subscribe(),
+      prompt: (sessionId, blocks) => client.prompt(sessionId, blocks),
+      pid: () => client.child?.pid ?? null,
+      stop: async () => { await client.close?.(); },
+    };
+  };
+  const session = createSession({
+    harness: createHarnessRegistry({ adapters: { dsh: createDshAdapterFactory({ clientFactory, log: quiet }) } }),
+    key: "dsh",
+    spawnSpec: {
+      profile,
+      cwd: work,
+      provider: CHAT_DSH_ROUTE,
+      model: resolved.model,
+      // DSH_HOME is the user-root state; the rest of the env is the user's own
+      // shell (the kernel merges DEEPSEEK_BASE_URL/DEEPSEEK_API_KEY in).
+      env: { ...process.env, DSH_HOME: dshHome },
+    },
+    provider: { api: "deepseek", baseUrl: resolved.baseUrl, apiKey: resolved.apiKey, model: resolved.model },
+  });
+  const info = session.info();
+  console.log(`  会话就绪：provider tier=${info.provider.kind}（request=用户凭证直供）api=${info.provider.api} model=${info.provider.model}`);
+
+  try {
+    if (opts.prompt) {
+      const started = Date.now();
+      const result = await session.turn(String(opts.prompt));
+      console.log("");
+      console.log(result.text);
+      console.log("");
+      console.log(`[turn ok · harness dsh · model ${info.provider.model} · stop ${result.stopReason} · ${Date.now() - started}ms]`);
+      return;
+    }
+    if (!process.stdin.isTTY) throw new Error('chat 需要 --prompt "..."（单轮）；当前没有 TTY，不能进 REPL');
+    const rl = (await import("node:readline/promises")).createInterface({ input: process.stdin, output: process.stdout });
+    console.log("进入 REPL（/exit 结束）。");
+    try {
+      for (;;) {
+        let line = "";
+        try {
+          line = (await rl.question("你 › ")).trim();
+        } catch {
+          break; // Ctrl-D
+        }
+        if (!line) continue;
+        if (line === "/exit" || line === "/quit") break;
+        const result = await session.turn(line);
+        console.log(`facet › ${result.text}\n`);
+      }
+    } finally {
+      rl.close();
+    }
+  } finally {
+    await session.stop().catch(() => {});
+  }
+}
+
 // ── init subcommand (facet-init-pack-factory 1.x) ───────────────────────────
 // `facet init` answers one question: what would a drafting crew stand on in
 // this repository? It fetches the REMOTE main and reads the baseline tree —
@@ -3293,6 +3500,7 @@ if (isMain) {
     else if (opts.command === "install") await install(opts);
     else if (opts.command === "connect") await connectRun(opts);
     else if (opts.command === "provider") await providerRun(opts);
+    else if (opts.command === "chat") await chatRun(opts);
     else if (opts.command === "auth") await authRun(opts);
     else if (opts.command === "prefs") await prefs(opts);
     else if (opts.command === "router") await routerRun(opts);
