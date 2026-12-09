@@ -172,3 +172,6 @@ reports/
 
 # ACP adapter session persistence (written into cwd by tests/turns)
 .facet-acp-sessions.json
+
+# facet CLI published bundle (built by prepack, never committed)
+facet/cli/dist/
