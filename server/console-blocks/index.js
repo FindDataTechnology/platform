@@ -24,14 +24,12 @@ import { expandedEdges } from "../fleet-orchestration.js";
 // The SAME acceptance projection the detail page reads — one function, so an
 // assertion's kind is named identically on the market page and on a console.
 import { deriveAcceptance } from "../../lib/team-derivation.js";
-// 潮汐波次台账（wave 泳道读面）。台账自持 DB 连接，只读投影不写。
-import {
-  listWaves,
-  getWaveLedger,
-  listWaveClusters,
-  listWaveClaims,
-  listOpenEscalations,
-} from "../../lib/wave-ledger.js";
+// The ONE wave projection (cluster lanes / reviews / posts / completed /
+// metrics / stale). The console block reuses it instead of keeping a second,
+// narrower shape: `server/workbench/index.js` only imports the same wave
+// ledger this module already imports, so this adds no new module to the
+// import graph (no reorder/env-freeze risk).
+import { buildWaveView } from "../workbench/index.js";
 
 /**
  * The declared contract, or null when the pack declares neither half.
@@ -258,79 +256,72 @@ function buildOrchestration({ fleet, members, now }) {
 }
 
 // Wave (潮汐波次泳道, add-tide-coding-domain 4.5): the latest open wave for this
-// fleet, projected read-only — cluster lanes, lock holder, escalation inbox.
+// fleet, projected read-only. The projection itself is shared with the workbench
+// view (`buildWaveView`): cluster lanes, hold locks, escalation inbox, per-change
+// reviews, live posts, completed lanes, the review distribution and staleness.
+// Keeping one projection is the point — the console block and any other wave
+// reading must never disagree about a wave.
+//
 // Absent when the fleet has never opened a wave: "no wave yet" is a legitimate
-// state and must never render as an empty green dashboard.
-function buildWave({ fleet, now }) {
-  let waveId = null;
-  let ledger = null;
+// state and must never render as an empty green dashboard. An unreadable store
+// is a DIFFERENT state (`declaration_unreadable`) — never collapsed into it.
+function buildWave({ db, fleet, surface, now }) {
+  let view;
   try {
-    const waves = listWaves({ fleetId: fleet.id });
-    for (const wid of waves) {
-      const l = getWaveLedger(wid);
-      if (l && l.status === "open") {
-        waveId = wid;
-        ledger = l;
-        break;
-      }
-    }
+    // `db` lets the projection read the fleet's live posts/turn state; the
+    // wave ledger itself stays behind the single fleet-scoped lookup.
+    view = buildWaveView({ fleetId: fleet.id, now, db });
   } catch {
     // A wave store that cannot be read is not "no wave" — say which it is.
     return absent("declaration_unreadable");
   }
-  if (!waveId || !ledger) return absent("not_declared");
+  if (!view?.wave) return absent("not_declared");
 
-  let clusters = [];
-  let escalations = [];
-  try {
-    const clustersRaw = listWaveClusters(waveId);
-    const claims = listWaveClaims(waveId);
-    clusters = clustersRaw.map((c) => {
-      const active = claims.find((cl) => cl.cluster_id === c.cluster_id && cl.status === "active");
-      return {
-        clusterId: c.cluster_id,
-        changeIds: safeJson(c.change_ids, []),
-        sharedFiles: safeJson(c.shared_files, []),
-        width: c.width,
-        status: c.status,
-        holder: active?.agent ?? null,
-        holderRole: active?.role ?? null,
-      };
-    });
-    const escRaw = listOpenEscalations(waveId);
-    escalations = escRaw.map((e) => ({
-      id: e.id,
-      category: e.category,
-      severity: e.severity,
-      clusterId: e.cluster_id ?? null,
-      onEscalation: e.on_escalation,
-      createdAt: e.created_at,
-    }));
-  } catch {
-    return absent("declaration_unreadable");
-  }
+  // The console wire shape stays flat where it always was (`holder` is the
+  // agent string the console block declares), and gains the full projection:
+  // per-cluster `reviews`, plus `posts` / `completed` / `metrics` / `stale`.
+  const clusters = view.clusters.map((c) => ({
+    clusterId: c.clusterId,
+    changeIds: c.changeIds,
+    sharedFiles: c.sharedFiles,
+    width: c.width,
+    status: c.status,
+    holder: c.holder?.agent ?? null,
+    holderRole: c.holder?.role ?? null,
+    holderBranch: c.holder?.branch ?? null,
+    holderStartedAt: c.holder?.startedAt ?? null,
+    holderRunningMs: c.holder?.runningMs ?? null,
+    reviews: c.reviews,
+  }));
 
-  const blocking = escalations.filter((e) => e.onEscalation === "block-until-human").length;
+  // Share surface: a post's executor (harness) and spend are internal facts —
+  // the same discipline buildTeam applies to a member's model fields.
+  const posts =
+    surface === "share"
+      ? view.posts.map(({ harness, tokens, ...rest }) => rest)
+      : view.posts;
+
   return ready({
-    waveId,
-    fleetId: ledger.fleetId,
-    capacity: ledger.capacity,
-    wipLimit: ledger.wipLimit,
-    status: ledger.status,
-    openEscalations: escalations.length,
-    blockingEscalations: blocking,
+    waveId: view.wave.waveId,
+    fleetId: fleet.id,
+    capacity: view.wave.capacity,
+    wipLimit: view.wave.wipLimit,
+    wipUsed: view.wave.wipUsed,
+    status: view.wave.status,
+    clusterCount: view.wave.clusterCount,
+    mergedCount: view.wave.mergedCount,
+    openEscalations: view.wave.openEscalations,
+    blockingEscalations: view.wave.blockingEscalations,
+    startedAt: view.wave.startedAt,
+    runningMs: view.wave.runningMs,
     clusters,
-    escalations,
+    escalations: view.escalations,
+    posts,
+    completed: view.completed,
+    metrics: view.metrics,
+    stale: view.wave.stale,
     sampledAt: now,
   });
-}
-
-function safeJson(raw, fallback) {
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return fallback;
-  }
 }
 
 export const CONSOLE_BLOCK_BUILDERS = {

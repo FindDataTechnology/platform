@@ -702,6 +702,26 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
     res.json({ fleets: fleets.map((f) => ({ id: f.id, name: f.name, state: f.state, sourcePackVersion: f.sourcePackVersion ?? null, consoleSlug: f.consoleSlug ?? null })) });
   });
 
+  // The owner's fleet for one pack, as a single console handle. Mirrors the
+  // 壹座 `/api/fleets/console-handle` semantics exactly (same query, same
+  // response shape): the shared `fetchConsoleHandle` must work on BOTH hosts,
+  // and 壹座 has no `/by-source` — a shared component may only use lookups the
+  // two hosts both serve (facet-console-block-declaration).
+  // `null` (200) = "no fleet for this pack yet", which the caller reads as
+  // "需先建队" — distinct from an unreachable endpoint (non-2xx).
+  router.get("/console-handle", (req, res) => {
+    const user = resolveUser(req);
+    if (!user) return res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" });
+    const packId = typeof req.query?.packId === "string" ? req.query.packId.trim() : "";
+    if (!packId) return res.status(400).json({ error: "packId is required" });
+    // listFleetsBySourcePack is newest-first (created_at DESC): the latest
+    // fleet is the live one, same "latest wins" rule 壹座 applies.
+    const fleets = db.listFleetsBySourcePack({ ownerEmail: user.email, packId });
+    const fleet = fleets[0] ?? null;
+    if (!fleet) return res.json(null);
+    res.json({ fleetId: fleet.id, state: fleet.state, consoleSlug: fleet.consoleSlug ?? null });
+  });
+
   router.get("/:id", async (req, res) => {
     const user = resolveUser(req);
     if (!user) return res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" });
