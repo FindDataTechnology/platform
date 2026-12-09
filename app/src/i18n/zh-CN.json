@@ -96,6 +96,22 @@
       "all": "全部",
       "chart": "图表",
       "file": "文件"
+    },
+    "count": "共 {{count}} 条",
+    "action": {
+      "open": "回到来源会话",
+      "noSession": "没有来源会话",
+      "sessionGone": "来源会话已不在",
+      "rename": "重命名",
+      "delete": "删除",
+      "deleteConfirm": "删除后无法恢复，确定删除这条资源？",
+      "renameFailed": "重命名失败",
+      "deleteFailed": "删除失败",
+      "emptyTitle": "名称不能为空",
+      "renamed": "已重命名",
+      "deleted": "已删除",
+      "save": "保存",
+      "working": "处理中…"
     }
   },
   "settings": {
@@ -130,7 +146,8 @@
   "common": {
     "loading": "加载中…",
     "retry": "重试",
-    "error": "出错了"
+    "error": "出错了",
+    "cancel": "取消"
   },
   "history": {
     "title": "历史会话",

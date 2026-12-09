@@ -96,6 +96,22 @@
       "all": "All",
       "chart": "Charts",
       "file": "Files"
+    },
+    "count": "{{count}} items",
+    "action": {
+      "open": "Back to source session",
+      "noSession": "No source session",
+      "sessionGone": "Source session is gone",
+      "rename": "Rename",
+      "delete": "Delete",
+      "deleteConfirm": "This cannot be undone. Delete this resource?",
+      "renameFailed": "Rename failed",
+      "deleteFailed": "Delete failed",
+      "emptyTitle": "Name cannot be empty",
+      "renamed": "Renamed",
+      "deleted": "Deleted",
+      "save": "Save",
+      "working": "Working…"
     }
   },
   "settings": {
@@ -130,7 +146,8 @@
   "common": {
     "loading": "Loading…",
     "retry": "Retry",
-    "error": "Something went wrong"
+    "error": "Something went wrong",
+    "cancel": "Cancel"
   },
   "history": {
     "title": "History",
