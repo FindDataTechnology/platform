@@ -1,0 +1,27 @@
+# Tasks
+
+## 1. 方案与文档（本 change 交付）
+
+- [x] 1.1 proposal/design/spec 落正本（命名 `facet-tide`、peer facet、D2 选 A 命令面）。
+- [x] 1.2 **README 草稿**（`drafts/README.facet-tide.md`）：英文主 + 中文副，定位一句话、与 facet/openspec 关系、quickstart、命令面、gate 纪律、License。
+- [x] 1.3 README.zh-CN 草稿。
+- [x] 1.4 `openspec validate opensource-facet-tide --strict` 通过。
+
+## 2. 拆仓前置核查
+
+- [x] 2.1 **facet 可公共安装（已核，2026-12-10）**：`npm view @finddatatechnology/facet` → 0.5.0，registry=官方 npmjs.org。peer 装得上，blocker 解除。原文：——确认 `@finddatatechnology/facet` 能从不依赖私有的源装到（public npm 或公共 registry）。不能则开源 tide 的 peer 装不上，先解决 facet 的分发。如实记录。
+- [ ] 2.2 列全 tide 模块清单与其中「仍直接 import 主仓内部模块」的位置（`server/acp-local-harnesses`、`agent-runner/harness/acp`），逐处定为「改走 facet 命令」或「facet-tide 自带极薄 ACP 适配」。
+- [ ] 2.3 确认 `~/.facet/tide.db`、`FACET_BIN`、`--facet-harness/--model` 的对外契约在拆仓后不变。
+
+## 3. 拆仓与发布（方案批准后执行）
+
+- [ ] 3.1 建 `github.com/FindDataTechnology/facet-tide`（MIT LICENSE、README、package.json `name@finddatatechnology/facet-tide` / `bin:{tide}` / `peerDependencies:{@finddatatechnology/facet}`）。
+- [ ] 3.2 搬 `bin/tide.mjs` + `lib/*`（wave-ledger/turn-claim/tide-dispatch/tide-convergence/tide-task-card/tide-run-backlog），去主仓内部 import（按 2.2）。
+- [ ] 3.3 本地 `npm pack` 装冒烟：干净目录装后 `tide help` / `tide status` 跑（CI 是判官；8GB 不本地 build 全量，装冒烟即可）。
+- [ ] 3.4 `npm publish @finddatatechnology/facet-tide`（首版 v0.1.0）。
+- [ ] 3.5 主仓 `facet tide` 改为「`tide` 在 PATH 上则转发，否则提示装 facet-tide」；删主仓 tide 重复实现或留一版 re-export 兼容。
+
+## 4. 收口
+
+- [ ] 4.1 notes 记录：与 openspec 的地位对齐、peer 依赖的硬前置（facet 公共可装）、拆仓即删重复防漂移。
+- [ ] 4.2 README 在 github 仓可见后，确认首屏一句话 + quickstart 外部可懂（人工过一遍）。
