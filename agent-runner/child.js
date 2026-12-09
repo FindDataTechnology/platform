@@ -164,6 +164,21 @@ export class AgentChild {
     return this.adapter.request(method, params);
   }
 
+  // In-place rebuild (openspec: deferred-mcp-mount-after-ready): the deferred
+  // MCP patch is DELIVERED by replacing the process — the same seam the cell
+  // path's `bridge.restart()` uses when hot-swap is off. Only used right after
+  // a successful start (no turns in flight), so it never interrupts serving.
+  // A harness without the seam refuses loudly instead of pretending.
+  async restart() {
+    if (typeof this.adapter.restart !== "function") {
+      throw Object.assign(
+        new Error(`harness adapter '${this.adapter.name ?? "unknown"}' has no in-place rebuild seam`),
+        { code: -32006, capability: "restart" },
+      );
+    }
+    return this.adapter.restart();
+  }
+
   touch() {
     this.lastActivityAt = Date.now();
   }

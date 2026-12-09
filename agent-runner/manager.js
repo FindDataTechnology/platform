@@ -85,6 +85,7 @@ function tokensOf(usage) {
   return null;
 }
 import { agentKeyFor, materializeAgentHome, materializePackHome, mcpEntry, connectorBindingEntries, packPodEligibility, podKeyFor, applyBillingKey, applyDeploymentSecrets, billingKeyFromHome, workspaceChildEnv } from "./compose.js";
+import { deliverDeferredMcp } from "./mcp-deferred.js";
 import { claimUnit, renewUnit, releaseUnit, CLAIM_HEARTBEAT_MS } from "./shared-workspace-claim.js";
 import { materializeAcpWorkspace, acpMcpServers, acpCredentialEnv, acpSecretsRefusal, inputRequestOwnerOf } from "./compose-acp.js";
 import { MemoryCapture, compactJsonText } from "./memory-capture.js";
@@ -2165,6 +2166,21 @@ export class ChildManager {
       if (this.children.get(key) === child) this.children.delete(key);
       throw e;
     }
+    // Deferred MCP mount (openspec: deferred-mcp-mount-after-ready 1.1): the
+    // first-write set was decided at materialization; THIS is the post-ready
+    // half — a deferredTier full write, delivery (in-place rebuild, or the
+    // hot-swap branch the plan names), then a registry re-read. It runs before
+    // the spawn returns and never fails it: the core set is already serving.
+    if (spec.deferredMcp) {
+      try {
+        await this.#mountDeferredMcp(child, spec.deferredMcp);
+      } catch (e) {
+        // A failed deferred rebuild leaves a dead generation in the map; evict
+        // it so the ladder's retry builds a fresh one (identity-guarded).
+        if (this.children.get(key) === child) this.children.delete(key);
+        throw e;
+      }
+    }
     // Residency hooks (add-agent-residency): the rollover's deferred day roll
     // rides a warm agent's re-warm. Fire-and-forget — never blocks serving.
     this.onSpawnHook?.(key, entry);
@@ -2203,6 +2219,64 @@ export class ChildManager {
       state.ok = false;
       this.log.warn(`[agent-runner] ${key} shared-claim acquire errored: ${e?.message || e}`);
     }
+  }
+
+  // Deferred MCP mount — runner path (openspec: deferred-mcp-mount-after-ready).
+  // The plan was produced by materialization (`spec.deferredMcp`: full entry set
+  // + core/deferred name split + delivery). This method supplies the LIVE child
+  // seams the lifecycle needs:
+  //   rebuild       — `child.restart()` (in-place process replacement; the
+  //                   deferred full patch is on disk, the new process reads it)
+  //   toolRegistry  — the child's own `debug/toolRegistry`, the ONLY roster
+  //                   evidence: "written" ≠ "mounted" (live 2026-12-08).
+  // A failed WRITE or roster shortfall never fails the spawn (the core set is
+  // already serving; the absent servers are named). The ONE exception is a
+  // failed rebuild: the old process is gone, so the child is dead and the
+  // spawn must fail for the ladder to retry.
+  async #mountDeferredMcp(child, plan) {
+    const label = `deferred-mcp ${child.key}`;
+    // The rebuild path replaces the process, which would kill an in-flight
+    // turn. This mount runs inside the spawn, so "busy" here means a racing
+    // caller already got the core generation: leave it serving, skip the
+    // deferred half (the next spawn retries) rather than breaking a turn.
+    if (plan.delivery === "restart" && child.activeTurns > 0) {
+      this.log.warn(`[agent-runner] ${label}: a turn is already running on the core-only generation; deferred mount skipped (non-core stays absent until the next spawn)`);
+      return { ok: false, delivery: null, roster: null, skipped: "child busy" };
+    }
+    let out;
+    try {
+      out = await deliverDeferredMcp({
+        plan,
+        rebuild: () => child.restart(),
+        toolRegistry: (params) => child.request("debug/toolRegistry", params ?? {}),
+        log: this.log,
+        label,
+        // Roster settle window: the child connects its MCP clients serially,
+        // so "written" needs a bounded wait before it can read as "mounted".
+        // Deployment-tunable (tests set 0); absent keeps the library default.
+        ...(this.config.mcpDeferredSettleMs !== undefined ? { settleMs: this.config.mcpDeferredSettleMs } : {}),
+        ...(this.config.mcpDeferredPollMs !== undefined ? { pollMs: this.config.mcpDeferredPollMs } : {}),
+      });
+    } catch (e) {
+      this.log.error(
+        `[agent-runner] ${label}: deferred mount failed; non-core MCP server(s) stay absent: ` +
+        `${plan.deferredNames.join(", ")} — ${e?.message || e}`,
+      );
+      return { ok: false, phase: "write", delivery: null, roster: null, error: String(e?.message || e) };
+    }
+    if (!out.ok && out.phase === "rebuild") {
+      // The live process was replaced and the replacement did not come up:
+      // this child is dead, so fail the spawn (the ladder retries) instead of
+      // handing a corpse to the first turn.
+      throw Object.assign(new Error(`deferred rebuild failed for ${child.key}: ${out.error}`), { code: -32004, cause: out });
+    }
+    if (!out.ok && out.written) {
+      this.log.warn(
+        `[agent-runner] ${label}: the full patch is written and delivered, but the roster is not proven ` +
+        `(${plan.deferredNames.length} deferred server(s)); absent ones are named above and stay unmounted`,
+      );
+    }
+    return out;
   }
 
   // ── ACP composition (add-harness-materializer D1/D2/D4) ────────────────────
