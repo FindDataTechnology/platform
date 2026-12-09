@@ -39,7 +39,7 @@ import { AcpHarnessAdapter } from "../../agent-runner/harness/acp.js";
 import { LANE, LANE_LABEL, findCapability, selectLane } from "./mcp-auth-capability.js";
 import { loadBindings, upsertBinding, removeBinding, resolveBinding } from "./key-bindings.mjs";
 import { resolveHarness, loadHarnessConfig, saveHarnessConfig, knownHarnessNames, harnessConfigPath } from "./harness-config.mjs";
-import { t, tList, getLocale, setLocale } from "./i18n.mjs";
+import { t, setLocale, getLocale } from "./i18n.mjs";
 export { setLocale, getLocale };
 import { startWireBridge } from "./wire-bridge.mjs";
 import { validateListing } from "@finddatatechnology/run-card";
@@ -3471,8 +3471,8 @@ async function verifyHarnessRound(target, key, router, _files) {
     // execute directly (ENOENT with empty output — reads as "model returned
     // nothing"). The probe has no user input, so nothing needs escaping.
     const child = spawn(cmd, args, { env, cwd: work, stdio: ["ignore", "pipe", "pipe"], shell: process.platform === "win32", detached: process.platform !== "win32" });
-    const finish = (code, reason) => { if (done) return; done = true; clearTimeout(t); resolve({ code, out, err, reason }); };
-    const t = setTimeout(() => {
+    const finish = (code, reason) => { if (done) return; done = true; clearTimeout(timer); resolve({ code, out, err, reason }); };
+    const timer = setTimeout(() => {
       try { process.platform === "win32" ? child.kill() : process.kill(-child.pid, "SIGKILL"); } catch { child.kill("SIGKILL"); }
       finish(null, "超时（90s）");
     }, 90_000);
