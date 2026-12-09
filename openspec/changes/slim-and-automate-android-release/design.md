@@ -27,6 +27,8 @@
 
 **备选**：多次 gradle（更慢、产物命名要自己拼）。除非 `splits` 在 RN 0.86 新架构下有已知坑，否则不用。
 
+**落地定案（2026-12-09，实现期；未跑构建，判据是 RN 0.86 源码 + 本仓 e2e 车道的既有用法）**：`splits` 在本仓拿不到「只编译两个正式 ABI」的效果——RN 0.86 的 gradle 插件只在 `splits.abi` 关闭时才把 `reactNativeArchitectures` 写进 `defaultConfig.ndk.abiFilters`（`NdkConfiguratorUtils.kt`：「abiFilters and split ABI are not compatible each other」；该属性也只在这一处被消费）。开了 `splits` 等于把 ABI 选择交回 AGP 的 include 列表，四个 ABI 全编译（e2e 车道 all-ABI 撞磁盘的既有实证）。`abiFilters` 正是本仓 e2e 车道已在跑的那条路（`-PreactNativeArchitectures=x86_64`），故按上面备选落地：每个正式 ABI 跑一次 `./gradlew assembleRelease -PreactNativeArchitectures=<abi>`，产物 `yizuo-<ver>-<abi>.apk`，CI 再从包里反查 `lib/<abi>/` 证明没有混入别的 ABI（不靠「但愿 gradle 参数生效」）。代价是两次 gradle，第二次复用 JS bundle 与缓存，仍比历史 4-ABI 单次构建轻。
+
 ### D2. 清单/资产：`abi` 字段 + 多条 calibre
 
 `app-releases.json` 的每个 release 由「一个版本一条」变为「一个版本 × ABI 多条」，每条带 `abi`；或一条 release 带 `artifacts:[{abi,...}]`。选后者（`artifacts` 数组）以保持「一个版本一条」的语义不破（查新读顶层 `version`）。`pickApkAsset` 扩为「按 ABI 选资产」。
@@ -36,6 +38,8 @@
 tag 构建把按 ABI 的 APK 挂到 GitHub Release 后，触发同步：优先复用桌面已证明的 **hkccr 镜像轨**（把 APK 打进 scratch 镜像 → relay 侧 docker pull → cp 到 `/srv/dl/app/`），因为 CI→cheap3 直连历史上不可达。若镜像轨对本 change 过重，则用受限 deploy key + `rsync` 并在 design 记录该选择。无论哪条，写前对每个 URL 做 200 校验，失败不前移。手工 `mobile-release-sync` 保留。
 
 **备选**：把主机凭据放进公开仓 secrets 直连 ssh。否决——公开仓 secrets 与生产 SSH 面是本项目反复拒绝的模式。
+
+**落地定案（2026-12-09，实现期）**：取镜像轨。`app-build.yml` 的 `dl-publish` 档（仅 `app-v<正式版本>`）把「两个 APK + `entry.json`（体积/sha256 已算好）+ `mobile-dl-apply.mjs`」打成 `hkccr.ccs.tencentyun.com/yizuo/android-apk:<ver>` 与移动 tag `:apply`；下载主机侧 `docker pull` 后跑 `node /bundle/apply.mjs --root /srv/dl`——拷包 → 逐 URL 验 200 → 原子替换清单，校验失败清单不动。CI 侧另跑一次镜像内 `--dry-run` 冒烟，确保「镜像里的应用脚本真能跑」。主机侧那条命令需要在 cheap3 上装一次 timer（一次性运维，**尚未装**）才算全自动；装好前清单仍靠手工 `mobile-release-sync.mjs` 前移（兜底路径共用同一个 entry 构造器，不产生第二种形状）。
 
 ### D4. 版本单一源不变
 

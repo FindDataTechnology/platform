@@ -165,8 +165,12 @@ jobs:
         working-directory: app
         run: npx expo prebuild --platform android --no-install
       # Emulator-only artifact: x86_64 alone (all-ABI compiles the NDK C++
-      # four times and died on disk, run 38130545504). The shippable
-      # universal APK is app-build.yml's business, not this lane's.
+      # four times and died on disk, run 38130545504). This lane is the reason
+      # app-build.yml does per-ABI packages through the SAME knob
+      # (-PreactNativeArchitectures): with `splits { abi { … } }` enabled,
+      # RN 0.86 stops writing ndk.abiFilters, so the build would compile every
+      # ABI again. The shippable packages are app-build.yml's business — x86
+      # must never reach the public manifest.
       - name: Gradle assembleRelease (x86_64 only)
         working-directory: app/android
         env:
