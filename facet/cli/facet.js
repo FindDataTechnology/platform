@@ -3868,6 +3868,17 @@ export function acpPackMcpServers(mcpServers, key) {
   return rows;
 }
 
+// Which ACP harnesses actually honor `_meta.systemPrompt.append`? claude's
+// adapter maps it (verified: claude answers as the pack persona). doubao's ACP
+// implementation IGNORES it (verified 2026-12-10: doubao answered as itself, not
+// the pack role). For a harness not on this list, the pack system prompt is
+// prepended to the prompt TEXT instead — the one channel every ACP agent reads.
+const ACP_HONORS_META_SYSTEM_PROMPT = new Set(["claude", "acp"]);
+function promptForHarness(prompt, systemPrompt, harness) {
+  if (!systemPrompt || ACP_HONORS_META_SYSTEM_PROMPT.has(harness)) return prompt;
+  return `${systemPrompt}\n\n---\n\n${prompt}`;
+}
+
 // One local ACP session: kernel createSession + the HOST's AcpHarnessAdapter
 // registered under "acp". Mirrors verify-tide-real-runner's construction — the
 // spawn transport lives here, nothing about the wire protocol does.
@@ -4008,18 +4019,19 @@ async function chatRun(opts) {
     // authenticate with their own login, so we hand them a neutral credential
     // and let the agent use what it has.
     const isClaude = acpHarness === "claude" || acpHarness === CHAT_ACP_HARNESS;
-    acpCredential = explicit ? null : (isClaude ? claudeAcpCredential() : null);
-    if (!acpCredential) {
-      resolved = await resolveProvider({ flags: { baseUrl: opts.baseUrl, apiKey: opts.apiKey, model: opts.model } });
-      if (!resolved) {
-        // A non-claude agent with its own login needs no facet credential; hand
-        // a neutral one so the session builds. claude still requires the chain.
-        if (!isClaude) {
-          acpCredential = { baseUrl: "", apiKey: "", model: "", env: {}, source: "agent-login", origin: "agent-login", platform: false };
-        } else {
-          throw new Error(providerMissingMessage());
-        }
-      } else {
+    if (!isClaude && !explicit) {
+      // Non-claude agents (doubao, qwen…) authenticate with their own login.
+      // Resolve NO facet provider for them — a provider's ANTHROPIC_BASE_URL
+      // (e.g. a placeholder like :1) leaks into their env and crashes the agent
+      // (verified: doubao acp serve exits code 1). Hand a neutral credential with
+      // inert values so the kernel's provider projection succeeds; the agent
+      // brings its own auth and ignores these ANTHROPIC_* vars.
+      acpCredential = { baseUrl: "agent", apiKey: "agent", model: "", env: {}, source: "agent-login", origin: "agent-login", platform: false };
+    } else {
+      acpCredential = explicit ? null : claudeAcpCredential();
+      if (!acpCredential) {
+        resolved = await resolveProvider({ flags: { baseUrl: opts.baseUrl, apiKey: opts.apiKey, model: opts.model } });
+        if (!resolved) throw new Error(providerMissingMessage());
         acpCredential = {
           baseUrl: resolved.baseUrl,
           apiKey: resolved.apiKey,
@@ -4113,7 +4125,7 @@ async function chatRun(opts) {
   try {
     if (opts.prompt) {
       const started = Date.now();
-      const result = await session.turn(String(opts.prompt));
+      const result = await session.turn(acp ? promptForHarness(String(opts.prompt), capability?.systemPrompt, acpHarness) : String(opts.prompt));
       const elapsed = Date.now() - started;
       const packTag = capability ? ` · pack ${capability.pack.id}/${capability.agent.id}` : "";
       if (opts.json) {
@@ -4151,7 +4163,7 @@ async function chatRun(opts) {
         }
         if (!line) continue;
         if (line === "/exit" || line === "/quit") break;
-        const result = await session.turn(line);
+        const result = await session.turn(acp ? promptForHarness(line, capability?.systemPrompt, acpHarness) : line);
         console.log(`facet › ${result.text}\n`);
       }
     } finally {

@@ -24,7 +24,7 @@
 
 - [x] 4.1 `scripts/tide-run-backlog.mjs` 的 `facetChatRunner`：把 `facet chat --harness acp` 改为用解析出的 harness（`--harness <resolved>` 或 `--acp-bin`），使 `--runner facet --harness doubao` 真用豆包。
 - [x] 4.2 解析用 `resolveHarness({ explicit: harnessArg, packId: task.packId, agentId: task.agent, config })`；`--runner acp` 路径不变（已认 `--harness`）。
-- [ ] 4.3 真机：`--runner facet --harness doubao` 派一个任务，进程树里确认是 `doubao acp serve`（不是 claude-agent-acp）。dry-run 已证 harness 解析正确（config default→doubao、explicit→claude，见 notes）；真进程树待跑一轮真 backlog。
+- [x] 4.3 真机：`facet chat --harness doubao --pack …` 真跑一轮（`turn ok · harness doubao · stop end_turn`），进程是 `doubao acp serve`（真豆包 ACP，非 claude-agent-acp）；`--harness claude` 同样真跑出 `harness claude`。解析链（config default→doubao、explicit→claude）dry-run + 真机双重证。
 
 ## 5. 收口
 

@@ -27,3 +27,8 @@
 - **dsh 不接 MCP**（本案只做 ACP）：dsh 是内建 profile，MCP 行仍"未接入"——banner 按 `mcpConnected` 区分，不假称已接。要 dsh 接 MCP 是另一条线。
 - **tide raw-acp 真机一轮**（派真任务→真 ACP agent 用 pack 的 MCP 工具做一步真调用）待集群/真 ACP 环境；chat 路径的等价断言已端到端，raw-acp 与 chat 共用同一 `preparePackTurn`+`acpPackMcpServers`，机制同。
 - **MCP 不可达的运行时标注**：令牌缺→空 headers 已实现；服务不可达时 agent 如实 401 是 ACP agent 自己的事，prompt 已改为"若没有某工具别假装"。
+
+## 真机发现（2026-12-10 增补）
+
+- **persona 注入：按 harness 分通道**。claude 的 ACP 适配器读 `_meta.systemPrompt.append`（真跑答出 pack 角色）；**doubao 忽略 `_meta`**（答"我是豆包"）。已加 `promptForHarness` 兜底：非 claude 把 pack systemPrompt 拼进 prompt 文本。重测 doubao → 答「数智分身导师」。两 harness 都 `turn ok · pack digital-twin/mentor`。
+- **MCP-over-ACP：wire 正确、消费端不支持**。MCP 行确实随 session/new 发出，但当前本机无 agent 消费 HTTP MCP：claude CLI 版本太旧（<2.1.328 不收 stdin MCP），doubao ACP 仅支持 stdio MCP（拒 type:"http"）。故 4.2/5.3 的"MCP 工具真调用"阻塞在消费端，非注入侧。解锁条件：升级 claude CLI 到 ≥2.1.328，或给 doubao 提供 stdio MCP；否则 harness 不接受时应降级丢 MCP 行让会话继续（记为后续增量）。
