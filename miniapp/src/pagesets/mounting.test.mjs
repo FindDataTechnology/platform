@@ -53,7 +53,7 @@ function declaredPages() {
 
 test("真树：页面集入口三处一致（registry / 落盘 / app.config）", () => {
   const dirs = pageDirs();
-  const problems = checkMounting({
+  const { problems } = checkMounting({
     pagesets: PAGESETS,
     declaredPages: declaredPages(),
     pageDirs: dirs,
@@ -64,8 +64,8 @@ test("真树：页面集入口三处一致（registry / 落盘 / app.config）",
 });
 
 test("红证 1：registry 有页面、目录不存在", () => {
-  const problems = checkMounting({
-    pagesets: [{ key: "supply-chain.se", pages: [{ id: "se-ghost", path: "pages/se/ghost" }] }],
+  const { problems } = checkMounting({
+    pagesets: [{ key: "supply-chain.se", homePath: "pages/se/home", pages: [{ id: "se-ghost", path: "pages/se/ghost" }] }],
     declaredPages: ["pages/se/ghost"],
     pageDirs: [],
     configuredDirs: [],
@@ -75,8 +75,8 @@ test("红证 1：registry 有页面、目录不存在", () => {
 });
 
 test("红证 2：页面落盘但没在 app.config 登记（Taro 找不到）", () => {
-  const problems = checkMounting({
-    pagesets: [{ key: "supply-chain.se", pages: [{ id: "se-x", path: "pages/se/x" }] }],
+  const { problems } = checkMounting({
+    pagesets: [{ key: "supply-chain.se", homePath: "pages/se/home", pages: [{ id: "se-x", path: "pages/se/x" }] }],
     declaredPages: [],
     pageDirs: ["pages/se/x"],
     configuredDirs: ["pages/se/x"],
@@ -86,8 +86,8 @@ test("红证 2：页面落盘但没在 app.config 登记（Taro 找不到）", (
 });
 
 test("红证 3：页面目录存在但没有任何页面集注册（永远进不去）", () => {
-  const problems = checkMounting({
-    pagesets: [{ key: "supply-chain.se", pages: [] }],
+  const { problems } = checkMounting({
+    pagesets: [{ key: "supply-chain.se", homePath: "pages/se/home", pages: [] }],
     declaredPages: [],
     pageDirs: ["pages/se/orphan"],
     configuredDirs: ["pages/se/orphan"],
@@ -97,8 +97,8 @@ test("红证 3：页面目录存在但没有任何页面集注册（永远进不
 });
 
 test("红证 4：缺 index.config.ts", () => {
-  const problems = checkMounting({
-    pagesets: [{ key: "supply-chain.se", pages: [{ id: "se-y", path: "pages/se/y" }] }],
+  const { problems } = checkMounting({
+    pagesets: [{ key: "supply-chain.se", homePath: "pages/se/home", pages: [{ id: "se-y", path: "pages/se/y" }] }],
     declaredPages: ["pages/se/y"],
     pageDirs: ["pages/se/y"],
     configuredDirs: [],
@@ -108,8 +108,8 @@ test("红证 4：缺 index.config.ts", () => {
 });
 
 test("底座页面（chat/login/cron 等）不参与页面集对账——只查四个业务面前缀", () => {
-  const problems = checkMounting({
-    pagesets: [{ key: "supply-chain.ue", pages: [] }],
+  const { problems } = checkMounting({
+    pagesets: [{ key: "supply-chain.ue", homePath: "pages/ue/home", pages: [] }],
     declaredPages: ["pages/chat/index", "pages/login/index"],
     pageDirs: ["pages/chat/index", "pages/login/index"],
     configuredDirs: ["pages/chat/index", "pages/login/index"],
