@@ -4,7 +4,7 @@
 
 ### Requirement: 编制单一真源，manifest 只派生
 
-tide 编制的唯一手写真源 SHALL 是 `fleet-packs/tide/*/template.json`（结构）与 `cast.json`（壳字段）；`manifest.json` MUST 只由 `tooling/cast_fleet_template.py` 派生，MUST NOT 被手写修改作为发布源。
+tide 编制的单一手写真源 SHALL 是 `fleet-packs/tide/*/template.json`（结构）与 `cast.json`（壳字段）；`manifest.json` MUST 只由 `tooling/cast_fleet_template.py` 派生，MUST NOT 被手写修改作为发布源。
 
 #### Scenario: 重铸不回退编制
 
@@ -18,7 +18,7 @@ tide 编制的唯一手写真源 SHALL 是 `fleet-packs/tide/*/template.json`（
 
 ### Requirement: 铸造前置必过拓扑闸
 
-铸造 tide 编制时，前置校验 SHALL 运行 `validateTideTopology`（六岗 / conductor-worker-gate 三运行时预设 / 实施岗 harness=claude-code 且 verified / 0 条 handoff 边 / 编排连通）。任一不满足 MUST fail-loud 拒绝铸造并点名错误码，MUST NOT 以 SKIPPED 冒充通过。
+铸造 tide 编制时，前置校验 SHALL 运行 `validateTideTopology`（六岗 / conductor-worker-gate 三运行时预设 / 实施岗 harness=claude-code 且 verified / 0 条 handoff 边 / 编排连通）。任一不满足 MUST fail-loud 拒绝铸造并点名错误码。命中 tide 编制特征后，若闸因环境（node / paas 不可用）无法运行，MUST 同样拒绝铸造（报「无法验证 tide 编制」），MUST NOT 以 SKIPPED 放行。
 
 #### Scenario: 带 handoff 边的编制被拒
 
@@ -29,6 +29,11 @@ tide 编制的唯一手写真源 SHALL 是 `fleet-packs/tide/*/template.json`（
 
 - **WHEN** 成员表不足六岗、或实施岗未声明 `serving.harness:"claude-code"` 且 verified
 - **THEN** 铸造前置判红并点名缺失项（`TIDE_FLEET_MEMBERS` / `TIDE_HARNESS_NOT_DECLARED` 之一）
+
+#### Scenario: 命中 tide 特征但闸跑不起来 → 拒铸造
+
+- **WHEN** 一个命中六岗特征的编制在缺 node 或 paas 不可用的机器上铸造
+- **THEN** 铸造前置拒绝并报「无法验证 tide 编制」，MUST NOT 当作 SKIPPED 通过
 
 #### Scenario: 非 tide 模板不被误伤
 
