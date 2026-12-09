@@ -1,3 +1,29 @@
+// The mini-program's page registration (openspec:
+// ship-miniprogram-inside-wechat-limit, D1/D2).
+//
+// WeChat caps ONE package at 2 MB. Before this change all 58 pages were
+// registered in the single main package, so the business page sets
+// (ue/se/sp/cp/ops/entry — 48 pages, the bulk of the TSX surface) rode along
+// inside that budget and nothing in CI could see the ceiling at all. The split
+// below is the shippable shape:
+//   • main package: launch + core only — chat, login, bind-guide, share, cron,
+//     resources, command, inbox, zhiyu. These are the pages the first screen
+//     and the drawer need before any business surface is opened.
+//   • one subpackage per business surface, root "pages/<surface>", pages listed
+//     RELATIVE to that root (WeChat subPackage syntax). The route a page keeps
+//     is still "pages/ue/home" — only its package changed.
+// The split MUST stay identical to pagesets/registry.ts (one page set per
+// surface); `scripts/verify-miniapp-zhiyu-pages.mjs` machine-checks that and
+// `miniapp/src/pagesets/mounting.test.mjs` checks the registry ↔ app.config
+// agreement.
+//
+// These are plain subpackages, NOT `independent: true`. WeChat's independent
+// subpackages ("独立分包") cannot reference ANY main-package js / template /
+// wxss / component, and every page-set page imports main-package code
+// (components/PageHeader, pagesets/guard, lib/*). Marking them independent
+// would compile and then fail on the phone with a missing-module page. The
+// delivery requirement is "the subpackage can be fetched and rendered"; plain
+// subpackages deliver that (and are what the 2 MB-per-package gate measures).
 export default defineAppConfig({
   pages: [
     "pages/chat/index",
@@ -9,64 +35,85 @@ export default defineAppConfig({
     "pages/command/index",
     // 待办（openspec: owner-inbox）：与 web / 原生客户端同一聚合端点。
     "pages/inbox/index",
-    // UE 订货台页面集（add-erp-miniapp-pagesets P1；docs/pageset-base-v1.md
-    // §4 静态注册模式：页面随包编译，授权可见性落在入口渲染 + PagesetGate
-    // 路由守卫，永不动态装载。路径 = registry pages/ue/* 一一对应）。
     // 智语房间（openspec: add-zhiyu-mobile-clients 3.1）：两页静态注册，
     // 与 web 同一批端点、同一套游标语义；重交互不在移动端实现，改为一次性链接。
     "pages/zhiyu/list/index",
     "pages/zhiyu/room/index",
-    "pages/ue/home",
-    "pages/ue/product-search",
-    "pages/ue/product-detail",
-    "pages/ue/cart",
-    "pages/ue/order-create",
-    "pages/ue/order-list",
-    "pages/ue/order-detail",
-    "pages/ue/statement-confirm",
-    "pages/ue/invoice-apply",
-    "pages/ue/aftersale-apply",
-    "pages/ue/aftersale-detail",
-    "pages/ue/ai-assistant",
-    // SE 业务员台（P2 3.1-3.6）+ SP 供应商协同（P2 4.1-4.7）与 CP 承运协同
-    // （P3 5.1-5.8）页面集：同一条静态注册纪律（registry pages/<surface>/*
-    // 一一对应，授权与身份闸都在页面内，永不动态装载）。
-    "pages/se/home",
-    "pages/se/customer-list",
-    "pages/se/customer-detail",
-    "pages/se/lead-visit",
-    "pages/se/order-proxy",
-    "pages/se/order-track",
-    "pages/se/aftersale-desk",
-    "pages/se/alert-inbox",
-    "pages/se/alert-handle",
-    "pages/se/invoice-audit",
-    "pages/se/statement-assist",
-    "pages/se/ai-assistant",
-    "pages/ops/home",
-    "pages/ops/recipes",
-    "pages/ops/work-orders",
-    "pages/ops/labor",
-    "pages/ops/members",
-    "pages/entry/home",
-    "pages/entry/records",
-    "pages/entry/batches",
-    "pages/sp/home",
-    "pages/sp/order-accept",
-    "pages/sp/delivery-feedback",
-    "pages/sp/arrival-notice",
-    "pages/sp/reconciliation",
-    "pages/sp/invoice-upload",
-    "pages/sp/payment-view",
-    "pages/sp/ai-assistant",
-    "pages/cp/home",
-    "pages/cp/waybill-accept",
-    "pages/cp/dock-reserve",
-    "pages/cp/pickup-checkin",
-    "pages/cp/pod-report",
-    "pages/cp/track",
-    "pages/cp/reconciliation",
-    "pages/cp/ai-assistant",
+  ],
+  // 业务页集的独立分包（add-erp-miniapp-pagesets 的六套页集；P1 UE、P2 SE+SP、
+  // P3 CP，以及 restaurant.ops / agriculture.entry）。每套一个 root，pages 是
+  // root 下的相对页名；跟 registry.ts 的 pages[] 一一对应（路径 = root + "/" +
+  // 页名），mounting 闸与产物闸都按这条规则对账。分包只能被 navigateTo 拉取，
+  // 页面仍按 D2 命名空间静态注册（永不动态装载）。
+  subPackages: [
+    {
+      root: "pages/ue",
+      pages: [
+        "home",
+        "product-search",
+        "product-detail",
+        "cart",
+        "order-create",
+        "order-list",
+        "order-detail",
+        "statement-confirm",
+        "invoice-apply",
+        "aftersale-apply",
+        "aftersale-detail",
+        "ai-assistant",
+      ],
+    },
+    {
+      root: "pages/se",
+      pages: [
+        "home",
+        "customer-list",
+        "customer-detail",
+        "lead-visit",
+        "order-proxy",
+        "order-track",
+        "aftersale-desk",
+        "alert-inbox",
+        "alert-handle",
+        "invoice-audit",
+        "statement-assist",
+        "ai-assistant",
+      ],
+    },
+    {
+      root: "pages/sp",
+      pages: [
+        "home",
+        "order-accept",
+        "delivery-feedback",
+        "arrival-notice",
+        "reconciliation",
+        "invoice-upload",
+        "payment-view",
+        "ai-assistant",
+      ],
+    },
+    {
+      root: "pages/cp",
+      pages: [
+        "home",
+        "waybill-accept",
+        "dock-reserve",
+        "pickup-checkin",
+        "pod-report",
+        "track",
+        "reconciliation",
+        "ai-assistant",
+      ],
+    },
+    {
+      root: "pages/ops",
+      pages: ["home", "recipes", "work-orders", "labor", "members"],
+    },
+    {
+      root: "pages/entry",
+      pages: ["home", "records", "batches"],
+    },
   ],
   window: {
     backgroundTextStyle: "light",

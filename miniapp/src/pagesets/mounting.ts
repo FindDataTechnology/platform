@@ -23,7 +23,11 @@ export interface PagesetRef {
 export interface MountingInput {
   /** registry.ts 导出的页面集 */
   pagesets: PagesetRef[];
-  /** app.config.ts 的 pages[]（只取以 pages/ 开头的静态登记） */
+  /**
+   * app.config.ts 的静态登记（主包 pages[] + 各 subPackages 的 root 展开成完整路径）。
+   * 分包后页集页只在 subPackages 里出现，解析器必须把 root + "/" + 页名还原成
+   * registry 的完整路径，否则会把 48 个分包页误判成「未登记」。
+   */
   declaredPages: string[];
   /** 落盘页面目录（相对 miniapp/src，形如 pages/se/invoice-audit） */
   pageDirs: string[];
@@ -72,10 +76,10 @@ export function checkMounting(input: MountingInput): string[] {
           `[缺页面配置] ${page.path} 没有 index.config.ts —— 补一个 definePageConfig（导航标题），否则打包时会缺页面元信息`,
         );
       }
-      // 3) app.config：Taro 的静态登记
+      // 3) app.config：Taro 的静态登记（主包 pages[] 或分包 subPackages）
       if (!declared.has(page.path)) {
         problems.push(
-          `[未登记] ${page.path} 不在 app.config.ts 的 pages[] 里 —— Taro 只在静态登记里找页面，漏了等于这条入口永远打不开`,
+          `[未登记] ${page.path} 不在 app.config.ts 的 pages[] / subPackages 里 —— Taro 只在静态登记里找页面，漏了等于这条入口永远打不开`,
         );
       }
     }

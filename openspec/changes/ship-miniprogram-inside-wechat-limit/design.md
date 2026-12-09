@@ -21,19 +21,25 @@
 
 ## Decisions
 
-### D1. 分包划分：按页集 surface 拆 independent 分包
+### D1. 分包划分：按页集 surface 拆分包
 
 `app.config.ts` 增加 `subPackages`，每套页集一个 `root: "pages/ue"`、`root: "pages/se"` …，`pages` 为该 root 下的相对路径。首屏启动链（chat/登录/绑定/分享/定时/资源/命令/待办/智语）留主包。
 
 **先单页试拆再铺开**：先在 `ops`（40K，最小且当前无门户）上验证分包配置 + 体积闸 + 可达性闸三件事成立，再铺 ue/se/sp/cp/entry。降低「Taro 分包配置错让页面进错包」的回归面。
 
+**实现修正（2026-12-09，落地时）**：六个 root 用**普通分包**，没有 `independent: true`。微信的独立分包不能引用主包的任何 js/template/wxss/组件，而每个页集页都 import 主包的 `PageHeader`、`pagesets/guard`、`lib/*`——标独立分包会在真机上报「模块不存在」，直接违背本 change 的「分包可被拉取」scenario。2 MB 是每个包各自的额度，普通分包同样把页集字节移出主包。理由同时写在 `miniapp/src/app.config.ts` 头注释。
+
 ### D2. 体积闸：构建后度量 `dist/`，主包边界=非 subPackages 目录
 
 新脚本 `scripts/verify-miniapp-size.mjs`：跑 `taro build --type weapp`，读 `dist/`，把 subPackages 各 root 目录排除后统计主包文件（限 `.js/.json/.wxml/.wxss` 等包内文件）的压缩后字节（gzip 或微信使用的体积口径；至少用文件字节和并注释口径），超 `2*1024*1024` 判红并列出最大贡献文件。与现有 `verify-miniapp-zhiyu-pages.mjs` 复用构建（避免构建两次：合并成一个构建 → 两个断言，或让体积闸 `--no-build` 复用）。
 
+**实现口径**：红绿线用**原始文件字节和**（比平台压缩口径更保守的上界；这里过了不会被平台拒），gzip 估算只打印、不判红。脚本读构建产物 `dist/app.json` 的 `subPackages` root 定主包边界，不维护第二份手写清单。
+
 ### D3. 可达性闸扩展为全注册页
 
 扩 `verify-miniapp-zhiyu-pages.mjs` 的「doors」逻辑：对 `dist/app.json` 的每个 page（主包 + 各分包），断言存在某 bundle（非该页自身、非纯 route table）含指向它的导航串。`ops`/`entry` 当前不满足——本 change 要**在真实入口补门户**（或移除注册），两者都是合法收口，但补门户优先（它们是已实现的能力）。
+
+**实现修正（2026-12-09，落地时）**：doors 判据落在**源码路由图**，不是产物 bundle 字符串搜查——Taro 把 `pagesets/registry.ts` 提升进共享 chunk，按「某个 bundle 含该路由串」会把注册表本身当成门，六套页集会在**没有任何入口**时全绿（正是本闸要抓的形态）。图里只计入真实导航：字面量/模板 URL 的 `navigateTo/redirectTo/reLaunch/switchTab`、渲染链接的表格字面量（ops home 的 `LINKS`）、页集首页用 `useVisiblePagesets()` 的 `"/" + page.path` 网格、以及**非首页面上基于 `def.homePath` 生成行的业务台门户**（指挥台 `pages/command/index.tsx`；drawer 门户 `pagesets/portal.ts` 落地后同样计入）。`navigateBack({ fail: () => reLaunch(...) })` 在 forward 与字面量表两处都排除：兜底不是入口。产物侧仍逐页查 `dist/app.json` 与 `.js/.json/.wxml`，所以「源码有门、产物缺页」照样红。
 
 ### D4. 上传：`miniprogram-ci` + 上传私钥 secret
 

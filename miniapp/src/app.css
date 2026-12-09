@@ -2826,6 +2826,12 @@ page {
   background: #f3f4f6;
 }
 
+/* 业务台入口（指挥台 → 六套页集首页）：与 .command-list 同一横向留白，
+   放在 summary 端点之外，老 cell 上也能进。 */
+.command-portal {
+  padding: 0 24px;
+}
+
 .command-toolbar {
   display: flex;
   align-items: center;
