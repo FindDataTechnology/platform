@@ -1,0 +1,63 @@
+# Spec Delta
+
+## Purpose
+
+谦面身份化的浏览器执行资源域：按调用方身份与所选 provider，提供 A（判据：给步骤 → 返回 pass/fail + 证据）与 B（租借：给会话句柄 → 调用方自驱动）两种形态，登录态按 owner 复用且跨 owner 严格隔离。它是 tide gate、验证岗、外部控制器的统一浏览器判据/执行面。
+
+## ADDED Requirements
+
+### Requirement: 身份化获取浏览器会话
+
+系统 SHALL 只向已登录身份（`resolveUser` 解析出的 owner）发放浏览器会话，且会话归属于该 owner。未登录/身份缺失 MUST 拒绝（401 语义），MUST NOT 发放匿名会话。
+
+#### Scenario: 未登录被拒
+- **WHEN** 一个没有有效身份令牌的请求尝试获取浏览器会话
+- **THEN** 系统返回未授权，不创建任何浏览器会话
+
+#### Scenario: 登录后获得归属自己的会话
+- **WHEN** 用户 A 以有效身份请求获取会话
+- **THEN** 系统返回一个归属 A 的会话句柄，且该会话的登录态产物只对 A 可见
+
+### Requirement: 两种调用形态（判据 A / 租借 B）
+
+系统 SHALL 支持两种形态：A 判据形态——调用方给出一个步骤序列（导航、断言、交互、截图），系统执行后返回结构化的 `{status: pass|fail|unknown, evidence}`；B 租借形态——系统返回会话的连接句柄（如 CDP 端点/会话标识），由调用方自行驱动。B 形态 MUST NOT 要求系统理解调用方的具体操作；A 形态 MUST NOT 在步骤失败时伪造通过。
+
+#### Scenario: A 形态返回判据与证据
+- **WHEN** 调用方以 A 形态提交"打开 X、断言出现 Y、截图"的步骤
+- **THEN** 系统执行并返回 pass（含截图证据）或 fail（含失败步骤与当时页面证据），或页面不可达时返回 unknown
+
+#### Scenario: B 形态返回可用句柄
+- **WHEN** 调用方以 B 形态请求会话
+- **THEN** 系统返回一个可被标准 CDP 客户端连接的句柄，调用方在其上执行的操作都落在同一会话上下文
+
+### Requirement: provider 可选且按能力如实降级
+
+系统 SHALL 支持按调用方指定或默认策略选择 provider（自托管的无头浏览器 / 桌面真浏览器 / 外部 CDP 端点）。当所选 provider 不可用、或其能力不满足调用方要求（例如要求真人登录态但只有无头 provider）时，系统 SHALL 返回明确不可用及原因，MUST NOT 静默换用另一 provider 冒充成功。
+
+#### Scenario: 指定 provider 不可用如实报错
+- **WHEN** 调用方指定一个此时不可达的 provider
+- **THEN** 系统返回不可用及原因，不回落其它 provider
+
+#### Scenario: 能力不匹配如实暴露
+- **WHEN** 调用方要求"以真人登录态操作"但只有无头 provider 可用
+- **THEN** 系统如实标注该要求当前不可满足，而不是返回一个未登录的会话冒充
+
+### Requirement: 登录态按 owner 复用且严格隔离
+
+系统 SHALL 以 owner 为键持久化浏览器登录态上下文，使其在后续同一 owner 的会话中被复用；任一 owner 的登录态、cookie、本地存储、页面产物 MUST NOT 对另一 owner 可见，MUST NOT 被该 owner 名下的子代理之外的第三方读取。
+
+#### Scenario: 登录态跨会话复用
+- **WHEN** 同一 owner 先完成一次登录，随后发起新的会话
+- **THEN** 新会话复用该 owner 既有登录态，无需重新登录（除非已过期）
+
+#### Scenario: 跨 owner 不可见
+- **WHEN** owner B 获取会话并访问同一站点
+- **THEN** B 呈现未登录态，看不到 A 的登录态或页面产物
+
+### Requirement: 作为 tide gate 可用的判据
+
+浏览器判据 SHALL 能以 A 形态被 tide gate 调用，其结果 `pass` 只有在步骤全部满足时给出、`fail` 在明确不满足时给出、`unknown` 在无法判定（不可达、超时）时给出；gate MUST NOT 把 `unknown` 当作 pass。
+
+#### Scenario: gate 采信浏览器判据
+- **WHEN** 一个任务的验收含"浏览器步骤"判据且 A 形态执行返回 pass
+- **THEN** 该项在 gate 中记为通过；若返回 unknown，则该项不得记为通过，整体 gate 不判 pass
