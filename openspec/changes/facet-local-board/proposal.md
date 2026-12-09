@@ -35,5 +35,5 @@ facet 的定位是**可本地部署、不依赖云端、与外部 harness 解耦
 
 - **代码**：`facet/cli/facet.js`（`board` 子命令：spawn facet 服务 + open 浏览器）；`facet/index.js`（本地身份回落 owner@local；波次派发/单岗派活写面路由，或抽出 `facet/board-dispatch.js`）；`facet/web/src/App.tsx`（本地模式 fleets 免登录可达）；`facet/web/src/FleetsView.tsx`（派发入口 + 任务块）；`scripts/build-facet-cli.mjs`（board bundle 目标 + files 清单）。
 - **数据**：复用 `facet fleets.db`（wave-ledger 同一库）；无新库、无迁移。
-- **依赖**：ACP 子进程依赖本机已装 ACP agent（claude-code-acp / claude-agent-acp）与 provider（BYOK）；缺失时如实报缺。
+- **依赖**：ACP 子进程依赖本机已装 ACP agent（claude-code-acp / claude-agent-acp）与 provider（BYOK）；缺失时如实报缺。前端验收依赖 `facet-browser-capability-domain` 的 Steel 浏览器（broker A 形态 `browser-steps`），不用 ego。
 - **风险**：① npm bundle 扩服务 → 体积与构建复杂度上升（esbuild 已存在，模式可复用）；② 本地免登录身份的边界必须**只限 loopback 绑定**（`HOST=127.0.0.1`），绝不能把 `owner@local` 暴露到非 loopback；③ 派发路由是**写面**，须与既有 facet 舰队的 owner 语义一致（本地单用户即 owner），不得绕过 `canSee` 授权；④ 单岗派活走子进程 ACP，需如实回传 stopReason/失败，不能把"进程起了"当"派成了"。

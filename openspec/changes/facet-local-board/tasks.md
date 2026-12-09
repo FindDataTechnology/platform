@@ -29,7 +29,7 @@
 - [ ] 4.1 `facet/web/src/FleetsView.tsx`：成员卡加「派活」入口（调 `POST /api/fleets/:id/assign`）；舰队头加「开波次」入口（调 `wave/dispatch`，选 change 或给 changes）。四态如实（loading/空/错/结果），复用既有 UI 组件与 i18n key（新增 key 进五语）。
 - [ ] 4.2 任务级面板：读 task_ledger（或经 `/:id/wave/tasks` 读接口），渲染 taskId/change/status/gate 判定/卡点；与 wave 泳道并存互补。数据同一 fleets.db。
 - [ ] 4.3 前端不新造 console 渲染：任务面板复用共享组件风格；wave 块保持既有 ConsoleBody。
-- [ ] 4.4 **ego 真机验收**（D7 教训）：本地 `facet board` 起来后，浏览器真点「派活」和「开波次」，看真实返回与任务卡渲染，截图/断言贴 notes；不许只过 build。
+- [ ] 4.4 **浏览器验收走 Steel（facet browser-domain A 形态），不用 ego**：本地 `facet board` 起来后，写一个 steps 脚本（`goto http://127.0.0.1:<port>/#/fleets` → assertText 舰队名 → click「开波次」→ assertText 任务卡出现），经 `POST /api/browser/run {steps}`（`facet/browser-domain/broker.js`，依赖 `facet-browser-capability-domain` 的 Steel provider 通电）执行，判 pass 并把截图证据贴 notes；`unknown` 不算过。Steel 部署未通电前该步标"待通电"，先以 steps 脚本入库 + broker 单测覆盖，不阻其它任务。
 
 ## 5. npm bundle 扩 board 目标（先 spike）
 
@@ -44,5 +44,5 @@
 - [ ] 6.2 派发闭环：看板「开波次」真派一张 change 到 ACP worker（假 runner 或真 doubao/claude），任务落 `fleets.db`，看板任务面板读到 gate 结论；`tide status` 读到同一任务。
 - [ ] 6.3 单岗派活：看板对某岗位派一句话，ACP 子进程真跑一轮返回 text/stopReason；缺前置时如实报缺。
 - [ ] 6.4 安全边界：非 loopback 绑定下 whoami 不回落 owner@local（单测或手验）。
-- [ ] 6.5 ego 真机：本地看板真点派发 + 任务渲染（§4.4）。
+- [ ] 6.5 浏览器验收（Steel / browser-steps）：§4.4 的 steps 脚本经 broker A 形态判 pass + 截图证据；Steel 未通电时如实标"待通电"，不以 build 通过冒充。
 - [ ] 6.6 `openspec validate facet-local-board --strict` 通过。

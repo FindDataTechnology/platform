@@ -71,7 +71,7 @@ POST /api/fleets/:id/assign          body: { memberId, prompt, agent? }
 - **npm bundle 打服务**体积/兼容：D5 spike 先行，不通就降级并如实声明（不假装 `npx facet board` 随处可用）。
 - **派发长动作阻塞 HTTP**：v1 同步等待可接受（与 CLI 同姿态），但超时长任务会撑住请求；用 tide 的 `turnDeadlineMs` 兜底 + 文档说明，后续 SSE 流式增强。
 - **单岗派活与 tide worker 的重叠**：两者都用 ACP 子进程；单岗是"调一次某人"、tide 是"派一簇任务"，语义不同但底座同——共享 runner 实现，别写两份子进程封装。
-- **前端改动只过 build**：FleetsView 改动必须真机 ego 验（D7 教训：build 通过≠不崩），任务里写 ego 验收。
+- **前端改动只过 build 不算数**：FleetsView 改动必须过真实浏览器验收——走 Steel（`facet/browser-domain` broker 的 A 形态 `run({steps})`，判据是 `browser-steps` 的 pass/fail + 截图证据，`unknown` 不算过），不再用 ego。Steel provider 由 `facet-browser-capability-domain` 提供，其部署通电前该验收步标"待通电"，steps 脚本先入库、broker 单测覆盖，不阻其它任务。
 
 ## 迁移
 
