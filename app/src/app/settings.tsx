@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { View, Text, Pressable, ScrollView, ActivityIndicator, StyleSheet, Alert } from "react-native";
 import Constants from "expo-constants";
+import * as Device from "expo-device";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 import { palette } from "@/components/palette";
@@ -60,12 +61,17 @@ export default function SettingsScreen() {
 
   // Update check (add-mobile-distribution): reads the public manifest and, when
   // a newer release exists, hands the user a link. It never installs anything
-  // and never blocks this screen — a failed check shows a quiet line.
+  // and never blocks this screen — a failed check shows a quiet line. The
+  // manifest lists one artifact per ABI, so the device's own ABIs decide which
+  // package the download button opens (slim-and-automate-android-release 2.3).
   const [update, setUpdate] = useState<UpdateCheck | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const runUpdateCheck = useCallback(async () => {
     setCheckingUpdate(true);
-    const r = await checkForUpdate({ currentVersion: version });
+    const r = await checkForUpdate({
+      currentVersion: version,
+      supportedAbis: Device.supportedCpuArchitectures ?? [],
+    });
     setUpdate(r);
     setCheckingUpdate(false);
   }, [version]);

@@ -33,17 +33,33 @@ EAS Build（`eas.json` 的 `release` profile）：`eas build --profile release -
 
 ### Android 公开分发（不需要任何商店账号）
 
-tag 构建（`.github/workflows/app-build.yml`）把 APK 挂到 GitHub Release；运维机随后跑
+正式产物**按 ABI 分包**，不再出 124.8MB 的 universal 包：tag 构建
+（`.github/workflows/app-build.yml`）对 `arm64-v8a`、`armeabi-v7a` 各跑一次
+`assembleRelease -PreactNativeArchitectures=<abi>`，产物命名
+`yizuo-<版本>-<abi>.apk`，并从包里反查 `lib/<abi>/` 证明没有混入别的 ABI。
+x86/x86_64 只属于 e2e 车道（`.github/workflows/app-e2e.yml` 的模拟器包），不进公开清单。
+
+同一档 tag 构建还会把「两个 APK + 一张算好 sha256/体积的 `entry.json` + 应用脚本」打成
+镜像 `hkccr.ccs.tencentyun.com/yizuo/android-apk:<版本>`（`:apply` 是移动 tag）。下载主机
+拉下来跑一次即可落盘并前移清单：
 
 ```bash
-DL_HOST=cheap3 node scripts/mobile-release-sync.mjs v<版本>
+docker run --rm -v /srv/dl:/srv/dl \
+  hkccr.ccs.tencentyun.com/yizuo/android-apk:<版本> \
+  node /bundle/apply.mjs --root /srv/dl
 ```
 
-它取 APK、算 sha256、rsync 到 `https://platform.finddatatech.cloud/dl/app/<版本>/`，并合并写
-`/dl/app/app-releases.json`（**App 内「检查更新」唯一读取的文件**），最后逐个 URL 做 200 校验。
+它拷包 → 逐个 URL 验 200 → 原子替换 `/srv/dl/app/app-releases.json`（**App 内「检查更新」
+唯一读取的文件**，每项带 `artifacts:[{abi,filename,size,sha256,url}]`）。校验不过就保持
+上一版本，不会把死链写进清单。把同一条命令挂成主机 timer 就是无人值守的发布；重复执行
+是幂等的。
 
-版本号只有一个源：`app/app.json` 的 `expo.version`。改版本后跑 `npm run version:sync`，
-`test/version-sync.test.mjs` 会拦住漏改。
+手工兜底仍在（自动档没跑时由运维机补）：`DL_HOST=cheap3 node scripts/mobile-release-sync.mjs v<版本>`
+——它取 Release 资产、算 sha256、rsync 落盘并合并写同一张清单。
+
+版本号只有一个源：`app/app.json` 的 `expo.version`。tag（`app-v<版本>`）与它不一致时，
+发布档会在开工前直接失败；改版本后跑 `npm run version:sync`，`test/version-sync.test.mjs`
+会拦住漏改。
 
 ### iOS 为什么还没有公开下载
 
