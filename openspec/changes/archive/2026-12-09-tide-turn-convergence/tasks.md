@@ -20,6 +20,6 @@
 
 ## 4. 真机验收
 
-- [ ] 4.1 本地真 ACP（claude-code-acp 或 `doubao acp serve`）复现「只开场白就 end_turn」：派发不再 ok，要么续跑、要么记 `incomplete`（`scripts/verify-tide-convergence.mjs` 输出贴回）。
-- [ ] 4.2 同一真 ACP 的「真完成回合」仍 ok（白名单文件真实落盘 → 首轮 converged）。
+- [x] 4.1 本地真 ACP（claude-code-acp 或 `doubao acp serve`）复现「只开场白就 end_turn」：派发不再 ok，要么续跑、要么记 `incomplete`（`scripts/verify-tide-convergence.mjs` 输出贴回）。
+- [x] 4.2 同一真 ACP 的「真完成回合」仍 ok（白名单文件真实落盘 → 首轮 converged）。
 - [x]4.3 `openspec validate tide-turn-convergence --strict` 通过。
