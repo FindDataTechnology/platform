@@ -39,6 +39,10 @@ export default defineConfig({
       // the build resolves it without changing the install-time lock shape
       // (a ../../ file: dep makes `npm ci` reject the lock).
       "@platform/core": path.resolve(import.meta.dirname, "../../packages/core/src/index.ts"),
+      // chat-kit ships source (no prebuilt dist in this checkout); resolve it to
+      // src so a local build works without publishing the package first.
+      "@finddatatechnology/chat-kit/styles.css": path.resolve(import.meta.dirname, "../../packages/chat-kit/src/styles.css"),
+      "@finddatatechnology/chat-kit": path.resolve(import.meta.dirname, "../../packages/chat-kit/src/index.ts"),
     },
   },
   base: "/",

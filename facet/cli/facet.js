@@ -5676,10 +5676,22 @@ export function boardWebDist({ entry, exists = existsSync } = {}) {
   if (!entry) return null;
   const entryDir = path.dirname(entry);
   const candidates = [
-    path.join(entryDir, "web"), // dist/board/web/ (bundle layout)
-    path.join(entryDir, "..", "web", "dist"), // facet/web/dist (repo layout)
+    path.join(entryDir, "web"), // dist/board/web/ (bundle layout — only dist assets)
+    path.join(entryDir, "..", "web", "dist"), // facet/web/dist (built SPA)
+    path.join(entryDir, "web", "dist"), // facet/web/dist when entry is facet/
   ];
-  for (const c of candidates) if (exists(path.join(c, "index.html"))) return c;
+  // Prefer a real built bundle (its index.html references /assets/*.js). A
+  // source index.html (references /src/main.tsx) is NOT a servable SPA — skip it,
+  // else the board serves the dev shell and the page stays blank.
+  for (const c of candidates) {
+    const index = path.join(c, "index.html");
+    if (!exists(index)) continue;
+    try {
+      const html = readFileSync(index, "utf8");
+      if (/\/src\/main\.tsx/.test(html) && !/\/assets\//.test(html)) continue; // source shell
+    } catch { /* unreadable → treat as candidate */ }
+    return c;
+  }
   return null;
 }
 

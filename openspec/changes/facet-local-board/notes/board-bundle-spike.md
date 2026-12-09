@@ -77,3 +77,10 @@ CI 具备 `web:build` + 能跑 `npm pack` 干净装冒烟时，把 `dist/board/`
 - **本地 Steel 真跑通**：`git clone steel-browser && npm install && npm run dev`（+`CHROME_EXECUTABLE_PATH` 指宿主 Chrome +`ENABLE_COMMANDS_API=true`）→ `/v1/health` ok、建 live session、A 形态 `commands` navigate 到 example.com 成功。**无 Docker、无第二份 chromium**（复用宿主 Chrome）。
 - **broker A 形态修两点真 bug**：① Steel 失败时 `error` 是对象，原 `reason: f.error` 打出 `[object Object]` → 改取 `err.message`；② Steel 的 `wait{text}` 本版本不可靠（example.com 有 "Example Domain" 仍 10s timeout）→ `assertText` 改发 `snapshot` + broker 侧子串匹配。broker 单测 12/12。
 - **6.5 未过的真因**：`facet board` 的 SPA 需要 `facet/web/dist`（构建产物）；未构建时只回 `index.html`+`/src/main.tsx`（Vite dev 形），Steel 打开是空页。本地构建被 8GB 规则禁（禁止 vite build）。故 6.5 需一个带 `facet/web/dist` 的形态（CI/集群镜像/用户本机 build）。API 面全通，只差前端产物。
+
+## 6.5 通过（2026-12-10 主会话，本地 Steel + 本地构建）
+
+用户裁定 facet 为本地用，允许本地构建。`npm --prefix facet/web run build`（补了 chat-kit 源别名）→ `facet/web/dist` 产出。本地 Steel（`npm run dev`+宿主 Chrome）打开 `http://127.0.0.1:3210/#/fleets`，经 facet broker A 形态（`POST /api/browser/run`）跑 5 步：
+`goto → waitFor → assertText 验收队 → assertText "Open a wave" → screenshot` → **status: pass**（page title "My teams · 谦面 Facet"，ran 5）。截图见 `board-6.5-screenshot.png`（真 board：谦面 Facet 顶栏、验收队 fleet 卡、Open a wave 按钮、Tasks/Posts/Edges 面板）。
+
+顺带修真 bug：`boardWebDist` 候选 `facet/web`（源码 index.html 引用 /src/main.tsx）会遮蔽 `facet/web/dist` → 改为检测到 source shell 就跳过、优先真 dist。
