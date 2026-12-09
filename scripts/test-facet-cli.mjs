@@ -91,28 +91,28 @@ test("facet prefs: show defaults, set both dimensions, clear all — against a s
 test("facet prefs: refusals — missing key, bad reap value, bad --clear, facade auth error", async () => {
   const { server, base } = await stubFacade();
   try {
-    let r = await runCli(["prefs", "packs-x-agent", "--wanxing", base]);
+    let r = await runCli(["prefs", "packs-x-agent", "--wanxing", base], { FACET_LANG: "zh-CN" });
     assert.equal(r.code, 1);
     assert.match(r.stderr, /需要调用键/);
 
-    r = await runCli(["prefs", "packs-x-agent", "--key", "sk-test-key", "--wanxing", base, "--set-reap", "0"]);
+    r = await runCli(["prefs", "packs-x-agent", "--key", "sk-test-key", "--wanxing", base, "--set-reap", "0"], { FACET_LANG: "zh-CN" });
     assert.equal(r.code, 1);
     assert.match(r.stderr, /正整数分钟数/);
 
-    r = await runCli(["prefs", "packs-x-agent", "--key", "sk-test-key", "--wanxing", base, "--clear", "everything"]);
+    r = await runCli(["prefs", "packs-x-agent", "--key", "sk-test-key", "--wanxing", base, "--clear", "everything"], { FACET_LANG: "zh-CN" });
     assert.equal(r.code, 1);
     assert.match(r.stderr, /--clear 只接受/);
 
-    r = await runCli(["prefs", "packs-x-agent", "--key", "sk-wrong", "--wanxing", base]);
+    r = await runCli(["prefs", "packs-x-agent", "--key", "sk-wrong", "--wanxing", base], { FACET_LANG: "zh-CN" });
     assert.equal(r.code, 1);
     assert.match(r.stderr, /bad key/);
 
-    r = await runCli(["prefs", "--key", "sk-test-key", "--wanxing", base]);
+    r = await runCli(["prefs", "--key", "sk-test-key", "--wanxing", base], { FACET_LANG: "zh-CN" });
     assert.equal(r.code, 1);
     assert.match(r.stderr, /缺少 agent slug/);
 
     // --set-callback with one value refuses at parse time.
-    r = await runCli(["prefs", "packs-x-agent", "--key", "sk-test-key", "--wanxing", base, "--set-callback", "https://cb.example/hook"]);
+    r = await runCli(["prefs", "packs-x-agent", "--key", "sk-test-key", "--wanxing", base, "--set-callback", "https://cb.example/hook"], { FACET_LANG: "zh-CN" });
     assert.equal(r.code, 1);
     assert.match(r.stderr, /需要两个值/);
   } finally {

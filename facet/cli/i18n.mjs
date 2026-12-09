@@ -38,9 +38,13 @@ function loadCatalog(locale) {
   if (catalogs.has(locale)) return catalogs.get(locale);
   let doc = {};
   for (const root of LOCALES_ROOT_CANDIDATES) {
-    const file = path.join(root, locale, "cli.json");
-    if (!existsSync(file)) continue;
-    try { doc = JSON.parse(readFileSync(file, "utf8")); } catch { doc = {}; }
+    const dir = path.join(root, locale);
+    const cliFile = path.join(dir, "cli.json");
+    const msgFile = path.join(dir, "msg.json");
+    const exists = existsSync(cliFile) || existsSync(msgFile);
+    if (!exists) continue;
+    try { if (existsSync(cliFile)) Object.assign(doc, JSON.parse(readFileSync(cliFile, "utf8"))); } catch { /* ignore */ }
+    try { if (existsSync(msgFile)) Object.assign(doc, JSON.parse(readFileSync(msgFile, "utf8"))); } catch { /* ignore */ }
     break;
   }
   catalogs.set(locale, doc);
@@ -82,4 +86,24 @@ export function t(key, params = null, fallback = undefined) {
 /** Translate a value that is itself a list of keys (details/examples/usageLines). */
 export function tList(keys) {
   return Array.isArray(keys) ? keys.map((k) => t(k)) : [];
+}
+
+/**
+ * Translate a runtime message whose identity is its Chinese SOURCE text. Used
+ * for errors/banners where carving a named key per call site is impractical:
+ * the source string itself is the key (a stable slug), the en catalog maps it
+ * to English, and anything untranslated renders the source unchanged. `{name}`
+ * placeholders in the English value interpolate from `params`.
+ */
+export function tmsg(source, params = null) {
+  if (typeof source !== "string") return source;
+  const locale = getLocale();
+  // zh-CN is the SOURCE language (the literals ARE Chinese) → return as-is.
+  let s = locale === "zh-CN" ? source : loadCatalog(locale)[source];
+  if (s === undefined) s = loadCatalog("en")[source];
+  if (s === undefined) s = source;
+  if (params && typeof s === "string") {
+    s = s.replace(/\{(\w+)\}/g, (m, k) => (params[k] !== undefined ? String(params[k]) : m));
+  }
+  return s;
 }

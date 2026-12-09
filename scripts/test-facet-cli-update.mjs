@@ -60,7 +60,7 @@ async function facet(args, { expectFail = false, home = newHome() } = {}) {
   // applied-ledger (lib/applied-ledger.js reads process.env.HOME, not FACET_HOME)
   // must both see an empty dir; leaving HOME as the runner's real home let the CLI
   // discover that machine's ~/.claude + ~/.zcode and refuse the target as ambiguous.
-  const env = { ...process.env, FACET_HOME: home, HOME: home, USERPROFILE: home };
+  const env = { ...process.env, FACET_HOME: home, HOME: home, USERPROFILE: home, FACET_LANG: "zh-CN" };
   try {
     const { stdout } = await run(process.execPath, [CLI, ...args], { env });
     return { code: 0, stdout, home };
@@ -190,7 +190,7 @@ test("install ends with credential guidance naming the two key domains separatel
   market.state.packs["pk-cred"] = { detail: packV("pk-cred", 1) };
   const home = newHome();
   // Neutralize any inherited LLM key + drop any stored tool key, so both read missing.
-  const env = { ...process.env, FACET_HOME: home, HOME: home, USERPROFILE: home };
+  const env = { ...process.env, FACET_HOME: home, HOME: home, USERPROFILE: home, FACET_LANG: "zh-CN" };
   for (const k of ["FACET_LLM_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "LLM_API_KEY"]) delete env[k];
   const { stdout } = await new Promise((resolve, reject) => {
     run(process.execPath, [CLI, "install", "pk-cred", "--target", "claude-code", "--base", market.base], { env })

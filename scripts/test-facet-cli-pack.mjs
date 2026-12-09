@@ -43,7 +43,7 @@ const PROVIDER_ENV_KEYS = [
 
 function sandbox() {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "facet-pack-cli-"));
-  const env = { ...process.env, HOME: home, FACET_HOME: home, NO_PROXY: "127.0.0.1,localhost", no_proxy: "127.0.0.1,localhost" };
+  const env = { ...process.env, HOME: home, FACET_HOME: home, FACET_LANG: "zh-CN", NO_PROXY: "127.0.0.1,localhost", no_proxy: "127.0.0.1,localhost" };
   for (const key of PROVIDER_ENV_KEYS) delete env[key];
   return { home, env };
 }
