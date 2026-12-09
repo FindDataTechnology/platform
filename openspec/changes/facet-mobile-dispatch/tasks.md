@@ -20,16 +20,17 @@
 - [ ] 3.2 拍板走既有 `answerDecision`（approve/reject/reopen/amend）。
 - [ ] 3.3 计数断言 = web 角标（route=owner 的 open），非全量。
 
-## 4. Push（新）
+## 4. 推送（自建，不引外部推送云）
 
-- [ ] 4.1 设备 push token 登记：`expo-notifications` 拿 token → 存设备记录（0600，不落日志）。
-- [ ] 4.2 触发点：run 结束、产生待批未决项时经 Expo Push 推送。
-- [ ] 4.3 推不动降级：客户端可轮询收件面；推送失败不阻塞、不丢结果。
+- [ ] 4.1 在线即时：run 结束 / 产生待批时，经手机与谦面**已有的长连接（SSE/WS）**推事件到手机（复用 stream/inbox 通道，不新建推送基础设施）。
+- [ ] 4.2 离线降级：App 不在线/被杀 → 下次打开轮询收件面 `GET /api/facet/mobile/inbox`；不假装已推送。
+- [ ] 4.3 iOS 系统级推送（可选，账号到位后）：走 APNs（不经 FCM），device token 存设备记录（0600）；未配置时如实标注未启用。
+- [ ] 4.4 明确否决并在代码/文档注明：不接 Expo Push / FCM / ntfy / 聚合服务（中国均断档或需第三方资质）。
 
 ## 5. 信任边界与安全
 
 - [ ] 5.1 不放宽 `facet/identity.js` 的 forwarded-identity 纪律；dispatch/inbox/stream 全部走 `resolveUser`。
-- [ ] 5.2 push token 与设备记录敏感处理（0600、不进日志）。
+- [ ] 5.2 设备记录敏感处理（0600、不进日志）；(将来) APNs device token 同。
 
 ## 6. 验证链
 

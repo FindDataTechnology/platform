@@ -13,7 +13,7 @@
 - **谦面 dispatch 面**：新增 `POST /api/facet/mobile/dispatch`（复用既有 `resolveUser` + app token）——输入「目标 pack / 团队 + 任务参数」，经 run-bridge `castFromTemplate`（幂等 by owner+pack）建/取舰队、`start` 开跑；返回 `fleetId` 与可订阅的 stream 地址。**手机不直连 cell**，只调谦面。
 - **回执 stream**：把 run-bridge 的 `openStream`（AG-UI SSE）以手机可消费的形态暴露（一次性流地址或 WS 转发），手机据此渲染执行实况；断线可重连、可回补（沿用 run domain 的 seq）。
 - **待批回流**：`answerDecision` 已存在；补一条「未决项列出 + 拍板」的手机入口，复用 inbox 的 owner-only 口径。
-- **push 通道（新）**：任务完成、需要拍板时，经 push 供应商（Expo Push 或 FCM/APNs，design 定）推到手机；推送 token 随设备在谦面登记（复用 device 记录）。push 不可达时降级为轮询，不阻塞。
+- **推送（自建，不引外部推送云）**：任务完成、需要拍板时，经手机与谦面**已有的长连接（SSE/WS）**即时送达在线手机；离线/进程被杀时诚实降级为"下次打开轮询收件面"。**不接 Expo Push / FCM / ntfy / 聚合服务**（中国大陆这些要么被墙、要么需第三方资质）。iOS 系统级后台推送走 APNs（账号到权威前提），未启用时如实标注。
 - **诚实边界**：手机派活只在 pack 已安装、fleet 可铸时可用；否则如实报 `not-deployed`/`pack_missing`，不假装已跑。
 
 ## Capabilities
@@ -29,7 +29,7 @@
 ## Impact
 
 - 谦面服务端：新增 `facet/mobile-dispatch-routes.js`（或并入 `fleets-routes.js` 的 dispatch 子集），复用 `run-bridge-client.js` 与 `pairing.js` 身份。
-- 新增 push 集成（登记 token、发送）；新依赖取决于供应商选择（design 定）。
+- 推送复用手机↔谦面已有的长连接（SSE/WS）+ 轮询收件面，**零新外部依赖**；(可选) iOS APNs 的 device token 存设备记录。
 - 手机侧：`split-mobile-chat-and-work-modes` 的工作模式客户端接到这些端点。
 - 无新数据库表（复用 fleet/decision 既有表 + 设备记录上的 push token 字段）。
 - 不触碰壹座 cell 的 WS 广播（桌面/web 不变）。

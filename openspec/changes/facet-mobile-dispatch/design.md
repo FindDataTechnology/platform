@@ -34,15 +34,23 @@
 
 `openStream` 已是按 seq 的 SSE。手机端点 `GET /api/facet/mobile/stream?fleetId=…` 用 `resolveUser` 身份鉴权后**代理**该 SSE（不当代理也行——直接把 run domain 的 stream URL 和人签发给手机，但要求手机能到 run domain；自托管多半能，hosted 未必）。首版选**服务端代理 SS**（手机只认谦面），断线重连带 `Last-Event-ID`/seq 回补。
 
-### D3. Push：Expo Push（首选）或 FCM/APNs
+### D3. Push：自建（谦面长连接 + 轮询兜底），不引任何外部推送云
 
-App 是 Expo → **Expo Push Service** 是零额外原生集成的最短路径（`expo-notifications` 拿 token → `POST /v1/push/send`）。token 存进设备记录（`bindings.json` 扩一层或独立 `push-tokens.json`，0600）。触发点：run 结束 → `setState`/事件回调里查 fleet 状态→推；待批 → `answerDecision` 未决项产生时推。推不动 → 客户端轮询收件面（`GET /api/facet/mobile/inbox`，复用 owner-only 计数）。
+**决策**：不引入 Expo Push / FCM / ntfy / 任何第三方推送。原因链：
+- Expo Push 经 FCM，**FCM 在中国大陆被墙** → 不可用。
+- ntfy（36k★ 自托管标准）的订阅通道是 SSE/WS（可用），但**后台即时推送仍走 Firebase Admin SDK/FCM** → 在中国同样断档，且对"已自带中继+长连接的谦面"是重复建设。
+- 国内"杀进程也能推"只有**厂商通道（华为/小米/OPPO/vivo）+ 聚合服务（个推/极光）**能做到——那要第三方资质/费用、内容过第三方，与你的自托管立场冲突。
 
-**备选**：FCM/APNs 直连（要原生配置 + 证书）；Expo Push 在自托管里可配置，首版更省。design 允许后续换成自建 push server（对齐 Happy 的 happy-push-server 思路，但不必现在造）。
+**v1 推送 = 复用手机与谦面已有的长连接**：
+- App 在线（前台，或后台但进程/长连存活）：谦面在 run 结束 / 产生待批时，经**已有 SSE/WS** 推事件到手机。零外部依赖、不受墙、内容不出中继。
+- App 被系统杀 / 离线：**诚实降级为"下次打开轮询收件面"**（`GET /api/facet/mobile/inbox`，owner-only 计数），MUST NOT 假装已推送。安卓可用前台服务/自启保活缓解（可选，iOS 不可）。
+- **iOS**：系统级后台推送只能用 **APNs（国内可达，不经 FCM）**，需 Apple Developer 账号——与本项目 iOS 分发的同一门槛。列为"账号到位后开启"，v1 不假装已通。
+
+**备选（明确否决）**：ntfy 作为通用出口——可作将来"给 webhook/第三方也推"的可选扩展，**不进 v1 硬依赖**。聚合推送（个推/极光）——产品成熟、愿意接第三方时再评估。
 
 ### D4. 身份与设备：复用 pairing，不新建
 
-手机 dispatch 用 pairing 拿到的 app token（`withAppBearer` 已认 `kind="app"`）。设备记录已有；push token 作为设备记录的一个字段。不发新身份系统。
+手机 dispatch 用 pairing 拿到的 app token（`withAppBearer` 已认 `kind="app"`）。设备记录已有；**不再单独存外部 push token**（推送走长连接），但若将来上 APNs，其 device token 作为设备记录字段（0600）。不发新身份系统。
 
 ### D5. 口径与诚实边界
 
@@ -52,6 +60,7 @@ App 是 Expo → **Expo Push Service** 是零额外原生集成的最短路径�
 
 - **RPC 路由的四个坑（Happy 实锤）**：TTL 静默过期、重连竞态、in-flight 超时、流增长。本设计**不引入 Redis 房间**（我们用 run domain 的 fleetId 直接寻址，无 socket 房间注册），但**断线回补**与**in-flight**仍要处理：SSE 代理要能感知上游断开并快速失败（不是等满超时）；回补用 seq。在 tasks 里钉"in-flight 超时快速失败"的负例。
 - **SSE 代理的连接数**：每手机一个长连到谦面。谦面已是控制面（run-bridge 已在），量级可控；若多机多会话，后续可上 Redis adapter（Happy 同款）——但 v1 单副本足够。
-- **Push 供应商锁定**：Expo Push 依赖 Expo 云；若要全自托管，换自建 push server（后续）。v1 接受 Expo Push，因 App 本就是 Expo。
-- **信任边界（转发身份）**：`resolveUser` 已有"forwarded identity 无 token 即忽略"（`facet/identity.js`），本 change 不得放宽；push token 属敏感，0600。
+- **推送的"杀进程"边界（中国现实）**：v1 用长连接推，只在 App 进程/长连存活时即时到达；系统杀掉进程后无免厂商通道的即时推送（ntfy/FCM 都靠被墙的 FCM）。这是硬事实，诚实降级为轮询收件面，不假装。iOS 想拿系统级后台推送必须 APNs + Apple 账号。
+- **不引入外部推送云**：Expo Push / FCM 在中国不可用、ntfy 后台仍靠 FCM、聚合服务要第三方资质——全部否决，杜绝"配了以为能推其实断"的假绿。
+- **信任边界（转发身份）**：`resolveUser` 已有"forwarded identity 无 token 即忽略"（`facet/identity.js`），本 change 不得放宽；设备记录/（将来）APNs token 属敏感，0600。
 - **依赖顺序**：本 change 依赖 `split-mobile-chat-and-work-modes`（手机侧）；且待批口径依赖 `align-owner-decision-badge-caliber` 修好。tasks 标注。

@@ -27,7 +27,7 @@ App Store/Google Play 真实在架（4.9/5.0 分）的"手机控电脑 AI coding
 | RPC 房间 | 谦面 run-bridge 已点对点（owner,pack→fleetId） | **取教训**（快速失败/回补），不建房间 |
 | session-protocol | 壹座已有 dsh→WS 事件词 | **不新建** |
 | E2E | 自托管中继=自有机器 | **v1 不做**（留 opaque） |
-| push server | 谦面零 push | **必建**（Expo Push 首选） |
+| push server | 谦面零 push；但 FCM/Expo/ntfy 在中国断档 | **自建**：复用手机↔谦面既有长连接推（在线即时）+ 轮询兜底；iOS APNs（账号门槛）；不引 FCM/Expo/ntfy |
 | QR 配对+公钥 | `facet/pairing.js` 逐字复用 device-pairing | **已现成** |
 
 ## 落脚架构
@@ -38,7 +38,7 @@ App Store/Google Play 真实在架（4.9/5.0 分）的"手机控电脑 AI coding
                               ├ POST /api/facet/mobile/dispatch  (app token 身份)
                               ├ run-bridge → 壹座 cell/fleet      (cast/start/decision 全已存在)
                               ├ GET  /api/facet/mobile/stream    (代理 AG-UI SSE，seq 回补)
-                              └ Expo Push → 手机                  (★ 唯一从零)
+                              └ 长连接推送 → 手机                (在线即时；离线轮询兜底)
 桌面/web 浏览器 ——WS——> 壹座 cell（现状广播，不动）
 ```
 
@@ -51,6 +51,6 @@ Happy 从零造了整个中继 + daemon + E2E + push。我们的中继（谦面�
 ## 未覆盖 / 后续
 
 - E2E 加密：hosted 多租户时再加（信任边界：中继非自有机器时）。
-- 自建 push server（Happy 的 happy-push-server 思路）：想要全自托管不走 Expo 云时。
+- 中国可用性：Expo Push/FCM 在大陆被墙；ntfy 后台推送仍靠 FCM（断档）；自建长连接是大陆正解（在线即时），杀进程后台推送需厂商通道（第三方资质），不在开源自托管范围内。iOS 用 APNs（国内可达，需 Apple 账号）。
 - machine daemon：若要"多台电脑各自跑会话、手机统一调度"，再评估是否引入机器级作用域。
 - Happy 的 `happy-wire`/Rust server 未读；`session-protocol-claude` 的 sidechain/subagent 映射只作为 dsh 事件上行的参考（我们已有 dsh 事件，不重建）。
