@@ -182,7 +182,7 @@ async function runAcp({ env, removed }) {
           NO_PROXY: "127.0.0.1,localhost",
         },
       },
-      provider: { api: "anthropic", baseUrl: stub.url, apiKey: "sk-byok-offline", model: "claude-stub" },
+      provider: { api: "anthropic", baseUrl: stub.url, apiKey: "dummy-byok-key", model: "claude-stub" },
     });
 
     const info = session.info();
@@ -262,7 +262,7 @@ async function runDsh({ env, removed }) {
         model: "deepseek-flash",
         env: { ...env, DSH_HOME: home, HOME: userHome },
       },
-      provider: { api: "deepseek", baseUrl: stub.url, apiKey: "sk-byok-offline", model: "deepseek-flash" },
+      provider: { api: "deepseek", baseUrl: stub.url, apiKey: "dummy-byok-key", model: "deepseek-flash" },
     });
 
     const info = session.info();
