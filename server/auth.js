@@ -168,6 +168,9 @@ const isLogtoPublicRequest = (req) => {
 export const AUTH_EXEMPT_SERVICE = [
   { method: "GET", re: /^\/api\/fleet-bridge\/stream$/ },
   { method: "GET", re: /^\/api\/fleet-bridge\/run$/ },
+  // Owner-only pending decisions for the mobile inbox (facet-mobile-dispatch):
+  // READ-ONLY, token + named owner, same gate as /run and /stream.
+  { method: "GET", re: /^\/api\/fleet-bridge\/inbox$/ },
   { method: "POST", re: /^\/api\/fleets\/[^/]+\/decisions\/[^/]+\/(approve|reject|reopen|amend)$/ },
   { method: "POST", re: /^\/api\/fleets\/[^/]+\/start$/ },
   { method: "PATCH", re: /^\/api\/fleets\/[^/]+$/ },

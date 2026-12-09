@@ -43,6 +43,7 @@ import { registerWorkbenchRoute } from "./workbench-routes.js";
 import { configureWaveLedgerDb } from "../lib/wave-ledger.js";
 import { createFleetDatabase } from "./fleets-db.js";
 import { registerFleetRoutes } from "./fleets-routes.js";
+import { registerMobileDispatchRoutes } from "./mobile-dispatch-routes.js";
 import { registerSolutionRoutes } from "./solution-routes.js";
 import { createRunBridgeClient } from "./run-bridge-client.js";
 import { machineSurfaceGuard } from "./machine-paths.js";
@@ -209,6 +210,10 @@ registerSameNamePublishGate(app, { registry, resolveUser });
 // turn or starts an executor. Mounted BEFORE registerPackRoutes so the more
 // specific `/api/fleets/*` paths match first.
 const fleetDb = createFleetDatabase({ file: FLEET_DB_FILE });
+// One run-domain client for the whole process: the organization readout and
+// the mobile dispatch plane hold the SAME credential + owner discipline, so a
+// second instance would only be a second place for them to drift.
+const runClient = createRunBridgeClient();
 registerFleetRoutes(app, {
   resolveUser,
   dataRoot: DATA_ROOT,
@@ -218,8 +223,13 @@ registerFleetRoutes(app, {
   // Read-only run-domain client: pulls run blocks for a linked fleet. Unset
   // env leaves it a no-op (status "unconfigured"), so the console degrades
   // honestly to organization-only — the facet stays readable with 壹座 down.
-  runClient: createRunBridgeClient(),
+  runClient,
 });
+
+// Mobile work mode (openspec: facet-mobile-dispatch): the phone's dispatch,
+// AG-UI stream proxy, owner-only inbox and answer lane. Same app-token identity
+// as the rest of the facet; no cell is ever reachable from the phone directly.
+registerMobileDispatchRoutes(app, { resolveUser, fleetDb, runClient, registry, adminGroups });
 
 // Workbench read face (fleet-work-visibility): one aggregation over wave
 // reviews, escalations and run bookkeeping. Read-only by spec — it writes no

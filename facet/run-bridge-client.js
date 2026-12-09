@@ -221,6 +221,23 @@ export function createRunBridgeClient({
     }
   }
 
+  // Owner-only inbox (facet-mobile-dispatch 3.1/3.3): the run domain's
+  // owner-routed OPEN decisions, with the count it derives from the very same
+  // `countOwnerOpenDecisions` the web badge reads. One service read; the facet
+  // never re-derives this from the console overlay, whose decisions block
+  // carries every route (owner + deputy) and would inflate the badge.
+  async function ownerInbox({ ownerEmail } = {}) {
+    if (!configured) return { status: "unconfigured" };
+    if (!ownerEmail) return { status: "unconfigured" };
+    const r = await req(`/api/fleet-bridge/inbox?owner=${enc(ownerEmail)}`);
+    if (r.httpStatus === 401) return { status: "unreachable", code: "unauthorized" };
+    if (!r.ok) return { status: "unreachable", code: `http_${r.httpStatus}` };
+    if (!r.body || !Number.isFinite(r.body.count) || !Array.isArray(r.body.items)) {
+      return { status: "unreachable", code: "bad_payload" };
+    }
+    return { status: "ok", count: r.body.count, items: r.body.items, sampledAt: r.body.sampledAt ?? null };
+  }
+
   async function deleteFleet({ ownerEmail, packId } = {}) {
     if (!configured) return { status: "unconfigured" };
     if (!ownerEmail || !packId) return { status: "no_run_domain_fleet" };
@@ -289,6 +306,7 @@ export function createRunBridgeClient({
     setState,
     streamUrl,
     openStream,
+    ownerInbox,
     deleteFleet,
     applyOrchestration,
     castFromTemplate,
