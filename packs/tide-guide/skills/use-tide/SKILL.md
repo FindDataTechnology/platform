@@ -7,6 +7,8 @@ description: 驱动 tide（潮汐）波次任务台账——把一个 OpenSpec c
 
 tide 是一本任务台账 + 派发器：把一个 OpenSpec change 变成一张卡，交给一个 ACP worker（豆包 / claude / qwen…）真跑，跑完过一道**确定性 gate**（file-whitelist / ci / acceptance / openspec），只认 `pass` 才可合并。你不用开 dashboard——下面命令在任何 harness 里都能用。
 
+tide **建在 facet 之上**（同一份 `~/.facet/tide.db` 台账、用 `facet chat` 跑回合）：`tide …` 和 `facet tide …` 是同一个入口，后者随 facet 一起装、无需单独配置。
+
 ## 0. 一次派发长这样
 
 ```bash

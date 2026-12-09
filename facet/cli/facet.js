@@ -186,7 +186,11 @@ const GLOBAL_NOTES = `
   自动出新版本（--new 强制新包；--pack-id 手工指定官方 id）。
   creators 门/清单校验/工具声明门/限流 全在官方侧判定，本 CLI 只搬运。
 
-说明：安装即版本快照（不产生订阅）；MCP 需 registry 账号凭据，端点仅打印。`;
+说明：安装即版本快照（不产生订阅）；MCP 需 registry 账号凭据，端点仅打印。
+
+  tide 子命令：facet tide <status|list|show|events|dispatch|ask> …
+  ——把 facet 当执行底座的编码方案（同一份 fleets.db 台账、facet chat 跑回合）。
+  独立的 tide 命令等价于 facet tide；两者都指向同一入口。`;
 
 export const COMMANDS = [
   {
@@ -6067,7 +6071,18 @@ const isMain =
   realOrSelf(fileURLToPath(import.meta.url)) === realOrSelf(path.resolve(process.argv[1]));
 if (isMain) {
   try {
-    const opts = parseArgs(process.argv.slice(2));
+    // `facet tide <args…>` forwards to the tide CLI (a coding solution built ON
+    // facet: same ledger, facet chat for turns). Intercepted BEFORE parseArgs so
+    // tide's own flags/flags aren't eaten by facet's parser. `tide` stays its own
+    // bin too; this is the "as part of facet" entry, so users need neither a
+    // hardcoded wrapper nor a separate install.
+    const rawArgs = process.argv.slice(2);
+    if (rawArgs[0] === "tide") {
+      const { main: tideMain } = await import("../../scripts/tide.mjs");
+      const code = await tideMain(rawArgs.slice(1));
+      process.exit(code || 0);
+    }
+    const opts = parseArgs(rawArgs);
     if (opts.command === "help" || opts.command === null) {
       // Per-command help (`facet install --help`) selects ONE entry; unknown
       // names are a usage error that points back at the catalog.

@@ -11,7 +11,10 @@ description: 在任意 AI harness 里使用谦面（facet）。装市场功能�
 
 ```bash
 facet --version            # 有输出就绪；没有 → npm i -g @finddatatechnology/facet
+facet doctor               # 环境体检：逐项 ✓/✗ + 给下一步命令（从零到跑起来先跑它）
 ```
+
+`facet doctor` 只读检查 node/harness/provider/wgk-·sk- 两把键/已装 pack/tide 台账，缺什么、下一步敲什么，一目了然。有缺就 exit 1。
 
 ## 1. 装一个市场功能集（pack）
 
@@ -68,6 +71,17 @@ facet dashboard [--port <n>] [--no-open] [--data <dir>]   # 主名；别名 face
 ## 6. MCP 工具面
 
 `facet connect` 成功后，本会话里就有 `mcp__facet__*`（或 registry 暴露）的工具——按工具描述调用即可，不必自己拼 HTTP。
+
+## 7. tide（基于 facet 的编码方案）
+
+tide 把 OpenSpec change 派给 ACP worker 真跑、过 gate——**它建在 facet 之上**：同一份 `~/.facet/tide.db` 台账、用 `facet chat` 跑回合。两种入口等价：
+
+```bash
+tide <status|list|show|events|dispatch|ask> …     # 独立命令
+facet tide <status|list|show|events|dispatch|ask> …   # 同一个（随 facet 来，无需另装）
+```
+
+详见 `use-tide` 技能。
 
 ## 何时不该用
 
