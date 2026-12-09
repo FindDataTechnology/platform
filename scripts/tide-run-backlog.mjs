@@ -238,21 +238,6 @@ const runnerKind = arg("runner", "facet");
 let adapter = null;
 let runner;
 
-// Pack context for the raw-ACP runner (tide-acp-pack-context): resolve the
-// pack, materialize its skills into the run workspace, and produce the ACP
-// spawn fields (persona systemPrompt + MCP rows). Reuses facet chat's own
-// preparePackTurn + acpPackMcpServers so there is one materialize/build path.
-async function resolvePackContext({ packRef, agentId, cwd }) {
-  const facet = await import("../facet/cli/facet.js");
-  const work = cwd || runCwd;
-  const capability = await facet.preparePackTurn({ packRef, agentId, work });
-  const stored = await facet.loadCredentials();
-  const acpMcpServers = facet.acpPackMcpServers(capability.mcpServers, stored?.key ?? null);
-  const ctx = {};
-  if (capability.systemPrompt) ctx.acpSystemPrompt = capability.systemPrompt;
-  if (acpMcpServers.length > 0) ctx.acpMcpServers = acpMcpServers;
-  return ctx;
-}
 function facetChatRunner() {
   return {
     name: "facet-chat",
@@ -280,29 +265,22 @@ function facetChatRunner() {
     },
   };
 }
-if (runnerKind === "facet") {
+// A bound pack needs facet's own `chat --pack` to materialize persona/skills/MCP
+// into the turn — so --pack always routes through the facet runner (the supported
+// path), regardless of --runner. Raw-acp stays the packless A/B path. This keeps
+// tide free of any import of facet's internals (facet ships as a bundled CLI, not
+// a library; tide talks to it as a peer command).
+if (runnerKind === "facet" || packRef) {
   runner = facetChatRunner();
 } else {
   const spec = localAcpSpawnSpec(resolvedHarnessName, { cwd: runCwd });
-  // Pack context for the raw-ACP path (tide-acp-pack-context): when a pack is
-  // bound, resolve its persona + MCP and ride them on the spawnSpec so
-  // session/new carries _meta.systemPrompt.append + mcpServers. Reuse the same
-  // resolve/build the serving plane uses (agent-runner/compose-acp.js); no pack
-  // → the spec is untouched (today's bare spawn).
-  let packCtx = {};
-  if (packRef) {
-    packCtx = await resolvePackContext({ packRef, agentId, cwd: runCwd });
-  }
   adapter = new AcpHarnessAdapter({
     key: `tide-backlog-${harness}`,
-    spawnSpec: { command: spec.command, args: spec.args, cwd: runCwd, env: spec.env, ...packCtx },
+    spawnSpec: { command: spec.command, args: spec.args, cwd: runCwd, env: spec.env },
     log: { warn: () => {}, info: () => {}, debug: () => {} },
   });
   await adapter.start();
   runner = new AcpTaskRunner({ adapter, log: { warn() {} } });
-  if (Object.keys(packCtx).length > 0) {
-    console.log(`[tide-run-backlog] pack 上下文已注入 ACP spawn：${packRef}${agentId ? ` / ${agentId}` : ""}（systemPrompt${packCtx.acpMcpServers ? ` + ${packCtx.acpMcpServers.length} 个 MCP` : ""}）`);
-  }
 }
 
 try {
