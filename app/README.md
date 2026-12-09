@@ -40,12 +40,12 @@ EAS Build（`eas.json` 的 `release` profile）：`eas build --profile release -
 x86/x86_64 只属于 e2e 车道（`.github/workflows/app-e2e.yml` 的模拟器包），不进公开清单。
 
 同一档 tag 构建还会把「两个 APK + 一张算好 sha256/体积的 `entry.json` + 应用脚本」打成
-镜像 `hkccr.ccs.tencentyun.com/yizuo/android-apk:<版本>`（`:apply` 是移动 tag）。下载主机
+镜像 `<image-registry>/yizuo/android-apk:<版本>`（`:apply` 是移动 tag）。下载主机
 拉下来跑一次即可落盘并前移清单：
 
 ```bash
 docker run --rm -v /srv/dl:/srv/dl \
-  hkccr.ccs.tencentyun.com/yizuo/android-apk:<版本> \
+  <image-registry>/yizuo/android-apk:<版本> \
   node /bundle/apply.mjs --root /srv/dl
 ```
 
