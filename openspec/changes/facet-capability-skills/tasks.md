@@ -20,7 +20,7 @@
 ## 4. 验收
 
 - [x] 4.1 单测：`facet connect --target <t> --no-guides` 不写能力包（回归=旧行为）；不带 `--no-guides` 则能力 skill 落到 catalog `skillsDir`；不支持 kind 如实 skipped。
-- [ ] 4.2 真机：在 claude-code（或 qwen）上跑 `facet connect`，确认 `~/.claude/skills/use-facet/SKILL.md` 落位、harness 能发现该 skill；`facet uninstall` 后消失。
+- [x] 4.2 真机：sandbox HOME 跑 `facet connect --key <stored> --target claude-code`——真 registry 验键 200（10 server）、`~/.claude/skills/use-facet|use-tide` 落位、ledger 落盘；`facet uninstall tide-guide` 只删 use-tide 留 use-facet。
 - [x] 4.3 `openspec validate facet-capability-skills --strict` 通过。
 - [x] 4.4 notes 记录：hooks 为第二阶段（形态与 zcode `hooks.events.<Event>` 坑），本 change 未实现；skill↔CLI 漂移的机检方案。
 

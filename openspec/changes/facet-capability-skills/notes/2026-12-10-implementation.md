@@ -25,7 +25,7 @@
 
 ## 诚实边界（未做 / 未在本机）
 
-- **4.2 真机 connect 端到端**：需真 registry 验键（会走 deviceFlow/浏览器）。已用 `installFirstPartyGuides` 直调证明落位+卸载；`connectRun` 把它接在验键之后，机械上同路径。完整 `facet connect` 真机一轮待有 registry 的环境。
+- **4.2 真机 connect 端到端 —— 已跑**：sandbox HOME 里 `facet connect --key <stored> --target claude-code` 打**真 registry**（`mcp.finddatatech.cloud`）验键 200、返回 10 个 server；两个能力指南落 `~/.claude/skills/use-facet|use-tide`；ledger 落盘；`facet uninstall tide-guide` 只删 use-tide 留 use-facet。（用 sandbox HOME 避免污染真实 `~/.claude`。）
 - **local build**：本机无 esbuild（8GB 规则不本地 build），`dist/guides/` 落位由模拟验证 + build 脚本已加拷贝步骤；真构建交 CI。
 - **hooks 推迟（4.4 第二节 / 第二阶段）**：v1 不写 hook。第二阶段形态：新增 module kind `hooks`，按 catalog 每 harness hook 落点写命令型条目；**per-harness schema 必须逐家核实**——yongyi 实测 zcode 须 `hooks.events.<Event>`，写 `hooks.<Event>` 会静默禁用全部 hook（含别的工具装的）。hooks 执行代码=安全面，独立带门 change。
 - **skill↔CLI 漂移机检（5.1）**：guide 里写死了命令名；建议后续加一条 CI 机检"guide 引用的 `facet`/`tide` 子命令仍在 `--help`/COMMANDS 表里"，防命令改了 guide 不跟。本 change 未加（留作增量）。
