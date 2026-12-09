@@ -12,7 +12,7 @@
 // a judge criterion stays `unknown` because the gate lane supplies no judge
 // (tide-gate.js header: machine checks, never an LLM judgement).
 
-import { evaluateAcceptance } from "./task-flow.js";
+import { evaluateAcceptance } from "../facet/acceptance/acceptance.js";
 
 /**
  * Build the `probes.acceptance` hook for one task run.

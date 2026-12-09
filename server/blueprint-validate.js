@@ -283,60 +283,11 @@ export function memberClosureFindings(content) {
 
 // ── Manifest 组装与全链校验 ────────────────────────────────────────────────
 
-export const MACHINE_ASSERTION_KINDS = ["post-materialized", "first-round-fired", "report-landed", "escalate-bounded"];
-// llm-judged（add-blueprint-llm-assertions）：自由文本 rubric 交 judge 车道三态判定
-// （pass/fail/insufficient-evidence），判绿还须 owner 签报告——双钥匙，见 design D1。
-export const TRIAL_ASSERTION_KINDS = [...MACHINE_ASSERTION_KINDS, "llm-judged"];
-
-// 成本闸（design D6）：超限如实拒，不静默截断。
-export const JUDGE_ASSERTION_CAP = Number(process.env.BLUEPRINT_JUDGE_MAX || 8);
-
-// 断言条目形状：{ id, kind, target?, expect? }。target = 岗位 title（缺省=全岗）。
-export function normalizeAcceptance(acceptance) {
-  const list = Array.isArray(acceptance) ? acceptance : [];
-  const assertions = [];
-  const errors = [];
-  list.forEach((item, i) => {
-    if (!item || typeof item !== "object" || Array.isArray(item)) {
-      errors.push({ error: `acceptance[${i}] must be an object of { id, kind, target?, expect? }`, entry: `acceptance[${i}]`, code: "acceptance_entry_invalid" });
-      return;
-    }
-    const id = typeof item.id === "string" && item.id.trim() ? item.id : `a${i + 1}`;
-    const kind = item.kind;
-    if (!TRIAL_ASSERTION_KINDS.includes(kind)) {
-      errors.push({ error: `acceptance[${i}] '${id}' declares unsupported assertion kind '${kind ?? "(none)"}' (supported: ${TRIAL_ASSERTION_KINDS.join(", ")})`, entry: `acceptance[${i}].kind`, code: "acceptance_kind_unsupported" });
-    }
-    if (item.target !== undefined && typeof item.target !== "string") {
-      errors.push({ error: `acceptance[${i}] '${id}' target must be a post title when present`, entry: `acceptance[${i}].target`, code: "acceptance_target_invalid" });
-    }
-    if (kind === "escalate-bounded" && item.expect !== undefined && !Number.isFinite(item.expect)) {
-      errors.push({ error: `acceptance[${i}] '${id}' expect must be a number for escalate-bounded`, entry: `acceptance[${i}].expect`, code: "acceptance_expect_invalid" });
-    }
-    // llm-judged：rubric 是判据原文，必须非空——空判据等于没判据。
-    let rubric = null;
-    if (kind === "llm-judged") {
-      if (typeof item.rubric !== "string" || !item.rubric.trim()) {
-        errors.push({
-          error: `acceptance[${i}] '${id}' llm-judged needs a non-empty rubric (the acceptance text the judge reads)`,
-          entry: `acceptance[${i}].rubric`,
-          code: "acceptance_rubric_required",
-        });
-      } else {
-        rubric = item.rubric.trim();
-      }
-    }
-    assertions.push({ id, kind, target: item.target ?? null, expect: item.expect ?? null, ...(rubric ? { rubric } : {}) });
-  });
-  const judged = assertions.filter((a) => a.kind === "llm-judged");
-  if (judged.length > JUDGE_ASSERTION_CAP) {
-    errors.push({
-      error: `this blueprint declares ${judged.length} llm-judged assertions, over the cap of ${JUDGE_ASSERTION_CAP} (each one is a model call) — merge or drop some`,
-      entry: "acceptance",
-      code: "acceptance_judge_cap",
-    });
-  }
-  return { assertions, errors };
-}
+// Acceptance vocabulary + normalizer now live in facet (facet/acceptance) — the
+// single source of truth that tide (built on facet) also imports. Re-exported so
+// blueprint-side importers keep working.
+import { MACHINE_ASSERTION_KINDS, TRIAL_ASSERTION_KINDS, JUDGE_ASSERTION_CAP, normalizeAcceptance } from "../facet/acceptance/acceptance.js";
+export { MACHINE_ASSERTION_KINDS, TRIAL_ASSERTION_KINDS, JUDGE_ASSERTION_CAP, normalizeAcceptance };
 
 // 铸造时喂给既有校验器的 manifest：名字取场景中文主名（类型由「集群模板」
 // 专辑位/徽章承载，名字不背类型——产品命名决议）；category 钉 "fleet"

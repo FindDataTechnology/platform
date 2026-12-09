@@ -10,8 +10,8 @@
 ## 2. 拆仓前置核查
 
 - [x] 2.1 **facet 可公共安装（已核，2026-12-10）**：`npm view @finddatatechnology/facet` → 0.5.0，registry=官方 npmjs.org。peer 装得上，blocker 解除。原文：——确认 `@finddatatechnology/facet` 能从不依赖私有的源装到（public npm 或公共 registry）。不能则开源 tide 的 peer 装不上，先解决 facet 的分发。如实记录。
-- [ ] 2.2 列全 tide 模块清单与其中「仍直接 import 主仓内部模块」的位置（`server/acp-local-harnesses`、`agent-runner/harness/acp`），逐处定为「改走 facet 命令」或「facet-tide 自带极薄 ACP 适配」。
-- [ ] 2.3 确认 `~/.facet/tide.db`、`FACET_BIN`、`--facet-harness/--model` 的对外契约在拆仓后不变。
+- [x] 2.2 （已完成）判据能力上移 facet/acceptance/acceptance.js；tide 侧 run-card-bridge、tide-acceptance-probe 改 import facet；task-flow/blueprint-validate 改 re-export。闭包 113→51，零私有泄漏。原文：与其中「仍直接 import 主仓内部模块」的位置（`server/acp-local-harnesses`、`agent-runner/harness/acp`），逐处定为「改走 facet 命令」或「facet-tide 自带极薄 ACP 适配」。
+- [x] 2.3 （已完成）闸本体未改，契约不变。原文：、`FACET_BIN`、`--facet-harness/--model` 的对外契约在拆仓后不变。
 
 ## 3. 拆仓与发布（方案批准后执行）
 

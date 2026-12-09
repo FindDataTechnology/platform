@@ -16,11 +16,8 @@
 //      scattered equality checks missed it and every miss was a silent
 //      degradation (fleets-db.js:24 records the incident).
 
-import fs from "node:fs";
-import path from "node:path";
 import { SUPPORTED_TARGET_TYPES } from "../task-engine.js";
 import { isPersonaBackedTargetKind } from "./routes/fleets-db.js";
-import { normalizeAcceptance, TRIAL_ASSERTION_KINDS, JUDGE_ASSERTION_CAP } from "./blueprint-validate.js";
 
 // Station target kinds = the engine's target kinds, verbatim. Exported so the
 // write face and the tests read the same set the engine will accept.
@@ -58,81 +55,12 @@ export const CARD_ASSERTION_PARAMS = Object.freeze({
   "llm-judged": ["rubric"],
 });
 
-export const CARD_ASSERTION_KINDS = Object.freeze([
-  ...TRIAL_ASSERTION_KINDS,
-  "artifact-exists",
-  "command-succeeds",
-  "output-contains",
-  // Portable run cards read real files and a real exit code. These two kinds
-  // are the only vocabulary extension; evaluation still lives in this file.
-  "file-contains",
-  "exit-code",
-  // A browser step sequence judged through the browser capability domain's A
-  // form. steps is a NON-EMPTY array; the verdict is pass|fail|unknown and a
-  // page-unreachable / provider-down answer is unknown, never a fake pass.
-  "browser-steps",
-]);
+// Acceptance vocabulary + evaluator moved to facet (facet/acceptance): tide is
+// built on facet and must not depend on the platform task-engine graph. Imported
+// for local use here and re-exported so platform-side importers keep working.
+import { CARD_ASSERTION_KINDS, normalizeCardAcceptance, evaluateAcceptance } from "../facet/acceptance/acceptance.js";
+export { CARD_ASSERTION_KINDS, normalizeCardAcceptance, evaluateAcceptance };
 
-// The normalizer rejects anything outside TRIAL_ASSERTION_KINDS, so card-only
-// kinds are validated here and then merged with the shared normalizer's output.
-// Both tiers are checked against the same per-kind cap.
-export function normalizeCardAcceptance(acceptance) {
-  const errors = [];
-  const list = Array.isArray(acceptance) ? acceptance : [];
-  const extension = [];
-  const shared = [];
-  list.forEach((item, i) => {
-    const kind = item?.kind;
-    if (!CARD_ASSERTION_KINDS.includes(kind)) {
-      errors.push({ error: `acceptance[${i}] declares unsupported assertion kind '${kind ?? "(none)"}' (supported: ${CARD_ASSERTION_KINDS.join(", ")})` });
-      return;
-    }
-    if (TRIAL_ASSERTION_KINDS.includes(kind)) shared.push(item);
-    else extension.push(item);
-  });
-  // The shared tier keeps its own validation (rubric non-empty, judge cap).
-  const normalizedShared = normalizeAcceptance(shared);
-  errors.push(...(normalizedShared.errors ?? []));
-  const asserted = (normalizedShared.assertions ?? []).map((a) => ({ ...a }));
-  for (const item of extension) {
-    const id = typeof item.id === "string" && item.id.trim() ? item.id : `a${asserted.length + 1}`;
-    if (item.target !== undefined && typeof item.target !== "string") {
-      errors.push({ error: `acceptance '${id}' target must be a string when present` });
-    }
-    // Each card kind has its own required field. A command may have no named
-    // target on a portable card (the harness invocation IS the command), an
-    // output check needs the needle, and the file kinds need both a path and
-    // the value to look for. Requiring the wrong field rejects correct
-    // declarations — which is what the first version of this helper did.
-    if (item.kind === "output-contains" && (typeof item.expect !== "string" || !item.expect.trim())) {
-      errors.push({ error: `acceptance '${id}' (output-contains) needs an expect string` });
-    }
-    if (item.kind === "file-contains" && (typeof item.target !== "string" || !item.target.trim())) {
-      errors.push({ error: `acceptance '${id}' (file-contains) needs a target path` });
-    }
-    if (item.kind === "file-contains" && (typeof item.expect !== "string" || !item.expect.trim())) {
-      errors.push({ error: `acceptance '${id}' (file-contains) needs an expect string` });
-    }
-    if (item.kind === "artifact-exists" && (typeof item.target !== "string" || !item.target.trim())) {
-      errors.push({ error: `acceptance '${id}' (artifact-exists) needs a target path` });
-    }
-    if (item.kind === "exit-code" && !Number.isFinite(Number(item.expect))) {
-      errors.push({ error: `acceptance '${id}' (exit-code) needs a numeric expect` });
-    }
-    if (item.kind === "browser-steps" && (!Array.isArray(item.steps) || item.steps.length === 0)) {
-      errors.push({ error: `acceptance '${id}' (browser-steps) needs a non-empty steps array` });
-    }
-    // browser-steps carries its own payload (steps + optional provider); the
-    // judge reads them, so they ride on the assertion rather than in target/expect.
-    const extra = item.kind === "browser-steps" ? { steps: item.steps ?? null, provider: item.provider ?? null } : {};
-    asserted.push({ id, kind: item.kind, target: item.target ?? null, expect: item.expect ?? null, ...extra });
-  }
-  const judged = asserted.filter((a) => a.kind === "llm-judged");
-  if (judged.length > JUDGE_ASSERTION_CAP) {
-    errors.push({ error: `this flow station declares ${judged.length} llm-judged assertions, over the cap of ${JUDGE_ASSERTION_CAP} (each one is a model call) — merge or drop some` });
-  }
-  return { assertions: asserted, errors };
-}
 
 // A station id is a slug — it is addressed by humans in URLs and by the flow
 // layer in dependency keys, so whitespace and path separators are refused
@@ -391,125 +319,3 @@ export function evidenceFromExecution({ history = [], artifacts = [], facts = {}
  * `judge` is injected: (rubric, evidence) -> boolean. Absent judge = a judge
  * assertion is "unevaluated", which fails closed: an unrun check is not a pass.
  */
-export function evaluateAcceptance(acceptance, evidence, { judge = null } = {}) {
-  const declared = Array.isArray(acceptance) ? acceptance : [];
-  if (declared.length === 0) {
-    return { outcome: "no-criteria", machine: [], judged: [], failed: [], unknown: [] };
-  }
-
-  const machine = [];
-  const judged = [];
-  const failed = [];
-  const unknown = [];
-
-  for (const a of declared) {
-    const id = a?.id ?? "(unnamed)";
-    if (a?.kind === "llm-judged") {
-      if (typeof judge !== "function") {
-        const item = { id, kind: "llm-judged", outcome: "unknown", reason: "no judge supplied" };
-        judged.push(item);
-        unknown.push(item);
-        continue;
-      }
-      const passed = judge(a.rubric, evidence) === true;
-      const item = { id, kind: "llm-judged", outcome: passed ? "pass" : "fail" };
-      judged.push(item);
-      if (!passed) failed.push(item);
-      continue;
-    }
-    // Machine assertions read evidence directly — an executor's prose can
-    // never satisfy one. `null` means the check could not be evaluated; it is
-    // unknown, never a pass and never a fabricated failure.
-    const verdict = machineAssertionPasses(a, evidence);
-    const outcome = verdict === null ? "unknown" : verdict ? "pass" : "fail";
-    const item = { id, kind: a?.kind ?? "unknown", outcome };
-    machine.push(item);
-    if (outcome === "fail") failed.push(item);
-    if (outcome === "unknown") unknown.push(item);
-  }
-
-  return {
-    outcome: failed.length > 0 ? "fail" : unknown.length > 0 ? "unknown" : "pass",
-    machine,
-    judged,
-    failed,
-    unknown,
-  };
-}
-
-// Machine assertion kinds come from the ONE normalizer that defines them
-// (`blueprint-validate.js`). Each branch reads EVIDENCE — an executor's prose
-// can never satisfy one.
-//
-// `artifact-exists` / `command-succeeds` / `output-contains` are the shape a
-// task-produced card can offer; the fleet-post assertions (post-materialized,
-// first-round-fired, report-landed) are satisfied by the task/run facts the
-// caller feeds in. Anything else fails closed: a check nobody can run is not a
-// check that passed.
-function machineAssertionPasses(assertion, evidence) {
-  const ev = evidence ?? {};
-  const facts = ev.facts ?? {};
-  switch (assertion?.kind) {
-    case "artifact-exists": {
-      const path = assertion.target;
-      const artifacts = Array.isArray(ev.artifacts) ? ev.artifacts : [];
-      return artifacts.some((a) => a?.path === path && (a?.bytes ?? 0) > 0);
-    }
-    case "command-succeeds":
-      // "The turn ran and ended successfully." The engine records exactly this
-      // as `success` on the history entry; there is no shell and no exit code.
-      return ev.success === true;
-    case "output-contains": {
-      const needle = assertion.expect;
-      if (typeof needle !== "string" || typeof ev.output !== "string") return null;
-      return ev.output.includes(needle);
-    }
-    // Portable kinds: read a real file / a real exit code. A path outside the
-    // declared workspace or an unreadable file is unknown, not a failure.
-    case "file-contains": {
-      const root = typeof facts.workspace === "string" && facts.workspace ? facts.workspace : process.cwd();
-      const text = readInside(root, assertion.target);
-      if (text === null) return null;
-      return typeof assertion.expect === "string" && text.includes(assertion.expect);
-    }
-    case "exit-code": {
-      if (!Number.isFinite(Number(facts.exitCode))) return null;
-      return Number(facts.exitCode) === Number(assertion.expect);
-    }
-    // browser-steps is executed ASYNC by the browser-steps probe (the gate lane
-    // has no browser); this sync evaluator only reads the already-resolved
-    // per-id verdict. A missing entry is unknown — a step run nobody performed
-    // is never a pass.
-    case "browser-steps": {
-      const map = facts.browserSteps && typeof facts.browserSteps === "object" ? facts.browserSteps : {};
-      const v = map[assertion.id];
-      if (v === "pass") return true;
-      if (v === "fail") return false;
-      return null;
-    }
-    case "post-materialized":
-      return facts.postMaterialized === true;
-    case "first-round-fired":
-      return facts.firstRoundFired === true;
-    case "report-landed":
-      return facts.reportLanded === true;
-    case "escalate-bounded":
-      return Number.isFinite(facts.escalations) && facts.escalations <= Number(assertion.expect);
-    default:
-      return null;
-  }
-}
-
-// Read a card artifact inside its workspace. Any escape or read failure is
-// `null` — the check could not run, which is unknown rather than a pass.
-function readInside(root, rel) {
-  if (typeof rel !== "string" || !rel) return null;
-  const base = path.resolve(root);
-  const absolute = path.resolve(base, rel);
-  if (absolute !== base && !absolute.startsWith(base + path.sep)) return null;
-  try {
-    return fs.readFileSync(absolute, "utf8");
-  } catch {
-    return null;
-  }
-}

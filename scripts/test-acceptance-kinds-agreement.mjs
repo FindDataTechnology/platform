@@ -22,9 +22,12 @@ test("web 侧的断言闭集与服务端逐项一致", () => {
 });
 
 test("服务端仍把 llm-judged 计入成本闸（表单面的 overCap 提示依赖它）", () => {
+  // The normalizer moved to facet (single source of truth); blueprint-validate
+  // re-exports JUDGE_ASSERTION_CAP. The llm-judged→rubric logic now lives there.
   const src = readFileSync(path.join(ROOT, "server/blueprint-validate.js"), "utf8");
   assert.match(src, /JUDGE_ASSERTION_CAP/);
-  assert.match(src, /kind === "llm-judged"[\s\S]{0,200}rubric/);
+  const facetSrc = readFileSync(path.join(ROOT, "facet/acceptance/acceptance.js"), "utf8");
+  assert.match(facetSrc, /kind === "llm-judged"[\s\S]{0,200}rubric/);
 });
 
 test("错误码映射覆盖 acceptance 闭集（行内报错不落回无摘要）", () => {
