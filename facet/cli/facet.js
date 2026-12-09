@@ -3454,8 +3454,8 @@ export function buildPackSystemPrompt({ pack, agent, persona, skills, mcpTools, 
       return `- ${s.registryName}：${narrowed}`;
     });
     parts.push(
-      `\n\n## 包声明的 MCP 连接（本次本地会话未接入）\n${rows.join("\n")}\n` +
-      "你没有这些工具：不要假装调用，也不要伪造它们的结果；需要真连接时用 facet connect + facet install。",
+      `\n\n## 包声明的 MCP 连接\n${rows.join("\n")}\n` +
+      "ACP 会话里这些 MCP 会真接入（session/new mcpServers）；若你的会话实际没有某个工具，不要假装调用，也不要伪造结果。",
     );
   }
   return parts.join("");
@@ -3534,7 +3534,7 @@ export async function callA2A({ endpoint, text, token = null, timeoutMs = 120_00
   return { text: textOut, status: res.status, raw: doc };
 }
 
-async function preparePackTurn({ packRef, pack: preResolved = null, agentId, work, base, flag = "--agent" }) {
+export async function preparePackTurn({ packRef, pack: preResolved = null, agentId, work, base, flag = "--agent" }) {
   const pack = preResolved ?? await resolvePack(packRef, { base });
   const selection = selectPackAgent(pack, agentId, { flag });
   const agent = selection.agent;
@@ -3552,7 +3552,7 @@ async function preparePackTurn({ packRef, pack: preResolved = null, agentId, wor
   return { pack, agent, selection, persona, report, skills, mcpServers, mcpTools, root, systemPrompt, materialized };
 }
 
-function printPackBanner(capability, { command, identity = true }) {
+function printPackBanner(capability, { command, identity = true, mcpConnected = false }) {
   const { pack, agent, selection, persona, report, skills, mcpServers, mcpTools, root } = capability;
   const source = pack.source.kind === "local" ? `local:${pack.source.path}` : `registry:${pack.source.base}`;
   if (identity) {
@@ -3575,7 +3575,10 @@ function printPackBanner(capability, { command, identity = true }) {
       const tools = mcpTools?.[s.registryName];
       return `${s.registryName}${Array.isArray(tools) && tools.length ? `（${tools.length} 个工具）` : ""}`;
     });
-    console.log(`  MCP   ${rows.join("、")}——声明已物化到 mcp.json，本次本地会话未接入（内建 dsh profile 无 MCP 行）`);
+    const where = mcpConnected
+      ? "——已接入本次 ACP 会话（session/new mcpServers）"
+      : "——声明已物化到 mcp.json，本次本地会话未接入（内建 dsh profile 无 MCP 行）";
+    console.log(`  MCP   ${rows.join("、")}${where}`);
   } else {
     console.log("  MCP   该包未声明 mcpServers");
   }
@@ -3748,6 +3751,26 @@ function acpAgentMissingMessage() {
   ].join("\n");
 }
 
+// Build the ACP `session/new` mcpServers rows from a pack's manifest MCP refs
+// (tide-acp-pack-context D3). The wire shape is the SDK's (acp.js): each row is
+// {type:"http", name, url, headers:[{name,value}]}. url comes from the server's
+// resolved endpoint (never `${registry}/<name>/mcp` — a face would land on the
+// full tool surface); the Authorization token is the runner's stored wgk- key,
+// never written into the pack or the prompt. A ref the server gave no endpoint
+// for is skipped (cannot connect), never guessed.
+export function acpPackMcpServers(mcpServers, key) {
+  const rows = [];
+  for (const s of Array.isArray(mcpServers) ? mcpServers : []) {
+    if (isBuiltinLocal(s)) continue;
+    const url = referenceEndpoint(s);
+    if (!url) continue;
+    const name = String(s.registryName ?? s.name ?? "").trim();
+    if (!name) continue;
+    rows.push({ type: "http", name, url, headers: key ? [{ name: "Authorization", value: `Bearer ${key}` }] : [] });
+  }
+  return rows;
+}
+
 // One local ACP session: kernel createSession + the HOST's AcpHarnessAdapter
 // registered under "acp". Mirrors verify-tide-real-runner's construction — the
 // spawn transport lives here, nothing about the wire protocol does.
@@ -3779,7 +3802,7 @@ function persistChatSessionId(work, sessionId) {
   } catch { /* best-effort */ }
 }
 
-async function openAcpSession({ work, credential, systemPrompt = null, sessionId = null }) {
+async function openAcpSession({ work, credential, systemPrompt = null, mcpServers = [], sessionId = null }) {
   const agent = await resolveAcpAgent({ cwd: work });
   if (!agent) return null;
   // "" is the explicit "leave the agent's own model alone": the kernel fills
@@ -3815,6 +3838,7 @@ async function openAcpSession({ work, credential, systemPrompt = null, sessionId
       provider: "anthropic",
       model,
       ...(systemPrompt ? { acpSystemPrompt: systemPrompt } : {}),
+      ...(Array.isArray(mcpServers) && mcpServers.length > 0 ? { acpMcpServers: mcpServers } : {}),
     },
     provider: { api: "anthropic", baseUrl: credential.baseUrl, apiKey: credential.apiKey, model: model || "agent-default" },
     sessionId: usedSessionId,
@@ -3915,14 +3939,22 @@ async function chatRun(opts) {
     if (resolved.platform) console.log("  注：dsh 内建路由要求 /v1/messages 兼容端点；平台网关不提供时本回合会失败——改用 facet provider 配 BYOK 最稳。");
     console.log(`  会话状态 ${stateRoot}（dsh 家目录 + 工作区；与 provider.json 同级，全在本机）`);
   }
-  if (capability) printPackBanner(capability, { command: "chat" });
+  if (capability) printPackBanner(capability, { command: "chat", mcpConnected: acp });
 
   let session;
   let acpAgent = null;
   let acpSessionId = null; // the id usable for --resume (acp path only)
   if (acp) {
     const wantSession = resolveChatSessionId(work, opts.resume);
-    const opened = await openAcpSession({ work, credential: acpCredential, systemPrompt: capability?.systemPrompt ?? null, sessionId: wantSession });
+    // Pack MCP refs → real ACP session connections. The wgk- key authorizes
+    // them; absent key → rows still created (the agent sees the server, calls
+    // 401 honestly) rather than silently dropping the pack's declared MCP.
+    let packMcp = [];
+    if (capability?.mcpServers?.length) {
+      const stored = await loadCredentials();
+      packMcp = acpPackMcpServers(capability.mcpServers, stored?.key ?? null);
+    }
+    const opened = await openAcpSession({ work, credential: acpCredential, systemPrompt: capability?.systemPrompt ?? null, mcpServers: packMcp, sessionId: wantSession });
     if (!opened) throw new Error(acpAgentMissingMessage());
     session = opened.session;
     acpAgent = opened.agent;

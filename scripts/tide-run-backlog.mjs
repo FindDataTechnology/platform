@@ -54,6 +54,10 @@ if (changeList.length === 0) {
 const repoRoot = path.resolve(arg("repo", REPO_ROOT));
 const runCwd = path.resolve(arg("cwd", repoRoot));
 const harness = arg("harness", "doubao");
+// Optional pack binding: when set, the worker carries the pack's persona +
+// skills + MCP (tide-acp-pack-context). Threaded into facet chat --pack/--agent.
+const packRef = arg("pack", null);
+const agentId = arg("agent", null);
 const dryRun = has("dry-run");
 
 if (!existsSync(runCwd)) {
@@ -209,14 +213,34 @@ if (dryRun) {
 const runnerKind = arg("runner", "facet");
 let adapter = null;
 let runner;
+
+// Pack context for the raw-ACP runner (tide-acp-pack-context): resolve the
+// pack, materialize its skills into the run workspace, and produce the ACP
+// spawn fields (persona systemPrompt + MCP rows). Reuses facet chat's own
+// preparePackTurn + acpPackMcpServers so there is one materialize/build path.
+async function resolvePackContext({ packRef, agentId, cwd }) {
+  const facet = await import("../facet/cli/facet.js");
+  const work = cwd || runCwd;
+  const capability = await facet.preparePackTurn({ packRef, agentId, work });
+  const stored = await facet.loadCredentials();
+  const acpMcpServers = facet.acpPackMcpServers(capability.mcpServers, stored?.key ?? null);
+  const ctx = {};
+  if (capability.systemPrompt) ctx.acpSystemPrompt = capability.systemPrompt;
+  if (acpMcpServers.length > 0) ctx.acpMcpServers = acpMcpServers;
+  return ctx;
+}
 function facetChatRunner() {
   return {
     name: "facet-chat",
     async runTask(task, { prompt, cwd = null } = {}) {
       const work = cwd || runCwd;
       // Run the turn IN the repo (--work) so the agent edits real files, not
-      // facet's private chat workspace.
+      // facet's private chat workspace. When a pack is bound, --pack/--agent
+      // rides so facet chat materializes AND injects the pack's persona +
+      // skills + MCP into the ACP session (tide-acp-pack-context).
       const args = ["facet/cli/facet.js", "chat", "--harness", "acp", "--json", "--work", work, "--prompt", prompt];
+      if (packRef) args.push("--pack", packRef);
+      if (agentId) args.push("--agent", agentId);
       const r = execFileSync(process.execPath, args, {
         cwd: repoRoot,
         encoding: "utf8",
@@ -235,13 +259,25 @@ if (runnerKind === "facet") {
   runner = facetChatRunner();
 } else {
   const spec = localAcpSpawnSpec(harness, { cwd: runCwd });
+  // Pack context for the raw-ACP path (tide-acp-pack-context): when a pack is
+  // bound, resolve its persona + MCP and ride them on the spawnSpec so
+  // session/new carries _meta.systemPrompt.append + mcpServers. Reuse the same
+  // resolve/build the serving plane uses (agent-runner/compose-acp.js); no pack
+  // → the spec is untouched (today's bare spawn).
+  let packCtx = {};
+  if (packRef) {
+    packCtx = await resolvePackContext({ packRef, agentId, cwd: runCwd });
+  }
   adapter = new AcpHarnessAdapter({
     key: `tide-backlog-${harness}`,
-    spawnSpec: { command: spec.command, args: spec.args, cwd: runCwd, env: spec.env },
+    spawnSpec: { command: spec.command, args: spec.args, cwd: runCwd, env: spec.env, ...packCtx },
     log: { warn: () => {}, info: () => {}, debug: () => {} },
   });
   await adapter.start();
-  runner = new AcpTaskRunner({ adapter, log: { warn: () => {} } });
+  runner = new AcpTaskRunner({ adapter, log: { warn() {} } });
+  if (Object.keys(packCtx).length > 0) {
+    console.log(`[tide-run-backlog] pack 上下文已注入 ACP spawn：${packRef}${agentId ? ` / ${agentId}` : ""}（systemPrompt${packCtx.acpMcpServers ? ` + ${packCtx.acpMcpServers.length} 个 MCP` : ""}）`);
+  }
 }
 
 try {
