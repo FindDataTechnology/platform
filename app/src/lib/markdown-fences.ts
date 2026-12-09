@@ -36,15 +36,19 @@ export function tokenizeFences(text: string): FenceToken[] {
 }
 
 // The chart route: only an `echarts` fence whose body parses to a plain
-// object becomes a chart; anything else falls back to a code block.
-export function chartOptionFromFence(token: FenceToken): Record<string, unknown> | null {
+// object becomes a chart; anything else falls back to a code block. The
+// "does this JSON body look like an option" rule is core's `parseChartOption`
+// (shared with web/miniapp) — injected rather than imported so this module
+// stays loadable by `node --test` without the app's node_modules tree.
+// The tokenizer itself stays local on purpose: tracking open/closed state for
+// a still-streaming fence is a renderer concern core has no equivalent for.
+export type ChartOptionParser = (code: string) => object | null;
+
+export function chartOptionFromFence(
+  token: FenceToken,
+  parseChartOption: ChartOptionParser,
+): Record<string, unknown> | null {
   if (token.kind !== "code") return null;
   if (token.lang.toLowerCase() !== "echarts") return null;
-  try {
-    const parsed = JSON.parse(token.body);
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
-    return parsed as Record<string, unknown>;
-  } catch {
-    return null;
-  }
+  return (parseChartOption(token.body) as Record<string, unknown> | null) ?? null;
 }

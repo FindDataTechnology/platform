@@ -4,7 +4,11 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chartOptionFromFence, tokenizeFences } from "../src/lib/markdown-fences.ts";
+import { chartOptionFromFence as chart, tokenizeFences } from "../src/lib/markdown-fences.ts";
+import { parseChartOption } from "../../packages/core/src/lib/chat-markdown-safety.ts";
+
+// Core's real parser, injected exactly as Markdown.tsx does via @platform/core.
+const chartOptionFromFence = (token) => chart(token, parseChartOption);
 
 const BAR = JSON.stringify({ xAxis: { type: "category", data: ["a"] }, series: [{ type: "bar", data: [1] }] });
 
