@@ -26,6 +26,7 @@ import { applyServerChange } from "@/lib/server-switch";
 import { loadResources, subscribeResources } from "@/lib/resources";
 import { runtime } from "@/lib/runtime";
 import { getLastSeen, markSessionSeen, isSessionUnseen } from "@/lib/unread";
+import { usePagesetPortal } from "@/pagesets/guard.ts";
 
 // First paint shows 5; each 加载更多 reveals 15 more.
 const FIRST_PAGE = 5;
@@ -134,6 +135,10 @@ export default function HistoryDrawer({
     });
   }, [open]);
 
+  // The pageset portal ("业务台"): authorized business sets as navigable rows,
+  // fail-closed (loading/error show a note, never a dead tap target).
+  const portal = usePagesetPortal();
+
   const openSession = (id: string) => {
     // A failed switch toasts from the runtime and keeps the drawer up.
     if (!runtime.send({ type: "switch_session", id })) return;
@@ -209,6 +214,24 @@ export default function HistoryDrawer({
         {view.kind === "list" ? (
           <ScrollView scrollY className="hisd-scroll">
             <View className="hisd-groups">
+              {portal.phase === "ready" && portal.entries.length > 0 ? (
+                <Group title="业务台" count={portal.entries.length} defaultOpen bodyClass="grp-sec-body-bleed">
+                  {portal.entries.map((e) => (
+                    <View
+                      key={e.key}
+                      className="session-item"
+                      onClick={() => {
+                        onClose();
+                        void Taro.navigateTo({ url: e.url });
+                      }}
+                    >
+                      <Text className="session-title">{e.name}</Text>
+                    </View>
+                  ))}
+                </Group>
+              ) : portal.note ? (
+                <View className="hisd-portal-note">{portal.note}</View>
+              ) : null}
               <Group title="历史会话" count={sessions.length} defaultOpen bodyClass="grp-sec-body-bleed">
                 {shown.map((s) => (
                   <View
