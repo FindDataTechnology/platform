@@ -91,19 +91,36 @@ test("unknown provider name is refused, not silently swapped", async () => {
   assert.equal(out.ok, false);
 });
 
-test("steel provider maps step vocabulary to Steel commands", async () => {
-  let captured = null;
+test("steel provider runs steps one at a time; assertText reads a snapshot", async () => {
+  const sent = [];
   const fakeFetch = async (_url, opts) => {
-    captured = JSON.parse(opts.body);
-    return { ok: true, status: 200, text: async () => JSON.stringify({ results: [{ ok: true }] }) };
+    const body = JSON.parse(opts.body);
+    sent.push(body.commands);
+    // snapshot returns page text so assertText can match "Hi"
+    const isSnapshot = body.commands.some((c) => c.command === "snapshot");
+    const results = isSnapshot ? [{ command: "snapshot", ok: true, snapshot: 'StaticText "Hi there"' }] : [{ ok: true }];
+    return { ok: true, status: 200, text: async () => JSON.stringify({ results }) };
   };
   const steel = createSteelProvider({ baseUrl: "http://steel", fetchImpl: fakeFetch });
-  await steel.run({ sessionId: "s1", steps: [{ op: "goto", url: "https://e" }, { op: "assertText", text: "Hi" }, { op: "click", target: "#go" }] });
-  assert.deepEqual(captured.commands, [
-    { command: "navigate", url: "https://e" },
-    { command: "wait", text: "Hi" },
-    { command: "click", target: "#go" },
-  ]);
+  const out = await steel.run({ sessionId: "s1", steps: [{ op: "goto", url: "https://e" }, { op: "assertText", text: "Hi" }, { op: "click", target: "#go" }] });
+  assert.equal(out.status, "pass");
+  // Actions map to Steel commands; assertText becomes a snapshot, not a wait.
+  assert.deepEqual(sent[0], [{ command: "navigate", url: "https://e" }]);
+  assert.deepEqual(sent[1], [{ command: "snapshot" }]);
+  assert.deepEqual(sent[2], [{ command: "click", target: "#go" }]);
+});
+
+test("steel assertText fails honestly when the text is absent", async () => {
+  const fakeFetch = async (_url, opts) => {
+    const body = JSON.parse(opts.body);
+    const isSnapshot = body.commands.some((c) => c.command === "snapshot");
+    const results = isSnapshot ? [{ command: "snapshot", ok: true, snapshot: "nothing here" }] : [{ ok: true }];
+    return { ok: true, status: 200, text: async () => JSON.stringify({ results }) };
+  };
+  const steel = createSteelProvider({ baseUrl: "http://steel", fetchImpl: fakeFetch });
+  const out = await steel.run({ sessionId: "s1", steps: [{ op: "goto", url: "https://e" }, { op: "assertText", text: "Hi" }] });
+  assert.equal(out.status, "fail");
+  assert.match(out.reason, /not found/);
 });
 
 test("browser-steps validation requires non-empty steps", () => {

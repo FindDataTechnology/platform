@@ -71,3 +71,9 @@ CI 具备 `web:build` + 能跑 `npm pack` 干净装冒烟时，把 `dist/board/`
 
 - **6.3 单岗派活内核**：`createAcpChatRunner({harness:"doubao"})` 真起豆包 ACP，`runTask` 返回 `{text:"收到", stopReason:"end_turn", facetSessionId:true}` —— board 的 runner 直通真 ACP。
 - **6.2 派发闭环**：真 Express app + 真 fleets.db + `POST /api/fleets/:id/wave/dispatch` → 真 doubao ACP runner → 任务落 real ledger（`wave-2026-12-09-01 / tiny:blocked`），gate 真判（fixture 未真完成 → acceptance fail → **blocked，不假 pass**）。board→tide→ACP→ledger→gate 全链真机通。
+
+## 6.5 本地 Steel 实测（2026-12-10 主会话）
+
+- **本地 Steel 真跑通**：`git clone steel-browser && npm install && npm run dev`（+`CHROME_EXECUTABLE_PATH` 指宿主 Chrome +`ENABLE_COMMANDS_API=true`）→ `/v1/health` ok、建 live session、A 形态 `commands` navigate 到 example.com 成功。**无 Docker、无第二份 chromium**（复用宿主 Chrome）。
+- **broker A 形态修两点真 bug**：① Steel 失败时 `error` 是对象，原 `reason: f.error` 打出 `[object Object]` → 改取 `err.message`；② Steel 的 `wait{text}` 本版本不可靠（example.com 有 "Example Domain" 仍 10s timeout）→ `assertText` 改发 `snapshot` + broker 侧子串匹配。broker 单测 12/12。
+- **6.5 未过的真因**：`facet board` 的 SPA 需要 `facet/web/dist`（构建产物）；未构建时只回 `index.html`+`/src/main.tsx`（Vite dev 形），Steel 打开是空页。本地构建被 8GB 规则禁（禁止 vite build）。故 6.5 需一个带 `facet/web/dist` 的形态（CI/集群镜像/用户本机 build）。API 面全通，只差前端产物。

@@ -59,24 +59,60 @@ export function createSteelProvider({ baseUrl, apiKey = null, fetchImpl = global
     };
   }
 
-  // A form: run the broker's fixed command vocabulary against one session and
-  // return a verdict. Steps map 1:1 onto Steel commands; a command that fails
-  // is a definite `fail`; an unreachable/timed-out session is `unknown`.
-  async function run({ sessionId, steps = [], observe = null } = {}) {
+  // A form: run the broker's fixed step vocabulary against one session and
+  // return a verdict. Action steps (goto/click/fill/screenshot) batch into one
+  // Steam commands call; ASSERT steps (assertText/assertVisible) are evaluated
+  // here from a snapshot / wait result, because Steel's `wait{text}` is
+  // unreliable across versions but `snapshot` reliably returns page text.
+  async function run({ sessionId, steps = [] } = {}) {
     if (!sessionId) return { status: "unknown", reason: "steel run needs a sessionId" };
-    const commands = steps.map(toSteelCommand).filter(Boolean);
-    if (commands.length === 0) return { status: "unknown", reason: "no recognizable steps" };
-    const body = { commands };
-    if (observe) body.observe = observe;
-    const r = await request("POST", `/v1/sessions/${sessionId}/commands`, body);
-    if (!r.ok) return unavailable(r, "run commands");
-    const results = Array.isArray(r.json?.results) ? r.json.results : [];
-    const failedAt = results.findIndex((x) => x && x.ok === false);
-    if (failedAt >= 0) {
-      const f = results[failedAt];
-      return { status: "fail", failedStep: failedAt, reason: f?.error ?? f?.effect ?? "command failed", evidence: { command: f?.command, page: r.json?.page ?? null } };
+    if (!Array.isArray(steps) || steps.length === 0) return { status: "unknown", reason: "no recognizable steps" };
+
+    const send = async (commands) => {
+      const r = await request("POST", `/v1/sessions/${sessionId}/commands`, { commands });
+      if (!r.ok) return { err: unavailable(r, "run commands") };
+      return { results: Array.isArray(r.json?.results) ? r.json.results : [], page: r.json?.page ?? null };
+    };
+
+    let lastPage = null;
+    for (let i = 0; i < steps.length; i++) {
+      const step = steps[i];
+      if (step?.op === "assertText") {
+        // snapshot → accessibility tree text; assert substring present.
+        const snap = await send([{ command: "snapshot" }]);
+        if (snap.err) return snap.err;
+        const text = snap.results.map((x) => String(x?.snapshot ?? "")).join("\n");
+        lastPage = snap.page ?? lastPage;
+        const needle = String(step.text ?? "");
+        if (!needle) return { status: "unknown", reason: `assertText step ${i} has no text` };
+        if (!text.includes(needle)) {
+          return { status: "fail", failedStep: i, reason: `assertText: ${JSON.stringify(needle)} not found in page snapshot`, evidence: { page: lastPage } };
+        }
+        continue;
+      }
+      if (step?.op === "assertVisible") {
+        const snap = await send([{ command: "snapshot", interactive: true }]);
+        if (snap.err) return snap.err;
+        lastPage = snap.page ?? lastPage;
+        const text = snap.results.map((x) => String(x?.snapshot ?? "")).join("\n");
+        if (step.target && !text.includes(String(step.target))) {
+          return { status: "fail", failedStep: i, reason: `assertVisible: target ${JSON.stringify(step.target)} not visible`, evidence: { page: lastPage } };
+        }
+        continue;
+      }
+      const cmd = toSteelCommand(step);
+      if (!cmd) continue;
+      const res = await send([cmd]);
+      if (res.err) return res.err;
+      lastPage = res.page ?? lastPage;
+      const failed = res.results.find((x) => x && x.ok === false);
+      if (failed) {
+        const err = failed.error;
+        const reason = typeof err === "string" ? err : (err?.message ?? err?.code ?? failed.effect ?? "command failed");
+        return { status: "fail", failedStep: i, reason: String(reason), evidence: { command: failed.command, page: lastPage } };
+      }
     }
-    return { status: "pass", evidence: { page: r.json?.page ?? null, ran: results.length } };
+    return { status: "pass", evidence: { page: lastPage, ran: steps.length } };
   }
 
   async function release(sessionId) {
@@ -121,13 +157,8 @@ function toSteelCommand(step) {
       return { command: "navigate", url: step.url };
     case "waitFor":
       return { command: "wait", ...(step.text ? { text: step.text } : {}), ...(step.state ? { state: step.state, target: step.target } : {}), ...(step.ms ? { ms: step.ms } : {}), ...(step.timeout ? { timeout: step.timeout } : {}) };
-    case "assertText":
-      // Steel has no assert; assertText becomes a wait-for-text (present ⇒ pass,
-      // timeout ⇒ the command fails ⇒ fail). Absence assertions use `absent:true`
-      // and are NOT expressible as a wait — the broker refuses those upstream.
-      return { command: "wait", text: step.text };
-    case "assertVisible":
-      return { command: "wait", target: step.target, state: "visible" };
+    // assertText / assertVisible are NOT commands — run() evaluates them from a
+    // snapshot (Steel's wait{text} is unreliable). Falling through to null here.
     case "click":
       return { command: "click", target: step.target };
     case "fill":
