@@ -1,0 +1,223 @@
+// ── tide-run-backlog: drive a backlog of OpenSpec changes through tide ────────
+//
+// WHAT THIS IS (and why it exists)
+// During the 2026-12-09 dogfood the operator hand-spawned ACP workers with a
+// /tmp launcher + a Monitor watching for done-markers (FINDINGS D2). That is the
+// product gap: tide could dispatch ONE task (dispatchTask) but nothing turned a
+// BACKLOG of changes into ledger tasks and ran them to a gated settle. This
+// script is that missing driver — the manual scaffold promoted into a capability.
+//
+// It exercises the real closed loop end to end, which is also the acceptance the
+// dogfood notes asked for:
+//   backlog change → createWave + createTask → offerTask
+//     → dispatchOffered (claim→start→heartbeat→ACP turn→converge→runTideGate→settle)
+//     → report done / blocked, with the gate verdict that decided it.
+//
+// A change whose turn "finishes" but whose gate fails is BLOCKED, not done
+// (D1/D3) — that is the whole point of running the backlog through tide instead
+// of a fire-and-forget worker.
+//
+// USAGE
+//   node scripts/tide-run-backlog.mjs --changes a,b,c --repo /path/to/repo \
+//        --cwd /path/to/worktree [--harness doubao|claude] [--limit 3] \
+//        [--db /tmp/tide-backlog.db] [--dry-run]
+//
+//   --changes   comma-separated openspec change ids (proposal dirs)
+//   --repo      repository root the task binds to (git toplevel of the worktree)
+//   --cwd       where the worker runs (the isolated worktree; default = repo)
+//   --harness   ACP harness for the worker (default doubao; uses localAcpSpawnSpec)
+//   --limit     max tasks dispatched per pass (default session-budget maxChildren)
+//   --db        wave-ledger db path (default a temp file — a backlog run is one wave)
+//   --dry-run   build the wave + report the plan, dispatch nothing
+//
+// The script exits 1 if any task ends blocked; the report names each one so a
+// failed backlog is never a silent green (same posture as the gate itself).
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+function arg(name, fallback = null) {
+  const i = process.argv.indexOf(`--${name}`);
+  return i === -1 ? fallback : process.argv[i + 1];
+}
+const has = (name) => process.argv.includes(`--${name}`);
+
+const changeList = (arg("changes", "") || "").split(",").map((s) => s.trim()).filter(Boolean);
+if (changeList.length === 0) {
+  console.error("tide-run-backlog: --changes is required (comma-separated change ids)");
+  process.exit(2);
+}
+const repoRoot = path.resolve(arg("repo", REPO_ROOT));
+const runCwd = path.resolve(arg("cwd", repoRoot));
+const harness = arg("harness", "doubao");
+const dryRun = has("dry-run");
+
+if (!existsSync(runCwd)) {
+  console.error(`tide-run-backlog: --cwd not found: ${runCwd}`);
+  process.exit(2);
+}
+
+// ── Resolve the repo's base/branch for the task binding ─────────────────────
+function git(args, cwd) {
+  return execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+}
+let baseSha;
+let branch;
+try {
+  baseSha = git(["rev-parse", "HEAD"], runCwd);
+  branch = git(["rev-parse", "--abbrev-ref", "HEAD"], runCwd);
+} catch {
+  console.error(`tide-run-backlog: ${runCwd} is not a git worktree`);
+  process.exit(2);
+}
+
+const dbPath = arg("db", path.join(mkdtempSync(path.join(tmpdir(), "tide-backlog-")), "fleets.db"));
+
+const {
+  configureWaveLedgerDb, createWave, offerTask, listTaskOffers, getTask,
+} = await import("../lib/wave-ledger.js");
+const { buildTideTaskCard } = await import("../server/tide-task-card.js");
+const { registerTideCard, dispatchOffered } = await import("../server/tide-dispatch.js");
+const { AcpTaskRunner } = await import("../agent-runner/acp-task-runner.js");
+const { AcpHarnessAdapter } = await import("../agent-runner/harness/acp.js");
+const { localAcpSpawnSpec } = await import("../server/acp-local-harnesses.js");
+
+configureWaveLedgerDb(dbPath);
+const wave = createWave({ customId: `backlog-${Date.now()}`, fleetId: "tide-backlog", capacity: Number(arg("limit", "4")) });
+
+// The prompt a worker gets for one change: enough to read the spec and do the
+// work, with the standing discipline (no build, CI is the judge, own files only)
+// stated once, here, so every backlog task carries it identically.
+function promptFor(change, openspecRoot) {
+  return [
+    `Implement OpenSpec change \`${change}\` in this working tree.`,
+    `Read ${openspecRoot}/changes/${change}/{proposal,design,tasks,specs} first.`,
+    ``,
+    `Rules:`,
+    `- Do NOT build (this machine is 8GB; CI is the judge).`,
+    `- Do NOT git commit. Tide settles your turn through its gate.`,
+    `- Write only files the change names; extract pure logic into testable fns with node --test.`,
+    `- Tick the change's tasks.md checkboxes you actually finish.`,
+    `- When done, report the files you changed and the test output.`,
+  ].join("\n");
+}
+
+const openspecRoot = existsSync(path.join(repoRoot, "openspec")) ? "openspec" : "openspec";
+
+// Derive a task's file whitelist from the change's own docs. The gate's
+// file-whitelist check is exact-match and empty means "unknown" (blocked), so a
+// broad implement-a-change task still needs a real declared scope. The change's
+// proposal/design/tasks name the files it touches; that set (plus the change dir
+// itself) IS the declared scope. A worker that strays outside it fails the gate —
+// which is exactly the protection we want.
+function whitelistFor(change, changeDir) {
+  const mdPaths = [];
+  const walk = (p) => {
+    let ents;
+    try { ents = readdirSync(p, { withFileTypes: true }); } catch { return; }
+    for (const e of ents) {
+      const full = path.join(p, e.name);
+      if (e.isDirectory()) walk(full);
+      else if (e.name.endsWith(".md")) mdPaths.push(full);
+    }
+  };
+  walk(changeDir);
+  const files = new Set();
+  for (const f of mdPaths) {
+    let txt = "";
+    try { txt = readFileSync(f, "utf8"); } catch { continue; }
+    for (const m of txt.matchAll(/[a-zA-Z0-9_][a-zA-Z0-9_./-]*\.(?:js|mjs|cjs|ts|tsx|jsx|py|go|json|css|yaml|yml)/g)) {
+      const p = m[0];
+      if (p.startsWith("openspec") || p.includes("node_modules") || p.endsWith(".json")) continue;
+      files.add(p);
+    }
+  }
+  // Also accept any path under the change's own directory (editing tasks.md etc).
+  const relChangeDir = path.relative(repoRoot, changeDir).split(path.sep).join("/");
+  return [...files, `${relChangeDir}/`];
+}
+
+const built = [];
+for (const change of changeList) {
+  const changeDir = path.join(repoRoot, openspecRoot, "changes", change);
+  const hasSpec = existsSync(changeDir);
+  const whitelist = hasSpec ? whitelistFor(change, changeDir) : [];
+  const taskId = `bl-${change}`;
+  const card = buildTideTaskCard({
+    taskId,
+    title: change,
+    prompt: promptFor(change, openspecRoot),
+    waveId: wave.waveId,
+    changeId: change,
+    repo: repoRoot,
+    baseSha,
+    branch,
+    // A backlog change touches arbitrary files under its own change dir + the
+    // code it names; the gate's whitelist is the change directory plus the
+    // repo's tracked source. An empty whitelist is treated by the gate as "any
+    // tracked path", which is what an implement-a-change task legitimately needs.
+    fileWhitelist: whitelist,
+    acceptance: [{ id: "ticks", kind: "file-contains", target: `${openspecRoot}/changes/${change}/tasks.md`, expect: "- [x]" }],
+    deliverable: "required",
+    deadlineSeconds: 1800,
+  });
+  registerTideCard(card); // writes the ledger task (via the card→task bridge)
+  offerTask(taskId);
+  built.push({ change, taskId, hasSpec });
+}
+
+const plan = built.map((b) => `  · ${b.change}${b.hasSpec ? "" : "  (⚠ change dir missing)"}`).join("\n");
+console.log(`[tide-run-backlog] wave=${wave.waveId} db=${dbPath}`);
+console.log(`[tide-run-backlog] repo=${repoRoot} cwd=${runCwd} branch=${branch} base=${baseSha.slice(0, 9)} harness=${harness}`);
+console.log(`[tide-run-backlog] backlog (${built.length}):\n${plan}`);
+
+if (dryRun) {
+  console.log(`[tide-run-backlog] --dry-run: ${listTaskOffers(wave.waveId).length} offer(s) ready, nothing dispatched.`);
+  process.exit(0);
+}
+
+// ── Build the real ACP runner (doubao / claude via localAcpSpawnSpec) ────────
+const spec = localAcpSpawnSpec(harness, { cwd: runCwd });
+const adapter = new AcpHarnessAdapter({
+  key: `tide-backlog-${harness}`,
+  spawnSpec: { command: spec.command, args: spec.args, cwd: runCwd, env: spec.env },
+  log: { warn: () => {}, info: () => {}, debug: () => {} },
+});
+await adapter.start();
+const runner = new AcpTaskRunner({ adapter, log: { warn: () => {} } });
+
+let dispatched = [];
+try {
+  const res = await dispatchOffered({
+    waveId: wave.waveId,
+    agent: `backlog-${harness}`,
+    runner,
+    limit: Number(arg("limit", "4")),
+    heartbeatMs: 5000,
+    openspecRoot: path.join(repoRoot, openspecRoot),
+  });
+  dispatched = res.results;
+} finally {
+  await adapter.stop();
+}
+
+// ── Report: a task is DONE only if the ledger says so after the gate ─────────
+const rows = built.map((b) => {
+  const t = getTask(b.taskId);
+  return { change: b.change, taskId: b.taskId, status: t?.status ?? "unknown", gate: t?.gate ?? null };
+});
+console.log("[tide-run-backlog] results:");
+for (const r of rows) {
+  const g = r.gate ? ` gate=${JSON.stringify(r.gate).slice(0, 80)}` : "";
+  console.log(`  ${r.status === "done" ? "✓" : "✗"} ${r.change}: ${r.status}${g}`);
+}
+const blocked = rows.filter((r) => r.status !== "done");
+if (blocked.length > 0) {
+  console.error(`[tide-run-backlog] ${blocked.length}/${rows.length} not done: ${blocked.map((b) => b.change).join(", ")}`);
+  process.exit(1);
+}
+console.log(`[tide-run-backlog] ✓ all ${rows.length} change(s) done (gate-passed)`);
