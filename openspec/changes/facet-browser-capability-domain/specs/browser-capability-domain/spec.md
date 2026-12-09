@@ -32,15 +32,19 @@
 
 ### Requirement: provider 可选且按能力如实降级
 
-系统 SHALL 支持按调用方指定或默认策略选择 provider（自托管的无头浏览器 / 桌面真浏览器 / 外部 CDP 端点）。当所选 provider 不可用、或其能力不满足调用方要求（例如要求真人登录态但只有无头 provider）时，系统 SHALL 返回明确不可用及原因，MUST NOT 静默换用另一 provider 冒充成功。
+系统 SHALL 支持按调用方指定或默认策略选择 provider（自托管的浏览器服务 / 外部 CDP 端点）。当所选 provider 不可用、或其能力不满足调用方要求时，系统 SHALL 返回明确不可用及原因，MUST NOT 静默换用另一 provider 冒充成功。
 
 #### Scenario: 指定 provider 不可用如实报错
 - **WHEN** 调用方指定一个此时不可达的 provider
 - **THEN** 系统返回不可用及原因，不回落其它 provider
 
+#### Scenario: 真人介入由 interactive live-view 承担
+- **WHEN** 操作遇到需真人完成的步骤（无凭据登录、验证码、二次验证）且该 provider 提供可交互的实时视图
+- **THEN** broker 把可交互视图交给该 owner 由其接管操作，完成后在同一会话上下文续跑；provider 不提供可交互视图时如实返回该能力不可用，不冒充
+
 #### Scenario: 能力不匹配如实暴露
-- **WHEN** 调用方要求"以真人登录态操作"但只有无头 provider 可用
-- **THEN** 系统如实标注该要求当前不可满足，而不是返回一个未登录的会话冒充
+- **WHEN** 调用方要求某项 provider 不具备的能力
+- **THEN** 系统如实标注该要求当前不可满足，而不是用降级会话冒充成功
 
 ### Requirement: 登录态按 owner 复用且严格隔离
 

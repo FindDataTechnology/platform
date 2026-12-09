@@ -49,3 +49,15 @@ Steel provider SHALL 暴露健康与容量信息（存活、当前会话数、�
 #### Scenario: 容量上限明确处理
 - **WHEN** 并发请求超过 provider 配置的上限
 - **THEN** 超出的请求被明确排队或拒绝（带原因），不是无响应
+
+### Requirement: 真人接管经可交互实时视图
+
+Steel provider SHALL 提供可交互的实时视图（可开关交互：鼠标点击/移动/滚轮、键盘、URL 栏、切标签都回传到同一会话），使流程遇到需真人完成的步骤（无凭据登录、验证码、二次验证）时，owner 能接管操作并在同一会话上下文续跑。实时视图入口 MUST 经 owner 鉴权，MUST NOT 以无鉴权的公共 URL 暴露在外。
+
+#### Scenario: 人在实时视图里过验证码后脚本续跑
+- **WHEN** A 脚本流程遇到验证码，broker 把该会话的可交互视图交给 owner
+- **THEN** owner 在视图中手动完成验证码，脚本在同一会话上下文中继续，登录态随之落进该 owner 的 context
+
+#### Scenario: 视图入口不裸暴露
+- **WHEN** 非该 owner 的请求试图打开会话的实时视图
+- **THEN** 被拒（经 owner 鉴权），不泄露会话画面或允许操作
