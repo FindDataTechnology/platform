@@ -29,7 +29,7 @@ import { pathToFileURL } from "node:url";
 const CLI = path.resolve(import.meta.dirname, "..", "facet", "cli", "facet.js");
 const CLI_URL = pathToFileURL(CLI).href;
 
-const FULL_KEY = "sk-byok-0123456789abcdef";
+const FULL_KEY = "dummy-cli-byok-key";
 
 /** A throwaway home; `hits` are dotdirs (relative) that should "exist". */
 function sandbox(hits = []) {
