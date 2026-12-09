@@ -1,17 +1,25 @@
 // In-app update check (add-mobile-distribution 3.1/3.2; per-ABI from
-// slim-and-automate-android-release 2.3): version comparison, formal-only
-// selection, ABI-aware artifact choice, and the "unreachable manifest is quiet"
-// contract.
+// slim-and-automate-android-release 2.3; OTA from add-self-hosted-ota-updates 1.4):
+// version comparison, formal-only selection, ABI-aware artifact choice, the
+// "unreachable manifest is quiet" contract, and the OTA-vs-APK two-read pin.
 
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   checkForUpdate,
   compareVersions,
   judgeUpdate,
   newestRelease,
   pickArtifact,
+  DEFAULT_MANIFEST_URL,
 } from "../src/lib/app-updates.ts";
+
+const appDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const appJson = JSON.parse(readFileSync(path.join(appDir, "app.json"), "utf8")).expo;
+const appPkg = JSON.parse(readFileSync(path.join(appDir, "package.json"), "utf8"));
 
 const manifest = (versions) => ({ schema: 1, releases: versions.map((v) => ({ version: v, url: `https://dl/app/${v}/yizuo-${v}.apk` })) });
 
@@ -126,4 +134,26 @@ test("checkForUpdate threads the device ABIs through to the artifact choice", as
   });
   assert.equal(r.status, "available");
   assert.equal(r.latest.url, "https://dl/app/0.3.0/yizuo-0.3.0-armeabi-v7a.apk");
+});
+
+test("OTA runtimeVersion is pinned to expo.version (policy appVersion)", () => {
+  assert.deepEqual(appJson.runtimeVersion, { policy: "appVersion" });
+  // With appVersion the runtime the client sends IS expo.version, so a binary
+  // update that bumps the version also moves the OTA directory — one source.
+  assert.match(appJson.version, /^\d+\.\d+\.\d+$/);
+});
+
+test("OTA reads its own endpoint, not the APK release manifest", () => {
+  assert.equal(appJson.updates.enabled, true);
+  assert.ok(appJson.updates.fallbackToCacheTimeout > 0, "startup must not wait forever on the update endpoint");
+  assert.match(appJson.updates.url, /^https:\/\/platform\.finddatatech\.cloud\/dl\/app\/updates\/manifest$/);
+  assert.equal(DEFAULT_MANIFEST_URL, "https://platform.finddatatech.cloud/dl/app/app-releases.json");
+  assert.ok(!appJson.updates.url.includes("app-releases.json"), "the in-app APK check must keep reading app-releases.json");
+  assert.ok(appJson.updates.url.includes("/updates/"), "OTA bundles live under dl/app/updates/<runtime>/");
+});
+
+test("expo-updates is installed at the SDK 57 line (runtime module present in the binary)", () => {
+  const dep = appPkg.dependencies["expo-updates"];
+  assert.ok(dep, "expo-updates must be a runtime dependency, not a devDependency");
+  assert.match(dep, /^~?57\./);
 });
