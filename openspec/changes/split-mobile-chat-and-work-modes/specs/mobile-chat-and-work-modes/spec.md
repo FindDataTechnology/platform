@@ -50,6 +50,30 @@
 - **WHEN** 用户在聊天模式问一句话
 - **THEN** 它不创建任何团队/派活记录；反之工作模式的执行不被当作聊天单轮在本地完成
 
+### Requirement: 工作模式派活只走谦面 dispatch 契约
+
+手机工作模式的派活请求 SHALL 对准谦面的 `POST /api/facet/mobile/dispatch`（路径与形状作为下一条 `facet-mobile-dispatch` 的客户端输入）：`Authorization: Bearer <kind="app" 的配对 token>`，请求体 `{packId, params:{task,…}, version?}`，成功响应 `{fleetId, streamUrl}`；`not-deployed`/`pack_missing`/`unauthorized`/`unreachable` SHALL 原样呈现。执行实况与待批的来源 SHALL 是成功响应给出的 `streamUrl`（谦面转发的 AG-UI SSE）与 `GET /api/facet/mobile/inbox`（owner-only 口径），拍板沿用既有 `answerDecision` 语义。客户端 MUST 在响应含非空 `fleetId` 前视为未派活。
+
+#### Scenario: 成功以 fleetId 为准
+- **WHEN** dispatch 返回 HTTP 200 但缺少非空 fleetId
+- **THEN** 手机把它当作未派活（如实报坏响应），不渲染执行中
+
+#### Scenario: 状态如实透传
+- **WHEN** dispatch 返回 `not-deployed` 或 `pack_missing`
+- **THEN** 手机原样呈现该状态，不改写成"已派活"
+
+### Requirement: dispatch 未建立前工作入口不声称可用
+
+在 `facet-mobile-dispatch` 建立前（dispatch 未就绪），工作模式入口 SHALL 只呈现前提与引导，MUST NOT 发起该请求、MUST NOT 显示"已派活"。聊天模式 MUST NOT 调用 `/api/facet/mobile/dispatch`，工作模式 MUST NOT 调用 `/v1/chat/completions`。
+
+#### Scenario: 未就绪不假派活
+- **WHEN** 团队控制面尚未连接时用户在工作模式提交派活
+- **THEN** 界面如实说明"派活需先连接团队控制面"，不发出 dispatch 请求，也不出现"已派活"状态
+
+#### Scenario: 两模式各走各的端点
+- **WHEN** 客户端分别处于聊天模式与工作模式
+- **THEN** 聊天模式只调 `/v1/chat/completions`，工作模式只调 `/api/facet/mobile/dispatch`，互不调用对方端点
+
 ### Requirement: 模式边界对用户可见且默认轻
 
 App SHALL 提供明确的「聊天 / 工作」模式切换，聊天为默认进入态（无需实例即可用）。从一个模式发起的操作 MUST NOT 在另一个模式下被无声执行：界面 SHALL 让当前模式与操作对应的执行位置清楚可辨。
