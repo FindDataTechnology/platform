@@ -22,6 +22,7 @@ import {
   type PagesetAuthStatus,
   type PagesetGrants,
 } from "./authorize.ts";
+import { pagesetPortal, type PagesetPortalView } from "./portal.ts";
 import { pagesetByPagePath } from "./registry.ts";
 import { usePagesetAuthStore } from "./store.ts";
 
@@ -45,6 +46,24 @@ export function useVisiblePagesets(): ReturnType<typeof visiblePagesets> {
   }, [status, refresh]);
 
   return useMemo(() => (status === "ready" ? visiblePagesets(grants) : []), [status, grants]);
+}
+
+/**
+ * The drawer's 「业务台」 portal (change: wire-pageset-entries-and-mounting-gate).
+ * Same authorization surface as useVisiblePagesets(), but it also exposes the
+ * read status: the drawer must show a loading placeholder / an honest error
+ * line rather than an empty-looking list while the read is unsettled.
+ */
+export function usePagesetPortal(): PagesetPortalView {
+  const status = usePagesetAuthStore((s) => s.status);
+  const grants = usePagesetAuthStore((s) => s.grants);
+  const refresh = usePagesetAuthStore((s) => s.refresh);
+
+  useEffect(() => {
+    if (status === "unknown") void refresh();
+  }, [status, refresh]);
+
+  return useMemo(() => pagesetPortal(status, grants), [status, grants]);
 }
 
 /**
