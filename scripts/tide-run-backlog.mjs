@@ -180,15 +180,48 @@ if (dryRun) {
   process.exit(0);
 }
 
-// ── Build the real ACP runner (doubao / claude via localAcpSpawnSpec) ────────
-const spec = localAcpSpawnSpec(harness, { cwd: runCwd });
-const adapter = new AcpHarnessAdapter({
-  key: `tide-backlog-${harness}`,
-  spawnSpec: { command: spec.command, args: spec.args, cwd: runCwd, env: spec.env },
-  log: { warn: () => {}, info: () => {}, debug: () => {} },
-});
-await adapter.start();
-const runner = new AcpTaskRunner({ adapter, log: { warn: () => {} } });
+// ── Runner: facet-backed (default) or raw ACP ───────────────────────────────
+// The facet-backed runner shells out to `facet chat --harness acp --json
+// --prompt`, so the ACTUAL turn runs through facet's execution substrate —
+// provider resolution, persona/pack, BYOK, and the resumable ACP session — the
+// same primitive a human uses. tide owns claim/convergence/gate; facet owns the
+// turn. This is the "tide dispatches THROUGH facet" seam. `--runner acp` keeps
+// the raw-adapter path for A/B.
+const runnerKind = arg("runner", "facet");
+let adapter = null;
+let runner;
+function facetChatRunner() {
+  return {
+    name: "facet-chat",
+    async runTask(task, { prompt, cwd = null } = {}) {
+      const work = cwd || runCwd;
+      const args = ["facet/cli/facet.js", "chat", "--harness", "acp", "--json", "--prompt", prompt];
+      const r = execFileSync(process.execPath, args, {
+        cwd: repoRoot,
+        encoding: "utf8",
+        maxBuffer: 32 * 1024 * 1024,
+        env: { ...process.env, FACET_HOME: path.join(work, ".facet-home") },
+      });
+      const line = r.split("\n").reverse().find((l) => l.trim().startsWith("{") && l.includes('"stopReason"'));
+      if (!line) throw new Error(`facet chat produced no JSON result line:\n${r.slice(0, 400)}`);
+      const j = JSON.parse(line);
+      if (!j.ok) throw new Error(`facet chat not ok: ${JSON.stringify(j).slice(0, 200)}`);
+      return { text: j.text ?? "", stopReason: j.stopReason ?? "unknown", usage: null, facetSessionId: j.sessionId ?? null };
+    },
+  };
+}
+if (runnerKind === "facet") {
+  runner = facetChatRunner();
+} else {
+  const spec = localAcpSpawnSpec(harness, { cwd: runCwd });
+  adapter = new AcpHarnessAdapter({
+    key: `tide-backlog-${harness}`,
+    spawnSpec: { command: spec.command, args: spec.args, cwd: runCwd, env: spec.env },
+    log: { warn: () => {}, info: () => {}, debug: () => {} },
+  });
+  await adapter.start();
+  runner = new AcpTaskRunner({ adapter, log: { warn: () => {} } });
+}
 
 try {
   // A real backlog task takes minutes across convergence rounds. Without a sign
@@ -220,7 +253,7 @@ try {
     clearInterval(beat);
   }
 } finally {
-  await adapter.stop();
+  if (adapter) await adapter.stop();
 }
 
 // ── Report: a task is DONE only if the ledger says so after the gate ─────────

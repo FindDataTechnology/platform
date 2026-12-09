@@ -3915,6 +3915,7 @@ async function chatRun(opts) {
 
   let session;
   let acpAgent = null;
+  let acpSessionId = null; // the id usable for --resume (acp path only)
   if (acp) {
     const wantSession = resolveChatSessionId(work, opts.resume);
     const opened = await openAcpSession({ work, credential: acpCredential, systemPrompt: capability?.systemPrompt ?? null, sessionId: wantSession });
@@ -3923,6 +3924,7 @@ async function chatRun(opts) {
     acpAgent = opened.agent;
     // Persist the id the adapter actually uses, so `facet chat --resume last`
     // (or a later invocation) reattaches THIS conversation.
+    acpSessionId = opened.sessionId;
     persistChatSessionId(work, opened.sessionId);
     if (wantSession) console.log(`  续接会话 ${wantSession}（同 cwd 的 ACP 历史；历史不在则自动新建）`);
     console.log(`  ACP agent ${[acpAgent.command, ...acpAgent.args].join(" ")}（${acpAgent.origin}）${capability ? " · persona 走 _meta.systemPrompt.append" : ""}`);
@@ -3942,11 +3944,28 @@ async function chatRun(opts) {
     if (opts.prompt) {
       const started = Date.now();
       const result = await session.turn(String(opts.prompt));
+      const elapsed = Date.now() - started;
+      const packTag = capability ? ` · pack ${capability.pack.id}/${capability.agent.id}` : "";
+      if (opts.json) {
+        // Machine-readable turn result for a dispatcher (tide's runner shells
+        // out to `facet chat --json` and reads exactly this line). The session
+        // id rides along so the caller can --resume this worker later.
+        console.log(JSON.stringify({
+          ok: true,
+          text: result.text ?? "",
+          stopReason: result.stopReason ?? "unknown",
+          harness,
+          model: info.provider.model || null,
+          sessionId: acpSessionId ?? null,
+          pack: capability ? { id: capability.pack.id, agent: capability.agent.id } : null,
+          elapsedMs: elapsed,
+        }));
+        return;
+      }
       console.log("");
       console.log(result.text);
       console.log("");
-      const packTag = capability ? ` · pack ${capability.pack.id}/${capability.agent.id}` : "";
-      console.log(`[turn ok · harness ${harness} · model ${info.provider.model || "(agent 默认)"} · stop ${result.stopReason} · ${Date.now() - started}ms${packTag}]`);
+      console.log(`[turn ok · harness ${harness} · model ${info.provider.model || "(agent 默认)"} · stop ${result.stopReason} · ${elapsed}ms${packTag}]`);
       return;
     }
     if (!process.stdin.isTTY) throw new Error('chat 需要 --prompt "..."（单轮）；当前没有 TTY，不能进 REPL');
