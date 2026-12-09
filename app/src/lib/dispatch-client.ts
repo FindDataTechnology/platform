@@ -167,7 +167,12 @@ export function createDispatchClient(deps: DispatchClientDeps) {
         code?: unknown;
       } | null = null;
       try {
-        body = (await res.json()) as typeof body;
+        body = (await res.json()) as {
+          fleetId?: unknown;
+          streamUrl?: unknown;
+          reason?: unknown;
+          code?: unknown;
+        };
       } catch {
         body = null;
       }

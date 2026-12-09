@@ -104,7 +104,7 @@ jobs:
           ln -sfn ../../../app/node_modules/zustand packages/core/node_modules/zustand
 
       - name: Lint (Biome, repo-pinned; covers shared core)
-        run: npx biome check app/ packages/core/
+        run: npx --yes @biomejs/biome@2.5.11 check app/ packages/core/
       - name: Typecheck
         run: npm --prefix app run typecheck
       - name: Unit tests (incl. integration smoke + i18n CJK gate)
