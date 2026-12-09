@@ -60,10 +60,20 @@ POST /api/fleets/:id/assign          body: { memberId, prompt, agent? }
 - 与 wave 块（cluster 级泳道）**互补不重复**：wave 看簇，task 看单条。
 - 数据源同一 `fleets.db`，不新库。
 
-### D5. npm bundle 扩 board 目标。
+### D5. npm bundle 扩 board 目标 —— **spike 后降级（2026-12-10 实测）**。
 
-`scripts/build-facet-cli.mjs` 已有 esbuild 打 CLI 的模式。增一个 board 目标：把 `facet/index.js`（+ express 等运行时依赖 + `facet/web/dist` + `gateway/*` + `lib/*` + `server/*` 被 import 的模块）打成 `dist/board/index.js`（express 依赖保持外部，作为 `dependencies` 而非内联——express 树大，内联不现实）。`files` 加 `dist/board/`。
-- **风险最大项**：facet 服务的依赖面（express/gateway/supply-store/logto-auth…）比 CLI 大得多，esbuild 把 `../../server/*`、`../gateway/*` 全打进去可能引入原生依赖或动态 require 问题。落地先做**spike**：用 esbuild 试打 `facet/index.js --platform=node --external:better-sqlite3 --external:express`，看包能否起、`/api/health` 通；不通则 v1 降级为"`facet board` 要求仓内运行或全局装的 facet bundle 附带服务"并如实说明。**这个 spike 先做，结论决定 D5 的实现深度。**
+`scripts/build-facet-cli.mjs` 已有 esbuild 打 CLI 的模式，原计划增 board 目标产出 `dist/board/index.js`（+ `dist/board/web/` + 所需 json 表），`files` 加 `dist/board/`，express 等放 `dependencies`（不内联）。
+
+**spike 结论：技术可行，但发布形态过不了验收，按 5.3 降级，5.2 不落地。** 实测（命令、字节数、四次 ENOENT、真缺陷，见 `notes/board-bundle-spike.md`）：
+
+- `npx esbuild@0.25.0 facet/index.js --bundle --platform=node --format=esm --target=node20 --packages=external` **成功**，2.1s，产出 2,377,859 字节；服务真起得来，`/api/health` 200、`/api/whoami` = `owner@local`。
+- 但要发布，bundle 必须背一整套**按相对路径读的资产**：`lib/{runtime-profiles,harness-catalog,builtin-capabilities}.json`、`dsh-profile-template/`（22 文件）、`server/tool-discovery.js`、`chart-replay-allowlist.json`——漏一个就是用户机器上启动即崩。再加 express + `better-sqlite3`（原生，按平台预编译）与 gateway/supply-store 依赖树，而 `facet/cli/package.json` 现在只有 dsh / run-card 五个依赖。
+- 静态面还缺产物：`facet/web/dist/index.html` 不在（本机从未 web build），`GET /` 404。本机 8GB **不 build** 且不能跑干净 `npm pack` 装冒烟 → **5.4 无法验证**。在没验证 5.4 的情况下把 `dist/board/` 写进 `files`，等于发一个"装得上但起不来"的包。
+- 因此 `scripts/build-facet-cli.mjs` **不改**、`facet/cli/package.json` **不改**；`facet board` 改为**如实探测 + 如实报缺**：`FACET_BOARD_ENTRY` → `dist/board/index.js`(bundle) → `facet/index.js`(仓内)，三者皆无时给出三条前置（仓内运行 / 完整 bundle / 显式指定），页面壳缺失时启动前就说"SPA 未构建，API 可用、打开页面会 404"。
+- **重开条件**：CI 具备 web build + 能跑 `npm pack` 干净装冒烟时，按 notes 里的资产清单把 `dist/board/` 目标加回，5.4 当验收。
+- 顺带修的真缺陷（已修）：board-dispatch 原 `import ... from "../scripts/tide.mjs"`，打包后 tide 的 main guard 会命中并执行 CLI main（usage 打进服务日志）。改为 board-dispatch 自有 `facetChatArgs`/`facetLaunchCommand`，并用测试把所用 flag 钉在 `facet chat` 的 help 目录里。
+
+风险仍在：facet 服务的依赖面比 CLI 大得多，esbuild 打包会引入原生依赖或动态 require 问题——本次 spike 正是把这类问题一次性摊开（见 notes）。
 
 ## Risks / Trade-offs
 

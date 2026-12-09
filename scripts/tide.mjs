@@ -7,17 +7,24 @@
 // stable ledger (TIDE_DB or ~/.facet/tide.db) that dispatch writes and this
 // tool reads/manages. Everything the conductor does is visible + steerable.
 //
-//   node scripts/tide.mjs status                 # all waves + task counts + live?
-//   node scripts/tide.mjs list [--wave <id>]     # tasks: id, change, status, gate
-//   node scripts/tide.mjs show <taskId>          # one task + its event trail
-//   node scripts/tide.mjs events <taskId>        # raw task_events
-//   node scripts/tide.mjs dispatch --changes a,b --repo <r> --cwd <w> [--runner facet|acp]
+//   tide status [--json]                         # all waves + task counts + live?
+//   tide list [--wave <id>] [--json]             # tasks: id, change, status, gate
+//   tide show <taskId> [--json]                  # one task + its event trail
+//   tide events <taskId> [--json]                # raw task_events
+//   tide dispatch --changes a,b --repo <r> --cwd <w>
+//                                    [--runner facet|acp] [--facet-harness dsh|acp]
+//                                    [--harness doubao|claude] [--model <m>]
 //                                    (delegates to tide-run-backlog on the SAME db)
-//   node scripts/tide.mjs ask <taskId> "text"    # follow-up on a running/finished worker
+//   tide ask <taskId> "text" [--harness dsh|acp] [--model <m>]
 //                                                #  (facet chat --resume <its sessionId>)
+//   tide help | --help                           # usage, exit 0
 //
 // Read commands are pure ledger queries (no side effects). dispatch reuses the
 // backlog driver. ask resumes the worker's own facet chat session.
+//
+// FACET_BIN (default `facet`) is the entry used wherever tide shells out to
+// facet — no hardcoded `facet/cli/facet.js` repo path, so a machine with facet
+// installed globally runs the same commands.
 import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { homedir } from "node:os";
@@ -25,111 +32,235 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const arg = (n, d = null) => { const i = process.argv.indexOf(`--${n}`); return i === -1 ? d : process.argv[i + 1]; };
-const cmd = process.argv[2];
+const TIDE_COMMANDS = ["status", "list", "show", "events", "dispatch", "ask"];
 
-// One stable ledger unless the caller points elsewhere. dispatch and every read
-// below MUST agree on this or status can't see a dispatched run.
-function dbPath() {
-  const p = arg("db", process.env.TIDE_DB || path.join(homedir(), ".facet", "tide.db"));
+/** Value of `--name`, or `fallback` when absent. Pure over argv. */
+export function flagValue(argv, name, fallback = null) {
+  const i = argv.indexOf(`--${name}`);
+  return i === -1 ? fallback : argv[i + 1];
+}
+
+export function hasFlag(argv, name) {
+  return argv.includes(`--${name}`);
+}
+
+export function usageText() {
+  return [
+    "用法: tide <command> [options] [--db path] [--json]",
+    "",
+    "  status                         列波次：id / fleet / status / 任务计数 / 是否在跑",
+    "  list [--wave <id>]             列任务：id / change / status / gate",
+    "  show <taskId>                  单个任务 + 事件轨迹",
+    "  events <taskId>                原始 task_events",
+    "  dispatch --changes a,b --repo <r> --cwd <w> [--runner facet|acp]",
+    "                                 派发一个 backlog（同一个 db）",
+    "  ask <taskId> \"text\"            对跑过/跑完的 worker 续问（facet chat --resume）",
+    "  help                           本用法",
+    "",
+    "读命令都支持 --json（结构化输出，供 AI/CI 消费）。",
+    "facet 入口用 FACET_BIN 覆盖（默认 facet）；--facet-harness/--model 透传给 facet chat。",
+  ].join("\n");
+}
+
+/**
+ * How to launch facet: FACET_BIN may be an executable on PATH (`facet`, `npx`)
+ * or the packaged entry (`…/facet.js`) — a script path needs this node.
+ */
+export function facetLaunch(bin = process.env.FACET_BIN || "facet") {
+  const value = String(bin ?? "").trim() || "facet";
+  return /\.(?:c|m)?js$/i.test(value)
+    ? { command: process.execPath, prefix: [value] }
+    : { command: value, prefix: [] };
+}
+
+/**
+ * Argument vector for `facet chat`. One builder for every tide→facet call site,
+ * so the two seams cannot drift apart (and a test can assert the shape).
+ */
+export function facetChatArgs({
+  prompt,
+  work = null,
+  harness = "acp",
+  model = null,
+  resume = null,
+  json = false,
+  bin = null,
+} = {}) {
+  const launch = facetLaunch(bin ?? undefined);
+  const args = [...launch.prefix, "chat", "--harness", harness];
+  if (json) args.push("--json");
+  if (work) args.push("--work", work);
+  if (resume) args.push("--resume", resume);
+  if (model) args.push("--model", model);
+  args.push("--prompt", String(prompt ?? ""));
+  return { command: launch.command, args };
+}
+
+/** One stable ledger unless the caller points elsewhere. */
+function dbPathOf(argv) {
+  const p = flagValue(argv, "db", process.env.TIDE_DB || path.join(homedir(), ".facet", "tide.db"));
   mkdirSync(path.dirname(p), { recursive: true });
   return path.resolve(p);
 }
 
-const ledger = await import("../lib/wave-ledger.js");
-ledger.configureWaveLedgerDb(dbPath());
-
 const STATUS_MARK = { done: "✓", blocked: "✗", failed: "✗", ready: "·", running: "⟳", offered: "○", claimed: "◐", leased: "◑" };
 
-function waves() {
-  try { return ledger.listWaves({}); } catch { return []; }
+function taskCounts(tasks) {
+  const by = {};
+  for (const t of tasks) by[t.status] = (by[t.status] || 0) + 1;
+  return by;
 }
 
-function tasksOf(waveId) {
-  try { return ledger.listTaskLedger(waveId); } catch { return []; }
+const isLive = (tasks) => tasks.some((t) => ["running", "claimed", "leased"].includes(t.status));
+
+/** One structured wave row — shared by `status` and `status --json`. */
+export function waveSummary(ledger, waveId) {
+  const w = ledger.getWaveLedger(waveId) ?? {};
+  const tasks = (() => { try { return ledger.listTaskLedger(waveId); } catch { return []; } })();
+  return {
+    waveId,
+    fleetId: w.fleetId ?? null,
+    status: w.status ?? null,
+    capacity: w.capacity ?? null,
+    tasks: tasks.length,
+    counts: taskCounts(tasks),
+    live: isLive(tasks),
+  };
 }
 
-function cmdStatus() {
-  const ids = waves(); // string[] of wave ids
-  if (ids.length === 0) { console.log(`tide: 无波次（db ${dbPath()}）。用 dispatch 起一个。`); return; }
-  for (const waveId of ids) {
-    const w = ledger.getWaveLedger(waveId) ?? {};
-    const ts = tasksOf(waveId);
-    const by = {};
-    for (const t of ts) by[t.status] = (by[t.status] || 0) + 1;
-    const parts = Object.entries(by).map(([s, n]) => `${s}=${n}`).join(" ");
-    const live = ts.some((t) => ["running", "claimed", "leased"].includes(t.status)) ? " [LIVE]" : "";
-    console.log(`${waveId}  fleet=${w.fleetId ?? "-"}  status=${w.status ?? "?"}  tasks=${ts.length}  ${parts}${live}`);
+async function main(argv) {
+  const cmd = argv[0] ?? null;
+  const ledger = await import("../lib/wave-ledger.js");
+  ledger.configureWaveLedgerDb(dbPathOf(argv));
+
+  const waves = () => {
+    try { return ledger.listWaves({}); } catch { return []; }
+  };
+  const tasksOf = (waveId) => {
+    try { return ledger.listTaskLedger(waveId); } catch { return []; }
+  };
+  const json = hasFlag(argv, "json");
+
+  if (cmd === null || cmd === "help" || cmd === "--help" || cmd === "-h") {
+    // An explicit help request is not a usage error: print and exit 0. Bare
+    // `tide` has always done that; `help` used to fall through to exit 2.
+    console.log(usageText());
+    return 0;
   }
-}
 
-function cmdList() {
-  const waveId = arg("wave");
-  const ids = waveId ? [waveId] : waves();
-  for (const wid of ids) {
-    const ts = tasksOf(wid);
-    if (!ts.length) continue;
-    console.log(`\n# ${wid}`);
-    for (const t of ts) {
-      const mark = STATUS_MARK[t.status] || "?";
-      const gate = t.gate ? ` gate=${t.gate.verdict ?? t.gate}` : "";
-      console.log(`  ${mark} ${t.taskId}  ${t.changeId ?? ""}  [${t.status}]${gate}`);
+  if (cmd === "status") {
+    const ids = waves();
+    if (json) {
+      console.log(JSON.stringify({ db: dbPathOf(argv), waves: ids.map((id) => waveSummary(ledger, id)) }, null, 2));
+      return 0;
     }
+    if (ids.length === 0) {
+      console.log(`tide: 无波次（db ${dbPathOf(argv)}）。用 dispatch 起一个。`);
+      return 0;
+    }
+    for (const waveId of ids) {
+      const s = waveSummary(ledger, waveId);
+      const parts = Object.entries(s.counts).map(([k, n]) => `${k}=${n}`).join(" ");
+      console.log(`${s.waveId}  fleet=${s.fleetId ?? "-"}  status=${s.status ?? "?"}  tasks=${s.tasks}  ${parts}${s.live ? " [LIVE]" : ""}`);
+    }
+    return 0;
   }
-}
 
-function cmdShow(taskId) {
-  const t = ledger.getTask(taskId);
-  if (!t) { console.error(`tide: no task ${taskId}`); process.exit(1); }
-  console.log(JSON.stringify({ taskId: t.taskId, changeId: t.changeId, status: t.status, attempt: t.attempt, gate: t.gate, deliverable: t.deliverable }, null, 2));
-  const evs = ledger.listTaskEvents(taskId);
-  if (evs.length) {
-    console.log(`\n事件 (${evs.length}):`);
-    for (const e of evs) console.log(`  ${e.at ? new Date(e.at).toISOString().slice(11, 19) : ""} ${e.kind ?? e.type ?? ""} ${JSON.stringify(e.evidence ?? e.detail ?? "").slice(0, 100)}`);
+  if (cmd === "list") {
+    const waveId = flagValue(argv, "wave");
+    const ids = waveId ? [waveId] : waves();
+    if (json) {
+      const rows = ids.map((wid) => ({ waveId: wid, tasks: tasksOf(wid) }));
+      console.log(JSON.stringify({ db: dbPathOf(argv), waves: rows }, null, 2));
+      return 0;
+    }
+    for (const wid of ids) {
+      const ts = tasksOf(wid);
+      if (!ts.length) continue;
+      console.log(`\n# ${wid}`);
+      for (const t of ts) {
+        const mark = STATUS_MARK[t.status] || "?";
+        const gate = t.gate ? ` gate=${t.gate.verdict ?? t.gate}` : "";
+        console.log(`  ${mark} ${t.taskId}  ${t.changeId ?? ""}  [${t.status}]${gate}`);
+      }
+    }
+    return 0;
   }
-}
 
-function cmdEvents(taskId) {
-  for (const e of ledger.listTaskEvents(taskId)) console.log(JSON.stringify(e));
-}
-
-function cmdDispatch() {
-  const changes = arg("changes");
-  if (!changes) { console.error("tide dispatch 需要 --changes a,b,c --repo <r> --cwd <w>"); process.exit(2); }
-  const args = ["scripts/tide-run-backlog.mjs", "--changes", changes, "--repo", path.resolve(arg("repo", REPO)), "--cwd", path.resolve(arg("cwd", REPO)), "--db", dbPath()];
-  for (const k of ["runner", "limit", "turn-deadline-ms", "harness", "dry-run"]) if (arg(k) !== null) args.push(`--${k}`, arg(k));
-  if (process.argv.includes("--dry-run")) args.push("--dry-run");
-  execFileSync(process.execPath, args, { cwd: REPO, stdio: "inherit" });
-}
-
-function cmdAsk(taskId, text) {
-  if (!taskId || !text) { console.error('tide ask <taskId> "text"'); process.exit(2); }
-  const t = ledger.getTask(taskId);
-  if (!t) { console.error(`tide: no task ${taskId}`); process.exit(1); }
-  // The worker's facet chat / ACP session id is recorded by dispatchTask as a
-  // `task.session` event (facet runner returns facetSessionId). Resume THAT
-  // session so the follow-up lands in the SAME worker conversation. Fall back
-  // to explicit --session only when there is no recorded one.
-  const sid = (ledger.listTaskEvents(taskId).find((e) => e.kind === "task.session")?.detail?.facetSessionId)
-    ?? t.gate?.facetSessionId ?? t.facetSessionId ?? arg("session");
-  const cwd = arg("cwd", REPO);
-  if (!sid) {
-    console.log(`tide: 该任务无记录 sessionId（可能是 acp runner 非 facet，或 turn 未产会话）。`);
-    console.log(`      可显式: tide ask <id> "..." --session <sid>，或在该 worker 的 cwd 用 facet chat --resume last。`);
+  if (cmd === "show") {
+    const taskId = argv[1];
+    const t = ledger.getTask(taskId);
+    if (!t) { console.error(`tide: no task ${taskId}（tide list 看任务 id）`); return 1; }
+    const events = ledger.listTaskEvents(taskId);
+    if (json) {
+      console.log(JSON.stringify({
+        task: { taskId: t.taskId, changeId: t.changeId, status: t.status, attempt: t.attempt, gate: t.gate, deliverable: t.deliverable },
+        events,
+      }, null, 2));
+      return 0;
+    }
+    console.log(JSON.stringify({ taskId: t.taskId, changeId: t.changeId, status: t.status, attempt: t.attempt, gate: t.gate, deliverable: t.deliverable }, null, 2));
+    if (events.length) {
+      console.log(`\n事件 (${events.length}):`);
+      for (const e of events) console.log(`  ${e.at ? new Date(e.at).toISOString().slice(11, 19) : ""} ${e.kind ?? e.type ?? ""} ${JSON.stringify(e.evidence ?? e.detail ?? "").slice(0, 100)}`);
+    }
+    return 0;
   }
-  const args = ["facet/cli/facet.js", "chat", "--harness", "acp", "--cwd", cwd, "--prompt", text];
-  if (sid) args.splice(3, 0, "--resume", sid);
-  execFileSync(process.execPath, args, { cwd: REPO, stdio: "inherit" });
+
+  if (cmd === "events") {
+    const taskId = argv[1];
+    const events = ledger.listTaskEvents(taskId);
+    // Spec: `events --json` is the event ARRAY itself (not wrapped), so a caller
+    // can pipe it straight into jq.
+    if (json) console.log(JSON.stringify(events));
+    else for (const e of events) console.log(JSON.stringify(e));
+    return 0;
+  }
+
+  if (cmd === "dispatch") {
+    const changes = flagValue(argv, "changes");
+    if (!changes) { console.error("tide dispatch 需要 --changes a,b,c --repo <r> --cwd <w>"); return 2; }
+    const args = ["scripts/tide-run-backlog.mjs", "--changes", changes, "--repo", path.resolve(flagValue(argv, "repo", REPO)), "--cwd", path.resolve(flagValue(argv, "cwd", REPO)), "--db", dbPathOf(argv)];
+    for (const k of ["runner", "facet-harness", "harness", "model", "limit", "turn-deadline-ms"]) {
+      const v = flagValue(argv, k);
+      if (v !== null) args.push(`--${k}`, v);
+    }
+    if (hasFlag(argv, "dry-run")) args.push("--dry-run");
+    execFileSync(process.execPath, args, { cwd: REPO, stdio: "inherit" });
+    return 0;
+  }
+
+  if (cmd === "ask") {
+    const taskId = argv[1];
+    const text = argv.slice(2).filter((a, i, all) => !a.startsWith("--") && !(all[i - 1] ?? "").startsWith("--")).join(" ");
+    if (!taskId || !text) { console.error('tide ask <taskId> "text"'); return 2; }
+    const t = ledger.getTask(taskId);
+    if (!t) { console.error(`tide: no task ${taskId}（tide list 看任务 id）`); return 1; }
+    // The worker's facet chat / ACP session id is recorded by dispatchTask as a
+    // `task.session` event (facet runner returns facetSessionId). Resume THAT
+    // session so the follow-up lands in the SAME worker conversation. Fall back
+    // to explicit --session only when there is no recorded one.
+    const sid = (ledger.listTaskEvents(taskId).find((e) => e.kind === "task.session")?.detail?.facetSessionId)
+      ?? t.gate?.facetSessionId ?? t.facetSessionId ?? flagValue(argv, "session");
+    const work = path.resolve(flagValue(argv, "cwd", REPO));
+    if (!sid) {
+      console.log("tide: 该任务无记录 sessionId（可能是 acp runner 非 facet，或 turn 未产会话）。");
+      console.log("      可显式: tide ask <id> \"...\" --session <sid>，或在该 worker 的 cwd 用 facet chat --resume last。");
+    }
+    const harness = flagValue(argv, "harness", process.env.FACET_HARNESS || "acp");
+    const launch = facetChatArgs({ prompt: text, work, harness, model: flagValue(argv, "model"), resume: sid });
+    execFileSync(launch.command, launch.args, { cwd: work, stdio: "inherit" });
+    return 0;
+  }
+
+  console.error(`tide: 未知子命令「${cmd}」——tide help 看用法`);
+  return 2;
 }
 
-switch (cmd) {
-  case "status": cmdStatus(); break;
-  case "list": cmdList(); break;
-  case "show": cmdShow(process.argv[3]); break;
-  case "events": cmdEvents(process.argv[3]); break;
-  case "dispatch": cmdDispatch(); break;
-  case "ask": cmdAsk(process.argv[3], process.argv.slice(4).join(" ")); break;
-  default:
-    console.log("用法: tide <status|list|show <id>|events <id>|dispatch --changes ... --repo .. --cwd ..|ask <id> \"text\">  [--db path]");
-    process.exit(cmd ? 2 : 0);
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isMain) {
+  const code = await main(process.argv.slice(2));
+  if (code) process.exit(code);
 }
+
+export { TIDE_COMMANDS, main };

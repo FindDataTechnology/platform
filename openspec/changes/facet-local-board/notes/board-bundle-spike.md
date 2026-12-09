@@ -1,0 +1,68 @@
+# board bundle spike（task 5.1）—— 实测记录与降级判据
+
+日期 2026-12-10；仓 `paas-tide-board` @ `tide-board-work`；机器 8GB，**本 change 不 build**（CI 是判官）。
+
+## 命令（真跑）
+
+```bash
+npx --yes esbuild@0.25.0 facet/index.js \
+  --bundle --platform=node --format=esm --target=node20 \
+  --packages=external --outfile=tmp/board-spike/index.js
+```
+
+- `tmp/board-spike/index.js` 在仓内，`node_modules` 可解析；`--packages=external` 等价于把
+  `better-sqlite3` / `express` 等全部依赖留在外部（不内联）。
+- 结果：**成功**，2.1s，产出 **2,377,859 字节**。本仓任何 `node_modules` 都没有 esbuild（root / web /
+  facet/web / facet/cli 全无），只能 `npx` 取 `0.25.0`；发布流程里若要用，必须自带 esbuild 依赖。
+
+## 起服务暴露的缺口（按出现顺序，都是真跑日志里的 ENOENT）
+
+1. `runtime-profiles.json` —— 打完的包仍按相对路径读 `lib/*.json`。缺：`runtime-profiles.json`、
+   `harness-catalog.json`、`builtin-capabilities.json`（拷贝后才继续）。
+2. `dsh-profile-template/platform-preset-bridge.js` —— 整个目录都要拷（22 个文件）。
+3. `server/tool-discovery.js` + `chart-replay-allowlist.json` —— 动态拼路径读，esbuild 看不见。
+
+结论：bundle 要发布，必须连同**一整套 json 表 + 模板目录**一起进 `dist/board/`，而且要有人维护这份清单
+（漏一个就是启动即崩，且崩在用户机器上）。这不是 esbuild 的事，是发布形态的事。
+
+## 一个真缺陷（已修，且值得记）
+
+`facet/board-dispatch.js` 原实现 `import { facetChatArgs } from "../scripts/tide.mjs"`。`scripts/tide.mjs`
+的 main guard 是 `process.argv[1] === fileURLToPath(import.meta.url)`——打包后**两者同为 bundle 路径**，
+于是只要 import 就执行 tide 的 CLI main，把 usage 打进服务日志。修法：board-dispatch 自己实现
+`facetChatArgs`/`facetLaunchCommand`，并用 `scripts/test-facet-board-dispatch.mjs` 把用到的 flag 钉在
+`facet chat --help` 的目录里（漂移由测试抓，不靠"同一份实现"）。
+
+> 顺带一条判据：跨边界"打包"这类改动，mock 测试永远发现不了上面这种**同一文件既是被打的入口又是被 import
+> 的模块**的副作用；必须真打一次、真起一次（AGENTS.md「验证真实性」组 3 说的正是这个）。
+
+## 还差什么才算能用
+
+- `GET /` 仍 404：`facet/web/dist/index.html` 不存在（本机从未 `npm run web:build`，`facet/web/dist` 与
+  `web/dist` 都不在）。`/api/health` 200、`/api/whoami` = `owner@local`、`/api/fleets/*` 都通——
+  也就是说**服务面是好的，只有静态面缺产物**。
+- 发布形态要背的依赖树：`facet/cli/package.json` 现在只有 dsh / run-card 五个依赖；board 要 express +
+  `better-sqlite3`（原生模块，按平台预编译）+ gateway/supply-store 一串。原生模块进 `dependencies` 就意味着
+  `npm i -g` 必须在该平台编译成功——这是 5.4 干净装冒烟才能回答的问题，本机 8GB + 不能 build，答不了。
+
+## 判据 → 决定：走 5.3 降级
+
+- **不落地 5.2**：`scripts/build-facet-cli.mjs` **未改**，`dist/board/` 目标不增，`facet/cli/package.json`
+  不动。理由：本机不能 web build（静态面出不来）、不能跑干净 `npm pack` 装冒烟（5.4 无法验证），
+  且发布要背原生依赖树——在没验证过 5.4 的情况下把 `dist/board/` 写进 `files`，等于给用户一个
+  "装得上但起不来"的包。
+- **落地 5.3**：`facet board` 的入口探测是 `FACET_BOARD_ENTRY` → `dist/board/index.js`（bundle）→
+  `facet/index.js`（仓内）。三者都找不到时如实报（`facet/cli/facet.js:5424` 起的原文）：
+  ```
+  facet board 找不到可起的服务入口——本地看板没有起来（这不算「已启动」）。
+    · 仓内运行：在仓库根目录跑 node facet/cli/facet.js board（服务入口 facet/index.js）
+    · 发布形态：需要一个带 board 资源的完整包（含 dist/board/index.js），或重新 npm pack 构建
+    · 显式指定：FACET_BOARD_ENTRY=<服务入口路径>
+  ```
+  不假装可用、不静默改用别的入口。同理，页面壳缺失时（`facet/cli/facet.js:5442`）在起服务前就说
+  "页面壳缺失——SPA 未构建……API 可用，打开页面会 404"，而不是让人打开一个空白页再猜。
+
+## 重开条件
+
+CI 具备 `web:build` + 能跑 `npm pack` 干净装冒烟时，把 `dist/board/` 目标（含上面的 json/模板清单）
+加回来，并用本文件的四条缺口清单当验收表。

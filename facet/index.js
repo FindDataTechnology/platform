@@ -20,6 +20,7 @@
 // gateway (pairing.js), inert without MP_TOKEN_SECRET.
 
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import express from "express";
 import { createPackRegistry, registerPackRoutes } from "../gateway/packs.js";
 import { createSupplyStore, registerSupplyStoreRoutes } from "../gateway/supply-store.js";
@@ -45,6 +46,7 @@ import { registerFleetRoutes } from "./fleets-routes.js";
 import { registerMobileDispatchRoutes } from "./mobile-dispatch-routes.js";
 import { registerSolutionRoutes } from "./solution-routes.js";
 import { registerSessionRoutes } from "./session-routes.js";
+import { localIdentityPosture, localIdentity, registerBoardRoutes } from "./board-dispatch.js";
 import { createBrowserBroker, registerBrowserRoutes } from "./browser-domain/broker.js";
 import { createContextStore } from "./browser-domain/context-store.js";
 import { createSteelProvider } from "./browser-domain/providers/steel.js";
@@ -56,13 +58,24 @@ import { getAgentEntries as getBridgeAgentEntries } from "../registry-bridge.js"
 import { installProcessGuards } from "../gateway/process-guards.js";
 
 const PORT = Number(process.env.PORT || 8080);
+// Binding is BOTH an operational fact and a security one (design D1): the
+// local identity fallback is enabled only when this host is loopback. Unset
+// means Node binds every interface, which is NOT loopback — so a config-less
+// production facet (no HOST) never hands out a passwordless owner.
+const HOST = (process.env.HOST ?? "").trim() || null;
 const DATA_ROOT = process.env.FACET_DATA_ROOT || process.env.DATA_ROOT || path.resolve("data");
 // The wave tables live in the fleet db file. Configure this BEFORE any route
 // module can lazily open the storeDir default, or the first reader creates
 // <cwd>/data/fleets.db and every later read hits the empty file.
 configureWaveLedgerDb(path.join(DATA_ROOT, "fleets.db"));
 const FLEET_DB_FILE = path.join(DATA_ROOT, "fleets.db");
-const WEB_DIST = process.env.FACET_WEB_DIST || path.resolve("web", "dist");
+// The SPA shell. Default is MODULE-relative (…/web/dist beside this service),
+// not cwd-relative: `facet board` starts this process from whatever directory
+// the user happened to be in, and a cwd default served a 404 shell there
+// (observed while spiking the board bundle). Every deploy sets FACET_WEB_DIST
+// explicitly (docs/pack-marketplace.md), so production is unaffected.
+const WEB_DIST =
+  process.env.FACET_WEB_DIST || path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "web", "dist");
 const PUBLIC_BASE = (process.env.PAAS_BASE_URL || `http://127.0.0.1:${PORT}`).replace(/\/+$/, "");
 
 const splitGroups = (v, fallback) =>
@@ -94,7 +107,17 @@ const pairing = createFacetPairing({
   ttlHours: Number(process.env.MP_TOKEN_TTL_HOURS || 12),
 });
 
-const resolveUser = withAppBearer(
+// ── Local single-user fallback (openspec: facet-local-board, design D1) ─────
+// `facet board` starts this service on loopback with no login configured; in
+// that ONE posture an anonymous request IS the machine's owner (the same
+// `owner@local` precedent as server.js:500's `authEnabled ? null : cellUser`).
+// Every other posture — login configured, or bound to a non-loopback address —
+// keeps returning null (anonymous/401). The predicate is a pure, tested
+// function in board-dispatch.js: this file is a boot script, so nothing in it
+// can be unit-tested directly.
+const localPosture = localIdentityPosture({ loginEnabled: logtoAuth !== null, host: HOST });
+
+const baseResolveUser = withAppBearer(
   createResolveUser({
     expectedToken: process.env.FACET_INTERNAL_TOKEN || "",
     // Read-only session resolution: the facet never owns the browser cookie,
@@ -106,6 +129,10 @@ const resolveUser = withAppBearer(
   }),
   pairing.appAuth,
 );
+
+// One resolver for EVERY route: the fallback is applied here, not sprinkled
+// through route modules — a route that forgot it would 401 the local owner.
+const resolveUser = (req) => baseResolveUser(req) ?? (localPosture.localMode ? localIdentity() : null);
 
 function rejectUnauthenticated(_req, res) {
   return res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" });
@@ -229,6 +256,23 @@ registerFleetRoutes(app, {
   // honestly to organization-only — the facet stays readable with 壹座 down.
   runClient,
 });
+
+// Local board dispatch face (openspec: facet-local-board, design D3): wave
+// dispatch through the in-process tide engine and single-post assignment
+// through the SAME ACP substrate the CLI uses — both against THIS fleets.db.
+//
+// Mounted ONLY in local mode (loopback + no login). A dispatch route spawns
+// worker turns on the host; exposing it on the public facet domain would let
+// any logged-in visitor run a process. Outside local mode these paths simply
+// 404, which is the honest answer — there is no board there.
+if (localPosture.localMode) {
+  registerBoardRoutes(app, {
+    resolveUser,
+    fleetDb,
+    dataRoot: DATA_ROOT,
+    adminGroups,
+  });
+}
 
 // Mobile work mode (openspec: facet-mobile-dispatch): the phone's dispatch,
 // AG-UI stream proxy, owner-only inbox and answer lane. Same app-token identity
@@ -529,20 +573,45 @@ app.get(/^\/(?!api\/|auth\/).*/, (_req, res) => res.sendFile(path.join(WEB_DIST,
 
 await pairing.bindings.load();
 
-app.listen(PORT, () => {
-  console.log(`[facet] listening on http://127.0.0.1:${PORT} (public base ${PUBLIC_BASE})`);
+function onListening() {
+  console.log(`[facet] listening on http://${HOST ?? "0.0.0.0"}:${PORT} (public base ${PUBLIC_BASE})`);
   console.log(
     `[facet] registry at ${path.join(DATA_ROOT, "packs.db")}; login ${logtoAuth ? "enabled" : "DISABLED"}; ` +
       `proxy channel ${process.env.FACET_INTERNAL_TOKEN ? "armed" : "closed"}; pairing ${pairing.appAuth.configured ? "armed" : "closed"}; ` +
       `site root ${SITE_ROOT || "UNSET (machine surfaces 503)"}`,
   );
-});
+  console.log(
+    `[facet] local board ${localPosture.localMode ? `ENABLED (owner ${localIdentity().email}, /api/fleets/*/wave/dispatch armed)` : `disabled (${localPosture.reason})`}`,
+  );
+}
+// HOST is explicit when set (facet board pins 127.0.0.1); otherwise the historical
+// every-interface bind stays, and the identity fallback stays OFF with it.
+const server = HOST ? app.listen(PORT, HOST, onListening) : app.listen(PORT, onListening);
 
-process.on("SIGTERM", () => {
+// Signal shutdown (facet-local-board 2.4: "Ctrl-C 后端口释放"). The old handler
+// stopped the scheduler and the hosted sessions but never closed the socket，
+// so the process outlived its own SIGTERM and `facet board`'s Ctrl-C left the
+// port held — the next `facet board` then failed on EADDRINUSE. Close the
+// server, drop idle keep-alive sockets, and exit; the timer is the backstop
+// for a connection that refuses to die.
+let shuttingDown = false;
+async function shutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`[facet] ${signal}: stopping`);
   plazaExport.stop();
-  void sessionRoutes?.stopAll?.();
-});
-process.on("SIGINT", () => {
-  plazaExport.stop();
-  void sessionRoutes?.stopAll?.();
-});
+  try {
+    await sessionRoutes?.stopAll?.();
+  } catch {
+    /* best-effort: an unstopable session must not block the exit */
+  }
+  try {
+    server.closeAllConnections?.();
+  } catch {
+    /* older runtimes simply wait for close() */
+  }
+  server.close(() => process.exit(0));
+  setTimeout(() => process.exit(0), 3_000).unref?.();
+}
+process.on("SIGTERM", () => void shutdown("SIGTERM"));
+process.on("SIGINT", () => void shutdown("SIGINT"));
