@@ -29,6 +29,9 @@ import { StudioView } from "./StudioView";
 import { TeamConsoleView, slugFromPath } from "./TeamConsoleView";
 import { FilingFooter, PageFooter } from "./PageFooter";
 import { SiteMark } from "./SiteMark";
+// The in-page conversation window (facet-market-conversation-surface 2.2):
+// the pack detail's chat step opens HERE, not on platform.finddatatech.cloud.
+import { ConversationWindow } from "./ConversationTranscript";
 
 // Conditional views (add-facet-content-management): #/mine needs a signed-in
 // viewer, #/curate needs an admin — an unauthorized deep link falls back to
@@ -309,6 +312,15 @@ function AccountMenu({
   );
 }
 
+/** Where 壹座 lives: the secondary "去壹座做更多" link, and the pack wizard's
+ *  handoff path shape (`/chat?preset=…`). The conversation itself no longer
+ *  jumps there (facet-market-conversation-surface 2.2). */
+const FACET_PLATFORM_ORIGIN = "https://platform.finddatatech.cloud";
+
+/** C2 local gateway override; absent = the C3 hosted endpoint on this origin
+ *  (the same express app mounts /api/session, facet/session-routes.js). */
+const FACET_CONVERSATION_GATEWAY = import.meta.env.VITE_FACET_CONVERSATION_GATEWAY ?? null;
+
 export function App() {
   const { t } = useTranslation();
   // undefined = probe has not answered yet (see WhoamiUser). Never `null`: that
@@ -330,6 +342,11 @@ export function App() {
   // 详情页的 pack id 来自 hash 路径（`#/packs/<id>`），与视图一起更新。
   const [packDetailId, setPackDetailId] = useState<string | null>(() => hashPackId(window.location.hash));
   const [domainDetailId, setDomainDetailId] = useState<string | null>(() => hashDomainId(window.location.hash));
+  // The pack detail's chat target while the in-page window is open; `null` =
+  // closed. The string is the wizard's handoff path (`/chat?preset=…`) and is
+  // used ONLY for the secondary 壹座 link, never as a redirect
+  // (facet-market-conversation-surface 2.2).
+  const [chatTarget, setChatTarget] = useState<string | null>(null);
   // 详情页的「返回来处」（pack-detail-as-page 5.2）：进入详情时把**当时**的 hash
   // 记下来，返回就回那一条——目录的 ?species=&q= 因此完整保留。
   // 不用 history.length 判：ego/SPA 常从 >1 起（实测 2），会把直开深链退到空白页。
@@ -372,6 +389,9 @@ export function App() {
       setCatalogSpecies(hashSpecies(window.location.hash));
       setPackDetailId(hashPackId(window.location.hash));
       setDomainDetailId(hashDomainId(window.location.hash));
+      // A hash navigation is a new page in disguise: the conversation window
+      // belongs to the pack it was opened from, so navigating closes it.
+      setChatTarget(null);
     };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
@@ -401,6 +421,10 @@ export function App() {
     if (lastView.current === view) return;
     lastView.current = view;
     scrollerRef.current?.scrollTo({ top: 0, left: 0 });
+    // Leaving the pack detail closes its conversation window: the window is
+    // scoped to the pack it was opened from, and a stale panel over another
+    // view would be a conversation about something else entirely.
+    setChatTarget(null);
   }, [view]);
 
   // The tab, the back/forward history entry and a bookmark must name the view
@@ -534,7 +558,7 @@ export function App() {
               page offers no write action and degrades on its own when 壹座 is
               unreachable — the market plane is unaffected. */}
           {slugFromPath(window.location.pathname) ? (
-            <TeamConsoleView />
+            <TeamConsoleView loginEnabled={loginEnabled} />
           ) : (
             <>
           {view === "intro" && <EntryView signedIn={Boolean(user)} />}
@@ -546,9 +570,9 @@ export function App() {
                   page with no title and the document outline had no root. */}
               <h1 className="text-2xl font-semibold tracking-tight">{t("facetShell.entries.packs")}</h1>
               <WorkbenchSection />
-              {/* The install next-step hands off to 壹座's chat (the facet shell
-                  has no conversation surface of its own), so the wizard footer
-                  lands on a real turn there (spec: pack-marketplace). */}
+              {/* The install next-step now lands in this page's own chat
+                  window (facet-market-conversation-surface 2.2); 壹座 remains
+                  the secondary "more" link, not the only way to talk. */}
               {/* Fork deep link (add-agent-fork-lineage D5): cross-domain to
                   壹座 — facet renders the affordance, the write lands in the
                   user's 壹座 cell after SSO. */}
@@ -591,9 +615,10 @@ export function App() {
                 // facet 匿名壳没有安装面：部署/计费探测不在这里发。
                 installSurface={false}
                 studioOrigin="https://platform.finddatatech.cloud"
-                // facet 壳没有对话面，但下一步不能消失（conversational-build-and-trial
-                // 4.2）：交给壹座的真实对话，与 fork 深链同法。
-                onOpenChat={(target) => window.open(`https://platform.finddatatech.cloud${target ?? "/chat"}`, "_blank", "noopener")}
+                // 页内开窗（facet-market-conversation-surface 2.2）：wizard 的
+                // handoff path 只喂给窗口里的次级「去壹座做更多」链接，对话本身
+                // 打本页的会话端点，不再 window.open 把人推走。
+                onOpenChat={(target) => setChatTarget(target ?? "/chat")}
                 // 返回来处（pack-detail-as-page 5.2）：从目录进来的回目录，页签与
                 // 搜索词都在记下的那条 hash 里。深链直开（没记到来处）回市场。
                 onBack={() => {
@@ -643,6 +668,19 @@ export function App() {
             brand, mission); the tool views carry the filing-only footer. */}
         {view === "intro" ? <PageFooter /> : <FilingFooter />}
       </main>
+      {/* In-page conversation (facet-market-conversation-surface 2.2): the
+          pack detail's chat step opens this panel, and its turn runs on
+          /api/session — the same kernel session runtime the CLI uses. The
+          "go to 壹座" affordance is the panel's secondary link, not the
+          primary way to hold a conversation. */}
+      <ConversationWindow
+        open={chatTarget !== null}
+        onClose={() => setChatTarget(null)}
+        title={t("facetShell.conversation.packTitle")}
+        platformUrl={`${FACET_PLATFORM_ORIGIN}${chatTarget ?? "/chat"}`}
+        gateway={FACET_CONVERSATION_GATEWAY}
+        loginEnabled={loginEnabled}
+      />
       {/* Toast host (reuse-facet-shadowing fix): AgentStudioPage and every
           component it embeds call showToast() on create/save/approve/cast
           success AND failure. This shell renders that page (the Studio face is
