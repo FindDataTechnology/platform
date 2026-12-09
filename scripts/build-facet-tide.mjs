@@ -63,7 +63,7 @@ const pkg = {
   bin: { tide: "scripts/tide.mjs" },
   files: ["scripts/", "server/", "lib/", "agent-runner/", "facet/", "packages/", "paths.js", "README.md", "README.zh-CN.md", "LICENSE"],
   engines: { node: ">=22" },
-  dependencies: { "better-sqlite3": "^11.0.0" },
+  dependencies: { "better-sqlite3": "^13.0.2" },
   peerDependencies: { "@finddatatechnology/facet": ">=0.5.0" },
   publishConfig: { access: "public" },
   license: "MIT",

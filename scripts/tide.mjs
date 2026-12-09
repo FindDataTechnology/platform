@@ -26,7 +26,7 @@
 // facet — no hardcoded `facet/cli/facet.js` repo path, so a machine with facet
 // installed globally runs the same commands.
 import { execFileSync } from "node:child_process";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -261,7 +261,11 @@ async function main(argv) {
   return 2;
 }
 
-const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+// Run main when invoked directly OR through a bin symlink (node_modules/.bin/tide
+// → this file). A bare path.resolve(argv[1]) !== fileURLToPath(import.meta.url)
+// under a symlink → silent no-op; resolve symlinks on both sides.
+const realOrSelf = (p) => { try { return realpathSync(p); } catch { return p; } };
+const isMain = process.argv[1] && realOrSelf(path.resolve(process.argv[1])) === realOrSelf(fileURLToPath(import.meta.url));
 if (isMain) {
   const code = await main(process.argv.slice(2));
   if (code) process.exit(code);
