@@ -44,11 +44,14 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { ConversationTranscript } from "../facet/web/src/ConversationTranscript";
 
-// A fake controller: exactly the turns a facet host would inject. No store, no
+// A fake snapshot: exactly the turns a facet host would inject. No store, no
 // identity/credit. One user turn; one assistant turn with a tool/ask block (an
 // errored ask defaults the activity group open so the shared card renders) and
-// a text block (the shared Markdown).
-const controller = {
+// a text block (the shared Markdown). ConversationTranscript takes a
+// ConversationSnapshot ({turns, streaming, status}), not the old controller prop.
+const snapshot = {
+  streaming: false,
+  status: "connected",
   turns: [
     { id: "u1", role: "user", text: "帮我看看这个" },
     {
@@ -73,7 +76,7 @@ const controller = {
 
 const markup = renderToStaticMarkup(
   <MemoryRouter>
-    <ConversationTranscript controller={controller} />
+    <ConversationTranscript snapshot={snapshot} />
   </MemoryRouter>,
 );
 

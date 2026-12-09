@@ -56,7 +56,11 @@ function newHome() {
 }
 
 async function facet(args, { expectFail = false, home = newHome() } = {}) {
-  const env = { ...process.env, FACET_HOME: home };
+  // Isolate FACET_HOME, HOME and USERPROFILE to the fresh home. Detection and the
+  // applied-ledger (lib/applied-ledger.js reads process.env.HOME, not FACET_HOME)
+  // must both see an empty dir; leaving HOME as the runner's real home let the CLI
+  // discover that machine's ~/.claude + ~/.zcode and refuse the target as ambiguous.
+  const env = { ...process.env, FACET_HOME: home, HOME: home, USERPROFILE: home };
   try {
     const { stdout } = await run(process.execPath, [CLI, ...args], { env });
     return { code: 0, stdout, home };
@@ -77,8 +81,10 @@ test("install records; update reports 已最新 / upgrades / vanished per pack",
   const home = newHome();
 
   // Install two packs into one isolated home (different targets prove the
-  // record keys on target too).
-  const i1 = await facet(["install", "pk-a", ...base], { home });
+  // record keys on target too). i1 pins --target: this test is about install
+  // records + update verdicts, not target auto-detection, and an unpinned install
+  // makes the whole thing depend on what harnesses the runner's home happens to hold.
+  const i1 = await facet(["install", "pk-a", "--target", "claude-code", ...base], { home });
   assert.match(i1.stdout, /v1 → claude-code/);
   const i2 = await facet(["install", "pk-b", "--target", "zcode", ...base], { home });
   assert.match(i2.stdout, /v2 → zcode/);
@@ -115,7 +121,7 @@ test("install records; update reports 已最新 / upgrades / vanished per pack",
   assert.match(up2.stdout, /v3 → v4/);
 
   // Reinstall over the same target updates the record in place (no dupes).
-  const again = await facet(["install", "pk-a", ...base], { home });
+  const again = await facet(["install", "pk-a", "--target", "claude-code", ...base], { home });
   void again;
   const rec3 = JSON.parse(readFileSync(path.join(home, ".facet", "installed.json"), "utf8"));
   assert.equal(rec3.installs.filter((r) => r.packId === "pk-a").length, 1);
@@ -184,10 +190,10 @@ test("install ends with credential guidance naming the two key domains separatel
   market.state.packs["pk-cred"] = { detail: packV("pk-cred", 1) };
   const home = newHome();
   // Neutralize any inherited LLM key + drop any stored tool key, so both read missing.
-  const env = { ...process.env, FACET_HOME: home };
+  const env = { ...process.env, FACET_HOME: home, HOME: home, USERPROFILE: home };
   for (const k of ["FACET_LLM_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "LLM_API_KEY"]) delete env[k];
   const { stdout } = await new Promise((resolve, reject) => {
-    run(process.execPath, [CLI, "install", "pk-cred", "--base", market.base], { env })
+    run(process.execPath, [CLI, "install", "pk-cred", "--target", "claude-code", "--base", market.base], { env })
       .then(resolve, reject);
   });
   assert.match(stdout, /凭据自检/, "install prints the self-check block");

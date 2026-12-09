@@ -26,6 +26,8 @@
     "scripts/probe-stream-channel.mjs",
     "scripts/test-session-resume.mjs",
     "scripts/test-tool-description-overlay.mjs",
-    "scripts/test-tool-scope-register-seam.mjs"
+    "scripts/test-tool-scope-register-seam.mjs",
+    "packages/facet-kernel/src/dsh-contract.test.js",
+    "scripts/verify-facet-kernel-offline.mjs"
   ]
 }

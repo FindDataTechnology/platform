@@ -79,7 +79,7 @@ test("provider: write lands 0600, --show masks, --clear removes", async () => {
   assert.equal(doc.apiKey, FULL_KEY);
   assert.equal(doc.model, "deepseek-chat");
   assert.equal(write.stdout.includes(FULL_KEY), false, "the write never echoes the full key");
-  assert.match(write.stdout, /sk-b…cdef/, "masked echo");
+  assert.match(write.stdout, new RegExp(`${FULL_KEY.slice(0, 4)}…${FULL_KEY.slice(-4)}`), "masked echo");
 
   // A one-field edit merges with the stored document instead of wiping the key.
   const edit = await run(["provider", "--model", "deepseek-reasoner"], env);
@@ -92,7 +92,7 @@ test("provider: write lands 0600, --show masks, --clear removes", async () => {
   const show = await run(["provider", "--show"], env);
   assert.equal(show.code, 0, show.stderr);
   assert.equal(show.stdout.includes(FULL_KEY), false, "--show never prints the full key");
-  assert.match(show.stdout, /sk-b…cdef/);
+  assert.match(show.stdout, new RegExp(`${FULL_KEY.slice(0, 4)}…${FULL_KEY.slice(-4)}`));
   assert.match(show.stdout, /https:\/\/api\.example\.com\/v1/);
   assert.match(show.stdout, /deepseek-reasoner/);
   assert.match(show.stdout, /provider-file/, "effective tier is named");
