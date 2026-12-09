@@ -15,7 +15,7 @@
 //   npx @finddatatechnology/facet install <packRef> [--target …] [--project <dir>]
 //   npx @finddatatechnology/facet connect [--key wgk-…] [--clear] [--show]
 
-import { existsSync, realpathSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, realpathSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { chmod, mkdir, readFile, rm, writeFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import crypto from "node:crypto";
@@ -304,6 +304,14 @@ function parseArgs(argv) {
       const v = rest.shift();
       if (v === undefined || v === "" || v.startsWith("--")) throw new Error("--harness 需要一个值（默认 dsh）");
       out.harness = v;
+    }
+    else if (a === "--resume") {
+      // Reattach a prior ACP chat session (same cwd + sessionId → session/resume);
+      // the sessionId is persisted per workspace so a later `facet chat` can call
+      // the worker back instead of starting fresh.
+      const v = rest.shift();
+      if (v === undefined || v === "" || v.startsWith("--")) throw new Error("--resume 需要一个值（之前的 sessionId，或 `last`）");
+      out.resume = v;
     }
     // init flags (facet-init-pack-factory 1.1). A missing value must throw: a
     // `--repo` that silently becomes `undefined` resolves to cwd and scans a
@@ -3743,6 +3751,34 @@ function acpAgentMissingMessage() {
 // One local ACP session: kernel createSession + the HOST's AcpHarnessAdapter
 // registered under "acp". Mirrors verify-tide-real-runner's construction — the
 // spawn transport lives here, nothing about the wire protocol does.
+
+// facet chat session continuity: the ACP adapter reattaches a prior agent-side
+// conversation when it sees the SAME sessionId under the SAME cwd (it does
+// session/resume against ~/.claude/projects/<cwd>/<uuid>.jsonl). So we persist
+// the sessionId we issued per workspace and, on `--resume [sid|last]`, hand it
+// back so chat CONTINUES the conversation (ask a worker how it's doing) instead
+// of starting fresh. `last` reads the persisted id for this workspace.
+function facetChatSessionStore(work) {
+  return path.join(work, ".facet-chat-session.json");
+}
+function resolveChatSessionId(work, resume) {
+  const store = facetChatSessionStore(work);
+  if (resume === "last" || resume === true) {
+    try {
+      const id = JSON.parse(readFileSync(store, "utf8")).sessionId;
+      if (id) return id;
+    } catch { /* no prior session → new */ }
+    return null; // caller falls back to a fresh id
+  }
+  if (typeof resume === "string" && resume) return resume;
+  return null;
+}
+function persistChatSessionId(work, sessionId) {
+  try {
+    writeFileSync(facetChatSessionStore(work), JSON.stringify({ sessionId, at: new Date().toISOString() }));
+  } catch { /* best-effort */ }
+}
+
 async function openAcpSession({ work, credential, systemPrompt = null, sessionId = null }) {
   const agent = await resolveAcpAgent({ cwd: work });
   if (!agent) return null;
@@ -3757,6 +3793,7 @@ async function openAcpSession({ work, credential, systemPrompt = null, sessionId
   // The working native CLI is the documented override; an explicit one always
   // wins, and agents that are not claude-backed simply ignore the variable.
   const claudeExecutable = nonEmpty(process.env.CLAUDE_CODE_EXECUTABLE) ?? nonEmpty(agent.env.CLAUDE_CODE_EXECUTABLE) ?? findOnPath("claude");
+  const usedSessionId = sessionId ?? `facet-acp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
   const session = createSession({
     harness: createHarnessRegistry({
       adapters: { [CHAT_ACP_HARNESS]: (options) => new AcpHarnessAdapter({ ...options, log: quietHarnessLog() }) },
@@ -3780,9 +3817,9 @@ async function openAcpSession({ work, credential, systemPrompt = null, sessionId
       ...(systemPrompt ? { acpSystemPrompt: systemPrompt } : {}),
     },
     provider: { api: "anthropic", baseUrl: credential.baseUrl, apiKey: credential.apiKey, model: model || "agent-default" },
-    sessionId: sessionId ?? `facet-acp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+    sessionId: usedSessionId,
   });
-  return { session, agent };
+  return { session, agent, sessionId: usedSessionId };
 }
 
 async function chatRun(opts) {
@@ -3879,10 +3916,15 @@ async function chatRun(opts) {
   let session;
   let acpAgent = null;
   if (acp) {
-    const opened = await openAcpSession({ work, credential: acpCredential, systemPrompt: capability?.systemPrompt ?? null });
+    const wantSession = resolveChatSessionId(work, opts.resume);
+    const opened = await openAcpSession({ work, credential: acpCredential, systemPrompt: capability?.systemPrompt ?? null, sessionId: wantSession });
     if (!opened) throw new Error(acpAgentMissingMessage());
     session = opened.session;
     acpAgent = opened.agent;
+    // Persist the id the adapter actually uses, so `facet chat --resume last`
+    // (or a later invocation) reattaches THIS conversation.
+    persistChatSessionId(work, opened.sessionId);
+    if (wantSession) console.log(`  续接会话 ${wantSession}（同 cwd 的 ACP 历史；历史不在则自动新建）`);
     console.log(`  ACP agent ${[acpAgent.command, ...acpAgent.args].join(" ")}（${acpAgent.origin}）${capability ? " · persona 走 _meta.systemPrompt.append" : ""}`);
   } else {
     ({ session } = await openLocalSession({
