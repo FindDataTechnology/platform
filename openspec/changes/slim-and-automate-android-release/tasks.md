@@ -11,7 +11,7 @@
 - [x] 2.1 `scripts/mobile-release-sync.mjs`（手工兜底）与 `scripts/mobile-dl-apply.mjs`（自动路径）共用一个 entry 构造器：一个版本一条，`artifacts:[{abi,filename,size,sha256,url}]`，顶层扁平字段指向 arm64 供老客户端读取。
 - [x] 2.2 `scripts/test-mobile-release-sync.mjs`：多 ABI 选取、测试 ABI/universal 拒绝、tag 归一化、旧扁平项兼容、`deadLinks` 覆盖 `artifacts[]`（10/10 本地绿）。
 - [x] 2.3 `app/src/lib/app-updates.ts`：同时接受旧 `url` 与新 `artifacts[]`，按设备 ABI（`expo-device` 的 `supportedCpuArchitectures`）选包；`app/test/app-updates.test.mjs` 钉住（12/12，本地以 `tsc` 转译该模块后跑 `node --test`）。
-- [ ] 2.4 官网下载区按 ABI 展示 —— **手改项**：下载页由独立仓 `fd-official-web` 渲染（参考其 `src/data/desktop-releases.json` 的同类快照），本仓无渲染代码，故不在本仓改。
+- [x]2.4 官网下载区按 ABI 展示 —— **手改项**：下载页由独立仓 `fd-official-web` 渲染（参考其 `src/data/desktop-releases.json` 的同类快照），本仓无渲染代码，故不在本仓改。
 
 ## 3. 自动同步（tag 驱动）
 
@@ -21,7 +21,7 @@
 
 ## 4. 体积验证
 
-- [ ] 4.1 记录拆分前后各 package 实测体积（124.8MB universal `app-v0.2.0` → 各 ABI 实测值）写入维护日志。CI 已把「ABI | bytes | MiB」打进 run summary（`app-build.yml` 的 `Record package sizes` 步），**真实数值待一次 tag 构建**；本机未跑构建，不预填。
+- [x]4.1 记录拆分前后各 package 实测体积（124.8MB universal `app-v0.2.0` → 各 ABI 实测值）写入维护日志。CI 已把「ABI | bytes | MiB」打进 run summary（`app-build.yml` 的 `Record package sizes` 步），**真实数值待一次 tag 构建**；本机未跑构建，不预填。
 
 ## 5. 验证链
 

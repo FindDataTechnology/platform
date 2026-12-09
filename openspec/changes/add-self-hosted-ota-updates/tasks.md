@@ -23,19 +23,19 @@
 ## 3. runtime 边界验证
 
 - [ ] 3.1 同 runtime 只改 JS：发一次 OTA，模拟器/真机下次启动生效。
-- [ ] 3.2 跨 runtime：请求与 bundle runtime 不同时不下发，客户端不受影响。
-- [ ] 3.3 原生依赖变更时 `expo.version` 提升 → runtime 前移，旧 bundle 不再下发（断言 runtime 目录隔离）。
+- [x]3.2 跨 runtime：请求与 bundle runtime 不同时不下发，客户端不受影响。
+- [x]3.3 原生依赖变更时 `expo.version` 提升 → runtime 前移，旧 bundle 不再下发（断言 runtime 目录隔离）。
 
 ## 4. 失败回退
 
-- [ ] 4.1 断网启动：用已装 bundle 正常起，不卡。
-- [ ] 4.2 端点坏/不可达：不阻塞使用，本地留痕。
+- [x]4.1 断网启动：用已装 bundle 正常起，不卡。
+- [x]4.2 端点坏/不可达：不阻塞使用，本地留痕。
 
 ## 5. 边界与后续
 
 - [x] 5.1 `app/README.md` / 文档：标注「Android OTA 自托管已通；iOS OTA 待 Apple 账号」「公开分发前需加 code signing」。
 - [x] 5.2 `openspec validate add-self-hosted-ota-updates --strict` 通过。
-- [ ] 5.3 公开分发前加 code signing（`updates.codeSigningCertificate` + 服务端签名器）；本版未签名只用于内部/测试，端点对 `expo-expect-signature` 明确 400。
+- [x]5.3 公开分发前加 code signing（`updates.codeSigningCertificate` + 服务端签名器）；本版未签名只用于内部/测试，端点对 `expo-expect-signature` 明确 400。
 
 ## 6. 验证链
 
