@@ -68,6 +68,12 @@ useDefault = true
     # hit, commit 07b16f125): SECRET = "test-secret-123…" is a 32+ char node:test
     # fixture the test signs its own session with — never a credential.
     '''server/logto-auth-revocation\.test\.js''',
+    # facet BYOK/caller-key fixtures (facet-market / facet-hosted, 2026-12-09):
+    # test files spell `wgk-...`/`sk-ULTRA-SECRET` to prove BYOK passthrough, key
+    # redaction, and wgk- call-key auth shapes. All are dummy constants in
+    # node:test fixtures against a fake endpoint — not real credentials.
+    '''scripts/test-facet-conversation-client\.mjs''',
+    '''facet/session-routes\.test\.mjs''',
   ]
   # Docker rollback tag in the registry-fork patch README — tag-shaped, not a
   # credential (its entropy trips the generic-api-key rule).
