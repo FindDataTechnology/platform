@@ -38,6 +38,7 @@ import { createDshAdapterFactory, materializeDshProfile } from "../../packages/f
 import { AcpHarnessAdapter } from "../../agent-runner/harness/acp.js";
 import { LANE, LANE_LABEL, findCapability, selectLane } from "./mcp-auth-capability.js";
 import { loadBindings, upsertBinding, removeBinding, resolveBinding } from "./key-bindings.mjs";
+import { resolveHarness, loadHarnessConfig, saveHarnessConfig, knownHarnessNames, harnessConfigPath } from "./harness-config.mjs";
 import { startWireBridge } from "./wire-bridge.mjs";
 import { validateListing } from "@finddatatechnology/run-card";
 import {
@@ -112,6 +113,8 @@ const USAGE = `facet v${VERSION} — 谦面智能体安装器 / 萬星调用者�
                           [--clear callback|reap|all] [--show]
   facet router on|off [--direct <skill>[,<skill>…]] [--status]
                           # 本地技能路由开关（harness-skill-router）；--direct 列保持直连的技能
+  facet harness set-default <name> | set --pack <id> [--agent <id>] <name> | unset [--pack <id> [--agent <id>]|--default] | list
+                          # 分层选 harness（默认/pack/agent）；序：--harness > agent > pack > default > dsh
   facet key provision [--target <t>] [--key sk-…] [--router <url>]
                           [--email <e> --password <p>] [--group <id>] [--name <n>]
   facet key status [--key sk-…] [--router <url>]
@@ -210,7 +213,7 @@ const USAGE = `facet v${VERSION} — 谦面智能体安装器 / 萬星调用者�
 说明：安装即版本快照（不产生订阅）；MCP 需 registry 账号凭据，端点仅打印。`;
 
 function parseArgs(argv) {
-  const out = { command: null, packRef: null, target: "claude-code", harness: "dsh", prompt: null, project: null, base: DEFAULT_BASE, baseExplicit: false, registry: DEFAULT_REGISTRY, market: DEFAULT_BASE, from: null, packId: null, key: null, wanxing: process.env.FACET_WANXING || "https://wanxing.finddatatech.cloud", setCallback: null, setReap: undefined, clear: null };
+  const out = { command: null, packRef: null, target: "claude-code", harness: null, prompt: null, project: null, base: DEFAULT_BASE, baseExplicit: false, registry: DEFAULT_REGISTRY, market: DEFAULT_BASE, from: null, packId: null, key: null, wanxing: process.env.FACET_WANXING || "https://wanxing.finddatatech.cloud", setCallback: null, setReap: undefined, clear: null };
   const rest = [...argv];
   out.command = rest.shift() ?? null;
   // A bare flag in command position (`facet --version`, `facet -h`) is the
@@ -332,10 +335,22 @@ function parseArgs(argv) {
     else if (a === "--group") out.group = rest.shift();
     else if (a === "--name") out.keyName = rest.shift();
     else if (a === "--show") out.show = true;
+    else if (a === "--default") out.default = true;
     else if (a === "--help" || a === "-h") out.command = "help";
     else if (a === "--version" || a === "-v") out.command = "version";
+    else if (!a.startsWith("-") && out.command === "harness" && (out.harnessArgs ?? []).length < 2) {
+      out.harnessArgs = [...(out.harnessArgs ?? []), a];
+    }
     else if (!a.startsWith("-") && !out.packRef) out.packRef = a;
     else throw new Error(`未知参数：${a}`);
+  }
+  // `facet harness <sub> [name]` — first positional is the subcommand, the
+  // second (for set/set-default) is the harness name.
+  if (out.command === "harness") {
+    const args = out.harnessArgs ?? [];
+    out.subcommand = args[0] ?? "list";
+    if (args[1] != null) out.packRef = args[1]; // reuse packRef as the "name" positional
+    out.harnessArgs = undefined;
   }
   // `facet key <provision|status>` — the first positional is the subcommand,
   // not a packRef.
@@ -3712,7 +3727,7 @@ function findOnPath(name) {
 // The ACP agent binary: FACET_ACP_BIN → the C1 local catalog's measured claude
 // spec → PATH. Null means "nothing installed" — the caller prints the install
 // hint instead of spawning a half spec.
-async function resolveAcpAgent({ cwd }) {
+async function resolveAcpAgent({ cwd, harness = "claude" }) {
   const explicit = nonEmpty(process.env[CHAT_ACP_BIN_ENV]);
   if (explicit) {
     if (!existsSync(explicit)) {
@@ -3720,33 +3735,42 @@ async function resolveAcpAgent({ cwd }) {
     }
     return { command: explicit, args: [], env: {}, origin: CHAT_ACP_BIN_ENV };
   }
-  // server/acp-local-harnesses.js pins claude's two measured facts (the
-  // npm-global adapter path + CLAUDE_CODE_EXECUTABLE pointing at a CLI that
-  // actually execs). The published bundle can ship without the server tree, so
-  // a missing module is a fall-through, never a failure.
+  // server/acp-local-harnesses.js pins each harness's measured ACP spec (doubao →
+  // `doubao acp serve`, claude → the npm-global adapter + CLAUDE_CODE_EXECUTABLE,
+  // …). Resolve the NAMED harness first; only `claude` is the bare-`acp` alias's
+  // default. A published bundle can ship without the server tree → fall through.
   let spec = null;
+  let specHarness = harness;
   try {
     const { localAcpSpawnSpec } = await import("../../server/acp-local-harnesses.js");
-    spec = localAcpSpawnSpec("claude", { cwd });
+    spec = localAcpSpawnSpec(harness, { cwd });
+    if (!spec && harness === "acp") {
+      // the literal "acp" alias means "any local ACP agent" → try claude
+      specHarness = "claude";
+      spec = localAcpSpawnSpec("claude", { cwd });
+    }
   } catch {
     /* CLI bundle without the server tree */
   }
   const probed = spec ? (spec.command === "node" ? spec.args?.[0] : spec.command) : null;
   if (spec && probed && existsSync(probed)) {
-    return { command: spec.command, args: spec.args ?? [], env: spec.env ?? {}, origin: "local catalog: claude" };
+    return { command: spec.command, args: spec.args ?? [], env: spec.env ?? {}, origin: `local catalog: ${specHarness}`, harness: specHarness };
   }
-  for (const name of ["claude-code-acp", "claude-agent-acp"]) {
-    const hit = findOnPath(name);
-    if (hit) return { command: hit, args: [], env: {}, origin: `PATH: ${hit}` };
+  // PATH fallback only for the claude family (the only measured PATH names today).
+  if (harness === "claude" || harness === "acp") {
+    for (const name of ["claude-code-acp", "claude-agent-acp"]) {
+      const hit = findOnPath(name);
+      if (hit) return { command: hit, args: [], env: {}, origin: `PATH: ${hit}`, harness: "claude" };
+    }
   }
   return null;
 }
 
-function acpAgentMissingMessage() {
+function acpAgentMissingMessage(harness = "claude") {
   return [
-    "chat --harness acp 需要外部 ACP agent（stdio），本机没找到——没有会话被起。",
-    `  · 指定二进制：${CHAT_ACP_BIN_ENV}=/path/to/claude-code-acp`,
-    "  · 或装一个：npm i -g @agentclientprotocol/claude-agent-acp",
+    `chat --harness acp（harness=${harness}）需要外部 ACP agent（stdio），本机没找到——没有会话被起。`,
+    `  · 指定二进制：${CHAT_ACP_BIN_ENV}=/path/to/<acp-agent>`,
+    `  · 或装 ${harness} 的 ACP 入口（如 doubao → doubao-cli 的 \`acp serve\`；claude → npm i -g @agentclientprotocol/claude-agent-acp）`,
     "  · claude 系还要能用：CLAUDE_CODE_EXECUTABLE=<能跑的原生 claude>（本机 /opt/homebrew/bin/claude）",
   ].join("\n");
 }
@@ -3802,8 +3826,8 @@ function persistChatSessionId(work, sessionId) {
   } catch { /* best-effort */ }
 }
 
-async function openAcpSession({ work, credential, systemPrompt = null, mcpServers = [], sessionId = null }) {
-  const agent = await resolveAcpAgent({ cwd: work });
+async function openAcpSession({ work, credential, systemPrompt = null, mcpServers = [], sessionId = null, harness = "claude" }) {
+  const agent = await resolveAcpAgent({ cwd: work, harness });
   if (!agent) return null;
   // "" is the explicit "leave the agent's own model alone": the kernel fills
   // spec.model from the credential, and an injected model name a gateway-backed
@@ -3851,13 +3875,37 @@ async function chatRun(opts) {
   if (opts.agent && !opts.pack) throw new Error("--agent 只在 facet chat --pack <packRef> 下有意义（没有 --pack 就没有岗位）");
   if (opts.endpoint) throw new Error("chat 不派发 A2A——要派任务给岗位用 facet run --pack <packRef> --role <id> --task \"...\"");
   if (opts.packRef) throw new Error(`chat 不接受位置参数「${opts.packRef}」——用法：facet chat --pack <packRef> --prompt "..."`);
-  const harness = (String(opts.harness ?? CHAT_DEFAULT_HARNESS).trim().toLowerCase()) || CHAT_DEFAULT_HARNESS;
+  // Layered resolution (harness-default-resolution): explicit --harness >
+  // agent > pack > global default > builtin dsh. The resolved NAME picks the
+  // harness; "dsh" is the builtin, anything else drives an external ACP agent
+  // of that name (claude/doubao/qwen/…).
+  const resolvedHarness = resolveHarness({
+    packId: opts.pack ?? opts.packId ?? null,
+    agentId: opts.agent ?? null,
+    explicit: opts.harness ?? null,
+    config: loadHarnessConfig(),
+  });
+  const harness = resolvedHarness.name.trim().toLowerCase() || CHAT_DEFAULT_HARNESS;
   const hits = detectInstalledHarnesses();
   const hitsLine = hits.length > 0
     ? `本机发现 ${hits.length} 个 harness：${hits.map((h) => h.target).join("、")}——chat 默认仍用内建 dsh。`
     : `未发现已装的 harness（扫过 ${Object.values(SKILLS_SUBDIR).map((d) => `~/${d}`).join("、")}）——用内建 dsh 直接跑（它随包就绪，不需要装外部二进制）。`;
 
-  const acp = harness === CHAT_ACP_HARNESS;
+  // Which harnesses can actually be driven over ACP right now = the ones with a
+  // local ACP spec (doubao, claude), plus the literal "acp" alias. A resolved
+  // name outside this set (claude-code, codex, qwen-as-install-target, …) is not
+  // an ACP agent — it keeps the "install it into that harness" guidance path,
+  // not a fake session.
+  let acpHarnesses = new Set(["acp", "claude"]);
+  try {
+    const { LOCAL_ACP_HARNESSES } = await import("../../server/acp-local-harnesses.js");
+    acpHarnesses = new Set(["acp", ...Object.keys(LOCAL_ACP_HARNESSES)]);
+  } catch { /* bundle without server tree: the claude/acp alias still works via PATH */ }
+  const acp = acpHarnesses.has(harness);
+  const acpHarness = harness; // the external harness name to resolve an ACP agent for
+  if (resolvedHarness.origin === "agent" || resolvedHarness.origin === "pack" || resolvedHarness.origin === "default") {
+    console.log(`  harness 由配置解析：${harness}（来源 ${resolvedHarness.origin}）`);
+  }
   if (!acp && harness !== CHAT_DEFAULT_HARNESS) {
     // 3.3 / D1: an external harness needs its own spawnSpec (e.g. an ACP
     // binary) and a credential its agent can actually use. Only the ACP wire is
@@ -3883,19 +3931,32 @@ async function chatRun(opts) {
   let acpCredential = null;
   if (acp) {
     const explicit = Boolean(nonEmpty(opts.baseUrl) || nonEmpty(opts.apiKey));
-    acpCredential = explicit ? null : claudeAcpCredential();
+    // Claude's ACP credential is Claude-specific. Other harnesses (doubao/qwen/…)
+    // authenticate with their own login, so we hand them a neutral credential
+    // and let the agent use what it has.
+    const isClaude = acpHarness === "claude" || acpHarness === CHAT_ACP_HARNESS;
+    acpCredential = explicit ? null : (isClaude ? claudeAcpCredential() : null);
     if (!acpCredential) {
       resolved = await resolveProvider({ flags: { baseUrl: opts.baseUrl, apiKey: opts.apiKey, model: opts.model } });
-      if (!resolved) throw new Error(providerMissingMessage());
-      acpCredential = {
-        baseUrl: resolved.baseUrl,
-        apiKey: resolved.apiKey,
-        model: resolved.model,
-        env: {},
-        source: resolved.source,
-        origin: resolved.origin,
-        platform: resolved.platform,
-      };
+      if (!resolved) {
+        // A non-claude agent with its own login needs no facet credential; hand
+        // a neutral one so the session builds. claude still requires the chain.
+        if (!isClaude) {
+          acpCredential = { baseUrl: "", apiKey: "", model: "", env: {}, source: "agent-login", origin: "agent-login", platform: false };
+        } else {
+          throw new Error(providerMissingMessage());
+        }
+      } else {
+        acpCredential = {
+          baseUrl: resolved.baseUrl,
+          apiKey: resolved.apiKey,
+          model: resolved.model,
+          env: {},
+          source: resolved.source,
+          origin: resolved.origin,
+          platform: resolved.platform,
+        };
+      }
     }
   } else {
     resolved = await resolveProvider({ flags: { baseUrl: opts.baseUrl, apiKey: opts.apiKey, model: opts.model } });
@@ -3931,7 +3992,7 @@ async function chatRun(opts) {
   console.log(`  ${hitsLine}`);
   if (acp) {
     console.log(`  provider ${acpCredential.source}（${acpCredential.origin}）${acpCredential.platform ? " —— 平台词元键，非 BYOK" : " —— ACP agent 用它自己的凭证，不触达平台"}`);
-    console.log(`  ${acpCredential.baseUrl} · model ${acpCredential.model ?? "(agent 默认)"} · key ${maskKey(acpCredential.apiKey)}`);
+    console.log(`  ${acpCredential.baseUrl || "(agent 自带登录)"} · model ${acpCredential.model || "(agent 默认)"}${acpCredential.apiKey ? ` · key ${maskKey(acpCredential.apiKey)}` : ""}`);
     console.log(`  会话状态 ${stateRoot}（workspace 一个目录；与 provider.json 同级，全在本机）`);
   } else {
     console.log(`  provider ${resolved.source}（${resolved.origin}）${resolved.platform ? " —— 平台词元键，非 BYOK" : " —— BYOK，本地直连，不触达平台"}`);
@@ -3954,8 +4015,8 @@ async function chatRun(opts) {
       const stored = await loadCredentials();
       packMcp = acpPackMcpServers(capability.mcpServers, stored?.key ?? null);
     }
-    const opened = await openAcpSession({ work, credential: acpCredential, systemPrompt: capability?.systemPrompt ?? null, mcpServers: packMcp, sessionId: wantSession });
-    if (!opened) throw new Error(acpAgentMissingMessage());
+    const opened = await openAcpSession({ work, credential: acpCredential, systemPrompt: capability?.systemPrompt ?? null, mcpServers: packMcp, sessionId: wantSession, harness: acpHarness });
+    if (!opened) throw new Error(acpAgentMissingMessage(acpHarness));
     session = opened.session;
     acpAgent = opened.agent;
     // Persist the id the adapter actually uses, so `facet chat --resume last`
@@ -4352,6 +4413,83 @@ export async function initRun(opts, deps = {}) {
   return report;
 }
 
+// ── facet harness: layered harness selection (harness-default-resolution) ────
+// set-default <name> | set --pack <id> [--agent <id>] <name> | unset [--pack <id> [--agent <id>] | --default] | list
+async function harnessRun(opts) {
+  const sub = opts.subcommand || "list";
+  const cfg = loadHarnessConfig();
+  // Known names = catalog ids you can drive + the builtin. Reject typos so a
+  // config that can never resolve is never written.
+  let ids = [];
+  try {
+    const { installHarnessIds, executeHarnessIds } = await import("../../lib/harness-catalog.js");
+    ids = [...new Set([...installHarnessIds(), ...executeHarnessIds()])];
+  } catch { /* bundle without catalog: validate against builtin+local only */ }
+  try {
+    const { LOCAL_ACP_HARNESSES } = await import("../../server/acp-local-harnesses.js");
+    ids = [...new Set([...ids, ...Object.keys(LOCAL_ACP_HARNESSES)])];
+  } catch { /* no server tree */ }
+  const known = knownHarnessNames(ids);
+  const checkName = (name) => {
+    const n = String(name ?? "").trim().toLowerCase();
+    if (!n) throw new Error("需要一个 harness 名（如 doubao / qwen / claude / dsh）");
+    if (!known.has(n)) throw new Error(`未知 harness「${n}」——可选：${[...known].sort().join("、")}`);
+    return n;
+  };
+
+  const pack = opts.pack ?? null;
+  const agent = opts.agent ?? null;
+  // positionals: name for set/set-default
+  const positional = opts.packRef ? [opts.packRef] : [];
+
+  if (sub === "list") {
+    const eff = resolveHarness({ config: cfg });
+    console.log(`harness 配置（${harnessConfigPath()}）`);
+    console.log(`  default   ${cfg.default ?? "（未设，回落内建 dsh）"}`);
+    for (const [p, v] of Object.entries(cfg.packs ?? {})) console.log(`  pack ${p}   ${v}`);
+    for (const [p, m] of Object.entries(cfg.agents ?? {})) for (const [a, v] of Object.entries(m ?? {})) console.log(`  agent ${p}/${a}   ${v}`);
+    console.log(`  生效（无 pack 上下文）  ${eff.name}（来源 ${eff.origin}）`);
+    return;
+  }
+  if (sub === "set-default") {
+    const name = checkName(positional[0] ?? opts.harness);
+    cfg.default = name;
+    saveHarnessConfig(cfg);
+    console.log(`全局默认 harness = ${name}`);
+    return;
+  }
+  if (sub === "set") {
+    const name = checkName(positional[0] ?? opts.harness);
+    if (agent != null) {
+      if (pack == null) throw new Error("set --agent 需要同时给 --pack <id>（agent 级按 pack+agent 定位）");
+      cfg.agents[pack] = cfg.agents[pack] ?? {};
+      cfg.agents[pack][agent] = name;
+      saveHarnessConfig(cfg);
+      console.log(`harness ${pack}/${agent} = ${name}`);
+    } else if (pack != null) {
+      cfg.packs[pack] = name;
+      saveHarnessConfig(cfg);
+      console.log(`harness pack ${pack} = ${name}`);
+    } else {
+      throw new Error("set 需要 --pack <id>（pack 级）或 --pack <id> --agent <id>（agent 级）；全局默认用 set-default");
+    }
+    return;
+  }
+  if (sub === "unset") {
+    if (opts.default) { cfg.default = null; saveHarnessConfig(cfg); console.log("已清除全局默认"); return; }
+    if (agent != null && pack != null && cfg.agents?.[pack]) {
+      delete cfg.agents[pack][agent];
+      if (Object.keys(cfg.agents[pack]).length === 0) delete cfg.agents[pack];
+      saveHarnessConfig(cfg);
+      console.log(`已清除 harness ${pack}/${agent}`);
+      return;
+    }
+    if (pack != null) { delete cfg.packs[pack]; saveHarnessConfig(cfg); console.log(`已清除 harness pack ${pack}`); return; }
+    throw new Error("unset 需要 --default、--pack <id> 或 --pack <id> --agent <id>");
+  }
+  throw new Error(`未知 harness 子命令「${sub}」——用 set-default|set|unset|list`);
+}
+
 const isMain =
   process.argv[1] &&
   realOrSelf(fileURLToPath(import.meta.url)) === realOrSelf(path.resolve(process.argv[1]));
@@ -4369,6 +4507,7 @@ if (isMain) {
     else if (opts.command === "prefs") await prefs(opts);
     else if (opts.command === "router") await routerRun(opts);
     else if (opts.command === "key") await keyRun(opts);
+    else if (opts.command === "harness") await harnessRun(opts);
     else if (opts.command === "bind") await bindRun(opts);
     else if (opts.command === "bridge") await bridgeRun(opts);
     else if (opts.command === "update") await update(opts);

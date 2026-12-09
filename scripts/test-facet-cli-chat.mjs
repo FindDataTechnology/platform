@@ -51,6 +51,12 @@ function writeProvider(home, doc) {
   fs.writeFileSync(file, JSON.stringify(doc, null, 2) + "\n", { mode: 0o600 });
 }
 
+function writeHarnessConfig(home, doc) {
+  const file = path.join(home, ".facet", "harness.json");
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(doc) + "\n", { mode: 0o600 });
+}
+
 function run(args, env, { timeout = 120_000 } = {}) {
   return new Promise((resolve) => {
     const child = execFile(process.execPath, [CLI, ...args], { env, timeout }, (err, stdout, stderr) => {
@@ -170,5 +176,27 @@ test("chat: external harness absent names its own install step; missing --prompt
     assert.match(noPrompt.stderr, /需要 --prompt/);
   } finally {
     // nothing to close
+  }
+});
+
+test("chat: no --harness falls back to the config default and drives that harness", async () => {
+  // harness-default-resolution: a configured default (doubao) picks the harness
+  // when --harness is absent. The banner names it and reports the config origin;
+  // a missing agent's message names the configured harness, not a hardcoded one.
+  const { home, env } = sandbox();
+  const noAcp = { ...env };
+  for (const key of ["ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY"]) delete noAcp[key];
+  try {
+    writeProvider(home, { baseUrl: "http://127.0.0.1:1", apiKey: BYOK_KEY, model: "m" });
+    writeHarnessConfig(home, { default: "doubao" });
+    const r = await run(["chat", "--prompt", "hi"], noAcp);
+    // doubao's ACP binary is not guaranteed on CI: either it runs, or it names
+    // doubao as the missing agent. Either way the CONFIG default decided — the
+    // banner states the resolved harness + origin.
+    assert.match(r.stdout, /harness 由配置解析：doubao（来源 default）/, "the config default picked the harness");
+    assert.match(r.stdout, /harness=doubao/, "the session banner names the resolved harness");
+    if (r.code !== 0) assert.match(r.stderr, /doubao/, "a missing agent names doubao, not claude");
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
   }
 });

@@ -58,6 +58,19 @@ const harness = arg("harness", "doubao");
 // skills + MCP (tide-acp-pack-context). Threaded into facet chat --pack/--agent.
 const packRef = arg("pack", null);
 const agentId = arg("agent", null);
+// The harness NAME the facet runner passes to `facet chat --harness`. Resolved
+// through the same layered config the CLI uses (harness-default-resolution), so
+// an explicit --harness wins, else the per-pack/agent/global default, else the
+// `--harness` arg / builtin. `--runner acp` also uses this name to pick its spec.
+let resolvedHarnessName = harness;
+try {
+  const { resolveHarness, loadHarnessConfig } = await import("../facet/cli/harness-config.mjs");
+  const explicit = arg("harness", null);
+  const h = resolveHarness({ packId: packRef, agentId, explicit, config: loadHarnessConfig() });
+  resolvedHarnessName = h.name;
+} catch {
+  /* CLI bundle without harness-config: fall back to the arg */
+}
 const dryRun = has("dry-run");
 
 if (!existsSync(runCwd)) {
@@ -195,7 +208,7 @@ for (const change of changeList) {
 
 const plan = built.map((b) => `  · ${b.change}${b.hasSpec ? "" : "  (⚠ change dir missing)"}`).join("\n");
 console.log(`[tide-run-backlog] wave=${wave.waveId} db=${dbPath}`);
-console.log(`[tide-run-backlog] repo=${repoRoot} cwd=${runCwd} branch=${branch} base=${baseSha.slice(0, 9)} harness=${harness}`);
+console.log(`[tide-run-backlog] repo=${repoRoot} cwd=${runCwd} branch=${branch} base=${baseSha.slice(0, 9)} harness=${resolvedHarnessName}`);
 console.log(`[tide-run-backlog] backlog (${built.length}):\n${plan}`);
 
 if (dryRun) {
@@ -235,10 +248,12 @@ function facetChatRunner() {
     async runTask(task, { prompt, cwd = null } = {}) {
       const work = cwd || runCwd;
       // Run the turn IN the repo (--work) so the agent edits real files, not
-      // facet's private chat workspace. When a pack is bound, --pack/--agent
-      // rides so facet chat materializes AND injects the pack's persona +
-      // skills + MCP into the ACP session (tide-acp-pack-context).
-      const args = ["facet/cli/facet.js", "chat", "--harness", "acp", "--json", "--work", work, "--prompt", prompt];
+      // facet's private chat workspace. The harness is the RESOLVED one
+      // (harness-default-resolution: explicit --harness > agent > pack > config
+      // default > dsh) — no longer hardcoded to "acp", so `--runner facet
+      // --harness doubao` really runs doubao. When a pack is bound, --pack/--agent
+      // ride too so facet chat injects persona + skills + MCP (tide-acp-pack-context).
+      const args = ["facet/cli/facet.js", "chat", "--harness", resolvedHarnessName, "--json", "--work", work, "--prompt", prompt];
       if (packRef) args.push("--pack", packRef);
       if (agentId) args.push("--agent", agentId);
       const r = execFileSync(process.execPath, args, {
@@ -258,7 +273,7 @@ function facetChatRunner() {
 if (runnerKind === "facet") {
   runner = facetChatRunner();
 } else {
-  const spec = localAcpSpawnSpec(harness, { cwd: runCwd });
+  const spec = localAcpSpawnSpec(resolvedHarnessName, { cwd: runCwd });
   // Pack context for the raw-ACP path (tide-acp-pack-context): when a pack is
   // bound, resolve its persona + MCP and ride them on the spawnSpec so
   // session/new carries _meta.systemPrompt.append + mcpServers. Reuse the same
@@ -323,7 +338,7 @@ try {
   try {
     await dispatchOffered({
       waveId: wave.waveId,
-      agent: `backlog-${harness}`,
+      agent: `backlog-${resolvedHarnessName}`,
       runner,
       limit: Number(arg("limit", "4")),
       heartbeatMs: 5000,
