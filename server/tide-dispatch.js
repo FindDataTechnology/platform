@@ -2,7 +2,9 @@
 //
 // Dispatch unit = task card, never a post/role slot. This module owns:
 //   · planOffers: WIP admission (capacity × multiplier) on the task ledger
-//   · dispatchTask: claim -> start -> heartbeat -> runner -> settle
+//   · dispatchTask: claim -> start -> heartbeat -> runner -> converge -> gate
+//     -> settle (a converged turn is only done when the deterministic gate
+//     says pass; wire-tide-gate-verdict-into-settle 2.x)
 //   · slot injection: an optional withSlot(label, fn) so the caller can run
 //     inside the worker pool's FIFO/watchdog instead of a second scheduler.
 import {
@@ -15,6 +17,7 @@ import {
   startTask,
   heartbeatTask,
   settleTask,
+  completeTask,
   reapStaleTasks,
   assignTask,
   recordTaskEvent,
@@ -22,6 +25,8 @@ import {
 import { HEARTBEAT_MS } from "../lib/turn-claim.js";
 import { buildTidePrompt, buildTideContinuePrompt, readTideTaskCard } from "./tide-task-card.js";
 import { TASK_FIELDS, TASK_ID_FIELD } from "./tide-task-fields.js";
+import { runTideGate, TIDE_GATE_CHECKS } from "./tide-gate.js";
+import { buildCiProbe, buildOpenSpecProbe } from "./tide-gate-probes.js";
 import {
   classifyConvergence,
   probeDeliverable,
@@ -128,6 +133,129 @@ function deliverableEvidence(obs) {
   };
 }
 
+// ── Gate wiring (wire-tide-gate-verdict-into-settle 2.x) ────────────────────
+//
+// A converged turn used to settle `ok` and wait for some other lane to call
+// completeTask — in practice nobody did, so a worker that "finished" with a
+// missing method or a path outside its whitelist still read as done. The gate
+// is the only lane allowed to turn work into a done/mergeable verdict, so the
+// settle path runs it itself: converged -> runTideGate -> completeTask.
+
+const GATE_ENV_FALSY = new Set(["0", "false", "no", "off"]);
+
+/**
+ * Rollback switch, read live (not at import time) so a host/test can flip it:
+ * `TIDE_TASK_LEDGER_DISABLED=1` or a truthy `GATE_WIRE_DISABLED` restores the
+ * old settle-ok path exactly.
+ */
+export function gateWireEnabled(env = process.env) {
+  if (String(env?.TIDE_TASK_LEDGER_DISABLED ?? "") === "1") return false;
+  const raw = env?.GATE_WIRE_DISABLED;
+  if (raw === undefined || raw === null || String(raw).trim() === "") return true;
+  return GATE_ENV_FALSY.has(String(raw).trim().toLowerCase());
+}
+
+// Reasons that mean the worktree was actually read by probeDeliverable. A
+// probe that never reached git ("no_cwd", "cwd_missing", "not_a_git_worktree",
+// or a thrown error) must leave changedFiles absent: an unread worktree is
+// "cannot judge the whitelist", not "zero files changed".
+const WORKTREE_READ_REASONS = new Set(["deliverable_observed", "no_deliverable", "base_unreadable"]);
+
+function changedFilesOf(deliverable) {
+  if (!deliverable || typeof deliverable !== "object") return null;
+  if (!WORKTREE_READ_REASONS.has(String(deliverable.reason ?? ""))) return null;
+  // The gate compares EVERY changed path against the whitelist, so it needs
+  // `anyFiles`; `files` is already whitelist-filtered and would make the check
+  // circular (it would pass by construction).
+  return Array.isArray(deliverable.anyFiles) ? deliverable.anyFiles.slice(0, 200) : null;
+}
+
+// Numeric exit codes only: Number(null) is 0, and "not captured" must not read
+// as a clean exit.
+function exitCodeOf(result) {
+  const raw = result?.exitCode;
+  if (typeof raw === "number") return Number.isFinite(raw) ? raw : null;
+  if (typeof raw === "string" && raw.trim() !== "" && Number.isFinite(Number(raw))) return Number(raw);
+  return null;
+}
+
+function gateEvidenceOf({ result, deliverable, cwd }) {
+  const evidence = {
+    changedFiles: changedFilesOf(deliverable),
+    workspace: typeof cwd === "string" && cwd ? cwd : null,
+    exitCode: exitCodeOf(result),
+    output: typeof result?.text === "string" ? result.text : "",
+    artifacts: Array.isArray(result?.artifacts) ? result.artifacts : [],
+  };
+  // A runner that reports its own success boolean outranks a derived exit
+  // code; omitting the field lets buildAcceptanceProbe derive it.
+  if (typeof result?.success === "boolean") evidence.success = result.success;
+  return evidence;
+}
+
+/** The four check ids, all unknown, when the gate itself could not run. */
+function unjudgeableGate(task, err) {
+  const reason = `gate run failed: ${String(err?.message ?? err)}`;
+  const checks = TIDE_GATE_CHECKS.map((id) => ({ id, status: "unknown", reason, evidence: null }));
+  return {
+    ok: false,
+    verdict: "unknown",
+    checks,
+    missing: [...TIDE_GATE_CHECKS],
+    taskId: task?.[TASK_ID_FIELD] ?? null,
+    error: reason,
+  };
+}
+
+/**
+ * Assemble the probe set for one gate run. Host-supplied hooks win; otherwise
+ * acceptance is the real evaluator binding, openspec is the real CLI probe, and
+ * CI is wired only when a verdict file is configured (no file = no probe =
+ * the gate's own "CI probe not wired" unknown).
+ */
+async function gateProbesOf({ task, evidence, cwd, openspecRoot = null, ciVerdictFile = null, given = {} }) {
+  const probes = { ...given };
+  if (typeof probes.acceptance !== "function") {
+    try {
+      // Lazy so a host that trimmed the evaluator still boots; a missing
+      // module leaves the check unwired (unknown), never green.
+      const mod = await import("./tide-acceptance-probe.js");
+      probes.acceptance = mod.buildAcceptanceProbe(task, evidence);
+    } catch {
+      // intentionally unwired
+    }
+  }
+  if (typeof probes.openspecValidate !== "function") {
+    probes.openspecValidate = buildOpenSpecProbe({ root: openspecRoot ?? cwd ?? null });
+  }
+  if (typeof probes.ci !== "function") {
+    const file = ciVerdictFile ?? process.env.TIDE_CI_VERDICT_FILE ?? null;
+    if (file) probes.ci = buildCiProbe({ file });
+  }
+  return probes;
+}
+
+function compactCheck(check) {
+  return { id: check?.id ?? null, status: check?.status ?? "unknown", reason: check?.reason ?? null };
+}
+
+// What the gate judged, written to the append-only event log. completeTask
+// overwrites evidence_ref with its gate summary, so this is where the evidence
+// the gate actually saw stays readable.
+function gateEventDetail(gate, evidence) {
+  return {
+    verdict: gate.verdict,
+    missing: gate.missing ?? [],
+    checks: gate.checks.map(compactCheck),
+    evidence: {
+      changedFiles: Array.isArray(evidence.changedFiles) ? evidence.changedFiles.slice(0, 50) : null,
+      exitCode: evidence.exitCode,
+      workspace: evidence.workspace,
+      output: typeof evidence.output === "string" ? evidence.output.slice(0, 300) : null,
+    },
+  };
+}
+
 /**
  * Dispatch one offered task: one claim, one start, heartbeats until the
  * runner settles, then one terminal close. Duplicate dispatch loses at the
@@ -140,6 +268,15 @@ function deliverableEvidence(obs) {
  * (up to `convergenceRounds`, default 3); rounds exhausted still unconverged
  * settles `incomplete`. `probe` is injectable so tests can decide the
  * observation without touching a real worktree.
+ *
+ * Gate (wire-tide-gate-verdict-into-settle 2.x): a CONVERGED turn is judged by
+ * `runTideGate` before the ledger may call it done. pass -> done, block ->
+ * blocked, unknown -> stays ready with a `task.gate_unknown` event. The pass
+ * hooks exist for the host: `gateProbes` (ci/acceptance/openspecValidate
+ * hooks), `openspecRoot` (default cwd), `ciVerdictFile` (default
+ * TIDE_CI_VERDICT_FILE). `gateWire:false` keeps this one call on the legacy
+ * path; `GATE_WIRE_DISABLED=1` (or TIDE_TASK_LEDGER_DISABLED=1) is the
+ * operational rollback and always wins.
  */
 export async function dispatchTask({
   taskId,
@@ -153,6 +290,10 @@ export async function dispatchTask({
   heartbeatMs = HEARTBEAT_MS,
   convergenceRounds = convergenceRoundsFromEnv(),
   probe = probeDeliverable,
+  gateWire = null,
+  gateProbes = {},
+  openspecRoot = null,
+  ciVerdictFile = null,
   now = Date.now(),
   ...opts
 } = {}) {
@@ -210,7 +351,18 @@ export async function dispatchTask({
         return { ok: settled.ok, status: settled.task?.status ?? "ready", attempt, reason: "cancelled", rounds, settled };
       }
 
-      lastDeliverable = roundsCap === 0 ? null : await observe({ cwd, attempt, round, task }, probe);
+      // The default probe is the one git read in tide-convergence: it judges
+      // "did a WHITELISTED file change, or did the branch gain a commit since
+      // the base". Both inputs live on the task, so they must ride in the
+      // context — without them every real worktree reads as "no deliverable".
+      lastDeliverable = roundsCap === 0 ? null : await observe({
+        cwd,
+        attempt,
+        round,
+        task,
+        baseSha: task[TASK_FIELDS.baseSha],
+        fileWhitelist: task[TASK_FIELDS.fileWhitelist],
+      }, probe);
       lastVerdict = roundsCap === 0
         ? null
         : classifyConvergence({
@@ -281,13 +433,48 @@ export async function dispatchTask({
       };
     }
 
+    // Gate wiring: only a CONVERGED turn is judged here. An inconclusive
+    // observation (no cwd, not a git worktree) and the convergence-off rollback
+    // both keep the old settle-ok path — the gate never turns "could not
+    // observe" into a verdict.
+    const shouldGate = gateWire !== false
+      && gateWireEnabled()
+      && lastVerdict?.verdict === "converged";
+    let gate = null;
+    if (shouldGate) {
+      const gateEvidence = gateEvidenceOf({ result, deliverable: lastDeliverable, cwd });
+      const probes = await gateProbesOf({
+        task,
+        evidence: gateEvidence,
+        cwd,
+        openspecRoot,
+        ciVerdictFile,
+        given: gateProbes,
+      });
+      try {
+        gate = await runTideGate({ task, evidence: gateEvidence, probes });
+      } catch (err) {
+        // A probe that throws judged nothing; unknown keeps the task out of
+        // done without pretending a check failed.
+        gate = unjudgeableGate(task, err);
+      }
+      // Durable audit of what the gate saw. completeTask writes its own gate
+      // summary into evidence_ref next, so this event is the only surviving
+      // copy of the evidence itself.
+      recordTaskEvent(taskId, "task.gate", {
+        attempt,
+        detail: gateEventDetail(gate, gateEvidence),
+        now: Date.now(),
+      });
+    }
+
     const settled = settleTask(taskId, {
       agent,
       reason: "ok",
       evidenceRef: evidenceBase,
       now: Date.now(),
     });
-    return {
+    const settledResult = {
       ok: settled.ok,
       status: settled.task?.status ?? null,
       attempt,
@@ -297,6 +484,27 @@ export async function dispatchTask({
       convergence: lastVerdict,
       heartbeats: heartbeatCount,
     };
+    if (!gate) return settledResult;
+    if (!settled.ok) {
+      // The claim was already closed (late settle); the gate verdict is kept
+      // for the caller but nothing may be completed from a lost claim.
+      return { ...settledResult, ok: false, stage: "settle", gate };
+    }
+
+    const completed = completeTask(taskId, { gate, now: Date.now() });
+    const finalStatus = completed.task?.status ?? settledResult.status;
+    if (!completed.ok) {
+      return {
+        ...settledResult,
+        ok: false,
+        stage: "gate",
+        code: completed.code ?? null,
+        status: finalStatus,
+        gate,
+        gateSettlement: completed,
+      };
+    }
+    return { ...settledResult, status: finalStatus, gate, gateSettlement: completed };
   } catch (err) {
     const reason = reasonOf(err);
     const settled = settleTask(taskId, {
@@ -325,6 +533,10 @@ export async function dispatchOffered({
   heartbeatMs = HEARTBEAT_MS,
   convergenceRounds = convergenceRoundsFromEnv(),
   probe = probeDeliverable,
+  gateWire = null,
+  gateProbes = {},
+  openspecRoot = null,
+  ciVerdictFile = null,
 } = {}) {
   const offers = listTaskOffers(waveId).slice(0, Math.max(0, limit));
   const results = [];
@@ -341,6 +553,10 @@ export async function dispatchOffered({
       heartbeatMs,
       convergenceRounds,
       probe,
+      gateWire,
+      gateProbes,
+      openspecRoot,
+      ciVerdictFile,
     }));
   }
   return { ok: true, waveId, dispatched: results.length, results };
