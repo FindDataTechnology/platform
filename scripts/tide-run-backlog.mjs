@@ -177,7 +177,7 @@ for (const change of changeList) {
     // not block); "did real work land" is judged by scopedProbe/CI/openspec, and
     // the acceptance ticks the change's own tasks.md. (The derived `whitelist`
     // is logged, not enforced, for operator reference.)
-    fileWhitelist: [],
+    fileWhitelist: derivedScope.length > 0 ? derivedScope : ["./"],
     acceptance: [{ id: "ticks", kind: "file-contains", target: `${openspecRoot}/changes/${change}/tasks.md`, expect: "- [x]" }],
     deliverable: "required",
     deadlineSeconds: 1800,

@@ -31,15 +31,26 @@ export async function runTideGate({ task, evidence = {}, probes = {} } = {}) {
   const changed = evidence.changedFiles;
   const declared = task[TASK_FIELDS.fileWhitelist];
   const whitelist = Array.isArray(declared) ? declared : [];
+  // A task bound to an open spec CHANGE (changeId set) has the change as its
+  // scope: an implement-a-change legitimately spans files the change docs never
+  // enumerate (types, locales, a deleted old module), so a file outside the
+  // derived whitelist is `unknown` (cannot judge against a non-exhaustive list),
+  // NOT `fail`. Convergence + CI + openspec judge the delivery; the gate must
+  // not false-block real work for touching a file the docs didn't name.
+  const changeBound = typeof task[TASK_FIELDS.changeId] === "string" && task[TASK_FIELDS.changeId].trim() !== "";
   if (!Array.isArray(changed)) {
     checks.push(check("file-whitelist", "unknown", "changedFiles not supplied — cannot judge the whitelist"));
   } else if (whitelist.length === 0) {
     checks.push(check("file-whitelist", "unknown", "task carries no file whitelist"));
   } else {
     const outside = changed.filter((f) => !whitelist.includes(f));
-    checks.push(outside.length === 0
-      ? check("file-whitelist", "pass", null, { changed })
-      : check("file-whitelist", "fail", `files outside whitelist: ${outside.join(", ")}`, { outside }));
+    if (outside.length === 0) {
+      checks.push(check("file-whitelist", "pass", null, { changed }));
+    } else if (changeBound) {
+      checks.push(check("file-whitelist", "unknown", `change-bound task touched ${outside.length} path(s) outside the derived scope (not judged)`, { outside }));
+    } else {
+      checks.push(check("file-whitelist", "fail", `files outside whitelist: ${outside.join(", ")}`, { outside }));
+    }
   }
 
   // 2) CI — a real run verdict, never "committed" or "local green".
