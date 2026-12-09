@@ -773,11 +773,12 @@ export const COMMANDS = [
     ],
   },
   {
-    name: "board",
+    name: "dashboard",
+    aliases: ["board"],
     summary: "本地起看板：免登录单用户（owner@local）进 #/fleets，派发与任务面板一体",
-    usage: "  facet board [--port <n>] [--no-open] [--data <dir>]   # 本地看板（loopback 免登录，owner@local）",
+    usage: "  facet dashboard [--port <n>] [--no-open] [--data <dir>]   # 本地看板（别名 board）",
     usageLines: [
-      "  facet board [--port <n>] [--no-open] [--data <dir>]   # 本地看板（loopback 免登录，owner@local）",
+      "  facet dashboard [--port <n>] [--no-open] [--data <dir>]   # 本地看板（loopback 免登录，owner@local；别名 board）",
     ],
     flags: [
       { flag: "--port <n>", desc: "本地端口（缺省 3210；只绑 127.0.0.1）" },
@@ -788,11 +789,12 @@ export const COMMANDS = [
     ],
     exitCodes: {"0":"服务正常退出（Ctrl-C 连带停子进程）","1":"服务起不来 / 前置缺失（见打印原因）","2":"用法错误（未知参数）"},
     examples: [
-      "facet board",
-      "facet board --port 3210 --no-open",
+      "facet dashboard",
+      "facet dashboard --port 3210 --no-open",
+      "facet board   # 同一实现的别名",
     ],
     details: [
-      "board 是本机看板：服务只绑 127.0.0.1，且不配置登录——此时匿名请求即机主（owner@local），#/fleets 免登录可达。绑到非 loopback 地址时这条回落关闭，仍按未认证处理（防「免登录管理员」暴露公网）。",
+      "dashboard（别名 board）是本机看板：服务只绑 127.0.0.1，且不配置登录——此时匿名请求即机主（owner@local），#/fleets 免登录可达。绑到非 loopback 地址时这条回落关闭，仍按未认证处理（防「免登录管理员」暴露公网）。",
       "派发走既有底座：波次派发 = 进程内 tide 引擎（同一个 fleets.db 台账）；单岗派活 = ACP 子进程（facet chat --harness acp），与 tide runner 同一条。本机没有 ACP agent / provider 时如实报缺，不记「已派发」。",
       "发布形态从 dist/board/index.js 起；仓内从 facet/index.js 起。两者都没有时明确报前置，不假装可用。",
     ],
@@ -801,7 +803,7 @@ export const COMMANDS = [
 
 /** One catalog entry by command name (exact match). */
 export function commandByName(name) {
-  return COMMANDS.find((c) => c.name === name) ?? null;
+  return COMMANDS.find((c) => c.name === name || (Array.isArray(c.aliases) && c.aliases.includes(name))) ?? null;
 }
 
 /** Commands printed in the top-level usage block. */
@@ -5731,7 +5733,7 @@ async function boardRun(opts) {
   if (!located.entry) {
     throw new Error(
       [
-        "facet board 找不到可起的服务入口——本地看板没有起来（这不算「已启动」）。",
+        "facet dashboard 找不到可起的服务入口——本地看板没有起来（这不算「已启动」）。",
         "  · 仓内运行：在仓库根目录跑 node facet/cli/facet.js board（服务入口 facet/index.js）",
         "  · 发布形态：需要一个带 board 资源的完整包（含 dist/board/index.js），或重新 npm pack 构建",
         "  · 显式指定：FACET_BOARD_ENTRY=<服务入口路径>",
@@ -5739,7 +5741,7 @@ async function boardRun(opts) {
     );
   }
 
-  console.log("facet board · 本地看板（loopback + 免登录单用户 owner@local）");
+  console.log("facet dashboard · 本地看板（loopback + 免登录单用户 owner@local）");
   console.log(`  服务入口  ${located.entry}（${located.origin}）`);
   console.log(`  数据根    ${dataRoot}（fleets.db / 波次台账都在这里）`);
   const webDist = boardWebDist({ entry: located.entry });
@@ -5855,7 +5857,7 @@ if (isMain) {
     else if (opts.command === "publish") await publishRun(opts);
     else if (opts.command === "init") await initRun(opts);
     else if (opts.command === "self-test") await selfTestRun(opts);
-    else if (opts.command === "board") await boardRun(opts);
+    else if (opts.command === "dashboard" || opts.command === "board") await boardRun(opts);
     else {
       console.error(`未知命令：${opts.command}\n\n${USAGE}`);
       process.exit(2);

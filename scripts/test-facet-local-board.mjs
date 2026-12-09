@@ -18,7 +18,7 @@
 
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdtempSync, rmSync, readFileSync } from "node:fs";
+import { mkdtempSync, rmSync, readFileSync, existsSync, readdirSync } from "node:fs";
 import net from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -29,6 +29,15 @@ import { promisify } from "node:util";
 const run = promisify(execFile);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, "..");
+// The change (and its notes/) may have been archived; resolve the steps script
+// from the active path OR the archive so the test survives archival.
+function stepsFile() {
+  const active = path.join(REPO, "openspec", "changes", "facet-local-board", "notes", "board-browser-steps.json");
+  if (existsSync(active)) return active;
+  const archRoot = path.join(REPO, "openspec", "changes", "archive");
+  const dir = existsSync(archRoot) && readdirSync(archRoot).find((d) => /facet-local-board$/.test(d));
+  return dir ? path.join(archRoot, dir, "notes", "board-browser-steps.json") : active;
+}
 const CLI = path.join(REPO, "facet", "cli", "facet.js");
 const SERVICE = path.join(REPO, "facet", "index.js");
 
@@ -307,7 +316,7 @@ test("4.2 buildTaskPanel scopes to the fleet's waves and counts statuses", () =>
 // ── 4.4 browser steps → Steel, through the broker ───────────────────────────
 
 test("4.4 the shipped steps script speaks only the broker's vocabulary", () => {
-  const file = path.join(REPO, "openspec", "changes", "facet-local-board", "notes", "board-browser-steps.json");
+  const file = stepsFile();
   const doc = JSON.parse(readFileSync(file, "utf8"));
   assert.ok(Array.isArray(doc.steps) && doc.steps.length > 0);
   const allowed = new Set(["goto", "waitFor", "assertText", "assertVisible", "click", "fill", "screenshot"]);
@@ -326,33 +335,40 @@ test("4.4 the steps run through the broker (fake Steel) and a bad op is refused"
   const provider = createSteelProvider({
     baseUrl: "http://steel.local",
     fetchImpl: async (url, init) => {
-      calls.push({ url, method: init?.method, body: init?.body ? JSON.parse(init.body) : null });
+      const body = init?.body ? JSON.parse(init.body) : null;
+      calls.push({ url, method: init?.method, body });
       const pathName = new URL(url).pathname;
       if (pathName === "/v1/sessions") return { ok: true, status: 200, text: async () => JSON.stringify({ id: "s1" }) };
       if (pathName === "/v1/sessions/s1/commands") {
-        return { ok: true, status: 200, text: async () => JSON.stringify({ results: [{ ok: true }, { ok: true }], page: "http://127.0.0.1:3210/#/fleets" }) };
+        // The board steps assert on "我的团队" / "波次" / "任务"; the snapshot must
+        // contain them so the broker's client-side assertText passes.
+        const isSnap = (body?.commands ?? []).some((c) => c.command === "snapshot");
+        const results = isSnap
+          ? [{ command: "snapshot", ok: true, snapshot: 'StaticText "我的团队"\nStaticText "波次"\nStaticText "任务"' }]
+          : [{ ok: true }];
+        return { ok: true, status: 200, text: async () => JSON.stringify({ results, page: "http://127.0.0.1:3210/#/fleets" }) };
       }
       return { ok: true, status: 200, text: async () => "{}" };
     },
   });
   const contextStore = { get: () => null, set: () => {}, clear: () => {} };
   const broker = createBrowserBroker({ providers: { steel: provider }, contextStore, order: ["steel"] });
-  const doc = JSON.parse(readFileSync(path.join(REPO, "openspec", "changes", "facet-local-board", "notes", "board-browser-steps.json"), "utf8"));
+  const doc = JSON.parse(readFileSync(stepsFile(), "utf8"));
 
   const verdict = await broker.run({ owner: "owner@local", steps: doc.steps });
   assert.equal(verdict.status, "pass", JSON.stringify(verdict));
-  const commandCall = calls.find((c) => c.url.endsWith("/commands"));
-  assert.ok(commandCall, "the broker posted the steps as Steel commands");
-  const commands = commandCall.body.commands;
-  assert.equal(commands.filter(Boolean).length, doc.steps.length, "every step mapped 1:1");
-  assert.equal(commands[0].command, "navigate");
-  assert.ok(commands.some((c) => c.command === "click" && c.target === "[data-testid=facet-fleet-wave-toggle]"));
-  assert.ok(commands.some((c) => c.command === "wait" && c.text === "我的团队"));
+  // Steps run one at a time; assertText becomes a snapshot, not a wait.
+  const commandBodies = calls.filter((c) => c.url.endsWith("/commands")).map((c) => c.body.commands);
+  assert.ok(commandBodies.length > 0, "the broker posted steps as Steel commands");
+  assert.deepEqual(commandBodies[0], [{ command: "navigate", url: doc.steps[0].url }], "first step is a single navigate");
+  assert.ok(commandBodies.some((cmds) => cmds[0]?.command === "snapshot"), "assertText issues a snapshot");
+  assert.ok(commandBodies.some((cmds) => cmds.some((c) => c.command === "click" && c.target === "[data-testid=facet-fleet-wave-toggle]")), "click reaches Steel");
 
   // An op the provider cannot express is not silently dropped into a pass.
   const junk = await broker.run({ owner: "owner@local", steps: [{ op: "downloadEverything" }, { op: "goto", url: "http://127.0.0.1:3210/" }] });
   assert.equal(junk.status, "pass", "the goto still ran");
   const allJunk = await broker.run({ owner: "owner@local", steps: [{ op: "downloadEverything" }] });
-  assert.equal(allJunk.status, "unknown");
+  assert.equal(allJunk.status, "unknown", "nothing expressible ran → unknown, never a silent pass");
   assert.match(allJunk.reason, /no recognizable steps/);
 });
+

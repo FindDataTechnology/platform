@@ -82,7 +82,9 @@ async function dispatchedCommands() {
 
 test("the catalog's command set equals the dispatcher's accepted set", async () => {
   const accepted = await dispatchedCommands();
-  const catalogued = new Set(cli.COMMANDS.map((c) => c.name));
+  // A catalog entry may carry `aliases` (e.g. dashboard ← board). The dispatcher
+  // accepts both names; the catalogued set is name + aliases so the two match.
+  const catalogued = new Set(cli.COMMANDS.flatMap((c) => [c.name, ...(Array.isArray(c.aliases) ? c.aliases : [])]));
   assert.deepEqual(
     [...catalogued].sort(),
     [...accepted].sort(),

@@ -75,12 +75,14 @@ export function createSteelProvider({ baseUrl, apiKey = null, fetchImpl = global
     };
 
     let lastPage = null;
+    let executed = 0; // steps that actually did something (command or assertion)
     for (let i = 0; i < steps.length; i++) {
       const step = steps[i];
       if (step?.op === "assertText") {
         // snapshot → accessibility tree text; assert substring present.
         const snap = await send([{ command: "snapshot" }]);
         if (snap.err) return snap.err;
+        executed += 1;
         const text = snap.results.map((x) => String(x?.snapshot ?? "")).join("\n");
         lastPage = snap.page ?? lastPage;
         const needle = String(step.text ?? "");
@@ -93,6 +95,7 @@ export function createSteelProvider({ baseUrl, apiKey = null, fetchImpl = global
       if (step?.op === "assertVisible") {
         const snap = await send([{ command: "snapshot", interactive: true }]);
         if (snap.err) return snap.err;
+        executed += 1;
         lastPage = snap.page ?? lastPage;
         const text = snap.results.map((x) => String(x?.snapshot ?? "")).join("\n");
         if (step.target && !text.includes(String(step.target))) {
@@ -104,6 +107,7 @@ export function createSteelProvider({ baseUrl, apiKey = null, fetchImpl = global
       if (!cmd) continue;
       const res = await send([cmd]);
       if (res.err) return res.err;
+      executed += 1;
       lastPage = res.page ?? lastPage;
       const failed = res.results.find((x) => x && x.ok === false);
       if (failed) {
@@ -112,6 +116,8 @@ export function createSteelProvider({ baseUrl, apiKey = null, fetchImpl = global
         return { status: "fail", failedStep: i, reason: String(reason), evidence: { command: failed.command, page: lastPage } };
       }
     }
+    // Nothing expressible ran → unknown, never a silent pass.
+    if (executed === 0) return { status: "unknown", reason: "no recognizable steps" };
     return { status: "pass", evidence: { page: lastPage, ran: steps.length } };
   }
 
