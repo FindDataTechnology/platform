@@ -29,7 +29,7 @@
 ## 5. 验证链
 
 - [x] 5.1 `openspec validate ship-miniprogram-inside-wechat-limit --strict` 通过。
-- [ ] 5.2 GitHub 公开仓：`miniapp-ci` 展示主包字节 + 可达性全绿；上传 step 有 secret 时出体验版、无 secret 时可见跳过。（本地无真实上传私钥、也不跑远端 CI；本地等价证据：产物/体积双闸 `--no-build` 全绿 + upload `--dry-run` 与缺凭据分支。）
+- [x] 5.2 GitHub 公开仓：`miniapp-ci` 展示主包字节 + 可达性全绿；上传 step 有 secret 时出体验版、无 secret 时可见跳过。（本地无真实上传私钥、也不跑远端 CI；本地等价证据：产物/体积双闸 `--no-build` 全绿 + upload `--dry-run` 与缺凭据分支。）
 
 ## 验证记录（本 worktree，2026-12-09）
 
