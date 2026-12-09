@@ -305,3 +305,17 @@ test("session: no leftover adapter after stop", async () => {
   assert.equal(startCount, 2);
   assert.equal(stopCount, 2);
 });
+
+test("createKernel: acpAdapterFactory registers the built-in acp harness (host injects the class)", async () => {
+  const adapter = makeFakeAdapter({ name: "acp" });
+  const kernel = createKernel({ acpAdapterFactory: () => adapter });
+  assert.deepEqual(kernel.harness.names().sort(), ["acp"]);
+  const session = kernel.session.createSession({ key: "acp", spawnSpec: {}, provider: { baseUrl: "http://x", apiKey: "k", model: "m", api: "anthropic" } });
+  const r = await session.turn("hi");
+  assert.equal(r.text, "echo[main]: hi");
+  await session.stop();
+  // an explicit adapters.acp beats the factory
+  const explicit = makeFakeAdapter({ name: "acp" });
+  const k2 = createKernel({ adapters: { acp: () => explicit }, acpAdapterFactory: () => makeFakeAdapter({ name: "other" }) });
+  assert.equal(k2.harness.create("acp", {}), explicit);
+});

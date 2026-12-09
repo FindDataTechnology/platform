@@ -3,7 +3,8 @@
 // The open-core execution substrate kernel: five host-agnostic routing
 // interfaces. Hosts (壹座 / 萬星 / any third-party harness) consume this package
 // and supply their own adapters; the kernel never depends on a host. Import has
-// no side effects and needs no network. The dsh harness is the one built-in:
+// no side effects and needs no network. Built-in harnesses are dsh (kernel owns
+// profile+adapter, host injects transport) and acp (host injects the adapter):
 // its minimal profile ships here, its spawn transport stays with the host.
 
 import * as harnessRoutes from "./harness.js";
@@ -168,10 +169,20 @@ export function createKernel({
   economicProvider = null,
   credentialSources = {},
   dshClientFactory = null,
+  acpAdapterFactory = null,
 } = {}) {
-  const registered = dshClientFactory && !adapters.dsh
+  // Built-in harnesses. The kernel never imports a host's adapter class (it must
+  // not depend on a host); the host injects a factory that builds one. `dsh`
+  // gets its profile/adapter from the kernel (only the transport is injected);
+  // `acp` is fully the host's adapter class (agent-runner/harness/acp.js) behind
+  // a factory, registered under "acp" so createSession({ key: "acp" }) works.
+  // An explicit `adapters.<name>` always wins over a built-in factory.
+  const withDsh = dshClientFactory && !adapters.dsh
     ? { ...adapters, dsh: createDshAdapterFactory({ clientFactory: dshClientFactory }) }
     : adapters;
+  const registered = acpAdapterFactory && !withDsh.acp
+    ? { ...withDsh, acp: acpAdapterFactory }
+    : withDsh;
   const harnessRegistry = harnessRoutes.createHarnessRegistry({ adapters: registered });
   return {
     harness: harnessRegistry,
