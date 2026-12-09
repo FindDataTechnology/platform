@@ -138,6 +138,25 @@ for (const name of schemaFiles) {
 // facet.js reads `package.json` next to itself for VERSION.
 copyFileSync(path.join(pkgDir, "package.json"), path.join(distDir, "package.json"));
 
+// First-party capability guides (facet-capability-skills): the published CLI
+// resolves packs from `dist/guides/` (firstPartyPacksRoot looks there first).
+// Each guide is a manifest.json + skills/<name>/SKILL.md — copy the whole dir.
+const guidesSrc = path.join(repoRoot, "packs");
+const guidesDst = path.join(distDir, "guides");
+for (const id of ["facet-guide", "tide-guide"]) {
+  const from = path.join(guidesSrc, id);
+  if (!existsSync(path.join(from, "manifest.json"))) continue;
+  const to = path.join(guidesDst, id);
+  mkdirSync(to, { recursive: true });
+  copyFileSync(path.join(from, "manifest.json"), path.join(to, "manifest.json"));
+  for (const s of readdirSync(path.join(from, "skills"), { withFileTypes: true })) {
+    if (!s.isDirectory()) continue;
+    const sd = path.join(to, "skills", s.name);
+    mkdirSync(sd, { recursive: true });
+    copyFileSync(path.join(from, "skills", s.name, "SKILL.md"), path.join(sd, "SKILL.md"));
+  }
+}
+
 const version = JSON.parse(readFileSync(path.join(pkgDir, "package.json"), "utf8")).version;
 console.log(
   `facet cli bundle → facet/cli/dist/facet.js (${(statSync(bundle).size / 1024).toFixed(1)} KiB) ` +

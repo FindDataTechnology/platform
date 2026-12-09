@@ -1,0 +1,14 @@
+{
+  "id": "facet-guide",
+  "name": "谦面使用指南",
+  "version": "1.0.0",
+  "description": "在任何 AI harness（Claude Code / Codex / Cursor / Qwen / opencode…）里使用谦面 facet：装市场功能集、铸造调用键、按名选 harness、用 MCP 工具。装上后 agent 知道自己有 facet 这套能力、怎么调，不必依赖 web 控制台。",
+  "tags": ["谦面", "facet", "使用指南", "guide"],
+  "visibility": "public",
+  "skills": [
+    {
+      "name": "use-facet",
+      "description": "在 AI harness 里使用谦面（facet）：安装市场上的功能集 pack、铸造 wgk- 调用键连接 MCP、用 facet harness 配置默认/按 agent 的 harness、调用 facet 暴露的 MCP 工具。当用户说装功能集/套件、连 MCP、用谦面、configure harness、facet install/connect 等时使用。"
+    }
+  ]
+}

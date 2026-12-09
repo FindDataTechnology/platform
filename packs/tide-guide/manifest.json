@@ -1,0 +1,14 @@
+{
+  "id": "tide-guide",
+  "name": "潮汐使用指南",
+  "version": "1.0.0",
+  "description": "在任何 AI harness 里驱动 tide（潮汐）波次任务台账：把一个 OpenSpec change 派给 ACP worker 真跑、看收敛与 gate 判定（pass/fail/unknown）、读 ACP 执行轨迹。装上后 agent 知道怎么派活、怎么看进度、怎么据实判完成，不必依赖 dashboard。",
+  "tags": ["潮汐", "tide", "任务", "派发", "guide"],
+  "visibility": "public",
+  "skills": [
+    {
+      "name": "use-tide",
+      "description": "驱动 tide 波次任务台账：派一个 OpenSpec change 给 ACP worker（豆包/claude/…）真跑、看收敛与 gate（pass/fail/unknown）判定、按 taskId 追问 worker、读 ACP 执行轨迹。当用户说派任务/开波次/看 tide 进度/派活给 agent/tide dispatch/status 时使用。"
+    }
+  ]
+}

@@ -258,6 +258,7 @@ function parseArgs(argv) {
     else if (a === "--set-reap") out.setReap = rest.shift();
     else if (a === "--clear") out.clear = (out.command === "connect" || out.command === "provider") ? true : rest.shift();
     else if (a === "--no-open") out.noOpen = true;
+    else if (a === "--no-guides") out.noGuides = true;
     else if (a === "--write-mcp") out.writeMcp = true;
     else if (a === "--no-write-mcp") out.noWriteMcp = true;
     else if (a === "--oauth") out.oauth = true;
@@ -835,11 +836,60 @@ async function writeSkillSnapshot(base, detail, dir, { quiet = false, harness = 
   return ok;
 }
 
-/**
- * Skill-routing stubs for one editor target. The target's catalog capability
- * decides whether to write at all: an undeclared target keeps every skill
- * direct and is told so, rather than having a guessed path written for it.
- */
+// ── First-party capability packs (facet-capability-skills) ──────────────────
+// Facet/tide ship their "how to use me from any harness" skills as packs WITH
+// the CLI. They are local (no market round-trip): load the pack from disk via
+// loadLocalPack + loadPackSkill, write each skill into the target's catalog
+// skillsDir with an applied-ledger entry — the SAME landing discipline
+// writeSkillSnapshot uses, so uninstall retracts exactly these bytes.
+//
+// Where the packs live: beside the repo (../.. from facet/cli = repo packs/), or
+// a bundled dist/guides/ when published. Neither present → report absent
+// honestly (a guide that can't be found is not "installed").
+function firstPartyPacksRoot() {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  for (const cand of [path.join(here, "dist", "guides"), path.join(here, "..", "..", "packs")]) {
+    if (existsSync(path.join(cand, "facet-guide", "manifest.json"))) return cand;
+  }
+  return null;
+}
+
+// The first-party guides every connect installs by default. New capability =
+// add a name here + a packs/<name>/ dir; the landing pipeline is generic.
+export const FIRST_PARTY_GUIDES = Object.freeze(["facet-guide", "tide-guide"]);
+
+async function installFirstPartyPack(packId, root, { harness, project = null } = {}) {
+  const packFile = path.join(root, packId, "manifest.json");
+  const pack = loadLocalPack(packFile);
+  const { dir, scope } = targetDir({ target: harness, project });
+  const skills = Array.isArray(pack.manifest?.skills) ? pack.manifest.skills : [];
+  const written = [];
+  for (const s of skills) {
+    const resolved = await loadPackSkill(pack, s);
+    if (!resolved.body) { written.push({ name: s.name, status: "skipped", reason: `正文不可得（${resolved.bodySource}）` }); continue; }
+    const skillDir = path.join(dir, s.name);
+    await mkdir(skillDir, { recursive: true });
+    await writeFile(path.join(skillDir, "SKILL.md"), resolved.body, "utf8");
+    appliedLedger.record({ harness, kind: "skills", path: skillDir, hash: appliedLedger.hashTree(skillDir), packId: pack.id, version: String(pack.version) });
+    written.push({ name: s.name, status: "written", path: path.join(skillDir, "SKILL.md") });
+  }
+  return { packId: pack.id, scope, written };
+}
+
+// Install the first-party guides into one harness. Returns per-pack results;
+// never throws on a missing pack (reports absent), so connect stays honest.
+export async function installFirstPartyGuides({ harness, project = null, withPacks = null } = {}) {
+  const root = firstPartyPacksRoot();
+  if (!root) return { root: null, results: [], reason: "第一方能力包未随 CLI 提供（repo 与 dist 都没找到）" };
+  const ids = Array.isArray(withPacks) && withPacks.length ? withPacks : FIRST_PARTY_GUIDES;
+  const results = [];
+  for (const id of ids) {
+    if (!existsSync(path.join(root, id, "manifest.json"))) { results.push({ packId: id, status: "absent" }); continue; }
+    results.push(await installFirstPartyPack(id, root, { harness, project }));
+  }
+  return { root, results };
+}
+
 export async function installRouterStubs(target, { dir, skills, directOverrides = [], routerState = null } = {}) {
   const capability = skillRouterCapability(target);
   if (!capability) {
@@ -1705,6 +1755,29 @@ export async function connectRun(opts) {
   console.log(`✓ 键验活通过，已存 ${credentialsPath()}（0600）`);
   if (servers?.length) console.log(`  可见 server：${servers.join("、")}`);
   console.log("之后 install 将在征得同意后写入各编辑器的 MCP 连接配置。");
+
+  // First-party capability guides (facet-capability-skills): install facet/tide
+  // "how to use me" skills into the harness so an agent driving this harness
+  // knows the surface without the dashboard. Same landing pipeline as install;
+  // skip with --no-guides (mint-key-only callers).
+  if (!opts.noGuides) {
+    const target = opts.targetExplicit ? opts.target : (await resolveInstallTarget(opts));
+    try {
+      const { results, reason } = await installFirstPartyGuides({ harness: target, project: opts.project });
+      if (results.length === 0) {
+        console.log(`  · 能力指南未装：${reason ?? "无"}`);
+      } else {
+        for (const r of results) {
+          if (r.status === "absent") { console.log(`  · ${r.packId}：未随 CLI 提供，跳过`); continue; }
+          const w = r.written.filter((x) => x.status === "written").length;
+          console.log(`  ✓ 能力指南 ${r.packId} → ${target}（${w} 个技能）`);
+          for (const x of r.written.filter((x) => x.status !== "written")) console.log(`      · ${x.name}：${x.reason}`);
+        }
+      }
+    } catch (e) {
+      console.log(`  · 能力指南安装失败（不影响铸键）：${String(e?.message ?? e).slice(0, 160)}`);
+    }
+  }
 }
 
 // ── install target: auto-discovery (facet-cli-local-host 2.2) ───────────────
