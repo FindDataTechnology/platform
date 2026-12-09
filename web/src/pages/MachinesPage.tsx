@@ -67,12 +67,17 @@ interface MachineDetail {
   detail: {
     at: number;
     capacity: { used: number; cap: number; unit: string } | null;
-    deployments: DeploymentRow[];
-    agents: { key: string; state: string; port: number | null; version: number | null }[];
+    // A silent machine's snapshot is SPARSE: the producer reports what it knows,
+    // so /api/machines/:id can return only {at, workspace, workspace_claims} with
+    // no deployments/agents keys at all. That is the wire truth, so these stay
+    // optional and every reader defaults to [] (production crash, 2026-12-09:
+    // `undefined.length` took down the whole drawer before the workspace section).
+    deployments?: DeploymentRow[];
+    agents?: { key: string; state: string; port: number | null; version: number | null }[];
     merge: { desiredVersionSeen: number | null; rejects?: { agentPath: string; code: string }[] } | null;
     // Shared workspace (openspec: shared-agent-workspace 2.3): the effective
     // workspace this machine converged on, and the claim snapshot it reported.
-    workspace?: { root: string; members: string[] } | null;
+    workspace?: { root?: string; members?: string[] } | null;
     workspace_claims?: { unit: string; holder: string | null; state: string; age: number | null }[];
   } | null;
   desired: { version: number; entries: DesiredEntry[]; updatedAt: number | null };
@@ -666,11 +671,11 @@ export function MachinesPage() {
 
                     <section>
                       <h3 className="mb-2 text-sm font-medium">{t("machines.detail.deployments")}</h3>
-                      {detail.detail.deployments.length === 0 ? (
+                      {(detail.detail.deployments ?? []).length === 0 ? (
                         <p className="text-xs text-muted-foreground">{t("machines.detail.noDeployments")}</p>
                       ) : (
                         <ul className="space-y-1" data-testid="machine-deployments">
-                          {detail.detail.deployments.map((d) => {
+                          {(detail.detail.deployments ?? []).map((d) => {
                             const desiredEntry = detail.desired.entries.find((e) => desiredKey(e) === `${d.packId}/${d.agentId}`);
                             const diverged = desiredEntry ? desiredEntry.enabled !== d.enabled : d.source === "cloud";
                             return (
@@ -694,11 +699,11 @@ export function MachinesPage() {
 
                     <section>
                       <h3 className="mb-2 text-sm font-medium">{t("machines.detail.agents")}</h3>
-                      {detail.detail.agents.length === 0 ? (
+                      {(detail.detail.agents ?? []).length === 0 ? (
                         <p className="text-xs text-muted-foreground">{t("machines.detail.noAgents")}</p>
                       ) : (
                         <ul className="space-y-1" data-testid="machine-agents">
-                          {detail.detail.agents.map((a) => (
+                          {(detail.detail.agents ?? []).map((a) => (
                             <li key={a.key} className="flex items-center justify-between rounded border border-border px-3 py-2 text-sm">
                               <span className="truncate">{a.key}</span>
                               <span className="text-xs text-muted-foreground">{a.state}{a.port ? ` · :${a.port}` : ""}</span>
@@ -710,15 +715,15 @@ export function MachinesPage() {
 
                     <section data-testid="machine-workspace">
                       <h3 className="mb-2 text-sm font-medium">{t("machines.workspace.title")}</h3>
-                      {detail.detail.workspace ? (
+                      {detail.detail.workspace?.root ? (
                         <>
                           <p className="text-xs text-muted-foreground" data-testid="machine-workspace-root">
                             {t("machines.workspace.root")}: <span className="font-mono">{detail.detail.workspace.root}</span>
-                            {detail.detail.workspace.members.length > 0 ? ` · ${t("machines.workspace.members")}: ${detail.detail.workspace.members.join(", ")}` : ""}
+                            {(detail.detail.workspace.members ?? []).length > 0 ? ` · ${t("machines.workspace.members")}: ${(detail.detail.workspace.members ?? []).join(", ")}` : ""}
                           </p>
-                          {detail.detail.workspace_claims && detail.detail.workspace_claims.length > 0 ? (
+                          {(detail.detail.workspace_claims ?? []).length > 0 ? (
                             <ul className="mt-2 space-y-1" data-testid="machine-workspace-claims">
-                              {detail.detail.workspace_claims.map((c) => (
+                              {(detail.detail.workspace_claims ?? []).map((c) => (
                                 <li key={c.unit} className="flex items-center justify-between rounded border border-border px-3 py-2 text-sm" data-state={c.state}>
                                   <span className="truncate font-mono text-xs">{c.unit}</span>
                                   <span className="text-xs text-muted-foreground">
@@ -808,9 +813,9 @@ export function MachinesPage() {
                       ))}
                     </ul>
                   )}
-                  {detail.detail && detail.detail.deployments.length > 0 && (
+                  {detail.detail && (detail.detail.deployments ?? []).length > 0 && (
                     <div className="mt-2 flex flex-wrap gap-2">
-                      {detail.detail.deployments
+                      {(detail.detail.deployments ?? [])
                         .filter((d) => !detail.desired.entries.some((e) => desiredKey(e) === `${d.packId}/${d.agentId}`))
                         .map((d) => (
                           <button
