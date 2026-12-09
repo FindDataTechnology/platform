@@ -1458,7 +1458,7 @@ async function writeMcpConfig(target, { servers, key, project, oauth }) {
       // exists" when the key pre-existed (idempotency bug, verified 2026-12-02).
       // The entry IS written, so this is success, not a refusal.
       if (r.status !== 0 && !/already exists/i.test(cliOut)) {
-        throw new Error(`${cmd} 拒绝写入 MCP 配置：${cliOut.trim().slice(0, 200)}`);
+        throw new Error(tmsgT("{0} 拒绝写入 MCP 配置：{1}", [cmd, cliOut.trim().slice(0, 200)]));
       }
       files.push(`${cmd} mcp add-json ${s.registryName}`);
       continue;
@@ -1476,7 +1476,7 @@ async function writeMcpConfig(target, { servers, key, project, oauth }) {
 function targetDir({ target, project }) {
   const dotdir = SKILLS_SUBDIR[target];
   if (!dotdir) {
-    throw new Error(`不支持的目标「${target}」——支持：${Object.keys(SKILLS_SUBDIR).join("、")}`);
+    throw new Error(tmsgT("不支持的目标「{0}」——支持：{1}", [target, Object.keys(SKILLS_SUBDIR).join("、")]));
   }
   const root = project ? path.resolve(project) : HOME();
   return { dir: path.join(root, dotdir, "skills"), scope: project ? "项目级" : "用户级" };
@@ -1996,7 +1996,7 @@ export function providerMissingMessage(home = HOME()) {
 // key works for model calls, not just that the file exists.
 export async function verifyLlmKey(router, key) {
   const r = await fetch(`${router}/v1/models`, { headers: { "x-api-key": key } }).catch((e) => {
-    throw new Error(`词元网关不可达：${e.cause?.code || e.message}`);
+    throw new Error(tmsgT("词元网关不可达：{0}", [e.cause?.code || e.message]));
   });
   if (r.status === 401 || r.status === 403) return { ok: false, status: r.status };
   if (!r.ok) return { ok: false, status: r.status };
@@ -2010,7 +2010,7 @@ export async function verifyLlmKey(router, key) {
 export async function verifyCallerKey(registry, key) {
   const headers = { Authorization: `Bearer ${key}` };
   const listed = await fetch(`${registry}/api/patch-keys`, { headers }).catch((e) => {
-    throw new Error(`注册处不可达：${e.cause?.code || e.message}`);
+    throw new Error(tmsgT("注册处不可达：{0}", [e.cause?.code || e.message]));
   });
   if (listed.status === 401 || listed.status === 403) {
     throw new Error(tmsgT("键验活失败（HTTP {0}）——键无效、已吊销或无权访问，未存任何内容", [listed.status]));
@@ -3043,7 +3043,7 @@ async function reportOutdated(installs, { json = false } = {}) {
 
 async function packsRun(opts) {
   if (opts.pack) throw new Error(tmsg("packs 用位置参数 <packId>（--pack 是 chat/run 的参数）"));
-  if ((opts.args ?? []).length > 0) throw new Error(`packs 只接一个位置参数 <packId>（多了「${opts.args[0]}」）`);
+  if ((opts.args ?? []).length > 0) throw new Error(tmsgT("packs 只接一个位置参数 <packId>（多了「{0}」）", [opts.args[0]]));
   const allInstalls = await loadInstalled();
   // --target <t>: reverse view — which packs are installed into one harness.
   const installs = opts.targetExplicit ? allInstalls.filter((r) => r.target === opts.target) : allInstalls;
@@ -3134,7 +3134,7 @@ async function cmdRun(opts) {
   if (!packRef) throw new Error('cmd 需要 <packRef> <command>——用法：facet cmd <packRef> <command> [--prompt "…"]');
   const commandName = opts.args?.[0] ?? null;
   if (!commandName) throw new Error(tmsg("cmd 需要命令名——facet packs <packId> 看该包有哪些命令"));
-  if ((opts.args ?? []).length > 1) throw new Error(`cmd 只接两个位置参数（多了「${opts.args[1]}」）——追加文本用 --prompt`);
+  if ((opts.args ?? []).length > 1) throw new Error(tmsgT("cmd 只接两个位置参数（多了「{0}」）——追加文本用 --prompt", [opts.args[1]]));
 
   const pack = await resolvePackForCmd(packRef, { base: opts.base });
   const commands = Array.isArray(pack.manifest?.commands) ? pack.manifest.commands : [];
@@ -3153,7 +3153,7 @@ async function cmdRun(opts) {
 
   const agents = packAgents(pack);
   if (!opts.agent && agents.length > 1) {
-    throw new Error(`pack「${pack.name}」有 ${agents.length} 个岗位——用 --agent <id> 指名：${agents.map((a) => a.id).join("、")}`);
+    throw new Error(tmsgT("pack「{0}」有 {1} 个岗位——用 --agent <id> 指名：{2}", [pack.name, agents.length, agents.map((a) => a.id).join("、")]));
   }
   if (!opts.agent && agents.length === 0) {
     throw new Error(tmsgT("pack「{0}」没有可跑的岗位——manifest 既无 agents[].persona 也无 instructions", [pack.name]));
@@ -3258,10 +3258,10 @@ async function routerLogin(router, email, password) {
   const r = await fetch(`${router}/api/v1/auth/login`, {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ email, password }),
-  }).catch((e) => { throw new Error(`词元网关不可达：${e.cause?.code || e.message}`); });
+  }).catch((e) => { throw new Error(tmsgT("词元网关不可达：{0}", [e.cause?.code || e.message])); });
   const doc = await r.json().catch(() => ({}));
   if (!r.ok || doc?.code !== 0 || !doc?.data?.access_token) {
-    throw new Error(`登录失败（HTTP ${r.status}）：${doc?.message || "邮箱或密码错误"}`);
+    throw new Error(tmsgT("登录失败（HTTP {0}）：{1}", [r.status, doc?.message || "邮箱或密码错误"]));
   }
   if (doc.data.requires_2fa) throw new Error(tmsg("该账号启用了两步验证——请到 router 控制台手动建键，再 facet key status --set …"));
   return doc.data.access_token;
@@ -3283,7 +3283,7 @@ async function routerCreateKey(router, jwt, { name, groupId }) {
   });
   const doc = await r.json().catch(() => ({}));
   if (!r.ok || doc?.code !== 0 || !doc?.data?.key) {
-    throw new Error(`铸键失败（HTTP ${r.status}）：${doc?.message || "未知错误"}`);
+    throw new Error(tmsgT("铸键失败（HTTP {0}）：{1}", [r.status, doc?.message || "未知错误"]));
   }
   return doc.data;
 }
@@ -4155,12 +4155,12 @@ async function publishToken(market, opts, device) {
       });
       const lgDoc = await lg.json().catch(() => ({}));
       if (lg.ok && lgDoc.token) return { token: lgDoc.token, email: lgDoc.email };
-      throw new Error(`静默登录失败（HTTP ${lg.status} ${lgDoc.error || ""}）`);
+      throw new Error(tmsgT("静默登录失败（HTTP {0} {1}）", [lg.status, lgDoc.error || ""]));
     }
     // binding_required (unknown/revoked device) falls through to pairing;
     // anything else means the market did not offer the door at all.
     if (ch.status !== 401 || chDoc.error !== "binding_required") {
-      throw new Error(`市场 challenge 不可用（HTTP ${ch.status} ${chDoc.error || ""}）——该部署可能未开设备配对`);
+      throw new Error(tmsgT("市场 challenge 不可用（HTTP {0} {1}）——该部署可能未开设备配对", [ch.status, chDoc.error || ""]));
     }
   }
 
@@ -4192,7 +4192,7 @@ async function publishToken(market, opts, device) {
  */
 export function attachListing(manifest, listing) {
   const errors = validateListing(listing);
-  if (errors.length) throw new Error(`挂牌段不合法：${errors.join("；")}`);
+  if (errors.length) throw new Error(tmsgT("挂牌段不合法：{0}", [errors.join("；")]));
   if (listing.fitness?.status !== "unverified") {
     throw new Error(tmsg("v1 挂牌必须为 unverified（核证尚未接线，标 present 等于冒充已核证）"));
   }
@@ -4582,7 +4582,7 @@ export function selectPackAgent(pack, agentId, { flag = "--agent" } = {}) {
   const wanted = String(agentId ?? "").trim();
   if (wanted) {
     const hit = agents.find((a) => a.id === wanted || a.name === wanted);
-    if (!hit) throw new Error(`pack「${pack.name}」没有${flag}「${wanted}」——可选：${agents.map((a) => a.id).join("、")}`);
+    if (!hit) throw new Error(tmsgT("pack「{0}」没有{1}「{2}」——可选：{3}", [pack.name, flag, wanted, agents.map((a) => a.id).join("、")]));
     return { agent: hit, agents, explicit: true };
   }
   return { agent: agents[0], agents, explicit: false };
@@ -4794,19 +4794,19 @@ export async function callA2A({ endpoint, text, token = null, timeoutMs = 120_00
   try {
     res = await fetch(url, { method: "POST", headers, body: JSON.stringify(body), signal: AbortSignal.timeout(timeoutMs) });
   } catch (e) {
-    throw new Error(`A2A 不可达：${url}（${e.cause?.code || e.message}）`);
+    throw new Error(tmsgT("A2A 不可达：{0}（{1}）", [url, e.cause?.code || e.message]));
   }
   const raw = await res.text();
-  if (!res.ok) throw new Error(`A2A 调用失败：HTTP ${res.status}（${url}）：${raw.slice(0, 300)}`);
+  if (!res.ok) throw new Error(tmsgT("A2A 调用失败：HTTP {0}（{1}）：{2}", [res.status, url, raw.slice(0, 300)]));
   let doc;
   try {
     doc = JSON.parse(raw);
   } catch {
-    throw new Error(`A2A 返回非 JSON（${url}）：${raw.slice(0, 200)}`);
+    throw new Error(tmsgT("A2A 返回非 JSON（{0}）：{1}", [url, raw.slice(0, 200)]));
   }
-  if (doc?.error) throw new Error(`A2A 返回 JSON-RPC 错误 ${doc.error.code ?? ""}：${doc.error.message ?? "(无消息)"}`);
+  if (doc?.error) throw new Error(tmsgT("A2A 返回 JSON-RPC 错误 {0}：{1}", [doc.error.code ?? "", doc.error.message ?? "(无消息)"]));
   const textOut = a2aTextOf(doc?.result);
-  if (!textOut) throw new Error(`A2A 返回里没有文本（${url}）：${raw.slice(0, 300)}`);
+  if (!textOut) throw new Error(tmsgT("A2A 返回里没有文本（{0}）：{1}", [url, raw.slice(0, 300)]));
   return { text: textOut, status: res.status, raw: doc };
 }
 
@@ -4869,7 +4869,7 @@ function chatDshRuntime() {
   try {
     dshPkgFile = require.resolve("@deepseek-ai/dsh/package.json");
   } catch (e) {
-    throw new Error(`chat 需要 dsh SDK（@deepseek-ai/dsh、dsh-sdk-client、dsh-sdk-minimal）——没找到：${String(e.message).split("\n")[0]}。全局装 facet 时它们随包安装：npm i -g @finddatatechnology/facet@latest`);
+    throw new Error(tmsgT("chat 需要 dsh SDK（@deepseek-ai/dsh、dsh-sdk-client、dsh-sdk-minimal）——没找到：{0}。全局装 facet 时它们随包安装：npm i -g @finddatatechnology/facet@latest", [String(e.message).split("\n")[0]]));
   }
   const dshPkg = JSON.parse(readFileSync(dshPkgFile, "utf8"));
   const minNode = String(dshPkg.engines?.node ?? "").replace(/^[>=^~]+/, "");
@@ -5609,7 +5609,7 @@ export async function initRun(opts, deps = {}) {
   // pack, so failing here avoids a fetch that leads nowhere.
   const factory = String(opts.factory ?? "").trim();
   if (factory && !FACTORY_PACKS[factory]) {
-    throw new Error(`未知 --factory「${factory}」——可选 ${Object.keys(FACTORY_PACKS).join(" | ")}`);
+    throw new Error(tmsgT("未知 --factory「{0}」——可选 {1}", [factory, Object.keys(FACTORY_PACKS).join(" | ")]));
   }
   let packState = null;
   if (factory) {
@@ -5648,7 +5648,7 @@ export async function initRun(opts, deps = {}) {
   const baseline = await runGit(["rev-parse", "--verify", INIT_REF], { cwd: root });
   const sha = String(baseline.stdout ?? "").trim();
   if (baseline.code !== 0 || !/^[0-9a-f]{40}$/i.test(sha)) {
-    throw new Error(`远端 main 基线不可解析（${INIT_REF}）：${firstLine(baseline.stderr) || "rev-parse 无输出"}——此仓可能以别的分支为默认分支`);
+    throw new Error(tmsgT("远端 main 基线不可解析（{0}）：{1}——此仓可能以别的分支为默认分支", [INIT_REF, firstLine(baseline.stderr) || "rev-parse 无输出"]));
   }
   const described = await runGit(["log", "-1", "--format=%aI%x00%s", INIT_REF], { cwd: root });
   const [committedAt = "", subject = ""] = String(described.stdout ?? "").split("\u0000");
@@ -5726,7 +5726,7 @@ async function harnessRun(opts) {
   const checkName = (name) => {
     const n = String(name ?? "").trim().toLowerCase();
     if (!n) throw new Error(tmsg("需要一个 harness 名（如 doubao / qwen / claude / dsh）"));
-    if (!known.has(n)) throw new Error(`未知 harness「${n}」——可选：${[...known].sort().join("、")}`);
+    if (!known.has(n)) throw new Error(tmsgT("未知 harness「{0}」——可选：{1}", [n, [...known].sort().join("、")]));
     return n;
   };
 
