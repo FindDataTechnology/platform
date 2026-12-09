@@ -5,7 +5,26 @@
 - App 现状：`app/src/app/_layout.tsx` 根 Stack；`(tabs)/_layout.tsx` 五 tab；**未配对一律重定向 `/pair`**（`_layout.tsx` 的 `if (!paired) return <Redirect href="/pair" />`）。一切经 `app/src/lib/session.ts` 的 WS 打配对 cell。无本地方案。
 - 词元网关（萬星）是 **OpenAI 兼容**：`facet/cli/facet.js` 的 `verifyLlmKey` 用 `GET <router>/v1/models` + `x-api-key` 验活；聊天即 API key auth。`sk-`（模型调用）与 `wgk-`（工具调用）是两个域，不互换。
 - 谦面控制面已在：`facet/run-bridge-client.js`（cast/start/orchestration/decision/stream）+ `castFromTemplate`/`applyOrchestration`/`setState`/`answerDecision`/`openStream`，带 `x-facet-token` + `x-facet-owner`。facet 明写 "organization only — no dispatch, no runner, no turn"。
+- **手机→谦面身份已现成**：`facet/pairing.js` 逐字复用壹座网关的 device-pairing 门（"third outing verbatim"），`resolveUser` 的 `withAppBearer` 只接受 `kind="app"` token——所以手机配对一次即拿到谦面的账号身份，不需新身份系统。
+- 壹座 WS 是**单会话广播给所有连接客户端**（`server.js` 一条 dsh 会话 `broadcast()` 全体），**没有按会话/机器分房间**——这是与 Happy 三作用域房间的关键差。
 - 手机今天与 facet 无任何连接（`grep facet app/src miniapp/src` 空）。
+
+## 研究基线：Happy（slopus/happy，25k★，MIT）怎么做，本设计抄什么
+
+Happy 是唯一同时具备「多端原生 App + 自托管中继 + daemon + E2E + push + 多 agent」的开源参考。逐项裁定：
+
+| Happy 机制 | 本设计 |
+|---|---|
+| 独立中继 happy-server，客户端都连它、不直连执行体 | **抄**：谦面就是我们的中继（工作模式控制面） |
+| 三连接作用域 `user/session/machine` 房间 | **部分抄**：手机的实时流走**谦面 AG-UI SSE**（已存在），不接 cell 的裸广播；桌面/web 继续直连 cell 广播。显式**不**引入新房间层 |
+| machine daemon（机器级、拨出到中继、穿透 NAT） | **不抄**：壹座 cell 本身就是长驻 server，且 mesh/Caddy 后已有公网路由；facet 到 cell 走 `RUN_DOMAIN_BASE_URL`（已在用）。不另建 daemon |
+| RPC 房间路由 + presence 快速失败（4 个坑：TTL 过期/重连竞态/in-flight 超时/流增长） | **取教训**：派活寻址= facet (owner,packId)→fleetId（已有）；四个坑写进 Risks |
+| 扁平 session-protocol（9 类事件，turn/subagent） | **不新建**：壹座已有 dsh→WS 事件词（`text/thinking/tool_*/done/error/agent_start`）；手机工作态拿 facet SSE 帧、桌面拿 cell WS |
+| E2E 加密（服务端盲、NaCl/AES-GCM dataKey） | **v1 不做**：自托管中继=自己的机器，E2E 复杂度不抵收益。线上敏感字段留 opaque，hosted 多租户时再加（信任边界：见 Risks 的 forwarding 纪律） |
+| push server（完成/待批推手机） | **必建**（见 facet-mobile-dispatch）：目前谦面**完全没有 push**，是补齐 Claude Code 那半的唯一硬缺口 |
+| QR 配对 + 公钥身份 | **已现成**，手机→谦面直接复用 device-pairing |
+
+**结论**：真正从零要建的只有两件——①谦面面向手机的 dispatch+stream 薄 API（架在已存在的 run-bridge 上），②push。其余全复用。这是"最好"不是"最重"：Happy 从零造了整个中继，我们中继/流/身份都已在上。
 
 ## Goals / Non-Goals
 
