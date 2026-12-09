@@ -39,7 +39,7 @@ import { AcpHarnessAdapter } from "../../agent-runner/harness/acp.js";
 import { LANE, LANE_LABEL, findCapability, selectLane } from "./mcp-auth-capability.js";
 import { loadBindings, upsertBinding, removeBinding, resolveBinding } from "./key-bindings.mjs";
 import { resolveHarness, loadHarnessConfig, saveHarnessConfig, knownHarnessNames, harnessConfigPath } from "./harness-config.mjs";
-import { t, tmsg, setLocale, getLocale } from "./i18n.mjs";
+import { t, tmsg, tmsgT, setLocale, getLocale } from "./i18n.mjs";
 export { setLocale, getLocale };
 import { startWireBridge } from "./wire-bridge.mjs";
 import { validateListing } from "@finddatatechnology/run-card";
@@ -1058,7 +1058,7 @@ function parseArgs(argv) {
       const v = rest.shift();
       if (v === undefined || v === "" || v.startsWith("--")) throw new Error(tmsg("--port 需要一个值（端口号，1-65535）"));
       const n = Number(v);
-      if (!Number.isInteger(n) || n < 1 || n > 65535) throw new Error(`--port 不是合法端口：${v}（1-65535）`);
+      if (!Number.isInteger(n) || n < 1 || n > 65535) throw new Error(tmsgT("--port 不是合法端口：{0}（1-65535）", [v]));
       out.port = n;
     }
     // board 的数据根（facet-local-board 2.1）：缺省在 ~/.facet/board-data，绝不
@@ -1091,7 +1091,7 @@ function parseArgs(argv) {
     // `facet cmd <packRef> <command>` takes a SECOND positional. Every other
     // command keeps rejecting extras — a stray word there is a mistake, not data.
     else if (!a.startsWith("-") && out.command === "cmd") out.args = [...(out.args ?? []), a];
-    else throw new Error(`未知参数：${a}`);
+    else throw new Error(tmsgT("未知参数：{0}", [a]));
   }
   // `facet harness <sub> [name]` — first positional is the subcommand, the
   // second (for set/set-default) is the harness name.
@@ -1418,9 +1418,9 @@ function isBuiltinLocal(ref) {
 // <dir>/.workbuddy/mcp.json); the rest are user-level only.
 async function writeMcpConfig(target, { servers, key, project, oauth }) {
   const t = MCP_TARGETS[target];
-  if (!t) throw new Error(`目标「${target}」没有 MCP 配置约定`);
+  if (!t) throw new Error(tmsgT("目标「{0}」没有 MCP 配置约定", [target]));
   if (oauth && !t.entryOauth) {
-    throw new Error(`目标「${target}」未证实免键(OAuth)连接面——免键车道目前仅 workbuddy；其余目标用 wgk- 调用键（facet connect 铸键）。`);
+    throw new Error(tmsgT("目标「{0}」未证实免键(OAuth)连接面——免键车道目前仅 workbuddy；其余目标用 wgk- 调用键（facet connect 铸键）。", [target]));
   }
   const files = [];
   const unresolved = [];
@@ -1438,7 +1438,7 @@ async function writeMcpConfig(target, { servers, key, project, oauth }) {
       continue;
     }
     if (oauth) {
-      if (!t.json) throw new Error(`目标「${target}」的免键(OAuth)写入面只有 JSON 形态；YAML 目标请用 wgk- 调用键`);
+      if (!t.json) throw new Error(tmsgT("目标「{0}」的免键(OAuth)写入面只有 JSON 形态；YAML 目标请用 wgk- 调用键", [target]));
       const clientId = typeof oauth === "string" ? oauth : DEFAULT_OAUTH_CLIENT_ID;
       const entry = t.entryOauth(url, clientId, DEFAULT_OAUTH_SCOPE);
       const file = project && t.projectFile ? t.projectFile(project) : t.userFile();
@@ -1617,7 +1617,7 @@ async function writeSkillSnapshot(base, detail, dir, { quiet = false, harness = 
     const mdUrl = `${base}/api/packs/${encodeURIComponent(detail.id)}/versions/${version}/skills/${encodeURIComponent(skill.name)}.md`;
     const r = await fetch(mdUrl, { headers: { Accept: "text/markdown" } });
     if (!r.ok) {
-      console.log(`  ✗ ${skill.name} — 下载失败 HTTP ${r.status}`);
+      console.log(tmsgT("  ✗ {0} — 下载失败 HTTP {1}", [skill.name, r.status]));
       continue;
     }
     const body = await r.text();
@@ -1755,7 +1755,7 @@ async function writeModuleSnapshot(detail, { harness, project, quiet = false }) 
       // there is nowhere to put it. Guessing a path is how a pack lands in a
       // directory nobody reads and looks installed.
       skipped.push(kind);
-      if (!quiet) console.log(`  · ${kind}：该 harness 不支持（catalog 未声明落点），已跳过`);
+      if (!quiet) console.log(tmsgT("  · {0}：该 harness 不支持（catalog 未声明落点），已跳过", [kind]));
       continue;
     }
     const target = resolveHomePath(declared, project);
@@ -1907,10 +1907,10 @@ function validateProviderBaseUrl(baseUrl) {
   try {
     url = new URL(baseUrl);
   } catch {
-    throw new Error(`--base-url 不是合法 URL：${baseUrl}`);
+    throw new Error(tmsgT("--base-url 不是合法 URL：{0}", [baseUrl]));
   }
   if (url.protocol !== "http:" && url.protocol !== "https:") {
-    throw new Error(`--base-url 只支持 http(s)：${baseUrl}`);
+    throw new Error(tmsgT("--base-url 只支持 http(s)：{0}", [baseUrl]));
   }
   return stripSlash(baseUrl);
 }
@@ -1955,7 +1955,7 @@ export async function resolveProvider({ flags = {}, env = process.env, home = HO
     const hasBase = Boolean(src.baseUrl);
     if (hasCred !== hasBase) {
       const missing = hasCred ? "baseUrl（--base-url / FACET_PROVIDER_BASE_URL）" : "apiKey（--api-key / FACET_PROVIDER_API_KEY）";
-      throw new Error(`${origin}只给了一半凭证——补上 ${missing}（不猜、不落到别的账）`);
+      throw new Error(tmsgT("{0}只给了一半凭证——补上 {1}（不猜、不落到别的账）", [origin, missing]));
     }
     if (hasCred && hasBase) tiers.push({ name, origin, ...src });
   }
@@ -2013,10 +2013,10 @@ export async function verifyCallerKey(registry, key) {
     throw new Error(`注册处不可达：${e.cause?.code || e.message}`);
   });
   if (listed.status === 401 || listed.status === 403) {
-    throw new Error(`键验活失败（HTTP ${listed.status}）——键无效、已吊销或无权访问，未存任何内容`);
+    throw new Error(tmsgT("键验活失败（HTTP {0}）——键无效、已吊销或无权访问，未存任何内容", [listed.status]));
   }
   if (!listed.ok) {
-    throw new Error(`键验活失败（HTTP ${listed.status}）——未存任何内容`);
+    throw new Error(tmsgT("键验活失败（HTTP {0}）——未存任何内容", [listed.status]));
   }
   let servers = null;
   try {
@@ -2085,13 +2085,13 @@ export async function deviceFlow(_registry, meta, { noOpen = false, onCode = () 
   if (!da?.ok) {
     const detail = da ? await da.json().catch(() => ({})) : {};
     const why = da ? `HTTP ${da.status}${detail?.error ? `，${detail.error}` : ""}` : "不可达";
-    console.log(`设备授权起点失败（${why}）——回落到粘贴调用键。`);
+    console.log(tmsgT("设备授权起点失败（{0}）——回落到粘贴调用键。", [why]));
     return null;
   }
   const d = await da.json();
   onCode(d);
-  console.log(`打开并输入代码完成授权：${d.verification_uri}`);
-  if (d.user_code) console.log(`用户代码：${d.user_code}`);
+  console.log(tmsgT("打开并输入代码完成授权：{0}", [d.verification_uri]));
+  if (d.user_code) console.log(tmsgT("用户代码：{0}", [d.user_code]));
   if (!noOpen && process.platform !== "win32") {
     const { execFile } = await import("node:child_process");
     const open = process.platform === "darwin" ? "open" : "xdg-open";
@@ -2225,7 +2225,7 @@ export async function pkceAuthorize({ authBase, clientId, scope, resource, noOpe
   url.searchParams.set("prompt", "consent");
   if (resource) url.searchParams.set("resource", resource);
 
-  console.log(`\n授权端点：${url.origin}${url.pathname}　回调：${redirectUri}`);
+  console.log(tmsgT("\n授权端点：{0}{1}　回调：{2}", [url.origin, url.pathname, redirectUri]));
   if (onAuthorizeUrl) {
     // Test seam: the caller drives the authorization URL itself (no browser).
     Promise.resolve(onAuthorizeUrl(url.toString())).catch(() => {});
@@ -2404,7 +2404,7 @@ export async function authRun(opts) {
     const refreshed = await refreshOAuthToken({ authBase, clientId });
     if (refreshed) {
       const s = describeToken(refreshed);
-      console.log(`✓ 已静默续期（剩 ${s.minutesLeft} 分钟）`);
+      console.log(tmsgT("✓ 已静默续期（剩 {0} 分钟）", [s.minutesLeft]));
       // Write the renewed token back, or the client keeps the expired one.
       const files = await rewriteBrokeredTokens({
         newToken: refreshed.access_token,
@@ -2439,7 +2439,7 @@ export async function authRun(opts) {
   const hasBrowser = process.env.FACET_NO_BROWSER !== "1";
   const pick = selectLane(opts.target, { hasBrowser, hasCallerKey: Boolean(await loadCredentials()) });
   console.log(`\n选道：${LANE_LABEL[pick.lane]}`);
-  console.log(`  理由：${pick.reason}`);
+  console.log(tmsgT("  理由：{0}", [pick.reason]));
 
   if (pick.lane === LANE.KEY) {
     console.log(tmsg("\n该客户端走调用键：facet connect 铸 wgk- 调用键，然后 install --write-mcp。"));
@@ -2449,7 +2449,7 @@ export async function authRun(opts) {
   if (pick.lane === LANE.NATIVE) {
     if (!opts.packRef) throw new Error(tmsg("原生 OAuth 写入需要 <packRef>（从智能体详情页取 id）"));
     const detail = await fetchJson(`${opts.base}/api/packs/${encodeURIComponent(extractPackId(opts.packRef))}`).catch((e) => {
-      throw new Error(`取不到智能体 ${opts.packRef}：${e.message}`);
+      throw new Error(tmsgT("取不到智能体 {0}：{1}", [opts.packRef, e.message]));
     });
     const servers = detail.manifest?.mcpServers ?? [];
     if (!servers.length) { console.log(tmsg("\n该智能体没有 MCP 引用，无需连接。")); return; }
@@ -2510,12 +2510,12 @@ export async function authRun(opts) {
   const { files, unresolved } = await writeMcpConfig(opts.target, {
     servers, project: opts.project, key: doc.access_token,
   });
-  console.log(`\nMCP 连接配置已写入（L2 代持令牌，剩 ${s.minutesLeft} 分钟）：`);
+  console.log(tmsgT("\nMCP 连接配置已写入（L2 代持令牌，剩 {0} 分钟）：", [s.minutesLeft]));
   for (const f of [...new Set(files)]) console.log(`  ✓ ${f}`);
   for (const u of unresolved) console.log(`  ⚠ ${u}`);
   console.log(tmsg("  续期：facet auth --refresh（有 refresh_token 时静默，否则一步重授权）"));
   for (const sv of servers) {
-    if (sv.requiredGroup) console.log(`  注：${sv.registryName} 需要组 ${sv.requiredGroup}——授权账号不持该角色时调用会被拒。`);
+    if (sv.requiredGroup) console.log(tmsgT("  注：{0} 需要组 {1}——授权账号不持该角色时调用会被拒。", [sv.registryName, sv.requiredGroup]));
   }
 }
 
@@ -2531,7 +2531,7 @@ export async function connectRun(opts) {
     const doc = await loadCredentials();
     if (!doc) return console.log(tmsg("本地未存调用键——运行 facet connect 铸取。"));
     console.log(`调用键 ${maskKey(doc.key)}（验活于 ${doc.verifiedAt}）`);
-    console.log(`注册处 ${doc.registry}`);
+    console.log(tmsgT("注册处 {0}", [doc.registry]));
     if (doc.servers?.length) console.log(`可见 server：${doc.servers.join("、")}`);
     return;
   }
@@ -2541,7 +2541,7 @@ export async function connectRun(opts) {
     const meta = await discoverDeviceAuth(registry).catch(() => null);
     if (meta) key = await deviceFlow(registry, meta, { noOpen: opts.noOpen });
     if (!key) {
-      console.log(`铸造页：${registry}（登录后 → API Keys / Patch Keys → 生成个人 wgk- 键）`);
+      console.log(tmsgT("铸造页：{0}（登录后 → API Keys / Patch Keys → 生成个人 wgk- 键）", [registry]));
       if (!opts.noOpen && process.platform !== "win32") {
         const { execFile } = await import("node:child_process");
         const open = process.platform === "darwin" ? "open" : "xdg-open";
@@ -2573,9 +2573,9 @@ export async function connectRun(opts) {
         console.log(`  · 能力指南未装：${reason ?? "无"}`);
       } else {
         for (const r of results) {
-          if (r.status === "absent") { console.log(`  · ${r.packId}：未随 CLI 提供，跳过`); continue; }
+          if (r.status === "absent") { console.log(tmsgT("  · {0}：未随 CLI 提供，跳过", [r.packId])); continue; }
           const w = r.written.filter((x) => x.status === "written").length;
-          console.log(`  ✓ 能力指南 ${r.packId} → ${target}（${w} 个技能）`);
+          console.log(tmsgT("  ✓ 能力指南 {0} → {1}（{2} 个技能）", [r.packId, target, w]));
           for (const x of r.written.filter((x) => x.status !== "written")) console.log(`      · ${x.name}：${x.reason}`);
         }
       }
@@ -2604,7 +2604,7 @@ async function resolveInstallTarget(opts, { quiet = false } = {}) {
   const list = hits.map((h, i) => `  ${i + 1}. ${h.target} → ${h.dir}`).join("\n");
   const choices = hits.map((h) => h.target).join("|");
   if (!process.stdin.isTTY) {
-    throw new Error(`本机发现多个 harness——用 --target 指定其一：\n${list}`);
+    throw new Error(tmsgT("本机发现多个 harness——用 --target 指定其一：\n{0}", [list]));
   }
   say.log(`本机发现多个 harness：\n${list}`);
   const rl = (await import("node:readline/promises")).createInterface({ input: process.stdin });
@@ -2612,7 +2612,7 @@ async function resolveInstallTarget(opts, { quiet = false } = {}) {
     const answer = (await rl.question(`装进哪个（1-${hits.length}，回车取消）：`)).trim();
     const index = Number(answer) - 1;
     if (!Number.isInteger(index) || index < 0 || index >= hits.length) {
-      throw new Error(`未选择——用 --target <${choices}> 指定`);
+      throw new Error(tmsgT("未选择——用 --target <{0}> 指定", [choices]));
     }
     return hits[index].target;
   } finally {
@@ -2646,7 +2646,7 @@ async function installPack(opts) {
   opts.target = await resolveInstallTarget(opts, { quiet: opts.json });
 
   const detail = await fetchJson(`${base}/api/packs/${encodeURIComponent(packId)}`).catch(() => null);
-  if (!detail?.id) throw new Error(`智能体未找到：${packId}（检查 id，或该智能体为私有/已下架）`);
+  if (!detail?.id) throw new Error(tmsgT("智能体未找到：{0}（检查 id，或该智能体为私有/已下架）", [packId]));
 
   const { dir, scope } = targetDir(opts);
   const version = detail.version;
@@ -2858,7 +2858,7 @@ async function uninstall(opts) {
       console.log(`台账里没有 ${packId} 在 ${harness} 的写入；它装在：${[...new Set(elsewhere)].join("、")}。`);
       return;
     }
-    console.log(`台账里没有 ${packId} 的任何写入——不删任何字节（无记录的片段不是我们的）。`);
+    console.log(tmsgT("台账里没有 {0} 的任何写入——不删任何字节（无记录的片段不是我们的）。", [packId]));
     return;
   }
 
@@ -2877,7 +2877,7 @@ async function uninstall(opts) {
         if (again.outcome === appliedLedger.retractOutcome.REMOVED) { removed += 1; warned -= 1; }
       }
     } else if (out.outcome === appliedLedger.retractOutcome.MISSING) {
-      console.log(`  · ${rec.kind} ${rec.path} — ${out.reason}（台账条目已清）`);
+      console.log(tmsgT("  · {0} {1} — {2}（台账条目已清）", [rec.kind, rec.path, out.reason]));
     } else {
       console.log(`  · ${rec.kind} ${rec.path} — ${out.reason}`);
     }
@@ -2906,12 +2906,12 @@ async function disablePack(opts) {
   const installs = await loadInstalled();
   const row = installs.find((r) => r.packId === packId && r.target === harness);
   if (!row) {
-    if (removed === 0) throw new Error(`台账里没有 ${packId} 在 ${harness} 的安装——disable 需要一条安装记录（先 facet install）`);
+    if (removed === 0) throw new Error(tmsgT("台账里没有 {0} 在 {1} 的安装——disable 需要一条安装记录（先 facet install）", [packId, harness]));
   } else {
     row.disabled = true;
     await saveInstalled(installs);
   }
-  console.log(`\n已禁用 ${packId} → ${harness}：撤了 ${removed} 处写入；安装记录保留（disabled）。facet enable 可恢复（需联网重取快照）。`);
+  console.log(tmsgT("\n已禁用 {0} → {1}：撤了 {2} 处写入；安装记录保留（disabled）。facet enable 可恢复（需联网重取快照）。", [packId, harness, removed]));
 }
 
 async function enablePack(opts) {
@@ -2920,10 +2920,10 @@ async function enablePack(opts) {
   const harness = opts.target;
   const installs = await loadInstalled();
   const row = installs.find((r) => r.packId === packId && r.target === harness);
-  if (!row) throw new Error(`台账里没有 ${packId} 在 ${harness} 的安装——enable 恢复的是禁用的包（先 facet install）`);
+  if (!row) throw new Error(tmsgT("台账里没有 {0} 在 {1} 的安装——enable 恢复的是禁用的包（先 facet install）", [packId, harness]));
   const base = String(opts.baseExplicit ? opts.base : row.base || DEFAULT_BASE).replace(/\/+$/, "");
   const detail = await fetchJson(`${base}/api/packs/${encodeURIComponent(packId)}`).catch(() => null);
-  if (!detail?.id) throw new Error(`无法从 ${base} 解析 ${packId}（下架/私有/网络离断）——enable 需联网重取快照，未能恢复`);
+  if (!detail?.id) throw new Error(tmsgT("无法从 {0} 解析 {1}（下架/私有/网络离断）——enable 需联网重取快照，未能恢复", [base, packId]));
   const root = row.scope === "项目级" && row.project ? row.project : HOME();
   const dir = path.join(root, SKILLS_SUBDIR[harness], "skills");
   await writeSkillSnapshot(base, detail, dir, { harness });
@@ -2933,7 +2933,7 @@ async function enablePack(opts) {
   row.installedAt = new Date().toISOString();
   row.manifest = slimManifest(detail.manifest, { name: detail.name, version: detail.version });
   await saveInstalled(installs);
-  console.log(`✓ 已启用 ${packId} → ${harness} v${detail.version}（从 ${base} 重取快照）`);
+  console.log(tmsgT("✓ 已启用 {0} → {1} v{2}（从 {3} 重取快照）", [packId, harness, detail.version, base]));
 }
 
 // ── packs: read what is installed, offline (facet-pack-command-surface §3) ──
@@ -3028,14 +3028,14 @@ async function reportOutdated(installs, { json = false } = {}) {
     return out;
   }
   if (out.length === 0) {
-    console.log(`facet packs --outdated · 全部已最新（查了 ${rows.length} 行）`);
+    console.log(tmsgT("facet packs --outdated · 全部已最新（查了 {0} 行）", [rows.length]));
   } else {
-    console.log(`facet packs --outdated · ${out.length}/${rows.length} 行有更新（facet update 装它们）：`);
+    console.log(tmsgT("facet packs --outdated · {0}/{1} 行有更新（facet update 装它们）：", [out.length, rows.length]));
     for (const r of out) console.log(`  ↻ ${r.name}（${r.packId}）v${r.installed} → v${r.latest} → ${r.target}`);
   }
   const bad = rows.filter((r) => r.error);
   if (bad.length) {
-    console.log(`  注：${bad.length} 行无法比对（下架/网络），按原版本保留：`);
+    console.log(tmsgT("  注：{0} 行无法比对（下架/网络），按原版本保留：", [bad.length]));
     for (const r of bad) console.log(`    ! ${r.name}（${r.packId}）v${r.installed} — ${r.error}`);
   }
   return out;
@@ -3058,14 +3058,14 @@ async function packsRun(opts) {
       console.log(JSON.stringify(empty, null, 2));
       return empty;
     }
-    if (opts.targetExplicit) console.log(`该 target（${opts.target}）无安装记录——facet install … --target ${opts.target} 会落记录。`);
+    if (opts.targetExplicit) console.log(tmsgT("该 target（{0}）无安装记录——facet install … --target {0} 会落记录。", [opts.target]));
     else console.log(tmsg("本地无安装记录——facet install 会落记录（旧安装重跑一次 install 即入册）。"));
     return null;
   }
   const rows = await installedPackReport(installs);
   const selected = want ? rows.filter((r) => r.packId === want || r.name === want) : rows;
   if (want && selected.length === 0) {
-    throw new Error(`台账里没有「${want}」的安装——facet packs 看已装清单（装过的 id 与名字都在里面）`);
+    throw new Error(tmsgT("台账里没有「{0}」的安装——facet packs 看已装清单（装过的 id 与名字都在里面）", [want]));
   }
   for (const row of selected) {
     row.paths = appliedLedger.list({ packId: row.packId })
@@ -3089,11 +3089,11 @@ async function packsRun(opts) {
     console.log(`      岗位  ${row.agents.length ? row.agents.map((a) => a.id).join("、") : "（未声明）"}`);
     console.log(`      命令  ${row.commands.length ? row.commands.map((c) => (c.description ? `${c.name}（${c.description}）` : c.name)).join("、") : "（未声明）"}`);
     console.log(`      MCP   ${row.mcpServers.length ? row.mcpServers.join("、") : "（未声明）"}`);
-    console.log(`      技能  ${row.skills.length} 个`);
+    console.log(tmsgT("      技能  {0} 个", [row.skills.length]));
     console.log(`      manifest  ${sourceLabel(row)}`);
     if (want) {
       if (row.paths.length === 0) console.log(tmsg("      落点  台账无写入记录"));
-      for (const p of row.paths) console.log(`      落点  ${p.kind} ${p.path}`);
+      for (const p of row.paths) console.log(tmsgT("      落点  {0} {1}", [p.kind, p.path]));
     }
   }
   if (!want && commands.length) {
@@ -3147,7 +3147,7 @@ async function cmdRun(opts) {
       : `pack「${pack.name}」未声明 commands（manifest 没有 commands[]）——没有可跑的命令`);
   }
   const commandPrompt = slimString(hit.prompt);
-  if (!commandPrompt) throw new Error(`命令「${commandName}」没有 prompt 文本——不能空跑`);
+  if (!commandPrompt) throw new Error(tmsgT("命令「{0}」没有 prompt 文本——不能空跑", [commandName]));
   const extra = String(opts.prompt ?? "").trim();
   const prompt = extra ? `${commandPrompt}\n\n${extra}` : commandPrompt;
 
@@ -3156,7 +3156,7 @@ async function cmdRun(opts) {
     throw new Error(`pack「${pack.name}」有 ${agents.length} 个岗位——用 --agent <id> 指名：${agents.map((a) => a.id).join("、")}`);
   }
   if (!opts.agent && agents.length === 0) {
-    throw new Error(`pack「${pack.name}」没有可跑的岗位——manifest 既无 agents[].persona 也无 instructions`);
+    throw new Error(tmsgT("pack「{0}」没有可跑的岗位——manifest 既无 agents[].persona 也无 instructions", [pack.name]));
   }
 
   const mcpNames = (Array.isArray(pack.manifest?.mcpServers) ? pack.manifest.mcpServers : [])
@@ -3233,7 +3233,7 @@ async function prefs(opts) {
   }
 
   const show = (p) => {
-    console.log(`调用者偏好 · ${slug}`);
+    console.log(tmsgT("调用者偏好 · {0}", [slug]));
     console.log(`  回合完成回调：${p.callbackUrl ?? "（未设）"}${p.callbackSecretSet ? "（签名密钥已设）" : ""}`);
     console.log(`  上下文收割窗：${p.reapMinutes != null ? `${p.reapMinutes} 分钟` : "（平台默认）"}`);
   };
@@ -3336,11 +3336,11 @@ async function keyProvision(opts) {
   }
 
   const v = await verifyLlmKey(router, key);
-  if (!v.ok) throw new Error(`键验活失败（HTTP ${v.status}）——未存任何内容`);
+  if (!v.ok) throw new Error(tmsgT("键验活失败（HTTP {0}）——未存任何内容", [v.status]));
   await saveLlmKey({ key, router, name, groupId: usedGid, verifiedAt: new Date().toISOString() });
   console.log(`✓ 模型调用键已就绪，存 ${llmKeyPath()}（0600）`);
   console.log(`  ${maskKey(key)}${createdInfo ? `  ${createdInfo}` : ""}`);
-  console.log(`  计入你自己的词元余额（萬星词元·${router}）。`);
+  console.log(tmsgT("  计入你自己的词元余额（萬星词元·{0}）。", [router]));
   if (opts.targetExplicit) {
     const files = await writeLlmConfig(opts.target, key, router);
     console.log(`  已写入 ${opts.target} 的 LLM 配置：${files.join("、")}`);
@@ -3349,11 +3349,11 @@ async function keyProvision(opts) {
     // (which the edge WAF may block) do not pollute the probe.
     const rv = await verifyHarnessRound(opts.target, key, router, files);
     if (!rv.ok) {
-      console.log(`  ✗ 写入位置未被 ${opts.target} 真读：回合未成立（${rv.reason}）——该步判未完成。`);
+      console.log(tmsgT("  ✗ 写入位置未被 {0} 真读：回合未成立（{1}）——该步判未完成。", [opts.target, rv.reason]));
       process.exitCode = 1;
       return;
     }
-    console.log(`  ✓ ${opts.target} 真回了一个回合（模型：${rv.model}）——键与基址可用。`);
+    console.log(tmsgT("  ✓ {0} 真回了一个回合（模型：{1}）——键与基址可用。", [opts.target, rv.model]));
   } else {
     console.log(tmsg("  写进编辑器/agent：加 --target <claude-code|codex|gemini-cli> 由本命令代写。"));
   }
@@ -3515,7 +3515,7 @@ async function keyRun(opts) {
   const sub = opts.subcommand || "provision";
   if (sub === "status") return keyStatus(opts);
   if (sub === "provision") return keyProvision(opts);
-  throw new Error(`key 的子命令只接受 provision | status（收到 ${sub}）`);
+  throw new Error(tmsgT("key 的子命令只接受 provision | status（收到 {0}）", [sub]));
 }
 
 
@@ -3569,17 +3569,17 @@ async function update(opts) {
         : `来源 ${base}（记录无 base，默认官方市场）`;
     const detail = await fetchJson(`${base}/api/packs/${encodeURIComponent(rec.packId)}`).catch(() => null);
     if (!detail?.id) {
-      console.log(`✗ ${label} — 智能体已不可解析（下架/私有/网络），记录保持 v${rec.version}；${fromNote}`);
+      console.log(tmsgT("✗ {0} — 智能体已不可解析（下架/私有/网络），记录保持 v{1}；{2}", [label, rec.version, fromNote]));
       failed += 1;
       continue;
     }
     if (detail.version === rec.version) {
-      console.log(`✓ ${label} 已最新 v${rec.version}；${fromNote}`);
+      console.log(tmsgT("✓ {0} 已最新 v{1}；{2}", [label, rec.version, fromNote]));
       continue;
     }
     const root = rec.scope === "项目级" && rec.project ? rec.project : HOME();
     const dir = path.join(root, SKILLS_SUBDIR[rec.target], "skills");
-    console.log(`↻ ${label} v${rec.version} → v${detail.version}（重取快照）；${fromNote}`);
+    console.log(tmsgT("↻ {0} v{1} → v{2}（重取快照）；{3}", [label, rec.version, detail.version, fromNote]));
     await writeSkillSnapshot(base, detail, dir, { harness: rec.target });
     await writeModuleSnapshot(detail, { harness: rec.target, project: rec.project, quiet: true });
     await recordInstall({
@@ -3627,7 +3627,7 @@ async function fetchListing(opts, { search = "" } = {}) {
   try {
     payload = await fetchJson(`${base}/api/packs?${qs.toString()}`);
   } catch (e) {
-    throw new Error(`目录不可达：${base}（${e.message}）——未打印任何半截目录`);
+    throw new Error(tmsgT("目录不可达：{0}（{1}）——未打印任何半截目录", [base, e.message]));
   }
   return { base, payload, limit };
 }
@@ -3636,7 +3636,7 @@ function printListing({ base, payload }, { search = "" } = {}) {
   const rows = payload.packs ?? [];
   if (rows.length === 0) {
     const what = search ? `匹配「${search}」的智能体` : "已上架的智能体";
-    console.log(`无匹配：${base} 上没有${what}（目录可达，结果为空）。`);
+    console.log(tmsgT("无匹配：{0} 上没有{1}（目录可达，结果为空）。", [base, what]));
     return;
   }
   for (const p of rows) {
@@ -3647,7 +3647,7 @@ function printListing({ base, payload }, { search = "" } = {}) {
   }
   const total = Number(payload.total ?? rows.length);
   if (total > rows.length) {
-    console.log(`\n共 ${total} 个，显示前 ${rows.length} 个（--limit 可到 100）。`);
+    console.log(tmsgT("\n共 {0} 个，显示前 {1} 个（--limit 可到 100）。", [total, rows.length]));
   }
   console.log(`\n安装：npx @finddatatechnology/facet install <id>${base === DEFAULT_BASE ? "" : ` --base ${base}`}`);
 }
@@ -3713,7 +3713,7 @@ async function llmKeyPresentForTarget(target) {
 // must run a real turn (see `facet key provision --target` reporting).
 async function writeLlmConfig(target, key, router) {
   const t = MCP_TARGETS[target];
-  if (!t) throw new Error(`不支持的目标「${target}」——支持：claude-code、codex、gemini-cli、qwen、opencode`);
+  if (!t) throw new Error(tmsgT("不支持的目标「{0}」——支持：claude-code、codex、gemini-cli、qwen、opencode", [target]));
   const home = HOME();
   const files = [];
   if (target === "claude-code") {
@@ -4003,7 +4003,7 @@ async function selfTestRun(opts) {
     if (!r.ok) allOk = false;
   }
   if (!allOk) { console.error(tmsg("自检失败")); process.exit(1); }
-  console.log(`\n自检通过（${results.length} 项，target=${target}）。`);
+  console.log(tmsgT("\n自检通过（{0} 项，target={1}）。", [results.length, target]));
 }
 
 // Local skill-routing switch (harness-skill-router). Without a door the pref
@@ -4044,7 +4044,7 @@ async function searchRun(opts) {
     console.log(JSON.stringify(listing.payload.packs ?? [], null, 2));
     return;
   }
-  console.log(`谦面搜索 · ${listing.base} · 「${query}」`);
+  console.log(tmsgT("谦面搜索 · {0} · 「{1}」", [listing.base, query]));
   console.log("");
   printListing(listing, { search: query });
 }
@@ -4164,8 +4164,8 @@ async function publishToken(market, opts, device) {
     }
   }
 
-  console.log(`首次配对 ${market}（或既有配对已被吊销）：`);
-  console.log(`  打开并登录创作者账号，取 6 位绑定码：${market}/api/mp/bindcode`);
+  console.log(tmsgT("首次配对 {0}（或既有配对已被吊销）：", [market]));
+  console.log(tmsgT("  打开并登录创作者账号，取 6 位绑定码：{0}/api/mp/bindcode", [market]));
   if (!opts.noOpen && process.platform !== "win32") {
     const { execFile } = await import("node:child_process");
     const open = process.platform === "darwin" ? "open" : "xdg-open";
@@ -4214,9 +4214,9 @@ async function publishRun(opts) {
     try {
       manifest = JSON.parse(await readFile(asFile, "utf8"));
     } catch (e) {
-      throw new Error(`清单文件不是合法 JSON：${e.message}`);
+      throw new Error(tmsgT("清单文件不是合法 JSON：{0}", [e.message]));
     }
-    console.log(`载荷：本地清单 ${asFile}`);
+    console.log(tmsgT("载荷：本地清单 {0}", [asFile]));
   } else {
     let fromBase = opts.from ? String(opts.from).replace(/\/+$/, "") : null;
     if (!fromBase) {
@@ -4228,7 +4228,7 @@ async function publishRun(opts) {
     sourceId = extractPackId(ref);
     const detail = await fetchJson(`${fromBase}/api/packs/${encodeURIComponent(sourceId)}`).catch(() => null);
     if (!detail?.manifest) {
-      throw new Error(`源实例 ${fromBase} 上找不到公开智能体 ${sourceId}——私有/已下架的智能体不可搬运（先转公开，或改用本地清单文件）`);
+      throw new Error(tmsgT("源实例 {0} 上找不到公开智能体 {1}——私有/已下架的智能体不可搬运（先转公开，或改用本地清单文件）", [fromBase, sourceId]));
     }
     manifest = detail.manifest;
     console.log(`载荷：${fromBase} 的 ${detail.name ?? sourceId} v${detail.version}（存储 manifest，含技能内容）`);
@@ -4243,10 +4243,10 @@ async function publishRun(opts) {
     try {
       listing = JSON.parse(await readFile(listingPath, "utf8"));
     } catch (e) {
-      throw new Error(`挂牌文件不是合法 JSON：${e.message}`);
+      throw new Error(tmsgT("挂牌文件不是合法 JSON：{0}", [e.message]));
     }
     manifest = attachListing(manifest, listing);
-    console.log(`挂牌：${listing.asset.kind} ${listing.asset.id}@${listing.asset.version}（unverified，不可出租）`);
+    console.log(tmsgT("挂牌：{0} {1}@{2}（unverified，不可出租）", [listing.asset.kind, listing.asset.id, listing.asset.version]));
   }
 
   if (opts.dryRun) {
@@ -4263,7 +4263,7 @@ async function publishRun(opts) {
     const mapped = (await loadPublishMap())[publishMapKey(market, sourceId)];
     if (mapped) {
       packId = mapped;
-      console.log(`沿用 id 映射 ${sourceId} → ${packId}（续推新版本；--new 强制发新包）`);
+      console.log(tmsgT("沿用 id 映射 {0} → {1}（续推新版本；--new 强制发新包）", [sourceId, packId]));
     }
   }
 
@@ -4276,15 +4276,15 @@ async function publishRun(opts) {
   if (!r.ok) {
     const errors = Array.isArray(doc?.errors) ? doc.errors.map((e) => e?.error ?? String(e)).join("；") : "";
     if (r.status === 403 && doc?.error === "Creator group required") {
-      throw new Error(`官方市场拒绝：配对账号 ${email} 不在创作者组——用创作者组成员的会话铸造绑定码，重新配对`);
+      throw new Error(tmsgT("官方市场拒绝：配对账号 {0} 不在创作者组——用创作者组成员的会话铸造绑定码，重新配对", [email]));
     }
-    if (r.status === 404) throw new Error(`官方包 ${packId} 不存在——核对 --pack-id，或用 --new 发新包`);
+    if (r.status === 404) throw new Error(tmsgT("官方包 {0} 不存在——核对 --pack-id，或用 --new 发新包", [packId]));
     if (r.status === 403) {
       throw new Error(`官方市场拒绝（403）：${doc?.error || ""}${packId ? `——${packId} 的作者不是 ${email}，新版本须由原作者发布` : ""}`);
     }
     throw new Error(`发布失败 HTTP ${r.status}${doc?.error ? `：${doc.error}` : ""}${errors ? `\n  ${errors}` : ""}`);
   }
-  console.log(`✓ 已发布到官方市场：${doc.id} v${doc.version}（作者 ${email}）`);
+  console.log(tmsgT("✓ 已发布到官方市场：{0} v{1}（作者 {2}）", [doc.id, doc.version, email]));
   console.log(`  ${market}/#/packs`);
   if (sourceId && doc.id) {
     await savePublishMapEntry(market, sourceId, doc.id);
@@ -4326,7 +4326,7 @@ async function bindRun(opts) {
     const files = await writeLlmConfig(harness, key, router);
     console.log(`  已写入 ${harness} 的默认 LLM 配置：${files.join("、")}`);
   } else {
-    console.log(`  任务级绑定在回合时由 bridge/runner 注入；未改 ${harness} 的默认配置。`);
+    console.log(tmsgT("  任务级绑定在回合时由 bridge/runner 注入；未改 {0} 的默认配置。", [harness]));
   }
 }
 
@@ -4348,11 +4348,11 @@ async function bridgeRun(opts) {
 // it. A partial write merges with the existing file so one field can be fixed
 // without re-pasting the key.
 async function providerRun(opts) {
-  if (opts.packRef) throw new Error(`provider 不接受位置参数「${opts.packRef}」——用法见 facet help`);
+  if (opts.packRef) throw new Error(tmsgT("provider 不接受位置参数「{0}」——用法见 facet help", [opts.packRef]));
   const file = providerPath();
   if (opts.clear === true) {
     await clearProviderFile();
-    console.log(`已清除 ${file}。`);
+    console.log(tmsgT("已清除 {0}。", [file]));
     return;
   }
   const writing = Boolean(opts.baseUrl || opts.apiKey || opts.model);
@@ -4369,7 +4369,7 @@ async function providerRun(opts) {
     try {
       resolved = await resolveProvider();
     } catch (e) {
-      console.log(`当前生效：✗ ${e.message}`);
+      console.log(tmsgT("当前生效：✗ {0}", [e.message]));
       return;
     }
     if (!resolved) {
@@ -4398,7 +4398,7 @@ async function providerRun(opts) {
     updatedAt: new Date().toISOString(),
   };
   const wrote = await saveProviderFile(doc);
-  console.log(`✓ provider 已写入 ${wrote}（0600，明文不进日志）`);
+  console.log(tmsgT("✓ provider 已写入 {0}（0600，明文不进日志）", [wrote]));
   console.log(`  baseUrl  ${doc.baseUrl}`);
   console.log(`  apiKey   ${maskKey(doc.apiKey)}`);
   console.log(`  model    ${doc.model ?? `（未设，默认 ${DEFAULT_PROVIDER_MODEL}）`}`);
@@ -4520,7 +4520,7 @@ export function loadLocalPack(file) {
   try {
     manifest = JSON.parse(readFileSync(file, "utf8"));
   } catch (e) {
-    throw new Error(`不能用这个 pack manifest：${file}（${e.message}）`);
+    throw new Error(tmsgT("不能用这个 pack manifest：{0}（{1}）", [file, e.message]));
   }
   const dir = path.dirname(file);
   const dirName = path.basename(dir);
@@ -4541,9 +4541,9 @@ async function fetchRegistryPack(ref, base) {
   try {
     detail = await fetchJson(endpoint);
   } catch (e) {
-    throw new Error(`pack 未找到：${ref}——本地无此路径，市场 ${endpoint} 也取不到（${e.message}）`);
+    throw new Error(tmsgT("pack 未找到：{0}——本地无此路径，市场 {1} 也取不到（{2}）", [ref, endpoint, e.message]));
   }
-  if (!detail?.id) throw new Error(`pack 未找到：${ref}（${endpoint} 没有返回 id）`);
+  if (!detail?.id) throw new Error(tmsgT("pack 未找到：{0}（{1} 没有返回 id）", [ref, endpoint]));
   return {
     id: String(detail.id),
     name: String(detail.name ?? detail.id),
@@ -4577,7 +4577,7 @@ export function packAgents(pack) {
 export function selectPackAgent(pack, agentId, { flag = "--agent" } = {}) {
   const agents = packAgents(pack);
   if (agents.length === 0) {
-    throw new Error(`pack「${pack.name}」没有可跑的岗位——manifest 既无 agents[].persona 也无 instructions`);
+    throw new Error(tmsgT("pack「{0}」没有可跑的岗位——manifest 既无 agents[].persona 也无 instructions", [pack.name]));
   }
   const wanted = String(agentId ?? "").trim();
   if (wanted) {
@@ -4874,11 +4874,11 @@ function chatDshRuntime() {
   const dshPkg = JSON.parse(readFileSync(dshPkgFile, "utf8"));
   const minNode = String(dshPkg.engines?.node ?? "").replace(/^[>=^~]+/, "");
   if (minNode && !versionAtLeast(process.versions.node, minNode)) {
-    throw new Error(`chat 前置不满足：dsh 运行时要求 node ${dshPkg.engines.node}，当前是 ${process.versions.node}——升级 node 后重试。`);
+    throw new Error(tmsgT("chat 前置不满足：dsh 运行时要求 node {0}，当前是 {1}——升级 node 后重试。", [dshPkg.engines.node, process.versions.node]));
   }
   const modulesDir = path.dirname(path.dirname(path.dirname(dshPkgFile)));
   const dshBin = path.join(modulesDir, "@deepseek-ai", "dsh", "lib", "bin.js");
-  if (!existsSync(dshBin)) throw new Error(`dsh 运行时缺失：${dshBin}（依赖未完整安装，重装 facet 包即可）`);
+  if (!existsSync(dshBin)) throw new Error(tmsgT("dsh 运行时缺失：{0}（依赖未完整安装，重装 facet 包即可）", [dshBin]));
   return { dshBin, modulesDir };
 }
 
@@ -4992,7 +4992,7 @@ async function resolveAcpAgent({ cwd, harness = "claude" }) {
   const explicit = nonEmpty(process.env[CHAT_ACP_BIN_ENV]);
   if (explicit) {
     if (!existsSync(explicit)) {
-      throw new Error(`${CHAT_ACP_BIN_ENV} 指向的 ACP agent 不存在：${explicit}——去掉它，或指向一个可执行的 ACP stdio agent`);
+      throw new Error(tmsgT("{0} 指向的 ACP agent 不存在：{1}——去掉它，或指向一个可执行的 ACP stdio agent", [CHAT_ACP_BIN_ENV, explicit]));
     }
     return { command: explicit, args: [], env: {}, origin: CHAT_ACP_BIN_ENV };
   }
@@ -5151,7 +5151,7 @@ async function chatRun(opts) {
   if (opts.role) throw new Error(tmsg("chat 选岗用 --agent（--role 是 facet run 的参数）"));
   if (opts.agent && !opts.pack) throw new Error(tmsg("--agent 只在 facet chat --pack <packRef> 下有意义（没有 --pack 就没有岗位）"));
   if (opts.endpoint) throw new Error("chat 不派发 A2A——要派任务给岗位用 facet run --pack <packRef> --role <id> --task \"...\"");
-  if (opts.packRef) throw new Error(`chat 不接受位置参数「${opts.packRef}」——用法：facet chat --pack <packRef> --prompt "..."`);
+  if (opts.packRef) throw new Error(tmsgT("chat 不接受位置参数「{0}」——用法：facet chat --pack <packRef> --prompt \"...\"", [opts.packRef]));
   // `facet cmd --json` reuses this whole path and must print ONLY its JSON:
   // quiet turns the human lines off without a second execution substrate.
   const say = opts.quiet ? { log() {} } : console;
@@ -5184,7 +5184,7 @@ async function chatRun(opts) {
   const acp = acpHarnesses.has(harness);
   const acpHarness = harness; // the external harness name to resolve an ACP agent for
   if (resolvedHarness.origin === "agent" || resolvedHarness.origin === "pack" || resolvedHarness.origin === "default") {
-    console.log(`  harness 由配置解析：${harness}（来源 ${resolvedHarness.origin}）`);
+    console.log(tmsgT("  harness 由配置解析：{0}（来源 {1}）", [harness, resolvedHarness.origin]));
   }
   if (!acp && harness !== CHAT_DEFAULT_HARNESS) {
     // 3.3 / D1: an external harness needs its own spawnSpec (e.g. an ACP
@@ -5198,7 +5198,7 @@ async function chatRun(opts) {
       : `  · 本机未发现 ${harness}——先装它：${externalHarnessInstallHint(harness)}`);
     say.log(`  · 把 pack 的技能装进 ${harness}：facet install <packRef> --target ${harness}`);
     say.log("  · 走 ACP 线：--harness acp（外部 ACP agent 用自己的凭证跑回合）。");
-    throw new Error(`未起会话——加 --harness dsh 用内建 harness、--harness acp 走 ACP，或按上面的指引装/用 ${harness}。`);
+    throw new Error(tmsgT("未起会话——加 --harness dsh 用内建 harness、--harness acp 走 ACP，或按上面的指引装/用 {0}。", [harness]));
   }
 
   // 3.2 provider resolution — injected into the session below. Null means the
@@ -5302,7 +5302,7 @@ async function chatRun(opts) {
         // type:"http" / hangs connecting stdio). Sending them would kill the
         // session, so we skip MCP and say so honestly — the pack's persona and
         // skills still apply; only the MCP tools are unavailable here.
-        console.log(`  · 该 harness（${acpHarness}）不支持 HTTP MCP，跳过 pack 的 ${capability.mcpServers.length} 个 MCP（persona/技能仍生效）`);
+        console.log(tmsgT("  · 该 harness（{0}）不支持 HTTP MCP，跳过 pack 的 {1} 个 MCP（persona/技能仍生效）", [acpHarness, capability.mcpServers.length]));
       }
     }
     const opened = await openAcpSession({ work, credential: acpCredential, systemPrompt: capability?.systemPrompt ?? null, mcpServers: packMcp, sessionId: wantSession, harness: acpHarness });
@@ -5392,7 +5392,7 @@ async function chatRun(opts) {
 async function runRun(opts) {
   if (opts.agent) throw new Error(tmsg("run 选岗用 --role（--agent 是 facet chat 的参数）"));
   if (opts.prompt) throw new Error("run 用 --task \"...\"（--prompt 是 facet chat 的参数）");
-  if (opts.packRef) throw new Error(`run 不接受位置参数「${opts.packRef}」——用法：facet run --pack <packRef> --role <roleId> --task "..."`);
+  if (opts.packRef) throw new Error(tmsgT("run 不接受位置参数「{0}」——用法：facet run --pack <packRef> --role <roleId> --task \"...\"", [opts.packRef]));
   if (!opts.pack) throw new Error('run 需要 --pack <packRef>——用法：facet run --pack <packRef> --role <roleId> --task "..."');
   if (!opts.role) throw new Error(tmsg('run 需要 --role <roleId>——先看包里有哪些岗：facet chat --pack <packRef>（会列出多岗 id）'));
   const task = String(opts.task ?? "").trim();
@@ -5409,9 +5409,9 @@ async function runRun(opts) {
   console.log(tmsg("facet run · 岗位派发（不开控制台/IDE）"));
   console.log(`  pack  ${pack.name}（${pack.id}）v${pack.version} ← ${source}`);
   console.log(`  角色  ${agent.name ?? agent.id}（${agent.id}）`);
-  console.log(`  任务  ${task}`);
+  console.log(tmsgT("  任务  {0}", [task]));
   if (viaA2A) {
-    console.log(`  路径  a2a → ${endpoint}（serving.protocol=a2a + 已给端点）`);
+    console.log(tmsgT("  路径  a2a → {0}（serving.protocol=a2a + 已给端点）", [endpoint]));
   } else if (protocol === "a2a") {
     console.log(tmsg("  路径  local（serving.protocol=a2a 但未给端点——--endpoint 或 FACET_A2A_ENDPOINT 才走 A2A）"));
   } else {
@@ -5443,7 +5443,7 @@ async function runRun(opts) {
   printPackBanner(capability, { command: "run", identity: false });
   console.log(`  provider ${resolved.source}（${resolved.origin}）${resolved.platform ? " —— 平台词元键，非 BYOK" : " —— BYOK，本地直连，不触达平台"}`);
   console.log(`  ${resolved.baseUrl} · model ${resolved.model} · key ${maskKey(resolved.apiKey)}`);
-  console.log(`  会话状态 ${stateRoot}（本地 createSession + 内建 dsh；与 chat 同一套状态）`);
+  console.log(tmsgT("  会话状态 {0}（本地 createSession + 内建 dsh；与 chat 同一套状态）", [stateRoot]));
 
   const { session } = await openLocalSession({
     prelude,
@@ -5453,7 +5453,7 @@ async function runRun(opts) {
     extraEnv: { DSH_SYSTEM_PROMPT: capability.systemPrompt },
   });
   const info = session.info();
-  console.log(`  会话就绪：provider tier=${info.provider.kind}（request=用户凭证直供）api=${info.provider.api} model=${info.provider.model}`);
+  console.log(tmsgT("  会话就绪：provider tier={0}（request=用户凭证直供）api={1} model={2}", [info.provider.kind, info.provider.api, info.provider.model]));
   try {
     const started = Date.now();
     const result = await session.turn(task);
@@ -5599,7 +5599,7 @@ function factoryMissingMessage(factoryId, pack) {
 
 export async function initRun(opts, deps = {}) {
   const log = deps.log ?? ((line = "") => console.log(line));
-  if (opts.packRef) throw new Error(`init 不接受位置参数「${opts.packRef}」——${INIT_USAGE}`);
+  if (opts.packRef) throw new Error(tmsgT("init 不接受位置参数「{0}」——{1}", [opts.packRef, INIT_USAGE]));
   const runGit = deps.runGit ?? runGitDefault;
   const repo = path.resolve(String(opts.repo || process.cwd()));
   const goal = String(opts.goal ?? "").trim();
@@ -5623,8 +5623,8 @@ export async function initRun(opts, deps = {}) {
   // a file path would otherwise surface as "not a git repository" and send
   // the reader looking at git instead of at their argument.
   const repoStat = await stat(repo).catch(() => null);
-  if (!repoStat) throw new Error(`目标仓不存在：${repo}（--repo 缺省当前目录）`);
-  if (!repoStat.isDirectory()) throw new Error(`--repo 不是目录：${repo}`);
+  if (!repoStat) throw new Error(tmsgT("目标仓不存在：{0}（--repo 缺省当前目录）", [repo]));
+  if (!repoStat.isDirectory()) throw new Error(tmsgT("--repo 不是目录：{0}", [repo]));
 
   const probe = await runGit(["rev-parse", "--is-inside-work-tree", "--show-toplevel"], { cwd: repo });
   const [insideWorkTree, toplevel = ""] = String(probe.stdout ?? "").split("\n").map((s) => s.trim());
@@ -5741,14 +5741,14 @@ async function harnessRun(opts) {
     console.log(`  default   ${cfg.default ?? "（未设，回落内建 dsh）"}`);
     for (const [p, v] of Object.entries(cfg.packs ?? {})) console.log(`  pack ${p}   ${v}`);
     for (const [p, m] of Object.entries(cfg.agents ?? {})) for (const [a, v] of Object.entries(m ?? {})) console.log(`  agent ${p}/${a}   ${v}`);
-    console.log(`  生效（无 pack 上下文）  ${eff.name}（来源 ${eff.origin}）`);
+    console.log(tmsgT("  生效（无 pack 上下文）  {0}（来源 {1}）", [eff.name, eff.origin]));
     return;
   }
   if (sub === "set-default") {
     const name = checkName(positional[0] ?? opts.harness);
     cfg.default = name;
     saveHarnessConfig(cfg);
-    console.log(`全局默认 harness = ${name}`);
+    console.log(tmsgT("全局默认 harness = {0}", [name]));
     return;
   }
   if (sub === "set") {
@@ -5774,13 +5774,13 @@ async function harnessRun(opts) {
       delete cfg.agents[pack][agent];
       if (Object.keys(cfg.agents[pack]).length === 0) delete cfg.agents[pack];
       saveHarnessConfig(cfg);
-      console.log(`已清除 harness ${pack}/${agent}`);
+      console.log(tmsgT("已清除 harness {0}/{1}", [pack, agent]));
       return;
     }
-    if (pack != null) { delete cfg.packs[pack]; saveHarnessConfig(cfg); console.log(`已清除 harness pack ${pack}`); return; }
+    if (pack != null) { delete cfg.packs[pack]; saveHarnessConfig(cfg); console.log(tmsgT("已清除 harness pack {0}", [pack])); return; }
     throw new Error(tmsg("unset 需要 --default、--pack <id> 或 --pack <id> --agent <id>"));
   }
-  throw new Error(`未知 harness 子命令「${sub}」——用 set-default|set|unset|list`);
+  throw new Error(tmsgT("未知 harness 子命令「{0}」——用 set-default|set|unset|list", [sub]));
 }
 
 // ── facet board (openspec: facet-local-board 2.x) ───────────────────────────
@@ -5908,10 +5908,10 @@ async function boardRun(opts) {
   }
 
   console.log(tmsg("facet dashboard · 本地看板（loopback + 免登录单用户 owner@local）"));
-  console.log(`  服务入口  ${located.entry}（${located.origin}）`);
-  console.log(`  数据根    ${dataRoot}（fleets.db / 波次台账都在这里）`);
+  console.log(tmsgT("  服务入口  {0}（{1}）", [located.entry, located.origin]));
+  console.log(tmsgT("  数据根    {0}（fleets.db / 波次台账都在这里）", [dataRoot]));
   const webDist = boardWebDist({ entry: located.entry });
-  if (webDist) console.log(`  页面壳    ${webDist}`);
+  if (webDist) console.log(tmsgT("  页面壳    {0}", [webDist]));
   else {
     // Say it BEFORE the user opens a blank tab. The API (and thus the board's
     // write faces) is usable over HTTP; only the SPA shell is missing.
@@ -5964,7 +5964,7 @@ async function boardRun(opts) {
 
   const health = await waitForBoardHealth({ port, timeoutMs: Number(process.env.FACET_BOARD_READY_MS || 30_000) });
   if (!health.ok) {
-    console.log(`[facet board] /api/health 未就绪（${health.reason}）——不打开浏览器，也不假装在看板里。`);
+    console.log(tmsgT("[facet board] /api/health 未就绪（{0}）——不打开浏览器，也不假装在看板里。", [health.reason]));
     stop(1);
     return;
   }
@@ -5992,7 +5992,7 @@ if (isMain) {
       if (opts.helpFor) {
         const entry = commandByName(opts.helpFor);
         if (!entry) {
-          console.error(`未知命令「${opts.helpFor}」——facet help 看命令目录`);
+          console.error(tmsgT("未知命令「{0}」——facet help 看命令目录", [opts.helpFor]));
           process.exit(2);
         }
         console.log(opts.json ? JSON.stringify(commandHelpJson(entry), null, 2) : commandHelpText(entry));
@@ -6027,7 +6027,7 @@ if (isMain) {
     else if (opts.command === "self-test") await selfTestRun(opts);
     else if (opts.command === "dashboard" || opts.command === "board") await boardRun(opts);
     else {
-      console.error(`未知命令：${opts.command}\n\n${USAGE}`);
+      console.error(tmsgT("未知命令：{0}\n\n{1}", [opts.command, USAGE]));
       process.exit(2);
     }
   } catch (e) {

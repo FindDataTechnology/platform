@@ -191,7 +191,7 @@ test("facet help <cmd> is an alias of <cmd> --help", async () => {
 test("unknown command's --help is an error pointing at facet help", async () => {
   const r = await runCli(["nonsense", "--help"]);
   assert.notEqual(r.code, 0, "unknown help must not look like success");
-  assert.match(r.stderr, /未知命令/);
+  assert.match(r.stderr, /Unknown command/);
   assert.match(r.stderr, /facet help/);
   assert.equal(r.stdout.trim(), "", "nothing on stdout that a parser could mistake for help");
 });

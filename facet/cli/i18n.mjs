@@ -107,3 +107,19 @@ export function tmsg(source, params = null) {
   }
   return s;
 }
+
+/**
+ * Translate an INTERPOLATED message. The template's dynamic parts are numbered
+ * `{0}`, `{1}`, … (source order). The catalog is keyed by the numbered template
+ * (e.g. `--pack 需要一个值（{0}）`) and the English value uses the same `{n}`.
+ * `params` is the positional array of dynamic values. zh-CN renders the template
+ * with the values spliced in; untranslated renders the source template spliced.
+ */
+export function tmsgT(template, params = []) {
+  if (typeof template !== "string") return template;
+  const locale = getLocale();
+  let tpl = locale === "zh-CN" ? template : loadCatalog(locale)[template];
+  if (tpl === undefined) tpl = loadCatalog("en")[template];
+  if (tpl === undefined) tpl = template;
+  return String(tpl).replace(/\{(\d+)\}/g, (m, i) => (params[Number(i)] !== undefined ? String(params[Number(i)]) : m));
+}

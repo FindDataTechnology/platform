@@ -58,7 +58,7 @@ test("facet prefs: show defaults, set both dimensions, clear all — against a s
   const { server, seen, base } = await stubFacade();
   try {
     // Read (defaults).
-    let r = await runCli(["prefs", "packs-x-agent", "--key", "sk-test-key", "--wanxing", base]);
+    let r = await runCli(["prefs", "packs-x-agent", "--key", "sk-test-key", "--wanxing", base], { FACET_LANG: "zh-CN" });
     assert.equal(r.code, 0, r.stderr);
     assert.match(r.stdout, /调用者偏好 · packs-x-agent/);
     assert.match(r.stdout, /回合完成回调：（未设）/);
@@ -66,17 +66,17 @@ test("facet prefs: show defaults, set both dimensions, clear all — against a s
     assert.deepEqual(seen.at(-1), { method: "GET", url: "/api/wanxing/v1/prefs/packs-x-agent", auth: "Bearer sk-test-key", body: null });
 
     // Set callback + reap in two steps (patch semantics stay exercised).
-    r = await runCli(["prefs", "packs-x-agent", "--key", "sk-test-key", "--wanxing", base, "--set-callback", "https://cb.example/hook", "s3cret-sig"]);
+    r = await runCli(["prefs", "packs-x-agent", "--key", "sk-test-key", "--wanxing", base, "--set-callback", "https://cb.example/hook", "s3cret-sig"], { FACET_LANG: "zh-CN" });
     assert.equal(r.code, 0, r.stderr);
     assert.equal(seen.at(-1).body.callbackUrl, "https://cb.example/hook");
     assert.equal(seen.at(-1).body.callbackSecret, "s3cret-sig");
-    r = await runCli(["prefs", "packs-x-agent", "--key", "sk-test-key", "--wanxing", base, "--set-reap", "45"]);
+    r = await runCli(["prefs", "packs-x-agent", "--key", "sk-test-key", "--wanxing", base, "--set-reap", "45"], { FACET_LANG: "zh-CN" });
     assert.equal(r.code, 0, r.stderr);
     assert.equal(seen.at(-1).body.reapMinutes, 45);
     assert.match(r.stdout, /45 分钟/);
 
     // Clear all.
-    r = await runCli(["prefs", "packs-x-agent", "--key", "sk-test-key", "--wanxing", base, "--clear", "all"]);
+    r = await runCli(["prefs", "packs-x-agent", "--key", "sk-test-key", "--wanxing", base, "--clear", "all"], { FACET_LANG: "zh-CN" });
     assert.equal(r.code, 0, r.stderr);
     assert.deepEqual(seen.at(-1).body, { callbackUrl: null, callbackSecret: null, reapMinutes: null });
 
