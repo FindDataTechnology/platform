@@ -139,6 +139,23 @@ export function pagesetByKey(key: PagesetKey): PagesetDef | undefined {
   return PAGESETS.find((p) => p.key === key);
 }
 
+/**
+ * The surface segment of a statically-registered route — `pages/<surface>/...`
+ * (D2 namespace, e.g. `pages/ue/home` -> `ue`). Returns undefined when the
+ * path is not in that namespace at all, so callers can REPORT a malformed
+ * homePath instead of silently deriving nothing (change:
+ * wire-pageset-entries-and-mounting-gate — 域不得比其名称窄).
+ */
+export function surfaceOfPath(path: string): string | undefined {
+  const match = /^pages\/([^/]+)\/.+$/.exec(path);
+  return match ? match[1] : undefined;
+}
+
+/** The navigable Taro route of a pageset's home page: `/pages/<surface>/home`. */
+export function pagesetHomeUrl(def: PagesetDef): string {
+  return `/${def.homePath.replace(/^\/+/, "")}`;
+}
+
 // Route lookup for the guard: which pageset owns this statically-registered
 // page path. Unknown paths (the base's own 7 pages) return undefined — the
 // guard simply lets them through.
