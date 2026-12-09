@@ -95,7 +95,7 @@ test("4.1 the list pushes the exact pathname the router resolved", () => {
 test("4.1 zhiyu is registered in the tab layout and every tab has a translator key", () => {
   const layout = fs.readFileSync(path.join(ROUTES_DIR, "(tabs)", "_layout.tsx"), "utf8");
   const names = [...layout.matchAll(/<Tabs\.Screen\s+name="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(names, ["index", "inbox", "cron", "resources", "zhiyu"], `tab registration order, got ${names.join(", ")}`);
+  assert.deepEqual(names, ["index", "work", "inbox", "cron", "resources", "zhiyu"], `tab registration order, got ${names.join(", ")}`);
 
   // Every string on these screens goes through i18n; both app locales must have
   // the keys, or the tab renders as a raw key on one language. Drive the check

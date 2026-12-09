@@ -41,7 +41,7 @@ test("mini-program gates the mic on the server answer", () => {
 });
 
 test("app gates the mic on the server answer", () => {
-  const page = read("app/src/app/(tabs)/index.tsx");
+  const page = read("app/src/app/(tabs)/work.tsx");
   assert.match(page, /http\("\/api\/voice\/status"\)/, "the screen must read the server status");
   assert.match(
     page,
@@ -55,5 +55,5 @@ test("no client invents availability: an unreadable status means no entry", () =
   // so a 500 / timeout / offline hides the entry instead of offering an action
   // that will fail on first tap.
   assert.match(read("miniapp/src/pages/chat/index.tsx"), /useState\(false\);\s*\n\s*useEffect\(\(\) => \{\s*\n\s*let alive = true;/, "starts false");
-  assert.match(read("app/src/app/(tabs)/index.tsx"), /const \[voiceAvailable, setVoiceAvailable\] = useState\(false\)/, "starts false");
+  assert.match(read("app/src/app/(tabs)/work.tsx"), /const \[voiceAvailable, setVoiceAvailable\] = useState\(false\)/, "starts false");
 });

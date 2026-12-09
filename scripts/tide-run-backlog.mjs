@@ -114,7 +114,7 @@ const openspecRoot = existsSync(path.join(repoRoot, "openspec")) ? "openspec" : 
 // proposal/design/tasks name the files it touches; that set (plus the change dir
 // itself) IS the declared scope. A worker that strays outside it fails the gate —
 // which is exactly the protection we want.
-function whitelistFor(change, changeDir) {
+function whitelistFor(changeDir) {
   const mdPaths = [];
   const walk = (p) => {
     let ents;
@@ -190,9 +190,8 @@ const adapter = new AcpHarnessAdapter({
 await adapter.start();
 const runner = new AcpTaskRunner({ adapter, log: { warn: () => {} } });
 
-let dispatched = [];
 try {
-  const res = await dispatchOffered({
+  await dispatchOffered({
     waveId: wave.waveId,
     agent: `backlog-${harness}`,
     runner,
@@ -200,7 +199,6 @@ try {
     heartbeatMs: 5000,
     openspecRoot: path.join(repoRoot, openspecRoot),
   });
-  dispatched = res.results;
 } finally {
   await adapter.stop();
 }

@@ -71,7 +71,12 @@ export function releaseTagFor(version) {
 export function pickApkAssets(assets, version) {
   const apks = (assets ?? []).filter((a) => /\.apk$/i.test(a.name));
   if (!apks.length) throw new Error(`release ${releaseTagFor(version)} carries no .apk asset`);
-  return apks.map((asset) => ({ abi: abiOf(asset.name), asset }));
+  return apks.map((asset) => {
+    const abi = abiOf(asset.name);
+    if (abi === "test") throw new Error(`${asset.name} is a TEST-lane package (x86/x86_64) — never published`);
+    if (!abi) throw new Error(`${asset.name} has no ABI suffix (a universal package is the pre-split shape) — never published`);
+    return { abi, asset };
+  });
 }
 
 /** The urls a manifest entry promises, new `artifacts[]` shape first, then flat. */
