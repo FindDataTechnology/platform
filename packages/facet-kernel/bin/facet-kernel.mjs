@@ -10,14 +10,18 @@
 //   facet-kernel up [--interval-ms N]   tick on an OS timer until SIGTERM
 //   facet-kernel declare --card <json>  declare a Run Card (file or inline JSON)
 //   facet-kernel list | show <id> | summary
-//   facet-kernel pause <id> | resume <id> | run-now <id> | ledger [id]
+//   facet-kernel pause <id> | resume <id> | run-now <id> | cancel <id> | ledger [id]
 //
 // Root: --root / $FACET_ROOT / ~/.facet. Backend: auto (node:sqlite, else jsonl).
 // Tool executor: set FACET_WORK_TOOL_ENDPOINT to run tool tasks with no AI
 // harness and no host installed.
 
 import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { createWorkEngine, createToolExecutor } from "../src/work.js";
+import { createWorkStore } from "../src/work-store.js";
 
 function parseArgs(argv) {
   const args = { _: [] };
@@ -35,6 +39,23 @@ function parseArgs(argv) {
   return args;
 }
 
+function argValue(argv, name, fallback) {
+  const index = argv.indexOf(name);
+  if (index === -1) return fallback;
+  const next = argv[index + 1];
+  return next === undefined || next.startsWith("--") ? fallback : next;
+}
+
+function isEntrypoint() {
+  const entry = process.argv[1];
+  if (!entry) return false;
+  try {
+    return fs.realpathSync(entry) === fs.realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return import.meta.url === pathToFileURL(entry).href;
+  }
+}
+
 function buildEngine(args) {
   const executors = [];
   if (process.env.FACET_WORK_TOOL_ENDPOINT) {
@@ -47,9 +68,10 @@ function buildEngine(args) {
       }),
     );
   }
+  const root = args.root ?? process.env.FACET_ROOT ?? path.join(os.homedir(), ".facet");
+  const store = createWorkStore({ dir: path.join(root, "work") });
   return createWorkEngine({
-    root: args.root ?? null,
-    backend: args.backend ?? "auto",
+    store,
     space: args.space ?? "local",
     holder: args.holder ?? `driver:${process.pid}`,
     executors,
@@ -68,9 +90,108 @@ function readCard(args) {
   return JSON.parse(text);
 }
 
+async function runDriver({
+  root = process.env.FACET_ROOT || path.join(os.homedir(), ".facet"),
+  space = process.env.FACET_WORK_SPACE || "default",
+  intervalMs = Number(process.env.FACET_WORK_TICK_MS || 30_000),
+  once = false,
+  holder = `driver-${process.pid}`,
+  log = (line) => console.log(line),
+} = {}) {
+  const store = createWorkStore({ dir: path.join(root, "work") });
+  const executors = [];
+  if (process.env.FACET_WORK_TOOL_ENDPOINT && process.env.FACET_WORK_TOOL_NAME) {
+    executors.push(createToolExecutor({
+      name: "local-tool",
+      capabilities: String(process.env.FACET_WORK_TOOL_CAPABILITIES || "").split(",").filter(Boolean),
+      endpoint: process.env.FACET_WORK_TOOL_ENDPOINT,
+      toolName: process.env.FACET_WORK_TOOL_NAME,
+    }));
+  }
+  const engine = createWorkEngine({ store, space, holder, executors });
+  let stopped = false;
+  let timer = null;
+
+  const tickOnce = async () => {
+    const now = Date.now();
+    const result = await engine.tick(now);
+    log(JSON.stringify({
+      driver: "facet-kernel",
+      backend: store.backend,
+      space,
+      now: new Date(now).toISOString(),
+      ok: result.ok,
+      ...(result.ok ? {} : { code: result.code, busyHolder: result.holder }),
+      triggers: result.triggers?.length ?? 0,
+      settled: result.settled ?? [],
+      skipped: result.skipped ?? [],
+      summary: engine.summary(),
+    }));
+    return result;
+  };
+
+  if (once) {
+    await tickOnce();
+    store.close();
+    return 0;
+  }
+
+  // Wait one interval before the first tick: a driver start must not race a
+  // host's own boot pass (same-space tick lease still protects, belt+braces).
+  const kick = async () => {
+    if (stopped) return;
+    try {
+      await tickOnce();
+    } catch (err) {
+      log(JSON.stringify({ driver: "facet-kernel", error: err?.message || String(err) }));
+    }
+  };
+  log(JSON.stringify({ driver: "facet-kernel", event: "up", backend: store.backend, space, intervalMs, pid: process.pid }));
+  // Referenced timer on purpose: the driver is the process's reason to live.
+  // A host embedding the engine does NOT import this file and has no timer.
+  timer = setInterval(kick, intervalMs);
+
+  const stop = (signal) => {
+    if (stopped) return;
+    stopped = true;
+    if (timer) clearInterval(timer);
+    timer = null;
+    try { store.close(); } catch { /* already closed */ }
+    log(JSON.stringify({ driver: "facet-kernel", event: "stopped", signal, pid: process.pid }));
+    process.exit(0);
+  };
+  process.once("SIGTERM", () => stop("SIGTERM"));
+  process.once("SIGINT", () => stop("SIGINT"));
+  // Keep the process alive even though the timer is unref'd.
+  await new Promise(() => {});
+  return 0;
+}
+
 async function main() {
+  if (isEntrypoint()) {
+    const argv = process.argv.slice(2);
+    const command = argv[0] && !argv[0].startsWith("--") ? argv[0] : "up";
+    if (command !== "up" && command !== "tick") {
+      console.error(`unknown command '${command}' (expected: up | tick)`);
+      process.exit(2);
+    }
+    const intervalMs = Number(argValue(argv, "--interval-ms", process.env.FACET_WORK_TICK_MS || 30_000));
+    if (!Number.isFinite(intervalMs) || intervalMs < 1) {
+      console.error("--interval-ms must be a positive number");
+      process.exit(2);
+    }
+    const once = command === "tick" || argv.includes("--once");
+    await runDriver({
+      root: argValue(argv, "--root", process.env.FACET_ROOT || path.join(os.homedir(), ".facet")),
+      space: argValue(argv, "--space", process.env.FACET_WORK_SPACE || "default"),
+      intervalMs,
+      once,
+    });
+    return 0;
+  }
+
   const args = parseArgs(process.argv.slice(2));
-  const command = args._[0] ?? "summary";
+  const command = args._.pop() ?? "summary";
   const engine = buildEngine(args);
 
   if (command === "declare") {
@@ -90,7 +211,7 @@ async function main() {
       space: engine.space,
       holder: engine.holder,
       root: engine.store.root,
-      backend: engine.backend,
+      backend: engine.store.backend,
       intervalMs,
     });
     let stopped = null;
@@ -126,7 +247,7 @@ async function main() {
     return 0;
   }
   if (command === "show") {
-    out(engine.get(args._[1]));
+    out(engine.get(args._[0]));
     return 0;
   }
   if (command === "summary") {
@@ -134,7 +255,7 @@ async function main() {
     return 0;
   }
   if (command === "pause" || command === "resume" || command === "run-now" || command === "cancel") {
-    const id = args._[1];
+    const id = args._[0];
     if (!id) throw new Error(`${command} needs a task id`);
     if (command === "pause") out(engine.pause(id));
     else if (command === "resume") out(engine.resume(id));
@@ -143,7 +264,7 @@ async function main() {
     return 0;
   }
   if (command === "ledger") {
-    out({ rows: engine.ledger({ taskId: args._[1] ?? null, limit: Number(args.limit ?? 50) }) });
+    out({ rows: engine.ledger({ taskId: args._[0] ?? null, limit: Number(args.limit ?? 50) }) });
     return 0;
   }
   out({ error: `unknown command '${command}'`, commands: ["tick", "up", "declare", "list", "show", "summary", "pause", "resume", "run-now", "cancel", "ledger"] });

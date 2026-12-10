@@ -56,17 +56,19 @@ check("work: parseCadence refuses a 6-field cron", (() => {
     work.parseCadence({ cron: "0 0 * * * *", tz: "UTC" });
     return false;
   } catch (err) {
-    return err.code === "CADENCE_INVALID" && Array.isArray(err.legal?.forms);
+    return err.code === "INVALID_CADENCE" && typeof err.details?.legal === "string" && err.details.legal.includes("minute");
   }
 })());
 check("work: engine over the memory backend reports its own route", (() => {
-  const engine = work.createWorkEngine({ backend: "memory", space: "selfcheck" });
-  return engine.summary().routes.work === true && engine.summary().backend === "memory";
+  const storeW = work.createWorkStore({ backend: "memory" });
+  const engine = work.createWorkEngine({ store: storeW, holder: "selfcheck" });
+  return engine.summary().backend === "memory";
 })());
-check("work: dispatch drops unverified listings instead of running them", work.dispatch({ kind: "tool", capabilities: [] }, [{ id: "x", kind: "tool", verified: "unknown" }]).ok === false);
-check("work: evidence keeps unknown out of pass", work.evaluateEvidence([{ kind: "llm-judged" }], { facts: {} }).outcome === "unknown");
+check("work: dispatch drops unverified listings instead of running them", work.dispatch({ kinds: ["tool"], capabilities: [] }, [{ id: "x", kind: "tool", verified: "unknown" }], null).length === 0);
+check("work: evidence keeps unknown out of pass", work.evaluateEvidence([{ id: "j", kind: "llm-judged", rubric: "x" }], { success: true }, { judge: null }).outcome === "unknown");
 const timerHandles = process.getActiveResourcesInfo().filter((r) => r === "Timeout").length;
 check("import started no timer", timerHandles === 0);
+
 check("capability: CJK-only name falls back to draft-pack", capability.validatePackManifest({ name: "识律 电商", skills: ["a", "b"] }).id === "draft-pack");
 check("capability: skills normalized", capability.validatePackManifest({ name: "x", skills: ["a", { name: "b" }] }).skills.length === 2);
 
@@ -139,6 +141,39 @@ try {
 }
 check("dsh: adapter factory exposes the contract shape",
   typeof createDshAdapterFactory({ clientFactory: () => null })({ spawnSpec: { profile: "p", model: "m" } }).turn === "function");
+
+// ── Work route (task 1.1/2.4/3.4) ──────────────────────────────────────────
+const TEN_MS_MINUTE = 60_000;
+const storeW = work.createWorkStore({ backend: "memory" });
+const engineW = work.createWorkEngine({ store: storeW, holder: "self-check" });
+const anchor = "2026-12-08T00:00:00.000Z";
+const declared = engineW.declare({
+  schema: "run-card/1",
+  id: "self-check-work",
+  input: { prompt: "probe" },
+  requires: { kinds: ["tool"], capabilities: [] },
+  acceptance: [{ id: "ran", kind: "command-succeeds" }],
+  budget: {},
+  deadline: { seconds_max: 60 },
+  allowed_harnesses: [],
+  cadence: { every: { number: 1, unit: "minute" }, anchor },
+}, { now: Date.parse(anchor) });
+check("work: card accepted with a closed-set pending state", declared.state === "pending" && work.WORK_STATES.includes(declared.state));
+let illegalStateRejected = false;
+try { engineW.transition("self-check-work", "done"); } catch (e) { illegalStateRejected = e?.code === "INVALID_STATE" && Array.isArray(e?.details?.legal); }
+check("work: a state outside the closed set is rejected with the legal set", illegalStateRejected);
+const badCron = (() => { try { work.parseCadence({ cron: "0 0 9 * * *", tz: "Asia/Shanghai" }); return null; } catch (e) { return e; } })();
+check("work: 6-field cron is rejected with the legal shape", badCron?.code === "INVALID_CADENCE" && /5-field/.test(badCron.message) && badCron.details?.legal?.includes("minute"));
+const tickAt = Date.parse(anchor) + TEN_MS_MINUTE;
+const t1 = await engineW.tick(tickAt);
+check("work: due task with no executor settles not_executed/no_executor", t1.triggers.length === 1 && t1.settled[0]?.state === "not_executed" && t1.settled[0]?.reason === "no_executor");
+check("work: recurring task re-arms the next future window", engineW.get("self-check-work").nextAt === new Date(tickAt + TEN_MS_MINUTE).toISOString());
+const t2 = await engineW.tick(tickAt);
+check("work: replaying the same now triggers nothing (idempotent)", t2.triggers.length === 0);
+const verdict = work.evaluateEvidence([{ id: "j", kind: "llm-judged", rubric: "looks done" }], { success: true }, { judge: null });
+check("work: llm-judged without a judge is unknown, never pass", verdict.outcome === "unknown" && verdict.items[0].outcome === "unknown");
+const timers = process.getActiveResourcesInfo().filter((r) => r === "Timeout" || r === "Immediate");
+check("work: importing the kernel leaves zero timers", timers.length === 0);
 
 console.log(JSON.stringify({ self_check_ok: ok, routes: SUBSTRATE_ROUTES }, null, 2));
 process.exit(ok ? 0 : 1);
