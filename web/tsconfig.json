@@ -27,13 +27,10 @@
     "baseUrl": ".",
     "paths": {
       "@/*": [
-        "src/*"
+        "./src/*"
       ],
-      "@finddatatechnology/facet-components": [
-        "../packages/facet-components/src/index.ts"
-      ],
-      "@finddatatechnology/facet-components/styles.css": [
-        "../packages/facet-components/src/styles.css"
+      "@platform/core": [
+        "../packages/core/src/index.ts"
       ]
     },
     "noEmit": true,
@@ -42,5 +39,10 @@
   "include": [
     "src",
     "vite.config.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "dist",
+    "../packages/facet-components"
   ]
 }
