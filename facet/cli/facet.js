@@ -41,7 +41,7 @@ import { AcpHarnessAdapter } from "../../agent-runner/harness/acp.js";
 import { resolveChatSessionId, persistChatSessionId, chatSessionsStorePath } from "../chat-sessions.js";
 import { LANE, LANE_LABEL, findCapability, selectLane } from "./mcp-auth-capability.js";
 import { loadBindings, upsertBinding, removeBinding, resolveBinding } from "./key-bindings.mjs";
-import { resolveHarness, loadHarnessConfig, saveHarnessConfig, knownHarnessNames, harnessConfigPath } from "./harness-config.mjs";
+import { resolveHarness, loadHarnessConfig, saveHarnessConfig, knownHarnessNames, harnessConfigPath, BUILTIN_HARNESS } from "./harness-config.mjs";
 import { t, tmsg, tmsgT, setLocale, getLocale } from "./i18n.mjs";
 export { setLocale, getLocale };
 import { startWireBridge } from "./wire-bridge.mjs";
@@ -139,7 +139,10 @@ const GLOBAL_NOTES = `
   随包就绪，零外部二进制）；--harness acp 驱动本机的外部 ACP stdio agent
   （claude-code-acp / claude-agent-acp；FACET_ACP_BIN 可指定，凭证用它自己的
   Claude env）。其余外部 harness（claude-code / cursor …）本版不驱动，给出安装
-  指引而不是静默失败。dsh 内建路由走 DeepSeek 的 Anthropic-Messages
+  指引而不是静默失败。注意 --harness 取值域差异：chat 只收 dsh|acp，tide
+  dispatch --harness 收具体名（doubao/claude/…）——给 chat 定具体名用
+  facet harness set-default <名> 后省略 --harness；解析链 facet harness explain。
+  dsh 内建路由走 DeepSeek 的 Anthropic-Messages
   兼容线：base url 需提供 /v1/messages，key 以 x-api-key 发送。
   前置：node 版本需满足随包 dsh 的 engines（当前 >=24.9）。
 
@@ -150,11 +153,23 @@ const GLOBAL_NOTES = `
   --set-callback 回合完成回调：URL 与 HMAC 签名密钥（两者同设同清）
   --set-reap     上下文收割窗（分钟）；--clear 显式清除即回落平台默认
 
-  key 子命令（模型调用键 sk-，付你自己的词元费 facet-key-provisioning）：
-  provision      登一次萬星词元账号 → 铸一把属于你自己的 sk- 键，存本地 0600；
-                 --target 顺带写入该编辑器的 LLM 配置；--key 供无浏览器/CI 粘贴已有键
-  status         看本地模型键是否在、归属哪组、是否有效（打一次 /v1/models）
-  注：sk-（模型调用）与 facet connect 铸的 wgk-（工具面调用）是不同域，不能互换。
+  key 子命令（两把键分域，tide-facet-harness-byok）：
+  tool|model 两域互斥：tool 域管 wgk-（工具面/MCP，facet connect 铸），
+                 model 域管 sk-（模型计费，facet key provision 铸）。每域
+                 子命令：set|get|show|list|clear（tool set 收 wgk-…，model
+                 set 收 sk-…，跨域报错并给正确组命令）。
+  provision    登一次萬星词元账号 → 铸一把属于你自己的 sk- 键，存本地 0600；
+               --target 顺带写入该编辑器的 LLM 配置；--key 供无浏览器/CI 粘贴已有键
+  status       看本地模型键是否在、归属哪组、是否有效（打一次 /v1/models）
+  bare / --show 一次看全两域（credentials.json 分域：tool_keys / model_keys）
+  注：系统里只有两把键两个域——wgk- 与 sk- 不能互换（connect 铸 wgk-，
+  provider / key model 管 sk-）。
+
+  harness 子命令（分层选 harness）：set-default 设全局默认，set --pack <id>
+  [--agent <id>] <名> 设 pack/agent 级，unset 清某层，list 看有效值与来源，
+  explain 打印 5 层解析链（即时生效：写入后下一次 facet chat --pack /
+  tide dispatch --pack 即用新值，无需重装 pack）。序：--harness > agent >
+  pack > 全局默认 > 内建 dsh。
 
   init 子命令（facet-init-pack-factory 1.x）：扫目标仓的「远端 main」——先
   fetch 再 rev-parse origin/main，缺口判定基于远端，不信本地工作树（本地
@@ -408,7 +423,7 @@ export const COMMANDS = [
       "facet connect --show",
     ],
     details: [
-      "wgk- 是工具面调用键；install 之后可代写各编辑器的 MCP 连接配置。",
+      "wgk- 是工具面调用键；install 之后可代写各编辑器的 MCP 连接配置。connect 只写 tool 域（credentials.json 的 tool_keys）；model 域（sk-）用 facet key model。",
     ],
   },
   {
@@ -450,7 +465,7 @@ export const COMMANDS = [
     ],
     flags: [
       { flag: "--prompt \"…\"", desc: "单轮输入；缺省在 TTY 上进 REPL" },
-      { flag: "--harness dsh|acp", desc: "dsh 内建（默认）/ 外部 ACP stdio agent" },
+      { flag: "--harness dsh|acp", desc: "chat 只收 dsh（内建）/ acp（外部 ACP）；具体名（doubao/claude…）用 facet harness set-default 定，或 tide dispatch --harness" },
       { flag: "--pack <packRef>", desc: "把包的 persona+技能装进会话工作区再跑" },
       { flag: "--agent <id>", desc: "多岗包里选哪个岗" },
       { flag: "--work <dir>", desc: "会话在哪个目录跑（缺省 ~/.facet/chat/workspace）" },
@@ -469,6 +484,7 @@ export const COMMANDS = [
       "会话状态落 ~/.facet/chat（dsh 家目录与工作区，与 provider.json 同级），不触达平台。",
       "会话索引落 ~/.facet/chat-sessions.json（按规范化 workdir 记 sessionId；--resume last 不再要求同 cwd，worktree 内不留状态文件）。",
       "--json 输出 {ok, text, stopReason, harness, model, sessionId, pack, elapsedMs}，分发器读这一行。",
+      "--harness 取值域差异（新手最大坑）：facet chat --harness 只收 dsh|acp（能真跑的只有这两个）；tide dispatch --harness 接收具体名（doubao/claude/…）。想给 chat 定具体名：facet harness set-default <名> 后省略 --harness，解析链见 facet harness explain。",
     ],
   },
   {
@@ -556,9 +572,10 @@ export const COMMANDS = [
       "  facet harness set --pack <id> [--agent <id>] <name>",
       "  facet harness unset [--pack <id> [--agent <id>] | --default]",
       "  facet harness list",
+      "  facet harness explain [--pack <id> [--agent <id>]]",
     ],
     flags: [
-      { flag: "--pack <id>", desc: "pack 级选择" },
+      { flag: "--pack <id>", desc: "pack 级选择（explain 看该 pack 的解析链）" },
       { flag: "--agent <id>", desc: "agent 级选择（需同时 --pack）" },
       { flag: "--default", desc: "unset 时清全局默认" },
     ],
@@ -567,44 +584,61 @@ export const COMMANDS = [
       { name: "set", desc: "设 pack 级或 agent 级" },
       { name: "unset", desc: "清除某层" },
       { name: "list", desc: "看三层有效值 + 来源" },
+      { name: "explain", desc: "打印 5 层解析链（显式/agent/pack/global/builtin）与生效值" },
     ],
     exitCodes: {"0":"成功","1":"失败（未知 harness 名 / 缺参数）","2":"用法错误（未知参数）"},
     examples: [
       "facet harness set-default doubao",
       "facet harness set --pack my-pack --agent reviewer qwen",
+      "facet harness explain --pack my-pack",
       "facet harness list",
     ],
     details: [
+      "解析序：--harness 显式 > agent(pack,agent) > pack > 全局默认 > 内建 dsh。set --pack / set-default 写入后即时生效——下一次 facet chat --pack / tide dispatch --pack 读取时实时解析，无需重装 pack。",
+      "explain 打印 5 层链每层的值与来源（机器可解析：每行 `层级: 值 (source: …)`），对照 chat --help 与 tide dispatch --help 的 --harness 取值域差异（chat 只收 dsh|acp，dispatch 收具体名）。",
     ],
   },
   {
     name: "key",
-    summary: "模型调用键（sk-）：铸取 / 查看",
-    usage: "  facet key provision [--target <t>] [--key sk-…] [--router <url>]\n                          [--email <e> --password <p>] [--group <id>] [--name <n>]\n  facet key status [--key sk-…] [--router <url>]",
+    sourceLiteral: true, // flags/subcommands reordered vs the index-keyed en catalog → render literals
+    summary: "两把键分域管理：tool（wgk- 工具面）｜ model（sk- 模型计费）；provision 铸 sk-",
+    usage: "  facet key tool|model <set|get|show|list|clear> [键]\n                          facet key provision [--target <t>] [--key sk-…] [--router <url>]\n                          [--email <e> --password <p>] [--group <id>] [--name <n>]\n                          facet key status [--key sk-…] [--router <url>]\n                          facet key --show        # 两域一次看全",
     usageLines: [
-      "  facet key provision [--target <t>] [--key sk-…] [--router <url>]",
+      "  facet key tool|model <set|get|show|list|clear> [键]",
+      "                          facet key provision [--target <t>] [--key sk-…] [--router <url>]",
       "                          [--email <e> --password <p>] [--group <id>] [--name <n>]",
-      "  facet key status [--key sk-…] [--router <url>]",
+      "                          facet key status [--key sk-…] [--router <url>]",
+      "                          facet key --show        # 两域一次看全",
     ],
     flags: [
-      { flag: "--target <t>", desc: "顺带写入该编辑器的 LLM 配置" },
-      { flag: "--key sk-…", desc: "无浏览器/CI 粘贴已有键" },
+      { flag: "--set <键>", desc: "tool 域收 wgk-…，model 域收 sk-…；跨域报错并给正确组命令" },
+      { flag: "--get <名>", desc: "回显明文键（默认名 default）" },
+      { flag: "--show", desc: "看该域已存键（掩码）；无域时两域都看" },
+      { flag: "--list", desc: "列该域键名" },
+      { flag: "--clear", desc: "清该域（另一域不动）" },
+      { flag: "--target <t>", desc: "provision：顺带写入该编辑器的 LLM 配置" },
+      { flag: "--key sk-…", desc: "provision 无浏览器/CI 粘贴已有键" },
       { flag: "--router <url>", desc: "词元网关地址" },
       { flag: "--email / --password", desc: "登一次萬星词元账号" },
-      { flag: "--group <id>", desc: "键所属组" },
+      { flag: "--group <id>", desc: "provision：键所属组" },
       { flag: "--name <n>", desc: "键名" },
     ],
     subcommands: [
+      { name: "tool", summary: "工具面调用键（wgk-）组：set|get|show|list|clear" },
+      { name: "model", summary: "模型调用键（sk-）组：set|get|show|list|clear" },
       { name: "provision", summary: "登一次萬星词元账号 → 铸一把属于你自己的 sk- 键，存本地 0600" },
       { name: "status", summary: "看本地模型键是否在、归属哪组、是否有效" },
     ],
     exitCodes: {"0":"成功","1":"失败（网络/参数/凭证/未找到）","2":"用法错误（未知参数）"},
     examples: [
-      "facet key status",
+      "facet key tool set wgk-…",
+      "facet key model --show",
       "facet key provision --target claude-code",
     ],
     details: [
-      "sk-（模型调用）与 connect 铸的 wgk-（工具面调用）是不同域，不能互换。",
+      "两把键、两个域，CLI 强制互斥：tool 域只收 wgk-（工具面/MCP，facet connect 铸），model 域只收 sk-（模型计费，facet key provision 铸）。",
+      "跨域调用（如 facet provider --api-key wgk-… / facet connect --key sk-…）报错并指出正确的组命令，绝不静默存错域。",
+      "facet key --show 一屏看全两域；connect --show 只看 tool 域，provider / key model --show 只看 model 域。",
     ],
   },
   {
@@ -902,6 +936,11 @@ export function renderUsage() {
 // without a translation renders the source text (never a raw key). Command
 // names, flags, examples and exit-code NUMBERS are contracts and stay as-is.
 export function localizedEntry(entry) {
+  // sourceLiteral entries render their literals as-is: the en catalog is
+  // INDEX-keyed (cmd.<name>.flag.N.desc), so any reordering of an entry's
+  // flags/subcommands desyncs English help until locales are regenerated.
+  // Wrong translations are worse than untranslated literals (tide-facet-harness-byok).
+  if (entry.sourceLiteral) return entry;
   const n = entry.name;
   return {
     ...entry,
@@ -1114,6 +1153,8 @@ function parseArgs(argv) {
     else if (a === "--password") out.password = rest.shift();
     else if (a === "--group") out.group = rest.shift();
     else if (a === "--name") out.keyName = rest.shift();
+    else if (a === "--set") out.keySet = rest.shift();
+    else if (a === "--list") out.keyList = true;
     else if (a === "--show") out.show = true;
     else if (a === "--default") out.default = true;
     else if (a === "--help" || a === "-h") {
@@ -1124,6 +1165,12 @@ function parseArgs(argv) {
       out.command = "help";
     }
     else if (a === "--version" || a === "-v") out.command = "version";
+    else if (!a.startsWith("-") && out.command === "key" && (out.keyArgs ?? []).length < 3) {
+      // `facet key tool set wgk-…` / `facet key provision` — the key command
+      // takes its subcommand/group/action/value as positionals (before the
+      // packRef catch-all).
+      out.keyArgs = [...(out.keyArgs ?? []), a];
+    }
     else if (!a.startsWith("-") && out.command === "harness" && (out.harnessArgs ?? []).length < 2) {
       out.harnessArgs = [...(out.harnessArgs ?? []), a];
     }
@@ -1147,10 +1194,19 @@ function parseArgs(argv) {
     out.packRef = null;
   }
   // `facet key <provision|status>` — the first positional is the subcommand,
-  // not a packRef.
-  if (out.command === "key" && out.packRef) {
-    out.subcommand = out.packRef;
-    out.packRef = null;
+  // not a packRef. `facet key tool|model <action> [value]` — the first
+  // positional is the key domain, the second the action, the third the value.
+  if (out.command === "key") {
+    const args = out.keyArgs ?? [];
+    if (args.length > 0) {
+      out.subcommand = args[0];
+      if ((out.subcommand === "tool" || out.subcommand === "model") && args[1]) out.keyAction = args[1];
+      if (args[2] != null) out.keyArgValue = args[2];
+    } else if (out.packRef) {
+      out.subcommand = out.packRef;
+      out.packRef = null;
+    }
+    out.keyArgs = undefined;
   }
   out.target = normalizeTarget(out.target);
   return out;
@@ -1831,14 +1887,29 @@ function resolveHomePath(declared, project) {
   return project ? path.join(path.resolve(project), rel) : path.join(HOME(), rel);
 }
 
+// ── credentials: 域分存（tide-facet-harness-byok D3） ────────────────────────
+// The old file was one flat {key} slot shared by both key domains; a sk- model
+// key written next to a wgk- tool key made "what do I have" ambiguous and the
+// two domains could overwrite each other. The new shape keeps the domains in
+// separate namespaces: {tool_keys: {...}, model_keys: {...}} plus per-domain
+// metadata. Reads migrate the legacy flat shape by prefix (idempotent, no key
+// lost); writes always go back domain-grouped.
 export async function loadCredentials() {
+  let doc = null;
   try {
-    const doc = JSON.parse(await readFile(credentialsPath(), "utf8"));
-    if (typeof doc?.key === "string" && doc.key) return doc;
-    return null;
+    doc = JSON.parse(await readFile(credentialsPath(), "utf8"));
   } catch {
     return null;
   }
+  if (!doc || typeof doc !== "object" || Array.isArray(doc)) return null;
+  const { doc: domains, changed } = migrateCredentialsDoc(doc);
+  if (changed) {
+    // Idempotent write-back: the migrated shape has tool_keys/model_keys, so a
+    // second read sees the new shape and does not re-migrate. Best-effort — a
+    // read-only home still returns the migrated view.
+    await saveCredentials(domains).catch(() => {});
+  }
+  return domains;
 }
 
 async function saveCredentials(doc) {
@@ -1850,6 +1921,78 @@ async function saveCredentials(doc) {
 
 export async function clearCredentials() {
   await rm(credentialsPath(), { force: true });
+}
+
+// Flat legacy → domain split. wgk- → tool_keys, sk- → model_keys, anything
+// else keeps its key in model_meta.legacy rather than being dropped or
+// misfiled. Metadata fields (registry/verifiedAt/servers) ride along in
+// tool_meta so connect --show still prints what it always printed.
+export function migrateCredentialsDoc(doc) {
+  const obj = doc && typeof doc === "object" && !Array.isArray(doc) ? doc : {};
+  if (obj.tool_keys || obj.model_keys) {
+    return {
+      doc: {
+        tool_keys: obj.tool_keys && typeof obj.tool_keys === "object" ? obj.tool_keys : {},
+        model_keys: obj.model_keys && typeof obj.model_keys === "object" ? obj.model_keys : {},
+        tool_meta: obj.tool_meta && typeof obj.tool_meta === "object" ? obj.tool_meta : {},
+        model_meta: obj.model_meta && typeof obj.model_meta === "object" ? obj.model_meta : {},
+      },
+      changed: false,
+    };
+  }
+  const out = { tool_keys: {}, model_keys: {}, tool_meta: {}, model_meta: {} };
+  const k = typeof obj.key === "string" ? obj.key : null;
+  if (k) {
+    if (k.startsWith("wgk-")) out.tool_keys.default = k;
+    else if (k.startsWith("sk-")) out.model_keys.default = k;
+    else out.model_meta.legacy = k; // unknown prefix: keep, never guess a domain
+  }
+  out.tool_meta = {
+    registry: typeof obj.registry === "string" ? obj.registry : null,
+    verifiedAt: typeof obj.verifiedAt === "string" ? obj.verifiedAt : null,
+    servers: Array.isArray(obj.servers) ? obj.servers.filter((s) => typeof s === "string") : [],
+  };
+  return { doc: out, changed: true };
+}
+
+/** The tool-face key from a domain doc (null when none). */
+export function toolKeyOf(doc) {
+  const keys = doc?.tool_keys;
+  if (!keys || typeof keys !== "object") return null;
+  for (const v of Object.values(keys)) if (typeof v === "string" && v) return v;
+  return null;
+}
+
+/** The model-face key from a domain doc (null when none). */
+export function modelKeyOf(doc) {
+  const keys = doc?.model_keys;
+  if (!keys || typeof keys !== "object") return null;
+  for (const v of Object.values(keys)) if (typeof v === "string" && v) return v;
+  return null;
+}
+
+/** Clear only the tool domain (facet connect --clear owns tool keys, never model). */
+export async function clearToolCredentials() {
+  const doc = (await loadCredentials()) ?? { tool_keys: {}, model_keys: {}, tool_meta: {}, model_meta: {} };
+  doc.tool_keys = {};
+  doc.tool_meta = {};
+  if (!Object.keys(doc.model_keys).length && !Object.keys(doc.model_meta).length) {
+    await clearCredentials();
+    return;
+  }
+  await saveCredentials(doc);
+}
+
+/** Mirror the model key into credentials.json (single model store: llm-key.json). */
+async function mirrorModelKey(doc) {
+  const domains = (await loadCredentials()) ?? { tool_keys: {}, model_keys: {}, tool_meta: {}, model_meta: {} };
+  if (typeof doc?.key === "string" && doc.key) {
+    domains.model_keys = { default: doc.key };
+    domains.model_meta = { router: doc.router ?? null, name: doc.name ?? null, groupId: doc.groupId ?? null, verifiedAt: doc.verifiedAt ?? null };
+  } else {
+    delete domains.model_keys.default;
+  }
+  await saveCredentials(domains);
 }
 
 export function maskKey(key) {
@@ -1881,6 +2024,10 @@ async function saveLlmKey(doc) {
   await mkdir(path.dirname(file), { recursive: true });
   await writeFile(file, JSON.stringify(doc, null, 2) + "\n", { encoding: "utf8", mode: 0o600 });
   await chmod(file, 0o600);
+  // Domain view (tide-facet-harness-byok D3): credentials.json mirrors the
+  // model key into model_keys so `facet key --show` shows both domains from
+  // one file. llm-key.json stays authoritative for the provider tier.
+  await mirrorModelKey(doc);
 }
 
 // ── provider store (facet-cli-local-host 1.x): 用户自己的模型凭证 ────────────
@@ -1957,22 +2104,34 @@ function validateProviderBaseUrl(baseUrl) {
 
 // The only platform credential that can pay for model calls: the token-gateway
 // sk- from `facet key provision` (llm-key.json). Read directly so a sandboxed
-// `home` in tests resolves the file it actually wrote.
+// `home` in tests resolves the file it actually wrote. The model_keys domain in
+// credentials.json is a mirror of the same key (tide-facet-harness-byok D3), so
+// a mirror-only state still resolves — never a wgk- tool key (different domain).
 async function platformProvider(home = HOME()) {
   const file = home === HOME() ? llmKeyPath() : path.join(home, ".facet", "llm-key.json");
+  let apiKey = null;
+  let router = null;
+  let model = null;
   try {
     const doc = JSON.parse(await readFile(file, "utf8"));
-    const apiKey = nonEmpty(doc?.key);
-    if (!apiKey) return null;
-    return {
-      baseUrl: stripSlash(doc?.router || DEFAULT_ROUTER),
-      apiKey,
-      model: nonEmpty(doc?.model),
-      origin: file,
-    };
+    apiKey = nonEmpty(doc?.key);
+    router = nonEmpty(doc?.router) ? doc.router : null;
+    model = nonEmpty(doc?.model);
   } catch {
-    return null;
+    /* fall through to the domain mirror */
   }
+  if (!apiKey && home === HOME()) {
+    const domains = await loadCredentials();
+    apiKey = modelKeyOf(domains);
+    if (apiKey) router = domains?.model_meta?.router ?? null;
+  }
+  if (!apiKey) return null;
+  return {
+    baseUrl: stripSlash(router || DEFAULT_ROUTER),
+    apiKey,
+    model: model || null,
+    origin: file,
+  };
 }
 
 /**
@@ -1991,6 +2150,11 @@ export async function resolveProvider({ flags = {}, env = process.env, home = HO
     ["explicit", "命令行参数", { baseUrl: nonEmpty(flags.baseUrl), apiKey: nonEmpty(flags.apiKey), model: nonEmpty(flags.model) }],
     ["env", "环境变量", { baseUrl: envValue(PROVIDER_ENV.baseUrl, env), apiKey: envValue(PROVIDER_ENV.apiKey, env), model: envValue(PROVIDER_ENV.model, env) }],
   ]) {
+    // Cross-domain guard (tide-facet-harness-byok 1.2): a wgk- tool key can
+    // never pay for model calls, whatever tier it arrives on.
+    if (src.apiKey?.startsWith("wgk-")) {
+      throw new Error(tmsg("wgk- 是工具面调用键，请用 `facet key tool` 管理；模型调用键请用 `facet key model` 或 `facet key provision`"));
+    }
     const hasCred = Boolean(src.apiKey);
     const hasBase = Boolean(src.baseUrl);
     if (hasCred !== hasBase) {
@@ -2477,7 +2641,7 @@ export async function authRun(opts) {
   // browser still exists, so it must NOT demote the lane. Only an explicit
   // headless environment (FACET_NO_BROWSER) does that.
   const hasBrowser = process.env.FACET_NO_BROWSER !== "1";
-  const pick = selectLane(opts.target, { hasBrowser, hasCallerKey: Boolean(await loadCredentials()) });
+  const pick = selectLane(opts.target, { hasBrowser, hasCallerKey: Boolean(toolKeyOf(await loadCredentials())) });
   console.log(tmsgT("\n选道：{0}", [LANE_LABEL[pick.lane]]));
   console.log(tmsgT("  理由：{0}", [pick.reason]));
 
@@ -2563,16 +2727,19 @@ export async function connectRun(opts) {
   const registry = String(opts.registry).replace(/\/+$/, "");
 
   if (opts.clear === true) {
-    await clearCredentials();
-    console.log(tmsg("已清除本地调用键。"));
+    // connect owns the TOOL domain only (tide-facet-harness-byok 1.2): clearing
+    // it must never drop the model key stored beside it.
+    await clearToolCredentials();
+    console.log(tmsg("已清除本地工具面调用键。"));
     return;
   }
   if (opts.show) {
     const doc = await loadCredentials();
-    if (!doc) return console.log(tmsg("本地未存调用键——运行 facet connect 铸取。"));
-    console.log(tmsgT("调用键 {0}（验活于 {1}）", [maskKey(doc.key), doc.verifiedAt]));
-    console.log(tmsgT("注册处 {0}", [doc.registry]));
-    if (doc.servers?.length) console.log(tmsgT("可见 server：{0}", [doc.servers.join("、")]));
+    const key = toolKeyOf(doc);
+    if (!key) return console.log(tmsg("本地未存调用键——运行 facet connect 铸取。"));
+    console.log(tmsgT("调用键 {0}（验活于 {1}）", [maskKey(key), doc.tool_meta?.verifiedAt ?? tmsg("（未验活）")]));
+    console.log(tmsgT("注册处 {0}", [doc.tool_meta?.registry ?? tmsg("（未记录）")]));
+    if (doc.tool_meta?.servers?.length) console.log(tmsgT("可见 server：{0}", [doc.tool_meta.servers.join("、")]));
     return;
   }
 
@@ -2592,7 +2759,7 @@ export async function connectRun(opts) {
   }
   key = String(key).trim();
   if (!key.startsWith("wgk-")) {
-    throw new Error(tmsg("调用键应以 wgk- 开头（sk- 是 sub2api 键，属 prefs 域）——未存任何内容"));
+    throw new Error(tmsg("sk- 是模型调用键（模型计费），请用 `facet key model` 管理——工具面调用键以 wgk- 开头。未存任何内容"));
   }
 
   const { servers } = await verifyCallerKey(registry, key);
@@ -2777,7 +2944,8 @@ async function installPack(opts) {
       }
     } else {
     const stored = await loadCredentials();
-    if (!stored) {
+    const toolKey = toolKeyOf(stored);
+    if (!toolKey) {
       noteMcp("needs-key");
       say.log("\nMCP 引用（未写入任何编辑器配置——本地未存调用键）：");
       for (const s of mcp) {
@@ -2810,7 +2978,7 @@ async function installPack(opts) {
         }
       } else {
         const { files, unresolved } = await writeMcpConfig(opts.target, {
-          servers: mcp, key: stored.key, project: opts.project,
+          servers: mcp, key: toolKey, project: opts.project,
         });
         noteMcp("written");
         written.push(...files);
@@ -3551,11 +3719,124 @@ async function keyStatus(opts) {
   if (!v.ok) console.log(tmsg("  重铸：facet key provision"));
 }
 
+// ── key domain groups (tide-facet-harness-byok 1.1/3.2) ─────────────────────
+// `facet key` is TWO domains and the CLI enforces the split: tool (wgk-, the
+// tool-surface/MCP caller key facet connect mints) and model (sk-, the model
+// billing key facet key provision mints). A key in the wrong domain is an
+// error naming the command that owns the right one — never a silent store.
+
+const KEY_DOMAIN_PREFIX = { tool: "wgk-", model: "sk-" };
+
+function keyDomainMessage(domain, key) {
+  if (domain === "tool") {
+    return tmsg("sk- 是模型调用键（模型计费），请用 `facet key model` 管理或 `facet key provision` 铸取——工具面调用键以 wgk- 开头（`facet key tool` / `facet connect`）。");
+  }
+  return tmsg("wgk- 是工具面调用键，请用 `facet key tool` 管理；模型调用键请用 `facet key model` 或 `facet key provision`");
+}
+
+function assertKeyDomain(key, domain) {
+  const k = String(key || "").trim();
+  const want = KEY_DOMAIN_PREFIX[domain];
+  if (!k) throw new Error(tmsg(`facet key ${domain} 需要一个键（${want}…）`));
+  if (k.startsWith(want)) return k;
+  throw new Error(keyDomainMessage(domain, k));
+}
+
+// Bare `facet key --show`: both domains, one view (3.2).
+async function showKeyGroups() {
+  const domains = await loadCredentials();
+  const tool = toolKeyOf(domains);
+  const model = modelKeyOf(domains);
+  console.log(tmsg("facet key — 两把键，两个域："));
+  console.log(`  tool  (wgk-, 工具面/MCP)  ${tool ? maskKey(tool) : tmsg("（未存）")}  ${credentialsPath()}`);
+  console.log(`  model (sk-, 模型计费)    ${model ? maskKey(model) : tmsg("（未存）")}  ${llmKeyPath()}`);
+  if (!tool) console.log(tmsg("  补 tool：facet connect（铸取并验活 wgk-）"));
+  if (!model) console.log(tmsg("  补 model：facet key provision（铸取 sk-）"));
+}
+
+async function keyGroup(opts, domain) {
+  let action = opts.keyAction;
+  if (action == null) {
+    if (opts.show) action = "show";
+    else if (opts.keyList) action = "list";
+    else if (opts.clear === true) action = "clear";
+    else if (opts.keySet != null) action = "set";
+    else action = "show"; // bare `facet key tool` → show this domain
+  }
+  const prefix = KEY_DOMAIN_PREFIX[domain];
+
+  if (action === "set") {
+    const key = assertKeyDomain(opts.keySet ?? opts.keyArgValue ?? opts.key, domain);
+    if (domain === "tool") {
+      const doc = (await loadCredentials()) ?? { tool_keys: {}, model_keys: {}, tool_meta: {}, model_meta: {} };
+      doc.tool_keys = { default: key };
+      doc.tool_meta = { registry: opts.registry || doc.tool_meta?.registry || null, verifiedAt: null, servers: doc.tool_meta?.servers ?? [] };
+      await saveCredentials(doc);
+      console.log(tmsgT("✓ 工具面调用键已存 {0}（0600；未验活——验活走 facet connect）", [credentialsPath()]));
+      console.log(`  ${maskKey(key)}`);
+    } else {
+      // The model key's authoritative store is llm-key.json; credentials.json
+      // mirrors it via model_keys (mirrorModelKey inside saveLlmKey).
+      await saveLlmKey({ key, router: String(opts.router || DEFAULT_ROUTER).replace(/\/+$/, ""), name: opts.keyName ?? null, groupId: null, verifiedAt: null });
+      console.log(tmsgT("✓ 模型调用键已存 {0}（0600；未验活——体检走 facet key model --show）", [llmKeyPath()]));
+      console.log(`  ${maskKey(key)}`);
+    }
+    return;
+  }
+  if (action === "show") {
+    const doc = await loadCredentials();
+    if (domain === "tool") {
+      const key = toolKeyOf(doc);
+      if (!key) return console.log(tmsg("本地未存工具面调用键——运行 facet connect 铸取。"));
+      console.log(tmsgT("调用键（tool 域）{0}（验活于 {1}）", [maskKey(key), doc.tool_meta?.verifiedAt ?? tmsg("（未验活）")]));
+      console.log(tmsgT("注册处 {0}", [doc.tool_meta?.registry ?? tmsg("（未记录）")]));
+      if (doc.tool_meta?.servers?.length) console.log(tmsgT("可见 server：{0}", [doc.tool_meta.servers.join("、")]));
+      return;
+    }
+    const key = modelKeyOf(doc);
+    if (!key) return console.log(tmsg("本地未存模型调用键——运行 facet key provision 铸取。"));
+    console.log(tmsgT("模型调用键（model 域）{0}（{1}）", [maskKey(key), doc.model_meta?.router ?? DEFAULT_ROUTER]));
+    return;
+  }
+  if (action === "list") {
+    const doc = await loadCredentials();
+    const keys = domain === "tool" ? doc?.tool_keys : doc?.model_keys;
+    const names = keys && typeof keys === "object" ? Object.keys(keys) : [];
+    console.log(tmsgT("{0} 域已存键：{1}", [domain, names.length ? names.join("、") : tmsg("（无）")]));
+    return;
+  }
+  if (action === "get") {
+    const doc = await loadCredentials();
+    const keys = domain === "tool" ? doc?.tool_keys : doc?.model_keys;
+    const name = opts.keyArgValue ?? "default";
+    const key = keys?.[name];
+    if (typeof key !== "string" || !key) throw new Error(tmsgT("{0} 域没有键「{1}」", [domain, name]));
+    console.log(key);
+    return;
+  }
+  if (action === "clear") {
+    if (domain === "tool") {
+      await clearToolCredentials();
+      console.log(tmsg("已清除工具面调用键（model 域不动）。"));
+      return;
+    }
+    await rm(llmKeyPath(), { force: true });
+    const doc = (await loadCredentials()) ?? { tool_keys: {}, model_keys: {}, tool_meta: {}, model_meta: {} };
+    delete doc.model_keys.default;
+    await saveCredentials(doc).catch(() => {});
+    console.log(tmsgT("已清除模型调用键（{0}；tool 域不动）", [llmKeyPath()]));
+    return;
+  }
+  throw new Error(tmsgT("facet key {0} 的子命令只接受 set|get|show|list|clear（收到 {1}）", [domain, action]));
+}
+
 async function keyRun(opts) {
-  const sub = opts.subcommand || "provision";
+  const sub = opts.subcommand || null;
+  if (sub === "tool" || sub === "model") return keyGroup(opts, sub);
+  if (sub == null) return showKeyGroups();
   if (sub === "status") return keyStatus(opts);
   if (sub === "provision") return keyProvision(opts);
-  throw new Error(tmsgT("key 的子命令只接受 provision | status（收到 {0}）", [sub]));
+  throw new Error(tmsgT("key 的子命令只接受 tool | model | provision | status（收到 {0}）", [sub]));
 }
 
 
@@ -3953,8 +4234,9 @@ async function writeLlmConfig(target, key, router) {
  * @returns {Promise<{tool: boolean, model: boolean}>}
  */
 export async function detectCredentials(target) {
-  const tool = Boolean(await loadCredentials());
-  const model = await llmKeyPresentForTarget(target);
+  const doc = await loadCredentials();
+  const tool = Boolean(toolKeyOf(doc));
+  const model = await llmKeyPresentForTarget(target) || Boolean(modelKeyOf(doc));
   return { tool, model };
 }
 
@@ -4491,7 +4773,7 @@ async function providerRun(opts) {
     throw new Error(tmsg("provider 需要 --base-url 与 --api-key——首次配置两者同给（之后可只改一项）"));
   }
   if (String(apiKey).startsWith("wgk-")) {
-    throw new Error(tmsg("wgk- 是工具面调用键（facet connect 铸的），不能当模型凭证——请用你的 provider key"));
+    throw new Error(tmsg("wgk- 是工具面调用键，请用 `facet key tool` 管理；模型调用键请用 `facet key model` 或 `facet key provision`"));
   }
   const doc = {
     baseUrl: validateProviderBaseUrl(baseUrl),
@@ -5388,7 +5670,7 @@ async function chatRun(opts) {
     if (capability?.mcpServers?.length) {
       if (ACP_ACCEPTS_HTTP_MCP.has(acpHarness)) {
         const stored = await loadCredentials();
-        packMcp = acpPackMcpServers(capability.mcpServers, stored?.key ?? null);
+        packMcp = acpPackMcpServers(capability.mcpServers, toolKeyOf(stored));
       } else {
         // This ACP harness cannot take our HTTP MCP rows (doubao is stdio-only
         // and has no stdio server to point at; verified 2026-12-10: it rejects
@@ -6284,6 +6566,38 @@ export async function initRun(opts, deps = {}) {
 
 // ── facet harness: layered harness selection (harness-default-resolution) ────
 // set-default <name> | set --pack <id> [--agent <id>] <name> | unset [--pack <id> [--agent <id>] | --default] | list
+// ── harness explain (tide-facet-harness-byok 2.1) ───────────────────────────
+// The five-layer chain as data, so the printer and any machine consumer see
+// the same rows: explicit > agent(pack,agent) > pack > global default > builtin.
+// Pure (config passed in) so it is testable without touching disk.
+export function harnessLayers({ packId = null, agentId = null, explicit = null, config = null } = {}) {
+  const cfg = config ?? { default: null, packs: {}, agents: {} };
+  const pick = (v) => (typeof v === "string" && v.trim() ? v.trim() : null);
+  return [
+    { layer: 1, label: "explicit --harness", value: pick(explicit), source: "facet chat --harness / tide dispatch --harness" },
+    { layer: 2, label: `agent-level (${agentId ?? "task"})`, value: packId != null && agentId != null ? pick(cfg.agents?.[packId]?.[agentId]) : null, source: "facet harness set --pack <id> --agent <id>" },
+    { layer: 3, label: `pack-level (${packId ?? "—"})`, value: packId != null ? pick(cfg.packs?.[packId]) : null, source: "facet harness set --pack <id>" },
+    { layer: 4, label: "global default", value: pick(cfg.default), source: "facet harness set-default" },
+    { layer: 5, label: "builtin default", value: BUILTIN_HARNESS, source: "built-in" },
+  ];
+}
+
+function harnessExplain(opts) {
+  const cfg = loadHarnessConfig();
+  const packId = opts.pack ?? null;
+  const agentId = opts.agent ?? null;
+  const layers = harnessLayers({ packId, agentId, explicit: opts.harness ?? null, config: cfg });
+  const eff = resolveHarness({ packId, agentId, explicit: opts.harness ?? null, config: cfg });
+  console.log(tmsg("harness resolution for current context:"));
+  for (const l of layers) {
+    const shown = l.value ? `${l.value} (source: ${l.source})` : "(none)";
+    console.log(`  ${l.layer}. ${l.label.padEnd(22)}: ${shown}`);
+  }
+  console.log(tmsgT("→ effective: {0}", [eff.name]));
+  console.log(tmsg("chat 的 --harness 只收 dsh|acp（dsh 内建 / acp 外部 ACP）；tide dispatch --harness 收具体名"));
+  console.log(tmsg("——想用 doubao 等具体名：facet harness set-default <名>，chat/dispatch 省略 --harness 即生效。"));
+}
+
 async function harnessRun(opts) {
   const sub = opts.subcommand || "list";
   const cfg = loadHarnessConfig();
@@ -6311,6 +6625,7 @@ async function harnessRun(opts) {
   // positionals: name for set/set-default
   const positional = opts.packRef ? [opts.packRef] : [];
 
+  if (sub === "explain") return harnessExplain(opts);
   if (sub === "list") {
     const eff = resolveHarness({ config: cfg });
     console.log(tmsgT("harness 配置（{0}）", [harnessConfigPath()]));
@@ -6318,6 +6633,7 @@ async function harnessRun(opts) {
     for (const [p, v] of Object.entries(cfg.packs ?? {})) console.log(`  pack ${p}   ${v}`);
     for (const [p, m] of Object.entries(cfg.agents ?? {})) for (const [a, v] of Object.entries(m ?? {})) console.log(`  agent ${p}/${a}   ${v}`);
     console.log(tmsgT("  生效（无 pack 上下文）  {0}（来源 {1}）", [eff.name, eff.origin]));
+    console.log(tmsg("看完整解析链：facet harness explain [--pack <id> [--agent <id>]]"));
     return;
   }
   if (sub === "set-default") {
@@ -6325,6 +6641,7 @@ async function harnessRun(opts) {
     cfg.default = name;
     saveHarnessConfig(cfg);
     console.log(tmsgT("全局默认 harness = {0}", [name]));
+    console.log(tmsg("即时生效：下一次 facet chat / facet run / tide dispatch 即用新默认，无需重装 pack。"));
     return;
   }
   if (sub === "set") {
@@ -6339,6 +6656,10 @@ async function harnessRun(opts) {
       cfg.packs[pack] = name;
       saveHarnessConfig(cfg);
       console.log(`harness pack ${pack} = ${name}`);
+      // Instant effect (tide-facet-harness-byok D4): harness resolution is
+      // read at run time, so the next chat/dispatch --pack uses it — no
+      // `facet install` re-run needed.
+      console.log(tmsg("即时生效：下一次 facet chat --pack / tide dispatch --pack 即用新 harness，无需重装 pack。"));
     } else {
       throw new Error(tmsg("set 需要 --pack <id>（pack 级）或 --pack <id> --agent <id>（agent 级）；全局默认用 set-default"));
     }
@@ -6356,7 +6677,7 @@ async function harnessRun(opts) {
     if (pack != null) { delete cfg.packs[pack]; saveHarnessConfig(cfg); console.log(tmsgT("已清除 harness pack {0}", [pack])); return; }
     throw new Error(tmsg("unset 需要 --default、--pack <id> 或 --pack <id> --agent <id>"));
   }
-  throw new Error(tmsgT("未知 harness 子命令「{0}」——用 set-default|set|unset|list", [sub]));
+  throw new Error(tmsgT("未知 harness 子命令「{0}」——用 set-default|set|unset|list|explain", [sub]));
 }
 
 // ── facet board (openspec: facet-local-board 2.x) ───────────────────────────

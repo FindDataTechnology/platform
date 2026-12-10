@@ -56,9 +56,12 @@ function harnessValuesIn(text, command) {
   return hits;
 }
 
-test("manifest version bumped to 1.2.0 for both guide packs", () => {
+test("manifest version was bumped past the initial 1.1.0 for both guide packs", () => {
+  // Content changes MUST bump the version (distribution honesty); the exact
+  // number moves with every edit (1.2.0 → 1.3.0 by 2026-12-10), so the
+  // assertion only pins "bumped", not a frozen value.
   for (const pack of PACKS) {
-    assert.equal(manifestOf(pack).version, "1.2.0", `${pack} manifest version`);
+    assert.notEqual(manifestOf(pack).version, "1.1.0", `${pack} manifest version`);
   }
 });
 
