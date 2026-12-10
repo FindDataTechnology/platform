@@ -17,6 +17,9 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
+// The CLI is i18n'd and these assertions quote the zh catalog; pin the
+// locale so an English CI runner reports the same strings.
+process.env.FACET_LANG = "zh-CN";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, "..");
@@ -25,7 +28,7 @@ const cli = await import(new URL("../facet/cli/facet.js", import.meta.url).href)
 
 function runCli(args) {
   return new Promise((resolve) => {
-    execFile(process.execPath, [CLI, ...args], { env: process.env, timeout: 30_000 }, (err, stdout, stderr) => {
+    execFile(process.execPath, [CLI, ...args], { env: { ...process.env, FACET_LANG: "zh-CN" }, timeout: 30_000 }, (err, stdout, stderr) => {
       resolve({ code: err?.code ?? 0, stdout: String(stdout ?? ""), stderr: String(stderr ?? "") });
     });
   });
@@ -38,14 +41,14 @@ const LEGACY_COMMAND_LINES = [
   "  facet install <packRef> [--target claude-code|cursor|zcode|codex|gemini-cli|qwen|opencode|qoder|pi|openclaw|hermes|trae|workbuddy]",
   "                          [--project <dir>] [--base <url>] [--registry <url>]",
   "                          [--write-mcp|--no-write-mcp] [--oauth [--oauth-client <id>]]",
-  "  facet update [packRef] [--target <t>] [--base <url>]   # 重取最新版快照（无订阅副作用）",
+  "  facet update [packRef] [--target <t>] [--base <url>] [--dry-run]   # 重取最新版快照，三向合并（base/ours/theirs）",
   "  facet uninstall <packRef> [--target <t>] [--force]   # 只撤台账登记过的字节（MCP 配置不动）",
   "  facet list [--base <url>] [--line <l>] [--limit <n>] [--json]     # 列目录（不知 id 时用）",
   "  facet search <关键词> [--base <url>] [--line <l>] [--limit <n>] [--json]",
   "  facet auth [packRef] [--target <t>] [--project <dir>] [--write-mcp]",
   "                          [--server <name>] [--status] [--refresh] [--no-open]",
   "  facet connect [--key wgk-…] [--registry <url>] [--clear] [--show] [--no-open]",
-  "  facet provider [--base-url <url> --api-key <key> [--model <name>]] [--show] [--clear]",
+  "  facet provider [--base-url <url> --api-key <key> [--model <name>] [--provider <type>]] [--show] [--clear]",
   "                          # 你自己的模型凭证（BYOK）：落 ~/.facet/provider.json（0600）",
   '  facet chat [--prompt "..." ] [--harness dsh|acp] [--pack <packRef> [--agent <id>]]',
   "                          [--base-url <url> --api-key <key> --model <name>]",
@@ -65,7 +68,7 @@ const LEGACY_COMMAND_LINES = [
   "  facet key status [--key sk-…] [--router <url>]",
   "  facet publish <manifest.json | packRef> [--from <自部署实例>] [--listing <挂牌.json>] [--dry-run]",
   "                          [--market <url>] [--pack-id <官方id>] [--new] [--no-open]",
-  '  facet init [--repo <dir>] [--goal "..."] [--out <dir>] [--factory tide|default]',
+  '  facet init [--repo <dir>] [--goal "..."] [--out <dir>] [--factory tide|default] [--force]',
   "                          # 扫目标仓的远端 main 出基线报告（零写盘、零草稿）",
   "  facet self-test [--target <t>]    # 凭据自检：三种状态各断言一次（离线，不碰真 ~/.facet）",
   "  facet help | --version",
@@ -159,7 +162,7 @@ test("facet help --json is the catalog, parseable, and free of prose", async () 
 test("facet help still prints the human usage and exits 0", async () => {
   const r = await runCli(["help"]);
   assert.equal(r.code, 0);
-  assert.ok(r.stdout.includes("Usage:"), "default (en) usage header");
+  assert.ok(r.stdout.includes("用法：") || r.stdout.includes("Usage:"), "usage header (zh-CN or en)");
   assert.ok(r.stdout.includes("  facet packs [--json]"));
 });
 
@@ -171,7 +174,7 @@ test("facet <cmd> --help prints one command only (and its flags + exit codes)", 
   assert.ok(!r.stdout.includes("facet publish <manifest.json"), "no other command's usage");
   assert.ok(!r.stdout.includes("  facet chat ["), "no other command's usage");
   assert.ok(r.stdout.includes("--write-mcp"), "flags are listed");
-  assert.ok(r.stdout.includes("Exit codes:"), "exit codes are listed");
+  assert.ok(r.stdout.includes("Exit codes:") || r.stdout.includes("退出码："), "exit codes are listed (en or zh)");
 });
 
 test("facet <cmd> --help --json is the same entry, structured", async () => {
@@ -193,7 +196,7 @@ test("facet help <cmd> is an alias of <cmd> --help", async () => {
 test("unknown command's --help is an error pointing at facet help", async () => {
   const r = await runCli(["nonsense", "--help"]);
   assert.notEqual(r.code, 0, "unknown help must not look like success");
-  assert.match(r.stderr, /Unknown command/);
+  assert.match(r.stderr, /Unknown command|未知命令/);
   assert.match(r.stderr, /facet help/);
   assert.equal(r.stdout.trim(), "", "nothing on stdout that a parser could mistake for help");
 });
