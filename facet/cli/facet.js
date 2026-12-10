@@ -16,8 +16,8 @@
 //   npx @finddatatechnology/facet connect [--key wgk-…] [--clear] [--show]
 
 import { existsSync, realpathSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { chmod, mkdir, readFile, rm, stat, statfs, writeFile } from "node:fs/promises";
-import { homedir } from "node:os";
+import { chmod, cp, mkdir, mkdtemp, readFile, rm, stat, statfs, writeFile } from "node:fs/promises";
+import { homedir, tmpdir } from "node:os";
 import crypto from "node:crypto";
 import http from "node:http";
 import { createRequire } from "node:module";
@@ -664,9 +664,9 @@ export const COMMANDS = [
   {
     name: "init",
     summary: "扫目标仓的远端 main 出基线报告（零写盘、零草稿）",
-    usage: "  facet init [--repo <dir>] [--goal \"...\"] [--out <dir>] [--factory tide|default]\n                          # 扫目标仓的远端 main 出基线报告（零写盘、零草稿）",
+    usage: "  facet init [--repo <dir>] [--goal \"...\"] [--out <dir>] [--factory tide|default] [--force]\n                          # 扫目标仓的远端 main 出基线报告（零写盘、零草稿）",
     usageLines: [
-      "  facet init [--repo <dir>] [--goal \"...\"] [--out <dir>] [--factory tide|default]",
+      "  facet init [--repo <dir>] [--goal \"...\"] [--out <dir>] [--factory tide|default] [--force]",
       "                          # 扫目标仓的远端 main 出基线报告（零写盘、零草稿）",
     ],
     flags: [
@@ -6580,7 +6580,7 @@ async function runRun(opts) {
 // ship after `openspec validate --strict`. The session needs the 构造师 pack
 // installed; asking for a factory while the pack is absent is a hard error,
 // never a silent downgrade to "scan only" (tasks 2.3).
-const INIT_USAGE = `用法：facet init [--repo <dir>] [--goal "..."] [--out <dir>] [--factory tide|default]`;
+const INIT_USAGE = `用法：facet init [--repo <dir>] [--goal "..."] [--out <dir>] [--factory tide|default] [--force]`;
 
 // A factory is a drafting crew shipped as a facet pack. Both grades compile
 // from the same 蓝图构造师 pack — the market id below is the one
@@ -6697,6 +6697,408 @@ function factoryMissingMessage(factoryId, pack) {
   ].join("\n");
 }
 
+// ── init 2.x/3.x: 会话起草 → 校验链 → 草稿落盘 ──────────────────────────────
+//
+// 1.x（scanRemoteTree + initRun 的扫描段）只回答「远端 main 上有什么」。
+// 2.x/3.x 回答「该立哪些 change、蓝图长什么样」，且只在两路校验都判绿之后写盘：
+//
+//   构造师会话（C1 createSession + turn）
+//     → 一个 JSON 信封 {blueprint, changes[]}（parseInitDrafts 逐条验形状）
+//     → change：临时 openspec 工程盖章 → `openspec validate <id> --strict --json`
+//     → 蓝图：既有链 server/blueprint-validate.js（parseFleetTemplate →
+//       validatePackManifest → 工具面）
+//     → foldInitVerdicts：pass 才放行；unknown（CLI 缺失/超时/非 JSON）与 fail 同权
+//     → writeInitDrafts：唯一写路径，两阶段，默认不覆盖
+//
+// 这条链上没有任何 market/approve/cast/publish 调用——CLI 只产草稿（spec
+// 「init 不越权落地」），落地仍走 fleet-blueprint-studio 六段。
+const INIT_WIP_CAP = 6;
+const INIT_CHANGE_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const INIT_SPEC_DELTA = /^specs\/[^/]+\/spec\.md$/;
+
+function todayStamp() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+/**
+ * The prompt IS the session's whole world: it is the only place the crew learns
+ * which commit counts (the remote one), what already exists (so it cannot
+ * re-draft an archived change) and where the WIP cap is. Everything the session
+ * is allowed to believe is named here — nothing is left to a system persona the
+ * caller cannot audit.
+ */
+export function buildInitDraftPrompt({ goal, baseline = {}, scan = {}, factory = "default" } = {}) {
+  const pack = FACTORY_PACKS[factory] ?? FACTORY_PACKS.default;
+  const roots = Array.isArray(scan?.roots) ? scan.roots : [];
+  const uniq = (key) => [...new Set(roots.flatMap((r) => (Array.isArray(r?.[key]) ? r[key] : [])))].sort();
+  // A mature repo archives 1000+ changes; naming every one turns the prompt
+  // into a transcript. The list is a hint, not the gate — `initNameCollisions`
+  // refuses a duplicate by name after the session answers, so truncation costs
+  // a retry at worst, while an unbounded list costs the whole context window.
+  const list = (xs, cap = 120) => {
+    if (xs.length === 0) return "（无）";
+    if (xs.length <= cap) return xs.join("、");
+    return `${xs.slice(0, cap).join("、")} …（共 ${xs.length} 个，其余未列出；重名由机器闸兜底）`;
+  };
+  const envelope = [
+    "{",
+    '  "blueprint": { "boundary": { "name": "…", "oneLine": "…", "outOfScope": "…" }, "dataSources": [], "board": [], "acceptance": [] },',
+    '  "changes": [',
+    '    { "name": "add-…", "files": { "proposal.md": "…", "tasks.md": "…", "specs/<capability>/spec.md": "…" } }',
+    "  ]",
+    "}",
+  ].join("\n");
+  const lines = [
+    `你是蓝图构造师（${pack.name}）。目标仓的远端 main 是唯一真相，按下面的事实立草稿。`,
+    "",
+    "## 目标",
+    String(goal ?? "").trim() || "（未给目标——不要起草）",
+    "",
+    "## 基线（远端 main，不是本地工作树）",
+    `- 基线 ${baseline?.ref ?? INIT_REF} @ ${baseline?.sha ?? "（未知）"}${baseline?.committedAt ? `（${baseline.committedAt}）` : ""}`,
+    `- 基线跟踪文件 ${Number(scan?.fileCount ?? 0)} 个`,
+    `- openspec 根：${roots.length ? roots.map((r) => r.root).join("、") : "（无）"}`,
+    `- 已有 changes：${list(uniq("changes"), 60)}`,
+    `- 已归档：${list(uniq("archived"), 120)}`,
+    `- 已有 specs：${list(uniq("specs"), 60)}`,
+    "",
+    "## 纪律",
+    "- 远端 main 为真相：只按上面的基线立缺口；本地工作树可能落后，不得拿来判定。",
+    `- WIP 闸：一次最多 ${INIT_WIP_CAP} 个 change——宁可少而可实施，不要多而空泛。`,
+    "- 反重复：已有 changes 与已归档里的方向不得重立；同类缺口换一个真正不同的切口。",
+    "- 每个 change 必须带可执行 Scenario（WHEN/THEN），并交 proposal.md、tasks.md、specs/<capability>/spec.md 三件。",
+    "- 蓝图用既有 v2 方言：boundary / dataSources / board / acceptance 四段，字段名不得自造。",
+    "- 只产草稿：不批准、不铸造、不发布、不实例化——落地走 fleet-blueprint-studio 的六段产线。",
+    "- 产物会被 openspec validate --strict 与既有蓝图校验链逐条判；未过不交付，所以不留「待补」。",
+    pack.discipline ? `- 本档纪律：${pack.discipline}。` : null,
+    "",
+    "## 产物（只回一个 JSON 信封，前后不要别的文本）",
+    "```json",
+    envelope,
+    "```",
+    '- 顶层键固定为 "blueprint" 与 "changes"；files 的键是 change 目录内的相对 posix 路径。',
+    "- 每个 change 至少三件：proposal.md、tasks.md、specs/<capability>/spec.md（capability 用 kebab-case）。",
+    "- change 名用 kebab-case（如 add-facet-init），不得与已有 changes / 已归档重名。",
+  ].filter((line) => line !== null);
+  return lines.join("\n");
+}
+
+/**
+ * Pull ONE JSON object out of a model answer. Fenced, bare and prose-wrapped
+ * envelopes all occur in practice; the balanced scan (string-aware, escape-aware)
+ * is what keeps braces inside prose from ending the object early.
+ */
+function extractInitEnvelope(text) {
+  const raw = String(text ?? "");
+  if (!raw.trim()) throw new Error("起草会话没有返回文本（空回合）——未判定即不交付");
+  const fenced = /```(?:json|JSON)?\s*\n([\s\S]*?)```/.exec(raw);
+  const body = fenced ? fenced[1] : raw;
+  const start = body.indexOf("{");
+  if (start < 0) throw new Error("会话的回答里没有 JSON 对象（找不到「{」）——信封必须是 {…}");
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  let end = -1;
+  for (let i = start; i < body.length; i += 1) {
+    const ch = body[i];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') inString = true;
+    else if (ch === "{") depth += 1;
+    else if (ch === "}") {
+      depth -= 1;
+      if (depth === 0) {
+        end = i;
+        break;
+      }
+    }
+  }
+  if (end < 0) throw new Error("信封的括号不配对——JSON 对象没有闭合（回答可能被截断）");
+  return body.slice(start, end + 1);
+}
+
+/**
+ * A model-authored path may only land INSIDE the change directory: relative,
+ * posix, no `.`/`..` segment, no absolute path (posix or Windows), no backslash.
+ * The check runs before any bytes are written, so a `../evil.md` is refused by
+ * name rather than sanitised into something the model did not ask for.
+ */
+function isWritableDraftPath(rel) {
+  if (!rel || typeof rel !== "string") return false;
+  if (rel.startsWith("/") || /^[A-Za-z]:/.test(rel)) return false;
+  if (rel.includes("\\")) return false;
+  return !rel.split("/").some((seg) => seg === "" || seg === "." || seg === "..");
+}
+
+/**
+ * The envelope → drafts contract. Every refusal names the offender: a batch is
+ * judged file by file, and a session that answers with junk gets a message a
+ * human can act on, never a half-written pool.
+ */
+export function parseInitDrafts(text) {
+  const json = extractInitEnvelope(text);
+  let doc;
+  try {
+    doc = JSON.parse(json);
+  } catch (e) {
+    throw new Error(`信封不是合法 JSON：${firstLine(e.message)}`);
+  }
+  if (!doc || typeof doc !== "object" || Array.isArray(doc)) throw new Error("信封必须是 JSON 对象 {…}");
+  if (!("blueprint" in doc)) throw new Error("信封缺 blueprint——蓝图草稿是必交件");
+  if (!doc.blueprint || typeof doc.blueprint !== "object" || Array.isArray(doc.blueprint)) {
+    throw new Error("信封的 blueprint 不是对象");
+  }
+  if (!("changes" in doc)) throw new Error("信封缺 changes——一次起草至少 1 个 change 草案");
+  if (!Array.isArray(doc.changes)) throw new Error("信封的 changes 不是数组");
+  if (doc.changes.length === 0) throw new Error("空批次：changes 是空数组——一次起草至少 1 个 change");
+
+  const seen = new Set();
+  const changes = doc.changes.map((change, index) => {
+    const where = `changes[${index}]`;
+    if (!change || typeof change !== "object" || Array.isArray(change)) throw new Error(`${where} 不是对象`);
+    const name = String(change?.name ?? "");
+    if (!INIT_CHANGE_ID.test(name)) {
+      throw new Error(`${where}.name「${name}」不是 kebab-case（小写字母/数字/连字符，如 add-alpha）`);
+    }
+    if (seen.has(name)) throw new Error(`重名：${name}——同一批里两个 change 同名，草稿池只有一个位置`);
+    seen.add(name);
+    const rawFiles = change?.files;
+    if (!rawFiles || typeof rawFiles !== "object" || Array.isArray(rawFiles) || Object.keys(rawFiles).length === 0) {
+      throw new Error(`${name}.files 为空——每个 change 至少 proposal.md + tasks.md + specs/<capability>/spec.md`);
+    }
+    const files = [];
+    for (const [rel, content] of Object.entries(rawFiles)) {
+      const filePath = String(rel ?? "");
+      if (!isWritableDraftPath(filePath)) {
+        throw new Error(`${name}.files 不可写：${filePath}——只接受 change 目录内的相对 posix 路径（无 ..、无绝对路径、无反斜杠）`);
+      }
+      if (typeof content !== "string") throw new Error(`${name}.files["${filePath}"] 不是字符串（内容为空）`);
+      if (!content.trim()) throw new Error(`${name}.files["${filePath}"] 内容为空——草稿是给人看的文字，不接受空文件`);
+      // Verbatim, except that every text file ends with a newline: the bytes
+      // judged by openspec are the bytes that land on disk.
+      files.push({ path: filePath, content: content.endsWith("\n") ? content : `${content}\n` });
+    }
+    const paths = new Set(files.map((f) => f.path));
+    if (!paths.has("proposal.md")) throw new Error(`${name} 缺 proposal.md`);
+    if (!paths.has("tasks.md")) throw new Error(`${name} 缺 tasks.md——没有任务的 change 不可实施`);
+    if (!files.some((f) => INIT_SPEC_DELTA.test(f.path))) {
+      throw new Error(`${name} 缺 specs/<capability>/spec.md——没有 spec delta 的 change 过不了 --strict`);
+    }
+    files.sort((a, b) => a.path.localeCompare(b.path));
+    return { name, files };
+  });
+  return { blueprint: doc.blueprint, changes };
+}
+
+/** Names that already exist at the remote baseline (live AND archived). */
+export function initNameCollisions(changes, scan) {
+  const taken = new Set();
+  for (const root of scan?.roots ?? []) {
+    for (const name of [...(root?.changes ?? []), ...(root?.archived ?? [])]) taken.add(String(name));
+  }
+  return (changes ?? []).map((c) => String(c?.name ?? "")).filter((name) => taken.has(name));
+}
+
+/**
+ * Two verdict streams, one delivery decision. `unknown` is not green: a draft
+ * nobody judged must not ship, or the gate would be satisfied by an absent CLI.
+ */
+export function foldInitVerdicts({ changeVerdicts = [], blueprintErrors = [] } = {}) {
+  const blockers = [];
+  for (const verdict of changeVerdicts ?? []) {
+    if (verdict?.status === "pass") continue;
+    if (verdict?.status === "fail") {
+      blockers.push(`change ${verdict.name}：openspec --strict 未过——${verdict.reason ?? "（无原因）"}`);
+    } else {
+      blockers.push(`change ${verdict?.name}：openspec --strict 未判定（${verdict?.reason ?? "无输出"}）——未判定不算绿`);
+    }
+  }
+  for (const finding of blueprintErrors ?? []) {
+    blockers.push(`蓝图 ${finding?.entry ?? "?"}: ${finding?.error ?? "（无原因）"}`);
+  }
+  return { ok: blockers.length === 0, blockers };
+}
+
+/**
+ * The bytes of a draft pool: `blueprint.json` plus one openspec-layout change
+ * directory per draft. Pure — the writer below is the only thing that touches
+ * the filesystem, so "what would land" can be asserted without landing it.
+ */
+export function initDraftFiles({ blueprint, changes, created = todayStamp() } = {}) {
+  const stamp = String(created ?? "").trim() || todayStamp();
+  const files = [{ path: "blueprint.json", content: `${JSON.stringify(blueprint ?? {}, null, 2)}\n` }];
+  for (const change of changes ?? []) {
+    const dir = `changes/${change.name}`;
+    files.push({ path: `${dir}/.openspec.yaml`, content: `schema: spec-driven\ncreated: ${stamp}\n` });
+    const authored = [...(change.files ?? [])].sort((a, b) => a.path.localeCompare(b.path));
+    for (const file of authored) files.push({ path: `${dir}/${file.path}`, content: file.content });
+  }
+  return files;
+}
+
+/**
+ * The ONLY write path of `init`. Two phases on purpose: the whole target set is
+ * checked before the first byte, because a half-written pool is worse than none
+ * (it looks like a complete proposal). An existing draft is someone's edit until
+ * `--force` says otherwise.
+ */
+export async function writeInitDrafts({ out, blueprint, changes, created = todayStamp(), force = false } = {}) {
+  if (!out) throw new Error("writeInitDrafts 需要 --out（草稿池目录）");
+  const files = initDraftFiles({ blueprint, changes, created });
+  const target = path.resolve(String(out));
+  const clashes = files.map((f) => path.join(target, f.path)).filter((abs) => existsSync(abs));
+  if (clashes.length > 0 && !force) {
+    const named = clashes.slice(0, 3).map((abs) => path.relative(target, abs)).join("、");
+    throw new Error(
+      `草稿已存在（${clashes.length} 个文件：${named}${clashes.length > 3 ? " …" : ""}）——默认不覆盖，确认用 --force`,
+    );
+  }
+  for (const file of files) {
+    const abs = path.join(target, file.path);
+    await mkdir(path.dirname(abs), { recursive: true });
+    await writeFile(abs, file.content);
+  }
+  return files.map((f) => f.path);
+}
+
+/**
+ * A throwaway openspec project carrying the target repo's own `config.yaml` and
+ * `specs/` — without them a MODIFIED delta would be judged against nothing, and
+ * `--strict` would fail for a reason that has nothing to do with the draft.
+ * Removed by the caller in a finally, so a red verdict leaves no residue.
+ */
+async function stageInitDrafts({ repoRoot, rootRel = "openspec", changes, created }) {
+  const stage = await mkdtemp(path.join(tmpdir(), "facet-init-drafts-"));
+  try {
+    const openspecDir = path.join(stage, "openspec");
+    await mkdir(path.join(openspecDir, "changes"), { recursive: true });
+    const source = path.join(repoRoot, rootRel);
+    for (const name of ["config.yaml", "project.yaml"]) {
+      const from = path.join(source, name);
+      if (existsSync(from)) await cp(from, path.join(openspecDir, name));
+    }
+    const specsFrom = path.join(source, "specs");
+    if (existsSync(specsFrom)) await cp(specsFrom, path.join(openspecDir, "specs"), { recursive: true });
+    for (const change of changes ?? []) {
+      const dir = path.join(openspecDir, "changes", change.name);
+      await mkdir(dir, { recursive: true });
+      await writeFile(path.join(dir, ".openspec.yaml"), `schema: spec-driven\ncreated: ${created}\n`);
+      for (const file of change.files) {
+        const abs = path.join(dir, file.path);
+        await mkdir(path.dirname(abs), { recursive: true });
+        await writeFile(abs, file.content);
+      }
+    }
+    return { stage, openspecDir };
+  } catch (e) {
+    // A stage that failed to materialise must not survive: the caller only
+    // cleans up stages it received, and a leftover tmp project is a false
+    // record of a run that never happened.
+    await rm(stage, { recursive: true, force: true }).catch(() => {});
+    throw e;
+  }
+}
+
+/**
+ * `openspec validate <id> --strict --json --no-interactive` in the staged
+ * project, judged by the gate's own parser (`openspecVerdict`: only a parsed
+ * item's `valid` counts — an exit code proves nothing). An absent CLI is
+ * `unknown`, never a pass.
+ */
+async function openspecValidateDefault({ root, changeId }) {
+  const { execFile } = await import("node:child_process");
+  const { promisify } = await import("node:util");
+  let verdictOf = null;
+  try {
+    const probes = await import(new URL("../../server/tide-gate-probes.js", import.meta.url).href);
+    verdictOf = typeof probes.openspecVerdict === "function" ? probes.openspecVerdict : null;
+  } catch {
+    verdictOf = null;
+  }
+  let stdout = "";
+  try {
+    const run = await promisify(execFile)("openspec", ["validate", String(changeId), "--strict", "--json", "--no-interactive"], {
+      cwd: root,
+      timeout: 180_000,
+      maxBuffer: 8 * 1024 * 1024,
+      encoding: "utf8",
+    });
+    stdout = run?.stdout ?? "";
+  } catch (err) {
+    if (err?.code === "ENOENT") {
+      return { status: "unknown", reason: "openspec CLI 不在 PATH（npm i -g @fission-ai/openspec 后重试）" };
+    }
+    if (err?.killed === true || err?.signal) return { status: "unknown", reason: "openspec validate 超时" };
+    stdout = err?.stdout ?? "";
+    if (!String(stdout).trim()) {
+      return { status: "unknown", reason: `openspec validate 未能运行：${firstLine(err?.message)}` };
+    }
+  }
+  if (!verdictOf) {
+    return { status: "unknown", reason: "openspec 判决器不可用（server/tide-gate-probes.js 不在当前树/包内）" };
+  }
+  return verdictOf(stdout, String(changeId));
+}
+
+/**
+ * The existing blueprint chain, loaded lazily. A package that ships without the
+ * server tree fails HERE and the run refuses to deliver ("未判定即不交付") —
+ * exactly the honest degradation documented in tasks 5.4. Putting the import
+ * inside the function keeps esbuild from dragging better-sqlite3 into the
+ * bundle through llm-providers → db.
+ */
+async function validateBlueprintDefault(blueprint) {
+  let validateBlueprint = null;
+  try {
+    const mod = await import(new URL("../../server/blueprint-validate.js", import.meta.url).href);
+    validateBlueprint = typeof mod.validateBlueprint === "function" ? mod.validateBlueprint : null;
+  } catch (e) {
+    return { ok: false, errors: [{ entry: "chain", error: `既有蓝图校验链不可用：${firstLine(e?.message)}` }] };
+  }
+  if (!validateBlueprint) return { ok: false, errors: [{ entry: "chain", error: "既有蓝图校验链不可用：server/blueprint-validate.js 无 validateBlueprint" }] };
+  const result = validateBlueprint(blueprint ?? {}, {});
+  return { ok: Boolean(result?.ok), errors: Array.isArray(result?.errors) ? result.errors : [] };
+}
+
+/**
+ * 2.1: the drafting crew. Same C1 session layer as `facet run` — the 构造师 pack
+ * supplies persona + skills, dsh is the built-in harness, and the workspace is a
+ * private directory under ~/.facet so the session cannot read or write the
+ * target repo (D2 by layout, not by good behaviour).
+ */
+async function draftWithFactory({ prompt, packId }) {
+  const work = path.join(homedir(), ".facet", "init-workspace");
+  await mkdir(work, { recursive: true });
+  const resolved = await resolveProvider({ flags: {} });
+  if (!resolved) throw new Error(providerMissingMessage());
+  const prelude = chatDshRuntime();
+  const dshHome = path.join(work, "dsh");
+  await mkdir(dshHome, { recursive: true });
+  // The factory gate already proved the pack is INSTALLED, so resolve it from
+  // that install row (manifest snapshot, offline) instead of asking the market
+  // for a second opinion — a market fetch here would make drafting fail on a
+  // plane with no registry endpoint and drift the pack version mid-run.
+  const pack = await resolvePackForCmd(packId);
+  const capability = await preparePackTurn({ packRef: packId, pack, agentId: null, work, base: null, flag: "--agent" });
+  const { session } = await openLocalSession({
+    prelude,
+    resolved,
+    dshHome,
+    work,
+    extraEnv: { DSH_SYSTEM_PROMPT: capability.systemPrompt },
+  });
+  try {
+    const result = await session.turn(prompt);
+    return { text: result.text, stopReason: result.stopReason };
+  } finally {
+    await session.stop().catch(() => {});
+  }
+}
+
 export async function initRun(opts, deps = {}) {
   const log = deps.log ?? ((line = "") => console.log(line));
   if (opts.packRef) throw new Error(tmsgT("init 不接受位置参数「{0}」——{1}", [opts.packRef, INIT_USAGE]));
@@ -6768,13 +7170,90 @@ export async function initRun(opts, deps = {}) {
     scan,
     factory: factory ? { id: factory, pack: packState.pack, installed: packState.installed } : null,
     drafted: [],
-    notes: [
-      "1.x：只扫仓出基线报告——零写盘、零草稿",
-      factory
-        ? "2.x 会话起草（蓝图草稿 + change 草案）未接入本 change 的 1.x；本次零草稿产出"
-        : "2.x 起草需 --factory <tide|default> 且构造师 pack 已装",
-    ],
+    drafts: null,
+    notes: [],
   };
+
+  // ── 2.x/3.x: a session only starts when the three inputs a draft needs exist ─
+  // Without --goal there is nothing to aim at; without --out the products have
+  // nowhere to land. Either way it stays a SCAN, and the report says which flag
+  // it is waiting for — never a session that invents its own assignment.
+  const missing = [];
+  if (!goal) missing.push("--goal");
+  if (!outDir) missing.push("--out");
+  const drafting = Boolean(factory) && missing.length === 0;
+  const say = opts.json ? () => {} : log;
+  report.notes = drafting
+    ? ["2.x/3.x：会话起草 → change 过 openspec --strict 且蓝图过既有链，双绿才写盘"]
+    : factory
+      ? [`2.x 起草未接入本次运行（缺 ${missing.join("、")}）——只出基线报告，零草稿`]
+      : ["未给 --factory：只扫仓出基线报告（起草需 --factory tide|default + --goal + --out）"];
+
+  if (drafting) {
+    const prompt = buildInitDraftPrompt({ goal, baseline: report.baseline, scan, factory });
+    const answer = await (deps.draft ?? draftWithFactory)({
+      prompt,
+      repo: root,
+      factoryId: factory,
+      packId: packState.pack.packId,
+    });
+    const text = String(answer?.text ?? "");
+    if (!text.trim()) throw new Error("起草会话没有返回文本（空回合）——未判定即不交付");
+    const parsed = parseInitDrafts(text);
+    // The WIP cap is a machine gate: a crew that answers 7 changes has not
+    // triaged, and validating seven drafts to throw them all away is waste.
+    if (parsed.changes.length > INIT_WIP_CAP) {
+      throw new Error(
+        `超过 WIP 闸 ${INIT_WIP_CAP}：会话回了 ${parsed.changes.length} 个 change——一次最多 ${INIT_WIP_CAP} 个，先落地这批再起下一批`,
+      );
+    }
+    const collisions = initNameCollisions(parsed.changes, scan);
+    if (collisions.length > 0) {
+      throw new Error(`重名：${collisions.join("、")}——这些 change 在远端 main 基线里已存在（含 archive），换方向或改名`);
+    }
+    say(`  起草      ${parsed.changes.length} 个 change + 1 份蓝图（工厂 ${factory} → ${packState.pack.name}）`);
+
+    const blueprintCheck = await (deps.validateBlueprint ?? validateBlueprintDefault)(parsed.blueprint);
+    const created = todayStamp();
+    const rootRel = scan.roots[0]?.root ?? "openspec";
+    const validateOne = deps.openspecValidate ?? openspecValidateDefault;
+    const changeVerdicts = [];
+    const staged = await stageInitDrafts({ repoRoot: root, rootRel, changes: parsed.changes, created });
+    try {
+      for (const change of parsed.changes) {
+        changeVerdicts.push({ name: change.name, ...(await validateOne({ root: staged.stage, changeId: change.name })) });
+      }
+    } finally {
+      await rm(staged.stage, { recursive: true, force: true });
+    }
+
+    const verdict = foldInitVerdicts({
+      changeVerdicts,
+      blueprintErrors: blueprintCheck?.ok ? [] : (blueprintCheck?.errors ?? [{ entry: "chain", error: "蓝图校验链未返回判决" }]),
+    });
+    if (!verdict.ok) {
+      throw new Error(
+        [`草稿未过校验链（${verdict.blockers.length} 项）——整批不落盘：`, ...verdict.blockers.map((b) => `  · ${b}`)].join("\n"),
+      );
+    }
+    report.drafted = await writeInitDrafts({
+      out: outDir,
+      blueprint: parsed.blueprint,
+      changes: parsed.changes,
+      created,
+      force: opts.force === true,
+    });
+    report.drafts = {
+      blueprint: { ok: true, assertions: Array.isArray(parsed.blueprint?.acceptance) ? parsed.blueprint.acceptance.length : 0 },
+      changes: parsed.changes.map((c) => ({ name: c.name, valid: true, strict: true })),
+      // 3.2: this command never approves, casts, publishes or instantiates.
+      landed: false,
+    };
+    report.notes.push(
+      `只写草稿：${outDir}（blueprint.json + changes/<id>/…）；批准/铸造/上架/试跑走 fleet-blueprint-studio 六段，本命令不越权落地`,
+    );
+  }
+
   if (opts.json) {
     log(JSON.stringify(report, null, 2));
     return report;
@@ -6786,7 +7265,7 @@ export async function initRun(opts, deps = {}) {
   log(`  基线      ${report.baseline.ref} @ ${sha.slice(0, 10)}${subject.trim() ? `（${committedAt.trim().slice(0, 10)} · ${subject.trim()}）` : ""}`);
   log(`  文件      ${scan.fileCount}（该基线的跟踪文件；本地未提交/未推送的改动不计入）`);
   log(`  目标      ${goal ? `「${goal}」` : "（未给——2.x 起草时必填）"}`);
-  log(`  输出      ${outDir ? `${outDir}（草稿将写这里；本命令不写盘）` : "（未给——2.x 起草前需 --out）"}`);
+  log(`  输出      ${outDir ? `${outDir}${drafting ? "（草稿已写这里）" : "（草稿将写这里；本次不写盘）"}` : "（未给——2.x 起草前需 --out）"}`);
   if (scan.roots.length === 0) {
     log("  openspec  （基线里没有 openspec 根）");
   } else {
@@ -6796,13 +7275,21 @@ export async function initRun(opts, deps = {}) {
     }
   }
   if (factory) {
-    log(`  工厂      ${factory} → ${packState.pack.name}（${packState.pack.packId}）已装 ✓；2.x 会话起草尚未接入`);
+    log(`  工厂      ${factory} → ${packState.pack.name}（${packState.pack.packId}）已装 ✓${drafting ? "" : "；本次只扫不草"}`);
   } else {
     log("  工厂      （未给——1.x 只扫不草；2.x 起草用 --factory tide|default）");
   }
   log("");
-  log("本次零草稿产出。起草（蓝图草稿 + change 草案）属 2.x：需 C1 内核会话层起构造师/提案岗会话，");
-  log("产物过 openspec validate --strict 才交付；本命令不批准/铸造/上架/实例化（落地走 fleet-blueprint-studio 六段）。");
+  if (report.drafts) {
+    log(`草稿 ${report.drafted.length} 个文件 → ${outDir}`);
+    for (const draftFile of report.drafted) log(`  · ${draftFile}`);
+    log("");
+    log("只写草稿：本命令不批准/铸造/上架/实例化（落地走 fleet-blueprint-studio 六段）。");
+  } else {
+    log(`本次零草稿产出。${report.notes[0]}`);
+    log("起草（蓝图草稿 + change 草案）需 C1 内核会话层起构造师/提案岗会话；");
+    log("产物过 openspec validate --strict 与既有蓝图校验链才交付；本命令不批准/铸造/上架/实例化（落地走 fleet-blueprint-studio 六段）。");
+  }
   return report;
 }
 
