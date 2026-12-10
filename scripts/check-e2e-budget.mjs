@@ -167,6 +167,13 @@ const KNOWN_FLAKY = new Set([
   // every unit shard passed on the same commit — shared-runtime timing, not a
   // code path. Remove once it runs clean across several rounds.
   "thinking-level.spec.js", // v12 shared-runtime strip re-render; see note above
+  // 2026-12-11 round 1b6f2802 shard 2: all 6 tests retried attempt #1 (the
+  // shared prepareRole's roster lazy-restart exceeded its 150s poll on a
+  // starved runner) and the JOB still passed — a retry-cleared flake, the
+  // same shape as session-ownership/thinking-level. The budget raise
+  // (poll 150→200s, 240s test) makes attempt 1 more likely to hold; remove
+  // this entry once it runs first-attempt-clean across several rounds.
+  "focus-overlay.spec.js",
 ]);
 
 // 2026-12-07: fleets, plugins-supply, team-directory, pack-usage and
