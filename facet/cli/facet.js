@@ -2209,8 +2209,12 @@ export function buildCustomProviderPatch({ providerType, baseUrl, model }) {
     `            displayName: facet 自定义端点（${providerType}）`,
     `            api: ${spec.api}`,
     `            baseURL: ${endpoint}`,
-    "            compat:",
-    "              supportsDeveloperRole: false",
+    // supportsDeveloperRole only exists on the openai-* wire protocols;
+    // declaring it on an anthropic-messages route is a hard boot error in
+    // dsh-llm-pi-ai ("no model on the route speaks a protocol that takes it").
+    ...(spec.api === "openai-completions"
+      ? ["            compat:", "              supportsDeveloperRole: false"]
+      : []),
     "            models:",
     `              - id: ${model}`,
     `                name: ${model}`,
@@ -6189,6 +6193,7 @@ function chatDshRuntime() {
 // local branch of `run`, so the two cannot disagree about transport or state.
 async function openLocalSession({ prelude, resolved, dshHome, work, extraEnv = {}, sessionId = null }) {
   const materialized = materializeDshProfile({ home: dshHome, name: CHAT_DSH_PROFILE, modulesDir: prelude.modulesDir });
+  const profile = materialized.profile;
   // Custom endpoint (facet-dsh-custom-provider): register it as its own dsh
   // route via an llm-pi-ai overlay — the minimal profile ignores
   // $DEEPSEEK_BASE_URL outside the product CLI, so env passthrough cannot
