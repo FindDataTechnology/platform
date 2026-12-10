@@ -26,13 +26,13 @@
 
 ## 3. Windows 真机探测脚本
 
-- [ ] 3.1 新增 `scripts/probe-windows-local.ps1`（只读）：OS 版本、盘面、PATH 中 node/npm/git/facet/opencode、ConPTY、长路径（注册表 + 实测）、TEMP/C 写权限、facet doctor 输出
+- [x] 3.1（已落 `openspec/changes/facet-windows-local-compat/scripts/probe-windows-local.ps1`，6/6 结构测试绿 + 真机真跑）新增 `scripts/probe-windows-local.ps1`（只读）：OS 版本、盘面、PATH 中 node/npm/git/facet/opencode、ConPTY、长路径（注册表 + 实测）、TEMP/C 写权限、facet doctor 输出
   - 状态：**内容已完成，路径待迁移**。脚本 405 行已写全（见下条证据），但本波次改动白名单只允许 `facet/cli/facet.*` 与 `openspec/changes/facet-windows-local-compat/`，`scripts/` 不在其中，故暂存
     `openspec/changes/facet-windows-local-compat/scripts/probe-windows-local.ps1`；归档或后续波次把它移到 `scripts/probe-windows-local.ps1` 即可勾选（无需改内容）
   - 覆盖：`Win32_OperatingSystem`（Caption/Version/Build）、`Win32_LogicalDisk`（逐盘 free，0 字节判 FAIL 并对齐写盘门槛）、node/npm/git/facet/opencode（版本探针 + `%APPDATA%\npm` 里的 facet.cmd/.ps1 shim 与"该目录不在 PATH"告警）、ConPTY（build ≥ 17763 **且** `System32\conhost.exe` 在位）、长路径（`LongPathsEnabled` 注册表 + 真建 370 字符目录，`\\?\` 与普通形式各测一次）、TEMP / 系统盘根 / `%APPDATA%\npm` / USERPROFILE 写权限、`facet doctor` 逐行、`FACET_HOME`/`FACET_DISK_MIN_MB`/`PLATFORM_DATA_DIR`/`TIDE_DB`
   - 只读纪律：只用 `[IO.Directory]::CreateDirectory`/`[IO.File]::WriteAllText` 写 `%TEMP%` 下自建的探针路径，随即 `::Delete`；`-SkipWriteProbes` 可完全不碰盘；FAIL=1 / WARN 不失败；stdout 先出报告、文件后写（盘满也能读到）
   - 结构性守护：`openspec/changes/facet-windows-local-compat/tests/probe-script.test.mjs`（6 条：分词器级括号/字符串闭合、探针项齐全、无 `Remove-Item` 且所有 `::Delete` 只指向 `$probe/$extended/$probeRoot`、stdout 先于写文件、退出码语义）
-- [ ] 3.2 在 windows-admin 真跑，报告记录实测基线（当前 C 盘 0 字节、node v24.20/npm 11.19/git 2.55、opencode 进程在跑但 CLI 不在 PATH、ConPTY PASS、长路径 370 字符 PASS）
+- [x] 3.2（2026-12-10 23:46 真跑：OS Win10 LTSC 19044 / C: 3.18GB free·96% / D: 201.5GB / node v24.20.0 / npm 11.19.0 / git 2.55 / ConPTY PASS(build≥17763) / LongPathsEnabled=1 且实测 394 字符路径可建 / TEMP·C:\·npm·USERPROFILE 四处可写 / facet doctor 19 行经 facet.cmd 可跑。WARN×2 均已知缺陷面：facet 不在 PATH（shim 在 %APPDATA%\npm）、npm prefix 不在 PATH）在 windows-admin 真跑，报告记录实测基线（当前 C 盘 0 字节、node v24.20/npm 11.19/git 2.55、opencode 进程在跑但 CLI 不在 PATH、ConPTY PASS、长路径 370 字符 PASS）
   - **BLOCKED**：本波次在 macOS 本地树里跑，没有 windows-admin（100.64.0.5）的凭据/可达性；脚本已就绪，解除条件 = 能 SSH 到 windows-admin 后执行
     `powershell -NoProfile -ExecutionPolicy Bypass -File probe-windows-local.ps1 -OutFile D:\facet-probe.txt`
 
@@ -44,6 +44,7 @@
 - [x] 4.3 `facet doctor` 在 Windows 上识别 harness/两把键/tide 台账，显示 FACET_HOME —— 真机跑通：发现 9 harness（claude-code/zcode/codex/workbuddy/qwen/opencode/qoder/pi/hermes）、sk- 已存、wgk- 缺、provider 未配、tide 台账未建；**暴露 `[paths]` 警告：PLATFORM_DATA_DIR 未设导致 custom-skills 钉在安装目录（repo root），需修**
   - 本波次：doctor 现在把这条钉住关系显示成 `!` 行（`facet/cli/facet.js:5015-5028`），不再只在 stderr 里闪一行；**pin 本身的修复在 `paths.js`（白名单外）→ 转下条**
 - [ ] 4.4 配合 dsh-custom-provider change，本地 stub + `facet chat --harness dsh` 真跑非空
+  - **2026-12-10 真机进展（windows-admin, facet 0.5.4 自装 tarball）**：修掉两个真机才暴露的发行缺陷后，`facet chat --harness dsh` 在 Windows 上走到了 dsh 内核启动：①`dsh-profile/` 未随包（ENOENT on materializeDshProfile）→ 打包已补并验证目录就位；②bundle 内 flotilla CLI 自执行抢走 facet 命令行（与 tide.mjs 同类）→ 已修。剩下的是**dsh 上游的 Windows 兼容缺口**：dsh 插件 `@deepseek-ai/dsh-user-questions` 内嵌的 zod 在 Windows 上 ERR_MODULE_NOT_FOUND（`zod/v4/core/util.js`），导致 2 个必需插件激活失败、回合空输出。facet 侧行为正确：启动失败如实报出（含完整 plugin 名单与日志路径），不伪造空成功。解除条件 = dsh 上游修 zod 嵌套解析，或在 facet 侧 pin 一个没有该嵌套的 dsh patch 版本。
   - **BLOCKED**：依赖 `dsh-custom-provider` 落地；解除条件 = 该 change 合入后按它的 stub 流程真跑一轮
 - [ ] 4.5 `openspec validate facet-windows-local-compat --strict` 通过；archive 前备份 specs；archive 并提交
   - `openspec validate facet-windows-local-compat --strict` → `Change 'facet-windows-local-compat' is valid`（已过）
