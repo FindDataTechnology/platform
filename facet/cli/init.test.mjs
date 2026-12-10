@@ -30,6 +30,10 @@ import { pathToFileURL } from "node:url";
 
 const CLI = path.join(import.meta.dirname, "facet.js");
 const { parseArgs, initRun, scanRemoteTree, FACTORY_PACKS } = await import(pathToFileURL(CLI).href);
+// This suite asserts the Chinese source messages; pin the locale so a CI box
+// with LANG=en does not flip them through the en catalog (the i18n test seam).
+const { setLocale } = await import(pathToFileURL(path.join(import.meta.dirname, "i18n.mjs")).href);
+setLocale("zh-CN");
 
 const SHA = "0123456789abcdef0123456789abcdef01234567";
 const PACK_ID = "O30LA92kq1D5uuNIBGKsZQ";
