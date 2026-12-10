@@ -22,7 +22,6 @@
 // Env: ACPX_AUTH_* (BYOK), FLOTILLA_TENANT_ID / FLOTILLA_CELL_ID (required for
 // the session identity), FLOTILLA_DB (sqlite session store).
 
-import { createRequire } from "node:module";
 import { setTimeout as delay } from "node:timers/promises";
 
 import {
@@ -33,7 +32,6 @@ import {
   credentialEnvFor,
   loadFlotillaManifest,
   openAcpxRuntime,
-  profileArgvString,
   resolveProfile,
   sessionKey,
 } from "../agent-runner/flotilla/index.mjs";

@@ -286,7 +286,7 @@ export class FlotillaAcpxAdapter {
  * this file must fail with a sentence an operator can act on when acpx's pre-1.0
  * surface moves, not with `undefined is not a function` three frames deep.
  */
-export async function openAcpxRuntime({ manifest, log = console, loadModule = null } = {}) {
+export async function openAcpxRuntime({ manifest, log: _log = console, loadModule = null } = {}) {
   if (!manifest?.acpx) throw new FlotillaManifestError("openAcpxRuntime needs a validated flotilla manifest", { code: "FLOTILLA_MANIFEST_INVALID" });
   const pinned = manifest.acpx.version;
   const req = createRequire(import.meta.url);
@@ -316,7 +316,7 @@ export async function openAcpxRuntime({ manifest, log = console, loadModule = nu
   // and their TTL reaping. `sendSession` is the turn call, `createSession` the
   // session/new path — both are wrapped below into the seven-method shape this
   // adapter promises, so no caller ever sees an acpx type.
-  const shared = await createSharedAcpxRuntime({});
+  const shared = await createSharedAcpRuntime({});
   return {
     kind: "acpx",
     version: pinned,

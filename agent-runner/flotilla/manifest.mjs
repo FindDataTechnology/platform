@@ -22,8 +22,6 @@ import { fileURLToPath } from "node:url";
 export const FLOTILLA_MANIFEST_PATH = new URL("./flotilla-manifest.json", import.meta.url);
 
 const SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
-const RANGE_LIKE = /^[\^~<>=*]|^latest$|^\s*$|\s|\|\||x$/i;
-const ENV_NAME = /^[A-Z][A-Z0-9_]*$/;
 
 export class FlotillaManifestError extends Error {
   constructor(message, { code = "FLOTILLA_MANIFEST_INVALID", detail = null } = {}) {
