@@ -1,4 +1,19 @@
-# 2026-12-11 — electrify 4.x 首条 gate pass 验收（进行中，待 12d6049bf 绿）
+# 2026-12-11 — electrify 4.1/4.2 首条 gate pass 验收 ✅ 达成
+
+
+## ✅ 验收结果（2026-12-11 15:55 达成）
+```
+bl-facet-components [ready] → verdict pass
+  file-whitelist: pass   ci: pass ← 真实 CI 绿 run（12d6049bf）
+  acceptance: pass       openspec: pass
+  settled → done
+```
+- **task_id: `bl-facet-components`**，gate verdict=**pass**，settled **done**。
+- **台账首条 pass**：`task_events` 里 `kind='task.gate' AND detail LIKE '%"verdict":"pass"%'` 计数 **0 → 1**（4.2 判据达成）。
+- ci 探针读到真实 run（12d6049bf：CI+image+image-build-check 三 success）。
+- 复现：worktree `paas-facet-components-wt` 的 gitee/main=0e9d42766（映射 12d6049bf 绿）→ `node scripts/tide-regate.mjs bl-facet-components`。
+
+**意义**：electrify-tide-gate 4.x 的核心验收（真实台账出现首条 pass，ci 不再是 unknown）已达成。此前 34/34 ci 恒 unknown 的缺口（桥无 CI 谓词源）现已闭合。
 
 ## 背景
 今夜 CI 收敛 40+ 轮，首个全绿轮 = **f7b3c6e9**（CI + image + image-build-check 三 workflow 全 success，每 job 全绿）。但因 f7b3c6e9 的 commit message 不含「gitee/main <sha>」血统码，CI 桥（buildGithubCiProbe 的 gitee→快照映射）跳过它，落到更旧的 f3f1d75a（cancelled）。重切 **12d6049bf**（正确 message，树 = f7b3c6e9 仅差 BUILD-INFO）以让桥选中。
