@@ -33,10 +33,9 @@
 //
 // Exit 0 = a completion whose --check passed. Non-zero = exhausted retries.
 import { execFileSync, spawn } from "node:child_process";
-import { appendFileSync, existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { localAcpSpawnSpec } from "../server/acp-local-harnesses.js";
 
 const arg = (n, d = null) => { const i = process.argv.indexOf(`--${n}`); return i === -1 ? d : process.argv[i + 1]; };
 const harness = arg("harness", "doubao");
@@ -74,9 +73,8 @@ function cpuIdle(pid) {
   } catch { return true; }
 }
 
-function runOnce(attempt) {
+function runOnce() {
   return new Promise((resolve) => {
-    const spec = localAcpSpawnSpec(harness, { cwd: workdir });
     const outPath = path.join(tmpdir(), `acp-out-${tag}.log`);
     // The tracked launcher writes the done-marker + the per-attempt log; reuse it.
     const child = spawn("/tmp/run-worker-tracked.sh", [harness, taskFile, workdir, tag], { stdio: "ignore", detached: true });
@@ -124,7 +122,7 @@ for (let attempt = 1; attempt <= maxRetries; attempt += 1) {
   console.log(`[acp-drive] attempt ${attempt}/${maxRetries} (${harness}) workdir=${workdir}`);
   log({ event: "attempt", attempt, taskPath });
 
-  const r = await runOnce(attempt);
+  const r = await runOnce();
   console.log(`[acp-drive] attempt ${attempt} → ${r.outcome} after ${Math.round(r.ms / 1000)}s`);
   log({ event: "attempt-end", attempt, outcome: r.outcome, ms: r.ms });
 
