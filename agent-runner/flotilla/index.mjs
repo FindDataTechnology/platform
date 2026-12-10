@@ -17,7 +17,9 @@
 // WHICH session a task is — that is the whole point of the change.
 
 import { createHash } from "node:crypto";
-import { join } from "node:path";
+import { appendFileSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, closeSync, writeFileSync } from "node:fs";
+import { dirname, isAbsolute, join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 
 import {
   FLOTILLA_ENABLED_ENV,
@@ -33,6 +35,7 @@ import {
 import {
   FlotillaStoreError,
   SESSION_STATES,
+  STORE_CODE,
   createMemoryStore,
   createPgStore,
   createPostgresStore,
@@ -287,6 +290,40 @@ export function createTurnSessionBinder({ store, now = () => Date.now(), host = 
   };
 }
 
+// ── ledger mirror: session writes stamp task_claims (task 12.2) ──────────────
+//
+// `task_claims.flotilla_session` is the ledger's answer to "which session ran
+// this attempt". The store reports every successful write (see store.mjs's write
+// observer) and this factory turns such a report into `linkClaimSession(...)`.
+//
+// Deliberately NOT imported from lib/wave-ledger here: the session layer must
+// stay importable by the contract executor and by tests with no better-sqlite3
+// installed. The ledger function arrives as an argument — the host that owns the
+// process-wide ledger closes over it, and this module only knows the shape.
+//
+// Refusals are honest, not retried: a record with no taskId cannot address a
+// claim, and a lease version that does not match the active attempt is a writer
+// that already lost the claim (linkClaimSession says `stale_claim`).
+export function createClaimSessionObserver({ linkClaimSession, log = null } = {}) {
+  if (typeof linkClaimSession !== "function") {
+    throw new Error("createClaimSessionObserver needs linkClaimSession(taskId, facts) from lib/wave-ledger");
+  }
+  return async function mirrorSessionToClaim({ op = "upsert", record = null } = {}) {
+    if (op !== "upsert" || !record) return { ok: false, code: "not_an_upsert" };
+    const taskId = record.taskId ?? null;
+    if (!taskId) return { ok: false, code: "no_task_id" };
+    const linked = await linkClaimSession(taskId, {
+      flotillaSessionId: record.flotillaSessionId,
+      acpSessionId: record.acpSessionId ?? null,
+      leaseVersion: record.leaseVersion ?? null,
+    });
+    if (!linked?.ok) {
+      log?.warn?.(`[flotilla] claim mirror refused for ${taskId} (${linked?.code ?? "unknown"}): ${linked?.error ?? ""}`.trim());
+    }
+    return linked;
+  };
+}
+
 // ── environment wiring (FLOTILLA_ENABLED + store location + identity) ────────
 
 export function flotillaConfigFromEnv(env = process.env) {
@@ -319,16 +356,16 @@ let defaultStoreKey = null;
  * without it the caller supplies one (the fleet db in production). Returns null
  * when the lane is off — callers then keep today's behavior untouched.
  */
-export function openFlotillaStore({ env = process.env, file = null, db = null } = {}) {
+export function openFlotillaStore({ env = process.env, file = null, db = null, observe = null, log = null } = {}) {
   const cfg = flotillaConfigFromEnv(env);
   if (!cfg.enabled) return null;
   const path = file ?? cfg.dbPath;
   const cacheKey = path ?? (db ? "injected" : null);
   if (defaultStore && cacheKey && defaultStoreKey === cacheKey) return defaultStore;
   if (db) {
-    defaultStore = createSqliteStore({ db });
+    defaultStore = createSqliteStore({ db, observe, log });
   } else if (path) {
-    defaultStore = createSqliteStore({ file: path });
+    defaultStore = createSqliteStore({ file: path, observe, log });
   } else {
     throw new FlotillaStoreError("FLOTILLA_ENABLED=1 requires FLOTILLA_DB (or an injected db handle) for the session store", {
       code: "FLOTILLA_DB_REQUIRED",
@@ -345,10 +382,10 @@ export function resetFlotillaStore() {
 }
 
 /** The pool's default binder, or null when the lane is off (byte-identical path). */
-export function defaultTurnSessionBinder(env = process.env, { host = null, log = console } = {}) {
+export function defaultTurnSessionBinder(env = process.env, { host = null, log = console, observe = null } = {}) {
   let store = null;
   try {
-    store = openFlotillaStore({ env });
+    store = openFlotillaStore({ env, observe, log });
   } catch (e) {
     log?.warn?.(`[flotilla] session store unavailable, lane degrades to legacy recording: ${e?.message || e}`);
     return null;
@@ -365,6 +402,134 @@ export function defaultTurnSessionBinder(env = process.env, { host = null, log =
 export function eventLogPointerFor(sessionId, { dir = "flotilla-events" } = {}) {
   const digest = createHash("sha256").update(String(sessionId)).digest("hex").slice(0, 16);
   return join(dir, `${digest}.jsonl`);
+}
+
+// ── the session event log (mid-turn observability; task 12.3) ────────────────
+//
+// The event stream is the "what is happening right now" channel tide needs, and
+// its durable form is NDJSON at `record.eventLogPointer` — named from the session
+// id alone (eventLogPointerFor), so a host that has never run the session can
+// read what already happened before it resumes.
+//
+// Write and read live together because they must agree on that name:
+//   • write — one JSON object per line, appended WHEN the event arrives, so a
+//     killed worker leaves a readable prefix instead of nothing;
+//   • read — the LAST N lines, read backwards from the end of the file: a long
+//     transcript must not be loaded whole to answer "what just happened", and a
+//     half-written first line is dropped rather than returned as a JSON error.
+export const FLOTILLA_EVENT_DIR = "flotilla-events";
+
+/** Pointer → absolute file. Relative pointers are relative to `root`, not cwd. */
+export function resolveEventLogFile(pointer, { root = process.cwd() } = {}) {
+  if (!pointer) return null;
+  return isAbsolute(pointer) ? pointer : resolve(root, pointer);
+}
+
+/**
+ * The last `limit` non-empty lines of an NDJSON file. Returns
+ * `{ok:false, code:"event_log_missing"}` rather than an empty success, so a
+ * caller can tell "no events yet" from "no log at all".
+ */
+export function readNdjsonTail(file, { limit = 20, chunkBytes = 64 * 1024 } = {}) {
+  const want = Math.max(0, Number(limit) || 0);
+  if (!file) return { ok: false, code: "event_log_missing", file: null, lines: [] };
+  let fd = null;
+  try {
+    fd = openSync(file, "r");
+  } catch {
+    return { ok: false, code: "event_log_missing", file, lines: [] };
+  }
+  try {
+    const size = fstatSync(fd).size;
+    const chunks = [];
+    let pos = size;
+    let newlines = 0;
+    // One extra newline beyond `want` is the terminator of the oldest line we
+    // keep; counting to `want` exactly keeps that line whole.
+    while (pos > 0 && newlines <= want) {
+      const readSize = Math.min(chunkBytes, pos);
+      pos -= readSize;
+      const buf = Buffer.allocUnsafe(readSize);
+      const n = readSync(fd, buf, 0, readSize, pos);
+      const slice = buf.subarray(0, n);
+      chunks.unshift(slice);
+      for (let i = 0; i < n; i += 1) if (slice[i] === 10) newlines += 1;
+    }
+    const text = Buffer.concat(chunks).toString("utf8");
+    let lines = text.split("\n").map((l) => (l.endsWith("\r") ? l.slice(0, -1) : l));
+    if (lines.length && lines[lines.length - 1] === "") lines.pop();
+    const reachedStart = pos === 0;
+    // A partial first line is not a record: drop it (the count stays honest via
+    // truncatedStart) instead of returning half a JSON object.
+    if (!reachedStart && lines.length) lines.shift();
+    // Lines were dropped either because the read stopped early or because the
+    // file holds more than `want` lines: either way what is returned is a TAIL.
+    const dropped = !reachedStart || lines.length > want;
+    if (lines.length > want) lines = lines.slice(lines.length - want);
+    return { ok: true, file, bytes: size, lines, truncatedStart: dropped };
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/** The last `limit` events of a session, parsed, with the raw line kept. */
+export function readSessionEvents(sessionId, { root = process.cwd(), dir = FLOTILLA_EVENT_DIR, limit = 20, pointer = null } = {}) {
+  const id = String(sessionId ?? "").trim();
+  if (!id && !pointer) return { ok: false, code: "no_session_id", events: [] };
+  const ptr = pointer ?? eventLogPointerFor(id, { dir });
+  const file = resolveEventLogFile(ptr, { root });
+  const tail = readNdjsonTail(file, { limit });
+  if (!tail.ok) return { ...tail, sessionId: id || null, pointer: ptr, events: [] };
+  const events = tail.lines.map((raw) => {
+    try {
+      return { raw, event: JSON.parse(raw), parseError: null };
+    } catch (e) {
+      return { raw, event: null, parseError: e?.message || "invalid json" };
+    }
+  });
+  return { ok: true, sessionId: id || null, pointer: ptr, file, count: events.length, truncatedStart: tail.truncatedStart, events };
+}
+
+/** Append one event to a session's NDJSON log. Sync by design (see header). */
+export function appendSessionEvent(sessionId, event, { root = process.cwd(), dir = FLOTILLA_EVENT_DIR, now = () => Date.now() } = {}) {
+  const id = String(sessionId ?? "").trim();
+  if (!id) throw new FlotillaStoreError("appendSessionEvent needs a flotilla session id", { code: STORE_CODE.INVALID_KEY });
+  const pointer = eventLogPointerFor(id, { dir });
+  const file = resolveEventLogFile(pointer, { root });
+  mkdirSync(dirname(file), { recursive: true });
+  const body = typeof event === "object" && event !== null ? event : { event: String(event) };
+  appendFileSync(file, `${JSON.stringify({ at: now(), ...body })}\n`);
+  return { ok: true, sessionId: id, pointer, file };
+}
+
+/**
+ * A recorder bound to one session. `tap(handler)` is the adapter seam: it
+ * appends first (durability) and then forwards to the caller's handler, so a
+ * handler that throws cannot lose the evidence.
+ */
+export function createSessionEventRecorder({ sessionId, root = process.cwd(), dir = FLOTILLA_EVENT_DIR, now = () => Date.now() } = {}) {
+  const id = String(sessionId ?? "").trim();
+  if (!id) throw new FlotillaStoreError("createSessionEventRecorder needs a flotilla session id", { code: STORE_CODE.INVALID_KEY });
+  const pointer = eventLogPointerFor(id, { dir });
+  return {
+    sessionId: id,
+    pointer,
+    file: resolveEventLogFile(pointer, { root }),
+    append(event) {
+      return appendSessionEvent(id, event, { root, dir, now });
+    },
+    tap(handler) {
+      return (event) => {
+        try {
+          this.append(event);
+        } catch { /* a full disk must not break the turn */ }
+        return handler?.(event);
+      };
+    },
+    tail(limit = 20) {
+      return readSessionEvents(id, { root, dir, limit });
+    },
+  };
 }
 
 // ── ACP session journal: the durability seam acp.js reads/writes ─────────────
@@ -428,4 +593,224 @@ export function createSessionJournal({ store, key, now = () => Date.now(), log =
       return written;
     },
   };
+}
+
+// ── CLI: `flotilla session export|import|events` (tasks 13.1 / 12.3) ─────────
+//
+// The session store is per-cell, so a cross-environment handoff ("this
+// conversation continues in staging") is an explicit export → import, not a
+// copy of a database file: the archive carries the key, the acp session id, the
+// replay preferences and the event-log pointer, and the import is fenced by the
+// same lease version as any other write.
+//
+//   flotilla session export <sessionKey> --output <file> [--db <file>]
+//   flotilla session import <file> --target-key <sessionKey> [--db <file>]
+//   flotilla session events <flotillaSessionId> [--limit N] [--root <dir>]
+//
+// Key spellings accepted by <sessionKey> (see parseKeyArg): the JSON form, the
+// readable `tenant/cell/driver|source|run|turn`, or the NUL-separated form.
+export function flotillaUsage() {
+  return [
+    "usage: flotilla session <command> [options]",
+    "",
+    "  export <sessionKey> --output <file>   write a portable archive (JSON)",
+    "  import <file> --target-key <sessionKey>  resume the archive under a key",
+    "  events <flotillaSessionId> [--limit N] [--root <dir>]  tail the NDJSON log",
+    "",
+    "  --db <file>    session store (default: $FLOTILLA_DB)",
+    "  --help         this text",
+    "",
+    "  sessionKey: {\"tenantId\":\"t\",\"cellId\":\"c\",\"taskAddress\":\"d|s|r|t\"}",
+    "              or t/c/d|s|r|t  (or the NUL-separated form)",
+  ].join("\n");
+}
+
+/** Accept the three spellings a human or a script actually types. */
+export function parseKeyArg(text) {
+  const raw = String(text ?? "").trim();
+  if (!raw) throw new FlotillaStoreError("session key is required", { code: STORE_CODE.INVALID_KEY });
+  if (raw.startsWith("{")) {
+    let body = null;
+    try {
+      body = JSON.parse(raw);
+    } catch (e) {
+      throw new FlotillaStoreError(`session key JSON is invalid: ${e?.message || e}`, { code: STORE_CODE.INVALID_KEY });
+    }
+    return sessionKey(body ?? {});
+  }
+  if (raw.includes(SEGMENT_SPLITTER)) return parseSessionKey(raw);
+  const parts = raw.split("/");
+  if (parts.length === 3) return sessionKey({ tenantId: parts[0], cellId: parts[1], taskAddress: parts[2] });
+  throw new FlotillaStoreError(
+    `session key must be JSON {tenantId,cellId,taskAddress} or tenant/cell/driver|source|run|turn (got ${JSON.stringify(raw)})`,
+    { code: STORE_CODE.INVALID_KEY },
+  );
+}
+
+// The NUL separator parseSessionKey uses, spelled once for the CLI check.
+const SEGMENT_SPLITTER = "\u0000";
+
+function parseCliFlags(argv = []) {
+  const flags = Object.create(null);
+  const positional = [];
+  for (let i = 0; i < argv.length; i += 1) {
+    const a = String(argv[i]);
+    if (a === "--help" || a === "-h") {
+      flags.help = true;
+    } else if (a.startsWith("--")) {
+      const name = a.slice(2);
+      const next = argv[i + 1];
+      if (next == null || String(next).startsWith("--")) {
+        flags[name] = true;
+      } else {
+        flags[name] = String(next);
+        i += 1;
+      }
+    } else {
+      positional.push(a);
+    }
+  }
+  return { flags, positional };
+}
+
+/** The CLI's store: explicit `--db`, else `$FLOTILLA_DB`; never a guessed path. */
+export function openCliStore({ db = null, env = process.env, observe = null, log = null } = {}) {
+  const file = db ?? env?.FLOTILLA_DB ?? null;
+  if (!file) throw new FlotillaStoreError("no session store: pass --db <file> or set FLOTILLA_DB", { code: "FLOTILLA_DB_REQUIRED" });
+  return createSqliteStore({ file, observe, log });
+}
+
+/**
+ * Run the CLI. Returns the process exit code instead of exiting, so tests call
+ * it in-process; the entry guard at the bottom of this file (or a bin) decides
+ * the exit status.
+ */
+export async function runFlotillaCli(argv = [], { env = process.env, out = (s) => process.stdout.write(s), err = (s) => process.stderr.write(s), openStore = openCliStore } = {}) {
+  const [verb, sub, ...rest] = argv;
+  if (!verb || verb === "--help" || verb === "-h" || verb === "help") {
+    out(`${flotillaUsage()}\n`);
+    return 0;
+  }
+  if (verb !== "session") {
+    err(`unknown command: ${verb}\n\n${flotillaUsage()}\n`);
+    return 2;
+  }
+  const { flags, positional } = parseCliFlags(rest);
+  if (flags.help) {
+    out(`${flotillaUsage()}\n`);
+    return 0;
+  }
+  if (!sub) {
+    err(`session needs a command (export|import|events)\n\n${flotillaUsage()}\n`);
+    return 2;
+  }
+
+  try {
+    if (sub === "export") {
+      const keyArg = positional[0];
+      if (!keyArg) {
+        err("session export needs <sessionKey>\n");
+        return 2;
+      }
+      const key = parseKeyArg(keyArg);
+      const store = openStore({ db: flags.db ?? null, env });
+      try {
+        const res = await exportSession(store, key);
+        if (!res.ok) {
+          out(`${JSON.stringify({ ok: false, command: "session export", code: res.code, error: res.error })}\n`);
+          return 1;
+        }
+        const payload = `${JSON.stringify(res.archive, null, 2)}\n`;
+        if (flags.output && flags.output !== true) {
+          const file = resolve(String(flags.output));
+          mkdirSync(dirname(file), { recursive: true });
+          writeFileSync(file, payload);
+          out(`${JSON.stringify({ ok: true, command: "session export", file, key: res.archive.key, sessionId: res.archive.record?.flotillaSessionId ?? null })}\n`);
+        } else {
+          out(payload);
+        }
+        return 0;
+      } finally {
+        store.close?.();
+      }
+    }
+
+    if (sub === "import") {
+      const file = positional[0];
+      const target = typeof flags["target-key"] === "string" ? flags["target-key"] : null;
+      if (!file || !target) {
+        err("session import needs <file> --target-key <sessionKey>\n");
+        return 2;
+      }
+      const body = readFileSync(resolve(file), "utf8");
+      const key = parseKeyArg(target);
+      const store = openStore({ db: flags.db ?? null, env });
+      try {
+        const res = await importSession(store, body, key);
+        if (!res.ok) {
+          out(`${JSON.stringify({ ok: false, command: "session import", code: res.code, error: res.error })}\n`);
+          return 1;
+        }
+        out(`${JSON.stringify({
+          ok: true,
+          command: "session import",
+          key: res.key,
+          sessionId: res.record?.flotillaSessionId ?? null,
+          acpSessionId: res.record?.acpSessionId ?? null,
+          status: res.record?.status ?? null,
+          resume: resumePlanFor(res.record),
+        })}\n`);
+        return 0;
+      } finally {
+        store.close?.();
+      }
+    }
+
+    if (sub === "events") {
+      const id = positional[0];
+      if (!id) {
+        err("session events needs <flotillaSessionId>\n");
+        return 2;
+      }
+      const limit = flags.limit && flags.limit !== true ? Number(flags.limit) : 20;
+      const root = flags.root && flags.root !== true ? resolve(String(flags.root)) : process.cwd();
+      const res = readSessionEvents(id, { root, dir: typeof flags.dir === "string" ? flags.dir : FLOTILLA_EVENT_DIR, limit });
+      if (!res.ok) {
+        err(`${res.code}: ${res.file ?? id}\n`);
+        return 1;
+      }
+      // Raw lines: the output IS an NDJSON fragment, so `| jq` composes.
+      for (const e of res.events) out(`${e.raw}\n`);
+      if (res.truncatedStart) err(`(last ${res.events.length} of ${res.file})\n`);
+      return 0;
+    }
+
+    err(`unknown session command: ${sub}\n\n${flotillaUsage()}\n`);
+    return 2;
+  } catch (e) {
+    err(`${e?.code ?? "error"}: ${e?.message || e}\n`);
+    return 2;
+  }
+}
+
+// Entry guard: importing this module must never run the CLI (worker pool and
+// contracts import it), but `node agent-runner/flotilla/index.mjs ...` must.
+const invokedAsScript = (() => {
+  const argv1 = process.argv?.[1];
+  if (!argv1) return false;
+  try {
+    return import.meta.url === pathToFileURL(argv1).href;
+  } catch {
+    return false;
+  }
+})();
+
+if (invokedAsScript) {
+  runFlotillaCli(process.argv.slice(2)).then(
+    (code) => { process.exitCode = code; },
+    (e) => {
+      process.stderr.write(`${e?.stack || e}\n`);
+      process.exitCode = 1;
+    },
+  );
 }

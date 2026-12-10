@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import {
+  createClaimSessionObserver,
   createFlotilla,
   createTurnSessionBinder,
   defaultTurnSessionBinder,
@@ -242,4 +243,61 @@ test("the event-log pointer exists before the first turn and survives a takeover
   assert.equal(resumed.resumed, true);
   assert.equal(resumed.record.host, "host-b");
   assert.equal(resumed.record.eventLogPointer, bound.record.eventLogPointer);
+});
+
+
+// ── ledger mirror: the session write stamps task_claims (task 12.2) ─────────
+
+test("claim mirror: a bound turn writes its session id through to the ledger link", async () => {
+  const calls = [];
+  const mirror = createClaimSessionObserver({
+    linkClaimSession: async (taskId, facts) => {
+      calls.push({ taskId, ...facts });
+      return { ok: true, claim: { taskId } };
+    },
+  });
+  // The store is the reporter: whoever builds it owns the ledger link, so the
+  // binder and the pool never learn the ledger's shape.
+  const store = createMemoryStore({ observe: mirror });
+  const bound = await createTurnSessionBinder({ store, host: "host-a", now: () => 1_000 }).begin(
+    { ...TASK, id: "task-42", acpSessionId: null },
+    { tenantId: "t1", cellId: "c1" },
+  );
+  assert.equal(bound.ok, true);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].taskId, "task-42");
+  assert.equal(calls[0].flotillaSessionId, bound.sessionId);
+  // The claim's monotonic version is the attempt, not a wall clock.
+  assert.equal(calls[0].leaseVersion, 2);
+});
+
+test("claim mirror: a record with no task id is skipped, not guessed", async () => {
+  let called = 0;
+  const mirror = createClaimSessionObserver({ linkClaimSession: async () => { called += 1; return { ok: true }; } });
+  const res = await mirror({ op: "upsert", record: { flotillaSessionId: "fl-x", leaseVersion: 1 } });
+  assert.equal(res.ok, false);
+  assert.equal(res.code, "no_task_id");
+  assert.equal(called, 0);
+});
+
+test("claim mirror: a refused link surfaces the ledger's code and warns (never throws)", async () => {
+  const warnings = [];
+  const mirror = createClaimSessionObserver({
+    linkClaimSession: async () => ({ ok: false, code: "stale_claim", error: "claim 7 is attempt 2, not 1" }),
+    log: { warn: (m) => warnings.push(String(m)) },
+  });
+  const store = createMemoryStore({ observe: mirror, log: { warn() {} } });
+  const written = await store.upsertSession(
+    { tenantId: "t1", cellId: "c1", taskAddress: "platform|cell:0123456789abcdef|wave:alpha|task#1" },
+    { taskId: "task-7", acpSessionId: "acp-7" },
+    1,
+  );
+  assert.equal(written.ok, true, "a ledger refusal must not fail the session write");
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.match(warnings.join("\n"), /stale_claim/);
+});
+
+test("the mirror factory refuses to build without a ledger link", () => {
+  assert.throws(() => createClaimSessionObserver({}), /linkClaimSession/);
 });

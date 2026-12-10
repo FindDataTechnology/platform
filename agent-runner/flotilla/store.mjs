@@ -153,6 +153,9 @@ export function normalizeSessionRecord(key, record = {}, { now = Date.now() } = 
     eventLogPointer: record.eventLogPointer ?? null,
     preferences: record.preferences && typeof record.preferences === "object" ? { ...record.preferences } : {},
     // Metadata only — deliberately NOT part of the key.
+    // taskId is the tide task the session belongs to; the ledger mirror
+    // (task 12.2) reads it to stamp `task_claims` without a join table.
+    taskId: record.taskId ?? null,
     cwd: record.cwd ?? null,
     agentCommand: record.agentCommand ?? null,
     agentProfile: record.agentProfile ?? null,
@@ -160,6 +163,34 @@ export function normalizeSessionRecord(key, record = {}, { now = Date.now() } = 
     closeReason: record.closeReason ?? null,
     createdAt: record.createdAt ?? now,
     updatedAt: now,
+  };
+}
+
+// ── write observer: the ledger mirror seam (openspec task 12.2) ──────────────
+//
+// "Which flotilla session ran this claim" has two readers: this store (by key)
+// and `task_claims.flotilla_session` (by task). The ledger must not poll, so the
+// store REPORTS every successful write to an injected observer, which is what
+// the tide host closes over `linkClaimSession` with.
+//
+// The observer is FAIL-OPEN by contract: the write already happened, and losing
+// a mirror update must neither roll it back nor fail a round that otherwise ran.
+// A synchronous observer runs inline before the write returns (better-sqlite3
+// semantics); if one returns a promise it is supervised — a rejection is logged
+// and dropped, never awaited back into the caller's write path.
+function createWriteObserver(observe, log) {
+  if (typeof observe !== "function") return null;
+  return (payload) => {
+    try {
+      const out = observe(payload);
+      if (out && typeof out.then === "function") {
+        out.then(null, (e) => log?.warn?.(`[flotilla] session observer rejected: ${e?.message || e}`));
+      }
+      return out;
+    } catch (e) {
+      log?.warn?.(`[flotilla] session observer threw: ${e?.message || e}`);
+      return null;
+    }
   };
 }
 
@@ -171,8 +202,9 @@ export function normalizeSessionRecord(key, record = {}, { now = Date.now() } = 
  * fence semantics as the SQL backends so the semantics are testable without a
  * database.
  */
-export function createMemoryStore({ now = () => Date.now() } = {}) {
+export function createMemoryStore({ now = () => Date.now(), observe = null, log = null } = {}) {
   const rows = new Map(); // keyString → record
+  const notify = createWriteObserver(observe, log);
 
   return {
     kind: "memory",
@@ -197,6 +229,8 @@ export function createMemoryStore({ now = () => Date.now() } = {}) {
       }
       const next = normalizeSessionRecord(k, { ...record, leaseVersion: version }, { now: now() });
       rows.set(ks, next);
+      const stored = structuredClone(next);
+      notify?.({ op: "upsert", key: k, record: stored });
       return { ok: true, record: structuredClone(next) };
     },
     deleteSession(key) {
@@ -311,8 +345,9 @@ const UPSERT_SQL = `INSERT INTO flotilla_sessions
 // through `allowEqual` in the backend below: the version does not advance
 // because no new lease was granted, so the fence there is `>=`, not `>`.
 
-function sqliteLikeStore(db, { now = () => Date.now(), kind = "sqlite" } = {}) {
+function sqliteLikeStore(db, { now = () => Date.now(), kind = "sqlite", observe = null, log = null } = {}) {
   const prepare = (sql) => db.prepare(sql);
+  const notify = createWriteObserver(observe, log);
 
   function ensureSchema() {
     for (const ddl of FLOTILLA_SESSIONS_DDL) db.exec(ddl);
@@ -366,7 +401,9 @@ function sqliteLikeStore(db, { now = () => Date.now(), kind = "sqlite" } = {}) {
             error: "stale owner: the record moved between read and write",
           };
         }
-        return { ok: true, record: this.getSession(k) };
+        const stored = this.getSession(k);
+        notify?.({ op: "upsert", key: k, record: stored });
+        return { ok: true, record: stored };
       }
       const info = prepare(UPSERT_SQL).run(params);
       if (!Number(info?.changes ?? 0)) {
@@ -379,6 +416,7 @@ function sqliteLikeStore(db, { now = () => Date.now(), kind = "sqlite" } = {}) {
           error: `stale owner: lease version ${version} is not newer than the record's ${current?.leaseVersion ?? "?"}`,
         };
       }
+      notify?.({ op: "upsert", key: k, record: this.getSession(k) });
       return { ok: true, record: this.getSession(k) };
     },
     deleteSession(key) {
@@ -404,11 +442,11 @@ function sqliteLikeStore(db, { now = () => Date.now(), kind = "sqlite" } = {}) {
  * (production wiring: the fleet db) or a `node:sqlite` DatabaseSync (tests). Both
  * expose exec/prepare with run/get/all, which is the only surface used here.
  */
-export function createSqliteStore({ db, file = null, now = () => Date.now() } = {}) {
+export function createSqliteStore({ db, file = null, now = () => Date.now(), observe = null, log = null } = {}) {
   let handle = db;
   if (!handle) handle = openSqlite(file);
   if (!handle?.prepare) throw new FlotillaStoreError("createSqliteStore needs a db handle with prepare/exec (better-sqlite3 or node:sqlite)", { code: STORE_CODE.BACKEND });
-  const store = sqliteLikeStore(handle, { now, kind: "sqlite" });
+  const store = sqliteLikeStore(handle, { now, kind: "sqlite", observe, log });
   store.ensureSchema();
   return store;
 }
@@ -464,10 +502,11 @@ const PG_DDL = [
  * with `query`). The fence is the same conditional upsert, so the arbiter is
  * the database on both SQL backends — that is the property under test.
  */
-export function createPostgresStore({ pool, schema = "public", now = () => Date.now() } = {}) {
+export function createPostgresStore({ pool, schema = "public", now = () => Date.now(), observe = null, log = null } = {}) {
   if (!pool?.query) throw new FlotillaStoreError("createPostgresStore needs a pg Pool (object with query())", { code: STORE_CODE.BACKEND });
   const table = `${schema}.flotilla_sessions`;
   const q = (text, params) => pool.query(text, params);
+  const notify = createWriteObserver(observe, log);
 
   return {
     kind: "postgres",
@@ -506,7 +545,9 @@ export function createPostgresStore({ pool, schema = "public", now = () => Date.
         if (!res?.rowCount) {
           return { ok: false, code: STORE_CODE.STALE_OWNER, current: null, attempted: version, error: "stale owner: the record moved between read and write" };
         }
-        return { ok: true, record: await this.getSession(k) };
+        const stored = await this.getSession(k);
+        notify?.({ op: "upsert", key: k, record: stored });
+        return { ok: true, record: stored };
       }
       const res = await q(
         `INSERT INTO ${table}
@@ -542,7 +583,9 @@ export function createPostgresStore({ pool, schema = "public", now = () => Date.
           error: `stale owner: lease version ${version} is not newer than the record's ${current?.leaseVersion ?? "?"}`,
         };
       }
-      return { ok: true, record: rowToRecord(row) };
+      const stored = rowToRecord(row);
+      notify?.({ op: "upsert", key: k, record: stored });
+      return { ok: true, record: stored };
     },
     async deleteSession(key) {
       const k = sessionKey(key);

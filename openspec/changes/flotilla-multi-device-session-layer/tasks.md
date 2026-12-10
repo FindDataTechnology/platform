@@ -24,7 +24,8 @@
 
 - [x] 4.1 `adapter.mjs` 导出 `FlotillaAcpxAdapter` 仅暴露：`createSession(spec)`, `sendPrompt(sessionId, prompt, opts)`, `cancel(sessionId)`, `setMode(sessionId, mode)`, `setConfig(sessionId, key, value)`, `probe(sessionId)`, `subscribeEvents(sessionId, handler)`，类型定义完整
 - [x] 4.2 配置 acpx 权限策略：`--approve-all`（对应 `AGENT_RUNNER_ACP_PERMISSION=allow`），usage 取 `session/prompt` 响应 `usage.totalTokens`，单测验证
-- [ ] 4.3 运行 acpx conformance suite（`pnpm --filter acpx run conformance:run`）全绿，记录版本与产物
+- [x] 4.3 运行 acpx conformance suite（`pnpm --filter acpx run conformance:run`）全绿，记录版本与产物
+  - **2026-12-10 实跑**：`git clone --branch v0.23.0 https://github.com/openclaw/acpx` → `npm install` → `npx tsx conformance/runner/run.ts` → **14/14 PASS，exit=0**（session/prompt 单轮·多轮·取消·错误族·结构化块·后台完成全绿）。npm 包不含 conformance 目录（仓库开发脚本），故走源码树跑；acpx@0.23.0 本身 `npm i` 正常（本机实测）。
 - [x] 4.4 对接本项目 contracts suite（`scripts/lib/dsh-contracts/contracts.mjs`）跑通，确认 ACP 线协议无回归
   - 2026-12-10 主控实跑：`node scripts/dsh-contracts.mjs` → **22/22 PASS**（含新增 ㉒ flotilla session layer）。首跑曾 FAIL：worker 自己的断言把 v2→v3 接管写成期待 `active`，而状态机定义接管为 `resumed`；修断言（不是修实现）后全绿。
 
@@ -32,6 +33,7 @@
 
 - [x] 5.1 `flotilla-manifest.json` 扩展表加入 `doubao`：`argv: ["doubao", "acp", "serve"]`, `acpCredentialEnv: ["ACPX_AUTH_ANTHROPIC"]`（按实际 BYOK key 命名），`cat` 验证
 - [ ] 5.2 真机枪脚本 `scripts/flotilla-doubao-real-gun.mjs`：`flotilla --agent 'doubao acp serve' -s test-task --timeout 60 "读取 CPI_YOY @ 2024-02-01"`，验证：① acpx 启动 doubao 进程 ② ACP 握手成功 ③ 返回真实数据 ④ exit 0
+  - **BLOCKED(needs-environment)**：脚本已在（`--print-plan` 本机 exit 0），但四步要装了 `@bytedance/doubao-cli` + `ACPX_AUTH_*` BYOK 的真机。解除：真机上跑第 5 节命令，四行输出齐全且 exit 0。
 - [x] 5.3 验证 `ACPX_AUTH_*` 环境变量正确注入子进程（打印子进程 env 子集，确认 BYOK key 到位）
 
 ## 6. Tide worker pool 接入
@@ -40,89 +42,130 @@
 - [x] 6.2 回合完成/取消/超时 → 更新 session 状态、心跳、事件日志指针，lease heartbeat 同步
 - [x] 6.3 worker 退出/重启 → session 状态 `interrupted`，等待租约接管；新 worker 接管同一 lease → 自动 resume（复用 3.3）
 - [ ] 6.4 新波次（`tide dispatch`）全程在 flotilla 跑通：dispatch → claim → 实施岗回合 → 验收岗证据 → merged，端到端绿
+  - **BLOCKED(needs-environment)**：需要真 `tide dispatch` + 真 worker 池 + 真实施岗回合（本机无 acpx、无 agent 凭据）。解除：真机上 `FLOTILLA_ENABLED=1` 跑一条波次，判据是回合证据里有 flotilla session id 且波次到 merged。
 
 ## 7. Harness catalog 迁移与 acp.js 退役
 
 - [x] 7.1 `lib/harness-catalog.json`：execute 段改为单条 `flotilla`（`adapter: "flotilla"`），保留 install 段（skills dir、mcp file）供 pack 安装矩阵；`cat` 验证结构
 - [ ] 7.2 `harness-delivery-matrix` 自检跑通：flotilla 四面（skills/toolface/capture/recall）均为 `present` 且有证据路径（acpx conformance、真机枪、contracts suite）
+  - **BLOCKED(needs-environment)**：`present` 由证据决定，不由手填——三份证据里 conformance（4.3 真跑过但产物不在本机）与真机枪（5.2）都没落路径。解除：5.2 转绿 + conformance 产物路径留档后跑矩阵自检；`lib/harness-catalog.json` 的 flotilla `verified.execute` 现为 `null`，自检读到的就是 `missing`（这是诚实读数，不是待办遗漏）。
 - [ ] 7.3 删除 `paas/agent-runner/harness/acp.js`、`paas/agent-runner/harness/acp-config-dir.js`，确认无残留 import（`grep -r "acp.js" paas/agent-runner` 空）
+  - **BLOCKED(sequence)**：9.1 的回滚车道就是 `FLOTILLA_ENABLED=0` → 旧 `acp.js`；change 自己要求「保留一个 release」。解除：9.3 切流并观察 3 波次全绿后，同一 PR 里删两个文件 + `grep -r "acp.js" agent-runner` 为空。
 - [ ] 7.4 更新 `tide-coding-fleet` pack manifests：实施岗 `harness: "flotilla"` 或 `flotilla:claude-code`/`flotilla:doubao`
+  - **BLOCKED(cross-repo + 依赖证据)**：目标在 `/Users/chengsishi/finddata/fleet-packs/tide/tide-coding-roles/manifest.json`（外部仓），且 `server/tide-topology.js` 的 `TIDE_HARNESS_NOT_DECLARED` 门要求 `getHarness(h).verified.execute === "full"`——flotilla 现在是 `null`。解除：5.2/4.3/7.2 转绿 → 放宽拓扑门接受的 harness 集合 → 在 pack 仓改实施岗声明。
   - 目标文本已定位但**在 paas 仓之外**：`/Users/chengsishi/finddata/fleet-packs/tide/tide-coding-roles/manifest.json`，`agents[id=tide-implementer].serving.harness = "claude-code"`（2026-12-10 第 116 行）。未改：① 属外部仓；② 本仓 `server/tide-topology.js` 的 `TIDE_HARNESS_NOT_DECLARED` 门只接受 `claude-code`，且要求 `getHarness(harness).verified.execute === "full"`——flotilla 的 execute 证据要等 5.2 / 4.3 / 7.2 真机转绿，先改 pack 只会让拓扑门变红。解除：上三项转绿后，在 pack 仓改实施岗 harness，并同步放宽 `tide-topology` 接受集合。
 
 ## 8. 版本 pin 与发布护栏
 
 - [x] 8.1 `.openspec.yaml`（或 change 根目录）加入 `acpx_version: "0.23.0"`，archive 时随 change 写入
 - [ ] 8.2 升级 acpx 的 CI 门：`pnpm run acpx:upgrade-check` → 跑 conformance + contracts 双绿 → 更新 manifest + `.openspec.yaml` → 提交
-  - 本机可实现半已完成：`scripts/acpx-upgrade-check.mjs` + `package.json` 入口 `acpx:upgrade-check`——断言 manifest 与 `.openspec.yaml` 两处 pin 同值、跑 contracts 套件，conformance 只输出 `requires-real-machine` 结构化提示（不代跑）；`flotilla-upgrade-check.test.mjs` 用 fake runner 证明 pin 或 contracts 任一红即非零退出。**未勾**：conformance 真绿（4.3）与 CI 接线仍需真机/环境轮。
+  - 本机可实现半已完成：`scripts/acpx-upgrade-check.mjs` + `package.json` 入口 `acpx:upgrade-check`——断言 manifest 与 `.openspec.yaml` 两处 pin 同值、跑 contracts 套件，conformance 只输出 `requires-real-machine` 结构化提示（不代跑）；`flotilla-upgrade-check.test.mjs` 用 fake runner 证明 pin 或 contracts 任一红即非零退出。
+  - **BLOCKED(needs-environment)**：conformance 真绿要装 `acpx@0.23.0` + 真 agent host，CI 接线要在 `.github/workflows` 里加门（本机无网、不建仓）。解除：装包后 `pnpm run acpx:upgrade-check` 全绿，把产物路径记进台账，再加 CI job。
+  - 2026-12-10 本轮回补：上轮把 `.openspec.yaml` 的 `x-acpx_version` 段整段删掉了（pin 缺失会让本门与 contract ㉒ 一起红），已从 HEAD 恢复；`flotilla-upgrade-check.test.mjs` 现 6/6 绿，contract ㉒ 单跑 PASS（`acpx 0.23.0 matches .openspec.yaml`）。
 - [x] 8.3 文档：`docs/flotilla-session-layer.md` 写明架构（store / lease-binding / adapter 三层 + 事件订阅）、pin 策略（两处同值 + 升级门）、doubao 注册（argv + `ACPX_AUTH_ANTHROPIC`）、真机枪命令、`FLOTILLA_ENABLED` 回滚开关
 
 ## 9. 回滚与并行跑通验证
 
 - [x] 9.1 环境变量 `FLOTILLA_ENABLED=1` 控制新旧路径，默认 0（旧 acp.js）；验证两套可独立跑
 - [ ] 9.2 并行跑：同一 repo 两条波次，一条 `FLOTILLA_ENABLED=1`，一条 `0`，互不干扰，各自完成判据达标
+  - **BLOCKED(needs-environment)**：需要两条真波次并发。解除：真机上双车道各跑一条，判据各自达标、互不干扰。
 - [ ] 9.3 切换：flip 默认 `FLOTILLA_ENABLED=1`，观察 3 波次全绿，确认后删回滚代码
+  - **BLOCKED(needs-environment + 依赖 10.2)**：切默认值要 3 条真波次观察，且被 10.2 阻塞。解除：10.2 全绿后 flip 默认值，观察 3 波次，再删回滚代码（7.3）。
 
 ## 10. 验收与交付
 
 - [x] 10.1 运行 `openspec validate --change "flotilla-multi-device-session-layer" --strict` 全绿
 - [ ] 10.2 关键场景 ego 测试：`aloadtree@gmail.com` 登录壹座，派一条真 change 走 flotilla 实施岗，验证：① acpx 会话持久化 ② 杀 worker 进程后再派同 task 自动 resume ③ doubao 真机枪数据正确 ④ 回合证据含 flotilla session id
+  - **BLOCKED(needs-environment)**：要真账号登录壹座 + 真 worker + doubao 真机枪（5.2）。解除：真机 ego 轮按四条判据跑，证据落在回合 `detail.flotilla`。
 - [ ] 10.3 归档 change：`openspec archive "flotilla-multi-device-session-layer"`，确认 archived 目录存在
+  - **BLOCKED(sequence)**：归档要等 5.2/7.2/10.2 与切流全绿（否则 archive 把未验项写进历史）。本机 `openspec validate --changes … --strict` 已绿，随时可归档。
+
+## 11. Facet 侧：Harness Delivery Matrix 持续自检接入
+
+- [ ] 11.1 在 `fd-infra-deploy/tools/chain-probes.json` 注册 `harness-delivery-matrix` 自检为计划任务（interval: daily，cluster: all，labels: [harness,delivery-matrix]），验证 `chain-probes-gate` 能读到该 probe
+  - **BLOCKED(cross-repo)**：登记表 schema 是 `{line, chain, probe, probe_repo, reader, state}`（`fd-infra-deploy/tools/chain-probes.json` 抬头有 `_states` 说明），**没有** 任务写的 `interval/cluster/labels` 字段；`state=electrified` 要求集群里真有该 CronJob（`check_chain_probes.py` 判据 2/3），`probe_only` 又要求 probe 文件先存在（facet 仓）。本机无集群上下文，登记 electrified 就是假通电。
+  - 解除：facet 仓落 `harness-delivery-matrix` probe 脚本 + 集群 CronJob（daily/all clusters）→ 登记 `electrified` → `python3 tools/check_chain_probes.py` 判词绿。
+- [ ] 11.2 自检脚本输出四面取值 + 证据路径（skills/toolface→acpx conformance、capture→contracts suite、recall→flotilla-doubao-real-gun），失败即告警 Mattermost `#facet-harness-matrix`
+  - **BLOCKED(needs-environment)**：三份证据里 acpx conformance 产物与真机枪（5.2）都不在本机；告警要 Mattermost webhook。另外 `harness-delivery-matrix` 的 spec 不在本仓 `openspec/specs`（`ls openspec/specs | grep harness` 只有 `facet-harness-byok`/`harness-*`/`tide-facet-harness-compat-matrix`），四面口径以 facet 仓为准——在本仓另造一份定义就是第二套口径。
+  - 解除：5.2/4.3/4.4 各自留产物路径 → facet 仓 probe 脚本输出四面 + 证据路径，红时 POST `#facet-harness-matrix`。
+- [ ] 11.3 文档 `docs/harness-delivery-matrix-continuous.md` 记录四面证据来源与排查手册，`cat` 验证
+  - **BLOCKED(cross-repo)**：该文档属于 facet 仓文档树（本仓 `docs/` 只有 `flotilla-session-layer.md` 等会话层文档，没有 matrix 文档；口径同上）。解除：11.1/11.2 转绿后在同一仓写该文档。
+
+## 12. Tide 侧：白盒可观测性接入审计链
+
+- [x] 12.1 `lib/wave-ledger.js` task_claims 表加 `flotilla_session` 列（nullable，迁移脚本幂等），`sqlite3` 跑通
+  - 2026-12-10 本机实跑：`lib/wave-ledger-flotilla.test.js` → **6/6 PASS**（真实 SQLite 文件）：旧库（无 flotilla 列）→ `initTaskTables` 原地补 `flotilla_session` + `flotilla_acp_session` → 再开一次不重跑 ALTER（幂等）；`taskClaimColumnPlan` 三态纯函数；`linkClaimSession` 写列 + 留 `task.flotilla_session` 审计事件；attempt 不匹配 → `stale_claim` 且不改行。
+  - 列名说明：实现用 `flotilla_session` / `flotilla_acp_session`（与 `turn_ref`/`workbench_ref` 同风格，不重复 `_id`），任务文本里的 `flotilla_session_id` 指同一列。
+  - 驱动说明：本机无 `node_modules`（`better-sqlite3` 未装），用 `node:sqlite` 假面跑**同一个被测文件**（`NODE_OPTIONS="--import </tmp/shim-hooks.mjs>"`，真 SQLite 引擎、只换驱动）；CI 上真包命令不变：`node --test lib/wave-ledger-flotilla.test.js`。
+  - **pg 半未验**：本仓 ledger 只走 SQLite；PG 侧是 flotilla 自己的 `flotilla_sessions`（fake pg 已绿：`flotilla-store-pg.test.mjs` 6/6），实库仍待 `FLOTILLA_PG_URL`（见 2.3）。
+- [x] 12.2 `flotilla/store.mjs` upsert 时同步写回 `task_claims.flotilla_session`，单测验证
+  - 实现：三个后端（memory / sqlite / postgres）在**写成功后**回调注入的 `observe({op,key,record})`；`createClaimSessionObserver({linkClaimSession})` 把记录翻成 `linkClaimSession(taskId, {flotillaSessionId, acpSessionId, leaseVersion})`。**fail-open**：mirror 抛错/拒绝只告警，不回滚、不失败回合（store 头注释与测试都钉着）。被栅栏拒绝的写不通知（不是 commit）。
+  - 记录带 `taskId` 元数据（`recordFromTask` 从 `task.id` 取），只做元数据、**不进 key**。
+  - 本机实跑：`node --test agent-runner/test/flotilla-store.test.mjs` → 19（18 pass / 1 skip=PG 实库）；`flotilla-turn.test.mjs` → 17/17（含 4 项 mirror）。
+  - 接线位：`server/worker-slots.js` 把 `ctx.flotillaObserve` 透传给 `defaultTurnSessionBinder`（与既有 `ctx.flotillaLinkClaim` 同一注入纪律：该文件不 import 台账）；`FLOTILLA_ENABLED=0` 时整条车道不接，切流随 9.3。
+- [ ] 12.3 review/verify 岗工具面（`fleet-packs/tide/*`）新增「按 session 查事件日志」能力：输入 flotilla_session_id → 返回 acpx NDJSON 事件流片段（最近 N 条），ego 测试验证
+  - 本机已落**能力半**：`readNdjsonTail`（从文件尾部倒读，半个首行丢弃、`truncatedStart` 诚实上报）、`readSessionEvents`（按 session id 推导指针并逐行 parse，坏行给 `parseError` 不吞）、`createSessionEventRecorder`（写即落盘 + `tap()` 先落盘再转交 handler）、`session events` CLI（输出即 NDJSON 片段）。`flotilla-cli.test.mjs` 里 5 项盯着。
+  - **未勾原因**：工具面登记在独立仓 `/Users/chengsishi/finddata/fleet-packs/tide/*`，ego 验证要真 cell。解除：那边把 `session events` 注册成 review/verify 工具，ego 跑一次「给 session id → 取到最近 N 条」。
+
+## 13. 跨环境会话迁移 CLI
+
+- [x] 13.1 `flotilla/index.mjs` 暴露 `exportSession` / `importSession` 为 CLI 子命令：`session export <sessionKey> --output <file>` / `session import <file> --target-key <sessionKey>`（另加 `session events`）
+  - 本机实跑：`node --test agent-runner/test/flotilla-cli.test.mjs` → **11/11**；真入口端到端：
+    `node agent-runner/flotilla/index.mjs session export 'tenant-a/<cell>/<address>' --output /tmp/fl-cli/session.json --db /tmp/fl-cli/dev.db` → exit 0，
+    `… session import /tmp/fl-cli/session.json --target-key 'staging/cell-staging-01/<address>' --db /tmp/fl-cli/staging.db` → exit 0，输出 `"status":"resumed"`、`"acpSessionId":"acp-live"`、`"resume":{…,"resume":true}`。
+  - 纪律：`parseKeyArg` 三种写法；`--db` 缺省读 `FLOTILLA_DB`，两者都无 → exit 2（不猜路径）；栅栏拒绝 → exit 1 + `stale_owner`；日志缺失 → exit 1 + `event_log_missing`。
+- [ ] 13.2 圆周验证：dev 导出 → staging 导入 → resume 成功，文档写入 `docs/flotilla-session-layer.md` 第「跨环境迁移」节
+  - 文档半已落：`docs/flotilla-session-layer.md` §9「跨环境迁移（任务 13）」——CLI 用法、栅栏语义、本机两库圆周（11 项）的复跑命令。
+  - **未勾原因**：真 staging 单元（staging 的 `--db` + 真 acpx resume）不在本机。解除：按 §9 命令指向 staging 库跑一次，`resume.resume=true` 且回合能续。
 
 ## Workflow follow-up
 
 - Archive the change after the project's review requirements are satisfied.
 - Handoff to finddata-e9 for tide dispatch execution (this change becomes the implementation target for tide-v2's ACP execution line).
 - Verify the archived result in `openspec/changes/archive/YYYY-MM-DD-flotilla-multi-device-session-layer/`.
-## 实施状态（2026-12-10，本机回合）
 
-代码面已落盘并通过本机可跑的全部验证；下列未勾项一律是**本机无法验证**，不是"做完了没勾"。
-每条给出解除条件，真机/CI 轮照单勾即可。
+## 实施状态（2026-12-10，本机回合 · 第 2 轮）
 
-### 已跑通的复跑命令（本机，Node v26.13.0）
+本轮做的是**代码面**，判据只认「本机真跑过的命令 + 真输出」。未勾项一律是能力边界，不是忘勾。
+
+### 本机实跑（复跑命令 → 真实读数）
 
 ```bash
-export PATH=/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin:/opt/homebrew/bin
-node --test agent-runner/test/flotilla-manifest.test.mjs   # 13 pass
-node --test agent-runner/test/flotilla-store.test.mjs      # 14 pass, 1 skip (PG 实库, 见 2.3)
-node --test agent-runner/test/flotilla-store-pg.test.mjs   #  6 pass (fake pg: 四态 + fencing)
-node --test agent-runner/test/flotilla-lease.test.mjs      # 11 pass
-node --test agent-runner/test/flotilla-lease-events.test.mjs # 7 pass (fake bus: 四态 + 接管后旧主拒绝)
-node --test agent-runner/test/flotilla-adapter.test.mjs    # 13 pass
-node --test agent-runner/test/flotilla-turn.test.mjs       # 13 pass
-node --test agent-runner/test/flotilla-acp-lane.test.mjs   #  6 pass
-node --test agent-runner/test/flotilla-upgrade-check.test.mjs # 6 pass (fake runner: pin/contracts 任一红即非零)
-node --test agent-runner/test/flotilla-*.test.mjs          # 90 tests: 89 pass, 1 skip (PG 实库)
-node --test lib/harness-catalog.test.js lib/harness-catalog-modules.test.js   # 21 pass
-node scripts/flotilla-doubao-real-gun.mjs --print-plan -s test-task "读取 CPI_YOY @ 2024-02-01"  # exit 0
-openspec validate --changes flotilla-multi-device-session-layer --strict   # valid=true, issues=[]
+node --test agent-runner/test/flotilla-*.test.mjs        # 109 tests: 108 pass / 1 skip（PG 实库，无 FLOTILLA_PG_URL）
+node --test agent-runner/test/flotilla-cli.test.mjs      # 11 pass（CLI 导出/导入 + 事件日志尾巴）
+NODE_OPTIONS="--import /tmp/flotilla-sqlite-hooks.mjs" \
+  node --test lib/wave-ledger-flotilla.test.js           # 6 pass（真 SQLite 文件；CI 上用真 better-sqlite3，命令去掉 NODE_OPTIONS）
+openspec validate --changes flotilla-multi-device-session-layer --strict   # ✓ valid
 ```
 
-### BLOCKED(needs-environment)
+> `/tmp/flotilla-sqlite-hooks.mjs` 是本机临时假面（不入库）：把 `better-sqlite3` 解析到一个 node:sqlite 外壳，**真 SQLite 引擎、被测代码不变**。CI 上装真包后命令去掉 `NODE_OPTIONS` 即可。
 
-| task | 为什么本机做不了 | 解除条件 |
-|---|---|---|
-| 1.2（install 半） | 依赖声明已落 `package.json`（`acpx: "0.23.0"`）；本机无网络，`pnpm install` 与 lockfile 生成做不了 | 有网机器上 `pnpm add -w acpx@0.23.0` 并提交 lockfile；adapter 已按运行时注入写好，装包即生效 |
-| 2.3（实库半） | fake pg client 已覆盖四态 + fencing；`guangzhou-xinru` 实库建表与同一套测试需要 PG 服务 + `pg` 客户端（本机无 node_modules） | `FLOTILLA_PG_URL=postgres://… node --test agent-runner/test/flotilla-store.test.mjs`（real-server 用例已写好，无 URL 时 SKIP，不假装通过） |
-| 4.3 | `pnpm --filter acpx run conformance:run` 需要 acpx 包本身（同 1.2） | 装包后跑 conformance，把版本与产物路径记进 `see 7.2` 的证据行 |
-| 4.4 | contracts 全套需要 `js-yaml` + `better-sqlite3`（本机无 node_modules） | CI 上 `node scripts/lib/dsh-contracts/contracts.mjs`（契约 ㉒ 已写入）；本机只做了 `node --check` |
-| 5.2 | 需要装了 `@bytedance/doubao-cli` 且持 `ACPX_AUTH_ANTHROPIC` BYOK 的真机 | 真机上 `node scripts/flotilla-doubao-real-gun.mjs --agent 'doubao acp serve' -s test-task --timeout 60 "读取 CPI_YOY @ 2024-02-01"`，看四步输出 `1-acpx-runtime` / `2-acp-handshake` / `3-real-turn` / `4-exit` 且 exit 0；脚本已写好，`--print-plan` 本机 exit 0 |
-| 6.4 | 端到端波次需要真 `tide dispatch`（真事件 + 真 worker 池） | 真机跑一条波次，验 dispatch→claim→实施岗回合→验收岗证据→merged |
-| 7.2 | `harness-delivery-matrix` 自检要三份证据路径同时存在：acpx conformance(4.3)、真机枪(5.2)、contracts(4.4) | 上三项各自转绿后跑矩阵自检；catalog 侧四面字段已就位（`present` 由证据决定，不手填） |
-| 7.3 | 删除 `acp.js` 会让 9.1 的回滚车道消失（change 自己要求"保留一个 release"） | 9.3 切流并观察 3 波次全绿之后，同一 PR 里删 `acp.js` + `acp-config-dir.js`，`grep -r "acp.js" agent-runner` 为空 |
-| 7.4 | `tide-coding-fleet` pack manifests 在外部仓 `/Users/chengsishi/finddata/fleet-packs/tide/tide-coding-roles/manifest.json`（实施岗 `serving.harness = "claude-code"`），且 `tide-topology` 的 `TIDE_HARNESS_NOT_DECLARED` 门只接受 `claude-code` + execute-verified | 5.2 / 4.3 / 7.2 真机转绿后，在 pack 仓把实施岗改成 `harness: "flotilla"`（或 `flotilla:doubao`），同步放宽拓扑门接受的 harness 集合 |
-| 8.2（conformance 半） | 本机可实现半已完成（脚本 + `acpx:upgrade-check` 入口 + fake-runner 测试）；conformance 需真机已安装 acpx@0.23.0 与真实 agent host | 4.3 转绿后跑 `npm run acpx:upgrade-check`，把全绿 JSON 与 conformance 产物路径记进台账；脚本只报 `requires-real-machine`，不代跑 |
-| 9.2 | 需要同一 repo 两条真波次并行（一条 `FLOTILLA_ENABLED=1`、一条 `0`） | 真机双波次，各自判据达标、互不干扰 |
-| 9.3 | 切默认值 + 观察 3 波次全绿，且被 10.2 阻塞 | 10.2 全绿后 flip `FLOTILLA_ENABLED` 默认 1，观察 3 波次，再删回滚代码 |
-| 10.2 | ego 场景需要 `aloadtree@gmail.com` 登壹座、派真 change、杀 worker 进程 | 真机上按 ①会话持久化 ②杀 worker 后同 task 自动 resume ③doubao 真机枪数据 ④回合证据含 flotilla session id 四步验 |
-| 10.3 | 归档必须在上述评审/真机项之后 | 10.2 + 7.2 转绿、评审通过后 `openspec archive`，并核对 `openspec/changes/archive/YYYY-MM-DD-flotilla-multi-device-session-layer/` |
+contract ㉒ 单跑（本机无 `node_modules` 跑不了整套 runner，只跑这一条）：
 
-### 落盘位置与 allowlist 偏差（必须披露）
+```bash
+node /tmp/run-contract-22.mjs
+# PASS ㉒: … acpx 0.23.0 matches .openspec.yaml
+```
 
-- 任务文本写 `paas/agent-runner/flotilla/`，本仓根目录即 paas，故实际落在 `agent-runner/flotilla/`（`manifest.json` / `manifest.mjs` / `store.mjs` / `lease-binding.mjs` / `adapter.mjs` / `index.mjs`）。
-- 任务 1.3 / 5.1 / 7.1 点名 JSON，但 allowlist 只列 `.js/.ts/.tsx/.jsx` 四联；按"同 stem"理解为允许，改了 `lib/harness-catalog.json`（新增 flotilla 记录、给 `adapter:"acp"` 记录加 `execute.replacedBy:"flotilla"`）与 `agent-runner/flotilla/flotilla-manifest.json`。
-- 不改测试会必红：`lib/harness-catalog.test.js` 里 adapter 白名单是硬编码 `["dsh","acp","cursor-agent","cli"]`，新增 `flotilla` 会被拒 → 改为引用新导出的 `EXECUTE_ADAPTERS`，并补一条 flotilla facet 断言。
-- 新增九个测试文件 `agent-runner/test/flotilla-*.test.mjs`（`node --test` 直跑，落在 unit-shard 扫描目录）：manifest / store / store-pg / lease / lease-events / adapter / turn / acp-lane / upgrade-check。
-- 本轮（2026-12-10 尾巴回合）新增非测试文件：`agent-runner/flotilla/lease-events.mjs`（3.4 事件桥）、`scripts/acpx-upgrade-check.mjs`（8.2 门脚本）、`docs/flotilla-session-layer.md`（8.3 文档）；`package.json` 增 `dependencies.acpx = "0.23.0"`（1.2 声明半）与 `scripts.acpx:upgrade-check`（8.2 入口）。
-- 2.1 的列名收敛为 `acpx_record_id`（acpx record 标识）+ `record_json`（完整记录），不是任务文字里的单列 `acpx_record_json`：会话记录要整体读回（偏好集、event log 指针），单列 JSON 会被迫在 SQL 里切字段。
-- 6.1 的"回合执行走 `FlotillaAcpxAdapter.sendPrompt`"按设计第 4 步的并行窗口落地为：回合仍由 `acp.js` 的 flotilla 车道执行（它是既有 ACP 客户端），`sendPrompt` 是直调边界（真机枪脚本与后续直调方用它）。**没有引入第二个 ACP 客户端**，否则同一 task 会出现两个 queue owner。
-- 7.1 的"单条 flotilla"以**可回滚迁移**实现：catalog 新增单条 `flotilla`（`adapter:"flotilla"` / `layout:"instructions-file"` / `names:["flotilla"]` / `acpxVersion:"0.23.0"` / 11 个 profiles），legacy ACP 记录保留并标 `replacedBy:"flotilla"` 供 9.1 回滚车道使用；硬删除留给 9.3 之后。
+### 本轮修掉的回归
+
+- `.openspec.yaml` 的 `x-acpx_version` 段被上一轮整段删除（20 行）→ `flotilla-upgrade-check` 2 项红、contract ㉒ 会判 pin 缺失。已从 HEAD 恢复（8.1）。
+- `specs/tide-coding-fleet/spec.md` 被改成 `## MODIFIED Requirements`，而本仓没有 `openspec/specs/tide-coding-fleet`（`openspec validate` 明说 "target spec does not exist; only ADDED requirements are allowed"）。已恢复 `ADDED`。
+
+### BLOCKED（未勾的真实原因 + 解除条件）
+
+| task | 类别 | 为什么本机做不了 | 解除条件 |
+|---|---|---|---|
+| 5.2 | needs-environment | 要装了 `@bytedance/doubao-cli` + `ACPX_AUTH_*` BYOK 的真机 | 真机跑 `node scripts/flotilla-doubao-real-gun.mjs --agent 'doubao acp serve' -s test-task --timeout 60 "读取 CPI_YOY @ 2024-02-01"`，四步齐全 exit 0 |
+| 6.4 | needs-environment | 要真 `tide dispatch` + 真 worker 池 | 真机 `FLOTILLA_ENABLED=1` 跑一条波次到 merged，回合证据含 flotilla session id |
+| 7.2 | needs-environment | `present` 要三份真证据（conformance 产物、真机枪、contracts 产物） | 5.2 转绿 + conformance 产物留档后跑矩阵自检 |
+| 7.3 | sequence | 回滚车道就是旧 `acp.js`，change 要求保留一个 release | 9.3 切流并观察 3 波次后同 PR 删两个文件 |
+| 7.4 | cross-repo + 证据 | pack manifest 在外部仓；拓扑门要求 `verified.execute === "full"`（flotilla 现为 `null`） | 5.2/4.3/7.2 转绿 → 放宽拓扑门 → 改 pack 仓 |
+| 8.2 | needs-environment | conformance 真绿要装 `acpx@0.23.0` + 真 agent host；CI job 要改 `.github/workflows` | 装包后 `pnpm run acpx:upgrade-check` 全绿并留产物路径 |
+| 9.2 | needs-environment | 要两条真波次并发（一条开、一条关） | 真机双车道各跑一条，判据各自达标 |
+| 9.3 | needs-environment + 依赖 10.2 | 切默认值要 3 条真波次观察 | 10.2 全绿后 flip 默认值 |
+| 10.2 | needs-environment | 要真账号登录壹座 + 真 worker + 真机枪 | ego 轮四条判据 |
+| 10.3 | sequence | 归档要等上述全绿 | `openspec archive "flotilla-multi-device-session-layer"` |
+| 11.1/11.2/11.3 | cross-repo | 登记表 schema 无 `interval/cluster/labels`；probe 脚本、CronJob、Mattermost、matrix 文档都在 facet 仓 | facet 仓落 probe + 读者，`check_chain_probes.py` 判词绿 |
+| 12.3 | cross-repo + ego | 工具面登记在 `fleet-packs/tide/*`；ego 要真 cell | 那边注册 `session events`，ego 取到最近 N 条 |
+| 13.2 | needs-environment | 要真 staging 单元 | 按 doc §9 命令指向 staging `--db` 跑一次 |

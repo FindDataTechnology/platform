@@ -306,7 +306,7 @@ export function attachWorkerPool(ctx, { spawnBridge = null, idleReapMs = IDLE_RE
     let flotillaBinder = null;
     let flotillaTurn = null;
     try {
-      flotillaBinder = ctx.flotillaBinder ?? defaultTurnSessionBinder(ctx.env ?? process.env, { log: console });
+      flotillaBinder = ctx.flotillaBinder ?? defaultTurnSessionBinder(ctx.env ?? process.env, { log: console, observe: ctx.flotillaObserve ?? null });
       // The claim rides on the card (claimId/attempt). Handing it over is what
       // makes a RE-CLAIM a takeover (greater version → resume) instead of an
       // equal-version rebind the store would refuse as a stale owner.
