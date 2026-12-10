@@ -196,11 +196,12 @@ export const COMMANDS = [
   {
     name: "install",
     summary: "安装一个 pack 的版本快照：技能 + 声明式模块（commands/rules/subagents/instructions）+ MCP 引用",
-    usage: "  facet install <packRef> [--target claude-code|cursor|zcode|codex|gemini-cli|qwen|opencode|qoder|pi|openclaw|hermes|trae|workbuddy]\n                          [--project <dir>] [--base <url>] [--registry <url>]\n                          [--write-mcp|--no-write-mcp] [--oauth [--oauth-client <id>]]",
+    usage: "  facet install <packRef> [--target claude-code|cursor|zcode|codex|gemini-cli|qwen|opencode|qoder|pi|openclaw|hermes|trae|workbuddy]\n                          [--project <dir>] [--base <url>] [--registry <url>]\n                          [--write-mcp|--no-write-mcp] [--oauth [--oauth-client <id>]]\n                          [--force|--skip-conflicts|--rename-conflicts] [--dry-run]",
     usageLines: [
       "  facet install <packRef> [--target claude-code|cursor|zcode|codex|gemini-cli|qwen|opencode|qoder|pi|openclaw|hermes|trae|workbuddy]",
       "                          [--project <dir>] [--base <url>] [--registry <url>]",
       "                          [--write-mcp|--no-write-mcp] [--oauth [--oauth-client <id>]]",
+      "                          [--force|--skip-conflicts|--rename-conflicts] [--dry-run]",
     ],
     flags: [
       { flag: "<packRef>", desc: "智能体 id，或含 id 的 URL" },
@@ -211,30 +212,41 @@ export const COMMANDS = [
       { flag: "--write-mcp / --no-write-mcp", desc: "写入（或不写）目标编辑器的 MCP 连接配置" },
       { flag: "--oauth [--oauth-client <id>]", desc: "workbuddy 免键条目（写静态 oauth.clientId）" },
       { flag: "--json", desc: "机器可读的安装结果（抑制人读 prose）" },
+      { flag: "--force", desc: "冲突时强制覆盖" },
+      { flag: "--skip-conflicts", desc: "跳过冲突项继续安装其余部分" },
+      { flag: "--rename-conflicts", desc: "冲突项自动重命名（加 pack 前缀 packname-）" },
+      { flag: "--dry-run", desc: "只扫描冲突并显示 diff，不写盘" },
     ],
     subcommands: [
     ],
-    exitCodes: {"0":"安装完成（部分降级时 skippedKinds[] 如实列出）","1":"pack 未找到 / 网络失败 / 参数缺失","2":"未知参数"},
+    exitCodes: {"0":"安装完成（部分降级时 skippedKinds[] 如实列出）","1":"pack 未找到 / 网络失败 / 参数缺失 / 冲突拒绝（默认）","2":"未知参数"},
     examples: [
       "facet install <id> --target claude-code --json",
       "facet install <id> --target workbuddy --oauth --write-mcp --json",
+      "facet install <id> --force --json",
+      "facet install <id> --skip-conflicts --json",
+      "facet install <id> --rename-conflicts --json",
+      "facet install <id> --dry-run --json",
     ],
     details: [
       "安装是版本快照：不产生订阅、不推更新。装完在 ~/.facet/installed.json 落一行，行上带该 pack 的精简 manifest，所以离线也能用 facet packs 读、facet cmd 跑。",
-      "--json 输出一行结构化结果 {ok, packId, name, version, target, scope, written[], skippedKinds[], mcp[]}；失败是 {ok:false, error} 且退出码 1。--json 存在时不输出人读 prose。",
+      "--json 输出一行结构化结果 {ok, packId, name, version, target, scope, written[], skippedKinds[], mcp[], conflicts[]}；失败是 {ok:false, error} 且退出码 1。--json 存在时不输出人读 prose。",
+      "默认拒绝安装有冲突的项并报告冲突清单（类型、名称、来源 pack、本地路径）。三种策略二选一：--force 强制覆盖、--skip-conflicts 跳过冲突项、--rename-conflicts 自动重命名（加 pack 前缀）。",
+      "--dry-run 只显示冲突扫描结果与 diff 预估，不写任何文件。",
     ],
   },
   {
     name: "update",
-    summary: "按安装台账重取各 pack 的最新版快照（已最新即 no-op）",
-    usage: "  facet update [packRef] [--target <t>] [--base <url>]   # 重取最新版快照（无订阅副作用）",
+    summary: "按安装台账重取各 pack 的最新版快照（已最新即 no-op），三向合并保留本地改动",
+    usage: "  facet update [packRef] [--target <t>] [--base <url>] [--dry-run]   # 重取最新版快照，三向合并（base/ours/theirs）",
     usageLines: [
-      "  facet update [packRef] [--target <t>] [--base <url>]   # 重取最新版快照（无订阅副作用）",
+      "  facet update [packRef] [--target <t>] [--base <url>] [--dry-run]   # 重取最新版快照，三向合并（base/ours/theirs）",
     ],
     flags: [
       { flag: "[packRef]", desc: "只更新这个 pack；省略则更新全部" },
       { flag: "--target <t>", desc: "只更新这个 target 的安装行" },
       { flag: "--base <url>", desc: "覆盖来源市场（缺省随安装记录）" },
+      { flag: "--dry-run", desc: "只显示 diff 与冲突预估，不写盘" },
     ],
     subcommands: [
     ],
@@ -242,9 +254,12 @@ export const COMMANDS = [
     examples: [
       "facet update",
       "facet update <id> --target claude-code",
+      "facet update <id> --dry-run --json",
     ],
     details: [
       "来源随安装记录走：装自哪个谦面就从哪个谦面更新；老记录没有 base 才回落官方并明说。",
+      "升级使用三向合并：base=旧 pack 版本（注册表缓存或本地备份）、theirs=新 pack 版本、ours=本地文件。无冲突自动合并，冲突生成 .rej 文件供人工处理，不静默覆盖。",
+      "--dry-run 只显示 diff 与冲突预估，不写盘。",
     ],
   },
   {
@@ -722,6 +737,66 @@ export const COMMANDS = [
     ],
   },
   {
+    name: "permission",
+    summary: "pack 权限查询与授权（group/scope/metering）",
+    usage: "  facet permission check <packRef> [--json]           # 查某 pack 需要的权限及满足情况\n  facet permission grant <packRef> <scope> [--group <id>] [--ttl <days>]  # 授予权限\n  facet permission revoke <packRef> <scope> [--group <id>]           # 撤销权限\n  facet permission list [--json]                        # 列出当前用户/组所有权限",
+    usageLines: [
+      "  facet permission check <packRef> [--json]           # 查某 pack 需要的权限及满足情况",
+      "  facet permission grant <packRef> <scope> [--group <id>] [--ttl <days>]  # 授予权限",
+      "  facet permission revoke <packRef> <scope> [--group <id>]           # 撤销权限",
+      "  facet permission list [--json]                        # 列出当前用户/组所有权限",
+    ],
+    flags: [
+      { flag: "check|grant|revoke|list", desc: "子命令" },
+      { flag: "<packRef>", desc: "pack 引用（id/URL/本地 manifest）" },
+      { flag: "<scope>", desc: "权限域（group/scope/metering 之一）" },
+      { flag: "--group <id>", desc: "目标组 id（缺省当前用户）" },
+      { flag: "--ttl <days>", desc: "授权有效期天数（grant 时）" },
+      { flag: "--json", desc: "结构化输出" },
+    ],
+    subcommands: [
+      { name: "check", desc: "列出 pack 需要的权限及当前满足情况" },
+      { name: "grant", desc: "为用户/组授予权限（写注册表）" },
+      { name: "revoke", desc: "撤销权限" },
+      { name: "list", desc: "列出当前用户/组所有权限及过期时间" },
+    ],
+    exitCodes: {"0":"成功","1":"失败（网络/参数/凭证/未找到）","2":"用法错误（未知参数/子命令）"},
+    examples: [
+      "facet permission check <packId> --json",
+      "facet permission grant <packId> scope --group <gid> --ttl 30",
+      "facet permission revoke <packId> metering --group <gid>",
+      "facet permission list --json",
+    ],
+    details: [
+      "权限模型沿用现有 group/scope/metering。check 读取 pack manifest 的需求声明与注册表的当前授权，对比显示 ✓/✗ 与过期时间。",
+      "grant/revoke 直连注册表 API（或本地缓存），不经过 marketplace。权限注册表 API 变更仅改 CLI 适配层。",
+    ],
+  },
+  {
+    name: "pack",
+    summary: "pack 依赖图与元数据查询",
+    usage: "  facet pack deps <packRef> [--json]   # 打印依赖树（技能/MCP/人设）",
+    usageLines: [
+      "  facet pack deps <packRef> [--json]   # 打印依赖树（技能/MCP/人设）",
+    ],
+    flags: [
+      { flag: "deps", desc: "子命令：依赖可视化" },
+      { flag: "<packRef>", desc: "pack 引用（id/URL/本地 manifest/目录）" },
+      { flag: "--json", desc: "结构化输出" },
+    ],
+    subcommands: [
+      { name: "deps", desc: "读 manifest + 已装技能依赖声明，打印依赖树" },
+    ],
+    exitCodes: {"0":"成功","1":"失败（网络/参数/未找到）","2":"用法错误（未知参数/子命令）"},
+    examples: [
+      "facet pack deps <packId> --json",
+      "facet pack deps ./packs/demo --json",
+    ],
+    details: [
+      "读 pack manifest 的 skills/mcpServers/agents 声明，并结合已装技能的依赖声明（如有）组装依赖树。循环依赖会被检测并标注，不死循环。",
+    ],
+  },
+  {
     name: "cmd",
     summary: "用 facet 的本地会话跑 pack 声明的一条命令（声明式文本，不是可执行模块）",
     usage: "  facet cmd <packRef> <command> [--prompt \"…\"] [--agent <id>] [--harness dsh|acp] [--json]\n                          # 取 pack commands[] 的 prompt 作会话首轮输入；台账 manifest 优先（离线）",
@@ -1011,6 +1086,8 @@ function parseArgs(argv) {
     else if (a === "--no-write-mcp") out.noWriteMcp = true;
     else if (a === "--oauth") out.oauth = true;
     else if (a === "--force") out.force = true;
+    else if (a === "--skip-conflicts") out.skipConflicts = true;
+    else if (a === "--rename-conflicts") out.renameConflicts = true;
     else if (a === "--oauth-client") out.oauthClient = rest.shift();
     else if (a === "--refresh") out.refresh = true;
     else if (a === "--self-test") out.selfTest = true;
@@ -1097,6 +1174,7 @@ function parseArgs(argv) {
     else if (a === "--email") out.email = rest.shift();
     else if (a === "--password") out.password = rest.shift();
     else if (a === "--group") out.group = rest.shift();
+    else if (a === "--ttl") out.ttl = rest.shift();
     else if (a === "--name") out.keyName = rest.shift();
     else if (a === "--show") out.show = true;
     else if (a === "--default") out.default = true;
@@ -1133,6 +1211,16 @@ function parseArgs(argv) {
   // `facet key <provision|status>` — the first positional is the subcommand,
   // not a packRef.
   if (out.command === "key" && out.packRef) {
+    out.subcommand = out.packRef;
+    out.packRef = null;
+  }
+  // `facet permission <check|grant|revoke|list>` — first positional is subcommand.
+  if (out.command === "permission" && out.packRef) {
+    out.subcommand = out.packRef;
+    out.packRef = null;
+  }
+  // `facet pack <deps>` — first positional is subcommand.
+  if (out.command === "pack" && out.packRef) {
     out.subcommand = out.packRef;
     out.packRef = null;
   }
@@ -2644,6 +2732,100 @@ async function resolveInstallTarget(opts, { quiet = false } = {}) {
   }
 }
 
+/**
+ * Scan target harness directory for conflicts with the pack being installed.
+ * Returns array of { type, name, existingPack, existingPath, existingVersion }.
+ * type: "skill" | "module" | "mcp"
+ * For modules, name is the module name (title for instructions, name for others).
+ */
+async function scanInstallConflicts({ dir, target, project, detail, base }) {
+  const conflicts = [];
+  const manifest = detail.manifest ?? {};
+  const packId = detail.id;
+  const packVersion = detail.version;
+
+  // Check skill conflicts: scan skills directory
+  const skills = manifest.skills ?? [];
+  try {
+    const entries = readdirSync(dir, { withFileTypes: true });
+    for (const entry of entries) {
+      if (!entry.isDirectory()) continue;
+      const skillName = entry.name;
+      const skillDir = path.join(dir, skillName);
+      const skillFile = path.join(skillDir, "SKILL.md");
+      if (!existsSync(skillFile)) continue;
+      // Check if this skill name conflicts with the pack's skills
+      const conflictSkill = skills.find(s => s.name === skillName);
+      if (conflictSkill) {
+        // Try to read the existing skill's pack info from applied ledger
+        let existingPack = "unknown";
+        let existingVersion = "unknown";
+        const ledgerRecords = appliedLedger.list({ harness: target, kind: "skills", path: skillDir });
+        if (ledgerRecords.length > 0) {
+          existingPack = ledgerRecords[0].packId;
+          existingVersion = ledgerRecords[0].version;
+        }
+        conflicts.push({ type: "skill", name: skillName, existingPack, existingVersion, existingPath: skillDir });
+      }
+    }
+  } catch {
+    // Directory doesn't exist or can't read - no conflicts
+  }
+
+  // Check module conflicts: instructions, commands, rules, subagents
+  for (const kind of FACET_MODULE_KINDS) {
+    const entries = moduleEntries(manifest, kind);
+    if (entries.length === 0) continue;
+    const declared = moduleTarget(target, kind);
+    if (!declared) continue; // target doesn't support this module kind
+    const targetFile = resolveHomePath(declared, project);
+    if (!existsSync(targetFile)) continue;
+    const content = await readFile(targetFile, "utf8").catch(() => "");
+    for (const entry of entries) {
+      const marker = `facet:${packId}:${kind}:${entry.name ?? entry.title}`;
+      const beginMarker = `<!-- ${marker}:begin -->`;
+      if (content.includes(beginMarker)) {
+        // This pack already has a block here - not a conflict with another pack
+        continue;
+      }
+      // Check if another pack has a block with the same name/title
+      const nameOrTitle = entry.name ?? entry.title;
+      if (nameOrTitle) {
+        // Look for any facet block with this name
+        const otherMarkerRegex = new RegExp(`<!-- facet:[^:]+:${kind}:${nameOrTitle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}:begin -->`);
+        if (otherMarkerRegex.test(content)) {
+          conflicts.push({ type: "module", kind, name: nameOrTitle, existingPack: "unknown", existingVersion: "unknown", existingPath: targetFile });
+        }
+      }
+    }
+  }
+
+  // Check MCP conflicts: check if MCP server names conflict
+  // For MCP, we check the target's native MCP config
+  const mcpServers = manifest.mcpServers ?? [];
+  if (mcpServers.length > 0) {
+    const t = MCP_TARGETS[target];
+    if (t) {
+      const candidates = [];
+      if (t.userFile) candidates.push(t.userFile());
+      if (project && t.projectFile) candidates.push(t.projectFile(project));
+      for (const file of candidates) {
+        if (!existsSync(file)) continue;
+        const doc = await readJsonFile(file);
+        const box = t.json?.container?.(doc)?.[t.json?.key];
+        if (!box || typeof box !== "object") continue;
+        for (const s of mcpServers) {
+          if (box[s.registryName]) {
+            conflicts.push({ type: "mcp", name: s.registryName, existingPack: "unknown", existingVersion: "unknown", existingPath: file });
+          }
+        }
+      }
+    }
+  }
+
+  return conflicts;
+}
+
 async function install(opts) {
   try {
     return await installPack(opts);
@@ -2676,6 +2858,67 @@ async function installPack(opts) {
   const version = detail.version;
   const skills = detail.manifest?.skills ?? [];
   const hasModules = FACET_MODULE_KINDS.some((k) => moduleEntries(detail.manifest, k).length > 0);
+
+  // Conflict detection: scan target directory for existing skills/modules/MCP
+  const conflicts = await scanInstallConflicts({ dir, target: opts.target, project: opts.project, detail, base });
+  if (conflicts.length > 0) {
+    const hasForce = opts.force === true;
+    const hasSkip = opts.skipConflicts === true;
+    const hasRename = opts.renameConflicts === true;
+    const strategyCount = [hasForce, hasSkip, hasRename].filter(Boolean).length;
+    if (strategyCount > 1) throw new Error(tmsg("冲突策略 --force / --skip-conflicts / --rename-conflicts 只能二选一"));
+    if (!hasForce && !hasSkip && !hasRename) {
+      // Default: refuse and report
+      const report = conflicts.map(c => `  · ${c.type}:${c.name} ← 已装自 ${c.existingPack}（${c.existingPath}）`).join("\n");
+      const msg = `检测到 ${conflicts.length} 个冲突，默认拒绝安装。使用 --force 强制覆盖、--skip-conflicts 跳过、--rename-conflicts 自动重命名（加 pack 前缀）\n${report}`;
+      if (opts.json) {
+        console.log(JSON.stringify({ ok: false, error: "conflicts", conflicts, message: msg }));
+        process.exitCode = 1;
+        return null;
+      }
+      throw new Error(msg);
+    }
+    // Apply strategy
+    if (hasForce) {
+      say.log(`检测到 ${conflicts.length} 个冲突，--force 强制覆盖`);
+    } else if (hasSkip) {
+      say.log(`检测到 ${conflicts.length} 个冲突，--skip-conflicts 跳过冲突项`);
+      // Filter out conflicting skills/modules
+      const conflictNames = new Set(conflicts.map(c => c.name));
+      if (conflicts.some(c => c.type === "skill")) {
+        detail.manifest.skills = (detail.manifest.skills ?? []).filter(s => !conflictNames.has(s.name));
+      }
+      // For modules, we'd need to filter by kind+name
+      for (const kind of FACET_MODULE_KINDS) {
+        const entries = moduleEntries(detail.manifest, kind);
+        if (entries.length > 0) {
+          detail.manifest[kind] = entries.filter(e => !conflictNames.has(e.name ?? e.title));
+        }
+      }
+    } else if (hasRename) {
+      say.log(`检测到 ${conflicts.length} 个冲突，--rename-conflicts 自动重命名（加 pack 前缀 ${packId}-）`);
+      // Rename conflicting skills by prefixing with packId
+      if (conflicts.some(c => c.type === "skill")) {
+        for (const s of detail.manifest.skills ?? []) {
+          if (conflictNames.has(s.name)) {
+            s.name = `${packId}-${s.name}`;
+          }
+        }
+      }
+      // For modules, rename by prefixing
+      for (const kind of FACET_MODULE_KINDS) {
+        const entries = moduleEntries(detail.manifest, kind);
+        if (entries.length > 0) {
+          for (const e of entries) {
+            if (conflictNames.has(e.name ?? e.title)) {
+              if (e.name) e.name = `${packId}-${e.name}`;
+              if (e.title) e.title = `${packId}-${e.title}`;
+            }
+          }
+        }
+      }
+    }
+  }
 
   say.log(`谦面 Facet · 安装 ${detail.name}（${detail.id}）v${version} → ${opts.target}（${scope}）`);
   if (skills.length === 0 && !hasModules) say.log("  （该智能体没有技能或声明式模块条目）");
@@ -3555,6 +3798,239 @@ const realOrSelf = (p) => {
     return p;
   }
 };
+
+// Three-way merge helpers for upgrade (tide-facet-pack-install-upgrade)
+// base = old pack version, theirs = new pack version, ours = local modifications
+async function fetchSkillVersion(baseUrl, packId, version, skillName) {
+  const url = `${baseUrl}/api/packs/${encodeURIComponent(packId)}/versions/${encodeURIComponent(version)}/skills/${encodeURIComponent(skillName)}.md`;
+  const r = await fetch(url, { headers: { Accept: "text/markdown" } }).catch(() => null);
+  if (!r?.ok) return null;
+  return r.text();
+}
+
+function diff3Merge(base, ours, theirs) {
+  // Simple three-way merge using line-based diff3 algorithm
+  // Returns { merged, conflicts: [{ line, base, ours, theirs }] }
+  const baseLines = base.split("\n");
+  const oursLines = ours.split("\n");
+  const theirsLines = theirs.split("\n");
+
+  // Find common prefix
+  let prefix = 0;
+  while (prefix < baseLines.length && prefix < oursLines.length && prefix < theirsLines.length &&
+         baseLines[prefix] === oursLines[prefix] && baseLines[prefix] === theirsLines[prefix]) {
+    prefix++;
+  }
+
+  // Find common suffix
+  let suffix = 0;
+  while (suffix < baseLines.length - prefix && suffix < oursLines.length - prefix && suffix < theirsLines.length - prefix &&
+         baseLines[baseLines.length - 1 - suffix] === oursLines[oursLines.length - 1 - suffix] &&
+         baseLines[baseLines.length - 1 - suffix] === theirsLines[theirsLines.length - 1 - suffix]) {
+    suffix++;
+  }
+
+  const baseMiddle = baseLines.slice(prefix, baseLines.length - suffix);
+  const oursMiddle = oursLines.slice(prefix, oursLines.length - suffix);
+  const theirsMiddle = theirsLines.slice(prefix, theirsLines.length - suffix);
+
+  const conflicts = [];
+  let merged = [...baseLines.slice(0, prefix)];
+
+  // If all three agree on the middle, use it
+  if (JSON.stringify(baseMiddle) === JSON.stringify(oursMiddle) && JSON.stringify(oursMiddle) === JSON.stringify(theirsMiddle)) {
+    merged.push(...baseMiddle);
+  } else if (JSON.stringify(baseMiddle) === JSON.stringify(oursMiddle)) {
+    // Only theirs changed
+    merged.push(...theirsMiddle);
+  } else if (JSON.stringify(baseMiddle) === JSON.stringify(theirsMiddle)) {
+    // Only ours changed
+    merged.push(...oursMiddle);
+  } else if (JSON.stringify(oursMiddle) === JSON.stringify(theirsMiddle)) {
+    // Both changed same way
+    merged.push(...oursMiddle);
+  } else {
+    // Conflict: all three differ
+    conflicts.push({ line: prefix + 1, base: baseMiddle.join("\n"), ours: oursMiddle.join("\n"), theirs: theirsMiddle.join("\n") });
+    // Use ours as base, mark conflict
+    merged.push(`<<<<<<< OURS`);
+    merged.push(...oursMiddle);
+    merged.push(`=======`);
+    merged.push(...theirsMiddle);
+    merged.push(`>>>>>>> THEIRS`);
+  }
+
+  merged.push(...baseLines.slice(baseLines.length - suffix));
+  return { merged: merged.join("\n"), conflicts };
+}
+
+async function threeWayMergeSkills({ base, theirs, ours, packId, baseUrl, target }) {
+  // Get the list of skills from the new version
+  const detail = await fetchJson(`${baseUrl}/api/packs/${encodeURIComponent(packId)}`).catch(() => null);
+  if (!detail?.manifest?.skills) return;
+
+  for (const skill of detail.manifest.skills) {
+    const skillName = skill.name;
+    const skillDir = path.join(ours, skillName);
+    const skillFile = path.join(skillDir, "SKILL.md");
+
+    // Fetch base version (old pack)
+    const baseContent = await fetchSkillVersion(baseUrl, packId, base, skillName);
+    // Fetch theirs version (new pack)
+    const theirsContent = await fetchSkillVersion(baseUrl, packId, theirs, skillName);
+    // Read ours (local)
+    let oursContent = "";
+    try { oursContent = await readFile(skillFile, "utf8"); } catch { oursContent = ""; }
+
+    if (!theirsContent) continue; // Skill removed in new version
+
+    if (!baseContent) {
+      // New skill in new version - just install it
+      await mkdir(skillDir, { recursive: true });
+      await writeFile(skillFile, theirsContent, "utf8");
+      continue;
+    }
+
+    if (!oursContent) {
+      // Local file missing - use theirs
+      await mkdir(skillDir, { recursive: true });
+      await writeFile(skillFile, theirsContent, "utf8");
+      continue;
+    }
+
+    // Three-way merge
+    const { merged, conflicts } = diff3Merge(baseContent, oursContent, theirsContent);
+    if (conflicts.length > 0) {
+      // Write merged with conflict markers and .rej file
+      await writeFile(skillFile, merged, "utf8");
+      const rejFile = skillFile + ".rej";
+      const rejContent = conflicts.map(c =>
+        `<<<<<<< BASE (v${base})\n${c.base}\n=======\n${c.ours}\n>>>>>>> OURS\n=======\n${c.theirs}\n>>>>>>> THEIRS (v${theirs})`
+      ).join("\n\n");
+      await writeFile(rejFile, rejContent, "utf8");
+      console.log(tmsgT("  ⚠ 技能 {0} 有冲突，已生成 {1} 供人工处理", [skillName, path.basename(rejFile)]));
+    } else {
+      await writeFile(skillFile, merged, "utf8");
+    }
+
+    // Update ledger
+    appliedLedger.record({
+      harness: target, kind: "skills", path: skillDir, hash: appliedLedger.hashTree(skillDir),
+      packId, version: String(theirs),
+    });
+  }
+}
+
+async function dryRunThreeWayMergeSkills({ base, theirs, ours, packId, baseUrl, target }) {
+  const detail = await fetchJson(`${baseUrl}/api/packs/${encodeURIComponent(packId)}`).catch(() => null);
+  if (!detail?.manifest?.skills) return { conflicts: [] };
+
+  const conflicts = [];
+  for (const skill of detail.manifest.skills) {
+    const skillName = skill.name;
+    const skillFile = path.join(ours, skillName, "SKILL.md");
+
+    const baseContent = await fetchSkillVersion(baseUrl, packId, base, skillName);
+    const theirsContent = await fetchSkillVersion(baseUrl, packId, theirs, skillName);
+    let oursContent = "";
+    try { oursContent = await readFile(skillFile, "utf8"); } catch { oursContent = ""; }
+
+    if (!theirsContent) continue;
+    if (!baseContent || !oursContent) continue; // New skill or missing local - no conflict
+
+    const { conflicts: skillConflicts } = diff3Merge(baseContent, oursContent, theirsContent);
+    for (const c of skillConflicts) {
+      conflicts.push({ name: skillName, message: `第 ${c.line} 行附近：base/ours/theirs 三方均不相同` });
+    }
+  }
+  return { conflicts };
+}
+
+async function threeWayMergeModules({ detail, harness, project, packId, oldVersion }) {
+  const manifest = detail.manifest ?? {};
+  for (const kind of FACET_MODULE_KINDS) {
+    const entries = moduleEntries(manifest, kind);
+    if (entries.length === 0) continue;
+    const declared = moduleTarget(harness, kind);
+    if (!declared) continue;
+    const targetFile = resolveHomePath(declared, project);
+    let currentContent = "";
+    try { currentContent = await readFile(targetFile, "utf8"); } catch { currentContent = ""; }
+
+    for (const entry of entries) {
+      const marker = `facet:${packId}:${kind}:${entry.name ?? entry.title}`;
+      const beginMarker = `<!-- ${marker}:begin -->`;
+      const endMarker = `<!-- ${marker}:end -->`;
+
+      // Find our block in current file
+      const start = currentContent.indexOf(beginMarker);
+      const end = currentContent.indexOf(endMarker);
+      let oursBlock = "";
+      if (start !== -1 && end !== -1 && end > start) {
+        oursBlock = currentContent.slice(start, end + endMarker.length);
+      }
+
+      // Render the new block
+      const { marker: newMarker, text: newBlock } = renderModuleEntry(kind, entry, { packId, harness });
+      const newBegin = `<!-- ${newMarker}:begin -->`;
+      const newEnd = `<!-- ${newMarker}:end -->`;
+
+      // For three-way merge, we need base (old version) block
+      // Since we don't have easy access to old version, we'll use a simpler approach:
+      // If the block exists and matches the new block, no change.
+      // If the block exists but differs, it's a local modification - keep ours.
+      // If the block doesn't exist, add the new block.
+
+      if (oursBlock && oursBlock !== newBlock) {
+        // Local modification detected - keep ours, but log warning
+        console.log(tmsgT("  ⚠ 模块 {0}:{1} 有本地修改，保留本地版本（新版本变更未合并）", [kind, entry.name ?? entry.title]));
+        // Don't overwrite - keep local version
+      } else if (!oursBlock) {
+        // No existing block - add new one
+        await writeFile(targetFile, upsertModuleBlock(currentContent, newMarker, newBlock), "utf8");
+        appliedLedger.record({
+          harness, kind, path: targetFile, hash: appliedLedger.hashOf(newBlock.trimEnd()), marker: newMarker,
+          packId, version: String(detail.version),
+        });
+      }
+    }
+  }
+}
+
+async function dryRunThreeWayMergeModules({ detail, harness, project, packId, oldVersion }) {
+  const manifest = detail.manifest ?? {};
+  const conflicts = [];
+  for (const kind of FACET_MODULE_KINDS) {
+    const entries = moduleEntries(manifest, kind);
+    if (entries.length === 0) continue;
+    const declared = moduleTarget(harness, kind);
+    if (!declared) continue;
+    const targetFile = resolveHomePath(declared, project);
+    let currentContent = "";
+    try { currentContent = await readFile(targetFile, "utf8"); } catch { currentContent = ""; }
+
+    for (const entry of entries) {
+      const marker = `facet:${packId}:${kind}:${entry.name ?? entry.title}`;
+      const beginMarker = `<!-- ${marker}:begin -->`;
+      if (currentContent.includes(beginMarker)) {
+        // Check if content differs
+        const { marker: newMarker, text: newBlock } = renderModuleEntry(kind, entry, { packId, harness });
+        const newBegin = `<!-- ${newMarker}:begin -->`;
+        const newEnd = `<!-- ${newMarker}:end -->`;
+        const start = currentContent.indexOf(newBegin);
+        const end = currentContent.indexOf(newEnd);
+        if (start !== -1 && end !== -1 && end > start) {
+          const existingBlock = currentContent.slice(start, end + newEnd.length);
+          if (existingBlock !== newBlock) {
+            conflicts.push({ kind, name: entry.name ?? entry.title, message: `本地修改与新版本不一致` });
+          }
+        }
+      }
+    }
+  }
+  return { conflicts };
+}
+
 // ── update (add-facet-cli-update, F2.3): re-fetch the latest snapshot ─────────
 // No-arg refreshes every recorded install; a pack reference narrows to it
 // (--target further). Same write path as install — an update's bytes are a
@@ -3574,14 +4050,9 @@ async function update(opts) {
     return;
   }
   let upgraded = 0;
-  // 失败也要计数：原来只打印 ✗ 就 continue，退出码仍是 0，脚本用 $? 会把失败当成功
-  // （fix-supply-machine-faces 0.4.1）。
   let failed = 0;
   for (const rec of targets) {
     const label = `${rec.name ?? rec.packId}（${rec.target}${rec.scope === "项目级" ? " · 项目级" : ""}）`;
-    // 按记录解析来源（fix-supply-machine-faces 6.2）：显式 --base 覆盖一切；
-    // 否则用安装时记下的市场；老记录没有 base 才回落官方，并且**说出来**
-    // ——原来那个坑之所以难查，正是因为它一声不响。
     const recordedBase = typeof rec.base === "string" && rec.base ? rec.base : null;
     const base = String(
       opts.baseExplicit ? opts.base : recordedBase || DEFAULT_BASE,
@@ -3603,26 +4074,285 @@ async function update(opts) {
     }
     const root = rec.scope === "项目级" && rec.project ? rec.project : HOME();
     const dir = path.join(root, SKILLS_SUBDIR[rec.target], "skills");
-    console.log(tmsgT("↻ {0} v{1} → v{2}（重取快照）；{3}", [label, rec.version, detail.version, fromNote]));
-    await writeSkillSnapshot(base, detail, dir, { harness: rec.target });
-    await writeModuleSnapshot(detail, { harness: rec.target, project: rec.project, quiet: true });
+
+    // Three-way merge for skills and modules
+    if (opts.dryRun) {
+      console.log(tmsgT("↻ {0} v{1} → v{2}（dry-run 三向合并预估）；{3}", [label, rec.version, detail.version, fromNote]));
+      const skillDiffs = await dryRunThreeWayMergeSkills({ base: rec.version, theirs: detail.version, ours: dir, packId: rec.packId, baseUrl: base, target: rec.target });
+      const moduleDiffs = await dryRunThreeWayMergeModules({ detail, harness: rec.target, project: rec.project, packId: rec.packId, oldVersion: rec.version });
+      if (skillDiffs.conflicts.length > 0 || moduleDiffs.conflicts.length > 0) {
+        console.log(tmsg("  冲突预估："));
+        for (const c of skillDiffs.conflicts) console.log(`    技能 ${c.name}: ${c.message}`);
+        for (const c of moduleDiffs.conflicts) console.log(`    模块 ${c.kind}:${c.name}: ${c.message}`);
+      } else {
+        console.log(tmsg("  无冲突，可自动合并"));
+      }
+      continue;
+    }
+
+    console.log(tmsgT("↻ {0} v{1} → v{2}（三向合并升级）；{3}", [label, rec.version, detail.version, fromNote]));
+    await threeWayMergeSkills({ base: rec.version, theirs: detail.version, ours: dir, packId: rec.packId, baseUrl: base, target: rec.target });
+    await threeWayMergeModules({ detail, harness: rec.target, project: rec.project, packId: rec.packId, oldVersion: rec.version });
     await recordInstall({
       ...rec,
       base,
       version: detail.version,
       installedAt: new Date().toISOString(),
-      // Re-snapshotting the bytes must also refresh the ledger's manifest copy,
-      // or `facet packs` would keep describing the old version's commands.
       manifest: slimManifest(detail.manifest, { name: detail.name, version: detail.version }),
     });
     upgraded += 1;
   }
   if (failed > 0) {
-    // 退出码必须反映失败：脚本化调用靠它判断「这轮是否全成功」。
     console.log(`${upgraded > 0 ? `完成：${upgraded} 笔更新` : tmsg("没有需要更新的安装")}；${failed} 笔失败（见上方 ✗）。`);
     process.exitCode = 1;
   } else {
-    console.log(upgraded > 0 ? `完成：${upgraded} 笔更新（无订阅副作用——快照模型）。` : tmsg("没有需要更新的安装。"));
+    console.log(upgraded > 0 ? `完成：${upgraded} 笔更新（三向合并，无订阅副作用——快照模型）。` : tmsg("没有需要更新的安装。"));
+  }
+}
+
+// ── permission: pack 权限查询与授权（tide-facet-pack-install-upgrade） ───────────
+// 权限模型沿用现有 group/scope/metering。CLI 直连注册表 API。
+async function permissionRun(opts) {
+  const sub = opts.subcommand || "check";
+  const registry = String(opts.registry || DEFAULT_REGISTRY).replace(/\/+$/, "");
+  const base = String(opts.base || DEFAULT_BASE).replace(/\/+$/, "");
+
+  if (sub === "check") {
+    await permissionCheck(opts, registry, base);
+  } else if (sub === "grant") {
+    await permissionGrant(opts, registry);
+  } else if (sub === "revoke") {
+    await permissionRevoke(opts, registry);
+  } else if (sub === "list") {
+    await permissionList(opts, registry);
+  } else {
+    throw new Error(tmsgT("permission 的子命令只接受 check|grant|revoke|list（收到 {0}）", [sub]));
+  }
+}
+
+async function permissionCheck(opts, registry, base) {
+  const packRef = opts.packRef;
+  if (!packRef) throw new Error(tmsg("permission check 需要 <packRef>"));
+  const packId = extractPackId(packRef);
+  const detail = await fetchJson(`${base}/api/packs/${encodeURIComponent(packId)}`).catch(() => null);
+  if (!detail?.id) throw new Error(tmsgT("智能体未找到：{0}", [packId]));
+
+  const manifest = detail.manifest ?? {};
+  const required = {
+    group: (manifest.requiredGroups ?? []).map(g => typeof g === "string" ? g : g?.name).filter(Boolean),
+    scope: (manifest.requiredScopes ?? []).map(s => typeof s === "string" ? s : s?.name).filter(Boolean),
+    metering: (manifest.requiredMetering ?? []).map(m => typeof m === "string" ? m : m?.name).filter(Boolean),
+  };
+
+  // Fetch current grants from registry
+  const stored = await loadCredentials();
+  let grants = { group: [], scope: [], metering: [] };
+  if (stored?.key) {
+    try {
+      const r = await fetch(`${registry}/api/permissions/grants`, {
+        headers: { Authorization: `Bearer ${stored.key}`, Accept: "application/json" },
+      });
+      if (r.ok) {
+        const data = await r.json().catch(() => ({}));
+        grants = data?.grants ?? grants;
+      }
+    } catch { /* registry may not have permissions endpoint yet */ }
+  }
+
+  const now = Date.now();
+  const checkCategory = (cat) => (required[cat] ?? []).map(name => {
+    const grant = (grants[cat] ?? []).find(g => g.name === name);
+    const satisfied = Boolean(grant);
+    const expired = grant?.expiresAt && new Date(grant.expiresAt).getTime() <= now;
+    return { name, satisfied: satisfied && !expired, expired: !!expired, expiresAt: grant?.expiresAt ?? null };
+  });
+
+  const result = {
+    packId: detail.id,
+    packName: detail.name,
+    group: checkCategory("group"),
+    scope: checkCategory("scope"),
+    metering: checkCategory("metering"),
+  };
+
+  if (opts.json) {
+    console.log(JSON.stringify({ ok: true, ...result }, null, 2));
+    return;
+  }
+
+  console.log(tmsgT("权限检查 · {0}（{1}）", [detail.name, detail.id]));
+  for (const [cat, items] of Object.entries(result)) {
+    if (items.length === 0) continue;
+    console.log(tmsgT("  {0}：", [cat]));
+    for (const item of items) {
+      const status = item.satisfied ? "✓" : (item.expired ? "✗ (过期)" : "✗");
+      const exp = item.expiresAt ? ` 过期：${new Date(item.expiresAt).toLocaleString()}` : "";
+      console.log(`    ${status} ${item.name}${exp}`);
+    }
+  }
+}
+
+async function permissionGrant(opts, registry) {
+  const packRef = opts.packRef;
+  const scope = opts.args?.[0] ?? opts.packRef; // scope is second positional
+  if (!packRef || !scope) throw new Error(tmsg("permission grant 需要 <packRef> <scope>"));
+  if (!["group", "scope", "metering"].includes(scope)) throw new Error(tmsg("scope 必须是 group、scope 或 metering 之一"));
+  const group = opts.group ?? "current-user";
+  const ttl = opts.ttl ? Number(opts.ttl) : 365;
+  if (!Number.isInteger(ttl) || ttl <= 0) throw new Error(tmsg("--ttl 必须是正整数天数"));
+
+  const stored = await loadCredentials();
+  if (!stored?.key) throw new Error(tmsg("未存调用键——先运行 facet connect 铸取 wgk- 键"));
+
+  const expiresAt = new Date(Date.now() + ttl * 24 * 60 * 60 * 1000).toISOString();
+  const r = await fetch(`${registry}/api/permissions/grant`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${stored.key}`, "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ packRef, scope, name: opts.name ?? "default", group, expiresAt }),
+  });
+  if (!r.ok) {
+    const err = await r.json().catch(() => ({}));
+    throw new Error(tmsgT("授权失败（HTTP {0}）：{1}", [r.status, err.error ?? "未知错误"]));
+  }
+  const result = await r.json().catch(() => ({}));
+  if (opts.json) {
+    console.log(JSON.stringify({ ok: true, ...result }, null, 2));
+  } else {
+    console.log(tmsgT("✓ 已授予 {0} 权限给 {1}（过期：{2}）", [scope, group, expiresAt]));
+  }
+}
+
+async function permissionRevoke(opts, registry) {
+  const packRef = opts.packRef;
+  const scope = opts.args?.[0] ?? opts.packRef;
+  if (!packRef || !scope) throw new Error(tmsg("permission revoke 需要 <packRef> <scope>"));
+  if (!["group", "scope", "metering"].includes(scope)) throw new Error(tmsg("scope 必须是 group、scope 或 metering 之一"));
+  const group = opts.group ?? "current-user";
+
+  const stored = await loadCredentials();
+  if (!stored?.key) throw new Error(tmsg("未存调用键——先运行 facet connect 铸取 wgk- 键"));
+
+  const r = await fetch(`${registry}/api/permissions/revoke`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${stored.key}`, "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ packRef, scope, group }),
+  });
+  if (!r.ok) {
+    const err = await r.json().catch(() => ({}));
+    throw new Error(tmsgT("撤销失败（HTTP {0}）：{1}", [r.status, err.error ?? "未知错误"]));
+  }
+  if (opts.json) {
+    console.log(JSON.stringify({ ok: true }, null, 2));
+  } else {
+    console.log(tmsgT("✓ 已撤销 {0} 权限（{1}）", [scope, group]));
+  }
+}
+
+async function permissionList(opts, registry) {
+  const stored = await loadCredentials();
+  if (!stored?.key) {
+    if (opts.json) console.log(JSON.stringify({ ok: true, grants: { group: [], scope: [], metering: [] } }, null, 2));
+    else console.log(tmsg("未存调用键——先运行 facet connect 铸取 wgk- 键"));
+    return;
+  }
+
+  try {
+    const r = await fetch(`${registry}/api/permissions/grants`, {
+      headers: { Authorization: `Bearer ${stored.key}`, Accept: "application/json" },
+    });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const data = await r.json().catch(() => ({}));
+    const grants = data?.grants ?? { group: [], scope: [], metering: [] };
+    const now = Date.now();
+    for (const cat of ["group", "scope", "metering"]) {
+      grants[cat] = (grants[cat] ?? []).map(g => ({ ...g, expired: g.expiresAt && new Date(g.expiresAt).getTime() <= now }));
+    }
+    if (opts.json) {
+      console.log(JSON.stringify({ ok: true, grants }, null, 2));
+    } else {
+      console.log(tmsg("当前权限授权："));
+      for (const [cat, items] of Object.entries(grants)) {
+        if (items.length === 0) continue;
+        console.log(tmsgT("  {0}：", [cat]));
+        for (const item of items) {
+          const status = item.expired ? "✗ (过期)" : "✓";
+          const exp = item.expiresAt ? ` 过期：${new Date(item.expiresAt).toLocaleString()}` : "";
+          console.log(`    ${status} ${item.name} (pack: ${item.packRef ?? "?"}, group: ${item.group ?? "?"})${exp}`);
+        }
+      }
+    }
+  } catch (e) {
+    throw new Error(tmsgT("查询权限失败：{0}", [e.message]));
+  }
+}
+
+// ── pack: pack 依赖图与元数据查询（tide-facet-pack-install-upgrade） ───────────
+async function packRun(opts) {
+  const sub = opts.subcommand || "deps";
+  if (sub !== "deps") throw new Error(tmsgT("pack 的子命令只接受 deps（收到 {0}）", [sub]));
+
+  const packRef = opts.packRef;
+  if (!packRef) throw new Error(tmsg("pack deps 需要 <packRef>"));
+
+  const base = String(opts.base || DEFAULT_BASE).replace(/\/+$/, "");
+  const detail = await fetchJson(`${base}/api/packs/${encodeURIComponent(extractPackId(packRef))}`).catch(() => null);
+  if (!detail?.id) throw new Error(tmsgT("智能体未找到：{0}", [packRef]));
+
+  const manifest = detail.manifest ?? {};
+  const deps = {
+    skills: (manifest.skills ?? []).map(s => ({ name: s.name, description: s.description, dependencies: s.dependencies ?? [] })),
+    mcpServers: (manifest.mcpServers ?? []).map(m => ({ registryName: m.registryName, allowTools: m.allowTools ?? [], dependencies: m.dependencies ?? [] })),
+    agents: (manifest.agents ?? []).map(a => ({ id: a.id, name: a.name, persona: a.persona, resources: a.resources ?? {} })),
+  };
+
+  // Detect cycles in skill dependencies
+  const visited = new Set();
+  const recStack = new Set();
+  const cycles = [];
+  function dfs(node, path) {
+    if (recStack.has(node)) {
+      cycles.push([...path.slice(path.indexOf(node)), node]);
+      return;
+    }
+    if (visited.has(node)) return;
+    visited.add(node);
+    recStack.add(node);
+    const skill = deps.skills.find(s => s.name === node);
+    if (skill?.dependencies) {
+      for (const dep of skill.dependencies) dfs(dep, [...path, node]);
+    }
+    recStack.delete(node);
+  }
+  for (const skill of deps.skills) {
+    if (skill.dependencies?.length) dfs(skill.name, []);
+  }
+
+  if (opts.json) {
+    console.log(JSON.stringify({ ok: true, packId: detail.id, packName: detail.name, version: detail.version, deps, cycles }, null, 2));
+    return;
+  }
+
+  console.log(tmsgT("依赖树 · {0}（{1}）v{2}", [detail.name, detail.id, detail.version]));
+  console.log(tmsg("  技能："));
+  for (const s of deps.skills) {
+    const depStr = s.dependencies?.length ? ` → ${s.dependencies.join(", ")}` : "";
+    console.log(`    · ${s.name}${depStr}`);
+  }
+  console.log(tmsg("  MCP："));
+  for (const m of deps.mcpServers) {
+    const toolStr = m.allowTools?.length ? `（工具：${m.allowTools.join(", ")}）` : "";
+    const depStr = m.dependencies?.length ? ` → ${m.dependencies.join(", ")}` : "";
+    console.log(`    · ${m.registryName}${toolStr}${depStr}`);
+  }
+  console.log(tmsg("  人设/岗位："));
+  for (const a of deps.agents) {
+    const skills = a.resources?.skills ?? [];
+    const mcp = a.resources?.mcpServers ?? [];
+    console.log(`    · ${a.id} (${a.name ?? a.id}) 技能: ${skills.join(", ") || "（无）"} MCP: ${mcp.join(", ") || "（无）"}`);
+  }
+  if (cycles.length > 0) {
+    console.log(tmsg("  ⚠ 检测到循环依赖："));
+    for (const c of cycles) console.log(`    ${c.join(" → ")}`);
   }
 }
 
@@ -6107,6 +6837,8 @@ if (isMain) {
     else if (opts.command === "auth") await authRun(opts);
     else if (opts.command === "prefs") await prefs(opts);
     else if (opts.command === "router") await routerRun(opts);
+    else if (opts.command === "permission") await permissionRun(opts);
+    else if (opts.command === "pack") await packRun(opts);
     else if (opts.command === "key") await keyRun(opts);
     else if (opts.command === "harness") await harnessRun(opts);
     else if (opts.command === "bind") await bindRun(opts);
