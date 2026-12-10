@@ -19,6 +19,10 @@ const ENV_GATED_PATTERNS = [
   /集群/, /独立仓/, /独立部署/, /生产存储/,
   /真\s*usage/i, /真事件/, /断言.*真数/, /真\s*dsh/i, /真实\s*harness/i,
   /真跑一次/, /在真机/, /线上/, /以\s*GitHub.*判据/,
+  // "A real turn / real network / BYOK drill": the judge is a live LLM round
+  // trip the dispatch sandbox cannot stand in for (hit 2026-12-10: the four
+  // facet-kernel-session-runtime tails read codeable but need a real provider).
+  /跑通一轮/, /真实\s*`?claude-code-acp/, /断网演练/, /断网\s*→/, /无壹座机器/,
 ];
 
 /** Strip a markdown checkbox line to its task id (leading `1.2`-style), text. */
