@@ -156,9 +156,12 @@ async function waitPresetInRoster(page, id) {
           id,
         ),
       // The roster arrives only after the catalog-preset rewrite's lazy
-      // restart (recompose, not an immediate refresh) — 150s covers that
-      // slow path; still below ci.yml's 240s per-test cap.
-      { timeout: 150_000 },
+      // restart (recompose, not an immediate refresh). This poll was 150s and
+      // timed out under runner load (round 1b6f2802: "150000ms exceeded while
+      // waiting on the predicate") — the lazy restart is genuinely slow when
+      // the box is starved, not broken (all 4 e2e shards were green on this
+      // same code). Raised to 200s, inside the 240s test budget.
+      { timeout: 200_000 },
     )
     .toBe(true);
 }
@@ -204,7 +207,12 @@ test.afterEach(async ({ page }) => {
 });
 
 test("a stored overlay recomposes both patches and the GET exposes the diff and the universes", async ({ page }) => {
-  test.setTimeout(180_000);
+  // 240s: the roster lazy-restart (waitPresetInRoster) alone is budgeted 150s
+  // on the documented slow path; 180s left the remaining addExtraServer +
+  // assertions only 30s and timed out under runner load (round 1b6f2802, the
+  // "stored overlay" case hit the 150s poll ceiling). Job cap is 30 min, so
+  // this is pure headroom, not a material risk.
+  test.setTimeout(240_000);
   await page.goto("/chat/");
   await prepareRole(page);
   await addExtraServer(page);
