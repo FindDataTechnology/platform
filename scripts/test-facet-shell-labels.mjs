@@ -52,7 +52,13 @@ const ZH_ENTRIES = {
   // 2026-12-07: CO/EJ added recruitment entry for 谦面招聘投递页; all five locales in sync.
   recruitment: "招聘投递",
 };
-const ZH_ACCOUNT = { menuLabel: "账号", mine: "我的发布", curate: "内容运营" };
+const ZH_ACCOUNT = {
+  menuLabel: "账号",
+  mine: "我的发布",
+  curate: "内容运营",
+  // facet-settings-surface (D): the account menu gains the settings doorway.
+  settings: "设置",
+};
 
 const load = (locale) =>
   JSON.parse(readFileSync(path.join(root, "web", "src", "locales", locale, "common.json"), "utf8"));
