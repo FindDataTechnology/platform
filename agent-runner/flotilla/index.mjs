@@ -19,7 +19,7 @@
 import { createHash } from "node:crypto";
 import { appendFileSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, closeSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import {
   FLOTILLA_ENABLED_ENV,
@@ -795,10 +795,16 @@ export async function runFlotillaCli(argv = [], { env = process.env, out = (s) =
 
 // Entry guard: importing this module must never run the CLI (worker pool and
 // contracts import it), but `node agent-runner/flotilla/index.mjs ...` must.
+// Bundled into facet's dist/facet.js, import.meta.url ALSO equals argv[1] —
+// without the self-name check the flotilla CLI hijacks every facet command
+// (measured 2026-12-10 on windows-admin: `facet chat` printed flotilla usage).
+// Only a main whose own file is flotilla's index.mjs self-executes.
 const invokedAsScript = (() => {
   const argv1 = process.argv?.[1];
   if (!argv1) return false;
   try {
+    const self = fileURLToPath(import.meta.url);
+    if (!/[\\/]flotilla[\\/]index\.mjs$/.test(self)) return false;
     return import.meta.url === pathToFileURL(argv1).href;
   } catch {
     return false;
