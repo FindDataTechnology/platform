@@ -109,6 +109,13 @@ const build = spawnSync(
     // dep the package already declares. js-yaml is DELIBERATELY not external —
     // it is a transitive of the bundled skill-materialize and is inlined.
     `--alias:js-yaml=${jsYamlEntry}`,
+    // better-sqlite3 is a NATIVE CommonJS module. Bundled into an ESM output,
+    // esbuild rewrites its internal require("fs") into __require("fs"), which
+    // throws "Dynamic require of \"fs\" is not supported" the moment
+    // `facet tide status` opens the wave ledger (measured 2026-12-10: the
+    // global 0.5.3 bundle broke every tide subcommand this way). It must stay
+    // external and be declared as a runtime dependency.
+    "--external:better-sqlite3",
     `--outfile=${bundle}`,
   ],
   { encoding: "utf8", cwd: repoRoot },
@@ -158,8 +165,25 @@ for (const id of ["facet-guide", "tide-guide"]) {
 }
 
 const version = JSON.parse(readFileSync(path.join(pkgDir, "package.json"), "utf8")).version;
+
+// Post-build smoke: the ONE thing a stale/naive bundle historically broke —
+// loading the tide ledger (better-sqlite3 through the external) — must work
+// from the bundle itself. A build that cannot run `tide status` fails HERE
+// instead of shipping (2026-12-10: 0.5.3 shipped with "Dynamic require of fs").
+const smoke = spawnSync(process.execPath, [bundle, "tide", "status"], {
+  encoding: "utf8",
+  env: { ...process.env, TIDE_DB: path.join(repoRoot, ".facet-home", "build-smoke-tide.db") },
+  timeout: 60_000,
+});
+const smokeOut = `${smoke.stdout ?? ""}${smoke.stderr ?? ""}`;
+if (smoke.status !== 0 || /Dynamic require/.test(smokeOut)) {
+  console.error("build-facet-cli: bundled CLI cannot run `facet tide status` — refusing to ship it.");
+  console.error(smokeOut.split("\n").slice(-8).join("\n"));
+  process.exit(smoke.status ?? 1);
+}
+
 console.log(
   `facet cli bundle → facet/cli/dist/facet.js (${(statSync(bundle).size / 1024).toFixed(1)} KiB) ` +
     `v${version}; + harness-catalog.json, runtime-profiles.json, ` +
-    `${schemaFiles.length} schema(s), package.json`,
+    `${schemaFiles.length} schema(s), package.json; smoke: facet tide status OK`,
 );

@@ -513,7 +513,13 @@ async function main(argv) {
 // → this file). A bare path.resolve(argv[1]) !== fileURLToPath(import.meta.url)
 // under a symlink → silent no-op; resolve symlinks on both sides.
 const realOrSelf = (p) => { try { return realpathSync(p); } catch { return p; } };
-const isMain = process.argv[1] && realOrSelf(path.resolve(process.argv[1])) === realOrSelf(fileURLToPath(import.meta.url));
+// Bundled into facet's dist/facet.js, import.meta.url ALSO equals argv[1] —
+// without the entry-name check, importing this module would self-run
+// main(["tide","status"]) (facet already strips its own "tide" arg). Only a
+// main whose own file is literally tide.mjs (or the `tide` bin) self-executes.
+const selfEntry = fileURLToPath(import.meta.url);
+const isTideEntry = /[\\/]tide(\.mjs)?$/.test(selfEntry);
+const isMain = isTideEntry && process.argv[1] && realOrSelf(path.resolve(process.argv[1])) === realOrSelf(selfEntry);
 if (isMain) {
   const code = await main(process.argv.slice(2));
   if (code) process.exit(code);
