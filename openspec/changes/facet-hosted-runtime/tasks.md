@@ -18,7 +18,7 @@
 
 ## 4. 验收
 
-- [ ] 4.1 远端/网页带用户 BYOK provider 打端点跑通一轮，会话结束无残留凭证。
+- [ ] 4.1 远端/网页带用户 BYOK provider 打端点跑通一轮，会话结束无残留凭证。 **ENV-GATED**（真 provider + 网页 BYOK 端点，属真机/真环境轮）
 - [x]4.2 不带 provider 时走平台通道并计量。
-- [ ] 4.3 离线时托管不可达，本地 `facet chat` 仍跑通（不依赖托管）。
+- [ ] 4.3 离线时托管不可达，本地 `facet chat` 仍跑通（不依赖托管）。 **ENV-GATED**（真 provider + 网页 BYOK 端点，属真机/真环境轮）
 - [x]4.4 `openspec validate facet-hosted-runtime --strict` 通过。

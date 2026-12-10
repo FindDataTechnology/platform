@@ -15,8 +15,8 @@
 
 ## 3. 真机双读数对账
 
-- [ ] 3.1 在非主用户 cell 真跑一次父回合派发 3 个子代理；台账应有 3 行子行：`parent_session_id` + `parent_turn_id` 非 null、`agent_id` 为真实 agent（非 local/none）、`outcome=ok`。
-- [ ] 3.2 父行与同 `turn_id` 的 usage_telemetry / provider 侧对账：Σ(子行 total_tokens) + 父行 total_tokens 与真数一致；三行子行 + 一行父行的实际数值与核对过程落本 change notes。
+- [ ] 3.1 在非主用户 cell 真跑一次父回合派发 3 个子代理；台账应有 3 行子行：`parent_session_id` + `parent_turn_id` 非 null、`agent_id` 为真实 agent（非 local/none）、`outcome=ok`。 **ENV-GATED**（非主用户 cell 真跑 + provider 侧对账，属真机/真数据轮）
+- [ ] 3.2 父行与同 `turn_id` 的 usage_telemetry / provider 侧对账：Σ(子行 total_tokens) + 父行 total_tokens 与真数一致；三行子行 + 一行父行的实际数值与核对过程落本 change notes。 **ENV-GATED**（非主用户 cell 真跑 + provider 侧对账，属真机/真数据轮）
 
 ## 4. 口径对齐
 

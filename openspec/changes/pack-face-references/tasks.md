@@ -46,9 +46,9 @@
 
 ## 5. 验证装置（真数据，不是绿测试）
 
-- [ ] 5.1 对一个真实 face（`quant`，52 后端工具 / 别名子集）在真实 harness 上跑一次：装一个声明 `face: true` 的最小 pack，harness 内 `tools/list` 的工具数等于 face 别名数，且不含 face 外工具（负例自证）。
+- [ ] 5.1 对一个真实 face（`quant`，52 后端工具 / 别名子集）在真实 harness 上跑一次：装一个声明 `face: true` 的最小 pack，harness 内 `tools/list` 的工具数等于 face 别名数，且不含 face 外工具（负例自证）。 **ENV-GATED**（真实 harness 真调工具面，属真机轮）
   - 状态：`BLOCKED_DEPLOY`（缺持有 face 作用域的主账号/会话）。活片实测（`sha-2962897`，cell `3fdc7b8e8ac03b68` / platform-test 主账号 token）：registry 活索引 9 个 face、36 个后端 server；`/virtual/sentiment/mcp` tools/list 返回 10 工具，与 sentiment face 别名集 10 条全等（单后端正例）。多后端/负例面 `quant`：face 别名 52，后端 `/fd-quant/mcp` tools/list 63 工具（含 option/decision 类 face 外工具），但 `/virtual/quant/mcp` 对该主账号返回 `Access denied: missing required server scopes`；`erp`(后端 37)、`info`(后端 6)、`lex-legal`(后端 10) face 同因作用域被拒。解除条件：用持有 quant/erp 等 face 客户组作用域的账号会话，装 `face: true` 最小 pack，`tools/list` 只见 face 别名、不见后端全集。
-- [ ] 5.2 同一 pack 走 CLI 写编辑器配置，读回该文件确认端点为 `/virtual/quant/mcp`；再跑一次 `tools/list` 复核。
+- [ ] 5.2 同一 pack 走 CLI 写编辑器配置，读回该文件确认端点为 `/virtual/quant/mcp`；再跑一次 `tools/list` 复核。 **ENV-GATED**（真实 harness 真调工具面，属真机轮）
   - 状态：`BLOCKED_DEPLOY`（缺活编辑器会话 + face 作用域）。本地契约已闭环：`test-face-endpoint-contract.mjs` 断言详情===CLI 写回===卡片端点字节全等；`test-facet-cli-mcp.mjs:107/111/117` 读回 `config.mcpServers.quant.url === detail.resolvedEndpoint`；`facet.js:503-506` 不本地拼 `${registry}/<name>/mcp`。活片侧：cell `3fdc7b8e8ac03b68` 的 `mcp.patch.yml` 读回的后端引用端点为 `https://mcp.finddatatech.cloud/<server>/mcp`（后端形状，与后端解析一致）；face 写回 `/virtual/<face>/mcp` 需在持 face 作用域的会话里安装 face pack 后复核。解除条件：活编辑器会话安装 face 引用，读回 `/virtual/<face>/mcp` 并 `tools/list` 复核。
 - [x] 5.3 反例：一个未声明 face 的 `quant` 引用在发布时被拒（歧义），报错文本指名两种修法。
   - 证据：`test-pack-face-references.mjs:103-113` ambiguous 拒绝、code `mcp_face_ambiguous`；修法文本 `lib/publish-tool-gate.js:387-388`（`declare face: true` 连聚合面，或 `reference a distinct backend server name`）；`:145` 未声明 manifest 同名声同样被拒。

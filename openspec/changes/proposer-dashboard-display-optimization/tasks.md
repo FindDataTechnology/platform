@@ -19,7 +19,7 @@
 
 - [x] 3.1 谦面 `facet/fleets-routes.js` 补 `GET /api/fleets/console-handle?packId=`，镜像壹座语义（resolveUser + listFleetsBySourcePack 取最新，返回 `{fleetId,state,consoleSlug}|null`）。
 - [x] 3.2 `web/src/lib/fleet-owner-api.ts::fetchConsoleHandle` 改调 `/api/fleets/console-handle`（去掉 `by-source`）。
-- [ ] 3.3 两端实测：壹座与谦面对同一 pack 各建舰队后，`PackDashboard` 两端都命中渲染，不再一端「读不到」。
+- [ ] 3.3 两端实测：壹座与谦面对同一 pack 各建舰队后，`PackDashboard` 两端都命中渲染，不再一端「读不到」。 **ENV-GATED**（两端产品面实测，属部署后浏览器验证）
   - **BLOCKED**（解除条件：需两端各自的登录态 + 某 pack 在两端都有已部署舰队）。已做的契约级证据：两端都注册了该 lookup —— 壹座 `server/routes/fleets.js:2889`、谦面 `facet/fleets-routes.js:712`；实测 `curl -s -w '[%{http_code}]' 'http://localhost:3000/api/fleets/console-handle?packId=replay'` → `null [200]`，`http://127.0.0.1:8080/...` → `[401]`（路由在、被鉴权拦，非 404）。`web/src/lib/fleet-owner-api.ts:200` 只用这一个端点。真正「两端各建舰队看 PackDashboard」需登录后人工过。
 
 ## 4. 删除硬编码特例
