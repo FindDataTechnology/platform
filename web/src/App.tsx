@@ -16,7 +16,7 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } fro
 import { Routes, Route, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { PanelLeft } from "lucide-react";
-import { registryFor, useChatStore } from "@platform/core";
+import { packSurfaceAccess, registryFor, useChatStore } from "@platform/core";
 import { listCacheClear, listCacheInvalidate } from "@/lib/listCache";
 import { studioHref, isCrossOrigin } from "@/lib/studio-origin";
 import { usePreviewStore } from "@/hooks/usePreviewStore";
@@ -24,18 +24,49 @@ import { RouteSkeleton } from "@/components/ui/route-skeleton";
 import { useAuthStore } from "@/hooks/useAuth";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { Sidebar } from "@/components/Sidebar";
+import { CommandPalette } from "@/components/CommandPalette";
 import { ShellErrorBoundary } from "@/components/ShellErrorBoundary";
 import { LandingGate } from "@/components/LandingGate";
 import { ToastHost } from "@/components/Toast";
 import { ToastV2Host } from "@/components/ui/toast";
 import { buildGMap, gKeyStep, type NavTarget } from "@/lib/gNav";
 import { ChatPage } from "@/pages/ChatPage";
+import { OfficeDocsPage } from "@/pages/OfficeDocsPage";
 import { LoginPage } from "@/pages/LoginPage";
+import { LegalPage } from "@/pages/LegalPage";
 import { SettingsDialog } from "@/components/settings/SettingsDialog";
 import { useSearchParams } from "react-router-dom";
 import { settingsPath } from "@/components/settings/sections";
 import { WanxingCopilotHost } from "@/components/WanxingCopilotHost";
 import { useAppConfig } from "@/hooks/useAppConfig";
+import { refreshAppConfig } from "@/lib/app-config-store";
+
+// The desktop nav rail has three states (openspec: shell-space-ownership, D1).
+// The persistence key is the old boolean one — `"true"` still means "icon" — so
+// no browser lands on a different rail after the upgrade.
+type NavState = "expanded" | "icon" | "hidden";
+const NAV_KEY = "sidebar.collapsed";
+function readNavState(): NavState {
+  try {
+    const v = localStorage.getItem(NAV_KEY);
+    if (v === "hidden") return "hidden";
+    if (v === "true") return "icon";
+    return "expanded";
+  } catch {
+    return "expanded";
+  }
+}
+function writeNavState(state: NavState): void {
+  try {
+    localStorage.setItem(NAV_KEY, state === "icon" ? "true" : state);
+  } catch {
+    // Private-mode quota errors are non-fatal: the state still toggles.
+  }
+}
+
+const FacetComponentsSentinel = lazy(() =>
+  import("@/pages/FacetComponentsSentinel").then((m) => ({ default: m.FacetComponentsSentinel })),
+);
 
 const DocumentsPage = lazy(() =>
   import("@/pages/DocumentsPage").then((m) => ({ default: m.DocumentsPage })),
@@ -104,9 +135,6 @@ function StudioRouteRedirect({ params = {} }: { params?: Record<string, string> 
 const ResourcesPage = lazy(() =>
   import("@/pages/ResourcesPage").then((m) => ({ default: m.ResourcesPage })),
 );
-const FacetComponentsSentinel = lazy(() =>
-  import("@/pages/FacetComponentsSentinel").then((m) => ({ default: m.FacetComponentsSentinel })),
-);
 
 // /packs → the merged 智能体市场 surface (restructure-yizuo-ia). The old page's
 // two tabs map 1:1 onto the market surface's tabs, and every other query
@@ -131,6 +159,10 @@ const ZhiyuRoomPage = lazy(() => import("@/pages/ZhiyuRoomPage").then((m) => ({ 
 // Lazy: pulls livekit-client (~150-180 KB gzip) into its OWN chunk, never the main bundle.
 const MeetingRoomPage = lazy(() => import("@/pages/MeetingRoomPage").then((m) => ({ default: m.MeetingRoomPage })));
 const ZhiyuEmbedPage = lazy(() => import("@/pages/ZhiyuEmbedPage").then((m) => ({ default: m.ZhiyuEmbedPage })));
+// recruitment-local-executor §7: the 投递读面 route (gated job cards, confirm
+// modal, result states, device status). Reachable by URL; the nav entry is
+// only wired once the recruitment domain ships.
+const RecruitmentPage = lazy(() => import("@/pages/RecruitmentPage").then((m) => ({ default: m.RecruitmentPage })));
 const CopilotDock = lazy(() => import("@/components/CopilotDock").then((m) => ({ default: m.CopilotDock })));
 // The preview drawer is code-split for the same reason as the pages above, and
 // one more: a session that never previews a file should not download the
@@ -140,6 +172,26 @@ const PreviewDrawer = lazy(() => import("@/components/preview/PreviewDrawer"));
 export default function App() {
   const auth = useAuthStore();
   const config = useAppConfig();
+  // Built-in entry surfaces are pack-declared (builtin-surface-graduation):
+  // `knowledge`, `memory`, `zhiyu` are mounted only when an installed pack
+  // declares the matching nav surface. An older server ships no `declared`
+  // list ⇒ treat them as present so pre-change behavior holds. The server
+  // already gates `resolvedLayout.nav`; this gates the ROUTES so an uninstall
+  // unmounts them. The /zhiyu/embed|join visitor lanes return before this
+  // gate and are never affected.
+  const navDeclared = (slug: string) =>
+    !config.resolvedLayout || // older server: no declared list ⇒ keep mounted
+    (config.resolvedLayout.declared ?? []).some(
+      (d) => d.container === "nav" && d.slug === slug,
+    );
+  const knowledgeDeclared = navDeclared("knowledge");
+  const memoryDeclared = navDeclared("memory");
+  const zhiyuDeclared = navDeclared("zhiyu");
+  // A live backend must reveal its pack-declared face even when no pack
+  // declares it: gating the route on the declaration alone locks the data
+  // behind an unmountable face. Older servers omit the capability flags.
+  const knowledgeAccess = packSurfaceAccess(knowledgeDeclared, config.documentsEnabled);
+  const memoryAccess = packSurfaceAccess(memoryDeclared, config.memoryEnabled);
   // The socket identity is fixed at upgrade. Reconnecting when the trusted
   // identity changes is what lets optional SSO swap the anonymous socket for
   // an identity-scoped one (and back on sign-out).
@@ -161,17 +213,19 @@ export default function App() {
   // Off-canvas nav drawer (below md the 240px rail would starve the content
   // column to a sliver — the drawer restores it without a second layout).
   const [navOpen, setNavOpen] = useState(false);
-  // Desktop rail collapse (md+): a full hide, not an icon rail — the tabs
-  // carry labels and the session region has no meaningful collapsed form.
-  // Persisted per browser; the lazy initializer reads it in the same render
-  // pass so the first commit is already in the saved state (no flash).
-  const [navCollapsed, setNavCollapsed] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem("sidebar.collapsed") === "true";
-    } catch {
-      return false;
-    }
-  });
+  // Desktop rail state (md+): expanded (240px) → icon (56px) → hidden (0px).
+  //
+  // Hidden is the third state shell-space-ownership adds: every page was paying
+  // a permanent column no matter what it showed, and there was no way to give
+  // the whole width back to the content. Icon is the old "collapsed" state —
+  // the persistence key keeps its name and only widens its value set, so a
+  // browser that stored "true" lands on the icon rail it saw yesterday.
+  //
+  // Lazy initializer: the first commit is already in the saved state (no flash).
+  const [navState, setNavState] = useState<NavState>(() => readNavState());
+  const navCollapsed = navState === "icon";
+  // The last non-expanded state, for ⌘B's expand↔collapse pair.
+  const lastCollapsedRef = useRef<Exclude<NavState, "expanded">>("icon");
   // Transient expansion of the collapsed icon rail is deliberately absent:
   // hover only offers tooltips, and expansion is the pin control or ⌘B.
   useEffect(() => {
@@ -189,26 +243,31 @@ export default function App() {
   useEffect(() => {
     listCacheClear();
   }, [identityKey]);
-  // `catalog_changed` (cloud catalog edits, catalogVersion bump) invalidates the
-  // catalog read so live edits show up without a manual reload.
+  // `catalog_changed` (cloud catalog edits, install/uninstall/import of packs)
+  // invalidates the catalog read so live edits show up without a manual reload,
+  // and refetches the layout: pack-declared nav entries/routes are derived from
+  // the installed set server-side, so the cached copy is stale (declared-surface-
+  // freshness). The refetch never broadcasts, so this cannot re-enter.
   useEffect(() => {
     if (catalogVersion === 0) return;
     listCacheInvalidate("catalog");
+    void refreshAppConfig();
   }, [catalogVersion]);
 
   const authReady = !auth.loading;
   const loginRequired = authEnabled && !auth.authenticated;
 
-  const toggleNavCollapsed = useCallback(() => {
-    setNavCollapsed((v) => {
-      try {
-        localStorage.setItem("sidebar.collapsed", String(!v));
-      } catch {
-        // Private-mode quota errors are non-fatal: the state still toggles.
-      }
-      return !v;
-    });
+  const setNav = useCallback((next: NavState) => {
+    if (next !== "expanded") lastCollapsedRef.current = next;
+    writeNavState(next);
+    setNavState(next);
   }, []);
+
+  // ⌘B / Ctrl+B: expanded ↔ the last collapsed state; from hidden, straight to
+  // expanded (hidden has no header control, so this is one of its two ways back).
+  const toggleNavCollapsed = useCallback(() => {
+    setNav(navState === "expanded" ? lastCollapsedRef.current : "expanded");
+  }, [navState, setNav]);
 
   // Ctrl/Cmd + O toggles all activity groups (the master collapse; was
   // thinking blocks — see chat-activity-collapse).
@@ -253,7 +312,6 @@ export default function App() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [toggleAllGroups, navigate, location, toggleNavCollapsed, gMap]);
-
   if (!authReady) {
     return (
       <div className="flex h-dvh items-center justify-center bg-background text-foreground">
@@ -367,20 +425,50 @@ export default function App() {
 
   return (
     <div className="flex h-dvh overflow-hidden bg-background text-foreground">
-      {/* md+: the permanent rail (240px) or, collapsed, a 56px icon rail.
-          Hovering the icon rail only offers the entry's label as a tooltip —
-          expansion is explicit (the rail's pin or Ctrl/Cmd+B), so a pointer
-          merely passing over the edge never reflows or covers the content. */}
-      <div className={`relative hidden shrink-0 md:block ${navCollapsed ? "w-14" : "w-[240px]"}`}>
-        <div className={`absolute inset-y-0 left-0 z-40 h-full ${navCollapsed ? "w-14" : "w-[240px]"}`}>
-          <Sidebar
-            send={send}
-            collapsed={navCollapsed}
-            onPin={navCollapsed ? toggleNavCollapsed : undefined}
-            onCollapse={navCollapsed ? undefined : toggleNavCollapsed}
-          />
-        </div>
+      <CommandPalette />
+      {/* md+: the permanent rail — 240px expanded, a 56px icon rail, or fully
+          hidden. Hovering the icon rail only offers the entry's label as a
+          tooltip; expansion is explicit (the rail's pin or Ctrl/Cmd+B), so a
+          pointer merely passing over the edge never reflows or covers the
+          content. Hidden renders no rail and no border, so the content column
+          takes the whole viewport; the recall control lives in the content
+          header, not floating over it. */}
+      <div
+        className={`relative hidden shrink-0 md:block ${
+          navState === "expanded" ? "w-[240px]" : navState === "icon" ? "w-14" : "w-0"
+        }`}
+        data-nav={navState}
+      >
+        {navState !== "hidden" && (
+          <div
+            className={`absolute inset-y-0 left-0 z-40 h-full ${navState === "expanded" ? "w-[240px]" : "w-14"}`}
+          >
+            <Sidebar
+              send={send}
+              collapsed={navCollapsed}
+              onPin={navState === "icon" ? () => setNav("expanded") : undefined}
+              onCollapse={navState === "expanded" ? () => setNav("icon") : undefined}
+              onHide={() => setNav("hidden")}
+            />
+          </div>
+        )}
       </div>
+      {/* The only way back out of the hidden rail. Same placement and visual as
+          the below-md drawer toggle; the content header reserves its gutter
+          (PageShell, driven by data-nav on this wrapper) so it never covers
+          a page title. */}
+      {navState === "hidden" && (
+        <button
+          type="button"
+          onClick={() => setNav("expanded")}
+          aria-label={t("nav.recall")}
+          title={t("nav.recall")}
+          data-testid="nav-recall"
+          className="fixed left-2 top-2.5 z-30 hidden rounded-md border border-border bg-card p-1.5 text-muted-foreground shadow-sm hover:bg-muted hover:text-foreground md:block"
+        >
+          <PanelLeft className="h-4 w-4" aria-hidden="true" />
+        </button>
+      )}
       {/* Below md, every surface that is NOT chat needs its own way into the
           drawer: the chat header carries the toggle, but the market / tuning /
           channels pages had none at all, so a narrow window stranded the user
@@ -414,7 +502,7 @@ export default function App() {
           </div>
         </>
       )}
-      <div className="relative flex min-w-0 flex-1 flex-col">
+      <div className="group relative flex min-w-0 flex-1 flex-col" data-nav={navState}>
         {/* Inner render boundary (openspec: harden-spa-shell-resilience): a
             route-level crash or a stale-shell chunk failure degrades the
             CONTENT area only — the rail and nav above stay alive. */}
@@ -439,16 +527,14 @@ export default function App() {
                 routes redirect so bookmarks keep resolving. /trace/:turnId
                 stays a top-level page — chat turn deep links land on it. */}
             <Route path="/inbox" element={<InboxPage />} />
-            <Route path="/knowledge" element={<DocumentsPage send={send} />} />
+            <Route path="/knowledge" element={knowledgeAccess.route ? <DocumentsPage send={send} /> : <Navigate to="/chat" replace />} />
             <Route path="/resources" element={<ResourcesPage send={send} />} />
-            {/* Paradigm-component sentinel (facet-components 10.1): all six
-                paradigms on one route so a broken release is visible in a
-                browser, not only in unit tests. */}
-            <Route path="/sentinel/facet-components" element={<FacetComponentsSentinel />} />
-            <Route path="/memory" element={<MemoryPage />} />
+            <Route path="/memory" element={memoryAccess.route ? <MemoryPage /> : <Navigate to="/chat" replace />} />
             <Route path="/agents" element={<AgentMarketPage />} />
             <Route path="/domains" element={<DomainsPage />} />
             <Route path="/domains/:id" element={<DomainDetailPage />} />
+            {/* 招聘投递读面（recruitment-local-executor §7）：设备在线 + write_enabled + 来源开启才显示投递按钮 */}
+            <Route path="/recruitment" element={<RecruitmentPage />} />
             {/* Must come after nothing and match longer than /agents: the
                 detail is a page address, shareable and reloadable. */}
             <Route path="/agents/:packId" element={<AgentPackDetailPage />} />
@@ -504,16 +590,22 @@ export default function App() {
             <Route path="/blueprints" element={<StudioRouteRedirect params={{ from: "blueprint" }} />} />
 
             {/* 萬星·智语 (add-zhiyu-room): rooms list + the room itself. */}
-            <Route path="/zhiyu" element={<ZhiyuPage />} />
-            <Route path="/zhiyu/:roomId" element={<ZhiyuRoomPage />} />
+            <Route path="/zhiyu" element={zhiyuDeclared ? <ZhiyuPage /> : <Navigate to="/chat" replace />} />
+            <Route path="/zhiyu/:roomId" element={zhiyuDeclared ? <ZhiyuRoomPage /> : <Navigate to="/chat" replace />} />
             {config.meeting?.enabled ? <Route path="/meetings/:meetingId" element={<MeetingRoomPage />} /> : null}
 
             {/* Line boards (add-line-boards-and-action-gate): /boards/:line renders
                 a board for each integrated product line (facet/wanxing). */}
             <Route path="/boards/:line" element={<BoardsPage />} />
 
-            <Route path="/documents" element={<Navigate to="/knowledge" replace />} />
+            <Route path="/office" element={<OfficeDocsPage />} />
+            <Route path="/sentinel/facet-components" element={<FacetComponentsSentinel />} />
+            <Route path="/documents" element={<Navigate to={knowledgeAccess.route ? "/knowledge" : "/chat"} replace />} />
             <Route path="/external/:appId" element={<ExternalServicePage />} />
+
+            {/* 法务文本 (add-legal-doc-entry-points): 用户协议 / 隐私政策 */}
+            <Route path="/legal/terms" element={<LegalPage docType="terms" />} />
+            <Route path="/legal/privacy" element={<LegalPage docType="privacy" />} />
 
             {/* Configuration moved into the Settings modal. These redirects
                 keep existing deep links and bookmarks resolving. */}
@@ -557,7 +649,7 @@ export default function App() {
           `send` restores the main chat's agent when the dock closes
           (copilot-dock-focused-preset). */}
       <Suspense fallback={null}>
-        <CopilotDock send={send} navCollapsed={navCollapsed} />
+        <CopilotDock send={send} navCollapsed={navState !== "expanded"} />
       </Suspense>
 
       {/* File preview overlays the shell instead of replacing a region, so the
