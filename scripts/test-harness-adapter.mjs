@@ -223,7 +223,11 @@ test("[acp] mapping: session/cancel converges the parked turn", async () => {
   // let the turn finish first under load and read as a cancel defect).
   const adapter = new AcpHarnessAdapter({
     key: "acp-cancel",
-    spawnSpec: acpSpawnSpec({ env: { FAKE_ACP_PARK_MS: "5000" } }),
+    // 5000→20000: measured 2026-12-11 (round c754607c shard 3) the cancel
+    // round-trip exceeded 5s on a starved runner, the park fired first and the
+    // turn read as "completed, not cancelled". The park only needs to be
+    // comfortably longer than the cancel round-trip, not exactly 5s.
+    spawnSpec: acpSpawnSpec({ env: { FAKE_ACP_PARK_MS: "20000" } }),
     log: { log() {}, warn() {}, error() {} },
   });
   await adapter.start();
