@@ -92,7 +92,19 @@ test("[acp] capability self-report: known keys only, the ACP-honest values", () 
   }
   // Honest depth: what the ACP wire carries is true; dsh's platform depth is
   // explicitly false (callers degrade open, structured refusals name it).
-  assert.deepEqual(caps, { liveModel: true, cancel: true, stream: true, perSessionPreset: false, cohost: false, asks: false });
+  assert.deepEqual(caps, {
+    liveModel: true,
+    cancel: true,
+    stream: true,
+    perSessionPreset: false,
+    cohost: false,
+    asks: false,
+    // flotilla round 1 made these honest: the adapter CAN resume (when the
+    // agent declares it) and reset, and names which session layer backs it.
+    resume: true,
+    reset: true,
+    sessionLayer: "legacy",
+  });
 });
 
 test("[acp] lifecycle at the seam: start → stdio initialize handshake → turn → idempotent stop", async () => {

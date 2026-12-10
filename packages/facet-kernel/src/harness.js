@@ -19,6 +19,8 @@ export const ADAPTER_CAPABILITIES = Object.freeze([
   "asks", // in-flight asks forwarded to the turn's caller
   "resume", // session/resume|load can reattach context (agent-session-supervisor 2.2)
   "reset", // releaseSession/reset can drop the runtime and start fresh
+  "sessionLayer", // which session layer backs the adapter ("flotilla" | "legacy");
+  // informational only — callers must not gate behavior on it (flotilla rollout)
 ]);
 
 /** Structured error for a control call against an unsupported capability. */
