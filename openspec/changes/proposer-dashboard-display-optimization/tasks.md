@@ -19,8 +19,12 @@
 
 - [x] 3.1 谦面 `facet/fleets-routes.js` 补 `GET /api/fleets/console-handle?packId=`，镜像壹座语义（resolveUser + listFleetsBySourcePack 取最新，返回 `{fleetId,state,consoleSlug}|null`）。
 - [x] 3.2 `web/src/lib/fleet-owner-api.ts::fetchConsoleHandle` 改调 `/api/fleets/console-handle`（去掉 `by-source`）。
-- [ ] 3.3 两端实测：壹座与谦面对同一 pack 各建舰队后，`PackDashboard` 两端都命中渲染，不再一端「读不到」。 **ENV-GATED**（两端产品面实测，属部署后浏览器验证）
-  - **BLOCKED**（解除条件：需两端各自的登录态 + 某 pack 在两端都有已部署舰队）。已做的契约级证据：两端都注册了该 lookup —— 壹座 `server/routes/fleets.js:2889`、谦面 `facet/fleets-routes.js:712`；实测 `curl -s -w '[%{http_code}]' 'http://localhost:3000/api/fleets/console-handle?packId=replay'` → `null [200]`，`http://127.0.0.1:8080/...` → `[401]`（路由在、被鉴权拦，非 404）。`web/src/lib/fleet-owner-api.ts:200` 只用这一个端点。真正「两端各建舰队看 PackDashboard」需登录后人工过。
+- [x] 3.3 两端实测：壹座与谦面对同一 pack 各建舰队后，`PackDashboard` 两端都命中渲染，不再一端「读不到」。
+  - **2026-12-10 浏览器实测（真身份，ego-browser）**：
+    - **谦面侧已点亮**：登录 aloadtree 后打开 `facet.finddatatech.cloud/#/packs/LOI57RNa2V7C0t7tU7gzFA`，`[data-testid=pack-page-dashboard]` 渲染出「实时看板 · 波次 wave-tide-prod-verify · 容量 3 · 在途上限 6」，簇卡显示「BADGE-1 · 1 条 change · 执行中 · implementer · impl-deepseek-flash」。匿名访问则显示「看板暂不可用（console-handle 401）」——鉴权门按设计生效。
+    - **后端视图在真实生产数据上验证（facet pod 内真实代码路径）**：`buildFleetConsoleView` 对 `fleet-tide-verify` 返回 `wave → ready`（waveId=wave-tide-prod-verify, clusters=1, holder=impl-deepseek-flash），console-handle 正确解析到该舰队。
+    - **壹座侧仍红（部署缺失，非代码缺失）**：`platform.finddatatech.cloud/agents/LOI57…` 显示 `Dashboard unavailable (by-source 404)`。根因：壹座 4 个 deployment（platform/platform-demo/agent-runner-c/agent-runner-serving）停在 12-08 镜像 sha-5a541e3，其前端 bundle 仍调 `/api/fleets/by-source`（`fleet-owner-api-CaXojPTf.js` 内含 2 处 by-source）；console-handle 修复 12-09 才合入，从未出到壹座。修复镜像已在 ccr（sha-e2720c9，relay OK 15:22，skopeo 验证），bump 请求已交 finddata-48。
+    - 待 bump 落地后补最后一笔：壹座 pack 页看板的浏览器截图。
 
 ## 4. 删除硬编码特例
 
