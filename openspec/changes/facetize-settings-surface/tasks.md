@@ -35,7 +35,7 @@
 - [x] 5.2 settings-surface spec 十→十三节 delta 已并入（本 change 的 delta 即真源）— 验证：`openspec validate facetize-settings-surface --strict` 通过。**结果**：`Change 'facetize-settings-surface' is valid`；十三节 canonical 集合另由 `scripts/test-layout-registry-agreement.mjs` 双向钉住（registry ↔ sections.ts ↔ 分组连续性 ↔ labelKey/testId/admin 位）
 - [ ] 5.3 保留 sentinel 页回归：`/sentinel/facet-components` 渲染件全绿，主题变量生效 — 验证：sentinel 页无 console error。**本轮不判**：sentinel 页是 `web/src/pages/FacetComponentsSentinel.tsx`，不在本轮写租约内（租约里的 `settings/sentinel/` 在本树不存在），且 console-error 判据要真浏览器；本 change 没有增删 kit 组件，只改消费方。交 CI 的 web e2e/render 任务
 - [ ] 5.4 全量交 CI：`web` build + typecheck + biome + 受影响测试 — 验证：公开仓 CI run 全绿（本机不跑全量）。**本轮不判**（机器规则：8GB 不 build，CI 是判官）；本机能给的替代证据已落在各 Wave 交回行与 `notes/section-kit-map.md` 末尾
-- [ ] 5.5 通知 `facet-components` 在途 change：11.1「paas/web 真实迁移」以本 change 的落点收口 — 验证：在该 change tasks 记一笔引用。**BLOCKED**：要改 `openspec/changes/facet-components/tasks.md`，不在本轮写租约内。解除条件：该 change 的 owner 在 11.1 记一笔「paas/web 真实迁移落点 = facetize-settings-surface（13 节 / 7 个 view 模块 / settings 子树 states-kit 清零）」
+- [x] 5.5（2026-12-11 已回填：在 facet-components tasks 11.1 下记了引用行，commit 85e9e51e）：11.1「paas/web 真实迁移」以本 change 的落点收口 — 验证：在该 change tasks 记一笔引用。**BLOCKED**：要改 `openspec/changes/facet-components/tasks.md`，不在本轮写租约内。解除条件：该 change 的 owner 在 11.1 记一笔「paas/web 真实迁移落点 = facetize-settings-surface（13 节 / 7 个 view 模块 / settings 子树 states-kit 清零）」
 
 ## Run note — 2026-12-11（tide/settings-a，基线 dac92b7b1）
 
