@@ -35,7 +35,32 @@ facet install <packRef> --target <harness>
 
 - `<harness>` ∈ `claude-code|cursor|codex|qwen|opencode|gemini-cli|zcode|workbuddy|qoder|pi|openclaw|hermes|trae`
 - `--target` 省略时自动发现本机已装 harness：命中一个就用它，多个列出来让你选（不猜），一个都没有时回落到 `claude-code`。
-- `--json` 出结构化结果（`{ok, packId, version, target, written[], skippedKinds[], mcp[]}`）。
+- `--json` 出结构化结果（`{ok, packId, version, target, written[], skippedKinds[], mcp[], harnessCompat, mitigations}`）。
+
+## 装之前：这个 pack 支不支持我的 harness
+
+矩阵与兼容声明先看，别装完才发现落错地方：
+
+```bash
+facet harness matrix --target <harness>   # 该 harness 的配置文件/键写入/MCP/坑/自检
+facet doctor --target <harness>           # 按该 target 真读本机：配置、sk- 键、MCP、审批门
+```
+
+pack manifest 可声明 `harnessCompat`：
+
+```json
+{"harnessCompat": {"supported": ["claude-code", "qwen"], "unsupported": ["cursor"]}}
+```
+
+- target 在 `unsupported` → **拒绝安装**，并打印兼容目标列表（不写任何字节）；
+- 不在 `supported` 且 `unsupported` 为空 → 警告但允许（声明是可选承诺，不是白名单）；
+- 声明缺省 = 全支持，旧 pack 不受影响；未知 target / 同一 target 两边都写 → 清单不合法，拒绝。
+
+## 装完：两个坑会自动处理一半
+
+- **qwen**：`install` 会把 `tools.approvalMode=auto` 写进 `~/.qwen/settings.json`（缺省才写，你显式设的值优先），并提示 `qwen mcp approve <server-name>`——审批门在 qwen 自己的存储里，文件侧改不了，这条命令仍要你执行，否则 MCP 工具静默不可见。
+- **codex / gemini-cli**：`facet key provision --target <t>` 会写 `model_provider="facet"`（不回退内置 openai provider）与 `security.auth.selectedType=gemini-api-key`（不弹登录）。
+- **opencode + Windows**：`opencode run` 可能崩，改用 `opencode serve --port 4096`。
 
 ## 装完能做什么
 

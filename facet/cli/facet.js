@@ -42,6 +42,24 @@ import { resolveChatSessionId, persistChatSessionId, chatSessionsStorePath } fro
 import { LANE, LANE_LABEL, findCapability, selectLane } from "./mcp-auth-capability.js";
 import { loadBindings, upsertBinding, removeBinding, resolveBinding } from "./key-bindings.mjs";
 import { resolveHarness, loadHarnessConfig, saveHarnessConfig, knownHarnessNames, harnessConfigPath, BUILTIN_HARNESS } from "./harness-config.mjs";
+// tide-facet-harness-compat-matrix D1: the 13-target matrix is ONE source
+// (lib/harness-compat.mjs). `harness matrix`, `doctor --target`, install's
+// per-target mitigations and the generated docs all read it — never a second
+// copy of "what does qwen read".
+import {
+  HARNESS_COMPAT,
+  HARNESS_COMPAT_TARGETS,
+  MODEL_KEY_TARGETS,
+  matrixRows,
+  renderMatrixText,
+  applyJsonMitigations,
+  applyInstallMitigations,
+  ensureCodexTopLevel,
+  evaluateHarnessConfig,
+  configuredMcpServers,
+  mitigationNotes,
+  checkPackCompat,
+} from "../../lib/harness-compat.mjs";
 import { t, tmsg, tmsgT, setLocale, getLocale } from "./i18n.mjs";
 export { setLocale, getLocale };
 import { startWireBridge } from "./wire-bridge.mjs";
@@ -565,37 +583,44 @@ export const COMMANDS = [
   },
   {
     name: "harness",
-    summary: "分层选 harness（全局默认 / 按 pack / 按 agent）",
-    usage: "  facet harness set-default <name> | set --pack <id> [--agent <id>] <name> | unset [--pack <id> [--agent <id>]|--default] | list\n                          # 序：--harness > agent > pack > default > dsh",
+    summary: "分层选 harness（全局默认 / 按 pack / 按 agent）；matrix 看 13 目标兼容矩阵",
+    usage: "  facet harness set-default <name> | set --pack <id> [--agent <id>] <name> | unset [--pack <id> [--agent <id>]|--default] | list\n  facet harness matrix [--target <t>]   # 13 目标兼容矩阵（配置文件/键写入/MCP/坑/自检）\n                          # 序：--harness > agent > pack > default > dsh",
     usageLines: [
       "  facet harness set-default <name>",
       "  facet harness set --pack <id> [--agent <id>] <name>",
       "  facet harness unset [--pack <id> [--agent <id>] | --default]",
       "  facet harness list",
       "  facet harness explain [--pack <id> [--agent <id>]]",
+      "  facet harness matrix [--target <t>]   # 13 目标兼容矩阵（离线，读 lib/harness-compat.mjs）",
     ],
     flags: [
       { flag: "--pack <id>", desc: "pack 级选择（explain 看该 pack 的解析链）" },
       { flag: "--agent <id>", desc: "agent 级选择（需同时 --pack）" },
       { flag: "--default", desc: "unset 时清全局默认" },
+      { flag: "--target <t>", desc: "matrix：只看一个 target 的全字段" },
+      { flag: "--json", desc: "matrix：结构化输出" },
     ],
     subcommands: [
-      { name: "set-default", desc: "设全局默认 harness" },
-      { name: "set", desc: "设 pack 级或 agent 级" },
-      { name: "unset", desc: "清除某层" },
-      { name: "list", desc: "看三层有效值 + 来源" },
-      { name: "explain", desc: "打印 5 层解析链（显式/agent/pack/global/builtin）与生效值" },
+      { name: "set-default", desc: "设全局默认 harness", summary: "设全局默认 harness" },
+      { name: "set", desc: "设 pack 级或 agent 级", summary: "设 pack 级或 agent 级" },
+      { name: "unset", desc: "清除某层", summary: "清除某层" },
+      { name: "list", desc: "看三层有效值 + 来源", summary: "看三层有效值 + 来源" },
+      { name: "explain", desc: "打印 5 层解析链（显式/agent/pack/global/builtin）与生效值", summary: "打印 5 层解析链（显式/agent/pack/global/builtin）与生效值" },
+      { name: "matrix", desc: "打印 13 目标兼容矩阵（配置文件、键写入、MCP、坑、自检）", summary: "打印 13 目标兼容矩阵（配置文件、键写入、MCP、坑、自检）" },
     ],
     exitCodes: {"0":"成功","1":"失败（未知 harness 名 / 缺参数）","2":"用法错误（未知参数）"},
     examples: [
       "facet harness set-default doubao",
       "facet harness set --pack my-pack --agent reviewer qwen",
       "facet harness explain --pack my-pack",
+      "facet harness matrix",
+      "facet harness matrix --target qwen",
       "facet harness list",
     ],
     details: [
       "解析序：--harness 显式 > agent(pack,agent) > pack > 全局默认 > 内建 dsh。set --pack / set-default 写入后即时生效——下一次 facet chat --pack / tide dispatch --pack 读取时实时解析，无需重装 pack。",
       "explain 打印 5 层链每层的值与来源（机器可解析：每行 `层级: 值 (source: …)`），对照 chat --help 与 tide dispatch --help 的 --harness 取值域差异（chat 只收 dsh|acp，dispatch 收具体名）。",
+      "matrix 是兼容矩阵的唯一查看面：数据来自 lib/harness-compat.mjs，与 facet doctor --target <t>、facet install 的自动规避、docs/ecosystem/harness-compat-matrix.md 同一来源。离线可跑，不需要网络也不需要装过任何 harness。",
     ],
   },
   {
@@ -2827,6 +2852,29 @@ async function resolveInstallTarget(opts, { quiet = false } = {}) {
   }
 }
 
+// Install-surface mitigations (matrix `surface: "install"` rows). Only file
+// shaped rows exist today (qwen tools.approvalMode); the advisory rows name the
+// vendor command the user still has to run (qwen mcp approve <server>). Returns
+// the applied list so `--json` can report what changed instead of only prose.
+async function applyInstallMitigationsFor(target, say, written) {
+  const row = HARNESS_COMPAT[target];
+  if (!row?.configPath) return [];
+  const file = path.join(HOME(), row.configPath);
+  const { doc: next, applied } = applyInstallMitigations(target, await readJsonFile(file));
+  if (applied.length > 0) {
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, JSON.stringify(next, null, 2) + "\n", "utf8");
+    await chmod(file, 0o600);
+    written.push(file);
+    say.log(`\n自动化规避（${target}）：${applied.map((a) => `${a.path} = ${JSON.stringify(a.value)}`).join("、")} → ${file}`);
+  }
+  const servers = configuredMcpServers(target, { doc: next });
+  for (const note of mitigationNotes(target, { platform: process.platform, servers, surfaces: ["install"] })) {
+    say.log(`  ⚠ ${note}`);
+  }
+  return applied.map((a) => ({ path: a.path, value: a.value, file }));
+}
+
 async function install(opts) {
   try {
     return await installPack(opts);
@@ -2854,6 +2902,15 @@ async function installPack(opts) {
 
   const detail = await fetchJson(`${base}/api/packs/${encodeURIComponent(packId)}`).catch(() => null);
   if (!detail?.id) throw new Error(tmsgT("智能体未找到：{0}（检查 id，或该智能体为私有/已下架）", [packId]));
+
+  // tide-facet-harness-compat-matrix 4.2: a pack that declares harnessCompat is
+  // cross-checked BEFORE any byte is written — a rejected install must leave the
+  // machine untouched. A malformed declaration is a rejection, not a shrug: a
+  // typo'd target name would otherwise read as "no restriction" and install
+  // exactly where the author said not to.
+  const compat = checkPackCompat(detail.manifest, opts.target);
+  if (compat.action === "reject") throw new Error(compat.message);
+  if (compat.action === "warn") say.log(`⚠ ${compat.message}`);
 
   const { dir, scope } = targetDir(opts);
   const version = detail.version;
@@ -2993,6 +3050,13 @@ async function installPack(opts) {
     }
   }
 
+  // tide-facet-harness-compat-matrix 3.1: install-surface mitigations. qwen
+  // keeps MCP servers at "Pending approval" until `qwen mcp approve`, and the
+  // documented lift (tools.approvalMode=auto) belongs in the file install
+  // already owns — so install applies it and names the approve command with the
+  // servers it just wrote. Everything comes from the matrix, not a local if.
+  const mitigated = await applyInstallMitigationsFor(opts.target, say, written);
+
   // facet-cli-catalog-contract: the machine result. `written[]` is the file
   // list this run actually produced; `skippedKinds[]` is the honest degrade;
   // `mcp[]` carries one status per server (written / printed / needs-key /
@@ -3008,6 +3072,13 @@ async function installPack(opts) {
       written: [...new Set(written)],
       skippedKinds: modules.skipped,
       mcp: mcpReport,
+      harnessCompat: {
+        action: compat.action,
+        supported: compat.supported,
+        unsupported: compat.unsupported,
+        warnings: compat.message && compat.action === "warn" ? [compat.message] : [],
+      },
+      mitigations: mitigated,
     };
     console.log(JSON.stringify(result));
     return result;
@@ -3552,6 +3623,18 @@ async function keyProvision(opts) {
   if (opts.targetExplicit) {
     const files = await writeLlmConfig(opts.target, key, router);
     console.log(tmsgT("  已写入 {0} 的 LLM 配置：{1}", [opts.target, files.join("、")]));
+    // tide-facet-harness-compat-matrix 3.2: the platform-shaped pitfall prints
+    // at provision time (Windows opencode run crashes; the fix is serve mode),
+    // and qwen's approve gate is named with the server list it will apply to.
+    const provisionNotes = mitigationNotes(opts.target, {
+      platform: process.platform,
+      servers: configuredMcpServers(opts.target, {
+        doc: HARNESS_COMPAT[opts.target]?.configPath
+          ? await readJsonFile(path.join(HOME(), HARNESS_COMPAT[opts.target].configPath))
+          : null,
+      }),
+    });
+    for (const note of provisionNotes) console.log(`  ⚠ ${note}`);
     // 4.2: writing the file is not proof — a real turn must come back. The
     // round runs in a throwaway cwd so the customer's own project instructions
     // (which the edge WAF may block) do not pollute the probe.
@@ -4062,7 +4145,10 @@ async function writeLlmConfig(target, key, router) {
     // gemini-cli 0.41 validates `model` as an object ({ name }) and needs an
     // explicit auth method in settings for a clean (login-free) profile.
     doc.model = { ...(doc.model && typeof doc.model === "object" ? doc.model : {}), name: modelId };
-    doc.security = { ...(doc.security ?? {}), auth: { ...(doc.security?.auth ?? {}), selectedType: "gemini-api-key" } };
+    // D2: the auth method is a MITIGATION, not a key write — default only, so a
+    // user who deliberately picked another method keeps it (doctor flags the
+    // mismatch instead of silently re-writing their choice).
+    applyJsonMitigations("gemini-cli", doc);
     await mkdir(path.dirname(file), { recursive: true });
     await writeFile(file, JSON.stringify(doc, null, 2) + "\n", "utf8");
     await chmod(file, 0o600);
@@ -4090,9 +4176,9 @@ async function writeLlmConfig(target, key, router) {
     // qwen 0.28 keeps MCP servers at "Pending approval" in headless runs, which
     // silently hides their tools from the agent. The documented way to lift that
     // is tools.approvalMode (docs: users/features/approval-mode.md), not an
-    // interactive prompt — set it so an unattended run can reach the tools.
-    doc.tools ??= {};
-    doc.tools.approvalMode ??= "auto";
+    // interactive prompt — the matrix's write-surface mitigation sets it
+    // (`??=`, so an explicit user value survives).
+    applyJsonMitigations("qwen", doc);
     await mkdir(path.dirname(file), { recursive: true });
     await writeFile(file, JSON.stringify(doc, null, 2) + "\n", "utf8");
     await chmod(file, 0o600);
@@ -4150,10 +4236,8 @@ async function writeLlmConfig(target, key, router) {
     // codex falls back to the built-in "openai" provider and ignores
     // [model_providers.facet] entirely (the provision self-check masked this by
     // setting OPENAI_BASE_URL in the env, which the built-in provider honors).
-    if (!/^\s*model_provider\s*=/m.test(text)) text = `model_provider = "facet"\n` + text;
-    if (!/^\s*model\s*=/m.test(text)) text = `model = "${modelId}"\n` + text;
-    const block = `\n[model_providers.facet]\nname = "谦面·萬星词元"\nbase_url = "${router}/v1"\nenv_key = "OPENAI_API_KEY"\nwire_api = "responses"\n`;
-    if (!/\[model_providers\.facet\]/.test(text)) text = text.replace(/\s*$/, "\n") + block;
+    // Both rules live in lib/harness-compat.mjs: one implementation, one test.
+    text = ensureCodexTopLevel(text, { model: modelId, router }).text;
     await mkdir(path.dirname(cfg), { recursive: true });
     await writeFile(cfg, text, "utf8");
     files.push(cfg);
@@ -4328,6 +4412,40 @@ async function selfTestRun(opts) {
   console.log(tmsgT("\n自检通过（{0} 项，target={1}）。", [results.length, target]));
 }
 
+// Read one matrix-declared file into {exists, doc, text}. Failure to parse is
+// reported as doc:null (doctor says "unreadable"), never thrown: a corrupt
+// settings.json must not turn the whole health check into a crash.
+async function readTargetFile(rel, kind) {
+  const file = path.join(HOME(), rel);
+  const exists = await stat(file).then(() => true).catch(() => false);
+  if (!exists) return { exists: false, doc: null, text: null, file };
+  const text = await readFile(file, "utf8").catch(() => "");
+  let doc = null;
+  if (kind === "json") {
+    try { doc = JSON.parse(text); } catch { doc = null; }
+  } else if (kind === "yaml") {
+    try {
+      const YAML = (await import("js-yaml")).default;
+      doc = YAML.load(text) ?? null;
+    } catch { doc = null; }
+  }
+  return { exists: true, doc, text, file };
+}
+
+/** The model-key config + MCP config for one target, read off disk. */
+async function readTargetConfig(target) {
+  const row = HARNESS_COMPAT[target];
+  const blank = { exists: false, doc: null, text: null };
+  if (!row) return { config: blank, mcp: null };
+  const config = row.configPath ? await readTargetFile(row.configPath, row.configKind) : blank;
+  const mcp = row.mcp.via === "cli"
+    ? null
+    : row.mcp.mcpPath === row.configPath
+      ? config
+      : await readTargetFile(row.mcp.mcpPath, row.mcp.mcpKind);
+  return { config, mcp };
+}
+
 // ── doctor: read-only environment + state check, ending with the next step ───
 // The "where do I start" command. Unlike self-test (which asserts credential
 // detection against a fake HOME), doctor inspects the REAL environment and
@@ -4377,13 +4495,30 @@ async function doctorRun(opts) {
     row(has, has ? tmsgT("tide 台账：{0}", [dbFile]) : tmsg("tide 台账尚未建立（首次 dispatch 会自动创建）"));
   } catch { /* non-fatal */ }
 
+  // 7. per-target compatibility self-check (tide-facet-harness-compat-matrix 2.1)
+  // Only when the user NAMED a target: bare `facet doctor` stays the machine
+  // report it always was, while `--target` adds the matrix verdicts for that
+  // harness (config file, key written, MCP carried, the target's own gate, its
+  // known pitfalls). Rows come from the shared data source, not a local if-chain.
+  if (opts.targetExplicit) {
+    const files = await readTargetConfig(opts.target);
+    rows.push(...evaluateHarnessConfig({
+      target: opts.target,
+      platform: process.platform,
+      config: files.config,
+      mcp: files.mcp,
+    }).rows);
+  }
+
   // print
   console.log(tmsgT("facet doctor · 环境体检（target={0}）", [target]));
   for (const r of rows) {
-    console.log(`  ${r.ok ? "✓" : "✗"} ${r.label}`);
-    if (!r.ok && r.next) console.log(`      → ${r.next}`);
+    // info rows are notes (vendor state we cannot read, or a pitfall that is not
+    // a defect): they print with · and never flip the exit code.
+    console.log(`  ${r.info ? "·" : r.ok ? "✓" : "✗"} ${r.label}`);
+    if (r.next) console.log(`      → ${r.next}`);
   }
-  const firstMissing = rows.find((r) => !r.ok && r.next);
+  const firstMissing = rows.find((r) => !r.info && !r.ok && r.next);
   console.log("");
   if (firstMissing) { console.log(tmsgT("下一步：{0}", [firstMissing.next])); process.exitCode = 1; }
   else console.log(tmsg("一切就绪——试 facet chat --prompt \"hi\" 跑一轮本地会话。"));
@@ -6598,8 +6733,24 @@ function harnessExplain(opts) {
   console.log(tmsg("——想用 doubao 等具体名：facet harness set-default <名>，chat/dispatch 省略 --harness 即生效。"));
 }
 
+// ── facet harness matrix (tide-facet-harness-compat-matrix 1.2) ─────────────
+// The viewing face for the compatibility matrix. Read-only and offline: the
+// data is a module, not a probe of the machine — a user asking "what does qwen
+// need" must get an answer before qwen is installed anywhere.
+function harnessMatrix(opts) {
+  // parseArgs defaults --target to claude-code; only an EXPLICIT --target
+  // narrows the table, or every `facet harness matrix` would print one row.
+  const target = opts.targetExplicit ? opts.target : null;
+  if (opts.json) {
+    console.log(JSON.stringify({ targets: HARNESS_COMPAT_TARGETS.length, modelKeyTargets: MODEL_KEY_TARGETS.length, rows: matrixRows({ target }) }, null, 2));
+    return;
+  }
+  console.log(renderMatrixText({ target }));
+}
+
 async function harnessRun(opts) {
   const sub = opts.subcommand || "list";
+  if (sub === "matrix") return harnessMatrix(opts);
   const cfg = loadHarnessConfig();
   // Known names = catalog ids you can drive + the builtin. Reject typos so a
   // config that can never resolve is never written.
