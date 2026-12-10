@@ -57,7 +57,7 @@ function startFakeRouter() {
   return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve({ server, port: server.address().port })));
 }
 
-const run = (args, env) => exec(process.execPath, [CLI, ...args], { env: { ...process.env, ...env }, timeout: 20_000 });
+const run = (args, env) => exec(process.execPath, [CLI, ...args], { env: { ...process.env, FACET_LANG: "zh-CN", ...env }, timeout: 20_000 });
 
 test("provision: login → mint under caller → store 0600 → status verifies", async () => {
   const { server, port } = await startFakeRouter();
