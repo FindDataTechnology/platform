@@ -26,15 +26,18 @@
 //   · State is read, never assumed. `unknown` (no entry for that id) renders as
 //     its own state instead of folding into "not connected".
 //   · 门 A 默认关：关闭时整组置灰并直说，绝不画成一个可点的"去连接"。
+//   · facetize-settings-surface 2.3：本块的 loading / error 换成范式零件的
+//     LoadingState / ErrorState（旧的 states 套件在 settings 子树的最后一处
+//     消费到此为止）。总览仍是**纯跳转块**，旧卡的 mint/paste/disconnect 一个都没删。
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link2, AlertCircle } from "lucide-react";
+import { ErrorState, LoadingState } from "@finddatatechnology/facet-components";
 import { cn } from "@/lib/utils";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { StatusPill } from "@/components/ui/status-pill";
-import { Skeleton, ErrorState } from "@/components/ui/states-kit";
 import type { StatusKind } from "@/lib/statusTokens";
 import {
   fetchConnections,
@@ -217,12 +220,19 @@ export function CredentialDoors() {
       }
     >
       {loading ? (
-        <Skeleton className="h-24 w-full" />
+        <LoadingState
+          type="list"
+          rows={3}
+          minHeight={96}
+          label={t("common.loading")}
+          testId="credential-doors-loading"
+        />
       ) : error ? (
         <ErrorState
           message={t("settings.connections.doors.loadFailed", { detail: error })}
           onRetry={load}
-          retryLabel={t("common.retry")}
+          labels={{ retry: t("common.retry") }}
+          testId="credential-doors-error"
         />
       ) : (
         <>

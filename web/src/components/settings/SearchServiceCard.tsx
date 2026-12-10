@@ -11,10 +11,21 @@
 //
 // The card is visible to everyone; zone 2 renders only for admins (the
 // server gates those endpoints the same way).
+//
+// facetize-settings-surface 3.2: the two zones keep their inline forms. G1 — the
+// kit's `FieldType` has no `password`, so a secret typed into a kit FormDialog
+// field would be shown in clear text, which is exactly what "密钥永不回显"
+// forbids; G2 — these are persistent page forms, and a modal would change the
+// interaction; G10 — "blank = keep the stored value" has no kit primitive. Per
+// design D1 the wave records the exception instead of inventing a new
+// interaction (notes/section-kit-map.md 3.2). What does move to the kit is the
+// read: a failed GET now renders LoadingState/ErrorState with a retry, instead of
+// silently painting an empty form that reads as "no key stored".
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Globe } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { ErrorState, LoadingState } from "@finddatatechnology/facet-components";
 import { useAuthStore } from "@/hooks/useAuth";
 import { cn } from "@/lib/utils";
 import {
@@ -29,6 +40,7 @@ import {
   type WebsearchUserKey,
   type WebsearchPoolStatus,
 } from "@/lib/websearch-api";
+import { sharedServiceSaveBody, userKeySaveBody } from "./search-service-view";
 
 const inputCls =
   "w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none";
@@ -70,26 +82,30 @@ function UserKeyZone() {
   const [key, setKey] = useState(""); // write-only: empty = leave unchanged
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<"idle" | "saved" | "error">("idle");
-  const [error, setError] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const [saveError, setSaveError] = useState("");
   const [testResult, setTestResult] = useState<WebsearchTestResult | null>(null);
 
-  useEffect(() => {
+  const load = useCallback(() => {
+    setLoadError("");
     fetchUserKey()
       .then(setLoaded)
-      .catch((e) => setError(e instanceof Error ? e.message : String(e)));
+      .catch((e) => setLoadError(e instanceof Error ? e.message : String(e)));
   }, []);
+
+  useEffect(load, [load]);
 
   const save = async (clearing = false) => {
     setBusy(true);
-    setError("");
+    setSaveError("");
     setTestResult(null);
     try {
-      const next = await saveUserKey(clearing ? { key: "" } : key.trim() ? { key: key.trim() } : {});
+      const next = await saveUserKey(userKeySaveBody(key, clearing));
       setLoaded(next);
       setKey("");
       setStatus("saved");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "save failed");
+      setSaveError(e instanceof Error ? e.message : "save failed");
       setStatus("error");
     } finally {
       setBusy(false);
@@ -110,6 +126,24 @@ function UserKeyZone() {
   };
 
   const served = sourceLabel(t, testResult?.source);
+
+  if (!loaded) {
+    return (
+      <div className="flex flex-col gap-3" data-testid="websearch-byok">
+        {loadError ? (
+          <ErrorState
+            message={t("state.unavailable.hint")}
+            details={loadError}
+            onRetry={load}
+            labels={{ retry: t("state.unavailable.retry") }}
+            testId="websearch-userkey-load-error"
+          />
+        ) : (
+          <LoadingState type="list" rows={2} label={t("state.loading.title")} testId="websearch-userkey-loading" />
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-3" data-testid="websearch-byok">
@@ -176,8 +210,8 @@ function UserKeyZone() {
         )}
       </div>
 
-      {error && (
-        <p data-testid="websearch-userkey-error" className="text-xs text-destructive">{error}</p>
+      {saveError && (
+        <p data-testid="websearch-userkey-error" className="text-xs text-destructive">{saveError}</p>
       )}
 
       {testResult && (
@@ -201,33 +235,31 @@ function SharedServiceZone() {
   const [url, setUrl] = useState("");
   const [token, setToken] = useState("");
   const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
-  const [error, setError] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const [saveError, setSaveError] = useState("");
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<WebsearchTestResult | null>(null);
   const [pool, setPool] = useState<WebsearchPoolStatus | null>(null);
 
-  useEffect(() => {
+  const load = useCallback(() => {
+    setLoadError("");
     fetchWebsearchConfig()
       .then((cfg) => {
         setLoaded(cfg);
         setUrl(cfg.url);
       })
-      .catch((e) => setError(e instanceof Error ? e.message : String(e)));
+      .catch((e) => setLoadError(e instanceof Error ? e.message : String(e)));
     fetchPoolStatus().then(setPool).catch(() => {});
   }, []);
 
+  useEffect(load, [load]);
+
   const save = async (clearing: "url" | "token" | null = null) => {
     setStatus("saving");
-    setError("");
+    setSaveError("");
     setTestResult(null);
     try {
-      const body: Record<string, string> = {};
-      if (clearing === "url") body.url = "";
-      else if (clearing === "token") body.token = "";
-      else {
-        if (url.trim() !== (loaded?.url ?? "")) body.url = url.trim();
-        if (token.trim()) body.token = token.trim();
-      }
+      const body = sharedServiceSaveBody({ url, token }, { url: loaded?.url }, clearing);
       const cfg = await saveWebsearchConfig(body);
       setLoaded(cfg);
       setUrl(cfg.url);
@@ -235,7 +267,7 @@ function SharedServiceZone() {
       setStatus("saved");
       fetchPoolStatus().then(setPool).catch(() => {});
     } catch (e) {
-      setError(e instanceof Error ? e.message : "save failed");
+      setSaveError(e instanceof Error ? e.message : "save failed");
       setStatus("error");
     }
   };
@@ -259,6 +291,20 @@ function SharedServiceZone() {
         <p className="text-xs text-muted-foreground mt-0.5">{t("settings.websearch.shared.subtitle")}</p>
       </div>
 
+      {!loaded ? (
+        loadError ? (
+          <ErrorState
+            message={t("state.unavailable.hint")}
+            details={loadError}
+            onRetry={load}
+            labels={{ retry: t("state.unavailable.retry") }}
+            testId="websearch-shared-load-error"
+          />
+        ) : (
+          <LoadingState type="list" rows={2} label={t("state.loading.title")} testId="websearch-shared-loading" />
+        )
+      ) : (
+        <>
       <label className="flex flex-col gap-1.5">
         <span className="flex items-center gap-2 text-xs font-medium text-foreground">
           {t("settings.websearch.urlLabel")}
@@ -330,7 +376,7 @@ function SharedServiceZone() {
         )}
       </div>
 
-      {error && <p data-testid="websearch-error" className="text-xs text-destructive">{error}</p>}
+      {saveError && <p data-testid="websearch-error" className="text-xs text-destructive">{saveError}</p>}
 
       {testResult && (
         <p data-testid="websearch-test-result" className={`text-xs ${testTone[testResult.state]}`}>
@@ -379,6 +425,8 @@ function SharedServiceZone() {
       )}
 
       <p className="text-xs text-muted-foreground">{t("settings.websearch.scopeHint")}</p>
+        </>
+      )}
     </div>
   );
 }

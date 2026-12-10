@@ -5,10 +5,25 @@
 // The slug lists come from the shared registry (packages/core) so the editor
 // can never offer a surface the resolver does not know. Saves are partial
 // patches onto the stored document; the server validates whole-write-or-nothing.
+//
+// facetize-settings-surface 4.3: the two per-role lists become kit `DataTable`s
+// (the section title is the column header, one row per business role), and a
+// failed read renders kit `ErrorState` instead of a form built from defaults —
+// the old code drew an editable form over a failed GET, which the surface spec
+// forbids (a failure may not look like an empty configuration). **Hidden
+// surfaces stay chips**: that cloud is a multi-select control, and the kit has
+// no toggle-group (G7); a checkbox-per-surface table would turn three chip rows
+// into ~28 rows. Edit rules moved to ./layout-view.ts and are node --test'd.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Loader2, Lock } from "lucide-react";
+import { Lock } from "lucide-react";
+import {
+  DataTable,
+  ErrorState,
+  LoadingState,
+  type DataTableColumn,
+} from "@finddatatechnology/facet-components";
 import {
   AGENTS_TAB_SURFACES,
   BOARD_LINES,
@@ -18,6 +33,7 @@ import {
 } from "@platform/core";
 
 import { cn } from "@/lib/utils";
+import { hideable, toggleHidden, withRoleValue } from "./layout-view";
 
 interface LayoutConfig {
   defaultPreset: string | null;
@@ -102,15 +118,88 @@ export function LayoutSection() {
   }, []);
 
   const hidden = useMemo(() => new Set(config?.hidden ?? []), [config]);
+  const roleRows = useMemo(() => BUSINESS_ROLES.map((role) => ({ role })), []);
 
-  if (loading) {
+  if (loading || !config) {
     return (
-      <div className="flex items-center gap-2 text-sm text-muted-foreground" data-testid="layout-section">
-        <Loader2 className="h-4 w-4 animate-spin" />
-        {t("settings.layout.loading")}
+      <div className="flex flex-col gap-4" data-testid="layout-section">
+        {loading ? (
+          <LoadingState type="card" label={t("settings.layout.loading")} testId="layout-loading" />
+        ) : (
+          <ErrorState
+            message={t("state.unavailable.hint")}
+            details={error || undefined}
+            onRetry={() => void load()}
+            labels={{ retry: t("state.unavailable.retry") }}
+            testId="layout-error"
+          />
+        )}
       </div>
     );
   }
+
+  const rolePresetColumns: DataTableColumn<{ role: string }>[] = [
+    {
+      key: "role",
+      header: "",
+      width: 180,
+      render: (row) => <span className="text-sm text-foreground">{t(`roles.slug.${row.role}`)}</span>,
+    },
+    {
+      key: "preset",
+      header: t("settings.layout.rolePresets"),
+      render: (row) => (
+        <select
+          className={cn(selectCls, "w-full")}
+          data-testid={`layout-role-preset-${row.role}`}
+          value={config.rolePresets?.[row.role] ?? ""}
+          disabled={saving}
+          onChange={(e) => void patch({ rolePresets: withRoleValue(config.rolePresets, row.role, e.target.value) })}
+        >
+          <option value="">{t("settings.layout.roleInherit")}</option>
+          {FACTORY_PRESETS.map((slug) => (
+            <option key={slug} value={slug}>
+              {t(`settings.layout.presets.${slug}`)}
+            </option>
+          ))}
+        </select>
+      ),
+    },
+  ];
+
+  const roleLandingColumns: DataTableColumn<{ role: string }>[] = [
+    {
+      key: "role",
+      header: "",
+      width: 180,
+      render: (row) => <span className="text-sm text-foreground">{t(`roles.slug.${row.role}`)}</span>,
+    },
+    {
+      key: "landing",
+      header: t("settings.layout.roleLandings"),
+      render: (row) => (
+        <select
+          className={cn(selectCls, "w-full")}
+          data-testid={`layout-role-landing-${row.role}`}
+          value={config.roleLandings?.[row.role] ?? ""}
+          disabled={saving}
+          onChange={(e) => void patch({ roleLandings: withRoleValue(config.roleLandings, row.role, e.target.value) })}
+        >
+          <option value="">{t("settings.layout.landingInherit")}</option>
+          {NAV_SURFACES.map((entry) => (
+            <option key={entry.slug} value={`/${entry.slug}`}>
+              {t(NAV_LABEL_KEYS[entry.slug] ?? `nav.${entry.slug}`, { defaultValue: entry.slug })}
+            </option>
+          ))}
+          {BOARD_LINES.map((line) => (
+            <option key={`board-${line}`} value={`/boards/${line}`}>
+              {t("settings.layout.landingBoard", { line: BOARD_LABELS[line] ?? line })}
+            </option>
+          ))}
+        </select>
+      ),
+    },
+  ];
 
   return (
     <div className="space-y-6" data-testid="layout-section">
@@ -147,32 +236,12 @@ export function LayoutSection() {
       <div className="space-y-2">
         <div className="text-sm font-medium text-foreground">{t("settings.layout.rolePresets")}</div>
         <p className="text-xs text-muted-foreground">{t("settings.layout.rolePresetsHint")}</p>
-        <div className="divide-y divide-border rounded-md border border-border">
-          {BUSINESS_ROLES.map((role) => (
-            <div key={role} className="flex items-center gap-3 px-3 py-2">
-              <span className="min-w-32 flex-1 text-sm text-foreground">{t(`roles.slug.${role}`)}</span>
-              <select
-                className={selectCls}
-                data-testid={`layout-role-preset-${role}`}
-                value={config?.rolePresets?.[role] ?? ""}
-                disabled={saving}
-                onChange={(e) => {
-                  const next = { ...(config?.rolePresets ?? {}) };
-                  if (e.target.value) next[role] = e.target.value;
-                  else delete next[role];
-                  void patch({ rolePresets: next });
-                }}
-              >
-                <option value="">{t("settings.layout.roleInherit")}</option>
-                {FACTORY_PRESETS.map((slug) => (
-                  <option key={slug} value={slug}>
-                    {t(`settings.layout.presets.${slug}`)}
-                  </option>
-                ))}
-              </select>
-            </div>
-          ))}
-        </div>
+        <DataTable
+          columns={rolePresetColumns}
+          data={roleRows}
+          rowKey={(row) => row.role}
+          testId="layout-role-presets"
+        />
       </div>
 
       {/* Delivery landing (add-role-landing-board): where a user who has no
@@ -208,37 +277,12 @@ export function LayoutSection() {
       <div className="space-y-2">
         <div className="text-sm font-medium text-foreground">{t("settings.layout.roleLandings")}</div>
         <p className="text-xs text-muted-foreground">{t("settings.layout.roleLandingsHint")}</p>
-        <div className="divide-y divide-border rounded-md border border-border">
-          {BUSINESS_ROLES.map((role) => (
-            <div key={role} className="flex items-center gap-3 px-3 py-2">
-              <span className="min-w-32 flex-1 text-sm text-foreground">{t(`roles.slug.${role}`)}</span>
-              <select
-                className={selectCls}
-                data-testid={`layout-role-landing-${role}`}
-                value={config?.roleLandings?.[role] ?? ""}
-                disabled={saving}
-                onChange={(e) => {
-                  const next = { ...(config?.roleLandings ?? {}) };
-                  if (e.target.value) next[role] = e.target.value;
-                  else delete next[role];
-                  void patch({ roleLandings: next });
-                }}
-              >
-                <option value="">{t("settings.layout.landingInherit")}</option>
-                {NAV_SURFACES.map((entry) => (
-                  <option key={entry.slug} value={`/${entry.slug}`}>
-                    {t(NAV_LABEL_KEYS[entry.slug] ?? `nav.${entry.slug}`, { defaultValue: entry.slug })}
-                  </option>
-                ))}
-                {BOARD_LINES.map((line) => (
-                  <option key={`board-${line}`} value={`/boards/${line}`}>
-                    {t("settings.layout.landingBoard", { line: BOARD_LABELS[line] ?? line })}
-                  </option>
-                ))}
-              </select>
-            </div>
-          ))}
-        </div>
+        <DataTable
+          columns={roleLandingColumns}
+          data={roleRows}
+          rowKey={(row) => row.role}
+          testId="layout-role-landings"
+        />
       </div>
 
       {/* Terminal hiding */}
@@ -259,11 +303,7 @@ export function LayoutSection() {
                 {group.title}
               </div>
               <div className="flex flex-wrap gap-1.5">
-                {group.surfaces
-                  // The layout section cannot hide itself — that would strand
-                  // the operator with no way back.
-                  .filter((s) => s.slug !== "layout")
-                  .map((s) => {
+                {hideable(group.surfaces).map((s) => {
                     const isHidden = hidden.has(s.slug);
                     const label = group.labelKeys
                       ? t(group.labelKeys[s.slug] ?? s.i18nKey)
@@ -277,12 +317,7 @@ export function LayoutSection() {
                         aria-pressed={isHidden}
                         disabled={saving}
                         data-testid={`layout-hide-${s.slug}`}
-                        onClick={() => {
-                          const next = new Set(config?.hidden ?? []);
-                          if (isHidden) next.delete(s.slug);
-                          else next.add(s.slug);
-                          void patch({ hidden: [...next] });
-                        }}
+                        onClick={() => void patch({ hidden: toggleHidden(config.hidden ?? [], s.slug) })}
                         className={cn(
                           "rounded-full border px-2.5 py-0.5 text-xs",
                           isHidden

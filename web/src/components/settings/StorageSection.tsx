@@ -14,27 +14,52 @@
 //
 // Restore never targets the live tree: the server rejects anything but
 // target:"new-space", and the archive lands in a fresh sibling directory.
-import { useCallback, useEffect, useState } from "react";
+//
+// facetize-settings-surface 2.1: the section renders through the paradigm kit —
+// KPIRow for the usage readout, DashboardGrid for the blocks (each block owns
+// its own retry, so a failed policy/backups read renders a named error instead
+// of a zero-state conclusion), kit Loading/Empty/Error/Confirm for the states.
+// The three reads stay three requests on first paint; splitting them per block
+// is what lets a single block retry without re-reading the others (G9).
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { AlertTriangle, CheckCircle2, Clock, HardDrive, Loader2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Clock, HardDrive } from "lucide-react";
 import { formatBytes } from "@platform/core";
+import {
+  ConfirmDialog,
+  DashboardGrid,
+  EmptyState,
+  ErrorState,
+  KPIRow,
+  LoadingState,
+  type DashboardWidget,
+  type DashboardWidgetContext,
+  type KPIMetric,
+} from "@finddatatechnology/facet-components";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { deriveBackupState, parsePolicyInput, type BackupState, type BackupView, type PolicyDraft } from "@/lib/custodyState";
-
-interface KindUsage {
-  sessions: number;
-  messages: number;
-  bytes: number;
-}
+import {
+  deriveBackupState,
+  parsePolicyInput,
+  type BackupState,
+  type BackupView,
+  type PolicyDraft,
+} from "@/lib/custodyState";
+import {
+  backupStateKey,
+  draftsFromPolicy,
+  policyRows,
+  restoreCandidates,
+  usageEntries,
+  type RetentionPolicy,
+} from "./storage-view";
 
 interface StorageSummary {
   cellId: string;
   usage: {
-    cron: KindUsage;
-    bot: KindUsage;
-    chat: KindUsage;
+    cron: { sessions: number; messages: number; bytes: number };
+    bot: { sessions: number; messages: number; bytes: number };
+    chat: { sessions: number; messages: number; bytes: number };
     transcripts: { bytes: number; files: number };
     resources: { bytes: number; files: number };
   };
@@ -44,11 +69,11 @@ interface StorageSummary {
 
 interface RetentionResponse {
   kinds: string[];
-  policy: Record<string, { windowDays: number; keepLast: number }>;
+  policy: Record<string, RetentionPolicy>;
 }
 
 interface PreviewResult {
-  byKind: Record<string, KindUsage>;
+  byKind: Record<string, { sessions: number; messages: number; bytes: number }>;
   sessions: number;
   messages: number;
   bytes: number;
@@ -87,16 +112,6 @@ interface RestoreResult {
   messagesAdded?: number;
 }
 
-const STATE_KEY: Record<BackupState, string> = {
-  none: "none",
-  unreachable: "unreachable",
-  "drill-failed": "drillFailed",
-  unverified: "unverified",
-  usable: "usable",
-  "backup-failed": "backupFailed",
-  "in-progress": "inProgress",
-};
-
 const STATE_ICON = {
   none: HardDrive,
   unreachable: AlertTriangle,
@@ -126,13 +141,33 @@ function fmtTime(iso: string | null | undefined) {
   }
 }
 
+/**
+ * A widget's header refresh button bumps its own token; this routes that bump
+ * to the block's own loader. Rendering it beside the body keeps `component` a
+ * plain node while the refresh affordance still does something (the kit's
+ * contract: a widget refresh reloads that widget).
+ */
+function WidgetRefresh({ token, run }: { token: number; run: () => void }) {
+  const seen = useRef(token);
+  useEffect(() => {
+    if (seen.current === token) return;
+    seen.current = token;
+    run();
+  }, [token, run]);
+  return null;
+}
+
 export function StorageSection() {
   const { t } = useTranslation();
   const [summary, setSummary] = useState<StorageSummary | null>(null);
+  const [summaryError, setSummaryError] = useState("");
   const [retention, setRetention] = useState<RetentionResponse | null>(null);
+  const [retentionError, setRetentionError] = useState("");
+  const [retentionBusy, setRetentionBusy] = useState(false);
   const [backups, setBackups] = useState<BackupRow[]>([]);
+  const [backupsError, setBackupsError] = useState("");
+  const [backupsBusy, setBackupsBusy] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
   const [draft, setDraft] = useState<Record<string, PolicyDraft>>({});
@@ -150,40 +185,53 @@ export function StorageSection() {
   const [restoring, setRestoring] = useState(false);
   const [restoreResult, setRestoreResult] = useState<RestoreResult | null>(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError("");
+  const loadSummary = useCallback(async () => {
+    setSummaryError("");
     try {
-      const [summaryRes, retentionRes, backupsRes] = await Promise.all([
-        fetch("/api/storage/summary"),
-        fetch("/api/custody/retention"),
-        fetch("/api/custody/backups"),
-      ]);
-      if (!summaryRes.ok) throw new Error(`HTTP ${summaryRes.status}`);
-      const summaryBody: StorageSummary = await summaryRes.json();
-      setSummary(summaryBody);
-      if (retentionRes.ok) {
-        const retentionBody: RetentionResponse = await retentionRes.json();
-        setRetention(retentionBody);
-        setDraft(
-          Object.fromEntries(
-            Object.entries(retentionBody.policy).map(([kind, p]) => [
-              kind,
-              { windowDays: String(p.windowDays), keepLast: String(p.keepLast) },
-            ]),
-          ),
-        );
-      }
-      if (backupsRes.ok) {
-        const backupsBody: BackupsResponse = await backupsRes.json();
-        setBackups(backupsBody.backups ?? []);
-      }
+      const res = await fetch("/api/storage/summary");
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      setSummary(await res.json());
     } catch (err) {
-      setError(String(err instanceof Error ? err.message : err));
-    } finally {
-      setLoading(false);
+      setSummaryError(String(err instanceof Error ? err.message : err));
     }
   }, []);
+
+  const loadRetention = useCallback(async () => {
+    setRetentionError("");
+    setRetentionBusy(true);
+    try {
+      const res = await fetch("/api/custody/retention");
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const body: RetentionResponse = await res.json();
+      setRetention(body);
+      setDraft(draftsFromPolicy(body.policy));
+    } catch (err) {
+      setRetentionError(String(err instanceof Error ? err.message : err));
+    } finally {
+      setRetentionBusy(false);
+    }
+  }, []);
+
+  const loadBackups = useCallback(async () => {
+    setBackupsError("");
+    setBackupsBusy(true);
+    try {
+      const res = await fetch("/api/custody/backups");
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const body: BackupsResponse = await res.json();
+      setBackups(body.backups ?? []);
+    } catch (err) {
+      setBackupsError(String(err instanceof Error ? err.message : err));
+    } finally {
+      setBackupsBusy(false);
+    }
+  }, []);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    await Promise.all([loadSummary(), loadRetention(), loadBackups()]);
+    setLoading(false);
+  }, [loadSummary, loadRetention, loadBackups]);
 
   useEffect(() => {
     void load();
@@ -206,12 +254,22 @@ export function StorageSection() {
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         setRetention((prev) =>
-          prev ? { ...prev, policy: { ...prev.policy, [kind]: { windowDays: parsed.windowDays, keepLast: parsed.keepLast } } } : prev,
+          prev
+            ? {
+                ...prev,
+                policy: {
+                  ...prev.policy,
+                  [kind]: { windowDays: parsed.windowDays, keepLast: parsed.keepLast },
+                },
+              }
+            : prev,
         );
         setPreview(null);
         setNotice(t("settings.storage.policy.saved"));
       } catch (err) {
-        setNotice(t("settings.storage.actionFailed", { error: String(err instanceof Error ? err.message : err) }));
+        setNotice(
+          t("settings.storage.actionFailed", { error: String(err instanceof Error ? err.message : err) }),
+        );
       } finally {
         setSavingKind(null);
       }
@@ -227,7 +285,9 @@ export function StorageSection() {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       setPreview(await res.json());
     } catch (err) {
-      setNotice(t("settings.storage.actionFailed", { error: String(err instanceof Error ? err.message : err) }));
+      setNotice(
+        t("settings.storage.actionFailed", { error: String(err instanceof Error ? err.message : err) }),
+      );
     } finally {
       setPreviewing(false);
     }
@@ -256,7 +316,9 @@ export function StorageSection() {
         if (state.status !== "running") break;
       }
     } catch (err) {
-      setNotice(t("settings.storage.actionFailed", { error: String(err instanceof Error ? err.message : err) }));
+      setNotice(
+        t("settings.storage.actionFailed", { error: String(err instanceof Error ? err.message : err) }),
+      );
     } finally {
       setExporting(false);
     }
@@ -266,7 +328,11 @@ export function StorageSection() {
     setBackingUp(true);
     setNotice("");
     try {
-      const res = await fetch("/api/custody/backup", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+      const res = await fetch("/api/custody/backup", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: "{}",
+      });
       const body = await res.json();
       if (!res.ok || body?.status !== "ready") {
         throw new Error(body?.error || `HTTP ${res.status}`);
@@ -274,7 +340,9 @@ export function StorageSection() {
       setNotice(t("settings.storage.backupNow.done"));
       await load();
     } catch (err) {
-      setNotice(t("settings.storage.actionFailed", { error: String(err instanceof Error ? err.message : err) }));
+      setNotice(
+        t("settings.storage.actionFailed", { error: String(err instanceof Error ? err.message : err) }),
+      );
     } finally {
       setBackingUp(false);
     }
@@ -300,102 +368,86 @@ export function StorageSection() {
     }
   }, [restoreTarget]);
 
-  if (loading) {
+  if (summaryError || !summary) {
     return (
-      <div className="flex items-center gap-2 p-6 text-sm text-muted-foreground" data-testid="settings-storage">
-        <Loader2 className="h-4 w-4 animate-spin" />
-        {t("settings.storage.loading")}
-      </div>
-    );
-  }
-
-  if (error || !summary) {
-    return (
-      <div className="flex flex-col gap-3 p-6" data-testid="settings-storage">
-        <p className="text-sm text-destructive" data-testid="storage-error">
-          {t("settings.storage.error", { error: error || "—" })}
-        </p>
-        <button
-          type="button"
-          onClick={() => void load()}
-          className="w-fit rounded-md border border-border px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground"
-        >
-          {t("settings.storage.retry")}
-        </button>
+      <div className="flex flex-col gap-4 p-6" data-testid="settings-storage">
+        {loading ? (
+          <LoadingState
+            type="card"
+            rows={3}
+            label={t("settings.storage.loading")}
+            testId="settings-storage-loading"
+          />
+        ) : (
+          <ErrorState
+            message={t("settings.storage.error", { error: summaryError || "—" })}
+            onRetry={() => void load()}
+            labels={{ retry: t("settings.storage.retry") }}
+            testId="storage-error"
+          />
+        )}
       </div>
     );
   }
 
   const state = deriveBackupState(summary.backup);
-  const stateKey = STATE_KEY[state];
+  const stateKey = backupStateKey(state);
   const Icon = STATE_ICON[state];
   const run = summary.backup.lastRun;
 
-  const usageRows = [
-    { key: "chat", label: t("settings.storage.usage.chat"), u: summary.usage.chat },
-    { key: "cron", label: t("settings.storage.usage.cron"), u: summary.usage.cron },
-    { key: "bot", label: t("settings.storage.usage.bot"), u: summary.usage.bot },
-  ];
-  const kinds = retention?.kinds ?? ["cron", "bot", "chat"];
-  const readyBackups = backups.filter((b) => b.status === "ready");
+  const metrics: KPIMetric[] = usageEntries(summary.usage).map((entry) => ({
+    key: entry.key,
+    label: t(`settings.storage.usage.${entry.key}`),
+    value: formatBytes(entry.bytes),
+    hint:
+      entry.unit === "sessions"
+        ? t("settings.storage.usage.sessions", { count: entry.count })
+        : t("settings.storage.usage.files", { count: entry.count }),
+  }));
 
-  return (
-    <div className="flex flex-col gap-6 p-6" data-testid="settings-storage">
-      <p className="text-sm text-muted-foreground">{t("settings.storage.intro")}</p>
+  const rows = policyRows(retention?.kinds, retention?.policy, draft);
+  const readyBackups = restoreCandidates(backups);
 
-      {notice ? (
-        <p className="break-words text-sm text-muted-foreground" data-testid="storage-notice">
-          {notice}
-        </p>
-      ) : null}
+  const withRefresh = (runBlock: () => void, body: ReactNode) =>
+    ({ token }: DashboardWidgetContext) => (
+      <>
+        <WidgetRefresh token={token} run={runBlock} />
+        {body}
+      </>
+    );
 
-      <section className="flex flex-col gap-2">
-        <h2 className="text-sm font-semibold text-foreground">{t("settings.storage.usage.title")}</h2>
-        <div className="divide-y divide-border rounded-md border border-border">
-          {usageRows.map((row) => (
-            <div key={row.key} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
-              <span className="text-foreground">{row.label}</span>
-              <span className="text-muted-foreground">
-                {t("settings.storage.usage.sessions", { count: row.u.sessions })} · {formatBytes(row.u.bytes)}
-              </span>
-            </div>
-          ))}
-          <div className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
-            <span className="text-foreground">{t("settings.storage.usage.transcripts")}</span>
-            <span className="text-muted-foreground">
-              {t("settings.storage.usage.files", { count: summary.usage.transcripts.files })} ·{" "}
-              {formatBytes(summary.usage.transcripts.bytes)}
-            </span>
-          </div>
-          <div className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
-            <span className="text-foreground">{t("settings.storage.usage.resources")}</span>
-            <span className="text-muted-foreground">
-              {t("settings.storage.usage.files", { count: summary.usage.resources.files })} ·{" "}
-              {formatBytes(summary.usage.resources.bytes)}
-            </span>
-          </div>
-        </div>
-      </section>
-
-      <section className="flex flex-col gap-2" data-testid="storage-policy">
-        <h2 className="text-sm font-semibold text-foreground">{t("settings.storage.policy.title")}</h2>
-        <p className="text-xs text-muted-foreground">{t("settings.storage.policy.hint")}</p>
-        <div className="flex flex-col gap-3 rounded-md border border-border px-3 py-3">
-          {kinds.map((kind) => {
-            const current = retention?.policy[kind] ?? { windowDays: 0, keepLast: 0 };
-            const row = draft[kind] ?? { windowDays: String(current.windowDays), keepLast: String(current.keepLast) };
-            const dirty = row.windowDays !== String(current.windowDays) || row.keepLast !== String(current.keepLast);
-            return (
-              <div key={kind} className="flex flex-wrap items-end gap-3">
-                <span className="w-28 text-sm text-foreground">{t(`settings.storage.usage.${kind}`)}</span>
+  const widgets: DashboardWidget[] = [
+    {
+      id: "policy",
+      title: t("settings.storage.policy.title"),
+      colSpan: 2,
+      minHeight: "auto",
+      loading: retentionBusy,
+      error: retentionError
+        ? { message: t("settings.storage.error", { error: retentionError }), onRetry: () => void loadRetention() }
+        : null,
+      testId: "storage-policy",
+      component: withRefresh(
+        () => void loadRetention(),
+        <>
+          <p className="text-xs text-muted-foreground">{t("settings.storage.policy.hint")}</p>
+          <div className="flex flex-col gap-3">
+            {rows.map((row) => (
+              <div key={row.kind} className="flex flex-wrap items-end gap-3">
+                <span className="w-28 text-sm text-foreground">{t(`settings.storage.usage.${row.kind}`)}</span>
                 <label className="flex flex-col gap-1 text-xs text-muted-foreground">
                   {t("settings.storage.policy.windowDays")}
                   <Input
                     className="w-24"
                     inputMode="numeric"
-                    value={row.windowDays}
-                    onChange={(e) => setDraft((d) => ({ ...d, [kind]: { ...row, windowDays: e.target.value } }))}
-                    data-testid={`policy-window-${kind}`}
+                    value={row.draft.windowDays}
+                    onChange={(e) =>
+                      setDraft((d) => ({
+                        ...d,
+                        [row.kind]: { ...row.draft, windowDays: e.target.value },
+                      }))
+                    }
+                    data-testid={`policy-window-${row.kind}`}
                   />
                 </label>
                 <label className="flex flex-col gap-1 text-xs text-muted-foreground">
@@ -403,42 +455,55 @@ export function StorageSection() {
                   <Input
                     className="w-24"
                     inputMode="numeric"
-                    value={row.keepLast}
-                    onChange={(e) => setDraft((d) => ({ ...d, [kind]: { ...row, keepLast: e.target.value } }))}
-                    data-testid={`policy-keep-${kind}`}
+                    value={row.draft.keepLast}
+                    onChange={(e) =>
+                      setDraft((d) => ({ ...d, [row.kind]: { ...row.draft, keepLast: e.target.value } }))
+                    }
+                    data-testid={`policy-keep-${row.kind}`}
                   />
                 </label>
                 <Button
                   type="button"
                   size="sm"
                   variant="outline"
-                  disabled={!dirty || savingKind === kind}
-                  onClick={() => void savePolicy(kind)}
-                  data-testid={`policy-save-${kind}`}
+                  disabled={!row.dirty || savingKind === row.kind}
+                  onClick={() => void savePolicy(row.kind)}
+                  data-testid={`policy-save-${row.kind}`}
                 >
-                  {savingKind === kind ? t("settings.storage.policy.saving") : t("settings.storage.policy.save")}
+                  {savingKind === row.kind
+                    ? t("settings.storage.policy.saving")
+                    : t("settings.storage.policy.save")}
                 </Button>
               </div>
-            );
-          })}
+            ))}
+          </div>
           <p className="text-xs text-muted-foreground">{t("settings.storage.policy.zeroNote")}</p>
-        </div>
-      </section>
-
-      <section className="flex flex-col gap-2" data-testid="storage-preview">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="text-sm font-semibold text-foreground">{t("settings.storage.preview.title")}</h2>
-          <Button type="button" size="sm" variant="outline" disabled={previewing} onClick={() => void runPreview()}>
-            {previewing ? t("settings.storage.preview.running") : t("settings.storage.preview.button")}
-          </Button>
-        </div>
-        {preview ? (
+        </>,
+      ),
+    },
+    {
+      id: "preview",
+      title: t("settings.storage.preview.title"),
+      minHeight: "auto",
+      testId: "storage-preview",
+      toolbar: (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={previewing}
+          onClick={() => void runPreview()}
+        >
+          {previewing ? t("settings.storage.preview.running") : t("settings.storage.preview.button")}
+        </Button>
+      ),
+      component: withRefresh(
+        () => void runPreview(),
+        preview ? (
           preview.sessions === 0 ? (
-            <p className="text-sm text-muted-foreground" data-testid="preview-empty">
-              {t("settings.storage.preview.empty")}
-            </p>
+            <EmptyState testId="preview-empty" title={t("settings.storage.preview.empty")} size="sm" />
           ) : (
-            <div className="flex flex-col gap-2 rounded-md border border-border px-3 py-3 text-sm" data-testid="preview-result">
+            <div className="flex flex-col gap-2 text-sm" data-testid="preview-result">
               <p className="text-foreground">
                 {t("settings.storage.preview.summary", {
                   sessions: preview.sessions,
@@ -452,145 +517,221 @@ export function StorageSection() {
               <ul className="flex flex-col gap-1">
                 {preview.sample.map((s) => (
                   <li key={s.id} className="truncate text-xs text-muted-foreground">
-                    {t("settings.storage.preview.sampleRow", { id: s.id, kind: s.kind, time: fmtTime(s.updatedAt) })}
+                    {t("settings.storage.preview.sampleRow", {
+                      id: s.id,
+                      kind: s.kind,
+                      time: fmtTime(s.updatedAt),
+                    })}
                   </li>
                 ))}
               </ul>
             </div>
           )
-        ) : null}
-      </section>
-
-      <section className="flex flex-col gap-2" data-testid="storage-export">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="text-sm font-semibold text-foreground">{t("settings.storage.export.title")}</h2>
-          <Button type="button" size="sm" variant="outline" disabled={exporting} onClick={() => void startExport()}>
-            {exporting ? t("settings.storage.export.running") : t("settings.storage.export.button")}
-          </Button>
-        </div>
-        <p className="text-xs text-muted-foreground">{t("settings.storage.export.hint")}</p>
-        {exportJob ? (
-          <div className="rounded-md border border-border px-3 py-3 text-sm" data-testid="export-state" data-state={exportJob.status}>
-            {exportJob.status === "ready" ? (
-              <div className="flex flex-col gap-1">
-                <p className="text-foreground">
-                  {t("settings.storage.export.ready", { entries: exportJob.entries ?? 0, size: formatBytes(exportJob.bytes ?? 0) })}
+        ) : null,
+      ),
+    },
+    {
+      id: "export",
+      title: t("settings.storage.export.title"),
+      minHeight: "auto",
+      testId: "storage-export",
+      toolbar: (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={exporting}
+          onClick={() => void startExport()}
+        >
+          {exporting ? t("settings.storage.export.running") : t("settings.storage.export.button")}
+        </Button>
+      ),
+      component: withRefresh(
+        () => void startExport(),
+        <>
+          <p className="text-xs text-muted-foreground">{t("settings.storage.export.hint")}</p>
+          {exportJob ? (
+            <div className="text-sm" data-testid="export-state" data-state={exportJob.status}>
+              {exportJob.status === "ready" ? (
+                <div className="flex flex-col gap-1">
+                  <p className="text-foreground">
+                    {t("settings.storage.export.ready", {
+                      entries: exportJob.entries ?? 0,
+                      size: formatBytes(exportJob.bytes ?? 0),
+                    })}
+                  </p>
+                  <a
+                    className="text-primary underline-offset-4 hover:underline"
+                    href={`/api/custody/exports/${exportJob.id}/download`}
+                  >
+                    {t("settings.storage.export.download")}
+                  </a>
+                  {exportJob.expiresAt ? (
+                    <p className="text-xs text-muted-foreground">
+                      {t("settings.storage.export.expires", { time: fmtTime(exportJob.expiresAt) })}
+                    </p>
+                  ) : null}
+                </div>
+              ) : exportJob.status === "failed" ? (
+                <p className="break-words text-destructive">
+                  {t("settings.storage.export.failed", { error: exportJob.error || "—" })}
                 </p>
-                <a className="text-primary underline-offset-4 hover:underline" href={`/api/custody/exports/${exportJob.id}/download`}>
-                  {t("settings.storage.export.download")}
-                </a>
-                {exportJob.expiresAt ? (
-                  <p className="text-xs text-muted-foreground">
-                    {t("settings.storage.export.expires", { time: fmtTime(exportJob.expiresAt) })}
+              ) : (
+                <LoadingState
+                  type="list"
+                  rows={1}
+                  label={t("settings.storage.export.running")}
+                  testId="export-running"
+                />
+              )}
+            </div>
+          ) : null}
+        </>,
+      ),
+    },
+    {
+      id: "backup",
+      title: t("settings.storage.backup.title"),
+      minHeight: "auto",
+      testId: "storage-backup",
+      toolbar: (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={backingUp}
+          onClick={() => void backupNow()}
+        >
+          {backingUp ? t("settings.storage.backupNow.running") : t("settings.storage.backupNow.button")}
+        </Button>
+      ),
+      component: withRefresh(
+        () => void load(),
+        <>
+          <div
+            className="flex flex-col gap-1"
+            data-testid="storage-backup-state"
+            data-state={state}
+          >
+            <div className={`flex items-center gap-2 text-sm font-medium ${STATE_TONE[state]}`}>
+              <Icon className="h-4 w-4" />
+              {t(`settings.storage.backup.states.${stateKey}.title`)}
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {t(`settings.storage.backup.states.${stateKey}.hint`)}
+            </p>
+            {run ? (
+              <>
+                <p className="text-xs text-muted-foreground">
+                  {t("settings.storage.backup.lastRun", { time: fmtTime(run.startedAt) })}
+                </p>
+                {run.error ? (
+                  <p className="break-words text-xs text-destructive" data-testid="storage-backup-error">
+                    {t("settings.storage.backup.error", { error: run.error })}
                   </p>
                 ) : null}
-              </div>
-            ) : exportJob.status === "failed" ? (
-              <p className="break-words text-destructive">
-                {t("settings.storage.export.failed", { error: exportJob.error || "—" })}
-              </p>
-            ) : (
-              <p className="flex items-center gap-2 text-muted-foreground">
-                <Loader2 className="h-4 w-4 animate-spin" />
-                {t("settings.storage.export.running")}
-              </p>
-            )}
+              </>
+            ) : null}
           </div>
-        ) : null}
-      </section>
-
-      <section className="flex flex-col gap-2">
-        <h2 className="text-sm font-semibold text-foreground">{t("settings.storage.backup.title")}</h2>
-        <div
-          className="flex flex-col gap-1 rounded-md border border-border px-3 py-3"
-          data-testid="storage-backup-state"
-          data-state={state}
-        >
-          <div className={`flex items-center gap-2 text-sm font-medium ${STATE_TONE[state]}`}>
-            <Icon className="h-4 w-4" />
-            {t(`settings.storage.backup.states.${stateKey}.title`)}
-          </div>
-          <p className="text-xs text-muted-foreground">{t(`settings.storage.backup.states.${stateKey}.hint`)}</p>
-          {run ? (
-            <>
-              <p className="text-xs text-muted-foreground">
-                {t("settings.storage.backup.lastRun", { time: fmtTime(run.startedAt) })}
-              </p>
-              {run.error ? (
-                <p className="break-words text-xs text-destructive" data-testid="storage-backup-error">
-                  {t("settings.storage.backup.error", { error: run.error })}
-                </p>
-              ) : null}
-            </>
-          ) : null}
-        </div>
-        <div className="flex items-center justify-between gap-3">
           <p className="text-xs text-muted-foreground">{t("settings.storage.backupNow.hint")}</p>
-          <Button type="button" size="sm" variant="outline" disabled={backingUp} onClick={() => void backupNow()}>
-            {backingUp ? t("settings.storage.backupNow.running") : t("settings.storage.backupNow.button")}
-          </Button>
-        </div>
-      </section>
-
-      <section className="flex flex-col gap-2" data-testid="storage-restore">
-        <h2 className="text-sm font-semibold text-foreground">{t("settings.storage.restore.title")}</h2>
-        <p className="text-xs text-muted-foreground">{t("settings.storage.restore.hint")}</p>
-        {readyBackups.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{t("settings.storage.restore.none")}</p>
-        ) : (
-          <div className="flex flex-col divide-y divide-border rounded-md border border-border">
-            {readyBackups.map((b) => (
-              <div key={b.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
-                <span className="text-foreground">
-                  {fmtTime(b.startedAt)} · {formatBytes(b.bytes ?? 0)}
-                  {b.usable ? null : (
-                    <span className="ml-2 text-xs text-muted-foreground">{t("settings.storage.restore.notDrilled")}</span>
-                  )}
-                </span>
-                <Button type="button" size="sm" variant="outline" onClick={() => setRestoreTarget(b)}>
-                  {t("settings.storage.restore.action")}
-                </Button>
-              </div>
-            ))}
-          </div>
-        )}
-        {restoreResult ? (
-          <div className="rounded-md border border-border px-3 py-3 text-sm" data-testid="restore-result">
-            {restoreResult.ok ? (
-              <div className="flex flex-col gap-1">
-                <p className="text-foreground">
-                  {t("settings.storage.restore.done", {
-                    sessions: restoreResult.sessionsAdded ?? 0,
-                    messages: restoreResult.messagesAdded ?? 0,
-                  })}
+        </>,
+      ),
+    },
+    {
+      id: "restore",
+      title: t("settings.storage.restore.title"),
+      colSpan: 2,
+      minHeight: "auto",
+      testId: "storage-restore",
+      loading: backupsBusy,
+      error: backupsError
+        ? { message: t("settings.storage.error", { error: backupsError }), onRetry: () => void loadBackups() }
+        : null,
+      component: withRefresh(
+        () => void loadBackups(),
+        <>
+          <p className="text-xs text-muted-foreground">{t("settings.storage.restore.hint")}</p>
+          {readyBackups.length === 0 ? (
+            <EmptyState title={t("settings.storage.restore.none")} size="sm" testId="storage-restore-none" />
+          ) : (
+            <div className="flex flex-col divide-y divide-border">
+              {readyBackups.map((b) => (
+                <div key={b.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+                  <span className="text-foreground">
+                    {fmtTime(b.startedAt)} · {formatBytes(b.bytes ?? 0)}
+                    {b.usable ? null : (
+                      <span className="ml-2 text-xs text-muted-foreground">
+                        {t("settings.storage.restore.notDrilled")}
+                      </span>
+                    )}
+                  </span>
+                  <Button type="button" size="sm" variant="outline" onClick={() => setRestoreTarget(b)}>
+                    {t("settings.storage.restore.action")}
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
+          {restoreResult ? (
+            <div className="text-sm" data-testid="restore-result">
+              {restoreResult.ok ? (
+                <div className="flex flex-col gap-1">
+                  <p className="text-foreground">
+                    {t("settings.storage.restore.done", {
+                      sessions: restoreResult.sessionsAdded ?? 0,
+                      messages: restoreResult.messagesAdded ?? 0,
+                    })}
+                  </p>
+                  <p className="break-all text-xs text-muted-foreground">
+                    {t("settings.storage.restore.path", { path: restoreResult.path ?? "—" })}
+                  </p>
+                </div>
+              ) : (
+                <p className="break-words text-destructive">
+                  {t("settings.storage.restore.failed", { error: restoreResult.error || "—" })}
                 </p>
-                <p className="break-all text-xs text-muted-foreground">
-                  {t("settings.storage.restore.path", { path: restoreResult.path ?? "—" })}
-                </p>
-              </div>
-            ) : (
-              <p className="break-words text-destructive">
-                {t("settings.storage.restore.failed", { error: restoreResult.error || "—" })}
-              </p>
-            )}
-          </div>
-        ) : null}
-      </section>
+              )}
+            </div>
+          ) : null}
+        </>,
+      ),
+    },
+  ];
 
-      <p className="text-xs text-muted-foreground/80">{t("settings.storage.method", { note: summary.method.tolerance })}</p>
+  return (
+    <div className="flex flex-col gap-4 p-6" data-testid="settings-storage">
+      <p className="text-sm text-muted-foreground">{t("settings.storage.intro")}</p>
+
+      {notice ? (
+        <p className="break-words text-sm text-muted-foreground" data-testid="storage-notice">
+          {notice}
+        </p>
+      ) : null}
+
+      <KPIRow metrics={metrics} columns={3} testId="storage-usage" />
+
+      <DashboardGrid widgets={widgets} columns={2} testId="storage-grid" />
+
+      <p className="text-xs text-muted-foreground/80">
+        {t("settings.storage.method", { note: summary.method.tolerance })}
+      </p>
 
       <ConfirmDialog
         open={restoreTarget !== null}
-        onOpenChange={(open) => {
-          if (!open) setRestoreTarget(null);
-        }}
         title={t("settings.storage.restore.confirmTitle")}
-        description={t("settings.storage.restore.confirmBody", { id: restoreTarget?.id ?? "", time: fmtTime(restoreTarget?.startedAt) })}
-        confirmLabel={restoring ? t("settings.storage.restore.restoring") : t("settings.storage.restore.confirmLabel")}
+        description={t("settings.storage.restore.confirmBody", {
+          id: restoreTarget?.id ?? "",
+          time: fmtTime(restoreTarget?.startedAt),
+        })}
+        confirmLabel={
+          restoring ? t("settings.storage.restore.restoring") : t("settings.storage.restore.confirmLabel")
+        }
         cancelLabel={t("settings.storage.restore.cancelLabel")}
-        variant="danger"
-        closeOnConfirm={false}
-        onConfirm={() => void doRestore()}
+        variant="destructive"
+        onConfirm={() => doRestore()}
+        onCancel={() => setRestoreTarget(null)}
+        pendingLabel={t("settings.storage.restore.restoring")}
+        testId="storage-restore-confirm"
       />
     </div>
   );

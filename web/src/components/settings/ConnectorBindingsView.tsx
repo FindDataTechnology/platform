@@ -33,12 +33,30 @@
 // Local fetch on purpose (same shape as ChatwootConnectPanel): the card is
 // self-contained and reads the projection GET /api/connections already serves.
 // Nothing here holds credential material — the projection carries states only.
+//
+// facetize-settings-surface 3.1: one kit DataTable per pack (G3 — the table has
+// no row grouping, and a pack heading above each table is the same information
+// the flat <ul> carried), the row's controls stay in the single `render` cell
+// because `rowActions` cannot host a <select> (G4) **and** because the row's
+// `data-*` attributes are the e2e contract: `e2e/connections.spec.js` locates
+// `[data-testid='connector-binding-row'][data-binding-key=…]` and then asks for
+// the state badge / action *inside it* — so that cell keeps every attribute and
+// every child the old <li> had. Loading and a failed read are the kit's
+// LoadingState / ErrorState: a read that fails says the source is unavailable
+// (and that this does not mean empty or disconnected), never a blank panel.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import {
+  DataTable,
+  ErrorState,
+  LoadingState,
+  type DataTableColumn,
+} from "@finddatatechnology/facet-components";
 import { useExtensionsStore } from "@/hooks/useExtensionsStore";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
+import { groupBindingsByPack, needsRoleMapping, visibleBindings } from "./bindings-view";
 
 export interface BindingRow {
   packId: string;
@@ -268,52 +286,150 @@ function RoleChooser({
   );
 }
 
+/**
+ * One binding row. It is the DataTable cell's whole content on purpose: the
+ * `connector-binding-row` element must *contain* the state badge and the action,
+ * which is how the e2e spec asks for them. `white-space: normal` undoes the
+ * table cell's nowrap so the author's declaration still wraps.
+ */
+function BindingRowBody({ row, action }: { row: BindingRow; action: ReactNode }) {
+  const { t } = useTranslation();
+  const named = row.provider && row.provider !== row.role ? row.provider : null;
+  const declCopy = declarationCopy(row.declaration);
+
+  return (
+    <div
+      data-testid="connector-binding-row"
+      data-binding-key={row.key}
+      data-provider={row.provider}
+      data-role={row.role ?? ""}
+      data-state={row.status}
+      data-optional={row.optional ? "1" : "0"}
+      data-granted={row.granted ? "1" : "0"}
+      className="flex flex-wrap items-center gap-2 whitespace-normal py-0.5"
+    >
+      <span className="text-sm" data-testid="connector-binding-label">
+        {row.declaration?.external_system ?? (row.role ?? (row.provider || row.key))}
+      </span>
+      {/* The machine identity stays on the row when the author's name took the
+          label: an operator still has to map what they see back to the
+          declaration they wrote. */}
+      {row.declaration?.external_system && row.role && (
+        <span className="text-[11px] text-muted-foreground">{row.role}</span>
+      )}
+      {row.role && named && <span className="text-xs text-muted-foreground">→ {named}</span>}
+      {row.operations.length > 0 && (
+        <span className="flex gap-1">
+          {row.operations.map((op) => (
+            <span
+              key={op}
+              className="rounded-sm bg-secondary px-1.5 py-0.5 text-[11px] text-muted-foreground"
+            >
+              {t(`settings.connections.bindings.operations.${op}`, { defaultValue: op })}
+            </span>
+          ))}
+        </span>
+      )}
+      {row.optional && (
+        <span
+          data-testid="connector-binding-optional"
+          className="rounded-sm border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground"
+        >
+          {t("settings.connections.bindings.optional")}
+        </span>
+      )}
+      {row.granted && row.grantedAt && (
+        <span data-testid="connector-binding-granted-at" className="text-[11px] text-muted-foreground">
+          {t("settings.connections.bindings.grantedAt", {
+            when: new Date(row.grantedAt).toLocaleString(),
+          })}
+        </span>
+      )}
+      <div className="flex-1" />
+      <span
+        data-testid="connector-binding-state"
+        data-state={row.status}
+        className={`rounded-full px-2 py-0.5 text-xs ${STATE_STYLE[row.status] ?? "bg-muted text-muted-foreground"}`}
+      >
+        {t(`settings.connections.bindings.state.${row.status}`, { defaultValue: row.status })}
+      </span>
+      {action}
+      {/* The author's copy, on its own line under the machine row: what this
+          system is used FOR, which direction, and what credential it wants.
+          Rendered verbatim — the pack wrote it for this customer, and a
+          translation layer here would be a second copy nobody keeps in sync. */}
+      {declCopy && (
+        <span
+          className="basis-full text-[11px] leading-snug text-muted-foreground"
+          data-testid="connector-binding-declaration"
+        >
+          {declCopy}
+        </span>
+      )}
+    </div>
+  );
+}
+
 export function ConnectorBindingsView({ className = "" }: { className?: string }) {
   const { t } = useTranslation();
   const { connectorConnection } = useExtensionsStore();
   const [rows, setRows] = useState<BindingRow[] | null>(null);
+  const [present, setPresent] = useState(true);
   const [summary, setSummary] = useState<BindingSummary | null>(null);
   const [mappings, setMappings] = useState<Record<string, RoleMapping> | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    try {
-      const r = await fetch("/api/connections");
-      if (!r.ok) return null;
-      const body = await r.json();
-      const connector = (body.connections ?? []).find((c: { id: string }) => c.id === "connector");
-      if (!connector || !Array.isArray(connector.bindings)) return null;
-      const nextRows = connector.bindings as BindingRow[];
-      // Only a set that actually declares a role needs the picker data; asking
-      // every user for it would be one extra round trip that can only be empty.
-      const nextMappings = nextRows.some((row) => row.role && row.status !== "deprecated")
-        ? await fetchRoleMappings()
-        : {};
+    const r = await fetch("/api/connections");
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const body = await r.json();
+    const connector = (body.connections ?? []).find((c: { id: string }) => c.id === "connector");
+    if (!connector || !Array.isArray(connector.bindings)) {
+      // The projection answered, and it says this deployment has no connector
+      // row to declare bindings — a legitimate "nothing to show", not a failed
+      // read (v1 rendered no panel at all in this case, and still does).
       return {
-        rows: nextRows,
-        summary: (connector.bindingSummary ?? null) as BindingSummary | null,
-        mappings: nextMappings,
+        present: false,
+        rows: [] as BindingRow[],
+        summary: null,
+        mappings: null,
       };
-    } catch {
-      /* unknown stays unknown — never render "nothing needed" on a failed read */
-      return null;
     }
+    const nextRows = connector.bindings as BindingRow[];
+    const nextMappings = needsRoleMapping(nextRows) ? await fetchRoleMappings() : {};
+    return {
+      present: true,
+      rows: nextRows,
+      summary: (connector.bindingSummary ?? null) as BindingSummary | null,
+      mappings: nextMappings,
+    };
   }, []);
 
+  const apply = useCallback((next: Awaited<ReturnType<typeof load>>) => {
+    setPresent(next.present);
+    setRows(next.rows);
+    setSummary(next.summary);
+    setMappings(next.mappings);
+  }, []);
+
+  const reload = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      apply(await load());
+    } catch (err) {
+      setLoadError((err as Error).message);
+    } finally {
+      setLoading(false);
+    }
+  }, [apply, load]);
+
   useEffect(() => {
-    let alive = true;
-    (async () => {
-      const next = await load();
-      if (!alive || !next) return;
-      setRows(next.rows);
-      setSummary(next.summary);
-      setMappings(next.mappings);
-    })();
-    return () => {
-      alive = false;
-    };
-  }, [load]);
+    void reload();
+  }, [reload]);
 
   // The console's user shell (deployment baseline origin + /me). Absent when
   // the baseline has no connector row — then connect/reconnect links are hidden.
@@ -327,11 +443,7 @@ export function ConnectorBindingsView({ className = "" }: { className?: string }
     try {
       await fn();
       const next = await load();
-      if (next) {
-        setRows(next.rows);
-        setSummary(next.summary);
-        setMappings(next.mappings);
-      }
+      apply(next);
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -346,22 +458,6 @@ export function ConnectorBindingsView({ className = "" }: { className?: string }
     act(`${row.packId}:${row.key}`, () =>
       sendJson("PUT", `/api/connector/role-mappings/${encodeURIComponent(row.role ?? "")}`, { provider }),
     );
-
-  // Unknown stays unknown — never render "nothing needed" on a failed read.
-  if (!rows) return null;
-  const visible = rows.filter((row) => row.status !== "deprecated");
-  // No declared bindings is not "nothing to say" any more: the header still
-  // carries the entrance to the app directory, which is where a user with no
-  // pack-declared needs actually goes to connect something. The empty list
-  // itself stays unrendered (an empty state here would read as an achievement).
-  const hasRows = visible.length > 0;
-
-  const byPack = new Map<string, BindingRow[]>();
-  for (const row of visible) {
-    const list = byPack.get(row.packId) ?? [];
-    list.push(row);
-    byPack.set(row.packId, list);
-  }
 
   const actionFor = (row: BindingRow) => {
     const id = `${row.packId}:${row.key}`;
@@ -435,6 +531,25 @@ export function ConnectorBindingsView({ className = "" }: { className?: string }
     return null;
   };
 
+  const columns: DataTableColumn<BindingRow>[] = [
+    {
+      key: "binding",
+      header: "",
+      render: (row) => <BindingRowBody row={row} action={actionFor(row)} />,
+    },
+  ];
+
+  // No declared bindings is not "nothing to say" any more: the header still
+  // carries the entrance to the app directory, which is where a user with no
+  // pack-declared needs actually goes to connect something. The empty list
+  // itself stays unrendered (an empty state here would read as an achievement).
+  const visible = visibleBindings(rows ?? []);
+  const groups = groupBindingsByPack(visible);
+  const hasRows = visible.length > 0;
+
+  // No connector row in the projection: the panel does not exist (v1 contract).
+  if (!loading && !loadError && !present) return null;
+
   return (
     <div data-testid="connector-bindings-view" className={`flex flex-col gap-2 ${className}`}>
       <div className="flex flex-wrap items-center gap-2">
@@ -482,98 +597,41 @@ export function ConnectorBindingsView({ className = "" }: { className?: string }
         </p>
       )}
 
-      {hasRows && (
-      <ul className="flex flex-col gap-2">
-        {[...byPack.entries()].map(([packId, packRows]) => (
-          <li key={packId} data-testid="connector-binding-pack" data-pack={packId} className="flex flex-col gap-1">
-            <p className="px-1 text-xs font-medium text-muted-foreground">{packId}</p>
-            <ul className="flex flex-col gap-1">
-              {packRows.map((row) => {
-                const state = row.status;
-                // A role row leads with the need ("wms") and follows with the
-                // system the user named for it; while nothing is chosen the two
-                // are the same string, so the system half is omitted.
-                const named = row.provider && row.provider !== row.role ? row.provider : null;
-                const declCopy = declarationCopy(row.declaration);
-                return (
-                  <li
-                    key={`${packId}:${row.key}`}
-                    data-testid="connector-binding-row"
-                    data-binding-key={row.key}
-                    data-provider={row.provider}
-                    data-role={row.role ?? ""}
-                    data-state={state}
-                    data-optional={row.optional ? "1" : "0"}
-                    data-granted={row.granted ? "1" : "0"}
-                    className="flex flex-wrap items-center gap-2 rounded-md border border-border/60 px-3 py-1.5"
-                  >
-                    <span className="text-sm" data-testid="connector-binding-label">
-                      {row.declaration?.external_system ?? (row.role ?? (row.provider || row.key))}
-                    </span>
-                    {/* The machine identity stays on the row when the author's
-                        name took the label: an operator still has to map what
-                        they see back to the declaration they wrote. */}
-                    {row.declaration?.external_system && row.role && (
-                      <span className="text-[11px] text-muted-foreground">{row.role}</span>
-                    )}
-                    {row.role && named && <span className="text-xs text-muted-foreground">→ {named}</span>}
-                    {row.operations.length > 0 && (
-                      <span className="flex gap-1">
-                        {row.operations.map((op) => (
-                          <span
-                            key={op}
-                            className="rounded-sm bg-secondary px-1.5 py-0.5 text-[11px] text-muted-foreground"
-                          >
-                            {t(`settings.connections.bindings.operations.${op}`, { defaultValue: op })}
-                          </span>
-                        ))}
-                      </span>
-                    )}
-                    {row.optional && (
-                      <span
-                        data-testid="connector-binding-optional"
-                        className="rounded-sm border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground"
-                      >
-                        {t("settings.connections.bindings.optional")}
-                      </span>
-                    )}
-                    {row.granted && row.grantedAt && (
-                      <span data-testid="connector-binding-granted-at" className="text-[11px] text-muted-foreground">
-                        {t("settings.connections.bindings.grantedAt", {
-                          when: new Date(row.grantedAt).toLocaleString(),
-                        })}
-                      </span>
-                    )}
-                    <div className="flex-1" />
-                    <span
-                      data-testid="connector-binding-state"
-                      data-state={state}
-                      className={`rounded-full px-2 py-0.5 text-xs ${STATE_STYLE[state] ?? "bg-muted text-muted-foreground"}`}
-                    >
-                      {t(`settings.connections.bindings.state.${state}`, { defaultValue: state })}
-                    </span>
-                    {actionFor(row)}
-                    {/* The author's copy, on its own line under the machine
-                        row: what this system is used FOR, which direction, and
-                        what credential it wants. Rendered verbatim — the pack
-                        wrote it for this customer, and a translation layer here
-                        would be a second copy nobody keeps in sync. */}
-                    {declCopy && (
-                      <span
-                        className="basis-full text-[11px] leading-snug text-muted-foreground"
-                        data-testid="connector-binding-declaration"
-                      >
-                        {declCopy}
-                      </span>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          </li>
-        ))}
-      </ul>
-      )}
+      {loading ? (
+        <LoadingState
+          type="list"
+          rows={3}
+          label={t("state.loading.title")}
+          testId="connector-bindings-loading"
+        />
+      ) : loadError ? (
+        <ErrorState
+          message={t("state.unavailable.hint")}
+          details={loadError}
+          onRetry={() => void reload()}
+          labels={{ retry: t("state.unavailable.retry") }}
+          testId="connector-bindings-load-error"
+        />
+      ) : hasRows ? (
+        <div className="flex flex-col gap-2">
+          {groups.map((group, index) => (
+            <div
+              key={group.packId}
+              data-testid="connector-binding-pack"
+              data-pack={group.packId}
+              className="flex flex-col gap-1"
+            >
+              <DataTable
+                columns={columns}
+                data={group.rows}
+                rowKey={(row) => `${row.packId}:${row.key}`}
+                labels={{ retry: t("state.unavailable.retry") }}
+                testId={`connector-bindings-pack-${index}`}
+              />
+            </div>
+          ))}
+        </div>
+      ) : null}
 
       {/* `unwired` and `undetermined` get one sentence each, and only when
           present: they are the two states a badge alone misreads. The first is

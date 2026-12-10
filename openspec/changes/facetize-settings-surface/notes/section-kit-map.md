@@ -83,3 +83,105 @@ node --test scripts/test-websearch-settings.mjs           # 7 pass
 E2E settings specs (`settings-modal`, `settings-devices`, `settings-wechat-app`,
 `settings-mandate`, `settings-mandate-intake`, `settings-disclosure-levels`) are CI's
 job per the machine rule; they are the behavioral judge for each wave.
+
+## Wave results (what actually shipped)
+
+### Test landing (one decision, applied to every wave)
+
+Every new pure-logic case is appended to `scripts/test-layout-registry-agreement.mjs`
+(12 baseline contract cases → **38**), not to a new file. Two reasons: the write lease
+for this run names exactly those six `scripts/test-*.mjs` files and `proposal.md` → Impact
+names this file as the settings-surface gate; and the unit lane (`scripts/unit-shard.mjs`)
+only runs declared `scripts/test-*.mjs` paths, so a test placed beside a component under
+`web/src/` would never run in CI. The file's header comment says so.
+
+View models added, all React-free and imported directly by the test file:
+`storage-view.ts`, `roles-view.ts`, `bindings-view.ts`, `search-service-view.ts` (waves 1–2),
+`mandate-view.ts`, `delegation-view.ts`, `layout-view.ts` (wave 3).
+
+### 2.1 StorageSection — G9 resolved by splitting loaders, not fetches
+
+Three requests still go out in one `Promise.all` (request count and first-paint timing
+unchanged), but `loadSummary`/`loadRetention`/`loadBackups` are separate loaders with
+named errors, so the policy and restore widgets can each retry only their own read.
+The v1 bug this fixed: `if (retentionRes.ok)` / `if (backupsRes.ok)` silently ignored
+non-2xx, so a failed read rendered "0/0 policy" and "no backups to restore" — exactly the
+zero-state conclusion the surface spec forbids.
+
+### 2.2 RolesSection — ConfirmDialog deliberately not added
+
+Spec: "SHALL NOT change any section's externally observable behavior." All three v1 edits
+(primary, secondary, admin) save immediately; a confirmation step is a behavior change, and
+`web/src/locales/` is outside this run's write lease, so there is no existing
+"revoke admin" key to use. Borrowing `settings.mandate.revoke` would leak a cross-section
+term. Recorded as a D1 exception. **Relieving condition**: a locale pass that adds
+`settings.roles.adminRevokeConfirm`, plus a product decision that the toggle needs a confirm.
+
+### 3.1 ConnectorBindingsView — MasterDetail not added (G8)
+
+There is no detail drawer today; adding one is a UX change. Each pack gets its own
+`DataTable` (G3: the kit has no row grouping), and the whole row body stays inside one
+render cell because `e2e/connections.spec.js:263` locates
+`[data-testid='connector-binding-row'][data-binding-key=…]` and then reads
+`connector-binding-state` / `-optional` / `-action` / `-granted-at` **inside it**.
+
+### 3.2 SearchServiceCard — FormDialog not used (G1 + G2 + G10)
+
+`FieldType` has no `password`, so a key in a kit text field would be echoed in plain text —
+a direct violation of the "keys are never re-displayed" criterion. It is also a persistent
+in-page form (G2), and the kit has no "blank = keep stored value" primitive (G10).
+The password input stays the host's `<input type="password">`. **Relieving condition**:
+`facet-components` grows a `password` field type or an inline form shell (its own change).
+
+### 4.1 MandateSection — ledger moves, the matrix stays
+
+The ledger becomes `DataTable` (`mandate-ledger`); revoking moves from an inline button to
+`rowActions` + `ActionItem.confirm`, with `hidden` keeping the "only inside the window"
+rule the inline button had. Loading/read-failure become kit `LoadingState`/`ErrorState`.
+
+The authority matrix does **not** become a table or a dialog: it carries four scalar
+controls plus two five-chip scope groups per domain. Spread over columns that is ~7 columns,
+which in a `max-w-4xl` (896px) settings modal can only be reached by horizontal scrolling —
+"editable" turns into "drag sideways first" — and the kit has no toggle-group (G7).
+`FormDialog` would turn a persistent editor into a modal (G2). All `mandate-*` testids,
+the real `<button aria-pressed>` scope chips that `e2e/settings-mandate.spec.js:48-60`
+clicks, and the single `mandate-save` are unchanged.
+
+### 4.2 DelegationSection — states only, rules pinned
+
+Loading/read-failure now render kit `LoadingState`/`ErrorState`; v1's `if (!policy)` branch
+drew "…" over a failed read and then, once `error && !policy` was handled first, a blank
+policy table was one refactor away. `FormDialog` again not applied (G2; the e2e fills these
+controls directly). The normalization rules that are easy to lose in a rewrite are pinned by
+tests, including "empty/0 revoke window falls back to 60" — `Number(0) || DEFAULT`, not a
+plain clamp.
+
+### 4.3 LayoutSection — role lists are tables, hidden surfaces stay chips
+
+Both per-role lists (preset, landing) become `DataTable`s with the section title as the
+column header; the four `<select>`s keep their testids and remain change-on-PATCH (no save
+button). A failed read renders `ErrorState` instead of an editable form over defaults.
+
+Hidden surfaces stay chips: that cloud is the multi-select control, the kit has no
+toggle-group (G7), and a checkbox-per-surface table would turn three chip rows into ~28 rows.
+Pinned by tests: `withRoleValue` deletes the key on "inherit" (never stores `""`),
+`toggleHidden` is a set toggle, `hideable` drops `layout` (hiding it would strand the operator).
+
+### Gate at the end of wave 3
+
+```
+./node_modules/.bin/biome check web/src/components/settings scripts/test-layout-registry-agreement.mjs
+# Checked 28 files. No fixes applied.
+
+/Users/chengsishi/finddata/paas/web/node_modules/.bin/tsc --noEmit -p web/tsconfig.json
+# 5 errors, all pre-existing local symlink artifacts (tiptap ×2, univerjs ×3)
+
+node --test scripts/test-layout-registry-agreement.mjs   # 38 pass
+node --test scripts/test-layout-resolution.mjs           # 31 pass
+node --test scripts/test-layout-storage.mjs              # 28 pass
+node --test scripts/test-credential-doors.mjs            # 14 pass
+node --test scripts/test-connect-panels.mjs              # 3 pass
+node --test scripts/test-websearch-settings.mjs          # 7 pass
+
+grep -rn "states-kit" web/src/components/settings/ | wc -l   # 0
+```

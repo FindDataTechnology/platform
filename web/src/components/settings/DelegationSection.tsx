@@ -2,29 +2,29 @@
 // cell 级默认的编辑入口——类别路由、严重度上限、日预算。舰队覆写在舰队页的
 // 拍板抽屉里做（那里有上下文）。写走 PUT /api/fleets/delegation-policy，
 // 归一化即硬闸：config-change/hr/spend 写进来也会被服务端归一为 owner。
+//
+// facetize-settings-surface 4.2：载入与读失败换成 kit `LoadingState`/
+// `ErrorState`（失败不再渲染成一张空白策略表）。**表单留在页内**：它是本节的
+// 常驻编辑器，kit `FormDialog` 是「点按钮开模态才能改」（G2），改成模态即改
+// 交互，且 e2e 直接对 delegation-* 控件 fill/select。锁定/解锁、窗口与预算的
+// 归一化规则抽到 ./delegation-view.ts 由 node --test 钉住；PUT 体与归一化
+// 硬闸一字未动（scope:"cell" 的 policy 分支）。例外记在 notes/section-kit-map.md 4.2。
 
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-
-type Policy = {
-  enabled: boolean;
-  routes: Record<string, string>;
-  maxSeverity: "low" | "normal" | "high";
-  dailyBudget: number;
-  digest: "daily" | "weekly" | "off";
-  model: string | null;
-  // 使用者显式解锁的高影响类别（空 = 全部锁定），以及解锁后生效的撤销窗。
-  unlocked?: string[];
-  revokeWindowMinutes?: number | null;
-};
-
-const CATEGORIES = ["routine-ops", "infra-ticket", "config-change", "hr", "spend"];
-// 默认锁死、可由使用者解锁的类别。默认值与锁定语义来自服务端
-// （LOCKED_BY_DEFAULT_CATEGORIES）；这里只负责让使用者能选。
-const LOCKED_CATEGORIES = ["config-change", "hr", "spend"];
-const DEFAULT_REVOKE_WINDOW = 60;
-const MIN_REVOKE_WINDOW = 1;
-const MAX_REVOKE_WINDOW = 7 * 24 * 60;
+import { ErrorState, LoadingState } from "@finddatatechnology/facet-components";
+import {
+  DELEGATION_CATEGORIES as CATEGORIES,
+  DEFAULT_REVOKE_WINDOW,
+  MAX_REVOKE_WINDOW,
+  MIN_REVOKE_WINDOW,
+  clampDailyBudget,
+  clampRevokeWindow,
+  modelValue,
+  routeState,
+  toggleUnlocked,
+  type DelegationPolicy as Policy,
+} from "./delegation-view";
 
 export function DelegationSection() {
   const { t } = useTranslation();
@@ -70,10 +70,23 @@ export function DelegationSection() {
     }
   };
 
-  if (error && !policy) {
-    return <p className="text-sm text-destructive" data-testid="delegation-error">{error}</p>;
+  if (!policy) {
+    return (
+      <div className="flex flex-col gap-4" data-testid="delegation-section">
+        {error ? (
+          <ErrorState
+            message={t("state.unavailable.hint")}
+            details={error}
+            onRetry={() => void load()}
+            labels={{ retry: t("state.unavailable.retry") }}
+            testId="delegation-error"
+          />
+        ) : (
+          <LoadingState type="card" label={t("state.loading.title")} testId="delegation-loading" />
+        )}
+      </div>
+    );
   }
-  if (!policy) return <p className="text-sm text-muted-foreground" data-testid="delegation-loading">…</p>;
 
   const patch = (part: Partial<Policy>) => setPolicy({ ...policy, ...part });
 
@@ -100,10 +113,7 @@ export function DelegationSection() {
           // decide for them (agent-decided-learning-loop 5.4). Unlocking takes
           // two deliberate facts — the unlock set AND a delegate route — so a
           // stray save cannot silently widen anything.
-          const lockedByDefault = LOCKED_CATEGORIES.includes(cat);
-          const unlocked = (policy.unlocked ?? []).includes(cat);
-          const selectable = !lockedByDefault || unlocked;
-          const value = selectable ? (policy.routes[cat] ?? policy.routes.default ?? "owner") : "owner";
+          const { lockedByDefault, unlocked, selectable, value } = routeState(policy, cat);
           return (
             <label key={cat} className="flex items-center justify-between gap-2 text-sm">
               <span className={selectable ? "" : "text-muted-foreground"}>
@@ -118,19 +128,7 @@ export function DelegationSection() {
                       checked={unlocked}
                       disabled={busy}
                       data-testid={`delegation-unlock-${cat}`}
-                      onChange={(e) => {
-                        const next = new Set(policy.unlocked ?? []);
-                        if (e.target.checked) next.add(cat);
-                        else next.delete(cat);
-                        patch({
-                          unlocked: [...next],
-                          // An unlock with no window is refused by the server;
-                          // seed a sane default so the person does not have to
-                          // know the rule to use the control.
-                          revokeWindowMinutes:
-                            next.size > 0 ? policy.revokeWindowMinutes ?? DEFAULT_REVOKE_WINDOW : policy.revokeWindowMinutes ?? null,
-                        });
-                      }}
+                      onChange={(e) => patch(toggleUnlocked(policy, cat, e.target.checked))}
                     />
                     {t("settings.delegation.unlock")}
                   </label>
@@ -165,11 +163,7 @@ export function DelegationSection() {
             className="w-24 rounded-md border border-border bg-background px-2 py-1 text-sm"
             value={policy.revokeWindowMinutes ?? DEFAULT_REVOKE_WINDOW}
             disabled={busy}
-            onChange={(e) =>
-              patch({
-                revokeWindowMinutes: Math.min(MAX_REVOKE_WINDOW, Math.max(MIN_REVOKE_WINDOW, Number(e.target.value) || DEFAULT_REVOKE_WINDOW)),
-              })
-            }
+            onChange={(e) => patch({ revokeWindowMinutes: clampRevokeWindow(Number(e.target.value)) })}
           />
         </label>
       ) : null}
@@ -196,7 +190,7 @@ export function DelegationSection() {
             data-testid="delegation-daily-budget"
             className="rounded-md border border-border bg-background px-2 py-1.5 text-sm"
             value={policy.dailyBudget}
-            onChange={(e) => patch({ dailyBudget: Math.max(1, Number(e.target.value) || 1) })}
+            onChange={(e) => patch({ dailyBudget: clampDailyBudget(Number(e.target.value)) })}
           />
         </label>
       </div>
@@ -223,7 +217,7 @@ export function DelegationSection() {
             placeholder={t("settings.delegation.modelInherit")}
             className="rounded-md border border-border bg-background px-2 py-1.5 text-sm"
             value={policy.model ?? ""}
-            onChange={(e) => patch({ model: e.target.value.trim() || null })}
+            onChange={(e) => patch({ model: modelValue(e.target.value) })}
           />
         </label>
       </div>
