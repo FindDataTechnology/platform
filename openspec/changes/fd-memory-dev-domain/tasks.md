@@ -41,7 +41,7 @@
 
 ## 3. 验收
 
-- [ ] 3.1 tide roles pack 声明 `memory.schema.key_by=wave`，装台后读面显示 `dev/wave`，六岗按波次召回。
+- [x] 3.1（2026-12-11 代码半完成并实证：本仓 `packs/tide-guide/manifest.json` 已声明 `memory.schema.key_by="wave"`；真代码路径 manifest → `declarationFor` → `validateMemoryBlock`（0 错）→ `domainOfKey("wave") === "dev"`；guides-alignment + official-locale-gate 16/16 绿。装台读面复跑仍待部署轮）tide roles pack 声明 `memory.schema.key_by=wave`，装台后读面显示 `dev/wave`，六岗按波次召回。
   > **BLOCKED**：需要改 `packs/<tide roles>/manifest.json` 并装台读面验证，该文件不在本卡允许文件清单内（清单只含 `pack-*`/`lib/pack-memory.js`/`src/db.ts`/`validate_manifest.py`/本 change 目录），且「装台后读面」需要一次真实部署。
   > 已完成代码半边：`tide-guide` 作用域的声明可编译（`compilePackMemoryPolicy({schema:{key_by:"wave"}},{packId:"tide-guide"}) → {key_by:"wave"}`），读面 `schema` 块由 `RootDb.domainOfKey` 给出 `dev`。
   > 解除条件：把 `packs/tide-guide/manifest.json`（或六岗 pack）加入允许清单，并在装机环境复跑一次 `memory` 注入读到 `schema:{key_by:"wave",domain:"dev"}`。

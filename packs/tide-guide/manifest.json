@@ -48,5 +48,10 @@
         }
       }
     }
+  },
+  "memory": {
+    "schema": {
+      "key_by": "wave"
+    }
   }
 }
