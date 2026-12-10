@@ -1,0 +1,314 @@
+/*
+ * @finddatatechnology/facet-components — appearance contract.
+ *
+ * This file declares CSS custom properties and nothing else: no selectors that
+ * style a component, no colors baked into a rule. Every component reads these
+ * variables at paint time, so a host re-themes the whole paradigm layer by
+ * overriding them on `:root` (or on any scoped selector). See THEMING.md for
+ * the full variable list, defaults and the two-layer model.
+ *
+ * Layer 1 — semantic tokens (brand): color, radius, spacing, type, shadow.
+ * Layer 2 — component tokens (defaults): each falls back to layer 1, so a host
+ *           that only sets the semantic layer still gets a coherent look.
+ */
+
+:root,
+.fc-theme,
+[data-fc-theme] {
+  /* ── Layer 1: semantic ─────────────────────────────────────────────── */
+  --fc-primary: var(--fc-color-primary);
+  --fc-color-primary: #2563eb;
+  --fc-color-primary-hover: #1d4ed8;
+  --fc-color-primary-fg: #ffffff;
+  --fc-color-primary-soft: rgb(37 99 235 / 0.12);
+  --fc-color-destructive: #dc2626;
+  --fc-color-destructive-hover: #b91c1c;
+  --fc-color-destructive-fg: #ffffff;
+  --fc-color-destructive-soft: rgb(220 38 38 / 0.1);
+  --fc-color-text: #111827;
+  --fc-color-text-muted: #6b7280;
+  --fc-color-text-subtle: #9ca3af;
+  --fc-color-surface: #ffffff;
+  --fc-color-surface-muted: #f9fafb;
+  --fc-color-surface-raised: #ffffff;
+  --fc-color-surface-hover: #f3f4f6;
+  --fc-color-border: #e5e7eb;
+  --fc-color-border-strong: #d1d5db;
+  --fc-color-success: #059669;
+  --fc-color-warning: #d97706;
+  --fc-color-info: #2563eb;
+  --fc-color-overlay: rgb(17 24 39 / 0.45);
+
+  --fc-radius: 8px;
+  --fc-radius-sm: 5px;
+  --fc-radius-lg: 12px;
+  --fc-radius-pill: 999px;
+
+  --fc-spacing: 8px;
+
+  --fc-font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC",
+    "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --fc-font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  --fc-font-size-xs: 11px;
+  --fc-font-size-sm: 12px;
+  --fc-font-size-md: 13px;
+  --fc-font-size-lg: 15px;
+  --fc-font-size-xl: 20px;
+  --fc-font-size-2xl: 28px;
+  --fc-line-height: 1.5;
+
+  --fc-shadow-sm: 0 1px 2px rgb(17 24 39 / 0.06);
+  --fc-shadow-md: 0 4px 12px rgb(17 24 39 / 0.1);
+  --fc-shadow-lg: 0 16px 40px rgb(17 24 39 / 0.18);
+
+  --fc-transition: 150ms ease;
+  --fc-motion-duration: 150ms;
+  --fc-motion-ease: ease;
+  --fc-focus-ring: 0 0 0 3px rgb(37 99 235 / 0.35);
+
+  --fc-control-height: 30px;
+  --fc-control-height-sm: 24px;
+  --fc-control-padding-x: 10px;
+
+  --fc-z-menu: 60;
+  --fc-z-dialog: 70;
+  --fc-z-drawer: 65;
+  --fc-z-bulk: 55;
+
+  --fc-skeleton-bg: #eef1f5;
+  --fc-skeleton-highlight: #f8fafc;
+  --fc-skeleton-radius: var(--fc-radius-sm);
+
+  --fc-spinner-color: var(--fc-color-primary);
+  --fc-spinner-track: rgb(37 99 235 / 0.18);
+  --fc-spinner-size: 16px;
+
+  /* ── Layer 2: ui-states ────────────────────────────────────────────── */
+  --fc-empty-gap: calc(var(--fc-spacing) * 1.5);
+  --fc-empty-padding: calc(var(--fc-spacing) * 5);
+  --fc-empty-illustration-color: var(--fc-color-text-subtle);
+  --fc-empty-illustration-size: 40px;
+  --fc-empty-title-color: var(--fc-color-text);
+  --fc-empty-title-size: var(--fc-font-size-lg);
+  --fc-empty-description-color: var(--fc-color-text-muted);
+  --fc-empty-description-size: var(--fc-font-size-md);
+
+  --fc-error-bg: var(--fc-color-destructive-soft);
+  --fc-error-color: var(--fc-color-destructive);
+  --fc-error-border: rgb(220 38 38 / 0.25);
+  --fc-error-icon-color: var(--fc-color-destructive);
+  --fc-error-gap: calc(var(--fc-spacing) * 1.5);
+  --fc-error-padding: calc(var(--fc-spacing) * 3);
+  --fc-error-radius: var(--fc-radius);
+  --fc-error-details-color: var(--fc-color-text-muted);
+
+  --fc-confirm-bg: var(--fc-color-surface-raised);
+  --fc-confirm-border: var(--fc-color-border);
+  --fc-confirm-radius: var(--fc-radius-lg);
+  --fc-confirm-padding: calc(var(--fc-spacing) * 3);
+  --fc-confirm-title-color: var(--fc-color-text);
+  --fc-confirm-desc-color: var(--fc-color-text-muted);
+  --fc-confirm-destructive-bg: var(--fc-color-destructive);
+  --fc-confirm-destructive-hover: var(--fc-color-destructive-hover);
+  --fc-confirm-destructive-fg: var(--fc-color-destructive-fg);
+
+  --fc-bulk-bar-bg: var(--fc-color-surface-raised);
+  --fc-bulk-bar-border: var(--fc-color-border-strong);
+  --fc-bulk-bar-color: var(--fc-color-text);
+  --fc-bulk-bar-shadow: var(--fc-shadow-lg);
+  --fc-bulk-bar-padding: calc(var(--fc-spacing) * 1.5);
+  --fc-bulk-bar-radius: var(--fc-radius-lg);
+  --fc-bulk-bar-gap: calc(var(--fc-spacing) * 1.5);
+  --fc-bulk-bar-count-color: var(--fc-color-text-muted);
+
+  /* ── Layer 2: menu ─────────────────────────────────────────────────── */
+  --fc-menu-bg: var(--fc-color-surface-raised);
+  --fc-menu-border: var(--fc-color-border);
+  --fc-menu-radius: var(--fc-radius);
+  --fc-menu-shadow: var(--fc-shadow-md);
+  --fc-menu-min-width: 168px;
+  --fc-menu-padding-y: 4px;
+  --fc-menu-item-gap: 2px;
+  --fc-menu-item-padding-x: 10px;
+  --fc-menu-item-padding-y: 7px;
+  --fc-menu-item-color: var(--fc-color-text);
+  --fc-menu-item-hover-bg: var(--fc-color-surface-hover);
+  --fc-menu-item-destructive-color: var(--fc-color-destructive);
+  --fc-menu-item-disabled-color: var(--fc-color-text-subtle);
+  --fc-menu-divider: var(--fc-color-border);
+
+  /* ── Layer 2: data-table ───────────────────────────────────────────── */
+  --fc-table-bg: var(--fc-color-surface);
+  --fc-table-border: var(--fc-color-border);
+  --fc-table-radius: var(--fc-radius);
+  --fc-table-font-size: var(--fc-font-size-md);
+  --fc-table-header-bg: var(--fc-color-surface-muted);
+  --fc-table-header-color: var(--fc-color-text-muted);
+  --fc-table-header-font-size: var(--fc-font-size-xs);
+  --fc-table-header-padding-x: 12px;
+  --fc-table-header-padding-y: 9px;
+  --fc-table-cell-padding-x: 12px;
+  --fc-table-cell-padding-y: 10px;
+  --fc-table-row-height: 44px;
+  --fc-table-toolbar-gap: calc(var(--fc-spacing) * 1.5);
+  --fc-table-toolbar-padding: calc(var(--fc-spacing) * 1.5);
+  --fc-table-state-padding: calc(var(--fc-spacing) * 4);
+
+  --fc-row-bg: var(--fc-color-surface);
+  --fc-row-hover-bg: var(--fc-color-surface-hover);
+  --fc-row-selected-bg: var(--fc-color-primary-soft);
+  --fc-row-border: var(--fc-color-border);
+  --fc-row-focus-ring: var(--fc-focus-ring);
+
+  --fc-cell-color: var(--fc-color-text);
+  --fc-cell-muted-color: var(--fc-color-text-muted);
+  --fc-cell-mono-font: var(--fc-font-mono);
+
+  --fc-selected-bg: var(--fc-row-selected-bg);
+
+  --fc-sort-color: var(--fc-color-text-subtle);
+  --fc-sort-active-color: var(--fc-color-primary);
+  --fc-sort-icon-size: 10px;
+
+  --fc-pagination-gap: 4px;
+  --fc-pagination-color: var(--fc-color-text-muted);
+  --fc-pagination-bg: var(--fc-color-surface);
+  --fc-pagination-border: var(--fc-color-border);
+  --fc-pagination-radius: var(--fc-radius-sm);
+  --fc-pagination-size: 28px;
+  --fc-pagination-active-bg: var(--fc-color-primary);
+  --fc-pagination-active-color: var(--fc-color-primary-fg);
+  --fc-pagination-disabled-color: var(--fc-color-text-subtle);
+  --fc-pagination-summary-color: var(--fc-color-text-muted);
+
+  /* ── Layer 2: filter-bar ───────────────────────────────────────────── */
+  --fc-filter-gap: calc(var(--fc-spacing) * 1);
+  --fc-filter-row-gap: calc(var(--fc-spacing) * 1.5);
+  --fc-filter-label-color: var(--fc-color-text-muted);
+  --fc-filter-label-size: var(--fc-font-size-xs);
+  --fc-filter-input-bg: var(--fc-color-surface);
+  --fc-filter-input-border: var(--fc-color-border-strong);
+  --fc-filter-input-color: var(--fc-color-text);
+  --fc-filter-input-radius: var(--fc-radius-sm);
+  --fc-filter-input-height: var(--fc-control-height);
+  --fc-filter-input-padding-x: var(--fc-control-padding-x);
+  --fc-filter-pill-bg: var(--fc-color-primary-soft);
+  --fc-filter-pill-hover: rgb(37 99 235 / 0.2);
+  --fc-filter-pill-color: var(--fc-color-primary);
+  --fc-filter-pill-border: transparent;
+  --fc-filter-pill-radius: var(--fc-radius-pill);
+  --fc-filter-pill-padding-x: 9px;
+  --fc-filter-pill-padding-y: 3px;
+  --fc-filter-pill-gap: 4px;
+  --fc-filter-advanced-border: var(--fc-color-border);
+  --fc-filter-advanced-color: var(--fc-color-text-muted);
+  --fc-filter-clear-color: var(--fc-color-destructive);
+  --fc-filter-clear-hover: var(--fc-color-destructive-hover);
+  --fc-filter-preset-bg: var(--fc-color-surface-muted);
+  --fc-filter-preset-hover: var(--fc-color-surface-hover);
+  --fc-filter-preset-color: var(--fc-color-text-muted);
+  --fc-filter-skeleton-bg: var(--fc-skeleton-bg);
+
+  /* ── Layer 2: form-dialog ──────────────────────────────────────────── */
+  --fc-form-gap: calc(var(--fc-spacing) * 2);
+  --fc-form-padding: calc(var(--fc-spacing) * 3);
+  --fc-form-max-height: min(70vh, 720px);
+  --fc-form-footer-gap: calc(var(--fc-spacing) * 1.5);
+  --fc-form-footer-border: var(--fc-color-border);
+  --fc-field-gap: calc(var(--fc-spacing) * 0.75);
+  --fc-field-label-gap: 4px;
+  --fc-field-pending-color: var(--fc-color-text-subtle);
+  --fc-label-color: var(--fc-color-text);
+  --fc-label-size: var(--fc-font-size-sm);
+  --fc-label-weight: 500;
+  --fc-required-color: var(--fc-color-destructive);
+  --fc-input-bg: var(--fc-color-surface);
+  --fc-input-border: var(--fc-color-border-strong);
+  --fc-input-color: var(--fc-color-text);
+  --fc-input-radius: var(--fc-radius-sm);
+  --fc-input-height: var(--fc-control-height);
+  --fc-input-padding-x: var(--fc-control-padding-x);
+  --fc-input-font-size: var(--fc-font-size-md);
+  --fc-input-focus-ring: var(--fc-focus-ring);
+  --fc-input-disabled-bg: var(--fc-color-surface-muted);
+  --fc-input-placeholder-color: var(--fc-color-text-subtle);
+  --fc-error-color: var(--fc-color-destructive);
+  --fc-error-size: var(--fc-font-size-xs);
+  --fc-help-color: var(--fc-color-text-muted);
+  --fc-help-size: var(--fc-font-size-xs);
+  --fc-array-item-bg: var(--fc-color-surface-muted);
+  --fc-array-item-border: var(--fc-color-border);
+  --fc-array-item-radius: var(--fc-radius-sm);
+  --fc-array-item-padding: calc(var(--fc-spacing) * 1);
+
+  /* ── Layer 2: dialog ───────────────────────────────────────────────── */
+  --fc-dialog-bg: var(--fc-color-surface-raised);
+  --fc-dialog-border: var(--fc-color-border);
+  --fc-dialog-radius: var(--fc-radius-lg);
+  --fc-dialog-padding: calc(var(--fc-spacing) * 3);
+  --fc-dialog-gap: calc(var(--fc-spacing) * 2);
+  --fc-dialog-shadow: var(--fc-shadow-lg);
+  --fc-dialog-title-color: var(--fc-color-text);
+  --fc-dialog-title-size: var(--fc-font-size-lg);
+  --fc-dialog-desc-color: var(--fc-color-text-muted);
+  --fc-dialog-footer-gap: calc(var(--fc-spacing) * 1.5);
+  --fc-dialog-width-sm: 380px;
+  --fc-dialog-width-md: 560px;
+  --fc-dialog-width-lg: 720px;
+  --fc-dialog-width-xl: 900px;
+  --fc-dialog-width-full: 95vw;
+
+  /* ── Layer 2: master-detail ────────────────────────────────────────── */
+  --fc-md-gap: calc(var(--fc-spacing) * 2);
+  --fc-md-drawer-width: 420px;
+  --fc-md-detail-min-width: 320px;
+  --fc-md-panel-bg: var(--fc-color-surface);
+  --fc-md-divider: var(--fc-color-border);
+  --fc-md-panel-padding: calc(var(--fc-spacing) * 2);
+  --fc-md-panel-radius: var(--fc-radius);
+  --fc-md-toolbar-gap: calc(var(--fc-spacing) * 1);
+  --fc-md-kv-label-color: var(--fc-color-text-muted);
+  --fc-md-kv-gap: calc(var(--fc-spacing) * 1);
+  --fc-md-shortcut-color: var(--fc-color-text-subtle);
+
+  /* ── Layer 2: dashboard-grid + KPI ─────────────────────────────────── */
+  --fc-dashboard-bg: transparent;
+  --fc-dashboard-gap: calc(var(--fc-spacing) * 2);
+  --fc-dashboard-toolbar-gap: calc(var(--fc-spacing) * 1);
+  --fc-kpi-gap: calc(var(--fc-spacing) * 2);
+  --fc-kpi-card-bg: var(--fc-color-surface);
+  --fc-kpi-card-border: var(--fc-color-border);
+  --fc-kpi-card-radius: var(--fc-radius);
+  --fc-kpi-card-padding: calc(var(--fc-spacing) * 2);
+  --fc-kpi-card-shadow: var(--fc-shadow-sm);
+  --fc-kpi-label-color: var(--fc-color-text-muted);
+  --fc-kpi-label-size: var(--fc-font-size-sm);
+  --fc-kpi-value-color: var(--fc-color-text);
+  --fc-kpi-value-size: var(--fc-font-size-2xl);
+  --fc-kpi-trend-up-color: var(--fc-color-success);
+  --fc-kpi-trend-down-color: var(--fc-color-destructive);
+  --fc-kpi-trend-neutral-color: var(--fc-color-text-muted);
+  --fc-kpi-trend-size: var(--fc-font-size-sm);
+  --fc-kpi-sparkline-color: var(--fc-color-primary);
+  --fc-kpi-sparkline-width: 60px;
+  --fc-kpi-sparkline-height: 20px;
+  --fc-widget-bg: var(--fc-color-surface);
+  --fc-widget-border: var(--fc-color-border);
+  --fc-widget-radius: var(--fc-radius);
+  --fc-widget-padding: calc(var(--fc-spacing) * 2);
+  --fc-widget-shadow: var(--fc-shadow-sm);
+  --fc-widget-header-color: var(--fc-color-text);
+  --fc-widget-title-size: var(--fc-font-size-md);
+  --fc-widget-min-height: 120px;
+  --fc-widget-drag-bg: var(--fc-color-primary-soft);
+  --fc-widget-drag-opacity: 0.55;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root,
+  .fc-theme,
+  [data-fc-theme] {
+    --fc-motion-duration: 0ms;
+    --fc-transition: 0ms;
+  }
+}

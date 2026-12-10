@@ -1,0 +1,52 @@
+{
+  "data-table.schema.json": {
+    "version": "1.0.0",
+    "required": [
+      "columns"
+    ],
+    "hash": "359556a2fd118d17"
+  },
+  "master-detail.schema.json": {
+    "version": "1.0.0",
+    "required": [
+      "list"
+    ],
+    "hash": "202d12fd5a7b37c3"
+  },
+  "form-dialog.schema.json": {
+    "version": "1.0.0",
+    "required": [
+      "fields",
+      "title"
+    ],
+    "hash": "595e1052ca6204d0"
+  },
+  "filter-bar.schema.json": {
+    "version": "1.0.0",
+    "required": [
+      "filters"
+    ],
+    "hash": "1b6949a4b1fc7229"
+  },
+  "dashboard-grid.schema.json": {
+    "version": "1.0.0",
+    "required": [
+      "widgets"
+    ],
+    "hash": "20bbd6d2bdd0a116"
+  },
+  "ui-states.schema.json": {
+    "version": "1.0.0",
+    "required": [
+      "kind"
+    ],
+    "hash": "e3b095d19bf20978"
+  },
+  "data-hooks.schema.json": {
+    "version": "1.0.0",
+    "required": [
+      "kind"
+    ],
+    "hash": "be50867fb9c1c4af"
+  }
+}
