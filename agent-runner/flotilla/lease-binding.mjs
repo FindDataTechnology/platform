@@ -97,10 +97,22 @@ export function createLeaseBinding(store, { now = () => Date.now(), host = null,
      * re-binds its own interrupted session and gets the resume plan, instead of
      * being treated as an intruder.
      */
-    async bindSessionToLease(key, { leaseId, leaseVersion, record = {} } = {}) {
+    async bindSessionToLease(key, { leaseId, leaseVersion, record = {}, reopen = false } = {}) {
       const k = sessionKey(key);
       const version = Number(leaseVersion);
       const existing = await store.getSession(k);
+      if (existing && existing.status === "closed" && !reopen) {
+        return { ok: false, code: "session_closed", closeReason: existing.closeReason ?? null, record: existing };
+      }
+      if (existing && existing.status === "closed" && reopen) {
+        const log = this?.log;
+        const event = { event: "flotilla.session_reopened", sessionId: existing.flotillaSessionId, leaseId, leaseVersion: version, closeReason: existing.closeReason, timestamp: now() };
+        log?.warn?.(JSON.stringify(event));
+        console.warn(JSON.stringify(event));
+        const rewritten = await write(k, { ...existing, status: "active", heartbeatTs: now(), closeReason: null }, version, { allowEqual: true });
+        if (!rewritten.ok) return conflict(k, rewritten, version);
+        return { ok: true, reused: true, resumed: false, record: rewritten.record, resumePlan: resumePlanFor(rewritten.record) };
+      }
       if (existing && existing.leaseId === leaseId && existing.leaseVersion === version) {
         const revived = existing.status === "interrupted";
         if (revived) {
@@ -158,7 +170,7 @@ export function createLeaseBinding(store, { now = () => Date.now(), host = null,
       const k = sessionKey(key);
       const existing = await store.getSession(k);
       if (!existing) return { ok: false, code: "not_found", error: "no session to expire" };
-      if (existing.status === "closed") return { ok: true, unchanged: true, record: existing };
+      if (existing.status === "closed") return { ok: true, unchanged: true, record: existing, code: "session_closed" };
       if (leaseId && existing.leaseId && leaseId !== existing.leaseId) {
         return { ok: false, code: "not_holder", holder: existing.leaseId, attempted: leaseId };
       }
@@ -173,6 +185,10 @@ export function createLeaseBinding(store, { now = () => Date.now(), host = null,
       const version = Number(leaseVersion);
       const existing = await store.getSession(k);
       if (!existing) return { ok: false, code: "not_found", error: "no session to take over" };
+      // closed is terminal (finddata-17, 4-path audit): a takeover must not
+      // resurrect a harvested session, whatever its version. Reopening is an
+      // explicit operator act (bindSessionToLease reopen), never a side effect.
+      if (existing.status === "closed") return { ok: true, unchanged: true, record: existing, code: "session_closed" };
       if (version <= existing.leaseVersion) return conflict(k, { current: existing }, version);
       const written = await write(
         k,
@@ -188,7 +204,7 @@ export function createLeaseBinding(store, { now = () => Date.now(), host = null,
       const k = sessionKey(key);
       const existing = await store.getSession(k);
       if (!existing) return { ok: false, code: "not_found", error: "no session to close" };
-      if (existing.status === "closed") return { ok: true, unchanged: true, record: existing };
+      if (existing.status === "closed") return { ok: true, unchanged: true, record: existing, code: "session_closed" };
       if (leaseId && existing.leaseId && leaseId !== existing.leaseId) {
         return { ok: false, code: "not_holder", holder: existing.leaseId, attempted: leaseId };
       }

@@ -169,6 +169,43 @@ test("reapStale uses claimHeartbeatAt when provided (authoritative clock)", asyn
   assert.equal(withClaimHeartbeat.unchanged, true, "record unchanged when claim heartbeat is fresh");
 });
 
+test("bind on closed record returns session_closed (same version re-bind)", async () => {
+  const { lease, store, setNow } = fresh();
+  await lease.bindSessionToLease(KEY, { leaseId: "lease-1", leaseVersion: 1, record: { acpSessionId: "acp-1" } });
+  await lease.onLeaseClosed(KEY, { reason: "turn_merged", leaseId: "lease-1" });
+  setNow(5_000);
+  const sameVersion = await lease.bindSessionToLease(KEY, { leaseId: "lease-1", leaseVersion: 1 });
+  assert.equal(sameVersion.ok, false);
+  assert.equal(sameVersion.code, "session_closed");
+  assert.equal(sameVersion.closeReason, "turn_merged");
+  assert.equal(sameVersion.record.status, "closed", "closed record unchanged");
+  assert.equal((await store.getSession(KEY)).status, "closed", "store still closed");
+});
+
+test("bind on closed record with higher version (takeover) returns session_closed", async () => {
+  const { lease, store, setNow } = fresh();
+  await lease.bindSessionToLease(KEY, { leaseId: "lease-1", leaseVersion: 1, record: { acpSessionId: "acp-1" } });
+  await lease.onLeaseClosed(KEY, { reason: "turn_merged", leaseId: "lease-1" });
+  setNow(5_000);
+  const takeover = await lease.bindSessionToLease(KEY, { leaseId: "lease-2", leaseVersion: 5, record: { acpSessionId: "acp-2" } });
+  assert.equal(takeover.ok, false);
+  assert.equal(takeover.code, "session_closed");
+  assert.equal(takeover.record.status, "closed", "closed record not resurrected to resumed");
+  assert.equal((await store.getSession(KEY)).status, "closed", "store still closed");
+});
+
+test("bind on closed record with reopen:true resumes the session", async () => {
+  const { lease, store, setNow } = fresh();
+  await lease.bindSessionToLease(KEY, { leaseId: "lease-1", leaseVersion: 1, record: { acpSessionId: "acp-1" } });
+  await lease.onLeaseClosed(KEY, { reason: "turn_merged", leaseId: "lease-1" });
+  setNow(5_000);
+  const reopened = await lease.bindSessionToLease(KEY, { leaseId: "lease-1", leaseVersion: 1, reopen: true });
+  assert.equal(reopened.ok, true);
+  assert.equal(reopened.record.status, "active", "reopen revives to active");
+  assert.equal(reopened.resumed, false, "reopen is not a takeover resume");
+  assert.equal((await store.getSession(KEY)).status, "active", "store now active");
+});
+
 test("resumePlan refuses to claim a resume when no agent session id exists", () => {
   const none = resumePlanFor({ flotillaSessionId: "fl-1", acpSessionId: null, status: "interrupted" });
   assert.equal(none.resume, false);
@@ -195,4 +232,17 @@ test("leaseFactsFromTask reads the claim row without inventing a version", () =>
   assert.deepEqual(leaseFactsFromTask({ claimId: 12, attempt: 4 }), { leaseId: "12", leaseVersion: 4 });
   assert.deepEqual(leaseFactsFromTask({ claim: { claimId: 7, attempt: 2 } }), { leaseId: "7", leaseVersion: 2 });
   assert.deepEqual(leaseFactsFromTask({}), { leaseId: null, leaseVersion: 0 });
+});
+
+test("closed + higher-version takeover refuses (4th path: takeover must not resurrect)", async () => {
+  const now = Date.now();
+  const store = createMemoryStore({ now: () => now });
+  const lease = createLeaseBinding(store, { now: () => now, host: "host-a", log: { warn() {} } });
+  await lease.bindSessionToLease(KEY, { leaseId: "L1", leaseVersion: 1, record: { taskId: "t1" } });
+  await lease.onLeaseClosed(KEY, { leaseId: "L1", reason: "merged" });
+  const out = await lease.onLeaseTakenOver(KEY, { leaseId: "L2", leaseVersion: 9 });
+  assert.equal(out.unchanged, true);
+  assert.equal(out.code, "session_closed");
+  const rec = await store.getSession(KEY);
+  assert.equal(rec.status, "closed", "a takeover must not change the terminal state");
 });
