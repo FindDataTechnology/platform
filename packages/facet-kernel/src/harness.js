@@ -1,11 +1,10 @@
 // ── Harness routing (substrate-kernel-package) ──────────────────────────────
 //
 // The agent-level, harness-agnostic seam: an adapter owns exactly one runtime
-// process and the turn protocol inside it. The host supplies EXECUTORS — a
-// harness adapter through this route, or a plain tool executor — and the
-// host composes and meters. SCHEDULING lives in the work route (`src/work.js`):
-// `tick(now)` is injected by a driver, and the host does not own a second
-// clock. Density tricks, wire session namespacing, persona parking and
+// process and the turn protocol inside it. The host supplies executors (harness
+// adapters or tool executors) and composition/metering; SCHEDULING lives in the
+// work route (`src/work.js`) — `tick(now)` is injected, the host does not own a
+// second clock. Density tricks, wire session namespacing, persona parking and
 // live-control RPCs are host-implementation internals and MUST NOT appear here.
 // Capability reporting is a map: callers degrade OPEN on absence.
 

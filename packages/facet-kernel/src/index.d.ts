@@ -7,7 +7,10 @@ export type AdapterCapability =
   | "stream"
   | "perSessionPreset"
   | "cohost"
-  | "asks";
+  | "asks"
+  | "resume"
+  | "reset"
+  | "sessionLayer";
 
 export interface HarnessAdapter {
   name?: string;
@@ -73,7 +76,7 @@ export declare function createEconomicRoute(options?: {
   providerPlug(spec: unknown): unknown;
 };
 
-export declare const SUBSTRATE_ROUTES: Readonly<Record<"harness" | "capability" | "memory" | "economic" | "session", string>>;
+export declare const SUBSTRATE_ROUTES: Readonly<Record<"harness" | "capability" | "memory" | "economic" | "work" | "session", string>>;
 export declare function kernelCapabilities(): Record<string, { ok: boolean; degraded?: boolean; reason?: string; harnesses?: string[] }>;
 export declare function kernelSummary(): { ok: boolean; routes: Record<string, boolean>; missing: string[]; degraded?: Record<string, string> };
 
@@ -162,6 +165,13 @@ export declare function createKernel(options?: {
   credentialSources?: Record<string, unknown>;
   /** Registers the built-in dsh harness under "dsh" (an explicit adapters.dsh wins). */
   dshClientFactory?: Function | null;
+  acpAdapterFactory?: Function | null;
+  workStore?: WorkStore;
+  workSpace?: string;
+  workHolder?: string;
+  workExecutors?: WorkExecutor[];
+  workLedger?: { append(row: Record<string, unknown>): unknown };
+  workJudge?: ((rubric: unknown, evidence: unknown) => boolean) | null;
 }): {
   harness: ReturnType<typeof createHarnessRegistry>;
   capability: unknown;
@@ -172,4 +182,162 @@ export declare function createKernel(options?: {
     createSessionFromAdapters(options: Omit<Parameters<typeof createSessionFromAdapters>[0], "adapters">): Session;
     materializeDshProfile: typeof materializeDshProfile;
   };
+  work: WorkEngine;
 };
+
+// ── work route (facet-work-route) ────────────────────────────────────────────
+
+export type WorkState =
+  | "pending"
+  | "leased"
+  | "working"
+  | "produced"
+  | "committed"
+  | "predicate_failed"
+  | "abandoned"
+  | "not_executed";
+
+export type NotExecutedReason =
+  | "when_false"
+  | "when_unknown"
+  | "guard_false"
+  | "guard_unsettled"
+  | "upstream_not_executed"
+  | "no_executor"
+  | "expired";
+
+export type EvidenceKind =
+  | "artifact-exists"
+  | "command-succeeds"
+  | "output-contains"
+  | "file-contains"
+  | "exit-code"
+  | "llm-judged";
+
+export interface AcceptanceCriterion {
+  id: string;
+  kind: EvidenceKind;
+  target?: string;
+  expect?: string | number;
+  rubric?: string;
+}
+
+export type Cadence =
+  | { kind: "cron"; expr: string; tz: string; maxRuns: number | null; missPolicy: "skip" | "catchUpOnce"; toleranceMs: number | null; paused: boolean }
+  | { kind: "at"; at: string; maxRuns: number | null; missPolicy: "skip"; toleranceMs: null; paused: boolean }
+  | { kind: "every"; every: { number: number; unit: "minute" | "hour" | "day" | "week" }; anchor: string; stepMs: number; maxRuns: number | null; missPolicy: "skip" | "catchUpOnce"; toleranceMs: number | null; paused: boolean };
+
+export interface RunCard {
+  schema?: "run-card/1";
+  id?: string;
+  title?: string;
+  input: { prompt: string; arguments?: Record<string, unknown> };
+  requires?: { capabilities?: string[]; kinds?: Array<"tool" | "harness"> } | string[];
+  acceptance: AcceptanceCriterion[];
+  budget?: Record<string, unknown>;
+  deadline: { seconds_max: number };
+  allowed_harnesses?: string[];
+  space?: string;
+  workbench?: string;
+  cadence?: unknown;
+}
+
+export interface WorkTask {
+  id: string;
+  space: string;
+  card: RunCard;
+  acceptance: AcceptanceCriterion[];
+  state: WorkState;
+  cadence: Cadence | null;
+  nextAt: string | null;
+  nextRun: string | null;
+  createdAt: string;
+  updatedAt: number;
+  runs: number;
+  lastRunAt: string | null;
+  lastRunState: WorkState | null;
+  stateReason: string | null;
+  paused: boolean;
+  missedTotal?: number;
+}
+
+export interface WorkStore {
+  backend: "sqlite" | "jsonl" | "memory";
+  path: string | null;
+  putTask(task: WorkTask): void;
+  getTask(id: string): WorkTask | null;
+  listTasks(space: string): WorkTask[];
+  deleteTask(id: string): boolean;
+  getLease(kind: "task" | "tick", key: string): unknown;
+  acquireLease(input: { kind: "task" | "tick"; key: string; holder: string; ttlMs: number; now: number }): { ok: boolean; code?: string; lease?: unknown };
+  renewLease(input: { kind: "task" | "tick"; key: string; holder: string; ttlMs: number; now: number }): { ok: boolean; code?: string; lease?: unknown };
+  releaseLease(input: { kind: "task" | "tick"; key: string; holder: string }): boolean;
+  append(kind: "run" | "evidence" | "settlement" | "ledger" | "missed", row: Record<string, unknown>): number;
+  listRecords(kind: string, options?: { taskId?: string | null }): Array<Record<string, unknown>>;
+  close(): void;
+}
+
+export interface WorkExecutor {
+  name: string;
+  kind: "tool" | "harness";
+  capabilities: string[];
+  execute(task: WorkTask, lease: unknown): Promise<Record<string, unknown>>;
+}
+
+export interface WorkEngine {
+  space: string;
+  holder: string;
+  store: WorkStore;
+  executors: { register(executor: WorkExecutor): WorkExecutor; names(): string[]; match(input?: { kinds?: string[]; capabilities?: string[] }): WorkExecutor[] };
+  ledger: { append(row: Record<string, unknown>): unknown };
+  declare(card: RunCard, options?: { now?: number | Date | string; id?: string }): WorkTask;
+  get(id: string, options?: { now?: number }): WorkTask | null;
+  list(options?: { space?: string }): WorkTask[];
+  transition(id: string, state: WorkState, options?: { now?: number; reason?: string; evidence?: unknown }): WorkTask;
+  pause(id: string): WorkTask | null;
+  resume(id: string, options?: { now?: number }): WorkTask | null;
+  cancel(id: string, options?: { now?: number }): WorkTask | null;
+  delete(id: string): boolean;
+  runNow(id: string, options?: { now?: number; catchUp?: boolean }): Promise<Record<string, unknown>>;
+  complete(id: string, options?: { evidence?: unknown; now?: number }): Promise<Record<string, unknown>>;
+  tick(now?: number | Date | string): Promise<{
+    ok: boolean;
+    code?: string;
+    holder?: string | null;
+    triggers: Array<{ taskId: string; at: string; catchUp: boolean; missed: number }>;
+    settled: Array<Record<string, unknown>>;
+    skipped: Array<Record<string, unknown>>;
+  }>;
+  summary(): Record<string, unknown>;
+  close(): void;
+}
+
+export declare const WORK_STATES: readonly WorkState[];
+export declare const NOT_EXECUTED_REASONS: readonly NotExecutedReason[];
+export declare const EVIDENCE_KINDS: readonly EvidenceKind[];
+export declare function createWorkStore(options?: { dir?: string; file?: string; backend?: "auto" | "sqlite" | "jsonl" | "memory" }): WorkStore;
+export declare function createWorkEngine(options?: {
+  store?: WorkStore;
+  space?: string;
+  holder?: string;
+  executors?: WorkExecutor[] | WorkEngine["executors"];
+  ledger?: { append(row: Record<string, unknown>): unknown };
+  judge?: ((rubric: unknown, evidence: unknown) => boolean) | null;
+  tickTtlMs?: number;
+  taskTtlMs?: number;
+}): WorkEngine;
+export declare function createExecutorRegistry(options?: { executors?: WorkExecutor[] }): WorkEngine["executors"];
+export declare function createToolExecutor(options?: { name?: string; capabilities?: string[]; endpoint: string; toolName: string; fetchImpl?: typeof fetch; timeoutMs?: number; headers?: Record<string, string> }): WorkExecutor;
+export declare function createHarnessExecutor(options?: { name?: string; capabilities?: string[]; harnessRegistry: unknown; harnessName?: string; options?: unknown }): WorkExecutor;
+export declare function assertExecutor(executor: unknown, options?: { name?: string }): WorkExecutor;
+export declare function parseCadence(input: unknown): Cadence;
+export declare function nextOccurrence(cadence: Cadence | null, afterMs: number | Date | string): number | null;
+export declare function occurrencesBetween(cadence: Cadence, afterMs: number | Date | string, untilMs: number | Date | string, cap?: number): { count: number; capped: boolean };
+export declare function dispatch(requires: unknown, listingsSnapshot: unknown, allowedHarnesses?: string[] | null): Array<{ id: string; type: string; harness: string | null; score: number }>;
+export declare function evaluateEvidence(acceptance: AcceptanceCriterion[], evidence: unknown, options?: { judge?: ((rubric: unknown, evidence: unknown) => boolean) | null }): {
+  outcome: "pass" | "fail" | "unknown";
+  items: Array<{ id: string; kind: string; outcome: "pass" | "fail" | "unknown"; reason?: string }>;
+  failed: Array<{ id: string }>;
+  unknown: Array<{ id: string }>;
+};
+export declare function validateRunCard(card: unknown): RunCard;

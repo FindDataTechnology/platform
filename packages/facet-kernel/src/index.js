@@ -10,20 +10,19 @@
 
 import * as harnessRoutes from "./harness.js";
 import * as capabilityRoutes from "./capability.js";
+import * as workRoutes from "./work.js";
+import { createWorkStore } from "./work-store.js";
 import { createMemoryRoute, createHttpMemoryRoute } from "./memory.js";
 import { createEconomicRoute } from "./economic.js";
 import { createSession, createSessionFromAdapters } from "./session.js";
-import * as workRoutes from "./work.js";
-import { createWorkEngine, createWorkStore } from "./work.js";
 import { createDshAdapterFactory, materializeDshProfile } from "./dsh.js";
 export * as harness from "./harness.js";
 export * as capability from "./capability.js";
-export * as dsh from "./dsh.js";
+export * as work from "./work.js";
+export { createWorkEngine, createWorkStore, createExecutorRegistry, createToolExecutor, createHarnessExecutor, dispatch, evaluateEvidence, parseCadence, nextOccurrence, cadencePeriodMs, occurrencesBetween, WORK_STATES, NOT_EXECUTED_REASONS, EVIDENCE_KINDS } from "./work.js";
 export { createMemoryRoute, createHttpMemoryRoute } from "./memory.js";
 export { createEconomicRoute } from "./economic.js";
 export { createSession, createSessionFromAdapters, resolveProviderEnv, providerEnv } from "./session.js";
-export * as work from "./work.js";
-export { createWorkEngine, createWorkStore } from "./work.js";
 export {
   createDshAdapterFactory,
   materializeDshProfile,
@@ -57,7 +56,7 @@ const ROUTE_MINIMA = {
   capability: { fns: ["validatePackManifest", "resolvePackId"], other: [] },
   memory: { fns: ["createMemoryRoute", "createHttpMemoryRoute"], other: [] },
   economic: { fns: ["createEconomicRoute"], other: [] },
-  work: { fns: ["createWorkEngine", "createWorkStore"], other: ["WORK_STATES", "WORK_STORE_BACKENDS"] },
+  work: { fns: ["createWorkEngine", "createWorkStore", "parseCadence", "dispatch", "evaluateEvidence"], other: ["WORK_STATES", "NOT_EXECUTED_REASONS"] },
   session: { fns: ["createSession", "createSessionFromAdapters", "createDshAdapterFactory", "materializeDshProfile"], other: [] },
 };
 
@@ -76,9 +75,10 @@ const ROUTE_PROBES = {
   memory: () => [createMemoryRoute(null), createHttpMemoryRoute({})],
   economic: () => createEconomicRoute({}),
   work: () => {
-    // A memory-backed engine over an empty space: proves the route builds and
-    // reports itself without touching the user root, the clock or the network.
-    const engine = createWorkEngine({ backend: "memory", space: "probe" });
+    // Probe the work route with an EPHEMERAL memory store: proving the engine
+    // constructs must not create files under the user root at import/probe time.
+    // No tick is called; no timer can exist.
+    const engine = workRoutes.createWorkEngine({ store: createWorkStore({ backend: "memory" }), holder: "probe" });
     return { summary: engine.summary(), states: workRoutes.WORK_STATES.length };
   },
   session: () => {
@@ -110,14 +110,14 @@ export function kernelCapabilities() {
     capability: { ok: _ok(capabilityRoutes.validatePackManifest) && _ok(capabilityRoutes.resolvePackId) },
     memory: { ok: _ok(createMemoryRoute) && _ok(createHttpMemoryRoute) },
     economic: { ok: _ok(createEconomicRoute) },
-    work: { ok: _ok(createWorkEngine) && _ok(createWorkStore) && Array.isArray(workRoutes.WORK_STATES) },
+    work: { ok: _ok(workRoutes.createWorkEngine) && _ok(workRoutes.parseCadence) && _ok(workRoutes.dispatch) && _ok(workRoutes.evaluateEvidence) && _ok(createWorkStore) && Array.isArray(workRoutes.WORK_STATES) },
     session: { ok: _ok(createSession) && _ok(createSessionFromAdapters), harnesses: ["dsh"] },
   };
   for (const [route, required] of Object.entries(ROUTE_MINIMA)) {
     const mod = route === "harness" ? harnessRoutes : route === "capability" ? capabilityRoutes
       : route === "memory" ? { createMemoryRoute, createHttpMemoryRoute }
       : route === "economic" ? { createEconomicRoute }
-      : route === "work" ? { createWorkEngine, createWorkStore, ...workRoutes }
+      : route === "work" ? { createWorkEngine: workRoutes.createWorkEngine, createWorkStore: workRoutes.createWorkStore, ...workRoutes }
       : { createSession, createSessionFromAdapters, createDshAdapterFactory, materializeDshProfile };
     const missing = [];
     for (const name of required.fns) {
@@ -152,9 +152,9 @@ export function kernelCapabilities() {
   if (caps.economic.ok && !probed.economic?.available) {
     caps.economic = { ok: false, degraded: true, reason: "no provider supplied (host must inject one)" };
   }
-  // The work route reports itself through its own read面: routes.work must be
-  // true and the eight-state closed set must be intact.
-  if (caps.work.ok && probed.work && (probed.work.summary?.routes?.work !== true || probed.work.states !== 8)) {
+  // The work route reports itself through its own summary: the states map must
+  // enumerate all eight states and the state count must be 8.
+  if (caps.work.ok && probed.work && (Object.keys(probed.work.summary?.states ?? {}).length !== 8 || probed.work.states !== 8)) {
     caps.work = { ok: false, degraded: true, reason: "work engine summary is not self-consistent" };
   }
   // Session probe returns a session object with turn/stop/info — verify shape
@@ -185,11 +185,13 @@ export function kernelSummary() {
 }
 
 /**
- * Assemble a kernel bound to a host's adapters / memory client / provider.
+ * Assemble a kernel bound to a host's adapters / memory client / provider / work store.
  *
  * `dshClientFactory` (optional) registers the built-in dsh harness under the
  * name "dsh" — the host supplies only the spawn transport; the profile and the
  * turn adapter come from the kernel. An explicit `adapters.dsh` wins.
+ * `acpAdapterFactory` (optional) registers the ACP harness under "acp".
+ * Work route parameters allow the host to inject a durable store, executors, ledger, and judge.
  */
 export function createKernel({
   adapters = {},
@@ -198,6 +200,12 @@ export function createKernel({
   credentialSources = {},
   dshClientFactory = null,
   acpAdapterFactory = null,
+  workStore = null,
+  workSpace = "default",
+  workHolder = "host",
+  workExecutors = [],
+  workLedger = null,
+  workJudge = null,
 } = {}) {
   // Built-in harnesses. The kernel never imports a host's adapter class (it must
   // not depend on a host); the host injects a factory that builds one. `dsh`
@@ -212,14 +220,25 @@ export function createKernel({
     ? { ...withDsh, acp: acpAdapterFactory }
     : withDsh;
   const harnessRegistry = harnessRoutes.createHarnessRegistry({ adapters: registered });
+
+  // Work engine: if host provides a store, use it; otherwise create ephemeral memory store.
+  // The host supplies executors and drives tick(now); the kernel owns the
+  // clock contract, not a second timer.
+  const workEngine = workRoutes.createWorkEngine({
+    store: workStore ?? createWorkStore({ backend: "memory" }),
+    space: workSpace,
+    holder: workHolder,
+    executors: workExecutors,
+    ledger: workLedger,
+    judge: workJudge,
+  });
+
   return {
     harness: harnessRegistry,
     capability: capabilityRoutes,
     memory: createMemoryRoute(memoryClient),
     economic: createEconomicRoute({ provider: economicProvider, sources: credentialSources }),
-    // The host supplies executors and drives tick(now); the kernel owns the
-    // clock contract, not a second timer.
-    work: (workOptions = {}) => createWorkEngine({ space: "default", ...workOptions }),
+    work: workEngine,
     session: {
       createSession: (options) => createSession({ harness: harnessRegistry, ...options }),
       createSessionFromAdapters: (options) => createSessionFromAdapters({ adapters: registered, ...options }),

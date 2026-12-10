@@ -38,7 +38,8 @@
       "name": "work",
       "impl": "packages/facet-kernel/src/work.js",
       "consumers": [
-        "scripts/facet-work-compat.mjs"
+        "scripts/facet-work-compat.mjs",
+        "lib/substrate-kernel.js"
       ],
       "form": "local-source",
       "note": "Task/cadence engine + store. The paas cell is NOT wired yet — adopting it is the separate change adopt-facet-work-route (jobs.json import, host driver, single-clock cutover); until then the only in-repo consumer is the compatibility importer."

@@ -14,7 +14,7 @@ kernel never depends on a host.
 | `capability` | pack format + manifest validation (`resolvePackId`, `validatePackManifest`) | where a pack installs |
 | `memory` | user-root client seam (`createMemoryRoute`) or direct HTTP to a memory server (`createHttpMemoryRoute`) | the client, or `{baseUrl, token}` |
 | `economic` | provider interface (`createEconomicRoute`) — host injects its own provider; kernel's internal credential chain is reference-only | the provider |
-| `work` | task envelope + closed state set + cadence engine + dispatch + workbench leases + evidence settlement + the local ledger seam (`createWorkEngine`, `parseCadence`, `dispatch`, `evaluateEvidence`) | **executors** (`tool` or `harness`) and the `tick(now)` call — the kernel owns the clock contract, never a second timer |
+| `work` | task envelope + closed state set + cadence engine + dispatch + workbench leases + evidence settlement + the local ledger seam (`createWorkEngine`, `createWorkStore`, `parseCadence`, `dispatch`, `evaluateEvidence`) | **executors** (`tool` or `harness`) and the `tick(now)` call — the kernel owns the clock contract, never a second timer |
 | `session` | turn loop + adapter lifecycle + provider resolution (`createSession`) + the built-in dsh profile/adapter | adapters (or `dshClientFactory`), a spawn transport |
 
 ## Install and use
@@ -26,37 +26,45 @@ const kernel = createKernel({
   adapters: { dsh: (opts) => makeDshAdapter(opts) },
   memoryClient,          // optional; route degrades open without it
   economicProvider,      // optional; without it the economic route is degraded
+  workStore,             // optional; memory backend (ephemeral) when omitted
 });
 
 kernel.harness.create("dsh", { key, spawnSpec });
-kernelSummary();         // { ok, routes, missing, degraded }
-```
-
-## Install and use
-
-```js
-import { createKernel, kernelSummary } from "@finddatatechnology/facet-kernel";
-
-const kernel = createKernel({
-  adapters: { dsh: (opts) => makeDshAdapter(opts) },
-  memoryClient,          // optional; route degrades open without it
-  economicProvider,      // optional; falls back to the credential chain
+kernel.work.declare({
+  schema: "run-card/1",
+  id: "daily-report",
+  input: { prompt: "produce the daily report" },
+  requires: { capabilities: [] },
+  acceptance: [{ id: "ran", kind: "command-succeeds" }],
+  budget: {},
+  deadline: { seconds_max: 600 },
+  allowed_harnesses: [],
+  cadence: { cron: "0 9 * * *", tz: "Asia/Shanghai" },
 });
-
-kernel.harness.create("dsh", { key, spawnSpec });
-kernelSummary();         // { ok, routes, missing }
+await kernel.work.tick(Date.now());   // the host owns the clock; import owns none
+kernelSummary();                       // { ok, routes, missing, degraded }
 ```
 
-Import is side-effect free and needs no network; the package has zero runtime
-dependencies. Every route degrades **open** when its host-supplied piece is absent
-(missing capability = unknown, not a hard failure).
+The work engine is a pure state machine: **import starts no timer**. A host
+embedding it calls `tick(now)` from its own loop; a bare machine uses the
+driver:
+
+```bash
+npx @finddatatechnology/facet-kernel up --root ~/.facet --space default
+# FACET_WORK_TOOL_ENDPOINT / FACET_WORK_TOOL_NAME wire a tool executor
+```
+
+One scheduling space has at most one tick source (CAS tick lease). A second
+driver gets a structured `BUSY` naming the current holder. Unknown / absent
+capabilities degrade **open** (unknown ≠ present), and an unknown evidence
+verdict is never reported as pass.
 
 ## Open-core boundary
 
 This package is the kernel: protocol, local runtime entry, pack format, memory
-format, adapter contract. Paid services (hosted execution, multi-machine serving,
-corpus/curated data, the managed model×subscription router, market matching) sit
-**above** it and are not part of it.
+format, adapter contract, and the **single-machine** work engine. Paid services
+(hosted execution, multi-machine serving, corpus/curated data, the managed
+model×subscription router, market matching) sit **above** it and are not part of it.
 
 ## Work route: tasks, cadence, one clock
 
@@ -113,6 +121,7 @@ Boundaries this route refuses to blur:
 ## Self-check
 
 ```bash
+<<<<<<< HEAD
 node scripts/self-check.mjs   # asserts the five route seams resolve + no timer on import; not a test runner
 ```
 
@@ -203,3 +212,7 @@ direct → nudge → resume → restart → escalated
 Tuning: all limits are per-instance and per-turn overridable
 (`createSessionSupervisor(session, {...})`, `runTurn(text, {...})`).
 `TIDE_TURN_SUPERVISION=off` restores the old single bare turn.
+
+Tests live in the host repo: `test/facet-work-*.test.mjs` (store contract on
+both backends, cadence rejection surface, tick replay, no-executor path,
+evidence three-state, ledger single-book, import purity).
