@@ -1,0 +1,52 @@
+# connectState 复验交叉证据（ship5 · 2026-12-08 18:55 CST）
+
+命令：`evidence/verify-connectstate-cells.sh`（pod 自动发现；cell 端口取自 /proc/$pid/environ；loopback 打 /api/debug/tool-registry）
+
+## 1) 绿跑
+```
+== connectState 复验 @ fd-prod/platform-84459fd997-rfng9 ==
+1da519d4c1c0bf89 :43569 pid=60  servers=22 tools=227 已挂=21 键数=40  ✔
+    builtin 到齐 12/12 · owner 增量 28 · 缺键 0
+    builtin=actions, bench-proposal, cron, delegation, fd-erp-ledger-mcp, fd-memory, fleet, fleet-architect, input-request, library, playwright, trade
+    owner  =airegistry-tools, blueprint-author, board-read, chatwoot, connector_chat_explore_ba29f742, facet-ops-mcp, fd-cn-report, fd-daas-mcp, fd-find-data-business-mcp, fd-info, fd-legal-search-mcp, fd-open-data-mcp, fd-paper-trading, fd-quant, fd-sentiment, fd-text-core, fd-zhengxin, flow, handoff, infra-telemetry, marketing-signals, notify, pack-author, persona-evolution, skill-evolution, steward, websearch, zhiyu-manager
+2b043ce050ca134c :37771 pid=76  servers=11 tools=144 已挂=10 键数=11  ✔
+    builtin 到齐 11/11 · owner 增量 0 · 缺键 0
+    builtin=actions, cron, delegation, fd-erp-ledger-mcp, fd-memory, fleet, fleet-architect, input-request, library, playwright, trade
+3fdc7b8e8ac03b68 :38123 pid=92  servers=10 tools=107 已挂=9 键数=15  ✔
+    builtin 到齐 15/15 · owner 增量 0 · 缺键 0
+    builtin=actions, capability-catalog, cron, delegation, fd-commitment-registry, fd-erp-ledger-mcp, fd-find-data-business-mcp, fd-legal-search-mcp, fd-memory, fleet, fleet-architect, input-request, library, playwright, trade
+
+结论：全部达标（builtin 按各 cell platform patch 声明计数，owner 增量单列不参与判定）。
+```
+
+## 2) 注入转红 A：BUILTIN 里塞一个不存在的内置（wire-build-mcp）→ rc=1
+```
+1da519d4c1c0bf89 :43569 pid=60  servers=22 tools=227 已挂=21 键数=40  ✖
+    builtin 到齐 2/3 · owner 增量 38 · 缺键 0
+    ✖ 内置未到齐（connectState 里没有）: wire-build-mcp
+2b043ce050ca134c :37771 pid=76  servers=11 tools=144 已挂=10 键数=11  ✖
+    builtin 到齐 2/3 · owner 增量 9 · 缺键 0
+    ✖ 内置未到齐（connectState 里没有）: wire-build-mcp
+3fdc7b8e8ac03b68 :38123 pid=92  servers=10 tools=107 已挂=9 键数=15  ✖
+    builtin 到齐 2/3 · owner 增量 13 · 缺键 0
+    ✖ 内置未到齐（connectState 里没有）: wire-build-mcp
+结论：未达标 —— connectState 必须按 serverName 键控、覆盖每条内置声明与每个已挂 server、每条带 state。
+```
+
+## 3) 注入转红 B：EXPECT=3fdc=99 钉错键数 → rc=1
+```
+3fdc7b8e8ac03b68 :38123 pid=92  servers=10 tools=107 已挂=9 键数=15/99  ✖
+    ✖ 键数=15 期望=99
+结论：未达标 —— connectState 必须按 serverName 键控、覆盖每条内置声明与每个已挂 server、每条带 state。
+```
+
+## 4) 与 3.1-old 里 18/8/9 的关系（口径澄清）
+18/8/9 是旧 pod `platform-57d8c845d9-24z57` 上 `byServer` 去 `(builtin)` 的条数，不是本轮 builtin 分母；本轮 ship5 已挂为 21/10/9，builtin（按 platform patch 声明）为 12/11/15。两个数不是同一量，勿混用。
+
+## 5) 3.1-old 判据废弃原因（留档）
+
+- 原判据「connectState 键数 == byServer 去 (builtin) 的条数」是错的：`byServer` 只统计"注册出工具"的 server，
+  而 connectState 覆盖每个 mcp-client fiber（含正在重连/已放弃、零工具、因此不在 byServer 里的）。
+- 该条里写的 18/8/9 是旧 pod `platform-57d8c845d9-24z57` 的**已挂条数**，被当成 builtin 分母用，属量纲混用。
+- 结论：判据已被 **3.1（⊇ 取代 ==）** 与 **3.1a（source 分层：builtin 分母取自 cell 的 platform patch 声明，owner 单列）** 取代，
+  3.1-old 不再作为挂起项保留。
