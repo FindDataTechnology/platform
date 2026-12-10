@@ -40,8 +40,45 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { unsupportedCapability } from "./adapter.js";
 import { normalizePermissionRequest } from "../acp-permission-policy.js";
 import { homedir } from "node:os";
+// The flotilla session layer (openspec: flotilla-multi-device-session-layer).
+// acp.js stays the legacy lane; when FLOTILLA_ENABLED=1 it becomes the SAME
+// wire implementation with a durable, task-addressed session journal behind it,
+// so a restarted (or replaced) process can resume the ACP conversation instead
+// of losing the in-memory map. Rollback is the env switch, not a code revert.
+import {
+  SessionResumeRequiredError,
+  createSessionJournal,
+  flotillaLane,
+  openFlotillaStore,
+  sessionKey,
+} from "../flotilla/index.mjs";
 
 const STOP_GRACE_MS = 3_000;
+
+// The flotilla lane's identity is explicit or absent — never inferred from cwd
+// (that inference is exactly what the change removes: a session keyed by the
+// working directory follows the machine, not the task).
+function flotillaJournalFor(env, spawnSpec, log) {
+  if (flotillaLane(env) !== "flotilla") return null;
+  const identity = spawnSpec?.flotilla ?? null;
+  if (!identity?.taskAddress) {
+    throw Object.assign(
+      new Error("FLOTILLA_SESSION_IDENTITY_REQUIRED: FLOTILLA_ENABLED=1 needs spawnSpec.flotilla {tenantId, cellId, taskAddress}; the adapter will not key a session on cwd"),
+      { code: "FLOTILLA_SESSION_IDENTITY_REQUIRED" },
+    );
+  }
+  try {
+    const store = openFlotillaStore({ env });
+    if (!store) throw new Error("no flotilla store (FLOTILLA_DB unset)");
+    return createSessionJournal({
+      store,
+      key: sessionKey({ tenantId: identity.tenantId, cellId: identity.cellId, taskAddress: identity.taskAddress }),
+      log,
+    });
+  } catch (e) {
+    throw Object.assign(new Error(`FLOTILLA_LANE_UNAVAILABLE: ${e?.message || e}`), { code: "FLOTILLA_LANE_UNAVAILABLE", cause: e });
+  }
+}
 
 // Configurable startup timeout/failure thresholds (tide-acp-driver-reliability)
 export const ACP_STARTUP_TIMEOUT_MS_DEFAULT = 30_000;
@@ -213,8 +250,10 @@ export class AcpHarnessAdapter {
   #startupFailures = 0;
   #startupTimer = null;
   #degraded = false;
+  // Durable session journal (flotilla lane only; null on the legacy path).
+  #sessionJournal = null;
 
-  constructor({ key, spawnSpec, log = console, onExit = null, permissionPolicy = null, policyContext = null }) {
+  constructor({ key, spawnSpec, log = console, onExit = null, permissionPolicy = null, policyContext = null, sessionJournal = null, env = process.env }) {
     this.name = "acp";
     this.key = key;
     this.spawnSpec = spawnSpec; // { command, args, cwd, env, provider, model, acpMcpServers? }
@@ -222,6 +261,22 @@ export class AcpHarnessAdapter {
     this.onExit = onExit;
     this.#permissionPolicy = permissionPolicy;
     this.#policyCtx = policyContext;
+    this.#sessionJournal = sessionJournal ?? flotillaJournalFor(env, spawnSpec, log);
+  }
+
+  /**
+   * The session-layer facts a turn record carries (spec: "回合证据含 flotilla
+   * session id"). Null on the legacy lane — absence is the honest answer, never
+   * a synthesized id.
+   */
+  flotillaRef() {
+    if (!this.#sessionJournal) return null;
+    return {
+      sessionId: this.#sessionJournal.flotillaSessionId,
+      taskAddress: this.#sessionJournal.key.taskAddress,
+      tenantId: this.#sessionJournal.key.tenantId,
+      cellId: this.#sessionJournal.key.cellId,
+    };
   }
 
   capabilities() {
@@ -233,7 +288,17 @@ export class AcpHarnessAdapter {
     // because this adapter CAN resume (session/resume|load) — but only when the
     // agent DECLARES it; the runtime degrades to session/new otherwise and
     // reports resumed:"new" honestly (3.3).
-    return { liveModel: true, cancel: true, stream: true, perSessionPreset: false, cohost: false, asks: false, resume: true, reset: true };
+    return {
+      liveModel: true,
+      cancel: true,
+      stream: true,
+      perSessionPreset: false,
+      cohost: false,
+      asks: false,
+      resume: true,
+      reset: true,
+      sessionLayer: this.#sessionJournal ? "flotilla" : "legacy",
+    };
   }
 
   get ready() {
@@ -574,11 +639,25 @@ export class AcpHarnessAdapter {
     // rather than fire a doomed resume round-trip.
     // First check local per-cwd store, then global transcript index (tide-acp-driver-reliability D3)
     let persistedId = null;
-    if (ownedCwd) {
+    // Flotilla lane: the journal is TASK-addressed, so it answers for any cwd
+    // (a round's worktree included). It is read first because it is the copy
+    // that survives this host.
+    if (this.#sessionJournal) {
+      try {
+        const rec = await this.#sessionJournal.read(sessionId);
+        persistedId = rec?.acpSessionId ?? null;
+      } catch (e) {
+        this.log.warn?.(`[acp] flotilla journal read failed (falling back to the local store): ${e?.message || e}`);
+      }
+    }
+    if (!persistedId && ownedCwd) {
       persistedId = this.#readSessionStore()[sessionId] ?? null;
     }
-    if (!persistedId && this.#loadSession) {
-      // Check global transcript index for cross-cwd resume
+    if (!persistedId && !this.#sessionJournal && this.#loadSession) {
+      // Check global transcript index for cross-cwd resume. Skipped on the
+      // flotilla lane: that index is keyed by the CONTEXT id (a heuristic),
+      // while the journal holds the agent-issued uuid. Mixing the two is how a
+      // resume token ends up naming no session at all.
       const globalRec = lookupTranscript(sessionId);
       if (globalRec) {
         persistedId = globalRec.jsonlPath ? sessionId : null; // Use sessionId as the resume token
@@ -586,6 +665,14 @@ export class AcpHarnessAdapter {
           this.log.log?.(`[acp] global transcript index hit for ${sessionId} at ${globalRec.cwd}`);
         }
       }
+    }
+    if (this.#sessionJournal && persistedId && !this.#loadSession) {
+      // The agent did not advertise resume but we hold a conversation for this
+      // task: starting a fresh session would silently replace the transcript.
+      throw new SessionResumeRequiredError(
+        `agent does not advertise session/resume; session ${sessionId} (ACP ${persistedId}) cannot be continued on this host`,
+        { sessionId, reason: "agent_does_not_support_resume", detail: { acpSessionId: persistedId } },
+      );
     }
     if (this.#loadSession && persistedId) {
       try {
@@ -600,6 +687,15 @@ export class AcpHarnessAdapter {
         recordTranscript(sessionId, cwd, persistedId);
         return rec;
       } catch (err) {
+        if (this.#sessionJournal) {
+          // Flotilla lane: a resume failure is FINAL. Falling through to
+          // session/new would hand back a different conversation under the same
+          // task address — the one outcome the spec forbids.
+          throw new SessionResumeRequiredError(
+            `resume of ACP session ${persistedId} failed on the flotilla lane: ${err?.message || err}`,
+            { sessionId, reason: "resume_rejected", cause: err, detail: { acpSessionId: persistedId } },
+          );
+        }
         this.log.warn?.(`[acp] resume ${persistedId} failed, falling back to new: ${err?.message || err}`);
       }
     }
@@ -629,6 +725,15 @@ export class AcpHarnessAdapter {
     // Persist only the agent-issued UUID; never round-trip a synthetic id back
     // through resume. Foreign-cwd sessions are per-task and not persisted.
     if (res?.sessionId && ownedCwd) this.#persistSession(sessionId, res.sessionId);
+    if (res?.sessionId && this.#sessionJournal) {
+      try {
+        await this.#sessionJournal.write(sessionId, { acpSessionId: res.sessionId, cwd, model: this.spawnSpec.model ?? null });
+      } catch (e) {
+        // Non-blocking by design: a journal write failure must not fail the
+        // turn. The consequence (no cross-host resume) is named in the log.
+        this.log.warn?.(`[acp] flotilla journal write failed (resume will not cross hosts): ${e?.message || e}`);
+      }
+    }
     // Record in global transcript index (tide-acp-driver-reliability D3)
     if (res?.sessionId) {
       recordTranscript(sessionId, cwd, res.sessionId);

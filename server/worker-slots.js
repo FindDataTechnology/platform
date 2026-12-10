@@ -24,6 +24,13 @@ import { collectTurn, resolveTurnBudgetMs, roundChildSessionId, fleetTagOf, park
 import { redactDetail } from "../lib/error-redaction.js";
 import { isPersonaBackedTargetKind } from "./routes/fleets-db.js";
 import { resolveTurnFleetWorkspace, claimSharedWorkspaceForTurn, startWorkspaceHeartbeat, releaseSharedWorkspace } from "./fleet-shared-workspace.js";
+// The multi-device session layer (openspec: flotilla-multi-device-session-layer
+// 6.1-6.3). OFF unless FLOTILLA_ENABLED=1: `defaultTurnSessionBinder` then
+// returns null and this lane is byte-identical to today. When ON, each pooled
+// round binds its session to the task's claim (the four-segment turn address),
+// records the flotilla session id as turn evidence, and a restart/re-claim of
+// the same task resumes instead of starting a new conversation.
+import { defaultTurnSessionBinder } from "../agent-runner/flotilla/index.mjs";
 
 const REAP_SCAN_MS = 60_000;
 const IDLE_REAP_MS = 5 * 60_000;
@@ -292,6 +299,50 @@ export function attachWorkerPool(ctx, { spawnBridge = null, idleReapMs = IDLE_RE
     } catch (e) {
       console.warn(`[worker-pool] ledger begin failed for ${task.id}: ${e?.message || e}`);
     }
+    // Flotilla session binding (6.1): the round's evidence must name the ACP
+    // session it ran under, and that identity is the TASK's address — never this
+    // worker's cwd or the persona's name. Fail-open: a session-layer problem is
+    // recorded as `detail.flotilla.ok=false` and never fails the round.
+    let flotillaBinder = null;
+    let flotillaTurn = null;
+    try {
+      flotillaBinder = ctx.flotillaBinder ?? defaultTurnSessionBinder(ctx.env ?? process.env, { log: console });
+      // The claim rides on the card (claimId/attempt). Handing it over is what
+      // makes a RE-CLAIM a takeover (greater version → resume) instead of an
+      // equal-version rebind the store would refuse as a stale owner.
+      if (flotillaBinder) {
+        flotillaTurn = await flotillaBinder.begin(task, {
+          tenantId: ctx.flotillaTenantId ?? null,
+          cellId: ctx.flotillaCellId ?? null,
+          leaseId: task.claimId ?? task.claim?.claimId ?? null,
+          leaseVersion: task.attempt ?? task.claim?.attempt ?? null,
+        });
+      }
+    } catch (e) {
+      flotillaTurn = { ok: false, code: "flotilla_bind_threw", error: e?.message || String(e) };
+      console.warn(`[worker-pool] flotilla bind failed for ${task.id} (round continues): ${e?.message || e}`);
+    }
+    if (flotillaTurn && flotillaTurn.ok === false) {
+      console.warn(`[worker-pool] flotilla session not bound for ${task.id}: ${flotillaTurn.code ?? "unknown"} ${flotillaTurn.error ?? ""}`.trim());
+    }
+    if (flotillaTurn?.ok && typeof ctx.flotillaLinkClaim === "function") {
+      // 6.1, second half: the CLAIM row names the session, so a reader of
+      // task_claims resumes without this worker's memory. Injected on purpose —
+      // this file must not import lib/wave-ledger (the ledger is per-process).
+      try {
+        const linked = await ctx.flotillaLinkClaim(task.id, {
+          claimId: task.claimId ?? task.claim?.claimId ?? null,
+          flotillaSessionId: flotillaTurn.sessionId,
+          acpSessionId: flotillaTurn.record?.acpSessionId ?? null,
+          leaseVersion: flotillaTurn.record?.leaseVersion ?? null,
+        });
+        if (linked && linked.ok === false) {
+          console.warn(`[worker-pool] flotilla session not linked to claim for ${task.id}: ${linked.code ?? "unknown"} ${linked.error ?? ""}`.trim());
+        }
+      } catch (e) {
+        console.warn(`[worker-pool] flotilla claim link failed for ${task.id} (round continues): ${e?.message || e}`);
+      }
+    }
     let settled = false;
     // Run workbench (fleet-run-workbench §2): the per-run bench acquired below.
     // Null means off / no provider — the byte-identical path.
@@ -398,9 +449,35 @@ export function attachWorkerPool(ctx, { spawnBridge = null, idleReapMs = IDLE_RE
         ? Math.max(0, out.firstAssistantAt - startedAt)
         : null;
       const laneId = typeof ctx.llmLaneForModel === "function" ? ctx.llmLaneForModel(landedModel) : null;
+      // Flotilla session settlement (6.2/6.3): the state follows the round's
+      // outcome — interrupted keeps the record resumable for the next claim,
+      // a terminal failure closes it, a clean round advances the heartbeat.
+      let flotillaDetail = null;
+      if (flotillaTurn) {
+        if (flotillaTurn.ok) {
+          try {
+            const sessionSettled = await flotillaBinder?.settle(flotillaTurn, {
+              ok: out?.ok === true && out?.interrupted !== true,
+              interrupted: out?.interrupted === true,
+              reason: out?.ok ? null : redactDetail(out?.error ?? "turn_failed"),
+            });
+            flotillaDetail = {
+              ...flotillaTurn.evidence,
+              ...(sessionSettled?.evidence ?? {}),
+              resumed: flotillaTurn.resumed === true,
+              reused: flotillaTurn.reused === true,
+              settled: sessionSettled?.status ?? null,
+            };
+          } catch (e) {
+            flotillaDetail = { ...flotillaTurn.evidence, settleError: e?.message || String(e) };
+          }
+        } else {
+          flotillaDetail = { ok: false, code: flotillaTurn.code ?? "flotilla_bind_failed", error: flotillaTurn.error ?? null };
+        }
+      }
       const withLane = {
         ...out,
-        ...((laneId || workspaceDetail) ? { detail: { ...(out?.detail ?? {}), ...(laneId ? { laneId } : {}), ...(workspaceDetail ? { workspace: workspaceDetail } : {}) } } : {}),
+        ...((laneId || workspaceDetail || flotillaDetail) ? { detail: { ...(out?.detail ?? {}), ...(laneId ? { laneId } : {}), ...(workspaceDetail ? { workspace: workspaceDetail } : {}), ...(flotillaDetail ? { flotilla: flotillaDetail } : {}) } } : {}),
         metering: {
           carrier: "worker",
           carrierInstance: worker.id,

@@ -1799,6 +1799,7 @@ export const CONTRACTS = [
   { id: "persona-skill-scope", title: "⑲ persona skill scope (per-preset skill layer)", run: contractPersonaSkillScope },
   { id: "select-preset-live", title: "⑳ select/recompose live persona swap (no restart)", run: contractSelectPresetLive },
   { id: "bridge-preset-select", title: "㉑ bridge preset/select (cell park path, no restart)", run: contractBridgePresetSelect },
+  { id: "flotilla-session-layer", title: "㉒ flotilla session layer (identity/fence/resume refusal)", run: contractFlotillaSessionLayer },
 ];
 
 // ── Contract ⑰ (add-harness-adapter): ACP adapter mapping face ───────────────
@@ -1920,4 +1921,132 @@ async function contractAcpAdapterMapping() {
     "ACP adapter mapping pinned: initialize→session/new(absolute cwd)→prompt(stopReason); deltas stream and concatenate; " +
     "usage_update rides through; model selection applies; session/cancel converges; empty turn → -32005; dead handshake fails the start"
   );
+}
+
+// ── Contract ㉒ (flotilla-multi-device-session-layer): the session layer ──────
+//
+// The three things flotilla adds over acpx are ours, not acpx's, so they are
+// pinnable here with no acpx installed and no credentials:
+//
+//   (1) identity + isolation — a session is addressed by
+//       (tenant, cell, four-segment task address); two tenants cannot see each
+//       other's row, and a key is never derived from cwd;
+//   (2) the stale-owner fence — a write carrying lease version ≤ the stored one
+//       is refused (DATABASE-side conditional upsert, checked on a real file);
+//   (3) resume refusal — when the agent/runtime cannot continue a saved ACP
+//       session, the adapter raises SessionResumeRequiredError instead of
+//       starting a new conversation, and the lease binding hands back the saved
+//       acp_session_id across a takeover.
+//
+// The live acpx path (queue owner, real agent) is the doubao real-machine gun
+// (tasks 5.2) and acpx conformance (4.3) — deliberately NOT claimed here.
+async function contractFlotillaSessionLayer() {
+  const flotilla = await import("../../../agent-runner/flotilla/index.mjs");
+  const dir = mkdtempSync(join(tmpdir(), "contracts-flotilla-"));
+  const address = "platform|cell:0123456789abcdef|wave:contracts|turn#1";
+  const keyA = { tenantId: "tenant-a", cellId: "0123456789abcdef", taskAddress: address };
+  const keyB = { tenantId: "tenant-b", cellId: "0123456789abcdef", taskAddress: address };
+  const store = flotilla.createSqliteStore({ file: join(dir, "flotilla.db") });
+  try {
+    // (1) identity is the triple, not the cwd — and the two tenants are isolated.
+    const badKey = (() => {
+      try {
+        flotilla.sessionKey({ tenantId: "tenant-a", cellId: "c", taskAddress: "/work/cwd" });
+        return null;
+      } catch (e) {
+        return e;
+      }
+    })();
+    if (!badKey || badKey.code !== "invalid_session_key") throw new Error("a cwd-shaped task address was accepted as a session key");
+
+    await store.upsertSession(keyA, { acpSessionId: "acp-a" }, 1);
+    await store.upsertSession(keyB, { acpSessionId: "acp-b" }, 1);
+    if ((await store.getSession(keyA)).acpSessionId !== "acp-a") throw new Error("tenant A's record was overwritten by tenant B");
+    if ((await store.listSessions("tenant-b")).length !== 1) throw new Error("tenant listing is not partition-scoped");
+
+    // (2) the fence: version 1 cannot land on a version-2 record, on a real file.
+    await store.upsertSession(keyA, { acpSessionId: "acp-a2", leaseId: "lease-2" }, 2);
+    const stale = await store.upsertSession(keyA, { acpSessionId: "late" }, 1);
+    if (stale.ok || stale.code !== "stale_owner") throw new Error(`a stale write was not refused (${JSON.stringify(stale)})`);
+    if ((await store.getSession(keyA)).acpSessionId !== "acp-a2") throw new Error("the stale write landed");
+
+    // (3) lease states + takeover resume plan. Binding ABOVE the record's
+    // version (v2 → v3) is, by definition, taking the slot over — the lease
+    // state machine names that `resumed`, not `active` (a fresh bind with no
+    // prior record would be active). The assertion pins the state machine,
+    // not one word of it.
+    const lease = flotilla.createLeaseBinding(store, { now: () => 1_000, host: "host-a" });
+    const bound = await lease.bindSessionToLease(keyA, { leaseId: "lease-3", leaseVersion: 3, record: { acpSessionId: "acp-kept" } });
+    if (!bound.ok || bound.record.status !== "resumed" || bound.resumed !== true) throw new Error(`binding above v2 must be a takeover (resumed), got ${JSON.stringify(bound?.record?.status)}`);
+    const interrupted = await lease.onLeaseExpired(keyA, { leaseId: "lease-3" });
+    if (interrupted.record.status !== "interrupted") throw new Error("lease expiry did not interrupt the session");
+    if (interrupted.record.acpSessionId !== "acp-kept") throw new Error("interruption dropped the ACP session id");
+    const taken = await lease.onLeaseTakenOver(keyA, { leaseId: "lease-4", leaseVersion: 4, host: "host-b" });
+    if (taken.record.status !== "resumed" || taken.resumePlan.acpSessionId !== "acp-kept") {
+      throw new Error("takeover did not hand back a resume plan with the saved ACP session id");
+    }
+    const lateBeat = await lease.heartbeat(keyA, { leaseId: "lease-3", leaseVersion: 3 });
+    if (lateBeat.ok) throw new Error("the previous owner's heartbeat was accepted after takeover");
+
+    // (3b) resume refusal — no runtime, no silent session/new.
+    const adapter = new flotilla.FlotillaAcpxAdapter({
+      runtime: {
+        createSession: async () => ({ sessionId: "s1", acpSessionId: "a1" }),
+        sendPrompt: async () => ({ stopReason: "end_turn", usage: { totalTokens: 3 } }),
+        cancel: async () => {},
+        setMode: async () => {},
+        setConfig: async () => {},
+        probe: async () => ({ ok: true }),
+        subscribe: () => () => {},
+      },
+      manifest: flotilla.loadFlotillaManifest(),
+      log: { log() {}, warn() {}, error() {} },
+      env: {},
+    });
+    let refused = null;
+    try {
+      await adapter.resume("s1", { acpSessionId: "a1" });
+    } catch (e) {
+      refused = e;
+    }
+    if (!(refused instanceof flotilla.SessionResumeRequiredError) || refused.reason !== "runtime_has_no_resume") {
+      throw new Error(`a runtime without resume did not refuse (${refused?.name ?? "no error"}: ${refused?.reason ?? ""})`);
+    }
+
+    // (4) the pin is auditable and agrees with the change's declaration.
+    const manifest = flotilla.loadFlotillaManifest();
+    const changePin = (() => {
+      const candidates = [
+        join(REPO_ROOT, "openspec", "changes", "flotilla-multi-device-session-layer", ".openspec.yaml"),
+        join(REPO_ROOT, "openspec", "changes", "archive", "flotilla-multi-device-session-layer", ".openspec.yaml"),
+      ];
+      const archivDir = join(REPO_ROOT, "openspec", "changes", "archive");
+      if (existsSync(archivDir)) {
+        for (const name of readdirSync(archivDir)) {
+          if (!name.endsWith("-flotilla-multi-device-session-layer")) continue;
+          candidates.push(join(archivDir, name, ".openspec.yaml"));
+        }
+      }
+      const file = candidates.find((p) => existsSync(p));
+      if (!file) return { file: null, version: null };
+      const doc = yaml.load(readFileSync(file, "utf8")) ?? {};
+      // `x-` prefixed is the form openspec accepts without warning; the bare
+      // spelling is read too so an older declaration still pins.
+      return { file, version: doc["x-acpx_version"] ?? doc.acpx_version ?? null };
+    })();
+    if (!changePin.version) throw new Error("acpx_version is not declared in the change's .openspec.yaml (spec: 版本必须 pin 并声明)");
+    if (String(changePin.version) !== manifest.acpx.version) {
+      throw new Error(`acpx pin drift: manifest says ${manifest.acpx.version}, ${changePin.file} says ${changePin.version}`);
+    }
+
+    return (
+      `flotilla session layer pinned: key=(tenant,cell,task address) refuses cwd; tenants isolated (2 rows); ` +
+      `stale lease v1 refused on a real sqlite file; bound→interrupted→resumed keeps acp_session_id; ` +
+      `previous owner's heartbeat rejected; resume without runtime → SessionResumeRequiredError; ` +
+      `acpx ${manifest.acpx.version} matches .openspec.yaml`
+    );
+  } finally {
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
 }

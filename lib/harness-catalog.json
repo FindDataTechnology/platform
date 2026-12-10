@@ -46,7 +46,8 @@
         },
         "runtimeKnobs": [
           "mcpStartup"
-        ]
+        ],
+        "replacedBy": "flotilla"
       },
       "verified": {
         "install": "full",
@@ -54,6 +55,38 @@
         "at": "2026-12-02",
         "evidence": "rig run: real turn called read_series; 双读数 turn=0.7 direct=0.7 (CPI_YOY @ 2024-02-01)",
         "blocker": null
+      }
+    },
+    {
+      "id": "flotilla",
+      "execute": {
+        "adapter": "flotilla",
+        "layout": "instructions-file",
+        "names": [
+          "flotilla"
+        ],
+        "acpxVersion": "0.23.0",
+        "profiles": [
+          "claude-code",
+          "codex",
+          "cursor",
+          "gemini",
+          "hermes",
+          "kimi",
+          "opencode",
+          "pi",
+          "qoder",
+          "qwen",
+          "doubao"
+        ],
+        "sessionStore": "(tenant_id, cell_id, task_address)"
+      },
+      "verified": {
+        "install": null,
+        "execute": null,
+        "at": "2026-12-10",
+        "evidence": "flotilla layer covered by unit suites (store fence / lease states / adapter resume refusal) + contracts 22; NO real ACP turn has run through flotilla yet.",
+        "blocker": "execute unverified: the doubao real-machine gun (tasks 5.2) needs a host with @bytedance/doubao-cli + ACPX_AUTH_* BYOK, and acpx@0.23.0 is not installed in this tree (dependency + lock update needs network). Install facet: flotilla is a session layer, not a skills/MCP writer - packs install through the profile harness records."
       }
     },
     {
@@ -215,7 +248,8 @@
         },
         "runtimeKnobs": [
           "mcpStartup"
-        ]
+        ],
+        "replacedBy": "flotilla"
       },
       "verified": {
         "install": "full",
@@ -259,7 +293,8 @@
         },
         "runtimeKnobs": [
           "mcpStartup"
-        ]
+        ],
+        "replacedBy": "flotilla"
       },
       "verified": {
         "install": "full",
@@ -329,7 +364,8 @@
         },
         "runtimeKnobs": [
           "mcpStartup"
-        ]
+        ],
+        "replacedBy": "flotilla"
       },
       "verified": {
         "install": "full",
@@ -377,7 +413,8 @@
         },
         "runtimeKnobs": [
           "mcpStartup"
-        ]
+        ],
+        "replacedBy": "flotilla"
       },
       "verified": {
         "install": "full",
@@ -420,7 +457,8 @@
         },
         "runtimeKnobs": [
           "mcpStartup"
-        ]
+        ],
+        "replacedBy": "flotilla"
       },
       "verified": {
         "install": "full",
@@ -464,7 +502,8 @@
         },
         "runtimeKnobs": [
           "mcpStartup"
-        ]
+        ],
+        "replacedBy": "flotilla"
       },
       "verified": {
         "install": "full",
@@ -536,7 +575,8 @@
         },
         "runtimeKnobs": [
           "mcpStartup"
-        ]
+        ],
+        "replacedBy": "flotilla"
       },
       "verified": {
         "install": "full",
@@ -592,7 +632,8 @@
         },
         "runtimeKnobs": [
           "mcpStartup"
-        ]
+        ],
+        "replacedBy": "flotilla"
       },
       "verified": {
         "install": null,
@@ -619,7 +660,8 @@
         },
         "runtimeKnobs": [
           "mcpStartup"
-        ]
+        ],
+        "replacedBy": "flotilla"
       },
       "verified": {
         "install": null,
