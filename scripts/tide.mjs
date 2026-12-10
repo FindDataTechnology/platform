@@ -48,7 +48,7 @@ import { runCwdOf } from "../server/tide-task-card.js";
 //              and dispatched INTO the package.
 const HOME_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const REPO = process.cwd();
-const TIDE_COMMANDS = ["status", "budget", "list", "show", "events", "dispatch", "ask", "pair-repair", "env-round"];
+const TIDE_COMMANDS = ["status", "budget", "list", "show", "events", "dispatch", "ask", "cancel", "pair-repair", "env-round"];
 
 /** Value of `--name`, or `fallback` when absent. Pure over argv. */
 export function flagValue(argv, name, fallback = null) {
@@ -78,6 +78,8 @@ export function usageText() {
     "                                 派发一个 backlog（同一个 db）",
     "  ask <taskId> \"text\"            对跑过/跑完的 worker 续问（facet chat --resume）",
     "                                  落在任务派发时记录的 runCwd（无需 --cwd）；旧任务无该字段时用 --cwd",
+    "  cancel <taskId>                取消任务：写 intent、关 claim、停执行器、写 cancelled 终态（幂等）",
+    "           [--json]              结构化输出",
     "  pair-repair <changeId>         补对 half-landed 跨仓 change：只派 missing 仓，landed 零重跑",
     "           [--wave <id>] [--dry-run] [--json] [--status]",
     "  env-round <taskId>             只补环境门尾巴（gate=env_gated_pending 的任务）",
@@ -639,6 +641,42 @@ async function main(argv) {
     const harness = flagValue(argv, "harness", process.env.FACET_HARNESS || "acp");
     const launch = facetChatArgs({ prompt: text, work, harness, model: flagValue(argv, "model"), resume: sid });
     execFileSync(launch.command, launch.args, { cwd: work, stdio: "inherit" });
+    return 0;
+  }
+
+  if (cmd === "cancel") {
+    const taskId = argv[1];
+    const json = hasFlag(argv, "json");
+    if (!taskId) {
+      console.error('tide cancel <taskId> [--json]');
+      return 2;
+    }
+    const ledger = await import("../lib/wave-ledger.js");
+    ledger.configureWaveLedgerDb(dbPathOf(argv));
+
+    // The adapter lives in the DISPATCH process; the CLI can only settle the
+    // ledger. Best-effort stop is a no-op with its reason recorded (D5).
+    const executorStop = async () => ({ ok: false, reason: "adapter_not_in_caller_process" });
+    const result = await ledger.cancelTask(taskId, { executorStop });
+
+    if (json) {
+      console.log(JSON.stringify({ db: dbPathOf(argv), ...result }, null, 2));
+      return result.ok ? 0 : 1;
+    }
+
+    if (!result.ok) {
+      console.error(`tide: cancel failed: ${result.error ?? result.code}`);
+      return 1;
+    }
+
+    if (result.noop) {
+      console.log(`tide: ${result.message}`);
+      return 0;
+    }
+
+    console.log(`tide: task ${taskId} cancelled (status: ${result.task?.status ?? "cancelled"})`);
+    if (result.claimClosed) console.log(`  claim closed: ${result.claim?.claimId ?? "N/A"}`);
+    if (result.stopError) console.log(`  stop error: ${result.stopError}`);
     return 0;
   }
 

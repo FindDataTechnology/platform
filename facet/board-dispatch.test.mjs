@@ -37,6 +37,11 @@ function makeRepo() {
 /** Start the board over a fresh temp fleets.db with injectable seams. */
 async function setup({ probeAgent, cardBuilder, dispatch, ledger } = {}) {
   const dataRoot = fs.mkdtempSync(path.join(os.tmpdir(), "facet-board-root-"));
+  // The board writes the SHARED tide ledger now (split-brain fix), so the test
+  // must hand it a temp TIDE_DB or every case pollutes the operator's real
+  // ~/.facet/tide.db (measured 2026-12-11: board-* fixture rows appeared there).
+  process.env.TIDE_DB = path.join(dataRoot, "tide.db");
+  ledgerLib.configureWaveLedgerDb(process.env.TIDE_DB);
   const repo = makeRepo();
   const fleet = { id: "f1", ownerEmail: "owner@local", workspace: { root: repo } };
   const fleetDb = { getFleet: (id) => (id === fleet.id ? fleet : null), getMember: () => null };

@@ -246,6 +246,9 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
   const [assignErr, setAssignErr] = useState<string | null>(null);
   const [taskPanel, setTaskPanel] = useState<TaskPanel | null>(null);
   const [taskErr, setTaskErr] = useState<string | null>(null);
+  const [cancellingTask, setCancellingTask] = useState<string | null>(null);
+  const [cancelErr, setCancelErr] = useState<string | null>(null);
+  const [cancelResult, setCancelResult] = useState<{ taskId: string; noop?: boolean; message?: string } | null>(null);
 
   const loadList = useCallback(async () => {
     setListError(null);
@@ -538,6 +541,31 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
     } catch {
       setAssignErr(t("facetFleets.board.assignFailed", { stopReason: "network" }));
     } finally {
+      setBusy(false);
+    }
+  };
+
+  const cancelTask = async (fleetId: string, taskId: string) => {
+    setCancelErr(null);
+    setCancelResult(null);
+    setCancellingTask(taskId);
+    setBusy(true);
+    try {
+      const r = await fetch(`/api/fleets/${encodeURIComponent(fleetId)}/tasks/${encodeURIComponent(taskId)}/cancel`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+      });
+      const body = (await r.json().catch(() => null)) as { ok: boolean; noop?: boolean; message?: string; error?: string; code?: string; task?: unknown } | null;
+      if (!r.ok || !body?.ok) {
+        setCancelErr(body?.error ?? `HTTP ${r.status}`);
+        return;
+      }
+      setCancelResult({ taskId, noop: body.noop, message: body.message });
+      await loadTasks(fleetId);
+    } catch {
+      setCancelErr(t("facetFleets.board.cancelFailed", { error: "network" }));
+    } finally {
+      setCancellingTask(null);
       setBusy(false);
     }
   };
@@ -1259,30 +1287,63 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                 </p>
               ) : (
                 <ul className="divide-y divide-border/60">
-                  {taskPanel.tasks.map((x) => (
-                    <li
-                      key={x.taskId ?? `${x.waveId ?? "wave"}:${x.changeId ?? "change"}`}
-                      className="py-2 text-xs first:pt-0 last:pb-0"
-                      data-testid={`facet-fleet-task-${x.taskId ?? "row"}`}
-                    >
-                      <div className="flex flex-wrap items-baseline justify-between gap-2">
-                        <span className="min-w-0 truncate text-foreground">
-                          <code className="font-mono">{x.changeId ?? x.taskId ?? "—"}</code>
-                          <span className="ml-2 text-muted-foreground">{x.status ?? "—"}</span>
-                        </span>
-                        <span className="shrink-0 text-muted-foreground">{gateLabel(x.gateVerdict)}</span>
-                      </div>
-                      {x.blocked.reasons.length ? (
-                        <ul className="mt-1 space-y-0.5" data-testid={`facet-fleet-task-blocked-${x.taskId ?? "row"}`}>
-                          {x.blocked.reasons.map((r) => (
-                            <li key={r} className="text-[11px] text-amber-600">
-                              · {r}
-                            </li>
-                          ))}
-                        </ul>
-                      ) : null}
-                    </li>
-                  ))}
+                  {taskPanel.tasks.map((x) => {
+                    const taskId = x.taskId ?? `${x.waveId ?? "wave"}:${x.changeId ?? "change"}`;
+                    const canCancel = ["running", "ready", "offered", "leased"].includes(x.status ?? "");
+                    const isCancelling = cancellingTask === taskId;
+                    return (
+                      <li
+                        key={taskId}
+                        className="py-2 text-xs first:pt-0 last:pb-0"
+                        data-testid={`facet-fleet-task-${taskId}`}
+                      >
+                        <div className="flex flex-wrap items-baseline justify-between gap-2">
+                          <span className="min-w-0 truncate text-foreground">
+                            <code className="font-mono">{x.changeId ?? x.taskId ?? "—"}</code>
+                            <span className="ml-2 text-muted-foreground">{x.status ?? "—"}</span>
+                          </span>
+                          <span className="flex items-center shrink-0 gap-2">
+                            <span className="text-muted-foreground">{gateLabel(x.gateVerdict)}</span>
+                            {canCancel ? (
+                              <Button
+                                size="xs"
+                                variant="ghost"
+                                className="text-destructive"
+                                disabled={busy}
+                                onClick={() => {
+                                  if (window.confirm(t("facetFleets.board.cancelConfirm"))) {
+                                    void cancelTask(detail.fleet.id, taskId);
+                                  }
+                                }}
+                                data-testid={`facet-fleet-task-cancel-${taskId}`}
+                              >
+                                {isCancelling ? t("facetFleets.board.cancelRunning") : t("facetFleets.board.cancel")}
+                              </Button>
+                            ) : null}
+                          </span>
+                        </div>
+                        {cancelResult?.taskId === taskId ? (
+                          <p className="mt-1 text-[11px] text-emerald-600" data-testid={`facet-fleet-task-cancel-result-${taskId}`}>
+                            {cancelResult.message ?? t("facetFleets.board.cancelDone")}
+                          </p>
+                        ) : null}
+                        {cancelErr ? (
+                          <p className="mt-1 text-[11px] text-destructive" data-testid={`facet-fleet-task-cancel-err-${taskId}`}>
+                            {cancelErr}
+                          </p>
+                        ) : null}
+                        {x.blocked.reasons.length ? (
+                          <ul className="mt-1 space-y-0.5" data-testid={`facet-fleet-task-blocked-${taskId}`}>
+                            {x.blocked.reasons.map((r) => (
+                              <li key={r} className="text-[11px] text-amber-600">
+                                · {r}
+                              </li>
+                            ))}
+                          </ul>
+                        ) : null}
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
             </Card>

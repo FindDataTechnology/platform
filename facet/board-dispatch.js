@@ -476,6 +476,7 @@ export const BOARD_ROUTES = Object.freeze({
   dispatch: "POST /api/fleets/:id/wave/dispatch",
   assign: "POST /api/fleets/:id/assign",
   tasks: "GET /api/fleets/:id/tasks",
+  cancel: "POST /api/fleets/:id/tasks/:taskId/cancel",
 });
 
 /**
@@ -847,6 +848,36 @@ export function registerBoardRoutes(
       ledger: { listWaves, listTaskLedger, listTaskEvents },
     });
     res.json(panel);
+  });
+
+  // ── POST /:id/tasks/:taskId/cancel ──────────────────────────────────────────
+  // Cancel a running/ready task: writes intent, CAS-closes claim, stops executor,
+  // writes cancelled terminal state. Local write face only (same mount guard as
+  // dispatch/assign). Idempotent: already cancelled returns no-op 200.
+  router.post("/:id/tasks/:taskId/cancel", async (req, res) => {
+    const owned = ownFleet(req, res);
+    if (!owned) return;
+    const taskId = req.params.taskId;
+
+    const { cancelTask } = await import("../lib/wave-ledger.js");
+    // The running ACP adapter lives in the DISPATCH process, not here; the
+    // board can only settle the ledger. Best-effort stop is therefore a no-op
+    // with its reason stated in the response (spec D5). The dispatch process
+    // observes the claim release on its next heartbeat.
+    const executorStop = async () => ({ ok: false, reason: "adapter_not_in_board_process" });
+
+    const result = await cancelTask(taskId, { executorStop });
+
+    if (!result.ok) {
+      const status = result.code === "not_found" ? 404 : result.code === "already_terminal" ? 409 : 500;
+      return res.status(status).json({ ok: false, error: result.error, code: result.code });
+    }
+
+    if (result.noop) {
+      return res.json({ ok: true, noop: true, message: result.message, task: result.task });
+    }
+
+    res.json({ ok: true, task: result.task, claimClosed: result.claimClosed, stopError: result.stopError });
   });
 
   app.use("/api/fleets", router);
