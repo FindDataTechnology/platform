@@ -10,7 +10,7 @@
 // It exercises the real closed loop end to end, which is also the acceptance the
 // dogfood notes asked for:
 //   backlog change → createWave + createTask → offerTask
-//     → dispatchOffered (claim→start→heartbeat→ACP turn→converge→runTideGate→settle)
+//     → dispatchTask per task (claim→start→heartbeat→ACP turn→converge→runTideGate→settle)
 //     → report done / blocked, with the gate verdict that decided it.
 //
 // A change whose turn "finishes" but whose gate fails is BLOCKED, not done
@@ -152,9 +152,10 @@ try { mkdirSync(path.dirname(dbPath), { recursive: true }); } catch {}
 
 const {
   configureWaveLedgerDb, createWave, closeWave, deleteTask, offerTask, getTask, listTaskLedger,
+  listTaskOffers, admitSession, closeSession, sessionBudgetLimits,
 } = await import("../lib/wave-ledger.js");
 const { buildTideTaskCard } = await import("../server/tide-task-card.js");
-const { registerTideCard, dispatchOffered } = await import("../server/tide-dispatch.js");
+const { registerTideCard, dispatchTask } = await import("../server/tide-dispatch.js");
 const { AcpTaskRunner } = await import("../agent-runner/acp-task-runner.js");
 const { AcpHarnessAdapter } = await import("../agent-runner/harness/acp.js");
 const { localAcpSpawnSpec } = await import("../server/acp-local-harnesses.js");
@@ -485,6 +486,38 @@ if (runnerKind === "facet" || packRef) {
   runner = new AcpTaskRunner({ adapter, log: { warn() {} } });
 }
 
+// ── Session budget (tide-budget-enforcement) ────────────────────────────────
+// `tide dispatch` used to bypass the budget entirely: its only concurrency
+// limit was --limit, while admitSession/closeSession were consumed by the
+// conductor alone. Every task in this pass is now admitted before dispatch.
+// The batch is admitted UP FRONT because the wave's declared fan-out is what
+// --limit promises: a one-at-a-time admit inside this sequential process would
+// never exceed maxLive, so only parallel lanes (the real usage) would ever be
+// bounded. Each session closes when its task reaches a terminal state, and the
+// process hooks close anything left on exit/SIGINT/SIGTERM, so a crash cannot
+// leak a budget slot.
+const budgetParentId = `backlog:${wave.waveId}`;
+const budgetLimits = sessionBudgetLimits();
+const openBudgetSessions = new Set();
+function closeOpenBudgetSessions() {
+  for (const sessionId of openBudgetSessions) {
+    try { closeSession({ sessionId }); } catch { /* exit path: never mask the exit */ }
+  }
+  openBudgetSessions.clear();
+}
+process.on("exit", closeOpenBudgetSessions);
+process.on("SIGINT", () => { closeOpenBudgetSessions(); process.exit(130); });
+process.on("SIGTERM", () => { closeOpenBudgetSessions(); process.exit(143); });
+// Per-harness caps come from the same ACP preference plane the conductor reads
+// (doubao ≤ 7, claude ≤ 5, total ≤ 11). Absent config = caps off.
+let harnessCaps = { perHarness: Infinity, total: Infinity };
+try {
+  const { harnessLimitFor } = await import("../facet/cli/harness-config.mjs");
+  harnessCaps = harnessLimitFor({ name: resolvedHarnessName, config: harnessConfig });
+} catch { /* no config: caps off */ }
+const budgetRefusals = [];
+const refusalReasonOf = new Map();
+
 try {
   // A real backlog task takes minutes across convergence rounds. Without a sign
   // of life the silence reads as a hang (the 2026-12-09 misread). Print start,
@@ -535,25 +568,63 @@ try {
   }, 20000);
   beat.unref?.();
   try {
-    await dispatchOffered({
-      waveId: wave.waveId,
-      agent: `backlog-${resolvedHarnessName}`,
-      runner,
-      limit: Number(arg("limit", "4")),
-      heartbeatMs: 5000,
-      turnDeadlineMs: Number(arg("turn-deadline-ms", String(20 * 60 * 1000))),
-      openspecRoot: path.join(repoRoot, openspecRoot),
-      probe: scopedProbe,
-      // The worker edits (and the deliverable probe reads) the run worktree —
-      // not facet's private chat workspace. Same dir the runner passes as --work.
-      // For a cross-repo child that is the child's own repo, never the parent's.
-      cwdForTask: (task) => (crossRepo && typeof task?.repo === "string" ? task.repo : runCwd),
-    });
+    // Batch admit → dispatch each admitted task. A refused task is never
+    // dispatched: it stays `offered` (the correct "still owed" state — not
+    // blocked, not failed), the refusal is recorded in session_budget_refusals
+    // by admitSession itself, and the reason is printed with the report below.
+    const dispatchAgent = `backlog-${resolvedHarnessName}`;
+    const offeredNow = listTaskOffers(wave.waveId).slice(0, Math.max(0, Number(arg("limit", "4"))));
+    const admitted = [];
+    for (const task of offeredNow) {
+      const sessionId = `${budgetParentId}:task:${task.taskId}:${Date.now()}`;
+      const admit = admitSession({
+        sessionId,
+        taskId: task.taskId,
+        parentId: budgetParentId,
+        agent: resolvedHarnessName,
+        limits: budgetLimits,
+        perHarness: harnessCaps.perHarness,
+        total: harnessCaps.total,
+      });
+      if (!admit.ok) {
+        budgetRefusals.push({ taskId: task.taskId, reason: admit.reason, live: admit.live, openedInWindow: admit.openedInWindow });
+        refusalReasonOf.set(task.taskId, admit.reason);
+        continue;
+      }
+      openBudgetSessions.add(sessionId);
+      admitted.push({ task, sessionId });
+    }
+    for (const { task, sessionId } of admitted) {
+      try {
+        await dispatchTask({
+          taskId: task.taskId,
+          agent: dispatchAgent,
+          runner,
+          // The worker edits (and the deliverable probe reads) the run worktree
+          // — for a cross-repo child that is the child's own repo.
+          cwd: crossRepo && typeof task?.repo === "string" ? task.repo : runCwd,
+          workbenchRef: task.repo,
+          workbenchHolder: dispatchAgent,
+          heartbeatMs: 5000,
+          turnDeadlineMs: Number(arg("turn-deadline-ms", String(20 * 60 * 1000))),
+          openspecRoot: path.join(repoRoot, openspecRoot),
+          probe: scopedProbe,
+        });
+      } finally {
+        closeSession({ sessionId });
+        openBudgetSessions.delete(sessionId);
+      }
+    }
   } finally {
     clearInterval(beat);
   }
 } finally {
   if (adapter) await adapter.stop();
+}
+
+if (budgetRefusals.length > 0) {
+  console.error(`[tide-run-backlog] 预算拒绝 ${budgetRefusals.length} 条（任务留 offered，等下一轮；未丢弃）:`);
+  for (const r of budgetRefusals) console.error(`  · ${r.taskId}: ${r.reason} (live=${r.live}, openedInWindow=${r.openedInWindow})`);
 }
 
 // ── Report: a task is DONE only if the ledger says so after the gate ─────────
@@ -590,12 +661,14 @@ for (const r of rows) {
   const { task } = r.tasks[0];
   const status = task?.status ?? "unknown";
   const verdict = verdictOf(task);
+  const refusal = refusalReasonOf.get(r.tasks[0].taskId);
   const mark = status === "done" ? "✓" : verdict === "env_gated_pending" ? "…" : "✗";
   const pending = task?.evidenceRef?.envGatedPending?.taskIds;
   const detail = verdict === "env_gated_pending"
     ? `gate=env_gated_pending（codeable 已验，待环境: ${(pending ?? []).join(",") || "?"}）`
     : verdict ? `gate=${verdict}` : "";
-  console.log(`  ${mark} ${r.change}: ${status}${detail ? ` ${detail}` : ""}${verdict === "env_gated_pending" ? " [不记 pass，task 保持未勾]" : ""}`);
+  const refusalNote = refusal ? ` budget=${refusal}（留 offered，等下一轮）` : "";
+  console.log(`  ${mark} ${r.change}: ${status}${detail ? ` ${detail}` : ""}${refusalNote}${verdict === "env_gated_pending" ? " [不记 pass，task 保持未勾]" : ""}`);
 }
 
 const notDone = [];
@@ -613,7 +686,8 @@ for (const r of rows) {
     pendingOnly += 1;
     continue;
   }
-  notDone.push(`${r.change}(${task?.status ?? "unknown"})`);
+  const refusal = refusalReasonOf.get(r.tasks[0].taskId);
+  notDone.push(`${r.change}(${task?.status ?? "unknown"}${refusal ? `: ${refusal}` : ""})`);
 }
 // The wave ends with this run either way: a settled backlog is a closed lane,
 // and leaving it open would block the next dispatch on the same fleet (a
