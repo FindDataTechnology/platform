@@ -30,6 +30,8 @@
 //   --model     model passed through to `facet chat`
 //   --limit     max tasks dispatched per pass (default session-budget maxChildren)
 //   --db        wave-ledger db path (default a temp file — a backlog run is one wave)
+//   --fleet     fleet lane (default tide-backlog); one open wave per fleet, so
+//               distinct --fleet names run in PARALLEL
 //   --dry-run   build the wave + report the plan, dispatch nothing
 //
 // FACET_BIN (default `facet`) selects the facet entry the runner shells out to,
@@ -119,7 +121,10 @@ const { localAcpSpawnSpec } = await import("../server/acp-local-harnesses.js");
 const { facetChatArgs } = await import("./tide.mjs");
 
 configureWaveLedgerDb(dbPath);
-const wave = createWave({ customId: `backlog-${Date.now()}`, fleetId: "tide-backlog", capacity: Number(arg("limit", "4")) });
+// One open wave per fleet is the concurrency guard — but DIFFERENT fleets may
+// run in parallel (the user's "三个可以并行啊"). Default fleet keeps the old
+// single-backlog behavior; --fleet <name> opens a parallel lane.
+const wave = createWave({ customId: `backlog-${Date.now()}`, fleetId: arg("fleet", "tide-backlog"), capacity: Number(arg("limit", "4")) });
 
 // The prompt a worker gets for one change: enough to read the spec and do the
 // work, with the standing discipline (no build, CI is the judge, own files only)
