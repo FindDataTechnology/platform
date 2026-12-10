@@ -2384,7 +2384,13 @@
       "platform": "Depuis la plateforme"
     },
     "emptyNext": "Trouver un modèle d'équipe sur le marché",
-    "emptyNextHint": "Un modèle d'équipe déclare ses rôles et son calendrier ; créez une équipe à partir de lui pour démarrer."
+    "emptyNextHint": "Un modèle d'équipe déclare ses rôles et son calendrier ; créez une équipe à partir de lui pour démarrer.",
+    "tide": {
+      "title": "Progression Tide (registre des vagues)",
+      "none": "Aucune vague dans le registre tide pour l'instant.",
+      "missing": "Pas encore de registre tide ({{path}}) — lancez d'abord une vague.",
+      "noTasks": "aucune tâche"
+    }
   },
   "fleetPlane": {
     "executor": {

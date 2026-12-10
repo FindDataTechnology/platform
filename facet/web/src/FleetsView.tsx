@@ -28,6 +28,24 @@ import { StatusPill } from "@/components/ui/status-pill";
 import type { ConsoleViewModel } from "@/components/console/console-types";
 import { EXECUTE_HARNESS_IDS } from "./cliFacts";
 
+interface TideOverviewWave {
+  waveId: string;
+  fleetId: string | null;
+  status: string;
+  startedAt: number | null;
+  ageMs: number | null;
+  counts: Record<string, number>;
+  tasks: Array<{ taskId: string; changeId: string | null; status: string; gateVerdict: string | null }>;
+}
+
+interface TideOverview {
+  ok: boolean;
+  db: string | null;
+  sampledAt: number;
+  waves: TideOverviewWave[];
+  empty?: { reason: string; path?: string; detail?: string } | null;
+}
+
 interface HarnessPrefs {
   ok: boolean;
   path: string;
@@ -207,6 +225,10 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
   // ACP preference plane (user 2026-12-10): the dashboard face of the SAME
   // ~/.facet/harness.json `facet harness` writes. GET/POST /api/harness-prefs.
   const [prefsOpen, setPrefsOpen] = useState(false);
+  // Tide progress (user: "tide 的看板看不到进度"): the tide ledger is a SEPARATE
+  // file (~/.facet/tide.db) — projected read-only by /api/tide/overview.
+  const [tideOverview, setTideOverview] = useState<TideOverview | null>(null);
+  const [tideErr, setTideErr] = useState<string | null>(null);
   const [prefs, setPrefs] = useState<HarnessPrefs | null>(null);
   const [prefsErr, setPrefsErr] = useState<string | null>(null);
   const [prefsSaved, setPrefsSaved] = useState(false);
@@ -380,6 +402,25 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
     total: p.limits?.total != null ? String(p.limits.total) : "",
     subagents: p.subagents ?? "prefer",
   });
+
+  const loadTide = useCallback(async () => {
+    setTideErr(null);
+    try {
+      const r = await fetch("/api/tide/overview");
+      const body = (await r.json().catch(() => null)) as (TideOverview & { error?: string }) | null;
+      if (!r.ok || !body) {
+        setTideErr(body?.error ?? `HTTP ${r.status}`);
+        return;
+      }
+      setTideOverview(body);
+    } catch {
+      setTideErr("network");
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadTide();
+  }, [loadTide]);
 
   const loadPrefs = useCallback(async () => {
     setPrefsErr(null);
@@ -733,6 +774,43 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
   return (
     <div className="space-y-4">
       <h1 className="text-2xl font-semibold tracking-tight">{t("facetFleets.title")}</h1>
+      {/* Tide progress panel — the wave/task ledger the whole workspace runs on.
+          Separate file from fleets.db, so this is its own read face. */}
+      {tideErr ? (
+        <Card data-testid="facet-tide-overview">
+          <p className="text-xs text-destructive">tide: {tideErr}</p>
+        </Card>
+      ) : tideOverview ? (
+        <Card
+          title={t("facetFleets.tide.title")}
+          actions={<Button size="xs" variant="outline" onClick={() => void loadTide()} data-testid="facet-tide-refresh">{t("facetFleets.board.taskRefresh")}</Button>}
+          data-testid="facet-tide-overview"
+        >
+          {tideOverview.waves.length === 0 ? (
+            <p className="text-xs text-muted-foreground" data-testid="facet-tide-empty">
+              {tideOverview.empty?.reason === "tide_db_missing"
+                ? t("facetFleets.tide.missing", { path: tideOverview.empty.path ?? "" })
+                : t("facetFleets.tide.none")}
+            </p>
+          ) : (
+            <ul className="space-y-1.5">
+              {tideOverview.waves.map((w) => {
+                const parts = Object.entries(w.counts).map(([k, n]) => `${k}=${n}`).join(" · ");
+                const done = Object.keys(w.counts).length === 0;
+                return (
+                  <li key={w.waveId} className="text-xs">
+                    <span className={`mr-2 inline-block rounded px-1.5 py-0.5 ${w.status === "open" ? "bg-emerald-100 text-emerald-800" : "bg-muted text-muted-foreground"}`}>
+                      {w.status}
+                    </span>
+                    <span className="font-mono">{w.tasks.map((t) => t.changeId).filter(Boolean).join(", ") || w.waveId}</span>
+                    <span className="ml-2 text-muted-foreground">{done ? t("facetFleets.tide.noTasks") : parts}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Card>
+      ) : null}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[18rem_1fr]" data-testid="facet-fleets-view">
       <Card
         actions={

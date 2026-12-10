@@ -2384,7 +2384,13 @@
       "platform": "来自平台"
     },
     "emptyNext": "去市场找一个团队模板",
-    "emptyNextHint": "团队模板声明了岗位与节奏，从模板建队即可开跑。"
+    "emptyNextHint": "团队模板声明了岗位与节奏，从模板建队即可开跑。",
+    "tide": {
+      "title": "潮汐进度（波次台账）",
+      "none": "潮汐台账里还没有波次。",
+      "missing": "还没有潮汐台账（{{path}}）——先派一个波次。",
+      "noTasks": "无任务"
+    }
   },
   "fleetPlane": {
     "executor": {

@@ -2384,7 +2384,13 @@
       "platform": "De la plataforma"
     },
     "emptyNext": "Busca una plantilla de equipo en el mercado",
-    "emptyNextHint": "Una plantilla de equipo declara sus roles y su calendario; crea un equipo desde ella para empezar."
+    "emptyNextHint": "Una plantilla de equipo declara sus roles y su calendario; crea un equipo desde ella para empezar.",
+    "tide": {
+      "title": "Progreso de Tide (registro de oleadas)",
+      "none": "Todavía no hay oleadas en el registro de tide.",
+      "missing": "Aún no hay registro de tide ({{path}}) — lanza primero una oleada.",
+      "noTasks": "sin tareas"
+    }
   },
   "fleetPlane": {
     "executor": {

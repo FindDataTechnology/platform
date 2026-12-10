@@ -47,6 +47,7 @@ import { registerMobileDispatchRoutes } from "./mobile-dispatch-routes.js";
 import { registerSolutionRoutes } from "./solution-routes.js";
 import { registerSessionRoutes } from "./session-routes.js";
 import { localIdentityPosture, localIdentity, registerBoardRoutes } from "./board-dispatch.js";
+import { registerTideOverviewRoutes } from "./tide-overview-routes.js";
 import { createBrowserBroker, registerBrowserRoutes } from "./browser-domain/broker.js";
 import { createContextStore, createEnvelopeCrypto, createSqliteContextBackend } from "./browser-domain/context-store.js";
 import { createSteelProvider } from "./browser-domain/providers/steel.js";
@@ -272,6 +273,10 @@ if (localPosture.localMode) {
     dataRoot: DATA_ROOT,
     adminGroups,
   });
+  // Tide progress panel (user: "tide 的看板看不到进度"): the wave/task ledger
+  // lives in ~/.facet/tide.db, NOT DATA_ROOT/fleets.db, so the fleet console
+  // can never show it. Read-only projection, local mode only.
+  registerTideOverviewRoutes(app, { resolveUser });
 }
 
 // Mobile work mode (openspec: facet-mobile-dispatch): the phone's dispatch,

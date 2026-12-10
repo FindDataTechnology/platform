@@ -2384,7 +2384,13 @@
       "platform": "From platform"
     },
     "emptyNext": "Find a team template in the market",
-    "emptyNextHint": "A team template declares its roles and schedule; instantiate one to start a team."
+    "emptyNextHint": "A team template declares its roles and schedule; instantiate one to start a team.",
+    "tide": {
+      "title": "Tide progress (wave ledger)",
+      "none": "No waves in the tide ledger yet.",
+      "missing": "No tide ledger at {{path}} yet — dispatch a wave first.",
+      "noTasks": "no tasks"
+    }
   },
   "fleetPlane": {
     "executor": {
