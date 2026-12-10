@@ -23,8 +23,11 @@
   - **2026-12-10 浏览器实测（真身份，ego-browser）**：
     - **谦面侧已点亮**：登录 aloadtree 后打开 `facet.finddatatech.cloud/#/packs/LOI57RNa2V7C0t7tU7gzFA`，`[data-testid=pack-page-dashboard]` 渲染出「实时看板 · 波次 wave-tide-prod-verify · 容量 3 · 在途上限 6」，簇卡显示「BADGE-1 · 1 条 change · 执行中 · implementer · impl-deepseek-flash」。匿名访问则显示「看板暂不可用（console-handle 401）」——鉴权门按设计生效。
     - **后端视图在真实生产数据上验证（facet pod 内真实代码路径）**：`buildFleetConsoleView` 对 `fleet-tide-verify` 返回 `wave → ready`（waveId=wave-tide-prod-verify, clusters=1, holder=impl-deepseek-flash），console-handle 正确解析到该舰队。
-    - **壹座侧仍红（部署缺失，非代码缺失）**：`platform.finddatatech.cloud/agents/LOI57…` 显示 `Dashboard unavailable (by-source 404)`。根因：壹座 4 个 deployment（platform/platform-demo/agent-runner-c/agent-runner-serving）停在 12-08 镜像 sha-5a541e3，其前端 bundle 仍调 `/api/fleets/by-source`（`fleet-owner-api-CaXojPTf.js` 内含 2 处 by-source）；console-handle 修复 12-09 才合入，从未出到壹座。修复镜像已在 ccr（sha-e2720c9，relay OK 15:22，skopeo 验证），bump 请求已交 finddata-48。
-    - 待 bump 落地后补最后一笔：壹座 pack 页看板的浏览器截图。
+    - **壹座侧（bump 后）三态递进全部实测**：
+      1. 旧镜像 sha-5a541e3（12-08，bundle 仍调 by-source）→ `Dashboard unavailable (by-source 404)`——根因据此钉死；
+      2. 新镜像 sha-e2720c9（bump 由 finddata-48 推 GitHub main 5108b032，2026-12-10 21:4x 滚动完成）建队前 → 「This pack's board opens once you instantiate it as a team.」（console-handle 200+null 的诚实空态）；
+      3. 页内 Instantiate → Provision team 建队后（fleet_1796910805913_tafgli, paused）→ 看板完整渲染：Live dashboard / Wave 块 / 六岗（调度·提案·实施·审核·验证·主理人，Paused、Vacant 如实）/ KPIs、Open decisions、Latest reports 各自诚实空态 / Monitoring 声明面（停滞判据、五类升级）。
+    - 注：壹座侧 wave 块显示「This team declares no structure」属预期——波次台账写在 facet 侧 fleets.db（facet-local-board/board-dispatch 是唯一 createWave 写入面）；壹座管组织、facet 管执行，两端 console 读各自的库，机制契约一致。
 
 ## 4. 删除硬编码特例
 
