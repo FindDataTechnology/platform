@@ -32,6 +32,22 @@ export const TASK_FIELDS = Object.freeze({
 export const DELIVERABLE_DECLARATIONS = Object.freeze(["required", "none"]);
 export const DEFAULT_DELIVERABLE = "required";
 
+// The gate's four machine checks, by id (wire-tide-gate-verdict-into-settle 2.4).
+// They live here — beside the field names, in a dependency-free module — because
+// TWO lanes must agree on them and neither may restate them:
+//   · `server/tide-gate.js` runs the checks and exports the verdict;
+//   · `lib/wave-ledger.js` refuses to write `done` unless the verdict names
+//     every one of them as `pass` (a `done` without gate evidence is not a
+//     completion, it is a claim).
+// A restated list in either lane would let the other lane's rename silently
+// turn "all four passed" into "the three I still remember passed".
+export const TIDE_GATE_CHECKS = Object.freeze([
+  "file-whitelist",
+  "ci",
+  "acceptance",
+  "openspec",
+]);
+
 // A task's row key is its id, not a tide identity field: the card carries
 // identity as `id` and the ledger stores it as `task_id`. It lives beside the
 // field map so the row→task projection has no name left to drift.

@@ -6,6 +6,15 @@
 // never folded into `pass`. A conductor (merge authority) may only merge on a
 // gate `pass` that names every check.
 //
+// ENFORCED vs [advisory] — the boundary, stated on both sides (wire-tide-gate
+// 5.3). Everything this file checks (the four ids in TIDE_GATE_CHECKS) is
+// ENFORCED: a non-pass fails the task, and `completeTask` in lib/wave-ledger.js
+// will not write `done` without all four. The "交付纪律" paragraph in
+// `buildTidePrompt` (server/tide-task-card.js) is [advisory]: a worker may
+// ignore it and the gate will not fail it. If a rule must bind the worker, it
+// belongs in a check here — not in prompt prose; if it is only advice, it
+// belongs in the prompt, not in a check.
+//
 // tide-dispatch-gaps D2 adds a FOURTH verdict: `env_gated_pending`. A card's
 // tasks split into "machine-codeable" (this round can judge) and
 // "environment-gated" (needs a real device / GitHub CI / a separate repo / real
@@ -14,10 +23,10 @@
 // NOT fail (nothing judged failed), NOT unknown (it did judge — it knows exactly
 // what is left). The envelope stays open: codeable may advance, the tail stays
 // unticked for the device round.
-import { TASK_FIELDS } from "./tide-task-fields.js";
+import { TASK_FIELDS, TIDE_GATE_CHECKS } from "./tide-task-fields.js";
 import { TASK_CLASS_KEYS, taskClassOf } from "./tide-task-card.js";
 
-const CHECK_IDS = Object.freeze(["file-whitelist", "ci", "acceptance", "openspec"]);
+const CHECK_IDS = TIDE_GATE_CHECKS;
 
 // The complete verdict vocabulary. `env_gated_pending` is deliberately not
 // "pass": the ledger's completeTask only accepts pass|fail|unknown, so a
@@ -184,6 +193,33 @@ export async function runTideGate({ task, evidence = {}, probes = {} } = {}) {
 }
 
 /**
+ * The one definition of "this verdict carries complete gate evidence": the
+ * verdict is `pass` AND every required check id is present with status `pass`.
+ *
+ * Both lanes that may move a task forward ask this question — merge admission
+ * here, and `completeTask` in lib/wave-ledger.js (which imports the same
+ * TIDE_GATE_CHECKS ids). A `{verdict:"pass"}` object with no checks, or with
+ * three of four, is NOT evidence: it is a claim that skipped the gate, and both
+ * lanes must refuse it.
+ */
+export function gateEvidenceComplete(gate) {
+  if (!gate || typeof gate !== "object") return false;
+  if (gate.verdict !== "pass") return false;
+  if (!Array.isArray(gate.checks) || gate.checks.length === 0) return false;
+  const statusById = new Map();
+  for (const c of gate.checks) {
+    const id = typeof c?.id === "string" ? c.id : null;
+    if (!id) return false;
+    // A duplicate id is a conflict, and a conflict is never evidence: mark it
+    // unknown so neither "last one wins" nor "first one wins" can manufacture a
+    // pass out of two disagreeing verdicts.
+    if (statusById.has(id)) statusById.set(id, "unknown");
+    else statusById.set(id, c?.status ?? "unknown");
+  }
+  return CHECK_IDS.every((id) => statusById.get(id) === "pass");
+}
+
+/**
  * Merge admission: only the conductor lane, only a full gate pass. Everything
  * else names the missing evidence instead of silently merging.
  *
@@ -207,7 +243,9 @@ export function assertMergeAllowed({ gate, runtimePreset = "conductor", allowEnv
         pending: gate?.envGatedPending?.taskIds ?? [],
       };
     }
-    if (!Array.isArray(gate.checks) || gate.checks.some((c) => c.status !== "pass")) {
+    // env_gated_pending is never `pass`, so it cannot satisfy
+    // gateEvidenceComplete — the "all checks pass" half is checked directly.
+    if (!Array.isArray(gate.checks) || gate.checks.length === 0 || gate.checks.some((c) => c.status !== "pass")) {
       return { ok: false, code: "MERGE_GATE_NOT_PASS", error: "env_gated_pending but a check is not pass — codeable is not actually verified", missing: gate?.missing ?? [] };
     }
     return {
@@ -217,16 +255,16 @@ export function assertMergeAllowed({ gate, runtimePreset = "conductor", allowEnv
       warning: "codeable verified; environment-gated tasks stay unticked for the device round — merging does not tick them",
     };
   }
-  if (!gate || gate.verdict !== "pass") {
+  if (!gateEvidenceComplete(gate)) {
     return {
       ok: false,
       code: "MERGE_GATE_NOT_PASS",
-      error: `merge requires a full gate pass (verdict=${gate?.verdict ?? "missing"})`,
-      missing: gate?.missing ?? CHECK_IDS,
+      error: `merge requires a full gate pass naming all four checks (verdict=${gate?.verdict ?? "missing"})`,
+      // Missing evidence is named by check id, not "something was wrong".
+      missing: Array.isArray(gate?.checks) && gate.checks.length > 0
+        ? CHECK_IDS.filter((id) => !gate.checks.some((c) => c?.id === id && c?.status === "pass"))
+        : [...CHECK_IDS],
     };
-  }
-  if (Array.isArray(gate.checks) && gate.checks.some((c) => c.status !== "pass")) {
-    return { ok: false, code: "MERGE_GATE_NOT_PASS", error: "gate carries a non-pass check", missing: gate.missing };
   }
   return { ok: true };
 }

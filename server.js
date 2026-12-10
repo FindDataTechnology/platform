@@ -3082,6 +3082,21 @@ await Promise.all([
     log: console,
   });
 }
+// ── Tide conductor loop (wire-tide-gate-verdict-into-settle 4.3) ─────────────
+// Boot is the resident path, so the loop must be turnable on here — but only
+// for waves this process was asked to drive. Opt-in + explicit whitelist:
+// TIDE_CONDUCTOR_LOOP=1 and TIDE_CONDUCTOR_WAVES=<id,id>. A half-configured boot
+// logs and stays off (degrade open): an empty whitelist must never mean "all
+// open waves", or a boot would dispatch into other sessions' work.
+try {
+  const { startConductorLoopFromEnv } = await import("./server/tide-conductor-loop.js");
+  const started = startConductorLoopFromEnv({ log: console });
+  ctx.tideLoop = started.loop;
+  console.log(`[tide-loop] ${started.loop ? "started" : "not started"} (${started.reason})`);
+} catch (e) {
+  console.warn(`[tide-loop] not started: ${e?.message || e}`);
+  ctx.tideLoop = null;
+}
 // Delegation aggregator: hooks the engine AFTER initCron (init clears hook
 // subscribers) — finished manual fan-outs inject the summary turn back into
 // the initiating session; rearm covers groups a restart left pending.
@@ -3572,6 +3587,7 @@ console.log("Platform fully initialized");
 
 async function shutdown() {
   cron.shutdown();
+  ctx.tideLoop?.stop?.();
   ctx.workerPool?.shutdown();
   bots.stopAll();
   catalog.stopCatalog();

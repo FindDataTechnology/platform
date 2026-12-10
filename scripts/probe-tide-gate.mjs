@@ -1,42 +1,117 @@
 #!/usr/bin/env node
-// ── Chain probe: run tide gate on in-flight tasks (wire-tide-gate-verdict-into-settle 6.1) ──────
+// ── Chain probe: run tide gate on in-flight tasks (wire-tide-gate-verdict-into-settle 6.1) ──
 //
-// Reads open waves' in-flight tasks, runs runTideGate on each with real probes,
-// outputs a verdict distribution with a 4-state exit code:
+// Reads open waves' in-flight tasks, runs runTideGate on each with the SAME
+// evidence and evaluator the dispatch path uses, and outputs a verdict
+// distribution with a 4-state exit code:
 //   0 = all pass
-//   1 = any fail
-//   2 = any unknown (and none fail)
+//   1 = any fail (verdict "block")
+//   2 = any unknown / env_gated_pending (and none fail)
 //   3 = probe error (DB/module load/etc)
 //
-// Usage:
-//   node scripts/probe-tide-gate.mjs --db /path/to/fleets.db
-//   FLEET_DB_PATH=/path/to/fleets.db node scripts/probe-tide-gate.mjs
+// The probe judges; it never rewrites. Evidence is collected the way
+// server/tide-dispatch.js collects it for a real settle:
+//   changedFiles  probeDeliverable()'s `anyFiles` — a REAL git read of the
+//                 worktree (base diff + untracked). Absent when the worktree
+//                 cannot be read, which makes file-whitelist `unknown`, never
+//                 a circular "the whitelist is inside the whitelist" pass.
+//   workspace     the task's repo path — the root acceptance reads real files in.
+//   acceptance    the real evaluator (server/tide-acceptance-probe.js →
+//                 facet/acceptance), not a stub.
+//   ci            a real CI verdict file (--ci-verdict / TIDE_CI_VERDICT_FILE);
+//                 unwired = unknown. The probe never invents a green.
+//   openspec      `openspec validate <change> --strict` for change-bound tasks.
 //
-// Probes wired:
-//   - file-whitelist: real (from task.fileWhitelist + evidence.changedFiles)
-//   - ci: unknown by default (no CI probe wired)
-//   - acceptance: evaluates task.acceptance criteria if present, else unknown
-//   - openspec: runs `openspec validate <change> --strict` if task.changeId exists, else unknown
+// Usage:
+//   node scripts/probe-tide-gate.mjs --db /path/to/fleets.db [--wave <id>] [--json]
+//        [--ci-verdict /path/to/verdict.json]
+//   FLEET_DB_PATH=/path/to/fleets.db TIDE_CI_VERDICT_FILE=/path/v.json node scripts/probe-tide-gate.mjs
 
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { spawn } from "node:child_process";
+import { probeDeliverable } from "../server/tide-convergence.js";
 
 const require = createRequire(import.meta.url);
+const SELF = fileURLToPath(import.meta.url);
 
-const args = process.argv.slice(2);
-const flag = (name) => {
-  const i = args.indexOf(`--${name}`);
-  return i >= 0 ? args[i + 1] : undefined;
-};
-const hasFlag = (name) => args.includes(`--${name}`);
+// Reasons that mean the worktree was actually read (same set as
+// server/tide-dispatch.js). Any other reason means "could not judge", and
+// changedFiles must stay absent rather than become [].
+const WORKTREE_READ_REASONS = new Set(["deliverable_observed", "no_deliverable", "base_unreadable"]);
 
-const DB_PATH = flag("db") || process.env.FLEET_DB_PATH || "";
-const JSON_OUT = hasFlag("json");
-const ONLY_WAVE = flag("wave");
+/** Map a gate verdict onto the probe's distribution bucket. Pure. */
+export function bucketOf(verdict) {
+  if (verdict === "pass") return "pass";
+  if (verdict === "block" || verdict === "fail") return "fail";
+  if (verdict === "env_gated_pending") return "envGatedPending";
+  return "unknown";
+}
 
-async function main() {
+/**
+ * Four-state exit code from a distribution. Pure, and the ONLY place the mapping
+ * lives: fail outranks unknown (a red must page even if other tasks are
+ * unjudged), and an env-gated tail is never green.
+ */
+export function exitCodeFor(distribution = {}) {
+  if (Number(distribution.fail ?? 0) > 0) return 1;
+  if (Number(distribution.unknown ?? 0) > 0 || Number(distribution.envGatedPending ?? 0) > 0) return 2;
+  return 0;
+}
+
+/** Real changed-file set for one task, or null when the worktree is unreadable. */
+export function changedFilesOf(task) {
+  const d = probeDeliverable({
+    cwd: task?.repo ?? null,
+    baseSha: task?.baseSha ?? null,
+    fileWhitelist: Array.isArray(task?.fileWhitelist) ? task.fileWhitelist : [],
+  });
+  if (!WORKTREE_READ_REASONS.has(String(d?.reason ?? ""))) return null;
+  return Array.isArray(d.anyFiles) ? d.anyFiles.slice(0, 200) : null;
+}
+
+/**
+ * CI probe from a verdict file. The file is a real CI result captured by the
+ * host (`{status}` for the whole run, or `{tasks: {<taskId>: {status}}}` per
+ * task). Missing/unreadable file = unwired probe = the gate's own `unknown`.
+ */
+export function ciProbeFromFile(file) {
+  if (!file) return null;
+  let raw = null;
+  let readError = null;
+  try {
+    raw = JSON.parse(readFileSync(file, "utf8"));
+  } catch (e) {
+    readError = String(e?.message ?? e);
+  }
+  return async (task) => {
+    if (readError) return { status: "unknown", reason: `CI verdict file unreadable: ${readError}` };
+    const perTask = raw?.tasks && typeof raw.tasks === "object" ? raw.tasks[task?.taskId] : null;
+    const v = perTask ?? raw;
+    const status = v?.status === "pass" || v?.status === "fail" ? v.status : "unknown";
+    return {
+      status,
+      runId: v?.runId ?? null,
+      url: v?.url ?? null,
+      reason: status === "pass" ? null : (v?.reason ?? `CI verdict unavailable in ${path.basename(file)}`),
+    };
+  };
+}
+
+async function main(args = process.argv.slice(2)) {
+  const flag = (name) => {
+    const i = args.indexOf(`--${name}`);
+    return i >= 0 ? args[i + 1] : undefined;
+  };
+  const hasFlag = (name) => args.includes(`--${name}`);
+
+  const DB_PATH = flag("db") || process.env.FLEET_DB_PATH || "";
+  const JSON_OUT = hasFlag("json");
+  const ONLY_WAVE = flag("wave");
+  const CI_FILE = flag("ci-verdict") || process.env.TIDE_CI_VERDICT_FILE || null;
+
   // Validate args
   if (!DB_PATH) {
     console.error("probe-tide-gate: --db is required (path to a fleets.db, or set FLEET_DB_PATH)");
@@ -60,11 +135,12 @@ async function main() {
     }
   }
 
-  // Load wave ledger and tide gate modules
-  let waveLedger, tideGate;
+  // Load wave ledger, tide gate and the REAL acceptance evaluator binding
+  let waveLedger, tideGate, acceptanceProbe;
   try {
     waveLedger = await import("../lib/wave-ledger.js");
     tideGate = await import("../server/tide-gate.js");
+    acceptanceProbe = await import("../server/tide-acceptance-probe.js");
   } catch (e) {
     console.error(`probe-tide-gate: failed to load modules: ${e?.message || e}`);
     return 3;
@@ -92,6 +168,8 @@ async function main() {
   } catch (e) {
     console.error(`probe-tide-gate: db verification failed: ${e?.message || e}`);
     return 3;
+  } finally {
+    db.close();
   }
 
   // Get open waves
@@ -106,65 +184,35 @@ async function main() {
   }
 
   if (waves.length === 0) {
-    const report = { waves: 0, tasks: 0, distribution: { pass: 0, fail: 0, unknown: 0 } };
+    const report = { waves: 0, tasks: 0, distribution: { pass: 0, fail: 0, unknown: 0, envGatedPending: 0 } };
     if (JSON_OUT) console.log(JSON.stringify(report, null, 2));
     else console.log("No open waves — nothing to probe");
     return 0;
   }
 
-  // Probe implementations
-
-  /** CI probe — unknown by default (not wired) */
-  async function probeCI(_task) {
-    return { status: "unknown", reason: "CI probe not wired" };
-  }
-
-  /** Acceptance probe — evaluates task.acceptance if evaluable, else unknown */
-  async function probeAcceptance(task) {
-    const acceptance = Array.isArray(task.acceptance) ? task.acceptance : [];
-    if (acceptance.length === 0) {
-      return { status: "unknown", reason: "task has no acceptance criteria" };
-    }
-    // Each acceptance item is expected to be an object with { id, check, evidence? }
-    // For now we treat them as unknown since we don't have a real evaluator
-    // In future, this could run actual checks against the codebase
-    const items = acceptance.map((a, i) => ({
-      id: a.id ?? `acceptance-${i}`,
-      status: "unknown",
-      evidence: a.evidence ?? null,
-      reason: "acceptance evaluator not implemented",
-    }));
-    return items;
-  }
-
-  /** Openspec strict probe — runs `openspec validate <change> --strict` if changeId exists */
+  // Real openspec strict probe: runs the CLI for change-bound tasks.
   async function probeOpenspecValidate(task) {
     const changeId = task.changeId;
     if (!changeId) {
       return { status: "unknown", reason: "task has no changeId — cannot run openspec validate" };
     }
-    // Find the change directory. Derive from this script's location (repo/scripts/),
-    // never a machine-absolute path — CI checks out the repo elsewhere.
-    const repoRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+    const repoRoot = path.resolve(path.dirname(SELF), "..");
     const workspace = path.resolve(repoRoot, "..");
     const changeDirs = [
       `${workspace}/openspec/changes/${changeId}`,
       `${repoRoot}/openspec/changes/${changeId}`,
     ];
-    let changePath = null;
-    for (const dir of changeDirs) {
-      if (existsSync(dir)) {
-        changePath = dir;
-        break;
-      }
-    }
+    const changePath = changeDirs.find((dir) => existsSync(dir));
     if (!changePath) {
       return { status: "unknown", reason: `change directory not found for ${changeId}` };
     }
-    // Run openspec validate
+    // Run from the tree that OWNS `openspec/changes` (the ancestor three levels
+    // up), not from wherever the probe was launched: `openspec validate` resolves
+    // the change relative to its cwd, so a wrong cwd reads as "not found".
+    const changeRoot = path.resolve(changePath, "../../..");
     return new Promise((resolve) => {
       const child = spawn("openspec", ["validate", changeId, "--strict"], {
-        cwd: workspace,
+        cwd: changeRoot,
         stdio: ["ignore", "pipe", "pipe"],
         env: process.env,
       });
@@ -176,87 +224,71 @@ async function main() {
         resolve({ status: "unknown", reason: `openspec spawn failed: ${e.message}`, output: stderr });
       });
       child.on("exit", (code) => {
-        if (code === 0) {
-          resolve({ status: "pass", output: stdout });
-        } else if (code === 1) {
-          resolve({ status: "fail", reason: stdout.slice(0, 500) || stderr.slice(0, 500), output: stdout });
-        } else {
-          resolve({ status: "unknown", reason: `openspec exited ${code}: ${stderr.slice(0, 500)}`, output: stdout });
-        }
+        if (code === 0) resolve({ status: "pass", output: stdout });
+        else if (code === 1) resolve({ status: "fail", reason: stdout.slice(0, 500) || stderr.slice(0, 500), output: stdout });
+        else resolve({ status: "unknown", reason: `openspec exited ${code}: ${stderr.slice(0, 500)}`, output: stdout });
       });
     });
   }
 
-  // Run gate on a single task
-  async function runGateOnTask(task) {
-    // Build evidence from task (in real usage, this would come from the implementation attempt)
-    const evidence = {
-      changedFiles: task.fileWhitelist ?? [], // Use whitelist as proxy for changed files
-    };
+  const ciProbe = ciProbeFromFile(CI_FILE);
 
+  async function runGateOnTask(task, changedFiles) {
+    const evidence = {
+      // No turn output / exit code exists in a ledger probe: those criteria
+      // read `unknown` (honest), never a fabricated pass.
+      changedFiles,
+      workspace: typeof task.repo === "string" && task.repo ? task.repo : null,
+    };
     const probes = {
-      ci: probeCI,
-      acceptance: probeAcceptance,
+      acceptance: acceptanceProbe.buildAcceptanceProbe(task, evidence),
       openspecValidate: probeOpenspecValidate,
     };
-
+    if (ciProbe) probes.ci = ciProbe;
     return tideGate.runTideGate({ task, evidence, probes });
   }
 
-  let anyFail = false;
-  let anyUnknown = false;
-  let totalTasks = 0;
-  const distribution = { pass: 0, fail: 0, unknown: 0 };
+  const distribution = { pass: 0, fail: 0, unknown: 0, envGatedPending: 0 };
   const results = [];
 
   for (const waveId of waves) {
-    const wave = waveLedger.getWaveLedger(waveId);
-    if (!wave) continue;
-
-    // Get in-flight tasks for this wave (active states)
+    // Get in-flight tasks for this wave (active states). `ready` is included on
+    // purpose: it is exactly "ran, not verified" — the pool the gate exists for.
     const tasks = waveLedger.listTaskLedger(waveId).filter((t) =>
-      ["offered", "leased", "running", "ready"].includes(t.status)
+      ["offered", "leased", "running", "ready"].includes(t.status),
     );
 
     for (const task of tasks) {
-      totalTasks++;
+      // One real read of the worktree per task; the same value feeds the gate
+      // and the report, so the printed evidence is the judged evidence.
+      const changedFiles = changedFilesOf(task);
       let gateResult;
       try {
-        gateResult = await runGateOnTask(task);
+        gateResult = await runGateOnTask(task, changedFiles);
       } catch (e) {
         console.error(`probe-tide-gate: gate error on task ${task.taskId}: ${e?.message || e}`);
         return 3;
       }
 
       const verdict = gateResult.verdict;
-      if (verdict === "block") {
-        anyFail = true;
-        distribution.fail++;
-      } else if (verdict === "unknown") {
-        anyUnknown = true;
-        distribution.unknown++;
-      } else if (verdict === "pass") {
-        distribution.pass++;
-      }
-
+      distribution[bucketOf(verdict)] += 1;
       results.push({
         waveId,
         taskId: task.taskId,
         changeId: task.changeId,
+        status: task.status,
         verdict,
-        checks: gateResult.checks.map((c) => ({
-          id: c.id,
-          status: c.status,
-          reason: c.reason,
-        })),
+        changedFiles,
+        checks: gateResult.checks.map((c) => ({ id: c.id, status: c.status, reason: c.reason })),
       });
     }
   }
 
   const report = {
     waves: waves.length,
-    tasks: totalTasks,
+    tasks: results.length,
     distribution,
+    exitCode: exitCodeFor(distribution),
     results: JSON_OUT ? results : undefined,
   };
 
@@ -265,10 +297,10 @@ async function main() {
   } else {
     console.log(`Waves probed: ${report.waves}`);
     console.log(`Tasks evaluated: ${report.tasks}`);
-    console.log(`Distribution: pass=${distribution.pass} fail=${distribution.fail} unknown=${distribution.unknown}`);
+    console.log(`Distribution: pass=${distribution.pass} fail=${distribution.fail} unknown=${distribution.unknown} env_gated_pending=${distribution.envGatedPending}`);
     for (const r of results) {
       const icon = r.verdict === "pass" ? "✓" : r.verdict === "block" ? "✗" : "?";
-      console.log(`  ${icon} ${r.waveId}/${r.taskId} (${r.changeId ?? "no-change"}) → ${r.verdict}`);
+      console.log(`  ${icon} ${r.waveId}/${r.taskId} (${r.changeId ?? "no-change"}) [${r.status}] → ${r.verdict}`);
       for (const c of r.checks) {
         const cicon = c.status === "pass" ? "✓" : c.status === "fail" ? "✗" : "?";
         console.log(`    ${cicon} ${c.id}${c.reason ? ` — ${c.reason}` : ""}`);
@@ -276,15 +308,15 @@ async function main() {
     }
   }
 
-  // 4-state exit code
-  if (anyFail) return 1;
-  if (anyUnknown) return 2;
-  return 0;
+  return report.exitCode;
 }
 
-main()
-  .then((code) => process.exit(code))
-  .catch((e) => {
-    console.error(`probe-tide-gate: unhandled error: ${e?.message || e}`);
-    process.exit(3);
-  });
+// Only run when executed, so the pure helpers above are importable by tests.
+if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(SELF)) {
+  main()
+    .then((code) => process.exit(code))
+    .catch((e) => {
+      console.error(`probe-tide-gate: unhandled error: ${e?.message || e}`);
+      process.exit(3);
+    });
+}

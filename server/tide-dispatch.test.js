@@ -12,13 +12,17 @@ import { attachWorkerPool } from "./worker-slots.js";
 import {
   configureWaveLedgerDb,
   createWave,
+  createTask,
   getTask,
   offerTask,
+  claimTask,
+  startTask,
+  settleTask,
   listTaskOffers,
   listTaskEvents,
 } from "../lib/wave-ledger.js";
 import { buildTideTaskCard, readTideTaskCard, buildTidePrompt } from "./tide-task-card.js";
-import { registerTideCard, planOffers, dispatchTask, dispatchOffered } from "./tide-dispatch.js";
+import { registerTideCard, planOffers, dispatchTask, dispatchOffered, settleCrossRepoPair } from "./tide-dispatch.js";
 
 function freshDb() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tide-dispatch-"));
@@ -152,8 +156,9 @@ test("② 重复派发不跑第二次：存储在唯一约束处拒绝", async (
   const runner = fakeRunner();
   const first = await dispatchTask({ taskId: "task-0", agent: "w1", runner });
   assert.equal(first.ok, true);
-  // Re-offer is impossible (done), but a racing second dispatch on a live
-  // claim is the real duplicate path: simulate with a slow runner.
+  // A settled task is `ready` now (done is gate-only, wire-tide-gate 2.1), so
+  // re-offer is possible by design; the duplicate path this pins is a racing
+  // second dispatch on a LIVE claim — simulate with a slow runner.
   registerTideCard(card(w, 1, { taskId: "task-dup" }));
   offerTask("task-dup");
   let release;
@@ -310,4 +315,58 @@ test("turn deadline: a never-resolving turn becomes blocked/turn_timeout, never 
   assert.equal(r.turnOutcome, "turn_timeout", "but the turn outcome is specifically turn_timeout");
   assert.equal(r.stage, "turn_timeout");
   assert.ok(elapsed < 5000, `dispatch must return near the deadline, not hang (took ${elapsed}ms)`);
+});
+
+// ── 2.4 companion: the cross-repo pairing lane declares its own evidence set ──
+// completeTask now refuses a `done` whose gate does not name a complete check
+// set. The pairing lane judges ONE thing (did every side land), so it must
+// declare exactly that check — otherwise a legitimate paired landing would be
+// rejected as "no evidence" and the parent would sit in ready forever.
+async function readyParent(taskId) {
+  const w = wave(1);
+  createTask({
+    taskId,
+    waveId: w.waveId,
+    changeId: "cross-repo-demo",
+    repo: "/r/parent",
+    baseSha: "a".repeat(40),
+    branch: "b",
+    fileWhitelist: ["x.js"],
+    acceptance: [{ id: "a1", kind: "exit-code", expect: 0 }],
+    card: {},
+  });
+  offerTask(taskId);
+  claimTask(taskId, { agent: "w1" });
+  startTask(taskId, { agent: "w1" });
+  settleTask(taskId, { agent: "w1", reason: "ok" });
+  assert.equal(getTask(taskId).status, "ready");
+}
+
+test("cross-repo parent: every side landed -> done (pairing check is its evidence)", async () => {
+  freshDb();
+  await readyParent("pair-ok");
+  const r = settleCrossRepoPair({
+    parentTaskId: "pair-ok",
+    repos: [{ id: "left" }, { id: "right" }],
+    landed: { left: true, right: { status: "merged" } },
+    pairId: "pair-1",
+  });
+  assert.equal(r.ok, true, JSON.stringify(r.completed));
+  assert.equal(r.verdict, "paired");
+  assert.equal(getTask("pair-ok").status, "done");
+});
+
+test("cross-repo parent: one side landed -> blocked, never done", async () => {
+  freshDb();
+  await readyParent("pair-half");
+  const r = settleCrossRepoPair({
+    parentTaskId: "pair-half",
+    repos: [{ id: "left" }, { id: "right" }],
+    landed: { left: true },
+    pairId: "pair-2",
+  });
+  assert.equal(r.ok, true);
+  assert.equal(r.verdict, "blocked");
+  assert.equal(r.reason, "unpaired_cross_repo");
+  assert.equal(getTask("pair-half").status, "blocked");
 });

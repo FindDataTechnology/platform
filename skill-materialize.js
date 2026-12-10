@@ -27,7 +27,7 @@ import { mkdirSync, readlinkSync, readdirSync, rmSync, symlinkSync } from "node:
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import yaml from "js-yaml";
 import { atomicWriteTextSync } from "./lib/persistence.js";
-import { safePackagePath, isSkillMdCollision, isTextFilePath } from "./lib/skill-files.js";
+import { planSkillAuxFiles, AUX_SKIP_REASONS } from "./lib/skill-files.js";
 import { storeDir } from "./paths.js";
 import { hashOf, record, hashTree, list, retract } from "./lib/applied-ledger.js";
 
@@ -155,41 +155,37 @@ const MAX_AUX_FILE_CHARS = 512 * 1024;
 // file (atomic), then delete files that are neither SKILL.md nor stored.
 // `mode` is the serving-plane override (see writeSkillTree); null keeps the
 // platform-store default (0600) every dsh-materialized row has always used.
+//
+// Which stored files become disk files is lib/skill-files.js planSkillAuxFiles,
+// not a decision taken here: the same pure plan is unit-tested without a
+// filesystem, and its text rule now admits LICENSE/NOTICE (a vendored skill's
+// license must survive materialization — pack-skill-provenance D4).
 function materializeAuxFiles(dir, files, mode = null) {
-  const wanted = new Set();
-  const entries = files && typeof files === "object" ? Object.entries(files) : [];
-  const opts = mode == null ? undefined : { mode };
-  if (entries.length > MAX_AUX_FILES) {
+  const plan = planSkillAuxFiles(files, { maxFiles: MAX_AUX_FILES, maxFileChars: MAX_AUX_FILE_CHARS });
+  if (plan.refused) {
     // Fail loud on the whole aux set rather than writing a partial tree that
     // would read as a complete skill while silently missing files.
-    console.warn(`[skill-materialize] refusing ${entries.length} auxiliary files (> ${MAX_AUX_FILES}); none written`);
+    console.warn(`[skill-materialize] refusing ${plan.refused.count} auxiliary files (> ${plan.refused.maxFiles}); none written`);
     return;
   }
-  for (const [relPath, text] of entries) {
-    // Reuse the shared package-path rules (no absolute / backslash / '..' /
-    // drive letter) plus the SKILL.md-collision and text-extension guards — a
-    // files key must never clobber the rendered SKILL.md nor drop a binary.
-    const clean = safePackagePath(relPath);
-    if (!clean || isSkillMdCollision(clean)) {
-      console.warn(`[skill-materialize] skipping unsafe auxiliary path "${relPath}"`);
-      continue;
-    }
-    const body = String(text ?? "");
-    if (!isTextFilePath(clean, body.slice(0, 64))) {
-      console.warn(`[skill-materialize] skipping non-text auxiliary file "${relPath}"`);
-      continue;
-    }
-    if (body.length > MAX_AUX_FILE_CHARS) {
-      console.warn(`[skill-materialize] skipping oversized auxiliary file "${relPath}" (${body.length} > ${MAX_AUX_FILE_CHARS})`);
-      continue;
-    }
-    const target = safeAuxPath(dir, clean);
+  for (const { path, reason } of plan.skipped) {
+    if (reason === AUX_SKIP_REASONS.UNSAFE_PATH) console.warn(`[skill-materialize] skipping unsafe auxiliary path "${path}"`);
+    else if (reason === AUX_SKIP_REASONS.SKILL_MD) console.warn(`[skill-materialize] skipping unsafe auxiliary path "${path}"`);
+    else if (reason === AUX_SKIP_REASONS.NON_TEXT) console.warn(`[skill-materialize] skipping non-text auxiliary file "${path}"`);
+    else console.warn(`[skill-materialize] skipping oversized auxiliary file "${path}"`);
+  }
+  const wanted = new Set();
+  const opts = mode == null ? undefined : { mode };
+  for (const { path, body } of plan.write) {
+    const target = safeAuxPath(dir, path);
     if (!target) {
-      console.warn(`[skill-materialize] skipping unsafe auxiliary path "${relPath}"`);
+      console.warn(`[skill-materialize] skipping unsafe auxiliary path "${path}"`);
       continue;
     }
     wanted.add(target);
     mkdirSync(dirname(target), { recursive: true });
+    // Bytes verbatim: no trimming, no header stripping. A vendored file's
+    // SPDX header is what the publish preflight matches provenance against.
     atomicWriteTextSync(target, body, opts);
   }
   // Stale sweep: any file under the dir that is not SKILL.md and not in the
