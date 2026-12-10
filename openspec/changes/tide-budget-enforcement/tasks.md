@@ -13,7 +13,7 @@
 
 ## 3. 与 cancel 的协作（随 tide-task-cancel 落地）
 
-- [ ] 3.1 取消任务时关闭其 open 的 budget 行（若存在） — **verify**: 取消 running 任务后 `tide budget status` 的 live 减一
+- [x] 3.1（核：cancelTask 内 UPDATE session_budget SET closed_at WHERE task_id=?，test/tide-budget-cancel-close 1/1） 取消任务时关闭其 open 的 budget 行（若存在） — **verify**: 取消 running 任务后 `tide budget status` 的 live 减一
 
 ## 4. 真实验收与收口
 

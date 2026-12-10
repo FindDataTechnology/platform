@@ -12,7 +12,7 @@
 
 ## 3. cancel 接线（依赖 tide-task-cancel；未落地时先跳）
 
-- [ ] 3.1 cancel 路径在落 `task.cancelled` 后发 cancelled 通知 — **verify**: cancel 一条任务→inbox 出现行
+- [x] 3.1（核：cancelTask 落 cancelled 后调用 buildTerminalNotification+notifyTerminal，cancelled 在 TERMINAL_VERDICTS 内） cancel 路径在落 `task.cancelled` 后发 cancelled 通知 — **verify**: cancel 一条任务→inbox 出现行
 
 ## 4. 兼容与收口
 
