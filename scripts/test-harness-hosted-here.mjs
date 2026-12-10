@@ -190,7 +190,7 @@ test("3.3 catalog execute but NO allowlist command ⇒ not hosted", () => {
   assert.equal(verdict.hosted, false);
   assert.match(verdict.reason, /allowlist/);
   // And the heartbeat set built with an empty allowlist never names it.
-  assert.deepEqual(createHarnessRegistry({ acpCommands: {} }).names(), ["dsh"]);
+  assert.deepEqual(createHarnessRegistry({ acpCommands: {} }).names().sort(), ["dsh", "flotilla"]);
 });
 
 test("3.3 allowlist command but NO layout implementation ⇒ not hosted", () => {
@@ -211,7 +211,7 @@ test("3.3 allowlist command but NO catalog execute facet ⇒ not hosted", () => 
   // invent an execute facet.
   const reg = createHarnessRegistry({ acpCommands: { zcode: ["zcode"] } });
   assert.ok(!reg.names().includes("zcode"));
-  assert.deepEqual(reg.names(), ["dsh"]);
+  assert.deepEqual(reg.names().sort(), ["dsh", "flotilla"]);
   assert.match(hostabilityVerdict("zcode", { acpCommands: { zcode: ["zcode"] } }).reason, /no execute facet/);
 });
 
