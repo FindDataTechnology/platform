@@ -8,6 +8,7 @@
 // tool reads/manages. Everything the conductor does is visible + steerable.
 //
 //   tide status [--json]                         # all waves + task counts + live?
+//   tide budget status [--json]                  # global session budget + refusals
 //   tide list [--wave <id>] [--json]             # tasks: id, change, status, gate
 //   tide show <taskId> [--json]                  # one task + its event trail
 //   tide events <taskId> [--json]                # raw task_events
@@ -39,7 +40,7 @@ import { fileURLToPath } from "node:url";
 import { runCwdOf } from "../server/tide-task-card.js";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const TIDE_COMMANDS = ["status", "list", "show", "events", "dispatch", "ask", "pair-repair", "env-round"];
+const TIDE_COMMANDS = ["status", "budget", "list", "show", "events", "dispatch", "ask", "pair-repair", "env-round"];
 
 /** Value of `--name`, or `fallback` when absent. Pure over argv. */
 export function flagValue(argv, name, fallback = null) {
@@ -56,6 +57,7 @@ export function usageText() {
     "用法: tide <command> [options] [--db path] [--json]",
     "",
     "  status                         列波次：id / fleet / status / 任务计数 / 是否在跑",
+    "  budget status                  全局 session 预算：free / 每额度剩余 / 最近拒绝记录",
     "  list [--wave <id>]             列任务：id / change / status / gate",
     "  show <taskId>                  单个任务 + 事件轨迹",
     "  events <taskId>                原始 task_events",
@@ -159,10 +161,10 @@ function taskCounts(tasks) {
 const isLive = (tasks) => tasks.some((t) => ["running", "claimed", "leased"].includes(t.status));
 
 /** One structured wave row — shared by `status` and `status --json`. */
-export function waveSummary(ledger, waveId) {
+export function waveSummary(ledger, waveId, { queueHealth = null, fleetSummary = null, budgetRefusals = null } = {}) {
   const w = ledger.getWaveLedger(waveId) ?? {};
   const tasks = (() => { try { return ledger.listTaskLedger(waveId); } catch { return []; } })();
-  return {
+  const row = {
     waveId,
     fleetId: w.fleetId ?? null,
     status: w.status ?? null,
@@ -171,6 +173,77 @@ export function waveSummary(ledger, waveId) {
     counts: taskCounts(tasks),
     live: isLive(tasks),
   };
+  if (queueHealth !== null) row.queueHealth = queueHealth;
+  if (fleetSummary !== null) row.fleetSummary = fleetSummary;
+  if (budgetRefusals !== null) row.budgetRefusals = budgetRefusals;
+  return row;
+}
+
+/** The nine queueHealth keys the observability spec exposes, with honest zeros. */
+export function queueHealthView(q = {}) {
+  return {
+    queued: q?.queued ?? 0,
+    running: q?.running ?? 0,
+    oldestQueuedMs: q?.oldestQueuedMs ?? null,
+    overBudget: q?.overBudget ?? 0,
+    degraded: q?.degraded === true,
+    queuedExempt: q?.queuedExempt ?? 0,
+    superseded: q?.superseded ?? 0,
+    droppedStale: q?.droppedStale ?? 0,
+    stalledIgnitions: q?.stalledIgnitions ?? 0,
+  };
+}
+
+/** Per-lane rollup from already-summarised waves; same fleetId = one lane. */
+export function fleetSummaries(waveRows) {
+  const byFleet = new Map();
+  for (const row of waveRows) {
+    const fleetId = row.fleetId ?? null;
+    let lane = byFleet.get(fleetId);
+    if (!lane) {
+      lane = { fleetId, capacity: null, liveCount: 0, waveIds: [] };
+      byFleet.set(fleetId, lane);
+    }
+    if (Number.isFinite(row.capacity)) {
+      lane.capacity = lane.capacity === null ? row.capacity : Math.max(lane.capacity, row.capacity);
+    }
+    if (row.live === true) lane.liveCount += 1;
+    lane.waveIds.push(row.waveId);
+  }
+  return [...byFleet.values()];
+}
+
+/** Budget CLI view: the four decision numbers plus the durable refusal window. */
+export function budgetStatusView(status = {}, refusals = []) {
+  status = status ?? {};
+  return {
+    free: status.free ?? 0,
+    perHourRemaining: status.perHourRemaining ?? 0,
+    childrenRemaining: status.childrenRemaining ?? 0,
+    limits: status.limits ?? {},
+    refusals: (refusals ?? []).map((r) => ({
+      taskId: r.taskId ?? null,
+      reason: r.reason ?? null,
+      live: r.live ?? null,
+      openedInWindow: r.openedInWindow ?? null,
+      children: r.children ?? null,
+      at: r.at ?? null,
+    })),
+  };
+}
+
+/** Read the in-cell task engine from a separate CLI process (no drain boot). */
+async function cliQueueHealth() {
+  try {
+    const engine = await import("../task-engine.js");
+    // The CLI has no booted engine; load the persisted records once, silently,
+    // so `status --json` reports the same queue the cell's /api/ready sees.
+    if ((engine.allRecords?.() ?? []).length === 0) engine.loadTasks?.({ quiet: true });
+    const health = engine.queueHealth({ budgetOf: engine.resolveBudgetFor });
+    return queueHealthView(health);
+  } catch {
+    return queueHealthView(null);
+  }
 }
 
 /** Compute cross-repo pairing info for a wave from its tasks. */
@@ -237,6 +310,27 @@ async function main(argv) {
     return 0;
   }
 
+  if (cmd === "budget") {
+    if (argv[1] !== "status") {
+      console.error("tide budget 只支持 status：tide budget status [--json] [--db path]");
+      return 2;
+    }
+    const view = budgetStatusView(
+      ledger.sessionBudgetStatus(),
+      ledger.listBudgetRefusals({ limit: 20 }),
+    );
+    if (json) {
+      console.log(JSON.stringify({ db: dbPathOf(argv), ...view }, null, 2));
+      return 0;
+    }
+    const { limits, refusals } = view;
+    console.log(`tide budget: free=${view.free} perHourRemaining=${view.perHourRemaining} childrenRemaining=${view.childrenRemaining}`);
+    console.log(`limits: maxLive=${limits.maxLive} maxNewPerHour=${limits.maxNewPerHour} maxChildrenPerSession=${limits.maxChildrenPerSession}`);
+    if (!refusals.length) console.log("refusals: (none)");
+    else for (const r of refusals) console.log(`  ${r.taskId ?? "-"}  ${r.reason}  live=${r.live} openedInWindow=${r.openedInWindow} children=${r.children}`);
+    return 0;
+  }
+
   if (cmd === "status") {
     const ids = waves();
     if (json) {
@@ -251,9 +345,16 @@ async function main(argv) {
         // no store / old db: an empty list, never a fabricated tail
       }
       // Cross-repo pairing info (tide-cross-repo-partial-repair): compute per wave
-      const wavesWithPairing = await Promise.all(ids.map(async (id) => ({
-        ...waveSummary(ledger, id),
-        pairing: await computeWavePairing(ledger, id),
+      const base = ids.map((id) => waveSummary(ledger, id));
+      const lanes = fleetSummaries(base);
+      const queue = await cliQueueHealth();
+      const refusals = ledger.listBudgetRefusals({ limit: 20 });
+      const wavesWithPairing = await Promise.all(base.map(async (s, i) => ({
+        ...s,
+        queueHealth: queue,
+        fleetSummary: lanes.find((lane) => (lane.fleetId ?? null) === (s.fleetId ?? null)) ?? null,
+        budgetRefusals: refusals,
+        pairing: await computeWavePairing(ledger, ids[i]),
       })));
       console.log(JSON.stringify({ db: dbPathOf(argv), waves: wavesWithPairing, envGatedTails }, null, 2));
       return 0;

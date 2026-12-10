@@ -415,7 +415,7 @@ function deriveLegacyState(record) {
 // fields and a stable session id. Repair: `running` becomes `interrupted`
 // (never re-executed), `queued` is collected for re-enqueue after the
 // scheduling front-end initializes.
-function loadTasks() {
+function loadTasks({ quiet = false } = {}) {
   repairQueue.length = 0;
   const saved = readJsonOr(JOBS_FILE, [], { label: "task-engine" });
   if (!Array.isArray(saved)) return false;
@@ -485,7 +485,7 @@ function loadTasks() {
     }
     tasks.set(t.id, { ...t, job: null });
   }
-  console.log(`[task-engine] Loaded ${tasks.size} task(s) from storage`);
+  if (!quiet) console.log(`[task-engine] Loaded ${tasks.size} task(s) from storage`);
   return dirty;
 }
 
