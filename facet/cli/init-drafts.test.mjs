@@ -1,6 +1,6 @@
 // ── facet init 2.x / 3.x: session → drafts → validate → write ───────────────
 //
-//   node --test openspec/changes/facet-init-pack-factory/init-drafts.test.mjs
+//   node --test facet/cli/init-drafts.test.mjs
 //
 // Pins the drafting half of `facet init` (tasks 2.1 / 2.2 / 3.1 / 3.2):
 //   · 2.1 the prompt carries the REMOTE baseline facts, the anti-duplicate list
@@ -26,7 +26,7 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 
-const CLI = path.join(import.meta.dirname, "../../../facet/cli/facet.js");
+const CLI = path.join(import.meta.dirname, "facet.js");
 const mod = await import(pathToFileURL(CLI).href);
 const {
   initRun,
