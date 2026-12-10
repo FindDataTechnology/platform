@@ -113,7 +113,14 @@ export function createSteelProvider({ baseUrl, apiKey = null, fetchImpl = global
       if (failed) {
         const err = failed.error;
         const reason = typeof err === "string" ? err : (err?.message ?? err?.code ?? failed.effect ?? "command failed");
-        return { status: "fail", failedStep: i, reason: String(reason), evidence: { command: failed.command, page: lastPage } };
+        const page = res.page ?? lastPage;
+        // An expired login announces itself as the site bouncing to a sign-in
+        // page; surface it as needs_reauth (the broker offers live-view
+        // re-login) instead of a generic step failure (6.4).
+        if (looksLikeLoginWall(res, page)) {
+          return { status: "needs_reauth", failedStep: i, reason: "site redirected to sign-in (session expired)", evidence: { command: failed.command, page } };
+        }
+        return { status: "fail", failedStep: i, reason: String(reason), evidence: { command: failed.command, page } };
       }
     }
     // Nothing expressible ran → unknown, never a silent pass.
@@ -179,6 +186,17 @@ function toSteelCommand(step) {
 function unavailable(r, what) {
   const reason = r.json?.message ?? r.json?.error ?? `steel ${what} failed (${r.status})`;
   return { ok: false, status: "unknown", reason: String(reason).slice(0, 300) };
+}
+
+// Login-wall heuristic: the current URL path or page text names a sign-in
+// surface. A false negative costs a plain step failure (same as today); a false
+// positive only offers a re-login link, it never fakes a pass.
+const LOGIN_WALL_HINTS = /(^|\/)(login|signin|sign-in|auth|sso)([/?#]|$)/i;
+function looksLikeLoginWall(result, page) {
+  const href = String(page?.url ?? "");
+  if (href && LOGIN_WALL_HINTS.test(href)) return true;
+  const text = (result?.results ?? []).map((x) => String(x?.snapshot ?? "")).join("\n");
+  return /sign in|log in|登录|登陆/i.test(text) && /(password|密码)/i.test(text);
 }
 
 // Steel command args are case-sensitive strings; a body that isn't JSON at all

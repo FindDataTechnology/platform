@@ -38,9 +38,10 @@ export function createBrowserBroker({ providers, contextStore, order } = {}) {
     if (!Array.isArray(steps) || steps.length === 0) return { status: "unknown", reason: "no steps" };
     const { provider, error } = pick(providerName);
     if (error) return { status: "unknown", reason: error };
-    const context = await contextStore.get(owner, provider.name);
-    const acq = await provider.acquire({ context });
-    if (!acq.ok) return { status: "unknown", reason: `acquire failed: ${acq.reason ?? "unavailable"}` };
+    const loaded = await readContext(owner, provider.name);
+    if (!loaded.ok) return loaded.failure;
+    const acq = await provider.acquire({ context: loaded.context });
+    if (!acq.ok) return acquireFailure(acq);
     try {
       const result = await provider.run({ sessionId: acq.sessionId, steps });
       return result;
@@ -61,10 +62,34 @@ export function createBrowserBroker({ providers, contextStore, order } = {}) {
     const { provider, error } = pick(providerName);
     if (error) return { ok: false, status: "unknown", reason: error };
     if (!provider.capabilities?.cdp) return { ok: false, status: "unavailable", reason: `provider '${provider.name}' offers no CDP handle` };
-    const context = await contextStore.get(owner, provider.name);
-    const acq = await provider.acquire({ context });
-    if (!acq.ok) return { ok: false, status: "unknown", reason: acq.reason ?? "unavailable" };
+    const loaded = await readContext(owner, provider.name);
+    if (!loaded.ok) return { ok: false, ...loaded.failure };
+    const acq = await provider.acquire({ context: loaded.context });
+    if (!acq.ok) return { ok: false, ...acquireFailure(acq) };
     return { ok: true, provider: provider.name, sessionId: acq.sessionId, cdpEndpoint: acq.cdpEndpoint, liveViewUrl: acq.liveViewUrl ?? null };
+  }
+
+  // Login-state degradation (6.4), the honesty half of the online context
+  // contract: an unreachable store is `context_store_unavailable` BEFORE any
+  // session exists (silently acquiring a logged-out browser would read as "the
+  // site logged me out"), and an expired login surfaces `needs_reauth` with the
+  // live-view handle for a human re-login — never a fake logged-in session.
+  async function readContext(owner, providerName) {
+    let context;
+    try {
+      context = await contextStore.get(owner, providerName);
+    } catch (e) {
+      return { ok: false, failure: { status: "unavailable", reason: "context_store_unavailable", error: String(e?.message ?? e) } };
+    }
+    return { ok: true, context };
+  }
+  function acquireFailure(acq) {
+    // A provider that noticed the login expired says so in-band; keep its word
+    // (and the re-login affordance) instead of collapsing it to a generic failure.
+    const reason = String(acq?.reason ?? "unavailable");
+    const needsReauth = acq?.needsReauth === true || /needs_reauth|context_expired/.test(reason);
+    if (needsReauth) return { status: "needs_reauth", reason: "needs_reauth", liveViewUrl: acq?.liveViewUrl ?? null };
+    return { status: "unavailable", reason: `acquire failed: ${reason}` };
   }
 
   async function release({ provider: providerName, sessionId } = {}) {

@@ -41,6 +41,6 @@
 - [x] 6.1 （已完成）createContextStore({backend,crypto}) async API；memory 默认 + sqlite/pg 注入。 `context-store` 可插拔后端：`createContextStore({ backend })`，backend ∈ `memory`(本地默认) | `pg` | `redis`；接口（get/set/has/delete by owner）不变。v1 保持 memory，pg/redis 是线上后端。
 - [x] 6.2 （已完成）createEnvelopeCrypto AES-256-GCM；落库密文，直读无明文（测试证）。 信封加密：context JSON 用 k8s secret 的 `CONTEXT_ENCRYPTION_KEY` 做 AES-GCM；落库为密文，broker 持有 key 解密；直读 DB/Redis 不得见明文 cookie。
 - [x] 6.3 （已完成-部分）内置 sqlite 文件 backend（better-sqlite3，零新依赖，跨重启持久）；pg 注入同形状（backends 接口统一）。跨副本共享取决于挂载卷。 pg/redis backend 实现 + 跨副本共享验证：pod 重启/多副本后同 owner 复用登录态、无需重登。
-- [ ] 6.4 失效与不可达如实降级：cookie 过期 → `needs_reauth` + live-view 重登；存储不可达 → `context_store_unavailable`，不建会话、不假装已登录。
+- [x] 6.4 失效与不可达如实降级：存储不可达 → broker 在**建会话之前**报 `context_store_unavailable`（负例：provider.acquire 调用数=0）；cookie 过期 → provider 报 `needs_reauth`（含 liveViewUrl 重登把手）或 Steel 步骤落到 sign-in 页被识别为 `needs_reauth`，gate 侧非 pass/fail 一律折 unknown（永不假 pass）。测试：broker 17/17（含三态负例）。真机 Steel 实跑重登流仍属 4.5/6.5 真机轮。
 - [ ] 6.5 真人 owner 登录导出 / 服务账号（secret 驱动无头脚本）登录导出——两条来源都落进对应 owner 的 context。
 - [x] 6.6 （已完成）context-store.test 6/6：memory 往返、隔离、加密密文、错key=absent、持久backend、sqlite跨重启+密文。 单测/真机：加密落库密文、重启复用、跨 owner 隔离（B 读不到 A 的密文/明文）、存储不可达如实报。

@@ -155,3 +155,74 @@ test("resolveBrowserSteps runs only browser-steps assertions", async () => {
   assert.deepEqual(calls, ["b1"]);
   assert.deepEqual(map, { b1: "pass" });
 });
+
+// ── 6.4: login-state degradation is honest (no fake session) ──────────────────
+
+test("unreachable context store -> context_store_unavailable, NO session acquired", async () => {
+  const { provider, seen } = fakeSteel();
+  const broken = {
+    async get() { throw new Error("ECONNREFUSED pg:5432"); },
+    async set() {}, async has() { return false; }, async delete() {},
+  };
+  const broker = createBrowserBroker({ providers: { steel: provider }, contextStore: broken });
+  const runOut = await broker.run({ owner: "a@x.com", steps: [{ op: "goto", url: "https://e" }] });
+  assert.equal(runOut.status, "unavailable");
+  assert.equal(runOut.reason, "context_store_unavailable");
+  const acqOut = await broker.acquire({ owner: "a@x.com" });
+  assert.equal(acqOut.ok, false);
+  assert.equal(acqOut.reason, "context_store_unavailable");
+  assert.equal(seen.acquires.length, 0, "no browser may be launched when the store is unreachable");
+});
+
+test("expired login -> needs_reauth with the live-view handle, never a fake session", async () => {
+  const { provider, seen } = fakeSteel();
+  provider.acquire = async ({ context } = {}) => {
+    seen.acquires.push(context);
+    return { ok: false, reason: "needs_reauth", needsReauth: true, liveViewUrl: "http://lv/relogin" };
+  };
+  const store = createContextStore();
+  await store.set("a@x.com", "steel", { cookies: "expired" });
+  const broker = createBrowserBroker({ providers: { steel: provider }, contextStore: store });
+  const out = await broker.run({ owner: "a@x.com", steps: [{ op: "goto", url: "https://e" }] });
+  assert.equal(out.status, "needs_reauth");
+  assert.equal(out.liveViewUrl, "http://lv/relogin", "the re-login affordance rides along");
+  assert.notEqual(out.status, "pass");
+  assert.equal(seen.runs?.length ?? 0, 0, "no steps ran on a logged-out session");
+  const acqOut = await broker.acquire({ owner: "a@x.com" });
+  assert.equal(acqOut.ok, false);
+  assert.equal(acqOut.status, "needs_reauth");
+});
+
+test("a provider reporting context_expired in-band is also needs_reauth (not generic failure)", async () => {
+  const { provider } = fakeSteel();
+  provider.acquire = async () => ({ ok: false, reason: "context_expired" });
+  const broker = createBrowserBroker({ providers: { steel: provider }, contextStore: createContextStore() });
+  const out = await broker.acquire({ owner: "a@x.com" });
+  assert.equal(out.status, "needs_reauth");
+});
+
+test("steel: a step that lands on a sign-in page is needs_reauth (6.4), not a generic fail", async () => {
+  const fakeFetch = async (_url, opts) => {
+    const body = JSON.parse(opts.body);
+    const isSnap = body.commands.some((c) => c.command === "snapshot");
+    const results = isSnap
+      ? [{ command: "snapshot", ok: true, snapshot: "Sign in to continue  Password" }]
+      : [{ command: "click", ok: false, error: { message: "element not found" } }];
+    // The page object carries the redirected URL.
+    return { ok: true, status: 200, text: async () => JSON.stringify({ results, page: { url: "https://site.example/login?next=/app" } }) };
+  };
+  const steel = createSteelProvider({ baseUrl: "http://steel", fetchImpl: fakeFetch });
+  const out = await steel.run({ sessionId: "s1", steps: [{ op: "click", target: "#go" }] });
+  assert.equal(out.status, "needs_reauth");
+  assert.match(out.reason, /sign-in|expired/);
+});
+
+test("steel: ordinary element-missing failure stays fail (negative control)", async () => {
+  const fakeFetch = async () => {
+    const results = [{ command: "click", ok: false, error: { message: "element not found" } }];
+    return { ok: true, status: 200, text: async () => JSON.stringify({ results, page: { url: "https://site.example/app" } }) };
+  };
+  const steel = createSteelProvider({ baseUrl: "http://steel", fetchImpl: fakeFetch });
+  const out = await steel.run({ sessionId: "s1", steps: [{ op: "click", target: "#go" }] });
+  assert.equal(out.status, "fail");
+});
