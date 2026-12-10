@@ -262,10 +262,10 @@ function unjudgeableGate(task, err) {
 /**
  * Assemble the probe set for one gate run. Host-supplied hooks win; otherwise
  * acceptance is the real evaluator binding, openspec is the real CLI probe, and
- * CI is wired only when a verdict file is configured (no file = no probe =
- * the gate's own "CI probe not wired" unknown).
+ * CI comes from a verdict file if configured, else the task's github slug, else
+ * the checkout's `github` remote. No source = an `unknown` probe that says so.
  */
-async function gateProbesOf({ task, evidence, cwd, openspecRoot = null, ciVerdictFile = null, given = {} }) {
+export async function gateProbesOf({ task, evidence, cwd, openspecRoot = null, ciVerdictFile = null, given = {} }) {
   const probes = { ...given };
   if (typeof probes.acceptance !== "function") {
     try {
@@ -304,29 +304,35 @@ async function gateProbesOf({ task, evidence, cwd, openspecRoot = null, ciVerdic
     if (file) {
       probes.ci = buildCiProbe({ file });
     } else {
-      // No verdict file: ask GITHUB directly for the real CI verdict on this
-      // commit. This is the "GitHub CI 作判据" path — only when the repo is a
-      // GitHub slug (owner/name) and a commit sha is on the task; otherwise the
-      // probe stays unwired (gate reads `ci: unknown`, never a fake green).
-      // A LOCAL path (gitee worktree: /Users/.../paas-tide) carries no github
-      // slug in the string itself — resolve it from the checker-out's own
-      // `github` remote. Measured 2026-12-11 (b5): ci was unknown 34/34 because
+      // No verdict file: ordered fallback — a github.com slug on the task, then
+      // the checkout's own `github` remote (the gitee worktree carries no slug
+      // in its path). Measured 2026-12-11 (b5): ci was unknown 34/34 because
       // this bridge was missing; the GitHub public mirror is where CI runs.
+      // A three-way miss stays unknown, but names every source it tried.
       const repoLoc = task[TASK_FIELDS.repo] ?? cwd;
-      const slug = githubSlugOf(repoLoc) ?? githubSlugOfRemote(repoLoc);
       const sha = task[TASK_FIELDS.baseSha] ?? null;
-      if (slug && sha) probes.ci = buildGithubCiProbe({ slug, sha});
+      const slug = githubSlugOf(repoLoc) ?? githubSlugOfRemote(repoLoc);
+      if (slug && sha) {
+        probes.ci = buildGithubCiProbe({ slug, sha });
+      } else {
+        probes.ci = async () => ({
+          status: "unknown",
+          reason: slug
+            ? "no CI predicate source: github slug resolved but the task carries no baseSha"
+            : "no CI predicate source: TIDE_CI_VERDICT_FILE unset, githubSlugOf(task.repo) found no slug, and github remote lookup returned nothing",
+        });
+      }
     }
   }
   return probes;
 }
 
 /** "owner/name" from a local checkout's `github` remote; null when absent. */
-function githubSlugOfRemote(loc) {
+export function githubSlugOfRemote(loc) {
   if (typeof loc !== "string" || !loc.includes("/")) return null;
   try {
-    // `git -C <dir> remote get-url github` — the write face of this workspace
-    // is pinned to the github remote by convention (root CLAUDE.md).
+    // `git -C <dir> remote get-url github` — `github` is the public CI mirror
+    // of this gitee-pinned workspace, so the remote is where CI runs.
     const out = execFileSync("git", ["-C", loc, "remote", "get-url", "github"], {
       encoding: "utf8",
       timeout: 5_000,

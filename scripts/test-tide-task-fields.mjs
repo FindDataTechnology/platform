@@ -128,16 +128,19 @@ test("5.2 card → ledger → gate round-trips one fileWhitelist under the share
     assert.equal(inside.checks.find((c) => c.id === "file-whitelist").status, "pass");
 
     // A CHANGE-BOUND card (this fixture carries changeId) touching a file the
-    // docs never enumerated is `unknown` — the derived whitelist is not
-    // exhaustive, so the gate must not false-block (server/tide-gate.js branch,
-    // measured semantics since ce95a2e90).
+    // docs never enumerated is a PASS with a note: the derived whitelist is not
+    // exhaustive, so the outside path is recorded as evidence, not a verdict
+    // (electrify-tide-gate 3.1; measured 33/34 false-unknowns on b5's ledger).
     const outsideChangeBound = await runTideGate({
       task: row,
       evidence: { changedFiles: ["lib/wave-ledger.js"] },
       probes: PASS_PROBES,
     });
-    assert.equal(outsideChangeBound.verdict, "unknown");
-    assert.deepEqual(outsideChangeBound.checks.find((c) => c.id === "file-whitelist").evidence.outside, ["lib/wave-ledger.js"]);
+    assert.equal(outsideChangeBound.verdict, "pass", JSON.stringify(outsideChangeBound.checks));
+    const whitelistCheck = outsideChangeBound.checks.find((c) => c.id === "file-whitelist");
+    assert.equal(whitelistCheck.status, "pass");
+    assert.match(whitelistCheck.reason, /1 path\(s\) outside derived scope — recorded, not blocking/);
+    assert.deepEqual(whitelistCheck.evidence.outside, ["lib/wave-ledger.js"]);
 
     // A NON-change-bound card with an exhaustive whitelist is still strictly
     // judged: outside its files is a hard block. Both semantics are pinned.

@@ -51,6 +51,20 @@ test("a changed file outside the whitelist -> block", async () => {
   assert.match(gate.checks.find((c) => c.id === "file-whitelist").reason, /lib\/secret\.js/);
 });
 
+test("change-bound card outside the derived scope -> pass with a recorded note", async () => {
+  const gate = await runTideGate({
+    task: { ...TASK, changeId: "electrify-tide-gate" },
+    evidence: { changedFiles: ["lib/a.js", "lib/extra.js"] },
+    probes: PASS_PROBES,
+  });
+  const fw = gate.checks.find((c) => c.id === "file-whitelist");
+  assert.equal(fw.status, "pass");
+  assert.match(fw.reason, /1 path\(s\) outside derived scope — recorded, not blocking/);
+  assert.deepEqual(fw.evidence.outside, ["lib/extra.js"]);
+  assert.equal(gate.verdict, "pass");
+  assert.equal(assertMergeAllowed({ gate, runtimePreset: "conductor" }).ok, true);
+});
+
 test("missing acceptance verdicts -> unknown; a failed criterion -> block", async () => {
   const unknown = await runTideGate({
     task: TASK,

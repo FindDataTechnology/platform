@@ -18,8 +18,12 @@
 //   workspace     the task's repo path — the root acceptance reads real files in.
 //   acceptance    the real evaluator (server/tide-acceptance-probe.js →
 //                 facet/acceptance), not a stub.
-//   ci            a real CI verdict file (--ci-verdict / TIDE_CI_VERDICT_FILE);
-//                 unwired = unknown. The probe never invents a green.
+//   ci            the dispatch path resolves CI in three ordered layers:
+//                 (1) a verdict file (--ci-verdict / TIDE_CI_VERDICT_FILE),
+//                 (2) a github.com slug on the task, (3) the checkout's own
+//                 `github` remote (electrify-tide-gate 1.2). This read-only
+//                 probe has the first layer only: with no verdict file it
+//                 reports ci `unknown`, never a green from the other two.
 //   openspec      `openspec validate <change> --strict` for change-bound tasks.
 //
 // Usage:

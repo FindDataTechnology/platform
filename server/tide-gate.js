@@ -7,13 +7,20 @@
 // gate `pass` that names every check.
 //
 // ENFORCED vs [advisory] — the boundary, stated on both sides (wire-tide-gate
-// 5.3). Everything this file checks (the four ids in TIDE_GATE_CHECKS) is
-// ENFORCED: a non-pass fails the task, and `completeTask` in lib/wave-ledger.js
-// will not write `done` without all four. The "交付纪律" paragraph in
-// `buildTidePrompt` (server/tide-task-card.js) is [advisory]: a worker may
-// ignore it and the gate will not fail it. If a rule must bind the worker, it
-// belongs in a check here — not in prompt prose; if it is only advice, it
-// belongs in the prompt, not in a check.
+// 5.3). Three checks here are ENFORCED for every card: `ci`, `acceptance` and
+// `openspec` — a non-pass fails the task, and `completeTask` in
+// lib/wave-ledger.js will not write `done` without all four. `file-whitelist`
+// is ENFORCED for a plain card (no changeId: outside paths fail), but ADVISORY
+// for a change-bound card: outside paths are recorded in evidence.outside with
+// a pass-with-note, never blocked. Measured 2026-12-11 (b5) over 34 gate
+// evaluations: ci was unknown 34/34 (no bridge to the public mirror) and the
+// change-bound whitelist was non-pass 33/34 — the implementation surface of a
+// change cannot be pre-enumerated, so the four checks + convergence + tasks.md
+// + tasks.md ticks judge delivery instead. The "交付纪律" paragraph in
+// `buildTidePrompt` (server/tide-task-card.js) is [advisory] for BOTH cases: a
+// worker may ignore it and the gate will not fail it. If a rule must bind the
+// worker, it belongs in an ENFORCED check here — not in prompt prose; if it is
+// only advice, it belongs in the prompt, not in a check.
 //
 // tide-dispatch-gaps D2 adds a FOURTH verdict: `env_gated_pending`. A card's
 // tasks split into "machine-codeable" (this round can judge) and
@@ -92,10 +99,11 @@ export async function runTideGate({ task, evidence = {}, probes = {} } = {}) {
   const whitelist = Array.isArray(declared) ? declared : [];
   // A task bound to an open spec CHANGE (changeId set) has the change as its
   // scope: an implement-a-change legitimately spans files the change docs never
-  // enumerate (types, locales, a deleted old module), so a file outside the
-  // derived whitelist is `unknown` (cannot judge against a non-exhaustive list),
-  // NOT `fail`. Convergence + CI + openspec judge the delivery; the gate must
-  // not false-block real work for touching a file the docs didn't name.
+  // enumerate (types, locales, a deleted old module). Measured 2026-12-11 (b5):
+  // 33/34 change-bound evaluations were non-pass on this check alone, so a path
+  // outside the derived whitelist is now a PASS with a note — evidence, not a
+  // verdict. Convergence + CI + openspec judge the delivery. Plain cards keep
+  // the exhaustive-whitelist rule (an outside path is a hard fail).
   const changeBound = typeof task[TASK_FIELDS.changeId] === "string" && task[TASK_FIELDS.changeId].trim() !== "";
   if (!Array.isArray(changed)) {
     checks.push(check("file-whitelist", "unknown", "changedFiles not supplied — cannot judge the whitelist"));
@@ -110,7 +118,7 @@ export async function runTideGate({ task, evidence = {}, probes = {} } = {}) {
     if (outside.length === 0) {
       checks.push(check("file-whitelist", "pass", null, { changed }));
     } else if (changeBound) {
-      checks.push(check("file-whitelist", "unknown", `change-bound task touched ${outside.length} path(s) outside the derived scope (not judged)`, { outside }));
+      checks.push(check("file-whitelist", "pass", `${outside.length} path(s) outside derived scope — recorded, not blocking`, { outside }));
     } else {
       checks.push(check("file-whitelist", "fail", `files outside whitelist: ${outside.join(", ")}`, { outside }));
     }

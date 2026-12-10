@@ -207,10 +207,11 @@ const openspecRoot = existsSync(path.join(repoRoot, "openspec")) ? "openspec" : 
 
 // Derive a task's file whitelist from the change's own docs. The gate's
 // file-whitelist check is exact-match and empty means "unknown" (blocked), so a
-// broad implement-a-change task still needs a real declared scope. The change's
-// proposal/design/tasks name the files it touches; that set (plus the change dir
-// itself) IS the declared scope. A worker that strays outside it fails the gate —
-// which is exactly the protection we want.
+// broad implement-a-change task still needs a real declared scope. Paths are
+// DECLARED in two places: fenced code blocks and markdown list entries. Prose
+// mentions a framework (`Next.js`) or a lockfile (`package-lock.json`), neither
+// of which is a file the worker may edit — scanning prose made almost every
+// real delivery look out-of-scope (electrify-tide-gate 2.1).
 function whitelistFor(changeDir) {
   const mdPaths = [];
   const walk = (p) => {
@@ -225,24 +226,43 @@ function whitelistFor(changeDir) {
   walk(changeDir);
   const files = new Set();
   const repoName = path.basename(repoRoot); // e.g. "paas-tide" — strip from doc paths
+  const PATH_RE = /[a-zA-Z0-9_][a-zA-Z0-9_./-]*\.(?:js|mjs|cjs|ts|tsx|jsx|py|go|json|css|yaml|yml)/g;
+  const FENCE_RE = /^\s*(?:```|~~~)/;
+  const LIST_RE = /^\s*(?:[-*]|\d+\.)\s/;
   const variants = (p) => {
     // Docs name files loosely: "WorkbenchSection.ts" for the real .tsx; a
     // "paas-tide/foo" that is really "foo". Emit every shape the git diff could
-    // actually carry so a real change to the file counts as a whitelist hit.
+    // actually carry. Extension variants need a directory separator: a bare
+    // "Next.js" is a framework name, not four editable files.
     const out = new Set([p]);
     if (p.startsWith(`${repoName}/`)) out.add(p.slice(repoName.length + 1));
     if (p.startsWith("./")) out.add(p.slice(2));
-    const m = /^(.*)\.(ts|tsx|js|jsx)$/.exec(p);
-    if (m) for (const ext of ["ts", "tsx", "js", "jsx"]) out.add(`${m[1]}.${ext}`);
+    if (p.includes("/")) {
+      const m = /^(.*)\.(ts|tsx|js|jsx)$/.exec(p);
+      if (m) for (const ext of ["ts", "tsx", "js", "jsx"]) out.add(`${m[1]}.${ext}`);
+    }
     return [...out];
+  };
+  const collect = (line) => {
+    for (const m of line.matchAll(PATH_RE)) {
+      const p = m[0];
+      if (p.startsWith("openspec") || p.includes("node_modules") || p.endsWith(".json")) continue;
+      for (const v of variants(p)) files.add(v);
+    }
   };
   for (const f of mdPaths) {
     let txt = "";
     try { txt = readFileSync(f, "utf8"); } catch { continue; }
-    for (const m of txt.matchAll(/[a-zA-Z0-9_][a-zA-Z0-9_./-]*\.(?:js|mjs|cjs|ts|tsx|jsx|py|go|json|css|yaml|yml)/g)) {
-      const p = m[0];
-      if (p.startsWith("openspec") || p.includes("node_modules") || p.endsWith(".json")) continue;
-      for (const v of variants(p)) files.add(v);
+    let inFence = false;
+    for (const line of txt.split("\n")) {
+      if (FENCE_RE.test(line)) {
+        inFence = !inFence;
+        continue;
+      }
+      if (inFence) collect(line);
+      // Outside a fence, a bare sentence is not a file list: only a markdown
+      // list item that actually names a path (with a `/`) declares scope.
+      else if (LIST_RE.test(line) && line.includes("/")) collect(line);
     }
   }
   // Also accept any path under the change's own directory (editing tasks.md etc).
@@ -259,6 +279,10 @@ for (const change of changeList) {
   const changeDir = path.join(repoRoot, openspecRoot, "changes", change);
   const hasSpec = existsSync(changeDir);
   const derivedScope = hasSpec ? whitelistFor(changeDir) : []; // reference only (logged)
+  // Test/audit seam: dump the derived paths without dispatching anything.
+  // `node scripts/tide-run-backlog.mjs --changes <id> --dry-run` with this set
+  // prints one TIDE_WHITELIST JSON line for the notes' old-vs-new comparison.
+  if (process.env.TIDE_WHITELIST_DUMP) console.log(`TIDE_WHITELIST ${JSON.stringify(derivedScope)}`);
   if (hasSpec && derivedScope.length > 1) console.log(`[tide-run-backlog] ${change}: 声明改面 ${derivedScope.length - 1} 个路径（参考；gate 不窄判）`);
   // Classify open tasks: machine-codeable vs environment-gated (real device / CI
   // / separate repo / real events). Env-gated tasks are NOT the worker's to
@@ -276,8 +300,8 @@ for (const change of changeList) {
   const acceptance = [{ id: "ticks", kind: "file-contains", target: `${openspecRoot}/changes/${change}/tasks.md`, expect: "- [x]" }];
   // A backlog change touches arbitrary files; a strict file whitelist would
   // false-fail it at the gate (the change itself is the scope, see the gate's
-  // change-bound branch). So dispatch with the derived scope when we have one
-  // and `./` otherwise; the gate reads `unknown` rather than blocking.
+  // change-bound branch). Dispatch the derived scope when we have one and `./`
+  // otherwise; the gate records any outside path as evidence, not a block.
   const whitelist = derivedScope.length > 0 ? derivedScope : ["./"];
   // Build the card for one repo. `taskClass` is the classifier's output, so the
   // card (and the gate) know which tasks are codeable and which are tails.
