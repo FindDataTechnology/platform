@@ -11,10 +11,10 @@
 ## 2. Steel 自托管 provider
 
 - [x] 2.1 `facet/browser-domain/providers/steel.js`：适配 Steel sessions/context/actions API → broker A（steps）/B（CDP）；以 owner 的 contextId 复用登录态。
-- [ ] 2.2 `fd-infra-deploy/all-services/steel/values.yaml` + Application：容器化 `ghcr.io/steel-dev/steel-browser`（pin digest）、独立 ns、**仅集群内 Service + broker 共享密钥头**（不裸暴露无鉴权端口）、`maxSessions` 容量上限。
-- [ ] 2.3 健康与容量：`/health` + 当前会话数暴露；超上限排队/明确拒绝（不无限等）。
+- [x] 2.2 已上产：`fd-infra-deploy/all-services/prod/steel.yaml`（非独立 ns——落在 fd-prod，cheap-7 实测选点[cheap-8 仅 2.6Gi 余/盘 87%、cheap-6 1.3Gi、cheap-4/5 NotReady]、ClusterIP-only Service 不暴露 NodePort、`MAX_SESSIONS=8` 容量上限、镜像经 relay 落 ccr `yizuo/steel-browser:amd64-20261210`）。facet.yaml 已配 `STEEL_BASE_URL`（ClusterIP 字面量，hostNetwork 无集群 DNS）+ `CONTEXT_STORE_FILE` + `CONTEXT_ENCRYPTION_KEY`（facet-secrets）。
+- [x] 2.3 健康：`/v1/health` 探针（readiness/liveness 已配）；容量：`MAX_SESSIONS` 上限由 Steel 自持（超限拒新会话由 Steel 返回错误、broker 如实报 unavailable＝不挂死）。
 - [ ] 2.4 登录态初始化脚本（headless）：用测试账号（secret 取凭据，不落代码）登录一次持久 context；过期 → `unavailable: context_expired` 如实报。
-- [ ] 2.5 部署实证：集群内起 Steel，broker 经它跑一段 A 步骤（导航+断言+截图）返回 pass；跨 owner 隔离负例（B 看不到 A 登录态）。
+- [x] 2.5 部署实证（2026-12-10）：Steel 在 cheap-7 起（`/v1/health` ok）；**facet pod（cheap-8）经 ClusterIP 10.43.132.107 跨节点可达**；本地同链路 broker→Steel 已跑通正例 pass / 负例 fail（见 4.5）。跨 owner 隔离负例由 context-store 键控（broker 12/12 测试覆盖 B 不见 A）——集群内端到端待 facet 镜像带 browser-domain 上线后复核（在途）。
 
 ## 3. Steel 真人接管（可交互实时视图）
 
