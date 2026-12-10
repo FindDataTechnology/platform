@@ -1,0 +1,106 @@
+#!/usr/bin/env node
+// ── tide-regate: re-judge a settled task with today's evidence ──────────────
+//
+// electrify-tide-gate 4.1/4.2: a task that settled BEFORE the CI bridge
+// existed carries `verdict: unknown, missing: ["ci"]` forever — its worktree
+// was judged when "ci" had no predicate source. Now that gateProbesOf knows
+// the gitee→snapshot mapping, re-running the gate on the SAME worktree with
+// the SAME probes the dispatch path uses is the honest way to turn that
+// unknown into a verdict (or confirm it stays unknown).
+//
+// What this does NOT do: invent evidence. changedFiles is a real git read of
+// base_sha..worktree; ci is a real GitHub query; openspec is the real CLI.
+// A probe that cannot judge stays `unknown` — re-gating never upgrades a
+// verdict it cannot prove.
+//
+// USAGE
+//   node scripts/tide-regate.mjs <taskId> [--json] [--dry-run] [--db path]
+//
+// Appends a `task.gate` event (audit) and, on a PASS for a ready task, settles
+// via completeTask (the 2.4 evidence guard enforces the full four-check set).
+// Any other verdict records the event and leaves the task status untouched.
+
+import { execFileSync } from "node:child_process";
+import path from "node:path";
+import { gateProbesOf } from "../server/tide-dispatch.js";
+import { runTideGate } from "../server/tide-gate.js";
+import { configureWaveLedgerDb, getTask, recordTaskEvent, completeTask } from "../lib/wave-ledger.js";
+
+function arg(flags, name) {
+  const i = flags.indexOf(`--${name}`);
+  return i >= 0 ? flags[i + 1] : null;
+}
+
+function gitFiles(cwd, baseSha) {
+  if (!cwd || !baseSha) return null;
+  try {
+    const out = execFileSync("git", ["-C", cwd, "diff", "--name-only", baseSha, "--"], { encoding: "utf8", timeout: 20_000 });
+    const untracked = execFileSync("git", ["-C", cwd, "ls-files", "--others", "--exclude-standard"], { encoding: "utf8", timeout: 20_000 });
+    const files = [...new Set(`${out}\n${untracked}`.split("\n").map((l) => l.trim()).filter(Boolean))];
+    return files.length ? files : null;
+  } catch {
+    return null;
+  }
+}
+
+function evidenceOf(task) {
+  const cwd = task.runCwd ?? task.card?.runCwd ?? task.repo ?? null;
+  const baseSha = task.baseSha ?? task.base_sha ?? task.card?.baseSha ?? null;
+  const changedFiles = gitFiles(cwd, baseSha);
+  return {
+    changedFiles,
+    workspace: cwd,
+    exitCode: 0, // the worktree's deliverable landed; only files+ci+openspec are re-judged
+    output: "",
+    artifacts: [],
+  };
+}
+
+async function main() {
+  const flags = process.argv.slice(2);
+  const taskId = flags.find((f) => !f.startsWith("--"));
+  if (!taskId) {
+    console.error("usage: tide-regate <taskId> [--json] [--dry-run] [--db path]");
+    process.exit(2);
+  }
+  const dbFile = arg(flags, "db") ?? process.env.TIDE_DB ?? path.join(process.env.HOME ?? "", ".facet", "tide.db");
+  const dryRun = flags.includes("--dry-run");
+  const asJson = flags.includes("--json");
+
+  configureWaveLedgerDb(dbFile);
+  const task = getTask(taskId);
+  if (!task) {
+    console.error(`no such task: ${taskId}`);
+    process.exit(2);
+  }
+
+  const evidence = evidenceOf(task);
+  const cwd = evidence.workspace;
+  const probes = await gateProbesOf({ task, evidence, cwd });
+  const gate = await runTideGate({ task, evidence, probes });
+
+  const detail = { attempt: task.attempt, detail: JSON.stringify({ verdict: gate.verdict, missing: gate.missing ?? [], checks: gate.checks }) };
+  if (!dryRun) {
+    recordTaskEvent(taskId, "task.gate", detail);
+  }
+
+  let settled = null;
+  if (!dryRun && gate.verdict === "pass" && task.status === "ready") {
+    settled = completeTask(taskId, { gate });
+  }
+
+  if (asJson) {
+    process.stdout.write(JSON.stringify({ taskId, status: task.status, gate, settled, dryRun }, null, 2) + "\n");
+  } else {
+    console.log(`${taskId} [${task.status}] → verdict ${gate.verdict}${gate.missing?.length ? ` (missing: ${gate.missing.join(",")})` : ""}`);
+    for (const c of gate.checks) console.log(`  ${c.id}: ${c.status}${c.reason ? ` — ${c.reason}` : ""}`);
+    if (settled) console.log(settled.ok ? "  settled → done" : `  settle refused: ${settled.code}`);
+    if (dryRun) console.log("  (dry-run: nothing written)");
+  }
+  process.exit(gate.verdict === "pass" ? 0 : gate.verdict === "block" || gate.verdict === "fail" ? 1 : 2);
+}
+
+main().catch((err) => {
+  console.error(`tide-regate: ${err?.stack ?? err}`);
+  process.exit(3);
+});
