@@ -15,7 +15,7 @@
 //   npx @finddatatechnology/facet install <packRef> [--target …] [--project <dir>]
 //   npx @finddatatechnology/facet connect [--key wgk-…] [--clear] [--show]
 
-import { existsSync, realpathSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, realpathSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { chmod, copyFile, cp, mkdir, mkdtemp, readFile, rm, writeFile, stat } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import crypto from "node:crypto";
@@ -36,30 +36,9 @@ import { createDshAdapterFactory, materializeDshProfile } from "../../packages/f
 // builtins only, no side effects): importing it costs nothing until a turn runs,
 // and dsh-only machines never spawn it.
 import { AcpHarnessAdapter } from "../../agent-runner/harness/acp.js";
-// facet chat session continuity lives in a global, workdir-keyed store
-// (tide-chat-session-continuity); see the comment above openAcpSession.
-import { resolveChatSessionId, persistChatSessionId, chatSessionsStorePath } from "../chat-sessions.js";
 import { LANE, LANE_LABEL, findCapability, selectLane } from "./mcp-auth-capability.js";
 import { loadBindings, upsertBinding, removeBinding, resolveBinding } from "./key-bindings.mjs";
-import { resolveHarness, loadHarnessConfig, saveHarnessConfig, knownHarnessNames, harnessConfigPath, BUILTIN_HARNESS } from "./harness-config.mjs";
-// tide-facet-harness-compat-matrix D1: the 13-target matrix is ONE source
-// (lib/harness-compat.mjs). `harness matrix`, `doctor --target`, install's
-// per-target mitigations and the generated docs all read it — never a second
-// copy of "what does qwen read".
-import {
-  HARNESS_COMPAT,
-  HARNESS_COMPAT_TARGETS,
-  MODEL_KEY_TARGETS,
-  matrixRows,
-  renderMatrixText,
-  applyJsonMitigations,
-  applyInstallMitigations,
-  ensureCodexTopLevel,
-  evaluateHarnessConfig,
-  configuredMcpServers,
-  mitigationNotes,
-  checkPackCompat,
-} from "../../lib/harness-compat.mjs";
+import { resolveHarness, loadHarnessConfig, saveHarnessConfig, knownHarnessNames, harnessConfigPath } from "./harness-config.mjs";
 import { t, tmsg, tmsgT, setLocale, getLocale } from "./i18n.mjs";
 export { setLocale, getLocale };
 import { startWireBridge } from "./wire-bridge.mjs";
@@ -72,18 +51,6 @@ import {
   upsertModuleBlock,
 } from "../../lib/harness-modules.js";
 import { moduleTarget, skillRouterCapability } from "../../lib/harness-catalog.js";
-// Local execution hygiene (openspec: tide-local-execution-hygiene 3.1/3.2/5.2):
-// temp dirs come from withTempDir (finally, not happy-path), probe/serve child
-// processes are registered so an interrupted `facet key provision` kills them,
-// and every entry sweeps stale residue from earlier crashed runs.
-import {
-  registerChildProcess,
-  registerTempDir,
-  sweepStaleQuietly,
-  unregisterChildProcess,
-  unregisterTempDir,
-  withTempDir,
-} from "../../lib/temp-registry.mjs";
 import * as appliedLedger from "../../lib/applied-ledger.js";
 import * as skillRouter from "../../skill-materialize.js";
 // Pack capability without the dashboard (pack-headless D8): a role's declared
@@ -169,10 +136,7 @@ const GLOBAL_NOTES = `
   随包就绪，零外部二进制）；--harness acp 驱动本机的外部 ACP stdio agent
   （claude-code-acp / claude-agent-acp；FACET_ACP_BIN 可指定，凭证用它自己的
   Claude env）。其余外部 harness（claude-code / cursor …）本版不驱动，给出安装
-  指引而不是静默失败。注意 --harness 取值域差异：chat 只收 dsh|acp，tide
-  dispatch --harness 收具体名（doubao/claude/…）——给 chat 定具体名用
-  facet harness set-default <名> 后省略 --harness；解析链 facet harness explain。
-  dsh 内建路由走 DeepSeek 的 Anthropic-Messages
+  指引而不是静默失败。dsh 内建路由走 DeepSeek 的 Anthropic-Messages
   兼容线：base url 需提供 /v1/messages，key 以 x-api-key 发送。
   前置：node 版本需满足随包 dsh 的 engines（当前 >=24.9）。
 
@@ -183,36 +147,22 @@ const GLOBAL_NOTES = `
   --set-callback 回合完成回调：URL 与 HMAC 签名密钥（两者同设同清）
   --set-reap     上下文收割窗（分钟）；--clear 显式清除即回落平台默认
 
-  key 子命令（两把键分域，tide-facet-harness-byok）：
-  tool|model 两域互斥：tool 域管 wgk-（工具面/MCP，facet connect 铸），
-                 model 域管 sk-（模型计费，facet key provision 铸）。每域
-                 子命令：set|get|show|list|clear（tool set 收 wgk-…，model
-                 set 收 sk-…，跨域报错并给正确组命令）。
-  provision    登一次萬星词元账号 → 铸一把属于你自己的 sk- 键，存本地 0600；
-               --target 顺带写入该编辑器的 LLM 配置；--key 供无浏览器/CI 粘贴已有键
-  status       看本地模型键是否在、归属哪组、是否有效（打一次 /v1/models）
-  bare / --show 一次看全两域（credentials.json 分域：tool_keys / model_keys）
-  注：系统里只有两把键两个域——wgk- 与 sk- 不能互换（connect 铸 wgk-，
-  provider / key model 管 sk-）。
-
-  harness 子命令（分层选 harness）：set-default 设全局默认，set --pack <id>
-  [--agent <id>] <名> 设 pack/agent 级，unset 清某层，list 看有效值与来源，
-  explain 打印 5 层解析链（即时生效：写入后下一次 facet chat --pack /
-  tide dispatch --pack 即用新值，无需重装 pack）。序：--harness > agent >
-  pack > 全局默认 > 内建 dsh。
+  key 子命令（模型调用键 sk-，付你自己的词元费 facet-key-provisioning）：
+  provision      登一次萬星词元账号 → 铸一把属于你自己的 sk- 键，存本地 0600；
+                 --target 顺带写入该编辑器的 LLM 配置；--key 供无浏览器/CI 粘贴已有键
+  status         看本地模型键是否在、归属哪组、是否有效（打一次 /v1/models）
+  注：sk-（模型调用）与 facet connect 铸的 wgk-（工具面调用）是不同域，不能互换。
 
   init 子命令（facet-init-pack-factory 1.x）：扫目标仓的「远端 main」——先
   fetch 再 rev-parse origin/main，缺口判定基于远端，不信本地工作树（本地
   落后会造出假缺口）。打印基线 commit / 该基线的跟踪文件数 / 发现的 openspec
   根（每个根的 changes·archive·specs 计数），然后 exit 0。
-  2.x 起草：加 --factory tide|default --goal "…" --out <dir>，起构造师/提案岗
-  会话产蓝图草稿（v2 方言）+ 一批 change 草案（proposal/specs/tasks）。产物先过
-  openspec validate --strict 与既有蓝图校验链（parseFleetTemplate →
-  validatePackManifest → 工具面），未过一律不落盘（未过不交付）。
-  只写草稿：不批准/铸造/上架/实例化——落地走 fleet-blueprint-studio 六段。
-  --repo 目标仓（缺省当前目录）、--goal 缺口方向、--out 草稿目录、
-  --factory 起草工厂档、--force 覆盖 --out 里同名的旧草稿。
-  给了 --factory 而构造师 pack 未装 → 明确报错，不静默降级成「只扫不草」。
+  --repo 目标仓（缺省当前目录）、--goal 这次要立的缺口方向（2.x 会话的输入）、
+  --out 草稿目录、--factory tide|default 起草工厂档。
+  本命令零写盘、零草稿：蓝图草稿 + change 草案是 2.x（C1 内核会话层起
+  构造师/提案岗会话），产物过 openspec validate --strict 才交付，落地走
+  fleet-blueprint-studio 六段。给了 --factory 而构造师 pack 未装 → 明确报错，
+  不静默降级成「只扫不草」。
 
 目标布局（技能同为 <dotdir>/skills/<skill>/SKILL.md）：
   claude-code ~/.claude/skills/…   cursor  ~/.cursor/skills/…
@@ -453,7 +403,7 @@ export const COMMANDS = [
       "facet connect --show",
     ],
     details: [
-      "wgk- 是工具面调用键；install 之后可代写各编辑器的 MCP 连接配置。connect 只写 tool 域（credentials.json 的 tool_keys）；model 域（sk-）用 facet key model。",
+      "wgk- 是工具面调用键；install 之后可代写各编辑器的 MCP 连接配置。",
     ],
   },
   {
@@ -495,11 +445,11 @@ export const COMMANDS = [
     ],
     flags: [
       { flag: "--prompt \"…\"", desc: "单轮输入；缺省在 TTY 上进 REPL" },
-      { flag: "--harness dsh|acp", desc: "chat 只收 dsh（内建）/ acp（外部 ACP）；具体名（doubao/claude…）用 facet harness set-default 定，或 tide dispatch --harness" },
+      { flag: "--harness dsh|acp", desc: "dsh 内建（默认）/ 外部 ACP stdio agent" },
       { flag: "--pack <packRef>", desc: "把包的 persona+技能装进会话工作区再跑" },
       { flag: "--agent <id>", desc: "多岗包里选哪个岗" },
       { flag: "--work <dir>", desc: "会话在哪个目录跑（缺省 ~/.facet/chat/workspace）" },
-      { flag: "--resume <sid|last>", desc: "续接会话：<sid> 原样用；last = 该 --work 目录上次的会话（索引在 ~/.facet，任何 cwd 可查）" },
+      { flag: "--resume <sid|last>", desc: "续接同 cwd 的 ACP 会话" },
       { flag: "--base-url / --api-key / --model", desc: "显式覆盖 provider" },
       { flag: "--json", desc: "输出一行结构化回合结果" },
     ],
@@ -512,9 +462,7 @@ export const COMMANDS = [
     ],
     details: [
       "会话状态落 ~/.facet/chat（dsh 家目录与工作区，与 provider.json 同级），不触达平台。",
-      "会话索引落 ~/.facet/chat-sessions.json（按规范化 workdir 记 sessionId；--resume last 不再要求同 cwd，worktree 内不留状态文件）。",
       "--json 输出 {ok, text, stopReason, harness, model, sessionId, pack, elapsedMs}，分发器读这一行。",
-      "--harness 取值域差异（新手最大坑）：facet chat --harness 只收 dsh|acp（能真跑的只有这两个）；tide dispatch --harness 接收具体名（doubao/claude/…）。想给 chat 定具体名：facet harness set-default <名> 后省略 --harness，解析链见 facet harness explain。",
     ],
   },
   {
@@ -595,87 +543,62 @@ export const COMMANDS = [
   },
   {
     name: "harness",
-    summary: "分层选 harness（全局默认 / 按 pack / 按 agent）；matrix 看 13 目标兼容矩阵",
-    usage: "  facet harness set-default <name> | set --pack <id> [--agent <id>] <name> | unset [--pack <id> [--agent <id>]|--default] | list\n  facet harness matrix [--target <t>]   # 13 目标兼容矩阵（配置文件/键写入/MCP/坑/自检）\n                          # 序：--harness > agent > pack > default > dsh",
+    summary: "分层选 harness（全局默认 / 按 pack / 按 agent）",
+    usage: "  facet harness set-default <name> | set --pack <id> [--agent <id>] <name> | unset [--pack <id> [--agent <id>]|--default] | list\n                          # 序：--harness > agent > pack > default > dsh",
     usageLines: [
       "  facet harness set-default <name>",
       "  facet harness set --pack <id> [--agent <id>] <name>",
       "  facet harness unset [--pack <id> [--agent <id>] | --default]",
       "  facet harness list",
-      "  facet harness explain [--pack <id> [--agent <id>]]",
-      "  facet harness matrix [--target <t>]   # 13 目标兼容矩阵（离线，读 lib/harness-compat.mjs）",
     ],
     flags: [
-      { flag: "--pack <id>", desc: "pack 级选择（explain 看该 pack 的解析链）" },
+      { flag: "--pack <id>", desc: "pack 级选择" },
       { flag: "--agent <id>", desc: "agent 级选择（需同时 --pack）" },
       { flag: "--default", desc: "unset 时清全局默认" },
-      { flag: "--target <t>", desc: "matrix：只看一个 target 的全字段" },
-      { flag: "--json", desc: "matrix：结构化输出" },
     ],
     subcommands: [
-      { name: "set-default", desc: "设全局默认 harness", summary: "设全局默认 harness" },
-      { name: "set", desc: "设 pack 级或 agent 级", summary: "设 pack 级或 agent 级" },
-      { name: "unset", desc: "清除某层", summary: "清除某层" },
-      { name: "list", desc: "看三层有效值 + 来源", summary: "看三层有效值 + 来源" },
-      { name: "explain", desc: "打印 5 层解析链（显式/agent/pack/global/builtin）与生效值", summary: "打印 5 层解析链（显式/agent/pack/global/builtin）与生效值" },
-      { name: "matrix", desc: "打印 13 目标兼容矩阵（配置文件、键写入、MCP、坑、自检）", summary: "打印 13 目标兼容矩阵（配置文件、键写入、MCP、坑、自检）" },
+      { name: "set-default", desc: "设全局默认 harness" },
+      { name: "set", desc: "设 pack 级或 agent 级" },
+      { name: "unset", desc: "清除某层" },
+      { name: "list", desc: "看三层有效值 + 来源" },
     ],
     exitCodes: {"0":"成功","1":"失败（未知 harness 名 / 缺参数）","2":"用法错误（未知参数）"},
     examples: [
       "facet harness set-default doubao",
       "facet harness set --pack my-pack --agent reviewer qwen",
-      "facet harness explain --pack my-pack",
-      "facet harness matrix",
-      "facet harness matrix --target qwen",
       "facet harness list",
     ],
     details: [
-      "解析序：--harness 显式 > agent(pack,agent) > pack > 全局默认 > 内建 dsh。set --pack / set-default 写入后即时生效——下一次 facet chat --pack / tide dispatch --pack 读取时实时解析，无需重装 pack。",
-      "explain 打印 5 层链每层的值与来源（机器可解析：每行 `层级: 值 (source: …)`），对照 chat --help 与 tide dispatch --help 的 --harness 取值域差异（chat 只收 dsh|acp，dispatch 收具体名）。",
-      "matrix 是兼容矩阵的唯一查看面：数据来自 lib/harness-compat.mjs，与 facet doctor --target <t>、facet install 的自动规避、docs/ecosystem/harness-compat-matrix.md 同一来源。离线可跑，不需要网络也不需要装过任何 harness。",
     ],
   },
   {
     name: "key",
-    sourceLiteral: true, // flags/subcommands reordered vs the index-keyed en catalog → render literals
-    summary: "两把键分域管理：tool（wgk- 工具面）｜ model（sk- 模型计费）；provision 铸 sk-",
-    usage: "  facet key tool|model <set|get|show|list|clear> [键]\n                          facet key provision [--target <t>] [--key sk-…] [--router <url>]\n                          [--email <e> --password <p>] [--group <id>] [--name <n>]\n                          facet key status [--key sk-…] [--router <url>]\n                          facet key --show        # 两域一次看全",
+    summary: "模型调用键（sk-）：铸取 / 查看",
+    usage: "  facet key provision [--target <t>] [--key sk-…] [--router <url>]\n                          [--email <e> --password <p>] [--group <id>] [--name <n>]\n  facet key status [--key sk-…] [--router <url>]",
     usageLines: [
-      "  facet key tool|model <set|get|show|list|clear> [键]",
-      "                          facet key provision [--target <t>] [--key sk-…] [--router <url>]",
+      "  facet key provision [--target <t>] [--key sk-…] [--router <url>]",
       "                          [--email <e> --password <p>] [--group <id>] [--name <n>]",
-      "                          facet key status [--key sk-…] [--router <url>]",
-      "                          facet key --show        # 两域一次看全",
+      "  facet key status [--key sk-…] [--router <url>]",
     ],
     flags: [
-      { flag: "--set <键>", desc: "tool 域收 wgk-…，model 域收 sk-…；跨域报错并给正确组命令" },
-      { flag: "--get <名>", desc: "回显明文键（默认名 default）" },
-      { flag: "--show", desc: "看该域已存键（掩码）；无域时两域都看" },
-      { flag: "--list", desc: "列该域键名" },
-      { flag: "--clear", desc: "清该域（另一域不动）" },
-      { flag: "--target <t>", desc: "provision：顺带写入该编辑器的 LLM 配置" },
-      { flag: "--key sk-…", desc: "provision 无浏览器/CI 粘贴已有键" },
+      { flag: "--target <t>", desc: "顺带写入该编辑器的 LLM 配置" },
+      { flag: "--key sk-…", desc: "无浏览器/CI 粘贴已有键" },
       { flag: "--router <url>", desc: "词元网关地址" },
       { flag: "--email / --password", desc: "登一次萬星词元账号" },
-      { flag: "--group <id>", desc: "provision：键所属组" },
+      { flag: "--group <id>", desc: "键所属组" },
       { flag: "--name <n>", desc: "键名" },
     ],
     subcommands: [
-      { name: "tool", summary: "工具面调用键（wgk-）组：set|get|show|list|clear" },
-      { name: "model", summary: "模型调用键（sk-）组：set|get|show|list|clear" },
       { name: "provision", summary: "登一次萬星词元账号 → 铸一把属于你自己的 sk- 键，存本地 0600" },
       { name: "status", summary: "看本地模型键是否在、归属哪组、是否有效" },
     ],
     exitCodes: {"0":"成功","1":"失败（网络/参数/凭证/未找到）","2":"用法错误（未知参数）"},
     examples: [
-      "facet key tool set wgk-…",
-      "facet key model --show",
+      "facet key status",
       "facet key provision --target claude-code",
     ],
     details: [
-      "两把键、两个域，CLI 强制互斥：tool 域只收 wgk-（工具面/MCP，facet connect 铸），model 域只收 sk-（模型计费，facet key provision 铸）。",
-      "跨域调用（如 facet provider --api-key wgk-… / facet connect --key sk-…）报错并指出正确的组命令，绝不静默存错域。",
-      "facet key --show 一屏看全两域；connect --show 只看 tool 域，provider / key model --show 只看 model 域。",
+      "sk-（模型调用）与 connect 铸的 wgk-（工具面调用）是不同域，不能互换。",
     ],
   },
   {
@@ -708,32 +631,27 @@ export const COMMANDS = [
   },
   {
     name: "init",
-    summary: "扫远端 main 出基线报告；--factory + --goal + --out 起会话产蓝图/change 草稿（只草稿）",
+    summary: "扫目标仓的远端 main 出基线报告（零写盘、零草稿）",
     usage: "  facet init [--repo <dir>] [--goal \"...\"] [--out <dir>] [--factory tide|default]\n                          # 扫目标仓的远端 main 出基线报告（零写盘、零草稿）",
     usageLines: [
       "  facet init [--repo <dir>] [--goal \"...\"] [--out <dir>] [--factory tide|default]",
       "                          # 扫目标仓的远端 main 出基线报告（零写盘、零草稿）",
-      "                          # 加 --goal + --out 才起草：蓝图草稿 + change 草案，只写 --out",
     ],
     flags: [
       { flag: "--repo <dir>", desc: "目标仓（缺省当前目录）" },
-      { flag: "--goal \"…\"", desc: "这次要立的缺口方向（起草必填）" },
-      { flag: "--out <dir>", desc: "草稿目录（起草必填；已存在同名草稿默认不覆盖）" },
+      { flag: "--goal \"…\"", desc: "这次要立的缺口方向" },
+      { flag: "--out <dir>", desc: "草稿目录" },
       { flag: "--factory tide|default", desc: "起草工厂档（需要构造师 pack 已装）" },
-      { flag: "--force", desc: "覆盖 --out 里同名的旧草稿" },
       { flag: "--json", desc: "结构化报告" },
     ],
     subcommands: [
     ],
-    exitCodes: {"0":"扫描完成 / 草稿已写","1":"目标仓不可读 / 工厂 pack 未装 / 草稿未过校验链","2":"未知参数"},
+    exitCodes: {"0":"扫描完成","1":"目标仓不可读 / 工厂 pack 未装","2":"未知参数"},
     examples: [
       "facet init --repo . --json",
-      "facet init --repo . --factory tide --goal \"补齐缺口\" --out ./drafts",
     ],
     details: [
       "缺口判定基于 fetch 后的 origin/main，不信本地工作树（本地落后会造出假缺口）。",
-      "起草只写草稿（--out）：不批准、不铸造、不上架、不实例化；落地走 fleet-blueprint-studio 六段。",
-      "每个 change 草案过 openspec validate --strict，蓝图过既有蓝图校验链；未过一律不落盘。",
     ],
   },
   {
@@ -973,11 +891,6 @@ export function renderUsage() {
 // without a translation renders the source text (never a raw key). Command
 // names, flags, examples and exit-code NUMBERS are contracts and stay as-is.
 export function localizedEntry(entry) {
-  // sourceLiteral entries render their literals as-is: the en catalog is
-  // INDEX-keyed (cmd.<name>.flag.N.desc), so any reordering of an entry's
-  // flags/subcommands desyncs English help until locales are regenerated.
-  // Wrong translations are worse than untranslated literals (tide-facet-harness-byok).
-  if (entry.sourceLiteral) return entry;
   const n = entry.name;
   return {
     ...entry,
@@ -1082,11 +995,6 @@ function parseArgs(argv) {
       out.status = true;
     }
     else if (a === "--json") out.json = true;
-    else if (a === "--expect-json") {
-      // tide-acp-driver-reliability D4: explicit deprecation warning
-      console.warn("⚠️  --expect-json 已废弃，请用 --json");
-      out.json = true; // treat as --json
-    }
     else if (a === "--outdated") out.outdated = true;
     else if (a === "--new") out.fresh = true;
     else if (a === "--set-callback") {
@@ -1190,8 +1098,6 @@ function parseArgs(argv) {
     else if (a === "--password") out.password = rest.shift();
     else if (a === "--group") out.group = rest.shift();
     else if (a === "--name") out.keyName = rest.shift();
-    else if (a === "--set") out.keySet = rest.shift();
-    else if (a === "--list") out.keyList = true;
     else if (a === "--show") out.show = true;
     else if (a === "--default") out.default = true;
     else if (a === "--help" || a === "-h") {
@@ -1202,12 +1108,6 @@ function parseArgs(argv) {
       out.command = "help";
     }
     else if (a === "--version" || a === "-v") out.command = "version";
-    else if (!a.startsWith("-") && out.command === "key" && (out.keyArgs ?? []).length < 3) {
-      // `facet key tool set wgk-…` / `facet key provision` — the key command
-      // takes its subcommand/group/action/value as positionals (before the
-      // packRef catch-all).
-      out.keyArgs = [...(out.keyArgs ?? []), a];
-    }
     else if (!a.startsWith("-") && out.command === "harness" && (out.harnessArgs ?? []).length < 2) {
       out.harnessArgs = [...(out.harnessArgs ?? []), a];
     }
@@ -1231,19 +1131,10 @@ function parseArgs(argv) {
     out.packRef = null;
   }
   // `facet key <provision|status>` — the first positional is the subcommand,
-  // not a packRef. `facet key tool|model <action> [value]` — the first
-  // positional is the key domain, the second the action, the third the value.
-  if (out.command === "key") {
-    const args = out.keyArgs ?? [];
-    if (args.length > 0) {
-      out.subcommand = args[0];
-      if ((out.subcommand === "tool" || out.subcommand === "model") && args[1]) out.keyAction = args[1];
-      if (args[2] != null) out.keyArgValue = args[2];
-    } else if (out.packRef) {
-      out.subcommand = out.packRef;
-      out.packRef = null;
-    }
-    out.keyArgs = undefined;
+  // not a packRef.
+  if (out.command === "key" && out.packRef) {
+    out.subcommand = out.packRef;
+    out.packRef = null;
   }
   out.target = normalizeTarget(out.target);
   return out;
@@ -1924,29 +1815,14 @@ function resolveHomePath(declared, project) {
   return project ? path.join(path.resolve(project), rel) : path.join(HOME(), rel);
 }
 
-// ── credentials: 域分存（tide-facet-harness-byok D3） ────────────────────────
-// The old file was one flat {key} slot shared by both key domains; a sk- model
-// key written next to a wgk- tool key made "what do I have" ambiguous and the
-// two domains could overwrite each other. The new shape keeps the domains in
-// separate namespaces: {tool_keys: {...}, model_keys: {...}} plus per-domain
-// metadata. Reads migrate the legacy flat shape by prefix (idempotent, no key
-// lost); writes always go back domain-grouped.
 export async function loadCredentials() {
-  let doc = null;
   try {
-    doc = JSON.parse(await readFile(credentialsPath(), "utf8"));
+    const doc = JSON.parse(await readFile(credentialsPath(), "utf8"));
+    if (typeof doc?.key === "string" && doc.key) return doc;
+    return null;
   } catch {
     return null;
   }
-  if (!doc || typeof doc !== "object" || Array.isArray(doc)) return null;
-  const { doc: domains, changed } = migrateCredentialsDoc(doc);
-  if (changed) {
-    // Idempotent write-back: the migrated shape has tool_keys/model_keys, so a
-    // second read sees the new shape and does not re-migrate. Best-effort — a
-    // read-only home still returns the migrated view.
-    await saveCredentials(domains).catch(() => {});
-  }
-  return domains;
 }
 
 async function saveCredentials(doc) {
@@ -1958,78 +1834,6 @@ async function saveCredentials(doc) {
 
 export async function clearCredentials() {
   await rm(credentialsPath(), { force: true });
-}
-
-// Flat legacy → domain split. wgk- → tool_keys, sk- → model_keys, anything
-// else keeps its key in model_meta.legacy rather than being dropped or
-// misfiled. Metadata fields (registry/verifiedAt/servers) ride along in
-// tool_meta so connect --show still prints what it always printed.
-export function migrateCredentialsDoc(doc) {
-  const obj = doc && typeof doc === "object" && !Array.isArray(doc) ? doc : {};
-  if (obj.tool_keys || obj.model_keys) {
-    return {
-      doc: {
-        tool_keys: obj.tool_keys && typeof obj.tool_keys === "object" ? obj.tool_keys : {},
-        model_keys: obj.model_keys && typeof obj.model_keys === "object" ? obj.model_keys : {},
-        tool_meta: obj.tool_meta && typeof obj.tool_meta === "object" ? obj.tool_meta : {},
-        model_meta: obj.model_meta && typeof obj.model_meta === "object" ? obj.model_meta : {},
-      },
-      changed: false,
-    };
-  }
-  const out = { tool_keys: {}, model_keys: {}, tool_meta: {}, model_meta: {} };
-  const k = typeof obj.key === "string" ? obj.key : null;
-  if (k) {
-    if (k.startsWith("wgk-")) out.tool_keys.default = k;
-    else if (k.startsWith("sk-")) out.model_keys.default = k;
-    else out.model_meta.legacy = k; // unknown prefix: keep, never guess a domain
-  }
-  out.tool_meta = {
-    registry: typeof obj.registry === "string" ? obj.registry : null,
-    verifiedAt: typeof obj.verifiedAt === "string" ? obj.verifiedAt : null,
-    servers: Array.isArray(obj.servers) ? obj.servers.filter((s) => typeof s === "string") : [],
-  };
-  return { doc: out, changed: true };
-}
-
-/** The tool-face key from a domain doc (null when none). */
-export function toolKeyOf(doc) {
-  const keys = doc?.tool_keys;
-  if (!keys || typeof keys !== "object") return null;
-  for (const v of Object.values(keys)) if (typeof v === "string" && v) return v;
-  return null;
-}
-
-/** The model-face key from a domain doc (null when none). */
-export function modelKeyOf(doc) {
-  const keys = doc?.model_keys;
-  if (!keys || typeof keys !== "object") return null;
-  for (const v of Object.values(keys)) if (typeof v === "string" && v) return v;
-  return null;
-}
-
-/** Clear only the tool domain (facet connect --clear owns tool keys, never model). */
-export async function clearToolCredentials() {
-  const doc = (await loadCredentials()) ?? { tool_keys: {}, model_keys: {}, tool_meta: {}, model_meta: {} };
-  doc.tool_keys = {};
-  doc.tool_meta = {};
-  if (!Object.keys(doc.model_keys).length && !Object.keys(doc.model_meta).length) {
-    await clearCredentials();
-    return;
-  }
-  await saveCredentials(doc);
-}
-
-/** Mirror the model key into credentials.json (single model store: llm-key.json). */
-async function mirrorModelKey(doc) {
-  const domains = (await loadCredentials()) ?? { tool_keys: {}, model_keys: {}, tool_meta: {}, model_meta: {} };
-  if (typeof doc?.key === "string" && doc.key) {
-    domains.model_keys = { default: doc.key };
-    domains.model_meta = { router: doc.router ?? null, name: doc.name ?? null, groupId: doc.groupId ?? null, verifiedAt: doc.verifiedAt ?? null };
-  } else {
-    delete domains.model_keys.default;
-  }
-  await saveCredentials(domains);
 }
 
 export function maskKey(key) {
@@ -2061,10 +1865,6 @@ async function saveLlmKey(doc) {
   await mkdir(path.dirname(file), { recursive: true });
   await writeFile(file, JSON.stringify(doc, null, 2) + "\n", { encoding: "utf8", mode: 0o600 });
   await chmod(file, 0o600);
-  // Domain view (tide-facet-harness-byok D3): credentials.json mirrors the
-  // model key into model_keys so `facet key --show` shows both domains from
-  // one file. llm-key.json stays authoritative for the provider tier.
-  await mirrorModelKey(doc);
 }
 
 // ── provider store (facet-cli-local-host 1.x): 用户自己的模型凭证 ────────────
@@ -2141,34 +1941,22 @@ function validateProviderBaseUrl(baseUrl) {
 
 // The only platform credential that can pay for model calls: the token-gateway
 // sk- from `facet key provision` (llm-key.json). Read directly so a sandboxed
-// `home` in tests resolves the file it actually wrote. The model_keys domain in
-// credentials.json is a mirror of the same key (tide-facet-harness-byok D3), so
-// a mirror-only state still resolves — never a wgk- tool key (different domain).
+// `home` in tests resolves the file it actually wrote.
 async function platformProvider(home = HOME()) {
   const file = home === HOME() ? llmKeyPath() : path.join(home, ".facet", "llm-key.json");
-  let apiKey = null;
-  let router = null;
-  let model = null;
   try {
     const doc = JSON.parse(await readFile(file, "utf8"));
-    apiKey = nonEmpty(doc?.key);
-    router = nonEmpty(doc?.router) ? doc.router : null;
-    model = nonEmpty(doc?.model);
+    const apiKey = nonEmpty(doc?.key);
+    if (!apiKey) return null;
+    return {
+      baseUrl: stripSlash(doc?.router || DEFAULT_ROUTER),
+      apiKey,
+      model: nonEmpty(doc?.model),
+      origin: file,
+    };
   } catch {
-    /* fall through to the domain mirror */
+    return null;
   }
-  if (!apiKey && home === HOME()) {
-    const domains = await loadCredentials();
-    apiKey = modelKeyOf(domains);
-    if (apiKey) router = domains?.model_meta?.router ?? null;
-  }
-  if (!apiKey) return null;
-  return {
-    baseUrl: stripSlash(router || DEFAULT_ROUTER),
-    apiKey,
-    model: model || null,
-    origin: file,
-  };
 }
 
 /**
@@ -2187,11 +1975,6 @@ export async function resolveProvider({ flags = {}, env = process.env, home = HO
     ["explicit", "命令行参数", { baseUrl: nonEmpty(flags.baseUrl), apiKey: nonEmpty(flags.apiKey), model: nonEmpty(flags.model) }],
     ["env", "环境变量", { baseUrl: envValue(PROVIDER_ENV.baseUrl, env), apiKey: envValue(PROVIDER_ENV.apiKey, env), model: envValue(PROVIDER_ENV.model, env) }],
   ]) {
-    // Cross-domain guard (tide-facet-harness-byok 1.2): a wgk- tool key can
-    // never pay for model calls, whatever tier it arrives on.
-    if (src.apiKey?.startsWith("wgk-")) {
-      throw new Error(tmsg("wgk- 是工具面调用键，请用 `facet key tool` 管理；模型调用键请用 `facet key model` 或 `facet key provision`"));
-    }
     const hasCred = Boolean(src.apiKey);
     const hasBase = Boolean(src.baseUrl);
     if (hasCred !== hasBase) {
@@ -2678,7 +2461,7 @@ export async function authRun(opts) {
   // browser still exists, so it must NOT demote the lane. Only an explicit
   // headless environment (FACET_NO_BROWSER) does that.
   const hasBrowser = process.env.FACET_NO_BROWSER !== "1";
-  const pick = selectLane(opts.target, { hasBrowser, hasCallerKey: Boolean(toolKeyOf(await loadCredentials())) });
+  const pick = selectLane(opts.target, { hasBrowser, hasCallerKey: Boolean(await loadCredentials()) });
   console.log(tmsgT("\n选道：{0}", [LANE_LABEL[pick.lane]]));
   console.log(tmsgT("  理由：{0}", [pick.reason]));
 
@@ -2764,19 +2547,16 @@ export async function connectRun(opts) {
   const registry = String(opts.registry).replace(/\/+$/, "");
 
   if (opts.clear === true) {
-    // connect owns the TOOL domain only (tide-facet-harness-byok 1.2): clearing
-    // it must never drop the model key stored beside it.
-    await clearToolCredentials();
-    console.log(tmsg("已清除本地工具面调用键。"));
+    await clearCredentials();
+    console.log(tmsg("已清除本地调用键。"));
     return;
   }
   if (opts.show) {
     const doc = await loadCredentials();
-    const key = toolKeyOf(doc);
-    if (!key) return console.log(tmsg("本地未存调用键——运行 facet connect 铸取。"));
-    console.log(tmsgT("调用键 {0}（验活于 {1}）", [maskKey(key), doc.tool_meta?.verifiedAt ?? tmsg("（未验活）")]));
-    console.log(tmsgT("注册处 {0}", [doc.tool_meta?.registry ?? tmsg("（未记录）")]));
-    if (doc.tool_meta?.servers?.length) console.log(tmsgT("可见 server：{0}", [doc.tool_meta.servers.join("、")]));
+    if (!doc) return console.log(tmsg("本地未存调用键——运行 facet connect 铸取。"));
+    console.log(tmsgT("调用键 {0}（验活于 {1}）", [maskKey(doc.key), doc.verifiedAt]));
+    console.log(tmsgT("注册处 {0}", [doc.registry]));
+    if (doc.servers?.length) console.log(tmsgT("可见 server：{0}", [doc.servers.join("、")]));
     return;
   }
 
@@ -2796,7 +2576,7 @@ export async function connectRun(opts) {
   }
   key = String(key).trim();
   if (!key.startsWith("wgk-")) {
-    throw new Error(tmsg("sk- 是模型调用键（模型计费），请用 `facet key model` 管理——工具面调用键以 wgk- 开头。未存任何内容"));
+    throw new Error(tmsg("调用键应以 wgk- 开头（sk- 是 sub2api 键，属 prefs 域）——未存任何内容"));
   }
 
   const { servers } = await verifyCallerKey(registry, key);
@@ -2864,29 +2644,6 @@ async function resolveInstallTarget(opts, { quiet = false } = {}) {
   }
 }
 
-// Install-surface mitigations (matrix `surface: "install"` rows). Only file
-// shaped rows exist today (qwen tools.approvalMode); the advisory rows name the
-// vendor command the user still has to run (qwen mcp approve <server>). Returns
-// the applied list so `--json` can report what changed instead of only prose.
-async function applyInstallMitigationsFor(target, say, written) {
-  const row = HARNESS_COMPAT[target];
-  if (!row?.configPath) return [];
-  const file = path.join(HOME(), row.configPath);
-  const { doc: next, applied } = applyInstallMitigations(target, await readJsonFile(file));
-  if (applied.length > 0) {
-    await mkdir(path.dirname(file), { recursive: true });
-    await writeFile(file, JSON.stringify(next, null, 2) + "\n", "utf8");
-    await chmod(file, 0o600);
-    written.push(file);
-    say.log(`\n自动化规避（${target}）：${applied.map((a) => `${a.path} = ${JSON.stringify(a.value)}`).join("、")} → ${file}`);
-  }
-  const servers = configuredMcpServers(target, { doc: next });
-  for (const note of mitigationNotes(target, { platform: process.platform, servers, surfaces: ["install"] })) {
-    say.log(`  ⚠ ${note}`);
-  }
-  return applied.map((a) => ({ path: a.path, value: a.value, file }));
-}
-
 async function install(opts) {
   try {
     return await installPack(opts);
@@ -2914,15 +2671,6 @@ async function installPack(opts) {
 
   const detail = await fetchJson(`${base}/api/packs/${encodeURIComponent(packId)}`).catch(() => null);
   if (!detail?.id) throw new Error(tmsgT("智能体未找到：{0}（检查 id，或该智能体为私有/已下架）", [packId]));
-
-  // tide-facet-harness-compat-matrix 4.2: a pack that declares harnessCompat is
-  // cross-checked BEFORE any byte is written — a rejected install must leave the
-  // machine untouched. A malformed declaration is a rejection, not a shrug: a
-  // typo'd target name would otherwise read as "no restriction" and install
-  // exactly where the author said not to.
-  const compat = checkPackCompat(detail.manifest, opts.target);
-  if (compat.action === "reject") throw new Error(compat.message);
-  if (compat.action === "warn") say.log(`⚠ ${compat.message}`);
 
   const { dir, scope } = targetDir(opts);
   const version = detail.version;
@@ -3013,8 +2761,7 @@ async function installPack(opts) {
       }
     } else {
     const stored = await loadCredentials();
-    const toolKey = toolKeyOf(stored);
-    if (!toolKey) {
+    if (!stored) {
       noteMcp("needs-key");
       say.log("\nMCP 引用（未写入任何编辑器配置——本地未存调用键）：");
       for (const s of mcp) {
@@ -3047,7 +2794,7 @@ async function installPack(opts) {
         }
       } else {
         const { files, unresolved } = await writeMcpConfig(opts.target, {
-          servers: mcp, key: toolKey, project: opts.project,
+          servers: mcp, key: stored.key, project: opts.project,
         });
         noteMcp("written");
         written.push(...files);
@@ -3061,13 +2808,6 @@ async function installPack(opts) {
     }
     }
   }
-
-  // tide-facet-harness-compat-matrix 3.1: install-surface mitigations. qwen
-  // keeps MCP servers at "Pending approval" until `qwen mcp approve`, and the
-  // documented lift (tools.approvalMode=auto) belongs in the file install
-  // already owns — so install applies it and names the approve command with the
-  // servers it just wrote. Everything comes from the matrix, not a local if.
-  const mitigated = await applyInstallMitigationsFor(opts.target, say, written);
 
   // facet-cli-catalog-contract: the machine result. `written[]` is the file
   // list this run actually produced; `skippedKinds[]` is the honest degrade;
@@ -3084,13 +2824,6 @@ async function installPack(opts) {
       written: [...new Set(written)],
       skippedKinds: modules.skipped,
       mcp: mcpReport,
-      harnessCompat: {
-        action: compat.action,
-        supported: compat.supported,
-        unsupported: compat.unsupported,
-        warnings: compat.message && compat.action === "warn" ? [compat.message] : [],
-      },
-      mitigations: mitigated,
     };
     console.log(JSON.stringify(result));
     return result;
@@ -3635,18 +3368,6 @@ async function keyProvision(opts) {
   if (opts.targetExplicit) {
     const files = await writeLlmConfig(opts.target, key, router);
     console.log(tmsgT("  已写入 {0} 的 LLM 配置：{1}", [opts.target, files.join("、")]));
-    // tide-facet-harness-compat-matrix 3.2: the platform-shaped pitfall prints
-    // at provision time (Windows opencode run crashes; the fix is serve mode),
-    // and qwen's approve gate is named with the server list it will apply to.
-    const provisionNotes = mitigationNotes(opts.target, {
-      platform: process.platform,
-      servers: configuredMcpServers(opts.target, {
-        doc: HARNESS_COMPAT[opts.target]?.configPath
-          ? await readJsonFile(path.join(HOME(), HARNESS_COMPAT[opts.target].configPath))
-          : null,
-      }),
-    });
-    for (const note of provisionNotes) console.log(`  ⚠ ${note}`);
     // 4.2: writing the file is not proof — a real turn must come back. The
     // round runs in a throwaway cwd so the customer's own project instructions
     // (which the edge WAF may block) do not pollute the probe.
@@ -3668,15 +3389,14 @@ async function keyProvision(opts) {
 // consumption-probe ladder.
 async function verifyHarnessRound(target, key, router, _files) {
   const { spawn } = await import("node:child_process");
+  const os = await import("node:os");
+  const { mkdtemp, rm } = await import("node:fs/promises");
   const probe = "Reply with exactly: FACET_KEY_OK";
   const marker = "FACET_KEY_OK";
-  // The throwaway cwd lives in ONE withTempDir: claude embeds any CLAUDE.md
-  // found under the cwd into the request, and the edge WAF rejects some such
-  // content — which would read as "config wrong" when the config is fine.
-  // The removal is a `finally`, not the tail of the happy path: the opencode
-  // branch returns early on "server never came up", and every failed provision
-  // used to leave a `facet-key-round-*` dir behind.
-  return withTempDir(async (work) => {
+  // Clean throwaway cwd: claude embeds any CLAUDE.md found under the cwd into
+  // the request, and the edge WAF rejects some such content — which would read
+  // as "config wrong" when the config is fine.
+  const work = await mkdtemp(path.join(os.tmpdir(), "facet-key-round-"));
   const env = { ...process.env };
   // Each harness's REAL read locations (design D3: "env 或原生文件"). claude-code
   // is proved file-only (no ANTHROPIC_* in env, HOME=written home) so a wrong
@@ -3725,9 +3445,6 @@ async function verifyHarnessRound(target, key, router, _files) {
     const srv = spawnSrv("opencode", ["serve", "--port", String(port)], {
       cwd: opDir, env, shell: process.platform === "win32", windowsHide: true, stdio: "ignore",
     });
-    // Registered so an interrupted provision (Ctrl-C) does not leave a listening
-    // `opencode serve` behind — the finally below only covers this path's exits.
-    registerChildProcess(srv);
     try {
       let up = false;
       for (let i = 0; i < 40 && !up; i++) {
@@ -3749,7 +3466,6 @@ async function verifyHarnessRound(target, key, router, _files) {
         killS("taskkill", ["/pid", String(srv.pid), "/T", "/F"], { stdio: "ignore", shell: true });
         srv.kill();
       } catch {}
-      unregisterChildProcess(srv.pid);
     }
   } else if (target === "codex") {
     cmd = "codex"; args = ["exec", "--skip-git-repo-check", probe];
@@ -3770,6 +3486,7 @@ async function verifyHarnessRound(target, key, router, _files) {
     cmd = "hermes"; args = ["-z", probe];
     env.HERMES_HOME = HOME();
   } else {
+    await rm(work, { recursive: true, force: true });
     return { ok: false, reason: `没有 ${target} 的回合探针（未支持），配置已写但未验证` };
   }
   const run = await new Promise((resolve) => {
@@ -3778,11 +3495,7 @@ async function verifyHarnessRound(target, key, router, _files) {
     // execute directly (ENOENT with empty output — reads as "model returned
     // nothing"). The probe has no user input, so nothing needs escaping.
     const child = spawn(cmd, args, { env, cwd: work, stdio: ["ignore", "pipe", "pipe"], shell: process.platform === "win32", detached: process.platform !== "win32" });
-    // detached (posix) => the probe leads its own group, so the timeout kills
-    // its whole tree instead of just the CLI shim. That same detach is what
-    // made a crashed provision leave the probe running: register it.
-    registerChildProcess(child, { group: process.platform !== "win32" });
-    const finish = (code, reason) => { if (done) return; done = true; clearTimeout(timer); unregisterChildProcess(child.pid); resolve({ code, out, err, reason }); };
+    const finish = (code, reason) => { if (done) return; done = true; clearTimeout(timer); resolve({ code, out, err, reason }); };
     const timer = setTimeout(() => {
       try { process.platform === "win32" ? child.kill() : process.kill(-child.pid, "SIGKILL"); } catch { child.kill("SIGKILL"); }
       finish(null, "超时（90s）");
@@ -3792,13 +3505,13 @@ async function verifyHarnessRound(target, key, router, _files) {
     child.on("error", (e) => finish(null, `无法启动 ${cmd}：${e.code || e.message}`));
     child.on("close", (code) => finish(code, null));
   });
+  await rm(work, { recursive: true, force: true });
   if (run.reason) return { ok: false, reason: run.reason };
   if (!run.out.includes(marker)) {
     const tail = (run.out + run.err).trim().split("\n").slice(-3).join(" | ").slice(0, 300);
     return { ok: false, reason: `模型未回标记（可能是写错位置/端点不通）：${tail}` };
   }
   return { ok: true, model };
-  }, { prefix: "facet-key-round-" });
 }
 
 async function keyStatus(opts) {
@@ -3822,124 +3535,11 @@ async function keyStatus(opts) {
   if (!v.ok) console.log(tmsg("  重铸：facet key provision"));
 }
 
-// ── key domain groups (tide-facet-harness-byok 1.1/3.2) ─────────────────────
-// `facet key` is TWO domains and the CLI enforces the split: tool (wgk-, the
-// tool-surface/MCP caller key facet connect mints) and model (sk-, the model
-// billing key facet key provision mints). A key in the wrong domain is an
-// error naming the command that owns the right one — never a silent store.
-
-const KEY_DOMAIN_PREFIX = { tool: "wgk-", model: "sk-" };
-
-function keyDomainMessage(domain) {
-  if (domain === "tool") {
-    return tmsg("sk- 是模型调用键（模型计费），请用 `facet key model` 管理或 `facet key provision` 铸取——工具面调用键以 wgk- 开头（`facet key tool` / `facet connect`）。");
-  }
-  return tmsg("wgk- 是工具面调用键，请用 `facet key tool` 管理；模型调用键请用 `facet key model` 或 `facet key provision`");
-}
-
-function assertKeyDomain(key, domain) {
-  const k = String(key || "").trim();
-  const want = KEY_DOMAIN_PREFIX[domain];
-  if (!k) throw new Error(tmsg(`facet key ${domain} 需要一个键（${want}…）`));
-  if (k.startsWith(want)) return k;
-  throw new Error(keyDomainMessage(domain));
-}
-
-// Bare `facet key --show`: both domains, one view (3.2).
-async function showKeyGroups() {
-  const domains = await loadCredentials();
-  const tool = toolKeyOf(domains);
-  const model = modelKeyOf(domains);
-  console.log(tmsg("facet key — 两把键，两个域："));
-  console.log(`  tool  (wgk-, 工具面/MCP)  ${tool ? maskKey(tool) : tmsg("（未存）")}  ${credentialsPath()}`);
-  console.log(`  model (sk-, 模型计费)    ${model ? maskKey(model) : tmsg("（未存）")}  ${llmKeyPath()}`);
-  if (!tool) console.log(tmsg("  补 tool：facet connect（铸取并验活 wgk-）"));
-  if (!model) console.log(tmsg("  补 model：facet key provision（铸取 sk-）"));
-}
-
-async function keyGroup(opts, domain) {
-  let action = opts.keyAction;
-  if (action == null) {
-    if (opts.show) action = "show";
-    else if (opts.keyList) action = "list";
-    else if (opts.clear === true) action = "clear";
-    else if (opts.keySet != null) action = "set";
-    else action = "show"; // bare `facet key tool` → show this domain
-  }
-  // prefix is validated through KEY_DOMAIN_PREFIX in assertKeyDomain; kept as the
-  // single table for both domains.
-  if (action === "set") {
-    const key = assertKeyDomain(opts.keySet ?? opts.keyArgValue ?? opts.key, domain);
-    if (domain === "tool") {
-      const doc = (await loadCredentials()) ?? { tool_keys: {}, model_keys: {}, tool_meta: {}, model_meta: {} };
-      doc.tool_keys = { default: key };
-      doc.tool_meta = { registry: opts.registry || doc.tool_meta?.registry || null, verifiedAt: null, servers: doc.tool_meta?.servers ?? [] };
-      await saveCredentials(doc);
-      console.log(tmsgT("✓ 工具面调用键已存 {0}（0600；未验活——验活走 facet connect）", [credentialsPath()]));
-      console.log(`  ${maskKey(key)}`);
-    } else {
-      // The model key's authoritative store is llm-key.json; credentials.json
-      // mirrors it via model_keys (mirrorModelKey inside saveLlmKey).
-      await saveLlmKey({ key, router: String(opts.router || DEFAULT_ROUTER).replace(/\/+$/, ""), name: opts.keyName ?? null, groupId: null, verifiedAt: null });
-      console.log(tmsgT("✓ 模型调用键已存 {0}（0600；未验活——体检走 facet key model --show）", [llmKeyPath()]));
-      console.log(`  ${maskKey(key)}`);
-    }
-    return;
-  }
-  if (action === "show") {
-    const doc = await loadCredentials();
-    if (domain === "tool") {
-      const key = toolKeyOf(doc);
-      if (!key) return console.log(tmsg("本地未存工具面调用键——运行 facet connect 铸取。"));
-      console.log(tmsgT("调用键（tool 域）{0}（验活于 {1}）", [maskKey(key), doc.tool_meta?.verifiedAt ?? tmsg("（未验活）")]));
-      console.log(tmsgT("注册处 {0}", [doc.tool_meta?.registry ?? tmsg("（未记录）")]));
-      if (doc.tool_meta?.servers?.length) console.log(tmsgT("可见 server：{0}", [doc.tool_meta.servers.join("、")]));
-      return;
-    }
-    const key = modelKeyOf(doc);
-    if (!key) return console.log(tmsg("本地未存模型调用键——运行 facet key provision 铸取。"));
-    console.log(tmsgT("模型调用键（model 域）{0}（{1}）", [maskKey(key), doc.model_meta?.router ?? DEFAULT_ROUTER]));
-    return;
-  }
-  if (action === "list") {
-    const doc = await loadCredentials();
-    const keys = domain === "tool" ? doc?.tool_keys : doc?.model_keys;
-    const names = keys && typeof keys === "object" ? Object.keys(keys) : [];
-    console.log(tmsgT("{0} 域已存键：{1}", [domain, names.length ? names.join("、") : tmsg("（无）")]));
-    return;
-  }
-  if (action === "get") {
-    const doc = await loadCredentials();
-    const keys = domain === "tool" ? doc?.tool_keys : doc?.model_keys;
-    const name = opts.keyArgValue ?? "default";
-    const key = keys?.[name];
-    if (typeof key !== "string" || !key) throw new Error(tmsgT("{0} 域没有键「{1}」", [domain, name]));
-    console.log(key);
-    return;
-  }
-  if (action === "clear") {
-    if (domain === "tool") {
-      await clearToolCredentials();
-      console.log(tmsg("已清除工具面调用键（model 域不动）。"));
-      return;
-    }
-    await rm(llmKeyPath(), { force: true });
-    const doc = (await loadCredentials()) ?? { tool_keys: {}, model_keys: {}, tool_meta: {}, model_meta: {} };
-    delete doc.model_keys.default;
-    await saveCredentials(doc).catch(() => {});
-    console.log(tmsgT("已清除模型调用键（{0}；tool 域不动）", [llmKeyPath()]));
-    return;
-  }
-  throw new Error(tmsgT("facet key {0} 的子命令只接受 set|get|show|list|clear（收到 {1}）", [domain, action]));
-}
-
 async function keyRun(opts) {
-  const sub = opts.subcommand || null;
-  if (sub === "tool" || sub === "model") return keyGroup(opts, sub);
-  if (sub == null) return showKeyGroups();
+  const sub = opts.subcommand || "provision";
   if (sub === "status") return keyStatus(opts);
   if (sub === "provision") return keyProvision(opts);
-  throw new Error(tmsgT("key 的子命令只接受 tool | model | provision | status（收到 {0}）", [sub]));
+  throw new Error(tmsgT("key 的子命令只接受 provision | status（收到 {0}）", [sub]));
 }
 
 
@@ -4165,10 +3765,7 @@ async function writeLlmConfig(target, key, router) {
     // gemini-cli 0.41 validates `model` as an object ({ name }) and needs an
     // explicit auth method in settings for a clean (login-free) profile.
     doc.model = { ...(doc.model && typeof doc.model === "object" ? doc.model : {}), name: modelId };
-    // D2: the auth method is a MITIGATION, not a key write — default only, so a
-    // user who deliberately picked another method keeps it (doctor flags the
-    // mismatch instead of silently re-writing their choice).
-    applyJsonMitigations("gemini-cli", doc);
+    doc.security = { ...(doc.security ?? {}), auth: { ...(doc.security?.auth ?? {}), selectedType: "gemini-api-key" } };
     await mkdir(path.dirname(file), { recursive: true });
     await writeFile(file, JSON.stringify(doc, null, 2) + "\n", "utf8");
     await chmod(file, 0o600);
@@ -4196,9 +3793,9 @@ async function writeLlmConfig(target, key, router) {
     // qwen 0.28 keeps MCP servers at "Pending approval" in headless runs, which
     // silently hides their tools from the agent. The documented way to lift that
     // is tools.approvalMode (docs: users/features/approval-mode.md), not an
-    // interactive prompt — the matrix's write-surface mitigation sets it
-    // (`??=`, so an explicit user value survives).
-    applyJsonMitigations("qwen", doc);
+    // interactive prompt — set it so an unattended run can reach the tools.
+    doc.tools ??= {};
+    doc.tools.approvalMode ??= "auto";
     await mkdir(path.dirname(file), { recursive: true });
     await writeFile(file, JSON.stringify(doc, null, 2) + "\n", "utf8");
     await chmod(file, 0o600);
@@ -4256,8 +3853,10 @@ async function writeLlmConfig(target, key, router) {
     // codex falls back to the built-in "openai" provider and ignores
     // [model_providers.facet] entirely (the provision self-check masked this by
     // setting OPENAI_BASE_URL in the env, which the built-in provider honors).
-    // Both rules live in lib/harness-compat.mjs: one implementation, one test.
-    text = ensureCodexTopLevel(text, { model: modelId, router }).text;
+    if (!/^\s*model_provider\s*=/m.test(text)) text = `model_provider = "facet"\n` + text;
+    if (!/^\s*model\s*=/m.test(text)) text = `model = "${modelId}"\n` + text;
+    const block = `\n[model_providers.facet]\nname = "谦面·萬星词元"\nbase_url = "${router}/v1"\nenv_key = "OPENAI_API_KEY"\nwire_api = "responses"\n`;
+    if (!/\[model_providers\.facet\]/.test(text)) text = text.replace(/\s*$/, "\n") + block;
     await mkdir(path.dirname(cfg), { recursive: true });
     await writeFile(cfg, text, "utf8");
     files.push(cfg);
@@ -4338,9 +3937,8 @@ async function writeLlmConfig(target, key, router) {
  * @returns {Promise<{tool: boolean, model: boolean}>}
  */
 export async function detectCredentials(target) {
-  const doc = await loadCredentials();
-  const tool = Boolean(toolKeyOf(doc));
-  const model = await llmKeyPresentForTarget(target) || Boolean(modelKeyOf(doc));
+  const tool = Boolean(await loadCredentials());
+  const model = await llmKeyPresentForTarget(target);
   return { tool, model };
 }
 
@@ -4374,9 +3972,6 @@ async function selfTestRun(opts) {
   const prevHome = process.env.FACET_HOME;
   const prevCred = process.env.FACET_CREDENTIALS_PATH;
   const tmp = await mkdtemp(path.join(os.tmpdir(), "facet-selftest-"));
-  // Registered for the window between mkdtemp and the finally: an interrupt
-  // (Ctrl-C during the self-test) never reaches the finally block.
-  registerTempDir(tmp);
   const saved = Object.fromEntries(LLM_KEY_ENV.map((k) => [k, process.env[k]]));
   const results = [];
   const run = async (label, setup, want) => {
@@ -4420,7 +4015,6 @@ async function selfTestRun(opts) {
     await run("缺模型键 → 提示 sk-", { guidanceOnly: true, tool: true, model: false }, ["sk-", "facet key provision"]);
     await run("缺工具键 → 提示 wgk-", { guidanceOnly: true, tool: false, model: true }, ["wgk-", "facet connect"]);
   } finally {
-    unregisterTempDir(tmp);
     process.env.FACET_HOME = prevHome ?? "";
     if (prevHome === undefined) delete process.env.FACET_HOME;
     if (prevCred === undefined) delete process.env.FACET_CREDENTIALS_PATH; else process.env.FACET_CREDENTIALS_PATH = prevCred;
@@ -4434,40 +4028,6 @@ async function selfTestRun(opts) {
   }
   if (!allOk) { console.error(tmsg("自检失败")); process.exit(1); }
   console.log(tmsgT("\n自检通过（{0} 项，target={1}）。", [results.length, target]));
-}
-
-// Read one matrix-declared file into {exists, doc, text}. Failure to parse is
-// reported as doc:null (doctor says "unreadable"), never thrown: a corrupt
-// settings.json must not turn the whole health check into a crash.
-async function readTargetFile(rel, kind) {
-  const file = path.join(HOME(), rel);
-  const exists = await stat(file).then(() => true).catch(() => false);
-  if (!exists) return { exists: false, doc: null, text: null, file };
-  const text = await readFile(file, "utf8").catch(() => "");
-  let doc = null;
-  if (kind === "json") {
-    try { doc = JSON.parse(text); } catch { doc = null; }
-  } else if (kind === "yaml") {
-    try {
-      const YAML = (await import("js-yaml")).default;
-      doc = YAML.load(text) ?? null;
-    } catch { doc = null; }
-  }
-  return { exists: true, doc, text, file };
-}
-
-/** The model-key config + MCP config for one target, read off disk. */
-async function readTargetConfig(target) {
-  const row = HARNESS_COMPAT[target];
-  const blank = { exists: false, doc: null, text: null };
-  if (!row) return { config: blank, mcp: null };
-  const config = row.configPath ? await readTargetFile(row.configPath, row.configKind) : blank;
-  const mcp = row.mcp.via === "cli"
-    ? null
-    : row.mcp.mcpPath === row.configPath
-      ? config
-      : await readTargetFile(row.mcp.mcpPath, row.mcp.mcpKind);
-  return { config, mcp };
 }
 
 // ── doctor: read-only environment + state check, ending with the next step ───
@@ -4519,30 +4079,13 @@ async function doctorRun(opts) {
     row(has, has ? tmsgT("tide 台账：{0}", [dbFile]) : tmsg("tide 台账尚未建立（首次 dispatch 会自动创建）"));
   } catch { /* non-fatal */ }
 
-  // 7. per-target compatibility self-check (tide-facet-harness-compat-matrix 2.1)
-  // Only when the user NAMED a target: bare `facet doctor` stays the machine
-  // report it always was, while `--target` adds the matrix verdicts for that
-  // harness (config file, key written, MCP carried, the target's own gate, its
-  // known pitfalls). Rows come from the shared data source, not a local if-chain.
-  if (opts.targetExplicit) {
-    const files = await readTargetConfig(opts.target);
-    rows.push(...evaluateHarnessConfig({
-      target: opts.target,
-      platform: process.platform,
-      config: files.config,
-      mcp: files.mcp,
-    }).rows);
-  }
-
   // print
   console.log(tmsgT("facet doctor · 环境体检（target={0}）", [target]));
   for (const r of rows) {
-    // info rows are notes (vendor state we cannot read, or a pitfall that is not
-    // a defect): they print with · and never flip the exit code.
-    console.log(`  ${r.info ? "·" : r.ok ? "✓" : "✗"} ${r.label}`);
-    if (r.next) console.log(`      → ${r.next}`);
+    console.log(`  ${r.ok ? "✓" : "✗"} ${r.label}`);
+    if (!r.ok && r.next) console.log(`      → ${r.next}`);
   }
-  const firstMissing = rows.find((r) => !r.info && !r.ok && r.next);
+  const firstMissing = rows.find((r) => !r.ok && r.next);
   console.log("");
   if (firstMissing) { console.log(tmsgT("下一步：{0}", [firstMissing.next])); process.exitCode = 1; }
   else console.log(tmsg("一切就绪——试 facet chat --prompt \"hi\" 跑一轮本地会话。"));
@@ -4932,7 +4475,7 @@ async function providerRun(opts) {
     throw new Error(tmsg("provider 需要 --base-url 与 --api-key——首次配置两者同给（之后可只改一项）"));
   }
   if (String(apiKey).startsWith("wgk-")) {
-    throw new Error(tmsg("wgk- 是工具面调用键，请用 `facet key tool` 管理；模型调用键请用 `facet key model` 或 `facet key provision`"));
+    throw new Error(tmsg("wgk- 是工具面调用键（facet connect 铸的），不能当模型凭证——请用你的 provider key"));
   }
   const doc = {
     baseUrl: validateProviderBaseUrl(baseUrl),
@@ -5620,21 +5163,31 @@ function promptForHarness(prompt, systemPrompt, harness) {
 // spawn transport lives here, nothing about the wire protocol does.
 
 // facet chat session continuity: the ACP adapter reattaches a prior agent-side
-// conversation by sessionId. It first checks the global transcript index
-// (`~/.facet/acp-transcripts.json`: sessionId → {cwd, jsonlPath, at}) which
-// enables cross-cwd resume (tide-acp-driver-reliability D3). If not found there,
-// it falls back to the per-cwd ACP session store (`.facet-acp-sessions.json`).
-// We persist the sessionId we issued per workspace and, on `--resume [sid|last]`,
-// hand it back so chat CONTINUES the conversation (ask a worker how it's doing)
-// instead of starting fresh.
-//
-// The chat session store is GLOBAL and keyed by the normalized workdir
-// (tide-chat-session-continuity): `<work>/.facet-chat-session.json` is gone, so
-// a session opened in a git worktree leaves nothing behind and `--resume last
-// --work <tree>` works from any directory. Resolution also migrates a legacy
-// per-cwd file on first read — the module owns that logic (facet/chat-sessions.js)
-// so it is testable without the CLI's dependency graph; it is imported at the top
-// of this file with the other module imports.
+// conversation when it sees the SAME sessionId under the SAME cwd (it does
+// session/resume against ~/.claude/projects/<cwd>/<uuid>.jsonl). So we persist
+// the sessionId we issued per workspace and, on `--resume [sid|last]`, hand it
+// back so chat CONTINUES the conversation (ask a worker how it's doing) instead
+// of starting fresh. `last` reads the persisted id for this workspace.
+function facetChatSessionStore(work) {
+  return path.join(work, ".facet-chat-session.json");
+}
+function resolveChatSessionId(work, resume) {
+  const store = facetChatSessionStore(work);
+  if (resume === "last" || resume === true) {
+    try {
+      const id = JSON.parse(readFileSync(store, "utf8")).sessionId;
+      if (id) return id;
+    } catch { /* no prior session → new */ }
+    return null; // caller falls back to a fresh id
+  }
+  if (typeof resume === "string" && resume) return resume;
+  return null;
+}
+function persistChatSessionId(work, sessionId) {
+  try {
+    writeFileSync(facetChatSessionStore(work), JSON.stringify({ sessionId, at: new Date().toISOString() }));
+  } catch { /* best-effort */ }
+}
 
 async function openAcpSession({ work, credential, systemPrompt = null, mcpServers = [], sessionId = null, harness = "claude" }) {
   const agent = await resolveAcpAgent({ cwd: work, harness });
@@ -5808,7 +5361,6 @@ async function chatRun(opts) {
     say.log(`  provider ${acpCredential.source}（${acpCredential.origin}）${acpCredential.platform ? " —— 平台词元键，非 BYOK" : " —— ACP agent 用它自己的凭证，不触达平台"}`);
     say.log(`  ${acpCredential.baseUrl || "(agent 自带登录)"} · model ${acpCredential.model || "(agent 默认)"}${acpCredential.apiKey ? ` · key ${maskKey(acpCredential.apiKey)}` : ""}`);
     say.log(`  会话状态 ${stateRoot}（workspace 一个目录；与 provider.json 同级，全在本机）`);
-    say.log(`  会话索引 ${chatSessionsStorePath()}（按 workdir 记 sessionId；任何目录 --resume last 可查）`);
   } else {
     say.log(`  provider ${resolved.source}（${resolved.origin}）${resolved.platform ? " —— 平台词元键，非 BYOK" : " —— BYOK，本地直连，不触达平台"}`);
     say.log(`  ${resolved.baseUrl} · model ${resolved.model} · key ${maskKey(resolved.apiKey)}`);
@@ -5829,7 +5381,7 @@ async function chatRun(opts) {
     if (capability?.mcpServers?.length) {
       if (ACP_ACCEPTS_HTTP_MCP.has(acpHarness)) {
         const stored = await loadCredentials();
-        packMcp = acpPackMcpServers(capability.mcpServers, toolKeyOf(stored));
+        packMcp = acpPackMcpServers(capability.mcpServers, stored?.key ?? null);
       } else {
         // This ACP harness cannot take our HTTP MCP rows (doubao is stdio-only
         // and has no stdio server to point at; verified 2026-12-10: it rejects
@@ -5861,35 +5413,10 @@ async function chatRun(opts) {
   const info = session.info();
   say.log(`  会话就绪：provider tier=${info.provider.kind}（request=用户凭证直供）api=${info.provider.api} model=${info.provider.model || "(agent 默认)"}`);
 
-  // agent-session-supervisor 7.3: the local single-turn path is where a hung
-  // LLM turn actually bites a user, so supervision is wired HERE and opt-out
-  // via FACET_TURN_SUPERVISION=off (the rollback switch the release gate names).
-  const supervisionOff = String(process.env.FACET_TURN_SUPERVISION ?? "").toLowerCase() === "off";
-  const supervisedTurn = async (text) => {
-    if (supervisionOff) return session.turn(text);
-    const { createSessionSupervisor } = await import("../../packages/facet-kernel/src/session-supervise.js");
-    const sup = createSessionSupervisor(session);
-    const r = await sup.runTurn(text);
-    // Escalated / exhausted recovery must surface the underlying failure — a
-    // silent empty turn must never read as ok:true (regression found 2026-12-10:
-    // dsh empty turn returned ok with the supervisor swallowing -32005).
-    if (r.tier === "escalated") {
-      const lastOutcome = r.outcomes?.[r.outcomes.length - 1]?.outcome ?? "escalated";
-      throw Object.assign(
-        new Error(r.error?.message ?? `turn did not settle after ${r.attempts} attempt(s) (${lastOutcome})`),
-        { code: "TURN_ESCALATED", recovery: { tier: r.tier, attempts: r.attempts, outcomes: r.outcomes, skipped: r.skipped } },
-      );
-    }
-    if (!r.text?.trim() && r.stopReason === "unknown") {
-      throw Object.assign(new Error("turn ended without any assistant output (model unavailable or refused)"), { code: -32005 });
-    }
-    return { text: r.text, stopReason: r.stopReason, usage: null, recovery: { tier: r.tier, attempts: r.attempts, skipped: r.skipped } };
-  };
-
   try {
     if (opts.prompt) {
       const started = Date.now();
-      const result = await supervisedTurn(acp ? promptForHarness(String(opts.prompt), capability?.systemPrompt, acpHarness) : String(opts.prompt));
+      const result = await session.turn(acp ? promptForHarness(String(opts.prompt), capability?.systemPrompt, acpHarness) : String(opts.prompt));
       const elapsed = Date.now() - started;
       const packTag = capability ? ` · pack ${capability.pack.id}/${capability.agent.id}` : "";
       if (opts.json) {
@@ -6026,30 +5553,19 @@ async function runRun(opts) {
   }
 }
 
-// ── init subcommand (facet-init-pack-factory 1.x scan → 2.x draft) ──────────
+// ── init subcommand (facet-init-pack-factory 1.x) ───────────────────────────
 // `facet init` answers one question: what would a drafting crew stand on in
-// this repository, and (when asked to draft) what would it produce? It fetches
-// the REMOTE main and reads the baseline tree — never the local working tree
-// (design D2: a lagging clone invents gaps that do not exist upstream, and
-// every later draft inherits them).
+// this repository? It fetches the REMOTE main and reads the baseline tree —
+// never the local working tree (design D2: a lagging clone invents gaps that
+// do not exist upstream, and every later draft inherits them). Output is the
+// baseline commit, the tracked file count AT that commit, and every openspec
+// root in it; exit 0.
 //
-//   1.x (committed): baseline commit, tracked file count AT that commit, every
-//        openspec root in it. Zero writes.
-//   2.x (this change): `--factory <tide|default> --goal … --out …` starts the
-//        构造师/提案岗 session on the C1 kernel session layer (design D1), feeds
-//        it the baseline facts + the proposer discipline, then parses the ONE
-//        JSON envelope it must answer with into a blueprint draft (v2 dialect)
-//        and a batch of OpenSpec change drafts (proposal/specs/tasks).
-//   3.x (this change): every change draft must pass `openspec validate
-//        <id> --strict` in a staged openspec project, and the blueprint must
-//        pass the EXISTING blueprint chain (`validateBlueprint` — the same
-//        parseFleetTemplate → validatePackManifest → tool face chain the
-//        studio's publish gate runs). Nothing is written unless every draft is
-//        green: "未过不交付" is enforced before the first byte reaches --out.
-//   4.x (this change): the ONLY write is the draft pool (--out). No approve,
-//        no cast, no publish, no instantiate — landing stays in
-//        fleet-blueprint-studio's six stages. The drafting session runs in a
-//        private workspace under ~/.facet, so it cannot even touch the repo.
+// It writes nothing. The blueprint draft + change drafts are 2.x: a
+// 构造师/proposer session on the C1 kernel session layer, whose products only
+// ship after `openspec validate --strict`. The session needs the 构造师 pack
+// installed; asking for a factory while the pack is absent is a hard error,
+// never a silent downgrade to "scan only" (tasks 2.3).
 const INIT_USAGE = `用法：facet init [--repo <dir>] [--goal "..."] [--out <dir>] [--factory tide|default]`;
 
 // A factory is a drafting crew shipped as a facet pack. Both grades compile
@@ -6167,364 +5683,6 @@ function factoryMissingMessage(factoryId, pack) {
   ].join("\n");
 }
 
-// ── init 2.x: the drafting prompt ───────────────────────────────────────────
-// The proposer discipline, restated as the session's contract. Everything the
-// session is allowed to believe about the repository is in this prompt and
-// comes from the REMOTE baseline — the session runs in a private workspace, so
-// it literally cannot peek at the local tree (design D2 enforced by layout, not
-// by trust). The output shape is pinned to the ONE envelope `parseInitDrafts`
-// accepts: a wandering answer fails loudly instead of silently parsing as a
-// smaller batch.
-const INIT_DRAFT_WIP_CAP = 6;
-
-export function buildInitDraftPrompt({ goal, baseline, scan, factory, wipCap = INIT_DRAFT_WIP_CAP }) {
-  const roots = Array.isArray(scan?.roots) ? scan.roots : [];
-  const names = (key) => [...new Set(roots.flatMap((r) => r?.[key] ?? []))].sort();
-  const existing = names("changes");
-  const archived = names("archived");
-  const specs = names("specs");
-  const discipline = FACTORY_PACKS[factory]?.discipline ?? null;
-  const lines = [
-    // Prompt text is a MACHINE CONTRACT, not CLI chrome: never translated, so
-    // the same goal produces the same instructions in every locale.
-    "你是蓝图构造师兼提案岗。任务：只对一个仓库出「一份蓝图草稿 + 一批 OpenSpec change 草案」，不落地。",
-    "",
-    `目标（--goal）：${goal}`,
-    "",
-    "基线（唯一真相，远端 main；不是本地工作树）：",
-    `  ref    ${baseline?.ref ?? INIT_REF}`,
-    `  commit ${baseline?.sha ?? "(未知)"}${baseline?.committedAt ? `（${String(baseline.committedAt).slice(0, 10)}）` : ""}`,
-    `  文件   ${scan?.fileCount ?? 0}`,
-    roots.length ? `  openspec 根：${roots.map((r) => r.root).join("、")}` : "  openspec 根：（无——新 change 落在仓库根的 openspec/）",
-    existing.length ? `  已有 changes：${existing.join("、")}` : "  已有 changes：（无）",
-    archived.length ? `  已归档：${archived.join("、")}` : null,
-    specs.length ? `  已有 specs：${specs.slice(0, 40).join("、")}${specs.length > 40 ? ` …（共 ${specs.length}）` : ""}` : null,
-    "",
-    discipline ? `纪律（${discipline}）：` : "纪律：",
-    "1. 缺口判定以远端 main 为真相：上面是基线树的事实；本地未提交/未推送的改动不存在，不许据它们立缺口。",
-    "2. 先对账：不得与「已有 changes」或「已归档」重名，也不得把已归档的事重提一遍。",
-    `3. 连通分簇：同一处缺口的一揽子改动合一个 change；一次最多 ${wipCap} 个（WIP 闸），宁可少而可实施。`,
-    "4. 每个 change 的 spec delta 至少一条可执行 Scenario（WHEN/THEN 各一句），tasks 每条一句话可执行、可勾选。",
-    "5. 蓝图方言 v2（不是 v1）：boundary{name,oneLine,outOfScope} / dataSources[{ref}] / board[] / acceptance[]。",
-    "   dataSources 只写 registry 在册 server 名或内部库逻辑名——禁端点、禁凭据、禁 token。",
-    "   acceptance[].kind 只能是 post-materialized|first-round-fired|report-landed|escalate-bounded|llm-judged。",
-    "   fleet 段如出现，必须能被既有 parseFleetTemplate 接受（成员 target.presetId 命中同包 agents[].id）。",
-    "6. 只产草稿：不批准、不铸造、不发布、不实例化；批准与铸造是主人在 fleet-blueprint-studio 六段里的动作。",
-    "",
-    "输出（只输出一个 JSON 对象，不要解释、不要多余文字）：",
-    '{"blueprint":{…v2 对象…},"changes":[{"name":"kebab-case-id","files":{"proposal.md":"…","tasks.md":"…","specs/<capability>/spec.md":"…"}}]}',
-    "约束：",
-    "- name 用小写 kebab-case（^[a-z0-9][a-z0-9-]*$），且不与已有 changes / 已归档重名。",
-    "- files 的键是相对 change 目录的路径；必须含 proposal.md、tasks.md，以及至少一份 specs/<capability>/spec.md。",
-    '- proposal.md 必含 "## Why" 与 "## What Changes"；spec.md 必含 "## ADDED Requirements"、"### Requirement:"、"#### Scenario:"（- **WHEN** / - **THEN**）；tasks.md 用 "## 1. 组名" + "- [ ] 1.1 任务"。',
-    "- 产物先过 openspec validate --strict 与既有蓝图校验链；未过一律不交付（写盘前就判）。",
-  ].filter((line) => line !== null);
-  return lines.join("\n");
-}
-
-// ── init 2.x: the session's answer → drafts ─────────────────────────────────
-// One parser, one shape. Pure: no fs, no session — so the contract can be
-// pinned by node --test without a model or a network.
-function plainObject(value) {
-  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
-}
-
-// Outermost `{…}` of a reply. String/escape aware because the blueprint carries
-// prose (rubrics, personas) whose braces and quotes must not end the object
-// early, and because a ```json fence or a chatty preamble is not a shape change.
-function extractJsonObject(text) {
-  const s = String(text ?? "");
-  const start = s.indexOf("{");
-  if (start < 0) throw new Error(tmsg("会话产出里没有 JSON 对象——零草稿，不交付"));
-  let depth = 0;
-  let inStr = false;
-  let esc = false;
-  for (let i = start; i < s.length; i += 1) {
-    const ch = s[i];
-    if (inStr) {
-      if (esc) esc = false;
-      else if (ch === "\\") esc = true;
-      else if (ch === '"') inStr = false;
-      continue;
-    }
-    if (ch === '"') inStr = true;
-    else if (ch === "{") depth += 1;
-    else if (ch === "}") {
-      depth -= 1;
-      if (depth === 0) return s.slice(start, i + 1);
-    }
-  }
-  throw new Error(tmsg("会话产出的 JSON 括号不配对——草稿不完整，不交付"));
-}
-
-const INIT_CHANGE_NAME_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
-
-// A draft file path is a RELATIVE posix path inside the change dir. Absolute
-// paths, drive letters, backslashes and `..` are refused by name: this is the
-// only place a model-authored string becomes a filesystem path, so the whole
-// traversal class dies here rather than at write time.
-function initChangePath(rel, changeName) {
-  const p = String(rel ?? "").trim();
-  const bad = (why) => new Error(tmsgT("change「{0}」的草稿路径「{1}」不可写：{2}", [changeName, p, why]));
-  if (!p) throw bad(tmsg("空路径"));
-  if (p.startsWith("/") || /^[A-Za-z]:/.test(p) || p.startsWith("\\")) throw bad(tmsg("必须是相对 change 目录的路径"));
-  if (p.includes("\\")) throw bad(tmsg("用 / 分隔（posix 相对路径）"));
-  const segments = p.split("/");
-  if (segments.some((seg) => seg === "" || seg === "." || seg === "..")) throw bad(tmsg("含空段、. 或 .."));
-  return p;
-}
-
-/**
- * Parse the drafting session's answer into `{ blueprint, changes }`.
- *
- * `changes[i].files` is `[{ path, content }]` with content newline-terminated,
- * ready to stage/write verbatim (no rewriting: what `openspec validate` judged
- * is byte-for-byte what lands in --out). Every refusal names the offending
- * change and path — a rejected batch must be actionable without re-running.
- */
-export function parseInitDrafts(text) {
-  const json = extractJsonObject(text);
-  let doc;
-  try {
-    doc = JSON.parse(json);
-  } catch (e) {
-    throw new Error(tmsgT("会话产出不是合法 JSON：{0}", [String(e?.message ?? e).split("\n")[0]]));
-  }
-  if (!plainObject(doc)) throw new Error(tmsg("会话产出的顶层必须是对象 {blueprint, changes}"));
-  if (!plainObject(doc.blueprint)) throw new Error(tmsg("会话产出缺 blueprint 对象（蓝图草稿）——不交付"));
-  if (!Array.isArray(doc.changes)) throw new Error(tmsg("会话产出缺 changes 数组（change 草案）——不交付"));
-  if (doc.changes.length === 0) throw new Error(tmsg("会话产出 0 个 change 草案——「一批」至少一条，空批次不是可交付结果"));
-
-  const seen = new Set();
-  const changes = doc.changes.map((raw, i) => {
-    if (!plainObject(raw)) throw new Error(tmsgT("change 草案[{0}] 不是对象", [i]));
-    const name = String(raw.name ?? "").trim();
-    if (!INIT_CHANGE_NAME_RE.test(name)) {
-      throw new Error(tmsgT("change 草案[{0}] 的 name「{1}」不是 kebab-case id（^[a-z0-9][a-z0-9-]*$）", [i, name]));
-    }
-    if (seen.has(name)) throw new Error(tmsgT("change 草案重名：{0}", [name]));
-    seen.add(name);
-    if (!plainObject(raw.files) || Object.keys(raw.files).length === 0) {
-      throw new Error(tmsgT("change「{0}」的 files 为空——没有可落盘的草案", [name]));
-    }
-    const files = [];
-    for (const [rel, body] of Object.entries(raw.files)) {
-      const filePath = initChangePath(rel, name);
-      if (typeof body !== "string" || !body.trim()) throw new Error(tmsgT("change「{0}」的 {1} 内容为空", [name, filePath]));
-      files.push({ path: filePath, content: body.endsWith("\n") ? body : `${body}\n` });
-    }
-    const paths = new Set(files.map((f) => f.path));
-    for (const required of ["proposal.md", "tasks.md"]) {
-      if (!paths.has(required)) throw new Error(tmsgT("change「{0}」缺 {1}——OpenSpec 四件套不全", [name, required]));
-    }
-    if (!files.some((f) => /^specs\/[^/]+\/spec\.md$/.test(f.path))) {
-      throw new Error(tmsgT("change「{0}」缺 specs/<capability>/spec.md 的 spec delta", [name]));
-    }
-    return { name, files };
-  });
-  return { blueprint: doc.blueprint, changes };
-}
-
-/** Names that already exist (live or archived) at the remote baseline. */
-export function initNameCollisions(changes, scan) {
-  const taken = new Set();
-  for (const root of scan?.roots ?? []) {
-    for (const n of root?.changes ?? []) taken.add(n);
-    for (const n of root?.archived ?? []) taken.add(n);
-  }
-  return (changes ?? []).map((c) => c.name).filter((name) => taken.has(name));
-}
-
-/**
- * Fold the two verdict sources into one delivery decision. A change passes only
- * on an explicit `pass`; `unknown` (openspec CLI absent, timed out, output not
- * JSON) BLOCKS delivery — "could not judge" is not "green" (未过不交付).
- */
-export function foldInitVerdicts({ blueprintErrors = [], changeVerdicts = [] } = {}) {
-  const blockers = [];
-  for (const e of blueprintErrors) {
-    const at = e?.entry ? `${e.entry}: ` : "";
-    blockers.push(tmsgT("蓝图 {0}{1}", [at, e?.error ?? String(e)]));
-  }
-  for (const v of changeVerdicts) {
-    if (v?.status === "pass") continue;
-    const verdict = v?.status === "fail" ? tmsg("未过") : tmsg("未判定");
-    blockers.push(tmsgT("change {0}：openspec --strict {1}{2}", [v?.name ?? "(未命名)", verdict, v?.reason ? `——${v.reason}` : ""]));
-  }
-  return { ok: blockers.length === 0, blockers };
-}
-
-// The files of one change draft, deterministic: the .openspec.yaml stamp the
-// CLI's own `openspec new change` writes, then the authored files sorted. Shared
-// by the stager and the writer so "what was validated" == "what was delivered".
-export function initChangeFiles(change, { created = null } = {}) {
-  const stamp = created ?? new Date().toISOString().slice(0, 10);
-  const files = [{ path: ".openspec.yaml", content: `schema: spec-driven\ncreated: ${stamp}\n` }];
-  for (const f of [...(change?.files ?? [])].sort((a, b) => a.path.localeCompare(b.path))) {
-    files.push({ path: f.path, content: f.content });
-  }
-  return files;
-}
-
-/** `blueprint.json` + `changes/<id>/…` — the exact shape a repo-side copy wants. */
-export function initDraftFiles({ blueprint, changes, created = null }) {
-  const files = [{ path: "blueprint.json", content: `${JSON.stringify(blueprint, null, 2)}\n` }];
-  for (const change of changes ?? []) {
-    for (const f of initChangeFiles(change, { created })) {
-      files.push({ path: path.posix.join("changes", change.name, f.path), content: f.content });
-    }
-  }
-  return files;
-}
-
-/**
- * Write the draft pool. Two phases on purpose: check EVERY target first, then
- * write. A half-written pool is worse than none — a reader cannot tell which
- * draft is complete — so the default is refusal, and `--force` is the explicit
- * "overwrite my earlier drafts" opt-in.
- */
-export async function writeInitDrafts({ out, blueprint, changes, created = null, force = false }) {
-  const outDir = path.resolve(String(out));
-  const files = initDraftFiles({ blueprint, changes, created });
-  const targets = files.map((f) => ({ ...f, target: path.join(outDir, f.path) }));
-  for (const f of targets) {
-    if (existsSync(f.target) && !force) {
-      throw new Error(tmsgT("草稿已存在：{0}——不覆盖（--force 才覆盖）", [f.target]));
-    }
-  }
-  for (const f of targets) {
-    await mkdir(path.dirname(f.target), { recursive: true });
-    await writeFile(f.target, f.content, "utf8");
-  }
-  return files.map((f) => f.path);
-}
-
-/**
- * Stage the change drafts in a throwaway openspec project so the REAL
- * `openspec validate --strict` can judge them before anything reaches --out.
- * The staged project carries the target repo's config.yaml and specs/, so a
- * MODIFIED delta is judged against the actual baseline requirement instead of a
- * missing one (a false red would make the tool useless for modified
- * capabilities; a false green would be worse — hence copying, not stubbing).
- */
-async function stageInitDrafts({ repoRoot, changes, created = null }) {
-  const base = await mkdtemp(path.join(tmpdir(), "facet-init-drafts-"));
-  // The staging tree holds a COPY of openspec/specs, so a crash between here
-  // and `cleanup` is the expensive leak. Register it; the exit hook removes it.
-  registerTempDir(base);
-  const osDir = path.join(base, "openspec");
-  await mkdir(path.join(osDir, "changes"), { recursive: true });
-  await mkdir(path.join(osDir, "specs"), { recursive: true });
-  const config = path.join(repoRoot, "openspec", "config.yaml");
-  if (existsSync(config)) await copyFile(config, path.join(osDir, "config.yaml"));
-  else await writeFile(path.join(osDir, "config.yaml"), "schema: spec-driven\n", "utf8");
-  const specs = path.join(repoRoot, "openspec", "specs");
-  if (existsSync(specs)) await cp(specs, path.join(osDir, "specs"), { recursive: true });
-  for (const change of changes ?? []) {
-    for (const f of initChangeFiles(change, { created })) {
-      const target = path.join(osDir, "changes", change.name, f.path);
-      await mkdir(path.dirname(target), { recursive: true });
-      await writeFile(target, f.content, "utf8");
-    }
-  }
-  return { root: base, cleanup: async () => { unregisterTempDir(base); await rm(base, { recursive: true, force: true }); } };
-}
-
-// ── init 2.x: the real seams (session / openspec / blueprint chain) ─────────
-// Each is one function with one contract so `initRun(opts, deps)` can be driven
-// end-to-end by tests without a model, a network or node_modules; production
-// gets the real thing.
-
-/** Start the 构造师/提案岗 session on the C1 kernel session layer and run one turn. */
-async function draftWithFactory({ prompt, factory }) {
-  const pack = FACTORY_PACKS[factory];
-  if (!pack) throw new Error(tmsgT("未知 --factory「{0}」", [factory]));
-  const resolved = await resolveProvider({ flags: {} });
-  if (!resolved) throw new Error(providerMissingMessage());
-  const prelude = chatDshRuntime();
-  const stateRoot = chatStateRoot();
-  const dshHome = path.join(stateRoot, "dsh");
-  // A private workspace under ~/.facet, NOT the target repo: the drafting crew
-  // gets to read nothing the CLI did not hand it, and can write nothing at all.
-  const work = path.join(stateRoot, "init-workspace");
-  await mkdir(dshHome, { recursive: true });
-  await mkdir(work, { recursive: true });
-  const capability = await preparePackTurn({ packRef: pack.packId, work, flag: "--agent" });
-  const { session } = await openLocalSession({
-    prelude,
-    resolved,
-    dshHome,
-    work,
-    extraEnv: { DSH_SYSTEM_PROMPT: capability.systemPrompt },
-  });
-  const info = session.info();
-  const started = Date.now();
-  try {
-    const result = await session.turn(prompt);
-    return {
-      text: String(result?.text ?? ""),
-      stopReason: result?.stopReason ?? null,
-      model: info?.provider?.model ?? null,
-      elapsedMs: Date.now() - started,
-      pack: { id: capability.pack.id, agent: capability.agent.id },
-    };
-  } finally {
-    await session.stop().catch(() => {});
-  }
-}
-
-/** `openspec validate <id> --strict --json` in a staged project; verdict via the gate's parser. */
-async function openspecValidateDefault({ root, changeId }) {
-  const { execFile } = await import("node:child_process");
-  // Same JSON→verdict mapping the tide gate uses: exit codes are not trusted
-  // (the CLI exits 0 for "unknown item" too), only the parsed item is.
-  // NOTE the URL form: a literal specifier would make esbuild pull
-  // server/tide-gate-probes.js (and its graph) into the published bundle. The
-  // published dist/ does not ship server/, so an unresolved import here
-  // degrades to a named error at the gate instead of a broken bundle.
-  const { openspecVerdict } = await import(new URL("../../server/tide-gate-probes.js", import.meta.url).href);
-  const run = await new Promise((resolve) => {
-    execFile(
-      "openspec",
-      ["validate", changeId, "--strict", "--json", "--no-interactive"],
-      { cwd: root, timeout: 120_000, maxBuffer: 8 * 1024 * 1024, encoding: "utf8" },
-      (err, stdout, stderr) => resolve({ err, stdout: String(stdout ?? ""), stderr: String(stderr ?? "") }),
-    );
-  });
-  if (run.err?.code === "ENOENT") {
-    return { status: "unknown", reason: "openspec CLI 不在 PATH——装 openspec 后重试（未判定即不交付）" };
-  }
-  if (run.err?.killed === true || run.err?.signal) return { status: "unknown", reason: "openspec validate 超时（未判定即不交付）" };
-  if (!run.stdout.trim()) {
-    const why = firstLine(run.stderr) || `exit ${run.err?.code ?? 0}`;
-    return { status: "unknown", reason: `openspec validate 无输出：${why}` };
-  }
-  return openspecVerdict(run.stdout, changeId);
-}
-
-/** The existing blueprint chain (server/blueprint-validate.js) — never a second one. */
-async function validateBlueprintDefault(content) {
-  let mod;
-  try {
-    // URL form for the same bundling reason as the openspec verdict import:
-    // server/ pulls db.js (better-sqlite3) and must never enter dist/facet.js.
-    mod = await import(new URL("../../server/blueprint-validate.js", import.meta.url).href);
-  } catch (e) {
-    // No server tree (standalone bundle) or missing deps: the chain cannot
-    // judge, so the draft cannot ship. Loud, not a silent pass.
-    throw new Error(tmsgT("既有蓝图校验链不可用（{0}）——未判定即不交付", [firstLine(e?.message ?? e)]));
-  }
-  return mod.validateBlueprint(content);
-}
-
-function initDraftBlockedMessage(blockers) {
-  return [
-    tmsg("草稿未过校验链——不交付（未过不交付）"),
-    ...blockers.map((b) => `  · ${b}`),
-    tmsg("  --out 未落盘；按上面的逐条发现改完再跑一次 facet init。"),
-  ].join("\n");
-}
-
 export async function initRun(opts, deps = {}) {
   const log = deps.log ?? ((line = "") => console.log(line));
   if (opts.packRef) throw new Error(tmsgT("init 不接受位置参数「{0}」——{1}", [opts.packRef, INIT_USAGE]));
@@ -6596,188 +5754,48 @@ export async function initRun(opts, deps = {}) {
     scan,
     factory: factory ? { id: factory, pack: packState.pack, installed: packState.installed } : null,
     drafted: [],
-    drafts: null,
-    notes: [],
-  };
-  // Drafting is opt-in by COMPLETENESS: the inputs a draft run needs are
-  // --factory (already gated above), --goal and --out. Missing one leaves the
-  // 1.x scan intact and the note names exactly what to add — never a quiet
-  // "scan only" that reads like a successful draft run.
-  const draftMissing = factory ? [goal ? null : "--goal", outDir ? null : "--out"].filter(Boolean) : [];
-  const drafting = Boolean(factory) && draftMissing.length === 0;
-  const say = opts.json ? () => {} : log;
-
-  // Human header first: the baseline the drafts are judged against is the
-  // context for everything after it — including a refusal.
-  if (!opts.json) {
-    log("facet init · 扫仓基线（对远端 main，不信本地树）");
-    log("");
-    log(`  仓        ${root}`);
-    log(`  基线      ${report.baseline.ref} @ ${sha.slice(0, 10)}${subject.trim() ? `（${committedAt.trim().slice(0, 10)} · ${subject.trim()}）` : ""}`);
-    log(`  文件      ${scan.fileCount}（该基线的跟踪文件；本地未提交/未推送的改动不计入）`);
-    log(`  目标      ${goal ? `「${goal}」` : "（未给——起草必填）"}`);
-    log(`  输出      ${outDir ? `${outDir}${drafting ? "（草稿写这里）" : "（本次未写盘）"}` : "（未给——起草前需 --out）"}`);
-    if (scan.roots.length === 0) {
-      log("  openspec  （基线里没有 openspec 根）");
-    } else {
-      log(`  openspec  ${scan.roots.length} 个根`);
-      for (const r of scan.roots) {
-        log(`            ${r.root}  changes ${r.changes.length}${r.archived.length ? ` · archive ${r.archived.length}` : ""} · specs ${r.specs.length}`);
-      }
-    }
-    if (!factory) log("  工厂      （未给——只扫不草；起草用 --factory tide|default）");
-    else if (!drafting) log(`  工厂      ${factory} → ${packState.pack.name}（${packState.pack.packId}）已装 ✓；起草未运行（缺 ${draftMissing.join("、")}）`);
-  }
-
-  if (drafting) {
-    const openDraft = deps.draft ?? draftWithFactory;
-    const validateBlueprint = deps.validateBlueprint ?? validateBlueprintDefault;
-    const openspecValidate = deps.openspecValidate ?? openspecValidateDefault;
-    const created = new Date().toISOString().slice(0, 10);
-
-    say("");
-    say(`  起草      ${factory} → ${packState.pack.name}（会话在 ~/.facet 私有工作区，不碰目标仓）`);
-    const prompt = buildInitDraftPrompt({ goal, baseline: report.baseline, scan, factory });
-    const produced = await openDraft({ prompt, factory, repo: root, goal });
-    const answer = typeof produced === "string" ? produced : String(produced?.text ?? "");
-    if (!answer.trim()) throw new Error(tmsg("起草会话没有返回文本——零草稿，不交付"));
-    if (produced && typeof produced === "object" && produced.stopReason && produced.stopReason !== "end_turn" && produced.stopReason !== "stop") {
-      say(`  会话      stop=${produced.stopReason}（非正常收尾；产物照验，未过不交付）`);
-    }
-
-    const parsed = parseInitDrafts(answer);
-    const collisions = initNameCollisions(parsed.changes, scan);
-    if (collisions.length > 0) {
-      throw new Error(tmsgT("change 草案与基线既有/已归档 change 重名：{0}——对账没做，不交付", [collisions.join("、")]));
-    }
-    if (parsed.changes.length > INIT_DRAFT_WIP_CAP) {
-      throw new Error(tmsgT("一次起草 {0} 个 change，超过 WIP 闸 {1}——分簇收敛后再跑，不交付", [parsed.changes.length, INIT_DRAFT_WIP_CAP]));
-    }
-    say(`  解析      blueprint + ${parsed.changes.length} 个 change 草案（${parsed.changes.map((c) => c.name).join("、")}）`);
-
-    // Blueprint: the EXISTING chain, in memory.
-    const blueprintCheck = await validateBlueprint(parsed.blueprint, { repoRoot: root });
-    const blueprintErrors = blueprintCheck?.ok === true ? [] : (blueprintCheck?.errors ?? [{ entry: "blueprint", error: "蓝图校验链未给出结论" }]);
-    say(`  蓝图      ${blueprintErrors.length === 0 ? "既有校验链通过 ✓（parseFleetTemplate → validatePackManifest → 工具面）" : `${blueprintErrors.length} 条发现`}`);
-
-    // Changes: `openspec validate <id> --strict` against a staged project that
-    // carries this repo's config + specs, so the verdict is about the draft,
-    // not about a missing baseline requirement.
-    const stage = await stageInitDrafts({ repoRoot: root, changes: parsed.changes, created });
-    const changeVerdicts = [];
-    try {
-      for (const change of parsed.changes) {
-        const verdict = await openspecValidate({ root: stage.root, changeId: change.name });
-        const status = verdict?.status === "pass" || verdict?.status === "fail" ? verdict.status : "unknown";
-        changeVerdicts.push({ name: change.name, status, reason: verdict?.reason ?? null });
-        say(`  change    ${change.name}  openspec --strict ${status}${verdict?.reason ? `（${verdict.reason}）` : ""}`);
-      }
-    } finally {
-      await stage.cleanup();
-    }
-
-    const folded = foldInitVerdicts({ blueprintErrors, changeVerdicts });
-    if (!folded.ok) throw new Error(initDraftBlockedMessage(folded.blockers));
-
-    // All green → the ONE write. Drafts only: no approve/cast/publish here, and
-    // no code path below talks to the market.
-    report.drafted = await writeInitDrafts({ out: outDir, blueprint: parsed.blueprint, changes: parsed.changes, created, force: Boolean(opts.force) });
-    report.drafts = {
-      blueprint: { file: "blueprint.json", assertions: Array.isArray(parsed.blueprint?.acceptance) ? parsed.blueprint.acceptance.length : 0 },
-      changes: changeVerdicts.map((v) => ({ name: v.name, valid: true, strict: true })),
-      shape: "blueprint v2（fleet-blueprint-studio）+ OpenSpec change 四件套",
-      landed: false,
-    };
-    report.notes = [
-      `已产草稿：blueprint.json + ${parsed.changes.length} 个 change 草案（过 openspec --strict + 既有蓝图校验链）`,
-      "只写草稿（--out）：不批准/铸造/上架/实例化——落地走 fleet-blueprint-studio 六段",
-    ];
-  } else if (factory) {
-    report.notes = [
-      "1.x：只扫仓出基线报告——本次零写盘、零草稿",
-      `2.x 起草未接入本次运行（缺 ${draftMissing.join("、")}）：只出基线报告`,
-    ];
-  } else {
-    report.notes = [
+    notes: [
       "1.x：只扫仓出基线报告——零写盘、零草稿",
-      "2.x 起草需 --factory <tide|default> 且构造师 pack 已装",
-    ];
-  }
-
+      factory
+        ? "2.x 会话起草（蓝图草稿 + change 草案）未接入本 change 的 1.x；本次零草稿产出"
+        : "2.x 起草需 --factory <tide|default> 且构造师 pack 已装",
+    ],
+  };
   if (opts.json) {
     log(JSON.stringify(report, null, 2));
     return report;
   }
 
-  if (!drafting) {
-    log("");
-    log("本次零草稿产出。起草（蓝图草稿 + change 草案）需 --factory tide|default --goal \"…\" --out <dir>：");
-    log("起构造师/提案岗会话，产物过 openspec validate --strict + 既有蓝图校验链才交付；");
-    log("本命令不批准/铸造/上架/实例化（落地走 fleet-blueprint-studio 六段）。");
-    return report;
+  log("facet init · 扫仓基线（对远端 main，不信本地树）");
+  log("");
+  log(`  仓        ${root}`);
+  log(`  基线      ${report.baseline.ref} @ ${sha.slice(0, 10)}${subject.trim() ? `（${committedAt.trim().slice(0, 10)} · ${subject.trim()}）` : ""}`);
+  log(`  文件      ${scan.fileCount}（该基线的跟踪文件；本地未提交/未推送的改动不计入）`);
+  log(`  目标      ${goal ? `「${goal}」` : "（未给——2.x 起草时必填）"}`);
+  log(`  输出      ${outDir ? `${outDir}（草稿将写这里；本命令不写盘）` : "（未给——2.x 起草前需 --out）"}`);
+  if (scan.roots.length === 0) {
+    log("  openspec  （基线里没有 openspec 根）");
+  } else {
+    log(`  openspec  ${scan.roots.length} 个根`);
+    for (const r of scan.roots) {
+      log(`            ${r.root}  changes ${r.changes.length}${r.archived.length ? ` · archive ${r.archived.length}` : ""} · specs ${r.specs.length}`);
+    }
   }
-
+  if (factory) {
+    log(`  工厂      ${factory} → ${packState.pack.name}（${packState.pack.packId}）已装 ✓；2.x 会话起草尚未接入`);
+  } else {
+    log("  工厂      （未给——1.x 只扫不草；2.x 起草用 --factory tide|default）");
+  }
   log("");
-  log(`  草稿池    ${outDir}`);
-  for (const rel of report.drafted) log(`            · ${rel}`);
-  log("");
-  log(`本次只写草稿（${report.drafted.length} 个文件）：蓝图 v2 + ${report.drafts.changes.length} 个 change 四件套。`);
-  log("未批准、未铸造、未上架、未实例化——落地请把这批草稿送进 fleet-blueprint-studio 的六段产线。");
+  log("本次零草稿产出。起草（蓝图草稿 + change 草案）属 2.x：需 C1 内核会话层起构造师/提案岗会话，");
+  log("产物过 openspec validate --strict 才交付；本命令不批准/铸造/上架/实例化（落地走 fleet-blueprint-studio 六段）。");
   return report;
 }
 
 // ── facet harness: layered harness selection (harness-default-resolution) ────
 // set-default <name> | set --pack <id> [--agent <id>] <name> | unset [--pack <id> [--agent <id>] | --default] | list
-// ── harness explain (tide-facet-harness-byok 2.1) ───────────────────────────
-// The five-layer chain as data, so the printer and any machine consumer see
-// the same rows: explicit > agent(pack,agent) > pack > global default > builtin.
-// Pure (config passed in) so it is testable without touching disk.
-export function harnessLayers({ packId = null, agentId = null, explicit = null, config = null } = {}) {
-  const cfg = config ?? { default: null, packs: {}, agents: {} };
-  const pick = (v) => (typeof v === "string" && v.trim() ? v.trim() : null);
-  return [
-    { layer: 1, label: "explicit --harness", value: pick(explicit), source: "facet chat --harness / tide dispatch --harness" },
-    { layer: 2, label: `agent-level (${agentId ?? "task"})`, value: packId != null && agentId != null ? pick(cfg.agents?.[packId]?.[agentId]) : null, source: "facet harness set --pack <id> --agent <id>" },
-    { layer: 3, label: `pack-level (${packId ?? "—"})`, value: packId != null ? pick(cfg.packs?.[packId]) : null, source: "facet harness set --pack <id>" },
-    { layer: 4, label: "global default", value: pick(cfg.default), source: "facet harness set-default" },
-    { layer: 5, label: "builtin default", value: BUILTIN_HARNESS, source: "built-in" },
-  ];
-}
-
-function harnessExplain(opts) {
-  const cfg = loadHarnessConfig();
-  const packId = opts.pack ?? null;
-  const agentId = opts.agent ?? null;
-  const layers = harnessLayers({ packId, agentId, explicit: opts.harness ?? null, config: cfg });
-  const eff = resolveHarness({ packId, agentId, explicit: opts.harness ?? null, config: cfg });
-  console.log(tmsg("harness resolution for current context:"));
-  for (const l of layers) {
-    const shown = l.value ? `${l.value} (source: ${l.source})` : "(none)";
-    console.log(`  ${l.layer}. ${l.label.padEnd(22)}: ${shown}`);
-  }
-  console.log(tmsgT("→ effective: {0}", [eff.name]));
-  console.log(tmsg("chat 的 --harness 只收 dsh|acp（dsh 内建 / acp 外部 ACP）；tide dispatch --harness 收具体名"));
-  console.log(tmsg("——想用 doubao 等具体名：facet harness set-default <名>，chat/dispatch 省略 --harness 即生效。"));
-}
-
-// ── facet harness matrix (tide-facet-harness-compat-matrix 1.2) ─────────────
-// The viewing face for the compatibility matrix. Read-only and offline: the
-// data is a module, not a probe of the machine — a user asking "what does qwen
-// need" must get an answer before qwen is installed anywhere.
-function harnessMatrix(opts) {
-  // parseArgs defaults --target to claude-code; only an EXPLICIT --target
-  // narrows the table, or every `facet harness matrix` would print one row.
-  const target = opts.targetExplicit ? opts.target : null;
-  if (opts.json) {
-    console.log(JSON.stringify({ targets: HARNESS_COMPAT_TARGETS.length, modelKeyTargets: MODEL_KEY_TARGETS.length, rows: matrixRows({ target }) }, null, 2));
-    return;
-  }
-  console.log(renderMatrixText({ target }));
-}
-
 async function harnessRun(opts) {
   const sub = opts.subcommand || "list";
-  if (sub === "matrix") return harnessMatrix(opts);
   const cfg = loadHarnessConfig();
   // Known names = catalog ids you can drive + the builtin. Reject typos so a
   // config that can never resolve is never written.
@@ -6803,7 +5821,6 @@ async function harnessRun(opts) {
   // positionals: name for set/set-default
   const positional = opts.packRef ? [opts.packRef] : [];
 
-  if (sub === "explain") return harnessExplain(opts);
   if (sub === "list") {
     const eff = resolveHarness({ config: cfg });
     console.log(tmsgT("harness 配置（{0}）", [harnessConfigPath()]));
@@ -6811,7 +5828,6 @@ async function harnessRun(opts) {
     for (const [p, v] of Object.entries(cfg.packs ?? {})) console.log(`  pack ${p}   ${v}`);
     for (const [p, m] of Object.entries(cfg.agents ?? {})) for (const [a, v] of Object.entries(m ?? {})) console.log(`  agent ${p}/${a}   ${v}`);
     console.log(tmsgT("  生效（无 pack 上下文）  {0}（来源 {1}）", [eff.name, eff.origin]));
-    console.log(tmsg("看完整解析链：facet harness explain [--pack <id> [--agent <id>]]"));
     return;
   }
   if (sub === "set-default") {
@@ -6819,7 +5835,6 @@ async function harnessRun(opts) {
     cfg.default = name;
     saveHarnessConfig(cfg);
     console.log(tmsgT("全局默认 harness = {0}", [name]));
-    console.log(tmsg("即时生效：下一次 facet chat / facet run / tide dispatch 即用新默认，无需重装 pack。"));
     return;
   }
   if (sub === "set") {
@@ -6834,10 +5849,6 @@ async function harnessRun(opts) {
       cfg.packs[pack] = name;
       saveHarnessConfig(cfg);
       console.log(`harness pack ${pack} = ${name}`);
-      // Instant effect (tide-facet-harness-byok D4): harness resolution is
-      // read at run time, so the next chat/dispatch --pack uses it — no
-      // `facet install` re-run needed.
-      console.log(tmsg("即时生效：下一次 facet chat --pack / tide dispatch --pack 即用新 harness，无需重装 pack。"));
     } else {
       throw new Error(tmsg("set 需要 --pack <id>（pack 级）或 --pack <id> --agent <id>（agent 级）；全局默认用 set-default"));
     }
@@ -6855,7 +5866,7 @@ async function harnessRun(opts) {
     if (pack != null) { delete cfg.packs[pack]; saveHarnessConfig(cfg); console.log(tmsgT("已清除 harness pack {0}", [pack])); return; }
     throw new Error(tmsg("unset 需要 --default、--pack <id> 或 --pack <id> --agent <id>"));
   }
-  throw new Error(tmsgT("未知 harness 子命令「{0}」——用 set-default|set|unset|list|explain", [sub]));
+  throw new Error(tmsgT("未知 harness 子命令「{0}」——用 set-default|set|unset|list", [sub]));
 }
 
 // ── facet board (openspec: facet-local-board 2.x) ───────────────────────────
@@ -7010,17 +6021,11 @@ async function boardRun(opts) {
     },
     stdio: "inherit",
   });
-  // The board's own service child: registered so a crash of THIS process cannot
-  // strand a listening service, but unregistered again in stop() — the exit hook
-  // SIGKILLs, and a graceful Ctrl-C must stay a SIGTERM (the service closes its
-  // DB on the way out).
-  registerChildProcess(child);
 
   let exiting = false;
   const stop = (code) => {
     if (exiting) return;
     exiting = true;
-    unregisterChildProcess(child.pid);
     try {
       child.kill("SIGTERM");
     } catch {
@@ -7065,10 +6070,6 @@ const isMain =
   process.argv[1] &&
   realOrSelf(fileURLToPath(import.meta.url)) === realOrSelf(path.resolve(process.argv[1]));
 if (isMain) {
-  // Startup hygiene (openspec 5.2): before doing any work, sweep temp residue a
-  // previous crashed run left behind. Awaited but never fatal — the sweep
-  // already swallows its own errors, and `facet tide …` below inherits it.
-  await sweepStaleQuietly();
   try {
     // `facet tide <args…>` forwards to the tide CLI (a coding solution built ON
     // facet: same ledger, facet chat for turns). Intercepted BEFORE parseArgs so
@@ -7077,21 +6078,7 @@ if (isMain) {
     // hardcoded wrapper nor a separate install.
     const rawArgs = process.argv.slice(2);
     if (rawArgs[0] === "tide") {
-      // Resolve at RUNTIME, not build time: esbuild bundling a static import
-      // would inline tide's whole closure (incl. native better-sqlite3, whose
-      // dynamic require of fs throws in an ESM bundle). Package first — a
-      // global install puts facet-tide beside facet — then the repo tree.
-      const errors = [];
-      let tideMain = null;
-      for (const spec of ["@finddatatechnology/facet-tide/scripts/tide.mjs", "../../scripts/tide.mjs", "../../../scripts/tide.mjs"]) {
-        try { tideMain = (await import(spec)).main; break; }
-        catch (e) { errors.push(`${spec}: ${e.code ?? e.message}`); }
-      }
-      if (!tideMain) {
-        console.error(tmsg("facet tide 需要 tide 入口——安装 @finddatatechnology/facet-tide（npm i -g @finddatatechnology/facet-tide）或在 facet 源码树里运行"));
-        console.error(`  tried: ${errors.join("; ")}`);
-        process.exit(2);
-      }
+      const { main: tideMain } = await import("../../scripts/tide.mjs");
       const code = await tideMain(rawArgs.slice(1));
       process.exit(code || 0);
     }
