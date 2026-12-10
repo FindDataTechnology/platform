@@ -33,10 +33,10 @@ ACP adapter 的 `session/resume` SHALL 从 `~/.facet/acp-transcripts.json`（ses
 - **WHEN** 用户在目录 X 创建 ACP 会话，随后在目录 Y 执行 `facet chat --resume <sid>`
 - **THEN** adapter 从全局索引找到 transcript（目录 X 的 jsonl），正确续接上下文
 
-### Requirement: `--expect-json` 误用显性禁用
+### Requirement: 技能补豆包 flag 提示
 
-技能/文档 SHALL 明确：「豆包 CLI 正确用法：不要 --expect-json，用 --json」。CLI 遇到 `--expect-json` 时给出警告并忽略。
+技能/文档 SHALL 明确：「调豆包不要传 --expect-json（那是豆包原生 flag，facet 不认）」。facet CLI 不识别 `--expect-json`，遇到时给出警告并忽略。
 
 #### Scenario: 用户照抄旧示例加 --expect-json
 - **WHEN** 运行 `facet chat --expect-json ...`
-- **THEN** 给出警告「--expect-json 已废弃，请用 --json」，按 --json 语义执行
+- **THEN** 给出警告「--expect-json 是豆包原生 flag，facet 不认；请用 --json」，按 --json 语义执行

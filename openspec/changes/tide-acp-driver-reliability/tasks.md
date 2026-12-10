@@ -17,10 +17,9 @@
 - [ ] 3.2 `facet/cli/facet.js` ACP adapter：`session/resume` 先查索引再落 cwd；配合 `tide-chat-session-continuity` 的 runCwd 落位
 - [ ] 3.3 单测：目录 X 创建会话，目录 Y `--resume <sid>` 续接命中（同 sid、上下文连续）
 
-## 4. `--expect-json` 显性废弃
+## 4. 技能补豆包 flag 提示
 
-- [ ] 4.1 `facet/cli/facet.js` CLI 解析：遇到 `--expect-json` 给出警告「--expect-json 已废弃，请用 --json」，按 `--json` 语义执行
-- [ ] 4.2 技能：facet-chat / tide-dispatch 补误用提示（并入 skills-alignment change tasks 同模式）
+- [ ] 4.1 技能：facet-chat / tide-dispatch 补「调豆包不要传 --expect-json（那是豆包原生 flag，facet 不认）」（并入 skills-alignment change tasks 同模式）
 
 ## 5. 验收
 

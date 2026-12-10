@@ -13,7 +13,7 @@
 - 启动超时/失败阈值可配，不注销工具
 - 卡死分级兜底自愈
 - resume 解耦 cwd（全局索引）
-- `--expect-json` 误用显性禁用
+- 技能补豆包 flag 提示（调豆包不要传 --expect-json）
 
 **Non-Goals**
 - 不改 ACP 协议本身（JSON-RPC over stdio）
@@ -27,7 +27,7 @@
 
 **D3：全局 transcript 索引。** `~/.facet/acp-transcripts.json` 记录 `sessionId → {cwd, jsonlPath, at}`，ACP adapter resume 先查索引再落 cwd，彻底解耦。配合 `tide-chat-session-continuity` 的 runCwd 落位，跨目录 resume 闭环。
 
-**D4：`--expect-json` 显性废弃。** CLI 遇到时警告并忽略，技能文档同步替换。
+**D4：技能补豆包 flag 提示。** 技能明确标注「调豆包不要传 --expect-json（那是豆包原生 flag，facet 不认）」。
 
 ## Risks / Trade-offs
 
@@ -40,9 +40,8 @@
 1. `acp-drive.mjs`：PATH 显式、heartbeat、双级 kill、重启逻辑
 2. `facet/cli/facet.js` ACP adapter：env 可配超时/失败、degraded 标记、retry、全局索引 resume
 3. `~/.facet/acp-transcripts.json` 索引读写
-4. CLI 警告 `--expect-json`
-5. 技能：facet-chat / tide-dispatch 补参数与误用提示
-6. 收口：validate → archive
+4. 技能：facet-chat / tide-dispatch 补参数与豆包 flag 提示
+5. 收口：validate → archive
 
 ## Open Questions
 
