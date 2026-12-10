@@ -2,7 +2,7 @@
 // Run: node --test scripts/test-skill-router.mjs
 
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, readFileSync, readdirSync, readlinkSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, readdirSync, readlinkSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -109,6 +109,54 @@ test("router refuses a directory inside one of its routed skill dirs", () => {
     () => sm.buildRouterRoot({ name: "self-router", skills: [skill], root: path.join(skill.dir, "router") }),
     /inside routed skill dir/,
   );
+});
+
+// 4.1 regression: persona / custom-preset compose roots LINK each skill dir, and
+// Dirent.isDirectory() is false for a link — the router saw zero skills there
+// and silently fell back to direct roots however the preference was set.
+test("a compose root of symlinks is visible to the router", () => {
+  const base = path.join(tmp, "symlinked-root");
+  const skills = [makeSkill(base, "linked-one"), makeSkill(base, "linked-two")];
+  const composed = path.join(base, "composed");
+  mkdirSync(composed, { recursive: true });
+  for (const s of skills) symlinkSync(path.relative(composed, s.dir), path.join(composed, s.name), "dir");
+  // Junk the listing must not turn into a skill: a dangling link and a file.
+  symlinkSync(path.join(base, "gone"), path.join(composed, "dangling"), "dir");
+  writeFileSync(path.join(composed, "notes.txt"), "not a skill\n");
+
+  assert.deepEqual(sm.listSkillDirNames(composed), ["linked-one", "linked-two"]);
+});
+
+// The composed-root walk keys entries by the on-disk segment; a raw-name map
+// drops every skill whose name safeDir() rewrites, and routing ON replaces the
+// parent root — so "dropped" would mean "gone from the skill surface".
+test("a skill name outside the safe charset still has a findable directory", () => {
+  const name = "数据 助手(试用)";
+  assert.ok(sm.writeSkill({ name, description: "d", content: "body\n" }));
+  const segment = sm.skillDirName(name);
+  assert.ok(sm.listSkillDirNames(sm.MATERIALIZE_DIR).includes(segment), `materialize root must expose ${segment}`);
+  const row = { name, description: "d", dir: path.join(sm.MATERIALIZE_DIR, segment) };
+  assert.deepEqual(sm.routedSkills({ skills: [row] }).map((s) => s.name), [name]);
+});
+
+// Consumer against the REAL producer: buildPersonaSkillsRoot links each skill
+// dir, so the router must be able to walk exactly that output. Before the fix
+// this returned [] and every persona / custom-preset cell silently stayed direct.
+test("the router walks the persona compose root its producer actually writes", () => {
+  const rows = ["own-one", "own-two"].map((n) => ({
+    name: n, description: `d ${n}`, content: `body ${n}\n`, originPackId: "persona-pk",
+  }));
+  for (const r of rows) sm.writeSkill(r);
+  const root = sm.buildPersonaSkillsRoot("persona-pk", "persona-a", rows.map((r) => r.name), rows, null, rows);
+  assert.ok(root, "a declared persona with owned skills must compose a root");
+  assert.deepEqual(sm.listSkillDirNames(root), ["own-one", "own-two"]);
+
+  const routerRoot = sm.buildRouterRoot({
+    name: "persona-router",
+    skills: rows.map((r) => ({ name: r.name, description: r.description, dir: path.dirname(sm.skillFilePathOf(r)) })),
+  });
+  const body = readFileSync(path.join(routerRoot, "SKILL.md"), "utf8");
+  assert.ok(body.includes("own-one") && body.includes("own-two"), "both persona skills must reach the router body");
 });
 
 test("writing the router twice is idempotent", () => {
