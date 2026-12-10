@@ -6,7 +6,7 @@
 
 ## What Changes
 
-- 设置面内迁移到 `@finddatatechnology/facet-components`：Connections（ConnectorBindingsView 的列表/绑定行）、Storage、Roles、Layout、Delegation、Mandate 等段用 DataTable / MasterDetail / FormDialog / FilterBar / States（Empty/Loading/Error/Confirm）重写，删除手写范式代码；`states-kit` 在 settings 子树内退役（其他页面不动）。
+- 设置面内迁移到 `@finddatatechnology/facet-components`：Connections（ConnectorBindingsView 的列表/绑定行）、Storage、Roles、Layout、Delegation、Mandate 等段用 DataTable / MasterDetail / FormDialog / FilterBar / States（Empty/Loading/Error/Confirm）重写，删除手写范式代码；`states-kit` 在 settings 子树内退役（其他页面不动）。逐段的「用哪件 + 需要哪些 props + kit 缺什么」见 `notes/section-kit-map.md`（2026-12-11，基线 `dac92b7b1`）。
 - **不变量**：settings 节 slugs、分组、深链别名、注册表↔定义的机检一致（`test-layout-registry-agreement`）全部不变；连接卡（CredentialDoors/各 ConnectPanel）的**填写面**不删——门 K/门 A 总览仍是纯跳转块（settings-connect-center 4.4 的结论维持）。
 - 修 spec 漂移：`settings-surface` 从「ten sections」改为十三节canonical清单（general, account, pairing, connections, models, roles, layout, delegation, mandate, mandate-intake, branding, status, storage），补 mandate/mandate-intake/storage 的归属分组与管理组连续性约束。
 - facet-components 的采用以此为第一个真实迁移案（其在途 change 的 11.1「paas/web 真实迁移」以此为落点收口），并保留 sentinel 页回归。
