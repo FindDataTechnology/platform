@@ -5422,6 +5422,19 @@ async function chatRun(opts) {
     const { createSessionSupervisor } = await import("../../packages/facet-kernel/src/session-supervise.js");
     const sup = createSessionSupervisor(session);
     const r = await sup.runTurn(text);
+    // Escalated / exhausted recovery must surface the underlying failure — a
+    // silent empty turn must never read as ok:true (regression found 2026-12-10:
+    // dsh empty turn returned ok with the supervisor swallowing -32005).
+    if (r.tier === "escalated") {
+      const lastOutcome = r.outcomes?.[r.outcomes.length - 1]?.outcome ?? "escalated";
+      throw Object.assign(
+        new Error(r.error?.message ?? `turn did not settle after ${r.attempts} attempt(s) (${lastOutcome})`),
+        { code: "TURN_ESCALATED", recovery: { tier: r.tier, attempts: r.attempts, outcomes: r.outcomes, skipped: r.skipped } },
+      );
+    }
+    if (!r.text?.trim() && r.stopReason === "unknown") {
+      throw Object.assign(new Error("turn ended without any assistant output (model unavailable or refused)"), { code: -32005 });
+    }
     return { text: r.text, stopReason: r.stopReason, usage: null, recovery: { tier: r.tier, attempts: r.attempts, skipped: r.skipped } };
   };
 
