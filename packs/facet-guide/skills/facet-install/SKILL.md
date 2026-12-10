@@ -5,17 +5,25 @@ allowed-tools: Bash(facet:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.1"
+  version: "1.2.0"
 ---
 
 # 装一个谦面功能集（facet-install）
 
 一个 **pack** = 内联技能 + persona 角色 + registry MCP 引用。装它就把这些落进你当前 harness 的技能目录，之后的会话就能用。
 
+## 第一站：先体检
+
+```bash
+facet doctor          # 只读：node / 已装 harness / provider / 两把键 / tide 台账
+```
+
+`--target` 省略时 install 会自动发现本机 harness；doctor 报的是同一份发现结果，先跑它能避免「装完才发现没落对目录」。
+
 ## 先找 id（不知道装哪个时）
 
 ```bash
-facet list --line <line>      # 列市场目录（line 如 lex/wire/company）
+facet list --line <line>      # 列市场目录（--line 按产品线过滤；省略看全部）
 facet search <关键词>          # 按关键词搜
 ```
 
@@ -26,7 +34,7 @@ facet install <packRef> --target <harness>
 ```
 
 - `<harness>` ∈ `claude-code|cursor|codex|qwen|opencode|gemini-cli|zcode|workbuddy|qoder|pi|openclaw|hermes|trae`
-- `--target` 省略时自动发现本机已装的一个 harness（多个会列出来让你选，不猜）。
+- `--target` 省略时自动发现本机已装 harness：命中一个就用它，多个列出来让你选（不猜），一个都没有时回落到 `claude-code`。
 - `--json` 出结构化结果（`{ok, packId, version, target, written[], skippedKinds[], mcp[]}`）。
 
 ## 装完能做什么

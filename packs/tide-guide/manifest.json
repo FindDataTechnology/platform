@@ -1,8 +1,8 @@
 {
   "id": "tide-guide",
   "name": "潮汐使用指南",
-  "version": "1.1.0",
-  "description": "在任何 AI harness 里驱动 tide（潮汐）波次任务台账：把一个 OpenSpec change 派给 ACP worker 真跑、看收敛与 gate 判定（pass/fail/unknown）、按 taskId 追问 worker。装完即得可 /调用的动词技能，不必打开 dashboard。",
+  "version": "1.2.0",
+  "description": "在任何 AI harness 里驱动 tide（潮汐）backlog 波次：派发（dispatch，含并行 lane 与跨仓成对派发）→ 看收敛与 gate 判定（status/ask）→ gate pass 后收尾合并（merge）。装完即得可 /调用的四段动词技能，不必打开 dashboard。",
   "tags": ["潮汐", "tide", "任务", "派发", "guide"],
   "visibility": "public",
   "skills": [
@@ -17,6 +17,10 @@
     {
       "name": "tide-ask",
       "description": "对跑过或跑完的 tide worker 续问一句（facet chat --resume 回到同一会话），常用于问为什么 blocked / 让它补做。当用户说追问 worker/续问任务/让 agent 继续时使用。"
+    },
+    {
+      "name": "tide-merge",
+      "description": "gate pass 之后的收尾步：对账波次台账、按仓库纪律合并 worker 分支、同步远端、归档 change。当用户说合并/收尾/合进去/gate 过了/怎么把 worker 分支合进来时使用。"
     }
   ]
 }

@@ -18,7 +18,9 @@ guide pack 的 SKILL.md 是 pack 物化到各 harness 的分发面（源 → `fa
 
 ## Decisions
 
-**D1：改 pack 源，不碰装机副本。** 装机副本（`~/.claude/skills/*`）是物化产物；直接改副本下次 `facet install` 即被覆盖，且公开 pack 发布后副本会再同步。同步靠重装 pack（README 写明）。代价：本机技能在发布前仍是旧版——可接受（测试环境，主动出片）。
+**D1：改 pack 源，不碰装机副本。** 装机副本（`~/.claude/skills/*`）是物化产物；直接改副本下次同步即被覆盖，且公开 pack 发布后副本会再同步。同步靠重装（README 写明）。代价：本机技能在发布前仍是旧版——可接受（测试环境，主动出片）。
+
+实测补钉（实现时验证）：两个 guide pack 是 **CLI 内建第一方包**——不在市场、也不收本地路径，`facet install tide-guide` 与 `facet install ./packs/tide-guide` 都返回 `Agent not found`。所以真实同步链是「发版把 `packs/` 打进 `<facet>/dist/guides` → `facet connect` 重物化 → 副本」，README 按这条写；未发版前只能用临时目录做逐字节预览，不能真重装（见 tasks 7.2 的阻塞与解除条件）。
 
 **D2：验收 = 真跑示例，不靠目测。** 每条被改动的示例命令必须在真实 CLI 上执行过（`--help` 冒烟或带 `--dry-run` 的只读面），「Unknown option」零容忍。这直接兑现工作区约束 criterion-must-fire-on-real-data。`facet chat --harness doubao --help` 实测 exit 2 就证明旧示例错——新示例照此法验。
 

@@ -1,0 +1,163 @@
+// Doc-integrity checks for the guide packs (facet-tide-pack-skills-alignment).
+//
+// These assert the *distribution surface* stays honest: manifest ↔ skill dirs are
+// one-to-one, the version was bumped with the content, and the command shapes the
+// skills teach match the CLI contract (`facet chat --harness dsh|acp`,
+// `tide dispatch --harness <agent>`), which is what the change is about.
+//
+// Run: node --test facet/cli/guides-alignment.test.mjs
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync, existsSync, statSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const REPO = path.resolve(HERE, "..", "..");
+const PACKS = ["facet-guide", "tide-guide"];
+/** Agent names that are legal for `tide dispatch --harness`, illegal for `facet chat --harness`. */
+const AGENT_NAMES = ["doubao", "claude", "qwen", "codex", "opencode", "zcode", "gemini-cli", "workbuddy", "qoder", "pi", "trae"];
+
+const read = (rel) => readFileSync(path.join(REPO, rel), "utf8");
+const packDir = (pack) => path.join(REPO, "packs", pack);
+const manifestOf = (pack) => JSON.parse(read(`packs/${pack}/manifest.json`));
+const skillDirs = (pack) =>
+  readdirSync(path.join(packDir(pack), "skills"))
+    .filter((d) => statSync(path.join(packDir(pack), "skills", d)).isDirectory())
+    .sort();
+const skillText = (pack, skill) => read(`packs/${pack}/skills/${skill}/SKILL.md`);
+const frontmatterName = (text) => {
+  const block = text.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+  return block ? (block[1].match(/^name:\s*(\S+)/m) ?? [])[1] ?? null : null;
+};
+
+/** Only fenced ```bash blocks — prose and tables may legitimately discuss a flag. */
+function bashBlocks(text) {
+  const blocks = [];
+  const re = /```bash\n([\s\S]*?)```/g;
+  let m;
+  while ((m = re.exec(text))) blocks.push(m[1]);
+  return blocks;
+}
+
+/** `--harness` values on real example lines of `command` (e.g. "facet chat"). */
+function harnessValuesIn(text, command) {
+  const hits = [];
+  for (const block of bashBlocks(text)) {
+    for (const raw of block.split("\n")) {
+      const line = raw.trim();
+      if (!new RegExp(`^${command}\\b`).test(line)) continue;
+      const m = line.match(/--harness\s+(\S+)/);
+      if (!m) continue;
+      const value = m[1].replaceAll("\\|", "|").replaceAll("[", "").replaceAll("]", "");
+      hits.push({ line, value, domain: value.split("|")[0] });
+    }
+  }
+  return hits;
+}
+
+test("manifest version bumped to 1.2.0 for both guide packs", () => {
+  for (const pack of PACKS) {
+    assert.equal(manifestOf(pack).version, "1.2.0", `${pack} manifest version`);
+  }
+});
+
+test("manifest.skills[] and skills/ are one-to-one, and each body names itself", () => {
+  for (const pack of PACKS) {
+    const declared = manifestOf(pack).skills.map((s) => s.name).sort();
+    assert.deepEqual(declared, skillDirs(pack), `${pack}: manifest.skills[] must equal skills/ dirs`);
+    for (const skill of declared) {
+      const text = skillText(pack, skill);
+      assert.ok(text.trim().length > 200, `${pack}/${skill}: SKILL.md looks empty`);
+      assert.equal(frontmatterName(text), skill, `${pack}/${skill}: frontmatter name must match the dir`);
+    }
+  }
+});
+
+test("tide-guide ships the merge stage (four-stage loop)", () => {
+  const m = manifestOf("tide-guide");
+  assert.ok(m.skills.map((s) => s.name).includes("tide-merge"), "tide-merge must be declared");
+  assert.ok(existsSync(path.join(packDir("tide-guide"), "skills", "tide-merge", "SKILL.md")));
+  assert.match(m.description, /dispatch[\s\S]*status[\s\S]*merge/i, "description must describe the loop");
+});
+
+test("facet-chat picks agents through the harness config, not --harness", () => {
+  const text = skillText("facet-guide", "facet-chat");
+  const hits = harnessValuesIn(text, "facet chat");
+  assert.ok(hits.length > 0, "facet-chat must show at least one --harness example");
+  const bad = hits.filter((h) => AGENT_NAMES.includes(h.domain));
+  assert.deepEqual(bad, [], "no `facet chat --harness <agent name>` example is allowed");
+  // The supported way to pick an agent is the layered harness config.
+  assert.match(text, /facet harness set-default/);
+  // And the same-named flags on tide must be told apart.
+  assert.match(text, /tide dispatch --harness/);
+});
+
+test("no guide skill teaches `facet chat --harness <agent>` anywhere", () => {
+  const offenders = [];
+  for (const pack of PACKS) {
+    for (const skill of skillDirs(pack)) {
+      for (const hit of harnessValuesIn(skillText(pack, skill), "facet chat")) {
+        if (AGENT_NAMES.includes(hit.domain)) offenders.push(`${pack}/${skill}: ${hit.line}`);
+      }
+    }
+  }
+  assert.deepEqual(offenders, []);
+});
+
+test("tide-dispatch covers the shipped dispatch flags and the backlog vocabulary", () => {
+  const text = skillText("tide-guide", "tide-dispatch");
+  for (const flag of ["--fleet", "--repos", "--runner", "--note", "--facet-harness", "--limit"]) {
+    assert.ok(text.includes(flag), `tide-dispatch must document ${flag}`);
+  }
+  assert.match(text, /backlog/i, "wave vocabulary must be backlog");
+  assert.match(text, /何时不用 tide/, "boundary section must exist");
+  assert.match(text, /unpaired_cross_repo/, "cross-repo pairing failure mode must be named");
+});
+
+test("tide-status uses the real gate verdict vocabulary (block, not fail)", () => {
+  const text = skillText("tide-guide", "tide-status");
+  for (const verdict of ["pass", "block", "unknown", "env_gated_pending"]) {
+    assert.ok(text.includes(`\`${verdict}\``), `gate verdict ${verdict} must be documented`);
+  }
+  assert.ok(!text.includes("| `fail` |"), "`fail` is not a gate verdict — it is `block`");
+  assert.match(text, /file-whitelist/);
+});
+
+test("tide-ask documents --harness as the transport line (dsh|acp)", () => {
+  const text = skillText("tide-guide", "tide-ask");
+  const hits = harnessValuesIn(text, "tide ask");
+  assert.ok(hits.length > 0, "tide-ask must show the flag");
+  assert.deepEqual(hits.filter((h) => !["dsh", "acp"].includes(h.domain)), [], "tide ask forwards --harness to facet chat");
+});
+
+test("every guide pack has a README with the sync chain", () => {
+  for (const pack of PACKS) {
+    const rel = `packs/${pack}/README.md`;
+    assert.ok(existsSync(path.join(REPO, rel)), `${rel} must exist`);
+    const text = read(rel);
+    assert.ok(text.trim().length > 400, `${rel} must not be a stub`);
+    assert.ok(text.includes(`packs/${pack}/skills/`), `${rel}: must name the source path`);
+    assert.match(text, /facet install/, `${rel}: must name the sync command`);
+    assert.match(text, /version/i, `${rel}: must state the version bump rule`);
+    assert.match(text, /skills\[\]/, `${rel}: must state the manifest.skills[] registration rule`);
+  }
+});
+
+test("every facet skill points at facet doctor as the first stop", () => {
+  for (const skill of skillDirs("facet-guide")) {
+    assert.match(skillText("facet-guide", skill), /facet doctor/, `facet-guide/${skill}: must point at facet doctor`);
+  }
+});
+
+test("skill metadata.version tracks the pack version", () => {
+  for (const pack of PACKS) {
+    const version = manifestOf(pack).version;
+    for (const skill of skillDirs(pack)) {
+      const text = skillText(pack, skill);
+      const m = text.match(/^metadata:\n(?:[ \t]+.*\n)*?[ \t]+version:\s*"([^"]+)"/m);
+      assert.ok(m, `${pack}/${skill}: frontmatter needs metadata.version`);
+      assert.equal(m[1], version, `${pack}/${skill}: metadata.version must equal manifest version`);
+    }
+  }
+});
