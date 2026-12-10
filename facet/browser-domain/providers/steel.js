@@ -83,9 +83,13 @@ export function createSteelProvider({ baseUrl, apiKey = null, fetchImpl = global
       const ev = await send([{ command: "eval", script: "document.body ? document.body.innerText : ''" }]);
       if (!ev.err) {
         const r0 = ev.results[0] ?? {};
-        if (r0.ok !== false) {
+        // An `ok` eval WITHOUT a value is not page text — a provider that
+        // answers eval with a bare ack (the fake, older Steel builds) must not
+        // short-circuit the snapshot fallback, or every assertText reads "".
+        const text = r0.value == null ? "" : String(r0.value);
+        if (r0.ok !== false && text !== "") {
           lastPage = ev.page ?? lastPage;
-          return { ok: true, text: String(r0.value ?? ""), page: ev.page ?? null };
+          return { ok: true, text, page: ev.page ?? null };
         }
       }
       const snap = await send([{ command: "snapshot" }]);
