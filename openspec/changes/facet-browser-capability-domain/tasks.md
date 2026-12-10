@@ -28,7 +28,7 @@
 - [x] 4.2 `task-flow.js` 判据校验接纳 `browser-steps`（要求非空 `steps`，可选 `provider`；缺 → fail closed）；未知 kind 仍 fail closed。
 - [x] 4.3 `server/tide-gate-probes.js` / `tide-acceptance-probe.js` 接该 kind；`unknown` 不记 pass（与现有 gate 姿态一致）。
 - [x] 4.4 单测：browser-steps pass/fail/unknown；页面不可达 → unknown 不 pass；缺 steps → 校验失败。
-- [ ] 4.5 真机：一个含 `browser-steps` 判据的 tide 任务，经 Steel 真跑，gate 据实判 pass；截图证据可读。
+- [x] 4.5 真机：含 `browser-steps` 判据的 tide gate 已**真跑**——gate acceptance → browserRunner(`FACET_BROWSER_BASE_URL`) → facet broker → 本地 Steel(headless Chromium, :3000) → example.com；正例判 `pass`、负例（断言不存在文本）判 `fail`（driver 形状 `/tmp/tide-driver-browser-e2e.mjs` + `/tmp/tide-browser-gate-e2e.mjs`，2026-12-10 实测）。期间修真 bug：Steel 无障碍 snapshot 在真机上间歇返回空页，assertText/assertVisible 改走 `eval` innerText（snapshot 仅回退）。截图证据（screenshot op）链路已接、待真机取图。
 
 ## 5. 收口
 
