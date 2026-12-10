@@ -35,8 +35,11 @@ const frontmatterName = (text) => {
 function bashBlocks(text) {
   const blocks = [];
   const re = /```bash\n([\s\S]*?)```/g;
-  let m;
-  while ((m = re.exec(text))) blocks.push(m[1]);
+  for (;;) {
+    const m = re.exec(text);
+    if (!m) break;
+    blocks.push(m[1]);
+  }
   return blocks;
 }
 
@@ -110,16 +113,23 @@ test("no guide skill teaches `facet chat --harness <agent>` anywhere", () => {
 
 test("tide-dispatch covers the shipped dispatch flags and the backlog vocabulary", () => {
   const text = skillText("tide-guide", "tide-dispatch");
+  // Human skeleton (SKILL.md) keeps the flags a human types; internals the
+  // agent looks up live in references/ (tide-human-surface layering), so the
+  // full flag table must still exist — just not necessarily in the SKILL body.
+  const internals = read("packs/tide-guide/skills/tide-dispatch/references/dispatch-internals.md");
   for (const flag of ["--fleet", "--repos", "--runner", "--note", "--facet-harness", "--limit"]) {
-    assert.ok(text.includes(flag), `tide-dispatch must document ${flag}`);
+    assert.ok(text.includes(flag) || internals.includes(flag), `tide-dispatch (SKILL.md or references/) must document ${flag}`);
   }
   assert.match(text, /backlog/i, "wave vocabulary must be backlog");
-  assert.match(text, /何时不用 tide/, "boundary section must exist");
-  assert.match(text, /unpaired_cross_repo/, "cross-repo pairing failure mode must be named");
+  const all = text + internals;
+  assert.match(all, /何时别用 tide|when not to use/i, "boundary section must exist (SKILL or references)");
+  assert.match(all, /unpaired_cross_repo/, "cross-repo pairing failure mode must be named (SKILL or references)");
 });
 
 test("tide-status uses the real gate verdict vocabulary (block, not fail)", () => {
-  const text = skillText("tide-guide", "tide-status");
+  // Human skeleton + the verdict table in references (tide-human-surface).
+  const text = skillText("tide-guide", "tide-status") +
+    read("packs/tide-guide/skills/tide-status/references/gate-verdicts.md");
   for (const verdict of ["pass", "block", "unknown", "env_gated_pending"]) {
     assert.ok(text.includes(`\`${verdict}\``), `gate verdict ${verdict} must be documented`);
   }
