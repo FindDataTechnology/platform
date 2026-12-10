@@ -17,6 +17,8 @@
 ## 4. tide-status / tide-ask 复核
 
 - [ ] 4.1 核对 tide-status 与 tide-ask 示例与 `tide --help` / `tide status --json` 实况（gate 三态描述、`--json` 面）一致，有漂移一并修
+- [ ] 4.2 tide-status 技能：gate 表补第四态 `env_gated_pending`（含义：不记 pass；补法：`tide env-round`，随 tide-env-gated-round change 上）——由 tide-env-gated-round 与 tide-chat-session-continuity 两个 change 共引，本 change 是唯一落点
+- [ ] 4.3 tide-ask 技能：删「去 worker 的 cwd 用 facet chat --resume last」兜底段，改「tide ask 自动按台账落位；旧任务用 --cwd」（随 tide-chat-session-continuity 上，同为唯一落点）
 
 ## 5. tide 循环补全：tide-merge 阶段技能
 
