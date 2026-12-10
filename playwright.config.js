@@ -128,7 +128,20 @@ export default defineConfig({
   ...(PW_LIVE
     ? {}
     : {
-        webServer: {
+        webServer: [
+          // The facet shell is a SECOND process the main command chain spawns
+          // (facet-shell-server.mjs rebuilds facet/web before it listens ~20s
+          // cold). Without its own readiness probe the facet-shell tests race
+          // it and fail with ERR_CONNECTION_REFUSED (harness-early, not a code
+          // bug). Gating the lane on the port removes the race.
+          {
+            // URL-only entry: a pure readiness gate (the process itself is
+            // spawned by the NEXT entry's command chain, in the background).
+            url: `http://127.0.0.1:${process.env.E2E_FACET_SHELL_PORT || 3209}/api/health`,
+            reuseExistingServer: true,
+            timeout: 180_000,
+          },
+          {
           // The registry stub runs in the background of this same command
           // (same process group, so Playwright's teardown kills it): the market
           // then carries registry entries and the connect popup can mint
@@ -138,13 +151,11 @@ export default defineConfig({
           // background (listen-first boot) — readiness must gate on the
           // agent, not the port, or tests would race a half-booted server.
           //
-          // NOTE — this probe watches the 壹座 server only. The facet shell
+          // NOTE — this entry probes the 壹座 server only. The facet shell
           // (E2E_FACET_SHELL_PORT, default 3209) is a SEPARATE process that
-          // rebuilds facet/web BEFORE it listens (~20s cold), so on a fresh
-          // worktree or cold cache the first facet-shell tests can open 3209
-          // before anything is bound and fail with ERR_CONNECTION_REFUSED —
-          // the code is fine, the harness is early. Prebuild, then skip the
-          // in-server build:
+          // rebuilds facet/web BEFORE it listens (~20s cold); the URL-only
+          // entry above gates the lane on it. For local fast iteration you can
+          // still prebuild and skip the in-server build:
           //   (cd facet/web && npm run build)
           //   FACET_SHELL_SKIP_BUILD=1 npx playwright test e2e/facet-shell.spec.js
           // A fresh worktree also lacks the gitignored app bundle, so 壹座
@@ -256,5 +267,6 @@ export default defineConfig({
             DSH_SHARED_HOME: process.env.DSH_SHARED_HOME || path.join(os.homedir(), ".dsh"),
           },
         },
+        ],
       }),
 });
