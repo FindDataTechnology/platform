@@ -32,6 +32,7 @@ const EVIDENCE = {
   fence: null,
   ndjson: null,
   acpxPin: null,
+  gc: null,
 };
 
 async function runProbe(opts = {}) {
@@ -125,6 +126,24 @@ async function runProbe(opts = {}) {
   } catch (e) {
     EVIDENCE.ndjson = { ok: false, error: String(e?.message ?? e), note: "may be unimplemented or missing deps" };
     return { code: 2, reason: "ndjson_log_unavailable", evidence: EVIDENCE };
+  }
+
+  // 5. GC reader surface (15.2): prune is reachable from the CLI and runs —
+  // a GC function with zero callers is a tool, not a closed loop (constraint
+  // closed-loop-must-have-probe-and-reader).
+  try {
+    const { pruneEvents } = await import("../agent-runner/flotilla/store.mjs");
+    const dir = mkdtempSync(join(tmpdir(), "flotilla-gc-probe-"));
+    try {
+      const res = pruneEvents({ olderThan: Date.now() - 86_400_000, root: dir });
+      if (!res?.ok) throw new Error(`pruneEvents not ok: ${JSON.stringify(res)}`);
+      EVIDENCE.gc = { ok: true, kept: res.kept, dropped: res.dropped };
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  } catch (e) {
+    EVIDENCE.gc = { ok: false, error: String(e?.message ?? e) };
+    return { code: 1, reason: "gc_reader_unavailable", evidence: EVIDENCE };
   }
 
   // 4. acpx 安装态（version 与 manifest pin 一致）

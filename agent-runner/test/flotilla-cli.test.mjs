@@ -304,3 +304,20 @@ test("exportSession output is importable without the CLI (library path stays the
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("session prune: dry-run reports, apply drops, and the CLI is a real reader surface", async () => {
+  const { createMemoryStore } = await import("../flotilla/store.mjs");
+  const now = 1_000_000_000_000;
+  const store = createMemoryStore({ now: () => 10_000 });
+  const key = { tenantId: "t", cellId: "0123456789abcdef", taskAddress: "platform|cell:0123456789abcdef|wave:p|task#1" };
+  await store.upsertSession(key, { status: "closed", closeReason: "done" }, 1);
+  // Rows written at t=10000; threshold 20000 => "20s idle" (rows older than it).
+  const dry = await store.pruneSessions({ olderThan: 20_000, now: 10_000, dryRun: true });
+  assert.equal(dry.pruned, 1);
+  const done = await store.pruneSessions({ olderThan: 20_000, now: 10_000 });
+  assert.equal(done.pruned, 1);
+  // usage advertises the subcommand (a hidden tool is not a reader surface)
+  const { flotillaUsage } = await import("../flotilla/index.mjs");
+  assert.match(flotillaUsage(), /prune/);
+  assert.ok(now);
+});

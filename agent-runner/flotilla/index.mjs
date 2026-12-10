@@ -44,6 +44,7 @@ import {
   exportSession,
   flotillaSessionIdFor,
   importSession,
+  pruneEvents,
   normalizeSessionRecord,
   parseSessionKey,
   parseTaskAddress,
@@ -625,6 +626,7 @@ export function flotillaUsage() {
     "  export <sessionKey> --output <file>   write a portable archive (JSON)",
     "  import <file> --target-key <sessionKey>  resume the archive under a key",
     "  events <flotillaSessionId> [--limit N] [--root <dir>]  tail the NDJSON log",
+    "  prune [--older-than <days>] [--dry-run] [--db <file>]  drop old closed/interrupted sessions + event lines",
     "",
     "  --db <file>    session store (default: $FLOTILLA_DB)",
     "  --help         this text",
@@ -769,6 +771,33 @@ export async function runFlotillaCli(argv = [], { env = process.env, out = (s) =
           status: res.record?.status ?? null,
           resume: resumePlanFor(res.record),
         })}\n`);
+        return 0;
+      } finally {
+        store.close?.();
+      }
+    }
+
+    if (sub === "prune") {
+      // 15.2's reader surface (constraint closed-loop-must-have-probe-and-reader):
+      // the GC functions existed with zero production callers — a tool, not a
+      // closed loop. Retention defaults match the env knobs the store documents.
+      const days = flags["older-than"] && flags["older-than"] !== true ? Number(flags["older-than"])
+        : Number(env.FLOTILLA_SESSION_RETENTION_DAYS ?? 30);
+      const eventDays = Number(env.FLOTILLA_EVENT_RETENTION_DAYS ?? 14);
+      if (!Number.isFinite(days) || days <= 0) {
+        err(`session prune: --older-than must be a positive number of days (got ${JSON.stringify(flags["older-than"])})\n`);
+        return 2;
+      }
+      const nowMs = Date.now();
+      const threshold = nowMs - days * 24 * 3600 * 1000;
+      const eventThreshold = nowMs - eventDays * 24 * 3600 * 1000;
+      const dryRun = flags["dry-run"] === true;
+      const root = flags.root && flags.root !== true ? resolve(String(flags.root)) : process.cwd();
+      const store = openStore({ db: flags.db ?? null, env });
+      try {
+        const sessions = await store.pruneSessions({ olderThan: threshold, now: nowMs, dryRun });
+        const events = pruneEvents({ olderThan: eventThreshold, now: nowMs, dryRun, root });
+        out(`${JSON.stringify({ ok: true, command: "session prune", dryRun, sessions, events, olderThanDays: days, eventRetentionDays: eventDays })}\n`);
         return 0;
       } finally {
         store.close?.();
