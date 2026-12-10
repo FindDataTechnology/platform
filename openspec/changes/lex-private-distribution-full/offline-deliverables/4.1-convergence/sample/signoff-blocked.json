@@ -1,0 +1,28 @@
+{
+  "_synthetic": true,
+  "_note": "镜像 reports/4.1-convergence-baseline.md（2026-12-08）的 NO-GO 现状；仅作闸的负例样本，不是签署记录。",
+  "change": "lex-private-distribution-full",
+  "reviewed_at": "2026-12-08",
+  "preconditions": {
+    "PRE-01": {"confirmed": false, "status": "缺失：wire 导流名单未会签"},
+    "PRE-02": {"confirmed": false, "status": "缺失：下线窗口未会签"},
+    "PRE-03": {"confirmed": false, "status": "部分可读：法律域客户子集不可拆分"},
+    "PRE-04": {"confirmed": false, "status": "部分可读：tool_name 6357/6369 为 NULL"},
+    "PRE-05": {"confirmed": true, "evidence": "reports/4.1-convergence-baseline.md#PRE-05"},
+    "PRE-06": {"confirmed": false, "status": "未裁决"}
+  },
+  "steps": {
+    "S1.1": {"done": false}, "S1.2": {"done": false}, "S1.3": {"done": false},
+    "S1.4": {"done": false}, "S1.5": {"done": false},
+    "S2.1": {"done": false}, "S2.2": {"done": false}, "S2.3": {"done": false},
+    "S2.4": {"done": false},
+    "S3.1": {"done": false}, "S3.2": {"done": false}, "S3.3": {"done": false},
+    "S3.4": {"done": false}, "S3.5": {"done": false},
+    "S4.1": {"done": false}, "S4.2": {"done": false}, "S4.3": {"done": false},
+    "S4.4": {"done": false}
+  },
+  "acceptance": {
+    "V1": {"passed": false}, "V2": {"passed": false}, "V3": {"passed": false},
+    "V4": {"passed": false, "migration_rate": 0}
+  }
+}

@@ -1,0 +1,227 @@
+#!/usr/bin/env python3
+"""从对账/对比 JSON 渲染 3.2 升级演练报告（含回退验证）。
+
+三类输入，每类五份：
+    <kind>_N_baseline.json   N 版基线对账
+    <kind>_N1_post.json      升级后对账
+    <kind>_diff.json         N vs N+1 对比
+    <kind>_rollback.json     回退到 N 后对账
+    <kind>_rollback_diff.json N vs 回退后对比
+
+缺文件时如实写 BLOCKED，不填伪数；判定只认 PASS / FAIL，其余字符串记 INVALID。
+退出码：0=升级与回退均 PASS；1=任一项 FAIL；2=BLOCKED（缺数据）；
+        3=INVALID（对账文件形状不对）。
+"""
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+KINDS = (
+    # (kind, 中文名, 计数行 table_name 或 None=全表求和)
+    ("corpus", "语料", None),
+    ("generated", "生成物(合同)", "contracts"),
+    ("config", "配置", None),
+)
+
+VALID_VERDICTS = ("PASS", "FAIL")
+
+
+def load(path: Path):
+    """读 JSON；不存在返回 None（= BLOCKED，不是 0）。坏 JSON 由调用方记 INVALID。"""
+    if not path.exists():
+        return None
+    return json.loads(path.read_text())
+
+
+def normalize_verdict(diff) -> str:
+    """对账文件的 verdict 只认精确的 PASS / FAIL，别的值不猜。"""
+    if not isinstance(diff, dict):
+        return "BLOCKED"
+    verdict = diff.get("verdict")
+    return verdict if verdict in VALID_VERDICTS else "INVALID"
+
+
+def row_count(rows, table=None) -> int | None:
+    """返回行数；数据缺失时返回 None 而不是 0（0 是真实的空表）。"""
+    if rows is None:
+        return None
+    if table is not None:
+        for item in rows:
+            if item.get("table_name") == table:
+                return item.get("row_count", 0)
+        return 0
+    return sum(item.get("row_count", 0) for item in rows)
+
+
+def combine(verdicts: list[str]) -> str:
+    """把三类判定收敛成一个：任一 INVALID > FAIL > BLOCKED > PASS。"""
+    if any(v == "INVALID" for v in verdicts):
+        return "INVALID"
+    if any(v == "FAIL" for v in verdicts):
+        return "FAIL"
+    if any(v == "BLOCKED" for v in verdicts):
+        return "BLOCKED"
+    return "PASS"
+
+
+def collect(rdir: Path) -> dict:
+    docs = {}
+    for kind, _, _ in KINDS:
+        for suffix in ("N_baseline", "N1_post", "diff", "rollback", "rollback_diff"):
+            name = f"{kind}_{suffix}.json"
+            try:
+                docs[name] = load(rdir / name)
+            except json.JSONDecodeError as exc:
+                docs[name] = {"__invalid__": str(exc)}
+    return docs
+
+
+def render(docs: dict, rdir_label: str) -> tuple[list[str], dict]:
+    """纯渲染：吃已加载的文档，吐 (markdown 行, 机器判定)。"""
+    def invalid(name: str) -> bool:
+        value = docs.get(name)
+        return isinstance(value, dict) and "__invalid__" in value
+
+    upgrade_verdicts: list[str] = []
+    rollback_verdicts: list[str] = []
+    missing: list[str] = []
+    core_missing = False
+    table_lines: list[str] = []
+    rollback_lines: list[str] = []
+
+    for kind, label, table in KINDS:
+        base_name = f"{kind}_N_baseline.json"
+        post_name = f"{kind}_N1_post.json"
+        diff_name = f"{kind}_diff.json"
+        rb_name = f"{kind}_rollback.json"
+        rb_diff_name = f"{kind}_rollback_diff.json"
+
+        base = docs.get(base_name)
+        post = docs.get(post_name)
+        diff = docs.get(diff_name)
+        rb = docs.get(rb_name)
+        rb_diff = docs.get(rb_diff_name)
+
+        if post is None:
+            missing.append(post_name)
+            core_missing = True
+        if base is None:
+            missing.append(base_name)
+            core_missing = True
+
+        upgrade_verdict = "INVALID" if invalid(diff_name) else normalize_verdict(diff)
+        if upgrade_verdict == "BLOCKED" and diff is None:
+            missing.append(diff_name)
+        if base is None or post is None:
+            upgrade_verdict = "BLOCKED"
+        upgrade_verdicts.append(upgrade_verdict)
+
+        base_n = row_count(base, table)
+        post_n = row_count(post, table)
+        table_lines.append(
+            "| {} | {} | {} | {} |".format(
+                label,
+                "BLOCKED" if base_n is None else base_n,
+                "BLOCKED" if post_n is None else post_n,
+                upgrade_verdict,
+            )
+        )
+
+        if rb is None:
+            missing.append(rb_name)
+        rollback_verdict = "INVALID" if invalid(rb_diff_name) else normalize_verdict(rb_diff)
+        if rollback_verdict == "BLOCKED" and rb_diff is None:
+            missing.append(rb_diff_name)
+        if base is None or rb is None:
+            rollback_verdict = "BLOCKED"
+        rollback_verdicts.append(rollback_verdict)
+
+        rb_n = row_count(rb, table)
+        rollback_lines.append(
+            "| {} | {} | {} | {} |".format(
+                label,
+                "BLOCKED" if base_n is None else base_n,
+                "BLOCKED" if rb_n is None else rb_n,
+                rollback_verdict,
+            )
+        )
+
+    upgrade = combine(upgrade_verdicts)
+    rollback = combine(rollback_verdicts)
+    # 基线/升级后对账缺任何一份：升级结论不得为 PASS（对比再漂亮也没数据支撑）
+    if core_missing:
+        upgrade = "BLOCKED"
+    # 回退判定还要求升级本身不是 BLOCKED（没升级就谈不上回退）
+    if upgrade == "BLOCKED" and rollback == "PASS":
+        rollback = "BLOCKED"
+
+    status = "已实演" if not missing else "BLOCKED_ENV（缺 {} 份输入，未实演）".format(len(missing))
+
+    lines = [
+        "# 重装式升级演练报告（N → N+1）",
+        "",
+        f"- 演练目录: `{rdir_label}`",
+        f"- 状态: {status}",
+        "",
+        "## 1. 升级后对账（N+1 版）",
+        "| 类别 | N 基线 | N+1 | 判定 |",
+        "|---|---|---|---|",
+        *table_lines,
+        "",
+        "## 2. 回退验证（N+1 → N）",
+        "| 类别 | N 基线 | 回退后 | 判定 |",
+        "|---|---|---|---|",
+        *rollback_lines,
+        "",
+        "## 3. 结论",
+        f"- 升级数据完整性: {upgrade}",
+        f"- 回退可用性: {rollback}",
+    ]
+    if missing:
+        lines += ["", "缺输入（按 BLOCKED 计，不以 0 代替）:"]
+        lines += [f"- `{name}`" for name in sorted(set(missing))]
+
+    verdict_block = {
+        "audit": "3.2-upgrade-drill",
+        "upgrade_integrity": upgrade.lower(),
+        "rollback_viability": rollback.lower(),
+        "missing": sorted(set(missing)),
+    }
+    lines += ["", "<!-- gate-verdict: {} -->".format(json.dumps(verdict_block, ensure_ascii=False, sort_keys=True))]
+    return lines, verdict_block
+
+
+def exit_code_of(verdict_block: dict) -> int:
+    if verdict_block["upgrade_integrity"] == "invalid" or verdict_block["rollback_viability"] == "invalid":
+        return 3
+    if verdict_block["upgrade_integrity"] == "fail" or verdict_block["rollback_viability"] == "fail":
+        return 1
+    if verdict_block["upgrade_integrity"] == "blocked" or verdict_block["rollback_viability"] == "blocked":
+        return 2
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = list(sys.argv[1:] if argv is None else argv)
+    if len(args) < 2:
+        print("Usage: render-report.py <report_dir> <out.md>", file=sys.stderr)
+        return 1
+    rdir = Path(args[0])
+    out = Path(args[1])
+    docs = collect(rdir)
+    lines, verdict_block = render(docs, str(rdir))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text("\n".join(lines) + "\n")
+    print(f"Report rendered: {out}")
+    print("upgrade_integrity={} rollback_viability={} missing={}".format(
+        verdict_block["upgrade_integrity"],
+        verdict_block["rollback_viability"],
+        len(verdict_block["missing"]),
+    ))
+    return exit_code_of(verdict_block)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

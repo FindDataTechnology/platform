@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# fd-lex-bundle-builder: 构建 lex-private-distribution full stack bundle。
+# 产出: dist/bundle-<version>/ (docker-compose.yaml + bundle-manifest.json + provenance.json) + tarball。
+# 门槛: 本地无 docker/daemon、无 digest 解析工具时，脚本如实退出 BLOCKED_ENV，不伪造产物。
+# 用法: ./build-bundle.sh [BUNDLE_VERSION]
+#
+# 渲染: compose 模板里的 {{VAR}} 全部由 scripts/render-compose.py 注入；
+#       构建环境（镜像名/digest/宿主机路径）写在 bundle-build.env，缺一个占位即 exit 2。
+#       原实现用 envsubst 渲染 {{VAR}}，一个都替换不了却仍写「成功」的半成品，已废弃。
+set -uo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT_DIR="$(dirname "${SCRIPT_DIR}")"
+BUNDLE_VERSION="${1:-$(cat "${ROOT_DIR}/VERSION" 2>/dev/null || echo '0.0.0-dev')}"
+BUILD_TIMESTAMP="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+BUILDER_SHA="$(git -C "${ROOT_DIR}" rev-parse HEAD 2>/dev/null || echo 'unknown')"
+BUILD_ENV="${BUILD_ENV:-${ROOT_DIR}/bundle-build.env}"
+TEMPLATE="${ROOT_DIR}/docker-compose.lex-full.yaml.template"
+
+BLOCKED=()
+need_cmd() { command -v "$1" >/dev/null 2>&1 || BLOCKED+=("$1"); }
+
+# ---- 前置门槛检查（离线可静态完成的部分除外）----
+need_cmd docker          # 镜像构建/导出需要 daemon
+need_cmd jq
+need_cmd python3
+# digest 解析工具二选一：crane 或 docker（docker 已在上面检查）
+command -v crane >/dev/null 2>&1 || BLOCKED+=("crane(或用 docker 拉取后读 imageID digest)")
+
+if [[ ${#BLOCKED[@]} -gt 0 ]]; then
+    echo "[build][BLOCKED_ENV] 缺少构建前置: ${BLOCKED[*]}" >&2
+    echo "[build] 解除条件: 在具备 docker daemon 的构建机/集群(或提供 crane)上，解析各组件镜像 @sha256 digest 后重跑本脚本。" >&2
+    echo "[build] 持有人: 集群/构建环境持有人 + 主控镜像出货。本机仅完成守卫与 manifest 静态校验(见 reports/3.1-fullstack-bundle.md)。" >&2
+    exit 2
+fi
+
+# 1. 解析组件 digest（占位：构建机上用 crane digest <image:tag> 填充 bundle-build.env）
+echo "[build] Resolving image digests..."
+
+# 2. 构建环境：镜像名/digest/宿主机路径必须齐，缺项在渲染前就失败
+if [[ ! -f "${BUILD_ENV}" ]]; then
+    echo "[build][BLOCKED_ENV] 缺构建环境文件: ${BUILD_ENV}" >&2
+    echo "[build] 解除条件: 由构建机解析镜像 digest 后生成 ${BUILD_ENV}（键见模板与 README 的 *_IMAGE / *_DIGEST / *_HOST_PATH 段）。" >&2
+    exit 2
+fi
+python3 "${SCRIPT_DIR}/render-compose.py" "${TEMPLATE}" --check --allow-empty LOGTO_ENDPOINT --env-file "${BUILD_ENV}" || exit $?
+set -a
+# shellcheck disable=SC1090
+. "${BUILD_ENV}"
+set +a
+export BUNDLE_VERSION
+
+# 3. CI 守卫（模板级：云端专属依赖 / secret 规则先红）
+echo "[build] Running CI guards (template)..."
+bash "${SCRIPT_DIR}/ci-guards.sh" "${TEMPLATE}" || exit 1
+
+# 4. 渲染 compose（fail-closed：占位缺失/为空即 exit 2，绝不产出半成品）
+OUT_DIR="${ROOT_DIR}/dist/bundle-${BUNDLE_VERSION}"
+mkdir -p "${OUT_DIR}"
+echo "[build] Rendering compose..."
+python3 "${SCRIPT_DIR}/render-compose.py" "${TEMPLATE}" "${OUT_DIR}/docker-compose.yaml" --allow-empty LOGTO_ENDPOINT --env-file "${BUILD_ENV}" || exit $?
+
+# 5. 渲染后再跑一次守卫：此时镜像必须已解析（未锁 digest 的业务镜像会在这里红）
+echo "[build] Running CI guards (rendered)..."
+bash "${SCRIPT_DIR}/ci-guards.sh" "${OUT_DIR}/docker-compose.yaml" || exit 1
+
+# 6. 静态资产：安装器 / secret 准备 / Prometheus 抓取配置 / 环境模板
+for asset in prometheus.yml install.sh .env.bundle.template; do
+    cp "${ROOT_DIR}/${asset}" "${OUT_DIR}/${asset}" || exit 1
+done
+cp -R "${ROOT_DIR}/init-sql" "${OUT_DIR}/init-sql" || exit 1
+mkdir -p "${OUT_DIR}/scripts"
+cp "${SCRIPT_DIR}/prepare-secrets.sh" "${OUT_DIR}/scripts/prepare-secrets.sh" || exit 1
+
+# 7. 生成并校验 manifest（由构建期数据填充 components/digest）
+echo "[build] Validating manifest..."
+python3 "${SCRIPT_DIR}/validate-manifest.py" "${OUT_DIR}/bundle-manifest.json" || exit 1
+
+# 8. 打包 + provenance
+tar -czf "${OUT_DIR}.tar.gz" -C "${OUT_DIR}" .
+sha256sum "${OUT_DIR}.tar.gz" | cut -d' ' -f1 > "${OUT_DIR}/bundle.sha256"
+echo "[build] Done: ${OUT_DIR}.tar.gz (built ${BUILD_TIMESTAMP} by ${BUILDER_SHA})"

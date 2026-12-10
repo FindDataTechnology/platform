@@ -1,0 +1,17 @@
+[
+  {
+    "table_name": "contracts",
+    "row_count": 47,
+    "content_checksum": "md5:gen1…"
+  },
+  {
+    "table_name": "contract_reviews",
+    "row_count": 12,
+    "content_checksum": "md5:gen2…"
+  },
+  {
+    "table_name": "case_analyses",
+    "row_count": 8,
+    "content_checksum": "md5:gen3…"
+  }
+]

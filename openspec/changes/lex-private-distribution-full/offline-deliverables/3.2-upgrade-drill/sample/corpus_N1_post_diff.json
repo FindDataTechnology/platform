@@ -1,0 +1,23 @@
+[
+  {
+    "table_name": "law_chunks",
+    "row_count": 12043,
+    "content_checksum": "md5:9f2c…a1",
+    "oldest": "2026-09-01",
+    "newest": "2026-12-01"
+  },
+  {
+    "table_name": "guide_cases_chunks",
+    "row_count": 862,
+    "content_checksum": "md5:77bd…04",
+    "oldest": "2026-09-01",
+    "newest": "2026-12-01"
+  },
+  {
+    "table_name": "wenshu_chunks",
+    "row_count": 305,
+    "content_checksum": "md5:zzzz…99",
+    "oldest": "2026-09-01",
+    "newest": "2026-12-01"
+  }
+]

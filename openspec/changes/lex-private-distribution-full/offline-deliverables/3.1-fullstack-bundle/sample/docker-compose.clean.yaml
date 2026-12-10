@@ -1,0 +1,56 @@
+# 正例样本：离线 bundle 子集（守卫应 PASSED；未解析占位项仅 WARN）
+# digest 取自 cheap 集群非生产运行态 imageID（见 reports/evidence/running-images-nonprod.tsv）。
+version: "3.9"
+
+services:
+  postgres:
+    image: ccr.ccs.tencentyun.com/finddata/postgres@sha256:9d9e487c1bd6413c52ccb3c02f46c8e37fa1e1d1a32a84519eb4e68d0ad1da30
+    environment:
+      POSTGRES_DB: fd_open_data
+      POSTGRES_USER: fd
+      POSTGRES_PASSWORD_FILE: /run/secrets/pg_password
+    secrets:
+      - pg_password
+
+  qdrant:
+    image: docker.io/qdrant/qdrant@sha256:419d72603f5346ee22ffc4606bdb7beb52fcb63077766fab678e6622ba247366
+
+  minio:
+    image: "{{MINIO_IMAGE}}@{{MINIO_DIGEST}}"
+    environment:
+      MINIO_ROOT_USER_FILE: /run/secrets/minio_user
+      MINIO_ROOT_PASSWORD_FILE: /run/secrets/minio_password
+    secrets:
+      - minio_user
+      - minio_password
+
+  redis:
+    image: ccr.ccs.tencentyun.com/finddata/redis@sha256:e4ee3e03ce8f75471f40937a7c6b2b0e500390b6812fcdf5cb32c01295ded446
+
+  fd-legal-search-mcp:
+    image: "{{FD_LEGAL_SEARCH_MCP_IMAGE}}@{{FD_LEGAL_SEARCH_MCP_DIGEST}}"
+    environment:
+      FD_EMBEDDING_MODE: local
+      FD_EMBEDDING_LOCAL_DIR: /models/qwen3-embedding-0.6b
+      QDRANT_URL: http://qdrant:6333
+      MINIO_ENDPOINT: minio:9000
+    secrets:
+      - pg_password
+      - minio_user
+      - minio_password
+
+  lawbench-api:
+    image: ccr.ccs.tencentyun.com/law-bench/law-template@sha256:61af609f780ebc82d2277245b656e2bd83205da2e25c18c0f211f14e7ea8627d
+    environment:
+      DATABASE_URL: postgresql://fd:${PG_PASSWORD}@postgres:5432/lawbench
+      FD_LEGAL_SEARCH_MCP_URL: http://fd-legal-search-mcp:8080
+    secrets:
+      - pg_password
+
+secrets:
+  pg_password:
+    file: ./secrets/pg_password.txt
+  minio_user:
+    file: ./secrets/minio_user.txt
+  minio_password:
+    file: ./secrets/minio_password.txt
