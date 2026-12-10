@@ -4,17 +4,17 @@
 
 ## 1. 内核 supervisor 核心（无 I/O、可单测）
 
-- [ ] 1.1 `packages/facet-kernel/src/session-supervise.js`：重写原型，导出 `RECOVERY_TIERS`、`runTurnSupervised(session, text, opts)`、`createSessionSupervisor(session, defaults)`。实现三个时钟（`lastPulseAt` / 未闭合工具 / `attemptTimeoutMs`）、`totalBudgetMs`、`cancelGraceMs`，以及 `turn.recovery` / `turn.recovery_skipped` / `turn.recovery_result` 事件。supervisor 总是自己挂 `onDelta`/`onPulse`/`onEvent`/`onAsk`（调用方回调只转发），不得因调用方未传 `onDelta` 而失去 stall 检测。
-- [ ] 1.2 纯函数抽出并单测：`planTiers({cancel, resume, reset})`（能力→级计划）、`classifyAttemptOutcome({settled, stopReason, err, idleMs, openTools, elapsedMs, now})`（→ `settled | stalled_no_pulse | stalled_tool | hard_cap | runtime_gone | retryable_error | non_retryable_error | external_cancelled`）、`renderSeed({seed, digest, partial, tiersTried})`。纯函数不得读时钟、不得碰 fs。
-- [ ] 1.3 可重试/非可重试错误分类：默认族见 design D3（`-32005` / `-32003` / `-32001` / `ACP agent exited` / `ECONNRESET|EPIPE` 为可重试；`-32004` / `NO_PROVIDER` / `INCOMPLETE_PROVIDER` / `UNKNOWN_PROVIDER_API` / `SESSION_CWD_MISMATCH` / `-32006` 为非可重试），并允许 `opts.isRetryable(err, ctx)` 覆盖。
-- [ ] 1.4 `seed` 是宿主注入的函数（`opts.seed` / `createSessionSupervisor({seed})`），内核 MUST NOT `execFileSync` / import `node:child_process`；无 seed 时提示词退化为「自己先核对工作区」，但仍带任务摘要与最后输出。
-- [ ] 1.5 `stats()`：进程内分级计数（成功级 + skipped 原因），与事件流一致；不落库。
+- [x] 1.1 `packages/facet-kernel/src/session-supervise.js`：重写原型，导出 `RECOVERY_TIERS`、`runTurnSupervised(session, text, opts)`、`createSessionSupervisor(session, defaults)`。实现三个时钟（`lastPulseAt` / 未闭合工具 / `attemptTimeoutMs`）、`totalBudgetMs`、`cancelGraceMs`，以及 `turn.recovery` / `turn.recovery_skipped` / `turn.recovery_result` 事件。supervisor 总是自己挂 `onDelta`/`onPulse`/`onEvent`/`onAsk`（调用方回调只转发），不得因调用方未传 `onDelta` 而失去 stall 检测。（2026-12-10 实现：三时钟+总预算+cancelGrace；观察器总是自挂、栈尾部注入；`attemptOnce` 保留 direct/nudge/resume/restart 各级）
+- [x] 1.2 纯函数抽出并单测：`planTiers({cancel, resume, reset})`（能力→级计划）、`classifyAttemptOutcome({settled, stopReason, err, idleMs, openTools, elapsedMs, now})`（→ `settled | stalled_no_pulse | stalled_tool | hard_cap | runtime_gone | retryable_error | non_retryable_error | external_cancelled`）、`renderSeed({seed, digest, partial, tiersTried})`。纯函数不得读时钟、不得碰 fs。（`planTiers`/`classifyAttemptOutcome`(8 态)/`renderSeed` 均已导出且纯函数单测覆盖）
+- [x] 1.3 可重试/非可重试错误分类：默认族见 design D3（`-32005` / `-32003` / `-32001` / `ACP agent exited` / `ECONNRESET|EPIPE` 为可重试；`-32004` / `NO_PROVIDER` / `INCOMPLETE_PROVIDER` / `UNKNOWN_PROVIDER_API` / `SESSION_CWD_MISMATCH` / `-32006` 为非可重试），并允许 `opts.isRetryable(err, ctx)` 覆盖。（`isRetryableError` 按 D3 族：-32005/-32003/-32001/ACP exited/ECONNRESET/EPIPE 可重试，-32004/-32006/NO_PROVIDER/INCOMPLETE_PROVIDER/UNKNOWN_PROVIDER_API/SESSION_CWD_MISMATCH/unsupportedCapability 不可重试）
+- [x] 1.4 `seed` 是宿主注入的函数（`opts.seed` / `createSessionSupervisor({seed})`），内核 MUST NOT `execFileSync` / import `node:child_process`；无 seed 时提示词退化为「自己先核对工作区」，但仍带任务摘要与最后输出。（内核零 child_process/fs（有纯度测试钉住）；seed 由 `opts.seed` 宿主注入，无 seed 退化为「自己核对工作区」）
+- [x] 1.5 `stats()`：进程内分级计数（成功级 + skipped 原因），与事件流一致；不落库。(`stats()` 按 tier + skip 原因计数，单测断言与事件一致)
 
 ## 2. 会话控制面与适配器能力
 
-- [ ] 2.1 `packages/facet-kernel/src/session.js`：新增 `cancel(sessionId)`（优先 `adapter.cancelTurn`，否则 `capabilities.cancel && adapter.request("session/cancel")`，都没有则 `unsupportedCapability`）、`reset(sessionId)`（`adapter.releaseSession`，无则 `{ok:false, reason:"unsupported"}`）、`status()`（`{started, ready, pid, activeTurns}`）、`capabilities()`（`{name, caps, control:{cancel, resume, reset}}`，control 由**已实例化的适配器方法 + caps** 推导）。`turn` / `stop` / `info` 不变。
-- [ ] 2.2 `packages/facet-kernel/src/harness.js`：`ADAPTER_CAPABILITIES` 增 `resume`、`reset` 两键（附加；未报 = false）。`assertAdapter` 仍拒绝未知键，所以两键必须先入表。
-- [ ] 2.3 `packages/facet-kernel/src/index.js` / `index.d.ts` / `package.json`：导出 `./session-supervise` 子路径与 `runTurnSupervised` / `createSessionSupervisor` / `RECOVERY_TIERS` 类型；`ROUTE_MINIMA.session` 增一项。
+- [x] 2.1 `packages/facet-kernel/src/session.js`：新增 `cancel(sessionId)`（优先 `adapter.cancelTurn`，否则 `capabilities.cancel && adapter.request("session/cancel")`，都没有则 `unsupportedCapability`）、`reset(sessionId)`（`adapter.releaseSession`，无则 `{ok:false, reason:"unsupported"}`）、`status()`（`{started, ready, pid, activeTurns}`）、`capabilities()`（`{name, caps, control:{cancel, resume, reset}}`，control 由**已实例化的适配器方法 + caps** 推导）。`turn` / `stop` / `info` 不变。（session.js 新增 cancel/reset/status/capabilities，control 由实例化适配器推导）
+- [x] 2.2 `packages/facet-kernel/src/harness.js`：`ADAPTER_CAPABILITIES` 增 `resume`、`reset` 两键（附加；未报 = false）。`assertAdapter` 仍拒绝未知键，所以两键必须先入表。（ADAPTER_CAPABILITIES 增 resume/reset 两键）
+- [x] 2.3 `packages/facet-kernel/src/index.js` / `index.d.ts` / `package.json`：导出 `./session-supervise` 子路径与 `runTurnSupervised` / `createSessionSupervisor` / `RECOVERY_TIERS` 类型；`ROUTE_MINIMA.session` 增一项。（package.json exports 增 `./session-supervise`；index.js 再导出 9 个名字）
 - [ ] 2.4 `packages/facet-kernel/src/session.test.js`：`cancel` 走 `cancelTurn` 优先、走 `request` 兜底、无能力时结构化拒绝；`reset` 调用 `releaseSession`；`status().activeTurns` 在 turn 前后正确；`capabilities().control` 对 kernel dsh 为 `{cancel:false,resume:false,reset:false}`。
 
 ## 3. ACP 适配器：脉冲、取消、resume 诚实

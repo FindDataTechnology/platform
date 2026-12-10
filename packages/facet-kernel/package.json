@@ -19,7 +19,8 @@
     "./economic": "./src/economic.js",
     "./session": "./src/session.js",
     "./dsh": "./src/dsh.js",
-    "./turn-contract": "./src/turn-contract.js"
+    "./turn-contract": "./src/turn-contract.js",
+    "./session-supervise": "./src/session-supervise.js"
   },
   "files": [
     "src",

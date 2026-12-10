@@ -196,3 +196,16 @@ export function createKernel({
     },
   };
 }
+
+// Session supervision (agent-session-supervisor): tiered recovery for long turns.
+export {
+  RECOVERY_TIERS,
+  OUTCOMES,
+  DEFAULT_LIMITS,
+  planTiers,
+  classifyAttemptOutcome,
+  renderSeed,
+  isRetryableError,
+  createSessionSupervisor,
+  runTurnSupervised,
+} from "./session-supervise.js";

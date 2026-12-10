@@ -12,7 +12,7 @@
 // With no provider at all the session refuses to start — never a silent
 // fallback onto platform credentials.
 
-import { createHarnessRegistry, assertAdapter, unsupportedHarness } from "./harness.js";
+import { createHarnessRegistry, assertAdapter, unsupportedHarness, unsupportedCapability } from "./harness.js";
 import { createEconomicRoute } from "./economic.js";
 
 /** Wire env vars per provider protocol. */
@@ -184,7 +184,70 @@ export function createSession({
     };
   }
 
-  return { turn, stop, info };
+  // ── Control plane (agent-session-supervisor 2.1) ───────────────────────────
+  // cancel/reset/status/capabilities let a supervisor (or an operator) steer an
+  // in-flight session WITHOUT reaching into the adapter. Every control call is
+  // derived from what the INSTANTIATED adapter actually exposes — a capability
+  // we cannot honour is reported false, never attempted-and-pretended.
+
+  /** The control capabilities this session's adapter actually offers. */
+  function capabilities() {
+    const caps = (started && adapter ? adapter.capabilities?.() : null) ?? staticCapabilities ?? {};
+    return {
+      name: key,
+      caps,
+      control: {
+        cancel: typeof adapter?.cancelTurn === "function" || caps.cancel === true,
+        resume: caps.resume === true,
+        reset: typeof adapter?.releaseSession === "function" || caps.reset === true,
+      },
+    };
+  }
+
+  /**
+   * Cancel the in-flight turn for a context. Prefers the adapter's native
+   * cancelTurn; otherwise, when the adapter declares `cancel`, falls back to
+   * `request("session/cancel")`; neither → a structured unsupportedCapability.
+   */
+  async function cancel(id = sessionId) {
+    if (typeof adapter?.cancelTurn === "function") {
+      return adapter.cancelTurn(id);
+    }
+    if (adapterCaps().cancel && typeof adapter?.request === "function") {
+      try { return await adapter.request("session/cancel", { sessionId: id }); }
+      catch (e) { return { ok: false, reason: "request_failed", error: String(e?.message ?? e) }; }
+    }
+    throw unsupportedCapability(key, "cancel");
+  }
+
+  /**
+   * Drop the runtime so the next turn starts fresh. Uses the adapter's
+   * releaseSession when present; otherwise reports unsupported (never silently
+   * restarts by guessing).
+   */
+  async function reset(id = sessionId) {
+    if (typeof adapter?.releaseSession === "function") {
+      const r = await adapter.releaseSession(id);
+      return { ok: r?.ok !== false, adapter: key };
+    }
+    return { ok: false, reason: "unsupported", capability: "reset" };
+  }
+
+  /** Lifecycle facts for a supervisor's liveness tier-selection. */
+  function status() {
+    return {
+      started,
+      ready: Boolean(started && adapter),
+      pid: (started && typeof adapter?.pid === "function" ? adapter.pid() : null) ?? null,
+      activeTurns: started ? 1 : 0, // this facade runs one turn at a time per context
+    };
+  }
+
+  function adapterCaps() {
+    return (started && adapter ? adapter.capabilities?.() : null) ?? staticCapabilities ?? {};
+  }
+
+  return { turn, stop, info, cancel, reset, status, capabilities };
 }
 
 /**

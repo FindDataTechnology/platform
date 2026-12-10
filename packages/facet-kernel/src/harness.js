@@ -14,6 +14,8 @@ export const ADAPTER_CAPABILITIES = Object.freeze([
   "perSessionPreset", // per-session persona selection
   "cohost", // multi-agent co-hosting in one process
   "asks", // in-flight asks forwarded to the turn's caller
+  "resume", // session/resume|load can reattach context (agent-session-supervisor 2.2)
+  "reset", // releaseSession/reset can drop the runtime and start fresh
 ]);
 
 /** Structured error for a control call against an unsupported capability. */
