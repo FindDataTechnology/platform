@@ -10,36 +10,89 @@
     "specifier": "acpx@0.23.0",
     "pinPolicy": "exact",
     "runtimeExport": "acpx/runtime",
-    "engines": { "node": ">=22.13" },
+    "engines": {
+      "node": ">=22.13"
+    },
     "conformanceCommand": "pnpm --filter acpx run conformance:run",
     "upgradeGate": "pnpm run acpx:upgrade-check",
     "adapterBoundary": "agent-runner/flotilla/adapter.mjs"
   },
   "sessionStore": {
     "table": "flotilla_sessions",
-    "partition": ["tenant_id", "cell_id"],
+    "partition": [
+      "tenant_id",
+      "cell_id"
+    ],
     "taskAddress": "driver|source|run_id|turn_id",
-    "states": ["active", "interrupted", "resumed", "closed"],
-    "backends": { "dev": "sqlite", "prod": "postgres" }
+    "states": [
+      "active",
+      "interrupted",
+      "resumed",
+      "closed"
+    ],
+    "backends": {
+      "dev": "sqlite",
+      "prod": "postgres"
+    }
   },
   "defaultProfile": "claude-code",
   "profiles": {
-    "claude-code": { "builtin": true, "acpxProfile": "claude-code" },
-    "codex": { "builtin": true, "acpxProfile": "codex" },
-    "cursor": { "builtin": true, "acpxProfile": "cursor" },
-    "gemini": { "builtin": true, "acpxProfile": "gemini" },
-    "hermes": { "builtin": true, "acpxProfile": "hermes" },
-    "kimi": { "builtin": true, "acpxProfile": "kimi" },
-    "opencode": { "builtin": true, "acpxProfile": "opencode" },
-    "pi": { "builtin": true, "acpxProfile": "pi" },
-    "qoder": { "builtin": true, "acpxProfile": "qoder" },
-    "qwen": { "builtin": true, "acpxProfile": "qwen" }
+    "claude-code": {
+      "builtin": true,
+      "acpxProfile": "claude-code"
+    },
+    "codex": {
+      "builtin": true,
+      "acpxProfile": "codex"
+    },
+    "cursor": {
+      "builtin": true,
+      "acpxProfile": "cursor"
+    },
+    "gemini": {
+      "builtin": true,
+      "acpxProfile": "gemini"
+    },
+    "hermes": {
+      "builtin": true,
+      "acpxProfile": "hermes"
+    },
+    "kimi": {
+      "builtin": true,
+      "acpxProfile": "kimi"
+    },
+    "opencode": {
+      "builtin": true,
+      "acpxProfile": "opencode"
+    },
+    "pi": {
+      "builtin": true,
+      "acpxProfile": "pi"
+    },
+    "qoder": {
+      "builtin": true,
+      "acpxProfile": "qoder"
+    },
+    "qwen": {
+      "builtin": true,
+      "acpxProfile": "qwen"
+    },
+    "deepseek-harness": {
+      "builtin": true,
+      "acpxProfile": "deepseek-harness"
+    }
   },
   "extensions": {
     "doubao": {
       "builtin": false,
-      "argv": ["doubao", "acp", "serve"],
-      "credentialEnv": ["ACPX_AUTH_ANTHROPIC"],
+      "argv": [
+        "doubao",
+        "acp",
+        "serve"
+      ],
+      "credentialEnv": [
+        "ACPX_AUTH_ANTHROPIC"
+      ],
       "notes": "Not in acpx's 33 built-in AGENT_DEFINITIONS; registered through the --agent '<argv>' escape hatch. ACPX_AUTH_* vars reach the child as the BYOK channel; the doubao CLI requires a non-empty clientInfo.name in initialize.",
       "verified": null,
       "blocker": "real-machine gun not run in this wave: needs a host with @bytedance/doubao-cli + BYOK credentials (task 5.2, BLOCKED needs-environment)."

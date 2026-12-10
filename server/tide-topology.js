@@ -170,13 +170,26 @@ export function validateTideTopology({ rolesManifest, fleetManifest, runtimePres
   if (implementer?.serving?.protocol !== "a2a") {
     fail(errors, "TIDE_IMPLEMENTER_SERVING", "tide-implementer must declare serving.protocol 'a2a'");
   }
-  if (harness !== "claude-code") {
-    fail(errors, "TIDE_HARNESS_NOT_DECLARED", `tide-implementer must declare serving.harness 'claude-code' (got ${JSON.stringify(harness)})`);
+  // Accepted shapes (flotilla catalog unification, 2026-12-11): the legacy id
+  // 'claude-code', the session layer 'flotilla' (default profile), or
+  // 'flotilla:<profile>' where profile is one of the flotilla record's
+  // declared profiles (doubao included). Anything else is still rejected.
+  const flotillaRec = getHarness("flotilla");
+  const flotillaProfiles = Array.isArray(flotillaRec?.execute?.profiles) ? flotillaRec.execute.profiles : [];
+  const flotillaMatch = typeof harness === "string" ? harness.match(/^flotilla(?::([a-z0-9-]+))?$/) : null;
+  if (harness !== "claude-code" && !flotillaMatch) {
+    fail(errors, "TIDE_HARNESS_NOT_DECLARED", `tide-implementer must declare serving.harness 'claude-code' or 'flotilla[:profile]' (got ${JSON.stringify(harness)})`);
+  } else if (flotillaMatch && flotillaMatch[1] && !flotillaProfiles.includes(flotillaMatch[1])) {
+    fail(errors, "TIDE_HARNESS_NOT_DECLARED", `harness ${JSON.stringify(harness)} names profile '${flotillaMatch[1]}' which is not declared in the flotilla catalog record`);
   } else {
-    const rec = getHarness(harness);
-    if (!rec) fail(errors, "TIDE_HARNESS_NOT_VERIFIED", `harness '${harness}' is not in lib/harness-catalog.json`);
+    // The execute-verified check keys on the flotilla record when the session
+    // layer is asked for; its verified.execute stays null until the real-machine
+    // gun (5.2) runs — the fail is the honest gate, not a bug.
+    const recordId = flotillaMatch ? "flotilla" : harness;
+    const rec = getHarness(recordId);
+    if (!rec) fail(errors, "TIDE_HARNESS_NOT_VERIFIED", `harness '${recordId}' is not in lib/harness-catalog.json`);
     else if (rec.verified?.execute !== "full" || !rec.execute) {
-      fail(errors, "TIDE_HARNESS_NOT_VERIFIED", `harness '${harness}' is not execute-verified (execute=${rec.verified?.execute ?? "none"})`);
+      fail(errors, "TIDE_HARNESS_NOT_VERIFIED", `harness '${recordId}' is not execute-verified (execute=${rec.verified?.execute ?? "none"})`);
     }
   }
 

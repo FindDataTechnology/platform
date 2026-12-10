@@ -70,14 +70,15 @@
           "claude-code",
           "codex",
           "cursor",
+          "deepseek-harness",
+          "doubao",
           "gemini",
           "hermes",
           "kimi",
           "opencode",
           "pi",
           "qoder",
-          "qwen",
-          "doubao"
+          "qwen"
         ],
         "sessionStore": "(tenant_id, cell_id, task_address)"
       },

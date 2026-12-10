@@ -52,6 +52,7 @@
 - [ ] 7.3 删除 `paas/agent-runner/harness/acp.js`、`paas/agent-runner/harness/acp-config-dir.js`，确认无残留 import（`grep -r "acp.js" paas/agent-runner` 空）
   - **BLOCKED(sequence)**：9.1 的回滚车道就是 `FLOTILLA_ENABLED=0` → 旧 `acp.js`；change 自己要求「保留一个 release」。解除：9.3 切流并观察 3 波次全绿后，同一 PR 里删两个文件 + `grep -r "acp.js" agent-runner` 为空。
 - [ ] 7.4 更新 `tide-coding-fleet` pack manifests：实施岗 `harness: "flotilla"` 或 `flotilla:claude-code`/`flotilla:doubao`
+  - **2026-12-11 部分解除**：`server/tide-topology.js` 现接受 `flotilla` / `flotilla:<profile>`（profile 白名单取自 catalog `flotilla.execute.profiles`，含 `deepseek-harness`），拓扑门这一半不再是阻塞。剩余：pack 仓（外部仓）改实施岗声明 + flotilla `verified.execute` 转 full（等 5.2/4.3 真机）。
   - **BLOCKED(cross-repo + 依赖证据)**：目标在 `/Users/chengsishi/finddata/fleet-packs/tide/tide-coding-roles/manifest.json`（外部仓），且 `server/tide-topology.js` 的 `TIDE_HARNESS_NOT_DECLARED` 门要求 `getHarness(h).verified.execute === "full"`——flotilla 现在是 `null`。解除：5.2/4.3/7.2 转绿 → 放宽拓扑门接受的 harness 集合 → 在 pack 仓改实施岗声明。
   - 目标文本已定位但**在 paas 仓之外**：`/Users/chengsishi/finddata/fleet-packs/tide/tide-coding-roles/manifest.json`，`agents[id=tide-implementer].serving.harness = "claude-code"`（2026-12-10 第 116 行）。未改：① 属外部仓；② 本仓 `server/tide-topology.js` 的 `TIDE_HARNESS_NOT_DECLARED` 门只接受 `claude-code`，且要求 `getHarness(harness).verified.execute === "full"`——flotilla 的 execute 证据要等 5.2 / 4.3 / 7.2 真机转绿，先改 pack 只会让拓扑门变红。解除：上三项转绿后，在 pack 仓改实施岗 harness，并同步放宽 `tide-topology` 接受集合。
 

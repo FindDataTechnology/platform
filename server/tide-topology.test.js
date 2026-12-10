@@ -89,6 +89,31 @@ test("red: pipeline mode and undeclared harness are rejected", () => {
   assert.ok(codes(res).includes("TIDE_HARNESS_NOT_DECLARED"));
 });
 
+test("flotilla harness shapes are accepted at the DECLARATION gate; execute gate stays honest", () => {
+  const { rolesManifest, fleetManifest } = load();
+  for (const shape of ["flotilla", "flotilla:doubao", "flotilla:deepseek-harness", "flotilla:claude-code"]) {
+    const r = clone(rolesManifest);
+    r.agents.find((a) => a.id === "tide-implementer").serving.harness = shape;
+    const res = validateTideTopology({ rolesManifest: r, fleetManifest });
+    // Not-declared must NOT fire for any of these shapes.
+    assert.ok(!codes(res).includes("TIDE_HARNESS_NOT_DECLARED"), `${shape}: ${JSON.stringify(res.errors)}`);
+    // The record lookup keys on the flotilla record; its verified.execute is
+    // null until the real-machine gun — the fail is the honest execute gate.
+    if (!res.ok) {
+      assert.ok(codes(res).includes("TIDE_HARNESS_NOT_VERIFIED"), `${shape}: only the execute gate may fire, got ${JSON.stringify(res.errors)}`);
+    }
+  }
+});
+
+test("red: an undeclared flotilla profile is rejected", () => {
+  const { rolesManifest, fleetManifest } = load();
+  const r = clone(rolesManifest);
+  r.agents.find((a) => a.id === "tide-implementer").serving.harness = "flotilla:nonexistent-profile";
+  const res = validateTideTopology({ rolesManifest: r, fleetManifest });
+  assert.equal(res.ok, false);
+  assert.ok(codes(res).includes("TIDE_HARNESS_NOT_DECLARED"), JSON.stringify(res.errors));
+});
+
 test("red: a role mapped into two runtime presets breaks the collapse", () => {
   const { rolesManifest, fleetManifest } = load();
   const presets = clone(TIDE_RUNTIME_PRESETS);

@@ -39,6 +39,21 @@ export function layoutIsImplemented(layout) {
 // seam for leg (a)/(c); production callers leave it undefined.
 export function hostabilityVerdict(name, { acpCommands = {}, execute } = {}) {
   if (name === DEFAULT_HARNESS) return { hosted: true };
+  // flotilla (14.2): the session layer carries its own launch contract (profile
+  // → acpx argv from the flotilla manifest), so it needs no ACP allowlist argv.
+  const flotillaProfile = typeof name === "string" ? name.match(/^flotilla(?::([a-z0-9-]+))?$/) : null;
+  if (flotillaProfile) {
+    const rec = getHarness("flotilla");
+    if (!rec?.execute?.layout) return { hosted: false, reason: "catalog harness 'flotilla' declares no execute.layout" };
+    if (!layoutIsImplemented(rec.execute.layout)) {
+      return { hosted: false, reason: `layout '${rec.execute.layout}' for 'flotilla' has no materializer implementation` };
+    }
+    const profiles = Array.isArray(rec.execute.profiles) ? rec.execute.profiles : [];
+    if (flotillaProfile[1] && !profiles.includes(flotillaProfile[1])) {
+      return { hosted: false, reason: `flotilla profile '${flotillaProfile[1]}' is not in the catalog's flotilla.profiles` };
+    }
+    return { hosted: true, flotilla: { profile: flotillaProfile[1] ?? null } };
+  }
   const id = canonicalHarnessId(name);
   if (!id) return { hosted: false, reason: `runner name '${name}' is not a catalog harness` };
   const ex = execute === undefined ? getHarness(id)?.execute : execute;
@@ -54,7 +69,7 @@ export function hostabilityVerdict(name, { acpCommands = {}, execute } = {}) {
 // The registry: name → factory(spawnSpec) → adapter. `dsh` is always present
 // (the built-in harness); every ACP entry rides the runner's allowlist (parsed
 // in config.js, where a malformed value refuses the boot).
-export function createHarnessRegistry({ acpCommands = {}, acpEnv = {}, log = console } = {}) {
+export function createHarnessRegistry({ acpCommands = {}, acpEnv = {}, log = console, flotillaFactory = null } = {}) {
   const harnesses = new Map();
   harnesses.set(DEFAULT_HARNESS, {
     name: DEFAULT_HARNESS,
@@ -63,6 +78,12 @@ export function createHarnessRegistry({ acpCommands = {}, acpEnv = {}, log = con
     // private-home wiring); this entry only carries the name and kind.
     factory: null,
   });
+  // The session layer (flotilla-multi-device-session-layer 14.2): registered as
+  // a KIND so the declaration door exists — `flotilla` / `flotilla:<profile>`
+  // descriptors resolve here instead of "unsupported harness". The runtime
+  // factory is injected by the manager (like dshFactory) once the acpx runtime
+  // is wired; until then create() refuses honestly, it never fabricates.
+  harnesses.set("flotilla", { name: "flotilla", kind: "flotilla", factory: flotillaFactory });
   for (const [name, argv] of Object.entries(acpCommands)) {
     if (name === DEFAULT_HARNESS) {
       throw new Error(`AGENT_RUNNER_ACP_COMMANDS must not redefine the built-in harness '${DEFAULT_HARNESS}'`);
@@ -112,7 +133,11 @@ export function createHarnessRegistry({ acpCommands = {}, acpEnv = {}, log = con
       return key;
     },
     kindOf(name) {
-      return harnesses.get(name)?.kind ?? null;
+      const direct = harnesses.get(name)?.kind ?? null;
+      if (direct) return direct;
+      // `flotilla:<profile>` is the declaration spelling of the same layer.
+      if (typeof name === "string" && name.startsWith("flotilla:")) return harnesses.get("flotilla")?.kind ?? null;
+      return null;
     },
     // Build the adapter for one spawn. `dshFactory` is the manager's
     // constructor closure (it needs clientFactory + private home); an ACP
@@ -134,6 +159,18 @@ export function createHarnessRegistry({ acpCommands = {}, acpEnv = {}, log = con
       if (entry.kind === "dsh") {
         if (!dshFactory) throw new Error("the dsh harness factory was not wired (internal wiring error)");
         return dshFactory({ key, spawnSpec, log: childLog, onNotify, onMatter, onConnectorCall, onExit, podMembers, budgetCancelGraceMs, turnTimeoutMs, budgetLabel });
+      }
+      if (entry.kind === "flotilla") {
+        // Same injected-factory contract as dsh. Not wired yet = an honest
+        // structured refusal (the caller's preflight reports it), not a
+        // silent fallback to the plain ACP lane.
+        if (!entry.factory) {
+          throw Object.assign(
+            new Error("the flotilla harness factory was not wired (session layer registered, runtime not opened)"),
+            { code: "UNSUPPORTED_HARNESS", harness: name },
+          );
+        }
+        return entry.factory({ key, spawnSpec, log: childLog, profile: String(name).includes(":") ? String(name).split(":")[1] : null });
       }
       // ACP: the spawn spec carries the allowlisted command; the descriptor's
       // cwd/provider/model ride along. Credentials reach the process through
