@@ -30,9 +30,14 @@ export function loadHarnessConfig() {
       default: typeof doc?.default === "string" && doc.default ? doc.default : null,
       packs: doc?.packs && typeof doc.packs === "object" ? doc.packs : {},
       agents: doc?.agents && typeof doc.agents === "object" ? doc.agents : {},
+      // ACP preference plane (user 2026-12-10): per-harness model, a preference
+      // ORDER, and concurrency LIMITS. All optional; absent = old behaviour.
+      models: doc?.models && typeof doc.models === "object" ? doc.models : {},
+      priority: Array.isArray(doc?.priority) ? doc.priority.filter((n) => typeof n === "string") : [],
+      limits: doc?.limits && typeof doc.limits === "object" ? doc.limits : {},
     };
   } catch {
-    return { default: null, packs: {}, agents: {} };
+    return { default: null, packs: {}, agents: {}, models: {}, priority: [], limits: {} };
   }
 }
 
@@ -40,6 +45,9 @@ export function saveHarnessConfig(config) {
   const file = harnessConfigPath();
   mkdirSync(path.dirname(file), { recursive: true });
   const doc = { schema: SCHEMA, default: config.default ?? null, packs: config.packs ?? {}, agents: config.agents ?? {} };
+  if (config.models && Object.keys(config.models).length) doc.models = config.models;
+  if (Array.isArray(config.priority) && config.priority.length) doc.priority = config.priority;
+  if (config.limits && Object.keys(config.limits).length) doc.limits = config.limits;
   writeFileSync(file, JSON.stringify(doc, null, 2) + "\n", "utf8");
   chmodSync(file, 0o600);
 }
@@ -72,6 +80,44 @@ export function resolveHarness({ packId = null, agentId = null, explicit = null,
   if (d) return { name: d, origin: "default" };
 
   return { name: BUILTIN_HARNESS, origin: "builtin" };
+}
+
+/**
+ * Model for the chosen harness (user 2026-12-10: claude-acp→deepseek-flash,
+ * doubao→deepseek-v4.1-flash). Priority: explicit --model > config.models[name]
+ * > null (the harness's own default). Pure.
+ */
+export function resolveHarnessModel({ name, explicit = null, config = null } = {}) {
+  const ex = typeof explicit === "string" && explicit.trim() ? explicit.trim() : null;
+  if (ex) return { model: ex, origin: "explicit" };
+  const m = config?.models?.[name];
+  if (typeof m === "string" && m.trim()) return { model: m.trim(), origin: `config.models.${name}` };
+  return { model: null, origin: "harness-default" };
+}
+
+/**
+ * Which harness to prefer when the caller did not name one AND the layers above
+ * produced only the builtin: the config's `priority` order, first available.
+ * Pure: `available` is the caller's list (e.g. locally installed ACP harnesses).
+ *   priority=["doubao","claude"] + available={doubao,claude} → doubao
+ */
+export function resolvePreferredHarness({ priority = [], available = [] } = {}) {
+  const have = new Set(available);
+  for (const name of priority) if (have.has(name)) return name;
+  return null;
+}
+
+/**
+ * Concurrency limit for a harness, and the overall cap. Pure. Absent config =
+ * no limit (Infinity) so old installs behave identically.
+ *   limits = { perHarness: { doubao: 7, claude: 5 }, total: 11 }
+ */
+export function harnessLimitFor({ name, config = null } = {}) {
+  const lim = config?.limits ?? {};
+  const per = lim.perHarness?.[name];
+  const perHarness = Number.isFinite(Number(per)) && Number(per) > 0 ? Number(per) : Infinity;
+  const total = Number.isFinite(Number(lim.total)) && Number(lim.total) > 0 ? Number(lim.total) : Infinity;
+  return { perHarness, total };
 }
 
 /** The set of names `set` may write: catalog ids you can actually drive. */

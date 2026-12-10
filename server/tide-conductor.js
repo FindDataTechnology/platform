@@ -73,6 +73,9 @@ export async function runConductorRound({
   heartbeatMs = undefined,
   limits = sessionBudgetLimits(),
   now = Date.now(),
+  // Which harness the worker lane runs (drives the per-harness ceiling). Null =
+  // read the config's first priority harness, else leave caps off.
+  harness = null,
 } = {}) {
   if (!managerRunner) throw new Error("TIDE_CONDUCTOR_MANAGER_REQUIRED");
   if (!workerRunner) throw new Error("TIDE_CONDUCTOR_WORKER_REQUIRED");
@@ -111,12 +114,28 @@ export async function runConductorRound({
   const chosen = plan.chosen.filter((id) => offered.has(id)).slice(0, limit ?? Infinity);
   const unknown = plan.chosen.filter((id) => !offered.has(id));
 
+  // Per-harness + total ceilings from the ACP preference plane (user 2026-12-10:
+  // doubao ≤ 7, claude ≤ 5, total ≤ 11). Absent config = Infinity (old behaviour).
+  // The lane name doubles as the budget row's `agent` so per-harness counting
+  // works: every worker of a doubao lane is counted under "doubao".
+  let harnessCaps = { perHarness: Infinity, total: Infinity };
+  let lane = null;
+  try {
+    const { loadHarnessConfig, harnessLimitFor } = await import("../facet/cli/harness-config.mjs");
+    const cfg = loadHarnessConfig();
+    lane = harness ?? cfg.priority?.[0] ?? null;
+    if (lane) {
+      const h = harnessLimitFor({ name: lane, config: cfg });
+      harnessCaps = { perHarness: h.perHarness, total: h.total };
+    }
+  } catch { /* bundle without config: no caps */ }
   const results = [];
   const budgetRefusals = [];
   for (const taskId of chosen) {
     const sessionId = `${managerSessionId}:task:${taskId}:${now}`;
     const admit = admitSession({
-      sessionId, taskId, parentId: managerSessionId, agent: "tide-worker", limits, now,
+      sessionId, taskId, parentId: managerSessionId, agent: lane ?? "tide-worker", limits, now,
+      perHarness: harnessCaps.perHarness, total: harnessCaps.total,
     });
     if (!admit.ok) {
       budgetRefusals.push({ taskId, reason: admit.reason, live: admit.live, openedInWindow: admit.openedInWindow });

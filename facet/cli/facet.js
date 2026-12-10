@@ -16,8 +16,8 @@
 //   npx @finddatatechnology/facet connect [--key wgk-…] [--clear] [--show]
 
 import { existsSync, realpathSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { chmod, copyFile, cp, mkdir, mkdtemp, readFile, rm, writeFile, stat } from "node:fs/promises";
-import { homedir, tmpdir } from "node:os";
+import { chmod, mkdir, readFile, rm, writeFile, stat } from "node:fs/promises";
+import { homedir } from "node:os";
 import crypto from "node:crypto";
 import http from "node:http";
 import { createRequire } from "node:module";
@@ -1072,6 +1072,9 @@ function parseArgs(argv) {
     else if (a === "--json") out.json = true;
     else if (a === "--outdated") out.outdated = true;
     else if (a === "--new") out.fresh = true;
+    else if (a === "--total") out.total = rest.shift();
+    else if (a === "--per") out.per = rest.shift();
+    else if (a === "--priority") out.priorityList = rest.shift();
     else if (a === "--set-callback") {
       const url = rest.shift();
       const secret = rest.shift();
@@ -1186,7 +1189,7 @@ function parseArgs(argv) {
       out.command = "help";
     }
     else if (a === "--version" || a === "-v") out.command = "version";
-    else if (!a.startsWith("-") && out.command === "harness" && (out.harnessArgs ?? []).length < 2) {
+    else if (!a.startsWith("-") && out.command === "harness" && (out.harnessArgs ?? []).length < 3) {
       out.harnessArgs = [...(out.harnessArgs ?? []), a];
     }
     else if (!a.startsWith("-") && !out.packRef) out.packRef = a;
@@ -1201,6 +1204,7 @@ function parseArgs(argv) {
     const args = out.harnessArgs ?? [];
     out.subcommand = args[0] ?? "list";
     if (args[1] != null) out.packRef = args[1]; // reuse packRef as the "name" positional
+    if (args[2] != null) out.modelName = args[2]; // `harness model <name> <model>`
     out.harnessArgs = undefined;
   }
   // `facet help <cmd>` means the same thing as `facet <cmd> --help`.
@@ -2738,11 +2742,10 @@ async function resolveInstallTarget(opts, { quiet = false } = {}) {
  * type: "skill" | "module" | "mcp"
  * For modules, name is the module name (title for instructions, name for others).
  */
-async function scanInstallConflicts({ dir, target, project, detail, base }) {
+async function scanInstallConflicts({ dir, target, project, detail }) {
   const conflicts = [];
   const manifest = detail.manifest ?? {};
   const packId = detail.id;
-  const packVersion = detail.version;
 
   // Check skill conflicts: scan skills directory
   const skills = manifest.skills ?? [];
@@ -2879,12 +2882,12 @@ async function installPack(opts) {
       throw new Error(msg);
     }
     // Apply strategy
+    const conflictNames = new Set(conflicts.map(c => c.name));
     if (hasForce) {
       say.log(`检测到 ${conflicts.length} 个冲突，--force 强制覆盖`);
     } else if (hasSkip) {
       say.log(`检测到 ${conflicts.length} 个冲突，--skip-conflicts 跳过冲突项`);
       // Filter out conflicting skills/modules
-      const conflictNames = new Set(conflicts.map(c => c.name));
       if (conflicts.some(c => c.type === "skill")) {
         detail.manifest.skills = (detail.manifest.skills ?? []).filter(s => !conflictNames.has(s.name));
       }
@@ -3921,7 +3924,7 @@ async function threeWayMergeSkills({ base, theirs, ours, packId, baseUrl, target
   }
 }
 
-async function dryRunThreeWayMergeSkills({ base, theirs, ours, packId, baseUrl, target }) {
+async function dryRunThreeWayMergeSkills({ base, theirs, ours, packId, baseUrl }) {
   const detail = await fetchJson(`${baseUrl}/api/packs/${encodeURIComponent(packId)}`).catch(() => null);
   if (!detail?.manifest?.skills) return { conflicts: [] };
 
@@ -3946,7 +3949,7 @@ async function dryRunThreeWayMergeSkills({ base, theirs, ours, packId, baseUrl, 
   return { conflicts };
 }
 
-async function threeWayMergeModules({ detail, harness, project, packId, oldVersion }) {
+async function threeWayMergeModules({ detail, harness, project, packId }) {
   const manifest = detail.manifest ?? {};
   for (const kind of FACET_MODULE_KINDS) {
     const entries = moduleEntries(manifest, kind);
@@ -3972,8 +3975,6 @@ async function threeWayMergeModules({ detail, harness, project, packId, oldVersi
 
       // Render the new block
       const { marker: newMarker, text: newBlock } = renderModuleEntry(kind, entry, { packId, harness });
-      const newBegin = `<!-- ${newMarker}:begin -->`;
-      const newEnd = `<!-- ${newMarker}:end -->`;
 
       // For three-way merge, we need base (old version) block
       // Since we don't have easy access to old version, we'll use a simpler approach:
@@ -3997,7 +3998,7 @@ async function threeWayMergeModules({ detail, harness, project, packId, oldVersi
   }
 }
 
-async function dryRunThreeWayMergeModules({ detail, harness, project, packId, oldVersion }) {
+async function dryRunThreeWayMergeModules({ detail, harness, project, packId }) {
   const manifest = detail.manifest ?? {};
   const conflicts = [];
   for (const kind of FACET_MODULE_KINDS) {
@@ -6557,7 +6558,58 @@ async function harnessRun(opts) {
     console.log(tmsgT("  default   {0}", [cfg.default ?? tmsg("（未设，回落内建 dsh）")]));
     for (const [p, v] of Object.entries(cfg.packs ?? {})) console.log(`  pack ${p}   ${v}`);
     for (const [p, m] of Object.entries(cfg.agents ?? {})) for (const [a, v] of Object.entries(m ?? {})) console.log(`  agent ${p}/${a}   ${v}`);
+    // ACP preference plane
+    if (cfg.priority.length) console.log(`  priority  ${cfg.priority.join(" > ")}`);
+    for (const [h, m] of Object.entries(cfg.models ?? {})) console.log(`  model ${h}   ${m}`);
+    const lim = cfg.limits ?? {};
+    if (lim.total != null) console.log(`  limit total   ${lim.total}`);
+    for (const [h, n] of Object.entries(lim.perHarness ?? {})) console.log(`  limit ${h}   ${n}`);
     console.log(tmsgT("  生效（无 pack 上下文）  {0}（来源 {1}）", [eff.name, eff.origin]));
+    return;
+  }
+  // ── ACP preference plane (user 2026-12-10) ───────────────────────────────
+  // `model <name> <model>` — per-harness model
+  // `priority a,b,c`      — preference order when no layer picked a harness
+  // `limits [--total N] [--per name=N,...]` — concurrency ceilings
+  if (sub === "model") {
+    const name = checkName(positional[0]);
+    const model = String(positional[1] ?? opts.modelName ?? "").trim();
+    if (!model) throw new Error(tmsg("harness model 需要 <harness> <model>（如 doubao deepseek-v4.1-flash）"));
+    cfg.models = { ...(cfg.models ?? {}), [name]: model };
+    saveHarnessConfig(cfg);
+    console.log(`model ${name} = ${model}`);
+    return;
+  }
+  if (sub === "priority") {
+    const names = String(opts.priorityList ?? opts.packRef ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+    if (!names.length) { cfg.priority = []; saveHarnessConfig(cfg); console.log(tmsg("已清除 priority")); return; }
+    for (const n of names) checkName(n);
+    cfg.priority = names;
+    saveHarnessConfig(cfg);
+    console.log(`priority = ${names.join(" > ")}`);
+    return;
+  }
+  if (sub === "limits") {
+    const lim = { ...(cfg.limits ?? {}) };
+    if (opts.total != null) {
+      const n = Number(opts.total);
+      if (!Number.isFinite(n) || n <= 0) throw new Error(tmsg("--total 需要正整数"));
+      lim.total = n;
+    }
+    if (opts.per != null) {
+      const per = { ...(lim.perHarness ?? {}) };
+      for (const pair of String(opts.per).split(",")) {
+        const [k, v] = pair.split("=").map((x) => x.trim());
+        if (!k || !v) throw new Error(tmsg("--per 形如 doubao=7,claude=5"));
+        const n = Number(v);
+        if (!Number.isFinite(n) || n <= 0) throw new Error(tmsgT("--per {0} 需要正整数", [pair]));
+        per[k] = n;
+      }
+      lim.perHarness = per;
+    }
+    cfg.limits = lim;
+    saveHarnessConfig(cfg);
+    console.log(`limits total=${lim.total ?? "∞"} perHarness=${JSON.stringify(lim.perHarness ?? {})}`);
     return;
   }
   if (sub === "set-default") {
@@ -6596,7 +6648,7 @@ async function harnessRun(opts) {
     if (pack != null) { delete cfg.packs[pack]; saveHarnessConfig(cfg); console.log(tmsgT("已清除 harness pack {0}", [pack])); return; }
     throw new Error(tmsg("unset 需要 --default、--pack <id> 或 --pack <id> --agent <id>"));
   }
-  throw new Error(tmsgT("未知 harness 子命令「{0}」——用 set-default|set|unset|list", [sub]));
+  throw new Error(tmsgT("未知 harness 子命令「{0}」——用 set-default|set|unset|list|model|priority|limits|explain", [sub]));
 }
 
 // ── facet board (openspec: facet-local-board 2.x) ───────────────────────────

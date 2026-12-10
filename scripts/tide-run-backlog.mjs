@@ -93,16 +93,38 @@ const agentId = arg("agent", null);
 // an explicit --harness wins, else the per-pack/agent/global default, else the
 // `--harness` arg / builtin. `--runner acp` also uses this name to pick its spec.
 let resolvedHarnessName = harness;
+let harnessConfig = null;
 try {
-  const { resolveHarness, loadHarnessConfig } = await import("../facet/cli/harness-config.mjs");
+  const { resolveHarness, loadHarnessConfig, resolvePreferredHarness } = await import("../facet/cli/harness-config.mjs");
+  harnessConfig = loadHarnessConfig();
   const explicit = arg("harness", null);
-  const h = resolveHarness({ packId: packRef, agentId, explicit, config: loadHarnessConfig() });
+  const h = resolveHarness({ packId: packRef, agentId, explicit, config: harnessConfig });
   resolvedHarnessName = h.name;
+  // ACP preference plane (user 2026-12-10): when the layers above landed on the
+  // BUILTIN and the config names a priority order, use the first priority
+  // harness that is actually available locally. Explicit/default choices stand.
+  if (h.origin === "builtin" && harnessConfig.priority.length) {
+    const { availableLocalHarnesses } = await import("../server/acp-local-harnesses.js");
+    const preferred = resolvePreferredHarness({
+      priority: harnessConfig.priority,
+      available: availableLocalHarnesses(),
+    });
+    if (preferred) resolvedHarnessName = preferred;
+  }
 } catch {
   /* CLI bundle without harness-config: fall back to the arg */
 }
 // Model override forwarded to facet chat (board work); recalled by facetChatArgs.
-const facetModel = arg("model", null);
+// ACP preference plane: an explicit --model wins, else the per-harness model the
+// user configured (claude-acp→deepseek-flash, doubao→deepseek-v4.1-flash).
+let facetModel = arg("model", null);
+try {
+  const { resolveHarnessModel } = await import("../facet/cli/harness-config.mjs");
+  const m = resolveHarnessModel({ name: resolvedHarnessName, explicit: facetModel, config: harnessConfig });
+  if (m.model) facetModel = m.model;
+} catch {
+  /* old bundle: explicit --model only */
+}
 const dryRun = has("dry-run");
 
 if (!existsSync(runCwd)) {
@@ -319,7 +341,7 @@ for (const change of changeList) {
 
 const plan = built.map((b) => `  · ${b.change}${b.repoId ? ` [${b.repoId}]` : ""}${b.hasSpec ? "" : "  (⚠ change dir missing)"}`).join("\n");
 console.log(`[tide-run-backlog] wave=${wave.waveId} db=${dbPath}`);
-console.log(`[tide-run-backlog] repo=${repoRoot} cwd=${runCwd} branch=${branch} base=${baseSha.slice(0, 9)} harness=${resolvedHarnessName}`);
+console.log(`[tide-run-backlog] repo=${repoRoot} cwd=${runCwd} branch=${branch} base=${baseSha.slice(0, 9)} harness=${resolvedHarnessName} model=${facetModel ?? "harness-default"}`);
 if (crossRepo) console.log(`[tide-run-backlog] 跨仓派发: ${repoSpecs.map((r) => `${r.id}@${r.path}`).join(" + ")}（逐仓子卡，共享 pairId；单边落 = blocked(unpaired_cross_repo)）`);
 console.log(`[tide-run-backlog] backlog (${built.length}):\n${plan}`);
 
@@ -380,7 +402,7 @@ let runner;
 function facetChatRunner() {
   return {
     name: "facet-chat",
-    async runTask(task, { prompt, cwd = null } = {}) {
+    async runTask(_task, { prompt, cwd = null } = {}) {
       const work = cwd || runCwd;
       // Run the turn IN the repo (--work) so the agent edits real files, not
       // facet's private chat workspace. The argv comes from tide's single builder
