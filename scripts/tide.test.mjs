@@ -278,7 +278,11 @@ test("CLI human surface against a real ledger: identity first, 10-row default, -
   assert.equal(list.status, 0, list.stderr);
   const taskLines = list.stdout.split("\n").filter((l) => l.trim().startsWith("facet-components"));
   assert.equal(taskLines.length, 2);
-  assert.ok(taskLines[0].includes("(bl-facet-components)"), list.stdout);
+  // Order-independent: two tasks share the changeId; which renders first
+  // depends on the ledger's row order (creation timestamp / tie-break), which
+  // is not this test's subject. Both must be present.
+  assert.ok(taskLines.some((l) => l.includes("(bl-facet-components)")), list.stdout);
+  assert.ok(taskLines.some((l) => l.includes("(bl-dup)")), list.stdout);
   assert.match(list.stdout, /# facet-components  \(/);
 
   const listJson = runTide(["list", "--json"], dbFile);
