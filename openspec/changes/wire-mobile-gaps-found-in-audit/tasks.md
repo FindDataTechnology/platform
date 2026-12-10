@@ -14,7 +14,7 @@
 ## 3. spec 对齐
 
 - [x]3.1 本 change 的 `mobile-app` delta 改正正文 tab 顺序为「对话/待办/定时/资源/智语」并补徽标派生与缺席不显示假计数两个 scenario。
-- [ ] 3.2 archive 时同步把主 spec 的 Purpose「三 Tab（对话/定时/资源）」改为「五 Tab（对话/待办/定时/资源/智语）」。
+- [x] 3.2 archive 时同步把主 spec 的 Purpose「三 Tab（对话/定时/资源）」改为「五 Tab（对话/待办/定时/资源/智语）」。（2026-12-10 已改：openspec/specs/mobile-app/spec.md Purpose 对齐实际五 Tab 顺序。）
 
 ## 4. 验证链
 
