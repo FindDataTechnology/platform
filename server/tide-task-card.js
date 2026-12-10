@@ -32,6 +32,11 @@ export const TASK_CLASS_KEYS = Object.freeze({
 // recognisable instead of looking like two unrelated half-done tasks.
 export const REPOS_FIELD = "repos";
 export const PAIR_ID_FIELD = "pairId";
+// Provenance for a re-dispatch (tide-env-gated-round D2): an env-round card is a
+// CHILD of the task whose tail it exists to verify. Without the link the ledger
+// shows two unrelated tasks for one change and nobody can tell which tail the
+// second one was picking up.
+export const PARENT_TASK_ID_FIELD = "parentTaskId";
 
 function idList(value) {
   const src = Array.isArray(value) ? value : [];
@@ -198,6 +203,7 @@ export function buildTideTaskCard({
   taskClass = null,
   repos = null,
   pairId = null,
+  parentTaskId = null,
 }) {
   if (!taskId || typeof taskId !== "string") throw new Error("TIDE_CARD_TASK_ID_REQUIRED");
   if (!Array.isArray(acceptance) || acceptance.length === 0) {
@@ -228,6 +234,9 @@ export function buildTideTaskCard({
     ...(normalizedClass ? { [TASK_CLASS_FIELD]: normalizedClass } : {}),
     ...(normalizedRepos ? { [REPOS_FIELD]: normalizedRepos } : {}),
     ...(pairId ? { [PAIR_ID_FIELD]: String(pairId) } : {}),
+    ...(typeof parentTaskId === "string" && parentTaskId.trim()
+      ? { [PARENT_TASK_ID_FIELD]: parentTaskId.trim() }
+      : {}),
   };
   assertTideSource(tide);
   const task = {
@@ -260,6 +269,7 @@ export function readTideTaskCard(card) {
     [TASK_CLASS_FIELD]: normalizeTaskClass(tide[TASK_CLASS_FIELD] ?? null),
     [REPOS_FIELD]: normalizeRepos(tide[REPOS_FIELD] ?? null),
     [PAIR_ID_FIELD]: tide[PAIR_ID_FIELD] ?? null,
+    [PARENT_TASK_ID_FIELD]: tide[PARENT_TASK_ID_FIELD] ?? null,
     card,
   };
 }
@@ -310,6 +320,11 @@ export function buildTidePrompt(card) {
     : ["只允许改这些文件:", ...t[TASK_FIELDS.fileWhitelist].map((f) => `- ${f}`)];
   const lines = [
     `任务: ${t.id}`,
+    // An env-round card says whose tail it is picking up. Absent on the parent
+    // card, so the plain prompt stays byte-identical.
+    ...(t[PARENT_TASK_ID_FIELD]
+      ? [`尾巴重派: 这是 ${t[PARENT_TASK_ID_FIELD]} 的环境门尾巴（只补尾巴，已验的 codeable 不重跑）`]
+      : []),
     `波次: ${t[TASK_FIELDS.waveId]}${cluster ? ` / 簇: ${cluster}` : ""}`,
     `仓库: ${t[TASK_FIELDS.repo]}`,
     `基线: ${t[TASK_FIELDS.baseSha]}`,

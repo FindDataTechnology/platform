@@ -51,6 +51,10 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { classifyOpenTasks } from "./tide-task-classify.mjs";
 import { assertRepoDispatchable } from "./tide-repo-inflight.mjs";
+// The wave's env-gated tail list outlives the wave: exported at close time into
+// the ledger face so `tide env-round --tails` can answer "what is still owed?"
+// without reading a closed run's log (tide-env-gated-round 2.1).
+import { exportEnvGatedTails, envTailsStorePath } from "./tide-env-round.mjs";
 import { parseReposSpec, planCrossRepoChildren } from "../server/tide-task-card.js";
 import { evaluateCrossRepoPairing } from "../server/tide-gate.js";
 
@@ -125,7 +129,7 @@ const dbPath = arg("db", DEFAULT_DB);
 try { mkdirSync(path.dirname(dbPath), { recursive: true }); } catch {}
 
 const {
-  configureWaveLedgerDb, createWave, closeWave, deleteTask, offerTask, getTask,
+  configureWaveLedgerDb, createWave, closeWave, deleteTask, offerTask, getTask, listTaskLedger,
 } = await import("../lib/wave-ledger.js");
 const { buildTideTaskCard } = await import("../server/tide-task-card.js");
 const { registerTideCard, dispatchOffered } = await import("../server/tide-dispatch.js");
@@ -542,7 +546,29 @@ for (const r of rows) {
 // The wave ends with this run either way: a settled backlog is a closed lane,
 // and leaving it open would block the next dispatch on the same fleet (a
 // re-dispatch had to close a finished wave by hand 2026-12-10).
+//
+// Closing is also when the env-gated tail list is exported: an exit-4 wave is
+// exactly the case where the answer matters AFTER the process is gone.
+function exportTails() {
+  try {
+    const r = exportEnvGatedTails({
+      storePath: envTailsStorePath(dbPath),
+      tasks: listTaskLedger(wave.waveId),
+      tasksMdOf: (changeId) => {
+        if (!changeId) return "";
+        try { return readFileSync(path.join(repoRoot, openspecRoot, "changes", changeId, "tasks.md"), "utf8"); } catch { return ""; }
+      },
+    });
+    if (r.written > 0) {
+      console.log(`[tide-run-backlog] 环境门尾巴清单落台账: ${r.written} 个任务（${r.storePath}；wave 关闭后仍可查: tide env-round --tails）`);
+    }
+  } catch (e) {
+    // A ledger-face write must not turn a green run red; it must not be silent either.
+    console.error(`[tide-run-backlog] 尾巴清单落台账失败: ${e?.message ?? e}`);
+  }
+}
 const finish = (code, line) => {
+  exportTails();
   closeWave(wave.waveId);
   if (line) (code === 0 ? console.log : console.error)(line);
   process.exit(code);

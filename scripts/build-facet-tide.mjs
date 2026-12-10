@@ -20,6 +20,15 @@ const out = path.resolve(REPO, argOut);
 const CLOSURE = [
   "scripts/tide.mjs",
   "scripts/tide-run-backlog.mjs",
+  // The backlog driver imports these two, so leaving them out ships a package
+  // whose `tide dispatch` dies on import (`ERR_MODULE_NOT_FOUND`) — the closure
+  // check only proved the listed files exist, not that imports resolve.
+  "scripts/tide-task-classify.mjs",
+  "scripts/tide-repo-inflight.mjs",
+  // `tide env-round` (tide-env-gated-round): the tail re-dispatch verb. Its
+  // ledger face (`envGatedTails`) must ship with the package or a published
+  // install loses the only consumer of `env_gated_pending`.
+  "scripts/tide-env-round.mjs",
   "server/tide-dispatch.js",
   "server/tide-convergence.js",
   "server/tide-task-card.js",

@@ -159,7 +159,17 @@ async function main(argv) {
   if (cmd === "status") {
     const ids = waves();
     if (json) {
-      console.log(JSON.stringify({ db: dbPathOf(argv), waves: ids.map((id) => waveSummary(ledger, id)) }, null, 2));
+      // env_gated_pending tails survive wave closure (tide-env-gated-round 2.2):
+      // a wave that ended at exit 4 leaves "which tails are still owed" here, so
+      // `tide env-round` can pick them up without re-deriving from logs.
+      let envGatedTails = [];
+      try {
+        const { queryEnvGatedTails, envTailsStorePath } = await import("./tide-env-round.mjs");
+        envGatedTails = queryEnvGatedTails({ storePath: envTailsStorePath(dbPathOf(argv)) });
+      } catch {
+        // no store / old db: an empty list, never a fabricated tail
+      }
+      console.log(JSON.stringify({ db: dbPathOf(argv), waves: ids.map((id) => waveSummary(ledger, id)), envGatedTails }, null, 2));
       return 0;
     }
     if (ids.length === 0) {
