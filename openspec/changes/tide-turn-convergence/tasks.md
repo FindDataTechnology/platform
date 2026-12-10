@@ -34,7 +34,7 @@
 - [x] 5.2 续跑提示真的带上"已观测到的进度"：`classifyConvergence` 把观测（reason/files/commits）挂在 verdict 上，`server/tide-convergence.js:91-96`。此前 verdict 只有布尔 `observed`，`buildTideContinuePrompt`（`server/tide-task-card.js:390`）读 `verdict.deliverable` 恒为 `undefined`，于是**每一轮**都说"命中 0 个 / 分支未知"。
 - [x] 5.3 单测：`server/tide-convergence.test.js:386`（作用域匹配纯函数）、`:419`（真 git 工作区、`./` 与 `dir/` 都认、空树仍不算交付）、`:468`（续跑提示带真实数字；真空交付仍如实说 0）。
 - [x] 5.4 顺手清掉 `server/tide-dispatch.js:540-546` 的重复注释块（`e2a2f5012` 合并残留，前一段还写着旧结论 `turn_timeout`，与下面 `incomplete` 的代码相反）。
-- [ ] 5.5 **交给 `wire-tide-gate-verdict-into-settle` 那条线**（本 change 不动）：`server/tide-gate.js:95` 的 `file-whitelist` 检查也是 `whitelist.includes(f)`，同一个假阴性——`./` 会把**所有**改动判成"范围外"。现在因为 change-bound 卡把越界降级成 `unknown` 才没炸；非 change-bound + 目录作用域会直接 `fail`。修法：改用 `fileInWhitelist`。
+- [x] 5.5（2026-12-10 已修：`server/tide-gate.js` 改用 `fileInWhitelist`——`./` 目录作用域现在覆盖子树，`./` 卡通过、真越界仍 fail，两向都有实测）**交给 `wire-tide-gate-verdict-into-settle` 那条线**（本 change 不动）：`server/tide-gate.js:95` 的 `file-whitelist` 检查也是 `whitelist.includes(f)`，同一个假阴性——`./` 会把**所有**改动判成"范围外"。现在因为 change-bound 卡把越界降级成 `unknown` 才没炸；非 change-bound + 目录作用域会直接 `fail`。修法：改用 `fileInWhitelist`。
 
 ## 复核记录（2026-12-10）
 

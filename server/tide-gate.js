@@ -24,6 +24,7 @@
 // what is left). The envelope stays open: codeable may advance, the tail stays
 // unticked for the device round.
 import { TASK_FIELDS, TIDE_GATE_CHECKS } from "./tide-task-fields.js";
+import { fileInWhitelist } from "./tide-convergence.js";
 import { TASK_CLASS_KEYS, taskClassOf } from "./tide-task-card.js";
 
 const CHECK_IDS = TIDE_GATE_CHECKS;
@@ -101,7 +102,11 @@ export async function runTideGate({ task, evidence = {}, probes = {} } = {}) {
   } else if (whitelist.length === 0) {
     checks.push(check("file-whitelist", "unknown", "task carries no file whitelist"));
   } else {
-    const outside = changed.filter((f) => !whitelist.includes(f));
+    // Same matcher the convergence probe uses: a directory/`./` scope entry
+    // covers its subtree. Plain `includes` treated `./` as matching only the
+    // literal string './', so every real file read as outside the scope
+    // (tide-turn-convergence 5.5, the false negative this fixes).
+    const outside = changed.filter((f) => !fileInWhitelist(f, whitelist));
     if (outside.length === 0) {
       checks.push(check("file-whitelist", "pass", null, { changed }));
     } else if (changeBound) {
