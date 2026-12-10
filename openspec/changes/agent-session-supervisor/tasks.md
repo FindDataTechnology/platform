@@ -45,10 +45,10 @@
 - [ ] 6.2 `test/fixtures/acp-supervisor-agent.mjs`：一个最小 stdio ACP agent，支持 `initialize`（可配是否宣告 `loadSession` / `sessionCapabilities.resume`）、`session/new`、`session/prompt`、`session/cancel`、`session/resume|load`，并有以下模式：`normal`、`slow-stream`、`silent-then-answer`（nudge）、`die-on-cancel`（resume）、`no-resume`（restart）、`always-silent`（escalate）、`thought-only`。它把首个 prompt 写进会话文件，用于证明 resume 后「还记得」。
 - [ ] 6.3 `scripts/verify-session-supervisor.mjs`：用真 `AcpHarnessAdapter` + 真 `createSession` + `runTurnSupervised` 驱动 6.2 的 fixture（真进程、真 stdio、真 cancel、真 resume），逐模式打印 `{mode, tier, attempts, contextPreserved, stopReason}`；再跑一次真 `claude-code-acp` 的 `slow-stream`/`thought-only` 回合，断言 `tier === "direct"`（健康慢回合不被误杀）。证据贴回 change。
 - [ ] 6.4 `scripts/verify-session-supervisor.mjs --tide`：一个 trivial 任务经 `dispatchTask` + fixture `always-silent`，断言落到 `blocked`（不是 `done`、不是 `failed`），且 `task_events` 有 `task.recovery`。
-- [ ] 6.5 `scripts/acp-drive.mjs`：头部标注「旧策略，非恢复策略」；stall 分支只保留一次 restart-seeded（`--max-retries` 默认降为 1），并打印迁移到 `runTurnSupervised` 的入口。不要求把它的调用方全部迁完。
+- [x] 6.5 `scripts/acp-drive.mjs`：头部标注「旧策略，非恢复策略」；stall 分支只保留一次 restart-seeded（`--max-retries` 默认降为 1），并打印迁移到 `runTurnSupervised` 的入口。不要求把它的调用方全部迁完。（`scripts/acp-drive.mjs` 头部标注「旧策略，非恢复策略」+ 迁移入口 `runTurnSupervised`；`--max-retries` 默认降为 1（只保留一次 seeded restart））
 
 ## 7. 收尾
 
-- [ ] 7.1 文档：`packages/facet-kernel/README.md` 增「Session supervision」一节（四级、预算、dsh 下限）；`docs/registry-maintenance.md` 或对应运行手册记一条「nudge/resume/restart 计数怎么读、怎么调阈值」。
+- [x] 7.1 文档：`packages/facet-kernel/README.md` 增「Session supervision」一节（四级、预算、dsh 下限）；`docs/registry-maintenance.md` 或对应运行手册记一条「nudge/resume/restart 计数怎么读、怎么调阈值」。（`packages/facet-kernel/README.md` 增「Session supervision」一节：四级保/丢表、三时钟+预算+grace、能力驱动与 skipped 记录、内核无 I/O、stats() 读数与调参指引、TIDE_TURN_SUPERVISION=off）
 - [ ] 7.2 `npx --no-install openspec validate agent-session-supervisor --strict` 通过。
 - [ ] 7.3 归档前复核：`FACET_TURN_SUPERVISION=off` 与 `TIDE_TURN_SUPERVISION=off` 都回到旧行为（一条 direct 回合、无梯级）；`git status` 里没有把并行会话的在途文件带进来。
