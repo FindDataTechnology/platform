@@ -17,7 +17,7 @@
 import { parseFleetTemplate } from "./fleet-template.js";
 import { validatePackManifest, deriveCode } from "../lib/pack-manifest.js";
 import { toolFaceErrors, toolClosureErrors } from "../lib/publish-tool-gate.js";
-import { buildUserProviderEntries, getDefault } from "../llm-providers.js";
+import { buildUserProviderEntries, getDefault } from "../lib/llm-provider-doc.js";
 import { normalizeKnowledgeProfile } from "./knowledge-profile.js";
 import { redactDetail } from "../lib/error-redaction.js";
 

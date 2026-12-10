@@ -28,6 +28,11 @@ import { fileURLToPath } from "node:url";
 // service in the path. Imported from the vendored tree; the published
 // dependency is declared in package.json (3.4).
 import { createSession } from "../../packages/facet-kernel/src/session.js";
+// facet-init-pack-factory 5.4: both chains are db-free now (the provider-doc
+// subset moved to lib/llm-provider-doc.js), so they can be static — the bundle
+// carries them and `facet init --factory` works from the published package.
+import { validateBlueprint as validateBlueprintChain } from "../../server/blueprint-validate.js";
+import { openspecVerdict } from "../../server/tide-gate-probes.js";
 import { createHarnessRegistry } from "../../packages/facet-kernel/src/harness.js";
 import { createDshAdapterFactory, materializeDshProfile } from "../../packages/facet-kernel/src/dsh.js";
 // facet-kernel-session-runtime 2.2 / 5.1: ACP is a HOST-owned harness adapter.
@@ -7250,13 +7255,7 @@ async function stageInitDrafts({ repoRoot, rootRel = "openspec", changes, create
 async function openspecValidateDefault({ root, changeId }) {
   const { execFile } = await import("node:child_process");
   const { promisify } = await import("node:util");
-  let verdictOf = null;
-  try {
-    const probes = await import(new URL("../../server/tide-gate-probes.js", import.meta.url).href);
-    verdictOf = typeof probes.openspecVerdict === "function" ? probes.openspecVerdict : null;
-  } catch {
-    verdictOf = null;
-  }
+  const verdictOf = typeof openspecVerdict === "function" ? openspecVerdict : null;
   let stdout = "";
   try {
     const run = await promisify(execFile)("openspec", ["validate", String(changeId), "--strict", "--json", "--no-interactive"], {
@@ -7290,13 +7289,7 @@ async function openspecValidateDefault({ root, changeId }) {
  * bundle through llm-providers → db.
  */
 async function validateBlueprintDefault(blueprint) {
-  let validateBlueprint = null;
-  try {
-    const mod = await import(new URL("../../server/blueprint-validate.js", import.meta.url).href);
-    validateBlueprint = typeof mod.validateBlueprint === "function" ? mod.validateBlueprint : null;
-  } catch (e) {
-    return { ok: false, errors: [{ entry: "chain", error: `既有蓝图校验链不可用：${firstLine(e?.message)}` }] };
-  }
+  const validateBlueprint = typeof validateBlueprintChain === "function" ? validateBlueprintChain : null;
   if (!validateBlueprint) return { ok: false, errors: [{ entry: "chain", error: "既有蓝图校验链不可用：server/blueprint-validate.js 无 validateBlueprint" }] };
   const result = validateBlueprint(blueprint ?? {}, {});
   return { ok: Boolean(result?.ok), errors: Array.isArray(result?.errors) ? result.errors : [] };
