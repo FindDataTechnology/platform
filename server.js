@@ -153,7 +153,7 @@ import { auditorMcpFace } from "./lib/auditor-tool-face.js";
 import { formatWakeLine } from "./lib/wake-metrics.js";
 import * as lineTokenRenewal from "./server/line-token-renewal.js";
 import * as lineCredentialsLib from "./line-credentials.js";
-import { createCredentialDelivery, createMcpRosterVerifier, createStalePatchReloader, mcpPatchDeliveryDecision } from "./server/dsh-mcp-delivery.js";
+import { createCredentialDelivery, createMcpRosterVerifier, createStalePatchReloader, mcpPatchDeliveryDecision, sharedChildBusy } from "./server/dsh-mcp-delivery.js";
 import { buildLaneLookup } from "./server/llm-lane.js";
 import * as turnPricing from "./server/turn-pricing.js";
 import { createMonitoringRoutes } from "./server/routes/monitoring.js";
@@ -1666,22 +1666,20 @@ async function initDshAgent() {
     // sessionCollectors; worker slots run their own bridges and stay out on
     // purpose. maxDeferredMs ≥ the shared child's longest round budget
     // (10min default) — a legal round must never be force-interrupted (D2).
-    isStreaming: () =>
-      Boolean(ctx.isStreaming) ||
-      (ctx.taskTurnRegistry?.size ?? 0) > 0 ||
-      (ctx.sessionCollectors?.size ?? 0) > 0 ||
-      // Worker slots count too (ledger E28/E30, live 2026-11-09/10): they were
-      // left out on purpose because they own their bridges — but the CREDENTIAL
-      // restart rebuilds the shared child, and a worker turn that has claimed a
-      // slot or is mid-prompt dies with it. Measured: `spawned worker-1 for
-      // persona hotel-watch-scout` then `credential change: runtime child
-      // restarted` 6s later, and the row still said ok. A busy pool must defer
-      // the restart to the turn boundary exactly like the serial lanes do.
-      (ctx.workerPool?.poolStats?.()?.busy ?? 0) > 0,
+    // The predicate itself lives in server/dsh-mcp-delivery.js (`sharedChildBusy`)
+    // so the roster-repair restart below cannot drift from this one — a split
+    // here already cost 3 of 9 fleet rounds on 2026-10-24.
+    isStreaming: () => sharedChildBusy(ctx),
     restart: ({ mcpPatchPath }) => ctx.dshBridge.restart({ mcpPatchPath }),
     maxDeferredMs: 15 * 60 * 1000,
   });
-  ctx.drainDeferredCredentialRestart = () => credentialDelivery.drainIfIdle();
+  ctx.drainDeferredCredentialRestart = async () => {
+    await credentialDelivery.drainIfIdle();
+    // A roster repair deferred at install time (child busy) rides the same
+    // turn boundary — otherwise `deferred: true` would be a promise with no
+    // channel, the exact shape this change exists to end.
+    await ctx.dshVerifyMcpRoster?.drainIfIdle?.();
+  };
   // Pack installs (and any MCP mutation) must prove the child mounted the
   // servers the patch declares: live 2026-12-08 a pack install was green at the
   // DB/patch/preflight layers while the child's registry had none of the pack's
@@ -1689,7 +1687,9 @@ async function initDshAgent() {
   ctx.dshVerifyMcpRoster = createMcpRosterVerifier({
     toolRegistry: (params) => ctx.dshBridge.toolRegistry(params ?? {}),
     restart: ({ mcpPatchPath } = {}) => ctx.dshBridge.restart({ mcpPatchPath }),
-    isBusy: () => Boolean(ctx.isStreaming) || (ctx.workerPool?.poolStats?.()?.busy ?? 0) > 0,
+    // Same predicate as the credential restart: a collector-registered cron
+    // round is a turn too, and a roster rebuild kills it just as dead.
+    isBusy: () => sharedChildBusy(ctx),
     log: console,
   });
   // Every direct writeMcpPatch caller (cron park, worker slots, chat/session

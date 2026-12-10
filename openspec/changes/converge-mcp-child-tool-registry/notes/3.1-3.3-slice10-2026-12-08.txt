@@ -1,0 +1,139 @@
+# 3.1–3.3 slice 10 真机复验记录（2026-12-08，镜像 `sha-5a541e3`）
+
+原始机器读数：`3.1-3.3-slice10-rollout-2026-12-08.json`（脚本
+`scripts/verify-cellmcp-rollout.mjs`，paas 仓 `integrate/cellmcp-deploy`）。
+命令（容器内 stdin 跑脚本，`--probe` 开 initialize 探测）：
+
+```sh
+kubectl --context cheap -n fd-prod exec -i platform-84459fd997-rfng9 -c platform -- \
+  node --input-type=module - --probe < scripts/verify-cellmcp-rollout.mjs
+```
+
+## 环境
+
+- 集群/命名空间：`cheap` / `fd-prod`；pod：`platform-84459fd997-rfng9`（2/2）、
+  `platform-demo-7fc68ccf9d-7p47f`、`agent-runner-c-9cf5cbb5-sz8tg`、
+  `agent-runner-serving-6fc6859699-8p8bw`，镜像 `ccr.ccs.tencentyun.com/law-bench/platform:sha-5a541e3`。
+- 三 cell（platform 容器内 dsh child，loopback 不带 `x-forwarded-email`）：
+
+| cell | 用户 | port |
+|---|---|---|
+| `1da519d4c1c0bf89` | `aloadtree@gmail.com` | 43569 |
+| `2b043ce050ca134c` | `3106241601@qq.com` | 37771 |
+| `3fdc7b8e8ac03b68` | `platform-test@findmail.com` | 38123 |
+
+## 3.1 承诺工具对账（server::tool 粒度）
+
+期望 server `fd-commitment-registry`，六工具：`create_commitment` / `get_commitment` /
+`get_verdict` / `mark_stale_verdicts` / `record_verdict` / `register_criterion`。
+
+| cell | registry total/servers | commitment present | commitment missing（`fd-commitment-registry::…`） | connectState |
+|---|---|---|---|---|
+| `1da519d4…` | 227 / 22 | 无 | 六条全缺：`create_commitment`, `get_commitment`, `get_verdict`, `mark_stale_verdicts`, `record_verdict`, `register_criterion` | `{}`（patch 未声明该 server） |
+| `2b043ce0…` | 144 / 11 | 无 | 同上六条全缺 | `{}`（patch 未声明该 server） |
+| `3fdc7b8e…` | 107 / 10 | 无 | 同上六条全缺 | `fd-commitment-registry: connecting, attempt 24, closeConfirmed=false`；相邻读数为 `reconnecting, attempt 22, lastError="Error: MCP operation timed out"` |
+
+结论：**3.1 未达标，保持未勾**。目标 cell `3fdc7b8e…` 的 commitment server 未在 child
+registry 注册任何工具；connectState 显示客户端在反复重连，末次错误为 MCP 操作超时，
+不是 401 鉴权拒绝。
+
+### 缺工具根因三层定位（3fdc，三选一排除）
+
+对「registry 条目未登记 / runner allowlist 未放 / pack manifest 未声明」逐层取证据：
+
+1. **registry 条目未登记？否。** `app.db` `extension_configs` 命中：
+   `id=760954e3-944c-43ec-ab7a-b55ee8553212`，`name=fd-commitment-registry`，
+   `type=mcp`，`enabled=1`，`config_json={"url":"https://mcp.finddatatech.cloud/fd-commitment-registry/mcp","credentialRef":"registry"}`，`source=user`。
+2. **runner allowlist 未放？否。** `installed_packs` manifest 的 mcp 数组含
+   `registryName=fd-commitment-registry, allowTools=[register_criterion, create_commitment,
+   record_verdict, get_commitment, get_verdict, mark_stale_verdicts]`（六工具全列）；
+   `tool-filter.json` 三个面（pack 面 / 预设面 / `user-preset`）均列 commitment 工具；
+   `user_presets.mcp_servers` 含该 server。
+3. **pack manifest 未声明？否。** `installed_packs` `pack_id=sZCzVC4Jg6NOdg5JfdPFdQ`
+   「承诺市场 · 需求方」version 3，manifest.mcp 含该 server；`mcp.patch.yml` 写出条目
+   （url、`wgk-` header、`startupTimeoutMs=15000`、`reconnect.maxAttempts=200`）。
+
+三层声明 / 登记 / 放行均齐全；工具仍未进 child registry 的直接原因：client fiber 握手
+未完成（connectState `connecting attempt 24` / 相邻 `reconnecting attempt 22,
+lastError="Error: MCP operation timed out"`），child 会话内 `tools/list` 未完成注册。
+上游直连 initialize / `tools/list` 均 200（367ms）对照；该传输 hang 已转交 harness 新
+change `diagnose-mcp-streamable-http-ingress-hang`，本 lane 不跟。
+
+`1da519d4…` / `2b043ce0…` 另属一类：两 cell `extension_configs` 无 commitment 行
+（1da 46 行、2b 28 行，`commitment=[]`），承诺 pack / server 未带入该 cell，属安装面
+未部署，不是运行时拒收。
+
+### 名册声明 vs 在册（逐个点名）
+
+- `1da519d4…` 缺声明在册：`actions`, `bench-proposal`, `fd-erp-ledger-mcp`, `input-request`, `library`
+- `2b043ce0…` 缺声明在册：`actions`
+- `3fdc7b8e…` 缺声明在册：`actions`, `capability-catalog`, `fd-commitment-registry`,
+  `fd-erp-ledger-mcp`, `fd-find-data-business-mcp`, `fd-legal-search-mcp`
+
+## 3.2 需求方套装首试
+
+未执行：commitment server 未挂进 child registry（见 3.1），`get_commitment` /
+`get_verdict` 无工具入口；未对生产 chat 发起承诺草稿写入，`criteria/commitments/verdicts`
+4/2/2 未在本片复验。保持未勾。
+
+## 3.3 交叉自证与凭据层
+
+### preflight（3fdc，只读 `/data/cells/3fdc…/data/data/mcp-preflight.json`）
+
+```
+fd-commitment-registry: state=ok, checkedAt=2026-12-08T10:26:35.347Z,
+detail="initialize 200", credentialRef="registry", slot=""
+```
+
+### 401 拒层判定（网关 ingress，`--probe` 原始响应行）
+
+无凭据 initialize（三 cell 同形）：
+
+```
+status: 401
+www-authenticate: Bearer, Bearer realm="mcp",
+  resource_metadata="https://mcp.finddatatech.cloud/.well-known/oauth-protected-resource"
+body: {"error": "Authentication required"}
+```
+
+带 3fdc patch 内 `wgk-EG0m…`（47 字符，registry ref）initialize：
+
+```
+status: 200, mcp-session-id: present
+body: event: message data: {"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2024-11-05",
+  "capabilities":{"logging":{},"prompts":{"listChanged":true},...
+```
+
+同会话 `tools/list`：`status 200, 367ms`，返回 commitment 工具列表（上游健康）。
+
+**拒层结论**：
+
+1. **runner（paas 平台 / dsh child）不拒**：runner 只按 `resolveCredentials` 装配
+   `Authorization: Bearer <token>`（`credential-refs.js:495-498`），出站直 fetch 上游
+   （`mcp-preflight.js:68-73`）；本仓代码不发带 `resource_metadata` / `realm="mcp"` 的 401。
+2. **401 出自 MCP 网关 ingress**（`mcp.finddatatech.cloud`，外部 `mcp-gateway-registry`
+   auth-server）：证据是 RFC 9728/8414 的 `WWW-Authenticate: Bearer realm="mcp",
+   resource_metadata=…/.well-known/oauth-protected-resource`；无凭据/未知凭据在这一层被挡，
+   进不到上游工具调用。
+3. **上游 key 未拒**：当前 patch `wgk-` 令牌 initialize 200、`tools/list` 200（367ms），
+   网关与上游都放行。slice9 观测到的 401 是当时探针所持 Bearer 在网关侧无效/缺失，
+   不是上游 commitment 服务吊销 key。
+4. 当前 child 侧卡点不是鉴权：connectState `lastError="MCP operation timed out"`，
+   直接上游 initialize/tools/list 均快且 200；待查方向是 child wire 握手/SSE 建链
+   （`dsh-mcp-client` wire.run/connect），属客户端传输层，不属凭据层。
+
+### roster 交叉自证
+
+3fdc 缺 6 个声明 server（见上），按 `createMcpRosterVerifier` 口径 `missing` 非空 →
+`verified:false`。本片未触发 pack install，install 响应的 `mcpRoster.verified:true /
+missing:[]` 未在真机观测；chat “4 steps 无正文” 回合未复验。保持未勾。
+
+## scope 段（hardening 4.3 旁证）
+
+三 cell `tool-filter.json` 的 `scope` 均为 `null`；容器/child 环境 `MCP_SCOPE_MODE`
+未设（脚本读 `scopeModeEnv="(unset)"`），回落 off 基线。实现读 env 的路径在
+`dsh-profile.js:3501-3504`（`mcpScopeMode`），scope 段写入锚点 `dsh-profile.js:2263-2274`；
+spec 把 off/缺失/未知字面量定为逐字节基线场景，未要求默认开启。结论：无 scope 段是
+**部署 env 未带开关**，不是实现没读、也不是 spec 缺要求。真机观测 closed-world guard
+所需开关值：容器/child env 显式设 `MCP_SCOPE_MODE=cell`（`tenant` 为另一武装档位；
+缺省/未知回落 off）。开关名与默认值以本 change 实现锚点为准，部署授权待定清后另请。
