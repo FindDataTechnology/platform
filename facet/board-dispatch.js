@@ -47,6 +47,7 @@ import {
   closeSession,
 } from "../lib/wave-ledger.js";
 import { registerTideCard, dispatchOffered } from "../server/tide-dispatch.js";
+import { tideDbPath } from "./tide-overview-routes.js";
 import { buildTideTaskCard } from "../server/tide-task-card.js";
 import { localAcpSpawnSpec, availableLocalHarnesses } from "../server/acp-local-harnesses.js";
 import { buildTaskPanel } from "../server/workbench/index.js";
@@ -526,10 +527,10 @@ export function registerBoardRoutes(
   if (typeof resolveUser !== "function") throw new TypeError("registerBoardRoutes requires resolveUser(req)");
   if (!fleetDb) throw new TypeError("registerBoardRoutes requires the fleet database handle");
 
-  // The wave tables live in THIS fleet db file (same rule as the fleet routes:
-  // without it the ledger lazily opens <cwd>/data/fleets.db and every read is
-  // empty).
-  ledger.configureWaveLedgerDb(path.join(dataRoot, "fleets.db"));
+  // The wave/task ledger is the TIDE db — the same file the CLI and readers
+  // use. Pointing it at dataRoot/fleets.db made board-dispatched tasks
+  // invisible to every read face (split-brain, 2026-12-11).
+  ledger.configureWaveLedgerDb(tideDbPath());
   const router = Router();
 
   const isAdmin = (user) => adminGroups.some((g) => (user?.groups ?? []).includes(g));

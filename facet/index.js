@@ -47,7 +47,7 @@ import { registerMobileDispatchRoutes } from "./mobile-dispatch-routes.js";
 import { registerSolutionRoutes } from "./solution-routes.js";
 import { registerSessionRoutes } from "./session-routes.js";
 import { localIdentityPosture, localIdentity, registerBoardRoutes } from "./board-dispatch.js";
-import { registerTideOverviewRoutes } from "./tide-overview-routes.js";
+import { registerTideOverviewRoutes, tideDbPath } from "./tide-overview-routes.js";
 import { createBrowserBroker, registerBrowserRoutes } from "./browser-domain/broker.js";
 import { createContextStore, createEnvelopeCrypto, createSqliteContextBackend } from "./browser-domain/context-store.js";
 import { createSteelProvider } from "./browser-domain/providers/steel.js";
@@ -65,10 +65,13 @@ const PORT = Number(process.env.PORT || 8080);
 // production facet (no HOST) never hands out a passwordless owner.
 const HOST = (process.env.HOST ?? "").trim() || null;
 const DATA_ROOT = process.env.FACET_DATA_ROOT || process.env.DATA_ROOT || path.resolve("data");
-// The wave tables live in the fleet db file. Configure this BEFORE any route
-// module can lazily open the storeDir default, or the first reader creates
-// <cwd>/data/fleets.db and every later read hits the empty file.
-configureWaveLedgerDb(path.join(DATA_ROOT, "fleets.db"));
+// The wave/task ledger lives in the TIDE db (TIDE_DB or ~/.facet/tide.db) —
+// the SAME file `tide status`, the gate, and the board panel read. Board
+// dispatch writing DATA_ROOT/fleets.db instead made every board-dispatched
+// task invisible everywhere (split-brain, measured 2026-12-11), and on a k8s
+// facet $HOME lives inside the pod: a reboot wiped it. fleets.db keeps ONLY
+// fleet organization data.
+configureWaveLedgerDb(tideDbPath());
 const FLEET_DB_FILE = path.join(DATA_ROOT, "fleets.db");
 // The SPA shell. Default is MODULE-relative (…/web/dist beside this service),
 // not cwd-relative: `facet board` starts this process from whatever directory
