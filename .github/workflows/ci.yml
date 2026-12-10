@@ -688,7 +688,20 @@ jobs:
       # the e2e test seam (window.__chatStore) as its first step, so each shard
       # is independent of gates' build.
       - name: Install Playwright chromium
-        run: npx playwright install --with-deps chromium
+        # `--with-deps` shells out to apt-get for font/lib packages; the
+        # runner's Ubuntu mirror intermittently drops `fonts-tlwg-loma-otf` /
+        # `fonts-freefont-ttf` mid-run ("no installation candidate"/"unable to
+        # locate") and the whole shard dies before a single test — a pure
+        # infrastructure flake (measured: round 1ab3e18d shard 3, while
+        # shards 1/2/4 installed fine minutes apart). Retry twice; the browser
+        # download itself is hash-pinned, so a retry re-fetches only apt.
+        run: |
+          for attempt in 1 2 3; do
+            npx playwright install --with-deps chromium && exit 0
+            echo "playwright install attempt $attempt failed; apt mirror flake, retrying in 15s"
+            sleep 15
+          done
+          echo "playwright install failed after 3 attempts"; exit 1
 
       # The matrix tree from the bootstrap becomes the shared home HERE (the
       # unit matrix installs the same tree WITHOUT linking, so its dsh-dependent
