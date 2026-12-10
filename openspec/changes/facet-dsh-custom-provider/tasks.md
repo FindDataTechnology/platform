@@ -2,13 +2,13 @@
 
 ## 1. dsh 自定义 provider 路由
 
-- [ ] 1.1 `facet/cli/facet.js` `resolveProvider`：检测 `FACET_PROVIDER_BASE_URL` 非平台域名时，构造 openai-compatible/anthropic-compatible provider 配置（baseUrl/apiKey/model），MUST NOT 绑定 `deepseek-official`
-- [ ] 1.2 显式 `FACET_PROVIDER_TYPE=openai-compatible|anthropic-compatible` 支持；缺省按 baseUrl 路径/响应探测
+- [x] 1.1 `facet/cli/facet.js` `resolveProvider`：检测 `FACET_PROVIDER_BASE_URL` 非平台域名时，构造 openai-compatible/anthropic-compatible provider 配置（baseUrl/apiKey/model），MUST NOT 绑定 `deepseek-official`
+- [x] 1.2 显式 `FACET_PROVIDER_TYPE=openai-compatible|anthropic-compatible` 支持；缺省按 baseUrl 路径/响应探测
 - [ ] 1.3 dsh profile 注入自定义 provider 路由（dsh-profile.js / llm-providers.js 按实际模块）。
 
 ## 2. doctor 自检
 
-- [ ] 2.1 `facet doctor` 显示 dsh 解析后的 provider 类型与实际请求端点；配置 baseUrl 与路由端点不一致时红 + 给修正命令
+- [x] 2.1 `facet doctor` 显示 dsh 解析后的 provider 类型与实际请求端点；配置 baseUrl 与路由端点不一致时红 + 给修正命令
 
 ## 3. 验收（真 stub 回合）
 
