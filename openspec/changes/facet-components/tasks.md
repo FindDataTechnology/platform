@@ -86,6 +86,7 @@
 ## 11. Real Migrations (Hard Acceptance)
 
 - [ ] 11.1 **paas/web**: Migrate `ResourcesPage.tsx` (密钥/模型/技能列表) to `MasterDetail` + `DataTable` + `FormDialog` + `FilterBar`; delete old hand-written fetch/loading/error/table code — **verify**: Lines of code deleted > lines added; page functions identically; no regressions in E2E
+  - **引用（2026-12-11）**：paas/web 的 settings 子树真实迁移落点 = `facetize-settings-surface`（13 节 / 7 个 view 模块 / settings 内 states-kit 引用清零，f7787ea4）。11.1 的 ResourcesPage 本体仍未迁（keep 记录在下方 11.1 note）。
 - [ ] 11.2 **fd-mcp-registry/frontend**: Migrate **市场后台列表页** (pack 列表/详情) to `MasterDetail` + `DataTable` + `FormDialog` — **verify**: Code reduction metric; page works on Tailwind 3
 - [ ] 11.3 **fd-wanxing/wanxing-web**: Migrate **服务目录页** (服务列表/筛选/仪表盘) to `DataTable` + `FilterBar` + `DashboardGrid` + `KPIRow` — **verify**: Code reduction metric; dashboard widgets render real data
 - [ ] 11.4 Update all three services' `package.json` to depend on `@finddatatechnology/facet-components@^1.0.0`; import `styles.css`; define CSS variables in global CSS — **verify**: `npm install` succeeds; apps build; sentinel pages still green
