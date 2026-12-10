@@ -43,11 +43,23 @@ import {
   getTask,
   listTaskEvents,
   offerTask,
+  admitSession,
+  closeSession,
 } from "../lib/wave-ledger.js";
 import { registerTideCard, dispatchOffered } from "../server/tide-dispatch.js";
 import { buildTideTaskCard } from "../server/tide-task-card.js";
-import { localAcpSpawnSpec } from "../server/acp-local-harnesses.js";
+import { localAcpSpawnSpec, availableLocalHarnesses } from "../server/acp-local-harnesses.js";
 import { buildTaskPanel } from "../server/workbench/index.js";
+import {
+  loadHarnessConfig,
+  saveHarnessConfig,
+  harnessConfigPath,
+  resolveHarness,
+  resolvePreferredHarness,
+  resolveHarnessModel,
+  harnessLimitFor,
+  validateHarnessPrefs,
+} from "./cli/harness-config.mjs";
 
 const execFileAsync = promisify(execFile);
 
@@ -305,7 +317,7 @@ function chatInvocation({ prompt, work, harness, model, packId, agentId, bin }) 
 export function createAcpChatRunner({ cwd = null, harness = "acp", model = null, bin = null, exec = execFileAsync } = {}) {
   return {
     name: "facet-chat",
-    async runTask(task, { prompt, cwd: roundCwd = null } = {}) {
+    async runTask(_task, { prompt, cwd: roundCwd = null } = {}) {
       const work = roundCwd || cwd || process.cwd();
       const { command, args } = chatInvocation({ prompt, work, harness, model, bin });
       const r = await exec(command, args, {
@@ -323,10 +335,44 @@ export function createAcpChatRunner({ cwd = null, harness = "acp", model = null,
 }
 
 /**
+ * Which harness/model a board dispatch runs on, resolved the SAME way
+ * `scripts/tide-run-backlog.mjs` resolves it (user 2026-12-10: the board used
+ * to ignore the preference plane entirely — a dashboard dispatch always ran
+ * the literal "acp" alias with no model). Pure over injected inputs.
+ *
+ *   explicit harness (request) > layered config > priority > "acp" alias
+ *   explicit model > config.models.<resolved> > none (harness default)
+ *   caps: config.limits.perHarness.<resolved> + limits.total (Infinity if unset)
+ */
+export function resolveBoardLane({ explicitHarness = null, explicitModel = null, config = null, available = null } = {}) {
+  const cfg = config ?? {};
+  const h = resolveHarness({ explicit: explicitHarness, config: cfg });
+  let name = h.name;
+  let origin = h.origin;
+  if (h.origin === "builtin" && Array.isArray(cfg.priority) && cfg.priority.length) {
+    const avail = available ?? availableLocalHarnesses();
+    const preferred = resolvePreferredHarness({ priority: cfg.priority, available: avail });
+    if (preferred) {
+      name = preferred;
+      origin = "priority";
+    }
+  }
+  // The board has always spoken the "acp" alias when nothing was configured
+  // (any local ACP agent). Keep that fallback rather than the CLI's "dsh",
+  // which the board cannot drive.
+  if (origin === "builtin") {
+    name = "acp";
+    origin = "builtin";
+  }
+  const m = resolveHarnessModel({ name, explicit: explicitModel, config: cfg });
+  const caps = harnessLimitFor({ name, config: cfg });
+  return { harness: name, origin, model: m.model, caps, subagents: cfg.subagents ?? "prefer" };
+}
+
+/**
  * Last JSON object line carrying `stopReason` — the `--json` result. Pure.
  * Reverse scan because the CLI may print human lines before the result.
- */
-export function parseChatResult(stdout) {
+ */export function parseChatResult(stdout) {
   const lines = String(stdout ?? "").split("\n").reverse();
   for (const line of lines) {
     const t = line.trim();
@@ -470,6 +516,8 @@ export function registerBoardRoutes(
       getTask,
       listTaskEvents,
       offerTask,
+      admitSession,
+      closeSession,
     },
     git = null,
     exists = existsSync,
@@ -512,6 +560,45 @@ export function registerBoardRoutes(
       hint: "facet chat --harness acp 需要本机 ACP agent；未起任何会话，也没有记「已派发」。",
     });
 
+  // ── GET /harness-prefs · POST /harness-prefs ───────────────────────────────
+  // ACP preference plane (user 2026-12-10): the dashboard surface for the
+  // SAME ~/.facet/harness.json the CLI's `facet harness` subcommands write.
+  // One file, one shape — the board never invents a second store.
+  // Own path, NOT under /api/fleets: the fleet router's GET /:id would swallow
+  // /api/fleets/harness-prefs first (it is mounted earlier).
+  app.get("/api/harness-prefs", (req, res) => {
+    const owned = resolveUser(req);
+    if (!owned) {
+      res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" });
+      return;
+    }
+    const cfg = loadHarnessConfig();
+    res.json({
+      ok: true,
+      path: harnessConfigPath(),
+      default: cfg.default,
+      models: cfg.models,
+      priority: cfg.priority,
+      limits: cfg.limits,
+      subagents: cfg.subagents,
+      available: availableLocalHarnesses(),
+    });
+  });
+
+  app.post("/api/harness-prefs", (req, res) => {
+    const owned = resolveUser(req);
+    if (!owned) {
+      res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" });
+      return;
+    }
+    const v = validateHarnessPrefs(req.body ?? {}, { known: null });
+    if (!v.ok) return res.status(400).json({ error: v.error, code: "BOARD_PREFS_INVALID" });
+    const cfg = loadHarnessConfig();
+    const next = { ...cfg, ...v.value };
+    saveHarnessConfig(next);
+    res.json({ ok: true, ...v.value });
+  });
+
   // ── POST /:id/wave/dispatch ────────────────────────────────────────────────
   router.post("/:id/wave/dispatch", async (req, res) => {
     const owned = ownFleet(req, res);
@@ -528,6 +615,15 @@ export function registerBoardRoutes(
     // and no queued task behind (zero residue on refuse).
     const agent = probeAgent({ env: process.env });
     if (!agent.ok) return refuseMissingAgent(res, agent);
+
+    // The preference plane decides WHICH harness and model this wave runs on
+    // (request body → config priority → "acp" alias), and its per-harness /
+    // total ceilings bound this wave's concurrency.
+    const lane = resolveBoardLane({
+      explicitHarness: typeof req.body?.harness === "string" ? req.body.harness : null,
+      explicitModel: typeof req.body?.model === "string" ? req.body.model : null,
+      config: loadHarnessConfig(),
+    });
 
     const openWave = openWaveOf(fleet.id, { listWavesFn: ledger.listWaves, getWaveFn: ledger.getWaveLedger });
     let waveId = openWave?.waveId ?? null;
@@ -553,7 +649,7 @@ export function registerBoardRoutes(
         const card = cardBuilder({
           taskId,
           title: change,
-          prompt: boardPromptFor(change),
+          prompt: boardPromptFor(change, { subagents: lane.subagents }),
           waveId,
           changeId: change,
           repo: binding.repo,
@@ -591,16 +687,42 @@ export function registerBoardRoutes(
       });
     }
 
-    const runnerImpl = runner ?? createAcpChatRunner({ cwd: binding.cwd });
+    const runnerImpl = runner ?? createAcpChatRunner({ cwd: binding.cwd, harness: lane.harness, model: lane.model });
     const limit = Math.max(1, Math.min(v.limit, cards.length));
     const offeredRows = ledger.listTaskOffers(waveId).slice(0, limit);
+    // Budget admission per card: the same per-harness/total ceilings the CLI
+    // driver enforces (config limits). A refusal is reported per card — never
+    // silently sliced out (the CLI conductor's own rule).
+    const budgetRefusals = [];
+    const admitted = [];
+    for (const c of cards.slice(0, limit)) {
+      const sessionId = `board:${waveId}:task:${c.taskId}:${Date.now()}`;
+      const admit = ledger.admitSession({ sessionId, taskId: c.taskId, agent: lane.harness, perHarness: lane.caps.perHarness, total: lane.caps.total });
+      if (!admit.ok) {
+        budgetRefusals.push({ taskId: c.taskId, change: c.change, reason: admit.reason, live: admit.live, liveForHarness: admit.liveForHarness, harSessCap: lane.caps.perHarness, totalCap: lane.caps.total });
+        continue;
+      }
+      admitted.push({ ...c, sessionId });
+    }
+    if (admitted.length === 0) {
+      return res.status(429).json({
+        ok: false,
+        error: `并发上限已满（${lane.harness}≤${lane.caps.perHarness}，total≤${lane.caps.total}），本轮一张卡也没派`,
+        code: "BOARD_BUDGET_REFUSED",
+        waveId,
+        lane: { harness: lane.harness, origin: lane.origin, model: lane.model, caps: lane.caps },
+        budgetRefusals,
+        cards,
+        rejected,
+      });
+    }
     let out;
     try {
       out = await dispatch({
         waveId,
         agent: "board-worker",
         runner: runnerImpl,
-        limit,
+        limit: admitted.length,
         cwdForTask: () => binding.cwd,
         openspecRoot: path.join(binding.repo, "openspec"),
       });
@@ -612,6 +734,8 @@ export function registerBoardRoutes(
         cards,
         rejected,
       });
+    } finally {
+      for (const a of admitted) ledger.closeSession({ sessionId: a.sessionId });
     }
 
     // The caller sees the ledger's own verdict, per task: status + gate. Never
@@ -672,6 +796,13 @@ export function registerBoardRoutes(
     const work = binding.ok ? binding.cwd : null;
     const agentId = typeof req.body?.agent === "string" && req.body.agent.trim() ? req.body.agent.trim() : null;
 
+    // Same preference plane as the wave lane: request → config priority → "acp".
+    const lane = resolveBoardLane({
+      explicitHarness: typeof req.body?.harness === "string" ? req.body.harness : null,
+      explicitModel: typeof req.body?.model === "string" ? req.body.model : null,
+      config: loadHarnessConfig(),
+    });
+
     const turn = assignTurn
       ? await assignTurn({ fleet, member, prompt, agentId, work })
       : await assignRunner({
@@ -680,7 +811,8 @@ export function registerBoardRoutes(
           prompt,
           agentId,
           work,
-          model: typeof req.body?.model === "string" && req.body.model.trim() ? req.body.model.trim() : null,
+          harness: lane.harness,
+          model: lane.model,
         });
 
     const status = turn.ok ? 200 : /SPAWN_FAILED/.test(String(turn.code ?? "")) ? 503 : 502;
@@ -721,8 +853,8 @@ export function registerBoardRoutes(
 }
 
 /** The standing discipline every board-dispatched task carries. Pure. */
-export function boardPromptFor(change) {
-  return [
+export function boardPromptFor(change, { subagents = "prefer" } = {}) {
+  const lines = [
     `Implement OpenSpec change \`${change}\` in this working tree.`,
     `Read openspec/changes/${change}/{proposal,design,tasks,specs} first.`,
     ``,
@@ -732,5 +864,12 @@ export function boardPromptFor(change) {
     `- Write only files the change names; extract pure logic into testable fns with node --test.`,
     `- Tick the change's tasks.md checkboxes you actually finish.`,
     `- When done, report the files you changed and the test output.`,
-  ].join("\n");
+  ];
+  // Sub-agent preference (config `subagents`), same three levels as the CLI driver.
+  if (subagents === "max") {
+    lines.push(`- SUB-AGENTS (max): fan out aggressively — split the change into as many independent slices as possible and run one sub-agent per slice CONCURRENTLY (Task tool). Only dependent work is serial.`);
+  } else if (subagents !== "off") {
+    lines.push(`- SUB-AGENTS (prefer): if this change has independent files/modules/tests, use sub-agents (Task tool) to do them CONCURRENTLY in one wave instead of serially.`);
+  }
+  return lines.join("\n");
 }

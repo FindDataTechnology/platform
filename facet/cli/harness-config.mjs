@@ -130,3 +130,89 @@ export function knownHarnessNames(catalogIds) {
   ids.add(BUILTIN_HARNESS); // always valid
   return ids;
 }
+
+export const SUBAGENT_LEVELS = ["max", "prefer", "off"];
+
+/**
+ * Validate + normalise the ACP preference plane as written by ANY surface
+ * (CLI subcommands, the dashboard POST, a hand-edited file). Pure: `known` is
+ * the caller's name checker (default: accept any non-empty name). Returns
+ * `{ ok:true, value }` with ONLY the preference keys present in `patch`, or
+ * `{ ok:false, error }`. `packs`/`agents` are deliberately not editable here —
+ * they are per-pack selections the CLI's own subcommands own.
+ */
+export function validateHarnessPrefs(patch, { known = null } = {}) {
+  const doc = patch && typeof patch === "object" ? patch : {};
+  const check = typeof known === "function" ? known : (n) => Boolean(n);
+  const value = {};
+  const nameOk = (n, what) => {
+    const s = typeof n === "string" ? n.trim().toLowerCase() : "";
+    if (!s) return { error: `${what} 需要非空名字` };
+    if (!check(s)) return { error: `${what}「${s}」不是已知 harness` };
+    return { name: s };
+  };
+  const posInt = (v, what) => {
+    const n = Number(v);
+    if (!Number.isFinite(n) || n <= 0 || Math.floor(n) !== n) return { error: `${what} 需要正整数（收到 ${JSON.stringify(v)}）` };
+    return { n };
+  };
+
+  if (patch && typeof patch === "object" && "default" in doc) {
+    if (doc.default == null || doc.default === "") value.default = null;
+    else {
+      const r = nameOk(doc.default, "default");
+      if (r.error) return { ok: false, error: r.error };
+      value.default = r.name;
+    }
+  }
+  if ("priority" in doc) {
+    if (!Array.isArray(doc.priority)) return { ok: false, error: "priority 是数组（如 [\"doubao\",\"claude\"]）" };
+    const names = [];
+    for (const raw of doc.priority) {
+      const r = nameOk(raw, "priority");
+      if (r.error) return { ok: false, error: r.error };
+      names.push(r.name);
+    }
+    value.priority = [...new Set(names)];
+  }
+  if ("models" in doc) {
+    if (!doc.models || typeof doc.models !== "object" || Array.isArray(doc.models)) return { ok: false, error: "models 是 {harness: model} 对象" };
+    const models = {};
+    for (const [k, v] of Object.entries(doc.models)) {
+      const r = nameOk(k, "models");
+      if (r.error) return { ok: false, error: r.error };
+      const m = typeof v === "string" ? v.trim() : "";
+      if (!m) return { ok: false, error: `models.${k} 需要非空模型名` };
+      models[r.name] = m;
+    }
+    value.models = models;
+  }
+  if ("limits" in doc) {
+    const lim = doc.limits;
+    if (!lim || typeof lim !== "object" || Array.isArray(lim)) return { ok: false, error: "limits 是 {total?, perHarness?} 对象" };
+    const out = {};
+    if (lim.total != null) {
+      const r = posInt(lim.total, "limits.total");
+      if (r.error) return { ok: false, error: r.error };
+      out.total = r.n;
+    }
+    if (lim.perHarness != null) {
+      if (typeof lim.perHarness !== "object" || Array.isArray(lim.perHarness)) return { ok: false, error: "limits.perHarness 是 {harness: N} 对象" };
+      const per = {};
+      for (const [k, v] of Object.entries(lim.perHarness)) {
+        const r = nameOk(k, "limits.perHarness");
+        if (r.error) return { ok: false, error: r.error };
+        const n = posInt(v, `limits.perHarness.${k}`);
+        if (n.error) return { ok: false, error: n.error };
+        per[r.name] = n.n;
+      }
+      out.perHarness = per;
+    }
+    value.limits = out;
+  }
+  if ("subagents" in doc) {
+    if (!SUBAGENT_LEVELS.includes(doc.subagents)) return { ok: false, error: `subagents 只接受 ${SUBAGENT_LEVELS.join("|")}` };
+    value.subagents = doc.subagents;
+  }
+  return { ok: true, value };
+}

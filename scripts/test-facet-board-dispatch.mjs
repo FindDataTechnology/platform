@@ -70,6 +70,10 @@ function makeWorktree(change, tasksText) {
 
 async function startBoard(overrides = {}) {
   const dir = mkdtempSync(path.join(tmpdir(), "facet-board-dispatch-"));
+  // Hermetic preference plane: the routes read the SAME harness.json the CLI
+  // writes; without this pin the outcome would drift with the machine's config.
+  const prevPrefs = process.env.FACET_HARNESS_CONFIG;
+  process.env.FACET_HARNESS_CONFIG = path.join(dir, "harness.json");
   const dataRoot = path.join(dir, "data");
   const fleetDb = createFleetDatabase({ file: path.join(dataRoot, "fleets.db") });
   const repo = overrides.repo ?? REPO;
@@ -107,6 +111,8 @@ async function startBoard(overrides = {}) {
     repo,
     async close() {
       await new Promise((resolve) => server.close(resolve));
+      if (prevPrefs === undefined) delete process.env.FACET_HARNESS_CONFIG;
+      else process.env.FACET_HARNESS_CONFIG = prevPrefs;
       rmSync(dir, { recursive: true, force: true });
       if (overrides.repo) rmSync(overrides.repo, { recursive: true, force: true });
     },
@@ -412,4 +418,85 @@ test("resolveRepoBinding refuses rather than inventing a base sha", async () => 
 test("boardTaskId keeps the ledger's global primary key unique across waves", () => {
   assert.equal(boardTaskId("facet-x", { taken: false }), "board-facet-x");
   assert.equal(boardTaskId("facet-x", { taken: true, waveId: "wave-1" }), "board-facet-x@wave-1");
+});
+
+// ── Preference plane (user 2026-12-10): the board honours harness.json ──────
+
+test("4.1 resolveBoardLane: priority decides; explicit wins; model/caps follow", async () => {
+  const { resolveBoardLane } = await import("../facet/board-dispatch.js");
+  const config = {
+    default: null, packs: {}, agents: {},
+    models: { doubao: "deepseek-v4.1-flash", claude: "deepseek-flash" },
+    priority: ["doubao", "claude"],
+    limits: { total: 11, perHarness: { doubao: 7, claude: 5 } },
+    subagents: "max",
+  };
+  // priority first available
+  let lane = resolveBoardLane({ config, available: ["claude"] });
+  assert.equal(lane.harness, "claude");
+  assert.equal(lane.origin, "priority");
+  assert.equal(lane.model, "deepseek-flash");
+  assert.equal(lane.caps.perHarness, 5);
+  assert.equal(lane.caps.total, 11);
+  assert.equal(lane.subagents, "max");
+  // explicit beats priority
+  lane = resolveBoardLane({ explicitHarness: "claude", config, available: ["doubao", "claude"] });
+  assert.equal(lane.harness, "claude");
+  assert.equal(lane.origin, "explicit");
+  // explicit model beats config
+  lane = resolveBoardLane({ explicitHarness: "doubao", explicitModel: "m-x", config });
+  assert.equal(lane.model, "m-x");
+  // no config at all: the builtin still falls back to the "acp" alias the board always spoke
+  lane = resolveBoardLane({ config: { default: null, packs: {}, agents: {}, models: {}, priority: [], limits: {} } });
+  assert.equal(lane.harness, "acp");
+  assert.equal(lane.model, null);
+  assert.equal(lane.caps.perHarness, Infinity);
+});
+
+test("4.2 GET/POST /api/harness-prefs round-trips the same file the CLI writes", async () => {
+  const board = await startBoard();
+  try {
+    const unauthed = await board.call("GET", "/api/harness-prefs", undefined, { asUser: false });
+    assert.equal(unauthed.status, 401);
+
+    const initial = await board.call("GET", "/api/harness-prefs");
+    assert.equal(initial.status, 200);
+    assert.deepEqual(initial.body.priority, []);
+
+    const bad = await board.call("POST", "/api/harness-prefs", { subagents: "sometimes" });
+    assert.equal(bad.status, 400);
+    assert.match(bad.body.error, /max\|prefer\|off/);
+
+    const badLimit = await board.call("POST", "/api/harness-prefs", { limits: { total: -3 } });
+    assert.equal(badLimit.status, 400);
+
+    const ok = await board.call("POST", "/api/harness-prefs", {
+      priority: ["Doubao", "claude"],
+      models: { doubao: "deepseek-v4.1-flash" },
+      limits: { total: 11, perHarness: { doubao: 7, claude: 5 } },
+      subagents: "max",
+    });
+    assert.equal(ok.status, 200);
+
+    const after = await board.call("GET", "/api/harness-prefs");
+    assert.deepEqual(after.body.priority, ["doubao", "claude"], "names are normalised to lowercase");
+    assert.equal(after.body.models.doubao, "deepseek-v4.1-flash");
+    assert.equal(after.body.limits.total, 11);
+    assert.equal(after.body.subagents, "max");
+
+    // the CLI's own reader sees exactly what the board wrote
+    const { loadHarnessConfig } = await import("../facet/cli/harness-config.mjs");
+    const cfg = loadHarnessConfig();
+    assert.deepEqual(cfg.priority, ["doubao", "claude"]);
+    assert.equal(cfg.subagents, "max");
+  } finally {
+    await board.close();
+  }
+});
+
+test("4.3 boardPromptFor carries the sub-agent preference; boardPromptFor() default is prefer", async () => {
+  const { boardPromptFor } = await import("../facet/board-dispatch.js");
+  assert.match(boardPromptFor("x", { subagents: "max" }), /SUB-AGENTS \(max\)/);
+  assert.match(boardPromptFor("x"), /SUB-AGENTS \(prefer\)/);
+  assert.doesNotMatch(boardPromptFor("x", { subagents: "off" }), /SUB-AGENTS/);
 });

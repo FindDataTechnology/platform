@@ -28,6 +28,17 @@ import { StatusPill } from "@/components/ui/status-pill";
 import type { ConsoleViewModel } from "@/components/console/console-types";
 import { EXECUTE_HARNESS_IDS } from "./cliFacts";
 
+interface HarnessPrefs {
+  ok: boolean;
+  path: string;
+  default: string | null;
+  models: Record<string, string>;
+  priority: string[];
+  limits: { total?: number; perHarness?: Record<string, number> };
+  subagents: "max" | "prefer" | "off";
+  available: string[];
+}
+
 interface FleetSummary {
   id: string;
   name: string;
@@ -193,6 +204,13 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
   const [liveFrames, setLiveFrames] = useState<LiveRunFrame[]>([]);
   const liveSeq = useRef(0);
   const [liveStatus, setLiveStatus] = useState<"idle" | "connecting" | "live" | "unavailable">("idle");
+  // ACP preference plane (user 2026-12-10): the dashboard face of the SAME
+  // ~/.facet/harness.json `facet harness` writes. GET/POST /api/harness-prefs.
+  const [prefsOpen, setPrefsOpen] = useState(false);
+  const [prefs, setPrefs] = useState<HarnessPrefs | null>(null);
+  const [prefsErr, setPrefsErr] = useState<string | null>(null);
+  const [prefsSaved, setPrefsSaved] = useState(false);
+  const [prefsDraft, setPrefsDraft] = useState({ priority: "", models: "", limitsPer: "", total: "", subagents: "prefer" });
   // Board write faces (facet-local-board 4.1): wave dispatch form + result,
   // one-post assignment, and the task-level panel.
   const [waveOpen, setWaveOpen] = useState(false);
@@ -354,6 +372,73 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
     };
     return () => es.close();
   }, [selected, runLinked]);
+
+  const prefsToDraft = (p: HarnessPrefs) => ({
+    priority: (p.priority ?? []).join(", "),
+    models: Object.entries(p.models ?? {}).map(([h, m]) => `${h}: ${m}`).join("\n"),
+    limitsPer: Object.entries(p.limits?.perHarness ?? {}).map(([h, n]) => `${h}: ${n}`).join("\n"),
+    total: p.limits?.total != null ? String(p.limits.total) : "",
+    subagents: p.subagents ?? "prefer",
+  });
+
+  const loadPrefs = useCallback(async () => {
+    setPrefsErr(null);
+    try {
+      const r = await fetch("/api/harness-prefs");
+      const body = (await r.json().catch(() => null)) as (HarnessPrefs & { error?: string }) | null;
+      if (!r.ok || !body) {
+        setPrefsErr(body?.error ?? `HTTP ${r.status}`);
+        return;
+      }
+      setPrefs(body);
+      setPrefsDraft(prefsToDraft(body));
+    } catch {
+      setPrefsErr(t("facetFleets.board.prefsLoadFailed", { error: "network" }));
+    }
+  }, [t]);
+
+  // Parse the draft's "name: value" lines; a malformed line is refused in
+  // place, never silently dropped (a lost ceiling is a lost safety bound).
+  const savePrefs = async () => {
+    setPrefsErr(null);
+    setPrefsSaved(false);
+    const kv = (text: string, what: string) => {
+      const out: Record<string, string> = {};
+      for (const line of text.split(/\n+/).map((l) => l.trim()).filter(Boolean)) {
+        const i = line.indexOf(":");
+        if (i <= 0) throw new Error(`${what} 行格式应为「名称: 值」：${line}`);
+        out[line.slice(0, i).trim().toLowerCase()] = line.slice(i + 1).trim();
+      }
+      return out;
+    };
+    try {
+      const models = kv(prefsDraft.models, "models");
+      const per = kv(prefsDraft.limitsPer, "limits");
+      const body: Record<string, unknown> = {
+        priority: prefsDraft.priority.split(",").map((x) => x.trim()).filter(Boolean),
+        models,
+        limits: {
+          ...(prefsDraft.total.trim() ? { total: Number(prefsDraft.total.trim()) } : {}),
+          ...(Object.keys(per).length ? { perHarness: Object.fromEntries(Object.entries(per).map(([k, v]) => [k, Number(v)])) } : {}),
+        },
+        subagents: prefsDraft.subagents,
+      };
+      const r = await fetch("/api/harness-prefs", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const resp = (await r.json().catch(() => null)) as { error?: string } | null;
+      if (!r.ok) {
+        setPrefsErr(t("facetFleets.board.prefsFailed", { error: resp?.error ?? `HTTP ${r.status}` }));
+        return;
+      }
+      setPrefsSaved(true);
+      await loadPrefs();
+    } catch (e) {
+      setPrefsErr(t("facetFleets.board.prefsFailed", { error: String((e as Error)?.message ?? e) }));
+    }
+  };
 
   // ── Board writes (facet-local-board 4.1) ──────────────────────────────────
   // Both POSTs are long by nature (an ACP turn can run minutes). The button
@@ -881,9 +966,97 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                     {t("facetFleets.board.waveTitle")}
                   </Button>
                   <span className="text-[11px] text-muted-foreground">{t("facetFleets.board.waveHint")}</span>
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    onClick={() => {
+                      const next = !prefsOpen;
+                      setPrefsOpen(next);
+                      setPrefsSaved(false);
+                      if (next) void loadPrefs();
+                    }}
+                    data-testid="facet-fleet-prefs-toggle"
+                  >
+                    {t("facetFleets.board.prefsTitle")}
+                  </Button>
                 </div>
               ) : null}
             </Card>
+
+            {/* ACP 偏好 (user 2026-12-10): the dashboard face of harness.json.
+                Same file, same validation as `facet harness` — one store. */}
+            {prefsOpen ? (
+              <Card title={t("facetFleets.board.prefsTitle")} data-testid="facet-fleet-prefs">
+                <div className="space-y-2">
+                  <p className="text-[11px] text-muted-foreground">{t("facetFleets.board.prefsHint")}</p>
+                  {prefsErr ? <p className="text-xs text-destructive">{prefsErr}</p> : null}
+                  {prefsSaved ? <p className="text-xs text-emerald-600">{t("facetFleets.board.prefsSaved")}</p> : null}
+                  <label className="block text-[11px] font-medium text-muted-foreground">
+                    {t("facetFleets.board.prefsPriority")}
+                    <input
+                      className="mt-1 block w-full rounded border border-border bg-background px-2 py-1 font-mono text-xs"
+                      value={prefsDraft.priority}
+                      placeholder="doubao, claude"
+                      onChange={(e) => setPrefsDraft({ ...prefsDraft, priority: e.target.value })}
+                      data-testid="facet-fleet-prefs-priority"
+                    />
+                  </label>
+                  <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+                    <label className="block text-[11px] font-medium text-muted-foreground">
+                      {t("facetFleets.board.prefsModels")}
+                      <textarea
+                        className="mt-1 block w-full rounded border border-border bg-background px-2 py-1 font-mono text-xs"
+                        rows={3}
+                        value={prefsDraft.models}
+                        placeholder={"doubao: deepseek-v4.1-flash\nclaude: deepseek-flash"}
+                        onChange={(e) => setPrefsDraft({ ...prefsDraft, models: e.target.value })}
+                        data-testid="facet-fleet-prefs-models"
+                      />
+                    </label>
+                    <label className="block text-[11px] font-medium text-muted-foreground">
+                      {t("facetFleets.board.prefsLimits")}
+                      <div className="mt-1 flex items-center gap-2">
+                        <span className="font-mono text-xs">{t("facetFleets.board.prefsTotal")}</span>
+                        <input
+                          className="block w-20 rounded border border-border bg-background px-2 py-1 font-mono text-xs"
+                          value={prefsDraft.total}
+                          placeholder="11"
+                          onChange={(e) => setPrefsDraft({ ...prefsDraft, total: e.target.value })}
+                          data-testid="facet-fleet-prefs-total"
+                        />
+                      </div>
+                      <textarea
+                        className="mt-1 block w-full rounded border border-border bg-background px-2 py-1 font-mono text-xs"
+                        rows={2}
+                        value={prefsDraft.limitsPer}
+                        placeholder={"doubao: 7\nclaude: 5"}
+                        onChange={(e) => setPrefsDraft({ ...prefsDraft, limitsPer: e.target.value })}
+                        data-testid="facet-fleet-prefs-per"
+                      />
+                    </label>
+                  </div>
+                  <label className="block text-[11px] font-medium text-muted-foreground">
+                    {t("facetFleets.board.prefsSubagents")}
+                    <select
+                      className="mt-1 block w-40 rounded border border-border bg-background px-2 py-1 text-xs"
+                      value={prefsDraft.subagents}
+                      onChange={(e) => setPrefsDraft({ ...prefsDraft, subagents: e.target.value })}
+                      data-testid="facet-fleet-prefs-subagents"
+                    >
+                      <option value="max">max</option>
+                      <option value="prefer">prefer</option>
+                      <option value="off">off</option>
+                    </select>
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <Button size="xs" disabled={busy} onClick={() => void savePrefs()} data-testid="facet-fleet-prefs-save">
+                      {t("facetFleets.board.prefsSave")}
+                    </Button>
+                    {prefs ? <span className="font-mono text-[10px] text-muted-foreground">{prefs.path}</span> : null}
+                  </div>
+                </div>
+              </Card>
+            ) : null}
 
             {consoleView ? (
               <ConsoleBody

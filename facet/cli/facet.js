@@ -558,29 +558,43 @@ export const COMMANDS = [
   },
   {
     name: "harness",
-    summary: "分层选 harness（全局默认 / 按 pack / 按 agent）",
-    usage: "  facet harness set-default <name> | set --pack <id> [--agent <id>] <name> | unset [--pack <id> [--agent <id>]|--default] | list\n                          # 序：--harness > agent > pack > default > dsh",
+    summary: "分层选 harness + ACP 偏好（模型 / 优先级 / 并发 / 子智能体）",
+    usage: "  facet harness set-default <name> | set --pack <id> [--agent <id>] <name> | unset [...] | list [--json]\n  facet harness model <name> <model> | priority a,b,c | limits --total N --per k=v,... | subagents max|prefer|off\n                          # 序：--harness > agent > pack > default > priority > dsh",
     usageLines: [
       "  facet harness set-default <name>",
       "  facet harness set --pack <id> [--agent <id>] <name>",
       "  facet harness unset [--pack <id> [--agent <id>] | --default]",
-      "  facet harness list",
+      "  facet harness list [--json]",
+      "  facet harness model <name> <model>",
+      "  facet harness priority a,b,c",
+      "  facet harness limits [--total N] [--per name=N,...]",
+      "  facet harness subagents max|prefer|off",
     ],
     flags: [
       { flag: "--pack <id>", desc: "pack 级选择" },
       { flag: "--agent <id>", desc: "agent 级选择（需同时 --pack）" },
       { flag: "--default", desc: "unset 时清全局默认" },
+      { flag: "--total <n>", desc: "limits：全部 harness 合计并发上限" },
+      { flag: "--per <k=v,...>", desc: "limits：每 harness 并发上限（如 doubao=7,claude=5）" },
     ],
     subcommands: [
       { name: "set-default", desc: "设全局默认 harness" },
       { name: "set", desc: "设 pack 级或 agent 级" },
       { name: "unset", desc: "清除某层" },
-      { name: "list", desc: "看三层有效值 + 来源" },
+      { name: "list", desc: "看全部配置与有效值（--json 供脚本/看板）" },
+      { name: "model", desc: "每 harness 的模型（如 doubao deepseek-v4.1-flash）" },
+      { name: "priority", desc: "无显式选择时的优先顺序，取首个本机可用的" },
+      { name: "limits", desc: "并发上限：总数 + 每 harness" },
+      { name: "subagents", desc: "派发任务里的子智能体偏好：max|prefer|off" },
     ],
     exitCodes: {"0":"成功","1":"失败（未知 harness 名 / 缺参数）","2":"用法错误（未知参数）"},
     examples: [
       "facet harness set-default doubao",
       "facet harness set --pack my-pack --agent reviewer qwen",
+      "facet harness priority doubao,claude",
+      "facet harness model claude deepseek-flash",
+      "facet harness limits --total 11 --per doubao=7,claude=5",
+      "facet harness subagents max",
       "facet harness list",
     ],
     details: [
@@ -6555,6 +6569,22 @@ async function harnessRun(opts) {
 
   if (sub === "list") {
     const eff = resolveHarness({ config: cfg });
+    if (opts.json) {
+      const doc = {
+        ok: true,
+        path: harnessConfigPath(),
+        default: cfg.default,
+        packs: cfg.packs ?? {},
+        agents: cfg.agents ?? {},
+        models: cfg.models ?? {},
+        priority: cfg.priority ?? [],
+        limits: cfg.limits ?? {},
+        subagents: cfg.subagents,
+        effective: { name: eff.name, origin: eff.origin },
+      };
+      console.log(JSON.stringify(doc, null, 2));
+      return doc;
+    }
     console.log(tmsgT("harness 配置（{0}）", [harnessConfigPath()]));
     console.log(tmsgT("  default   {0}", [cfg.default ?? tmsg("（未设，回落内建 dsh）")]));
     for (const [p, v] of Object.entries(cfg.packs ?? {})) console.log(`  pack ${p}   ${v}`);
