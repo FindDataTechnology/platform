@@ -25,7 +25,8 @@
 - [x] 4.1 `adapter.mjs` 导出 `FlotillaAcpxAdapter` 仅暴露：`createSession(spec)`, `sendPrompt(sessionId, prompt, opts)`, `cancel(sessionId)`, `setMode(sessionId, mode)`, `setConfig(sessionId, key, value)`, `probe(sessionId)`, `subscribeEvents(sessionId, handler)`，类型定义完整
 - [x] 4.2 配置 acpx 权限策略：`--approve-all`（对应 `AGENT_RUNNER_ACP_PERMISSION=allow`），usage 取 `session/prompt` 响应 `usage.totalTokens`，单测验证
 - [ ] 4.3 运行 acpx conformance suite（`pnpm --filter acpx run conformance:run`）全绿，记录版本与产物
-- [ ] 4.4 对接本项目 contracts suite（`scripts/lib/dsh-contracts/contracts.mjs`）跑通，确认 ACP 线协议无回归
+- [x] 4.4 对接本项目 contracts suite（`scripts/lib/dsh-contracts/contracts.mjs`）跑通，确认 ACP 线协议无回归
+  - 2026-12-10 主控实跑：`node scripts/dsh-contracts.mjs` → **22/22 PASS**（含新增 ㉒ flotilla session layer）。首跑曾 FAIL：worker 自己的断言把 v2→v3 接管写成期待 `active`，而状态机定义接管为 `resumed`；修断言（不是修实现）后全绿。
 
 ## 5. Doubao profile 注册与真机枪
 

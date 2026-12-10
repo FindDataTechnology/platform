@@ -1970,10 +1970,14 @@ async function contractFlotillaSessionLayer() {
     if (stale.ok || stale.code !== "stale_owner") throw new Error(`a stale write was not refused (${JSON.stringify(stale)})`);
     if ((await store.getSession(keyA)).acpSessionId !== "acp-a2") throw new Error("the stale write landed");
 
-    // (3) lease states + takeover resume plan.
+    // (3) lease states + takeover resume plan. Binding ABOVE the record's
+    // version (v2 → v3) is, by definition, taking the slot over — the lease
+    // state machine names that `resumed`, not `active` (a fresh bind with no
+    // prior record would be active). The assertion pins the state machine,
+    // not one word of it.
     const lease = flotilla.createLeaseBinding(store, { now: () => 1_000, host: "host-a" });
     const bound = await lease.bindSessionToLease(keyA, { leaseId: "lease-3", leaseVersion: 3, record: { acpSessionId: "acp-kept" } });
-    if (!bound.ok || bound.record.status !== "active") throw new Error("bind did not produce an active session");
+    if (!bound.ok || bound.record.status !== "resumed" || bound.resumed !== true) throw new Error(`binding above v2 must be a takeover (resumed), got ${JSON.stringify(bound?.record?.status)}`);
     const interrupted = await lease.onLeaseExpired(keyA, { leaseId: "lease-3" });
     if (interrupted.record.status !== "interrupted") throw new Error("lease expiry did not interrupt the session");
     if (interrupted.record.acpSessionId !== "acp-kept") throw new Error("interruption dropped the ACP session id");
