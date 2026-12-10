@@ -182,7 +182,11 @@ export class AcpHarnessAdapter {
     // streaming deltas — and none of dsh's platform depth (no persona parking,
     // no co-hosting). Callers degrade open on absence, so `false` here is the
     // explicit "not supported" that structured refusals name.
-    return { liveModel: true, cancel: true, stream: true, perSessionPreset: false, cohost: false, asks: false };
+    // 3.4: `reset` is true because releaseSession exists. `resume` is true
+    // because this adapter CAN resume (session/resume|load) — but only when the
+    // agent DECLARES it; the runtime degrades to session/new otherwise and
+    // reports resumed:"new" honestly (3.3).
+    return { liveModel: true, cancel: true, stream: true, perSessionPreset: false, cohost: false, asks: false, resume: true, reset: true };
   }
 
   get ready() {
@@ -500,7 +504,7 @@ export class AcpHarnessAdapter {
         // mcpServers?), so the resumed session gets the CURRENT generation's
         // MCP rows, not the stale ones from the previous process.
         await this.#request("session/resume", { sessionId: persistedId, cwd, mcpServers });
-        const rec = { acpSessionId: persistedId, model: null, mcpServersSnapshot: mcpServers, cwd };
+        const rec = { acpSessionId: persistedId, model: null, mcpServersSnapshot: mcpServers, cwd, resumed: "resume" };
         this.#sessions.set(sessionId, rec);
         return rec;
       } catch (err) {
@@ -533,7 +537,7 @@ export class AcpHarnessAdapter {
     // Persist only the agent-issued UUID; never round-trip a synthetic id back
     // through resume. Foreign-cwd sessions are per-task and not persisted.
     if (res?.sessionId && ownedCwd) this.#persistSession(sessionId, res.sessionId);
-    const rec = { acpSessionId, model: null, mcpServersSnapshot: mcpServers, cwd };
+    const rec = { acpSessionId, model: null, mcpServersSnapshot: mcpServers, cwd, resumed: "new" };
     this.#sessions.set(sessionId, rec);
     return rec;
   }
@@ -554,7 +558,7 @@ export class AcpHarnessAdapter {
     return rec;
   }
 
-  async turn(sessionId, text, { onDelta, onEvent, cwd = null } = {}) {
+  async turn(sessionId, text, { onDelta, onEvent, onPulse, cwd = null } = {}) {
     if (!this.ready) throw new Error("ACP agent is not running");
     // Counted from the top: the contract says an in-flight turn (session
     // setup included) is visible on activeTurns the moment turn() is called —
@@ -587,6 +591,14 @@ export class AcpHarnessAdapter {
       // the matching tool_call update.
       const toolNames = new Map();
       this.#turnCollectors.set(rec.acpSessionId, (update) => {
+        // Pulse channel (agent-session-supervisor 3.1): thought / tool / plan /
+        // usage updates are PROGRESS EVIDENCE for the supervisor's stall clock.
+        // Thought text must NOT enter text_acc — it is not the answer.
+        if (update?.sessionUpdate === "agent_thought_chunk" || update?.sessionUpdate === "tool_call"
+          || update?.sessionUpdate === "tool_call_update" || update?.sessionUpdate === "plan"
+          || update?.sessionUpdate === "usage_update") {
+          try { onPulse?.(update.sessionUpdate === "agent_thought_chunk" ? "thought" : update.sessionUpdate === "plan" ? "plan" : update.sessionUpdate === "usage_update" ? "usage" : "tool"); } catch { /* observation never load-bearing */ }
+        }
         if (update?.sessionUpdate === "agent_message_chunk") {
           const piece = typeof update?.content?.text === "string" ? update.content.text : "";
           if (piece) {
@@ -637,7 +649,7 @@ export class AcpHarnessAdapter {
       // Cancellation maps to the dsh budget family: the manager's budget path
       // settles the structured error; the adapter only reports what happened.
       if (stopReason === "cancelled") {
-        return { text: text_acc, stopReason, usage: billingUsage, contextWindow, cost, model: modelFromDeclaration, cancelled: true };
+        return { text: text_acc, stopReason, usage: billingUsage, contextWindow, cost, model: modelFromDeclaration, cancelled: true, resumed: rec.resumed ?? "new" };
       }
       // Empty-turn recognition (same discipline as the dsh path): a turn that
       // produced no assistant text is the silent shape of failure — settle with
@@ -654,7 +666,7 @@ export class AcpHarnessAdapter {
       // stopReason is the turn's own account of how it ended (`end_turn` is
       // NOT a claim that work was delivered — see tide-turn-convergence 1.1):
       // the convergence check needs it verbatim, so it rides the result.
-      const result = { text: text_acc, stopReason, usage: billingUsage, contextWindow, cost, model: modelFromDeclaration };
+      const result = { text: text_acc, stopReason, usage: billingUsage, contextWindow, cost, model: modelFromDeclaration, resumed: rec.resumed ?? "new" };
       if (this.#permissionPolicy && !this.#permissionRequestSeen) {
         result.toolPolicy = { enforced: false, reason: "no permission request received from agent" };
       } else if (this.#permissionPolicy) {
@@ -703,6 +715,19 @@ export class AcpHarnessAdapter {
   // the platform bridge's method names where they map (model/set,
   // session/cancel). Anything else is explicitly unsupported — never a
   // silent no-op (the contract suite asserts this).
+  /**
+   * 3.2: cancel the in-flight turn on a context. Sends the `session/cancel`
+   * NOTIFICATION (per the ACP prompt-turn contract the agent then settles the
+   * original prompt as `cancelled`); an unknown session is a named refusal,
+   * never a silent success.
+   */
+  async cancelTurn(sessionId) {
+    const rec = sessionId ? this.#sessions.get(sessionId) : null;
+    if (!rec) return { ok: false, reason: "session_not_found", sessionId };
+    this.#notify("session/cancel", { sessionId: rec.acpSessionId });
+    return { ok: true, sent: "session/cancel", sessionId };
+  }
+
   async request(method, params) {
     if (method === "model/set") {
       const sessionId = params?.sessionId;

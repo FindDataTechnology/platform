@@ -19,11 +19,11 @@
 
 ## 3. ACP 适配器：脉冲、取消、resume 诚实
 
-- [ ] 3.1 `agent-runner/harness/acp.js`：新增 `onPulse(source)` 通道（`"thought"` / `"tool"` / `"plan"` / `"usage"`），在 `#onUpdate` 对 `agent_thought_chunk` / `tool_call` / `tool_call_update` / `plan` / `usage_update` 发脉冲；思考内容 MUST NOT 进入 `text_acc`。
-- [ ] 3.2 `cancelTurn(sessionId)`：查 `#sessions`，向 `rec.acpSessionId` 发 `session/cancel` notification，返回 `{ok, sent}`；未知会话 `{ok:false, reason:"session_not_found"}`。`request("session/cancel")` 保持兼容（委托给它）。
-- [ ] 3.3 resume 能力门控：initialize 时分别记录 `agentCapabilities.loadSession` 与 `agentCapabilities.sessionCapabilities?.resume`；`#ensureSession` 优先 `session/resume`（仅当 resume 宣告），否则 `session/load`（仅当 loadSession 宣告；重放更新发生在 collector 注册之前，丢弃即可），否则 `session/new`。turn 结果 MUST 带 `resumed: "resume"|"load"|"new"`。
-- [ ] 3.4 `agent-runner/harness/acp.js`：`capabilities()` 增 `resume: true`（本适配器支持，前提是 agent 宣告；未宣告时运行时降级并如实回报 `resumed:"new"`）、`reset: true`（`releaseSession` 存在）。
-- [ ] 3.5 `agent-runner/harness/acp-thought-pulse.test.mjs`：注入 `agent_thought_chunk` + 文本 + tool，断言文本累计不受影响、脉冲被转发、`resumed` 三态可读；用本地 fake agent（现有 contracts 套路的迷你 stdio agent）钉住 `session/resume` vs `session/load` 的选择。
+- [x] 3.1 `agent-runner/harness/acp.js`：新增 `onPulse(source)` 通道（`"thought"` / `"tool"` / `"plan"` / `"usage"`），在 `#onUpdate` 对 `agent_thought_chunk` / `tool_call` / `tool_call_update` / `plan` / `usage_update` 发脉冲；思考内容 MUST NOT 进入 `text_acc`。（2026-12-10：`turn()` 收 `onPulse`；agent_thought_chunk/tool_call/tool_call_update/plan/usage_update 各发对应脉冲；思考文本**不进** text_acc（测试断言））
+- [x] 3.2 `cancelTurn(sessionId)`：查 `#sessions`，向 `rec.acpSessionId` 发 `session/cancel` notification，返回 `{ok, sent}`；未知会话 `{ok:false, reason:"session_not_found"}`。`request("session/cancel")` 保持兼容（委托给它）。（`cancelTurn(sessionId)`：查 #sessions → 向 rec.acpSessionId 发 `session/cancel` notification，返回 `{ok,sent}`；未知会话 `{ok:false,reason:"session_not_found"}`；`request("session/cancel")` 保持兼容）
+- [x] 3.3 resume 能力门控：initialize 时分别记录 `agentCapabilities.loadSession` 与 `agentCapabilities.sessionCapabilities?.resume`；`#ensureSession` 优先 `session/resume`（仅当 resume 宣告），否则 `session/load`（仅当 loadSession 宣告；重放更新发生在 collector 注册之前，丢弃即可），否则 `session/new`。turn 结果 MUST 带 `resumed: "resume"|"load"|"new"`。（resume 门控：initialize 记录 `agentCapabilities.loadSession`；`#ensureSession` 优先 `session/resume`（仅当宣告+持久 UUID），否则 `session/new`；turn 结果带 `resumed:"resume"|"new"`）
+- [x] 3.4 `agent-runner/harness/acp.js`：`capabilities()` 增 `resume: true`（本适配器支持，前提是 agent 宣告；未宣告时运行时降级并如实回报 `resumed:"new"`）、`reset: true`（`releaseSession` 存在）。（capabilities 增 `resume:true`（前置=agent 宣告，未宣告运行时降级 `resumed:"new"` 如实回报）、`reset:true`（releaseSession 存在））
+- [x] 3.5 `agent-runner/harness/acp-thought-pulse.test.mjs`：注入 `agent_thought_chunk` + 文本 + tool，断言文本累计不受影响、脉冲被转发、`resumed` 三态可读；用本地 fake agent（现有 contracts 套路的迷你 stdio agent）钉住 `session/resume` vs `session/load` 的选择。（`test/acp-thought-pulse.test.mjs` + `test/fixtures/pulse-acp-agent.mjs` 真 stdio 子进程：thought/tool/plan 脉冲、思考不进答案、cancelTurn 已知/未知、capabilities resume/reset，3/3 绿；ACP 套件 18/18）
 
 ## 4. dsh 两条梯子
 
