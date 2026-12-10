@@ -92,6 +92,9 @@ test("a *.test.* file outside the lane and outside another lane's directory is a
     ["e2e/", "Playwright fast lane (ci.yml gates job)"],
     ["web/", "no unit lane yet; web has typecheck only"],
     ["packages/", "shared package, exercised through app/ and miniapp/ lanes"],
+    // Archived change dirs carry their own test fixtures; they are history, not
+    // live units — running them per-commit would gate on archived intent.
+    ["openspec/", "openspec (change docs + archived fixtures, never unit-run)"],
   ];
   const inSuite = new Set(unitFiles(REPO));
   const strays = [];

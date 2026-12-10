@@ -74,6 +74,11 @@ async function startBoard(overrides = {}) {
   // writes; without this pin the outcome would drift with the machine's config.
   const prevPrefs = process.env.FACET_HARNESS_CONFIG;
   process.env.FACET_HARNESS_CONFIG = path.join(dir, "harness.json");
+  // Hermetic wave ledger: registerBoardRoutes points the ledger at tideDbPath(),
+  // which reads TIDE_DB — without this pin every run leaves real waves/tasks in
+  // ~/.facet/tide.db and the next run's "no wave minted" assertions read them.
+  const prevTideDb = process.env.TIDE_DB;
+  process.env.TIDE_DB = path.join(dir, "tide.db");
   const dataRoot = path.join(dir, "data");
   const fleetDb = createFleetDatabase({ file: path.join(dataRoot, "fleets.db") });
   const repo = overrides.repo ?? REPO;
@@ -113,6 +118,8 @@ async function startBoard(overrides = {}) {
       await new Promise((resolve) => server.close(resolve));
       if (prevPrefs === undefined) delete process.env.FACET_HARNESS_CONFIG;
       else process.env.FACET_HARNESS_CONFIG = prevPrefs;
+      if (prevTideDb === undefined) delete process.env.TIDE_DB;
+      else process.env.TIDE_DB = prevTideDb;
       rmSync(dir, { recursive: true, force: true });
       if (overrides.repo) rmSync(overrides.repo, { recursive: true, force: true });
     },

@@ -92,7 +92,18 @@ function render() {
     writeFileSync(entry, ENTRY, "utf8");
     execFileSync(
       esbuildBin,
-      [entry, "--bundle", "--platform=node", "--format=cjs", "--loader:.json=json", `--outfile=${bundle}`, "--log-level=error"],
+      [
+        entry,
+        "--bundle",
+        "--platform=node",
+        "--format=cjs",
+        "--loader:.json=json",
+        `--outfile=${bundle}`,
+        "--log-level=error",
+        // web's vite build aliases the kit to source (pre-publish); raw esbuild
+        // must be told too or any settings import fails to resolve in CI.
+        `--alias:@finddatatechnology/facet-components=${path.join(root, "packages/facet-components/src/index.ts")}`,
+      ],
       { cwd: webDir, stdio: "inherit" },
     );
     const stdout = execFileSync(process.execPath, [bundle], { encoding: "utf8", maxBuffer: 64 << 20 });

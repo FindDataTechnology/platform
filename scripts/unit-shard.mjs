@@ -93,6 +93,10 @@ export const UNIT_DIRS = [
   // walks only the top level of a lane dir, so the bare `{ dir: "facet" }` entry
   // above does NOT reach them (caught by the coverage gate on 2026-12-10).
   { dir: "facet/browser-domain", test: (f) => f.endsWith(".test.mjs") },
+  // `facet/web/src/lib/` (facet-settings-surface D): the browser-local BYOK
+  // provider's pure validation/merge logic, tested beside its module. Without
+  // this entry the file ran nowhere — the coverage gate caught it same-night.
+  { dir: "facet/web/src/lib", test: (f) => f.endsWith(".test.mjs") },
 ];
 
 export function unitFiles(repo = REPO) {

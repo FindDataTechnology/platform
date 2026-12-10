@@ -29,7 +29,7 @@ console.log(JSON.stringify({ before, after, timers, routes: Object.keys(mod.SUBS
   assert.equal(run.status, 0, run.stderr);
   const out = JSON.parse(run.stdout.trim().split("\n").pop());
   assert.deepEqual(out.timers, [], "import started a timer");
-  assert.equal(out.routes, 5);
+  assert.equal(out.routes, 6);
   assert.ok(out.summary.routes.work === true, "work route is listed by the public summary");
   assert.equal(fs.existsSync(path.join(home, ".facet")), false, "import created state under the user root");
 });

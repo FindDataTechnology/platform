@@ -100,8 +100,9 @@ function render() {
         "--format=cjs",
         `--outfile=${bundle}`,
         "--log-level=error",
-        // facet's vite build aliases this; esbuild needs it spelled out.
+        // facet's vite build aliases these; raw esbuild needs both spelled out.
         `--alias:@platform/core=${path.join(root, "packages/core/src/index.ts")}`,
+        `--alias:@finddatatechnology/facet-components=${path.join(root, "packages/facet-components/src/index.ts")}`,
       ],
       // facet/web has no node_modules in CI; its JSX compiles to
       // "react/jsx-runtime" and resolves from the importer's tree, so point the
