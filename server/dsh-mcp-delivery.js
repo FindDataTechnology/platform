@@ -212,6 +212,43 @@ export function missingDeclaredServers(declared = [], registered = []) {
     .filter((name) => !have.has(name));
 }
 
+// The dispositions that mean "this cell is supposed to mount this server now":
+// the row is in extension_configs and the next composition writes it into
+// mcp.patch.yml. `installed` is this request's own insert; `reused` is a server
+// already in the store; `bound` is a local server the pack bound by name. All
+// three are exactly the cases where the child's registry must list the server,
+// so all three belong in the roster proof.
+//
+// Filtering to `installed` alone (the first cut) dropped the proof on every
+// reinstall: the live 2026-12-08 shape is a server present in
+// extension_configs, declared by the patch, and never mounted by the child — a
+// second install reported `reused`, verified nothing, and still answered
+// "installed". `unavailable` / `awaiting-local-binding` mean the server is NOT
+// in the composition, so they cannot be claimed.
+export const MCP_ROSTER_PRESENT_STATUSES = Object.freeze(["installed", "reused", "bound"]);
+
+export function declaredMcpServers(report) {
+  const items = Array.isArray(report?.mcpServers) ? report.mcpServers : [];
+  return [...new Set(items
+    .filter((item) => item && MCP_ROSTER_PRESENT_STATUSES.includes(item.status))
+    .map((item) => (typeof item.name === "string" ? item.name.trim() : ""))
+    .filter(Boolean))];
+}
+
+// The shared child's busy predicate, in ONE place. Two controllers restart that
+// child — credential delivery and the roster repair driven by an install — and
+// if they disagree about what "busy" means, one kills a round the other refused
+// to touch. That split already cost 3 of 9 fleet rounds on 2026-10-24, when the
+// credential restart judged the runtime idle because only the web turn was
+// counted; collector-registered turns (cron / delegation / bot-relay) and busy
+// worker slots are turns too.
+export function sharedChildBusy(ctx) {
+  return Boolean(ctx?.isStreaming)
+    || (ctx?.taskTurnRegistry?.size ?? 0) > 0
+    || (ctx?.sessionCollectors?.size ?? 0) > 0
+    || (ctx?.workerPool?.poolStats?.()?.busy ?? 0) > 0;
+}
+
 export function createMcpRosterVerifier({
   toolRegistry,
   restart,
@@ -248,7 +285,12 @@ export function createMcpRosterVerifier({
       }];
     }),
   );
-  return async function verifyMcpRoster(declared, { label = "mcp roster", repair = true } = {}) {
+  // A busy read leaves the declared set here; drainIfIdle() is the turn
+  // boundary that proves it (wired through ctx.drainDeferredCredentialRestart).
+  // Without this, `deferred: true` was a promise with no delivery channel —
+  // the same shape as the bug this module exists to end.
+  let deferred = null; // { names, label }
+  const verifyMcpRoster = async function verifyMcpRoster(declared, { label = "mcp roster", repair = true } = {}) {
     const names = [...new Set((declared || []).map((n) => (typeof n === "string" ? n.trim() : "")).filter(Boolean))];
     if (!names.length) return { declared: 0, registered: [], missing: [], repaired: false, verified: true };
     let registered;
@@ -268,7 +310,10 @@ export function createMcpRosterVerifier({
     log.warn?.(`[${label}] ${missing.length}/${names.length} declared MCP server(s) not mounted: ${missing.join(", ")}`);
     if (!repair) return { declared: names.length, registered, missing, repaired: false, verified: false, connectState: state };
     if (isBusy()) {
-      log.warn?.(`[${label}] child busy — roster repair deferred to the next idle restart`);
+      // Arm the declared set for the turn boundary (repair:false already
+      // returned above — a report-only read never schedules a restart).
+      deferred = { names, label };
+      log.warn?.(`[${label}] child busy — roster repair deferred to the turn boundary`);
       return { declared: names.length, registered, missing, repaired: false, verified: false, deferred: true, connectState: state };
     }
     try {
@@ -300,4 +345,12 @@ export function createMcpRosterVerifier({
     log.warn?.(`[${label}] after restart ${missing.length}/${names.length} still not mounted (${why}); connectState carries lastError`);
     return { declared: names.length, registered, missing, repaired: true, verified: false, connectState: repairedState };
   };
+  verifyMcpRoster.drainIfIdle = async () => {
+    if (!deferred || isBusy()) return null;
+    const { names, label } = deferred;
+    deferred = null;
+    log.log?.(`[${label}] turn boundary: proving ${names.length} deferred declared server(s)`);
+    return verifyMcpRoster(names, { label, repair: true });
+  };
+  return verifyMcpRoster;
 }
