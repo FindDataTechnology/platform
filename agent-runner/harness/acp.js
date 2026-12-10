@@ -579,6 +579,7 @@ export class AcpHarnessAdapter {
         }
       }
       let text_acc = "";
+      let pulseCount = 0; // progress evidence (thought/tool/plan/usage) seen this turn
       let contextWindow = null;
       let cost = null;
       // Billing usage harvested from the update stream (F4): some ACP bridges
@@ -597,6 +598,7 @@ export class AcpHarnessAdapter {
         if (update?.sessionUpdate === "agent_thought_chunk" || update?.sessionUpdate === "tool_call"
           || update?.sessionUpdate === "tool_call_update" || update?.sessionUpdate === "plan"
           || update?.sessionUpdate === "usage_update") {
+          pulseCount += 1;
           try { onPulse?.(update.sessionUpdate === "agent_thought_chunk" ? "thought" : update.sessionUpdate === "plan" ? "plan" : update.sessionUpdate === "usage_update" ? "usage" : "tool"); } catch { /* observation never load-bearing */ }
         }
         if (update?.sessionUpdate === "agent_message_chunk") {
@@ -654,7 +656,11 @@ export class AcpHarnessAdapter {
       // Empty-turn recognition (same discipline as the dsh path): a turn that
       // produced no assistant text is the silent shape of failure — settle with
       // the -32005 family so metering/billing waive it identically.
-      if (!text_acc.trim()) {
+      // A thought-only turn (pulses seen, no answer text) is the model THINKING,
+      // not a silent failure — the supervisor's pulse clock reads it as progress
+      // (design D1 "思考 90s 后开始吐字"). Only a turn with NO text AND NO pulse
+      // is the -32005 silent-failure shape.
+      if (!text_acc.trim() && pulseCount === 0) {
         throw Object.assign(
           new Error("turn ended without any assistant output (model unavailable or refused)"),
           { code: -32005 },

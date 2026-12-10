@@ -144,6 +144,8 @@ export function createSession({
    */
   async function turn(text, opts = {}) {
     await ensureStarted();
+    // Observers (onDelta/onPulse/onEvent/onAsk) ride adapterOpts to the
+    // adapter — the supervisor's clocks depend on them (agent-session-supervisor 2.1).
     const { sessionId: override = null, ...adapterOpts } = opts ?? {};
     const result = await adapter.turn(override ?? sessionId, text, adapterOpts);
     // Adapter's turn must return an object with stopReason (per contract)
