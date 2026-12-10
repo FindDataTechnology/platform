@@ -168,9 +168,26 @@ state.conformance.command = manifest.acpx.conformanceCommand ?? state.conformanc
 const openspecFile = opts.openspec ?? defaultOpenspecFile();
 state.acpx.changeFile = openspecFile;
 if (!existsSync(openspecFile)) {
-  state.code = "acpx_pin_missing";
-  state.error = `no .openspec.yaml at ${openspecFile}`;
-  report(opts, state, 2);
+  // The public snapshot prunes openspec/changes/ BY DESIGN, so on CI the change
+  // pin does not exist. Skip the change-side equality there (contract ㉒ carries
+  // the same carve-out) instead of failing a gate whose subject is absent —
+  // but say so in the output; an explicitly passed --openspec still hard-fails.
+  if (opts.openspec) {
+    state.code = "acpx_pin_missing";
+    state.error = `no .openspec.yaml at ${openspecFile}`;
+    report(opts, state, 2);
+  }
+  state.acpx.changePin = null;
+  state.acpx.match = null;
+  state.acpx.changePinNote = "openspec/changes/ pruned (snapshot); change-side equality not checked";
+} else {
+  state.acpx.changePin = readDeclaredPin(openspecFile);
+  if (!state.acpx.changePin) {
+    state.code = "acpx_pin_missing";
+    state.error = `acpx_version is not declared in ${openspecFile}`;
+    report(opts, state, 2);
+  }
+  state.acpx.match = String(state.acpx.changePin) === String(manifest.acpx.version);
 }
 state.acpx.changePin = readDeclaredPin(openspecFile);
 if (!state.acpx.changePin) {
@@ -182,7 +199,8 @@ state.acpx.match = String(state.acpx.changePin) === String(manifest.acpx.version
 
 // Pin drift stops here: when the two files disagree, "which acpx ran" is
 // already unanswerable and a 15-minute contracts run adds no information.
-if (!state.acpx.match) {
+// (match === null means the change side was pruned — nothing to compare.)
+if (state.acpx.match === false) {
   state.ok = false;
   state.code = "acpx_pin_drift";
   state.error = `manifest says ${manifest.acpx.version}, ${openspecFile} says ${state.acpx.changePin}`;

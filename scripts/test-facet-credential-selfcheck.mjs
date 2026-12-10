@@ -24,7 +24,7 @@ test("self-test: all three credential states assert green, offline", async () =>
   const home = mkdtempSync(path.join(tmpdir(), "facet-cred-test-"));
   try {
     const { stdout } = await exec(process.execPath, [CLI, "self-test"], {
-      env: { ...process.env, FACET_HOME: home, FACET_CREDENTIALS_PATH: path.join(home, ".facet", "credentials.json") },
+      env: { ...process.env, FACET_LANG: "zh-CN", FACET_HOME: home, FACET_CREDENTIALS_PATH: path.join(home, ".facet", "credentials.json") },
       timeout: 20_000,
     });
     assert.match(stdout, /自检通过（6 项/);
@@ -40,7 +40,7 @@ test("self-test: guidance names the two domains separately", async () => {
   const home = mkdtempSync(path.join(tmpdir(), "facet-cred-test-"));
   try {
     const { stdout } = await exec(process.execPath, [CLI, "--self-test"], {
-      env: { ...process.env, FACET_HOME: home, FACET_CREDENTIALS_PATH: path.join(home, ".facet", "credentials.json") },
+      env: { ...process.env, FACET_LANG: "zh-CN", FACET_HOME: home, FACET_CREDENTIALS_PATH: path.join(home, ".facet", "credentials.json") },
       timeout: 20_000,
     });
     // the two domains must not be collapsed into one "key" story
