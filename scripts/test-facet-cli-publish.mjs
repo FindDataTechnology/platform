@@ -92,7 +92,7 @@ async function mintCode(email, groups) {
 function facetRun(args, { home, stdin = "" } = {}) {
   return new Promise((resolve) => {
     const p = spawn(process.execPath, [CLI, ...args], {
-      env: { ...process.env, FACET_HOME: home, FACET_PUBLISH_KEY_PATH: undefined },
+      env: { ...process.env, FACET_LANG: "zh-CN", FACET_HOME: home, FACET_PUBLISH_KEY_PATH: undefined },
       cwd: path.resolve("."),
     });
     let out = "";

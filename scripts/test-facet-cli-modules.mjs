@@ -58,7 +58,9 @@ function stubMarket() {
 const newHome = () => path.join(tmp, `home-${Math.random().toString(36).slice(2)}`);
 
 async function facet(args, { home, expectFail = false } = {}) {
-  const env = { ...process.env, FACET_HOME: home, FACET_APPLIED_PATH: path.join(home, ".facet", "applied.json") };
+  // The CLI is i18n'd and these assertions quote the zh catalog; pin the
+  // locale so an English CI runner reports the same strings.
+  const env = { ...process.env, FACET_LANG: "zh-CN", FACET_HOME: home, FACET_APPLIED_PATH: path.join(home, ".facet", "applied.json") };
   try {
     const { stdout } = await run(process.execPath, [CLI, ...args], { env });
     return { code: 0, stdout };

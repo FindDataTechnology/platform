@@ -50,6 +50,11 @@ before(() => {
   execFileSync("tar", ["-xzf", tgz, "-C", work], { stdio: "pipe" });
   root = path.join(work, "package");
   entry = path.join(root, "dist", "facet.js");
+  // Mirror what `npm i -g` does: runtime deps (better-sqlite3, acpx, dsh) are
+  // DECLARED, not bundled. Install them so the "shipped CLI runs" tests judge
+  // the real install shape instead of an artificially bare tree.
+  const inst = spawnSync("npm", ["install", "--omit=dev", "--no-audit", "--no-fund", "--ignore-scripts"], { cwd: root, encoding: "utf8" });
+  assert.equal(inst.status, 0, `npm install (prod deps) failed\nstdout:${inst.stdout}\nstderr:${inst.stderr}`);
 });
 
 test("tarball ships every asset the bundle reads beside itself", () => {
