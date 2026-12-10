@@ -23,7 +23,7 @@
 // Atomic writes (temp+rename) match documents.js / writeMcpPatch. The dir is a
 // runtime artifact under PLATFORM_DATA_DIR (gitignored), rebuilt idempotently
 // from the DB on startup.
-import { mkdirSync, readlinkSync, readdirSync, rmSync, symlinkSync } from "node:fs";
+import { mkdirSync, readlinkSync, readdirSync, rmSync, statSync, symlinkSync } from "node:fs";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import yaml from "js-yaml";
 import { atomicWriteTextSync } from "./lib/persistence.js";
@@ -64,6 +64,40 @@ export const ROUTER_DESCRIPTION_BUDGET = 1200;
 // needs to be filesystem-safe and stable across writes.
 function safeDir(name) {
   return String(name).replace(/[^A-Za-z0-9._-]/g, "_");
+}
+
+/**
+ * The on-disk segment for one skill name — the public form of `safeDir`.
+ *
+ * Callers that walk a composed root and look the entry back up in the DB MUST
+ * key on this, not on the raw name: `dsh-skill-filesystem` keys skills off the
+ * frontmatter `name`, so a perfectly valid skill called "数据 助手" lives in
+ * `_____/`. A raw-name lookup silently sees zero skills for every such row.
+ */
+export function skillDirName(name) {
+  return safeDir(name);
+}
+
+/**
+ * Directory entries of `root` that are skill dirs, following symlinks.
+ *
+ * The persona and custom-preset compose roots LINK each skill dir
+ * (`symlinkSync(..., "dir")`), and `Dirent.isDirectory()` is false for a link —
+ * so a plain `filter((e) => e.isDirectory())` sees zero skills there. The
+ * router composes from exactly these roots, which made routing a silent no-op
+ * on custom presets and persona-scoped cells. Dangling links are skipped rather
+ * than thrown on (a skills dir routinely outlives one target).
+ */
+export function listSkillDirNames(root) {
+  let entries = [];
+  try { entries = readdirSync(root, { withFileTypes: true }); } catch { return []; }
+  const out = [];
+  for (const e of entries) {
+    if (e.isDirectory()) { out.push(e.name); continue; }
+    if (!e.isSymbolicLink()) continue;
+    try { if (statSync(join(root, e.name)).isDirectory()) out.push(e.name); } catch { /* dangling link */ }
+  }
+  return out.sort();
 }
 
 // The root holding one pack's materialized skills.

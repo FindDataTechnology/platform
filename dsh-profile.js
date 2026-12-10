@@ -3064,7 +3064,11 @@ async function routerSkillDirs(dirs) {
     if (!db.isDbReady()) return dirs;
     const enabledRows = db.listCustomSkills().filter((s) => s.enabled !== false);
     const directOverrides = db.getSkillDirectOverrides() ?? [];
-    const byName = new Map(enabledRows.map((r) => [r.name, r]));
+    // Key by the on-disk segment, not the raw name: safeDir() rewrites anything
+    // outside [A-Za-z0-9._-], and a raw-name map drops every such skill from the
+    // composed patch (routing ON replaces the parent root, so "dropped" means
+    // "vanished from the skill surface").
+    const byDirName = new Map(enabledRows.map((r) => [sm.skillDirName(r.name), r]));
     const toRouterSkill = (row) => ({
       name: row.name,
       description: row.description || "",
@@ -3074,12 +3078,9 @@ async function routerSkillDirs(dirs) {
     const directRows = [];
     const directDirs = [];
     for (const dir of dirs) {
-      let entries = [];
-      try { entries = readdirSync(dir, { withFileTypes: true }); } catch { continue; }
-      const rows = entries
-        .filter((e) => e.isDirectory())
-        .map((e) => byName.get(e.name))
-        .filter(Boolean);
+      // listSkillDirNames follows symlinks: persona and custom-preset roots link
+      // each skill dir, and Dirent.isDirectory() is false for a link.
+      const rows = sm.listSkillDirNames(dir).map((n) => byDirName.get(n)).filter(Boolean);
       for (const row of sm.routedSkills({ skills: rows, directOverrides })) routedRows.push(row);
       for (const row of rows) {
         if (routedRows.some((r) => r.name === row.name)) continue;

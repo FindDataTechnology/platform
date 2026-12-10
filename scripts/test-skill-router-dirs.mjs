@@ -135,3 +135,23 @@ test("OFF again: patch returns the baseline set; router bytes retracted; owned/u
   // 用户自有技能内容原样保留。
   assert.ok(readFileSync(path.join(MATERIALIZE_DIR, "user-plain", "SKILL.md"), "utf8").includes("body user-plain"));
 });
+
+// 4.1 regression, end-to-end: the composed-root walk looks entries up by their
+// ON-DISK segment (safeDir), not by the raw name. Keying on the raw name made
+// every such skill vanish from the patch while routing was on — it was neither
+// routed nor listed as a direct dir.
+test("a routed skill whose name safeDir() rewrites still reaches the router body", async () => {
+  const name = "数据 助手";
+  const row = db.addCustomSkill({ name, description: "unsafe-name skill", content: "body\n", originPackId: PACK_ID });
+  sm.writeSkill(row);
+
+  db.setSkillRouterEnabled(true);
+  const on = await dsh.personaSkillDirs(FULL_PRESET);
+  const routerRoot = on.find((d) => d.includes(ROUTER_SEGMENT));
+  assert.ok(routerRoot, "router root must be composed");
+  const body = readFileSync(path.join(routerRoot, "SKILL.md"), "utf8");
+  assert.ok(body.includes(name), `router body must list ${name} (dir ${sm.skillDirName(name)} != name)`);
+
+  db.setSkillRouterEnabled(false);
+  await dsh.personaSkillDirs(FULL_PRESET);
+});
