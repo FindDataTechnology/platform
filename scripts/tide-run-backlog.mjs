@@ -43,6 +43,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { classifyOpenTasks } from "./tide-task-classify.mjs";
+import { assertRepoDispatchable } from "./tide-repo-inflight.mjs";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -122,8 +124,8 @@ const wave = createWave({ customId: `backlog-${Date.now()}`, fleetId: "tide-back
 // The prompt a worker gets for one change: enough to read the spec and do the
 // work, with the standing discipline (no build, CI is the judge, own files only)
 // stated once, here, so every backlog task carries it identically.
-function promptFor(change, openspecRoot) {
-  return [
+function promptFor(change, openspecRoot, { envGated = [] } = {}) {
+  const lines = [
     `Implement OpenSpec change \`${change}\` in this working tree.`,
     `Read ${openspecRoot}/changes/${change}/{proposal,design,tasks,specs} first.`,
     ``,
@@ -133,7 +135,16 @@ function promptFor(change, openspecRoot) {
     `- Write only files the change names; extract pure logic into testable fns with node --test.`,
     `- Tick the change's tasks.md checkboxes you actually finish.`,
     `- When done, report the files you changed and the test output.`,
-  ].join("\n");
+  ];
+  if (envGated.length > 0) {
+    lines.push(
+      ``,
+      `Environment-gated tasks (need a real device / GitHub CI / a separate repo / real events — you CANNOT verify these here):`,
+      ...envGated.map((t) => `  · ${t.id} ${t.text}`),
+      `Do the CODE tasks. For the environment-gated ones above: do NOT fake-tick them; leave them unchecked and report them as BLOCKED (needs-environment) in your summary — that is the honest outcome, not a failure.`,
+    );
+  }
+  return lines.join("\n");
 }
 
 const openspecRoot = existsSync(path.join(repoRoot, "openspec")) ? "openspec" : "openspec";
@@ -189,11 +200,24 @@ for (const change of changeList) {
   const hasSpec = existsSync(changeDir);
   const derivedScope = hasSpec ? whitelistFor(changeDir) : []; // reference only (logged)
   if (hasSpec && derivedScope.length > 1) console.log(`[tide-run-backlog] ${change}: 声明改面 ${derivedScope.length - 1} 个路径（参考；gate 不窄判）`);
+  // Classify open tasks: machine-codeable vs environment-gated (real device / CI
+  // / separate repo / real events). Env-gated tasks are NOT the worker's to
+  // verify — they go into the prompt as "don't fake-tick, report BLOCKED", so a
+  // finished-code card isn't failed by a tail nobody here can run.
+  const tasksMd = hasSpec ? (() => { try { return readFileSync(path.join(changeDir, "tasks.md"), "utf8"); } catch { return ""; } })() : "";
+  const cls = classifyOpenTasks(tasksMd);
+  if (cls.envGated.length > 0) {
+    console.log(`[tide-run-backlog] ${change}: ${cls.codeable.length} codeable / ${cls.envGated.length} environment-gated（后者交真机轮，不混入 worker 判据）`);
+  }
+  if (cls.codeable.length === 0 && cls.envGated.length > 0) {
+    console.log(`[tide-run-backlog] ${change}: 跳过——只剩环境门 task，无代码可派`);
+    continue;
+  }
   const taskId = `bl-${change}`;
   const card = buildTideTaskCard({
     taskId,
     title: change,
-    prompt: promptFor(change, openspecRoot),
+    prompt: promptFor(change, openspecRoot, { envGated: cls.envGated }),
     waveId: wave.waveId,
     changeId: change,
     repo: repoRoot,
@@ -225,6 +249,20 @@ console.log(`[tide-run-backlog] backlog (${built.length}):\n${plan}`);
 if (dryRun) {
   console.log(`[tide-run-backlog] --dry-run: ${listTaskOffers(wave.waveId).length} offer(s) ready, nothing dispatched.`);
   process.exit(0);
+}
+
+// In-flight guard: refuse to dispatch a worker into a tree another session is
+// mid-editing (dirty tree / very recent commit / unexpected branch) — the real
+// collision this run hit. Override with --allow-in-flight.
+if (!has("allow-in-flight")) {
+  const expectBranch = arg("expect-branch", null);
+  try {
+    assertRepoDispatchable(repoRoot, { expectBranch });
+    if (runCwd !== repoRoot) assertRepoDispatchable(runCwd, { expectBranch });
+  } catch (e) {
+    console.error(`[tide-run-backlog] ${e.message}`);
+    process.exit(3);
+  }
 }
 
 // ── Runner: facet-backed (default) or raw ACP ───────────────────────────────
