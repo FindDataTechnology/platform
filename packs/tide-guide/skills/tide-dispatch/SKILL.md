@@ -24,6 +24,8 @@ tide dispatch --changes <change-id>[,<id2>] --repo <仓> --cwd <隔离worktree> 
 - 不指定 `--harness` 走 `facet harness` 的分层默认（显式 > agent > pack > 全局 > dsh）。
 - 绑了 `--pack` 一定走 facet runner（persona/技能/MCP 由 `facet chat --pack` 物化进回合）。
 - 先 `--dry-run` 看计划（分类、跳过项）再真派。
+- 目标树刚有新提交/脏文件会被防撞门拒（REPO_IN_FLIGHT）——确认是你自己的 worktree 时加 `--allow-in-flight`。
+- 派发失败后可原样重派：驱动不会在半路留下毒任务行（旧 `bl-<change>` 行会被回收，active claim 除外）。
 
 ## 派前自查
 
