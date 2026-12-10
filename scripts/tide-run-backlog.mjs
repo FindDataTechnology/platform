@@ -538,14 +538,20 @@ for (const r of rows) {
   }
   notDone.push(`${r.change}(${task?.status ?? "unknown"})`);
 }
+// The wave ends with this run either way: a settled backlog is a closed lane,
+// and leaving it open would block the next dispatch on the same fleet (a
+// re-dispatch had to close a finished wave by hand 2026-12-10).
+const finish = (code, line) => {
+  closeWave(wave.waveId);
+  if (line) (code === 0 ? console.log : console.error)(line);
+  process.exit(code);
+};
 if (notDone.length > 0) {
-  console.error(`[tide-run-backlog] ${notDone.length}/${rows.length} not done: ${notDone.join(", ")}`);
-  process.exit(1);
+  finish(1, `[tide-run-backlog] ${notDone.length}/${rows.length} not done: ${notDone.join(", ")}`);
 }
 if (pendingOnly > 0) {
   // Exit 4 is "codeable done, device tails pending". Neither success nor failure:
   // the tails need the real-device/CI round, and their tasks.md boxes stay unticked.
-  console.error(`[tide-run-backlog] ${pendingOnly}/${rows.length} env_gated_pending: codeable 已验证，环境门尾巴待真机/CI 轮（不记 pass）`);
-  process.exit(4);
+  finish(4, `[tide-run-backlog] ${pendingOnly}/${rows.length} env_gated_pending: codeable 已验证，环境门尾巴待真机/CI 轮（不记 pass）`);
 }
-console.log(`[tide-run-backlog] ✓ all ${rows.length} change(s) done (gate-passed)`);
+finish(0, `[tide-run-backlog] ✓ all ${rows.length} change(s) done (gate-passed)`);
