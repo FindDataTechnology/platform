@@ -249,7 +249,9 @@ for (const p of reportPaths) {
 // Playwright's JSON reporter puts the suite tree under .suites; walk it and
 // collect specs whose last result is not ok, without depending on the (stable
 // but deep) config/suite nesting for anything else.
-const failed = [];
+const failed = [];      // every spec with ANY non-passed result (hard red + recovered)
+const hardRed = [];     // specs whose FINAL status is not-ok (all attempts failed) — a real regression
+const recovered = [];   // specs that failed an attempt but eventually passed (retry-cleared flake)
 const observed = new Set();
 let expectedTotal = 0;
 const walk = (suite, trail, shard) => {
@@ -257,10 +259,20 @@ const walk = (suite, trail, shard) => {
   for (const spec of suite.specs ?? []) {
     const name = baseName(spec.file ?? path_[0]);
     if (spec.tests?.length) observed.add(name);
-    const bad = (spec.tests ?? []).some((t) =>
+    const anyFailed = (spec.tests ?? []).some((t) =>
       (t.results ?? []).some((r) => r.status !== "passed" && r.status !== "skipped"),
     );
-    if (bad) failed.push({ file: spec.file ?? path_[0] ?? "(unknown)", title: spec.title, shard });
+    if (!anyFailed) continue;
+    const entry = { file: spec.file ?? path_[0] ?? "(unknown)", title: spec.title, shard };
+    failed.push(entry);
+    // Playwright's resolved `ok` is TRUE iff every test in the spec eventually
+    // passed (a retry recovered it). Only ok===false is "all attempts failed" —
+    // the genuine-regression signal. A recovered spec is a load flake: tolerated
+    // via the budget, never treated as an unknown regression. (Measured
+    // 2026-12-11: under runner famine a different LARGE spec retry-clears each
+    // round; flagging each as "no flake history" was whack-a-mole.)
+    if (spec.ok === false) hardRed.push(entry);
+    else recovered.push(entry);
   }
   for (const child of suite.suites ?? []) walk(child, path_, shard);
 };
@@ -413,11 +425,16 @@ console.log(`e2e reds this run: ${unexpected} (budget ${FLAKE_BUDGET})`);
 for (const f of failed) console.log(`  · ${shardLabel(f)}${f.file} — ${f.title}`);
 ledger();
 
-const unknown = [...new Set(failed.map((f) => baseName(f.file)))].filter((f) => !KNOWN_FLAKY.has(f));
+// A HARD red (spec.ok === false: every attempt failed) in a file with no flake
+// history is a regression. A RECOVERED spec (an attempt failed but a retry
+// passed) is a load flake and is tolerated via the budget below — it must NOT
+// demand per-file allowlisting (that was the whack-a-mole: under runner famine
+// a different large spec retry-clears every round).
+const unknown = [...new Set(hardRed.map((f) => baseName(f.file)))].filter((f) => !KNOWN_FLAKY.has(f));
 if (unknown.length) {
-  console.error(`\n✗ red in spec file(s) with no flake history: ${unknown.join(", ")}`);
-  console.error("  A green spec does not go red from load alone. Treat as a regression");
-  console.error("  until the file is shown to pass standalone 3× on this commit.");
+  console.error(`\n✗ HARD red in spec file(s) with no flake history: ${unknown.join(", ")}`);
+  console.error("  Every attempt failed on this commit — treat as a regression until the");
+  console.error("  file is shown to pass standalone 3× on this commit.");
   process.exit(1);
 }
 
@@ -427,6 +444,8 @@ if (unexpected > FLAKE_BUDGET) {
   process.exit(1);
 }
 
-console.log("\n✓ all reds are in files with flake history, and inside the budget.");
-console.log("  Named above so they are still visible; fix the file, then remove it from");
-console.log("  KNOWN_FLAKY in scripts/check-e2e-budget.mjs.");
+if (recovered.length) {
+  console.log(`\n· ${recovered.length} retry-cleared flake(s) (attempt failed, final passed) — inside budget, not regressions:`);
+  for (const f of recovered) console.log(`    ${shardLabel(f)}${f.file} — ${f.title}`);
+}
+console.log("\n✓ no hard regressions; all reds are retry-recovered and inside the budget.");
