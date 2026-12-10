@@ -78,10 +78,21 @@ const missingFrom = (repo = REPO, dockerfile = path.join(repo, "Dockerfile")) =>
   const closure = facetModuleClosure("facet/index.js", { repo });
   const shipped = dockerfileFacetModules(dockerfile);
   if (!shipped) return null;
+  // Subdirectory modules ship via a directory COPY (e.g. facet/browser-domain).
+  // Only modules DIRECTLY under facet/ are named on the file-list COPY line —
+  // comparing a nested module's basename against that line is a false positive
+  // (basename("facet/browser-domain/broker.js") = "broker.js", which the line
+  // never names).
+  const dockerSrc = fs.readFileSync(dockerfile, "utf8");
+  const dirShipped = (sub) => new RegExp(`COPY .*\\/app\\/facet\\/${sub}(/[A-Za-z0-9_.-]+)?\\.?w*[\\s/]`).test(dockerSrc);
   const missing = [];
   for (const abs of closure) {
-    const name = path.basename(abs);
-    if (!shipped.has(name)) missing.push(name);
+    const rel = path.relative(path.join(repo, "facet"), abs).split(path.sep);
+    if (rel.length > 1) {
+      if (!dirShipped(rel[0])) missing.push(`facet/${rel.join("/")}`);
+      continue;
+    }
+    if (!shipped.has(rel[0])) missing.push(rel[0]);
   }
   return { missing, shipped: shipped.size, closure: closure.size };
 };

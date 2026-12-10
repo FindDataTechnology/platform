@@ -330,8 +330,11 @@ COPY --chown=node:node --from=builder /app/web/dist ./web/dist
 # a facet import NOT on this list crashloops the facet role only, and when it is
 # a whole DIRECTORY the copy must carry the dir (workbench-routes.js was removed
 # with its route; browser-domain/ arrives whole).
-COPY --chown=node:node --from=builder /app/facet/index.js /app/facet/identity.js /app/facet/mcp-catalog.js /app/facet/supply-catalog.js /app/facet/marketplace-json.js /app/facet/pairing.js /app/facet/publish-gate.js /app/facet/mcp-registry-json.js /app/facet/credential-pattern.js /app/facet/studio.js /app/facet/preview-sandbox.js /app/facet/machine-paths.js /app/facet/team-console-proxy.js /app/facet/fleets-db.js /app/facet/fleet-authority.js /app/facet/fleets-routes.js /app/facet/board-dispatch.js /app/facet/run-selections.js /app/facet/run-bridge-client.js /app/facet/plaza-export-schedule.js /app/facet/solution-routes.js /app/facet/session-routes.js /app/facet/mobile-dispatch-logic.js /app/facet/mobile-dispatch-routes.js /app/facet/tide-overview-routes.js /app/facet/harness-config.mjs /app/facet/broker.js /app/facet/context-store.js /app/facet/steel.js /app/facet/cdp.js ./facet/
+COPY --chown=node:node --from=builder /app/facet/index.js /app/facet/identity.js /app/facet/mcp-catalog.js /app/facet/supply-catalog.js /app/facet/marketplace-json.js /app/facet/pairing.js /app/facet/publish-gate.js /app/facet/mcp-registry-json.js /app/facet/credential-pattern.js /app/facet/studio.js /app/facet/preview-sandbox.js /app/facet/machine-paths.js /app/facet/team-console-proxy.js /app/facet/fleets-db.js /app/facet/fleet-authority.js /app/facet/fleets-routes.js /app/facet/board-dispatch.js /app/facet/run-selections.js /app/facet/run-bridge-client.js /app/facet/plaza-export-schedule.js /app/facet/solution-routes.js /app/facet/session-routes.js /app/facet/mobile-dispatch-logic.js /app/facet/mobile-dispatch-routes.js /app/facet/tide-overview-routes.js ./facet/
 COPY --chown=node:node --from=builder /app/facet/browser-domain ./facet/browser-domain
+# facet/board-dispatch.js imports ./cli/harness-config.mjs (the ACP preference
+# plane), so this one CLI module must keep its facet/cli path in the image.
+COPY --chown=node:node --from=builder /app/facet/cli/harness-config.mjs ./facet/cli/harness-config.mjs
 # facet/acceptance/ is the SHARED acceptance vocabulary: server/run-card-bridge.js,
 # server/task-flow.js and server/blueprint-validate.js all import it (the tide
 # decoupling moved it out of server/). Missing it is a server-role boot crash
