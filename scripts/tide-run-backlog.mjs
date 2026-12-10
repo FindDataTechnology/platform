@@ -107,7 +107,7 @@ const dbPath = arg("db", DEFAULT_DB);
 try { mkdirSync(path.dirname(dbPath), { recursive: true }); } catch {}
 
 const {
-  configureWaveLedgerDb, createWave, offerTask, listTaskOffers, getTask,
+  configureWaveLedgerDb, createWave, closeWave, deleteTask, offerTask, listTaskOffers, getTask,
 } = await import("../lib/wave-ledger.js");
 const { buildTideTaskCard } = await import("../server/tide-task-card.js");
 const { registerTideCard, dispatchOffered } = await import("../server/tide-dispatch.js");
@@ -236,18 +236,21 @@ for (const change of changeList) {
     deliverable: "required",
     deadlineSeconds: 1800,
   });
-  registerTideCard(card); // writes the ledger task (via the card→task bridge)
-  offerTask(taskId);
-  built.push({ change, taskId, hasSpec });
+  // Dry runs and guard refusals must not touch the ledger at all: task ids are
+  // deterministic (`bl-<change>`), so a registered-then-abandoned row blocks
+  // every later dispatch of that change (TASK_DUPLICATE — hit for real
+  // 2026-12-10). Registration happens only once the run is committed to
+  // dispatching, below.
+  built.push({ change, taskId, card, hasSpec });
 }
-
 const plan = built.map((b) => `  · ${b.change}${b.hasSpec ? "" : "  (⚠ change dir missing)"}`).join("\n");
 console.log(`[tide-run-backlog] wave=${wave.waveId} db=${dbPath}`);
 console.log(`[tide-run-backlog] repo=${repoRoot} cwd=${runCwd} branch=${branch} base=${baseSha.slice(0, 9)} harness=${resolvedHarnessName}`);
 console.log(`[tide-run-backlog] backlog (${built.length}):\n${plan}`);
 
 if (dryRun) {
-  console.log(`[tide-run-backlog] --dry-run: ${listTaskOffers(wave.waveId).length} offer(s) ready, nothing dispatched.`);
+  closeWave(wave.waveId); // no dispatch → no open wave left behind
+  console.log(`[tide-run-backlog] --dry-run: ${built.length} change(s) planned, nothing dispatched.`);
   process.exit(0);
 }
 
@@ -260,9 +263,28 @@ if (!has("allow-in-flight")) {
     assertRepoDispatchable(repoRoot, { expectBranch });
     if (runCwd !== repoRoot) assertRepoDispatchable(runCwd, { expectBranch });
   } catch (e) {
+    closeWave(wave.waveId); // refused run leaves no open wave behind
     console.error(`[tide-run-backlog] ${e.message}`);
     process.exit(3);
   }
+}
+
+// Committed to dispatch: now write the ledger. A leftover row under the same
+// deterministic id (crashed pre-dispatch, or an earlier wave that never
+// settled) is reclaimed — but only when nothing is actively claiming it.
+for (const b of built) {
+  const existing = getTask(b.taskId);
+  if (existing) {
+    const del = deleteTask(b.taskId);
+    if (!del.ok) {
+      closeWave(wave.waveId);
+      console.error(`[tide-run-backlog] ${b.change}: 旧任务 ${b.taskId} 正被 ${del.code} 占用，拒绝重派——先 settle 或换 --changes`);
+      process.exit(3);
+    }
+    console.log(`[tide-run-backlog] ${b.change}: 回收旧任务行 ${b.taskId}（wave=${existing.waveId}, status=${existing.status}）`);
+  }
+  registerTideCard(b.card); // writes the ledger task (via the card→task bridge)
+  offerTask(b.taskId);
 }
 
 // ── Runner: facet-backed (default) or raw ACP ───────────────────────────────

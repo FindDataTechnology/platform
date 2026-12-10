@@ -232,6 +232,7 @@ async function main(argv) {
       if (v !== null) args.push(`--${k}`, v);
     }
     if (hasFlag(argv, "dry-run")) args.push("--dry-run");
+    if (hasFlag(argv, "allow-in-flight")) args.push("--allow-in-flight");
     execFileSync(process.execPath, args, { cwd: REPO, stdio: "inherit" });
     return 0;
   }
