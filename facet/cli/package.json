@@ -1,6 +1,6 @@
 {
   "name": "@finddatatechnology/facet",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "description": "谦面 Facet CLI — list/search the market, install packs (skills) into editor targets, connect MCP references with a caller key, and return self-hosted packs to the official market (publish).",
   "type": "module",
   "bin": {
@@ -39,5 +39,13 @@
   ],
   "scripts": {
     "prepack": "node ../../scripts/build-facet-cli.mjs"
+  },
+  "peerDependencies": {
+    "@finddatatechnology/facet-tide": ">=0.1.4"
+  },
+  "peerDependenciesMeta": {
+    "@finddatatechnology/facet-tide": {
+      "optional": true
+    }
   }
 }
