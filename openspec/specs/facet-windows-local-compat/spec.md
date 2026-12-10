@@ -34,5 +34,5 @@ facet SHALL 支持通过 `FACET_HOME` 将数据目录指向非系统盘；`facet
 SHALL 提供 `scripts/probe-windows-local.ps1`，在 Windows 真机只读探测：OS 版本、盘面剩余、PATH 中的 node/npm/git/facet/opencode、ConPTY、长路径注册表与实测、TEMP/C 盘写权限、facet doctor 输出；探测结果写报告供验收。
 
 #### Scenario: windows-admin 真机探测
-- **WHEN** 在 windows-admin（100.64.0.5）运行 probe-windows-local.ps1
+- **WHEN** 在 windows-admin（专用测试机）运行 probe-windows-local.ps1
 - **THEN** 报告记录：ConPTY PASS、长路径 370 字符 PASS、TEMP 写 PASS、C 盘 0 字节 FAIL（磁盘门应拦截安装）、opencode 进程在跑但 CLI 不在 PATH
