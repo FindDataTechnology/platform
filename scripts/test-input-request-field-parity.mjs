@@ -106,14 +106,25 @@ function render() {
         // The inbox card's chat-kit now reaches OTHER web/src modules through
         // `@/…`, so the entry needs web's own `@` alias as well.
         `--alias:@=${path.join(webDir, "src")}`,
-        // chat-kit ALSO rides an `@/…`-free chain here, but the npm-published
-        // package resolves fine in CI; preferring the in-repo source when it
-        // exists keeps a source checkout building without a publish.
-        ...(existsSync(path.join(root, "packages/chat-kit/src/index.ts"))
-          ? [`--alias:@finddatatechnology/chat-kit=${path.join(root, "packages/chat-kit/src/index.ts")}`]
-          : []),
+        // chat-kit: prefer the INSTALLED npm package (CI) so react resolves from
+        // web/node_modules; fall back to in-repo source ONLY when the package is
+        // absent (bare source checkout, e.g. some local trees). Aliasing to
+        // source unconditionally broke CI: packages/chat-kit/src is outside
+        // web's node_modules scope → "Could not resolve react/jsx-runtime".
+        ...(() => {
+          const pkgInstalled = existsSync(path.join(webDir, "node_modules/@finddatatechnology/chat-kit/package.json"));
+          const srcExists = existsSync(path.join(root, "packages/chat-kit/src/index.ts"));
+          return !pkgInstalled && srcExists
+            ? [`--alias:@finddatatechnology/chat-kit=${path.join(root, "packages/chat-kit/src/index.ts")}`]
+            : [];
+        })(),
       ],
-      { cwd: webDir, stdio: "inherit" },
+      // NODE_PATH so react resolves from web/node_modules even when the bundle
+      // pulls source that lives OUTSIDE web/ (packages/chat-kit/src via its
+      // alias). Without it esbuild reports "Could not resolve react/jsx-runtime"
+      // — the chat-kit alias made the importer a repo-root path, past web's
+      // node_modules scope (round 91a5ac82 shard 8).
+      { cwd: webDir, stdio: "inherit", env: { ...process.env, NODE_PATH: path.join(webDir, "node_modules") } },
     );
     const stdout = execFileSync(process.execPath, [bundle], { encoding: "utf8", maxBuffer: 64 << 20 });
     const marker = "---RENDERCHECK---";
