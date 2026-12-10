@@ -2,16 +2,26 @@
 
 随包分发的四个动词技能，构成 tide 的一整个循环：**dispatch（派波次）→ status / ask（看与追问）→ merge（gate pass 后收尾）**。
 
+`SKILL.md` 是**人读面**（≤60 行：何时用 → 一条命令 → 真实输出 → 人会犯的错 → 失败怎么办）；agent 才需要的判定枚举、flag 全表、JSON 形状在各技能的 `references/`。
+
 ## 源在哪
 
 ```
 packs/tide-guide/
 ├── manifest.json                 # 包身份 + version + skills[] 清单
 └── skills/
-    ├── tide-dispatch/SKILL.md    # 派一个 backlog 波次（含 --fleet / --repos / --runner）
-    ├── tide-status/SKILL.md      # 波次与任务进度、gate 四态判读
-    ├── tide-ask/SKILL.md         # 对 worker 续问（facet chat --resume）
-    └── tide-merge/SKILL.md       # gate pass 后的合并收尾
+    ├── tide-dispatch/            # 派一个 backlog 波次（含 --fleet / --repos / --runner）
+    │   ├── SKILL.md
+    │   └── references/dispatch-internals.md
+    ├── tide-status/              # 波次与任务进度、gate 判读
+    │   ├── SKILL.md
+    │   └── references/gate-verdicts.md
+    ├── tide-ask/                 # 对 worker 续问（facet chat --resume）
+    │   ├── SKILL.md
+    │   └── references/ask-internals.md
+    └── tide-merge/               # gate pass 后的合并收尾
+        ├── SKILL.md
+        └── references/merge-internals.md
 ```
 
 **正本只有这一份。** 装机副本是它的物化产物，不要直接改副本。
@@ -49,10 +59,20 @@ packs/tide-guide/skills/*/SKILL.md         源（唯一正本，本文件所在�
 <facet>/dist/guides/tide-guide/…           随包快照
         │ facet connect（第一方指南自动装；或装完包后的重装）
         ▼
-<dotdir>/skills/<skill>/SKILL.md           装机副本
+<dotdir>/skills/<skill>/SKILL.md           装机副本（+ references/**，靠 --fix 补齐）
 ```
 
 - **上线**：发一版 `@finddatatechnology/facet`，`dist/guides` 随包带走；发版后 `facet connect`（或重装）即把新内容落到副本。
+- **未发版前就同步（现在的做法）**：`node scripts/check-tide-skill-sync.mjs --fix` 把整棵技能树（`SKILL.md` + `references/**`）逐字节物化到安装副本，并删掉源里已不存在的残留文件。
+
+```bash
+node scripts/check-tide-skill-sync.mjs          # 逐文件 hash + version 比对，漂移则 exit 1 并给修复命令
+node scripts/check-tide-skill-sync.mjs --fix    # 物化（离线重装）；再跑一次应 exit 0
+node scripts/check-tide-skill-sync.mjs --json    # CI/脚本面：{ok, violations[], fixed[]}
+```
+
+**为什么 `--fix` 而不是 `facet install`**：guide pack 是第一方包，市场里没有它（上面两条实测）；`facet connect` 那条路**只写 `SKILL.md`**，`references/` 永远落不下去。所以发版前用 `--fix`、发版后 `facet connect` + `--fix` 补齐 `references/`，两者不冲突。
+
 - **未发版前只看不发**：在本机临时目录里复制一遍再逐字节比，验证源文件本身可无损落地（不碰真实副本）：
 
 ```bash
@@ -64,17 +84,19 @@ for s in tide-dispatch tide-status tide-ask tide-merge; do
 done
 ```
 
-- **核对随包快照落后多少**：`diff -rq packs/tide-guide <facet 安装目录>/dist/guides/tide-guide`（发版前有差异是正常的——当前随包的是 1.1.0，没有 `tide-merge`）。
+- **核对随包快照落后多少**：`diff -rq packs/tide-guide <facet 安装目录>/dist/guides/tide-guide`（发版前有差异是正常的——随包快照停在发版那一刻的版本）。
 
 ## 版本约定
 
-- **内容变更 ⇒ 必须 bump `manifest.json` 的 `version`**（语义版本，当前 1.2.0）。`version` 是装机方判断「要不要重装」的唯一信号。
+- **内容变更 ⇒ 必须 bump `manifest.json` 的 `version`**（语义版本，当前 1.4.0）。`version` 是装机方判断「要不要重装」的唯一信号。
 - **新增技能 ⇒ 同时改两处**：新建 `skills/<name>/SKILL.md`，并把 `<name>` 加进 `manifest.skills[]`。install 只装清单里列出的技能——`tide-merge` 就是这么进 1.2.0 的。
-- 技能 frontmatter 的 `metadata.version` 跟包版本对齐。
+- 技能 frontmatter 的 `metadata.version` 跟包版本对齐；`scripts/check-tide-skill-sync.mjs` 把这条做成红灯，四处版本不一致即违例。
+- `manifest.skills[].description` 与对应 `SKILL.md` 的 frontmatter `description` 保持一致（触发面是同一句话）。
 
 ## 内容纪律
 
-- 技能里的每条示例命令都必须在真实 CLI 上可跑：`tide dispatch` 用 `--dry-run`（建波次 + 报计划、不派发、会把波次关掉）当冒烟面，读命令用 `--json` 核结构。
+- **正文写给人看**：`SKILL.md` 只留「何时用 → 一条命令 → 真实输出 → 人会犯的错 → 失败怎么办」，≤60 行（tide-status ≤45、tide-ask ≤30）；`assertMergeAllowed` / `MERGE_REQUIRES_CONDUCTOR` / `env_gated_pending` / `TIDE_SESSION_MAX` / `pairId` / `queueHealth` 这类内部术语只准出现在 `references/`。`node --test scripts/tide.test.mjs` 会同时扫行数与黑名单。
+- 技能里的每条示例命令都必须在真实 CLI 上可跑：`tide dispatch` 用 `--dry-run`（建波次 + 报计划、不派发、会把波次关掉）当冒烟面，读命令用 `--json` 核结构；人读样例按实跑输出抄，change 名在前、内部 id 在行尾括号。
 - flag 归属别混：`tide dispatch --harness` 是 **agent 名**（`doubao`/`claude`），`tide ask --harness` 与 `facet chat --harness` 是**运行线**（`dsh`/`acp`）。技能里必须写明差异。
 - 术语统一叫 **backlog 波次**，与台账 waveId（`backlog-<ts>`）和 `tide help` 一致。
 - 发布走 pack 发布通道（`facet publish packs/tide-guide/manifest.json`）；发布后市场目录的 SKILL.md 应与正本一致。

@@ -56,10 +56,12 @@ export function usageText() {
   return [
     "用法: tide <command> [options] [--db path] [--json]",
     "",
-    "  status                         列波次：id / fleet / status / 任务计数 / 是否在跑",
+    "  status [--all]                 列波次：change 名 / 任务计数 / 状态 / 是否在跑；行尾括号是 (波次 id · fleet)",
+    "                                 默认最近 10 个波次，--all 看全部",
     "  budget status                  全局 session 预算：free / 每额度剩余 / 最近拒绝记录",
-    "  list [--wave <id>]             列任务：id / change / status / gate",
-    "  show <taskId>                  单个任务 + 事件轨迹",
+    "  list [--wave <id>] [--all]     列任务：change 名 / 状态 / gate；行尾括号是 (taskId)",
+    "                                 不给 --wave 时默认最近 10 个波次（--all 看全部）",
+    "  show <taskId> [--all]          单个任务：摘要头（改名/状态/gate 人话/下一步/runCwd）+ 最近 10 条事件",
     "  events <taskId>                原始 task_events",
     "  dispatch --changes a,b --repo <r> --cwd <w> [--runner facet|acp]",
     "           [--harness doubao|claude] [--model <m>] [--pack <ref> [--agent <id>]]",
@@ -160,6 +162,32 @@ function taskCounts(tasks) {
 
 const isLive = (tasks) => tasks.some((t) => ["running", "claimed", "leased"].includes(t.status));
 
+/** How many waves the human-readable `status` / `list` show before `--all`. */
+export const DEFAULT_WAVE_LIMIT = 10;
+
+/**
+ * The changes a wave carries, derived from its tasks (tide-human-surface D1).
+ *
+ * The ledger already stores `changeId` on every task and the card's `title`;
+ * the renderer used to throw both away and print `backlog-<ts>` instead — a
+ * human then had to decode a timestamp to learn WHICH change a wave was about.
+ * Deduped by changeId, first non-empty title wins, title falls back to the id.
+ */
+export function changeIdentities(tasks = []) {
+  const byChange = new Map();
+  for (const task of tasks ?? []) {
+    const changeId = String(task?.changeId ?? "").trim();
+    if (!changeId) continue;
+    const title = String(task?.card?.title ?? "").trim() || changeId;
+    const seen = byChange.get(changeId);
+    if (!seen) byChange.set(changeId, { changeId, title });
+    // A card WITHOUT a title falls back to the id; if a sibling card has the
+    // real title, take it rather than keeping the placeholder.
+    else if (seen.title === changeId && title !== changeId) seen.title = title;
+  }
+  return [...byChange.values()];
+}
+
 /** One structured wave row — shared by `status` and `status --json`. */
 export function waveSummary(ledger, waveId, { queueHealth = null, fleetSummary = null, budgetRefusals = null } = {}) {
   const w = ledger.getWaveLedger(waveId) ?? {};
@@ -171,12 +199,138 @@ export function waveSummary(ledger, waveId, { queueHealth = null, fleetSummary =
     capacity: w.capacity ?? null,
     tasks: tasks.length,
     counts: taskCounts(tasks),
+    changes: changeIdentities(tasks),
     live: isLive(tasks),
   };
   if (queueHealth !== null) row.queueHealth = queueHealth;
   if (fleetSummary !== null) row.fleetSummary = fleetSummary;
   if (budgetRefusals !== null) row.budgetRefusals = budgetRefusals;
   return row;
+}
+
+/** Wave row → the one line a human scans (D2): change names first, ids last. */
+export function waveHumanLine(row) {
+  const names = (row?.changes ?? []).map((c) => c.title).join(", ") || "—";
+  const total = row?.tasks ?? 0;
+  const parts = Object.entries(row?.counts ?? {}).map(([k, n]) => `${k}=${n}`);
+  // `ready=1/3` reads "1 of the wave's 3 tasks is ready"; the denominator is the
+  // wave total, which is why an empty wave prints `tasks=0` instead.
+  const counts = parts.length ? `${parts.join(" ")}/${total}` : "tasks=0";
+  return `${names}  ${counts}  [${row?.status ?? "?"}]${row?.live ? " [LIVE]" : ""}  (${row?.waveId} · ${row?.fleetId ?? "-"})`;
+}
+
+/** The last `task.gate` event's detail — where the gate verdict really lives. */
+export function latestGateEvent(events = []) {
+  for (let i = (events?.length ?? 0) - 1; i >= 0; i -= 1) {
+    const e = events[i];
+    if ((e?.kind ?? e?.type) === "task.gate" && e?.detail && typeof e.detail === "object") return e.detail;
+  }
+  return null;
+}
+
+/**
+ * gate is a string on old rows and `{verdict,missing,checks}` on new ones — and
+ * on this ledger the task ROW usually has no gate at all: the verdict is
+ * persisted as a `task.gate` task event. Reading only `task.gate` therefore
+ * answers "未判" for a task that was judged `unknown`, which is the exact lie
+ * this change exists to remove — so `show`/`list` pass the event trail in.
+ */
+export function gateView(task, events = null) {
+  const fromRow = task?.gate ?? null;
+  const gate = fromRow ?? latestGateEvent(events ?? []);
+  const verdict = typeof gate === "string" ? gate : (gate?.verdict ?? null);
+  const missing = Array.isArray(gate?.missing) ? gate.missing.filter(Boolean) : [];
+  const failed = (Array.isArray(gate?.checks) ? gate.checks : [])
+    .filter((c) => c?.status === "fail")
+    .map((c) => c.id)
+    .filter(Boolean);
+  return { verdict, missing, failed };
+}
+
+const GATE_HUMAN = {
+  pass: "四项检查全过，可以合",
+  block: "有检查明确没过，不能合",
+  unknown: "判不出（不算过），先补证据",
+  env_gated_pending: "codeable 全过、环境尾巴没验（不算过）",
+};
+
+/** Gate verdict in words a human can act on — never a bare enum (spec: 拒绝原因可读). */
+export function gateHuman(task, events = null) {
+  const { verdict, missing, failed } = gateView(task, events);
+  if (!verdict) return `未判 — 收敛后才出 gate 结论（现在只是 ${task?.status ?? "?"}）`;
+  const base = GATE_HUMAN[verdict] ?? "未知判定，按不能合处理";
+  const detail = missing.length ? `；缺 ${missing.join(" / ")}` : failed.length ? `；没过 ${failed.join(" / ")}` : "";
+  return `${verdict} — ${base}${detail}`;
+}
+
+/** The one command a human should run next, given status + gate. */
+export function nextStepHint(task, events = null) {
+  const taskId = String(task?.taskId ?? "<taskId>");
+  const status = task?.status ?? null;
+  if (["running", "claimed", "leased", "offered"].includes(status)) {
+    return `还在跑 — tide status 轮询（细节看 tide show ${taskId}）`;
+  }
+  const { verdict } = gateView(task, events);
+  switch (verdict) {
+    case "pass": return `能合 — tide-merge：对账产物、合 worker 分支、归档 change`;
+    case "block": return `不能合 — tide ask ${taskId} "哪项没过、能不能修"，修不了就重派`;
+    case "unknown": return `不能合 — tide ask ${taskId} "补证据/接 CI 探针"，unknown 永不算过`;
+    case "env_gated_pending": return `codeable 可推进 — tide env-round ${taskId} 只补环境尾巴`;
+    default: return `tide status 看这一波跑到哪；要追问 worker 用 tide ask ${taskId} "…"`;
+  }
+}
+
+/** `(title)` suffix only when the card carries a distinct title. */
+function taskLabel(task) {
+  const taskId = String(task?.taskId ?? "");
+  const changeId = String(task?.changeId ?? "").trim();
+  const title = String(task?.card?.title ?? "").trim();
+  const name = changeId || title || taskId;
+  return title && title !== name ? `${name}（${title}）` : name;
+}
+
+/** Task row → change name first, taskId in the trailing parens (spec: list 人读行). */
+export function taskHumanLine(task, events = null) {
+  const { verdict } = gateView(task, events);
+  const mark = STATUS_MARK[task?.status] || "?";
+  return `${taskLabel(task)}  ${mark} [${task?.status ?? "?"}]  gate=${verdict ?? "未判"}  (${task?.taskId ?? ""})`;
+}
+
+function eventLine(e) {
+  const at = e?.at ? new Date(e.at).toISOString().slice(11, 19) : "";
+  const kind = e?.kind ?? e?.type ?? "";
+  const detail = JSON.stringify(e?.evidence ?? e?.detail ?? "");
+  return `  ${at} ${kind} ${detail.slice(0, 100)}`;
+}
+
+/**
+ * `tide show` in human mode (D4): a five-line summary head that answers "能不能
+ * 合、为什么不能", then a FOLDED event trail. Full JSON stays behind `--json`;
+ * a human never has to read a 30-line object to learn the next command.
+ */
+export function showHumanLines(task, events = [], { eventLimit = 10, all = false } = {}) {
+  const mark = STATUS_MARK[task?.status] || "?";
+  const lines = [
+    `${taskLabel(task)}  ${mark} [${task?.status ?? "?"}]  (${task?.taskId ?? ""})`,
+    `gate: ${gateHuman(task, events)}`,
+    `下一步: ${nextStepHint(task, events)}`,
+    `runCwd: ${runCwdOf(task) ?? "(无记录——升级前派发的任务；tide ask 需要 --cwd)"}`,
+  ];
+  const total = events.length;
+  if (!total) {
+    lines.push("事件: （无）");
+    return lines;
+  }
+  const shown = all ? events : events.slice(-eventLimit);
+  lines.push(`事件: 共 ${total} 条${all ? "" : `，显示最近 ${shown.length} 条（--all 看全部，--json 给全量对象）`}`);
+  for (const e of shown) lines.push(eventLine(e));
+  return lines;
+}
+
+/** `--all` or the DEFAULT_WAVE_LIMIT most recent waves (listWaves is newest-first). */
+export function limitWaves(waveIds = [], { all = false, limit = DEFAULT_WAVE_LIMIT } = {}) {
+  const ids = waveIds ?? [];
+  return all ? [...ids] : ids.slice(0, limit);
 }
 
 /** The nine queueHealth keys the observability spec exposes, with honest zeros. */
@@ -363,31 +517,40 @@ async function main(argv) {
       console.log(`tide: 无波次（db ${dbPathOf(argv)}）。用 dispatch 起一个。`);
       return 0;
     }
-    for (const waveId of ids) {
-      const s = waveSummary(ledger, waveId);
-      const parts = Object.entries(s.counts).map(([k, n]) => `${k}=${n}`).join(" ");
-      console.log(`${s.waveId}  fleet=${s.fleetId ?? "-"}  status=${s.status ?? "?"}  tasks=${s.tasks}  ${parts}${s.live ? " [LIVE]" : ""}`);
+    const shown = limitWaves(ids, { all: hasFlag(argv, "all") });
+    for (const waveId of shown) console.log(waveHumanLine(waveSummary(ledger, waveId)));
+    if (shown.length < ids.length) {
+      console.log(`（只显示最近 ${shown.length} 个波次，共 ${ids.length} 个；--all 看全部，--json 永远全量）`);
     }
     return 0;
   }
 
   if (cmd === "list") {
     const waveId = flagValue(argv, "wave");
-    const ids = waveId ? [waveId] : waves();
+    const allWaves = waves();
+    const all = hasFlag(argv, "all");
+    const ids = waveId ? [waveId] : limitWaves(allWaves, { all });
     if (json) {
-      const rows = ids.map((wid) => ({ waveId: wid, tasks: tasksOf(wid) }));
+      // --json is the script/AI face: never limited, same as `status --json`.
+      const jsonIds = waveId ? [waveId] : allWaves;
+      const rows = jsonIds.map((wid) => ({ waveId: wid, tasks: tasksOf(wid) }));
       console.log(JSON.stringify({ db: dbPathOf(argv), waves: rows }, null, 2));
       return 0;
     }
     for (const wid of ids) {
       const ts = tasksOf(wid);
       if (!ts.length) continue;
-      console.log(`\n# ${wid}`);
+      const names = changeIdentities(ts).map((c) => c.title).join(", ") || "—";
+      console.log(`\n# ${names}  (${wid})`);
       for (const t of ts) {
-        const mark = STATUS_MARK[t.status] || "?";
-        const gate = t.gate ? ` gate=${t.gate.verdict ?? t.gate}` : "";
-        console.log(`  ${mark} ${t.taskId}  ${t.changeId ?? ""}  [${t.status}]${gate}`);
+        // The gate verdict lives in the task's event trail, not on its row (see
+        // gateView); listing a task without it would print "未判" for a judged task.
+        const events = (() => { try { return ledger.listTaskEvents(t.taskId); } catch { return null; } })();
+        console.log(`  ${taskHumanLine(t, events)}`);
       }
+    }
+    if (!waveId && !all && allWaves.length > ids.length) {
+      console.log(`\n（只看了最近 ${ids.length} 个波次，共 ${allWaves.length} 个；--all 看全部）`);
     }
     return 0;
   }
@@ -407,12 +570,7 @@ async function main(argv) {
       }, null, 2));
       return 0;
     }
-    console.log(JSON.stringify({ taskId: t.taskId, changeId: t.changeId, status: t.status, attempt: t.attempt, gate: t.gate, deliverable: t.deliverable, runCwd }, null, 2));
-    if (!runCwd) console.log("runCwd: (无记录——升级前派发的任务；tide ask 需要 --cwd)");
-    if (events.length) {
-      console.log(`\n事件 (${events.length}):`);
-      for (const e of events) console.log(`  ${e.at ? new Date(e.at).toISOString().slice(11, 19) : ""} ${e.kind ?? e.type ?? ""} ${JSON.stringify(e.evidence ?? e.detail ?? "").slice(0, 100)}`);
-    }
+    for (const line of showHumanLines(t, events, { all: hasFlag(argv, "all") })) console.log(line);
     return 0;
   }
 
