@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildTideOverview, tideDbPath } from "/Users/chengsishi/finddata/paas-tide/facet/tide-overview-routes.js";
+import { buildTideOverview, tideDbPath } from "./tide-overview-routes.js";
 
 test("overview: counts per status, gate verdict from evidenceRef, ageMs", () => {
   const now = 10_000;
