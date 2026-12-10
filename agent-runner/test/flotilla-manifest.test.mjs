@@ -37,6 +37,12 @@ test("the doubao extension declares argv + the BYOK env channel", () => {
   assert.equal(base.extensions.doubao.verified, null, "unverified must stay null until the real gun runs");
 });
 
+test("package.json declares the same exact acpx pin as the manifest (task 1.2)", () => {
+  const pkg = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8"));
+  assert.equal(pkg.dependencies.acpx, manifest.acpx.version, "package.json and the manifest must pin the same exact version");
+  assert.equal(/^[~^]/.test(pkg.dependencies.acpx), false, "the dependency must be exact, not a range");
+});
+
 test("a range/tag/wildcard pin is refused, not rounded to something", () => {
   for (const bad of ["^0.23.0", "~0.23.0", "latest", "0.23.x", "*"]) {
     const broken = { ...base, acpx: { ...base.acpx, version: bad, specifier: `acpx@${bad}` } };

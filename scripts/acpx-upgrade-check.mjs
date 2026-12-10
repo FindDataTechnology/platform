@@ -1,0 +1,219 @@
+#!/usr/bin/env node
+// acpx-upgrade-check.mjs — the two-file pin gate (openspec:
+// flotilla-multi-device-session-layer, task 8.2).
+//
+//   npm run acpx:upgrade-check
+//   node scripts/acpx-upgrade-check.mjs --json
+//   node scripts/acpx-upgrade-check.mjs --contracts-cmd "node /tmp/fake.mjs"
+//
+// What this gate DOES check, and refuses to fake:
+//   1. the exact pin in agent-runner/flotilla/flotilla-manifest.json agrees with
+//      the change's .openspec.yaml (contract ㉒ asserts the same equality; this
+//      script makes it a standalone entry);
+//   2. the contracts suite (scripts/dsh-contracts.mjs, the existing entry)
+//      exits 0 — via spawn, so the fake-runner test can prove either red side
+//      makes this process non-zero.
+//
+// What it does NOT do: run acpx conformance. Conformance needs acpx@<pin>
+// installed and a real agent host; pretending to run it here would turn "not
+// verified" into a green line. The JSON output therefore carries
+// `conformance: {status: "requires-real-machine", run: false, command, note}`
+// on EVERY run, pass or fail.
+//
+// Exit codes: 0 green; 2 pin/manifest problem; 3 contracts red.
+
+import { spawnSync } from "node:child_process";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { loadFlotillaManifest } from "../agent-runner/flotilla/manifest.mjs";
+
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const DEFAULT_MANIFEST = join(REPO_ROOT, "agent-runner", "flotilla", "flotilla-manifest.json");
+const CHANGE_NAME = "flotilla-multi-device-session-layer";
+const DEFAULT_CONTRACTS_CMD = "node scripts/dsh-contracts.mjs";
+
+function usage() {
+  console.log(`usage: node scripts/acpx-upgrade-check.mjs [options]
+
+  --manifest <file>      flotilla manifest (default: agent-runner/flotilla/flotilla-manifest.json)
+  --openspec <file>      .openspec.yaml carrying x-acpx_version (default: the live change, then archive)
+  --contracts-cmd <cmd>  command that runs the contracts suite (default: ${DEFAULT_CONTRACTS_CMD})
+  --timeout-ms <ms>      contracts timeout (default: 900000)
+  --json                 print ONLY the structured report
+  -h, --help             this text`);
+}
+
+function parseArgs(argv) {
+  const opts = {
+    manifest: DEFAULT_MANIFEST,
+    openspec: null,
+    contractsCmd: process.env.FLOTILLA_CONTRACTS_CMD ?? DEFAULT_CONTRACTS_CMD,
+    timeoutMs: 900_000,
+    json: false,
+  };
+  for (let i = 0; i < argv.length; i += 1) {
+    const a = argv[i];
+    if (a === "--manifest") opts.manifest = argv[++i] ?? opts.manifest;
+    else if (a === "--openspec") opts.openspec = argv[++i] ?? opts.openspec;
+    else if (a === "--contracts-cmd") opts.contractsCmd = argv[++i] ?? opts.contractsCmd;
+    else if (a === "--timeout-ms") opts.timeoutMs = Number(argv[++i] ?? opts.timeoutMs);
+    else if (a === "--json") opts.json = true;
+    else if (a === "-h" || a === "--help") opts.help = true;
+    else throw new Error(`unknown argument: ${a}`);
+  }
+  return opts;
+}
+
+/** The live change first, then an archived copy with the date prefix. */
+function defaultOpenspecFile() {
+  const candidates = [
+    join(REPO_ROOT, "openspec", "changes", CHANGE_NAME, ".openspec.yaml"),
+    join(REPO_ROOT, "openspec", "changes", "archive", CHANGE_NAME, ".openspec.yaml"),
+  ];
+  const archiveDir = join(REPO_ROOT, "openspec", "changes", "archive");
+  if (existsSync(archiveDir)) {
+    for (const name of readdirSync(archiveDir)) {
+      if (name.endsWith(`-${CHANGE_NAME}`)) candidates.push(join(archiveDir, name, ".openspec.yaml"));
+    }
+  }
+  return candidates.find((p) => existsSync(p)) ?? candidates[0];
+}
+
+/**
+ * Read one scalar without pulling in a YAML parser: the gate must run on a
+ * machine where the repo's node_modules are absent (that is exactly the
+ * machine this check is needed on). `x-acpx_version` is the sanctioned
+ * spelling; the bare one is read for older declarations.
+ */
+function readDeclaredPin(file) {
+  const text = readFileSync(file, "utf8");
+  const match = text.match(/^\s*(?:x-)?acpx_version\s*:\s*(.+?)\s*(?:#.*)?$/m);
+  if (!match) return null;
+  return match[1].trim().replace(/^["']|["']$/g, "");
+}
+
+function tail(text, max = 4_000) {
+  const body = String(text ?? "");
+  return body.length > max ? `…${body.slice(-max)}` : body;
+}
+
+function report(opts, state, code = 0) {
+  if (!opts.json) {
+    console.log(`[acpx-upgrade-check] pin ${state.acpx?.pinned ?? "?"} | change ${state.acpx?.changePin ?? "?"} | match=${state.acpx?.match === true}`);
+    console.log(`[acpx-upgrade-check] contracts: ${state.contracts?.ok ? "green" : "red"} (exit ${state.contracts?.exitCode ?? "?"})`);
+    console.log(`[acpx-upgrade-check] conformance: NOT RUN — requires real machine (${state.conformance.command})`);
+    if (!state.ok) console.log(`[acpx-upgrade-check] FAILED: ${state.code}${state.error ? ` — ${state.error}` : ""}`);
+  }
+  console.log(JSON.stringify(state, null, 2));
+  process.exit(code);
+}
+
+let opts;
+try {
+  opts = parseArgs(process.argv.slice(2));
+} catch (e) {
+  console.error(`[acpx-upgrade-check] ${e.message}`);
+  usage();
+  process.exit(2);
+}
+if (opts.help) {
+  usage();
+  process.exit(0);
+}
+
+const state = {
+  ok: false,
+  code: "unknown",
+  acpx: {
+    package: "acpx",
+    pinned: null,
+    manifest: opts.manifest,
+    changeFile: null,
+    changePin: null,
+    match: false,
+  },
+  contracts: {
+    command: opts.contractsCmd,
+    exitCode: null,
+    signal: null,
+    ok: false,
+    stdoutTail: "",
+    stderrTail: "",
+  },
+  conformance: {
+    status: "requires-real-machine",
+    run: false,
+    command: "pnpm --filter acpx run conformance:run",
+    note: "not executed by this gate: conformance needs acpx@<pin> installed and a real agent host (task 4.3). Record the version and artifact before changing the pin.",
+  },
+  next: [
+    "run conformance on a real machine: pnpm --filter acpx run conformance:run",
+    "bump the pin in flotilla-manifest.json AND the change's .openspec.yaml in one commit, only after conformance + contracts are both green",
+  ],
+};
+
+let manifest;
+try {
+  manifest = loadFlotillaManifest(opts.manifest);
+} catch (e) {
+  state.code = "manifest_invalid";
+  state.error = e?.message || String(e);
+  report(opts, state, 2);
+}
+state.acpx.pinned = manifest.acpx.version;
+state.conformance.command = manifest.acpx.conformanceCommand ?? state.conformance.command;
+
+const openspecFile = opts.openspec ?? defaultOpenspecFile();
+state.acpx.changeFile = openspecFile;
+if (!existsSync(openspecFile)) {
+  state.code = "acpx_pin_missing";
+  state.error = `no .openspec.yaml at ${openspecFile}`;
+  report(opts, state, 2);
+}
+state.acpx.changePin = readDeclaredPin(openspecFile);
+if (!state.acpx.changePin) {
+  state.code = "acpx_pin_missing";
+  state.error = `acpx_version is not declared in ${openspecFile}`;
+  report(opts, state, 2);
+}
+state.acpx.match = String(state.acpx.changePin) === String(manifest.acpx.version);
+
+// Pin drift stops here: when the two files disagree, "which acpx ran" is
+// already unanswerable and a 15-minute contracts run adds no information.
+if (!state.acpx.match) {
+  state.ok = false;
+  state.code = "acpx_pin_drift";
+  state.error = `manifest says ${manifest.acpx.version}, ${openspecFile} says ${state.acpx.changePin}`;
+  report(opts, state, 2);
+}
+
+const contracts = spawnSync(opts.contractsCmd, {
+  cwd: REPO_ROOT,
+  shell: true,
+  encoding: "utf8",
+  timeout: Number(opts.timeoutMs) > 0 ? Number(opts.timeoutMs) : 900_000,
+  maxBuffer: 16 * 1024 * 1024,
+});
+state.contracts.exitCode = contracts.status;
+state.contracts.signal = contracts.signal ?? null;
+state.contracts.ok = contracts.status === 0;
+state.contracts.stdoutTail = tail(contracts.stdout);
+state.contracts.stderrTail = tail(contracts.stderr);
+if (contracts.error) {
+  state.contracts.error = contracts.error.message;
+  state.contracts.ok = false;
+}
+
+if (!state.contracts.ok) {
+  state.ok = false;
+  state.code = "contracts_failed";
+  state.error = `contracts suite exited ${state.contracts.exitCode ?? "null"}${state.contracts.signal ? ` (signal ${state.contracts.signal})` : ""}`;
+  report(opts, state, 3);
+}
+
+state.ok = true;
+state.code = "ok";
+delete state.error;
+report(opts, state, 0);

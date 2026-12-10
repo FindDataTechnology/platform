@@ -34,6 +34,7 @@ import {
   FlotillaStoreError,
   SESSION_STATES,
   createMemoryStore,
+  createPgStore,
   createPostgresStore,
   createSqliteStore,
   exportSession,
@@ -46,6 +47,14 @@ import {
   sessionKeyString,
 } from "./store.mjs";
 import { LEASE_EVENT_TO_STATE, createLeaseBinding, leaseFactsFromTask, recordFromTask, resumePlanFor } from "./lease-binding.mjs";
+import {
+  LEASE_EVENT_KINDS,
+  LEASE_EVENT_NAMES,
+  createLeaseEventListener,
+  leaseEventKindOf,
+  sessionKeyOfEvent,
+  taskAddressOfEvent,
+} from "./lease-events.mjs";
 import {
   FLOTILLA_ADAPTER_METHODS,
   FlotillaAcpxAdapter,
@@ -61,12 +70,16 @@ export {
   FLOTILLA_ENABLED_ENV,
   FlotillaAcpxAdapter,
   FlotillaStoreError,
+  LEASE_EVENT_KINDS,
+  LEASE_EVENT_NAMES,
   LEASE_EVENT_TO_STATE,
   SESSION_STATES,
   SessionResumeRequiredError,
   createFlotillaAdapter,
   createLeaseBinding,
+  createLeaseEventListener,
   createMemoryStore,
+  createPgStore,
   createPostgresStore,
   createSqliteStore,
   credentialEnvFor,
@@ -75,6 +88,7 @@ export {
   flotillaLane,
   flotillaSessionIdFor,
   importSession,
+  leaseEventKindOf,
   leaseFactsFromTask,
   loadFlotillaManifest,
   normalizeSessionRecord,
@@ -88,7 +102,9 @@ export {
   resolveProfile,
   resumePlanFor,
   sessionKey,
+  sessionKeyOfEvent,
   sessionKeyString,
+  taskAddressOfEvent,
   usageFromPromptResponse,
   validateFlotillaManifest,
 };

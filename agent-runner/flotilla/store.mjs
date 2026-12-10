@@ -559,8 +559,14 @@ export function createPostgresStore({ pool, schema = "public", now = () => Date.
   };
 }
 
-// ── export / import (explicit cross-environment handoff) ────────────────────
+/**
+ * Alias with the shorter spelling the change text uses (`createPgStore`).
+ * Same function object, not a second implementation: a second wrapper is how
+ * two backends start drifting.
+ */
+export const createPgStore = createPostgresStore;
 
+// ── export / import (explicit cross-environment handoff) ────────────────────
 export const FLOTILLA_EXPORT_KIND = "flotilla-session-export";
 export const FLOTILLA_EXPORT_VERSION = 1;
 
