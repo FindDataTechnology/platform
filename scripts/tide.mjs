@@ -55,7 +55,7 @@ export function usageText() {
     "  events <taskId>                原始 task_events",
     "  dispatch --changes a,b --repo <r> --cwd <w> [--runner facet|acp]",
     "           [--harness doubao|claude] [--model <m>] [--pack <ref> [--agent <id>]]",
-    "           [--fleet <lane>]  # 不同 lane 可并行；同名 lane 同时只一支 open 波次",
+    "           [--fleet <lane>] [--repos id:path[:branch],...]  # 不同 lane 可并行；--repos 开跨仓成对派发",
     "                                 派发一个 backlog（同一个 db）",
     "  ask <taskId> \"text\"            对跑过/跑完的 worker 续问（facet chat --resume）",
     "  help                           本用法",
@@ -228,7 +228,7 @@ async function main(argv) {
     const changes = flagValue(argv, "changes");
     if (!changes) { console.error("tide dispatch 需要 --changes a,b,c --repo <r> --cwd <w>"); return 2; }
     const args = ["scripts/tide-run-backlog.mjs", "--changes", changes, "--repo", path.resolve(flagValue(argv, "repo", REPO)), "--cwd", path.resolve(flagValue(argv, "cwd", REPO)), "--db", dbPathOf(argv)];
-    for (const k of ["runner", "facet-harness", "harness", "model", "limit", "turn-deadline-ms", "pack", "agent", "fleet"]) {
+    for (const k of ["runner", "facet-harness", "harness", "model", "limit", "turn-deadline-ms", "pack", "agent", "fleet", "repos"]) {
       const v = flagValue(argv, k);
       if (v !== null) args.push(`--${k}`, v);
     }
