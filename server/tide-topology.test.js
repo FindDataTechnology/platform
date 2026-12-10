@@ -4,15 +4,21 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  TIDE_PACK_DIRS,
   TIDE_PERMISSION_ROLES,
   TIDE_RUNTIME_PRESETS,
+  readTidePackInputs,
+  tidePackPaths,
   validateTideTopology,
 } from "./tide-topology.js";
 
 // workspace-only: reads the sibling ../fleet-packs tree, which exists only in
 // the workspace checkout, not in the public CI tree — skipped there, run here.
+// FP_PACKS_ROOT points at a fleet-packs root when several worktrees coexist
+// (`~/finddata/fleet-packs` is shared; a tide branch may live in another clone).
 const REPO = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const PACKS = path.join(REPO, "..", "fleet-packs", "tide");
+const PACKS_ROOT = process.env.FP_PACKS_ROOT || path.join(REPO, "..", "fleet-packs");
+const PACKS = path.join(PACKS_ROOT, "tide");
 const ROLES = path.join(PACKS, "tide-coding-roles", "manifest.json");
 const FLEET = path.join(PACKS, "tide-coding-fleet", "manifest.json");
 
@@ -90,4 +96,46 @@ test("red: a role mapped into two runtime presets breaks the collapse", () => {
   const res = validateTideTopology({ rolesManifest, fleetManifest, runtimePresets: presets });
   assert.equal(res.ok, false);
   assert.ok(codes(res).includes("TIDE_RUNTIME_PRESETS"));
+});
+
+// ── thin reader (build-tide-pack-from-topology) ─────────────────────────────
+
+test("tidePackPaths: default layout is <packsRoot>/tide/<pack>/manifest.json", () => {
+  const paths = tidePackPaths({ packsRoot: "/x/fleet-packs" });
+  assert.equal(paths.roles, path.join("/x/fleet-packs", "tide", TIDE_PACK_DIRS.roles, "manifest.json"));
+  assert.equal(paths.fleet, path.join("/x/fleet-packs", "tide", TIDE_PACK_DIRS.fleet, "manifest.json"));
+  // a checkout whose packs sit at the root (no tide/ level) is layout too, not a special case
+  assert.equal(tidePackPaths({ packsRoot: "/x", tideDir: "" }).roles, path.join("/x", "tide-coding-roles", "manifest.json"));
+  assert.throws(() => tidePackPaths({}), /packsRoot is required/);
+});
+
+test("readTidePackInputs: explicit paths win, reading is injected (no disk)", () => {
+  const seen = [];
+  const res = readTidePackInputs({
+    rolesPath: "/stage/tide/tide-coding-roles/manifest.json",
+    fleetPath: "/stage/tide/tide-coding-fleet/template.json",
+    readJson: (p) => {
+      seen.push(p);
+      return { from: p };
+    },
+  });
+  assert.deepEqual(seen, [
+    "/stage/tide/tide-coding-roles/manifest.json",
+    "/stage/tide/tide-coding-fleet/template.json",
+  ]);
+  assert.deepEqual(res.rolesManifest, { from: "/stage/tide/tide-coding-roles/manifest.json" });
+  assert.deepEqual(res.fleetManifest, { from: "/stage/tide/tide-coding-fleet/template.json" });
+  // half a pair is a caller bug: refuse instead of reading one and guessing the other
+  assert.throws(() => readTidePackInputs({ rolesPath: "/only/roles.json" }), /both rolesPath and fleetPath/);
+});
+
+test("readTidePackInputs: the repo packs it reads are the ones the validator judges", () => {
+  const res = readTidePackInputs({ packsRoot: PACKS_ROOT });
+  assert.deepEqual(res.paths, { roles: ROLES, fleet: FLEET });
+  assert.deepEqual(res.rolesManifest, JSON.parse(fs.readFileSync(ROLES, "utf8")));
+  assert.deepEqual(res.fleetManifest, JSON.parse(fs.readFileSync(FLEET, "utf8")));
+  assert.deepEqual(
+    validateTideTopology(res),
+    validateTideTopology({ rolesManifest: res.rolesManifest, fleetManifest: res.fleetManifest }),
+  );
 });

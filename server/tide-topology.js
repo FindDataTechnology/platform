@@ -4,7 +4,10 @@
 // collapses them into conductor / worker / gate. This module is the single
 // declaration + validation of that mapping, and it pins the pack facts the
 // change requires (skills, per-role tool faces, implementer harness, supervisor
-// mode with zero handoffs). Pure: callers pass parsed manifests.
+// mode with zero handoffs). Validation stays pure — callers pass parsed
+// manifests; `readTidePackInputs` below is the one place that touches disk.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { getHarness } from "../lib/harness-catalog.js";
 import { validateOrchestration } from "./fleet-orchestration.js";
 
@@ -39,6 +42,54 @@ export const TIDE_ROLE_TOOLS = Object.freeze({
   "tide-verifier": Object.freeze(["memory_query", "memory_read_page", "memory_write_page"]),
   "tide-steward": Object.freeze(["memory_query", "memory_read_page", "memory_write_page"]),
 });
+
+// ── pack layout reader (openspec: build-tide-pack-from-topology) ────────────
+//
+// The cast gate needs the two manifests, not the validator's judgment. Before
+// this reader every caller re-derived the layout (`<packsRoot>/tide/<pack>/
+// manifest.json`) by hand, and a cast that staged copies elsewhere had to
+// re-implement the join — the kind of duplication that drifts silently. Path
+// math is pure; JSON reading is injectable so it is testable without a disk.
+
+export const TIDE_PACK_DIRS = Object.freeze({
+  roles: "tide-coding-roles",
+  fleet: "tide-coding-fleet",
+});
+
+function readJsonFile(file) {
+  return JSON.parse(readFileSync(file, "utf8"));
+}
+
+/** Manifest paths of the two tide packs inside a fleet-packs checkout. */
+export function tidePackPaths({ packsRoot, tideDir = "tide" } = {}) {
+  if (typeof packsRoot !== "string" || packsRoot.length === 0) {
+    throw new Error("tidePackPaths: packsRoot is required");
+  }
+  const base = tideDir ? join(packsRoot, tideDir) : packsRoot;
+  return {
+    roles: join(base, TIDE_PACK_DIRS.roles, "manifest.json"),
+    fleet: join(base, TIDE_PACK_DIRS.fleet, "manifest.json"),
+  };
+}
+
+/**
+ * Thin reader: hand `validateTideTopology` its two inputs.
+ *
+ * Explicit `rolesPath` / `fleetPath` win over `packsRoot` (a cast stages copies
+ * outside the repo); both must be given together — half a pair is a caller bug,
+ * not a pack state, so it throws instead of reading one path and guessing.
+ */
+export function readTidePackInputs({ packsRoot, tideDir, rolesPath, fleetPath, readJson = readJsonFile } = {}) {
+  if (Boolean(rolesPath) !== Boolean(fleetPath)) {
+    throw new Error("readTidePackInputs: give both rolesPath and fleetPath, or neither (then packsRoot)");
+  }
+  const paths = rolesPath ? { roles: rolesPath, fleet: fleetPath } : tidePackPaths({ packsRoot, tideDir });
+  return {
+    rolesManifest: readJson(paths.roles),
+    fleetManifest: readJson(paths.fleet),
+    paths,
+  };
+}
 
 function fail(errors, code, error) {
   errors.push({ code, error });
