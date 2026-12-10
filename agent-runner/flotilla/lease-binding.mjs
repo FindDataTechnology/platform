@@ -73,7 +73,7 @@ export function mergeSessionFacts(existing, incoming) {
   return merged;
 }
 
-export function createLeaseBinding(store, { now = () => Date.now(), host = null, log = null } = {}) {
+export function createLeaseBinding(store, { now = () => Date.now(), host = null, log = null, onEvent = null } = {}) {
   if (!store?.getSession || !store?.upsertSession) throw new Error("createLeaseBinding needs a flotilla store");
 
   const write = (key, record, version, opts) => store.upsertSession(key, record, version, opts);
@@ -105,10 +105,15 @@ export function createLeaseBinding(store, { now = () => Date.now(), host = null,
         return { ok: false, code: "session_closed", closeReason: existing.closeReason ?? null, record: existing };
       }
       if (existing && existing.status === "closed" && reopen) {
-        const log = this?.log;
         const event = { event: "flotilla.session_reopened", sessionId: existing.flotillaSessionId, leaseId, leaseVersion: version, closeReason: existing.closeReason, timestamp: now() };
         log?.warn?.(JSON.stringify(event));
         console.warn(JSON.stringify(event));
+        // Durable trail: the event sink is injected (index.mjs owns
+        // appendSessionEvent and already imports this module — importing it
+        // back would cycle). Absent sink = console trail only, said aloud.
+        if (typeof onEvent === "function") {
+          try { onEvent("flotilla.session_reopened", event); } catch (e) { log?.warn?.(`[flotilla] reopen event sink threw: ${e?.message || e}`); }
+        }
         const rewritten = await write(k, { ...existing, status: "active", heartbeatTs: now(), closeReason: null }, version, { allowEqual: true });
         if (!rewritten.ok) return conflict(k, rewritten, version);
         return { ok: true, reused: true, resumed: false, record: rewritten.record, resumePlan: resumePlanFor(rewritten.record) };
@@ -150,6 +155,10 @@ export function createLeaseBinding(store, { now = () => Date.now(), host = null,
       const version = Number(leaseVersion);
       const existing = await store.getSession(k);
       if (!existing) return { ok: false, code: "not_found", error: "no session to heartbeat" };
+      // closed is terminal on EVERY path (finddata-17 reproduction: a late
+      // heartbeat with a higher attempt revived a harvested session). A
+      // heartbeat must never resurrect; reopening is an explicit operator act.
+      if (existing.status === "closed") return { ok: true, unchanged: true, record: existing, code: "session_closed" };
       if (existing.leaseId !== leaseId) {
         return {
           ok: false,

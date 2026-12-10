@@ -246,3 +246,36 @@ test("closed + higher-version takeover refuses (4th path: takeover must not resu
   const rec = await store.getSession(KEY);
   assert.equal(rec.status, "closed", "a takeover must not change the terminal state");
 });
+
+test("closed + late heartbeat refuses (5th path: heartbeat must not resurrect)", async () => {
+  const now = Date.now();
+  const store = createMemoryStore({ now: () => now });
+  const lease = createLeaseBinding(store, { now: () => now, host: "host-a", log: { warn() {} } });
+  await lease.bindSessionToLease(KEY, { leaseId: "L1", leaseVersion: 1, record: { taskId: "t1" } });
+  await lease.onLeaseClosed(KEY, { leaseId: "L1", reason: "merged" });
+  const out = await lease.heartbeat(KEY, { leaseId: "L1", leaseVersion: 2 });
+  assert.equal(out.unchanged, true);
+  assert.equal(out.code, "session_closed");
+  const rec = await store.getSession(KEY);
+  assert.equal(rec.status, "closed");
+});
+
+test("reopen writes a durable audit event through the injected sink", async () => {
+  const now = Date.now();
+  const store = createMemoryStore({ now: () => now });
+  const warnings = [];
+  const seen = [];
+  const lease = createLeaseBinding(store, {
+    now: () => now, host: "host-a",
+    log: { warn: (m) => warnings.push(String(m)) },
+    onEvent: (kind, payload) => seen.push({ kind, payload }),
+  });
+  await lease.bindSessionToLease(KEY, { leaseId: "L1", leaseVersion: 1, record: { taskId: "t1" } });
+  await lease.onLeaseClosed(KEY, { leaseId: "L1", reason: "merged" });
+  const out = await lease.bindSessionToLease(KEY, { leaseId: "L2", leaseVersion: 7, reopen: true });
+  assert.equal(out.ok, true);
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].kind, "flotilla.session_reopened");
+  assert.equal(seen[0].payload.closeReason, "merged");
+  assert.ok(warnings.some((w) => w.includes("session_reopened")), "the injected log saw the reopen too");
+});
