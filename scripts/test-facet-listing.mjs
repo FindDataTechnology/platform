@@ -7,7 +7,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+// The refusals quote catalog strings; pin the locale so an English
+// environment asserts the same text the catalog declares.
+process.env.FACET_LANG = "zh-CN";
+import { setLocale } from "../facet/cli/i18n.mjs";
 import { attachListing } from "../facet/cli/facet.js";
+setLocale("zh-CN");
 
 const manifest = () => ({ name: "lex-core", description: "x" });
 const listing = (over = {}) => ({
@@ -41,5 +46,6 @@ test("a settlement subject is refused", () => {
 });
 
 test("an invalid envelope is refused by the shared validator", () => {
+  setLocale("zh-CN");
   assert.throws(() => attachListing(manifest(), listing({ asset: { kind: "pack", id: "", version: "1" } })), /不合法/);
 });

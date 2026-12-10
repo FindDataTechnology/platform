@@ -58,6 +58,7 @@ silent default — the publish gate names the missing knob
 | `hermes` | `mcpStartup` |
 | `kimi` | `mcpStartup` |
 | `doubao` | `mcpStartup` |
+| `flotilla` |  |
 
 Install-only harnesses (`zcode`, `workbuddy`, `openclaw`, `trae`) carry no
 execute facet and therefore no runtime knobs.

@@ -40,7 +40,7 @@ const PROVIDER_ENV_KEYS = [
 function sandbox(hits = []) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "facet-chat-"));
   for (const dir of hits) fs.mkdirSync(path.join(home, dir), { recursive: true });
-  const env = { ...process.env, HOME: home, FACET_HOME: home, NO_PROXY: "127.0.0.1,localhost", no_proxy: "127.0.0.1,localhost" };
+  const env = { ...process.env, FACET_LANG: "zh-CN", HOME: home, FACET_HOME: home, NO_PROXY: "127.0.0.1,localhost", no_proxy: "127.0.0.1,localhost" };
   for (const key of PROVIDER_ENV_KEYS) delete env[key];
   return { home, env };
 }

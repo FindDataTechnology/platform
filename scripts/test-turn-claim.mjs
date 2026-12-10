@@ -79,7 +79,9 @@ test("carrier: shape is two-sided — junk is refused on the reader side too", (
 });
 
 test("terminal vocabulary: closed set, and the non-failures are excluded from rates", () => {
-  assert.deepEqual([...TERMINAL_REASONS], ["ok", "failed", "interrupted", "cancelled", "lease_expired", "incomplete"]);
+  // 'blocked' joined the closed set with agent-session-supervisor (the
+  // supervisor's honest dead end — neither a pass nor a failure).
+  assert.deepEqual([...TERMINAL_REASONS], ["ok", "failed", "interrupted", "cancelled", "lease_expired", "incomplete", "blocked"]);
   assert.equal(isTerminalReason("interrupted"), true);
   assert.equal(isTerminalReason("timeout"), false, "a word outside the set is not guessable into one");
   assert.equal(countsAsFailure("failed"), true);
