@@ -1,0 +1,38 @@
+# Tasks
+
+## 1. 分类纯函数
+
+- [ ] 1.1 `scripts/tide.mjs` 新增导出纯函数 `classifyReadyTasks({tasks, roots, fs})`：对每条 ready 任务按优先级判 archived / elsewhere / active / superseded / orphaned（口径见 design D3） — **verify**: 五类各一条夹具单测；归档优先于 worktree 存在的用例
+- [ ] 1.1b **跨根同名优先级**：本仓 active 命中时 MUST 判 active（即使外根存在同名旧归档；实测案例 harness-skill-router 在 paas-tide active、paas-deferred-mcp 有 12-05 旧归档） — **verify**: 该案例夹具断言分类为 active 且不转 done；报告中注明外根历史归档
+- [ ] 1.2 维护根解析 `resolveOpenspecRoots()`：读 `fd-infra-deploy/tools/maintenance-roots.txt` 的 root/satellite 行拼 openspec 根；不可读 → 降级「本仓 + ~/finddata」并返回 `degraded: true` — **verify**: 正常清单与缺失清单两种夹具；降级标志正确
+- [ ] 1.3 archive 目录名解析（`YYYY-MM-DD-<change>`）；不可解析的单列 `superseded` 且 reason 注明 — **verify**: 坏目录名夹具进 superseded 分类，reason 含「unparseable」
+
+## 2. reconcile 命令
+
+- [ ] 2.1 `tide reconcile [--apply] [--json]` 接入 `scripts/tide.mjs` 子命令骨架（含 help 文本、`--db` 支持） — **verify**: `node scripts/tide.mjs reconcile` 输出五类计数 + 明细；`--json` 为合法 JSON
+- [ ] 2.2 `--apply` 写路径：archived 类任务 → `done` + `task.reconciled {reason:"change_archived", archivePath, checkedAt}`；幂等（二次运行 0 changed） — **verify**: 单测断言状态转移、事件形状、幂等
+- [ ] 2.3 默认报告态零写入 — **verify**: 报告态前后 `task_ledger` 哈希一致
+- [ ] 2.4 superseded / orphaned 在任何模式下都不自动转态 — **verify**: 夹具断言 `--apply` 后两类任务状态不变
+
+## 3. 可观测面接入
+
+- [ ] 3.1 `tide status --json` 的 `queueHealth` 新增 `orphanedReady`（loop report 计算写入） — **verify**: 有 1 条 orphaned 时该键为 1；既有九键语义不变（现有 queueHealth 测试全绿）
+- [ ] 3.2 conductor loop 每轮末尾跑 report-only reconcile，分类计数写进 queueHealth；`--apply` 永不自动 — **verify**: loop 一轮后台账零变更，输出含计数
+
+## 4. 现状快照与真实验收
+
+- [ ] 4.1 跑一次报告态 `tide reconcile`，把 36 条 ready 的分类拍成快照落 `notes/reconcile-2026-12-11.md` — **verify**: notes 文件含五类计数（预期 archived≈17 / active≈16 / elsewhere≈3 / superseded+orphaned=0）与逐条明细
+- [ ] 4.2 人工审阅后 `--apply` — **verify**: ready 36 → 19；done 增加 17；`task_events` 出现 17 条 `task.reconciled`
+- [ ] 4.3 幂等验证：紧接着再跑 `--apply` — **verify**: 输出 0 changed，状态与事件数不变
+- [ ] 4.4 `tide reconcile` 之后再 `tide status` — **verify**: ready 计数与真实在途任务数一致；报告可复跑
+
+## 5. 契约与归档
+
+- [ ] 5.1 `openspec validate tide-ledger-reconcile --strict` — **verify**: 退出码 0
+- [ ] 5.2 更新 `tide` help 与 README 的命令面（reconcile 条目） — **verify**: `tide help` 列出 reconcile 及两态说明
+- [ ] 5.3 归档本 change 并把 specs 同步进主 specs — **verify**: `openspec archive tide-ledger-reconcile` 后 `openspec/specs/tide-ledger-reconcile/spec.md` 存在
+
+## Workflow follow-up
+
+- 4.1 的快照是 finddata-40 明确要求的「先跑一轮把现状拍出来」；拍完先给它看再 4.2。
+- elsewhere 的 3 条（tide-v2-task-lease-acp-workers / pack-memory-scope-runtime / recruitment-local-executor）处置由人工决定，本 change 只列不转。
