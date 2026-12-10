@@ -780,6 +780,10 @@ function isExcluded(relPath) {
   // it made CI die at import — the same failure class as
   // `diagnose-platform-state.mjs`, which cost weeks of red. Keep it in the drop.
   if (relPath === "scripts/probe-substrate-kernel.mjs") return false;
+  // Same class a third time: `probe-tide-gate.mjs` is a local ledger probe
+  // (matches `scripts/probe-*.mjs`), its TEST ships, and excluding the file
+  // made all 8 unit shards ERR_MODULE_NOT_FOUND (round 24).
+  if (relPath === "scripts/probe-tide-gate.mjs") return false;
   if (EXCLUDE_PREFIXES.some((p) => relPath === p.slice(0, -1) || relPath.startsWith(p))) return true;
   if (EXCLUDE_PREFIXES_EXTRA.some((p) => relPath.startsWith(p))) return true;
   if (GLOB_RES.some((re) => re.test(relPath))) return true;
