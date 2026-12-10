@@ -248,6 +248,21 @@ export function createMemoryStore({ now = () => Date.now(), observe = null, log 
       }
       return out.sort((a, b) => a.updatedAt - b.updatedAt);
     },
+    pruneSessions({ olderThan, now = Date.now(), dryRun = false } = {}) {
+      if (olderThan == null) throw new FlotillaStoreError("pruneSessions requires olderThan (ms since epoch)", { code: STORE_CODE.INVALID_KEY });
+      const threshold = Number(olderThan);
+      const currentNow = Number(now);
+      if (!Number.isFinite(threshold) || !Number.isFinite(currentNow)) throw new FlotillaStoreError("olderThan and now must be finite numbers", { code: STORE_CODE.INVALID_KEY });
+      const toPrune = [];
+      for (const [ks, rec] of rows.entries()) {
+        if ((rec.status === "closed" || rec.status === "interrupted") && rec.updatedAt < threshold) {
+          toPrune.push(ks);
+        }
+      }
+      if (dryRun) return { ok: true, pruned: toPrune.length, wouldPrune: toPrune.map((ks) => parseSessionKey(ks)) };
+      for (const ks of toPrune) rows.delete(ks);
+      return { ok: true, pruned: toPrune.length };
+    },
     close() {},
   };
 }
@@ -432,6 +447,18 @@ function sqliteLikeStore(db, { now = () => Date.now(), kind = "sqlite", observe 
         : prepare("SELECT * FROM flotilla_sessions WHERE tenant_id = ? AND cell_id = ? ORDER BY updated_at").all(String(tenantId ?? ""), String(cellId));
       return (rows ?? []).map(rowToRecord).filter(Boolean);
     },
+    pruneSessions({ olderThan, now = Date.now(), dryRun = false } = {}) {
+      if (olderThan == null) throw new FlotillaStoreError("pruneSessions requires olderThan (ms since epoch)", { code: STORE_CODE.INVALID_KEY });
+      const threshold = Number(olderThan);
+      const currentNow = Number(now);
+      if (!Number.isFinite(threshold) || !Number.isFinite(currentNow)) throw new FlotillaStoreError("olderThan and now must be finite numbers", { code: STORE_CODE.INVALID_KEY });
+      if (dryRun) {
+        const rows = prepare("SELECT tenant_id, cell_id, task_address FROM flotilla_sessions WHERE (status = 'closed' OR status = 'interrupted') AND updated_at < ?").all(threshold);
+        return { ok: true, pruned: rows.length, wouldPrune: rows.map((r) => ({ tenantId: r.tenant_id, cellId: r.cell_id, taskAddress: r.task_address })) };
+      }
+      const info = prepare("DELETE FROM flotilla_sessions WHERE (status = 'closed' OR status = 'interrupted') AND updated_at < ?").run(threshold);
+      return { ok: true, pruned: Number(info?.changes ?? 0) };
+    },
     close() {
       try { db.close?.(); } catch { /* already closed */ }
     },
@@ -599,6 +626,18 @@ export function createPostgresStore({ pool, schema = "public", now = () => Date.
         : await q(`SELECT * FROM ${table} WHERE tenant_id = $1 AND cell_id = $2 ORDER BY updated_at`, [String(tenantId ?? ""), String(cellId)]);
       return (res?.rows ?? []).map(rowToRecord).filter(Boolean);
     },
+    async pruneSessions({ olderThan, now = Date.now(), dryRun = false } = {}) {
+      if (olderThan == null) throw new FlotillaStoreError("pruneSessions requires olderThan (ms since epoch)", { code: STORE_CODE.INVALID_KEY });
+      const threshold = Number(olderThan);
+      const currentNow = Number(now);
+      if (!Number.isFinite(threshold) || !Number.isFinite(currentNow)) throw new FlotillaStoreError("olderThan and now must be finite numbers", { code: STORE_CODE.INVALID_KEY });
+      if (dryRun) {
+        const res = await q(`SELECT tenant_id, cell_id, task_address FROM ${table} WHERE (status = 'closed' OR status = 'interrupted') AND updated_at < $1`, [threshold]);
+        return { ok: true, pruned: res?.rows?.length ?? 0, wouldPrune: (res?.rows ?? []).map((r) => ({ tenantId: r.tenant_id, cellId: r.cell_id, taskAddress: r.task_address })) };
+      }
+      const res = await q(`DELETE FROM ${table} WHERE (status = 'closed' OR status = 'interrupted') AND updated_at < $1`, [threshold]);
+      return { ok: true, pruned: res?.rowCount ?? 0 };
+    },
     async close() {},
   };
 }
@@ -688,4 +727,86 @@ export async function importSession(store, archive, targetKey, { now = Date.now(
   // Round-trip check: the caller gets the record the store actually holds.
   const stored = await store.getSession(key);
   return { ok: true, record: stored, key };
+}
+
+/**
+ * Prune NDJSON event log files by timestamp. Each line is expected to have an
+ * `at` field (ms since epoch). Keeps lines with `at >= olderThan`; atomically
+ * rewrites the file. Returns `{ ok: true, kept: n, dropped: m }`.
+ * Dry-run returns the counts without modifying files.
+ */
+export function pruneEvents({ olderThan, now = Date.now(), dryRun = false, dir = "flotilla-events", root = process.cwd() } = {}) {
+  if (olderThan == null) throw new FlotillaStoreError("pruneEvents requires olderThan (ms since epoch)", { code: STORE_CODE.INVALID_KEY });
+  const threshold = Number(olderThan);
+  const currentNow = Number(now);
+  if (!Number.isFinite(threshold) || !Number.isFinite(currentNow)) throw new FlotillaStoreError("olderThan and now must be finite numbers", { code: STORE_CODE.INVALID_KEY });
+
+  const fs = createRequire(import.meta.url)("node:fs");
+  const path = createRequire(import.meta.url)("node:path");
+  const { readdirSync, readFileSync, writeFileSync, renameSync } = fs;
+  const { join, resolve } = path;
+
+  const eventDir = resolve(root, dir);
+  let files = [];
+  try {
+    files = readdirSync(eventDir).filter((f) => f.endsWith(".jsonl"));
+  } catch {
+    return { ok: true, kept: 0, dropped: 0, files: 0 };
+  }
+
+  let totalKept = 0;
+  let totalDropped = 0;
+  let totalFiles = 0;
+
+  for (const file of files) {
+    const filePath = join(eventDir, file);
+    let content;
+    try {
+      content = readFileSync(filePath, "utf8");
+    } catch {
+      continue;
+    }
+    const lines = content.split("\n").filter((l) => l.trim());
+    if (!lines.length) continue;
+
+    let kept = 0;
+    let dropped = 0;
+    const newLines = [];
+    for (const line of lines) {
+      let at = null;
+      try {
+        const parsed = JSON.parse(line);
+        at = Number(parsed?.at);
+      } catch {
+        // Unparseable line: keep it (cannot determine age)
+        newLines.push(line);
+        kept++;
+        continue;
+      }
+      // Keep lines with no valid timestamp (cannot determine age)
+      if (!Number.isFinite(at)) {
+        newLines.push(line);
+        kept++;
+        continue;
+      }
+      if (at >= threshold) {
+        newLines.push(line);
+        kept++;
+      } else {
+        dropped++;
+      }
+    }
+
+    totalKept += kept;
+    totalDropped += dropped;
+    totalFiles++;
+
+    if (!dryRun && dropped > 0) {
+      const tmpPath = `${filePath}.tmp`;
+      writeFileSync(tmpPath, newLines.join("\n") + (newLines.length ? "\n" : ""));
+      renameSync(tmpPath, filePath);
+    }
+  }
+
+  return { ok: true, kept: totalKept, dropped: totalDropped, files: totalFiles };
 }

@@ -6435,6 +6435,14 @@ function resolveChatSessionId(work, resume) {
   if (typeof resume === "string" && resume) return resume;
   return null;
 }
+
+// WHY a separate .facet-chat-session.json instead of flotilla store:
+// - facet chat is a single-machine, single-user CLI tool (no tenant, no cell, no lease)
+// - flotilla is the serving-layer session layer for multi-host ACP resume (tenant/cell/task-address keyed, lease-fenced)
+// - conflating them would force a local chat to carry tenant/cell identity it doesn't have, and would leak serving-layer lease semantics into a purely local persistence shim
+// - the two stores have different lifecycles: facet chat sessionId survives across CLI invocations in the same workspace; flotilla sessions are bound to tide task claims and expire with leases
+// - decision (task 15.3): keep the bypass, document the rationale here
+
 function persistChatSessionId(work, sessionId) {
   try {
     writeFileSync(facetChatSessionStore(work), JSON.stringify({ sessionId, at: new Date().toISOString() }));

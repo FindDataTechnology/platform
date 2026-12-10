@@ -63,6 +63,15 @@ function fakePgPool() {
         return { rows: out.map(clone), rowCount: out.length };
       }
 
+      // pruneSessions: SELECT/DELETE ... WHERE (status = 'closed' OR status = 'interrupted') AND updated_at < $1
+      if (/^(SELECT|DELETE) .*FROM \S+ WHERE \(status = 'closed' OR status = 'interrupted'\) AND updated_at < \$1/i.test(sql)) {
+        const [threshold] = params;
+        const hit = [...rows.entries()].filter(([, r]) => (r.status === "closed" || r.status === "interrupted") && Number(r.updated_at) < Number(threshold));
+        if (/^SELECT/i.test(sql)) return { rows: hit.map(([, r]) => ({ tenant_id: r.tenant_id, cell_id: r.cell_id, task_address: r.task_address })), rowCount: hit.length };
+        for (const [k] of hit) rows.delete(k);
+        return { rows: [], rowCount: hit.length };
+      }
+
       // INSERT ... ON CONFLICT ... WHERE EXCLUDED.lease_version > table.lease_version
       if (/^INSERT INTO/i.test(sql)) {
         const p = params;
@@ -112,6 +121,26 @@ function fakePgPool() {
         const [tenant, cell, address] = params;
         const deleted = rows.delete(pk(tenant, cell, address));
         return { rows: [], rowCount: deleted ? 1 : 0 };
+      }
+
+      // pruneSessions dry-run: SELECT tenant_id, cell_id, task_address WHERE (status = 'closed' OR status = 'interrupted') AND updated_at < $1
+      if (/^SELECT tenant_id, cell_id, task_address FROM .+ WHERE \(status = 'closed' OR status = 'interrupted'\) AND updated_at < \$\d+$/i.test(sql)) {
+        const [threshold] = params;
+        const out = [...rows.values()].filter((r) => (r.status === 'closed' || r.status === 'interrupted') && Number(r.updated_at) < Number(threshold));
+        return { rows: out.map((r) => ({ tenant_id: r.tenant_id, cell_id: r.cell_id, task_address: r.task_address })), rowCount: out.length };
+      }
+
+      // pruneSessions actual: DELETE WHERE (status = 'closed' OR status = 'interrupted') AND updated_at < $1
+      if (/^DELETE FROM .+ WHERE \(status = 'closed' OR status = 'interrupted'\) AND updated_at < \$\d+$/i.test(sql)) {
+        const [threshold] = params;
+        let deleted = 0;
+        for (const [key, row] of rows.entries()) {
+          if ((row.status === 'closed' || row.status === 'interrupted') && Number(row.updated_at) < Number(threshold)) {
+            rows.delete(key);
+            deleted++;
+          }
+        }
+        return { rows: [], rowCount: deleted };
       }
 
       throw new Error(`fake pg pool: unhandled SQL shape: ${sql.slice(0, 120)}`);
@@ -262,4 +291,48 @@ test("postgres fake client: a malformed key never reaches the pool", async () =>
   await assert.rejects(async () => store.getSession({ tenantId: "t", cellId: "c", taskAddress: "/cwd/only" }), (e) => e.code === "invalid_session_key");
   assert.equal(pool.calls.length, 0, "no SQL may run for a key that cannot name a session");
   assert.throws(() => sessionKey({ tenantId: "t", cellId: "c", taskAddress: "not-an-address" }), /driver\|source/);
+});
+
+test("postgres fake client: pruneSessions drops old closed/interrupted, keeps active/resumed", async () => {
+  const pool = fakePgPool();
+  // Rows are written at t=1000; prune threshold 5000 => "older than 5s" (mirrors the memory variant).
+  const store = createPgStore({ pool, now: () => 1_000 });
+  const key1 = { ...KEY, taskAddress: "platform|cell:0123456789abcdef|wave:pg|task#1" };
+  const key2 = { ...KEY, taskAddress: "platform|cell:0123456789abcdef|wave:pg|task#2" };
+  const key3 = { ...KEY, taskAddress: "platform|cell:0123456789abcdef|wave:pg|task#3" };
+  const key4 = { ...KEY, taskAddress: "platform|cell:0123456789abcdef|wave:pg|task#4" };
+
+  await store.upsertSession(key1, { status: "closed", closeReason: "done" }, 1);
+  await store.upsertSession(key2, { status: "interrupted" }, 1);
+  await store.upsertSession(key3, { status: "active" }, 1);
+  await store.upsertSession(key4, { status: "resumed" }, 1);
+
+  const dry = await store.pruneSessions({ olderThan: 5_000, now: 10_000, dryRun: true });
+  assert.equal(dry.ok, true);
+  assert.equal(dry.pruned, 2);
+  assert.equal(dry.wouldPrune.length, 2);
+
+  const pruned = await store.pruneSessions({ olderThan: 5_000, now: 10_000 });
+  assert.equal(pruned.ok, true);
+  assert.equal(pruned.pruned, 2);
+
+  const remaining = await store.listSessions("tenant-pg");
+  assert.equal(remaining.length, 2);
+  const statuses = remaining.map((r) => r.status).sort();
+  assert.deepEqual(statuses, ["active", "resumed"]);
+});
+
+test("postgres fake client: pruneSessions with no matching sessions returns 0", async () => {
+  const pool = fakePgPool();
+  const store = createPgStore({ pool });
+  const pruned = await store.pruneSessions({ olderThan: 1_000, now: 10_000 });
+  assert.equal(pruned.ok, true);
+  assert.equal(pruned.pruned, 0);
+});
+
+test("postgres fake client: pruneSessions validates olderThan", async () => {
+  const pool = fakePgPool();
+  const store = createPgStore({ pool });
+  await assert.rejects(async () => store.pruneSessions({}), (e) => e.code === "invalid_session_key");
+  await assert.rejects(async () => store.pruneSessions({ olderThan: "not-a-number" }), (e) => e.code === "invalid_session_key");
 });

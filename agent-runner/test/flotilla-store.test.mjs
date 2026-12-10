@@ -360,3 +360,121 @@ test("the record carries the ledger task id as metadata, never as part of the ke
   assert.equal(again.record.taskId, "task-other");
   assert.equal(store.listSessions("tenant-a").length, 1);
 });
+
+// ── pruneSessions: remove old closed/interrupted, keep active/resumed ──
+for (const [label, open] of [["memory", () => createMemoryStore({ now: () => 1_000 })], ["sqlite", () => {
+  const dir = mkdtempSync(join(tmpdir(), "flotilla-prune-"));
+  const store = createSqliteStore({ file: join(dir, "flotilla.db"), now: () => 1_000 });
+  store.__dir = dir;
+  return store;
+}]]) {
+  test(`${label}: pruneSessions drops old closed/interrupted, keeps active/resumed`, async () => {
+    const store = open();
+    const now = 10_000;
+    const key1 = { ...keyA, taskAddress: "platform|cell:0123456789abcdef|wave:alpha|task#1" };
+    const key2 = { ...keyA, taskAddress: "platform|cell:0123456789abcdef|wave:alpha|task#2" };
+    const key3 = { ...keyA, taskAddress: "platform|cell:0123456789abcdef|wave:alpha|task#3" };
+    const key4 = { ...keyA, taskAddress: "platform|cell:0123456789abcdef|wave:alpha|task#4" };
+
+    await store.upsertSession(key1, { status: "closed", closeReason: "done" }, 1);
+    await store.upsertSession(key2, { status: "interrupted" }, 1);
+    await store.upsertSession(key3, { status: "active" }, 1);
+    await store.upsertSession(key4, { status: "resumed" }, 1);
+
+    // Dry-run: should report 2 would be pruned (key1, key2) - they have updatedAt=1000 < 5000
+    const dry = await store.pruneSessions({ olderThan: 5_000, now, dryRun: true });
+    assert.equal(dry.ok, true);
+    assert.equal(dry.pruned, 2);
+    assert.equal(dry.wouldPrune.length, 2);
+
+    // Actual prune
+    const pruned = await store.pruneSessions({ olderThan: 5_000, now });
+    assert.equal(pruned.ok, true);
+    assert.equal(pruned.pruned, 2);
+
+    // Active and resumed remain
+    const remaining = await store.listSessions("tenant-a");
+    assert.equal(remaining.length, 2);
+    const statuses = remaining.map((r) => r.status).sort();
+    assert.deepEqual(statuses, ["active", "resumed"]);
+
+    if (store.__dir) rmSync(store.__dir, { recursive: true, force: true });
+  });
+
+  test(`${label}: pruneSessions with no matching sessions returns 0`, async () => {
+    const store = open();
+    const pruned = await store.pruneSessions({ olderThan: 1_000, now: 10_000 });
+    assert.equal(pruned.ok, true);
+    assert.equal(pruned.pruned, 0);
+    if (store.__dir) rmSync(store.__dir, { recursive: true, force: true });
+  });
+
+  test(`${label}: pruneSessions validates olderThan`, async () => {
+    const store = open();
+    await assert.rejects(async () => store.pruneSessions({}), (e) => e.code === "invalid_session_key");
+    await assert.rejects(async () => store.pruneSessions({ olderThan: "not-a-number" }), (e) => e.code === "invalid_session_key");
+    if (store.__dir) rmSync(store.__dir, { recursive: true, force: true });
+  });
+}
+
+// ── pruneEvents: truncate NDJSON event logs by timestamp ──
+test("pruneEvents drops old event lines, keeps recent ones, atomic rewrite", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "flotilla-events-prune-"));
+  const { pruneEvents } = await import("../flotilla/store.mjs");
+  const eventDir = join(dir, "flotilla-events");
+  const fs = await import("node:fs/promises");
+  await fs.mkdir(eventDir, { recursive: true });
+
+  const oldLine = JSON.stringify({ at: 1_000, event: "old" });
+  const newLine = JSON.stringify({ at: 10_000, event: "new" });
+  const mixedLine = JSON.stringify({ at: 5_000, event: "mid" });
+  const noAtLine = JSON.stringify({ event: "no-timestamp" });
+
+  // Write a test file with mixed timestamps
+  await fs.writeFile(join(eventDir, "session1.jsonl"), `${oldLine}\n${mixedLine}\n${newLine}\n${noAtLine}\n`);
+
+  // Dry-run: threshold 6000, now 10000
+  // oldLine (1000) < 6000 -> dropped
+  // mixedLine (5000) < 6000 -> dropped
+  // newLine (10000) >= 6000 -> kept
+  // noAtLine (no at) -> kept (unparseable)
+  const dry = pruneEvents({ olderThan: 6_000, now: 10_000, dryRun: true, dir: "flotilla-events", root: dir });
+  assert.equal(dry.ok, true);
+  assert.equal(dry.kept, 2);
+  assert.equal(dry.dropped, 2);
+  assert.equal(dry.files, 1);
+
+  // Actual prune
+  const result = pruneEvents({ olderThan: 6_000, now: 10_000, dir: "flotilla-events", root: dir });
+  assert.equal(result.ok, true);
+  assert.equal(result.kept, 2);
+  assert.equal(result.dropped, 2);
+  assert.equal(result.files, 1);
+
+  // Verify file content
+  const content = await fs.readFile(join(eventDir, "session1.jsonl"), "utf8");
+  const lines = content.trim().split("\n");
+  assert.equal(lines.length, 2);
+  // oldLine and mixedLine should be gone
+  assert.ok(!content.includes("old"));
+  assert.ok(!content.includes("mid"));
+  assert.ok(content.includes("new"));
+  assert.ok(content.includes("no-timestamp"));
+
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test("pruneEvents with no event directory returns zero counts", async () => {
+  const { pruneEvents } = await import("../flotilla/store.mjs");
+  const result = pruneEvents({ olderThan: 1_000, now: 10_000, dir: "nonexistent", root: "/tmp/definitely-not-exist-12345" });
+  assert.equal(result.ok, true);
+  assert.equal(result.kept, 0);
+  assert.equal(result.dropped, 0);
+  assert.equal(result.files, 0);
+});
+
+test("pruneEvents validates olderThan", async () => {
+  const { pruneEvents } = await import("../flotilla/store.mjs");
+  assert.throws(() => pruneEvents({}), (e) => e.code === "invalid_session_key");
+  assert.throws(() => pruneEvents({ olderThan: "x" }), (e) => e.code === "invalid_session_key");
+});
