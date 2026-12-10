@@ -1,14 +1,22 @@
 {
   "id": "tide-guide",
   "name": "潮汐使用指南",
-  "version": "1.0.0",
-  "description": "在任何 AI harness 里驱动 tide（潮汐）波次任务台账：把一个 OpenSpec change 派给 ACP worker 真跑、看收敛与 gate 判定（pass/fail/unknown）、读 ACP 执行轨迹。装上后 agent 知道怎么派活、怎么看进度、怎么据实判完成，不必依赖 dashboard。",
+  "version": "1.1.0",
+  "description": "在任何 AI harness 里驱动 tide（潮汐）波次任务台账：把一个 OpenSpec change 派给 ACP worker 真跑、看收敛与 gate 判定（pass/fail/unknown）、按 taskId 追问 worker。装完即得可 /调用的动词技能，不必打开 dashboard。",
   "tags": ["潮汐", "tide", "任务", "派发", "guide"],
   "visibility": "public",
   "skills": [
     {
-      "name": "use-tide",
-      "description": "驱动 tide 波次任务台账：派一个 OpenSpec change 给 ACP worker（豆包/claude/…）真跑、看收敛与 gate（pass/fail/unknown）判定、按 taskId 追问 worker、读 ACP 执行轨迹。当用户说派任务/开波次/看 tide 进度/派活给 agent/tide dispatch/status 时使用。"
+      "name": "tide-dispatch",
+      "description": "把一个 OpenSpec change 派发成 tide 波次交给 ACP worker（豆包/claude/qwen…）真跑，可绑 pack 带 persona+技能+MCP。当用户说派任务/派活/开波次/dispatch 一个 change 给 agent 时使用。"
+    },
+    {
+      "name": "tide-status",
+      "description": "看 tide 波次与任务进度、读收敛后 gate 判定（pass/fail/unknown，unknown 永不算 pass）、按 taskId 读事件轨迹。当用户问 tide 进度/任务跑得怎样/为什么 blocked/gate 过没过时使用。"
+    },
+    {
+      "name": "tide-ask",
+      "description": "对跑过或跑完的 tide worker 续问一句（facet chat --resume 回到同一会话），常用于问为什么 blocked / 让它补做。当用户说追问 worker/续问任务/让 agent 继续时使用。"
     }
   ]
 }

@@ -23,16 +23,20 @@ async function withHome(home, fn) {
   }
 }
 
-test("first-party guides install their SKILL.md into the harness skills dir", async () => {
+// One verb-named skill per action, like openspec's skill suite — so /facet-install works.
+const FACET_SKILLS = ["facet-install", "facet-connect", "facet-chat", "facet-harness"];
+const TIDE_SKILLS = ["tide-dispatch", "tide-status", "tide-ask"];
+
+test("first-party guides install every declared verb SKILL.md into the harness skills dir", async () => {
   const { home } = sandbox();
   try {
     const out = await withHome(home, () => installFirstPartyGuides({ harness: "claude-code" }));
     assert.ok(out.root, "a packs root was found");
-    const facetSkill = path.join(home, ".claude", "skills", "use-facet", "SKILL.md");
-    const tideSkill = path.join(home, ".claude", "skills", "use-tide", "SKILL.md");
-    assert.ok(fs.existsSync(facetSkill), "use-facet SKILL.md landed");
-    assert.ok(fs.existsSync(tideSkill), "use-tide SKILL.md landed");
-    assert.match(fs.readFileSync(facetSkill, "utf8"), /facet/, "content is the real guide");
+    for (const name of [...FACET_SKILLS, ...TIDE_SKILLS]) {
+      const file = path.join(home, ".claude", "skills", name, "SKILL.md");
+      assert.ok(fs.existsSync(file), `${name} SKILL.md landed`);
+      assert.match(fs.readFileSync(file, "utf8"), /^---\nname: /, `${name} carries skill frontmatter`);
+    }
   } finally {
     fs.rmSync(home, { recursive: true, force: true });
   }
@@ -46,9 +50,9 @@ test("install records each skill in the applied ledger under its packId", async 
       const led = await import("../../lib/applied-ledger.js");
       const facet = led.list({ harness: "claude-code", packId: "facet-guide" });
       const tide = led.list({ harness: "claude-code", packId: "tide-guide" });
-      assert.equal(facet.length, 1, "facet-guide recorded one skills entry");
-      assert.equal(facet[0].kind, "skills");
-      assert.equal(tide.length, 1, "tide-guide recorded one skills entry");
+      assert.equal(facet.length, FACET_SKILLS.length, "facet-guide recorded one entry per skill");
+      assert.ok(facet.every((r) => r.kind === "skills"));
+      assert.equal(tide.length, TIDE_SKILLS.length, "tide-guide recorded one entry per skill");
     });
   } finally {
     fs.rmSync(home, { recursive: true, force: true });
@@ -61,22 +65,24 @@ test("uninstall(revert) retracts only the named pack's skills, leaves the other"
     await withHome(home, async () => {
       await installFirstPartyGuides({ harness: "claude-code" });
       const led = await import("../../lib/applied-ledger.js");
-      const rec = led.list({ harness: "claude-code", packId: "facet-guide" })[0];
-      led.retract(rec);
-      assert.equal(fs.existsSync(path.join(home, ".claude", "skills", "use-facet")), false, "facet-guide skill gone");
-      assert.equal(fs.existsSync(path.join(home, ".claude", "skills", "use-tide")), true, "tide-guide skill untouched");
+      for (const rec of led.list({ harness: "claude-code", packId: "facet-guide" })) led.retract(rec);
+      for (const name of FACET_SKILLS) assert.equal(fs.existsSync(path.join(home, ".claude", "skills", name)), false, `${name} gone`);
+      for (const name of TIDE_SKILLS) assert.equal(fs.existsSync(path.join(home, ".claude", "skills", name)), true, `${name} untouched`);
     });
   } finally {
     fs.rmSync(home, { recursive: true, force: true });
   }
 });
 
-test("FIRST_PARTY_GUIDES names the shipped guides and each has a manifest", async () => {
+test("FIRST_PARTY_GUIDES names the shipped guides and each has a manifest with declared skills", async () => {
   assert.deepEqual([...FIRST_PARTY_GUIDES].sort(), ["facet-guide", "tide-guide"]);
   const { home } = sandbox();
   try {
     const out = await withHome(home, () => installFirstPartyGuides({ harness: "claude-code" }));
-    for (const r of out.results) assert.notEqual(r.status, "absent", `${r.packId} should be present in the repo packs/`);
+    for (const r of out.results) {
+      assert.notEqual(r.status, "absent", `${r.packId} should be present in the repo packs/`);
+      assert.ok(r.written.length > 0 && r.written.every((w) => w.status === "written"), `${r.packId} wrote all skills`);
+    }
   } finally {
     fs.rmSync(home, { recursive: true, force: true });
   }
