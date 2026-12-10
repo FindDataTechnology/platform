@@ -25,6 +25,7 @@ import { CatalogView } from "./CatalogView";
 import { PackDetailPage } from "@/components/packs/PackDetailPage";
 import { MineView } from "./MineView";
 import { StudioView } from "./StudioView";
+import { SettingsView, type SettingsPane } from "./SettingsView";
 import { TeamConsoleView, slugFromPath } from "./TeamConsoleView";
 import { FilingFooter, PageFooter } from "./PageFooter";
 import { SiteMark } from "./SiteMark";
@@ -38,7 +39,11 @@ import { ConversationWindow } from "./ConversationTranscript";
 // studio (add-supply-studio-migration 1.6): the supply-domain creation face —
 // signed-in only (documents are owner-scoped; anonymous deep links fall back
 // to the intro landing, same gate as #/mine).
-type View = "intro" | "packs" | "packDetail" | "catalog" | "docs" | "domains" | "domainDetail" | "mine" | "curate" | "studio" | "fleets";
+// settings (facet-settings-surface): the configuration surface. NOT gated at
+// the view level — anonymous viewers get login guidance per pane, so the
+// provider pane (browser-local) stays viewable and #/settings never bounces
+// to the intro landing.
+type View = "intro" | "packs" | "packDetail" | "catalog" | "docs" | "domains" | "domainDetail" | "mine" | "curate" | "studio" | "fleets" | "settings";
 
 /** Identity probe result, in THREE states, and the difference matters:
  *    undefined — the probe has not answered yet (paint nothing identity-gated)
@@ -66,6 +71,7 @@ const VIEW_HASH: Record<View, string> = {
   curate: "#/curate",
   studio: "#/studio",
   fleets: "#/fleets",
+  settings: "#/settings",
 };
 
 /** Hash → view, gated by identity; unknown/empty/unauthorized fall back to intro.
@@ -105,6 +111,13 @@ function hashSpecies(hash: string): string {
   return new URLSearchParams(q).get("species") ?? "all";
 }
 
+/** 设置面的子页：`#/settings/<pane>`；未知/缺省落到设备配对（canonical 第一页）。 */
+function hashSettingsPane(hash: string): SettingsPane {
+  const path = hash.split("?")[0];
+  const pane = path.startsWith("#/settings/") ? path.slice("#/settings/".length) : "";
+  return pane === "provider" || pane === "prefs" ? pane : "pairing";
+}
+
 function viewFromHash(hash: string, user: WhoamiUser): View {
   const path = hash.split("?")[0];
   // 详情页（pack-detail-as-page 1.1）：必须**先于** `#/packs` 匹配，
@@ -117,6 +130,9 @@ function viewFromHash(hash: string, user: WhoamiUser): View {
   if ((path.startsWith("#/domains/") || path.startsWith("#/solutions/")) && path.length > ("#/domains/").length) return "domainDetail";
   if (path === "#/domains") return "domains";
   if (path === "#/docs") return "docs";
+  // 设置面匿名可达（facet-settings-surface D5）：身份门在页内按 pane 给登录引导，
+  // 不在视图级退回 intro——否则匿名访客连「未配置」的诚实状态都看不到。
+  if (path === "#/settings" || path.startsWith("#/settings/")) return "settings";
   if (path === "#/mine") return user ? "mine" : "intro";
   if (path === "#/studio") return user ? "studio" : "intro";
   if (path === "#/fleets") return user ? "fleets" : "intro";
@@ -341,6 +357,8 @@ export function App() {
   // 详情页的 pack id 来自 hash 路径（`#/packs/<id>`），与视图一起更新。
   const [packDetailId, setPackDetailId] = useState<string | null>(() => hashPackId(window.location.hash));
   const [domainDetailId, setDomainDetailId] = useState<string | null>(() => hashDomainId(window.location.hash));
+  // 设置面当前子页（`#/settings/<pane>`）；跟着 hashchange 走，深链与页内切换同一条路。
+  const [settingsPane, setSettingsPane] = useState<SettingsPane>(() => hashSettingsPane(window.location.hash));
   // The pack detail's chat target while the in-page window is open; `null` =
   // closed. The string is the wizard's handoff path (`/chat?preset=…`) and is
   // used ONLY for the secondary 壹座 link, never as a redirect
@@ -388,6 +406,7 @@ export function App() {
       setCatalogSpecies(hashSpecies(window.location.hash));
       setPackDetailId(hashPackId(window.location.hash));
       setDomainDetailId(hashDomainId(window.location.hash));
+      setSettingsPane(hashSettingsPane(window.location.hash));
       // A hash navigation is a new page in disguise: the conversation window
       // belongs to the pack it was opened from, so navigating closes it.
       setChatTarget(null);
@@ -434,7 +453,7 @@ export function App() {
   useEffect(() => {
     // 详情页没有自己的入口名（它不是导航项，而是市场里的一张卡打开的面），
     // 沿用市场的名字，否则会拼出不存在的 key 并显示成裸串。
-    const ns = view === "mine" || view === "curate" ? "account" : "entries";
+    const ns = view === "mine" || view === "curate" || view === "settings" ? "account" : "entries";
     const label = view === "packDetail"
       ? t("facetShell.entries.packs")
       // 领域详情与 packDetail 同理：它不是导航项，没有 entries.domainDetail 这个 key。
@@ -477,6 +496,8 @@ export function App() {
   // hashes stay resolvable, so deep links and bookmarks keep working.
   const accountItems: [View, string][] = [
     ["mine", t("facetShell.account.mine")],
+    // 设置面（facet-settings-surface）：账号控件里的常驻入口，深链 #/settings 同样可达。
+    ["settings", t("facetShell.account.settings")],
     ...((user?.admin ? [["curate", t("facetShell.account.curate")]] : []) as [View, string][]),
   ];
 
@@ -660,6 +681,9 @@ export function App() {
             <Container>
               <FleetsView initialFleetId={pendingFleetId} />
             </Container>
+          )}
+          {view === "settings" && (
+            <SettingsView pane={settingsPane} user={user} loginEnabled={loginEnabled} />
           )}
             </>
           )}

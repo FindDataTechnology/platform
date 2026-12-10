@@ -41,6 +41,14 @@ export function withAppBearer(baseResolve, appAuth) {
 // The five doors, mirroring gateway/index.js verbatim in behavior. The
 // bind-code page's copy faces the CLI author (the gateway's page faces the
 // mini-program user) — same minting pool semantics, single-use 5-minute code.
+//
+// facet-settings-surface D2: the HTML page is now a compatibility door — it
+// redirects into the shell's settings pane (#/settings/pairing), where the
+// code gets a QR, a countdown and an expired state. The address itself MUST
+// keep serving (the CLI opens it, 「facet publish」 prints it, printed QR
+// links point at it), and the code it mints here still redeems against the
+// same POST /api/app/pair pool — the interop contract with 壹座's
+// FacetMarketConnectPanel is untouched. The JSON branch is unchanged.
 export function registerPairingRoutes(app, { appAuth, mpBindings, resolveUser, rejectUnauthenticated }) {
   app.get("/api/mp/bindcode", (req, res) => {
     const user = resolveUser(req);
@@ -51,13 +59,15 @@ export function registerPairingRoutes(app, { appAuth, mpBindings, resolveUser, r
     }
     res.type("html").send(`<!doctype html>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="refresh" content="1;url=/#/settings/pairing">
 <title>CLI 发布配对码</title>
+<script>location.replace("/#/settings/pairing");</script>
 <body style="font-family:system-ui;display:flex;min-height:100vh;margin:0;align-items:center;justify-content:center;background:#f3f4f6">
   <div style="text-align:center;background:#fff;padding:48px 64px;border-radius:16px;box-shadow:0 4px 16px rgba(0,0,0,.08)">
     <div style="color:#6b7280;font-size:14px">facet CLI · 发布配对码（${user.email}）</div>
     <div style="font-size:56px;letter-spacing:12px;font-weight:700;color:#111827;margin:24px 0">${code}</div>
-    <div style="color:#9ca3af;font-size:13px">5 分钟内有效，一次性使用。回到终端，把这 6 位数输入 facet publish 的提示即可完成配对。</div>
-    <div style="margin-top:20px"><a href="/api/mp/bindcode" style="color:#2563eb;font-size:14px">刷新新码</a></div>
+    <div style="color:#9ca3af;font-size:13px">正在打开谦面设置页…若未自动跳转，点下面的链接。设置页会显示新码与二维码。</div>
+    <div style="margin-top:20px"><a href="/#/settings/pairing" style="color:#2563eb;font-size:14px">打开设置页 · 换新码</a></div>
   </div>
 </body>`);
   });

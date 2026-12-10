@@ -2225,7 +2225,8 @@
     "account": {
       "menuLabel": "Account",
       "mine": "My packs",
-      "curate": "Content ops"
+      "curate": "Content ops",
+      "settings": "Settings"
     },
     "langLabel": "Language",
     "conversation": {
@@ -2278,7 +2279,38 @@
       "retry": "Retry sign-in",
       "dismiss": "Dismiss"
     },
-    "loggedInAs": "Signed in as {{email}}"
+    "loggedInAs": "Signed in as {{email}}",
+    "settings": {
+      "title": "Settings",
+      "needLogin": "Sign in to use this pane.",
+      "panes": {
+        "pairing": "Device pairing",
+        "provider": "Model provider (BYOK)",
+        "prefs": "Execution preferences"
+      },
+      "pairing": {
+        "hint": "A single-use 6-digit code, valid for 5 minutes. Enter it at the pairing prompt — facet publish in the terminal, or 壹座's facet-market connect card.",
+        "expires": "Expires in {{seconds}}s",
+        "expired": "This code has expired.",
+        "refresh": "New code",
+        "failed": "Could not mint a pairing code."
+      },
+      "provider": {
+        "localNote": "Browser-local BYOK: saved only in this browser and sent with this browser's hosted-session requests. Never stored or logged on the server.",
+        "cliNote": "Not synced with the CLI: local sessions read ~/.facet/provider.json instead (`facet provider --base-url … --api-key …`).",
+        "none": "No provider configured in this browser.",
+        "configured": "Configured in this browser:",
+        "baseUrl": "Base URL",
+        "apiKey": "API key",
+        "model": "Model",
+        "save": "Save",
+        "saved": "Saved to this browser.",
+        "clear": "Remove",
+        "wgk": "A wgk- key is the tool-surface caller key, not a model credential — use your provider key (sk-…).",
+        "invalid": "Provider incomplete or invalid: baseUrl, model key and model name are required, and baseUrl must be an http(s) URL.",
+        "needLogin": "Saving needs a signed-in identity — hosted sessions start under your account."
+      }
+    }
   },
   "facetFleets": {
     "board": {

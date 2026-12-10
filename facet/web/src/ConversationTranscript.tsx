@@ -35,6 +35,7 @@ import {
   type FailureKind,
   type NextStep,
 } from "./lib/conversation-client";
+import { readLocalProvider } from "./lib/localProvider";
 
 /** Facet's transcript: the client's snapshot, rendered by the shared kit.
  *  A pure function of the snapshot — no store, no identity, no fetch here. */
@@ -115,6 +116,15 @@ export function ConversationWindow({
     setProvider(null);
     setProviderFormOpen(false);
     setDraft("");
+  }, [open]);
+
+  // facet-settings-surface 3.3: a provider saved in the settings pane (this
+  // browser's localStorage) starts the hosted session without re-typing the
+  // key. It still rides request bodies only — read at open, never persisted
+  // server-side (the endpoint keeps it request-scoped, session-routes.js).
+  useEffect(() => {
+    if (!open) return;
+    setProvider((cur) => cur ?? readLocalProvider());
   }, [open]);
 
   // Start the session as soon as a provider exists. No provider = we do not

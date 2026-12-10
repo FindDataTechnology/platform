@@ -2225,7 +2225,8 @@
     "account": {
       "menuLabel": "Compte",
       "mine": "Mes publications",
-      "curate": "Gestion de contenu"
+      "curate": "Gestion de contenu",
+      "settings": "Paramètres"
     },
     "langLabel": "Langue",
     "conversation": {
@@ -2278,7 +2279,38 @@
       "retry": "Réessayer la connexion",
       "dismiss": "Fermer"
     },
-    "loggedInAs": "Connecté en tant que {{email}}"
+    "loggedInAs": "Connecté en tant que {{email}}",
+    "settings": {
+      "title": "Paramètres",
+      "needLogin": "Connectez-vous pour utiliser ce panneau.",
+      "panes": {
+        "pairing": "Appairage d'appareils",
+        "provider": "Fournisseur de modèles (BYOK)",
+        "prefs": "Préférences d'exécution"
+      },
+      "pairing": {
+        "hint": "Code à 6 chiffres à usage unique, valable 5 minutes. Saisissez-le à l'invite d'appairage — facet publish dans le terminal, ou la carte de connexion du marché facet dans 壹座.",
+        "expires": "Expire dans {{seconds}} s",
+        "expired": "Ce code a expiré.",
+        "refresh": "Nouveau code",
+        "failed": "Impossible d'émettre un code d'appairage."
+      },
+      "provider": {
+        "localNote": "BYOK local au navigateur : enregistré uniquement dans ce navigateur et envoyé avec les requêtes de session hébergée de ce navigateur. Jamais stocké ni journalisé côté serveur.",
+        "cliNote": "Non synchronisé avec la CLI : les sessions locales lisent ~/.facet/provider.json (`facet provider --base-url … --api-key …`).",
+        "none": "Aucun fournisseur configuré dans ce navigateur.",
+        "configured": "Configuré dans ce navigateur :",
+        "baseUrl": "URL de base",
+        "apiKey": "Clé d'API",
+        "model": "Modèle",
+        "save": "Enregistrer",
+        "saved": "Enregistré dans ce navigateur.",
+        "clear": "Retirer",
+        "wgk": "Une clé wgk- est la clé d'appel de la surface d'outils, pas un identifiant de modèle — utilisez votre clé de fournisseur (sk-…).",
+        "invalid": "Fournisseur incomplet ou invalide : baseUrl, clé du modèle et nom du modèle sont requis, et baseUrl doit être une URL http(s).",
+        "needLogin": "L'enregistrement exige une identité connectée — les sessions hébergées démarrent sous votre compte."
+      }
+    }
   },
   "facetFleets": {
     "board": {

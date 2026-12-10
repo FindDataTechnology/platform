@@ -2225,7 +2225,8 @@
     "account": {
       "menuLabel": "Cuenta",
       "mine": "Mis publicaciones",
-      "curate": "Operación de contenido"
+      "curate": "Operación de contenido",
+      "settings": "Ajustes"
     },
     "langLabel": "Idioma",
     "conversation": {
@@ -2278,7 +2279,38 @@
       "retry": "Reintentar el inicio de sesión",
       "dismiss": "Cerrar"
     },
-    "loggedInAs": "Sesión iniciada como {{email}}"
+    "loggedInAs": "Sesión iniciada como {{email}}",
+    "settings": {
+      "title": "Ajustes",
+      "needLogin": "Inicia sesión para usar este panel.",
+      "panes": {
+        "pairing": "Emparejamiento de dispositivos",
+        "provider": "Proveedor de modelos (BYOK)",
+        "prefs": "Preferencias de ejecución"
+      },
+      "pairing": {
+        "hint": "Código de 6 dígitos de un solo uso, válido 5 minutos. Introdúcelo en el aviso de emparejamiento: facet publish en la terminal o la tarjeta de conexión del mercado facet en 壹座.",
+        "expires": "Caduca en {{seconds}} s",
+        "expired": "Este código ha caducado.",
+        "refresh": "Código nuevo",
+        "failed": "No se pudo emitir el código de emparejamiento."
+      },
+      "provider": {
+        "localNote": "BYOK local del navegador: se guarda solo en este navegador y se envía con las solicitudes de sesión alojada de este navegador. Nunca se almacena ni se registra en el servidor.",
+        "cliNote": "No se sincroniza con la CLI: las sesiones locales leen ~/.facet/provider.json (`facet provider --base-url … --api-key …`).",
+        "none": "No hay proveedor configurado en este navegador.",
+        "configured": "Configurado en este navegador:",
+        "baseUrl": "URL base",
+        "apiKey": "Clave de API",
+        "model": "Modelo",
+        "save": "Guardar",
+        "saved": "Guardado en este navegador.",
+        "clear": "Quitar",
+        "wgk": "Una clave wgk- es la clave de llamada de la superficie de herramientas, no una credencial de modelo: usa tu clave de proveedor (sk-…).",
+        "invalid": "Proveedor incompleto o inválido: se requieren baseUrl, clave del modelo y nombre del modelo, y baseUrl debe ser una URL http(s).",
+        "needLogin": "Guardar requiere una identidad iniciada: las sesiones alojadas se inician con tu cuenta."
+      }
+    }
   },
   "facetFleets": {
     "board": {

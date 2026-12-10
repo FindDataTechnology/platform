@@ -2225,7 +2225,8 @@
     "account": {
       "menuLabel": "账号",
       "mine": "我的发布",
-      "curate": "内容运营"
+      "curate": "内容运营",
+      "settings": "设置"
     },
     "langLabel": "语言",
     "conversation": {
@@ -2278,7 +2279,38 @@
       "retry": "重试登录",
       "dismiss": "关闭"
     },
-    "loggedInAs": "已登录：{{email}}"
+    "loggedInAs": "已登录：{{email}}",
+    "settings": {
+      "title": "设置",
+      "needLogin": "登录后使用此项。",
+      "panes": {
+        "pairing": "设备配对",
+        "provider": "模型提供方（BYOK）",
+        "prefs": "执行偏好"
+      },
+      "pairing": {
+        "hint": "一次性 6 位配对码，5 分钟内有效。把它输入配对提示——终端里的 facet publish，或壹座的谦面市场连接卡。",
+        "expires": "{{seconds}} 秒后过期",
+        "expired": "配对码已过期。",
+        "refresh": "换新码",
+        "failed": "配对码获取失败。"
+      },
+      "provider": {
+        "localNote": "浏览器本地 BYOK：只存在本浏览器，并随本浏览器发起的托管会话请求送达。服务端不存储、不落日志。",
+        "cliNote": "与 CLI 不同步：本机会话读 ~/.facet/provider.json（`facet provider --base-url … --api-key …`）。",
+        "none": "本浏览器未配置模型提供方。",
+        "configured": "本浏览器已配置：",
+        "baseUrl": "接口地址",
+        "apiKey": "API 密钥",
+        "model": "模型",
+        "save": "保存",
+        "saved": "已保存到本浏览器。",
+        "clear": "移除",
+        "wgk": "wgk- 是工具面调用键，不是模型凭证——请填你的 provider key（sk-…）。",
+        "invalid": "提供方不完整或无效：接口地址、模型密钥与模型名均必填，且地址必须是 http(s) URL。",
+        "needLogin": "保存需要登录身份——托管会话以你的账号发起。"
+      }
+    }
   },
   "facetFleets": {
     "board": {

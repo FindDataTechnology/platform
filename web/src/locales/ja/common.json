@@ -2225,7 +2225,8 @@
     "account": {
       "menuLabel": "アカウント",
       "mine": "マイ公開",
-      "curate": "コンテンツ運用"
+      "curate": "コンテンツ運用",
+      "settings": "設定"
     },
     "langLabel": "言語",
     "conversation": {
@@ -2278,7 +2279,38 @@
       "retry": "再ログイン",
       "dismiss": "閉じる"
     },
-    "loggedInAs": "ログイン中：{{email}}"
+    "loggedInAs": "ログイン中：{{email}}",
+    "settings": {
+      "title": "設定",
+      "needLogin": "この項目を使うにはサインインしてください。",
+      "panes": {
+        "pairing": "デバイスペアリング",
+        "provider": "モデルプロバイダー（BYOK）",
+        "prefs": "実行設定"
+      },
+      "pairing": {
+        "hint": "1回限り有効な6桁のコードです。有効期間は5分。ターミナルの facet publish のペアリング入力、または壹座のファセット市場接続カードに入力してください。",
+        "expires": "残り {{seconds}} 秒",
+        "expired": "このコードは期限切れです。",
+        "refresh": "新しいコード",
+        "failed": "ペアリングコードを発行できませんでした。"
+      },
+      "provider": {
+        "localNote": "ブラウザローカルの BYOK：このブラウザにのみ保存され、このブラウザのホストセッション要求に添付されます。サーバー側には保存もログ出力もしません。",
+        "cliNote": "CLI とは同期しません：ローカルセッションは ~/.facet/provider.json を読みます（`facet provider --base-url … --api-key …`）。",
+        "none": "このブラウザにはプロバイダーが未設定です。",
+        "configured": "このブラウザの設定：",
+        "baseUrl": "ベース URL",
+        "apiKey": "API キー",
+        "model": "モデル",
+        "save": "保存",
+        "saved": "このブラウザに保存しました。",
+        "clear": "削除",
+        "wgk": "wgk- はツール面の呼び出しキーであり、モデルの資格情報ではありません。プロバイダーのキー（sk-…）を使用してください。",
+        "invalid": "プロバイダーが不完全または無効です：baseUrl・モデルキー・モデル名が必須で、baseUrl は http(s) URL である必要があります。",
+        "needLogin": "保存にはサインインした身元が必要です。ホストセッションはあなたのアカウントで開始されます。"
+      }
+    }
   },
   "facetFleets": {
     "board": {
