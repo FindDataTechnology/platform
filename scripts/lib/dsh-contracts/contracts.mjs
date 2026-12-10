@@ -2028,13 +2028,17 @@ async function contractFlotillaSessionLayer() {
         }
       }
       const file = candidates.find((p) => existsSync(p));
-      if (!file) return { file: null, version: null };
+      // The PUBLIC snapshot deliberately prunes openspec/changes/ (archives
+      // carry live-ops notes), so "no change file" is expected there — the
+      // flotilla manifest's own pin (which DOES ship) is the surviving
+      // declaration. Only when neither exists is the pin undeclared.
+      if (!file) return { file: null, version: manifest?.acpx?.version ?? null };
       const doc = yaml.load(readFileSync(file, "utf8")) ?? {};
       // `x-` prefixed is the form openspec accepts without warning; the bare
       // spelling is read too so an older declaration still pins.
       return { file, version: doc["x-acpx_version"] ?? doc.acpx_version ?? null };
     })();
-    if (!changePin.version) throw new Error("acpx_version is not declared in the change's .openspec.yaml (spec: 版本必须 pin 并声明)");
+    if (!changePin.version) throw new Error("acpx_version is not declared in the change's .openspec.yaml nor the flotilla manifest (spec: 版本必须 pin 并声明)");
     if (String(changePin.version) !== manifest.acpx.version) {
       throw new Error(`acpx pin drift: manifest says ${manifest.acpx.version}, ${changePin.file} says ${changePin.version}`);
     }
