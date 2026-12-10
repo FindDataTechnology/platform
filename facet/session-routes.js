@@ -580,6 +580,78 @@ export function registerSessionRoutes(
     }),
   );
 
+  // ── POST /api/session/:id/fork — fork session at a turn ──────────────────────
+  router.post(
+    "/:id/fork",
+    asyncHandler(async (req, res) => {
+      const user = req.facetSessionUser;
+      const entry = sessions.get(req.params.id);
+      if (!entry || entry.closed || entry.email !== user.email) {
+        return res.status(404).json({ error: "session not found", code: "NO_SESSION" });
+      }
+      if (entry.busy) {
+        return res.status(409).json({ error: "a turn is already running on this session", code: "TURN_BUSY" });
+      }
+      const { fromTurnId } = req.body ?? {};
+      if (typeof fromTurnId !== "string" || !fromTurnId.trim()) {
+        return res.status(400).json({ error: "fromTurnId is required", code: "INVALID_FORK" });
+      }
+
+      // Check if session supports fork (kernel session has forkSession)
+      const session = entry.session;
+      if (typeof session.forkSession !== "function") {
+        return res.status(400).json({ error: "fork not supported by this session", code: "FORK_UNSUPPORTED" });
+      }
+
+      try {
+        const result = await session.forkSession(fromTurnId);
+        if (!result.ok) {
+          // Adapter doesn't support history injection (e.g., dsh)
+          return res.status(400).json({
+            error: "fork not supported by the current harness adapter",
+            code: "FORK_ADAPTER_UNSUPPORTED",
+            reason: result.reason,
+            capability: result.capability,
+          });
+        }
+
+        // Register the new forked session
+        const newId = crypto.randomUUID();
+        const newEntry = {
+          id: newId,
+          email: user.email,
+          via: user.via,
+          harness: entry.harness,
+          createdAt: Date.now(),
+          lastUsedAt: Date.now(),
+          provider: entry.provider,
+          session: result.session,
+          cleanup: null,
+          busy: false,
+          closed: false,
+          timer: null,
+          forkedFrom: { sessionId: entry.id, turnId: fromTurnId },
+        };
+        sessions.set(newId, newEntry);
+        armIdle(newEntry);
+
+        log?.info?.(`[facet-session] fork id=${newId} from=${entry.id} turn=${fromTurnId} user=${user.email}`);
+
+        res.status(201).json({
+          id: newId,
+          historyPrefix: result.historyPrefix,
+          lineage: result.lineage,
+        });
+      } catch (err) {
+        if (err?.code === "TURN_NOT_FOUND") {
+          return res.status(404).json({ error: err.message, code: "TURN_NOT_FOUND", turnId: err.turnId });
+        }
+        log?.warn?.(`[facet-session] fork(${entry.id}) failed: ${scrubSecrets(err?.message ?? err)}`);
+        return res.status(500).json({ error: "fork failed", code: "FORK_FAILED", detail: err?.message ?? String(err) });
+      }
+    }),
+  );
+
   // ── DELETE /api/session/:id — stop ─────────────────────────────────────────
   router.delete(
     "/:id",

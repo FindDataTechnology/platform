@@ -275,7 +275,8 @@ test("createKernel: a dshClientFactory registers the built-in dsh harness", () =
   assert.equal(adapter.name, "dsh");
   // resume/reset joined the vocabulary with agent-session-supervisor 2.2; the
   // kernel dsh adapter reports BOTH false (restart-only ladder, 4.1).
-  assert.deepEqual(adapter.capabilities(), { liveModel: false, cancel: false, stream: false, perSessionPreset: false, cohost: false, asks: false, resume: false, reset: false });
+  // historyInjection added in conversation-fork-replay (2026-12-11).
+  assert.deepEqual(adapter.capabilities(), { liveModel: false, cancel: false, stream: false, perSessionPreset: false, cohost: false, asks: false, resume: false, reset: false, historyInjection: false });
 
   // An explicit adapters.dsh wins over the built-in.
   const custom = makeFakeAdapter();
@@ -379,9 +380,124 @@ test("2.4 status().activeTurns flips across turn; capabilities().control derives
   await s.stop();
   assert.equal(s.status().started, false);
 
-  // kernel dsh reports all-false control (no cancel/resume/reset capabilities)
+  // kernel dsh reports all-false control (no cancel/resume/reset/fork capabilities)
   const kernelDsh = makeFakeAdapter({ capabilities: () => ({}) });
   const d = createSession({ harness: createHarnessRegistry({ adapters: { fake: () => kernelDsh } }), key: "fake", provider: BYOK });
   await d.turn("x");
-  assert.deepEqual(d.capabilities().control, { cancel: false, resume: false, reset: false });
+  assert.deepEqual(d.capabilities().control, { cancel: false, resume: false, reset: false, fork: false });
+});
+
+// ── conversation-fork-replay: forkSession ──────────────────────────────────────
+
+test("forkSession: records history and returns turnId", async () => {
+  const adapter = makeFakeAdapter();
+  const registry = createHarnessRegistry({ adapters: { fake: () => adapter } });
+  const session = createSession({ harness: registry, key: "fake", spawnSpec: {}, provider: BYOK });
+
+  const r1 = await session.turn("first");
+  assert.equal(typeof r1.turnId, "string");
+  assert.ok(r1.turnId.length > 0);
+
+  const r2 = await session.turn("second");
+  assert.equal(typeof r2.turnId, "string");
+  assert.notEqual(r1.turnId, r2.turnId);
+
+  const history = session.getHistory();
+  assert.equal(history.length, 4); // user1, assistant1, user2, assistant2
+  assert.equal(history[0].role, "user");
+  assert.equal(history[0].content, "first");
+  assert.equal(history[1].role, "assistant");
+  assert.equal(history[2].role, "user");
+  assert.equal(history[2].content, "second");
+
+  await session.stop();
+});
+
+test("forkSession: adapter without historyInjection returns structured error", async () => {
+  const adapter = makeFakeAdapter({ capabilities: () => ({ historyInjection: false }) });
+  const registry = createHarnessRegistry({ adapters: { fake: () => adapter } });
+  const session = createSession({ harness: registry, key: "fake", spawnSpec: {}, provider: BYOK });
+
+  await session.turn("hello");
+
+  const result = await session.forkSession("non-existent");
+  assert.equal(result.ok, false);
+  assert.equal(result.reason, "history_injection_not_supported");
+  assert.equal(result.capability, "historyInjection");
+
+  await session.stop();
+});
+
+test("forkSession: rejects unknown turnId", async () => {
+  const adapter = makeFakeAdapter({ capabilities: () => ({ historyInjection: true }) });
+  const registry = createHarnessRegistry({ adapters: { fake: () => adapter } });
+  const session = createSession({ harness: registry, key: "fake", spawnSpec: {}, provider: BYOK });
+
+  await session.turn("hello");
+  const history = session.getHistory();
+  assert.ok(history.length > 0, 'history recorded at least one turn');
+
+  await assert.rejects(
+    session.forkSession("unknown-turn"),
+    (err) => err.code === "TURN_NOT_FOUND" && err.turnId === "unknown-turn"
+  );
+
+  await session.stop();
+});
+
+test("forkSession: adapter with historyInjection creates forked session with prefix", async () => {
+  let forkCalls = 0;
+  const adapter = makeFakeAdapter({
+    capabilities: () => ({ historyInjection: true }),
+    forkSession: async (sessionId, historyPrefix) => {
+      forkCalls++;
+      assert.equal(typeof sessionId, "string");
+      assert.ok(Array.isArray(historyPrefix));
+      if (forkCalls === 1) {
+        // First fork: from first user turn (index 0) -> empty prefix
+        assert.equal(historyPrefix.length, 0);
+      } else if (forkCalls === 2) {
+        // Second fork: from second user turn (index 2) -> prefix has 2 items (first user + first assistant)
+        assert.equal(historyPrefix.length, 2);
+        assert.equal(historyPrefix[0].role, "user");
+        assert.equal(historyPrefix[0].content, "first");
+        assert.equal(historyPrefix[1].role, "assistant");
+      }
+      return { ok: true };
+    },
+  });
+  const registry = createHarnessRegistry({ adapters: { fake: () => adapter } });
+  const session = createSession({ harness: registry, key: "fake", spawnSpec: {}, provider: BYOK });
+
+  await session.turn("first");
+  await session.turn("second");
+  const history = session.getHistory();
+  const firstUserTurnId = history[0].turnId; // "first" user turn
+
+  const result = await session.forkSession(firstUserTurnId);
+  assert.equal(result.ok, undefined); // success doesn't have ok: true, it has session/historyPrefix/lineage
+  assert.ok(result.session);
+  assert.ok(result.historyPrefix);
+  assert.equal(result.historyPrefix.length, 0); // fork from first turn = empty prefix
+  assert.deepEqual(result.lineage, { forkedFrom: { sessionId: "main", turnId: firstUserTurnId } });
+
+  // fork from second user turn
+  const secondUserTurnId = history[2].turnId; // "second" user turn
+  const result2 = await session.forkSession(secondUserTurnId);
+  assert.equal(result2.historyPrefix.length, 2); // first user + first assistant
+
+  assert.equal(forkCalls, 2);
+  await session.stop();
+});
+
+test("forkSession: capabilities().control.fork derives from adapter historyInjection", async () => {
+  const without = makeFakeAdapter({ capabilities: () => ({}) });
+  const s1 = createSession({ harness: createHarnessRegistry({ adapters: { fake: () => without } }), key: "fake", provider: BYOK });
+  await s1.turn("hi");
+  assert.equal(s1.capabilities().control.fork, false);
+
+  const withInjection = makeFakeAdapter({ capabilities: () => ({ historyInjection: true }) });
+  const s2 = createSession({ harness: createHarnessRegistry({ adapters: { fake: () => withInjection } }), key: "fake", provider: BYOK });
+  await s2.turn("hi");
+  assert.equal(s2.capabilities().control.fork, true);
 });

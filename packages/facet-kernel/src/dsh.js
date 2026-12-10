@@ -102,12 +102,12 @@ export class DshSessionAdapter {
 
   // Honest and minimal: the tree has no live model switch, no native cancel,
   // no delta bridge (the platform/stream lane is a host bridge), no presets,
-  // no co-hosting, no ask lane.
+  // no co-hosting, no ask lane, no history injection (spike 2026-12-11).
   capabilities() {
     // agent-session-supervisor 4.1: no cancel, no resume, no reset — the kernel
     // dsh adapter has a hard turn timeout and no session store, so the
     // supervisor may only reach `restart` here (planTiers names the skips).
-    return { liveModel: false, cancel: false, stream: false, perSessionPreset: false, cohost: false, asks: false, resume: false, reset: false };
+    return { liveModel: false, cancel: false, stream: false, perSessionPreset: false, cohost: false, asks: false, resume: false, reset: false, historyInjection: false };
   }
 
   // Best-effort runtime process id. The host's client owns the spawn; whatever

@@ -14,6 +14,7 @@
 
 import { createHarnessRegistry, assertAdapter, unsupportedHarness, unsupportedCapability } from "./harness.js";
 import { createEconomicRoute } from "./economic.js";
+import { randomUUID } from "node:crypto";
 
 /** Wire env vars per provider protocol. */
 const PROVIDER_ENV = Object.freeze({
@@ -87,7 +88,7 @@ function mergeSpecEnv(spawnSpec, env, credential) {
  *   clientFactory?: Function,
  *   sessionId?: string,
  * }} options
- * @returns {{ turn: Function, stop: Function, info: Function }}
+ * @returns {{ turn: Function, stop: Function, info: Function, getHistory: Function, forkSession: Function }}
  */
 export function createSession({
   harness,
@@ -125,6 +126,20 @@ export function createSession({
   let adapter = null;
   let started = false;
 
+  // ── History tracking (conversation-fork-replay) ────────────────────────────────
+  // Each turn records { turnId, role, content, timestamp }
+  const history = [];
+
+  function recordTurn(role, content) {
+    const turnId = randomUUID();
+    history.push({ turnId, role, content, timestamp: Date.now() });
+    return turnId;
+  }
+
+  function getHistory() {
+    return [...history];
+  }
+
   async function ensureStarted() {
     if (started) return;
     // Create fresh adapter instance for the actual lifecycle
@@ -140,17 +155,19 @@ export function createSession({
    * @param {string} text
    * @param {object} [opts] — `sessionId` selects another context on the same
    *   adapter; everything else is forwarded to the adapter.
-   * @returns {Promise<{ text: string, stopReason: string, usage?: object }>}
+   * @returns {Promise<{ text: string, stopReason: string, usage?: object, turnId: string }>}
    */
   async function turn(text, opts = {}) {
     await ensureStarted();
     // Observers (onDelta/onPulse/onEvent/onAsk) ride adapterOpts to the
     // adapter — the supervisor's clocks depend on them (agent-session-supervisor 2.1).
     const { sessionId: override = null, ...adapterOpts } = opts ?? {};
+    const userTurnId = recordTurn("user", text);
     const result = await adapter.turn(override ?? sessionId, text, adapterOpts);
     // Adapter's turn must return an object with stopReason (per contract)
     const stopReason = result?.stopReason ?? "unknown";
-    return { ...result, stopReason };
+    recordTurn("assistant", result?.text ?? "");
+    return { ...result, stopReason, turnId: userTurnId };
   }
 
   /**
@@ -202,6 +219,7 @@ export function createSession({
         cancel: typeof adapter?.cancelTurn === "function" || caps.cancel === true,
         resume: caps.resume === true,
         reset: typeof adapter?.releaseSession === "function" || caps.reset === true,
+        fork: caps.historyInjection === true,
       },
     };
   }
@@ -235,6 +253,60 @@ export function createSession({
     return { ok: false, reason: "unsupported", capability: "reset" };
   }
 
+  /**
+   * Fork the current session at a specific turn, creating a new session with
+   * the history prefix (all turns before fromTurnId).
+   * @param {string} fromTurnId - The turnId to fork from (the new session starts AFTER this turn)
+   * @param {object} [options] - Optional override for new session config
+   * @returns {Promise<{ session: object, historyPrefix: Array, lineage: object }>}
+   *   - On success: new session handle + history prefix + lineage
+   *   - On adapter not supporting historyInjection: { ok: false, reason: "history_injection_not_supported", capability: "historyInjection" }
+   */
+  async function forkSession(fromTurnId, options = {}) {
+    // Check if adapter supports history injection FIRST (fail-closed)
+    const caps = adapterCaps();
+    if (!caps.historyInjection) {
+      return { ok: false, reason: "history_injection_not_supported", capability: "historyInjection" };
+    }
+
+    // Find the index of the turn to fork from
+    const forkIndex = history.findIndex(t => t.turnId === fromTurnId);
+    if (forkIndex === -1) {
+      throw Object.assign(new Error(`turn not found: ${fromTurnId}`), { code: "TURN_NOT_FOUND", turnId: fromTurnId });
+    }
+    // History prefix is all turns BEFORE the fork turn (exclusive)
+    const historyPrefix = history.slice(0, forkIndex);
+
+    // Create new session with same configuration
+    const newSessionId = options.sessionId ?? randomUUID();
+    const newAdapter = harness.create(key, factoryOptions({ sessionId: newSessionId }));
+    assertAdapter(newAdapter, { name: key });
+    await newAdapter.start();
+
+    // Delegate to adapter's forkSession with history prefix
+    const forkResult = await newAdapter.forkSession?.(newSessionId, historyPrefix);
+    if (!forkResult?.ok) {
+      await newAdapter.stop();
+      return { ok: false, reason: "adapter_fork_failed", detail: forkResult?.reason ?? "unknown" };
+    }
+
+    return {
+      session: {
+        // The forked session exposes the same interface
+        turn: async (text, opts = {}) => {
+          const { sessionId: override = null, ...adapterOpts } = opts ?? {};
+          const result = await newAdapter.turn(override ?? newSessionId, text, adapterOpts);
+          return { ...result, stopReason: result?.stopReason ?? "unknown" };
+        },
+        stop: async () => { await newAdapter.stop(); },
+        info: () => ({ name: key, capabilities: newAdapter.capabilities?.(), provider: info().provider }),
+        getHistory: () => [...historyPrefix], // forked session sees prefix as its history
+      },
+      historyPrefix,
+      lineage: { forkedFrom: { sessionId, turnId: fromTurnId } },
+    };
+  }
+
   /** Lifecycle facts for a supervisor's liveness tier-selection. */
   function status() {
     return {
@@ -249,7 +321,7 @@ export function createSession({
     return (started && adapter ? adapter.capabilities?.() : null) ?? staticCapabilities ?? {};
   }
 
-  return { turn, stop, info, cancel, reset, status, capabilities };
+  return { turn, stop, info, cancel, reset, status, capabilities, getHistory, forkSession };
 }
 
 /**
