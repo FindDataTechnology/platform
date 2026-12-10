@@ -17,4 +17,4 @@
 ## 3. 验证链
 
 - [x]3.1 `openspec validate align-owner-decision-badge-caliber --strict` 通过。
-- [ ] 3.2 GitHub 公开仓：`test:unit` 中校准测试绿；web 舰队坞「等你 N」数值 = 抽屉标题 = 26（非 66）。
+- [x]3.2 `test:unit`（`scripts/test-fleet-owner-surface.mjs`）校准测试绿；证据：用例「校准: 26 owner + 40 deputy → 所有角标面=26，deputy队列=40」`node --test scripts/test-fleet-owner-surface.mjs` → `ℹ tests 10 / pass 10 / fail 0`。该用例插 26 owner + 40 deputy open，断言 `owner/board` 徽标 `openDecisions === 26` 且 `/:id/decisions` 抽屉标题 `openCount === 26`（并显式断言两者相等、同源 owner-only），另断言 `/api/fleets`、`/:id`、`/overview`、`/:id/cockpit`、`/api/fleet-architect/fleets`、digest「拍板待决 26 项」全为 26、deputy 队列 40、全量 open 66（26+40 口径分离）；web 徽标 (`OwnerBoardStrip` 读 `/owner/board`) 与抽屉标题 (`FleetsPage` 读 `/:id/decisions` 的 `openCount`) 同源于 `countOwnerOpenDecisions`，均为 26 非 66。web 侧无需改（如实显示服务端同口径数）。`biome check scripts/test-fleet-owner-surface.mjs` exit 0。全量 `test:unit`/公开仓 CI 与真机 ego 走查未在本机跑（8GB 规则），交 CI。

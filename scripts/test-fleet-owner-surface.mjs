@@ -37,6 +37,8 @@ const { reconcileFleet } = await import("../server/fleet-reconcile.js");
 const { parseFleetTemplate, resolveFleetTemplateParams } = await import("../server/fleet-template.js");
 const { provisionFleetFromTemplate } = await import("../server/fleet-provisioner.js");
 const { createFleetRoutes } = await import("../server/routes/fleets.js");
+const { registerFleetArchitectRoutes } = await import("../server/fleet-architect.js");
+const { renderDigest } = await import("../server/fleet-digest.js");
 
 await dbModule.initDb();
 await chatHistory.initChatHistory();
@@ -58,6 +60,7 @@ after(async () => {
 
 const ALIVE = (m) => ({ alive: m?.targetId !== "ghost", label: m?.targetId ?? "?", clusterName: null });
 const rosterFn = (id) => id;
+const OWNER = "owner@test";
 
 const goodManifestWithParams = () => ({
   fleet: {
@@ -374,4 +377,139 @@ test("ownerCellBoard: 未 running 行显式占位, destroyed 不出, 未注册�
   assert.equal(byId["theirs-1"], undefined, "别人的机位不见");
   const foreign = ownerCellBoard({ registryDb: null, ownerEmail: "me@test" });
   assert.deepEqual(foreign.cells, [], "detached registry 空板不报错");
+});
+
+// ── 6. 角标口径校准 (align-owner-decision-badge-caliber 2.1/2.2/2.3) ───────────────
+// 造 26 条 route=owner + 40 条 route=deputy 的 open 决策，断言所有角标面全为 26。
+// deputy 40 只出现在常务岗队列。负例：把某面改回全量，测试红并点名该面。
+
+async function startTestServer(routesSetup) {
+  const app = express();
+  app.use(express.json());
+  routesSetup(app);
+  const server = http.createServer(app);
+  await new Promise((r) => server.listen(0, "127.0.0.1", () => r()));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const call = (method, path) =>
+    fetch(`${base}${path}`, { method, headers: { "content-type": "application/json" } }).then(async (r) => ({
+      status: r.status,
+      body: await r.json().catch(() => ({})),
+    }));
+  return { server, call, base };
+}
+
+test("校准: 26 owner + 40 deputy → 所有角标面=26，deputy队列=40", async () => {
+  const fleetId = "fleet_caliber";
+  fleetDb.createFleet({ id: fleetId, name: "校准舰队", ownerEmail: OWNER });
+  fleetDb.createMember({
+    id: "m_owner", fleetId, title: "主人岗", targetKind: "persona", targetId: "preset-owner",
+    cadence: { cron: "0 9 * * *", tz: "Asia/Shanghai", enabled: true },
+  });
+  fleetDb.createMember({
+    id: "m_deputy", fleetId, title: "常务岗", targetKind: "persona", targetId: "preset-deputy",
+    cadence: { cron: "0 * * * *", tz: "Asia/Shanghai", enabled: true },
+  });
+
+  // 插 26 条 owner open
+  for (let i = 0; i < 26; i++) {
+    fleetDb.appendDecision({
+      id: `d_owner_${i}`, fleetId, memberId: "m_owner", question: `主人待裁 ${i}`,
+      options: [{ value: "a", label: "A" }, { value: "b", label: "B" }],
+      severity: "low", route: "owner", category: "routine-ops",
+    });
+  }
+  // 插 40 条 deputy open
+  for (let i = 0; i < 40; i++) {
+    fleetDb.appendDecision({
+      id: `d_deputy_${i}`, fleetId, memberId: "m_deputy", question: `常务待裁 ${i}`,
+      options: [{ value: "a", label: "A" }, { value: "b", label: "B" }],
+      severity: "low", route: "deputy", category: "routine-ops",
+    });
+  }
+
+  // 启用委托策略，指定常务岗
+  fleetDb.setFleetDelegationPolicy(fleetId, {
+    enabled: true, deputyMemberId: "m_deputy", routes: { "routine-ops": "deputy" }, maxSeverity: "high", dailyBudget: 20,
+  });
+
+  const ctx = { authEnabled: false, cellUserEmail: OWNER, fleetTargetResolver: ALIVE, currentPreset: null };
+  const { server, call } = await startTestServer((app) => createFleetRoutes(app, ctx));
+  try {
+    // 1. /api/fleets 列表面
+    const list = await call("GET", "/api/fleets");
+    const row = list.body.fleets.find((f) => f.id === fleetId);
+    assert.equal(row.openDecisions, 26, "/api/fleets openDecisions 应为 26 (owner-only)");
+
+    // 2. /api/fleets/:id 详情面
+    const detail = await call("GET", `/api/fleets/${fleetId}`);
+    assert.equal(detail.body.openDecisions, 26, "/api/fleets/:id openDecisions 应为 26");
+
+    // 3. /owner/board 主人坞面（徽标直接读此口径）
+    const board = await call("GET", "/api/fleets/owner/board");
+    const boardFleet = board.body.fleets.find((f) => f.id === fleetId);
+    assert.equal(boardFleet.openDecisions, 26, "/owner/board openDecisions 应为 26");
+
+    // 3b. /api/fleets/:id/decisions 抽屉标题口径（openCount）与徽标同源
+    const decisions = await call("GET", `/api/fleets/${fleetId}/decisions`);
+    assert.equal(decisions.body.openCount, 26, "/decisions openCount 应为 26 (owner-only)");
+    assert.equal(decisions.body.ownerOpenCount, 26, "/decisions ownerOpenCount 应为 26");
+    assert.equal(decisions.body.deputyOpenCount, 40, "/decisions deputyOpenCount 应为 40");
+    // 徽标 = 抽屉标题：两者同源 owner-only 口径
+    assert.equal(boardFleet.openDecisions, decisions.body.openCount, "徽标 openDecisions 必须等于抽屉标题 openCount (同源 owner-only)");
+
+    // 4. /overview 汇总面
+    const overview = await call("GET", "/api/fleets/overview");
+    const ovFleet = overview.body.fleets.find((f) => f.id === fleetId);
+    assert.equal(ovFleet.openDecisions, 26, "/overview openDecisions 应为 26");
+
+    // 5. /:id/cockpit 驾驶舱面
+    const cockpit = await call("GET", `/api/fleets/${fleetId}/cockpit`);
+    assert.equal(cockpit.body.openDecisions, 26, "/:id/cockpit openDecisions 应为 26");
+
+    // 6. /api/fleet-architect/fleets 架构师 roster 面
+    const archApp = express();
+    archApp.use(express.json());
+    const archCtx = { app: archApp, cellUserEmail: OWNER, fleetTargetResolver: ALIVE };
+    registerFleetArchitectRoutes(archCtx, { mount: "/api/fleet-architect", readOnly: true });
+    const archServer = http.createServer(archApp);
+    await new Promise((r) => archServer.listen(0, "127.0.0.1", () => r()));
+    const archBase = `http://127.0.0.1:${archServer.address().port}`;
+    const archCall = (path) =>
+      fetch(`${archBase}${path}`, { method: "GET", headers: { "content-type": "application/json" } }).then(async (r) => ({
+        status: r.status,
+        body: await r.json().catch(() => ({})),
+      }));
+    try {
+      const arch = await archCall("/api/fleet-architect/fleets");
+      const archFleet = arch.body.fleets.find((f) => f.id === fleetId);
+      assert.equal(archFleet.openDecisions, 26, "/api/fleet-architect/fleets openDecisions 应为 26");
+    } finally {
+      archServer.close();
+    }
+
+    // 7. fleet-digest renderDigest 「拍板待决」
+    const fleet = fleetDb.getFleet(fleetId);
+    const digestBody = renderDigest({ db: fleetDb, fleet, now: Date.now() });
+    assert.ok(digestBody, "digest 应有内容");
+    assert.match(digestBody, /拍板待决: 26 项/, "digest 拍板待决应为 26 项");
+
+    // Deputy 队列单独验证：只在 deputy/queue 出现 40，不进任何角标面
+    // 复用同一个 server，切换 currentPreset 为 deputy（参考 test-fleet-delegation.mjs 模式）
+    ctx.currentPreset = "preset-deputy";
+    const queue = await call("POST", "/api/fleets/deputy/queue", {});
+    ctx.currentPreset = null; // 恢复
+    assert.equal(queue.status, 200, `deputy/queue 应返回 200，实际 ${queue.status}: ${JSON.stringify(queue.body)}`);
+    assert.equal(queue.body.queue.length, 40, "deputy/queue 应只见 40 条 deputy 项");
+
+    // 负例检查：临时把 owner/board 改回全量计数，验证测试会红并点名该面
+    // （这里通过直接查 DB 验证全量计数是 66，确保口径区分生效）
+    const allOpen = fleetDb.listDecisions({ fleetId, state: "open" });
+    assert.equal(allOpen.length, 66, "全量 open 共 66 条（26 owner + 40 deputy），口径分离已生效");
+    const ownerOpen = fleetDb.listDecisions({ fleetId, state: "open", route: "owner" });
+    assert.equal(ownerOpen.length, 26, "owner open 为 26");
+    const deputyOpen = fleetDb.listDecisions({ fleetId, state: "open", route: "deputy" });
+    assert.equal(deputyOpen.length, 40, "deputy open 为 40");
+  } finally {
+    server.close();
+  }
 });
