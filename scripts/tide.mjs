@@ -48,7 +48,7 @@ import { runCwdOf } from "../server/tide-task-card.js";
 //              and dispatched INTO the package.
 const HOME_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const REPO = process.cwd();
-const TIDE_COMMANDS = ["status", "budget", "list", "show", "events", "dispatch", "ask", "cancel", "pair-repair", "env-round"];
+const TIDE_COMMANDS = ["status", "budget", "list", "show", "events", "dispatch", "ask", "cancel", "pair-repair", "env-round", "reconcile"];
 
 /** Value of `--name`, or `fallback` when absent. Pure over argv. */
 export function flagValue(argv, name, fallback = null) {
@@ -84,6 +84,8 @@ export function usageText() {
     "           [--wave <id>] [--dry-run] [--json] [--status]",
     "  env-round <taskId>             只补环境门尾巴（gate=env_gated_pending 的任务）",
     "           [--wave <id>] [--tails] [--dry-run] [--json]",
+    "  reconcile [--apply] [--json]   台账与仓库 change 落点对账：archived→done，elsewhere/superseded/orphaned 列出",
+    "                                 默认只报告（零写入），--apply 显式写入，--json 结构化输出",
     "  help                           本用法",
     "",
     "读命令都支持 --json（结构化输出，供 AI/CI 消费）。",
@@ -707,6 +709,11 @@ async function main(argv) {
     const args = [path.join(HOME_DIR, "scripts/tide-env-round.mjs"), ...argv.slice(1)];
     execFileSync(process.execPath, args, { cwd: REPO, stdio: "inherit" });
     return 0;
+  }
+
+  if (cmd === "reconcile") {
+    const { reconcileMain } = await import("./tide-reconcile.mjs");
+    return await reconcileMain(argv.slice(1), ledger);
   }
 
   console.error(`tide: 未知子命令「${cmd}」——tide help 看用法`);
