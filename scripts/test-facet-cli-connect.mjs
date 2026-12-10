@@ -9,6 +9,10 @@ import http from "node:http";
 import { execFile, spawn } from "node:child_process";
 import { pathToFileURL } from "node:url";
 
+// The CLI is i18n'd and these assertions quote the zh catalog; an English
+// runner (CI) would flip every message. Pin the locale for the whole file.
+process.env.FACET_LANG = "zh-CN";
+
 const CLI = path.join(path.dirname(new URL(import.meta.url).pathname), "..", "facet", "cli", "facet.js");
 const { parseArgs, loadCredentials, clearCredentials, maskKey, verifyCallerKey, connectRun, discoverDeviceAuth, deviceFlow, credentialsPath, targetDir } =
   await import(pathToFileURL(CLI).href);
@@ -105,7 +109,7 @@ test("connectRun: 活键落盘 0600，--show 可读，--clear 清除", async () 
   await withTempCreds(async () => {
     const server = await stubRegistry();
     try {
-      await connectRun({ registry: baseOf(server), key: " wgk-good " });
+      await connectRun({ registry: baseOf(server), key: " wgk-good ", noGuides: true });
       const file = credentialsPath();
       assert.equal(((await stat(file)).mode & 0o777), 0o600);
       const doc = JSON.parse(await readFile(file, "utf8"));
@@ -201,7 +205,7 @@ test("deviceFlow: 授权挂起一次后发键；connectRun 走设备分支落盘
       assert.equal(token, "wgk-good");
       assert.deepEqual(codes, ["WGK-CODE"]);
       assert.ok(tokenPolls >= 2, "应经历一次挂起轮询");
-      await connectRun({ registry: base }); // 无 --key → 发现设备授权 → 免粘贴
+      await connectRun({ registry: base, noGuides: true }); // 无 --key → 发现设备授权 → 免粘贴
       const doc = await loadCredentials();
       assert.equal(doc.key, "wgk-good");
     } finally {
@@ -248,7 +252,7 @@ test("CLI connect: 设备起点失败 → 回落粘贴车道并落盘", async ()
     await new Promise((r) => server.listen(0, "127.0.0.1", r));
     try {
       const out = await new Promise((resolve, reject) => {
-        const p = spawn(process.execPath, [CLI, "connect", "--no-open", "--registry", baseOf(server)], { env: process.env });
+        const p = spawn(process.execPath, [CLI, "connect", "--no-open", "--no-guides", "--registry", baseOf(server)], { env: process.env });
         let acc = "";
         p.stdout.on("data", (d) => (acc += d));
         p.stderr.on("data", (d) => (acc += d));

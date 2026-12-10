@@ -20,6 +20,10 @@ import { execFile } from "node:child_process";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
+// The CLI is i18n'd and these assertions quote the zh catalog; an English
+// runner (CI) would flip every message. Pin the locale for the whole file.
+process.env.FACET_LANG = "zh-CN";
+
 const CLI = path.resolve(import.meta.dirname, "..", "facet", "cli", "facet.js");
 
 const PACKS = [

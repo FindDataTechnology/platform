@@ -10,6 +10,10 @@ import http from "node:http";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
+// The CLI is i18n'd and these assertions quote the zh catalog; an English
+// runner (CI) would flip every message. Pin the locale for the whole file.
+process.env.FACET_LANG = "zh-CN";
+
 const run = promisify(execFile);
 const CLI = path.join(path.dirname(new URL(import.meta.url).pathname), "..", "facet", "cli", "facet.js");
 const PACK_ID = "stub-pack";
