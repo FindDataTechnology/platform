@@ -21,6 +21,6 @@
 
 ## 4. 验收
 
-- [ ] 4.1 只装 node 的机器：`facet provider` 配自己的 baseUrl+apiKey → `facet chat --prompt "..."` 离线跑通一轮，不触达平台。
+- [ ] 4.1 只装 node 的机器：`facet provider` 配自己的 baseUrl+apiKey → `facet chat --prompt "..."` 离线跑通一轮，不触达平台。**部分实测（2026-12-10）**：ACP 线已证（剥代理 + 本机凭证 + 平台 router 503 期间 `facet chat --harness acp` 跑通）；**dsh 线未证**——用本地 stub 供货（anthropic messages 形状）时 dsh 仍出空回合，因为 dsh 内建路由只认 `deepseek-official` 等自有 provider，不接受任意 baseUrl。解除条件：二选一——(a) 用真 deepseek 兼容端点配 FACET_PROVIDER_* 跑通 dsh 一轮；(b) dsh 侧补「任意 OpenAI/Anthropic 兼容 baseUrl」支持（独立 change）。
 - [x]4.2 自动发现：本机唯一 harness 时 `install` 无需 target 命中。
 - [x]4.3 `openspec validate facet-cli-local-host --strict` 通过。
