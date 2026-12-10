@@ -31,6 +31,7 @@ function runShipped(entry, args) {
 
 let root;
 let entry;
+let tgzPath;
 
 before(() => {
   // npm pack (not `npm pack --dry-run`) — prepack builds the bundle, exactly as
@@ -46,6 +47,7 @@ before(() => {
   assert.ok(tgzName, `npm pack printed no tarball name\nstdout:${pack.stdout}`);
   const tgz = path.isAbsolute(tgzName) ? tgzName : path.join(work, path.basename(tgzName));
   assert.ok(existsSync(tgz), `tarball missing: ${tgz}`);
+  tgzPath = tgz;
 
   execFileSync("tar", ["-xzf", tgz, "-C", work], { stdio: "pipe" });
   root = path.join(work, "package");
@@ -72,7 +74,11 @@ test("tarball ships every asset the bundle reads beside itself", () => {
   for (const rel of expected) {
     assert.ok(existsSync(path.join(root, rel)), `tarball is missing ${rel}`);
   }
-  assert.ok(!existsSync(path.join(root, "node_modules")), "tarball must not rely on node_modules");
+  // The tarball itself must not carry node_modules (runtime deps are declared
+  // and installed by npm at install time). The extracted dir DOES have one now
+  // because before() installs prod deps to mirror `npm i -g`.
+  const listing = execFileSync("tar", ["-tzf", tgzPath], { encoding: "utf8" });
+  assert.ok(!/^package\/node_modules\//m.test(listing), "tarball must not ship node_modules");
   assert.ok(!existsSync(path.join(root, "lib")), "tarball must not ship the repo lib/ it cannot reach");
 });
 
