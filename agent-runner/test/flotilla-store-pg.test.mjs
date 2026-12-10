@@ -5,7 +5,7 @@
 // store speaks the same six operations as the sqlite store, and the four-state
 // lease machine + stale-owner fence run through the REAL createPostgresStore
 // code against a fake pg client (a transport stub, not a second store). The
-// ENVIRONMENT half — CREATE TABLE on guangzhou-xinru and the same suite against
+// ENVIRONMENT half — CREATE TABLE on the live PG host and the same suite against
 // a real server — stays in flotilla-store.test.mjs, skipped unless
 // FLOTILLA_PG_URL is supplied. A fake client can pin the SQL contract; it must
 // never be reported as "the PG lane is live".

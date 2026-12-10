@@ -21,7 +21,7 @@
 // over cannot resurrect its record by writing a late heartbeat.
 //
 // Backends: memory (tests, single-process), SQLite (dev / per-cell volume) and
-// PostgreSQL (prod, canonical guangzhou-xinru). All three expose the same six
+// PostgreSQL (prod, the canonical database host). All three expose the same six
 // operations; the SQL ones let the DATABASE arbitrate the fence (a conditional
 // upsert), because "read then write" from two hosts is exactly the race the
 // fence exists to stop.
@@ -471,7 +471,7 @@ export function openSqlite(file) {
   }
 }
 
-// ── PostgreSQL backend (prod: canonical guangzhou-xinru) ────────────────────
+// ── PostgreSQL backend (prod: the canonical database host) ────────────────────
 
 const PG_DDL = [
   `CREATE TABLE IF NOT EXISTS flotilla_sessions (

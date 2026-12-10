@@ -279,14 +279,14 @@ jobs:
   # runner 能 ssh 到下载主机（实锤是 runner→dl-host:40925 keyscan 60s 超时）。
   #
   # 做法：CI 把「按 ABI 的 APK + 一张算好 sha256/体积的 entry.json + 应用脚本」打成
-  # 一个镜像推 hkccr（桌面 dl-publish 已证明的镜像轨），下载主机从 hkccr 直接 pull
+  # 一个镜像推镜像仓（桌面 dl-publish 已证明的镜像轨），下载主机从镜像仓直接 pull
   # 后跑同一个脚本。脚本先拷包、再逐个 URL 验 200、最后原子替换 app-releases.json；
   # 校验不过就保持上一版本（fail-closed，单测钉住）。
   #
   # 主机侧一次装好 timer 后即无人值守：
   #   docker pull $REGISTRY/$IMAGE:apply && docker run --rm -v /srv/dl:/srv/dl \
   #     $REGISTRY/$IMAGE:apply node /bundle/apply.mjs --root /srv/dl
-  # `:apply` 是移动 tag（每次发布覆盖），只从 hkccr 拉——ccr 侧 relay 是 tag 级去重，
+  # `:apply` 是移动 tag（每次发布覆盖），只从镜像仓主域拉——次域 relay 是 tag 级去重，
   # 同名 tag 重推不回灌，别从 ccr 拉它。
   #
   # 手工兜底保留：scripts/mobile-release-sync.mjs（同一张清单、同一套 200 校验）。
@@ -302,7 +302,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      REGISTRY: hkccr.ccs.tencentyun.com
+      REGISTRY: ${{ vars.IMAGE_REGISTRY }}
       IMAGE: yizuo/android-apk
       # The public base manifest urls point at (Caddy → /srv/dl).
       DL_BASE: https://platform.finddatatech.cloud/dl
@@ -385,7 +385,7 @@ jobs:
         if: steps.gate.outputs.formal == 'true'
         run: docker run --rm "$REGISTRY/$IMAGE:$APP_VERSION" node /bundle/apply.mjs --root /tmp/dl --dry-run
 
-      - name: Push to hkccr (mirror track)
+      - name: Push to image registry (mirror track)
         if: steps.gate.outputs.formal == 'true'
         env:
           TCR_USERNAME: ${{ secrets.TCR_USERNAME }}
@@ -403,7 +403,7 @@ jobs:
           echo "$TCR_PASSWORD" | docker login "$REGISTRY" -u "$TCR_USERNAME" --password-stdin
           docker push "$REGISTRY/$IMAGE:$APP_VERSION"
           # Moving pointer so the host timer needs no version argument. It
-          # overwrites by design; hosts pull it from hkccr, never from ccr
+          # overwrites by design; hosts pull it from the primary registry, never the relay
           # (the relay dedupes by tag, so a re-pushed tag does not re-sync).
           docker tag "$REGISTRY/$IMAGE:$APP_VERSION" "$REGISTRY/$IMAGE:apply"
           docker push "$REGISTRY/$IMAGE:apply"
