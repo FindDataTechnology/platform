@@ -68,7 +68,9 @@ export function dockerfileFacetModules(dockerfile) {
   const line = src.split("\n").find((l) => /COPY .*\/app\/facet\/.*\.\/facet\/\s*$/.test(l));
   if (!line) return null;
   return new Set(
-    [...line.matchAll(/\/app\/facet\/([A-Za-z0-9_.-]+\.js)/g)].map((m) => m[1]),
+    // .mjs counts too: facet/harness-config.mjs is a facet/index.js import, and
+    // an extension-blind regex silently exempted it from the whole gate.
+    [...line.matchAll(/\/app\/facet\/([A-Za-z0-9_.-]+\.m?js)/g)].map((m) => m[1]),
   );
 }
 
