@@ -107,7 +107,7 @@ const dbPath = arg("db", DEFAULT_DB);
 try { mkdirSync(path.dirname(dbPath), { recursive: true }); } catch {}
 
 const {
-  configureWaveLedgerDb, createWave, closeWave, deleteTask, offerTask, listTaskOffers, getTask,
+  configureWaveLedgerDb, createWave, closeWave, deleteTask, offerTask, getTask,
 } = await import("../lib/wave-ledger.js");
 const { buildTideTaskCard } = await import("../server/tide-task-card.js");
 const { registerTideCard, dispatchOffered } = await import("../server/tide-dispatch.js");
