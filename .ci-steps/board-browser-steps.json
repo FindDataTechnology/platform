@@ -1,0 +1,42 @@
+{
+  "name": "facet-local-board/fleets",
+  "surface": "facet board → #/fleets（本地免登录看板）",
+  "provider": "steel",
+  "notes": [
+    "A 形态：POST /api/browser/run {steps}（facet/browser-domain/broker.js → Steel provider）。",
+    "判据是 pass；unknown 不算过（Steel 未通电 / 未起 board 都是 unknown）。",
+    "click 用 target —— Steel 的 click 命令吃 target，不是 selector（facet/browser-domain/providers/steel.js）。",
+    "端口按 facet board 的缺省 3210；换端口时把 url 里的端口一起改。"
+  ],
+  "steps": [
+    {
+      "op": "goto",
+      "url": "http://127.0.0.1:3210/#/fleets"
+    },
+    {
+      "op": "waitFor",
+      "text": "我的团队"
+    },
+    {
+      "op": "assertText",
+      "text": "我的团队"
+    },
+    {
+      "op": "click",
+      "target": "[data-testid=facet-fleet-wave-toggle]"
+    },
+    {
+      "op": "assertText",
+      "text": "波次"
+    },
+    {
+      "op": "assertText",
+      "text": "任务"
+    },
+    {
+      "op": "screenshot",
+      "fullPage": true,
+      "evidence": "board-fleets"
+    }
+  ]
+}

@@ -36,7 +36,13 @@ function stepsFile() {
   if (existsSync(active)) return active;
   const archRoot = path.join(REPO, "openspec", "changes", "archive");
   const dir = existsSync(archRoot) && readdirSync(archRoot).find((d) => /facet-local-board$/.test(d));
-  return dir ? path.join(archRoot, dir, "notes", "board-browser-steps.json") : active;
+  const archived = dir ? path.join(archRoot, dir, "notes", "board-browser-steps.json") : null;
+  if (archived && existsSync(archived)) return archived;
+  // The public snapshot prunes openspec/changes/ BY DESIGN (change archives
+  // carry live-ops notes), so on CI neither copy exists. The fixture is the
+  // documented board script; inline it instead of failing on a missing file.
+  const inline = path.join(REPO, ".ci-steps", "board-browser-steps.json");
+  return inline;
 }
 const CLI = path.join(REPO, "facet", "cli", "facet.js");
 const SERVICE = path.join(REPO, "facet", "index.js");
