@@ -136,7 +136,13 @@ export function settleCrossRepoPair({ parentTaskId, repos = [], landed = {}, pai
     taskId: parentTaskId,
     pairing,
   };
-  const completed = completeTask(parentTaskId, { gate, now });
+  const completed = completeTask(parentTaskId, {
+    gate,
+    // The parent's evidence is the pairing check, not a re-run of the children's
+    // four machine checks: declare exactly that set, never an empty "trust me".
+    requiredChecks: [pairCheck.id],
+    now,
+  });
   return {
     ok: completed.ok,
     verdict: pairing.verdict,
@@ -538,10 +544,6 @@ export async function dispatchTask({
     };
 
     if (lastVerdict?.verdict === "not_converged") {
-      // Rounds exhausted without a deliverable: closed, re-runnable, and
-      // explicitly NOT a quality failure — that stays the gate's call. A turn
-      // that hit the per-turn deadline is its own reason (`turn_timeout`) so an
-      // operator can tell "ran long and was cut" from "ran but did not converge".
       // Rounds exhausted without a deliverable: closed, re-runnable, and
       // explicitly NOT a quality failure — that stays the gate's call. A turn
       // that hit the per-turn deadline settles with reason `incomplete` (a

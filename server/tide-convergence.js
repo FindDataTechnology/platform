@@ -82,7 +82,18 @@ export function classifyConvergence({ stopReason = null, deliverable = null, dec
   const required = decl.deliverable !== "none";
   const observed = typeof deliverable?.observed === "boolean" ? deliverable.observed : null;
   const stop = typeof stopReason === "string" && stopReason.trim() ? stopReason.trim() : null;
-  const basis = { stopReason: stop, observed, required, declaration: decl.deliverable };
+  // The observation rides the verdict (2.1). Round N>1's prompt is built from
+  // `verdict.deliverable` (buildTideContinuePrompt), so a verdict that carried
+  // only the boolean made every continuation announce "白名单命中文件 0 个；
+  // 分支相对基线 未知" — the worker was told it had made no progress while its
+  // own files sat on disk, and the "带已观测到的进度" half of the requirement
+  // was silently absent. Compact on purpose: a prompt line, not a transcript.
+  const seen = {
+    reason: typeof deliverable?.reason === "string" ? deliverable.reason : null,
+    files: Array.isArray(deliverable?.files) ? deliverable.files.slice(0, 20) : [],
+    commits: Number.isFinite(deliverable?.commits) ? deliverable.commits : null,
+  };
+  const basis = { stopReason: stop, observed, required, declaration: decl.deliverable, deliverable: seen };
 
   // Hard evidence of delivery outranks every stop reason: convergence answers
   // "did anything real land", not "is the work good" (the gate owns quality).
@@ -118,6 +129,55 @@ function parsePorcelain(text) {
 
 const uniq = (xs) => [...new Set(xs)];
 const CAP = 200; // evidence is a sample, not a transcript
+
+// ── Whitelist matching: a file, or a SCOPE ──────────────────────────────────
+//
+// A card's `fileWhitelist` mixes two kinds of entry: single files, and scopes.
+// The board writes a scope as `./` ("the repo root is the declared scope",
+// facet/board-dispatch.js) and the change cards write `openspec/changes/<id>/`.
+// Exact-string matching read BOTH as "matches no path at all", so a task whose
+// every edit landed inside its declared scope observed zero deliverables and
+// was judged `not_converged` on every round — real work scored as an opening
+// line, and because a worker is told not to commit, `commits` stayed 0 too.
+// That is a false negative in the one direction that matters here: it never
+// lets a fake green through, it buries real delivery in 3 continuation rounds
+// and a settle reason of `incomplete` (observed live: a change fully written
+// under `openspec/changes/tide-turn-convergence/` reported "命中文件 0 个").
+const WHOLE_TREE = Object.freeze([".", "./", "*", "**", "**/*"]);
+
+/** Normalize one entry: git never emits a leading `./`, so neither should we. */
+const entryPath = (entry) => String(entry ?? "").trim().replace(/^(?:\.\/)+/, "");
+
+/**
+ * The scope prefix an entry declares, or null when it names one file.
+ * `./` → "" (whole tree); `dir/` and `dir/**` → "dir"; `lib/*` → "lib".
+ */
+export function whitelistScopeOf(entry) {
+  const raw = String(entry ?? "").trim();
+  if (!raw) return null;
+  if (WHOLE_TREE.includes(raw)) return "";
+  const e = entryPath(raw);
+  if (WHOLE_TREE.includes(e)) return "";
+  if (e.endsWith("/**")) return e.slice(0, -3).replace(/\/+$/, "");
+  if (e.endsWith("/*")) return e.slice(0, -2).replace(/\/+$/, "");
+  if (e.endsWith("/")) return e.replace(/\/+$/, "");
+  return null;
+}
+
+/** Does `file` fall inside `entry`? Exact for a file entry, subtree for a scope. */
+export function whitelistMatches(entry, file) {
+  const f = String(file ?? "");
+  if (!f) return false;
+  const scope = whitelistScopeOf(entry);
+  if (scope === null) return entryPath(entry) === f;
+  return scope === "" || f === scope || f.startsWith(`${scope}/`);
+}
+
+/** Is any whitelisted path touched? Exported so the gate and probe agree. */
+export function fileInWhitelist(file, whitelist = []) {
+  if (!Array.isArray(whitelist) || whitelist.length === 0) return false;
+  return whitelist.some((entry) => whitelistMatches(entry, file));
+}
 
 /**
  * Observe the worktree for one turn: a whitelisted file changed, or the
@@ -187,7 +247,7 @@ export function probeDeliverable({
   }
 
   const anyFiles = uniq([...anyWorking, ...committed]).slice(0, CAP);
-  const files = anyFiles.filter((f) => whitelist.includes(f));
+  const files = anyFiles.filter((f) => fileInWhitelist(f, whitelist));
   const observed = files.length > 0 || (commits ?? 0) > 0
     ? true
     : baseReadable || !baseSha

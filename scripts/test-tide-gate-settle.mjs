@@ -290,3 +290,68 @@ test("2.2: completeTask pass with non-pass checks stays ready", async () => {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// ── 2.4: `done` must carry gate evidence, on BOTH lanes ─────────────────────
+// The negative these pin: a `{verdict:"pass"}` with no checks (or three of
+// four) used to reach `done` through completeTask (empty Array.every === true)
+// and through assertMergeAllowed (checks absent → no failing check). Both are
+// claims that skipped the gate; both must be refused and named.
+
+async function readyTask() {
+  const w = wave();
+  const t = task(w);
+  offerTask(t.taskId);
+  claimTask(t.taskId, { agent: "w1" });
+  startTask(t.taskId, { agent: "w1" });
+  settleTask(t.taskId, { agent: "w1", reason: "ok" });
+  assert.equal(getTask(t.taskId).status, "ready");
+  return t;
+}
+
+test("2.4: completeTask refuses a pass with NO checks (done path without gate evidence)", async () => {
+  const dir = freshDb();
+  try {
+    const t = await readyTask();
+    const result = completeTask(t.taskId, { gate: { verdict: "pass", checks: [] } });
+    assert.equal(result.ok, false);
+    assert.equal(result.code, "COMPLETE_TASK_EVIDENCE_INCOMPLETE");
+    assert.deepEqual(result.missing, ["file-whitelist", "ci", "acceptance", "openspec"]);
+    assert.equal(getTask(t.taskId).status, "ready", "no evidence must never write done");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("2.4: completeTask refuses a pass naming three of four checks", async () => {
+  const dir = freshDb();
+  try {
+    const t = await readyTask();
+    const gate = makeGate("pass").valueOf();
+    gate.checks = gate.checks.filter((c) => c.id !== "ci");
+    const result = completeTask(t.taskId, { gate });
+    assert.equal(result.ok, false);
+    assert.equal(result.code, "COMPLETE_TASK_EVIDENCE_INCOMPLETE");
+    assert.deepEqual(result.missing, ["ci"]);
+    assert.equal(getTask(t.taskId).status, "ready");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("2.4: assertMergeAllowed refuses a pass with no checks; accepts a complete one", async () => {
+  const { assertMergeAllowed } = await import("../server/tide-gate.js");
+  const bare = assertMergeAllowed({ gate: { verdict: "pass" }, runtimePreset: "conductor" });
+  assert.equal(bare.ok, false);
+  assert.equal(bare.code, "MERGE_GATE_NOT_PASS");
+  assert.deepEqual(bare.missing, ["file-whitelist", "ci", "acceptance", "openspec"]);
+
+  const partial = assertMergeAllowed({
+    gate: { verdict: "pass", checks: makeGate("pass").checks.slice(0, 3) },
+    runtimePreset: "conductor",
+  });
+  assert.equal(partial.ok, false);
+  assert.deepEqual(partial.missing, ["openspec"]);
+
+  const complete = assertMergeAllowed({ gate: makeGate("pass"), runtimePreset: "conductor" });
+  assert.equal(complete.ok, true);
+});

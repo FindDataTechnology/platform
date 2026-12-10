@@ -372,7 +372,14 @@ export function buildTidePrompt(card) {
     "验收判据:",
     ...t[TASK_FIELDS.acceptance].map((a, i) => `${i + 1}. ${a.target ?? a.rubric ?? a.kind}`),
     "",
-    "交付纪律: 每项给 path:line + 复跑命令 + 真实输出；做不动写 BLOCKED + 解除条件；不要提交、不要合并、不要动生产 tag。",
+    // [advisory] — NOT enforced by the gate (wire-tide-gate-verdict-into-settle
+    // 5.3). These are working conventions a worker SHOULD follow; the gate never
+    // fails a turn for ignoring them, and this paragraph is never evidence. The
+    // enforced contract lives in server/tide-gate.js: four machine checks
+    // (file-whitelist / ci / acceptance / openspec), and `done` requires all of
+    // them to pass. Rule of thumb: if a sentence here must bind the worker, it
+    // belongs in a gate check; if it only guides, it belongs here.
+    "交付纪律 [advisory]: 每项给 path:line + 复跑命令 + 真实输出；做不动写 BLOCKED + 解除条件；不要提交、不要合并、不要动生产 tag。",
   ];
   return lines.join("\n");
 }

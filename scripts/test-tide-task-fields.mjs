@@ -127,13 +127,29 @@ test("5.2 card → ledger → gate round-trips one fileWhitelist under the share
     assert.equal(inside.verdict, "pass", JSON.stringify(inside.checks));
     assert.equal(inside.checks.find((c) => c.id === "file-whitelist").status, "pass");
 
-    const outside = await runTideGate({
+    // A CHANGE-BOUND card (this fixture carries changeId) touching a file the
+    // docs never enumerated is `unknown` — the derived whitelist is not
+    // exhaustive, so the gate must not false-block (server/tide-gate.js branch,
+    // measured semantics since ce95a2e90).
+    const outsideChangeBound = await runTideGate({
       task: row,
       evidence: { changedFiles: ["lib/wave-ledger.js"] },
       probes: PASS_PROBES,
     });
-    assert.equal(outside.verdict, "block");
-    assert.match(outside.checks.find((c) => c.id === "file-whitelist").reason, /lib\/wave-ledger\.js/);
+    assert.equal(outsideChangeBound.verdict, "unknown");
+    assert.deepEqual(outsideChangeBound.checks.find((c) => c.id === "file-whitelist").evidence.outside, ["lib/wave-ledger.js"]);
+
+    // A NON-change-bound card with an exhaustive whitelist is still strictly
+    // judged: outside its files is a hard block. Both semantics are pinned.
+    const loose = { ...row };
+    delete loose[TASK_FIELDS.changeId];
+    const outsideStrict = await runTideGate({
+      task: loose,
+      evidence: { changedFiles: ["lib/wave-ledger.js"] },
+      probes: PASS_PROBES,
+    });
+    assert.equal(outsideStrict.verdict, "block");
+    assert.match(outsideStrict.checks.find((c) => c.id === "file-whitelist").reason, /lib\/wave-ledger\.js/);
 
     // Fourth surface: the prompt prints the same whitelist, field for field.
     const prompt = buildTidePrompt(card);

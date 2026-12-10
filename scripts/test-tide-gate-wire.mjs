@@ -100,7 +100,7 @@ function taskFor(w, repo, overrides = {}) {
     title: "gate wire",
     prompt: "让 allowed.js 包含 // wired",
     waveId: w.waveId,
-    changeId: overrides.changeId ?? "wire-demo",
+    changeId: "changeId" in overrides ? overrides.changeId : "wire-demo",
     repo: repo.dir,
     baseSha: repo.baseSha,
     branch: "tide/wire-test",
@@ -221,7 +221,10 @@ test("a changed file outside the whitelist -> blocked", { skip: GATE_SKIP }, asy
   const repo = tempRepo();
   try {
     const w = wave();
-    const t = taskFor(w, repo);
+    // No changeId: the exhaustive-whitelist branch. A CHANGE-bound card with
+    // the same evidence judges `unknown` (derived scope is not exhaustive) —
+    // that other semantic is pinned in test-tide-task-fields.mjs.
+    const t = taskFor(w, repo, { changeId: null });
     offerTask(t.taskId);
     fs.appendFileSync(path.join(repo.dir, "allowed.js"), "\n// wired\n");
     fs.appendFileSync(path.join(repo.dir, "outside.js"), "\n// intruder\n");
