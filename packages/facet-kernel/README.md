@@ -108,3 +108,43 @@ node scripts/verify-facet-kernel-offline.mjs                  # 5.1: BYOK + offl
 
 The contract both harnesses are held to lives in `src/turn-contract.js` — one assertion set,
 no harness branch.
+
+## Session supervision
+
+Long agent turns can HANG: the promise never settles, the process sits near 0%
+CPU, no delta arrives. That is normal for LLM agents — and killing the process
+on the first stall throws away context and partial work. The kernel therefore
+recovers in TIERS, most-context-preserving first:
+
+```
+direct → nudge → resume → restart → escalated
+```
+
+| tier | keeps | loses | needs (adapter capability) |
+| --- | --- | --- | --- |
+| direct | everything | — | — |
+| nudge | transcript + process memory + finished tool results | the interrupted model call | `cancel` |
+| resume | agent-side transcript + workspace | process memory | `resume` |
+| restart | workspace + host seed | transcript + process memory | `reset` |
+| escalated | — (an honest dead end; the ledger settles `blocked`) | — | — |
+
+- **Clocks** (`DEFAULT_LIMITS`): a pulse clock (text delta or `onPulse` —
+  thought/tool/plan/usage all count), a TOOL clock (an open tool call raises
+  the threshold: a 15-minute build is not a stall), a per-attempt hard cap, and
+  a total budget across attempts. `cancelGraceMs` bounds the wait for a
+  cancelled turn to settle before the next tier.
+- **The plan comes from the adapter's REAL capabilities**
+  (`session.capabilities().control`). A tier the adapter cannot honour is
+  skipped and the skip is recorded (`skipped: [{tier, reason}]`) — pretending to
+  recover is worse than not recovering.
+- **The kernel is host-agnostic**: no `child_process`, no `fs`. The restart
+  seed is injected by the host (`opts.seed`) and rendered here.
+- **Reading the counters** (`sup.stats()`): `byTier` shows how often each tier
+  ran; `skipped` shows why higher tiers never got a chance. `nudge`/`resume`
+  climbing over days means the provider or the network is flaky; `escalated`
+  always climbing means the turn budget (`attemptTimeoutMs`) is too short for
+  the work, raise it before widening tiers.
+
+Tuning: all limits are per-instance and per-turn overridable
+(`createSessionSupervisor(session, {...})`, `runTurn(text, {...})`).
+`TIDE_TURN_SUPERVISION=off` restores the old single bare turn.
