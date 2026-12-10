@@ -332,6 +332,12 @@ COPY --chown=node:node --from=builder /app/web/dist ./web/dist
 # with its route; browser-domain/ arrives whole).
 COPY --chown=node:node --from=builder /app/facet/index.js /app/facet/identity.js /app/facet/mcp-catalog.js /app/facet/supply-catalog.js /app/facet/marketplace-json.js /app/facet/pairing.js /app/facet/publish-gate.js /app/facet/mcp-registry-json.js /app/facet/credential-pattern.js /app/facet/studio.js /app/facet/preview-sandbox.js /app/facet/machine-paths.js /app/facet/team-console-proxy.js /app/facet/fleets-db.js /app/facet/fleet-authority.js /app/facet/fleets-routes.js /app/facet/board-dispatch.js /app/facet/run-selections.js /app/facet/run-bridge-client.js /app/facet/plaza-export-schedule.js /app/facet/solution-routes.js /app/facet/session-routes.js /app/facet/mobile-dispatch-logic.js /app/facet/mobile-dispatch-routes.js ./facet/
 COPY --chown=node:node --from=builder /app/facet/browser-domain ./facet/browser-domain
+# facet/acceptance/ is the SHARED acceptance vocabulary: server/run-card-bridge.js,
+# server/task-flow.js and server/blueprint-validate.js all import it (the tide
+# decoupling moved it out of server/). Missing it is a server-role boot crash
+# (ERR_MODULE_NOT_FOUND /app/facet/acceptance/acceptance.js — caught by the
+# image smoke on 2026-12-10).
+COPY --chown=node:node --from=builder /app/facet/acceptance ./facet/acceptance
 COPY --chown=node:node --from=builder /app/facet/web/dist ./facet/web/dist
 # Force-correct domains.json: Vite/buildx cache may serve a stale copy.
 COPY --chown=node:node --from=builder /app/facet/web/public/domains.json ./facet/web/dist/domains.json
