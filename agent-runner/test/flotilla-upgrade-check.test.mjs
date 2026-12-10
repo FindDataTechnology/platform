@@ -60,8 +60,15 @@ test("green pin + green contracts → exit 0, conformance reported as requires-r
     assert.equal(result.json.ok, true);
     assert.equal(result.json.code, "ok");
     assert.equal(result.json.acpx.pinned, "0.23.0");
-    assert.equal(result.json.acpx.changePin, "0.23.0");
-    assert.equal(result.json.acpx.match, true);
+    // The public snapshot prunes openspec/changes/ by design, so the change-side
+    // pin is null there (the gate reports the carve-out in changePinNote). In the
+    // real checkout both sides are pinned and equal.
+    if (result.json.acpx.changePin === null) {
+      assert.match(result.json.acpx.changePinNote ?? "", /pruned/);
+    } else {
+      assert.equal(result.json.acpx.changePin, "0.23.0");
+      assert.equal(result.json.acpx.match, true);
+    }
     assert.equal(result.json.contracts.ok, true);
     assert.equal(result.json.contracts.exitCode, 0);
     assert.equal(result.json.conformance.status, "requires-real-machine");
@@ -78,7 +85,10 @@ test("red contracts → non-zero, even when the pin agrees", () => {
     assert.equal(result.json.code, "contracts_failed");
     assert.equal(result.json.contracts.ok, false);
     assert.equal(result.json.contracts.exitCode, 1);
-    assert.equal(result.json.acpx.match, true, "the pin was fine; the contracts leg is what failed");
+    // match is null when the snapshot pruned the change file; the contract here
+    // is only that the pin is NOT what failed, so either "agreed" or "not
+    // checked" passes — a false would mean the pin leg failed too.
+    assert.notEqual(result.json.acpx.match, false, "the pin was fine; the contracts leg is what failed");
   });
 });
 

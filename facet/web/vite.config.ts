@@ -43,6 +43,12 @@ export default defineConfig({
       // src so a local build works without publishing the package first.
       "@finddatatechnology/chat-kit/styles.css": path.resolve(import.meta.dirname, "../../packages/chat-kit/src/styles.css"),
       "@finddatatechnology/chat-kit": path.resolve(import.meta.dirname, "../../packages/chat-kit/src/index.ts"),
+      // The `@` alias above pulls web/src pages into THIS build, and the
+      // settings sections they import use the paradigm kit. Same pre-publish
+      // source resolution as web/vite.config.ts — without it the facet-shell
+      // e2e build dies with "Rollup failed to resolve".
+      "@finddatatechnology/facet-components/styles.css": path.resolve(import.meta.dirname, "../../packages/facet-components/src/styles.css"),
+      "@finddatatechnology/facet-components": path.resolve(import.meta.dirname, "../../packages/facet-components/src/index.ts"),
     },
   },
   base: "/",

@@ -128,25 +128,16 @@ export default defineConfig({
   ...(PW_LIVE
     ? {}
     : {
-        webServer: [
-          // The facet shell is a SECOND process the main command chain spawns
-          // (facet-shell-server.mjs rebuilds facet/web before it listens ~20s
-          // cold). Without its own readiness probe the facet-shell tests race
-          // it and fail with ERR_CONNECTION_REFUSED (harness-early, not a code
-          // bug). Gating the lane on the port removes the race.
-          {
-            // URL-only entry: a pure readiness gate (the process itself is
-            // spawned by the NEXT entry's command chain, in the background).
-            url: `http://127.0.0.1:${process.env.E2E_FACET_SHELL_PORT || 3209}/api/health`,
-            reuseExistingServer: true,
-            timeout: 180_000,
-          },
-          {
-          // The registry stub runs in the background of this same command
+        webServer: {          // The registry stub runs in the background of this same command
           // (same process group, so Playwright's teardown kills it): the market
           // then carries registry entries and the connect popup can mint
           // against a hermetic stand-in instead of the live registry.
-          command: `node e2e/registry-stub.js & node e2e/facet-stub.js & node e2e/fake-mcp.js & node e2e/ciyuan-stub.js & node e2e/facet-shell-server.mjs & node e2e/dead-llm.js & node e2e/seed-fixtures.js && node server.js`,
+          // The facet shell (spawned in the background above) rebuilds facet/web
+          // before it listens (~20s cold). Poll its health inline so the chain
+          // does not reach server.js — and Playwright does not start tests —
+          // until 3209 answers; otherwise ~35 facet-shell tests fail first-
+          // attempt with ERR_CONNECTION_REFUSED (round 7bc69e7).
+          command: `node e2e/registry-stub.js & node e2e/facet-stub.js & node e2e/fake-mcp.js & node e2e/ciyuan-stub.js & node e2e/facet-shell-server.mjs & node e2e/dead-llm.js & node e2e/seed-fixtures.js && node -e "const u='http://127.0.0.1:'+(process.env.E2E_FACET_SHELL_PORT||3209)+'/api/health';const t=Date.now();const tick=async()=>{try{if((await fetch(u)).ok){process.exit(0)}}catch{}if(Date.now()-t>170000){console.error('facet shell never became healthy');process.exit(1)}setTimeout(tick,500)};tick()" && node server.js`,
           // The server listens FIRST and initializes the agent in the
           // background (listen-first boot) — readiness must gate on the
           // agent, not the port, or tests would race a half-booted server.
@@ -267,6 +258,5 @@ export default defineConfig({
             DSH_SHARED_HOME: process.env.DSH_SHARED_HOME || path.join(os.homedir(), ".dsh"),
           },
         },
-        ],
       }),
 });

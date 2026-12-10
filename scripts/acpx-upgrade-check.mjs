@@ -189,13 +189,6 @@ if (!existsSync(openspecFile)) {
   }
   state.acpx.match = String(state.acpx.changePin) === String(manifest.acpx.version);
 }
-state.acpx.changePin = readDeclaredPin(openspecFile);
-if (!state.acpx.changePin) {
-  state.code = "acpx_pin_missing";
-  state.error = `acpx_version is not declared in ${openspecFile}`;
-  report(opts, state, 2);
-}
-state.acpx.match = String(state.acpx.changePin) === String(manifest.acpx.version);
 
 // Pin drift stops here: when the two files disagree, "which acpx ran" is
 // already unanswerable and a 15-minute contracts run adds no information.
