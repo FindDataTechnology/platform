@@ -1,0 +1,29 @@
+# Tasks
+
+## 1. 壳与路由
+
+- [ ] 1.1 `facet/web/src/App.tsx` 增加 `settings` 视图 + 子 hash 解析（`#/settings/<pane>`），账号菜单加「设置」入口；匿名时 identity-gated pane 渲染登录引导 — 验证：三子路由直达可开、匿名不闪已登录态
+- [ ] 1.2 五语键集（settings 命名空间）落盘 — 验证：`node scripts/check-locales.js` 通过
+
+## 2. 配对 pane
+
+- [ ] 2.1 `SettingsPairingPane`：消费 `GET /api/mp/bindcode` + `POST /api/app/pair`，二维码 + 倒计时 + 刷新 + 三态 — 验证：过期显示过期态带刷新，不冻旧码
+- [ ] 2.2 `facet/pairing.js` 裸 HTML 页改为跳转 `/#/settings/pairing`（保留地址可达）— 验证：旧 QR 链接仍解析、兑换同端点
+- [ ] 2.3 真机验收：浏览器真身份取码 → 壹座 FacetMarketConnectPanel 配对成功 — 验证：壹座侧连接卡显示已连接
+
+## 3. Provider pane（浏览器本地 BYOK）
+
+- [ ] 3.1 共享校验纯函数（wgk- 拒收、首存要求 baseUrl+apiKey、部分合并）+ 双调用点 fixture 测试 — 验证：pane 与 CLI 两条路径对同一 fixture 结论一致
+- [ ] 3.2 `SettingsProviderPane`：localStorage 读写、掩码回显、未配置态指向 CLI 等价命令、明示「浏览器本地/不与 CLI 同步」— 验证：保存后仅在该浏览器起会话时随请求送达，facet API 无服务端存储
+- [ ] 3.3 托管会话接线：pane 存的凭证注入 `POST /api/session` 的 `provider` 字段 — 验证：带凭证起会话成功一轮，不带时收到结构化 NO_PROVIDER
+
+## 4. 偏好 pane
+
+- [ ] 4.1 harness.json 偏好卡从 `FleetsView.tsx` 挪入 `SettingsPrefsPane`（同一 `GET/POST /api/harness-prefs`），FleetsView 改深链 — 验证：双向一致（设置面改 ↔ `facet harness` 读）
+
+## 5. 收口
+
+- [ ] 5.1 DESIGN.md §8 容器律（split 内容型）+ §4 三态自查 — 验证：窄屏无横向滚动、骨架同形
+- [ ] 5.2 `openspec validate facet-settings-surface --strict` — 验证：通过
+- [ ] 5.3 CI 全绿（facet web build + check-locales + 相关单测）— 验证：公开仓 CI run 绿
+- [ ] 5.4 壹座侧断链核查：`FacetMarketConnectPanel` 注释所指 settings page 已存在 — 验证：注释与实现一致（该面板本身不改）
