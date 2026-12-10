@@ -1663,14 +1663,19 @@ test("卡片显示 outcomes 一行，且高度不随条数变化", async ({ page
 // `knowledge` is the surface the product ships this way, so the seeded pack
 // declares exactly that -- and asserts the route mount flips with it.
 test("a pack-declared nav surface appears without a reload, and leaves on uninstall", async ({ page }) => {
+  // `artifacts` — deliberately NOT a service-backed slug. `knowledge`/`memory`
+  // ride the backend-live fallback (packSurfaceAccess: a live backend reveals
+  // its face with no pack installed, db914af7f), so on a live env they show
+  // before install and REAPPEAR after uninstall — the opposite of what this
+  // test asserts. A synthetic slug has no fallback: only the pack moves it.
   const gw = seedableGateway(page);
   await seedPackBoth(
     gw,
     {
-      name: "知识入口包",
-      description: "声明 nav/knowledge 入口",
+      name: "产物入口包",
+      description: "声明 nav/artifacts 入口",
       tags: ["知识"],
-      surfaces: [{ container: "nav", slug: "knowledge", i18nKey: "nav.knowledge", route: "/knowledge" }],
+      surfaces: [{ container: "nav", slug: "artifacts", i18nKey: "nav.artifacts", route: "/artifacts" }],
       skills: [{ name: "surface-skill", description: "入口技能", content: "## 入口" }],
       mcpServers: [],
       agents: [],
@@ -1681,21 +1686,20 @@ test("a pack-declared nav surface appears without a reload, and leaves on uninst
 
   await gotoPacksTab(page, "market");
   // Not installed yet: the layout does not declare the surface, so no entry.
-  await expect(page.getByTestId("nav-knowledge")).toHaveCount(0);
+  await expect(page.getByTestId("nav-artifacts")).toHaveCount(0);
 
   await page.getByTestId("pack-card-pack-surface").click();
   await page.getByTestId("pack-page").getByTestId("pack-subscribe").click();
   await page.getByTestId("pack-install-report").getByRole("button").last().click();
 
   // No page.reload() anywhere: the entry must appear off the catalog_changed
-  // refresh alone, and the route gate (App.tsx knowledgeDeclared) must flip with
-  // the same store update.
-  await expect(page.getByTestId("nav-knowledge")).toBeVisible({ timeout: 10_000 });
-  await page.getByTestId("nav-knowledge").click();
-  await expect(page).toHaveURL(/\/knowledge$/, { timeout: 10_000 });
+  // refresh alone. (The click/route step is knowledge-specific: routes for the
+  // built-in slugs are static in App.tsx; a synthetic slug has no page to land
+  // on, so this test asserts the nav ENTRY contract only.)
+  await expect(page.getByTestId("nav-artifacts")).toBeVisible({ timeout: 10_000 });
 
   await gotoPacksTab(page, "mine");
   await page.getByTestId("pack-uninstall-pack-surface").click();
   await page.getByTestId("pack-uninstall-confirm").getByRole("button", { name: /退订|Unsubscribe/ }).click();
-  await expect(page.getByTestId("nav-knowledge")).toHaveCount(0, { timeout: 10_000 });
+  await expect(page.getByTestId("nav-artifacts")).toHaveCount(0, { timeout: 10_000 });
 });

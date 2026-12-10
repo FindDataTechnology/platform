@@ -640,6 +640,7 @@ export function ConfirmDialog({
           tabIndex={-1}
           className={cx("fc-confirm", className)}
           data-fc="confirm-dialog"
+          data-testid={testId}
           data-variant={variant}
           style={mergeStyle(
             {
@@ -678,7 +679,12 @@ export function ConfirmDialog({
             </div>
           </div>
           <div style={{ display: "flex", justifyContent: "flex-end", gap: v("dialog-footer-gap") }}>
-            <Button variant="secondary" onClick={onCancel} disabled={pending}>
+            <Button
+              variant="secondary"
+              onClick={onCancel}
+              disabled={pending}
+              testId={testId ? `${testId}-cancel` : undefined}
+            >
               {cancelLabel ?? DEFAULT_LABELS.cancel}
             </Button>
             <Button

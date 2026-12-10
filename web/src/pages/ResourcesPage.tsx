@@ -517,6 +517,7 @@ function ResourceCard({
           {t("resources.actions.delete")}
         </button>
         <ConfirmDialog
+          testId="confirm-dialog"
           open={deleteOpen}
           onCancel={() => setDeleteOpen(false)}
           title={t("resources.actions.delete")}
