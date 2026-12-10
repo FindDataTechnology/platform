@@ -6,6 +6,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { createLedger } from "../src/ledger.js";
 import { createMemoryStore } from "../src/store/memory.js";
+import { LEDGER_FIELDS, PRODUCTION_DDL } from "../src/schema.js";
 
 const ledgerOf = () => {
   const store = createMemoryStore();
@@ -134,5 +135,42 @@ describe("分账挂账：供应商应收兑现才进余额", () => {
       store.appendLedger({ owner: "alice", kind: "recharge", direction: "credit", amount: 1_00, status: "pending", idempotency_key: "p1" }),
       "invalid-argument",
     );
+  });
+});
+
+describe("行形状 = 生产 DDL（内存多一列 / 生产少一列都是账务事故）", () => {
+  it("metadata 随流水落库并原样回读", async () => {
+    const { store, ledger } = ledgerOf();
+    await ledger.credit({
+      owner: "alice",
+      amount: 1_00,
+      idempotencyKey: "md-1",
+      metadata: { channel: "epay", trade_no: "T-1" },
+    });
+    const [entry] = await store.listLedger("alice");
+    assert.deepEqual(entry.metadata, { channel: "epay", trade_no: "T-1" });
+  });
+
+  it("LEDGER_FIELDS 的每一列在真实账本行里都存在", async () => {
+    const { store, ledger } = ledgerOf();
+    await ledger.splitCredit({ owner: "s", amount: 1_00, dimension: "pack:p1", idempotencyKey: "shape-1", deliver: false });
+    const [entry] = await store.listLedger("s");
+    for (const field of LEDGER_FIELDS) assert.ok(field in entry, `账本行缺列：${field}`);
+  });
+
+  it("metadata 也在生产 DDL 里（照 DDL 建的适配器不会把它丢掉）", () => {
+    assert.ok(LEDGER_FIELDS.includes("metadata"), "LEDGER_FIELDS 必须声明 metadata");
+    assert.match(PRODUCTION_DDL, /metadata\s+JSONB NOT NULL DEFAULT '\{\}'::jsonb/, "ledger 表必须声明 metadata JSONB");
+  });
+
+  it("metadata 不参与幂等身份：同键同金额换 metadata 仍是重放，不是第二笔", async () => {
+    const { store, ledger } = ledgerOf();
+    const first = await ledger.credit({ owner: "alice", amount: 5_00, idempotencyKey: "md-2", metadata: { note: "a" } });
+    const replay = await ledger.credit({ owner: "alice", amount: 5_00, idempotencyKey: "md-2", metadata: { note: "b" } });
+    assert.equal(replay.replayed, true);
+    assert.equal(replay.balance, first.balance);
+    assert.equal(replay.entry.metadata.note, "a", "重放返回第一次的行，不覆盖载荷");
+    assert.equal((await store.getWallet("alice")).balance, 5_00);
+    assert.equal((await store.listLedger("alice")).length, 1);
   });
 });

@@ -6,6 +6,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { epaySign, epaySignBase } from "../src/channels/epay.js";
+import { createServer } from "../src/server.js";
 import { createTestService, createGateway, epayNotify, EPAY_CONFIG } from "./support.mjs";
 
 const counterIds = () => {
@@ -266,4 +267,91 @@ it("配置里的商户密钥真的参与验签（换 key 即失效）", async ()
   assert.equal(result.code, "bad-signature");
   assert.equal(await store.getWallet("alice"), null);
   assert.equal(EPAY_CONFIG.key, "merchant-secret");
+});
+
+// ── 真跑路径：node:http 壳 + 真实 socket ─────────────────────────────────────
+//
+// 上面所有用例都直接调 service / api.handle()，证明的是「函数在进程内算得对」。
+// 本仓的验证纪律（AGENTS.md「验证真实性」）要求：改了「服务启动 / 协议适配」的
+// change，证据里 MUST 至少有一条真跑路径（真进程 / 真盘 / 真 IO / loopback 网络），
+// 不能只有「构造 payload + 断言对象」。server.js 是把 facade 挂上端口的薄壳，
+// 它此前一条用例都没有——路由前缀、query 解析、content-type、状态码透传都可能
+// 在「函数都对」的前提下整体错位。这里用 127.0.0.1 + 临时端口真跑一遍。
+const withServer = async (service, t) => {
+  const server = createServer({ service });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(async () => {
+    server.closeAllConnections?.();
+    await new Promise((resolve) => server.close(resolve));
+  });
+  return `http://127.0.0.1:${server.address().port}`;
+};
+
+describe("真跑：回调经真实 socket 进服务", () => {
+  it("易支付的 GET query 回调 → 200 success、入账一次；重放不双记", async (t) => {
+    const { service, store } = createTestService({ idFactory: counterIds() });
+    const created = await intent(service);
+    const base = await withServer(service, t);
+
+    const notify = epayNotify({ outTradeNo: created.order.id, money: "1.00" });
+    const first = await fetch(`${base}/channels/epay/notify?${new URLSearchParams(notify)}`, {
+      headers: { connection: "close" },
+    });
+    assert.equal(first.status, 200);
+    assert.equal(await first.text(), "success");
+    assert.equal((await store.getWallet("alice")).balance, 1_00);
+    assert.equal((await service.getOrder(created.order.id)).status, "credited");
+
+    const replay = await fetch(`${base}/channels/epay/notify?${new URLSearchParams(notify)}`, {
+      headers: { connection: "close" },
+    });
+    assert.equal(replay.status, 200);
+    assert.equal((await store.listLedger("alice")).length, 1, "重放不许落第二笔");
+    assert.equal((await store.getWallet("alice")).balance, 1_00);
+  });
+
+  it("POST JSON 回调也能收（Stripe 形态），且坏 JSON / 未知端点状态码如实", async (t) => {
+    const { service, store } = createTestService({ idFactory: counterIds() });
+    const created = await intent(service);
+    const base = await withServer(service, t);
+
+    const posted = await fetch(`${base}/channels/epay/notify`, {
+      method: "POST",
+      headers: { "content-type": "application/json", connection: "close" },
+      body: JSON.stringify(epayNotify({ outTradeNo: created.order.id, money: "1.00" })),
+    });
+    assert.equal(posted.status, 200);
+    assert.equal(await posted.text(), "success");
+    assert.equal((await store.getWallet("alice")).balance, 1_00);
+
+    const broken = await fetch(`${base}/channels/epay/notify`, {
+      method: "POST",
+      headers: { "content-type": "application/json", connection: "close" },
+      body: "{not json",
+    });
+    assert.equal(broken.status, 400, "坏 JSON 是 400，不是 500、也不是 success");
+
+    const unknown = await fetch(`${base}/nope`, { headers: { connection: "close" } });
+    assert.equal(unknown.status, 404);
+
+    const health = await fetch(`${base}/health`, { headers: { connection: "close" } });
+    assert.equal(health.status, 200);
+    assert.equal((await health.json()).ok, true);
+  });
+
+  it("验签失败的回调经 socket 进来仍是 400，且不返回 success（渠道会重试）", async (t) => {
+    const { service, store } = createTestService({ idFactory: counterIds() });
+    const created = await intent(service);
+    const base = await withServer(service, t);
+
+    const forged = { ...epayNotify({ outTradeNo: created.order.id, money: "1.00" }), money: "0.01" };
+    const response = await fetch(`${base}/channels/epay/notify?${new URLSearchParams(forged)}`, {
+      headers: { connection: "close" },
+    });
+    assert.equal(response.status, 400);
+    const body = await response.json();
+    assert.equal(body.ok, false);
+    assert.equal(body.acknowledge, false, "不回 success，让渠道继续重试");
+    assert.equal(await store.getWallet("alice"), null, "一分钱都没入账");
+  });
 });

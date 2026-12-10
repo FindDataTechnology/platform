@@ -6,7 +6,7 @@
 
 ## 1. 钱包账本（唯一事实源）
 
-- [x] 1.1 钱包 DB schema：`wallets`(owner, balance) + `ledger`(id, owner, kind∈{recharge,consume,split}, amount, dimension, ref, idempotency_key, created_at)。（DDL 与行字段钉在 `fd-payments/src/schema.js`；存储契约为 `fd-payments/src/store/contract.js`；内存实现 `store/memory.js` 带幂等键唯一约束、CAS、事务回滚。生产 Postgres 适配器为 follow-up §8.1。）
+- [x] 1.1 钱包 DB schema：`wallets`(owner, balance) + `ledger`(id, owner, kind∈{recharge,consume,split}, amount, dimension, ref, idempotency_key, created_at)。（DDL 与行字段钉在 `fd-payments/src/schema.js`；存储契约为 `fd-payments/src/store/contract.js`；内存实现 `store/memory.js` 带幂等键唯一约束、CAS、事务回滚。生产 Postgres 适配器为 follow-up §8.1。`metadata` 列已补齐到 DDL 与 `LEDGER_FIELDS`，并由 `test/ledger.test.mjs` 钉住——见 §10。）
 - [x] 1.2 入账/扣减/分账 API 全部幂等（idempotency_key 唯一约束）。（`ledger.js`；重放返回同一 entry + 同一 `balance_after`；键复用但载荷不同 → `idempotency-conflict`。负例见 `test/ledger.test.mjs`。）
 - [x] 1.3 对账端点 `GET /reconcile/:owner`：核 `Σrecharge − Σconsume − Σsplit = balance + 挂账`。（`reconcile.js` + `http-api.js`；不平时抛 `reconcile-mismatch` / HTTP 409；另有 `negative-available`（花掉网关还没收到的额度——恒等式仍成立但必须亮红）、`push-missing`、`push-orphan` 三条检查。负例见 `test/reconcile.test.mjs`。）
 
@@ -71,3 +71,30 @@
 - 补测：`fd-payments/test/reconcile.test.mjs` 增一条 `negative-available` 负例
   （充值后桥失败 → 花掉这笔钱 ⇒ 恒等式仍成立、但 `ok:false` 且 `reconcile()` 抛错）。这是此前唯一
   实现了却没有测试覆盖的对账错误码。
+
+## 10. 本轮复核记录（2026-12-10 第二轮，基线 `67c5e38`，macOS / node v26.13.0）
+
+只补验证深度与列对齐，**不改账务语义**；本批无新增勾选（余下全是环境门）。
+
+- **列对齐（1.1 的补漏）**：`store/memory.js` 一直在存 `metadata`，而 `schema.js` 的
+  `LEDGER_FIELDS` 与 `PRODUCTION_DDL` 都没声明它 —— 照 DDL 建的 Postgres 适配器会把它
+  静默丢掉；`schema.test.mjs` 只做 `LEDGER_FIELDS ⊆ entry`（单向），所以照样全绿。
+  已补：DDL 增 `metadata JSONB NOT NULL DEFAULT '{}'::jsonb`、`LEDGER_FIELDS` 收录、
+  `store/contract.js` 写明「落库列必须覆盖 LEDGER_FIELDS」。
+  `test/ledger.test.mjs` 增 4 条：落库回读 / 逐列存在 / DDL 声明 / metadata 不参与幂等身份。
+- **真跑路径（本仓 AGENTS.md「验证真实性」）**：`server.js`（node:http 壳）此前 0 覆盖，
+  全部用例只调 `api.handle()` —— 属「构造 payload + 断言对象」。对「服务启动 / 协议适配」
+  这类改动，该规则要求 MUST 至少一条真跑（真进程 / 真盘 / 真 IO / loopback 网络）。
+  已补：`test/payment-callback.test.mjs` 起 127.0.0.1 临时端口，真 socket 跑
+  GET query 回调（入账一次 + 重放不双记）、POST JSON 回调、坏 JSON=400、`/health`=200、
+  篡改验签=400 且 `acknowledge:false` 不入账。
+- 复跑：`node --test fd-payments/test/` → `tests 86 / pass 86 / fail 0`（本轮前 79）；
+  逐文件车道形状（`--test-concurrency=1 --test-timeout=60000`）→ 8/8 `exit=0`。
+- `node scripts/test-unit-shard-coverage.mjs` → 8/8 绿（§9 记的三条 stray 已由 `884e5ec0` 修掉）。
+- `openspec validate add-payment-ledger-infrastructure --strict` → `is valid`。
+- 未修，留作观察（不在本批改动面）：
+  - `POST /topup/intent` **重放**时若渠道此刻不可用 → HTTP `201` 且 body
+    `ok:true / available:false / payUrl:null`（全新下单是 503）。body 如实，
+    spec 6.1 的字面要求满足；状态码语义可讨论，落在 `topup.js` / `http-api.js` 边界，本批不动。
+  - `facet/browser-domain/{broker,context-store}.test.mjs` 在本机 `MODULE_NOT_FOUND`
+    （`express` 与原生 sqlite 未安装，`node_modules` 为空）—— 依赖问题，只能在 CI 判。

@@ -16,7 +16,10 @@
 // Mapping (design D4):
 //   start        → spawn + `initialize` handshake
 //   session      → lazy `session/new {cwd (absolute), mcpServers: {}}` per context
-//   model        → `session/set_config_option {configId:"model", value: JSON.stringify([provider,model])}`
+//   model        → `session/set_config_option {configId:"model"}`; candidate
+//                  values tried in order — JSON [provider,model] tuple (dsh /
+//                  claude-code-acp), then the bare model id (qwen accepts only
+//                  the latter). The accepted shape is reported on the turn.
 //   turn         → `session/prompt` → settle on the response's stopReason
 //   onDelta      → `session/update` → agent_message_chunk content deltas
 //   usage        → billing tokens: `session/prompt` response `usage` when present,
@@ -743,20 +746,41 @@ export class AcpHarnessAdapter {
     return rec;
   }
 
-  // Model selection maps to the ACP config option. `provider` rides inside the
-  // JSON value because the wire's shape is [provider, model] (contract ⑬'s
-  // empirically-pinned shape for the dsh ACP profile; the fake agent asserts
-  // the same parse). Providers whose ACP agent ignores model config simply
-  // keep their default — the call succeeding is the agent's contract.
+  // Model selection maps to the ACP config option. Bridges differ on the value
+  // shape: the dsh/acp-claude-code profile takes a JSON [provider, model] tuple
+  // (contract ⑬'s empirically-pinned shape; the fake agent asserts the same
+  // parse), while some bridges (qwen 0.28.7, measured 2026-12-08) reject that
+  // tuple with -32602 and accept the bare model id. setModel tries the known
+  // shapes in order; the first the agent accepts wins, and the accepted shape
+  // is recorded on the session so the turn reports the model that actually
+  // took. Any non-shape error (transport / unknown method) stops the fallback
+  // rather than masking it.
+  static #MODEL_VALUE_CANDIDATES = [
+    (provider, model) => ({ shape: "tuple", value: JSON.stringify([provider, model]) }),
+    (_provider, model) => ({ shape: "model", value: JSON.stringify(model) }),
+  ];
+
   async setModel(sessionId, provider, model) {
     const rec = await this.#ensureSession(sessionId);
-    await this.#request("session/set_config_option", {
-      sessionId: rec.acpSessionId,
-      configId: "model",
-      value: JSON.stringify([provider, model]),
-    });
-    rec.model = [provider, model];
-    return rec;
+    let lastErr = null;
+    for (const candidate of AcpHarnessAdapter.#MODEL_VALUE_CANDIDATES) {
+      const { shape, value } = candidate(provider, model);
+      try {
+        await this.#request("session/set_config_option", {
+          sessionId: rec.acpSessionId,
+          configId: "model",
+          value,
+        });
+        rec.model = { provider, model, shape, value };
+        return rec;
+      } catch (e) {
+        lastErr = e;
+        // Only the invalid-params family means "this shape was rejected";
+        // transport/method errors are not a shape problem.
+        if (e?.code !== -32602) throw e;
+      }
+    }
+    throw lastErr;
   }
 
   async turn(sessionId, text, { onDelta, onEvent, onPulse, cwd = null } = {}) {
@@ -773,7 +797,11 @@ export class AcpHarnessAdapter {
       if (!rec.model && this.spawnSpec.provider && this.spawnSpec.model) {
         try {
           await this.setModel(sessionId, this.spawnSpec.provider, this.spawnSpec.model);
-          modelFromDeclaration = { model: this.spawnSpec.model, fromDeclaration: true };
+          modelFromDeclaration = {
+            model: this.spawnSpec.model,
+            fromDeclaration: true,
+            shape: rec.model?.shape ?? "tuple",
+          };
         } catch (e) {
           this.log.warn?.(`[agent-runner:${this.key}] ACP model selection unavailable (${e?.message || e}); running on the agent default`);
           modelFromDeclaration = { model: null, fromDeclaration: false, reason: e?.message || String(e) };

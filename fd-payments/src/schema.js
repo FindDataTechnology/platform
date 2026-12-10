@@ -25,6 +25,7 @@ export const LEDGER_FIELDS = [
   // 以下为实现必需、schema 里同样存在的列：
   "status", // delivered | pending（只有 split-credit 可 pending）
   "needs_push", // 该笔入账是否需要额度桥
+  "metadata", // 随流水落库的补充载荷（JSONB）；**不参与**幂等身份比对
   "balance_after", // 重放返回「同一个结果」靠它
   "settled_at", // 挂账兑现时间
 ];
@@ -84,6 +85,9 @@ CREATE TABLE ledger (
   idempotency_key TEXT NOT NULL,
   status          TEXT NOT NULL DEFAULT 'delivered' CHECK (status IN ('delivered', 'pending')),
   needs_push      BOOLEAN NOT NULL DEFAULT FALSE,
+  -- 补充载荷（渠道流水号、冲正原因等）。内存实现一直在存这一列；DDL 曾漏声明，
+  -- 照旧 DDL 建的适配器会把它静默丢掉。已对齐，并由 test/ledger.test.mjs 钉住。
+  metadata        JSONB NOT NULL DEFAULT '{}'::jsonb,
   balance_after   BIGINT,
   created_at      BIGINT NOT NULL,
   settled_at      BIGINT,

@@ -3,7 +3,7 @@
 //   node --test test/acp-usage-model.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { AcpHarnessAdapter } from "../agent-runner/harness/acp.js";
@@ -155,6 +155,117 @@ process.stdin.on("data", (d) => {
     assert.equal(res.usage.outputTokens, 24, "output tokens from chunk usage");
     assert.ok(res.contextWindow, "contextWindow still collected separately");
     assert.equal(res.contextWindow.used, 12772, "context window used from usage_update, not billing usage");
+  } finally {
+    await a.stop();
+  }
+});
+
+test("ACP setModel falls back to bare model id when the tuple shape is rejected (-32602)", async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "acp-m5-"));
+  const logPath = path.join(dir, "model-attempts.jsonl");
+  const fallbackFake = `
+import { appendFileSync } from "node:fs";
+const sessions = new Set();
+function out(o) { process.stdout.write(JSON.stringify(o) + "\\n"); }
+let buf = "";
+process.stdin.on("data", (d) => {
+  buf += d;
+  let i;
+  while ((i = buf.indexOf("\\n")) >= 0) {
+    const line = buf.slice(0, i); buf = buf.slice(i + 1);
+    if (!line.trim()) continue;
+    let m; try { m = JSON.parse(line); } catch { continue; }
+    if (m.method === undefined) continue;
+    const { id, method, params } = m;
+    switch (method) {
+      case "initialize": out({ jsonrpc: "2.0", id, result: { protocolVersion: 1, agentCapabilities: { loadSession: false } } }); break;
+      case "session/new": { const s = "s-" + (sessions.size + 1); sessions.add(s); out({ jsonrpc: "2.0", id, result: { sessionId: s } }); break; }
+      case "session/set_config_option": {
+        let v; try { v = JSON.parse(params.value); } catch { v = null; }
+        if (Array.isArray(v)) {
+          appendFileSync(process.env.LOG_PATH, JSON.stringify({ shape: "tuple", rejected: true }) + "\\n");
+          out({ jsonrpc: "2.0", id, error: { code: -32602, message: "Invalid params: Model '" + params.value + "' not found" } });
+        } else {
+          appendFileSync(process.env.LOG_PATH, JSON.stringify({ shape: "model", rejected: false, value: v }) + "\\n");
+          out({ jsonrpc: "2.0", id, result: {} });
+        }
+        break;
+      }
+      case "session/prompt":
+        out({ jsonrpc: "2.0", method: "session/update", params: { sessionId: params.sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "ok" } } } });
+        out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", usage: { totalTokens: 9, inputTokens: 6, outputTokens: 3 } } });
+        break;
+      default: out({ jsonrpc: "2.0", id, error: { code: -32601, message: "method not found: " + method } });
+    }
+  }
+});
+`;
+  const fakePath = path.join(dir, "fallback.mjs");
+  writeFileSync(fakePath, fallbackFake);
+  const a = new AcpHarnessAdapter({
+    key: "acp-m5",
+    spawnSpec: { command: process.execPath, args: [fakePath], cwd: dir, env: { ...process.env, LOG_PATH: logPath }, provider: "finddata", model: "deepseek-v4.1-flash" },
+    log: SILENT_LOG,
+  });
+  await a.start();
+  try {
+    const res = await a.turn("ctx-1", "hi", {});
+    assert.ok(res.model, "model record must be present");
+    assert.equal(res.model.model, "deepseek-v4.1-flash", "effective model recorded");
+    assert.equal(res.model.fromDeclaration, true, "bare-model shape accepted");
+    assert.equal(res.model.shape, "model", "accepted shape recorded as bare model id");
+    const attempts = readFileSync(logPath, "utf8").trim().split("\n").map(JSON.parse);
+    assert.equal(attempts.length, 2, "tuple tried first, then bare model");
+    assert.deepEqual(attempts[0], { shape: "tuple", rejected: true }, "tuple candidate rejected first");
+    assert.equal(attempts[1].shape, "model", "bare model candidate accepted second");
+    assert.equal(attempts[1].value, "deepseek-v4.1-flash", "bare model id carried to the second candidate");
+  } finally {
+    await a.stop();
+  }
+});
+
+test("ACP setModel: every shape rejected → turn records fallback default, reason preserved", async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "acp-m6-"));
+  const bothRejectFake = `
+const sessions = new Set();
+function out(o) { process.stdout.write(JSON.stringify(o) + "\\n"); }
+let buf = "";
+process.stdin.on("data", (d) => {
+  buf += d;
+  let i;
+  while ((i = buf.indexOf("\\n")) >= 0) {
+    const line = buf.slice(0, i); buf = buf.slice(i + 1);
+    if (!line.trim()) continue;
+    let m; try { m = JSON.parse(line); } catch { continue; }
+    if (m.method === undefined) continue;
+    const { id, method, params } = m;
+    switch (method) {
+      case "initialize": out({ jsonrpc: "2.0", id, result: { protocolVersion: 1, agentCapabilities: { loadSession: false } } }); break;
+      case "session/new": { const s = "s-" + (sessions.size + 1); sessions.add(s); out({ jsonrpc: "2.0", id, result: { sessionId: s } }); break; }
+      case "session/set_config_option": out({ jsonrpc: "2.0", id, error: { code: -32602, message: "Invalid params: model rejected" } }); break;
+      case "session/prompt":
+        out({ jsonrpc: "2.0", method: "session/update", params: { sessionId: params.sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "ok" } } } });
+        out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn" } });
+        break;
+      default: out({ jsonrpc: "2.0", id, error: { code: -32601, message: "method not found: " + method } });
+    }
+  }
+});
+`;
+  const fakePath = path.join(dir, "both-reject.mjs");
+  writeFileSync(fakePath, bothRejectFake);
+  const a = new AcpHarnessAdapter({
+    key: "acp-m6",
+    spawnSpec: { command: process.execPath, args: [fakePath], cwd: dir, env: { ...process.env }, provider: "finddata", model: "deepseek-v4.1-flash" },
+    log: SILENT_LOG,
+  });
+  await a.start();
+  try {
+    const res = await a.turn("ctx-1", "hi", {});
+    assert.ok(res.model, "model record present even on fallback");
+    assert.equal(res.model.fromDeclaration, false, "no shape accepted → running agent default");
+    assert.equal(res.model.model, null, "no declared model effective");
+    assert.match(res.model.reason, /model rejected/, "rejection reason preserved");
   } finally {
     await a.stop();
   }

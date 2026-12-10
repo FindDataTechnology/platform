@@ -12,6 +12,8 @@
 //   getWallet(owner)                {owner, balance, updatedAt} | null
 //   appendLedger(entry)             ※ 幂等键唯一 + 余额变更 **同一个原子步**
 //                                   → {entry, created}；键已存在且载荷不同 → idempotency-conflict
+//                                   entry.metadata 必须原样存回（DDL 里是 JSONB 列），
+//                                   不得因建表漏列而丢弃——少列会在 test/ledger.test.mjs 先红
 //   findLedgerByIdempotencyKey(key) 账本行 | null
 //   listLedger(owner, opts)         账本行数组（默认按写入顺序，limit 默认不截断）
 //   settleLedgerEntry(id)           pending 行 → delivered，只落一次余额（幂等）
@@ -28,6 +30,8 @@
 //      RETURNING，再按返回行决定 created / replayed。
 //   2. 只允许 split-credit 以 pending 状态落库（供应商挂账）；其余行落库即 delivered。
 //      这条由 store 校验，不靠调用方自觉。
+//   3. appendLedger 落库的列必须覆盖 schema.js 的 LEDGER_FIELDS（含 metadata）。
+//      「内存多一列、生产少一列」同样是账务事故：重放响应会与第一次不同。
 import { paymentsError } from "../errors.js";
 
 const REQUIRED_METHODS = [
