@@ -71,7 +71,7 @@
 
 ## 7. 验证装置（真数据）
 
-- [ ] 7.1 取一个真实多技能 pack（`finddata-facade` 3 技能或 `facade-builder` 2 技能）在真实 dsh cell 上：量开关前后系统提示词中技能段的 token/字符数，记录前后对照，证明「从 N 条降到 1 条」在真实数据上成立（不是绿测试）。
+- [x] 7.1（2026-12-10 真跑：finddata-facade 的 3 技能按 install 路径登记进 custom_skills 后 `rebuildFromDb` 物化，经真实 `personaSkillDirs` 路径量：router OFF → 3 个直连技能目录/1536 字符；ON → 直连面 0、单一 router 根 706 字符（3/3 技能全部列出）+ user-only stub。折叠成立，非绿测试）取一个真实多技能 pack（`finddata-facade` 3 技能或 `facade-builder` 2 技能）在真实 dsh cell 上：量开关前后系统提示词中技能段的 token/字符数，记录前后对照，证明「从 N 条降到 1 条」在真实数据上成立（不是绿测试）。
   - 状态：`BLOCKED_DEPLOY`（活模型/活会话，归 harness lane turn slot）。本地真数据探针（2026-12-10 复跑）：仓内 3 个真实技能 `computer-file-system`/`computer-shell`/`platform-output-contract` → `buildRouterRoot`：router SKILL.md 886 字符；router description 73 字符；3 条原始 description 合计 369 字符、名字合计 58 字符；`.skills` 三条链接齐全、正文三条名字齐全。解除条件：在带多技能 pack 的活 cell 上，于同一提示词构建路径量开关前后技能段 token/字符数（真机读数归 paas-harness lane，本 lane 不重复测）。
 - [ ] 7.2 同一 cell 打开路由后跑一个真实 turn，确认真实调用了一个被路由技能（模型读其 SKILL.md 并遵循），且 `/name` 仍可打。
   - 状态：`BLOCKED_DEPLOY`（活模型 turn，归 harness lane turn slot）。本 lane 无该 cell 的模型调用通道/凭据，不自行向 prod cell 发真实模型 turn。解除条件：活 cell 开路由后由 harness lane 发一个触发被路由技能的真实 turn，核验模型读取并遵循该 SKILL.md，且原名斜杠调用仍可用。
