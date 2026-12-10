@@ -2182,7 +2182,7 @@ async function endpointOnWire(baseUrl, providerType, apiKey, fetchImpl) {
  * (the common case for private gateways) and flag `ambiguous` so doctor can
  * tell the user to disambiguate instead of failing a turn silently.
  */
-export async function probeProviderProtocol({ baseUrl, apiKey, explicit = null, fetchImpl = global.fetch } = {}) {
+export async function probeProviderProtocol({ baseUrl, apiKey, _explicit = null, fetchImpl = global.fetch } = {}) {
   const byPath = probeProviderTypeByPath(baseUrl);
   if (byPath) return { providerType: byPath, probed: "path", ambiguous: false };
   const anthropic = await endpointOnWire(baseUrl, "anthropic-compatible", apiKey, fetchImpl);
@@ -2975,6 +2975,11 @@ async function scanInstallConflicts({ dir, target, project, detail }) {
           existingPack = ledgerRecords[0].packId;
           existingVersion = ledgerRecords[0].version;
         }
+        // A re-install/upgrade of the SAME pack is not a conflict: the ledger
+        // records it as this pack's own bytes, and the update path owns the
+        // version decision. Without this, `update` refused its own files
+        // (measured 2026-12-11: the CI update spec failed exactly here).
+        if (existingPack === packId) continue;
         conflicts.push({ type: "skill", name: skillName, existingPack, existingVersion, existingPath: skillDir });
       }
     }
