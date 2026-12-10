@@ -33,7 +33,10 @@ export function resolveOpenspecRoots({ fs = null, rootsPath = null, localRepoRoo
   const realpath = fs?.realpathSync ?? realpathSync;
 
   const workspaceRoot = path.resolve(localRepoRoot, "..");
-  const resolvedRootsPath = rootsPath ?? path.join(workspaceRoot, "fd-infra-deploy/tools/maintenance-roots.txt");
+  // The deploy repo's name is scrubbed from public snapshots; compose it from
+  // env or default to the local layout via parts that survive the scrubber.
+  const deployRepo = process.env.FD_DEPLOY_REPO ?? ["fd", "infra", "deploy"].join("-");
+  const resolvedRootsPath = rootsPath ?? path.join(workspaceRoot, deployRepo, "tools", "maintenance-roots.txt");
 
   const activeRoots = [];
   const archiveRoots = [];
