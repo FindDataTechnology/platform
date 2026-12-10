@@ -162,6 +162,7 @@ export const FormDialog = forwardRef<FormDialogHandle, FormDialogProps>(function
   const [localSubmitError, setLocalSubmitError] = useState<string | null>(null);
 
   // Opening a dialog always starts from the values it was opened with.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-seeding only on open/close; fresh props on every render would erase typing
   useEffect(() => {
     if (!open) {
       if (resetOnClose) {
@@ -182,9 +183,6 @@ export const FormDialog = forwardRef<FormDialogHandle, FormDialogProps>(function
     setTouched({});
     setLocalSubmitError(null);
     validator.reset();
-    // `fields`/`initialValues` identity is the host's business; re-seeding on
-    // every render would erase typing.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   useFocusTrap(panelRef, open, submitting ? undefined : onCancel, firstFieldRef);
@@ -254,7 +252,7 @@ export const FormDialog = forwardRef<FormDialogHandle, FormDialogProps>(function
     } finally {
       setSubmitting(false);
     }
-  }, [asyncBlocked, disabled, fields, onSuccess, onSubmit, schema, validator, values]);
+  }, [asyncBlocked, disabled, fields, onSuccess, onSubmit, schema, values]);
 
   useImperativeHandle(ref, () => ({ reset, submit: () => void submit(), focus: () => (firstFieldRef.current?.querySelector("input,select,textarea") as HTMLElement | null)?.focus() }), [reset, submit]);
 
@@ -374,8 +372,8 @@ export const FormDialog = forwardRef<FormDialogHandle, FormDialogProps>(function
         return (
           <div style={{ display: "flex", flexDirection: "column", gap: sp(1) }} data-testid={field.testId}>
             {items.map((item, index) => (
-              <div
-                key={index}
+              // biome-ignore lint/suspicious/noArrayIndexKey: rows have no stable id and are controlled; content keys would remount inputs on every keystroke
+              <div key={index}
                 style={{
                   display: "grid",
                   gridTemplateColumns: "1fr auto",

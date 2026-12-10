@@ -132,16 +132,16 @@ function TextFilter({
   const sentRef = useRef(String(value ?? ""));
   const delay = def.debounceMs ?? debounceMs;
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: react to external changes only; adding draft would feed local typing back in
   useEffect(() => {
     const external = String(value ?? "");
     if (external !== sentRef.current && external !== draft) {
       setDraft(external);
       sentRef.current = external;
     }
-    // Only react to outside changes; `draft` is deliberately not a dependency.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: onCommit/value are deliberately omitted so parent re-renders don't reset the debounce
   useEffect(() => {
     const external = String(value ?? "");
     if (draft === external) return;
@@ -150,7 +150,6 @@ function TextFilter({
       onCommit(draft);
     }, delay);
     return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft, delay]);
 
   return (
@@ -479,8 +478,8 @@ function PresetRow({
     <span style={{ display: "inline-flex", alignItems: "center", gap: sp(0.25), flexWrap: "wrap" }}>
       {label ? <span style={{ color: v("filter-label-color"), ...font("xs") }}>{label}</span> : null}
       {presets.map((preset, index) => (
-        <button
-          key={`${String(preset.label)}-${index}`}
+        // biome-ignore lint/suspicious/noArrayIndexKey: presets have no stable id; the list is fixed and ordered
+        <button key={`${String(preset.label)}-${index}`}
           type="button"
           onClick={() => onPick(preset)}
           style={{

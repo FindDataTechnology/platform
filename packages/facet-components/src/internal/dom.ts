@@ -37,6 +37,7 @@ export function useFocusTrap(
   onEscape?: () => void,
   initialFocus?: RefObject<HTMLElement | null>
 ): void {
+  // biome-ignore lint/correctness/useExhaustiveDependencies: onEscape is deliberately omitted so a new parent closure doesn't re-focus the trap
   useEffect(() => {
     if (!active || !canUseDOM()) return;
     const previous = document.activeElement as HTMLElement | null;
@@ -72,9 +73,6 @@ export function useFocusTrap(
       document.removeEventListener("keydown", onKeyDown, true);
       previous?.focus?.();
     };
-    // `onEscape` is intentionally not a dependency: the trap must not re-focus
-    // every time the parent re-renders with a new closure.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, ref, initialFocus]);
 }
 

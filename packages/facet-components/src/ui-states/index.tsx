@@ -322,8 +322,8 @@ export function LoadingState({
         )}
       >
         {Array.from({ length: count }, (_, index) => (
-          <div
-            key={index}
+          // biome-ignore lint/suspicious/noArrayIndexKey: skeleton placeholders are positional and stateless
+          <div key={index}
             style={{
               border: `1px solid ${v("color-border")}`,
               borderRadius: v("radius"),
@@ -358,6 +358,7 @@ export function LoadingState({
         style={mergeStyle({ display: "flex", flexDirection: "column", gap: sp(1.5), minHeight }, style)}
       >
         {Array.from({ length: count }, (_, index) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: skeleton placeholders are positional and stateless
           <div key={index} style={{ display: "flex", alignItems: "center", gap: sp(1.5) }}>
             <Block height={32} width={32} style={{ borderRadius: "var(--fc-radius-pill)" }} />
             <div style={{ display: "flex", flexDirection: "column", gap: sp(0.75), flex: 1 }}>
@@ -394,8 +395,8 @@ export function LoadingState({
         )}
       >
         {Array.from({ length: 8 }, (_, index) => (
-          <Block
-            key={index}
+          // biome-ignore lint/suspicious/noArrayIndexKey: skeleton placeholders are positional and stateless
+          <Block key={index}
             height={`${30 + ((index * 37) % 60)}%`}
             width="100%"
             style={{ borderRadius: "var(--fc-radius-sm) var(--fc-radius-sm) 0 0" }}
@@ -435,12 +436,13 @@ export function LoadingState({
         }}
       >
         {Array.from({ length: columns }, (_, index) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: skeleton placeholders are positional and stateless
           <Block key={index} height={8} width={index === 0 ? "55%" : "40%"} />
         ))}
       </div>
       {Array.from({ length: count }, (_, rowIndex) => (
-        <div
-          key={rowIndex}
+        // biome-ignore lint/suspicious/noArrayIndexKey: skeleton placeholders are positional and stateless
+        <div key={rowIndex}
           style={{
             display: "grid",
             gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
@@ -452,6 +454,7 @@ export function LoadingState({
           }}
         >
           {Array.from({ length: columns }, (_, columnIndex) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: skeleton placeholders are positional and stateless
             <Block key={columnIndex} height={10} width={columnIndex === 0 ? "70%" : "50%"} />
           ))}
         </div>

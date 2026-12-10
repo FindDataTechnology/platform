@@ -7,6 +7,7 @@
 //     says pass; wire-tide-gate-verdict-into-settle 2.x)
 //   · slot injection: an optional withSlot(label, fn) so the caller can run
 //     inside the worker pool's FIFO/watchdog instead of a second scheduler.
+import { execFileSync } from "node:child_process";
 import {
   getWaveLedger,
   listTaskLedger,
@@ -307,12 +308,34 @@ async function gateProbesOf({ task, evidence, cwd, openspecRoot = null, ciVerdic
       // commit. This is the "GitHub CI 作判据" path — only when the repo is a
       // GitHub slug (owner/name) and a commit sha is on the task; otherwise the
       // probe stays unwired (gate reads `ci: unknown`, never a fake green).
-      const slug = githubSlugOf(task[TASK_FIELDS.repo] ?? cwd);
+      // A LOCAL path (gitee worktree: /Users/.../paas-tide) carries no github
+      // slug in the string itself — resolve it from the checker-out's own
+      // `github` remote. Measured 2026-12-11 (b5): ci was unknown 34/34 because
+      // this bridge was missing; the GitHub public mirror is where CI runs.
+      const repoLoc = task[TASK_FIELDS.repo] ?? cwd;
+      const slug = githubSlugOf(repoLoc) ?? githubSlugOfRemote(repoLoc);
       const sha = task[TASK_FIELDS.baseSha] ?? null;
       if (slug && sha) probes.ci = buildGithubCiProbe({ slug, sha});
     }
   }
   return probes;
+}
+
+/** "owner/name" from a local checkout's `github` remote; null when absent. */
+function githubSlugOfRemote(loc) {
+  if (typeof loc !== "string" || !loc.includes("/")) return null;
+  try {
+    // `git -C <dir> remote get-url github` — the write face of this workspace
+    // is pinned to the github remote by convention (root CLAUDE.md).
+    const out = execFileSync("git", ["-C", loc, "remote", "get-url", "github"], {
+      encoding: "utf8",
+      timeout: 5_000,
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    return githubSlugOf(String(out ?? "").trim());
+  } catch {
+    return null;
+  }
 }
 
 /** "owner/name" when the path/URL names a github.com repo; else null. */
