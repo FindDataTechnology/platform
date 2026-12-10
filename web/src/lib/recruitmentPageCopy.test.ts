@@ -38,6 +38,13 @@ test("job card gates the apply button on offline startup command (7.1)", () => {
   assert.ok(CARD.includes("本机执行器离线"));
 });
 
+test("result view renders failure recovery copy for known error codes (D10)", () => {
+  // 十种失败的文案在 recruitmentGate（含单测断言），结果页负责渲染「原因 + 下一步」。
+  assert.ok(RESULT.includes("failureRecovery(errorCode)"));
+  assert.ok(RESULT.includes("下一步："));
+  assert.ok(RESULT.includes("data-testid=\"recruitment-recovery\""));
+});
+
 const FOUR_STATES = {
   manualPaste: "手动粘贴，非官方接入",
   localTool: "本地工具，非官方接入，账号风险由用户承担",

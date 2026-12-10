@@ -83,6 +83,71 @@ export function resultView(outcome: string): {
   }
 }
 
+/**
+ * spec「失败必须给出可执行的恢复动作」：design D10 十种失败 → 页面文案 + 下一步。
+ *
+ * 执行器回传的是 `{outcome, error_code}` 两个字段（`runtime._result`），例如
+ * `outcome=failed, error_code=tool_not_installed`。`resultView` 只负责五态标签，
+ * 这里补上「为什么失败 + 用户接下来做什么」，任何一条都不允许暗示自动重试。
+ */
+export const FAILURE_RECOVERY: Record<string, { label: string; action: string }> = {
+  bridge_offline: {
+    label: "本机执行器离线",
+    action: "在本机运行 fd-recruitment-bridge run，再回来投递",
+  },
+  device_revoked: {
+    label: "设备已撤销，需要重新配对",
+    action: "运行 fd-recruitment-bridge pair 重新接入",
+  },
+  tool_not_installed: {
+    label: "未检测到 boss-agent-cli 或 linkedin-mcp-server",
+    action: "安装后重试；用 fd-recruitment-bridge status 确认工具版本",
+  },
+  auth_required: {
+    label: "本机登录已过期",
+    action: "在本机重新登录（BOSS: boss login；领英: 重新登录后重启 MCP）",
+  },
+  blocked_risk: {
+    label: "平台风控已触发，系统不会绕过",
+    action: "按 BOSS/领英官方页面提示处理；确认后运行 boss clean --risk-lock",
+  },
+  rate_limited: {
+    label: "频率超限：每来源 60 秒 1 次、每天 20 次",
+    action: "稍后再试，不要连点",
+  },
+  lease_expired: {
+    label: "执行器未在 60 秒内完成，已退回队列",
+    action: "等待执行器重新领取；只有没有结果时才会重排",
+  },
+  unknown: {
+    label: "平台结果未知，请到 BOSS/领英核对；系统不会自动重发",
+    action: "BOSS: boss me --section deliver；LinkedIn: get_saved_jobs(stage=\"applied\")",
+  },
+  needs_manual_review: {
+    label: "表单未读完，可能有未展示的必填项",
+    action: "在领英页面人工检查表单后再决定",
+  },
+  external_apply_not_supported: {
+    label: "该岗位跳转外部站点，本系统不代填",
+    action: "到外部站点自行投递",
+  },
+};
+
+export interface FailureRecovery {
+  label: string;
+  action: string;
+  /** 十种失败都不自动重试；租约重排是云端在没有结果时的动作，不是执行器重试。 */
+  autoRetry: false;
+}
+
+/** 未知错误码返回 null（页面只显示原始错误码，不编造恢复动作）。 */
+export function failureRecovery(code: string | null | undefined): FailureRecovery | null {
+  if (!code) return null;
+  const entry = FAILURE_RECOVERY[code];
+  if (!entry) return null;
+  return { label: entry.label, action: entry.action, autoRetry: false };
+}
+
 /** §6.6 unknown 核对标记文案：null=未标记，true=已投递，false=未投递。纯展示层标记，不碰 outcome。 */
 export function verifyMarkedLabel(applied: boolean | null): string | null {
   if (applied === null) return null;

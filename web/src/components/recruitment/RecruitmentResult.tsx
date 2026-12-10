@@ -1,8 +1,9 @@
-// RecruitmentResult — 结果页（recruitment-local-executor §7.3）。
+// RecruitmentResult — 结果页（recruitment-local-executor §7.3 / D10）。
 // 五态：已投递 / 已投过 / 结果未知 / 被平台阻断 / 失败；unknown 显示核对命令，绝不说「已投递」。
+// 失败态带 errorCode 时补「原因 + 下一步」（D10 十种），不暗示自动重试。
 // §6.6 unknown 分支：可标记「已核对：已投递/未投递」，标记只写 verification_note，不改 outcome。
 
-import { resultView, verifyMarkedLabel } from "@/lib/recruitmentGate";
+import { failureRecovery, resultView, verifyMarkedLabel } from "@/lib/recruitmentGate";
 import { Button } from "@/components/ui/button";
 
 export type Outcome = "submitted" | "already_applied" | "unknown" | "blocked" | "failed";
@@ -26,6 +27,7 @@ export function RecruitmentResult({
   onMarkVerified?: (applied: boolean) => void;
 }) {
   const view = resultView(outcome);
+  const recovery = failureRecovery(errorCode);
   const markedLabel = verifyMarkedLabel(verifiedApplied ?? null);
   const isUnknown = outcome === "unknown";
 
@@ -35,6 +37,13 @@ export function RecruitmentResult({
       data-testid={`recruitment-result-${outcome}`}
     >
       <p className="text-sm font-medium">{view.label}</p>
+      {recovery ? (
+        <div className="mt-1 space-y-0.5" data-testid="recruitment-recovery">
+          <p className="text-xs">{recovery.label}</p>
+          {/* unknown 已有核对命令块（view.verifyCommand），下一步不重复渲染。 */}
+          {view.verifyCommand ? null : <p className="text-xs opacity-80">下一步：{recovery.action}</p>}
+        </div>
+      ) : null}
       {errorCode ? <p className="mt-1 text-xs opacity-80">错误码：{errorCode}</p> : null}
       {view.verifyCommand ? (
         <pre className="mt-2 overflow-x-auto rounded bg-muted px-2 py-1 text-xs">{view.verifyCommand}</pre>
