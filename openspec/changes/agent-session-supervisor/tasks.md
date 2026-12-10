@@ -15,7 +15,7 @@
 - [x] 2.1 `packages/facet-kernel/src/session.js`：新增 `cancel(sessionId)`（优先 `adapter.cancelTurn`，否则 `capabilities.cancel && adapter.request("session/cancel")`，都没有则 `unsupportedCapability`）、`reset(sessionId)`（`adapter.releaseSession`，无则 `{ok:false, reason:"unsupported"}`）、`status()`（`{started, ready, pid, activeTurns}`）、`capabilities()`（`{name, caps, control:{cancel, resume, reset}}`，control 由**已实例化的适配器方法 + caps** 推导）。`turn` / `stop` / `info` 不变。（session.js 新增 cancel/reset/status/capabilities，control 由实例化适配器推导）
 - [x] 2.2 `packages/facet-kernel/src/harness.js`：`ADAPTER_CAPABILITIES` 增 `resume`、`reset` 两键（附加；未报 = false）。`assertAdapter` 仍拒绝未知键，所以两键必须先入表。（ADAPTER_CAPABILITIES 增 resume/reset 两键）
 - [x] 2.3 `packages/facet-kernel/src/index.js` / `index.d.ts` / `package.json`：导出 `./session-supervise` 子路径与 `runTurnSupervised` / `createSessionSupervisor` / `RECOVERY_TIERS` 类型；`ROUTE_MINIMA.session` 增一项。（package.json exports 增 `./session-supervise`；index.js 再导出 9 个名字）
-- [ ] 2.4 `packages/facet-kernel/src/session.test.js`：`cancel` 走 `cancelTurn` 优先、走 `request` 兜底、无能力时结构化拒绝；`reset` 调用 `releaseSession`；`status().activeTurns` 在 turn 前后正确；`capabilities().control` 对 kernel dsh 为 `{cancel:false,resume:false,reset:false}`。
+- [x] 2.4 `packages/facet-kernel/src/session.test.js`：`cancel` 走 `cancelTurn` 优先、走 `request` 兜底、无能力时结构化拒绝；`reset` 调用 `releaseSession`；`status().activeTurns` 在 turn 前后正确；`capabilities().control` 对 kernel dsh 为 `{cancel:false,resume:false,reset:false}`。（2026-12-10：cancel 走 cancelTurn 优先/request 兜底/无能力 -32006 三臂；reset 走 releaseSession/unsupported；status().activeTurns 前后翻转；control 对无能力适配器全 false——3 个新测试 23/23）
 
 ## 3. ACP 适配器：脉冲、取消、resume 诚实
 
@@ -33,8 +33,8 @@
 
 ## 5. tide 组合：blocked 结算、seed、事件
 
-- [ ] 5.1 `lib/turn-claim.js`：`TERMINAL_REASONS` 增 `blocked`；`NOT_A_FAILURE` 增 `blocked`；`countsAsFailure("blocked") === false`；`deriveClaimState` 的 closed 分支把 `blocked` 归 `dead`（不新增 `closed_blocked` 读面状态）。
-- [ ] 5.2 `lib/wave-ledger.js`：`SETTLE_TARGET.blocked = "blocked"`；确认 `running|leased|ready → blocked` 的既有边（`TASK_TRANSITIONS`）已允许；`settleTask` 的 evidence/事件照常写。
+- [x] 5.1 `lib/turn-claim.js`：`TERMINAL_REASONS` 增 `blocked`；`NOT_A_FAILURE` 增 `blocked`；`countsAsFailure("blocked") === false`；`deriveClaimState` 的 closed 分支把 `blocked` 归 `dead`（不新增 `closed_blocked` 读面状态）。（TERMINAL_REASONS/NOT_A_FAILURE 增 blocked；deriveClaimState 的 closed 分支把 blocked 归 dead；countsAsFailure("blocked")===false，有测试钉住）
+- [x] 5.2 `lib/wave-ledger.js`：`SETTLE_TARGET.blocked = "blocked"`；确认 `running|leased|ready → blocked` 的既有边（`TASK_TRANSITIONS`）已允许；`settleTask` 的 evidence/事件照常写。（SETTLE_TARGET.blocked="blocked"；running|leased|ready → blocked 既有边已允许；settleTask 走 evidence/事件原路径，13/13）
 - [ ] 5.3 `agent-runner/acp-task-runner.js`：`runTask` 接受 `{supervisor, seed}`，默认用 `createSessionSupervisor` 包住 `adapter.turn`；信封增 `recovery`；`TURN_ESCALATED` 原样抛给派发侧；`TIDE_TURN_SUPERVISION=off` 时不包装。
 - [ ] 5.4 `server/tide-dispatch.js`：`runner.runTask(task, {..., seed})` 传入由 `cwd + task.baseSha + fileWhitelist` 构造的种子（复用 `probeDeliverable` 的 git 一次读，不新增第二次 git 扫描）；catch 里识别 `err.code === "TURN_ESCALATED"` → `settleTask(reason:"blocked", evidenceRef:{supervisor: err.recovery})` + `recordTaskEvent("task.recovery", {attempt, round, detail})`；其余 reason 映射不变。
 - [ ] 5.5 `server/tide-dispatch.test.js`：escalated → `status === "blocked"`、`status !== "done"`、`task.recovery` 事件含 tiersTried/skipped；外部 `cancelled` 仍落 `cancelled`（不被恢复吞掉）；nudge 成功但无交付 → 仍 `not_converged` 且不消耗额外轮次（用注入 probe + fake runner）。

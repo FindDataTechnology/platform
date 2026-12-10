@@ -319,3 +319,67 @@ test("createKernel: acpAdapterFactory registers the built-in acp harness (host i
   const k2 = createKernel({ adapters: { acp: () => explicit }, acpAdapterFactory: () => makeFakeAdapter({ name: "other" }) });
   assert.equal(k2.harness.create("acp", {}), explicit);
 });
+
+// ── 2.4 control plane: cancel / reset / status / capabilities ────────────────
+
+test("2.4 cancel prefers cancelTurn, falls back to request, refuses without capability", async () => {
+  // 1) native cancelTurn wins
+  const withNative = makeFakeAdapter({ cancelTurn: async (id) => ({ ok: true, via: "cancelTurn", id }) });
+  const s1 = createSession({ harness: createHarnessRegistry({ adapters: { fake: () => withNative } }), key: "fake", provider: BYOK });
+  await s1.turn("hi"); // start the runtime
+  assert.deepEqual(await s1.cancel(), { ok: true, via: "cancelTurn", id: "main" });
+
+  // 2) no cancelTurn but capabilities.cancel → request("session/cancel")
+  let requested = null;
+  const viaRequest = makeFakeAdapter({
+    capabilities: () => ({ cancel: true }),
+    request: async (method, params) => { requested = { method, params }; return { ok: true }; },
+  });
+  const s2 = createSession({ harness: createHarnessRegistry({ adapters: { fake: () => viaRequest } }), key: "fake", provider: BYOK });
+  await s2.turn("hi");
+  assert.deepEqual(await s2.cancel("ctx-9"), { ok: true });
+  assert.deepEqual(requested, { method: "session/cancel", params: { sessionId: "ctx-9" } });
+
+  // 3) neither → structured unsupportedCapability (code -32006)
+  const bare = makeFakeAdapter();
+  const s3 = createSession({ harness: createHarnessRegistry({ adapters: { fake: () => bare } }), key: "fake", provider: BYOK });
+  await s3.turn("hi");
+  await assert.rejects(s3.cancel(), (e) => e.code === -32006 && /cancel/.test(e.message));
+});
+
+test("2.4 reset uses releaseSession; without it reports unsupported (never guesses)", async () => {
+  const releasable = makeFakeAdapter({ releaseSession: async () => ({ ok: true }) });
+  const s1 = createSession({ harness: createHarnessRegistry({ adapters: { fake: () => releasable } }), key: "fake", provider: BYOK });
+  await s1.turn("hi");
+  assert.deepEqual(await s1.reset(), { ok: true, adapter: "fake" });
+
+  const bare = makeFakeAdapter();
+  const s2 = createSession({ harness: createHarnessRegistry({ adapters: { fake: () => bare } }), key: "fake", provider: BYOK });
+  await s2.turn("hi");
+  const r = await s2.reset();
+  assert.equal(r.ok, false);
+  assert.equal(r.reason, "unsupported");
+});
+
+test("2.4 status().activeTurns flips across turn; capabilities().control derives from the adapter", async () => {
+  const full = makeFakeAdapter({
+    capabilities: () => ({ cancel: true, resume: true, reset: true }),
+    cancelTurn: async () => ({ ok: true }),
+    releaseSession: async () => ({ ok: true }),
+  });
+  const s = createSession({ harness: createHarnessRegistry({ adapters: { fake: () => full } }), key: "fake", provider: BYOK });
+  assert.equal(s.status().started, false);
+  assert.equal(s.status().activeTurns, 0);
+  await s.turn("hi");
+  assert.equal(s.status().started, true);
+  assert.equal(s.status().activeTurns, 1);
+  assert.equal(s.status().pid, 12345);
+  await s.stop();
+  assert.equal(s.status().started, false);
+
+  // kernel dsh reports all-false control (no cancel/resume/reset capabilities)
+  const kernelDsh = makeFakeAdapter({ capabilities: () => ({}) });
+  const d = createSession({ harness: createHarnessRegistry({ adapters: { fake: () => kernelDsh } }), key: "fake", provider: BYOK });
+  await d.turn("x");
+  assert.deepEqual(d.capabilities().control, { cancel: false, resume: false, reset: false });
+});
