@@ -81,6 +81,7 @@
     "blueprints": "Estudio de planos",
     "machines": "Máquinas",
     "flows": "Flujos",
+    "tide": "Marea",
     "tuning": "Ajuste",
     "channels": "Canales",
     "shortcuts": {
@@ -6552,6 +6553,38 @@
     "cost": {
       "unknown": "coste desconocido"
     }
+  },
+  "tideBoard": {
+    "title": "Tablero de marea",
+    "subtitle": "Proyección de solo lectura del registro de marea de un despliegue de facet (establezca TIDE_BOARD_URL para habilitarlo)",
+    "notConfigured": {
+      "title": "Tablero de marea no conectado",
+      "hint": "Establezca la variable de entorno TIDE_BOARD_URL (una dirección de despliegue de facet) para ver las tareas despachadas y los veredictos de compuerta de este despliegue."
+    },
+    "columns": {
+      "task": "Tarea",
+      "change": "Cambio",
+      "status": "Estado",
+      "verdict": "Veredicto de compuerta",
+      "updated": "Actualizado"
+    },
+    "filters": {
+      "change": "Cambio",
+      "status": "Estado"
+    },
+    "statuses": {
+      "all": "Todos",
+      "queued": "En cola",
+      "offered": "Ofertado",
+      "running": "En ejecución",
+      "ready": "Listo",
+      "blocked": "Bloqueado",
+      "done": "Hecho",
+      "failed": "Fallido"
+    },
+    "empty": "Aún no hay tareas. Despache un cambio y aparecerá aquí.",
+    "error": "No se pudo leer el registro de marea.",
+    "loading": "Leyendo el registro de marea…"
   },
   "entryPlaza": {
     "materials": {

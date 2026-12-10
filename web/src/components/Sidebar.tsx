@@ -34,6 +34,7 @@ import {
   FolderPlus,
   Headset,
   Inbox,
+  KanbanSquare,
   Laptop,
   LayoutGrid,
   ListChecks,
@@ -95,6 +96,7 @@ interface Props {
 const GLYPH_COMPONENTS: Record<NavGlyphId, typeof MessageSquare> = {
   "inbox": Inbox,
   "message-square": MessageSquare,
+  "tide": KanbanSquare,
   "book-open": BookOpen,
   "folder-output": FolderOutput,
   "brain": Brain,

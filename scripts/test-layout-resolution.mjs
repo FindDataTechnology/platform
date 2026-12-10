@@ -81,7 +81,7 @@ test("factory preset names memory and zhiyu at their historical positions", () =
   // preset must name them explicitly or the default nav silently loses them.
   assert.deepEqual(FACTORY_PRESETS[FACTORY_PRESET_SLUG].nav, [
     "inbox", "chat", "knowledge", "resources", "memory", "agents", "tuning",
-    "fleets", "machines", "flows", "fleet", "tasks", "apps", "channels", "zhiyu",
+    "fleets", "machines", "flows", "tide", "fleet", "tasks", "apps", "channels", "zhiyu",
   ]);
 });
 

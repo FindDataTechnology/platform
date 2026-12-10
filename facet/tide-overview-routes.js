@@ -53,13 +53,52 @@ export function buildTideOverview({ waves = [], tasks = [], now = Date.now(), db
 }
 
 function gateVerdictOf(evidenceRef) {
+  const gate = gateOf(evidenceRef);
+  return gate?.verdict ?? null;
+}
+
+/**
+ * Gate verdict + missing checks off one evidence_ref. Pure; a malformed or
+ * absent evidence object is an honest null, never a guessed "pass".
+ */
+function gateOf(evidenceRef) {
   if (!evidenceRef) return null;
   try {
     const e = JSON.parse(evidenceRef);
-    return e?.gateVerdict ?? e?.verdict ?? null;
+    if (!e || typeof e !== "object") return null;
+    return { verdict: e.gateVerdict ?? e.verdict ?? null, missing: Array.isArray(e.missing) ? e.missing : [] };
   } catch {
     return null;
   }
+}
+
+/**
+ * Project task_ledger rows into the global task view (facet-board-hardening
+ * D2). Pure over injected rows: change=/status= filters are applied by the
+ * caller (the DB layer already narrows), and `sources` names the tables this
+ * projection reads so a consumer can never mistake it for a live feed.
+ */
+export function buildTideTasks({ tasks = [], now = Date.now(), dbFile = null } = {}) {
+  const rows = tasks.map((t) => {
+    const gate = gateOf(t.evidence_ref);
+    return {
+      taskId: t.task_id,
+      waveId: t.wave_id,
+      changeId: t.change_id ?? null,
+      status: t.status,
+      gateVerdict: gate?.verdict ?? null,
+      gateMissing: gate?.missing ?? [],
+      updatedAt: t.updated_at ?? null,
+    };
+  });
+  return {
+    ok: true,
+    db: dbFile,
+    sampledAt: now,
+    sources: ["task_ledger", "task_events"],
+    count: rows.length,
+    tasks: rows,
+  };
 }
 
 export function registerTideOverviewRoutes(app, { resolveUser, dbFile = null } = {}) {
@@ -90,6 +129,43 @@ export function registerTideOverviewRoutes(app, { resolveUser, dbFile = null } =
       // Loud while this face is new: a silent empty panel reads as "no waves".
       console.error("[tide-overview] read failed:", err?.message ?? err);
       res.json(buildTideOverview({ dbFile: file, empty: { reason: "tide_db_unreadable", detail: String(err?.message ?? err).slice(0, 200) } }));
+    } finally {
+      try { db?.close(); } catch { /* read-only */ }
+    }
+  });
+
+  // ── GET /api/tide/tasks ────────────────────────────────────────────────────
+  // Global task view (facet-board-hardening D2): change=/status= filtering over
+  // task_ledger, complementing the wave-level overview. STRICTLY read-only —
+  // the same authentication and the same honest-empty states as the overview.
+  app.get("/api/tide/tasks", (req, res) => {
+    const user = resolveUser(req);
+    if (!user) {
+      res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" });
+      return;
+    }
+    if (!existsSync(file)) {
+      res.json(buildTideTasks({ dbFile: file, tasks: [], count: 0 }));
+      return;
+    }
+    let db = null;
+    try {
+      const Database = require("better-sqlite3");
+      db = new Database(file, { readonly: true, fileMustExist: true });
+      const change = typeof req.query?.change === "string" ? req.query.change.trim() : null;
+      const status = typeof req.query?.status === "string" ? req.query.status.trim() : null;
+      const where = [];
+      const params = [];
+      if (change) { where.push("change_id = ?"); params.push(change); }
+      if (status) { where.push("status = ?"); params.push(status); }
+      const sql = `SELECT task_id, wave_id, change_id, status, evidence_ref, updated_at
+                   FROM task_ledger ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
+                   ORDER BY updated_at DESC, task_id`;
+      const tasks = db.prepare(sql).all(...params);
+      res.json(buildTideTasks({ tasks, dbFile: file }));
+    } catch (err) {
+      console.error("[tide-tasks] read failed:", err?.message ?? err);
+      res.json(buildTideTasks({ dbFile: file, tasks: [], count: 0 }));
     } finally {
       try { db?.close(); } catch { /* read-only */ }
     }

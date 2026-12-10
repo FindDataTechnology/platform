@@ -81,6 +81,7 @@
     "blueprints": "蓝图构造间",
     "machines": "机器",
     "flows": "流转",
+    "tide": "潮汐",
     "tuning": "调优",
     "channels": "渠道",
     "shortcuts": {
@@ -6552,6 +6553,38 @@
     "cost": {
       "unknown": "成本未知"
     }
+  },
+  "tideBoard": {
+    "title": "潮汐看板",
+    "subtitle": "壹座读取 facet 部署的 tide 台账只读投影（配置 TIDE_BOARD_URL 后可用）",
+    "notConfigured": {
+      "title": "潮汐看板未接入",
+      "hint": "在部署环境变量中配置 TIDE_BOARD_URL（facet 部署地址）即可查看本部署派出的任务与 gate 判定。"
+    },
+    "columns": {
+      "task": "任务",
+      "change": "Change",
+      "status": "状态",
+      "verdict": "Gate 判定",
+      "updated": "更新时间"
+    },
+    "filters": {
+      "change": "Change",
+      "status": "状态"
+    },
+    "statuses": {
+      "all": "全部",
+      "queued": "排队",
+      "offered": "待领",
+      "running": "执行中",
+      "ready": "就绪",
+      "blocked": "阻塞",
+      "done": "完成",
+      "failed": "失败"
+    },
+    "empty": "还没有任务。派发一个 change 后这里会出现。",
+    "error": "读取 tide 台账失败。",
+    "loading": "正在读取潮汐台账…"
   },
   "entryPlaza": {
     "materials": {

@@ -97,6 +97,9 @@ const TraceDetailPage = lazy(() =>
 const SharePage = lazy(() => import("@/pages/SharePage").then((m) => ({ default: m.SharePage })));
 const TasksPage = lazy(() => import("@/pages/TasksPage").then((m) => ({ default: m.TasksPage })));
 const FlowBoardPage = lazy(() => import("@/pages/FlowBoardPage").then((m) => ({ default: m.FlowBoardPage })));
+// Tide board (facet-board-hardening): 壹座's read-only view of a facet
+// deployment's tide ledger (config-driven endpoint VITE_TIDE_BOARD_URL).
+const TideBoardPage = lazy(() => import("@/pages/TideBoardPage").then((m) => ({ default: m.TideBoardPage })));
 const FleetPage = lazy(() => import("@/pages/FleetPage").then((m) => ({ default: m.FleetPage })));
 const FleetsPage = lazy(() => import("@/pages/FleetsPage").then((m) => ({ default: m.FleetsPage })));
 const FleetConsolePage = lazy(() =>
@@ -558,6 +561,9 @@ export default function App() {
                 SEPARATE surface from /tasks on purpose — /tasks manages
                 schedules, this decides what counts as done. */}
             <Route path="/flows" element={<FlowBoardPage />} />
+            {/* Tide board (facet-board-hardening): read-only tide ledger view,
+                config-driven (VITE_TIDE_BOARD_URL); shows 未接入 when unset. */}
+            <Route path="/tide" element={<TideBoardPage />} />
             {/* Desktop Wanxing fleet console (add-desktop-fleet-console): the
                 seat's live snapshot + the public catalog, read-only via the
                 cell's proxy lane. */}

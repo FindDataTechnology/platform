@@ -26,6 +26,7 @@ export const NAV_GLYPH_IDS = {
   fleets: "users-round",
   machines: "monitor-cog",
   flows: "square-kanban",
+  tide: "kanban-square",
   fleet: "laptop",
   tasks: "workflow",
   apps: "layout-grid",

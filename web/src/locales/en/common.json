@@ -81,6 +81,7 @@
     "blueprints": "Blueprint Studio",
     "machines": "Machines",
     "flows": "Flows",
+    "tide": "Tide",
     "tuning": "Tuning",
     "channels": "Channels",
     "shortcuts": {
@@ -6552,6 +6553,38 @@
     "cost": {
       "unknown": "cost unknown"
     }
+  },
+  "tideBoard": {
+    "title": "Tide Board",
+    "subtitle": "Read-only projection of a facet deployment's tide ledger (set TIDE_BOARD_URL to enable)",
+    "notConfigured": {
+      "title": "Tide board not connected",
+      "hint": "Set the deployment env var TIDE_BOARD_URL (a facet deployment address) to see this deployment's dispatched tasks and gate verdicts."
+    },
+    "columns": {
+      "task": "Task",
+      "change": "Change",
+      "status": "Status",
+      "verdict": "Gate verdict",
+      "updated": "Updated"
+    },
+    "filters": {
+      "change": "Change",
+      "status": "Status"
+    },
+    "statuses": {
+      "all": "All",
+      "queued": "Queued",
+      "offered": "Offered",
+      "running": "Running",
+      "ready": "Ready",
+      "blocked": "Blocked",
+      "done": "Done",
+      "failed": "Failed"
+    },
+    "empty": "No tasks yet. Dispatch a change and it will appear here.",
+    "error": "Failed to read the tide ledger.",
+    "loading": "Reading the tide ledger…"
   },
   "entryPlaza": {
     "materials": {

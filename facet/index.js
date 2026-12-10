@@ -265,10 +265,16 @@ registerFleetRoutes(app, {
 // dispatch through the in-process tide engine and single-post assignment
 // through the SAME ACP substrate the CLI uses — both against THIS fleets.db.
 //
-// Mounted ONLY in local mode (loopback + no login). A dispatch route spawns
+// Write face ONLY in local mode (loopback + no login). A dispatch route spawns
 // worker turns on the host; exposing it on the public facet domain would let
 // any logged-in visitor run a process. Outside local mode these paths simply
 // 404, which is the honest answer — there is no board there.
+//
+// The READ face (tide progress panel) is mounted SEPARATELY below, behind
+// authentication: a hosted deployment shows its own ledger to any logged-in
+// user, while the write face stays strictly local (facet-board-hardening D1:
+// route-not-present beats in-route gate — the write code path must be
+// unreachable, not merely refused).
 if (localPosture.localMode) {
   registerBoardRoutes(app, {
     resolveUser,
@@ -276,11 +282,17 @@ if (localPosture.localMode) {
     dataRoot: DATA_ROOT,
     adminGroups,
   });
-  // Tide progress panel (user: "tide 的看板看不到进度"): the wave/task ledger
-  // lives in ~/.facet/tide.db, NOT DATA_ROOT/fleets.db, so the fleet console
-  // can never show it. Read-only projection, local mode only.
-  registerTideOverviewRoutes(app, { resolveUser });
 }
+
+// Tide progress panel (user: "tide 的看板看不到进度"): the wave/task ledger
+// lives in ~/.facet/tide.db, NOT DATA_ROOT/fleets.db, so the fleet console can
+// never show it. READ-ONLY projection, mounted in BOTH postures:
+//   local (loopback, no login)  → anonymous resolves to owner@local → open
+//   hosted (login configured)   → registerTideOverviewRoutes 401s anonymous,
+//                                  any logged-in user reads this deployment's
+//                                  own ledger (facet-board-hardening D1/D2)
+// Writing is impossible here: the module only ever calls `db.prepare(...).all()`.
+registerTideOverviewRoutes(app, { resolveUser });
 
 // Mobile work mode (openspec: facet-mobile-dispatch): the phone's dispatch,
 // AG-UI stream proxy, owner-only inbox and answer lane. Same app-token identity

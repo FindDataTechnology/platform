@@ -83,6 +83,10 @@ export const RESERVED_SURFACES: RegistryEntry[] = [
   // face of the same layer, not a build surface. Before this it was URL-only
   // (/flows existed with NO link anywhere), which is why it never had a card.
   { container: "nav", slug: "flows", i18nKey: "nav.flows", testId: "nav-flows" },
+  // 潮汐看板 (facet-board-hardening): the read-only global task view over a
+  // facet deployment's tide ledger (config-driven endpoint). Plain web surface
+  // like flows/machines — shows "未接入" honestly when no endpoint is set.
+  { container: "nav", slug: "tide", i18nKey: "nav.tide", testId: "nav-tide" },
   // Desktop runner console (add-desktop-fleet-console). Label is 本机运行时:
   // it is the LOCAL runtime, one layer below fleets (organization) and
   // machines (paired devices) — the slug/testid stay `fleet`.
@@ -241,7 +245,7 @@ export const NAV_FAMILIES: NavFamily[] = [
   // The three layers of one concept: organization (fleets) → paired devices
   // (machines) → local runtime (fleet, desktop-only). They were three
   // near-synonym top-level entries before.
-  { id: "run", slugs: ["fleets", "machines", "flows", "fleet"] },
+  { id: "run", slugs: ["fleets", "machines", "flows", "fleet", "tide"] },
   // Outbound / discovery: the product directory, the chat channels we answer
   // on, and the multi-human rooms.
   { id: "access", slugs: ["apps", "channels", "zhiyu"] },

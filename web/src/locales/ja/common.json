@@ -81,6 +81,7 @@
     "blueprints": "ブループリント工房",
     "machines": "マシン",
     "flows": "フロー",
+    "tide": "タイド",
     "tuning": "チューニング",
     "channels": "チャネル",
     "shortcuts": {
@@ -6552,6 +6553,38 @@
     "cost": {
       "unknown": "コスト不明"
     }
+  },
+  "tideBoard": {
+    "title": "タイドボード",
+    "subtitle": "facet デプロイの tide 台帳の読み取り専用投影（TIDE_BOARD_URL を設定すると有効）",
+    "notConfigured": {
+      "title": "タイドボード未接続",
+      "hint": "デプロイの環境変数 TIDE_BOARD_URL（facet デプロイのアドレス）を設定すると、このデプロイから出したタスクとゲート判定を確認できます。"
+    },
+    "columns": {
+      "task": "タスク",
+      "change": "Change",
+      "status": "状態",
+      "verdict": "ゲート判定",
+      "updated": "更新日時"
+    },
+    "filters": {
+      "change": "Change",
+      "status": "状態"
+    },
+    "statuses": {
+      "all": "すべて",
+      "queued": "待機",
+      "offered": "割当待ち",
+      "running": "実行中",
+      "ready": "準備完了",
+      "blocked": "ブロック",
+      "done": "完了",
+      "failed": "失敗"
+    },
+    "empty": "タスクがありません。change をディスパッチするとここに表示されます。",
+    "error": "tide 台帳の読み取りに失敗しました。",
+    "loading": "tide 台帳を読み取り中…"
   },
   "entryPlaza": {
     "materials": {

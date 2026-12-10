@@ -81,6 +81,7 @@
     "blueprints": "Studio de plans",
     "machines": "Machines",
     "flows": "Flux de travail",
+    "tide": "Marée",
     "tuning": "Réglage",
     "channels": "Canaux",
     "shortcuts": {
@@ -6552,6 +6553,38 @@
     "cost": {
       "unknown": "coût inconnu"
     }
+  },
+  "tideBoard": {
+    "title": "Tableau de marée",
+    "subtitle": "Projection en lecture seule du registre tide d'un déploiement facet (définir TIDE_BOARD_URL pour l'activer)",
+    "notConfigured": {
+      "title": "Tableau de marée non connecté",
+      "hint": "Définissez la variable d'environnement de déploiement TIDE_BOARD_URL (une adresse de déploiement facet) pour voir les tâches dispatchées et les verdicts de porte de ce déploiement."
+    },
+    "columns": {
+      "task": "Tâche",
+      "change": "Changement",
+      "status": "Statut",
+      "verdict": "Verdict de porte",
+      "updated": "Mis à jour"
+    },
+    "filters": {
+      "change": "Changement",
+      "status": "Statut"
+    },
+    "statuses": {
+      "all": "Tous",
+      "queued": "En file",
+      "offered": "Offert",
+      "running": "En cours",
+      "ready": "Prêt",
+      "blocked": "Bloqué",
+      "done": "Terminé",
+      "failed": "Échoué"
+    },
+    "empty": "Aucune tâche pour l'instant. Dispatchz un changement et il apparaîtra ici.",
+    "error": "Échec de la lecture du registre tide.",
+    "loading": "Lecture du registre tide…"
   },
   "entryPlaza": {
     "materials": {
