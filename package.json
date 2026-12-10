@@ -21,6 +21,7 @@
     "test:unit": "node scripts/unit-shard.mjs --run --shard 1/1",
     "test:unit:shard": "node scripts/unit-shard.mjs --run --shard",
     "test:unit:shard:check": "node scripts/unit-shard.mjs --check-artifacts",
+    "test:tide": "node --test scripts/tide.test.mjs",
     "dsh:contracts": "node scripts/dsh-contracts.mjs",
     "check:locales": "node scripts/check-locales.js",
     "lint": "biome check .",

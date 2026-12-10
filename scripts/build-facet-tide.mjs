@@ -70,7 +70,7 @@ for (const f of CLOSURE) {
 // 3) package.json — bin tide -> scripts/tide.mjs; single external dep.
 const pkg = {
   name: "@finddatatechnology/facet-tide",
-  version: "0.2.1",
+  version: "0.2.2",
   description: "Spec-driven coding orchestration on facet — turn OpenSpec changes into gated, agent-executed waves.",
   type: "module",
   bin: { tide: "scripts/tide.mjs" },

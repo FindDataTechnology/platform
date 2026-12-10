@@ -5,6 +5,36 @@ All notable changes to the Agent Cluster Platform will be documented in this fil
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+tide 人读面（openspec:tide-human-surface）：把内部台账/状态机从人的视线里拿开，只在机器面保留。
+
+### Added
+- **`scripts/check-tide-skill-sync.mjs`**：tide-guide pack 正本 ↔ harness 安装副本逐文件
+  SHA-256 + frontmatter version 比对；漂移指名文件、给一行修复命令、exit 1。`--fix` 把整棵
+  技能树（`SKILL.md` + `references/**`）物化到安装副本，是发版前可用的「重装」。
+- **`scripts/tide.test.mjs` / `scripts/test-tide.mjs`**：`tide help` / 裸 `tide` / 未知子命令
+  三用例真调 wrapper 取退出码与输出；渲染函数单测（重复 change、空波次、超 10 波次三个负例）；
+  真台账集成（12 波次夹具跑 `status` / `list` / `show`）；skill 人面契约（行数、黑名单、版本一致）。
+- tide-guide pack 1.4.0：四份技能正文压到人读骨架（dispatch/merge ≤60 行、status ≤45、ask ≤30），
+  gate 四态表、flag 全表、会话解析等内部语义下沉各技能 `references/`。
+
+### Changed
+- **`tide status` / `tide list` 人读行以 change 名开头**，波次/任务 id 退到行尾括号：
+  `facet-components  ready=1/1  [closed]  (backlog-1796902416147 · tide-backlog)`。
+  默认只列最近 10 个波次，`--all` 全量，`--json` 不受限量影响。
+- **`tide show` 人读不再吐裸 JSON**：先给摘要头（任务名 / 状态 / gate 人话 / 下一步 / runCwd），
+  再给最近 10 条折叠事件；裸 JSON 与全事件只在 `--json`。
+- **`tide status --json` 新增 `changes[]`**（`changeId` + `card.title` 归并，title 缺省回退 id），
+  只加字段、不改类型、不删旧字段。
+- gate 结论改从最后一条 `task.gate` 事件读（台账行常常没有 gate 列），已判 `unknown` 的任务
+  不再显示成「未判」。
+
+### Fixed
+- **已安装 tide skill 与 pack 源静默漂移**：pack 1.3.0 / 安装副本 1.2.0、四份全差一字节，
+  没有任何闸发现——现在由 `check-tide-skill-sync.mjs` 判红并可一行修复。
+- `facet-tide` 开源包重切至 0.2.2（携带新人读渲染层）。
+
 ## [1.3.29] - 2026-11-28
 
 桌面端发布链路的整轮修复，以及 Linux 客户端首次发布。
