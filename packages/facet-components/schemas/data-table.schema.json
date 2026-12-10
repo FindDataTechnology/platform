@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://facet.finddata.technology/schemas/data-table.schema.json",
   "title": "DataTable",
-  "description": "Paradigm list table: columns, optional pagination/sorting, row and bulk actions, virtualisation. Column `accessor` names a row field; functions are never part of a config.",
+  "description": "Paradigm list table: columns, optional pagination/sorting, row and bulk actions, virtualisation. Column `accessor` names a row field; functions are never part of a config. The component owns no data fetching — rows arrive through the `data` prop, driven by a data hook (useResource/useServerTable).",
   "version": "1.0.0",
   "type": "object",
   "properties": {
@@ -12,13 +12,11 @@
       "items": { "$ref": "./definitions.json#/$defs/column" },
       "description": "Columns in render order."
     },
-    "dataEndpoint": { "type": "string", "description": "GET endpoint returning T[] or an envelope." },
     "rowKey": { "type": "string", "description": "Row field that uniquely identifies a row.", "default": "id" },
     "pagination": { "$ref": "./definitions.json#/$defs/pagination" },
     "sorting": { "$ref": "./definitions.json#/$defs/sorting" },
     "rowActions": { "type": "array", "items": { "$ref": "./definitions.json#/$defs/action" } },
     "bulkActions": { "type": "array", "items": { "$ref": "./definitions.json#/$defs/action" } },
-    "selectable": { "type": "boolean", "default": true },
     "virtualized": { "type": "boolean", "default": false },
     "rowHeight": { "type": "number", "minimum": 24, "default": 44 },
     "maxHeight": { "type": ["number", "string"], "default": 520 },
@@ -44,7 +42,6 @@
       ]
     },
     {
-      "dataEndpoint": "/api/keys",
       "rowKey": "id",
       "columns": [
         { "key": "name", "header": "名称", "sortable": true },
@@ -59,7 +56,6 @@
       ]
     },
     {
-      "dataEndpoint": "/api/audit",
       "rowKey": "id",
       "virtualized": true,
       "rowHeight": 36,

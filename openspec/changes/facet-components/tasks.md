@@ -108,12 +108,10 @@
 - [ ] 12.6 **通知跨仓消费者可开始迁移**：fd-mcp-registry（Tailwind 3 + 无 TS toolchain，消费 dist 即可）、fd-wanxing（纯 JSX，消费 dist 即可）从注册表安装 `^1.0.0` — **verify**: 两仓 `npm install` 成功、`import` 解析到 dist；对应 10.2/10.3/11.2/11.3 任务解除 BLOCKED
 - [ ] 12.7 Add `fd-build-channel` check for package version consistency across services — **verify**: Running `fd-build-channel` reports facet-components version in each service
 
-## 13. Agent 契约与实现一致性（2026-12-11 审计发现）
+## 13. Agent Contract vs Implementation Drift (b5 audit)
 
-> 漂移实锤：`docs/for-agents/{data-table,master-detail}.md` 与 `schemas/*.schema.json` 宣传 `dataEndpoint`/`createEndpoint`/`deleteEndpoint`/`detailEndpoint`，但 src 中引用数**全部为 0**——DataTable 源码注释明写 "owns no data fetching"，组件只收 `data prop`。agent 按 skill §0「先读契约」照抄的配置组件不认，是契约层虚标。方向：**A 契约降级**（端点类 key 从 examples/schema 移除，改写为 useResource/useServerTable + data prop 的定位），不补实现（会把范式零件变成数据框架，与 D5 冲突）。
-
-- [ ] 13.1 guide/schema 端点类 key 降级：`docs/for-agents/data-table.md`、`docs/for-agents/master-detail.md`、`schemas/data-table.schema.json`、`schemas/master-detail.schema.json` 中端点类 key 全移除或改写为「data 来自 useResource/useServerTable，组件收 data prop」；约 6 处文档 + 2 处 schema examples — **verify**: `grep -rn "dataEndpoint\|createEndpoint\|deleteEndpoint\|detailEndpoint" docs/ schemas/` 零命中；guide 的 examples 里每个 key 在 src 有真实引用
-- [ ] 13.2 CI 闸「schema properties ⊆ src props」：新建 `scripts/verify-contract-parity.mjs`（复用 verify-schema-version.mjs 形态），扫各组件 `src/<c>/index.tsx` 的 Props interface 与 `schemas/<c>.schema.json` 的 properties 做子集断言；负例自证 = 把 `dataEndpoint` 案例钉成红 — **verify**: 先对现存 7 个 schema 跑一遍排除误报（props 展开、Omit<>、继承）后再上 CI；负例夹具断言 exit 1 且点名 `dataEndpoint`；修复后全绿
+- [x] 13.1 契约降级（2026-12-11，b5 审计）：删除 docs/for-agents 与 schemas 里组件从不实现的端点类 key — data-table.md/data-table.schema.json 的 `dataEndpoint`（properties + 2 examples），master-detail.md/master-detail.schema.json 的 `dataEndpoint`(list 内)/`detailEndpoint`/`createEndpoint`/`updateEndpoint`/`deleteEndpoint`（properties + examples），form-dialog 的 `submitEndpoint`/`submitMethod`（properties + example），definitions.json filter 的 `optionsEndpoint`；examples 改为「data = useResource/useServerTable 返回值」并注明「组件不取数：数据来自 data-hooks，组件只收 data prop」；顺手清掉闸暴露的同类假 key（data-table `selectable`、form-dialog `schemaRef`→`schema`、filter-bar `values`→`value`、ui-states `loadingType`→`type`）— **verify**: `python3 -c json.load` 全部 schemas 合法；`node scripts/verify-schema-version.mjs` exit 0（examples 仍通过 additionalProperties:false 校验）
+- [x] 13.2 防漂移闸（2026-12-11）：新建 `packages/facet-components/scripts/check-agent-contract.mjs`，把每个 schema 的 properties key 断言在对应 src 组件 Props 类型里存在（正则提 `interface/type *Props` 字段名，union 宽容 extends/Omit/泛型；只查 schema→props 单向，宁可漏判不误报）— **verify**: 正向 `node scripts/check-agent-contract.mjs` → `✓ agent contract agrees: 6 schemas`（data-hooks 显式跳过=hooks 是函数无 Props 面）；负向临时把 `dataEndpoint` 加回 data-table schema properties → `✗ agent contract drift (1): property "dataEndpoint" ... has no matching prop in src/data-table` exit 1，nested list 内同理红；`package.json` 加 `"contracts"` 并串进 `ci`（verify-schema-version 之后），CI verify job（`npm run ci`）随之生效
 
 ## Workflow follow-up
 

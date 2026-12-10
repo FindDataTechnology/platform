@@ -51,25 +51,25 @@ nothing else.
 
 ## Full config example
 
+The panel fetches nothing and names no endpoints: rows come from a data hook
+(`useResource`/`useServerTable`) passed in as `data`, and create/update/delete
+go through host handlers (`onCreate`/`onUpdate`/`onDelete`) — a config never
+carries `dataEndpoint`/`createEndpoint`/`updateEndpoint`/`deleteEndpoint`.
+
 ```json
 {
   "list": {
     "columns": [
       { "key": "name", "header": "密钥名称", "sortable": true },
       { "key": "prefix", "header": "前缀", "mono": true }
-    ],
-    "dataEndpoint": "/api/keys"
+    ]
   },
   "rowKey": "id",
   "basePath": "/keys",
-  "detailEndpoint": "/api/keys/{id}",
   "formFields": [
     { "key": "name", "label": "名称", "type": "text", "required": true },
     { "key": "scopes", "label": "权限", "type": "select" }
   ],
-  "createEndpoint": "/api/keys",
-  "updateEndpoint": "/api/keys/{id}",
-  "deleteEndpoint": "/api/keys/{id}",
   "detailMode": "auto",
   "breakpoint": 1024,
   "showShortcutHints": true

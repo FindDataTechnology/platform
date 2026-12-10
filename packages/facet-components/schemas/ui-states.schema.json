@@ -13,7 +13,7 @@
     "code": { "type": ["string", "number"], "description": "ErrorStatus code or business code." },
     "retryable": { "type": "boolean", "default": true },
     "compact": { "type": "boolean", "default": false },
-    "loadingType": { "enum": ["table", "card", "list", "chart", "full"], "default": "card" },
+    "type": { "enum": ["table", "card", "list", "chart", "full"], "default": "card", "description": "LoadingState skeleton shape." },
     "rows": { "type": "number", "minimum": 1 },
     "columns": { "type": "number", "minimum": 1 },
     "variant": { "enum": ["default", "destructive"], "default": "default" },

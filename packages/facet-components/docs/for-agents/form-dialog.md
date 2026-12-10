@@ -46,6 +46,9 @@ the same rules are testable without rendering.
 
 ## Full config example
 
+The submit target is the host's `onSubmit` handler, never a config key: there is
+no `submitEndpoint`/`submitMethod` in a config.
+
 ```json
 {
   "title": "新建密钥",
@@ -65,7 +68,6 @@ the same rules are testable without rendering.
     { "key": "expiresAt", "label": "过期时间", "type": "date" },
     { "key": "stream", "label": "流式输出", "type": "boolean" }
   ],
-  "submitEndpoint": "/api/keys",
   "submitLabel": "创建",
   "size": "md",
   "showReset": true
@@ -76,7 +78,7 @@ the same rules are testable without rendering.
 
 1. **Zod on top** — pass `schema`; local rule errors and schema issues merge, and the first message per field wins.
 2. **Conditional fields** — `visibleWhen` names a host predicate; hidden fields are dropped from the payload.
-3. **Unique-name check** — `asyncValidate` names an endpoint; debounced 300ms, stale responses cannot overwrite newer ones.
+3. **Unique-name check** — `asyncValidate` is a host-supplied async field check; debounced 300ms, stale responses cannot overwrite newer ones.
 4. **Repeatable rows** — `type: "array"` with nested `fields`, `minItems`/`maxItems`, per-item move/remove.
 5. **Conflict handling** — `submitError` shows the 409 body verbatim; the dialog stays open with values intact.
 

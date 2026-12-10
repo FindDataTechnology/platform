@@ -99,9 +99,10 @@
     "test:dom": "vitest run",
     "verify-zero-deps": "node scripts/verify-zero-deps.mjs",
     "verify-schema-version": "node scripts/verify-schema-version.mjs",
+    "contracts": "node scripts/check-agent-contract.mjs",
     "bundle-budget": "node scripts/bundle-budget.mjs",
     "pack-check": "npm pack --dry-run",
-    "ci": "npm run typecheck && npm test && npm run build && npm run verify-zero-deps && npm run verify-schema-version && npm run bundle-budget && npm run pack-check",
+    "ci": "npm run typecheck && npm test && npm run build && npm run verify-zero-deps && npm run verify-schema-version && npm run contracts && npm run bundle-budget && npm run pack-check",
     "prepack": "npm run build"
   },
   "keywords": [

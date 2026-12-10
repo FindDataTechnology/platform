@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://facet.finddata.technology/schemas/master-detail.schema.json",
   "title": "MasterDetail",
-  "description": "List-plus-detail paradigm: a DataTable on the left, a detail pane (side by side ≥ breakpoint, drawer below it) on the right, with create/edit dialogs and delete confirmation wired in.",
+  "description": "List-plus-detail paradigm: a DataTable on the left, a detail pane (side by side ≥ breakpoint, drawer below it) on the right, with create/edit dialogs and delete confirmation wired in. The component owns no data fetching — rows come from a data hook (useResource/useServerTable) and CRUD goes through host handlers (onCreate/onUpdate/onDelete), never through config keys.",
   "version": "1.0.0",
   "type": "object",
   "properties": {
@@ -12,7 +12,6 @@
       "required": ["columns"],
       "properties": {
         "columns": { "type": "array", "minItems": 1, "items": { "$ref": "./definitions.json#/$defs/column" } },
-        "dataEndpoint": { "type": "string" },
         "rowActions": { "type": "array", "items": { "$ref": "./definitions.json#/$defs/action" } },
         "density": { "enum": ["compact", "cozy"] }
       },
@@ -22,12 +21,8 @@
     "basePath": { "type": "string", "description": "Deep-link prefix, e.g. `/keys` → `/keys/key-123`. Omit to use `?id=`." },
     "detailParam": { "type": "string", "default": "id" },
     "syncUrl": { "type": "boolean", "default": true },
-    "detailEndpoint": { "type": "string", "description": "GET one row by `{id}` placeholder." },
     "formFields": { "type": "array", "items": { "$ref": "./definitions.json#/$defs/field" } },
     "formSize": { "enum": ["sm", "md", "lg", "xl", "full"], "default": "md" },
-    "createEndpoint": { "type": "string", "description": "POST endpoint for create." },
-    "updateEndpoint": { "type": "string", "description": "PATCH endpoint with `{id}`." },
-    "deleteEndpoint": { "type": "string", "description": "DELETE endpoint with `{id}`." },
     "breakpoint": { "type": "number", "default": 1024 },
     "detailMode": { "enum": ["auto", "side", "drawer"], "default": "auto" },
     "drawerWidth": { "type": ["number", "string"] },
@@ -51,19 +46,14 @@
         "columns": [
           { "key": "name", "header": "密钥名称", "sortable": true },
           { "key": "prefix", "header": "前缀", "mono": true }
-        ],
-        "dataEndpoint": "/api/keys"
+        ]
       },
       "rowKey": "id",
       "basePath": "/keys",
-      "detailEndpoint": "/api/keys/{id}",
       "formFields": [
         { "key": "name", "label": "名称", "type": "text", "required": true },
         { "key": "scopes", "label": "权限", "type": "select" }
-      ],
-      "createEndpoint": "/api/keys",
-      "updateEndpoint": "/api/keys/{id}",
-      "deleteEndpoint": "/api/keys/{id}"
+      ]
     },
     {
       "list": {
@@ -72,7 +62,6 @@
           { "key": "owner", "header": "负责人" },
           { "key": "updatedAt", "header": "更新时间", "hideBelow": 900 }
         ],
-        "dataEndpoint": "/api/services",
         "density": "compact"
       },
       "basePath": "/services",

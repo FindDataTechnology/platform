@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://facet.finddata.technology/schemas/form-dialog.schema.json",
   "title": "FormDialog",
-  "description": "Modal form with declarative fields, local validation, optional Zod-style schema, pending state and server-error surface. Fields are data; `visibleWhen`/`asyncValidate` are names resolved by the host.",
+  "description": "Modal form with declarative fields, local validation, optional Zod-style schema, pending state and server-error surface. Fields are data; `visibleWhen`/`asyncValidate` are names resolved by the host. The submit target is the host's `onSubmit` handler — a config never names an endpoint.",
   "version": "1.0.0",
   "type": "object",
   "properties": {
@@ -10,14 +10,12 @@
     "description": { "type": "string" },
     "fields": { "type": "array", "minItems": 1, "items": { "$ref": "./definitions.json#/$defs/field" } },
     "initialValues": { "type": "object", "description": "Starting values keyed by field key." },
-    "submitEndpoint": { "type": "string", "description": "POST/PATCH target; omit when the host handles submit." },
-    "submitMethod": { "enum": ["POST", "PATCH", "PUT"], "default": "POST" },
     "size": { "enum": ["sm", "md", "lg", "xl", "full"], "default": "md" },
     "submitLabel": { "type": "string", "default": "保存" },
     "cancelLabel": { "type": "string", "default": "取消" },
     "showReset": { "type": "boolean", "default": false },
     "resetOnClose": { "type": "boolean", "default": true },
-    "schemaRef": { "type": "string", "description": "Named host schema; must implement safeParse." },
+    "schema": { "type": "string", "description": "Named host schema; must implement safeParse." },
     "testId": { "type": "string" }
   },
   "required": ["title", "fields"],
@@ -44,7 +42,6 @@
         },
         { "key": "expiresAt", "label": "过期时间", "type": "date" }
       ],
-      "submitEndpoint": "/api/keys",
       "submitLabel": "创建"
     },
     {

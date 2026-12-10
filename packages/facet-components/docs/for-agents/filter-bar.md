@@ -8,7 +8,7 @@ capabilities:
     - collapse advanced filters and remember that choice per host
   cannot:
     - own the data request — pair it with useServerTable/useFilterSync
-    - invent option lists; options come from the config or an async endpoint
+    - invent option lists; options come from the config or host-supplied async options
     - translate labels — the host passes copy
   constraints:
     - filter keys are the URL param names; renaming a key breaks existing links
@@ -77,7 +77,7 @@ place filter layout lives, so every page stops inventing its own chip row.
 
 1. **Table + filters** — one `useServerTable` reads the same keys; pass `<FilterBar/>` into `DataTable.filterBar`.
 2. **Presets** — date filters accept presets (今天/最近 7 天/本月/上月); resolved against the local day, then stored as ISO.
-3. **Async options** — `optionsEndpoint` for owners/tags; results are cached per search term for the session.
+3. **Async options** — the bar calls a host `asyncOptions(search)` function (never a config key); results are cached per search term for the session.
 4. **Advanced section** — `advanced: true` hides behind a toggle whose open state persists in localStorage.
 5. **Reset** — `clearFilters()` restores every default and writes the URL once.
 

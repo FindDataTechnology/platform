@@ -13,7 +13,7 @@
     "showPills": { "type": "boolean", "default": true },
     "showClear": { "type": "boolean", "default": true },
     "storageKey": { "type": "string", "description": "localStorage key for the advanced section state." },
-    "values": { "type": "object", "description": "Controlled filter values keyed by filter key." },
+    "value": { "type": "object", "description": "Controlled filter values keyed by filter key." },
     "testId": { "type": "string" }
   },
   "required": ["filters"],

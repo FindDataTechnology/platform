@@ -61,7 +61,6 @@
         "placeholder": { "type": "string" },
         "defaultValue": { "type": ["string", "number", "boolean", "array", "object", "null"] },
         "advanced": { "type": "boolean" },
-        "optionsEndpoint": { "type": "string", "description": "Async option source (GET, returns option[])." },
         "width": { "type": ["number", "string"] },
         "help": { "type": "string" }
       },

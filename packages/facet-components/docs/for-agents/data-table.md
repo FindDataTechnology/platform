@@ -28,7 +28,8 @@ hand-written `<table>` each page used to grow, and it is themed only through
 
 - A resource collection (keys, models, services, audit rows) with more than ~10 rows.
 - The page needs selection, bulk actions or a detail pane beside the list.
-- Data arrives from an endpoint returning an array or a `{items,total}` envelope.
+- Rows come from a data hook (`useResource`/`useServerTable`); the table only
+  takes a `data` prop — it owns no data fetching.
 
 ## When NOT to use
 
@@ -49,9 +50,11 @@ hand-written `<table>` each page used to grow, and it is themed only through
 
 ## Full config example
 
+The component owns no data fetching: `data` is the return value of a data hook
+(`useResource`/`useServerTable`), never an endpoint key.
+
 ```json
 {
-  "dataEndpoint": "/api/keys",
   "rowKey": "id",
   "columns": [
     { "key": "name", "header": "名称", "sortable": true },
@@ -85,6 +88,7 @@ hand-written `<table>` each page used to grow, and it is themed only through
 - `virtualized` needs a fixed `rowHeight` (36 compact / 44 cozy); variable heights are unsupported.
 - Action handlers are host code. A config carries labels and `confirm`, never functions.
 - The table renders a real `<table role="grid">`; do not wrap it in another table.
+- No endpoint keys exist (`dataEndpoint` etc.): fetching belongs to the data hooks, the component only consumes `data`.
 
 ## Accessibility
 
