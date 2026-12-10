@@ -52,17 +52,24 @@
 
 **理由**：spec `facet-bench-resources` 的产品面已定；实现薄，补齐不需要新框架。
 
-## 反例与失效模式（闸自身如何被验证——三个活案例）
+## 反例与失效模式（闸自身如何被验证——四个活案例）
 
-闸的价值在于「能红也能绿且有人看」。本仓一周内的三个实例全部出在**闸自身的可运行性**上，而不是被判对象：
+闸的价值在于「能红也能绿且有人看」。本仓一周内的四个实例分属**两种失效形态**：
 
+**形态 A：闸自己坏了（可运行性）**
 1. **2026-12-10 `check_domain_render_parity.mjs` 恒红**：import 坐标停在旧 checkout（`paas/` 落后 2048 commits），`cardEvidenceState` 不存在 → 闸从未真正在守三面一致。根因：闸的坐标系统没人审视。
 2. **2026-12-07→12-10 `test-public-snapshot-test-parity.mjs` 恒红**：builder 脚本 12-07 加的自校验正则（c0232ca6b）污染了闸的解析锚点（`indexOf('const EXCLUDE_PATHS =')` 先命中的是正则字符串），解析出 0 条 → 自检自身红三天无人发现。根因：解析器锚点与目标源码形态共享前缀，且缺少「解析结果健全性断言」。
-3. **2026-12-11 修复后即刻抓真**：该闸复活后立即抓到当晚新写的 `test-snapshot-message-map.mjs` 读被排除文件（守卫缺失）。根因：这个类别的缺陷仍在持续产生——闸的存在有真实增量。
 
-由此固化为本闸（bench-contract-parity）的三条自检纪律：
+**形态 B：被判对象结构变了，闸的取样面没跟上（判据域窄化）**
+3. **2026-12-11 `check-i18n-split.mjs` 恒红（CI 实跑）**：闸只读 `index.html` 的 `<script src>`（1 个文件）作为 "entry chunk"，而 en fallback 被 rollup 拆进 `i18n-*.js`——entry 的静态 import，经 `modulepreload` 加载（modulepreload 属于 first paint）。split 本身是好的（源码 `i18n/index.ts` 完全符合 fix 提示的形态），闸却判红。根因：闸立时（2026-11-24）entry 是单文件，后续 vite 拆块策略变化，取样面没跟上。
+
+**正向案例**
+4. **2026-12-11 snapshot 闸复活后即刻抓真**：`test-public-snapshot-test-parity.mjs` 修复后立即抓到当晚新写的 `test-snapshot-message-map.mjs` 读被排除文件（守卫缺失）。根因：这个类别的缺陷仍在持续产生——闸的存在有真实增量。
+
+由此固化为本闸（bench-contract-parity）的四条自检纪律：
 - **解析健全性断言**：闸必须断言「解析到的条数 ≥ 下界」且「首条等于已知值」（如客户端解析必须命中 `/api/v1/distribution/` 前缀），0 条解析 = 红，不许静默绿。
 - **坐标自证**：闸输出两侧 parsed counts（客户端路径数/生产方路由数），评审可一眼看出两侧都被真读到。
+- **取样面复检**：闸的取样面（读哪些文件）必须与其名声一致；两岸任一岸的构建/分块结构变化时，闸要能自证「取样面仍覆盖被判对象」（如 i18n 闸应数 modulepreload，而非只数 script 标签）。
 - **复活演练**：落地时人为改一字段验证闸真红（tasks 1.2 的夹具双书），并在 notes 留档证据。
 
 ## Risks / Trade-offs

@@ -60,7 +60,15 @@ export function probesFor(localeDir = LOCALES_DIR) {
 /** The built entry chunk(s): the LOCAL ones index.html actually references. */
 function entryChunks() {
   const html = fs.readFileSync(path.join(REPO, "web", "dist", "index.html"), "utf8");
-  const refs = [...html.matchAll(/src="([^"]+\.js)"/g)].map((m) => m[1]);
+  // First paint = what index.html pulls in BEFORE hydration: <script src> AND
+  // <link rel="modulepreload"> (the browser fetches preloaded modules while
+  // parsing). Rollup splits a statically-imported locale bundle into its own
+  // chunk referenced only via modulepreload (measured 2026-12-11: en landed in
+  // i18n-*.js, invisible to a src-only scan, so this gate read "split broken"
+  // while the split was correct).
+  const scriptSrcs = [...html.matchAll(/<script[^>]*\ssrc="([^"]+\.js)"/g)].map((m) => m[1]);
+  const preloads = [...html.matchAll(/<link[^>]*rel="modulepreload"[^>]*\shref="([^"]+\.js)"/g)].map((m) => m[1]);
+  const refs = [...new Set([...scriptSrcs, ...preloads])];
   // A cross-origin script (the hosted Copilot widget) is not part of this
   // build's first paint; only same-origin asset paths are.
   return refs
