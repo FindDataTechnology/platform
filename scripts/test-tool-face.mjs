@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// ── Per-role built-in tool face tests (acp-readonly-role-tool-face 1.1–2.2) ──
+// ── Per-role built-in tool face tests (acp-readonly-role-tool-face 1.1–2.3) ──
 //
 // Pins the four pieces of the declaration:
 //   1.1  `resources.toolFace` is accepted by the manifest validator, enum only;
@@ -7,6 +7,9 @@
 //        ACP workspace (merged, idempotent, legacy writes nothing);
 //   2.2  the harness capability gate — a face on a harness without
 //        `execute.toolSettings: true` refuses with TOOL_FACE_UNSUPPORTED.
+//   2.3  the materializer hands back the READ face over the file it wrote
+//        (the pure read-face cases live in scripts/test-claude-settings.mjs,
+//        which needs no node_modules).
 //
 //   node --test scripts/test-tool-face.mjs
 
@@ -241,4 +244,36 @@ test("(d) claude-code declares the settings channel; harnesses without it do not
     const rec = getHarness(id);
     assert.notEqual(rec?.execute?.toolSettings, true, `${id} must not claim a .claude/settings.json channel`);
   }
+});
+
+// ── (e) 2.3 — the read face the materializer returns ────────────────────────
+
+test("(e) a materialized review role reads back as `unverified`, never `effective`", () => {
+  const root = mkdtempSync(path.join(tmpRoot, "readface-"));
+  const spec = materializeAcpWorkspace({
+    homeRoot: root,
+    agentKey: "reviewer-readface",
+    entry: entryFixture({ resources: { toolFace: "review" } }),
+    skillContents: {},
+    harnessName: "acp-claude-code",
+    log: quiet,
+  });
+  assert.equal(spec.toolFace.toolFace, "review", "the declared face is reported");
+  assert.equal(spec.toolFace.toolSettingsPath, path.join(spec.workspace, ".claude", "settings.json"),
+    "the read face names the file the harness will read");
+  assert.deepEqual(spec.toolFace.effectiveRules.deny, ["Edit", "Write", "NotebookEdit", "Bash(git push *)"]);
+  assert.deepEqual(spec.toolFace.lastDenials, [], "nothing has been refused yet");
+  assert.equal(spec.toolFace.verified, false, "written ≠ enforced");
+  assert.equal(spec.toolFace.status, "unverified", "the read face must not claim `effective` before a refusal");
+
+  // Legacy: no declaration ⇒ no face object at all (the old return shape, plus null).
+  const legacy = materializeAcpWorkspace({
+    homeRoot: root,
+    agentKey: "legacy-readface",
+    entry: entryFixture(),
+    skillContents: {},
+    harnessName: "acp-claude-code",
+    log: quiet,
+  });
+  assert.equal(legacy.toolFace, null);
 });
