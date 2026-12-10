@@ -53,3 +53,7 @@ tide events <taskId> [--json]     # 原始 task_events 数组（可直灌 jq）
 
 - `done` + gate `pass` → 可合并，走 tide-merge；`blocked` / `unknown` → 先 tide-ask 问清，再决定重派或人工处理；`env_gated_pending` → codeable 可推进，环境尾巴留给设备轮。
 - `--json` 是给脚本/AI 消费的结构化面，人读用默认格式。
+
+## 并行度三要素
+
+`--limit` 默认、`TIDE_SESSION_MAX_CHILDREN`（`maxChildrenPerSession`）、`TIDE_SESSION_MAX_LIVE`（`maxLive`）三数须一致；不一致时 `scripts/verify-fleet-capacity-alignment.mjs` 红。`tide status --json` 现可读并行面：`queueHealth`（队列降级/超预算/陈旧排队）、`fleetSummary`（每 lane 的 capacity/live/waveIds）、`budgetRefusals`（conductor 最近一轮拒绝）。判读：`oldestQueuedMs>300s` ⇒ 看门狗将介入；`overBudget>0` ⇒ 超预算运行；`degraded=true` ⇒ 队列降级。

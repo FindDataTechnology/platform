@@ -98,3 +98,16 @@ tide 是**波次**机制，不是调用会话的唯一入口。以下情况别�
 - **临时试跑**：想验证某个 prompt/pack 的效果，用 `facet chat --pack <ref> --prompt "..."` 跑一轮。
 
 要的是「留台账、过 gate、可合并的交付」，才值得 `tide dispatch`。
+
+## 并行度三要素对齐（改之前先读）
+
+并行度由三个数共同决定，必须同时改、保持一致（`scripts/verify-fleet-capacity-alignment.mjs` 会在不一致时红）：
+
+| 数 | 位置 | 默认 | env 覆盖 |
+|---|---|---|---|
+| `--limit` 默认值 | `tide dispatch` / `tide-run-backlog` 的 flag 字面量 | 4 | —（flag 本身） |
+| `maxChildrenPerSession` | session budget（`sessionBudgetLimits()`） | 4 | `TIDE_SESSION_MAX_CHILDREN` |
+| `maxLive`（并行 lane 上限） | session budget | 7 | `TIDE_SESSION_MAX_LIVE` |
+
+- 要调并行度：改 flag 默认 + 改 env + 改部署配置三处一起；只改一处 = 你以为的扇出和实际扇出不同。
+- 本机（8GB Mac）实测：doubao lane 并发 ≤3-4 条；更多会让部分会话完全空转（`opening_only_no_deliverable` 且无 trajectory）。claude harness 更稳。

@@ -1,9 +1,15 @@
 {
   "id": "tide-guide",
   "name": "潮汐使用指南",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "在任何 AI harness 里驱动 tide（潮汐）backlog 波次：派发（dispatch，含并行 lane 与跨仓成对派发）→ 看收敛与 gate 判定（status/ask）→ gate pass 后收尾合并（merge）。装完即得可 /调用的四段动词技能，不必打开 dashboard。",
-  "tags": ["潮汐", "tide", "任务", "派发", "guide"],
+  "tags": [
+    "潮汐",
+    "tide",
+    "任务",
+    "派发",
+    "guide"
+  ],
   "visibility": "public",
   "skills": [
     {
