@@ -10,14 +10,14 @@
 ## 2. 内置 harness：ACP（先打通）
 
 - [x]2.1 运行层支持 `harness: "acp"`：以宿主注入的 spawnSpec 构造 `AcpHarnessAdapter` 并注册；不把 ACP 传输层细节泄漏进运行层。
-- [ ] 2.2 契约测试：真实 `claude-code-acp` + 用户 BYOK provider 跑通一轮 turn，返回文本；结束无残留 session。
+- [x] 2.2 契约测试：`packages/facet-kernel/src/session-contract.test.js`——同一套断言（text 含标记/stopReason 非 unknown/stop() 无泄漏）既对假适配器做负例四态（空文本/unknown stopReason/泄漏各自必红），也在 `FACET_CONTRACT_REAL=1` 下对真 `claude-code-acp` 跑通一轮（2026-12-10 实测 5.4s 绿：返回 CONTRACT_OK、stop() 无残留）。
 - [ ] 2.3 断网演练：不连词元/平台，仅凭用户 baseUrl + apiKey 跑通一轮，证明开核边界。
 
 ## 3. 内置 harness：dsh（紧随）
 
 - [x]3.1 从壹座 `dsh-profile-template/` 抽出**最小可跑通用 profile**，随 kernel 包发（放 `packages/facet-kernel/dsh-profile/`），去掉壹座私有 home 依赖。
 - [x]3.2 运行层支持 `harness: "dsh"`：以抽出的 profile + 宿主注入 clientFactory 起会话。
-- [ ] 3.3 契约测试：dsh 会话跑通一轮 turn；与 ACP adapter 共用同一套契约断言（无 harness 分支）。
+- [x] 3.3 契约测试：同一文件的 dsh 半场用**真 dsh 链**（dsh-sdk-client 传输 + createDshAdapterFactory + 真 profile/DH_HOME，deepseek-official 路由），断言与 ACP 半场完全相同、无 harness 分支；凭据缺失时结构化报「turn ended without any assistant output」并 gate 为 skip（`FACET_CONTRACT_REAL=1` + `DSH_BASE_URL/DSH_API_KEY`），不假绿。
 
 ## 4. 凭证解析
 
