@@ -527,6 +527,10 @@ test("the intro landing carries the full footer; tool views carry the filing-onl
 test("the pack detail page is a real address; anonymous subscribe gets the login guidance, and the page survives a reload", async ({ page }) => {
   const pageErrors = [];
   page.on("pageerror", (e) => pageErrors.push(String(e)));
+  // The e2e facet service runs loopback-no-login → it answers whoami as
+  // owner@local (a signed-in identity). This test is about the ANONYMOUS face,
+  // so inject it the same way the sibling identity tests do.
+  await page.route("**/api/whoami", (route) => route.fulfill({ json: { email: null, groups: [] } }));
 
   await page.goto(`${base}/#/packs`);
   await page.locator('[data-testid^="pack-card-"]').first().click();
@@ -843,6 +847,10 @@ test("v2 display block rides the card and the detail (P3 4.5)", async ({ page, c
 test("coverage meter on the boundary face: 0/m declared gaps and full cover (P3 4.11)", async ({ page }) => {
   // Coverage is a secondary-track read (the zh main track needs none): switch
   // to en FIRST, then read both states off the SAME section.
+  // The anonymous face is injected (the e2e service is loopback-no-login and
+  // would otherwise answer whoami as owner@local) — this test reads the
+  // login-guidance line that replaces the subscribe button for visitors.
+  await page.route("**/api/whoami", (route) => route.fulfill({ json: { email: null, groups: [] } }));
   await page.goto(`${base}/#/packs`);
   await page.getByTestId("facet-locale-switcher").selectOption("en");
 
