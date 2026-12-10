@@ -75,14 +75,15 @@ writeFileSync(path.join(out, "package.json"), JSON.stringify(pkg, null, 2) + "\n
 // bin must be executable (the shebang alone isn't enough; git/publish preserve mode)
 chmodSync(path.join(out, "scripts/tide.mjs"), 0o755);
 
-// 4) docs + license — from the drafts + the repo LICENSE
+// 4) docs + license — from the drafts (now under the archived change) + the repo LICENSE
 for (const [src, dst] of [
-  ["openspec/changes/opensource-facet-tide/drafts/README.facet-tide.md", "README.md"],
-  ["openspec/changes/opensource-facet-tide/drafts/README.zh-CN.facet-tide.md", "README.zh-CN.md"],
+  ["openspec/changes/archive/2026-12-10-opensource-facet-tide/drafts/README.facet-tide.md", "README.md"],
+  ["openspec/changes/archive/2026-12-10-opensource-facet-tide/drafts/README.zh-CN.facet-tide.md", "README.zh-CN.md"],
   ["LICENSE", "LICENSE"],
 ]) {
   const s = path.join(REPO, src);
-  if (existsSync(s)) copyFileSync(s, path.join(out, dst));
+  if (!existsSync(s)) { console.error(`missing required file: ${src}`); process.exit(1); }
+  copyFileSync(s, path.join(out, dst));
 }
 
 console.log("built " + path.relative(REPO, out) + " (" + CLOSURE.length + " files)");
