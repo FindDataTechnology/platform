@@ -16,7 +16,7 @@
 //   npx @finddatatechnology/facet connect [--key wgk-…] [--clear] [--show]
 
 import { existsSync, realpathSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { chmod, mkdir, readFile, rm, writeFile, stat } from "node:fs/promises";
+import { chmod, mkdir, readFile, rm, stat, statfs, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import crypto from "node:crypto";
 import http from "node:http";
@@ -233,6 +233,8 @@ export const COMMANDS = [
       "--json 输出一行结构化结果 {ok, packId, name, version, target, scope, written[], skippedKinds[], mcp[], conflicts[]}；失败是 {ok:false, error} 且退出码 1。--json 存在时不输出人读 prose。",
       "默认拒绝安装有冲突的项并报告冲突清单（类型、名称、来源 pack、本地路径）。三种策略二选一：--force 强制覆盖、--skip-conflicts 跳过冲突项、--rename-conflicts 自动重命名（加 pack 前缀）。",
       "--dry-run 只显示冲突扫描结果与 diff 预估，不写任何文件。",
+      "写盘前先量盘：目标卷可用空间低于门槛（默认 1 GB，FACET_DISK_MIN_MB 可调）时直接拒绝，报「可用 X GB，需至少 Y GB」并列出可安全清理的缓存与离线安装办法——不会等到写入中途才抛 ENOSPC。--json 下该失败是 {ok:false, error:\"disk-full\", disk:{…}}。",
+      "用户级安装目录跟着 FACET_HOME 走：设成非系统盘目录（如 D:\\facet-home）即可让技能/MCP 配置不落系统盘。",
     ],
   },
   {
@@ -628,6 +630,7 @@ export const COMMANDS = [
     ],
     details: [
       "sk-（模型调用）与 connect 铸的 wgk-（工具面调用）是不同域，不能互换。",
+      "铸取前同样过磁盘门：键存 ~/.facet/llm-key.json（0600），盘不够时会先拒绝并给清理/离线办法，不会铸完才发现存不下。FACET_HOME 可把这套数据指到非系统盘。",
     ],
   },
   {
@@ -720,6 +723,7 @@ export const COMMANDS = [
     ],
     details: [
       "doctor 是「从哪开始」的命令：只读检查真实环境（node 版本、已装 harness、provider、wgk-/sk- 两把键、已装 pack、tide 台账），每项给出 ✓ 或带下一步命令的 ✗，末尾点名最该做的一件事。不写任何文件；与 self-test（用假 HOME 断言凭据检测逻辑）互补。",
+      "数据落盘也在这里看：FACET_HOME（没设就是默认的 ~/.facet）与实际数据目录、PLATFORM_DATA_DIR 是否缺、目标卷可用空间与写盘门槛（默认 1 GB，FACET_DISK_MIN_MB 可调）。磁盘不够时直接列可安全清理的缓存与离线安装办法。",
     ],
   },
   {
@@ -2843,6 +2847,200 @@ async function scanInstallConflicts({ dir, target, project, detail }) {
   return conflicts;
 }
 
+// ── disk gate (facet-windows-local-compat 1.x) ──────────────────────────────
+// The windows-admin box that motivated this change: C: at 0 bytes free, and
+// `npm i -g @finddatatechnology/facet@0.5.3` answered with a wall of
+// TAR_ENTRY_ERROR ENOSPC. The user could see neither the cause (disk full) nor
+// a next move. A command that is about to write can measure the volume itself
+// first: below the threshold it stops, names free-vs-required GB, lists what is
+// safe to delete (it deletes nothing), and points at the offline install that
+// does not need the system drive.
+//
+// Every function here is pure except readFreeBytes() and assertDiskRoom(), which
+// take `statfsFn`/`existsFn` as parameters so a test can simulate a full disk
+// instead of filling one.
+export const DISK_GATE_DEFAULT_MB = 1024;
+const BYTES_PER_GB = 1024 ** 3;
+
+// "Unset" and "set to empty" must both mean unconfigured: Number("") is 0, which
+// would quietly turn the threshold into "any space at all".
+function envNumberOrNull(raw) {
+  if (raw === undefined || raw === null) return null;
+  const s = String(raw).trim();
+  if (!s) return null;
+  const n = Number(s);
+  return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
+// Same guard for statfs/doc numbers: null/undefined/{} are NOT 0 bytes free.
+function finiteOrNull(v) {
+  if (typeof v === "number") return Number.isFinite(v) ? v : null;
+  if (typeof v === "string" && v.trim()) {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  }
+  return null;
+}
+
+// Threshold: FACET_DISK_MIN_MB wins, then FACET_DISK_MIN_GB, then 1 GiB.
+export function diskGateMinBytes(env = process.env) {
+  const mb = envNumberOrNull(env.FACET_DISK_MIN_MB);
+  if (mb !== null) return Math.round(mb * 1024 * 1024);
+  const gb = envNumberOrNull(env.FACET_DISK_MIN_GB);
+  if (gb !== null) return Math.round(gb * BYTES_PER_GB);
+  return DISK_GATE_DEFAULT_MB * 1024 * 1024;
+}
+
+// The 1024-based GB that `df -h` and Explorer both show (the spec's wording is
+// "可用 X GB"), not the decimal GB on the drive's marketing box.
+export function formatDiskBytes(bytes) {
+  const n = finiteOrNull(bytes);
+  if (n === null) return "?";
+  return (n / BYTES_PER_GB).toFixed(2);
+}
+
+// Safe-to-delete suggestions only — nothing here is executed. Ordered by bytes
+// regained per unit of risk: caches first, user data never.
+export function diskCleanupAdvice({ platform = process.platform, home = HOME() } = {}) {
+  const win = platform === "win32";
+  const npmCache = win ? "%LOCALAPPDATA%\\npm-cache · %APPDATA%\\npm-cache" : "~/.npm/_cacache";
+  const tempDir = win ? "%TEMP% · %LOCALAPPDATA%\\Temp" : "$TMPDIR · /tmp";
+  const logs = path.join(home, ".facet");
+  return [
+    tmsg("可安全清理（本命令不删任何东西，请自己执行）："),
+    tmsgT("  · npm 缓存：{0}（npm cache clean --force）", [npmCache]),
+    tmsgT("  · 临时目录：{0}", [tempDir]),
+    tmsgT("  · 旧日志/旧台账备份：{0}", [logs]),
+  ];
+}
+
+// The path the gate cannot cover: npm's OWN global install (which facet does not
+// run and cannot intercept) already died on ENOSPC/EACCES, or there is no
+// network at all. Each line is runnable as written on the platform it names.
+export function offlineInstallHint({ platform = process.platform, version = VERSION } = {}) {
+  const win = platform === "win32";
+  const tarball = `npm i -g ./finddatatechnology-facet-${version}.tgz`;
+  const mirror = "npm i -g @finddatatechnology/facet --registry=https://registry.npmmirror.com";
+  const facetHome = win
+    ? '$env:FACET_HOME="D:\\facet-home"    # 数据目录搬到非系统盘'
+    : "FACET_HOME=/data/facet-home          # 数据目录搬到非系统盘";
+  return [
+    tmsg("装不上时的三条出路："),
+    tmsgT("  · 本地 tarball（先 npm pack，不依赖网络与系统盘缓存）：{0}", [tarball]),
+    tmsgT("  · 镜像源（网络不可达）：{0}", [mirror]),
+    tmsgT("  · 数据落到非系统盘：{0}", [facetHome]),
+  ];
+}
+
+// Verdict from numbers alone. `freeBytes` may be null (statfs unavailable) —
+// that is "unmeasured", not "full": failing closed would block every command on
+// a machine whose volume probe is merely odd.
+export function evaluateDiskGate({
+  freeBytes,
+  requiredBytes = diskGateMinBytes(),
+  target = null,
+  command = "facet install",
+  platform = process.platform,
+  home = HOME(),
+} = {}) {
+  const free = finiteOrNull(freeBytes);
+  const need = finiteOrNull(requiredBytes);
+  if (free === null || need === null) {
+    return { ok: true, measured: false, freeBytes: null, requiredBytes: need, deficitBytes: 0, text: null, advice: [] };
+  }
+  if (free >= need) {
+    return { ok: true, measured: true, freeBytes: free, requiredBytes: need, deficitBytes: 0, text: null, advice: [] };
+  }
+  const where = target ? tmsgT("（目标 {0} 所在磁盘）", [target]) : "";
+  const headline = tmsgT("磁盘空间不足：可用 {0} GB，需至少 {1} GB{2}——{3} 未写任何文件。", [
+    formatDiskBytes(free),
+    formatDiskBytes(need),
+    where,
+    command,
+  ]);
+  const advice = [
+    tmsgT("还差 {0} GB。", [formatDiskBytes(need - free)]),
+    ...diskCleanupAdvice({ platform, home }),
+    ...offlineInstallHint({ platform }),
+    tmsgT("阈值可用 FACET_DISK_MIN_MB 调整（当前 {0} MB）。", [String(Math.round(need / 1024 / 1024))]),
+  ];
+  return {
+    ok: false,
+    measured: true,
+    freeBytes: free,
+    requiredBytes: need,
+    deficitBytes: need - free,
+    text: [headline, ...advice].join("\n"),
+    advice,
+  };
+}
+
+// A target directory usually does not exist yet — creating it IS the write we
+// are gating — and statfs needs a real path. Walk up to the nearest existing
+// ancestor and measure that volume. Bounded walk, no cycles.
+export async function readFreeBytes(target, { statfsFn = statfs, existsFn = existsSync, maxAscend = 64 } = {}) {
+  let probe = path.resolve(target);
+  for (let i = 0; i < maxAscend; i += 1) {
+    if (existsFn(probe)) break;
+    const up = path.dirname(probe);
+    if (up === probe) break;
+    probe = up;
+  }
+  try {
+    const st = await statfsFn(probe);
+    const bsize = finiteOrNull(st?.bsize);
+    const avail = finiteOrNull(st?.bavail);
+    const bfree = finiteOrNull(st?.bfree);
+    if (bsize !== null && avail !== null) return { ok: true, path: probe, freeBytes: avail * bsize };
+    if (bsize !== null && bfree !== null) return { ok: true, path: probe, freeBytes: bfree * bsize };
+    return { ok: false, path: probe, reason: "statfs-shape" };
+  } catch (e) {
+    return { ok: false, path: probe, reason: e?.code || e?.message || "statfs-failed" };
+  }
+}
+
+// The gate the write commands call. Room → verdict. No room → throws an error
+// carrying code "DISK_FULL" and the whole verdict, so `--json` callers get a
+// named error instead of prose to pattern-match.
+export async function assertDiskRoom({
+  target,
+  command = "facet install",
+  env = process.env,
+  platform = process.platform,
+  home = HOME(),
+  statfsFn,
+  existsFn,
+} = {}) {
+  const requiredBytes = diskGateMinBytes(env);
+  const probe = await readFreeBytes(target, { statfsFn, existsFn });
+  if (!probe.ok) {
+    return { ok: true, measured: false, skipped: probe.reason, freeBytes: null, requiredBytes, deficitBytes: 0, text: null, advice: [] };
+  }
+  const verdict = evaluateDiskGate({ freeBytes: probe.freeBytes, requiredBytes, target: probe.path, command, platform, home });
+  if (verdict.ok) return verdict;
+  const err = new Error(verdict.text);
+  err.code = "DISK_FULL";
+  err.disk = verdict;
+  throw err;
+}
+
+// Where facet actually puts state. doctor prints this so a user whose C: is full
+// can see WHICH directory to move and with what switch, instead of finding out
+// when a write dies. `platformDataDir` is the sibling switch for the repo-
+// relative stores (custom-skills): unset, they pin to the INSTALL directory —
+// on a global Windows install that is inside AppData\Roaming\npm, which is
+// exactly the trap the 12-10 真机 run hit.
+export function describeDataHome({ facetHome = process.env.FACET_HOME, home = homedir(), env = process.env } = {}) {
+  const override = String(facetHome || "").trim();
+  return {
+    set: Boolean(override),
+    base: override || home,
+    dir: path.join(override || home, ".facet"),
+    source: override ? "FACET_HOME" : "default",
+    platformDataDir: String(env.PLATFORM_DATA_DIR || "").trim() || null,
+  };
+}
+
 async function install(opts) {
   try {
     return await installPack(opts);
@@ -2850,7 +3048,14 @@ async function install(opts) {
     // --json is a machine contract: a human-readable throw would leave the
     // caller parsing prose. Emit {ok:false, error} and exit non-zero instead.
     if (opts.json) {
-      console.log(JSON.stringify({ ok: false, error: e.message }));
+      // A full disk gets its own named error + the structured verdict, so a
+      // caller can act on it without matching Chinese prose
+      // (facet-windows-local-compat 1.1).
+      const body =
+        e?.code === "DISK_FULL"
+          ? { ok: false, error: "disk-full", message: e.message, disk: e.disk }
+          : { ok: false, error: e.message };
+      console.log(JSON.stringify(body));
       process.exitCode = 1;
       return null;
     }
@@ -2872,6 +3077,11 @@ async function installPack(opts) {
   if (!detail?.id) throw new Error(tmsgT("智能体未找到：{0}（检查 id，或该智能体为私有/已下架）", [packId]));
 
   const { dir, scope } = targetDir(opts);
+  // facet-windows-local-compat 1.1: measure the volume BEFORE the first write.
+  // Everything above this line is read-only (target resolution, one detail GET),
+  // so refusing here leaves the machine exactly as it was. --dry-run writes
+  // nothing and is therefore not gated.
+  if (!opts.dryRun) await assertDiskRoom({ target: dir, command: "facet install" });
   const version = detail.version;
   const skills = detail.manifest?.skills ?? [];
   const hasModules = FACET_MODULE_KINDS.some((k) => moduleEntries(detail.manifest, k).length > 0);
@@ -3584,6 +3794,11 @@ function assertDomain(key, want) {
 }
 
 async function keyProvision(opts) {
+  // facet-windows-local-compat 1.1: the key store is the first thing this
+  // command writes (HOME/.facet/llm-key.json, 0600) — on Windows that is C:.
+  // Measure before minting: a key that cannot be stored is a wasted round trip
+  // and, on a full disk, a misleading error from a write path nobody expected.
+  await assertDiskRoom({ target: path.join(HOME(), ".facet"), command: "facet key provision" });
   const router = String(opts.router || DEFAULT_ROUTER).replace(/\/+$/, "");
   const name = opts.keyName || `facet-cli-${new Date().toISOString().slice(0, 10)}`;
 
@@ -4787,25 +5002,70 @@ async function doctorRun(opts) {
   // 1. node + facet version (always fine if we got here)
   row(true, tmsgT("facet {0} · node {1}", [VERSION, process.versions.node]));
 
-  // 2. harness detected
+  // 2. where state actually lands (facet-windows-local-compat 2.1). On Windows
+  // the default is the C: drive — the exact directory a full-disk user has to
+  // move — so doctor shows the RESOLVED path, not just whether the var is set.
+  // Environment rows come BEFORE the tooling rows on purpose: on a box with no
+  // room to write, "下一步" must be the disk, not a missing harness.
+  const dataHome = describeDataHome();
+  row(
+    true,
+    dataHome.set
+      ? tmsgT("FACET_HOME={0} → 数据目录 {1}", [dataHome.base, dataHome.dir])
+      : tmsgT("数据目录 {0}（默认；设 FACET_HOME 可指到非系统盘）", [dataHome.dir]),
+  );
+  // PLATFORM_DATA_DIR is the sibling switch. Unset, the repo-relative stores
+  // (custom-skills) pin to the INSTALL directory — inside AppData\Roaming\npm on
+  // a global Windows install, which is not where anyone looks for user state
+  // (the 12-10 真机 doctor run hit exactly this). A warning, not a failure:
+  // a dev checkout legitimately runs unpinned.
+  if (dataHome.platformDataDir) row(true, tmsgT("PLATFORM_DATA_DIR={0}", [dataHome.platformDataDir]));
+  else
+    row(
+      null,
+      tmsg("PLATFORM_DATA_DIR 未设：custom-skills 等存储钉在 facet 安装目录（不是用户数据目录）"),
+      tmsgT("把 FACET_HOME 指到非系统盘后重跑：{0}", [dataHome.dir]),
+    );
+
+  // 3. room to write (facet-windows-local-compat 1.1): the same measurement the
+  // write commands gate on, surfaced up front. Low disk is the one ✗ that no
+  // amount of configuration fixes, so doctor names the volume and the threshold.
+  let lowDisk = null;
+  const room = await readFreeBytes(dataHome.dir);
+  const minBytes = diskGateMinBytes();
+  if (room.ok) {
+    const enough = room.freeBytes >= minBytes;
+    if (!enough) lowDisk = { freeBytes: room.freeBytes, requiredBytes: minBytes, path: room.path };
+    row(
+      enough,
+      tmsgT("磁盘：{0} 可用 {1} GB（写盘门槛 {2} GB）", [room.path, formatDiskBytes(room.freeBytes), formatDiskBytes(minBytes)]),
+      enough ? null : tmsg("先释放磁盘（清理项就在上面），或把 FACET_HOME 指到别的盘"),
+    );
+  } else {
+    // A probe that cannot read the volume must not turn doctor red: the write
+    // commands fail open on the same result.
+    row(true, tmsgT("磁盘：量不到 {0} 所在卷（{1}）——写盘命令会跳过磁盘门", [dataHome.dir, room.reason]));
+  }
+
+  // 4. harness detected
   const hits = detectInstalledHarnesses();
   if (hits.length) row(true, tmsgT("harness 已发现 {0} 个：{1}", [hits.length, hits.map((h) => h.target).join(", ")]));
   else row(false, tmsg("未发现已装的 AI harness"), tmsg("装一个（claude-code / cursor / codex / qwen…），或 --target 手动指定"));
 
-  // 3. provider (BYOK / platform) for model calls
+  // 5. provider (BYOK / platform) for model calls
   let provider = null;
   try { provider = await resolveProvider({ flags: {} }); } catch { provider = null; }
   if (provider) row(true, tmsgT("provider：{0}（{1}）· model {2}", [provider.source, provider.origin, provider.model || DEFAULT_PROVIDER_MODEL]));
   else row(false, tmsg("未配置 provider（模型调用没有凭证）"), tmsg("facet provider --base-url <url> --api-key <key>（或 facet key provision 用平台词元键）"));
 
-  // 4. two key domains
+  // 6. two key domains
   const cred = await detectCredentials(target);
   if (cred.tool) row(true, tmsg("工具面调用键 wgk- 已存"));
   else row(false, tmsg("缺工具面调用键 wgk-（授权访问 MCP / 工具面）"), tmsgT("facet connect --registry {0}", [String(DEFAULT_REGISTRY).replace(/\/+$/, "")]));
   if (cred.model) row(true, tmsg("模型调用键 sk- 已存"));
   else row(false, tmsg("缺模型调用键 sk-（付你自己的 LLM 调用费）"), tmsgT("facet key provision --target {0}", [target]));
 
-  // 5. installed packs
+  // 7. installed packs
   const installs = await loadInstalled();
   const enabled = installs.filter((r) => !r.disabled);
   const disabledN = installs.length - enabled.length;
@@ -4817,7 +5077,7 @@ async function doctorRun(opts) {
     row(true, tmsg("尚未安装任何 pack（可选：facet install <id>）"));
   }
 
-  // 6. tide ledger
+  // 8. tide ledger
   try {
     const dbFile = process.env.TIDE_DB || path.join(HOME(), ".facet", "tide.db");
     const has = existsSync(dbFile);
@@ -4827,10 +5087,18 @@ async function doctorRun(opts) {
   // print
   console.log(tmsgT("facet doctor · 环境体检（target={0}）", [target]));
   for (const r of rows) {
-    console.log(`  ${r.ok ? "✓" : "✗"} ${r.label}`);
-    if (!r.ok && r.next) console.log(`      → ${r.next}`);
+    // Three states: ✓ fine, ✗ broken (drives the next step), ! advisory — an
+    // advisory never decides the exit code, it just names what to fix.
+    const mark = r.ok === null ? "!" : r.ok ? "✓" : "✗";
+    console.log(`  ${mark} ${r.label}`);
+    if (r.ok !== true && r.next) console.log(`      → ${r.next}`);
   }
-  const firstMissing = rows.find((r) => !r.ok && r.next);
+  if (lowDisk) {
+    console.log("");
+    for (const line of diskCleanupAdvice()) console.log(`  ${line}`);
+    for (const line of offlineInstallHint()) console.log(`  ${line}`);
+  }
+  const firstMissing = rows.find((r) => r.ok === false && r.next);
   console.log("");
   if (firstMissing) { console.log(tmsgT("下一步：{0}", [firstMissing.next])); process.exitCode = 1; }
   else console.log(tmsg("一切就绪——试 facet chat --prompt \"hi\" 跑一轮本地会话。"));
