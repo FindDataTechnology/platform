@@ -1,7 +1,11 @@
 {
   "compilerOptions": {
     "target": "ES2022",
-    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
     "module": "ESNext",
     "moduleResolution": "bundler",
     "jsx": "react-jsx",
@@ -17,11 +21,26 @@
     "skipLibCheck": true,
     "verbatimModuleSyntax": true,
     "useDefineForClassFields": true,
-    "types": ["vite/client"],
+    "types": [
+      "vite/client"
+    ],
     "baseUrl": ".",
-    "paths": { "@/*": ["src/*"] },
+    "paths": {
+      "@/*": [
+        "src/*"
+      ],
+      "@finddatatechnology/facet-components": [
+        "../packages/facet-components/src/index.ts"
+      ],
+      "@finddatatechnology/facet-components/styles.css": [
+        "../packages/facet-components/src/styles.css"
+      ]
+    },
     "noEmit": true,
     "allowImportingTsExtensions": true
   },
-  "include": ["src", "vite.config.ts"]
+  "include": [
+    "src",
+    "vite.config.ts"
+  ]
 }

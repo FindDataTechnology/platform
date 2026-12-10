@@ -20,6 +20,15 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": path.resolve(import.meta.dirname, "src"),
+      // The package's exports point at dist (npm-consumer form). Until the
+      // bootstrap publish lands, this tree has no dist — resolve to source.
+      // Remove both this alias and the tsconfig path after the publish.
+      "@finddatatechnology/facet-components/styles.css": path.resolve(
+        import.meta.dirname, "../packages/facet-components/src/styles.css",
+      ),
+      "@finddatatechnology/facet-components": path.resolve(
+        import.meta.dirname, "../packages/facet-components/src/index.ts",
+      ),
     },
   },
   base: "/",
