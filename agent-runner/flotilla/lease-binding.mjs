@@ -240,6 +240,8 @@ export function recordFromTask(task = {}, { tenantId, cellId, taskAddress, host 
   const cwd = typeof task.cwd === "string" ? task.cwd : task.workbench?.cwd ?? null;
   const agentCommand = task.harnessCommand ?? task.command ?? null;
   return normalizeSessionRecord(key, {
+    // The ledger's task id, so a session write can stamp task_claims (12.2).
+    taskId: task.id ?? task.taskId ?? task.card?.taskId ?? null,
     cwd,
     agentCommand,
     agentProfile: task.harnessProfile ?? null,

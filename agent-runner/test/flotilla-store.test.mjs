@@ -250,3 +250,62 @@ test("postgres: real server, same four-state fence", { skip: !process.env.FLOTIL
     await pool.end();
   }
 });
+
+// ── write observer: the ledger mirror seam (openspec task 12.2) ─────────────
+
+test("memory: every accepted upsert reports the stored record, refusals do not", async () => {
+  const seen = [];
+  const store = createMemoryStore({
+    observe: ({ op, key, record }) => seen.push({ op, keyString: sessionKeyString(key), taskId: record.taskId, version: record.leaseVersion }),
+  });
+  await store.upsertSession(keyA, { taskId: "task-1", acpSessionId: "acp-1" }, 1);
+  assert.deepEqual(seen, [{ op: "upsert", keyString: sessionKeyString(keyA), taskId: "task-1", version: 1 }]);
+
+  // A stale write is not a commit: the mirror must not be told about it.
+  const stale = await store.upsertSession(keyA, { taskId: "task-1", acpSessionId: "late" }, 1);
+  assert.equal(stale.ok, false);
+  assert.equal(stale.code, "stale_owner");
+  assert.equal(seen.length, 1);
+});
+
+test("memory: a throwing observer never undoes or fails the session write", async () => {
+  const warnings = [];
+  const store = createMemoryStore({
+    observe: () => { throw new Error("ledger mirror down"); },
+    log: { warn: (m) => warnings.push(String(m)) },
+  });
+  const written = await store.upsertSession(keyA, { acpSessionId: "acp-ok" }, 2);
+  assert.equal(written.ok, true);
+  assert.equal((await store.getSession(keyA)).acpSessionId, "acp-ok");
+  assert.match(warnings.join("\n"), /ledger mirror down/);
+});
+
+test("sqlite: an async observer that rejects is logged, and the row still lands", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "flotilla-observe-"));
+  const warnings = [];
+  try {
+    const store = createSqliteStore({
+      file: join(dir, "observe.db"),
+      observe: async () => { throw new Error("pg mirror down"); },
+      log: { warn: (m) => warnings.push(String(m)) },
+    });
+    const written = await store.upsertSession(keyA, { taskId: "task-9", acpSessionId: "acp-9" }, 3);
+    assert.equal(written.ok, true);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal((await store.getSession(keyA)).acpSessionId, "acp-9");
+    assert.match(warnings.join("\n"), /pg mirror down/);
+    store.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the record carries the ledger task id as metadata, never as part of the key", async () => {
+  const store = createMemoryStore();
+  const written = await store.upsertSession(keyA, { taskId: "task-42", acpSessionId: "a" }, 1);
+  assert.equal(written.record.taskId, "task-42");
+  // Two records differing only by taskId are still ONE key (the address decides).
+  const again = await store.upsertSession(keyA, { taskId: "task-other", acpSessionId: "b" }, 2);
+  assert.equal(again.record.taskId, "task-other");
+  assert.equal(store.listSessions("tenant-a").length, 1);
+});

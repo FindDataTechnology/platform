@@ -147,7 +147,13 @@ node --test agent-runner/test/flotilla-adapter.test.mjs
 node --test agent-runner/test/flotilla-turn.test.mjs
 node --test agent-runner/test/flotilla-acp-lane.test.mjs
 node --test agent-runner/test/flotilla-upgrade-check.test.mjs # fake runner：pin 或 contracts 任一红即非零
+node --test agent-runner/test/flotilla-cli.test.mjs          # 会话导出/导入 + 事件日志尾巴
+node --test lib/wave-ledger-flotilla.test.js                 # task_claims 加列幂等 + linkClaimSession（需 better-sqlite3）
 ```
+
+> 本机没有 `node_modules` 时，`lib/wave-ledger-flotilla.test.js` 可以用 node:sqlite 假面在**真 SQLite 文件**上跑（驱动换了、被测代码没换）：
+> `NODE_OPTIONS="--import <shim-hooks.mjs>" node --test lib/wave-ledger-flotilla.test.js`。
+> CI 上是真 `better-sqlite3`，命令不变。
 
 必须真机 / 外部环境（未通过前对应 tasks 不勾）：
 
@@ -167,3 +173,34 @@ node --test agent-runner/test/flotilla-upgrade-check.test.mjs # fake runner：pi
 - **迁移**：SQLite 打开时用 `CREATE TABLE IF NOT EXISTS` + 对旧库补 `close_reason` 列；PG 的 `ensureSchema()` 用同一 DDL（`JSONB`、`BIGINT`）。
 - **导入导出**：`exportSession` → `{kind:"flotilla-session-export", version:1, key, record}`；`importSession` 把记录标记 `resumed` 后写入目标 key，仍受目标槽位的租约栅栏约束——导入不能把过期 owner 洗成活会话。
 - **清理**：会话记录是任务历史，不随进程退出删除；`deleteSession` 只在显式导出/测试清理时用。`reapStale()` 把心跳超时的 `active` 记录改成 `interrupted`，不删。
+
+## 9. 跨环境迁移（任务 13）
+
+会话记录按 `(tenant, cell, task_address)` 寻址，所以「这条对话换台机器继续」是**显式的导出/导入**，不是拷数据库文件：归档带走 key、`acp_session_id`、回放偏好（mode/model/config）、事件日志指针，导入仍受目标槽位租约版本栅栏约束。
+
+```bash
+# 导出（源环境）：dev / 本机 cell
+node agent-runner/flotilla/index.mjs session export 'tenant-a/0123456789abcdef/platform|cell:0123456789abcdef|wave:alpha|task#1' \
+  --output /tmp/handoff/session.json --db /var/lib/paas/fleets.db
+
+# 导入（目标环境）：staging 的库、目标 key（tenant/cell 可不同，address 通常同一条任务）
+node agent-runner/flotilla/index.mjs session import /tmp/handoff/session.json \
+  --target-key 'staging/cell-staging-01/platform|cell:0123456789abcdef|wave:alpha|task#1' \
+  --db /var/lib/paas/fleets.db
+# → {"ok":true,"status":"resumed","acpSessionId":"…","resume":{"resume":true,…}}
+```
+
+- `<sessionKey>` 接受三种写法：JSON `{"tenantId","cellId","taskAddress"}`、可读的 `tenant/cell/driver|source|run|turn`、以及内部 NUL 分隔形式（`parseKeyArg`）。
+- `--db` 缺省读 `FLOTILLA_DB`；两者都没有时是配置错误（exit 2），**不猜路径**。
+- 导入被栅栏拒绝（目标槽位 lease version 更小/相等）时 exit 1 且输出 `{"ok":false,"code":"stale_owner"}`——导入不能把过期 owner 洗成活会话。
+- 会话事件日志尾巴（review/verify 工具面用）：`session events <flotillaSessionId> --limit 20 [--root <dir>]`，输出就是 NDJSON 片段（`| jq` 可直接消费）；日志不存在时 exit 1 + `event_log_missing`，不把「没有日志」读成「没有事件」。
+
+**本机已验的圆周**（同一台机器、两个独立库，等价于 dev→staging 的搬运）：
+
+```bash
+node --test agent-runner/test/flotilla-cli.test.mjs
+# 11 项：导出→另一库导入→resume plan 指回同一 acp session；导入到更高 lease 版本槽位被拒；
+#        事件日志尾读/坏行上报/分块边界丢半行/缺日志 exit 1
+```
+
+**仍待环境**：真 staging 单元的导入 + resume（`docs` 本节命令原样跑，指向 staging 的 `--db`）——本机没有 staging 集群，13.2 保持未勾。
