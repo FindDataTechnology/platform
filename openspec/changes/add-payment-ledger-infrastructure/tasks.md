@@ -8,7 +8,7 @@
 
 - [x] 1.1 钱包 DB schema：`wallets`(owner, balance) + `ledger`(id, owner, kind∈{recharge,consume,split}, amount, dimension, ref, idempotency_key, created_at)。（DDL 与行字段钉在 `fd-payments/src/schema.js`；存储契约为 `fd-payments/src/store/contract.js`；内存实现 `store/memory.js` 带幂等键唯一约束、CAS、事务回滚。生产 Postgres 适配器为 follow-up §8.1。）
 - [x] 1.2 入账/扣减/分账 API 全部幂等（idempotency_key 唯一约束）。（`ledger.js`；重放返回同一 entry + 同一 `balance_after`；键复用但载荷不同 → `idempotency-conflict`。负例见 `test/ledger.test.mjs`。）
-- [x] 1.3 对账端点 `GET /reconcile/:owner`：核 `Σrecharge − Σconsume − Σsplit = balance + 挂账`。（`reconcile.js` + `http-api.js`；不平时抛 `reconcile-mismatch` / HTTP 409；另有 `push-missing`、`push-orphan` 两条完整性检查。负例见 `test/reconcile.test.mjs`。）
+- [x] 1.3 对账端点 `GET /reconcile/:owner`：核 `Σrecharge − Σconsume − Σsplit = balance + 挂账`。（`reconcile.js` + `http-api.js`；不平时抛 `reconcile-mismatch` / HTTP 409；另有 `negative-available`（花掉网关还没收到的额度——恒等式仍成立但必须亮红）、`push-missing`、`push-orphan` 三条检查。负例见 `test/reconcile.test.mjs`。）
 
 ## 2. 额度桥（钱包→网关，派生+最终一致）
 
@@ -45,11 +45,29 @@
 
 - [x] 7.1 `openspec validate add-payment-ledger-infrastructure --strict` 通过。（已跑，见交付报告。）
 - [ ] 7.2 端到端：充值→钱包入账→网关额度升→消费扣减→分账→对账核平；回调重放/金额不符/桥失败三条负例各红一次。（单测级链路已覆盖（`reconcile.test.mjs` + `quota-bridge.test.mjs` + `split-conservation.test.mjs`）；**真实服务 + 真实网关**的端到端属 §8.2/§8.4。）
-- [ ] 7.3 GitHub CI 绿；渠道缺失时充值如实不可用、兑换码兜底可用。（本批不提交、不推 CI；`fd-payments/test` 已登记进 `scripts/unit-shard.mjs` 的 `UNIT_DIRS`，并已通过覆盖率闸 `scripts/test-unit-shard-coverage.mjs`。）
+- [ ] 7.3 GitHub CI 绿；渠道缺失时充值如实不可用、兑换码兜底可用。**BLOCKED(needs-environment)：需 GitHub Actions。** 本批不提交、不推 CI，本机也跑不了判据的另一半（无 `node_modules`，`biome check` 无法执行）。§9 复核记录给了两个可复跑的前置事实：`fd-payments/test` 8 文件已登记进 `scripts/unit-shard.mjs` 的 `UNIT_DIRS` 并被 `unitFiles()` 收录；**覆盖率闸整体当前为红，但与本 change 无关**（三个他变更的孤儿测试文件，见下）。解除条件：在 GitHub CI 上跑 `unit` 分片 + `biome check` + 覆盖率收口 job，三条全绿才勾。
 
 ## 8. Follow-up（本批范围外，未做）
 
-- [ ] 8.1 **生产存储**：把 `store/contract.js` 翻成 Postgres 适配器（`wallets` / `ledger` 两表 + `idempotency_key` 唯一索引 + 事务；挂账表 / 订单表同库）。原子性要求 = `INSERT ... ON CONFLICT (idempotency_key) DO NOTHING RETURNING` 再按返回行判 created/replayed。
-- [ ] 8.2 **网关接线**：`createQuotaBridge({gateway})` 换成 `createSub2apiClient(cfg).adjustBalance` 的薄适配；owner → sub2api userId 解析（billingAccount）、usage 事件回填（2.4）、真实 epay 商户联调与验签向量回归。
+- [ ] 8.1 **生产存储**：把 `store/contract.js` 翻成 Postgres 适配器（`wallets` / `ledger` 两表 + `idempotency_key` 唯一索引 + 事务；挂账表 / 订单表同库）。原子性要求 = `INSERT ... ON CONFLICT (idempotency_key) DO NOTHING RETURNING` 再按返回行判 created/replayed。**BLOCKED(needs-environment)：本机 8GB 且无 Postgres，并发/事务/唯一索引这一条只能真库验，mock 不算。** 解除条件：一台带 Postgres 的机器（或 fd-payments 独立仓的 CI service container），跑"同键并发 INSERT 只赢一次 + 回滚不留半笔"的真库测试。
+- [ ] 8.2 **网关接线**：`createQuotaBridge({gateway})` 换成 `createSub2apiClient(cfg).adjustBalance` 的薄适配；owner → sub2api userId 解析（billingAccount）、usage 事件回填（2.4）、真实 epay 商户联调与验签向量回归。**同样属环境门：需真实 sub2api + 真实商户号 + 真实 usage 事件，本机不可验。**
 - [ ] 8.3 **5 模块迁移 + 凭据收敛**（§5、6.3）：turn-pricing / market / packs / packs-internal-routes / agent-runner 改调 fd-payments；`createSub2apiClient` 降为内部依赖；模块/前端零 admin 凭据。
-- [ ] 8.4 **独立仓/独立部署**：抽取 `fd-payments/` 为独立仓与独立 DB、独立部署；端到端验收（7.2）与 CI（7.3）在抽取后跑。
+- [ ] 8.4 **独立仓/独立部署**：抽取 `fd-payments/` 为独立仓与独立 DB、独立部署；端到端验收（7.2）与 CI（7.3）在抽取后跑。**BLOCKED(needs-environment)：需独立仓 + 独立 DB + 独立部署环境，仓内无法验。** 解除条件：抽仓完成后在独立仓跑 7.2 端到端与 7.3 CI。
+
+## 9. 本轮复核记录（2026-12-10，基线 `ba3e98b`，macOS / node v26.13.0）
+
+只做验证与补测，不改内核逻辑；复跑命令与真实输出：
+
+- `node --test fd-payments/test/` → `tests 78 / pass 78 / fail 0`（补测后 79）。
+  逐个文件按车道形状复跑（`node --test --test-concurrency=1 --test-timeout=60000 <file>`）→ 8 个文件全部 `exit=0`。
+- `openspec validate add-payment-ledger-infrastructure --strict` → `Change 'add-payment-ledger-infrastructure' is valid`。
+- `node -e 'unitFiles()'`（`scripts/unit-shard.mjs`）→ 1470 个文件，`fd-payments/test` 的 8 个文件在列（下标 18–25，落在 8 分片的第 1 片）。
+- `node scripts/test-unit-shard-coverage.mjs` → **红**，但 strays 只有三个**他变更**的文件：
+  `facet/browser-domain/broker.test.mjs`、`facet/browser-domain/context-store.test.mjs`、
+  `openspec/changes/facet-init-pack-factory/init-drafts.test.mjs`（均于 2026-12-10 由 browser-domain /
+  facet-init-pack-factory 落地，未登记车道）。`fd-payments/test/*` 不在 strays 里 —— 本 change 的登记是完整的，
+  要修的是那两个 change 的登记（不在本 change 的改动面内，未动）。
+- `./node_modules/.bin/biome check fd-payments` → 无法执行：本机 `node_modules` 为空（未安装）。lint 判定留给 CI（7.3）。
+- 补测：`fd-payments/test/reconcile.test.mjs` 增一条 `negative-available` 负例
+  （充值后桥失败 → 花掉这笔钱 ⇒ 恒等式仍成立、但 `ok:false` 且 `reconcile()` 抛错）。这是此前唯一
+  实现了却没有测试覆盖的对账错误码。

@@ -127,6 +127,27 @@ describe("被篡改 / 丢行时必须亮红", () => {
     assert.ok(report.problems.some((problem) => problem.code === "push-orphan"));
   });
 
+  it("花掉还没同步到网关的钱 ⇒ negative-available（恒等式仍成立，但必须亮红）", async () => {
+    // 这是「恒等式成立 ≠ 账没问题」的那一类：账面余额和流水对得上，
+    // 但钱包已经把网关还没收到的额度花出去了。不报出来的话，运营看到的是
+    // 「可用 0、一切正常」，而实际是网关侧透支了一笔。
+    const { service, reconciler, gateway } = setup({});
+    gateway.failWith(new Error("gateway down"));
+    await service.deposit({ owner: "carol", amount: 50_00, gatewayUserId: 9, idempotencyKey: "topup:carol:1" });
+    await service.debit({ owner: "carol", amount: 30_00, idempotencyKey: "consume:carol:1" });
+
+    const report = await reconciler.report("carol");
+    assert.equal(report.walletBalance, 2_000, "账面余额 = 50.00 − 30.00");
+    assert.equal(report.parked, 5_000, "挂账仍是整笔未送达的 50.00");
+    assert.equal(report.available, -3_000, "可用为负 = 花掉了网关还没收到的钱");
+    assert.equal(report.formula.lhs, 2_000);
+    assert.equal(report.formula.rhs, 2_000, "−30.00 + 50.00 = 20.00：恒等式本身仍然成立");
+    assert.equal(report.formula.holds, true);
+    assert.equal(report.ok, false, "恒等式成立不等于账没问题");
+    assert.ok(report.problems.some((problem) => problem.code === "negative-available"), report.problems.map((p) => p.code).join(","));
+    await assert.rejects(reconciler.assert("carol"), (error) => error.code === "reconcile-mismatch");
+  });
+
   it("空账户也核平（0 = 0），不靠特判", async () => {
     const { reconciler } = setup({});
     const report = await reconciler.assert("nobody");
