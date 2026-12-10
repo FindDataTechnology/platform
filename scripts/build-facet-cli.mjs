@@ -26,7 +26,7 @@
 // order: FACET_ESBUILD (binary path) → repo-root node_modules → package-local.
 
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -116,6 +116,10 @@ const build = spawnSync(
     // global 0.5.3 bundle broke every tide subcommand this way). It must stay
     // external and be declared as a runtime dependency.
     "--external:better-sqlite3",
+    // acpx is a declared runtime dependency (flotilla adapter resolves it by
+    // dynamic import at run time with an exact-pin check); bundling it is both
+    // wrong and unbuildable (its exports map hides acpx/runtime at build time).
+    "--external:acpx",
     `--outfile=${bundle}`,
   ],
   { encoding: "utf8", cwd: repoRoot },
@@ -144,6 +148,18 @@ for (const name of schemaFiles) {
 
 // facet.js reads `package.json` next to itself for VERSION.
 copyFileSync(path.join(pkgDir, "package.json"), path.join(distDir, "package.json"));
+
+// The dsh profile template (facet-kernel's dsh-profile/) is resolved by the
+// bundled dsh.js as `new URL("../dsh-profile/", import.meta.url)` — beside the
+// bundle's PARENT, i.e. `<pkg>/dsh-profile/`. Without it, `facet chat --harness
+// dsh` dies at materializeDshProfile with ENOENT on any global install
+// (measured 2026-12-10 on windows-admin against the published 0.5.3).
+const profileSrc = path.join(repoRoot, "packages", "facet-kernel", "dsh-profile");
+const profileDst = path.join(pkgDir, "dsh-profile");
+if (existsSync(profileSrc)) {
+  rmSync(profileDst, { recursive: true, force: true });
+  cpSync(profileSrc, profileDst, { recursive: true });
+}
 
 // First-party capability guides (facet-capability-skills): the published CLI
 // resolves packs from `dist/guides/` (firstPartyPacksRoot looks there first).
