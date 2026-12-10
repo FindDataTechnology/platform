@@ -79,7 +79,7 @@ async function main() {
   const probes = await gateProbesOf({ task, evidence, cwd });
   const gate = await runTideGate({ task, evidence, probes });
 
-  const detail = { attempt: task.attempt, detail: JSON.stringify({ verdict: gate.verdict, missing: gate.missing ?? [], checks: gate.checks }) };
+  const detail = { attempt: task.attempt, detail: { verdict: gate.verdict, missing: gate.missing ?? [], checks: gate.checks } };
   if (!dryRun) {
     recordTaskEvent(taskId, "task.gate", detail);
   }
