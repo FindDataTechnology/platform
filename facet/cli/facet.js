@@ -426,15 +426,16 @@ export const COMMANDS = [
   {
     name: "provider",
     summary: "配置你自己的模型凭证（BYOK），落 ~/.facet/provider.json（0600）",
-    usage: "  facet provider [--base-url <url> --api-key <key> [--model <name>]] [--show] [--clear]\n                          # 你自己的模型凭证（BYOK）：落 ~/.facet/provider.json（0600）",
+    usage: "  facet provider [--base-url <url> --api-key <key> [--model <name>] [--provider <type>]] [--show] [--clear]\n                          # 你自己的模型凭证（BYOK）：落 ~/.facet/provider.json（0600）",
     usageLines: [
-      "  facet provider [--base-url <url> --api-key <key> [--model <name>]] [--show] [--clear]",
+      "  facet provider [--base-url <url> --api-key <key> [--model <name>] [--provider <type>]] [--show] [--clear]",
       "                          # 你自己的模型凭证（BYOK）：落 ~/.facet/provider.json（0600）",
     ],
     flags: [
-      { flag: "--base-url <url>", desc: "Anthropic-Messages 兼容端点（需 /v1/messages）" },
+      { flag: "--base-url <url>", desc: "自定义兼容端点（anthropic 需 /v1/messages；openai 需 /v1/chat/completions）" },
       { flag: "--api-key <key>", desc: "你的模型 key（明文不回显）" },
       { flag: "--model <name>", desc: "默认模型" },
+      { flag: "--provider <type>", desc: "openai-compatible|anthropic-compatible（缺省按端点路径/响应探测）" },
       { flag: "--show", desc: "掩码回显" },
       { flag: "--clear", desc: "清除" },
     ],
@@ -468,6 +469,7 @@ export const COMMANDS = [
       { flag: "--work <dir>", desc: "会话在哪个目录跑（缺省 ~/.facet/chat/workspace）" },
       { flag: "--resume <sid|last>", desc: "续接同 cwd 的 ACP 会话" },
       { flag: "--base-url / --api-key / --model", desc: "显式覆盖 provider" },
+      { flag: "--provider <type>", desc: "自定义端点的协议：openai-compatible|anthropic-compatible（dsh 线）" },
       { flag: "--json", desc: "输出一行结构化回合结果" },
     ],
     subcommands: [
@@ -1088,6 +1090,10 @@ function parseArgs(argv) {
       out.status = true;
     }
     else if (a === "--json") out.json = true;
+    else if (a === "--expect-json") {
+      console.warn("[facet] --expect-json 已废弃，请用 --json");
+      out.json = true;
+    }
     else if (a === "--outdated") out.outdated = true;
     else if (a === "--new") out.fresh = true;
     else if (a === "--total") out.total = rest.shift();
@@ -1117,6 +1123,7 @@ function parseArgs(argv) {
     else if (a === "--router") out.router = rest.shift();
     else if (a === "--task") out.task = rest.shift();
     else if (a === "--model") out.model = rest.shift();
+    else if (a === "--provider") out.provider = rest.shift();
     // Pack capability without the dashboard (pack-headless D8). Values are
     // required for the same reason --prompt's is: a bare `--pack` that became
     // "no pack" would run a persona-less session the caller thought carried a
@@ -1991,7 +1998,21 @@ export const PROVIDER_ENV = {
   baseUrl: ["FACET_PROVIDER_BASE_URL"],
   apiKey: ["FACET_PROVIDER_API_KEY", "FACET_API_KEY"],
   model: ["FACET_PROVIDER_MODEL", "FACET_MODEL"],
+  // Protocol disambiguation (facet-dsh-custom-provider): explicit wire type
+  // beats path/response probing.
+  providerType: ["FACET_PROVIDER_TYPE"],
 };
+// The two wire protocols a custom endpoint can speak. Anything else is a
+// usage error — a typo'd type must not silently default to a guessed wire.
+export const PROVIDER_TYPES = ["openai-compatible", "anthropic-compatible"];
+export function normalizeProviderType(value) {
+  const v = nonEmpty(value);
+  if (!v) return null;
+  if (!PROVIDER_TYPES.includes(v)) {
+    throw new Error(tmsgT("--provider 只支持 {0}（缺省按端点路径/响应探测）", [PROVIDER_TYPES.join(" / ")]));
+  }
+  return v;
+}
 
 export function providerPath(home = HOME()) {
   if (home === HOME() && process.env.FACET_PROVIDER_PATH) return process.env.FACET_PROVIDER_PATH;
@@ -1999,15 +2020,22 @@ export function providerPath(home = HOME()) {
 }
 
 export async function loadProviderFile(home = HOME()) {
+  let doc;
   try {
-    const doc = JSON.parse(await readFile(providerPath(home), "utf8"));
-    const baseUrl = nonEmpty(doc?.baseUrl);
-    const apiKey = nonEmpty(doc?.apiKey);
-    if (!baseUrl || !apiKey) return null; // a half-written file is not a provider
-    return { baseUrl: stripSlash(baseUrl), apiKey, model: nonEmpty(doc?.model), path: providerPath(home) };
+    doc = JSON.parse(await readFile(providerPath(home), "utf8"));
   } catch {
     return null;
   }
+  const baseUrl = nonEmpty(doc?.baseUrl);
+  const apiKey = nonEmpty(doc?.apiKey);
+  if (!baseUrl || !apiKey) return null; // a half-written file is not a provider
+  return {
+    baseUrl: stripSlash(baseUrl),
+    apiKey,
+    model: nonEmpty(doc?.model),
+    provider: normalizeProviderType(doc?.provider),
+    path: providerPath(home),
+  };
 }
 
 async function saveProviderFile(doc, home = HOME()) {
@@ -2069,6 +2097,135 @@ async function platformProvider(home = HOME()) {
   }
 }
 
+// ── dsh 自定义 provider 路由（facet-dsh-custom-provider）────────────────────
+// dsh 的 minimal SDK profile 不吃环境变量里的端点（其 llm-deepseek 行只在产品
+// CLI 里读 $DEEPSEEK_BASE_URL），所以自定义 baseUrl 必须注册成 profile 里的
+// provider route，而不是指望 env 透传。注册载体是 dsh-llm-pi-ai 的 overlay
+// patch 行（cordis patch 的标准 insert 形状），key 走独立 env 名。
+const CUSTOM_ROUTE_BY_TYPE = {
+  "openai-compatible": { route: "facet-openai-compatible", api: "openai-completions" },
+  "anthropic-compatible": { route: "facet-anthropic-compatible", api: "anthropic-messages" },
+};
+/** 自定义 route 读 key 的 env 名（与平台 DEEPSEEK_API_KEY 分开，避免串账）。 */
+export const CUSTOM_PROVIDER_KEY_ENV = "FACET_DSH_CUSTOM_API_KEY";
+const CUSTOM_PROVIDER_PATCH_FILE = "custom-provider.patch.yml";
+
+/** 平台域名（含 DEFAULT_ROUTER/DEFAULT_BASE 的 host）之外即「自定义端点」。 */
+export function isCustomProviderUrl(baseUrl) {
+  let host;
+  try {
+    host = new URL(baseUrl).hostname;
+  } catch {
+    return false;
+  }
+  return !(host === "finddatatech.cloud" || host.endsWith(".finddatatech.cloud"));
+}
+
+/**
+ * The endpoint a route actually answers on (design D3: doctor shows the
+ * resolved endpoint, not the configured one). openai-completions appends
+ * `/chat/completions`, so a pathless origin needs `/v1` (same normalization
+ * the server profile applies); anthropic-messages appends `/v1/messages`.
+ */
+export function customProviderEndpoint(baseUrl, providerType) {
+  if (providerType !== "openai-compatible") return stripSlash(baseUrl);
+  let url;
+  try {
+    url = new URL(baseUrl);
+  } catch {
+    return stripSlash(baseUrl);
+  }
+  if (url.pathname.replace(/\/+$/, "") === "") return `${url.origin}/v1`;
+  return stripSlash(baseUrl);
+}
+
+/** Path probe (pure, no network): the path the user wrote already names the wire. */
+export function probeProviderTypeByPath(baseUrl) {
+  let pathname;
+  try {
+    pathname = new URL(baseUrl).pathname;
+  } catch {
+    return null;
+  }
+  if (pathname.includes("/v1/messages") || pathname.endsWith("/messages")) return "anthropic-compatible";
+  if (pathname.includes("/v1/chat/completions") || pathname.endsWith("/chat/completions")) return "openai-compatible";
+  return null;
+}
+
+// One throwaway request per candidate endpoint: 404/405/501 means "no such
+// endpoint on this wire", anything else (200/400/401) means an endpoint that
+// exists. The body is never used — only the status class.
+async function endpointOnWire(baseUrl, providerType, apiKey, fetchImpl) {
+  const url = providerType === "anthropic-compatible" ? `${baseUrl}/v1/messages` : `${baseUrl}/v1/chat/completions`;
+  const headers = providerType === "anthropic-compatible"
+    ? { "x-api-key": apiKey, "anthropic-version": "2023-06-01", "content-type": "application/json" }
+    : { Authorization: `Bearer ${apiKey}`, "content-type": "application/json" };
+  const body = providerType === "anthropic-compatible"
+    ? { model: "probe", max_tokens: 1, messages: [{ role: "user", content: "probe" }] }
+    : { model: "probe", max_completion_tokens: 1, messages: [{ role: "user", content: "probe" }] };
+  try {
+    const r = await fetchImpl(url, { method: "POST", headers, body: JSON.stringify(body) });
+    return !(r.status === 404 || r.status === 405 || r.status === 501);
+  } catch {
+    return false; // unreachable = no evidence either way
+  }
+}
+
+/**
+ * Resolve the wire type of a custom endpoint. Explicit type wins; else the
+ * path; else one throwaway probe per wire; else default openai-compatible
+ * (the common case for private gateways) and flag `ambiguous` so doctor can
+ * tell the user to disambiguate instead of failing a turn silently.
+ */
+export async function probeProviderProtocol({ baseUrl, apiKey, explicit = null, fetchImpl = global.fetch } = {}) {
+  const byPath = probeProviderTypeByPath(baseUrl);
+  if (byPath) return { providerType: byPath, probed: "path", ambiguous: false };
+  const anthropic = await endpointOnWire(baseUrl, "anthropic-compatible", apiKey, fetchImpl);
+  if (anthropic) return { providerType: "anthropic-compatible", probed: "response", ambiguous: false };
+  const openai = await endpointOnWire(baseUrl, "openai-compatible", apiKey, fetchImpl);
+  if (openai) return { providerType: "openai-compatible", probed: "response", ambiguous: false };
+  return { providerType: "openai-compatible", probed: "default", ambiguous: true };
+}
+
+/**
+ * The cordis overlay row registering the custom route. Pure: key never lands
+ * in the file (the route reads CUSTOM_PROVIDER_KEY_ENV at request time).
+ */
+export function buildCustomProviderPatch({ providerType, baseUrl, model }) {
+  const spec = CUSTOM_ROUTE_BY_TYPE[providerType];
+  if (!spec) throw new Error(tmsgT("未知的 provider 类型：{0}", [providerType]));
+  if (!/^[A-Za-z0-9._:+-]+$/.test(String(model ?? ""))) {
+    throw new Error(tmsgT("model 名含 YAML 不安全字符：{0}", [model]));
+  }
+  const endpoint = customProviderEndpoint(stripSlash(baseUrl), providerType);
+  return [
+    "- insert:",
+    "    - id: llm-pi-ai-custom",
+    '      name: "@deepseek-ai/dsh-llm-pi-ai"',
+    "      config:",
+    "        providers:",
+    `          ${spec.route}:`,
+    `            apiKeyEnv: ${CUSTOM_PROVIDER_KEY_ENV}`,
+    `            displayName: facet 自定义端点（${providerType}）`,
+    `            api: ${spec.api}`,
+    `            baseURL: ${endpoint}`,
+    "            compat:",
+    "              supportsDeveloperRole: false",
+    "            models:",
+    `              - id: ${model}`,
+    `                name: ${model}`,
+    "                input: [text]",
+    "",
+  ].join("\n");
+}
+
+/** Write the overlay into the materialized profile dir; returns the path. */
+export async function writeCustomProviderPatch(profileDir, { providerType, baseUrl, model }) {
+  const file = path.join(profileDir, CUSTOM_PROVIDER_PATCH_FILE);
+  await writeFile(file, buildCustomProviderPatch({ providerType, baseUrl, model }), "utf8");
+  return file;
+}
+
 /**
  * Resolve the provider for a local session. Cascade is tier-level, never
  * field-mixing across credentials: flags > env > provider.json > platform.
@@ -2076,14 +2233,17 @@ async function platformProvider(home = HOME()) {
  * not a silent fall-through — otherwise a half-given --api-key would quietly
  * run on some other account's credential.
  *
+ * A custom (non-platform) endpoint also resolves its wire type, so callers
+ * can register a custom dsh route instead of binding `deepseek-official`.
+ *
  * Returns null when nothing is configured; callers must then print
  * providerMissingMessage() rather than reaching for a platform account.
  */
 export async function resolveProvider({ flags = {}, env = process.env, home = HOME() } = {}) {
   const tiers = [];
   for (const [name, origin, src] of [
-    ["explicit", "命令行参数", { baseUrl: nonEmpty(flags.baseUrl), apiKey: nonEmpty(flags.apiKey), model: nonEmpty(flags.model) }],
-    ["env", "环境变量", { baseUrl: envValue(PROVIDER_ENV.baseUrl, env), apiKey: envValue(PROVIDER_ENV.apiKey, env), model: envValue(PROVIDER_ENV.model, env) }],
+    ["explicit", "命令行参数", { baseUrl: nonEmpty(flags.baseUrl), apiKey: nonEmpty(flags.apiKey), model: nonEmpty(flags.model), providerType: normalizeProviderType(flags.provider) }],
+    ["env", "环境变量", { baseUrl: envValue(PROVIDER_ENV.baseUrl, env), apiKey: envValue(PROVIDER_ENV.apiKey, env), model: envValue(PROVIDER_ENV.model, env), providerType: envValue(PROVIDER_ENV.providerType, env) }],
   ]) {
     const hasCred = Boolean(src.apiKey);
     const hasBase = Boolean(src.baseUrl);
@@ -2094,7 +2254,7 @@ export async function resolveProvider({ flags = {}, env = process.env, home = HO
     if (hasCred && hasBase) tiers.push({ name, origin, ...src });
   }
   const file = await loadProviderFile(home);
-  if (file) tiers.push({ name: "provider-file", origin: file.path, baseUrl: file.baseUrl, apiKey: file.apiKey, model: file.model });
+  if (file) tiers.push({ name: "provider-file", origin: file.path, baseUrl: file.baseUrl, apiKey: file.apiKey, model: file.model, providerType: file.provider });
   const platform = await platformProvider(home);
   if (platform) tiers.push({ name: "platform", origin: platform.origin, ...platform });
 
@@ -2102,6 +2262,20 @@ export async function resolveProvider({ flags = {}, env = process.env, home = HO
   const [winner] = tiers;
   const model = winner.model ?? tiers.find((t) => t.model)?.model ?? DEFAULT_PROVIDER_MODEL;
   const modelSource = winner.model ? winner.name : tiers.find((t) => t.model)?.name ?? "default";
+  const custom = winner.name !== "platform" && isCustomProviderUrl(winner.baseUrl);
+  // Wire type: explicit (flag/env/file) first, else probe. The platform tier
+  // keeps its own route — a platform router is not a custom endpoint.
+  let providerType = null;
+  let probe = null;
+  let ambiguous = false;
+  if (custom) {
+    if (winner.providerType) providerType = winner.providerType;
+    else {
+      probe = await probeProviderProtocol({ baseUrl: winner.baseUrl, apiKey: winner.apiKey });
+      providerType = probe.providerType;
+      ambiguous = probe.ambiguous;
+    }
+  }
   return {
     baseUrl: winner.baseUrl,
     apiKey: winner.apiKey,
@@ -2110,6 +2284,12 @@ export async function resolveProvider({ flags = {}, env = process.env, home = HO
     origin: winner.origin,
     modelSource,
     platform: winner.name === "platform",
+    custom,
+    providerType,
+    probe: probe ? probe.probed : null,
+    ambiguous,
+    endpoint: custom ? customProviderEndpoint(winner.baseUrl, providerType) : null,
+    route: custom ? CUSTOM_ROUTE_BY_TYPE[providerType].route : null,
   };
 }
 
@@ -5055,8 +5235,25 @@ async function doctorRun(opts) {
   // 5. provider (BYOK / platform) for model calls
   let provider = null;
   try { provider = await resolveProvider({ flags: {} }); } catch { provider = null; }
-  if (provider) row(true, tmsgT("provider：{0}（{1}）· model {2}", [provider.source, provider.origin, provider.model || DEFAULT_PROVIDER_MODEL]));
-  else row(false, tmsg("未配置 provider（模型调用没有凭证）"), tmsg("facet provider --base-url <url> --api-key <key>（或 facet key provision 用平台词元键）"));
+  if (provider) {
+    if (provider.custom) {
+      // dsh 实际路由 = 注册的自定义 route；端点不一致（探测不出协议/端点不可达）
+      // 时报红并给消歧命令，而不是等一个空回合。
+      row(
+        !provider.ambiguous,
+        tmsgT("provider：自定义 {0}（{1}）· dsh route {2} · 端点 {3} · model {4}", [
+          provider.providerType, provider.origin, provider.route, provider.endpoint, provider.model || DEFAULT_PROVIDER_MODEL,
+        ]),
+        provider.ambiguous
+          ? tmsgT("端点协议探测不出——显式指定：FACET_PROVIDER_TYPE=anthropic-compatible|openai-compatible（或 facet provider --provider <type>），并确认端点可达")
+          : null,
+      );
+    } else {
+      row(true, tmsgT("provider：{0}（{1}）· model {2}", [provider.source, provider.origin, provider.model || DEFAULT_PROVIDER_MODEL]));
+    }
+  } else {
+    row(false, tmsg("未配置 provider（模型调用没有凭证）"), tmsg("facet provider --base-url <url> --api-key <key>（或 facet key provision 用平台词元键）"));
+  }
 
   // 6. two key domains
   const cred = await detectCredentials(target);
@@ -5454,7 +5651,7 @@ async function providerRun(opts) {
     console.log(tmsgT("已清除 {0}。", [file]));
     return;
   }
-  const writing = Boolean(opts.baseUrl || opts.apiKey || opts.model);
+  const writing = Boolean(opts.baseUrl || opts.apiKey || opts.model || opts.provider);
   if (!writing) {
     // Bare `facet provider` is the read face, same as `--show`.
     const stored = await loadProviderFile();
@@ -5463,6 +5660,7 @@ async function providerRun(opts) {
       console.log(`  baseUrl  ${stored.baseUrl}`);
       console.log(tmsgT("  apiKey   {0}（掩码回显，明文不打印）", [maskKey(stored.apiKey)]));
       console.log(tmsgT("  model    {0}", [stored.model ?? tmsgT("（未设，默认 {0}）", [DEFAULT_PROVIDER_MODEL])]));
+      console.log(tmsgT("  provider {0}", [stored.provider ?? tmsgT("（未设，按端点路径/响应探测）")]));
     }
     let resolved = null;
     try {
@@ -5477,6 +5675,9 @@ async function providerRun(opts) {
     }
     console.log(tmsgT("当前生效：{0}（{1}）{2}", [resolved.source, resolved.origin, resolved.platform ? tmsg(" —— 平台词元键，非 BYOK") : tmsg(" —— 本地直连，不触达平台")]));
     console.log(`  ${resolved.baseUrl} · ${maskKey(resolved.apiKey)} · ${resolved.model}`);
+    if (resolved.custom) {
+      console.log(tmsgT("  dsh route {0}（provider={1}，端点 {2}）", [resolved.route, resolved.providerType, resolved.endpoint]));
+    }
     return;
   }
 
@@ -5484,6 +5685,7 @@ async function providerRun(opts) {
   const baseUrl = opts.baseUrl ?? stored?.baseUrl ?? null;
   const apiKey = opts.apiKey ?? stored?.apiKey ?? null;
   const model = opts.model ?? stored?.model ?? null;
+  const providerType = normalizeProviderType(opts.provider ?? stored?.provider);
   if (!baseUrl || !apiKey) {
     throw new Error(tmsg("provider 需要 --base-url 与 --api-key——首次配置两者同给（之后可只改一项）"));
   }
@@ -5494,6 +5696,7 @@ async function providerRun(opts) {
     baseUrl: validateProviderBaseUrl(baseUrl),
     apiKey: String(apiKey).trim(),
     model: model ? String(model).trim() : null,
+    provider: providerType,
     updatedAt: new Date().toISOString(),
   };
   const wrote = await saveProviderFile(doc);
@@ -5501,6 +5704,7 @@ async function providerRun(opts) {
   console.log(`  baseUrl  ${doc.baseUrl}`);
   console.log(`  apiKey   ${maskKey(doc.apiKey)}`);
   console.log(tmsgT("  model    {0}", [doc.model ?? tmsgT("（未设，默认 {0}）", [DEFAULT_PROVIDER_MODEL])]));
+  console.log(tmsgT("  provider {0}", [doc.provider ?? tmsgT("（未设，按端点路径/响应探测）")]));
   console.log(tmsg("之后本地会话用你自己的 baseUrl/key 直连——完全离线，不触达平台。"));
 }
 
@@ -5984,7 +6188,21 @@ function chatDshRuntime() {
 // One local session (createSession + dsh adapter). Shared by `chat` and the
 // local branch of `run`, so the two cannot disagree about transport or state.
 async function openLocalSession({ prelude, resolved, dshHome, work, extraEnv = {}, sessionId = null }) {
-  const { profile } = materializeDshProfile({ home: dshHome, name: CHAT_DSH_PROFILE, modulesDir: prelude.modulesDir });
+  const materialized = materializeDshProfile({ home: dshHome, name: CHAT_DSH_PROFILE, modulesDir: prelude.modulesDir });
+  // Custom endpoint (facet-dsh-custom-provider): register it as its own dsh
+  // route via an llm-pi-ai overlay — the minimal profile ignores
+  // $DEEPSEEK_BASE_URL outside the product CLI, so env passthrough cannot
+  // carry the endpoint. The route name replaces CHAT_DSH_ROUTE; the key
+  // rides its own env var so it can never be confused with the platform one.
+  let patchPaths = [];
+  const route = resolved.custom ? resolved.route : CHAT_DSH_ROUTE;
+  if (resolved.custom) {
+    patchPaths = [await writeCustomProviderPatch(materialized.profileDir, {
+      providerType: resolved.providerType,
+      baseUrl: resolved.baseUrl,
+      model: resolved.model,
+    })];
+  }
   const { HarnessClient } = await import("@deepseek-ai/dsh-sdk-client");
   const { dshClientRuntime } = await import("../../lib/dsh-client-launch.js");
   const quiet = { warn() {}, error() {}, info() {}, log() {} };
@@ -6010,13 +6228,19 @@ async function openLocalSession({ prelude, resolved, dshHome, work, extraEnv = {
     spawnSpec: {
       profile,
       cwd: work,
-      provider: CHAT_DSH_ROUTE,
+      provider: route,
+      ...(patchPaths.length ? { patchPaths } : {}),
       model: resolved.model,
       // DSH_HOME is the user-root state; the rest of the env is the user's own
       // shell (the kernel merges DEEPSEEK_BASE_URL/DEEPSEEK_API_KEY in).
       // extraEnv rides LAST so a pack persona wins over an inherited
       // DSH_SYSTEM_PROMPT.
-      env: { ...process.env, DSH_HOME: dshHome, ...extraEnv },
+      env: {
+        ...process.env,
+        DSH_HOME: dshHome,
+        ...(resolved.custom ? { [CUSTOM_PROVIDER_KEY_ENV]: resolved.apiKey } : {}),
+        ...extraEnv,
+      },
     },
     provider: { api: "deepseek", baseUrl: resolved.baseUrl, apiKey: resolved.apiKey, model: resolved.model },
     // A fresh id per invocation: dsh's JSONL persistence refuses a second
@@ -6323,7 +6547,7 @@ async function chatRun(opts) {
     } else {
       acpCredential = explicit ? null : claudeAcpCredential();
       if (!acpCredential) {
-        resolved = await resolveProvider({ flags: { baseUrl: opts.baseUrl, apiKey: opts.apiKey, model: opts.model } });
+        resolved = await resolveProvider({ flags: { baseUrl: opts.baseUrl, apiKey: opts.apiKey, model: opts.model, provider: opts.provider } });
         if (!resolved) throw new Error(providerMissingMessage());
         acpCredential = {
           baseUrl: resolved.baseUrl,
@@ -6337,7 +6561,7 @@ async function chatRun(opts) {
       }
     }
   } else {
-    resolved = await resolveProvider({ flags: { baseUrl: opts.baseUrl, apiKey: opts.apiKey, model: opts.model } });
+    resolved = await resolveProvider({ flags: { baseUrl: opts.baseUrl, apiKey: opts.apiKey, model: opts.model, provider: opts.provider } });
     if (!resolved) throw new Error(providerMissingMessage());
   }
 
@@ -6375,7 +6599,12 @@ async function chatRun(opts) {
   } else {
     say.log(`  provider ${resolved.source}（${resolved.origin}）${resolved.platform ? " —— 平台词元键，非 BYOK" : " —— BYOK，本地直连，不触达平台"}`);
     say.log(`  ${resolved.baseUrl} · model ${resolved.model} · key ${maskKey(resolved.apiKey)}`);
-    if (resolved.platform) say.log("  注：dsh 内建路由要求 /v1/messages 兼容端点；平台网关不提供时本回合会失败——改用 facet provider 配 BYOK 最稳。");
+    if (resolved.custom) {
+      say.log(`  dsh route ${resolved.route}（provider=${resolved.providerType}${resolved.probe ? `，协议按${resolved.probe === "path" ? "路径" : "响应"}探测` : "，显式指定"}）· 端点 ${resolved.endpoint}`);
+      if (resolved.ambiguous) say.log("  端点未探测到协议，已默认 openai-compatible——若回合失败，显式 FACET_PROVIDER_TYPE=anthropic-compatible 重跑。");
+    } else if (resolved.platform) {
+      say.log("  注：dsh 内建路由要求 /v1/messages 兼容端点；平台网关不提供时本回合会失败——改用 facet provider 配 BYOK 最稳。");
+    }
     say.log(`  会话状态 ${stateRoot}（dsh 家目录 + 工作区；与 provider.json 同级，全在本机）`);
   }
   if (capability) printPackBanner(capability, { command: "chat", log: say.log, mcpConnected: acp && ACP_ACCEPTS_HTTP_MCP.has(acpHarness) });
@@ -6543,6 +6772,10 @@ async function runRun(opts) {
   printPackBanner(capability, { command: "run", identity: false });
   console.log(tmsgT("  provider {0}（{1}）{2}", [resolved.source, resolved.origin, resolved.platform ? tmsg(" —— 平台词元键，非 BYOK") : tmsg(" —— BYOK，本地直连，不触达平台")]));
   console.log(`  ${resolved.baseUrl} · model ${resolved.model} · key ${maskKey(resolved.apiKey)}`);
+  if (resolved.custom) {
+    console.log(tmsgT("  dsh route {0}（provider={1}）· 端点 {2}", [resolved.route, resolved.providerType, resolved.endpoint]));
+    if (resolved.ambiguous) console.log(tmsg("  端点协议未探测到，已默认 openai-compatible——回合失败时显式 FACET_PROVIDER_TYPE=anthropic-compatible 重跑。"));
+  }
   console.log(tmsgT("  会话状态 {0}（本地 createSession + 内建 dsh；与 chat 同一套状态）", [stateRoot]));
 
   const { session } = await openLocalSession({
