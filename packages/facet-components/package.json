@@ -14,50 +14,7 @@
     "directory": "packages/facet-components"
   },
   "publishConfig": {
-    "main": "./dist/index.js",
-    "types": "./dist/index.d.ts",
-    "exports": {
-      ".": {
-        "types": "./dist/index.d.ts",
-        "import": "./dist/index.js"
-      },
-      "./data-table": {
-        "types": "./dist/data-table/index.d.ts",
-        "import": "./dist/data-table/index.js"
-      },
-      "./master-detail": {
-        "types": "./dist/master-detail/index.d.ts",
-        "import": "./dist/master-detail/index.js"
-      },
-      "./form-dialog": {
-        "types": "./dist/form-dialog/index.d.ts",
-        "import": "./dist/form-dialog/index.js"
-      },
-      "./filter-bar": {
-        "types": "./dist/filter-bar/index.d.ts",
-        "import": "./dist/filter-bar/index.js"
-      },
-      "./dashboard-grid": {
-        "types": "./dist/dashboard-grid/index.d.ts",
-        "import": "./dist/dashboard-grid/index.js"
-      },
-      "./ui-states": {
-        "types": "./dist/ui-states/index.d.ts",
-        "import": "./dist/ui-states/index.js"
-      },
-      "./data-hooks": {
-        "types": "./dist/data-hooks/index.d.ts",
-        "import": "./dist/data-hooks/index.js"
-      },
-      "./adapters/tanstack-query": {
-        "types": "./dist/adapters/tanstack-query.d.ts",
-        "import": "./dist/adapters/tanstack-query.js"
-      },
-      "./styles.css": "./dist/styles.css",
-      "./schemas/*": "./schemas/*",
-      "./docs/*": "./docs/*",
-      "./package.json": "./package.json"
-    }
+    "access": "public"
   },
   "main": "./dist/index.js",
   "exports": {
@@ -68,7 +25,6 @@
     "./package.json": "./package.json"
   },
   "files": [
-    "dist",
     "src",
     "schemas",
     "docs",
@@ -113,8 +69,7 @@
     "verify-schema-version": "node scripts/verify-schema-version.mjs",
     "bundle-budget": "node scripts/bundle-budget.mjs",
     "pack-check": "npm pack --dry-run",
-    "ci": "npm run typecheck && npm test && npm run build && npm run verify-zero-deps && npm run verify-schema-version && npm run bundle-budget && npm run pack-check",
-    "prepack": "npm run build"
+    "ci": "npm run typecheck && npm test && npm run build && npm run verify-zero-deps && npm run verify-schema-version && npm run bundle-budget && npm run pack-check"
   },
   "keywords": [
     "react",
@@ -127,6 +82,5 @@
     "design-system",
     "css-variables",
     "zero-dependencies"
-  ],
-  "types": "./dist/index.d.ts"
+  ]
 }
