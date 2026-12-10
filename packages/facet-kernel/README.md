@@ -1,8 +1,10 @@
 # @finddatatechnology/facet-kernel
 
-The open-core execution substrate kernel: four host-agnostic routing interfaces.
-壹座 (single-node rich form), 萬星 (multi-machine service form) and any third-party
-AI harness are hosts that **consume** this package; the kernel never depends on a host.
+The open-core execution substrate kernel: five host-agnostic route seams
+(`harness` / `capability` / `memory` / `economic` / `work`) plus the session
+runtime built on them. 壹座 (single-node rich form), 萬星 (multi-machine service
+form) and any third-party AI harness are hosts that **consume** this package; the
+kernel never depends on a host.
 
 ## Routes
 
@@ -12,6 +14,7 @@ AI harness are hosts that **consume** this package; the kernel never depends on 
 | `capability` | pack format + manifest validation (`resolvePackId`, `validatePackManifest`) | where a pack installs |
 | `memory` | user-root client seam (`createMemoryRoute`) or direct HTTP to a memory server (`createHttpMemoryRoute`) | the client, or `{baseUrl, token}` |
 | `economic` | provider interface (`createEconomicRoute`) — host injects its own provider; kernel's internal credential chain is reference-only | the provider |
+| `work` | task envelope + closed state set + cadence engine + dispatch + workbench leases + evidence settlement + the local ledger seam (`createWorkEngine`, `parseCadence`, `dispatch`, `evaluateEvidence`) | **executors** (`tool` or `harness`) and the `tick(now)` call — the kernel owns the clock contract, never a second timer |
 | `session` | turn loop + adapter lifecycle + provider resolution (`createSession`) + the built-in dsh profile/adapter | adapters (or `dshClientFactory`), a spawn transport |
 
 ## Install and use
@@ -55,10 +58,62 @@ format, adapter contract. Paid services (hosted execution, multi-machine serving
 corpus/curated data, the managed model×subscription router, market matching) sit
 **above** it and are not part of it.
 
+## Work route: tasks, cadence, one clock
+
+Scheduling is the kernel's, not the host's. The engine is a pure state machine:
+`tick(now)` takes the instant from its caller, import starts no timer, and a
+**tick lease** makes a second clock in the same space a structured `busy` refusal
+instead of a double fire.
+
+```js
+import { createWorkEngine, createToolExecutor } from "@finddatatechnology/facet-kernel/work";
+
+const engine = createWorkEngine({
+  space: "cell-a",                     // one scheduling space = one clock
+  executors: [createToolExecutor({ name: "local-tool", endpoint: "http://127.0.0.1:7331/rpc" })],
+});
+
+engine.declare({
+  id: "nightly-report",
+  input: { tool: "report.build", arguments: { day: "today" } },
+  requires: { kind: "tool", capabilities: [] },
+  acceptance: [{ id: "exit", kind: "exit-code", expect: 0 },
+               { id: "body", kind: "output-contains", value: "OK" }],
+  budget: {},
+  deadline: { withinMs: 600000 },
+  cadence: { cron: "0 3 * * *", tz: "Asia/Shanghai" },
+});
+
+await engine.tick(Date.now());         // the caller owns the clock
+```
+
+No AI harness is required for a `tool` task. With nothing that satisfies
+`requires`, the task settles `not_executed` + `no_executor` and the queue keeps
+moving — nothing is silently skipped and nothing pretends to have run.
+
+The local driver is the only place an OS timer exists:
+
+```bash
+facet-kernel declare --card ./card.json --root ~/.facet
+facet-kernel tick --once --root ~/.facet
+facet-kernel up --interval-ms 30000 --root ~/.facet      # SIGTERM stops it cleanly
+FACET_WORK_TOOL_ENDPOINT=http://127.0.0.1:7331/rpc facet-kernel tick --once
+```
+
+Boundaries this route refuses to blur:
+
+- **one tick source per space** — the second one gets `{busy: true, holder}`;
+- **states are the eight from `agent-run-ledger`** — host words (`queued`,
+  `running`, `done`, `failed`, `interrupted`) are a read-side mapping only;
+- **unknown ≠ pass** — a predicate that cannot be judged stays `unknown`;
+- **cadence is three portable forms** — 5-field cron with an explicit IANA `tz`,
+  an absolute instant, or `every` 1–200 × minute/hour/day/week with an anchor;
+  6-field/seconds/macros/epoch numbers are refused with the legal shapes.
+
 ## Self-check
 
 ```bash
-node scripts/self-check.mjs   # asserts the five routes resolve; not a test runner
+node scripts/self-check.mjs   # asserts the five route seams resolve + no timer on import; not a test runner
 ```
 
 ## Session runtime and the built-in dsh harness

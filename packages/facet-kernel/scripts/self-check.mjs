@@ -1,7 +1,9 @@
 #!/usr/bin/env node
-// Self-check for @finddatatechnology/facet-kernel (task 1.1 verdict).
-// Asserts the five routes resolve (session added by facet-kernel-session-runtime),
-// the contract helpers behave, and import has no side effects / no network. Plain node, not a test runner.
+// Self-check for @finddatatechnology/facet-kernel (facet-work-route 1.1 verdict).
+// Asserts the FIVE route seams resolve (harness / capability / memory / economic /
+// work) plus the session runtime built on them, that the contract helpers behave,
+// and that import has no side effects: no timer, no network, no user-root write.
+// Plain node, not a test runner.
 
 import {
   kernelSummary,
@@ -9,8 +11,10 @@ import {
   createKernel,
   createHttpMemoryRoute,
   SUBSTRATE_ROUTES,
+  KERNEL_ROUTE_SEAMS,
   harness,
   capability,
+  work,
   createDshAdapterFactory,
   materializeDshProfile,
   DSH_PROFILE_SOURCE,
@@ -26,9 +30,43 @@ const check = (label, cond) => {
   ok = ok && cond;
 };
 
-check("five routes present (session added by facet-kernel-session-runtime)", Object.keys(kernelCapabilities()).length === 5);
+check("five route seams declared (harness/capability/memory/economic/work)", KERNEL_ROUTE_SEAMS.length === 5);
+// Every seam resolves; economic is the one that degrades OPEN on purpose (the
+// host must inject a provider), and its degradation carries a reason.
+check(
+  "every seam resolves (economic degrades open with a reason)",
+  (() => {
+    const caps = kernelCapabilities();
+    return KERNEL_ROUTE_SEAMS.every((route) =>
+      route === "economic"
+        ? caps[route].ok === false && caps[route].degraded === true && typeof caps[route].reason === "string"
+        : caps[route]?.ok === true,
+    );
+  })(),
+);
+check("six routes present (five seams + the session runtime)", Object.keys(kernelCapabilities()).length === 6);
 // kernelSummary.ok is false for economic (no provider), so check missing routes
-check("kernelSummary has 4 ok routes (harness/capability/memory/session)", kernelSummary().missing.length === 1 && kernelSummary().missing[0] === "economic");
+check("kernelSummary has 5 ok routes (economic degraded by design)", kernelSummary().missing.length === 1 && kernelSummary().missing[0] === "economic");
+check("SUBSTRATE_ROUTES documents the work seam", typeof SUBSTRATE_ROUTES.work === "string" && SUBSTRATE_ROUTES.work.includes("tick(now)"));
+
+// The work route is a state machine with an injected clock — no timer here.
+check("work: eight-state closed set", Array.isArray(work.WORK_STATES) && work.WORK_STATES.length === 8);
+check("work: parseCadence refuses a 6-field cron", (() => {
+  try {
+    work.parseCadence({ cron: "0 0 * * * *", tz: "UTC" });
+    return false;
+  } catch (err) {
+    return err.code === "CADENCE_INVALID" && Array.isArray(err.legal?.forms);
+  }
+})());
+check("work: engine over the memory backend reports its own route", (() => {
+  const engine = work.createWorkEngine({ backend: "memory", space: "selfcheck" });
+  return engine.summary().routes.work === true && engine.summary().backend === "memory";
+})());
+check("work: dispatch drops unverified listings instead of running them", work.dispatch({ kind: "tool", capabilities: [] }, [{ id: "x", kind: "tool", verified: "unknown" }]).ok === false);
+check("work: evidence keeps unknown out of pass", work.evaluateEvidence([{ kind: "llm-judged" }], { facts: {} }).outcome === "unknown");
+const timerHandles = process.getActiveResourcesInfo().filter((r) => r === "Timeout").length;
+check("import started no timer", timerHandles === 0);
 check("capability: CJK-only name falls back to draft-pack", capability.validatePackManifest({ name: "识律 电商", skills: ["a", "b"] }).id === "draft-pack");
 check("capability: skills normalized", capability.validatePackManifest({ name: "x", skills: ["a", { name: "b" }] }).skills.length === 2);
 

@@ -1,9 +1,10 @@
 // ── @finddatatechnology/facet-kernel ───────────────────────────────────────
 //
-// The open-core execution substrate kernel: five host-agnostic routing
-// interfaces. Hosts (壹座 / 萬星 / any third-party harness) consume this package
-// and supply their own adapters; the kernel never depends on a host. Import has
-// no side effects and needs no network. Built-in harnesses are dsh (kernel owns
+// The open-core execution substrate kernel: five host-agnostic ROUTE SEAMS
+// (harness / capability / memory / economic / work) plus the session runtime
+// built on them. Hosts (壹座 / 萬星 / any third-party harness) consume this
+// package and supply their own adapters and executors; the kernel never depends
+// on a host. Import has no side effects, starts no timer and needs no network. Built-in harnesses are dsh (kernel owns
 // profile+adapter, host injects transport) and acp (host injects the adapter):
 // its minimal profile ships here, its spawn transport stays with the host.
 
@@ -12,6 +13,8 @@ import * as capabilityRoutes from "./capability.js";
 import { createMemoryRoute, createHttpMemoryRoute } from "./memory.js";
 import { createEconomicRoute } from "./economic.js";
 import { createSession, createSessionFromAdapters } from "./session.js";
+import * as workRoutes from "./work.js";
+import { createWorkEngine, createWorkStore } from "./work.js";
 import { createDshAdapterFactory, materializeDshProfile } from "./dsh.js";
 export * as harness from "./harness.js";
 export * as capability from "./capability.js";
@@ -19,6 +22,8 @@ export * as dsh from "./dsh.js";
 export { createMemoryRoute, createHttpMemoryRoute } from "./memory.js";
 export { createEconomicRoute } from "./economic.js";
 export { createSession, createSessionFromAdapters, resolveProviderEnv, providerEnv } from "./session.js";
+export * as work from "./work.js";
+export { createWorkEngine, createWorkStore } from "./work.js";
 export {
   createDshAdapterFactory,
   materializeDshProfile,
@@ -34,8 +39,17 @@ export const SUBSTRATE_ROUTES = Object.freeze({
   capability: "pack format + manifest validation",
   memory: "user-root client seam (host supplies client)",
   economic: "provider interface (host supplies provider)",
+  work: "task + cadence engine (host supplies executors and the clock; tick(now) is injected)",
   session: "turn loop + adapter lifecycle + provider resolution (host supplies adapters)",
 });
+
+/**
+ * The five route SEAMS a host consumes and the attribution ledger must account
+ * for (substrate-kernel: harness / 能力 / 记忆 / 经济 / 工作). `session` above is
+ * the turn-loop runtime composed from them, not a seam of its own, so it is not
+ * in this list — the ledger check compares against exactly these five.
+ */
+export const KERNEL_ROUTE_SEAMS = Object.freeze(["harness", "capability", "memory", "economic", "work"]);
 
 /** Minimal callable shape each kernel route must provide. */
 const ROUTE_MINIMA = {
@@ -43,6 +57,7 @@ const ROUTE_MINIMA = {
   capability: { fns: ["validatePackManifest", "resolvePackId"], other: [] },
   memory: { fns: ["createMemoryRoute", "createHttpMemoryRoute"], other: [] },
   economic: { fns: ["createEconomicRoute"], other: [] },
+  work: { fns: ["createWorkEngine", "createWorkStore"], other: ["WORK_STATES", "WORK_STORE_BACKENDS"] },
   session: { fns: ["createSession", "createSessionFromAdapters", "createDshAdapterFactory", "materializeDshProfile"], other: [] },
 };
 
@@ -60,6 +75,12 @@ const ROUTE_PROBES = {
   },
   memory: () => [createMemoryRoute(null), createHttpMemoryRoute({})],
   economic: () => createEconomicRoute({}),
+  work: () => {
+    // A memory-backed engine over an empty space: proves the route builds and
+    // reports itself without touching the user root, the clock or the network.
+    const engine = createWorkEngine({ backend: "memory", space: "probe" });
+    return { summary: engine.summary(), states: workRoutes.WORK_STATES.length };
+  },
   session: () => {
     // Session needs a harness registry with at least a fake adapter AND a
     // provider — the run layer refuses to construct without one (no silent
@@ -89,12 +110,14 @@ export function kernelCapabilities() {
     capability: { ok: _ok(capabilityRoutes.validatePackManifest) && _ok(capabilityRoutes.resolvePackId) },
     memory: { ok: _ok(createMemoryRoute) && _ok(createHttpMemoryRoute) },
     economic: { ok: _ok(createEconomicRoute) },
+    work: { ok: _ok(createWorkEngine) && _ok(createWorkStore) && Array.isArray(workRoutes.WORK_STATES) },
     session: { ok: _ok(createSession) && _ok(createSessionFromAdapters), harnesses: ["dsh"] },
   };
   for (const [route, required] of Object.entries(ROUTE_MINIMA)) {
     const mod = route === "harness" ? harnessRoutes : route === "capability" ? capabilityRoutes
       : route === "memory" ? { createMemoryRoute, createHttpMemoryRoute }
       : route === "economic" ? { createEconomicRoute }
+      : route === "work" ? { createWorkEngine, createWorkStore, ...workRoutes }
       : { createSession, createSessionFromAdapters, createDshAdapterFactory, materializeDshProfile };
     const missing = [];
     for (const name of required.fns) {
@@ -128,6 +151,11 @@ export function kernelCapabilities() {
   }
   if (caps.economic.ok && !probed.economic?.available) {
     caps.economic = { ok: false, degraded: true, reason: "no provider supplied (host must inject one)" };
+  }
+  // The work route reports itself through its own read面: routes.work must be
+  // true and the eight-state closed set must be intact.
+  if (caps.work.ok && probed.work && (probed.work.summary?.routes?.work !== true || probed.work.states !== 8)) {
+    caps.work = { ok: false, degraded: true, reason: "work engine summary is not self-consistent" };
   }
   // Session probe returns a session object with turn/stop/info — verify shape
   if (caps.session.ok && probed.session) {
@@ -189,6 +217,9 @@ export function createKernel({
     capability: capabilityRoutes,
     memory: createMemoryRoute(memoryClient),
     economic: createEconomicRoute({ provider: economicProvider, sources: credentialSources }),
+    // The host supplies executors and drives tick(now); the kernel owns the
+    // clock contract, not a second timer.
+    work: (workOptions = {}) => createWorkEngine({ space: "default", ...workOptions }),
     session: {
       createSession: (options) => createSession({ harness: harnessRegistry, ...options }),
       createSessionFromAdapters: (options) => createSessionFromAdapters({ adapters: registered, ...options }),
