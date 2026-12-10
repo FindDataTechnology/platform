@@ -1,12 +1,13 @@
-// pack-native-dashboard 5.2 — the wave tables must live in the SAME file as
-// the fleet tables.
+// An explicit configureWaveLedgerDb path is the wave ledger's ONLY source.
 //
-// Red-before (live, 2026-12-06): facet runs with FACET_DATA_ROOT=/data/facet and
-// no PLATFORM_DATA_DIR, so storeDir("data") in the wave ledger resolved to
-// /app/data/fleets.db — a file that does not exist. Facet's fleets live in
-// /data/facet/fleets.db, so every wave read was silently empty even with a live
-// open wave. This test pins the decoy: a wave created through the host's own db
-// file must be visible, and the storeDir default must stay untouched.
+// History: pack-native-dashboard 5.2 (2026-12-06) pinned "wave tables live in
+// the SAME file as the fleet tables" — the right fix then (the storeDir
+// fallback pointed at a nonexistent file). 2026-12-11 inverted the philosophy:
+// waves/tasks live in the shared TIDE db, fleet organization stays in fleets.db.
+// What remains from 5.2 and still binds: whichever path is configured WINS, the
+// storeDir fallback must never open, and an unconfigured ledger throws. Both
+// tests below are philosophy-neutral; the convergence itself is pinned in
+// test-facet-ledger-convergence.mjs.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import fs from "node:fs";

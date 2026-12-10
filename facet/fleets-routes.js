@@ -20,6 +20,7 @@
 import path from "node:path";
 import { Router } from "express";
 import { createFleetDatabase, staleSourceOf, mergeStructure, parentChainHasCycle, FLEET_STATES } from "./fleets-db.js";
+import { tideDbPath } from "./tide-overview-routes.js";
 import { parseFleetTemplate } from "../server/fleet-template.js";
 import { EDGE_KINDS } from "../server/fleet-orchestration.js";
 import { validateSelections } from "./run-bridge-client.js";
@@ -334,9 +335,9 @@ function parseJsonArray(raw) {
 // run domain's console for the SAME (owner, pack) fleet. Honest failure: if the
 // run domain is unreachable/unconfigured or has no such fleet, the run blocks
 // carry an explicit absentReason — never a 0, never "running". Read-only.
-// wave rides the LOCAL fleet db (configureWaveLedgerDb points the ledger at
-// FACET_DATA_ROOT/fleets.db), so it is not a run-domain block — overlaying
-// it with the run domain's absence state hid real local waves.
+// wave rides the shared TIDE ledger (the same account as board dispatch and
+// `tide status`), so it is not a run-domain block — overlaying it with the run
+// domain's absence state hid real waves.
 const RUN_OWNED_BLOCKS = new Set(["decisions", "kpi", "spend", "stream"]);
 // team is MERGED, not replaced (merge-member-status-into-linked-console):
 // organization fields stay local, runtime fields come from the run domain.
@@ -564,10 +565,12 @@ function fleetDetail({ db, fleet, registry = null }) {
 export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null, adminGroups = [], registry = null, runClient = null }) {
   const dbFile = path.join(dataRoot, "fleets.db");
   const db = fleetDb ?? createFleetDatabase({ file: dbFile });
-  // The wave ledger keeps its tables in this same file. Facet sets
-  // FACET_DATA_ROOT but not PLATFORM_DATA_DIR, so without this the ledger
-  // would open <cwd>/data/fleets.db and every wave read would be empty.
-  configureWaveLedgerDb(dbFile);
+  // The wave/task ledger is the TIDE db — the same account tide CLI, board
+  // dispatch and the CLI all use. It is NOT this fleets.db: pointing it here
+  // made fleet-console wave reads see an empty table (split-brain, 2026-12-11;
+  // this fourth configure site silently overrode the boot-time setting in
+  // hosted mode because the ledger is process-global and last-write-wins).
+  configureWaveLedgerDb(tideDbPath());
   const router = Router();
 
   const isAdmin = (user) => adminGroups.some((g) => (user?.groups ?? []).includes(g));

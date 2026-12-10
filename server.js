@@ -325,9 +325,15 @@ app.use((req, res, next) => {
 app.use(compression());
 
 // Forward-auth/Logto HTTP gate + ctx.requireAdmin (WS upgrade gate below).
-// Wave ledger must be pointed at the fleets db before any wave read; without
-// this, the guard throws (platform has no PLATFORM_DATA_DIR escape hatch).
-configureWaveLedgerDb(path.join(storeDir("data"), "fleets.db"));
+// The wave/task ledger: ONE account shared with tide CLI and facet board
+// (TIDE_DB). Historically each host kept a private fleets.db — three writers,
+// three files (split-brain, 2026-12-11): a wave started on one host was
+// invisible to the others, and this host's copy still carried 13 stale
+// open waves from 12-06. A deployed host MUST set TIDE_DB explicitly (the
+// platform pod's $HOME is ephemeral); the fallback below serves dev only.
+configureWaveLedgerDb(
+  process.env.TIDE_DB || path.join(storeDir("data"), "fleets.db"),
+);
 // Mini-program identity (openspec: miniprogram-auth) — the same bind-code
 // path the gateway serves, shared modules imported verbatim. Inert until
 // MP_APPID/MP_SECRET/MP_TOKEN_SECRET are set: login endpoints report
