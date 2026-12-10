@@ -39,7 +39,7 @@ import { fileURLToPath } from "node:url";
 import { runCwdOf } from "../server/tide-task-card.js";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const TIDE_COMMANDS = ["status", "list", "show", "events", "dispatch", "ask"];
+const TIDE_COMMANDS = ["status", "list", "show", "events", "dispatch", "ask", "pair-repair", "env-round"];
 
 /** Value of `--name`, or `fallback` when absent. Pure over argv. */
 export function flagValue(argv, name, fallback = null) {
@@ -66,6 +66,10 @@ export function usageText() {
     "                                 派发一个 backlog（同一个 db）",
     "  ask <taskId> \"text\"            对跑过/跑完的 worker 续问（facet chat --resume）",
     "                                  落在任务派发时记录的 runCwd（无需 --cwd）；旧任务无该字段时用 --cwd",
+    "  pair-repair <changeId>         补对 half-landed 跨仓 change：只派 missing 仓，landed 零重跑",
+    "           [--wave <id>] [--dry-run] [--json] [--status]",
+    "  env-round <taskId>             只补环境门尾巴（gate=env_gated_pending 的任务）",
+    "           [--wave <id>] [--tails] [--dry-run] [--json]",
     "  help                           本用法",
     "",
     "读命令都支持 --json（结构化输出，供 AI/CI 消费）。",
@@ -169,6 +173,50 @@ export function waveSummary(ledger, waveId) {
   };
 }
 
+/** Compute cross-repo pairing info for a wave from its tasks. */
+export async function computeWavePairing(ledger, waveId) {
+  const { evaluateCrossRepoPairing } = await import("../server/tide-gate.js");
+  const tasks = (() => { try { return ledger.listTaskLedger(waveId); } catch { return []; } })();
+  const groups = new Map();
+  for (const task of tasks) {
+    const pairId = task.card?.source?.tide?.pairId;
+    const changeId = task.changeId;
+    if (pairId && changeId) {
+      const key = `${pairId}|${changeId}`;
+      if (!groups.has(key)) {
+        const repos = task.card?.source?.tide?.repos ?? [];
+        groups.set(key, { pairId, changeId, repos, children: [] });
+      }
+      // Ledger stores task.repo as the repo PATH; pairing keys by id.
+      const byPath = new Map(groups.get(key).repos.map((r) => [r.path, r.id]));
+      groups.get(key).children.push({
+        taskId: task.taskId,
+        repoId: byPath.get(task.repo) ?? task.repo,
+        status: task.status,
+      });
+    }
+  }
+  const pairing = [];
+  for (const [, g] of groups) {
+    const landed = g.children.filter(c => c.status === "done").map(c => c.repoId);
+    const repoIds = g.repos.map(r => r.id);
+    const missing = repoIds.filter(id => !landed.includes(id));
+    const pairingResult = evaluateCrossRepoPairing({ repos: g.repos.map(r => ({ id: r.id })), landed: landed.reduce((acc, id) => ({ ...acc, [id]: true }), {}) });
+    pairing.push({
+      pairId: g.pairId,
+      changeId: g.changeId,
+      repos: g.repos.map(r => r.id),
+      landed,
+      missing,
+      verdict: pairingResult.verdict,
+      reason: pairingResult.reason,
+      ok: pairingResult.ok,
+      children: g.children,
+    });
+  }
+  return pairing;
+}
+
 async function main(argv) {
   const cmd = argv[0] ?? null;
   const ledger = await import("../lib/wave-ledger.js");
@@ -202,7 +250,12 @@ async function main(argv) {
       } catch {
         // no store / old db: an empty list, never a fabricated tail
       }
-      console.log(JSON.stringify({ db: dbPathOf(argv), waves: ids.map((id) => waveSummary(ledger, id)), envGatedTails }, null, 2));
+      // Cross-repo pairing info (tide-cross-repo-partial-repair): compute per wave
+      const wavesWithPairing = await Promise.all(ids.map(async (id) => ({
+        ...waveSummary(ledger, id),
+        pairing: await computeWavePairing(ledger, id),
+      })));
+      console.log(JSON.stringify({ db: dbPathOf(argv), waves: wavesWithPairing, envGatedTails }, null, 2));
       return 0;
     }
     if (ids.length === 0) {
@@ -319,6 +372,35 @@ async function main(argv) {
     const harness = flagValue(argv, "harness", process.env.FACET_HARNESS || "acp");
     const launch = facetChatArgs({ prompt: text, work, harness, model: flagValue(argv, "model"), resume: sid });
     execFileSync(launch.command, launch.args, { cwd: work, stdio: "inherit" });
+    return 0;
+  }
+
+  if (cmd === "pair-repair") {
+    // Delegate to the pair-repair script (same pattern as dispatch)
+    // Supports: tide pair-repair <changeId> [options] OR tide pair-repair --status <changeId> [options]
+    const isStatus = hasFlag(argv, "status");
+    const nonFlagArgs = argv.slice(1).filter(a => !a.startsWith("--"));
+    const changeId = isStatus ? nonFlagArgs[0] : argv[1];
+    if (!changeId || changeId.startsWith("--")) {
+      console.error("tide pair-repair 需要 <changeId> [--wave <id>] [--dry-run] [--json] [--status]");
+      return 2;
+    }
+    const args = ["scripts/tide-pair-repair.mjs", changeId, "--repo", path.resolve(flagValue(argv, "repo", REPO)), "--cwd", path.resolve(flagValue(argv, "cwd", REPO)), "--db", dbPathOf(argv)];
+    for (const k of ["wave", "harness", "model", "turn-deadline-ms"]) {
+      const v = flagValue(argv, k);
+      if (v !== null) args.push(`--${k}`, v);
+    }
+    if (hasFlag(argv, "dry-run")) args.push("--dry-run");
+    if (hasFlag(argv, "json")) args.push("--json");
+    if (isStatus) args.push("--status");
+    execFileSync(process.execPath, args, { cwd: REPO, stdio: "inherit" });
+    return 0;
+  }
+
+  if (cmd === "env-round") {
+    // Delegate to the env-round script
+    const args = ["scripts/tide-env-round.mjs", ...argv.slice(1)];
+    execFileSync(process.execPath, args, { cwd: REPO, stdio: "inherit" });
     return 0;
   }
 
