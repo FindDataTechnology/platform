@@ -112,11 +112,23 @@ function projectManifestForDetail(manifest) {
   if (!manifest || !Array.isArray(manifest.skills)) return manifest;
   return {
     ...manifest,
-    skills: manifest.skills.map((s) =>
-      s && s.files && typeof s.files === "object" && !Array.isArray(s.files)
-        ? { ...s, files: Object.keys(s.files).sort() }
-        : s,
-    ),
+    skills: manifest.skills.map((s) => {
+      if (!s || typeof s !== "object") return s;
+      // pack-skill-provenance 3.1: every skill answers kind/origin/revision/
+      // license, with kind=inline when the manifest declares none — a reader
+      // never has to distinguish "absent" from "unknown".
+      const declared = s.provenance && typeof s.provenance === "object" ? s.provenance : null;
+      const provenance = {
+        kind: declared?.kind ?? "inline",
+        origin: declared?.origin ?? null,
+        revision: declared?.revision ?? null,
+        license: declared?.license ?? null,
+      };
+      const head = { ...s, provenance };
+      return head.files && typeof head.files === "object" && !Array.isArray(head.files)
+        ? { ...head, files: Object.keys(head.files).sort() }
+        : head;
+    }),
   };
 }
 

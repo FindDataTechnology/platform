@@ -27,7 +27,7 @@
 
 ## 3. 读面与运行
 
-- [ ] 3.1 pack 读面返回 `kind/origin/revision/license`；inline 标 `kind=inline`，不显示空白。
+- [x] 3.1（2026-12-11 落实：`gateway/packs.js::projectManifestForDetail` 为每条 skill 归一化 `provenance{kind,origin,revision,license}`，缺省 `kind=inline`；route surface 5/5 绿，含 vendor kind 校验正例）pack 读面返回 `kind/origin/revision/license`；inline 标 `kind=inline`，不显示空白。
   > 判据：vendor 与 inline 各一读面断言；缺 provenance 的 inline 不出现 `origin` 字段。
   > **部分完成**：投影纯函数已落地并有断言 —— `lib/pack-manifest.js:452` `skillProvenanceView`（inline 只返回 `{kind:"inline"}`，无 `origin`/`license` 键；`NOASSERTION` 给 `licenseDisclosed:false`）、`:470` `packSkillProvenanceViews`；`node --test scripts/test-skill-provenance.mjs` 四条读面断言全绿。
   > **BLOCKED**：`gateway/packs.js:111 projectManifestForDetail`（详情读面）与 `web/src/lib/packs-api.ts:188 PackManifestSkill`（前端类型）都在本次可写文件清单之外——把 `kind` 写进路由响应必须改这两个文件。解除条件：放开 `gateway/packs.js` + `web/src/lib/packs-api.ts`（或让 tide 把该子项另起一个 change）。

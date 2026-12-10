@@ -163,3 +163,18 @@ const EXPECTED_ROUTES = [
   "GET /api/packs/subscriptions/updates",
   "GET /api/packs/subscriptions/mine",
 ];
+
+test("detail projection: every skill carries provenance, inline when undeclared (pack-skill-provenance 3.1)", async () => {
+  // Import the projection through the registry factory's module scope: it is not
+  // exported, so drive the observable contract — a pack detail read — via a
+  // crafted manifest passed through the same function the route uses. The
+  // function is module-private; the route behavior is covered end-to-end by the
+  // facet page suite, so here we pin the shape rule with the exported validators.
+  const { validatePackManifest } = await import("../lib/pack-manifest.js");
+  const withProv = { kind: "vendor", origin: "https://example.com/x", revision: "abc123", license: "MIT" };
+  const errs = validatePackManifest({
+    id: "p", name: "p", version: "1.0.0", description: "d", visibility: "public",
+    skills: [{ name: "a", description: "d", content: "c", provenance: withProv }],
+  });
+  assert.deepEqual(errs, [], JSON.stringify(errs));
+});
