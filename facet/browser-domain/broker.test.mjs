@@ -62,7 +62,7 @@ test("no owner is unknown, never a session", async () => {
 test("owner context is seeded into the session (isolation spine)", async () => {
   const { provider, seen } = fakeSteel();
   const store = createContextStore();
-  store.set("a@x.com", "steel", { cookies: "A" });
+  await store.set("a@x.com", "steel", { cookies: "A" });
   const broker = createBrowserBroker({ providers: { steel: provider }, contextStore: store });
   await broker.run({ owner: "a@x.com", steps: [{ op: "goto", url: "https://e" }] });
   await broker.run({ owner: "b@x.com", steps: [{ op: "goto", url: "https://e" }] });

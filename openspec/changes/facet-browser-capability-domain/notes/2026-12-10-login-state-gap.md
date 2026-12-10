@@ -16,3 +16,11 @@ Steel / ego 打开站点时都是**未登录**状态——它们不读用户日�
 ## 关联
 - 本 change 的 `specs/browser-provider-steel`「以 owner 维度复用会话上下文」——补一条"可从宿主 Chrome 导入初始登录态 / 复用宿主 profile（需独占）"。
 - 实测场景：Steel 打 npmjs 被 Cloudflare 拦，就是缺登录态的活证据。
+
+## 实施（2026-12-10）：可插拔后端 + 信封加密
+- `context-store.js` 改 **async 接口** + `createContextStore({backend, crypto})`：memory 默认；任何 `{get,set,delete}` 后端注入。
+- `createEnvelopeCrypto(key)`：AES-256-GCM，`v1.` 前缀，key 来自 `CONTEXT_ENCRYPTION_KEY`；错 key/被改 → 解密失败 → **视为 absent，绝不假登录**。
+- `createSqliteContextBackend({file})`：内置 better-sqlite3 文件后端（零新依赖），**跨重启持久**、挂载共享卷则跨副本共享；pg 同形状注入。
+- `facet/index.js` 接线：`CONTEXT_STORE_FILE` 设了用 sqlite 后端，否则 memory；`CONTEXT_ENCRYPTION_KEY` 设了则加密落库。
+- 测试 `context-store.test.mjs` 6/6 + broker 12/12；facet 带这两 env 起服务 OK、ctx.db 建、无报错。
+- **未做**：6.4 needs_reauth/live-view 重登流（依赖 Steel live-view 真机）、6.5 登录导出/服务账号脚本（依赖 Steel 跑真站点）——都是真机尾巴。

@@ -48,7 +48,7 @@ import { registerSolutionRoutes } from "./solution-routes.js";
 import { registerSessionRoutes } from "./session-routes.js";
 import { localIdentityPosture, localIdentity, registerBoardRoutes } from "./board-dispatch.js";
 import { createBrowserBroker, registerBrowserRoutes } from "./browser-domain/broker.js";
-import { createContextStore } from "./browser-domain/context-store.js";
+import { createContextStore, createEnvelopeCrypto, createSqliteContextBackend } from "./browser-domain/context-store.js";
 import { createSteelProvider } from "./browser-domain/providers/steel.js";
 import { createCdpCloudProvider } from "./browser-domain/providers/cdp.js";
 import { createRunBridgeClient } from "./run-bridge-client.js";
@@ -308,9 +308,20 @@ if (process.env.BROWSER_CDP_ENDPOINT) {
   browserProviders["cdp-cloud"] = createCdpCloudProvider({ cdpEndpoint: process.env.BROWSER_CDP_ENDPOINT });
 }
 if (Object.keys(browserProviders).length > 0) {
+  // Login-state store. Backends: memory (v1/local default) or a persistent
+  // SQLite file when CONTEXT_STORE_FILE is set (survives restarts, replica-shared
+  // on a mounted volume — the online path, design D3.1). When
+  // CONTEXT_ENCRYPTION_KEY is set (the online secret), values are encrypted at
+  // rest. A pg backend drops in the same way (createContextStore({ backend })).
+  const storeFile = (process.env.CONTEXT_STORE_FILE || "").trim();
+  const storeBackend = storeFile ? createSqliteContextBackend({ file: storeFile }) : null;
+  const browserContextStore = createContextStore({
+    backend: storeBackend,
+    crypto: createEnvelopeCrypto(process.env.CONTEXT_ENCRYPTION_KEY ?? null),
+  });
   const browserBroker = createBrowserBroker({
     providers: browserProviders,
-    contextStore: createContextStore(),
+    contextStore: browserContextStore,
     order: ["steel", "cdp-cloud"],
   });
   registerBrowserRoutes(app, { resolveUser, broker: browserBroker, rejectUnauthenticated });

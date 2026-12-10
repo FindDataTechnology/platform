@@ -38,7 +38,7 @@ export function createBrowserBroker({ providers, contextStore, order } = {}) {
     if (!Array.isArray(steps) || steps.length === 0) return { status: "unknown", reason: "no steps" };
     const { provider, error } = pick(providerName);
     if (error) return { status: "unknown", reason: error };
-    const context = contextStore.get(owner, provider.name);
+    const context = await contextStore.get(owner, provider.name);
     const acq = await provider.acquire({ context });
     if (!acq.ok) return { status: "unknown", reason: `acquire failed: ${acq.reason ?? "unavailable"}` };
     try {
@@ -61,7 +61,7 @@ export function createBrowserBroker({ providers, contextStore, order } = {}) {
     const { provider, error } = pick(providerName);
     if (error) return { ok: false, status: "unknown", reason: error };
     if (!provider.capabilities?.cdp) return { ok: false, status: "unavailable", reason: `provider '${provider.name}' offers no CDP handle` };
-    const context = contextStore.get(owner, provider.name);
+    const context = await contextStore.get(owner, provider.name);
     const acq = await provider.acquire({ context });
     if (!acq.ok) return { ok: false, status: "unknown", reason: acq.reason ?? "unavailable" };
     return { ok: true, provider: provider.name, sessionId: acq.sessionId, cdpEndpoint: acq.cdpEndpoint, liveViewUrl: acq.liveViewUrl ?? null };
