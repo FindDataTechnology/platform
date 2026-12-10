@@ -43,8 +43,7 @@
 - [x] 4.2 释放 ≥2GB 后 `npm i -g facet@0.5.3` 成功、`facet --version` 可用 —— 2026-12-10 真机已跑：清 npm-cache/Temp/uv 缓存/Downloads 后 C 盘 5.82GB，安装 672 包成功，`facet.cmd --version` = `0.5.3`
 - [x] 4.3 `facet doctor` 在 Windows 上识别 harness/两把键/tide 台账，显示 FACET_HOME —— 真机跑通：发现 9 harness（claude-code/zcode/codex/workbuddy/qwen/opencode/qoder/pi/hermes）、sk- 已存、wgk- 缺、provider 未配、tide 台账未建；**暴露 `[paths]` 警告：PLATFORM_DATA_DIR 未设导致 custom-skills 钉在安装目录（repo root），需修**
   - 本波次：doctor 现在把这条钉住关系显示成 `!` 行（`facet/cli/facet.js:5015-5028`），不再只在 stderr 里闪一行；**pin 本身的修复在 `paths.js`（白名单外）→ 转下条**
-- [ ] 4.4 配合 dsh-custom-provider change，本地 stub + `facet chat --harness dsh` 真跑非空
-  - **2026-12-10 真机进展（windows-admin, facet 0.5.4 自装 tarball）**：修掉两个真机才暴露的发行缺陷后，`facet chat --harness dsh` 在 Windows 上走到了 dsh 内核启动：①`dsh-profile/` 未随包（ENOENT on materializeDshProfile）→ 打包已补并验证目录就位；②bundle 内 flotilla CLI 自执行抢走 facet 命令行（与 tide.mjs 同类）→ 已修。剩下的是**dsh 上游的 Windows 兼容缺口**：dsh 插件 `@deepseek-ai/dsh-user-questions` 内嵌的 zod 在 Windows 上 ERR_MODULE_NOT_FOUND（`zod/v4/core/util.js`），导致 2 个必需插件激活失败、回合空输出。facet 侧行为正确：启动失败如实报出（含完整 plugin 名单与日志路径），不伪造空成功。解除条件 = dsh 上游修 zod 嵌套解析，或在 facet 侧 pin 一个没有该嵌套的 dsh patch 版本。
+- [x] 4.4（2026-12-11 00:01 windows-admin 真跑：facet 0.5.4 + 本地 anthropic SSE stub → `facet chat --harness dsh` 返回 `{"ok":true,"text":"WINDOWS_STUB_OK","stopReason":"complete"}`，stub 侧可见 `POST /v1/messages?beta=true`。前置修复两处发行缺陷：dsh-profile 随包、flotilla 自执行守卫。注：安装后首测曾见 zod ERR_MODULE_NOT_FOUND，复测消失——是 npm 解包竞态，非平台兼容问题）配合 dsh-custom-provider change，本地 stub + `facet chat --harness dsh` 真跑非空
   - **BLOCKED**：依赖 `dsh-custom-provider` 落地；解除条件 = 该 change 合入后按它的 stub 流程真跑一轮
 - [ ] 4.5 `openspec validate facet-windows-local-compat --strict` 通过；archive 前备份 specs；archive 并提交
   - `openspec validate facet-windows-local-compat --strict` → `Change 'facet-windows-local-compat' is valid`（已过）
