@@ -47,6 +47,18 @@ test("pure: env-only file -> isEnvGatedOnly true", () => {
   assert.equal(isEnvGatedOnly("- [ ] 1.1 真机验收"), true);
 });
 
+test("live-round-trip tasks are env-gated (real turn / BYOK / offline drill)", () => {
+  const md = [
+    "- [ ] 2.2 契约测试：真实 `claude-code-acp` + 用户 BYOK provider 跑通一轮 turn",
+    "- [ ] 2.3 断网演练：不连词元/平台，仅凭用户 baseUrl + apiKey 跑通一轮",
+    "- [ ] 5.1 无壹座机器、ACP adapter、用户 BYOK provider、断网 → 一轮 turn 成立",
+    "- [ ] 1.1 写一个纯函数 + 单测",
+  ].join("\n");
+  const r = classifyOpenTasks(md);
+  assert.deepEqual(r.codeable.map((t) => t.id), ["1.1"]);
+  assert.deepEqual(r.envGated.map((t) => t.id), ["2.2", "2.3", "5.1"]);
+});
+
 test("pure: fuzzy '待环境' lands in unclassified (default codeable, named in the prompt)", () => {
   const r = classifyOpenTasks("- [ ] 1.1 写代码\n- [ ] 1.2 待环境确认");
   assert.deepEqual(r.codeable.map((t) => t.id), ["1.1"]);
