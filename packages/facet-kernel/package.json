@@ -1,7 +1,7 @@
 {
   "name": "@finddatatechnology/facet-kernel",
   "version": "0.1.2",
-  "description": "Host-agnostic execution substrate kernel: four routing interfaces (harness / capability / memory / economic). Open-core; paid services sit above it.",
+  "description": "Host-agnostic execution substrate kernel: five route seams (harness / capability / memory / economic / work) plus the session runtime and a local scheduling driver. Open-core; paid services sit above it.",
   "type": "module",
   "license": "MIT",
   "publishConfig": {
@@ -20,12 +20,16 @@
     "./session": "./src/session.js",
     "./dsh": "./src/dsh.js",
     "./turn-contract": "./src/turn-contract.js",
-    "./session-supervise": "./src/session-supervise.js"
+    "./session-supervise": "./src/session-supervise.js",
+    "./work": "./src/work.js",
+    "./work-store": "./src/work-store.js"
   },
   "files": [
     "src",
+    "bin",
     "dsh-profile",
     "scripts/messages-stub.mjs",
+    "scripts/self-check.mjs",
     "README.md",
     "CHANGELOG.md"
   ],
@@ -35,5 +39,8 @@
   "engines": {
     "node": ">=22.5.0"
   },
-  "types": "./src/index.d.ts"
+  "types": "./src/index.d.ts",
+  "bin": {
+    "facet-kernel": "./bin/facet-kernel.mjs"
+  }
 }
