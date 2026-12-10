@@ -29,6 +29,7 @@ const CLOSURE = [
   // ledger face (`envGatedTails`) must ship with the package or a published
   // install loses the only consumer of `env_gated_pending`.
   "scripts/tide-env-round.mjs",
+  "scripts/tide-pair-repair.mjs",
   "server/tide-dispatch.js",
   "server/tide-convergence.js",
   "server/tide-task-card.js",
@@ -99,4 +100,28 @@ for (const [src, dst] of [
   copyFileSync(s, path.join(out, dst));
 }
 
-console.log("built " + path.relative(REPO, out) + " (" + CLOSURE.length + " files)");
+// 5) closure smoke: every shipped script entry must LOAD from the packaged
+// tree. A hand-maintained CLOSURE list is how `tide pair-repair` shipped as an
+// ENOENT (the subcommand execFileSync's a file nobody added to the list); the
+// import IS the check — relative imports resolve inside the package or fail.
+import { spawnSync } from "node:child_process";
+const entryPoints = CLOSURE.filter((f) => f.endsWith(".mjs") && f.startsWith("scripts/"));
+const failures = [];
+for (const rel of entryPoints) {
+  // `--help` makes most CLIs exit fast without side effects; tide.mjs answers it.
+  const r = spawnSync(process.execPath, [path.join(out, rel), "--help"], {
+    encoding: "utf8",
+    timeout: 30_000,
+    env: { ...process.env, TIDE_DB: path.join(out, ".smoke-tide.db") },
+  });
+  const text = `${r.stdout ?? ""}${r.stderr ?? ""}`;
+  const brokenImport = /ERR_MODULE_NOT_FOUND|Cannot find module|DoesNotExist/.test(text);
+  if (brokenImport) failures.push(`${rel}: ${text.split("\n").find((l) => /Error|Cannot/.test(l)) ?? "import failed"}`);
+}
+rmSync(path.join(out, ".smoke-tide.db"), { force: true });
+if (failures.length) {
+  console.error("closure smoke failed — the package would ship broken commands:\n  " + failures.join("\n  "));
+  process.exit(1);
+}
+
+console.log("built " + path.relative(REPO, out) + " (" + CLOSURE.length + " files; " + entryPoints.length + " entry points load)");

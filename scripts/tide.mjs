@@ -39,7 +39,15 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { runCwdOf } from "../server/tide-task-card.js";
 
-const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+// Two different roots, deliberately distinct (measured 2026-12-11):
+//   HOME_DIR — where THIS package's sibling scripts live (scripts/*.mjs next to
+//              this file; becomes <pkg> when installed from npm)
+//   REPO     — the CALLER's repository, i.e. cwd. The old single constant was
+//              the script's parent, so an npm-installed `tide pair-repair foo`
+//              defaulted --repo to node_modules/@finddatatechnology/facet-tide
+//              and dispatched INTO the package.
+const HOME_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const REPO = process.cwd();
 const TIDE_COMMANDS = ["status", "budget", "list", "show", "events", "dispatch", "ask", "pair-repair", "env-round"];
 
 /** Value of `--name`, or `fallback` when absent. Pure over argv. */
@@ -587,7 +595,7 @@ async function main(argv) {
   if (cmd === "dispatch") {
     const changes = flagValue(argv, "changes");
     if (!changes) { console.error("tide dispatch 需要 --changes a,b,c --repo <r> --cwd <w>"); return 2; }
-    const args = ["scripts/tide-run-backlog.mjs", "--changes", changes, "--repo", path.resolve(flagValue(argv, "repo", REPO)), "--cwd", path.resolve(flagValue(argv, "cwd", REPO)), "--db", dbPathOf(argv)];
+    const args = [path.join(HOME_DIR, "scripts/tide-run-backlog.mjs"), "--changes", changes, "--repo", path.resolve(flagValue(argv, "repo", REPO)), "--cwd", path.resolve(flagValue(argv, "cwd", REPO)), "--db", dbPathOf(argv)];
     for (const k of ["runner", "facet-harness", "harness", "model", "limit", "turn-deadline-ms", "pack", "agent", "fleet", "repos", "note"]) {
       const v = flagValue(argv, k);
       if (v !== null) args.push(`--${k}`, v);
@@ -644,7 +652,7 @@ async function main(argv) {
       console.error("tide pair-repair 需要 <changeId> [--wave <id>] [--dry-run] [--json] [--status]");
       return 2;
     }
-    const args = ["scripts/tide-pair-repair.mjs", changeId, "--repo", path.resolve(flagValue(argv, "repo", REPO)), "--cwd", path.resolve(flagValue(argv, "cwd", REPO)), "--db", dbPathOf(argv)];
+    const args = [path.join(HOME_DIR, "scripts/tide-pair-repair.mjs"), changeId, "--repo", path.resolve(flagValue(argv, "repo", REPO)), "--cwd", path.resolve(flagValue(argv, "cwd", REPO)), "--db", dbPathOf(argv)];
     for (const k of ["wave", "harness", "model", "turn-deadline-ms"]) {
       const v = flagValue(argv, k);
       if (v !== null) args.push(`--${k}`, v);
@@ -658,7 +666,7 @@ async function main(argv) {
 
   if (cmd === "env-round") {
     // Delegate to the env-round script
-    const args = ["scripts/tide-env-round.mjs", ...argv.slice(1)];
+    const args = [path.join(HOME_DIR, "scripts/tide-env-round.mjs"), ...argv.slice(1)];
     execFileSync(process.execPath, args, { cwd: REPO, stdio: "inherit" });
     return 0;
   }
