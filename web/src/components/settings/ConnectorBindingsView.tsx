@@ -228,7 +228,7 @@ function RoleChooser({
             data-testid="connector-binding-choose-rejected"
             data-provider={entry.provider}
             data-gaps={entry.gaps.join(",")}
-            className="rounded-sm border border-border px-1.5 py-0.5"
+            className="rounded-sm border border-border px-1.5 py-[3px]"
           >
             {entry.provider}
             {entry.gaps.length > 0
@@ -306,7 +306,7 @@ function BindingRowBody({ row, action }: { row: BindingRow; action: ReactNode })
       data-state={row.status}
       data-optional={row.optional ? "1" : "0"}
       data-granted={row.granted ? "1" : "0"}
-      className="flex flex-wrap items-center gap-2 whitespace-normal py-0.5"
+      className="flex flex-wrap items-center gap-2 whitespace-normal py-[3px]"
     >
       <span className="text-sm" data-testid="connector-binding-label">
         {row.declaration?.external_system ?? (row.role ?? (row.provider || row.key))}
@@ -323,7 +323,7 @@ function BindingRowBody({ row, action }: { row: BindingRow; action: ReactNode })
           {row.operations.map((op) => (
             <span
               key={op}
-              className="rounded-sm bg-secondary px-1.5 py-0.5 text-[11px] text-muted-foreground"
+              className="rounded-sm bg-secondary px-1.5 py-[3px] text-[11px] text-muted-foreground"
             >
               {t(`settings.connections.bindings.operations.${op}`, { defaultValue: op })}
             </span>
@@ -333,7 +333,7 @@ function BindingRowBody({ row, action }: { row: BindingRow; action: ReactNode })
       {row.optional && (
         <span
           data-testid="connector-binding-optional"
-          className="rounded-sm border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground"
+          className="rounded-sm border border-border px-1.5 py-[3px] text-[11px] text-muted-foreground"
         >
           {t("settings.connections.bindings.optional")}
         </span>
@@ -349,7 +349,7 @@ function BindingRowBody({ row, action }: { row: BindingRow; action: ReactNode })
       <span
         data-testid="connector-binding-state"
         data-state={row.status}
-        className={`rounded-full px-2 py-0.5 text-xs ${STATE_STYLE[row.status] ?? "bg-muted text-muted-foreground"}`}
+        className={`rounded-full px-2 py-[3px] text-xs ${STATE_STYLE[row.status] ?? "bg-muted text-muted-foreground"}`}
       >
         {t(`settings.connections.bindings.state.${row.status}`, { defaultValue: row.status })}
       </span>
@@ -583,7 +583,7 @@ export function ConnectorBindingsView({ className = "" }: { className?: string }
             a locale should be able to drop it without editing the others. */}
         {(summary?.unmapped ?? 0) > 0 && (
           <span
-            className="rounded-sm bg-primary/15 px-1.5 py-0.5 text-xs text-primary"
+            className="rounded-sm bg-primary/15 px-1.5 py-[3px] text-xs text-primary"
             data-testid="connector-bindings-unmapped"
           >
             {t("settings.connections.bindings.summaryUnmapped", { count: summary?.unmapped })}
