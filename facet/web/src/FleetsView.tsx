@@ -395,13 +395,13 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
     return () => es.close();
   }, [selected, runLinked]);
 
-  const prefsToDraft = (p: HarnessPrefs) => ({
+  const prefsToDraft = useCallback((p: HarnessPrefs) => ({
     priority: (p.priority ?? []).join(", "),
     models: Object.entries(p.models ?? {}).map(([h, m]) => `${h}: ${m}`).join("\n"),
     limitsPer: Object.entries(p.limits?.perHarness ?? {}).map(([h, n]) => `${h}: ${n}`).join("\n"),
     total: p.limits?.total != null ? String(p.limits.total) : "",
     subagents: p.subagents ?? "prefer",
-  });
+  }), []);
 
   const loadTide = useCallback(async () => {
     setTideErr(null);
@@ -436,7 +436,7 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
     } catch {
       setPrefsErr(t("facetFleets.board.prefsLoadFailed", { error: "network" }));
     }
-  }, [t]);
+  }, [t, prefsToDraft]);
 
   // Parse the draft's "name: value" lines; a malformed line is refused in
   // place, never silently dropped (a lost ceiling is a lost safety bound).
@@ -1274,8 +1274,8 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                       </div>
                       {x.blocked.reasons.length ? (
                         <ul className="mt-1 space-y-0.5" data-testid={`facet-fleet-task-blocked-${x.taskId ?? "row"}`}>
-                          {x.blocked.reasons.map((r, i) => (
-                            <li key={i} className="text-[11px] text-amber-600">
+                          {x.blocked.reasons.map((r) => (
+                            <li key={r} className="text-[11px] text-amber-600">
                               · {r}
                             </li>
                           ))}

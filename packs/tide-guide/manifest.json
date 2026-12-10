@@ -28,5 +28,25 @@
       "name": "tide-merge",
       "description": "gate pass 之后的收尾步：对账产物、合并 worker 分支、按仓库纪律同步远端、归档 change。当用户说合并/收尾/合进去/gate 过了/波次收了没/怎么把 worker 分支合进来时使用。"
     }
-  ]
+  ],
+  "i18n": {
+    "en": {
+      "name": "Tide user guide",
+      "description": "Drive tide (潮汐) backlog waves from any AI harness: dispatch (incl. parallel lanes and cross-repo pairs) → watch convergence and gate verdicts (status/ask) → merge after gate pass. Four verb-named skills install and are callable immediately — no dashboard needed.",
+      "skills": {
+        "tide-dispatch": {
+          "description": "Dispatch an OpenSpec change as a tide backlog wave to ACP workers (doubao/claude/qwen…), optionally bound to a pack for persona+skills+MCP. Use when asked to dispatch a change, open a wave, or assign work to agents."
+        },
+        "tide-status": {
+          "description": "Read tide wave/task progress, the gate verdict (can it merge?), and a task's event trail by id. Use when asked about tide progress, why a task is blocked, or whether a wave is done."
+        },
+        "tide-ask": {
+          "description": "Ask a follow-up question to a finished or running tide worker (facet chat --resume on the same session), e.g. why it blocked or to finish a tail. Use when asked to follow up with a worker or continue a task."
+        },
+        "tide-merge": {
+          "description": "Post-gate wrap-up: reconcile deliverables, merge the worker branch, sync remotes per repo discipline, archive the change. Use when asked to merge, wrap up, or close out a wave."
+        }
+      }
+    }
+  }
 }

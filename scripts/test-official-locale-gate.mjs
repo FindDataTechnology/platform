@@ -118,8 +118,23 @@ test("fleet template seeds carry manifest en overlay AND fleet.i18n.en", () => {
 
 test("official seeds pass the pack manifest validator", async () => {
   const { validatePackManifest } = await import("../lib/pack-manifest.js");
+  // In-repo packs may keep skill bodies as `skills/<name>/SKILL.md` files
+  // instead of inlining them (the first-party guides do; the installer's
+  // loadPackSkill falls back to those files). Hydrate before validating so the
+  // manifest is judged in the shape the loader actually consumes — inlining at
+  // author time would duplicate the SKILL.md and drift.
+  const hydrateFromFiles = (manifest, file) => {
+    const dir = path.dirname(file);
+    for (const skill of manifest.skills ?? []) {
+      if (typeof skill?.content === "string" && skill.content.trim()) continue;
+      if (!skill?.name) continue;
+      const body = path.join(dir, "skills", skill.name, "SKILL.md");
+      if (fs.existsSync(body)) skill.content = fs.readFileSync(body, "utf8");
+    }
+    return manifest;
+  };
   for (const file of [...assistantFiles, ...packFiles, ...seedFiles]) {
-    const d = JSON.parse(fs.readFileSync(file, "utf8"));
+    const d = hydrateFromFiles(JSON.parse(fs.readFileSync(file, "utf8")), file);
     const label = path.relative(root, file);
     const errors = validatePackManifest(d);
     assert.deepEqual(errors, [], `${label}: manifest validator red —\n  ${errors.map((e) => e.error ?? JSON.stringify(e)).join("\n  ")}`);
