@@ -195,6 +195,24 @@ export function buildGithubCiProbe({ slug, sha, workflow = null, gh = "gh" } = {
     // `gh run list --commit` matches the FULL 40-char sha only; a short sha (from
     // the task card) returns []. Resolve it first when we were handed a short one.
     let full = String(sha);
+    // A gitee-side baseSha does not exist in the public mirror at all — CI runs
+    // on the SNAPSHOT commit, whose message names its gitee base ("snapshot:
+    // paas gitee/main <sha>"). Map through that before giving up (measured
+    // 2026-12-11: ready tasks carry private-repo shas, so ci was unfetchable).
+    if (full.length >= 7) {
+      try {
+        // jq needs ESCAPED \t and \n inside its string literal — a real tab or
+        // newline (what a plain JS "\t" becomes) makes jq reject the program,
+        // and the catch below would silently eat the whole mapping.
+        const jqProgram = '.[] | "\\(.sha)\\t\\(.commit.message | split("\\n")[0])"';
+        const { stdout: snapOut } = await run(gh, ["api", `repos/${slug}/commits?per_page=60`, "--jq", jqProgram], { timeout: 30_000, maxBuffer: 8 << 20 });
+        // Commit messages carry 7-char gitee shas; task cards carry 9-40. Match
+        // both prefixes so either side's shortening still resolves.
+        const prefixes = [full.slice(0, 9), full.slice(0, 7)];
+        const hit = String(snapOut ?? "").split("\n").map((l) => l.split("\t")).find(([, msg]) => msg && prefixes.some((pfx) => msg.includes(pfx)));
+        if (hit && /^[0-9a-f]{40}$/.test(hit[0])) full = hit[0];
+      } catch { /* mapping is best-effort; the normal resolve below still runs */ }
+    }
     if (full.length < 40) {
       try {
         const { stdout } = await run(gh, ["api", `repos/${slug}/commits/${full}`, "--jq", ".sha"], { timeout: 20_000 });
