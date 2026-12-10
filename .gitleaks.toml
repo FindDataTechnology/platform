@@ -74,6 +74,15 @@ useDefault = true
     # node:test fixtures against a fake endpoint — not real credentials.
     '''scripts/test-facet-conversation-client\.mjs''',
     '''facet/session-routes\.test\.mjs''',
+    # 2026-12-10 public-snapshot gate hit: the facet CLI's EN locale file carries
+    # the help text for the key commands ("FACET_CALLER_KEY", "Token gateway
+    # URL", …). The JSON key/value shape around those strings trips
+    # generic-api-key's entropy heuristic; the file holds documentation, no
+    # credential. Excluding it would ship a CLI with no English help.
+    '''facet/cli/locales/en/cli\.json''',
+    # flotilla lease-event test: `cellId: "c"` / variable names like
+    # `fromStore.key.…` in a node:test fixture trip the same heuristic.
+    '''agent-runner/test/flotilla-lease-events\.test\.mjs''',
   ]
   # Docker rollback tag in the registry-fork patch README — tag-shaped, not a
   # credential (its entropy trips the generic-api-key rule).
