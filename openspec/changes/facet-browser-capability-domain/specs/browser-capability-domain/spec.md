@@ -58,6 +58,38 @@
 - **WHEN** owner B 获取会话并访问同一站点
 - **THEN** B 呈现未登录态，看不到 A 的登录态或页面产物
 
+### Requirement: 登录态在线上持久化且加密落地
+
+线上（集群）部署时，系统 SHALL 把 owner 的登录态上下文持久化到跨副本共享的存储（PG 或 Redis），使 pod 重启或多副本 SHALL NOT 丢失登录态、SHALL NOT 要求用户反复重登。登录 cookie 等同凭据，MUST 以密文存储（信封加密，key 来自 k8s secret），直接读取数据库/缓存 MUST NOT 得到明文 cookie；只有持有 key 的 broker 能解密读取。当持久化存储不可达时，系统 SHALL 如实报 `context_store_unavailable`，MUST NOT 静默发放未登录会话。
+
+#### Scenario: pod 重启不丢登录态
+- **WHEN** 集群内 broker 所在的 pod 重启后，同一 owner 再次请求会话
+- **THEN** 从持久化存储取回其登录态，无需重新登录
+
+#### Scenario: 落库为密文
+- **WHEN** 直接读取持久化存储中该 owner 的 context 字节
+- **THEN** 得到密文，看不到明文 cookie；解密需 broker 持有的 secret key
+
+#### Scenario: 存储不可达如实报错
+- **WHEN** 持久化存储不可达
+- **THEN** broker 返回 `context_store_unavailable`，不创建会话、不假装已登录
+
+### Requirement: 登录态的两种来源（真人 owner 与服务账号）
+
+系统 SHALL 支持两种登录态来源：真人 owner 经该会话的可交互实时视图自行登录一次，broker 随后导出 cookie 存入其 context；以及共享服务账号经 k8s secret 取凭据、由无头脚本登录一次导出 context。登录态归属 SHALL 是其 owner（service owner 亦然），失效时 SHALL 如实标 `needs_reauth` 并允许经实时视图重登，MUST NOT 伪造已登录状态。
+
+#### Scenario: 真人登录一次后续复用
+- **WHEN** 真人 owner 经实时视图在某站点登录一次
+- **THEN** broker 导出其 cookie 存入该 owner 的 context，其后续会话复用、无需再登
+
+#### Scenario: 服务账号由 secret 驱动
+- **WHEN** tide gate 以共享服务账号跑登录
+- **THEN** 凭据取自 k8s secret（不落代码/pack），无头脚本登录一次导出 context 供该 service owner 复用
+
+#### Scenario: 失效如实标重登
+- **WHEN** 某 owner 的登录态失效（cookie 过期）
+- **THEN** 系统标 `needs_reauth` 并提供实时视图重登，不返回假登录会话
+
 ### Requirement: 作为 tide gate 可用的判据
 
 浏览器判据 SHALL 能以 A 形态被 tide gate 调用，其结果 `pass` 只有在步骤全部满足时给出、`fail` 在明确不满足时给出、`unknown` 在无法判定（不可达、超时）时给出；gate MUST NOT 把 `unknown` 当作 pass。

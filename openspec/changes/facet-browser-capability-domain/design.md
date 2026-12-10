@@ -45,9 +45,23 @@ facet/browser-domain/
 
 ## D3. Login-state context reuse & isolation
 
-- `context-store` keys context ids by `(owner, provider)`. Steel: a persistent browser context id keyed per owner.
-- First login: a headless script logs in once (test account `aloadtree`, creds from secret, never in code), persists context; subsequent sessions reuse it. Expiry → Steel provider reports `unavailable: context_expired`; the broker surfaces it, does not auto-fake. Steps needing human input (CAPTCHA/2FA) hand the session's interactive live-view (owner-authed) to the owner, who completes it; the same session continues and the login lands in the owner's context.
-- **Isolation is the security spine**: a child subagent on behalf of owner A may use A's context; no other owner, and no process, may read A's cookies/artifacts. Enforced at the broker (owner from `resolveUser`, not from request body) + Steel per-context separation. This inherits the `browser-lane-service` precedent goal ("每 cell 独立状态") but keyed on owner, not cell.
+**Model**: a browser login is a Steel `sessionContext` (cookies/localStorage), whose ownership, isolation and lifetime live in the broker's `context-store` keyed by `(owner, provider)` — NEVER in Steel (each Steel session is an isolated incognito context; Steel persists nothing across our sessions). Login flow: authenticate once → export `sessionContext` → store under the owner → every later session for that owner is created with `sessionContext` → already signed in.
+
+- **Whose login (owner)**:
+  - **Human owner** (a logged-in 壹座/谦面 user): their identity. On first use of a site, the broker hands the session's interactive live-view (owner-authed) to them; they sign in once; the broker exports the cookie into THEIR context. Reused for all their sessions. Never fabricated who is who — owner is from `resolveUser`.
+  - **Shared service account** (e.g. a test account a tide gate verifies as): creds from a **k8s secret** (never code/pack); a headless login script (task 2.4) signs in once and exports the context under a "service owner".
+- **Expiry**: cookie expiry → the site redirects to login → Steel provider reports `unavailable: needs_reauth` (or `context_expired`); the broker surfaces it and offers live-view re-login; never auto-fakes a logged-in session. A background liveness probe MAY mark `needs_reauth` per owner so the next use is warned early.
+- **Isolation is the security spine**: a child subagent on behalf of owner A may use A's context; no other owner, and no process, may read A's cookies/artifacts. Enforced at the broker (owner from `resolveUser`, not from request body) + Steel per-context separation + encrypted-at-rest store (D3.1). This inherits the `browser-lane-service` precedent goal ("每 cell 独立状态") but keyed on owner, not cell.
+
+## D3.1 Online login-state persistence (the cluster case)
+
+The in-memory `context-store` is fine for LOCAL (a restart forcing re-login is the safe default). Online it is not — pod restarts and multiple replicas would drop every login and force the user to re-auth constantly. Online store SHALL be:
+
+- **Persistent + shared across replicas**: backend = PG (canonical `guangzhou-xinru`) or Redis (`fd-redis`). Table/key = `(owner, provider[, site]) → encrypted context JSON`. Replicas read/write the same store; a pod restart does not lose logins.
+- **Encrypted at rest (envelope)**: a login cookie is a credential. Context JSON is stored **encrypted** with a key from a k8s secret (e.g. `CONTEXT_ENCRYPTION_KEY`), AES-GCM. A direct DB/Redis read must NOT yield plaintext cookies; only the broker (holding the key) can decrypt. Key rotation = re-encrypt on next write / lazy.
+- **No outer boundary leak**: the store is reachable only by the broker (cluster-internal), and the broker gates every read by owner auth — DB creds alone are not enough to read another owner's session.
+- **`context-store` gains a pluggable backend**: `createContextStore({ backend })` where backend ∈ `memory` (local default) | `pg` | `redis`. The interface (get/set/has/delete by owner) stays; only persistence moves. **v1 ships `memory`; the `pg`/`redis` backend is the online follow-up** (this change records the contract; the backend is a task, not built here).
+- **Failure honesty**: if the persistent store is unreachable, the broker MUST report `unavailable: context_store_unavailable` rather than silently creating a logged-out session (which would look like "the site logged me out").
 
 ## D4. Steel deployment
 

@@ -35,3 +35,12 @@
 - [x] 5.1 `openspec validate facet-browser-capability-domain --strict` 通过。
 - [x] 5.2 运维/安全边界写进 change notes：Steel beta API 锁定、真站封禁 → unknown 不假 fail、live-view 入口 owner 鉴权、Steel 内存/并发上限对齐集群磁盘/配额纪律。
 - [x] 5.3 与 `browser-use`/`browser-lane-service` 不重叠的说明落 notes（不同轴，共存）。
+
+## 6. 线上登录态持久化（design D3.1；v1 只 ship memory，本节是线上后续）
+
+- [ ] 6.1 `context-store` 可插拔后端：`createContextStore({ backend })`，backend ∈ `memory`(本地默认) | `pg` | `redis`；接口（get/set/has/delete by owner）不变。v1 保持 memory，pg/redis 是线上后端。
+- [ ] 6.2 信封加密：context JSON 用 k8s secret 的 `CONTEXT_ENCRYPTION_KEY` 做 AES-GCM；落库为密文，broker 持有 key 解密；直读 DB/Redis 不得见明文 cookie。
+- [ ] 6.3 pg/redis backend 实现 + 跨副本共享验证：pod 重启/多副本后同 owner 复用登录态、无需重登。
+- [ ] 6.4 失效与不可达如实降级：cookie 过期 → `needs_reauth` + live-view 重登；存储不可达 → `context_store_unavailable`，不建会话、不假装已登录。
+- [ ] 6.5 真人 owner 登录导出 / 服务账号（secret 驱动无头脚本）登录导出——两条来源都落进对应 owner 的 context。
+- [ ] 6.6 单测/真机：加密落库密文、重启复用、跨 owner 隔离（B 读不到 A 的密文/明文）、存储不可达如实报。
