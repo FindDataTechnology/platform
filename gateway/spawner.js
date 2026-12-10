@@ -490,6 +490,12 @@ export function createCellRegistry(config) {
         // The cell's user, so bindings saved earlier apply at boot rather than
         // waiting for the first request (a cell has exactly one user).
         CELL_USER_EMAIL: user.email,
+        // Flotilla session partition (flotilla 16.1): without these every cell
+        // falls back to tenant=local/cell=local and multi-tenant isolation is
+        // silently OFF (two customers would share one session partition). Same
+        // identity source as PLATFORM_DATA_DIR above — the per-user cell root.
+        FLOTILLA_TENANT_ID: userId,
+        FLOTILLA_CELL_ID: userId,
         // Authoritative per-cell workspace: placed AFTER the baseEnv spread so
         // an inherited gateway-level AGENT_WORKSPACE can never merge two cells
         // onto one directory (spec: "inherited environment cannot merge

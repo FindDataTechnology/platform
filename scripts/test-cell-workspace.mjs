@@ -36,6 +36,8 @@ await writeFile(path.join(dir, "spawn-dump.json"), JSON.stringify({
   agentWorkspace: process.env.AGENT_WORKSPACE || null,
   platformDataDir: process.env.PLATFORM_DATA_DIR,
   mcpConfigPath: process.env.MCP_CONFIG_PATH || null,
+  flotillaTenantId: process.env.FLOTILLA_TENANT_ID || null,
+  flotillaCellId: process.env.FLOTILLA_CELL_ID || null,
 }));
 http.createServer((req, res) => res.end("ok")).listen(process.env.PORT, "127.0.0.1");
 `;
@@ -104,6 +106,14 @@ test("cells get a per-user workspace, per-user cwd, and ignore an inherited pin"
     // user's own root, never on a cross-cell shared directory.
     assert.equal(a.cwd, path.join(rootA, "runtime"));
     assert.equal(b.cwd, path.join(rootB, "runtime"));
+
+    // Flotilla isolation (16.1): each cell's session partition is its OWN id —
+    // never the shared "local" fallback that silently turns tenant isolation off.
+    assert.equal(a.flotillaTenantId, userIdFor(A));
+    assert.equal(a.flotillaCellId, userIdFor(A));
+    assert.equal(b.flotillaTenantId, userIdFor(B));
+    assert.equal(b.flotillaCellId, userIdFor(B));
+    assert.notEqual(a.flotillaTenantId, b.flotillaTenantId);
 
     // Data root sanity while we hold the dump.
     assert.equal(a.platformDataDir, path.join(rootA, "data"));
