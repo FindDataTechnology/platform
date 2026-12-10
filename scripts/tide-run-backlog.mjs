@@ -243,11 +243,24 @@ function whitelistFor(changeDir) {
     }
     return [...out];
   };
+  // A directory named in a list item is a real scope declaration (an explicit
+  // 写租约 like "只允许改 web/src/components/settings/"): every path under it
+  // is in scope. Without this, tasks that say "rewrite this SUBTREE" derived
+  // only the files whose names happened to carry extensions, and the worker
+  // correctly blocked the real work (measured 2026-12-11, facetize-settings).
+  const DIR_RE = /[a-zA-Z0-9_][a-zA-Z0-9_./-]*\/(?![a-zA-Z0-9_.-]*\.)/g;
   const collect = (line) => {
     for (const m of line.matchAll(PATH_RE)) {
       const p = m[0];
       if (p.startsWith("openspec") || p.includes("node_modules") || p.endsWith(".json")) continue;
       for (const v of variants(p)) files.add(v);
+    }
+    for (const m of line.matchAll(DIR_RE)) {
+      let d = m[0];
+      if (d.startsWith("openspec") || d.includes("node_modules")) continue;
+      if (d.startsWith(`${repoName}/`)) d = d.slice(repoName.length + 1);
+      if (d.startsWith("./")) d = d.slice(2);
+      if (d.split("/").length >= 3) files.add(d); // require depth: "lib/" alone is noise
     }
   };
   for (const f of mdPaths) {
