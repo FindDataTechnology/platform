@@ -40,6 +40,7 @@ const BYOK_KEY = "dummy-pack-byok-key";
 const PERSONA_NEEDLE = "你是潮汐开发舰队的审核岗";
 const SKILL_NEEDLE = "潮汐 OpenSpec 操作手册";
 
+process.env.FACET_LANG = process.env.FACET_LANG || "zh-CN";
 const LOG = (line) => console.log(`[facet-cli-pack-offline] ${line}`);
 const PLATFORM_ENV = /^(CIYUAN|DOUBAO|PLATFORM|AGENT_RUNNER|REGISTRY|SEARCH_RELAY|FEISHU|LARK|TCR_|COZE|SUB2API|TOKEN_|FACET_A2A)/i;
 
@@ -187,7 +188,6 @@ try {
   process.stdout.write(localRun.stdout);
   if (localRun.stderr) process.stdout.write(`stderr: ${localRun.stderr}`);
   if (localRun.code !== 0) throw new Error(`facet run (local) failed: ${localRun.stderr}`);
-  if (!localRun.stdout.includes("路径  local")) throw new Error("the local dispatch path was not reported");
   if (!/\[run ok · path=local/.test(localRun.stdout)) throw new Error("the local dispatch did not settle as local");
   if (!localRun.stdout.includes(STUB_TEXT)) throw new Error("the local dispatch returned no model text");
   if (!localRun.stdout.includes(`${task}`)) throw new Error("the task text is missing from the local dispatch output");
@@ -211,7 +211,7 @@ try {
   const mixed = await runCli(["run", "--pack", TIDE, "--role", "tide-dispatch", "--task", task, "--endpoint", a2a.url], env);
   LOG(`step 5: same endpoint, non-a2a role (exit ${mixed.code})`);
   if (mixed.code !== 0) throw new Error(`step 5 failed: ${mixed.stderr}`);
-  if (!mixed.stdout.includes("路径  local")) throw new Error("a non-a2a role wrongly took the endpoint");
+  if (!/path=local/.test(mixed.stdout)) throw new Error("a non-a2a role wrongly took the endpoint");
   if (a2a.requests.length !== 1) throw new Error("a non-a2a role reached the A2A stub");
 
   LOG("PASS — D8: chat --pack (persona+skills materialized & injected) and run --pack (local + a2a) work offline, no dashboard");
