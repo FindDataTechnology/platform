@@ -18,9 +18,10 @@
 // Exit: 0 clean / nothing to check, 1 violations found, 2 usage error.
 
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { registerTempDir, sweepStaleQuietly, unregisterTempDir } from "../lib/temp-registry.mjs";
 
 // `agent-runner` joined this list on 2026-11-12, after a merge left manager.js
 // calling billingKeyFromHome without importing it: biome's noUndeclaredVariables
@@ -76,6 +77,11 @@ function diffRange(range) {
  */
 function materializeCommitted(target, toRef) {
   const dir = mkdtempSync(path.join(tmpdir(), "lint-changed-"));
+  // Registered the moment it exists: this directory holds up to 64MB blobs and
+  // used to be removed by nobody — the gate exits without ever deleting it, so
+  // every push left a full tree behind (measured: 3 dirs after 3 pushes).
+  registerTempDir(dir);
+  materializedDir = dir;
   const written = [];
   for (const rel of target) {
     let buf;
@@ -138,6 +144,9 @@ function isCode(rel) {
 
 const SKIP = process.env.SKIP_LINT_HOOK === "1";
 
+// Startup hygiene: whatever a previous crashed push gate left in tmpdir goes now.
+await sweepStaleQuietly();
+
 const { names, toRef } = changedFiles();
 const target = names.filter((f) => isCode(f) && existsSync(path.resolve(f)));
 
@@ -178,6 +187,7 @@ if (!existsSync(biome)) {
  * typo) takes the strict path: an unrecognized value must not silently weaken a
  * gate — the same rule this file already applies to a missing biome.
  */
+let materializedDir = null;
 function judgeSource() {
   const mode = String(process.env.LINT_CHANGED_SOURCE ?? "range").trim();
   if (mode === "worktree") {
@@ -202,19 +212,29 @@ function judgeSource() {
 }
 
 let code = 0;
-const judged = judgeSource();
-// The materialized tree lives in a temp dir, so biome would otherwise fall back
-// to its DEFAULT rules (a11y/style on) and red a clean commit — measured on
-// 40331f08b: "Sort these imports" / "Avoid the autoFocus attribute". The repo's
-// own config is the only legitimate judge, so it is passed explicitly.
-const biomeArgs =
-  judged.cwd === process.cwd()
-    ? ["check", ...judged.files]
-    : ["check", "--config-path", path.resolve("biome.json"), ...judged.files];
 try {
-  execFileSync(biome, biomeArgs, { cwd: judged.cwd, stdio: "inherit" });
-} catch (err) {
-  code = err.status ?? 1;
+  const judged = judgeSource();
+  // The materialized tree lives in a temp dir, so biome would otherwise fall back
+  // to its DEFAULT rules (a11y/style on) and red a clean commit — measured on
+  // 40331f08b: "Sort these imports" / "Avoid the autoFocus attribute". The repo's
+  // own config is the only legitimate judge, so it is passed explicitly.
+  const biomeArgs =
+    judged.cwd === process.cwd()
+      ? ["check", ...judged.files]
+      : ["check", "--config-path", path.resolve("biome.json"), ...judged.files];
+  try {
+    execFileSync(biome, biomeArgs, { cwd: judged.cwd, stdio: "inherit" });
+  } catch (err) {
+    code = err.status ?? 1;
+  }
+} finally {
+  // process.exit does NOT run finally blocks, so the exits below are outside
+  // this block on purpose; the exit hook in lib/temp-registry.mjs covers a kill.
+  if (materializedDir) {
+    unregisterTempDir(materializedDir);
+    rmSync(materializedDir, { recursive: true, force: true });
+    materializedDir = null;
+  }
 }
 
 if (code === 0) process.exit(0);

@@ -72,6 +72,18 @@ import {
   upsertModuleBlock,
 } from "../../lib/harness-modules.js";
 import { moduleTarget, skillRouterCapability } from "../../lib/harness-catalog.js";
+// Local execution hygiene (openspec: tide-local-execution-hygiene 3.1/3.2/5.2):
+// temp dirs come from withTempDir (finally, not happy-path), probe/serve child
+// processes are registered so an interrupted `facet key provision` kills them,
+// and every entry sweeps stale residue from earlier crashed runs.
+import {
+  registerChildProcess,
+  registerTempDir,
+  sweepStaleQuietly,
+  unregisterChildProcess,
+  unregisterTempDir,
+  withTempDir,
+} from "../../lib/temp-registry.mjs";
 import * as appliedLedger from "../../lib/applied-ledger.js";
 import * as skillRouter from "../../skill-materialize.js";
 // Pack capability without the dashboard (pack-headless D8): a role's declared
@@ -3656,14 +3668,15 @@ async function keyProvision(opts) {
 // consumption-probe ladder.
 async function verifyHarnessRound(target, key, router, _files) {
   const { spawn } = await import("node:child_process");
-  const os = await import("node:os");
-  const { mkdtemp, rm } = await import("node:fs/promises");
   const probe = "Reply with exactly: FACET_KEY_OK";
   const marker = "FACET_KEY_OK";
-  // Clean throwaway cwd: claude embeds any CLAUDE.md found under the cwd into
-  // the request, and the edge WAF rejects some such content — which would read
-  // as "config wrong" when the config is fine.
-  const work = await mkdtemp(path.join(os.tmpdir(), "facet-key-round-"));
+  // The throwaway cwd lives in ONE withTempDir: claude embeds any CLAUDE.md
+  // found under the cwd into the request, and the edge WAF rejects some such
+  // content — which would read as "config wrong" when the config is fine.
+  // The removal is a `finally`, not the tail of the happy path: the opencode
+  // branch returns early on "server never came up", and every failed provision
+  // used to leave a `facet-key-round-*` dir behind.
+  return withTempDir(async (work) => {
   const env = { ...process.env };
   // Each harness's REAL read locations (design D3: "env 或原生文件"). claude-code
   // is proved file-only (no ANTHROPIC_* in env, HOME=written home) so a wrong
@@ -3712,6 +3725,9 @@ async function verifyHarnessRound(target, key, router, _files) {
     const srv = spawnSrv("opencode", ["serve", "--port", String(port)], {
       cwd: opDir, env, shell: process.platform === "win32", windowsHide: true, stdio: "ignore",
     });
+    // Registered so an interrupted provision (Ctrl-C) does not leave a listening
+    // `opencode serve` behind — the finally below only covers this path's exits.
+    registerChildProcess(srv);
     try {
       let up = false;
       for (let i = 0; i < 40 && !up; i++) {
@@ -3733,6 +3749,7 @@ async function verifyHarnessRound(target, key, router, _files) {
         killS("taskkill", ["/pid", String(srv.pid), "/T", "/F"], { stdio: "ignore", shell: true });
         srv.kill();
       } catch {}
+      unregisterChildProcess(srv.pid);
     }
   } else if (target === "codex") {
     cmd = "codex"; args = ["exec", "--skip-git-repo-check", probe];
@@ -3753,7 +3770,6 @@ async function verifyHarnessRound(target, key, router, _files) {
     cmd = "hermes"; args = ["-z", probe];
     env.HERMES_HOME = HOME();
   } else {
-    await rm(work, { recursive: true, force: true });
     return { ok: false, reason: `没有 ${target} 的回合探针（未支持），配置已写但未验证` };
   }
   const run = await new Promise((resolve) => {
@@ -3762,7 +3778,11 @@ async function verifyHarnessRound(target, key, router, _files) {
     // execute directly (ENOENT with empty output — reads as "model returned
     // nothing"). The probe has no user input, so nothing needs escaping.
     const child = spawn(cmd, args, { env, cwd: work, stdio: ["ignore", "pipe", "pipe"], shell: process.platform === "win32", detached: process.platform !== "win32" });
-    const finish = (code, reason) => { if (done) return; done = true; clearTimeout(timer); resolve({ code, out, err, reason }); };
+    // detached (posix) => the probe leads its own group, so the timeout kills
+    // its whole tree instead of just the CLI shim. That same detach is what
+    // made a crashed provision leave the probe running: register it.
+    registerChildProcess(child, { group: process.platform !== "win32" });
+    const finish = (code, reason) => { if (done) return; done = true; clearTimeout(timer); unregisterChildProcess(child.pid); resolve({ code, out, err, reason }); };
     const timer = setTimeout(() => {
       try { process.platform === "win32" ? child.kill() : process.kill(-child.pid, "SIGKILL"); } catch { child.kill("SIGKILL"); }
       finish(null, "超时（90s）");
@@ -3772,13 +3792,13 @@ async function verifyHarnessRound(target, key, router, _files) {
     child.on("error", (e) => finish(null, `无法启动 ${cmd}：${e.code || e.message}`));
     child.on("close", (code) => finish(code, null));
   });
-  await rm(work, { recursive: true, force: true });
   if (run.reason) return { ok: false, reason: run.reason };
   if (!run.out.includes(marker)) {
     const tail = (run.out + run.err).trim().split("\n").slice(-3).join(" | ").slice(0, 300);
     return { ok: false, reason: `模型未回标记（可能是写错位置/端点不通）：${tail}` };
   }
   return { ok: true, model };
+  }, { prefix: "facet-key-round-" });
 }
 
 async function keyStatus(opts) {
@@ -3810,7 +3830,7 @@ async function keyStatus(opts) {
 
 const KEY_DOMAIN_PREFIX = { tool: "wgk-", model: "sk-" };
 
-function keyDomainMessage(domain, key) {
+function keyDomainMessage(domain) {
   if (domain === "tool") {
     return tmsg("sk- 是模型调用键（模型计费），请用 `facet key model` 管理或 `facet key provision` 铸取——工具面调用键以 wgk- 开头（`facet key tool` / `facet connect`）。");
   }
@@ -3822,7 +3842,7 @@ function assertKeyDomain(key, domain) {
   const want = KEY_DOMAIN_PREFIX[domain];
   if (!k) throw new Error(tmsg(`facet key ${domain} 需要一个键（${want}…）`));
   if (k.startsWith(want)) return k;
-  throw new Error(keyDomainMessage(domain, k));
+  throw new Error(keyDomainMessage(domain));
 }
 
 // Bare `facet key --show`: both domains, one view (3.2).
@@ -3846,8 +3866,8 @@ async function keyGroup(opts, domain) {
     else if (opts.keySet != null) action = "set";
     else action = "show"; // bare `facet key tool` → show this domain
   }
-  const prefix = KEY_DOMAIN_PREFIX[domain];
-
+  // prefix is validated through KEY_DOMAIN_PREFIX in assertKeyDomain; kept as the
+  // single table for both domains.
   if (action === "set") {
     const key = assertKeyDomain(opts.keySet ?? opts.keyArgValue ?? opts.key, domain);
     if (domain === "tool") {
@@ -4354,6 +4374,9 @@ async function selfTestRun(opts) {
   const prevHome = process.env.FACET_HOME;
   const prevCred = process.env.FACET_CREDENTIALS_PATH;
   const tmp = await mkdtemp(path.join(os.tmpdir(), "facet-selftest-"));
+  // Registered for the window between mkdtemp and the finally: an interrupt
+  // (Ctrl-C during the self-test) never reaches the finally block.
+  registerTempDir(tmp);
   const saved = Object.fromEntries(LLM_KEY_ENV.map((k) => [k, process.env[k]]));
   const results = [];
   const run = async (label, setup, want) => {
@@ -4397,6 +4420,7 @@ async function selfTestRun(opts) {
     await run("缺模型键 → 提示 sk-", { guidanceOnly: true, tool: true, model: false }, ["sk-", "facet key provision"]);
     await run("缺工具键 → 提示 wgk-", { guidanceOnly: true, tool: false, model: true }, ["wgk-", "facet connect"]);
   } finally {
+    unregisterTempDir(tmp);
     process.env.FACET_HOME = prevHome ?? "";
     if (prevHome === undefined) delete process.env.FACET_HOME;
     if (prevCred === undefined) delete process.env.FACET_CREDENTIALS_PATH; else process.env.FACET_CREDENTIALS_PATH = prevCred;
@@ -6385,6 +6409,9 @@ export async function writeInitDrafts({ out, blueprint, changes, created = null,
  */
 async function stageInitDrafts({ repoRoot, changes, created = null }) {
   const base = await mkdtemp(path.join(tmpdir(), "facet-init-drafts-"));
+  // The staging tree holds a COPY of openspec/specs, so a crash between here
+  // and `cleanup` is the expensive leak. Register it; the exit hook removes it.
+  registerTempDir(base);
   const osDir = path.join(base, "openspec");
   await mkdir(path.join(osDir, "changes"), { recursive: true });
   await mkdir(path.join(osDir, "specs"), { recursive: true });
@@ -6400,7 +6427,7 @@ async function stageInitDrafts({ repoRoot, changes, created = null }) {
       await writeFile(target, f.content, "utf8");
     }
   }
-  return { root: base, cleanup: async () => { await rm(base, { recursive: true, force: true }); } };
+  return { root: base, cleanup: async () => { unregisterTempDir(base); await rm(base, { recursive: true, force: true }); } };
 }
 
 // ── init 2.x: the real seams (session / openspec / blueprint chain) ─────────
@@ -6983,11 +7010,17 @@ async function boardRun(opts) {
     },
     stdio: "inherit",
   });
+  // The board's own service child: registered so a crash of THIS process cannot
+  // strand a listening service, but unregistered again in stop() — the exit hook
+  // SIGKILLs, and a graceful Ctrl-C must stay a SIGTERM (the service closes its
+  // DB on the way out).
+  registerChildProcess(child);
 
   let exiting = false;
   const stop = (code) => {
     if (exiting) return;
     exiting = true;
+    unregisterChildProcess(child.pid);
     try {
       child.kill("SIGTERM");
     } catch {
@@ -7032,6 +7065,10 @@ const isMain =
   process.argv[1] &&
   realOrSelf(fileURLToPath(import.meta.url)) === realOrSelf(path.resolve(process.argv[1]));
 if (isMain) {
+  // Startup hygiene (openspec 5.2): before doing any work, sweep temp residue a
+  // previous crashed run left behind. Awaited but never fatal — the sweep
+  // already swallows its own errors, and `facet tide …` below inherits it.
+  await sweepStaleQuietly();
   try {
     // `facet tide <args…>` forwards to the tide CLI (a coding solution built ON
     // facet: same ledger, facet chat for turns). Intercepted BEFORE parseArgs so

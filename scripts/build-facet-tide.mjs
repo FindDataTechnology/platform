@@ -41,6 +41,10 @@ const CLOSURE = [
   "server/browser-steps-probe.js",
   "lib/wave-ledger.js",
   "lib/turn-claim.js",
+  // tide-local-execution-hygiene: the temp-dir / child-process registry. Tide's
+  // local rounds and every script that runs one import it, so it has to ship or
+  // a published install dies on import (`ERR_MODULE_NOT_FOUND`).
+  "lib/temp-registry.mjs",
   "agent-runner/acp-task-runner.js",
   "agent-runner/harness/acp.js",
   "agent-runner/harness/adapter.js",

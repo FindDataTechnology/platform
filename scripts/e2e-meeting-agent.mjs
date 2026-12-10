@@ -10,16 +10,21 @@
 //
 // Requires: LLM/VOICE key reachable. Prints PASS/FAIL per hop.
 import express from "express";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { registerTempDir, sweepStaleQuietly, unregisterTempDir } from "../lib/temp-registry.mjs";
 import { registerZhiyuRoutes } from "../gateway/zhiyu/index.js";
 
 const KEY = process.env.VOICE_API_KEY || process.env.LLM_API_KEY;
 if (!KEY) { console.error("VOICE_API_KEY/LLM_API_KEY required"); process.exit(2); }
+await sweepStaleQuietly();
 const OWNER = process.env.E2E_OWNER || "owner@example.test";
 const SECRET = "e2e-gw-secret";
+// The meeting store writes under dataRoot; the run used to leave `e2e-mtg-*`
+// behind on every pass (the finally closed the server and nothing else).
 const dir = mkdtempSync(path.join(os.tmpdir(), "e2e-mtg-"));
+registerTempDir(dir);
 
 const app = express();
 app.use(express.json());
@@ -86,6 +91,8 @@ try {
   check("e2e ran", false, e?.message || String(e));
 } finally {
   server.close(); z.close?.();
+  unregisterTempDir(dir);
+  rmSync(dir, { recursive: true, force: true });
 }
 console.log(failures ? `\n${failures} check(s) failed` : "\nall checks passed");
 process.exit(failures ? 1 : 0);

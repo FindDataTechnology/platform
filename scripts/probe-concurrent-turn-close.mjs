@@ -29,6 +29,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { HarnessClient } from "@deepseek-ai/dsh-sdk-client";
 import { dshClientRuntime } from "../lib/dsh-client-launch.js";
+import { registerTempDir, sweepStaleQuietly, unregisterTempDir } from "../lib/temp-registry.mjs";
 import { ensureScratchTree, pollUntil, sleep, treeDshVersion, withTimeout } from "./lib/dsh-contracts/contracts.mjs";
 
 const REPO_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -113,6 +114,8 @@ function statusTrace(notifications, sessionId) {
 }
 
 async function main() {
+  // Startup hygiene before this probe builds anything in tmpdir.
+  await sweepStaleQuietly();
   // --tree/--bin mirror the contracts runner: probe ANY dsh install (e.g. a
   // 0.2.1-alpha.1 candidate) without touching the pinned matrix.
   const argTree = process.argv.includes("--tree") ? process.argv[process.argv.indexOf("--tree") + 1] : null;
@@ -130,8 +133,16 @@ async function main() {
   const bin = argBin || join(tree, "node_modules", ".bin", "dsh");
   if (!existsSync(bin)) throw new Error(`dsh binary not found at ${bin}`);
 
-  const home = mkdtempSync(join(tmpdir(), "probe-close-home-"));
-  const workspace = mkdtempSync(join(tmpdir(), "probe-close-ws-"));
+  // ONE root for both throwaway trees, registered the moment it exists: the
+  // `finally` below only runs after `startDummyLlm()` resolves, and a throw or a
+  // Ctrl-C in between used to leave a `probe-close-home-*` (dsh profile, symlinked
+  // node_modules) plus a `probe-close-ws-*` behind — every time.
+  const root = mkdtempSync(join(tmpdir(), "probe-close-"));
+  registerTempDir(root);
+  const home = join(root, "home");
+  const workspace = join(root, "ws");
+  mkdirSync(home, { recursive: true });
+  mkdirSync(workspace, { recursive: true });
   const dummyLlm = await startDummyLlm();
   let client = null;
   let watcher = null;
@@ -308,8 +319,8 @@ async function main() {
     pump?.catch(() => {});
     try { await client?.close(); } catch { /* best effort */ }
     await dummyLlm.close();
-    rmSync(home, { recursive: true, force: true });
-    rmSync(workspace, { recursive: true, force: true });
+    unregisterTempDir(root);
+    rmSync(root, { recursive: true, force: true });
   }
 }
 

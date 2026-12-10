@@ -32,10 +32,26 @@
 //     [--stall-ms 240000] [--max-ms 2400000]
 //
 // Exit 0 = a completion whose --check passed. Non-zero = exhausted retries.
+//
+// Local execution hygiene (openspec: tide-local-execution-hygiene 2.1/2.2): the
+// ledger, the corrective taskfiles and the attempt log all live inside ONE
+// withTempDir, so a run that exits early, throws, or is interrupted leaves no
+// `acp-drive-*` / `task-*-retry*` residue behind. The worker is spawned
+// detached (it must lead its own process group so a stall can kill the group),
+// and is therefore REGISTERED: the exit/SIGINT/SIGTERM hook kills that group
+// even when this parent dies without finishing the loop.
+// FACET_KEEP_TMP=1 keeps the run dir (and prints it) for post-mortems.
 import { execFileSync, spawn } from "node:child_process";
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import {
+  keepTmp,
+  registerChildProcess,
+  sweepStaleQuietly,
+  unregisterChildProcess,
+  withTempDir,
+} from "../lib/temp-registry.mjs";
 
 const arg = (n, d = null) => { const i = process.argv.indexOf(`--${n}`); return i === -1 ? d : process.argv[i + 1]; };
 const harness = arg("harness", "doubao");
@@ -46,11 +62,21 @@ const tag = arg("tag", "drive");
 const maxRetries = Number(arg("max-retries", "1")); // 6.5: one seeded restart only; tiered recovery lives in session-supervise
 const stallMs = Number(arg("stall-ms", String(4 * 60 * 1000)));
 const maxMs = Number(arg("max-ms", String(40 * 60 * 1000)));
+// The launcher is an external script (not shipped in this repo). The override
+// exists so the hygiene checks can drive a stub worker instead of a real
+// harness — the process/registry lifecycle under test is identical.
+const launcher = process.env.FACET_ACP_LAUNCHER || "/tmp/run-worker-tracked.sh";
 
 if (!taskFile || !existsSync(taskFile)) { console.error("acp-drive: --task file required"); process.exit(2); }
 const baseTask = readFileSync(taskFile, "utf8");
-const ledger = path.join(tmpdir(), `acp-drive-${tag}.jsonl`);
-const log = (o) => appendFileSync(ledger, `${JSON.stringify({ t: Date.now(), ...o })}\n`);
+// The launcher's own per-attempt log stays where the LAUNCHER writes it
+// (`tmpdir()/acp-out-<tag>.log`, hardcoded in the external script); acp-drive
+// only reads it for progress. It is deleted at the end of the run below.
+const outPath = path.join(tmpdir(), `acp-out-${tag}.log`);
+// The ledger moves into the run's withTempDir (assigned there); until then the
+// logger is a no-op so a failure before setup cannot write into a dead path.
+let ledger = null;
+const log = (o) => { if (ledger) appendFileSync(ledger, `${JSON.stringify({ t: Date.now(), ...o })}\n`); };
 
 // Real progress = the worktree changed OR a new non-tool line appeared. doubao
 // prints "[doubao:tool] 继续处理任务中" repeatedly while merely *turning*; those
@@ -59,9 +85,8 @@ function fingerprint() {
   let git = "";
   try { git = execFileSync("git", ["status", "--short"], { cwd: workdir, encoding: "utf8" }).replace(/^\?\?.*$/gm, ""); } catch {}
   let real = "";
-  const out = path.join(tmpdir(), `acp-out-${tag}.log`);
-  if (existsSync(out)) {
-    real = readFileSync(out, "utf8").split("\n").filter((l) => l && !l.includes("[doubao:tool]") && !l.includes("[claude:tool]")).length.toString();
+  if (existsSync(outPath)) {
+    real = readFileSync(outPath, "utf8").split("\n").filter((l) => l && !l.includes("[doubao:tool]") && !l.includes("[claude:tool]")).length.toString();
   }
   return `${git.length}:${real}`;
 }
@@ -75,14 +100,19 @@ function cpuIdle(pid) {
 
 function runOnce() {
   return new Promise((resolve) => {
-    const outPath = path.join(tmpdir(), `acp-out-${tag}.log`);
     // The tracked launcher writes the done-marker + the per-attempt log; reuse it.
     // Explicitly inherit PATH (no more bash -lc which drops PATH).
-    const child = spawn("/tmp/run-worker-tracked.sh", [harness, taskFile, workdir, tag], {
+    const child = spawn(launcher, [harness, taskFile, workdir, tag], {
       stdio: ["ignore", "pipe", "pipe"],
+      // detached => the worker leads its own process GROUP, which is what makes
+      // the stall/timeout kill (`kill(-pid)`) reach the worker's own children.
+      // The cost of detached is exactly the orphan risk this change closes:
+      // the pid goes into the registry, so the exit hook kills the group even
+      // if this parent dies mid-attempt.
       detached: true,
       env: { ...process.env, PATH: process.env.PATH },
     });
+    registerChildProcess(child, { group: true });
     child.unref();
 
     // Heartbeat watchdog: read stdout for {type:"heartbeat",pid,timestamp} lines
@@ -146,7 +176,17 @@ function runOnce() {
     child.on("exit", () => {
       clearInterval(iv);
       clearInterval(heartbeatIv);
+      unregisterChildProcess(child.pid);
       resolve({ outcome: "exited", ms: Date.now() - start, outPath });
+    });
+    // A missing/unexecutable launcher used to be an UNCAUGHT 'error' event —
+    // the driver died with a stack instead of reporting "no worker". Both the
+    // stall judge and the ledger are pointless if spawn itself failed.
+    child.on("error", (e) => {
+      clearInterval(iv);
+      clearInterval(heartbeatIv);
+      unregisterChildProcess(child.pid);
+      resolve({ outcome: "spawn-error", ms: Date.now() - start, outPath, reason: e?.message || String(e) });
     });
   });
 }
@@ -163,35 +203,66 @@ function checkPasses() {
   }
 }
 
-let corrective = "";
-for (let attempt = 1; attempt <= maxRetries; attempt += 1) {
-  const taskPath = attempt === 1 ? taskFile : path.join(tmpdir(), `task-${tag}-retry${attempt}.txt`);
-  if (attempt > 1) writeFileSync(taskPath, `${baseTask}\n\n--- CORRECTIVE (attempt ${attempt}) ---\n${corrective}\n`);
-  console.log(`[acp-drive] attempt ${attempt}/${maxRetries} (${harness}) workdir=${workdir}`);
-  log({ event: "attempt", attempt, taskPath });
+// ── the attempt loop, inside ONE run dir ────────────────────────────────────
+// `process.exit()` inside the callback would skip withTempDir's `finally`, so
+// the loop RETURNS a code and the process exits after the dir is gone.
+await sweepStaleQuietly(); // next run's hygiene for the previous crash
+const exitCode = await withTempDir(
+  async (runDir) => {
+    ledger = path.join(runDir, `ledger-${tag}.jsonl`);
+    let corrective = "";
+    for (let attempt = 1; attempt <= maxRetries; attempt += 1) {
+      const taskPath = attempt === 1 ? taskFile : path.join(runDir, `task-${tag}-retry${attempt}.txt`);
+      if (attempt > 1) writeFileSync(taskPath, `${baseTask}\n\n--- CORRECTIVE (attempt ${attempt}) ---\n${corrective}\n`);
+      console.log(`[acp-drive] attempt ${attempt}/${maxRetries} (${harness}) workdir=${workdir}`);
+      log({ event: "attempt", attempt, taskPath });
 
-  const r = await runOnce();
-  console.log(`[acp-drive] attempt ${attempt} → ${r.outcome} after ${Math.round(r.ms / 1000)}s`);
-  log({ event: "attempt-end", attempt, outcome: r.outcome, ms: r.ms });
+      const r = await runOnce();
+      console.log(`[acp-drive] attempt ${attempt} → ${r.outcome} after ${Math.round(r.ms / 1000)}s`);
+      log({ event: "attempt-end", attempt, outcome: r.outcome, ms: r.ms });
+      if (r.outcome === "spawn-error") {
+        // No worker at all (launcher missing/unexecutable): retrying the same
+        // spawn cannot help, so say it once and fail the run.
+        console.error(`[acp-drive] ✗ 无法启动 worker（${launcher}）：${r.reason}`);
+        log({ event: "spawn-error", attempt, reason: r.reason });
+        return 3;
+      }
 
-  if (r.outcome === "timeout") {
-    corrective = `上次运行超时（${Math.round(r.ms / 1000)}s）。缩小范围，只做 --task 里最小的一片，别装依赖/别跑全量。`;
-    continue;
+      if (r.outcome === "timeout") {
+        corrective = `上次运行超时（${Math.round(r.ms / 1000)}s）。缩小范围，只做 --task 里最小的一片，别装依赖/别跑全量。`;
+        continue;
+      }
+      // exited or stalled: judge by the OUTPUT gate, never by the worker's word.
+      const g = checkPasses();
+      log({ event: "check", attempt, ok: g.ok, why: g.why });
+      if (r.outcome === "exited" && g.ok) {
+        console.log(`[acp-drive] ✓ done (attempt ${attempt}): ${g.why}`);
+        log({ event: "done", attempt });
+        return 0;
+      }
+      corrective = r.outcome === "stalled"
+        ? `上次在 ${Math.round(r.ms / 1000)}s 后卡住（0% CPU 无产出）——很可能在跑 npm install / 等网络 / 读整仓。别做这些：用已存在的 node_modules、只碰 --task 指定的文件、跑 --task 里给的命令。输出检查未过：${g.why}`
+        : `运行结束了但输出检查没过：${g.why}。把这条当成未完成，补上缺失的文件/命令产出。`;
+      console.log(`[acp-drive] attempt ${attempt} not accepted: ${g.why}`);
+    }
+
+    console.error(
+      keepTmp()
+        ? `[acp-drive] ✗ exhausted ${maxRetries} attempts; ledger kept at ${ledger} (FACET_KEEP_TMP=1)`
+        : `[acp-drive] ✗ exhausted ${maxRetries} attempts; ledger removed with the run dir (FACET_KEEP_TMP=1 keeps it)`,
+    );
+    log({ event: "exhausted", maxRetries });
+    return 1;
+  },
+  { prefix: "acp-drive-" },
+);
+// The per-attempt log belongs to this tag only; left behind, the NEXT run reads
+// it as a fresh "real progress" count and cannot see a stall on its first tick.
+if (!keepTmp()) {
+  try {
+    rmSync(outPath, { force: true });
+  } catch {
+    /* nothing to remove */
   }
-  // exited or stalled: judge by the OUTPUT gate, never by the worker's word.
-  const g = checkPasses();
-  log({ event: "check", attempt, ok: g.ok, why: g.why });
-  if (r.outcome === "exited" && g.ok) {
-    console.log(`[acp-drive] ✓ done (attempt ${attempt}): ${g.why}`);
-    log({ event: "done", attempt });
-    process.exit(0);
-  }
-  corrective = r.outcome === "stalled"
-    ? `上次在 ${Math.round(r.ms / 1000)}s 后卡住（0% CPU 无产出）——很可能在跑 npm install / 等网络 / 读整仓。别做这些：用已存在的 node_modules、只碰 --task 指定的文件、跑 --task 里给的命令。输出检查未过：${g.why}`
-    : `运行结束了但输出检查没过：${g.why}。把这条当成未完成，补上缺失的文件/命令产出。`;
-  console.log(`[acp-drive] attempt ${attempt} not accepted: ${g.why}`);
 }
-
-console.error(`[acp-drive] ✗ exhausted ${maxRetries} attempts; ledger ${ledger}`);
-log({ event: "exhausted", maxRetries });
-process.exit(1);
+process.exit(exitCode);

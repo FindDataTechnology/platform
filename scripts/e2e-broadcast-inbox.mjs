@@ -22,6 +22,9 @@ import os from "node:os";
 import path from "node:path";
 import { mkdtempSync, rmSync } from "node:fs";
 import { BROADCAST_LEDGER_DDL, createBroadcastLedger, createNotificationStore } from "../lib/broadcast-store.js";
+import { registerTempDir, sweepStaleQuietly, unregisterTempDir } from "../lib/temp-registry.mjs";
+
+await sweepStaleQuietly();
 
 const results = [];
 const check = (name, ok, detail = "") => {
@@ -32,18 +35,24 @@ const check = (name, ok, detail = "") => {
 // ── 1. seq monotonic across a wipe ──────────────────────────────────────────
 {
   const dir = mkdtempSync(path.join(os.tmpdir(), "bc-e2e-"));
-  const db = new Database(path.join(dir, "ledger.db"));
-  db.exec(BROADCAST_LEDGER_DDL);
-  const l = createBroadcastLedger({ db });
-  const a = l.recordBroadcast({ actor: "e2e", audience: { kind: "all" }, hitCount: 1, recipients: ["x@y"] });
-  const b = l.recordBroadcast({ actor: "e2e", audience: { kind: "all" }, hitCount: 1, recipients: ["x@y"] });
-  db.prepare("DELETE FROM broadcasts").run();
-  db.prepare("DELETE FROM broadcast_receipts").run();
-  const c = l.recordBroadcast({ actor: "e2e", audience: { kind: "all" }, hitCount: 1, recipients: ["x@y"] });
-  check("seq keeps counting up after the ledger is wiped", c.seq > b.seq, `${a.seq},${b.seq} → ${c.seq}`);
-  check("a cell holding the old cursor still sees the new broadcast", l.pendingSince(b.seq).some((r) => r.id === c.id));
-  db.close();
-  rmSync(dir, { recursive: true, force: true });
+  registerTempDir(dir);
+  try {
+    const db = new Database(path.join(dir, "ledger.db"));
+    db.exec(BROADCAST_LEDGER_DDL);
+    const l = createBroadcastLedger({ db });
+    const a = l.recordBroadcast({ actor: "e2e", audience: { kind: "all" }, hitCount: 1, recipients: ["x@y"] });
+    const b = l.recordBroadcast({ actor: "e2e", audience: { kind: "all" }, hitCount: 1, recipients: ["x@y"] });
+    db.prepare("DELETE FROM broadcasts").run();
+    db.prepare("DELETE FROM broadcast_receipts").run();
+    const c = l.recordBroadcast({ actor: "e2e", audience: { kind: "all" }, hitCount: 1, recipients: ["x@y"] });
+    check("seq keeps counting up after the ledger is wiped", c.seq > b.seq, `${a.seq},${b.seq} → ${c.seq}`);
+    check("a cell holding the old cursor still sees the new broadcast", l.pendingSince(b.seq).some((r) => r.id === c.id));
+    db.close();
+  } finally {
+    // A failing assertion above must not leave the throwaway ledger behind.
+    unregisterTempDir(dir);
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 // ── 2 + 3. lane order and TODO semantics, over a real cell db ───────────────
