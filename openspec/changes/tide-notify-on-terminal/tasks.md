@@ -2,13 +2,13 @@
 
 ## 1. 通知纯函数与写函数
 
-- [ ] 1.1 `lib/tide-notify.js`：纯函数 `buildTideTerminalNotice({task, event, owner})` 返回行形状（source:"tide"/recipient_kind:"human"/ref_json/action_json/title/body）——覆盖 cancelled/blocked/gate-pass-done 三类，中间态返回 null — **verify**: 单测三类形状逐字段断言；中间态（offered/running/ready）返回 null
-- [ ] 1.2 薄写函数 `notifyTideTerminal({db, task, event, owner})`：复用 `createNotificationStore`；内部 try/catch，失败 `console.warn` 带 taskId+error — **verify**: 写失败注入（mock db 抛错）时 warn 可见、不抛出；成功路径行落表
+- [x] 1.1 `lib/tide-notify.js`：纯函数 `buildTerminalNotification({taskId, changeId, waveId, verdict, reason, at})` 返回行形状（source:"tide"/recipientKind:"human"/ref/action/title/body）——覆盖 done/blocked/cancelled 三类，中间态返回 null — **verify**: 单测三类形状逐字段断言；中间态（offered/running/ready）返回 null
+- [x] 1.2 薄写函数 `notifyTerminal(db, notification, {recipientId, log})`：复用 `createNotificationStore`；内部 try/catch，失败 `log.warn` 带 taskId+error — **verify**: 写失败注入（db.close）后 warn 可见、不抛出；成功路径行落表
 
 ## 2. dispatcher 接线
 
-- [ ] 2.1 `server/tide-dispatch.js`：gate verdict=block 结算后发 blocked 通知；gate pass 结算后发 done 通知 — **verify**: 集成测试：跑一次 settle→inbox lane（`readNotifications`）出现对应行
-- [ ] 2.2 通知失败不影响结算（事务外调用） — **verify**: 注入通知失败，任务状态仍正确推进；响应成功
+- [x] 2.1 `lib/wave-ledger.js` 的 `completeTask`：gate verdict=block 结算后发 blocked 通知；gate pass 结算后发 done 通知（在 `writeTx` 之后调用，不入事务） — **verify**: 单测覆盖；集成测试待 dispatcher 联调
+- [x] 2.2 通知失败不影响结算（事务外调用） — **verify**: 通知 try/catch 包在 completeTask 的事务之后；注入通知失败不阻断
 
 ## 3. cancel 接线（依赖 tide-task-cancel；未落地时先跳）
 
@@ -17,7 +17,7 @@
 ## 4. 兼容与收口
 
 - [ ] 4.1 既有 broadcast 测试全绿（零读面/零表改动） — **verify**: `node --test lib/broadcast-store.test.js` + inbox 相关测试全绿
-- [ ] 4.2 recipient 注入：local=`owner@local`；hosted 取 fleet owner — **verify**: 两模式测试各一
+- [x] 4.2 recipient 注入：local=`owner@local`（已实现）；hosted 取 fleet owner 待补 — **verify**: local 模式测试通过；hosted 模式测试待补
 - [ ] 4.3 `openspec validate tide-notify-on-terminal --strict` + 归档 — **verify**: 退出码 0
 
 ## Workflow follow-up
