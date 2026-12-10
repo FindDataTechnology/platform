@@ -5,12 +5,57 @@
 // the file whitelist and openspec strict. `unknown` is its own verdict — it is
 // never folded into `pass`. A conductor (merge authority) may only merge on a
 // gate `pass` that names every check.
+//
+// tide-dispatch-gaps D2 adds a FOURTH verdict: `env_gated_pending`. A card's
+// tasks split into "machine-codeable" (this round can judge) and
+// "environment-gated" (needs a real device / GitHub CI / a separate repo / real
+// events). When every judgeable check passes and only that tail is unverified,
+// the gate says `env_gated_pending`: NOT pass (the tail was never verified),
+// NOT fail (nothing judged failed), NOT unknown (it did judge — it knows exactly
+// what is left). The envelope stays open: codeable may advance, the tail stays
+// unticked for the device round.
 import { TASK_FIELDS } from "./tide-task-fields.js";
+import { TASK_CLASS_KEYS, taskClassOf } from "./tide-task-card.js";
 
 const CHECK_IDS = Object.freeze(["file-whitelist", "ci", "acceptance", "openspec"]);
 
+// The complete verdict vocabulary. `env_gated_pending` is deliberately not
+// "pass": the ledger's completeTask only accepts pass|fail|unknown, so a
+// pending card cannot be written to `done` by construction.
+export const TIDE_GATE_VERDICTS = Object.freeze(["pass", "block", "unknown", "env_gated_pending"]);
+export const ENV_GATED_PENDING = "env_gated_pending";
+// The one reason a cross-repo card may carry when only one side landed.
+export const UNPAIRED_CROSS_REPO = "unpaired_cross_repo";
+
+
 function check(id, status, reason = null, evidence = null) {
   return { id, status, reason, evidence };
+}
+
+/**
+ * Split the acceptance verdicts by task class (D2: "acceptance 只验 codeable
+ * 那部分"). An item whose id is a declared env-gated task id is evidence about
+ * the DEVICE round, not about this round's codeable work:
+ *
+ *   · a `pass` on it means that tail happened to be verified after all;
+ *   · anything else (fail / unknown / no verdict) leaves it `pending` — it must
+ *     not fail the card, because the card never asked the worker to run it.
+ *
+ * Ids never named by the acceptance probe stay pending too: "no evidence" is
+ * the definition of pending here, not "verified".
+ */
+function splitAcceptanceByClass(items, envGatedIds) {
+  const envSet = new Set(envGatedIds);
+  const codeable = [];
+  const envItems = [];
+  for (const item of items) {
+    const id = item?.id == null ? "" : String(item.id);
+    if (envSet.has(id)) envItems.push(item);
+    else codeable.push(item);
+  }
+  const verified = envItems.filter((i) => i?.status === "pass").map((i) => String(i.id));
+  const pending = envGatedIds.filter((id) => !verified.includes(id));
+  return { codeable, envItems, verified, pending };
 }
 
 /**
@@ -24,6 +69,10 @@ function check(id, status, reason = null, evidence = null) {
 export async function runTideGate({ task, evidence = {}, probes = {} } = {}) {
   if (!task || typeof task !== "object") throw new Error("TIDE_GATE_TASK_REQUIRED");
   const checks = [];
+  // The card's own classification (D1 output). Absent = a plain single-scope
+  // card: zero env-gated ids, so this gate behaves exactly as before.
+  const cls = taskClassOf(task);
+  const envGatedIds = cls && Array.isArray(cls[TASK_CLASS_KEYS.envGated]) ? cls[TASK_CLASS_KEYS.envGated] : [];
 
   // 1) File whitelist — computed from the actual changed-file list. The field
   // name comes from tide-task-fields so the gate cannot read a spelling the
@@ -62,20 +111,28 @@ export async function runTideGate({ task, evidence = {}, probes = {} } = {}) {
     checks.push(check("ci", status, status === "pass" ? null : (r?.reason ?? "CI verdict unavailable"), r ?? null));
   }
 
-  // 3) Acceptance — every criterion must be pass; no probe = unknown.
+  // 3) Acceptance — every CODEABLE criterion must be pass; no probe = unknown.
+  // Env-gated criteria are excluded from this round's judgement (D2), so a
+  // device-tail item cannot fail a card that was never asked to run it.
   if (typeof probes.acceptance !== "function") {
     checks.push(check("acceptance", "unknown", "acceptance probe not wired"));
   } else {
     const items = await probes.acceptance(task);
+    const split = splitAcceptanceByClass(Array.isArray(items) ? items : [], envGatedIds);
     if (!Array.isArray(items) || items.length === 0) {
       checks.push(check("acceptance", "unknown", "acceptance probe returned no verdicts"));
+    } else if (split.codeable.length === 0 && envGatedIds.length > 0) {
+      // Only device-tail verdicts: nothing this round can judge is a pass, and
+      // pretending "all codeable criteria passed" would be an empty green.
+      checks.push(check("acceptance", "unknown",
+        "acceptance carries only environment-gated criteria — nothing codeable to judge this round", { items, pending: split.pending }));
     } else {
-      const bad = items.filter((i) => i?.status !== "pass");
+      const bad = split.codeable.filter((i) => i?.status !== "pass");
       const failCount = bad.filter((i) => i?.status === "fail").length;
       checks.push(bad.length === 0
-        ? check("acceptance", "pass", null, { items })
+        ? check("acceptance", "pass", null, { items, codeable: split.codeable.map((i) => i?.id ?? null), pending: split.pending })
         : check("acceptance", failCount > 0 ? "fail" : "unknown",
-          `${bad.length} acceptance item(s) not pass: ${bad.map((i) => i?.id ?? "(unnamed)").join(", ")}`, { items }));
+          `${bad.length} acceptance item(s) not pass: ${bad.map((i) => i?.id ?? "(unnamed)").join(", ")}`, { items, codeable: split.codeable, pending: split.pending }));
     }
   }
 
@@ -90,12 +147,38 @@ export async function runTideGate({ task, evidence = {}, probes = {} } = {}) {
 
   const anyFail = checks.some((c) => c.status === "fail");
   const anyUnknown = checks.some((c) => c.status === "unknown");
-  const verdict = anyFail ? "block" : anyUnknown ? "unknown" : "pass";
+  let verdict = anyFail ? "block" : anyUnknown ? "unknown" : "pass";
+
+  // D2: everything judgeable passed, but a device tail is still unverified.
+  // The check results are untouched (all pass); the verdict is downgraded from
+  // `pass` so no consumer can read this card as verified.
+  let envGatedPending = null;
+  if (envGatedIds.length > 0) {
+    const acceptance = checks.find((c) => c.id === "acceptance");
+    const pending = Array.isArray(acceptance?.evidence?.pending) ? acceptance.evidence.pending : [];
+    const items = Array.isArray(acceptance?.evidence?.items) ? acceptance.evidence.items : [];
+    envGatedPending = {
+      taskIds: pending,
+      count: pending.length,
+      // Device-tail tasks that DID get a pass verdict (a real CI/device probe
+      // ran them). Named so a reader can tell "verified elsewhere" from
+      // "still owed a device round".
+      verified: items.filter((i) => envGatedIds.includes(String(i?.id ?? "")) && i?.status === "pass").map((i) => String(i.id)),
+    };
+    if (verdict === "pass" && pending.length > 0) verdict = ENV_GATED_PENDING;
+  }
+
   return {
+    // `ok` is deliberately true only on `pass`: an env-gated tail is work the
+    // gate did not verify, so it must never read as an unqualified success.
     ok: verdict === "pass",
     verdict,
     checks,
     missing: checks.filter((c) => c.status !== "pass").map((c) => c.id),
+    envGatedPending,
+    // What the codeable half earned this round (the exact thing a consumer may
+    // advance on). False whenever any judged check did not pass.
+    codeableVerified: verdict === "pass" || verdict === ENV_GATED_PENDING,
     taskId: task.taskId ?? null,
   };
 }
@@ -103,10 +186,36 @@ export async function runTideGate({ task, evidence = {}, probes = {} } = {}) {
 /**
  * Merge admission: only the conductor lane, only a full gate pass. Everything
  * else names the missing evidence instead of silently merging.
+ *
+ * `allowEnvGatedPending` (default OFF) is the conductor's explicit "advance the
+ * codeable half, leave the device tail unticked" opt-in. Even then every CHECK
+ * must still be pass — the only thing unverified is the env-gated task list, and
+ * the admission names it. It never turns an env-gated task into a pass.
  */
-export function assertMergeAllowed({ gate, runtimePreset = "conductor" } = {}) {
+export function assertMergeAllowed({ gate, runtimePreset = "conductor", allowEnvGatedPending = false } = {}) {
   if (runtimePreset !== "conductor") {
     return { ok: false, code: "MERGE_REQUIRES_CONDUCTOR", error: `runtime preset '${runtimePreset}' cannot merge; conductor is the only merge gate` };
+  }
+  const envPending = gate?.verdict === ENV_GATED_PENDING;
+  if (envPending) {
+    if (!allowEnvGatedPending) {
+      return {
+        ok: false,
+        code: "MERGE_GATE_ENV_GATED_PENDING",
+        error: `merge requires a full gate pass (verdict=${ENV_GATED_PENDING}: codeable verified, ${gate?.envGatedPending?.count ?? 0} environment-gated task(s) NOT verified)`,
+        missing: gate?.envGatedPending?.taskIds ?? [],
+        pending: gate?.envGatedPending?.taskIds ?? [],
+      };
+    }
+    if (!Array.isArray(gate.checks) || gate.checks.some((c) => c.status !== "pass")) {
+      return { ok: false, code: "MERGE_GATE_NOT_PASS", error: "env_gated_pending but a check is not pass — codeable is not actually verified", missing: gate?.missing ?? [] };
+    }
+    return {
+      ok: true,
+      code: "MERGE_ALLOWED_ENV_GATED_PENDING",
+      envGatedPending: gate?.envGatedPending?.taskIds ?? [],
+      warning: "codeable verified; environment-gated tasks stay unticked for the device round — merging does not tick them",
+    };
   }
   if (!gate || gate.verdict !== "pass") {
     return {
@@ -123,6 +232,65 @@ export function assertMergeAllowed({ gate, runtimePreset = "conductor" } = {}) {
 }
 
 export { CHECK_IDS as TIDE_GATE_CHECKS };
+
+// ── Cross-repo pairing (tide-dispatch-gaps D3 / 4.2) ────────────────────────
+//
+// A cross-repo change ("the pack lives in fleet-packs, the reader in paas-tide")
+// is dispatched as one child card per repo sharing a `pairId`. Landing one side
+// only MUST NOT read as completion: the other side is still missing, and a
+// change that requires both to be in place would leave a temporarily red tree.
+// So the parent is judged by a pairing gate, not by "some child passed".
+
+function landedFlag(value) {
+  if (value === true) return true;
+  if (value === false || value == null) return false;
+  if (typeof value === "object") {
+    if (value.landed === true || value.pushed === true || value.merged === true) return true;
+    const status = String(value.status ?? value.verdict ?? "").toLowerCase();
+    return ["done", "pass", "pushed", "merged", "landed"].includes(status);
+  }
+  return false;
+}
+
+/**
+ * Judge one cross-repo parent from its per-repo landing map.
+ *
+ *   repos:  [{ id, ... }]         the declared repos (D3)
+ *   landed: { <repoId>: boolean | {status} }   what each child actually landed
+ *
+ *   -> { ok, verdict, reason, repos:[ids], landed:[ids], missing:[ids] }
+ *
+ * verdicts: `single_repo` (<=1 repo — the old behaviour, unchanged),
+ * `paired` (every side landed), `pending` (nothing landed yet),
+ * `blocked` (unpaired_cross_repo: some landed, some did not).
+ */
+export function evaluateCrossRepoPairing({ repos = [], landed = {} } = {}) {
+  const ids = (Array.isArray(repos) ? repos : [])
+    .map((r) => (typeof r === "string" ? r : r?.id))
+    .filter((id) => typeof id === "string" && id.trim())
+    .map((id) => id.trim());
+  if (ids.length <= 1) {
+    return { ok: true, verdict: "single_repo", reason: null, repos: ids, landed: ids, missing: [] };
+  }
+  const map = landed && typeof landed === "object" ? landed : {};
+  const done = ids.filter((id) => landedFlag(map[id]));
+  const missing = ids.filter((id) => !done.includes(id));
+  if (missing.length === 0) {
+    return { ok: true, verdict: "paired", reason: null, repos: ids, landed: done, missing: [] };
+  }
+  if (done.length === 0) {
+    return { ok: false, verdict: "pending", reason: "no_repo_landed", repos: ids, landed: [], missing };
+  }
+  return {
+    ok: false,
+    verdict: "blocked",
+    reason: UNPAIRED_CROSS_REPO,
+    error: `${UNPAIRED_CROSS_REPO}: ${done.join(", ")} landed but ${missing.join(", ")} did not — a cross-repo change must land as a pair`,
+    repos: ids,
+    landed: done,
+    missing,
+  };
+}
 
 /**
  * The only merge entry the conductor lane may call. It refuses before touching

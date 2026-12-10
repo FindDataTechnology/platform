@@ -25,13 +25,15 @@
 //   --changes   comma-separated openspec change ids (proposal dirs)
 //   --repo      repository root the task binds to (git toplevel of the worktree)
 //   --cwd       where the worker runs (the isolated worktree; default = repo)
+//   --repos     cross-repo changes (D3): "id:path[:branch],id:path[:branch]".
+//               When given with >=2 entries, every change fans out to one child
+//               card PER repo sharing a pairId; a change whose repos did not all
+//               land is reported blocked(unpaired_cross_repo), never done.
 //   --harness   ACP harness for the raw-acp runner (default doubao; uses localAcpSpawnSpec)
 //   --facet-harness  harness passed to `facet chat` (default acp; dsh = built-in)
 //   --model     model passed through to `facet chat`
 //   --limit     max tasks dispatched per pass (default session-budget maxChildren)
 //   --db        wave-ledger db path (default a temp file — a backlog run is one wave)
-//   --fleet     fleet lane (default tide-backlog); one open wave per fleet, so
-//               distinct --fleet names run in PARALLEL
 //   --dry-run   build the wave + report the plan, dispatch nothing
 //
 // FACET_BIN (default `facet`) selects the facet entry the runner shells out to,
@@ -40,6 +42,8 @@
 //
 // The script exits 1 if any task ends blocked; the report names each one so a
 // failed backlog is never a silent green (same posture as the gate itself).
+// Exit 4 means "codeable done, environment-gated tails pending" (env_gated_pending):
+// not a failure, and emphatically not "all done" either.
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -47,6 +51,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { classifyOpenTasks } from "./tide-task-classify.mjs";
 import { assertRepoDispatchable } from "./tide-repo-inflight.mjs";
+import { parseReposSpec, planCrossRepoChildren } from "../server/tide-task-card.js";
+import { evaluateCrossRepoPairing } from "../server/tide-gate.js";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -63,6 +69,16 @@ if (changeList.length === 0) {
 }
 const repoRoot = path.resolve(arg("repo", REPO_ROOT));
 const runCwd = path.resolve(arg("cwd", repoRoot));
+// Cross-repo declaration (D3/4.1). Absent = the old single-repo dispatch, byte
+// for byte: no fan-out, no pairId, no pairing verdict.
+let repoSpecs = null;
+try {
+  repoSpecs = parseReposSpec(arg("repos", ""));
+} catch (e) {
+  console.error(`tide-run-backlog: ${e.message}`);
+  process.exit(2);
+}
+const crossRepo = Array.isArray(repoSpecs) && repoSpecs.length > 1;
 const harness = arg("harness", "doubao");
 // Optional pack binding: when set, the worker carries the pack's persona +
 // skills + MCP (tide-acp-pack-context). Threaded into facet chat --pack/--agent.
@@ -200,6 +216,10 @@ function whitelistFor(changeDir) {
 }
 
 const built = [];
+// One change = one card in the single-repo path; in the cross-repo path it is a
+// group of child cards (one per repo, shared pairId) and the change verdict is
+// the pairing gate's call (D3), never "some child passed".
+const groups = [];
 for (const change of changeList) {
   const changeDir = path.join(repoRoot, openspecRoot, "changes", change);
   const hasSpec = existsSync(changeDir);
@@ -218,44 +238,80 @@ for (const change of changeList) {
     console.log(`[tide-run-backlog] ${change}: 跳过——只剩环境门 task，无代码可派`);
     continue;
   }
-  const taskId = `bl-${change}`;
-  const card = buildTideTaskCard({
+  const acceptance = [{ id: "ticks", kind: "file-contains", target: `${openspecRoot}/changes/${change}/tasks.md`, expect: "- [x]" }];
+  // A backlog change touches arbitrary files; a strict file whitelist would
+  // false-fail it at the gate (the change itself is the scope, see the gate's
+  // change-bound branch). So dispatch with the derived scope when we have one
+  // and `./` otherwise; the gate reads `unknown` rather than blocking.
+  const whitelist = derivedScope.length > 0 ? derivedScope : ["./"];
+  // Build the card for one repo. `taskClass` is the classifier's output, so the
+  // card (and the gate) know which tasks are codeable and which are tails.
+  const cardFor = (taskId, repoPath, repoBranch, repoBase, extra = {}) => buildTideTaskCard({
     taskId,
     title: change,
     prompt: promptFor(change, openspecRoot, { envGated: cls.envGated }),
     waveId: wave.waveId,
     changeId: change,
-    repo: repoRoot,
-    baseSha,
-    branch,
-    // A backlog change touches arbitrary files under its own change dir + the
-    // An implement-a-change task legitimately spans files its docs never
-    // enumerate (types, locales, a deleted old module). A strict file whitelist
-    // would false-fail those at the gate. So the backlog dispatches with an
-    // EMPTY whitelist → the gate's file-whitelist check reads `unknown` (it does
-    // not block); "did real work land" is judged by scopedProbe/CI/openspec, and
-    // the acceptance ticks the change's own tasks.md. (The derived `whitelist`
-    // is logged, not enforced, for operator reference.)
-    fileWhitelist: derivedScope.length > 0 ? derivedScope : ["./"],
-    acceptance: [{ id: "ticks", kind: "file-contains", target: `${openspecRoot}/changes/${change}/tasks.md`, expect: "- [x]" }],
+    repo: repoPath,
+    baseSha: repoBase,
+    branch: repoBranch,
+    fileWhitelist: whitelist,
+    acceptance,
     deliverable: "required",
     deadlineSeconds: 1800,
+    taskClass: cls,
+    ...extra,
   });
-  // Dry runs and guard refusals must not touch the ledger at all: task ids are
-  // deterministic (`bl-<change>`), so a registered-then-abandoned row blocks
-  // every later dispatch of that change (TASK_DUPLICATE — hit for real
-  // 2026-12-10). Registration happens only once the run is committed to
-  // dispatching, below.
-  built.push({ change, taskId, card, hasSpec });
+
+  if (!crossRepo) {
+    const taskId = `bl-${change}`;
+    const card = cardFor(taskId, repoRoot, branch, baseSha);
+    // Registration is DEFERRED (below, after dry-run + in-flight gates): task
+    // ids are deterministic, so a registered-then-abandoned row poisons every
+    // later dispatch of this change (TASK_DUPLICATE — hit for real 2026-12-10).
+    built.push({ change, taskId, repos: null, pairId: null, hasSpec, card });
+    groups.push({ change, repos: null, pairId: null, taskIds: [taskId], hasSpec });
+    continue;
+  }
+
+  // Cross-repo (D3 a): per-repo child cards, one pairId. Each child binds its
+  // own repo/base/branch; `repos` rides on every child so the pair is visible
+  // from any one of them.
+  const plan = planCrossRepoChildren({ changeId: change, repos: repoSpecs, taskIdPrefix: "bl" });
+  const children = [];
+  for (const child of plan.children) {
+    let childBase = null;
+    let childBranch = child.branch;
+    try {
+      childBase = git(["rev-parse", "HEAD"], child.repo);
+      childBranch = childBranch ?? git(["rev-parse", "--abbrev-ref", "HEAD"], child.repo);
+    } catch {
+      console.error(`[tide-run-backlog] ${change}: 跨仓子卡 ${child.repoId} 的 ${child.repo} 不是 git worktree — 无法成对派发`);
+      continue;
+    }
+    const card = cardFor(child.taskId, child.repo, childBranch, childBase, {
+      repos: repoSpecs,
+      pairId: plan.pairId,
+    });
+    children.push({ repoId: child.repoId, repo: child.repo, taskId: child.taskId });
+    built.push({ change, taskId: child.taskId, repos: repoSpecs, pairId: plan.pairId, repoId: child.repoId, hasSpec, card });
+  }
+  if (children.length === 0) {
+    console.error(`[tide-run-backlog] ${change}: 跨仓无可用子卡（%d 个仓均不可读），不派发`, repoSpecs.length);
+    continue;
+  }
+  groups.push({ change, repos: repoSpecs, pairId: plan.pairId, taskIds: children.map((c) => c.taskId), children, hasSpec });
 }
-const plan = built.map((b) => `  · ${b.change}${b.hasSpec ? "" : "  (⚠ change dir missing)"}`).join("\n");
+
+const plan = built.map((b) => `  · ${b.change}${b.repoId ? ` [${b.repoId}]` : ""}${b.hasSpec ? "" : "  (⚠ change dir missing)"}`).join("\n");
 console.log(`[tide-run-backlog] wave=${wave.waveId} db=${dbPath}`);
 console.log(`[tide-run-backlog] repo=${repoRoot} cwd=${runCwd} branch=${branch} base=${baseSha.slice(0, 9)} harness=${resolvedHarnessName}`);
+if (crossRepo) console.log(`[tide-run-backlog] 跨仓派发: ${repoSpecs.map((r) => `${r.id}@${r.path}`).join(" + ")}（逐仓子卡，共享 pairId；单边落 = blocked(unpaired_cross_repo)）`);
 console.log(`[tide-run-backlog] backlog (${built.length}):\n${plan}`);
 
 if (dryRun) {
   closeWave(wave.waveId); // no dispatch → no open wave left behind
-  console.log(`[tide-run-backlog] --dry-run: ${built.length} change(s) planned, nothing dispatched.`);
+  console.log(`[tide-run-backlog] --dry-run: ${built.length} card(s) planned, nothing dispatched.`);
   process.exit(0);
 }
 
@@ -264,9 +320,11 @@ if (dryRun) {
 // collision this run hit. Override with --allow-in-flight.
 if (!has("allow-in-flight")) {
   const expectBranch = arg("expect-branch", null);
+  // A cross-repo run writes into EVERY declared repo, so every one of them is
+  // held to the same rule: a dirty tree another session owns is a refusal.
+  const guarded = crossRepo ? [...new Set([repoRoot, runCwd, ...repoSpecs.map((r) => r.path)])] : [repoRoot, ...(runCwd !== repoRoot ? [runCwd] : [])];
   try {
-    assertRepoDispatchable(repoRoot, { expectBranch });
-    if (runCwd !== repoRoot) assertRepoDispatchable(runCwd, { expectBranch });
+    for (const dir of guarded) assertRepoDispatchable(dir, { expectBranch });
   } catch (e) {
     closeWave(wave.waveId); // refused run leaves no open wave behind
     console.error(`[tide-run-backlog] ${e.message}`);
@@ -275,22 +333,24 @@ if (!has("allow-in-flight")) {
 }
 
 // Committed to dispatch: now write the ledger. A leftover row under the same
-// deterministic id (crashed pre-dispatch, or an earlier wave that never
+// deterministic id (a crashed pre-dispatch, or an earlier wave that never
 // settled) is reclaimed — but only when nothing is actively claiming it.
+let reclaimed = 0;
 for (const b of built) {
   const existing = getTask(b.taskId);
   if (existing) {
     const del = deleteTask(b.taskId);
     if (!del.ok) {
       closeWave(wave.waveId);
-      console.error(`[tide-run-backlog] ${b.change}: 旧任务 ${b.taskId} 正被 ${del.code} 占用，拒绝重派——先 settle 或换 --changes`);
+      console.error(`[tide-run-backlog] ${b.change}: 旧任务 ${b.taskId} 仍有 active claim (${del.code})，拒绝重派——先 settle 再派`);
       process.exit(3);
     }
-    console.log(`[tide-run-backlog] ${b.change}: 回收旧任务行 ${b.taskId}（wave=${existing.waveId}, status=${existing.status}）`);
+    reclaimed += 1;
   }
   registerTideCard(b.card); // writes the ledger task (via the card→task bridge)
   offerTask(b.taskId);
 }
+if (reclaimed > 0) console.log(`[tide-run-backlog] 回收了 ${reclaimed} 个旧任务行（确定性 id 复用）`);
 
 // ── Runner: facet-backed (default) or raw ACP ───────────────────────────────
 // The facet-backed runner shells out to `facet chat --harness acp --json
@@ -364,13 +424,21 @@ try {
   // and are not under openspec/ or this run's own scratch. Without this a dirty
   // tree makes every task read "delivered" (false positive), and the strict
   // whitelist misses files the docs never named (false negative).
-  const dirtyNow = () => {
+  const dirtyNow = (cwd = runCwd) => {
     try {
-      return new Set(execFileSync("git", ["-C", runCwd, "status", "--porcelain=v1", "--untracked-files=all"], { encoding: "utf8" })
+      return new Set(execFileSync("git", ["-C", cwd, "status", "--porcelain=v1", "--untracked-files=all"], { encoding: "utf8" })
         .split("\n").filter((l) => l.length > 3).map((l) => { let p = l.slice(3); const a = p.indexOf(" -> "); if (a >= 0) p = p.slice(a + 4); return p.replace(/^"|"$/g, ""); }));
     } catch { return new Set(); }
   };
-  const baseline = dirtyNow();
+  // Baseline per worktree: a cross-repo child edits a DIFFERENT repo, so the
+  // pre-existing dirt must be sampled in that repo or every child reads
+  // "delivered" (false positive) or "nothing" (false negative).
+  const baselineByCwd = new Map();
+  const baselineOf = (cwd) => {
+    const dir = typeof cwd === "string" && cwd ? cwd : runCwd;
+    if (!baselineByCwd.has(dir)) baselineByCwd.set(dir, dirtyNow(dir));
+    return baselineByCwd.get(dir);
+  };
   const { probeDeliverable } = await import("../server/tide-convergence.js");
   const scopedProbe = async (ctx) => {
     const obs = await probeDeliverable(ctx);
@@ -378,6 +446,7 @@ try {
     // Broaden: a real source change since baseline (excluding openspec + the
     // pre-existing dirt + this script's own .facet-home) IS a deliverable.
     const anyFiles = Array.isArray(obs.anyFiles) ? obs.anyFiles : [];
+    const baseline = baselineOf(ctx?.cwd);
     const fresh = anyFiles.filter((f) => !baseline.has(f) && !f.startsWith("openspec/") && !f.startsWith(".facet"));
     if (fresh.length > 0 && WORKTREE_OK(obs.reason)) return { ...obs, observed: true, reason: "deliverable_observed", fresh };
     return obs;
@@ -400,7 +469,8 @@ try {
       probe: scopedProbe,
       // The worker edits (and the deliverable probe reads) the run worktree —
       // not facet's private chat workspace. Same dir the runner passes as --work.
-      cwdForTask: () => runCwd,
+      // For a cross-repo child that is the child's own repo, never the parent's.
+      cwdForTask: (task) => (crossRepo && typeof task?.repo === "string" ? task.repo : runCwd),
     });
   } finally {
     clearInterval(beat);
@@ -410,18 +480,72 @@ try {
 }
 
 // ── Report: a task is DONE only if the ledger says so after the gate ─────────
-const rows = built.map((b) => {
-  const t = getTask(b.taskId);
-  return { change: b.change, taskId: b.taskId, status: t?.status ?? "unknown", gate: t?.gate ?? null };
-});
+//
+// `env_gated_pending` (D2) is its own row class: the codeable half was verified
+// and may advance, the device tail is still unticked. It is NOT done and NOT a
+// failure, so it must not print ✗-as-error nor a fake ✓.
+function verdictOf(task) {
+  return task?.evidenceRef?.gateVerdict ?? null;
+}
+
+const rows = [];
+for (const g of groups) {
+  const tasks = g.taskIds.map((id) => ({ taskId: id, task: getTask(id) }));
+  if (g.repos && g.repos.length > 1) {
+    const landed = {};
+    for (const c of g.children) landed[c.repoId] = getTask(c.taskId)?.status === "done";
+    const pairing = evaluateCrossRepoPairing({ repos: g.repos, landed });
+    rows.push({ kind: "group", change: g.change, pairing, tasks, repos: g.repos });
+    continue;
+  }
+  rows.push({ kind: "single", change: g.change, tasks, repos: null });
+}
 console.log("[tide-run-backlog] results:");
 for (const r of rows) {
-  const g = r.gate ? ` gate=${JSON.stringify(r.gate).slice(0, 80)}` : "";
-  console.log(`  ${r.status === "done" ? "✓" : "✗"} ${r.change}: ${r.status}${g}`);
+  if (r.kind === "group") {
+    const mark = r.pairing.ok ? "✓" : "✗";
+    console.log(`  ${mark} ${r.change}: ${r.pairing.verdict}${r.pairing.ok ? "" : ` (${r.pairing.reason}: landed ${r.pairing.landed.join(",") || "-"} / missing ${r.pairing.missing.join(",")})`}`);
+    for (const { taskId, task } of r.tasks) {
+      console.log(`      · ${taskId}: ${task?.status ?? "unknown"}${verdictOf(task) ? ` gate=${verdictOf(task)}` : ""}`);
+    }
+    continue;
+  }
+  const { task } = r.tasks[0];
+  const status = task?.status ?? "unknown";
+  const verdict = verdictOf(task);
+  const mark = status === "done" ? "✓" : verdict === "env_gated_pending" ? "…" : "✗";
+  const pending = task?.evidenceRef?.envGatedPending?.taskIds;
+  const detail = verdict === "env_gated_pending"
+    ? `gate=env_gated_pending（codeable 已验，待环境: ${(pending ?? []).join(",") || "?"}）`
+    : verdict ? `gate=${verdict}` : "";
+  console.log(`  ${mark} ${r.change}: ${status}${detail ? ` ${detail}` : ""}${verdict === "env_gated_pending" ? " [不记 pass，task 保持未勾]" : ""}`);
 }
-const blocked = rows.filter((r) => r.status !== "done");
-if (blocked.length > 0) {
-  console.error(`[tide-run-backlog] ${blocked.length}/${rows.length} not done: ${blocked.map((b) => b.change).join(", ")}`);
+
+const notDone = [];
+let pendingOnly = 0;
+for (const r of rows) {
+  if (r.kind === "group") {
+    // `pending` (nothing landed) and `blocked` (one side landed) are both
+    // "not done": the pairing gate never upgrades a partial pair.
+    if (!r.pairing.ok) notDone.push(`${r.change}(${r.pairing.reason})`);
+    continue;
+  }
+  const { task } = r.tasks[0];
+  if (task?.status === "done") continue;
+  if (verdictOf(task) === "env_gated_pending") {
+    pendingOnly += 1;
+    continue;
+  }
+  notDone.push(`${r.change}(${task?.status ?? "unknown"})`);
+}
+if (notDone.length > 0) {
+  console.error(`[tide-run-backlog] ${notDone.length}/${rows.length} not done: ${notDone.join(", ")}`);
   process.exit(1);
+}
+if (pendingOnly > 0) {
+  // Exit 4 is "codeable done, device tails pending". Neither success nor failure:
+  // the tails need the real-device/CI round, and their tasks.md boxes stay unticked.
+  console.error(`[tide-run-backlog] ${pendingOnly}/${rows.length} env_gated_pending: codeable 已验证，环境门尾巴待真机/CI 轮（不记 pass）`);
+  process.exit(4);
 }
 console.log(`[tide-run-backlog] ✓ all ${rows.length} change(s) done (gate-passed)`);

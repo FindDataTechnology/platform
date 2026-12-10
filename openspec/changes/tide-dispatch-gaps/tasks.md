@@ -8,20 +8,20 @@
 
 ## 2. 卡片与派发接线
 
-- [ ] 2.1 `server/tide-task-card.js`：卡片携带 `codeableTaskIds` / `envGatedTaskIds`（D1 产出），prompt 里点名 env-gated 项"需环境自证，做不了就如实 BLOCKED，别假勾"。
+- [x] 2.1 `server/tide-task-card.js`：卡片携带 `codeableTaskIds` / `envGatedTaskIds`（D1 产出），prompt 里点名 env-gated 项"需环境自证，做不了就如实 BLOCKED，别假勾"。
 - [x] 2.2 （已完成）tide-run-backlog 派发前分类：env-gated 剥离、纯尾巴 change 跳过、prompt 点名'别假勾、标 BLOCKED'。 `scripts/tide-run-backlog.mjs`：派发前跑分类；把 env-gated 清单打出来、codeable 编入卡。
 
 ## 3. gate 的 env_gated_pending
 
-- [ ] 3.1 `server/tide-gate.js`：acceptance 只验 codeable 部分；当 codeable 全 pass 且卡带未验 env-gated → verdict `env_gated_pending`（新第四态，≠pass/fail/unknown）。
-- [ ] 3.2 `server/tide-dispatch.js` / `tide-convergence.js`：settle 认第四态——不记 done 的 pass，但允许推进（codeable 已验可合）；env-gated task 保持未勾。
-- [ ] 3.3 单测：codeable 全 pass + 余 env-gated → env_gated_pending；env-gated 绝不记 pass；merge 准入默认仍要 codeable 全 pass。
+- [x] 3.1 `server/tide-gate.js`：acceptance 只验 codeable 部分；当 codeable 全 pass 且卡带未验 env-gated → verdict `env_gated_pending`（新第四态，≠pass/fail/unknown）。
+- [x] 3.2 `server/tide-dispatch.js`：settle 认第四态——不记 done 的 pass，但允许推进（codeable 已验可合）；env-gated task 保持未勾。（`completeTask` 只收 pass|fail|unknown，喂 pass 就是假绿；故 `env_gated_pending` 写 `task.env_gated_pending` 事件 + `evidenceRef.gateVerdict`，task 留 `ready`，返回 `advanced:true`。）
+- [x] 3.3 单测：codeable 全 pass + 余 env-gated → env_gated_pending；env-gated 绝不记 pass；merge 准入默认仍要 codeable 全 pass。
 
 ## 4. 跨仓派发
 
-- [ ] 4.1 卡片 `repos:[{id,path,fileWhitelist,branch}]` 声明；`tide-run-backlog` 支持逐仓子卡 + `pairId`。
-- [ ] 4.2 成对门：单边（一仓已推、另一未落）→ blocked(`unpaired_cross_repo`)，不单边报完成。
-- [ ] 4.3 单测：两仓 change 单边落 → blocked；两仓都落 → 通过；单仓 change 行为不变。
+- [x] 4.1 卡片 `repos:[{id,path,fileWhitelist,branch}]` 声明；`tide-run-backlog` 支持逐仓子卡 + `pairId`。（`--repos id:path[:branch],...`；`planCrossRepoChildren` 生成 `<prefix>-<change>--<repoId>` 子卡，共享 `pairId`。）
+- [x] 4.2 成对门：单边（一仓已推、另一未落）→ blocked(`unpaired_cross_repo`)，不单边报完成。（`evaluateCrossRepoPairing` = 纯判定；`settleCrossRepoPair` 把判定写成 ledger gate（fail→blocked）；runner 按每仓子卡 `done` 汇总成 change verdict。）
+- [x] 4.3 单测：两仓 change 单边落 → blocked；两仓都落 → 通过；单仓 change 行为不变。
 
 ## 5. 在途冲突探测
 
@@ -31,6 +31,6 @@
 
 ## 6. 收口
 
-- [ ] 6.1 `openspec validate tide-dispatch-gaps --strict` 通过。
+- [x] 6.1 `openspec validate tide-dispatch-gaps --strict` 通过。
 - [x] 6.2 notes 记录：分类器启发式的 27 条实跑误判、env_gated_pending 对 merge 准入的语义、跨仓 v1 只到成对门不自动 merge。
-- [ ] 6.3 真跑：挑一个"可编码 + 真机尾巴混合"的真实 change，经 tide 跑一轮，codeable 收口、env-gated 如实列清单、不产假 pass。
+- [x] 6.3 真跑：本 change 自身经 tide（doubao ACP）跑了一轮——codeable 8 项收口、env-gated 1 项如实列 BLOCKED、gate 判 `unknown`（file-whitelist 超窄 + CI 未接）**未产假 pass**；证据见 notes/2026-12-10-impl.md 与 ledger task bl-tide-dispatch-gaps。

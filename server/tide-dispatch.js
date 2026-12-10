@@ -25,7 +25,7 @@ import {
 import { HEARTBEAT_MS } from "../lib/turn-claim.js";
 import { buildTidePrompt, buildTideContinuePrompt, readTideTaskCard } from "./tide-task-card.js";
 import { TASK_FIELDS, TASK_ID_FIELD } from "./tide-task-fields.js";
-import { runTideGate, TIDE_GATE_CHECKS } from "./tide-gate.js";
+import { runTideGate, TIDE_GATE_CHECKS, ENV_GATED_PENDING, UNPAIRED_CROSS_REPO, evaluateCrossRepoPairing } from "./tide-gate.js";
 import { buildCiProbe, buildGithubCiProbe, buildOpenSpecProbe } from "./tide-gate-probes.js";
 import {
   classifyConvergence,
@@ -103,6 +103,50 @@ function reasonOf(err) {
   if (err.code === "TIDE_SLOT_TIMEOUT") return "interrupted";
   if (String(err.code ?? "").startsWith("INTERRUPTED") || err.interrupted === true) return "interrupted";
   return "failed";
+}
+
+// ── Cross-repo pairing gate (tide-dispatch-gaps D3 / 4.2) ────────────────────
+//
+// A cross-repo change is dispatched as one child card per repo sharing a
+// `pairId`. The parent is NOT judged by "some child passed": the change itself
+// requires both sides in place, so one landed side and one missing side is
+// `blocked(unpaired_cross_repo)` — the ledger records it as blocked, never done.
+export function settleCrossRepoPair({ parentTaskId, repos = [], landed = {}, pairId = null, now = Date.now() } = {}) {
+  if (!parentTaskId) throw new Error("TIDE_PAIR_PARENT_TASK_ID_REQUIRED");
+  const pairing = evaluateCrossRepoPairing({ repos, landed });
+  if (pairing.verdict === "single_repo") {
+    // Not a cross-repo task: nothing to pair, nothing to write.
+    return { ok: false, code: "CROSS_REPO_NOT_APPLICABLE", verdict: pairing.verdict, pairing, completed: null };
+  }
+  if (pairing.verdict === "pending") {
+    // Nothing landed on either side: not a completion and not an unpairing.
+    return { ok: false, code: "CROSS_REPO_NOTHING_LANDED", verdict: pairing.verdict, reason: pairing.reason, pairing, completed: null };
+  }
+  const pairCheck = {
+    id: "cross-repo-pairing",
+    status: pairing.ok ? "pass" : "fail",
+    reason: pairing.ok ? null : (pairing.error ?? UNPAIRED_CROSS_REPO),
+    evidence: { repos: pairing.repos, landed: pairing.landed, missing: pairing.missing, pairId },
+  };
+  const gate = {
+    ok: pairing.ok,
+    verdict: pairing.ok ? "pass" : "block",
+    checks: [pairCheck],
+    missing: pairing.ok ? [] : [pairCheck.id],
+    taskId: parentTaskId,
+    pairing,
+  };
+  const completed = completeTask(parentTaskId, { gate, now });
+  return {
+    ok: completed.ok,
+    verdict: pairing.verdict,
+    // The one reason a consumer must read: blocked because one side never landed.
+    reason: pairing.ok ? null : UNPAIRED_CROSS_REPO,
+    pairing,
+    gate,
+    completed,
+    status: completed.task?.status ?? null,
+  };
 }
 
 /** Round cap: env default, clamped, 0 = the documented rollback switch. */
@@ -555,6 +599,11 @@ export async function dispatchTask({
         detail: gateEventDetail(gate, gateEvidence),
         now: Date.now(),
       });
+      // The settle evidence carries the verdict too: a card that ends
+      // `env_gated_pending` is never written by completeTask, so evidence_ref is
+      // the only place a reader (tide-run-backlog / `tide status`) can see it.
+      evidenceBase.gateVerdict = gate.verdict;
+      if (gate.envGatedPending) evidenceBase.envGatedPending = gate.envGatedPending;
     }
 
     const settled = settleTask(taskId, {
@@ -578,6 +627,41 @@ export async function dispatchTask({
       // The claim was already closed (late settle); the gate verdict is kept
       // for the caller but nothing may be completed from a lost claim.
       return { ...settledResult, ok: false, stage: "settle", gate };
+    }
+
+    // D2 (3.2): the fourth verdict. completeTask only accepts pass|fail|unknown,
+    // and feeding it `pass` here would record a done that the gate never gave —
+    // the exact fake green this change exists to remove. So the codeable half is
+    // recorded as verified and the task stays `ready`: the wave may advance on
+    // the codeable work (which is what `env_gated_pending` licenses), while the
+    // device tail keeps its tasks.md boxes unticked for the real-device round.
+    if (gate.verdict === ENV_GATED_PENDING) {
+      recordTaskEvent(taskId, "task.env_gated_pending", {
+        attempt,
+        detail: {
+          verdict: gate.verdict,
+          codeableVerified: gate.codeableVerified === true,
+          envGatedTaskIds: gate.envGatedPending?.taskIds ?? [],
+          completesAt: "real_device_or_ci_round",
+        },
+        now: Date.now(),
+      });
+      // The claim is already closed by the settle above, and that settle wrote
+      // evidenceBase (which now carries gateVerdict/envGatedPending). No second
+      // settle, no completeTask: the task stays `ready`, which is the only
+      // ledger state that says "not done, not failed" at once.
+      return {
+        ...settledResult,
+        // `ok:false` = "not done"; `advanced:true` = "the codeable half passed,
+        // go ahead". Nothing here is a pass, and nothing here is a failure.
+        ok: false,
+        stage: ENV_GATED_PENDING,
+        verdict: gate.verdict,
+        advanced: gate.codeableVerified === true,
+        pendingEnvGated: gate.envGatedPending?.taskIds ?? [],
+        gate,
+        gateSettlement: { ok: false, code: "LEFT_READY_ENV_GATED_PENDING", status: settledResult.status },
+      };
     }
 
     const completed = completeTask(taskId, { gate, now: Date.now() });
