@@ -77,8 +77,51 @@ function runOnce() {
   return new Promise((resolve) => {
     const outPath = path.join(tmpdir(), `acp-out-${tag}.log`);
     // The tracked launcher writes the done-marker + the per-attempt log; reuse it.
-    const child = spawn("/tmp/run-worker-tracked.sh", [harness, taskFile, workdir, tag], { stdio: "ignore", detached: true });
+    // Explicitly inherit PATH (no more bash -lc which drops PATH).
+    const child = spawn("/tmp/run-worker-tracked.sh", [harness, taskFile, workdir, tag], {
+      stdio: ["ignore", "pipe", "pipe"],
+      detached: true,
+      env: { ...process.env, PATH: process.env.PATH },
+    });
     child.unref();
+
+    // Heartbeat watchdog: read stdout for {type:"heartbeat",pid,timestamp} lines
+    let lastHeartbeat = Date.now();
+    const SOFT_KILL_MS = 30_000;          // 30s no heartbeat → SIGTERM
+    const HARD_KILL_MS = 10_000;          // +10s no response → SIGKILL
+
+    const heartbeatIv = setInterval(() => {
+      const now = Date.now();
+      if (now - lastHeartbeat > SOFT_KILL_MS) {
+        // Soft kill
+        try { process.kill(-child.pid, "SIGTERM"); } catch {}
+        // Schedule hard kill
+        setTimeout(() => {
+          try { process.kill(-child.pid, "SIGKILL"); } catch {}
+          try { execFileSync("pkill", ["-9", "-f", `paas-${tag}`]); } catch {}
+        }, HARD_KILL_MS);
+      }
+    }, 5000);
+
+    child.stdout.on("data", (chunk) => {
+      const lines = chunk.toString().split("\n");
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        try {
+          const msg = JSON.parse(line);
+          if (msg.type === "heartbeat") {
+            lastHeartbeat = Date.now();
+          }
+        } catch {
+          // Not a heartbeat line, append to log
+          appendFileSync(outPath, line + "\n");
+        }
+      }
+    });
+    child.stderr.on("data", (chunk) => {
+      appendFileSync(outPath, chunk.toString());
+    });
+
     const start = Date.now();
     let lastFp = fingerprint();
     let lastProgressAt = Date.now();
@@ -94,12 +137,17 @@ function runOnce() {
       const overTime = now - start > maxMs;
       if ((stalledFor > stallMs && idle) || overTime) {
         clearInterval(iv);
+        clearInterval(heartbeatIv);
         try { process.kill(-child.pid, "SIGKILL"); } catch {}
         try { execFileSync("pkill", ["-9", "-f", `paas-${tag}`]); } catch {}
         resolve({ outcome: overTime ? "timeout" : "stalled", ms: now - start, outPath });
       }
     }, 15000);
-    child.on("exit", () => { clearInterval(iv); resolve({ outcome: "exited", ms: Date.now() - start, outPath }); });
+    child.on("exit", () => {
+      clearInterval(iv);
+      clearInterval(heartbeatIv);
+      resolve({ outcome: "exited", ms: Date.now() - start, outPath });
+    });
   });
 }
 
@@ -108,7 +156,7 @@ function checkPasses() {
   try {
     // NOT a login shell (`-lc`): that drops the caller's PATH and node/npx go
     // missing. Inherit this process's env (which has node) and use a plain sh.
-    const out = execFileSync("bash", ["-c", check], { cwd: workdir, env: process.env, encoding: "utf8", timeout: 5 * 60 * 1000 });
+    const out = execFileSync("bash", ["-c", check], { cwd: workdir, env: { ...process.env, PATH: process.env.PATH }, encoding: "utf8", timeout: 5 * 60 * 1000 });
     return { ok: true, why: (out || "").trim().split("\n").slice(-1)[0] || "check passed" };
   } catch (e) {
     return { ok: false, why: ((e.stdout || "") + (e.stderr || "")).trim().split("\n").slice(-2).join(" | ") || `exit ${e.status}` };

@@ -39,9 +39,21 @@ import { isAbsolute, join, dirname } from "node:path";
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { unsupportedCapability } from "./adapter.js";
 import { normalizePermissionRequest } from "../acp-permission-policy.js";
+import { homedir } from "node:os";
 
-const HANDSHAKE_TIMEOUT_MS = 30_000;
 const STOP_GRACE_MS = 3_000;
+
+// Configurable startup timeout/failure thresholds (tide-acp-driver-reliability)
+export const ACP_STARTUP_TIMEOUT_MS_DEFAULT = 30_000;
+export const ACP_MAX_STARTUP_FAILURES_DEFAULT = 3;
+// Env-tunable at use time (D1: ACP_STARTUP_TIMEOUT_MS / ACP_MAX_STARTUP_FAILURES).
+const envInt = (name, fallback) => {
+  const n = Number(process.env[name]);
+  return Number.isFinite(n) && n > 0 ? n : fallback;
+};
+export const ACP_STARTUP_TIMEOUT_MS = () => envInt("ACP_STARTUP_TIMEOUT_MS", ACP_STARTUP_TIMEOUT_MS_DEFAULT);
+export const ACP_MAX_STARTUP_FAILURES = () => envInt("ACP_MAX_STARTUP_FAILURES", ACP_MAX_STARTUP_FAILURES_DEFAULT);
+export const ACP_TRANSCRIPTS_INDEX_PATH = join(homedir(), ".facet", "acp-transcripts.json");
 
 // Text of one ACP tool-call content list, in either shape seen on the wire
 // (fix-memory-capture-p0 4.1, verified against the vendored dsh-acp bridge):
@@ -148,6 +160,37 @@ export function acpCreateMeta(spawnSpec) {
   return Object.keys(meta).length ? meta : null;
 }
 
+// Global transcript index helpers (tide-acp-driver-reliability D3)
+export function readTranscriptIndex() {
+  try {
+    if (!existsSync(ACP_TRANSCRIPTS_INDEX_PATH)) return {};
+    const raw = JSON.parse(readFileSync(ACP_TRANSCRIPTS_INDEX_PATH, "utf8"));
+    return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  } catch {
+    return {};
+  }
+}
+
+export function writeTranscriptIndex(index) {
+  try {
+    mkdirSync(dirname(ACP_TRANSCRIPTS_INDEX_PATH), { recursive: true });
+    writeFileSync(ACP_TRANSCRIPTS_INDEX_PATH, JSON.stringify(index, null, 2));
+  } catch {
+    // Non-blocking: index persistence failure must not break the turn
+  }
+}
+
+export function recordTranscript(sessionId, cwd, jsonlPath) {
+  const index = readTranscriptIndex();
+  index[sessionId] = { cwd, jsonlPath, at: new Date().toISOString() };
+  writeTranscriptIndex(index);
+}
+
+export function lookupTranscript(sessionId) {
+  const index = readTranscriptIndex();
+  return index[sessionId] ?? null;
+}
+
 export class AcpHarnessAdapter {
   #proc = null;
   #rl = null;
@@ -166,6 +209,10 @@ export class AcpHarnessAdapter {
   #policyCtx = null;
   // Whether any session/request_permission was received this session
   #permissionRequestSeen = false;
+  // Startup failure tracking (tide-acp-driver-reliability D1)
+  #startupFailures = 0;
+  #startupTimer = null;
+  #degraded = false;
 
   constructor({ key, spawnSpec, log = console, onExit = null, permissionPolicy = null, policyContext = null }) {
     this.name = "acp";
@@ -216,6 +263,10 @@ export class AcpHarnessAdapter {
     return this.#activeTurns;
   }
 
+  get degraded() {
+    return this.#degraded;
+  }
+
   async start() {
     if (this.#proc) return;
     const { command, args = [], cwd, env } = this.spawnSpec;
@@ -239,11 +290,17 @@ export class AcpHarnessAdapter {
       // Fail every parked request: a dead runtime must never hang a turn.
       for (const [, p] of this.#pending) p.reject(new Error(`ACP agent exited (code ${code}, signal ${signal})`));
       this.#pending.clear();
-      this.log.warn(`[agent-runner:${this.key}] acp agent exited (code ${code}, signal ${signal})`);
+      this.log.warn?.(`[agent-runner:${this.key}] acp agent exited (code ${code}, signal ${signal})`);
       try {
         this.onExit?.();
       } catch { /* a broken hook must never break the pump */ }
     });
+
+    // Startup timeout watchdog (tide-acp-driver-reliability D1)
+    this.#startupTimer = setTimeout(() => {
+      this.#handleStartupFailure("timeout");
+    }, ACP_STARTUP_TIMEOUT_MS());
+
     try {
       const res = await this.#request("initialize", {
         protocolVersion: 1,
@@ -251,13 +308,32 @@ export class AcpHarnessAdapter {
         // doubao's ACP agent refuses initialize without a non-empty clientInfo.name
         // (-32602); spec-native agents ignore it, so this is additive.
         clientInfo: { name: "facet-agent-runner", version: "1.0.0" },
-      }, HANDSHAKE_TIMEOUT_MS);
+      }, ACP_STARTUP_TIMEOUT_MS());
+      clearTimeout(this.#startupTimer);
+      this.#startupTimer = null;
       this.#loadSession = res?.agentCapabilities?.loadSession !== false;
+      this.#startupFailures = 0; // Reset on success
+      this.#degraded = false;
     } catch (e) {
       // A failed handshake must not leave the process behind (the dsh path's
       // orphan rule, same reasoning: an unowned 100MB+ runtime).
+      clearTimeout(this.#startupTimer);
+      this.#startupTimer = null;
       await this.stop().catch(() => {});
+      this.#handleStartupFailure("initialize_failed");
       throw new Error(`ACP initialize failed: ${e?.message || e}`);
+    }
+  }
+
+  #handleStartupFailure(reason) {
+    this.#startupFailures += 1;
+    this.log.warn?.(`[agent-runner:${this.key}] acp startup failure ${this.#startupFailures}/${ACP_MAX_STARTUP_FAILURES()}: ${reason}`);
+    if (this.#startupFailures >= ACP_MAX_STARTUP_FAILURES()) {
+      this.#degraded = true;
+      this.log.error?.(`[agent-runner:${this.key}] acp marked DEGRADED after ${this.#startupFailures} failures — retaining tool registrations, will retry`);
+    } else {
+      // Exponential backoff retry (handled by caller via restart)
+      this.log.warn?.(`[agent-runner:${this.key}] acp will retry (attempt ${this.#startupFailures + 1})`);
     }
   }
 
@@ -496,7 +572,21 @@ export class AcpHarnessAdapter {
     // Synthesizing a `ctx-<context>` id matches no agent-side session file and
     // the real agent rejects it; without a persisted id we go straight to new
     // rather than fire a doomed resume round-trip.
-    const persistedId = ownedCwd ? (this.#readSessionStore()[sessionId] ?? null) : null;
+    // First check local per-cwd store, then global transcript index (tide-acp-driver-reliability D3)
+    let persistedId = null;
+    if (ownedCwd) {
+      persistedId = this.#readSessionStore()[sessionId] ?? null;
+    }
+    if (!persistedId && this.#loadSession) {
+      // Check global transcript index for cross-cwd resume
+      const globalRec = lookupTranscript(sessionId);
+      if (globalRec) {
+        persistedId = globalRec.jsonlPath ? sessionId : null; // Use sessionId as the resume token
+        if (persistedId) {
+          this.log.log?.(`[acp] global transcript index hit for ${sessionId} at ${globalRec.cwd}`);
+        }
+      }
+    }
     if (this.#loadSession && persistedId) {
       try {
         // resume with mcpServers (resend-mcp-servers-on-acp-resume): the
@@ -506,6 +596,8 @@ export class AcpHarnessAdapter {
         await this.#request("session/resume", { sessionId: persistedId, cwd, mcpServers });
         const rec = { acpSessionId: persistedId, model: null, mcpServersSnapshot: mcpServers, cwd, resumed: "resume" };
         this.#sessions.set(sessionId, rec);
+        // Record in global transcript index
+        recordTranscript(sessionId, cwd, persistedId);
         return rec;
       } catch (err) {
         this.log.warn?.(`[acp] resume ${persistedId} failed, falling back to new: ${err?.message || err}`);
@@ -537,6 +629,10 @@ export class AcpHarnessAdapter {
     // Persist only the agent-issued UUID; never round-trip a synthetic id back
     // through resume. Foreign-cwd sessions are per-task and not persisted.
     if (res?.sessionId && ownedCwd) this.#persistSession(sessionId, res.sessionId);
+    // Record in global transcript index (tide-acp-driver-reliability D3)
+    if (res?.sessionId) {
+      recordTranscript(sessionId, cwd, res.sessionId);
+    }
     const rec = { acpSessionId, model: null, mcpServersSnapshot: mcpServers, cwd, resumed: "new" };
     this.#sessions.set(sessionId, rec);
     return rec;
@@ -574,7 +670,7 @@ export class AcpHarnessAdapter {
           await this.setModel(sessionId, this.spawnSpec.provider, this.spawnSpec.model);
           modelFromDeclaration = { model: this.spawnSpec.model, fromDeclaration: true };
         } catch (e) {
-          this.log.warn(`[agent-runner:${this.key}] ACP model selection unavailable (${e?.message || e}); running on the agent default`);
+          this.log.warn?.(`[agent-runner:${this.key}] ACP model selection unavailable (${e?.message || e}); running on the agent default`);
           modelFromDeclaration = { model: null, fromDeclaration: false, reason: e?.message || String(e) };
         }
       }
@@ -678,6 +774,11 @@ export class AcpHarnessAdapter {
       } else if (this.#permissionPolicy) {
         result.toolPolicy = { enforced: true };
       }
+      // Mark healthy after successful turn if was degraded
+      if (this.#degraded) {
+        this.#degraded = false;
+        this.log.log?.(`[agent-runner:${this.key}] acp recovered → HEALTHY`);
+      }
       return result;
     } finally {
       this.#activeTurns -= 1;
@@ -751,6 +852,10 @@ export class AcpHarnessAdapter {
   }
 
   async stop() {
+    if (this.#startupTimer) {
+      clearTimeout(this.#startupTimer);
+      this.#startupTimer = null;
+    }
     const proc = this.#proc;
     this.#proc = null;
     this.#rl?.close();

@@ -1006,6 +1006,11 @@ function parseArgs(argv) {
       out.status = true;
     }
     else if (a === "--json") out.json = true;
+    else if (a === "--expect-json") {
+      // tide-acp-driver-reliability D4: explicit deprecation warning
+      console.warn("⚠️  --expect-json 已废弃，请用 --json");
+      out.json = true; // treat as --json
+    }
     else if (a === "--outdated") out.outdated = true;
     else if (a === "--new") out.fresh = true;
     else if (a === "--set-callback") {
@@ -5174,19 +5179,21 @@ function promptForHarness(prompt, systemPrompt, harness) {
 // spawn transport lives here, nothing about the wire protocol does.
 
 // facet chat session continuity: the ACP adapter reattaches a prior agent-side
-// conversation when it sees the SAME sessionId under the SAME cwd (it does
-// session/resume against ~/.claude/projects/<cwd>/<uuid>.jsonl). We persist the
-// sessionId we issued per workspace and, on `--resume [sid|last]`, hand it back
-// so chat CONTINUES the conversation (ask a worker how it's doing) instead of
-// starting fresh.
+// conversation by sessionId. It first checks the global transcript index
+// (`~/.facet/acp-transcripts.json`: sessionId → {cwd, jsonlPath, at}) which
+// enables cross-cwd resume (tide-acp-driver-reliability D3). If not found there,
+// it falls back to the per-cwd ACP session store (`.facet-acp-sessions.json`).
+// We persist the sessionId we issued per workspace and, on `--resume [sid|last]`,
+// hand it back so chat CONTINUES the conversation (ask a worker how it's doing)
+// instead of starting fresh.
 //
-// The store is GLOBAL and keyed by the normalized workdir (tide-chat-session-
-// continuity): `<work>/.facet-chat-session.json` is gone, so a session opened
-// in a git worktree leaves nothing behind and `--resume last --work <tree>`
-// works from any directory. Resolution also migrates a legacy per-cwd file on
-// first read — the module owns that logic (facet/chat-sessions.js) so it is
-// testable without the CLI's dependency graph; it is imported at the top of
-// this file with the other module imports.
+// The chat session store is GLOBAL and keyed by the normalized workdir
+// (tide-chat-session-continuity): `<work>/.facet-chat-session.json` is gone, so
+// a session opened in a git worktree leaves nothing behind and `--resume last
+// --work <tree>` works from any directory. Resolution also migrates a legacy
+// per-cwd file on first read — the module owns that logic (facet/chat-sessions.js)
+// so it is testable without the CLI's dependency graph; it is imported at the top
+// of this file with the other module imports.
 
 async function openAcpSession({ work, credential, systemPrompt = null, mcpServers = [], sessionId = null, harness = "claude" }) {
   const agent = await resolveAcpAgent({ cwd: work, harness });
