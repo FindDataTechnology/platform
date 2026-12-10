@@ -91,7 +91,11 @@ function* jsxTags(text) {
   for (let i = 0; i < text.length; i++) {
     if (text[i] !== "<") continue;
     const prev = text[i - 1] || "";
-    if (/[A-Za-z0-9_$]/.test(prev)) continue; // a < b / Array<T>
+    // `a < b` / `Array<T>` — a lone `<`; but `</` is ALWAYS a close tag, even
+    // when JSX text runs flush into it (`>ok</button>`), and dropping it leaves
+    // the open frame on the stack so later siblings inherit "inside an
+    // interactive ancestor" (measured: a badge after a button counted).
+    if (/[A-Za-z0-9_$]/.test(prev) && text[i + 1] !== "/") continue;
     if (text[i + 1] === "/") {
       const m = /^<\/\s*([A-Za-z][\w.-]*)/.exec(text.slice(i));
       if (m) yield { close: m[1] };
@@ -111,7 +115,12 @@ function* jsxTags(text) {
       if (ch === '"' || ch === "'" || ch === "`") quote = ch;
       else if (ch === "{" || ch === "(" || ch === "[") depth++;
       else if (ch === "}" || ch === ")" || ch === "]") depth--;
-      else if (ch === ">" && depth === 0) { end = k; break; }
+      // `=>` is an arrow, not the tag end: the `(` of the parameter list was
+      // already closed, so the arrow's `>` sits at depth 0 and would end the
+      // tag early — which then swallows the real `</tag>` (its `<` follows an
+      // identifier) and leaves the frame on the stack, mis-attributing every
+      // later sibling as "inside an interactive ancestor".
+      else if (ch === ">" && depth === 0 && text[k - 1] !== "=") { end = k; break; }
     }
     if (end < 0) continue;
     const attrs = text.slice(i + open[0].length, end);

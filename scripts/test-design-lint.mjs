@@ -147,6 +147,22 @@ test("repo scan has no violations over the shipped baseline", () => {
 });
 
 // ── tiny-control: the 28px hit-target floor (unify-workbench-ui) ─────────────
+test("tiny-control: a sibling AFTER a closed interactive tag is not its child (stack pop)", () => {
+  // JSX text runs flush into `</button>` — the close tag must still pop the
+  // frame, or every later sibling inherits "inside an interactive ancestor".
+  assert.equal(
+    scanText('<div><button onClick={() => go()}>ok</button><p className="py-0.5">x</p></div>')["tiny-control"],
+    undefined,
+  );
+  // `=>` must not end the tag early either (the arrow's `>` sits at depth 0).
+  assert.equal(
+    scanText('<div><button onClick={(e) => {}}>ok</button><span className="h-5">x</span></div>')["tiny-control"],
+    undefined,
+  );
+  // A comparison is still not a tag.
+  assert.equal(scanText("const ok = a <b> c;")["tiny-control"], undefined);
+});
+
 test("tiny-control flags authored sub-28px interactive controls", () => {
   assert.equal(scanText('<button className="py-0.5 text-xs">x</button>')["tiny-control"], 1);
   assert.equal(scanText('<button className="h-6 w-6">x</button>')["tiny-control"], 1);
