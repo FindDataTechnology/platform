@@ -18,7 +18,7 @@
 
 ## 4. 验收
 
-- [ ] 4.1 对一个真实仓跑 `facet init`，产出过 `--strict` 的 change 草案 + 被蓝图校验接受的 draft，且市场/实例化路径无新对象。**BLOCKED**：本机没有 `openspec` 可执行、没有 `node_modules`（`server/blueprint-validate.js` 依赖 `cron-parser` 等装不上，`npm ci` 属构建、本任务明令不做）、也没有模型 provider。已完成的证据：真实 git 仓 + 真文件系统 + 真 staging + 真 `execFile("openspec", …)`（PATH 上放假 openspec 打印真 JSON，由 `openspecVerdict` 判）全链路跑通，绿则落盘、红/未判定则零写盘（见 5.1 测试）。**解除条件**：在装了 `openspec` CLI + `npm ci` + provider/构造师 pack 的机器上跑一次 `facet init --repo <真仓> --factory tide --goal "…" --out <dir>`，贴 `report.drafts.changes[].strict` 与 `blueprint.ok` 的真实输出。
+- [ ] 4.1 对一个真实仓跑 `facet init`，产出过 `--strict` 的 change 草案 + 被蓝图校验接受的 draft，且市场/实例化路径无新对象。**BLOCKED(upstream-provider-down)**：2026-12-10 复核——`openspec` CLI 已装（2.1.0）、构造师 pack 已装（v32）、蓝图链可加载，旧 BLOCKED 前提均已消失；但平台 router `router.finddatatech.cloud/v1/messages` 实测返回 `{"error":{"message":"Service temporarily unavailable","type":"api_error"}}`，起草会话出空回合。解除条件：router 恢复后重跑 `facet init --repo <真仓> --factory tide --out <dir>`。
 - [x] 4.2 对本地落后树跑，仍以远端 main 判定（负例验证）。（`facet/cli/init.test.mjs` 「real git: a stale origin/main is refreshed and the diverged local tree is ignored」：本地先落后一个 commit、再本地删文件 + 留未跟踪文件，报告 fileCount/sha 仍取远端；本波复跑 18/18 绿。）
 - [x]4.3 `openspec validate facet-init-pack-factory --strict` 通过。（基线已验；本波只改 tasks.md 与新增 change 目录内测试，`specs/` delta 未动。本机无 openspec CLI，未复跑。）
 
