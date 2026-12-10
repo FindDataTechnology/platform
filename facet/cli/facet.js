@@ -5413,10 +5413,22 @@ async function chatRun(opts) {
   const info = session.info();
   say.log(`  会话就绪：provider tier=${info.provider.kind}（request=用户凭证直供）api=${info.provider.api} model=${info.provider.model || "(agent 默认)"}`);
 
+  // agent-session-supervisor 7.3: the local single-turn path is where a hung
+  // LLM turn actually bites a user, so supervision is wired HERE and opt-out
+  // via FACET_TURN_SUPERVISION=off (the rollback switch the release gate names).
+  const supervisionOff = String(process.env.FACET_TURN_SUPERVISION ?? "").toLowerCase() === "off";
+  const supervisedTurn = async (text) => {
+    if (supervisionOff) return session.turn(text);
+    const { createSessionSupervisor } = await import("../../packages/facet-kernel/src/session-supervise.js");
+    const sup = createSessionSupervisor(session);
+    const r = await sup.runTurn(text);
+    return { text: r.text, stopReason: r.stopReason, usage: null, recovery: { tier: r.tier, attempts: r.attempts, skipped: r.skipped } };
+  };
+
   try {
     if (opts.prompt) {
       const started = Date.now();
-      const result = await session.turn(acp ? promptForHarness(String(opts.prompt), capability?.systemPrompt, acpHarness) : String(opts.prompt));
+      const result = await supervisedTurn(acp ? promptForHarness(String(opts.prompt), capability?.systemPrompt, acpHarness) : String(opts.prompt));
       const elapsed = Date.now() - started;
       const packTag = capability ? ` · pack ${capability.pack.id}/${capability.agent.id}` : "";
       if (opts.json) {

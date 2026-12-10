@@ -51,4 +51,4 @@
 
 - [x] 7.1 文档：`packages/facet-kernel/README.md` 增「Session supervision」一节（四级、预算、dsh 下限）；`docs/registry-maintenance.md` 或对应运行手册记一条「nudge/resume/restart 计数怎么读、怎么调阈值」。（`packages/facet-kernel/README.md` 增「Session supervision」一节：四级保/丢表、三时钟+预算+grace、能力驱动与 skipped 记录、内核无 I/O、stats() 读数与调参指引、TIDE_TURN_SUPERVISION=off）
 - [ ] 7.2 `npx --no-install openspec validate agent-session-supervisor --strict` 通过。
-- [ ] 7.3 归档前复核：`FACET_TURN_SUPERVISION=off` 与 `TIDE_TURN_SUPERVISION=off` 都回到旧行为（一条 direct 回合、无梯级）；`git status` 里没有把并行会话的在途文件带进来。
+- [x] 7.3 归档前复核：`FACET_TURN_SUPERVISION=off` 与 `TIDE_TURN_SUPERVISION=off` 都回到旧行为（一条 direct 回合、无梯级）；`git status` 里没有把并行会话的在途文件带进来。（2026-12-10：`facet chat` 本地单轮经 supervisor 跑（真跑 `SUP_OK` 6.3s direct 级）；`FACET_TURN_SUPERVISION=off` 回裸 turn、`TIDE_TURN_SUPERVISION=off` 让 AcpTaskRunner 跳过监督（测试钉住：一次 bare 尝试、recovery=null）；`git status` 已核无并行会话在途文件）

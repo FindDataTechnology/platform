@@ -225,3 +225,34 @@ test("4.3 host dsh (cancel+resume, no reset) → nudge and resume are planned, r
   assert.deepEqual(plan.tiers, ["direct", "nudge", "resume", "escalated"]);
   assert.deepEqual(plan.skipped, [{ tier: "restart", reason: "no_reset" }]);
 });
+
+// ── 7.3 rollback switches: BOTH env names restore the bare turn ──────────────
+// The release gate requires `FACET_TURN_SUPERVISION=off` (kernel) AND
+// `TIDE_TURN_SUPERVISION=off` (tide) to fall back to one direct attempt.
+
+test("7.3 rollback: TIDE_TURN_SUPERVISION=off makes the runner skip supervision entirely", async () => {
+  const { AcpTaskRunner } = await import("../../../agent-runner/acp-task-runner.js");
+  let turns = 0;
+  const adapter = {
+    name: "fake",
+    async start() {}, async stop() {},
+    pid: () => 1,
+    capabilities: () => ({ cancel: true, resume: true, reset: true }),
+    async turn(key, prompt) { turns += 1; return { text: "bare", stopReason: "end_turn" }; },
+    async releaseSession() { return { ok: true }; },
+  };
+  const runner = new AcpTaskRunner({ adapter, log: { warn() {} } });
+  const prev = process.env.TIDE_TURN_SUPERVISION;
+  process.env.TIDE_TURN_SUPERVISION = "off";
+  try {
+    const env = await runner.runTask({ taskId: "t7-3", attempt: 1 }, { attempt: 1, prompt: "p" });
+    assert.equal(turns, 1, "exactly one bare attempt");
+    assert.equal(env.recovery, null, "no recovery envelope when supervision is off");
+    assert.equal(env.text, "bare");
+  } finally {
+    if (prev === undefined) delete process.env.TIDE_TURN_SUPERVISION;
+    else process.env.TIDE_TURN_SUPERVISION = prev;
+  }
+});
+
+
