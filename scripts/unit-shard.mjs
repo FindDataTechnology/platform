@@ -49,8 +49,14 @@ export const UNIT_GLOB = "scripts/test-*.mjs";
  * automatically — that direction is the whole point.
  */
 export const UNIT_DIRS = [
-  { dir: "scripts", test: (f) => f.startsWith("test-") && f.endsWith(".mjs") },
-  { dir: "lib", test: (f) => f.endsWith(".test.js") },
+  // Suffix form too (`tide.test.mjs`): 2026-12-11 audit found four
+  // `scripts/*.test.mjs` (tide CLI 23-assertion suite, env-round, repo-inflight,
+  // task-classify) that the old `test-` prefix predicate never picked up —
+  // authored, committed, and never run by any lane.
+  { dir: "scripts", test: (f) => (f.startsWith("test-") && f.endsWith(".mjs")) || f.endsWith(".test.mjs") },
+  // Both extensions: `fleet-senses.test.mjs` sat beside `.test.js` files and
+  // fell through the `.js`-only predicate.
+  { dir: "lib", test: (f) => f.endsWith(".test.js") || f.endsWith(".test.mjs") },
   { dir: "test", test: (f) => f.endsWith(".test.mjs") },
   { dir: "agent-runner/test", test: (f) => f.endsWith(".test.mjs") },
   // `server/` was missing until 2026-11-25, so `grant-verify.test.js` and
@@ -93,6 +99,9 @@ export const UNIT_DIRS = [
   // walks only the top level of a lane dir, so the bare `{ dir: "facet" }` entry
   // above does NOT reach them (caught by the coverage gate on 2026-12-10).
   { dir: "facet/browser-domain", test: (f) => f.endsWith(".test.mjs") },
+  // agent-runner's top-level tests (acp-task-runner.test.js): `agent-runner/test`
+  // was a lane but files beside it were not.
+  { dir: "agent-runner", test: (f) => f.endsWith(".test.js") || f.endsWith(".test.mjs") },
   // `facet/web/src/lib/` (facet-settings-surface D): the browser-local BYOK
   // provider's pure validation/merge logic, tested beside its module. Without
   // this entry the file ran nowhere — the coverage gate caught it same-night.

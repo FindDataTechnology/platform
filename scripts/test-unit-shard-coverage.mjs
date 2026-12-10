@@ -14,7 +14,7 @@
 //     file, and a file that no shard claimed.
 
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -109,11 +109,27 @@ test("a *.test.* file outside the lane and outside another lane's directory is a
       }
     }
   };
+  // Top-level declared dirs: the union assertion above re-walks with the SAME
+  // predicates (tautology), so a file whose name the predicate misses is
+  // invisible there. Walk them here too, but against the raw *.test.* matcher:
+  // every such file must be matched by SOME declared predicate, or it is an
+  // orphan (this is how four `scripts/*.test.mjs` + `lib/fleet-senses.test.mjs`
+  // + `agent-runner/acp-task-runner.test.js` hid until the 2026-12-11 audit).
+  const declared = UNIT_DIRS.map(({ dir, test: match }) => ({ dir, match }));
+  const TOP_DECLARED = ["scripts", "lib", "test", "agent-runner"];
+  for (const dir of TOP_DECLARED) {
+    const base = path.join(REPO, dir);
+    if (!existsSync(base)) continue;
+    for (const f of readdirSync(base)) {
+      if (!/\.test\.(mjs|cjs|js)$/.test(f)) continue;
+      const hit = declared.some((d) => d.dir === dir && d.match(f));
+      if (!hit) strays.push(`${dir}/${f}`);
+    }
+  }
   for (const entry of readdirSync(REPO, { withFileTypes: true })) {
     if (!entry.isDirectory()) continue;
     if (["node_modules", ".git"].includes(entry.name) || entry.name.startsWith("dist")) continue;
-    // A declared directory is already covered by the union assertion above.
-    if (["scripts", "lib", "test", "agent-runner"].includes(entry.name)) continue;
+    if (TOP_DECLARED.includes(entry.name)) continue;
     walk(entry.name);
   }
   assert.deepEqual(
