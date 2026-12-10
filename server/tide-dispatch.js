@@ -422,7 +422,20 @@ export async function dispatchTask({
         ? prompt
         : buildTideContinuePrompt(task.card, { round, verdict: lastVerdict, priorText });
       const label = `tide:${taskId}:r${round}`;
-      const body = () => runner.runTask(task, { attempt, round, cwd, prompt: roundPrompt });
+      // 5.4 seed: the restart tier starts from what already happened instead of
+      // zero. Facts come from THIS dispatch's own state (no second git scan):
+      // the change/task identity, the last verdict, and the last partial text.
+      const body = () => runner.runTask(task, {
+        attempt,
+        round,
+        cwd,
+        prompt: roundPrompt,
+        seed: () => [
+          `change: ${task?.[TASK_FIELDS.changeId] ?? "?"}（任务 ${taskId}，轮次 ${round}）`,
+          lastVerdict ? `上一轮判定: ${lastVerdict.verdict}${lastVerdict.reason ? ` / ${lastVerdict.reason}` : ""}` : null,
+          Array.isArray(lastDeliverable?.files) && lastDeliverable.files.length ? `已改文件: ${lastDeliverable.files.slice(0, 15).join(", ")}` : null,
+        ].filter(Boolean).join("\n"),
+      });
       // Per-turn deadline: a turn that never resolves must become a bounded
       // `turn_timeout` failure for THIS round, never an unbounded await. Without
       // this, a genuinely-hung adapter blocks the whole wave forever (the
@@ -432,16 +445,14 @@ export async function dispatchTask({
       // awaiting it past turnDeadlineMs and marks the round timed-out.
       const runWithDeadline = () => {
         if (!(turnDeadlineMs > 0)) return body();
-        return Promise.race([
-          body(),
-          new Promise((resolve) => {
-            // NOT unref'd: this timer is the ONLY thing that will resolve when
-            // body() hangs (a never-settling promise does not keep the event
-            // loop alive), so an unref'd timer would never fire and the race
-            // would never settle — the exact hang this bounds.
-            setTimeout(() => resolve({ __turnTimeout: true }), turnDeadlineMs);
-          }),
-        ]);
+        // The deadline timer must be CLEARED on the success path: an uncleared
+        // 30-minute timer keeps the event loop alive (unit runs hang at their
+        // timeout) and leaks one handle per dispatched turn.
+        let deadlineTimer = null;
+        const deadline = new Promise((resolve) => {
+          deadlineTimer = setTimeout(() => resolve({ __turnTimeout: true }), turnDeadlineMs);
+        });
+        return Promise.race([body(), deadline]).finally(() => clearTimeout(deadlineTimer));
       };
       result = withSlot ? await withSlot(label, runWithDeadline) : await runWithDeadline();
       if (result && result.__turnTimeout) {
@@ -679,6 +690,24 @@ export async function dispatchTask({
     }
     return { ...settledResult, status: finalStatus, gate, gateSettlement: completed };
   } catch (err) {
+    // 5.4: an escalated supervisor (every recovery tier exhausted) is NOT a
+    // quality failure and NOT a pass — settle `blocked` and keep the recovery
+    // trail in evidence so a reader can see which tiers ran and which were
+    // skipped by capability.
+    if (err?.code === "TURN_ESCALATED") {
+      recordTaskEvent(taskId, "task.recovery", {
+        attempt,
+        detail: { ...(err.recovery ?? {}), rounds: rounds.length },
+        now: Date.now(),
+      });
+      const settled = settleTask(taskId, {
+        agent,
+        reason: "blocked",
+        evidenceRef: { runner: runner.name ?? "acp", attempt, supervisor: err.recovery ?? null, rounds },
+        now: Date.now(),
+      });
+      return { ok: false, stage: "supervisor_escalated", attempt, reason: "blocked", error: String(err?.message ?? err), rounds, settled };
+    }
     const reason = reasonOf(err);
     const settled = settleTask(taskId, {
       agent,

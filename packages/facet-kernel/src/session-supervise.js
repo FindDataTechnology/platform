@@ -311,7 +311,7 @@ function attemptOnce(session, promptText, cfg, opts) {
     // the keys the adapters read; a session that ignores them (kernel dsh) still
     // gets the hard cap, which is its only honest signal.
     Promise.resolve()
-      .then(() => session.turn(promptText, { sessionId: opts.sessionId ?? "main", ...observe }))
+      .then(() => session.turn(promptText, { sessionId: opts.sessionId ?? "main", cwd: opts.cwd, ...observe }))
       .then((r) => {
         stopReason = r?.stopReason ?? "unknown";
         if (typeof r?.text === "string" && r.text) text = r.text;

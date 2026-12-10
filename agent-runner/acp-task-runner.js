@@ -18,6 +18,23 @@
 // so the one-session-per-turn teardown above still holds. Round 0 keeps the
 // historical key shape, so nothing that predates convergence changes.
 import { HEARTBEAT_MS } from "../lib/turn-claim.js";
+import { createSessionSupervisor } from "../packages/facet-kernel/src/session-supervise.js";
+
+/**
+ * A supervisor over the RAW ACP adapter's turn (5.3). The adapter is not a
+ * kernel session, so this facade gives the supervisor the only three methods
+ * it uses: turn / cancel / status. control caps come from the adapter itself.
+ */
+function adapterSupervisor(adapter, { seed = null } = {}) {
+  const caps = adapter.capabilities?.() ?? {};
+  const facade = {
+    async turn(text, opts = {}) { return adapter.turn(opts.sessionId, text, { cwd: opts.cwd, onDelta: opts.onDelta, onPulse: opts.onPulse, onEvent: opts.onEvent }); },
+    async cancel(id) { return adapter.cancelTurn ? adapter.cancelTurn(id) : adapter.request?.("session/cancel", { sessionId: id }); },
+    status: () => ({ started: adapter.ready !== false, ready: adapter.ready !== false, pid: adapter.pid?.() ?? null, activeTurns: 0 }),
+    capabilities: () => ({ name: adapter.name, caps, control: { cancel: Boolean(adapter.cancelTurn) || caps.cancel === true, resume: caps.resume === true, reset: caps.reset === true } }),
+  };
+  return createSessionSupervisor(facade, seed ? { seed } : undefined);
+}
 
 const DEFAULT_HEARTBEAT_MS = HEARTBEAT_MS;
 
@@ -81,7 +98,7 @@ export class AcpTaskRunner {
    * text, the adapter's stopReason, and `deliverable` left null because only
    * the dispatch side can see the worktree (tide-turn-convergence 1.1).
    */
-  async runTask(task, { attempt = task?.attempt, round = 0, cwd = null, prompt, onDelta = null } = {}) {
+  async runTask(task, { attempt = task?.attempt, round = 0, cwd = null, prompt, onDelta = null, supervisor = null, seed = null } = {}) {
     const taskId = typeof task === "string" ? task : task?.taskId;
     if (!taskId) throw new Error("ACPTASK_TASK_ID_REQUIRED");
     if (!Number.isInteger(Number(attempt)) || Number(attempt) <= 0) {
@@ -90,9 +107,33 @@ export class AcpTaskRunner {
     if (!prompt || typeof prompt !== "string") throw new Error("ACPTASK_PROMPT_REQUIRED");
     const key = AcpTaskRunner.sessionKey(taskId, Number(attempt), round);
     try {
-      const turn = await this.enqueue(taskId, Number(attempt), () =>
-        this.#adapter.turn(key, prompt, { cwd, onDelta }), round);
-      return AcpTaskRunner.turnEnvelope(turn, { round });
+      // 5.3 supervision: TIDE_TURN_SUPERVISION=off restores the bare turn (one
+      // direct attempt, no ladder). Otherwise the supervisor wraps the adapter's
+      // turn behind its own session facade — `supervisor` may be injected (a
+      // createSessionSupervisor bound to a kernel session) or defaults to a
+      // thin facade over this adapter with host-supplied seed.
+      const supervisionOff = String(process.env.TIDE_TURN_SUPERVISION ?? "").toLowerCase() === "off";
+      const sup = supervisionOff ? null : (supervisor ?? adapterSupervisor(this.#adapter, { seed }));
+      let turn;
+      let recovery = null;
+      if (sup) {
+        const r = await this.enqueue(taskId, Number(attempt), () => sup.runTurn(prompt, { sessionId: key, cwd, onDelta }), round);
+        // 5.3: an escalated turn is a structured throw so the dispatcher can
+        // settle `blocked` (5.4) instead of mistaking "no answer" for a failed
+        // quality gate.
+        if (r.tier === "escalated") {
+          throw Object.assign(new Error(`turn escalated after ${r.attempts} attempt(s)`), {
+            code: "TURN_ESCALATED",
+            recovery: { tier: r.tier, attempts: r.attempts, outcomes: r.outcomes, skipped: r.skipped },
+          });
+        }
+        turn = { text: r.text, stopReason: r.stopReason, resumed: r.resumed };
+        recovery = { tier: r.tier, attempts: r.attempts, outcomes: r.outcomes, skipped: r.skipped };
+      } else {
+        turn = await this.enqueue(taskId, Number(attempt), () =>
+          this.#adapter.turn(key, prompt, { cwd, onDelta }), round);
+      }
+      return AcpTaskRunner.turnEnvelope(turn, { round, recovery });
     } finally {
       await this.closeTask(taskId, Number(attempt), round).catch((err) => {
         this.#log.warn?.(`[acp-task-runner] close ${key} failed (non-blocking): ${err?.message || err}`);
@@ -106,7 +147,7 @@ export class AcpTaskRunner {
    * on, and `deliverable` is NEVER set here — a runner that cannot see the
    * worktree must not claim a deliverable.
    */
-  static turnEnvelope(turn, { round = 0 } = {}) {
+  static turnEnvelope(turn, { round = 0, recovery = null } = {}) {
     const t = turn && typeof turn === "object" ? turn : {};
     return {
       text: typeof t.text === "string" ? t.text : "",
@@ -119,6 +160,8 @@ export class AcpTaskRunner {
       model: t.model ?? null,
       cancelled: t.cancelled === true,
       toolPolicy: t.toolPolicy ?? null,
+      // 5.3: which recovery tier settled the turn (null when supervision is off)
+      recovery,
     };
   }
 
