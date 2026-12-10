@@ -41,6 +41,15 @@ windows-admin 真机取证（SSH）：Windows 10 LTSC 19044 x64；ConPTY OK；�
 4. 真机验收（windows-admin）
 5. validate → archive
 
+## Implementation Notes (2026-12-10)
+
+- **门的形状**：一个纯裁决 `evaluateDiskGate({freeBytes, requiredBytes, target, command, platform, home})` → `{ok, measured, freeBytes, requiredBytes, deficitBytes, text, advice[]}`；一个探针 `readFreeBytes(target, {statfsFn, existsFn})` 负责"目标目录还不存在时向上找最近存在的祖先"；一个入口 `assertDiskRoom()` 把两者接起来，盘不够就抛 `code:"DISK_FULL"` 并带上整份裁决。注入 `statfsFn` 是测试缝：模拟满盘不需要真把盘写满。
+- **fail open 而非 fail closed**：量不到盘（statfs 抛错、返回的形状不认识、`bavail` 为 null）一律**放行**并在 doctor 里如实写"量不到"。理由同 Risks：只读命令不该被一个奇怪的卷拦死，而"null 当 0"会把正常机器判成满盘。
+- **`--json` 是契约**：磁盘满输出 `{ok:false, error:"disk-full", message, disk:{…}}`，不是一段中文散文——机器调用方不该靠正则认错。
+- **doctor 变三态**：`✓ / ✗ / !`。`!` 是建议（如 `PLATFORM_DATA_DIR` 未设），只解释不改退出码；`✗` 才决定「下一步」与 exit 1。新增行都只读：探针只 `statfs`，不 mkdir。
+- **`[paths]` 的 pin 只做到"可见"**：`paths.js:51-62` 在 `PLATFORM_DATA_DIR` 未设时把 `custom-skills` 钉到 REPO_ROOT 并 `console.warn` 一次，模块加载期就执行，facet.js 无法插手（ESM 先求值 import）。本 change 让 doctor 把这层关系显示成一行 `!`；修 pin 需要动 `paths.js`，另行开刀（见 tasks.md「本轮遗留」）。
+- **探测脚本暂存路径**：本轮改动白名单只含 `facet/cli/facet.*` 与 change 目录，`scripts/` 不在其中，所以 `probe-windows-local.ps1` 落在 `openspec/changes/facet-windows-local-compat/scripts/`，内容即最终内容，归档时移动即可（tasks 3.1）。
+
 ## Open Questions
 
 无。
