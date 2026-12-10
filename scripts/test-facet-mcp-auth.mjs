@@ -163,7 +163,7 @@ test("L2 写入：只写 access token，不落 refresh token，文件 0600", asy
     await writeFile(path.join(home, ".facet", "oauth.json"), JSON.stringify({ access_token: jwt, refresh_token: "RT-secret", expires_in: 3600, obtained_at: Date.now() }), "utf8");
 
     await run(process.execPath, [CLI, "auth", "pk1", "--target", "workbuddy", "--write-mcp", "--base", base, "--registry", base, "--no-open"], {
-      env: { ...process.env, FACET_HOME: home },
+      env: { ...process.env, FACET_LANG: "zh-CN", FACET_HOME: home },
     });
 
     const cfg = await readFile(path.join(home, ".workbuddy", "mcp.json"), "utf8");
@@ -214,7 +214,7 @@ test("refresh 重放 resource、不发 scope，并落盘轮换后的 refresh tok
       const cli = await import(${JSON.stringify(CLI)});
       const out = await cli.refreshOAuthToken({ authBase: ${JSON.stringify(base)}, clientId: "cid" });
       console.log(JSON.stringify({ ok: Boolean(out), rt: out?.refresh_token, aud: cli.describeToken(out).audience }));
-    `], { env: { ...process.env, FACET_HOME: home } });
+    `], { env: { ...process.env, FACET_LANG: "zh-CN", FACET_HOME: home } });
 
     assert.equal(seen.form.grant_type, "refresh_token");
     assert.equal(seen.form.resource, "https://mcp.finddatatech.cloud", "必须重放 resource，否则拿到无 aud 的 opaque token");
@@ -264,7 +264,7 @@ test("--refresh 后把新令牌原地写回客户端配置（只改旧令牌，�
     }, null, 2) + "\n", "utf8");
 
     const { stdout } = await run(process.execPath, [CLI, "auth", "--refresh", "--auth-url", base], {
-      env: { ...process.env, FACET_HOME: home },
+      env: { ...process.env, FACET_LANG: "zh-CN", FACET_HOME: home },
     });
     assert.match(stdout, /已静默续期/);
     assert.match(stdout, /已原地改写配置/);
@@ -282,13 +282,13 @@ test("--refresh 后把新令牌原地写回客户端配置（只改旧令牌，�
 
 test("--status 报告余期与可续期性；无令牌时明说未登录", async () => {  const home = await mkdtemp(path.join(tmpdir(), "facet-auth-status-"));
   try {
-    const { stdout: empty } = await run(process.execPath, [CLI, "auth", "--status"], { env: { ...process.env, FACET_HOME: home } });
+    const { stdout: empty } = await run(process.execPath, [CLI, "auth", "--status"], { env: { ...process.env, FACET_LANG: "zh-CN", FACET_HOME: home } });
     assert.match(empty, /未登录/);
 
     const jwt = `h.${Buffer.from(JSON.stringify({ aud: "https://mcp.finddatatech.cloud", username: "u@example.com", exp: Math.floor(Date.now() / 1000) + 900 })).toString("base64url")}.s`;
     await mkdir(path.join(home, ".facet"), { recursive: true });
     await writeFile(path.join(home, ".facet", "oauth.json"), JSON.stringify({ access_token: jwt, refresh_token: "RT", expires_in: 900, obtained_at: Date.now() }), "utf8");
-    const { stdout } = await run(process.execPath, [CLI, "auth", "--status", "--target", "workbuddy"], { env: { ...process.env, FACET_HOME: home } });
+    const { stdout } = await run(process.execPath, [CLI, "auth", "--status", "--target", "workbuddy"], { env: { ...process.env, FACET_LANG: "zh-CN", FACET_HOME: home } });
     assert.match(stdout, /u@example\.com/);
     assert.match(stdout, /可续期\s+是/);
     assert.match(stdout, /workbuddy 能力表/);

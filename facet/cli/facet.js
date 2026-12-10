@@ -1825,7 +1825,7 @@ async function installFirstPartyPack(packId, root, { harness, project = null } =
 // never throws on a missing pack (reports absent), so connect stays honest.
 export async function installFirstPartyGuides({ harness, project = null, withPacks = null } = {}) {
   const root = firstPartyPacksRoot();
-  if (!root) return { root: null, results: [], reason: "第一方能力包未随 CLI 提供（repo 与 dist 都没找到）" };
+  if (!root) return { root: null, results: [], reason: "第一方智能体未随 CLI 提供（repo 与 dist 都没找到）" };
   const ids = Array.isArray(withPacks) && withPacks.length ? withPacks : FIRST_PARTY_GUIDES;
   const results = [];
   for (const id of ids) {
