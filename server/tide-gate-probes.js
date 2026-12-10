@@ -188,10 +188,10 @@ export function buildCiProbe({ file = null, read = readFileSync } = {}) {
  * @param {{ slug: string, sha: string, workflow?: string|null, gh?: string }} opts
  *   slug — "owner/name"; sha — the commit; workflow — optional workflow file name
  */
-export function buildGithubCiProbe({ slug, sha, workflow = null, gh = "gh" } = {}) {
+export function buildGithubCiProbe({ slug, sha, fallbackSha = null, workflow = null, gh = "gh", exec = null } = {}) {
   return async function githubCiProbe() {
     if (!slug || !sha) return { status: "unknown", reason: "repo slug or commit sha not provided for CI probe" };
-    const run = promisify(execFile);
+    const run = exec ?? promisify(execFile);
     // `gh run list --commit` matches the FULL 40-char sha only; a short sha (from
     // the task card) returns []. Resolve it first when we were handed a short one.
     let full = String(sha);
@@ -199,20 +199,25 @@ export function buildGithubCiProbe({ slug, sha, workflow = null, gh = "gh" } = {
     // on the SNAPSHOT commit, whose message names its gitee base ("snapshot:
     // paas gitee/main <sha>"). Map through that before giving up (measured
     // 2026-12-11: ready tasks carry private-repo shas, so ci was unfetchable).
-    if (full.length >= 7) {
+    // Map a gitee-side sha (a task baseSha, or a repo's gitee/main) to the
+    // public SNAPSHOT commit that names it, via the commit message. Returns the
+    // 40-char snapshot sha or null. Commit messages carry 7-char gitee shas; task
+    // cards carry 9-40 — match both prefixes.
+    const mapThroughSnapshot = async (candidate) => {
+      if (String(candidate).length < 7) return null;
       try {
         // jq needs ESCAPED \t and \n inside its string literal — a real tab or
         // newline (what a plain JS "\t" becomes) makes jq reject the program,
         // and the catch below would silently eat the whole mapping.
         const jqProgram = '.[] | "\\(.sha)\\t\\(.commit.message | split("\\n")[0])"';
         const { stdout: snapOut } = await run(gh, ["api", `repos/${slug}/commits?per_page=60`, "--jq", jqProgram], { timeout: 30_000, maxBuffer: 8 << 20 });
-        // Commit messages carry 7-char gitee shas; task cards carry 9-40. Match
-        // both prefixes so either side's shortening still resolves.
-        const prefixes = [full.slice(0, 9), full.slice(0, 7)];
+        const prefixes = [String(candidate).slice(0, 9), String(candidate).slice(0, 7)];
         const hit = String(snapOut ?? "").split("\n").map((l) => l.split("\t")).find(([, msg]) => msg && prefixes.some((pfx) => msg.includes(pfx)));
-        if (hit && /^[0-9a-f]{40}$/.test(hit[0])) full = hit[0];
-      } catch { /* mapping is best-effort; the normal resolve below still runs */ }
-    }
+        return hit && /^[0-9a-f]{40}$/.test(hit[0]) ? hit[0] : null;
+      } catch { return null; }
+    };
+    const mapped = await mapThroughSnapshot(full);
+    if (mapped) full = mapped;
     if (full.length < 40) {
       try {
         const { stdout } = await run(gh, ["api", `repos/${slug}/commits/${full}`, "--jq", ".sha"], { timeout: 20_000 });
@@ -222,17 +227,38 @@ export function buildGithubCiProbe({ slug, sha, workflow = null, gh = "gh" } = {
         return { status: "unknown", reason: `cannot resolve commit ${String(sha).slice(0, 9)}: ${String(err?.message ?? err).slice(0, 120)}` };
       }
     }
-    const args = ["run", "list", "--repo", slug, "--commit", full, "--limit", "20", "--json", "name,status,conclusion,workflowName,databaseId,headSha"];
-    let stdout;
+    const listMine = async (commit) => {
+      const args = ["run", "list", "--repo", slug, "--commit", commit, "--limit", "20", "--json", "name,status,conclusion,workflowName,databaseId,headSha"];
+      const { stdout } = await run(gh, args, { timeout: 30_000, maxBuffer: 8 << 20 });
+      let runs;
+      try { runs = JSON.parse(stdout || "[]"); } catch { runs = []; }
+      return runs.filter((r) => !workflow || (r.workflowName === workflow || (r.name && r.name.includes(workflow))));
+    };
+    let mine;
     try {
-      ({ stdout } = await run(gh, args, { timeout: 30_000, maxBuffer: 8 << 20 }));
+      mine = await listMine(full);
     } catch (err) {
       return { status: "unknown", reason: `gh run list failed: ${String(err?.message ?? err).slice(0, 160)}` };
     }
-    let runs;
-    try { runs = JSON.parse(stdout || "[]"); } catch { return { status: "unknown", reason: "gh run list output not JSON" }; }
-    const mine = runs.filter((r) => !workflow || (r.workflowName === workflow || (r.name && r.name.includes(workflow))));
-    if (mine.length === 0) return { status: "unknown", reason: `no CI run for commit ${full.slice(0, 9)} yet` };
+    // A task dispatched from an unpushed worktree carries the worktree HEAD as
+    // baseSha — a commit the public mirror never saw and CI never ran. That is
+    // the ELECTRIFY 4.x structural gap (measured 2026-12-11: 20 ready tasks,
+    // none of their baseShas map to a CI run). The honest bridge: when the
+    // primary commit has no run, judge the repo's PUSHED base (gitee/main →
+    // snapshot) instead — a green there means the code the task branched from
+    // passed CI. Only a run we actually read becomes a verdict.
+    if (mine.length === 0 && fallbackSha && String(fallbackSha) !== full) {
+      const mappedFallback = await mapThroughSnapshot(fallbackSha);
+      const fallbackFull = mappedFallback ?? String(fallbackSha);
+      try {
+        const fbMine = await listMine(fallbackFull);
+        if (fbMine.length > 0) {
+          mine = fbMine;
+          full = fallbackFull;
+        }
+      } catch { /* fallback is best-effort; stay unknown below */ }
+    }
+    if (mine.length === 0) return { status: "unknown", reason: `no CI run for commit ${full.slice(0, 9)} yet${fallbackSha ? ` (nor for its pushed base ${String(fallbackSha).slice(0, 9)})` : ""}` };
     const bad = mine.filter((r) => r.conclusion && r.conclusion !== "success" && r.conclusion !== "skipped");
     const pending = mine.filter((r) => !r.conclusion || r.status !== "completed");
     const pick = (r) => ({ runId: r.databaseId ?? null, url: r.databaseId ? `https://github.com/${slug}/actions/runs/${r.databaseId}` : null, reason: `${r.workflowName ?? r.name ?? "CI"}: ${r.conclusion ?? r.status}` });

@@ -1,0 +1,73 @@
+// buildGithubCiProbe: the ELECTRIFY 4.x fallback bridge.
+//
+// A task dispatched from an unpushed worktree carries a baseSha the public
+// mirror never saw and CI never ran. The probe must NOT stop at "no run" — it
+// retries against the repo's PUSHED base (gitee/main → snapshot commit) and
+// judges THAT run. A verdict is only ever one the probe actually read from
+// `gh`; a missing run on both stays unknown, never a fabricated pass/fail.
+//
+// This suite injects `exec` so the whole decision tree runs with no network.
+//
+// Run: node --test server/tide-gate-probes.test.js
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { buildGithubCiProbe } from "./tide-gate-probes.js";
+
+const GH_SHA = "a".repeat(40);
+const GITEE = "b".repeat(40);
+const SNAP = "c".repeat(40);
+
+// A fake `exec(gh, args)`: the first call (commits?per_page) returns one
+// snapshot commit naming GITEE; run-list per commit returns the scripted run.
+function fakeExec({ runsByCommit }) {
+  return async (_bin, args) => {
+    const api = args.find((a) => a.startsWith("repos/")) ?? "";
+    if (api.includes("/commits?per_page")) {
+      return { stdout: `${SNAP}\tsnapshot: paas gitee/main ${GITEE.slice(0, 7)} — x` };
+    }
+    if (api.includes("/commits/")) {
+      return { stdout: "[]" }; // single-commit resolve path never taken here
+    }
+    if (args[0] === "run" && args[1] === "list") {
+      const i = args.indexOf("--commit");
+      const commit = args[i + 1];
+      return { stdout: JSON.stringify(runsByCommit[commit] ?? []) };
+    }
+    return { stdout: "" };
+  };
+}
+
+const okRun = { name: "CI", workflowName: "CI", status: "completed", conclusion: "success", databaseId: 1, headSha: SNAP };
+
+test("fallback: primary commit has no run → judge the pushed base, read a real verdict", async () => {
+  const exec = fakeExec({ runsByCommit: { [SNAP]: [okRun] } });
+  const probe = buildGithubCiProbe({ slug: "o/r", sha: GH_SHA, fallbackSha: GITEE, exec });
+  const v = await probe();
+  assert.equal(v.status, "pass", "a green on the pushed base is a real pass");
+  assert.equal(v.runId, 1);
+});
+
+test("fallback: no run on the primary AND none on the pushed base → unknown, never green", async () => {
+  const exec = fakeExec({ runsByCommit: {} });
+  const probe = buildGithubCiProbe({ slug: "o/r", sha: GH_SHA, fallbackSha: GITEE, exec });
+  const v = await probe();
+  assert.equal(v.status, "unknown");
+  assert.match(v.reason, /nor for its pushed base/);
+});
+
+test("fallback: a FAIL on the pushed base is a fail — the bridge judges, not wishes", async () => {
+  const failRun = { ...okRun, conclusion: "failure", databaseId: 2 };
+  const exec = fakeExec({ runsByCommit: { [SNAP]: [failRun] } });
+  const probe = buildGithubCiProbe({ slug: "o/r", sha: GH_SHA, fallbackSha: GITEE, exec });
+  const v = await probe();
+  assert.equal(v.status, "fail");
+});
+
+test("no fallback supplied: a missing run stays unknown (old behavior preserved)", async () => {
+  const exec = fakeExec({ runsByCommit: {} });
+  const probe = buildGithubCiProbe({ slug: "o/r", sha: GH_SHA, exec });
+  const v = await probe();
+  assert.equal(v.status, "unknown");
+  assert.match(v.reason, /no CI run for commit/);
+});

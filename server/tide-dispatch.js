@@ -313,7 +313,8 @@ export async function gateProbesOf({ task, evidence, cwd, openspecRoot = null, c
       const sha = task[TASK_FIELDS.baseSha] ?? null;
       const slug = githubSlugOf(repoLoc) ?? githubSlugOfRemote(repoLoc);
       if (slug && sha) {
-        probes.ci = buildGithubCiProbe({ slug, sha });
+        const fallbackSha = giteeBaseOf(repoLoc);
+        probes.ci = buildGithubCiProbe({ slug, sha, fallbackSha });
       } else {
         probes.ci = async () => ({
           status: "unknown",
@@ -342,6 +343,27 @@ export function githubSlugOfRemote(loc) {
   } catch {
     return null;
   }
+}
+
+/**
+ * The repo's PUSHED base sha (`gitee/main`), or null. A task dispatched from an
+ * unpushed worktree carries a HEAD CI never ran; this is the sha CI *did* judge
+ * that the work branched from (electrify 4.x fallback).
+ */
+export function giteeBaseOf(loc) {
+  if (typeof loc !== "string" || !loc.includes("/")) return null;
+  for (const ref of ["gitee/main", "refs/remotes/gitee/main"]) {
+    try {
+      const out = execFileSync("git", ["-C", loc, "rev-parse", "--verify", "--quiet", ref], {
+        encoding: "utf8",
+        timeout: 5_000,
+        stdio: ["ignore", "pipe", "ignore"],
+      });
+      const sha = String(out ?? "").trim();
+      if (/^[0-9a-f]{40}$/.test(sha)) return sha;
+    } catch { /* try the next ref */ }
+  }
+  return null;
 }
 
 /** "owner/name" when the path/URL names a github.com repo; else null. */
