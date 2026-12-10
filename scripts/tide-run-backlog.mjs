@@ -145,10 +145,11 @@ const wave = createWave({ customId: `backlog-${Date.now()}`, fleetId: arg("fleet
 // The prompt a worker gets for one change: enough to read the spec and do the
 // work, with the standing discipline (no build, CI is the judge, own files only)
 // stated once, here, so every backlog task carries it identically.
-function promptFor(change, openspecRoot, { envGated = [] } = {}) {
+function promptFor(change, openspecRoot, { envGated = [], note = null } = {}) {
   const lines = [
     `Implement OpenSpec change \`${change}\` in this working tree.`,
     `Read ${openspecRoot}/changes/${change}/{proposal,design,tasks,specs} first.`,
+    ...(note ? [``, `Operator note (constraints for THIS run — obey it):`, note] : []),
     ``,
     `Rules:`,
     `- Do NOT build (this machine is 8GB; CI is the judge).`,
@@ -249,7 +250,7 @@ for (const change of changeList) {
   const cardFor = (taskId, repoPath, repoBranch, repoBase, extra = {}) => buildTideTaskCard({
     taskId,
     title: change,
-    prompt: promptFor(change, openspecRoot, { envGated: cls.envGated }),
+    prompt: promptFor(change, openspecRoot, { envGated: cls.envGated, note: arg("note", null) }),
     waveId: wave.waveId,
     changeId: change,
     repo: repoPath,
