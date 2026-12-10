@@ -272,7 +272,9 @@ test("registry: allowlist parse refuses malformed shapes loudly", async () => {
     acpCommands: { "acp-claude-code": ["claude-code-acp", "--verbose"] },
     acpEnv: {},
   });
-  assert.deepEqual(reg.names().sort(), ["acp-claude-code", "dsh"]);
+  // flotilla rides here too since 14.2: the session layer needs no ACP argv,
+  // so per-cell tenant injection can pick it for any catalog profile.
+  assert.deepEqual(reg.names().sort(), ["acp-claude-code", "dsh", "flotilla"]);
   assert.equal(reg.kindOf("dsh"), "dsh");
   assert.equal(reg.kindOf("acp-claude-code"), "acp");
   assert.equal(reg.kindOf("nope"), null);
@@ -283,7 +285,7 @@ test("registry: an unknown harness throws the structured unsupported error", asy
   const reg = createHarnessRegistry({ acpCommands: {}, acpEnv: {} });
   assert.throws(
     () => reg.create("acp-claude-code", { key: "k", spawnSpec: {}, dshFactory: () => null }),
-    (e) => e.code === "UNSUPPORTED_HARNESS" && /available: dsh/.test(e.message),
+    (e) => e.code === "UNSUPPORTED_HARNESS" && /available: .*dsh/.test(e.message),
     "the error names the available harnesses",
   );
 });
@@ -313,7 +315,7 @@ test("registry: an allowlisted name with no catalog execute facet is not hostabl
     acpCommands: { "acp-fake": [process.execPath, FAKE_ACP] },
   });
   assert.ok(!reg.names().includes("acp-fake"), "a name with no catalog execute facet must not be reported hostable");
-  assert.deepEqual(reg.names(), ["dsh"], "only genuinely hostable harnesses ride the heartbeat");
+  assert.deepEqual(reg.names().sort(), ["dsh", "flotilla"], "only genuinely hostable harnesses ride the heartbeat (flotilla is hostable by design: no ACP argv needed)");
 });
 
 test("registry: a catalog harness absent from the allowlist does not ride the heartbeat", async () => {
@@ -322,7 +324,7 @@ test("registry: a catalog harness absent from the allowlist does not ride the he
   // allowlist carries no command for it, so it must not be reported hosted.
   const { createHarnessRegistry } = await import("../agent-runner/harness/registry.js");
   const reg = createHarnessRegistry({ acpCommands: {}, acpEnv: {} });
-  assert.deepEqual(reg.names(), ["dsh"], "an empty allowlist hosts only the built-in dsh");
+  assert.deepEqual(reg.names().sort(), ["dsh", "flotilla"], "an empty allowlist hosts the built-in dsh plus the session layer");
   assert.ok(!reg.names().includes("qwen"), "catalog facet without an allowlist command is not hosted");
 });
 
@@ -334,7 +336,9 @@ test("registry: a complete allowlisted catalog entry rides the heartbeat", async
     acpCommands: { "acp-claude-code": ["claude-code-acp"] },
     acpEnv: {},
   });
-  assert.deepEqual(reg.names().sort(), ["acp-claude-code", "dsh"]);
+  // flotilla rides here too since 14.2: the session layer needs no ACP argv,
+  // so per-cell tenant injection can pick it for any catalog profile.
+  assert.deepEqual(reg.names().sort(), ["acp-claude-code", "dsh", "flotilla"]);
 });
 
 test("registry: an ACP entry builds the ACP adapter from the allowlisted command", async () => {
