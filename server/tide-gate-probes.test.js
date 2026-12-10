@@ -64,6 +64,26 @@ test("fallback: a FAIL on the pushed base is a fail — the bridge judges, not w
   assert.equal(v.status, "fail");
 });
 
+test("BUG-CLASS: the primary commit CANNOT RESOLVE on the mirror → still falls back (the worktree-HEAD case)", async () => {
+  // The exact electrify 4.x shape: baseSha is an unpushed worktree HEAD, so
+  // `gh api .../commits/<sha>` errors "No commit found". The old code returned
+  // early here and NEVER reached the fallback. It must now fall through and
+  // judge the pushed base.
+  const exec = async (_bin, args) => {
+    const api = args.find((a) => a.startsWith("repos/")) ?? "";
+    if (api.includes("/commits?per_page")) return { stdout: `${GITEE.slice(0, 7)}\tsnapshot: paas gitee/main ${GITEE}` };
+    if (api.includes("/commits/")) { const e = new Error("No commit found for SHA: 21055f"); throw e; }
+    if (args[0] === "run" && args[1] === "list") {
+      const i = args.indexOf("--commit");
+      return { stdout: JSON.stringify(args[i + 1] === GITEE ? [okRun] : []) };
+    }
+    return { stdout: "" };
+  };
+  const probe = buildGithubCiProbe({ slug: "o/r", sha: "21055fdfd", fallbackSha: GITEE, exec });
+  const v = await probe();
+  assert.equal(v.status, "pass", "unresolvable primary must not block the pushed-base verdict");
+});
+
 test("no fallback supplied: a missing run stays unknown (old behavior preserved)", async () => {
   const exec = fakeExec({ runsByCommit: {} });
   const probe = buildGithubCiProbe({ slug: "o/r", sha: GH_SHA, exec });

@@ -218,15 +218,22 @@ export function buildGithubCiProbe({ slug, sha, fallbackSha = null, workflow = n
     };
     const mapped = await mapThroughSnapshot(full);
     if (mapped) full = mapped;
+    // Resolve a short sha to its full 40 onto the public mirror. A worktree HEAD
+    // that was never pushed does NOT resolve here — that is the electrify 4.x
+    // gap, and it must fall THROUGH to the pushed-base fallback below, not
+    // return early (the early return was a real bug: the fallback only fired on
+    // "resolved but no run", never on "cannot resolve at all").
+    let resolveError = null;
     if (full.length < 40) {
       try {
         const { stdout } = await run(gh, ["api", `repos/${slug}/commits/${full}`, "--jq", ".sha"], { timeout: 20_000 });
         const resolved = String(stdout ?? "").trim();
         if (/^[0-9a-f]{40}$/.test(resolved)) full = resolved;
       } catch (err) {
-        return { status: "unknown", reason: `cannot resolve commit ${String(sha).slice(0, 9)}: ${String(err?.message ?? err).slice(0, 120)}` };
+        resolveError = `cannot resolve commit ${String(sha).slice(0, 9)}: ${String(err?.message ?? err).slice(0, 120)}`;
       }
     }
+    if (resolveError && !fallbackSha) return { status: "unknown", reason: resolveError };
     const listMine = async (commit) => {
       const args = ["run", "list", "--repo", slug, "--commit", commit, "--limit", "20", "--json", "name,status,conclusion,workflowName,databaseId,headSha"];
       const { stdout } = await run(gh, args, { timeout: 30_000, maxBuffer: 8 << 20 });
@@ -234,11 +241,14 @@ export function buildGithubCiProbe({ slug, sha, fallbackSha = null, workflow = n
       try { runs = JSON.parse(stdout || "[]"); } catch { runs = []; }
       return runs.filter((r) => !workflow || (r.workflowName === workflow || (r.name && r.name.includes(workflow))));
     };
-    let mine;
-    try {
-      mine = await listMine(full);
-    } catch (err) {
-      return { status: "unknown", reason: `gh run list failed: ${String(err?.message ?? err).slice(0, 160)}` };
+    let mine = [];
+    if (!resolveError) {
+      try {
+        mine = await listMine(full);
+      } catch (err) {
+        if (!fallbackSha) return { status: "unknown", reason: `gh run list failed: ${String(err?.message ?? err).slice(0, 160)}` };
+        resolveError = `gh run list failed: ${String(err?.message ?? err).slice(0, 160)}`;
+      }
     }
     // A task dispatched from an unpushed worktree carries the worktree HEAD as
     // baseSha — a commit the public mirror never saw and CI never ran. That is
@@ -258,7 +268,10 @@ export function buildGithubCiProbe({ slug, sha, fallbackSha = null, workflow = n
         }
       } catch { /* fallback is best-effort; stay unknown below */ }
     }
-    if (mine.length === 0) return { status: "unknown", reason: `no CI run for commit ${full.slice(0, 9)} yet${fallbackSha ? ` (nor for its pushed base ${String(fallbackSha).slice(0, 9)})` : ""}` };
+    if (mine.length === 0) {
+      if (resolveError) return { status: "unknown", reason: resolveError };
+      return { status: "unknown", reason: `no CI run for commit ${full.slice(0, 9)} yet${fallbackSha ? ` (nor for its pushed base ${String(fallbackSha).slice(0, 9)})` : ""}` };
+    }
     const bad = mine.filter((r) => r.conclusion && r.conclusion !== "success" && r.conclusion !== "skipped");
     const pending = mine.filter((r) => !r.conclusion || r.status !== "completed");
     const pick = (r) => ({ runId: r.databaseId ?? null, url: r.databaseId ? `https://github.com/${slug}/actions/runs/${r.databaseId}` : null, reason: `${r.workflowName ?? r.name ?? "CI"}: ${r.conclusion ?? r.status}` });
