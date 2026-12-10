@@ -26,6 +26,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { ensureHomeOwnership } from "./compose.js";
 import { applyToolFaceSettings } from "./harness/acp-config-dir.js";
+import { assertToolFaceSupported, readToolFaceFace } from "../claude/settings.js";
 import { canonicalHarnessId, getHarness, moduleTarget } from "../lib/harness-catalog.js";
 import {
   FACET_MODULE_KINDS,
@@ -81,9 +82,11 @@ export function acpLandingFor(harnessName) {
 // `skillContents` maps descriptor.skills paths → either the legacy SKILL.md
 // body string or a packaged tree `{ body, files?, frontmatter? }` (fetched by
 // the caller, exactly as the dsh path fetches). Returns
-// { workspace, dataDir, dataQuotaMb, unmapped, layout } — `unmapped` names
-// the declared content parts that found no native mapping (bare layouts
-// only; a mapped layout either lands content or throws).
+// { workspace, dataDir, dataQuotaMb, unmapped, layout, toolFace } — `unmapped`
+// names the declared content parts that found no native mapping (bare layouts
+// only; a mapped layout either lands content or throws), and `toolFace` is the
+// role's READ face over the settings file it just wrote (null when the role
+// declared no face — legacy behavior, nothing written, nothing claimed).
 export function materializeAcpWorkspace({ homeRoot, agentKey, entry, skillContents, harnessName, memoryDiscipline = null, log = console }) {
   const descriptor = entry.metadata ?? {};
   const workspace = path.join(homeRoot, "ws", agentKey);
@@ -102,15 +105,12 @@ export function materializeAcpWorkspace({ homeRoot, agentKey, entry, skillConten
   // declaration = legacy: no settings file, no gate.
   const toolFace = descriptor.toolFace ?? descriptor.resources?.toolFace ?? null;
   if (toolFace != null) {
-    const rec = getHarness(harnessName);
-    if (rec?.execute?.toolSettings !== true) {
-      throw Object.assign(
-        new Error(
-          `[TOOL_FACE_UNSUPPORTED] descriptor declares resources.toolFace '${toolFace}' but harness '${harnessName}' does not read .claude/settings.json (execute.toolSettings is not declared)`,
-        ),
-        { code: "TOOL_FACE_UNSUPPORTED", harness: harnessName, toolFace },
-      );
-    }
+    // The refusal itself lives in claude/settings.js (2.2): a fake catalog
+    // record can then be judged in a unit test with no real harness. This call
+    // site only supplies the catalog record and the landing layout — a harness
+    // that reads settings but has no native layout has nowhere to write them,
+    // and that is the same refusal, not a quiet skip.
+    assertToolFaceSupported({ toolFace, harnessName, record: getHarness(harnessName), layout });
   }
 
   // Data workspace: harness-NEUTRAL (the env channel any process reads), so
@@ -133,7 +133,7 @@ export function materializeAcpWorkspace({ homeRoot, agentKey, entry, skillConten
     if (unmapped.length > 0) {
       log.warn(`[agent-runner] harness '${harnessName}' has no native layout for ${unmapped.join(", ")} — serving bare (cwd/env/model only)`);
     }
-    return { workspace, dataDir, dataQuotaMb, unmapped, layout: null };
+    return { workspace, dataDir, dataQuotaMb, unmapped, layout: null, toolFace: null };
   }
 
   // Layout-driven materialization (D1/D2): the landing spots come from the
@@ -226,10 +226,16 @@ export function materializeAcpWorkspace({ homeRoot, agentKey, entry, skillConten
   // Enforce the declared face on the harness's own settings channel, after the
   // skills/modules landed (the `.claude` root exists by now either way; the
   // writer creates it when it doesn't). A `code` face declares no rules and
-  // writes nothing.
-  if (toolFace != null) applyToolFaceSettings(workspace, toolFace, { log });
+  // writes nothing. The read face is then taken from the FILE, not from the
+  // declaration: what the caller sees is what the harness will read, and it
+  // says `unverified` until a refusal is actually recorded (design D5).
+  let toolFaceFace = null;
+  if (toolFace != null) {
+    applyToolFaceSettings(workspace, toolFace, { log });
+    toolFaceFace = readToolFaceFace({ workspace, toolFace });
+  }
 
-  return { workspace, dataDir, dataQuotaMb, unmapped, unmappedModules, layout };
+  return { workspace, dataDir, dataQuotaMb, unmapped, unmappedModules, layout, toolFace: toolFaceFace };
 }
 
 // §6: the four declaration-only module kinds, into the landing spots the
