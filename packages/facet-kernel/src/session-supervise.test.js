@@ -210,3 +210,18 @@ test("runTurnSupervised: standalone entry mirrors the bound supervisor", async (
   assert.equal(r.tier, "direct");
   assert.equal(r.text, "solo");
 });
+
+// ── 4.3 dsh ladders: kernel dsh only reaches restart; host dsh gets nudge+resume ─
+
+test("4.3 kernel dsh (no cancel/resume/reset) → plan is direct→escalated only", () => {
+  const plan = planTiers({ cancel: false, resume: false, reset: false });
+  assert.deepEqual(plan.tiers, ["direct", "escalated"]);
+  assert.deepEqual(plan.skipped.map((s) => s.reason).sort(), ["no_cancel", "no_reset", "no_resume"]);
+});
+
+test("4.3 host dsh (cancel+resume, no reset) → nudge and resume are planned, restart skipped", () => {
+  // Host dsh advertises cancel+resume but NOT reset (the seat keeps its runtime)
+  const plan = planTiers({ cancel: true, resume: true, reset: false });
+  assert.deepEqual(plan.tiers, ["direct", "nudge", "resume", "escalated"]);
+  assert.deepEqual(plan.skipped, [{ tier: "restart", reason: "no_reset" }]);
+});

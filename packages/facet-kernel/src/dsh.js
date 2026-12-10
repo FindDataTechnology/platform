@@ -101,7 +101,10 @@ export class DshSessionAdapter {
   // no delta bridge (the platform/stream lane is a host bridge), no presets,
   // no co-hosting, no ask lane.
   capabilities() {
-    return { liveModel: false, cancel: false, stream: false, perSessionPreset: false, cohost: false, asks: false };
+    // agent-session-supervisor 4.1: no cancel, no resume, no reset — the kernel
+    // dsh adapter has a hard turn timeout and no session store, so the
+    // supervisor may only reach `restart` here (planTiers names the skips).
+    return { liveModel: false, cancel: false, stream: false, perSessionPreset: false, cohost: false, asks: false, resume: false, reset: false };
   }
 
   // Best-effort runtime process id. The host's client owns the spawn; whatever

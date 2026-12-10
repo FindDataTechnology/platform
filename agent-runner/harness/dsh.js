@@ -125,7 +125,9 @@ export class DshHarnessAdapter {
   }
 
   capabilities() {
-    return { liveModel: true, cancel: true, stream: true, perSessionPreset: true, cohost: true, asks: true };
+    // agent-session-supervisor 4.2: resume by session id is supported (lazy
+    // reattach); reset is NOT (the seat keeps its runtime).
+    return { liveModel: true, cancel: true, stream: true, perSessionPreset: true, cohost: true, asks: true, resume: true, reset: false };
   }
 
   get ready() {
@@ -160,6 +162,22 @@ export class DshHarnessAdapter {
   // the turn as cancelled instead of as an empty (model-failed) turn. The entry
   // is dropped when the turn settles, so it can never leak into a later turn on
   // the same session.
+  /**
+   * 4.2 cancelTurn: mark the cancel BEFORE sending session/cancel, so the
+   * abort that follows is recognised as operator intent instead of being
+   * recorded as a -32005 empty turn.
+   */
+  async cancelTurn(sessionId) {
+    if (!sessionId) return { ok: false, reason: "session_required" };
+    this.markCancelRequested(sessionId);
+    try {
+      await this.client?.request?.("session/cancel", { sessionId });
+      return { ok: true, sent: "session/cancel", sessionId };
+    } catch (e) {
+      return { ok: false, reason: "request_failed", error: String(e?.message ?? e) };
+    }
+  }
+
   markCancelRequested(wireSessionId) {
     if (!wireSessionId) return;
     this.#cancelRequested.add(wireSessionId);

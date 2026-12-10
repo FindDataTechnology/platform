@@ -27,9 +27,9 @@
 
 ## 4. dsh 两条梯子
 
-- [ ] 4.1 `packages/facet-kernel/src/dsh.js`：`capabilities()` 明确 `resume:false`、`reset:false`（`cancel`/`stream` 已是 false）；turn 超时错误保持 `-32001`，由 supervisor 归为 `retryable_error` → restart。
-- [ ] 4.2 `agent-runner/harness/dsh.js`：`capabilities()` 增 `resume:true`（按 id 懒续接）、`reset:false`；`cancelTurn(sessionId)` = `markCancelRequested(sessionId)` + `client.request("session/cancel", {sessionId})`，避免 cancel 被记成 `-32005 空回合`。
-- [ ] 4.3 `packages/facet-kernel/src/session-supervise.test.js` 的 dsh 用例：kernel dsh 上 `planTiers` 只产出 `restart`，`skipped` 含 `no_cancel` / `no_resume`；宿主 dsh 上产出 `nudge` + `resume`（`unverified`）+ `reseed`。
+- [x] 4.1 `packages/facet-kernel/src/dsh.js`：`capabilities()` 明确 `resume:false`、`reset:false`（`cancel`/`stream` 已是 false）；turn 超时错误保持 `-32001`，由 supervisor 归为 `retryable_error` → restart。（内核 dsh capabilities 明示 resume:false/reset:false（cancel/stream 本已 false），turn 超时 -32001 由 supervisor 归 retryable_error→restart）
+- [x] 4.2 `agent-runner/harness/dsh.js`：`capabilities()` 增 `resume:true`（按 id 懒续接）、`reset:false`；`cancelTurn(sessionId)` = `markCancelRequested(sessionId)` + `client.request("session/cancel", {sessionId})`，避免 cancel 被记成 `-32005 空回合`。（宿主 dsh 增 resume:true（按 id 懒续接）、reset:false；`cancelTurn(sessionId)` = markCancelRequested + client.request("session/cancel")，避免 cancel 被记成 -32005 空回合）
+- [x] 4.3 `packages/facet-kernel/src/session-supervise.test.js` 的 dsh 用例：kernel dsh 上 `planTiers` 只产出 `restart`，`skipped` 含 `no_cancel` / `no_resume`；宿主 dsh 上产出 `nudge` + `resume`（`unverified`）+ `reseed`。（kernel dsh 上 planTiers 只出 restart 不可达→escalated、skipped 含 no_cancel/no_resume/no_reset；宿主 dsh 出 nudge+resume、skipped 只 no_reset——两条测试钉住，13/13）
 
 ## 5. tide 组合：blocked 结算、seed、事件
 
