@@ -8,7 +8,14 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import {
+  appendSessionEvent,
+  eventLogPointerFor,
+  readSessionEvents,
+  resolveEventLogFile,
+} from "../flotilla/index.mjs";
+import {
   FlotillaStoreError,
+  FLOTILLA_EXPORT_KIND,
   FLOTILLA_EXPORT_VERSION,
   createMemoryStore,
   createPostgresStore,
@@ -134,6 +141,23 @@ for (const [label, open] of [["memory", () => createMemoryStore()], ["sqlite", (
     const junk = await importSession(store, { kind: "something-else" }, target);
     assert.equal(junk.ok, false);
     assert.equal(junk.code, "invalid_archive");
+    if (store.__dir) rmSync(store.__dir, { recursive: true, force: true });
+  });
+
+  test(`${label}: import drops an event-log pointer that escapes the root`, async () => {
+    const store = open();
+    const archive = {
+      kind: FLOTILLA_EXPORT_KIND,
+      version: FLOTILLA_EXPORT_VERSION,
+      record: {
+        acpSessionId: "acp-outside",
+        eventLogPointer: "/etc/hostname",
+        flotillaSessionId: flotillaSessionIdFor(keyA),
+      },
+    };
+    const imported = await importSession(store, archive, keyA);
+    assert.equal(imported.ok, true);
+    assert.equal(imported.record.eventLogPointer, null, "an outside pointer must not survive the handoff");
     if (store.__dir) rmSync(store.__dir, { recursive: true, force: true });
   });
 }
@@ -295,6 +319,33 @@ test("sqlite: an async observer that rejects is logged, and the row still lands"
     assert.equal((await store.getSession(keyA)).acpSessionId, "acp-9");
     assert.match(warnings.join("\n"), /pg mirror down/);
     store.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("event-log pointers stay inside the root on both write and read faces", () => {
+  const dir = mkdtempSync(join(tmpdir(), "flotilla-eventlog-"));
+  try {
+    // Inside: a relative pointer still resolves against the root and reads.
+    const pointer = eventLogPointerFor("fl-contained");
+    assert.equal(resolveEventLogFile(pointer, { root: dir }), join(dir, pointer));
+    appendSessionEvent("fl-contained", { kind: "turn.event", seq: 1 }, { root: dir });
+    const inside = readSessionEvents("fl-contained", { root: dir });
+    assert.equal(inside.ok, true);
+    assert.equal(inside.events[0].event.kind, "turn.event");
+
+    // Outside: an absolute pointer is refused before any file is opened.
+    assert.throws(() => resolveEventLogFile("/etc/hostname", { root: dir }), (e) => e.code === "event_log_outside_root");
+    const outside = readSessionEvents("fl-evil", { root: dir, pointer: "/etc/hostname" });
+    assert.equal(outside.ok, false);
+    assert.equal(outside.code, "event_log_outside_root");
+    assert.deepEqual(outside.events, []);
+
+    // A relative pointer escaping via `..` is refused the same way.
+    const viaDotDot = readSessionEvents("fl-evil", { root: dir, pointer: "../outside.jsonl" });
+    assert.equal(viaDotDot.ok, false);
+    assert.equal(viaDotDot.code, "event_log_outside_root");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -28,6 +28,7 @@
 
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
+import { isAbsolute, relative, resolve, sep } from "node:path";
 
 export const SESSION_STATES = Object.freeze(["active", "interrupted", "resumed", "closed"]);
 
@@ -613,6 +614,26 @@ export const createPgStore = createPostgresStore;
 export const FLOTILLA_EXPORT_KIND = "flotilla-session-export";
 export const FLOTILLA_EXPORT_VERSION = 1;
 
+export const EVENT_LOG_OUTSIDE_ROOT = "event_log_outside_root";
+
+/**
+ * Pointer → file under `root`, or a structured refusal. Relative pointers keep
+ * their old meaning (relative to `root`); an absolute pointer is only accepted
+ * when it lands inside the root. Lives here, not index.mjs, because the import
+ * handoff needs the same gate and index.mjs already imports this module.
+ */
+export function resolveEventLogPointer(pointer, { root = process.cwd() } = {}) {
+  if (!pointer) return { ok: true, file: null };
+  if (typeof pointer !== "string") return { ok: false, code: EVENT_LOG_OUTSIDE_ROOT, pointer };
+  const base = resolve(root);
+  const file = isAbsolute(pointer) ? resolve(pointer) : resolve(base, pointer);
+  const rel = relative(base, file);
+  if (rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
+    return { ok: false, code: EVENT_LOG_OUTSIDE_ROOT, pointer };
+  }
+  return { ok: true, file };
+}
+
 /** Serialize one record into a portable archive (no host-local paths assumed). */
 export async function exportSession(store, key) {
   const record = await store.getSession(key);
@@ -645,11 +666,16 @@ export async function importSession(store, archive, targetKey, { now = Date.now(
   }
   const key = sessionKey(targetKey);
   const source = body.record ?? {};
+  // Archives are portable: a pointer from another host must not become an
+  // agent-readable path here. Drop it so reads derive it from the session id.
+  const pointer = source.eventLogPointer;
+  const pointerOk = pointer == null || resolveEventLogPointer(pointer).ok;
   // A handoff means "this conversation continues HERE": the record keeps its
   // acpSessionId + event log + preferences, and is marked resumed so a reader
   // can tell it did not start on this host.
   const record = {
     ...source,
+    eventLogPointer: pointerOk ? (pointer ?? null) : null,
     tenantId: key.tenantId,
     cellId: key.cellId,
     taskAddress: key.taskAddress,

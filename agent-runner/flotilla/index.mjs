@@ -18,7 +18,7 @@
 
 import { createHash } from "node:crypto";
 import { appendFileSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, closeSync, writeFileSync } from "node:fs";
-import { dirname, isAbsolute, join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import {
@@ -40,12 +40,14 @@ import {
   createPgStore,
   createPostgresStore,
   createSqliteStore,
+  EVENT_LOG_OUTSIDE_ROOT,
   exportSession,
   flotillaSessionIdFor,
   importSession,
   normalizeSessionRecord,
   parseSessionKey,
   parseTaskAddress,
+  resolveEventLogPointer,
   sessionKey,
   sessionKeyString,
 } from "./store.mjs";
@@ -419,10 +421,11 @@ export function eventLogPointerFor(sessionId, { dir = "flotilla-events" } = {}) 
 //     half-written first line is dropped rather than returned as a JSON error.
 export const FLOTILLA_EVENT_DIR = "flotilla-events";
 
-/** Pointer → absolute file. Relative pointers are relative to `root`, not cwd. */
+/** Pointer → absolute file; a pointer escaping `root` is refused before any open. */
 export function resolveEventLogFile(pointer, { root = process.cwd() } = {}) {
-  if (!pointer) return null;
-  return isAbsolute(pointer) ? pointer : resolve(root, pointer);
+  const resolved = resolveEventLogPointer(pointer, { root });
+  if (!resolved.ok) throw new FlotillaStoreError(`event log pointer outside root: ${pointer}`, { code: EVENT_LOG_OUTSIDE_ROOT });
+  return resolved.file;
 }
 
 /**
@@ -477,7 +480,9 @@ export function readSessionEvents(sessionId, { root = process.cwd(), dir = FLOTI
   const id = String(sessionId ?? "").trim();
   if (!id && !pointer) return { ok: false, code: "no_session_id", events: [] };
   const ptr = pointer ?? eventLogPointerFor(id, { dir });
-  const file = resolveEventLogFile(ptr, { root });
+  const resolved = resolveEventLogPointer(ptr, { root });
+  if (!resolved.ok) return { ...resolved, sessionId: id || null, file: null, events: [] };
+  const file = resolved.file;
   const tail = readNdjsonTail(file, { limit });
   if (!tail.ok) return { ...tail, sessionId: id || null, pointer: ptr, events: [] };
   const events = tail.lines.map((raw) => {

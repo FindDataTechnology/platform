@@ -286,7 +286,7 @@ test("session events prints the NDJSON fragment the tool face consumes", async (
 test("the event log file path is derived from the session id, under an explicit root", () => {
   const pointer = eventLogPointerFor("fl-x");
   assert.equal(resolveEventLogFile(pointer, { root: "/srv/cell" }), `/srv/cell/${pointer}`);
-  assert.equal(resolveEventLogFile("/abs/pointer.jsonl", { root: "/srv/cell" }), "/abs/pointer.jsonl");
+  assert.throws(() => resolveEventLogFile("/abs/pointer.jsonl", { root: "/srv/cell" }), (e) => e.code === "event_log_outside_root");
   assert.equal(resolveEventLogFile(null), null);
 });
 
