@@ -6078,7 +6078,21 @@ if (isMain) {
     // hardcoded wrapper nor a separate install.
     const rawArgs = process.argv.slice(2);
     if (rawArgs[0] === "tide") {
-      const { main: tideMain } = await import("../../scripts/tide.mjs");
+      // Resolve at RUNTIME, not build time: esbuild bundling a static import
+      // would inline tide's whole closure (incl. native better-sqlite3, whose
+      // dynamic require of fs throws in an ESM bundle). Package first — a
+      // global install puts facet-tide beside facet — then the repo tree.
+      const errors = [];
+      let tideMain = null;
+      for (const spec of ["@finddatatechnology/facet-tide/scripts/tide.mjs", "../../scripts/tide.mjs", "../../../scripts/tide.mjs"]) {
+        try { tideMain = (await import(spec)).main; break; }
+        catch (e) { errors.push(`${spec}: ${e.code ?? e.message}`); }
+      }
+      if (!tideMain) {
+        console.error(tmsg("facet tide 需要 tide 入口——安装 @finddatatechnology/facet-tide（npm i -g @finddatatechnology/facet-tide）或在 facet 源码树里运行"));
+        console.error(`  tried: ${errors.join("; ")}`);
+        process.exit(2);
+      }
       const code = await tideMain(rawArgs.slice(1));
       process.exit(code || 0);
     }
