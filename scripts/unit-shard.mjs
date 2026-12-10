@@ -88,6 +88,11 @@ export const UNIT_DIRS = [
   // the tests into test/ would be the wrong fix. Declared here so the money
   // invariants are in the same lane as everything else.
   { dir: "fd-payments/test", test: (f) => f.endsWith(".test.mjs") },
+  // `facet/browser-domain/` (facet-browser-capability-domain): tests live beside
+  // their modules like fd-payments, one level under `facet/` — and `unitFiles`
+  // walks only the top level of a lane dir, so the bare `{ dir: "facet" }` entry
+  // above does NOT reach them (caught by the coverage gate on 2026-12-10).
+  { dir: "facet/browser-domain", test: (f) => f.endsWith(".test.mjs") },
 ];
 
 export function unitFiles(repo = REPO) {
