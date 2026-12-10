@@ -41,7 +41,8 @@ import { createMpBindings } from "./gateway/mp-bindings.js";
 import { PLATFORM_DATA_DIR, storeDir } from "./paths.js";
 import { cellMemoryConfig, memberTokenFor } from "@finddatatechnology/yongyi-client";
 import { describeFleetMemoryCoordinate, memberMountFrom } from "./lib/fleet-memory-coordinate.js";
-import { configureWaveLedgerDb } from "./lib/wave-ledger.js";
+import { configureWaveLedgerDb, linkClaimSession } from "./lib/wave-ledger.js";
+import { createClaimSessionObserver } from "./agent-runner/flotilla/index.mjs";
 import { resolveReadPolicy, applyReadPolicy } from "./lib/pack-memory.js";
 import { registerDocumentRoutes } from "./server/routes/documents.js";
 import { registerKnowledgeRoutes } from "./server/routes/knowledge.js";
@@ -3373,6 +3374,14 @@ attachDelegationAggregator(ctx).rearm();
 ctx.runWorkbench = createRunWorkbenchHost({
   base: ctx.workerSpawnParams.cwd,
   dataRoot: path.join(storeDir("data"), "run-workbench"),
+});
+// 14.4: the flotilla claim mirror. The session store REPORTS every successful
+// write to an observer; this one stamps task_claims.flotilla_session so a
+// restarted worker can resume from the ledger instead of its memory. Inert
+// when the session layer is off — the observer only fires on flotilla writes.
+ctx.flotillaObserve = createClaimSessionObserver({
+  linkClaimSession,
+  log: { warn: (m) => console.warn(m) },
 });
 ctx.workerPool = attachWorkerPool(ctx);
 // Mandate revalidation gate (add-turn-mandate-lane): a mandate-carrying
