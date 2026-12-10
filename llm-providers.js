@@ -182,13 +182,13 @@ function ownerProviderIds(owner) {
 }
 
 async function readOwnerField(owner, providerId, field, { cryptoOpts } = {}) {
-  // Goes through the shared resolver so there is exactly ONE cascade in the
-  // codebase. With `server` unset this is the user layer only — which is what
-  // a personal provider is — but the call shape stays identical to the MCP
-  // lane, so a future server-level override applies here without a second
-  // implementation.
-  const { resolveCredentialField } = await import("./lib/credential-resolve.js");
-  const { value } = await resolveCredentialField({
+  // Goes through the kernel economic route (provider = the shared cascade) so
+  // there is exactly ONE cascade in the codebase. With `server` unset this is
+  // the user layer only — which is what a personal provider is — but the call
+  // shape stays identical to the MCP lane, so a future server-level override
+  // applies here without a second implementation.
+  const { resolveCredentialViaKernel } = await import("./lib/kernel-economic-provider.js");
+  const { value } = await resolveCredentialViaKernel({
     owner,
     scope: OWNER_SCOPE,
     field: `provider:${providerId}:${field}`,

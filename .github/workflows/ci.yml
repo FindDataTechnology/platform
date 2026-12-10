@@ -437,6 +437,11 @@ jobs:
       - name: Substrate kernel routes callable
         run: node scripts/check-substrate-kernel-routes.mjs
 
+      # 逐路由消费形态（converge-kernel-consumption-and-attribution）：脚本与 fixture
+      # 测试早已存在，但不在这里跑就没有真树判据——own-implementation 会一路绿到发布。
+      - name: Kernel routes host consumption
+        run: node scripts/check-kernel-consumption.mjs
+
       # Facet 角色靠逐文件 COPY：index.js 新 import 一个未上清单的模块，平台角色
       # 照常起、只有 facet 角色 CrashLoop（2026-12-01 sha-e96eb10 实撞：
       # run-selections.js 漏进 COPY 行 → /app/facet/index.js ERR_MODULE_NOT_FOUND）。

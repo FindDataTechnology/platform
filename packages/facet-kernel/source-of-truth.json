@@ -30,9 +30,12 @@
     },
     {
       "name": "economic",
-      "impl": "lib/credential-resolve.js",
-      "consumers": [],
-      "form": "own-implementation"
+      "impl": "packages/facet-kernel/src/economic.js",
+      "consumers": [
+        "lib/kernel-economic-provider.js"
+      ],
+      "form": "local-source",
+      "note": "The host consumes the kernel route via provider injection: lib/kernel-economic-provider.js wraps lib/credential-resolve.js (the one cascade, tool>server>user>none) as createEconomicRoute({provider})."
     },
     {
       "name": "work",
