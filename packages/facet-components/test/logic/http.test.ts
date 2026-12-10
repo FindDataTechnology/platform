@@ -27,7 +27,7 @@ test("requestJson parses JSON and sends a JSON body", async () => {
   const result = await requestJson("/api/keys", { method: "POST", body: { name: "k" } }, impl);
   assert.deepEqual(result, { ok: true });
   assert.equal(calls[0]?.init.method, "POST");
-  assert.equal((calls[0]?.init.headers as Record<string, string>)["Content-Type"], "application/json");
+  assert.equal(((calls[0]?.init.headers ?? {}) as Record<string, string>)["Content-Type"], "application/json");
   assert.equal(calls[0]?.init.body, '{"name":"k"}');
 });
 

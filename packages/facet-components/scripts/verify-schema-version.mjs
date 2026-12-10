@@ -97,7 +97,7 @@ function validate(value, schema, context, path, issues, depth = 0) {
     if (schema.minItems !== undefined && value.length < schema.minItems) {
       issues.push(`${path}: fewer than ${schema.minItems} items`);
     }
-    if (schema.items) value.forEach((item, index) => validate(item, schema.items, context, `${path}[${index}]`, issues, depth + 1));
+    if (schema.items) value.forEach((item, index) => { validate(item, schema.items, context, `${path}[${index}]`, issues, depth + 1); });
   }
   if (value && typeof value === "object" && !Array.isArray(value)) {
     for (const key of schema.required ?? []) {

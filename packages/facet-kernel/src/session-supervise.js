@@ -333,7 +333,7 @@ function attemptOnce(session, promptText, cfg, opts) {
   });
 }
 
-async function waitForIdle(session, sessionId, graceMs) {
+async function waitForIdle(session, _sessionId, graceMs) {
   const deadline = Date.now() + graceMs;
   while (Date.now() < deadline) {
     const st = session.status?.();
@@ -343,7 +343,7 @@ async function waitForIdle(session, sessionId, graceMs) {
   return false;
 }
 
-function buildPromptForTier(tier, text, cfg, seedFn, { lastText, tiersTried }) {
+function buildPromptForTier(tier, text, _cfg, seedFn, { lastText, tiersTried }) {
   if (tier === "direct" || tier === "nudge") return text;
   // resume: keep it short — the agent keeps its transcript, it just needs a push
   if (tier === "resume") {

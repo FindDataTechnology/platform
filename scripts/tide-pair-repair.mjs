@@ -115,7 +115,7 @@ export function derivePairing({ repos, children } = {}) {
  * Build the prompt for a missing repo's repair card.
  * Only includes the acceptance criteria for THAT repo (design 1.2).
  */
-export function buildPairRepairPrompt({ changeId, missingRepoId, missingRepoPath, pairId, originTaskId, openspecRoot = "openspec", envGated = [] }) {
+export function buildPairRepairPrompt({ changeId, missingRepoId, _missingRepoPath, pairId, originTaskId, openspecRoot = "openspec", envGated = [] }) {
   const lines = [
     `只补 OpenSpec change \`${changeId}\` 在仓库 \`${missingRepoId}\` 的缺口（pair-repair，原任务 ${originTaskId}，pairId=${pairId}）。`,
     `先读 ${openspecRoot}/changes/${changeId}/{proposal,design,tasks,specs} 了解判据。`,
@@ -199,7 +199,7 @@ function escapeRe(s) {
 /**
  * Plan pair-repair for one change: what to dispatch for each missing repo.
  */
-export function planPairRepair({ changeId, waveId, repoSpecs, originChildren, repoRoot, runCwd, baseSha, branch, openspecRoot = "openspec", now = Date.now() } = {}) {
+export function planPairRepair({ changeId, waveId, repoSpecs, originChildren, repoRoot, _runCwd, baseSha, branch, openspecRoot = "openspec", now = Date.now() } = {}) {
   const repos = normalizeRepos(repoSpecs);
   if (!repos || repos.length <= 1) {
     return { ok: false, code: "PAIR_REPAIR_NOT_CROSS_REPO", detail: "pair-repair only applies to cross-repo changes (>=2 repos)" };
@@ -306,13 +306,13 @@ export function planPairRepair({ changeId, waveId, repoSpecs, originChildren, re
 /**
  * Re-evaluate pairing after repair rounds.
  */
-export function remergePairRepairGate({ originChildren, changeId, repoSpecs, now = Date.now() } = {}) {
+export function remergePairRepairGate({ originChildren, _changeId, repoSpecs, _now = Date.now() } = {}) {
   const repos = normalizeRepos(repoSpecs);
   const repoIds = repos.map(r => r.id);
   const landed = originChildren.filter(c => c.status === "done").map(c => c.repoId);
   const missing = repoIds.filter(id => !landed.includes(id));
 
-  const pairing = evaluateCrossRepoPairing({ repos, landed: landed.reduce((acc, id) => ({ ...acc, [id]: true }), {}) });
+  const pairing = evaluateCrossRepoPairing({ repos, landed: Object.fromEntries(landed.map(id => [id, true])) });
 
   if (pairing.ok && pairing.verdict === "paired") {
     return { ok: true, code: "PAIR_REPAIR_UPGRADED", verdict: "paired", upgraded: true, landed, missing: [], pairing };
@@ -370,7 +370,7 @@ async function main(argv) {
   const landed = allChildren.filter(c => c.status === "done").map(c => c.repoId);
   const missing = repoIds.filter(id => !landed.includes(id));
 
-  const pairing = evaluateCrossRepoPairing({ repos, landed: landed.reduce((acc, id) => ({ ...acc, [id]: true }), {}) });
+  const pairing = evaluateCrossRepoPairing({ repos, landed: Object.fromEntries(landed.map(id => [id, true])) });
 
   if (statusOnly) {
     const summary = { changeId, pairId, waveId: waveId ?? "all", pairing, landed, missing, children: allChildren.map(c => ({ taskId: c.taskId, repoId: c.repoId, status: c.status, waveId: c.waveId })) };

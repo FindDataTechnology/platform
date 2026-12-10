@@ -238,7 +238,7 @@ test("7.3 rollback: TIDE_TURN_SUPERVISION=off makes the runner skip supervision 
     async start() {}, async stop() {},
     pid: () => 1,
     capabilities: () => ({ cancel: true, resume: true, reset: true }),
-    async turn(key, prompt) { turns += 1; return { text: "bare", stopReason: "end_turn" }; },
+    async turn(_key, _prompt) { turns += 1; return { text: "bare", stopReason: "end_turn" }; },
     async releaseSession() { return { ok: true }; },
   };
   const runner = new AcpTaskRunner({ adapter, log: { warn() {} } });
