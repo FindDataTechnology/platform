@@ -76,29 +76,41 @@ export function createSteelProvider({ baseUrl, apiKey = null, fetchImpl = global
 
     let lastPage = null;
     let executed = 0; // steps that actually did something (command or assertion)
+    // Page text for assertions: `eval` of innerText is the reliable read on a
+    // real Steel (the accessibility snapshot intermittently returns an empty
+    // page); snapshot stays the fallback when eval is unavailable.
+    const readPageText = async () => {
+      const ev = await send([{ command: "eval", script: "document.body ? document.body.innerText : ''" }]);
+      if (!ev.err) {
+        const r0 = ev.results[0] ?? {};
+        if (r0.ok !== false) {
+          lastPage = ev.page ?? lastPage;
+          return { ok: true, text: String(r0.value ?? ""), page: ev.page ?? null };
+        }
+      }
+      const snap = await send([{ command: "snapshot" }]);
+      if (snap.err) return { ok: false, err: snap.err };
+      lastPage = snap.page ?? lastPage;
+      return { ok: true, text: snap.results.map((x) => String(x?.snapshot ?? "")).join("\n"), page: snap.page ?? null };
+    };
     for (let i = 0; i < steps.length; i++) {
       const step = steps[i];
       if (step?.op === "assertText") {
-        // snapshot → accessibility tree text; assert substring present.
-        const snap = await send([{ command: "snapshot" }]);
-        if (snap.err) return snap.err;
+        const page = await readPageText();
+        if (!page.ok) return page.err;
         executed += 1;
-        const text = snap.results.map((x) => String(x?.snapshot ?? "")).join("\n");
-        lastPage = snap.page ?? lastPage;
         const needle = String(step.text ?? "");
         if (!needle) return { status: "unknown", reason: `assertText step ${i} has no text` };
-        if (!text.includes(needle)) {
-          return { status: "fail", failedStep: i, reason: `assertText: ${JSON.stringify(needle)} not found in page snapshot`, evidence: { page: lastPage } };
+        if (!page.text.includes(needle)) {
+          return { status: "fail", failedStep: i, reason: `assertText: ${JSON.stringify(needle)} not found in page text`, evidence: { page: lastPage } };
         }
         continue;
       }
       if (step?.op === "assertVisible") {
-        const snap = await send([{ command: "snapshot", interactive: true }]);
-        if (snap.err) return snap.err;
+        const page = await readPageText();
+        if (!page.ok) return page.err;
         executed += 1;
-        lastPage = snap.page ?? lastPage;
-        const text = snap.results.map((x) => String(x?.snapshot ?? "")).join("\n");
-        if (step.target && !text.includes(String(step.target))) {
+        if (step.target && !page.text.includes(String(step.target))) {
           return { status: "fail", failedStep: i, reason: `assertVisible: target ${JSON.stringify(step.target)} not visible`, evidence: { page: lastPage } };
         }
         continue;

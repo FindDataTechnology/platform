@@ -91,30 +91,48 @@ test("unknown provider name is refused, not silently swapped", async () => {
   assert.equal(out.ok, false);
 });
 
-test("steel provider runs steps one at a time; assertText reads a snapshot", async () => {
+test("steel provider runs steps one at a time; assertText reads page text via eval", async () => {
   const sent = [];
   const fakeFetch = async (_url, opts) => {
     const body = JSON.parse(opts.body);
     sent.push(body.commands);
-    // snapshot returns page text so assertText can match "Hi"
-    const isSnapshot = body.commands.some((c) => c.command === "snapshot");
-    const results = isSnapshot ? [{ command: "snapshot", ok: true, snapshot: 'StaticText "Hi there"' }] : [{ ok: true }];
+    // eval returns page text so assertText can match "Hi" (real Steel's a11y
+    // snapshot intermittently comes back empty; innerText does not).
+    const isEval = body.commands.some((c) => c.command === "eval");
+    const results = isEval ? [{ command: "eval", ok: true, value: "Hi there" }] : [{ ok: true }];
     return { ok: true, status: 200, text: async () => JSON.stringify({ results }) };
   };
   const steel = createSteelProvider({ baseUrl: "http://steel", fetchImpl: fakeFetch });
   const out = await steel.run({ sessionId: "s1", steps: [{ op: "goto", url: "https://e" }, { op: "assertText", text: "Hi" }, { op: "click", target: "#go" }] });
   assert.equal(out.status, "pass");
-  // Actions map to Steel commands; assertText becomes a snapshot, not a wait.
+  // Actions map to Steel commands; assertText becomes an eval text read, not a wait.
   assert.deepEqual(sent[0], [{ command: "navigate", url: "https://e" }]);
-  assert.deepEqual(sent[1], [{ command: "snapshot" }]);
+  assert.equal(sent[1][0].command, "eval");
   assert.deepEqual(sent[2], [{ command: "click", target: "#go" }]);
+});
+
+test("steel assertText falls back to the snapshot when eval is unavailable", async () => {
+  const fakeFetch = async (_url, opts) => {
+    const body = JSON.parse(opts.body);
+    const isEval = body.commands.some((c) => c.command === "eval");
+    if (isEval) return { ok: true, status: 200, text: async () => JSON.stringify({ results: [{ command: "eval", ok: false, error: "eval disabled" }] }) };
+    const isSnap = body.commands.some((c) => c.command === "snapshot");
+    const results = isSnap ? [{ command: "snapshot", ok: true, snapshot: 'StaticText "Hi there"' }] : [{ ok: true }];
+    return { ok: true, status: 200, text: async () => JSON.stringify({ results }) };
+  };
+  const steel = createSteelProvider({ baseUrl: "http://steel", fetchImpl: fakeFetch });
+  const out = await steel.run({ sessionId: "s1", steps: [{ op: "goto", url: "https://e" }, { op: "assertText", text: "Hi" }] });
+  assert.equal(out.status, "pass");
 });
 
 test("steel assertText fails honestly when the text is absent", async () => {
   const fakeFetch = async (_url, opts) => {
     const body = JSON.parse(opts.body);
-    const isSnapshot = body.commands.some((c) => c.command === "snapshot");
-    const results = isSnapshot ? [{ command: "snapshot", ok: true, snapshot: "nothing here" }] : [{ ok: true }];
+    const isEval = body.commands.some((c) => c.command === "eval");
+    const isSnap = body.commands.some((c) => c.command === "snapshot");
+    const results = isEval
+      ? [{ command: "eval", ok: true, value: "nothing here" }]
+      : isSnap ? [{ command: "snapshot", ok: true, snapshot: "nothing here" }] : [{ ok: true }];
     return { ok: true, status: 200, text: async () => JSON.stringify({ results }) };
   };
   const steel = createSteelProvider({ baseUrl: "http://steel", fetchImpl: fakeFetch });
