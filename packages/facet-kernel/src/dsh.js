@@ -21,6 +21,9 @@ export const DSH_PROFILE_BUNDLE = "@deepseek-ai/dsh-sdk-minimal";
 export const DSH_DEFAULT_PROFILE = "facet-kernel";
 /** The one provider route the minimal tree registers. */
 export const DSH_DEFAULT_PROVIDER = "deepseek-official";
+// Per-process session id (see turn()): unique enough to never collide with a
+// persisted 'main' from an earlier launch in the same workspace.
+export const DSH_DEFAULT_SESSION = `facet-${process.pid}-${Date.now().toString(36)}`;
 /** Where the kernel ships its profile scaffold. */
 export const DSH_PROFILE_SOURCE = fileURLToPath(new URL("../dsh-profile/", import.meta.url));
 
@@ -169,7 +172,12 @@ export class DshSessionAdapter {
    */
   async turn(sessionId, text, { timeoutMs = this.turnTimeoutMs } = {}) {
     if (!this.client) throw new Error("dsh session is not running (call start first)");
-    const sid = String(sessionId ?? "main");
+    // dsh persists sessions on disk keyed by cwd; a FIXED id collides on the
+    // second process in the same workspace ("session 'main' already exists",
+    // found live 2026-12-10 — facet chat used to work once per workspace).
+    // facet owns cross-run continuity (chat-sessions.json); each dsh process
+    // gets its own id so every run starts clean.
+    const sid = String(sessionId ?? DSH_DEFAULT_SESSION);
     const sub = this.client.subscribe((notification) => notification?.params?.sessionId === sid);
     this.activeTurns += 1;
 

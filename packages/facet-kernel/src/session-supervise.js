@@ -311,7 +311,16 @@ function attemptOnce(session, promptText, cfg, opts) {
     // the keys the adapters read; a session that ignores them (kernel dsh) still
     // gets the hard cap, which is its only honest signal.
     Promise.resolve()
-      .then(() => session.turn(promptText, { sessionId: opts.sessionId ?? "main", cwd: opts.cwd, ...observe }))
+      // NEVER default the context id here: the session already knows its own
+      // (createSession's sessionId). Guessing "main" here overrode a unique id
+      // chosen by the host and made every supervised turn in a persistent
+      // workspace collide ("session 'main' already exists", found live
+      // 2026-12-10). Forward only what the caller actually passed.
+      .then(() => session.turn(promptText, {
+        ...(opts.sessionId == null ? {} : { sessionId: opts.sessionId }),
+        cwd: opts.cwd,
+        ...observe,
+      }))
       .then((r) => {
         stopReason = r?.stopReason ?? "unknown";
         if (typeof r?.text === "string" && r.text) text = r.text;

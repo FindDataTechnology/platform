@@ -256,3 +256,28 @@ test("7.3 rollback: TIDE_TURN_SUPERVISION=off makes the runner skip supervision 
 });
 
 
+
+// ── regression: the supervisor must NOT invent a context id ─────────────────
+// Found live 2026-12-10: it defaulted opts.sessionId to "main", overriding the
+// unique id the host chose; every supervised turn in a persistent dsh workspace
+// then collided ("session 'main' already exists").
+
+test("supervisor forwards NO sessionId when the caller gave none (host's own id wins)", async () => {
+  const seen = [];
+  const adapter = {
+    name: "fake", async start() {}, async stop() {}, pid: () => 1,
+    capabilities: () => ({}),
+    async turn(sid) { seen.push(sid); return { text: "ok", stopReason: "end_turn" }; },
+  };
+  const { createSession } = await import("./session.js");
+  const { createHarnessRegistry } = await import("./harness.js");
+  const session = createSession({
+    harness: createHarnessRegistry({ adapters: { fake: () => adapter } }),
+    key: "fake",
+    provider: { baseUrl: "http://x", apiKey: "k", model: "m" },
+    sessionId: "host-chosen-id",
+  });
+  const sup = createSessionSupervisor(session);
+  await sup.runTurn("x");
+  assert.deepEqual(seen, ["host-chosen-id"], "the session's own id must be used, never a guessed 'main'");
+});
