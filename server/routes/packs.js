@@ -28,6 +28,7 @@ import { defaultBakedRoots, readBakedVersions } from "../../lib/pack-plugins.js"
 import { installBudgetVerdict } from "../../lib/cell-mcp-budget.js";
 import { deriveDeeds, DEED_MODE } from "../../lib/pack-deeds.js";
 import { packUsageWindow, packInstallCheckSummary, recordPackInstallCheck, recordPackInstallCheckAttempt } from "../usage-telemetry.js";
+import { declaredMcpServers } from "../dsh-mcp-delivery.js";
 import { getFleetDatabase } from "./fleets-db.js";
 import express from "express";
 import { publicErrorFor } from "../../lib/error-redaction.js";
@@ -611,9 +612,12 @@ export function registerPackRoutes(ctx) {
       // dshUpdateMcp here and then read the registry back (restart once when
       // idle, bounded re-read) — the result rides the response.
       let mcpRoster = null;
-      const declaredServers = (report?.mcpServers ?? [])
-        .filter((item) => item?.status === "installed" && typeof item?.name === "string" && item.name.trim())
-        .map((item) => item.name.trim());
+      // Every reference the cell is now expected to mount — not only the rows
+      // this request created. A reinstall reports `reused`/`bound`, and the
+      // first cut (status === "installed") dropped the roster proof in exactly
+      // that case: server in extension_configs, declared by the patch, absent
+      // from the child registry, response still "installed".
+      const declaredServers = declaredMcpServers(report);
       if (declaredServers.length && typeof ctx.dshVerifyMcpRoster === "function") {
         await ctx.dshUpdateMcp?.(ctx.runtimeMcpOverlay, req.user?.groups ?? null, req.user?.email ?? undefined)
           .catch((e) => console.warn(`[packs] dsh MCP update failed: ${e.message}`));

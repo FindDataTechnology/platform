@@ -1,0 +1,50 @@
+{
+  "ok": true,
+  "state": "跨 harness 记忆",
+  "exitCode": 0,
+  "routes": {
+    "harness": {
+      "ok": true,
+      "present": {
+        "files": true,
+        "callable": true
+      }
+    },
+    "capability": {
+      "ok": true,
+      "present": {
+        "files": true,
+        "callable": true
+      }
+    },
+    "memory": {
+      "ok": true,
+      "present": {
+        "files": true,
+        "callable": true
+      }
+    },
+    "economic": {
+      "ok": true,
+      "present": {
+        "files": true,
+        "callable": true
+      }
+    },
+    "work": {
+      "ok": true,
+      "present": {
+        "files": true,
+        "callable": true
+      }
+    }
+  },
+  "missing": [],
+  "host": {
+    "ok": true,
+    "declaration": true,
+    "pinned": false,
+    "consumer": "agent-runner/harness/adapter.js"
+  },
+  "crossHarnessMemory": true
+}

@@ -1,0 +1,28 @@
+# Bare-machine acceptance (local tarball, 2026-12-08)
+
+Registry status: `npm view @finddatatechnology/facet-kernel version` -> 0.1.2 (0.2.0 unpublished).
+
+## install
+```
+/tmp/facet-bare/finddatatechnology-facet-kernel-0.2.0.tgz
+
+added 1 package in 210ms
+└── @finddatatechnology/facet-kernel@0.2.0
+
+```
+
+## declare (at = now + 3s)
+```
+{"declared":"bare-tool-task","state":"pending","nextAt":"2026-12-08T09:14:19.918Z","due":"2026-12-08T09:14:19.918Z","backend":"sqlite"}
+```
+
+## tick --once
+```
+{"driver":"facet-kernel","backend":"sqlite","space":"acceptance","now":"2026-12-08T09:14:20.264Z","ok":true,"triggers":1,"settled":[{"taskId":"bare-tool-task","state":"committed","verdict":"pass","executor":"local-tool","skipped":false}],"skipped":[],"summary":{"space":"acceptance","holder":"driver-37794","backend":"sqlite","tasks":1,"states":{"pending":0,"leased":0,"working":0,"produced":0,"committed":1,"predicate_failed":0,"abandoned":0,"not_executed":0},"paused":0,"next":null}}
+```
+
+## ledger read + pause/resume
+```
+{"task":{"id":"bare-tool-task","state":"committed","lastRunState":"committed","runs":1,"nextAt":null},"ledgerRows":1,"ledger":{"seq":2,"id":"bare-tool-task:1","taskId":"bare-tool-task","kind":"tool","executor":"local-tool","provider":null,"model":null,"tokensIn":null,"tokensOut":null,"costUsd":null,"startedAt":"2026-12-08T09:14:20.264Z","endedAt":"2026-12-08T09:14:20.264Z","windowStart":"2026-12-08T09:14:19.918Z","windowEnd":"2026-12-08T09:14:20.264Z","source":"cadence"},"runRows":1}
+{"recurring":"bare-recurring","paused":true,"resumed":false,"nextAt":"2026-12-08T10:14:27.723Z"}
+```

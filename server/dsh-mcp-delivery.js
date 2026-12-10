@@ -241,7 +241,9 @@ export function declaredMcpServers(report) {
 // to touch. That split already cost 3 of 9 fleet rounds on 2026-10-24, when the
 // credential restart judged the runtime idle because only the web turn was
 // counted; collector-registered turns (cron / delegation / bot-relay) and busy
-// worker slots are turns too.
+// worker slots are turns too (ledger E28/E30, live 2026-11-09/10: `spawned
+// worker-1 for persona hotel-watch-scout` then `credential change: runtime
+// child restarted` 6s later, and the row still said ok).
 export function sharedChildBusy(ctx) {
   return Boolean(ctx?.isStreaming)
     || (ctx?.taskTurnRegistry?.size ?? 0) > 0
@@ -312,7 +314,11 @@ export function createMcpRosterVerifier({
     if (isBusy()) {
       // Arm the declared set for the turn boundary (repair:false already
       // returned above — a report-only read never schedules a restart).
-      deferred = { names, label };
+      // Consecutive installs while busy MERGE: onboarding installs several
+      // packs back-to-back, and a single slot that overwrites would silently
+      // drop the earlier pack's declarations — the same class of loss this
+      // module exists to end.
+      deferred = { names: [...new Set([...(deferred?.names ?? []), ...names])], label };
       log.warn?.(`[${label}] child busy — roster repair deferred to the turn boundary`);
       return { declared: names.length, registered, missing, repaired: false, verified: false, deferred: true, connectState: state };
     }
@@ -342,6 +348,15 @@ export function createMcpRosterVerifier({
     // lastError is a connect problem; a server with no connectState at all was
     // never even instantiated by the child (patch/roster problem).
     const why = missing.map((n) => `${n}=${repairedState[n]?.connectState ?? "no-client"}`).join(", ");
+    // The spec's line for a server the child never even created a client for:
+    // a patch/roster failure, named as such so an operator does not go hunting
+    // the gateway. Servers WITH a connectState are a different story (logged in
+    // `why` above with their lastError) and are deliberately not called mount
+    // failures.
+    const neverMounted = missing.filter((n) => repairedState[n] === undefined);
+    if (neverMounted.length) {
+      log.warn?.(`[${label}] child never registered ${neverMounted.length} declared server(s) (mcp-client mount failure): ${neverMounted.join(", ")}`);
+    }
     log.warn?.(`[${label}] after restart ${missing.length}/${names.length} still not mounted (${why}); connectState carries lastError`);
     return { declared: names.length, registered, missing, repaired: true, verified: false, connectState: repairedState };
   };

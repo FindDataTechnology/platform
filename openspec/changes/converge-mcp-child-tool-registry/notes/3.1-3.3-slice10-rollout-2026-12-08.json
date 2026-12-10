@@ -1,0 +1,304 @@
+{
+  "generatedAt": "2026-12-08T10:42:28.131Z",
+  "scopeModeEnv": "(unset)",
+  "cells": [
+    {
+      "cell": "2b043ce050ca134c",
+      "email": "3106241601@qq.com",
+      "port": 37771,
+      "pids": [
+        "1004",
+        "101",
+        "1012",
+        "107",
+        "113",
+        "128",
+        "1681",
+        "76",
+        "99"
+      ],
+      "registry": {
+        "total": 144,
+        "servers": 11,
+        "byServer": {
+          "(builtin)": 35,
+          "fd-memory": 10,
+          "playwright": 24,
+          "fleet-architect": 7,
+          "fleet": 7,
+          "cron": 5,
+          "delegation": 4,
+          "trade": 4,
+          "input-request": 1,
+          "library": 10,
+          "fd-erp-ledger-mcp": 37
+        }
+      },
+      "commitment": {
+        "present": [],
+        "missing": [
+          "create_commitment",
+          "get_commitment",
+          "get_verdict",
+          "mark_stale_verdicts",
+          "record_verdict",
+          "register_criterion"
+        ],
+        "ok": false,
+        "connectState": {}
+      },
+      "roster": {
+        "declared": [
+          "actions",
+          "cron",
+          "delegation",
+          "fd-erp-ledger-mcp",
+          "fd-memory",
+          "fleet",
+          "fleet-architect",
+          "input-request",
+          "library",
+          "playwright",
+          "trade"
+        ],
+        "missingDeclared": [
+          "actions"
+        ]
+      },
+      "preflight": {
+        "file": "/data/cells/2b043ce050ca134c/data/data/mcp-preflight.json",
+        "entry": null
+      },
+      "scope": {
+        "file": "/data/cells/2b043ce050ca134c/dsh/profiles/platform/tool-filter.json",
+        "scope": null
+      },
+      "credentialProbe": {
+        "noAuth": {
+          "status": 401,
+          "wwwAuthenticate": "Bearer, Bearer realm=\"mcp\", resource_metadata=\"https://mcp.finddatatech.cloud/.well-known/oauth-protected-resource\"",
+          "sessionId": null,
+          "body": "{\"error\": \"Authentication required\"}"
+        },
+        "withToken": {
+          "skipped": "no patch token"
+        },
+        "tokenPrefix": null
+      }
+    },
+    {
+      "cell": "3fdc7b8e8ac03b68",
+      "email": "platform-test@findmail.com",
+      "port": 38123,
+      "pids": [
+        "148",
+        "149",
+        "155",
+        "166",
+        "176",
+        "570",
+        "595",
+        "606",
+        "92"
+      ],
+      "registry": {
+        "total": 107,
+        "servers": 10,
+        "byServer": {
+          "(builtin)": 35,
+          "fd-memory": 10,
+          "playwright": 24,
+          "fleet-architect": 7,
+          "fleet": 7,
+          "cron": 5,
+          "delegation": 4,
+          "trade": 4,
+          "input-request": 1,
+          "library": 10
+        }
+      },
+      "commitment": {
+        "present": [],
+        "missing": [
+          "create_commitment",
+          "get_commitment",
+          "get_verdict",
+          "mark_stale_verdicts",
+          "record_verdict",
+          "register_criterion"
+        ],
+        "ok": false,
+        "connectState": {
+          "fd-commitment-registry": {
+            "state": "connecting",
+            "attempt": 24,
+            "closeConfirmed": false
+          }
+        }
+      },
+      "roster": {
+        "declared": [
+          "actions",
+          "capability-catalog",
+          "cron",
+          "delegation",
+          "fd-commitment-registry",
+          "fd-erp-ledger-mcp",
+          "fd-find-data-business-mcp",
+          "fd-legal-search-mcp",
+          "fd-memory",
+          "fleet",
+          "fleet-architect",
+          "input-request",
+          "library",
+          "playwright",
+          "trade"
+        ],
+        "missingDeclared": [
+          "actions",
+          "capability-catalog",
+          "fd-commitment-registry",
+          "fd-erp-ledger-mcp",
+          "fd-find-data-business-mcp",
+          "fd-legal-search-mcp"
+        ]
+      },
+      "preflight": {
+        "file": "/data/cells/3fdc7b8e8ac03b68/data/data/mcp-preflight.json",
+        "entry": {
+          "state": "ok",
+          "checkedAt": "2026-12-08T10:26:35.347Z",
+          "detail": "initialize 200",
+          "credentialRef": "registry",
+          "slot": ""
+        }
+      },
+      "scope": {
+        "file": "/data/cells/3fdc7b8e8ac03b68/dsh/profiles/platform/tool-filter.json",
+        "scope": null
+      },
+      "credentialProbe": {
+        "noAuth": {
+          "status": 401,
+          "wwwAuthenticate": "Bearer, Bearer realm=\"mcp\", resource_metadata=\"https://mcp.finddatatech.cloud/.well-known/oauth-protected-resource\"",
+          "sessionId": null,
+          "body": "{\"error\": \"Authentication required\"}"
+        },
+        "withToken": {
+          "status": 200,
+          "wwwAuthenticate": null,
+          "sessionId": "present",
+          "body": "event: message data: {\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":\"2024-11-05\",\"capabilities\":{\"logging\":{},\"prompts\":{\"listChanged\":true},\"resources\":{\"subscribe\":false,\"listChanged\":true},\"t"
+        },
+        "tokenPrefix": "wgk-EG0m"
+      }
+    },
+    {
+      "cell": "1da519d4c1c0bf89",
+      "email": "aloadtree@gmail.com",
+      "port": 43569,
+      "pids": [
+        "1721",
+        "1934",
+        "2117",
+        "213",
+        "2137",
+        "215",
+        "223",
+        "229",
+        "231",
+        "241",
+        "249",
+        "255",
+        "3053",
+        "337",
+        "4045",
+        "60"
+      ],
+      "registry": {
+        "total": 227,
+        "servers": 22,
+        "byServer": {
+          "(builtin)": 34,
+          "fd-memory": 10,
+          "playwright": 24,
+          "marketing-signals": 2,
+          "fd-paper-trading": 22,
+          "connector_chat_explore_ba29f742": 5,
+          "fd-quant": 63,
+          "infra-telemetry": 5,
+          "fd-zhengxin": 7,
+          "airegistry-tools": 7,
+          "cron": 5,
+          "fleet": 7,
+          "delegation": 4,
+          "blueprint-author": 3,
+          "fleet-architect": 7,
+          "pack-author": 4,
+          "persona-evolution": 1,
+          "skill-evolution": 1,
+          "websearch": 2,
+          "trade": 4,
+          "zhiyu-manager": 7,
+          "steward": 3
+        }
+      },
+      "commitment": {
+        "present": [],
+        "missing": [
+          "create_commitment",
+          "get_commitment",
+          "get_verdict",
+          "mark_stale_verdicts",
+          "record_verdict",
+          "register_criterion"
+        ],
+        "ok": false,
+        "connectState": {}
+      },
+      "roster": {
+        "declared": [
+          "actions",
+          "bench-proposal",
+          "cron",
+          "delegation",
+          "fd-erp-ledger-mcp",
+          "fd-memory",
+          "fleet",
+          "fleet-architect",
+          "input-request",
+          "library",
+          "playwright",
+          "trade"
+        ],
+        "missingDeclared": [
+          "actions",
+          "bench-proposal",
+          "fd-erp-ledger-mcp",
+          "input-request",
+          "library"
+        ]
+      },
+      "preflight": {
+        "file": "/data/cells/1da519d4c1c0bf89/data/data/mcp-preflight.json",
+        "entry": null
+      },
+      "scope": {
+        "file": "/data/cells/1da519d4c1c0bf89/dsh/profiles/platform/tool-filter.json",
+        "scope": null
+      },
+      "credentialProbe": {
+        "noAuth": {
+          "status": 401,
+          "wwwAuthenticate": "Bearer, Bearer realm=\"mcp\", resource_metadata=\"https://mcp.finddatatech.cloud/.well-known/oauth-protected-resource\"",
+          "sessionId": null,
+          "body": "{\"error\": \"Authentication required\"}"
+        },
+        "withToken": {
+          "skipped": "no patch token"
+        },
+        "tokenPrefix": null
+      }
+    }
+  ]
+}

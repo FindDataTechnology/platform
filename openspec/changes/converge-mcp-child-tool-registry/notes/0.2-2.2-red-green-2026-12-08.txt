@@ -1,0 +1,48 @@
+0.2 + 2.2 — 红证留存（旧公式与 16 missing）
+记录于 2026-12-08；所有输出在 gitee/main 的 52cc46642 树上复跑（worktree /tmp/cmw = 52cc46642 + node_modules 软链）。
+复跑命令统一用：
+  cd /tmp/cmw && node --test test/mcp-tier-boot.test.mjs test/mcp-roster-verify.test.mjs \
+      test/mcp-gateway-deployment-credential.test.mjs
+
+一、0.2 红证：旧公式在 PLATFORM_MCP_HOTSWAP=0 下返回 true
+  $ node --input-type=module -e '
+    import { mcpTieringEnabled } from "./dsh-profile.js";
+    const old = (e={}) => e.MCP_STARTUP_TIERING !== "0";
+    console.log("old(red):", old({PLATFORM_MCP_HOTSWAP:"0"}), " new(green):", mcpTieringEnabled({PLATFORM_MCP_HOTSWAP:"0"}));'
+  old(red): true  new(green): false
+
+  → 旧公式在生产形态（热插关闭）下判定「分层开」，于是 boot 只写 core 集、deferred 一半没有任何投递通道。
+  → 新公式 mcpTieringEnabled() 在同一 env 下为 false，boot 一次写全量。
+  → 该断言在 test/mcp-tier-boot.test.mjs:19-29（"tiering is on only when a hot-swap can deliver its deferred half"），
+    未改实现时该条红（旧公式 true ≠ 断言 false），改后绿。
+
+二、2.2 红证：verified:false 且 missing.length === 16
+  test/mcp-tier-boot.test.mjs:31-59（"27 declared vs 11 registered: red before repair, green after one rebuild"）
+  构造 27 条声明、core-only 世代只挂前 11 条：
+    readBack = await verify(declared, { label:"pack-install", repair:false });
+    assert.equal(readBack.verified, false, "11/27 must not read as installed");   // ← 红面
+    assert.equal(readBack.missing.length, 16);                                   // ← 27-11
+    assert.deepEqual(missingDeclaredServers(declared, coreOnly).slice(0,3), ["srv-11","srv-12","srv-13"]);
+  即：与第八片真机同形（27 条 patch / 11 个 server）时，旧实现会把「装上了」当成结论；
+  新实现读回 11/27，verified:false、missing 16 条并按名字列出。
+
+三、反向自证（1.4）：把 verified 强制为 true，用例必须红
+  改 server/dsh-mcp-delivery.js 的提前返回（repair:false 分支）verified:false → true：
+    $ node --test test/mcp-tier-boot.test.mjs
+    ✔ tiering is on only when a hot-swap can deliver its deferred half
+    ✖ 27 declared vs 11 registered: red before repair, green after one rebuild
+        AssertionError [ERR_ASSERTION]: 11/27 must not read as installed
+    ✔ a rebuild that still mounts only the core set stays red and names the miss
+    ℹ tests 3 / pass 2 / fail 1
+  还原后：
+    ℹ tests 3 / pass 3 / fail 0
+
+四、2.1 全绿计数（同一轮）
+  $ node --test test/mcp-tier-boot.test.mjs test/mcp-roster-verify.test.mjs test/mcp-gateway-deployment-credential.test.mjs
+    ℹ tests 19 / pass 19 / fail 0   （3 + 8 + 8）
+  $ node scripts/test-dual-credential.mjs
+    ℹ tests 10 / pass 10 / fail 0
+
+结论
+  红面可复现（旧公式 true、verified:false + 16 missing、强制 true 即红），绿面可复现（19/19、10/10）。
+  这两条红证即本 change 的 Why 的可执行版本，不需要再依赖真机内省来复述。
