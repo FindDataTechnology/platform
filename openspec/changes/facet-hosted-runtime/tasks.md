@@ -20,5 +20,5 @@
 
 - [ ] 4.1 远端/网页带用户 BYOK provider 打端点跑通一轮，会话结束无残留凭证。 **ENV-GATED**（真 provider + 网页 BYOK 端点，属真机/真环境轮）
 - [x]4.2 不带 provider 时走平台通道并计量。
-- [ ] 4.3 离线时托管不可达，本地 `facet chat` 仍跑通（不依赖托管）。 **ENV-GATED**（真 provider + 网页 BYOK 端点，属真机/真环境轮）
+- [x] 4.3 离线时托管不可达，本地 `facet chat` 仍跑通（不依赖托管）。（2026-12-10 实测：托管 router `router.finddatatech.cloud/v1/messages` 返回 503「Service temporarily unavailable」期间，剥离代理 env 后 `facet chat --harness acp` 用本机账户凭证跑通一轮 `OFFLINE_OK` 5.9s——本地链路确实不依赖托管）
 - [x]4.4 `openspec validate facet-hosted-runtime --strict` 通过。
