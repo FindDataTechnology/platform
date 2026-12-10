@@ -7,8 +7,10 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { initCron, addJob, listJobs, getJob, pauseJob, resumeJob, removeJob, updateJob, runJobNow, shutdown } from "../cron.js";
-import { FacetWorkCell, resetFacetWorkCellForTests } from "../server/facet-work-cell.js";
+// Static imports are HOISTED: loading cron.js binds TASK_STORAGE_DIR before the
+// CRON_STORAGE_PATH assignment below can run (test-store-override-ordering
+// caught exactly this). Import after the per-test env is in place.
+
 
 async function waitFor(predicate, timeoutMs = 4000) {
   const started = Date.now();
@@ -22,6 +24,11 @@ async function waitFor(predicate, timeoutMs = 4000) {
 test("cell driver: one clock, kernel address, deferred turn settled by the kernel", async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "facet-cron-"));
   process.env.CRON_STORAGE_PATH = path.join(root, "cron-store");
+  // Static imports are hoisted; these resolve AFTER CRON_STORAGE_PATH/FACET_*
+  // are set so the bindings read the temp dirs (test-store-override-ordering).
+  const { initCron, addJob, listJobs, getJob, pauseJob, resumeJob, removeJob, updateJob, runJobNow, shutdown } =
+    await import("../cron.js");
+  const { resetFacetWorkCellForTests } = await import("../server/facet-work-cell.js");
   process.env.FACET_ROOT = path.join(root, "facet");
   process.env.FACET_WORK_ENABLED = "1";
   process.env.FACET_WORK_TICK_MS = "50";
@@ -82,6 +89,8 @@ test("cell driver: one clock, kernel address, deferred turn settled by the kerne
 test("host persistence is bindings only: no jobs.json, survives a cell restart", async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "facet-restart-"));
   process.env.CRON_STORAGE_PATH = path.join(root, "cron-store");
+  const { initCron, listJobs, addJob, shutdown } = await import("../cron.js");
+  const { resetFacetWorkCellForTests } = await import("../server/facet-work-cell.js");
   process.env.FACET_ROOT = path.join(root, "facet");
   process.env.FACET_WORK_ENABLED = "1";
   process.env.FACET_WORK_TICK_MS = "100";
@@ -110,6 +119,8 @@ test("host persistence is bindings only: no jobs.json, survives a cell restart",
 test("queued execution survives a crash and is replayed by the host on boot", async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "facet-replay-"));
   process.env.CRON_STORAGE_PATH = path.join(root, "cron-store");
+  const { initCron, getJob, shutdown } = await import("../cron.js");
+  const { FacetWorkCell, resetFacetWorkCellForTests } = await import("../server/facet-work-cell.js");
   process.env.FACET_ROOT = path.join(root, "facet");
   process.env.FACET_WORK_ENABLED = "1";
   process.env.FACET_WORK_TICK_MS = "50";
