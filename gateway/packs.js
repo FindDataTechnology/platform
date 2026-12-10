@@ -25,7 +25,7 @@ import { createHash, createHmac, randomBytes } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import express from "express";
-import { PACK_LIMITS, packLimits, validatePackManifest as validateManifest, validateRhythm, budgetMinutesError, modelIdError, DISPLAY_FIELDS, missingDisplayFields } from "../lib/pack-manifest.js";
+import { PACK_LIMITS, packLimits, validatePackManifest as validateManifest, validateRhythm, budgetMinutesError, modelIdError, DISPLAY_FIELDS, missingDisplayFields, skillProvenanceView } from "../lib/pack-manifest.js";
 import { collectPublishVerdict, CREATOR_GROUP_REQUIRED } from "./pack-publish-gates.js";
 import { registryServerIndex, resolveMcpReference } from "../registry-bridge.js";
 import { localBindingServerNames } from "../lib/local-binding-servers.js";
@@ -114,17 +114,11 @@ function projectManifestForDetail(manifest) {
     ...manifest,
     skills: manifest.skills.map((s) => {
       if (!s || typeof s !== "object") return s;
-      // pack-skill-provenance 3.1: every skill answers kind/origin/revision/
-      // license, with kind=inline when the manifest declares none — a reader
-      // never has to distinguish "absent" from "unknown".
-      const declared = s.provenance && typeof s.provenance === "object" ? s.provenance : null;
-      const provenance = {
-        kind: declared?.kind ?? "inline",
-        origin: declared?.origin ?? null,
-        revision: declared?.revision ?? null,
-        license: declared?.license ?? null,
-      };
-      const head = { ...s, provenance };
+      // pack-skill-provenance 3.1: every skill answers a provenance view with
+      // `kind` always present (inline when undeclared). The library view owns
+      // the NOASSERTION/license-disclosure semantics so the web face and this
+      // route cannot disagree.
+      const head = { ...s, provenanceView: skillProvenanceView(s) };
       return head.files && typeof head.files === "object" && !Array.isArray(head.files)
         ? { ...head, files: Object.keys(head.files).sort() }
         : head;
