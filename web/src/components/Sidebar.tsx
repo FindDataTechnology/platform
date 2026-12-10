@@ -96,7 +96,7 @@ interface Props {
 const GLYPH_COMPONENTS: Record<NavGlyphId, typeof MessageSquare> = {
   "inbox": Inbox,
   "message-square": MessageSquare,
-  "tide": KanbanSquare,
+  "kanban-square": KanbanSquare,
   "book-open": BookOpen,
   "folder-output": FolderOutput,
   "brain": Brain,
