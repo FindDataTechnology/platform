@@ -18,6 +18,15 @@ import os from "node:os";
 
 const HOME = os.homedir();
 
+// Friendly model slugs → doubao's own model ids. `doubao acp serve --model`
+// rejects an unknown value by refusing the whole session, so a config written
+// with a short slug (user's wording: "deepseek-v4.1-flash") must be mapped
+// before it reaches argv. Both the native id and the display name work.
+const DOUBAO_MODEL_ALIASES = Object.freeze({
+  "deepseek-v4.1-flash": "person-deepseek-v4-1-flash-261017",
+  "deepseek-flash": "person-deepseek-v4-1-flash-261017",
+});
+
 export const LOCAL_ACP_HARNESSES = Object.freeze({
   doubao: {
     command: `${HOME}/.local/share/doubao-native/node_modules/.bin/doubao`,
@@ -48,7 +57,8 @@ export function localAcpSpawnSpec(harness, { cwd, permissionMode = "bypass", mod
     if (permissionMode === "bypass") args.push("-y");
     // Doubao quota is effectively unlimited; default it to DeepSeek at max
     // reasoning (the strongest model it exposes) so worker turns are high quality.
-    args.push("--model", model || "person-deepseek-v4-1-flash-261017");
+    const wanted = model ? (DOUBAO_MODEL_ALIASES[model] ?? model) : "person-deepseek-v4-1-flash-261017";
+    args.push("--model", wanted);
     args.push("--effort", effort || "max");
   }
   return {

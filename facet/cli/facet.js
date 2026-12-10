@@ -5805,7 +5805,7 @@ function findOnPath(name) {
 // The ACP agent binary: FACET_ACP_BIN → the C1 local catalog's measured claude
 // spec → PATH. Null means "nothing installed" — the caller prints the install
 // hint instead of spawning a half spec.
-async function resolveAcpAgent({ cwd, harness = "claude" }) {
+async function resolveAcpAgent({ cwd, harness = "claude", model = null }) {
   const explicit = nonEmpty(process.env[CHAT_ACP_BIN_ENV]);
   if (explicit) {
     if (!existsSync(explicit)) {
@@ -5821,11 +5821,11 @@ async function resolveAcpAgent({ cwd, harness = "claude" }) {
   let specHarness = harness;
   try {
     const { localAcpSpawnSpec } = await import("../../server/acp-local-harnesses.js");
-    spec = localAcpSpawnSpec(harness, { cwd });
+    spec = localAcpSpawnSpec(harness, { cwd, model: model || null });
     if (!spec && harness === "acp") {
       // the literal "acp" alias means "any local ACP agent" → try claude
       specHarness = "claude";
-      spec = localAcpSpawnSpec("claude", { cwd });
+      spec = localAcpSpawnSpec("claude", { cwd, model: model || null });
     }
   } catch {
     /* CLI bundle without the server tree */
@@ -5920,15 +5920,13 @@ function persistChatSessionId(work, sessionId) {
   } catch { /* best-effort */ }
 }
 
-async function openAcpSession({ work, credential, systemPrompt = null, mcpServers = [], sessionId = null, harness = "claude" }) {
-  const agent = await resolveAcpAgent({ cwd: work, harness });
+async function openAcpSession({ work, credential, model: requestedModel = null, systemPrompt = null, mcpServers = [], sessionId = null, harness = "claude" }) {
+  const agent = await resolveAcpAgent({ cwd: work, harness, model: requestedModel });
   if (!agent) return null;
-  // "" is the explicit "leave the agent's own model alone": the kernel fills
-  // spec.model from the credential, and an injected model name a gateway-backed
-  // account cannot resolve breaks session/new (live E2E finding, harness/acp.js).
-  // Claude's declared model, when there is one, IS injected — that is exactly
-  // what Claude itself would have chosen.
-  const model = credential.model ?? "";
+  // spec.model: credential's declared model > the requested one (config/explicit
+  // --model). "" = let the kernel project the credential's own; an injected name
+  // a gateway-backed account cannot resolve breaks session/new (harness/acp.js).
+  const model = credential.model || requestedModel || "";
   // claude's ACP adapter otherwise spawns the CLI bundled inside the Agent SDK,
   // which fails to exec on some hosts (measured: spawn -88, session/new -32603).
   // The working native CLI is the documented override; an explicit one always
@@ -6122,7 +6120,10 @@ async function chatRun(opts) {
         console.log(tmsgT("  · 该 harness（{0}）不支持 HTTP MCP，跳过 pack 的 {1} 个 MCP（persona/技能仍生效）", [acpHarness, capability.mcpServers.length]));
       }
     }
-    const opened = await openAcpSession({ work, credential: acpCredential, systemPrompt: capability?.systemPrompt ?? null, mcpServers: packMcp, sessionId: wantSession, harness: acpHarness });
+    // ACP preference plane: explicit --model > config.models.<harness> > agent default.
+    const { resolveHarnessModel } = await import("./harness-config.mjs");
+    const acpModel = resolveHarnessModel({ name: acpHarness, explicit: opts.model ?? null, config: loadHarnessConfig() }).model;
+    const opened = await openAcpSession({ work, credential: acpCredential, model: acpModel, systemPrompt: capability?.systemPrompt ?? null, mcpServers: packMcp, sessionId: wantSession, harness: acpHarness });
     if (!opened) throw new Error(acpAgentMissingMessage(acpHarness));
     session = opened.session;
     acpAgent = opened.agent;
