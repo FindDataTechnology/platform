@@ -37,7 +37,18 @@ const BUILDER = path.join(ROOT, "scripts", "make-public-snapshot.mjs");
 
 /** 取出 `const NAME = new Set([ … ]);` / `const NAME = [ … ];` 里的双引号字面量。 */
 function blockLiterals(src, name) {
-  const start = src.indexOf(`const ${name} =`);
+  // Anchor on the argument-opening slice too: the builder carries a self-check
+  // regex `match(/const EXCLUDE_PATHS = new Set\(\[.../)`, and a bare
+  // `const X =` search lands INSIDE that regex string, bracket-balances the
+  // character class, and yields 0 entries (measured 2026-12-11 — this gate was
+  // red since the builder gained that self-check on 12-07 and nobody noticed).
+  // Try the Set wrapper first, then the plain array; whichever exists wins.
+  // The anchor includes the opening slice so a self-check regex naming the
+  // constant cannot be mistaken for the declaration.
+  const start =
+    src.indexOf(`const ${name} = new Set([`) >= 0
+      ? src.indexOf(`const ${name} = new Set([`)
+      : src.indexOf(`const ${name} = [`);
   assert.ok(start >= 0, `make-public-snapshot.mjs 里找不到 ${name} —— 闸判不出，先修这里`);
   const open = src.indexOf("[", start);
   assert.ok(open > start);
