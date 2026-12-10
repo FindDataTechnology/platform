@@ -103,6 +103,15 @@ function render() {
         // web's vite build aliases the kit to source (pre-publish); raw esbuild
         // must be told too or any settings import fails to resolve in CI.
         `--alias:@finddatatechnology/facet-components=${path.join(root, "packages/facet-components/src/index.ts")}`,
+        // The inbox card's chat-kit now reaches OTHER web/src modules through
+        // `@/…`, so the entry needs web's own `@` alias as well.
+        `--alias:@=${path.join(webDir, "src")}`,
+        // chat-kit ALSO rides an `@/…`-free chain here, but the npm-published
+        // package resolves fine in CI; preferring the in-repo source when it
+        // exists keeps a source checkout building without a publish.
+        ...(existsSync(path.join(root, "packages/chat-kit/src/index.ts"))
+          ? [`--alias:@finddatatechnology/chat-kit=${path.join(root, "packages/chat-kit/src/index.ts")}`]
+          : []),
       ],
       { cwd: webDir, stdio: "inherit" },
     );
