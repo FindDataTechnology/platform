@@ -6,6 +6,7 @@ import "./lib/core-wiring"; // side-effect: wires the shared core's error sink +
 import App from "./App";
 import { ShellErrorBoundary } from "@/components/ShellErrorBoundary";
 import { loadAppConfig } from "./hooks/useAppConfig";
+import "@finddatatechnology/facet-components/styles.css";
 import "./styles/globals.css";
 
 const rootEl = document.getElementById("root");

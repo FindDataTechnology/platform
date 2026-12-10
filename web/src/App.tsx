@@ -104,6 +104,9 @@ function StudioRouteRedirect({ params = {} }: { params?: Record<string, string> 
 const ResourcesPage = lazy(() =>
   import("@/pages/ResourcesPage").then((m) => ({ default: m.ResourcesPage })),
 );
+const FacetComponentsSentinel = lazy(() =>
+  import("@/pages/FacetComponentsSentinel").then((m) => ({ default: m.FacetComponentsSentinel })),
+);
 
 // /packs → the merged 智能体市场 surface (restructure-yizuo-ia). The old page's
 // two tabs map 1:1 onto the market surface's tabs, and every other query
@@ -438,6 +441,10 @@ export default function App() {
             <Route path="/inbox" element={<InboxPage />} />
             <Route path="/knowledge" element={<DocumentsPage send={send} />} />
             <Route path="/resources" element={<ResourcesPage send={send} />} />
+            {/* Paradigm-component sentinel (facet-components 10.1): all six
+                paradigms on one route so a broken release is visible in a
+                browser, not only in unit tests. */}
+            <Route path="/sentinel/facet-components" element={<FacetComponentsSentinel />} />
             <Route path="/memory" element={<MemoryPage />} />
             <Route path="/agents" element={<AgentMarketPage />} />
             <Route path="/domains" element={<DomainsPage />} />

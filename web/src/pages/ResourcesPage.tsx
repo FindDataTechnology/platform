@@ -10,10 +10,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { PageShell } from "@/components/ui/page-shell";
-import { EmptyState } from "@/components/ui/states-kit";
-import { Button } from "@/components/ui/button";
+import { ConfirmDialog, EmptyState, ErrorState, LoadingState } from "@finddatatechnology/facet-components";
 import { useNavigate } from "react-router-dom";
 import {
   asOfResource,
@@ -520,13 +518,13 @@ function ResourceCard({
         </button>
         <ConfirmDialog
           open={deleteOpen}
-          onOpenChange={setDeleteOpen}
+          onCancel={() => setDeleteOpen(false)}
           title={t("resources.actions.delete")}
           description={t("resources.actions.deleteConfirm")}
           confirmLabel={t("resources.actions.delete")}
           cancelLabel={t("common.cancel")}
           onConfirm={() => void confirmDelete()}
-          variant="danger"
+          variant="destructive"
         />
       </div>
     </div>
@@ -758,27 +756,23 @@ export function ResourcesPage({ send }: ResourcesPageProps) {
     >
       <div className="flex-1 overflow-auto p-6">
         {error ? (
-          <div className="mb-4 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive" data-testid="resources-error">
-            {t("resources.error", { message: error })}
-          </div>
+          <div className="mb-4"><ErrorState compact message={t("resources.error", { message: error })} testId="resources-error" /></div>
         ) : null}
         {loading && items.length === 0 ? (
-          <div className="flex h-40 items-center justify-center text-sm text-muted-foreground">
-            {t("resources.loading")}
-          </div>
+          <LoadingState type="list" rows={3} minHeight={160} label={t("resources.loading")} />
         ) : items.length === 0 ? (
           <div data-testid="resources-empty">
             {filtered ? (
-              <EmptyState title={t("resources.emptyFiltered")} />
+              <EmptyState title={t("resources.emptyFiltered")} size="sm" />
             ) : (
               <EmptyState
                 title={t("resources.emptyTitle")}
-                hint={t("resources.empty")}
-                action={
-                  <Button size="sm" onClick={() => navigate("/chat")} data-testid="resources-empty-cta">
-                    {t("resources.emptyAction")}
-                  </Button>
-                }
+                description={t("resources.empty")}
+                action={{
+                  label: t("resources.emptyAction"),
+                  onClick: () => navigate("/chat"),
+                  testId: "resources-empty-cta",
+                }}
               />
             )}
           </div>

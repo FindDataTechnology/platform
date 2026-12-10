@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://facet.finddata.technology/schemas/capability-index.json",
+  "title": "facet-components capability index",
+  "description": "Agent discovery entry point: read this file, then load only the schema and guide you need. All paths are relative to the package root.",
+  "version": "1.0.0",
+  "components": [
+    {
+      "id": "data-table",
+      "name": "DataTable",
+      "description": "List table with columns, pagination, sorting, selection, row/bulk actions and fixed-height virtualisation.",
+      "schemaPath": "schemas/data-table.schema.json",
+      "guidePath": "docs/for-agents/data-table.md",
+      "version": "1.0.0"
+    },
+    {
+      "id": "master-detail",
+      "name": "MasterDetail",
+      "description": "List + detail pane (side-by-side or drawer) with deep links, CRUD dialogs and keyboard shortcuts.",
+      "schemaPath": "schemas/master-detail.schema.json",
+      "guidePath": "docs/for-agents/master-detail.md",
+      "version": "1.0.0"
+    },
+    {
+      "id": "form-dialog",
+      "name": "FormDialog",
+      "description": "Modal form: declarative fields, validation, async checks, pending and server-error states.",
+      "schemaPath": "schemas/form-dialog.schema.json",
+      "guidePath": "docs/for-agents/form-dialog.md",
+      "version": "1.0.0"
+    },
+    {
+      "id": "filter-bar",
+      "name": "FilterBar",
+      "description": "Filter chrome with six control types, removable pills, advanced section and URL sync.",
+      "schemaPath": "schemas/filter-bar.schema.json",
+      "guidePath": "docs/for-agents/filter-bar.md",
+      "version": "1.0.0"
+    },
+    {
+      "id": "dashboard-grid",
+      "name": "DashboardGrid",
+      "description": "Responsive widget grid with spans, refresh cadence, drag reorder and a period selector.",
+      "schemaPath": "schemas/dashboard-grid.schema.json",
+      "guidePath": "docs/for-agents/dashboard-grid.md",
+      "version": "1.0.0"
+    },
+    {
+      "id": "kpi-row",
+      "name": "KPIRow",
+      "description": "Metric cards with trend, sparkline and optional action; the header of a dashboard.",
+      "schemaPath": "schemas/dashboard-grid.schema.json",
+      "guidePath": "docs/for-agents/dashboard-grid.md",
+      "version": "1.0.0"
+    },
+    {
+      "id": "ui-states",
+      "name": "UI states",
+      "description": "Empty, loading, error, confirm dialog, action menu and bulk action bar — the six states every list page hand-writes.",
+      "schemaPath": "schemas/ui-states.schema.json",
+      "guidePath": "docs/for-agents/ui-states.md",
+      "version": "1.0.0"
+    },
+    {
+      "id": "data-hooks",
+      "name": "Data hooks",
+      "description": "useResource, useServerTable and useFilterSync with cache dedupe, SWR, retry/backoff and URL codec.",
+      "schemaPath": "schemas/data-hooks.schema.json",
+      "guidePath": "docs/for-agents/data-hooks.md",
+      "version": "1.0.0"
+    },
+    {
+      "id": "tanstack-query-adapter",
+      "name": "TanStack Query adapter",
+      "description": "Optional bindings so a TanStack host gets useResource's exact API without this package depending on TanStack.",
+      "schemaPath": "schemas/data-hooks.schema.json",
+      "guidePath": "docs/for-agents/data-hooks.md",
+      "version": "1.0.0"
+    }
+  ]
+}
