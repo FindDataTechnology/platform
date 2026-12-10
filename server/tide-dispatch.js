@@ -518,12 +518,15 @@ export async function dispatchTask({
       priorText = typeof result?.text === "string" ? result.text : null;
     }
 
-    // Record the worker's own execution-session id (facet chat / ACP), so
-    // `tide ask <taskId>` can `facet chat --resume <id>` back INTO this exact
-    // worker conversation later (audit + follow-up). The facet runner returns
-    // it; a raw adapter runner that doesn't is simply absent.
-    if (result?.facetSessionId) {
-      recordTaskEvent(taskId, "task.session", { attempt, detail: { facetSessionId: result.facetSessionId }, now: Date.now() });
+    // Record the worker's execution-session ids (facet chat / ACP / flotilla), so
+    // `tide ask <taskId>` can resume into the exact worker conversation later.
+    // The runner returns what it has; absent keys are simply not recorded.
+    const sessionDetail = {};
+    if (result?.facetSessionId) sessionDetail.facetSessionId = result.facetSessionId;
+    if (result?.flotillaSessionId) sessionDetail.flotillaSessionId = result.flotillaSessionId;
+    if (result?.acpSessionId) sessionDetail.acpSessionId = result.acpSessionId;
+    if (Object.keys(sessionDetail).length > 0) {
+      recordTaskEvent(taskId, "task.session", { attempt, detail: sessionDetail, now: Date.now() });
     }
 
     const evidenceBase = {

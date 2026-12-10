@@ -262,7 +262,7 @@ const CREATE_TABLE_SQL = `CREATE TABLE IF NOT EXISTS flotilla_sessions (
   acp_session_id TEXT,
   lease_id TEXT,
   lease_version INTEGER NOT NULL DEFAULT 0,
-  heartbeat_ts INTEGER,
+  heartbeat_ts INTEGER, -- last write observation time; NOT authoritative for staleness (see lease-binding.reapStale which uses task_claims.heartbeat_at)
   status TEXT NOT NULL DEFAULT 'active',
   event_log_ptr TEXT,
   record_json TEXT NOT NULL,
@@ -483,7 +483,7 @@ const PG_DDL = [
     acp_session_id TEXT,
     lease_id TEXT,
     lease_version BIGINT NOT NULL DEFAULT 0,
-    heartbeat_ts BIGINT,
+    heartbeat_ts BIGINT, -- last write observation time; NOT authoritative for staleness (see lease-binding.reapStale which uses task_claims.heartbeat_at)
     status TEXT NOT NULL DEFAULT 'active',
     event_log_ptr TEXT,
     record_json JSONB NOT NULL,

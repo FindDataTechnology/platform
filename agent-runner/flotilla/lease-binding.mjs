@@ -212,11 +212,18 @@ export function createLeaseBinding(store, { now = () => Date.now(), host = null,
      * Heal a record left `active` by a host that died without a lease event:
      * a heartbeat older than `staleMs` is not proof of life, so the sweeper
      * marks it `interrupted` — the same terminal state an expiry event writes.
+     *
+     * The authoritative heartbeat for staleness comes from `task_claims.heartbeat_at`
+     * (the claim's heartbeat), not `flotilla_sessions.heartbeat_ts` (which is only
+     * the last write observation time). Pass `claimHeartbeatAt` when the caller
+     * has access to the claim ledger; otherwise it falls back to the session's
+     * heartbeatTs (legacy behavior, may drift).
      */
-    async reapStale(key, { staleMs = 300_000 } = {}) {
+    async reapStale(key, { staleMs = 300_000, claimHeartbeatAt = null } = {}) {
       const record = await store.getSession(key);
       if (!record || record.status !== "active") return { ok: true, unchanged: true, record };
-      const age = now() - Number(record.heartbeatTs ?? 0);
+      const authoritativeHeartbeat = claimHeartbeatAt ?? Number(record.heartbeatTs ?? 0);
+      const age = now() - authoritativeHeartbeat;
       if (!(age > staleMs)) return { ok: true, unchanged: true, record };
       return this.onLeaseExpired(key, { leaseId: record.leaseId });
     },

@@ -12,7 +12,7 @@
 
 import { AcpHarnessAdapter } from "./acp.js";
 import { ownAcpConfigDir } from "./acp-config-dir.js";
-import { canonicalHarnessId, getHarness } from "../../lib/harness-catalog.js";
+import { canonicalHarnessId, getHarness, parseFlotillaTarget } from "../../lib/harness-catalog.js";
 
 export const DEFAULT_HARNESS = "dsh";
 
@@ -170,7 +170,9 @@ export function createHarnessRegistry({ acpCommands = {}, acpEnv = {}, log = con
             { code: "UNSUPPORTED_HARNESS", harness: name },
           );
         }
-        return entry.factory({ key, spawnSpec, log: childLog, profile: String(name).includes(":") ? String(name).split(":")[1] : null });
+        const parsed = parseFlotillaTarget(name);
+        const profile = parsed?.profile ?? null;
+        return entry.factory({ key, spawnSpec, log: childLog, profile });
       }
       // ACP: the spawn spec carries the allowlisted command; the descriptor's
       // cwd/provider/model ride along. Credentials reach the process through

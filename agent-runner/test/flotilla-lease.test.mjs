@@ -147,6 +147,28 @@ test("reapStale interrupts an active record whose heartbeat went quiet", async (
   assert.equal(closedAgain.unchanged, true, "closing twice is idempotent");
 });
 
+test("reapStale uses claimHeartbeatAt when provided (authoritative clock)", async () => {
+  let now = 1_000;
+  const store = createMemoryStore({ now: () => now });
+  const lease = createLeaseBinding(store, { now: () => now, host: "host-a" });
+  await lease.bindSessionToLease(KEY, { leaseId: "lease-1", leaseVersion: 1, record: { acpSessionId: "acp-1" } });
+
+  // Session heartbeat is old (would be stale), but claim heartbeat is recent
+  now = 200_000;
+  const sessionHeartbeatOld = await lease.reapStale(KEY, { staleMs: 60_000 });
+  assert.equal(sessionHeartbeatOld.record.status, "interrupted", "falls back to session heartbeatTs when claimHeartbeatAt not provided");
+
+  // Reset: re-bind to get active status again
+  now = 201_000;
+  await lease.bindSessionToLease(KEY, { leaseId: "lease-1", leaseVersion: 1, record: { acpSessionId: "acp-1" } });
+
+  // Now provide claimHeartbeatAt that is RECENT (claim heartbeat leads)
+  // Session heartbeatTs will be 201_000 (from bind), but we pass claimHeartbeatAt = 250_000
+  const withClaimHeartbeat = await lease.reapStale(KEY, { staleMs: 60_000, claimHeartbeatAt: 250_000 });
+  assert.equal(withClaimHeartbeat.record.status, "active", "uses claimHeartbeatAt which is recent, so not stale");
+  assert.equal(withClaimHeartbeat.unchanged, true, "record unchanged when claim heartbeat is fresh");
+});
+
 test("resumePlan refuses to claim a resume when no agent session id exists", () => {
   const none = resumePlanFor({ flotillaSessionId: "fl-1", acpSessionId: null, status: "interrupted" });
   assert.equal(none.resume, false);

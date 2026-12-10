@@ -317,6 +317,30 @@ test("turn deadline: a never-resolving turn becomes blocked/turn_timeout, never 
   assert.ok(elapsed < 5000, `dispatch must return near the deadline, not hang (took ${elapsed}ms)`);
 });
 
+// Task 14.6: task.session event records all three session ids
+test("task.session event records facetSessionId, flotillaSessionId, acpSessionId", async () => {
+  freshDb();
+  const w = wave(10);
+  registerTideCard(card(w, 0, { taskId: "session-test" }));
+  offerTask("session-test");
+  const runner = fakeRunner(() => ({
+    text: "done",
+    usage: { totalTokens: 1 },
+    facetSessionId: "facet-abc123",
+    flotillaSessionId: "flotilla-def456",
+    acpSessionId: "acp-ghi789",
+  }));
+  await dispatchTask({ taskId: "session-test", agent: "w1", runner });
+  const events = listTaskEvents("session-test");
+  const sessionEvent = events.find((e) => e.kind === "task.session");
+  assert.ok(sessionEvent, "task.session event must be recorded");
+  assert.deepEqual(sessionEvent.detail, {
+    facetSessionId: "facet-abc123",
+    flotillaSessionId: "flotilla-def456",
+    acpSessionId: "acp-ghi789",
+  });
+});
+
 // ── 2.4 companion: the cross-repo pairing lane declares its own evidence set ──
 // completeTask now refuses a `done` whose gate does not name a complete check
 // set. The pairing lane judges ONE thing (did every side land), so it must
