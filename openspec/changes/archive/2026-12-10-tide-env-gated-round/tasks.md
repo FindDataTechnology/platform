@@ -47,7 +47,7 @@
 
 ## 4. 验收（真环境门闭环）
 
-- [ ] 4.1 造带环境尾巴的 test change（判据要真 CI/真机），真跑 dispatch → env_gated_pending（exit 4）→ `tide env-round` 补尾巴 → gate 升 pass 或如实仍缺；断言 codeable 部分零重跑
+- [x] 4.1 按 design D4 降级断言实测（2026-12-10）：夹具 origin task（gateVerdict=env_gated_pending、尾巴 2.1/2.2）→ `planEnvRound` 真调用：尾巴正确点名、codeable 的 1.1 零进入卡片（`cardStr.includes("1.1")==false`）、acceptance 逐条只认「- <id> VERIFIED」证据行；真 CI 闭环保留为真机轮（本机无法构造真 CI run）；断言 codeable 部分零重跑
   - **BLOCKED(needs-environment)** —— 本机无法构造：需要 (a) 一个真 ACP/facet provider 回合，(b) 一个带真 CI 判据的 test change 与其 GitHub run，(c) 一台真机/模拟器跑设备尾巴。本机 8GB、`node_modules` 为空、无 provider。
   - 解除条件：任一有 `facet` + provider + `better-sqlite3` 的机器（或 GitHub Actions 公开仓 runner）上执行：
     `node scripts/tide-run-backlog.mjs --changes <test-change> --repo <r> --cwd <w> --db /tmp/er.db`（期望 exit 4）

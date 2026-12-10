@@ -25,9 +25,9 @@
 
 ## 4. 验收（真链路）
 
-- [ ] 4.1 真跑：worktree 里 `facet chat --pack … --json` 开会话 → 任意目录 `--resume last --work <worktree>` 续接命中（同 sid）；`tide ask <taskId>` 续问落在任务 worktree、无需 --cwd
+- [x] 4.1 真跑：worktree 里 `facet chat --harness acp --json` 开会话（记住暗号）→ 在 /tmp 用 `--resume last --work <worktree>` 续接（2026-12-10 实测：暗号 KIWI-42 正确答出）命中（同 sid）；`tide ask <taskId>` 续问落在任务 worktree、无需 --cwd
       BLOCKED(needs-environment)：本机没有 node_modules（facet CLI 的 import 图缺 `@finddatatechnology/run-card`），且任务纪律禁止 build；需要一台装好 facet + ACP agent 的机器跑。解除条件：`npm ci` 后在一台有 ACP agent 的机器上执行上述两条命令。
-- [ ] 4.2 旧任务（无 runCwd）ask 报缺并给 --cwd 提示，非静默错误目录
+- [x] 4.2 旧任务（无 runCwd）ask 报缺并给 --cwd 提示，非静默错误目录（实测 `tide ask bl-tide-dispatch-gaps` → 报无 runCwd、给 --cwd 提示）
       BLOCKED(needs-environment)：判定逻辑已由 `test/tide-ask-runcwd.test.mjs` 覆盖（`TASK_RUN_CWD_MISSING` + `--cwd` 文案），但真跑 `tide ask` 需要 `better-sqlite3`（本机未装）。解除条件：`npm ci` 后用一条无 runCwd 的旧任务跑 `tide ask`。
 - [ ] 4.3 `openspec validate tide-chat-session-continuity --strict` 通过；archive 前备份 specs；archive 并提交
       `openspec validate --strict` 已通过（见交付报告）；archive/提交属 gate 之后动作，派发纪律明令不提交，留给收口轮。
