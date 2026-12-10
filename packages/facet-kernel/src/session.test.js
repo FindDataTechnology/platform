@@ -273,7 +273,9 @@ test("createKernel: a dshClientFactory registers the built-in dsh harness", () =
   assert.deepEqual(kernel.harness.names(), ["dsh"]);
   const adapter = kernel.harness.create("dsh", { spawnSpec: { profile: "p", model: "m" } });
   assert.equal(adapter.name, "dsh");
-  assert.deepEqual(adapter.capabilities(), { liveModel: false, cancel: false, stream: false, perSessionPreset: false, cohost: false, asks: false });
+  // resume/reset joined the vocabulary with agent-session-supervisor 2.2; the
+  // kernel dsh adapter reports BOTH false (restart-only ladder, 4.1).
+  assert.deepEqual(adapter.capabilities(), { liveModel: false, cancel: false, stream: false, perSessionPreset: false, cohost: false, asks: false, resume: false, reset: false });
 
   // An explicit adapters.dsh wins over the built-in.
   const custom = makeFakeAdapter();
