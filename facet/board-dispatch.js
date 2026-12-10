@@ -566,6 +566,10 @@ export function registerBoardRoutes(
           acceptance: [{ id: "ticks", kind: "file-contains", target: `openspec/changes/${change}/tasks.md`, expect: "- [x]" }],
           deliverable: "required",
           deadlineSeconds: 1800,
+          // Where the worker will actually run (binding.cwd may be a worktree
+          // of binding.repo): recorded on the card so `tide ask` lands there
+          // without --cwd (tide-chat-session-continuity D2).
+          runCwd: binding.cwd,
         });
         registerTideCard(card, { waveId });
         const offered = ledger.offerTask(taskId);

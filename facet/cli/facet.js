@@ -15,7 +15,7 @@
 //   npx @finddatatechnology/facet install <packRef> [--target …] [--project <dir>]
 //   npx @finddatatechnology/facet connect [--key wgk-…] [--clear] [--show]
 
-import { existsSync, realpathSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, realpathSync, readFileSync, readdirSync } from "node:fs";
 import { chmod, copyFile, cp, mkdir, mkdtemp, readFile, rm, writeFile, stat } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import crypto from "node:crypto";
@@ -36,6 +36,9 @@ import { createDshAdapterFactory, materializeDshProfile } from "../../packages/f
 // builtins only, no side effects): importing it costs nothing until a turn runs,
 // and dsh-only machines never spawn it.
 import { AcpHarnessAdapter } from "../../agent-runner/harness/acp.js";
+// facet chat session continuity lives in a global, workdir-keyed store
+// (tide-chat-session-continuity); see the comment above openAcpSession.
+import { resolveChatSessionId, persistChatSessionId, chatSessionsStorePath } from "../chat-sessions.js";
 import { LANE, LANE_LABEL, findCapability, selectLane } from "./mcp-auth-capability.js";
 import { loadBindings, upsertBinding, removeBinding, resolveBinding } from "./key-bindings.mjs";
 import { resolveHarness, loadHarnessConfig, saveHarnessConfig, knownHarnessNames, harnessConfigPath } from "./harness-config.mjs";
@@ -451,7 +454,7 @@ export const COMMANDS = [
       { flag: "--pack <packRef>", desc: "把包的 persona+技能装进会话工作区再跑" },
       { flag: "--agent <id>", desc: "多岗包里选哪个岗" },
       { flag: "--work <dir>", desc: "会话在哪个目录跑（缺省 ~/.facet/chat/workspace）" },
-      { flag: "--resume <sid|last>", desc: "续接同 cwd 的 ACP 会话" },
+      { flag: "--resume <sid|last>", desc: "续接会话：<sid> 原样用；last = 该 --work 目录上次的会话（索引在 ~/.facet，任何 cwd 可查）" },
       { flag: "--base-url / --api-key / --model", desc: "显式覆盖 provider" },
       { flag: "--json", desc: "输出一行结构化回合结果" },
     ],
@@ -464,6 +467,7 @@ export const COMMANDS = [
     ],
     details: [
       "会话状态落 ~/.facet/chat（dsh 家目录与工作区，与 provider.json 同级），不触达平台。",
+      "会话索引落 ~/.facet/chat-sessions.json（按规范化 workdir 记 sessionId；--resume last 不再要求同 cwd，worktree 内不留状态文件）。",
       "--json 输出 {ok, text, stopReason, harness, model, sessionId, pack, elapsedMs}，分发器读这一行。",
     ],
   },
@@ -5171,30 +5175,18 @@ function promptForHarness(prompt, systemPrompt, harness) {
 
 // facet chat session continuity: the ACP adapter reattaches a prior agent-side
 // conversation when it sees the SAME sessionId under the SAME cwd (it does
-// session/resume against ~/.claude/projects/<cwd>/<uuid>.jsonl). So we persist
-// the sessionId we issued per workspace and, on `--resume [sid|last]`, hand it
-// back so chat CONTINUES the conversation (ask a worker how it's doing) instead
-// of starting fresh. `last` reads the persisted id for this workspace.
-function facetChatSessionStore(work) {
-  return path.join(work, ".facet-chat-session.json");
-}
-function resolveChatSessionId(work, resume) {
-  const store = facetChatSessionStore(work);
-  if (resume === "last" || resume === true) {
-    try {
-      const id = JSON.parse(readFileSync(store, "utf8")).sessionId;
-      if (id) return id;
-    } catch { /* no prior session → new */ }
-    return null; // caller falls back to a fresh id
-  }
-  if (typeof resume === "string" && resume) return resume;
-  return null;
-}
-function persistChatSessionId(work, sessionId) {
-  try {
-    writeFileSync(facetChatSessionStore(work), JSON.stringify({ sessionId, at: new Date().toISOString() }));
-  } catch { /* best-effort */ }
-}
+// session/resume against ~/.claude/projects/<cwd>/<uuid>.jsonl). We persist the
+// sessionId we issued per workspace and, on `--resume [sid|last]`, hand it back
+// so chat CONTINUES the conversation (ask a worker how it's doing) instead of
+// starting fresh.
+//
+// The store is GLOBAL and keyed by the normalized workdir (tide-chat-session-
+// continuity): `<work>/.facet-chat-session.json` is gone, so a session opened
+// in a git worktree leaves nothing behind and `--resume last --work <tree>`
+// works from any directory. Resolution also migrates a legacy per-cwd file on
+// first read — the module owns that logic (facet/chat-sessions.js) so it is
+// testable without the CLI's dependency graph; it is imported at the top of
+// this file with the other module imports.
 
 async function openAcpSession({ work, credential, systemPrompt = null, mcpServers = [], sessionId = null, harness = "claude" }) {
   const agent = await resolveAcpAgent({ cwd: work, harness });
@@ -5368,6 +5360,7 @@ async function chatRun(opts) {
     say.log(`  provider ${acpCredential.source}（${acpCredential.origin}）${acpCredential.platform ? " —— 平台词元键，非 BYOK" : " —— ACP agent 用它自己的凭证，不触达平台"}`);
     say.log(`  ${acpCredential.baseUrl || "(agent 自带登录)"} · model ${acpCredential.model || "(agent 默认)"}${acpCredential.apiKey ? ` · key ${maskKey(acpCredential.apiKey)}` : ""}`);
     say.log(`  会话状态 ${stateRoot}（workspace 一个目录；与 provider.json 同级，全在本机）`);
+    say.log(`  会话索引 ${chatSessionsStorePath()}（按 workdir 记 sessionId；任何目录 --resume last 可查）`);
   } else {
     say.log(`  provider ${resolved.source}（${resolved.origin}）${resolved.platform ? " —— 平台词元键，非 BYOK" : " —— BYOK，本地直连，不触达平台"}`);
     say.log(`  ${resolved.baseUrl} · model ${resolved.model} · key ${maskKey(resolved.apiKey)}`);

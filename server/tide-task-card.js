@@ -1,7 +1,12 @@
 // Tide task card bridge (tide-v2-task-lease-acp-workers ②).
 // Reuses the canonical run-card/1 transport (`server/run-card-bridge.js`).
 // The task identity + repo/base/branch/whitelist ride in `source.tide`; the
-// card never carries an executor address (no session/agent/worktree path).
+// card carries no session id and no agent handle. The ONE execution-side fact
+// it records is `runCwd` (tide-chat-session-continuity): where this card was
+// dispatched, written once at dispatch time so `tide ask` can reattach the
+// worker's session instead of guessing a directory. It is a record, not a
+// routing instruction — a re-dispatch resolves its own cwd.
+import path from "node:path";
 import { toRunCard, fromRunCard } from "./run-card-bridge.js";
 // Field names come from the one vocabulary module; this file must not restate
 // them (a restated name can drift from the gate/ledger and still pass locally).
@@ -32,11 +37,33 @@ export const TASK_CLASS_KEYS = Object.freeze({
 // recognisable instead of looking like two unrelated half-done tasks.
 export const REPOS_FIELD = "repos";
 export const PAIR_ID_FIELD = "pairId";
+// The dispatch-recorded working directory (tide-chat-session-continuity). It
+// is deliberately NOT in TASK_FIELDS: that vocabulary is the card→ledger
+// column map ("every field has one snake_case column"), and runCwd has no
+// column — it rides the card JSON that `task_ledger.card` already stores.
 // Provenance for a re-dispatch (tide-env-gated-round D2): an env-round card is a
 // CHILD of the task whose tail it exists to verify. Without the link the ledger
 // shows two unrelated tasks for one change and nobody can tell which tail the
 // second one was picking up.
 export const PARENT_TASK_ID_FIELD = "parentTaskId";
+
+export const RUN_CWD_FIELD = "runCwd";
+
+/**
+ * The runCwd recorded for a ledger task (its `card`) or for a card itself.
+ * Missing/blank → null: a task dispatched before this field existed has no
+ * answer, and callers must say so rather than default to a directory.
+ */
+export function runCwdOf(taskOrCard) {
+  // Accept both shapes: a card (`source.tide`) and a ledger task (its `card`
+  // projection), so the same reader serves `tide ask`, `tide show` and a test.
+  const fromCard =
+    taskOrCard?.card?.source?.tide?.[RUN_CWD_FIELD] ??
+    taskOrCard?.source?.tide?.[RUN_CWD_FIELD];
+  const flat = taskOrCard?.[RUN_CWD_FIELD];
+  const raw = fromCard ?? flat ?? null;
+  return typeof raw === "string" && raw.trim() ? raw : null;
+}
 
 function idList(value) {
   const src = Array.isArray(value) ? value : [];
@@ -187,6 +214,7 @@ function assertTideSource(source) {
  * task-flow vocabulary; deadline is explicit (never fabricated).
  */
 export function buildTideTaskCard({
+  parentTaskId = null,
   taskId,
   title = null,
   prompt,
@@ -203,7 +231,7 @@ export function buildTideTaskCard({
   taskClass = null,
   repos = null,
   pairId = null,
-  parentTaskId = null,
+  runCwd = null,
 }) {
   if (!taskId || typeof taskId !== "string") throw new Error("TIDE_CARD_TASK_ID_REQUIRED");
   if (!Array.isArray(acceptance) || acceptance.length === 0) {
@@ -234,6 +262,9 @@ export function buildTideTaskCard({
     ...(normalizedClass ? { [TASK_CLASS_FIELD]: normalizedClass } : {}),
     ...(normalizedRepos ? { [REPOS_FIELD]: normalizedRepos } : {}),
     ...(pairId ? { [PAIR_ID_FIELD]: String(pairId) } : {}),
+    // Additive: a caller that does not know the run cwd (a portable card) omits
+    // it, and the card stays byte-identical to the pre-change shape.
+    ...(typeof runCwd === "string" && runCwd.trim() ? { [RUN_CWD_FIELD]: path.resolve(runCwd) } : {}),
     ...(typeof parentTaskId === "string" && parentTaskId.trim()
       ? { [PARENT_TASK_ID_FIELD]: parentTaskId.trim() }
       : {}),
@@ -269,6 +300,7 @@ export function readTideTaskCard(card) {
     [TASK_CLASS_FIELD]: normalizeTaskClass(tide[TASK_CLASS_FIELD] ?? null),
     [REPOS_FIELD]: normalizeRepos(tide[REPOS_FIELD] ?? null),
     [PAIR_ID_FIELD]: tide[PAIR_ID_FIELD] ?? null,
+    [RUN_CWD_FIELD]: tide[RUN_CWD_FIELD] ?? null,
     [PARENT_TASK_ID_FIELD]: tide[PARENT_TASK_ID_FIELD] ?? null,
     card,
   };

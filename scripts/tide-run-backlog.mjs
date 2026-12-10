@@ -270,7 +270,9 @@ for (const change of changeList) {
 
   if (!crossRepo) {
     const taskId = `bl-${change}`;
-    const card = cardFor(taskId, repoRoot, branch, baseSha);
+    // The worker runs IN `runCwd` (cwdForTask below returns it for a single-repo
+    // card); record that on the card so `tide ask` can land there without --cwd.
+    const card = cardFor(taskId, repoRoot, branch, baseSha, { runCwd });
     // Registration is DEFERRED (below, after dry-run + in-flight gates): task
     // ids are deterministic, so a registered-then-abandoned row poisons every
     // later dispatch of this change (TASK_DUPLICATE — hit for real 2026-12-10).
@@ -297,6 +299,9 @@ for (const change of changeList) {
     const card = cardFor(child.taskId, child.repo, childBranch, childBase, {
       repos: repoSpecs,
       pairId: plan.pairId,
+      // cwdForTask sends a cross-repo child into its OWN repo; the card records
+      // that same directory, not the parent's run cwd.
+      runCwd: child.repo,
     });
     children.push({ repoId: child.repoId, repo: child.repo, taskId: child.taskId });
     built.push({ change, taskId: child.taskId, repos: repoSpecs, pairId: plan.pairId, repoId: child.repoId, hasSpec, card });

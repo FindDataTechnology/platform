@@ -16,21 +16,27 @@
 //                                    [--harness doubao|claude] [--model <m>]
 //                                    [--pack <ref> [--agent <id>]]
 //                                    (delegates to tide-run-backlog on the SAME db)
-//   tide ask <taskId> "text" [--harness dsh|acp] [--model <m>]
+//   tide ask <taskId> "text" [--harness dsh|acp] [--model <m>] [--cwd <dir>]
 //                                                #  (facet chat --resume <its sessionId>)
+//                                                #  --cwd 只在任务无 runCwd 记录时需要
 //   tide help | --help                           # usage, exit 0
 //
 // Read commands are pure ledger queries (no side effects). dispatch reuses the
-// backlog driver. ask resumes the worker's own facet chat session.
+// backlog driver. ask resumes the worker's own facet chat session IN the
+// worktree the task recorded at dispatch time (`runCwd` on the card), so the
+// operator no longer re-supplies --cwd (tide-chat-session-continuity). A task
+// dispatched before that field existed has no recorded cwd: ask says so and
+// asks for --cwd instead of silently starting a session in the tide repo.
 //
 // FACET_BIN (default `facet`) is the entry used wherever tide shells out to
 // facet — no hardcoded `facet/cli/facet.js` repo path, so a machine with facet
 // installed globally runs the same commands.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, realpathSync } from "node:fs";
+import { existsSync, mkdirSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { runCwdOf } from "../server/tide-task-card.js";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const TIDE_COMMANDS = ["status", "list", "show", "events", "dispatch", "ask"];
@@ -59,6 +65,7 @@ export function usageText() {
     "           [--note \"...\"]  # 操作员约束，原文注入 worker 提示词（跨仓时指明另一仓路径等）",
     "                                 派发一个 backlog（同一个 db）",
     "  ask <taskId> \"text\"            对跑过/跑完的 worker 续问（facet chat --resume）",
+    "                                  落在任务派发时记录的 runCwd（无需 --cwd）；旧任务无该字段时用 --cwd",
     "  help                           本用法",
     "",
     "读命令都支持 --json（结构化输出，供 AI/CI 消费）。",
@@ -102,6 +109,32 @@ export function facetChatArgs({
   if (agentId) args.push("--agent", agentId);
   args.push("--prompt", String(prompt ?? ""));
   return { command: launch.command, args };
+}
+
+/**
+ * Where a follow-up turn must run (tide-chat-session-continuity D2).
+ *
+ * Order: an explicit `--cwd` always wins (operator override); otherwise the
+ * `runCwd` the dispatcher recorded on the task's card. A task with neither —
+ * anything dispatched before the field existed — has NO answer: returning the
+ * tide repo would start a fresh session in the wrong directory and silently
+ * answer a different conversation. So it returns an error the caller must
+ * print and refuse on.
+ */
+export function resolveAskWork({ task = null, explicitCwd = null } = {}) {
+  if (typeof explicitCwd === "string" && explicitCwd.trim()) {
+    return { work: path.resolve(explicitCwd), source: "flag", error: null, message: null };
+  }
+  const runCwd = runCwdOf(task);
+  if (!runCwd) {
+    return {
+      work: null,
+      source: null,
+      error: "TASK_RUN_CWD_MISSING",
+      message: "该任务无 runCwd 记录（升级前派发），不猜目录——用 --cwd <worker 的 worktree> 指定后重试。",
+    };
+  }
+  return { work: path.resolve(runCwd), source: "task", error: null, message: null };
 }
 
 /** One stable ledger unless the caller points elsewhere. */
@@ -210,14 +243,18 @@ async function main(argv) {
     const t = ledger.getTask(taskId);
     if (!t) { console.error(`tide: no task ${taskId}（tide list 看任务 id）`); return 1; }
     const events = ledger.listTaskEvents(taskId);
+    // runCwd is the dispatch-recorded worktree (tide-chat-session-continuity):
+    // shown so `tide ask`'s landing spot is discoverable before running it.
+    const runCwd = runCwdOf(t);
     if (json) {
       console.log(JSON.stringify({
-        task: { taskId: t.taskId, changeId: t.changeId, status: t.status, attempt: t.attempt, gate: t.gate, deliverable: t.deliverable },
+        task: { taskId: t.taskId, changeId: t.changeId, status: t.status, attempt: t.attempt, gate: t.gate, deliverable: t.deliverable, runCwd },
         events,
       }, null, 2));
       return 0;
     }
-    console.log(JSON.stringify({ taskId: t.taskId, changeId: t.changeId, status: t.status, attempt: t.attempt, gate: t.gate, deliverable: t.deliverable }, null, 2));
+    console.log(JSON.stringify({ taskId: t.taskId, changeId: t.changeId, status: t.status, attempt: t.attempt, gate: t.gate, deliverable: t.deliverable, runCwd }, null, 2));
+    if (!runCwd) console.log("runCwd: (无记录——升级前派发的任务；tide ask 需要 --cwd)");
     if (events.length) {
       console.log(`\n事件 (${events.length}):`);
       for (const e of events) console.log(`  ${e.at ? new Date(e.at).toISOString().slice(11, 19) : ""} ${e.kind ?? e.type ?? ""} ${JSON.stringify(e.evidence ?? e.detail ?? "").slice(0, 100)}`);
@@ -261,10 +298,23 @@ async function main(argv) {
     // to explicit --session only when there is no recorded one.
     const sid = (ledger.listTaskEvents(taskId).find((e) => e.kind === "task.session")?.detail?.facetSessionId)
       ?? t.gate?.facetSessionId ?? t.facetSessionId ?? flagValue(argv, "session");
-    const work = path.resolve(flagValue(argv, "cwd", REPO));
+    // Land in the worktree the task was dispatched into (runCwd on its card),
+    // never in the tide repo: the ACP transcript is cwd-scoped, so a wrong cwd
+    // silently starts a different conversation. Old tasks have no runCwd and are
+    // told to pass --cwd instead of being guessed at.
+    const resolved = resolveAskWork({ task: t, explicitCwd: flagValue(argv, "cwd", null) });
+    if (resolved.error) {
+      console.error(`tide: ${resolved.message}`);
+      return 1;
+    }
+    const work = resolved.work;
+    if (!existsSync(work)) {
+      console.error(`tide: 会话目录不存在：${work}（worktree 可能已删）——用 --cwd 指定实际目录。`);
+      return 1;
+    }
     if (!sid) {
       console.log("tide: 该任务无记录 sessionId（可能是 acp runner 非 facet，或 turn 未产会话）。");
-      console.log("      可显式: tide ask <id> \"...\" --session <sid>，或在该 worker 的 cwd 用 facet chat --resume last。");
+      console.log(`      可显式: tide ask <id> "..." --session <sid>；会话目录 ${work}（${resolved.source === "task" ? "任务 runCwd" : "--cwd"}）。`);
     }
     const harness = flagValue(argv, "harness", process.env.FACET_HARNESS || "acp");
     const launch = facetChatArgs({ prompt: text, work, harness, model: flagValue(argv, "model"), resume: sid });

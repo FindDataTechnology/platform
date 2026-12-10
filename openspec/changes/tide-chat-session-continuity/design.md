@@ -41,3 +41,28 @@
 ## Open Questions
 
 无。
+
+## Implementation notes (as landed, 2026-12-10)
+
+**N1：runCwd 随卡片落台账，不新增列。** `task_ledger.card` 本来就存整张 run-card，
+`buildTideTaskCard({ runCwd })` 把它写进 `source.tide.runCwd`，`createTask` 的既有
+`card` 参数原样持久化——旧库零迁移（旧记录只是没有该键，读出来是 `null`）。
+读写共用 `server/tide-task-card.js::runCwdOf(taskOrCard)`，同时接受卡片与台账投影
+（`task.card`）。派发注入点：`scripts/tide-run-backlog.mjs`（单仓 = `runCwd`，跨仓
+子卡 = 子仓路径，与 `cwdForTask` 一致）与 `facet/board-dispatch.js`（`binding.cwd`）。
+这比 D2 的「加列」少一次 schema 迁移，代价是 runCwd 不能用 SQL 过滤——本 change
+只按 taskId 读，够用。
+
+**N2：ACP adapter 的 agent-UUID 清单仍随 cwd，但它不是 chat 会话 store。**
+`.facet-acp-sessions.json`（`agent-runner/harness/acp.js:447`）映射「我们的 context id
+→ agent 在 `session/new` 发的 UUID」，已在 `.gitignore:174`；claude 的 transcript 本身
+就是 cwd 维度（`~/.claude/projects/<cwd>/`），这层不能挪。全局 store 只回答「哪个
+workdir 用哪个 sessionId」，`--resume` 拿到的 id 与原 cwd 一起交给 adapter，reattach
+的命中条件（同 cwd 同 sid）不变。
+
+**N3：FACET_HOME 重定向下，worker 自己的 store 在 `work/.facet-home`。**
+tide runner 给 worker 设 `FACET_HOME=<work>/.facet-home`（隔离 worker 的 facet 状态），
+所以 worker 写的 store 是 `work/.facet-home/.facet/chat-sessions.json`，不是操作员的
+`~/.facet/chat-sessions.json`。`tide ask` 不依赖这个：它把台账里的 sessionId 显式传给
+`--resume`，只需要 cwd 正确。残留的 `.facet-home/` 是 runner 既有约定（不属于本
+change 的会话 store），仍会在 `git status` 里出现，已在交付报告里记成 residual。
