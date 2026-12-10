@@ -2350,7 +2350,12 @@
       "prefsSaved": "Guardado. Surte efecto en el próximo despacho.",
       "prefsFailed": "Error al guardar: {{error}}",
       "prefsLoadFailed": "Preferencias ilegibles: {{error}}",
-      "prefsTotal": "total"
+      "prefsTotal": "total",
+      "cancel": "Cancelar",
+      "cancelConfirm": "¿Cancelar esta tarea? El turno en curso se interrumpirá.",
+      "cancelDone": "Cancelado",
+      "cancelFailed": "Error al cancelar",
+      "cancelRunning": "Cancelando…"
     },
     "rename": "Renombrar",
     "editConflict": "Este puesto se modificó en otro lugar. Contráelo y vuelve a abrirlo para editar (tu entrada no se guardó).",

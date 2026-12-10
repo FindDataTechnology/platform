@@ -2350,7 +2350,12 @@
       "prefsSaved": "Saved. Takes effect on the next dispatch.",
       "prefsFailed": "Save failed: {{error}}",
       "prefsLoadFailed": "Preferences unreadable: {{error}}",
-      "prefsTotal": "total"
+      "prefsTotal": "total",
+      "cancel": "Cancel",
+      "cancelConfirm": "Cancel this task? A running turn will be interrupted.",
+      "cancelDone": "Cancelled",
+      "cancelFailed": "Cancel failed",
+      "cancelRunning": "Cancelling…"
     },
     "rename": "Rename",
     "editConflict": "This post was changed elsewhere. Collapse and reopen to edit (your input was not saved).",

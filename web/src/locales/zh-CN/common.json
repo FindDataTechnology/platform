@@ -2350,7 +2350,12 @@
       "prefsSaved": "已保存，下一次派发生效。",
       "prefsFailed": "保存失败：{{error}}",
       "prefsLoadFailed": "偏好读不出来：{{error}}",
-      "prefsTotal": "总数"
+      "prefsTotal": "总数",
+      "cancel": "取消",
+      "cancelConfirm": "确认取消这个任务？执行中的回合会被中断。",
+      "cancelDone": "已取消",
+      "cancelFailed": "取消失败",
+      "cancelRunning": "取消中…"
     },
     "rename": "重命名",
     "editConflict": "这个岗位已被别处改动，请收起重开后再改（你的输入未保存）",

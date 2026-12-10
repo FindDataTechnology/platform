@@ -2350,7 +2350,12 @@
       "prefsSaved": "Enregistré. Prend effet au prochain dispatch.",
       "prefsFailed": "Échec de l'enregistrement : {{error}}",
       "prefsLoadFailed": "Préférences illisibles : {{error}}",
-      "prefsTotal": "total"
+      "prefsTotal": "total",
+      "cancel": "Annuler",
+      "cancelConfirm": "Annuler cette tâche ? Le tour en cours sera interrompu.",
+      "cancelDone": "Annulé",
+      "cancelFailed": "Échec de l'annulation",
+      "cancelRunning": "Annulation…"
     },
     "rename": "Renommer",
     "editConflict": "Ce poste a été modifié ailleurs. Repliez puis rouvrez pour éditer (votre saisie n'a pas été enregistrée).",
