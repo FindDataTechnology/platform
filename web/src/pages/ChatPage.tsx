@@ -487,7 +487,7 @@ export function ChatPage({ send, onToggleNav }: Props) {
                 type="button"
                 data-testid="copilot-focus-retry"
                 onClick={() => setFocusAttempt((n) => n + 1)}
-                className="rounded border border-border px-1.5 py-0.5 hover:bg-background hover:text-foreground"
+                className="rounded border border-border min-h-7 px-1.5 hover:bg-background hover:text-foreground"
               >
                 {t("copilot.focusRetry", { defaultValue: "重试" })}
               </button>
@@ -517,7 +517,7 @@ export function ChatPage({ send, onToggleNav }: Props) {
               next.delete("board");
               setSearchParams(next, { replace: true });
             }}
-            className="ml-auto rounded px-2 py-0.5 hover:bg-background hover:text-foreground"
+            className="ml-auto rounded min-h-7 px-2 hover:bg-background hover:text-foreground"
           >
             {t("copilot.clearContext", { defaultValue: "清除" })}
           </button>
@@ -555,7 +555,7 @@ export function ChatPage({ send, onToggleNav }: Props) {
               url.searchParams.delete("ctx");
               window.history.replaceState({}, "", url.toString());
             }}
-            className="ml-auto rounded px-2 py-0.5 hover:bg-background hover:text-foreground"
+            className="ml-auto rounded min-h-7 px-2 hover:bg-background hover:text-foreground"
           >
             {t("chat.trialClearContext", { defaultValue: "清除" })}
           </button>
@@ -657,7 +657,7 @@ export function ChatPage({ send, onToggleNav }: Props) {
                 type="button"
                 data-testid="chat-preset-link-retry"
                 onClick={() => setFocusAttempt((n) => n + 1)}
-                className="rounded border border-border px-1.5 py-0.5 hover:bg-background hover:text-foreground"
+                className="rounded border border-border min-h-7 px-1.5 hover:bg-background hover:text-foreground"
               >
                 {t("chat.presetLink.retry")}
               </button>
@@ -718,7 +718,7 @@ export function ChatPage({ send, onToggleNav }: Props) {
                   type="button"
                   data-testid="copilot-focus-retry"
                   onClick={() => setFocusAttempt((n) => n + 1)}
-                  className="rounded border border-border px-1.5 py-0.5 hover:bg-background hover:text-foreground"
+                  className="rounded border border-border min-h-7 px-1.5 hover:bg-background hover:text-foreground"
                 >
                   {t("copilot.focusRetry", { defaultValue: "重试" })}
                 </button>
@@ -745,7 +745,7 @@ export function ChatPage({ send, onToggleNav }: Props) {
                 url.searchParams.delete("board");
                 window.history.replaceState({}, "", url.toString());
               }}
-              className="ml-auto rounded px-2 py-0.5 hover:bg-background hover:text-foreground"
+              className="ml-auto rounded min-h-7 px-2 hover:bg-background hover:text-foreground"
             >
               {t("copilot.clearContext", { defaultValue: "清除" })}
             </button>

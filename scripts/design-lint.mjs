@@ -215,7 +215,19 @@ const isLiteralArbColor = (m) => {
  * Scan one file's source text. Returns { rule: count }. Pure: usable from
  * tests without touching disk.
  */
-export function scanText(text) {
+/** Blank out JS comments (not strings — see shortcut note in scanText). */
+function stripComments(src) {
+  return src
+    .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " "))
+    .replace(/(^|[^:\\])\/\/[^\n]*/g, (m, lead) => lead + " ".repeat(m.length - lead.length));
+}
+
+export function scanText(rawText) {
+  // A `<button>` written in a COMMENT is documentation, not a control; it used
+  // to open an interactive frame that leaked onto every later sibling.
+  // shortcut: JS string literals holding JSX-looking text still leak a frame,
+  // rare enough to leave (upgrade: a real JSX parser).
+  const text = stripComments(rawText);
   const counts = {};
   const bump = (rule, n) => {
     if (n) counts[rule] = (counts[rule] || 0) + n;
@@ -228,7 +240,9 @@ export function scanText(text) {
   let stripped = text;
   for (const m of arb) stripped = stripped.replace(m, "·");
 
-  if (!HEX_ALLOW.test(text)) {
+  // The allow marker lives IN a comment — judge it on the raw source, not the
+  // comment-stripped text.
+  if (!HEX_ALLOW.test(rawText)) {
     bump("hex-color", (stripped.match(/#[0-9a-fA-F]{3,8}\b/g) || []).length);
   }
   bump("raw-rgba", (stripped.match(/\brgba?\(/g) || []).length);

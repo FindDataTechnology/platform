@@ -8,9 +8,6 @@
   "web/src/pages/BoardsPage.tsx": {
     "tiny-control": 1
   },
-  "web/src/pages/ChatPage.tsx": {
-    "tiny-control": 4
-  },
   "web/src/pages/CustomPresetsPage.tsx": {
     "tiny-control": 3
   },
@@ -33,7 +30,7 @@
     "tiny-control": 1
   },
   "web/src/pages/TasksPage.tsx": {
-    "tiny-control": 5
+    "tiny-control": 2
   },
   "web/src/pages/TeamDirectoryPage.tsx": {
     "tiny-control": 1
@@ -65,7 +62,7 @@
     "tiny-control": 1
   },
   "web/src/components/bots/BotPlatformIcons.tsx": {
-    "hex-color": 23
+    "hex-color": 21
   },
   "web/src/components/chat-kit/AssistantTurn.tsx": {
     "tiny-control": 3
@@ -95,7 +92,6 @@
     "tiny-control": 1
   },
   "web/src/components/domain/DomainSolutionView.tsx": {
-    "named-color": 4,
     "side-tab-border": 1
   },
   "web/src/components/extensions/ExternalSourceTab.tsx": {
