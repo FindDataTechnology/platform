@@ -101,9 +101,13 @@ export class FlotillaAcpxAdapter {
   #log;
   #permission;
   #env;
-  #sessions = new Map(); // our sessionId → { runtimeSessionId, recordId, acpSessionId, profile, cwd }
+  #journal;
+  #store;
+  #key;
+  #journalInstance = null;
+  #sessions = new Map(); // our sessionId → { runtimeSessionId }; durable fields live in the journal
 
-  constructor({ runtime, manifest, log = console, permission = null, env = process.env } = {}) {
+  constructor({ runtime, manifest, log = console, permission = null, env = process.env, journal = null, store = null, key = null } = {}) {
     if (!runtime) throw new Error("FlotillaAcpxAdapter needs a runtime (openAcpxRuntime() in production, a fake in tests)");
     for (const method of FLOTILLA_RUNTIME_METHODS) {
       if (typeof runtime[method] !== "function") {
@@ -115,6 +119,25 @@ export class FlotillaAcpxAdapter {
     this.#log = log;
     this.#permission = permission ?? permissionPolicyFromEnv(env);
     this.#env = env ?? process.env;
+    this.#journal = journal;
+    this.#store = store;
+    this.#key = key;
+  }
+
+  /**
+   * Persistence is injected (never opened here: adapter.mjs must stay importable
+   * by the contract executor with no better-sqlite3). `store` + `key` are the
+   * convenience spelling — the journal is built lazily from the same factory
+   * acp.js uses, so there is still exactly one persistence implementation.
+   */
+  async #durableJournal() {
+    if (this.#journal) return this.#journal;
+    if (!this.#store || !this.#key) return null;
+    if (!this.#journalInstance) {
+      const { createSessionJournal } = await import("./index.mjs");
+      this.#journalInstance = createSessionJournal({ store: this.#store, key: this.#key, log: this.#log });
+    }
+    return this.#journalInstance;
   }
 
   get runtime() {
@@ -177,19 +200,48 @@ export class FlotillaAcpxAdapter {
       policyFile: this.#permission.policyFile,
     });
     if (!started?.sessionId) throw new Error(`acpx did not return a sessionId for profile '${profile.name}'`);
-    const rec = this.#track(started.sessionId, {
-      runtimeSessionId: started.sessionId,
+    this.#track(started.sessionId, { runtimeSessionId: started.sessionId });
+    const journal = await this.#durableJournal();
+    if (journal && started.acpSessionId) {
+      const written = await journal.write(started.sessionId, {
+        acpSessionId: started.acpSessionId,
+        recordId: started.recordId ?? null,
+        profile: profile.name,
+        cwd: spec.cwd ?? null,
+        model: spec.model ?? null,
+      });
+      if (!written?.ok) this.#log.warn?.(`[flotilla] session journal write refused (${written?.code ?? "unknown"}) for ${started.sessionId}`);
+    }
+    return {
+      sessionId: started.sessionId,
       recordId: started.recordId ?? null,
       acpSessionId: started.acpSessionId ?? null,
       profile: profile.name,
-      cwd: spec.cwd ?? null,
-    });
-    return {
-      sessionId: started.sessionId,
-      recordId: rec.recordId,
-      acpSessionId: rec.acpSessionId,
-      profile: profile.name,
       permission: { approveAll: this.#permission.approveAll, policyFile: this.#permission.policyFile },
+    };
+  }
+
+  /**
+   * Read a session back through the journal. A new adapter instance with the same
+   * injected journal (i.e. a restarted process) sees the acpSessionId the first
+   * instance wrote; the in-memory map only adds the runtime-local id.
+   */
+  async getSession(sessionId) {
+    const journal = await this.#durableJournal();
+    const saved = journal ? await journal.read(sessionId) : null;
+    const runtimeSessionId = this.#sessions.get(sessionId)?.runtimeSessionId ?? null;
+    if (!saved && !runtimeSessionId) return null;
+    const record = saved?.record ?? null;
+    return {
+      sessionId,
+      runtimeSessionId,
+      recordId: record?.acpxRecordId ?? null,
+      acpSessionId: saved?.acpSessionId ?? null,
+      profile: record?.agentProfile ?? null,
+      cwd: record?.cwd ?? null,
+      leaseVersion: record?.leaseVersion ?? 0,
+      status: record?.status ?? null,
+      eventLogPointer: saved?.eventLogPointer ?? null,
     };
   }
 
@@ -240,7 +292,8 @@ export class FlotillaAcpxAdapter {
    *   • resume round-trip failed → SessionResumeRequiredError (cause attached)
    */
   async resume(sessionId, { acpSessionId = null, preferences = {}, cwd = null } = {}) {
-    const saved = acpSessionId ?? this.#sessions.get(sessionId)?.acpSessionId ?? null;
+    const previous = await this.getSession(sessionId);
+    const saved = acpSessionId ?? previous?.acpSessionId ?? null;
     if (!saved) {
       throw new SessionResumeRequiredError(`session ${sessionId} has no saved ACP session id to resume`, {
         sessionId,
@@ -264,7 +317,10 @@ export class FlotillaAcpxAdapter {
         detail: { acpSessionId: saved },
       });
     }
-    this.#track(sessionId, { acpSessionId: saved, cwd: cwd ?? this.#sessions.get(sessionId)?.cwd ?? null });
+    const journal = await this.#durableJournal();
+    if (journal && saved) {
+      await journal.write(sessionId, { acpSessionId: saved, cwd: cwd ?? previous?.cwd ?? null });
+    }
     // Replay the saved preference set (mode/model/config) — a resumed session
     // with the previous host's mode would be a different agent, same transcript.
     const replayed = [];

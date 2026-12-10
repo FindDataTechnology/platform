@@ -564,7 +564,7 @@ export function createSessionJournal({ store, key, now = () => Date.now(), log =
       return { acpSessionId, record, eventLogPointer: record.eventLogPointer ?? null };
     },
     /** Record the agent-issued uuid for one context (bookkeeping, not a lease write). */
-    async write(sessionId, { acpSessionId, cwd = null, model = null } = {}) {
+    async write(sessionId, { acpSessionId, cwd = null, model = null, recordId = null, profile = null } = {}) {
       if (!acpSessionId) return { ok: false, code: "no_acp_session_id" };
       const record = await load();
       if (!record) {
@@ -573,6 +573,8 @@ export function createSessionJournal({ store, key, now = () => Date.now(), log =
         const seeded = normalizeSessionRecord(k, {
           flotillaSessionId: id,
           acpSessionId,
+          acpxRecordId: recordId,
+          agentProfile: profile,
           cwd,
           preferences: { acpSessions: { [sessionId]: acpSessionId }, ...(model ? { model } : {}) },
           heartbeatTs: now(),
@@ -584,6 +586,8 @@ export function createSessionJournal({ store, key, now = () => Date.now(), log =
       const next = {
         ...record,
         acpSessionId,
+        acpxRecordId: recordId ?? record.acpxRecordId ?? null,
+        agentProfile: profile ?? record.agentProfile ?? null,
         cwd: cwd ?? record.cwd,
         preferences: { ...(record.preferences ?? {}), acpSessions: map, ...(model ? { model } : {}) },
         heartbeatTs: now(),

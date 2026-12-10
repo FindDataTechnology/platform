@@ -14,6 +14,7 @@ import {
   usageFromPromptResponse,
 } from "../flotilla/adapter.mjs";
 import { credentialEnvFor, loadFlotillaManifest } from "../flotilla/manifest.mjs";
+import { createMemoryStore, createSessionJournal, sessionKey } from "../flotilla/index.mjs";
 
 const manifest = loadFlotillaManifest();
 const quiet = { log() {}, warn() {}, error() {} };
@@ -201,6 +202,36 @@ test("subscribeEvents always hands back a callable unsubscribe", () => {
   const safe = new FlotillaAcpxAdapter({ runtime: bare, manifest, log: quiet, env: {} }).subscribeEvents("s", () => {});
   assert.equal(typeof safe, "function");
   assert.doesNotThrow(() => safe());
+});
+
+test("an injected journal survives a restart: a fresh adapter reads back both sessions' acp ids", async () => {
+  const store = createMemoryStore();
+  const key = sessionKey({ tenantId: "t", cellId: "c", taskAddress: "d|s|run-14|turn-1" });
+  const journal = createSessionJournal({ store, key });
+  const first = new FlotillaAcpxAdapter({ runtime: fakeRuntime(), manifest, log: quiet, env: {}, journal });
+  const a = await first.createSession({ profile: "claude-code", cwd: "/work/a" });
+  const b = await first.createSession({ profile: "doubao", cwd: "/work/b" });
+
+  // Simulate a process restart: new adapter (empty #sessions), same journal/store.
+  const restarted = new FlotillaAcpxAdapter({ runtime: fakeRuntime(), manifest, log: quiet, env: {}, journal });
+  const readA = await restarted.getSession(a.sessionId);
+  const readB = await restarted.getSession(b.sessionId);
+  // acp ids are per-context; the task-level metadata is one record (last write wins).
+  assert.equal(readA.acpSessionId, "acp-1");
+  assert.equal(readB.acpSessionId, "acp-2");
+  assert.equal(readB.recordId, "rec-2");
+  assert.equal(readB.profile, "doubao");
+  assert.equal(readB.cwd, "/work/b");
+  const stored = await store.getSession(key);
+  assert.deepEqual(stored.preferences.acpSessions, { [a.sessionId]: "acp-1", [b.sessionId]: "acp-2" });
+
+  // A restart also resumes from the journal without an explicit acpSessionId.
+  const resumed = await restarted.resume(b.sessionId, { preferences: {} });
+  assert.equal(resumed.acpSessionId, "acp-2");
+
+  // The store + key spelling builds the same journal lazily (no better-sqlite3 here).
+  const viaStore = new FlotillaAcpxAdapter({ runtime: fakeRuntime(), manifest, log: quiet, env: {}, store, key });
+  assert.equal((await viaStore.getSession(b.sessionId))?.acpSessionId, "acp-2");
 });
 
 test("the BYOK channel really reaches a CHILD process, and nothing else does", () => {
