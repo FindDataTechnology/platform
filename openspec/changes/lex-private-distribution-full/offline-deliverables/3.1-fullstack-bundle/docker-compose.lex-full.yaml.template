@@ -1,0 +1,374 @@
+# lex-private-distribution full stack bundle — 单机拓扑渲染源（task 3.1）
+#
+# 版本: {{BUNDLE_VERSION}}（构建期由 fd-lex-bundle-builder 注入）
+#
+# 本文件是「渲染源」不是可直接 up 的 compose：所有双花括号占位由
+# offline-deliverables/3.1-fullstack-bundle/scripts/render-compose.py 按构建环境注入，
+# 任一占位缺失/为空即 fail-closed（exit 2），不会产出半成品 compose。
+# 挂载路径（./prometheus.yml、./secrets/*.txt）相对 bundle 产物目录，不是本仓根目录。
+#
+# 副本纪律：本文件与
+# openspec/changes/lex-private-distribution-full/offline-deliverables/3.1-fullstack-bundle/
+# docker-compose.lex-full.yaml.template 必须逐字节一致（tests/test_compose_topology.py 强制）。
+version: "3.9"
+
+services:
+  # ========== 基础设施 ==========
+  postgres:
+    image: "{{POSTGRES_IMAGE}}@{{POSTGRES_DIGEST}}"
+    container_name: lex-postgres
+    environment:
+      POSTGRES_DB: fd_open_data
+      POSTGRES_USER: fd
+      POSTGRES_PASSWORD_FILE: /run/secrets/pg_password
+    secrets:
+      - pg_password
+    volumes:
+      - lex-pg-data:/var/lib/postgresql/data
+      - ./init-sql:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fd -d fd_open_data"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - lex-internal
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+        reservations:
+          memory: 1G
+
+  qdrant:
+    image: "{{QDRANT_IMAGE}}@{{QDRANT_DIGEST}}"
+    container_name: lex-qdrant
+    volumes:
+      - lex-qdrant-data:/qdrant/storage
+    ports:
+      - "6333:6333"
+      - "6334:6334"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:6333/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - lex-internal
+    deploy:
+      resources:
+        limits:
+          memory: 4G
+        reservations:
+          memory: 2G
+
+  minio:
+    image: "{{MINIO_IMAGE}}@{{MINIO_DIGEST}}"
+    container_name: lex-minio
+    environment:
+      MINIO_ROOT_USER_FILE: /run/secrets/minio_user
+      MINIO_ROOT_PASSWORD_FILE: /run/secrets/minio_password
+    secrets:
+      - minio_user
+      - minio_password
+    volumes:
+      - lex-minio-data:/data
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - lex-internal
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+        reservations:
+          memory: 512M
+
+  # ========== 法律检索 MCP（核心）==========
+  fd-legal-search-mcp:
+    image: "{{FD_LEGAL_SEARCH_MCP_IMAGE}}@{{FD_LEGAL_SEARCH_MCP_DIGEST}}"
+    container_name: lex-legal-search-mcp
+    environment:
+      FD_OPEN_DATA_MCP_DATABASE_URL: "postgresql://fd:{{PG_PASSWORD}}@postgres:5432/fd_open_data"
+      QDRANT_URL: http://qdrant:6333
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ACCESS_KEY_FILE: /run/secrets/minio_user
+      MINIO_SECRET_KEY_FILE: /run/secrets/minio_password
+      FD_EMBEDDING_MODE: local
+      FD_EMBEDDING_LOCAL_DIR: /models/qwen3-embedding-0.6b
+      VLLM_MODEL_PATH: /models/lex-drafter-a-adapter
+      VLLM_TENSOR_PARALLEL_SIZE: 1
+      VLLM_GPU_MEMORY_UTILIZATION: 0.85
+    secrets:
+      - pg_password
+      - minio_user
+      - minio_password
+    volumes:
+      - lex-model-weights:/models:ro
+      - lex-data-packages:/data:ro
+    ports:
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 15s
+      timeout: 10s
+      retries: 3
+    networks:
+      - lex-internal
+    deploy:
+      resources:
+        limits:
+          memory: 16G
+        reservations:
+          memory: 8G
+    depends_on:
+      postgres:
+        condition: service_healthy
+      qdrant:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+
+  # ========== LawBench 应用栈 ==========
+  lawbench-api:
+    image: "{{LAWBENCH_API_IMAGE}}@{{LAWBENCH_API_DIGEST}}"
+    container_name: lex-lawbench-api
+    environment:
+      DATABASE_URL: "postgresql://fd:{{PG_PASSWORD}}@postgres:5432/lawbench"
+      FD_LEGAL_SEARCH_MCP_URL: http://fd-legal-search-mcp:8080
+      # 离线单租户默认留空=关闭 Logto；需要接入时由构建方注入本地实例地址（不得指向云端）
+      LOGTO_ENDPOINT: "{{LOGTO_ENDPOINT}}"
+      LOGTO_APP_ID: "{{LOGTO_APP_ID}}"
+      LOGTO_APP_SECRET_FILE: /run/secrets/logto_secret
+    secrets:
+      - pg_password
+      - logto_secret
+    ports:
+      - "8081:8081"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8081/health"]
+      interval: 15s
+      timeout: 10s
+      retries: 3
+    networks:
+      - lex-internal
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+        reservations:
+          memory: 1G
+    depends_on:
+      postgres:
+        condition: service_healthy
+      fd-legal-search-mcp:
+        condition: service_healthy
+
+  lawbench-worker:
+    image: "{{LAWBENCH_WORKER_IMAGE}}@{{LAWBENCH_WORKER_DIGEST}}"
+    container_name: lex-lawbench-worker
+    environment:
+      DATABASE_URL: "postgresql://fd:{{PG_PASSWORD}}@postgres:5432/lawbench"
+      FD_LEGAL_SEARCH_MCP_URL: http://fd-legal-search-mcp:8080
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/1
+    secrets:
+      - pg_password
+    networks:
+      - lex-internal
+    deploy:
+      resources:
+        limits:
+          memory: 4G
+        reservations:
+          memory: 2G
+    depends_on:
+      - redis
+      - fd-legal-search-mcp
+
+  redis:
+    image: "{{REDIS_IMAGE}}@{{REDIS_DIGEST}}"
+    container_name: lex-redis
+    volumes:
+      - lex-redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - lex-internal
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+        reservations:
+          memory: 256M
+
+  # ========== 壹座本地拓扑（Agent Fleet）==========
+  fd-lex-fleet-supervisor:
+    image: "{{FD_LEX_FLEET_SUPERVISOR_IMAGE}}@{{FD_LEX_FLEET_SUPERVISOR_DIGEST}}"
+    container_name: lex-fleet-supervisor
+    environment:
+      FLEET_DB_URL: "postgresql://fd:{{PG_PASSWORD}}@postgres:5432/fleet"
+      LAWBENCH_API_URL: http://lawbench-api:8081
+      FD_LEGAL_SEARCH_MCP_URL: http://fd-legal-search-mcp:8080
+      MCP_GATEWAY_URL: http://mcp-gateway:8082
+    secrets:
+      - pg_password
+    ports:
+      - "8083:8083"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8083/health"]
+      interval: 15s
+      timeout: 10s
+      retries: 3
+    networks:
+      - lex-internal
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+        reservations:
+          memory: 1G
+    depends_on:
+      postgres:
+        condition: service_healthy
+      lawbench-api:
+        condition: service_healthy
+      fd-legal-search-mcp:
+        condition: service_healthy
+
+  mcp-gateway:
+    image: "{{MCP_GATEWAY_IMAGE}}@{{MCP_GATEWAY_DIGEST}}"
+    container_name: lex-mcp-gateway
+    environment:
+      REGISTRY_URL: http://registry:8084
+      LOGTO_ENDPOINT: "{{LOGTO_ENDPOINT}}"
+    ports:
+      - "8082:8082"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8082/health"]
+      interval: 15s
+      timeout: 10s
+      retries: 3
+    networks:
+      - lex-internal
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+        reservations:
+          memory: 256M
+
+  registry:
+    image: "{{REGISTRY_IMAGE}}@{{REGISTRY_DIGEST}}"
+    container_name: lex-registry
+    environment:
+      DATABASE_URL: "postgresql://fd:{{PG_PASSWORD}}@postgres:5432/registry"
+    secrets:
+      - pg_password
+    volumes:
+      - lex-registry-data:/data
+    ports:
+      - "8084:8084"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8084/health"]
+      interval: 15s
+      timeout: 10s
+      retries: 3
+    networks:
+      - lex-internal
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+        reservations:
+          memory: 256M
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # ========== 监控与运维（可选组件，不承载业务链路）==========
+  prometheus:
+    image: "{{PROMETHEUS_IMAGE}}@{{PROMETHEUS_DIGEST}}"
+    container_name: lex-prometheus
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - lex-prometheus-data:/prometheus
+    ports:
+      - "9090:9090"
+    networks:
+      - lex-internal
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+        reservations:
+          memory: 512M
+
+  grafana:
+    image: "{{GRAFANA_IMAGE}}@{{GRAFANA_DIGEST}}"
+    container_name: lex-grafana
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_password
+    secrets:
+      - grafana_password
+    volumes:
+      - lex-grafana-data:/var/lib/grafana
+    ports:
+      - "3000:3000"
+    networks:
+      - lex-internal
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+        reservations:
+          memory: 256M
+
+networks:
+  lex-internal:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: "{{LEX_SUBNET}}"
+
+volumes:
+  lex-pg-data:
+  lex-qdrant-data:
+  lex-minio-data:
+  lex-redis-data:
+  lex-registry-data:
+  lex-prometheus-data:
+  lex-grafana-data:
+  lex-model-weights:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: "{{MODEL_WEIGHTS_HOST_PATH}}"
+  lex-data-packages:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: "{{DATA_PACKAGES_HOST_PATH}}"
+
+secrets:
+  pg_password:
+    file: ./secrets/pg_password.txt
+  minio_user:
+    file: ./secrets/minio_user.txt
+  minio_password:
+    file: ./secrets/minio_password.txt
+  logto_secret:
+    file: ./secrets/logto_secret.txt
+  grafana_password:
+    file: ./secrets/grafana_password.txt

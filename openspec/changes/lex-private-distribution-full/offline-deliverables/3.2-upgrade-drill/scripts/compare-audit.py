@@ -1,0 +1,194 @@
+#!/usr/bin/env python3
+"""
+对比两次升级演练审计结果，输出差异 JSON（task 3.2 三类客户数据对账）。
+
+用法:
+    compare-audit.py <type> <baseline.json> <current.json> [--key table_name] [--ignore FIELD]...
+退出码:
+    0 = PASS（无新增 / 删除 / 变更）
+    1 = FAIL（存在差异，逐项列出 key + 字段 + 前后值）
+    2 = 输入错误（文件坏 / 缺 key 字段 / 重复 key）——不冒充「对账通过」也不冒充「有差异」
+
+审计 JSON 结构: [{"table_name": "...", "row_count": N, "content_checksum": "..."}, ...]
+
+2026-12-10 修正（原实现的三个真缺陷）:
+
+1. **比对字段是写死的闭集**（`row_count/content_checksum/config_hash/...`）。审计脚本
+   换一版多输出一个 `schema_fingerprint`，差异就静默消失、对账假绿。现在默认比对
+   记录的**全部字段**（差值即差异），只跳过显式声明的时间戳噪声字段。
+2. **缺 key 字段直接 KeyError 崩栈**。现在按输入错误退出 2，指名第几条缺什么。
+3. **重复 key 被 dict 覆盖**，静默丢行。现在检测重复并报错——重复本身就是审计数据的问题。
+"""
+from __future__ import annotations
+
+import json
+import sys
+from typing import Any, Dict, Iterable, List, Set
+
+# 审计运行时刻类字段：同一份数据两次审计必然不同，不参与内容对账。
+VOLATILE_FIELDS: Set[str] = {"audited_at", "generated_at", "captured_at", "audit_run_id"}
+
+
+class AuditInputError(ValueError):
+    """审计输入不合法（不是「有差异」，是「数据不能用」）。"""
+
+
+def _index(
+    records: Iterable[Dict[str, Any]], key_field: str, side: str
+) -> Dict[str, Dict[str, Any]]:
+    if not isinstance(records, list):
+        raise AuditInputError(f"{side} 顶层必须是 array")
+    indexed: Dict[str, Dict[str, Any]] = {}
+    for position, record in enumerate(records):
+        if not isinstance(record, dict):
+            raise AuditInputError(f"{side}[{position}] 不是 object: {type(record).__name__}")
+        if key_field not in record:
+            raise AuditInputError(f"{side}[{position}] 缺 key 字段 '{key_field}'")
+        key = str(record[key_field])
+        if key in indexed:
+            raise AuditInputError(f"{side} 出现重复 {key_field}={key!r}（会静默丢行，拒绝对账）")
+        indexed[key] = record
+    return indexed
+
+
+def compare_lists(
+    baseline: List[Dict[str, Any]],
+    current: List[Dict[str, Any]],
+    key_field: str = "table_name",
+    ignore_fields: Iterable[str] = (),
+) -> Dict[str, Any]:
+    """按 key 对账。返回 {summary, added, removed, changed}，changed 逐字段给前后值。"""
+    base_map = _index(baseline, key_field, "baseline")
+    curr_map = _index(current, key_field, "current")
+    ignored = (set(VOLATILE_FIELDS) | set(ignore_fields) | {key_field})
+
+    all_keys = set(base_map) | set(curr_map)
+    added = sorted(k for k in all_keys if k in curr_map and k not in base_map)
+    removed = sorted(k for k in all_keys if k in base_map and k not in curr_map)
+    changed: List[Dict[str, Any]] = []
+    unchanged: List[str] = []
+    compared_fields: Set[str] = set()
+
+    for key in sorted(all_keys):
+        if key not in base_map or key not in curr_map:
+            continue
+        left, right = base_map[key], curr_map[key]
+        fields = (set(left) | set(right)) - ignored
+        compared_fields |= fields
+        diff = {
+            field: (left.get(field), right.get(field))
+            for field in sorted(fields)
+            if left.get(field) != right.get(field)
+        }
+        if diff:
+            changed.append({"key": key, "diff": diff, "baseline": left, "current": right})
+        else:
+            unchanged.append(key)
+
+    return {
+        "summary": {
+            "baseline_count": len(base_map),
+            "current_count": len(curr_map),
+            "added": len(added),
+            "removed": len(removed),
+            "changed": len(changed),
+            "unchanged": len(unchanged),
+            "compared_fields": sorted(compared_fields),
+            "ignored_fields": sorted(ignored),
+        },
+        "added": added,
+        "removed": removed,
+        "changed": changed,
+    }
+
+
+def verdict_of(result: Dict[str, Any]) -> str:
+    summary = result["summary"]
+    return (
+        "PASS"
+        if summary["added"] == 0 and summary["removed"] == 0 and summary["changed"] == 0
+        else "FAIL"
+    )
+
+
+def _load(path: str) -> List[Dict[str, Any]]:
+    try:
+        with open(path, encoding="utf-8") as handle:
+            payload = json.load(handle)
+    except FileNotFoundError as exc:
+        raise AuditInputError(f"文件不存在: {path}") from exc
+    except json.JSONDecodeError as exc:
+        raise AuditInputError(f"JSON 解析失败 {path}: {exc}") from exc
+    if not isinstance(payload, list):
+        raise AuditInputError(f"{path} 顶层必须是 array（审计脚本输出 json_agg 数组）")
+    return payload
+
+
+def main(argv: List[str] | None = None) -> int:
+    args = list(sys.argv[1:] if argv is None else argv)
+    if len(args) < 3:
+        print(
+            "Usage: compare-audit.py <type> <baseline.json> <current.json> "
+            "[--key table_name] [--ignore FIELD]",
+            file=sys.stderr,
+        )
+        return 2
+
+    audit_type, baseline_file, current_file = args[0], args[1], args[2]
+    key_field = "table_name"
+    ignore_fields: List[str] = []
+    rest = args[3:]
+    position = 0
+    while position < len(rest):
+        flag = rest[position]
+        if flag in ("--key", "--ignore") and position + 1 < len(rest):
+            if flag == "--key":
+                key_field = rest[position + 1]
+            else:
+                ignore_fields.append(rest[position + 1])
+            position += 2
+        else:
+            print(f"[audit][FAIL] 未知参数: {flag}", file=sys.stderr)
+            return 2
+
+    try:
+        result = compare_lists(
+            _load(baseline_file), _load(current_file), key_field, ignore_fields
+        )
+    except AuditInputError as exc:
+        print(f"[audit][FAIL] 输入无效: {exc}", file=sys.stderr)
+        return 2
+
+    verdict = verdict_of(result)
+    print(
+        json.dumps(
+            {
+                "audit_type": audit_type,
+                "verdict": verdict,
+                "summary": result["summary"],
+                "details": {
+                    "added": result["added"],
+                    "removed": result["removed"],
+                    "changed": result["changed"],
+                },
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+    )
+    if verdict != "PASS":
+        for entry in result["changed"]:
+            for field, (before, after) in entry["diff"].items():
+                print(
+                    f"[audit][FAIL] {entry['key']}.{field}: {before!r} -> {after!r}",
+                    file=sys.stderr,
+                )
+        for key in result["added"]:
+            print(f"[audit][FAIL] 新增 {key}", file=sys.stderr)
+        for key in result["removed"]:
+            print(f"[audit][FAIL] 缺失 {key}", file=sys.stderr)
+    return 0 if verdict == "PASS" else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

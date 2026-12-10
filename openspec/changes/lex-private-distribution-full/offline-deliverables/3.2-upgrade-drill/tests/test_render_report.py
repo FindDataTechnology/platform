@@ -1,0 +1,129 @@
+#!/usr/bin/env python3
+"""3.2 报告渲染器单测：回退必须被渲染，缺失不得填 0，非 PASS/FAIL 不得冒充判定。
+
+跑法：
+    python3 offline-deliverables/3.2-upgrade-drill/tests/test_render_report.py -v
+"""
+from __future__ import annotations
+
+import importlib.util
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+TESTS_DIR = Path(__file__).resolve().parent
+DELIVERABLE_DIR = TESTS_DIR.parent
+SCRIPT = DELIVERABLE_DIR / "scripts" / "render-report.py"
+
+_spec = importlib.util.spec_from_file_location("render_report", SCRIPT)
+rr = importlib.util.module_from_spec(_spec)
+assert _spec and _spec.loader
+_spec.loader.exec_module(rr)  # 文件名带连字符
+
+KINDS = ("corpus", "generated", "config")
+
+
+def audit(rows: dict[str, int]) -> list[dict]:
+    return [{"table_name": name, "row_count": count, "content_checksum": f"md5:{name}"} for name, count in rows.items()]
+
+
+def diff(verdict: str) -> dict:
+    return {"verdict": verdict, "summary": {"added": 0, "removed": 0, "changed": 0}}
+
+
+def write_full_set(root: Path, upgrade_verdict: str = "PASS", rollback_verdict: str = "PASS") -> None:
+    for kind in KINDS:
+        payload = audit({"contracts": 47} if kind == "generated" else {f"{kind}_table": 10})
+        (root / f"{kind}_N_baseline.json").write_text(json.dumps(payload))
+        (root / f"{kind}_N1_post.json").write_text(json.dumps(payload))
+        (root / f"{kind}_rollback.json").write_text(json.dumps(payload))
+        (root / f"{kind}_diff.json").write_text(json.dumps(diff(upgrade_verdict)))
+        (root / f"{kind}_rollback_diff.json").write_text(json.dumps(diff(rollback_verdict)))
+
+
+class RenderTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def run_render(self) -> tuple[int, str, dict]:
+        out = self.root / "report.md"
+        code = rr.main([str(self.root), str(out)])
+        markdown = out.read_text()
+        block = None
+        for line in markdown.splitlines():
+            if line.startswith("<!-- gate-verdict: "):
+                block = json.loads(line[len("<!-- gate-verdict: "):-len(" -->")])
+        self.assertIsNotNone(block, "gate-verdict 块缺失")
+        return code, markdown, block
+
+    def test_full_pass_renders_both_sections(self) -> None:
+        write_full_set(self.root)
+        code, markdown, block = self.run_render()
+        self.assertEqual(code, 0)
+        self.assertIn("## 2. 回退验证（N+1 → N）", markdown)
+        self.assertIn("- 升级数据完整性: PASS", markdown)
+        self.assertIn("- 回退可用性: PASS", markdown)
+        self.assertEqual(block["upgrade_integrity"], "pass")
+        self.assertEqual(block["rollback_viability"], "pass")
+        self.assertEqual(block["missing"], [])
+
+    def test_upgrade_fail_exits_1_and_names_fail(self) -> None:
+        write_full_set(self.root, upgrade_verdict="FAIL")
+        code, markdown, block = self.run_render()
+        self.assertEqual(code, 1)
+        self.assertIn("- 升级数据完整性: FAIL", markdown)
+        self.assertEqual(block["upgrade_integrity"], "fail")
+
+    def test_missing_baseline_is_blocked_not_zero(self) -> None:
+        write_full_set(self.root)
+        (self.root / "corpus_N_baseline.json").unlink()
+        code, markdown, block = self.run_render()
+        self.assertEqual(code, 2)
+        self.assertIn("| 语料 | BLOCKED | 10 | BLOCKED |", markdown)
+        self.assertIn("corpus_N_baseline.json", block["missing"])
+        self.assertEqual(block["upgrade_integrity"], "blocked")
+
+    def test_missing_rollback_is_blocked(self) -> None:
+        write_full_set(self.root)
+        for kind in KINDS:
+            (self.root / f"{kind}_rollback.json").unlink()
+            (self.root / f"{kind}_rollback_diff.json").unlink()
+        code, markdown, block = self.run_render()
+        self.assertEqual(code, 2)
+        self.assertIn("- 回退可用性: BLOCKED", markdown)
+        self.assertIn("corpus_rollback.json", block["missing"])
+
+    def test_lowercase_pass_is_invalid_not_pass(self) -> None:
+        write_full_set(self.root)
+        (self.root / "corpus_diff.json").write_text(json.dumps({"verdict": "pass"}))
+        code, _markdown, block = self.run_render()
+        self.assertEqual(code, 3)
+        self.assertEqual(block["upgrade_integrity"], "invalid")
+
+    def test_malformed_json_is_invalid(self) -> None:
+        write_full_set(self.root)
+        (self.root / "config_rollback_diff.json").write_text("{not json")
+        code, _markdown, block = self.run_render()
+        self.assertEqual(code, 3)
+        self.assertEqual(block["rollback_viability"], "invalid")
+
+    def test_zero_rows_is_real_zero(self) -> None:
+        write_full_set(self.root)
+        for name in ("corpus_N_baseline.json", "corpus_N1_post.json", "corpus_rollback.json"):
+            (self.root / name).write_text(json.dumps(audit({"corpus_table": 0})))
+        code, markdown, _block = self.run_render()
+        self.assertEqual(code, 0)
+        self.assertIn("| 语料 | 0 | 0 | PASS |", markdown)
+        self.assertIn("| 语料 | 0 | 0 | PASS |", markdown.split("## 2.")[1])
+
+    def test_usage_error(self) -> None:
+        self.assertEqual(rr.main([]), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
