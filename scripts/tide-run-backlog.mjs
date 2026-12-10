@@ -171,7 +171,7 @@ const wave = createWave({ customId: `backlog-${Date.now()}`, fleetId: arg("fleet
 // The prompt a worker gets for one change: enough to read the spec and do the
 // work, with the standing discipline (no build, CI is the judge, own files only)
 // stated once, here, so every backlog task carries it identically.
-function promptFor(change, openspecRoot, { envGated = [], note = null } = {}) {
+function promptFor(change, openspecRoot, { envGated = [], note = null, subagents = "prefer" } = {}) {
   const lines = [
     `Implement OpenSpec change \`${change}\` in this working tree.`,
     `Read ${openspecRoot}/changes/${change}/{proposal,design,tasks,specs} first.`,
@@ -183,11 +183,15 @@ function promptFor(change, openspecRoot, { envGated = [], note = null } = {}) {
     `- Write only files the change names; extract pure logic into testable fns with node --test.`,
     `- Tick the change's tasks.md checkboxes you actually finish.`,
     `- When done, report the files you changed and the test output.`,
-    `- PARALLELISE: if this change has independent files/modules/tests, use
-       sub-agents (Task tool) to do them CONCURRENTLY in one wave instead of
-       serially — one sub-agent per independent slice, then integrate. Independent
-       work must not be done one file at a time.`,
   ];
+  // Sub-agent preference (user 2026-12-10, config `subagents` in harness.json):
+  // "max" = fan out aggressively even for small independent slices; "prefer"
+  // (default) = use sub-agents for independent work; "off" = do it yourself.
+  if (subagents === "max") {
+    lines.push(`- SUB-AGENTS (max): fan out aggressively — split the change into as many independent slices as possible (files, modules, test groups) and run one sub-agent per slice CONCURRENTLY (Task tool). Only genuinely dependent work is done serially by you.`);
+  } else if (subagents !== "off") {
+    lines.push(`- SUB-AGENTS (prefer): if this change has independent files/modules/tests, use sub-agents (Task tool) to do them CONCURRENTLY in one wave instead of serially — one sub-agent per independent slice, then integrate. Independent work must not be done one file at a time.`);
+  }
   if (envGated.length > 0) {
     lines.push(
       ``,
@@ -280,7 +284,7 @@ for (const change of changeList) {
   const cardFor = (taskId, repoPath, repoBranch, repoBase, extra = {}) => buildTideTaskCard({
     taskId,
     title: change,
-    prompt: promptFor(change, openspecRoot, { envGated: cls.envGated, note: arg("note", null) }),
+    prompt: promptFor(change, openspecRoot, { envGated: cls.envGated, note: arg("note", null), subagents: harnessConfig?.subagents ?? "prefer" }),
     waveId: wave.waveId,
     changeId: change,
     repo: repoPath,

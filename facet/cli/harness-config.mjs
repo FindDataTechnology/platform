@@ -35,9 +35,12 @@ export function loadHarnessConfig() {
       models: doc?.models && typeof doc.models === "object" ? doc.models : {},
       priority: Array.isArray(doc?.priority) ? doc.priority.filter((n) => typeof n === "string") : [],
       limits: doc?.limits && typeof doc.limits === "object" ? doc.limits : {},
+      // Sub-agent preference for dispatched work: "max" | "prefer" | "off".
+      // Absent = "prefer" (the historical prompt guidance).
+      subagents: ["max", "prefer", "off"].includes(doc?.subagents) ? doc.subagents : "prefer",
     };
   } catch {
-    return { default: null, packs: {}, agents: {}, models: {}, priority: [], limits: {} };
+    return { default: null, packs: {}, agents: {}, models: {}, priority: [], limits: {}, subagents: "prefer" };
   }
 }
 
@@ -48,6 +51,7 @@ export function saveHarnessConfig(config) {
   if (config.models && Object.keys(config.models).length) doc.models = config.models;
   if (Array.isArray(config.priority) && config.priority.length) doc.priority = config.priority;
   if (config.limits && Object.keys(config.limits).length) doc.limits = config.limits;
+  if (config.subagents && config.subagents !== "prefer") doc.subagents = config.subagents;
   writeFileSync(file, JSON.stringify(doc, null, 2) + "\n", "utf8");
   chmodSync(file, 0o600);
 }

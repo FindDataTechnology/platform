@@ -6564,6 +6564,7 @@ async function harnessRun(opts) {
     const lim = cfg.limits ?? {};
     if (lim.total != null) console.log(`  limit total   ${lim.total}`);
     for (const [h, n] of Object.entries(lim.perHarness ?? {})) console.log(`  limit ${h}   ${n}`);
+    console.log(`  subagents ${cfg.subagents}`);
     console.log(tmsgT("  生效（无 pack 上下文）  {0}（来源 {1}）", [eff.name, eff.origin]));
     return;
   }
@@ -6610,6 +6611,14 @@ async function harnessRun(opts) {
     cfg.limits = lim;
     saveHarnessConfig(cfg);
     console.log(`limits total=${lim.total ?? "∞"} perHarness=${JSON.stringify(lim.perHarness ?? {})}`);
+    return;
+  }
+  if (sub === "subagents") {
+    const level = String(positional[0] ?? "").trim();
+    if (!["max", "prefer", "off"].includes(level)) throw new Error(tmsg("harness subagents 需要 max | prefer | off"));
+    cfg.subagents = level;
+    saveHarnessConfig(cfg);
+    console.log(`subagents = ${level}`);
     return;
   }
   if (sub === "set-default") {

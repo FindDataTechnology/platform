@@ -50,7 +50,7 @@ test("store round-trips through disk (0600)", () => {
   process.env.FACET_HOME = home;
   delete process.env.FACET_HARNESS_CONFIG;
   try {
-    assert.deepEqual(loadHarnessConfig(), { default: null, packs: {}, agents: {}, models: {}, priority: [], limits: {} }, "missing file = empty config (preference plane defaults empty)");
+    assert.deepEqual(loadHarnessConfig(), { default: null, packs: {}, agents: {}, models: {}, priority: [], limits: {}, subagents: "prefer" }, "missing file = empty config (preference plane defaults empty)");
     saveHarnessConfig({ default: "doubao", packs: { p: "qwen" }, agents: { p: { a: "codex" } } });
     const loaded = loadHarnessConfig();
     assert.equal(loaded.default, "doubao");
@@ -110,6 +110,27 @@ test("config round-trip preserves models/priority/limits; old file without them 
     assert.deepEqual(legacy.limits, {});
   } finally {
     if (prev === undefined) delete process.env.FACET_HARNESS_CONFIG; else process.env.FACET_HARNESS_CONFIG = prev;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("subagents preference: default prefer, max/off round-trip, invalid falls back", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hc-sub-"));
+  const file = path.join(dir, "h.json");
+  process.env.FACET_HARNESS_CONFIG = file;
+  try {
+    assert.equal(loadHarnessConfig().subagents, "prefer", "absent = prefer (historical default)");
+    saveHarnessConfig({ ...loadHarnessConfig(), subagents: "max" });
+    assert.equal(loadHarnessConfig().subagents, "max");
+    saveHarnessConfig({ ...loadHarnessConfig(), subagents: "off" });
+    assert.equal(loadHarnessConfig().subagents, "off");
+    // "prefer" is the default so it does not get written (byte-identical saves)
+    saveHarnessConfig({ ...loadHarnessConfig(), subagents: "prefer" });
+    assert.equal(JSON.parse(fs.readFileSync(file, "utf8")).subagents, undefined);
+    fs.writeFileSync(file, JSON.stringify({ schema: "facet-harness-config/v1", subagents: "bogus" }));
+    assert.equal(loadHarnessConfig().subagents, "prefer", "invalid stored value falls back");
+  } finally {
+    delete process.env.FACET_HARNESS_CONFIG;
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
