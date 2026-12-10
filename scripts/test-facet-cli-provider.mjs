@@ -35,7 +35,9 @@ const FULL_KEY = "dummy-cli-byok-key";
 function sandbox(hits = []) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "facet-provider-"));
   for (const dir of hits) fs.mkdirSync(path.join(home, dir), { recursive: true });
-  const env = { ...process.env, HOME: home, FACET_HOME: home, NO_PROXY: "127.0.0.1,localhost", no_proxy: "127.0.0.1,localhost" };
+  // Pin zh-CN: the CLI is i18n; these assertions quote the zh catalog. An English
+  // dev shell otherwise flips every message and the test reads red for wording.
+  const env = { ...process.env, HOME: home, FACET_HOME: home, FACET_LANG: "zh-CN", LANG: "zh_CN.UTF-8", NO_PROXY: "127.0.0.1,localhost", no_proxy: "127.0.0.1,localhost" };
   // The parent shell may carry provider/platform creds; a sandbox must start bare.
   for (const key of [
     "FACET_PROVIDER_BASE_URL", "FACET_PROVIDER_API_KEY", "FACET_API_KEY", "FACET_PROVIDER_MODEL", "FACET_MODEL",
@@ -177,10 +179,10 @@ test("resolveProvider: explicit > env > provider.json > platform > none", async 
   assert.equal(explicit.baseUrl, "https://flag.example");
 
   // Half a credential is an error, not a fall-through to another account.
-  await assert.rejects(mod.resolveProvider({ flags: { apiKey: "sk-flag" }, env: {}, home }), /只给了一半凭证/);
+  await assert.rejects(mod.resolveProvider({ flags: { apiKey: "sk-flag" }, env: {}, home }), /half the credentials|只给了一半凭证/);
   await assert.rejects(
     mod.resolveProvider({ flags: {}, env: { FACET_PROVIDER_BASE_URL: "https://env.example" }, home }),
-    /只给了一半凭证/,
+    /half the credentials|只给了一半凭证/,
   );
 });
 
