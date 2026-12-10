@@ -61,7 +61,10 @@ let userCookie;
 // between machines and the desktop-only runtime (make-task-flow-board-live).
 const ALL_NAV = [
   "inbox", "chat", "knowledge", "resources", "memory", "agents", "tuning",
-  "fleets", "machines", "flows", "fleet", "tasks", "apps", "channels", "zhiyu",
+  "fleets", "machines", "flows",
+  // board-hardening: /tide (read-only global task view) sits after flows and
+  // before fleet, mirroring RESERVED_SURFACES order.
+  "tide", "fleet", "tasks", "apps", "channels", "zhiyu",
 ];
 const BROWSER_NAV = ALL_NAV.filter((slug) => slug !== "fleet");
 // 12 settings sections; branding/roles/layout are admin-only → filtered for a
