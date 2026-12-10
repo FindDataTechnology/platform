@@ -161,6 +161,10 @@ function promptFor(change, openspecRoot, { envGated = [], note = null } = {}) {
     `- Write only files the change names; extract pure logic into testable fns with node --test.`,
     `- Tick the change's tasks.md checkboxes you actually finish.`,
     `- When done, report the files you changed and the test output.`,
+    `- PARALLELISE: if this change has independent files/modules/tests, use
+       sub-agents (Task tool) to do them CONCURRENTLY in one wave instead of
+       serially — one sub-agent per independent slice, then integrate. Independent
+       work must not be done one file at a time.`,
   ];
   if (envGated.length > 0) {
     lines.push(
