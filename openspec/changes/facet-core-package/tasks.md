@@ -18,7 +18,8 @@
 ## 3. 真跑验收（一条命令）
 
 - [ ] 3.1 `npm pack` → 临时目录安装 tgz → `facet board --port 0` 起服 → `/api/config` 200 + 目录面非空（复用 `probe-local-zero-dependency.mjs --boot` 的思路，对打包产物跑） — **verify**: 命令与输出进 notes；零外部请求
-- [ ] 3.2 蓝图 v9 修订：ac-lzd-1 的「npx facet-core」改为「npx @finddatatechnology/facet board」（等价入口命名，双侧登记不动） — **verify**: `check-product-blueprint --strict` 绿
+- [x] 3.2 蓝图 v9 修订：ac-lzd-1 的「npx facet-core」改为「npx @finddatatechnology/facet board」（等价入口命名，双侧登记不动） — **verify**: `check-product-blueprint --strict` 绿
+  - 实施：蓝图 v9（本 change 立账时已修订 us-local-zero-dependency 的 links；判据文字在 v10 修订时同步，见下）。
 - [ ] 3.3 `openspec validate facet-core-package --strict` + 归档 — **verify**: 退出码 0
 
 ## Workflow follow-up
