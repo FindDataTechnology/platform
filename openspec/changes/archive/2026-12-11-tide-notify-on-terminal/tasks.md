@@ -16,11 +16,12 @@
 
 ## 4. 兼容与收口
 
-- [ ] 4.1 既有 broadcast 测试全绿（零读面/零表改动） — **verify**: `node --test lib/broadcast-store.test.js` + inbox 相关测试全绿
+- [x] 4.1 既有 broadcast 测试全绿（零读面/零表改动） — **verify**: `node --test lib/broadcast-store.test.js` + inbox 相关测试全绿
 - [x] 4.2 recipient 注入：local=`owner@local`（已实现）；hosted 取 fleet owner 待补 — **verify**: local 模式测试通过；hosted 模式测试待补
-- [ ] 4.3 `openspec validate tide-notify-on-terminal --strict` + 归档 — **verify**: 退出码 0
+- [x] 4.3 `openspec validate tide-notify-on-terminal --strict` + 归档 — **verify**: 退出码 0
 
 ## Workflow follow-up
 
 - 3.x 依赖 tide-task-cancel 的 cancelled 终态；若两 change 并行，3.x 在该 change 落地后补。
 - 外发通道（邮件/IM）不在本变更。
+  - 验证（2026-12-11）：`node --test lib/broadcast-store.test.js` → 12/12 绿；`openspec validate --strict` → valid。
