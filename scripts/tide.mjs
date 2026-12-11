@@ -811,7 +811,15 @@ async function main(argv) {
     if (json) {
       // --json is the script/AI face: never limited, same as `status --json`.
       const jsonIds = waveId ? [waveId] : allWaves;
-      const rows = jsonIds.map((wid) => ({ waveId: wid, tasks: tasksOf(wid) }));
+      // Card-face projection (tide-plan-per-card-pack G5): `role` is read from
+      // the SAME source the claim path uses (`taskRoleOf`) so `list --json` and
+      // `show`'s `task.claimed` detail cannot disagree about one card — b7 saw
+      // list answer null while the event said `hc-architect`.
+      const { taskRoleOf } = await import("../server/tide-dispatch.js");
+      const rows = jsonIds.map((wid) => ({
+        waveId: wid,
+        tasks: tasksOf(wid).map((t) => ({ ...t, role: taskRoleOf(t) })),
+      }));
       console.log(JSON.stringify({ db: dbPathOf(argv), waves: rows }, null, 2));
       return 0;
     }

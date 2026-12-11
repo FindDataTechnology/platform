@@ -571,3 +571,184 @@ test("--role steward refuses a tasks.yaml plan change before any wave exists", (
   assert.match(r.stderr, /不能重派 tasks\.yaml 的分卡/, "拒绝必须说清为什么，而不是静默重跑");
   assert.equal(existsSync(db), false, "拒绝发生在建波之前，不留 open wave");
 });
+
+// ── 7. per-card pack binding (tide-plan-per-card-pack 1.2) ────────────────
+//
+// One plan may bind a DIFFERENT pack per card, so a blueprint pack's cards and
+// an implementation pack's cards ride the same wave with a needs chain. The
+// run-level --pack stays the fallback; a card that declares nothing must keep
+// the old card bytes exactly (no key is stamped on).
+
+function perCardPackFixture(name) {
+  const root = mkdtempSync(path.join(tmpRoot, `${name}-`));
+  const work = path.join(root, "repo");
+  const changeDir = path.join(work, "openspec", "changes", "pack-demo");
+  mkdirSync(changeDir, { recursive: true });
+  writeFileSync(path.join(changeDir, "proposal.md"), "# pack\n");
+  writeFileSync(path.join(changeDir, "tasks.md"), "- [ ] 1.1 do\n- [ ] 1.2 do\n- [ ] 1.3 do\n");
+  const taskYaml = (id, extra) => [
+    `  - id: "${id}"`,
+    "    kind: implement",
+    ...extra,
+    '    files: ["lib/work.js"]',
+    "    acceptance:",
+    "      - id: a1",
+    "        kind: command-succeeds",
+  ].join("\n");
+  writeFileSync(path.join(changeDir, "tasks.yaml"), [
+    "tasks:",
+    taskYaml("1.1", ['    pack: "/packs/blueprint"', '    agent: "hc-architect"']),
+    taskYaml("1.2", ['    pack: "/packs/impl"']),
+    taskYaml("1.3", []),
+    "",
+  ].join("\n"));
+  execFileSync("git", ["init", "-q"], { cwd: work });
+  execFileSync("git", ["-C", work, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "base"], { cwd: work });
+  return { root, work, db: path.join(root, "tide.db") };
+}
+
+test("1.2 dry-run TIDE_PLAN dump carries the per-card pack; an undeclared card stays null", () => {
+  const { work, db } = perCardPackFixture("pack-dump");
+  const r = spawnSync(process.execPath, [
+    BACKLOG, "--changes", "pack-demo", "--repo", work, "--cwd", work,
+    "--pack", "/packs/run-default", "--db", db, "--dry-run",
+  ], {
+    cwd: work,
+    encoding: "utf8",
+    timeout: 60_000,
+    env: { ...process.env, TIDE_PLAN_DUMP: "1" },
+  });
+  assert.equal(r.status, 0, `stdout=${r.stdout}\nstderr=${r.stderr}`);
+  const dumped = r.stdout.split("\n").filter((l) => l.startsWith("TIDE_PLAN "))
+    .map((l) => JSON.parse(l.slice("TIDE_PLAN ".length)));
+  const byId = new Map(dumped.map((d) => [d.taskId, d]));
+  assert.equal(byId.get("bl-pack-demo--1.1")?.pack, "/packs/blueprint", "1.1 带自己的 pack");
+  assert.equal(byId.get("bl-pack-demo--1.1")?.agent, "hc-architect", "1.1 带自己的 agent");
+  assert.equal(byId.get("bl-pack-demo--1.2")?.pack, "/packs/impl", "1.2 绑另一个 pack");
+  assert.equal(byId.get("bl-pack-demo--1.2")?.agent, null, "未声明 agent → null（不注入默认值）");
+  assert.equal(byId.get("bl-pack-demo--1.3")?.pack, null, "未声明 pack → null（走 run 级 --pack）");
+});
+
+test("1.2 two cards bind different packs: card.source.tide.pack AND facetChatArgs --pack are per card", () => {
+  const { root, work, db } = perCardPackFixture("pack-dispatch");
+  const fake = path.join(root, "fake-facet.mjs");
+  writeFileSync(fake, FAKE_FACET);
+  const home = path.join(root, "home");
+  mkdirSync(home, { recursive: true });
+  const argvLog = path.join(root, "argv.log");
+  const r = spawnSync(process.execPath, [
+    BACKLOG, "--changes", "pack-demo", "--repo", work, "--cwd", work,
+    "--pack", "/packs/run-default", "--db", db, "--allow-in-flight",
+  ], {
+    cwd: work,
+    encoding: "utf8",
+    timeout: 180_000,
+    env: {
+      ...process.env,
+      FACET_BIN: fake,
+      FACET_HOME: home,
+      FAKE_ARGV_LOG: argvLog,
+      // The fixture judges the pack binding, not the gate: gate off settles
+      // `ready` (exit 1), exactly like the steward fixture above.
+      GATE_WIRE_DISABLED: "1",
+      TIDE_CONVERGENCE_ROUNDS: "1",
+      TIDE_SESSION_MAX_LIVE: "99",
+      TIDE_SESSION_MAX_PER_HOUR: "999",
+    },
+  });
+  assert.equal(r.status, 1, `gate 关的夹具按 ready 收尾 → exit 1；实得 ${r.status}\n${r.stdout}\n${r.stderr}`);
+
+  const dbc = new Database(db, { readonly: true });
+  const tideOf = (taskId) => {
+    const row = dbc.prepare("SELECT card FROM task_ledger WHERE task_id = ?").get(taskId);
+    assert.ok(row, `${taskId} 必须已注册`);
+    return JSON.parse(row.card).source.tide;
+  };
+  const c1 = tideOf("bl-pack-demo--1.1");
+  const c2 = tideOf("bl-pack-demo--1.2");
+  const c3 = tideOf("bl-pack-demo--1.3");
+  assert.equal(c1.pack, "/packs/blueprint", "1.1 的卡绑自己的包");
+  assert.equal(c1.agent, "hc-architect");
+  assert.equal(c2.pack, "/packs/impl", "1.2 的卡绑另一个包");
+  assert.equal(c2.agent, undefined, "未声明 agent 的卡不写默认值");
+  assert.equal(c3.pack, undefined, "未声明 pack 的卡不写 key —— 旧卡字节不变");
+  assert.equal(c3.agent, undefined);
+
+  // The dispatch really handed each card's own values to facet chat.
+  const argvs = readFileSync(argvLog, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  const promptOf = (a) => a[a.indexOf("--prompt") + 1] ?? "";
+  const argvFor = (id) => {
+    const hit = argvs.find((a) => promptOf(a).includes(`plan task \`${id}\``));
+    assert.ok(hit, `找不到 ${id} 的 facet 调用；argv=${readFileSync(argvLog, "utf8")}`);
+    return hit;
+  };
+  const flagOf = (a, name) => a[a.indexOf(name) + 1];
+  assert.equal(flagOf(argvFor("1.1"), "--pack"), "/packs/blueprint");
+  assert.equal(flagOf(argvFor("1.1"), "--agent"), "hc-architect");
+  assert.equal(flagOf(argvFor("1.2"), "--pack"), "/packs/impl");
+  assert.equal(flagOf(argvFor("1.2"), "--agent"), "tide-implementer", "卡级 agent 缺省 → 卡的 role（既有链路）");
+  assert.equal(flagOf(argvFor("1.3"), "--pack"), "/packs/run-default", "卡级 pack 缺省 → run 级 --pack");
+  assert.equal(flagOf(argvFor("1.3"), "--agent"), "tide-implementer");
+});
+
+// ── 8. list --json projects the claim role (tide-plan-per-card-pack 1.3) ───
+//
+// G5 (b7's fourth gap): `tide list --wave … --json` answered role=None while
+// `tide show`'s task.claimed event carried role=hc-architect. Both faces must
+// read ONE source (`taskRoleOf`); the test proves the projection equals the
+// role the claim event actually recorded.
+
+test("1.3 list --json carries the card's role, equal to the task.claimed event value", () => {
+  const dbFile = path.join(tmpRoot, "role-projection.db");
+  const built = spawnSync(process.execPath, ["--input-type=module", "-e", `
+    import { closeWave, configureWaveLedgerDb, createWave, createTask, offerTask, claimTask, getTask, listTaskEvents } from ${JSON.stringify(path.join(REPO, "lib", "wave-ledger.js"))};
+    import { taskRoleOf } from ${JSON.stringify(path.join(REPO, "server", "tide-dispatch.js"))};
+    configureWaveLedgerDb(process.env.DB);
+    const w = createWave({ customId: "backlog-role-projection", fleetId: "tide-backlog" });
+    createTask({
+      taskId: "bl-role-demo", waveId: w.waveId, changeId: "role-demo",
+      repo: "/tmp/repo", baseSha: "deadbeef", branch: "main",
+      acceptance: [{ id: "a", text: "done" }],
+      card: { title: "role-demo", source: { tide: { role: "hc-architect" } } },
+    });
+    offerTask("bl-role-demo");
+    // The claim path's own reader, exactly like dispatchTask uses it.
+    const role = taskRoleOf(getTask("bl-role-demo"));
+    claimTask("bl-role-demo", { agent: "worker", role });
+    const ev = listTaskEvents("bl-role-demo").find((e) => e.kind === "task.claimed");
+    closeWave(w.waveId);
+    console.log(JSON.stringify({ waveId: w.waveId, claimedRole: role, eventRole: ev?.detail?.role ?? null }));
+  `], { encoding: "utf8", env: { ...process.env, DB: dbFile }, timeout: 60_000 });
+  assert.equal(built.status, 0, `建库失败：${built.stderr}`);
+  const { waveId, claimedRole, eventRole } = JSON.parse(built.stdout.trim().split("\n").pop());
+  assert.equal(claimedRole, "hc-architect", "静态前置：卡声明的 role 必须被 taskRoleOf 读到");
+  assert.equal(eventRole, "hc-architect", "静态前置：claim 事件记录同一个 role");
+
+  const listJson = runTide(["list", "--wave", waveId, "--json"], dbFile);
+  assert.equal(listJson.status, 0, listJson.stderr);
+  const parsed = JSON.parse(listJson.stdout);
+  const projected = parsed.waves[0].tasks.find((t) => t.taskId === "bl-role-demo");
+  assert.ok(projected, "list --json 必须带出这张卡");
+  assert.equal(projected.role, "hc-architect", `list 投影的 role 非 null 且等于 claim 事件值；实得 ${projected.role}`);
+  assert.equal(projected.role, eventRole, "list 与 show 的事件读面同源，不得分歧");
+
+  // And `show --json` still answers from the event trail — the two faces agree.
+  const showJson = runTide(["show", "bl-role-demo", "--json"], dbFile);
+  assert.equal(showJson.status, 0, showJson.stderr);
+  const claimed = JSON.parse(showJson.stdout).events.find((e) => e.kind === "task.claimed");
+  assert.equal(claimed.detail.role, projected.role);
+
+  // An old card without a declared role keeps the historical null (no invention).
+  const plain = spawnSync(process.execPath, ["--input-type=module", "-e", `
+    import { configureWaveLedgerDb, createWave, createTask, offerTask, closeWave } from ${JSON.stringify(path.join(REPO, "lib", "wave-ledger.js"))};
+    configureWaveLedgerDb(process.env.DB);
+    const w = createWave({ customId: "backlog-role-plain", fleetId: "lane-plain" });
+    createTask({ taskId: "bl-plain", waveId: w.waveId, changeId: "plain", repo: "/tmp/repo", baseSha: "deadbeef", branch: "main", acceptance: [{ id: "a", text: "done" }], card: { title: "plain" } });
+    offerTask("bl-plain");
+    closeWave(w.waveId);
+    console.log(w.waveId);
+  `], { encoding: "utf8", env: { ...process.env, DB: dbFile }, timeout: 60_000 });
+  assert.equal(plain.status, 0, plain.stderr);
+  const plainJson = JSON.parse(runTide(["list", "--wave", plain.stdout.trim().split("\n").pop(), "--json"], dbFile).stdout);
+  assert.equal(plainJson.waves[0].tasks.find((t) => t.taskId === "bl-plain").role, null, "未声明 role 的卡仍是 null（不编造）");
+});
