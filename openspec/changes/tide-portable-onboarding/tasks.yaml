@@ -149,9 +149,8 @@ tasks:
         target: facet/index.js
         expect: "api/config"
       - id: config-never-5xx
-        kind: output-contains
-        command: curl -sf -m 5 http://127.0.0.1:3401/api/config
-        expect: "tideBoardUrl"
+        kind: command-succeeds
+        command: node --test facet/tide-overview-routes.test.mjs
     cls: codeable
 
   - id: "5.2"
