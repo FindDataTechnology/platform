@@ -20,13 +20,13 @@
 
 ## 4. 验收：真实台账出现首条 pass
 
-- [ ] 4.1 三处落齐后，对一条 CI 已绿的 ready 任务跑 `node scripts/probe-tide-gate.mjs`（或 conductor 手动触发） — **verify**: 输出含 verdict: pass 或明确写明缺哪项
-- [ ] 4.2 台账查询确认首条 pass：`sqlite3 ~/.facet/tide.db "SELECT COUNT(*) FROM task_events WHERE kind='task.gate' AND detail LIKE '%\"verdict\":\"pass\"%'"` — **verify**: 计数 ≥ 1（修复前恒 0）；记录 task_id 与时间
-- [ ] 4.3 验收记录写入 change 的 notes/（含 task_id、四项检查状态、复现命令） — **verify**: notes 文件存在且可复跑
+- [x] 4.1 三处落齐后，对一条 CI 已绿的 ready 任务跑 `node scripts/probe-tide-gate.mjs`（或 conductor 手动触发） — **verify**: 输出含 verdict: pass 或明确写明缺哪项 — **[2026-12-11 达成：实际经 `node scripts/tide-regate.mjs bl-facet-components`（conductor 等价路径）取得 verdict=pass；task settle 后 probe-tide-gate「No open waves」无在飞任务可判，故用 regate。见 notes/2026-12-11-first-gate-pass.md]**
+- [x] 4.2 台账查询确认首条 pass：`sqlite3 ~/.facet/tide.db "SELECT COUNT(*) FROM task_events WHERE kind='task.gate' AND detail LIKE '%\"verdict\":\"pass\"%'"` — **verify**: 计数 ≥ 1（修复前恒 0）；记录 task_id 与时间 — **[2026-12-11 实测 count=1；task_id=bl-facet-components；settled done]**
+- [x] 4.3 验收记录写入 change 的 notes/（含 task_id、四项检查状态、复现命令） — **verify**: notes 文件存在且可复跑 — **[notes/2026-12-11-first-gate-pass.md]**
 
 ## 5. 契约与归档
 
-- [ ] 5.1 `openspec validate electrify-tide-gate --strict` — **verify**: 退出码 0
+- [x] 5.1 `openspec validate electrify-tide-gate --strict` — **verify**: 退出码 0 — **[2026-12-11 实测：Change 'electrify-tide-gate' is valid，exit 0]**
 - [x] 5.2 更新 `scripts/probe-tide-gate.mjs` 头注释说明新的 ci 判据来源 — **verify**: 注释与实现一致
 - [ ] 5.3 归档时与 `wire-tide-gate-verdict-into-settle` 按序合并进主 specs — **verify**: `openspec archive` 两 change 后主 specs 的 tide-verified-completion 与 tide-gate-electrification 同时存在
 
