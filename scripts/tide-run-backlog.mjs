@@ -875,7 +875,26 @@ function facetChatRunner() {
       if (!line) throw new Error(`facet chat produced no JSON result line:\n${r.slice(0, 400)}`);
       const j = JSON.parse(line);
       if (!j.ok) throw new Error(`facet chat not ok: ${JSON.stringify(j).slice(0, 200)}`);
-      return { text: j.text ?? "", stopReason: j.stopReason ?? "unknown", usage: null, facetSessionId: j.sessionId ?? null };
+      // Artifact probe (2026-12-12, b7's G11): the facet runner's reply has no
+      // `artifacts` field, so tide-gate's `result?.artifacts ?? []` stayed empty
+      // and ANY `artifact-exists` acceptance item failed structurally — no
+      // matter what the worker wrote to disk. Probe the card's declared
+      // artifact targets in the SAME worktree the turn edited (deliverable
+      // probe's source of truth) and report real bytes.
+      const artifacts = [];
+      try {
+        const fsMod = require("node:fs");
+        const pathMod = require("node:path");
+        for (const item of Array.isArray(task?.acceptance) ? task.acceptance : []) {
+          if (item?.kind !== "artifact-exists" || typeof item.target !== "string" || !item.target.trim()) continue;
+          const abs = pathMod.join(work, item.target);
+          try {
+            const st = fsMod.statSync(abs);
+            if (st.isFile()) artifacts.push({ path: item.target, bytes: st.size });
+          } catch { /* absent is absent — the probe reports real state */ }
+        }
+      } catch { /* probe failure never invents artifacts */ }
+      return { text: j.text ?? "", stopReason: j.stopReason ?? "unknown", usage: null, facetSessionId: j.sessionId ?? null, artifacts };
     },
   };
 }
