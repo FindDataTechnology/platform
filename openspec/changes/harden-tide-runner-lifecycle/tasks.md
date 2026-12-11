@@ -27,3 +27,7 @@
   - 验证：`node --test test/tide-runner-lifecycle.test.mjs scripts/tide-repo-inflight.test.mjs test/tide-notify.test.mjs` → 30/30 pass，rc=0。
   - 验证：`openspec validate harden-tide-runner-lifecycle --strict` → `Change 'harden-tide-runner-lifecycle' is valid`，rc=0。
   - 未跑全量（8GB 本机，按纪律全量交 CI）。
+
+## 5. 已知遗留（显式记账，非本轮范围）
+
+- [~] 5.1 wave 收工不自动关闭：runner 正常/异常退出后 wave 仍 open，同 fleet 下次派发被「already has an open wave」拒（2026-12-11 c1 实测撞到，当晚两次）。与 1.x 的 claim 释放同族（runner 生命周期），但涉及 wave 关闭语义（何时算收：全 done？有 failed 也关？），留后续 change。修复前工作绕法：每 lane 独立 `--fleet`。
