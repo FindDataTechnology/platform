@@ -14,8 +14,9 @@
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, dirname } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 
 import {
   DEFAULT_ROLE_TOOLS,
@@ -381,6 +382,117 @@ await test("spawn: a mixed pod keeps the union (conductor's architect row surviv
   } finally {
     cleanup(out);
   }
+});
+
+// ── pack-driven (tide-v2-task-lease-acp-workers 5.7) ────────────────────────
+//
+// Everything above proves the FILTER is right. This block proves the tide roles
+// pack is what drives it: the pack declares `resources.toolFace` per permission
+// label (acp-readonly-role-tool-face's field), and the bridge face follows that
+// declaration rather than `DEFAULT_ROLE_TOOLS` under it.
+//
+// Why not `resources.mcpTools['fleet']`: `fleet`/`fleet-architect` are
+// runner-injected rows, not pack connections — declaring them in the pack's
+// `mcpServers` would claim a connection the pack does not own (and the install
+// path would then mount the satellite twice). `toolFace` is the declared
+// channel, and `effectiveFleetAllowedTools` reads it before any name default.
+//
+// The descriptors below are name-BLIND on purpose (`agentId:"anon"`,
+// `agentName:"anon"`): the only signal left is the pack's face, so a pass
+// cannot come from the role alias table.
+const REPO = dirname(dirname(fileURLToPath(import.meta.url)));
+const PACKS_ROOT = process.env.FP_PACKS_ROOT || join(REPO, "..", "fleet-packs");
+const ROLES_MANIFEST = join(PACKS_ROOT, "tide", "tide-coding-roles", "manifest.json");
+const packSkip = existsSync(ROLES_MANIFEST) ? false : `fleet-packs checkout not found at ${PACKS_ROOT}`;
+
+// The duty matrix (notes/role-tooling-research.md §三 + design D10). Six rows,
+// six different faces — the point of the matrix is that the six labels are NOT
+// collapsed into three at the bridge either.
+const TIDE_FACES = {
+  "tide-dispatch": "orchestrate",
+  "tide-proposer": "docs",
+  "tide-implementer": "code",
+  "tide-reviewer": "review",
+  "tide-verifier": "verify",
+  "tide-steward": "merge",
+};
+const TIDE_BRIDGE = {
+  "tide-dispatch": [
+    "report_status", "escalate", "dispatch_post",
+    "decision_queue", "decision_resolve", "decision_escalate_to_owner",
+    "fleet_list", "fleet_spec_read", "fleet_turns_read",
+  ],
+  "tide-proposer": ["report_status", "escalate"],
+  "tide-implementer": ["report_status", "escalate"],
+  "tide-reviewer": ["report_status", "escalate"],
+  "tide-verifier": ["report_status", "escalate"],
+  "tide-steward": ["report_status", "escalate", "decision_queue", "decision_resolve", "decision_escalate_to_owner"],
+};
+const HEAD_ONLY = ["fleet_list", "fleet_spec_read", "fleet_turns_read"];
+
+const tidePack = () => JSON.parse(readFileSync(ROLES_MANIFEST, "utf8"));
+
+await test("pack: all six permission labels declare the duty matrix's toolFace", { skip: packSkip }, () => {
+  const roles = tidePack();
+  assert.equal(roles.agents.length, 6);
+  for (const [id, face] of Object.entries(TIDE_FACES)) {
+    const agent = roles.agents.find((a) => a.id === id);
+    assert.ok(agent, `pack is missing ${id}`);
+    assert.equal(agent.resources?.toolFace, face, `${id} must declare resources.toolFace='${face}'`);
+  }
+});
+
+await test("pack: the declared face — not the role name — decides the bridge face", { skip: packSkip }, () => {
+  const roles = tidePack();
+  for (const agent of roles.agents) {
+    const descriptor = {
+      agentId: "anon",
+      agentName: "anon",
+      toolFace: agent.resources.toolFace,
+      mcpTools: agent.resources.mcpTools,
+    };
+    const face = effectiveFleetAllowedTools(descriptor);
+    assert.deepEqual([...face].sort(), [...TIDE_BRIDGE[agent.id]].sort(), `${agent.id}: ${JSON.stringify(face)}`);
+  }
+  // Anti-vacuity: the same descriptor WITHOUT the face falls to the name path,
+  // and the name is anonymous — so the equality above cannot be the alias table
+  // answering. (A pack that dropped toolFace would land here.)
+  assert.equal(effectiveFleetAllowedTools({ agentId: "anon", agentName: "anon", mcpTools: {} }), undefined);
+});
+
+await test("pack: worker mounts fleet only — fleet_apply is not reachable", { skip: packSkip }, () => {
+  const roles = tidePack();
+  const worker = roles.agents.find((a) => a.id === "tide-implementer");
+  const face = effectiveFleetAllowedTools({ toolFace: worker.resources.toolFace, mcpTools: worker.resources.mcpTools });
+  const keep = roleServerFilter(face);
+  assert.ok(keep.has("fleet"), "worker keeps the reporting lane");
+  assert.ok(!keep.has("fleet-architect"), "worker must not mount the composition write face");
+  assert.deepEqual(fleetBridgeAcpRows(H, { ...OPTS, allowedTools: face }).map((r) => r.name), ["fleet"]);
+  // The dead tool is a real one on the satellite the worker no longer gets.
+  assert.ok(FLEET_BRIDGE_SERVER_TOOLS["fleet-architect"].includes("fleet_apply"));
+  assert.ok(!face.includes("fleet_apply") && !face.includes("fleet_draft"), "no write face for an implementer");
+});
+
+await test("pack: every non-conductor label is free of fleet_apply/fleet_draft", { skip: packSkip }, () => {
+  const roles = tidePack();
+  for (const agent of roles.agents.filter((a) => a.id !== "tide-dispatch")) {
+    const face = effectiveFleetAllowedTools({ toolFace: agent.resources.toolFace, mcpTools: agent.resources.mcpTools });
+    for (const write of ["fleet_apply", "fleet_draft"]) {
+      assert.ok(!face.includes(write), `${agent.id} must not reach ${write}`);
+    }
+    assert.ok(!roleServerFilter(face).has("fleet-architect"), `${agent.id} must not mount fleet-architect`);
+  }
+});
+
+await test("pack: conductor keeps exactly the read-only architect three", { skip: packSkip }, () => {
+  const roles = tidePack();
+  const conductor = roles.agents.find((a) => a.id === "tide-dispatch");
+  const face = effectiveFleetAllowedTools({ toolFace: conductor.resources.toolFace, mcpTools: conductor.resources.mcpTools });
+  const architect = face.filter((t) => FLEET_BRIDGE_SERVER_TOOLS["fleet-architect"].includes(t));
+  assert.deepEqual([...architect].sort(), [...HEAD_ONLY].sort());
+  assert.ok(roleServerFilter(face).has("fleet-architect"));
+  const rows = fleetBridgeAcpRows(H, { ...OPTS, allowedTools: face }).map((r) => r.name);
+  assert.deepEqual([...rows].sort(), ["fleet", "fleet-architect"]);
 });
 
 console.log("# fleet-bridge-by-role: all assertions executed");

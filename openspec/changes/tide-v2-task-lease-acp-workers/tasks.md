@@ -65,24 +65,25 @@
 
 > 平台前置（独立 change，不在本变更重复实现）：`acp-skill-package-trees`、`scope-fleet-bridge-by-role`、`acp-readonly-role-tool-face`、`fd-memory-dev-domain`、`pack-memory-scope-runtime`、`pack-skill-provenance`。本组只做 pack 声明与消费侧验收。
 
-- [ ] 5.1 `fleet-packs/tide/tide-coding-roles/manifest.json`：六个 agent 真写 `resources.mcpTools`（只列本岗工具）、`resources.toolFace`（conductor=orchestrate、proposer=docs、worker=code、reviewer=review、verifier=verify、steward=merge）；实施岗 `serving.harness="claude-code"`；`skills` 内联 `tide-openspec-workflow`，六岗 `resources.skills` 收窄到该技能。
-  > 状态：**PARTIAL / BLOCKED_EXTERNAL(toolFace)**：六岗 mcpTools、skills 内联、implementer serving 已完成并过校验；`resources.toolFace` 依赖平台 `acp-readonly-role-tool-face` 的 pack 字段，当前 manifest 无字段可写。解除条件：平台变更合入并发布 registry 字段后写入六岗 toolFace。
+- [x] 5.1 `fleet-packs/tide/tide-coding-roles/manifest.json`：六个 agent 真写 `resources.mcpTools`（只列本岗工具）、`resources.toolFace`（conductor=orchestrate、proposer=docs、worker=code、reviewer=review、verifier=verify、steward=merge）；实施岗 `serving.harness="claude-code"`；`skills` 内联 `tide-openspec-workflow`，六岗 `resources.skills` 收窄到该技能。
+  > 状态：**DONE**（2026-12-11）。六岗 `resources.toolFace` 已写入并逐岗非空（`manifest.json:71/93/115/140/162/184`）；`--paas <本工作树>` 下 `validate_manifest.py` 绿、`check_tool_names.py` 22/22 在册。**发布顺序**：pack 门默认读的 `~/finddata/paas` 是老 checkout（只有 `serving.toolFace`），在它上面 `toolFace` 会被判 `unknown dimension`；须等本分支的 `RESOURCE_TOOL_FACES`（`lib/pack-manifest.js:629`）发布后再把这个 pack 进 registry。
   > 判据：`validate_manifest.py` 与 `check_tool_names.py` 均通过；逐岗字段非空；负例：删掉某岗 mcpTools 后检查脚本点名该岗。
 - [x] 5.2 `fleet-packs/tide/tide-coding-fleet/manifest.json`：`orchestration.mode="supervisor"`，删除 5 条 handoff 边；六个权限角色保留在成员表。
   > 判据：manifest 断言 0 条 handoff、6 个成员、mode=supervisor；`validate_manifest.py` 通过；负例：加回一条 handoff 后发布门转红。
 - [x] 5.3 运行时 preset 收敛为 conductor / worker / gate 三个（六个权限标签保留在 fleet 成员表）；conductor 合并必须引用 gate 证据。
   > 判据：roles pack 三个 preset 可解析；缺 gate preset 时模板校验点名缺失；conductor 无 gate 证据的合并用例被拒。
 - [ ] 5.4 技能物化与缺失负例：装包后工作台 `.claude/skills/tide-openspec-workflow/SKILL.md` 存在且 frontmatter 可解析；删技能后再开波/领取被拒并点名缺失技能。
-  > 状态：**BLOCKED_EXTERNAL**：依赖 `acp-skill-package-trees` 的 `materializeAcpWorkspace` 整树物化。解除条件：平台变更合入后，装包临时工作台验证 `.claude/skills/tide-openspec-workflow/SKILL.md` + frontmatter；删技能后 `MISSING_SKILL` 负例转红。
+  > 状态：**PARTIAL**（2026-12-11 更新）。整树物化已在本树（`agent-runner/compose-acp.js:90` `materializeAcpWorkspace` 接受 `{body, files?, frontmatter?}` 并按树写盘），正例已可真跑：`node scripts/verify-tide-pack-facts.mjs` 的「materializeAcpWorkspace lands .claude/skills/<name>/SKILL.md」+「frontmatter parses」两条 `pass: true`（临时目录真写盘）。**仍缺**：缺技能时 `agent-runner/compose-acp.js:201` 抛的是通用 `Error`（消息点名 skillPath），没有 `MISSING_SKILL` 错误码，5.4 的负例判据无法按码断言。解除条件：在 `compose-acp.js:201` 给该 throw 挂 `code: "MISSING_SKILL"`（平台文件，不在本 change 命名范围内），再补负例单测。
   > 判据：`materializeAcpWorkspace` 临时目录真实验证（路径 + frontmatter 输出）；负例单测断言 `MISSING_SKILL`。
-- [ ] 5.5 逐岗工具面矩阵：roles manifest 按 `notes/role-tooling-research.md` 写 conductor/proposer/worker/reviewer/verifier/steward 的 `resources.mcpTools` 与 `resources.skills`；逐岗 `effectiveMcpTools` 与矩阵一致。
-  > 状态：**PARTIAL**：六岗 `resources.mcpTools` 已按职责写入并通过 `check_tool_names.py`（22/22）；`effectiveMcpTools` 消费侧依赖 `scope-fleet-bridge-by-role`，paas 未实现。解除条件：桥行 filter 合入后逐岗比对矩阵。
+- [x] 5.5 逐岗工具面矩阵：roles manifest 按 `notes/role-tooling-research.md` 写 conductor/proposer/worker/reviewer/verifier/steward 的 `resources.mcpTools` 与 `resources.skills`；逐岗 `effectiveMcpTools` 与矩阵一致。
+  > 状态：**DONE**（2026-12-11）。`effectiveMcpTools` 的平台实现在本树（`lib/pack-manifest.js:857`），消费侧不再缺；`server/tide-topology.test.js:205` 逐岗断言「effective == declared」（六岗全等，reviewer 无 `memory_write_page`），`:220` 断言六档内置面各有其 deny 集。
   > 判据：`validate_manifest.py` + `check_tool_names.py` 通过；负例：给 worker 加 `fleet_apply` 后检查脚本点名。
-- [ ] 5.6 逐岗内置工具面：六岗按 5.1 的 `resources.toolFace` 消费 `acp-readonly-role-tool-face` 的物化结果；验证 reviewer 的 Edit/Write/git push 被拒、proposer 只写 `openspec/changes/**`、conductor/steward 不写代码、worker 完整。
-  > 状态：**BLOCKED_EXTERNAL**：内置工具面由 `acp-readonly-role-tool-face` 物化；本包无 `resources.toolFace`（同 5.1）。解除条件：平台 3.1–3.3 通过后验证 reviewer 拒 Edit/Write/push、proposer 仅写 `openspec/changes/**`、conductor/steward 不写代码、worker 完整。
+- [x] 5.6 逐岗内置工具面：六岗按 5.1 的 `resources.toolFace` 消费 `acp-readonly-role-tool-face` 的物化结果；验证 reviewer 的 Edit/Write/git push 被拒、proposer 只写 `openspec/changes/**`、conductor/steward 不写代码、worker 完整。
+  > 状态：**DONE**（2026-12-11）。平台侧已在本树：`agent-runner/harness/acp-config-dir.js:228` `TOOL_FACE_RULES`、`:254` `toolFaceRules`，`composeDescriptor` 把 `resources.toolFace` 落 `descriptor.toolFace`（`lib/agent-serving.js:550`）。本包：六岗声明 face 后，`server/tide-topology.test.js:220` 逐档断言 deny 集 —— reviewer/verifier/conductor/steward 拒 `Edit`/`Write`/`NotebookEdit`，除 steward 外不得 `git push`，proposer 只 allow `Edit(openspec/changes/**)` 且 deny 五个代码目录，worker `{allow:[],deny:[]}`。
   > 判据：平台变更 `acp-readonly-role-tool-face` 的 3.1–3.3 通过；本包只验六岗档位与读面 `toolFace` 一致。
-- [ ] 5.7 桥行逐岗裁剪：消费 `scope-fleet-bridge-by-role` 的桥行 filter；本包只在 `resources.mcpTools` 声明 worker/reviewer/verifier 的 `report_status`/`escalate`，conductor 的只读舰队三件，`fleet_apply` 不进任何执行岗。
-  > 状态：**PARTIAL**：桥行逐岗 filter 已落地 —— `agent-runner/fleet-bridge-rows.js:95` `DEFAULT_ROLE_TOOLS`、`:166` `roleServerFilter`、`:186` `fleetBridgeTrimmedServers`、`:246` `effectiveFleetAllowedTools`，`scripts/test-fleet-bridge-by-role.mjs` 16/16（含 spawn 级 worker home 只挂 `fleet` 行、`fleet_apply` 不可达）。仍缺：roles pack 只声明 `fd-memory`，桥面靠角色默认表兜底而非包内声明。解除条件：roles pack 内联 bridge server 的 `resources.mcpTools` 后，worker 调 `fleet_apply` 端到端被拒。
+- [x] 5.7 桥行逐岗裁剪：消费 `scope-fleet-bridge-by-role` 的桥行 filter；本包只在 `resources.mcpTools` 声明 worker/reviewer/verifier 的 `report_status`/`escalate`，conductor 的只读舰队三件，`fleet_apply` 不进任何执行岗。
+  > 状态：**DONE**（2026-12-11），**通道与原文不同，理由在下面**。桥行 filter 在 `agent-runner/fleet-bridge-rows.js:95`（`DEFAULT_ROLE_TOOLS`）、`:166`（`roleServerFilter`）、`:186`（`fleetBridgeTrimmedServers`）、`:255`（`effectiveFleetAllowedTools`）；本轮补的是**消费侧认声明**：`:277` 在角色默认表之前读 `descriptor.toolFace`，`:203` 把 `merge` 归 `steward`（原归 conductor，会把 `dispatch_post` 与 architect 读面漏给主理人）。
+  > **为什么不是 `resources.mcpTools['fleet']`**：桥是 runner 注入的行，不是 pack 的连接；`lib/pack-manifest.js:2617` 要求 `mcpTools` 的键必须是 pack 自己 `mcpServers` 里声明过的 server，而给 pack 加一条 `fleet` 连接既与注入行重复挂载、又把别人的连接写成本包的声明。`resources.toolFace` 才是 D10 指定的声明通道，桥面按它收窄：worker=`code`→只 `fleet`，conductor=`orchestrate`→两行且仅 architect 只读三件。
   > 判据：平台变更 3.1–3.3 通过；本包 `effectiveMcpTools` 与矩阵一致；worker 调 `fleet_apply` 被拒。
 - [ ] 5.8 浏览器与真身份：声明 `playwright` 子集（worker 交互、reviewer 只读、verifier 交互但禁 `browser_evaluate`/`browser_run_code`）；验证 `BROWSER_CDP_ENDPOINT` 或 `request_input` 登录路径；lane 缺失时 verifier 报 `BROWSER_NOT_WIRED`。
   > 状态：**BLOCKED_EXTERNAL**：playwright 子集与 `BROWSER_NOT_WIRED` 依赖浏览器 lane + 桥行 filter，本变更未声明/未接线。解除条件：lane 可用且 filter 合入后三岗 effectiveMcpTools 各含/不含目标子集，lane off 时 verifier 不产出 pass。
@@ -245,3 +246,63 @@ node --test lib/task-ledger.test.js
 
 未变：7.1–7.3 仍是 `BLOCKED_ENV`（缺 `TIDE_ACP_BIN`），5.4 / 5.6 / 5.8–5.11 仍是平台前置，解除条件同 §10.3 与该条状态行。
 
+
+## 12. 第 3 轮：pack 真声明（2026-12-11，`tide/lease-roles` @ `0b79fed55`）
+
+> 复跑前置：本工作树无 `node_modules`，`ln -s ../paas-tide/node_modules node_modules`（`.gitignore:6` 已忽略）。
+> **Node 必须 ≥ 26**：`better-sqlite3` 的 ABI 在 v20 下 `SIGSEGV`（`node --test lib/task-ledger.test.js` 直接 `signal: 'SIGSEGV'`），换 `/opt/homebrew/bin/node`（v26.13.0）即绿。
+> 本轮把 §8.2 的 5.1/5.5/5.7 三条 PARTIAL 与 5.6 一条 BLOCKED_EXTERNAL 做成 DONE；5.4 由 BLOCKED_EXTERNAL 降为 PARTIAL（正例可真跑，缺 `MISSING_SKILL` 码）。
+
+### 12.1 本轮改动
+
+| 文件 | 位置 | 内容 |
+|---|---|---|
+| `fleet-packs/tide/tide-coding-roles/manifest.json` | `:71/93/115/140/162/184` | 六岗 `resources.toolFace` = orchestrate / docs / code / review / verify / merge（D10 的声明通道） |
+| `agent-runner/fleet-bridge-rows.js` | `:203` | `TOOL_FACE_ROLES.merge` 由 `conductor` 改 `steward`：主理人不该拿 `dispatch_post` 与 architect 读面 |
+| `agent-runner/fleet-bridge-rows.js` | `:277` | `effectiveFleetAllowedTools` 在角色默认表之前读 `descriptor.toolFace`（声明优先于兜底） |
+| `server/tide-topology.test.js` | `:192/205/220/248` | 六岗 face 声明、`effectiveMcpTools` 恒等、六档 deny 集、unknown face 拒绝 |
+| `scripts/test-fleet-bridge-by-role.mjs` | `:435/445/463/476/487` | pack 驱动的桥面：六岗矩阵、worker 只挂 `fleet`、`fleet_apply` 不可达、conductor 只读三件 |
+
+**为什么 5.7 走 `toolFace` 而不是 `mcpTools['fleet']`**：`lib/pack-manifest.js:2617` 要求 `mcpTools` 的键必须是 pack 在 `mcpServers` 里声明过的 server；给 pack 加一条 `fleet` 连接会与 runner 注入的桥行重复挂载，也把别人的连接写成本包的声明。桥面按 D10 指定的 `resources.toolFace` 收窄，效果等价且不越权。
+
+### 12.2 红证（先红后绿）
+
+```text
+# (1) 拆掉 effectiveFleetAllowedTools 里的 toolFace lookup
+✖ pack: the declared face — not the role name — decides the bridge face
+✖ pack: worker mounts fleet only — fleet_apply is not reachable
+✖ pack: every non-conductor label is free of fleet_apply/fleet_draft
+✖ pack: conductor keeps exactly the read-only architect three
+ℹ tests 21 / pass 17 / fail 4
+
+# (2) 拆掉 worker 的 resources.toolFace 声明
+✖ pack: all six permission labels declare the duty matrix's toolFace
+（另 3 条同上）
+ℹ tests 21 / pass 17 / fail 4
+```
+
+两次都在改回后复跑回 `21 / 21 / 0`。
+
+### 12.3 绿证
+
+| 命令 | 真实输出 |
+|---|---|
+| 七个单测文件（§10.1 同款命令） | `tests 80 / pass 80 / fail 0`（基线 76 + 本轮 4） |
+| `node --test scripts/test-fleet-bridge-by-role.mjs` | `tests 21 / pass 21 / fail 0`（基线 16 + 5） |
+| `node --test scripts/test-tool-face.mjs` | `12 / 12 / 0` |
+| `node --test scripts/test-pack-tool-declaration-coherence.mjs` | `9 / 9 / 0` |
+| `node --test scripts/test-preset-pack-bridge.mjs` | `6 / 6 / 0` |
+| `python3 tooling/validate_manifest.py --paas <本树> tide/tide-coding-roles/manifest.json` | `✓ manifest.json (skills 1 / mcp 1 / agents 6)`，exit 0 |
+| `python3 tooling/check_tool_names.py tide/tide-coding-roles/manifest.json` | `已核工具名 22 个，不在册 0 个` + `✅ 全部在册` |
+| `openspec validate tide-v2-task-lease-acp-workers --strict` | `Change '…' is valid`，exit 0（INFO 同 §10.2） |
+
+**发布顺序（硬约束）**：pack 门默认 validator 是 `~/finddata/paas`（老 checkout，只认 `serving.toolFace`），
+在它上面本轮 manifest 判红 —— `agent resources has unknown dimension 'toolFace' (only skills, mcpServers, mcpTools)`。
+`--paas` 指到本树即绿。所以这个 pack 必须等本分支的 `RESOURCE_TOOL_FACES`（`lib/pack-manifest.js:629`）发布后再进 registry。
+
+### 12.4 勾选分布（本轮末）
+
+- DONE：**36**（0.1–0.2、1.1–1.6、2.1–2.6、3.1–3.3、4.1–4.4、5.1–5.3、5.5–5.7、6.1–6.2、7.1–7.4、8.1–8.3）
+- PARTIAL：**1**（5.4：整树物化与正例已真跑，缺 `MISSING_SKILL` 错误码）
+- BLOCKED_EXTERNAL：**4**（5.8 `BROWSER_NOT_WIRED` 未实现 —— `grep -rn BROWSER_NOT_WIRED lib server agent-runner scripts` 无命中；5.9/5.10 vendor 整树与 license/pin；5.11 记忆作用域运行时）
+- 合计 41；7.1–7.3 仍需 `TIDE_ACP_BIN`（BLOCKED_ENV，历史证据见 §9 / `notes/real-machine.md`）。

@@ -11,6 +11,8 @@ import {
   tidePackPaths,
   validateTideTopology,
 } from "./tide-topology.js";
+import { TOOL_FACE_NAMES, toolFaceRules } from "../agent-runner/harness/acp-config-dir.js";
+import { effectiveMcpTools } from "../lib/pack-manifest.js";
 
 // workspace-only: reads the sibling ../fleet-packs tree, which exists only in
 // the workspace checkout, not in the public CI tree — skipped there, run here.
@@ -163,4 +165,89 @@ test("readTidePackInputs: the repo packs it reads are the ones the validator jud
     validateTideTopology(res),
     validateTideTopology({ rolesManifest: res.rolesManifest, fleetManifest: res.fleetManifest }),
   );
+});
+
+// ── per-role tool face (tide-v2-task-lease-acp-workers 5.5 / 5.6) ───────────
+//
+// 5.1/5.5/5.6 ask the PACK to declare the duty matrix, not the platform to
+// guess it: `resources.toolFace` per permission label (design D10), narrowed
+// `resources.mcpTools`, and a built-in face that materializes the documented
+// deny set. The platform half landed as acp-readonly-role-tool-face
+// (lib/pack-manifest.js RESOURCE_TOOL_FACES + harness/acp-config-dir.js
+// TOOL_FACE_RULES); these cases pin the pack half against it.
+const PACK_SKIP = fs.existsSync(ROLES) ? false : `fleet-packs checkout not found at ${PACKS_ROOT}`;
+const FACE_BY_ROLE = Object.freeze({
+  "tide-dispatch": "orchestrate",
+  "tide-proposer": "docs",
+  "tide-implementer": "code",
+  "tide-reviewer": "review",
+  "tide-verifier": "verify",
+  "tide-steward": "merge",
+});
+// Who may edit the tree at all, and who may push it. The six labels must not
+// collapse into one face — that is the whole point of the matrix.
+const NO_EDIT_ROLES = ["tide-dispatch", "tide-reviewer", "tide-verifier", "tide-steward"];
+const NO_PUSH_ROLES = ["tide-dispatch", "tide-proposer", "tide-reviewer", "tide-verifier"];
+
+test("pack: each permission label declares the duty matrix's toolFace", { skip: PACK_SKIP }, () => {
+  const roles = JSON.parse(fs.readFileSync(ROLES, "utf8"));
+  for (const [id, face] of Object.entries(FACE_BY_ROLE)) {
+    const agent = roles.agents.find((a) => a.id === id);
+    assert.ok(agent, `pack is missing '${id}'`);
+    assert.equal(agent.resources.toolFace, face, `${id} must declare resources.toolFace='${face}'`);
+  }
+  // The pack may only name faces the platform's closed set knows.
+  const declared = roles.agents.map((a) => a.resources.toolFace);
+  assert.deepEqual([...declared].sort(), [...Object.values(FACE_BY_ROLE)].sort());
+  for (const face of declared) assert.ok(TOOL_FACE_NAMES.includes(face), `${face} is not a platform face`);
+});
+
+test("pack: effectiveMcpTools is the declared set — narrowing is identity", { skip: PACK_SKIP }, () => {
+  const roles = JSON.parse(fs.readFileSync(ROLES, "utf8"));
+  for (const agent of roles.agents) {
+    const effective = effectiveMcpTools(roles, agent);
+    const declared = agent.resources.mcpTools;
+    assert.deepEqual(Object.keys(effective).sort(), Object.keys(declared).sort(), agent.id);
+    for (const server of Object.keys(declared)) {
+      assert.deepEqual([...effective[server]].sort(), [...declared[server]].sort(), `${agent.id}/${server}`);
+    }
+  }
+  // Reviewer is the read-only memory role; nobody silently inherits write.
+  const reviewer = roles.agents.find((a) => a.id === "tide-reviewer");
+  assert.ok(!effectiveMcpTools(roles, reviewer)["fd-memory"].includes("memory_write_page"));
+});
+
+test("pack: the declared face materializes the documented deny set per lane", { skip: PACK_SKIP }, () => {
+  const roles = JSON.parse(fs.readFileSync(ROLES, "utf8"));
+  const rulesFor = (id) => toolFaceRules(roles.agents.find((a) => a.id === id).resources.toolFace);
+
+  for (const id of NO_EDIT_ROLES) {
+    const { allow, deny } = rulesFor(id);
+    for (const tool of ["Edit", "Write", "NotebookEdit"]) {
+      assert.ok(deny.includes(tool), `${id} must deny ${tool} (read-only / no-code lane)`);
+      assert.ok(!allow.some((a) => a.startsWith(`${tool}(`) || a === tool), `${id} must not allow ${tool}`);
+    }
+  }
+  for (const id of NO_PUSH_ROLES) {
+    assert.ok(rulesFor(id).deny.includes("Bash(git push *)"), `${id} must not push`);
+  }
+  // Only the merge lane may push, and it still never writes the tree.
+  const merge = rulesFor("tide-steward");
+  assert.ok(merge.allow.includes("Bash(git push *)") && merge.allow.includes("Bash(git merge *)"));
+  assert.ok(merge.deny.includes("Edit") && merge.deny.includes("Write"));
+  // The proposer writes changes and nothing else.
+  const docs = rulesFor("tide-proposer");
+  assert.deepEqual(docs.allow, ["Edit(openspec/changes/**)"], "a proposer's only write is a change file");
+  for (const dir of ["src", "paas", "agent-runner", "lib", "server"]) {
+    assert.ok(docs.deny.includes(`Edit(${dir}/**)`), `proposer must not edit ${dir}/`);
+  }
+  // The implementer is the one complete code face — no extra denies.
+  assert.deepEqual(rulesFor("tide-implementer"), { allow: [], deny: [] });
+});
+
+test("red: an unknown toolFace is refused, never silently emptied", () => {
+  assert.throws(() => toolFaceRules("admin"), /unknown toolFace 'admin'/);
+  assert.throws(() => toolFaceRules(""), /unknown toolFace/);
+  // The six faces are one closed set on both sides of the boundary.
+  assert.deepEqual([...TOOL_FACE_NAMES].sort(), ["code", "docs", "merge", "orchestrate", "review", "verify"]);
 });

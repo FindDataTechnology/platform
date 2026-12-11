@@ -190,13 +190,17 @@ export function fleetBridgeTrimmedServers(allowedTools) {
 
 // Built-in tool-face names (agent-runner/harness/acp-config-dir.js
 // TOOL_FACE_NAMES) → the runtime role whose fleet face that lane owns.
-// `orchestrate`/`merge` coordinate, `code`/`docs` implement, `review`/`verify`
-// check. An unknown face is not a license to keep everything: it falls back to
-// legacy the same way an absent face does (see the manifest enum that refuses
-// unknown names at publish).
+// `orchestrate` coordinates and dispatches, `merge` integrates (it may merge
+// and push but owns no dispatch), `code`/`docs` implement, `review`/`verify`
+// check. `merge` maps to steward, NOT conductor: the two lanes differ on the
+// fleet face too, and handing the integrator `dispatch_post` + the
+// `fleet-architect` reads would widen the steward past its duty (tide pack
+// matrix, notes/role-tooling-research.md §三). An unknown face is not a
+// license to keep everything: it falls back to legacy the same way an absent
+// face does (see the manifest enum that refuses unknown names at publish).
 const TOOL_FACE_ROLES = Object.freeze({
   orchestrate: "conductor",
-  merge: "conductor",
+  merge: "steward",
   code: "worker",
   docs: "worker",
   review: "reviewer",
@@ -230,18 +234,25 @@ function declaredToolLeaves(mcpTools) {
  *  1. `descriptor.mcpTools` when it actually speaks about the bridge — it has
  *     an own `fleet`/`fleet-architect` key (even an empty array: "none"), or
  *     one of its leaves is a bridge tool. Then the declared face is exact.
- *  2. Otherwise the role's DEFAULT_ROLE_TOOLS. The role name comes from
+ *  2. Otherwise `descriptor.toolFace` — the pack's own per-role built-in face
+ *     (`resources.toolFace`, materialized by acp-readonly-role-tool-face). A
+ *     pack that declares `code` gets the worker's bridge face without having
+ *     to restate it in `mcpTools`; this is the channel the tide roles pack
+ *     actually fills (a pack cannot declare a bridge CONNECTION — see below).
+ *  3. Otherwise the role's DEFAULT_ROLE_TOOLS. The role name comes from
  *     `descriptor.role` if a registry ever carries one, else the member's
  *     post/preset (`fleet_post.persona`, written by the fleet route), else the
  *     pack agent id/name.
- *  3. Otherwise `undefined` = no opinion → the legacy all-server face (byte-
+ *  4. Otherwise `undefined` = no opinion → the legacy all-server face (byte-
  *     identical composition). Unknown roles are deliberately legacy, not
  *     guessed into a narrow face.
  *
  * A `mcpTools` map that only lists unrelated servers (memory, search) is NOT a
- * statement about the bridge: those rows are runner-injected, so packs cannot
- * declare their fleet face through the manifest at all — falling back to the
- * role default is the honest reading, not a silent widening.
+ * statement about the bridge: those rows are runner-injected, so a pack cannot
+ * declare a bridge CONNECTION through the manifest at all (a `mcpServers` entry
+ * would mount the satellite a second time). That is why step 2 exists: the
+ * per-role face is declared once as `resources.toolFace`, and the bridge reads
+ * it here rather than silently falling back to a name-keyed default.
  */
 export function effectiveFleetAllowedTools(descriptor) {
   if (!descriptor || typeof descriptor !== "object") return undefined;
@@ -264,6 +275,9 @@ export function effectiveFleetAllowedTools(descriptor) {
     const declared = declaredToolLeaves(mcpTools);
     if (declared && roleServerFilter(declared)?.size > 0) return declared;
   }
+  // The pack's declared built-in face, when it names a lane we know.
+  const faceTools = allowedToolsForToolFace(descriptor.toolFace);
+  if (faceTools) return faceTools;
   for (const candidate of [descriptor.role, descriptor.fleet_post?.persona, descriptor.agentId, descriptor.agentName]) {
     const tools = roleToolsFor(candidate);
     if (tools) return tools;
