@@ -38,6 +38,7 @@ process.env.QUEUE_MAX_AGE_MS = "600000";
 
 const engine = await import("../task-engine.js");
 const cron = await import("../cron.js");
+const { resetFacetWorkCell } = await import("../server/facet-work-cell.js");
 const JOBS_FILE = path.join(tmpRoot, "jobs.json");
 
 test.after(async () => {
@@ -64,6 +65,8 @@ function claimingDispatcher() {
   return fn;
 }
 
+let facetGeneration = 0;
+
 async function freshEngine({ width = 1 } = {}) {
   // A fresh init drops the in-memory map; the claim/dispatch seams are module
   // globals and are reset explicitly (test order must not matter).
@@ -87,10 +90,20 @@ async function freshEngine({ width = 1 } = {}) {
   // producer's persistence, don't race it.
   await engine.whenTasksPersisted();
   fs.writeFileSync(JOBS_FILE, "[]");
+  // 6.1: "a fresh engine" means a fresh KERNEL store, not just a fresh map.
+  // loadTasks now reads the work route; the store directory persists across an
+  // in-process re-init, so boot this generation on a new FACET_ROOT — otherwise
+  // a task the previous test left behind comes back as `queued` and the queue is
+  // non-empty before this test inserts anything (the same stray-record failure
+  // the previous `[]` write fixed under the old jobs.json loader).
+  facetGeneration += 1;
+  resetFacetWorkCell();
+  process.env.FACET_ROOT = path.join(tmpRoot, `facet-${facetGeneration}`);
   await engine.initTaskEngine({
     broadcast: () => {},
     runTurn: async () => ({ ok: true, text: "done" }),
     isBusy: () => false,
+    facetWorkCell: false,
   });
 }
 

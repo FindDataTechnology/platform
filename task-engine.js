@@ -302,8 +302,20 @@ function saveTasks() {
     .sort((a, b) => (a.firstQueuedAt ?? a.queuedAt ?? 0) - (b.firstQueuedAt ?? b.queuedAt ?? 0))
     .map((t) => ({ id: t.id, queuedAt: t.firstQueuedAt ?? t.queuedAt ?? null, queuedBy: t.queuedBy ?? null }));
   return writeChain.mutate(async () => {
+    // In-memory-only mode (no cell: a detached test engine, or the window
+    // before the front-end boots) has nothing to persist.
+    if (!facetWorkCell) return;
     facetWorkCell.syncBindings([...tasks.values()]);
     facetWorkCell.saveExecutionQueue(queueRows);
+    // Compatibility mirror for pre-6.1 installations (see FacetWorkCell.
+    // flushLegacyMirror): a no-op unless a legacy jobs.json exists, and a
+    // byte-preserving no-op when no projected row changed. The kernel stays the
+    // schedule authority; this only keeps the old read face honest.
+    try {
+      facetWorkCell.flushLegacyMirror([...tasks.values()]);
+    } catch (err) {
+      console.warn(`[task-engine] legacy mirror flush failed: ${err?.message || err}`);
+    }
   });
 }
 
@@ -324,6 +336,16 @@ function loadTasks({ quiet = false } = {}) {
   if (!facetWorkCell) {
     if (!quiet) console.log("[task-engine] Loaded 0 task(s): no work route attached (in-memory only)");
     return false;
+  }
+  // Every load sees the legacy file: an init that happens AFTER a seed/rewrite
+  // (tests; a supervisor re-booting the front-end in-process) must not inherit
+  // only the previous generation's bindings — the importer is idempotent by
+  // id + createdAt, tombstone-aware, and a no-op when the file is unchanged.
+  // This is the reload-path half of the same seam ensureWorkCell() owns at boot.
+  try {
+    facetWorkCell.importJobs({ apply: true });
+  } catch (err) {
+    console.warn(`[task-engine] legacy import on load failed: ${err?.message || err}`);
   }
   for (const record of facetWorkCell.hydrateTaskRecords()) tasks.set(record.id, { ...record, job: null });
   for (const row of facetWorkCell.loadExecutionQueue()) {
@@ -347,7 +369,10 @@ async function initTaskEngine({ broadcast, runTurn, isBusy, onFinished, workerSt
   // attached — otherwise a re-init would silently fall back to "in-memory
   // only" and every record would vanish. A real cell passes its cell once at
   // boot; tests that only boot the engine get the route lazily via cron.js.
-  if (facetCell) facetWorkCell = facetCell;
+  // `false` is an explicit detach (tests that need a genuinely empty engine on
+  // a fresh store root; a real boot never passes it).
+  if (facetCell === false) facetWorkCell = null;
+  else if (facetCell) facetWorkCell = facetCell;
   broadcastFn = broadcast;
   runTurnFn = runTurn;
   abortExecutionFn = typeof abortTurn === "function" ? abortTurn : null;
