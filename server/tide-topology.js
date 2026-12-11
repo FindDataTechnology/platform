@@ -52,6 +52,129 @@ export const TIDE_ROLE_TOOLS = Object.freeze({
   "tide-steward": Object.freeze(["memory_query", "memory_read_page", "memory_write_page"]),
 });
 
+// ── CLI-verb duty (merge-steward-lane 2.2 / 3.1) ───────────────────────────
+//
+// `TIDE_ROLE_TOOLS` above is the MCP LEAF table. A `tide` CLI verb is not an MCP
+// leaf: putting `review-state` / `admit` / `merge` / `archive` there would fire
+// TIDE_ROLE_MCP_TOOLS_WIDEN (no pack allowTools entry) AND
+// TIDE_ROLE_MCP_TOOLS_REQUIRED (a pack that cannot declare a leaf that does not
+// exist) — the exact double failure recorded while 2.2 was first attempted.
+// So the two duties this change grants get their OWN double book:
+//   · platform side — this table;
+//   · pack side     — `resources.cliVerbs` on each `tide-coding-roles` agent,
+//                     which is a DIFFERENT repo (`fleet-packs`, cross-repo
+//                     dispatch). Until that half lands the gap is REPORTED as
+//                     `pending` — never hidden, never counted as green.
+export const TIDE_ROLE_CLI_VERBS = Object.freeze({
+  // The reviewer's executable exit (design 决策 2): a verdict is a ledger row,
+  // and this verb is the only CLI writer of it.
+  "tide-reviewer": Object.freeze(["review-state"]),
+  // The merge round's GATE. `merge` / `archive` are NOT `tide` verbs and never
+  // were: the steward moves commits with `git merge` and archives with
+  // `openspec archive` (its prompt says so, and toolFace=merge is what lets it
+  // run git). Declaring them here would be a dead channel — the command table
+  // check proved it (`TIDE_ROLE_CLI_VERB_NOT_A_COMMAND`, measured 2026-12-12).
+  // So the platform grants exactly the one verb the steward cannot do without.
+  "tide-steward": Object.freeze(["admit"]),
+});
+
+/** Pack-declared CLI verbs: `agents[].resources.cliVerbs` (absent = undeclared). */
+export function packCliVerbsOf(rolesManifest) {
+  const out = new Map();
+  const agents = Array.isArray(rolesManifest?.agents) ? rolesManifest.agents : [];
+  for (const agent of agents) {
+    if (typeof agent?.id !== "string" || !agent.id.trim()) continue;
+    const declared = agent?.resources?.cliVerbs;
+    if (declared === undefined) continue;
+    out.set(agent.id, Array.isArray(declared) ? declared.filter((v) => typeof v === "string" && v.trim()) : []);
+  }
+  return out;
+}
+
+/**
+ * Judge the CLI-verb duty table against (a) the real `tide` verb set and (b) the
+ * pack's declaration, both directions.
+ *
+ * `tideCommands` is injected on purpose: this module must not import the CLI
+ * bundle (server -> scripts would drag the whole command graph into every
+ * reader). A caller that omits it still gets the structural halves plus the
+ * pack double book, and `checkedCommands: false` says so out loud — a skipped
+ * judgement is reported, not passed off as one.
+ */
+export function validateRoleCliVerbs({
+  cliVerbs = TIDE_ROLE_CLI_VERBS,
+  tideCommands = null,
+  roleTools = TIDE_ROLE_TOOLS,
+  rolesManifest = null,
+} = {}) {
+  const errors = [];
+  const pending = [];
+  const checkedCommands = Array.isArray(tideCommands) && tideCommands.length > 0;
+  const commands = checkedCommands ? new Set(tideCommands) : null;
+  const packVerbs = rolesManifest ? packCliVerbsOf(rolesManifest) : null;
+  const owner = new Map();
+
+  for (const [role, verbs] of Object.entries(cliVerbs ?? {})) {
+    if (!TIDE_PERMISSION_ROLES.includes(role)) {
+      errors.push({ code: "TIDE_ROLE_CLI_VERB_UNKNOWN_ROLE", error: `cli verb table names unknown permission role '${role}'` });
+      continue;
+    }
+    if (!Array.isArray(verbs) || verbs.length === 0) {
+      errors.push({ code: "TIDE_ROLE_CLI_VERB_REQUIRED", error: `role '${role}' declares an empty CLI-verb duty` });
+      continue;
+    }
+    const mcpLeaves = new Set(roleTools?.[role] ?? []);
+    for (const verb of verbs) {
+      // The trap that made 2.2 blocked: a CLI verb smuggled into an MCP table.
+      if (mcpLeaves.has(verb)) {
+        errors.push({ code: "TIDE_ROLE_CLI_VERB_IS_MCP_LEAF", error: `role '${role}' verb '${verb}' is an MCP leaf — CLI verbs do not ride TIDE_ROLE_TOOLS` });
+      }
+      if (checkedCommands && !commands.has(verb)) {
+        errors.push({ code: "TIDE_ROLE_CLI_VERB_NOT_A_COMMAND", error: `role '${role}' verb '${verb}' is not a 'tide' CLI command` });
+      }
+      const claimedBy = owner.get(verb);
+      if (claimedBy && claimedBy !== role) {
+        errors.push({ code: "TIDE_ROLE_CLI_VERB_SHARED", error: `verb '${verb}' is granted to both '${claimedBy}' and '${role}'` });
+      } else {
+        owner.set(verb, role);
+      }
+    }
+    if (!packVerbs) continue;
+    if (!packVerbs.has(role)) {
+      // Cross-repo half outstanding: the pack is a separate checkout/commit.
+      pending.push({ role, verbs: [...verbs], reason: "pack does not declare resources.cliVerbs (cross-repo: fleet-packs/tide/tide-coding-roles)" });
+      continue;
+    }
+    const declared = new Set(packVerbs.get(role));
+    for (const verb of verbs) {
+      if (!declared.has(verb)) {
+        errors.push({ code: "TIDE_ROLE_CLI_VERB_UNBOOKED", error: `role '${role}' verb '${verb}' is granted by the topology but not declared by the pack` });
+      }
+    }
+    for (const verb of declared) {
+      if (!verbs.includes(verb)) {
+        errors.push({ code: "TIDE_ROLE_CLI_VERB_WIDEN", error: `role '${role}' pack declares CLI verb '${verb}' that the topology does not grant` });
+      }
+    }
+  }
+  // A pack may not mint a verb for a role the topology never grants at all.
+  if (packVerbs) {
+    for (const [role, declaredList] of packVerbs) {
+      const granted = cliVerbs?.[role] ?? [];
+      for (const verb of declaredList) {
+        if (granted.includes(verb)) continue;
+        if (!TIDE_PERMISSION_ROLES.includes(role)) {
+          errors.push({ code: "TIDE_ROLE_CLI_VERB_UNKNOWN_ROLE", error: `pack declares CLI verbs for unknown role '${role}'` });
+          continue;
+        }
+        if (errors.some((e) => e.code === "TIDE_ROLE_CLI_VERB_WIDEN" && e.error.includes(`role '${role}'`) && e.error.includes(`'${verb}'`))) continue;
+        errors.push({ code: "TIDE_ROLE_CLI_VERB_WIDEN", error: `role '${role}' pack declares CLI verb '${verb}' that the topology does not grant` });
+      }
+    }
+  }
+  return { ok: errors.length === 0, errors, pending, checkedCommands };
+}
+
 // ── pack layout reader (openspec: build-tide-pack-from-topology) ────────────
 //
 // The cast gate needs the two manifests, not the validator's judgment. Before
@@ -113,7 +236,7 @@ function skillContentOk(content) {
  * Validate the two tide pack manifests. Returns { ok, errors, warnings }.
  * Errors are structured so the publish/ship gate can name the exact field.
  */
-export function validateTideTopology({ rolesManifest, fleetManifest, runtimePresets = TIDE_RUNTIME_PRESETS, roleTools = TIDE_ROLE_TOOLS } = {}) {
+export function validateTideTopology({ rolesManifest, fleetManifest, runtimePresets = TIDE_RUNTIME_PRESETS, roleTools = TIDE_ROLE_TOOLS, cliVerbs = TIDE_ROLE_CLI_VERBS, tideCommands = null } = {}) {
   const errors = [];
   const warnings = [];
 
@@ -260,5 +383,13 @@ export function validateTideTopology({ rolesManifest, fleetManifest, runtimePres
   if (!check.ok) errors.push(...check.errors.map((e) => ({ code: e.code ?? "TIDE_ORCHESTRATION_INVALID", error: e.error })));
   warnings.push(...check.warnings);
 
-  return { ok: errors.length === 0, errors, warnings };
+  // ── CLI-verb duty (merge-steward-lane 2.2 / 3.1) ──────────────────────────
+  // Same double book as the MCP face, on the verb face: platform grants, pack
+  // declares. `pending` is the cross-repo half that has not landed yet; it is
+  // returned (a reader can see exactly which role still owes a declaration)
+  // and never folded into `ok`.
+  const cli = validateRoleCliVerbs({ cliVerbs, tideCommands, roleTools, rolesManifest });
+  if (!cli.ok) errors.push(...cli.errors);
+
+  return { ok: errors.length === 0, errors, warnings, cliVerbs: cli };
 }

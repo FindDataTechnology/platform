@@ -29,6 +29,8 @@ import {
   resolveTaskNeeds,
   findNeedsCycle,
   mergeGateFor,
+  normalizeGateDetail,
+  verifierGateEvidenceOf,
   taskCardPackOf,
   taskCardAgentOf,
   TIDE_CARD_PACK_FIELD,
@@ -766,4 +768,151 @@ test("6.1 NEGATIVE: a cyclic tasks.yaml refuses the dispatch and lists the cycle
   assert.match(r.stderr, /dependency cycle/);
   assert.match(r.stderr, /1\.1 → 2\.1 → 1\.1/);
   assert.doesNotMatch(r.stdout, /TIDE_PLAN/, "nothing was planned");
+});
+
+// ── merge-steward-lane 1.1: the verify stage's 止血 seam ─────────────────────
+//
+// A legacy change carries NO verify ROW, so `mergeGateFor` may accept the same
+// evidence `probe-role-dispatch-compliance` reads: the implement card's latest
+// `task.gate` detail, byRole=verifier ∧ four checks pass ∨ env_gated_pending.
+// Without a `gateDetailOf` reader the old answer must stay byte-for-byte (this
+// is the compatibility promise the CLI depends on), and a verify row always
+// wins — the fallback channel is never consulted when one exists.
+
+const VERIFIER_CHECKS = ["file-whitelist", "ci", "acceptance", "openspec"];
+const passingVerifierChecks = () => VERIFIER_CHECKS.map((id) => ({ id, status: "pass", reason: null, evidence: {} }));
+function seamImpl(over = {}) {
+  return {
+    taskId: "bl-demo--1.1",
+    kind: "implement",
+    changeId: "demo",
+    status: "done",
+    evidenceRef: { verdict: "pass", checks: passingVerifierChecks(), missing: [] },
+    ...over,
+  };
+}
+const seamReviewTask = () => ({ taskId: "bl-demo--2.1", kind: "review", changeId: "demo", status: "done", evidenceRef: null });
+const seamReviewRow = (taskId = "bl-demo--2.1") => ({ taskId, changeId: "demo", verdict: "pass", reasons: [], round: 1 });
+
+test("1.1 no verify row + verifier gate detail (four checks pass) → mergeable via the implement card", () => {
+  const detail = { byRole: "verifier", verdict: "pass", missing: [], checks: passingVerifierChecks() };
+  const r = mergeGateFor({
+    changeId: "demo",
+    tasks: [seamImpl(), seamReviewTask()],
+    reviews: [seamReviewRow()],
+    gateDetailOf: (taskId) => (taskId === "bl-demo--1.1" ? detail : null),
+  });
+  assert.equal(r.ok, true, JSON.stringify(r.missing));
+  assert.equal(r.verifySource, "implement-gate-detail");
+  assert.equal(r.evidence.verify[0].kind, "implement-gate-detail");
+  assert.equal(r.evidence.verify[0].byRole, "verifier");
+});
+
+test("1.1 no verify row + coordinator detail → still missing verify (no self-verification)", () => {
+  const detail = { byRole: "coordinator", verdict: "pass", missing: [], checks: passingVerifierChecks() };
+  const r = mergeGateFor({ changeId: "demo", tasks: [seamImpl(), seamReviewTask()], reviews: [seamReviewRow()], gateDetailOf: () => detail });
+  assert.equal(r.ok, false);
+  assert.ok(r.missing.includes("verify"), JSON.stringify(r.missing));
+  assert.equal(r.verifySource, "missing");
+});
+
+test("1.1 no verify row + no gate event at all → missing verify, not a crash", () => {
+  const r = mergeGateFor({ changeId: "demo", tasks: [seamImpl(), seamReviewTask()], reviews: [seamReviewRow()], gateDetailOf: () => null });
+  assert.equal(r.ok, false);
+  assert.deepEqual(r.missing, ["verify"]);
+  assert.equal(r.verifySource, "missing");
+});
+
+test("1.1 a verify row present → original path, gateDetailOf is never consulted", () => {
+  let asked = 0;
+  const verifyTask = {
+    taskId: "bl-demo--3.1",
+    kind: "verify",
+    changeId: "demo",
+    status: "done",
+    evidenceRef: { verdict: "pass", checks: passingVerifierChecks(), missing: [] },
+  };
+  const r = mergeGateFor({
+    changeId: "demo",
+    tasks: [seamImpl(), seamReviewTask(), verifyTask],
+    reviews: [seamReviewRow(), seamReviewRow("bl-demo--3.1")],
+    gateDetailOf: () => { asked += 1; return null; },
+  });
+  assert.equal(r.ok, true, JSON.stringify(r.missing));
+  assert.equal(r.verifySource, "verify-row");
+  assert.equal(asked, 0, "回退通道只在没有 verify 行时使用");
+});
+
+test("1.1 old callers (no gateDetailOf) get the old answer unchanged", () => {
+  const r = mergeGateFor({ changeId: "demo", tasks: [seamImpl(), seamReviewTask()], reviews: [seamReviewRow()] });
+  assert.equal(r.ok, false);
+  assert.deepEqual(r.missing, ["verify"]);
+  assert.equal(r.verifySource, "missing");
+});
+
+test("1.1 env_gated_pending by a verifier is admitted, and names its tail", () => {
+  const detail = {
+    byRole: "verifier",
+    verdict: "env_gated_pending",
+    missing: [],
+    checks: passingVerifierChecks(),
+    envGatedPending: { taskIds: ["4.1"] },
+  };
+  const r = mergeGateFor({ changeId: "demo", tasks: [seamImpl(), seamReviewTask()], reviews: [seamReviewRow()], gateDetailOf: () => detail });
+  assert.equal(r.ok, true, JSON.stringify(r.missing));
+  assert.deepEqual(r.envGatedPending, ["4.1"]);
+});
+
+test("1.1 a verifier detail with one failing check is not evidence", () => {
+  const checks = passingVerifierChecks();
+  checks[1] = { id: "ci", status: "fail", reason: "red", evidence: {} };
+  const r = mergeGateFor({
+    changeId: "demo",
+    tasks: [seamImpl(), seamReviewTask()],
+    reviews: [seamReviewRow()],
+    gateDetailOf: () => ({ byRole: "verifier", verdict: "pass", checks }),
+  });
+  assert.equal(r.ok, false);
+  assert.ok(r.missing.includes("verify"), JSON.stringify(r.missing));
+});
+
+test("1.1 the durable refusal event carries the new verifySource", () => {
+  const events = [];
+  mergeGateFor({
+    changeId: "demo",
+    tasks: [seamImpl(), seamReviewTask()],
+    reviews: [seamReviewRow()],
+    gateDetailOf: () => ({ byRole: "coordinator", verdict: "pass", checks: passingVerifierChecks() }),
+    recordEvent: (taskId, kind, payload) => events.push({ taskId, kind, payload }),
+  });
+  assert.equal(events.length, 1);
+  assert.equal(events[0].payload.detail.verifySource, "missing");
+  assert.deepEqual(events[0].payload.detail.missing, ["verify"]);
+});
+
+test("1.1/1.2 tide-regate's nested event shape is read (attempt + detail.detail)", () => {
+  const nested = { attempt: 2, detail: { byRole: "verifier", verdict: "pass", checks: passingVerifierChecks() } };
+  assert.deepEqual(normalizeGateDetail(nested), nested.detail);
+  const r = mergeGateFor({ changeId: "demo", tasks: [seamImpl(), seamReviewTask()], reviews: [seamReviewRow()], gateDetailOf: () => nested });
+  assert.equal(r.ok, true, JSON.stringify(r.missing));
+});
+
+test("1.1 verifierGateEvidenceOf judges one detail and says why it refused", () => {
+  const ok = verifierGateEvidenceOf("t1", { byRole: "verifier", verdict: "pass", checks: passingVerifierChecks() });
+  assert.equal(ok.ok, true);
+  const noDetail = verifierGateEvidenceOf("t1", null);
+  assert.equal(noDetail.ok, false);
+  assert.match(noDetail.reason, /task\.gate/);
+  const shortSet = verifierGateEvidenceOf("t1", { byRole: "verifier", verdict: "pass", checks: [{ id: "ci", status: "pass" }] });
+  assert.equal(shortSet.ok, false, "三检不是四检");
+  assert.ok(shortSet.failing.includes("file-whitelist"), JSON.stringify(shortSet.failing));
+  assert.equal(verifierGateEvidenceOf("t1", { verdict: "pass", checks: passingVerifierChecks() }).ok, false, "byRole 缺失不等于 verifier");
+});
+
+test("doc: a legacy card with no review row still owes 'review' — the 止血 only fixes the verify stage", () => {
+  const detail = { byRole: "verifier", verdict: "pass", missing: [], checks: passingVerifierChecks() };
+  const r = mergeGateFor({ changeId: "demo", tasks: [seamImpl()], reviews: [], gateDetailOf: () => detail });
+  assert.equal(r.ok, false);
+  assert.deepEqual(r.missing, ["review"]);
+  assert.equal(r.verifySource, "implement-gate-detail");
 });

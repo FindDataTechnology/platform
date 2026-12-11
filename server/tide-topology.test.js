@@ -332,3 +332,122 @@ test("red: an unknown toolFace is refused, never silently emptied", () => {
   // The six faces are one closed set on both sides of the boundary.
   assert.deepEqual([...TOOL_FACE_NAMES].sort(), ["code", "docs", "merge", "orchestrate", "review", "verify"]);
 });
+
+// ── CLI-verb duty: review-state / admit·merge·archive (merge-steward-lane 2.2/3.1)
+//
+// The verbs these two lanes gain are `tide` CLI verbs, not MCP leaves, so they
+// are NOT in TIDE_ROLE_TOOLS (adding them there fires WIDEN + REQUIRED at once —
+// the measured reason 2.2 first reported blocked). Their double book is
+// TIDE_ROLE_CLI_VERBS (platform) x `resources.cliVerbs` (pack, cross-repo).
+// Today the pack half is outstanding: the gate must SAY so (pending), never
+// pretend it passed, and must go red the moment either side drifts.
+const { TIDE_COMMANDS } = await import("../scripts/tide.mjs");
+const { TIDE_ROLE_CLI_VERBS, validateRoleCliVerbs, packCliVerbsOf } = await import("./tide-topology.js");
+
+const withCliVerbs = (roles, perRole) => {
+  const r = clone(roles);
+  for (const [id, verbs] of Object.entries(perRole)) {
+    const agent = r.agents.find((a) => a.id === id);
+    assert.ok(agent, `fixture is missing '${id}'`);
+    agent.resources.cliVerbs = [...verbs];
+  }
+  return r;
+};
+
+test("cli verbs: the duty table names real tide commands, never MCP leaves", () => {
+  const res = validateRoleCliVerbs({ tideCommands: TIDE_COMMANDS });
+  assert.equal(res.ok, true, JSON.stringify(res.errors));
+  assert.equal(res.checkedCommands, true, "判据必须真的过一遍命令表（不是空转）");
+  for (const [role, verbs] of Object.entries(TIDE_ROLE_CLI_VERBS)) {
+    for (const verb of verbs) {
+      assert.ok(TIDE_COMMANDS.includes(verb), `${role}/${verb} 不是 tide 的动词`);
+      assert.ok(!(TIDE_ROLE_TOOLS[role] ?? []).includes(verb), `${role}/${verb} 不许混进 MCP 叶表`);
+    }
+  }
+  assert.deepEqual(TIDE_ROLE_CLI_VERBS["tide-reviewer"], ["review-state"]);
+  // merge/archive 不是 tide 动词（git merge / openspec archive 是 steward 回合里的外部命令），
+  // 平台只授予它真正需要的准入那一句。
+  assert.deepEqual(TIDE_ROLE_CLI_VERBS["tide-steward"], ["admit"]);
+});
+
+test("cli verbs: today's pack declares none — the gate reports the cross-repo half as pending", () => {
+  const { rolesManifest } = load();
+  const res = validateTideTopology({ rolesManifest, fleetManifest: load().fleetManifest, tideCommands: TIDE_COMMANDS });
+  assert.equal(res.ok, true, JSON.stringify(res.errors));
+  assert.equal(res.cliVerbs.checkedCommands, true);
+  assert.deepEqual(
+    res.cliVerbs.pending.map((p) => p.role).sort(),
+    ["tide-reviewer", "tide-steward"],
+    "pack 侧 resources.cliVerbs 未声明 → 两岗都挂 pending（跨仓另派）",
+  );
+  assert.deepEqual(packCliVerbsOf(rolesManifest).size, 0, "真 pack 目前一个 cliVerbs 都没声明");
+});
+
+test("cli verbs GREEN the day the pack declares the same set (both sides agree)", () => {
+  const { rolesManifest, fleetManifest } = load();
+  const r = withCliVerbs(rolesManifest, {
+    "tide-reviewer": TIDE_ROLE_CLI_VERBS["tide-reviewer"],
+    "tide-steward": TIDE_ROLE_CLI_VERBS["tide-steward"],
+  });
+  const res = validateTideTopology({ rolesManifest: r, fleetManifest, tideCommands: TIDE_COMMANDS });
+  assert.equal(res.ok, true, JSON.stringify(res.errors));
+  assert.deepEqual(res.cliVerbs.pending, [], "两侧都声明后 pending 必须清空");
+  assert.equal(packCliVerbsOf(r).get("tide-steward").length, 1);
+});
+
+test("red: a pack declaring a verb the topology never grants is a widen", () => {
+  const { rolesManifest, fleetManifest } = load();
+  const r = withCliVerbs(rolesManifest, {
+    "tide-implementer": ["admit"],
+    "tide-reviewer": TIDE_ROLE_CLI_VERBS["tide-reviewer"],
+    "tide-steward": TIDE_ROLE_CLI_VERBS["tide-steward"],
+  });
+  const res = validateTideTopology({ rolesManifest: r, fleetManifest, tideCommands: TIDE_COMMANDS });
+  assert.equal(res.ok, false);
+  assert.ok(
+    res.errors.some((e) => e.code === "TIDE_ROLE_CLI_VERB_WIDEN" && /tide-implementer/.test(e.error) && /admit/.test(e.error)),
+    JSON.stringify(res.errors),
+  );
+});
+
+test("red: a pack that drops one granted verb is booked short (unbooked)", () => {
+  const { rolesManifest, fleetManifest } = load();
+  const r = withCliVerbs(rolesManifest, {
+    "tide-reviewer": TIDE_ROLE_CLI_VERBS["tide-reviewer"],
+    "tide-steward": [], // admit 丢了
+  });
+  const res = validateTideTopology({ rolesManifest: r, fleetManifest, tideCommands: TIDE_COMMANDS });
+  assert.equal(res.ok, false);
+  assert.ok(
+    res.errors.some((e) => e.code === "TIDE_ROLE_CLI_VERB_UNBOOKED" && /tide-steward/.test(e.error) && /admit/.test(e.error)),
+    JSON.stringify(res.errors),
+  );
+});
+
+test("red: a CLI verb smuggled into TIDE_ROLE_TOOLS is refused by name", () => {
+  const roleTools = { ...TIDE_ROLE_TOOLS, "tide-reviewer": [...TIDE_ROLE_TOOLS["tide-reviewer"], "review-state"] };
+  const res = validateRoleCliVerbs({ roleTools, tideCommands: TIDE_COMMANDS });
+  assert.equal(res.ok, false);
+  assert.ok(res.errors.some((e) => e.code === "TIDE_ROLE_CLI_VERB_IS_MCP_LEAF" && /review-state/.test(e.error)), JSON.stringify(res.errors));
+});
+
+test("red: an invented verb and a two-lane verb are both refused", () => {
+  const invented = validateRoleCliVerbs({
+    cliVerbs: { "tide-steward": ["admit", "ship-it"] },
+    tideCommands: TIDE_COMMANDS,
+  });
+  assert.equal(invented.ok, false);
+  assert.ok(invented.errors.some((e) => e.code === "TIDE_ROLE_CLI_VERB_NOT_A_COMMAND" && /ship-it/.test(e.error)), JSON.stringify(invented.errors));
+  const shared = validateRoleCliVerbs({
+    cliVerbs: { "tide-reviewer": ["review-state"], "tide-verifier": ["review-state"] },
+    tideCommands: TIDE_COMMANDS,
+  });
+  assert.equal(shared.ok, false);
+  assert.ok(shared.errors.some((e) => e.code === "TIDE_ROLE_CLI_VERB_SHARED" && /review-state/.test(e.error)), JSON.stringify(shared.errors));
+});
+
+test("cli verbs: without an injected command table the judgement says so instead of passing silently", () => {
+  const res = validateRoleCliVerbs({});
+  assert.equal(res.checkedCommands, false, "没给命令表 → 命令存在性这一半没判，必须自报");
+  assert.equal(res.ok, true, "结构面仍然判过（MCP 叶 / 共享动词）");
+});

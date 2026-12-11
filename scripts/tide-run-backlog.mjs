@@ -455,6 +455,45 @@ export function nextBacklogRound({ round = 1, maxRounds = 10, dispatched = 0, of
   return "continue";
 }
 
+// ── legacy change: review/verify placeholders (merge-steward-lane 5.1) ──────
+//
+// A change without tasks.yaml used to get ONE card, so `mergeGateFor` never saw
+// a review/verify ROW and `tide admit` could never exit 0 — no matter how much
+// of the tide flow ran. The 止血 seam (admit reading the implement card's
+// verifier `task.gate`) fixed the verify stage only; the review stage has no
+// equivalent shortcut. These two placeholder cards give the legacy shape the
+// same three-row evidence a plan-driven change has: `needs=[implement]` keeps
+// them queued until the implement card settles, and the multi-round dispatch
+// promotes them in order (implement → review → verify).
+//
+// Each card's gate evidence is ONE file its role is already allowed to write
+// (the reviewer/verifier prompts say "a notes/ file is the only thing you may
+// add"). The `verdict: pass` line is the pass condition: a block/fail verdict
+// must not write it, so the card honestly stays un-passed. Whether the verdict
+// is admissible is still `tide admit`'s call — the card only witnesses that a
+// verdict was filed.
+export const LEGACY_PLACEHOLDER_SLOTS = Object.freeze([
+  Object.freeze({ suffix: "review", kind: "review", role: "tide-reviewer", noteName: "review.md" }),
+  Object.freeze({ suffix: "verify", kind: "verify", role: "tide-verifier", noteName: "verify.md" }),
+]);
+export const LEGACY_PLACEHOLDER_VERDICT_EXPECT = "verdict: pass";
+
+/** Deterministic placeholder ids/roles/notes for one legacy implement card. */
+export function legacyPlaceholderSpecs(implementTaskId) {
+  if (typeof implementTaskId !== "string" || !implementTaskId.trim()) {
+    throw new Error("legacyPlaceholderSpecs: implementTaskId is required");
+  }
+  return LEGACY_PLACEHOLDER_SLOTS.map((slot) => ({
+    ...slot,
+    taskId: `${implementTaskId}--${slot.suffix}`,
+  }));
+}
+
+/** The one file a placeholder card's gate reads: `<change>/notes/<slot>.md`. */
+export function legacyPlaceholderNotePath(change, slot) {
+  return `openspec/changes/${change}/notes/${slot.noteName}`;
+}
+
 export async function main(argv = process.argv.slice(2)) {
 function arg(name, fallback = null) {
   const i = argv.indexOf(`--${name}`);
@@ -1076,7 +1115,57 @@ for (const change of changeList) {
     // ids are deterministic, so a registered-then-abandoned row poisons every
     // later dispatch of this change (TASK_DUPLICATE — hit for real 2026-12-10).
     built.push({ change, taskId, kind: "implement", legacy: true, repos: null, pairId: null, hasSpec, card });
-    groups.push({ change, legacy: true, repos: null, pairId: null, taskIds: [taskId], hasSpec });
+    const groupTaskIds = [taskId];
+    // merge-steward-lane 5.1: same wave, two queued placeholders. They are only
+    // built by the IMPLEMENTER lane: a `--role reviewer/verifier/steward` run is
+    // one card of duty and must not mint a parallel set of rows.
+    if (ROLE === "implementer") {
+      for (const slot of legacyPlaceholderSpecs(taskId)) {
+        const notePath = legacyPlaceholderNotePath(change, slot);
+        const slotAcceptance = [{ id: `${slot.suffix}-verdict`, kind: "file-contains", target: notePath, expect: LEGACY_PLACEHOLDER_VERDICT_EXPECT }];
+        const slotPrompt = [
+          slot.kind === "review"
+            ? reviewerPromptFor(change, openspecRoot, { note: arg("note", null) })
+            : verifierPromptFor(change, openspecRoot, { note: arg("note", null), repo: repoRoot }),
+          ``,
+          `This card IS the ${slot.kind.toUpperCase()} stage of a legacy change (no tasks.yaml — merge-steward-lane 5.1): 本 change 没有 plan 卡，这一张就是它的 ${slot.kind} 行。`,
+          `任务 id: \`${slot.taskId}\`。台账入口: ${slot.kind === "review" ? `\`tide review-state ${slot.taskId} --verdict pass|fail --reasons "..."\`` : `\`node scripts/tide-regate.mjs ${slot.taskId} --role verifier\``}。`,
+          `Gate evidence for THIS card: 把结论写进 ${notePath}，其中一行恰好是 \`${LEGACY_PLACEHOLDER_VERDICT_EXPECT}\`。判不出 pass 时必须不写这一行——卡片停在未过，才是诚实的结论。`,
+        ].join("\n");
+        const slotCard = buildTideTaskCard({
+          taskId: slot.taskId,
+          title: change,
+          prompt: slotPrompt,
+          waveId: wave.waveId,
+          changeId: change,
+          repo: repoRoot,
+          baseSha,
+          branch,
+          fileWhitelist: whitelist,
+          acceptance: slotAcceptance,
+          deliverable: "required",
+          deadlineSeconds: 1800,
+          runCwd,
+        });
+        slotCard.source.tide[TIDE_CARD_KIND_FIELD] = slot.kind;
+        slotCard.source.tide[TIDE_CARD_ROLE_FIELD] = slot.role;
+        slotCard.source.tide[TIDE_CARD_NEEDS_FIELD] = [taskId];
+        if (process.env.TIDE_PLAN_DUMP) {
+          console.log(`TIDE_PLAN ${JSON.stringify({
+            change, taskId: slot.taskId, id: slot.taskId, kind: slot.kind, role: slot.role,
+            pack: null, agent: null,
+            needs: [taskId], ledgerNeeds: [taskId], deliverable: "required",
+            acceptance: slotAcceptance, legacy: true, placeholder: true,
+          })}`);
+        }
+        built.push({
+          change, taskId: slot.taskId, kind: slot.kind, role: slot.role, legacy: true,
+          repos: null, pairId: null, hasSpec, card: slotCard, placeholder: true,
+        });
+        groupTaskIds.push(slot.taskId);
+      }
+    }
+    groups.push({ change, legacy: true, repos: null, pairId: null, taskIds: groupTaskIds, hasSpec });
     continue;
   }
 

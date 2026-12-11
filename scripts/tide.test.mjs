@@ -755,3 +755,62 @@ test("1.3 list --json carries the card's role, equal to the task.claimed event v
   const plainJson = JSON.parse(runTide(["list", "--wave", plain.stdout.trim().split("\n").pop(), "--json"], dbFile).stdout);
   assert.equal(plainJson.waves[0].tasks.find((t) => t.taskId === "bl-plain").role, null, "未声明 role 的卡仍是 null（不编造）");
 });
+
+// ── 7. legacy change: review/verify placeholders (merge-steward-lane 5.1) ───
+//
+// A change without tasks.yaml used to get ONE implement card, so admit never saw
+// a review/verify ROW and could never exit 0. The legacy branch now mints the
+// two placeholder rows in the same wave, chained needs=[implement]. Only the
+// IMPLEMENTER lane mints them: a role run is one card of duty and must not build
+// a parallel set of rows.
+function legacyFixture(name) {
+  const work = mkdtempSync(path.join(tmpRoot, `${name}-`));
+  const changeDir = path.join(work, "openspec", "changes", "legacy-demo");
+  mkdirSync(changeDir, { recursive: true });
+  writeFileSync(path.join(changeDir, "proposal.md"), "# legacy\n");
+  writeFileSync(path.join(changeDir, "tasks.md"), "- [ ] 1.1 do it\n");
+  execFileSync("git", ["init", "-q"], { cwd: work });
+  execFileSync("git", ["-C", work, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "base"], { cwd: work });
+  return { work, db: path.join(work, "tide.db") };
+}
+function dumpOf(r) {
+  assert.equal(r.status, 0, `stdout=${r.stdout}\nstderr=${r.stderr}`);
+  return r.stdout.split("\n").filter((l) => l.startsWith("TIDE_PLAN ")).map((l) => JSON.parse(l.slice("TIDE_PLAN ".length)));
+}
+
+test("5.1 a legacy change plans 3 cards: implement + review/verify placeholders chained by needs", () => {
+  const { work, db } = legacyFixture("legacy-placeholders");
+  const r = spawnSync(process.execPath, [
+    BACKLOG, "--changes", "legacy-demo", "--repo", work, "--cwd", work, "--db", db, "--dry-run",
+  ], { cwd: work, encoding: "utf8", timeout: 60_000, env: { ...process.env, TIDE_PLAN_DUMP: "1" } });
+  const dumped = dumpOf(r);
+  assert.deepEqual(dumped.map((d) => d.taskId).sort(), ["bl-legacy-demo", "bl-legacy-demo--review", "bl-legacy-demo--verify"]);
+  const byId = new Map(dumped.map((d) => [d.taskId, d]));
+  const impl = byId.get("bl-legacy-demo");
+  assert.equal(impl.kind, "implement");
+  assert.deepEqual(impl.needs, [], "implement 卡没有前置");
+  const review = byId.get("bl-legacy-demo--review");
+  assert.equal(review.kind, "review", "占位卡的 kind 是 review（admit 靠 kind 分段）");
+  assert.equal(review.role, "tide-reviewer");
+  assert.deepEqual(review.needs, ["bl-legacy-demo"], "占位卡挂在 implement 后面");
+  const verify = byId.get("bl-legacy-demo--verify");
+  assert.equal(verify.kind, "verify");
+  assert.equal(verify.role, "tide-verifier");
+  assert.deepEqual(verify.needs, ["bl-legacy-demo"]);
+  // 卡片判据是审核岗/验证岗真能写的那个 notes 文件，不是 tasks.md 勾选
+  for (const [card, note] of [[review, "review.md"], [verify, "verify.md"]]) {
+    const target = card.acceptance[0]?.target ?? "";
+    assert.equal(card.acceptance[0]?.kind, "file-contains");
+    assert.equal(target, `openspec/changes/legacy-demo/notes/${note}`);
+    assert.equal(card.acceptance[0]?.expect, "verdict: pass");
+  }
+});
+
+test("5.1 a --role reviewer run does not mint a parallel placeholder set", () => {
+  const { work, db } = legacyFixture("legacy-role-run");
+  const r = spawnSync(process.execPath, [
+    BACKLOG, "--changes", "legacy-demo", "--repo", work, "--cwd", work, "--db", db, "--dry-run", "--role", "reviewer",
+  ], { cwd: work, encoding: "utf8", timeout: 60_000, env: { ...process.env, TIDE_PLAN_DUMP: "1" } });
+  const dumped = dumpOf(r);
+  assert.deepEqual(dumped.map((d) => d.taskId), ["bl-legacy-demo"], "role 回合只建自己那张卡");
+});

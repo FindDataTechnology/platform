@@ -649,6 +649,20 @@ export function findChangeWave(ledger, changeId) {
  */
 export function admitView(result = {}) {
   const evidence = result?.evidence ?? {};
+  const verifyRows = Array.isArray(evidence.verify) ? [...evidence.verify] : [];
+  // `verifySource` is part of the `--json` contract (merge-steward-lane 1.2):
+  // the verify stage is answered by a ROW or by the implement card's verifier
+  // `task.gate`. A consumer that cannot tell them apart would read the 止血
+  // stand-in as a full stage. `mergeGateFor`'s own word wins; a bare view is
+  // classified from its rows so direct callers of this projection read the same
+  // value as the CLI.
+  const verifySource = typeof result?.verifySource === "string" && result.verifySource
+    ? result.verifySource
+    : verifyRows.some((e) => e?.kind === "implement-gate-detail")
+      ? "implement-gate-detail"
+      : verifyRows.length
+        ? "verify-row"
+        : "missing";
   return {
     ok: result?.ok === true,
     changeId: result?.changeId ?? null,
@@ -656,9 +670,14 @@ export function admitView(result = {}) {
     evidence: {
       implement: Array.isArray(evidence.implement) ? [...evidence.implement] : [],
       review: Array.isArray(evidence.review) ? [...evidence.review] : [],
-      verify: Array.isArray(evidence.verify) ? [...evidence.verify] : [],
+      verify: verifyRows,
     },
     envGatedPending: Array.isArray(result?.envGatedPending) ? [...result.envGatedPending] : [],
+    verifySource,
+    // Registered-but-undispatched placeholder cards (merge-steward-lane 5.2):
+    // each entry names the row, the lane that must run it and the command that
+    // files its conclusion, so `missing` is actionable instead of merely true.
+    nextActions: Array.isArray(result?.nextActions) ? result.nextActions.map((a) => ({ ...a })) : [],
   };
 }
 
@@ -690,21 +709,20 @@ export function admitHumanLines(view, { waveId = null, verifySource = null } = {
   // Which channel answered the verify stage: a verify ROW, or the implement
   // card's verifier `task.gate` (止血 seam). A reader who cannot see the
   // difference would treat a stand-in as a full stage. The caller's
-  // `verifySource` (mergeGateFor's own word) wins; a bare view is classified
-  // from the evidence rows so direct callers of this projection still read it.
-  const source = typeof verifySource === "string" && verifySource
-    ? verifySource
-    : v.evidence.verify.some((e) => e?.kind === "implement-gate-detail")
-      ? "implement-gate-detail"
-      : v.evidence.verify.length
-        ? "verify-row"
-        : "missing";
+  // `verifySource` (mergeGateFor's own word) wins; otherwise the projection's
+  // own classification talks — one rule, two faces, never two spellings.
+  const source = typeof verifySource === "string" && verifySource ? verifySource : v.verifySource;
   const VERIFY_SOURCE = {
     "verify-row": "verify 任务行",
     "implement-gate-detail": "实现卡 task.gate（byRole=verifier 四检全 pass）",
     missing: "无",
   };
   lines.push(`  证据来源: verify ← ${VERIFY_SOURCE[source] ?? source}`);
+  for (const a of v.nextActions) {
+    lines.push(`  下一动作: ${a.stage} 占位卡 ${a.taskId} 已登记未派发（status=${a.status ?? "?"}）`);
+    lines.push(`           派发: ${a.action}`);
+    lines.push(`           落账: ${a.filing}`);
+  }
   if (v.envGatedPending.length) lines.push(`  环境尾巴待验: ${v.envGatedPending.join(", ")}`);
   if (!v.ok) lines.push(`  补证据后重跑: tide admit --change ${v.changeId}`);
   return lines;
