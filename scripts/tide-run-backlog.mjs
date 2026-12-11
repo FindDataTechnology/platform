@@ -259,14 +259,27 @@ function promptFor(change, openspecRoot, { envGated = [], note = null, subagents
 // acceptance probes, records evidence, and MUST NOT write feature code. This is
 // the mechanism the user demanded: verification is a role-dispatched pass, not
 // the coordinator hand-running node --test.
-function verifierPromptFor(change, openspecRoot, { note = null } = {}) {
+function verifierPromptFor(change, openspecRoot, { note = null, repo = null } = {}) {
+  // Resolve the public github slug + HEAD sha CONCRETELY so the verifier does not
+  // have to go hunting (a verifier lane that spends 14min trying to discover the
+  // slug / hanging on network is the exact "他们做不了" gap — give it the command).
+  let slug = null, sha = null;
+  try {
+    const rem = execFileSync("git", ["-C", repo || process.cwd(), "remote", "get-url", "github"], { encoding: "utf8", timeout: 5000 }).trim();
+    const m = /github\.com[/:]([^/]+)\/([^/.]+?)(?:\.git)?(?:[/]|$)/.exec(rem);
+    if (m) slug = `${m[1]}/${m[2]}`;
+  } catch { /* no github remote */ }
+  try { sha = execFileSync("git", ["-C", repo || process.cwd(), "rev-parse", "HEAD"], { encoding: "utf8", timeout: 5000 }).trim(); } catch { /* no git */ }
+  const ciLine = slug
+    ? `- CI: run EXACTLY \`gh run list --repo ${slug} --commit ${sha} --limit 5 --json headSha,conclusion,status,databaseId\` and report the real conclusion (fail/pending/no-run are all valid answers). If it times out, retry once then report BLOCKED(ci-unreachable) — do not spin.`
+    : `- CI: this repo has no github remote; report the CI check as BLOCKED(no-public-remote).`;
   return [
     `VERIFY OpenSpec change \`${change}\` in this working tree. You are the tide VERIFIER role: your job is evidence, NOT implementation.`,
     `Read ${openspecRoot}/changes/${change}/{proposal,design,tasks,specs} first — the Scenarios are your acceptance criteria.`,
     ...(note ? [``, `Operator note (constraints for THIS run — obey it):`, note] : []),
     ``,
     `Your fixed actions (do ALL that apply; report real outputs, never fabricate):`,
-    `- CI: run \`gh run list --repo <slug> --limit 5 --json headSha,conclusion,status\` (or \`gh run view <id>\`) and report the REAL run id + conclusion. If the repo has no pushed sha / no run, say so. gh is available on PATH.`,
+    ciLine,
     `- Acceptance: for each Scenario, hit the real judge (a probe script, an HTTP endpoint, a log line, a unit test that exercises the real path) and record the exact command + its real output. A local green unit test is NOT sufficient for a "real CI" criterion.`,
     `- Report a per-task verdict: PASS (with evidence), FAIL (with the failing output), or BLOCKED(needs-environment) when the judge genuinely cannot run here (real device / external service down).`,
     ``,
@@ -396,7 +409,7 @@ for (const change of changeList) {
   const cardFor = (taskId, repoPath, repoBranch, repoBase, extra = {}) => buildTideTaskCard({
     taskId,
     title: change,
-    prompt: ROLE === "verifier" ? verifierPromptFor(change, openspecRoot, { note: arg("note", null) }) : promptFor(change, openspecRoot, { envGated: cls.envGated, note: arg("note", null), subagents: harnessConfig?.subagents ?? "prefer" }),
+    prompt: ROLE === "verifier" ? verifierPromptFor(change, openspecRoot, { note: arg("note", null), repo: repoRoot }) : promptFor(change, openspecRoot, { envGated: cls.envGated, note: arg("note", null), subagents: harnessConfig?.subagents ?? "prefer" }),
     waveId: wave.waveId,
     changeId: change,
     repo: repoPath,
