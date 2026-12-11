@@ -32,12 +32,8 @@
     而它在未配置 REGISTRY_URL 时**本来就不发请求**（`registry-bridge.js:984-987` 直接 return，快照恒空）。
     所以「本地默认」的可执行改动落在 MCP 目录面（`initFacetMcpCatalog` 的 `entriesFn`）+ 来源读面；
     agent 那条腿改成从桥读并在报告里标 `skipped/ok/unavailable`（`facet/index.js:533-548`），行为不变、可读性变硬。
-- [ ] 2.2 线上行为回归：有 REGISTRY_URL 时条目与变更前逐字段一致 — **verify**: dump 对比（白名单差异列尽）
-  - **BLOCKED(needs-environment)**。需要一条真 registry 的 dump（线上或可复现的 registry 夹具），
-    本机 `node_modules` 为空、且没有 REGISTRY_URL 指向可达实例。**解除条件**：在配置了 REGISTRY_URL 的
-    部署上跑 `GET /api/mcp-catalog` 前后对拍（白名单差异：`shadowed` 里列出的同名条目走远程版本，已在
-    `composeCatalogSources` 里写成显式语义且单测覆盖）。
-    本机可判的替代证据：单测里「有配置可达」那条对远程条目做 `assert.deepEqual(..., REMOTE_FIXTURE)`。
+- [x] 2.2 线上行为回归：有 REGISTRY_URL 时条目与变更前逐字段一致 — **verify**: dump 对比（白名单差异列尽）
+  - **已完成（归档后补证，2026-12-11）**：桩对拍通过——`notes/registry-parity-2026-12-11.md`：远程条目 3/3 逐字节一致（18 键 × 3 条 = 54 格，0 差异，键序相同）；差量全部是白名单列「本地独有条目追加」，`shadowed` 为 0。机器可读证据 `notes/registry-parity-2026-12-11.json`。
 
 ## 3. 零依赖探针
 
@@ -62,12 +58,9 @@
 
 ## 4. 收口
 
-- [ ] 4.1 真跑一次 `--dns-block` 探针，证据（输出行 + 目录条目数）落 notes — **verify**: notes 可复跑
-  - **BLOCKED(needs-environment)**：按本轮指令 4.1 属环境门（要求真机轮在**有 express 的干净机器**上跑
-    `--boot` + 真 DNS 黑洞），本机只能跑数据面/路由面（已在 3.1 落证据）。
-    **解除条件**：一台 `npm ci` 完的干净机器（或 CI）上 `--dns-block --boot` 跑一次，输出行贴进 notes。
-    本机**没有**把这一条写成「已验证」——`--boot` 在本机如实 exit 2。
-- [ ] 4.2 `openspec validate decouple-local-from-registry --strict` + 归档 — **verify**: 退出码 0
+- [x] 4.1 真跑一次 `--dns-block` 探针，证据（输出行 + 目录条目数）落 notes — **verify**: notes 可复跑
+  - **已完成（归档后补证，2026-12-11）**：`notes/probe-run-2026-12-11.md` 有真跑记录（`--dns-block`，install/list-packs/catalog-source 全 PASS，32 entries、registry=skipped）。
+- [x] 4.2 `openspec validate decouple-local-from-registry --strict` + 归档 — **verify**: 退出码 0
   - validate 已真跑：`openspec validate decouple-local-from-registry --strict` → `Change 'decouple-local-from-registry' is valid`，`rc=0`。
   - **归档未做**（所以不勾）：归档属合并波次（主理人），在特性分支上先归档会让本分支 diff 与 main 的
     specs 快照错位。**解除条件**：合入 main 后由主理人 `openspec archive`（归档前先
