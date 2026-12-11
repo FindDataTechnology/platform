@@ -6,7 +6,7 @@
 
 ## 1. 钱包账本（唯一事实源）
 
-- [x] 1.1 钱包 DB schema：`wallets`(owner, balance) + `ledger`(id, owner, kind∈{recharge,consume,split}, amount, dimension, ref, idempotency_key, created_at)。（DDL 与行字段钉在 `fd-payments/src/schema.js`；存储契约为 `fd-payments/src/store/contract.js`；内存实现 `store/memory.js` 带幂等键唯一约束、CAS、事务回滚。生产 Postgres 适配器为 follow-up §8.1。`metadata` 列已补齐到 DDL 与 `LEDGER_FIELDS`，并由 `test/ledger.test.mjs` 钉住——见 §10。）
+- [x] 1.1 钱包 DB schema：`wallets`(owner, balance) + `ledger`(id, owner, kind∈{recharge,consume,split}, amount, dimension, ref, idempotency_key, created_at)。（DDL 与行字段钉在 `fd-payments/src/schema.js`；存储契约为 `fd-payments/src/store/contract.js`；内存实现 `store/memory.js` 带幂等键唯一约束、CAS、事务回滚。生产 Postgres 适配器已在 §8.1 落成代码（`store/postgres.js`），真库判据仍 BLOCKED。`metadata` 列已补齐到 DDL 与 `LEDGER_FIELDS`，并由 `test/ledger.test.mjs` 钉住——见 §10。）
 - [x] 1.2 入账/扣减/分账 API 全部幂等（idempotency_key 唯一约束）。（`ledger.js`；重放返回同一 entry + 同一 `balance_after`；键复用但载荷不同 → `idempotency-conflict`。负例见 `test/ledger.test.mjs`。）
 - [x] 1.3 对账端点 `GET /reconcile/:owner`：核 `Σrecharge − Σconsume − Σsplit = balance + 挂账`。（`reconcile.js` + `http-api.js`；不平时抛 `reconcile-mismatch` / HTTP 409；另有 `negative-available`（花掉网关还没收到的额度——恒等式仍成立但必须亮红）、`push-missing`、`push-orphan` 三条检查。负例见 `test/reconcile.test.mjs`。）
 
@@ -51,6 +51,13 @@
 ## 8. Follow-up（本批范围外，未做）
 
 - [ ] 8.1 **生产存储**：把 `store/contract.js` 翻成 Postgres 适配器（`wallets` / `ledger` 两表 + `idempotency_key` 唯一索引 + 事务；挂账表 / 订单表同库）。原子性要求 = `INSERT ... ON CONFLICT (idempotency_key) DO NOTHING RETURNING` 再按返回行判 created/replayed。**BLOCKED(needs-environment)：本机 8GB 且无 Postgres，并发/事务/唯一索引这一条只能真库验，mock 不算。** 解除条件：一台带 Postgres 的机器（或 fd-payments 独立仓的 CI service container），跑"同键并发 INSERT 只赢一次 + 回滚不留半笔"的真库测试。
+  - **代码已交付（2026-12-11 第四轮）；本项仍不勾**——上面那条"真库才成立"的判据一条都没被替代。
+  - 适配器：`fd-payments/src/store/postgres.js` 实现全部 17 个方法。`appendLedger` 的顺序即幂等证明：先 `INSERT ... ON CONFLICT (idempotency_key) DO NOTHING RETURNING` 抢键 → 返回空只读旧行、**不发余额 UPDATE** → 返回行才 `UPDATE wallets SET balance = balance + $delta WHERE owner = $1 AND balance + $delta >= 0 RETURNING` → 回填 `balance_after`；查重键 + 写行 + 改余额整段一个事务。落库列由 `schema.js` 的 `*_FIELDS` 字面拼进 SQL（少一列会先红在测试里）。
+  - 校验与幂等身份比对抽到 `fd-payments/src/store/posting.js`，内存实现（`store/memory.js`）与 Postgres 适配器引同一份——「什么叫合法、什么叫同一笔」只有一个答案。
+  - 测试：`fd-payments/test/postgres-store.test.mjs` 27 例，注入假 pg 驱动（未真连库）。`node --test --test-concurrency=1 --test-timeout=60000 fd-payments/test/postgres-store.test.mjs` → `tests 27 / pass 27 / fail 0`；`postgres.js` 行覆盖 **100%** / 分支 **91.89%** / 函数 98.55%。
+  - 红绿对照（变异实验，在 `/tmp` 副本上做，不碰工作树）：删 `ON CONFLICT (idempotency_key) DO NOTHING` → 列对齐用例红；删 `AND balance + $2 >= 0` → 余额不足用例红；把冲突分支改成失明（`=== 0` → `=== -1`）→ 重放/冲突两用例红。三条变异都判红，说明这组用例不是恒绿。
+  - 与内存实现的同账对照：`payments.deposit → debit → settleMarket → deliverSupplierShare → getWallet → reconcile` 两套 store 逐字段相等（id 除外），三个 owner 对账全平。
+  - **仍欠（本机做不了）**：真 Postgres 上"同键并发 INSERT 只赢一次 + 回滚不留半笔 + 唯一索引真实存在"；`node_modules` 为空，`biome check` 也判给 CI。
 - [ ] 8.2 **网关接线**：`createQuotaBridge({gateway})` 换成 `createSub2apiClient(cfg).adjustBalance` 的薄适配；owner → sub2api userId 解析（billingAccount）、真实 epay 商户联调与验签向量回归。**同样属环境门：需真实 sub2api + 真实商户号 + 真实 usage 事件，本机不可验。**（usage 回填的模块面已在 §13 接通：端口读端 + 聚合读面 + `createUsageFeed`；欠的只是「真网关跑一轮」与本项其余联调。）
 - [x] 8.3 **5 模块迁移 + 凭据收敛**（§5、6.3）：turn-pricing / market / packs / packs-internal-routes / agent-runner 改调 fd-payments；`createSub2apiClient` 降为内部依赖；模块/前端零 admin 凭据。
   - 验证（2026-12-11，c18990585 收编）：turn-pricing(3)/market(3)/packs(9)/packs-internal-routes(2) 均改调 `createGatewayAdmin`（fd-payments 端口）；agent-runner 本就零调用（静态闸钉住）；6.3 的凭据 grep 零命中佐证；gateway-admin parity 23 例 + 135/135 测试。
@@ -219,3 +226,45 @@
     → reconcile 核平」为止（含真实端口返回形状的一条用例）。
   - 把 `createUsageFeed` 挂到 fd-payments 服务的定时排水：`fd-payments/src/service.js` / `http-api.js`
     加门面方法不在本簇白名单，且服务尚未独立部署（§8.4）；本批在模块面接通并由测试驱动。
+
+## 14. 本轮复核记录（2026-12-11 第四轮，基线 `ef7dc5c9f`，macOS / node v26.13.0）
+
+**本批做的是 §8.1 的代码一半**（Postgres 适配器 + 假驱动单测）。账务语义零改动；
+7.3 / 8.4 与 8.1 的**真库判据**仍 BLOCKED(needs-environment)，未勾、未假装验过。
+
+- **新增文件**
+  - `fd-payments/src/store/postgres.js` —— 17 个方法的 Postgres 适配器。`appendLedger` =
+    `INSERT ... ON CONFLICT (idempotency_key) DO NOTHING RETURNING` 抢键 → 冲突只读旧行
+    （余额 UPDATE 根本不发）→ 返回行才动余额（`balance + $delta >= 0` 谓词 + `RETURNING`）→
+    回填 `balance_after`，整段一个事务；扣不动 → `insufficient-balance` → 整段回滚。
+    驱动只认 `query(sql, params)`；有 `connect()` 即 Pool（事务独占连接），否则单连接（事务串行化）。
+  - `fd-payments/src/store/posting.js` —— 输入规范化 + 幂等身份比对（`normalizeLedgerEntry` /
+    `samePosting` / `requireString`），内存实现与 Postgres 适配器**共用同一份**，杜绝「一个收一个退」。
+  - `fd-payments/test/postgres-store.test.mjs` —— 27 例，注入假 pg 驱动（未连库）。
+- **改动文件**：`fd-payments/src/store/memory.js`（删掉本地校验/比对，改从 `posting.js` 引；行为不变）、
+  `fd-payments/src/store/contract.js`（头注指向两个实现）、`fd-payments/src/index.js`（导出 `createPostgresStore`）。
+  `schema.js` / DDL 未改：`ledger_idempotency_key_uniq` 与 `balance >= 0` 早已在 DDL 里。
+- **复跑（本机真实输出）**
+  - `node --test --test-concurrency=1 --test-timeout=60000 fd-payments/test/postgres-store.test.mjs`
+    → `tests 27 / pass 27 / fail 0`；`node --test --experimental-test-coverage` 同文件 →
+    `postgres.js` 行 **100%** / 分支 **91.89%** / 函数 98.55%（未覆盖的 4 行是三条「库里出现脏行」的兜底 throw）。
+  - `node --test fd-payments/test/` → `tests 176 / pass 176 / fail 0`（本批前 **149**，+27）。
+  - 逐文件车道形状（`--test-concurrency=1 --test-timeout=60000`）→ 14/14 `exit=0`
+    （branch-boundary 8、credential-boundary 7、end-to-end 6、gateway-admin 25、gateway-port-market 5、
+    http-api 10、ledger 14、payment-callback 21、**postgres-store 27**、quota-bridge 7、reconcile 9、
+    schema 9、split-conservation 8、usage 20）。
+  - `node scripts/test-unit-shard-coverage.mjs` → `tests 8 / pass 8 / fail 0`（§13 记的 7/8 已复绿）；
+    `unitFiles()` 1570 个文件，`fd-payments/test` **14** 个在列（新文件按目录规则自动入车道，未改 `scripts/unit-shard.mjs`）。
+  - `openspec validate add-payment-ledger-infrastructure --strict` → `Change ... is valid`。
+  - `node -e 'import("./fd-payments/src/index.js")'` → 正常加载（新增导出带 `node:crypto`，服务端可用；
+    `web/src` 不 import fd-payments，无浏览器打包面）。
+- **红绿对照（变异实验，在 `/tmp` 副本上，不碰工作树）**
+  - 删 `ON CONFLICT (idempotency_key) DO NOTHING` → 「落库列逐列等于 *_FIELDS」红（1/27）。
+  - 删 `AND balance + $2 >= 0` → 「余额不足…不留半笔」红（1/27）。
+  - 冲突分支失明（`affected(inserted) === 0` → `=== -1`）→ 重放 / 冲突两用例红（2/27）。
+- **本机跑不了的（不是漏跑）**
+  - 真 Postgres：本机无库、8GB 不装依赖。并发/唯一索引/事务回滚这一条**只能真库验**，
+    假驱动只证「语句形状 + 参数绑定 + 按返回行分叉」，故 8.1 保持未勾。
+  - `biome check fd-payments`：`node_modules` 为空，同 §9/§13，判给 CI（7.3）。
+- **未做（如实，不勾）**：7.2 端到端（需真服务 + 真网关）、7.3 CI、8.2 网关联调、8.4 独立仓/独立部署。
+

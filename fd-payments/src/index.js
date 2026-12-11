@@ -5,6 +5,8 @@ export { createGatewayAdmin, createQuotaGateway, resolveGatewayAdminConfig } fro
 // 2.4 的账本内核 + 接线：快照 → 差额 → consume；生产读端走 admin 端口；聚合读面同账同维。
 export { createUsageBackfill, createGatewayUsageReader, createUsageFeed, costToMinor, usageDimension, utcDay } from "./usage.js";
 export { createMemoryStore } from "./store/memory.js";
+// 8.1 的生产适配器：驱动注入（pg Pool / client），未连库不产生副作用。
+export { createPostgresStore } from "./store/postgres.js";
 export { assertStoreShape } from "./store/contract.js";
 export { createEpayAdapter, epaySign, epaySignBase } from "./channels/epay.js";
 export { createChannels } from "./channels/index.js";
