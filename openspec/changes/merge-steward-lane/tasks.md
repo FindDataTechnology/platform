@@ -58,6 +58,10 @@
   - **注册**: `node scripts/unit-shard.mjs --list | grep config-double-entry` → `test/config-double-entry-parity.test.mjs`（`UNIT_DIRS` 的 `test/*.test.mjs` lane 自动收，无需改 shard 配置）
   - **白名单缺口**: 卡片 `file_whitelist` 未列该文件；change-bound 卡的 `file-whitelist` 是 advisory（`server/tide-gate.js:12-18`：outside 记录不拦），按调度指示把测试落在 `test/` lane
 
+## 4.5 合并纪律：合并后主树复跑（2026-12-12 假绿事故）
+
+- [x] 4.5 「合并前 worktree 两侧测试、合并后主树同样绿」固化为合并检查单条目。事故：cron61 lane 提交给 `cron.js` 加了 `facetCell.setSettledObserver/setTickObserver` 调用，但 `server/facet-work-cell.js` 从未实现这两个方法——lane 在自己 worktree 报 22/22 绿（测的是旧依赖面），合并后主树 `test-cron-catchup` 8 个红。该提交因 lint 被拦未推上 gitee（坏事变好事）。纪律：(a) 实施岗提交前在自己 worktree 跑两侧文件（调用方+被调用方）的测试；(b) **收编者在合并后用主树复跑同一组测试**——lane 的 worktree 绿不是合并绿的证据；(c) 合并提交后立刻复跑，红则不得推送。 — **verify**: 本条自身即是证据（cron61 事故复现：`node --test scripts/test-cron-catchup.mjs` 在合并树 8 红；修复重做后两侧同时绿）
+
 ## 5. 第二阶段（正解，留 follow-up）
 
 - [ ] 5.1 `tide-run-backlog` legacy 分支建 review/verify 占位卡（needs=[implement]），主理人回合按序派 — **verify**: `TIDE_PLAN_DUMP` 断言 3 卡 + 回归测试
