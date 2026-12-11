@@ -16,11 +16,13 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import {
   WORK_STATES,
   cadencePeriodMs,
   createWorkEngine,
   createWorkStore,
+  nextOccurrence,
   occurrencesBetween,
   parseCadence,
 } from "../packages/facet-kernel/src/index.js";
@@ -84,7 +86,24 @@ const BINDING_FIELDS = [
   "when",
   "tz",
   "maxRuns",
+  // 打断留痕（fix-interrupted-turn-event-on-restart）：宿主执行事实，不是任务状态。
+  // 内核只回答「这行现在是 abandoned」；「哪次重启发现它被打断」与「回合事件是否
+  // 已补记」必须跨重启保留，否则每次开机都会刷新检测时刻、重复记账。
+  "interruptedAt",
+  "interruptionRecordedAt",
 ];
+
+/**
+ * 遗留记录的 trigger 词。比 trigger 更老的存储没有这个键（旧 task-engine 的
+ * loadTasks 把缺省当 "schedule"），所以缺省看 type：只有显式的 recurring/once
+ * 才是节奏任务。缺 type 的记录保持 6.1 的 manual 读法——它可能是一次性人工
+ * 点火（`when` 已过也不能被当成过期终态），宿主不替它发明节奏。
+ */
+export function triggerOf(record) {
+  if (!record || typeof record !== "object") return null;
+  if (record.trigger) return record.trigger;
+  return record.type === "recurring" || record.type === "once" ? "schedule" : "manual";
+}
 
 /**
  * Legacy jobs.json record → task state. `status` is the schedule-side word and
@@ -93,7 +112,7 @@ const BINDING_FIELDS = [
  */
 export function mapLegacyRecord(record) {
   if (!record || typeof record !== "object") return { taskState: null, label: "invalid", source: "record" };
-  if (record.trigger !== "schedule") return { taskState: null, label: "excluded", source: "trigger" };
+  if (triggerOf(record) !== "schedule") return { taskState: null, label: "excluded", source: "trigger" };
   // A retired schedule's status wins: `expired` is a designed terminal state,
   // and `completed` (including the max-runs cap) is committed even when the
   // final round failed (spec: finite runs close themselves out).
@@ -116,9 +135,54 @@ export function mapExecutionState(state) {
   return mapped;
 }
 
+/**
+ * 一条遗留记录是不是「停机时还在跑」的执行。执行态词 running/interrupted 是旧
+ * engine 的在场词；`status` 是排期侧的词（expired/completed 是设计终态，优先，
+ * 与 mapLegacyRecord 同一优先级）。返回 "running"（本次载入仍在跑）/ "interrupted"
+ * （早已落成 interrupted）/ null。
+ */
+export function legacyCrashWord(record) {
+  if (!record || typeof record !== "object") return null;
+  if (record.status === "expired" || record.status === "completed") return null;
+  if (record.paused === true) return null;
+  if (record.state === "running") return "running";
+  if (record.state === "interrupted") return "interrupted";
+  // 比 state 更老的存储：执行态从没落过盘，只有 status 停在 running。
+  if (record.state == null && record.status === "running") return "running";
+  return null;
+}
+
 export function toReadLabel(state) {
   if (!WORK_STATES.includes(state)) throw new Error(`task state '${state}' is outside the closed set`);
   return TASK_STATE_TO_READ_LABEL[state];
+}
+
+/**
+ * 「arm 不出来的排期」不是写面拒绝。旧调度器（node-schedule）对坏时区**不抛**：
+ * 记录留在册上、status 停在 scheduled、下一次触发永远不来（2026-11-15 线上
+ * job_1793545719158_u4ar00 的形状）。写面拒绝（6 段 cron 等）仍是"不入册"；
+ * 只有「表达式能解析、时区解析不出下一次触发」这一类必须入册并显式报错。
+ */
+export function armErrorOf(cadence, now = Date.now()) {
+  if (!cadence || cadence.status !== "rejected") return null;
+  if (!/invalid timezone/.test(String(cadence.reason ?? ""))) return null;
+  return { message: `schedule would never fire: ${cadence.reason}`, at: iso(now) };
+}
+
+/** 内核读面 → 旧排期侧 status 词（读面契约：scheduled/paused/error/expired/completed/failed/interrupted）。 */
+function scheduleStatusOf(task, binding) {
+  if (task.paused === true) return "paused";
+  if (binding?.armError) return "error";
+  switch (task.state) {
+    case "not_executed": return "expired";
+    case "committed": return "completed";
+    case "predicate_failed": return "failed";
+    case "abandoned": return "interrupted";
+    case "working":
+    case "leased":
+    case "produced": return "running";
+    default: return "scheduled";
+  }
 }
 
 function bindingOf(record) {
@@ -143,7 +207,7 @@ function iso(ms) {
  * stay intervals (never folded into cron). Returns null for manual tasks.
  */
 export function cadenceInputFromJob(job, { catchup = true, now = Date.now() } = {}) {
-  if (!job || job.trigger !== "schedule") return { status: "excluded", reason: "manual task — no cadence" };
+  if (!job || triggerOf(job) !== "schedule") return { status: "excluded", reason: "manual task — no cadence" };
   const notes = [];
   const input = {};
   if (job.cron) {
@@ -246,6 +310,14 @@ export class FacetWorkCell {
     this.dispatchCount = 0;
     this.ticking = false;
     this.bindings = { version: 1, rows: {} };
+    // Legacy read face (pre-6.1 installations only): when a jobs.json exists
+    // next to the store, the host keeps it as a compatibility MIRROR — imported
+    // records, status/state/error words and pause markers stay readable to tools
+    // that predate the work route. It is never created from scratch (a fresh
+    // installation has no legacy file) and the kernel remains the schedule
+    // authority; see flushLegacyMirror.
+    this.legacyFilePresent = false;
+    this.legacyRows = null;
   }
 
   async init() {
@@ -270,13 +342,36 @@ export class FacetWorkCell {
     // left alone for the engine to replay.
     const queueRows = readJsonOr(this.executionQueueFile, { version: 1, rows: [] }, { label: "facet-work execution queue" });
     const queuedIds = new Set((queueRows?.rows ?? []).map((row) => row?.id).filter(Boolean));
+    const repairAt = Date.now();
+    const repaired = [];
     for (const task of this.engine.list()) {
       if ((task.state === "working" || task.state === "leased") && !queuedIds.has(task.id)) {
-        this.engine.transition(task.id, "abandoned", { now: Date.now(), reason: "interrupted" });
+        this.engine.transition(task.id, "abandoned", { now: repairAt, reason: "interrupted" });
+        repaired.push(task.id);
       }
     }
     const state = readJsonOr(this.bindingsFile, { version: 1, rows: {} }, { label: "facet-work bindings" });
     this.bindings = state && typeof state === "object" && state.rows ? state : { version: 1, rows: {} };
+    // Legacy mirror source (see flushLegacyMirror). Presence is decided at boot:
+    // an installation that never had jobs.json must not gain one behind its back
+    // (pinned by test/facet-work-cell-integration "the host wrote no jobs.json").
+    this.legacyFilePresent = Boolean(this.jobsFile && fs.existsSync(this.jobsFile));
+    if (this.legacyFilePresent) {
+      const payload = readJsonOr(this.jobsFile, [], { label: "facet-work jobs" });
+      this.legacyRows = Array.isArray(payload) ? payload : Array.isArray(payload?.jobs) ? payload.jobs : [];
+    }
+    // 打断留痕（fix-interrupted-turn-event-on-restart 1.1）：检测时刻是「这次重启
+    // 打断了一轮」的唯一物证——settle() 不会跑，回合表因此缺一行，开机补记要靠
+    // 它（cron.sweepInterruptedTurnEvents 只认带 interruptedAt 且未记过的记录）。
+    // 6.1 之后任务状态归内核（working→abandoned 在内核里），但「什么时候发现的」
+    // 是宿主执行事实，落在 bindings 里；只盖第一次，已载过的记录不会被刷新。
+    if (repaired.length) {
+      for (const id of repaired) {
+        const row = this.bindings.rows[id] ?? (this.bindings.rows[id] = {});
+        if (row.interruptedAt === undefined) row.interruptedAt = repairAt;
+      }
+      this.saveBindings();
+    }
     return this;
   }
 
@@ -370,11 +465,15 @@ export class FacetWorkCell {
     this.store.putTask(next);
   }
 
-  declareRecord(record, { now = Date.now(), importKey = null } = {}) {
+  declareRecord(record, { now = Date.now(), importKey = null, armError = null } = {}) {
     if (!this.engine) throw new Error("facet-work cell is not initialized");
     if (!record?.id) throw new Error("task id is required");
     if (!record.prompt || typeof record.prompt !== "string") throw new Error("prompt is required");
-    const cadence = record.trigger === "schedule" ? cadenceInputFromJob(record, { catchup: this.catchup, now }).input : null;
+    const cadenceInfo = triggerOf(record) === "schedule" ? cadenceInputFromJob(record, { catchup: this.catchup, now }) : null;
+    // A rejected arm (bad tz) still declares a task — without a cadence, with the
+    // error on the binding — so the read face can show it and a tz edit can heal
+    // it in place. A rejected write-face form never reaches here (importJobs).
+    const cadence = cadenceInfo?.status === "accepted" ? cadenceInfo.input : null;
     const card = {
       schema: "run-card/1",
       id: record.id,
@@ -391,6 +490,15 @@ export class FacetWorkCell {
     const task = this.engine.declare(card, { now });
     if (task && task.id !== record.id) throw new Error(`kernel returned ${task.id}, expected ${record.id}`);
     this.dropUnserializableCronParse(record.id);
+    // An arm-broken record declared without a cadence has no paused flag to
+    // carry; the owner's intent ("not running") still has to survive the import
+    // (spec: a paused bad-tz task is not an error). An accepted cadence already
+    // carries paused through the kernel input.
+    if (record.paused === true && cadence == null) {
+      try {
+        if (this.engine.get(record.id)?.paused !== true) this.engine.pause(record.id, { now });
+      } catch { /* late close: the boot repair already moved on */ }
+    }
     const existing = this.bindings.rows[record.id];
     const nextKey = importKey ?? `${record.id}:${record.createdAt ?? ""}`;
     if (existing && existing.importKey && existing.importKey !== nextKey) {
@@ -400,9 +508,78 @@ export class FacetWorkCell {
       ...bindingOf(record),
       importKey: nextKey,
       boundAt: existing?.boundAt ?? iso(now),
+      // The file's schedule-side word at import time (scheduled / interrupted /
+      // …). The mirror restores it after a control overlay (pause, arm error)
+      // is lifted, so a healed task does not stay "error" in the legacy file.
+      legacyStatus: existing?.legacyStatus ?? record.status ?? "scheduled",
+      ...(armError ? { armError } : {}),
     };
+    // 载入改写（spec agent-fleet-core「回合结果事件」scenario「重启把在跑的记录改成
+    // interrupted」）：一条 jobs.json 记录以执行态 running / interrupted 落盘，就是
+    // 上次停机打断了一轮。6.1 之后「running」只有两个来源——内核的 working（由
+    // init() 的重启修复归为 abandoned）与这份旧文件；后者在导入时按同一语义归为
+    // abandoned，并把 lastRun 带进内核（回合事件的 startedAt 要落在真实那一天）。
+    const crashWord = legacyCrashWord(record);
+    if (crashWord) {
+      // The DECLARE anchor is the record's own clock (a gap is replayed from
+      // lastRun); the DETECTION clock is this boot. Conflating them stamped the
+      // interruptedAt of a 5-day-old row with 5 days ago and re-armed its stale
+      // window from the past — the next tick then ran the very round the sweep
+      // was about to record (2026-12-12: legacy interrupted fixture fired).
+      const detectedAt = Date.now();
+      this.markCrashLeftover(record.id, {
+        now: detectedAt,
+        lastRunAt: record.lastRun ?? null,
+        // 只有「本次载入仍在 running」才盖检测戳；早已是 interrupted 的历史记录
+        // 不盖（sweep 的 legacy 路径会补它，endedAt 取 startedAt 的零时长惯例）。
+        interruptedAt: crashWord === "running" ? detectedAt : null,
+      });
+    }
     this.saveBindings();
-    return { ok: true, id: record.id, state: task.state, deferred: cadence?.kind === "at" ? false : true };
+    return { ok: true, id: record.id, state: this.engine.get(record.id)?.state ?? task.state, deferred: cadence?.kind === "at" ? false : true };
+  }
+
+  /**
+   * 把一条停机遗留的在场执行标成 abandoned（work 路由读作 interrupted），
+   * 不自动重跑：下一次内核 tick 只会按节奏推进它自己的下一窗。
+   * 内核没有「什么时候发现的」这一格，检测时刻落 bindings（宿主执行事实）。
+   */
+  markCrashLeftover(id, { now = Date.now(), lastRunAt = null, interruptedAt = null } = {}) {
+    const task = this.store?.getTask?.(id);
+    if (!task) return null;
+    if (task.state !== "abandoned") {
+      try {
+        this.engine.transition(id, "abandoned", { now, reason: "interrupted" });
+      } catch (err) {
+        // 终态（not_executed）不该被「打断」，如实留痕即可（spec 只补 running 遗留）。
+        this.log?.warn?.(`[facet-work] crash-mark refused for ${id}: ${err?.message || err}`);
+        return null;
+      }
+    }
+    const next = this.store.getTask(id);
+    if (!next) return null;
+    if (lastRunAt) next.lastRunAt = lastRunAt;
+    this.store.putTask(next);
+    // A HISTORICAL interrupted row (no detection stamp: the old ledger had
+    // already persisted `interrupted`, the round is long gone) must not fire its
+    // stale window on the next tick — that window is the interrupted round's
+    // own beat, not a fresh one. Re-arm the rhythm from `now`: the next FUTURE
+    // occurrence is what fires. A row interrupted BY THIS boot ("running" →
+    // stamped) keeps its kernel-advanced nextAt (the interrupted round already
+    // consumed it; the following window is a normal round).
+    if (interruptedAt == null && next.cadence) {
+      try {
+        const nextAt = nextOccurrence(next.cadence, now);
+        next.nextAt = nextAt == null ? null : iso(nextAt);
+        this.store.putTask(next);
+      } catch (err) {
+        this.log?.warn?.(`[facet-work] crash re-arm refused for ${id}: ${err?.message || err}`);
+      }
+    }
+    if (interruptedAt != null) {
+      this.bindings.rows[id] = { ...(this.bindings.rows[id] ?? {}), interruptedAt };
+    }
+    return this.get(id);
   }
 
   updateRecord(id, patch, { now = Date.now() } = {}) {
@@ -426,22 +603,41 @@ export class FacetWorkCell {
       sessionTitle: patch.sessionTitle ?? existing?.sessionTitle,
       createdAt: existing?.createdAt,
     };
+    // Arm verdict of the POST-edit form: an accepted cadence clears a stale arm
+    // error (owner fixes the tz → the schedule heals in place); a still-broken
+    // one refreshes it. The kernel keeps the task address either way, so the
+    // read face and a later edit can still find the row.
+    let armError = null;
     if (record.trigger === "schedule") {
-      const cadence = cadenceInputFromJob(record, { catchup: this.catchup, now }).input;
-      const card = {
-        ...task.card,
-        id,
-        input: { prompt: record.prompt },
-        ...(cadence ? { cadence } : {}),
-      };
-      this.engine.update(id, card, { now });
+      const cadenceInfo = cadenceInputFromJob(record, { catchup: this.catchup, now });
+      if (cadenceInfo.status === "accepted") {
+        const card = {
+          ...task.card,
+          id,
+          input: { prompt: record.prompt },
+          cadence: cadenceInfo.input,
+        };
+        this.engine.update(id, card, { now });
+      } else {
+        const card = { ...task.card, id, input: { prompt: record.prompt } };
+        delete card.cadence;
+        this.engine.update(id, card, { now });
+        armError = armErrorOf(cadenceInfo, now);
+      }
     } else {
       const card = { ...task.card, id, input: { prompt: record.prompt } };
       delete card.cadence;
       this.engine.update(id, card, { now });
     }
     this.dropUnserializableCronParse(id);
-    this.bindings.rows[id] = { ...(existing ?? {}), ...bindingOf(record) };
+    // `bindingOf` never carries status/next_run; armError is a host execution
+    // fact (like interruptedAt), so it rides the binding beside them. The
+    // original schedule-side word is kept as `legacyStatus`: the compatibility
+    // mirror must be able to restore it when an arm error heals (a projection
+    // that read the file's own "error" back would never escape it).
+    this.bindings.rows[id] = { ...(existing ?? {}), ...bindingOf(record), legacyStatus: existing?.legacyStatus ?? record.status ?? "scheduled" };
+    if (armError) this.bindings.rows[id].armError = armError;
+    else delete this.bindings.rows[id].armError;
     this.saveBindings();
     return this.get(id);
   }
@@ -454,6 +650,99 @@ export class FacetWorkCell {
 
   saveExecutionQueue(rows = []) {
     atomicWriteJsonSync(this.executionQueueFile, { version: 1, rows, savedAt: new Date().toISOString() }, { mode: 0o600 });
+  }
+
+  /** Record (once) the intent to replay a round that was queued when the host stopped. */
+  ensureQueuedIntent(id, queuedAt = Date.now()) {
+    const rows = this.loadExecutionQueue();
+    if (rows.some((row) => row?.id === id)) return false;
+    rows.push({ id, queuedAt, queuedBy: "restart" });
+    this.saveExecutionQueue(rows);
+    return true;
+  }
+
+  /**
+   * Project one live task into the legacy jobs.json vocabulary. Fields the host
+   * does not own (next_run, run counters) keep their baseline value: the kernel
+   * read face answers those, and a boot that only evaluates a gap must not
+   * rewrite the file (spec 6.1: migration import is read-only until something
+   * the legacy file can see actually changed).
+   */
+  legacyRowFor(host) {
+    const baseline = (this.legacyRows ?? []).find((row) => row?.id === host?.id) ?? null;
+    const binding = host?.binding ?? this.bindings.rows[host?.id] ?? {};
+    const row = baseline ? { ...baseline } : { id: host.id, status: "scheduled", paused: false };
+    if (!baseline) {
+      row.trigger = host.trigger ?? binding.trigger ?? "schedule";
+      row.type = host.type ?? binding.type ?? (row.trigger === "schedule" ? "recurring" : "manual");
+    }
+    // Schedule form + binding passthrough: the binding is the host's declaration.
+    for (const key of BINDING_FIELDS) {
+      if (key === "pausedBy" || key === "interruptedAt" || key === "interruptionRecordedAt") continue;
+      const value = binding[key] !== undefined ? binding[key] : host[key];
+      if (value !== undefined && value !== null) row[key] = value;
+    }
+    if (host.prompt !== undefined && host.prompt !== null) row.prompt = host.prompt;
+    // CONTROL facts only. This file is a compatibility echo for readers that
+    // predate the work route, not a second execution ledger: the schedule form
+    // above plus the two control verdicts the old face branched on — owner
+    // pause (paused/pausedBy) and an arm that can never fire (status=error +
+    // error). Execution evidence (state/history/runs/last_run) stays in the
+    // kernel read API; echoing it would make every settled round rewrite the
+    // file (spec 6.1: an imported file is never rewritten by a run).
+    row.paused = host.paused === true;
+    const pausedBy = host.pausedBy !== undefined ? host.pausedBy : binding.pausedBy;
+    if (pausedBy !== undefined && pausedBy !== null) row.pausedBy = pausedBy;
+    else if (row.pausedBy !== undefined) row.pausedBy = null;
+    const armError = binding.armError?.message ?? null;
+    if (row.paused) {
+      row.status = "paused";
+      delete row.error;
+    } else if (armError) {
+      row.status = "error";
+      row.error = armError;
+    } else {
+      row.status = binding.legacyStatus ?? baseline?.status ?? "scheduled";
+      if (row.error !== undefined) delete row.error;
+    }
+    return row;
+  }
+
+  /**
+   * Compatibility mirror for installations that still carry jobs.json.
+   *
+   * The kernel remains the schedule authority; this file is a readable echo of
+   * it for tools that predate the work route (and for the boot importer). It is
+   * written only when a legacy file already exists — a fresh installation never
+   * gains one — and only when a projected row actually changed, so an idle boot
+   * leaves the file byte-identical (spec 6.1: the import is read-only until the
+   * host mutates something). Rows that were never imported (write-face rejects,
+   * manual records) are preserved verbatim: the importer must not destroy what
+   * it cannot own.
+   */
+  flushLegacyMirror(records = []) {
+    if (!this.legacyFilePresent || !this.jobsFile) return { ok: false, code: "NO_LEGACY_FILE", written: false };
+    const rows = Array.isArray(this.legacyRows) ? this.legacyRows.map((row) => ({ ...row })) : [];
+    const indexById = new Map();
+    rows.forEach((row, index) => { if (row?.id) indexById.set(row.id, index); });
+    for (const host of records) {
+      if (!host?.id) continue;
+      const projected = this.legacyRowFor(host);
+      const index = indexById.get(host.id);
+      if (index === undefined) {
+        indexById.set(host.id, rows.length);
+        rows.push(projected);
+      } else {
+        rows[index] = projected;
+      }
+    }
+    // Operator removals stay removed: the tombstone is in the binding table, and
+    // the mirror must not keep advertising a row the host deleted.
+    const filtered = rows.filter((row) => !(row?.id && this.bindings.rows[row.id]?.removedAt));
+    if (isDeepStrictEqual(filtered, this.legacyRows ?? [])) return { ok: true, written: false };
+    atomicWriteJsonSync(this.jobsFile, filtered, { mode: 0o600 });
+    this.legacyRows = filtered;
+    return { ok: true, written: true, rows: filtered.length };
   }
 
   /**
@@ -492,11 +781,19 @@ export class FacetWorkCell {
       : null;
     const readLabel = task.state === "pending" && lastLabel ? lastLabel : toReadLabel(task.state);
     const missedTotal = task.missedTotal ?? 0;
+    // `state` stays inside the closed six-label set (读面契约); `status` keeps
+    // the pre-6.1 schedule-side word consumers already branch on — in
+    // particular `paused` (owner stop) and `error` (arm never fires). Without
+    // the split a paused post read back as "queued" and every converge pass
+    // judged the owner's stop by the wrong word.
+    const status = scheduleStatusOf(task, binding);
+    const armError = binding.armError?.message ?? null;
     return {
       id: task.id,
       taskState: task.state,
       state: readLabel,
-      status: readLabel,
+      status,
+      error: armError,
       paused: task.paused === true,
       nextRun: task.nextAt ?? null,
       lastRun: task.lastRunAt ?? null,
@@ -520,6 +817,11 @@ export class FacetWorkCell {
       prompt: task.card.input.prompt,
       trigger: binding.trigger ?? (task.cadence ? "schedule" : "manual"),
       type: binding.type ?? (task.cadence ? "recurring" : "manual"),
+      // Target ref (pre-6.1 list face): persona/cluster refs ride `preset`, an
+      // a2a/tool target its id. clientShape answers the same trio; the list
+      // face must not be the one place a target disappears.
+      target: { type: binding.targetType ?? "persona", ref: binding.preset ?? null },
+      sourceTag: binding.sourceTag ?? null,
       // Flat passthrough of the binding fields the pre-6.1 list face carried
       // at the top level: cron.listJobs() consumers filter on `j.sourceTag`
       // (+ preset/carrier/flow/card…). 6.1 moved them into `binding`, and the
@@ -582,7 +884,9 @@ export class FacetWorkCell {
 
   remove(id) {
     this.engine.delete(id);
-    delete this.bindings.rows[id];
+    // 墓碑，不是删除：旧 jobs.json 每次 boot 都会被对账导入一次，删掉 binding
+    // 会让那一行在下一次 boot 复活。保留 id 的 removedAt，导入器据此跳过。
+    this.bindings.rows[id] = { ...(this.bindings.rows[id] ?? {}), removedAt: iso(Date.now()) };
     this.saveBindings();
     return true;
   }
@@ -618,37 +922,67 @@ export class FacetWorkCell {
         items.push({ id: null, status: "rejected", reason: "record has no id" });
         continue;
       }
-      if (record.trigger !== "schedule") {
+      if (triggerOf(record) !== "schedule") {
         counts.excluded += 1;
-        items.push({ id: record.id, status: "excluded", reason: `trigger='${record.trigger ?? "manual"}' — manual task, no cadence` });
+        items.push({ id: record.id, status: "excluded", reason: `trigger='${triggerOf(record)}' — manual task, no cadence` });
         continue;
       }
       const cadence = cadenceInputFromJob(record, { catchup: this.catchup, now });
-      if (cadence.status !== "accepted") {
+      const armError = cadence.status === "accepted" ? null : armErrorOf(cadence, now);
+      if (cadence.status !== "accepted" && !armError) {
         counts.rejected += 1;
         items.push({ id: record.id, status: "rejected", reason: cadence.reason, legal: cadence.legal, suggestion: cadence.suggestion });
         continue;
       }
       counts.accepted += 1;
       if (!apply) {
-        items.push({ id: record.id, status: "accepted", cadence: cadence.cadence.kind, notes: cadence.notes });
+        items.push({
+          id: record.id,
+          status: "accepted",
+          cadence: cadence.status === "accepted" ? cadence.cadence.kind : null,
+          armed: !armError,
+          notes: armError ? [...(cadence.notes ?? []), armError.message] : cadence.notes,
+        });
         continue;
       }
-      const existing = this.bindings.rows[record.id];
-      const key = `${record.id}:${record.createdAt ?? ""}`;
-      if (existing && existing.importKey === key && this.engine.get(record.id)) {
+      // Pre-split records carry `paused` and no `pausedBy`; backfilling "fleet"
+      // is the old, resumable interpretation (spec: operator pause durability).
+      const source = record.paused === true && record.pausedBy === undefined ? { ...record, pausedBy: "fleet" } : record;
+      const existing = this.bindings.rows[source.id];
+      const key = `${source.id}:${source.createdAt ?? ""}`;
+      if (existing?.removedAt) {
+        // 墓碑：操作员删过的任务不能被下一次 boot 从只读旧文件里重新导入。
         counts.skipped += 1;
-        items.push({ id: record.id, status: "skipped", reason: "already imported (id + createdAt)" });
+        items.push({ id: source.id, status: "skipped", reason: "removed by the operator" });
         continue;
       }
-      const declared = this.declareRecord(record, { now: importAnchorMs(record, now), importKey: key });
+      // A legacy file rewritten with a crash word is a NEW interruption: a marker
+      // left in the binding by the previous boot must not dedupe it (the file is
+      // the fresher witness — it has no interruptionRecordedAt). The mirror
+      // persists the marker back into the file once the event lands, so the
+      // second boot of the SAME crash still dedupes.
+      const crashWord = legacyCrashWord(source);
+      if (crashWord && existing && source.interruptionRecordedAt == null) {
+        delete this.bindings.rows[source.id].interruptionRecordedAt;
+        existing.interruptionRecordedAt = undefined;
+      }
+      if (existing && existing.importKey === key && this.engine.get(source.id)) {
+        counts.skipped += 1;
+        items.push({ id: source.id, status: "skipped", reason: "already imported (id + createdAt)" });
+        continue;
+      }
+      const declared = this.declareRecord(source, { now: importAnchorMs(source, now), importKey: key, armError });
       if (!declared.ok) {
         counts.rejected += 1;
-        items.push({ id: record.id, status: "rejected", reason: declared.reason, code: declared.code });
+        items.push({ id: source.id, status: "rejected", reason: declared.reason, code: declared.code });
         continue;
       }
+      // Execution intent persisted by the old engine: a round queued at shutdown
+      // is replayed, not lost. The queue file is the host's execution intent —
+      // the same seam a native queued round uses.
+      if (source.state === "queued" && source.paused !== true) this.ensureQueuedIntent(source.id, now);
       counts.imported += 1;
-      items.push({ id: record.id, status: "imported", state: declared.state, notes: cadence.notes });
+      items.push({ id: source.id, status: "imported", state: declared.state, armed: !armError, notes: cadence.notes });
     }
     return {
       ok: true,
@@ -668,25 +1002,40 @@ export class FacetWorkCell {
    * Only execution-relevant fields are derived; no task state is persisted.
    */
   hydrateTaskRecords() {
-    return this.list().map((task) => ({
-      ...task.binding,
-      id: task.id,
-      trigger: task.trigger ?? task.binding.trigger ?? "schedule",
-      type: task.type ?? task.binding.type ?? "schedule",
-      prompt: task.prompt,
-      targetType: task.binding.targetType ?? "persona",
-      state: null,
-      status: null,
-      paused: task.paused,
-      runs: task.runs ?? 0,
-      maxRuns: task.binding.maxRuns ?? null,
-      error: null,
-      nextRun: task.nextAt ?? null,
-      history: [],
-      missed: 0,
-      lastRun: task.lastRun,
-      job: null,
-    }));
+    return this.list().map((task) => {
+      // 载入改写（spec agent-fleet-core「重启把在跑的记录改成 interrupted」）：
+      // 内核说这行是 abandoned，就是「上次停机打断了一轮」的执行态读法。engine
+      // 的回合补记 sweep 读的是宿主记录的 state，所以这里必须如实给 interrupted
+      // （而不是 null）——6.1 之前的那次改写发生在 loadTasks 里，随旧 jobs.json
+      // 读链一起被删掉，回合表从此对这一类重启失明（2026-12-12 回归）。
+      const interrupted = task.taskState === "abandoned";
+      const armError = task.binding?.armError?.message ?? null;
+      return {
+        ...task.binding,
+        id: task.id,
+        trigger: task.trigger ?? task.binding.trigger ?? "schedule",
+        type: task.type ?? task.binding.type ?? "schedule",
+        prompt: task.prompt,
+        targetType: task.binding.targetType ?? "persona",
+        // The pre-6.1 read face normalized an absent owner/fleet tag to null;
+        // consumers test `=== null`, not `undefined`.
+        sourceTag: task.binding.sourceTag ?? null,
+        state: interrupted ? "interrupted" : null,
+        // The schedule-side word a legacy record carries (scheduled/paused/error/
+        // expired…). `armError` overrides it so an un-armable record reads broken
+        // exactly as it did under the old scheduler (spec: arm-silent-stall).
+        status: interrupted ? "interrupted" : task.status,
+        paused: task.paused,
+        runs: task.runs ?? 0,
+        maxRuns: task.binding.maxRuns ?? null,
+        error: interrupted ? "cell restarted during execution" : armError,
+        nextRun: task.nextRun ?? task.nextAt ?? null,
+        history: [],
+        missed: 0,
+        lastRun: task.lastRun,
+        job: null,
+      };
+    });
   }
 
   startDriver({ tickMs = this.tickMs, now = Date.now() } = {}) {
@@ -765,7 +1114,18 @@ export function getFacetWorkCell(options = {}) {
   return singleton;
 }
 
-export async function resetFacetWorkCellForTests() {
+/**
+ * Close and drop the process-lifetime cell. One boot = one cell: a front-end
+ * that re-initializes in the same process (tests, a supervisor restarting the
+ * scheduling front-end) must not inherit the previous cell's store, bindings
+ * or driver — the legacy import only runs on a cell with empty bindings, so a
+ * reused cell would never see the next boot's jobs.json.
+ */
+export function resetFacetWorkCell() {
   singleton?.close?.();
   singleton = null;
+}
+
+export async function resetFacetWorkCellForTests() {
+  resetFacetWorkCell();
 }
