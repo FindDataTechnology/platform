@@ -594,6 +594,9 @@ function perCardPackFixture(name) {
     "    acceptance:",
     "      - id: a1",
     "        kind: command-succeeds",
+    // command-succeeds must name the command since tide-card-acceptance-command-field
+    // (a bare entry is a plan error, never a worker-turn fallback).
+    "        target: node --version",
   ].join("\n");
   writeFileSync(path.join(changeDir, "tasks.yaml"), [
     "tasks:",
