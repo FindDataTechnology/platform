@@ -1,0 +1,31 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-gate-judgment-quality
+    files:
+      - scripts/tide-run-backlog.mjs
+      - server/tide-gate.js
+    acceptance:
+      - id: lint-check-exists
+        kind: file-contains
+        target: server/tide-gate.js
+        expect: "not_applicable_lint_entry"
+    cls: codeable
+  - id: "2.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-gate-judgment-quality
+    needs: ["1.1"]
+    files:
+      - server/tide-task-plan.js
+      - scripts/tide-run-backlog.mjs
+    acceptance:
+      - id: weak-criterion-warn-exists
+        kind: file-contains
+        target: server/tide-task-plan.js
+        expect: "weak_criterion"
+      - id: plan-tests-green
+        kind: command-succeeds
+        command: node --test server/tide-task-plan.test.js
+    cls: codeable
