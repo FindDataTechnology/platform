@@ -29,6 +29,10 @@ import {
   resolveTaskNeeds,
   findNeedsCycle,
   mergeGateFor,
+  taskCardPackOf,
+  taskCardAgentOf,
+  TIDE_CARD_PACK_FIELD,
+  TIDE_CARD_AGENT_FIELD,
   TASK_PLAN_KINDS,
 } from "./tide-task-plan.js";
 import {
@@ -105,6 +109,8 @@ const yaml = (tasks) => `tasks:\n${tasks.map((t) => {
   const lines = [`  - id: "${t.id}"`, `    kind: ${t.kind}`];
   if (t.role) lines.push(`    role: ${t.role}`);
   if (t.change) lines.push(`    change: ${t.change}`);
+  if (t.pack !== undefined) lines.push(`    pack: ${JSON.stringify(t.pack)}`);
+  if (t.agent !== undefined) lines.push(`    agent: ${JSON.stringify(t.agent)}`);
   lines.push(`    files: [${(t.files ?? ["lib/x.js"]).map((f) => JSON.stringify(f)).join(", ")}]`);
   if (t.acceptance === undefined) {
     lines.push(`    acceptance:`);
@@ -231,6 +237,111 @@ test("1.1 loadTaskPlanFile reads the same validator off disk", () => {
   const plan = loadTaskPlanFile(file, { changeId: "demo" });
   assert.equal(plan.tasks[0].id, "1.1");
   assert.throws(() => loadTaskPlanFile(path.join(dir, "missing.yaml"), { changeId: "demo" }), (err) => err.code === "TASK_PLAN_INVALID");
+});
+
+// ── 1.1 card-level pack/agent binding (tide-plan-per-card-pack) ────────────
+//
+// A plan card may name its OWN role pack (`pack:`) and pack agent (`agent:`),
+// so one wave can carry a blueprint pack's cards and an implementation pack's
+// cards together (needs-chained). Both fields are OPTIONAL: absent means the
+// run-level `--pack`/`--agent` exactly as before — the parser never writes a
+// default on the old path.
+
+test("1.1 card-level pack/agent: a declaring fixture parses them; an old fixture reads null", () => {
+  const declared = loadTaskPlan(yaml([
+    { id: "1.1", kind: "implement", pack: "/packs/blueprint", agent: "hc-architect" },
+    { id: "1.2", kind: "implement" },
+  ]), { changeId: "demo" });
+  assert.equal(declared.ok, true, JSON.stringify(declared.errors));
+  assert.equal(declared.tasks[0].pack, "/packs/blueprint", "带字段的 fixture 解析出 pack");
+  assert.equal(declared.tasks[0].agent, "hc-architect", "带字段的 fixture 解析出 agent");
+  assert.equal(declared.tasks[1].pack, null, "未声明 pack → null，绝不写默认值");
+  assert.equal(declared.tasks[1].agent, null, "未声明 agent → null");
+  // The exact old fixture (no pack/agent lines) still validates and reads null.
+  const old = loadTaskPlan(yaml([
+    { id: "1.1", kind: "implement" },
+    { id: "1.2", kind: "implement" },
+  ]), { changeId: "demo" });
+  assert.equal(old.ok, true, JSON.stringify(old.errors));
+  assert.equal(old.tasks[0].pack, null);
+  assert.equal(old.tasks[0].agent, null);
+});
+
+test("1.1 an old fixture's card specs are byte-identical to the declaring fixture minus pack/agent", () => {
+  const withFields = loadTaskPlan(yaml([
+    { id: "1.1", kind: "implement", pack: "/packs/blueprint", agent: "hc-architect" },
+    { id: "2.1", kind: "review" },
+  ]), { changeId: "demo" });
+  const without = loadTaskPlan(yaml([
+    { id: "1.1", kind: "implement" },
+    { id: "2.1", kind: "review" },
+  ]), { changeId: "demo" });
+  const strip = (spec) => {
+    const { pack, agent, ...rest } = spec;
+    return rest;
+  };
+  // Every pre-existing field (ids, needs chain, role, deliverable, files,
+  // acceptance…) must be identical; only the two new keys differ.
+  assert.deepEqual(
+    planCardSpecs({ plan: without, changeId: "demo" }).map(strip),
+    planCardSpecs({ plan: withFields, changeId: "demo" }).map(strip),
+  );
+  const oldSpecs = planCardSpecs({ plan: without, changeId: "demo" });
+  assert.equal(oldSpecs[0].pack, null, "旧 fixture 的卡规范里 pack 只是 null");
+  assert.equal(oldSpecs[0].agent, null);
+});
+
+test("1.1 NEGATIVE: a wrong-shaped pack/agent is refused and named", () => {
+  const numericPack = `tasks:
+  - id: "1.1"
+    kind: implement
+    pack: 123
+    files: ["lib/x.js"]
+    acceptance: [{ id: a1, kind: command-succeeds }]
+`;
+  assert.throws(
+    () => loadTaskPlan(numericPack, { changeId: "demo" }),
+    (err) => err.errors.some((e) => e.code === "pack_invalid" && e.taskId === "1.1"),
+    "pack: 123 必须红 pack_invalid",
+  );
+  assert.throws(
+    () => loadTaskPlan(yaml([{ id: "1.1", kind: "implement", pack: "" }]), { changeId: "demo" }),
+    (err) => err.errors.some((e) => e.code === "pack_invalid"),
+    "pack: \"\" 必须红 pack_invalid",
+  );
+  const numericAgent = `tasks:
+  - id: "1.1"
+    kind: implement
+    agent: 7
+    files: ["lib/x.js"]
+    acceptance: [{ id: a1, kind: command-succeeds }]
+`;
+  assert.throws(
+    () => loadTaskPlan(numericAgent, { changeId: "demo" }),
+    (err) => err.errors.some((e) => e.code === "agent_invalid" && e.taskId === "1.1"),
+    "agent: 7 必须红 agent_invalid",
+  );
+  assert.throws(
+    () => loadTaskPlan(yaml([{ id: "1.1", kind: "implement", agent: "" }]), { changeId: "demo" }),
+    (err) => err.errors.some((e) => e.code === "agent_invalid"),
+    "agent: \"\" 必须红 agent_invalid",
+  );
+});
+
+test("1.1 taskCardPackOf/taskCardAgentOf read the card and the ledger row", () => {
+  freshDb("card-pack-reader");
+  const w = wave();
+  mkTask(w, "bl-demo--1.1", {
+    card: { title: "demo", source: { tide: { [TIDE_CARD_PACK_FIELD]: "/packs/blueprint", [TIDE_CARD_AGENT_FIELD]: "hc-architect" } } },
+  });
+  mkTask(w, "bl-demo--1.2", { card: { title: "demo", source: { tide: {} } } });
+  const declared = getTask("bl-demo--1.1");
+  assert.equal(taskCardPackOf(declared), "/packs/blueprint", "台账行读回卡级 pack");
+  assert.equal(taskCardAgentOf(declared), "hc-architect", "台账行读回卡级 agent");
+  assert.equal(taskCardPackOf(declared.card), "/packs/blueprint", "同一个 reader 也读裸卡对象");
+  const bare = getTask("bl-demo--1.2");
+  assert.equal(taskCardPackOf(bare), null, "未声明的行读回 null（回落 run 级）");
+  assert.equal(taskCardAgentOf(bare), null);
 });
 
 // ── 3.1 card specs: three kinds, chained needs, deterministic ids ──────────
