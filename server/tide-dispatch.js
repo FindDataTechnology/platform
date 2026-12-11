@@ -8,6 +8,7 @@
 //   · slot injection: an optional withSlot(label, fn) so the caller can run
 //     inside the worker pool's FIFO/watchdog instead of a second scheduler.
 import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import {
   getWaveLedger,
   getTask,
@@ -395,8 +396,19 @@ function compactCheck(check) {
 // overwrites evidence_ref with its gate summary, so this is where the evidence
 // the gate actually saw stays readable.
 function gateEventDetail(gate, evidence, byRole = "implementer") {
+  // Which code tree judged this round (tide-runtime-truth 1.2): `source` when
+  // the dispatcher ran from the repo's scripts, `bundle` for the installed
+  // package. Retrofitting history otherwise forces guessing (b7 hit three
+  // indistinguishable bundle-round blocks on 2026-12-12). Same predicate the
+  // tide entry uses; kept inline so every dispatch path stamps it.
+  let codeOrigin = "bundle";
+  try {
+    const self = fileURLToPath(import.meta.url);
+    if (/[/\\]server[/\\]tide-dispatch\.js$/.test(self)) codeOrigin = "source";
+  } catch { /* keep the conservative default */ }
   return {
     byRole,
+    codeOrigin,
     verdict: gate.verdict,
     missing: gate.missing ?? [],
     checks: gate.checks.map(compactCheck),

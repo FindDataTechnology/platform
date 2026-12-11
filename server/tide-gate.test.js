@@ -143,3 +143,18 @@ test("review must be its own attempt on the gate lane", () => {
   );
   assert.equal(assertReviewAttempt({}).code, "REVIEW_ATTEMPT_REQUIRED");
 });
+
+test("a remote-less repo's not_applicable CI does not block a green card", async () => {
+  // tide-runtime-truth 1.1 consumption half (b7's half-fix report 2026-12-12):
+  // the probe said not_applicable, tide-gate.js:194 collapsed it to unknown and
+  // the card could never complete. not_applicable is JUDGED ("no judge to
+  // miss"), so it must neither fail nor muddy the aggregate.
+  const probes = {
+    ...PASS_PROBES,
+    ci: async () => ({ status: "not_applicable", reason: "no CI predicate source for a remote-less repo" }),
+  };
+  const gate = await runTideGate({ task: TASK, evidence: { changedFiles: ["lib/a.js"] }, probes });
+  assert.equal(gate.checks.find((c) => c.id === "ci").status, "not_applicable");
+  assert.equal(gate.verdict, "pass", "not_applicable must not read as unknown/fail");
+  assert.deepEqual(gate.missing, []);
+});

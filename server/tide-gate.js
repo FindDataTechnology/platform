@@ -191,7 +191,11 @@ export async function runTideGate({ task, evidence = {}, probes = {} } = {}) {
     checks.push(check("ci", "unknown", "CI probe not wired"));
   } else {
     const r = await probes.ci(task);
-    const status = r?.status === "pass" || r?.status === "fail" ? r.status : "unknown";
+    // not_applicable (tide-runtime-truth 1.1) is a JUDGED outcome — "there is
+    // no judge to miss" for a remote-less repo — and must survive into the
+    // aggregate instead of collapsing to unknown (b7's half-fix report,
+    // 2026-12-12: the probe said not_applicable, this line ate it).
+    const status = ["pass", "fail", "not_applicable"].includes(r?.status) ? r.status : "unknown";
     checks.push(check("ci", status, status === "pass" ? null : (r?.reason ?? "CI verdict unavailable"), r ?? null));
   }
 
@@ -231,6 +235,8 @@ export async function runTideGate({ task, evidence = {}, probes = {} } = {}) {
 
   const anyFail = checks.some((c) => c.status === "fail");
   const anyUnknown = checks.some((c) => c.status === "unknown");
+  // not_applicable is judged-and-not-blocking: it neither fails nor muddies the
+  // aggregate (only `unknown` does — "could not judge").
   let verdict = anyFail ? "block" : anyUnknown ? "unknown" : "pass";
 
   // D2: everything judgeable passed, but a device tail is still unverified.
@@ -258,7 +264,9 @@ export async function runTideGate({ task, evidence = {}, probes = {} } = {}) {
     ok: verdict === "pass",
     verdict,
     checks,
-    missing: checks.filter((c) => c.status !== "pass").map((c) => c.id),
+    // not_applicable is judged, not missing (same equivalence completeTask
+    // now uses — b7's half-fix chain, 2026-12-12).
+    missing: checks.filter((c) => c.status !== "pass" && c.status !== "not_applicable").map((c) => c.id),
     envGatedPending,
     // What the codeable half earned this round (the exact thing a consumer may
     // advance on). False whenever any judged check did not pass.
