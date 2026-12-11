@@ -644,7 +644,44 @@ export function mergeGateFor({ changeId, tasks = [], reviews = [], recordEvent =
   }
 
   const ok = missing.length === 0;
-  const detail = { changeId, ok, missing, evidence, envGatedPending: [...new Set(envGatedPending)], verifySource };
+  // ── merge-steward-lane 5.2: name the next action for a placeholder card ───
+  //
+  // A legacy change now carries review/verify ROWS (5.1), but a row that no
+  // lane ever picked up is only half the fix: `missing` would say
+  // `bl-x--review:review` with no clue which lane files it. For a card that is
+  // registered and NOT yet dispatched (`queued` / `offered`) say both moves —
+  // the dispatch that runs the lane and the command that files its conclusion.
+  // A card that WAS dispatched (ready/done/…) gets no hint: its operator
+  // already knows the lane ran, and what is owed is the verdict itself.
+  const NOT_DISPATCHED = new Set(["queued", "offered"]);
+  const nextActions = [];
+  for (const t of review) {
+    if (latestReviewFor(reviews, t.taskId)?.verdict === "pass") continue;
+    if (!NOT_DISPATCHED.has(String(t.status ?? ""))) continue;
+    nextActions.push({
+      taskId: t.taskId,
+      stage: "review",
+      role: "tide-reviewer",
+      status: t.status ?? null,
+      action: `tide dispatch --changes ${changeId} --role reviewer`,
+      filing: `tide review-state ${t.taskId} --verdict pass|fail --reasons "..."`,
+    });
+  }
+  for (const t of verify) {
+    const pending = gateVerdictOf(t) === "env_gated_pending";
+    if (latestReviewFor(reviews, t.taskId)?.verdict === "pass" || pending) continue;
+    if (!NOT_DISPATCHED.has(String(t.status ?? ""))) continue;
+    nextActions.push({
+      taskId: t.taskId,
+      stage: "verify",
+      role: "tide-verifier",
+      status: t.status ?? null,
+      action: `tide dispatch --changes ${changeId} --role verifier`,
+      filing: `node scripts/tide-regate.mjs ${t.taskId} --role verifier`,
+    });
+  }
+
+  const detail = { changeId, ok, missing, evidence, envGatedPending: [...new Set(envGatedPending)], verifySource, nextActions };
   let eventWritten = false;
   if (typeof recordEvent === "function") {
     // The merge target is the first implement task; a change with no implement
@@ -656,5 +693,5 @@ export function mergeGateFor({ changeId, tasks = [], reviews = [], recordEvent =
       eventWritten = true;
     }
   }
-  return { ok, changeId, missing, evidence, envGatedPending: detail.envGatedPending, verifySource, detail, eventWritten };
+  return { ok, changeId, missing, evidence, envGatedPending: detail.envGatedPending, verifySource, nextActions, detail, eventWritten };
 }

@@ -157,7 +157,7 @@ test("findChangeWave 取含该 change 任务行的最近波次，无行返回 nu
 
 // ── 2. 三证据齐：exit 0，--json 契约形状 ───────────────────────────────────
 
-test("三证据齐 → exit 0，--json 输出 {ok,changeId,missing,evidence,envGatedPending}", () => {
+test("三证据齐 → exit 0，--json 输出 {ok,changeId,missing,evidence,envGatedPending,verifySource,nextActions}", () => {
   const { db } = freshLedger();
   const w = ledger.createWave({ customId: "wave-admit-ok" });
   doneImplement(w.waveId, "bl-x--1.1");
@@ -169,13 +169,17 @@ test("三证据齐 → exit 0，--json 输出 {ok,changeId,missing,evidence,envG
   const out = JSON.parse(r.stdout);
   assert.deepEqual(
     Object.keys(out).sort(),
-    ["changeId", "envGatedPending", "evidence", "missing", "ok"],
-    "--json 的键集就是 spec 承诺的那五个",
+    ["changeId", "envGatedPending", "evidence", "missing", "nextActions", "ok", "verifySource"],
+    "--json 的键集就是 spec 承诺的七个（1.2 verifySource / 5.2 nextActions）",
   );
   assert.equal(out.ok, true);
   assert.equal(out.changeId, CHANGE);
   assert.deepEqual(out.missing, []);
   assert.deepEqual(out.envGatedPending, []);
+  // 有 verify 行 → 来源就是那一行，回退通道不参与（design 决策 3）
+  assert.equal(out.verifySource, "verify-row");
+  // 三证据齐 → 没有「已登记未派发」的占位卡可推荐
+  assert.deepEqual(out.nextActions, []);
   assert.deepEqual(out.evidence.implement.map((e) => [e.taskId, e.status, e.gate]), [["bl-x--1.1", "done", "pass"]]);
   assert.deepEqual(out.evidence.review.map((e) => [e.taskId, e.verdict]), [["bl-x--2.1", "pass"]]);
   assert.deepEqual(out.evidence.verify.map((e) => [e.taskId, e.verdict]), [["bl-x--3.1", "pass"]]);
@@ -389,4 +393,66 @@ test("探针三态：判不出的卡 → block（exit 2）；无卡可判 → bl
   const empty = runProbe(["--since", "2999-01-01", "--repo", repo], db);
   assert.equal(empty.status, 2, `无卡可判也是 block，实得 ${empty.status}`);
   assert.match(empty.stdout, /判不出不是通过/);
+});
+
+// ── 5.2 占位卡未派发：missing 带下一动作（两态） ─────────────────────────────
+//
+// merge-steward-lane 5.1 让 legacy change 也有了 review/verify 行；但只要没人
+// 派发，`missing` 就只是「真」而不「可执行」。两态：占位卡登记了没人捡 →
+// 给出派发命令 + 落账命令；三证据齐（或没有占位卡）→ 不给动作。
+test("5.2 占位卡已登记未派发 → nextActions 给出派发与落账命令，missing 仍逐段点名", () => {
+  const { db } = freshLedger();
+  const w = ledger.createWave({ customId: "wave-placeholder" });
+  doneImplement(w.waveId, "bl-x--1.1");
+  // 占位卡由 planning 建出来就是 queued：needs 未满足前 offerTask 不会放行。
+  const review = newTask(w.waveId, { taskId: "bl-x--1.1--review", kind: "review" });
+  const verify = newTask(w.waveId, { taskId: "bl-x--1.1--verify", kind: "verify" });
+  assert.equal(review.status, "queued");
+  assert.equal(verify.status, "queued");
+
+  const r = runAdmit(["--change", CHANGE, "--json"], db);
+  assert.equal(r.status, 1, `缺 review/verify 必须 exit 1，实得 ${r.status}；stderr=${r.stderr}`);
+  const out = JSON.parse(r.stdout);
+  assert.equal(out.ok, false);
+  assert.deepEqual(out.missing.sort(), ["bl-x--1.1--review:review", "bl-x--1.1--verify:verify"], "missing 逐段点名（形状不变）");
+  assert.deepEqual(
+    out.nextActions.map((a) => [a.stage, a.taskId, a.role, a.status]).sort(),
+    [["review", "bl-x--1.1--review", "tide-reviewer", "queued"], ["verify", "bl-x--1.1--verify", "tide-verifier", "queued"]].sort(),
+  );
+  const reviewAction = out.nextActions.find((a) => a.stage === "review");
+  assert.equal(reviewAction.action, `tide dispatch --changes ${CHANGE} --role reviewer`);
+  assert.match(reviewAction.filing, /tide review-state bl-x--1\.1--review --verdict pass\|fail/);
+  const verifyAction = out.nextActions.find((a) => a.stage === "verify");
+  assert.equal(verifyAction.action, `tide dispatch --changes ${CHANGE} --role verifier`);
+  assert.match(verifyAction.filing, /tide-regate\.mjs bl-x--1\.1--verify --role verifier/);
+
+  // 人话面同样给下一动作（不是只有 --json 看得到）
+  const human = runAdmit(["--change", CHANGE], db);
+  assert.equal(human.status, 1);
+  assert.match(human.stdout, /下一动作: review 占位卡 bl-x--1\.1--review 已登记未派发/);
+  assert.match(human.stdout, /派发: tide dispatch --changes expose-tide-merge-admission --role reviewer/);
+  assert.match(human.stdout, /落账: tide review-state bl-x--1\.1--review/);
+});
+
+test("5.2 没有占位卡（历史 change）→ 不给动作；占位卡已 settles 也不给", () => {
+  const { db } = freshLedger();
+  const w = ledger.createWave({ customId: "wave-no-placeholder" });
+  doneImplement(w.waveId, "bl-x--1.1");
+  // 老形态：根本没有 review/verify 行 → missing 是裸段，没有可派发的行
+  const r = runAdmit(["--change", CHANGE, "--json"], db);
+  assert.equal(r.status, 1);
+  const out = JSON.parse(r.stdout);
+  assert.deepEqual(out.missing.sort(), ["review", "verify"]);
+  assert.deepEqual(out.nextActions, [], "没有占位卡就不该编一个派发动作出来");
+
+  // 第二态：占位卡真的被派过（ready）但没留下 verdict → 欠的是结论，不是派发
+  const w2 = ledger.createWave({ customId: "wave-placeholder-dispatched" });
+  doneImplement(w2.waveId, "bl-y--1.1");
+  newTask(w2.waveId, { taskId: "bl-y--1.1--review", kind: "review" });
+  toReady("bl-y--1.1--review");
+  const r2 = runAdmit(["--change", CHANGE, "--json"], db);
+  assert.equal(r2.status, 1);
+  const out2 = JSON.parse(r2.stdout);
+  assert.ok(out2.missing.includes("bl-y--1.1--review:review"), JSON.stringify(out2.missing));
+  assert.deepEqual(out2.nextActions, [], "ready 的卡不再提示派发（欠的是 verdict，不是派发）");
 });
