@@ -104,9 +104,10 @@ async function boot(records = [], runTurn = async () => ({ ok: true }), opts = {
     const facts = {};
     for (const r of records) {
       if (Array.isArray(r.history) && r.history.length) facts[r.id] = { history: r.history, lastRun: r.lastRun ?? null };
-      if (r.rotateNextSession === true) (facts[r.id] ??= {}).rotateNextSession = true;
-      if (r.initiator != null) (facts[r.id] ??= {}).initiator = r.initiator;
-      if (r.aggregated === true) (facts[r.id] ??= {}).aggregated = true;
+      const ensure = () => { facts[r.id] ??= {}; return facts[r.id]; };
+      if (r.rotateNextSession === true) ensure().rotateNextSession = true;
+      if (r.initiator != null) ensure().initiator = r.initiator;
+      if (r.aggregated === true) ensure().aggregated = true;
     }
     if (Object.keys(facts).length) {
       fs.writeFileSync(factsFile(root), JSON.stringify({ schema: "task-execution-facts/1", tasks: facts }));
