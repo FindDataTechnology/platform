@@ -9,3 +9,8 @@ scenarios:
     kind: command-succeeds
     target: node --test packs/mcp-local/mcp-local-plugin.test.mjs packs/proxy-local/proxy-local-plugin.test.mjs
     expect: "13 pass"
+  - story: us-local-zero-dependency
+    scenario: ac-lzd-2
+    kind: command-succeeds
+    target: node scripts/probe-local-zero-dependency.mjs --offline
+    expect: "PASS"
