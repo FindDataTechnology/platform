@@ -34,6 +34,7 @@ delete process.env.PLATFORM_CRON_CATCHUP;
 
 const cron = await import("../cron.js");
 const engine = await import("../task-engine.js");
+const { resetFacetWorkCell } = await import("../server/facet-work-cell.js");
 const JOBS_FILE = path.join(tmpRoot, "jobs.json");
 
 test.after(() => {
@@ -62,9 +63,25 @@ const dailyRecord = (over = {}) => ({
   ...over,
 });
 
+let facetGeneration = 0;
+
 async function bootWith(records) {
   await engine.saveTasks();
   fs.writeFileSync(JOBS_FILE, JSON.stringify(records));
+  // 6.1: each bootWith is a NEW boot of the host. The kernel store outlives an
+  // in-process re-init, so a fresh FACET_ROOT is what "the file is the only
+  // source for this boot" means now; without it the earlier fixtures' records
+  // stay in allRecords() and decideMakeupBeat matches the WRONG member record
+  // (verdict "no-task" while the seeded row sits right there).
+  facetGeneration += 1;
+  resetFacetWorkCell();
+  process.env.FACET_ROOT = path.join(tmpRoot, `facet-${facetGeneration}`);
+  await engine.initTaskEngine({
+    broadcast: () => {},
+    runTurn: async () => ({ ok: true }),
+    isBusy: () => false,
+    facetWorkCell: false,
+  });
   await cron.initCron({ broadcast: () => {}, runJobTurn: async () => ({ ok: true }), isBusy: () => false });
   await engine.idle();
 }

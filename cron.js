@@ -12,7 +12,7 @@ import path from "node:path";
 import cronParser from "cron-parser";
 import * as engine from "./task-engine.js";
 import { storeDir } from "./paths.js";
-import { getFacetWorkCell } from "./server/facet-work-cell.js";
+import { getFacetWorkCell, resetFacetWorkCell } from "./server/facet-work-cell.js";
 import {
   catchUpWindowMs,
   withinCatchUpWindow,
@@ -81,16 +81,28 @@ async function ensureWorkCell() {
     space: process.env.FACET_WORK_SPACE || "cell",
     jobsFile,
   }).init();
-  if (Object.keys(facetCell.bindings.rows).length === 0) {
-    const report = facetCell.importJobs({ apply: true });
-    console.log(`[facet-work] imported jobs: total=${report.total} imported=${report.imported} excluded=${report.excluded} rejected=${report.rejected}`);
-  }
+  // Migrate the legacy file on EVERY boot: the import is idempotent by
+  // id + createdAt and tombstone-aware, so an already-adopted store only pays a
+  // pass over the file. Gating on an empty bindings table (the pre-fix shape)
+  // silently skipped every later boot's jobs.json — a seeded/rewritten legacy
+  // file never reached the engine's live map ("Loaded 0 task(s)" with records
+  // on disk; snapshot 27: cron / boot-selfheals / fleet-core / report-lane reds
+  // all one root).
+  const report = facetCell.importJobs({ apply: true });
+  console.log(`[facet-work] imported jobs: total=${report.total} imported=${report.imported} skipped=${report.skipped} excluded=${report.excluded} rejected=${report.rejected}`);
   facetCell.setRunner(cellRunner());
   engine.attachFacetWorkCell(facetCell);
   return facetCell;
 }
 
 async function initCron({ broadcast, runJobTurn, isBusy, workerStats, renderFleetContext, abortTurn }) {
+  // One boot = one cell. A second init in the same process (tests; a supervisor
+  // that restarts the front-end) must load the legacy file into a FRESH cell —
+  // the migration import only runs while bindings are empty, so inheriting the
+  // previous cell's store/bindings would silently skip this boot's jobs.json
+  // (measured 2026-12-12: the load-time interrupted rewrite never saw the
+  // seeded records because the singleton kept the first boot's state).
+  resetFacetWorkCell();
   facetCell = null;
   setFleetContextRenderer(renderFleetContext ?? null);
   // Work-route adoption (change adopt-facet-work-route 6.1): the kernel owns
@@ -135,7 +147,21 @@ async function initCron({ broadcast, runJobTurn, isBusy, workerStats, renderFlee
   });
   const driver = facetCell.startDriver();
   console.log(`[facet-work] driver ${driver.ok ? "started" : driver.code} holder=${driver.holder}`);
+  // Boot-time gap decision. The kernel's FIRST tick is where a downtime gap is
+  // evaluated (adopt-facet-work-route 5.2) — but the driver's first interval is
+  // 30 s, so "boot" would otherwise answer "the gap runs a minute from now".
+  // Run that first tick here, before readiness: a make-up inside tolerance
+  // enqueues exactly one round; outside it the ledger records + alerts.
+  try {
+    await facetCell.tickOnce(Date.now());
+  } catch (err) {
+    console.warn(`[facet-work] first tick failed: ${err?.message || err}`);
+  }
   engine.drainRepairQueue();
+  // Persist what the load decided (crash rewrite, pausedBy backfill, arm error)
+  // exactly once — the legacy mirror only rewrites jobs.json when a projected
+  // row actually changed, so an untouched store keeps the file byte-identical.
+  await engine.saveTasks();
 }
 
 // Mirror the kernel's read view onto the engine's live record. The host record
@@ -146,6 +172,10 @@ function applyKernelShape(task, shaped) {
   if (!task || !shaped) return task;
   task.nextRun = shaped.nextRun ?? null;
   task.runs = shaped.runs ?? task.runs ?? 0;
+  // Downtime accounting is the kernel's ledger: the host record mirrors it so
+  // the read API (and alerts) answer from the same number the tick produced.
+  if (Number.isFinite(shaped.missed)) task.missed = Math.max(task.missed ?? 0, shaped.missed);
+  if (shaped.lastMissedAt != null) task.lastMissedAt = shaped.lastMissedAt;
   if (shaped.maxRuns != null) task.maxRuns = shaped.maxRuns;
   task.paused = shaped.paused === true;
   task.pausedBy = task.paused ? (task.pausedBy ?? "fleet") : null;
@@ -569,6 +599,14 @@ async function fireTask(id, opts = {}) {
     task.catchUpPending = true;
     if (Number.isFinite(opts.missed)) task.catchUpMissed = opts.missed;
   }
+  // A host-side park (owner pause) refuses the round BEFORE the kernel is asked
+  // to run it: otherwise the kernel moves work→working, the host queue refuses,
+  // and the refusal settles as a failed round — leaving the task terminal and
+  // the make-up marker to leak into the next fire.
+  if (task.paused) {
+    releaseHostCatchUpMarker(task);
+    return;
+  }
   await ensureWorkCell();
   // The kernel must own the round it will later be asked to settle: a raw
   // host enqueue would leave its task state untouched. `runNow` dispatches
@@ -577,6 +615,15 @@ async function fireTask(id, opts = {}) {
     await facetCell.runNow(id, { catchUp: opts.catchUp === true });
   } catch (err) {
     console.warn(`[cron] runNow failed for ${id}: ${err?.message || err}`);
+  }
+}
+
+// Release the make-up marker on a fire the schedule side refused. The marker
+// drives the 【补跑】 prompt prefix, so it must not outlive the round it labeled.
+function releaseHostCatchUpMarker(task) {
+  if (task?.catchUpPending === true) {
+    task.catchUpPending = false;
+    if (typeof engine.saveTasks === "function") void engine.saveTasks();
   }
 }
 
@@ -1062,6 +1109,9 @@ async function updateJob(id, changes = {}) {
   await ensureWorkCell();
   const updated = facetCell.updateRecord(id, schedulePatch);
   if (!updated) throw new Error(`work route refused the update for ${id}`);
+  // A successful re-arm clears the stale arm error (spec: error 状态必须可逃逸).
+  // Still-broken stays visible.
+  if (updated.status !== "error") task.error = null;
   await engine.saveTasks();
   syncFromKernel(task);
   engine.broadcastStatus(id);
@@ -1158,7 +1208,15 @@ function reenqueueJob(id, delayMs) {
 }
 
 function listJobs() {
-  return facetCell ? facetCell.list() : engine.listTasks();
+  const rows = facetCell ? facetCell.list() : engine.listTasks();
+  // Merge the host execution facts (history, catch-up marker, the last error)
+  // back onto the kernel read face. 6.1 moved identity/state/rhythm to the
+  // kernel, but the turn history lives on the host record; without the merge
+  // `getJob().history` was undefined and every error surface reading it threw.
+  return rows.map((row) => {
+    const host = row?.id ? engine.getRecord(row.id) : null;
+    return host ? { ...host, ...row } : row;
+  });
 }
 
 // Engine readiness passthrough (agent-fleet-core): the fleet reconcile hook on
@@ -1168,7 +1226,12 @@ function isEngineInitialized() {
 }
 
 function getJob(id) {
-  return facetCell ? facetCell.get(id) : engine.getTask(id);
+  const row = facetCell ? facetCell.get(id) : engine.getTask(id);
+  if (!row) return row;
+  // Same merge as listJobs(): the kernel shape wins on identity/state/rhythm,
+  // the host record contributes execution facts (history, catch-up marker).
+  const host = engine.getRecord(id);
+  return host ? { ...host, ...row } : row;
 }
 
 function getDashboardState() {
