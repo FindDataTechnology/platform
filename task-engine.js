@@ -11,18 +11,15 @@
 // one today and is the cron-runner turn flow, injected as `runTurn`. Worker
 // slots (change ③) will add executors without touching the task model here.
 
-import fs from "node:fs";
-import path from "node:path";
-import { storeDir } from "./paths.js";
 import cronParser from "cron-parser";
-import { atomicWriteJson, readJsonOr, createWriteChain } from "./lib/persistence.js";
+import { createWriteChain } from "./lib/persistence.js";
 
-const TASK_STORAGE_DIR = storeDir("cron-store", process.env.CRON_STORAGE_PATH);
-const JOBS_FILE = path.join(TASK_STORAGE_DIR, "jobs.json");
-
-// Same file, same ids as the pre-engine cron store — records gain fields,
-// nothing moves (design D1: one store, extended in place).
-//
+// There is no host-side task store anymore (change adopt-facet-work-route 6.1):
+// the work route owns task identity/state/rhythm, and this engine persists only
+// execution bindings + the queued-execution intent through the attached cell.
+// `saveTasks`/`loadTasks` keep their names because every caller still means
+// "make the current records durable / reload them", but neither touches a
+// jobs.json write chain.
 // fix-fleet-turn-budget D1: this is a FALLBACK, not the budget. The engine used
 // to hand every turn this constant, which silently overrode the declarable
 // budgets downstream (`cron-runner.js` computed `turnTimeoutMs || resolveTurnBudgetMs(job)`
@@ -36,8 +33,8 @@ const HISTORY_LIMIT = 100;
 const SUPPORTED_TARGET_TYPES = ["persona", "a2a", "cluster", "tool"];
 const SUPPORTED_TRIGGERS = ["schedule", "manual"];
 
-let tasks = new Map(); // id -> task record (loaded from disk + live schedule
-// handle on .job owned by cron.js)
+let tasks = new Map(); // id -> execution record, hydrated from the work route
+// (kernel task + host bindings); no host-side task file exists anymore.
 let broadcastFn = null;
 let runTurnFn = null;
 // Watchdog abort handle (fix-task-watchdog-double-finish): the worker lane
@@ -57,6 +54,8 @@ let workerStatsFn = null;
 // The scheduling front-end refreshes nextRun; the delegation aggregator arms
 // summary injections. Multiple subscribers, order-independent, each guarded.
 const onFinishedHooks = new Set();
+// Kernel settlements in flight (6.1) — awaited by idle().
+const pendingSettlements = new Set();
 // The scheduling front-end's last chance to shape a prompt before the turn
 // runs (fix-fleet-context-injection-seam). Injected once by initTaskEngine and
 // awaited in runExecutionTurn — the ONE point every enqueue path converges on,
@@ -288,227 +287,67 @@ function whenTasksPersisted() {
 }
 
 function saveTasks() {
-  if (facetWorkCell) {
-    // The host has no writable schedule store: only execution bindings land,
-    // keyed by the kernel task address (no status / next_run fields).
-    const queueRows = [...tasks.values()]
-      .filter((t) => t.state === "queued")
-      .sort((a, b) => (a.firstQueuedAt ?? a.queuedAt ?? 0) - (b.firstQueuedAt ?? b.queuedAt ?? 0))
-      .map((t) => ({ id: t.id, queuedAt: t.firstQueuedAt ?? t.queuedAt ?? null, queuedBy: t.queuedBy ?? null }));
-    return writeChain.mutate(async () => {
-      facetWorkCell.syncBindings([...tasks.values()]);
-      facetWorkCell.saveExecutionQueue(queueRows);
-    });
+  if (!facetWorkCell) {
+    // No work route attached: execution records are in-memory only. A host
+    // without a cell has no durable task store by design — writing a second
+    // schedule store here is exactly what 6.1 removed.
+    warnMissingWorkRouteOnce();
+    return Promise.resolve();
   }
+  // The host has no writable schedule store: only execution bindings land,
+  // keyed by the kernel task address (no status / next_run fields), plus the
+  // queued-execution intent the kernel cannot know about.
+  const queueRows = [...tasks.values()]
+    .filter((t) => t.state === "queued")
+    .sort((a, b) => (a.firstQueuedAt ?? a.queuedAt ?? 0) - (b.firstQueuedAt ?? b.queuedAt ?? 0))
+    .map((t) => ({ id: t.id, queuedAt: t.firstQueuedAt ?? t.queuedAt ?? null, queuedBy: t.queuedBy ?? null }));
   return writeChain.mutate(async () => {
-    // Serialize only the task data (excluding the live node-schedule handle).
-    // Computed inside the queued task so a later save always sees the latest
-    // in-memory state.
-    const serializable = [...tasks.values()].map((t) => ({
-      id: t.id,
-      trigger: t.trigger ?? "schedule",
-      type: t.type,
-      cron: t.cron,
-      when: t.when,
-      // Schedule-form extras (add-cron-automation-parity): the interval rule,
-      // its anchor, and the finite-run counter pair. Absent on legacy records.
-      ...(t.interval ? { interval: t.interval, anchor: t.anchor ?? null } : {}),
-      ...(t.maxRuns != null ? { maxRuns: t.maxRuns, runs: t.runs ?? 0 } : {}),
-      prompt: t.prompt,
-      preset: t.preset ?? null,
-      targetType: t.targetType ?? "persona",
-      // Turn carrier (add-fleet-carrier): the placement config persists with
-      // the task (contrast: executionCarrier stays transient — that one is the
-      // ACTUAL body, this one is the CONFIGURED wish).
-      carrier: t.carrier ?? null,
-      packId: t.packId ?? null,
-      // Turn metering (add-turn-metering): the enqueue stamp survives a restart
-      // so a queued-across-boot task still reports its true wait. executionCarrier
-      // stays transient (re-derived at enqueue — restart re-queues nothing in
-      // flight).
-      queuedAt: t.queuedAt ?? null,
-      // Staleness anchor (fix-cell-turn-throughput 2.3): `queuedAt` is re-stamped
-      // on every re-enqueue and again by drainRepairQueue at boot, so it can only
-      // measure the current attempt. `firstQueuedAt` is the clock that survives —
-      // without persisting it, a restart made the whole catch-up wave look brand
-      // new and the age policy could never fire (live 2026-11-08: 18 queued
-      // executions, all stamped within a second of boot).
-      firstQueuedAt: t.firstQueuedAt ?? null,
-      // Requestor of the current queue residence (see enqueueExecution): the
-      // age policy must survive a restart knowing a human asked for the round.
-      queuedBy: t.queuedBy ?? null,
-      // Cluster binding (agent-cluster-platform): persisted alongside the ref
-      // in `preset` — without these a cell restart reloaded cluster tasks with
-      // their policy/subset/label gone (prod 2026-10-21: list showed null,
-      // re-runs silently fell back to all-members/sequential).
-      ...(t.targetType === "cluster"
-        ? {
-            clusterId: t.clusterId ?? null,
-            clusterName: t.clusterName ?? null,
-            agentCount: t.agentCount ?? null,
-            executionPolicy: t.executionPolicy ?? null,
-            targetAgents: t.targetAgents ?? null,
-          }
-        : {}),
-      sessionId: t.sessionId ?? null,
-      sessionTitle: t.sessionTitle ?? null,
-      tz: t.tz ?? null,
-      status: t.status,
-      state: t.state ?? null,
-      error: t.error ?? null,
-      // 打断留痕（fix-interrupted-turn-event-on-restart）：不持久化它，第二次重启
-      // 会把同一批记录再当成刚打断的（载入分支只在 running 时进——但若不落盘，
-      // interruptedAt 本身就丢了）；「已补记」标记同理，丢了就重复记账。
-      interruptedAt: t.interruptedAt ?? null,
-      interruptionRecordedAt: t.interruptionRecordedAt ?? null,
-      initiator: t.initiator ?? null,
-      initiatorPreset: t.initiatorPreset ?? null,
-      initiatorGroup: t.initiatorGroup ?? null,
-      origin: t.origin ?? null,
-      // Human-priority wake (add-turn-mandate-lane): stamped by the human
-      // seams (owner execute-now actions); the worker pool's extra slot
-      // serves these. Event/cron/delegation tasks never carry it.
-      humanPriority: t.humanPriority === true,
-      // Owning front-end tag (agent-fleet-core: { fleetId, memberId }). An
-      // opaque passthrough on every surface — the engine never interprets it;
-      // the fleet reconcile layer locates its materialized tasks by it.
-      sourceTag: t.sourceTag ?? null,
-      // 顶替留痕（3.1）：被谁顶掉的，事后可查。
-      supersededBy: t.supersededBy ?? null,
-      // 岗位级豁免（3.1）：该岗位的排队轮不参与顶替。
-      noSupersede: t.noSupersede === true,
-      // Project attribution (add-web-project-container): cron jobs live in this
-      // file store rather than SQLite, so the optional project id rides the
-      // record itself. Absent/NULL = the 默认项目 bucket (legacy + desktop).
-      // The engine never interprets it — list filtering is the read surface's
-      // job, exactly like sourceTag.
-      projectId: t.projectId ?? null,
-      // Flow attribution (add-task-flow): same passthrough discipline as
-      // projectId. `{ flowId, stationId, sortKey, verdict? }` — the flow layer
-      // is the only writer and the only interpreter; the engine persists and
-      // re-emits it verbatim, and MUST NOT use it in scheduling decisions.
-      flow: t.flow ?? null,
-      // Card attributes (improve-flow-board-and-projects D5): priority /
-      // labels / dueAt / assignee. A passthrough block beside `flow` on
-      // purpose — `flow` is the flow layer (which station, which criteria,
-      // what verdict) and a card's own properties are not that. The engine
-      // stores and re-emits verbatim, never interprets: sorting and filtering
-      // are view concerns.
-      card: t.card ?? null,
-      aggregated: t.aggregated ?? false,
-      paused: t.paused,
-      // Pause SOURCE (fix-fleet-operator-pause-durability): "operator" vs
-      // "fleet". Persisted for the same reason as lastMissedCountedUntil — the
-      // fleet converge pass judges on it, so an unpersisted value would let a
-      // restart turn an owner's stop back into "the fleet's to undo".
-      pausedBy: t.pausedBy ?? null,
-      createdAt: t.createdAt,
-      lastRun: t.lastRun,
-      nextRun: t.nextRun,
-      missed: t.missed ?? 0,
-      // 停机缺口水位（2026-11-09）：不持久化它，重启后同一批触发点会被重复计数。
-      lastMissedCountedUntil: t.lastMissedCountedUntil ?? null,
-      // 溢出后"下一轮必换会话"的标记：必须持久化，否则重启就把这个决定丢了
-      // （与 lastMissedCountedUntil 同一条纪律：内存里有、盘上没有＝重启后行为漂移）。
-      rotateNextSession: t.rotateNextSession === true,
-      history: t.history,
-    }));
-    await atomicWriteJson(JOBS_FILE, serializable);
+    facetWorkCell.syncBindings([...tasks.values()]);
+    facetWorkCell.saveExecutionQueue(queueRows);
   });
 }
 
-// Derive the execution state a legacy record (pre-engine, no `state` field)
-// implies from its history, so the UI can offer re-run on old failures.
-function deriveLegacyState(record) {
-  const last = Array.isArray(record.history) ? record.history[record.history.length - 1] : null;
-  if (!last) return null;
-  if (last.success === true) return "done";
-  if (last.success === false) return "failed";
-  return null;
+let missingWorkRouteWarned = false;
+function warnMissingWorkRouteOnce() {
+  if (missingWorkRouteWarned) return;
+  missingWorkRouteWarned = true;
+  console.warn("[task-engine] no work route attached — task records are in-memory only (no host-side store)");
 }
 
-// Load-time backfill + repair. Backfill: legacy records gain trigger/target
-// fields and a stable session id. Repair: `running` becomes `interrupted`
-// (never re-executed), `queued` is collected for re-enqueue after the
-// scheduling front-end initializes.
+// Load-time repair. The task records themselves come from the work route
+// (`hydrateTaskRecords` = kernel tasks + host bindings); this loader adds the
+// host's execution facts only: a queued intent is replayed after boot, and the
+// records are rebuilt into the engine's live map. There is no host-side task
+// file to read — the old jobs.json read/write chain is gone (6.1).
 function loadTasks({ quiet = false } = {}) {
   repairQueue.length = 0;
-  const saved = readJsonOr(JOBS_FILE, [], { label: "task-engine" });
-  if (!Array.isArray(saved)) return false;
-  let dirty = false;
-  for (const data of saved) {
-    const t = { missed: 0, state: null, error: null, history: [], ...data };
-    // `history` 必须是数组（2026-11-16 实历）：旧存储里没有这个键的记录被载入后，
-    // `getTask()` 的 `t.history.slice(-20)` 会在**开跑后的第一秒**抛
-    // `Cannot read properties of undefined (reading 'slice')` —— 而那一句是
-    // `broadcastStatus()` 里的，抛在 `runExecutionTurn` 的 `t.state="running"` 之后、
-    // `await turnFn(...)` 之前，被 `chainExecution` 的 `.then(done, done)` 吞掉。
-    // 形态：任务永远停在 `running`、回合一次都没开始、日志与退出码都没有痕迹。
-    // `insertTask` 自己会补 `history: []`，所以只有「磁盘上比自己更老的记录」会踩到，
-    // 而这恰恰是重放（restart 后恢复 queued 记录）唯一会遇到的形态。
-    if (!Array.isArray(t.history)) {
-      t.history = [];
-      dirty = true;
-    }
-    if (!t.trigger) {
-      t.trigger = "schedule";
-      dirty = true;
-    }
-    if (!t.targetType) {
-      t.targetType = "persona";
-      dirty = true;
-    }
-    if (!t.sessionId) {
-      // Backfill: mint the dedicated session id legacy records never had, so
-      // the binding is stable across restarts from the first reload on.
-      t.sessionId = `cron-${t.id}`;
-      dirty = true;
-    }
-    if (!t.state) {
-      // Legacy record: status was never persisted mid-run (no save between
-      // "running" and completion), so a stray one is treated as interrupted;
-      // otherwise the last history outcome decides.
-      if (t.status === "running") {
-        t.state = "interrupted";
-        t.error = "cell restarted during execution";
-      } else {
-        t.state = deriveLegacyState(t);
-      }
-      dirty = true;
-    } else if (t.state === "running") {
-      t.state = "interrupted";
-      t.error = "cell restarted during execution";
-      // 打断留痕（fix-interrupted-turn-event-on-restart 1.1）：检测时刻是「这次重启
-      // 打断了一轮」的唯一物证——settle() 不会跑（执行没完成），回合表因此缺一行，
-      // 开机补记要靠它（server.js 的 sweep 只认带 interruptedAt 且未记过的记录）。
-      // 载入即写并随记录持久化（initTaskEngine 在 loadTasks() 返回 dirty 后立刻
-      // saveTasks）；已载过的记录走不到这个分支，所以不会每次载入都刷新。
-      t.interruptedAt = Date.now();
-      dirty = true;
-    }
-    if (t.pausedBy === undefined) {
-      // Legacy record (fix-fleet-operator-pause-durability): the field arrived
-      // with the operator/fleet split. Interpreting a missing value as "fleet"
-      // keeps pre-upgrade behaviour — a record paused before the split stays
-      // resumable by the converge pass, whereas defaulting to "operator" would
-      // silently freeze a whole class of parked posts. Only a paused record
-      // needs the marker; a running one carries null.
-      t.pausedBy = t.paused ? "fleet" : null;
-      dirty = true;
-    }
-    if (t.state === "queued") {
-      repairQueue.push(t.id);
-    }
-    tasks.set(t.id, { ...t, job: null });
+  if (!facetWorkCell) {
+    if (!quiet) console.log("[task-engine] Loaded 0 task(s): no work route attached (in-memory only)");
+    return false;
   }
-  if (!quiet) console.log(`[task-engine] Loaded ${tasks.size} task(s) from storage`);
-  return dirty;
+  for (const record of facetWorkCell.hydrateTaskRecords()) tasks.set(record.id, { ...record, job: null });
+  for (const row of facetWorkCell.loadExecutionQueue()) {
+    const t = row?.id ? tasks.get(row.id) : null;
+    if (!t) continue;
+    t.state = "queued";
+    t.queuedAt = Date.now();
+    t.firstQueuedAt = Number.isFinite(row.queuedAt) ? row.queuedAt : null;
+    t.queuedBy = row.queuedBy ?? "cadence";
+    repairQueue.push(t.id);
+  }
+  if (!quiet) console.log(`[task-engine] Loaded ${tasks.size} task(s) from the work route (queued replay: ${repairQueue.length})`);
+  return false;
 }
 
 // ── Initialization ──────────────────────────────────────────────────────────
 
 async function initTaskEngine({ broadcast, runTurn, isBusy, onFinished, workerStats, beforeTurn, resolveTurnBudget, abortTurn, facetWorkCell: facetCell = null }) {
-  facetWorkCell = facetCell;
+  // 6.1: the work route is MANDATORY (the file store is gone), so an init that
+  // does not name a cell must not detach one an earlier caller already
+  // attached — otherwise a re-init would silently fall back to "in-memory
+  // only" and every record would vanish. A real cell passes its cell once at
+  // boot; tests that only boot the engine get the route lazily via cron.js.
+  if (facetCell) facetWorkCell = facetCell;
   broadcastFn = broadcast;
   runTurnFn = runTurn;
   abortExecutionFn = typeof abortTurn === "function" ? abortTurn : null;
@@ -537,30 +376,17 @@ async function initTaskEngine({ broadcast, runTurn, isBusy, onFinished, workerSt
   // A real cell boots one engine per process, so clearing these is a no-op
   // there; in a re-init (tests) it is what makes "fresh" mean empty.
   pendingExecutions.length = 0;
+  pendingSettlements.clear();
   executionDraining = false;
   inFlightExecutionId = null;
   repairQueue.length = 0;
   orphanCandidates = new Set();
   executionQueue = Promise.resolve();
 
-  await fs.promises.mkdir(TASK_STORAGE_DIR, { recursive: true });
-  // Load-time mutations (backfill, repair) must reach disk before boot
-  // completes, or the next restart re-repairs the same records.
-  if (facetWorkCell) {
-    // Identity/state/rhythm come from the work route; this loader only
-    // materializes execution records from kernel tasks + bindings.
-    for (const record of facetWorkCell.hydrateTaskRecords()) tasks.set(record.id, { ...record, job: null });
-    for (const row of facetWorkCell.loadExecutionQueue()) {
-      const t = row?.id ? tasks.get(row.id) : null;
-      if (!t) continue;
-      t.state = "queued";
-      t.queuedAt = Date.now();
-      t.firstQueuedAt = Number.isFinite(row.queuedAt) ? row.queuedAt : null;
-      t.queuedBy = row.queuedBy ?? "cadence";
-      repairQueue.push(t.id);
-    }
-    console.log(`[task-engine] Loaded ${tasks.size} task(s) from the work route (queued replay: ${repairQueue.length})`);
-  } else if (loadTasks()) await saveTasks();
+  // Identity/state/rhythm come from the work route; this loader only
+  // materializes execution records from kernel tasks + bindings. A host with no
+  // cell keeps the records in memory (tests, read-only tools).
+  loadTasks();
   initialized = true;
   // Staleness sweep (fix-queue-staleness-sweep): the dequeue-time check only
   // fires for the fire that WINS the slot, so an over-age cadence fire parked
@@ -577,6 +403,14 @@ async function initTaskEngine({ broadcast, runTurn, isBusy, onFinished, workerSt
     }, STALE_SWEEP_INTERVAL_MS);
     staleSweepTimer.unref?.();
   }
+}
+
+// Attach the work route to an already-initialized engine. cron.js uses this
+// when a caller (a legacy test, a reconcile-only process) creates its first
+// schedule through cron.* WITHOUT having booted a cell: the route is created
+// lazily there, and the engine must hydrate from it from then on.
+function attachFacetWorkCell(cell) {
+  if (cell) facetWorkCell = cell;
 }
 
 // After the scheduling front-end has initialized (timers armed, expiry
@@ -2118,6 +1952,17 @@ async function runExecutionTurn(t, turnFn) {
   }
   const startTime = new Date().toISOString();
   t.lastRun = startTime;
+  // The kernel is the only task-state holder. A round it has NOT armed
+  // (manual/event wake, a retried round, a replayed queue row) asks for the
+  // transition here, so its settlement lands as evidence instead of a
+  // `not_working` no-op. A refused transition never blocks the turn.
+  if (facetWorkCell) {
+    try {
+      facetWorkCell.begin(t.id);
+    } catch (err) {
+      console.warn(`[task-engine] work-route begin refused for ${t.id}: ${err?.message || err}`);
+    }
+  }
   t.state = "running";
   // Persist BEFORE the turn: a crash mid-execution reloads as `interrupted`
   // instead of silently reverting to idle (the pre-engine gap).
@@ -2414,7 +2259,14 @@ function finishExecution(t, startTime, result) {
 
   if (facetWorkCell) {
     // The verdict is the kernel's: hand it the evidence, not a second state.
-    void facetWorkCell.complete(t.id, { ok, state: t.state, error: t.error, interrupted, output: result?.output });
+    // 6.1: settlement is an async kernel round-trip. Keep it visible to idle()
+    // so a caller that awaits the queue also sees the kernel verdict — an
+    // unawaited promise made the read face lag the host by a macrotask.
+    let settling;
+    settling = facetWorkCell.complete(t.id, { ok, state: t.state, error: t.error, interrupted, output: result?.output })
+      .catch((e) => { console.warn(`[task-engine] kernel settlement failed for ${t.id}: ${e?.message}`); })
+      .finally(() => pendingSettlements.delete(settling));
+    pendingSettlements.add(settling);
   }
   void saveTasks();
   if (broadcastFn) {
@@ -2475,10 +2327,12 @@ function recordFailedFire(id, message) {
 // Run or re-run a task immediately (bypasses the schedule). Enqueues only —
 // the WS ack (cron_run_started) must not wait out the whole turn; completion
 // arrives as the cron_completed broadcast.
-function runTaskNow(id) {
+function runTaskNow(id, opts = {}) {
   // `by: "human"` rides the enqueue so the staleness policy can tell an
-  // operator's ignition from a cadence fire on the same task record.
-  return enqueueExecution(id, { by: "human" });
+  // operator's ignition from a cadence fire on the same task record. A
+  // work-route dispatch passes `{ by: "cadence" }` — the driver's fire is not a
+  // human round and must stay age-eligible.
+  return enqueueExecution(id, { by: "human", ...opts });
 }
 
 // Re-enqueue a round after a delay (2026-11-08): the readiness gate's retry
@@ -2506,7 +2360,7 @@ function scheduleReenqueue(id, delayMs) {
 // lazily (see chainExecution), so waiting on the promise tail alone would
 // return while later executions still sit in the pending list.
 async function idle() {
-  while (executionDraining || pendingExecutions.length > 0) {
+  while (executionDraining || pendingExecutions.length > 0 || pendingSettlements.size > 0) {
     const tail = executionQueue;
     await tail;
     // The drain chains the next execution from the tail's completion handler,
@@ -2515,6 +2369,7 @@ async function idle() {
     if (executionDraining || pendingExecutions.length > 0) await new Promise((r) => setImmediate(r));
   }
   await executionQueue;
+  while (pendingSettlements.size > 0) await Promise.allSettled([...pendingSettlements]);
 }
 
 // Register an on-finished subscriber (the delegation aggregator mounts after
@@ -2787,10 +2642,11 @@ function queueHealth({ now = Date.now(), budgetOf = null, graceMs = null } = {})
 
 // ── Graceful shutdown ───────────────────────────────────────────────────────
 
-// Timer cancellation is the scheduling front-end's (cron.js owns the
-// node-schedule handles); the engine's queue is allowed to settle naturally.
-// The engine's OWN timers — pending retry backoffs — die here: shutdown must
-// not leave a timer that re-enqueues an execution behind the teardown.
+// The engine owns no firing timer (the work route's driver is the only clock,
+// stopped by the scheduling front-end); its queue is allowed to settle
+// naturally. The engine's OWN timers — pending retry backoffs — die here:
+// shutdown must not leave a timer that re-enqueues an execution behind the
+// teardown.
 function shutdown() {
   for (const timer of retryTimers.values()) clearTimeout(timer);
   retryTimers.clear();
@@ -2806,6 +2662,7 @@ function stopFacetWork() {
 
 export {
   initTaskEngine,
+  attachFacetWorkCell,
   stopFacetWork,
   drainRepairQueue,
   isTransientFailure,

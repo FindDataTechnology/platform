@@ -65,13 +65,19 @@
   - 证据：`server/facet-work-cell.js` `cadenceInputFromJob` 对 cron 声明 `missPolicy:"catchUpOnce"` + `toleranceMs=max(2×period, 6h)`，`PLATFORM_CRON_CATCHUP=0` 时声明 `skip`；kernel `run` 记录保留 `catchUp` / `missed` / `windowStart`。
   - 命令：`node --test test/facet-work-cell.test.mjs` → 日任务 tolerance=48h（2×24h 胜过 6h 下限）、5 分钟任务 tolerance=6h（下限胜出）、kill switch 下 `missPolicy:"skip"` 三条断言 pass。
   - 命令：`node --test test/facet-work-engine.test.mjs` → “late tick fires once and records missed”“catchUpOnce fires exactly once”“one execution writes exactly one ledger row” pass。
-  - 命令：`node --test --test-concurrency=1 scripts/test-cron-catchup.mjs scripts/test-cron-decisions.mjs` → 24/24 pass（存量补跑/错窗用例逐条通过，含 2×周期、6h 下限、kill switch、make-up 标记）。
+  - 命令：`node --test --test-concurrency=1 scripts/test-cron-catchup.mjs scripts/test-cron-decisions.mjs` → 25/25 pass（存量补跑/错窗用例逐条通过，含 2×周期、6h 下限、kill switch、make-up 标记；2026-12-12 复跑）。
 
 ## 6. 删旧与文档
 
-- [ ] 6.1 移除 `node-schedule` 调度路径与 `jobs.json` 写链；验证：全仓无写 `jobs.json` 的代码路径，调度只在内核 driver。
-  - 状态：**BLOCKED（未勾）**。解除条件：4.3 全部 cell 灰度完成、回滚窗口关闭后，删除 `cron.js` 的 `node-schedule` 分支与 `task-engine.js` 的 `saveTasks()` 旧写链，并移除 `FACET_WORK_ENABLED` 开关；当前保留旧路径用于单 cell 回滚（D6），因此全仓仍有 flag-off 的 `jobs.json` 写路径。
-  - 已做：facet 模式内已无旧写链 —— 集成测试断言新建任务后 `cron-store/jobs.json` 不存在；`facetCell` 分支在 `cron.js` 的 scheduling pass 之前 `return`，`task-engine.js:295` 只写 bindings。
+- [x] 6.1 移除 `node-schedule` 调度路径与 `jobs.json` 写链；验证：全仓无写 `jobs.json` 的代码路径，调度只在内核 driver。
+  - 状态：**已完成（2026-12-12 重做；worktree `paas-tide-cron61b-wt` 分支 `tide/cron61b`）**。背景：上一轮 cron.js 已调用 `facetCell.setSettledObserver/setTickObserver`，但 `server/facet-work-cell.js` 从未实现这两个方法——合并后 `test-cron-catchup` 8 红，该提交已撤。本轮两侧同时闭合：cell 实现两个观察者（`tickOnce` 末尾调 tick、`complete()` 成功返回后调 settled，未设置时 no-op 且观察者抛错不影响结算），cron.js 接线保持不变。
+  - 证据（观察者两侧闭合）：`server/facet-work-cell.js:291 setSettledObserver` / `:304 setTickObserver` / `:589 settledObserver?.()`（complete 成功后）/ `:711 tickObserver?.()`（tick 末尾）；`cron.js:126/130` 为唯一主接线。`node --test scripts/test-cron-catchup.mjs test/facet-work-cell.test.mjs` → **24/24 绿**（12 条 catchup + 12 条 cell；本轮真实跑：内核 tick 驱动的窗外记账+显式告警、窗内补跑、暂停豁免、kill switch、导入只读、观察者正/反用例）。
+  - 证据（调度只在 driver）：`cron.js:31 workRoutePaths` / `:46 cellRunner` / `:76 ensureWorkCell` / `:93 initCron` / `:136 facetCell.startDriver()`；`grep -n "scheduleJob\|refreshNextRun\|nextIntervalOccurrence\|onIntervalFinished" cron.js task-engine.js` → 空；`grep -rn "node-schedule" cron.js task-engine.js server/*.js server/routes/cron.js server/cron-mcp.js` → 仅注释 1 条（`cron.js:208`）。`node-schedule` 仅剩 `chart-refresh.js` 独立调度使用，`package.json` 依赖不动。
+  - 证据（无运行时写链）：`task-engine.js:288 saveTasks` 只 `syncBindings(...)` + `saveExecutionQueue(...)`，`:321 loadTasks` 只从 cell `hydrate`；`grep -rn "FACET_WORK_ENABLED" --include='*.js' --include='*.mjs' .`（排除 node_modules/openspec）→ 0 处。运行时 `jobs.json` 只剩读路径（`cron.js:32` 交给 `importJobs` 的只读导入器；`scripts/missed-recalibrate.mjs --apply` / `scripts/facet-work-cutover.mjs snapshot|rollback` 是离线运维工具，非运行时写链）。
+  - 本轮新发现并修复（内核 cron cadence 的 JSON 往返）：`parseCadence` 产出的 `cadence.parsed` 含 Set，落盘后变 `{}`，重载时 `nextOccurrence` 直接迭代它 → `parsed.hour is not iterable`。cell 在 `declareRecord`/`updateRecord` 后剥离持久化的 `parsed`（`server/facet-work-cell.js dropUnserializableCronParse`），内核按 `expr` 回退重解析；不改内核包。
+  - 迁移语义（停机缺口由内核首次 tick 评估）：`importJobs` 以 `lastRun` 为声明时刻（`importAnchorMs`），把缺口臂到内核的第一次 tick —— 窗内补跑一枪、窗外记 `missed` 并显式告警；导入后 `jobs.json` 逐字节不变（用例“迁移导入是只读的”pass）。
+  - 命令（本机，单文件；先 `export PATH="/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin"`）：`node --test test/facet-work-*.test.mjs` → 65/65 pass；`node --test scripts/test-cron-catchup.mjs test/facet-work-cell.test.mjs` → **24/24 pass**；`node --test scripts/test-cron-decisions.mjs` → 13/13；`node --test test/cron-store-update.test.mjs test/tasks-classify.test.mjs test/fleet-tool-delivery.test.mjs` → 2/3/2 全 pass；`node --check` 8 个改动文件全过。
+  - 跨簇残留（非本簇白名单，需“6.1 测试迁移簇”）：`scripts/test-cron-{arm-silent-stall,parity,softstop-outcome,tz-validation,maxruns-cron,interrupted-beat-boot-order,interruption-turn-event}.mjs`、`scripts/test-task-engine.mjs`、`scripts/test-task-flow-e2e.mjs`、`scripts/test-fleet-{core,report-lane,decision-lane}.mjs` 仍断言旧 `jobs.json` 写链/重载、`task.job` node-schedule handle 或旧 boot pass；它们测的是被本 change 删除的旧路径，不是新代码的假绿。本机单文件实测（2026-12-12）：arm-silent-stall 0/5、parity 7/10、softstop-outcome 4/6、tz-validation 5/6、maxruns-cron 4/7、interrupted-beat-boot-order 5/10、interruption-turn-event 2/9、task-engine 5/36、task-flow-e2e 2/3、fleet-core 14/28、fleet-report-lane 53/57、fleet-decision-lane 9/13。内核 `settleWithEvidence` 的“失败轮计 quota”与 spec 82/109 行冲突需内核 owner 裁定。另：`scripts/test-cron-tz-validation.mjs` ⑥ 直接改内存记录再读 `listJobs`，旧读面是宿主记录、新读面是内核+绑定，语义已变（其余 5 条仍绿）。
 - [x] 6.2 `paas/CONTEXT.md` 的任务/工作节奏词条指回 work 路由，平台侧只保留执行槽/驻留等运行时词；验证：词条与根仓契约一致。
   - 证据：`CONTEXT.md:169-185`（A 已改）：“工作节奏（Work Rhythm）”明确 Run Card 与闭集八态由 work 路由定义，任务引擎只是执行槽实现与读面映射；“执行槽”只保留运行时含义。
 
@@ -80,9 +86,9 @@
 - [x] 7.1 `openspec validate adopt-facet-work-route --strict` 通过。
   - 命令：`cd /Users/chengsishi/finddata/paas-facet-work && openspec validate adopt-facet-work-route --strict` → `Change 'adopt-facet-work-route' is valid`，exit 0。
 - [x] 7.2 跑受影响单测（task-engine 映射、导入器、cron 入口）并记录；全量交 CI。
-  - 命令：`node --test --test-concurrency=1 test/facet-work-*.test.mjs` → **56 tests / 56 pass / 0 fail**：store 7、cadence 9、dispatch-evidence 7、engine 14、import-purity 1、compat 5、cell 10、cell-integration 3。
+  - 命令：`node --test test/facet-work-*.test.mjs` → **65 tests / 65 pass / 0 fail**（store 11、cadence 9、dispatch-evidence 7、engine 17、import-purity 1、compat 5、cell 12、cell-integration 3；2026-12-12 复跑）。
   - 命令：`node --test test/tasks-classify.test.mjs` → 3/3 pass；`node --test test/fleet-tool-delivery.test.mjs` → 2/2 pass。
-  - 既有 `test/cron-store-update.test.mjs` 在本机因 `node_modules -> /tmp/paas-ship2` 缺 `react`（zustand peer）无法导入，属环境欠账，非本变更；CI 全量仍交 CI。
+  - 命令：`node --test test/cron-store-update.test.mjs` → 2/2 pass（2026-12-12 复跑，node_modules 由本地共享树软链提供）。
 
 ## Workflow follow-up
 

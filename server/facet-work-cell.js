@@ -21,6 +21,7 @@ import {
   cadencePeriodMs,
   createWorkEngine,
   createWorkStore,
+  occurrencesBetween,
   parseCadence,
 } from "../packages/facet-kernel/src/index.js";
 import { atomicWriteJsonSync, readJsonOr } from "../lib/persistence.js";
@@ -183,6 +184,20 @@ export function cadenceInputFromJob(job, { catchup = true, now = Date.now() } = 
   }
 }
 
+/**
+ * Declare clock for a migrated recurring record. A gap recorded in jobs.json
+ * happened while THIS host was down: declaring the task as of its last run
+ * arms the first missed window, so the kernel's first tick is what evaluates
+ * the gap (one make-up inside tolerance; missed ledger + explicit alert
+ * outside) instead of silently forgiving it by arming the next future slot.
+ * A record that never ran (or a one-shot) has no gap to replay → declare now.
+ */
+export function importAnchorMs(record, now = Date.now()) {
+  if (!record || record.type === "once" || (!record.cron && !record.interval)) return now;
+  const lastRunMs = Date.parse(record.lastRun ?? "");
+  return Number.isFinite(lastRunMs) && lastRunMs < now ? lastRunMs : now;
+}
+
 export class FacetWorkCell {
   constructor({
     root = process.env.FACET_ROOT || path.join(os.homedir(), ".facet"),
@@ -208,6 +223,19 @@ export class FacetWorkCell {
     this.store = null;
     this.engine = null;
     this.runner = null;
+    // Scheduling-front-end observers (cron.js). Optional by construction: a
+    // cell used without a front-end attached (tools, cutover, unit tests) must
+    // behave exactly as before — an unset observer is a no-op, never a throw.
+    this.settledObserver = null;
+    this.tickObserver = null;
+    // The clock of the tick currently executing, so a dispatch fired INSIDE
+    // that tick derives the same catch-up verdict the kernel just did (the
+    // executor contract does not carry catchUp/missed; the cadence does).
+    this.tickNow = null;
+    // A manual runNow() is the one dispatch that did not come from tick(): the
+    // catch-up verdict then comes from the caller, not from the cadence window.
+    this.manualRunId = null;
+    this.manualCatchUp = false;
     this.driverTimer = null;
     this.driverStartedAt = null;
     this.tickCount = 0;
@@ -254,16 +282,63 @@ export class FacetWorkCell {
     return this;
   }
 
+  /**
+   * Scheduling front-end observer: called after a host turn settled the task
+   * successfully (complete() returned). `shaped` is the read view AFTER the
+   * verdict, so the front-end mirrors nextRun/runs/status without ever writing
+   * kernel state. Unset → no-op; an observer throw must not undo a settlement.
+   */
+  setSettledObserver(fn) {
+    if (fn !== null && fn !== undefined && typeof fn !== "function") {
+      throw new Error("settled observer must be a function");
+    }
+    this.settledObserver = typeof fn === "function" ? fn : null;
+    return this;
+  }
+
+  /**
+   * Scheduling front-end observer: called at the END of every tick with the
+   * kernel's tick result ({triggers, settled, skipped}). The front-end derives
+   * missed-beat alerts from it; the kernel stays the ledger. Unset → no-op.
+   */
+  setTickObserver(fn) {
+    if (fn !== null && fn !== undefined && typeof fn !== "function") {
+      throw new Error("tick observer must be a function");
+    }
+    this.tickObserver = typeof fn === "function" ? fn : null;
+    return this;
+  }
+
   /** Executor body: hand the turn to the host and settle later. */
   async dispatch(task) {
     this.dispatchCount += 1;
     const binding = this.bindings.rows[task.id] ?? {};
+    // The executor contract (execute(task, lease)) does not carry the tick's
+    // catchUp/missed decision, but the host runner needs it to label the round
+    // (【补跑】 prefix + catch-up history row). Derive it from the SAME cadence
+    // window the kernel just evaluated, against the SAME tick clock — and take
+    // a manual run-now's verdict from its caller instead.
+    const nowMs = this.tickNow ?? Date.now();
+    const dueMs = Date.parse(task.nextAt ?? "");
+    const isManual = this.manualRunId === task.id;
+    let catchUp = false;
+    let missed = 0;
+    if (isManual) {
+      catchUp = this.manualCatchUp === true;
+    } else if (Number.isFinite(dueMs) && task.cadence) {
+      missed = occurrencesBetween(task.cadence, dueMs, nowMs).count;
+      catchUp = task.cadence.missPolicy === "catchUpOnce"
+        && task.cadence.toleranceMs != null
+        && nowMs - dueMs <= task.cadence.toleranceMs;
+    }
     const payload = {
       id: task.id,
       prompt: task.card.input.prompt,
       taskState: task.state,
       nextAt: task.nextAt,
       binding,
+      catchUp,
+      missed,
     };
     if (!this.runner) throw new Error("facet-work runner is not attached — refusing to pretend a turn ran");
     // Deliberately not awaited: the host turn is long-running and settles via
@@ -274,6 +349,21 @@ export class FacetWorkCell {
         this.log?.warn?.(`[facet-work] runner failed for ${task.id}: ${err?.message || err}`);
       });
     return { deferred: true };
+  }
+
+  /**
+   * The kernel stores tasks as JSON, and a cron cadence's `parsed` half holds
+   * Sets — JSON turns them into `{}`, and a later `nextOccurrence` would try to
+   * iterate that. Drop `parsed` from the persisted task: the kernel's own
+   * fallback then re-parses from `expr` (one expression parse per use), which
+   * is exactly the pre-persist cadence shape. Host-side shim, no kernel edit.
+   */
+  dropUnserializableCronParse(id) {
+    const task = this.store?.getTask?.(id);
+    if (!task?.cadence || task.cadence.kind !== "cron" || task.cadence.parsed === undefined) return;
+    const next = JSON.parse(JSON.stringify(task));
+    delete next.cadence.parsed;
+    this.store.putTask(next);
   }
 
   declareRecord(record, { now = Date.now(), importKey = null } = {}) {
@@ -296,6 +386,7 @@ export class FacetWorkCell {
     };
     const task = this.engine.declare(card, { now });
     if (task && task.id !== record.id) throw new Error(`kernel returned ${task.id}, expected ${record.id}`);
+    this.dropUnserializableCronParse(record.id);
     const existing = this.bindings.rows[record.id];
     const nextKey = importKey ?? `${record.id}:${record.createdAt ?? ""}`;
     if (existing && existing.importKey && existing.importKey !== nextKey) {
@@ -345,6 +436,7 @@ export class FacetWorkCell {
       delete card.cadence;
       this.engine.update(id, card, { now });
     }
+    this.dropUnserializableCronParse(id);
     this.bindings.rows[id] = { ...(existing ?? {}), ...bindingOf(record) };
     this.saveBindings();
     return this.get(id);
@@ -388,17 +480,39 @@ export class FacetWorkCell {
 
   shape(task) {
     const binding = this.bindings.rows[task.id] ?? {};
+    // A re-armed recurring task is `pending` in the closed set, but the user
+    // read must report the LAST EXECUTION outcome ("completed") with the next
+    // window armed — a settled round is not "queued" (spec: 读面标签).
+    const lastLabel = task.lastRunState && WORK_STATES.includes(task.lastRunState)
+      ? toReadLabel(task.lastRunState)
+      : null;
+    const readLabel = task.state === "pending" && lastLabel ? lastLabel : toReadLabel(task.state);
+    const missedTotal = task.missedTotal ?? 0;
     return {
       id: task.id,
       taskState: task.state,
-      state: toReadLabel(task.state),
-      status: toReadLabel(task.state),
+      state: readLabel,
+      status: readLabel,
       paused: task.paused === true,
       nextRun: task.nextAt ?? null,
       lastRun: task.lastRunAt ?? null,
       lastRunState: task.lastRunState ?? null,
       runs: task.runs ?? 0,
       maxRuns: task.cadence?.maxRuns ?? null,
+      // Downtime accounting is the kernel's ledger (missed rows + missedTotal);
+      // the read face must expose it, not hide it behind the host engine.
+      missed: missedTotal,
+      lastMissedAt: task.lastMissedAt ?? null,
+      lastMissedReason: missedTotal > 0 ? "downtime" : null,
+      catchUpPending: task.state === "working" && task.deferred?.catchUp === true,
+      // Schedule form (read compatibility with the pre-6.1 list face): the
+      // host binding IS the declared form; fall back to the kernel cadence so
+      // a task declared without a binding still answers its own schedule.
+      cron: binding.cron ?? (task.cadence?.kind === "cron" ? task.cadence.expr : null),
+      tz: binding.tz ?? (task.cadence?.kind === "cron" ? task.cadence.tz : null),
+      interval: binding.interval ?? (task.cadence?.kind === "every" ? task.cadence.every : null),
+      anchor: binding.anchor ?? (task.cadence?.kind === "every" ? task.cadence.anchor : null),
+      when: binding.when ?? (task.cadence?.kind === "at" ? task.cadence.at : null),
       prompt: task.card.input.prompt,
       trigger: binding.trigger ?? (task.cadence ? "schedule" : "manual"),
       type: binding.type ?? (task.cadence ? "recurring" : "manual"),
@@ -425,8 +539,34 @@ export class FacetWorkCell {
     return task ? this.get(id) : null;
   }
 
-  runNow(id, { now = Date.now() } = {}) {
-    return this.engine.runNow(id, { now });
+  /** A host turn is starting: the kernel must see the task as working before
+   *  the verdict arrives (otherwise complete() is a `not_working` no-op). A
+   *  driver-armed deferred round is ALREADY working — kept as-is. */
+  begin(id, { now = Date.now() } = {}) {
+    const task = this.engine?.get(id);
+    if (!task) return null;
+    if (task.state === "working" || task.state === "leased") return this.get(id);
+    try {
+      this.engine.transition(id, "working", { now });
+    } catch (err) {
+      // A terminal/illegal source state (e.g. a committed one-shot re-run):
+      // the round still runs on the host; its settlement stays evidence-only.
+      this.log?.warn?.(`[facet-work] begin refused for ${id}: ${err?.message || err}`);
+    }
+    return this.get(id);
+  }
+
+  async runNow(id, { now = Date.now(), catchUp = false } = {}) {
+    // The dispatch fired by runNow() is not a tick dispatch; carry the caller's
+    // catch-up verdict through it so the host labels the round correctly.
+    this.manualRunId = id;
+    this.manualCatchUp = catchUp === true;
+    try {
+      return await this.engine.runNow(id, { now, catchUp: catchUp === true });
+    } finally {
+      this.manualRunId = null;
+      this.manualCatchUp = false;
+    }
   }
 
   remove(id) {
@@ -443,7 +583,16 @@ export class FacetWorkCell {
       output: String(result.output ?? result.error ?? ""),
       facts: { executionState: result.state ?? null },
     };
-    return await this.engine.complete(id, { evidence, now });
+    const settled = await this.engine.complete(id, { evidence, now });
+    // The front-end mirrors the post-verdict read view (nextRun/runs/status).
+    // Only reached when the kernel actually settled; an observer failure is a
+    // read-side problem and must never turn a committed round into an error.
+    try {
+      this.settledObserver?.(id, this.get(id), settled);
+    } catch (err) {
+      this.log?.warn?.(`[facet-work] settled observer failed for ${id}: ${err?.message || err}`);
+    }
+    return settled;
   }
 
   /** Dry-run / apply the legacy jobs.json into the work route. */
@@ -481,7 +630,7 @@ export class FacetWorkCell {
         items.push({ id: record.id, status: "skipped", reason: "already imported (id + createdAt)" });
         continue;
       }
-      const declared = this.declareRecord(record, { now, importKey: key });
+      const declared = this.declareRecord(record, { now: importAnchorMs(record, now), importKey: key });
       if (!declared.ok) {
         counts.rejected += 1;
         items.push({ id: record.id, status: "rejected", reason: declared.reason, code: declared.code });
@@ -554,12 +703,21 @@ export class FacetWorkCell {
     if (!this.engine) throw new Error("facet-work cell is not initialized");
     if (this.ticking) return { ok: false, code: "TICK_IN_PROGRESS" };
     this.ticking = true;
+    this.tickNow = now;
     try {
       const result = await this.engine.tick(now);
       this.tickCount += 1;
       this.log?.info?.(`[facet-work] tick #${this.tickCount} holder=${this.holder} triggers=${result.triggers?.length ?? 0}`);
+      // The front-end observes the finished tick (missed-beat alerts). Unset
+      // observer = no-op; a broken one must not fail the clock.
+      try {
+        this.tickObserver?.(result);
+      } catch (err) {
+        this.log?.warn?.(`[facet-work] tick observer failed: ${err?.message || err}`);
+      }
       return result;
     } finally {
+      this.tickNow = null;
       this.ticking = false;
     }
   }

@@ -30,7 +30,6 @@ test("cell driver: one clock, kernel address, deferred turn settled by the kerne
     await import("../cron.js");
   const { resetFacetWorkCellForTests } = await import("../server/facet-work-cell.js");
   process.env.FACET_ROOT = path.join(root, "facet");
-  process.env.FACET_WORK_ENABLED = "1";
   process.env.FACET_WORK_TICK_MS = "50";
   process.env.FACET_WORK_LOG = "0";
   await resetFacetWorkCellForTests();
@@ -82,7 +81,6 @@ test("cell driver: one clock, kernel address, deferred turn settled by the kerne
 
   shutdown();
   await resetFacetWorkCellForTests();
-  delete process.env.FACET_WORK_ENABLED;
   delete process.env.FACET_WORK_LOG;
 });
 
@@ -92,7 +90,6 @@ test("host persistence is bindings only: no jobs.json, survives a cell restart",
   const { initCron, listJobs, addJob, shutdown } = await import("../cron.js");
   const { resetFacetWorkCellForTests } = await import("../server/facet-work-cell.js");
   process.env.FACET_ROOT = path.join(root, "facet");
-  process.env.FACET_WORK_ENABLED = "1";
   process.env.FACET_WORK_TICK_MS = "100";
   process.env.FACET_WORK_LOG = "0";
   await resetFacetWorkCellForTests();
@@ -112,7 +109,6 @@ test("host persistence is bindings only: no jobs.json, survives a cell restart",
   assert.equal(after[0].binding.preset, "ops", "the binding survived in the host table");
   shutdown();
   await resetFacetWorkCellForTests();
-  delete process.env.FACET_WORK_ENABLED;
   delete process.env.FACET_WORK_LOG;
 });
 
@@ -122,7 +118,6 @@ test("queued execution survives a crash and is replayed by the host on boot", as
   const { initCron, getJob, shutdown } = await import("../cron.js");
   const { FacetWorkCell, resetFacetWorkCellForTests } = await import("../server/facet-work-cell.js");
   process.env.FACET_ROOT = path.join(root, "facet");
-  process.env.FACET_WORK_ENABLED = "1";
   process.env.FACET_WORK_TICK_MS = "50";
   process.env.FACET_WORK_LOG = "0";
   await resetFacetWorkCellForTests();
@@ -143,6 +138,5 @@ test("queued execution survives a crash and is replayed by the host on boot", as
 
   shutdown();
   await resetFacetWorkCellForTests();
-  delete process.env.FACET_WORK_ENABLED;
   delete process.env.FACET_WORK_LOG;
 });

@@ -5,8 +5,8 @@
 //      loopback-only exemption in server/auth.js (it has no cookie/secret).
 //   2. Clients MAY use it, but the specced client path is the WS `cron_*`
 //      messages (server/ws.js) — this bridge exists because an out-of-process
-//      MCP child cannot call the engine's in-memory functions directly, and
-//      writing jobs.json from a child would race the parent's write chain.
+//      MCP child cannot call the engine's in-memory functions directly, and a
+//      second process declaring cadences would race the parent's work store.
 
 import { Router } from "express";
 import * as cron from "../../cron.js";

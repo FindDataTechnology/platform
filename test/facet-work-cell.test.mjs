@@ -95,7 +95,11 @@ test("deferred execution: tick hands off, complete settles with kernel evidence"
   assert.deepEqual(seen, ["task_1"]);
   const settled = await cell.complete("task_1", { ok: true, output: "done" }, { now: now + 3_600_001 });
   assert.equal(settled.state, "committed");
-  assert.equal(cell.get("task_1").state, "queued", "a recurring task re-arms in the next window");
+  // The task re-arms (taskState pending, next window set) while the read face
+  // reports the last EXECUTION outcome — a settled round is not "queued".
+  assert.equal(cell.get("task_1").taskState, "pending", "a recurring task re-arms in the next window");
+  assert.equal(cell.get("task_1").state, "completed");
+  assert.ok(cell.get("task_1").nextRun, "the next window is armed");
   assert.equal(cell.get("task_1").lastRunState, "committed");
   assert.equal(cell.get("task_1").runs, 1);
   cell.close();
@@ -186,6 +190,40 @@ test("legacy records: every status/state pair maps into the closed set or is exp
     assert.equal(mapLegacyRecord(record).taskState, expected);
   }
   assert.equal(mapLegacyRecord({ trigger: "schedule", status: "weird" }).label, "unmapped");
+});
+
+test("observers: tick fires at the end of each tick; settled fires after a successful complete", async () => {
+  const cell = await new FacetWorkCell({ root: tmpRoot(), holder: "obs-1" }).init();
+  const now = Date.parse("2026-01-02T00:00:00Z");
+  cell.declareRecord(job({ cron: null, interval: { number: 1, unit: "hour" }, anchor: "2026-01-02T00:00:00Z" }), { now });
+  cell.setRunner(async () => {});
+  const ticks = [];
+  const settleds = [];
+  cell.setTickObserver((result) => ticks.push(result));
+  cell.setSettledObserver((id, shaped, settled) => settleds.push({ id, state: shaped.state, settledState: settled.state }));
+  await cell.tickOnce(now + 3_600_000);
+  assert.equal(ticks.length, 1, "the tick observer sees exactly the finished tick");
+  assert.deepEqual(ticks[0].triggers.map((t) => t.taskId), ["task_1"]);
+  await cell.complete("task_1", { ok: true, output: "done" }, { now: now + 3_600_001 });
+  assert.equal(settleds.length, 1, "the settled observer fires once per successful complete");
+  assert.equal(settleds[0].id, "task_1");
+  assert.equal(settleds[0].settledState, "committed");
+  assert.equal(settleds[0].state, "completed", "the observer sees the post-verdict read view");
+  cell.close();
+});
+
+test("observer failures are contained: neither the clock nor a settlement may fail on a read-side throw", async () => {
+  const cell = await new FacetWorkCell({ root: tmpRoot(), holder: "obs-2", log: { info() {}, warn() {} } }).init();
+  const now = Date.parse("2026-01-02T00:00:00Z");
+  cell.declareRecord(job({ cron: null, interval: { number: 1, unit: "hour" }, anchor: "2026-01-02T00:00:00Z" }), { now });
+  cell.setRunner(async () => {});
+  cell.setTickObserver(() => { throw new Error("tick observer boom"); });
+  cell.setSettledObserver(() => { throw new Error("settled observer boom"); });
+  const tick = await cell.tickOnce(now + 3_600_000);
+  assert.equal(tick.triggers.length, 1, "the tick still ran");
+  const settled = await cell.complete("task_1", { ok: true, output: "" }, { now: now + 3_600_001 });
+  assert.equal(settled.state, "committed", "the kernel verdict still stands");
+  cell.close();
 });
 
 test("restart repair: a task left working at crash reads interrupted, never re-runs", async () => {
