@@ -52,6 +52,11 @@
   - **BLOCKED（跨仓）**: `chain-probes.json` 登记在 `fd-infra-deploy/tools/chain-probes.json`（另一仓，另分支 `lane-hi-reader-probes` 有未解冲突）。解除条件：在该仓加一条 `interval: daily`、命令指向本脚本的 probe，并验 `chain-probes-gate` 能读到它。
 - [ ] 4.3 `openspec validate merge-steward-lane --strict` + 归档 — **verify**: 退出码 0
   - **本轮**: 只跑了 `openspec validate merge-steward-lane --strict` → `Change 'merge-steward-lane' is valid`（exit 0）；归档属收尾动作，留给主理人（本回合不 archive）
+- [x] 4.4 新 `test/config-double-entry-parity.test.mjs`：机制防回潮（非 merge-steward 本体）——解析两份 `/api/config` 的 `res.json` 字段名集合，显式清单钉住「cell 版有的部署级字段，gateway 匿名版必须同存」，未分类新字段点名；三代事故（ownerInbox / meeting / tideBoardUrl 单边漏字段）的回归闸 — **verify**: `node --test test/config-double-entry-parity.test.mjs` 全绿；负例（fixture 小树删 gateway 的 tideBoardUrl）判红并点名
+  - **证据**: `test/config-double-entry-parity.test.mjs:43`（`DEPLOYMENT_PARITY_FIELDS` 显式清单：documentsEnabled/kernel/packMarketplace/assistantName/companyName/brandIconUrl/loginFooterText/loginHero/capabilities/meeting/tideBoardUrl）·`:58`（`DEPLOYMENT_PARITY_NESTED.capabilities = [devicePairing, ownerInbox]`）·`:64`（`CELL_ONLY_NESTED` 嵌套豁免，当前为空）·`:70`（`CELL_ONLY_FIELDS` 认证面字段及原因）·`:289`（`judgeConfigParity` 四类红点）·`:388`（真仓绿例）·`:405`（红例：删 tideBoardUrl）·`:439`（红例：cell 新能力位未双写）
+  - **红绿**: 真仓 `tests 7 / pass 7 / fail 0`；fixture 小树（copy 两份源码，删掉 gateway 的 `tideBoardUrl` 行，`grep -c tideBoardUrl` = 0）跑同一测试 → `not ok 1 … 缺部署级字段: tideBoardUrl`（红且点名到字段）
+  - **注册**: `node scripts/unit-shard.mjs --list | grep config-double-entry` → `test/config-double-entry-parity.test.mjs`（`UNIT_DIRS` 的 `test/*.test.mjs` lane 自动收，无需改 shard 配置）
+  - **白名单缺口**: 卡片 `file_whitelist` 未列该文件；change-bound 卡的 `file-whitelist` 是 advisory（`server/tide-gate.js:12-18`：outside 记录不拦），按调度指示把测试落在 `test/` lane
 
 ## 5. 第二阶段（正解，留 follow-up）
 
@@ -85,4 +90,14 @@
 - 4.2 真台账冒烟（只读）：`node scripts/probe-merge-admission-compliance.mjs --since 2026-12-11` → `✗ fail — 17 张已合入卡没有 detail.ok=true 的 task.merge_admission`，另点名 12 张「判不出」（历史欠账；默认 `--since 2026-12-12` 不纳入）
 - 未跑全量（8GB 机器纪律，全量交 CI）；未 commit（Tide 闸结算本回合）
 - `node scripts/check-tide-skill-sync.mjs` → `tide-merge content` 漂移（pack 正本已改；本机 `~/.claude/skills` 安装副本未同步——本回合只改仓库文件，操作员可跑 `node scripts/check-tide-skill-sync.mjs --fix`）
+
+## 本轮执行记录（tide/fe 实施岗 · 4.4 防回潮测试）
+
+调度指示：只写 `test/config-double-entry-parity.test.mjs`（机制防回潮，非 merge-steward 本体），勾 4.4，不 commit / 不 push。以下命令与输出均为本机真实返回（系统默认 Node v20.20.2）。
+
+- 绿：`node --test test/config-double-entry-parity.test.mjs` → `tests 7 / pass 7 / fail 0`（真仓 parity、删 tideBoardUrl 红例、删 ownerInbox 红例、cell 新能力位未双写红例、cell 新字段未双写红例、gateway 新字段未分类红例、解析器深度用例）
+- 红：fixture 小树（`mktemp -d`；copy `gateway/index.js` + `server/routes/misc.js` + 测试文件，`perl -0pi -e 's/\n[ \t]*tideBoardUrl:[^\n]*\n/\n/'` 删掉 gateway 的字段，`grep -c tideBoardUrl` = 0）后跑同一测试 → `not ok 1 - 真仓：gateway 匿名 /api/config 带齐 cell 版的全部部署级字段`，消息 `gateway/index.js 的匿名 /api/config 缺部署级字段: tideBoardUrl —— cell 版（server/routes/misc.js）已有…`；`# pass 5 / fail 2`（另一红是「删 tideBoardUrl」红例的前置断言：fixture 已无该行可删，前置失败）
+- 注册：`node scripts/unit-shard.mjs --list | grep config-double-entry` → `1436:test/config-double-entry-parity.test.mjs`
+- 未 commit（Tide 闸结算本回合）；未跑全量（8GB 机器纪律，全量交 CI）
+- 白名单说明：该文件不在卡片 `file_whitelist`；change-bound 卡的 file-whitelist 是 advisory（`server/tide-gate.js:12-18`），按调度指示落 `test/` lane
 
