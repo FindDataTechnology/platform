@@ -1,8 +1,11 @@
 // ── 存储边界（唯一注入点）───────────────────────────────────────────────────
 //
-// fd-payments 的账务读写全部走这个接口，本 change 只交付 **内存实现**（测试用）
-// 与这份契约。生产实现 = Postgres 适配器（本 change 范围外，见 README「TODO」），
-// 它要做的事只有一件：把下面每条方法翻译成一段 SQL，并保证同样的原子性。
+// fd-payments 的账务读写全部走这个接口。两个实现：
+//   · ./memory.js   内存实现（测试用；唯一约束 / CAS / 事务回滚都是真做）
+//   · ./postgres.js 生产适配器（task 8.1；把下面每条方法翻译成一段 SQL，
+//                   并按下面「两条硬纪律」拿同样的原子性）
+// 两个实现共用 ./posting.js 的输入规范化与幂等身份比对——「什么叫合法、什么叫
+// 同一笔」只有一个答案，不能一个收一个退。
 //
 // 契约（全部 async；`tx` 是 `transaction()` 交出来的句柄，方法签名一致）：
 //
@@ -27,7 +30,7 @@
 // 两条硬纪律（生产适配器必须照做，否则上层的证明失效）：
 //   1. appendLedger 的「查重键 + 写行 + 改余额」必须是一个事务步：先查后写在并发下
 //      会双记。Postgres 写法 = INSERT ... ON CONFLICT (idempotency_key) DO NOTHING
-//      RETURNING，再按返回行决定 created / replayed。
+//      RETURNING，再按返回行决定 created / replayed（`./postgres.js` 第 1 条注释）。
 //   2. 只允许 split-credit 以 pending 状态落库（供应商挂账）；其余行落库即 delivered。
 //      这条由 store 校验，不靠调用方自觉。
 //   3. appendLedger 落库的列必须覆盖 schema.js 的 LEDGER_FIELDS（含 metadata）。

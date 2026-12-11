@@ -7,68 +7,13 @@
 //
 // 事务 = 整棵状态快照 + 抛错回滚。测试是单线程的，这足够真；生产不做快照，
 // 用 SQL 事务拿同样的原子性。
+//
+// 输入校验与幂等身份比对从 ./posting.js 引——Postgres 适配器引的是同一份，
+// 两个实现对「什么算合法、什么算同一笔」只有一个答案。
 import { paymentsError } from "../errors.js";
-
-const KINDS = new Set(["recharge", "consume", "split"]);
-const DIRECTIONS = new Set(["credit", "debit"]);
-const LEDGER_STATUSES = new Set(["delivered", "pending"]);
-const ORDER_STATUSES = new Set(["pending", "notified", "credited", "failed", "closed"]);
+import { ORDER_STATUSES, normalizeLedgerEntry, requireString, samePosting } from "./posting.js";
 
 const clone = (value) => structuredClone(value);
-
-function requireString(value, label) {
-  if (typeof value !== "string" || value.trim() === "") {
-    throw paymentsError("invalid-argument", `${label} 必须是非空字符串（收到 ${JSON.stringify(value)}）`);
-  }
-  return value;
-}
-
-function normalizeLedgerEntry(raw = {}) {
-  const owner = requireString(raw.owner, "owner");
-  if (!KINDS.has(raw.kind)) throw paymentsError("invalid-argument", `kind 必须是 recharge|consume|split（收到 ${raw.kind}）`);
-  if (!DIRECTIONS.has(raw.direction)) throw paymentsError("invalid-argument", `direction 必须是 credit|debit（收到 ${raw.direction}）`);
-  if (!Number.isSafeInteger(raw.amount) || raw.amount <= 0) {
-    throw paymentsError("invalid-amount", `账本金额必须是正整数「分」（收到 ${JSON.stringify(raw.amount)}）`);
-  }
-  const idempotencyKey = requireString(raw.idempotency_key, "idempotency_key");
-  const status = raw.status ?? "delivered";
-  if (!LEDGER_STATUSES.has(status)) throw paymentsError("invalid-argument", `status 必须是 delivered|pending（收到 ${status}）`);
-
-  // 只允许 split-credit 挂着等兑现（供应商应收）；其余行落库即是事实。
-  if (status === "pending" && !(raw.kind === "split" && raw.direction === "credit")) {
-    throw paymentsError("invalid-argument", `只有 split-credit 可以 pending（收到 ${raw.kind}/${raw.direction}）`);
-  }
-  if (raw.kind === "recharge" && raw.direction !== "credit") throw paymentsError("invalid-argument", "recharge 只能是 credit");
-  if (raw.kind === "consume" && raw.direction !== "debit") throw paymentsError("invalid-argument", "consume 只能是 debit");
-  if (raw.kind === "split" && !raw.dimension) {
-    throw paymentsError("invalid-argument", "split 必须带 dimension（pack / 业务线 / 成交记）");
-  }
-
-  return {
-    id: raw.id ?? null,
-    owner,
-    kind: raw.kind,
-    direction: raw.direction,
-    amount: raw.amount,
-    dimension: typeof raw.dimension === "string" ? raw.dimension : "",
-    ref: typeof raw.ref === "string" ? raw.ref : "",
-    idempotency_key: idempotencyKey,
-    status,
-    needs_push: raw.needs_push === true,
-    metadata: raw.metadata && typeof raw.metadata === "object" ? clone(raw.metadata) : {},
-    created_at: Number.isSafeInteger(raw.created_at) ? raw.created_at : null,
-    balance_after: null,
-    settled_at: null,
-  };
-}
-
-const samePosting = (a, b) =>
-  a.owner === b.owner &&
-  a.kind === b.kind &&
-  a.direction === b.direction &&
-  a.amount === b.amount &&
-  a.dimension === b.dimension &&
-  a.ref === b.ref;
 
 export function createMemoryStore({ clock = () => Date.now() } = {}) {
   const freshState = () => ({
