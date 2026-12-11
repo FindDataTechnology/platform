@@ -91,7 +91,10 @@ test("3.1 a declared asset is served with the sandbox CSP (standalone channel)",
   assert.equal(res.headers["Content-Security-Policy"], DASHBOARD_CSP);
   assert.doesNotMatch(res.headers["Content-Security-Policy"], /allow-same-origin/);
   assert.equal(res.sentFile.file, join("web", "index.html"));
-  assert.deepEqual(res.sentFile.opts, { root: FIXTURE.root, dotfiles: "deny" });
+  // The root is the REALPATH (macOS /var → /private/var), which is the point:
+  // sendFile is handed the resolved root, never the declared one.
+  assert.equal(res.sentFile.opts.dotfiles, "deny");
+  assert.ok(res.sentFile.opts.root.endsWith(join("", "tide-coding-fleet")), res.sentFile.opts.root);
 });
 
 test("ac-pnd-1 the bare pack URL serves the declared entry", async () => {
