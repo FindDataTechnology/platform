@@ -5,7 +5,7 @@
 
 ## 1. tide-guide 技能面
 
-- [ ] 1.1 技能面一次落齐：新增 `packs/tide-guide/skills/tide-onboard/SKILL.md`（入口三级探测、doctor/harness list 体检、三档表与下一步、失败怎么办；≤60 行正文）；`packs/tide-guide/manifest.json` 增 `skills[]` 条目与 `i18n.en.skills` 描述、`version` 1.5.0 → 1.6.0；六份 `SKILL.md` 的 `metadata.version` 全部跟到 1.6.0（含新技能）；五份既有技能各加「第 0 步：入口自检」一行（指向 `tide-onboard`，声明 `tide` 不在 PATH 时的等价前缀）；`packs/tide-guide/README.md` 技能树与版本约定同步 — **verify**: `node -e` 断言 manifest 含 `tide-onboard` / en 描述 / 版本非 1.5.0；`node --test facet/cli/guides-alignment.test.mjs`（manifest↔目录↔`metadata.version` 全对齐）
+- [x] 1.1 技能面一次落齐：新增 `packs/tide-guide/skills/tide-onboard/SKILL.md`（入口三级探测、doctor/harness list 体检、三档表与下一步、失败怎么办；≤60 行正文）；`packs/tide-guide/manifest.json` 增 `skills[]` 条目与 `i18n.en.skills` 描述、`version` 1.5.0 → 1.6.0；六份 `SKILL.md` 的 `metadata.version` 全部跟到 1.6.0（含新技能）；五份既有技能各加「第 0 步：入口自检」一行（指向 `tide-onboard`，声明 `tide` 不在 PATH 时的等价前缀）；`packs/tide-guide/README.md` 技能树与版本约定同步 — **verify**: `node -e` 断言 manifest 含 `tide-onboard` / en 描述 / 版本非 1.5.0；`node --test facet/cli/guides-alignment.test.mjs`（manifest↔目录↔`metadata.version` 全对齐）
 - [ ] 1.2 `tide-dispatch/references/dispatch-internals.md` 的 flag 缺省表按实现修正：`--harness` 缺省由 `resolveHarness` 决定（无显式/配置时内建 `dsh`）；`--facet-harness` 当前实现未读取 — **verify**: 文件含「内建 dsh」；行文不再把 `--harness` 缺省写成 `doubao`
 
 ## 2. facet 安装与引导面

@@ -5,12 +5,12 @@ allowed-tools: Bash(tide:*), Bash(facet:*), Bash(git:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.5.0"
+  version: "1.6.0"
 ---
 
 # gate pass 之后：收尾合并（tide-merge）
+> **第 0 步：入口自检**：`tide` → `facet tide` → `npx --yes @finddatatechnology/facet tide` 逐级试（后两级与第一级语义等价）；档位与降级见 `tide-onboard`。
 dispatch 派、status/ask 看与追问、merge 收口。gate pass 只在台账里，分支还在 worker 的 worktree——不合等于没交付。
-
 ## 0. 合并前先跑 tide admit
 ```bash
 tide admit --change <changeId>      # 读台账三证据给 verdict；--json 给结构化面
