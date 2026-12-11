@@ -191,7 +191,21 @@ async function main() {
     try {
       const fs = await import("node:fs");
       const path = await import("node:path");
-      const root = path.join(process.cwd(), "openspec", "changes", String(task.changeId), "notes");
+      // An ARCHIVED change keeps its notes next to the archive entry; writing
+      // under openspec/changes/<id>/ would RESURRECT the active directory
+      // (measured 2026-12-11: decouple-local-from-registry came back as an
+      // untracked notes/ tree after a verifier regate on the archived card).
+      const active = path.join(process.cwd(), "openspec", "changes", String(task.changeId));
+      let root;
+      if (fs.existsSync(active)) {
+        root = path.join(active, "notes");
+      } else {
+        const archiveDir = path.join(process.cwd(), "openspec", "changes", "archive");
+        const hit = fs.existsSync(archiveDir)
+          ? fs.readdirSync(archiveDir).filter((d) => d.endsWith(`-${task.changeId}`)).sort().pop()
+          : null;
+        root = hit ? path.join(archiveDir, hit, "notes") : path.join(active, "notes");
+      }
       fs.mkdirSync(root, { recursive: true });
       notePath = path.join(root, `verify-${Date.now()}.md`);
       const checks = (gate.checks ?? []).map((c) => `- ${c.id}: ${c.status}${c.reason ? ` — ${c.reason}` : ""}`).join("\n");
