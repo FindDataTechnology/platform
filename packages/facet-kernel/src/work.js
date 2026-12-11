@@ -1047,6 +1047,14 @@ export function createWorkEngine({
   }
 
   async function executeDue(task, { nowMs, catchUp = false, missed = 0, manual = false } = {}) {
+    // Paused rows never enter a lease/working state (2026-12-12): the host
+    // enqueue below refuses paused tasks, but that refusal came AFTER the row
+    // was patched to `working` — so a fire-on-paused left the row working
+    // forever, and the later restaff resume hit "working" and never re-armed.
+    // Gate here, before any state mutation, for every dispatch path.
+    if (task.paused === true) {
+      return { taskId: task.id, state: task.state, paused: true, skipped: true, reason: "task is paused" };
+    }
     const startedAt = nowMs;
     const capabilityNeeds = task.card.requires.capabilities ?? [];
     const kindNeeds = task.card.requires.kinds ?? [];
@@ -1243,6 +1251,14 @@ export function createWorkEngine({
       const task = store.getTask(id);
       if (!task) fail("NO_TASK", `no work task '${id}'`);
       if (task.state === "not_executed") fail("TERMINAL_STATE", `task '${id}' is already not_executed`);
+      // A paused row does not run — manual fire included. Before this guard a
+      // fire on a paused task entered `working`, the host refused the turn
+      // ("task is paused") and the row stayed working forever; the later
+      // restaff resume then hit a working row and never re-armed (measured
+      // 2026-12-12: fleet-decision-lane vacancy→restaff fired zero prompts).
+      if (task.paused === true) {
+        return { taskId: id, state: task.state, paused: true, skipped: true, reason: "task is paused" };
+      }
       if (task.state === "working" || task.state === "leased") {
         return { taskId: id, state: task.state, busy: true, holder: task.leaseHolder ?? null };
       }

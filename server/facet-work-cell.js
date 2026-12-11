@@ -52,6 +52,10 @@ export const READ_LABELS = Object.freeze(["queued", "running", "completed", "fai
 
 const SIX_HOURS = 6 * 60 * 60 * 1000;
 const BINDING_FIELDS = [
+  // Who paused this row ('operator' vs 'fleet'). Fleet reconcile must NOT
+  // auto-resume an operator pause; without this field the marker vanished at
+  // the read face and restaff resumed operator-parked tasks (2026-12-12).
+  "pausedBy",
   "preset",
   "targetType",
   "sessionId",

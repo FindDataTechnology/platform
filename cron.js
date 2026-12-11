@@ -62,7 +62,7 @@ function cellRunner() {
       // The host queue refused the round (paused/removed/busy). Throw so the
       // kernel's executor path settles this round as failed; settling here
       // would race executeDue's own deferred write and strand the task.
-      throw new Error(enqueued?.error || "host enqueue refused");
+      throw new Error(enqueued?.error || "host enqueue refused"); // via cellRunner
     }
     return enqueued;
   };
@@ -1104,6 +1104,17 @@ async function pauseJob(id, options = {}) {
 }
 
 async function resumeJob(id) {
+  // The kernel cell is the schedule truth after 6.1 (getJob/listJobs already
+  // read it); engine's map only sees tasks the HOST created and can lag the
+  // cell's paused flag — reading it here made restaff a silent no-op (measured
+  // 2026-12-12: fleet-decision-lane "approved delivery survives vacancy" fired
+  // zero prompts after restaff).
+  // The engine record is the LIVE object task-engine's enqueue path reads
+  // (`task is paused` lives there). A kernel-shaped copy must never stand in
+  // for it — mutating a copy left the engine's paused flag true and the next
+  // fire threw "task is paused" (2026-12-12 restaff regression). Existing
+  // signalling is unchanged: `!task.paused` on the LIVE record still early-
+  // returns, so a stray resume does not write.
   const task = engine.getRecord(id);
   if (!task || !task.paused) return false;
   if (task.trigger === "manual") return false;
