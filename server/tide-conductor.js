@@ -118,7 +118,7 @@ export async function runConductorRound({
   // doubao ≤ 7, claude ≤ 5, total ≤ 11). Absent config = Infinity (old behaviour).
   // The lane name doubles as the budget row's `agent` so per-harness counting
   // works: every worker of a doubao lane is counted under "doubao".
-  let harnessCaps = { perHarness: Infinity, total: Infinity };
+  let harnessCaps = { perHarness: Infinity, total: Infinity, perHarnessPerHour: null };
   let lane = null;
   try {
     const { loadHarnessConfig, harnessLimitFor } = await import("../facet/cli/harness-config.mjs");
@@ -126,7 +126,7 @@ export async function runConductorRound({
     lane = harness ?? cfg.priority?.[0] ?? null;
     if (lane) {
       const h = harnessLimitFor({ name: lane, config: cfg });
-      harnessCaps = { perHarness: h.perHarness, total: h.total };
+      harnessCaps = { perHarness: h.perHarness, total: h.total, perHarnessPerHour: h.perHarnessPerHour ?? null };
     }
   } catch { /* bundle without config: no caps */ }
   const results = [];
@@ -135,7 +135,7 @@ export async function runConductorRound({
     const sessionId = `${managerSessionId}:task:${taskId}:${now}`;
     const admit = admitSession({
       sessionId, taskId, parentId: managerSessionId, agent: lane ?? "tide-worker", limits, now,
-      perHarness: harnessCaps.perHarness, total: harnessCaps.total,
+      perHarness: harnessCaps.perHarness, perHourForHarness: harnessCaps.perHarnessPerHour ?? null, total: harnessCaps.total,
     });
     if (!admit.ok) {
       budgetRefusals.push({ taskId, reason: admit.reason, live: admit.live, openedInWindow: admit.openedInWindow });

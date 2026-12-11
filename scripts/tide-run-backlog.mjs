@@ -1411,7 +1411,7 @@ installExitClaimRelease({ claims, closeSessions: () => {
 } });
 // Per-harness caps come from the same ACP preference plane the conductor reads
 // (doubao ≤ 7, claude ≤ 5, total ≤ 11). Absent config = caps off.
-let harnessCaps = { perHarness: Infinity, total: Infinity };
+let harnessCaps = { perHarness: Infinity, total: Infinity, perHarnessPerHour: null };
 try {
   const { harnessLimitFor } = await import("../facet/cli/harness-config.mjs");
   harnessCaps = harnessLimitFor({ name: resolvedHarnessName, config: harnessConfig });
@@ -1525,6 +1525,7 @@ try {
           agent: resolvedHarnessName,
           limits: budgetLimits,
           perHarness: harnessCaps.perHarness,
+          perHourForHarness: harnessCaps.perHarnessPerHour ?? null,
           total: harnessCaps.total,
         });
         if (!admit.ok) {

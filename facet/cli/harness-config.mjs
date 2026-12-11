@@ -121,7 +121,16 @@ export function harnessLimitFor({ name, config = null } = {}) {
   const per = lim.perHarness?.[name];
   const perHarness = Number.isFinite(Number(per)) && Number(per) > 0 ? Number(per) : Infinity;
   const total = Number.isFinite(Number(lim.total)) && Number(lim.total) > 0 ? Number(lim.total) : Infinity;
-  return { perHarness, total };
+  // Hourly NEW-session ceiling per harness (user 2026-12-12: doubao ≤30/h,
+  // claude unlimited). null = not declared → the ledger's global default
+  // governs; "unlimited"/-1/0 = explicitly none; N>0 = that ceiling.
+  const raw = lim.perHarnessPerHour?.[name];
+  let perHarnessPerHour = null;
+  if (raw !== undefined) {
+    if (raw === "unlimited" || raw === -1 || raw === 0) perHarnessPerHour = Infinity;
+    else if (Number.isFinite(Number(raw)) && Number(raw) > 0) perHarnessPerHour = Number(raw);
+  }
+  return { perHarness, total, perHarnessPerHour };
 }
 
 /** The set of names `set` may write: catalog ids you can actually drive. */
