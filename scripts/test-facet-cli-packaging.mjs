@@ -98,48 +98,45 @@ test("packed tarball runs `facet version` from a clean HOME", () => {
   assert.equal(run.stdout.trim(), pkg.version, "shipped CLI must print the packaged version");
 });
 
-test("packed tarball boots the board host (GET /api/config 200)", async () => {
+test("packed tarball boots the board host (GET /api/tide/tasks 200)", async () => {
   // facet-core-package: the second entry must start from the INSTALLED tree —
   // the point of shipping it is that `facet board` works on a clean machine.
-  // Pick a free port FIRST (bind-and-release); `_getActiveHandles` probing was
-  // unreliable (port read as undefined on CI, measured shard 5/8 ff4b4d3a2).
-  const net = await import("node:net");
-  const port = await new Promise((resolve, reject) => {
-    const srv = net.createServer();
-    srv.listen(0, "127.0.0.1", () => {
-      const p = srv.address().port;
-      srv.close(() => resolve(p));
-    });
-    srv.on("error", reject);
-  });
+  // NOTE the endpoint: /api/config is the PLATFORM server's route, not facet's
+  // (the board's own read face is /api/tide/tasks — asserting /api/config
+  // failed every run with 404 even on a healthy board; measured 2026-12-11).
+  // Port discovery reads facet's own listening log (installed BEFORE the
+  // import — the log fires during it; the _getActiveHandles probe returned a
+  // handle with no address and looped out with port undefined).
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "board-pkg-"));
   const boot = spawn("node", ["-e", `
     process.env.PLATFORM_DATA_DIR = ${JSON.stringify(dataDir)};
-    process.env.PORT = ${JSON.stringify(String(port))}; process.env.HOST = "127.0.0.1"; process.env.AUTH_MODE = "none";
+    process.env.PORT = "0"; process.env.HOST = "127.0.0.1"; process.env.AUTH_MODE = "none";
+    let listeningLine = null;
+    const origLog = console.log;
+    console.log = (...a) => {
+      const line = a.map(String).join(" ");
+      if (line.includes("listening on http://")) listeningLine = line;
+      origLog(...a);
+    };
     await import(${JSON.stringify(pathToFileURL(path.join(root, "dist/board/index.js")).href)});
+    const t0 = Date.now();
+    while (Date.now() - t0 < 15000 && !listeningLine) await new Promise((r) => setTimeout(r, 100));
+    console.log = origLog;
+    const marker = "listening on http://";
+    const at = (listeningLine ?? "").indexOf(marker);
+    const digits = at === -1 ? null : ((listeningLine.slice(at + marker.length).match(/^[^:]+:(\\d+)/) ?? [])[1]);
+    if (!digits) { console.error("no listening server"); process.exit(1); }
+    const res = await fetch("http://127.0.0.1:" + digits + "/api/tide/tasks");
+    console.log("STATUS", res.status);
+    process.exit(res.status === 200 ? 0 : 1);
   `]);
   let out = "";
   boot.stdout.on("data", (d) => (out += d));
   boot.stderr.on("data", (d) => (out += d));
-  let code = null;
-  boot.on("exit", (c) => (code = c));
-  try {
-    const deadline = Date.now() + 20000;
-    let status = null;
-    while (Date.now() < deadline && code === null) {
-      try {
-        const res = await fetch(`http://127.0.0.1:${port}/api/config`);
-        status = res.status;
-        break;
-      } catch {
-        await new Promise((r) => setTimeout(r, 250));
-      }
-    }
-    assert.equal(status, 200, `shipped board did not serve /api/config 200 (got ${status}); output:\n${out.slice(-2000)}`);
-  } finally {
-    boot.kill("SIGKILL");
-    fs.rmSync(dataDir, { recursive: true, force: true });
-  }
+  const code = await new Promise((resolve) => boot.on("exit", resolve));
+  fs.rmSync(dataDir, { recursive: true, force: true });
+  assert.equal(code, 0, `shipped board did not boot:\n${out}`);
+  assert.match(out, /STATUS 200/);
 });
 
 test("packed tarball resolves run-card's schemas (no ENOENT before the network)", () => {
