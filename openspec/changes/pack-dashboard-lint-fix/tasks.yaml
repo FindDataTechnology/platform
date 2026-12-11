@@ -13,7 +13,7 @@ tasks:
         expect: "Object.hasOwn(files, entry)"
       - id: no-prototype-builtin
         kind: command-succeeds
-        command: "! grep -q 'hasOwnProperty.call(files' lib/pack-dashboard-spec.js"
+        command: "node -e \"const s=require('fs').readFileSync('lib/pack-dashboard-spec.js','utf8'); process.exit(s.includes('hasOwnProperty.call(files')?1:0)\""
       - id: spec-tests-still-green
         kind: command-succeeds
         command: node --test lib/pack-dashboard-spec.test.mjs
