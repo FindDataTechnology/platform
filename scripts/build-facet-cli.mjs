@@ -274,6 +274,20 @@ for (const name of ["harness-catalog.json", "runtime-profiles.json", "builtin-ca
     mkdirSync(dst, { recursive: true });
     copyFileSync(matcherSrc, path.join(dst, "tool-discovery.js"));
   }
+  // The page shell (2026-12-11, user: "tide 必须是本地优先的"): boardWebDist's
+  // FIRST candidate is `dist/board/web/` — a published install has no repo
+  // `web/dist` beside it, so without this copy `facet dashboard` ships the API
+  // with no SPA at all (measured: dist/ had zero web/ entries; copying the
+  // platform SPA there made /tide render 22k chars under ego). Source is the
+  // repo's built platform SPA; a checkout that never built web/ gets a clear
+  // warning instead of a silently shell-less package.
+  const webDistSrc = path.join(repoRoot, "web", "dist");
+  const webShellIndex = path.join(webDistSrc, "index.html");
+  if (existsSync(webShellIndex)) {
+    cpSync(webDistSrc, path.join(path.dirname(boardOut), "web"), { recursive: true });
+  } else {
+    console.warn("[build-facet-cli] web/dist absent — the published board will serve the API without the page shell (run the web build first; local-first dashboard needs it)");
+  }
 }
 
 // Import-time assets: read via `new URL("./<name>.json", import.meta.url)` in
