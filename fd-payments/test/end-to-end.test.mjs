@@ -149,7 +149,7 @@ describe("全链路（真 socket）", () => {
   });
 
   it("退款/兑换/手工/业务入账/分账：五条写路由都真的落到账本", async (t) => {
-    const { service, store, gateway } = createTestService({ idFactory: counterIds() });
+    const { service, gateway } = createTestService({ idFactory: counterIds() });
     const base = await openServer(service, t);
     await call(base, "POST", "/credit", {
       owner: "alice",
@@ -268,7 +268,7 @@ describe("负例在链上各红一次", () => {
 
   it("桥失败：钱在钱包、额度挂账可见；对账仍核平；重试用同一个网关幂等键补齐", async (t) => {
     const gateway = createGateway();
-    const { service, store } = createTestService({ gateway, idFactory: counterIds() });
+    const { service } = createTestService({ gateway, idFactory: counterIds() });
     const base = await openServer(service, t);
     gateway.failWith(new Error("sub2api 502 Bad Gateway"));
 

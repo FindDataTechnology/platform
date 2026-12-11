@@ -18,7 +18,6 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { filterStories, resolveViewState, summarizeBoard } from "../lib/story-verdict.js";
-import { scenarioHash } from "../lib/blueprint-rules.js";
 
 const SCRIPT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "tide-blueprint.mjs");
 const dirs = [];
@@ -103,9 +102,7 @@ function makeRepo({ then = undefined } = {}) {
 }
 
 /** Gate fixture: both changes pass, acceptance items are `<story>.<scenario>`. */
-function gatesFixture(then) {
-  const a1 = scenarioHash({ given: "蓝图与台账可读", when: "打开面板", then });
-  const a2 = scenarioHash({ given: "故事为空", when: "页面渲染", then: "显示 EmptyState" });
+function gatesFixture() {
   return {
     changes: ["demo-back", "demo-front"].map((changeId) => ({
       changeId,
