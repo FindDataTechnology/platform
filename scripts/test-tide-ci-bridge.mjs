@@ -47,6 +47,29 @@ test("1.1 gitee-only remote (origin) -> null", () => {
   assert.equal(githubSlugOfRemote(tmpRepo(["origin", "git@gitee.com:x/y.git"])), null);
 });
 
+// F16: a standard clone carries ONE remote and it is named `origin`, never
+// `github`. Before the fallback, every single-origin checkout resolved to null
+// and its CI verdict stayed `unknown` forever (fd-recruitment-mcp, measured).
+test("1.1 single origin remote pointing at github.com -> slug", () => {
+  assert.equal(githubSlugOfRemote(tmpRepo(["origin", "git@github.com:org/repo.git"])), "org/repo");
+});
+
+test("1.1 https origin pointing at github.com -> slug", () => {
+  assert.equal(githubSlugOfRemote(tmpRepo(["origin", "https://github.com/org/repo.git"])), "org/repo");
+});
+
+test("1.1 named github remote outranks origin (the gitee-pinned convention)", () => {
+  const dir = tmpRepo(["github", "git@github.com:a/b.git"]);
+  execFileSync("git", ["-C", dir, "remote", "add", "origin", "git@github.com:c/d.git"]);
+  assert.equal(githubSlugOfRemote(dir), "a/b", "origin must not shadow the named github remote");
+});
+
+test("1.1 fallback scans every remote name, not just origin", () => {
+  const dir = tmpRepo(["origin", "git@gitee.com:x/y.git"]);
+  execFileSync("git", ["-C", dir, "remote", "add", "upstream", "git@github.com:u/v.git"]);
+  assert.equal(githubSlugOfRemote(dir), "u/v");
+});
+
 test("1.2 layer 1 wins: a configured verdict file outranks both slug paths", async () => {
   const file = path.join(tmpRepo(), "verdict.json");
   fs.writeFileSync(file, JSON.stringify({ status: "pass", runId: "ci-file-1" }));
@@ -67,6 +90,14 @@ test("1.2 layer 2: a github slug in task.repo wires the GitHub CI probe", async 
 test("1.2 layer 3: a local gitee path falls back to its github remote", async () => {
   const repo = tmpRepo(["github", "git@github.com:a/b.git"]);
   assert.equal(githubSlugOfRemote(repo), "a/b", "the temp path itself names no github repo");
+  const probes = await assemble({ repo, baseSha: SHA });
+  assert.equal(probes.ci.name, "githubCiProbe");
+});
+
+test("1.2 layer 3: a single-origin clone now wires the GitHub CI probe (F16)", async () => {
+  // Before the fallback this assembled the "no CI predicate source" stub, so
+  // the gate's ci check was unknown for every plain `git clone` checkout.
+  const repo = tmpRepo(["origin", "git@github.com:org/repo.git"]);
   const probes = await assemble({ repo, baseSha: SHA });
   assert.equal(probes.ci.name, "githubCiProbe");
 });
