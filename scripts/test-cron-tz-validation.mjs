@@ -92,13 +92,38 @@ test("⑤ a legitimate expression with a bad timezone reports the timezone, not 
 });
 
 test("⑥ existing records carrying a bad timezone stay readable (no rewriting, no read-path break)", async () => {
+  // 6.1 的读面契约（server/facet-work-cell.js shape()/legacyRowFor()）：**binding 是声明面**,
+  // 排期形态（cron/tz/…）以 host binding 为准,内核 cadence 只是没有 binding 时的 fallback。
+  // 存量坏值在生产上是这样进来的:旧 jobs.json 记录经 importJobs → declareRecord,bad tz 同时
+  // 写进内核记录与 binding（cadence 因解析失败被丢弃,binding 保留原值并带 armError,任务仍可读、
+  // 可被一次 tz 编辑原地治好）。原夹具只改 engine 的内存记录、不同步 binding——那是生产上不存在
+  // 的半写状态（写面 updateRecord 总是同时更新 binding）,读面于是给出 binding 的合法值
+  // Asia/Shanghai,测的就不再是「存量坏值可读」。这里按真实迁移路径落一条坏 tz 的存量记录。
+  // 旧 jobs.json 的位置由 cron.js workRoutePaths() 决定:CRON_STORAGE_PATH 是 cron-store 的
+  // override,storeDir() 对 override 直接 path.resolve ⇒ 文件就在临时根下。
+  const legacyFile = path.join(tmpRoot, "jobs.json");
+  const legacyId = "job_legacy_bad_tz";
+  fs.writeFileSync(legacyFile, JSON.stringify([{
+    id: legacyId,
+    prompt: "tz-legacy",
+    trigger: "schedule",
+    type: "recurring",
+    cron: "0 9 * * *",
+    tz: BAD,
+    status: "scheduled",
+    paused: false,
+    createdAt: new Date(Date.now() - 86_400_000).toISOString(),
+  }]));
   await boot();
-  const job = await cron.addJob({ prompt: "tz-legacy", cron: "0 9 * * *", tz: GOOD });
-  // 直接写坏值,模拟收紧校验之前的存量数据。
-  const rec = engine.getRecord(job.id);
-  rec.tz = BAD;
   const list = await cron.listJobs();
-  const found = (list?.jobs ?? list ?? []).find((j) => j.id === job.id);
+  const found = (list?.jobs ?? list ?? []).find((j) => j.id === legacyId);
   assert.ok(found, "the legacy record must still be listed");
   assert.equal(found.tz, BAD, "validation must not rewrite existing values on read");
+  assert.equal(found.cron, "0 9 * * *", "the legacy expression must read back unchanged");
+  // 读不重写:再读一次仍是原值,binding（声明面）与 host 记录都没被读路径归一化。
+  const again = await cron.getJob(legacyId);
+  assert.ok(again, "the legacy record must stay readable through getJob");
+  assert.equal(again.tz, BAD, "a second read must agree — the value is not normalized on read");
+  assert.equal(again.binding?.tz, BAD, "the declared binding must keep the legacy value; reads must not write");
+  assert.equal(engine.getRecord(legacyId).tz, BAD, "the host record must keep the legacy value; reads must not write");
 });
