@@ -9,7 +9,7 @@
 //   node --test scripts/test-task-flow-reassign.mjs
 
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -22,8 +22,47 @@ process.env.DB_PATH = path.join(tmpRoot, "app.db");
 const flow = await import("../server/task-flow.js");
 const { createTaskFlowDatabase } = await import("../server/task-flow-db.js");
 const engine = await import("../task-engine.js");
+// 6.1 (adopt-facet-work-route): task identity/state/rhythm live in the work
+// route. An init WITHOUT a cell is in-memory only (`loadTasks` logs "no work
+// route attached"), so a "restart" that just calls initTaskEngine again reads
+// nothing back — the fixture was written against the pre-6.1 jobs.json read
+// chain. A restart is now "a second cell over the same installation root":
+// the passthrough flow attribution lands in the host's bindings.json, and the
+// new cell must read it back verbatim.
+const { FacetWorkCell, resetFacetWorkCellForTests } = await import("../server/facet-work-cell.js");
+let cell = null;
+let generation = 0;
 
-test.after(() => rmSync(tmpRoot, { recursive: true, force: true }));
+// One boot = one cell over a work-route root. `reloadOf` reuses an existing
+// root (the restart case); otherwise every boot gets a fresh one so leftovers
+// cannot span tests.
+async function bootEngine({ reloadOf = null } = {}) {
+  // Mutations persist fire-and-forget: drain the current write chain BEFORE
+  // closing its cell, or a straggler save lands in the next generation.
+  if (cell) await engine.saveTasks();
+  cell?.close?.();
+  cell = null;
+  await resetFacetWorkCellForTests();
+  const root = reloadOf ?? path.join(tmpRoot, `facet-${(generation += 1)}`);
+  process.env.FACET_ROOT = root;
+  mkdirSync(root, { recursive: true });
+  const booted = await new FacetWorkCell({ root }).init();
+  await engine.initTaskEngine({
+    facetWorkCell: booted,
+    broadcast: () => {},
+    isBusy: () => false,
+    runTurn: async () => ({ ok: true }),
+  });
+  cell = booted;
+  return root;
+}
+
+test.after(async () => {
+  cell?.close?.();
+  cell = null;
+  await resetFacetWorkCellForTests();
+  rmSync(tmpRoot, { recursive: true, force: true });
+});
 
 const stationA = { stationId: "draft", acceptance: [{ id: "a1", kind: "artifact-exists", target: "draft.md" }] };
 const stationB = { stationId: "review", acceptance: [{ id: "b1", kind: "command-succeeds", target: "npm test" }] };
@@ -31,7 +70,10 @@ const stationB = { stationId: "review", acceptance: [{ id: "b1", kind: "command-
 // ── 4.1 in-place rewrite ─────────────────────────────────────────────────────
 
 test("reassign: task id, session and history are untouched", async () => {
-  await engine.initTaskEngine({ broadcast: () => {}, isBusy: () => false, runTurn: async () => ({ ok: true }) });
+  // These rewrite-only tests are in-memory by design (no durability face is
+  // asserted here); `false` is the engine's explicit detach, so the fixture
+  // cannot inherit a cell an earlier test attached.
+  await engine.initTaskEngine({ facetWorkCell: false, broadcast: () => {}, isBusy: () => false, runTurn: async () => ({ ok: true }) });
   const created = engine.createManualTask({ prompt: "draft the report", persona: "p1", flow: flow.stampAcceptance({ flowId: "content" }, stationA) });
   // Manual tasks enqueue on creation, so the turn settles asynchronously. Wait
   // for it: a snapshot taken mid-execution would compare against a history that
@@ -96,15 +138,28 @@ test("reassign: crossing into another flow is the same rewrite", () => {
 });
 
 test("reassign: attribution survives a restart verbatim", async () => {
-  await engine.initTaskEngine({ broadcast: () => {}, isBusy: () => false, runTurn: async () => ({ ok: true }) });
+  const root = await bootEngine();
   const t = engine.createManualTask({ prompt: "persisted-takeover", persona: "p1", flow: flow.stampAcceptance({ flowId: "content" }, stationA) });
-  engine.setTaskFlow(t.id, flow.reassignCard({ current: engine.getRecord(t.id).flow, station: stationB }).flow);
+  // Manual tasks enqueue on creation: let the turn settle so the LAST write on
+  // this board is the reassignment. A settlement still in flight would race
+  // the restart for a reason unrelated to the property (the fixture's own race).
+  for (let i = 0; i < 100 && (engine.getRecord(t.id)?.history ?? []).length === 0; i += 1) {
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  const reassigned = flow.reassignCard({ current: engine.getRecord(t.id).flow, station: stationB }).flow;
+  engine.setTaskFlow(t.id, reassigned);
   await engine.whenTasksPersisted();
 
-  await engine.initTaskEngine({ broadcast: () => {}, isBusy: () => false, runTurn: async () => ({ ok: true }) });
+  // Restart = a second cell over the SAME work-route root. The attribution is
+  // host state (bindings.json), so it has to come back verbatim: a station that
+  // moves silently leaves the next process looking for a card that is not there.
+  await bootEngine({ reloadOf: root });
   const reloaded = engine.listTasks().find((x) => x.prompt === "persisted-takeover");
   assert.ok(reloaded, "the card survives the restart");
+  assert.equal(reloaded.id, t.id, "the task id survives the restart");
+  assert.deepEqual(reloaded.flow, reassigned, "the reassigned attribution comes back verbatim");
   assert.equal(reloaded.flow.stationId, "review");
+  assert.deepEqual(reloaded.flow.acceptance.map((a) => a.id), ["b1"], "the new station's criteria, not the old ones");
 });
 
 // ── 4.2 trail ────────────────────────────────────────────────────────────────
@@ -140,7 +195,7 @@ test("trail: reassignments never enter the task's execution history", async () =
   // history[] is EXECUTION history. history-kinds.js records the day a note
   // there turned a 38.3% failure rate into a reported 62.1% — a reassignment is
   // not an attempt, so it must not appear in that array at all.
-  await engine.initTaskEngine({ broadcast: () => {}, isBusy: () => false, runTurn: async () => ({ ok: true }) });
+  await engine.initTaskEngine({ facetWorkCell: false, broadcast: () => {}, isBusy: () => false, runTurn: async () => ({ ok: true }) });
   const t = engine.createManualTask({ prompt: "no-history-pollution", persona: "p1", flow: flow.stampAcceptance({ flowId: "content" }, stationA) });
   const beforeLen = engine.getRecord(t.id).history.length;
   flow.reassignCard({ current: engine.getRecord(t.id).flow, station: stationB });
