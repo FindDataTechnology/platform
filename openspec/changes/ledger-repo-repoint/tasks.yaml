@@ -1,0 +1,28 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: ledger-repo-repoint
+    files:
+      - scripts/tide-regate.mjs
+      - server/tide-gate.js
+    acceptance:
+      - id: fallback-tests
+        kind: command-succeeds
+        command: node --test server/tide-gate.test.js
+      - id: real-run-no-repoint
+        kind: command-succeeds
+        command: node scripts/tide-regate.mjs bl-tide-worker-commit-discipline --json
+    cls: codeable
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: ledger-repo-repoint
+    needs: ["1.1"]
+    files:
+      - scripts/tide-regate.mjs
+    acceptance:
+      - id: no-wt-rows
+        kind: command-succeeds
+        command: "node -e \\"const{execSync}=require('child_process');const n=Number(execSync('sqlite3 ~/.facet/tide.db \\\\\\"SELECT count(*) FROM task_ledger WHERE repo LIKE \\'%-wt\\'\\\\\\"').toString().trim());process.exit(n===0?0:1)\\"" 
+    cls: codeable
