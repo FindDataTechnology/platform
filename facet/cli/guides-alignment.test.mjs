@@ -174,3 +174,34 @@ test("skill metadata.version tracks the pack version", () => {
     }
   }
 });
+
+// tide-portable-onboarding 3.2 — the distribution surface must name the
+// entry ladder and the capability tiers, or a fresh install starts with a
+// command that does not exist (the recon breakpoint G1).
+test("tide-guide ships tide-onboard and every skill declares the entry ladder", () => {
+  const declared = manifestOf("tide-guide").skills.map((s) => s.name);
+  assert.ok(declared.includes("tide-onboard"), "manifest.skills[] must declare tide-onboard");
+  assert.ok(skillDirs("tide-guide").includes("tide-onboard"), "skills/tide-onboard/ must exist");
+  assert.deepEqual(declared.sort(), skillDirs("tide-guide"), "manifest.skills[] == skills/ (new skill included)");
+  assert.equal(declared.length, 6, "the guide set is six skills");
+
+  for (const skill of skillDirs("tide-guide")) {
+    const text = skillText("tide-guide", skill);
+    assert.match(text, /tide-onboard/, `${skill}: must point at tide-onboard`);
+    assert.match(text, /facet tide/, `${skill}: must name the \`facet tide\` alias`);
+    assert.match(text, /npx --yes @finddatatechnology\/facet/, `${skill}: must name the npx fallback`);
+    assert.match(text, /metadata:\n(?:[ \t]+.*\n)*?[ \t]+version:\s*"1\.6\.0"/m, `${skill}: metadata.version follows the pack`);
+  }
+});
+
+test("tide-onboard carries the three-tier capability table and the zero-worker paths", () => {
+  const text = skillText("tide-guide", "tide-onboard");
+  for (const tier of ["命令档", "工具档", "对话档"]) {
+    assert.match(text, new RegExp(`\\|\\s*${tier}\\s*\\|`), `tide-onboard must table the ${tier}`);
+  }
+  assert.match(text, /\|\s*档位\s*\|\s*判据\s*\|/, "the tier table must state its criteria");
+  assert.match(text, /facet doctor/, "onboard runs the doctor");
+  assert.match(text, /facet harness list/, "onboard runs harness list");
+  assert.match(text, /--dry-run/, "the zero-worker path must be named");
+  assert.match(text, /--no-role/, "the missing role pack path must be named");
+});

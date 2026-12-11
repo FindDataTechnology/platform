@@ -19,14 +19,16 @@ tide dispatch --changes <id>[,<id2>] --repo <仓> --cwd <worktree> \
 | `--fleet <lane>` | `tide-backlog` | 并行通道（lane）。**一个 fleet 同时只开一个波次**；不同 fleet 可并行。缺省 = 单 lane，即老的串行行为 |
 | `--repos id:path[:branch],…` | 无 | 跨仓成对派发。给 ≥2 条时，每个 change 按仓扇出成子卡、共享一个 `pairId`；任一仓没落地 → `blocked(unpaired_cross_repo)`，永远不算 done |
 | `--runner facet\|acp` | `facet` | worker 走哪条执行线：`facet` = `facet chat --harness acp --json` 的回合；`acp` = 裸 ACP 子进程（A/B 用） |
-| `--facet-harness dsh\|acp` | `acp` | 透传给 `facet chat --harness`（运行线） |
-| `--harness doubao\|claude` | `doubao` | worker 用哪个 **agent**（与上一行不同义） |
+| `--facet-harness dsh\|acp` | **当前实现未读取**（兼容 flag） | 设计意图是透传给 `facet chat --harness`（运行线）；`tide-run-backlog` 没有它的读取点，传了不生效——运行线实际由 `--harness` 那一行的解析结果决定 |
+| `--harness doubao\|claude` | 由 `resolveHarness` 决定：显式 > agent > pack > 全局 default > **内建 dsh** | worker 用哪个 **agent**（与上一行不同义）。不传且没配置时 = 内建 dsh（`facet/cli/harness-config.mjs` 的 builtin），不是 `doubao` |
 | `--model <m>` | 解析默认 | 透传给 `facet chat --model` |
 | `--pack <ref> [--agent <id>]` | 无 | worker 带 pack 的 persona+技能+MCP。**绑了 pack 一定走 facet runner**，`--runner acp` 被忽略 |
 | `--limit <n>` | `4` | 这一轮最多派几个任务（波次 capacity） |
 | `--note "..."` | 无 | 操作员约束，**原文注入 worker 提示词**；跨仓时用它指明另一仓路径 |
 | `--dry-run` | 关 | 建波次 + 报计划，不派发 |
 | `--allow-in-flight` | 关 | 目标树有脏文件/刚有提交时放行 |
+
+> 缺省链只有一处真源：`resolveHarness`（`facet/cli/harness-config.mjs`）。不传 `--harness` 时不要把 `doubao` 当默认值写进脚本或排查笔记——没配 harness 配置、也没有 agent/pack 覆盖时，落到的是**内建 dsh**。`--facet-harness` 只是命令行兼容位：`tide.mjs` 会原样传给驱动，但驱动侧没有读取点，别指望它切运行线。
 
 `--fleet` 并行示例（两个 lane 同时跑）：
 
