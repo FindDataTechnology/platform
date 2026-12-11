@@ -1213,8 +1213,16 @@ const selfEntry = fileURLToPath(import.meta.url);
 const isTideEntry = /[\\/]tide(\.mjs)?$/.test(selfEntry);
 const isMain = isTideEntry && process.argv[1] && realOrSelf(path.resolve(process.argv[1])) === realOrSelf(selfEntry);
 if (isMain) {
-  const code = await main(process.argv.slice(2));
-  if (code) process.exit(code);
+  // Explicit catch (G12b, 2026-12-12): a rejection here used to surface only
+  // as "Warning: Detected unsettled top-level await" with no stack and no
+  // output — b7 hit it on `node scripts/tide.mjs dispatch`. Name the failure.
+  main(process.argv.slice(2)).then(
+    (code) => { if (code) process.exitCode = code; },
+    (err) => {
+      console.error(`tide: ${err?.stack ?? err}`);
+      process.exitCode = 1;
+    },
+  );
 }
 
 export { TIDE_COMMANDS, main };

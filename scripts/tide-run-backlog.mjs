@@ -765,7 +765,15 @@ const roleLabel = packRef ? `${path.basename(packRef)}${agentId ? `/${agentId}` 
 console.log(`[tide-run-backlog] repo=${repoRoot} cwd=${runCwd} branch=${branch} base=${baseSha.slice(0, 9)} harness=${resolvedHarnessName} model=${facetModel ?? "harness-default"} role=${roleLabel}`);
 // Which code tree is dispatching (G12): run via `node scripts/tide.mjs` for
 // source-tree fixes; the global bundle only carries fixes baked at package build.
-console.log(`[tide-run-backlog] code=${/[/\\]scripts[/\\]tide-run-backlog\.mjs$/.test(String(process.argv[1] ?? "")) ? "source" : "bundle"}`);
+{
+  // Origin (G12): argv[1] is tide.mjs on the in-process path and run-backlog.mjs
+  // on the direct path — BOTH resolve to a source file when this module came
+  // from the repo. The bundle has no scripts/ dir, so what decides is whether
+  // THIS MODULE's URL is a real file under scripts/ or a data: module.
+  const selfUrl = import.meta.url;
+  const origin = selfUrl.startsWith("file:") && /[/\\]scripts[/\\]tide-run-backlog\.mjs$/.test(fileURLToPath(selfUrl)) ? "source" : "bundle";
+  console.log(`[tide-run-backlog] code=${origin}`);
+}
 if (crossRepo) console.log(`[tide-run-backlog] 跨仓派发: ${repoSpecs.map((r) => `${r.id}@${r.path}`).join(" + ")}（逐仓子卡，共享 pairId；单边落 = blocked(unpaired_cross_repo)）`);
 console.log(`[tide-run-backlog] backlog (${built.length}):\n${plan}`);
 const legacyChanges = groups.filter((g) => g.legacy).map((g) => g.change);
