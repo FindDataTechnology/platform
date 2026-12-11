@@ -130,6 +130,24 @@ tasks:
         expect: "Change 'tide-portable-onboarding' is valid"
     cls: codeable
 
+  - id: "3.3"
+    kind: implement
+    role: tide-implementer
+    change: tide-portable-onboarding
+    files:
+      - web/src/pages/TideBoardPage.tsx
+      - web/src/pages/tide-board-url.ts
+      - web/src/pages/tide-board-url.test.ts
+    acceptance:
+      - id: same-origin-default
+        kind: command-succeeds
+        command: node --test web/src/pages/tide-board-url.test.ts
+      - id: three-state-judged
+        kind: file-contains
+        target: web/src/pages/tide-board-url.ts
+        expect: "sameOrigin"
+    cls: codeable
+
   - id: "5.2"
     kind: verify
     role: tide-verifier

@@ -18,6 +18,10 @@
 - [x] 3.1 新增 `facet/cli/facet-onboarding.test.mjs`：三级别名表、下一步文案含 `facet doctor`/`tide status`/`tide-onboard`、doctor 行三态、`installFirstPartyPack` 在临时目录落 `references/**` — **verify**: `node --test facet/cli/facet-onboarding.test.mjs` 全绿
 - [x] 3.2 `facet/cli/guides-alignment.test.mjs` 增断言：`manifest.skills[]` 与 `skills/` 目录含新技能一一对应；六份技能 `metadata.version` 等于 manifest 版本；每份 tide-guide 技能含入口自检或指向 `tide-onboard`；`tide-onboard` 正文含三档表 — **verify**: `node --test facet/cli/guides-alignment.test.mjs` 全绿，且人为删一行会红
 
+## 3.3 同源缺省（用户原则：tide 必须本地优先）
+
+- [ ] 3.3 `web/src/pages/TideBoardPage.tsx` 的 `boardUrlOf`：config.tideBoardUrl 为空时退到**同源相对路径**（facet 自己就提供 /api/tide/tasks——本地 `facet dashboard` 场景零配置可看台账）。两种「未连接」必须分开：①同源可探（facet 自己服 SPA 时 default 相对路径，直接 fetch）；②真未配置（platform 宿主而 tideBoardUrl 空——仍然诚实 not-connected）。判据：本地 `facet dashboard`（dist 壳同源）时 /tide 直接显示本机 N 张卡；platform 宿主未配置时仍显示诚实未连接 — **verify**: web 单测覆盖 `boardUrlOf` 三态（配置/同源可探/真未配置）+ 真机 ego 截图进 notes
+
 ## 4. 审核
 
 - [ ] 4.1 审核岗按 spec 逐条核对：G1-G5 各有落点、三档判据可观测、`--json` 契约未变、无越界改动 — **verify**: `node --test facet/cli/facet-onboarding.test.mjs facet/cli/guides-alignment.test.mjs`；审核结论写 `tide review-state`
