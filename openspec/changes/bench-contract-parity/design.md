@@ -72,6 +72,18 @@
 - **取样面复检**：闸的取样面（读哪些文件）必须与其名声一致；两岸任一岸的构建/分块结构变化时，闸要能自证「取样面仍覆盖被判对象」（如 i18n 闸应数 modulepreload，而非只数 script 标签）。
 - **复活演练**：落地时人为改一字段验证闸真红（tasks 1.2 的夹具双书），并在 notes 留档证据。
 
+## 落地修正（实现时打的两处事实补丁）
+
+1. **生产方没有 Pydantic 模型**（对本文件 Context 第 8 行的修正）。`distribution.py`
+   的 handler 是 `payload = await request.json()` 再 `payload.get("…")`，没有模型类可解。
+   所以「模型字段集」改为**静态提取 handler 实际读取的键集**。这不是降级：模型里有、
+   handler 不读的字段，客户端发了也白发，键集比模型更贴近真实契约。
+   附带效果：字段断言区分的不是「生产方能不能解析」而是「生产方会不会用」。
+2. **生产方路由不止 distribution.py**：会话面的 `GET /api/d/{domain_key}/proposals`
+   住在 `console.py`。`PRODUCER_SOURCES` 因此是两文件，认证面也从 `auth/deps.py`
+   补读（`authorization` / `x-api-key`）——只看 distribution.py 会把会话面误判成
+   「客户端多发了一条不存在的路径」。
+
 ## Risks / Trade-offs
 
 | 风险 | 缓解 |

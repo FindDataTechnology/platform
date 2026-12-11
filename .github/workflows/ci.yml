@@ -495,6 +495,14 @@ jobs:
       - name: Capability-check writer facts
         run: node scripts/check-capability-check-writer.mjs
 
+      # 知验台跨仓契约（bench-contract-parity §4.1）：消费方（lib/bench-*-client.js）
+      # 与生产方（law-bench 的路由 handler）之间的路径/字段/认证面静态对拍。
+      # 生产方是维护根内的卫星仓，GitHub runner 上没有它 → 闸打出显式 SKIP，
+      # 此时仍判**客户端那半**（6 条必需路径 + 解析下界），解析塌陷照样红；
+      # 全量对拍在有维护根的机器上（本地 / tide gate）。
+      - name: Bench cross-repo contract parity
+        run: node scripts/bench-contract-parity.mjs
+
       - name: Publish surface (snapshot gate)
         if: hashFiles('scripts/make-public-snapshot.mjs') != ''
         env:

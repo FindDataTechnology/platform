@@ -21,6 +21,7 @@ import { Container } from "./Container";
 import { ProductIntroSection } from "./EntrySections";
 import { resolvePreviewRow, type PreviewRow } from "./catalog-model";
 import { CapabilityDomainsSection } from "./CapabilityDomainsSection";
+import { BenchResourcesSection } from "./BenchResourcesSection";
 import { ENTRY_PREVIEW_COUNT, ENTRY_PREVIEW_SPECIES as SPECIES, mixPreview } from "./catalog-preview";
 
 const PREVIEW_OFFSET_KEY = "facet.entry.previewOffset";
@@ -128,6 +129,11 @@ export function EntryView({ signedIn = false }: { signedIn?: boolean } = {}) {
         {/* 0.5 能力域 · 整体解决方案（add-capability-domain-overview）—— 平台能做什么
             的首章，先给全貌再拆素材。静态、无取数。 */}
         <CapabilityDomainsSection />
+
+        {/* 0.6 知验台已发布本体（bench-contract-parity 3.1）—— facet 是知验台数据的
+            客户主视图（facet-bench-resources spec）：已发布本体 + 覆盖率 + 按可见性
+            裁剪。取数失败/未配置时如实说「未接入」，不画空表。 */}
+        <BenchResourcesSection signedIn={signedIn} />
 
         {/* 1. 素材有什么 */}
         <section className="rounded-lg border border-border p-6" data-testid="entry-materials">
