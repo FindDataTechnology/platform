@@ -1428,7 +1428,12 @@ try {
     const s = getTask(b.taskId)?.status;
     return s !== "done" && s !== "blocked" && s !== "failed";
   }).map((b) => b.change);
-  console.log(`[tide-run-backlog] dispatching ${built.length} change(s) at ${new Date().toISOString()} …`);
+  // `built` is a CARD array: since the legacy three-card fan-out (da0ea3438) one
+  // change can own several cards, so `built.length` reported cards as changes
+  // (one change read as 3). The summary line names the CHANGE count; the card
+  // count is what the `backlog (N)` / `card(s) planned` lines above already say.
+  const dispatchingChangeCount = new Set(built.map((b) => b.change)).size;
+  console.log(`[tide-run-backlog] dispatching ${dispatchingChangeCount} change(s) at ${new Date().toISOString()} …`);
   const startedAt = Date.now();
   // Baseline: the files already dirty BEFORE this run (other sessions' work, the
   // operator's WIP). A worker's real delivery = files that changed SINCE here
@@ -1675,8 +1680,11 @@ for (const g of groups) {
     rows.push({ kind: "group", change: g.change, pairing, tasks, repos: g.repos });
     continue;
   }
-  // A plan-driven change is several cards; a legacy change is exactly one. Both
-  // are reported per CARD (kind + gate), and the change line is the AND of them.
+  // A plan-driven change is several cards; a legacy change owns its implement
+  // card plus the review/verify placeholders (da0ea3438). A plan change is
+  // reported per CARD (kind + gate); a legacy change keeps ONE change-shaped
+  // line, whose status is its front card — the change is `done` only when every
+  // one of its cards is.
   rows.push({ kind: "single", change: g.change, tasks, repos: null, plan: g.plan === true, legacy: g.legacy === true });
 }
 console.log("[tide-run-backlog] results:");
@@ -1689,11 +1697,16 @@ for (const r of rows) {
     }
     continue;
   }
-  if (r.tasks.length === 1) {
-    const { task } = r.tasks[0];
+  // A legacy change used to be exactly one card; since the three-card fan-out
+  // (da0ea3438) it owns implement/review/verify cards, but its report line
+  // stays CHANGE-shaped — one line per change, as the tests and the operator
+  // dashboards read it. The status is the FRONT of the lane: the first card not
+  // yet done (all cards done is the only thing that makes the change `done`).
+  if (r.tasks.length === 1 || r.legacy) {
+    const { task, taskId } = r.tasks.find((t) => t.task?.status !== "done") ?? r.tasks[r.tasks.length - 1];
     const status = task?.status ?? "unknown";
     const verdict = verdictOf(task);
-    const refusal = refusalReasonOf.get(r.tasks[0].taskId);
+    const refusal = refusalReasonOf.get(taskId);
     const mark = status === "done" ? "✓" : verdict === "env_gated_pending" ? "…" : "✗";
     const pending = task?.evidenceRef?.envGatedPending?.taskIds;
     const detail = verdict === "env_gated_pending"
