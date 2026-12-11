@@ -4,7 +4,7 @@
 # 三条进入通道：AI 共创产草稿 → 人采用；人直接改本文件（strict 机检兜底）；
 # agent 提议进提案箱，人确认后才写入。人确认是唯一写门。
 schema: product-blueprint/v1
-version: 10
+version: 11
 updated: 2026-12-11
 
 vision: >-
@@ -69,10 +69,11 @@ user_stories:
         - decouple-local-from-registry
         - facet-plugin-host
         - facet-core-package
+        - local-plugin-set
     acceptance:
       - id: ac-lzd-1
         given: 一台仅装 Node 20 的干净机器，出站流量在 DNS 层对 *.finddatatech.cloud 全部拒绝
-        when: 执行 npx @finddatatechnology/facet board（等价入口；「facet-core」在文档里指这套核心，不单独发包）并安装本地插件清单（mcp-local / proxy-local / dashboard-local）
+        when: 执行 npx @finddatatechnology/facet board（等价入口；「facet-core」在文档里指这套核心，不单独发包）并安装本地插件清单（mcp-local / proxy-local）
         then: 全链五步各有可观察结果——pack 列表非空、安装退出码 0、聚合面出现该 MCP、出口调用返回一次成功响应、看板出现该次调用记录；且抓包或进程日志中断言对 *.finddatatech.cloud 的请求数为 0
       - id: ac-lzd-2
         given: 同一台机器完全断网（仅 loopback 可用）
@@ -228,6 +229,9 @@ allowlist:
     class: "doc-comment"
 
 history:
+  - version: 11
+    date: 2026-12-11
+    note: ac-lzd-1 插件清单去掉 dashboard-local——托管 URL（/api/pack-dashboard/）与插件命名空间规则不可同时成立，判定记入 local-plugin-set
   - version: 10
     date: 2026-12-11
     note: ac-lzd-1 入口命名对齐（npx facet-core → npx @finddatatechnology/facet board）；包名是公开契约
