@@ -171,7 +171,7 @@ export function buildDispatchArgv(argv, dbPath) {
     "--cwd", path.resolve(flagValue(argv, "cwd", REPO)),
     "--db", dbPath,
   ];
-  for (const k of ["runner", "facet-harness", "harness", "model", "limit", "turn-deadline-ms", "pack", "agent", "fleet", "repos", "note", "role"]) {
+  for (const k of ["runner", "facet-harness", "harness", "model", "limit", "max-rounds", "turn-deadline-ms", "pack", "agent", "fleet", "repos", "note", "role"]) {
     const v = flagValue(argv, k);
     if (v !== null) out.push(`--${k}`, v);
   }
@@ -229,6 +229,8 @@ export function usageText() {
     "  dispatch --changes a,b --repo <r> --cwd <w> [--runner facet|acp]",
     "           [--harness doubao|claude] [--model <m>] [--pack <ref> [--agent <id>]]",
     "           [--fleet <lane>] [--repos id:path[:branch],...]  # 不同 lane 可并行；--repos 开跨仓成对派发",
+    "           [--limit <n>] [--max-rounds <n>]  # 每轮最多派几张 / 一次 run 最多几轮（默认 10；",
+    "                                 每轮 settle 后对 queued 卡按 needs 再取，done 卡不重跑）",
     "           [--note \"...\"]  # 操作员约束，原文注入 worker 提示词（跨仓时指明另一仓路径等）",
     "                                 派发一个 backlog（同一个 db）",
     "  ask <taskId> \"text\"            对跑过/跑完的 worker 续问（facet chat --resume）",

@@ -37,7 +37,12 @@
 //   --harness   ACP harness for the raw-acp runner (default doubao; uses localAcpSpawnSpec)
 //   --facet-harness  harness passed to `facet chat` (default acp; dsh = built-in)
 //   --model     model passed through to `facet chat`
-//   --limit     max tasks dispatched per pass (default session-budget maxChildren)
+//   --limit     max tasks dispatched per pass/round (default session-budget maxChildren)
+//   --max-rounds  max dispatch rounds in one run (default 10). One round =
+//               dispatch the currently-offered cards → settle them → promote
+//               the still-queued cards whose needs just became done. The loop
+//               stops early when no offer remains, or when a round dispatched
+//               nothing (budget refusal) — it never spins on the same wall.
 //   --role      lane role: implementer (default) | verifier | reviewer | steward.
 //               `steward` runs the merge round (tide-merge「0.5 主理人回合」)
 //               and lands `tide-steward` in task_claims.role.
@@ -395,6 +400,59 @@ export function reclaimAndRegister(
     out.registered.push(b.taskId);
   }
   return out;
+}
+
+// ── Multi-round promotion (tide-redispatch-safety 1.4) ─────────────────────
+// Before this, a pass had exactly ONE round: settle every admitted card, then
+// close the wave. A needs chain (1.1 → 1.2 → 1.3) therefore left 2/3 queued
+// forever — `offerTask` correctly refuses an unmet need, but NOTHING retried it
+// after the prerequisite settled (G14, measured 2026-12-12 on jobseeker: in the
+// 14KB segment after `listTaskOffers` the source had `offerTask` 0 times and
+// `while (` 0 times, and the wave closed `done=1 queued=2/3`). The fix is the
+// loop in main(): after each round's settles, every still-queued card gets one
+// more offer attempt (the now-done prerequisite satisfies the needs gate), and
+// a round that left fresh offers runs again. Both helpers below carry that
+// policy so it is testable without spending a model turn.
+
+/**
+ * One promotion sweep over a wave: exactly the `queued` cards are retried.
+ * `done/blocked/offered/failed/...` are never touched here — a done card is a
+ * fact (1.1's skip_done kept its row), and every other status is a decision the
+ * gate or the operator already made. `offerTask` itself owns the needs gate
+ * (`needs_pending` / `needs_dangling`), so this sweep cannot disagree with the
+ * one offer lane every other caller uses.
+ */
+export function offerQueuedCards({ waveId, listTaskLedger, offerTask } = {}) {
+  const out = { attempted: 0, offered: [], pending: [], dangling: [], refused: [] };
+  const queued = listTaskLedger(waveId).filter((t) => t.status === "queued");
+  out.attempted = queued.length;
+  for (const t of queued) {
+    const r = offerTask(t.taskId);
+    if (r?.ok) out.offered.push(t.taskId);
+    else if (r?.code === "needs_pending") out.pending.push({ taskId: t.taskId, pending: r.pending ?? [] });
+    else if (r?.code === "needs_dangling") out.dangling.push({ taskId: t.taskId, missing: r.missing ?? [] });
+    else out.refused.push({ taskId: t.taskId, code: r?.code ?? "unknown" });
+  }
+  return out;
+}
+
+/**
+ * Whether another dispatch round should run (pure over the loop's counters):
+ *   drained    — no offer remains: the wave is as advanced as it can get;
+ *   max_rounds — the --max-rounds budget is spent; leftover offers stay
+ *                `offered` for the next run, never silently dropped;
+ *   no_output  — offers remain but THIS round dispatched none (budget
+ *                refusal): retrying immediately would spin on the same wall;
+ *   continue   — this round dispatched work and there is more to take.
+ *
+ * `drained` is checked before the budget: a wave that finished on its last
+ * allowed round ended by DRAINING, not by running out of rounds.
+ */
+export function nextBacklogRound({ round = 1, maxRounds = 10, dispatched = 0, offers = 0 } = {}) {
+  if (offers === 0) return "drained";
+  if (round >= maxRounds) return "max_rounds";
+  if (dispatched === 0) return "no_output";
+  return "continue";
 }
 
 export async function main(argv = process.argv.slice(2)) {
@@ -1322,117 +1380,180 @@ try {
   }, 20000);
   beat.unref?.();
   try {
-    // Batch admit → dispatch each admitted task. A refused task is never
-    // dispatched: it stays `offered` (the correct "still owed" state — not
-    // blocked, not failed), the refusal is recorded in session_budget_refusals
-    // by admitSession itself, and the reason is printed with the report below.
+    // ── Multi-round dispatch (tide-redispatch-safety 1.4 / G14) ─────────────
+    // One round = admit + dispatch every currently-offered card, settle it,
+    // then promote the still-queued cards whose needs just became done. Before
+    // this loop the pass WAS one round, so a needs chain (1.1 → 1.2 → 1.3)
+    // froze at `done=1 queued=2/3` and closed the wave (jobseeker, 2026-12-12).
+    // `--limit` bounds a ROUND; `--max-rounds` bounds the run (default 10).
+    //
+    // Round 2+ reads `listTaskOffers` again instead of re-walking `built`: a
+    // done card is a fact and 1.1's skip_done already left its row alone, so an
+    // offer-only read cannot resurface it. (`pending()` above reads `built` for
+    // the heartbeat display only.)
     const dispatchAgent = `backlog-${resolvedHarnessName}`;
     // 回滚开关：A 的失败面（自动提交带错文件 / 提交本身出错）要能一句话关掉，
     // 而不是回滚整条 wave。默认开。
     const disabledDeliveryCommit = /^(off|0|false|no)$/i.test(String(arg("auto-commit", process.env.TIDE_AUTOCOMMIT ?? "on")).trim());
-    const offeredNow = listTaskOffers(wave.waveId).slice(0, Math.max(0, Number(arg("limit", "4"))));
-    const admitted = [];
-    for (const task of offeredNow) {
-      const sessionId = `${budgetParentId}:task:${task.taskId}:${Date.now()}`;
-      const admit = admitSession({
-        sessionId,
-        taskId: task.taskId,
-        parentId: budgetParentId,
-        agent: resolvedHarnessName,
-        limits: budgetLimits,
-        perHarness: harnessCaps.perHarness,
-        total: harnessCaps.total,
-      });
-      if (!admit.ok) {
-        budgetRefusals.push({ taskId: task.taskId, reason: admit.reason, live: admit.live, openedInWindow: admit.openedInWindow });
-        refusalReasonOf.set(task.taskId, admit.reason);
-        continue;
-      }
-      openBudgetSessions.add(sessionId);
-      admitted.push({ task, sessionId });
-    }
-    for (const { task, sessionId } of admitted) {
-      try {
-        // The worker edits (and the deliverable probe reads) the run worktree
-        // — for a cross-repo child that is the child's own repo.
-        const taskCwd = crossRepo && typeof task?.repo === "string" ? task.repo : runCwd;
-        // CI 的 not_applicable 态（tide-runtime-truth 1.1）：无 remote 的本地仓
-        // 没有任何 CI 判据来源（无 verdict file ∧ 无 ci-snapshot ∧ 无 remote），
-        // 探针据实报 not_applicable，而不是恒 unknown 把卡位钉死。有任一判据
-        // 来源的卡这里拿到 null——不注入，dispatch 的 github→snapshot 判据链
-        // 逐字节不变（有 remote 的仓行为不变由构造保证，不靠复刻）。
-        const ciNotApplicable = buildCiNotApplicableProbe({ repoLoc: taskCwd });
-        if (ciNotApplicable) {
-          console.log(`[tide-run-backlog] ${task.taskId}: ci=not_applicable（${NO_CI_PREDICATE_REASON}；仓 ${taskCwd}）`);
-        }
-        // 基线必须在 worker 动手「之前」取样——它就是「开跑前的脏」。lazy 取样
-        // 只在 broaden 分支被触发过，等到交付提交那一步再问，worker 自己刚写的
-        // 文件已经被算成「别人的在途改动」（实测：一整个 run 全部判 pre_existing_dirt，
-        // 一个 commit 都建不出来）。同一个 baseline 也是 scopedProbe 放宽时的对照面。
-        baselineOf(taskCwd);
-        // Hold before the claim exists is harmless; drop-by-absence is a no-op.
-        claims.hold(task.taskId, dispatchAgent);
-        const outcome = await dispatchTask({
-          taskId: task.taskId,
-          agent: dispatchAgent,
-          runner,
-          cwd: taskCwd,
-          // The not_applicable ci verdict is a REAL probe result the gate must
-          // keep by name (never folded to pass/unknown by gateProbesOf's
-          // default chain, which would answer unknown for these repos).
-          gateProbes: ciNotApplicable ? { ci: ciNotApplicable } : {},
-          workbenchRef: task.repo,
-          workbenchHolder: dispatchAgent,
-          heartbeatMs: 5000,
-          turnDeadlineMs: Number(arg("turn-deadline-ms", String(20 * 60 * 1000))),
-          openspecRoot: path.join(repoRoot, openspecRoot),
-          probe: scopedProbe,
-          // The lane that produced the evidence. A plan card's kind names it;
-          // a legacy card keeps the operator's --role (the pre-change field).
-          // `steward` is its own provenance: a merge round must not read as an
-          // implementer's gate evidence (merge-steward-lane 3.3).
-          byRole: task?.kind === "verify" ? "verifier"
-            : task?.kind === "review" ? "reviewer"
-              : ROLE === "verifier" ? "verifier"
-                : ROLE === "reviewer" ? "reviewer"
-                  : ROLE === "steward" ? "steward" : "implementer",
+    const limitPerRound = Math.max(0, Number(arg("limit", "4")));
+    const maxRoundsRaw = Number(arg("max-rounds", "10"));
+    const maxRounds = Number.isFinite(maxRoundsRaw) && maxRoundsRaw >= 1 ? Math.floor(maxRoundsRaw) : 10;
+    const roundTally = [];
+    // A budget-refused card is NOT retried inside the same run: its refusal is
+    // the run's concurrency evidence and the ledger must keep it `offered` for
+    // the next run (tide-budget-enforcement pins that). Other cards may still
+    // take later rounds.
+    const refusedThisRun = new Set();
+    for (let round = 1; round <= maxRounds; round += 1) {
+      // Batch admit → dispatch each admitted task. A refused task is never
+      // dispatched: it stays `offered` (the correct "still owed" state — not
+      // blocked, not failed), the refusal is recorded in session_budget_refusals
+      // by admitSession itself, and the reason is printed with the report below.
+      const openOffers = listTaskOffers(wave.waveId);
+      const dispatchable = openOffers.filter((t) => !refusedThisRun.has(t.taskId));
+      const offeredNow = dispatchable.slice(0, limitPerRound);
+      if (offeredNow.length === 0) {
+        // Nothing this round can take: no card is offered at all, every offer
+        // was budget-refused earlier in this run, or --limit 0 deliberately
+        // dispatches nothing. No settle happened, so no promotion; leftovers
+        // (if any) stay `offered` for the next run.
+        roundTally.push({
+          round,
+          dispatched: 0,
+          promoted: 0,
+          offersLeft: openOffers.length,
+          decision: nextBacklogRound({ round, maxRounds, dispatched: 0, offers: dispatchable.length }),
         });
-        // 交付纪律（tide-worker-commit-discipline 1.2 / 裁决 A）：gate pass 而
-        // worktree 仍有未提交变更，就是 b7 的形态——交付只活在 worktree 上，
-        // gate 却已经是绿的。collector 在这里替 worker 落一个带 taskId 的
-        // commit；白名单之外的文件与开跑前就脏的文件一律不补进去。
-        const delivery = disabledDeliveryCommit
-          ? { committed: false, reason: "disabled" }
-          : commitDelivery({
-            cwd: taskCwd,
-            taskId: task.taskId,
-            changeId: built.find((b) => b.taskId === task.taskId)?.change ?? task[TASK_FIELDS.changeId] ?? "",
-            whitelist: Array.isArray(task[TASK_FIELDS.fileWhitelist]) ? task[TASK_FIELDS.fileWhitelist] : [],
-            baseline: baselineOf(taskCwd),
-            gate: outcome?.gate ?? null,
-          });
-        if (delivery.committed) {
-          console.log(`[tide-run-backlog] ${task.taskId}: ✓ 交付提交 ${delivery.sha}（${delivery.files.length} 文件，gate=${delivery.gateVerdict}）${delivery.subject}`);
-        }
-        if ((delivery.skipped ?? []).length > 0) {
-          // 越界/基线文件「没有」进 commit 这件事必须显式记下来：它是证据，
-          // 不是静默丢弃——把越界文件补进 commit 才更坏。
-          console.error(`[tide-run-backlog] ${task.taskId}: 未纳入交付提交 ${delivery.skipped.length} 个: ${delivery.skipped.map((s) => `${s.file}(${s.why})`).join(", ")}`);
-        }
-        if (!delivery.committed && (delivery.reason === "git_failed" || delivery.reason === "status_failed")) {
-          console.error(`[tide-run-backlog] ${task.taskId}: ✗ 交付提交失败（${delivery.reason}）—— worktree 变更仍未进分支: ${delivery.error}`);
-        }
-        if (!delivery.committed && delivery.reason === "detached_head") {
-          console.error(`[tide-run-backlog] ${task.taskId}: ✗ worktree 是 detached HEAD —— 不建交付提交（不挂在任何分支上的 commit 等于没交付）`);
-        }
-      } finally {
-        // A turn that returned normally already settled its claim at the gate;
-        // this is the belt for the paths that did not (thrown runner, claim
-        // lost the race). Idempotent by construction.
-        claims.release(task.taskId);
-        closeSession({ sessionId });
-        openBudgetSessions.delete(sessionId);
+        break;
       }
+      const admitted = [];
+      for (const task of offeredNow) {
+        const sessionId = `${budgetParentId}:task:${task.taskId}:${Date.now()}`;
+        const admit = admitSession({
+          sessionId,
+          taskId: task.taskId,
+          parentId: budgetParentId,
+          agent: resolvedHarnessName,
+          limits: budgetLimits,
+          perHarness: harnessCaps.perHarness,
+          total: harnessCaps.total,
+        });
+        if (!admit.ok) {
+          budgetRefusals.push({ taskId: task.taskId, reason: admit.reason, live: admit.live, openedInWindow: admit.openedInWindow });
+          refusalReasonOf.set(task.taskId, admit.reason);
+          refusedThisRun.add(task.taskId);
+          continue;
+        }
+        openBudgetSessions.add(sessionId);
+        admitted.push({ task, sessionId });
+      }
+      for (const { task, sessionId } of admitted) {
+        try {
+          // The worker edits (and the deliverable probe reads) the run worktree
+          // — for a cross-repo child that is the child's own repo.
+          const taskCwd = crossRepo && typeof task?.repo === "string" ? task.repo : runCwd;
+          // CI 的 not_applicable 态（tide-runtime-truth 1.1）：无 remote 的本地仓
+          // 没有任何 CI 判据来源（无 verdict file ∧ 无 ci-snapshot ∧ 无 remote），
+          // 探针据实报 not_applicable，而不是恒 unknown 把卡位钉死。有任一判据
+          // 来源的卡这里拿到 null——不注入，dispatch 的 github→snapshot 判据链
+          // 逐字节不变（有 remote 的仓行为不变由构造保证，不靠复刻）。
+          const ciNotApplicable = buildCiNotApplicableProbe({ repoLoc: taskCwd });
+          if (ciNotApplicable) {
+            console.log(`[tide-run-backlog] ${task.taskId}: ci=not_applicable（${NO_CI_PREDICATE_REASON}；仓 ${taskCwd}）`);
+          }
+          // 基线必须在 worker 动手「之前」取样——它就是「开跑前的脏」。lazy 取样
+          // 只在 broaden 分支被触发过，等到交付提交那一步再问，worker 自己刚写的
+          // 文件已经被算成「别人的在途改动」（实测：一整个 run 全部判 pre_existing_dirt，
+          // 一个 commit 都建不出来）。同一个 baseline 也是 scopedProbe 放宽时的对照面。
+          baselineOf(taskCwd);
+          // Hold before the claim exists is harmless; drop-by-absence is a no-op.
+          claims.hold(task.taskId, dispatchAgent);
+          const outcome = await dispatchTask({
+            taskId: task.taskId,
+            agent: dispatchAgent,
+            runner,
+            cwd: taskCwd,
+            // The not_applicable ci verdict is a REAL probe result the gate must
+            // keep by name (never folded to pass/unknown by gateProbesOf's
+            // default chain, which would answer unknown for these repos).
+            gateProbes: ciNotApplicable ? { ci: ciNotApplicable } : {},
+            workbenchRef: task.repo,
+            workbenchHolder: dispatchAgent,
+            heartbeatMs: 5000,
+            turnDeadlineMs: Number(arg("turn-deadline-ms", String(20 * 60 * 1000))),
+            openspecRoot: path.join(repoRoot, openspecRoot),
+            probe: scopedProbe,
+            // The lane that produced the evidence. A plan card's kind names it;
+            // a legacy card keeps the operator's --role (the pre-change field).
+            // `steward` is its own provenance: a merge round must not read as an
+            // implementer's gate evidence (merge-steward-lane 3.3).
+            byRole: task?.kind === "verify" ? "verifier"
+              : task?.kind === "review" ? "reviewer"
+                : ROLE === "verifier" ? "verifier"
+                  : ROLE === "reviewer" ? "reviewer"
+                    : ROLE === "steward" ? "steward" : "implementer",
+          });
+          // 交付纪律（tide-worker-commit-discipline 1.2 / 裁决 A）：gate pass 而
+          // worktree 仍有未提交变更，就是 b7 的形态——交付只活在 worktree 上，
+          // gate 却已经是绿的。collector 在这里替 worker 落一个带 taskId 的
+          // commit；白名单之外的文件与开跑前就脏的文件一律不补进去。
+          const delivery = disabledDeliveryCommit
+            ? { committed: false, reason: "disabled" }
+            : commitDelivery({
+              cwd: taskCwd,
+              taskId: task.taskId,
+              changeId: built.find((b) => b.taskId === task.taskId)?.change ?? task[TASK_FIELDS.changeId] ?? "",
+              whitelist: Array.isArray(task[TASK_FIELDS.fileWhitelist]) ? task[TASK_FIELDS.fileWhitelist] : [],
+              baseline: baselineOf(taskCwd),
+              gate: outcome?.gate ?? null,
+            });
+          if (delivery.committed) {
+            console.log(`[tide-run-backlog] ${task.taskId}: ✓ 交付提交 ${delivery.sha}（${delivery.files.length} 文件，gate=${delivery.gateVerdict}）${delivery.subject}`);
+          }
+          if ((delivery.skipped ?? []).length > 0) {
+            // 越界/基线文件「没有」进 commit 这件事必须显式记下来：它是证据，
+            // 不是静默丢弃——把越界文件补进 commit 才更坏。
+            console.error(`[tide-run-backlog] ${task.taskId}: 未纳入交付提交 ${delivery.skipped.length} 个: ${delivery.skipped.map((s) => `${s.file}(${s.why})`).join(", ")}`);
+          }
+          if (!delivery.committed && (delivery.reason === "git_failed" || delivery.reason === "status_failed")) {
+            console.error(`[tide-run-backlog] ${task.taskId}: ✗ 交付提交失败（${delivery.reason}）—— worktree 变更仍未进分支: ${delivery.error}`);
+          }
+          if (!delivery.committed && delivery.reason === "detached_head") {
+            console.error(`[tide-run-backlog] ${task.taskId}: ✗ worktree 是 detached HEAD —— 不建交付提交（不挂在任何分支上的 commit 等于没交付）`);
+          }
+        } finally {
+          // A turn that returned normally already settled its claim at the gate;
+          // this is the belt for the paths that did not (thrown runner, claim
+          // lost the race). Idempotent by construction.
+          claims.release(task.taskId);
+          closeSession({ sessionId });
+          openBudgetSessions.delete(sessionId);
+        }
+      }
+      // ── settle 之后再取（G14 的修法本体）────────────────────────────────
+      // Every admitted task has settled by now (a turn that threw still lands a
+      // settle inside dispatchTask), so a needs edge may have just become
+      // satisfied. This is the ONE place a queued card is retried: done
+      // prerequisites pass the gate, blocked/ready ones keep `needs_pending`.
+      const promoted = offerQueuedCards({ waveId: wave.waveId, listTaskLedger, offerTask });
+      if (promoted.offered.length > 0) {
+        console.log(`[tide-run-backlog] round ${round}: needs 链推进 ${promoted.offered.length} 张卡转 offered: ${promoted.offered.join(", ")}`);
+      }
+      for (const d of promoted.dangling) {
+        console.error(`[tide-run-backlog] round ${round}: ${d.taskId} needs 悬空 ${d.missing.join(", ")}——不静默等待`);
+      }
+      const offersLeft = listTaskOffers(wave.waveId);
+      const dispatchableLeft = offersLeft.filter((t) => !refusedThisRun.has(t.taskId)).length;
+      const decision = nextBacklogRound({ round, maxRounds, dispatched: admitted.length, offers: dispatchableLeft });
+      roundTally.push({ round, dispatched: admitted.length, promoted: promoted.offered.length, offersLeft: offersLeft.length, decision });
+      if (decision !== "continue") break;
+    }
+    if (roundTally.length > 0) {
+      const dispatchedTotal = roundTally.reduce((n, r) => n + r.dispatched, 0);
+      const promotedTotal = roundTally.reduce((n, r) => n + r.promoted, 0);
+      const last = roundTally[roundTally.length - 1];
+      const leftNote = last.offersLeft > 0 ? `，${last.offersLeft} 张 offered 留待下一次 run` : "";
+      console.log(`[tide-run-backlog] rounds: ${roundTally.length}/${maxRounds}（派发 ${dispatchedTotal}，needs 推进 ${promotedTotal}；收尾: ${last.decision}${leftNote}）`);
     }
   } finally {
     clearInterval(beat);
@@ -1442,7 +1563,7 @@ try {
 }
 
 if (budgetRefusals.length > 0) {
-  console.error(`[tide-run-backlog] 预算拒绝 ${budgetRefusals.length} 条（任务留 offered，等下一轮；未丢弃）:`);
+  console.error(`[tide-run-backlog] 预算拒绝 ${budgetRefusals.length} 条（任务留 offered，本 run 不重试，交下一次 run；未丢弃）:`);
   for (const r of budgetRefusals) console.error(`  · ${r.taskId}: ${r.reason} (live=${r.live}, openedInWindow=${r.openedInWindow})`);
 }
 
@@ -1489,7 +1610,7 @@ for (const r of rows) {
     const detail = verdict === "env_gated_pending"
       ? `gate=env_gated_pending（codeable 已验，待环境: ${(pending ?? []).join(",") || "?"}）`
       : verdict ? `gate=${verdict}` : "";
-    const refusalNote = refusal ? ` budget=${refusal}（留 offered，等下一轮）` : "";
+    const refusalNote = refusal ? ` budget=${refusal}（留 offered，交下一次 run）` : "";
     const legacyNote = r.legacy ? " [legacy]" : "";
     console.log(`  ${mark} ${r.change}: ${status}${detail ? ` ${detail}` : ""}${refusalNote}${verdict === "env_gated_pending" ? " [不记 pass，task 保持未勾]" : ""}${legacyNote}`);
     continue;
@@ -1506,7 +1627,7 @@ for (const r of rows) {
     const detail = verdict === "env_gated_pending"
       ? ` gate=env_gated_pending（待环境: ${(pending ?? []).join(",") || "?"}）`
       : verdict ? ` gate=${verdict}` : "";
-    const refusalNote = refusal ? ` budget=${refusal}（留 offered，等下一轮）` : "";
+    const refusalNote = refusal ? ` budget=${refusal}（留 offered，交下一次 run）` : "";
     console.log(`      · ${taskId} [${kind}]: ${status}${detail}${refusalNote}`);
   }
 }
