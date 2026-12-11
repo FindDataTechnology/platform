@@ -89,7 +89,10 @@ for (const t of ready) {
     skipped += 1;
     continue;
   }
-  const args = ["scripts/tide-regate.mjs", t.task_id, "--merged", sha, "--role", "verifier", "--db", dbFile];
+  // Pin every regate's CI judge to THE verified snapshot: per-task fallback
+  // reads the moving gitee/main, and a peer push mid-batch would strand half
+  // the set on unknown (measured 2026-12-11: main moved 3× during one settle).
+  const args = ["scripts/tide-regate.mjs", t.task_id, "--merged", sha, "--ci-snapshot", snapshotFull, "--role", "verifier", "--db", dbFile];
   if (dryRun) args.push("--dry-run");
   try {
     const out = execFileSync(process.execPath, args, { encoding: "utf8", timeout: 180_000, stdio: ["ignore", "pipe", "pipe"] });
