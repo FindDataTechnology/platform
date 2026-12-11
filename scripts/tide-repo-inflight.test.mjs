@@ -158,11 +158,16 @@ test("real git: clean passes, phantom is unknown, a real edit refuses", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "inflight-real-"));
   const origin = path.join(root, "origin.git");
   git(root, "init", "-q", "--bare", origin);
+  // Pin the default branch end-to-end: CI runners have no init.defaultBranch
+  // (git defaults to `master`), so without this the later `push origin main`
+  // fails AND clone b checks out an unborn branch (cdc20216 shard 6).
+  execFileSync("git", ["--git-dir", origin, "symbolic-ref", "HEAD", "refs/heads/main"], { stdio: "ignore" });
 
   const a = path.join(root, "a");
   git(root, "clone", "-q", origin, a);
   git(a, "config", "user.email", "t@example.invalid");
   git(a, "config", "user.name", "t");
+  git(a, "checkout", "-qb", "main");
   fs.writeFileSync(path.join(a, "a.txt"), "a\n");
   git(a, "add", "-A");
   git(a, "commit", "-qm", "init");
