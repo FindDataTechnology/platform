@@ -14,7 +14,7 @@
 #   承诺市场机制本身的健全性写在 outcomes（领域能力），不伪装成用户故事。
 # 写门 = 人确认：AI 可代写本文件，用户确认即生效；改动抬 version + updated；check-product-blueprint --strict 兜底。
 schema: product-blueprint/v1
-version: 4
+version: 5
 updated: 2026-12-12
 
 vision: >-
@@ -90,6 +90,9 @@ uses:
     - FilterBar
 
 history:
+  - version: 5
+    date: 2026-12-12
+    note: us-h-seeker-decide-offer 加 notes——薪资降级形态显式化（salary_min/max 恒 null，分位按原文档位粗比，解析器落地前按降级验收）
   - version: 4
     date: 2026-12-12
     note: 按「多形态市场共存 + 领域能力双块（兼容层/自建层）+ packs 按资源服务用户」重写；承诺市场机制进 outcomes 不进故事；故事按 侧×资源 切分，标注资源前提
@@ -206,6 +209,12 @@ user_stories:
         given: 核验卡完成
         when: 求职者做接/拒决定
         then: 决定与理由本地留痕；agent 不代答、不催促
+    notes: >-
+      已知降级形态（2026-12-12 裁决）：兼容层导入的薪资只有原文档位（salary_text），
+      salary_min/max 恒为 null（compat_entry 设计决定：单位各异、推错比留空更坏）。
+      因此本条故事的「薪资分位」在解析器落地前只能按文本档位对照同城同岗分布做粗比，
+      acc-h-offer-1 的分位判据在数值解析器 change 落地前按降级形态验收（原文档位 + 数据缺口标注），
+      不视为故事弱化。
 
   - id: us-h-recruiter-choose-path
     title: 招聘方按自己手上的资源选择招聘方式
