@@ -1,0 +1,19 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-proposer
+    change: tide-product-blueprint
+    files:
+      - product-blueprints/tide.yaml
+    acceptance:
+      - id: blueprint-strict
+        kind: command-succeeds
+        command: node scripts/check-product-blueprint.mjs --strict
+      - id: changes-strict
+        kind: command-succeeds
+        command: node scripts/check-product-blueprint.mjs changes --strict
+      - id: stories-cover-core-flow
+        kind: file-contains
+        target: product-blueprints/tide.yaml
+        expect: "steward"
+    cls: codeable
