@@ -87,6 +87,7 @@ import {
   TIDE_CARD_PACK_FIELD,
   TIDE_CARD_ROLE_FIELD,
   TaskPlanError,
+  ciOnlyGatePendingOf,
   loadTaskPlanFile,
   planCardSpecs,
   taskCardAgentOf,
@@ -353,6 +354,27 @@ export function forceRedoIds(argv = []) {
   return [...new Set(ids)];
 }
 
+// ── F17: needs 门接受 ci-only-unknown 前置（tide-needs-gate-env-gated 1.1）────
+//
+// 一条 lane 分支上的卡，CI 永远没有覆盖它的 commit：gate verdict 停在
+// `unknown`，completeTask 不会写 `done`。needs 门只认 `done` 时，每条多卡
+// change 的链都堵在这类前置上（2026-12-12 04:45 全面板：review/verify 全卡在
+// queued）。第二可接受态**精确等于** F11 的准入降级：同一个
+// `ciOnlyGatePendingOf`、同一条最新 `task.gate` 事件（admit CLI 也是这个读法）。
+// 真 fail 仍拒（ci=fail 是判过的红，不是环境门）；账本侧默认仍是 done-only，
+// 这个扩展只由本 runner 注入。读面由调用方传入，判定本身可对真台账复跑。
+export function makeNeedsSatisfied({ getTask, listTaskEvents, latestGateEvent } = {}) {
+  if (typeof getTask !== "function" || typeof listTaskEvents !== "function" || typeof latestGateEvent !== "function") {
+    throw new Error("NEEDS_PREDICATE_READERS_REQUIRED: makeNeedsSatisfied needs getTask/listTaskEvents/latestGateEvent");
+  }
+  return function needsSatisfied(taskId, status) {
+    if (status === "done") return true;
+    const task = getTask(taskId);
+    if (!task) return false;
+    return ciOnlyGatePendingOf(taskId, task, latestGateEvent(listTaskEvents(taskId))).pending === true;
+  };
+}
+
 /**
  * The ledger write the backlog performs before dispatching: reclaim per the
  * policy above, register the card, offer it. Dependencies are explicit so a
@@ -364,7 +386,7 @@ export function forceRedoIds(argv = []) {
  */
 export function reclaimAndRegister(
   built = [],
-  { getTask, deleteTask, registerTideCard, offerTask, recordEvent, forceRedo = new Set(), log = () => {} } = {},
+  { getTask, deleteTask, registerTideCard, offerTask, recordEvent, forceRedo = new Set(), needsSatisfied, log = () => {} } = {},
 ) {
   const out = { registered: [], reclaimed: [], skipped: [], forced: [], error: null };
   for (const b of built) {
@@ -387,7 +409,7 @@ export function reclaimAndRegister(
       out.reclaimed.push(b.taskId);
     }
     registerTideCard(b.card); // writes the ledger task (via the card→task bridge)
-    offerTask(b.taskId);
+    offerTask(b.taskId, { needsSatisfied });
     if (action === "force_redo") {
       // AFTER the re-register: deleteTask cascades the event trail, so an event
       // written before it would vanish. This is the audit line that says the
@@ -422,12 +444,12 @@ export function reclaimAndRegister(
  * (`needs_pending` / `needs_dangling`), so this sweep cannot disagree with the
  * one offer lane every other caller uses.
  */
-export function offerQueuedCards({ waveId, listTaskLedger, offerTask } = {}) {
+export function offerQueuedCards({ waveId, listTaskLedger, offerTask, needsSatisfied } = {}) {
   const out = { attempted: 0, offered: [], pending: [], dangling: [], refused: [] };
   const queued = listTaskLedger(waveId).filter((t) => t.status === "queued");
   out.attempted = queued.length;
   for (const t of queued) {
-    const r = offerTask(t.taskId);
+    const r = offerTask(t.taskId, { needsSatisfied });
     if (r?.ok) out.offered.push(t.taskId);
     else if (r?.code === "needs_pending") out.pending.push({ taskId: t.taskId, pending: r.pending ?? [] });
     else if (r?.code === "needs_dangling") out.dangling.push({ taskId: t.taskId, missing: r.missing ?? [] });
@@ -721,7 +743,7 @@ try { mkdirSync(path.dirname(dbPath), { recursive: true }); } catch {}
 
 const {
   configureWaveLedgerDb, createWave, closeWave, deleteTask, offerTask, getTask, listTaskLedger,
-  listTaskOffers, admitSession, closeSession, sessionBudgetLimits, settleTask, recordTaskEvent,
+  listTaskOffers, listTaskEvents, admitSession, closeSession, sessionBudgetLimits, settleTask, recordTaskEvent,
 } = await import("../lib/wave-ledger.js");
 // Runner lifecycle (harden-tide-runner-lifecycle 1.1): the process, not just
 // dispatchTask, must release the claims it holds. A SIGTERM'd turn used to leave
@@ -735,7 +757,7 @@ const { AcpHarnessAdapter } = await import("../agent-runner/harness/acp.js");
 const { localAcpSpawnSpec } = await import("../server/acp-local-harnesses.js");
 // One argv builder for tide→facet (also exports FACET_BIN resolution), so the
 // backlog runner and `tide ask` cannot disagree about the call shape.
-const { facetChatArgs } = await import("./tide.mjs");
+const { facetChatArgs, latestGateEvent } = await import("./tide.mjs");
 
 // Where the change documents live inside the dispatched repo. Named once here
 // because the plan preflight (below) needs it before any wave row exists.
@@ -774,6 +796,9 @@ for (const change of changeList) {
 }
 
 configureWaveLedgerDb(dbPath);
+
+// F17: 注入给 offerTask 的 needs 判定——工厂在模块级，读面由这里注入。
+const needsSatisfied = makeNeedsSatisfied({ getTask, listTaskEvents, latestGateEvent });
 // One open wave per fleet is the concurrency guard — but DIFFERENT fleets may
 // run in parallel (the user's "三个可以并行啊"). Default fleet keeps the old
 // single-backlog behavior; --fleet <name> opens a parallel lane.
@@ -1730,7 +1755,7 @@ try {
       // settle inside dispatchTask), so a needs edge may have just become
       // satisfied. This is the ONE place a queued card is retried: done
       // prerequisites pass the gate, blocked/ready ones keep `needs_pending`.
-      const promoted = offerQueuedCards({ waveId: wave.waveId, listTaskLedger, offerTask });
+      const promoted = offerQueuedCards({ waveId: wave.waveId, listTaskLedger, offerTask, needsSatisfied });
       if (promoted.offered.length > 0) {
         console.log(`[tide-run-backlog] round ${round}: needs 链推进 ${promoted.offered.length} 张卡转 offered: ${promoted.offered.join(", ")}`);
       }
