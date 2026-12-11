@@ -22,6 +22,11 @@
 
 - [x] 3.3 **[2026-12-11 口径修正：优先服务端层，避开 8GB 禁 web build]** `facet/index.js` 侧新增 facet 自己的只读 `/api/config`（返回 `{ tideBoardUrl: <本服务自报 base> }`——同源可探），挂在 registerTideOverviewRoutes 旁；旧 SPA 的 boardUrlOf 原样消费该字段即得同源 URL，零 web 源码改动。web 源码层（boardUrlOf 三态）作为后续打磨可选项。判据：本地 facet dashboard 启动后 `curl localhost:<port>/api/config` 返回 **JSON** 且含非空 tideBoardUrl（等于自身 base）、**不得 5xx/非 JSON**（app-config-store 消费失败会整站降级）；首页与 /tide 均正常渲染；本机验收必须见表格行数>0（诚实空态仅适用干净机器）。原（web 层）判据：`web/src/pages/TideBoardPage.tsx` 的 `boardUrlOf`：config.tideBoardUrl 为空时退到**同源相对路径**（facet 自己就提供 /api/tide/tasks——本地 `facet dashboard` 场景零配置可看台账）。两种「未连接」必须分开：①同源可探（facet 自己服 SPA 时 default 相对路径，直接 fetch）；②真未配置（platform 宿主而 tideBoardUrl 空——仍然诚实 not-connected）。判据：本地 `facet dashboard`（dist 壳同源）时 /tide 直接显示本机 N 张卡；platform 宿主未配置时仍显示诚实未连接 — **verify**: web 单测覆盖 `boardUrlOf` 三态（配置/同源可探/真未配置）+ 真机 ego 截图进 notes
 
+## 3.4 本地 pack 读面（us-local-pack-dashboards 承接，2026-12-12 提案补卡）
+
+- [ ] 3.4 `facet/index.js` 增 GET `/api/mypacks` 本地只读清单：已装 pack（`installed_packs`）∪ 本地 packs 目录，只读；POST/DELETE 仍 501 — **verify**: `facet/index.js` 含 `/api/mypacks`（实施前该串已被 `:231` 的认证段占位，真实装时应改判 GET 处理器本体）；`node --test facet/tide-overview-routes.test.mjs`
+- [ ] 3.5 （审核）实例 pack 带 `dashboard` 段的真装验收：真装后 `GET /api/mypacks` 列出该 pack、看板 200 + CSP sandbox；未声明 dashboard 段不出空入口；写操作仍 501 — **verify**: `node --test facet/pack-dashboard-routes.test.mjs`（服务侧 14 tests；安装侧按 3.4 的真端点核对）
+
 ## 4. 审核
 
 - [x] 4.1 审核岗按 spec 逐条核对：G1-G5 各有落点、三档判据可观测、`--json` 契约未变、无越界改动 — **verify**: `node --test facet/cli/facet-onboarding.test.mjs facet/cli/guides-alignment.test.mjs`；审核结论写 `tide review-state`
@@ -43,3 +48,11 @@
   - **BLOCKED(cross-cluster)：受影响测试 `scripts/tide.test.mjs` 红**——`node --test scripts/tide.test.mjs` → 25 tests / 24 pass / **1 fail**（`scripts/tide.test.mjs:444`：`'1.6.0' !== '1.5.0'`；`:445` 的 `onDisk` 仍列五个技能，缺 `tide-onboard`）。CI 车道 `node --test scripts/test-tide.mjs`（scripts 单元 lane 的 shim）同样 24/25、exit 1。该文件不在本 change 任何卡的 `files[]` 里。**解除条件**：调度岗补一张拥有 `scripts/tide.test.mjs` 的卡，把版本断言改 1.6.0、`onDisk` 补 `tide-onboard`、测试标题「five」→「six」；修后该文件全绿再勾 5.1。
 - [ ] 5.2 （环境门）在至少两类 harness 上真装一次（有 Bash 的 claude-code / 无 Bash 的聊天型），确认 `references/` 落地、`facet connect` 输出有下一步、第一个问题能按档位回答 — **verify**: `node scripts/check-tide-skill-sync.mjs --fix` 退出 0（整棵技能树物化到安装副本后再比对一致）
   - **BLOCKED(needs-environment)**：本机跑不出「至少两类真实 harness 真装 + 安装副本存在」的代表性结果；未勾、未伪造。
+
+## 6. 提案补卡（2026-12-12：acceptance.yaml + 3.4/3.5 定义）
+
+- [x] 6.1 新建 `openspec/changes/tide-portable-onboarding/acceptance.yaml`：按 `facet-plugin-host/acceptance.yaml` 的 scenarios 格式（story/scenario/kind/target/expect）声明 `us-local-first-board` 的 `ac-lfb-1`/`ac-lfb-2`，判据物 `node --test facet/tide-overview-routes.test.mjs`（实测 4 pass / exit 0）；`ac-lpd-1..4` 诚实留缺（读面实现未存在，不拿相近测试冒充） — **verify**: `readAcceptanceDecl` → `ok: true, 2 scenarios`（点号 id `us-local-first-board.ac-lfb-1/2`）；`validateAcceptanceDecl` → `ok: true`；负例 `ac-lfb-3` → `ACCEPTANCE_SCENARIO_UNKNOWN（有：ac-lfb-1, ac-lfb-2）`
+  - 覆盖边界（报回调度岗）：该测试判 `tideConfigPayload`（同源 base 可得，3.3 的 ENABLER），不渲染 /tide、不断言行数>0 与诚实空态；要宣称 ac-lfb 的 THEN 需补渲染面判据（未伪造）。
+- [x] 6.2 `tasks.yaml` 末尾追加两张实施卡：3.4（`facet/index.js` 的 GET `/api/mypacks` 本地只读清单 = `installed_packs` ∪ 本地 packs 目录，POST/DELETE 仍 501）与 3.5（实例 pack 带 `dashboard` 段的真装验收，review，判据物 `facet/pack-dashboard-routes.test.mjs`，14 pass），`tasks.md` 同步 — **verify**: 6.2 的 `cards-writable` 正则 → exit 0；`loadTaskPlanFile` → 14 tasks 全部通过字段/依赖校验；`tide-run-backlog --changes tide-portable-onboarding --limit 0 --db /tmp/probe-tpo2.sqlite --fleet probe` → `tasks.yaml 14 张卡 — 10 implement / 2 review / 2 verify`，分卡列表含 3.4/3.5
+  - 环境注记：本机默认 node v20.20.2 载入 `better-sqlite3` 段错误（SIGSEGV），probe 改用 `/opt/homebrew/opt/node@22/bin/node` 跑通解析；脚本随后以 rc=3 停在 `REPO_IN_FLIGHT`（本树有未提交改动 + 4 分钟前提交）——是仓库状态守卫，不是解析失败。
+  - 已知弱判据（报回调度岗，约束①）：3.4 的 `file-contains "/api/mypacks"` 在实施前已被 `facet/index.js:231` 的 `app.all("/api/mypacks", rejectUnauthenticatedSoft)` 满足，单独不具判别力；真实装时应改判 GET 处理器本体或补真路由测试。
