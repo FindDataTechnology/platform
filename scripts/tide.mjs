@@ -144,6 +144,26 @@ export async function runTideScript(name, argv, { cwd = REPO, exec = execFileSyn
 }
 
 /** argv for the backlog driver, minus the script path (pure: assertable). */
+/**
+ * Version marker for the code actually running (b7's G12, 2026-12-12).
+ *
+ * There are TWO entry paths and they can differ:
+ *   · `tide …` (the global shim) → `facet tide` → the INSTALLED bundle
+ *     (dist/facet.js). It has NO scripts/ directory; all three scripts are
+ *     inlined at package build time. A source-tree fix is invisible there
+ *     until the package is rebuilt/reinstalled — measured tonight: G7/G11
+ *     fixes pushed, `.facet` lanes still ran the 12-10 bundle.
+ *   · `node <repo>/scripts/tide.mjs …` → the SOURCE modules (import() resolves
+ *     beside this file). Fixes are live immediately.
+ *
+ * This constant lets a caller prove which tree answered: when run from the
+ * source tree this is `source`; from the bundle this is `bundle`. `tide status`
+ * and `tide dispatch` print it so an operator (and a verification lane) can
+ * assert the running code contains the fix they care about.
+ */
+export const TIDE_CODE_ORIGIN =
+  process.argv[1] && /[/\\]scripts[/\\]tide\.mjs$/.test(process.argv[1]) ? "source" : "bundle";
+
 export function buildDispatchArgv(argv, dbPath) {
   const out = [
     "--changes", flagValue(argv, "changes"),
@@ -764,6 +784,9 @@ async function main(argv) {
   }
 
   if (cmd === "status") {
+    // Which code tree is answering (G12): a source-tree fix is invisible to
+    // the global bundle until the package is rebuilt. One line, first line.
+    if (!json) console.log(`code: ${TIDE_CODE_ORIGIN}${TIDE_CODE_ORIGIN === "source" ? " (source-tree fixes are live)" : " (installed package — rebuild to publish source fixes)"}`);
     const ids = waves();
     if (json) {
       // env_gated_pending tails survive wave closure (tide-env-gated-round 2.2):

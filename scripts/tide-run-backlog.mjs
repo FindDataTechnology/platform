@@ -763,6 +763,9 @@ const plan = built.map((b) => `  · ${b.taskId}${b.kind ? ` [${b.kind}]` : ""}  
 console.log(`[tide-run-backlog] wave=${wave.waveId} db=${dbPath}`);
 const roleLabel = packRef ? `${path.basename(packRef)}${agentId ? `/${agentId}` : ""}` : "NONE (packless A/B)";
 console.log(`[tide-run-backlog] repo=${repoRoot} cwd=${runCwd} branch=${branch} base=${baseSha.slice(0, 9)} harness=${resolvedHarnessName} model=${facetModel ?? "harness-default"} role=${roleLabel}`);
+// Which code tree is dispatching (G12): run via `node scripts/tide.mjs` for
+// source-tree fixes; the global bundle only carries fixes baked at package build.
+console.log(`[tide-run-backlog] code=${/[/\\]scripts[/\\]tide-run-backlog\.mjs$/.test(String(process.argv[1] ?? "")) ? "source" : "bundle"}`);
 if (crossRepo) console.log(`[tide-run-backlog] 跨仓派发: ${repoSpecs.map((r) => `${r.id}@${r.path}`).join(" + ")}（逐仓子卡，共享 pairId；单边落 = blocked(unpaired_cross_repo)）`);
 console.log(`[tide-run-backlog] backlog (${built.length}):\n${plan}`);
 const legacyChanges = groups.filter((g) => g.legacy).map((g) => g.change);
