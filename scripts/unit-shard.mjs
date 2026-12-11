@@ -113,6 +113,10 @@ export const UNIT_DIRS = [
   // are named; a future pack adds its dir here the same way.
   { dir: "packs/mcp-local", test: (f) => f.endsWith(".test.mjs") },
   { dir: "packs/proxy-local", test: (f) => f.endsWith(".test.mjs") },
+  // `packs/exec-k8s/` (openspec: packs-exec-k8s-adapter): the cluster adapter's
+  // contract suite — fake kube client, no cluster, no credentials. Named like its
+  // siblings; the real-cluster round stays a deploy-side environment gate.
+  { dir: "packs/exec-k8s", test: (f) => f.endsWith(".test.mjs") },
   // Nested script dirs: the coverage gate's TOP_DECLARED scan only ever read a
   // lane's top level, so subdirectories under scripts/ and lib/ were invisible
   // BOTH as orphans and as runnable — six read-only-decision suites (tide CLI,
