@@ -636,6 +636,7 @@ function promptFor(change, openspecRoot, { envGated = [], note = null, subagents
     `- Do NOT build (this machine is 8GB; CI is the judge).`,
     `- Do NOT git commit. Tide commits your whitelisted files after the gate; files outside the whitelist are NOT committed, only reported.`,
     `- Write only files the change names; extract pure logic into testable fns with node --test.`,
+    `- First action: make the first real edit early — an opening message that only acknowledges the task with no file change is a FAILED round (doubao stalls this way; measured 3x). Either change a file, run the acceptance command, or state precisely why you are BLOCKED before stopping.`,
     `- Tick the change's tasks.md checkboxes you actually finish.`,
     `- When done, report the files you changed and the test output.`,
   ];
