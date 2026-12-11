@@ -11,6 +11,7 @@
 // turn-pricing 的定价读——三条口径的线上字节都未变。
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
 
 import { createSub2apiClient } from "../../lib/sub2api-admin.js";
 import { createGatewayAdmin, createQuotaGateway, resolveGatewayAdminConfig } from "../src/gateway-admin.js";
@@ -91,6 +92,18 @@ function gatewayResponder(path, init) {
   if (path === "/api/v1/admin/dashboard/users-usage" && method === "POST") {
     return json({ code: 0, data: { stats: { 7: { user_id: 7, today_actual_cost: 1.23, total_actual_cost: 9.9 } } } });
   }
+  if (path.startsWith("/api/v1/admin/usage?")) {
+    return json({
+      code: 0,
+      data: {
+        items: [
+          { created_at: "2026-01-01T00:00:30.000Z", actual_cost: 0.1, request_id: "client:task-x", model: "m-1" },
+          { created_at: "2026-01-01T00:00:40.000Z", actual_cost: 0.2, request_id: "client:task-y", model: "m-2" },
+        ],
+        pages: 2,
+      },
+    });
+  }
   if (path === "/api/v1/admin/users/7/balance" && method === "POST") {
     return json({ code: 0, data: { balance: "11.34", operation: "subtract" } });
   }
@@ -110,6 +123,12 @@ const CASES = [
   ["readModelPricing(absent)", (admin) => admin.readModelPricing("unpriced")],
   ["listGroups", (admin) => admin.listGroups()],
   ["readUserUsageToday", (admin) => admin.readUserUsageToday(7)],
+  // 2.4: the per-turn attribution read used to attach x-api-key itself; the
+  // wire must stay identical now that the port owns the credential.
+  [
+    "readUsageRows",
+    (admin) => admin.readUsageRows({ startDate: "2025-12-30", endDate: "2026-01-03", page: 2, pageSize: 50 }),
+  ],
   ["findUserByEmail", (admin) => admin.findUserByEmail("a@b.test")],
   ["findUserByEmail(missing)", (admin) => admin.findUserByEmail("missing")],
   ["findUserByKey(one)", (admin) => admin.findUserByKey("sk-abc")],
@@ -218,4 +237,47 @@ test("额度桥适配：只转发 adjustBalance；坏端口明确拒绝", async 
     () => createQuotaGateway(null),
     (error) => error.code === "gateway-misconfigured",
   );
+});
+
+// ── 2.4 真跑：readUsageRows 经真 socket（不是构造 payload 断言对象）──────────
+//
+// AGENTS.md「验证真实性」：改了协议适配（admin usage 行读从模块自建 HTTP
+// 挪到端口）就必须至少一条真跑路径。这里起 127.0.0.1 临时端口、真 fetch、
+// 真 HTTP 解析，证明路径/查询参数/凭据头/信封解包整条链在真实网络上成立。
+test("真跑：readUsageRows 走 loopback 真 socket，路径/查询/凭据/信封都对", async (t) => {
+  const seen = [];
+  const server = createServer((req, res) => {
+    seen.push({ url: req.url, key: req.headers["x-api-key"], accept: req.headers.accept });
+    res.setHeader("content-type", "application/json");
+    res.end(
+      JSON.stringify({
+        code: 0,
+        data: {
+          items: [
+            { created_at: "2026-01-01T00:00:30.000Z", actual_cost: 0.1, request_id: "client:task-x", model: "m-1" },
+            { created_at: "2026-01-01T00:00:40.000Z", actual_cost: 0.2, request_id: "client:task-y", model: "m-2" },
+          ],
+          pages: 3,
+        },
+      }),
+    );
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const { port } = server.address();
+
+  const admin = createGatewayAdmin({ baseUrl: `http://127.0.0.1:${port}`, adminKey: "admin-live" });
+  const page = await admin.readUsageRows({ startDate: "2025-12-30", endDate: "2026-01-03", page: 2, pageSize: 50 });
+
+  assert.equal(page.items.length, 2);
+  assert.equal(page.items[0].request_id, "client:task-x");
+  assert.equal(page.pages, 3);
+  assert.equal(seen.length, 1);
+  assert.match(seen[0].url, /^\/api\/v1\/admin\/usage\?/);
+  assert.match(seen[0].url, /start_date=2025-12-30/);
+  assert.match(seen[0].url, /sort_order=desc/);
+  assert.match(seen[0].url, /page=2/);
+  assert.match(seen[0].url, /page_size=50/);
+  assert.equal(seen[0].key, "admin-live", "凭据由端口附上，调用方不持有");
+  assert.equal(seen[0].accept, "application/json");
 });

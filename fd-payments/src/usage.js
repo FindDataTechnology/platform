@@ -10,8 +10,11 @@
 //   { todayActualCost: Number, totalActualCost: Number }   // USD，当日**累计**
 //
 // 「真实 usage 事件」（推送/webhook 形状）在本机不可得，见 tasks.md 2.4 的
-// BLOCKED 记录；因此本模块只依赖一个**注入的** `readUsage(gatewayUserId)`，
-// 接线（把 server/sub2api-usage.js 的读面指过来）留在组合根，属 §8.2。
+// BLOCKED 记录；因此本模块只依赖一个**注入的** `readUsage(gatewayUserId)`。
+// 生产读端由 `createGatewayUsageReader(admin)` 提供：admin 端口是 fd-payments
+// 的凭据边界（gateway-admin.js），读端**不认识**任何 SUB2API_* 键；批量接线
+// 由 `createUsageFeed({store, ledger, admin, accounts})` 收口，聚合读面
+// `report()` 与回填读同一本账、同一维度（不另立游标表）。
 //
 // 三条不变式（test/usage.test.mjs 逐条钉住）：
 //   1. 快照是累计值 ⇒ 只入账**差额**；同一快照重放不写第二笔。
@@ -54,7 +57,7 @@ export function createUsageBackfill({ store, ledger, clock = () => Date.now() } 
     const dimension = usageDimension(day);
     const entries = await store.listLedger(owner);
     return entries
-      .filter((entry) => entry.kind === "consume" && entry.dimension === dimension)
+      .filter((entry) => entry.kind === "consume" && entry.direction === "debit" && entry.dimension === dimension)
       .reduce((total, entry) => total + entry.amount, 0);
   }
 
@@ -148,5 +151,113 @@ export function createUsageBackfill({ store, ledger, clock = () => Date.now() } 
     };
   }
 
-  return { ingest, run, appliedMinor };
+  /**
+   * 聚合读面（tasks 2.4）：同一本账、同一维度（`usage:<day>`），只读不写。
+   *
+   *   appliedMinor   账本里这一天已入账的消费（consume ∩ usage:<day>）
+   *   cumulativeMinor 网关的当日累计（给了 snapshot 才有；没给 = null）
+   *   pendingMinor   累计 − 已入账：> 0 说明回填还没追上网关，< 0 是累计回退
+   *
+   * 「读不到网关」与「网关说 0」必须可区分：没有 snapshot 时 state=uncompared，
+   * 绝不把缺席当成 0 兑现成一张平账。
+   */
+  async function report({ owner, day = null, snapshot = null } = {}) {
+    if (typeof owner !== "string" || owner.trim() === "") {
+      throw paymentsError("invalid-argument", "owner 必须是非空字符串");
+    }
+    const bucket = day ?? snapshot?.day ?? utcDay(clock());
+    if (typeof bucket !== "string" || bucket.trim() === "") {
+      throw paymentsError("invalid-argument", `day 必须是非空字符串（收到 ${JSON.stringify(bucket)}）`);
+    }
+    const dimension = usageDimension(bucket);
+    const entries = (await store.listLedger(owner)).filter(
+      (entry) => entry.kind === "consume" && entry.direction === "debit" && entry.dimension === dimension,
+    );
+    const appliedMinor = entries.reduce((total, entry) => total + entry.amount, 0);
+    const base = { owner, day: bucket, dimension, appliedMinor, entryCount: entries.length };
+
+    if (snapshot == null) {
+      return { ...base, cumulativeMinor: null, pendingMinor: null, state: "uncompared" };
+    }
+    const cumulativeMinor = costToMinor(snapshot.todayActualCost ?? 0);
+    const pendingMinor = cumulativeMinor - appliedMinor;
+    return {
+      ...base,
+      cumulativeMinor,
+      pendingMinor,
+      state: pendingMinor === 0 ? "matched" : pendingMinor > 0 ? "backfill-pending" : "cumulative-regressed",
+    };
+  }
+
+  return { ingest, run, report, appliedMinor };
+}
+
+/**
+ * 生产读端（tasks 2.4 的接线）：把 fd-payments 的 admin 端口适配成批量回填要的
+ * `readUsage(gatewayUserId)`。凭据只在端口内部解析（gateway-admin.js 是唯一
+ * credential boundary），本函数不认识任何 SUB2API_* 键。
+ *
+ * 端口 degraded（没配 admin 键）⇒ 明确抛 `gateway-misconfigured`，而不是返回 0：
+ * 把「读不到」当成「没花钱」是账务上最坏的一类假绿。`readUserUsageToday` 返回
+ * null（网关没有该账户）原样透传，由 run() 记成 no-usage-snapshot。
+ */
+export function createGatewayUsageReader(admin) {
+  if (!admin || typeof admin.readUserUsageToday !== "function") {
+    throw paymentsError("gateway-misconfigured", "createGatewayUsageReader 需要 admin 端口（含 readUserUsageToday）");
+  }
+  return async function readUsage(gatewayUserId) {
+    if (typeof admin.degraded === "function" && admin.degraded()) {
+      throw paymentsError("gateway-misconfigured", "网关 admin 凭据未配置（fd-payments 端口 degraded），usage 读不到");
+    }
+    return admin.readUserUsageToday(gatewayUserId);
+  };
+}
+
+/**
+ * 接线（tasks 2.4）：账户表 + 生产读端 + 回填内核 + 聚合读面，收成一个对象。
+ * 组合根（fd-payments 服务或运行它的进程）只需要给 store / ledger / admin 端口
+ * 与账户来源；这里**不**持有账户映射（owner → sub2api userId 的解析归调用方，
+ * 本批次不猜）。
+ *
+ * accounts 可以是数组，也可以是返回数组的 async 函数（每次 run 重新取，账户
+ * 变更不需要重建 feeder）；单账户失败由 run() 逐条如实记录，不拖累其他人。
+ *
+ * `dayOf` 决定桶标签，**必须与读端「today」同口径**（sub2api 自己的时区）。
+ * 默认的 UTC 日只是确定的退路，不是正确答案——组合根知道网关时区时应当传入；
+ * 账户自带 `day` 时以账户为准（跨日补账/重放历史快照用）。
+ */
+export function createUsageFeed({
+  store,
+  ledger,
+  admin = null,
+  readUsage = null,
+  accounts = [],
+  dayOf = utcDay,
+  clock = () => Date.now(),
+} = {}) {
+  const backfill = createUsageBackfill({ store, ledger, clock });
+  const reader = readUsage ?? (admin ? createGatewayUsageReader(admin) : null);
+  if (typeof reader !== "function") {
+    throw paymentsError("invalid-argument", "createUsageFeed 需要 admin 端口（或显式 readUsage 读端）");
+  }
+  if (typeof dayOf !== "function") {
+    throw paymentsError("invalid-argument", "dayOf 必须是函数（day: string => string）");
+  }
+
+  async function accountList(override) {
+    const source = override ?? accounts;
+    const list = typeof source === "function" ? await source() : source;
+    return Array.isArray(list) ? list : [];
+  }
+
+  async function run({ accounts: override = null } = {}) {
+    const bucket = dayOf(clock());
+    if (typeof bucket !== "string" || bucket.trim() === "") {
+      throw paymentsError("invalid-argument", `dayOf 必须返回非空 day（收到 ${JSON.stringify(bucket)}）`);
+    }
+    const list = (await accountList(override)).map((account) => ({ ...account, day: account?.day ?? bucket }));
+    return backfill.run({ accounts: list, readUsage: reader });
+  }
+
+  return { run, ingest: backfill.ingest, report: backfill.report, appliedMinor: backfill.appliedMinor };
 }

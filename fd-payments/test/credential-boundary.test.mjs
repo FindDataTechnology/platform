@@ -80,12 +80,22 @@ test("凭据边界：agent-runner 早已零凭据（第 5 个模块不需要改�
   assert.equal(code.includes("SUB2API_"), false, "runner 不应读任何 SUB2API_* env");
 });
 
-test("端口面：createGatewayAdmin 覆盖 createSub2apiClient 的每一个方法", () => {
+test("凭据边界：端口面覆盖 createGatewayAdmin 的每一个方法", () => {
   const legacy = createSub2apiClient({ adminKey: "k" });
   const port = createGatewayAdmin({ adminKey: "k" });
   const missing = Object.keys(legacy).filter((name) => typeof port[name] !== "function");
   assert.deepEqual(missing, [], `端口缺方法：${missing.join(", ")}`);
   for (const extra of ["describe"]) assert.equal(typeof port[extra], "function");
+});
+
+test("凭据边界：usage 读面（2.4）走 fd-payments 端口，不自己贴 admin 键", () => {
+  // 这个模块曾经用 SUB2API_ADMIN_KEY 自己拼 x-api-key 打 admin usage 门。
+  // 2.4 之后 admin 门只经 fd-payments 的端口（readUsageRows）；用户门
+  // （LLM_BASE_URL + LLM_API_KEY）仍是它自己的 fallback，不属 admin 凭据。
+  const code = codeLines(readFileSync(path.join(ROOT, "server/sub2api-usage.js"), "utf8"));
+  assert.equal(code.includes('"x-api-key"'), false, "usage 读面不得自己附 admin 凭据");
+  assert.match(code, /from\s+["'][^"']*fd-payments\/src\/index\.js["']/, "usage 读面必须从 fd-payments 拿端口");
+  assert.match(code, /\.readUsageRows\s*\(/, "admin 门必须走端口的行读，而不是自建 HTTP 请求");
 });
 
 test("口径不变量：市场成交的扣款/退款/余额闸逐条未动", () => {

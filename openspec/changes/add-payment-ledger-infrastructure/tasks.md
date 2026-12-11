@@ -15,7 +15,7 @@
 - [x] 2.1 入账后调 `createSub2apiClient.adjustBalance({operation:"add"})`；退款/冲正 `subtract`。（桥以注入契约实现（`gateway-contract.js`：`{adjustBalance({userId, amountUsd, operation, idempotencyKey})}`），add/subtract 双向；真实 sub2api 接线为 follow-up §8.2。退款路径 `service.refund()` 已带 subtract 负例测试。）
 - [x] 2.2 "待补额度"挂账表 + 重试；读面显示"额度未同步"。（`quota-bridge.js` 的 outbox：挂账行与入账**同事务**落库，提交后才推网关；`retryPending` 排水；`getWallet().quota` 暴露 pending + last_error。测试：桥失败挂账 → 重试补齐 → 账面余额不变。）
 - [x] 2.3 先写钱包再推网关（保证"网关成功而钱包失败"不可能）；桥失败不丢、不假绿。（代码顺序 + spy 证明：网关被调用时账本行与挂账行已落库；账本写失败时网关调用次数为 0。见 `test/quota-bridge.test.mjs`。）
-- [ ] 2.4 消费流水：从 sub2api usage 事件回填（迁 `sub2api-usage.js` 的读面到 fd-payments 聚合）。（**账本内核已落地、接线未做 ⇒ 本项不勾**。已交付：`fd-payments/src/usage.js`（`costToMinor` / `createUsageBackfill`）。读端形状取本仓唯一存在的 usage 读端 `lib/sub2api-admin.js#readUserUsageToday`（`{todayActualCost, totalActualCost}`，USD 当日累计）：累计快照 → **只入账差额** → `consume` 流水；幂等键 `usage:<owner>:<day>:<累计分>`（同快照重放不双记）；`needs_push:false`（usage 已在网关侧扣过，再推 subtract 就是双扣）；累计回退如实报 `cumulative-regressed` 不猜账；批量 `run()` 单账户失败（含 `insufficient-balance`）只记录不拖累其他账户。测试 `fd-payments/test/usage.test.mjs` 9 例（含回填后对账仍核平）。**BLOCKED(needs-environment) 部分**：①「从真实 usage 事件回填」需要真实 sub2api 的用量推送/事件形状（本机无网关、无事件，§8.2）；②「迁 `server/sub2api-usage.js` 的读面」要改那个文件，它**不在本簇文件白名单内**，且其读面走 `SUB2API_ADMIN_KEY`（凭据边界已收敛到 fd-payments，读面改走 `createGatewayAdmin().readUserUsageToday` 属下一批）。**解除条件**：把组合根（`server/sub2api-usage.js` 或 `server.js`）的读端接到 `server.sub2api.readUserUsageToday` → `createUsageBackfill.run({accounts, readUsage})`，并在有真实 sub2api 的机器上跑一轮「用量涨 → consume 差额入账 → reconcile 仍核平」。）
+- [x] 2.4 消费流水：从 sub2api usage 事件回填（迁 `sub2api-usage.js` 的读面到 fd-payments 聚合）。（**账本内核与接线均已落地**（接线为 2026-12-11 第三轮，证据见 §13）。内核：`fd-payments/src/usage.js#createUsageBackfill` —— 读端形状取本仓唯一存在的 usage 读端 `lib/sub2api-admin.js#readUserUsageToday`（`{todayActualCost, totalActualCost}`，USD 当日累计）：累计快照 → **只入账差额** → `consume` 流水；幂等键 `usage:<owner>:<day>:<累计分>`（同快照重放不双记）；`needs_push:false`（usage 已在网关侧扣过，再推 subtract 就是双扣）；累计回退如实报 `cumulative-regressed` 不猜账；批量 `run()` 单账户失败（含 `insufficient-balance`）只记录不拖累其他账户。接线：`createGatewayUsageReader(admin)`（生产读端只经 fd-payments 的 admin 端口 `readUserUsageToday`，凭据不在读端）、`createUsageFeed({store, ledger, admin, accounts, dayOf})`（账户表 + 读端 + 账本收口，`run()` 批量回填；`dayOf` 给出与网关 today 同口径的桶标签）、`report({owner, day, snapshot})`（聚合读面：同账同维 `usage:<day>` 的 `appliedMinor` / `cumulativeMinor` / `pendingMinor`，四态 `matched|backfill-pending|cumulative-regressed|uncompared`，只读不写）；`server/sub2api-usage.js` 的 admin 门改走端口 `readUsageRows`（模块不再自贴 `x-api-key`，也不再读 admin 键的值；`meteringMode` 仍只做「能不能看见计费面」的存在性判断）。测试：`fd-payments/test/usage.test.mjs` 20 例 + `gateway-admin.test.mjs` 的 `readUsageRows` parity 与 loopback 真 socket 各 1 例，见 §13。**仍未验（环境门，归 §8.2）**：真实 sub2api 的一轮「用量涨 → consume 差额入账 → reconcile 仍平」需真网关与真用量事件，本机无网关、无事件；把 `createUsageFeed` 挂到服务的定时排水随 §8.4（`service.js` / `http-api.js` 加门面方法不在本簇白名单），本批在模块面接通并由测试驱动。）
 
 ## 3. 收单（渠道 adapter，复用开源）
 
@@ -51,7 +51,7 @@
 ## 8. Follow-up（本批范围外，未做）
 
 - [ ] 8.1 **生产存储**：把 `store/contract.js` 翻成 Postgres 适配器（`wallets` / `ledger` 两表 + `idempotency_key` 唯一索引 + 事务；挂账表 / 订单表同库）。原子性要求 = `INSERT ... ON CONFLICT (idempotency_key) DO NOTHING RETURNING` 再按返回行判 created/replayed。**BLOCKED(needs-environment)：本机 8GB 且无 Postgres，并发/事务/唯一索引这一条只能真库验，mock 不算。** 解除条件：一台带 Postgres 的机器（或 fd-payments 独立仓的 CI service container），跑"同键并发 INSERT 只赢一次 + 回滚不留半笔"的真库测试。
-- [ ] 8.2 **网关接线**：`createQuotaBridge({gateway})` 换成 `createSub2apiClient(cfg).adjustBalance` 的薄适配；owner → sub2api userId 解析（billingAccount）、usage 事件回填（2.4）、真实 epay 商户联调与验签向量回归。**同样属环境门：需真实 sub2api + 真实商户号 + 真实 usage 事件，本机不可验。**
+- [ ] 8.2 **网关接线**：`createQuotaBridge({gateway})` 换成 `createSub2apiClient(cfg).adjustBalance` 的薄适配；owner → sub2api userId 解析（billingAccount）、真实 epay 商户联调与验签向量回归。**同样属环境门：需真实 sub2api + 真实商户号 + 真实 usage 事件，本机不可验。**（usage 回填的模块面已在 §13 接通：端口读端 + 聚合读面 + `createUsageFeed`；欠的只是「真网关跑一轮」与本项其余联调。）
 - [x] 8.3 **5 模块迁移 + 凭据收敛**（§5、6.3）：turn-pricing / market / packs / packs-internal-routes / agent-runner 改调 fd-payments；`createSub2apiClient` 降为内部依赖；模块/前端零 admin 凭据。
   - 验证（2026-12-11，c18990585 收编）：turn-pricing(3)/market(3)/packs(9)/packs-internal-routes(2) 均改调 `createGatewayAdmin`（fd-payments 端口）；agent-runner 本就零调用（静态闸钉住）；6.3 的凭据 grep 零命中佐证；gateway-admin parity 23 例 + 135/135 测试。
 - [ ] 8.4 **独立仓/独立部署**：抽取 `fd-payments/` 为独立仓与独立 DB、独立部署；端到端验收（7.2）与 CI（7.3）在抽取后跑。**BLOCKED(needs-environment)：需独立仓 + 独立 DB + 独立部署环境，仓内无法验。** 解除条件：抽仓完成后在独立仓跑 7.2 端到端与 7.3 CI。
@@ -165,3 +165,57 @@
   - `scripts/test-market-revenue-share.mjs`、`scripts/test-platform-billing.mjs`、`scripts/test-agent-serving.mjs`、`scripts/test-turn-pricing.mjs` 依赖 `express` / `better-sqlite3`，本机 `node_modules` 为空（8GB 机器不装依赖），只能在 CI 判。替代证据：`gateway-port-market.test.mjs` 用真实 `registerMarketRoutes` handler + 薄壳跑资金路径；`gateway-admin.test.mjs` 的 parity 用同一份假 fetch 对比新旧两个客户端。
   - `biome check fd-payments` 同因（无 `node_modules`）无法执行；lint 判定留给 7.3。
 - **留给下一批的（如实记录）**：§6.3 的进程级隔离（凭据只在另一个进程里）随 §8.4；市场/host-settle 的**账本级**重路由要在能改 `scripts/test-market-revenue-share.mjs` 的改动面里做（该文件把 `deps.sub2api` 与 `mkt_<rowId>` 钉成已验收契约，本簇白名单外）。
+
+## 13. 本轮复核记录（2026-12-11 第三轮，基线 `020d8c1db`，macOS / node v20.20.2）
+
+**本批做的是 tasks 2.4 的接线**（上一轮只落了账本内核，见 §12）。不改账务语义；
+7.3 / 8.1 / 8.4 仍 BLOCKED(needs-environment)，未动。
+
+- **接线面（新改的文件 / 函数）**
+  - `fd-payments/src/usage.js:164` `report({owner, day, snapshot})` —— **聚合读面**：同一本账按
+    `usage:<day>` 维度聚合 consume（`kind==="consume" && direction==="debit" && dimension===usage:<day>`），
+    给出 `appliedMinor` / `cumulativeMinor` / `pendingMinor` 与四态 `state`（`matched` /
+    `backfill-pending` / `cumulative-regressed` / `uncompared`）。只读、不写账、不另立游标表；
+    没给快照时 `state:uncompared`，绝不把「读不到」当 0 平账。
+  - `fd-payments/src/usage.js:204` `createGatewayUsageReader(admin)` —— **生产读端**：只经
+    fd-payments 的 admin 端口 `readUserUsageToday(gatewayUserId)`；端口 degraded 抛
+    `gateway-misconfigured`（不把「读不到」当没花钱）；`null` 快照原样透传（run() 记 `no-usage-snapshot`）。
+  - `fd-payments/src/usage.js:229` `createUsageFeed({store, ledger, admin, accounts, dayOf})` —— **接线收口**：
+    账户表（数组或 async 函数，每次 run 重取）+ 读端 + 回填内核 + 读面；`run()` 批量、单账户失败逐条如实记；
+    `dayOf` 决定桶标签（**须与网关 today 同口径**，默认 UTC 日只是确定的退路，账户自带 `day` 优先）。
+  - `server/sub2api-usage.js:115` `usagePageReader` —— admin 门改走端口 `readUsageRows`：模块
+    不再自贴 `x-api-key`、不再读 admin 键的**值**（只经端口的 `describe().configured` 判门开没开）；
+    用户门（`LLM_BASE_URL + LLM_API_KEY`）保持原 fallback，线上字节不变。
+  - `lib/sub2api-admin.js:218` `readUsageRows` + `fd-payments/src/gateway-admin.js:72` 转发 ——
+    admin usage 行读的唯一实现（路径 / 查询顺序 / 凭据 / 信封解包），避免读面再抄一份 HTTP 约定。
+  - `fd-payments/src/index.js:6` 导出 `createGatewayUsageReader` / `createUsageFeed`。
+- **复跑（本机真实输出）**
+  - `node --test --test-concurrency=1 --test-timeout=60000 fd-payments/test/usage.test.mjs`
+    → `tests 20 / pass 20 / fail 0`（本批前 9；新增 11 例：读端 3、聚合读面 3、接线 5）。
+  - `node --test --test-concurrency=1 --test-timeout=60000 fd-payments/test/gateway-admin.test.mjs`
+    → `tests 25 / pass 25 / fail 0`（新增 `readUsageRows` parity 1 例 + loopback 真 socket 1 例）。
+  - `node --test --test-concurrency=1 --test-timeout=60000 fd-payments/test/credential-boundary.test.mjs`
+    → `tests 7 / pass 7 / fail 0`（新增静态闸：usage 读面不得自贴 `x-api-key`、必须从 fd-payments 端口取行）。
+  - `node --test fd-payments/test/` → `tests 150 / pass 150 / fail 0`（本批前 135）。
+  - `node --test --test-concurrency=1 scripts/test-sub2api-usage.mjs` → `tests 11 / pass 11 / fail 0`
+    —— 这是**未改**的既有契约（admin 门路径 / 查询顺序 / `x-api-key`、用户门 Bearer、分页与窗口过滤、缓存），
+    换读面后原样绿：证明「只换凭据归属，不改线上字节」。
+  - `node scripts/test-unit-shard-coverage.mjs` → **7/8**，红的是
+    `packs/mcp-local/mcp-local-plugin.test.mjs`、`packs/proxy-local/proxy-local-plugin.test.mjs`
+    两个**他变更**（`e6a0aae04` tide/local-plugins，基线即存在）的孤儿车道登记，与本 change 无关
+    （`fd-payments/test/*` 不在 strays 里）。未动 `scripts/unit-shard.mjs`：修别人的登记不属本簇改动面。
+  - `openspec validate add-payment-ledger-infrastructure --strict` → `Change ... is valid`。
+  - **真跑路径**（AGENTS.md「验证真实性」，协议适配类改动）：`gateway-admin.test.mjs` 起
+    `127.0.0.1:0` 真 `node:http`，真 fetch 跑 `readUsageRows`，断言 `/api/v1/admin/usage?`、
+    `start_date=…`、`sort_order=desc`、`page=2`、`page_size=50`、`x-api-key: admin-live`、
+    `accept: application/json` 与 `{code:0,data:{items,pages}}` 信封解包。
+- **本机跑不了的（不是漏跑）**
+  - `scripts/test-task-cost-stamper.mjs`（usage 读面的唯一运行时消费方）→
+    `ERR_MODULE_NOT_FOUND: better-sqlite3`：本机 `node_modules` 为空（8GB 机器不装依赖），与 §12 同因。
+    其 usage 读的线上字节由 `scripts/test-sub2api-usage.mjs` 11/11 钉住，整文件判给 CI。
+  - `biome check fd-payments` 同因无法执行；lint 判定留给 7.3。
+- **仍未做（如实，不勾）**
+  - 真实 sub2api 一轮（§8.2）：本机无网关、无真实 usage 事件；已证到「端口形状 → 读端 → consume
+    → reconcile 核平」为止（含真实端口返回形状的一条用例）。
+  - 把 `createUsageFeed` 挂到 fd-payments 服务的定时排水：`fd-payments/src/service.js` / `http-api.js`
+    加门面方法不在本簇白名单，且服务尚未独立部署（§8.4）；本批在模块面接通并由测试驱动。
