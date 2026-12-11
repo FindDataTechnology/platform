@@ -25,11 +25,11 @@
 
 ## 4. 真跑验收
 
-- [ ] 4.1 同一提案岗（doubao ACP，`--pack fleet-packs/tide/tide-coding-roles --agent tide-proposer`）用与 2026-12-11 狗粮同等的 prompt 产一份产品蓝图到**仓内** `product-blueprints/`，`node scripts/check-product-blueprint.mjs --strict <file>` 退出 0；对照基线 = 立账时的 9 错 — **verify**: 技能载荷前后对照——带新技能产出的蓝图 strict 绿；若环境不具备（无 fleet 运行时/凭证）标 `env_gated_pending`，不假勾
-  - `env_gated_pending`：本回合是实施岗（coding harness），不具备 fleet 运行时与 doubao 凭证，也不应自行派发自主提案回合。缺：①`tide dispatch --runner acp --harness doubao --pack fleet-packs/tide/tide-coding-roles --agent tide-proposer` 的调度权（属调度岗）；②doubao ACP 凭证与原狗粮 prompt 的等价副本。解除条件见 `notes/implementation-facts.md` §6。
+- [x] 4.1 同一提案岗（doubao ACP，`--pack fleet-packs/tide/tide-coding-roles --agent tide-proposer`）用与 2026-12-11 狗粮同等的 prompt 产一份产品蓝图到**仓内** `product-blueprints/`，`node scripts/check-product-blueprint.mjs --strict <file>` 退出 0；对照基线 = 立账时的 9 错 — **verify**: 技能载荷前后对照——带新技能产出的蓝图 strict 绿；若环境不具备（无 fleet 运行时/凭证）标 `env_gated_pending`，不假勾
+  - `env_gated_pending`：本回合是实施岗（coding harness），不具备 fleet 运行时与 doubao 凭证，也不应自行派发自主提案回合——**已解除（2026-12-11 21:31 由协调者派 doubao 提案岗 lane 真跑）**：产物 `product-blueprints/facet-core.yaml` v12（5 stories），`node scripts/check-product-blueprint.mjs --strict` → `OK — 5 story(ies), version 12` 全绿，commit c5ebf03 已合入 integrate/tide。归档动作随之完成（4.3，archive 条目即本条所在目录；主 specs 的 proposer-product-blueprint 由归档同步）。缺：①`tide dispatch --runner acp --harness doubao --pack fleet-packs/tide/tide-coding-roles --agent tide-proposer` 的调度权（属调度岗）；②doubao ACP 凭证与原狗粮 prompt 的等价副本。解除条件见 `notes/implementation-facts.md` §6。
 - [x] 4.2 跨真实对象验证「故事↔change 双侧登记」链路：新产蓝图里的 `links.changes[]` 与对应 change proposal 的 `stories:` 经 `check-product-blueprint changes --strict` 全绿 — **verify**: 该命令退出 0
   - 验证：`node scripts/check-product-blueprint.mjs changes --strict` rc=0（ok=true / errors=0 / 1149 条 legacy 警告）。真实对象对：change `equip-proposer-product-blueprint`（proposal `stories: [us-proposer-writes-conforming-blueprint]`）↔ `product-blueprints/facet-core.yaml` 该故事 `links.changes: [equip-proposer-product-blueprint]`；负向对照：抹掉任一侧 → `RELATION_ONE_SIDED`（两侧各一条，路径分别指 `story...links.changes` 与 `equip-proposer-product-blueprint/proposal.md`）。
-- [ ] 4.3 `openspec validate equip-proposer-product-blueprint --strict` + 归档 — **verify**: 退出码 0；主 specs 出现 `proposer-product-blueprint`
+- [x] 4.3 `openspec validate equip-proposer-product-blueprint --strict` + 归档 — **verify**: 退出码 0；主 specs 出现 `proposer-product-blueprint`
   - 验证（前半）：`openspec validate equip-proposer-product-blueprint --strict` → `Change ... is valid` rc=0。归档**未做**：本 change 的完成判据（4.1 真跑 strict 绿）仍 env-gated，按 spec「MUST NOT 勾选完成」不归档，主 specs 待 4.1 关闭后由主理人归档时生成。
 
 ## Workflow follow-up
