@@ -101,6 +101,41 @@ test("red: dropping a duty tool is rejected — the other direction of the same 
   assert.ok(res.errors.some((e) => e.code === "TIDE_ROLE_MCP_TOOLS_REQUIRED" && /tide-reviewer/.test(e.error) && /memory_write_page/.test(e.error)), JSON.stringify(res.errors));
 });
 
+// ── blueprint-author read face (openspec: blueprint-authoring-skills 5.1) ───
+//
+// One read-only leaf for the proposer: a filed change may cite the owner's
+// in-progress draft. The gate must be double-booked — a pack that widens
+// before the topology and a topology that grants before the pack are both red,
+// and the write faces never appear on either side.
+
+test("red: a pack widened into blueprint_drafts_list before the topology grants it is a widen", () => {
+  const { rolesManifest, fleetManifest } = load();
+  const oldFace = {
+    ...TIDE_ROLE_TOOLS,
+    "tide-proposer": ["memory_query", "memory_read_page", "memory_write_page"],
+  };
+  const res = validateTideTopology({ rolesManifest, fleetManifest, roleTools: oldFace });
+  assert.equal(res.ok, false);
+  assert.ok(
+    res.errors.some((e) => e.code === "TIDE_ROLE_MCP_TOOLS_WIDEN" && /tide-proposer/.test(e.error) && /blueprint_drafts_list/.test(e.error)),
+    JSON.stringify(res.errors),
+  );
+});
+
+test("red: the topology granting blueprint_drafts_list without a pack declaration is a dead channel", () => {
+  const { rolesManifest, fleetManifest } = load();
+  const r = clone(rolesManifest);
+  const proposer = r.agents.find((a) => a.id === "tide-proposer");
+  proposer.resources.mcpServers = proposer.resources.mcpServers.filter((s) => s !== "blueprint-author");
+  delete proposer.resources.mcpTools["blueprint-author"];
+  const res = validateTideTopology({ rolesManifest: r, fleetManifest });
+  assert.equal(res.ok, false);
+  assert.ok(
+    res.errors.some((e) => e.code === "TIDE_ROLE_MCP_TOOLS_REQUIRED" && /tide-proposer/.test(e.error) && /blueprint_drafts_list/.test(e.error)),
+    JSON.stringify(res.errors),
+  );
+});
+
 test("red: pipeline mode and undeclared harness are rejected", () => {
   const { rolesManifest, fleetManifest } = load();
   const f = clone(fleetManifest);
@@ -241,6 +276,26 @@ test("pack: effectiveMcpTools is the declared set — narrowing is identity", { 
     [...effectiveMcpTools(roles, reviewer)["fd-memory"]].sort(),
     [...TIDE_ROLE_TOOLS["tide-reviewer"]].sort(),
   );
+});
+
+test("pack: the proposer's blueprint face is one read-only leaf, and only the proposer has it", { skip: PACK_SKIP }, () => {
+  const roles = JSON.parse(fs.readFileSync(ROLES, "utf8"));
+  const proposer = roles.agents.find((a) => a.id === "tide-proposer");
+  const effective = effectiveMcpTools(roles, proposer);
+  assert.deepEqual(Object.keys(effective).sort(), ["blueprint-author", "fd-memory"]);
+  assert.deepEqual(effective["blueprint-author"], ["blueprint_drafts_list"]);
+  assert.ok(TIDE_ROLE_TOOLS["tide-proposer"].includes("blueprint_drafts_list"));
+  assert.deepEqual([...effective["fd-memory"]].sort(), ["memory_query", "memory_read_page", "memory_write_page"]);
+  // Filing a change reads a draft; it never saves or validates one.
+  const serialized = JSON.stringify(effective);
+  for (const banned of ["blueprint_save", "blueprint_validate"]) {
+    assert.ok(!serialized.includes(banned), `proposer must not get the write face ${banned}`);
+  }
+  // Blueprint access is a proposer-only read face: every other role stays on
+  // the memory server alone (their duty faces never name blueprint tools).
+  for (const agent of roles.agents.filter((a) => a.id !== "tide-proposer")) {
+    assert.deepEqual(Object.keys(effectiveMcpTools(roles, agent)), ["fd-memory"], agent.id);
+  }
 });
 
 test("pack: the declared face materializes the documented deny set per lane", { skip: PACK_SKIP }, () => {
