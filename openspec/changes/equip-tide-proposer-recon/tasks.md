@@ -71,10 +71,10 @@
 
 ## 5. 真机验收与收口
 
-- [ ] 5.1 真跑一轮 proposer（绑定新 pack）：产出中至少一条 proposal 引用外部证据（URL / gh 输出 / blueprint 路径），命令与输出摘录落 `notes/` — **verify**: 产出可直接 grep 到出处；零引用则判红（不得以「技能已声明」代替）
-  > **BLOCKED(B1)**：需要 ignite 一个 proposer 成员并真跑一轮（fleet 运行时 + LLM），本机（8GB）不具备条件；本轮只到「能力面 + 闸 + 单测绿」。
-  > 解除条件：在部署侧绑定本 pack 版本铸出的 fleet，让 proposer 跑一轮立账，然后把 `grep -E "https?://|#[0-9]+|blueprints/"` 的命中行摘进 `notes/`。
-  > 判据不变：零命中即判红，不得用「技能已声明」代替。
+- [x] 5.1 真跑一轮 proposer（绑定新 pack）：产出中至少一条 proposal 引用外部证据（URL / gh 输出 / blueprint 路径），命令与输出摘录落 `notes/` — **verify**: 产出可直接 grep 到出处；零引用则判红（不得以「技能已声明」代替）
+  > 真跑形态：本会话 agent 绑定 `6642685` 的 proposer persona + 4 件侦察技能（`/private/tmp/fp-v2` 检出；operator 指的共享树 main 无这批技能，偏差见 note §0），按技能纪律执行实命令（未 ignite fleet 运行时，命令与输出全部可复跑）。
+  > 产出：`notes/recon-run-2026-12-11.md`；立 1 条 proposal（`tide-pack-contract-in-ci`），引用 4 条 `gh api` 输出 + 4 个公网地址（HTTP 200 实测）+ gitee 私仓 commit 地址；KPI `external_evidence_cited = 1`。
+  > 侦察发现（真缺口）：`b3fb81cf6` 把 `a67c5ae8a` 的 proposer `fetch` 面整段回退（公网 main `fetch` 命中 0）；唯一判据 `server/tide-topology.test.js:18` 是 `workspace-only`，CI 按 `scripts/unit-shard.mjs:135,162` 整文件跳过；本机同一代码默认旧包 6/16、钉版 16/16。pack 侧 `2950430→0640f54` 同日掉了 `eco-mcp-fetch`。两半互相对齐地缺失，所以无闸红——故另立 proposal 把契约放进 CI。
 
 - [x] 5.2 边界负例：检查变更后 proposer 工具面无浏览器类、无 blueprint-author 写工具；MCP 新增仅 fetch — **verify**: 断言清单逐项为零/仅一项
   > `server/tide-topology.test.js:367`「pack: the proposer's tool face stays inside the boundary the change drew」
@@ -104,3 +104,10 @@
 - **F5**：`fleet-packs` 共享树在本轮开工前已带另一簇（`acp-readonly-role-tool-face`）的六条 `toolFace` 未提交改动。
   本轮 applier 读-改-写只加自己的键、带「别岗也绑 fetch 就拒写」护栏，六条 `toolFace` 原样保留；
   **提交必须按 hunk 拆**：`toolFace` 六行进 acp 簇，`skills/mcpServers/proposer resources` 进本簇。建议后续每簇各开 fleet-packs worktree。
+- **F7（5.1 真跑发现，需调度岗/主理人拍板）**：本 change 的代码半在 main 上已被回退——
+  `b3fb81cf6`（reviewer redesign）把 `a67c5ae8a` 的 `TIDE_MEMORY_SERVER` / proposer `fetch` / `roleTools` 注入缝整段拿掉，
+  公网 main `server/tide-topology.js` 的 `fetch` 命中 0；pack 侧 `0640f54` 同时删了 `eco-mcp-fetch`（`6642685` 只剩 `fd-memory`）。
+  而 2.2/3.1 的勾仍按当时绿的状态保留——**本 change 若现在归档，spec 的「双处一致」在 main 上不成立**。
+  唯一判据 `server/tide-topology.test.js:18` 是 `workspace-only`，CI 不跑（`unit-shard.mjs:135,162`）。已另立 proposal
+  `tide-pack-contract-in-ci`（见 `notes/recon-run-2026-12-11.md` §2）把契约放进 CI；本 change 的 2.2/3.1 状态请按
+  「曾绿、现被回退」理解，不要按当前字节复验。

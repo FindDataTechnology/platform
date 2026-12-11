@@ -218,6 +218,8 @@ task 1.3 的字面表述（boundary/scenes/agents/roles/pillars）按实际字�
 
 **F6 真机验收（5.1）在本机做不了。** 需要 ignite 一个 proposer 成员并让它真跑一轮（LLM + fleet 运行时），
 8GB 本机不具备条件。解除条件与判据见 tasks 5.1。
+> **2026-12-11 补记**：5.1 已用「绑定 pack manifest 的 proposer persona + 4 件技能、由本会话 agent 执行」的方式真跑一轮，
+> 产出与命令见 `notes/recon-run-2026-12-11.md`（未 ignite fleet 运行时）。
 
 ## 4 复跑清单（审阅者照抄即可）
 
