@@ -179,8 +179,13 @@ try { mkdirSync(path.dirname(dbPath), { recursive: true }); } catch {}
 
 const {
   configureWaveLedgerDb, createWave, closeWave, deleteTask, offerTask, getTask, listTaskLedger,
-  listTaskOffers, admitSession, closeSession, sessionBudgetLimits,
+  listTaskOffers, admitSession, closeSession, sessionBudgetLimits, settleTask,
 } = await import("../lib/wave-ledger.js");
+// Runner lifecycle (harden-tide-runner-lifecycle 1.1): the process, not just
+// dispatchTask, must release the claims it holds. A SIGTERM'd turn used to leave
+// task_claims.status='active' behind and every re-dispatch was refused with
+// `claim_active` until someone ran `tide cancel` by hand.
+const { createClaimReleaser, installExitClaimRelease } = await import("../lib/tide-runner-lifecycle.js");
 const { buildTideTaskCard } = await import("../server/tide-task-card.js");
 const { registerTideCard, dispatchTask } = await import("../server/tide-dispatch.js");
 const { AcpTaskRunner } = await import("../agent-runner/acp-task-runner.js");
@@ -537,9 +542,14 @@ function closeOpenBudgetSessions() {
   }
   openBudgetSessions.clear();
 }
-process.on("exit", closeOpenBudgetSessions);
-process.on("SIGINT", () => { closeOpenBudgetSessions(); process.exit(130); });
-process.on("SIGTERM", () => { closeOpenBudgetSessions(); process.exit(143); });
+// The lifecycle hooks REPLACE the bare SIGTERM/SIGINT handlers that only closed
+// budget sessions: an exit that skips dispatchTask's settle (SIGTERM, SIGINT,
+// crash) now releases that task's active claim too, so the next dispatch of the
+// same deterministic `bl-<change>` id is not refused with claim_active. Both
+// halves are idempotent — the normal path already settled the claim, and
+// settleTask then answers claim_not_active (a no-op).
+const claims = createClaimReleaser({ settle: settleTask });
+installExitClaimRelease({ claims, closeSessions: closeOpenBudgetSessions });
 // Per-harness caps come from the same ACP preference plane the conductor reads
 // (doubao ≤ 7, claude ≤ 5, total ≤ 11). Absent config = caps off.
 let harnessCaps = { perHarness: Infinity, total: Infinity };
@@ -628,6 +638,8 @@ try {
     }
     for (const { task, sessionId } of admitted) {
       try {
+        // Hold before the claim exists is harmless; drop-by-absence is a no-op.
+        claims.hold(task.taskId, dispatchAgent);
         await dispatchTask({
           taskId: task.taskId,
           agent: dispatchAgent,
@@ -643,6 +655,10 @@ try {
           probe: scopedProbe,
         });
       } finally {
+        // A turn that returned normally already settled its claim at the gate;
+        // this is the belt for the paths that did not (thrown runner, claim
+        // lost the race). Idempotent by construction.
+        claims.release(task.taskId);
         closeSession({ sessionId });
         openBudgetSessions.delete(sessionId);
       }

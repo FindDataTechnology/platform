@@ -163,3 +163,22 @@ test("notifyTerminal: missing recipientId is a no-op (no throw)", () => {
   const store = createNotificationStore({ db, newId: newIds() });
   assert.equal(store.listFor({ recipientKind: "human", recipientId: "owner@local" }).length, 0);
 });
+
+// tide-notify-on-terminal's best-effort clause, hardening (2.2): the CLI's
+// `tide cancel` calls notifyTerminal(getDb(), …) where getDb() is null — no cell
+// db outside the server. That used to reach createNotificationStore({db:null})
+// and die inside better-sqlite3 with
+//   Cannot read properties of null (reading 'prepare')
+// aborting the cancel. No db = nowhere to write = a SILENT no-op.
+test("notifyTerminal: null db is a silent no-op (CLI cancel context)", () => {
+  const notification = buildTerminalNotification({
+    taskId: "task-cancel", changeId: "chg-cancel", waveId: "wave-1", verdict: "cancelled",
+  });
+  const warnings = [];
+  const fakeLog = { warn: (m) => warnings.push(m) };
+
+  for (const db of [null, undefined]) {
+    assert.doesNotThrow(() => notifyTerminal(db, notification, { recipientId: "owner@local", log: fakeLog }));
+  }
+  assert.deepEqual(warnings, [], "no db is expected, not a failure to warn about");
+});
