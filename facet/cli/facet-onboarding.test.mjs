@@ -120,16 +120,16 @@ test("install lands references/** next to SKILL.md, byte-identical to the pack",
 
 test("copySkillAux keeps every write inside the skill dir", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "facet-aux-"));
-  const escape = `escape-${process.pid}-${Date.now()}.md`;
+  const escapeName = `escape-${process.pid}-${Date.now()}.md`;
   try {
     const landed = copySkillAux({
       pack: { source: { kind: "local", dir: TIDE_PACK } },
-      skill: { name: "tide-ask", files: { [`../${escape}`]: "nope", "extra/ok.md": "ok" } },
+      skill: { name: "tide-ask", files: { [`../${escapeName}`]: "nope", "extra/ok.md": "ok" } },
       skillDir: dir,
     });
     assert.ok(fs.existsSync(path.join(dir, "references", "ask-internals.md")), "references copied from the pack");
     assert.ok(fs.existsSync(path.join(dir, "extra", "ok.md")), "a nested files key lands");
-    assert.equal(fs.existsSync(path.join(dir, "..", escape)), false, "a `..` files key must not escape");
+    assert.equal(fs.existsSync(path.join(dir, "..", escapeName)), false, "a `..` files key must not escape");
     assert.ok(landed.every((p) => p.startsWith(path.resolve(dir) + path.sep)));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
