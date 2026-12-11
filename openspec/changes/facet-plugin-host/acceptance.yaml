@@ -11,3 +11,8 @@ scenarios:
     kind: command-succeeds
     target: node --test test/audit-ledger-plugin.test.mjs
     expect: "8 pass"
+  - story: us-one-core-two-hosts
+    scenario: ac-oct-2
+    kind: command-succeeds
+    target: node --test test/facet-plugin-host.test.mjs
+    expect: "29 pass"
