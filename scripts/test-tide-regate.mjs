@@ -10,16 +10,50 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), "tide-regate.mjs");
+const scriptDir = path.dirname(fileURLToPath(import.meta.url));
+const SCRIPT = path.join(scriptDir, "tide-regate.mjs");
+const RUNNER = path.join(scriptDir, "tide-run-backlog.mjs");
+
+// The repo pins `engines.node >= 22` (package.json), and better-sqlite3 13 —
+// which every ledger read goes through — SEGFAULTs instead of throwing on
+// node 20 (measured on this machine: v20.20.2 + better-sqlite3@13.2.0,
+// `new Database(":memory:")` → signal 11). The shell a card is judged in
+// sometimes carries an older node, so resolve an interpreter the repo actually
+// supports rather than dying inside a native module: the tool gets judged
+// instead of the shell. Loud when no supported node exists.
+function nodeMajor(bin) {
+  try {
+    return Number(execFileSync(bin, ["-v"], { encoding: "utf8" }).trim().replace(/^v/, "").split(".")[0]);
+  } catch {
+    return 0;
+  }
+}
+
+function supportedNode() {
+  if (nodeMajor(process.execPath) >= 22) return process.execPath;
+  const candidates = [];
+  for (const dir of (process.env.PATH ?? "").split(path.delimiter)) {
+    if (dir) candidates.push(path.join(dir, "node"));
+  }
+  candidates.push("/opt/homebrew/bin/node", "/usr/local/bin/node");
+  for (const bin of candidates) {
+    if (nodeMajor(bin) >= 22) return bin;
+  }
+  throw new Error(
+    `tide-regate needs node >= 22 (repo engines); current ${process.version}, no supported node on PATH`,
+  );
+}
+
+const NODE = supportedNode();
 
 function run(args) {
   try {
-    return { code: 0, out: execFileSync(process.execPath, [SCRIPT, ...args], { encoding: "utf8", env: { ...process.env } }) };
+    return { code: 0, out: execFileSync(NODE, [SCRIPT, ...args], { encoding: "utf8", env: { ...process.env } }) };
   } catch (err) {
     return { code: err.status ?? 3, out: (err.stdout ?? "") + (err.stderr ?? "") };
   }
@@ -66,4 +100,26 @@ test("role default is verifier; coordinator needs a stated reason", () => {
   const noReason = run(["bl-facet-components", "--role", "coordinator", "--dry-run"]);
   assert.equal(noReason.code, 2);
   assert.match(noReason.out, /--override-reason/);
+});
+
+// ── the runner's settle hook (tide-auto-regate-on-settle 1.1) ────────────────
+//
+// The switch / role / argv / never-throw units and the real-child test live in
+// `scripts/test-auto-regate.mjs` (one place, and that one crosses a real process
+// boundary). What this file must still prove is that the runner WIRES them: a
+// hook that exists but is never reached is the "probe nobody reads" failure —
+// the three-role chain would keep waiting for a verdict while every unit test
+// stays green.
+
+test("the runner wires the hook inside the settle branch, after the delivery commit", () => {
+  const src = readFileSync(RUNNER, "utf8");
+  const branch = src.indexOf('"settled" in outcome');
+  assert.ok(branch > 0, "the settle hook must exist in the runner");
+  const call = src.indexOf("runAutoRegate({ taskId: task.taskId", branch);
+  assert.ok(call > branch, "regate must run from inside the settle branch");
+  const commit = src.indexOf(": commitDelivery({");
+  assert.ok(commit > 0 && commit < call, "the re-judge reads the tree the card delivered");
+  // The child runs in runCwd; a relative --db would resolve to a DIFFERENT file
+  // there ("no such task" on every card). The path must be pinned first.
+  assert.match(src, /dbPath: path\.resolve\(dbPath\)/);
 });

@@ -455,6 +455,85 @@ export function nextBacklogRound({ round = 1, maxRounds = 10, dispatched = 0, of
   return "continue";
 }
 
+// ── 自动 regate（tide-auto-regate-on-settle 1.1）────────────────────────────
+//
+// 一张卡在 gate 判完后就地 settle，lane 的 agent 不会自己再跑
+// `tide-regate <taskId> --role <role>`——于是卡级 verdict（带 byRole 的台账事件）
+// 永远不落账，三岗链的 admit 恒拒，协调岗被迫手跑 regate（2026-12-12 03:35 dls
+// 三岗链实证）。runner 把这一步接上：卡 settle 之后，按它 claim 的 role 再判一次。
+//
+// 跑的是真判据（同一个 worktree、同一组探针），不是「补一个 verdict」：判不了的
+// 探针照旧答 unknown，unknown 不落 done。失败姿态是提醒不是阻断——自动 regate
+// 存在的理由是去掉一个人工步骤，不能变成「交付了真东西的 run 反而红」的新理由。
+// `TIDE_AUTO_REGATE=off` 是开关（与 TIDE_AUTOCOMMIT 同一写法，默认开）。
+const AUTO_REGATE_SCRIPT = path.join(REPO_ROOT, "scripts", "tide-regate.mjs");
+const AUTO_REGATE_TIMEOUT_MS = 60_000;
+const AUTO_REGATE_OFF = /^(off|0|false|no)$/i;
+
+/** 开关：默认开；`TIDE_AUTO_REGATE=off|0|false|no` 关（大小写不敏感）。 */
+export function autoRegateEnabled(env = process.env) {
+  return !AUTO_REGATE_OFF.test(String(env?.TIDE_AUTO_REGATE ?? "").trim());
+}
+
+/**
+ * 一张卡该用哪个 role 重判。claim 的 role 就是 `taskRoleOf` 在 claim 面写进去的
+ * 那一个（server/tide-dispatch.js 的 `taskRoleOf(getTask(taskId))` → claimTask），
+ * 所以这里读同一处、不复制第二套映射：卡上声明的 role（`source.tide.role`）优先，
+ * 否则按 kind 的舞台默认（review→tide-reviewer、verify→tide-verifier）；两者都
+ * 为空（legacy implement 卡）才用本 run 的 lane role——那张卡的 claim 落在台账
+ * 历史默认 `worker` 上，把 `worker` 原样传回 tide-regate 没有意义。
+ */
+export function autoRegateRoleOf({ taskRole = null, laneRole = null } = {}) {
+  const clean = (v) => (typeof v === "string" && v.trim() ? v.trim() : null);
+  return clean(taskRole) ?? clean(laneRole);
+}
+
+/**
+ * tide-regate 的 argv。taskId 是不带 `--` 的位置参数（它用「第一个不以 -- 开头
+ * 的参数」认 taskId），所以必须紧跟在脚本路径之后、且不能被后续 flag 抢走。
+ * `--db` 透传：重判要读的是同一个台账，默认路径在 temp-db run 里是错的。
+ */
+export function autoRegateArgs({ taskId, role = null, dbPath = null, script = AUTO_REGATE_SCRIPT } = {}) {
+  const args = [script, taskId];
+  if (role) args.push("--role", role);
+  if (dbPath) args.push("--db", dbPath);
+  return args;
+}
+
+/**
+ * 跑一次 regate：同步（与 facet 的同步 exec 同一姿态）、60s 上限、永不抛。
+ * 返回 `{ ran, code, output, reason }`——`ran=false` 只发生在开关关掉时，所以
+ * 「没跑」与「跑了但没通过」在日志里不会混成一句。
+ * `execFile` 可注入：单测用它断言 argv/超时，不真的起一个判据进程。
+ */
+export function runAutoRegate({
+  taskId,
+  role = null,
+  dbPath = null,
+  cwd = null,
+  env = process.env,
+  execFile = execFileSync,
+  script = AUTO_REGATE_SCRIPT,
+  timeoutMs = AUTO_REGATE_TIMEOUT_MS,
+} = {}) {
+  if (!autoRegateEnabled(env)) return { ran: false, code: null, output: "", reason: "disabled" };
+  try {
+    const out = execFile(process.execPath, autoRegateArgs({ taskId, role, dbPath, script }), {
+      cwd: cwd ?? undefined,
+      encoding: "utf8",
+      timeout: timeoutMs,
+      maxBuffer: 4 * 1024 * 1024,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    return { ran: true, code: 0, output: String(out ?? ""), reason: null };
+  } catch (err) {
+    const output = `${err?.stdout ?? ""}${err?.stderr ?? ""}`;
+    const code = typeof err?.status === "number" ? err.status : null;
+    const reason = err?.signal ? `signal:${err.signal}` : code === null ? "spawn_failed" : "non_pass";
+    return { ran: true, code, output: String(output), reason };
+  }
+}
+
 // ── legacy change: review/verify placeholders (merge-steward-lane 5.1) ──────
 //
 // A change without tasks.yaml used to get ONE card, so `mergeGateFor` never saw
@@ -650,7 +729,7 @@ const {
 // `claim_active` until someone ran `tide cancel` by hand.
 const { createClaimReleaser, installExitClaimRelease } = await import("../lib/tide-runner-lifecycle.js");
 const { buildTideTaskCard } = await import("../server/tide-task-card.js");
-const { registerTideCard, dispatchTask } = await import("../server/tide-dispatch.js");
+const { registerTideCard, dispatchTask, taskRoleOf } = await import("../server/tide-dispatch.js");
 const { AcpTaskRunner } = await import("../agent-runner/acp-task-runner.js");
 const { AcpHarnessAdapter } = await import("../agent-runner/harness/acp.js");
 const { localAcpSpawnSpec } = await import("../server/acp-local-harnesses.js");
@@ -1610,6 +1689,27 @@ try {
           }
           if (!delivery.committed && delivery.reason === "detached_head") {
             console.error(`[tide-run-backlog] ${task.taskId}: ✗ worktree 是 detached HEAD —— 不建交付提交（不挂在任何分支上的 commit 等于没交付）`);
+          }
+          // ── settle → 自动 regate（tide-auto-regate-on-settle 1.1）──────────
+          // 走到这里 claim 已经 settle（dispatchTask 在 gate 之后落 settle），交付
+          // 提交也已落盘。现在按这张卡 claim 的 role 再判一次，让卡级 verdict 不
+          // 靠协调岗手跑就进台账。放在交付提交之后有两个理由：判据要读提交后的
+          // 树；verifier 证据 note 不该被白名单提交顺手带进 commit。
+          if (outcome && typeof outcome === "object" && "settled" in outcome) {
+            const regateRole = autoRegateRoleOf({ taskRole: taskRoleOf(getTask(task.taskId) ?? task), laneRole: ROLE_AGENTS[ROLE] ?? null });
+            // --db 先钉成绝对路径：子进程在 runCwd 里跑，相对的 --db 会在那里解析成
+            // 另一个文件（"no such task" 的假失败），而父进程读的是 cwd 相对的那一个。
+            const regate = runAutoRegate({ taskId: task.taskId, role: regateRole, dbPath: path.resolve(dbPath), cwd: runCwd });
+            if (!regate.ran) {
+              // ran=false 只可能是开关关掉；别的「没跑」不进这条分支（见 runAutoRegate）。
+              console.log(`[tide-run-backlog] ${task.taskId}: 自动 regate 关闭（TIDE_AUTO_REGATE=off）`);
+            } else if (regate.code === 0) {
+              console.log(`[tide-run-backlog] ${task.taskId}: ↻ 自动 regate pass（role=${regateRole ?? "default"}）`);
+            } else {
+              // 失败只提醒：卡片的结论仍以台账为准，run 的 exit code 不因它改变。
+              const tail = regate.output.trim().split("\n").filter(Boolean).slice(-3).join(" | ");
+              console.error(`[tide-run-backlog] ${task.taskId}: ⚠ 自动 regate 未通过（${regate.code === null ? regate.reason : `exit ${regate.code}`}${tail ? `: ${tail}` : ""}）——不阻断`);
+            }
           }
         } finally {
           // A turn that returned normally already settled its claim at the gate;
