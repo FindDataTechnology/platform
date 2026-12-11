@@ -25,7 +25,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync, existsSync, readdirSync } from "node:fs";
 import { resolve, dirname, join, normalize, relative, extname } from "node:path";
-import { RUNTIME_ROOTS, RUNTIME_FILES, CODE_EXT, importCandidates } from "./lib/runtime-scan-roots.mjs";
+import { RUNTIME_ROOTS, RUNTIME_FILES, CODE_EXT, importCandidates, SCAN_EXCLUDE_SUBDIRS } from "./lib/runtime-scan-roots.mjs";
 
 const argRoot = process.argv.indexOf("--root");
 const ROOT = resolve(argRoot > -1 ? process.argv[argRoot + 1] : resolve(import.meta.dirname, ".."));
@@ -105,9 +105,11 @@ for (const f of RUNTIME_FILES) {
   }
   check(f, readFileSync(join(ROOT, f), "utf8"));
 }
+const EXCL = new Set(SCAN_EXCLUDE_SUBDIRS.map((d) => d.replace(/\/+$/, "")));
 for (const root of RUNTIME_ROOTS) {
   for (const abs of walk(join(ROOT, root))) {
     const rel = relative(ROOT, abs);
+    if ([...EXCL].some((d) => rel === d || rel.startsWith(d + "/"))) continue;
     if (!tracked.has(rel)) {
       if (!UNTRACKED_BASELINE.has(rel)) untracked.push(rel);
       continue;

@@ -12,6 +12,12 @@ import path from "node:path";
 
 // Directories the image runs from (server.js + the supervisor spawn graph +
 // direct .ts imports from server/ into packages/core/src).
+// `lib/scripts/` is operator/maintenance tooling run from the authoring
+// workspace — NO tracked runtime file imports from it (verified 2026-12-11),
+// so it is not part of the shipped image's import graph. Excluding it keeps the
+// untracked-runtime-file gate honest (it judges the image's actual imports),
+// instead of flagging 1551 operator scripts as "the image would omit them".
+export const SCAN_EXCLUDE_SUBDIRS = ["lib/scripts"];
 export const RUNTIME_ROOTS = [
   "server",
   "lib",
