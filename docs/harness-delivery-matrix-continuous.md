@@ -154,7 +154,7 @@ EXIT=1
 
 三份 artifact 齐了、`at` 在 36 小时内，矩阵自然转绿，7.2 / 7.8 才有资格勾。
 
-**11.1（`chain-probes.json` 注册）本轮未做**：探针注册在 `fd-infra-deploy` 仓的 `tools/chain-probes.json`，属跨仓改动，按本轮约束不动，保持 `[ ]`。解除条件：在 `fd-infra-deploy` 里加一条 `interval: daily`、`cluster: all`、`labels: [harness, delivery-matrix]` 的 probe，命令指向本脚本，并验 `chain-probes-gate` 能读到它。
+**11.1（`chain-probes.json` 注册）本轮未做**：探针注册在 部署仓的 `tools/chain-probes.json`，属跨仓改动，按本轮约束不动，保持 `[ ]`。解除条件：在部署仓里加一条 `interval: daily`、`cluster: all`、`labels: [harness, delivery-matrix]` 的 probe，命令指向本脚本，并验 `chain-probes-gate` 能读到它。
 
 ## 8. 排查手册
 
@@ -205,5 +205,5 @@ artifact 是真的，只是旧了。日更探针 36 小时容差允许漏跑一�
 |---|---|
 | `npm run acpx:upgrade-check` | 升级门。它管「pin 两处同值 + contracts 绿」，且**明说** conformance 需要真机（`{status:"requires-real-machine", run:false}`）。本矩阵管「四面有没有证据」。两者都不代跑真机。 |
 | `openspec` 任务 7.2 / 7.8 | 由本矩阵的输出判定。矩阵红 → 两项不勾。 |
-| `openspec` 任务 11.1 | `fd-infra-deploy/tools/chain-probes.json` 的日更注册，跨仓，本轮未做（见第 7 节末）。 |
+| `openspec` 任务 11.1 | 部署仓的 `tools/chain-probes.json` 的日更注册，跨仓，本轮未做（见第 7 节末）。 |
 | `scripts/generate-harness-matrix-doc.mjs` | **不是**同一个矩阵。那个渲染的是 `docs/ecosystem/harness-compat-matrix.md`（13 个 target 的配置兼容面，`lib/harness-compat.mjs` 是数据源）。那个答「配置写成什么样」，这个答「有没有真跑过的证据」。别把两者混成一个绿。 |
