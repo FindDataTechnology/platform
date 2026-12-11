@@ -171,17 +171,18 @@ function machineAssertionPasses(assertion, evidence) {
       return artifacts.some((a) => a?.path === p && (a?.bytes ?? 0) > 0);
     }
     case "command-succeeds": {
-      // Two modes:
-      //  · `target` present → RUN it in the workspace and judge its exit code.
-      //    This is what a declared story scenario means ("this command proves
-      //    the scenario"): the worker's own turn exit code says nothing about
-      //    whether `node --test x` passes (measured 2026-12-11: a declaration
-      //    bound to a test file PASSED locally but the real gate judged the
-      //    TURN's success, not the command's).
-      //  · no `target` → legacy: the turn's success flag.
+      // Two call surfaces, two meanings — disambiguated by the CALLER, never
+      // by guessing from `target` (a task-flow target is an ACTION NAME like
+      // `list_library`, not a shell line; running it as a shell command broke
+      // those tests on 67b73d9e1 shard 6):
+      //  · facts.runCommand === true (tide card / story-scenario declarations)
+      //    → RUN `target` in the workspace and judge its exit code. The
+      //    worker's turn exit code says nothing about whether `node --test x`
+      //    passes.
+      //  · otherwise → the turn's success flag (task-flow's original meaning).
       // Refusals: no workspace / spawn error = null (unknown), never a silent
       // pass.
-      if (typeof assertion.target === "string" && assertion.target.trim()) {
+      if (facts.runCommand === true && typeof assertion.target === "string" && assertion.target.trim()) {
         const root = typeof facts.workspace === "string" && facts.workspace ? facts.workspace : null;
         if (!root) return null;
         try {

@@ -73,7 +73,11 @@ function declaredAcceptance(task) {
 function evaluatorEvidence(evidence) {
   const ev = evidence && typeof evidence === "object" ? evidence : {};
   const nestedFacts = ev.facts && typeof ev.facts === "object" ? ev.facts : {};
-  const facts = { ...nestedFacts };
+  // tide cards are the surface where `command-succeeds.target` is a REAL shell
+  // command (story scenario declarations). Mark it here so the evaluator runs
+  // it instead of reading the turn flag (task-flow keeps its action-name
+  // meaning — see facet/acceptance/acceptance.js's runCommand gate).
+  const facts = { runCommand: true, ...nestedFacts };
   if (typeof ev.workspace === "string" && ev.workspace) facts.workspace = ev.workspace;
   const exitCode = exitCodeOf(ev.exitCode);
   if (exitCode !== null) facts.exitCode = exitCode;
