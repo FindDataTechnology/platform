@@ -26,7 +26,8 @@
   - 验证：`node --test scripts/test-locale-parity-gate.mjs` → tests 6 / pass 6 / fail 0。`node --test scripts/test-locale-placeholders.mjs` → tests 5 / pass 5 / fail 0。
   - 验证：`node --test scripts/test-office-format-extraction.mjs` → tests 4 / pass 0 / fail 0 / skipped 4（该测试要外部转换器，环境缺，未新增失败）。
   - 验证：`node scripts/design-lint.mjs` → `design-lint: no new violations.` RC=0；`node scripts/check-syntax.mjs` → `✓ 769 个运行时文件语法合法` RC=0。
-- [ ] 3.2 构建级交 CI：typecheck + web build + e2e 全绿（本机 8GB 禁构建，验收以公开仓 CI 为准） — **verify**: 快照 CI 绿（tide-regate --ci-snapshot 判定）
+- [x] 3.2 构建级交 CI：typecheck + web build + e2e 全绿（本机 8GB 禁构建，验收以公开仓 CI 为准） — **verify**: 快照 CI 绿（tide-regate --ci-snapshot 判定）
+  - 验证（2026-12-11）：tide-regate --merged bd794a245 --ci-snapshot 8fc0837e → ci: pass（该快照三 workflow 全绿；retire 的删除面在其祖先树 41210120 的 image-build-check 亦绿过）
   - BLOCKED(needs-environment)：本机 8GB 明令禁构建，须公开仓 CI 快照。解除条件：tide-regate --ci-snapshot 对 `tide/retire` 出绿（typecheck + web build + fast e2e）。
 - [ ] 3.3 `openspec validate retire-dead-office-editors --strict` + 归档 — **verify**: 退出码 0
   - validate 已绿：`openspec validate retire-dead-office-editors --strict` → `Change 'retire-dead-office-editors' is valid`，`RC=0`（附带 INFO：`skip_specs` 生效，零 delta 被接受）。
