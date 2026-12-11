@@ -559,8 +559,11 @@ const REPO = fileURLToPath(new URL("..", import.meta.url));
 
 /** 从蓝图里读 allowlist（一行 file + 一行 text + 一行 class 的固定形状）。 */
 function blueprintAllowlist() {
-  const yaml = fs.readFileSync(path.join(REPO, "product-blueprints", "facet-core.yaml"), "utf8");
-  const block = yaml.split(/^\s*allowlist:\s*$/m)[1] ?? "";
+  // Canonical blueprint v5 moved the classification list out of the YAML (the
+  // word-level criterion mislabels same-word-different-meaning hits); the notes
+  // carry it in a machine-readable `allowlist:` block inside a yaml fence.
+  const notes = fs.readFileSync(path.join(REPO, "openspec/changes/facet-plugin-host/notes/2026-12-11-plugin-host-wave.md"), "utf8");
+  const block = notes.split(/^allowlist:\s*$/m)[1] ?? "";
   const entries = [];
   let current = null;
   for (const line of block.split("\n")) {
@@ -639,13 +642,16 @@ test("ac-oct-2 判据：作用域内没有新增命中，每一处存量命中�
 
 test("蓝图本身：三条故事 + ac-oct-1/2、ac-pad-1/2 都在，且阻塞项写清了解除条件", () => {
   const yaml = fs.readFileSync(path.join(REPO, "product-blueprints", "facet-core.yaml"), "utf8");
-  for (const id of ["one-core-two-hosts", "plugin-add-remove", "local-zero-dependency"]) {
+  for (const id of ["us-local-zero-dependency", "us-one-core-two-hosts", "us-plugin-add-only-diff"]) {
     assert.ok(yaml.includes(`id: ${id}`), `缺故事 ${id}`);
   }
   for (const id of ["ac-oct-1", "ac-oct-2", "ac-pad-1", "ac-pad-2", "ac-lzd-1", "ac-lzd-2"]) {
     assert.ok(yaml.includes(`id: ${id}`), `缺判据 ${id}`);
   }
-  // 阻塞的判据必须指名缺什么，不许只写 blocked。
-  assert.equal(/status: blocked\s*\n\s*blocked_by:\s*$/.test(yaml), false);
-  assert.match(yaml, /blocked_by: >-\s*\n\s*\S/, "blocked 条目要写解除条件");
+  // 阻塞的判据必须指名缺什么，不许只写 blocked。蓝图层不承载执行态（contract:
+  // user-story-acceptance — 执行态由聚合器从台账算），BLOCKED 及解除条件记录在
+  // 本 change 的 tasks/notes；这里验证那份记录存在且写了条件。
+  const notes = fs.readFileSync(path.join(REPO, "openspec/changes/facet-plugin-host/notes/2026-12-11-plugin-host-wave.md"), "utf8");
+  assert.match(notes, /BLOCKED/, "notes 必须有 BLOCKED 段");
+  assert.match(notes, /解除条件/, "BLOCKED 条目要写解除条件");
 });
