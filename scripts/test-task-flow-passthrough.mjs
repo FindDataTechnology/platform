@@ -16,7 +16,7 @@
 //   node --test scripts/test-task-flow-passthrough.mjs
 
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -48,6 +48,15 @@ test.after(() => {
 
 let fixtureSeq = 0;
 const freshRoot = () => path.join(tmpRoot, `facet-${++fixtureSeq}`);
+// 6.1: `jobs.json` is a compatibility mirror, written only when it ALREADY
+// exists (FacetWorkCell.flushLegacyMirror gates on `legacyFilePresent`).
+// Production still hands the path in on every boot (cron.js::workRoutePaths) so
+// the cell can answer "does this installation carry a legacy file?". A fixture
+// that omits `jobsFile` never exercises that gate — and the snapshot-28 shard-3
+// red was born exactly there: the test asserted a legacy file a fresh install
+// no longer grows. Boot with the path production resolves, and pin that it
+// stays absent (a mirror write behind a fresh install's back is the regression).
+const legacyJobsPath = path.join(tmpRoot, "jobs.json");
 // A fake turn that settles before the host's write chain drains hands its
 // verdict to a kernel that was never told the task exists ("no work task") — a
 // race no real turn (seconds long) ever loses. Waiting for the persisted round
@@ -61,7 +70,7 @@ async function boot({ root = freshRoot(), runTurn = settleAfterPersist } = {}) {
   // previous fixture would then hand its verdict to the NEW cell ("no work
   // task") — a fixture artifact, not a product finding. Drain first.
   if (engine.isInitialized()) await engine.idle();
-  const cell = await new FacetWorkCell({ root, holder: `flow-passthrough-${++fixtureSeq}` }).init();
+  const cell = await new FacetWorkCell({ root, holder: `flow-passthrough-${++fixtureSeq}`, jobsFile: legacyJobsPath }).init();
   cells.push(cell);
   await engine.initTaskEngine({ broadcast: () => {}, isBusy: () => false, runTurn, facetWorkCell: cell });
   return root;
@@ -98,6 +107,13 @@ test("flow rides the record: passthrough, disk, reload, wire", async () => {
   const reloaded = engine.listTasks().find((t) => t.prompt === "flow-carrying");
   assert.ok(reloaded, "task survives the reload");
   assert.deepEqual(reloaded.flow, flow, "flow survives the reload verbatim");
+
+  // The residue guard: both boots above were handed the same legacy path
+  // production resolves (a path that does not exist). Neither may create it —
+  // bindings.json is the host write face, and an install that sprouts a
+  // jobs.json behind its own back re-opens the pre-6.1 read path this fixture
+  // was migrated off (snapshot 28, shard 3).
+  assert.equal(existsSync(legacyJobsPath), false, "a fresh install grows no legacy jobs.json");
 });
 
 test("unknown sub-fields are not tidied away by the engine", async () => {

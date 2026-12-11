@@ -32,33 +32,67 @@ process.env.CRON_STORAGE_PATH = store;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// 6.1 之后没有 work route 的引擎是 in-memory only：`loadTasks()` 直接返回
+// （日志 "Loaded 0 task(s)"），`repairQueue` 永远是空的 —— 重放这条缝根本
+// 不会被走到。所以夹具按**生产同一条路**起一个真 cell（cron.js 的
+// `workRoutePaths()` 解析结果），并且把「上次进程死时还在排队」的记录按它
+// 唯一还能进来的形态喂进去：安装目录里的旧 jobs.json（6.1 的导入面）。
+const JOBS_FILE = path.join(store, "jobs.json");
+const CELL_ROOT = process.env.FACET_ROOT = path.join(store, "facet-work");
+
 // 一次「上次进程死时还在排队」的任务。时间戳取现在：`firstQueuedAt` 若写成远古
-// 时刻，sweep 会先把它当老化丢掉，两条用例就都测不到派发缝了。
+// 时刻，sweep 会先把它当老化丢掉，两条用例就都测不到派发缝了。`cron` 是旧契约里
+// 的节律字段，导入面按它决定这行能不能被声明（没有节律的记录会被 rejected，
+// 根本走不到 queued 的意图）。
 const queuedAt = Date.now();
-fs.writeFileSync(
-  path.join(store, "jobs.json"),
-  JSON.stringify([
-    {
-      id: "replay-1",
-      trigger: "schedule",
-      prompt: "p",
-      targetType: "persona",
-      state: "queued",
-      sessionId: "cron-replay-1",
-      firstQueuedAt: queuedAt,
-      queuedAt,
-    },
-  ]),
-);
+const legacyQueuedRecord = (over = {}) => ({
+  id: "replay-1",
+  type: "recurring",
+  trigger: "schedule",
+  cron: "0 9 * * *",
+  tz: "Asia/Shanghai",
+  when: null,
+  prompt: "p",
+  targetType: "persona",
+  state: "queued",
+  status: "scheduled",
+  paused: false,
+  sessionId: "cron-replay-1",
+  createdAt: "2026-11-01T00:00:00.000Z",
+  lastRun: null,
+  nextRun: null,
+  missed: 0,
+  firstQueuedAt: queuedAt,
+  queuedAt,
+  ...over,
+});
+fs.writeFileSync(JOBS_FILE, JSON.stringify([legacyQueuedRecord()]));
 
 const engine = await import(path.join(here, "../task-engine.js"));
+const { FacetWorkCell } = await import(path.join(here, "../server/facet-work-cell.js"));
 
+const cells = [];
+test.after(() => {
+  for (const cell of cells) {
+    try { cell.close(); } catch { /* already closed */ }
+  }
+  fs.rmSync(store, { recursive: true, force: true });
+});
+
+// 同一根上再起一枚 cell = 进程重启（1.1 改的夹具形状，见 test-task-flow-e2e）。
+// 先把写链排空：上一条用例的 `void saveTasks()`（drainRepairQueue 里刻意
+// fire-and-forget）若还没落盘，这次载入就会读到旧队列，重放凭空少一条。
+let bootSeq = 0;
 async function boot(started) {
+  await engine.whenTasksPersisted();
+  const cell = await new FacetWorkCell({ root: CELL_ROOT, holder: `repair-fixture-${++bootSeq}`, jobsFile: JOBS_FILE }).init();
+  cells.push(cell);
   await engine.initTaskEngine({
     broadcast: () => {},
     runTurn: (task) => { started.push(task.id); return Promise.resolve({ ok: true }); },
     isBusy: () => false,
     resolveTurnBudget: () => 50,
+    facetWorkCell: cell,
   });
 }
 
@@ -111,19 +145,16 @@ test("C. 盘上没有 `history` 键的老记录也能重放（否则静默卡在
   // `.then(done, done)` 把 TypeError 吞掉 —— 日志、退出码、/api/ready 全无痕迹。
   // 这条用例的夹具**故意不写 history**：它描述的是「盘上比自己更老的记录」，
   // 而那正是 restart 后重放唯一会遇到的形态。
-  const legacy = {
+  const legacy = legacyQueuedRecord({
     id: "replay-legacy",
-    trigger: "schedule",
-    prompt: "p",
-    targetType: "persona",
-    state: "queued",
     sessionId: "cron-replay-legacy",
+    createdAt: "2026-11-01T00:00:01.000Z",
     firstQueuedAt: Date.now(),
     queuedAt: Date.now(),
     // ← 没有 history
-  };
-  const current = JSON.parse(fs.readFileSync(path.join(store, "jobs.json"), "utf8"));
-  fs.writeFileSync(path.join(store, "jobs.json"), JSON.stringify([...current, legacy]));
+  });
+  const current = JSON.parse(fs.readFileSync(JOBS_FILE, "utf8"));
+  fs.writeFileSync(JOBS_FILE, JSON.stringify([...current, legacy]));
 
   const started = [];
   await boot(started);

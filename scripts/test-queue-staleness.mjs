@@ -26,16 +26,42 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 // (and rewrites!) the developer machine's real cron store.
 process.env.CRON_STORAGE_PATH = fs.mkdtempSync(path.join(os.tmpdir(), "queue-test-"));
 const engine = await import(path.join(here, "../task-engine.js"));
+// 6.1: the task records live in the work route, so a boot without a cell loads
+// nothing — and a save without one writes nothing. Every fixture here boots the
+// REAL cell (the same seam cron.initCron uses); "restart" = a second cell over
+// the SAME root, "fresh installation" = a new root.
+const { FacetWorkCell } = await import(path.join(here, "../server/facet-work-cell.js"));
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function boot(runTurn) {
+const cells = [];
+test.after(() => {
+  for (const cell of cells) {
+    try { cell.close(); } catch { /* already closed */ }
+  }
+  fs.rmSync(process.env.CRON_STORAGE_PATH, { recursive: true, force: true });
+});
+
+let cellSeq = 0;
+// `root` is what makes the difference between "a fresh install" (default: new
+// root, nothing loads) and "the process restarted" (same root: the phone book
+// of the previous generation is still there).
+async function boot(runTurn, { root = null } = {}) {
+  // Drain the write chain first: `saveTasks()` is fired-and-forgotten by the
+  // enqueue/sweep paths, and a boot that reads before it lands sees a queue one
+  // generation old.
+  await engine.whenTasksPersisted();
+  const cellRoot = root ?? path.join(process.env.CRON_STORAGE_PATH, `facet-${++cellSeq}`);
+  const cell = await new FacetWorkCell({ root: cellRoot, holder: `queue-staleness-${cellSeq}` }).init();
+  cells.push(cell);
   await engine.initTaskEngine({
     broadcast: () => {},
     runTurn,
     isBusy: () => false,
     resolveTurnBudget: () => 50, // tiny budget so grace math stays in ms scale
+    facetWorkCell: cell,
   });
+  return cellRoot;
 }
 
 function addTask(id) {
@@ -206,9 +232,11 @@ test("a re-stamped wait clock does not refresh the staleness age", async () => {
 test("the first-queue anchor is persisted, so a restart cannot refresh it", async () => {
   // Hold the serial slot so the task under test stays QUEUED (leaving the queue
   // for a real run clears the anchor by design — that is not what this tests).
-  let release;
-  const gate = new Promise((r) => { release = r; });
-  await boot((task) => (task.id === "blocker" ? gate : Promise.resolve({ ok: true })));
+  // The gate is never released: the first generation is a process that "died"
+  // mid-turn, so its continuation must not fire into the second generation's
+  // state (the same shape as the never-settling fixtures further down).
+  const gate = new Promise(() => {});
+  const root = await boot((task) => (task.id === "blocker" ? gate : Promise.resolve({ ok: true })));
   addScheduledTask("blocker");
   engine.enqueueExecution("blocker");
   addScheduledTask("persisted-anchor");
@@ -219,12 +247,24 @@ test("the first-queue anchor is persisted, so a restart cannot refresh it", asyn
   rec.firstQueuedAt = anchoredAt;
   await engine.saveTasks();
 
-  const saved = JSON.parse(fs.readFileSync(path.join(process.env.CRON_STORAGE_PATH, "jobs.json"), "utf8"));
-  const row = saved.find((r) => r.id === "persisted-anchor");
-  assert.ok(row, "the task must be on disk");
-  assert.equal(row.firstQueuedAt, anchoredAt, "saveTasks must whitelist the anchor");
-  release({ ok: true });
-  await engine.idle();
+  // 6.1 moved the anchor out of jobs.json: a fresh installation never creates
+  // that file, and an imported one is read-only (spec 6.1). The anchor now rides
+  // the host's own execution-intent file, which `loadTasks()` reads back as
+  // `firstQueuedAt` — asserting on jobs.json here would pin the retired contract.
+  const saved = JSON.parse(fs.readFileSync(path.join(root, "execution-queue.json"), "utf8"));
+  const row = (saved.rows ?? []).find((r) => r.id === "persisted-anchor");
+  assert.ok(row, "the queued intent must be on disk");
+  assert.equal(row.queuedAt, anchoredAt, "saveTasks must persist the FIRST queue stamp, not the wait clock");
+
+  // The read-back half, which is what the policy actually depends on: a second
+  // cell over the SAME root is a process restart. It must answer with the
+  // persisted anchor instead of handing the backlog a brand-new one.
+  await boot(() => new Promise(() => {}), { root });
+  const reloaded = engine.getRecord("persisted-anchor");
+  assert.ok(reloaded, "the record must hydrate from the work route");
+  assert.equal(reloaded.state, "queued", "a restart replays the queued intent, not a settled row");
+  assert.equal(reloaded.firstQueuedAt, anchoredAt,
+    "the anchor must survive the restart (a re-stamp makes the policy unfireable in production)");
 });
 
 // The staleness age may only drop a fire NOBODY asked for. `run now` on a
@@ -522,7 +562,7 @@ test("an age-exempt round alone must not report the cell as stalled", async () =
 // 「队前任务数」若写成 0 或省略，本条必红。
 test("1.4 丢弃留结构化原因：skippedReason + waitedMs + queuedAhead，且 queueHealth 数得出来", async () => {
   const started = [];
-  await boot((task) => { started.push(task.id); return Promise.resolve({ ok: true }); });
+  const genRoot = await boot((task) => { started.push(task.id); return Promise.resolve({ ok: true }); });
   process.env.QUEUE_MAX_AGE_MS = String(STALE_BOUND_MS);
   try {
     // 与上面那条同一个隔离手法（本文件既有写法）：`sweepStaleQueuedFires()` 扫的是
@@ -582,7 +622,9 @@ test("1.4 丢弃留结构化原因：skippedReason + waitedMs + queuedAhead，�
     // 自己发起写入，所以 producer 根本没保存时这条会真的失败），不要用 sleep：
     // 固定睡眠在满载机上就是「偶发红」，而那会让这条判据被当成 flake 忽略。
     await engine.whenTasksPersisted();
-    await boot((task) => { started.push(task.id); return Promise.resolve({ ok: true }); });
+    // 「重启」= 同一根上的第二枚 cell：history 从宿主自己的 execution-facts.json
+    // 读回（6.1 里执行事实归宿主，内核只有状态与节律）。
+    await boot((task) => { started.push(task.id); return Promise.resolve({ ok: true }); }, { root: genRoot });
     assert.equal(engine.queueHealth({ now }).droppedStale, after,
       "重启后仍读得到（内存计数器在此会归零，而「0 次丢弃」与「刚重启过」同形）");
   } finally {

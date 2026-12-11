@@ -32,7 +32,15 @@
   改为每个夹具根起一个真 `FacetWorkCell`；「重启」= 同一个 root 上第二枚 cell。retry ⑧ 的终态断言
   改读内核读面（`cell.get(id).state === "failed"`），因为执行终态已不在宿主文件里。
 - [ ] 2.1 `scripts/test-task-flow-passthrough.mjs` 6.1 残留（快照 28 shard 3 红）：fixture 断言 jobs.json 落盘，但新安装不再创建 legacy 文件——改走 cell 契约（同 1.1 softstop ③ 的模式：seed 旧 jobs.json 或断言 work-store 行） — **verify**: 6/6 绿
-- [ ] 2.2 `scripts/test-queue-staleness.mjs`（19/21，ENOENT jobs.json）与 `scripts/test-repair-queue-dispatch.mjs`（0/3，replay 不走 dispatch()）——6.1 残留同族（快照 28 shard 4 红） — **verify**: 两文件全绿
+- [x] 2.2 `scripts/test-queue-staleness.mjs`（19/21，ENOENT jobs.json）与 `scripts/test-repair-queue-dispatch.mjs`（0/3，replay 不走 dispatch()）——6.1 残留同族（快照 28 shard 4 红） — **verify**: 两文件全绿
+  - 验证：`node --test scripts/test-queue-staleness.mjs` → 21/21 pass（Node v22.23.5）
+  - 验证：`node --test scripts/test-repair-queue-dispatch.mjs` → 3/3 pass（Node v22.23.5）
+  - 验证：六文件全家桶（interruption-turn-event / coalesce-catchup-fresh / arm-silent-stall / fleet-core / boot-selfheals / fleet-report-lane）→ 111/111 pass
+  - 修法：两文件都改成 6.1 cell 契约夹具（真 `FacetWorkCell` + fresh root / 同根第二枚 cell = 重启）。
+    queue-staleness ⑥ 的锚点断言从 jobs.json 移到宿主自己的 `execution-queue.json`，并补「重启读回」
+    半条（负例探针：把盘上 queuedAt 改成 now ⇒ 读回值跟着变，断言必红）；
+    1.4 的重启改为同一 root。repair-queue 的记录按唯一还能进来的形态喂（安装目录旧 jobs.json +
+    `cron` 节律，导入面才能声明），`cron.js::workRoutePaths()` 同款路径；A/B/C 三条意图原样保留。
 
 - [ ] 2.1 `scripts/test-task-flow-passthrough.mjs` 6.1 残留（快照 28 shard 3 红）— **verify**: 6/6 绿（已交付，lane mig61b）
 
