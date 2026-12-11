@@ -43,7 +43,8 @@ async function bootEngine({ reloadOf = null } = {}) {
   cell?.close?.();
   cell = null;
   await resetFacetWorkCellForTests();
-  const root = reloadOf ?? path.join(tmpRoot, `facet-${(generation += 1)}`);
+  generation += 1;
+  const root = reloadOf ?? path.join(tmpRoot, `facet-${generation}`);
   process.env.FACET_ROOT = root;
   mkdirSync(root, { recursive: true });
   const booted = await new FacetWorkCell({ root }).init();
