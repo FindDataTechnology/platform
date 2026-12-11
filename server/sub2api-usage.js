@@ -5,6 +5,12 @@
 // (/api/v1/usage) is JWT-scoped and is only a fallback for deployments where
 // the platform holds a user session token.
 //
+// add-payment-ledger-infrastructure 2.4: the admin door's credential belongs to
+// fd-payments (the credential boundary, `fd-payments/src/gateway-admin.js`).
+// This module asks that port for rows and never attaches `x-api-key` itself;
+// the wire (path / query order / key) is unchanged, pinned by
+// scripts/test-sub2api-usage.mjs.
+//
 // A task card has no run id, so attribution is by execution window: each usage
 // row is assigned to the one card whose [first history time, last history
 // time] contains it. If a row falls in more than one card's window, it is NOT
@@ -17,6 +23,7 @@
 //
 // Failures (no key, unreachable, non-200) leave the cache empty; the board then
 // shows USD as unknown. This module never invents a number.
+import { createGatewayAdmin } from "../fd-payments/src/index.js";
 
 const DAY_MS = 86_400_000;
 const DEFAULT_TTL_MS = Number(process.env.USAGE_CACHE_TTL_MS) > 0 ? Number(process.env.USAGE_CACHE_TTL_MS) : 5 * 60_000;
@@ -105,18 +112,40 @@ export function attributeUsage(rows, cards) {
   return out;
 }
 
-function usageRequest(env) {
-  if (env.SUB2API_ADMIN_KEY) {
-    return { url: adminUsageEndpoint(env), headers: { "x-api-key": env.SUB2API_ADMIN_KEY } };
+function usagePageReader(env, fetchImpl) {
+  // Credential boundary: the admin port resolves the key (env or explicit
+  // config) inside fd-payments and attaches it; this module only asks "can the
+  // billing plane be reached from here?" via describe(), never the key value.
+  const admin = createGatewayAdmin({ fetchImpl }, { env });
+  if (admin.describe().configured) {
+    // Same wire as before — path, query order, x-api-key.
+    return (params) => admin.readUsageRows({ ...params, sortBy: "created_at", sortOrder: "desc" });
   }
   if (env.LLM_BASE_URL && env.LLM_API_KEY) {
-    return { url: usageEndpoint(env.LLM_BASE_URL), headers: { authorization: `Bearer ${env.LLM_API_KEY}` } };
+    return async ({ startDate, endDate, page, pageSize, signal }) => {
+      const params = new URLSearchParams({
+        start_date: startDate,
+        end_date: endDate,
+        page: String(page),
+        page_size: String(pageSize),
+        sort_by: "created_at",
+        sort_order: "desc",
+      });
+      const response = await fetchImpl(`${usageEndpoint(env.LLM_BASE_URL)}?${params}`, {
+        headers: { authorization: `Bearer ${env.LLM_API_KEY}`, accept: "application/json" },
+        signal,
+      });
+      if (!response.ok) throw new Error(`usage HTTP ${response.status}`);
+      const doc = await response.json().catch(() => ({}));
+      const data = doc?.data ?? doc;
+      return { items: Array.isArray(data?.items) ? data.items : [], pages: Number(data?.pages ?? 1) };
+    };
   }
   throw new Error("no usage credentials: set SUB2API_ADMIN_KEY (preferred) or LLM_BASE_URL+LLM_API_KEY");
 }
 
 export async function readUsageWindow({ start, end, env = process.env, fetchImpl = fetch, maxPages = 10 } = {}) {
-  const request = usageRequest(env);
+  const readPage = usagePageReader(env, fetchImpl);
   // The server's day filter uses the deployment's own timezone (rows come back
   // with a +08:00 offset), so a UTC day boundary silently drops a whole day.
   // Send a padded range and filter on the exact instants below instead.
@@ -128,22 +157,13 @@ export async function readUsageWindow({ start, end, env = process.env, fetchImpl
   // Newest first: the rows we want are the recent ones, and an ascending crawl
   // that stops at maxPages would return the OLDEST page and never reach them.
   for (let page = 1; page <= maxPages; page += 1) {
-    const params = new URLSearchParams({
-      start_date: startDate,
-      end_date: endDate,
-      page: String(page),
-      page_size: "100",
-      sort_by: "created_at",
-      sort_order: "desc",
-    });
-    const response = await fetchImpl(`${request.url}?${params}`, {
-      headers: { ...request.headers, accept: "application/json" },
+    const { items, pages } = await readPage({
+      startDate,
+      endDate,
+      page,
+      pageSize: 100,
       signal: AbortSignal.timeout(15_000),
     });
-    if (!response.ok) throw new Error(`usage HTTP ${response.status}`);
-    const doc = await response.json().catch(() => ({}));
-    const data = doc?.data ?? doc;
-    const items = Array.isArray(data?.items) ? data.items : [];
     // Stop as soon as this page has walked past the window's start — anything
     // older cannot fall inside it.
     let passedStart = false;
@@ -152,7 +172,7 @@ export async function readUsageWindow({ start, end, env = process.env, fetchImpl
       if (Number.isFinite(at) && at < start) passedStart = true;
     }
     rows.push(...items);
-    if (items.length < 100 || passedStart || page >= Number(data?.pages ?? 1)) break;
+    if (items.length < 100 || passedStart || page >= Number(pages ?? 1)) break;
   }
   return rows.filter((row) => {
     const at = Date.parse(row?.created_at ?? "");

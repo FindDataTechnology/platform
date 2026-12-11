@@ -69,6 +69,7 @@ export function createGatewayAdmin(config = null, { env = process.env } = {}) {
     readModelPricing: (model) => client.readModelPricing(model),
     listGroups: () => client.listGroups(),
     readUserUsageToday: (userId) => client.readUserUsageToday(userId),
+    readUsageRows: (args) => client.readUsageRows(args),
     adjustBalance: (args) => client.adjustBalance(args),
     createUserApiKey: (args) => mint.createUserApiKey(args),
     deleteUserApiKey: (id) => mint.deleteUserApiKey(id),
