@@ -29,7 +29,91 @@ import { spawnSync } from "node:child_process";
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { isEntrypoint } from "./lib/entrypoint.mjs";
 
+
+// ── Post-build gate: the three exec-type tide subcommands ───────────────────
+// 0.5.3/0.5.4 shipped with `tide dispatch|pair-repair|env-round` dead on every
+// global install (`Cannot find module <pkg>/facet/cli/scripts/*.mjs`) because
+// the build only smoked `tide status` — a subcommand that never touches those
+// modules. These three dry/read-only paths each LOAD their inlined module, so
+// the build fails here instead of shipping the same breakage again.
+//
+// argv uses "<db>" as a placeholder the caller replaces with a throwaway ledger.
+export const TIDE_EXEC_SMOKES = [
+  {
+    name: "tide dispatch",
+    args: ["tide", "dispatch", "--changes", "__build_smoke__", "--repo", ".", "--cwd", ".", "--db", "<db>", "--dry-run", "--no-role"],
+    expectCode: 0,
+    expectText: "card(s) planned",
+  },
+  {
+    name: "tide pair-repair",
+    args: ["tide", "pair-repair", "__build_smoke__", "--repo", ".", "--cwd", ".", "--db", "<db>", "--dry-run"],
+    expectCode: 2,
+    expectText: "台账里没有",
+  },
+  {
+    name: "tide env-round",
+    args: ["tide", "env-round", "--tails", "--db", "<db>"],
+    expectCode: 0,
+    expectText: "环境门尾巴",
+  },
+];
+
+const firstErrorLine = (text) =>
+  text.split("\n").map((l) => l.trim()).find((l) => /Error|Cannot|Dynamic require/.test(l)) ?? "(no error line)";
+
+/**
+ * Judge ONE smoke run. Returns null when it passes, else the reason — pure on
+ * {status, output} so a unit test can drive the red cases (a "Cannot find
+ * module" line, a wrong exit, a missing feature string) without a build.
+ */
+export function smokeFailure({ name, status, output }, { expectCode, expectText }) {
+  const text = String(output ?? "");
+  if (/Cannot find module|ERR_MODULE_NOT_FOUND/.test(text)) {
+    return `${name}: module missing in the bundle — ${firstErrorLine(text)}`;
+  }
+  if (/Dynamic require of/.test(text)) {
+    return `${name}: Dynamic require in the bundle — ${firstErrorLine(text)}`;
+  }
+  if (status !== expectCode) {
+    return `${name}: exit ${status}, expected ${expectCode} — ${firstErrorLine(text)}`;
+  }
+  if (!text.includes(expectText)) {
+    return `${name}: output missing "${expectText}" — ${firstErrorLine(text)}`;
+  }
+  return null;
+}
+
+/**
+ * Static companion to the smoke: the shipped bundle must CONTAIN the three
+ * inlined modules and must not keep exec'ing a package-external path
+ * (`path.join(HOME_DIR, "scripts", …)` — a directory that has never existed).
+ * The in-process loaders are the only shipped path; resolveTideScript stays as
+ * a source-tree fallback and is not allowed to be the primary call.
+ */
+export function bundleSelfSufficiencyProblems(bundleText) {
+  const text = String(bundleText ?? "");
+  const problems = [];
+  if (/join\(\s*HOME_DIR\s*,\s*"scripts"/.test(text)) {
+    problems.push('bundle still execs path.join(HOME_DIR, "scripts", …) — no such directory ships');
+  }
+  for (const name of ["tide-run-backlog.mjs", "tide-pair-repair.mjs", "tide-env-round.mjs"]) {
+    if (!text.includes(`"scripts/${name}"(`)) problems.push(`bundle does not inline scripts/${name}`);
+  }
+  return problems;
+}
+
+/** Throw when the built bundle fails the self-sufficiency contract. */
+export function assertBundleSelfSufficient(bundleText) {
+  const problems = bundleSelfSufficiencyProblems(bundleText);
+  if (problems.length) {
+    throw new Error(`build-facet-cli: bundle is not self-sufficient for the tide exec subcommands:\n  ${problems.join("\n  ")}`);
+  }
+}
+
+export function buildCli() {
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const pkgDir = path.join(repoRoot, "facet", "cli");
 
@@ -198,8 +282,48 @@ if (smoke.status !== 0 || /Dynamic require/.test(smokeOut)) {
   process.exit(smoke.status ?? 1);
 }
 
+// Self-sufficiency gate (facet-cli-tide-script-selfsufficiency 4.1): the three
+// exec-type subcommands must run FROM THE BUNDLE, not from a scripts/ file.
+// Static shape first (the inlined modules are really in there, nothing execs
+// HOME_DIR/scripts), then one real run each.
+const bundleText = readFileSync(bundle, "utf8");
+try {
+  assertBundleSelfSufficient(bundleText);
+} catch (e) {
+  console.error(e.message);
+  process.exit(1);
+}
+
+const smokeDb = path.join(repoRoot, ".facet-home", "build-smoke-tide.db");
+rmSync(smokeDb, { force: true });
+const execFailures = [];
+for (const smokeCase of TIDE_EXEC_SMOKES) {
+  const args = smokeCase.args.map((a) => (a === "<db>" ? smokeDb : a));
+  const run = spawnSync(process.execPath, [bundle, ...args], {
+    encoding: "utf8",
+    cwd: repoRoot,
+    env: { ...process.env, TIDE_DB: smokeDb },
+    timeout: 120_000,
+  });
+  const output = `${run.stdout ?? ""}${run.stderr ?? ""}`;
+  const failure = smokeFailure({ name: smokeCase.name, status: run.status, output }, smokeCase);
+  if (failure) execFailures.push(failure);
+}
+rmSync(smokeDb, { force: true });
+if (execFailures.length) {
+  console.error("build-facet-cli: the bundled CLI cannot run the tide exec subcommands — refusing to ship it.");
+  for (const failure of execFailures) console.error(`  · ${failure}`);
+  process.exit(1);
+}
+
 console.log(
   `facet cli bundle → facet/cli/dist/facet.js (${(statSync(bundle).size / 1024).toFixed(1)} KiB) ` +
     `v${version}; + harness-catalog.json, runtime-profiles.json, ` +
-    `${schemaFiles.length} schema(s), package.json; smoke: facet tide status OK`,
+    `${schemaFiles.length} schema(s), package.json; smoke: facet tide status + ` +
+    `${TIDE_EXEC_SMOKES.length} exec subcommands OK`,
 );
+}
+
+// Importable for its pure gates (a test drives smokeFailure /
+// bundleSelfSufficiencyProblems); only the real entry builds.
+if (isEntrypoint(import.meta.url)) buildCli();

@@ -50,6 +50,131 @@ const HOME_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."
 const REPO = process.cwd();
 const TIDE_COMMANDS = ["status", "budget", "list", "show", "events", "dispatch", "ask", "cancel", "pair-repair", "env-round", "reconcile"];
 
+/**
+ * The exec-type worker scripts this wrapper delegates to. They live in
+ * `scripts/` beside this file in the source tree, and are INLINED into facet's
+ * bundled CLI (see runTideScript) so a global install never needs them as
+ * files. `resolveTideScript` is the transitional file fallback.
+ */
+export const TIDE_SCRIPTS = ["tide-run-backlog.mjs", "tide-pair-repair.mjs", "tide-env-round.mjs"];
+
+/**
+ * Resolve one worker script to an absolute path, in the order that makes the
+ * three shipped shapes work (facet-cli-tide-script-selfsufficiency):
+ *
+ *   1. HOME_DIR/scripts/<name>       — the package's own sibling scripts
+ *   2. TIDE_SCRIPTS_DIR/<name>       — explicit operator override
+ *   3. path.resolve(REPO, "scripts", <name>) — the global CLI run from inside a
+ *      paas-tide checkout (REPO = the caller's cwd)
+ *
+ * HOME first because the shipped package copy is the terminal answer; the env
+ * override outranks the cwd guess because an explicit setting is a decision
+ * while REPO is a heuristic (spec scenario「显式覆盖命中」: env beats REPO
+ * fallback). When every candidate misses, the error LISTS ALL OF THEM — the
+ * original defect was a bare `Cannot find module <one guess>` that named a path
+ * nobody could have created (facet/cli/scripts/, which has never existed).
+ */
+export function resolveTideScript(
+  name,
+  { homeDir = HOME_DIR, repo = REPO, env = process.env, exists = existsSync } = {},
+) {
+  const tried = [path.join(homeDir, "scripts", name)];
+  const envDir = String(env?.TIDE_SCRIPTS_DIR ?? "").trim();
+  if (envDir) tried.push(path.resolve(envDir, name));
+  tried.push(path.resolve(repo, "scripts", name));
+
+  for (const candidate of tried) {
+    if (exists(candidate)) return candidate;
+  }
+  const err = new Error(
+    [
+      `tide: 找不到 worker 脚本 ${name}——找过的路径：`,
+      ...tried.map((p) => `  · ${p}`),
+      envDir ? "" : "  （TIDE_SCRIPTS_DIR 未设置；设置它可显式指定脚本目录）",
+      "全局安装的 facet 不需要这些文件（脚本已内联）；这一路径只服务源码树调试。",
+    ]
+      .filter(Boolean)
+      .join("\n"),
+  );
+  err.code = "TIDE_SCRIPT_NOT_FOUND";
+  err.tried = tried;
+  throw err;
+}
+
+const isModuleMissing = (e) =>
+  e?.code === "ERR_MODULE_NOT_FOUND" || /Cannot find module/.test(String(e?.message ?? ""));
+
+// Literal specifiers on purpose: esbuild only inlines `import("<literal>")`.
+// A computed specifier would silently leave the runtime import pointing at a
+// file that is not in the package — the exact defect this change fixes.
+const TIDE_SCRIPT_LOADERS = {
+  "tide-run-backlog.mjs": () => import("./tide-run-backlog.mjs"),
+  "tide-pair-repair.mjs": () => import("./tide-pair-repair.mjs"),
+  "tide-env-round.mjs": () => import("./tide-env-round.mjs"),
+};
+
+/**
+ * Run one worker script IN PROCESS (bundled) or as a resolved file (source-tree
+ * fallback). `argv` is the script's own vector — no node/script prefix.
+ *
+ * In-process is the shipped path: the bundle contains all three modules, so a
+ * global install works with no `scripts/` directory. The file fallback only
+ * runs when the module cannot be LOADED (not when the script itself throws —
+ * that must not run twice).
+ */
+export async function runTideScript(name, argv, { cwd = REPO, exec = execFileSync, resolve = resolveTideScript } = {}) {
+  const load = TIDE_SCRIPT_LOADERS[name];
+  let mod = null;
+  if (load) {
+    try {
+      mod = await load();
+    } catch (e) {
+      if (!isModuleMissing(e)) throw e;
+      mod = null;
+    }
+  }
+  if (typeof mod?.main === "function") return await mod.main(argv);
+
+  const scriptPath = resolve(name);
+  exec(process.execPath, [scriptPath, ...argv], { cwd, stdio: "inherit" });
+  return 0;
+}
+
+/** argv for the backlog driver, minus the script path (pure: assertable). */
+export function buildDispatchArgv(argv, dbPath) {
+  const out = [
+    "--changes", flagValue(argv, "changes"),
+    "--repo", path.resolve(flagValue(argv, "repo", REPO)),
+    "--cwd", path.resolve(flagValue(argv, "cwd", REPO)),
+    "--db", dbPath,
+  ];
+  for (const k of ["runner", "facet-harness", "harness", "model", "limit", "turn-deadline-ms", "pack", "agent", "fleet", "repos", "note"]) {
+    const v = flagValue(argv, k);
+    if (v !== null) out.push(`--${k}`, v);
+  }
+  if (hasFlag(argv, "dry-run")) out.push("--dry-run");
+  if (hasFlag(argv, "allow-in-flight")) out.push("--allow-in-flight");
+  return out;
+}
+
+/** argv for the pair-repair driver, minus the script path (pure: assertable). */
+export function buildPairRepairArgv(argv, changeId, dbPath) {
+  const out = [
+    changeId,
+    "--repo", path.resolve(flagValue(argv, "repo", REPO)),
+    "--cwd", path.resolve(flagValue(argv, "cwd", REPO)),
+    "--db", dbPath,
+  ];
+  for (const k of ["wave", "harness", "model", "turn-deadline-ms"]) {
+    const v = flagValue(argv, k);
+    if (v !== null) out.push(`--${k}`, v);
+  }
+  if (hasFlag(argv, "dry-run")) out.push("--dry-run");
+  if (hasFlag(argv, "json")) out.push("--json");
+  if (hasFlag(argv, "status")) out.push("--status");
+  return out;
+}
+
 /** Value of `--name`, or `fallback` when absent. Pure over argv. */
 export function flagValue(argv, name, fallback = null) {
   const i = argv.indexOf(`--${name}`);
@@ -599,15 +724,7 @@ async function main(argv) {
   if (cmd === "dispatch") {
     const changes = flagValue(argv, "changes");
     if (!changes) { console.error("tide dispatch 需要 --changes a,b,c --repo <r> --cwd <w>"); return 2; }
-    const args = [path.join(HOME_DIR, "scripts/tide-run-backlog.mjs"), "--changes", changes, "--repo", path.resolve(flagValue(argv, "repo", REPO)), "--cwd", path.resolve(flagValue(argv, "cwd", REPO)), "--db", dbPathOf(argv)];
-    for (const k of ["runner", "facet-harness", "harness", "model", "limit", "turn-deadline-ms", "pack", "agent", "fleet", "repos", "note"]) {
-      const v = flagValue(argv, k);
-      if (v !== null) args.push(`--${k}`, v);
-    }
-    if (hasFlag(argv, "dry-run")) args.push("--dry-run");
-    if (hasFlag(argv, "allow-in-flight")) args.push("--allow-in-flight");
-    execFileSync(process.execPath, args, { cwd: REPO, stdio: "inherit" });
-    return 0;
+    return await runTideScript("tide-run-backlog.mjs", buildDispatchArgv(argv, dbPathOf(argv)));
   }
 
   if (cmd === "ask") {
@@ -683,7 +800,8 @@ async function main(argv) {
   }
 
   if (cmd === "pair-repair") {
-    // Delegate to the pair-repair script (same pattern as dispatch)
+    // Delegate to the pair-repair module (same path as dispatch: inlined when
+    // bundled, a resolved file only in the source-tree fallback).
     // Supports: tide pair-repair <changeId> [options] OR tide pair-repair --status <changeId> [options]
     const isStatus = hasFlag(argv, "status");
     const nonFlagArgs = argv.slice(1).filter(a => !a.startsWith("--"));
@@ -692,23 +810,12 @@ async function main(argv) {
       console.error("tide pair-repair 需要 <changeId> [--wave <id>] [--dry-run] [--json] [--status]");
       return 2;
     }
-    const args = [path.join(HOME_DIR, "scripts/tide-pair-repair.mjs"), changeId, "--repo", path.resolve(flagValue(argv, "repo", REPO)), "--cwd", path.resolve(flagValue(argv, "cwd", REPO)), "--db", dbPathOf(argv)];
-    for (const k of ["wave", "harness", "model", "turn-deadline-ms"]) {
-      const v = flagValue(argv, k);
-      if (v !== null) args.push(`--${k}`, v);
-    }
-    if (hasFlag(argv, "dry-run")) args.push("--dry-run");
-    if (hasFlag(argv, "json")) args.push("--json");
-    if (isStatus) args.push("--status");
-    execFileSync(process.execPath, args, { cwd: REPO, stdio: "inherit" });
-    return 0;
+    return await runTideScript("tide-pair-repair.mjs", buildPairRepairArgv(argv, changeId, dbPathOf(argv)));
   }
 
   if (cmd === "env-round") {
-    // Delegate to the env-round script
-    const args = [path.join(HOME_DIR, "scripts/tide-env-round.mjs"), ...argv.slice(1)];
-    execFileSync(process.execPath, args, { cwd: REPO, stdio: "inherit" });
-    return 0;
+    // Delegate to the env-round module; its argv is the tail after the verb.
+    return await runTideScript("tide-env-round.mjs", argv.slice(1));
   }
 
   if (cmd === "reconcile") {

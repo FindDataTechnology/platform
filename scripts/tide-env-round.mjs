@@ -29,6 +29,8 @@
 // （createEnvTailsStore），将来并进 schema 只需换实现。
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { isEntrypoint } from "./lib/entrypoint.mjs";
 import { classifyOpenTasks } from "./tide-task-classify.mjs";
 import { ENV_GATED_PENDING, TIDE_GATE_CHECKS } from "../server/tide-gate.js";
 
@@ -497,7 +499,12 @@ const USAGE = [
   "退出码: 0 升 pass / 4 仍 env_gated_pending（如实仍缺）/ 2 入参错 / 1 失败或被拒",
 ].join("\n");
 
-async function main(argv) {
+/**
+ * Run one env-round pass. `argv` is the CLI vector without the node/script
+ * prefix; the exit code is RETURNED so facet's bundled `tide env-round` can
+ * call it in process (facet-cli-tide-script-selfsufficiency 2.2).
+ */
+export async function main(argv = process.argv.slice(2)) {
   const json = has(argv, "json");
   const repoRoot = path.resolve(arg(argv, "repo", path.resolve(path.dirname(new URL(import.meta.url).pathname), "..")));
   const dbPath = path.resolve(arg(argv, "db", process.env.TIDE_DB || path.join(process.env.HOME || ".", ".facet", "tide.db")));
@@ -800,12 +807,10 @@ async function gitBranch(cwd) {
   try { return execFileSync("git", ["rev-parse", "--abbrev-ref", "HEAD"], { cwd, encoding: "utf8" }).trim(); } catch { return null; }
 }
 
-const isMain = (() => {
-  const entry = process.argv[1];
-  if (!entry) return false;
-  const here = new URL(import.meta.url).pathname;
-  try { return fs.realpathSync(path.resolve(entry)) === fs.realpathSync(here); } catch { return path.resolve(entry) === here; }
-})();
+// Bundled into facet's dist/facet.js, import.meta.url ALSO equals argv[1] — the
+// entry-name guard keeps an import from self-running an env round.
+const isOwnEntry = /[\\/]tide-env-round\.mjs$/.test(fileURLToPath(import.meta.url));
+const isMain = isOwnEntry && isEntrypoint(import.meta.url);
 
 if (isMain) {
   try {

@@ -70,6 +70,7 @@ import {
   loadTaskPlanFile,
   planCardSpecs,
 } from "../server/tide-task-plan.js";
+import { isEntrypoint } from "./lib/entrypoint.mjs";
 // The wave's env-gated tail list outlives the wave: exported at close time into
 // the ledger face so `tide env-round --tails` can answer "what is still owed?"
 // without reading a closed run's log (tide-env-gated-round 2.1).
@@ -79,16 +80,28 @@ import { evaluateCrossRepoPairing } from "../server/tide-gate.js";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
+// ── Entry contract (facet-cli-tide-script-selfsufficiency 2.1) ───────────────
+// The whole pass lives in main(argv) so facet's bundled CLI can call it IN
+// PROCESS with its own argument vector — a global install then needs no
+// `scripts/` file beside the bundle.
+//
+// It returns the exit code instead of calling process.exit: an in-process
+// caller must not have its own process killed by the worker's verdict (the CLI
+// shell at the bottom turns the code into a real exit). The body below stays at
+// column 0 deliberately — re-indenting ~770 lines would collide with every
+// in-flight edit of the dispatch logic (c1's tide-task-plan-and-role-stages owns
+// that surface); the agreed boundary is "the export shell around the body".
+export async function main(argv = process.argv.slice(2)) {
 function arg(name, fallback = null) {
-  const i = process.argv.indexOf(`--${name}`);
-  return i === -1 ? fallback : process.argv[i + 1];
+  const i = argv.indexOf(`--${name}`);
+  return i === -1 ? fallback : argv[i + 1];
 }
-const has = (name) => process.argv.includes(`--${name}`);
+const has = (name) => argv.includes(`--${name}`);
 
 const changeList = (arg("changes", "") || "").split(",").map((s) => s.trim()).filter(Boolean);
 if (changeList.length === 0) {
   console.error("tide-run-backlog: --changes is required (comma-separated change ids)");
-  process.exit(2);
+  return 2;
 }
 const repoRoot = path.resolve(arg("repo", REPO_ROOT));
 const runCwd = path.resolve(arg("cwd", repoRoot));
@@ -99,7 +112,7 @@ try {
   repoSpecs = parseReposSpec(arg("repos", ""));
 } catch (e) {
   console.error(`tide-run-backlog: ${e.message}`);
-  process.exit(2);
+  return 2;
 }
 const crossRepo = Array.isArray(repoSpecs) && repoSpecs.length > 1;
 const harness = arg("harness", "doubao");
@@ -140,7 +153,7 @@ if (!noRole && !packRef) {
         `  expected the six-role pack at: ${ROLE_PACK_DEFAULT}\n` +
         "  pass --pack <role-pack> [--agent tide-implementer], or --no-role for a deliberate packless A/B run.",
     );
-    process.exit(2);
+    return 2;
   }
 }
 if (noRole && !packRef) {
@@ -187,7 +200,7 @@ const dryRun = has("dry-run");
 
 if (!existsSync(runCwd)) {
   console.error(`tide-run-backlog: --cwd not found: ${runCwd}`);
-  process.exit(2);
+  return 2;
 }
 
 // ── Resolve the repo's base/branch for the task binding ─────────────────────
@@ -201,7 +214,7 @@ try {
   branch = git(["rev-parse", "--abbrev-ref", "HEAD"], runCwd);
 } catch {
   console.error(`tide-run-backlog: ${runCwd} is not a git worktree`);
-  process.exit(2);
+  return 2;
 }
 
 const DEFAULT_DB = process.env.TIDE_DB || path.join(homedir(), ".facet", "tide.db");
@@ -649,7 +662,7 @@ if (legacyChanges.length > 0) {
 if (dryRun) {
   closeWave(wave.waveId); // no dispatch → no open wave left behind
   console.log(`[tide-run-backlog] --dry-run: ${built.length} card(s) planned, nothing dispatched.`);
-  process.exit(0);
+  return 0;
 }
 
 // In-flight guard: refuse to dispatch a worker into a tree another session is
@@ -665,7 +678,7 @@ if (!has("allow-in-flight")) {
   } catch (e) {
     closeWave(wave.waveId); // refused run leaves no open wave behind
     console.error(`[tide-run-backlog] ${e.message}`);
-    process.exit(3);
+    return 3;
   }
 }
 
@@ -680,7 +693,7 @@ for (const b of built) {
     if (!del.ok) {
       closeWave(wave.waveId);
       console.error(`[tide-run-backlog] ${b.change}: 旧任务 ${b.taskId} 仍有 active claim (${del.code})，拒绝重派——先 settle 再派`);
-      process.exit(3);
+      return 3;
     }
     reclaimed += 1;
   }
@@ -1030,14 +1043,32 @@ const finish = (code, line) => {
   exportTails();
   closeWave(wave.waveId);
   if (line) (code === 0 ? console.log : console.error)(line);
-  process.exit(code);
+  return code;
 };
 if (notDone.length > 0) {
-  finish(1, `[tide-run-backlog] ${notDone.length} 张卡 not done（共 ${rows.length} 个 change）: ${notDone.join(", ")}`);
+  return finish(1, `[tide-run-backlog] ${notDone.length} 张卡 not done（共 ${rows.length} 个 change）: ${notDone.join(", ")}`);
 }
 if (pendingOnly > 0) {
   // Exit 4 is "codeable done, device tails pending". Neither success nor failure:
   // the tails need the real-device/CI round, and their tasks.md boxes stay unticked.
-  finish(4, `[tide-run-backlog] ${pendingOnly}/${rows.length} env_gated_pending: codeable 已验证，环境门尾巴待真机/CI 轮（不记 pass）`);
+  return finish(4, `[tide-run-backlog] ${pendingOnly}/${rows.length} env_gated_pending: codeable 已验证，环境门尾巴待真机/CI 轮（不记 pass）`);
 }
-finish(0, `[tide-run-backlog] ✓ all ${rows.length} change(s) done (gate-passed)`);
+return finish(0, `[tide-run-backlog] ✓ all ${rows.length} change(s) done (gate-passed)`);
+}
+
+// ── CLI shell ───────────────────────────────────────────────────────────────
+// A file literally named tide-run-backlog.mjs self-executes; bundled into
+// facet's dist/facet.js, import.meta.url ALSO equals argv[1] — without the
+// entry-name check, merely importing this module inside the bundle would run a
+// dispatch (the same trap tide.mjs documents for itself).
+const selfEntry = fileURLToPath(import.meta.url);
+const isOwnEntry = /[\\/]tide-run-backlog\.mjs$/.test(selfEntry);
+if (isOwnEntry && isEntrypoint(import.meta.url)) {
+  main().then(
+    (code) => { if (code) process.exit(code); },
+    (err) => {
+      console.error(`tide-run-backlog: ${err?.stack ?? err}`);
+      process.exit(1);
+    },
+  );
+}

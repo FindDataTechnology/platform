@@ -18,6 +18,8 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { isEntrypoint } from "./lib/entrypoint.mjs";
 import { classifyOpenTasks } from "./tide-task-classify.mjs";
 import { evaluateCrossRepoPairing, UNPAIRED_CROSS_REPO } from "../server/tide-gate.js";
 import { planCrossRepoChildren, buildTideTaskCard, normalizeRepos, PARENT_TASK_ID_FIELD } from "../server/tide-task-card.js";
@@ -322,7 +324,12 @@ export function remergePairRepairGate({ originChildren, _changeId, repoSpecs, _n
 
 // ── CLI ────────────────────────────────────────────────────────────────────
 
-async function main(argv) {
+/**
+ * Run one pair-repair pass. `argv` is the CLI vector without the node/script
+ * prefix; the exit code is RETURNED so facet's bundled `tide pair-repair` can
+ * call it in process (facet-cli-tide-script-selfsufficiency 2.2).
+ */
+export async function main(argv = process.argv.slice(2)) {
   const json = has(argv, "json");
   const statusOnly = has(argv, "status");
   const repoRoot = path.resolve(arg(argv, "repo", path.resolve(path.dirname(new URL(import.meta.url).pathname), "..")));
@@ -584,12 +591,10 @@ async function main(argv) {
   return 1;
 }
 
-const isMain = (() => {
-  const entry = process.argv[1];
-  if (!entry) return false;
-  const here = new URL(import.meta.url).pathname;
-  try { return fs.realpathSync(path.resolve(entry)) === fs.realpathSync(here); } catch { return path.resolve(entry) === here; }
-})();
+// Bundled into facet's dist/facet.js, import.meta.url ALSO equals argv[1] — the
+// entry-name guard keeps an import from self-running a repair pass.
+const isOwnEntry = /[\\/]tide-pair-repair\.mjs$/.test(fileURLToPath(import.meta.url));
+const isMain = isOwnEntry && isEntrypoint(import.meta.url);
 
 if (isMain) {
   try {
