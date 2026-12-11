@@ -34,7 +34,6 @@ const {
   parseClient,
   parseProducer,
   stripComments,
-  stripPythonComments,
   templateSkeleton,
 } = g;
 
