@@ -13,6 +13,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { mcpTieringEnabled } from "../dsh-profile.js";
 import { createMcpRosterVerifier, missingDeclaredServers } from "../server/dsh-mcp-delivery.js";
+import { CHILD_DIAG_LINE } from "../dsh-bridge.js";
+import { MCP_CLIENT_LINE } from "../lib/wake-metrics.js";
 
 const quiet = { log: () => {}, warn: () => {} };
 
@@ -72,4 +74,42 @@ test("a rebuild that still mounts only the core set stays red and names the miss
   assert.equal(res.verified, false);
   assert.equal(res.repaired, true);
   assert.equal(res.missing.length, 16);
+});
+
+// 1.2's predicate, as a committed test. Live 2026-12-08: eighteen declared
+// servers vanished from the child registry and the platform log carried no
+// line for any of them — the forwarding filter only knew `mcp-client(`, and a
+// cordis mount failure (`failed to load/apply plugin …`) carries no such
+// prefix. The bridge still forwards in this order (MCP_CLIENT_LINE feeds
+// `mcp_timeout_count`, CHILD_DIAG_LINE is the broader name-carrying probe);
+// mirrored here so a future narrowing of either regex goes red.
+const forwardClass = (line) =>
+  MCP_CLIENT_LINE.test(line) ? "mcp-client" : CHILD_DIAG_LINE.test(line) ? "child" : null;
+
+test("child diagnostics: a mount failure without mcp-client( is forwarded by name (1.2)", () => {
+  assert.equal(
+    forwardClass("  <- plugin mcp-client: failed to load fd-commitment-registry"),
+    "child",
+    "a cordis load failure must reach the platform log, server name intact",
+  );
+  assert.equal(
+    forwardClass("failed to apply plugin @cordisjs/plugin-mcp-client (board-read)"),
+    "child",
+    "an apply failure names its server too",
+  );
+  assert.equal(
+    MCP_CLIENT_LINE.test("failed to apply plugin @cordisjs/plugin-mcp-client (board-read)"),
+    false,
+    "the narrow metrics prefix alone drops that line — the defect this pins",
+  );
+  assert.equal(
+    forwardClass("mcp-client(fd-commitment-registry): connection attempt failed: timed out"),
+    "mcp-client",
+    "lines with the metrics prefix keep their own channel",
+  );
+  assert.equal(
+    forwardClass('{"jsonrpc":"2.0","id":1,"result":{}}'),
+    null,
+    "protocol frames must never be printed",
+  );
 });

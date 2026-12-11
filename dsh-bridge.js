@@ -32,6 +32,20 @@ import { fileURLToPath } from "node:url";
 // initialize handshake, setModel's selection flip, and restart's handshake.
 import { effortWasDropped, effectiveEffort } from "./server/effort-gate.js";
 
+// Every child line that must reach the platform log with its server name, even
+// when it carries no `mcp-client(` prefix. Live 2026-12-08: `mcp.patch.yml`
+// declared 27 servers, the tier log said `deferred 20 server(s) written and
+// child restarted (27 total, hot-swap off)`, and eighteen of them vanished from
+// the child registry with ZERO child output forwarded — a cordis plugin that
+// fails to load/apply/mount names itself (`failed to load …`,
+// `plugin … failed`), but the old filter only knew the metrics prefix, so the
+// cause was thrown away. Broader than MCP_CLIENT_LINE on purpose; that one
+// stays narrow because it also feeds `mcp_timeout_count`.
+//
+// Exported for the unit test (test/mcp-tier-boot.test.mjs): the forwarding
+// decision used to be verifiable only by hand.
+export const CHILD_DIAG_LINE = /(mcp-client\(|plugin\s+\S+\s+(failed|error)|failed to (load|apply|mount|start)|already in use|Error:)/i;
+
 // Resolve the dsh runtime command (win-install-smoke 2026-10-08: a packaged
 // install ships no global `dsh` on PATH — spawn dsh ENOENT crash-looped the
 // backend until the binary entered the dependency closure). Resolution order:
@@ -549,13 +563,9 @@ export class DshBridge {
     // first, and the loser's servers report disconnected with no other symptom.
     this.#warnOnLiveGenerations(client.child?.pid ?? null);
     // Broader probe than MCP_CLIENT_LINE (which stays the narrow metrics prefix
-    // `mcp-client(`): a plugin that never reaches its connect attempt fails at
-    // cordis mount time and that line carries no `mcp-client(` prefix. Live
-    // 2026-12-08 eighteen declared servers vanished from the child registry with
-    // ZERO child output forwarded (`deferred 20 server(s) written and child
-    // restarted`, registry 11 servers / 101 tools, three generations). Every
-    // plug-in load / apply / mount failure must reach the platform log by name.
-    const CHILD_DIAG_LINE = /(mcp-client\(|plugin\s+\S+\s+(failed|error)|failed to (load|apply|mount|start)|already in use|Error:)/i;
+    // `mcp-client(`): declared servers whose cordis plugin never even reaches a
+    // connect attempt fail at mount time and their line carries no prefix. See
+    // CHILD_DIAG_LINE's declaration for the live 2026-12-08 shape.
     // Startup timeouts surface only on the child's stderr (`mcp-client(<name>):
     // connection attempt failed: … timed out`); the SDK captures that stream
     // privately. Tap it for the child's whole life: during the handshake it

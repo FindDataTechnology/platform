@@ -24,7 +24,9 @@
   - 反向自证：同一 env `{PLATFORM_MCP_HOTSWAP:"0"}` 下 `tieredStartup=false` → `coreOnly=false`，`deferred=0`，patch 一次写全量；旧行为（`tieredStartup=true`）走 `server.js:1618` 的 `[mcp-tier] deferred … hot-swap off` 分支，即第八片的三代 core-only 形态。
   - 待真机：新镜像启动日志无 `[mcp-tier] deferred …` 行、`wrote N MCP server(s)` 一次到全量 —— 这一条只能在新片上读，归入 3.x 证据，此处不预支。
 - [x] 1.2 `dsh-bridge.js` 增加 `CHILD_DIAG_LINE` 并把 child 的装载/apply/mount 失败行以 `[dsh-bridge] child: ...` 转发（`MCP_CLIENT_LINE` 保留给 `mcp_timeout_count` 指标）。验证：构造一条不含 `mcp-client(` 的失败行，日志出现且保留 server 名。
-  - 证据：`dsh-bridge.js:558`（`CHILD_DIAG_LINE` 正则）、`:573`（stderr 转发）、`:585/:588`（stdout 转发，协议帧被 `MCP_CLIENT_LINE` 与 `CHILD_DIAG_LINE` 双双挡掉，不会刷屏）；`MCP_CLIENT_LINE` 仍从 `lib/wake-metrics.js:25` 导入，`mcp_timeout_count` 口径不变。
+  - 证据：`dsh-bridge.js:47`（`CHILD_DIAG_LINE` 正则，模块作用域导出）、`:583`（stderr 转发）、`:595/:598`（stdout 转发，协议帧被 `MCP_CLIENT_LINE` 与 `CHILD_DIAG_LINE` 双双挡掉，不会刷屏）；`MCP_CLIENT_LINE` 仍从 `lib/wake-metrics.js:25` 导入，`mcp_timeout_count` 口径不变。
+  - 2026-12-11 闸口补测：判据从「内联正则 + 一次性 `node -e`」升级为**可 import 的导出 + 常驻单测**。原 `CHILD_DIAG_LINE` 声明在 `#spawn` 方法体内，测试无法引用；现提到模块作用域（`dsh-bridge.js:47`）并 `export`，转发两处（`:583`、`:595/:598`）行为逐字不变。新用例 `test/mcp-tier-boot.test.mjs:89`（`child diagnostics: a mount failure without mcp-client( is forwarded by name (1.2)`）按桥的真实转发顺序分类四条实测行：`plugin mcp-client: failed to load …` → `child`、`failed to apply plugin … (board-read)` → `child`、`mcp-client(…): connection attempt failed: timed out` → `mcp-client`、JSON-RPC 协议帧 → 不打印。
+  - 命令：`node --test test/mcp-tier-boot.test.mjs` → 先红 `SyntaxError: The requested module '../dsh-bridge.js' does not provide an export named 'CHILD_DIAG_LINE'`（`pass 0 / fail 1`）；导出后绿 `tests 4 / pass 4 / fail 0`。
   - 命令（就地取源码里的正则，避免抄写漂移）：
     `node --input-type=module -e '…readFileSync("dsh-bridge.js") → 取 CHILD_DIAG_LINE 字面量; import {MCP_CLIENT_LINE} from "./lib/wake-metrics.js"; …'`
   - 输出：
@@ -62,12 +64,15 @@
   - 证据：`notes/0.2-2.2-red-green-2026-12-08.txt` — 含 `old(red): true  new(green): false`、`verified:false / missing.length===16 / srv-11..13` 的断言原文与跑法、1.4 的红绿输出、2.1 的 19/19 与 10/10 计数。
 - [x] 2.3 2026-12-10 在本工作树（tide/consume2 `67c5e380d`）整轮复跑，含 1.5/1.6 新增用例：`node --test test/mcp-tier-boot.test.mjs test/mcp-roster-verify.test.mjs test/mcp-gateway-deployment-credential.test.mjs` → `tests 28 / pass 28 / fail 0`（3+17+8）；`node scripts/test-dual-credential.mjs` → `10/10`；回归面 `node --test test/mcp-deferred-mount.test.mjs` → `17/17`。
   - 环境须知：仓库 `engines: node>=22`；本机 PATH 默认的 v20.20.2 会在 `packages/core/src/lib/surfaces.ts` 报 `ERR_UNKNOWN_FILE_EXTENSION`，用 v26.13.0 即绿；`node_modules` 软链到 `paas/node_modules`（`.gitignore:6`）。证据：`notes/1.5-1.6-roster-proof-2026-12-10.txt`。
+  - 2026-12-11 在 `tide/mcpchild`（HEAD `ea39329ad`，node v26.13.0，同上软链）整轮复跑（含 1.2 新增的转发判据用例）：`node --test test/mcp-tier-boot.test.mjs test/mcp-roster-verify.test.mjs test/mcp-gateway-deployment-credential.test.mjs` → `tests 29 / pass 29 / fail 0`（4+17+8）；`node scripts/test-dual-credential.mjs` → `10/10`；`node scripts/test-mcp-tiering-gate.mjs` → `3/3`；回归面 `node --test test/mcp-deferred-mount.test.mjs` → `17/17`；`node scripts/test-wake-metrics-parser.mjs` → `4/4`；`openspec validate converge-mcp-child-tool-registry --strict` → `is valid`。
 
 ## 3. 真机验收（部署后由本 lane 复验）
 
 > 等待：cm15 lane 修完 tool-scope/preset 的 closed-world 并 ship 新片后，本 lane 在 cell `3fdc7b8e8ac03b68` 上复验下列三条再勾。
 >
 > 2026-12-10 复验本树时仍 BLOCKED：本机无 kubectl，`ssh fd-deploy` 12s 超时（`connect to host 124.220.7.175 port 22: Operation timed out`），读不到真机；slice 10（`sha-5a541e3`）已记录未达标。解除条件：新片（含本 change + ingress hang 修复）部署后，在三个 cell 上跑 `scripts/verify-cellmcp-rollout.mjs` 与 `GET /api/debug/tool-registry?filter=commitment`，读数达标再逐条勾。
+>
+> 2026-12-11 再复验，仍 BLOCKED，三类事实（均本机实测）：① `kubectl` 现在有（`/opt/homebrew/bin/kubectl`，`cheap`/`cheap-ts` context 均可达），但 `fd-prod/deploy/platform` **0 ready**——新 pod `platform-686b49d89c-2kz5h` Pending、旧 pod `…-vhhv5` `ContainerStatusUnknown`，condition `MinimumReplicasUnavailable`，没有可读的 cell 端口；② 现役镜像 `ccr.ccs.tencentyun.com/law-bench/platform:sha-e2720c9`（2026-12-10 gitee/main snapshot）**已含本 change 全部代码**（`server/dsh-mcp-delivery.js` 有 `missingDeclaredServers/createMcpRosterVerifier`、`dsh-profile.js` 有 `mcpTieringEnabled`、`dsh-bridge.js` 有 `CHILD_DIAG_LINE`、`server/routes/packs.js` 有 `mcpRoster`）——即 3.1 的红**不是缺本 change**，卡点仍是 ingress hang（harness change `diagnose-mcp-streamable-http-ingress-hang` **不在本树**）；③ 3.1 点名的 `scripts/verify-cellmcp-rollout.mjs` 不在本分支，只存在于 `integrate/cellmcp-deploy`（`03a47dfc9`、`9545f52a8`），要在本分支复验须先并过来或照其口径手跑。`ssh fd-deploy` 仍超时（`124.220.7.175:22`）。
 
 - [ ] 3.1 `GET /api/debug/tool-registry?filter=commitment` 出现 6 条 `mcp__fd-commitment-registry__*`（`create_commitment` / `get_commitment` / `get_verdict` / `mark_stale_verdicts` / `record_verdict` / `register_criterion`）；`byServer` 覆盖 patch 声明的 27 个 server。
   - slice 9（`sha-8619014`）复验未达标，保持未勾。证据：`notes/3.1-3.3-slice9-2026-12-08.txt`。
@@ -75,6 +80,7 @@
   - slice 10（`sha-5a541e3`）复验仍未达标，保持未勾。证据：`notes/3.1-3.3-slice10-2026-12-08.txt` + 原始读数 `notes/3.1-3.3-slice10-rollout-2026-12-08.json`；脚本 `scripts/verify-cellmcp-rollout.mjs`。
   - 真读数：三 cell 六工具全缺（`fd-commitment-registry::create_commitment/get_commitment/get_verdict/mark_stale_verdicts/record_verdict/register_criterion` 均不在册）；`3fdc7b8e…` registry 107/10，commitment `connectState=connecting attempt 24`（相邻读数 `reconnecting attempt 22, lastError="MCP operation timed out"`）。名册缺声明：`1da` `actions, bench-proposal, fd-erp-ledger-mcp, input-request, library`；`2b` `actions`；`3fdc` `actions, capability-catalog, fd-commitment-registry, fd-erp-ledger-mcp, fd-find-data-business-mcp, fd-legal-search-mcp`。
   - 三层定位（3fdc，均有证据行，见 notes 三层小节）：registry 条目已登记（`extension_configs` 行 `760954e3…`，enabled=1，url+credentialRef=registry）；allowlist 已放（pack manifest allowTools 六工具全列，tool-filter 三面含 commitment）；pack manifest 已声明（`sZCzVC4Jg6NOdg5JfdPFdQ` v3，mcp 数组含该 server）。三层非根因；卡点是 child wire 握手超时未完成 tools/list 注册，传输 hang 归 harness change `diagnose-mcp-streamable-http-ingress-hang`。`1da/2b` 为安装面未带入（extension_configs 无 commitment 行）。
+  - 2026-12-11：部署面不可读（见节首三类事实），保持未勾。本 turn 只做代码面复验，未产生真机读数。
 - [ ] 3.2 平台 chat 需求方套装首试：`get_commitment("cm-seed20261206")` + `get_verdict("v-seed20261206")` 真调成功，产出一份**不写入**的承诺草稿；`commitment-registry.db` 的 `criteria/commitments/verdicts` 前后仍为 4/2/2。
   - 本片未执行：commitment server 未挂进 child registry（见 3.1），无工具入口；未对生产 chat 发起草稿写入，DB 4/2/2 计数未在本片复验。保持未勾。
   - slice 10（`sha-5a541e3`）仍未执行：六工具不在册（见 3.1 slice10），无 `get_commitment`/`get_verdict` 入口；DB 4/2/2 未复验。保持未勾。
