@@ -37,21 +37,40 @@
 
 ## 3. 核心启动序列与 CLI
 
-- [ ] 3.1 `facet/index.js` 启动序列改造：核心路由顺序不变（回归哨兵全绿），插件路由在核心之后挂载 — **verify**: 既有全部路由测试绿（零行为漂移）
-  - **BLOCKED(needs-installed-deps / CI)**。改造已落地（`facet/index.js:600-615`，核心路由全部注册完之后、
-    SPA 静态之前挂**一个**中间件；`:647` 加关闭钩子），`node --check` 通过，`git diff` 只有 3 个纯追加 hunk、
-    没有移动或删改任何既有 `register*Routes` 调用、SPA catch-all 仍是最后一个 `app.get`。
-    但本工作树 `node_modules/` 为空（`facet/index.js` 需要 express，起不来），**既有路由测试在本机跑不了**。
-    **解除条件**：有 `npm ci` 的机器或 CI 上跑 unit 分片 + e2e 冒烟；或看公开仓 CI 的 unit 全量。
-- [ ] 3.2 `facet/cli/facet.js`：`plugin add|remove|list|enable|disable`（人读 + `--json`） — **verify**: 四命令对真实本地 facet 可用
-  - **BLOCKED(needs-resolvable `@finddatatechnology/run-card`)**。命令已落地（`facet/cli/facet.js:6898` `pluginRun`、
-    `:817` COMMANDS 条目、`:1254`/`:1294` 参数装配、`:7122` 派发；另加 `events` 读面），`node --check` 通过。
-    但 `node facet/cli/facet.js help` 在**基线**上就因 `ERR_MODULE_NOT_FOUND: Cannot find package
-    '@finddatatechnology/run-card'` 起不来，而该包不在本仓 `package.json` dependencies 里（`npm ci` 也补不上），
-    所以「四命令对真实本地 facet 跑一次」在本机不可能。
-    **已验证的替代面**：四命令各自调的 install/remove/enable/disable/list/events 全部由 `facet/plugin-host.js`
-    提供，并在测试里对真插件仓逐条跑过。
-    **解除条件**：在能解析该包的环境（发布打包机 / CI）跑 `facet plugin list`。
+- [x] 3.1 `facet/index.js` 启动序列改造：核心路由顺序不变（回归哨兵全绿），插件路由在核心之后挂载 — **verify**: 既有全部路由测试绿（零行为漂移）
+  - 验证（2026-12-11 第三轮：本机 `npm ci` 装齐根依赖后**真启动**，不再是结构推断）。三层判据：
+    ① **真进程 / 真 loopback**（新增用例，落点 `test/facet-plugin-host.test.mjs` 末尾
+    `3.1 启动序列：真进程里核心面可达、插件面在核心之后挂上、装卸热生效`）：spawn 真
+    `node facet/index.js`（`PORT=0 HOST=127.0.0.1`，临时 `FACET_DATA_ROOT`/`FACET_PLUGIN_ROOT`）→
+    `/api/plugins`、`/api/plugins/events`、`/api/mcp-catalog-sources` 全 200；
+    装 `packs/audit-ledger` 后 `/audit/events` **立刻** 200（进程没重启）；`disable` → 404 且 body 含
+    `is disabled`；`enable` → 200；`remove` → 404 且 body 含 `not installed`；`SIGTERM` → exit 0 且
+    日志有 `[facet] SIGTERM: stopping`。结构坐标同一条用例里判：插件中间件**恰好 1 处**（`facet/index.js:748`）、
+    排在全部 `register*/init*(app` 之后（最后一个 `:647`）、SPA 兜底（`:752`）与 `express.static(WEB_DIST)`（`:751`）之前。
+    ② **既有路由测试全绿**：`grep -l "register[A-Z][A-Za-z]*Routes" test/*.test.mjs` → **14 个文件全部**跑过，
+    合计 **124 条用例 / `fail 0`**（逐文件数字见 notes 第十一节）。
+    ③ **装配闸**：`node --test scripts/test-route-assembly.mjs` → `pass 3 / fail 0`
+    （50+ 路由族在三个可部署入口的可达集里都仍有挂载点——这正是 2026-11-17 事故的判据）。
+  - 红绿对照（真做，不是声称）：把 `app.use(pluginHost.middleware());` 注释掉 → 上述用例
+    `ℹ pass 0 / ℹ fail 1`；`git checkout -- facet/index.js` 后 sha256 回到 `6dcb08fb…b027`，复跑 30/30 绿。
+  - 残留：全量 unit 分片与 e2e 仍交 CI（本机 8GB 不跑全量）——但「既有路由测试」这一类**本条已在本机跑全**。
+- [x] 3.2 `facet/cli/facet.js`：`plugin add|remove|list|enable|disable`（人读 + `--json`） — **verify**: 四命令对真实本地 facet 可用
+  - 验证（2026-12-11 第三轮：本机真跑，**无桩、无假对象**）。前置：`npm ci`（1237 包）+ 单独装
+    `@finddatatechnology/run-card@0.1.1`——该包**是 `facet/cli/package.json:22` 的依赖**（CLI 子包的），
+    根 `package.json` 不装它，所以裸工作树里 `facet/cli/facet.js` 起不来；此前那轮「不在 dependencies 里」
+    的说法不准，校正见 notes 十二.1。
+  - 真跑记录（`FACET_PLUGIN_ROOT=/tmp/facet-cli-check/plugins FACET_OPERATOR=tide-wave`，逐条 `rc=0`）：
+    `plugin list` → `插件仓 …：没有已装插件（核心 0.5.5）。`；
+    `plugin add ./packs/audit-ledger` → `✓ 装了插件 audit（enabled，声明 467742288dcb）`；
+    `plugin list` → `✓ audit  enabled  /audit/* surface:audit-events  467742288dcb`；
+    `plugin disable audit` → `✓ 已停用 audit（它的路径现在是 404，不掉进 SPA）`，再 `list` → `· audit  disabled`；
+    `plugin enable audit` → 恢复；`plugin events` → `add / disable / enable` 三条（时间+操作者+id+哈希）；
+    `plugin remove audit` → `✓ 卸了插件 audit（资产、注册表记录、面都已撤）`；`plugin list --json` →
+    `{"ok":true,"root":…,"core":"0.5.5","plugins":[]}`；
+    `plugin add audit-ledger`（按 **packId** 解析，不只有目录路径）→ 装得上；
+    `plugin add ./packs/audit-ledger --force --json` → 完整声明 JSON（`id/packId/version/declaration/…`）。
+  - 闭环：CLI 写进盘的那个注册表，被**真 facet 进程**在下一个请求按 mtime 同步（3.1 的 ① 段就是这个镜头：
+    add → 立刻 200；disable → 立刻 404）。CLI 不是自己演给自己看。
 - [x] 3.3 功能级宿主分支禁令自检：`git grep -nE 'hosted|isCloud|PAAS_MODE' -- facet/ lib/plugin-contribution-spec.js` 零命中（配置级鉴权分支白名单除外并注明） — **verify**: 命令零命中或全部在白名单行内注明（蓝图 ac-oct-2 判据）
   - 验证：改动面 `git grep -nE 'hosted|isCloud|PAAS_MODE' -- facet/plugin-host.js lib/plugin-contribution-spec.js`
     → **rc=1（零命中）**。作用域内 15 行存量命中**全部**在 `product-blueprints/facet-core.yaml` 的
@@ -75,6 +94,10 @@
   - **BLOCKED(needs-environment)**：真集群轮需要 k8s API（部署侧）；本机只能做假客户端契约测试，
     而按本轮指令 4.2 属环境门，**未落盘实现、不勾**。**解除条件**：有 k8s 的部署侧跑 Job/CronJob 调度；
     若要本机验，先补一个假客户端契约测试（需要新增文件，不在本波次白名单）。
+  - 本轮（backlog-1796994458027-3ff3ld）复核：结论不变，**仍未落盘**。补充理由，免得下一轮又试一次：
+    「假客户端契约测试」要么落成真插件包（`plugins/exec-k8s/`，白名单外），要么写成 test 里的夹具——
+    后者只能证**宿主的 `provides.exec` 钩子**（4.1 已经证过：真 spawn 跑一轮 turn），证不了 Job/CronJob
+    的调度语义（重试、并发策略、状态机）。用夹具冒充 4.2 的验收等于把环境门偷偷拆掉，故不做。
 
 ## 5. 首个实例与验收
 
@@ -87,6 +110,10 @@
     跑通 install → `plugin list` 含 `tide-dashboard`。
   - **解除条件**：① 在 `fleet-packs` 仓给 `tide-coding-fleet/manifest.json` 加 `facetPlugin` 段（声明同上）；
     ② 三通道各打开一次（部署侧）。
+  - 本轮（backlog-1796994458027-3ff3ld）复核：`find . -name "*tide-coding-fleet*"` 仍只命中
+    `openspec/specs/tide-coding-fleet` 与三个 change 的 spec 目录，**没有** `tide/tide-coding-fleet/manifest.json`；
+    白名单里的 `tide/tide-coding-fleet/manifest.*` 是猜出来的路径，仓里不存在。不新造一个假 pack 冒充（那会让
+    `server/tide-topology.test.js` 读到一份假清单），故保持未勾。
 - [x] 5.2 蓝图判据对齐自检：对照 `product-blueprints/facet-core.yaml` 的 ac-oct-1/ac-oct-2/ac-pad-1/ac-pad-2 逐条跑 — **verify**: 四条判据各给出 pass 证据（或 BLOCKED 并注明缺什么）
   - 验证：蓝图已建（`product-blueprints/facet-core.yaml`，190 行，schema `facet-core-blueprint/v1`，
     三条故事 + 六条判据 ac-oct-1/2、ac-pad-1/2、ac-lzd-1/2）。逐条状态：
@@ -97,10 +124,12 @@
       （代码面无宿主类型字段；`GET /api/plugins` 返回 `{core, plugins}`），两台真机对拍 sha 需要第二个宿主。
   - 蓝图自身也有机器判据：`✔ 蓝图本身：三条故事 + ac-oct-1/2、ac-pad-1/2 都在，且阻塞项写清了解除条件`。
 - [ ] 5.3 `openspec validate facet-plugin-host --strict` + 归档 — **verify**: 退出码 0
-  - validate 已真跑：`openspec validate facet-plugin-host --strict` → `Change 'facet-plugin-host' is valid`，`rc=0`。
+  - validate 本轮复跑仍绿：`openspec validate facet-plugin-host --strict` → `Change 'facet-plugin-host' is valid`，`rc=0`。
   - **归档未做**（所以不勾）：归档是把 change 移进 `archive/`，属于合并波次（主理人）的动作；
     在特性分支上先归档会让本分支的 diff 与 main 上的 specs 快照错位。
-    **解除条件**：合入 main 后由主理人跑 `openspec archive`（归档前先 `cp -R openspec/specs /tmp/…`）。
+    **前置按本轮实况**：3.1/3.2 **已绿**（本机真跑），4.2 仍 BLOCKED(needs-environment)、5.1 仍
+    BLOCKED(needs-separate-repo)——两条环境门没关，故「前置全绿」不成立，按指令如实留 `[ ]`。
+  - **解除条件**：合入 main 后由主理人跑 `openspec archive`（归档前先 `cp -R openspec/specs /tmp/…`）。
 
 ## Workflow follow-up
 

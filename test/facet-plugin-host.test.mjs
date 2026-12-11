@@ -10,6 +10,7 @@
 // `createPluginHost` 都不存在（见 tasks.md 1.1/2.1 的验证行）。
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -652,4 +653,150 @@ test("蓝图本身：三条故事 + ac-oct-1/2、ac-pad-1/2 都在，且阻塞�
   // 所以这里的记录必须来自出片文件；当前六条判据全部 ready/可判，无 BLOCKED，
   // 断言退化为「蓝图不把执行态硬编码进契约」（user-story-acceptance 契约）。
   assert.doesNotMatch(yaml, /status:\s*blocked\s*\n(?!\s*(#|$))\s*[{[]?\s*$/m, "蓝图不承载 blocked 执行态");
+});
+
+// ── 3.1 启动序列：真把 facet/index.js 起起来（本机唯一能证「核心起得来」的判据）
+//
+// 为什么必须真进程：静态装配闸（scripts/test-route-assembly.mjs）证明的是「每个路由族
+// 都被**挂过一次**」，它看不见「进程起不起来」「插件面是不是排在核心之后」。2026-11-17
+// 那次事故（server.js 被整份替换、8 类路由连同 import 一起消失）两种信号都漏过——所以
+// 3.1 的判据只能是真 spawn + 真 loopback。
+//
+// 红的前置（本测试的反向对照，实测过）：把 `app.use(pluginHost.middleware())` 那一行注释掉，
+// 本用例立刻红（结构坐标先红：挂载处 0 个；运行段同理——插件面永远拿不回来）。恢复即绿。
+
+/** 从 facet/index.js 里取「装配顺序」的三个坐标（行号，1 起）。 */
+function indexAssemblyLayout() {
+  const lines = fs.readFileSync(path.join(REPO, "facet", "index.js"), "utf8").split("\n");
+  const lineOf = (re) => lines.findIndex((line) => re.test(line));
+  const mounts = lines.map((line, i) => (/app\.use\(\s*pluginHost\.middleware\(\)\s*\)/.test(line) ? i : -1)).filter((i) => i >= 0);
+  const registrations = lines
+    .map((line, i) => (/^\s*(?:await\s+)?(?:register|init)[A-Za-z]+\(app\b/.test(line) ? i : -1))
+    .filter((i) => i >= 0);
+  return {
+    mounts,
+    lastRegistration: Math.max(...registrations),
+    registrationCount: registrations.length,
+    spaCatchAll: lineOf(/app\.get\(\/\^\\\/\(\?!/),
+    webStatic: lineOf(/app\.use\(express\.static\(\s*WEB_DIST/),
+  };
+}
+
+/** 真进程：spawn facet/index.js，等它自己报出绑定端口。 */
+function bootFacet({ dataRoot, pluginRoot }) {
+  const child = spawn(process.execPath, ["facet/index.js"], {
+    cwd: REPO,
+    env: {
+      ...process.env,
+      PATH: process.env.PATH ?? "",
+      PORT: "0", // 让内核挑端口：不和本机已跑的 facet 抢 8080
+      HOST: "127.0.0.1",
+      FACET_DATA_ROOT: dataRoot,
+      FACET_PLUGIN_ROOT: pluginRoot,
+      PLATFORM_DATA_DIR: dataRoot,
+      FACET_OPERATOR: "tide-test",
+    },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let log = "";
+  const origin = new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`facet/index.js 90s 内没起来；日志：\n${log}`)), 90_000);
+    const onData = (chunk) => {
+      log += chunk;
+      const match = log.match(/listening on http:\/\/127\.0\.0\.1:(\d+)/);
+      if (match) {
+        clearTimeout(timer);
+        resolve(`http://127.0.0.1:${match[1]}`);
+      }
+    };
+    child.stdout.on("data", onData);
+    child.stderr.on("data", onData);
+    child.on("exit", (code) => {
+      clearTimeout(timer);
+      reject(new Error(`facet/index.js 提前退出 code=${code}；日志：\n${log}`));
+    });
+  });
+  const stop = () =>
+    new Promise((resolve) => {
+      if (child.exitCode !== null) return resolve({ code: child.exitCode });
+      const timer = setTimeout(() => {
+        child.kill("SIGKILL");
+        resolve({ code: "timeout" });
+      }, 15_000);
+      child.on("exit", (code) => {
+        clearTimeout(timer);
+        resolve({ code });
+      });
+      child.kill("SIGTERM");
+    });
+  return { child, origin, stop, log: () => log };
+}
+
+test("3.1 启动序列：真进程里核心面可达、插件面在核心之后挂上、装卸热生效", { timeout: 180_000 }, async () => {
+  // ① 结构坐标：插件中间件是**一个**、排在全部核心注册之后、SPA 兜底之前。
+  const layout = indexAssemblyLayout();
+  assert.equal(layout.mounts.length, 1, "插件中间件只能有一个（多个会让同一路径被答两次）");
+  assert.ok(layout.registrationCount >= 15, `核心注册调用太少，判据扫错了文件：${layout.registrationCount}`);
+  assert.ok(layout.mounts[0] > layout.lastRegistration, "插件路由必须挂在全部核心路由之后（核心优先）");
+  assert.ok(layout.spaCatchAll > layout.mounts[0], "插件中间件必须在 SPA 兜底之前（否则插件面被 index.html 吃掉）");
+  assert.ok(layout.webStatic > layout.mounts[0], "插件中间件必须在 SPA 静态之前");
+
+  // ② 运行态：真 spawn、真 loopback。
+  const bootRoot = fs.mkdtempSync(path.join(tmpParent, "boot-"));
+  const dataRoot = path.join(bootRoot, "data");
+  const pluginRoot = path.join(bootRoot, "plugins");
+  fs.mkdirSync(dataRoot, { recursive: true });
+  fs.mkdirSync(pluginRoot, { recursive: true });
+
+  const server = bootFacet({ dataRoot, pluginRoot });
+  const get = async (requestPath) => {
+    const origin = await server.origin;
+    const res = await fetch(`${origin}${requestPath}`, { redirect: "manual" });
+    return { status: res.status, type: res.headers.get("content-type") ?? "", body: await res.text() };
+  };
+
+  try {
+    // 核心读面在（这两个是插件宿主的读面，也是「核心先注册」的哨兵）。
+    const listed = await get("/api/plugins");
+    assert.equal(listed.status, 200, listed.body.slice(0, 200));
+    const listedJson = JSON.parse(listed.body);
+    assert.equal(typeof listedJson.core, "string", "读面要报核心版本");
+    assert.deepEqual(listedJson.plugins, [], "空插件仓就是空列表（不编造）");
+    assert.equal((await get("/api/plugins/events")).status, 200);
+
+    // 一条与插件无关的核心面：证明插件中间件没有把别人拦下来。
+    const catalog = await get("/api/mcp-catalog-sources");
+    assert.equal(catalog.status, 200, catalog.body.slice(0, 200));
+
+    // 未装：/audit/* 还不归宿主（落在 SPA/静态，不是插件 JSON）。
+    const before = await get("/audit/events");
+    assert.equal(/application\/json/.test(before.type), false, `装之前不该有插件的 JSON 面：${before.status}`);
+
+    // 另一个进程视角的写：测试进程的宿主把真 pack 装进同一个插件仓。
+    // 这就是 `facet plugin add` 干的事——运行中的 facet 按注册表 mtime 在下一个请求同步。
+    const writer = createPluginHost({ root: pluginRoot, operator });
+    writer.install({ source: path.join(REPO, "packs", "audit-ledger") });
+
+    const hot = await get("/audit/events");
+    assert.equal(hot.status, 200, `装载必须热生效（进程没重启）：${hot.body.slice(0, 200)}`);
+    const rows = JSON.parse(hot.body);
+    assert.ok(rows.some((row) => row.action === "add" && row.pluginId === "audit"), "装完的第一条事件就是这次安装");
+
+    writer.disable("audit");
+    const off = await get("/audit/events");
+    assert.equal(off.status, 404, "停用即摘面：软 200 会让「停用了」和「页面在这儿」长得一样");
+    assert.match(off.body, /is disabled/);
+
+    writer.enable("audit");
+    assert.equal((await get("/audit/events")).status, 200, "再启用恢复");
+
+    writer.remove("audit");
+    const gone = await get("/audit/events");
+    assert.equal(gone.status, 404, "卸载后 404（墓碑保住命名空间，不下沉到 SPA 兜底）");
+    assert.match(gone.body, /not installed/);
+  } finally {
+    const stopped = await server.stop();
+    assert.equal(stopped.code, 0, `SIGTERM 必须干净退出（关闭钩子跑了）：\n${server.log().slice(-2000)}`);
+    assert.match(server.log(), /SIGTERM: stopping/, "关闭钩子要留下可判读的一行");
+  }
 });
