@@ -1,0 +1,24 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-role-verdict-filing
+    files:
+      - scripts/tide-run-backlog.mjs
+      - scripts/tide-regate.mjs
+    acceptance:
+      - id: prompts-carry-final-step
+        kind: file-contains
+        target: scripts/tide-run-backlog.mjs
+        expect: "FINAL STEP"
+      - id: regate-files-review-row
+        kind: file-contains
+        target: scripts/tide-regate.mjs
+        expect: "recordReview"
+      - id: regate-tests-green
+        kind: command-succeeds
+        command: node --test scripts/test-tide-regate.mjs
+      - id: task-plan-tests-green
+        kind: command-succeeds
+        command: node --test server/tide-task-plan.test.js
+    cls: codeable
