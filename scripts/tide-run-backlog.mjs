@@ -93,7 +93,8 @@ const harness = arg("harness", "doubao");
 // packless path is reserved for an explicit A/B (`--no-role`) and is refused
 // otherwise. This makes the correct path the default and the wrong path loud.
 const ROLE_PACK_DEFAULT = path.join(REPO_ROOT, "..", "fleet-packs", "tide", "tide-coding-roles");
-const IMPLEMENTER = "tide-implementer";
+const ROLE = (arg("role", "implementer") || "implementer").toLowerCase(); // implementer | verifier
+const IMPLEMENTER = ROLE === "verifier" ? "tide-verifier" : "tide-implementer";
 const noRole = has("no-role");
 let packRef = arg("pack", null);
 let agentId = arg("agent", null);
@@ -251,6 +252,32 @@ function promptFor(change, openspecRoot, { envGated = [], note = null, subagents
   return lines.join("\n");
 }
 
+
+// The prompt a VERIFIER worker gets (--role verifier). Unlike the implementer
+// prompt (which says "CI is the judge, you cannot verify it here"), the verifier
+// OWNS verification: it runs the real GitHub CI (gh is on PATH) and the change's
+// acceptance probes, records evidence, and MUST NOT write feature code. This is
+// the mechanism the user demanded: verification is a role-dispatched pass, not
+// the coordinator hand-running node --test.
+function verifierPromptFor(change, openspecRoot, { note = null } = {}) {
+  return [
+    `VERIFY OpenSpec change \`${change}\` in this working tree. You are the tide VERIFIER role: your job is evidence, NOT implementation.`,
+    `Read ${openspecRoot}/changes/${change}/{proposal,design,tasks,specs} first — the Scenarios are your acceptance criteria.`,
+    ...(note ? [``, `Operator note (constraints for THIS run — obey it):`, note] : []),
+    ``,
+    `Your fixed actions (do ALL that apply; report real outputs, never fabricate):`,
+    `- CI: run \`gh run list --repo <slug> --limit 5 --json headSha,conclusion,status\` (or \`gh run view <id>\`) and report the REAL run id + conclusion. If the repo has no pushed sha / no run, say so. gh is available on PATH.`,
+    `- Acceptance: for each Scenario, hit the real judge (a probe script, an HTTP endpoint, a log line, a unit test that exercises the real path) and record the exact command + its real output. A local green unit test is NOT sufficient for a "real CI" criterion.`,
+    `- Report a per-task verdict: PASS (with evidence), FAIL (with the failing output), or BLOCKED(needs-environment) when the judge genuinely cannot run here (real device / external service down).`,
+    ``,
+    `Hard rules:`,
+    `- Do NOT edit feature code or tick implementation checkboxes. You may add a notes/evidence file only.`,
+    `- Do NOT git commit; tide settles the turn.`,
+    `- If something is red, name the exact failing assertion + the command to reproduce.`,
+    `- When done, write your verdicts to ${openspecRoot}/changes/${change}/notes/verify-$(date +%Y%m%d-%H%M%S).md and report the path + summary.`,
+  ].join("\n");
+}
+
 const openspecRoot = existsSync(path.join(repoRoot, "openspec")) ? "openspec" : "openspec";
 
 // Derive a task's file whitelist from the change's own docs. The gate's
@@ -369,7 +396,7 @@ for (const change of changeList) {
   const cardFor = (taskId, repoPath, repoBranch, repoBase, extra = {}) => buildTideTaskCard({
     taskId,
     title: change,
-    prompt: promptFor(change, openspecRoot, { envGated: cls.envGated, note: arg("note", null), subagents: harnessConfig?.subagents ?? "prefer" }),
+    prompt: ROLE === "verifier" ? verifierPromptFor(change, openspecRoot, { note: arg("note", null) }) : promptFor(change, openspecRoot, { envGated: cls.envGated, note: arg("note", null), subagents: harnessConfig?.subagents ?? "prefer" }),
     waveId: wave.waveId,
     changeId: change,
     repo: repoPath,
