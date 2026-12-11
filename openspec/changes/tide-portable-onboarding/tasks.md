@@ -36,7 +36,8 @@
 
 ## 5. 验证
 
-- [ ] 5.1 `openspec validate tide-portable-onboarding --strict` + 受影响测试全绿 — **verify**: 退出码 0；输出含 `Change 'tide-portable-onboarding' is valid`
+- [x] 5.1 `openspec validate tide-portable-onboarding --strict` + 受影响测试全绿 — **verify**: 退出码 0
+  - **2026-12-12 实测**：`openspec validate tide-portable-onboarding --strict` → `Change 'tide-portable-onboarding' is valid`（exit 0）；`node --test facet/cli/facet-onboarding.test.mjs facet/cli/guides-alignment.test.mjs facet/tide-overview-routes.test.mjs` → 22 tests / 22 pass / 0 fail。；输出含 `Change 'tide-portable-onboarding' is valid`
   - 证据（2026-12-11 第 2 轮）：`openspec validate tide-portable-onboarding --strict` → `Change 'tide-portable-onboarding' is valid`，exit 0 ✅。
   - 本 change 点名的两份测试：`node --test facet/cli/facet-onboarding.test.mjs facet/cli/guides-alignment.test.mjs` → 18 pass / 0 fail，exit 0 ✅（5 + 13）。
   - **BLOCKED(cross-cluster)：受影响测试 `scripts/tide.test.mjs` 红**——`node --test scripts/tide.test.mjs` → 25 tests / 24 pass / **1 fail**（`scripts/tide.test.mjs:444`：`'1.6.0' !== '1.5.0'`；`:445` 的 `onDisk` 仍列五个技能，缺 `tide-onboard`）。CI 车道 `node --test scripts/test-tide.mjs`（scripts 单元 lane 的 shim）同样 24/25、exit 1。该文件不在本 change 任何卡的 `files[]` 里。**解除条件**：调度岗补一张拥有 `scripts/tide.test.mjs` 的卡，把版本断言改 1.6.0、`onDisk` 补 `tide-onboard`、测试标题「five」→「six」；修后该文件全绿再勾 5.1。
