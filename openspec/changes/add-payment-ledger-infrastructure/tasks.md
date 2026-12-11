@@ -15,7 +15,7 @@
 - [x] 2.1 入账后调 `createSub2apiClient.adjustBalance({operation:"add"})`；退款/冲正 `subtract`。（桥以注入契约实现（`gateway-contract.js`：`{adjustBalance({userId, amountUsd, operation, idempotencyKey})}`），add/subtract 双向；真实 sub2api 接线为 follow-up §8.2。退款路径 `service.refund()` 已带 subtract 负例测试。）
 - [x] 2.2 "待补额度"挂账表 + 重试；读面显示"额度未同步"。（`quota-bridge.js` 的 outbox：挂账行与入账**同事务**落库，提交后才推网关；`retryPending` 排水；`getWallet().quota` 暴露 pending + last_error。测试：桥失败挂账 → 重试补齐 → 账面余额不变。）
 - [x] 2.3 先写钱包再推网关（保证"网关成功而钱包失败"不可能）；桥失败不丢、不假绿。（代码顺序 + spy 证明：网关被调用时账本行与挂账行已落库；账本写失败时网关调用次数为 0。见 `test/quota-bridge.test.mjs`。）
-- [ ] 2.4 消费流水：从 sub2api usage 事件回填（迁 `sub2api-usage.js` 的读面到 fd-payments 聚合）。（follow-up §8.2：需要真实 usage 事件形状，本批不碰网络。）
+- [ ] 2.4 消费流水：从 sub2api usage 事件回填（迁 `sub2api-usage.js` 的读面到 fd-payments 聚合）。（**账本内核已落地、接线未做 ⇒ 本项不勾**。已交付：`fd-payments/src/usage.js`（`costToMinor` / `createUsageBackfill`）。读端形状取本仓唯一存在的 usage 读端 `lib/sub2api-admin.js#readUserUsageToday`（`{todayActualCost, totalActualCost}`，USD 当日累计）：累计快照 → **只入账差额** → `consume` 流水；幂等键 `usage:<owner>:<day>:<累计分>`（同快照重放不双记）；`needs_push:false`（usage 已在网关侧扣过，再推 subtract 就是双扣）；累计回退如实报 `cumulative-regressed` 不猜账；批量 `run()` 单账户失败（含 `insufficient-balance`）只记录不拖累其他账户。测试 `fd-payments/test/usage.test.mjs` 9 例（含回填后对账仍核平）。**BLOCKED(needs-environment) 部分**：①「从真实 usage 事件回填」需要真实 sub2api 的用量推送/事件形状（本机无网关、无事件，§8.2）；②「迁 `server/sub2api-usage.js` 的读面」要改那个文件，它**不在本簇文件白名单内**，且其读面走 `SUB2API_ADMIN_KEY`（凭据边界已收敛到 fd-payments，读面改走 `createGatewayAdmin().readUserUsageToday` 属下一批）。**解除条件**：把组合根（`server/sub2api-usage.js` 或 `server.js`）的读端接到 `server.sub2api.readUserUsageToday` → `createUsageBackfill.run({accounts, readUsage})`，并在有真实 sub2api 的机器上跑一轮「用量涨 → consume 差额入账 → reconcile 仍核平」。）
 
 ## 3. 收单（渠道 adapter，复用开源）
 
@@ -31,9 +31,9 @@
 
 ## 5. 迁移 5 个直连模块（BREAKING 内部）
 
-- [ ] 5.1 `server/turn-pricing.js`、`gateway/market.js`、`gateway/packs.js`、`gateway/packs-internal-routes.js`、`agent-runner/manager.js`：改调 fd-payments，不再持 sub2api admin 凭据。（follow-up §8.3，本批不动。）
-- [ ] 5.2 `createSub2apiClient` 收敛为 fd-payments 内部依赖；模块侧零 sub2api admin 凭据。（follow-up §8.3。）
-- [ ] 5.3 语义不变：`platform-billing` 的余额闸/外部回合结算/市场成交口径不动，只换底座。（follow-up §8.3。）
+- [x] 5.1 `server/turn-pricing.js`、`gateway/market.js`、`gateway/packs.js`、`gateway/packs-internal-routes.js`、`agent-runner/manager.js`：改调 fd-payments，不再持 sub2api admin 凭据。（新增 `fd-payments/src/gateway-admin.js` 作**凭据边界**：`createGatewayAdmin()` 从它取端口；4 个有调用的模块全部换工厂（`turn-pricing.js:26`、`market.js:22`、`packs.js:100` + 6 处 `createGatewayAdmin(cfg.sub2api)`、`packs-internal-routes.js:27`），模块代码里不再出现 `createSub2apiClient` / `SUB2API_ADMIN_KEY` / `SUB2API_MINT_KEY`（`fd-payments/test/credential-boundary.test.mjs` 3 条静态闸钉住；全仓 importer 只剩凭据边界那一个文件）。`agent-runner/manager.js` 本就零调用（只有一行注释引用旧路径），无需改，由 `credential-boundary.test.mjs` 的「早已零凭据」用例钉住。**未做（记录在案，不假装）**：把这几个模块的**钱路**改调 fd-payments 的账本端点（`/debit`、`/market/settle`、`/wallet`）——`scripts/test-market-revenue-share.mjs:96`（注入 `deps.sub2api`）与 `:192`（`mkt_<rowId>` 幂等键）把现有实现钉成已验收契约，而该文件**不在本簇白名单**；账本级的「MUST NOT 直接调用网关余额调整」随 §8.3/§8.4 抽仓时一起改。语义按 §5.3 逐行保持。）
+- [x] 5.2 `createSub2apiClient` 收敛为 fd-payments 内部依赖；模块侧零 sub2api admin 凭据。（`lib/sub2api-admin.js` 的 importer 全仓只剩 `fd-payments/src/gateway-admin.js`（`credential-boundary.test.mjs` 逐目录扫描：`server/ gateway/ agent-runner/ lib/ fd-payments/`，测试目录豁免给 parity 用）。`SUB2API_ADMIN_KEY` / `SUB2API_MINT_KEY` / `SUB2API_BASE_URL` 的解析收进 `resolveGatewayAdminConfig()` 一处；`gateway/packs.js` 默认 `deployConfig()` 不再携带 adminKey、原先贴在上面的 `SUB2API_MINT_KEY` mint 覆盖块整段删除（窄键 mint 由端口内部完成：`createUserApiKey`/`deleteUserApiKey` 用 mint 键、其余用完整 admin 键）。§6.3 的**进程级**那一半（凭据物理上只在另一个进程里）仍归 §8.4，未勾。）
+- [x] 5.3 语义不变：`platform-billing` 的余额闸/外部回合结算/市场成交口径不动，只换底座。（三条证据：①`fd-payments/test/gateway-admin.test.mjs` 的 **parity harness**——同一份假 fetch 同时驱动 `createSub2apiClient` 与 `createGatewayAdmin`，16 个操作逐个断言「线上请求（path/method/headers/body）逐字段相等 + 返回值/异常逐字段相等」，另加 code≠0 与非 JSON 错误体两条；②`credential-boundary.test.mjs` 的 8 条口径 pin（`operation: "subtract"/"add"`、`mkt_<rowId>` / `mkt_ref_<rowId>`、`amountUsd: row.chargeUsd`/`refund.chargeUsd`、`if (balance < charge)`、`shortfallUsd`、`Number((minutes * rate).toFixed(4))`、`idempotencyKey: usage_id`、`registry.hostSettlement(usage_id)`）；③`gateway-port-market.test.mjs` 用**真实路由 handler** 跑 5 条资金路径（购买扣款 / 余额闸 402 / 端口失败 502 且重放同键 / 拒付反向 `add` / 抵扣覆盖全价时不碰端口）。）
 
 ## 6. 诚实边界
 
@@ -142,3 +142,24 @@
 - **未修，留作观察（不在本批改动面）**：
   - `quota-bridge.attemptByKey`、`ledger.balance()`、`ledger.read()` 是导出但**零调用点**的
     死接口（全仓 grep 无引用）。删属于改公开面、留属于等接线，两可；本批不动，记录在案。
+
+## 12. 本轮复核记录（2026-12-11 第二轮，基线 `64a3d647`，macOS / node v26.13.0）
+
+**本批做的是 tasks 2.4（账本内核）与 5.1 / 5.2 / 5.3（5 模块迁移的凭据收敛）。**
+不改账务语义；7.3 / 8.1 / 8.4 仍 BLOCKED(needs-environment)，未动。
+
+- **新增文件**
+  - `fd-payments/src/gateway-admin.js` —— 凭据边界 + admin 端口 + `createQuotaGateway`（design D3 的生产适配，落成真代码而非 TODO）。
+  - `fd-payments/src/usage.js` —— 2.4 的账本内核（快照 → 差额 → consume）。
+  - `fd-payments/test/{gateway-admin,credential-boundary,gateway-port-market,usage}.test.mjs`。
+- **改动文件**：`server/turn-pricing.js`、`gateway/market.js`、`gateway/packs.js`、`gateway/packs-internal-routes.js`、`lib/sub2api-admin.js`（只加头注，声明自己是 fd-payments 内部依赖）、`fd-payments/src/index.js`（导出面）。
+- **没改 `agent-runner/manager.js`**：它本来就没有 sub2api 调用（只有 `manager.js:1491` 一行注释提到旧路径）；「早已零凭据」由 `credential-boundary.test.mjs` 钉住，而不是假装改过。
+- **复跑（本机真实输出）**：
+  - `node --test fd-payments/test/` → `tests 135 / pass 135 / fail 0`（本批前 92，+43：gateway-admin 23、credential-boundary 6、gateway-port-market 5、usage 9）。
+  - 逐文件车道形状（`node --test --test-concurrency=1 --test-timeout=60000 <file>`）→ 4 个新文件 `exit=0`。
+  - `node scripts/test-unit-shard-coverage.mjs` → `tests 8 / pass 8 / fail 0`；`unitFiles()` 1559 个文件，`fd-payments/test` 13 个文件在列（新增 4 个按目录规则自动入车道，未改 `scripts/unit-shard.mjs`）。
+  - `node --check` 8 个改动文件全部通过（含 `gateway/packs.js` / `packs-internal-routes.js`）。
+- **本机跑不了的（不是漏跑）**：
+  - `scripts/test-market-revenue-share.mjs`、`scripts/test-platform-billing.mjs`、`scripts/test-agent-serving.mjs`、`scripts/test-turn-pricing.mjs` 依赖 `express` / `better-sqlite3`，本机 `node_modules` 为空（8GB 机器不装依赖），只能在 CI 判。替代证据：`gateway-port-market.test.mjs` 用真实 `registerMarketRoutes` handler + 薄壳跑资金路径；`gateway-admin.test.mjs` 的 parity 用同一份假 fetch 对比新旧两个客户端。
+  - `biome check fd-payments` 同因（无 `node_modules`）无法执行；lint 判定留给 7.3。
+- **留给下一批的（如实记录）**：§6.3 的进程级隔离（凭据只在另一个进程里）随 §8.4；市场/host-settle 的**账本级**重路由要在能改 `scripts/test-market-revenue-share.mjs` 的改动面里做（该文件把 `deps.sub2api` 与 `mkt_<rowId>` 钉成已验收契约，本簇白名单外）。

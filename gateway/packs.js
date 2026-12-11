@@ -94,7 +94,10 @@ import { createFleetScheduler } from "./fleet-scheduler.js";
 import { installVendorTables, createVendorStore } from "./vendors.js";
 import { createOnboardingStore } from "./vendor-onboarding.js";
 import { installMarketTables, createMarketStore, parsePricing } from "./market.js";
-import { createSub2apiClient } from "../lib/sub2api-admin.js";
+// add-payment-ledger-infrastructure 5.1/5.2: the sub2api admin client now
+// lives inside fd-payments (credential boundary). This module only asks
+// fd-payments for the port — it never imports the client or reads its env.
+import { createGatewayAdmin } from "../fd-payments/src/index.js";
 import { registerInternalPackRoutes, createInternalAuth } from "./packs-internal-routes.js";
 
 // Re-exported for the gateway's own consumers (tests import from here).
@@ -1674,11 +1677,11 @@ export function registerPackRoutes(app, {
       // not-found to anonymous callers); the deploy URL carries a short-lived
       // pack-bound token signed with this secret instead.
       skillTokenSecret: process.env.PACK_SKILL_TOKEN_SECRET || process.env.CELL_GATEWAY_SECRET || "",
-      // Platform billing (add-agent-platform-ops D1): the admin key rides the
-      // platform secret; absent ⇒ the linkage degrades (no gate, no keys).
-      ...(process.env.SUB2API_ADMIN_KEY
-        ? { sub2api: { baseUrl: process.env.SUB2API_BASE_URL || "http://127.0.0.1:32080", adminKey: process.env.SUB2API_ADMIN_KEY } }
-        : { sub2api: null }),
+      // Platform billing (add-agent-platform-ops D1): the credential itself is
+      // deliberately ABSENT here — it is resolved inside fd-payments
+      // (createGatewayAdmin, 5.2). An injected deployConfig may still carry
+      // `sub2api` (tests wire a stub port); absent ⇒ fd-payments falls back to
+      // its own env and degrades honestly when there is no key.
     };
   };
   const publishAllowed = createPublishRateLimiter({ windowMs: rateWindowMs, max: rateMax });
@@ -2695,25 +2698,22 @@ export function registerPackRoutes(app, {
         }
       }
     }
-    // ── Platform billing linkage (add-agent-platform-ops D1–D3; revised by
+    // Platform billing linkage (add-agent-platform-ops D1–D3; revised by
     // revise-billing-key-acquisition) ─────────────────────────────────────
-    // Degrades to the pre-③ behavior when no admin key is wired: no gate,
-    // no keys — any pasted billingKeys are IGNORED (logged, never silent)
-    // and the deploy proceeds on the runner's shared quota.
+    // Degrades to the pre-③ behavior when the billing plane is not wired: no
+    // gate, no keys — any pasted billingKeys are IGNORED (logged, never
+    // silent) and the deploy proceeds on the runner's shared quota.
     // Linked, keys arrive FROM the deployer (paste flow): body.billingKeys
     // maps agentId → "sk-…" (minted by the deployer in their own panel
     // session via Logto SSO) or null (unbind — non-serving agents only).
     // Every serving agent MUST end up bound: no shared-quota fallback. The
     // platform never holds a sub2api password.
-    const sub2api = cfg.sub2api ? createSub2apiClient(cfg.sub2api) : null;
-    // Scoped mint credential (users.api_keys): when configured, minting and
-    // cleanup use a narrower admin key; the full key still handles balance and
-    // user reads. Absent = previous single-key behavior.
-    if (sub2api && process.env.SUB2API_MINT_KEY) {
-      const mint = createSub2apiClient({ baseUrl: cfg.sub2api.baseUrl, adminKey: process.env.SUB2API_MINT_KEY });
-      sub2api.createUserApiKey = mint.createUserApiKey.bind(mint);
-      sub2api.deleteUserApiKey = mint.deleteUserApiKey.bind(mint);
-    }
+    //
+    // 5.2: the scoped mint credential (users.api_keys) used to be layered on
+    // here; it now lives inside fd-payments' port (createGatewayAdmin picks
+    // the narrower key for mint/cleanup, the full key for balance and user
+    // reads) — this module no longer reads or overrides admin credentials.
+    const sub2api = createGatewayAdmin(cfg.sub2api);
     const panelUrl = process.env.SUB2API_PANEL_URL || "https://token.finddatatech.cloud";
     let billing = { linked: false };
     let billingKeys = {}; // agentId → pk_ reference (descriptor carries these)
@@ -2731,7 +2731,7 @@ export function registerPackRoutes(app, {
     if (providedKeys !== undefined && (!providedKeys || typeof providedKeys !== "object" || Array.isArray(providedKeys))) {
       return res.status(400).json({ error: "billingKeys must map agentId to an sk-… key or null" });
     }
-    if (sub2api && !sub2api.degraded()) {
+    if (!sub2api.degraded()) {
       const check = await sub2api.selfCheck();
       if (!check.ok) {
         console.warn(`[packs] sub2api self-check failed — billing degraded: ${check.reason}`);
@@ -3390,7 +3390,7 @@ export function registerPackRoutes(app, {
     if (!user) return;
     const cfg = deployConfig();
     const panelUrl = process.env.SUB2API_PANEL_URL || "https://token.finddatatech.cloud";
-    const sub2api = cfg.sub2api ? createSub2apiClient(cfg.sub2api) : null;
+    const sub2api = createGatewayAdmin(cfg.sub2api);
     if (!sub2api || sub2api.degraded()) return res.json({ linked: false, balance: null, accountState: null, panelUrl });
     let account = registry.billingAccount(user.email);
     if (!account) {
@@ -3422,8 +3422,8 @@ export function registerPackRoutes(app, {
     if (!user) return;
     const cfg = deployConfig();
     const panelUrl = process.env.SUB2API_PANEL_URL || "https://token.finddatatech.cloud";
-    const sub2api = cfg.sub2api ? createSub2apiClient(cfg.sub2api) : null;
-    if (!sub2api || sub2api.degraded()) {
+    const sub2api = createGatewayAdmin(cfg.sub2api);
+    if (sub2api.degraded()) {
       return res.status(503).json({ error: "billing snapshot source not configured", code: "billing-unavailable" });
     }
     let account = registry.billingAccount(user.email);
@@ -3527,8 +3527,8 @@ export function registerPackRoutes(app, {
     const keys = registry.listDeploymentKeys();
     let balances = [];
     let degraded = true;
-    const sub2api = cfg.sub2api ? createSub2apiClient(cfg.sub2api) : null;
-    if (sub2api && !sub2api.degraded()) {
+    const sub2api = createGatewayAdmin(cfg.sub2api);
+    if (!sub2api.degraded()) {
       try {
         const emails = [...new Set(keys.map((k) => k.deployer))];
         balances = await Promise.all(
@@ -3795,9 +3795,9 @@ export function registerPackRoutes(app, {
       // than failing the read (the write path still refuses unvalidated models).
       let lanes = null;
       try {
-        const sub2api = cfg.sub2api ? createSub2apiClient(cfg.sub2api) : null;
+        const sub2api = createGatewayAdmin(cfg.sub2api);
         const key = registry.deploymentKeysForPack(id).find((k) => k.agentId === row.agentId)?.keyValue;
-        if (sub2api && !sub2api.degraded() && key) lanes = await sub2api.listKeyModels(key);
+        if (!sub2api.degraded() && key) lanes = await sub2api.listKeyModels(key);
       } catch { /* advisory only */ }
       res.json({
         config: {
@@ -3861,8 +3861,8 @@ export function registerPackRoutes(app, {
       // Lane layer (the same one the deploy route runs): deployment key's
       // live sub2api group lanes ∩ the contract whitelist. The inactive
       // plane refuses — an unvalidatable model never lands on a live agent.
-      const sub2api = cfg.sub2api ? createSub2apiClient(cfg.sub2api) : null;
-      if (!sub2api || sub2api.degraded()) {
+      const sub2api = createGatewayAdmin(cfg.sub2api);
+      if (sub2api.degraded()) {
         return res.status(503).json({ error: "billing plane not configured — model lanes cannot be validated" });
       }
       const key = registry.deploymentKeysForPack(id).find((k) => k.agentId === row.agentId)?.keyValue;

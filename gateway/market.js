@@ -10,9 +10,16 @@
 // v1 闭环抵扣：vendor 主体的已结收益可被其绑定成员在购买时抵扣
 // （credit_vendor_slug 单池归属——design D2 折中，粗粒度按用户裁决）；
 // 分成只认成交记，调用量计费链（sub2api 边界结算）与本账本零交集。
+//
+// add-payment-ledger-infrastructure 5.1/5.2: the gateway admin door now comes
+// from fd-payments (createGatewayAdmin) — this module holds no sub2api admin
+// credential and names no SUB2API_* env. `deps.sub2api` stays as the injection
+// seam (tests mount their own port); the default is fd-payments' port, whose
+// credential is resolved inside fd-payments/src/gateway-admin.js. Money shapes
+// are untouched (5.3): same operation, same amount, same `mkt_<rowId>` keys.
 
 import { randomBytes } from "node:crypto";
-import { createSub2apiClient } from "../lib/sub2api-admin.js";
+import { createGatewayAdmin } from "../fd-payments/src/index.js";
 import { redactDetail } from "../lib/error-redaction.js";
 
 // 平台抽成（ADR-0022 默认档 30%）：快照进成交行，改档只影响其后成交。
@@ -251,7 +258,8 @@ export function registerMarketRoutes(app, {
     }
     return user;
   };
-  const sub2api = () => deps.sub2api ?? createSub2apiClient();
+  // 网关 admin 端口：注入优先（测试），否则由 fd-payments 建（凭据在它内部解析）。
+  const sub2api = () => deps.sub2api ?? createGatewayAdmin();
   const shareRate = deps.shareRate ?? shareRateDefault();
   const round2 = (n) => Math.round(n * 100) / 100;
 

@@ -1,5 +1,9 @@
 // 对外导出面：业务模块与测试都从这里拿，不深层 import 内部文件。
 export { createPaymentsService } from "./service.js";
+// 5.1/5.2 的迁移面：业务模块只从这里拿 admin 端口，凭据解析留在 fd-payments 内部。
+export { createGatewayAdmin, createQuotaGateway, resolveGatewayAdminConfig } from "./gateway-admin.js";
+// 2.4 的账本内核：usage 快照 → 差额 → consume 流水（接线属 §8.2）。
+export { createUsageBackfill, costToMinor, usageDimension, utcDay } from "./usage.js";
 export { createMemoryStore } from "./store/memory.js";
 export { assertStoreShape } from "./store/contract.js";
 export { createEpayAdapter, epaySign, epaySignBase } from "./channels/epay.js";

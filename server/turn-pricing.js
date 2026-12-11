@@ -16,12 +16,18 @@
 // v1 estimate口径 = model default price ×1.0 (no group multiplier / effort
 // multiplier) — the reconciliation factor surfaces them instead of the
 // platform re-deriving 词元's billing logic (design D3).
+//
+// add-payment-ledger-infrastructure 5.1/5.2: the admin door comes from
+// fd-payments (createGatewayAdmin) — this module no longer imports the sub2api
+// admin client and no longer names SUB2API_* credentials. The credential is
+// resolved inside fd-payments/src/gateway-admin.js (the credential boundary);
+// every read below keeps its exact shape (5.3: semantics unchanged).
 
-import { createSub2apiClient } from "../lib/sub2api-admin.js";
+import { createGatewayAdmin } from "../fd-payments/src/index.js";
 
 const REFRESH_MS = 10 * 60_000;
 
-const client = createSub2apiClient();
+const client = createGatewayAdmin();
 // Cache: model id → { input, output, cacheWrite, cacheRead, pricingAt }.
 // Single-flight per model: a burst of unseen models coalesces into one fetch.
 const cache = new Map();
@@ -113,7 +119,7 @@ async function fetchModel(model) {
 // Fill prices for the given model ids. Never throws — a pricing outage must
 // not break whatever called it (boot, timer, turn seam).
 export async function refreshTurnPricing(models = [], { retryUnpriced = false } = {}) {
-  if (clientRef.client.degraded()) return { ok: false, reason: "SUB2API_ADMIN_KEY not configured" };
+  if (clientRef.client.degraded()) return { ok: false, reason: "gateway admin credential not configured (fd-payments)" };
   if (retryUnpriced) unpricedAt.clear(); // the periodic window retries absent prices
   let fetched = 0;
   for (const id of models) {
@@ -135,7 +141,7 @@ export async function refreshTurnPricing(models = [], { retryUnpriced = false } 
 // first turns already price. Returns the timer for unref by the caller.
 export function attachTurnPricing({ modelsProvider = null, intervalMs = REFRESH_MS } = {}) {
   if (clientRef.client.degraded()) {
-    return { timer: null, warmup: Promise.resolve({ ok: false, reason: "SUB2API_ADMIN_KEY not configured" }) };
+    return { timer: null, warmup: Promise.resolve({ ok: false, reason: "gateway admin credential not configured (fd-payments)" }) };
   }
   const warmup = (async () => {
     const ids = typeof modelsProvider === "function" ? await modelsProvider() : [];

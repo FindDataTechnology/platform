@@ -18,7 +18,13 @@
 
 import express from "express";
 import { createConnectorMediation } from "../lib/connector-mediation.js";
-import { createSub2apiClient } from "../lib/sub2api-admin.js";
+// add-payment-ledger-infrastructure 5.1/5.2: the billing plane is reached
+// through fd-payments' admin port. This module holds no sub2api credential and
+// reads no SUB2API_* env; `deployConfig().sub2api`, when a caller injects one
+// (tests), is passed through as the port config. The host-settle arithmetic
+// (minutes × rate, `usage_id` as the idempotency key, operation "subtract")
+// is unchanged (5.3).
+import { createGatewayAdmin } from "../fd-payments/src/index.js";
 import { VISITOR_ACTOR_MAX, isVisitorScope, sharedVisitorActors } from "../lib/visitor-actor-registry.js";
 
 // The service-credential gate. Exported because two config routes stayed in
@@ -140,8 +146,8 @@ app.post("/api/packs/internal/deployments/:packId/:agentId/host-settle", express
     }
     return res.status(404).json({ error: "no such deployment", code: "NO_SUCH_DEPLOYMENT" });
   }
-  const sub2api = deployConfig().sub2api ? createSub2apiClient(deployConfig().sub2api) : null;
-  if (!sub2api || sub2api.degraded()) {
+  const sub2api = createGatewayAdmin(deployConfig()?.sub2api);
+  if (sub2api.degraded()) {
     return res.status(503).json({ error: "billing plane not configured" });
   }
   const amount = Number((minutes * rate).toFixed(4));
