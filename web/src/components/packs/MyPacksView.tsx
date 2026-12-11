@@ -11,6 +11,22 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "./Badge";
 import { VendorEarningsPanel } from "./VendorEarningsPanel";
 import { updatablesFrom, runBulkUpdate, type BulkResult } from "@/lib/pack-bulk-update";
+import { useAppConfig } from "@/hooks/useAppConfig";
+
+// The manifest `dashboard` section (openspec: pack-native-dashboards). Typed
+// locally on purpose: the section is a pack-declaration, not a field of every
+// manifests' TS model, and a host must read it without a second schema copy.
+interface DashboardDecl {
+  title?: string;
+  entry?: string;
+  files?: Record<string, string>;
+}
+
+/** The pack's own UI declaration, or null. Read off the installed manifest. */
+function dashboardOf(pack: InstalledPack): DashboardDecl | null {
+  const decl = (pack.manifest as unknown as { dashboard?: DashboardDecl } | undefined)?.dashboard;
+  return decl && typeof decl === "object" ? decl : null;
+}
 
 interface UninstallPreview {
   packId: string;
@@ -24,10 +40,18 @@ interface UninstallPreview {
   // ledger, not deleted (the same "kept items" contract as mcpServersKept).
   botsCredentialsKept?: string[];
   mcpServersKept: string[];
+  // Pack-native dashboard disclosure (pack-native-dashboards 2.2): uninstalling
+  // also removes the pack's hosted UI, so the preview says so.
+  dashboard?: { title?: string | null; fileCount?: number; bytes?: number } | null;
 }
 
 export function MyPacksView() {
   const { t } = useTranslation();
+  const config = useAppConfig();
+  // The facet deployment's base (the same runtime config the tide board reads).
+  // A pack dashboard is hosted BY FACET, so its URL is this base + the hosting
+  // route — no hardcoded host, and no link at all when the base is unset.
+  const facetBase = String(config?.tideBoardUrl ?? "").trim().replace(/\/+$/, "");
   const [packs, setPacks] = useState<InstalledPack[]>([]);
   const [latest, setLatest] = useState<Record<string, number>>({});
   // 市场列表读不到时 `latest` 是空的。空 != 「都已是最新」——必须能区分，
@@ -200,11 +224,23 @@ export function MyPacksView() {
       {packs.length === 0 && <p className="text-sm text-muted-foreground">{t("packs.mine.empty")}</p>}
       {packs.map((pack) => {
         const hasUpdate = updatables.includes(pack);
+        const dash = dashboardOf(pack);
         return (
           <div key={pack.packId} className="border border-border rounded-lg p-4" data-testid={`my-pack-${pack.packId}`}>
             <div className="flex items-center gap-2">
               <span className="font-medium text-foreground">{pack.name}</span>
               <span className="text-xs text-muted-foreground">v{pack.version}</span>
+              {dash ? (
+                // Executable UI disclosure (pack-native-dashboards): the row says
+                // the pack ships its own dashboard before anyone opens it.
+                <span
+                  className="inline-flex items-center rounded-full border border-primary/40 px-2 py-0.5 text-xs text-primary"
+                  title={dash.title ?? dash.entry ?? undefined}
+                  data-testid={`pack-dashboard-badge-${pack.packId}`}
+                >
+                  dashboard
+                </span>
+              ) : null}
               {pack.source === "bundle" || pack.source === "builtin" ? (
                 // Provenance badge: neither is on the market, so the upgrade
                 // action has nowhere to fetch from; label the origin instead.
@@ -225,6 +261,21 @@ export function MyPacksView() {
                 </span>
               )}
               <div className="ml-auto flex gap-2">
+                {dash && facetBase ? (
+                  // Second channel, facet-hosted URL opened by the host (same
+                  // asset the sandbox route serves; the 壹座 catalog
+                  // external-service entry is the third channel and is tracked
+                  // in the change's tasks, not hardcoded here).
+                  <a
+                    className="inline-flex items-center rounded-md border border-border px-3 py-1.5 text-sm text-foreground hover:border-primary"
+                    href={`${facetBase}/api/pack-dashboard/${encodeURIComponent(pack.packId)}/`}
+                    target="_blank"
+                    rel="noreferrer"
+                    data-testid={`pack-dashboard-open-${pack.packId}`}
+                  >
+                    {t("packs.mine.openDashboard", { defaultValue: "打开看板" })}
+                  </a>
+                ) : null}
                 {hasUpdate && (
                   <Button
                     size="sm"
@@ -285,6 +336,16 @@ export function MyPacksView() {
             <p className="text-xs text-muted-foreground">
               {t("packs.uninstall.mcpKept", { servers: preview.mcpServersKept.join(", ") || "—" })}
             </p>
+            {preview.dashboard ? (
+              <p className="text-xs text-muted-foreground" data-testid="pack-uninstall-dashboard">
+                {t("packs.uninstall.dashboard", {
+                  defaultValue: "含自定义 dashboard：{{title}} · {{files}} 个文件 · {{bytes}} 字节（随包移除，托管 URL 立即 404）",
+                  title: preview.dashboard.title ?? "—",
+                  files: preview.dashboard.fileCount ?? 0,
+                  bytes: preview.dashboard.bytes ?? 0,
+                })}
+              </p>
+            ) : null}
             {(preview.botsCredentialsKept ?? []).length > 0 && (
               <p className="text-xs text-muted-foreground">
                 {t("packs.uninstall.botsCredentialsKept", { bots: (preview.botsCredentialsKept ?? []).join(", ") })}

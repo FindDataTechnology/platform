@@ -32,6 +32,17 @@ import { moduleSupport } from "./lib/harness-catalog.js";
 import { checkPluginSupply, describePluginSupplyFailure, pluginSupplyOk } from "./lib/pack-plugins.js";
 import { mcpBudgetCheck } from "./lib/cell-mcp-budget.js";
 import { installBenchEntry } from "./lib/bench-ability.js";
+// Pack-native dashboard assets (pack-native-dashboards 2.1): the section rules,
+// the install plan and the on-disk reconciliation all live in one module so
+// the installer and the host route cannot disagree about what "declared" means.
+import {
+  DASHBOARD_STORE_SUBDIR,
+  dashboardDisclosure,
+  dashboardRootFor,
+  materializeDashboardAssets,
+  planDashboardAssets,
+  removeDashboardAssets,
+} from "./lib/pack-dashboard-spec.js";
 import {
   PACK_BOT_CREDENTIAL_KEY,
   packBotMeta,
@@ -469,6 +480,27 @@ export async function installPack({
   const report = { skills: [], mcpServers: [], agents: [], bots: [] };
   const moduleReport = declarativeModuleReport(manifest);
   if (Object.keys(moduleReport).length > 0) report.modules = moduleReport;
+
+  // Pack-native dashboard (pack-native-dashboards 2.1/2.2): the manifest
+  // declares it, the store owns the bytes. The plan is computed once, before
+  // anything is written; the disclosure rides the install report so the
+  // operator sees "this pack ships executable UI (title / files / bytes)"
+  // BEFORE they trust the pack. Absent ⇒ no `dashboard` key, byte-identical
+  // report for every existing pack.
+  const dashboardPlan = manifest.dashboard ? planDashboardAssets(manifest.dashboard) : null;
+  if (dashboardPlan) {
+    if (!dashboardPlan.ok) {
+      // Unreachable through installPack (validatePackManifest just passed) —
+      // but a plan that will not write must fail the install, never half-land.
+      throw Object.assign(new Error("Invalid dashboard declaration"), {
+        status: 400,
+        code: "dashboard_plan_invalid",
+        details: dashboardPlan.errors,
+      });
+    }
+    report.dashboard = dashboardDisclosure(dashboardPlan);
+  }
+  const dashboardRoot = dashboardPlan ? dashboardRootFor(storeDir(DASHBOARD_STORE_SUBDIR), packId) : null;
   const pruned = { skills: [], bots: [], keptModified: [] };
   const effects = { mcpChanged: false, catalogChanged: false, botsChanged: false };
 
@@ -566,6 +598,7 @@ export async function installPack({
   const touchedSkills = new Set();
   const botSideEffects = { reloads: [], consumed: [] };
   let droppedBots = [];
+  let dashboardLanded = null;
   let installed;
   try {
     installed = db.runInTransaction(() => {
@@ -655,6 +688,20 @@ export async function installPack({
       }
       report.pruned = pruned;
 
+      // Dashboard assets land inside the same all-or-nothing block as the
+      // pack-owned rows: a rollback re-syncs the tree to the PREVIOUS
+      // declaration (see the catch), so "installed" and "servable" never
+      // disagree. The audit file records per-file sha256; an upgrade removes
+      // the files the new version no longer declares, so an old executable can
+      // never stay reachable at the same URL.
+      if (dashboardPlan) {
+        dashboardLanded = materializeDashboardAssets({ root: dashboardRoot, plan: dashboardPlan });
+        report.dashboard = { ...report.dashboard, hash: dashboardLanded.hash, removed: dashboardLanded.removed };
+      } else if (previous?.manifest?.dashboard) {
+        // The upgrade dropped the segment entirely: the tree goes with it.
+        removeDashboardAssets(dashboardRootFor(storeDir(DASHBOARD_STORE_SUBDIR), packId));
+      }
+
       // LAST: the installed row is the durable "this pack is installed" fact.
       return db.upsertInstalledPack({
         packId,
@@ -676,6 +723,22 @@ export async function installPack({
         else skillMaterialize.removeSkill({ name, originPackId: packId });
       } catch (e) {
         console.warn(`[packs] failed to restore skill "${name}" after a rolled-back install: ${e.message}`);
+      }
+    }
+    // Same discipline for the dashboard tree: restore what the PREVIOUS
+    // installed manifest declared (or remove it when the failing install was
+    // the first one). A rollback must leave the URL serving exactly what the
+    // still-installed version promised — not the failed version's bytes.
+    if (dashboardPlan || previous?.manifest?.dashboard) {
+      try {
+        const prevSection = previous?.manifest?.dashboard;
+        const prevPlan = prevSection ? planDashboardAssets(prevSection) : null;
+        materializeDashboardAssets({
+          root: dashboardRootFor(storeDir(DASHBOARD_STORE_SUBDIR), packId),
+          plan: prevPlan?.ok ? prevPlan : null,
+        });
+      } catch (e) {
+        console.warn(`[packs] failed to restore dashboard assets after a rolled-back install: ${e.message}`);
       }
     }
     err.details = {
@@ -810,6 +873,9 @@ export function uninstallPreview(packId) {
       .filter(({ row }) => Object.keys(operatorCredentials(row)).length > 0)
       .map(({ entry }) => entry.id),
     mcpServersKept: (manifest.mcpServers ?? []).map((m) => m.registryName),
+    // Disclosure before removal (pack-native-dashboards 2.2): the operator sees
+    // that an executable UI is part of what uninstalling takes away.
+    ...(manifest.dashboard ? { dashboard: dashboardDisclosure(manifest.dashboard) } : {}),
   };
 }
 
@@ -838,6 +904,10 @@ export function uninstallPack({ packId, force = false, hooks = {} }) {
   if (preview.bots.length > 0) detachBotRows(packOwnedBots(packId, manifest));
   const hadAgents = (manifest.agents ?? []).length > 0;
   db.deleteInstalledPack(packId);
+  // The pack's dashboard tree follows its pack: ac-pnd-2's contract is that an
+  // uninstalled dashboard URL answers 404, and a leftover tree would keep
+  // serving bytes the manifest no longer vouches for.
+  const dashboardGone = manifest.dashboard ? removeDashboardAssets(dashboardRootFor(storeDir(DASHBOARD_STORE_SUBDIR), packId)) : null;
   // The pack is gone, so its declared bindings are history, not requirements —
   // mark them `deprecated` rather than leaving whatever state they last held.
   // Left at `missing`, the settings card kept reporting "1 pack · 1 binding ·
@@ -875,5 +945,6 @@ export function uninstallPack({ packId, force = false, hooks = {} }) {
     botsCredentialsKept: preview.botsCredentialsKept,
     modifiedSkillsLost: preview.modifiedSkills,
     mcpServersKept: preview.mcpServersKept,
+    ...(dashboardGone ? { removedDashboard: dashboardGone.removed } : {}),
   };
 }

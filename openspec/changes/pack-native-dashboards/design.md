@@ -88,3 +88,18 @@
 
 - dashboard 内若需写动作（如取消任务），首版走宿主面；后续「受控写通道」（dashboard 经宿主 postMessage 请求、宿主代发）是否要做——留给下一轮，本 change 不做。
 - pack 更新时 dashboard 资产的增量替换与旧文件清理——按 skill.files 的更新纪律同款处理，实施时对齐。
+
+## 实施记录（2026-12-11）
+
+三处实施时落定的口径，写在这里以免下一个读者重推：
+
+1. **字节通道 = `dashboard.files`**（路径→文本，键与 `entry`/`assetsDir` 同为 pack 根相对）。市场安装只交
+   manifest（`skill.files` 同款先例），pack 能装上的东西必须在 manifest 里；`web/` 目录是同一份内容的
+   可读/可打包副本，`build.mjs --check` 钉住不漂移。二进制资产（图片/字体）v1 不收，托管侧 MIME 白名单
+   已为下一轮备好。
+2. **托管路由允许匿名**：只读静态字节、零数据访问，standalone 通道必须能直开。数据面的鉴权留在
+   `/api/tide/*` 自己身上——沙箱（无 same-origin）里页面拿到 401 就渲染「需要登录」的诚实态，
+   绝不因为托管路由放行而把数据面开洞。
+3. **`CSP: sandbox allow-scripts` 的代价是模块脚本要走 CORS**：托管响应带 `Access-Control-Allow-Origin: *`
+   （公开字节，无凭据）。`/api/tide/*` 已有 `corsRead`；`/api/mypacks` 一类宿主读面未开 CORS，
+   所以 pack 发现面在沙箱里按“不可达”诚实降级，而不是偷偷放宽 CSP。
