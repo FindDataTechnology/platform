@@ -12,6 +12,8 @@
 //   tide list [--wave <id>] [--json]             # tasks: id, change, status, gate
 //   tide show <taskId> [--json]                  # one task + its event trail
 //   tide events <taskId> [--json]                # raw task_events
+//   tide watch [--since <iso|epoch-ms>] [--follow] [--once] [--json]
+//                                                # tail: 卡终态 + wave.closed，一行一事件
 //   tide admit --change <id> [--json]            # merge admission: three evidences, exit 0|1|2
 //   tide review-state <taskId> --verdict pass|fail --reasons "r1;r2"
 //                                                # reviewer files a verdict into review_ledger
@@ -51,7 +53,7 @@ import { runCwdOf } from "../server/tide-task-card.js";
 //              and dispatched INTO the package.
 const HOME_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const REPO = process.cwd();
-const TIDE_COMMANDS = ["status", "budget", "list", "show", "events", "admit", "review-state", "dispatch", "ask", "cancel", "requeue", "wave", "pair-repair", "env-round", "reconcile", "blueprint"];
+const TIDE_COMMANDS = ["status", "budget", "list", "show", "events", "watch", "admit", "review-state", "dispatch", "ask", "cancel", "requeue", "wave", "pair-repair", "env-round", "reconcile", "blueprint"];
 
 /**
  * The exec-type worker scripts this wrapper delegates to. They live in
@@ -219,6 +221,10 @@ export function usageText() {
     "                                 不给 --wave 时默认最近 10 个波次（--all 看全部）",
     "  show <taskId> [--all]          单个任务：摘要头（改名/状态/gate 人话/下一步/runCwd）+ 最近 10 条事件",
     "  events <taskId>                原始 task_events",
+    "  watch [--since <iso|epoch-ms>] [--follow] [--once] [--json]",
+    "                                 尾随台账：逐行打印卡终态（done/blocked/failed/cancelled）与 wave.closed；",
+    "                                 缺省 --since=now；默认无 open 波时退出，--follow 常驻轮询，",
+    "                                 --once 排空当前即退出（测试用），--json 每行一个事件对象",
     "  admit --change <id>            合并准入：读该 change 的 implement/review/verify 任务行与审核记录，",
     "                                 经 mergeGateFor 出 verdict/missing；exit 0=可合 1=不可合 2=用法错误或 change 无任务行",
     "           [--json]              结构化输出 {ok, changeId, missing, evidence, envGatedPending}",
@@ -507,6 +513,53 @@ function eventLine(e) {
   const kind = e?.kind ?? e?.type ?? "";
   const detail = JSON.stringify(e?.evidence ?? e?.detail ?? "");
   return `  ${at} ${kind} ${detail.slice(0, 100)}`;
+}
+
+// ── tide watch (tide-watch-notify 1.1) ─────────────────────────────────────
+// The ledger already records every terminal transition; what was missing is a
+// resident READER, so a caller waits for the event instead of sleeping and
+// polling `tide status`. One line per event, both tables.
+
+/** The task states a watcher cares about — the same words the ledger writes. */
+export const WATCH_TERMINAL_TARGETS = Object.freeze(["done", "blocked", "failed", "cancelled"]);
+
+/** `--since <iso|epoch-ms>` → epoch ms; null = unusable (usage error). */
+export function parseSinceMs(raw, fallback = Date.now()) {
+  if (raw == null || String(raw).trim() === "") return fallback;
+  const n = Number(raw);
+  if (Number.isFinite(n)) return n;
+  const t = Date.parse(String(raw));
+  return Number.isFinite(t) ? t : null;
+}
+
+/** One event → the watch line, or null when it is not a terminal event. */
+export function watchLineOf(e) {
+  const to = e?.detail?.to;
+  if (e?.kind === "task.transition" && WATCH_TERMINAL_TARGETS.includes(to)) {
+    return `TASK ${e.taskId} -> ${to} (${e.detail.reason ?? "-"})`;
+  }
+  if (e?.kind === "wave.closed") return `WAVE ${e.waveId} closed`;
+  return null;
+}
+
+/**
+ * One drain round: merge both tables' rows after the cursors, oldest first,
+ * terminal-filtered. Returns the picked events and the cursors advanced past
+ * every row FETCHED (not only the picked ones), so a non-terminal row does not
+ * sit in front of the cursor forever.
+ *
+ * shortcut: the cursor is `at` (ms) and the ledger queries are `at > cursor`,
+ * so an event written in the same millisecond after a drain is invisible to
+ * the next poll; upgrade to an id-based cursor if that window ever matters.
+ */
+export function watchBatch({ taskEvents = [], waveEvents = [], taskCursor = 0, waveCursor = 0 } = {}) {
+  const nextTask = taskEvents.reduce((m, e) => Math.max(m, e?.at ?? 0), taskCursor);
+  const nextWave = waveEvents.reduce((m, e) => Math.max(m, e?.at ?? 0), waveCursor);
+  const picked = [
+    ...taskEvents.filter((e) => watchLineOf(e) !== null).map((e) => ({ e, table: "task" })),
+    ...waveEvents.filter((e) => watchLineOf(e) !== null).map((e) => ({ e, table: "wave" })),
+  ].sort((a, b) => (a.e.at - b.e.at) || (a.table === b.table ? (a.e.id - b.e.id) : a.table === "task" ? -1 : 1));
+  return { events: picked.map((p) => p.e), taskCursor: nextTask, waveCursor: nextWave };
 }
 
 /**
@@ -944,6 +997,55 @@ async function main(argv) {
     // can pipe it straight into jq.
     if (json) console.log(JSON.stringify(events));
     else for (const e of events) console.log(JSON.stringify(e));
+    return 0;
+  }
+
+  if (cmd === "watch") {
+    // Resident terminal-event reader (tide-watch-notify 1.1). The coordinator
+    // used to learn "the lane finished" by sleeping and polling `tide status`;
+    // the ledger already writes every terminal transition, so one subscription
+    // here is the event stream. Exit posture: --once drains and exits (tests);
+    // otherwise keep polling while any wave is open and exit 0 when none is;
+    // --follow never exits on its own.
+    const sinceRaw = flagValue(argv, "since");
+    const since = parseSinceMs(sinceRaw);
+    if (since === null) {
+      console.error("tide watch: --since 需为 ISO 时间或 epoch 毫秒（例：--since 2026-12-12T00:00:00Z）");
+      return 2;
+    }
+    const once = hasFlag(argv, "once");
+    const follow = hasFlag(argv, "follow");
+    const pollMs = 2000;
+    let taskCursor = since;
+    let waveCursor = since;
+    const drain = () => {
+      const taskEvents = ledger.taskLedgerEnabled?.() === false
+        ? []
+        : ledger.listTaskEventsSince(taskCursor);
+      const batch = watchBatch({
+        taskEvents,
+        waveEvents: ledger.listWaveEventsSince(waveCursor),
+        taskCursor,
+        waveCursor,
+      });
+      taskCursor = batch.taskCursor;
+      waveCursor = batch.waveCursor;
+      for (const e of batch.events) {
+        if (json) console.log(JSON.stringify({ ...e, line: watchLineOf(e) }));
+        else console.log(watchLineOf(e));
+      }
+      return batch.events.length;
+    };
+    drain();
+    if (once) return 0;
+    // Loop until every wave is closed; --follow ignores that exit, forever.
+    const anyOpenWave = () => {
+      try { return ledger.countOpenWaves() > 0; } catch { return false; }
+    };
+    while (follow || anyOpenWave()) {
+      await new Promise((r) => setTimeout(r, pollMs));
+      drain();
+    }
     return 0;
   }
 
