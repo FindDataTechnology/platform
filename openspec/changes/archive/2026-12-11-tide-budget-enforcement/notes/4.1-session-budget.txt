@@ -1,0 +1,13 @@
+session_budget rows (/var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/tide-4-1-Dclaef/tide.db):
+seed-live-1	task=-	parent=-	agent=seed-lane	opened=2026-12-11T10:04:28.794Z	OPEN
+seed-live-2	task=-	parent=-	agent=seed-lane	opened=2026-12-11T10:04:28.794Z	OPEN
+seed-closed-1	task=-	parent=-	agent=seed-lane	opened=2026-12-11T10:09:28.794Z	closed=2026-12-11T10:10:28.794Z
+seed-closed-2	task=-	parent=-	agent=seed-lane	opened=2026-12-11T10:09:28.794Z	closed=2026-12-11T10:10:28.794Z
+seed-closed-3	task=-	parent=-	agent=seed-lane	opened=2026-12-11T10:09:28.794Z	closed=2026-12-11T10:10:28.794Z
+seed-closed-4	task=-	parent=-	agent=seed-lane	opened=2026-12-11T10:09:28.794Z	closed=2026-12-11T10:10:28.794Z
+seed-closed-5	task=-	parent=-	agent=seed-lane	opened=2026-12-11T10:09:28.794Z	closed=2026-12-11T10:10:28.794Z
+backlog:backlog-1796984369018-2e8im3:task:bl-budget-4-1-fixture:1796984369029	task=bl-budget-4-1-fixture	parent=backlog:backlog-1796984369018-2e8im3	agent=doubao	opened=2026-12-11T10:19:29.029Z	closed=2026-12-11T10:19:38.247Z
+
+open now: 2
+task_ledger(bl-budget-4-1-fixture): {"task_id":"bl-budget-4-1-fixture","status":"ready","evidence_ref":"{\"runner\":\"facet-chat\",\"attempt\":1,\"rounds\":[{\"round\":1,\"verdict\":\"converged\",\"reason\":\"deliverable_observed\",\"stopReason\":\"end_turn\",\"declaration\":\"required\",\"deliverable\":{\"observed\":true,\"reason\":\"deliverable_observed\",\"files\":[\"openspec/changes/budget-4-1-fixture/tasks.md\"],\"commits\":1,\"anyFiles\":[\"openspec/changes/budget-4-1-fixture/tasks.md\",\"fixture-deliverable-8917.txt\"],\"baseReadable\":true},\"promptKind\":\"task\"}],\"convergence\":{\"verdict\":\"converged\",\"reason\":\"deliverable_observed\",\"stopReason\":\"end_turn\",\"declaration\":\"required\"},\"deliverable\":{\"observed\":true,\"reason\":\"deliverable_observed\",\"files\":[\"openspec/changes/budget-4-1-fixture/tasks.md\"],\"commits\":1,\"anyFiles\":[\"openspec/changes/budget-4-1-fixture/tasks.md\",\"fixture-deliverable-8917.txt\"],\"baseReadable\":true},\"stopReason\":\"end_turn\",\"text\":\"fixture done\",\"usage\":null,\"cwd\":\"/var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/tide-4-1-Dclaef/repo\"}"}
+refusals: []

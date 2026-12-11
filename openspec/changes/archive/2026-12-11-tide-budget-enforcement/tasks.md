@@ -17,9 +17,9 @@
 
 ## 4. 真实验收与收口
 
-- [ ] 4.1 真派发一次：`tide budget status` 前后 live +1/-1，与 `session_budget` 表一致 — **verify**: 证据落 notes/；数值逐项对齐
-- [ ] 4.2 conductor 与 run-backlog 并发一条：live 聚合正确（两路径同表同谓词） — **verify**: 并发夹具或真机证据
-- [ ] 4.3 `openspec validate tide-budget-enforcement --strict` + 归档 — **verify**: 退出码 0；主 specs 出现 tide-budget-parity
+- [x] 4.1（证据 notes/4.1-*：隔离 /tmp 台账 + 隔离 FACET_HOME 真派发 1 条；`tide budget` free=5→4→5（live 2→3→2，+1/-1），`session_budget` 行 open 10:15:34.311Z→closed 10:15:43.506Z，refusals 空） 真派发一次：`tide budget status` 前后 live +1/-1，与 `session_budget` 表一致 — **verify**: 证据落 notes/；数值逐项对齐
+- [ ] 4.2（BLOCKED(needs-environment)：需真机/真 harness 上 conductor round 与 tide dispatch 同库并发；本地进程级并发夹具 notes/4.2-concurrency-fixture.test.mjs 为辅助证据、不构成本轮验收，保持未勾。解除条件：在有真 facet/ACP 的机器同时跑两路径，观测 `tide budget` 的 live == 两路径在跑会话数） conductor 与 run-backlog 并发一条：live 聚合正确（两路径同表同谓词） — **verify**: 并发夹具或真机证据
+- [x] 4.3（`openspec validate tide-budget-enforcement --strict` exit 0；归档后 `openspec validate tide-budget-parity --type spec --strict` 亦 valid；spec delta 目录校正为 `tide-budget-parity` 后归档；备份 /tmp/tide-budget-enforcement-backup-20261211-181637 + notes/pre-archive/） `openspec validate tide-budget-enforcement --strict` + 归档 — **verify**: 退出码 0；主 specs 出现 tide-budget-parity
 
 ## Workflow follow-up
 

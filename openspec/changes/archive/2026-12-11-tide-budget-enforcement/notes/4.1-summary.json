@@ -1,0 +1,38 @@
+{
+  "change": "budget-4-1-fixture",
+  "taskId": "bl-budget-4-1-fixture",
+  "isolated": {
+    "db": "/var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/tide-4-1-Dclaef/tide.db",
+    "facetHome": "/var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/tide-4-1-Dclaef/home",
+    "sharedDbTouched": false
+  },
+  "limits": {
+    "maxLive": 7,
+    "maxNewPerHour": 20,
+    "maxChildrenPerSession": 4
+  },
+  "pristine": "tide budget: free=7 perHourRemaining=20 childrenRemaining=4\nlimits: maxLive=7 maxNewPerHour=20 maxChildrenPerSession=4\nrefusals: (none)",
+  "before": "tide budget: free=5 perHourRemaining=13 childrenRemaining=4\nlimits: maxLive=7 maxNewPerHour=20 maxChildrenPerSession=4\nrefusals: (none)",
+  "during": "tide budget: free=4 perHourRemaining=12 childrenRemaining=4\nlimits: maxLive=7 maxNewPerHour=20 maxChildrenPerSession=4\nrefusals: (none)",
+  "after": "tide budget: free=5 perHourRemaining=12 childrenRemaining=4\nlimits: maxLive=7 maxNewPerHour=20 maxChildrenPerSession=4\nrefusals: (none)",
+  "duringRow": {
+    "session_id": "backlog:backlog-1796984369018-2e8im3:task:bl-budget-4-1-fixture:1796984369029",
+    "task_id": "bl-budget-4-1-fixture",
+    "parent_id": "backlog:backlog-1796984369018-2e8im3",
+    "agent": "doubao",
+    "opened_at": 1796984369029,
+    "closed_at": null
+  },
+  "taskRow": {
+    "task_id": "bl-budget-4-1-fixture",
+    "status": "ready",
+    "evidence_ref": "{\"runner\":\"facet-chat\",\"attempt\":1,\"rounds\":[{\"round\":1,\"verdict\":\"converged\",\"reason\":\"deliverable_observed\",\"stopReason\":\"end_turn\",\"declaration\":\"required\",\"deliverable\":{\"observed\":true,\"reason\":\"deliverable_observed\",\"files\":[\"openspec/changes/budget-4-1-fixture/tasks.md\"],\"commits\":1,\"anyFiles\":[\"openspec/changes/budget-4-1-fixture/tasks.md\",\"fixture-deliverable-8917.txt\"],\"baseReadable\":true},\"promptKind\":\"task\"}],\"convergence\":{\"verdict\":\"converged\",\"reason\":\"deliverable_observed\",\"stopReason\":\"end_turn\",\"declaration\":\"required\"},\"deliverable\":{\"observed\":true,\"reason\":\"deliverable_observed\",\"files\":[\"openspec/changes/budget-4-1-fixture/tasks.md\"],\"commits\":1,\"anyFiles\":[\"openspec/changes/budget-4-1-fixture/tasks.md\",\"fixture-deliverable-8917.txt\"],\"baseReadable\":true},\"stopReason\":\"end_turn\",\"text\":\"fixture done\",\"usage\":null,\"cwd\":\"/var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/tide-4-1-Dclaef/repo\"}"
+  },
+  "openAtEnd": 2,
+  "refusals": [],
+  "childExit": {
+    "code": 1,
+    "signal": null
+  },
+  "assertions": "PASS"
+}
