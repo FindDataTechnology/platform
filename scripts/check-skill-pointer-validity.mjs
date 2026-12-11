@@ -179,7 +179,9 @@ export function readPack(packDir) {
  */
 export function orphanSkills(manifest) {
   const declared = (Array.isArray(manifest?.skills) ? manifest.skills : [])
-    .map((s) => (typeof s?.name === "string" ? s.name : null))
+    // A skills[] entry may also be a bare name string (older manifests); treating
+    // one as "not declared" would silently drop it from the orphan census.
+    .map((s) => (typeof s === "string" ? s : typeof s?.name === "string" ? s.name : null))
     .filter(Boolean);
   const referenced = new Set();
   for (const agent of Array.isArray(manifest?.agents) ? manifest.agents : []) {

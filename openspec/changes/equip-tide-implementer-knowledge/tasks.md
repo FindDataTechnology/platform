@@ -13,15 +13,18 @@
 
 - [x] 2.1 指针闸已由 `equip-proposer-product-blueprint` 先落（`scripts/check-skill-pointer-validity.mjs`，2026-12-11，commit 5b599db7e）：**复用不重写**——把三件新技能纳入扫描（`--pack fleet-packs/tide/tide-coding-roles` 已覆盖全 pack，确认输出含三件新技能名），失效报出 — **verify**: 对三件新技能首跑全绿；人为改一处指针 → 红
 - [x] 2.2 顺带扫既有技能（tide-openspec-workflow、proposer 三件）的指针（若有） — **verify**: 输出覆盖报告；既有技能无指针则记为 n/a
-- [ ] 2.3 进 CI 或并入既有 check 批 — **verify**: 跑通
-  - 现状：`scripts/check-skill-pointer-validity.mjs` 落地在 test/ 或 scripts/ 车道（unit-shard 的 scripts 条目 `*.test.mjs` 自动收）。**未接 CI 显式调用**；本轮未动（环境门）。
-  - **内容 caveat（worker 实测）**： 闸在 CI 跑不了：`DEFAULT_PACK` 落在 `<repo>/../fleet-packs/...`，GitHub runner 无此目录，实测 `✘ 找不到 pack manifest` **rc=2**；且 `.github/workflows/ci.yml`（gates job 是现成的 check 批）不在本簇文件白名单。**解除**：①把 `.github/workflows/ci.yml` 纳入白名单，或允许新增 `scripts/test-skill-pointer-validity.mjs`（进 `scripts` 车道即自动随 unit 分片跑，不需要改 workflow）；②先定「无 pack 检出时判什么」——要么加一次 pack 仓检出（跨仓凭据），要么显式跳过并打原因（不能静默绿）。见 `notes/implementation-facts.md` §4.3。
+- [x] 2.3 进 CI 或并入既有 check 批 — **verify**: 跑通
+  - 现状（上一轮实测）：`DEFAULT_PACK` 落在 `<repo>/../fleet-packs/...`，GitHub runner 无此目录，裸跑 `✘ 找不到 pack manifest` **rc=2**——所以「加一行 run」不是解，先要定「无 pack 检出时判什么」（见 `notes/implementation-facts.md` §4.3）。
+  - 落法（2026-12-11，implknow2）：gates job 新增 step `Skill pointer validity (real pack when checked out)`（`.github/workflows/ci.yml:462`）：①先跑 `--self-test`（15/15，闸自身红绿在 runner 上就有判据）；②`TIDE_PACK_DIR/manifest.json` 存在（本机 / 维护根，或将来的 pack 检出）→ 判真 pack，一处失效 rc=1；③不存在 → 打 `::warning title=Skill pointer gate skipped::` 后 rc=0——**缺检出是环境事实，明说跳过，不静默绿**。判定逻辑面另有夹具进 unit 车道（见 3.3）。
+  - 验证（把 step 的 `run:` 原文抽出来跑三分支）：无 pack → self-test `15/15 OK` + warning，`rc=0`；有 pack（夹具）→ `✔ 指针全部可解析（2 处 / 2 件技能，1 件孤儿（警告））`，`rc=0`；塞一处 `missing/gone.js` → `✘ 1 件技能有失效指针，共 1 处`，`rc=1`。YAML：`python3 -c 'yaml.safe_load(...)'` 通过，新 step 位于 `jobs.gates.steps[24]`（共 40 步）。见 `notes/ci-wiring-implknow2.md`。
 ## 3. pack 挂载与 persona
 
 - [x] 3.1 manifest skills[] +3；implementer `resources.skills` +3（与原 tide-openspec-workflow 共四件） — **verify**: pack 校验绿；其余五岗 skills 逐字段不变
 - [x] 3.2 implementer persona 增开工前置句（repo-discipline 与 constraint-reflex 开工必读、components-contract 做 UI 任务时读）；阻塞五类与 constraint-reflex 触发信号对齐 — **verify**: persona 含三技能名；两处信号一一对应
-- [ ] 3.3 孤儿技能 warn：技能声明了但无岗位引用时输出警告（不硬红，D 设计 Open Question 起步档） — **verify**: 夹具一条
-  - 本轮未做（worker 死在 runner 层）；`tide-product-blueprint` 等技能正被 proposer 引用，当前无孤儿。
+- [x] 3.3 孤儿技能 warn：技能声明了但无岗位引用时输出警告（不硬红，D 设计 Open Question 起步档） — **verify**: 夹具一条
+  - 判定在 `scripts/check-skill-pointer-validity.mjs:180` `orphanSkills()`：`skills[]` 声明名 − 所有岗位 `resources.skills` 引用集的差集；`resources` 缺失 / 非数组 / 条目为非字符串都不抛。pack 模式每次打印 `! 孤儿技能「X」：…（警告，不判红）`，**不翻转退出码**；`--strict-orphans` 是留给硬闸档的开关（同一夹具 rc=1）。
+  - 夹具（本条 verify）：`scripts/test-skill-pointer-validity.mjs` **11 例全绿**——孤儿 warn（rc=0 + 点名词 + 汇总计数）、`--strict-orphans`（rc=1）、全引用时无 warn 行、`resources` 畸形不抛、坏指针点名、改章节名被抓、空正文判红、零指针 rc=2、缺 manifest rc=2、纯文件名跳过而带章节仍核验、pack 相对指针走第二根。红绿对照：把 `orphanSkills` 改成恒 `return []` → 恰好 3 例红，还原 → 11/11 绿。
+  - 顺带补一处：`orphanSkills` 现在也认字符串形态的 `skills[]` 条目（原来这种声明会被静默漏出普查）。
 ## 4. 真跑验收
 
 - [ ] 4.1 跑一轮真 implementer 任务：notes 留至少一条「技能规则 → 实际行为」证据（如新测试进车道并跑绿 / 提交前查残留进程 / UI 引用 capability-index） — **verify**: 证据可直接对读技能条目；零证据判红

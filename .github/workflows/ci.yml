@@ -452,6 +452,24 @@ jobs:
       - name: Built-in packs shipped into image
         run: node scripts/test-builtin-pack-image-files.mjs
 
+      # 技能指针有效性（equip-tide-implementer-knowledge 2.3）：技能正文是被 agent
+      # **逐字读**的，里面每个「文件 + 章节」指针一旦指向改名/移走的章节就静默腐烂
+      # ——agent 照着错指针干活，而没有任何东西会红。pack 本体在 fleet-packs 另一只
+      # 仓，runner 上没有它的检出：这时**显式跳过并打 ::warning::**（缺检出是环境
+      # 事实，不能装作绿），判定逻辑由 unit 车道的
+      # scripts/test-skill-pointer-validity.mjs 夹具兜住；把 pack 检出到
+      # TIDE_PACK_DIR（本机 / 维护根即是）时判真 pack，一处失效即红。
+      - name: Skill pointer validity (real pack when checked out)
+        env:
+          TIDE_PACK_DIR: ${{ github.workspace }}/../fleet-packs/tide/tide-coding-roles
+        run: |
+          node scripts/check-skill-pointer-validity.mjs --self-test
+          if [ -f "$TIDE_PACK_DIR/manifest.json" ]; then
+            node scripts/check-skill-pointer-validity.mjs --pack "$TIDE_PACK_DIR"
+          else
+            echo "::warning title=Skill pointer gate skipped::no pack checkout at $TIDE_PACK_DIR (fleet-packs is a separate repo); the gate's fixtures run in the unit lane"
+          fi
+
       # facets 的可选数组字段（lines/domains）读成必填 = 一个残缺响应白屏整个目录
       # （2026-11-25：unlinedCount 的 effect 直接 facets.lines.reduce，三条 e2e 因
       # mock 缺该字段整页崩）。规则窄、无依赖、读仓即判。
