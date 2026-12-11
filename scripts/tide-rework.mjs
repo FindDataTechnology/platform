@@ -37,6 +37,7 @@ import { existsSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
+import * as ledgerLib from "../lib/wave-ledger.js";
 
 const require = createRequire(import.meta.url);
 const Database = require("better-sqlite3");
@@ -97,8 +98,10 @@ function main() {
   }
 
   if (apply) {
-    // Lazy import so report mode stays read-only even on a locked ledger.
-    const ledger = require("../lib/wave-ledger.cjs");
+    // Ledger writes must land in the SAME database the report just read (--db),
+    // not the module's default ~/.facet path.
+    ledgerLib.configureWaveLedgerDb(dbPath);
+    const ledger = ledgerLib;
     for (const r of rows) {
       if (r.route === "implementer") {
         ledger.taskTransitionById(r.taskId, "ready", {
