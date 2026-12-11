@@ -82,10 +82,10 @@ test("priority: first priority harness that is actually available wins; none →
 
 test("limits: per-harness + total from config; absent = Infinity (old behaviour)", () => {
   const config = { limits: { perHarness: { doubao: 7, claude: 5 }, total: 11 } };
-  assert.deepEqual(harnessLimitFor({ name: "doubao", config }), { perHarness: 7, total: 11 });
-  assert.deepEqual(harnessLimitFor({ name: "claude", config }), { perHarness: 5, total: 11 });
-  assert.deepEqual(harnessLimitFor({ name: "qwen", config }), { perHarness: Infinity, total: 11 });
-  assert.deepEqual(harnessLimitFor({ name: "doubao", config: null }), { perHarness: Infinity, total: Infinity });
+  assert.deepEqual(harnessLimitFor({ name: "doubao", config }), { perHarness: 7, total: 11, perHarnessPerHour: null });
+  assert.deepEqual(harnessLimitFor({ name: "claude", config }), { perHarness: 5, total: 11, perHarnessPerHour: null });
+  assert.deepEqual(harnessLimitFor({ name: "qwen", config }), { perHarness: Infinity, total: 11, perHarnessPerHour: null });
+  assert.deepEqual(harnessLimitFor({ name: "doubao", config: null }), { perHarness: Infinity, total: Infinity, perHarnessPerHour: null });
 });
 
 test("config round-trip preserves models/priority/limits; old file without them stays same", async () => {
