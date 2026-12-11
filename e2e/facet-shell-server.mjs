@@ -187,6 +187,26 @@ db.prepare(
   now - 5000,
 );
 db.close();
+// Install the mcp-local plugin (openspec: local-plugin-set): the catalog face IS
+// the plugin now — without it /api/mcp-catalog is honestly empty and the shell
+// spec's service-tab cards (catalog-card-mcp:*) never mount (snapshot 4168221
+// e2e shard 2 red). Installing mirrors a production deployment of the feature
+// instead of loosening the spec. The host syncs on registry mtime, so no
+// restart is needed; the CLI writes the same registry file.
+{
+  const cli = path.join(repo, "facet/cli/facet.js");
+  const pluginSrc = path.join(repo, "packs/mcp-local");
+  const r = spawnSync("node", [cli, "plugin", "add", pluginSrc], {
+    cwd: repo,
+    stdio: "inherit",
+    env: { ...process.env, FACET_DATA_ROOT: dataRoot, FACET_PLUGIN_ROOT: path.join(dataRoot, "plugins") },
+  });
+  if (r.status !== 0) {
+    console.error("[facet-shell] mcp-local plugin install failed");
+    process.exit(1);
+  }
+}
+
 console.log(`[facet-shell] ready on http://127.0.0.1:${PORT} (seeded 2 public packs)`);
 
 // Stay resident: Playwright tears the whole process group down.
