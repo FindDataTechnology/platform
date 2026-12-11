@@ -702,7 +702,15 @@ app.get("/api/plugins/events", (_req, res) => {
   res.json({ events: pluginHost.events() });
 });
 // 启起来（失败只记 warn，坏插件不让核心起不来——见 2.1「卸载后核心健康」）。
-await pluginHost.open();
+// The try/catch is the comment made real: a plugin whose activation hangs on an
+// unavailable runtime must not keep `/api/tide/*` from serving (measured
+// 2026-12-11: a broken local dsh profile made pluginHost.open() never resolve,
+// and the build smoke's first boot hung on it until timeout).
+try {
+  await pluginHost.open();
+} catch (err) {
+  console.warn(`[facet-plugins] open failed, core continues without plugins: ${err?.message ?? err}`);
+}
 // 挂在 SPA 静态之前：归属某个已装插件的路径必须是 404 或插件的面，不能掉进
 // index.html 拿一个软 200。
 app.use(pluginHost.middleware());
@@ -714,7 +722,12 @@ app.get(/^\/(?!api\/|auth\/).*/, (_req, res) => res.sendFile(path.join(WEB_DIST,
 await pairing.bindings.load();
 
 function onListening() {
-  console.log(`[facet] listening on http://${HOST ?? "0.0.0.0"}:${PORT} (public base ${PUBLIC_BASE})`);
+  // The ACTUAL bound port, not the configured one: PORT=0 means "any" and the
+  // old log printed `:0` while the server listened elsewhere — a build smoke
+  // parsing this line (and anyone running a second instance) read a lie.
+  const addr = server.address();
+  const boundPort = addr && typeof addr === "object" ? addr.port : PORT;
+  console.log(`[facet] listening on http://${HOST ?? "0.0.0.0"}:${boundPort} (public base ${PUBLIC_BASE})`);
   console.log(
     `[facet] registry at ${path.join(DATA_ROOT, "packs.db")}; login ${logtoAuth ? "enabled" : "DISABLED"}; ` +
       `proxy channel ${process.env.FACET_INTERNAL_TOKEN ? "armed" : "closed"}; pairing ${pairing.appAuth.configured ? "armed" : "closed"}; ` +

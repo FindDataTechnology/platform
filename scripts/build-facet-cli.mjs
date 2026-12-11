@@ -368,37 +368,38 @@ const boardSmoke = spawnSync(
       process.env.PORT = "0";
       process.env.HOST = "127.0.0.1";
       process.env.AUTH_MODE = "none";
-      await import(process.env.FACET_BOARD_ENTRY_URL);
-      // facet/index.js listens on PORT (0 => random) and now LOGS the actual
-      // bound port. Reading the log line is more reliable than probing
-      // process._getActiveHandles — the old probe found a handle whose
-      // address() was null and broke out of the loop with port undefined
-      // (every build failed at ERR_INVALID_URL, measured 2026-12-11).
-      const deadline = Date.now() + 15000;
-      let port = null;
-      const { spawn } = await import("node:child_process");
-      // Already imported above (this process IS the server); read the log by
-      // wrapping console.log before the import instead: capture via proc.
-      void spawn;
-      const origLog = console.log;
-      // The server module logs once on listen; grab the port from that line.
-      // (console.log is captured here because the import below runs in the
-      // same process.)
+      // facet/index.js listens on PORT (0 => random) and LOGS the actual bound
+      // port. Capture that line — but the hook must be installed BEFORE the
+      // import, because the listening log fires during the import itself (the
+      // first version captured after import and never saw it; measured
+      // 2026-12-11).
       let listeningLine = null;
+      const origLog = console.log;
       console.log = (...a) => {
         const line = a.map(String).join(" ");
-        if (/listening on http:\/\//.test(line)) listeningLine = line;
+        if (line.includes("listening on http://")) listeningLine = line;
         origLog(...a);
       };
+      await import(process.env.FACET_BOARD_ENTRY_URL);
+      const deadline = Date.now() + 15000;
+      let port = null;
       while (Date.now() < deadline && !listeningLine) {
         await new Promise((r) => setTimeout(r, 100));
       }
       console.log = origLog;
-      const m = /listening on http:\/\/[^:]+:(\d+)/.exec(listeningLine ?? "");
-      port = m ? Number(m[1]) : null;
+      // Parse the bound port by STRING ops: a regex literal here is inside the
+      // outer template string, where \/ unescapes to / and truncates it
+      // (SyntaxError: Unexpected identifier; measured 2026-12-11).
+      const marker = "listening on http://";
+      const at = (listeningLine ?? "").indexOf(marker);
+      if (at !== -1) {
+        const rest = listeningLine.slice(at + marker.length);
+        const digits = (rest.match(/^[^:]+:(\\d+)/) ?? [])[1];
+        port = digits ? Number(digits) : null;
+      }
       if (!port) { console.error("board smoke: server never logged a listening port"); process.exit(1); }
       const res = await fetch(\`http://127.0.0.1:\${port}/api/tide/tasks\`);
-      ok = res.status === 200;
+      const ok = res.status === 200;
       console.log("board smoke /api/tide/tasks:", res.status);
       process.exit(ok ? 0 : 1);
     `,
@@ -410,8 +411,8 @@ const boardSmoke = spawnSync(
   },
 );
 if (boardSmoke.status !== 0) {
-  console.error("build-facet-cli: dist/board/index.js cannot boot (GET /api/config != 200) — refusing to ship.");
-  console.error(`${boardSmoke.stdout ?? ""}${boardSmoke.stderr ?? ""}`.split("\n").slice(-10).join("\n"));
+  console.error("build-facet-cli: dist/board/index.js cannot boot (GET /api/tide/tasks != 200) — refusing to ship.");
+  console.error(`${boardSmoke.stdout ?? ""}${boardSmoke.stderr ?? ""}`.split("\n").slice(-25).join("\n"));
   process.exit(boardSmoke.status ?? 1);
 }
 
