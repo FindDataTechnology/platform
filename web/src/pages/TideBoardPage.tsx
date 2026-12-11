@@ -84,7 +84,7 @@ function buildColumns(base: string): DataTableColumn<TideTask>[] {
               <img
                 src={`${base}/api/browser/evidence/${e.path}`}
                 alt={`evidence ${e.path}`}
-                style={{ height: 28, border: "1px solid var(--border, #ccc)", borderRadius: 4 }}
+                style={{ height: 28, border: "1px solid hsl(var(--border))", borderRadius: 4 }}
               />
             </a>
           ))}

@@ -15,6 +15,10 @@
 //
 // Run: node --test scripts/bench-contract-parity.test.mjs
 
+// workspace-only: the green-baseline cases read the sibling ../law-bench producer
+// tree (maintenance root), absent in the public CI checkout — the shard walker
+// drops this file when the sibling is missing (same posture as tide-topology.test).
+
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
