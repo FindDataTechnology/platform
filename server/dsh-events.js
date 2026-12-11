@@ -487,6 +487,10 @@ export function attachDshEvents(ctx) {
 
   ctx.handleDshEvent = (notif) => {
     const { method } = notif || {};
+    // The 401 handler's async work (stale detection/renewal) is captured here
+    // so this function can RETURN it — await-able for tests and any caller
+    // that needs the chain settled. Callers that don't care ignore it.
+    let pendingStale = null;
     // Session routing (design D2 + live-runtime-control D4). One dsh runtime
     // multiplexes the web chat, every bot chat, and subagent children:
     //   - a notification whose session has a registered collector → collector
@@ -922,7 +926,11 @@ export function attachDshEvents(ctx) {
           clearUnattendedTimer(ctx.pendingQuestionBySession?.get(sid));
           ctx.pendingQuestionBySession?.delete(sid);
         }
-        if (isError) markCredentialStaleOn401(ctx, T.toolNames.get(callId), resultText);
+        // Returned (not fire-and-forget): callers that need determinism — the
+        // 401 chain's test — can await the stale-detection instead of polling
+        // a starvation guard for 40s (fb9477e8 shard 4, 2026-12-11). The WS
+        // path ignores the return value, so behavior is unchanged there.
+        if (isError) pendingStale = markCredentialStaleOn401(ctx, T.toolNames.get(callId), resultText);
         break;
       }
       case "turn/end": {
@@ -978,5 +986,6 @@ export function attachDshEvents(ctx) {
         if (process.env.DSH_DEBUG) console.debug("[dsh] unmapped event:", ev.type);
         break;
     }
+    return pendingStale ?? undefined;
   };
 }

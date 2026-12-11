@@ -15,7 +15,7 @@
 //   npx @finddatatechnology/facet install <packRef> [--target …] [--project <dir>]
 //   npx @finddatatechnology/facet connect [--key wgk-…] [--clear] [--show]
 
-import { existsSync, realpathSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, realpathSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { chmod, cp, mkdir, mkdtemp, readFile, rm, stat, statfs, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import crypto from "node:crypto";
@@ -64,6 +64,9 @@ import * as skillRouter from "../../skill-materialize.js";
 // effectiveMcpTools the deploy gate uses — two surfaces, one definition.
 import { roleSkillReport } from "../../lib/agent-serving.js";
 import { effectiveMcpTools } from "../../lib/pack-manifest.js";
+// 插件清单（openspec: facet-plugin-host，ADR-0007）：CLI 与宿主共用同一份逻辑，
+// 免得「命令行看到的」和「服务装上的」是两套判定。
+import { createPluginHost } from "../plugin-host.js";
 
 // Version lives in package.json only — a hardcoded copy shipped 0.1.0 for
 // three releases (caught by `npx @finddatatechnology/facet@0.1.2 --version`).
@@ -822,6 +825,48 @@ export const COMMANDS = [
     ],
   },
   {
+    name: "plugin",
+    summary: "插件清单：add/remove/list/enable/disable/events（同一份核心 + 不同插件清单）",
+    usage: "  facet plugin list [--json]\n  facet plugin add <目录|packId> [--force] [--json]\n  facet plugin remove <id> [--force] [--json]\n  facet plugin enable|disable <id> [--json]\n  facet plugin events [--json]",
+    usageLines: [
+      "  facet plugin list [--json]",
+      "  facet plugin add <目录|packId> [--force] [--json]",
+      "  facet plugin remove <id> [--force] [--json]",
+      "  facet plugin enable|disable <id> [--json]",
+      "  facet plugin events [--json]",
+    ],
+    flags: [
+      { flag: "list", desc: "子命令：已装插件（id/版本/状态/面/声明哈希）" },
+      { flag: "add <目录|packId>", desc: "子命令：从含 facetPlugin 段的 manifest 装载" },
+      { flag: "remove <id>", desc: "子命令：先停用再删资产（--force 跳过停用）" },
+      { flag: "enable|disable <id>", desc: "子命令：启停（热生效，不重启进程）" },
+      { flag: "events", desc: "子命令：装/卸/启停的审计事件史" },
+      { flag: "--json", desc: "机器可读输出" },
+      { flag: "--force", desc: "add 时替换同 id；remove 时跳过停用" },
+    ],
+    subcommands: [
+      { name: "list", desc: "读插件仓的注册表" },
+      { name: "add", desc: "校验声明 → 落 staging → 换指针 → 事件" },
+      { name: "remove", desc: "先 disable 再删资产" },
+      { name: "enable", desc: "挂回路由组" },
+      { name: "disable", desc: "摘掉路由组（路径变 404，不掉进 SPA）" },
+      { name: "events", desc: "审计读面（time/operator/pluginId/declarationHash）" },
+    ],
+    exitCodes: {"0":"成功","1":"校验失败 / 未安装 / 参数缺失","2":"用法错误（未知子命令/参数）"},
+    examples: [
+      "facet plugin list",
+      "facet plugin add ./my-plugin --json",
+      "facet plugin add ./packs/my-pack",
+      "facet plugin disable tide-dashboard",
+      "facet plugin events --json",
+    ],
+    details: [
+      "CLI 只改插件仓（注册表 + 内容），不激活插件：跑着的 facet 按注册表 mtime 在下一次请求时同步，所以命令对「没起服务」和「已经起了服务」都成立。",
+      "声明纪律在 lib/plugin-contribution-spec.js：路由只能挂 /<id>/ 下、id 不能占用核心命名空间、contributes 里 tool 仍被拒。",
+      "没有 manifest 的 facetPlugin 段的包不是插件——它照样可以是一个 pack，两件事互不替代。",
+    ],
+  },
+  {
     name: "cmd",
     summary: "用 facet 的本地会话跑 pack 声明的一条命令（声明式文本，不是可执行模块）",
     usage: "  facet cmd <packRef> <command> [--prompt \"…\"] [--agent <id>] [--harness dsh|acp] [--json]\n                          # 取 pack commands[] 的 prompt 作会话首轮输入；台账 manifest 优先（离线）",
@@ -1222,6 +1267,9 @@ function parseArgs(argv) {
     else if (!a.startsWith("-") && out.command === "harness" && (out.harnessArgs ?? []).length < 3) {
       out.harnessArgs = [...(out.harnessArgs ?? []), a];
     }
+    else if (!a.startsWith("-") && out.command === "plugin" && (out.pluginArgs ?? []).length < 2) {
+      out.pluginArgs = [...(out.pluginArgs ?? []), a];
+    }
     else if (!a.startsWith("-") && !out.packRef) out.packRef = a;
     // `facet cmd <packRef> <command>` takes a SECOND positional. Every other
     // command keeps rejecting extras — a stray word there is a mistake, not data.
@@ -1257,6 +1305,13 @@ function parseArgs(argv) {
   if (out.command === "pack" && out.packRef) {
     out.subcommand = out.packRef;
     out.packRef = null;
+  }
+  // `facet plugin <sub> [ref]` — 位置参数最多两个：子命令 + 目标。
+  if (out.command === "plugin") {
+    const args = out.pluginArgs ?? [];
+    out.subcommand = args[0] ?? "list";
+    if (args[1] != null) out.packRef = args[1];
+    out.pluginArgs = undefined;
   }
   out.target = normalizeTarget(out.target);
   return out;
@@ -7803,6 +7858,139 @@ export async function waitForBoardHealth({
   return { ok: false, reason: last ?? "timeout" };
 }
 
+// ── 插件清单（openspec: facet-plugin-host，ADR-0007）──────────────────────────
+//
+// CLI 只改**插件仓**（注册表 + 内容），一个插件都不激活：热生效发生在跑着的那台
+// facet 里——它按注册表 mtime 在下一次请求时同步（facet/plugin-host.js 头注）。
+// 所以同一条命令对两种本地形态都成立：没起服务 → 下次启动带上；已经在跑 → 下一
+// 次请求就生效。CLI 侧绝不 import 插件代码（那等于在命令行里跑别人的插件）。
+const PLUGIN_SUBCOMMANDS = Object.freeze(["list", "add", "remove", "enable", "disable", "events"]);
+
+/** 插件仓位置必须与 facet/index.js 的算法一致，否则命令写的地方服务不读。 */
+function pluginRootDir() {
+  const explicit = (process.env.FACET_PLUGIN_ROOT || "").trim();
+  if (explicit) return path.resolve(explicit);
+  const dataRoot = process.env.FACET_DATA_ROOT || process.env.DATA_ROOT || path.resolve("data");
+  return path.join(dataRoot, "plugins");
+}
+
+function isDirectory(abs) {
+  try {
+    return statSync(abs).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+/** `<目录>` 或仓内 `packs/<id>`。两条都不是就说清该给什么，别猜。 */
+function resolvePluginSource(ref) {
+  const direct = path.resolve(ref);
+  if (isDirectory(direct)) return direct;
+  const packsRoot = firstPartyPacksRoot();
+  if (packsRoot) {
+    const candidate = path.join(packsRoot, ref);
+    if (existsSync(path.join(candidate, "manifest.json"))) return candidate;
+  }
+  throw new Error(
+    tmsgT(
+      "找不到插件包：{0}\n  · 传一个目录（目录里的 manifest.json 要有 facetPlugin 段），或\n  · 传仓内 packs/ 下的 pack id（当前 packs 根：{1}）",
+      [ref, packsRoot ?? "（不在仓内运行，找不到 packs/）"],
+    ),
+  );
+}
+
+async function pluginRun(opts) {
+  const sub = opts.subcommand || "list";
+  if (!PLUGIN_SUBCOMMANDS.includes(sub)) {
+    throw new Error(tmsgT("plugin 的子命令只接受 {0}（收到 {1}）", [PLUGIN_SUBCOMMANDS.join("|"), sub]));
+  }
+  const root = pluginRootDir();
+  // harness 不给：CLI 不激活任何东西，也就没有适配器要注册。
+  const host = createPluginHost({ root, harness: null, operator: process.env.FACET_OPERATOR || null });
+  // CLI 报的是**盘上事实**：active/error 是跑着那个进程的运行时状态，这里读不到，
+  // 就不装作读到了（诚实的一种）。
+  const diskOnly = ({ active, error, ...rest }) => rest;
+
+  if (sub === "list") {
+    const plugins = (await Promise.resolve(host.list())).map(diskOnly);
+    if (opts.json) {
+      console.log(JSON.stringify({ ok: true, root, core: host.coreVersion, plugins }, null, 2));
+      return;
+    }
+    if (plugins.length === 0) {
+      console.log(tmsgT("插件仓 {0}：没有已装插件（核心 {1}）。", [root, host.coreVersion ?? "unknown"]));
+      console.log(tmsg("  facet plugin add <目录|packId> 装一个——manifest 的 facetPlugin 段就是全部声明。"));
+      return;
+    }
+    console.log(tmsgT("插件仓 {0}（核心 {1}）", [root, host.coreVersion ?? "unknown"]));
+    for (const plugin of plugins) {
+      const faces = [
+        ...plugin.routes,
+        ...plugin.surfaces.map((surface) => `surface:${surface}`),
+        ...plugin.exec.map((kind) => `exec:${kind}`),
+      ];
+      console.log(
+        `  ${plugin.state === "enabled" ? "✓" : "·"} ${plugin.id}  ${plugin.state}  ${faces.join(" ") || "-"}  ${plugin.declarationHash.slice(0, 12)}`,
+      );
+    }
+    return;
+  }
+
+  if (sub === "events") {
+    const events = host.events();
+    if (opts.json) {
+      console.log(JSON.stringify({ ok: true, root, events }, null, 2));
+      return;
+    }
+    if (events.length === 0) {
+      console.log(tmsgT("插件仓 {0}：还没有任何装/卸/启停事件。", [root]));
+      return;
+    }
+    for (const event of events) {
+      console.log(
+        `  ${event.time}  ${event.action.padEnd(8)}  ${event.pluginId.padEnd(20)}  ${event.operator}  ${String(event.declarationHash ?? "").slice(0, 12)}`,
+      );
+    }
+    return;
+  }
+
+  const ref = opts.packRef;
+  if (!ref) throw new Error(tmsgT("plugin {0} 需要一个插件 id（或 add 的目录/packId）", [sub]));
+
+  if (sub === "add") {
+    const source = resolvePluginSource(ref);
+    const record = host.install({ source, replace: Boolean(opts.force) });
+    if (opts.json) {
+      console.log(JSON.stringify({ ok: true, root, plugin: record }, null, 2));
+      return;
+    }
+    console.log(tmsgT("✓ 装了插件 {0}（{1}，声明 {2}）", [record.id, record.state, record.declarationHash.slice(0, 12)]));
+    console.log(tmsgT("  内容 {0}", [path.join(root, record.dir)]));
+    console.log(tmsg("  跑着的 facet 下一次请求就会生效（按注册表 mtime 同步）；没在跑则下次启动带上。"));
+    return;
+  }
+
+  if (sub === "remove") {
+    const record = host.remove(ref, { force: Boolean(opts.force) });
+    if (opts.json) {
+      console.log(JSON.stringify({ ok: true, root, removed: record.id, declarationHash: record.declarationHash }, null, 2));
+      return;
+    }
+    console.log(tmsgT("✓ 卸了插件 {0}（资产、注册表记录、面都已撤）", [record.id]));
+    return;
+  }
+
+  // enable / disable
+  const record = sub === "enable" ? host.enable(ref) : host.disable(ref);
+  if (opts.json) {
+    console.log(JSON.stringify({ ok: true, root, plugin: record }, null, 2));
+    return;
+  }
+  console.log(
+    tmsgT(sub === "enable" ? "✓ 已启用 {0}（下一次请求挂回它的面）" : "✓ 已停用 {0}（它的路径现在是 404，不掉进 SPA）", [record.id]),
+  );
+}
+
 async function boardRun(opts) {
   const port = opts.port ?? BOARD_DEFAULT_PORT;
   const dataRoot = boardDataRoot({ data: opts.data ?? null });
@@ -7935,6 +8123,7 @@ if (isMain) {
     else if (opts.command === "router") await routerRun(opts);
     else if (opts.command === "permission") await permissionRun(opts);
     else if (opts.command === "pack") await packRun(opts);
+    else if (opts.command === "plugin") await pluginRun(opts);
     else if (opts.command === "key") await keyRun(opts);
     else if (opts.command === "harness") await harnessRun(opts);
     else if (opts.command === "bind") await bindRun(opts);

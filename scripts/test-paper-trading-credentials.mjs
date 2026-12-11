@@ -666,7 +666,11 @@ test("401 from the paper-trading server flips stale exactly once and broadcasts"
 
   const fire = () => ctx.handleDshEvent(toolEvent("c1", "mcp__paper-trading__list_accounts", "HTTP 401 Unauthorized"));
 
-  fire();
+  // handleDshEvent now RETURNS the stale-detection promise, so the assertion
+  // awaits the chain instead of racing it. The poll below is only a fallback
+  // for a context whose event didn't reach the tool/result branch; on a
+  // starved runner the old 40s guard exhausted (fb9477e8 shard 4, 40.2s).
+  await fire();
   // The 401 handler does its credential resolution asynchronously; a fixed
   // 50ms sleep loses that race on a loaded runner (v12/v13 shard 4). Poll
   // instead. 5s was the suite ceiling, but the assertion's subject is "flips
