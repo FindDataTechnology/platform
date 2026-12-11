@@ -57,3 +57,17 @@ tasks:
         kind: command-succeeds
         command: node --test scripts/test-repair-queue-dispatch.mjs
     cls: codeable
+
+  - id: "2.3"
+    kind: implement
+    role: tide-implementer
+    change: mig61-test-residue
+    needs: ["1.1"]
+    files:
+      - e2e/task-lifecycle.spec.js
+    acceptance:
+      - id: assert-updated
+        kind: file-contains
+        target: e2e/task-lifecycle.spec.js
+        expect: "working"
+    cls: codeable

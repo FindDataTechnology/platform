@@ -45,3 +45,4 @@
 - [ ] 2.1 `scripts/test-task-flow-passthrough.mjs` 6.1 残留（快照 28 shard 3 红）— **verify**: 6/6 绿（已交付，lane mig61b）
 
 - [ ] 2.2 `scripts/test-queue-staleness.mjs`（19/21）与 `scripts/test-repair-queue-dispatch.mjs`（0/3）— 6.1 残留同族（快照 28 shard 4 红） — **verify**: 两文件全绿
+- [ ] 2.3 `e2e/task-lifecycle.spec.js:86` ack.state 断言过时（6.1 首 tick 即时执行，run-now 回 "working" 而非 "queued"；快照 28/29 e2e aggregator 两晚同红）— **verify**: 断言改为接受 working|queued（意图「run-now 被接受且开始执行」保留）；CI e2e aggregator 绿
