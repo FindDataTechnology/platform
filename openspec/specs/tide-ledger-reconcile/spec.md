@@ -79,7 +79,7 @@ conductor loop SHALL 在每轮末尾运行一次 report-only reconcile（不写�
 
 ### Requirement: 维护范围从清单取，不硬编码
 
-reconcile 的扫描根 SHALL 从维护范围清单（`fd-infra-deploy/tools/maintenance-roots.txt` 或其对 tide 的等价声明）推导各 openspec 根，MUST NOT 在代码里硬编码单一路径；清单不可读时 SHALL 降级为「仅本仓 + 工作区根」并如实标注。
+reconcile 的扫描根 SHALL 从工作区维护范围清单（部署仓 `tools/` 下的 roots 清单，或其对 tide 的等价声明）推导各 openspec 根，MUST NOT 在代码里硬编码单一路径；清单不可读时 SHALL 降级为「仅本仓 + 工作区根」并如实标注。
 
 #### Scenario: 多 openspec 根被覆盖
 

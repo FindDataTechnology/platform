@@ -775,15 +775,15 @@ const GLOB_RES = EXCLUDE_GLOBS.map(globToRegExp);
 
 function isExcluded(relPath) {
   if (EXCLUDE_PATHS.has(relPath)) return true;
-  // `probe-substrate-kernel.mjs` is NOT a live probe (it runs the four kernel
-  // routes on a local fixture) but matches the live-probe glob above. Excluding
-  // it made CI die at import — the same failure class as
-  // `diagnose-platform-state.mjs`, which cost weeks of red. Keep it in the drop.
-  if (relPath === "scripts/probe-substrate-kernel.mjs") return false;
-  // Same class a third time: `probe-tide-gate.mjs` is a local ledger probe
-  // (matches `scripts/probe-*.mjs`), its TEST ships, and excluding the file
-  // made all 8 unit shards ERR_MODULE_NOT_FOUND (round 24).
-  if (relPath === "scripts/probe-tide-gate.mjs") return false;
+  // A probe whose TEST ships MUST ship too — the pair is one deliverable, and
+  // excluding the subject made unit shards die at import FOUR times
+  // (probe-substrate-kernel, probe-tide-gate, probe-idle-with-backlog,
+  // probe-role-dispatch-compliance, each patched one-off before 2026-12-11).
+  // Deriving the carve-out from the test file kills the whole class: the
+  // decision lives next to the source of truth (does the test exist?), not in
+  // a list someone must remember to append to.
+  const probeWithShippedTest = /^scripts\/probe-([^/]+)\.mjs$/.exec(relPath);
+  if (probeWithShippedTest && existsSync(join(REPO_ROOT, `scripts/test-probe-${probeWithShippedTest[1]}.mjs`))) return false;
   if (EXCLUDE_PREFIXES.some((p) => relPath === p.slice(0, -1) || relPath.startsWith(p))) return true;
   if (EXCLUDE_PREFIXES_EXTRA.some((p) => relPath.startsWith(p))) return true;
   if (GLOB_RES.some((re) => re.test(relPath))) return true;
