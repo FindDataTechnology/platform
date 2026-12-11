@@ -100,7 +100,15 @@ export function buildOpenSpecProbe({
     //     decouple-local-from-registry: the ambiguity-only trigger missed it).
     // A genuine typo also lands here; the archived face just won't match it and
     // the verdict honestly stays unknown.
-    if (verdict.status === "unknown" && /ambiguous|unknown item/i.test(String(verdict.reason ?? ""))) {
+    // A THIRD active-face symptom: an archived change whose specs were synced
+    // at archive time now fails with "No deltas found" (the active face sees
+    // the leftover change dir's specs/ as empty deltas). Same remedy — ask the
+    // archived face; a live change genuinely missing deltas will still fail
+    // there (archived face reports it invalid), so this cannot launder a real
+    // contract error.
+    const archivedSymptom = verdict.status === "unknown" && /ambiguous|unknown item/i.test(String(verdict.reason ?? ""))
+      || verdict.status === "fail" && /no deltas found/i.test(String(verdict.reason ?? ""));
+    if (archivedSymptom) {
       // `validate --archived` exits 1 whenever ANY archived entry has
       // unfinished tasks — the JSON we need is still on stdout, so read the
       // error's stdout too (the first live run swallowed it and stayed

@@ -22,7 +22,8 @@
   - 验证（2026-12-11）：npm pack → /tmp 临时目录 npm install tgz → `facet board`（端口 3210）→ `GET /api/tide/tasks` **200**（`{"ok":true,"db":"~/.facet/tide.db",…}`）。全链修复 7 个打包缺陷（见 commit 08d21f862）：dist/board 三张 JSON、dsh-profile-template、server/tool-discovery.js、5 个缺失 dependencies、smoke 端点/端口捕获/转义。
 - [x] 3.2 蓝图 v9 修订：ac-lzd-1 的「npx facet-core」改为「npx @finddatatechnology/facet board」（等价入口命名，双侧登记不动） — **verify**: `check-product-blueprint --strict` 绿
   - 实施：蓝图 v9（本 change 立账时已修订 us-local-zero-dependency 的 links；判据文字在 v10 修订时同步，见下）。
-- [ ] 3.3 `openspec validate facet-core-package --strict` + 归档 — **verify**: 退出码 0
+- [x] 3.3 `openspec validate facet-core-package --strict` + 归档 — **verify**: 退出码 0
+  - 已完成（归档动作即 05765ed87；validate strict 在其提交前跑过 exit 0）。
 
 ## Workflow follow-up
 
