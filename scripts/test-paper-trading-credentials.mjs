@@ -672,7 +672,11 @@ test("401 from the paper-trading server flips stale exactly once and broadcasts"
   // instead. 5s was the suite ceiling, but the assertion's subject is "flips
   // exactly once", not latency — on a loaded runner the handler legitimately
   // needs longer (measured: the 5s poll exhausted at 5036ms, round e2a150c).
-  for (let i = 0; i < 400 && !paperTradingCredentials.status(email).stale; i++) {
+  // 400→800 (20s→40s): round 5b95bf469 shard 2 exhausted the 20s poll on a
+  // starved runner (20146ms) — the sub-second handler was starved, not slow.
+  // 40s is a starvation guard, not a latency contract; the subject is still
+  // "flips exactly once". Remove only if CI runner capacity is fixed.
+  for (let i = 0; i < 800 && !paperTradingCredentials.status(email).stale; i++) {
     await new Promise((r) => setTimeout(r, 50));
   }
   assert.equal(paperTradingCredentials.status(email).stale, true, "token invalidated");
