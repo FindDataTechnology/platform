@@ -1,0 +1,27 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-verify-note-hygiene
+    files:
+      - scripts/tide-regate.mjs
+    acceptance:
+      - id: regate-tests
+        kind: command-succeeds
+        command: node --test scripts/test-tide-regate.mjs
+      - id: idempotent-note
+        kind: command-succeeds
+        command: node scripts/tide-regate.mjs bl-tide-redispatch-safety --json
+    cls: codeable
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: tide-verify-note-hygiene
+    needs: ["1.1"]
+    files:
+      - openspec/changes
+    acceptance:
+      - id: no-epoch-notes
+        kind: command-succeeds
+        command: "node -e \"const{execSync}=require('child_process');const out=execSync('find openspec/changes -name verify-*.md').toString();const bad=out.split('\\n').filter(f=>/verify-[0-9]{10,}/.test(f));if(bad.length)console.error(bad.join('\\n'));process.exit(bad.length?1:0)\"" 
+    cls: codeable
