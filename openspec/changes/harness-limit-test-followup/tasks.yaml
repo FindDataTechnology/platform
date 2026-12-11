@@ -1,0 +1,12 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: harness-limit-test-followup
+    files:
+      - facet/cli/harness-config.test.mjs
+    acceptance:
+      - id: harness-config-tests-green
+        kind: command-succeeds
+        command: node --test facet/cli/harness-config.test.mjs
+    cls: codeable
