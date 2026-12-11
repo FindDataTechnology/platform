@@ -3044,7 +3044,8 @@
       "updatingProgress": "Actualizando {{done}}/{{total}}",
       "resultUpdated": "Actualizado",
       "resultAlreadyLatest": "Ya está al día",
-      "resultFailed": "Falló: {{reason}}"
+      "resultFailed": "Falló: {{reason}}",
+      "openDashboard": "Abrir panel"
     },
     "uninstall": {
       "title": "Cancelar suscripción de «{{name}}»",
@@ -3052,7 +3053,8 @@
       "mcpKept": "Las configuraciones MCP se conservan (utilidades compartidas): {{servers}}",
       "modifiedWarning": "Estas habilidades se modificaron tras la instalación; se perderán los cambios: {{skills}}",
       "confirm": "Cancelar suscripción",
-      "botsCredentialsKept": "Las credenciales de canal de los bots eliminados se conservan para su reutilización: {{bots}}"
+      "botsCredentialsKept": "Las credenciales de canal de los bots eliminados se conservan para su reutilización: {{bots}}",
+      "dashboard": "Incluye un panel personalizado: {{title}} · {{files}} archivos · {{bytes}} bytes (se elimina con el paquete; la URL alojada devuelve 404 de inmediato)"
     },
     "drafts": {
       "title": "Mis creaciones",

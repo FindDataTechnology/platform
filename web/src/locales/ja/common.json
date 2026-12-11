@@ -3044,7 +3044,8 @@
       "updatingProgress": "更新中 {{done}}/{{total}}",
       "resultUpdated": "更新済み",
       "resultAlreadyLatest": "最新です",
-      "resultFailed": "失敗：{{reason}}"
+      "resultFailed": "失敗：{{reason}}",
+      "openDashboard": "ダッシュボードを開く"
     },
     "uninstall": {
       "title": "「{{name}}」を購読解除",
@@ -3052,7 +3053,8 @@
       "mcpKept": "MCP サーバー設定は保持されます（共有ユーティリティ）：{{servers}}",
       "modifiedWarning": "これらのスキルはインストール後に編集済み。解除すると変更が失われます：{{skills}}",
       "confirm": "購読解除",
-      "botsCredentialsKept": "削除するボットのチャネル資格情報は保持され、再利用できます：{{bots}}"
+      "botsCredentialsKept": "削除するボットのチャネル資格情報は保持され、再利用できます：{{bots}}",
+      "dashboard": "カスタムダッシュボードを含む：{{title}} · {{files}} ファイル · {{bytes}} バイト（パックと共に削除され、ホスト URL は即座に 404 を返します）"
     },
     "drafts": {
       "title": "マイ作成",

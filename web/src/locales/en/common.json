@@ -3044,7 +3044,8 @@
       "updatingProgress": "Updating {{done}}/{{total}}",
       "resultUpdated": "Updated",
       "resultAlreadyLatest": "Already up to date",
-      "resultFailed": "Failed: {{reason}}"
+      "resultFailed": "Failed: {{reason}}",
+      "openDashboard": "Open dashboard"
     },
     "uninstall": {
       "title": "Unsubscribe “{{name}}”",
@@ -3052,7 +3053,8 @@
       "mcpKept": "MCP server configurations are kept (shared utilities): {{servers}}",
       "modifiedWarning": "These skills were modified after install; unsubscribing loses the changes: {{skills}}",
       "confirm": "Unsubscribe",
-      "botsCredentialsKept": "Channel credentials on removed bots are kept for reuse: {{bots}}"
+      "botsCredentialsKept": "Channel credentials on removed bots are kept for reuse: {{bots}}",
+      "dashboard": "Ships a custom dashboard: {{title}} · {{files}} files · {{bytes}} bytes (removed with the pack; the hosted URL returns 404 immediately)"
     },
     "drafts": {
       "title": "My Creations",

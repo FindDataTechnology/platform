@@ -3044,7 +3044,8 @@
       "updatingProgress": "正在更新 {{done}}/{{total}}",
       "resultUpdated": "已更新",
       "resultAlreadyLatest": "已是最新",
-      "resultFailed": "失败：{{reason}}"
+      "resultFailed": "失败：{{reason}}",
+      "openDashboard": "打开看板"
     },
     "uninstall": {
       "title": "退订「{{name}}」",
@@ -3052,7 +3053,8 @@
       "mcpKept": "MCP 服务配置会保留（共享组件）：{{servers}}",
       "modifiedWarning": "这些技能在你安装后被修改过，退订将丢失修改：{{skills}}",
       "confirm": "确认退订",
-      "botsCredentialsKept": "被移除机器人的通道凭据将保留、可被复用：{{bots}}"
+      "botsCredentialsKept": "被移除机器人的通道凭据将保留、可被复用：{{bots}}",
+      "dashboard": "含自定义 dashboard：{{title}} · {{files}} 个文件 · {{bytes}} 字节（随包移除，托管 URL 立即 404）"
     },
     "drafts": {
       "title": "我的创作",

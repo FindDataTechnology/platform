@@ -3044,7 +3044,8 @@
       "updatingProgress": "Mise à jour {{done}}/{{total}}",
       "resultUpdated": "Mis à jour",
       "resultAlreadyLatest": "Déjà à jour",
-      "resultFailed": "Échec : {{reason}}"
+      "resultFailed": "Échec : {{reason}}",
+      "openDashboard": "Ouvrir le tableau de bord"
     },
     "uninstall": {
       "title": "Se désabonner de « {{name}} »",
@@ -3052,7 +3053,8 @@
       "mcpKept": "Les configurations MCP sont conservées (utilitaires partagés) : {{servers}}",
       "modifiedWarning": "Ces compétences ont été modifiées après l'installation ; les changements seront perdus : {{skills}}",
       "confirm": "Se désabonner",
-      "botsCredentialsKept": "Les identifiants de canal des bots supprimés sont conservés pour réutilisation : {{bots}}"
+      "botsCredentialsKept": "Les identifiants de canal des bots supprimés sont conservés pour réutilisation : {{bots}}",
+      "dashboard": "Inclut un tableau de bord personnalisé : {{title}} · {{files}} fichiers · {{bytes}} octets (supprimé avec le paquet ; l'URL hébergée renvoie 404 immédiatement)"
     },
     "drafts": {
       "title": "Mes créations",
