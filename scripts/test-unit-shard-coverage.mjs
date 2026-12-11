@@ -14,7 +14,8 @@
 //     file, and a file that no shard claimed.
 
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -115,16 +116,24 @@ test("a *.test.* file outside the lane and outside another lane's directory is a
   // every such file must be matched by SOME declared predicate, or it is an
   // orphan (this is how four `scripts/*.test.mjs` + `lib/fleet-senses.test.mjs`
   // + `agent-runner/acp-task-runner.test.js` hid until the 2026-12-11 audit).
+  // RECURSIVE as of 2026-12-11: the old top-level-only read made every
+  // subdirectory invisible BOTH here and to unitFiles — six nested suites
+  // (scripts/lib/, lib/scripts/) were authored-but-never-run in that blind spot.
   const declared = UNIT_DIRS.map(({ dir, test: match }) => ({ dir, match }));
   const TOP_DECLARED = ["scripts", "lib", "test", "agent-runner"];
-  for (const dir of TOP_DECLARED) {
-    const base = path.join(REPO, dir);
-    if (!existsSync(base)) continue;
-    for (const f of readdirSync(base)) {
-      if (!/\.test\.(mjs|cjs|js)$/.test(f)) continue;
-      const hit = declared.some((d) => d.dir === dir && d.match(f));
-      if (!hit) strays.push(`${dir}/${f}`);
-    }
+  // Tracked files only: an untracked tree (e.g. a stray `lib/scripts/` copy a
+  // harness materialized) never reaches CI, so judging it here would fail on
+  // dirt that is not part of the repo.
+  const tracked = new Set(
+    execFileSync("git", ["-C", REPO, "ls-files", "--", ...TOP_DECLARED], { encoding: "utf8", timeout: 60_000 })
+      .split("\n").filter(Boolean),
+  );
+  for (const rel of tracked) {
+    if (!/\.test\.(mjs|cjs|js)$/.test(rel)) continue;
+    const m = /^(.+)\/([^/]+)$/.exec(rel);
+    if (!m) continue;
+    const hit = declared.some((d) => d.dir === m[1] && d.match(m[2]));
+    if (!hit) strays.push(rel);
   }
   for (const entry of readdirSync(REPO, { withFileTypes: true })) {
     if (!entry.isDirectory()) continue;

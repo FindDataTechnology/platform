@@ -113,6 +113,13 @@ export const UNIT_DIRS = [
   // are named; a future pack adds its dir here the same way.
   { dir: "packs/mcp-local", test: (f) => f.endsWith(".test.mjs") },
   { dir: "packs/proxy-local", test: (f) => f.endsWith(".test.mjs") },
+  // Nested script dirs: the coverage gate's TOP_DECLARED scan only ever read a
+  // lane's top level, so subdirectories under scripts/ and lib/ were invisible
+  // BOTH as orphans and as runnable — six read-only-decision suites (tide CLI,
+  // env-round, repo-inflight, task-classify, bench-contract-parity, harness-
+  // delivery-matrix) sat authored-but-never-run. Found by making the scan
+  // recursive (2026-12-11); wired in rather than moved.
+  { dir: "scripts/lib", test: (f) => f.endsWith(".test.mjs") },
 ];
 
 export function unitFiles(repo = REPO) {
