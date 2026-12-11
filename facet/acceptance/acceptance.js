@@ -209,11 +209,31 @@ function machineAssertionPasses(assertion, evidence) {
 function readInside(root, rel) {
   if (typeof rel !== "string" || !rel) return null;
   const base = path.resolve(root);
-  const absolute = path.resolve(base, rel);
-  if (absolute !== base && !absolute.startsWith(base + path.sep)) return null;
-  try {
-    return fs.readFileSync(absolute, "utf8");
-  } catch {
-    return null;
+  const read = (spec) => {
+    const absolute = path.resolve(base, spec);
+    if (absolute !== base && !absolute.startsWith(base + path.sep)) return null;
+    try {
+      return fs.readFileSync(absolute, "utf8");
+    } catch {
+      return null;
+    }
+  };
+  const direct = read(rel);
+  if (direct !== null) return direct;
+  // An ARCHIVED change moved to openspec/changes/archive/<date>-<id>/; a card
+  // whose acceptance names openspec/changes/<id>/... would otherwise judge
+  // unknown forever after archival — the archival IS the success state
+  // (2026-12-11: bench-contract-parity, 14/14 ticks in the archived copy).
+  const m = /^((?:\.\/)?openspec\/changes\/)([^/]+)(\/.*)$/.exec(rel);
+  if (m) {
+    const archiveDir = path.join(base, m[1].replace(/^\.\//, ""), "archive");
+    try {
+      for (const entry of fs.readdirSync(archiveDir)) {
+        if (!entry.endsWith(`-${m[2]}`)) continue;
+        const archived = read(path.posix.join(`${m[1].replace(/^\.\//, "")}archive/${entry}`, m[3]));
+        if (archived !== null) return archived;
+      }
+    } catch { /* no archive dir: honest miss */ }
   }
+  return null;
 }

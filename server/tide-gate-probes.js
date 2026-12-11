@@ -94,6 +94,11 @@ export function buildOpenSpecProbe({
     // the archived face before giving up (the gate must not kill a card whose
     // archival IS its success state — 2026-12-11).
     if (verdict.status === "unknown" && /ambiguous/i.test(String(verdict.reason ?? ""))) {
+      // `validate --archived` exits 1 whenever ANY archived entry has
+      // unfinished tasks — the JSON we need is still on stdout, so read the
+      // error's stdout too (the first live run swallowed it and stayed
+      // unknown against a perfectly archived change).
+      let archivedOut = "";
       try {
         const a = await exec("openspec", ["validate", "--archived", "--json", "--no-interactive"], {
           cwd: root,
@@ -102,9 +107,14 @@ export function buildOpenSpecProbe({
           encoding: "utf8",
           stdio: ["ignore", "pipe", "pipe"],
         });
-        const archived = archivedVerdict(a?.stdout ?? "", String(changeId));
+        archivedOut = a?.stdout ?? "";
+      } catch (err) {
+        archivedOut = err?.stdout ?? "";
+      }
+      if (archivedOut.trim()) {
+        const archived = archivedVerdict(archivedOut, String(changeId));
         if (archived.status !== "unknown") return archived;
-      } catch { /* archived face unavailable → keep the original unknown */ }
+      }
     }
     return verdict;
   };
