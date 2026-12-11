@@ -30,7 +30,7 @@ function run(args) {
   }
 }
 
-function mkLedger({ ready, lastClaimAgoMin }) {
+function mkLedger({ ready, lastClaimAgoMin, envGated = 0 }) {
   const dir = mkdtempSync(path.join(tmpdir(), "idle-probe-"));
   const file = path.join(dir, "tide.db");
   const db = new Database(file);
@@ -39,9 +39,18 @@ function mkLedger({ ready, lastClaimAgoMin }) {
       "CREATE TABLE task_events(id INTEGER PRIMARY KEY, task_id TEXT, kind TEXT, at INTEGER)",
   );
   for (let i = 0; i < ready; i += 1) db.prepare("INSERT INTO task_ledger VALUES(?,?)").run(`t${i}`, "ready");
+  // The first `envGated` ready tasks carry a task.env_gated_pending event —
+  // deliberately-left-ready tails that must NOT count as dispatchable.
+  for (let i = 0; i < envGated; i += 1) {
+    db.prepare("INSERT INTO task_events(task_id,kind,at) VALUES(?,?,?)").run(
+      `t${i}`,
+      "task.env_gated_pending",
+      Date.now() - 60 * 60000,
+    );
+  }
   if (lastClaimAgoMin != null) {
     db.prepare("INSERT INTO task_events(task_id,kind,at) VALUES(?,?,?)").run(
-      "t0",
+      "tx",
       "task.claimed",
       Date.now() - lastClaimAgoMin * 60000,
     );
@@ -80,6 +89,31 @@ test("PASS: no ready work → nothing to dispatch, even with an ancient claim", 
     const r = run(["--db", file, "--window", "45", "--json"]);
     assert.equal(r.code, 0, r.out);
     assert.equal(JSON.parse(r.out).verdict, "pass");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("env-gated tails are NOT dispatchable — all-ready-env-gated is pass, not fail (b5 audit ①)", () => {
+  // 3 ready, ALL env-gated, no recent claim. Naive count would say "3 idle" →
+  // fail. Correct: they are deliberately left ready for hardware, so 0
+  // dispatchable → pass.
+  const { dir, file } = mkLedger({ ready: 3, envGated: 3, lastClaimAgoMin: 999 });
+  try {
+    const r = run(["--db", file, "--window", "45", "--json"]);
+    assert.equal(r.code, 0, r.out);
+    assert.equal(JSON.parse(r.out).verdict, "pass");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("mixed: non-env-gated ready still counts (env-gated excluded, 2 plain → fail on idle)", () => {
+  const { dir, file } = mkLedger({ ready: 4, envGated: 2, lastClaimAgoMin: 999 });
+  try {
+    const r = run(["--db", file, "--window", "45", "--json"]);
+    assert.equal(r.code, 1, r.out);
+    assert.equal(JSON.parse(r.out).ready, 2, "only the 2 non-env-gated count as dispatchable");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

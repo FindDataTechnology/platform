@@ -69,8 +69,29 @@ let readyCount;
 try {
   // `ready` = runnable now; `offered` = handed to a lane but not yet claimed —
   // both are work a coordinator should be moving. Count both.
+  // "Dispatchable" excludes env-gated tails: a task that ended
+  // `env_gated_pending` is DELIBERATELY left ready (codeable done, device/GPU
+  // tail owed) and must NOT be dispatched — counting it would turn "correctly
+  // waiting for hardware" into a false "coordinator idle" red (b5 audit
+  // 2026-12-11 ①). A task is env-gated if its most-recent task.env_gated_pending
+  // event is newer than any subsequent task.transition back to a claimable
+  // state; the simple, sound proxy: it has an env_gated_pending event whose id
+  // is the latest gate-class event for that task.
   readyCount = db
-    .prepare("SELECT COUNT(*) c FROM task_ledger WHERE status IN ('ready','offered')")
+    .prepare(
+      `SELECT COUNT(*) c FROM task_ledger t
+        WHERE t.status IN ('ready','offered')
+          AND NOT EXISTS (
+            SELECT 1 FROM task_events e
+             WHERE e.task_id = t.task_id
+               AND e.kind = 'task.env_gated_pending'
+               AND e.id = (
+                 SELECT MAX(e2.id) FROM task_events e2
+                  WHERE e2.task_id = t.task_id
+                    AND e2.kind IN ('task.env_gated_pending','task.gate','task.settled')
+               )
+          )`,
+    )
     .get().c;
 } catch (err) {
   emit("unknown", { reason: `cannot read task_ledger: ${String(err?.message ?? err)}` });
