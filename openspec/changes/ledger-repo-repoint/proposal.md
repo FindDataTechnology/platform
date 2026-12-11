@@ -1,3 +1,8 @@
+---
+story: none
+story_exempt_reason: "台账 repo 字段回落（F1）——机制面"
+---
+
 # Proposal: ledger-repo-repoint
 
 ## Why

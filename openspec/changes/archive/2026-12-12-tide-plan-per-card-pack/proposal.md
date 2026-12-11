@@ -1,3 +1,8 @@
+---
+story: none
+story_exempt_reason: "已归档机制 change——机制面，不承诺用户可见行为"
+---
+
 # 提案：tide-plan-per-card-pack —— 卡级 pack 绑定（tide 处理 pack 类项目机制 G1）
 
 ## Why

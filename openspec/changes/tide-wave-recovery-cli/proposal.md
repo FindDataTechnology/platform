@@ -1,3 +1,8 @@
+---
+story: none
+story_exempt_reason: "波次恢复 CLI（G8）——机制面"
+---
+
 # 提案：tide-wave-recovery-cli —— 波次恢复的一等命令（G8）
 
 ## Why

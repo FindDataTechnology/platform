@@ -1,3 +1,8 @@
+---
+story: none
+story_exempt_reason: "已归档机制 change——机制面，不承诺用户可见行为"
+---
+
 # 提案：tide-runtime-truth —— 运行代码来源可证 + 无 remote 仓的 CI 判 not_applicable
 
 ## Why

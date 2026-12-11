@@ -1,3 +1,8 @@
+---
+story: none
+story_exempt_reason: "verify 笔记卫生（F2）——机制面"
+---
+
 # Proposal: tide-verify-note-hygiene
 
 ## Why

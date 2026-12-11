@@ -1,3 +1,8 @@
+---
+story: none
+story_exempt_reason: "6.1 存储契约迁移的测试残留清理——机制面"
+---
+
 # Proposal: mig61-test-residue
 
 ## Why

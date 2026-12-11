@@ -1,3 +1,8 @@
+---
+story: none
+story_exempt_reason: "协调者代实施分类闸——机制面（用户第四次点题的机制化）"
+---
+
 # 提案：tide-coordinator-implementation-gate —— 协调者代实施的可判闸（用户第四次点题）
 
 ## Why

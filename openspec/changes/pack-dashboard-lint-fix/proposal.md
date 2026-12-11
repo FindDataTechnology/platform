@@ -1,3 +1,8 @@
+---
+story: none
+story_exempt_reason: "快照 27 lint 红的一行修复——机制面"
+---
+
 # Proposal: pack-dashboard-lint-fix
 
 ## Why

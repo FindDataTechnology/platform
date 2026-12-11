@@ -1,3 +1,8 @@
+---
+story: none
+story_exempt_reason: "tasks.yaml 卡 command 字段未执行的真缺陷修复——机制面"
+---
+
 # Proposal: tide-card-acceptance-command-field
 
 ## Why（tide 真缺陷，2026-12-12 快照 28 实证）

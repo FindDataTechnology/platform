@@ -1,3 +1,8 @@
+---
+story: none
+story_exempt_reason: "快照谱系判据第二源（F5）——机制面"
+---
+
 # Proposal: snapshot-lineage-second-source
 
 ## Why（F5）

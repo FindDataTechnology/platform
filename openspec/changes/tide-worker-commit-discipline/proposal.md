@@ -1,3 +1,8 @@
+---
+story: none
+story_exempt_reason: "worker 提交纪律 collector——机制面"
+---
+
 # 提案：tide-worker-commit-discipline —— worker 的交付物是否必须是一个 commit
 
 ## Why

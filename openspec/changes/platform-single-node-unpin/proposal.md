@@ -1,3 +1,8 @@
+---
+story: none
+story_exempt_reason: "platform 部署单点钉死的根治（cheap-7 DiskPressure 第三发）——部署面，用户故事归属部署仓运维"
+---
+
 # Proposal: platform-single-node-unpin
 
 ## Why（2026-12-12 02:45 实测，第三次发作）

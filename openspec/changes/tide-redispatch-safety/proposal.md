@@ -1,3 +1,8 @@
+---
+story: none
+story_exempt_reason: "重派安全 G13/G14——机制面"
+---
+
 # 提案：tide-redispatch-safety —— 重派不得复位 done 卡 + requeue 一等命令（G13+G9）
 
 ## Why

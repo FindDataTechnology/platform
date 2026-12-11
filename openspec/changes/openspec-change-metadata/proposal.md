@@ -1,3 +1,8 @@
+---
+story: none
+story_exempt_reason: "openspec change 元数据模板（F7）——机制面"
+---
+
 # Proposal: openspec-change-metadata
 
 ## Why（F7）

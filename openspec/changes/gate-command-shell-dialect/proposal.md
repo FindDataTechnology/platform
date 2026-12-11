@@ -1,3 +1,8 @@
+---
+story: none
+story_exempt_reason: "gate 判据执行环境的方言缺陷——机制面"
+---
+
 # Proposal: gate-command-shell-dialect
 
 ## Why（F6）

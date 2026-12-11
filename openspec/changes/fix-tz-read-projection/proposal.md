@@ -1,3 +1,8 @@
+---
+story: none
+story_exempt_reason: "6.1 迁移残留的测试修复（快照 28 shard 6 红）——纯机制面，不承诺用户可见行为"
+---
+
 # Proposal: fix-tz-read-projection
 
 ## Why

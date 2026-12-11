@@ -1,13 +1,15 @@
 ---
-story: none
-story_exempt_reason: "产品故事待主理人登记到 tide 蓝图（蓝图写入是人确认的唯一门）；本 change 先承接需求原文与 recon 实测缺口 G1-G4 + 复核新增 G5"
+stories:
+  - us-local-first-board
+  - us-local-pack-dashboards
 ---
 
 # Proposal
 
 ## Stories
 
-无（`story: none`——理由见 frontmatter：蓝图写入权在人与主理人，本 change 先承接需求与实测缺口；关系登记由主理人补）
+- us-local-first-board
+- us-local-pack-dashboards
 
 ## Why
 

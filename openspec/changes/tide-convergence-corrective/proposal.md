@@ -1,3 +1,8 @@
+---
+story: none
+story_exempt_reason: "convergence 续轮 corrective（F4）——机制面"
+---
+
 # Proposal: tide-convergence-corrective
 
 ## Why（F4）
