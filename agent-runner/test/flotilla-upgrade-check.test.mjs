@@ -52,7 +52,7 @@ function fakeRunner(dir, { exitCode }) {
   return `"${process.execPath}" "${file}"`;
 }
 
-test("green pin + green contracts → exit 0, conformance reported as requires-real-machine", () => {
+test("green pin + green contracts → exit 0, conformance recorded-pass (never re-run here)", () => {
   withTempDir((dir) => {
     const result = runGate(["--contracts-cmd", fakeRunner(dir, { exitCode: 0 })]);
     assert.equal(result.status, 0, result.stderr);
@@ -71,7 +71,11 @@ test("green pin + green contracts → exit 0, conformance reported as requires-r
     }
     assert.equal(result.json.contracts.ok, true);
     assert.equal(result.json.contracts.exitCode, 0);
-    assert.equal(result.json.conformance.status, "requires-real-machine");
+    // flotilla 8.2 (2026-12-12): the gate now VALIDATES the recorded verdict
+    // (manifest record + change x-acpx_conformance_* keys) instead of the old
+    // bare "requires-real-machine" placeholder — the record itself is the proof
+    // that conformance ran elsewhere; the gate must still never claim to run it.
+    assert.equal(result.json.conformance.status, "recorded-pass");
     assert.equal(result.json.conformance.run, false, "the gate must never claim it ran conformance");
     assert.match(result.json.conformance.command, /conformance:run/);
   });

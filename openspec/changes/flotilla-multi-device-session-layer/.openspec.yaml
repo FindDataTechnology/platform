@@ -20,3 +20,15 @@ x-acpx_package: "acpx"
 x-acpx_pin_policy: "exact"
 x-flotilla_version: "0.1.0"
 x-flotilla_manifest: "agent-runner/flotilla/flotilla-manifest.json"
+
+# Conformance record (task 8.2): the gate cross-checks these against
+# flotilla-manifest.json acpx.conformance — values MUST match the manifest.
+x-acpx_conformance_version: "0.23.0"
+x-acpx_conformance_result: "pass"
+x-acpx_conformance_passed: 14
+x-acpx_conformance_failed: 0
+x-acpx_conformance_total: 14
+x-acpx_conformance_exit_code: 0
+x-acpx_conformance_ran_at: "2026-12-10"
+x-acpx_conformance_command: "pnpm --filter acpx run conformance:run"
+x-acpx_conformance_source: "openspec/changes/flotilla-multi-device-session-layer/tasks.md#4.3"
