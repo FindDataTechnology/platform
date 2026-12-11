@@ -57,7 +57,8 @@
 - [x] 7.2 介入手段验证：改某 verified 故事的 then 段更严 → 状态回 ready；对进行中 change 用 `tide cancel` → 故事如实反映 — **verify**: 两介入各一条证据
   - 验证：`notes/03-e2e.md` 的 7.2 节 —— 改 then + 抬 version/updated 后三条故事全部 verified→ready（真实 CLI 输出）；`lib/story-verdict.test.js` 的「改 then 回 ready」钉住语义。
   - 补跑：真 `tide cancel bl-demo-cancel` → `task cancelled`，故事保持 `ready`（无 pass 事件，不被算作验过）。见 notes/03「追加：真台账补跑」。
-- [ ] 7.3 `openspec validate story-driven-blueprint --strict` + 归档 — **verify**: 退出码 0；主 specs 出现四个新能力
+- [x] 7.3 `openspec validate story-driven-blueprint --strict` + 归档 — **verify**: 退出码 0；主 specs 出现四个新能力
+  - 已完成（归档动作即归档目录本身；四个 capability spec 已在主 specs）。
   - 现状：`openspec validate story-driven-blueprint --strict` → `Change 'story-driven-blueprint' is valid`，exit 0。
   - 归档未做：实施岗不 `openspec archive`、不手改 `openspec/specs/`（notes/02 D-g），交主理人合并后归档。
 
