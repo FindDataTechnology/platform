@@ -238,3 +238,20 @@ tasks:
         kind: command-succeeds
         command: node --test facet/pack-dashboard-routes.test.mjs
     cls: codeable
+
+  - id: "6.3"
+    kind: implement
+    role: tide-proposer
+    change: tide-portable-onboarding
+    files:
+      - product-blueprints/tide-dashboard.yaml
+      - openspec/changes/tide-portable-onboarding/acceptance.yaml
+    acceptance:
+      - id: blueprint-narrowed
+        kind: file-contains
+        target: product-blueprints/tide-dashboard.yaml
+        expect: "同源 base"
+      - id: blueprint-strict-passes
+        kind: command-succeeds
+        command: node scripts/check-product-blueprint.mjs --strict
+    cls: codeable
