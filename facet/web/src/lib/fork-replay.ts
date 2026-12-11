@@ -34,6 +34,11 @@ export interface ForkReplay {
   replacementTurnId: string | null;
   /** Which reply is on screen right now. */
   active: ForkVersion;
+  /** The SOURCE session's round the cut happened at (1-based over its user
+   *  turns). Fixed when the fork lands: counting the live snapshot would drift
+   *  by one the moment the re-run appends its own user turn, so the banner
+   *  would name a round of the source that was never forked. */
+  roundNumber?: number;
 }
 
 /** The `POST /api/session/:id/fork` success body (facet/session-routes.js). */
@@ -135,6 +140,10 @@ export function forkCutPoint(turns: ConversationTurn[], turnId: string): { ok: t
  *  and the replay record that drives prefill + the version switch. */
 export function forkedSnapshot(snapshot: ConversationSnapshot, fork: ForkResponse): ConversationSnapshot {
   const prefill = fork.forkedTurn?.text ?? "";
+  // The prefix holds every round BEFORE the cut, so its user turns + 1 is the
+  // source round the user forked — computed here, while the prefix is still
+  // the whole transcript, and frozen into the replay record.
+  const roundNumber = fork.turns.filter((turn) => turn.role === "user").length + 1;
   return {
     ...snapshot,
     phase: fork.turns.length ? "done" : "ready",
@@ -150,6 +159,7 @@ export function forkedSnapshot(snapshot: ConversationSnapshot, fork: ForkRespons
       original: fork.original,
       replacementTurnId: null,
       active: "replacement",
+      roundNumber,
     },
   };
 }
@@ -219,9 +229,14 @@ export function transcriptRows(snapshot: ConversationSnapshot, opts: { canFork?:
   });
 }
 
-/** The round number a fork cut at: how many user turns precede the cut plus
- *  one. Used for the read-side lineage line ("来自第 N 轮"). */
+/** The source round a fork cut at (1-based over the source's user turns), as
+ *  the read-side lineage line names it ("来自第 N 轮"). Fixed at fork time —
+ *  re-counting the live snapshot would name round N+1 once the re-run lands. */
 export function forkedRoundNumber(snapshot: ConversationSnapshot): number | null {
-  if (!snapshot.replay) return null;
-  return snapshot.turns.filter((turn) => turn.role === "user").length;
+  const replay = snapshot.replay;
+  if (!replay) return null;
+  if (typeof replay.roundNumber === "number") return replay.roundNumber;
+  // A hand-made replay record without the field (tests only): the prefix's
+  // user turns + 1 is right until a re-run appends its own turn.
+  return snapshot.turns.filter((turn) => turn.role === "user").length + 1;
 }

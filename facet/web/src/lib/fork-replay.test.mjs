@@ -92,8 +92,22 @@ test("4.2 forkedSnapshot: new session, prefix turns, prefill, replacement pendin
   assert.deepEqual(after.replay.original, { turnId: "a2", text: "第二答" });
   assert.equal(after.replay.replacementTurnId, null, "no replacement until the re-run lands");
   assert.equal(after.replay.active, "replacement");
+  assert.equal(after.replay.roundNumber, 2, "the banner names the SOURCE round that was forked");
   assert.notEqual(after.phase, "streaming", "a fork never puts a turn on the wire by itself");
   assert.equal(forkPrefill(after), "第二问");
+});
+
+test("4.2 forkedSnapshot: forking the FIRST round names round 1 (empty prefix)", () => {
+  const before = { ...idleConversationSnapshot(), sessionId: "source-1", phase: "done" };
+  const body = {
+    ...FORK_BODY,
+    turns: [],
+    forkedTurn: { turnId: "u1", text: "第一问" },
+    original: { turnId: "a1", text: "第一答" },
+  };
+  const after = forkedSnapshot(before, parseForkResponse(body).fork);
+  assert.equal(after.replay.roundNumber, 1);
+  assert.equal(forkedRoundNumber(after), 1);
 });
 
 test("4.2 client.fork(): posts the cut point, swaps the session, keeps the source in no field", async () => {
@@ -308,8 +322,12 @@ test("4.2 the composer prefill survives the fork and is never auto-sent", () => 
   assert.equal(fold.getSnapshot().turns.length, 2);
   assert.notEqual(fold.getSnapshot().phase, "streaming");
 
-  // The lineage banner's round number counts the prefix's user turns.
-  assert.equal(forkedRoundNumber(fold.getSnapshot()), 1);
+  // The lineage banner names the SOURCE round that was forked (the 2nd), not
+  // the prefix's length — and the number is frozen when the fork lands.
+  assert.equal(forkedRoundNumber(fold.getSnapshot()), 2);
+  fold.pushUserTurn("改过的问法");
+  fold.applyEvent({ event: "done", data: JSON.stringify({ text: "新回答", stopReason: "complete" }) });
+  assert.equal(forkedRoundNumber(fold.getSnapshot()), 2, "the re-run does not renumber the source round");
 });
 
 // ── the cut must name the SERVER's turn id ───────────────────────────────────

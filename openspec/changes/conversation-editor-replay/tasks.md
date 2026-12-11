@@ -44,7 +44,8 @@
   - composer 预填：`ConversationTranscript.tsx:298` `forkAt()` → `client.fork(turnId)` 成功后 `setDraft(result.prefill)`；**不自动发送**。失败不吞——fold 落到 `snapshot.failure`，由窗口的失败态渲染。
   - lineage 读面：`ConversationTranscript.tsx:138` `ForkLineageNote`（`data-forked-from` / `data-forked-turn` 带出来源），轮次由 `forkedRoundNumber` 算。
   - 二次确认：用 `ForkableTurn` 的 `hint`（按钮 tooltip「新开会话，保留这一轮之前的历史；原会话不变。」）代替阻塞式 modal——一处说明，避免每轮弹窗。
-  - 测试：`node --test facet/web/src/lib/fork-replay.test.mjs` 的 4.2 四条（`forkable` 只在宿主注入了能力时为真；toggle 只属于重跑后的那条回复、前缀回复恒为 null；切到原版只改渲染文本、存的新回答还在；prefill 留在 composer、turns 长度不变）。
+  - lineage 轮次（2026-12-11 修）：banner 的「第 N 轮」按 i18n `forkedFromBanner` 的 `{{turn}}` 是**源会话被 fork 的轮次**，在 fork 落账时由「前缀 user 轮数 + 1」固定进 `replay.roundNumber`（`fork-replay.ts:141` `forkedSnapshot`、`:235` `forkedRoundNumber` 只读固定值）。旧实现返回「当前快照 user 轮数」，fork 第 2 轮显示第 1 轮、重跑后漂成第 2 轮——与 spec「来自 <会话名> 第 N 轮」不符。
+  - 测试：`node --test facet/web/src/lib/fork-replay.test.mjs` 的 4.2 用例（`forkable` 只在宿主注入了能力时为真；toggle 只属于重跑后的那条回复、前缀回复恒为 null；切到原版只改渲染文本、存的新回答还在；prefill 留在 composer、turns 长度不变；fork 第 2 轮 banner=2 且重跑后仍为 2、空前缀 fork 第 1 轮 banner=1）。红绿对照：回退实现 → `ℹ pass 14  ℹ fail 3`（roundNumber 三条断言），恢复 → `ℹ pass 17  ℹ fail 0`。
 
 ## 5. 壹座接线 — **BLOCKED: 依赖 dsh 历史注入能力**
 
