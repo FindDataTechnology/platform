@@ -12,9 +12,15 @@
 //   - finishExecution broadcasts cron_completed carrying the lifecycle state
 //   - persistence stays atomic under concurrent saves (valid JSON after)
 //
+// 6.1 (adopt-facet-work-route): the work route owns task identity/state/rhythm,
+// so every fixture boots a REAL cell. The durable faces this file asserts on are
+// the host's: bindings.json (the engine's serialized atomic write chain) and
+// execution-facts.json (round history + the sticky decisions beside it).
+// jobs.json is only the pre-6.1 compatibility mirror — imported read-only.
+//
 // Run: node --test scripts/test-task-engine.mjs
 
-import { test, beforeEach } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
 import os from "node:os";
@@ -25,25 +31,96 @@ process.env.CRON_STORAGE_PATH = tmpRoot;
 process.env.DB_PATH = path.join(tmpRoot, "app.db"); // paths.js may touch db dirs
 
 const engine = await import("../task-engine.js");
+// 6.1: task identity/state/rhythm live in the work route, so every fixture is a
+// REAL cell over a work-route root. `boot()` is one process: drain the previous
+// generation's write chain, close its store, then open a fresh root — or the
+// same root for a restart (`{ reload: true }`), which is what "a second cell
+// over one installation" means now.
+const { FacetWorkCell, resetFacetWorkCellForTests } = await import("../server/facet-work-cell.js");
 const JOBS_FILE = path.join(tmpRoot, "jobs.json");
+let cell = null;
+let generation = 0;
 
-test.after(() => {
+test.after(async () => {
+  cell?.close?.();
+  cell = null;
+  await resetFacetWorkCellForTests();
   fs.rmSync(tmpRoot, { recursive: true, force: true });
 });
 
-// Boot the singleton against a fresh fixture file; returns the collected
-// broadcast events. Each initTaskEngine resets the in-memory map.
-async function boot(records, runTurn = async () => ({ ok: true }), opts = {}) {
+// Host-owned durable faces inside the work-route root: the binding table (the
+// engine's serialized atomic write chain) and the execution facts (rounds +
+// the sticky decisions beside them). The kernel owns identity/state/rhythm.
+const bindingsFile = (root) => path.join(root, "bindings.json");
+const factsFile = (root) => path.join(root, "execution-facts.json");
+
+function readJson(file, fallback = null) {
+  try {
+    return JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch {
+    return fallback;
+  }
+}
+function readBindings() {
+  return readJson(bindingsFile(process.env.FACET_ROOT), { rows: {} }).rows ?? {};
+}
+function readFacts() {
+  return readJson(factsFile(process.env.FACET_ROOT), { tasks: {} }).tasks ?? {};
+}
+// jobs.json is only the pre-6.1 compatibility mirror now (an imported file is
+// read-only; a fresh install never gains one).
+function readStored() {
+  return readJson(JOBS_FILE, []);
+}
+
+// Boot the singleton against a fresh fixture; returns the collected broadcast
+// events. Each initTaskEngine resets the in-memory map.
+async function boot(records = [], runTurn = async () => ({ ok: true }), opts = {}) {
   // Drain the persistence write chain FIRST: mutations persist fire-and-forget
   // (void saveTasks()), so a save still in flight from the previous test can
   // land AFTER the seed write below and clobber it — initTaskEngine then
-  // loads a file without the seeded record (CI-load flake 2026-10-07: the
-  // enqueue guard refused job_1 far from the cause). Awaiting saveTasks()
-  // queues behind every earlier write; the seed then wins.
+  // loads a store without the seeded record (CI-load flake 2026-10-07: the
+  // enqueue guard refused job_1 far from the cause). The chain belongs to the
+  // CURRENT cell, so this must run before that cell is closed.
   await engine.saveTasks();
-  fs.writeFileSync(JOBS_FILE, JSON.stringify(records));
+  cell?.close?.();
+  cell = null;
+  resetFacetWorkCellForTests();
+  let root;
+  if (opts.reload) {
+    // A restart of the same installation: the work-route store outlives the
+    // process, so the seeded store is what the new cell must read back.
+    root = process.env.FACET_ROOT;
+  } else {
+    generation += 1;
+    root = path.join(tmpRoot, `facet-${generation}`);
+    process.env.FACET_ROOT = root;
+    fs.mkdirSync(root, { recursive: true });
+    // The legacy file is the ONE shape a pre-6.1 install can still feed in: its
+    // schedule-side fields are imported (read-only) at load.
+    fs.writeFileSync(JOBS_FILE, JSON.stringify(records));
+    // The execution half is the host's own: rounds (`history`) and the sticky
+    // decisions beside them are read back from execution-facts.json.
+    const facts = {};
+    for (const r of records) {
+      if (Array.isArray(r.history) && r.history.length) facts[r.id] = { history: r.history, lastRun: r.lastRun ?? null };
+      if (r.rotateNextSession === true) (facts[r.id] ??= {}).rotateNextSession = true;
+      if (r.initiator != null) (facts[r.id] ??= {}).initiator = r.initiator;
+      if (r.aggregated === true) (facts[r.id] ??= {}).aggregated = true;
+    }
+    if (Object.keys(facts).length) {
+      fs.writeFileSync(factsFile(root), JSON.stringify({ schema: "task-execution-facts/1", tasks: facts }));
+    }
+    // A round queued at shutdown is the host's execution intent, written to the
+    // same queue file the engine owns (`opts.queue` = the rows as persisted).
+    if (opts.queue) {
+      fs.writeFileSync(path.join(root, "execution-queue.json"), JSON.stringify({ version: 1, rows: opts.queue }));
+    }
+  }
+  const bootCell = await new FacetWorkCell({ root, jobsFile: JOBS_FILE }).init();
   const events = [];
   await engine.initTaskEngine({
+    facetWorkCell: bootCell,
     broadcast: (e) => events.push(e),
     runTurn,
     isBusy: () => false,
@@ -51,11 +128,8 @@ async function boot(records, runTurn = async () => ({ ok: true }), opts = {}) {
     ...(opts.beforeTurn ? { beforeTurn: opts.beforeTurn } : {}),
     ...(opts.resolveTurnBudget ? { resolveTurnBudget: opts.resolveTurnBudget } : {}),
   });
+  cell = bootCell;
   return events;
-}
-
-function readStored() {
-  return JSON.parse(fs.readFileSync(JOBS_FILE, "utf8"));
 }
 
 const legacyRecord = (over = {}) => ({
@@ -77,17 +151,26 @@ const legacyRecord = (over = {}) => ({
   ...over,
 });
 
-beforeEach(() => {
-  fs.rmSync(JOBS_FILE, { force: true });
-});
+// No beforeEach wipe: every non-reload boot owns a fresh work-route root and
+// rewrites the legacy seed, so leftovers cannot span tests (`boot` drains the
+// previous generation's write chain before the new one starts).
 
 test("legacy records backfill trigger/targetType/sessionId and persist", async () => {
   await boot([legacyRecord()]);
-  const stored = readStored();
-  assert.equal(stored[0].trigger, "schedule");
-  assert.equal(stored[0].targetType, "persona");
-  assert.equal(stored[0].sessionId, "cron-job_1");
-  assert.equal(stored[0].state, null); // no history → no derived state
+  // 6.1 read face: the work route hydrates the record (there is no jobs.json
+  // read chain). Backfill = the fields a pre-engine row never carried.
+  const rec = engine.getRecord("job_1");
+  assert.equal(rec.trigger, "schedule");
+  assert.equal(rec.targetType, "persona");
+  assert.equal(rec.sessionId, "cron-job_1");
+  assert.equal(engine.getTask("job_1").state, null); // no history → no derived state
+  // The backfilled binding reaches disk (the host's binding table), so the
+  // dedicated session survives a restart from the first reload on.
+  await engine.saveTasks();
+  const bound = readBindings().job_1;
+  assert.equal(bound?.sessionId, "cron-job_1");
+  assert.equal(bound?.trigger, "schedule");
+  assert.equal(bound?.targetType, "persona");
 });
 
 test("state derives from the last history outcome", async () => {
@@ -180,15 +263,19 @@ test("replay order is waiting order, not file order", async () => {
   const now = Date.now();
   // Real wall-clock anchors, both human-exempt so the staleness policy (30 min
   // default) is not what decides this test — ordering is.
-  const old = legacyRecord({ id: "job_old", state: "queued", queuedBy: "human",
-    queuedAt: now - 20 * 60_000, firstQueuedAt: now - 20 * 60_000 });
-  const fresh = legacyRecord({ id: "job_fresh", state: "queued", queuedBy: "human",
-    queuedAt: now - 60_000, firstQueuedAt: now - 60_000 });
-  // File order deliberately puts the long-waiting fire LAST.
+  const old = legacyRecord({ id: "job_old" });
+  const fresh = legacyRecord({ id: "job_fresh" });
+  // 6.1: the wait clock lives in the host's execution-intent rows, not in the
+  // legacy file. Seed the rows in file order with the long-waiting fire LAST.
+  const queue = [
+    { id: "job_fresh", queuedAt: now - 60_000, queuedBy: "human" },
+    { id: "job_old", queuedAt: now - 20 * 60_000, queuedBy: "human" },
+  ];
   await boot([fresh, old], async (promptOrTask) => {
     order.push(typeof promptOrTask === "string" ? promptOrTask : (promptOrTask?.id ?? "unknown"));
     return { ok: true };
-  });
+  }, { queue });
+  assert.equal(engine.getRecord("job_old").firstQueuedAt, now - 20 * 60_000, "anchor read back from the queue row");
   engine.drainRepairQueue();
   await engine.idle();
   assert.equal(order.length, 2, "both replayed fires ran");
@@ -290,9 +377,13 @@ test("concurrent saves leave the store valid JSON (atomic chain)", async () => {
   engine.insertTask({ id: "a", prompt: "p", targetType: "persona", preset: "x" });
   engine.insertTask({ id: "b", prompt: "p", targetType: "persona", preset: "x" });
   await Promise.all([engine.saveTasks(), engine.saveTasks(), engine.saveTasks()]);
-  const stored = readStored();
-  assert.ok(Array.isArray(stored));
-  assert.equal(stored.length, 2);
+  // 6.1: the durable store is the binding table, written through the engine's
+  // serialized atomic write chain — not jobs.json (an imported file stays
+  // read-only; only the compatibility mirror may be rewritten).
+  const rows = readBindings();
+  assert.ok(rows && typeof rows === "object");
+  assert.equal(Object.keys(rows).sort().join(","), "a,b", "no lost update, no partial write");
+  assert.ok(Array.isArray(readStored()), "the legacy mirror stays valid JSON too");
 });
 
 test("manual trigger: create enqueues immediately, no schedule fields, re-run works", async () => {
@@ -328,8 +419,8 @@ test("manual trigger: initiator and aggregated persist through reload", async ()
   const id = [...engine.listTasks()][0].id;
   engine.getRecord(id).aggregated = true;
   await engine.saveTasks();
-  // Reload from disk (a new boot reads the same file): fields survive.
-  await boot(readStored(), async () => ({ ok: true }));
+  // Reload over the SAME work-route root — a restart, not a new installation.
+  await boot([], async () => ({ ok: true }), { reload: true });
   const reloaded = engine.getTask(id);
   assert.equal(reloaded.initiator, "sess-1");
   assert.equal(reloaded.aggregated, true);
@@ -536,19 +627,27 @@ test("pre-turn 钩子：抛错落该次执行 failed，不产生裸模板回合�
 
 test("补跑标记：入队即被调度侧拒绝时释放", async () => {
   await boot([legacyRecord({ paused: true, status: "paused" })]);
-  engine.getTask("job_1").catchUpPending = true;
+  // The live record is the one that holds the flag (getTask returns a copy — a
+  // write through it would never reach the record the release acts on).
+  engine.getRecord("job_1").catchUpPending = true;
   const rejected = engine.enqueueExecution("job_1");
   assert.equal(rejected.ok, false);
-  assert.equal(engine.getTask("job_1").catchUpPending, false, "拒绝即释放，不给下一次开火贴虚假补跑标签");
+  assert.equal(engine.getRecord("job_1").catchUpPending, false, "拒绝即释放，不给下一次开火贴虚假补跑标签");
   await engine.saveTasks(); // 标记释放带写盘，先排空再交给 after 删目录
 });
 
 test("补跑标记：恢复队列遇拦截时同样释放", async () => {
-  await boot([legacyRecord({ state: "queued", paused: true, status: "paused" })]);
-  engine.getTask("job_1").catchUpPending = true;
+  // 6.1: a round queued at shutdown is the host's execution-intent row. The
+  // record was paused meanwhile, so the replay must refuse it AND release the
+  // marker (a leaked marker labels the next real fire 补跑).
+  await boot([legacyRecord({ paused: true, status: "paused" })], async () => ({ ok: true }), {
+    queue: [{ id: "job_1", queuedAt: Date.now() - 60_000, queuedBy: "restart" }],
+  });
+  assert.equal(engine.getRecord("job_1").state, "queued", "前置：恢复队列里有这一轮");
+  engine.getRecord("job_1").catchUpPending = true;
   engine.drainRepairQueue();
   await engine.idle();
-  assert.equal(engine.getTask("job_1").catchUpPending, false);
+  assert.equal(engine.getRecord("job_1").catchUpPending, false);
   await engine.saveTasks();
 });
 
@@ -655,10 +754,15 @@ test("an overflow round arms the next rotation, and the flag survives a reload",
   assert.equal(engine.getRecord("job_1").rotateNextSession, true, "溢出即武装下一轮");
   // 持久化：重启后这个决定不能丢。
   // 先把写链排空（saveTasks 是 fire-and-forget，直接读盘会读到上一版）——
-  // boot() 里为同一个原因也这么做。
+  // boot() 里为同一个原因也这么做。落盘面是宿主自己的 execution-facts.json；
+  // jobs.json 只作兼容镜像，不是执行事实的落点。
   await engine.saveTasks();
-  const stored = readStored().find((r) => r.id === "job_1");
+  const stored = readFacts().job_1;
   assert.equal(stored.rotateNextSession, true, "must be persisted, else a restart loses it");
+  // …and the NEXT process reads it back: a boot that lost it would resume the
+  // overflowed session — the exact regression this flag exists to prevent.
+  await boot([], async () => ({ ok: true }), { reload: true });
+  assert.equal(engine.getRecord("job_1").rotateNextSession, true, "重启后读回：已武装的轮换不许丢");
 });
 
 test("a normal failure does not arm a rotation", async () => {

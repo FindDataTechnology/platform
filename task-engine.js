@@ -364,11 +364,38 @@ function executionFactsFile() {
 
 let lastExecutionFacts = null; // last written map, so an idle save writes nothing
 
+// One task's host-side facts. Besides the round history this carries the
+// execution decisions the kernel has no cell for:
+//   - rotateNextSession: "the next round must open a fresh session" (armed by a
+//     round that overflowed, consumed by the next). Kept in memory only, a
+//     restart silently resumed the dead child id the flag existed to escape.
+//   - initiator / aggregated: manual-delegation bookkeeping — the session that
+//     delegated the task and whether its outcome was already summarized. The
+//     aggregator reads `initiator` off the record (`server/delegation-
+//     aggregator.js`), so losing it at reload turns one dispatch's receipts
+//     into "no initiator" after every restart.
+function executionFactFor(t) {
+  const history = Array.isArray(t.history) ? t.history.slice(-EXECUTION_FACTS_HISTORY_LIMIT) : [];
+  const fact = { history, lastRun: t.lastRun ?? null };
+  if (t.rotateNextSession === true) fact.rotateNextSession = true;
+  if (t.initiator != null) fact.initiator = t.initiator;
+  if (t.aggregated === true) fact.aggregated = true;
+  return fact;
+}
+
+function hasExecutionFacts(fact) {
+  return fact.history.length > 0
+    || fact.rotateNextSession === true
+    || fact.initiator !== undefined
+    || fact.aggregated === true;
+}
+
 function executionFactsSnapshot() {
   const out = {};
   for (const t of tasks.values()) {
-    if (!Array.isArray(t.history) || t.history.length === 0) continue;
-    out[t.id] = { history: t.history.slice(-EXECUTION_FACTS_HISTORY_LIMIT), lastRun: t.lastRun ?? null };
+    const fact = executionFactFor(t);
+    if (!hasExecutionFacts(fact)) continue;
+    out[t.id] = fact;
   }
   return out;
 }
@@ -400,14 +427,36 @@ function hydrateExecutionFacts() {
   for (const [id, fact] of Object.entries(facts)) {
     const t = tasks.get(id);
     const history = Array.isArray(fact?.history) ? fact.history.slice(-EXECUTION_FACTS_HISTORY_LIMIT) : [];
-    if (!t || history.length === 0) continue;
-    t.history = history;
-    if (fact.lastRun != null && t.lastRun == null) t.lastRun = fact.lastRun;
-    merged[id] = { history, lastRun: fact.lastRun ?? null };
+    if (!t) continue;
+    if (history.length > 0) {
+      t.history = history;
+      if (fact.lastRun != null && t.lastRun == null) t.lastRun = fact.lastRun;
+    }
+    // Sticky decisions come back beside the history: the session rotation armed
+    // by an overflow, and the delegation bookkeeping a manual task carries.
+    if (fact?.rotateNextSession === true) t.rotateNextSession = true;
+    if (fact?.initiator != null) t.initiator = fact.initiator;
+    if (fact?.aggregated === true) t.aggregated = true;
+    const restored = executionFactFor(t);
+    if (hasExecutionFacts(restored)) merged[id] = restored;
   }
   // Baseline: a boot that changes nothing must not rewrite the file.
   lastExecutionFacts = merged;
   return Object.keys(merged).length;
+}
+
+// The outcome a record's own durable history implies, for a load that finds no
+// execution state on the work route. The kernel speaks only for in-flight
+// rounds (working → abandoned); "this task last failed, so re-run is what the
+// operator wants" lives in the host's round history, and the read face has to
+// say so (spec task-engine: re-run a failed task). In memory only — never
+// written back as a second task state.
+function deriveLoadedState(history) {
+  const last = Array.isArray(history) && history.length > 0 ? history[history.length - 1] : null;
+  if (!last) return null;
+  if (last.success === true) return "done";
+  if (last.success === false) return "failed";
+  return null;
 }
 
 // Load-time repair. The task records themselves come from the work route
@@ -432,9 +481,25 @@ function loadTasks({ quiet = false } = {}) {
     console.warn(`[task-engine] legacy import on load failed: ${err?.message || err}`);
   }
   for (const record of facetWorkCell.hydrateTaskRecords()) tasks.set(record.id, { ...record, job: null });
+  // Load-time binding normalization. The pre-6.1 loader did this beside the
+  // jobs.json repair pass; 6.1 dropped it with that file, and the read face lost
+  // the dedicated session id a legacy row never carried (`sessionId: null` until
+  // its first turn wrote one). Minting it here keeps the binding stable across
+  // restarts from the first reload on — cron.js mints `cron-<id>` at creation and
+  // the runner already falls back to the same shape for rows that lack one.
+  for (const t of tasks.values()) {
+    if (!t.sessionId) t.sessionId = t.trigger === "manual" ? `task-${t.id}` : `cron-${t.id}`;
+  }
   // Execution facts the kernel does not keep (per-round history) come back from
   // the host's own file, so a restart does not erase what each round did.
   const factsRestored = hydrateExecutionFacts();
+  // …and when the work route reports no execution state, the last round's
+  // outcome is what the task reads as (see deriveLoadedState). Runs AFTER the
+  // facts merge — the history it judges is the durable one — and BEFORE the
+  // queued replay below, whose `queued` state must win over any past outcome.
+  for (const t of tasks.values()) {
+    if (t.state == null) t.state = deriveLoadedState(t.history);
+  }
   for (const row of facetWorkCell.loadExecutionQueue()) {
     const t = row?.id ? tasks.get(row.id) : null;
     if (!t) continue;
