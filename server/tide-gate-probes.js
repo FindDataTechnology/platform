@@ -274,7 +274,7 @@ export function buildGithubCiProbe({ slug, sha, fallbackSha = null, workflow = n
     }
     const bad = mine.filter((r) => r.conclusion && r.conclusion !== "success" && r.conclusion !== "skipped");
     const pending = mine.filter((r) => !r.conclusion || r.status !== "completed");
-    const pick = (r) => ({ runId: r.databaseId ?? null, url: r.databaseId ? `https://github.com/${slug}/actions/runs/${r.databaseId}` : null, reason: `${r.workflowName ?? r.name ?? "CI"}: ${r.conclusion ?? r.status}` });
+    const pick = (r) => ({ runId: r.databaseId ?? null, url: r.databaseId ? `https://github.com/${slug}/actions/runs/${r.databaseId}` : null, reason: `${r.workflowName ?? r.name ?? "CI"}: ${r.conclusion || r.status}` });
     if (bad.length) return { status: "fail", ...pick(bad[0]), failures: bad.map((r) => `${r.workflowName ?? r.name}:${r.conclusion}`) };
     if (pending.length) return { status: "unknown", reason: `CI still running (${pending.length})`, ...pick(pending[0]) };
     return { status: "pass", ...pick(mine[0]), runs: mine.length };
