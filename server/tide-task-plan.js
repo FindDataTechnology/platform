@@ -48,7 +48,7 @@ import { CARD_ASSERTION_KINDS } from "../facet/acceptance/acceptance.js";
 import { TIDE_GATE_CHECKS } from "./tide-task-fields.js";
 // One definition of "this check satisfies its slot" — the same predicate the
 // gate and the ledger use, so `tide admit` cannot disagree with them.
-import { gateCheckSatisfied } from "./tide-gate.js";
+import { gateCheckSatisfied, ENV_GATED_PENDING } from "./tide-gate.js";
 
 // The THREE dispatchable kinds. `merge` exists on the ledger (a merge card is a
 // task row) but is never authored in tasks.yaml — merging is a stewardship
@@ -550,6 +550,98 @@ export function verifierGateEvidenceOf(taskId, gateDetail = null, requiredChecks
   return { ...base, ok, byRole, verdict, checks: checks.length, failing, envGatedPending, tail, reason };
 }
 
+/**
+ * Is one implement card held back by CI COVERAGE ALONE? (F11,
+ * tide-merge-gate-ci-pending 1.1)
+ *
+ * The lane branch is not on the gitee/main snapshot chain, so no workflow run
+ * ever names its commit: the gate's ci probe answers `unknown` while every
+ * other check passed, the aggregate verdict stays `unknown`, and `completeTask`
+ * leaves the card in `ready` (it never writes `done` without all four checks
+ * satisfied). Admission used to require `done ∧ gate=pass`, so such a change
+ * was refused FOREVER — and the only workaround was a coordinator hand-merging
+ * before regating, exactly the move the lane forbids.
+ *
+ * This judges whether the gap is exactly that one: verdict `unknown`, no check
+ * unsatisfied except `ci`, and that `ci` is `unknown` (never `fail` — a red CI
+ * is a judgement, not an environment gap). It answers for the CARD only;
+ * `mergeGateFor` decides whether it is also the only thing the change owes.
+ *
+ * Pure: it judges the row plus the caller's latest `task.gate` detail (when one
+ * is wired) and says why when it refuses, so the evidence can carry the reason
+ * instead of a silent 放行.
+ */
+export function ciOnlyGatePendingOf(taskId, task = null, detail = null, requiredChecks = TIDE_GATE_CHECKS) {
+  const status = typeof task?.status === "string" ? task.status : null;
+  const normalized = normalizeGateDetail(detail);
+  const rowVerdict = gateVerdictOf(task);
+  const verdict = typeof normalized?.verdict === "string" ? normalized.verdict : rowVerdict;
+  const base = {
+    kind: "implement-gate-ci-pending",
+    taskId: taskId ?? null,
+    pending: false,
+    status,
+    verdict,
+    checks: 0,
+    failing: [],
+    ciReason: null,
+    reason: null,
+  };
+  const refused = (why, over = {}) => ({ ...base, ...over, reason: why });
+  // Only a SETTLED, judged card is a candidate. In-flight cards have no gate to
+  // read; a blocked one carries a real failure.
+  if (!["ready", "done"].includes(String(status ?? ""))) {
+    return refused(`card status=${status ?? "unknown"} 不是已判（ready/done），不做 ci 降级`);
+  }
+  if (verdict !== "unknown") {
+    return refused(`gate verdict=${verdict ?? "未判"} 不是 unknown（pass 走原路，block/fail 不放行）`);
+  }
+  const checks = Array.isArray(normalized?.checks)
+    ? normalized.checks
+    : Array.isArray(task?.evidenceRef?.checks)
+      ? task.evidenceRef.checks
+      : [];
+  if (checks.length === 0) return refused("没有可读的 checks：无从证明「除 ci 外全 pass」");
+  const required = Array.isArray(requiredChecks) && requiredChecks.length > 0 ? requiredChecks : [...TIDE_GATE_CHECKS];
+  const byId = new Map(checks.map((c) => [c?.id, c]));
+  const unnamed = required.filter((id) => !byId.has(id));
+  if (unnamed.length > 0) {
+    return refused(`四检未全点名：缺 ${unnamed.join(", ")}`, { checks: checks.length });
+  }
+  const failing = checks.filter((c) => !gateCheckSatisfied(c)).map((c) => String(c?.id ?? "?"));
+  if (failing.length !== 1 || failing[0] !== "ci") {
+    return refused(`未满足的检查不止 ci：${failing.join(", ") || "（无）"}`, { checks: checks.length, failing });
+  }
+  const ci = byId.get("ci");
+  if (ci?.status !== "unknown") {
+    return refused(`ci 状态=${String(ci?.status)}：只有 unknown（无覆盖）才降级，fail 是判过的红`, { checks: checks.length, failing });
+  }
+  // The gate's own `missing` names every unsatisfied check (tide-gate.js verdict
+  // aggregation). Anything but a bare ["ci"] is a judgement this branch must
+  // not launder — the detail and the checks must agree on the same single gap.
+  const gateMissing = Array.isArray(normalized?.missing)
+    ? normalized.missing
+    : Array.isArray(task?.evidenceRef?.missing)
+      ? task.evidenceRef.missing
+      : null;
+  if (Array.isArray(gateMissing) && gateMissing.length > 0) {
+    const ids = gateMissing.map(String).sort();
+    if (ids.length !== 1 || ids[0] !== "ci") {
+      return refused(`gate 自己的 missing=${ids.join(", ")}，不是只有 ci`, { checks: checks.length, failing });
+    }
+  }
+  const ciReason = typeof ci?.reason === "string" && ci.reason.trim() ? ci.reason.trim() : "lane branch outside snapshot chain";
+  return {
+    ...base,
+    pending: true,
+    checks: checks.length,
+    failing,
+    ciReason,
+    // The durable evidence line: WHY a merge is admitted without a CI verdict.
+    reason: `ci-not-covered: ${ciReason}`,
+  };
+}
+
 function latestReviewFor(reviews, taskId) {
   let latest = null;
   for (const r of reviews) {
@@ -590,11 +682,26 @@ export function mergeGateFor({ changeId, tasks = [], reviews = [], recordEvent =
   let verifySource = "missing";
 
   if (implement.length === 0) missing.push("implement");
+  const ciPending = [];
   for (const t of implement) {
     const gate = gateVerdictOf(t);
     const ok = t.status === "done" && gate === "pass";
-    evidence.implement.push({ taskId: t.taskId, status: t.status ?? null, gate });
-    if (!ok) missing.push(`${t.taskId}:gate`);
+    const row = { taskId: t.taskId, status: t.status ?? null, gate };
+    evidence.implement.push(row);
+    if (ok) continue;
+    // The debt is recorded FIRST and removed only when the downgrade below is
+    // actually admitted — a candidate that never clears the whole-change test
+    // must still refuse, never vanish from `missing`.
+    missing.push(`${t.taskId}:gate`);
+    // F11 candidate: the card's gate is `unknown` and the ONLY unsatisfied
+    // check is `ci` (no run covers this lane branch). Judged per card here;
+    // whether it may be admitted is decided below, because "missing 只剩它的
+    // gate" is a statement about the whole change, not this row.
+    const pending = ciOnlyGatePendingOf(t.taskId, t, typeof gateDetailOf === "function" ? gateDetailOf(t.taskId) : null);
+    if (pending.pending) {
+      row.ciOnlyUnknown = true;
+      ciPending.push(pending);
+    }
   }
 
   if (review.length === 0) missing.push("review");
@@ -643,6 +750,38 @@ export function mergeGateFor({ changeId, tasks = [], reviews = [], recordEvent =
     }
   }
 
+  // ── F11 (tide-merge-gate-ci-pending): a ci-only gap is an environment gate ─
+  //
+  // When EVERYTHING the change still owes is a ci-only-unknown implement gate,
+  // admit it as `env_gated_pending`: not pass (ci was never judged), not fail
+  // (nothing failed) — the same class as a device tail. The gate judgement
+  // itself is untouched (server/tide-gate.js stays the criterion source); once
+  // a snapshot covers the branch, ci turns pass, the card reaches `done`, and
+  // this branch simply stops firing with zero human action. Any other segment
+  // in `missing` (a review verdict, a verify stage, a non-ci gap) refuses the
+  // whole change — the downgrade never covers for a second debt.
+  const gateDowngrades = [];
+  if (ciPending.length > 0 && missing.length > 0) {
+    const candidateIds = new Set(ciPending.map((c) => c.taskId));
+    const onlyCiGateGaps = missing.every((seg) => {
+      const m = /^(.+):gate$/.exec(seg);
+      return Boolean(m) && candidateIds.has(m[1]);
+    });
+    if (onlyCiGateGaps) {
+      for (const c of ciPending) {
+        const row = evidence.implement.find((e) => e.taskId === c.taskId);
+        if (row) {
+          row.envGatedPending = true;
+          // `gate` stays the real word ("unknown") — a downgrade is never
+          // rewritten to `pass`, or a reader could not tell the two apart.
+          row.downgrade = { verdict: ENV_GATED_PENDING, check: "ci", reason: c.reason };
+        }
+        gateDowngrades.push({ taskId: c.taskId, check: "ci", reason: c.reason });
+      }
+      missing.length = 0;
+    }
+  }
+
   const ok = missing.length === 0;
   // ── merge-steward-lane 5.2: name the next action for a placeholder card ───
   //
@@ -681,7 +820,7 @@ export function mergeGateFor({ changeId, tasks = [], reviews = [], recordEvent =
     });
   }
 
-  const detail = { changeId, ok, missing, evidence, envGatedPending: [...new Set(envGatedPending)], verifySource, nextActions };
+  const detail = { changeId, ok, missing, evidence, envGatedPending: [...new Set(envGatedPending)], verifySource, nextActions, gateDowngrades };
   let eventWritten = false;
   if (typeof recordEvent === "function") {
     // The merge target is the first implement task; a change with no implement
@@ -693,5 +832,5 @@ export function mergeGateFor({ changeId, tasks = [], reviews = [], recordEvent =
       eventWritten = true;
     }
   }
-  return { ok, changeId, missing, evidence, envGatedPending: detail.envGatedPending, verifySource, nextActions, detail, eventWritten };
+  return { ok, changeId, missing, evidence, envGatedPending: detail.envGatedPending, verifySource, nextActions, gateDowngrades, detail, eventWritten };
 }
