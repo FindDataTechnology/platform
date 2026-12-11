@@ -490,6 +490,12 @@ const EXCLUDE_PATHS = new Set([
   // 是否干净；公开仓的 domains.json 清洁已由本 scrubber 保证，不需要在公开面再列一遍黑名单。
   "scripts/check-domains-no-private-paths.mjs",
   "scripts/test-domains-privacy-gate.mjs",
+  // Live probes a shipped test only asserts to be ABSENT (OPTIONAL_PROBES in
+  // test-agent-runner-identity): tailnet IPs, deliberately not public. An
+  // explicit EXCLUDE_PATHS entry is checked first, so the derived
+  // "referenced ⇒ ship" rule below cannot pull them back in.
+  "scripts/probe-harness-materializer-live.mjs", // tailnet IP in default URL
+  "scripts/probe-deployment-secrets.mjs", // live deployment probe
 ]);
 // internal health MCP: README is operator-facing (tailnet mesh IPs, SSRF
 // allowlists, DSN handling) — not curated for the public drop (2026-10-06).
@@ -775,19 +781,49 @@ const GLOB_RES = EXCLUDE_GLOBS.map(globToRegExp);
 
 function isExcluded(relPath) {
   if (EXCLUDE_PATHS.has(relPath)) return true;
-  // A probe whose TEST ships MUST ship too — the pair is one deliverable, and
-  // excluding the subject made unit shards die at import FOUR times
+  // A probe the SHIPPED TEST GRAPH references MUST ship — the pair is one
+  // deliverable, and excluding the subject made unit shards die FIVE times
   // (probe-substrate-kernel, probe-tide-gate, probe-idle-with-backlog,
-  // probe-role-dispatch-compliance, each patched one-off before 2026-12-11).
-  // Deriving the carve-out from the test file kills the whole class: the
-  // decision lives next to the source of truth (does the test exist?), not in
-  // a list someone must remember to append to.
-  const probeWithShippedTest = /^scripts\/probe-([^/]+)\.mjs$/.exec(relPath);
-  if (probeWithShippedTest && existsSync(join(REPO_ROOT, `scripts/test-probe-${probeWithShippedTest[1]}.mjs`))) return false;
+  // probe-role-dispatch-compliance, probe-local-zero-dependency — the last
+  // spawned by facet/mcp-catalog-local.test.mjs, not by a test-probe-*.mjs
+  // name, 2026-12-11). Derivation, not convention: if ANY shipped test file
+  // names this probe's basename, the probe is part of the delivered test
+  // graph. Scans the work tree once and caches — the walk is already warm.
+  const probeMatch = /^scripts\/(probe-[^/]+\.mjs)$/.exec(relPath);
+  if (probeMatch && shippedTestsReference(probeMatch[1])) return false;
   if (EXCLUDE_PREFIXES.some((p) => relPath === p.slice(0, -1) || relPath.startsWith(p))) return true;
   if (EXCLUDE_PREFIXES_EXTRA.some((p) => relPath.startsWith(p))) return true;
   if (GLOB_RES.some((re) => re.test(relPath))) return true;
   return false;
+}
+
+// Lazily-built index: every test-ish file under the roots, concatenated once.
+let _testGraphText = null;
+function shippedTestsReference(probeBasename) {
+  if (_testGraphText === null) {
+    const parts = [];
+    for (const root of ["scripts", "facet", "lib", "test", "server"]) {
+      const dir = join(REPO_ROOT, root);
+      if (!existsSync(dir)) continue;
+      for (const file of walk(dir)) {
+        // BOTH naming conventions coexist: `*.test.mjs` suffix and `test-*.mjs`
+        // prefix (scripts/test-probe-*.mjs). Missing the prefix form left
+        // probe-idle-with-backlog shipped-empty again on the first render
+        // after this rule landed (2026-12-11).
+        if (!/(?:\.(?:test|spec)\.(?:mjs|js|cjs)|[/\\]test[-.][^/\\]*\.(?:mjs|js|cjs))$/.test(file)) continue;
+        try { parts.push(readFileSync(file, "utf8")); } catch { /* unreadable: skip */ }
+        if (parts.length > 2000) break;
+      }
+    }
+    _testGraphText = parts.join("\n");
+  }
+  // MENTIONING a probe is normally a dependency: the shipped tests name it as
+  // a path constant and then spawn it. The few probes a shipped test only
+  // asserts to be ABSENT (the tailnet-IP live probes, see
+  // test-agent-runner-identity's OPTIONAL_PROBES) are listed in EXCLUDE_PATHS
+  // explicitly — an explicit entry is checked FIRST and wins, so the derived
+  // include never overrides a deliberate exclusion.
+  return _testGraphText.includes(probeBasename);
 }
 
 function* walk(dir) {
