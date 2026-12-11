@@ -72,9 +72,9 @@ function buildColumns(base: string): DataTableColumn<TideTask>[] {
       if (shots.length === 0) return "—";
       return (
         <span style={{ display: "inline-flex", gap: 6, flexWrap: "wrap" }}>
-          {shots.map((e, i) => (
+          {shots.map((e) => (
             <a
-              key={e.path + i}
+              key={`${e.path}:${e.step ?? ""}`}
               href={`${base}/api/browser/evidence/${e.path}`}
               target="_blank"
               rel="noreferrer"

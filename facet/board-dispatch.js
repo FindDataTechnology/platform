@@ -487,7 +487,6 @@ export const BOARD_ROUTES = Object.freeze({
  * @param {object} opts
  * @param {(req:any)=>object|null} opts.resolveUser
  * @param {object} opts.fleetDb               facet/fleets-db.js handle
- * @param {string} opts.dataRoot              FACET_DATA_ROOT (fleets.db lives here)
  * @param {string[]} [opts.adminGroups]
  * @param {object} [opts.runner]              tide runner override (tests / A-B)
  * @param {Function} [opts.assignTurn]        assignment override (tests / A-B)
@@ -500,7 +499,6 @@ export function registerBoardRoutes(
   {
     resolveUser,
     fleetDb,
-    dataRoot,
     adminGroups = [],
     runner = null,
     assignTurn = null,
