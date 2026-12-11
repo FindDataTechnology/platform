@@ -1,0 +1,8 @@
+# us-proposer-writes-conforming-blueprint 的场景证据声明。
+# ac-pb-2（组件 id 与机检解析一致）的判据体 = 蓝图 strict 机检。
+scenarios:
+  - story: us-proposer-writes-conforming-blueprint
+    scenario: ac-pb-2
+    kind: command-succeeds
+    target: node scripts/check-product-blueprint.mjs --strict product-blueprints/facet-core.yaml
+    expect: ""
