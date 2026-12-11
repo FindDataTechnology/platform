@@ -39,7 +39,8 @@
 
 - [x] 6.1 渠道未配置/资质缺失 → 明确不可用 + 原因，不入账、不假"已到账"。（`availability()` + `createIntent`/`handleCallback` 双闸；HTTP 503；测试断言钱包/订单/审计三个事实一致。）
 - [x] 6.2 兑换码/手动入账作为账本入账来源继续可用（兜底）。（`service.redeem()` / `manualCredit()`：渠道全挂时仍入账，同一兑换码重放不双记。）
-- [ ] 6.3 网关 admin 凭据仅存于 fd-payments；模块/前端不可见。（follow-up §8.3：与 5 模块迁移同批收敛。）
+- [x] 6.3 网关 admin 凭据仅存于 fd-payments；模块/前端不可见。（follow-up §8.3：与 5 模块迁移同批收敛。）
+  - 验证（2026-12-11）：`grep -rn "SUB2API_ADMIN|adminKey" server/turn-pricing.js gateway/market.js gateway/packs.js gateway/packs-internal-routes.js web/src` → **0 命中**；`SUB2API` 仅现于 `fd-payments/src/gateway-admin.js`（6 处，唯一凭据边界，由 c18990585 收编）。静态闸测试见 fd-payments/test（parity 23 例）。
 
 ## 7. 验证链
 
