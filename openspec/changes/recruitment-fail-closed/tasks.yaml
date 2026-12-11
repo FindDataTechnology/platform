@@ -1,0 +1,13 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: recruitment-fail-closed
+    files:
+      - fd_recruitment_mcp/sources.py
+      - tests/test_sources.py
+    acceptance:
+      - id: tests-green
+        kind: command-succeeds
+        command: python3 -m pytest tests/test_sources.py -q
+    cls: codeable

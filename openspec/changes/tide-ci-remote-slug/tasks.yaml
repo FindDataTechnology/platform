@@ -1,0 +1,16 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-ci-remote-slug
+    files:
+      - server/tide-dispatch.js
+    acceptance:
+      - id: dispatch-tests-green
+        kind: command-succeeds
+        command: node --test server/tide-gate.test.js
+      - id: remote-fallback
+        kind: file-contains
+        target: server/tide-dispatch.js
+        expect: "githubSlugOfRemote"
+    cls: codeable

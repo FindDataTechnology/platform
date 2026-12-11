@@ -1,0 +1,15 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-proposer
+    change: tide-cross-repo-story-links
+    files:
+      - openspec/changes/tide-cross-repo-story-links/proposal.md
+      - openspec/changes/tide-cross-repo-story-links/design.md
+      - openspec/changes/tide-cross-repo-story-links/tasks.yaml
+    acceptance:
+      - id: design-exists
+        kind: file-contains
+        target: openspec/changes/tide-cross-repo-story-links/design.md
+        expect: "links.repos"
+    cls: codeable
