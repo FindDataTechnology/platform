@@ -98,3 +98,47 @@
     spec 6.1 的字面要求满足；状态码语义可讨论，落在 `topup.js` / `http-api.js` 边界，本批不动。
   - `facet/browser-domain/{broker,context-store}.test.mjs` 在本机 `MODULE_NOT_FOUND`
     （`express` 与原生 sqlite 未安装，`node_modules` 为空）—— 依赖问题，只能在 CI 判。
+
+## 11. 本轮复核记录（2026-12-11，基线 `ea39329`，macOS / node v26.13.0）
+
+**本批仍然只有补测，不改账务语义、不改内核逻辑；无新增勾选（余下全是环境门 / follow-up）。**
+只补了一处真实的覆盖空洞：`http-api.js` 的八条写路由此前**零用例**。
+
+- **补的是什么、为什么**：`test/end-to-end.test.mjs`（新增 6 例）。此前 `http-api.test.mjs`
+  只直接调 `api.handle()`，覆盖到下单与回调；`POST /debit`、`/credit`、`/redeem`、
+  `/manual-credit`、`/refund`、`/split`、`/market/settle`、`/market/deliver` 一条都没有
+  （覆盖率报表里 `http-api.js` 的 110、119-120、122-123、125-126、128-129、131-132、
+  134-135、141-142 连续未覆盖）。路由前缀写错、body 透传少字段、状态码映射错位，
+  「纯函数都对」的测试一个都抓不住。新用例起真 `node:http` 壳（`127.0.0.1:0`、真 socket），
+  在同一份状态上把 7.2 的链条整条跑完：
+  下单 `201` → 真验签回调 `200 success` → 钱包 `10000` 分且额度桥 `add 100.00` 只推一次
+  → `/debit 2000` → `/market/settle`（平台 `1500` / 供应商挂 `3500`，`conserved:true`）
+  → `/market/deliver` 兑现一次、重放 `replayed:true` 不双付 → 三个 owner `/reconcile` 全 `200`
+  且 `formula.holds:true`。
+- **负例（链上各红一次）**：回调重放三次只落一笔；金额不符 `409` + `acknowledge:false` + 钱包
+  一动不动；桥失败 `parked=1000 / available=0` 且 `reconcile` 仍核平，恢复后重试 `synced:1`，
+  两次推网关**同一个** `push:` 幂等键；非成功状态回调 `200 success` 但不入账（「收到」≠「入账」）。
+- **顺手钉住的一处未验约定**：`amount-mismatch` 在 `errors.js:24` 映射 **409**（不是 400），
+  此前只有 service 层 code 的断言，HTTP 状态码从未被任何用例钉过。现在钉住了 —— 这是
+  「补上了没测」，不是「改了行为」。
+- **覆盖变化（`node --test --experimental-test-coverage fd-payments/test/`）**：
+  `http-api.js` 行 85.63% → **98.75%**、分支 72.29% → **93.18%**（仅剩 46-47 构造器守卫）；
+  全目录行 93.27% → **94.26%**、分支 76.60% → **80.74%**；用例 86 → **92**。
+- **复跑（本机真实输出）**：
+  - `node --test fd-payments/test/` → `tests 92 / pass 92 / fail 0`。
+  - 逐文件车道形状（`node --test --test-concurrency=1 --test-timeout=60000 <file>`）→
+    9/9 `exit=0`（branch-boundary 8、end-to-end 6、http-api 10、ledger 14、payment-callback 21、
+    quota-bridge 7、reconcile 9、schema 9、split-conservation 8）。
+  - `node scripts/test-unit-shard-coverage.mjs` → 8/8 pass（1540 个文件；`fd-payments/` 由 8 → **9**，
+    新文件按目录规则自动入车道，未改 `scripts/unit-shard.mjs`）。
+  - `openspec validate add-payment-ledger-infrastructure --strict` → `is valid`。
+- **本次未做（不是漏做）**：
+  - 7.2 **保持未勾**：链条的「真实服务 + 真实网关」那一半仍需 sub2api（§8.2）。本轮证的是
+    「真 socket + 契约网关」，网关仍是 spy，不把它算成端到端已过。
+  - 2.4 / 5.1-5.3 / 6.3 / 8.2 / 8.3 保持未勾：属 follow-up（§8）。其中 §5 的迁移依赖
+    `fd-payments` 已经部署可达，而部署是 §8.4 的环境门 —— 现在改 5 个模块会把它们指向一个
+    尚不存在的服务，因此不在本批动。
+  - 7.3 / 8.1 / 8.4：**BLOCKED(needs-environment)**，理由见各自条目。
+- **未修，留作观察（不在本批改动面）**：
+  - `quota-bridge.attemptByKey`、`ledger.balance()`、`ledger.read()` 是导出但**零调用点**的
+    死接口（全仓 grep 无引用）。删属于改公开面、留属于等接线，两可；本批不动，记录在案。
