@@ -167,7 +167,11 @@ configureWaveLedgerDb(dbPath);
 // One open wave per fleet is the concurrency guard — but DIFFERENT fleets may
 // run in parallel (the user's "三个可以并行啊"). Default fleet keeps the old
 // single-backlog behavior; --fleet <name> opens a parallel lane.
-const wave = createWave({ customId: `backlog-${Date.now()}`, fleetId: arg("fleet", "tide-backlog"), capacity: Number(arg("limit", "4")) });
+// Date.now() alone collides two lanes started in the same millisecond
+// (measured 2026-12-11: "UNIQUE constraint failed: wave_ledger.wave_id" when
+// parallel lanes launched back-to-back). A short random suffix makes the id
+// unique without losing the sortable timestamp prefix.
+const wave = createWave({ customId: `backlog-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, fleetId: arg("fleet", "tide-backlog"), capacity: Number(arg("limit", "4")) });
 
 // The prompt a worker gets for one change: enough to read the spec and do the
 // work, with the standing discipline (no build, CI is the judge, own files only)
