@@ -30,6 +30,7 @@ import {
   pinMatches,
   profileArgvString,
   resolveProfile,
+  validateConformanceRecord,
   validateFlotillaManifest,
 } from "./manifest.mjs";
 import {
@@ -112,6 +113,7 @@ export {
   sessionKeyString,
   taskAddressOfEvent,
   usageFromPromptResponse,
+  validateConformanceRecord,
   validateFlotillaManifest,
 };
 

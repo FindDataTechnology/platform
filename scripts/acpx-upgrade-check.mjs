@@ -10,24 +10,29 @@
 //   1. the exact pin in agent-runner/flotilla/flotilla-manifest.json agrees with
 //      the change's .openspec.yaml (contract ㉒ asserts the same equality; this
 //      script makes it a standalone entry);
-//   2. the contracts suite (scripts/dsh-contracts.mjs, the existing entry)
+//   2. the recorded conformance verdict is FOR that pinned version and is green
+//      (pass / 0 failed / exit 0 / named provenance), and the change's
+//      x-acpx_conformance_* declaration agrees with the manifest record. The
+//      record is transcribed from a real run (tasks.md 4.3); this gate never
+//      re-runs conformance — `run: false` in the report, always;
+//   3. the contracts suite (scripts/dsh-contracts.mjs, the existing entry)
 //      exits 0 — via spawn, so the fake-runner test can prove either red side
 //      makes this process non-zero.
 //
 // What it does NOT do: run acpx conformance. Conformance needs acpx@<pin>
 // installed and a real agent host; pretending to run it here would turn "not
-// verified" into a green line. The JSON output therefore carries
-// `conformance: {status: "requires-real-machine", run: false, command, note}`
-// on EVERY run, pass or fail.
+// verified" into a green line. A pin bump without a matching recorded verdict
+// is exactly what leg 2 refuses.
 //
-// Exit codes: 0 green; 2 pin/manifest problem; 3 contracts red.
+// Exit codes: 0 green; 2 pin/manifest problem; 3 contracts red; 4 conformance
+// record missing/stale/red/disagreeing.
 
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { loadFlotillaManifest } from "../agent-runner/flotilla/manifest.mjs";
+import { loadFlotillaManifest, validateConformanceRecord } from "../agent-runner/flotilla/manifest.mjs";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DEFAULT_MANIFEST = join(REPO_ROOT, "agent-runner", "flotilla", "flotilla-manifest.json");
@@ -99,11 +104,49 @@ function tail(text, max = 4_000) {
   return body.length > max ? `…${body.slice(-max)}` : body;
 }
 
+/**
+ * Read the change-side conformance declaration. Regex, not a YAML parser: this
+ * gate must run on the machine that has no node_modules — that is the machine
+ * that needs the guard most. Returns null when no x-acpx_conformance_* key is
+ * present (the caller decides whether that is the pruned-snapshot carve-out or
+ * a red `conformance_change_missing`).
+ */
+function readConformanceDeclarations(file) {
+  const text = readFileSync(file, "utf8");
+  const values = {};
+  let seen = 0;
+  for (const line of text.split(/\r?\n/)) {
+    const m = /^\s*x-acpx_conformance_([a-z_]+)\s*:\s*(.*)$/.exec(line);
+    if (!m) continue;
+    seen += 1;
+    let value = m[2].trim();
+    if (/^".*"$/.test(value) || /^'.*'$/.test(value)) value = value.slice(1, -1);
+    else value = value.replace(/\s+#.*$/, "").trim();
+    const key = m[1] === "exit_code" ? "exitCode" : m[1] === "ran_at" ? "ranAt" : m[1];
+    values[key] = value;
+  }
+  if (!seen) return null;
+  for (const numeric of ["passed", "failed", "total", "exitCode"]) {
+    if (values[numeric] === undefined) continue;
+    const n = Number(values[numeric]);
+    values[numeric] = Number.isFinite(n) ? n : values[numeric];
+  }
+  return values;
+}
+
+function conformanceLine(state) {
+  const record = state.conformance?.record;
+  if (!record) return `conformance: ${state.conformance?.status ?? "?"} — no recorded verdict (run=false)`;
+  const where = record.ranAt ? ` @ ${record.ranAt}` : "";
+  return `conformance: ${state.conformance.status} — recorded ${record.passed}/${record.total} ${record.result}${where} for acpx ${record.version} (run=false; evidence ${record.source ?? "?"})`;
+}
+
 function report(opts, state, code = 0) {
   if (!opts.json) {
     console.log(`[acpx-upgrade-check] pin ${state.acpx?.pinned ?? "?"} | change ${state.acpx?.changePin ?? "?"} | match=${state.acpx?.match === true}`);
-    console.log(`[acpx-upgrade-check] contracts: ${state.contracts?.ok ? "green" : "red"} (exit ${state.contracts?.exitCode ?? "?"})`);
-    console.log(`[acpx-upgrade-check] conformance: NOT RUN — requires real machine (${state.conformance.command})`);
+    console.log(`[acpx-upgrade-check] ${conformanceLine(state)}`);
+    const contractsVerdict = state.contracts?.exitCode === null ? "not run" : state.contracts?.ok ? "green" : "red";
+    console.log(`[acpx-upgrade-check] contracts: ${contractsVerdict} (exit ${state.contracts?.exitCode ?? "n/a"})`);
     if (!state.ok) console.log(`[acpx-upgrade-check] FAILED: ${state.code}${state.error ? ` — ${state.error}` : ""}`);
   }
   console.log(JSON.stringify(state, null, 2));
@@ -143,14 +186,17 @@ const state = {
     stderrTail: "",
   },
   conformance: {
-    status: "requires-real-machine",
-    run: false,
-    command: "pnpm --filter acpx run conformance:run",
-    note: "not executed by this gate: conformance needs acpx@<pin> installed and a real agent host (task 4.3). Record the version and artifact before changing the pin.",
+    status: "unknown",
+    run: false, // never true: this gate validates a recorded verdict, it does not run conformance
+    command: null,
+    record: null,
+    changeRecord: null,
+    changeSide: null,
+    note: "validated from the recorded verdict (tasks.md 4.3); conformance itself needs acpx@<pin> + a real agent host and is never re-run here",
   },
   next: [
     "run conformance on a real machine: pnpm --filter acpx run conformance:run",
-    "bump the pin in flotilla-manifest.json AND the change's .openspec.yaml in one commit, only after conformance + contracts are both green",
+    "record the verdict in flotilla-manifest.json acpx.conformance AND the change's x-acpx_conformance_* keys, then bump both pins in one commit — only when conformance + contracts are both green",
   ],
 };
 
@@ -163,11 +209,13 @@ try {
   report(opts, state, 2);
 }
 state.acpx.pinned = manifest.acpx.version;
-state.conformance.command = manifest.acpx.conformanceCommand ?? state.conformance.command;
+state.conformance.command = manifest.acpx.conformanceCommand ?? "pnpm --filter acpx run conformance:run";
+state.conformance.record = manifest.acpx.conformance ?? null;
 
 const openspecFile = opts.openspec ?? defaultOpenspecFile();
+const changeFileExists = existsSync(openspecFile);
 state.acpx.changeFile = openspecFile;
-if (!existsSync(openspecFile)) {
+if (!changeFileExists) {
   // The public snapshot prunes openspec/changes/ BY DESIGN, so on CI the change
   // pin does not exist. Skip the change-side equality there (contract ㉒ carries
   // the same carve-out) instead of failing a gate whose subject is absent —
@@ -199,6 +247,34 @@ if (state.acpx.match === false) {
   state.error = `manifest says ${manifest.acpx.version}, ${openspecFile} says ${state.acpx.changePin}`;
   report(opts, state, 2);
 }
+
+// ── conformance leg (task 8.2's second green) ───────────────────────────────
+// Conformance is never RUN here — it needs acpx@<pin> + a real agent host.
+// What the gate can do on any machine (including CI, including a laptop with
+// no node_modules) is refuse a pin whose *recorded* verdict is missing, for
+// another version, red, or contradicted by the change-side declaration.
+state.conformance.changeSide = changeFileExists ? "present" : "pruned (snapshot)";
+state.conformance.changeRecord = changeFileExists ? readConformanceDeclarations(openspecFile) : null;
+
+if (changeFileExists && state.conformance.changeRecord === null) {
+  state.ok = false;
+  state.code = "conformance_change_missing";
+  state.error = `${openspecFile} declares no x-acpx_conformance_* record; the pin block must carry the recorded conformance verdict (task 8.2)`;
+  state.conformance.status = "red";
+  report(opts, state, 4);
+}
+
+const conformanceVerdict = validateConformanceRecord(manifest, {
+  changeRecord: changeFileExists ? state.conformance.changeRecord : null,
+});
+if (!conformanceVerdict.ok) {
+  state.ok = false;
+  state.code = conformanceVerdict.code;
+  state.error = conformanceVerdict.errors.join("; ");
+  state.conformance.status = "red";
+  report(opts, state, 4);
+}
+state.conformance.status = "recorded-pass";
 
 const contracts = spawnSync(opts.contractsCmd, {
   cwd: REPO_ROOT,

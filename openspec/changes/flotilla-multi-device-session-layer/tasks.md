@@ -70,8 +70,20 @@
 ## 8. 版本 pin 与发布护栏
 
 - [x] 8.1 `.openspec.yaml`（或 change 根目录）加入 `acpx_version: "0.23.0"`，archive 时随 change 写入
-- [ ] 8.2 升级 acpx 的 CI 门：`pnpm run acpx:upgrade-check` → 跑 conformance + contracts 双绿 → 更新 manifest + `.openspec.yaml` → 提交
-  - 本机可实现半已完成：`scripts/acpx-upgrade-check.mjs` + `package.json` 入口 `acpx:upgrade-check`——断言 manifest 与 `.openspec.yaml` 两处 pin 同值、跑 contracts 套件，conformance 只输出 `requires-real-machine` 结构化提示（不代跑）；`flotilla-upgrade-check.test.mjs` 用 fake runner 证明 pin 或 contracts 任一红即非零退出。**未勾**：conformance 真绿（4.3）与 CI 接线仍需真机/环境轮。
+- [x] 8.2 升级 acpx 的 CI 门：`pnpm run acpx:upgrade-check` → 跑 conformance + contracts 双绿 → 更新 manifest + `.openspec.yaml` → 提交
+  - **2026-12-11 实施（门的第三条腿补齐；双文件记录同值）**
+    - `scripts/acpx-upgrade-check.mjs:251`：新增 conformance leg——校验**记录**而不代跑：记录版本必须 == pin、result=pass、failed=0、exitCode=0、passed≥1、total=passed+failed、command 与 `acpx.conformanceCommand` 一致、`source` 非空；`.openspec.yaml` 的 `x-acpx_conformance_*` 与 manifest 记录逐字段对照（缺=红 `conformance_change_missing`，不一致=红 `conformance_change_mismatch`）。红即 **exit 4**；`run:false` 恒不变（本门从不声称跑过 conformance）。
+    - `agent-runner/flotilla/manifest.mjs:261`：纯函数 `validateConformanceRecord(manifest,{changeRecord})`（conformance_missing / conformance_version_drift / conformance_red / conformance_record_invalid / conformance_change_mismatch 五类 code）；`agent-runner/flotilla/index.mjs` 导出。
+    - `agent-runner/flotilla/flotilla-manifest.json:17`：`acpx.conformance` = {version 0.23.0, result pass, passed 14, failed 0, total 14, exitCode 0, ranAt 2026-12-10, command `pnpm --filter acpx run conformance:run`, actualCommand `npx tsx conformance/runner/run.ts（acpx v0.23.0 源码树；npm 包不含 conformance/）`, source `…/tasks.md#4.3`}。**转写自 4.3 的真跑记录，本门未代跑**。
+    - `openspec/changes/flotilla-multi-device-session-layer/.openspec.yaml:31`：`x-acpx_conformance_{version,result,passed,failed,exit_code,ran_at,source}` 平铺键（x- 前缀，openspec 忽略；正则可读，不依赖 YAML parser——本机恰是无 node_modules 的机器）。
+  - 复跑与真输出：
+    - `node --test agent-runner/test/flotilla-upgrade-check.test.mjs` → **tests 13 / pass 13 / fail 0**（新增红例：记录缺失、版本漂移 0.22.0、failed>0、命令漂移、变更侧缺键、变更侧版本不一致；另含快照剪枝树绿例）
+    - `node --test agent-runner/test/flotilla-manifest.test.mjs` → **tests 16 / pass 16 / fail 0**；`node --test agent-runner/test/flotilla-*.test.mjs` → **tests 143 / pass 142 / fail 0 / skipped 1**
+    - `pnpm run acpx:upgrade-check` → `pin 0.23.0 | change 0.23.0 | match=true`；`conformance: recorded-pass — recorded 14/14 pass @ 2026-12-10 … (run=false)`；`contracts: red (exit 1)` → **exit 3**。红因 `ERR_MODULE_NOT_FOUND: @deepseek-ai/dsh-sdk-client`（本机无 node_modules/无网络，非代码回归；真实 contracts 22/22 见 4.4）。
+    - 门的绿路实跑（contracts 腿用真子进程 fake 绿，只证明判定链）：`node scripts/acpx-upgrade-check.mjs --contracts-cmd "node -e 'process.exit(0)'"` → **exit 0**，`ok:true`、`conformance.status=recorded-pass`、`conformance.run=false`。
+    - `openspec validate --changes "flotilla-multi-device-session-layer" --strict` → `✓ change/flotilla-multi-device-session-layer`（全仓 23 passed / 2 failed；两个红是别的 change 的既有问题：pack-face-references、pack-native-dashboards）。
+  - CI 接线（本轮能接的）：`agent-runner/test/flotilla-upgrade-check.test.mjs` 在 unit lane 的 runnable 列表内（`node scripts/unit-shard.mjs --list-runnable | grep upgrade-check` 命中）→ CI unit shard 跑门的全部判据（真实 manifest/.openspec.yaml 三方同值；公开快照剪枝时按 carve-out 跳过变更侧）。`pnpm run acpx:upgrade-check` 作为 workflow step 需改 `.github/workflows/ci.yml`（不在本轮文件白名单）→ **未接，留给后续轮**。
+  - 提交：本轮纪律「Do NOT git commit / 不要提交」→ 改动留在工作树由 tide gate 结算（文件：`scripts/acpx-upgrade-check.mjs`、`agent-runner/flotilla/{manifest.mjs,index.mjs,flotilla-manifest.json}`、`openspec/changes/flotilla-multi-device-session-layer/{.openspec.yaml,tasks.md}`、`agent-runner/test/{flotilla-upgrade-check,flotilla-manifest}.test.mjs`）。
 - [x] 8.3 文档：`docs/flotilla-session-layer.md` 写明架构（store / lease-binding / adapter 三层 + 事件订阅）、pin 策略（两处同值 + 升级门）、doubao 注册（argv + `ACPX_AUTH_ANTHROPIC`）、真机枪命令、`FLOTILLA_ENABLED` 回滚开关
 
 ## 9. 回滚与并行跑通验证

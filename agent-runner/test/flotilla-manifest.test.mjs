@@ -14,6 +14,7 @@ import {
   pinMatches,
   profileArgvString,
   resolveProfile,
+  validateConformanceRecord,
   validateFlotillaManifest,
 } from "../flotilla/manifest.mjs";
 
@@ -115,6 +116,33 @@ test("pin comparison is exact and says which side is wrong", () => {
   assert.equal(mismatch.code, "FLOTILLA_ACPX_VERSION_MISMATCH");
   assert.equal(mismatch.pinned, "0.23.0");
   assert.equal(pinMatches(manifest, null).code, "FLOTILLA_ACPX_VERSION_UNREADABLE");
+});
+
+test("the shipped conformance record is green and belongs to the pin (task 8.2)", () => {
+  const verdict = validateConformanceRecord(base);
+  assert.equal(verdict.ok, true, verdict.errors.join("; "));
+  const record = base.acpx.conformance;
+  assert.equal(record.version, base.acpx.version);
+  assert.equal(record.result, "pass");
+  assert.equal(record.failed, 0);
+  assert.equal(record.passed, record.total);
+  assert.match(record.source, /tasks\.md/, "provenance must name where the run is written down");
+});
+
+test("a conformance record for another version is refused, not rounded", () => {
+  const broken = { ...base, acpx: { ...base.acpx, conformance: { ...base.acpx.conformance, version: "0.22.0" } } };
+  const verdict = validateConformanceRecord(broken);
+  assert.equal(verdict.ok, false);
+  assert.equal(verdict.code, "conformance_version_drift");
+  assert.ok(verdict.errors.some((e) => /0\.22\.0/.test(e)));
+});
+
+test("a change-side record that disagrees with the manifest is refused", () => {
+  const changeRecord = { version: "0.23.0", result: "pass", passed: 14, failed: 0, exitCode: 0 };
+  assert.equal(validateConformanceRecord(base, { changeRecord }).ok, true);
+  const verdict = validateConformanceRecord(base, { changeRecord: { ...changeRecord, failed: 1 } });
+  assert.equal(verdict.ok, false);
+  assert.equal(verdict.code, "conformance_change_mismatch");
 });
 
 test("lane switch: default off, explicit values parse, junk is refused", () => {

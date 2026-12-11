@@ -12,6 +12,9 @@
 // this file + `openspec/changes/<change>/.openspec.yaml`, after the conformance
 // and contracts suites are both green (the upgrade gate script reads the same
 // two files, so a drift between them is a test failure, not a drift).
+// `validateConformanceRecord` pins the *recorded* conformance verdict to that
+// same pin: a version bump without a matching record is a red gate, never a
+// silent "probably fine".
 //
 // This module is pure: it reads its own JSON once at import and never touches
 // the network, the clock, or process state.
@@ -221,6 +224,120 @@ export function pinMatches(manifest, installed) {
   if (!SEMVER.test(got)) return { ok: false, code: "FLOTILLA_ACPX_VERSION_UNREADABLE", pinned, installed: got || null };
   if (got !== pinned) return { ok: false, code: "FLOTILLA_ACPX_VERSION_MISMATCH", pinned, installed: got };
   return { ok: true, pinned, installed: got };
+}
+
+// ── conformance record (task 8.2: the upgrade gate's second green) ──────────
+//
+// Conformance needs acpx@<pin> installed AND a real agent host, so a CI gate
+// cannot run it. The upgrade contract is therefore: the *recorded* conformance
+// verdict travels WITH the pin. Bumping `acpx.version` without a record for
+// that same version is a red gate — "0.24.0 was never conformance-tested" must
+// not be able to read as green.
+//
+// Record shape (`acpx.conformance` in flotilla-manifest.json):
+//   { version, result: "pass", passed, failed, total, exitCode: 0,
+//     ranAt: "YYYY-MM-DD", command, actualCommand?, source }
+//
+// `source` is provenance (where the run is written down) and MUST be named —
+// an anonymous "pass" is exactly the thing this function refuses.
+
+const CONFORMANCE_CODES = Object.freeze({
+  MISSING: "conformance_missing",
+  VERSION: "conformance_version_drift",
+  RED: "conformance_red",
+  INVALID: "conformance_record_invalid",
+  CHANGE: "conformance_change_mismatch",
+});
+
+/**
+ * Validate the recorded conformance verdict against the pin, and — when a
+ * `changeRecord` is passed (the flat `x-acpx_conformance_*` keys of the
+ * change's .openspec.yaml) — against the change-side declaration too.
+ *
+ * Returns `{ ok, code, errors }`. `code` is one of CONFORMANCE_CODES on red,
+ * `null` on green. Never throws: a boot check, a contract and a unit test can
+ * all report the same facts.
+ */
+export function validateConformanceRecord(manifest, { changeRecord = null } = {}) {
+  const errors = [];
+  const done = (code) => ({ ok: code === null, code, errors });
+  const pinned = String(manifest?.acpx?.version ?? "");
+  const record = manifest?.acpx?.conformance;
+
+  if (!record || typeof record !== "object" || Array.isArray(record)) {
+    errors.push("'acpx.conformance' record is missing — a pin without a recorded conformance verdict is not upgradeable (task 8.2)");
+    return done(CONFORMANCE_CODES.MISSING);
+  }
+
+  // 1. The record must be for the pinned version — the whole point of pairing.
+  const version = String(record.version ?? "");
+  if (!SEMVER.test(version)) {
+    errors.push(`'acpx.conformance.version' must be an exact semver (got ${JSON.stringify(record.version ?? null)})`);
+    return done(CONFORMANCE_CODES.VERSION);
+  }
+  if (version !== pinned) {
+    errors.push(`recorded conformance is for acpx ${version}, but the pin is ${pinned} — bump both only after a new conformance run`);
+    return done(CONFORMANCE_CODES.VERSION);
+  }
+
+  // 2. The verdict itself must be green: pass, zero failures, exit 0, and at
+  //    least one test actually ran (a vacuous "0/0 pass" is not evidence).
+  const result = String(record.result ?? "");
+  const passed = Number(record.passed);
+  const failed = Number(record.failed);
+  const total = Number(record.total);
+  const exitCode = Number(record.exitCode);
+  if (
+    result !== "pass" ||
+    !Number.isInteger(passed) ||
+    passed < 1 ||
+    failed !== 0 ||
+    !Number.isInteger(total) ||
+    total !== passed + failed ||
+    exitCode !== 0
+  ) {
+    errors.push(
+      `recorded conformance is not green: result=${JSON.stringify(record.result ?? null)} passed=${JSON.stringify(record.passed ?? null)} failed=${JSON.stringify(record.failed ?? null)} total=${JSON.stringify(record.total ?? null)} exitCode=${JSON.stringify(record.exitCode ?? null)}`,
+    );
+    return done(CONFORMANCE_CODES.RED);
+  }
+
+  // 3. Record hygiene: a date, the declared command, a named provenance.
+  const ranAt = String(record.ranAt ?? "");
+  if (!/^\d{4}-\d{2}-\d{2}(?:[T ].*)?$/.test(ranAt) || Number.isNaN(Date.parse(ranAt))) {
+    errors.push(`'acpx.conformance.ranAt' must be an ISO date (got ${JSON.stringify(record.ranAt ?? null)})`);
+  }
+  if (typeof record.command !== "string" || !record.command) {
+    errors.push("'acpx.conformance.command' must be a non-empty string");
+  } else if (typeof manifest.acpx.conformanceCommand === "string" && record.command !== manifest.acpx.conformanceCommand) {
+    errors.push(`'acpx.conformance.command' must match 'acpx.conformanceCommand' (${JSON.stringify(manifest.acpx.conformanceCommand)})`);
+  }
+  if (record.actualCommand !== undefined && (typeof record.actualCommand !== "string" || !record.actualCommand)) {
+    errors.push("'acpx.conformance.actualCommand' must be a non-empty string when present");
+  }
+  if (typeof record.source !== "string" || !record.source) {
+    errors.push("'acpx.conformance.source' must name where the run is recorded (provenance, never anonymous)");
+  }
+  if (errors.length) return done(CONFORMANCE_CODES.INVALID);
+
+  // 4. The change's .openspec.yaml must agree with the manifest — the two-file
+  //    pin rule now covers the verdict, not just the version string.
+  if (changeRecord !== null && changeRecord !== undefined) {
+    const want = { version, result, passed, failed, exitCode: 0 };
+    const mismatches = [];
+    for (const [key, expected] of Object.entries(want)) {
+      const got = changeRecord[key];
+      if (got === undefined || got === null || String(got) !== String(expected)) {
+        mismatches.push(`${key}: manifest=${JSON.stringify(expected)} change=${JSON.stringify(got ?? null)}`);
+      }
+    }
+    if (mismatches.length) {
+      errors.push(`the change's .openspec.yaml conformance record disagrees with the manifest: ${mismatches.join("; ")}`);
+      return done(CONFORMANCE_CODES.CHANGE);
+    }
+  }
+
+  return done(null);
 }
 
 // ── lane selection (rollback switch, task 9.1) ──────────────────────────────
