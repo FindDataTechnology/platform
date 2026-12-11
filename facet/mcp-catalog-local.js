@@ -422,3 +422,173 @@ export function createLocalMcpCatalogSource({
     snapshot: () => composed(),
   };
 }
+
+// ── 插件面：目录源从「核心写死」变成「可装卸的 surface」────────────────────────
+// （openspec: local-plugin-set D1）
+//
+// 迁移前：`facet/index.js` 无条件建本地组合源——「本地目录」是核心的一段，装不
+// 装插件都在。迁移后：目录源是 mcp-local 插件声明的一个 **surface**
+// （`mcp-local-catalog`，命名缘由见下面的常量注释），核心只保留「问宿主谁装着它」
+// 这一个动作。
+//
+// 三种答案，缺一不可（诚实降级，spec「卸即 404 且目录面诚实为空」）：
+//
+//   · active —— 宿主列表里有一条 enabled 且真的挂上了面的插件声明了这个 surface；
+//   · failed —— 装了、启用了，但激活失败（entry 坏了 / 依赖取不到）。目录面为空，
+//               且理由里带宿主的错误原文：这不是「没装」，不能混为一谈；
+//   · absent —— 没装（或装了但停用）。目录面为空，理由写明「未装 mcp-local」，
+//               启动日志照抄这一句（spec 要求日志明示原因）。
+//
+// 为什么 gate 读的是 `host.list()` 而不是「插件导出的一个函数」：宿主契约里
+// surfaces 是**声明**（装之前被审过的那一份），运行期唯一被宿主验证过的「面真的
+// 在」是 routes/adapters。gate 只信这两个事实，不再开第二条「插件说自己行」的路。
+
+/** mcp-local 提供的 surface 名（声明与消费两侧共用这一个字符串）。
+ *
+ * 为什么不是 spec 里的 `mcp-catalog-local`：宿主的 surface 命名空间规则
+ * （lib/plugin-contribution-spec.js 的 validateSurfaces）要求 surface ∈
+ * `<id>` / `<id>-…` / `<id>/…`——插件 id 是 `mcp-local`（路由要在 `/mcp-local/*`
+ * 下），`mcp-catalog-local` 不以 `mcp-local-` 开头，声明会被 install 直接拒。
+ * 两个文案不能同时成立时，能改的只有 surface 名：语义不变（本地 MCP 目录面），
+ * 形状服从宿主契约。判定记入本 change 的 design「实施偏差」。
+ */
+export const LOCAL_CATALOG_SURFACE = "mcp-local-catalog";
+
+/** 本 change 里拥有该 surface 的插件包名——只用于人读理由/启动日志（spec 逐字）。 */
+export const LOCAL_CATALOG_PLUGIN_HINT = "mcp-local";
+
+/**
+ * 宿主列表 → 目录源的三态闸门。纯函数：不碰盘，测试直接打这里。
+ *
+ * @param {Array} plugins `host.list()` 的投影（id/state/active/error/surfaces）
+ * @param {{surface?: string, hint?: string}} [options]
+ */
+export function pluginCatalogGate(plugins = [], { surface = LOCAL_CATALOG_SURFACE, hint = LOCAL_CATALOG_PLUGIN_HINT } = {}) {
+  const rows = Array.isArray(plugins) ? plugins : [];
+  const declaring = rows.filter((row) => row && Array.isArray(row.surfaces) && row.surfaces.includes(surface));
+  const enabled = declaring.filter((row) => row.state === "enabled");
+  const active = enabled.find((row) => row.active === true && !row.error);
+  if (active) return { state: "active", pluginId: active.id ?? null, surface, reason: null };
+  if (enabled.length > 0) {
+    // 启用着但没面：要么激活抛了（error），要么激活"成功"却没挂任何 route/adapter
+    // （声明了 surface 却没实现——同样是坏插件，不能当它活着）。
+    const broken = enabled.find((row) => row.error) ?? enabled[0];
+    return {
+      state: "failed",
+      pluginId: broken.id ?? null,
+      surface,
+      reason: `${hint} 已装（${broken.id ?? hint}）但激活失败：${broken.error ?? "激活后没有路由/适配器面"}；本地目录面为空`,
+    };
+  }
+  const stopped = declaring.find((row) => row.state === "disabled");
+  if (stopped) {
+    return {
+      state: "absent",
+      pluginId: stopped.id ?? null,
+      surface,
+      reason: `${hint} 已装但停用（${stopped.id ?? hint}），本地目录面为空（facet plugin enable ${stopped.id ?? hint} 恢复）`,
+    };
+  }
+  return {
+    state: "absent",
+    pluginId: null,
+    surface,
+    reason: `未装 ${hint}，本地目录面为空（surface ${surface} 没有已启用插件提供）`,
+  };
+}
+
+/** gate → 读面上的投影（`/api/mcp-catalog-sources` 与插件自己的 route 同形）。 */
+export function pluginGateProjection(gate) {
+  return {
+    id: gate?.pluginId ?? null,
+    state: gate?.state ?? "absent",
+    surface: gate?.surface ?? LOCAL_CATALOG_SURFACE,
+    reason: gate?.reason ?? null,
+  };
+}
+
+/**
+ * 目录被闸掉时的来源报告：**零条目、零计数、理由逐字**。
+ *
+ * 不能沿用 `source.report()`——那会把「快照里有 30 条」报出来，而目录面是空的：
+ * 读者看到 count=30 与 entries=[] 只会以为核心坏了。空态的诚实就是「三个源都
+ * absent，且每条都写为什么」。
+ */
+export function emptyCatalogReport(gate = pluginCatalogGate([])) {
+  const reason = gate?.reason ?? `未装 ${LOCAL_CATALOG_PLUGIN_HINT}，本地目录面为空`;
+  return {
+    plugin: pluginGateProjection(gate),
+    installed: { id: SOURCE_INSTALLED, state: "absent", count: 0, packs: [], reason },
+    snapshot: { id: SOURCE_SNAPSHOT, state: "absent", count: 0, asOf: null, upstream: null, shadowedByInstalled: [], reason },
+    registry: { id: SOURCE_REGISTRY, state: "skipped", count: 0, reason: `${LOCAL_CATALOG_SURFACE} is not active (gated off)` },
+    shadowed: [],
+  };
+}
+
+/**
+ * 把「源」包成「先问闸、再取数」的门面。
+ *
+ * `facet/index.js` 的注入点因此保持一行（`entriesFn: () => source.entries()`），
+ * 三态逻辑不散在路由里；`gate` 每次调用现算——宿主列表按注册表 mtime 同步，
+ * 装/卸/停用在下一次请求就生效（与宿主的「换指针」纪律同频）。
+ */
+export function createCatalogGateFacade({ source, gate } = {}) {
+  if (!source || typeof source.entries !== "function") throw new TypeError("createCatalogGateFacade needs a source with entries()");
+  const resolveGate = () => {
+    if (typeof gate !== "function") return { state: "active", pluginId: null, surface: LOCAL_CATALOG_SURFACE, reason: null };
+    try {
+      return gate();
+    } catch (err) {
+      // 注册表读不动不该把目录面打成 500：失败态说清楚，面空着（诚实降级的同一条纪律）。
+      return {
+        state: "failed",
+        pluginId: null,
+        surface: LOCAL_CATALOG_SURFACE,
+        reason: `插件清单读不动（${err?.message ?? err}）；本地目录面为空`,
+      };
+    }
+  };
+  return {
+    entries() {
+      const current = resolveGate();
+      return current?.state === "active" ? source.entries() : [];
+    },
+    report() {
+      const current = resolveGate();
+      return current?.state === "active" ? { ...source.report(), plugin: pluginGateProjection(current) } : emptyCatalogReport(current);
+    },
+    snapshot() {
+      const current = resolveGate();
+      if (current?.state !== "active") return { entries: [], sources: emptyCatalogReport(current) };
+      return { ...source.snapshot(), plugin: pluginGateProjection(current) };
+    },
+    gate: () => resolveGate(),
+  };
+}
+
+// ── 运行环境发布（核心 → 插件 import 的同一份库）──────────────────────────────
+//
+// mcp-local 的 entry 要「import 库、不复制投影逻辑」（spec Requirement）。它被
+// 装到插件仓后，import 的是**核心这棵树里的这一个文件**（同一个 module 实例，
+// ESM 缓存按解析后的 URL 计），所以核心在启动时把「取数需要的环境」发布在这里，
+// 插件读到的就是核心实际在用的那一份：已装 pack 的 DB 读数、快照路径、mcp.json。
+//
+// 这不是第二真源：函数与路径只有一份，发布的是引用。没有插件时没人读它，核心
+// 自己的 `createLocalMcpCatalogSource` 也不依赖它（核心显式传同一份对象）。
+let localCatalogEnvironment = null;
+
+/** 发布/清空运行环境。返回发布后的值，便于调用点断言。 */
+export function publishLocalCatalogEnvironment(environment = null) {
+  localCatalogEnvironment = environment && typeof environment === "object" ? environment : null;
+  return localCatalogEnvironment;
+}
+
+/** 当前发布的环境（未发布 = null；插件据此给空态而不是编造）。 */
+export function currentLocalCatalogEnvironment() {
+  return localCatalogEnvironment;
+}
+
+/** 用已发布的环境建一份源（插件入口用；未发布 = 各取数函数都为空）。 */
+export function createPublishedLocalCatalogSource() {
+  return createLocalMcpCatalogSource(localCatalogEnvironment ?? {});
+}

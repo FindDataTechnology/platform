@@ -60,7 +60,12 @@ import { getAgentEntries as getBridgeAgentEntries, getMarketEntries as getBridge
 import { installProcessGuards } from "../gateway/process-guards.js";
 import { createPluginHost } from "./plugin-host.js";
 import { createHarnessRegistry } from "../packages/facet-kernel/src/harness.js";
-import { createLocalMcpCatalogSource } from "./mcp-catalog-local.js";
+import {
+  createCatalogGateFacade,
+  createLocalMcpCatalogSource,
+  pluginCatalogGate,
+  publishLocalCatalogEnvironment,
+} from "./mcp-catalog-local.js";
 import { readJsonOr } from "../lib/persistence.js";
 import * as db from "../db.js";
 
@@ -525,7 +530,8 @@ loadRepoAnnotations(bundledJson("market-annotations.json"));
 // 就是这条判据的执行体（ac-lzd-1/ac-lzd-2）。
 const REGISTRY_BRIDGE_URL = (process.env.REGISTRY_URL || process.env.MARKET_REGISTRY_URL || "").trim();
 const MCP_CONFIG_PATH = path.resolve(process.env.MCP_CONFIG_PATH || "mcp.json");
-const mcpCatalogSource = createLocalMcpCatalogSource({
+// 取数环境：核心与 mcp-local 插件读的是**同一份**（插件 import 的就是这份库）。
+const localCatalogEnv = {
   // 已装 pack 是「最真实的」那层：它们在跑。DB 没起来时它返回 []，不阻断目录面。
   installedPacksFn: () => (db.isDbReady() ? db.listInstalledPacks() : []),
   // 随包 pack（镜像自带、尚未安装）也在本地：干净机器上「目录面非空」不依赖已装状态。
@@ -542,6 +548,21 @@ const mcpCatalogSource = createLocalMcpCatalogSource({
     const entries = getBridgeMarketEntries().mcpServers ?? [];
     return { entries, error: entries.length ? undefined : new Error("registry snapshot is empty") };
   },
+};
+// 发布给同进程的插件（openspec: local-plugin-set D1）：
+//   · mcp-local 的 entry import 的就是这份库，它读到的环境与核心逐项相同——同一份
+//     取数，不复制投影、不开第二真源；
+//   · FACET_CORE_DIR 只用来让被装进插件仓的 entry 找到这份库（它不在插件仓里猜路径）。
+// 插件没装时没人读这两样，核心自己的路径不受影响。
+process.env.FACET_CORE_DIR = process.env.FACET_CORE_DIR || path.dirname(fileURLToPath(import.meta.url));
+publishLocalCatalogEnvironment(localCatalogEnv);
+
+// 目录源的**门面**：每次取数先问宿主「谁装着 surface `mcp-local-catalog`」。三态
+// （active / failed / absent）由库里的 pluginCatalogGate 定义：未装 ⇒ entries 恒为 []
+// 且 report 三个源都 absent、理由写明「未装 mcp-local」——空态诚实，不拿快照计数冒充目录。
+const mcpCatalogSource = createCatalogGateFacade({
+  source: createLocalMcpCatalogSource(localCatalogEnv),
+  gate: () => pluginCatalogGate(pluginHost.list()),
 });
 
 await initFacetMcpCatalog(app, {
@@ -710,6 +731,17 @@ try {
   await pluginHost.open();
 } catch (err) {
   console.warn(`[facet-plugins] open failed, core continues without plugins: ${err?.message ?? err}`);
+}
+// 目录源的三态必须被看见（openspec: local-plugin-set；spec「卸即目录面诚实为空」）：
+// 未装 mcp-local 不是错误，但静默的空目录会被当成 bug 查半天。装载失败与「未装」
+// 分开说——前者要日志里带宿主的错误原文。这一行在 listen 之前，启动输出即可判读。
+{
+  const startupGate = pluginCatalogGate(pluginHost.list());
+  console.log(
+    startupGate.state === "active"
+      ? `[facet] local mcp catalog served by plugin '${startupGate.pluginId}'`
+      : `[facet] ${startupGate.reason}`,
+  );
 }
 // 挂在 SPA 静态之前：归属某个已装插件的路径必须是 404 或插件的面，不能掉进
 // index.html 拿一个软 200。
