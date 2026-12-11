@@ -1,0 +1,14 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-proposer
+    change: tide-role-write-face-lockdown
+    files:
+      - openspec/changes/tide-role-write-face-lockdown/design.md
+      - openspec/changes/tide-role-write-face-lockdown/tasks.yaml
+    acceptance:
+      - id: design-exists
+        kind: file-contains
+        target: openspec/changes/tide-role-write-face-lockdown/design.md
+        expect: "polluted"
+    cls: codeable
