@@ -1,0 +1,293 @@
+// ── tide-admit.test.mjs ─────────────────────────────────────────────────────
+//
+// `tide admit` 是合并准入的 CLI 读面（openspec:expose-tide-merge-admission）。
+// 判据（三证据：implement done∧gate pass、review pass、verify pass|env_gated_pending）
+// 已经活在 `mergeGateFor` 里；这里钉的是「有没有读者」：
+//
+//   · 真台账（临时 sqlite，真 createTask/settleTask/completeTask/recordReview）
+//   · 真 CLI 子进程（scripts/tide.mjs），断言的是退出码 + 输出字节 + task_events
+//
+// 不用 mock ledger：acceptance 的 `command-succeeds` 要的是这条命令真的绿，
+// 而「构造 payload + 断言对象」证明不了 CLI 接线。
+//
+//   node --test test/tide-admit.test.mjs
+
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { after, test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+import * as ledger from "../lib/wave-ledger.js";
+import { TIDE_GATE_CHECKS } from "../server/tide-task-fields.js";
+
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const TIDE = path.join(REPO, "scripts", "tide.mjs");
+const CHANGE = "expose-tide-merge-admission";
+
+const tmpDirs = [];
+after(() => {
+  for (const dir of tmpDirs) rmSync(dir, { recursive: true, force: true });
+});
+
+/** Point the in-process ledger at a throwaway sqlite file. */
+function freshLedger() {
+  const dir = mkdtempSync(path.join(tmpdir(), "tide-admit-"));
+  tmpDirs.push(dir);
+  const db = path.join(dir, "tide.db");
+  ledger.configureWaveLedgerDb(db);
+  return { dir, db };
+}
+
+/** Waves are ordered by created_at (ms); 5ms apart keeps "newest" unambiguous. */
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** The real gate shape `completeTask` requires: every required check named. */
+function passingGate() {
+  return {
+    verdict: "pass",
+    checks: TIDE_GATE_CHECKS.map((id) => ({ id, status: "pass", reason: null, evidence: {} })),
+    missing: [],
+  };
+}
+
+function newTask(waveId, { taskId, kind = "implement", changeId = CHANGE }) {
+  return ledger.createTask({
+    taskId,
+    waveId,
+    changeId,
+    kind,
+    repo: REPO,
+    baseSha: "bcccb831eae305e7c85406c8c64a69df966e0500",
+    branch: "tide/dogfood",
+    fileWhitelist: ["scripts/tide.mjs"],
+    acceptance: [{ id: "a1", kind: "command-succeeds" }],
+    deliverable: kind === "implement" ? "required" : "none",
+  });
+}
+
+/** queued → offered → leased → running → ready (the real transition chain). */
+function toReady(taskId, agent = "w1") {
+  ledger.offerTask(taskId);
+  ledger.claimTask(taskId, { agent });
+  ledger.startTask(taskId, { agent });
+  const settled = ledger.settleTask(taskId, { agent, reason: "ok" });
+  assert.equal(settled.ok, true, `settleTask(${taskId}): ${settled.code ?? settled.error ?? ""}`);
+  assert.equal(ledger.getTask(taskId).status, "ready");
+}
+
+/** implement card that really finished its gate: done ∧ evidenceRef.verdict=pass. */
+function doneImplement(waveId, taskId) {
+  newTask(waveId, { taskId, kind: "implement" });
+  toReady(taskId);
+  const done = ledger.completeTask(taskId, { gate: passingGate() });
+  assert.equal(done.ok, true, `completeTask(${taskId}): ${done.code ?? done.error ?? ""}`);
+  assert.equal(ledger.getTask(taskId).status, "done");
+}
+
+/** review card with a task-scoped verdict row (the shape mergeGateFor reads). */
+function reviewVerdict(waveId, taskId, verdict = "pass") {
+  newTask(waveId, { taskId, kind: "review" });
+  ledger.recordReview(waveId, {
+    changeId: CHANGE,
+    reviewer: "tide-reviewer",
+    verdict,
+    reasons: verdict === "block" ? ["2.1 与 spec 不符（夹具）"] : [],
+    taskId,
+  });
+}
+
+/** verify card whose gate says pass (a review verdict row also passes). */
+function verifyPass(waveId, taskId) {
+  newTask(waveId, { taskId, kind: "verify" });
+  ledger.recordReview(waveId, { changeId: CHANGE, reviewer: "tide-verifier", verdict: "pass", taskId });
+}
+
+/** verify card left on the explicit env tail: evidenceRef.gateVerdict. */
+function verifyEnvGated(waveId, taskId, tails = ["device-tail-1"]) {
+  newTask(waveId, { taskId, kind: "verify" });
+  ledger.offerTask(taskId);
+  ledger.claimTask(taskId, { agent: "v1" });
+  ledger.startTask(taskId, { agent: "v1" });
+  // One settle only: it closes the claim AND writes the evidence the gate
+  // reads (`evidenceRef.gateVerdict`). Settling twice is claim_not_active.
+  const settled = ledger.settleTask(taskId, {
+    agent: "v1",
+    reason: "ok",
+    evidenceRef: { gateVerdict: "env_gated_pending", envGatedPending: { taskIds: tails } },
+  });
+  assert.equal(settled.ok, true, `settleTask(${taskId}): ${settled.code ?? settled.error ?? ""}`);
+}
+
+/** The real wrapper, against the throwaway ledger. */
+function runAdmit(args, dbFile) {
+  return spawnSync(process.execPath, [TIDE, "admit", ...args, "--db", dbFile], {
+    cwd: REPO,
+    encoding: "utf8",
+    timeout: 60_000,
+  });
+}
+
+let tideModule = null;
+const tide = async () => (tideModule ??= await import("../scripts/tide.mjs"));
+
+// ── 1. 找波次：最近优先 ────────────────────────────────────────────────────
+
+test("findChangeWave 取含该 change 任务行的最近波次，无行返回 null", async () => {
+  const { db } = freshLedger();
+  const older = ledger.createWave({ customId: "wave-older" });
+  newTask(older.waveId, { taskId: "bl-x--1.0" });
+  await sleep(5);
+  const newer = ledger.createWave({ customId: "wave-newer" });
+  newTask(newer.waveId, { taskId: "bl-x--1.1" });
+  await sleep(5);
+  const unrelated = ledger.createWave({ customId: "wave-other" });
+  newTask(unrelated.waveId, { taskId: "bl-y--1.1", changeId: "other-change" });
+
+  const { findChangeWave } = await tide();
+  ledger.configureWaveLedgerDb(db);
+  const hit = findChangeWave(ledger, CHANGE);
+  assert.equal(hit?.waveId, "wave-newer", "同 change 两波：最近的那波赢");
+  assert.ok(hit.tasks.some((t) => t.taskId === "bl-x--1.1"));
+  assert.equal(findChangeWave(ledger, "change-with-no-rows"), null, "台账没有的 change 必须是 null，不是空 verdict");
+});
+
+// ── 2. 三证据齐：exit 0，--json 契约形状 ───────────────────────────────────
+
+test("三证据齐 → exit 0，--json 输出 {ok,changeId,missing,evidence,envGatedPending}", () => {
+  const { db } = freshLedger();
+  const w = ledger.createWave({ customId: "wave-admit-ok" });
+  doneImplement(w.waveId, "bl-x--1.1");
+  reviewVerdict(w.waveId, "bl-x--2.1", "pass");
+  verifyPass(w.waveId, "bl-x--3.1");
+
+  const r = runAdmit(["--change", CHANGE, "--json"], db);
+  assert.equal(r.status, 0, `exit 应为 0，实得 ${r.status}；stderr=${r.stderr}`);
+  const out = JSON.parse(r.stdout);
+  assert.deepEqual(
+    Object.keys(out).sort(),
+    ["changeId", "envGatedPending", "evidence", "missing", "ok"],
+    "--json 的键集就是 spec 承诺的那五个",
+  );
+  assert.equal(out.ok, true);
+  assert.equal(out.changeId, CHANGE);
+  assert.deepEqual(out.missing, []);
+  assert.deepEqual(out.envGatedPending, []);
+  assert.deepEqual(out.evidence.implement.map((e) => [e.taskId, e.status, e.gate]), [["bl-x--1.1", "done", "pass"]]);
+  assert.deepEqual(out.evidence.review.map((e) => [e.taskId, e.verdict]), [["bl-x--2.1", "pass"]]);
+  assert.deepEqual(out.evidence.verify.map((e) => [e.taskId, e.verdict]), [["bl-x--3.1", "pass"]]);
+});
+
+test("人话模式 exit 0，三段证据逐行列出 taskId 与 verdict", () => {
+  const { db } = freshLedger();
+  const w = ledger.createWave({ customId: "wave-admit-human" });
+  doneImplement(w.waveId, "bl-x--1.1");
+  reviewVerdict(w.waveId, "bl-x--2.1", "pass");
+  verifyPass(w.waveId, "bl-x--3.1");
+
+  const r = runAdmit(["--change", CHANGE], db);
+  assert.equal(r.status, 0, `exit 应为 0，实得 ${r.status}；stderr=${r.stderr}`);
+  assert.match(r.stdout, /可合/);
+  assert.match(r.stdout, /implement\s+bl-x--1\.1\s+status=done gate=pass/);
+  assert.match(r.stdout, /review\s+bl-x--2\.1\s+verdict=pass/);
+  assert.match(r.stdout, /verify\s+bl-x--3\.1\s+verdict=pass/);
+  assert.match(r.stdout, /缺失: （无）/);
+});
+
+// ── 3. 缺段：exit 1 且缺段被点名（JSON 与人话同一段） ──────────────────────
+
+test("review 未 pass、verify 无任务行 → exit 1，missing 点名 <taskId>:review 与 verify", () => {
+  const { db } = freshLedger();
+  const w = ledger.createWave({ customId: "wave-admit-missing" });
+  doneImplement(w.waveId, "bl-x--1.1");
+  reviewVerdict(w.waveId, "bl-x--2.1", "block");
+
+  const r = runAdmit(["--change", CHANGE, "--json"], db);
+  assert.equal(r.status, 1, `不可合必须 exit 1，实得 ${r.status}；stderr=${r.stderr}`);
+  const out = JSON.parse(r.stdout);
+  assert.equal(out.ok, false);
+  assert.deepEqual(out.missing.sort(), ["bl-x--2.1:review", "verify"]);
+  // 人话模式同样点名（spec: 人话输出同段）
+  const human = runAdmit(["--change", CHANGE], db);
+  assert.equal(human.status, 1);
+  assert.match(human.stdout, /不可合/);
+  assert.match(human.stdout, /bl-x--2\.1:review/);
+  assert.match(human.stdout, /缺失: .*verify/);
+  assert.match(human.stdout, /tide admit --change expose-tide-merge-admission/);
+});
+
+test("implement 未到 done → missing 点名 <taskId>:gate", () => {
+  const { db } = freshLedger();
+  const w = ledger.createWave({ customId: "wave-admit-gate" });
+  newTask(w.waveId, { taskId: "bl-x--1.1", kind: "implement" });
+  toReady("bl-x--1.1"); // ready，不是 done；evidenceRef 里没有 pass
+  reviewVerdict(w.waveId, "bl-x--2.1", "pass");
+  verifyPass(w.waveId, "bl-x--3.1");
+
+  const r = runAdmit(["--change", CHANGE, "--json"], db);
+  assert.equal(r.status, 1, `实得 ${r.status}；stderr=${r.stderr}`);
+  const out = JSON.parse(r.stdout);
+  assert.deepEqual(out.missing, ["bl-x--1.1:gate"]);
+  assert.equal(out.evidence.implement[0].status, "ready");
+  assert.equal(out.evidence.implement[0].gate, null);
+});
+
+// ── 4. 环境尾巴：verify=env_gated_pending 照合，尾巴进 envGatedPending ─────
+
+test("verify gate=env_gated_pending → exit 0，envGatedPending 列出尾巴", () => {
+  const { db } = freshLedger();
+  const w = ledger.createWave({ customId: "wave-admit-env" });
+  doneImplement(w.waveId, "bl-x--1.1");
+  reviewVerdict(w.waveId, "bl-x--2.1", "pass");
+  verifyEnvGated(w.waveId, "bl-x--3.1", ["device-tail-1", "device-tail-2"]);
+
+  const r = runAdmit(["--change", CHANGE, "--json"], db);
+  assert.equal(r.status, 0, `看设备尾巴也算 codeable 层可合，实得 ${r.status}；stderr=${r.stderr}`);
+  const out = JSON.parse(r.stdout);
+  assert.equal(out.ok, true);
+  assert.deepEqual(out.envGatedPending.sort(), ["device-tail-1", "device-tail-2"]);
+  assert.equal(out.evidence.verify[0].envGatedPending, true);
+});
+
+// ── 5. 判定留痕：一条 task.merge_admission，含 missing 与 evidence ─────────
+
+test("判定留痕：写一条 task.merge_admission（missing + evidence 都在 detail 里）", () => {
+  const { db } = freshLedger();
+  const w = ledger.createWave({ customId: "wave-admit-event" });
+  doneImplement(w.waveId, "bl-x--1.1");
+  reviewVerdict(w.waveId, "bl-x--2.1", "block"); // 缺 review pass → 事件要留 missing
+  verifyPass(w.waveId, "bl-x--3.1");
+
+  const r = runAdmit(["--change", CHANGE, "--json"], db);
+  assert.equal(r.status, 1, `实得 ${r.status}；stderr=${r.stderr}`);
+
+  const events = ledger.listTaskEvents("bl-x--1.1").filter((e) => e.kind === "task.merge_admission");
+  assert.equal(events.length, 1, "一次求值写一条，不重复留痕");
+  const detail = events[0].detail;
+  assert.equal(detail.changeId, CHANGE);
+  assert.equal(detail.ok, false);
+  assert.deepEqual(detail.missing, ["bl-x--2.1:review"]);
+  assert.deepEqual(detail.evidence.implement.map((e) => e.taskId), ["bl-x--1.1"]);
+  assert.deepEqual(detail.evidence.review.map((e) => e.taskId), ["bl-x--2.1"]);
+});
+
+// ── 6. 用法错误 / 无任务行：exit 2 ────────────────────────────────────────
+
+test("change 在台账里没有任何任务行 → exit 2", () => {
+  const { db } = freshLedger();
+  const w = ledger.createWave({ customId: "wave-admit-empty" });
+  newTask(w.waveId, { taskId: "bl-y--1.1", changeId: "other-change" });
+
+  const r = runAdmit(["--change", CHANGE], db);
+  assert.equal(r.status, 2, `无任务行是用法之外的「无从判定」，按 spec exit 2，实得 ${r.status}`);
+  assert.match(r.stderr, /没有任何任务行/);
+});
+
+test("缺 --change → exit 2，stderr 给用法", () => {
+  const { db } = freshLedger();
+  const r = runAdmit([], db);
+  assert.equal(r.status, 2, `实得 ${r.status}`);
+  assert.match(r.stderr, /--change <change-id>/);
+});

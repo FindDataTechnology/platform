@@ -2,7 +2,7 @@
   "id": "tide-guide",
   "name": "潮汐使用指南",
   "version": "1.5.0",
-  "description": "在任何 AI harness 里驱动 tide（潮汐）backlog 波次：派发（dispatch，含并行 lane 与跨仓成对派发）→ 看收敛与 gate 判定（status/ask）→ gate pass 后收尾合并（merge）；改 tide 编制本身也有说明书（pack-change）。装完即得可 /调用的五段技能，不必打开 dashboard。",
+  "description": "在任何 AI harness 里驱动 tide（潮汐）backlog 波次：派发（dispatch，含并行 lane 与跨仓成对派发）→ 看收敛与 gate 判定（status/ask）→ 合并准入 admit → gate pass 后收尾合并（merge）；改 tide 编制本身也有说明书（pack-change）。装完即得可 /调用的五段技能，不必打开 dashboard。",
   "tags": [
     "潮汐",
     "tide",
@@ -26,7 +26,7 @@
     },
     {
       "name": "tide-merge",
-      "description": "gate pass 之后的收尾步：对账产物、合并 worker 分支、按仓库纪律同步远端、归档 change。当用户说合并/收尾/合进去/gate 过了/波次收了没/怎么把 worker 分支合进来时使用。"
+      "description": "gate pass 之后的收尾步：先跑 tide admit 过合并准入（exit 0 才可合），再对账产物、合并 worker 分支、按仓库纪律同步远端、归档 change。当用户说合并/收尾/合进去/gate 过了/波次收了没/怎么把 worker 分支合进来时使用。"
     },
     {
       "name": "tide-pack-change",
@@ -36,7 +36,7 @@
   "i18n": {
     "en": {
       "name": "Tide user guide",
-      "description": "Drive tide (潮汐) backlog waves from any AI harness: dispatch (incl. parallel lanes and cross-repo pairs) → watch convergence and gate verdicts (status/ask) → merge after gate pass; changing the tide establishment itself has its own guide (pack-change). Five skills install and are callable immediately — no dashboard needed.",
+      "description": "Drive tide (潮汐) backlog waves from any AI harness: dispatch (incl. parallel lanes and cross-repo pairs) → watch convergence and gate verdicts (status/ask) → merge admission (admit) → merge after gate pass; changing the tide establishment itself has its own guide (pack-change). Five skills install and are callable immediately — no dashboard needed.",
       "skills": {
         "tide-dispatch": {
           "description": "Dispatch an OpenSpec change as a tide backlog wave to ACP workers (doubao/claude/qwen…), optionally bound to a pack for persona+skills+MCP. Use when asked to dispatch a change, open a wave, or assign work to agents."
@@ -48,7 +48,7 @@
           "description": "Ask a follow-up question to a finished or running tide worker (facet chat --resume on the same session), e.g. why it blocked or to finish a tail. Use when asked to follow up with a worker or continue a task."
         },
         "tide-merge": {
-          "description": "Post-gate wrap-up: reconcile deliverables, merge the worker branch, sync remotes per repo discipline, archive the change. Use when asked to merge, wrap up, or close out a wave."
+          "description": "Post-gate wrap-up: run `tide admit` first for merge admission (merge only on exit 0), then reconcile deliverables, merge the worker branch, sync remotes per repo discipline, archive the change. Use when asked to merge, wrap up, or close out a wave."
         },
         "tide-pack-change": {
           "description": "Change the tide establishment (role persona, skills, tool face, fleet members) the documented way: edit the single source template.json → cast --check → real cast → pre-publish gates. Use when asked to change a role, adjust a persona, add a skill to a role, or change the tide tool face."

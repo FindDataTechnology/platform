@@ -12,6 +12,7 @@
 //   tide list [--wave <id>] [--json]             # tasks: id, change, status, gate
 //   tide show <taskId> [--json]                  # one task + its event trail
 //   tide events <taskId> [--json]                # raw task_events
+//   tide admit --change <id> [--json]            # merge admission: three evidences, exit 0|1|2
 //   tide dispatch --changes a,b --repo <r> --cwd <w>
 //                                    [--runner facet|acp] [--facet-harness dsh|acp]
 //                                    [--harness doubao|claude] [--model <m>]
@@ -48,7 +49,7 @@ import { runCwdOf } from "../server/tide-task-card.js";
 //              and dispatched INTO the package.
 const HOME_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const REPO = process.cwd();
-const TIDE_COMMANDS = ["status", "budget", "list", "show", "events", "dispatch", "ask", "cancel", "pair-repair", "env-round", "reconcile", "blueprint"];
+const TIDE_COMMANDS = ["status", "budget", "list", "show", "events", "admit", "dispatch", "ask", "cancel", "pair-repair", "env-round", "reconcile", "blueprint"];
 
 /**
  * The exec-type worker scripts this wrapper delegates to. They live in
@@ -196,6 +197,9 @@ export function usageText() {
     "                                 不给 --wave 时默认最近 10 个波次（--all 看全部）",
     "  show <taskId> [--all]          单个任务：摘要头（改名/状态/gate 人话/下一步/runCwd）+ 最近 10 条事件",
     "  events <taskId>                原始 task_events",
+    "  admit --change <id>            合并准入：读该 change 的 implement/review/verify 任务行与审核记录，",
+    "                                 经 mergeGateFor 出 verdict/missing；exit 0=可合 1=不可合 2=用法错误或 change 无任务行",
+    "           [--json]              结构化输出 {ok, changeId, missing, evidence, envGatedPending}",
     "  dispatch --changes a,b --repo <r> --cwd <w> [--runner facet|acp]",
     "           [--harness doubao|claude] [--model <m>] [--pack <ref> [--agent <id>]]",
     "           [--fleet <lane>] [--repos id:path[:branch],...]  # 不同 lane 可并行；--repos 开跨仓成对派发",
@@ -526,6 +530,77 @@ export function budgetStatusView(status = {}, refusals = []) {
   };
 }
 
+/**
+ * The newest wave that carries a task row for `changeId` (design D: 找含该
+ * change 任务行的最近波次). `listWaves` is newest-first, so the first hit wins.
+ *
+ * This is the CLI's only scoping decision: a change re-dispatched after a fix
+ * has FRESH rows in a newer wave, and judging the stale ones would answer for a
+ * different attempt. Returns `{waveId, tasks}` or null when the ledger has no
+ * row for the change at all (the caller turns that into exit 2, never a
+ * fabricated "ok").
+ */
+export function findChangeWave(ledger, changeId) {
+  const id = String(changeId ?? "").trim();
+  if (!id || !ledger || typeof ledger.listWaves !== "function") return null;
+  let waveIds = [];
+  try { waveIds = ledger.listWaves({}) ?? []; } catch { return null; }
+  for (const waveId of waveIds) {
+    let tasks = [];
+    try { tasks = ledger.listTaskLedger(waveId) ?? []; } catch { continue; }
+    if (tasks.some((t) => t?.changeId === id)) return { waveId, tasks };
+  }
+  return null;
+}
+
+/**
+ * `mergeGateFor`'s answer, narrowed to the contract `--json` promises:
+ * `{ok, changeId, missing[], evidence, envGatedPending[]}` — and nothing else,
+ * so a consumer can rely on the key set (spec tide-merge-admission-cli).
+ * Absent pieces become empty lists, never `undefined` keys.
+ */
+export function admitView(result = {}) {
+  const evidence = result?.evidence ?? {};
+  return {
+    ok: result?.ok === true,
+    changeId: result?.changeId ?? null,
+    missing: Array.isArray(result?.missing) ? [...result.missing] : [],
+    evidence: {
+      implement: Array.isArray(evidence.implement) ? [...evidence.implement] : [],
+      review: Array.isArray(evidence.review) ? [...evidence.review] : [],
+      verify: Array.isArray(evidence.verify) ? [...evidence.verify] : [],
+    },
+    envGatedPending: Array.isArray(result?.envGatedPending) ? [...result.envGatedPending] : [],
+  };
+}
+
+/**
+ * `tide admit` human face: each stage's taskId + verdict, then the missing
+ * segments in the exact `<taskId>:<stage>` spelling `mergeGateFor` produced, so
+ * a reader can hand the same string to `tide ask`. Missing is always printed —
+ * "nothing missing" is a verdict, not something to leave silent.
+ */
+export function admitHumanLines(view) {
+  const v = admitView(view);
+  const lines = [`tide admit: ${v.changeId ?? "(unknown)"} — ${v.ok ? "可合" : "不可合"}`];
+  const stages = [
+    ["implement", v.evidence.implement, (e) => `status=${e?.status ?? "?"} gate=${e?.gate ?? "未判"}`],
+    ["review", v.evidence.review, (e) => `verdict=${e?.verdict ?? "未表态"}`],
+    ["verify", v.evidence.verify, (e) => `verdict=${e?.verdict ?? "未表态"} gate=${e?.gate ?? "未判"}${e?.envGatedPending ? " env_gated_pending" : ""}`],
+  ];
+  for (const [stage, rows, describe] of stages) {
+    if (!rows.length) {
+      lines.push(`  ${stage.padEnd(9)} （无任务行）`);
+      continue;
+    }
+    for (const row of rows) lines.push(`  ${stage.padEnd(9)} ${row?.taskId ?? "?"}  ${describe(row)}`);
+  }
+  lines.push(v.missing.length ? `  缺失: ${v.missing.join(", ")}` : "  缺失: （无）");
+  if (v.envGatedPending.length) lines.push(`  环境尾巴待验: ${v.envGatedPending.join(", ")}`);
+  if (!v.ok) lines.push(`  补证据后重跑: tide admit --change ${v.changeId}`);
+  return lines;
+}
+
 /** Read the in-cell task engine from a separate CLI process (no drain boot). */
 async function cliQueueHealth() {
   try {
@@ -732,6 +807,43 @@ async function main(argv) {
     if (json) console.log(JSON.stringify(events));
     else for (const e of events) console.log(JSON.stringify(e));
     return 0;
+  }
+
+  if (cmd === "admit") {
+    // Merge admission read-face (openspec:expose-tide-merge-admission). The
+    // judgement itself already exists (`mergeGateFor`); until now nothing in
+    // production called it, so "can this change merge?" was answered orally.
+    // This verb is the reader: ledger rows → mergeGateFor → verdict + an
+    // auditable `task.merge_admission` event. It never writes done/merged.
+    const positional = argv[1] && !String(argv[1]).startsWith("--") ? argv[1] : null;
+    const changeId = flagValue(argv, "change") ?? positional;
+    if (!changeId) {
+      console.error("tide admit 需要 --change <change-id>：tide admit --change <id> [--json]");
+      return 2;
+    }
+    const found = findChangeWave(ledger, changeId);
+    if (!found) {
+      console.error(`tide admit: change ${changeId} 在台账里没有任何任务行（先 dispatch，或 tide list 看已有任务）`);
+      return 2;
+    }
+    // Only THIS change's rows: `mergeGateFor` also admits rows with no
+    // changeId (a caller may pass one change's cards unwrapped); a change-less
+    // row in a mixed wave must not count as one of this change's evidences.
+    const tasks = found.tasks.filter((t) => t?.changeId === changeId);
+    let reviews = [];
+    try { reviews = ledger.listReviews(found.waveId, { changeId }); } catch { reviews = []; }
+    const { mergeGateFor } = await import("../server/tide-task-plan.js");
+    // `recordEvent` is the ledger's own event writer — same signature
+    // (taskId, kind, {detail, now}) `mergeGateFor` calls it with, so the
+    // admission verdict lands in task_events with missing + evidence.
+    const result = mergeGateFor({ changeId, tasks, reviews, recordEvent: ledger.recordTaskEvent });
+    const view = admitView(result);
+    if (json) {
+      console.log(JSON.stringify(view, null, 2));
+    } else {
+      for (const line of admitHumanLines(view)) console.log(line);
+    }
+    return view.ok ? 0 : 1;
   }
 
   if (cmd === "dispatch") {
