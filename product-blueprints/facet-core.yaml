@@ -4,7 +4,7 @@
 # 三条进入通道：AI 共创产草稿 → 人采用；人直接改本文件（strict 机检兜底）；
 # agent 提议进提案箱，人确认后才写入。人确认是唯一写门。
 schema: product-blueprint/v1
-version: 3
+version: 4
 updated: 2026-12-11
 
 vision: >-
@@ -118,7 +118,30 @@ user_stories:
         when: 卸载 audit-ledger 插件包
         then: /audit/events 返回 404，原回归哨兵套件仍全绿，核心包 git status 仍为空
 
+  - id: us-proposer-writes-conforming-blueprint
+    title: 提案岗产出的蓝图直接过机检
+    as_a: 产品拥有者
+    i_want: 让提案岗按产品蓝图契约产出/修订蓝图，交付前自校验，我拿到的草稿直接 strict 绿
+    so_that: 我用聊天共创产品蓝图时，不必事后手工修形态，采用权仍在我手里
+    status: ready
+    roles: [r-solo, r-team]
+    links:
+      changes:
+        - equip-proposer-product-blueprint
+    acceptance:
+      - id: ac-pb-1
+        given: 提案岗 pack 装备了 tide-product-blueprint 技能与 persona 写后必验句
+        when: 提案岗按同等 prompt 产出产品蓝图到仓内 product-blueprints/
+        then: node scripts/check-product-blueprint.mjs --strict 对该文件退出 0（对照基线：2026-12-11 狗粮实测 9 处 strict 错误）
+      - id: ac-pb-2
+        given: 蓝图引用了平台能力图的组件
+        when: 校验器核对 uses.components
+        then: 所填 id 与机检解析的导出名一致，不产生 USES_COMPONENT_UNKNOWN
+
 history:
+  - version: 4
+    date: 2026-12-11
+    note: 新增 us-proposer-writes-conforming-blueprint——狗粮发现提案岗无产品蓝图画布技能，补 story 驱动 equip-proposer-product-blueprint 落地
   - version: 3
     date: 2026-12-11
     note: 收敛进仓并对齐已落地的 product-blueprint 契约（roles[].wants、outcomes[].text、uses 对象、story 价值三元组与 links）；补两侧 story↔change 登记
