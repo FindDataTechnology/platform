@@ -28,6 +28,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { load as loadYaml } from "js-yaml";
 
+import * as declMod from "../lib/story-evidence-decl.js";
 import {
   PRODUCT_BLUEPRINT_SCHEMA,
   auditExemptions,
@@ -219,7 +220,23 @@ export function check({ root = DEFAULT_ROOT, strict = false, files = null, chang
 
   let exemptionRows = [];
   if (changes) {
+    const allBlueprints = reports.length ? loadBlueprints(root) : [];
     const changeRows = loadChanges(root).map((row) => {
+      // acceptance.yaml (openspec: story-evidence-binding): declarations must
+      // point at real stories/scenarios and a registered relation. A dangling
+      // declaration would silently mint evidence ids nobody consumes — red.
+      try {
+        const { readAcceptanceDecl, validateAcceptanceDecl } = declMod;
+        const decl = readAcceptanceDecl(row.dir);
+        if (!decl.ok) {
+          errors.push(...decl.errors.map((e) => ({ ...e, file: `openspec/changes/${row.changeId}/acceptance.yaml` })));
+        } else if (decl.scenarios.length > 0) {
+          const v = validateAcceptanceDecl({ changeId: row.changeId, scenarios: decl.scenarios, blueprints: allBlueprints.map((b) => ({ product: b.product ?? b.rel, doc: b.doc })) });
+          errors.push(...v.errors.map((e) => ({ ...e, file: `openspec/changes/${row.changeId}/acceptance.yaml` })));
+        }
+      } catch (err) {
+        errors.push({ code: "ACCEPTANCE_DECL_UNREADABLE", file: `openspec/changes/${row.changeId}/acceptance.yaml`, message: String(err?.message ?? err) });
+      }
       const result = validateChangeStoryDeclaration({ changeId: row.changeId, proposalText: row.proposalText, created: row.created });
       errors.push(...result.errors.map((e) => ({ ...e, file: `openspec/changes/${row.changeId}/proposal.md` })));
       warnings.push(...result.warnings.map((e) => ({ ...e, file: `openspec/changes/${row.changeId}/proposal.md` })));

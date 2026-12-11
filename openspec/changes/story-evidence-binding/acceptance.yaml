@@ -1,0 +1,8 @@
+# 本 change 覆盖的蓝图场景证据声明（openspec: story-evidence-binding 吃自己的狗粮）。
+# 派发时桥接层会合并进卡片 acceptance，id 统一为 <story>.<scenario>。
+scenarios:
+  - story: us-stories-climb-to-verified
+    scenario: ac-sev-1
+    kind: command-succeeds
+    command: node --test lib/story-evidence-decl.test.js
+    expect: "6 pass"

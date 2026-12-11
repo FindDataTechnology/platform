@@ -576,6 +576,33 @@ for (const change of changeList) {
     continue;
   }
   const acceptance = [{ id: "ticks", kind: "file-contains", target: `${openspecRoot}/changes/${change}/tasks.md`, expect: "- [x]" }];
+  // Story evidence producer (openspec: story-evidence-binding): a change may
+  // declare which blueprint scenarios its acceptance covers. The dotted ids
+  // (`<story>.<scenario>`) are the WHOLE contract with lib/story-verdict.js's
+  // evidenceFromGate — without them every story stays ready forever.
+  try {
+    const { readAcceptanceDecl, validateAcceptanceDecl } = await import("../lib/story-evidence-decl.js");
+    const decl = readAcceptanceDecl(changeDir);
+    if (!decl.ok) {
+      console.error(`[tide-run-backlog] ${change}: acceptance.yaml 无效——不派发`);
+      for (const e of decl.errors) console.error(`  ${e.code} ${e.path}: ${e.message}`);
+      continue;
+    }
+    if (decl.scenarios.length > 0) {
+      const { loadBlueprints } = await import("../scripts/check-product-blueprint.mjs");
+      const blueprints = loadBlueprints(repoRoot).map((b) => ({ product: b.product ?? b.rel, doc: b.doc }));
+      const v = validateAcceptanceDecl({ changeId: change, scenarios: decl.scenarios, blueprints });
+      if (!v.ok) {
+        console.error(`[tide-run-backlog] ${change}: acceptance.yaml 引用无效——不派发`);
+        for (const e of v.errors) console.error(`  ${e.code} ${e.path}: ${e.message}`);
+        continue;
+      }
+      acceptance.push(...decl.scenarios.map(({ story: _s, scenario: _c, ...rest }) => rest));
+      console.log(`[tide-run-backlog] ${change}: +${decl.scenarios.length} 条故事场景证据（${decl.scenarios.map((s) => s.id).join(", ")}）`);
+    }
+  } catch (err) {
+    console.error(`[tide-run-backlog] ${change}: acceptance 声明读取失败——按无声明继续（${err?.message ?? err}）`);
+  }
   // A backlog change touches arbitrary files; a strict file whitelist would
   // false-fail it at the gate (the change itself is the scope, see the gate's
   // change-bound branch). Dispatch the derived scope when we have one and `./`
