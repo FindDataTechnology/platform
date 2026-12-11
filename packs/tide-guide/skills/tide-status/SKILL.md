@@ -5,10 +5,11 @@ allowed-tools: Bash(tide:*), Bash(facet:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.5.0"
+  version: "1.6.0"
 ---
 
 # 看进度与 gate（tide-status）
+> **第 0 步：入口自检**：`tide` → `facet tide` → `npx --yes @finddatatechnology/facet tide` 逐级试（后两级与第一级语义等价）；档位与降级见 `tide-onboard`。
 问「跑到哪了」「能不能合」，都从这三条命令回答；先读人读行，再决定要不要下钻。
 
 ## 一条命令

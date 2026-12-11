@@ -5,15 +5,15 @@ allowed-tools: Bash(tide:*), Bash(facet:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.5.0"
+  version: "1.6.0"
 ---
 
 # 追问一个 worker（tide-ask）
+> **第 0 步：入口自检**：`tide` → `facet tide` → `npx --yes @finddatatechnology/facet tide` 逐级试（后两级与第一级语义等价）；档位与降级见 `tide-onboard`。
 ```bash
 tide ask <taskId> "你跑到哪了 / 为什么 blocked / 把 xx 补上" [--harness dsh|acp] [--model <m>] [--cwd <dir>]
 ```
 它用任务记录的会话 id 执行 `facet chat --resume`，接回**同一个 worker 会话**——不是新开一轮，上下文都在；落点是任务派发时记录的 runCwd。
-
 ## 真实输出（先看它在哪、能不能合）
 ```text
 $ tide show bl-facet-components

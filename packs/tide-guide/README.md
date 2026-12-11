@@ -1,8 +1,8 @@
 # tide-guide（潮汐使用指南）
 
-随包分发的四个动词技能，构成 tide 的一整个循环：**dispatch（派波次）→ status / ask（看与追问）→ merge（gate pass 后收尾）**。第五份 `tide-pack-change` 不在这个循环里：它是**改 tide 编制本身**的说明书（改 persona / 技能 / 工具面时读它，像 openspec-propose/apply/archive 之于 openspec）。
+随包分发六份技能。四份动词技能构成 tide 的一整个循环：**dispatch（派波次）→ status / ask（看与追问）→ merge（gate pass 后收尾）**。另外两份不在这个循环里：`tide-onboard` 是**装完第一站**（入口三级探测 → 体检 → 档位与下一步），`tide-pack-change` 是**改 tide 编制本身**的说明书（改 persona / 技能 / 工具面时读它，像 openspec-propose/apply/archive 之于 openspec）。
 
-`SKILL.md` 是**人读面**（≤60 行：何时用 → 一条命令 → 真实输出 → 人会犯的错 → 失败怎么办）；agent 才需要的判定枚举、flag 全表、JSON 形状在各技能的 `references/`。
+`SKILL.md` 是**人读面**（≤60 行：何时用 → 一条命令 → 真实输出 → 人会犯的错 → 失败怎么办；`tide-onboard` 用同构骨架：何时用 → 入口探测 → 体检 → 档位与下一步 → 失败怎么办）；agent 才需要的判定枚举、flag 全表、JSON 形状在各技能的 `references/`。
 
 ## 源在哪
 
@@ -10,6 +10,8 @@
 packs/tide-guide/
 ├── manifest.json                 # 包身份 + version + skills[] 清单
 └── skills/
+    ├── tide-onboard/             # 装完第一站：入口三级探测 → 体检 → 档位与下一步
+    │   └── SKILL.md
     ├── tide-dispatch/            # 派一个 backlog 波次（含 --fleet / --repos / --runner）
     │   ├── SKILL.md
     │   └── references/dispatch-internals.md
@@ -41,7 +43,7 @@ packs/tide-guide/
 | `zcode` | `~/.zcode/skills/` |
 | `gemini-cli` / `qwen` / `opencode` / `qoder` / `pi` / `openclaw` / `hermes` / `trae` / `workbuddy` | 各自的 `<dotdir>/skills/` |
 
-本机实例：`~/.claude/skills/{tide-dispatch,tide-status,tide-ask,tide-merge,tide-pack-change}/SKILL.md`。
+本机实例：`~/.claude/skills/{tide-onboard,tide-dispatch,tide-status,tide-ask,tide-merge,tide-pack-change}/SKILL.md`。
 项目级安装（`--project <dir>`）落在 `<dir>/<dotdir>/skills/`，不动用户级目录。
 
 ## 改完怎么同步
@@ -56,13 +58,13 @@ facet install ./packs/tide-guide          → {"ok":false,"error":"Agent not fou
 它们随 CLI 打包在 `<facet 安装目录>/dist/guides/`，由 `facet connect`（`--no-guides` 可跳过）物化到各 harness。所以链路是四段：
 
 ```
-packs/tide-guide/skills/*/SKILL.md         源（唯一正本，本文件所在）
+packs/tide-guide/skills/*/**              源（唯一正本，本文件所在；整棵技能树）
         │ 发版：CLI 打包，packs/ 与 dist/guides/ 同构
         ▼
-<facet>/dist/guides/tide-guide/…           随包快照
+<facet>/dist/guides/tide-guide/…           随包快照（整棵树）
         │ facet connect（第一方指南自动装；或装完包后的重装）
         ▼
-<dotdir>/skills/<skill>/SKILL.md           装机副本（+ references/**，靠 --fix 补齐）
+<dotdir>/skills/<skill>/…                  装机副本（整棵树：SKILL.md + references/**）
 ```
 
 - **上线**：发一版 `@finddatatechnology/facet`，`dist/guides` 随包带走；发版后 `facet connect`（或重装）即把新内容落到副本。
@@ -74,13 +76,13 @@ node scripts/check-tide-skill-sync.mjs --fix    # 物化（离线重装）；再
 node scripts/check-tide-skill-sync.mjs --json    # CI/脚本面：{ok, violations[], fixed[]}
 ```
 
-**为什么 `--fix` 而不是 `facet install`**：guide pack 是第一方包，市场里没有它（上面两条实测）；`facet connect` 那条路**只写 `SKILL.md`**，`references/` 永远落不下去。所以发版前用 `--fix`、发版后 `facet connect` + `--fix` 补齐 `references/`，两者不冲突。
+**为什么 `--fix` 而不是 `facet install`**：guide pack 是第一方包，市场里没有它（上面两条实测）。1.6.0 起 `facet connect` 落**整棵技能树**（`SKILL.md` + `references/**`）；更早的 CLI 只写 `SKILL.md`，`references/` 得靠 `--fix` 补。所以发版前用 `--fix`（即时同步，不依赖发版），发版后 `facet connect` 即整棵落地，两者不冲突。
 
 - **未发版前只看不发**：在本机临时目录里复制一遍再逐字节比，验证源文件本身可无损落地（不碰真实副本）：
 
 ```bash
 prev=$(mktemp -d)
-for s in tide-dispatch tide-status tide-ask tide-merge tide-pack-change; do
+for s in tide-onboard tide-dispatch tide-status tide-ask tide-merge tide-pack-change; do
   mkdir -p "$prev/$s"
   cp "packs/tide-guide/skills/$s/SKILL.md" "$prev/$s/SKILL.md"
   diff -q "packs/tide-guide/skills/$s/SKILL.md" "$prev/$s/SKILL.md" && echo "$s ok"
@@ -91,8 +93,8 @@ done
 
 ## 版本约定
 
-- **内容变更 ⇒ 必须 bump `manifest.json` 的 `version`**（语义版本，当前 1.5.0）。`version` 是装机方判断「要不要重装」的唯一信号。
-- **新增技能 ⇒ 同时改两处**：新建 `skills/<name>/SKILL.md`，并把 `<name>` 加进 `manifest.skills[]`。install 只装清单里列出的技能——`tide-merge` 就是这么进 1.2.0 的。
+- **内容变更 ⇒ 必须 bump `manifest.json` 的 `version`**（语义版本，当前 1.6.0）。`version` 是装机方判断「要不要重装」的唯一信号。
+- **新增技能 ⇒ 同时改三处**：新建 `skills/<name>/SKILL.md`，把 `<name>` 加进 `manifest.skills[]`，再补 `manifest.i18n.en.skills[<name>]`。install 只装清单里列出的技能——`tide-merge` 进 1.2.0、`tide-onboard` 进 1.6.0 都是这么做的。
 - 技能 frontmatter 的 `metadata.version` 跟包版本对齐；`scripts/check-tide-skill-sync.mjs` 把这条做成红灯，四处版本不一致即违例。
 - `manifest.skills[].description` 与对应 `SKILL.md` 的 frontmatter `description` 保持一致（触发面是同一句话）。
 
