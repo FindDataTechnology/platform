@@ -62,7 +62,7 @@ test("test:unit sets concurrency explicitly and bounds every case", () => {
   );
   const n = Number(m[1] ?? m[2]);
   assert.ok(Number.isInteger(n) && n >= 1, `--test-concurrency must be a positive integer, got ${m[0]}`);
-  assert.match(code, /--test-timeout=\d+/, "a hanging case must fail by name, not eat the job budget");
+  assert.match(code, /--test-timeout=(?:\d+|\$\{)/, "a hanging case must fail by name, not eat the job budget (literal or per-file declared)");
 });
 
 test("test:unit does not use --test-shard (it partitions CASES, not files)", () => {
