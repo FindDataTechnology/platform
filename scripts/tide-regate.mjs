@@ -122,7 +122,12 @@ async function main() {
     }
     const missing = changedFiles.filter((f) => !gitOk(["cat-file", "-e", `HEAD:${f}`]));
     evidence = {
-      changedFiles: changedFiles.length ? changedFiles : null,
+      // Empty diff is a FACT (baseSha == mergedSha on a card created at the
+      // collection commit), not "changedFiles unknown": passing null made the
+      // gate answer file-whitelist: unknown and killed 12 CI-judged regates
+      // (2026-12-11). A change-bound card treats outside/empty paths as
+      // pass-with-note anyway; only the null shape short-circuited it.
+      changedFiles,
       workspace: treeRoot,
       exitCode: missing.length ? 1 : 0,
       output: missing.length ? `collected paths missing from HEAD: ${missing.join(", ")}` : `collected at ${mergedSha}`,
