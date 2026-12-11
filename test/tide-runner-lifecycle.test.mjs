@@ -183,3 +183,22 @@ setInterval(() => {}, 1000);
   assert.equal(del.ok, true, `no active claim left behind (got ${del.code})`);
   assert.ok(Date.now() - killedAt < 5000, "release within the 5s budget");
 });
+
+test("SIGHUP (dying shell) releases every held claim and exits 129", () => {
+  // A lane launched with `&` and no nohup receives SIGHUP when its shell exits.
+  // Before this hook that killed the runner with claims held AND the wave open,
+  // so the next dispatch on the same fleet was refused (2026-12-11).
+  const settle = fakeSettle();
+  const claims = createClaimReleaser({ settle });
+  const proc = fakeProc();
+  let closed = 0;
+  installExitClaimRelease({ proc, claims, closeSessions: () => { closed += 1; }, log: { warn() {} } });
+
+  claims.hold("bl-a", "backlog-doubao");
+  proc.emit("SIGHUP");
+
+  assert.deepEqual(settle.calls.map((c) => c.taskId), ["bl-a"]);
+  assert.equal(closed, 1, "closeSessions (budget + wave) must run on SIGHUP too");
+  assert.deepEqual(proc.exits, [129]);
+  assert.deepEqual(claims.held(), []);
+});

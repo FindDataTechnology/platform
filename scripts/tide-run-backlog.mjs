@@ -823,7 +823,13 @@ function closeOpenBudgetSessions() {
 // halves are idempotent — the normal path already settled the claim, and
 // settleTask then answers claim_not_active (a no-op).
 const claims = createClaimReleaser({ settle: settleTask });
-installExitClaimRelease({ claims, closeSessions: closeOpenBudgetSessions });
+installExitClaimRelease({ claims, closeSessions: () => {
+  closeOpenBudgetSessions();
+  // A signal exit (SIGHUP from a dying shell included, 2026-12-11) skips
+  // finish(), so the wave must be closed here or the next run on the same
+  // fleet is refused with "already has an open wave".
+  try { closeWave(wave.waveId); } catch { /* exit path: never mask the exit */ }
+} });
 // Per-harness caps come from the same ACP preference plane the conductor reads
 // (doubao ≤ 7, claude ≤ 5, total ≤ 11). Absent config = caps off.
 let harnessCaps = { perHarness: Infinity, total: Infinity };

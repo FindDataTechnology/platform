@@ -30,4 +30,4 @@
 
 ## 5. 已知遗留（显式记账，非本轮范围）
 
-- [x] 5.1 wave 收工不自动关闭：runner 正常/异常退出后 wave 仍 open，同 fleet 下次派发被「already has an open wave」拒（2026-12-11 c1 实测撞到，当晚两次）。与 1.x 的 claim 释放同族（runner 生命周期），但涉及 wave 关闭语义（何时算收：全 done？有 failed 也关？），留后续 change。修复前工作绕法：每 lane 独立 `--fleet`。 — 已在 `scripts/tide-run-backlog.mjs` `finish()`（1071 行）无条件 `closeWave`：无论 done/failed/异常退出 wave 都关，收工语义=「runner 退出即收」；本晚四条 lane 复用同 fleet 重派未被「already has an open wave」拒。
+- [x] 5.1 wave 收工不自动关闭：runner 正常/异常退出后 wave 仍 open，同 fleet 下次派发被「already has an open wave」拒（2026-12-11 c1 实测撞到，当晚两次）。与 1.x 的 claim 释放同族（runner 生命周期），但涉及 wave 关闭语义（何时算收：全 done？有 failed 也关？），留后续 change。修复前工作绕法：每 lane 独立 `--fleet`。 — 已在 `scripts/tide-run-backlog.mjs` `finish()`（1071 行）无条件 `closeWave`：无论 done/failed/异常退出 wave 都关，收工语义=「runner 退出即收」；（更正 21:20：正常的 finish() 路径确实关 wave，但信号路径不关——SIGHUP 杀掉的 lane 留下「already has an open wave」实撞一次，SIGHUP 钩子 + teardown 里 closeWave 已补，test/tide-runner-lifecycle.test.mjs 7/7。）
