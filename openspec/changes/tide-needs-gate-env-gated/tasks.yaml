@@ -32,3 +32,16 @@ tasks:
         kind: command-succeeds
         command: node --test lib/wave-ledger.test.js
     cls: codeable
+  - id: "4.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-needs-gate-env-gated
+    needs: ["3.1"]
+    files:
+      - scripts/tide-run-backlog.mjs
+    acceptance:
+      - id: collector-accepts-ci-pending
+        kind: file-contains
+        target: scripts/tide-run-backlog.mjs
+        expect: "ciOnlyGatePendingOf"
+    cls: codeable
