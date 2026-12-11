@@ -183,6 +183,9 @@ export async function loadAppConfig(
           ? { enabled: body.meeting.enabled === true, livekitUrl: str(body.meeting.livekitUrl) ?? null }
           : null,
       lineBoardsEnabled: body?.lineBoardsEnabled === true,
+      // Runtime-injected tide board base (TIDE_BOARD_URL on the server); null
+      // when unset — TideBoardPage renders its honest "not configured" state.
+      tideBoardUrl: str(body?.tideBoardUrl),
       copilotEnabled: body?.copilotEnabled !== false,
       compositionModesVisible: body?.compositionModesVisible === true,
       copilotCards:
