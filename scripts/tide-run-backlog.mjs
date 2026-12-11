@@ -2577,16 +2577,22 @@ try {
   // of life the silence reads as a hang (the 2026-12-09 misread). Print start,
   // then a heartbeat every 20s naming which changes are still outstanding, so a
   // slow run is legibly ALIVE; the per-task settle is printed after.
-  const pending = () => built.filter((b) => {
+  // The heartbeat speaks in CHANGES, not cards: `built` is a card array, so a
+  // legacy three-card change (da0ea3438) would make it print the same id once
+  // per outstanding card (`c1, c1, c1`) — the same card-as-change mislabel the
+  // summary line below fixed. Set preserves insertion order, so the dispatch
+  // order survives the dedupe.
+  const pending = () => [...new Set(built.filter((b) => {
     const s = getTask(b.taskId)?.status;
     return s !== "done" && s !== "blocked" && s !== "failed";
-  }).map((b) => b.change);
+  }).map((b) => b.change))];
   // `built` is a CARD array: since the legacy three-card fan-out (da0ea3438) one
   // change can own several cards, so `built.length` reported cards as changes
-  // (one change read as 3). The summary line names the CHANGE count; the card
-  // count is what the `backlog (N)` / `card(s) planned` lines above already say.
+  // (one change read as 3). The summary line names the CHANGE count first; the
+  // card count rides along because that is how many dispatches the run will
+  // actually attempt (the two numbers differ exactly when one change fans out).
   const dispatchingChangeCount = new Set(built.map((b) => b.change)).size;
-  console.log(`[tide-run-backlog] dispatching ${dispatchingChangeCount} change(s) at ${new Date().toISOString()} …`);
+  console.log(`[tide-run-backlog] dispatching ${dispatchingChangeCount} change(s) / ${built.length} card(s) at ${new Date().toISOString()} …`);
   const startedAt = Date.now();
   // Baseline: the files already dirty BEFORE this run (other sessions' work, the
   // operator's WIP). A worker's real delivery = files that changed SINCE here
