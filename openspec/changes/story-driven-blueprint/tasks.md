@@ -44,3 +44,7 @@
 - 与 `platform-blueprint-catalog` 的依赖：`uses` 引用校验可先对静态 domains.json/capability-index 兜底，catalog 落地后切换（顺序不阻塞）。
 - 与 `equip-tide-proposer-recon`：agent 提议通道由提案岗承担，本 change 只定义通道与「不直写」纪律。
 - 蓝图共创对话的 UI 落点（facet 对话面 vs 复用既有构建对话入口）在 6.1 实施时按 conversational-build 现状就近选。
+- **4.x 聚合的口径（finddata-40 2026-12-11 告知）**：storyVerdict 引用 gate 结果时，已收编任务按其**合并提交**判定（`tide-regate --merged <sha>` 模式），不按已删 worktree——聚合器读台账事件，不读工作树。
+- **6.x 的投影参照**：facet `TideBoardPage.tsx` 已有 evidence 列投影（`/api/tide/tasks` 的 `evidence[]`，截图类型带路径链接）——故事面板的「证据链接」列 SHALL 复用该投影形状，不另造。
+- **收尾**：本 change 实施完成后用 `settle-collected.mjs` 批量结算已收编任务（快照 CI 绿后跑，脚本自证 CI success；非绿 exit 2）。
+
