@@ -47,14 +47,6 @@ const arg = (n, d) => {
   return i >= 0 ? flags[i + 1] : d;
 };
 const has = (n) => flags.includes(`--${n}`);
-const apply = has("apply");
-const asJson = has("json");
-const dbPath = arg("db", process.env.TIDE_DB || path.join(os.homedir(), ".facet", "tide.db"));
-
-if (!existsSync(dbPath)) {
-  console.error(`ledger not found: ${dbPath}`);
-  process.exit(2);
-}
 
 const IMPLEMENTER_CHECKS = new Set(["acceptance", "file-whitelist"]);
 
@@ -78,6 +70,17 @@ export function routeOf(taskId, gateDetail) {
 }
 
 function main() {
+  // Guards live HERE, not at module top: `node --test` imports this file, and
+  // an import-time process.exit(2) on a missing ledger killed the whole test
+  // file in CI (no ~/.facet/tide.db there; shard 1 red on ff4b4d3a,
+  // 2026-12-11).
+  const apply = has("apply");
+  const asJson = has("json");
+  const dbPath = arg("db", process.env.TIDE_DB || path.join(os.homedir(), ".facet", "tide.db"));
+  if (!existsSync(dbPath)) {
+    console.error(`ledger not found: ${dbPath}`);
+    process.exit(2);
+  }
   const db = new Database(dbPath, { readonly: !apply });
   const blocked = db.prepare("SELECT task_id, change_id FROM task_ledger WHERE status = 'blocked'").all();
   const rows = [];
