@@ -8,9 +8,9 @@
 // It is a thin client, not an engine: the live timers and the in-memory job
 // table live in the platform server process, so every tool call goes over the
 // /api/cron REST bridge on loopback (exempted from auth for loopback callers
-// only — server/auth.js). Mutating jobs.json from here would race the
-// platform's serialized write chain, and timers for child-created jobs would
-// never fire; the bridge sidesteps both.
+// only — server/auth.js). Declaring cadences from here would race the
+// platform's work-route write chain, and the kernel driver that fires them
+// lives in the parent process; the bridge sidesteps both.
 
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";

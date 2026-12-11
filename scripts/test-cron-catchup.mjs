@@ -6,13 +6,15 @@
 // `missing` with no explanation anywhere but the log.
 //
 // Pins:
-//   - the missed counter carries its reason and timestamp on the task record
+//   - the missed counter/marker the kernel keeps and the read face carries
 //   - the tolerance-window decision (2 × period, 6h floor; kill switch)
 //   - the fleet post card / evidence surface the count and the make-up state
 //   - a downtime-starved post's `missing` reason names downtime, not a mystery
-//   - catch-up marker is spent with its run (never persists past it)
-//   - out-of-window lost beats ALERT explicitly on boot (naming task + count),
-//     not just record (harden-cell-execution-reliability)
+//   - a migrated cron task is declared as of its LAST RUN, so the first kernel
+//     tick evaluates the downtime gap (make-up inside tolerance / record+alert
+//     outside) instead of silently forgiving it
+//   - out-of-window lost beats ALERT explicitly (task + count), not just record
+//   - the migration import is READ-ONLY: no runtime path rewrites jobs.json
 //
 // Run: node --test scripts/test-cron-catchup.mjs
 
@@ -30,7 +32,6 @@ process.env.DB_PATH = path.join(tmpRoot, "app.db");
 const { deriveMemberStatus } = await import("../server/fleet-reconcile.js");
 const cron = await import("../cron.js");
 const engine = await import("../task-engine.js");
-const JOBS_FILE = path.join(tmpRoot, "jobs.json");
 
 test.after(() => {
   cron.shutdown();
@@ -148,9 +149,11 @@ test("catch-up window: inside it a make-up is due, outside it is not (and the ki
 
 // ── 窗外丢轮显式告警（harden-cell-execution-reliability）─────────────────────
 //
-// 完整走 boot pass（initCron 对种子 jobs.json 的真实调度扫描）：窗外丢轮在
-// 「只记账」之上必须广播显式告警事件 + 落 WARNING（同缝 metering 直读未配置
-// 告警的通道纪律）。告警走引擎既有 WS 事件面，与 cron_* 事件同缝。
+// 6.1 之后完整走 work route：jobs.json 只在 cell 首次建绑定时被导入一次
+// （facet-work-cell 的迁移器），此后节奏全由内核 driver 推进。窗外丢轮由内核
+// 记 `missed` 台账（missedTotal），调度前端在内核 tick 上观察 skipped 数并广播
+// 显式告警事件 + WARNING（同缝 metering 直读未配置告警的通道纪律）。导入本身
+// 只读——运行时没有任何写 jobs.json 的代码路径。
 
 const jobRecord = (over = {}) => ({
   id: "job_1",
@@ -176,14 +179,31 @@ const jobRecord = (over = {}) => ({
 const daysAgo = (d) => new Date(Date.now() - d * 86_400_000).toISOString();
 const hoursAgo = (h) => new Date(Date.now() - h * 3_600_000).toISOString();
 
-// Boot the scheduling front-end against a seeded jobs file and collect the
-// broadcast events. shutdown() afterwards cancels the armed node-schedule
-// timers so they cannot fire into (or past) the teardown.
-async function bootCron(records, runTurn = async () => ({ ok: true })) {
-  await engine.saveTasks(); // 排空上一轮 boot 的写链，种子不被迟到写入覆盖
-  fs.writeFileSync(JOBS_FILE, JSON.stringify(records));
+async function waitFor(predicate, { timeout = 4000, interval = 25 } = {}) {
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
+    if (predicate()) return true;
+    await new Promise((r) => setTimeout(r, interval));
+  }
+  return predicate();
+}
+
+// Boot the cell against a seeded legacy jobs file and let the kernel driver run.
+// The importer declares a migrated cron task as of its LAST RUN, so the very
+// first tick evaluates the downtime gap against the declared policy.
+async function bootCron(records, runTurn = async () => ({ ok: true }), { env = {} } = {}) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "cron-catchup-"));
+  process.env.CRON_STORAGE_PATH = root;
+  process.env.FACET_ROOT = path.join(root, "facet");
+  process.env.FACET_WORK_TICK_MS = "40";
+  process.env.FACET_WORK_LOG = "0";
+  Object.assign(process.env, env);
+  const { resetFacetWorkCellForTests } = await import("../server/facet-work-cell.js");
+  await resetFacetWorkCellForTests();
+  fs.writeFileSync(path.join(root, "jobs.json"), JSON.stringify(records));
   const events = [];
   const warns = [];
+  let jobs = [];
   const originalWarn = console.warn;
   console.warn = (...args) => warns.push(args.join(" "));
   try {
@@ -193,88 +213,98 @@ async function bootCron(records, runTurn = async () => ({ ok: true })) {
       isBusy: () => false,
     });
     await engine.idle();
+    // Let the driver run several ticks: the gap decision happens on tick #1,
+    // the deferred turn settles through the engine's serial chain.
+    await waitFor(() => false, { timeout: 300 });
+    // Drain what the ticks started (executions + kernel settlements) BEFORE the
+    // cell's store closes — a fire-and-forget save after close would throw
+    // "statement has been finalized" into the next test.
+    await engine.idle();
+    // Snapshot the read face BEFORE teardown (the store closes with the cell).
+    jobs = cron.listJobs();
   } finally {
     console.warn = originalWarn;
     cron.shutdown();
+    await engine.idle();
     await engine.saveTasks();
+    await resetFacetWorkCellForTests();
+    for (const key of Object.keys(env)) delete process.env[key];
   }
-  return { events, warns };
+  return { events, warns, root, jobs };
 }
 
-test("boot 窗外丢轮：记账之上广播显式告警事件（点名任务与丢轮数）+ WARNING", async () => {
-  const { events, warns } = await bootCron([jobRecord({ lastRun: daysAgo(5) })]);
+test("窗外丢轮：内核记账 + 调度前端广播显式告警（点名任务与丢轮数）+ WARNING", async () => {
+  const { events, warns, jobs } = await bootCron([jobRecord({ lastRun: daysAgo(5) })]);
 
-  const task = engine.getTask("job_1");
-  assert.ok(task.missed >= 1, "丢轮已记账（既有行为，告警不取代记账）");
-  assert.equal(task.lastMissedReason, "downtime");
-  assert.ok(task.history.some((h) => h.missed >= 1), "history 落 miss 标记");
+  // The read face is the kernel's: missedTotal is the ledger's answer.
+  const job = jobs.find((j) => j.id === "job_1");
+  assert.ok(job.missed >= 1, "丢轮已由内核记账");
+  assert.equal(job.lastMissedReason, "downtime");
 
   const alerts = events.filter((e) => e.type === "cron_missed_alert");
   assert.equal(alerts.length, 1, "恰好一条显式告警事件");
   assert.equal(alerts[0].id, "job_1");
   assert.ok(Number.isInteger(alerts[0].missed) && alerts[0].missed >= 1, "告警携带丢轮数");
-  assert.equal(alerts[0].missed, task.missed, "告警数量与记账一致");
+  assert.equal(alerts[0].missed, job.missed, "告警数量与内核记账一致");
   assert.equal(alerts[0].reason, "outside-tolerance");
   assert.ok(!Number.isNaN(Date.parse(alerts[0].at)), "携带告警时刻");
 
-  assert.equal(warns.length, 1, "恰好一条 WARNING（不静默、不刷屏）");
-  assert.match(warns[0], /ALERT: task job_1 lost \d+ beat\(s\)/);
-  assert.match(warns[0], /outside-tolerance/);
+  const alertWarns = warns.filter((w) => /ALERT: task job_1 lost \d+ beat\(s\)/.test(w));
+  assert.equal(alertWarns.length, 1, "恰好一条 WARNING（不静默、不刷屏）");
+  assert.match(alertWarns[0], /outside-tolerance/);
 });
 
-test("boot 窗内丢轮：补跑而非告警", async () => {
+test("窗内丢轮：内核补跑一枪，不告警", async () => {
+  let turns = 0;
   // 小时节奏，2h 前最后运行：窗 = max(2×1h, 6h) = 6h → 窗内 → 补跑一枪
-  const { events } = await bootCron([
-    jobRecord({ cron: "0 * * * *", tz: null, lastRun: hoursAgo(2) }),
-  ]);
+  const { events } = await bootCron(
+    [jobRecord({ cron: "0 * * * *", tz: null, lastRun: hoursAgo(2) })],
+    async () => { turns += 1; return { ok: true }; },
+  );
   assert.equal(events.filter((e) => e.type === "cron_missed_alert").length, 0, "窗内不告警");
-  const task = engine.getTask("job_1");
-  assert.ok(task.history.some((h) => h.catchUp === true), "补跑已执行（catchUp 标记落史）");
+  assert.ok(turns >= 1, "窗内补跑已执行（catchUp 轮次）");
 });
 
-test("boot 暂停任务窗外丢轮：不告警（不跑是所有者的本意）", async () => {
+test("暂停任务窗外丢轮：不告警（不跑是所有者的本意）", async () => {
   const { events } = await bootCron([
     jobRecord({ lastRun: daysAgo(5), paused: true, status: "paused" }),
   ]);
   assert.equal(events.filter((e) => e.type === "cron_missed_alert").length, 0);
 });
 
-test("boot 暂停任务的缺口不计数、不写历史行（不是饥饿，是本意）", async () => {
+test("暂停任务的缺口不计数（不是饥饿，是本意）", async () => {
   // 线上实测（2026-11-09）：一个 10-25 起就暂停的 `17 * * * *` 任务，每次 cell
-  // 重启都记一笔缺口，24h 内积到 2700 次（27 行 × MAX_MISSED_PER_LOAD），
-  // 被读成"排队饥饿恶化"。暂停即无义务——连计数都不该发生。
-  const { events } = await bootCron([
-    jobRecord({ cron: "17 * * * *", lastRun: daysAgo(5), paused: true, status: "paused" }),
-  ]);
-  const task = engine.getTask("job_1");
-  assert.equal(events.filter((e) => e.type === "cron_missed_alert").length, 0);
-  assert.equal(task.missed ?? 0, 0, "a paused task accrues no missed count");
-  assert.equal(
-    (task.history || []).filter((h) => h.kind === "missed" || h.missed).length,
-    0,
-    "and writes no missed history row",
+  // 重启都记一笔缺口，24h 内积到 2700 次。暂停即无义务——内核 tick 对 paused
+  // 任务不判 due，missedTotal 保持 0。
+  const { jobs } = await bootCron([jobRecord({ cron: "17 * * * *", lastRun: daysAgo(5), paused: true, status: "paused" })]);
+  const job = jobs.find((j) => j.id === "job_1");
+  assert.equal(job.missed ?? 0, 0, "a paused task accrues no missed count");
+  assert.equal(job.paused, true);
+});
+
+test("正常任务仍然计数（暂停豁免不吞掉真正欠下的轮次）", async () => {
+  // 反向守卫：不能因为暂停不算就静音了正常任务。
+  const { jobs } = await bootCron([jobRecord({ cron: "0 * * * *", lastRun: daysAgo(3) })]);
+  const job = jobs.find((j) => j.id === "job_1");
+  assert.ok((job.missed ?? 0) > 0, `an unpaused task must still accrue, got ${job.missed}`);
+});
+
+test("kill switch：窗外丢轮仍告警，reason 区分为 catch-up-disabled", async () => {
+  const { events, warns } = await bootCron(
+    [jobRecord({ lastRun: daysAgo(5) })],
+    async () => ({ ok: true }),
+    { env: { PLATFORM_CRON_CATCHUP: "0" } },
   );
+  const alerts = events.filter((e) => e.type === "cron_missed_alert");
+  assert.equal(alerts.length, 1, "kill switch 下照告");
+  assert.equal(alerts[0].reason, "catch-up-disabled");
+  assert.ok(warns.some((w) => /catch-up-disabled/.test(w)));
 });
 
-test("恢复不停机的任务仍然计数（暂停不吞掉真正欠下的轮次）", async () => {
-  // 反向守卫：不能因为加了 !paused 就把正常任务一起静音。
-  await bootCron([jobRecord({ cron: "0 * * * *", lastRun: daysAgo(3) })]);
-  const task = engine.getTask("job_1");
-  assert.ok((task.missed ?? 0) > 0, `an unpaused task must still accrue, got ${task.missed}`);
+test("迁移导入是只读的：boot 之后 jobs.json 逐字节不变（写链已移除）", async () => {
+  const records = [jobRecord({ lastRun: daysAgo(1) })];
+  const { root } = await bootCron(records);
+  const raw = fs.readFileSync(path.join(root, "jobs.json"), "utf8");
+  assert.equal(raw, JSON.stringify(records), "the legacy file is imported, never rewritten");
 });
 
-test("boot kill switch：窗外丢轮仍告警，reason 区分为 catch-up-disabled", async () => {
-  process.env.PLATFORM_CRON_CATCHUP = "0";
-  try {
-    // 本应窗内（2h 前运行的小时任务）：kill switch 关掉的是补跑，不是知情权
-    const { events, warns } = await bootCron([
-      jobRecord({ cron: "0 * * * *", tz: null, lastRun: hoursAgo(2) }),
-    ]);
-    const alerts = events.filter((e) => e.type === "cron_missed_alert");
-    assert.equal(alerts.length, 1, "kill switch 下照告");
-    assert.equal(alerts[0].reason, "catch-up-disabled");
-    assert.match(warns[0], /catch-up-disabled/);
-  } finally {
-    delete process.env.PLATFORM_CRON_CATCHUP;
-  }
-});

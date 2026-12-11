@@ -1,15 +1,14 @@
 // ── Scheduling front-end ─────────────────────────────────────────────────────
 //
-// The schedule trigger kind of the task engine (add-task-engine; ADR 0006):
-// this module owns WHEN tasks fire — cron/one-shot schedules in an optional
-// IANA timezone, missed-occurrence accounting, pause/resume, and expiry. Task
-// records, the execution lifecycle, the serialized queue, and the task event
-// surface live in task-engine.js; a firing hands the task to the engine's
-// enqueueExecution. The public API shape (server.js, server/ws.js,
-// server/routes/cron.js) is unchanged from the pre-engine cron module.
+// The schedule trigger kind of the task engine (add-task-engine; ADR 0006).
+// After adopt-facet-work-route 6.1 the RHYTHM is the work route's: this module
+// only keeps the management surface (create/edit/pause/resume/run-now/list),
+// the write-face validation, and the one driver that advances the kernel tick.
+// There is no local timer and no host-side schedule store; task records are the
+// kernel's and cron-parser stays for expression validation + next-occurrence
+// math that the read/validation faces still need.
 
 import path from "node:path";
-import schedule from "node-schedule";
 import cronParser from "cron-parser";
 import * as engine from "./task-engine.js";
 import { storeDir } from "./paths.js";
@@ -27,34 +26,82 @@ import { assertPromptPlaceholders } from "./server/prompt-placeholders.js";
 
 let facetCell = null;
 
+// Where this process keeps the work route. One resolver, so the boot path and
+// the lazy path can never disagree about the store a task lands in.
+function workRoutePaths() {
+  const jobsFile = path.join(storeDir("cron-store", process.env.CRON_STORAGE_PATH), "jobs.json");
+  // Per-cell isolation: when the caller pins a cron store (tests, cutover),
+  // the kernel store lives inside it too, so two stores can never share state.
+  const facetRoot = process.env.FACET_ROOT
+    || storeDir("facet-work", process.env.CRON_STORAGE_PATH
+      ? path.join(path.resolve(process.env.CRON_STORAGE_PATH), "facet-work")
+      : undefined);
+  return { jobsFile, facetRoot };
+}
+
+// The host side of one kernel dispatch: enqueue the round on the engine's serial
+// queue and settle the kernel honestly when the host refuses it. Extracted so a
+// lazily-booted cell (read-only tools, reconcile-only processes, legacy tests)
+// dispatches exactly like the booted one instead of failing "runner not attached".
+function cellRunner() {
+  return async ({ id, catchUp, missed }) => {
+    let enqueued;
+    try {
+      // A driver dispatch is a cadence round (age-eligible), never a human
+      // ignition; the make-up marker rides through so the pre-turn seam can
+      // label the round.
+      enqueued = engine.runTaskNow(id, {
+        by: "cadence",
+        ...(catchUp === true ? { catchUp: true } : {}),
+        ...(Number.isFinite(missed) ? { missed } : {}),
+      });
+    } catch (err) {
+      enqueued = { ok: false, error: err?.message || String(err) };
+    }
+    if (!enqueued?.ok) {
+      // The host queue refused the round (paused/removed/busy). Throw so the
+      // kernel's executor path settles this round as failed; settling here
+      // would race executeDue's own deferred write and strand the task.
+      throw new Error(enqueued?.error || "host enqueue refused");
+    }
+    return enqueued;
+  };
+}
+
+// The work route is mandatory after 6.1, so every cron.* entry point can boot
+// it — not only initCron. Production still boots it once in initCron (which is
+// also the only caller that starts the driver); a read-only tool or a reconcile
+// pass that creates its first task without initCron gets the same cell, with
+// the same root/import policy, instead of a null dereference.
+async function ensureWorkCell() {
+  if (facetCell) return facetCell;
+  const { jobsFile, facetRoot } = workRoutePaths();
+  facetCell = await getFacetWorkCell({
+    root: facetRoot,
+    space: process.env.FACET_WORK_SPACE || "cell",
+    jobsFile,
+  }).init();
+  if (Object.keys(facetCell.bindings.rows).length === 0) {
+    const report = facetCell.importJobs({ apply: true });
+    console.log(`[facet-work] imported jobs: total=${report.total} imported=${report.imported} excluded=${report.excluded} rejected=${report.rejected}`);
+  }
+  facetCell.setRunner(cellRunner());
+  engine.attachFacetWorkCell(facetCell);
+  return facetCell;
+}
+
 async function initCron({ broadcast, runJobTurn, isBusy, workerStats, renderFleetContext, abortTurn }) {
   facetCell = null;
   setFleetContextRenderer(renderFleetContext ?? null);
-  // Work-route adoption (change adopt-facet-work-route): the kernel owns task
-  // identity, state and rhythm; this cell owns the driver, the bindings and the
-  // execution queue. Gated to the single-cell pilot (D6).
-  if (process.env.FACET_WORK_ENABLED === "1") {
-    facetCell = await getFacetWorkCell({
-      root: process.env.FACET_ROOT || storeDir("facet-work"),
-      space: process.env.FACET_WORK_SPACE || "cell",
-      jobsFile: path.join(storeDir("cron-store", process.env.CRON_STORAGE_PATH), "jobs.json"),
-    }).init();
-    if (Object.keys(facetCell.bindings.rows).length === 0) {
-      const report = facetCell.importJobs({ apply: true });
-      console.log(`[facet-work] imported jobs: total=${report.total} imported=${report.imported} excluded=${report.excluded} rejected=${report.rejected}`);
-    }
-  }
+  // Work-route adoption (change adopt-facet-work-route 6.1): the kernel owns
+  // task identity, state and rhythm, and its driver is the ONLY clock. There
+  // is no flag and no legacy pass left — every cell runs this path.
+  facetCell = await ensureWorkCell();
   await engine.initTaskEngine({
     facetWorkCell: facetCell,
     broadcast,
     runTurn: runJobTurn,
     isBusy,
-    onFinished: (task) => {
-      // Interval + finite-run lifecycle first (it may retire the task), then
-      // the generic next-run refresh for every kind.
-      onIntervalFinished(task);
-      refreshNextRun(task);
-    },
     // Occupancy provider for the fleet stats snapshot — a closure so the
     // worker pool (attached after init) is picked up lazily (unify-wanxing-management-plane).
     workerStats,
@@ -73,100 +120,54 @@ async function initCron({ broadcast, runJobTurn, isBusy, workerStats, renderFlee
     ...(typeof abortTurn === "function" ? { abortTurn } : {}),
   });
 
-  if (facetCell) {
-    // ONE clock in this cell: the kernel driver. The old node-schedule pass is
-    // not entered at all (no second timer, no jobs.json write).
-    facetCell.setRunner(async ({ id }) => {
-      let enqueued;
-      try {
-        enqueued = engine.runTaskNow(id);
-      } catch (err) {
-        enqueued = { ok: false, error: err?.message || String(err) };
-      }
-      if (!enqueued?.ok) {
-        // The host queue refused the round (paused/removed/busy). Settle it in
-        // the kernel instead of leaving the task in `working` forever.
-        await facetCell.complete(id, { ok: false, error: enqueued?.error || "host enqueue refused" });
-      }
-      return enqueued;
-    });
-    const driver = facetCell.startDriver();
-    console.log(`[facet-work] driver ${driver.ok ? "started" : driver.code} holder=${driver.holder}`);
-    engine.drainRepairQueue();
-    return;
-  }
-
-  // Scheduling pass over the engine's loaded records: downtime accounting
-  // before rescheduling, then arm timers / mark expiry. Afterwards the engine
-  // re-enqueues executions that were persisted as queued at load.
-  // Interval rows arm through the same scheduleJob (the next occurrence is
-  // recomputed from the stored anchor grid); they have no cron-style catch-up
-  // accounting — an occurrence that passed while down fires at the next grid
-  // point. Skipping them here silently killed every interval task at restart
-  // (fix-audit-code-gaps: spec — recurring schedules reschedule automatically).
-  const catchUp = []; // tasks whose downtime gap still deserves one make-up run
-  for (const j of engine.allRecords()) {
-    if (j.type === "recurring" && (j.cron || j.interval)) {
-      // Downtime accounting happens before rescheduling: occurrences entirely
-      // covered by the downtime window are recorded as missed. A DELIVERY task
-      // inside its tolerance window then gets ONE catch-up run (P2, 2026-10-26:
-      // an unattended fleet silently lost a patrol when a restart covered its
-      // trigger — a counter in a log nobody reads is not a delivery guarantee).
-      // Outside the window the gap is past saving: record AND alert explicitly
-      // (harden-cell-execution-reliability) — the miss record alone is not
-      // sufficient, silent swallowing is banned. Cron-only: interval rows have
-      // no cron expression to parse.
-      // 到期未执行（missed）只统计**本该跑却没跑**的轮次。暂停任务不在其列：
-      // 不跑是所有者的本意（同 test-cron-catchup "boot 暂停任务窗外丢轮" 的口径），
-      // 但这里原先只把 `!j.paused` 用在补跑与告警上，计数与落盘没拦——
-      // 于是一个 10-25 就暂停的 `17 * * * *` 每小时任务在每次 cell 重启时都记一笔
-      // 缺口，24h 内被记了 2700 次（27 行 × 上限 100），读起来像"排队饥饿"。
-      // 暂停即无义务，一律不计数、不写历史行。
-      if (j.cron && !j.paused) {
-        const missed = countMissedOccurrences(j);
-        if (missed > 0) {
-          void engine.saveTasks();
-          // 记下「这一轮替几个周期代跑」：跨多个周期时这里只 push **一次**（不是每周期
-          // 各一次），`missed` 就是被跳过的那几个周期的数量，随入队一起带给引擎落到
-          // 该轮的 history 详情里（coalesce-catchup-with-fresh-fire 1.3）。
-          if (withinToleranceWindow(j)) catchUp.push({ id: j.id, missed });
-          else alertMissedBeats(j, missed);
-        }
-      }
-      scheduleJob(j);
-    } else if (j.type === "once" && !j.paused) {
-      const scheduledAt = new Date(j.when);
-      if (scheduledAt > new Date()) {
-        scheduleJob(j);
-      } else {
-        // One-shot tasks that passed their scheduled time while down are
-        // marked expired; they stay in history only.
-        j.status = "expired";
-        void engine.saveTasks();
-      }
+  facetCell.setRunner(cellRunner());
+  // Read view refresh after every kernel verdict (next occurrence, run count,
+  // terminal status) — the host mirrors, it never writes.
+  facetCell.setSettledObserver((id, shaped) => applyKernelShape(engine.getRecord(id), shaped));
+  // Missed beats beyond the one the late tick fires are the kernel's record;
+  // the explicit alert surface reads them from the tick the driver just
+  // observed (spec: downtime gaps are recorded AND alerted, never silent).
+  facetCell.setTickObserver((result) => {
+    for (const trig of result?.triggers ?? []) {
+      const skipped = Number(trig.missed ?? 0) - 1;
+      if (skipped > 0 && trig.catchUp !== true) alertMissedBeats({ id: trig.taskId }, skipped);
     }
-  }
-  // Catch-up runs are enqueued on the same serial chain as scheduled fires, so
-  // they queue behind (never interleave with) whatever boot is already doing.
-  // The marker rides the task record for the duration of that run: prompt
-  // prefix + cockpit/report evidence show this was a make-up, never a normal
-  // patrol (a caught-up round must not read as "the 09:00 patrol happened").
-  //
-  // The prefix itself is NOT written here anymore (fix-fleet-context-injection-
-  // seam): pre-writing promptOverride lost the prefix whenever the injection
-  // replaced the prompt wholesale, and lost the context whenever the repair
-  // queue raced ahead. `catchUpPending` is the marker the seam reads.
-  for (const { id, missed } of catchUp) {
-    const t = engine.getRecord(id);
-    if (!t) continue;
-    console.log(`[cron] Task ${id} catch-up run enqueued (downtime gap, still inside the tolerance window)`);
-    // 意图随入队一起传下去，**不再**先置 `t.catchUpPending`：marker 先置上的话，引擎
-    // 就分不出「队列里原本那一轮」是补跑还是新鲜（它读到的 marker 已经是本次刚设的），
-    // 合并方向那条判据随之失效。引擎在真正建出这一轮时按 `opts.catchUp` 置 marker。
-    void fireTask(id, { catchUp: true, missed });
-  }
+  });
+  const driver = facetCell.startDriver();
+  console.log(`[facet-work] driver ${driver.ok ? "started" : driver.code} holder=${driver.holder}`);
   engine.drainRepairQueue();
 }
+
+// Mirror the kernel's read view onto the engine's live record. The host record
+// keeps execution facts (history, session) only; status/nextRun/runs are the
+// kernel's answers, copied here so every engine.getTask consumer agrees with
+// the facet read face.
+function applyKernelShape(task, shaped) {
+  if (!task || !shaped) return task;
+  task.nextRun = shaped.nextRun ?? null;
+  task.runs = shaped.runs ?? task.runs ?? 0;
+  if (shaped.maxRuns != null) task.maxRuns = shaped.maxRuns;
+  task.paused = shaped.paused === true;
+  task.pausedBy = task.paused ? (task.pausedBy ?? "fleet") : null;
+  // Host status words only gate the host queue (scheduleSideBlocked): paused,
+  // expired (not_executed), or a finite-run cap that is spent. A committed
+  // one-shot stays re-runnable — its "done" is the read face's word, not a
+  // reason to refuse an operator's run-now.
+  task.status = task.paused
+    ? "paused"
+    : shaped.state === "expired"
+      ? "expired"
+      : shaped.maxRuns != null && (shaped.runs ?? 0) >= shaped.maxRuns
+        ? "completed"
+        : "scheduled";
+  return task;
+}
+
+function syncFromKernel(task) {
+  if (!task || !facetCell) return task;
+  return applyKernelShape(task, facetCell.get(task.id));
+}
+
 
 // ── Cluster task policy validation (agent-cluster-platform) ─────────────────
 //
@@ -246,7 +247,6 @@ function validateCron(cron, tz) {
 // it lands in the past). All four units (minute/hour/day/week) are pure
 // durations — no time-of-day phase exists.
 const INTERVAL_UNITS = new Set(["minute", "hour", "day", "week"]);
-const UNIT_MS = { minute: 60_000, hour: 3_600_000, day: 86_400_000, week: 604_800_000 };
 
 function validateInterval(interval) {
   if (!interval || typeof interval !== "object") return "interval must be an object";
@@ -254,18 +254,6 @@ function validateInterval(interval) {
   if (!Number.isInteger(number) || number < 1 || number > 200) return "interval.number must be an integer 1–200";
   if (!INTERVAL_UNITS.has(unit)) return "interval.unit must be one of minute|hour|day|week";
   return null;
-}
-
-// Next occurrence after `from`, anchored at `anchorIso`. Occurrences are
-// anchor + k × step with k ≥ 1 — the anchor is the moment the rule STARTED,
-// never an occurrence itself (firing at the anchor would mean an interval task
-// ran the instant it was created).
-function nextIntervalOccurrence(task, from = Date.now()) {
-  const anchor = new Date(task.anchor || task.createdAt).getTime();
-  const step = task.interval.number * UNIT_MS[task.interval.unit];
-  if (from < anchor) return anchor + step;
-  const k = Math.floor((from - anchor) / step) + 1;
-  return anchor + k * step;
 }
 
 // Tolerance window for a downtime gap (P2 catch-up): the same shape the fleet
@@ -314,10 +302,11 @@ function withinToleranceWindow(task, now = Date.now()) {
 // `no-task`. The sweep then CLOSES those headers, so the hourly follow-up never
 // sees them again: the whole makeup path was dead on the one decision it ever
 // gets. Logs prove it (`[fleet-runs] interrupted cron beat of run … not made up
-// (no-task)`) while the post itself sits in jobs.json. When the engine is not
-// loaded yet the request is PARKED by runId and decided by `drainPendingMakeups()`
-// right after initCron resolves — "engine not ready" and "no such post" must not
-// share a verdict, or the difference is invisible in the only log we keep.
+// (no-task)`) while the post itself sits in the work route. When the engine is
+// not loaded yet the request is PARKED by runId and decided by
+// `drainPendingMakeups()` right after initCron resolves — "engine not ready"
+// and "no such post" must not share a verdict, or the difference is invisible
+// in the only log we keep.
 const pendingMakeupBeats = new Map(); // runId → { fleetId, memberId }
 
 // A makeup is only worth a real turn if it is not about to be superseded by the
@@ -573,128 +562,22 @@ async function composeFleetPrompt(task) {
 async function fireTask(id, opts = {}) {
   const task = engine.getRecord(id);
   if (!task) return;
-  engine.enqueueExecution(id, opts);
-}
-
-// Arm the live timer on the engine's shared record (in place — the record IS
-// the engine's map entry; copying would detach state transitions from it).
-function scheduleJob(task) {
-  if (task.paused) return task;
-  // A capped task that already ran out never re-arms (spec: 跑满即 completed).
-  if (task.maxRuns != null && (task.runs ?? 0) >= task.maxRuns) {
-    task.status = "completed";
-    return task;
+  // Stamp the round kind BEFORE any await: callers (the makeup decision) read
+  // this marker synchronously after firing, and the pre-turn seam reads it at
+  // turn start. A lazy cell boot must not move the stamp behind a tick.
+  if (opts.catchUp === true) {
+    task.catchUpPending = true;
+    if (Number.isFinite(opts.missed)) task.catchUpMissed = opts.missed;
   }
+  await ensureWorkCell();
+  // The kernel must own the round it will later be asked to settle: a raw
+  // host enqueue would leave its task state untouched. `runNow` dispatches
+  // through the same runner, which enqueues the host turn.
   try {
-    // Interval tasks arm ONE occurrence at a time (a Date), because an every-N
-    // rule can exceed what a five-field cron can express; the next Date is
-    // recomputed from the rule on every finish (refreshNextRun).
-    const spec =
-      task.interval
-        ? new Date(nextIntervalOccurrence(task))
-        : task.type === "recurring" && task.cron
-          ? (task.tz ? { rule: task.cron, tz: task.tz } : task.cron)
-          : new Date(task.when);
-    task.job = schedule.scheduleJob(spec, () => {
-      void fireTask(task.id);
-    });
-    // node-schedule 对解不开的 rule/tz **不抛错**：返回 false、nextInvocation()
-    // 为 null（实测 tz="Shanghai" / "GMT+8" / "Z" 全是这个形状）。若只看
-    // `task.job?.nextInvocation()` 跳过，任务就停在 "scheduled"、arm「成功」
-    // 却永不触发 —— 线上 job_1793545719158_u4ar00（tz="Shanghai"，末次执行
-    // 2026-11-07 后 7 天一条不跑）即此形。写路径的 validateTimezone 只拦新
-    // 写入，存量坏值每次重启都会走到这里被静默吞掉 ⇒ arm 出不来下一次触发
-    // 就是坏调度，必须抛给下方的 catch 落成 status:"error"（落盘可见）。
-    const nextInvocation = task.job?.nextInvocation();
-    if (nextInvocation) {
-      task.nextRun = nextInvocation.toISOString();
-      // 可逃逸性：error 是「这次 arm 失败」的状态，不是身份。所有者修好成因
-      // （updateJob 改 tz 等）走的就是这条成功路 ⇒ 陈旧的 error 必须清掉，
-      // 否则读面对着一个健康的排期永远报错（①⑤ 成对守卫）。
-      if (task.status === "error") {
-        task.status = "scheduled";
-        task.error = null;
-      }
-    } else {
-      const tzBad = validateTimezone(task.tz);
-      const tzHint = tzBad ? ` — tz "${task.tz}" ${tzBad}` : "";
-      throw new Error(
-        `scheduler armed nothing: no next invocation exists, the task would never fire${tzHint}`,
-      );
-    }
+    await facetCell.runNow(id, { catchUp: opts.catchUp === true });
   } catch (err) {
-    console.error(`[cron] Failed to schedule task ${task.id}:`, err.message);
-    task.status = "error";
-    task.error = err.message;
-    // scheduleJob 失败时 node-schedule 可能留下一个 falsy 句柄（false）——
-    // refreshNextRun 的 `task.job?.nextInvocation()` 对 false 不会短路
-    // （false 非 nullish），会把 `false.nextInvocation()` 读成 undefined
-    // 再调用而抛 TypeError。清成 null，让所有 `task.job?.` 的读法短路成立。
-    task.job = null;
+    console.warn(`[cron] runNow failed for ${id}: ${err?.message || err}`);
   }
-  return task;
-}
-
-// The engine calls this after each finished execution so recurring tasks show
-// the next armed occurrence.
-function refreshNextRun(task) {
-  if (task.job?.nextInvocation()) {
-    task.nextRun = task.job.nextInvocation().toISOString();
-  }
-}
-
-// Interval + finite-run lifecycle (add-cron-automation-parity, design S2/S4;
-// finite-run cap extended to cron by fix-cron-maxruns-on-recurring).
-//
-// Spec `cron-module` "Finite runs close themselves out" says a recurring task
-// with a maximum run count SHALL count completed scheduled executions and
-// transition to `completed` on reaching the cap — for ANY recurring form.
-// The old guard returned on `!task.interval`, so a cron cap was accepted at
-// creation (validateCron allows maxRuns with cron) and then never counted:
-// live 2026-11-14, job_1793545719158_u4ar00 declared maxRuns:1, had five rounds
-// in its history, and its counter still read 0. An accepted cap that is never
-// enforced is a promise the platform silently drops, so the two forms share one
-// counting path.
-//
-// Counting stays limited to tasks that DECLARE a cap: advancing `runs` on every
-// recurring task would rewrite persisted records for no reader (`saveTasks`
-// only emits maxRuns/runs when maxRuns != null anyway).
-//
-// Re-arming remains the interval path's business. A cron handle repeats by
-// itself, so calling scheduleJob here would arm a SECOND timer for one task —
-// exactly the duplicate-rhythm shape the fleet reconcile now collapses.
-function onIntervalFinished(task) {
-  if (!task) return;
-  const capped = task.maxRuns != null;
-  if (!task.interval && !capped) return;
-  // A round the platform chose NOT to start is not a completed run
-  // (fix-cron-maxruns-counts-skips). Counting it retired a capped task on a
-  // round that never ran: maxRuns:1 whose only fire was skipped (queue
-  // staleness / ignition stall / runtime not ready) went `completed` and
-  // cancelled its timer, so the one round it was created for never happened.
-  // Seeding from `history` was rejected: a history row does not establish the
-  // counter's prior value, and seeding it could retire a task that never
-  // actually completed its declared rounds (see the change's 口径决定).
-  // Only a successful round consumes quota. A failed or interrupted round did
-  // not complete a run — counting it would retire a capped task on a round it
-  // never finished (the maxRuns:1-then-fail shape the failed branch leaked).
-  const counted = task.state === "done";
-  if (counted) task.runs = (task.runs ?? 0) + 1;
-  if (capped && counted && task.runs >= task.maxRuns) {
-    task.status = "completed";
-    if (task.job) {
-      try {
-        task.job.cancel();
-      } catch {
-        /* already gone */
-      }
-      task.job = null;
-    }
-    task.nextRun = null;
-    return;
-  }
-  // Only intervals re-arm from the rule; cron keeps its repeating handle.
-  if (task.interval && !task.paused && task.status !== "expired") scheduleJob(task);
 }
 
 // fix-cron-preset-shape: ONE predicate, used by BOTH faces that can bind a
@@ -914,20 +797,18 @@ async function addJob({
     projectId: projectId ?? null,
   };
 
+  await ensureWorkCell();
   // insertTask validates the target (engine SUPPORTED_TARGET_TYPES: persona,
-  // a2a, cluster, tool) before anything is scheduled or persisted.
+  // a2a, cluster, tool) before anything is declared or persisted.
   const record = engine.insertTask(taskData);
-  if (facetCell) {
-    const declared = facetCell.declareRecord(taskData);
-    if (!declared.ok) throw new Error(declared.reason || "work route rejected the task");
-  } else {
-    scheduleJob(record);
-  }
+  // The kernel is the schedule authority: declare the task there and mirror the
+  // resulting next occurrence into the live record (no local timer exists).
+  const declared = facetCell.declareRecord(taskData);
+  if (!declared.ok) throw new Error(declared.reason || "work route rejected the task");
   await engine.saveTasks();
+  syncFromKernel(record);
   engine.broadcastStatus(id);
-  // Return the client-facing shape, never the live record: it carries the
-  // node-schedule Job handle (a circular object), and the WS reply serializes
-  // this value.
+  // Return the client-facing shape, never the live record.
   return engine.getTask(id);
 }
 
@@ -1004,10 +885,10 @@ async function updateJob(id, changes = {}) {
   assertPresetShape({ preset, tool });
 
   // 换形态必须真的换掉。`addJob` 让三种形态互斥（`interval is exclusive with
-  // cron/when`），但 `scheduleJob` 取值时 `task.interval` 排在 `task.cron` 前面 ——
+  // cron/when`），而旧调度取值时 `task.interval` 排在 `task.cron` 前面 ——
   // 于是「先建成 interval、后改成 cron」若只写 cron，旧 interval 继续生效，新表达式
   // 只留在记录上（列表页读的就是它）⇒ 面板显示新排期、实际按旧间隔跑，两端各自自洽。
-  // 与 maxRuns、tz 同族：入口接受、执行面不认。写面只产出 `addJob` 也会接受的形状。
+  // 内核的 cadence 由 binding 重算（一种形态一个 cadence），这条预检仍守住写面形状。
   // ── 预检：更新后的记录必须是 `addJob` 会接受的形状 ────────────────────────────
   // 两件事一起修：
   // ① 创建面把几条**跨字段**约束校死了，编辑面只校「这次传入的那个字段」，于是同一条
@@ -1086,12 +967,13 @@ async function updateJob(id, changes = {}) {
     task.anchor = null;
   }
   if (interval !== undefined) {
-    // A rule change re-anchors from now and clears the cron form/step counter.
+    // A rule change re-anchors from now and clears the cron form. The run
+    // counter is the kernel's (it survives an update by design — pinned by
+    // test/facet-work-cell "update keeps id, runs and paused state").
     task.interval = { number: interval.number, unit: interval.unit };
     task.anchor = new Date().toISOString();
     task.cron = null;
     task.when = null;
-    task.runs = 0;
   }
   if (maxRuns !== undefined) {
     task.maxRuns = maxRuns;
@@ -1156,34 +1038,32 @@ async function updateJob(id, changes = {}) {
     if (targetAgents !== undefined) task.targetAgents = targetAgents ?? null;
   }
 
-  if (facetCell) {
-    const updated = facetCell.updateRecord(id, changes);
-    if (!updated) throw new Error(`work route refused the update for ${id}`);
-  }
-  // Re-arm the live handle under the new schedule (paused tasks stay parked —
-  // the paused bit is owned by the reconcile layer, never flipped here).
-  // Interval rows re-arm through scheduleJob (next occurrence recomputed from
-  // the stored rule; spec: an update changing the schedule recomputes the next
-  // occurrence from the new form). Without this branch the cancel below killed
-  // an interval task's timer for good on ANY in-place update.
-  if (task.job) {
-    task.job.cancel();
-    task.job = null;
-  }
-  if (!facetCell && !task.paused) {
-    if (task.type === "recurring" && (task.cron || task.interval)) {
-      scheduleJob(task);
-    } else if (task.type === "once" && task.when) {
-      const scheduledAt = new Date(task.when);
-      if (scheduledAt > new Date()) {
-        scheduleJob(task);
-      } else {
-        task.status = "expired";
-      }
-    }
-  }
-
+  // The kernel is the schedule authority: rewrite the task there (same id, the
+  // cadence recomputed from the new form) and mirror the resulting next
+  // occurrence. The patch carries the FULL post-edit schedule form, not just
+  // the keys the caller passed: dropping a form (interval → when) must drop it
+  // in the kernel too, and the cell cannot infer the removal from a diff.
+  const schedulePatch = {
+    ...changes,
+    prompt: task.prompt,
+    trigger: task.trigger,
+    type: task.type,
+    cron: task.cron ?? null,
+    when: task.when ?? null,
+    interval: task.interval ?? null,
+    anchor: task.anchor ?? null,
+    tz: task.tz ?? null,
+    maxRuns: task.maxRuns ?? null,
+    paused: task.paused,
+    executionPolicy: task.executionPolicy ?? null,
+    workbench: task.workbench ?? null,
+    sessionTitle: task.sessionTitle ?? null,
+  };
+  await ensureWorkCell();
+  const updated = facetCell.updateRecord(id, schedulePatch);
+  if (!updated) throw new Error(`work route refused the update for ${id}`);
   await engine.saveTasks();
+  syncFromKernel(task);
   engine.broadcastStatus(id);
   return engine.getTask(id);
 }
@@ -1191,15 +1071,8 @@ async function updateJob(id, changes = {}) {
 async function removeJob(id) {
   const task = engine.getRecord(id);
   if (!task) return false;
-  if (facetCell) {
-    facetCell.remove(id);
-    engine.deleteRecord(id);
-    engine.broadcastEvent({ type: "cron_removed", jobId: id });
-    return true;
-  }
-  if (task.job) {
-    task.job.cancel();
-  }
+  await ensureWorkCell();
+  facetCell.remove(id);
   engine.deleteRecord(id);
   await engine.saveTasks();
   // Shape kept from the pre-engine module so client stores can drop the row.
@@ -1213,10 +1086,9 @@ async function pauseJob(id, options = {}) {
   // Manual (delegated) tasks have no schedule-side lifecycle — pause/resume
   // are schedule concepts and SHALL NOT apply (spec: task-engine).
   if (task.trigger === "manual") return false;
-  if (task.job) {
-    task.job.cancel();
-    task.job = null;
-  }
+  // The kernel parks the task; no local timer exists to cancel.
+  await ensureWorkCell();
+  facetCell.pause(id);
   task.paused = true;
   // Pause SOURCE (fix-fleet-operator-pause-durability): an owner's stop and the
   // fleet reconcile's own parking are two layers. Reconcile resumes on
@@ -1226,7 +1098,6 @@ async function pauseJob(id, options = {}) {
   // caller — reconcile calls pauseJob bare — at the old shape.
   task.pausedBy = options.by === "operator" ? "operator" : "fleet";
   task.status = "paused";
-  if (facetCell) facetCell.pause(id);
   await engine.saveTasks();
   engine.broadcastStatus(id);
   return true;
@@ -1236,34 +1107,17 @@ async function resumeJob(id) {
   const task = engine.getRecord(id);
   if (!task || !task.paused) return false;
   if (task.trigger === "manual") return false;
+  // The kernel re-arms the next window from now; a paused window is not owed
+  // (the pause was the owner's intent, never a downtime gap).
+  await ensureWorkCell();
+  facetCell.resume(id);
   task.paused = false;
   // An explicit resume clears the source: from here on the fleet's converge
   // pass owns the decision again (fix-fleet-operator-pause-durability).
   task.pausedBy = null;
   task.status = "scheduled";
-  if (facetCell) facetCell.resume(id);
-  // Reschedule — interval rows re-arm through scheduleJob too (the rule's next
-  // occurrence is recomputed from the anchor grid; spec: on resume a recurring
-  // task continues from the next future occurrence).
-  if (facetCell) {
-    // The kernel re-armed the next window; the host does not schedule.
-  } else if (task.type === "recurring" && (task.cron || task.interval)) {
-    if (task.cron) {
-      // 恢复时同样不把暂停窗口算成缺口：那段时间没跑是所有者按下的暂停。
-      // 把水位推到 now，等于"暂停期间的触发点不欠"，之后再积累的才计数。
-      task.lastMissedCountedUntil = new Date().toISOString();
-      countMissedOccurrences(task);
-    }
-    scheduleJob(task);
-  } else if (task.type === "once" && task.when) {
-    const scheduledAt = new Date(task.when);
-    if (scheduledAt > new Date()) {
-      scheduleJob(task);
-    } else {
-      task.status = "expired";
-    }
-  }
   await engine.saveTasks();
+  syncFromKernel(task);
   engine.broadcastStatus(id);
   return true;
 }
@@ -1277,10 +1131,12 @@ async function resumeJob(id) {
 // pre-turn 缝（见 composeFleetPrompt）。这条路径曾两次成为「注入被绕过」的
 // 现场（2026-10-29 手动、2026-10-30 恢复），现在缝在汇合点，路径再增也不漏。
 async function runJobNow(id) {
-  if (facetCell) return facetCell.runNow(id);
-  const task = engine.getRecord(id);
-  if (!task) return engine.runTaskNow(id);
-  return engine.runTaskNow(id);
+  await ensureWorkCell();
+  const result = await facetCell.runNow(id);
+  // Kernel result: { taskId, state, deferred } or { busy: true }. Normalize to
+  // the management surface's { ok, state, already, error } contract.
+  if (result?.busy === true) return { ok: false, already: true, state: result.state, error: "task is already running" };
+  return { ok: true, ...result };
 }
 
 // Readiness retry ladder (2026-11-08): re-enqueue the SAME round after a delay
@@ -1386,12 +1242,12 @@ function persistInterruptionMarkers() {
 // ── Graceful Shutdown ────────────────────────────────────────────────────────
 
 function shutdown() {
-  for (const task of engine.allRecords()) {
-    if (task.job) {
-      task.job.cancel();
-    }
+  // One clock: stop the work route's driver. There is no local timer to cancel.
+  try {
+    facetCell?.stopDriver?.();
+  } catch (err) {
+    console.warn(`[cron] driver stop failed during shutdown: ${err?.message || err}`);
   }
-  schedule.gracefulShutdown();
 }
 
 export {
