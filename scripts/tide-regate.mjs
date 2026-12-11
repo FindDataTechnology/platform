@@ -15,6 +15,16 @@
 //
 // USAGE
 //   node scripts/tide-regate.mjs <taskId> [--json] [--dry-run] [--db path]
+//        [--role verifier] [--merged <sha>]
+//
+// --merged <sha>: the task's worktree was COLLECTED into main (merge/cherry-pick
+// commit <sha> exists in this repo's object store) and the worktree is gone.
+// Judging the dead directory can only ever answer `unknown`. In this mode the
+// merged tree IS the evidence: acceptance and openspec read the current tree
+// (everything collected so far), and the CI probe judges <sha> directly — or,
+// when <sha> was never pushed, falls back to the repo's pushed gitee/main the
+// snapshot carried. Two checks prove the merge itself: the sha is reachable
+// from HEAD, and the task's changed paths still exist in the merged tree.
 //
 // Appends a `task.gate` event (audit) and, on a PASS for a ready task, settles
 // via completeTask (the 2.4 evidence guard enforces the full four-check set).
@@ -22,7 +32,8 @@
 
 import { execFileSync } from "node:child_process";
 import path from "node:path";
-import { gateProbesOf } from "../server/tide-dispatch.js";
+import { gateProbesOf, githubSlugOfRemote, giteeBaseOf } from "../server/tide-dispatch.js";
+import { buildGithubCiProbe } from "../server/tide-gate-probes.js";
 import { runTideGate } from "../server/tide-gate.js";
 import { configureWaveLedgerDb, getTask, recordTaskEvent, completeTask } from "../lib/wave-ledger.js";
 
@@ -81,9 +92,44 @@ async function main() {
     process.exit(2);
   }
 
-  const evidence = evidenceOf(task);
-  const cwd = evidence.workspace;
-  const probes = await gateProbesOf({ task, evidence, cwd });
+  const mergedSha = arg(flags, "merged");
+  let evidence;
+  let probes;
+  if (mergedSha) {
+    // Collected-work mode: the worktree is gone; the merged tree is the evidence.
+    const treeRoot = execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8", timeout: 10_000 }).trim();
+    const gitOk = (args) => {
+      try { execFileSync("git", ["-C", treeRoot, ...args], { encoding: "utf8", timeout: 10_000, stdio: ["ignore", "pipe", "ignore"] }); return true; } catch { return false; }
+    };
+    if (!gitOk(["merge-base", "--is-ancestor", mergedSha, "HEAD"])) {
+      console.error(`--merged ${mergedSha}: not an ancestor of HEAD in ${treeRoot} — is the collection commit really on this branch?`);
+      process.exit(2);
+    }
+    // The task's changed paths must exist in the merged tree (deleted-after
+    // collect is a real signal: the work was reverted, not merged).
+    const baseSha = task.baseSha ?? null;
+    let changedFiles = [];
+    if (baseSha && gitOk(["cat-file", "-e", `${baseSha}^{commit}`])) {
+      changedFiles = execFileSync("git", ["-C", treeRoot, "diff", "--name-only", baseSha, mergedSha, "--"], { encoding: "utf8", timeout: 30_000 })
+        .split("\n").map((l) => l.trim()).filter(Boolean);
+    }
+    const missing = changedFiles.filter((f) => !gitOk(["cat-file", "-e", `HEAD:${f}`]));
+    evidence = {
+      changedFiles: changedFiles.length ? changedFiles : null,
+      workspace: treeRoot,
+      exitCode: missing.length ? 1 : 0,
+      output: missing.length ? `collected paths missing from HEAD: ${missing.join(", ")}` : `collected at ${mergedSha}`,
+      artifacts: [],
+    };
+    probes = await gateProbesOf({ task: { ...task, repo: treeRoot }, evidence, cwd: treeRoot });
+    // CI: judge the collection commit directly; a never-pushed sha falls through
+    // to the repo's pushed base, same as the dispatch path.
+    const slug = githubSlugOfRemote(treeRoot);
+    if (slug) probes.ci = buildGithubCiProbe({ slug, sha: mergedSha, fallbackSha: giteeBaseOf(treeRoot) });
+  } else {
+    evidence = evidenceOf(task);
+    probes = await gateProbesOf({ task, evidence, cwd: evidence.workspace });
+  }
   const gate = await runTideGate({ task, evidence, probes });
 
   // byRole=coordinator: tide-regate is the COORDINATOR's hand tool, not a
