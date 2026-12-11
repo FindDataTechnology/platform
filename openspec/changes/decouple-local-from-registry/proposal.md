@@ -1,4 +1,14 @@
+---
+stories:
+  - us-local-zero-dependency
+---
+
 # Proposal
+
+## Stories
+
+- `us-local-zero-dependency`
+
 
 ## Why
 

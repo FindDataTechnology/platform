@@ -1,4 +1,18 @@
+---
+stories:
+  - us-local-zero-dependency
+  - us-one-core-two-hosts
+  - us-plugin-add-only-diff
+---
+
 # Proposal
+
+## Stories
+
+- `us-local-zero-dependency`
+- `us-one-core-two-hosts`
+- `us-plugin-add-only-diff`
+
 
 ## Why
 
