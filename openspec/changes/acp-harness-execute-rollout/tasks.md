@@ -54,7 +54,15 @@
     - qwen：探针双通道 turn 已通；仍缺带有效 `billing_key_ref` 的 runner-c qwen pack 条目与 allowlist 映射，A2A 真 turn + 双读数 direct=/marker= + meter 行待补。
     - gemini/opencode：待凭据/ provider 映射落地后补最小 pack 真 turn。
 - [ ] 5.3 收尾：本仓提交（只 add 本 change 相关文件）+ 推 gitee + CI 绿；openspec validate --strict 通过后按流程归档
-  - 状态：分支提交与推送已完成（`integrate/acp-rollout`，基于 gitee/main `3ea3e6f6e`；tip sha 以 `git ls-remote gitee refs/heads/integrate/acp-rollout` 为准，与本地一致）；`openspec validate acp-harness-execute-rollout --strict` = valid。归档（`openspec archive` + spec delta 落 `openspec/specs/`）待 qwen/gemini/opencode 真 turn 收口、MainAgent 合并后执行。
+  - **validate 真跑（2026-12-11，本树 `731863a65`，`openspec` 2.1.0）**：`openspec validate acp-harness-execute-rollout --strict`
+    → 输出 `Change 'acp-harness-execute-rollout' is valid`，exit 0。
+  - **提交/推送状态核对（2026-12-11，`git ls-remote gitee` + 逐条 `git merge-base --is-ancestor`）**：
+    live tip `refs/heads/integrate/tide` = `731863a65abb1e782a8d52b1b6dfdba7f4900d11`，与本树 `HEAD` **逐 sha 相同**，本地领先 0 条（`git rev-list --count 731863a65..HEAD` = 0）；
+    触及 `openspec/changes/acp-harness-execute-rollout/` 的 **19/19** 条提交全部是该 tip 的祖先 ⇒ 已全在 gitee。
+    旧车道 `refs/heads/integrate/acp-rollout`（`5b7987d97`，2026-12-08）只含其中 **11** 条，已被 `integrate/tide` 取代
+    （`b6423a2d3`/`97f13c023`/`28e70db9f` 等 8 条只在 `integrate/tide` 上）——上文曾把 `integrate/acp-rollout` 当推送分支的叙述据此作废。
+  - **仍 BLOCKED（needs-environment，本机不可验，故本条保持未勾）**：① **CI 绿**——需该 tip 在 GitHub CI 真跑，本机 8GB 禁跑全量；
+    ② **归档**——`openspec archive` + spec delta 落 `openspec/specs/`，等 qwen/gemini/opencode 真 turn 收口且主理人合并后执行。
 
 ## 6. 后续 follow-up（凭据/计费/计量到位后再开，不阻塞本 change 归档判定以外的承诺）
 
