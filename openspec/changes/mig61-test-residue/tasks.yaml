@@ -27,3 +27,16 @@ tasks:
         kind: command-succeeds
         command: node --test scripts/test-cron-interruption-turn-event.mjs scripts/test-coalesce-catchup-fresh.mjs scripts/test-cron-arm-silent-stall.mjs scripts/test-fleet-core.mjs scripts/test-boot-selfheals.mjs scripts/test-fleet-report-lane.mjs
     cls: codeable
+
+  - id: "2.1"
+    kind: implement
+    role: tide-implementer
+    change: mig61-test-residue
+    needs: ["1.1"]
+    files:
+      - scripts/test-task-flow-passthrough.mjs
+    acceptance:
+      - id: flow-passthrough-green
+        kind: command-succeeds
+        command: node --test scripts/test-task-flow-passthrough.mjs
+    cls: codeable
