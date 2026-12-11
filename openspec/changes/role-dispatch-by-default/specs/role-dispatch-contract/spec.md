@@ -19,3 +19,7 @@ tide 的 task 验收证据（task.gate event / notes）MUST 携带 `byRole` 字�
 #### Scenario: 验证岗证据满足闸
 - **WHEN** 同一 change 经 --role verifier 派发产出证据（byRole=verifier）
 - **THEN** 合规探针 exit 0
+
+#### Scenario: override 无理由不算放行
+- **WHEN** 一条 done 的 change 验收证据 byRole=coordinator 且打了 override 标记、但没写理由
+- **THEN** 合规探针 MUST 仍 exit 1（override 不成立），输出点明「override 缺理由」
