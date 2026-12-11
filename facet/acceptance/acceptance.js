@@ -11,6 +11,7 @@
 // platform model. Same posture as the original: `unknown` is a first-class
 // outcome and NEVER a pass.
 
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -169,8 +170,36 @@ function machineAssertionPasses(assertion, evidence) {
       const artifacts = Array.isArray(ev.artifacts) ? ev.artifacts : [];
       return artifacts.some((a) => a?.path === p && (a?.bytes ?? 0) > 0);
     }
-    case "command-succeeds":
+    case "command-succeeds": {
+      // Two modes:
+      //  · `target` present → RUN it in the workspace and judge its exit code.
+      //    This is what a declared story scenario means ("this command proves
+      //    the scenario"): the worker's own turn exit code says nothing about
+      //    whether `node --test x` passes (measured 2026-12-11: a declaration
+      //    bound to a test file PASSED locally but the real gate judged the
+      //    TURN's success, not the command's).
+      //  · no `target` → legacy: the turn's success flag.
+      // Refusals: no workspace / spawn error = null (unknown), never a silent
+      // pass.
+      if (typeof assertion.target === "string" && assertion.target.trim()) {
+        const root = typeof facts.workspace === "string" && facts.workspace ? facts.workspace : null;
+        if (!root) return null;
+        try {
+          execFileSync("sh", ["-c", assertion.target], {
+            cwd: root,
+            stdio: "pipe",
+            timeout: Number(assertion.timeoutMs) > 0 ? Number(assertion.timeoutMs) : 120_000,
+          });
+          return true;
+        } catch (err) {
+          // A command that ran and failed is a judged FAIL; a command that
+          // could not run at all (ENOENT of the shell itself) is unknown.
+          if (err?.code === "ENOENT" && !err?.status) return null;
+          return false;
+        }
+      }
       return ev.success === true;
+    }
     case "output-contains": {
       const needle = assertion.expect;
       if (typeof needle !== "string" || typeof ev.output !== "string") return null;
