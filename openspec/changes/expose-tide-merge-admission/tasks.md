@@ -10,8 +10,8 @@
 
 ## 2. 审核
 
-- [ ] 2.1 审核岗按 change 的 Scenarios 对拍 1.1/1.2 的 diff，verdict 进台账
+- [x] 2.1 审核岗按 change 的 Scenarios 对拍 1.1/1.2 的 diff，verdict 进台账<br>验证：recordReview（wave backlog-1796975685936-fjul6l, task bl-expose-tide-merge-admission--2.1, verdict=pass, 理由含文件:行号指针）
 
 ## 3. 验证
 
-- [ ] 3.1 验证岗对 pass 的审核产出真实证据（命令行复跑 + 退出码）
+- [x] 3.1 验证岗对 pass 的审核产出真实证据（命令行复跑 + 退出码）<br>验证：recordReview（task bl-expose-tide-merge-admission--3.1, verdict=pass；复跑 node --test test/tide-admit.test.mjs → 9/9 exit 0）
