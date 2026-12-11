@@ -99,6 +99,7 @@ import {
   TaskPlanError,
   ciOnlyGatePendingOf,
   loadTaskPlanFile,
+  normalizeGateDetail,
   planCardSpecs,
   taskCardAgentOf,
   taskCardPackOf,
@@ -858,6 +859,301 @@ export function runAutoRegate({
   }
 }
 
+// ── 岗位回合产物探针（tide-role-product-probe 1.1）──────────────────────────
+//
+// 「回合结束 ≠ 结论落地」这个病根在三个岗位上各发作过一次（2026-12-12 判读）：
+//
+//   reviewer   写完了 notes/、settle ready            → 台账没有 wave_reviews 行
+//   verifier   判完了 pass、settle ready              → 台账没有 byRole=verifier 的 task.gate
+//   steward    空转 19 分钟 → ETIMEDOUT                → wave 的 worktree 一个 commit 都没动
+//
+// 每岗各修一处 prompt 只能治这一岗；下一个新 role（blueprint 提案岗）会以第四种
+// 形态复发。所以判据收成一张表：role → 这一岗回合结束时必须留下的产物。runner 在
+// 卡 settle 之后查一次，缺失就地改判 `failed(role_product_missing)` 并留下探针
+// 输出，而不是让 admit 事后发现（那时已经只剩「恒拒」这一种表达）。
+//
+// 三条姿态，缺一条都比不判更坏：
+//   1. **判不了不拦**（unknown）——读不到 worktree HEAD 之类的「无法判定」不是
+//      「判负」，卡留在 ready，日志大声说判不了；
+//   2. **没有判据的 role 不判**——一个还不认识的新岗位不能被一张表拦死；
+//   3. **只判「收敛了却没结论」的那一类**——settle reason=ok 且目标仍是 ready。
+//      interrupted / incomplete / lease_expired 是可重跑的回合，不是结论。
+// `TIDE_ROLE_PRODUCT_PROBE=off` 是回滚开关（与 TIDE_AUTO_REGATE 同一写法，默认开）。
+const ROLE_PRODUCT_OFF = /^(off|0|false|no)$/i;
+
+/** 开关：默认开；`TIDE_ROLE_PRODUCT_PROBE=off|0|false|no` 关（大小写不敏感）。 */
+export function roleProductProbeEnabled(env = process.env) {
+  return !ROLE_PRODUCT_OFF.test(String(env?.TIDE_ROLE_PRODUCT_PROBE ?? "").trim());
+}
+
+/**
+ * 台账里的 role 是带前缀的（`tide-reviewer` / `tide-verifier` / `tide-steward`
+ * / `tide-implementer`，见 server/tide-dispatch.js 的 taskRoleOf），而判据表的键
+ * 是岗位名。前缀归一化放在一个地方，表与台账就不会各拼一套。
+ */
+export function roleProductKeyOf(role = null) {
+  const clean = typeof role === "string" ? role.trim().toLowerCase() : "";
+  if (!clean) return null;
+  return clean.replace(/^tide-/, "") || null;
+}
+
+/** role → 该回合结束时必须存在的产物。一个岗位一行，新增岗位只加一行。 */
+export const ROLE_PRODUCT_PROBES = Object.freeze({
+  reviewer: Object.freeze({
+    product: "wave_reviews 行（task_id = 本卡）",
+    probe: "review-row",
+  }),
+  verifier: Object.freeze({
+    product: "task.gate 事件且 byRole=verifier",
+    probe: "verifier-gate",
+  }),
+  steward: Object.freeze({
+    product: "worktree HEAD 越过基线（merge commit / ref 变化）",
+    probe: "head-advanced",
+  }),
+  implementer: Object.freeze({
+    product: "白名单内文件变化或交付 commit",
+    probe: "deliverable-files",
+  }),
+});
+
+/**
+ * 判一张卡的岗位产物。**纯函数**：只判 `evidence` 里的事实，不读台账/磁盘，
+ * 所以两种形态（有产物 / 无产物）都能用真形状的样本对拍。
+ *
+ * 返回 `{ role, taskId, product, probe, status, ok, reason, evidence }`：
+ *   status = pass（产物在）| fail（产物缺）| unknown（判不了）| not_applicable（无判据）
+ * `ok` 只在 pass/fail 上是布尔——unknown 不是 false，这正是「unknown 不算 pass，
+ * 也不等于 fail」的写法。
+ */
+export function roleProductProbe({ role = null, taskId = null, evidence = {} } = {}) {
+  const key = roleProductKeyOf(role);
+  const spec = key ? ROLE_PRODUCT_PROBES[key] ?? null : null;
+  const id = typeof taskId === "string" && taskId.trim() ? taskId.trim() : null;
+  const base = {
+    role: key,
+    taskId: id,
+    product: spec?.product ?? null,
+    probe: spec?.probe ?? null,
+    status: "unknown",
+    ok: null,
+    reason: null,
+    evidence: {},
+  };
+  if (!spec) {
+    return { ...base, status: "not_applicable", reason: `role ${key ?? "(none)"} 没有产物判据——不判即不拦` };
+  }
+  if (!id) return { ...base, reason: "探针没有 taskId，点不到产物" };
+
+  if (key === "reviewer") {
+    const rows = Array.isArray(evidence.reviews) ? evidence.reviews : null;
+    if (!rows) return { ...base, reason: "reviewer 探针没有拿到 wave_reviews 读面" };
+    const mine = rows.filter((r) => {
+      const owner = typeof (r?.taskId ?? r?.task_id) === "string" ? (r.taskId ?? r.task_id).trim() : "";
+      return owner === id;
+    });
+    const ok = mine.length > 0;
+    return {
+      ...base,
+      status: ok ? "pass" : "fail",
+      ok,
+      reason: ok ? null : `wave_reviews 里没有 task_id=${id} 的行——审核回合结束了，结论没落台账`,
+      evidence: { rows: mine.length, verdicts: mine.map((r) => r?.verdict ?? null) },
+    };
+  }
+
+  if (key === "verifier") {
+    // 产物是「这一岗自己的判定」（byRole 的出处），不是「判定一定是 pass」：
+    // 一个 block 也是已落地的结论。缺的是那一行，不是那个 verdict。
+    const detail = normalizeGateDetail(evidence.gateDetail ?? null);
+    if (!detail) {
+      return {
+        ...base,
+        status: "fail",
+        ok: false,
+        reason: "本卡没有可读的 task.gate 事件——验证回合结束了，判定没落台账",
+        evidence: { byRole: null, verdict: null },
+      };
+    }
+    const byRole = typeof detail.byRole === "string" && detail.byRole ? detail.byRole : null;
+    const ok = byRole === "verifier";
+    return {
+      ...base,
+      status: ok ? "pass" : "fail",
+      ok,
+      reason: ok ? null : `最新 task.gate 的 byRole=${byRole ?? "unknown"}（不是 verifier，不能替验证岗自证）`,
+      evidence: { byRole, verdict: typeof detail.verdict === "string" ? detail.verdict : null },
+    };
+  }
+
+  if (key === "steward") {
+    const head = typeof evidence.headSha === "string" && evidence.headSha.trim() ? evidence.headSha.trim() : null;
+    const from = typeof evidence.baseSha === "string" && evidence.baseSha.trim() ? evidence.baseSha.trim() : null;
+    if (!head) return { ...base, reason: "读不到 worktree HEAD，判不了 merge 产物" };
+    if (!from) return { ...base, reason: "卡上没有 baseSha，判不了 ref 是否变化" };
+    const ok = head !== from;
+    return {
+      ...base,
+      status: ok ? "pass" : "fail",
+      ok,
+      reason: ok ? null : `worktree HEAD ${head.slice(0, 12)} 与基线 ${from.slice(0, 12)} 无差异——主理人回合没落 merge commit`,
+      evidence: { headSha: head, baseSha: from },
+    };
+  }
+
+  // implementer：白名单内文件变化，或 collector 落下的交付 commit，或 worker
+  // 自己把提交推进了基线（三种都是「东西真的交出来了」）。
+  if (String(evidence.deliverable ?? "") === "none") {
+    return { ...base, status: "not_applicable", reason: "卡声明 deliverable=none（答案即交付），没有文件产物" };
+  }
+  const delivery = evidence.delivery ?? null;
+  if (delivery?.committed === true) {
+    const files = Array.isArray(delivery.files) ? delivery.files : [];
+    return {
+      ...base,
+      status: "pass",
+      ok: true,
+      evidence: { via: "delivery_commit", sha: delivery.sha ?? null, files: files.length },
+    };
+  }
+  const whitelist = Array.isArray(evidence.whitelist) ? evidence.whitelist : [];
+  const dirty = Array.isArray(evidence.dirty)
+    ? evidence.dirty.map((e) => (typeof e === "string" ? e : e?.file)).filter(Boolean)
+    : null;
+  if (!dirty) return { ...base, reason: "读不到 worktree 脏文件，判不了是否交付" };
+  const inScope = dirty.filter((f) => fileInWhitelist(f, whitelist));
+  if (inScope.length > 0) {
+    return {
+      ...base,
+      status: "pass",
+      ok: true,
+      evidence: { via: "worktree_files", files: inScope.slice(0, 10), count: inScope.length },
+    };
+  }
+  const head = typeof evidence.headSha === "string" && evidence.headSha.trim() ? evidence.headSha.trim() : null;
+  const baseHead = typeof evidence.baseHead === "string" && evidence.baseHead.trim() ? evidence.baseHead.trim() : null;
+  if (!head || !baseHead) return { ...base, reason: "读不到 worktree HEAD 或基线 sha，判不了是否交付" };
+  if (head !== baseHead) {
+    return {
+      ...base,
+      status: "pass",
+      ok: true,
+      evidence: { via: "branch_commit", headSha: head, baseHead },
+    };
+  }
+  return {
+    ...base,
+    status: "fail",
+    ok: false,
+    reason: `白名单 ${whitelist.length} 项内没有文件变化、没有交付 commit、HEAD 仍停在基线 ${baseHead.slice(0, 12)}——回合结束了但什么都没交`,
+    evidence: { via: "none", whitelist: whitelist.length, headSha: head, baseHead },
+  };
+}
+
+/**
+ * 收敛判定：这张卡允不允许留在 `ready`。
+ *
+ * 只判一类卡——settle 目标 `ready` ∧ 回合正常收敛（settle reason=ok）。别的形态
+ * 一律 `judged:false`：被 SIGTERM 打断的回合（interrupted）、轮次耗尽没交付
+ * （incomplete）、租约过期（lease_expired）都是可重跑的过程，不是「结束了却没
+ * 产物」；把它们算成产物缺失等于惩罚一次没跑完的回合。
+ */
+export function roleProductGateOf({ role = null, taskId = null, settle = null, evidence = {} } = {}) {
+  const status = typeof settle?.status === "string" && settle.status.trim() ? settle.status.trim() : null;
+  const reason = typeof settle?.reason === "string" && settle.reason.trim() ? settle.reason.trim() : null;
+  const probe = roleProductProbe({ role, taskId, evidence });
+  const base = { judged: false, refused: false, ok: null, probe, reason: null };
+  if (status !== "ready") return { ...base, reason: `settle 目标 ${status ?? "unknown"} 不是 ready——不在产物探针的判定面` };
+  if (reason !== "ok") return { ...base, reason: `回合没有收敛（settle reason=${reason ?? "unknown"}），可重跑，不算结论` };
+  if (probe.status === "not_applicable") return { ...base, reason: probe.reason };
+  if (probe.status === "unknown") return { ...base, judged: true, reason: probe.reason ?? "探针判不了" };
+  return { ...base, judged: true, ok: probe.ok, refused: probe.ok === false, reason: probe.reason };
+}
+
+/** worktree 当前的 HEAD sha；读不到就是 null（判不了，不是判负）。 */
+function gitHeadSha(cwd, exec = execFileSync) {
+  if (typeof cwd !== "string" || !cwd) return null;
+  try {
+    const out = exec("git", ["-C", cwd, "rev-parse", "HEAD"], { encoding: "utf8", maxBuffer: 4 * 1024 * 1024 });
+    const sha = String(out ?? "").trim();
+    return sha || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 把一张卡的真实读面收成 `roleProductProbe` 的 evidence。IO 与判定分开：判定是
+ * 纯的（上面），这里只负责「去哪里读」——台账两处（wave_reviews / task.gate
+ * 事件）与磁盘一处（worktree HEAD / 脏文件）。
+ *
+ * 台账读者**必须注入**（`readReviews` / `readEvents` / `latestGate`）：这个脚本
+ * 的台账模块是 main() 里的动态 import（打包成 facet 单一 dist 时要能按需加载），
+ * 模块顶层拿不到它们——写成默认参数就会在 import 这个模块的瞬间炸 ReferenceError，
+ * 而那个错误要到第一次调用才现形。没注入 = 读面缺席 = 探针答 unknown，不假装。
+ */
+export function collectRoleProductEvidence({
+  role = null,
+  taskId = null,
+  waveId = null,
+  cwd = null,
+  task = null,
+  delivery = null,
+  baseline = null,
+  exec = execFileSync,
+  readReviews = null,
+  readEvents = null,
+  latestGate = null,
+  readDirty = readDirtyEntries,
+} = {}) {
+  const key = roleProductKeyOf(role);
+  const id = typeof taskId === "string" && taskId.trim() ? taskId.trim() : null;
+  const ev = {};
+  if (!key || !id) return ev;
+  if (key === "reviewer") {
+    try {
+      ev.reviews = waveId && typeof readReviews === "function" ? readReviews(waveId, { taskId: id }) : null;
+    } catch {
+      ev.reviews = null;
+    }
+    return ev;
+  }
+  if (key === "verifier") {
+    try {
+      ev.gateDetail = typeof readEvents === "function" && typeof latestGate === "function"
+        ? latestGate(readEvents(id))
+        : null;
+    } catch {
+      ev.gateDetail = null;
+    }
+    return ev;
+  }
+  if (key === "steward") {
+    ev.baseSha = task?.[TASK_FIELDS.baseSha] ?? null;
+    ev.headSha = gitHeadSha(cwd, exec);
+    return ev;
+  }
+  // implementer
+  ev.deliverable = task?.[TASK_FIELDS.deliverable] ?? null;
+  ev.delivery = delivery;
+  const change = typeof task?.[TASK_FIELDS.changeId] === "string" ? task[TASK_FIELDS.changeId].trim() : "";
+  const declared = Array.isArray(task?.[TASK_FIELDS.fileWhitelist]) ? task[TASK_FIELDS.fileWhitelist] : [];
+  // 与 planDeliveryCommit 同一把尺子：change 自己的目录（tasks.md 那一面）永远
+  // 在范围内，否则「只勾了 tasks.md」的卡会被判成没交付。
+  ev.whitelist = change && !declared.includes(`openspec/changes/${change}/`)
+    ? [...declared, `openspec/changes/${change}/`]
+    : [...declared];
+  const base = baseline instanceof Set ? baseline : new Set(Array.isArray(baseline) ? baseline : []);
+  try {
+    ev.dirty = readDirty(cwd).map((e) => e?.file ?? e).filter(Boolean).filter((f) => !base.has(f));
+  } catch {
+    ev.dirty = null;
+  }
+  ev.headSha = gitHeadSha(cwd, exec);
+  ev.baseHead = task?.[TASK_FIELDS.baseSha] ?? null;
+  return ev;
+}
+
 // ── legacy change: review/verify placeholders (merge-steward-lane 5.1) ──────
 //
 // A change without tasks.yaml used to get ONE card, so `mergeGateFor` never saw
@@ -1214,6 +1510,8 @@ try { mkdirSync(path.dirname(dbPath), { recursive: true }); } catch {}
 const {
   configureWaveLedgerDb, createWave, closeWave, deleteTask, offerTask, getTask, listTaskLedger,
   listTaskOffers, listTaskEvents, listWaves, admitSession, closeSession, sessionBudgetLimits, settleTask, recordTaskEvent,
+  // 岗位产物探针（tide-role-product-probe 1.1）：审核行的任务级读面 + 改判写面。
+  listReviews, refuseTaskForMissingRoleProduct, ROLE_PRODUCT_MISSING,
 } = await import("../lib/wave-ledger.js");
 // Runner lifecycle (harden-tide-runner-lifecycle 1.1): the process, not just
 // dispatchTask, must release the claims it holds. A SIGTERM'd turn used to leave
@@ -2504,6 +2802,55 @@ try {
               // 失败只提醒：卡片的结论仍以台账为准，run 的 exit code 不因它改变。
               const tail = regate.output.trim().split("\n").filter(Boolean).slice(-3).join(" | ");
               console.error(`[tide-run-backlog] ${task.taskId}: ⚠ 自动 regate 未通过（${regate.code === null ? regate.reason : `exit ${regate.code}`}${tail ? `: ${tail}` : ""}）——不阻断`);
+            }
+
+            // ── 岗位产物探针（tide-role-product-probe 1.1）──────────────────
+            // 「回合结束 ≠ 结论落地」：settle 到 ready 的卡在进 admit 之前，先查
+            // 它这一岗该留下的产物。缺了就地改判 failed(role_product_missing)，
+            // 不让 admit 事后才发现（那时已经只剩「恒拒」一种表达）。
+            //
+            // 放在自动 regate 之后：regate 本身就是「让 verdict 落台账」的那一步，
+            // 先跑它再读产物，读到的才是这一轮真正留下的台账（verifier 的
+            // task.gate 正是它写的）；放在交付提交之后：implementer 的产物可以
+            // 是 collector 刚落下的那个 commit。
+            if (roleProductProbeEnabled()) {
+              const settledTask = getTask(task.taskId) ?? task;
+              const cardRole = autoRegateRoleOf({ taskRole: taskRoleOf(settledTask), laneRole: ROLE_AGENTS[ROLE] ?? null });
+              const verdict = roleProductGateOf({
+                role: cardRole,
+                taskId: task.taskId,
+                settle: {
+                  status: outcome.status ?? null,
+                  // settle 的 reason 落在 claim 的 close_reason 上（settleTask 写，
+                  // rowToClaim 投影为 closeReason）；读不到就是「判不了」。
+                  reason: outcome.settled?.claim?.closeReason ?? null,
+                },
+                evidence: collectRoleProductEvidence({
+                  role: cardRole,
+                  taskId: task.taskId,
+                  waveId: dispatchWaveId,
+                  cwd: taskCwd,
+                  task: settledTask,
+                  delivery,
+                  baseline: baselineOf(taskCwd),
+                  // 台账读者在这里注入（main() 里的动态 import 才拿得到它们）。
+                  readReviews: listReviews,
+                  readEvents: listTaskEvents,
+                  latestGate: latestGateEvent,
+                }),
+              });
+              if (verdict.refused) {
+                const refused = refuseTaskForMissingRoleProduct(task.taskId, { role: cardRole, probe: verdict.probe });
+                const tail = refused.ok
+                  ? `failed(${ROLE_PRODUCT_MISSING})`
+                  : `拒绝改判（${refused.code}${refused.status ? `：${refused.status}` : ""}）`;
+                console.error(`[tide-run-backlog] ${task.taskId}: ✗ 产物探针不通过（role=${cardRole ?? "worker"}）：${verdict.reason} → ${tail}`);
+              } else if (verdict.judged && verdict.ok === true) {
+                console.log(`[tide-run-backlog] ${task.taskId}: ✓ 产物探针 pass（role=${cardRole ?? "worker"}：${verdict.probe.product}）`);
+              } else if (verdict.probe?.status === "unknown") {
+                // 判不了不是判负：卡留在 ready，但日志必须说清为什么没判。
+                console.error(`[tide-run-backlog] ${task.taskId}: ⚠ 产物探针判不了（role=${cardRole ?? "worker"}）：${verdict.reason}`);
+              }
             }
           }
         } finally {
