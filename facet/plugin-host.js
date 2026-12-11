@@ -68,8 +68,15 @@ export const PLUGIN_STATES = Object.freeze(["enabled", "disabled"]);
 export const PLUGIN_ACTIONS = Object.freeze(["add", "enable", "disable", "remove"]);
 
 const REGISTRY_BASENAME = "registry.json";
+// 已卸载插件的命名空间墓碑（ac-pad-2 判据：卸载后 /<id>/... 必须 404，不能掉进
+// 宿主的 SPA 兜底答 200 外壳）。墓碑只记 id + 卸载时间，重装同 id 时清除——
+// 「核心不认识任何插件」的判据不受影响：这是宿主自己的台账，不是插件清单。
+const TOMBSTONES_BASENAME = "tombstones.json";
 const EVENTS_BASENAME = "events.json";
 const CONTENT_DIRNAME = "plugins";
+// 插件的**可变**存储，与不可变的 `plugins/<id>/<hash12>/` 内容树分开：替换安装会
+// GC 内容目录，插件自己的台账不能被一起 GC 掉；也绝不在核心源码树里写一个字节。
+const STATE_DIRNAME = "state";
 const STAGING_DIRNAME = ".staging";
 const LOCK_DIRNAME = ".lock";
 const REGISTRY_VERSION = 1;
@@ -332,6 +339,7 @@ export function createPluginHost({
 
   const resolvedCoreVersion = coreVersion === undefined ? defaultCoreVersion() : coreVersion;
   const registryFile = path.join(root, REGISTRY_BASENAME);
+  const tombstonesFile = path.join(root, TOMBSTONES_BASENAME);
   const eventsFile = path.join(root, EVENTS_BASENAME);
   const contentRoot = path.join(root, CONTENT_DIRNAME);
   const stagingRoot = path.join(root, STAGING_DIRNAME);
@@ -353,7 +361,14 @@ export function createPluginHost({
   let queue = Promise.resolve();
   // sync 时缓存：dispatch 落在每个未命中的请求上，绝不能在那里读盘。
   let knownIds = new Set();
+  // 墓碑 id（已卸但命名空间仍归它）：dispatch 用 knownIds ∪ 墓碑 判 ownership，
+  // 让卸载后的面稳定 404 而不是落进 SPA 兜底。
+  let knownGraveIds = new Set();
   let knownRecords = [];
+
+  // 审计事件订阅：`activate(ctx)` 里挂进来的回调按 plugin id 归组。停用/卸载整组
+  // 丢掉——「插件 disable 后不再收到通知」是结构上的，不是尽力而为。
+  const auditListeners = new Map();
 
   function readRegistry() {
     return readJsonRecords(registryFile, "plugins");
@@ -361,6 +376,10 @@ export function createPluginHost({
 
   function writeRegistry(records) {
     writeJsonRecords(registryFile, "plugins", records);
+  }
+
+  function readTombstones() {
+    return readJsonRecords(tombstonesFile, "tombstones");
   }
 
   function readEvents() {
@@ -378,7 +397,7 @@ export function createPluginHost({
   }
 
   function audit(action, record_, detail = null) {
-    return record(
+    const entry = record(
       auditEvent({
         action,
         pluginId: record_.id,
@@ -388,6 +407,18 @@ export function createPluginHost({
         detail,
       }),
     );
+    // 落盘之后才分发：订阅者看到的每条事件都已经在宿主台账里，不会出现「插件记了、
+    // 宿主没有」的半事实。订阅者抛异常只让这一个订阅者哑掉，不带崩装载路径。
+    for (const listeners of auditListeners.values()) {
+      for (const notify of listeners) {
+        try {
+          notify(entry);
+        } catch (err) {
+          log?.warn?.(`[facet-plugins] audit subscriber failed: ${err?.message ?? err}`);
+        }
+      }
+    }
+    return entry;
   }
 
   // ── 激活 ─────────────────────────────────────────────────────────────────
@@ -487,6 +518,28 @@ export function createPluginHost({
       }
     }
 
+    // 插件拿到的 ctx 只有三样：自己的 id、自己的 state dir、审计事件的两个读法。
+    // `events` 是**历史快照**——自己的 add 事件在 install 时就落了盘，而激活发生在
+    // 之后（import 是异步的），只订阅会永远错过「我被装上了」这一条；`onAuditEvent`
+    // 接的是此后的事件。两者合起来，插件才能看到自己的装卸。
+    const stateDir = path.join(root, STATE_DIRNAME, record_.id);
+    if (typeof impl.activate === "function") {
+      // 只为真的要 state 的插件建目录：不 activate 的插件不该在盘上多一个空目录。
+      mkdirSync(stateDir, { recursive: true });
+      await impl.activate({
+        pluginId: record_.id,
+        stateDir,
+        events: readEvents().records,
+        onAuditEvent(cb) {
+          if (typeof cb !== "function") throw new TypeError("onAuditEvent(cb) needs a function");
+          const listeners = auditListeners.get(record_.id) ?? new Set();
+          listeners.add(cb);
+          auditListeners.set(record_.id, listeners);
+          return () => listeners.delete(cb);
+        },
+      });
+    }
+
     return { routes, adapters, error: null, declarationHash: record_.declarationHash };
   }
 
@@ -504,6 +557,7 @@ export function createPluginHost({
       }
     }
     runtime.delete(record_.id);
+    auditListeners.delete(record_.id);
   }
 
   // ── 同步（注册表 → 内存表）───────────────────────────────────────────────
@@ -528,6 +582,9 @@ export function createPluginHost({
       try {
         runtime.set(id, await activate(record_));
       } catch (err) {
+        // 激活失败也可能已经订阅过了（ctx 先给出去、后决定成败）：一个没起来的
+        // 插件不能继续收事件。
+        auditListeners.delete(id);
         runtime.set(id, { routes: [], adapters: [], error: String(err?.message ?? err), declarationHash: record_.declarationHash });
         log?.warn?.(`[facet-plugins] '${id}' is enabled but did not activate: ${err?.message ?? err}`);
       }
@@ -536,6 +593,7 @@ export function createPluginHost({
     lastStamp = stampOf(registryFile);
     knownRecords = records;
     knownIds = new Set(records.map((r) => r.id));
+    knownGraveIds = new Set(readTombstones().records.filter((g) => !knownIds.has(g.id)).map((g) => g.id));
   }
 
   /** 串行化的 sync：并发请求不会双重激活同一个插件。 */
@@ -612,6 +670,10 @@ export function createPluginHost({
 
     try {
       withStoreLock(root, () => {
+        const { records: graves } = readTombstones();
+        if (graves.some((g) => g.id === id)) {
+          writeJsonRecords(tombstonesFile, "tombstones", graves.filter((g) => g.id !== id));
+        }
         const { records } = readRegistry();
         const next = records.filter((r) => r.id !== id);
         next.push(record_);
@@ -679,7 +741,13 @@ export function createPluginHost({
     withStoreLock(root, () => {
       const { records } = readRegistry();
       writeRegistry(records.filter((r) => r.id !== id));
+      const { records: graves } = readTombstones();
+      writeJsonRecords(tombstonesFile, "tombstones", [
+        ...graves.filter((g) => g.id !== id),
+        { id, removedAt: nowIso() },
+      ]);
     });
+    knownGraveIds = new Set([...knownGraveIds, id]);
     audit("remove", existing);
     return existing;
   }
@@ -722,9 +790,13 @@ export function createPluginHost({
 
     // 路径归这个插件所有，但面不在 → 404，且**不能**掉进 SPA 外壳。软 200 的
     // index.html 会让「停用了」和「页面在这儿」长得一模一样。
-    const owner = ownedPluginId(requestPath, [...knownIds]);
+    const owner = ownedPluginId(requestPath, [...knownIds, ...knownGraveIds]);
     if (owner) {
       const entry = knownRecords.find((r) => r.id === owner);
+      if (!entry) {
+        // 墓碑：这个命名空间曾属于一个已卸载的插件——仍答 404（ac-pad-2）。
+        return respond(res, 404, { error: `plugin '${owner}' is not installed`, plugin: owner });
+      }
       return respond(res, 404, {
         error: `plugin '${owner}' is ${entry?.state ?? "unknown"}${runtime.get(owner)?.error ? ` (activation failed: ${runtime.get(owner).error})` : ""}`,
         plugin: owner,

@@ -17,7 +17,7 @@ stories:
 
 ## What Changes
 
-- **插件包 `packs/audit-ledger/`**：manifest 带 `facetPlugin: { id: "audit-ledger", provides: { routes: ["/audit/*"], surfaces: ["audit-events"] }, contributes: ["service"], requires: { core: ">=0.5" } }` + 插件 entry（`facet-plugin/index.mjs`）——`GET /audit/events` 读插件自己的落盘台账（JSONL，路径由插件的 state dir 决定），`POST /audit/events` 由宿主审计事件桥接追加（装/卸/启停自动记一条）。
+- **插件包 `packs/audit-ledger/`**：manifest 带 `facetPlugin: { id: "audit", provides: { routes: ["/audit/*"], surfaces: ["audit-events"] }, contributes: ["service"], requires: { core: ">=0.5" } }` + 插件 entry（`facet-plugin/index.mjs`）——`GET /audit/events` 读插件自己的落盘台账（JSONL，路径由插件的 state dir 决定），`POST /audit/events` 由宿主审计事件桥接追加（装/卸/启停自动记一条）。
 - **宿主桥接**：`facet/plugin-host.js` 已有审计事件（add/remove/enable/disable）；该插件订阅同一事件源把宿主事件落自己的 JSONL——**核心零改动**（ac-pad 的 git status 空判据的对象是核心包）。
 - **ac-pad 判据转真执行**：`test/audit-ledger-plugin.test.mjs`——用真 pack 目录（packs/audit-ledger）+ 真 plugin-host 装载 → 200 + 事件行 → 卸载 → 404 + 核心文件哈希不变。
 - **chain-probe 登记**：装/卸/404 三态探针按四态契约登记（若 `fd-infra-deploy` 侧可写；否则 notes 记欠账，与零依赖探针同款处理）。
