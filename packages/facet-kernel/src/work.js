@@ -1317,16 +1317,23 @@ export function createWorkEngine({
           const catchUp = task.cadence?.missPolicy === "catchUpOnce"
             && task.cadence.toleranceMs != null
             && nowMs - dueAt <= task.cadence.toleranceMs;
-          if (missed.count > 1 && !catchUp) {
+          if (missed.count > 1) {
+            // The gap is owed whether or not a make-up stands in for it: one
+            // round replaces N periods, so N-1 beats are still lost. The `missed`
+            // LEDGER row stays for skipped windows only (a catch-up's own run row
+            // already carries `missed`), but the counter must not stay at 0 —
+            // the read face and the fleet status derive downtime from it.
             task.missedTotal = (task.missedTotal ?? 0) + (missed.count - 1);
-            store.append("missed", {
-              taskId: task.id,
-              at: nowMs,
-              missed: missed.count - 1,
-              capped: missed.capped,
-              windowStart: task.nextAt,
-              policy: "skip",
-            });
+            if (!catchUp) {
+              store.append("missed", {
+                taskId: task.id,
+                at: nowMs,
+                missed: missed.count - 1,
+                capped: missed.capped,
+                windowStart: task.nextAt,
+                policy: "skip",
+              });
+            }
           }
           triggers.push({ taskId: task.id, at: task.nextAt, catchUp, missed: missed.count });
           const result = await executeDue(task, { nowMs, catchUp, missed: missed.count });
