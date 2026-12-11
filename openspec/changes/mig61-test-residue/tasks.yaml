@@ -1,0 +1,29 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: mig61-test-residue
+    files:
+      - scripts/test-cron-maxruns-cron.mjs
+      - scripts/test-cron-softstop-outcome.mjs
+      - scripts/test-task-retry-policy.mjs
+      - scripts/test-task-flow-e2e.mjs
+      - cron.js
+      - task-engine.js
+    acceptance:
+      - id: maxruns-green
+        kind: command-succeeds
+        command: node --test scripts/test-cron-maxruns-cron.mjs
+      - id: softstop-green
+        kind: command-succeeds
+        command: node --test scripts/test-cron-softstop-outcome.mjs
+      - id: retry-policy-green
+        kind: command-succeeds
+        command: node --test scripts/test-task-retry-policy.mjs
+      - id: flow-e2e-green
+        kind: command-succeeds
+        command: node --test scripts/test-task-flow-e2e.mjs
+      - id: six-family-no-regression
+        kind: command-succeeds
+        command: node --test scripts/test-cron-interruption-turn-event.mjs scripts/test-coalesce-catchup-fresh.mjs scripts/test-cron-arm-silent-stall.mjs scripts/test-fleet-core.mjs scripts/test-boot-selfheals.mjs scripts/test-fleet-report-lane.mjs
+    cls: codeable
