@@ -27,8 +27,9 @@
 
 - [x] 4.1 给本 change 的 `acceptance.yaml` 声明 ac-lzd-1 的场景证据（对 `node --test packs/mcp-local/...test.mjs` + `packs/proxy-local/...test.mjs` 的真跑）— **verify**: gate acceptance 出现 `us-local-zero-dependency.ac-lzd-1` pass
   - 已声明：`openspec/changes/local-plugin-set/acceptance.yaml`，命令两文件合并 13 pass。
-- [ ] 4.2 `openspec validate local-plugin-set --strict` + 归档 — **verify**: 退出码 0
-  - 本机没有 openspec CLI（`command -v openspec` 空、`npx --no-install openspec` 无此包）；归档归主理人。未勾。
+- [x] 4.2 `openspec validate local-plugin-set --strict` + 归档 — **verify**: 退出码 0
+  - 实测（2026-12-11 23:35，实施岗）：`openspec validate local-plugin-set --strict` → `Change 'local-plugin-set' is valid`、exit 0（CLI 本机已装：`/opt/homebrew/bin/openspec` 2.1.0；此前记的「无 CLI」过时）。归档前按仓规备份 `openspec/specs` → `/tmp/openspec-backup-20261211-233511`（507 目录 / 5.2M）。
+  - `openspec archive local-plugin-set --yes` → 主 spec `openspec/specs/local-plugin-set/spec.md` 新建（+3 需求 / 4 场景），change 移入 `openspec/changes/archive/2026-12-11-local-plugin-set`，exit 0。
 
 ## Workflow follow-up
 
