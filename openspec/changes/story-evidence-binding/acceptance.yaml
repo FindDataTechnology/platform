@@ -4,5 +4,5 @@ scenarios:
   - story: us-stories-climb-to-verified
     scenario: ac-sev-1
     kind: command-succeeds
-    command: node --test lib/story-evidence-decl.test.js
-    expect: "6 pass"
+    target: node --test lib/story-evidence-decl.test.js
+    expect: "7 pass"
