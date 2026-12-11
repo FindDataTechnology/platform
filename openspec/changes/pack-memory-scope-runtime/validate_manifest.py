@@ -28,13 +28,20 @@ What it proves (tasks 1.1 / 4.1 / 4.2 / 5.2 of the change)
   · with `--profile tide`, the per-role matrix that tasks 4.1 names is checked
     against the manifest's own `agents[]` declarations.
 
-Usage
------
-  ./validate_manifest.py                                  # the change's fixture
-  ./validate_manifest.py --profile tide                   # every tide pack found
-  ./validate_manifest.py --profile tide ../fleet-packs/tide/tide-coding-roles/manifest.json
-  ./validate_manifest.py --profile tide --print-declaration
-  ./validate_manifest.py --self-test
+Usage (from the repo root, or from this directory — no path comes from the cwd)
+------------------------------------------------------------------------------
+  ./openspec/changes/pack-memory-scope-runtime/validate_manifest.py            # the change's fixture
+  ./openspec/changes/pack-memory-scope-runtime/validate_manifest.py --profile tide
+  ./openspec/changes/pack-memory-scope-runtime/validate_manifest.py --profile tide --discover
+  ./openspec/changes/pack-memory-scope-runtime/validate_manifest.py --profile tide ../fleet-packs/tide/tide-coding-roles/manifest.json
+  ./openspec/changes/pack-memory-scope-runtime/validate_manifest.py --print-declaration
+  ./openspec/changes/pack-memory-scope-runtime/validate_manifest.py --self-test
+
+The repo root is the nearest ancestor of this file that holds `lib/pack-memory.js`
+(override with `--repo`), and `--discover` looks in `<repo>/../fleet-packs` (override
+with `--tide-root`). Both are derived from `__file__`, never from the cwd: this gate
+was once reproducible only from whichever directory the file happened to sit in, and
+a gate that answers differently after a move proves nothing about the change.
 
 Exit codes: 0 = every check ran and passed, 1 = at least one FAIL, 2 = the gate
 itself could not run (no node, no module, unreadable manifest).
@@ -47,9 +54,27 @@ import json
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+MODULE_RELPATH = Path("lib") / "pack-memory.js"
+FIXTURE = HERE / "fixtures" / "tide-coding-roles" / "manifest.json"
+
+
+def find_repo_root(start: Path) -> Path | None:
+    """The nearest ancestor of this file that carries `lib/pack-memory.js`.
+
+    Not the cwd, and not this file's own directory: the gate is run from the change
+    directory as often as from the repo root, and a `--repo` default that followed
+    the caller's shoes made every invocation after the file moved report "does not
+    exist". Walking up from `__file__` answers the same way in both places.
+    """
+    for candidate in (start, *start.parents):
+        if (candidate / MODULE_RELPATH).is_file():
+            return candidate
+    return None
+
 
 # The roles task 4.1 pins. `tide-proposer` is not named there, so it stays on the
 # pack default (`private`) — the proposer drafts a change, it does not decide for
@@ -262,9 +287,11 @@ def run_bridge(repo: Path, payload: dict) -> dict:
     node = shutil.which("node")
     if not node:
         raise SystemExit("validate_manifest.py: node not found on PATH (the memory rules live in lib/pack-memory.js)")
-    module = repo / "lib" / "pack-memory.js"
+    module = repo / MODULE_RELPATH
     if not module.exists():
-        raise SystemExit(f"validate_manifest.py: {module} does not exist; run this from the paas repo")
+        raise SystemExit(
+            f"validate_manifest.py: {module} does not exist; the repo root was resolved from this script, so pass `--repo <paas checkout>` if the module lives elsewhere"
+        )
     proc = subprocess.run(
         [node, "--input-type=module", "-e", BRIDGE],
         input=json.dumps({**payload, "module": str(module)}),
@@ -277,10 +304,16 @@ def run_bridge(repo: Path, payload: dict) -> dict:
     return json.loads(proc.stdout)
 
 
+def default_tide_root(repo: Path) -> Path:
+    """`--discover` looks next to the REPO, not next to this script: the pack
+    checkout (`../fleet-packs`) is a sibling of the paas checkout by construction."""
+    return repo.parent / "fleet-packs"
+
+
 def manifest_paths(args: list[str], tide_root: Path, discover: bool) -> tuple[list[Path], list[str]]:
     """Which manifests to check, and any discovery notes worth printing.
 
-    No argument means THIS repo's fixture, not the sibling pack checkout: the gate
+    No argument means THIS change's fixture, not the sibling pack checkout: the gate
     has to answer the same way on a machine that has only this repo, and a default
     that silently points at whatever happens to be checked out next door is a
     default that reports different things on different laptops. `--discover` is
@@ -300,10 +333,11 @@ def manifest_paths(args: list[str], tide_root: Path, discover: bool) -> tuple[li
         tide_dir = tide_root / "tide"
         found = sorted(tide_dir.glob("*/manifest.json")) if tide_dir.is_dir() else []
         notes.append(f"--discover: checking {len(found)} manifest(s) under {tide_dir}")
+        if not found:
+            notes.append(f"--discover: nothing under {tide_dir}; pass --tide-root if the pack checkout is elsewhere")
         return found, notes
-    fixture = HERE / "openspec" / "changes" / "pack-memory-scope-runtime" / "fixtures" / "tide-coding-roles" / "manifest.json"
-    notes.append(f"no manifest given: checking the change's fixture ({fixture.relative_to(HERE)})")
-    return [fixture], notes
+    notes.append(f"no manifest given: checking the change's fixture ({FIXTURE.relative_to(HERE)})")
+    return [FIXTURE], notes
 
 
 def render(report: dict, profile: str | None) -> tuple[int, int]:
@@ -393,11 +427,30 @@ def self_test(repo: Path) -> int:
     }
     report = run_bridge(repo, payload)
     problems = []
+
+    # Defaults are part of the gate, not cosmetics: with the fixture path resolved
+    # against the file's own directory twice, every documented invocation exited 2
+    # after the gate moved into this change directory. Pin the resolution here so a
+    # future move fails the self-test instead of failing the operator.
+    if not (repo / MODULE_RELPATH).is_file():
+        problems.append(f"the repo root {repo} carries no {MODULE_RELPATH}")
+    if not FIXTURE.is_file():
+        problems.append(f"the default fixture does not resolve: {FIXTURE}")
+    if manifest_paths([], default_tide_root(repo), discover=False)[0] != [FIXTURE]:
+        problems.append("no-argument runs no longer default to the change's fixture")
+    # A `--discover` that finds nothing must NAME the directory it looked in: the
+    # original bug reported "nothing to check" and left the operator to guess which
+    # of `openspec/changes/fleet-packs` / `<repo>/../fleet-packs` was meant.
+    missing_root = Path(tempfile.gettempdir()) / "pmgate-no-such-tide-root"
+    missing = manifest_paths([], missing_root, discover=True)[1]
+    if not any(f"nothing under {missing_root / 'tide'}" in note for note in missing):
+        problems.append(f"--discover with an empty root does not say where it looked: {missing}")
+
     by_path = {manifest["path"]: manifest for manifest in report["manifests"]}
 
     address = by_path["self-test/address.json"]["findings"]
-    if not any(finding["code"] == "store_home_addressed" for finding in address):
-        problems.append("an address-form store.home was not refused")
+    if [finding["code"] for finding in address if finding["level"] == "FAIL"] != ["store_home_addressed"]:
+        problems.append(f"an address-form store.home was not refused cleanly (findings: {address})")
 
     private = by_path["self-test/role-private.json"]["roles"]
     if not private or private[0]["write"]["allowed"] or private[0]["write"]["code"] != "write_authority_private":
@@ -421,16 +474,44 @@ def self_test(repo: Path) -> int:
     if verdicts.get("tide-dispatch") is not True or verdicts.get("tide-implementer") is not False:
         problems.append(f"per-role verdicts came back {verdicts}")
 
+    # The paste the gate hands the operator (`--print-declaration`) must itself pass
+    # the gate. Task 4.1 is unblocked by pasting that block into the roles pack, so a
+    # block the gate would then refuse is the one failure that wastes the round trip.
+    paste = run_bridge(
+        repo,
+        {
+            "profile": "tide",
+            "profiles": {"tide": TIDE_PROFILE},
+            "manifests": [
+                {
+                    "path": "self-test/paste-ready.json",
+                    "packId": "tide-coding-roles",
+                    "text": json.dumps(declaration_manifest()),
+                }
+            ],
+        },
+    )["manifests"][0]
+    paste_findings = [finding for finding in paste["findings"] if finding["level"] in ("FAIL", "WARN")]
+    if paste_findings:
+        problems.append(f"--print-declaration does not pass this gate: {paste_findings[0]['code']}: {paste_findings[0]['message']}")
+    paste_verdicts = {role["id"]: role["write"]["allowed"] for role in paste["roles"]}
+    if paste_verdicts.get("tide-dispatch") is not True or paste_verdicts.get("tide-implementer") is not False:
+        problems.append(f"the paste-ready block's per-role verdicts came back {paste_verdicts}")
+
     for problem in problems:
         print(f"FAIL self-test: {problem}")
     if not problems:
-        print("ok   self-test: address refused, private role refused, declared-shared-without-rw reads none/denied, valid matrix accepted")
+        print("ok   self-test: defaults resolve, address refused, private role refused, declared-shared-without-rw reads none/denied, valid matrix accepted, --print-declaration round-trips green")
     return 0 if not problems else 1
 
 
-def print_declaration() -> None:
-    """The paste-ready block the tide roles pack needs (tasks 4.1 / 4.2)."""
-    block = {
+def declaration_block() -> dict:
+    """The paste-ready block the tide roles pack needs (tasks 4.1 / 4.2).
+
+    One builder for both `--print-declaration` and the self-test's round trip: the
+    printed bytes and the bytes the gate checks must be the same bytes.
+    """
+    return {
         "memory": {
             "store": {"home": "member"},
             "read": {"scope": "own+shared"},
@@ -442,16 +523,24 @@ def print_declaration() -> None:
             for role, authority in TIDE_PROFILE["roles"].items()
         ],
     }
+
+
+def declaration_manifest() -> dict:
+    """The block as a whole manifest, shaped like the file it would be merged into."""
+    return {"name": "tide-coding-roles", "description": "pack-memory-scope-runtime 4.1 declaration", **declaration_block()}
+
+
+def print_declaration() -> None:
     print("# tasks 4.1 — merge into fleet-packs/tide/tide-coding-roles/manifest.json")
     print("# (pack block on the manifest, the per-role `memory` block inside each agents[] entry)")
-    print(json.dumps(block, ensure_ascii=False, indent=2))
+    print(json.dumps(declaration_block(), ensure_ascii=False, indent=2))
 
 
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description="memory-scope gate for pack/fleet manifests")
     parser.add_argument("manifests", nargs="*", help="manifest.json files (or pack directories); default: the change's fixture, else the tide tree")
-    parser.add_argument("--repo", default=str(HERE), help="repo root holding lib/pack-memory.js")
-    parser.add_argument("--tide-root", default=str(HERE.parent / "fleet-packs"), help="where to look for tide packs with --discover")
+    parser.add_argument("--repo", default=None, help="repo root holding lib/pack-memory.js (default: the nearest ancestor of this script that has it)")
+    parser.add_argument("--tide-root", default=None, help="where to look for tide packs with --discover (default: <repo>/../fleet-packs)")
     parser.add_argument("--discover", action="store_true", help="check the tide tree under --tide-root instead of this repo's fixture")
     parser.add_argument("--profile", choices=["tide"], help="apply the per-role matrix this change pins")
     parser.add_argument("--json", action="store_true", help="emit the raw bridge report")
@@ -459,7 +548,18 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--self-test", action="store_true", help="check the gate's own red arms")
     args = parser.parse_args(argv)
 
-    repo = Path(args.repo).resolve()
+    if args.repo:
+        repo = Path(args.repo).resolve()
+    else:
+        found = find_repo_root(HERE)
+        if found is None:
+            print(
+                f"validate_manifest.py: no ancestor of {HERE.parent} carries {MODULE_RELPATH}; pass `--repo <paas checkout>`",
+                file=sys.stderr,
+            )
+            return 2
+        repo = found
+    tide_root = Path(args.tide_root).resolve() if args.tide_root else default_tide_root(repo)
 
     if args.print_declaration:
         print_declaration()
@@ -467,12 +567,14 @@ def main(argv: list[str]) -> int:
     if args.self_test:
         return self_test(repo)
 
-    paths, notes = manifest_paths(args.manifests, Path(args.tide_root), args.discover)
+    paths, notes = manifest_paths(args.manifests, tide_root, args.discover)
     if not paths:
         print("validate_manifest.py: nothing to check", file=sys.stderr)
         return 2
+    # `--json` promises a machine-readable stdout: keep the human notes on stderr so
+    # `... --json | jq` does not have to strip a prose line first.
     for note in notes:
-        print(note)
+        print(note, file=sys.stderr if args.json else sys.stdout)
 
     manifests = []
     for path in paths:
