@@ -9,5 +9,22 @@ tasks:
     acceptance:
       - id: compat-tests-green
         kind: command-succeeds
-        command: python3 -m pytest tests/test_career_compat_entry.py -q
+        command: /opt/homebrew/bin/python3 -m pytest tests/test_career_compat_entry.py -q
+    cls: codeable
+  - id: "2.1"
+    kind: implement
+    role: tide-implementer
+    change: career-compat-paste-fixes
+    needs: ["1.1"]
+    files:
+      - fd_recruitment_mcp/compat_entry.py
+      - tests/test_career_compat_entry.py
+    acceptance:
+      - id: rework-findings-green
+        kind: command-succeeds
+        command: /opt/homebrew/bin/python3 -m pytest tests/test_career_compat_entry.py -q
+      - id: salary-stays-verbatim
+        kind: file-contains
+        target: tests/test_career_compat_entry.py
+        expect: "salary_text"
     cls: codeable
