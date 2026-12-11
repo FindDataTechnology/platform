@@ -26,11 +26,16 @@ import { test } from "node:test";
 import path from "node:path";
 import os from "node:os";
 import fs from "node:fs";
-import schedule from "node-schedule";
 
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "softstop-marker-"));
 process.env.CRON_STORAGE_PATH = tmpRoot;
 process.env.DB_PATH = path.join(tmpRoot, "app.db");
+// 6.1: jobs.json is now a read-only compatibility echo (an imported legacy file
+// is never rewritten by a run). The durable record of a round is the host's
+// execution-facts file inside the work-route root (task-engine
+// persistExecutionFacts): that is what the next process reads back, so that is
+// where ③/⑤ point.
+const FACTS_FILE = path.join(tmpRoot, "facet-work", "execution-facts.json");
 
 // 必须**在设好 env 之后**动态导入：`JOBS_FILE` 在 task-engine 模块求值时就由
 // CRON_STORAGE_PATH 定死，静态 import 会把 env 赋值甩在后面（导入被提升），
@@ -38,9 +43,11 @@ process.env.DB_PATH = path.join(tmpRoot, "app.db");
 // 并且与其它用例共用同一份 store（实测「Loaded N task(s)」逐条上涨即是此因）。
 const engine = await import("../task-engine.js");
 const cron = await import("../cron.js");
+const { resetFacetWorkCellForTests } = await import("../server/facet-work-cell.js");
 
 test.after(async () => {
-  await new Promise((resolve) => schedule.gracefulShutdown(resolve));
+  cron.shutdown();
+  await resetFacetWorkCellForTests();
   fs.rmSync(tmpRoot, { recursive: true, force: true });
 });
 
@@ -60,10 +67,19 @@ async function runOnce(id) {
   await cron.runJobNow(id);
   for (let i = 0; i < 80; i += 1) {
     const rec = engine.getRecord(id);
-    if (rec && rec.state !== "running" && rec.state !== "queued") return rec;
+    if (rec && rec.state !== "running" && rec.state !== "queued") break;
     await new Promise((r) => setTimeout(r, 40));
   }
+  // 6.1 settlement is an async kernel round-trip (idle() awaits it); drain it
+  // before asserting / saving so teardown never sees an in-flight statement.
+  await engine.idle();
   return engine.getRecord(id);
+}
+
+function storedTaskFacts(id) {
+  if (!fs.existsSync(FACTS_FILE)) return null;
+  const doc = JSON.parse(fs.readFileSync(FACTS_FILE, "utf8"));
+  return doc?.tasks?.[id] ?? null;
 }
 
 function lastExecution(rec) {
@@ -97,8 +113,9 @@ test("② control: an ordinary failure carries no soft-stop marker", async () =>
 });
 
 test("③ REGRESSION: the marker reaches STORAGE, not just the in-memory record", async () => {
-  // 这个缺陷的本质是「标记到不了落盘的地方」：线上读的是 jobs.json 里的 history 行。
-  // 所以判据不能只看 getRecord()（内存里的活记录），必须看磁盘。
+  // 这个缺陷的本质是「标记到不了落盘的地方」：线上读的是落盘的 history 行。
+  // 所以判据不能只看 getRecord()（内存里的活记录），必须看磁盘 —— 而且要看
+  // **下一个进程读回来时它还在**，否则「写了个没人读的文件」不算落盘。
   await boot(async () => {
     const err = softStopError();
     err.message = "turn stopped early";
@@ -108,13 +125,25 @@ test("③ REGRESSION: the marker reaches STORAGE, not just the in-memory record"
   await runOnce(job.id);
   await engine.saveTasks();
 
-  const jobsFile = path.join(tmpRoot, "jobs.json");
   const listing = fs.existsSync(tmpRoot) ? fs.readdirSync(tmpRoot).join(",") : "(no dir)";
-  assert.ok(fs.existsSync(jobsFile), `expected the store at ${jobsFile}; dir has: ${listing}`);
-  const raw = fs.readFileSync(jobsFile, "utf8");
+  assert.ok(fs.existsSync(FACTS_FILE), `expected the execution record at ${FACTS_FILE}; dir has: ${listing}`);
+  const facts = storedTaskFacts(job.id);
+  assert.ok(facts, "the store carries this task's own execution record");
+  const row = (facts.history ?? []).filter((h) => h?.kind === "execution").at(-1) ?? null;
+  assert.ok(row, "…with the execution history written on it");
+  assert.equal(row.softStop, true, "the persisted history must carry the soft-stop marker");
   // 落盘是缩进过的 JSON（`"softStop": true`），所以空格要容忍 —— 判据是「键在且为真」，
-  // 不是「序列化风格与我的正则一致」。
+  // 不是「序列化风格与我的正则一致」。这一条同时钉住「值真的是布尔 true」。
+  const raw = fs.readFileSync(FACTS_FILE, "utf8");
   assert.match(raw, /"softStop":\s*true/, "the persisted store must carry the marker, not only the in-memory record");
+
+  // The next process boot reads it back: a restart must not erase why the round
+  // stopped (that was the whole live defect — the marker was unreadable later).
+  await boot(async () => ({ ok: true }));
+  const reread = cron.getJob(job.id);
+  const rereadRow = (reread?.history ?? []).filter((h) => h?.kind === "execution").at(-1) ?? null;
+  assert.ok(rereadRow, "the restarted read face still has the round");
+  assert.equal(rereadRow.softStop, true, "and it still says WHY it stopped");
 });
 
 test("④ control: a successful round carries no marker", async () => {
@@ -161,9 +190,15 @@ test("⑤ REGRESSION: a worker-lane settled failure keeps its soft-stop reason (
   assert.equal(row.softStop, true, "the worker lane's nested detail must reach the row");
   // 收尾结论也必须在行上：读面要能答「软停后交没交东西」，而不是对着 error 文本猜。
   assert.deepEqual(row.wrapUp, { ok: true, chars: 137 }, "the wrap-up verdict must be on the row");
-  // 而且要在**落盘**之后仍然在（线上读的是 jobs.json，不是内存）。
+  // 而且要在**落盘**之后仍然在（线上读的是落盘的 history 行，不是内存）。
   await engine.saveTasks();
-  const raw = fs.readFileSync(path.join(tmpRoot, "jobs.json"), "utf8");
+  const facts = storedTaskFacts(job.id);
+  assert.ok(facts, "the store carries this task's own execution record");
+  const persisted = (facts.history ?? []).filter((h) => h?.kind === "execution").at(-1) ?? null;
+  assert.ok(persisted, "the execution history reached the store");
+  assert.equal(persisted.softStop, true, "the persisted row must carry the soft-stop marker");
+  assert.deepEqual(persisted.wrapUp, { ok: true, chars: 137 }, "and the wrap-up verdict must survive to disk");
+  const raw = fs.readFileSync(FACTS_FILE, "utf8");
   assert.match(raw, /"softStop":\s*true/, "the persisted store must carry the soft-stop marker");
   assert.match(raw, /"wrapUp":\s*\{/, "and the wrap-up verdict must survive to disk");
 });

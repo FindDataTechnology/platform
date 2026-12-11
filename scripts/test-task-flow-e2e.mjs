@@ -22,13 +22,30 @@ process.env.PLATFORM_DATA_DIR = path.join(tmpRoot, "data");
 process.env.DB_PATH = path.join(tmpRoot, "app.db");
 
 const engine = await import("../task-engine.js");
+// 6.1: task records live in the work route — a boot without a cell loads
+// nothing. The harness boots the REAL cell (the same seam cron.initCron uses),
+// one per fixture root; a "reload" is a second cell over the SAME root.
+const { FacetWorkCell } = await import("../server/facet-work-cell.js");
 const { registerFlowRoutes } = await import("../server/routes/flows.js");
 const { createTaskFlowDatabase } = await import("../server/task-flow-db.js");
 const { columnOf } = await import("../web/src/lib/flow-board.ts");
 
-test.after(() => rmSync(tmpRoot, { recursive: true, force: true }));
+const cells = [];
+test.after(() => {
+  for (const cell of cells) {
+    try { cell.close(); } catch { /* already closed */ }
+  }
+  rmSync(tmpRoot, { recursive: true, force: true });
+});
 const open = new Set();
 test.afterEach(() => { for (const s of open) { try { s.close(); } catch { /* closed */ } } open.clear(); });
+
+let harnessSeq = 0;
+async function newCell(root = path.join(tmpRoot, `facet-${++harnessSeq}`)) {
+  const cell = await new FacetWorkCell({ root, holder: `flow-e2e-${harnessSeq}` }).init();
+  cells.push(cell);
+  return cell;
+}
 
 async function harness() {
   const turns = [];
@@ -39,6 +56,7 @@ async function harness() {
       turns.push(t.id);
       return { ok: true };
     },
+    facetWorkCell: await newCell(),
   });
   const taskFlowDatabase = createTaskFlowDatabase({ file: path.join(tmpRoot, `e2e-${Math.random().toString(36).slice(2)}.db`) });
   const app = express();
@@ -194,17 +212,25 @@ test("6.4 agent front door: agent creates and comments; the human alone dispatch
 test("8.2 rollback rehearsal: without the flow field, the engine behaves as before", async () => {
   // The rollback story must be true, not aspirational: a record with NO flow
   // attribution runs, persists and reloads exactly like a pre-change record.
+  // After 6.1 "persists and reloads" is the work route's business: a second cell
+  // over the SAME root is the process-shaped restart (there is no host file).
+  const root = path.join(tmpRoot, "facet-reload");
   const turns = [];
   await engine.initTaskEngine({
     broadcast: () => {}, isBusy: () => false,
     runTurn: async (t) => { turns.push(t.id); return { ok: true }; },
+    facetWorkCell: await newCell(root),
   });
   const t = engine.createManualTask({ prompt: "no flow at all", persona: "p1" });
   for (let i = 0; i < 100 && turns.length === 0; i += 1) await new Promise((r) => setTimeout(r, 20));
   assert.deepEqual(turns, [t.id], "a flow-less card still runs");
 
   await engine.whenTasksPersisted();
-  await engine.initTaskEngine({ broadcast: () => {}, isBusy: () => false, runTurn: async () => ({ ok: true }) });
+  await engine.initTaskEngine({
+    broadcast: () => {}, isBusy: () => false,
+    runTurn: async () => ({ ok: true }),
+    facetWorkCell: await newCell(root),
+  });
   const reloaded = engine.getRecord(t.id);
   assert.ok(reloaded, "survives the reload");
   assert.equal(reloaded.flow ?? null, null, "no flow attribution is the honest absence");

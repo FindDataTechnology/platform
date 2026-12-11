@@ -1,9 +1,33 @@
 # 任务：mig61-test-residue
 
-- [ ] 1.1 四文件全部转绿（maxruns/softstop/retry-policy/flow-e2e），每族的修法选择写 rationale；六文件全家桶不回归 — **verify**: 五个判据命令全绿
+- [x] 1.1 四文件全部转绿（maxruns/softstop/retry-policy/flow-e2e），每族的修法选择写 rationale；六文件全家桶不回归 — **verify**: 五个判据命令全绿
+  - 验证：`node --test scripts/test-cron-maxruns-cron.mjs` → 7/7 pass
+  - 验证：`node --test scripts/test-cron-softstop-outcome.mjs` → 6/6 pass
+  - 验证：`node --test scripts/test-task-retry-policy.mjs` → 11/11 pass
+  - 验证：`node --test scripts/test-task-flow-e2e.mjs` → 3/3 pass
+  - 验证：`node --test scripts/test-cron-interruption-turn-event.mjs scripts/test-coalesce-catchup-fresh.mjs scripts/test-cron-arm-silent-stall.mjs scripts/test-fleet-core.mjs scripts/test-boot-selfheals.mjs scripts/test-fleet-report-lane.mjs` → 111/111 pass
+  - 红绿对照：把 `finishExecution` 的 `softStop` 标记去掉后 ③/⑤ 立刻转红（③ 还多一条「重启后读回」断言）；
+    maxruns ②③⑦ 的旧断言在改实现前是红的（见下 rationale）。
 
 ## 注意
 
 - softstop ③ 的意图（标记要到落盘面）不许改成恒真——要么实现侧在「历史行变更」时同步
   写 legacy mirror（若 legacyFilePresent），要么夹具先 seed 一个旧 jobs.json 再断言。
 - retry-policy 多为 `null (reading 'state')`——check `freshEngine`/reload 夹具是否 6.1 形状。
+
+## 实施后的修正与理由（1.1）
+
+- **softstop ③/⑤ 没有走「写回 legacy mirror」**：`test-cron-catchup.mjs` 有一条在册契约
+  「迁移导入是只读的：boot 之后 jobs.json 逐字节不变（写链已移除）」，实测把 history 写回
+  mirror 会让它转红；6.1 的 spec 也钉着 imported file 不被一轮执行重写。落盘面改为宿主自己的
+  `execution-facts.json`（在 work-route root 内，随安装生灭），由 `saveTasks` 写、`loadTasks`
+  读回——所以 ③ 同时验「文件里有标记」和「重启后读面仍能说出为什么停」。
+- **maxruns ②/⑦ 是实现侧的旧契约兼容写**：内核 `runs` 计每一次结算（含失败/未执行），
+  而 cron-module spec 要求「无 cap 不涨计数」「只有完成的轮次吃配额」。`applyKernelShape`
+  改为自己按结算判决涨有限次计数（committed 才 +1，且只在声明 cap 时存在），不再抄内核数字；
+  `getJob/listJobs` 对声明 cap 的任务把 `runs` 投影成这个有限次计数（⑦ 里有断言，去掉投影即红）。
+- **maxruns ③** 的 `rec.job`/`nextInvocation()` 是 node-schedule 旧词汇，6.1 后一个 cell 一个
+  driver：断言改成「内核给得出未来的 nextRun + driver.running」，意图（未被退役、仍武装、单一时钟）不变。
+- **retry-policy / flow-e2e** 的夹具根因是无 cell 启动（`Loaded 0 task(s): no work route attached`），
+  改为每个夹具根起一个真 `FacetWorkCell`；「重启」= 同一个 root 上第二枚 cell。retry ⑧ 的终态断言
+  改读内核读面（`cell.get(id).state === "failed"`），因为执行终态已不在宿主文件里。

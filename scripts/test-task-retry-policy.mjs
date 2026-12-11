@@ -26,6 +26,11 @@ process.env.CRON_STORAGE_PATH = tmpRoot;
 process.env.DB_PATH = path.join(tmpRoot, "app.db"); // paths.js may touch db dirs
 
 const engine = await import("../task-engine.js");
+// 6.1: the task records live in the work route, so a boot without a cell loads
+// nothing ("no work route attached — in-memory only"). The fixture boots the
+// REAL cell the production front-end passes (same seam as cron.initCron), one
+// per fixture root.
+const { FacetWorkCell } = await import("../server/facet-work-cell.js");
 const JOBS_FILE = path.join(tmpRoot, "jobs.json");
 
 const RETRY_ENVS = [
@@ -36,29 +41,40 @@ const RETRY_ENVS = [
   "PLATFORM_TASK_RETRY_MAX_TARGET_TOOL",
 ];
 
+const cells = [];
 test.after(() => {
+  for (const cell of cells) {
+    try { cell.close(); } catch { /* already closed */ }
+  }
   fs.rmSync(tmpRoot, { recursive: true, force: true });
 });
 
 // Boot the singleton against a fresh fixture file (same harness as
-// test-task-engine.mjs). Each initTaskEngine resets the in-memory map.
-async function boot(records, runTurn = async () => ({ ok: true })) {
+// test-task-engine.mjs). Each initTaskEngine resets the in-memory map; the work
+// route behind it is a real cell over `root`.
+//
+// `root` is per-boot by default (a fresh store: the fixture re-seeds the same
+// task ids each time). A caller that means "restart the process" passes the
+// SAME root and `records: null` (keep whatever the previous boot left on disk).
+let bootSeq = 0;
+async function boot(records, runTurn = async () => ({ ok: true }), { root = null } = {}) {
   // Drain the persistence write chain first: a save still in flight from the
   // previous test must not clobber the seed (CI-load flake family, see
   // test-task-engine.mjs boot()).
   await engine.saveTasks();
-  fs.writeFileSync(JOBS_FILE, JSON.stringify(records));
+  if (records !== null) fs.writeFileSync(JOBS_FILE, JSON.stringify(records));
+  const cellRoot = root ?? path.join(tmpRoot, `facet-${++bootSeq}`);
+  const cell = await new FacetWorkCell({ root: cellRoot, holder: `retry-fixture-${bootSeq}`, jobsFile: JOBS_FILE }).init();
+  cells.push(cell);
   const events = [];
   await engine.initTaskEngine({
     broadcast: (e) => events.push(e),
     runTurn,
     isBusy: () => false,
+    facetWorkCell: cell,
   });
+  boot.cell = cell;
   return events;
-}
-
-function readStored() {
-  return JSON.parse(fs.readFileSync(JOBS_FILE, "utf8"));
 }
 
 const legacyRecord = (over = {}) => ({
@@ -354,17 +370,24 @@ test("重启不恢复待发重试：终态保留，人工可重跑", async () =>
     n++;
     return { ok: false, error: "boom" };
   };
-  await boot([legacyRecord()], failTurn);
+  // The restart re-opens a cell over the SAME root: that is the process-shaped
+  // reload (the work-route store is what survives a restart now).
+  const root = path.join(tmpRoot, "facet-restart");
+  await boot([legacyRecord()], failTurn, { root });
   engine.enqueueExecution("job_1");
   await engine.idle();
   assert.equal(n, 1);
   await engine.saveTasks(); // finishExecution 的落盘是 fire-and-forget，先排空写链
 
   // 以同一份盘上状态重启（失败终态已在盘上）：不自动续跑退避
-  await boot(readStored(), failTurn);
+  await boot(null, failTurn, { root });
   await new Promise((r) => setTimeout(r, 120));
   assert.equal(n, 1, "重启后无自动重试");
-  assert.equal(engine.getTask("job_1").state, "failed");
+  // 6.1: the terminal lives on the work-route record (the durable read face);
+  // the host record is rebuilt at load and its execution history is not a
+  // schedule store. Same word, new provenance: the failed round is still the
+  // last thing the task knows.
+  assert.equal(boot.cell.get("job_1")?.state, "failed", "the failed terminal survives the restart");
 
   const rerun = engine.runTaskNow("job_1");
   assert.equal(rerun.ok, true);

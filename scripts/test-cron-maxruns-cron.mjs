@@ -15,7 +15,6 @@ import { test } from "node:test";
 import path from "node:path";
 import os from "node:os";
 import fs from "node:fs";
-import schedule from "node-schedule";
 
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "cron-maxruns-"));
 process.env.CRON_STORAGE_PATH = tmpRoot;
@@ -26,9 +25,12 @@ process.env.DB_PATH = path.join(tmpRoot, "app.db");
 // `cron-store/jobs.json` —— 测试写进仓库工作树、还与其它用例共用同一份 store。
 const engine = await import("../task-engine.js");
 const cron = await import("../cron.js");
+// 6.1 之后没有 per-record 的 node-schedule 句柄：一个 cell 一个 driver。
+const { resetFacetWorkCellForTests } = await import("../server/facet-work-cell.js");
 
 test.after(async () => {
-  await new Promise((resolve) => schedule.gracefulShutdown(resolve));
+  cron.shutdown();
+  await resetFacetWorkCellForTests();
   fs.rmSync(tmpRoot, { recursive: true, force: true });
 });
 
@@ -46,9 +48,12 @@ async function runOnce(id) {
   // runJobNow 内部是异步 fireTask；等它对记录落定。
   for (let i = 0; i < 60; i += 1) {
     const rec = engine.getRecord(id);
-    if (rec && rec.state !== "running" && rec.state !== "queued") return rec;
+    if (rec && rec.state !== "running" && rec.state !== "queued") break;
     await new Promise((r) => setTimeout(r, 50));
   }
+  // 6.1 的结算是一次异步内核往返（idle() 等它），先排空再断言/收尾：否则
+  // 测试结束后仍在飞的 statement 会撞上关闭的 store（"statement finalized"）。
+  await engine.idle();
   return engine.getRecord(id);
 }
 
@@ -76,16 +81,23 @@ test("② uncapped cron task keeps its counter untouched", async () => {
   assert.equal(rec.status, "scheduled", "and the task stays armed as before");
 });
 
-test("③ capped cron task below its cap keeps one firing handle", async () => {
+test("③ capped cron task below its cap keeps firing on the one clock", async () => {
   await boot();
   const job = await cron.addJob({ prompt: "cap-3", cron: "0 9 * * *", maxRuns: 3 });
   const rec = await runOnce(job.id);
   assert.equal(rec.runs, 1);
   assert.notEqual(rec.status, "completed", "one round of three must not retire it");
-  // 重新武装只属于 interval:cron 的句柄自己会重复,这里再 scheduleJob 会挂出第二个定时线。
-  assert.ok(rec.job, "the cron handle is still present");
-  const armed = rec.job.nextInvocation?.();
-  assert.ok(armed, "the surviving handle is actually armed");
+  // 6.1: there is no per-record node-schedule handle any more (`rec.job` is the
+  // legacy vocabulary). "Still armed" is the kernel's pending next occurrence,
+  // and the ONE cell driver is the only clock — re-arming here would hang a
+  // second timer on one task, the duplicate-rhythm shape this file guards.
+  const row = cron.getJob(job.id);
+  assert.ok(row.nextRun, "the surviving schedule exposes a pending occurrence");
+  assert.ok(
+    new Date(row.nextRun).getTime() > Date.now(),
+    "the pending occurrence is in the future (below the cap the task stays armed)",
+  );
+  assert.equal(cron.getDashboardState().driver.running, true, "exactly one driver owns the fire");
 });
 
 test("④ capped interval task behaviour is unchanged", async () => {
@@ -150,6 +162,9 @@ test("⑥ a skipped round does not count toward maxRuns and does not retire the 
     if (rec && rec.state !== "running" && rec.state !== "queued") break;
     await new Promise((r) => setTimeout(r, 50));
   }
+  // The skipped round went through finishExecution() directly, so its kernel
+  // settlement is still in flight; drain it before the file tears down.
+  await engine.idle();
   assert.equal((engine.getRecord(job.id).runs ?? 0), 1, "a later completed round counts after a skip");
 });
 
@@ -163,5 +178,10 @@ test("⑦ a failed round does not count toward maxRuns (failed branch must not c
   const afterFail = await runOnce(job.id);
   assert.equal(afterFail.state, "failed", "the round is honestly failed");
   assert.equal(engine.getRecord(job.id).runs ?? 0, 0, "a failed round must not advance the run counter");
+  // …and the wire shape must say the same thing: the kernel booked this
+  // settlement (its ledger says 1), so the read face projects the finite-run
+  // counter instead — otherwise the panel reports a quota unit the quota never
+  // consumed, and getJob contradicts the record it was built from.
+  assert.equal(cron.getJob(job.id).runs, 0, "getJob reports the finite-run counter, not the settlement ledger");
   assert.equal(engine.getRecord(job.id).status, "scheduled", "one failed round must not retire a maxRuns:1 task");
 });

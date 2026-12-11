@@ -12,7 +12,11 @@
 // slots (change ③) will add executors without touching the task model here.
 
 import cronParser from "cron-parser";
-import { createWriteChain } from "./lib/persistence.js";
+import fs from "node:fs";
+import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
+import { createWriteChain, atomicWriteJsonSync, readJsonOr } from "./lib/persistence.js";
+import { storeDir } from "./paths.js";
 
 // There is no host-side task store anymore (change adopt-facet-work-route 6.1):
 // the work route owns task identity/state/rhythm, and this engine persists only
@@ -28,6 +32,9 @@ import { createWriteChain } from "./lib/persistence.js";
 // only serves hosts that inject nothing (their behavior stays as it was).
 const TURN_TIMEOUT_MS = 10 * 60 * 1000;
 const HISTORY_LIMIT = 100;
+// Execution facts on disk keep a shorter window than the live record: the file
+// is a durable read face for the last rounds, not a second full ledger.
+const EXECUTION_FACTS_HISTORY_LIMIT = 20;
 // a2a targets (market Agent Services) are supported when the cell's catalog
 // holds online a2a entries — executed as remote turns (add-agent-delegation-a2a).
 const SUPPORTED_TARGET_TYPES = ["persona", "a2a", "cluster", "tool"];
@@ -310,12 +317,15 @@ function saveTasks() {
     // Compatibility mirror for pre-6.1 installations (see FacetWorkCell.
     // flushLegacyMirror): a no-op unless a legacy jobs.json exists, and a
     // byte-preserving no-op when no projected row changed. The kernel stays the
-    // schedule authority; this only keeps the old read face honest.
+    // schedule authority, and an imported file stays READ-ONLY (spec 6.1) —
+    // execution evidence is persisted separately, next to it (see
+    // persistExecutionFacts), never into it.
     try {
       facetWorkCell.flushLegacyMirror([...tasks.values()]);
     } catch (err) {
       console.warn(`[task-engine] legacy mirror flush failed: ${err?.message || err}`);
     }
+    persistExecutionFacts();
   });
 }
 
@@ -324,6 +334,80 @@ function warnMissingWorkRouteOnce() {
   if (missingWorkRouteWarned) return;
   missingWorkRouteWarned = true;
   console.warn("[task-engine] no work route attached — task records are in-memory only (no host-side store)");
+}
+
+// ── Execution facts on disk (6.1 migration residue) ─────────────────────────
+//
+// 6.1 moved the schedule store into the work route and dropped the host-side
+// jobs.json write chain. That was right for SCHEDULING — but the execution half
+// of the old record (the `history` rows: outcome, error text, the soft-stop
+// marker, the wrap-up verdict) went with it, so it lived in process memory only:
+// a restart erased every round the task had ever run, and the cron-module
+// contract ("an execution record SHALL carry the executor's own verdict beside
+// its failure state and message") had no durable record to hold on to at all.
+//
+// The host owns execution facts (the cell keeps identity/state/rhythm), so this
+// file is the host's — inside the WORK ROUTE root, so it lives and dies with the
+// installation it describes (a fresh root is a fresh installation, not a new
+// client of someone else's old rounds). It is NOT a second schedule store, and
+// never jobs.json (an imported legacy file stays read-only, spec 6.1). It is
+// written from the same write chain that persists bindings, only when the facts
+// actually changed, and read back at load so the read face tells the truth
+// across a restart.
+//
+// The kernel read API answers state/next-run/runs; this file only carries what
+// the kernel does not: the per-round execution history.
+function executionFactsFile() {
+  const root = facetWorkCell?.root ?? storeDir("facet-work", process.env.FACET_ROOT);
+  return path.join(root, "execution-facts.json");
+}
+
+let lastExecutionFacts = null; // last written map, so an idle save writes nothing
+
+function executionFactsSnapshot() {
+  const out = {};
+  for (const t of tasks.values()) {
+    if (!Array.isArray(t.history) || t.history.length === 0) continue;
+    out[t.id] = { history: t.history.slice(-EXECUTION_FACTS_HISTORY_LIMIT), lastRun: t.lastRun ?? null };
+  }
+  return out;
+}
+
+function persistExecutionFacts() {
+  const facts = executionFactsSnapshot();
+  if (lastExecutionFacts && isDeepStrictEqual(lastExecutionFacts, facts)) return { ok: true, written: false };
+  // Nothing to keep and nothing on disk yet: a fresh install must not sprout the
+  // file (same rule the legacy mirror follows). An existing file is still
+  // rewritten when the facts shrink, so deletions are reflected.
+  if (Object.keys(facts).length === 0 && !fs.existsSync(executionFactsFile())) return { ok: true, written: false };
+  atomicWriteJsonSync(
+    executionFactsFile(),
+    { schema: "task-execution-facts/1", savedAt: new Date().toISOString(), tasks: facts },
+    { mode: 0o600 },
+  );
+  lastExecutionFacts = facts;
+  return { ok: true, written: true, tasks: Object.keys(facts).length };
+}
+
+// Load-time half: put the persisted rounds back on the hydrated records. Only
+// ids the work route still knows are merged — a record the kernel dropped is
+// not resurrected from an evidence file.
+function hydrateExecutionFacts() {
+  const doc = readJsonOr(executionFactsFile(), null, { label: "task execution facts" });
+  const facts = doc && typeof doc === "object" && doc.tasks && typeof doc.tasks === "object" ? doc.tasks : null;
+  if (!facts) return 0;
+  const merged = {};
+  for (const [id, fact] of Object.entries(facts)) {
+    const t = tasks.get(id);
+    const history = Array.isArray(fact?.history) ? fact.history.slice(-EXECUTION_FACTS_HISTORY_LIMIT) : [];
+    if (!t || history.length === 0) continue;
+    t.history = history;
+    if (fact.lastRun != null && t.lastRun == null) t.lastRun = fact.lastRun;
+    merged[id] = { history, lastRun: fact.lastRun ?? null };
+  }
+  // Baseline: a boot that changes nothing must not rewrite the file.
+  lastExecutionFacts = merged;
+  return Object.keys(merged).length;
 }
 
 // Load-time repair. The task records themselves come from the work route
@@ -348,6 +432,9 @@ function loadTasks({ quiet = false } = {}) {
     console.warn(`[task-engine] legacy import on load failed: ${err?.message || err}`);
   }
   for (const record of facetWorkCell.hydrateTaskRecords()) tasks.set(record.id, { ...record, job: null });
+  // Execution facts the kernel does not keep (per-round history) come back from
+  // the host's own file, so a restart does not erase what each round did.
+  const factsRestored = hydrateExecutionFacts();
   for (const row of facetWorkCell.loadExecutionQueue()) {
     const t = row?.id ? tasks.get(row.id) : null;
     if (!t) continue;
@@ -357,7 +444,7 @@ function loadTasks({ quiet = false } = {}) {
     t.queuedBy = row.queuedBy ?? "cadence";
     repairQueue.push(t.id);
   }
-  if (!quiet) console.log(`[task-engine] Loaded ${tasks.size} task(s) from the work route (queued replay: ${repairQueue.length})`);
+  if (!quiet) console.log(`[task-engine] Loaded ${tasks.size} task(s) from the work route (queued replay: ${repairQueue.length}, execution facts: ${factsRestored})`);
   return false;
 }
 
