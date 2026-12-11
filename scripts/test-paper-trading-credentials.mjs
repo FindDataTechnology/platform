@@ -1,4 +1,9 @@
 #!/usr/bin/env node
+// test-timeout: 170000
+// ^ unit-shard reads this header: the 401 case awaits a real async chain
+// (extension-store SQLite read on a starved runner) that outran the 60s
+// per-case ceiling on three consecutive snapshots (2026-12-11). 170s stays
+// under the 180s per-file budget; a true hang still dies visibly there.
 // ── Paper-trading credentials (add-paper-trading-credentials) ────────────────
 //
 // Proves the fourth credential ref end-to-end at the unit + HTTP layer,

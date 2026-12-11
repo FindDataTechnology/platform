@@ -360,9 +360,21 @@ function main(argv) {
       // nobody could tell which case). Output is re-emitted below, so the log
       // reads the same; only its timing moves to per-file.
       const runOnce = (extraFlags) => {
+        // Per-file test-timeout: the framework default (60s) is the per-CASE
+        // ceiling, and a file whose single case legitimately needs longer on a
+        // starved runner (awaiting a real async chain — measured 2026-12-11:
+        // paper-trading 401 case starved to 60s+ on 3 snapshots) must be able
+        // to say so. The file declares `// test-timeout: <ms>` on any of its
+        // first lines; the file budget (180s) still bounds the whole run.
+        let caseTimeout = 60000;
+        try {
+          const head = readFileSync(path.join(REPO, file), "utf8").slice(0, 2000);
+          const m = /^\/\/ test-timeout: (\d+)/m.exec(head);
+          if (m) caseTimeout = Number(m[1]);
+        } catch { /* unreadable header: keep default */ }
         const r = spawnSync(
           process.execPath,
-          ["--test", "--test-concurrency=1", "--test-timeout=60000", ...extraFlags, ...passthrough, file],
+          ["--test", "--test-concurrency=1", `--test-timeout=${caseTimeout}`, ...extraFlags, ...passthrough, file],
           { cwd: REPO, env: childEnv, stdio: ["ignore", "pipe", "inherit"], timeout: fileLimit, killSignal: "SIGKILL" },
         );
         if (r.stdout && r.stdout.length) process.stdout.write(r.stdout);
