@@ -152,6 +152,7 @@ export function BlueprintsPage() {
   const [reloadKey, setReloadKey] = useState(0);
   const [filters, setFilters] = useState<FilterValues>({ status: "all", role: "all", domain: "all" });
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reloadKey is a cache-buster — bumping it re-runs the fetch on purpose
   useEffect(() => {
     let cancelled = false;
     setBoard(null);
@@ -175,8 +176,6 @@ export function BlueprintsPage() {
     return () => {
       cancelled = true;
     };
-    // reloadKey is a cache-buster: bumping it re-runs the fetch on purpose.
-    // biome-ignore lint/correctness/useExhaustiveDependencies: see above
   }, [reloadKey]);
 
   const state: State = resolveViewState({ connected: !missing, loading: board === null && !error && !missing, error, board });
