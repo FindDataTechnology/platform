@@ -306,8 +306,11 @@ const runProbe = (args, extraEnv = {}) =>
 
 test("3.1 探针 --dns-block：exit 0，目录条目数 > 0，泄漏为空，蓝图标注 ac-lzd-1", () => {
   const r = runProbe(["--dns-block"]);
+  // Status first: a crashed child yields empty stdout, and parsing first
+  // turned its stderr into an unhelpful "Unexpected end of JSON input"
+  // (41210120 shard 6, 2026-12-11).
+  assert.equal(r.status, 0, `probe exited ${r.status}: ${r.stderr}`);
   const report = JSON.parse(r.stdout.slice(r.stdout.indexOf("{")));
-  assert.equal(r.status, 0, r.stderr);
   assert.ok(report.entries > 0, `目录条目数应 > 0，实测 ${report.entries}`);
   assert.deepEqual(report.leaks, []);
   assert.equal(report.blueprint["ac-lzd-1"].pass, true);
@@ -316,8 +319,8 @@ test("3.1 探针 --dns-block：exit 0，目录条目数 > 0，泄漏为空，蓝
 
 test("3.1 探针真实可红：REGISTRY_URL 指回我们域名 ⇒ exit 1 且列出泄漏请求", () => {
   const r = runProbe(["--dns-block"], { REGISTRY_URL: "https://registry.finddatatech.cloud" });
+  assert.equal(r.status, 1, `有泄漏请求就必须 exit 1（实测 ${r.status}）: ${r.stderr}`);
   const report = JSON.parse(r.stdout.slice(r.stdout.indexOf("{")));
-  assert.equal(r.status, 1, "有泄漏请求就必须 exit 1");
   assert.ok(report.leaks.length >= 1, "泄漏清单不能为空");
   assert.ok(report.leaks.every((l) => /finddatatech\.cloud$/.test(l.host)));
   assert.equal(report.blueprint["ac-lzd-1"].pass, false);
@@ -327,8 +330,8 @@ test("3.1 探针真实可红：REGISTRY_URL 指回我们域名 ⇒ exit 1 且列
 
 test("3.1 探针 --offline：exit 0（全断网同一条链）", () => {
   const r = runProbe(["--offline"]);
+  assert.equal(r.status, 0, `probe exited ${r.status}: ${r.stderr}`);
   const report = JSON.parse(r.stdout.slice(r.stdout.indexOf("{")));
-  assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(report.leaks, []);
   assert.equal(report.blueprint["ac-lzd-2"].pass, true);
 });
