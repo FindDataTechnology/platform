@@ -15,7 +15,7 @@
 //   npx @finddatatechnology/facet install <packRef> [--target …] [--project <dir>]
 //   npx @finddatatechnology/facet connect [--key wgk-…] [--clear] [--show]
 
-import { existsSync, realpathSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, realpathSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { chmod, cp, mkdir, mkdtemp, readFile, rm, stat, statfs, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import crypto from "node:crypto";
@@ -1863,6 +1863,112 @@ function firstPartyPacksRoot() {
 // New capability = add a name here + a packs/<name>/ dir; landing is generic.
 export const FIRST_PARTY_GUIDES = Object.freeze(["facet-guide", "tide-guide"]);
 
+// ── Onboarding surface (tide-portable-onboarding D3) ───────────────────────
+// The guides assume a `tide` binary; nothing guarantees it is on PATH. These
+// four helpers are the single source for the three moments a user/AI actually
+// reads: `facet connect` output, `facet doctor`, and the skills themselves.
+// Pure (probes are injected) so the tests never depend on this machine's PATH.
+
+/** Entry ladder: which prefix to type, decided — not executed. */
+export function tideEntryLadder({ hasTide = false, hasFacet = false } = {}) {
+  if (hasTide) return { command: "tide", via: "tide", argsPrefix: [] };
+  if (hasFacet) return { command: "facet tide", via: "facet", argsPrefix: ["tide"] };
+  return { command: "npx --yes @finddatatechnology/facet tide", via: "npx", argsPrefix: ["tide"] };
+}
+
+/** The `facet connect` next-step block (human prose; `--json` never calls it). */
+export function onboardingNextSteps({ entry = null } = {}) {
+  const e = entry && typeof entry === "object" ? entry : tideEntryLadder({});
+  const base = String(e.command ?? "tide");
+  const alias = e.via === "tide" ? "（facet tide status 等价）" : "";
+  return [
+    "下一步（装完先自检，再派发）：",
+    "  · facet doctor                        # 环境体检：缺什么、下一步敲什么",
+    `  · ${base} status                      # 看波次与任务${alias}`,
+    "  · 让 AI 跑 tide-onboard 技能           # 入口三级探测 + 档位判定（命令/工具/对话）",
+  ].join("\n");
+}
+
+/**
+ * One `facet doctor` row: ok=true when `tide` is on PATH, ok=null (advisory)
+ * when only the equivalent entries are reachable. An advisory never decides
+ * the exit code — the machine face stays `--json` + exit status.
+ */
+export function doctorTideRow({ hasTide = false, hasFacet = true } = {}) {
+  if (hasTide) return { ok: true, label: "tide 入口：tide（PATH）", next: null };
+  const prefix = hasFacet ? "facet tide" : "npx --yes @finddatatechnology/facet tide";
+  return {
+    ok: null,
+    label: `tide 入口：${prefix}（等价；tide 不在 PATH）`,
+    next: hasFacet
+      ? "想直接敲 tide：npm i -g @finddatatechnology/facet（自带 tide 子命令）；不装就一律用 facet tide …；开局先读 tide-onboard 技能"
+      : "npm i -g @finddatatechnology/facet，或每次用 npx --yes @finddatatechnology/facet tide …（需网络）；开局先读 tide-onboard 技能",
+  };
+}
+
+/** Recursive byte copy; returns every file path written. */
+function copyTreeSync(fromDir, toDir) {
+  const out = [];
+  const walk = (src, dest) => {
+    mkdirSync(dest, { recursive: true });
+    for (const entry of readdirSync(src, { withFileTypes: true })) {
+      const s = path.join(src, entry.name);
+      const d = path.join(dest, entry.name);
+      if (entry.isDirectory()) { walk(s, d); continue; }
+      if (!entry.isFile()) continue;
+      writeFileSync(d, readFileSync(s));
+      out.push(d);
+    }
+  };
+  walk(fromDir, toDir);
+  return out;
+}
+
+/**
+ * Land a first-party skill's aux tree next to its SKILL.md: `references/**`
+ * from the pack source (the agent-only flag tables live there, never in the
+ * human SKILL body) plus any declared `skill.files`. Returns the paths written
+ * so install can report them and the applied ledger hashes the whole tree
+ * (uninstall then retracts the whole dir, not just SKILL.md).
+ */
+export function copySkillAux({ pack = null, skill = null, skillDir = "" } = {}) {
+  const landed = [];
+  if (!skillDir) return landed;
+  const name = String(skill?.name ?? "");
+  const sourceDir = pack?.source?.kind === "local" ? String(pack.source.dir ?? "") : "";
+  if (name && sourceDir) {
+    const from = [
+      path.join(sourceDir, "skills", name, "references"),
+      path.join(sourceDir, name, "references"),
+    ].find((p) => existsSync(p) && statSync(p).isDirectory());
+    if (from) landed.push(...copyTreeSync(from, path.join(skillDir, "references")));
+  }
+  const files = skill?.files && typeof skill.files === "object" ? skill.files : null;
+  if (files) {
+    const root = path.resolve(skillDir) + path.sep;
+    for (const [rel, body] of Object.entries(files)) {
+      const target = path.resolve(skillDir, rel);
+      if (!target.startsWith(root)) continue; // a files key must not escape the skill dir
+      mkdirSync(path.dirname(target), { recursive: true });
+      writeFileSync(target, String(body), "utf8");
+      landed.push(target);
+    }
+  }
+  return landed;
+}
+
+/** is `name` an executable file on PATH? never throws (probe, not a gate). */
+function commandOnPath(name) {
+  for (const dir of String(process.env.PATH ?? "").split(path.delimiter)) {
+    if (!dir) continue;
+    try {
+      const st = statSync(path.join(dir, name));
+      if (st.isFile() && (st.mode & 0o111) !== 0) return true;
+    } catch { /* not in this dir */ }
+  }
+  return false;
+}
+
 async function installFirstPartyPack(packId, root, { harness, project = null } = {}) {
   const packFile = path.join(root, packId, "manifest.json");
   const pack = loadLocalPack(packFile);
@@ -1874,9 +1980,19 @@ async function installFirstPartyPack(packId, root, { harness, project = null } =
     if (!resolved.body) { written.push({ name: s.name, status: "skipped", reason: `正文不可得（${resolved.bodySource}）` }); continue; }
     const skillDir = path.join(dir, s.name);
     await mkdir(skillDir, { recursive: true });
-    await writeFile(path.join(skillDir, "SKILL.md"), resolved.body, "utf8");
+    // Whole tree, not just SKILL.md: `references/**` and declared `files` are
+    // the half of the manual an agent reads (tide-portable-onboarding D6).
+    // writeSkillTree renders SKILL.md byte-identically here (no frontmatter in
+    // the round-tripped row) and owns the `files` escape guard.
+    skillRouter.writeSkillTree(skillDir, {
+      name: s.name,
+      description: resolved.description ?? s.description,
+      content: resolved.body,
+      files: resolved.files ?? undefined,
+    });
+    const aux = copySkillAux({ pack, skill: resolved, skillDir });
     appliedLedger.record({ harness, kind: "skills", path: skillDir, hash: appliedLedger.hashTree(skillDir), packId: pack.id, version: String(pack.version) });
-    written.push({ name: s.name, status: "written", path: path.join(skillDir, "SKILL.md") });
+    written.push({ name: s.name, status: "written", path: path.join(skillDir, "SKILL.md"), aux });
   }
   return { packId: pack.id, scope, written };
 }
@@ -2950,6 +3066,7 @@ export async function connectRun(opts) {
   // skip with --no-guides (mint-key-only callers).
   if (!opts.noGuides) {
     const target = opts.targetExplicit ? opts.target : (await resolveInstallTarget(opts));
+    let landed = [];
     try {
       const { results, reason } = await installFirstPartyGuides({ harness: target, project: opts.project });
       if (results.length === 0) {
@@ -2958,12 +3075,21 @@ export async function connectRun(opts) {
         for (const r of results) {
           if (r.status === "absent") { console.log(tmsgT("  · {0}：未随 CLI 提供，跳过", [r.packId])); continue; }
           const w = r.written.filter((x) => x.status === "written").length;
+          if (w > 0) landed.push(r.packId);
           console.log(tmsgT("  ✓ 能力指南 {0} → {1}（{2} 个技能）", [r.packId, target, w]));
           for (const x of r.written.filter((x) => x.status !== "written")) console.log(`      · ${x.name}：${x.reason}`);
         }
       }
     } catch (e) {
       console.log(tmsgT("  · 能力指南安装失败（不影响铸键）：{0}", [String(e?.message ?? e).slice(0, 160)]));
+    }
+    // The moment the guides land is the moment the user asks "now what?"
+    // (tide-portable-onboarding D3). Human prose only — `facet install --json`
+    // is a different command and its machine contract is untouched.
+    if (landed.includes("tide-guide")) {
+      const entry = tideEntryLadder({ hasTide: commandOnPath("tide"), hasFacet: commandOnPath("facet") });
+      console.log("");
+      console.log(onboardingNextSteps({ entry }));
     }
   }
 }
@@ -5305,6 +5431,12 @@ async function doctorRun(opts) {
   const hits = detectInstalledHarnesses();
   if (hits.length) row(true, tmsgT("harness 已发现 {0} 个：{1}", [hits.length, hits.map((h) => h.target).join(", ")]));
   else row(false, tmsg("未发现已装的 AI harness"), tmsg("装一个（claude-code / cursor / codex / qwen…），或 --target 手动指定"));
+
+  // 4b. tide entry (tide-portable-onboarding D3): the guides assume a `tide`
+  // command; report which prefix actually works. Advisory when only the
+  // equivalent entries are reachable — never red, never changes the exit code.
+  const tideRow = doctorTideRow({ hasTide: commandOnPath("tide"), hasFacet: commandOnPath("facet") });
+  row(tideRow.ok, tideRow.label, tideRow.next);
 
   // 5. provider (BYOK / platform) for model calls
   let provider = null;
