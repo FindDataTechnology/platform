@@ -60,6 +60,10 @@ function runBacklog(fx, { changes, limit, env = {} }) {
     "--limit", String(limit),
     "--db", fx.db,
     "--allow-in-flight",
+    // The fixture judges dispatch/budget, not role binding. CI's public
+    // snapshot has no ../fleet-packs, so the default role gate would refuse
+    // this real dispatch (exit 2, silent) — pass the explicit packless path.
+    "--no-role",
   ], {
     cwd: fx.work,
     encoding: "utf8",

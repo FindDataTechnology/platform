@@ -103,6 +103,20 @@ function render() {
         // facet's vite build aliases these; raw esbuild needs both spelled out.
         `--alias:@platform/core=${path.join(root, "packages/core/src/index.ts")}`,
         `--alias:@finddatatechnology/facet-components=${path.join(root, "packages/facet-components/src/index.ts")}`,
+        // facet/web's own vite config aliases chat-kit to the in-repo SOURCE
+        // (vite.config.ts: "chat-kit ships source (no prebuilt dist in this
+        // checkout)"). Without the same alias here, esbuild resolves the
+        // PUBLISHED 0.1.3 dist, which lacks ForkableTurn/VersionToggle →
+        // "No matching export" (cdc20216 shard 4, 2026-12-11).
+        `--alias:@finddatatechnology/chat-kit=${path.join(root, "packages/chat-kit/src/index.ts")}`,
+        // The source alias makes chat-kit resolve react from the REPO ROOT while
+        // the entry's react-dom comes from web/ — two React copies, and
+        // ForkableTurn's useState hits the null dispatcher ("Invalid hook call",
+        // same family as the NODE_PATH note below). Pin both to web's copy.
+        // Alias the PACKAGE DIRECTORIES: esbuild applies aliases prefix-wise,
+        // so subpaths (react/jsx-runtime, react-dom/server) resolve inside.
+        `--alias:react=${path.join(webDir, "node_modules/react")}`,
+        `--alias:react-dom=${path.join(webDir, "node_modules/react-dom")}`,
       ],
       // facet/web has no node_modules in CI; its JSX compiles to
       // "react/jsx-runtime" and resolves from the importer's tree, so point the
