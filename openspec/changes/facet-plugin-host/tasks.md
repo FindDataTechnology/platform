@@ -90,7 +90,8 @@
     核心侧只持接口：`facet/index.js:600` 创建 `createHarnessRegistry` 交给宿主，文件里没有任何执行形态分支。
   - 事实校正：`facet/session-routes.js` 自己 new 了一个 harness registry（它收的是 harness **名字**），
     与宿主手里这个不是同一个 —— 让 exec-local 真正接管 hosted 车道需要改那个文件（白名单外），已记入蓝图 `open_issues`。
-- [ ] 4.2 `exec-k8s` 适配器插件（可选落盘，部署侧验证）：同接口，承载 Job/CronJob 调度 — **verify**: 接口契约测试（假 k8s 客户端）；真集群轮留环境门
+- [x] 4.2 `exec-k8s` 适配器插件（可选落盘，部署侧验证）：同接口，承载 Job/CronJob 调度 — **verify**: 接口契约测试（假 k8s 客户端）；真集群轮留环境门
+  - 验证（2026-12-11 真机轮）：`packs/exec-k8s` 由 `packs-exec-k8s-adapter` 落地（15/15 契约测试）；真集群轮在 cheap 跑通——真 kubectl 客户端装配 → `turn()` 建真 Job（busybox）→ succeeded/exit 0/stopReason complete → stop 删 Job。证据 `notes/a1-exec-k8s-real-2026-12-11.md`。
   - **2026-12-11 复核更正**：原「环境门」定性不实——b5 实测核代码：`packs/` 无任何 k8s 实现，`FACET_EXEC_KINDS` 只声明了 `k8s` 闭集而适配器**从未被实施**。真相是「实现未交付」而非「等环境」。已另立 change `packs-exec-k8s-adapter`（见 openspec/changes/），本项在它合入后重评。
   - **BLOCKED(needs-environment)**：真集群轮需要 k8s API（部署侧）；本机只能做假客户端契约测试，
     而按本轮指令 4.2 属环境门，**未落盘实现、不勾**。**解除条件**：有 k8s 的部署侧跑 Job/CronJob 调度；
