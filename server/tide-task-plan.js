@@ -15,6 +15,8 @@
 //       repo: <path>            # optional here; the dispatcher fills the run repo
 //       files: [<path/glob>...] # the card's file whitelist
 //       acceptance: [{id, kind, target?, expect?, ...}]      # platform closed set
+//                  # `command:` is accepted as a spelling of `target:` and
+//                  # normalized at parse time (see `normalizeAcceptanceEntry`)
 //       needs: [<task id>...]   # optional; review/verify are auto-chained
 //       cls: codeable|env-gated
 //       pack: <packId>          # optional per-card role pack (falls back to --pack)
@@ -111,6 +113,34 @@ export function formatTaskPlanErrors(errors = []) {
 }
 
 /**
+ * Normalize ONE acceptance entry to the card vocabulary the gate reads.
+ *
+ * A tasks.yaml card spells `command-succeeds` as `command:` — that is the field
+ * card authors write (tpo 15 cards, mig61, pack-dashboard, ledger-repo-repoint),
+ * because tasks.md names the command. But the transport into a card keeps
+ * exactly `{id, kind, target, expect, rubric}` (server/run-card-bridge.js
+ * criterionOf) and the evaluator runs `assertion.target`
+ * (facet/acceptance/acceptance.js machineAssertionPasses) — so an entry that
+ * only spells `command:` loses it at registration and command-succeeds then
+ * silently judges the WORKER TURN's exit code instead of running anything
+ * (measured 2026-12-12: tpo 1.1 failed two gate rounds on three command cards
+ * whose commands all pass when run by hand).
+ *
+ * The identical normalization already exists on the acceptance.yaml path
+ * (lib/story-evidence-decl.js:71-75, whose comment records the same symptom:
+ * "measured 2026-12-11: acceptance evidence came back null"); this is the
+ * tasks.yaml lane catching up. `command` is dropped after the move so a card
+ * never carries two spellings of one thing; when both are present `target`
+ * wins, because that is the field the evaluator reads.
+ */
+export function normalizeAcceptanceEntry(entry) {
+  if (!isPlainObject(entry) || entry.command === undefined) return entry;
+  const { command, ...rest } = entry;
+  if (rest.target === undefined) rest.target = command;
+  return rest;
+}
+
+/**
  * Parse YAML and normalize the raw plan into candidate tasks. Structural
  * violations that prevent normalization at all are raised immediately; the
  * field-level checks are collected by `validateTaskPlan` so a caller sees every
@@ -140,7 +170,7 @@ export function normalizeTaskPlan(raw, { changeId = null } = {}) {
     const declaredChange = typeof item.change === "string" && item.change.trim() ? item.change.trim() : null;
     const repo = typeof item.repo === "string" && item.repo.trim() ? item.repo.trim() : null;
     const files = item.files == null ? [] : strList(item.files);
-    const acceptance = Array.isArray(item.acceptance) ? item.acceptance : null;
+    const acceptance = Array.isArray(item.acceptance) ? item.acceptance.map(normalizeAcceptanceEntry) : null;
     const needs = item.needs == null ? [] : strList(item.needs);
     const cls = item.cls == null ? "codeable" : item.cls;
     // Card-level pack binding: shape-only validation. Whether the pack EXISTS is
@@ -221,6 +251,20 @@ function validateAcceptance(task) {
       if (typeof item.target !== "string" || !item.target.trim()) {
         errors.push(error("acceptance_target_required", task.id, `acceptance[${i}].target`, `${kind} needs a target path`));
       }
+    }
+    // command-succeeds is only honest when it names the command to run. An
+    // entry with neither spelling would fall through the evaluator's
+    // `runCommand && target` branch onto the worker turn's success flag — the
+    // exact "worker ticks a box" hole this plan format exists to close — so
+    // the plan is refused at registration instead of passing for the wrong
+    // reason later.
+    if (kind === "command-succeeds" && (typeof item.target !== "string" || !item.target.trim())) {
+      errors.push(error(
+        "acceptance_target_required",
+        task.id,
+        `acceptance[${i}].target`,
+        "command-succeeds needs the command to run — write it as `command:` (normalized to target) or `target:`; with neither the gate would judge the worker turn, not a command",
+      ));
     }
     if (kind === "file-contains" || kind === "output-contains") {
       if (typeof item.expect !== "string" || !item.expect.trim()) {

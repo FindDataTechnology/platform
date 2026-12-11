@@ -116,6 +116,9 @@ const yaml = (tasks) => `tasks:\n${tasks.map((t) => {
     lines.push(`    acceptance:`);
     lines.push(`      - id: a1`);
     lines.push(`        kind: command-succeeds`);
+    // command-succeeds requires the command (normalized from `command:`), so
+    // the fixture default names one; a bare entry is refused (see 1.1 NEGATIVE).
+    lines.push(`        target: node --version`);
   } else if (Array.isArray(t.acceptance) && t.acceptance.length) {
     lines.push(`    acceptance:`);
     for (const a of t.acceptance) lines.push(`      - ${JSON.stringify(a)}`);
@@ -162,12 +165,12 @@ test("1.1 NEGATIVE: a dependency cycle is refused and lists the cycle ids", () =
   - id: "1.1"
     kind: implement
     files: ["lib/x.js"]
-    acceptance: [{ id: a1, kind: command-succeeds }]
+    acceptance: [{ id: a1, kind: command-succeeds, target: "node --version" }]
     needs: ["3.1"]
   - id: "3.1"
     kind: verify
     files: ["lib/x.js"]
-    acceptance: [{ id: a1, kind: command-succeeds }]
+    acceptance: [{ id: a1, kind: command-succeeds, target: "node --version" }]
     needs: ["1.1"]
 `;
   assert.throws(
@@ -217,11 +220,11 @@ test("1.1 duplicate ids are refused; a change mismatch is refused", () => {
   - id: "1.1"
     kind: implement
     files: ["lib/x.js"]
-    acceptance: [{ id: a1, kind: command-succeeds }]
+    acceptance: [{ id: a1, kind: command-succeeds, target: "node --version" }]
   - id: "1.1"
     kind: review
     files: ["lib/x.js"]
-    acceptance: [{ id: a1, kind: command-succeeds }]
+    acceptance: [{ id: a1, kind: command-succeeds, target: "node --version" }]
 `;
   assert.throws(() => loadTaskPlan(dup, { changeId: "demo" }), (err) => err.errors.some((e) => e.code === "id_duplicate"));
   assert.throws(
@@ -237,6 +240,54 @@ test("1.1 loadTaskPlanFile reads the same validator off disk", () => {
   const plan = loadTaskPlanFile(file, { changeId: "demo" });
   assert.equal(plan.tasks[0].id, "1.1");
   assert.throws(() => loadTaskPlanFile(path.join(dir, "missing.yaml"), { changeId: "demo" }), (err) => err.code === "TASK_PLAN_INVALID");
+});
+
+// ── 1.1 acceptance `command:` → `target:` (tide-card-acceptance-command-field)
+//
+// Card authors spell a command-succeeds criterion as `command:` — that is the
+// field tasks.md names (tpo 15 cards, mig61, pack-dashboard,
+// ledger-repo-repoint). The card transport keeps exactly
+// {id, kind, target, expect, rubric} and the evaluator runs `target`, so before
+// this change the command was dropped at registration and command-succeeds
+// silently judged the WORKER TURN (measured 2026-12-12: tpo 1.1 failed two
+// gate rounds on three cards whose commands all pass when run by hand). Same
+// normalization as the acceptance.yaml lane (lib/story-evidence-decl.js:71-75).
+
+test("1.1 a card that spells command-succeeds as `command:` parses with acceptance[].target set", () => {
+  const plan = loadTaskPlan(`tasks:
+  - id: "1.1"
+    kind: implement
+    files: ["server/tide-task-plan.js"]
+    acceptance:
+      - id: normalize-tested
+        kind: command-succeeds
+        command: node --test server/tide-task-plan.test.js
+`, { changeId: "tide-card-acceptance-command-field" });
+  assert.equal(plan.ok, true, JSON.stringify(plan.errors));
+  const [criterion] = plan.tasks[0].acceptance;
+  assert.equal(criterion.target, "node --test server/tide-task-plan.test.js", "command 搬成 target");
+  assert.equal("command" in criterion, false, "搬完不留第二种拼写");
+  // The card spec the dispatcher writes keeps the same target — criterionOf
+  // (server/run-card-bridge.js) forwards target and nothing else.
+  const [spec] = planCardSpecs({ plan, changeId: "tide-card-acceptance-command-field" });
+  assert.equal(spec.acceptance[0].target, "node --test server/tide-task-plan.test.js");
+});
+
+test("1.1 NEGATIVE: command-succeeds with neither command nor target is refused", () => {
+  const bare = `tasks:
+  - id: "1.1"
+    kind: implement
+    files: ["lib/x.js"]
+    acceptance: [{ id: a1, kind: command-succeeds }]
+`;
+  assert.throws(
+    () => loadTaskPlan(bare, { changeId: "demo" }),
+    (err) => err.errors.some((e) =>
+      e.code === "acceptance_target_required" &&
+      e.taskId === "1.1" &&
+      e.field === "acceptance[0].target"),
+    "两个拼写都缺 = 校验红，绝不回落到 worker 回合",
+  );
 });
 
 // ── 1.1 card-level pack/agent binding (tide-plan-per-card-pack) ────────────
@@ -297,7 +348,7 @@ test("1.1 NEGATIVE: a wrong-shaped pack/agent is refused and named", () => {
     kind: implement
     pack: 123
     files: ["lib/x.js"]
-    acceptance: [{ id: a1, kind: command-succeeds }]
+    acceptance: [{ id: a1, kind: command-succeeds, target: "node --version" }]
 `;
   assert.throws(
     () => loadTaskPlan(numericPack, { changeId: "demo" }),
@@ -314,7 +365,7 @@ test("1.1 NEGATIVE: a wrong-shaped pack/agent is refused and named", () => {
     kind: implement
     agent: 7
     files: ["lib/x.js"]
-    acceptance: [{ id: a1, kind: command-succeeds }]
+    acceptance: [{ id: a1, kind: command-succeeds, target: "node --version" }]
 `;
   assert.throws(
     () => loadTaskPlan(numericAgent, { changeId: "demo" }),
@@ -589,8 +640,8 @@ test("1.2 a tasks.yaml change fans out to per-task cards; a planless change repo
   fs.writeFileSync(path.join(changeDir, "proposal.md"), "# demo\n");
   fs.writeFileSync(path.join(changeDir, "tasks.md"), "- [ ] 1.1 do\n");
   fs.writeFileSync(path.join(changeDir, "tasks.yaml"), yaml([
-    { id: "1.1", kind: "implement", acceptance: [{ id: "unit", kind: "command-succeeds" }] },
-    { id: "2.1", kind: "review", acceptance: [{ id: "verdict", kind: "command-succeeds" }] },
+    { id: "1.1", kind: "implement", acceptance: [{ id: "unit", kind: "command-succeeds", target: "node --version" }] },
+    { id: "2.1", kind: "review", acceptance: [{ id: "verdict", kind: "command-succeeds", target: "node --version" }] },
     { id: "3.1", kind: "verify", acceptance: [{ id: "evidence", kind: "output-contains", expect: "pass" }] },
   ]));
   const legacyDir = path.join(dir, "openspec", "changes", "demo-legacy");
@@ -654,8 +705,8 @@ test("6.1 NEGATIVE full chain: a plan with no verify card cannot be merged and n
   freshDb("no-verify");
   const w = wave();
   const plan = loadTaskPlan(yaml([
-    { id: "1.1", kind: "implement", files: ["lib/x.js"], acceptance: [{ id: "unit", kind: "command-succeeds" }] },
-    { id: "2.1", kind: "review", acceptance: [{ id: "verdict", kind: "command-succeeds" }] },
+    { id: "1.1", kind: "implement", files: ["lib/x.js"], acceptance: [{ id: "unit", kind: "command-succeeds", target: "node --version" }] },
+    { id: "2.1", kind: "review", acceptance: [{ id: "verdict", kind: "command-succeeds", target: "node --version" }] },
   ]), { changeId: "demo" });
 
   // The REAL card→ledger bridge: the same objects the dispatcher builds, put
