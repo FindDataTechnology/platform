@@ -44,6 +44,68 @@ export const ENV_GATED_PENDING = "env_gated_pending";
 // The one reason a cross-repo card may carry when only one side landed.
 export const UNPAIRED_CROSS_REPO = "unpaired_cross_repo";
 
+// ── Gate evidence contract (wire-tide-gate-verdict-into-settle 3.2) ────────
+//
+// ONE definition of what a gate run is fed. Three lanes used to carry their
+// own copy of this mapping (dispatch, the acceptance probe, the chain probe),
+// so "which files did the worktree show" could drift between the settle path
+// and the probe that watches it. The collectors below are pure: the real git
+// read is `probeDeliverable` (server/tide-convergence.js); these turn its
+// result plus the turn result into the gate's evidence object.
+//
+// The shape (read by runTideGate and server/tide-acceptance-probe.js):
+//   changedFiles  probeDeliverable().anyFiles — a REAL base-diff + untracked
+//                 read, or null when the worktree was not read. null is not
+//                 []: an unread worktree is "cannot judge", never "zero files".
+//   workspace     the worktree root acceptance reads real files in
+//   exitCode      the turn's real exit code, or null when not captured
+//   output        the turn's text
+//   artifacts     runner-reported artifacts
+//   success       runner-reported success boolean, when it gave one
+
+// Reasons that mean the worktree was actually read by probeDeliverable. A
+// probe that never reached git ("no_cwd", "cwd_missing", "not_a_git_worktree",
+// or a thrown error) must leave changedFiles absent.
+export const WORKTREE_READ_REASONS = Object.freeze(["deliverable_observed", "no_deliverable", "base_unreadable"]);
+
+/**
+ * Changed paths (whitelist-UNfiltered) from a probeDeliverable() result, or
+ * null when the worktree was not read. The gate compares every path against
+ * the whitelist, so it needs `anyFiles`; `files` is already whitelist-filtered
+ * and would make the check pass by construction.
+ */
+export function changedFilesFromDeliverable(deliverable) {
+  if (!deliverable || typeof deliverable !== "object") return null;
+  if (!WORKTREE_READ_REASONS.includes(String(deliverable.reason ?? ""))) return null;
+  return Array.isArray(deliverable.anyFiles) ? deliverable.anyFiles.slice(0, 200) : null;
+}
+
+// Numeric exit codes only. `Number(null)` is 0 and `Number("")` is 0 — reading
+// either as a clean exit would turn "not captured" into "passed".
+export function exitCodeOf(value) {
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
+  if (typeof value === "string" && value.trim() !== "" && Number.isFinite(Number(value))) return Number(value);
+  return null;
+}
+
+/**
+ * Assemble the evidence object for one gate run. `result` is the runner's turn
+ * result ({ text, exitCode, artifacts?, success? }); `deliverable` is the
+ * probeDeliverable() observation for the same worktree; `cwd` is that worktree.
+ */
+export function collectGateEvidence({ result = null, deliverable = null, cwd = null } = {}) {
+  const evidence = {
+    changedFiles: changedFilesFromDeliverable(deliverable),
+    workspace: typeof cwd === "string" && cwd ? cwd : null,
+    exitCode: exitCodeOf(result?.exitCode),
+    output: typeof result?.text === "string" ? result.text : "",
+    artifacts: Array.isArray(result?.artifacts) ? result.artifacts : [],
+  };
+  // A runner that reports its own success boolean outranks a derived exit
+  // code; omitting the field lets buildAcceptanceProbe derive it.
+  if (typeof result?.success === "boolean") evidence.success = result.success;
+  return evidence;
+}
 
 function check(id, status, reason = null, evidence = null) {
   return { id, status, reason, evidence };

@@ -28,7 +28,7 @@ import { HEARTBEAT_MS } from "../lib/turn-claim.js";
 import { buildTidePrompt, buildTideContinuePrompt, readTideTaskCard } from "./tide-task-card.js";
 import { TASK_FIELDS, TASK_ID_FIELD } from "./tide-task-fields.js";
 import { TIDE_CARD_KIND_FIELD, TIDE_CARD_NEEDS_FIELD, TIDE_CARD_ROLE_FIELD } from "./tide-task-plan.js";
-import { runTideGate, TIDE_GATE_CHECKS, ENV_GATED_PENDING, UNPAIRED_CROSS_REPO, evaluateCrossRepoPairing } from "./tide-gate.js";
+import { runTideGate, TIDE_GATE_CHECKS, ENV_GATED_PENDING, UNPAIRED_CROSS_REPO, evaluateCrossRepoPairing, collectGateEvidence } from "./tide-gate.js";
 import { buildCiProbe, buildGithubCiProbe, buildOpenSpecProbe } from "./tide-gate-probes.js";
 import {
   classifyConvergence,
@@ -251,43 +251,12 @@ export function gateWireEnabled(env = process.env) {
   return GATE_ENV_FALSY.has(String(raw).trim().toLowerCase());
 }
 
-// Reasons that mean the worktree was actually read by probeDeliverable. A
-// probe that never reached git ("no_cwd", "cwd_missing", "not_a_git_worktree",
-// or a thrown error) must leave changedFiles absent: an unread worktree is
-// "cannot judge the whitelist", not "zero files changed".
-const WORKTREE_READ_REASONS = new Set(["deliverable_observed", "no_deliverable", "base_unreadable"]);
-
-function changedFilesOf(deliverable) {
-  if (!deliverable || typeof deliverable !== "object") return null;
-  if (!WORKTREE_READ_REASONS.has(String(deliverable.reason ?? ""))) return null;
-  // The gate compares EVERY changed path against the whitelist, so it needs
-  // `anyFiles`; `files` is already whitelist-filtered and would make the check
-  // circular (it would pass by construction).
-  return Array.isArray(deliverable.anyFiles) ? deliverable.anyFiles.slice(0, 200) : null;
-}
-
-// Numeric exit codes only: Number(null) is 0, and "not captured" must not read
-// as a clean exit.
-function exitCodeOf(result) {
-  const raw = result?.exitCode;
-  if (typeof raw === "number") return Number.isFinite(raw) ? raw : null;
-  if (typeof raw === "string" && raw.trim() !== "" && Number.isFinite(Number(raw))) return Number(raw);
-  return null;
-}
-
-function gateEvidenceOf({ result, deliverable, cwd }) {
-  const evidence = {
-    changedFiles: changedFilesOf(deliverable),
-    workspace: typeof cwd === "string" && cwd ? cwd : null,
-    exitCode: exitCodeOf(result),
-    output: typeof result?.text === "string" ? result.text : "",
-    artifacts: Array.isArray(result?.artifacts) ? result.artifacts : [],
-  };
-  // A runner that reports its own success boolean outranks a derived exit
-  // code; omitting the field lets buildAcceptanceProbe derive it.
-  if (typeof result?.success === "boolean") evidence.success = result.success;
-  return evidence;
-}
+// Reasons that mean the worktree was actually read by probeDeliverable live in
+// tide-gate.js with the evidence collector itself (3.2): one definition, no
+// second copy here. An unread worktree is "cannot judge the whitelist", not
+// "zero files changed". The evidence builder is `collectGateEvidence` from
+// tide-gate.js — the dispatch lane and the chain probe feed the gate the same
+// shape from the same function.
 
 /** The four check ids, all unknown, when the gate itself could not run. */
 function unjudgeableGate(task, err) {
@@ -701,7 +670,7 @@ export async function dispatchTask({
       && lastVerdict?.verdict === "converged";
     let gate = null;
     if (shouldGate) {
-      const gateEvidence = gateEvidenceOf({ result, deliverable: lastDeliverable, cwd });
+      const gateEvidence = collectGateEvidence({ result, deliverable: lastDeliverable, cwd });
       const probes = await gateProbesOf({
         task,
         evidence: gateEvidence,

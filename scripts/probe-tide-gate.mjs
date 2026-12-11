@@ -37,14 +37,14 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { spawn } from "node:child_process";
 import { probeDeliverable } from "../server/tide-convergence.js";
+// The worktree-read reason set and the anyFiles mapping live in
+// server/tide-gate.js (3.2) so this probe and the dispatch lane cannot drift:
+// any reason outside that set means "could not judge", and changedFiles must
+// stay absent rather than become [].
+import { changedFilesFromDeliverable } from "../server/tide-gate.js";
 
 const require = createRequire(import.meta.url);
 const SELF = fileURLToPath(import.meta.url);
-
-// Reasons that mean the worktree was actually read (same set as
-// server/tide-dispatch.js). Any other reason means "could not judge", and
-// changedFiles must stay absent rather than become [].
-const WORKTREE_READ_REASONS = new Set(["deliverable_observed", "no_deliverable", "base_unreadable"]);
 
 /** Map a gate verdict onto the probe's distribution bucket. Pure. */
 export function bucketOf(verdict) {
@@ -72,8 +72,7 @@ export function changedFilesOf(task) {
     baseSha: task?.baseSha ?? null,
     fileWhitelist: Array.isArray(task?.fileWhitelist) ? task.fileWhitelist : [],
   });
-  if (!WORKTREE_READ_REASONS.has(String(d?.reason ?? ""))) return null;
-  return Array.isArray(d.anyFiles) ? d.anyFiles.slice(0, 200) : null;
+  return changedFilesFromDeliverable(d);
 }
 
 /**

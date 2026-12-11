@@ -13,6 +13,10 @@
 // (tide-gate.js header: machine checks, never an LLM judgement).
 
 import { evaluateAcceptance } from "../facet/acceptance/acceptance.js";
+// The exit-code normalization is the gate's own (tide-gate.js 3.2): the
+// collector that fills evidence.exitCode and the reader below must agree on
+// what "not captured" means, so there is exactly one definition.
+import { exitCodeOf } from "./tide-gate.js";
 
 /**
  * Build the `probes.acceptance` hook for one task run.
@@ -86,14 +90,6 @@ function evaluatorEvidence(evidence) {
     output: typeof ev.output === "string" ? ev.output : "",
     facts,
   };
-}
-
-// Numeric exit codes only. `Number(null)` is 0 and `Number("")` is 0 — reading
-// either as a clean exit would turn "not captured" into "passed".
-function exitCodeOf(value) {
-  if (typeof value === "number") return Number.isFinite(value) ? value : null;
-  if (typeof value === "string" && value.trim() !== "" && Number.isFinite(Number(value))) return Number(value);
-  return null;
 }
 
 // `evaluateAcceptance` splits verdicts into machine[] and judged[]; this
