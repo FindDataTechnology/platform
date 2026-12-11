@@ -11,3 +11,26 @@ tasks:
         target: scripts/tide-run-backlog.mjs
         expect: "tide-steward"
     cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: tide-steward-merge-card
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: merge-card-shape-reviewed
+        kind: file-contains
+        target: scripts/tide-run-backlog.mjs
+        expect: "MERGE_PLACEHOLDER_ROLE"
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-steward-merge-card
+    needs: ["2.1"]
+    files: []
+    acceptance:
+      - id: runner-tests-green
+        kind: command-succeeds
+        command: node --test scripts/test-tide-regate.mjs
+    cls: codeable
