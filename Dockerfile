@@ -386,6 +386,11 @@ COPY --chown=node:node --from=builder /app/*.js ./
 # commit the tree did not contain).
 COPY --chown=node:node --from=builder /app/BUILD-INFO.json ./
 COPY --chown=node:node --from=builder /app/server ./server
+# fd-payments/ is a workspace package (src/) imported by server/turn-pricing.js
+# (2026-12-11: sub2api credential convergence moved createGatewayAdmin there);
+# without it the image boots and dies on the first pricing read with
+# ERR_MODULE_NOT_FOUND — same explicit-whitelist class as the facet COPY line.
+COPY --chown=node:node --from=builder /app/fd-payments ./fd-payments
 # gateway/ is imported by server.js (the mini-program identity modules,
 # add-single-process-mp-auth); /app/*.js does not descend into dirs, and a
 # missing dir here boots the image just fine until its first import — the
