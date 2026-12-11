@@ -97,10 +97,21 @@ const IMPLEMENTER = "tide-implementer";
 const noRole = has("no-role");
 let packRef = arg("pack", null);
 let agentId = arg("agent", null);
+// --dry-run composes a plan and dispatches nothing, so role binding is moot
+// there (a dry-run must never hard-fail on a missing role pack — that would
+// break every test/CI plan check that has no fleet-packs sibling). The gate
+// only refuses a REAL dispatch.
+const isDryRun = has("dry-run");
 if (!noRole && !packRef) {
   if (existsSync(ROLE_PACK_DEFAULT)) {
     packRef = ROLE_PACK_DEFAULT;
     if (!agentId) agentId = IMPLEMENTER;
+  } else if (isDryRun) {
+    // plan-only: leave packRef null, the plan still prints; a real dispatch
+    // without a role pack (below, non-dry-run) is what gets refused.
+    if (!has("no-role")) {
+      console.error("[tide-run-backlog] --dry-run without a role pack on disk; plan composes packless (real dispatch would refuse).");
+    }
   } else {
     // No role pack on disk but a real change dispatch: refuse rather than
     // silently run packless. Escape hatches are explicit and named.

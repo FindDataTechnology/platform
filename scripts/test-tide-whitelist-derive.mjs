@@ -34,7 +34,7 @@ function fixture(tasksMd) {
 function derive(repo) {
   const r = spawnSync(process.execPath, [
     SCRIPT, "--changes", CHANGE, "--repo", repo, "--cwd", repo,
-    "--db", path.join(repo, "tide-test.db"), "--dry-run",
+    "--db", path.join(repo, "tide-test.db"), "--dry-run", "--no-role",
   ], {
     encoding: "utf8",
     env: { ...process.env, TIDE_WHITELIST_DUMP: "1" },
