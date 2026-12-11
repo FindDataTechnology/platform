@@ -82,6 +82,7 @@ test("priority: first priority harness that is actually available wins; none →
 
 test("limits: per-harness + total from config; absent = Infinity (old behaviour)", () => {
   const config = { limits: { perHarness: { doubao: 7, claude: 5 }, total: 11 } };
+  // perHarnessPerHour: null = 未配置按小时上限（显式区别于键不存在——老配置读出来也要有这一键）
   assert.deepEqual(harnessLimitFor({ name: "doubao", config }), { perHarness: 7, total: 11, perHarnessPerHour: null });
   assert.deepEqual(harnessLimitFor({ name: "claude", config }), { perHarness: 5, total: 11, perHarnessPerHour: null });
   assert.deepEqual(harnessLimitFor({ name: "qwen", config }), { perHarness: Infinity, total: 11, perHarnessPerHour: null });
