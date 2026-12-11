@@ -1,0 +1,13 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: career-compat-paste-fixes
+    files:
+      - fd_recruitment_mcp/compat_entry.py
+      - tests/test_career_compat_entry.py
+    acceptance:
+      - id: compat-tests-green
+        kind: command-succeeds
+        command: python3 -m pytest tests/test_career_compat_entry.py -q
+    cls: codeable
