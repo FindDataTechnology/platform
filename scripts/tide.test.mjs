@@ -439,10 +439,10 @@ test("every skill's internals really are in references/ (信息不丢失)", () =
   }
 });
 
-test("manifest and the five frontmatter versions are one number, and skills[] matches disk", () => {
+test("manifest and the six frontmatter versions are one number, and skills[] matches disk", () => {
   const { version, skills } = packSkills(PACK);
-  assert.equal(version, "1.5.0");
-  const onDisk = ["tide-ask", "tide-dispatch", "tide-merge", "tide-pack-change", "tide-status"];
+  assert.equal(version, "1.6.0");
+  const onDisk = ["tide-ask", "tide-dispatch", "tide-merge", "tide-onboard", "tide-pack-change", "tide-status"];
   assert.deepEqual([...skills].sort(), onDisk);
   for (const name of onDisk) {
     const v = frontmatterVersion(readFileSync(path.join(PACK, "skills", name, "SKILL.md"), "utf8"));
