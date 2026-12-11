@@ -101,6 +101,26 @@ if (readyCount === 0) {
   emit("pass", { ready: 0, reason: "no dispatchable work" });
 }
 
+// Breakdown for the coordinator (informational, does NOT change the verdict):
+// "fresh" = never claimed (clearly needs a first dispatch); "rework" = claimed
+// before and back to ready (failed/needs-recheck). Both are dispatchable; the
+// split just tells a coordinator where to look first instead of guessing.
+let breakdown = null;
+try {
+  const fresh = db
+    .prepare(
+      `SELECT COUNT(*) c FROM task_ledger t
+        WHERE t.status IN ('ready','offered')
+          AND NOT EXISTS (SELECT 1 FROM task_events e WHERE e.task_id = t.task_id AND e.kind = 'task.claimed')
+          AND NOT EXISTS (
+            SELECT 1 FROM task_events e WHERE e.task_id = t.task_id AND e.kind = 'task.env_gated_pending'
+              AND e.id = (SELECT MAX(e2.id) FROM task_events e2 WHERE e2.task_id = t.task_id AND e2.kind IN ('task.env_gated_pending','task.gate','task.settled'))
+          )`,
+    )
+    .get().c;
+  breakdown = { fresh, rework: readyCount - fresh };
+} catch { /* breakdown is best-effort */ }
+
 let lastClaimAt = null;
 try {
   const row = db
@@ -116,12 +136,13 @@ const ageMin = lastClaimAt ? Math.floor((now - lastClaimAt) / 60000) : Infinity;
 const lastClaimAgoMin = Number.isFinite(ageMin) ? ageMin : null;
 
 if (ageMin <= WINDOW_MIN) {
-  emit("pass", { ready: readyCount, lastClaimAgoMin });
+  emit("pass", { ready: readyCount, lastClaimAgoMin, breakdown });
 }
 
 emit("fail", {
   ready: readyCount,
   lastClaimAgoMin,
+  breakdown,
   reason:
     `${readyCount} dispatchable task(s) but no task.claimed in ${WINDOW_MIN}min — ` +
     `coordinator idle while work waits (dispatch a lane)`,
