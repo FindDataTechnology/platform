@@ -8,12 +8,12 @@
 
 ### Requirement: audit-ledger 插件包格式
 
-`packs/audit-ledger/` SHALL 为合法 facet 插件包：manifest 含 `facetPlugin` 段（`id: "audit-ledger"`、`provides.routes ⊆ ["/audit/*"]`、`contributes: ["service"]`、`requires.core` 为 semver 范围），entry MUST 位于 `PLUGIN_ENTRY_CANDIDATES` 之一并导出 `plugin` 对象。
+`packs/audit-ledger/` SHALL 为合法 facet 插件包：manifest 含 `facetPlugin` 段（`id: "audit"`——路由命名空间 `/<facetPlugin.id>/` 是宿主结构判据，pack 名另算 `audit-ledger`；`provides.routes ⊆ ["/audit/*"]`、`contributes: ["service"]`、`requires.core` 为 semver 范围），entry MUST 位于 `PLUGIN_ENTRY_CANDIDATES` 之一并导出 `plugin` 对象。
 
 #### Scenario: 声明校验与装载
 
 - **WHEN** `validateFacetPlugin(manifest.facetPlugin)` 对 `packs/audit-ledger/manifest.json` 运行
-- **THEN** 返回空错误集；`plugin list` 输出含 `audit-ledger`
+- **THEN** 返回空错误集；`plugin list` 输出含 `audit`（packId `audit-ledger`）
 
 #### Scenario: 越界声明被拒
 
