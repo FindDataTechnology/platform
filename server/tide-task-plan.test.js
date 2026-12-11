@@ -1085,3 +1085,50 @@ test("F11 1.1 降级与设备尾巴同档共存：ci 降级不往 verify 的尾�
   assert.equal(r.gateDowngrades.length, 1);
   assert.deepEqual(r.envGatedPending, [], "设备尾巴清单只由 verify 行携带，ci 降级不往里塞假 task id");
 });
+
+test("F11 1.1 无可读 checks 的卡不降级：没有四检就不许说「除 ci 外全 pass」", () => {
+  // 降级要证明「除 ci 外全 pass」，而这份证明只能来自 checks 本身。一份只有
+  // verdict/missing、没有任何 check 明细的卡（老 writer 或残缺 evidenceRef）
+  // 没有资格拿「没读到反例」当「没有反例」。
+  const bare = ciPendingImpl({ evidenceRef: { verdict: "unknown", missing: ["ci"] } });
+  const r = ciOnlyGatePendingOf("t", bare);
+  assert.equal(r.pending, false);
+  assert.equal(r.checks, 0);
+  assert.match(r.reason, /没有可读的 checks/);
+
+  // 明细为空数组是同一件事：长度 0 不是「四检全 pass」。
+  const empty = ciOnlyGatePendingOf("t", ciPendingImpl({ evidenceRef: { verdict: "unknown", checks: [], missing: ["ci"] } }));
+  assert.equal(empty.pending, false);
+  assert.match(empty.reason, /没有可读的 checks/);
+});
+
+test("F11 1.1 双源一致性：gate 自己的 missing 与 checks 对不上就不降级", () => {
+  // checks 只缺 ci（其余三检 pass），但 gate 自己的 missing 说着另一个缺口。
+  // 两份证据对不上时，降级不许挑对自己有利的那份读——真 gate 的 missing 是
+  // 由同一批 checks 算出来的，对不上即证明这份 detail 不是同一次判定的产物。
+  const contradiction = ciOnlyGatePendingOf("t", ciPendingImpl(), {
+    verdict: "unknown",
+    checks: ciUnknownChecks(),
+    missing: ["acceptance"],
+  });
+  assert.equal(contradiction.pending, false);
+  assert.match(contradiction.reason, /gate 自己的 missing=acceptance，不是只有 ci/);
+
+  // 多报一格同样拒：missing 必须恰好是 ["ci"]，不是「包含 ci」。
+  const extra = ciOnlyGatePendingOf("t", ciPendingImpl(), {
+    verdict: "unknown",
+    checks: ciUnknownChecks(),
+    missing: ["ci", "openspec"],
+  });
+  assert.equal(extra.pending, false);
+  assert.match(extra.reason, /不是只有 ci/);
+
+  // 正例对照：两份都说「只缺 ci」才降级（真 gate 的形状）。
+  const agree = ciOnlyGatePendingOf("t", ciPendingImpl(), {
+    verdict: "unknown",
+    checks: ciUnknownChecks(),
+    missing: ["ci"],
+  });
+  assert.equal(agree.pending, true);
+  assert.match(agree.reason, /^ci-not-covered: /);
+});
