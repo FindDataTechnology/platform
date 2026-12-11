@@ -175,3 +175,8 @@ reports/
 
 # facet CLI published bundle (built by prepack, never committed)
 facet/cli/dist/
+
+# Runtime materialization (pack personas carry internal workspace paths) — never commit/snapshot.
+.facet/
+.facet-home/
+.facet-chat-session.json
