@@ -929,6 +929,17 @@ if (stewardPlanChanges.length > 1) {
   console.error(`tide-run-backlog: --role steward 一次只收一个 plan change（本次 ${stewardPlanChanges.length} 个: ${stewardPlanChanges.join(", ")}）——逐条派合并回合`);
   return 2;
 }
+// A steward round's merge card is registered in the plan wave (see above), so
+// THAT wave is the offer lane this run drains. It must NOT open a second wave
+// on the same fleet: `createWave` refuses a fleet with any open wave, and the
+// plan wave is still open whenever the implementer run that produced the cards
+// was interrupted (or is still finishing) — the merge round then died with a
+// raw "Fleet ... already has an open wave" BEFORE it could offer the card it
+// exists to run. The steward registers nothing in a fresh wave anyway; the plan
+// wave is this run's wave, and finish() closes it below like any drained lane.
+const stewardAttachWaveId = stewardPlanChanges.length === 1
+  ? (stewardWaveByChange.get(stewardPlanChanges[0]) ?? null)
+  : null;
 // One open wave per fleet is the concurrency guard — but DIFFERENT fleets may
 // run in parallel (the user's "三个可以并行啊"). Default fleet keeps the old
 // single-backlog behavior; --fleet <name> opens a parallel lane.
@@ -936,11 +947,15 @@ if (stewardPlanChanges.length > 1) {
 // (measured 2026-12-11: "UNIQUE constraint failed: wave_ledger.wave_id" when
 // parallel lanes launched back-to-back). A short random suffix makes the id
 // unique without losing the sortable timestamp prefix.
-const wave = createWave({ customId: `backlog-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, fleetId: arg("fleet", "tide-backlog"), capacity: Number(arg("limit", "4")) });
-// A steward round's merge card is registered in the plan wave (see above), so
-// THAT wave is the offer lane this run drains — the freshly opened wave stays
-// empty and is closed at the end. Every other round drains its own new wave.
-const dispatchWaveId = stewardPlanChanges.length === 1 ? stewardWaveByChange.get(stewardPlanChanges[0]) : wave.waveId;
+const wave = stewardAttachWaveId
+  ? { waveId: stewardAttachWaveId }
+  : createWave({ customId: `backlog-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, fleetId: arg("fleet", "tide-backlog"), capacity: Number(arg("limit", "4")) });
+// `wave` above is owned by this run only when createWave made it. Early exits
+// (dry-run, refusal) close an owned wave so no lane is left open — but they
+// must never close the PLAN wave a steward merely attaches to: a dry-run that
+// closes the real plan wave would corrupt the very lane it was inspecting.
+const ownsRunWave = stewardAttachWaveId === null;
+const dispatchWaveId = stewardAttachWaveId ?? wave.waveId;
 
 // One plan task = one card. The prompt names the card's OWN row (id, kind,
 // acceptance) so a worker never has to guess which slice of the change it owns:
@@ -1541,7 +1556,7 @@ if (legacyChanges.length > 0) {
 }
 
 if (dryRun) {
-  closeWave(wave.waveId); // no dispatch → no open wave left behind
+  if (ownsRunWave) closeWave(wave.waveId); // no dispatch → no open wave left behind (never the attached plan wave)
   console.log(`[tide-run-backlog] --dry-run: ${built.length} card(s) planned, nothing dispatched.`);
   return 0;
 }
@@ -1557,7 +1572,7 @@ if (!has("allow-in-flight")) {
   try {
     for (const dir of guarded) assertRepoDispatchable(dir, { expectBranch });
   } catch (e) {
-    closeWave(wave.waveId); // refused run leaves no open wave behind
+    if (ownsRunWave) closeWave(wave.waveId); // refused run leaves no open wave behind (never the attached plan wave)
     console.error(`[tide-run-backlog] ${e.message}`);
     return 3;
   }
@@ -1576,7 +1591,7 @@ const written = reclaimAndRegister(built, {
   log: (line) => console.log(`[tide-run-backlog] ${line}`),
 });
 if (written.error) {
-  closeWave(wave.waveId);
+  if (ownsRunWave) closeWave(wave.waveId);
   console.error(`[tide-run-backlog] ${written.error.change}: 旧任务 ${written.error.taskId} 仍有 active claim (${written.error.code})，拒绝重派——先 settle 再派（单卡恢复: tide requeue ${written.error.taskId}）`);
   return 3;
 }
@@ -2126,10 +2141,10 @@ function exportTails() {
 }
 const finish = (code, line) => {
   exportTails();
+  // A steward round attaches to the plan wave instead of opening one (see the
+  // stewardAttachWaveId block): `wave.waveId` IS that lane, so this close is the
+  // same invariant — the wave this run drained ends closed — for both shapes.
   closeWave(wave.waveId);
-  // A steward round drained the plan wave (already closed — idempotent no-op);
-  // closing it again keeps the "the wave this run drained is closed" invariant
-  // true for both shapes.
   if (dispatchWaveId !== wave.waveId) { try { closeWave(dispatchWaveId); } catch { /* already gone */ } }
   // Batch-collection compliance check (role-dispatch-by-default G3): before the
   // wave closes, say loudly whether the coordinator itself verified anything a
