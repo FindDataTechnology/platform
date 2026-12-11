@@ -380,8 +380,22 @@ test("--fix materializes the whole skill tree and converges", () => {
 
 // ── 5. the shipped skill surface keeps the human contract ──────────────────
 
-const LIMITS = { "tide-status": 45, "tide-merge": 60, "tide-dispatch": 60, "tide-ask": 30 };
+const LIMITS = { "tide-status": 45, "tide-merge": 60, "tide-dispatch": 60, "tide-ask": 30, "tide-pack-change": 60 };
 const BLACKLIST = ["assertMergeAllowed", "MERGE_REQUIRES_CONDUCTOR", "env_gated_pending", "TIDE_SESSION_MAX", "pairId", "queueHealth"];
+
+/**
+ * Which references file holds each skill's agent-facing detail. Kept as a table
+ * (not a name-derived guess) so a fifth skill can't be added to LIMITS and then
+ * be silently exempt from the internals check: the parity assertion below reads
+ * all three tables.
+ */
+const REFERENCES = {
+  "tide-status": "gate-verdicts.md",
+  "tide-merge": "merge-internals.md",
+  "tide-dispatch": "dispatch-internals.md",
+  "tide-ask": "ask-internals.md",
+  "tide-pack-change": "pack-change-internals.md",
+};
 
 function bodyLines(file) {
   const text = readFileSync(file, "utf8");
@@ -412,18 +426,21 @@ test("every skill's internals really are in references/ (信息不丢失)", () =
     "tide-merge": ["assertMergeAllowed", "MERGE_REQUIRES_CONDUCTOR", "env_gated_pending", "unpaired_cross_repo"],
     "tide-dispatch": ["--fleet", "TIDE_SESSION_MAX", "REPO_IN_FLIGHT", "pairId"],
     "tide-ask": ["TASK_RUN_CWD_MISSING", "facetSessionId", "--resume"],
+    "tide-pack-change": ["template.json", "cast --check", "TIDE_ROLE_TOOLS", "provenance"],
   };
+  assert.deepEqual(Object.keys(need).sort(), Object.keys(LIMITS).sort(), "need 与 LIMITS 必须覆盖同一批技能，否则新技能漏检");
+  assert.deepEqual(Object.keys(REFERENCES).sort(), Object.keys(LIMITS).sort(), "REFERENCES 与 LIMITS 必须覆盖同一批技能，否则行数闸静默跳过");
   for (const [name, needles] of Object.entries(need)) {
     const dir = path.join(PACK, "skills", name, "references");
-    const text = readFileSync(path.join(dir, `${name === "tide-status" ? "gate-verdicts" : name === "tide-merge" ? "merge-internals" : name === "tide-dispatch" ? "dispatch-internals" : "ask-internals"}.md`), "utf8");
+    const text = readFileSync(path.join(dir, REFERENCES[name]), "utf8");
     for (const n of needles) assert.ok(text.includes(n), `${name} references 缺 ${n}`);
   }
 });
 
-test("manifest and the four frontmatter versions are one number, and skills[] matches disk", () => {
+test("manifest and the five frontmatter versions are one number, and skills[] matches disk", () => {
   const { version, skills } = packSkills(PACK);
-  assert.equal(version, "1.4.0");
-  const onDisk = ["tide-ask", "tide-dispatch", "tide-merge", "tide-status"];
+  assert.equal(version, "1.5.0");
+  const onDisk = ["tide-ask", "tide-dispatch", "tide-merge", "tide-pack-change", "tide-status"];
   assert.deepEqual([...skills].sort(), onDisk);
   for (const name of onDisk) {
     const v = frontmatterVersion(readFileSync(path.join(PACK, "skills", name, "SKILL.md"), "utf8"));

@@ -1,11 +1,15 @@
 #!/usr/bin/env node
 // ── check-tide-skill-sync: the tide-guide pack source vs. what a harness has ──
 //
-// The four tide skills are written to be READ: a human opens SKILL.md and acts.
+// The tide skills are written to be READ: a human opens SKILL.md and acts.
 // That only holds if the copy in `<dotdir>/skills/` is the copy in
 // `packs/tide-guide/skills/` — and nothing enforced that. The measured drift
 // that motivated this gate: pack source said 1.3.0, `~/.claude/skills/tide-*`
-// said 1.2.0, and all four were a byte apart, silently.
+// said 1.2.0, and every one of them was a byte apart, silently.
+//
+// The skill set is never hardcoded here: it comes from `manifest.json`'s
+// `skills[]`, so a new skill (tide-pack-change, 1.5.0) is covered the moment it
+// is declared — `--fix` materializes it and the next check compares it.
 //
 // Compares, per skill named in `manifest.json`, the WHOLE skill directory
 // (SKILL.md + references/**) and the frontmatter version:

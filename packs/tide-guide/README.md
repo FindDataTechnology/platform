@@ -1,6 +1,6 @@
 # tide-guide（潮汐使用指南）
 
-随包分发的四个动词技能，构成 tide 的一整个循环：**dispatch（派波次）→ status / ask（看与追问）→ merge（gate pass 后收尾）**。
+随包分发的四个动词技能，构成 tide 的一整个循环：**dispatch（派波次）→ status / ask（看与追问）→ merge（gate pass 后收尾）**。第五份 `tide-pack-change` 不在这个循环里：它是**改 tide 编制本身**的说明书（改 persona / 技能 / 工具面时读它，像 openspec-propose/apply/archive 之于 openspec）。
 
 `SKILL.md` 是**人读面**（≤60 行：何时用 → 一条命令 → 真实输出 → 人会犯的错 → 失败怎么办）；agent 才需要的判定枚举、flag 全表、JSON 形状在各技能的 `references/`。
 
@@ -19,9 +19,12 @@ packs/tide-guide/
     ├── tide-ask/                 # 对 worker 续问（facet chat --resume）
     │   ├── SKILL.md
     │   └── references/ask-internals.md
-    └── tide-merge/               # gate pass 后的合并收尾
+    ├── tide-merge/               # gate pass 后的合并收尾
+    │   ├── SKILL.md
+    │   └── references/merge-internals.md
+    └── tide-pack-change/         # 改编制本身：template → cast --check → 真铸 → 发布前闸
         ├── SKILL.md
-        └── references/merge-internals.md
+        └── references/pack-change-internals.md
 ```
 
 **正本只有这一份。** 装机副本是它的物化产物，不要直接改副本。
@@ -38,7 +41,7 @@ packs/tide-guide/
 | `zcode` | `~/.zcode/skills/` |
 | `gemini-cli` / `qwen` / `opencode` / `qoder` / `pi` / `openclaw` / `hermes` / `trae` / `workbuddy` | 各自的 `<dotdir>/skills/` |
 
-本机实例：`~/.claude/skills/{tide-dispatch,tide-status,tide-ask,tide-merge}/SKILL.md`。
+本机实例：`~/.claude/skills/{tide-dispatch,tide-status,tide-ask,tide-merge,tide-pack-change}/SKILL.md`。
 项目级安装（`--project <dir>`）落在 `<dir>/<dotdir>/skills/`，不动用户级目录。
 
 ## 改完怎么同步
@@ -77,7 +80,7 @@ node scripts/check-tide-skill-sync.mjs --json    # CI/脚本面：{ok, violation
 
 ```bash
 prev=$(mktemp -d)
-for s in tide-dispatch tide-status tide-ask tide-merge; do
+for s in tide-dispatch tide-status tide-ask tide-merge tide-pack-change; do
   mkdir -p "$prev/$s"
   cp "packs/tide-guide/skills/$s/SKILL.md" "$prev/$s/SKILL.md"
   diff -q "packs/tide-guide/skills/$s/SKILL.md" "$prev/$s/SKILL.md" && echo "$s ok"
@@ -88,7 +91,7 @@ done
 
 ## 版本约定
 
-- **内容变更 ⇒ 必须 bump `manifest.json` 的 `version`**（语义版本，当前 1.4.0）。`version` 是装机方判断「要不要重装」的唯一信号。
+- **内容变更 ⇒ 必须 bump `manifest.json` 的 `version`**（语义版本，当前 1.5.0）。`version` 是装机方判断「要不要重装」的唯一信号。
 - **新增技能 ⇒ 同时改两处**：新建 `skills/<name>/SKILL.md`，并把 `<name>` 加进 `manifest.skills[]`。install 只装清单里列出的技能——`tide-merge` 就是这么进 1.2.0 的。
 - 技能 frontmatter 的 `metadata.version` 跟包版本对齐；`scripts/check-tide-skill-sync.mjs` 把这条做成红灯，四处版本不一致即违例。
 - `manifest.skills[].description` 与对应 `SKILL.md` 的 frontmatter `description` 保持一致（触发面是同一句话）。
