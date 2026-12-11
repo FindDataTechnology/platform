@@ -38,7 +38,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // `workRoutePaths()` 解析结果），并且把「上次进程死时还在排队」的记录按它
 // 唯一还能进来的形态喂进去：安装目录里的旧 jobs.json（6.1 的导入面）。
 const JOBS_FILE = path.join(store, "jobs.json");
-const CELL_ROOT = process.env.FACET_ROOT = path.join(store, "facet-work");
+process.env.FACET_ROOT = path.join(store, "facet-work");
+const CELL_ROOT = process.env.FACET_ROOT;
 
 // 一次「上次进程死时还在排队」的任务。时间戳取现在：`firstQueuedAt` 若写成远古
 // 时刻，sweep 会先把它当老化丢掉，两条用例就都测不到派发缝了。`cron` 是旧契约里
