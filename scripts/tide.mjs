@@ -48,7 +48,7 @@ import { runCwdOf } from "../server/tide-task-card.js";
 //              and dispatched INTO the package.
 const HOME_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const REPO = process.cwd();
-const TIDE_COMMANDS = ["status", "budget", "list", "show", "events", "dispatch", "ask", "cancel", "pair-repair", "env-round", "reconcile"];
+const TIDE_COMMANDS = ["status", "budget", "list", "show", "events", "dispatch", "ask", "cancel", "pair-repair", "env-round", "reconcile", "blueprint"];
 
 /**
  * The exec-type worker scripts this wrapper delegates to. They live in
@@ -211,6 +211,9 @@ export function usageText() {
     "           [--wave <id>] [--tails] [--dry-run] [--json]",
     "  reconcile [--apply] [--json]   台账与仓库 change 落点对账：archived→done，elsewhere/superseded/orphaned 列出",
     "                                 默认只报告（零写入），--apply 显式写入，--json 结构化输出",
+    "  blueprint list|show <story>|board|audit [--product <id>] [--gates <file>] [--out <file>]",
+    "                                 读产品蓝图 + 台账算故事级 verdict（同一纯函数的另一种渲染；",
+    "                                 不需要台账也能跑，缺台账时按「未判」如实标注）",
     "  help                           本用法",
     "",
     "读命令都支持 --json（结构化输出，供 AI/CI 消费）。",
@@ -583,6 +586,16 @@ export async function computeWavePairing(ledger, waveId) {
 
 async function main(argv) {
   const cmd = argv[0] ?? null;
+
+  // `blueprint` is a read face over blueprints + the story aggregator. It must
+  // run BEFORE the ledger import: the ledger needs better-sqlite3 and opens (or
+  // creates) a DB, and a read-only story view must not depend on either — a
+  // machine without the native module still answers honestly ("未判").
+  if (cmd === "blueprint") {
+    const { blueprintMain } = await import("./tide-blueprint.mjs");
+    return await blueprintMain(argv.slice(1), { root: REPO });
+  }
+
   const ledger = await import("../lib/wave-ledger.js");
   ledger.configureWaveLedgerDb(dbPathOf(argv));
 

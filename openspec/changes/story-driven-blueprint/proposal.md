@@ -1,3 +1,10 @@
+---
+stories:
+  - S-story-status-one-screen
+  - S-story-traceable-to-change
+  - S-blueprint-coauthor-draft
+---
+
 # Proposal
 
 ## Why
@@ -8,6 +15,16 @@
 2. **没有用户故事层**——OpenSpec 的 WHEN/THEN 场景只活在 change 的 spec delta 里（churn 一次就归档），没有跨 change 持久的「用户故事」对象；故事与 change 的**关系**也无处记录（实查：`related_changes` 类字段零命中，task_ledger 只有 `change_id` 单向）。
 3. **验收判据的单元是 task 不是 story**——gate 四项检查（file-whitelist/ci/acceptance/openspec）判 task；「这个用户故事到底验没验过」没有一处回答。
 4. **人机共创的语法已经存在但没接**——`conversational-build`（多轮结构化草稿 + 人确认是唯一写门 + 可追溯来源）与 `studio-ai-drafting`（AI 起草=加速器非自动化）是全仓已在执行的共创纪律；产品蓝图的共创**必须复用这套语法，不另造**。
+
+## Stories
+
+本 change 服务产品蓝图 `product-blueprints/yizuo.yaml` 的三条用户故事（两侧登记只写 id，不复述内容）：
+
+- `S-story-status-one-screen` — 一屏看到故事状态的面板
+- `S-story-traceable-to-change` — 故事 ↔ change 双向反查
+- `S-blueprint-coauthor-draft` — 共创草稿，采用前文件不变
+
+蓝图侧 `user_stories[].links.changes` 已登记本 change；`node scripts/check-product-blueprint.mjs changes --strict` 核对两侧一致。
 
 ## What Changes
 

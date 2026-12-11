@@ -100,6 +100,11 @@ const FlowBoardPage = lazy(() => import("@/pages/FlowBoardPage").then((m) => ({ 
 // Tide board (facet-board-hardening): 壹座's read-only view of a facet
 // deployment's tide ledger (config-driven endpoint VITE_TIDE_BOARD_URL).
 const TideBoardPage = lazy(() => import("@/pages/TideBoardPage").then((m) => ({ default: m.TideBoardPage })));
+// Product blueprint story board (story-driven-blueprint 6.1): the first real
+// product surface written directly on the paradigm layer. `/blueprints` is
+// already the Studio blueprint redirect (a different object), so the product
+// blueprint keeps the directory name it lives under.
+const BlueprintsPage = lazy(() => import("@/pages/BlueprintsPage").then((m) => ({ default: m.BlueprintsPage })));
 const FleetPage = lazy(() => import("@/pages/FleetPage").then((m) => ({ default: m.FleetPage })));
 const FleetsPage = lazy(() => import("@/pages/FleetsPage").then((m) => ({ default: m.FleetsPage })));
 const FleetConsolePage = lazy(() =>
@@ -564,6 +569,9 @@ export default function App() {
             {/* Tide board (facet-board-hardening): read-only tide ledger view,
                 config-driven (VITE_TIDE_BOARD_URL); shows 未接入 when unset. */}
             <Route path="/tide" element={<TideBoardPage />} />
+            {/* Product blueprint story board (story-driven-blueprint): story-level
+                acceptance, rendered from the aggregator's board snapshot. */}
+            <Route path="/product-blueprints" element={<BlueprintsPage />} />
             {/* Desktop Wanxing fleet console (add-desktop-fleet-console): the
                 seat's live snapshot + the public catalog, read-only via the
                 cell's proxy lane. */}
