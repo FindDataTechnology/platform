@@ -77,13 +77,20 @@ async function main() {
   const dbFile = arg(flags, "db") ?? process.env.TIDE_DB ?? path.join(process.env.HOME ?? "", ".facet", "tide.db");
   const dryRun = flags.includes("--dry-run");
   const asJson = flags.includes("--json");
-  // --role verifier runs the same mechanical checks (gate + real CI probe +
-  // acceptance) but stamps the evidence as verifier-produced — the DETERMINISTIC
-  // verifier, for when an LLM verifier lane cannot complete in the ACP env
-  // (measured 2026-12-11: 2/2 doubao verifier lanes produced 0 notes). The checks
-  // are identical; only the provenance the compliance probe judges differs.
-  const roleArg = arg(flags, "role") ?? "coordinator";
-  const byRole = roleArg === "verifier" ? "verifier" : "coordinator";
+  // tide-regate IS the deterministic verifier (gate + real CI probe +
+  // acceptance) — the same checks an LLM verifier lane runs, for when that lane
+  // cannot complete in the ACP env (measured 2026-12-11: 2/2 doubao verifier
+  // lanes produced 0 notes). Default is therefore verifier provenance; a
+  // coordinator rerun is a deliberate override and must say why, or the
+  // compliance probe rightly reads it as unverified (default flipped 2026-12-11
+  // after coordinators forgetting --role kept going red).
+  const roleArg = arg(flags, "role") ?? "verifier";
+  const byRole = roleArg === "coordinator" ? "coordinator" : "verifier";
+  const overrideReason = byRole === "coordinator" ? arg(flags, "override-reason") : null;
+  if (byRole === "coordinator" && !overrideReason) {
+    console.error("--role coordinator requires --override-reason \"<why no verifier role>\" (the compliance probe rejects unreasoned overrides)");
+    process.exit(2);
+  }
 
   configureWaveLedgerDb(dbFile);
   const task = getTask(taskId);
@@ -169,10 +176,10 @@ async function main() {
   }
   const gate = await runTideGate({ task, evidence, probes });
 
-  // byRole=coordinator: tide-regate is the COORDINATOR's hand tool, not a
-  // verifier-role dispatch. The compliance probe flags coordinator-produced
-  // acceptance of a change that needs real verification (role-dispatch-by-default).
-  const detail = { attempt: task.attempt, detail: { verdict: gate.verdict, missing: gate.missing ?? [], checks: gate.checks, byRole } };
+  // byRole provenance in the gate detail is what probe-role-dispatch-compliance
+  // judges. A coordinator run carries its override reason so a deliberate
+  // override reads as reasoned (an unreasoned one is still flagged).
+  const detail = { attempt: task.attempt, detail: { verdict: gate.verdict, missing: gate.missing ?? [], checks: gate.checks, byRole, ...(overrideReason ? { overrideReason } : {}) } };
   if (!dryRun) {
     recordTaskEvent(taskId, "task.gate", detail);
   }

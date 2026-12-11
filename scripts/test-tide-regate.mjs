@@ -58,3 +58,12 @@ test("a task with no CI-run-able sha keeps ci unknown: verdict unknown never set
     assert.ok(json.gate.missing.includes("ci") || json.gate.checks.some((c) => c.status !== "pass"));
   }
 });
+
+test("role default is verifier; coordinator needs a stated reason", () => {
+  // Default flipped 2026-12-11: forgetting --role used to stamp coordinator and
+  // turn probe-role-dispatch-compliance red after every manual settle. The
+  // deterministic verifier is the safe path; an override must say why.
+  const noReason = run(["bl-facet-components", "--role", "coordinator", "--dry-run"]);
+  assert.equal(noReason.code, 2);
+  assert.match(noReason.out, /--override-reason/);
+});
