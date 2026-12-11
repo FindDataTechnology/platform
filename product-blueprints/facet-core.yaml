@@ -4,7 +4,7 @@
 # 三条进入通道：AI 共创产草稿 → 人采用；人直接改本文件（strict 机检兜底）；
 # agent 提议进提案箱，人确认后才写入。人确认是唯一写门。
 schema: product-blueprint/v1
-version: 6
+version: 7
 updated: 2026-12-11
 
 vision: >-
@@ -139,7 +139,81 @@ user_stories:
         when: 校验器核对 uses.components
         then: 所填 id 与机检解析的导出名一致，不产生 USES_COMPONENT_UNKNOWN
 
+# ac-oct-2 判据的存量命中分类清单（机器读：test/facet-plugin-host.test.mjs 的
+# blueprintAllowlist() 解析本块）。词面 grep 会命中同形异义（hosted session 功能名、
+# self-hosted 文案），每一条都须在此逐行分类；新增命中未分类即 CI 红。
+allowlist:
+  - file: "facet/fleets-routes.js"
+    text: "// hosted mode because the ledger is process-global and last-write-wins)."
+    class: "doc-comment"
+  - file: "facet/index.js"
+    text: "// authentication: a hosted deployment shows its own ledger to any logged-in"
+    class: "doc-comment"
+  - file: "facet/index.js"
+    text: "//   hosted (login configured)   → registerTideOverviewRoutes 401s anonymous,"
+    class: "doc-comment"
+  - file: "facet/index.js"
+    text: "// Hosted session endpoints (facet-hosted-runtime 1.x): start / streamed turn /"
+    class: "doc-comment"
+  - file: "facet/index.js"
+    text: "// stopped the scheduler and the hosted sessions but never closed the socket，"
+    class: "doc-comment"
+  - file: "facet/session-routes.js"
+    text: "// ── Hosted session endpoints (facet-hosted-runtime 1.x / 2.1) ───────────────"
+    class: "doc-comment"
+  - file: "facet/session-routes.js"
+    text: "// consumes. A hosted session is start → turn* → stop; this module owns exactly"
+    class: "doc-comment"
+  - file: "facet/session-routes.js"
+    text: "// The stated request shape is {baseUrl, apiKey, model}. On the hosted lane"
+    class: "doc-comment"
+  - file: "facet/session-routes.js"
+    text: "/** Child env for a hosted session: ambient model credentials removed. */"
+    class: "doc-comment"
+  - file: "facet/session-routes.js"
+    text: "throw Object.assign(new Error(`harness '${harness}' is not registered on the hosted lane`), { code: -32005, harness });"
+    class: "error-message"
+  - file: "facet/session-routes.js"
+    text: "// `{ session, cleanup }` pair (the hosted dsh lane's scratch workspace)."
+    class: "doc-comment"
+  - file: "facet/session-routes.js"
+    text: "hosted: true,"
+    class: "wire-field"
+  - file: "facet/session-routes.js"
+    text: "note: \"hosted convenience layer over the kernel session runtime; local `facet chat` is the equivalent open-source path\","
+    class: "wire-field"
+  - file: "facet/tide-overview-routes.js"
+    text: "// this machine's operator data, never a hosted surface."
+    class: "doc-comment"
+  - file: "facet/cli/facet.js"
+    text: "// openclaw: node-hosted skills under the active state dir."
+    class: "doc-comment"
+  - file: "facet/browser-domain/providers/steel.js"
+    text: "// Steel (github.com/steel-dev/steel-browser, Apache-2.0) is the self-hosted"
+    class: "doc-comment"
+  - file: "lib/pack-manifest.js"
+    text: "// Billing stance (v1): hosted only — \"my treat\" on the chat lane's"
+    class: "doc-comment"
+  - file: "lib/pack-manifest.js"
+    text: "if (f.stance !== undefined && f.stance !== \"hosted\") {"
+    class: "declared-value-check"
+  - file: "lib/pack-manifest.js"
+    text: "fail(errors, 'facade.stance must be \"hosted\" when present (v1)', `${fentry}.stance`);"
+    class: "error-message"
+  - file: "facet/pack-dashboard-routes.js"
+    text: "/** The response headers every hosted asset carries. No credential, ever. */"
+    class: "doc-comment"
+  - file: "facet/pack-dashboard-routes.js"
+    text: "* Mount the hosting route. Both postures mount it (local and hosted): the"
+    class: "doc-comment"
+  - file: "lib/pack-manifest.js"
+    text: "// dashboards): the pack's own UI code, carried as static assets and hosted by"
+    class: "doc-comment"
+
 history:
+  - version: 7
+    date: 2026-12-11
+    note: allowlist 分类清单随蓝图出片（notes 不在公开快照，CI-only 红两次的修法）
   - version: 6
     date: 2026-12-11
     note: us-plugin-add-only-diff 关联 audit-ledger-plugin——ac-pad 判据的执行对象（首个真插件包）落账
