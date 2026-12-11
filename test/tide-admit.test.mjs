@@ -13,8 +13,8 @@
 //   node --test test/tide-admit.test.mjs
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
@@ -25,6 +25,7 @@ import { TIDE_GATE_CHECKS } from "../server/tide-task-fields.js";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const TIDE = path.join(REPO, "scripts", "tide.mjs");
+const PROBE = path.join(REPO, "scripts", "probe-merge-admission-compliance.mjs");
 const CHANGE = "expose-tide-merge-admission";
 
 const tmpDirs = [];
@@ -290,4 +291,102 @@ test("缺 --change → exit 2，stderr 给用法", () => {
   const r = runAdmit([], db);
   assert.equal(r.status, 2, `实得 ${r.status}`);
   assert.match(r.stderr, /--change <change-id>/);
+});
+
+// ── 7. merge-admission-compliance 探针：真 git 轨迹 + 真台账 ─────────────
+//
+// merge-steward-lane 4.2. 判据是「done 的实现卡已合入 HEAD 祖先链，却没有
+// detail.ok=true 的 task.merge_admission」。这里用真 git 造两条轨迹：分支已删
+// 但留了命名它的 merge commit（可判「已合入」），与分支不存在且无轨迹（block）。
+// 绿不是目标——负例必须先红，补一条 ok 事件后才转绿。
+
+const GIT_ID = ["-c", "user.email=t@t", "-c", "user.name=t"];
+
+/** A real repo: base on main, a worker branch merged with --no-ff, branch deleted. */
+function mergedRepo() {
+  const dir = mkdtempSync(path.join(tmpdir(), "tide-merge-repo-"));
+  tmpDirs.push(dir);
+  execFileSync("git", ["init", "-q", "-b", "main"], { cwd: dir });
+  writeFileSync(path.join(dir, "a.txt"), "a\n");
+  execFileSync("git", ["-C", dir, "add", "a.txt"]);
+  execFileSync("git", ["-C", dir, ...GIT_ID, "commit", "-q", "-m", "base"]);
+  execFileSync("git", ["-C", dir, "checkout", "-q", "-b", "tide/demo"]);
+  writeFileSync(path.join(dir, "b.txt"), "b\n");
+  execFileSync("git", ["-C", dir, "add", "b.txt"]);
+  execFileSync("git", ["-C", dir, ...GIT_ID, "commit", "-q", "-m", "worker delivery"]);
+  execFileSync("git", ["-C", dir, "checkout", "-q", "main"]);
+  execFileSync("git", ["-C", dir, ...GIT_ID, "merge", "-q", "--no-ff", "-m", "Merge branch 'tide/demo' into main", "tide/demo"]);
+  // The real cards' branches were deleted after the merge: the probe must fall
+  // back to the merge commit's subject, not declare "cannot judge".
+  execFileSync("git", ["-C", dir, "branch", "-D", "tide/demo"]);
+  return dir;
+}
+
+/** A done implement card pointing at a repo/branch (the probe reads the card). */
+function doneImplementOn(waveId, taskId, { repo, branch }) {
+  ledger.createTask({
+    taskId,
+    waveId,
+    changeId: CHANGE,
+    kind: "implement",
+    repo,
+    baseSha: "deadbeef",
+    branch,
+    fileWhitelist: ["a.txt"],
+    acceptance: [{ id: "a1", kind: "command-succeeds" }],
+    deliverable: "required",
+    card: { title: CHANGE, source: { tide: { changeId: CHANGE, repo, branch } } },
+  });
+  toReady(taskId);
+  const done = ledger.completeTask(taskId, { gate: passingGate() });
+  assert.equal(done.ok, true, `completeTask(${taskId}): ${done.code ?? done.error ?? ""}`);
+}
+
+function runProbe(args, dbFile) {
+  return spawnSync(process.execPath, [PROBE, ...args, "--db", dbFile], {
+    cwd: REPO,
+    encoding: "utf8",
+    timeout: 60_000,
+  });
+}
+
+test("探针负例：已合入的 done 卡没有 ok merge_admission → fail 点名；补事件后 pass", () => {
+  const { db } = freshLedger();
+  const repo = mergedRepo();
+  const w = ledger.createWave({ customId: "wave-probe-merge" });
+  doneImplementOn(w.waveId, "bl-x--merge", { repo, branch: "tide/demo" });
+
+  const red = runProbe(["--since", "2020-01-01", "--repo", repo], db);
+  assert.equal(red.status, 1, `负例必须 exit 1，实得 ${red.status}\nstdout=${red.stdout}\nstderr=${red.stderr}`);
+  assert.match(red.stdout, /fail/);
+  assert.match(red.stdout, /bl-x--merge/, "fail 必须点名哪张卡");
+
+  // The fix is a recorded verdict — the gate's own or an override WITH a reason.
+  ledger.recordTaskEvent("bl-x--merge", "task.merge_admission", {
+    detail: { changeId: CHANGE, ok: true, coordinatorOverride: true, overrideReason: "夹具：历史合入补记" },
+  });
+  const green = runProbe(["--since", "2020-01-01", "--repo", repo], db);
+  assert.equal(green.status, 0, `补记后必须 exit 0，实得 ${green.status}\nstdout=${green.stdout}\nstderr=${green.stderr}`);
+  assert.match(green.stdout, /pass/);
+});
+
+test("探针三态：判不出的卡 → block（exit 2）；无卡可判 → block", () => {
+  const { db } = freshLedger();
+  const repo = mergedRepo();
+  const w = ledger.createWave({ customId: "wave-probe-block" });
+  doneImplementOn(w.waveId, "bl-x--merge", { repo, branch: "tide/demo" });
+  ledger.recordTaskEvent("bl-x--merge", "task.merge_admission", {
+    detail: { changeId: CHANGE, ok: true, overrideReason: "夹具：已判定的那张" },
+  });
+  // Branch deleted, no merge commit naming it → cannot tell merged from never.
+  doneImplementOn(w.waveId, "bl-x--lost", { repo, branch: "tide/lost" });
+
+  const block = runProbe(["--since", "2020-01-01", "--repo", repo], db);
+  assert.equal(block.status, 2, `判不出必须 exit 2，实得 ${block.status}\nstdout=${block.stdout}\nstderr=${block.stderr}`);
+  assert.match(block.stdout, /block/);
+  assert.match(block.stdout, /bl-x--lost/, "block 要点名判不出的卡");
+
+  const empty = runProbe(["--since", "2999-01-01", "--repo", repo], db);
+  assert.equal(empty.status, 2, `无卡可判也是 block，实得 ${empty.status}`);
+  assert.match(empty.stdout, /判不出不是通过/);
 });

@@ -33,6 +33,9 @@
 //   --facet-harness  harness passed to `facet chat` (default acp; dsh = built-in)
 //   --model     model passed through to `facet chat`
 //   --limit     max tasks dispatched per pass (default session-budget maxChildren)
+//   --role      lane role: implementer (default) | verifier | reviewer | steward.
+//               `steward` runs the merge round (tide-merge「0.5 主理人回合」)
+//               and lands `tide-steward` in task_claims.role.
 //   --db        wave-ledger db path (default a temp file — a backlog run is one wave)
 //   --dry-run   build the wave + report the plan, dispatch nothing
 //
@@ -125,8 +128,24 @@ const harness = arg("harness", "doubao");
 // packless path is reserved for an explicit A/B (`--no-role`) and is refused
 // otherwise. This makes the correct path the default and the wrong path loud.
 const ROLE_PACK_DEFAULT = path.join(REPO_ROOT, "..", "fleet-packs", "tide", "tide-coding-roles");
-const ROLE = (arg("role", "implementer") || "implementer").toLowerCase(); // implementer | verifier
-const IMPLEMENTER = ROLE === "verifier" ? "tide-verifier" : "tide-implementer";
+// The CLI word (`--role steward`) and the pack permission role (`tide-steward`)
+// are one mapping, not two spellings to keep in sync by hand. A typo is a
+// refusal: silently dispatching an unknown role as the implementer lane is the
+// exact "wrong lane, invisible" failure the role-binding gate exists to stop.
+// merge-steward-lane 3.3: `steward` is the merge round the tide-merge skill
+// dispatches after `tide admit` exits 0 — the coordinator never hand-merges.
+const ROLE_AGENTS = Object.freeze({
+  implementer: "tide-implementer",
+  verifier: "tide-verifier",
+  reviewer: "tide-reviewer",
+  steward: "tide-steward",
+});
+const ROLE = (arg("role", "implementer") || "implementer").toLowerCase(); // implementer | verifier | reviewer | steward
+if (!ROLE_AGENTS[ROLE]) {
+  console.error(`tide-run-backlog: unknown --role '${ROLE}'（implementer|verifier|reviewer|steward）`);
+  return 2;
+}
+const IMPLEMENTER = ROLE_AGENTS[ROLE];
 const noRole = has("no-role");
 let packRef = arg("pack", null);
 let agentId = arg("agent", null);
@@ -255,6 +274,16 @@ for (const change of changeList) {
   if (!existsSync(planPath)) {
     planByChange.set(change, null);
     continue;
+  }
+  // `--role steward` is the CLOSING merge round, not another implementation
+  // pass. A plan-driven change already has its implement/review/verify cards;
+  // re-dispatching them as one steward wave would reclaim the done rows and
+  // re-run the work it is supposed to merge. Refused here, before any wave
+  // exists, so a refusal leaves nothing open. The plan-card merge hand-off is
+  // merge-steward-lane 5.1 (a dedicated merge card), not this path.
+  if (ROLE === "steward") {
+    console.error(`tide-run-backlog: ${change}: --role steward 是收尾合并回合，不能重派 tasks.yaml 的分卡（会重置已 done 的实现卡并重跑）。plan 卡的合并回合见 merge-steward-lane 5.1（merge 占位卡）。`);
+    process.exit(2);
   }
   try {
     planByChange.set(change, loadTaskPlanFile(planPath, { changeId: change }));
@@ -388,6 +417,36 @@ function reviewerPromptFor(change, openspecRoot, { note = null, row = null } = {
     `- Do NOT edit feature code and do NOT tick checkboxes; a notes/ file is the only thing you may add.`,
     `- Do NOT git commit; tide settles the turn.`,
     `- A block without reasons is refused by the ledger (\`recordReview\`) — say why, with the pointer.`,
+  ].join("\n");
+}
+
+// The prompt a STEWARD worker gets (--role steward, merge-steward-lane 3.3).
+// The steward does NOT write feature code: it executes the merge the admission
+// gate already cleared — cherry-pick / fast-forward the worker branch, archive
+// the change, push the baseline branch — and reports what landed. This is the
+// dispatch shape `tide-merge`'s "0.5 主理人回合" calls; the coordinator session
+// only hands over the admit output and collects the result.
+function stewardPromptFor(change, openspecRoot, { note = null, row = null } = {}) {
+  return [
+    `MERGE OpenSpec change \`${change}\` in this working tree. You are the tide STEWARD role: your job is the merge round, NOT feature code.`,
+    `Read ${openspecRoot}/changes/${change}/{proposal,design,tasks,specs} first.`,
+    ...rowLines(change, openspecRoot, row),
+    ...(note ? [``, `Operator note (constraints for THIS run — obey it):`, note] : []),
+    ``,
+    `Precondition: \`tide admit --change ${change}\` exited 0 (the note carries its output). If it did not, STOP and report BLOCKED(no-admit) — a steward never opens a merge the gate refused.`,
+    ``,
+    `Your fixed actions (report real outputs, never fabricate):`,
+    `- Locate the worker branch this change was dispatched on (the card records \`branch\`) and the worktree that holds it.`,
+    `- \`git -C <worktree> status --porcelain\` first: another session's in-flight edits are a STOP, not a cleanup.`,
+    `- Merge with \`git -C <repo> merge --no-ff <worker-branch>\` into the baseline branch; a conflict is resolved in the worktree and named in your report.`,
+    `- \`openspec validate <change-id> --strict && openspec archive <change-id>\`; back up \`openspec/changes/<id>/specs/\` before archiving.`,
+    `- Push the baseline branch (\`git -C <repo> push origin <baseline>\`) — multi-repo changes push every repo.`,
+    `- Report: base branch, merged sha, archived path, push result — exact commands + real output.`,
+    ``,
+    `Hard rules:`,
+    `- Do NOT write or edit feature code; the merge round moves commits, it does not author them.`,
+    `- Do NOT \`git add -A\` / \`git reset --hard\`; only the files this change names may ride the merge.`,
+    `- Do NOT merge main, and do NOT fabricate a push: a refused push is reported with the exact error.`,
   ].join("\n");
 }
 
@@ -613,7 +672,11 @@ for (const change of changeList) {
   const cardFor = (taskId, repoPath, repoBranch, repoBase, extra = {}) => buildTideTaskCard({
     taskId,
     title: change,
-    prompt: ROLE === "verifier" ? verifierPromptFor(change, openspecRoot, { note: arg("note", null), repo: repoRoot }) : promptFor(change, openspecRoot, { envGated: cls.envGated, note: arg("note", null), subagents: harnessConfig?.subagents ?? "prefer" }),
+    prompt: ROLE === "verifier"
+      ? verifierPromptFor(change, openspecRoot, { note: arg("note", null), repo: repoRoot })
+      : ROLE === "steward"
+        ? stewardPromptFor(change, openspecRoot, { note: arg("note", null) })
+        : promptFor(change, openspecRoot, { envGated: cls.envGated, note: arg("note", null), subagents: harnessConfig?.subagents ?? "prefer" }),
     waveId: wave.waveId,
     changeId: change,
     repo: repoPath,
@@ -632,8 +695,14 @@ for (const change of changeList) {
     // The worker runs IN `runCwd` (cwdForTask below returns it for a single-repo
     // card); record that on the card so `tide ask` can land there without --cwd.
     const card = cardFor(taskId, repoRoot, branch, baseSha, { runCwd });
+    // A lane role is a property of the CARD — `taskRoleOf` reads it back at
+    // dispatch, and the claim row is written from it. Without this a legacy
+    // `--role steward` round ran as tide-steward but claimed `worker`, so the
+    // ledger could not tell the merge round apart (merge-steward-lane 3.3).
+    // Implementer stays undeclared to keep the historical `worker` default.
+    if (ROLE === "steward") card.source.tide[TIDE_CARD_ROLE_FIELD] = ROLE_AGENTS[ROLE];
     if (process.env.TIDE_PLAN_DUMP) {
-      console.log(`TIDE_PLAN ${JSON.stringify({ change, taskId, id: change, kind: "implement", role: null, needs: [], ledgerNeeds: [], deliverable: "required", acceptance, legacy: true })}`);
+      console.log(`TIDE_PLAN ${JSON.stringify({ change, taskId, id: change, kind: "implement", role: ROLE === "steward" ? ROLE_AGENTS[ROLE] : null, needs: [], ledgerNeeds: [], deliverable: "required", acceptance, legacy: true })}`);
     }
     // Registration is DEFERRED (below, after dry-run + in-flight gates): task
     // ids are deterministic, so a registered-then-abandoned row poisons every
@@ -935,9 +1004,13 @@ try {
           probe: scopedProbe,
           // The lane that produced the evidence. A plan card's kind names it;
           // a legacy card keeps the operator's --role (the pre-change field).
+          // `steward` is its own provenance: a merge round must not read as an
+          // implementer's gate evidence (merge-steward-lane 3.3).
           byRole: task?.kind === "verify" ? "verifier"
             : task?.kind === "review" ? "reviewer"
-              : ROLE === "verifier" ? "verifier" : "implementer",
+              : ROLE === "verifier" ? "verifier"
+                : ROLE === "reviewer" ? "reviewer"
+                  : ROLE === "steward" ? "steward" : "implementer",
         });
       } finally {
         // A turn that returned normally already settled its claim at the gate;

@@ -29,14 +29,29 @@
 ## 3. 主理人回合 + 协调者纪律
 
 - [ ] 3.1 pack 双书：`tide-steward` 的 `mcpTools` 增 `admit`/`merge`/`archive`（manifest `resources` + 顶层 `mcpServers` allowTools 两处）；`TIDE_ROLE_TOOLS["tide-steward"]` 同步 — **verify**: topology 测试绿
-- [ ] 3.2 `packs/tide-guide/skills/tide-merge/SKILL.md`：补「0.5 主理人回合」段（admit exit 0 后派 `--role steward`，永不手敲 git merge）与协调者纪律 — **verify**: 文件含该段，`tide-guide` 的 skill 测试绿
-- [ ] 3.3 `scripts/tide-run-backlog.mjs`：`--role steward` 通路验证（lane 以 steward 角色 dispatch 一次，claim role 正确落在 `task_claims.role`） — **verify**: fixture 跑一次、`task_claims` 行 role=steward
+  - **本轮跳过（调度指示）**: pack 正本在 **另一仓** `../fleet-packs/tide/tide-coding-roles/manifest.json`，且 `admit`/`merge`/`archive` 是 `tide` CLI 动词而非 `fd-memory` MCP 叶——照 2.2 记录的越界形态，加进 `TIDE_ROLE_TOOLS` 会同时触发 `TIDE_ROLE_MCP_TOOLS_WIDEN` 与「pack 必须声明 duty tool」。解除条件同 2.2：先定可调用形态，再同改 fleet-packs 两处 + 本仓 topology。
+- [x] 3.2 `packs/tide-guide/skills/tide-merge/SKILL.md`：补「0.5 主理人回合」段（admit exit 0 后派 `--role steward`，永不手敲 git merge）与协调者纪律 — **verify**: 文件含该段，`tide-guide` 的 skill 测试绿
+  - **证据**: `packs/tide-guide/skills/tide-merge/SKILL.md:31`（`## 0.5 主理人回合：合入派给 steward`，含真实命令 `tide dispatch --changes <id> --role steward ...`）·`:38`（协调者纪律）· 正文 60 行（上限 60，`scripts/tide.test.mjs` 的行数/黑名单闸）
+  - **复跑**: `node --test scripts/tide.test.mjs` → `tests 25 / pass 25 / fail 0`（含 `every tide skill body stays inside its line budget…`）
+- [x] 3.3 `scripts/tide-run-backlog.mjs`：`--role steward` 通路验证（lane 以 steward 角色 dispatch 一次，claim role 正确落在 `task_claims.role`） — **verify**: fixture 跑一次、`task_claims` 行 role=steward
+  - **证据**: `scripts/tide-run-backlog.mjs:137`（`ROLE_AGENTS`，`--role steward → tide-steward`；未知 role exit 2）·`:429`（`stewardPromptFor` 合并回合提示词）·`:677`（卡按 role 选提示词）·`:703`（legacy 卡写 `source.tide.role`，`taskRoleOf` 据此写 claim）·`:1009`（gate 事件 `byRole=steward`）·`:284`（plan 卡拒绝：`--role steward` 不重派 tasks.yaml 分卡，避免重置已 done 的实现卡；plan 合并回合留给 5.1）
+  - **红绿**: 新用例 `scripts/tide.test.mjs:486` —— 真 CLI 子进程 + fixture repo + 假 facet。改前（基线文件）`claim role 应为 tide-steward，实得 worker`（红）；改后 `task_claims.role=tide-steward`，facet `--agent tide-steward`，提示词含 `tide STEWARD role` 且无 `Implement OpenSpec change`（绿）。另 `scripts/tide.test.mjs:545` 钉住 plan 卡拒绝（exit 2，且不回生成波）
+  - **复跑**: `node --test --test-name-pattern="steward" scripts/tide.test.mjs` → `pass 2 / fail 0`
 
 ## 4. 追溯与探针
 
-- [ ] 4.1 对本晚三批已合入未过 admit 的改动（facet-plugin-host、flotilla 11.2/11.3、add-payment-ledger 2.4）写 `task.merge_admission` 事件（coordinatorOverride + 理由） — **verify**: 三张卡的事件存在且 detail.ok=true
-- [ ] 4.2 新 `scripts/probe-merge-admission-compliance.mjs`（pass/fail/block 三态，`--since` 默认 2026-12-12）：done 的实现卡若已合入 HEAD 祖先链而无 ok 的 merge_admission → fail 点名 — **verify**: 负例构建一次（fixture 台账 + 假 merge 轨迹）；登记 chain-probes.json（fd-infra-deploy 仓，跨仓项单列）
+- [x] 4.1 对本晚三批已合入未过 admit 的改动（facet-plugin-host、flotilla 11.2/11.3、add-payment-ledger 2.4）写 `task.merge_admission` 事件（coordinatorOverride + 理由） — **verify**: 三张卡的事件存在且 detail.ok=true
+  - **证据（真台账 `~/.facet/tide.db`）**: `bl-facet-plugin-host`（merge `a34bf364f`）· `bl-flotilla-multi-device-session-layer`（merge `82b739908`，flotilla 11.2/11.3 commit `5cbb6561f`）· `bl-add-payment-ledger-infrastructure`（merge `f8bd045bf`，2.4 commit `088b069cd`）各一条 `task.merge_admission`，`detail.ok=true`、`coordinatorOverride=true`、`overrideReason` 非空、`mergedInto=integrate/tide`
+  - **复跑（只读验证）**: `node --input-type=module -e '...listTaskEvents(...).filter(e=>e.kind==="task.merge_admission"&&e.detail?.ok===true)...'` → 三张卡各 `ok_events=1`（命令见本轮执行记录）
+  - **写入口（幂等，已有 ok 事件则 SKIP）**: `recordTaskEvent(taskId, "task.merge_admission", { detail: {...} })`（lib/wave-ledger.js:1261）
+- [x] 4.2 新 `scripts/probe-merge-admission-compliance.mjs`（pass/fail/block 三态，`--since` 默认 2026-12-12）：done 的实现卡若已合入 HEAD 祖先链而无 ok 的 merge_admission → fail 点名 — **verify**: 负例构建一次（fixture 台账 + 假 merge 轨迹）；登记 chain-probes.json（fd-infra-deploy 仓，跨仓项单列）
+  - **证据**: `scripts/probe-merge-admission-compliance.mjs:44`（`DEFAULT_SINCE`）·`:49`（`sinceMsOf`）·`:65`（`admissionOf`）·`:86`（`judgeCard` 三态纯判）·`:137`（`mergeTrajectoryOf`：分支 tip 祖先 + 已删分支的 merge-commit 轨迹；squash 判不出 → block）
+  - **负例红绿**: `test/tide-admit.test.mjs:353`（真 git：`--no-ff` 合入后删分支 → 探针 exit 1 点名 `bl-x--merge`；补一条 ok 事件 → exit 0）·`:373`（分支删且无 merge 轨迹 → block exit 2 点名；`--since 2999-01-01` 无卡可判 → block）
+  - **复跑**: `node --test test/tide-admit.test.mjs` → `tests 11 / pass 11 / fail 0`
+  - **真台账冒烟**: `node scripts/probe-merge-admission-compliance.mjs --since 2026-12-11` → `fail — 17 张已合入卡没有 detail.ok=true 的 task.merge_admission` + 12 张「判不出」（历史欠账，默认 `--since 2026-12-12` 不纳入；证明探针读真轨迹）
+  - **BLOCKED（跨仓）**: `chain-probes.json` 登记在 `fd-infra-deploy/tools/chain-probes.json`（另一仓，另分支 `lane-hi-reader-probes` 有未解冲突）。解除条件：在该仓加一条 `interval: daily`、命令指向本脚本的 probe，并验 `chain-probes-gate` 能读到它。
 - [ ] 4.3 `openspec validate merge-steward-lane --strict` + 归档 — **verify**: 退出码 0
+  - **本轮**: 只跑了 `openspec validate merge-steward-lane --strict` → `Change 'merge-steward-lane' is valid`（exit 0）；归档属收尾动作，留给主理人（本回合不 archive）
 
 ## 5. 第二阶段（正解，留 follow-up）
 
@@ -57,4 +72,17 @@
 - `node scripts/tide.mjs admit --change facet-plugin-host` → exit 1，`缺失: bl-facet-plugin-host:gate, review, verify`（该次判定按 spec 写入一条 `task.merge_admission`）
 
 未闭合三处（都要白名单/跨仓授权）：1.2 的 `--json` 第六键、2.2 的 pack 双书（fleet-packs + fd-memory）、把上面两个 /tmp 夹具搬进 `server/tide-task-plan.test.js` 与 `test/tide-admit.test.mjs`。
+
+## 本轮执行记录（tide/msl2 实施岗 · 3.2 / 3.3 / 4.1 / 4.2）
+
+调度指示：只做 3.2 / 3.3 / 4.1 / 4.2；3.1 的 pack 双书在 `fleet-packs` 另一仓，跳过（原因写在第 3 节 3.1 条目）。以下命令与输出均为本机真实返回（Node v26.13.0；`node_modules` 软链到 `../paas-tide/node_modules`）。
+
+- `node --test scripts/tide.test.mjs` → `tests 25 / pass 25 / fail 0`（改前 23/23，新增 steward 通路 + plan 拒绝两例 + 技能正文 60 行闸）
+- `node --test server/tide-task-plan.test.js` → `tests 25 / pass 25 / fail 0`（未改该文件，回归确认）
+- `node --test test/tide-admit.test.mjs` → `tests 11 / pass 11 / fail 0`（改前 9/9，新增探针负例/三态两例）
+- 3.3 红绿：`git stash push -- scripts/tide-run-backlog.mjs` 后跑 `node --test --test-name-pattern="steward" scripts/tide.test.mjs` → `claim role 应为 tide-steward，实得 worker`（红）；`git stash pop` 后同命令 → `pass 2 / fail 0`（绿）
+- 4.1 写入口（幂等）：`node --input-type=module -e '...recordTaskEvent(taskId, "task.merge_admission", { detail: { ok: true, coordinatorOverride: true, overrideReason: "…", mergedCommit: "…" } })...'` → `WROTE` × 3；只读复验 → 三张卡各 `ok_events=1`
+- 4.2 真台账冒烟（只读）：`node scripts/probe-merge-admission-compliance.mjs --since 2026-12-11` → `✗ fail — 17 张已合入卡没有 detail.ok=true 的 task.merge_admission`，另点名 12 张「判不出」（历史欠账；默认 `--since 2026-12-12` 不纳入）
+- 未跑全量（8GB 机器纪律，全量交 CI）；未 commit（Tide 闸结算本回合）
+- `node scripts/check-tide-skill-sync.mjs` → `tide-merge content` 漂移（pack 正本已改；本机 `~/.claude/skills` 安装副本未同步——本回合只改仓库文件，操作员可跑 `node scripts/check-tide-skill-sync.mjs --fix`）
 
