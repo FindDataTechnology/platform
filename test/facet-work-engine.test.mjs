@@ -9,7 +9,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createWorkStore } from "../packages/facet-kernel/src/work-store.js";
-import { createWorkEngine, createToolExecutor, WORK_STATES } from "../packages/facet-kernel/src/work.js";
+import { createWorkEngine, createToolExecutor, WORK_STATES, WORK_LEDGER_FIELDS, attributeUsage } from "../packages/facet-kernel/src/work.js";
 
 const T0 = Date.parse("2026-12-08T00:00:00.000Z");
 const MIN = 60_000;
@@ -305,4 +305,99 @@ test("update keeps the id, runs and paused state; cadence is replaced", async ()
   assert.equal(updated.card.input.prompt, "updated prompt");
   assert.equal(updated.nextAt, new Date(T0 + 2 * 3600_000).toISOString(), "next window follows the new every-2h grid");
   assert.equal(updated.acceptance[0].expect, "NEW");
+});
+
+// ── Envelope round trip (task-contract delta 「与既有卡片往返」) ───────────────
+//
+// A Run Card that loses `flow`/`site` on the way in cannot be handed back to the
+// host that exported it — the host would have to keep a second record to
+// remember where the task belongs. The kernel carries the fields it does not
+// interpret instead of dropping them, and still refuses host handles.
+
+test("card fields the kernel does not interpret survive declare — flow, site, ledger identity", () => {
+  const store = createWorkStore({ backend: "memory" });
+  const engine = createWorkEngine({ store, holder: "A" });
+  const declared = engine.declare(card("carry", {
+    flow: "ops/nightly",
+    site: "shenzhen-1",
+    sourceTag: "jobs.json",
+    principal: "user:chengsishi",
+    actor: "agent:faceter",
+    tenant: "finddata",
+    audience: "library",
+  }), { now: T0 });
+  assert.equal(declared.card.flow, "ops/nightly");
+  assert.equal(declared.card.site, "shenzhen-1");
+  assert.equal(declared.card.sourceTag, "jobs.json");
+  assert.equal(declared.card.principal, "user:chengsishi");
+  assert.equal(declared.card.actor, "agent:faceter");
+  assert.equal(declared.card.tenant, "finddata");
+  assert.equal(declared.card.audience, "library");
+
+  // Re-declaring the same id is still idempotent: one record, one envelope.
+  engine.declare(card("carry", { flow: "ops/nightly" }), { now: T0 });
+  assert.equal(engine.list().length, 1);
+
+  // Carrying fields is not a hole: a host handle is still refused at the door.
+  assert.throws(
+    () => engine.declare(card("bad", { sessionId: "s-1" }), { now: T0 }),
+    (err) => err.code === "INVALID_CARD",
+  );
+});
+
+// ── Ledger attribution (facet-work-route 「成本只记统一账本」) ─────────────────
+//
+// One execution = one row, in `unified-call-ledger`'s field shape, so the row
+// can be read by run / tenant / principal / tool without a second book, and it
+// names the task window it belongs to.
+
+test("the ledger row carries the unified-call-ledger fields, the task and its window", async () => {
+  const store = createWorkStore({ backend: "memory" });
+  const engine = createWorkEngine({ store, holder: "A", executors: [okExecutor()] });
+  engine.declare(card("attributed", {
+    tenant: "finddata",
+    principal: "user:c",
+    actor: "agent:a",
+    audience: "library",
+    cadence: { at: new Date(T0 + MIN).toISOString() },
+  }), { now: T0 });
+  await engine.tick(T0 + MIN);
+  const [row] = store.listRecords("ledger", { taskId: "attributed" });
+  for (const field of WORK_LEDGER_FIELDS) {
+    assert.ok(Object.hasOwn(row, field), `ledger row is missing '${field}'`);
+  }
+  assert.equal(row.run, "attributed:1");
+  assert.equal(row.task, "attributed");
+  assert.equal(row.tenant, "finddata");
+  assert.equal(row.principal, "user:c");
+  assert.equal(row.actor, "agent:a");
+  assert.equal(row.audience, "library");
+  assert.equal(row.tool, "ok");
+  assert.equal(row.outcome, "pass");
+  assert.deepEqual(row.tokens, { in: 1, out: 1 });
+  assert.equal(row.latency, 0);
+  assert.equal(row.ts, new Date(T0 + MIN).toISOString());
+  assert.equal(row.windowStart, new Date(T0 + MIN).toISOString());
+});
+
+test("attributeUsage: a row inside two windows belongs to neither (window_overlap), never double-counted", () => {
+  const rows = [
+    { ts: 1_000, tool: "only-a" },
+    { ts: 1_500, tool: "both" },
+    { ts: 9_000, tool: "neither" },
+  ];
+  const windows = [
+    { taskId: "a", start: 0, end: 2_000 },
+    { taskId: "b", start: 1_200, end: 2_000 },
+  ];
+  const out = attributeUsage(rows, windows);
+  assert.deepEqual(out.byTask.a.map((row) => row.tool), ["only-a"]);
+  assert.deepEqual(out.byTask.b, [], "the overlapping row is in neither task");
+  const overlap = out.excluded.find((item) => item.reason === "window_overlap");
+  assert.deepEqual(overlap.taskIds, ["a", "b"]);
+  assert.equal(overlap.row.tool, "both");
+  const orphan = out.excluded.find((item) => item.reason === "no_window");
+  assert.equal(orphan.row.tool, "neither");
+  // Recomputable: the same rows and windows yield the same attribution.
+  assert.deepEqual(attributeUsage(rows, windows), out);
 });

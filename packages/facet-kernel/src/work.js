@@ -64,7 +64,62 @@ export const EVIDENCE_KINDS = Object.freeze([
 
 const INTERVAL_UNITS = Object.freeze({ minute: 60_000, hour: 3_600_000, day: 86_400_000, week: 604_800_000 });
 
-const FORBIDDEN_CARD_KEYS = Object.freeze([
+/**
+ * Fields the kernel READS off a Run Card. Everything in this list survives a
+ * round trip: a host exports a card, the kernel stores it, a second host (or the
+ * same one later) imports it, and flow/site/verdict/history are unchanged
+ * (`task-contract` delta: 「与既有卡片往返」). Fields the kernel does not
+ * interpret are carried verbatim rather than dropped — a dropped `flow`/`site`
+ * is exactly the "second task model" the contract forbids.
+ */
+export const CARD_FIELDS = Object.freeze([
+  "id",
+  "title",
+  "input",
+  "requires",
+  "acceptance",
+  "budget",
+  "deadline",
+  "allowed_harnesses",
+  "cadence",
+  "workbench",
+  "space",
+  // Carried, not interpreted: the flow/site a card belongs to, the import tag,
+  // the upstream/guard wiring, and the ledger identity overrides.
+  "flow",
+  "site",
+  "sourceTag",
+  "upstream",
+  "guard",
+  "principal",
+  "actor",
+  "tenant",
+  "audience",
+]);
+
+/**
+ * Fields the kernel NORMALIZES itself (the rest of `CARD_FIELDS` is copied).
+ * Kept as a set so a new carried field cannot silently become normalized.
+ */
+const NORMALIZED_CARD_FIELDS = Object.freeze(new Set([
+  "id",
+  "title",
+  "input",
+  "requires",
+  "acceptance",
+  "budget",
+  "deadline",
+  "allowed_harnesses",
+  "cadence",
+  "workbench",
+  "space",
+]));
+
+/**
+ * Fields that would smuggle a host handle into the envelope (`task-contract`:
+ * 「MUST NOT 内嵌任一执行者的地址、会话或平台内部句柄」).
+ */
+export const CARD_FORBIDDEN_FIELDS = Object.freeze([
   "sessionId",
   "session",
   "cell",
@@ -76,6 +131,8 @@ const FORBIDDEN_CARD_KEYS = Object.freeze([
   "pid",
   "hostHandle",
 ]);
+
+const FORBIDDEN_CARD_KEYS = CARD_FORBIDDEN_FIELDS;
 
 // Legal transitions. `not_executed` and `committed` are terminal for one run;
 // an active recurring task is reset to `pending` by the engine's own cycle
@@ -723,6 +780,54 @@ export function createLocalLedger(store) {
   };
 }
 
+/**
+ * The row fields `unified-call-ledger` requires of every row, plus the two the
+ * work route adds to make a row attributable to a task window (`task`,
+ * `windowStart`) and to the executor that ran it. One execution writes one row
+ * carrying all of these; a host-injected ledger gets the same shape.
+ */
+export const WORK_LEDGER_FIELDS = Object.freeze([
+  "run",
+  "principal",
+  "actor",
+  "tenant",
+  "audience",
+  "tool",
+  "outcome",
+  "rows",
+  "tokens",
+  "latency",
+  "ts",
+  "grant_jti",
+  "task",
+  "windowStart",
+  "executor",
+]);
+
+/**
+ * Attribute usage rows to task windows (`unified-call-ledger` / facet-work-route
+ * 「成本只记统一账本」). A row inside exactly one window belongs to it. A row
+ * inside TWO OR MORE belongs to NONE — overlapping windows must not double-count
+ * — and is reported with `reason: "window_overlap"` naming both task ids. A row
+ * outside every window is reported as `"no_window"`. Nothing is silently dropped.
+ */
+export function attributeUsage(rows = [], windows = []) {
+  const byTask = new Map(windows.map((window) => [window.taskId, []]));
+  const excluded = [];
+  for (const row of rows) {
+    const ts = Number(row.ts ?? row.at ?? 0);
+    const hits = windows.filter((window) => ts >= Number(window.start) && ts <= Number(window.end));
+    if (hits.length === 1) {
+      byTask.get(hits[0].taskId).push(row);
+    } else if (hits.length > 1) {
+      excluded.push({ row, reason: "window_overlap", taskIds: hits.map((window) => window.taskId) });
+    } else {
+      excluded.push({ row, reason: "no_window", taskIds: [] });
+    }
+  }
+  return { byTask: Object.fromEntries(byTask), excluded };
+}
+
 // ── Card validation ────────────────────────────────────────────────────────
 
 function normalizeAcceptance(acceptance) {
@@ -760,6 +865,13 @@ export function validateRunCard(card) {
   if (!Number.isFinite(deadlineSeconds) || deadlineSeconds <= 0) fail("INVALID_CARD", "card.deadline.seconds_max must be a positive number");
   const requires = normalizeRequires(card.requires);
   const allowedHarnesses = Array.isArray(card.allowed_harnesses) ? card.allowed_harnesses.map(String) : [];
+  // Carry the fields the kernel does not interpret instead of dropping them, so
+  // a card survives export → import with its flow/site/identity intact.
+  const carried = {};
+  for (const key of CARD_FIELDS) {
+    if (NORMALIZED_CARD_FIELDS.has(key)) continue;
+    if (card[key] !== undefined) carried[key] = card[key];
+  }
   return {
     schema: "run-card/1",
     id: typeof card.id === "string" && card.id ? card.id : null,
@@ -773,6 +885,7 @@ export function validateRunCard(card) {
     space: typeof card.space === "string" && card.space ? card.space : null,
     workbench: typeof card.workbench === "string" && card.workbench ? card.workbench : null,
     cadence: card.cadence ? parseCadence(card.cadence) : null,
+    ...carried,
   };
 }
 
@@ -854,13 +967,36 @@ export function createWorkEngine({
     patch(task, "produced", { updatedAt: nowMs, verdict });
     const finalState = verdict.outcome === "pass" ? "committed" : "predicate_failed";
     const usage = isObject(evidence.usage) ? evidence.usage : {};
-    // ONE ledger row per execution. A host-injected ledger replaces the local
-    // one entirely — no second book.
+    const tokens = usage.tokensIn == null && usage.tokensOut == null
+      ? null
+      : { in: usage.tokensIn ?? 0, out: usage.tokensOut ?? 0 };
+    // ONE ledger row per execution, in `unified-call-ledger`'s field shape so it
+    // can be read by run / tenant / principal / tool without a second book. The
+    // ledger identity comes from the card's delegation fields (never from a
+    // caller's free-form input), falling back to the scheduling space.
+    // A host-injected ledger replaces the local one entirely — no second book.
     ledgerSink.append({
+      // unified-call-ledger fields
+      run: `${task.id}:${task.runs + 1}`,
+      principal: task.card?.principal ?? task.space,
+      actor: task.card?.actor ?? null,
+      tenant: task.card?.tenant ?? task.space,
+      audience: task.card?.audience ?? null,
+      tool: executor.name,
+      outcome: verdict.outcome,
+      rows: usage.rows ?? null,
+      tokens,
+      latency: nowMs - startedAt,
+      ts: iso(nowMs),
+      grant_jti: usage.grantJti ?? usage.grant_jti ?? null,
+      // work-route attribution: which task window this row belongs to
+      task: task.id,
+      windowStart,
+      executor: executor.name,
+      // legacy/read-surface fields kept for existing readers
       id: `${task.id}:${task.runs + 1}`,
       taskId: task.id,
       kind: executor.kind,
-      executor: executor.name,
       provider: usage.provider ?? null,
       model: usage.model ?? null,
       tokensIn: usage.tokensIn ?? null,
@@ -868,7 +1004,6 @@ export function createWorkEngine({
       costUsd: usage.costUsd ?? null,
       startedAt: iso(startedAt),
       endedAt: iso(nowMs),
-      windowStart,
       windowEnd: iso(nowMs),
       source: catchUp ? "catch-up" : manual ? "manual" : "cadence",
     });
@@ -1207,4 +1342,4 @@ export function createWorkEngine({
   return engine;
 }
 
-export { createWorkStore, workStoreError };
+export { createWorkStore, workStoreError, chooseBackend, WORK_BOOK_FILES } from "./work-store.js";

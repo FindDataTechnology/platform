@@ -231,6 +231,11 @@ function openSqlite(filePath) {
 
 function openJsonl(filePath) {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  // Opening the store CREATES the book. The empty file is the on-disk marker
+  // that this root's book is jsonl: without it, `chooseBackend` sees "no book"
+  // and a later process on a node:sqlite runtime would start an empty sqlite
+  // book beside this one (the split this backend must not cause).
+  if (!fs.existsSync(filePath)) fs.writeFileSync(filePath, "");
   const tasks = new Map();
   const leases = new Map(); // `${kind}\u0000${key}` -> lease
   const records = []; // {seq, kind, taskId, at, row}
@@ -422,26 +427,71 @@ function openMemory() {
   };
 }
 
+// ── Book selection ──────────────────────────────────────────────────────────
+
+/** The file each durable backend owns. The name IS the book's identity. */
+export const WORK_BOOK_FILES = Object.freeze({ sqlite: "work.sqlite", jsonl: "work.events.jsonl" });
+
+/**
+ * Pick the backend for `auto` by looking at the book ALREADY in this root
+ * first, and only then at the runtime.
+ *
+ * Picking by runtime alone splits one user root into two books the moment two
+ * processes disagree about `node:sqlite`: one writes `work.events.jsonl`, the
+ * other `work.sqlite`, and each lists zero tasks. That breaks
+ * substrate-kernel's "任务与排期状态归用户根并跨 harness 存活": the same root
+ * would show a different schedule per harness. Follow the book; refuse rather
+ * than silently start a second, empty one.
+ *
+ * `hasSqlite` is injectable so the refusal path is testable on a runtime that
+ * does ship `node:sqlite`.
+ */
+export function chooseBackend({ root = null, backend = "auto", hasSqlite = sqliteAvailable() } = {}) {
+  if (backend !== "auto") return backend;
+  const sqliteBook = root ? path.join(root, WORK_BOOK_FILES.sqlite) : null;
+  const jsonlBook = root ? path.join(root, WORK_BOOK_FILES.jsonl) : null;
+  const hasSqliteBook = sqliteBook ? fs.existsSync(sqliteBook) : false;
+  const hasJsonlBook = jsonlBook ? fs.existsSync(jsonlBook) : false;
+  if (hasSqliteBook) {
+    if (!hasSqlite) {
+      throw workStoreError(
+        "BACKEND_UNAVAILABLE",
+        `this user root holds a sqlite work store (${WORK_BOOK_FILES.sqlite}) but node:sqlite is unavailable on this runtime (Node >= 22.5); refusing to start a second, empty ${WORK_BOOK_FILES.jsonl} beside it`,
+        { backend: "sqlite", root, legal: ["run this harness on a runtime with node:sqlite", "point this harness at a different root"] },
+      );
+    }
+    return "sqlite";
+  }
+  if (hasJsonlBook) return "jsonl";
+  return hasSqlite ? "sqlite" : "jsonl";
+}
+
 // ── Factory ─────────────────────────────────────────────────────────────────
 
 /**
  * Open a work store.
- *   createWorkStore({ dir })                  → auto backend (sqlite, else jsonl)
+ *   createWorkStore({ dir })                  → auto: follow the book in this root, else sqlite if available
  *   createWorkStore({ backend: "jsonl", dir }) → explicit
  *   createWorkStore({ backend: "memory" })     → ephemeral (probe/tests)
- *   createWorkStore({ file })                  → explicit path
+ *   createWorkStore({ file })                  → explicit path (backend inferred from the extension)
  */
 export function createWorkStore({ dir = null, file = null, backend = "auto" } = {}) {
   if (!dir && !file && backend !== "memory") {
     dir = path.join(os.homedir(), ".facet", "work");
   }
   const root = dir ?? (file ? path.dirname(file) : null);
-  const chosen = backend === "auto" ? (sqliteAvailable() ? "sqlite" : "jsonl") : backend;
+  // An explicit path IS the book identity: never put a sqlite database in a
+  // `.jsonl` path (or the reverse) merely because this runtime has sqlite.
+  const chosen = file && backend === "auto"
+    ? (/\.jsonl$/i.test(file) ? "jsonl" : "sqlite")
+    : backend === "auto"
+      ? chooseBackend({ root })
+      : backend;
   if (!WORK_STORE_BACKENDS[chosen]) {
     throw workStoreError("INVALID_BACKEND", `unknown work store backend '${chosen}' (known: ${Object.keys(WORK_STORE_BACKENDS).join(", ")})`);
   }
   if (chosen === "memory") return openMemory();
-  const filePath = file ?? path.join(root, chosen === "sqlite" ? "work.sqlite" : "work.events.jsonl");
+  const filePath = file ?? path.join(root, WORK_BOOK_FILES[chosen]);
   if (chosen === "sqlite") {
     try {
       return openSqlite(filePath);
@@ -449,7 +499,7 @@ export function createWorkStore({ dir = null, file = null, backend = "auto" } = 
       // A missing/unsupported node:sqlite falls back to JSONL (D4). A real
       // corrupt-file error keeps its code and is not silently downgraded.
       if (backend === "sqlite") throw err;
-      return openJsonl(path.join(root, "work.events.jsonl"));
+      return openJsonl(path.join(root, WORK_BOOK_FILES.jsonl));
     }
   }
   return openJsonl(filePath);

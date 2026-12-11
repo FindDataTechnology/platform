@@ -15,7 +15,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { createWorkStore } from "../packages/facet-kernel/src/work-store.js";
+import { createWorkStore, chooseBackend, WORK_BOOK_FILES } from "../packages/facet-kernel/src/work-store.js";
 
 const STORE_MODULE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../packages/facet-kernel/src/work-store.js");
 
@@ -122,5 +122,61 @@ test("unknown backend and record kind are structured rejections", () => {
   assert.throws(() => createWorkStore({ backend: "bogus" }), (err) => err.code === "INVALID_BACKEND");
   const s = createWorkStore({ backend: "memory" });
   assert.throws(() => s.append("bogus", { taskId: "x" }), (err) => err.code === "INVALID_RECORD_KIND");
+  s.close();
+});
+
+// ── Book identity (facet-work-route 2.2 / substrate-kernel 任务归用户根) ─────
+//
+// `auto` used to pick by runtime alone. One user root then held two books the
+// moment two harnesses disagreed about node:sqlite, and each saw zero tasks —
+// the schedule vanished when you changed harness. These pin "follow the book".
+
+test("auto follows the book already in the root, not the runtime", () => {
+  const dir = tmpDir("facet-book-");
+  // A jsonl book already exists (a harness without node:sqlite made it).
+  fs.writeFileSync(path.join(dir, WORK_BOOK_FILES.jsonl), "");
+  const s = createWorkStore({ dir });
+  assert.equal(s.backend, "jsonl", "auto must follow the jsonl book already in this root");
+  s.putTask(task("kept"));
+  s.close();
+
+  const reopened = createWorkStore({ dir });
+  assert.equal(reopened.backend, "jsonl");
+  assert.equal(reopened.getTask("kept").id, "kept", "the next harness reads the same book — the task is not lost");
+  assert.equal(fs.existsSync(path.join(dir, WORK_BOOK_FILES.sqlite)), false, "no second, empty sqlite book was started beside it");
+  reopened.close();
+});
+
+test("auto refuses to start a second book when the root holds sqlite this runtime cannot read", () => {
+  const dir = tmpDir("facet-book-refuse-");
+  fs.writeFileSync(path.join(dir, WORK_BOOK_FILES.sqlite), "");
+  assert.throws(
+    () => chooseBackend({ root: dir, hasSqlite: false }),
+    (err) => err.code === "BACKEND_UNAVAILABLE" && err.details.backend === "sqlite" && err.details.legal.length > 0,
+  );
+  assert.equal(chooseBackend({ root: dir, hasSqlite: true }), "sqlite");
+  assert.equal(chooseBackend({ root: dir }), "sqlite", "this runtime ships node:sqlite, so the existing book opens");
+});
+
+test("a fresh root records which book it created, so the next opener follows it", () => {
+  const dir = tmpDir("facet-book-fresh-");
+  const first = createWorkStore({ dir });
+  const chosen = first.backend;
+  assert.ok(["sqlite", "jsonl"].includes(chosen));
+  first.putTask(task("first"));
+  first.close();
+  assert.equal(fs.existsSync(path.join(dir, WORK_BOOK_FILES[chosen])), true, "the chosen book exists on disk");
+  const second = createWorkStore({ dir });
+  assert.equal(second.backend, chosen, "the next opener follows the recorded book");
+  assert.equal(second.getTask("first").id, "first");
+  second.close();
+});
+
+test("opening a jsonl book creates the on-disk marker even before the first write", () => {
+  const dir = tmpDir("facet-book-marker-");
+  const book = path.join(dir, WORK_BOOK_FILES.jsonl);
+  assert.equal(fs.existsSync(book), false);
+  const s = createWorkStore({ dir, backend: "jsonl" });
+  assert.equal(fs.existsSync(book), true, "an empty book file is the marker that this root's book is jsonl");
   s.close();
 });
