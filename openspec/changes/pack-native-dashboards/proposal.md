@@ -1,4 +1,16 @@
+---
+stories:
+  - us-pack-carries-dashboard
+  - us-dashboard-three-channels
+---
+
 # Proposal
+
+## Stories
+
+- `us-pack-carries-dashboard`
+- `us-dashboard-three-channels`
+
 
 ## Why
 

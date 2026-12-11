@@ -1,0 +1,92 @@
+# 产品蓝图：tide-dashboard（pack 原生看板）
+
+# 三条进入通道：AI 共创产草稿 → 人采用；人直接改本文件（strict 机检兜底）；
+# agent 提议进提案箱，人确认后才写入。人确认是唯一写门。
+schema: product-blueprint/v1
+version: 1
+updated: 2026-12-11
+
+vision: >-
+  pack 携带的看板是 pack 的一部分：装上就能看，卸掉就消失，宿主只提供托管与发现，
+  不替 pack 写页面；同一份看板产物在 standalone / facet 嵌入 / 壹座 三处行为一致。
+
+problem: >-
+  今天的看板绑死在宿主里：tide 看板是壹座的一个页面（web/src/pages/TideBoardPage.tsx），
+  facet 的看板要宿主手写，pack 无法自带走板。于是每个新产品面都要宿主改动，
+  这正是「新增能力=新增插件、核心零改动」要拆掉的形态。
+
+outcomes:
+  - id: O1
+    text: 一个 pack 声明 dashboard 段并携带构建产物，安装后宿主自动托管、可被发现、可打开
+  - id: O2
+    text: 卸载 pack 即看板 404，宿主核心代码零改动
+  - id: O3
+    text: 同一份产物在三通道（standalone / facet 嵌入 / 壹座 external-service）行为一致
+  - id: O4
+    text: 看板资产零凭据注入——沙箱 iframe 无 same-origin，只读公开数据面
+
+roles:
+  - id: r-solo
+    name: 单机用户
+    wants: 装上带 dashboard 的 pack 就能在他的 facet 里直接打开看板
+  - id: r-team
+    name: 团队管理员
+    wants: 看板随 pack 分发、按 pack 生命周期装卸，宿主不需要为每个新看板发版
+  - id: r-agent
+    name: AI agent
+    wants: 用 facet-components 的范式组件造看板，产物进 pack web/ 目录即自动托管
+
+out_of_scope:
+  - 不给 dashboard 注入任何凭据（首版只读公开数据面）
+  - 不允许 dashboard 内执行任意服务端代码（纯静态前端）
+  - 不做 dashboard 的服务端渲染（纯 SPA）
+  - 不改 console.blocks 的既有 7 块语义
+
+uses:
+  components:
+    - DashboardGrid
+    - KPIRow
+    - DataTable
+    - FilterBar
+
+user_stories:
+  - id: us-pack-carries-dashboard
+    title: pack 自带看板，装即托管
+    as_a: 团队管理员
+    i_want: 在 pack manifest 声明 dashboard 段、把构建产物放进 web/，安装后宿主自动托管并发现
+    so_that: 新看板随 pack 分发，宿主不为每个看板改代码发版
+    status: ready
+    roles: [r-solo, r-team, r-agent]
+    links:
+      changes:
+        - pack-native-dashboards
+    acceptance:
+      - id: ac-pnd-1
+        given: 一个声明了 dashboard 段并携带 web/ 产物的 pack
+        when: 在 facet 安装该 pack
+        then: GET /api/pack-dashboard/<packId>/ 返回 200 与产物首页；响应头 CSP 含 sandbox allow-scripts 且无 allow-same-origin；无任何凭据注入
+      - id: ac-pnd-2
+        given: 上述 pack 已安装
+        when: 卸载该 pack
+        then: 同 URL 返回 404；宿主核心代码 git status 为空
+
+  - id: us-dashboard-three-channels
+    title: 同一产物三通道一致
+    as_a: 产品拥有者
+    i_want: 同一份看板产物在 standalone / facet 嵌入 / 壹座 external-service 三处打开行为一致
+    so_that: 写一次看板，三处可用，不需要三份实现
+    status: ready
+    roles: [r-team]
+    links:
+      changes:
+        - pack-native-dashboards
+    acceptance:
+      - id: ac-pnd-3
+        given: 已安装带 dashboard 的 pack，且壹座 catalog 有一条指向 facet 托管地址的 external-service
+        when: 分别在三处打开该看板
+        then: 三处渲染同一份产物（KPI 行与数据表内容一致）；无处要求额外登录
+
+history:
+  - version: 1
+    date: 2026-12-11
+    note: 首版：pack 原生看板机制与三通道验收写成用户故事，服务 pack-native-dashboards change
