@@ -31,4 +31,9 @@
 - **retry-policy / flow-e2e** 的夹具根因是无 cell 启动（`Loaded 0 task(s): no work route attached`），
   改为每个夹具根起一个真 `FacetWorkCell`；「重启」= 同一个 root 上第二枚 cell。retry ⑧ 的终态断言
   改读内核读面（`cell.get(id).state === "failed"`），因为执行终态已不在宿主文件里。
-- [ ] 2.1 `scripts/test-task-flow-passthrough.mjs` 6.1 残留（快照 28 shard 3 红）：fixture 断言 jobs.json 落盘，但新安装不再创建 legacy 文件——改走 cell 契约（同 1.1 softstop ③ 的模式：seed 旧 jobs.json 或断言 work-store 行） — **verify**: 6/6 绿
+- [x] 2.1 `scripts/test-task-flow-passthrough.mjs` 6.1 残留（快照 28 shard 3 红）：fixture 断言 jobs.json 落盘，但新安装不再创建 legacy 文件——改走 cell 契约（同 1.1 softstop ③ 的模式：seed 旧 jobs.json 或断言 work-store 行） — **verify**: 6/6 绿
+  - 验证：`node --test scripts/test-task-flow-passthrough.mjs` → 6/6 pass（node 22.23.5 与默认 v20 各跑 5 次全绿，无 settlement 告警）
+  - 验证：`node --test scripts/test-cron-interruption-turn-event.mjs scripts/test-coalesce-catchup-fresh.mjs scripts/test-cron-arm-silent-stall.mjs scripts/test-fleet-core.mjs scripts/test-boot-selfheals.mjs scripts/test-fleet-report-lane.mjs` → 111/111 pass
+  - 修法取舍：选 b) 断言 cell 真实持久面 `bindings.json`（`flow`/`card` 只在 BINDING_FIELDS 里，kernel run-card 不承载），不 seed legacy jobs.json——
+    mirror 是 pre-6.1 读者专用的兼容回声（无旧文件即不生成），把 flow 落盘押在它身上会让这条测试随 mirror 退役而误红。
+  - 红绿对照：改前 3/6（两条 ENOENT jobs.json、一条 reload 后 undefined——无 cell 即无持久面）；改后 6/6，且缺 `flow` 时 `row.flow` 为 undefined 会立刻红（非恒真）。
