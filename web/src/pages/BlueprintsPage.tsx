@@ -175,6 +175,8 @@ export function BlueprintsPage() {
     return () => {
       cancelled = true;
     };
+    // reloadKey is a cache-buster: bumping it re-runs the fetch on purpose.
+    // biome-ignore lint/correctness/useExhaustiveDependencies: see above
   }, [reloadKey]);
 
   const state: State = resolveViewState({ connected: !missing, loading: board === null && !error && !missing, error, board });
