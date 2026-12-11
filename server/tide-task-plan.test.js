@@ -31,6 +31,7 @@ import {
   mergeGateFor,
   normalizeGateDetail,
   verifierGateEvidenceOf,
+  ciOnlyGatePendingOf,
   taskCardPackOf,
   taskCardAgentOf,
   TIDE_CARD_PACK_FIELD,
@@ -58,6 +59,9 @@ import {
 } from "../lib/wave-ledger.js";
 import { planOffers } from "./tide-dispatch.js";
 import { registerTideCard } from "./tide-dispatch.js";
+// F11: the real gate is the upstream whose verdict/checks shape the ci-only
+// downgrade consumes — at least one test builds its fixture by RUNNING it.
+import { runTideGate } from "./tide-gate.js";
 import { buildTideTaskCard } from "./tide-task-card.js";
 import { TIDE_GATE_CHECKS } from "./tide-task-fields.js";
 
@@ -915,4 +919,216 @@ test("doc: a legacy card with no review row still owes 'review' — the 止血 o
   assert.equal(r.ok, false);
   assert.deepEqual(r.missing, ["review"]);
   assert.equal(r.verifySource, "implement-gate-detail");
+});
+
+// ── F11 tide-merge-gate-ci-pending 1.1: ci 单点无覆盖 → env_gated_pending ────
+//
+// 真实形态（2026-12-12 dls 三岗链）：lane 分支不在 gitee/main 快照链上，没有
+// workflow run 会点名它的 commit → gate 的 ci 探针只能答 `unknown`，其余三检
+// pass → 聚合 verdict=unknown → `completeTask` 把卡留在 `ready`（它永不在四检
+// 未全满足时写 done），evidence_ref 落 `{verdict:"unknown", checks:[…],
+// missing:["ci"]}`。admit 旧口径要 done∧pass，于是永久拒 —— 唯一出路是协调岗先手
+// merge 再 regate，正是明令禁止的动作。本段钉三态：真 pass 不变 / ci 单点
+// unknown 降级为 env_gated_pending（不是 pass、不是 fail）/ ci+fail 仍拒。
+
+const CI_UNKNOWN_REASON = "no workflow run on this branch (lane outside snapshot chain)";
+const ciUnknownChecks = (reason = CI_UNKNOWN_REASON) => [
+  { id: "file-whitelist", status: "pass", reason: null },
+  { id: "ci", status: "unknown", reason },
+  { id: "acceptance", status: "pass", reason: null },
+  { id: "openspec", status: "pass", reason: null },
+];
+/** 一张真实的 ci-unknown 实现卡：status 停在 ready，evidence_ref 是 completeTask 的形状。 */
+function ciPendingImpl(over = {}) {
+  return {
+    taskId: "bl-demo--1.1",
+    changeId: "demo",
+    kind: "implement",
+    status: "ready",
+    evidenceRef: { verdict: "unknown", checks: ciUnknownChecks(), missing: ["ci"] },
+    ...over,
+  };
+}
+const verifyTaskRow = (taskId = "bl-demo--3.1", gate = "pass") => ({
+  taskId,
+  changeId: "demo",
+  kind: "verify",
+  status: "ready",
+  evidenceRef: gate ? { gateVerdict: gate } : {},
+});
+
+test("F11 1.1 真 gate 形状：ci 单点 unknown + 其余 pass → 按 env_gated_pending 放行并写明原因", async () => {
+  // 上游是真 gate：不是手写 payload，而是 runTideGate 在 ci 探针无 run 时的产出。
+  const gate = await runTideGate({
+    task: { taskId: "bl-demo--1.1", changeId: "demo", fileWhitelist: ["server/tide-task-plan.js"], acceptance: [{ id: "unit", kind: "command-succeeds" }] },
+    evidence: { changedFiles: ["server/tide-task-plan.js"] },
+    probes: {
+      ci: async () => ({ status: "unknown", reason: CI_UNKNOWN_REASON }),
+      acceptance: async () => [{ id: "unit", status: "pass", evidence: {} }],
+      openspecValidate: async () => ({ status: "pass" }),
+    },
+  });
+  assert.equal(gate.verdict, "unknown", "真 gate：ci 未覆盖时聚合只能是 unknown");
+  assert.deepEqual(gate.missing, ["ci"]);
+
+  const impl = ciPendingImpl({ evidenceRef: { verdict: gate.verdict, checks: gate.checks, missing: gate.missing } });
+  const events = [];
+  const r = mergeGateFor({
+    changeId: "demo",
+    tasks: [impl, seamReviewTask(), verifyTaskRow()],
+    reviews: [seamReviewRow(), seamReviewRow("bl-demo--3.1")],
+    recordEvent: (taskId, kind, payload) => events.push({ taskId, kind, payload }),
+  });
+  assert.equal(r.ok, true, JSON.stringify(r.missing));
+  assert.deepEqual(r.missing, []);
+  assert.equal(r.gateDowngrades.length, 1);
+  assert.equal(r.gateDowngrades[0].taskId, "bl-demo--1.1");
+  assert.equal(r.gateDowngrades[0].check, "ci");
+  assert.match(r.gateDowngrades[0].reason, /^ci-not-covered: /);
+  assert.match(r.gateDowngrades[0].reason, /lane outside snapshot chain/);
+
+  const row = r.evidence.implement[0];
+  assert.equal(row.gate, "unknown", "降级不改写 gate 原话：pass 与 env-gated 必须能分辨");
+  assert.equal(row.envGatedPending, true);
+  assert.equal(row.downgrade.verdict, "env_gated_pending");
+  assert.equal(row.downgrade.check, "ci");
+  assert.match(row.downgrade.reason, /^ci-not-covered: /);
+
+  // 留痕：合并准入事件带着降级原因（审计读得到「为什么没有 CI 也放行」）。
+  assert.equal(events.length, 1);
+  assert.equal(events[0].kind, "task.merge_admission");
+  assert.equal(events[0].payload.detail.ok, true);
+  assert.deepEqual(events[0].payload.detail.gateDowngrades, r.gateDowngrades);
+});
+
+test("F11 1.1 三态之一：真 pass 走原路，不产生降级", () => {
+  const r = mergeGateFor({
+    changeId: "demo",
+    tasks: [seamImpl(), seamReviewTask(), verifyTaskRow()],
+    reviews: [seamReviewRow(), seamReviewRow("bl-demo--3.1")],
+  });
+  assert.equal(r.ok, true, JSON.stringify(r.missing));
+  assert.deepEqual(r.gateDowngrades, []);
+  assert.equal(r.evidence.implement[0].downgrade, undefined);
+  assert.equal(r.evidence.implement[0].envGatedPending, undefined);
+});
+
+test("F11 1.1 三态之三：ci+fail 或任一非 ci 未过 → 仍拒，不降级", () => {
+  // (a) ci 与 openspec 双 unknown：verdict 仍是 unknown，但缺口不止 ci。
+  const bothUnknown = ciUnknownChecks().map((c) => (c.id === "openspec" ? { ...c, status: "unknown", reason: "strict unavailable" } : c));
+  const a = mergeGateFor({
+    changeId: "demo",
+    tasks: [ciPendingImpl({ evidenceRef: { verdict: "unknown", checks: bothUnknown, missing: ["ci", "openspec"] } }), seamReviewTask(), verifyTaskRow()],
+    reviews: [seamReviewRow(), seamReviewRow("bl-demo--3.1")],
+  });
+  assert.equal(a.ok, false, "非 ci 的 unknown 不是环境门");
+  assert.ok(a.missing.includes("bl-demo--1.1:gate"), JSON.stringify(a.missing));
+  assert.deepEqual(a.gateDowngrades, []);
+
+  // (b) ci=fail：这是判过的红，聚合 verdict=block，绝不能降级。
+  const ciFail = ciUnknownChecks().map((c) => (c.id === "ci" ? { ...c, status: "fail", reason: "CI red" } : c));
+  const b = mergeGateFor({
+    changeId: "demo",
+    tasks: [ciPendingImpl({ evidenceRef: { verdict: "block", checks: ciFail, missing: ["ci"] } }), seamReviewTask(), verifyTaskRow()],
+    reviews: [seamReviewRow(), seamReviewRow("bl-demo--3.1")],
+  });
+  assert.equal(b.ok, false);
+  assert.ok(b.missing.includes("bl-demo--1.1:gate"), JSON.stringify(b.missing));
+  assert.deepEqual(b.gateDowngrades, []);
+  assert.equal(b.evidence.implement[0].envGatedPending, undefined, "拒的时候不许写成 env-gated");
+});
+
+test("F11 1.1 ciOnlyGatePendingOf 的负例：非 ci 未过 / ci=fail / 检不全 / 未到 ready 都不降级", () => {
+  const openSpecUnknown = ciUnknownChecks().map((c) => (c.id === "openspec" ? { ...c, status: "unknown", reason: "strict unavailable" } : c));
+  assert.equal(ciOnlyGatePendingOf("t", ciPendingImpl(), { verdict: "unknown", checks: openSpecUnknown, missing: ["openspec"] }).pending, false);
+  const ciFail = ciUnknownChecks().map((c) => (c.id === "ci" ? { ...c, status: "fail", reason: "CI red" } : c));
+  assert.equal(ciOnlyGatePendingOf("t", ciPendingImpl(), { verdict: "unknown", checks: ciFail, missing: ["ci"] }).pending, false, "ci=fail 是判过的红，不是环境门");
+  const shortSet = [{ id: "ci", status: "unknown", reason: CI_UNKNOWN_REASON }];
+  assert.equal(ciOnlyGatePendingOf("t", ciPendingImpl(), { verdict: "unknown", checks: shortSet }).pending, false, "三检不是四检");
+  assert.equal(ciOnlyGatePendingOf("t", ciPendingImpl({ status: "queued" })).pending, false, "未派发的卡没有 gate 可读");
+  assert.equal(ciOnlyGatePendingOf("t", ciPendingImpl({ status: "blocked" })).pending, false);
+  assert.equal(ciOnlyGatePendingOf("t", ciPendingImpl(), { verdict: "pass", checks: ciUnknownChecks() }).pending, false, "pass 走原路");
+
+  const ok = ciOnlyGatePendingOf("t", ciPendingImpl());
+  assert.equal(ok.pending, true, "只读 evidence_ref（没有 task.gate 读者）也判得出");
+  assert.match(ok.reason, /^ci-not-covered: /);
+});
+
+test("F11 1.1 第二笔欠账不被 ci 降级覆盖：review 缺 pass 时仍拒，且不写成 env-gated", () => {
+  const blockedReview = { taskId: "bl-demo--2.1", changeId: "demo", verdict: "block", reasons: ["spec mismatch"], round: 1 };
+  const r = mergeGateFor({
+    changeId: "demo",
+    tasks: [ciPendingImpl(), seamReviewTask(), verifyTaskRow()],
+    reviews: [blockedReview, seamReviewRow("bl-demo--3.1")],
+  });
+  assert.equal(r.ok, false);
+  assert.deepEqual(r.missing.sort(), ["bl-demo--1.1:gate", "bl-demo--2.1:review"]);
+  assert.deepEqual(r.gateDowngrades, []);
+  const row = r.evidence.implement[0];
+  assert.equal(row.ciOnlyUnknown, true, "缺口性质仍被记下（可诊断），但不冒充准入");
+  assert.equal(row.envGatedPending, undefined);
+
+  // 没有 verify 行同样是第二笔欠账：不许用 ci 降级凭空补齐 verify 段。
+  const noVerify = mergeGateFor({ changeId: "demo", tasks: [ciPendingImpl(), seamReviewTask()], reviews: [seamReviewRow()] });
+  assert.equal(noVerify.ok, false);
+  assert.deepEqual(noVerify.missing.sort(), ["bl-demo--1.1:gate", "verify"]);
+  assert.deepEqual(noVerify.gateDowngrades, []);
+});
+
+test("F11 1.1 降级与设备尾巴同档共存：ci 降级不往 verify 的尾巴清单里塞假 id", () => {
+  const r = mergeGateFor({
+    changeId: "demo",
+    tasks: [ciPendingImpl(), seamReviewTask(), verifyTaskRow("bl-demo--3.1", "env_gated_pending")],
+    reviews: [seamReviewRow()],
+  });
+  assert.equal(r.ok, true, JSON.stringify(r.missing));
+  assert.equal(r.gateDowngrades.length, 1);
+  assert.deepEqual(r.envGatedPending, [], "设备尾巴清单只由 verify 行携带，ci 降级不往里塞假 task id");
+});
+
+test("F11 1.1 无可读 checks 的卡不降级：没有四检就不许说「除 ci 外全 pass」", () => {
+  // 降级要证明「除 ci 外全 pass」，而这份证明只能来自 checks 本身。一份只有
+  // verdict/missing、没有任何 check 明细的卡（老 writer 或残缺 evidenceRef）
+  // 没有资格拿「没读到反例」当「没有反例」。
+  const bare = ciPendingImpl({ evidenceRef: { verdict: "unknown", missing: ["ci"] } });
+  const r = ciOnlyGatePendingOf("t", bare);
+  assert.equal(r.pending, false);
+  assert.equal(r.checks, 0);
+  assert.match(r.reason, /没有可读的 checks/);
+
+  // 明细为空数组是同一件事：长度 0 不是「四检全 pass」。
+  const empty = ciOnlyGatePendingOf("t", ciPendingImpl({ evidenceRef: { verdict: "unknown", checks: [], missing: ["ci"] } }));
+  assert.equal(empty.pending, false);
+  assert.match(empty.reason, /没有可读的 checks/);
+});
+
+test("F11 1.1 双源一致性：gate 自己的 missing 与 checks 对不上就不降级", () => {
+  // checks 只缺 ci（其余三检 pass），但 gate 自己的 missing 说着另一个缺口。
+  // 两份证据对不上时，降级不许挑对自己有利的那份读——真 gate 的 missing 是
+  // 由同一批 checks 算出来的，对不上即证明这份 detail 不是同一次判定的产物。
+  const contradiction = ciOnlyGatePendingOf("t", ciPendingImpl(), {
+    verdict: "unknown",
+    checks: ciUnknownChecks(),
+    missing: ["acceptance"],
+  });
+  assert.equal(contradiction.pending, false);
+  assert.match(contradiction.reason, /gate 自己的 missing=acceptance，不是只有 ci/);
+
+  // 多报一格同样拒：missing 必须恰好是 ["ci"]，不是「包含 ci」。
+  const extra = ciOnlyGatePendingOf("t", ciPendingImpl(), {
+    verdict: "unknown",
+    checks: ciUnknownChecks(),
+    missing: ["ci", "openspec"],
+  });
+  assert.equal(extra.pending, false);
+  assert.match(extra.reason, /不是只有 ci/);
+
+  // 正例对照：两份都说「只缺 ci」才降级（真 gate 的形状）。
+  const agree = ciOnlyGatePendingOf("t", ciPendingImpl(), {
+    verdict: "unknown",
+    checks: ciUnknownChecks(),
+    missing: ["ci"],
+  });
+  assert.equal(agree.pending, true);
+  assert.match(agree.reason, /^ci-not-covered: /);
 });
