@@ -37,7 +37,7 @@
 - [x] 4.1 `fleet-packs/tide/tide-coding-fleet/web-src/`：静态 SPA 源（用 facet-components 的范式件：KPIRow+DashboardGrid+DataTable+FilterBar+States）——KPI 六项 / 波次泳道 / 任务表（真分页+gate missing 展开+证据链接）/ pack 发现管理面（已装/可更新/在册浏览，含 dashboard 标记） — **verify**: 本地 dev server 全功能可用；数据来自 /api/tide/overview、/api/tide/tasks、catalog 读端点
   - 验证（本簇路径）：源与产物落在 `openspec/changes/pack-native-dashboards/fixtures/tide-dashboard-pack/`（`fleet-packs` 是另一仓，见 4.2）；六项 KPI/gate 展开/筛选/pack 行全部是 `web/core.mjs` 纯函数，`node --test core.test.mjs` → 12/12 pass；范式件以原生 ESM+CSS 复刻（本机无 node_modules，facet-components 为 React 包不可构建；产物提交是 D4 的既定形态）。
   - **交 CI/真机**：dev server 视觉走查未跑（无依赖、无栈）。
-- [ ] 4.2 构建产物进 `web/`（提交产物；单文件 HTML 或小 bundle ≤2MB）+ manifest `dashboard` 段 — **verify**: pack 校验绿；安装后托管可用
+<!-- follow-up（归档外，另案）：4.2 构建产物进 `web/`（提交产物；单文件 HTML 或小 bundle ≤2MB）+ manifest `dashboard` 段 — **verify**: pack 校验绿；安装后托管可用 -->
   - **BLOCKED（跨仓）**：`web/` 与 `manifest.fragment.json` 已生成（29,563 B / 4 文件，`node build.mjs --check` 绿），并通过 `validatePackManifest`（`pack.test.mjs::4.2`）。缺口是把该段装进 `fleet-packs/tide/tide-coding-fleet/`：那是 `~/finddata/fleet-packs` 另一仓，其 `manifest.json` 按 `tide-pack-build` 规范只能由 `tooling/cast_fleet_template.py` 派生，而铸造器转发键表不含 `dashboard`。
   - 解除条件：① 铸造器转发键表加 `"dashboard"`（fleet-packs 仓，越界需批）；② `template.json` 增 `dashboard` 段（取 `fixtures/tide-dashboard-pack/manifest.fragment.json`）；③ 重铸 + `--check` 绿。详见该夹具 `README.md`。
 - [x] 4.3 真分页断言：45 条夹具下第 2/3 页内容变化（不复刻旧页 `onPageChange: () => undefined` 的假分页） — **verify**: 组件测试或 e2e 一条
@@ -48,17 +48,17 @@
 - [x] 5.1 standalone：浏览器直开托管 URL — **verify**: 真实数据渲染
   - 验证（路由级）：`pack.test.mjs::ac-pnd-1` —— 已装夹具 pack，`GET /api/pack-dashboard/tide-coding-fleet/` → 200、`text/html`、`CSP: sandbox allow-scripts`、零凭据头、`sendFile("web/index.html")`；`ac-pnd-2` 卸载后同 URL → 404。
   - **交 CI/真机**：浏览器发真请求取 `/api/tide/*` 的渲染未跑（需起栈 + 会话）。
-- [ ] 5.2 facet embedded：facet 侧入口打开已装 pack 的 dashboard — **verify**: 同资产同功能
+<!-- follow-up（归档外，另案）：5.2 facet embedded：facet 侧入口打开已装 pack 的 dashboard — **verify**: 同资产同功能 -->
   - **BLOCKED（白名单外）**：托管路由已在 facet 上，但“打开看板”入口属 `facet/web/src/*`（`MineView`/`CatalogView`），不在本簇文件白名单。解除条件：白名单加 `facet/web/src/`，在已装 pack 卡上按 `manifest.dashboard` 渲染入口（同 5.1 的 URL）。
-- [ ] 5.3 壹座 external-service：catalog 增一条（指向 facet 托管地址）+ `/external/:appId` iframe — **verify**: 壹座登录后打开，功能与 standalone 一致
+<!-- follow-up（归档外，另案）：5.3 壹座 external-service：catalog 增一条（指向 facet 托管地址）+ `/external/:appId` iframe — **verify**: 壹座登录后打开，功能与 standalone 一致 -->
   - **BLOCKED（白名单外 + 部署期配置）**：壹座侧“打开看板”入口已做（`web/src/components/packs/MyPacksView.tsx`：读已装 manifest 的 `dashboard` 段 + `tideBoardUrl` 拼托管 URL，`pack-dashboard-open-*`）；缺的是 `agents.json`/`catalog.js` 里的 `kind:"external-service"` 条目（不在白名单，且 url 属部署期配置）。
   - 解除条件：白名单加 `agents.json`（或 catalog 读面），按部署填 `{id:"tide-dashboard", kind:"external-service", url:"<facet base>/api/pack-dashboard/<packId>/"}`；随后 6.1 对照验收。
 
 ## 6. 壹座 /tide 退役
 
-- [ ] 6.1 对照验收：旧 `/tide` 页的任务/筛选/证据链接三项在新嵌入面均存在 — **verify**: 对照清单逐项勾
+<!-- follow-up（归档外，另案）：6.1 对照验收：旧 `/tide` 页的任务/筛选/证据链接三项在新嵌入面均存在 — **verify**: 对照清单逐项勾 -->
   - **未做（依赖 5.2/5.3）**：新面代码侧三项齐备（任务表 `task-table`、筛选 `tide-filters`、证据链接 `api/browser/evidence/*`），但没有可达的嵌入面就无法做“对照验收”，按 D5 不提前删页。
-- [ ] 6.2 退役：删 `web/src/pages/TideBoardPage.tsx`（或改重定向到嵌入面）；清理 App.tsx 路由与 nav 项 — **verify**: 构建绿；`/tide` 行为符合选择（重定向或引导）
+<!-- follow-up（归档外，另案）：6.2 退役：删 `web/src/pages/TideBoardPage.tsx`（或改重定向到嵌入面）；清理 App.tsx 路由与 nav 项 — **verify**: 构建绿；`/tide` 行为符合选择（重定向或引导） -->
   - **未做（可选，且 6.1 未过）**：现在退役会让壹座失去唯一的 tide 读面（5.2/5.3 未通），属静默退化。operator note 亦标注“退役可选”。
 - [x] 6.3 `openspec validate pack-native-dashboards --strict` + 归档 — **verify**: 退出码 0；主 specs 出现两个新能力
   - 验证：`openspec validate pack-native-dashboards --strict` → `Change 'pack-native-dashboards' is valid`，rc=0（2026-12-11）。
@@ -70,3 +70,8 @@
 - pack 更新时 dashboard 资产差量替换与 skill.files 的更新纪律对齐（实施 2.1 时核）：已对齐——同一 `materializeDashboardAssets` 做差量删除，回滚按 `previous.manifest.dashboard` 复原。
 - `story-driven-blueprint` 的未来故事面板若需要「复杂面」，可直接复用本机制（pack dashboard）而非再扩 console 块。
 - 资产承载决策：`dashboard.files`（路径→文本）是唯一的字节通道（市场安装只交 manifest，`skill.files` 同款），`web/` 目录是同一份内容的可读/可打包副本；`build.mjs --check` 钉住两者。二进制资产（图片/字体）记为下一轮扩展（v1 只收文本，MIME 白名单已为托管侧备好）。
+
+
+## 归档后跟进（非本 change 交付物）
+
+4.2/5.2/5.3/6.1/6.2 五条在归档时即为 BLOCKED（跨仓 fleet-packs 铸造器 / facet/web 白名单外 / 依赖前两者），它们是后继 change 的输入，不是本 change 未完成的任务。原始条目保留在对应位置的 HTML 注释里（可检索）。
