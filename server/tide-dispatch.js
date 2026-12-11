@@ -341,13 +341,27 @@ export async function gateProbesOf({ task, evidence, cwd, openspecRoot = null, c
   return probes;
 }
 
-/** "owner/name" from a local checkout's `github` remote; null when absent. */
+/**
+ * "owner/name" from a local checkout's remotes; null when none names github.com.
+ *
+ * Two steps, in this order (F16):
+ *  1. the remote literally named `github` — this gitee-pinned workspace names
+ *     the public CI mirror `github`, so that name keeps winning even when
+ *     `origin` also points at github.com;
+ *  2. every other remote name, first URL containing github.com wins. A plain
+ *     `git clone` has exactly one remote and it is `origin`, never `github`;
+ *     before this step every single-origin checkout resolved to null and its CI
+ *     verdict stayed unknown forever (fd-recruitment-mcp, measured 2026-12-12).
+ */
 export function githubSlugOfRemote(loc) {
   if (typeof loc !== "string" || !loc.includes("/")) return null;
+  return slugOfNamedRemote(loc, "github") ?? slugOfFirstGithubRemote(loc);
+}
+
+/** "owner/name" from one named remote; null when the remote or the slug is absent. */
+function slugOfNamedRemote(loc, name) {
   try {
-    // `git -C <dir> remote get-url github` — `github` is the public CI mirror
-    // of this gitee-pinned workspace, so the remote is where CI runs.
-    const out = execFileSync("git", ["-C", loc, "remote", "get-url", "github"], {
+    const out = execFileSync("git", ["-C", loc, "remote", "get-url", name], {
       encoding: "utf8",
       timeout: 5_000,
       stdio: ["ignore", "pipe", "ignore"],
@@ -356,6 +370,29 @@ export function githubSlugOfRemote(loc) {
   } catch {
     return null;
   }
+}
+
+/** The first remote (by `git remote` order) whose URL names github.com, as "owner/name". */
+function slugOfFirstGithubRemote(loc) {
+  let names;
+  try {
+    const out = execFileSync("git", ["-C", loc, "remote"], {
+      encoding: "utf8",
+      timeout: 5_000,
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    names = String(out ?? "")
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean);
+  } catch {
+    return null;
+  }
+  for (const name of names) {
+    const slug = slugOfNamedRemote(loc, name);
+    if (slug) return slug;
+  }
+  return null;
 }
 
 /**
