@@ -1794,7 +1794,12 @@ async function writeSkillSnapshot(base, detail, dir, { quiet = false, harness = 
 // same landing discipline writeSkillSnapshot uses, so uninstall retracts them.
 function firstPartyPacksRoot() {
   const here = path.dirname(fileURLToPath(import.meta.url));
-  for (const cand of [path.join(here, "dist", "guides"), path.join(here, "..", "..", "packs")]) {
+  // Repo packs FIRST: in a checkout they are the truth, and a stale
+  // dist/guides/ copy (missing a skill added since the last build) must not
+  // shadow them — that made capability-guides fail locally on 2026-12-11
+  // while CI (fresh tree, no dist) passed. A published package has no
+  // packs/ dir, so it still falls back to the bundled copy.
+  for (const cand of [path.join(here, "..", "..", "packs"), path.join(here, "dist", "guides")]) {
     if (existsSync(path.join(cand, "facet-guide", "manifest.json"))) return cand;
   }
   return null;
