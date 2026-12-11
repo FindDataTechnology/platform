@@ -281,6 +281,7 @@ const EXCLUDE_PATHS = new Set([
   "lawcraw-architecture.md", // legacy pre-rename product notes
   "docs/opensource-release.md", // this feature's private runbook
   "docs/registry-maintenance.md", // internal registry ops runbook (tailnet/jenkins/ips)
+  "docs/registry-retirement-ledger.md", // internal ops ledger: names production nodes (cheap-8/cheap-1) and退役顺位
   "docs/supply-store-cutover-runbook.md", // spine cutover ops runbook: fd-infra-deploy paths, cluster node names, gitee remotes (add-supply-store-unification)
   "docs/explore-wanxing-cockpit-projection.md", // internal explore report: cites fd-infra-deploy manifests and internal registry wiring
   "docs/spider-heal-pack.md", // spider-heal pack ops manual (sub2api keys, mesh dsn)
