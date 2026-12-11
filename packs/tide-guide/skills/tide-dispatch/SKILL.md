@@ -53,5 +53,6 @@ tide 是**波次**机制，不是调用会话的唯一入口。下面这些直�
 - `REPO_IN_FLIGHT`（exit 3）：目标树有别人的在途改动——换 worktree；确认是自己的树才加 `--allow-in-flight`。
 - 派发失败可原样重派：驱动不会在半路留毒任务行，旧的 `bl-<change>` 行会被回收。
 - 想确认到底派没派：`tide status --all` 看有没有新波次，再 `tide list --wave <id>`。
+- **调豆包不要传 `--expect-json`**：那是豆包 CLI 的原生 flag，facet 不认（facet 的对应物是 `--json`）。误传时 facet CLI 会警告并按 `--json` 语义执行（tide-acp-driver-reliability 4.1/4.5）；写脚本时一律用 `--json`。
 
 内部判定/flag 全表见 references/dispatch-internals.md（agent 用）。

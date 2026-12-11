@@ -19,7 +19,8 @@
 
 ## 4. 技能补豆包 flag 提示
 
-- [ ] 4.5 技能：facet-chat / tide-dispatch 补「调豆包不要传 --expect-json（那是豆包原生 flag，facet 不认）」（并入 skills-alignment change tasks 同模式）
+- [x] 4.5 技能：facet-chat / tide-dispatch 补「调豆包不要传 --expect-json（那是豆包原生 flag，facet 不认）」（并入 skills-alignment change tasks 同模式）
+  - 验证（2026-12-11）：packs/tide-guide/skills/tide-dispatch/SKILL.md「失败了怎么办」节末新增该条；`check-tide-skill-sync --fix` 物化到 ~/.claude/skills（5 技能 · 1.5.0 全一致）；capability-guides 4/4 绿。
 - [x] 4.1 `facet/cli/facet.js` CLI 解析：遇到 `--expect-json` 给出警告「--expect-json 已废弃，请用 --json」，按 `--json` 语义执行
 - [ ] 4.2 技能：facet-chat / tide-dispatch 补误用提示（并入 skills-alignment change tasks 同模式） — **BLOCKED**: 技能文件超出本 change 允许改动文件范围
 
