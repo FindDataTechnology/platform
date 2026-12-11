@@ -62,7 +62,7 @@
 // Exit 4 means "codeable done, environment-gated tails pending" (env_gated_pending):
 // not a failure, and emphatically not "all done" either.
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -882,18 +882,13 @@ function facetChatRunner() {
       // artifact targets in the SAME worktree the turn edited (deliverable
       // probe's source of truth) and report real bytes.
       const artifacts = [];
-      try {
-        const fsMod = require("node:fs");
-        const pathMod = require("node:path");
-        for (const item of Array.isArray(task?.acceptance) ? task.acceptance : []) {
-          if (item?.kind !== "artifact-exists" || typeof item.target !== "string" || !item.target.trim()) continue;
-          const abs = pathMod.join(work, item.target);
-          try {
-            const st = fsMod.statSync(abs);
-            if (st.isFile()) artifacts.push({ path: item.target, bytes: st.size });
-          } catch { /* absent is absent — the probe reports real state */ }
-        }
-      } catch { /* probe failure never invents artifacts */ }
+      for (const item of Array.isArray(task?.acceptance) ? task.acceptance : []) {
+        if (item?.kind !== "artifact-exists" || typeof item.target !== "string" || !item.target.trim()) continue;
+        try {
+          const st = statSync(path.join(work, item.target));
+          if (st.isFile()) artifacts.push({ path: item.target, bytes: st.size });
+        } catch { /* absent is absent — the probe reports real state */ }
+      }
       return { text: j.text ?? "", stopReason: j.stopReason ?? "unknown", usage: null, facetSessionId: j.sessionId ?? null, artifacts };
     },
   };
