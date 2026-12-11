@@ -1,0 +1,17 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-merge-gate-ci-pending
+    files:
+      - server/tide-task-plan.js
+      - server/tide-task-plan.test.js
+    acceptance:
+      - id: plan-tests-green
+        kind: command-succeeds
+        command: node --test server/tide-task-plan.test.js
+      - id: env-gated-branch
+        kind: file-contains
+        target: server/tide-task-plan.js
+        expect: "env_gated_pending"
+    cls: codeable
