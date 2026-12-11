@@ -8,15 +8,17 @@ Defines the in-app Settings modal: a single overlay surface that hosts the appli
 
 ### Requirement: Settings modal surface
 
-The web UI SHALL provide a Settings modal that overlays the current view rather than replacing it. The modal SHALL organize its sections into three stable groups, in order — **Basics（常规）**, **Capabilities（能力）**, **Management（管理）** — holding exactly ten sections:
+The web UI SHALL provide a Settings modal that overlays the current view rather than replacing it. The modal SHALL organize its sections into three stable groups, in order — **Basics（常规）**, **Capabilities（能力）**, **Management（管理）** — holding exactly thirteen sections:
 
 - Basics（常规）: **General（通用）**, **Account（账户）**, **Pairing（配对与绑定）**
 - Capabilities（能力）: **Connections（连接）**, **Models（模型）**
-- Management（管理）: **User roles（用户角色）**, **Workbench layout（工作面布局）**, **Delegation（委托策略）**, **Deployment branding（部署品牌）**, **System Status（系统状态）**
+- Management（管理）: **User roles（用户角色）**, **Workbench layout（工作面布局）**, **Delegation（委托策略）**, **Mandate（委托状）**, **Mandate intake（事项接入）**, **Deployment branding（部署品牌）**, **System Status（系统状态）**, **Storage（存储与备份）**
 
-Each section SHALL be identified by a stable slug which forms part of its URL and SHALL NOT change: `general`, `account`, `pairing`, `connections`, `models`, `roles`, `layout`, `delegation`, `branding`, `status`.
+Each section SHALL be identified by a stable slug which forms part of its URL and SHALL NOT change: `general`, `account`, `pairing`, `connections`, `models`, `roles`, `layout`, `delegation`, `mandate`, `mandate-intake`, `branding`, `status`, `storage`.
 
 `pairing` SHALL be the single section that binds the current account to external clients, and SHALL present three internal tabs — 小程序 (mini program), 桌面应用 (desktop app), 机器 (machine) — because all three mint from the same single-use 5-minute bind-code pool. The retired `devices` and `wechat-app` slugs SHALL remain addressable as aliases of `pairing` and SHALL open it with the corresponding tab preselected (`devices` → 桌面应用, `wechat-app` → 小程序); they SHALL NOT be separate sections. Their deep links, including `/settings/devices?bindcode=<code>` and `/settings/wechat-app?bindcode=<code>`, SHALL keep working and SHALL keep preselecting their tab.
+
+`mandate` SHALL present the authority matrix (per-domain mode, quota, expiry, revoke window) and `mandate-intake` SHALL present which matters enter which domain plus the consistency evidence for raising a domain's autonomy; they SHALL remain separate sections because one answers "how far may the agent act" and the other "what reaches it". `storage` SHALL present read-only storage usage and backup state, and SHALL be admin-only when auth is on, matching its server-side gate.
 
 The former `channels` section SHALL leave the Settings modal entirely and become a nav surface at `/channels` (per `app-navigation` and `social-bot-channels`); `/settings/channels` and `/bots` SHALL redirect to `/channels`, and the bots management page SHALL no longer render inside the modal. The former `diagnostics` section SHALL be merged into `status` as a tab (状态 = 健康 + 逐回合追踪); the `diagnostics` slug SHALL remain addressable as an alias of `status` opening the per-turn trace tab, and `/trace` SHALL keep redirecting there.
 
@@ -26,11 +28,11 @@ The modal SHALL present an in-modal search field above the section list that fil
 
 The modal SHALL be dismissible and SHALL restore the user to the view they opened it from, with that view's scroll position preserved.
 
-The **User roles** and **Workbench layout** sections SHALL be admin-only when auth is on and visible to everyone when auth is off, matching the server-side gates on their routes (per `role-system` and `layout-configuration`).
+The **User roles**, **Workbench layout**, **Deployment branding**, and **Storage** sections SHALL be admin-only when auth is on and visible to everyone when auth is off, matching the server-side gates on their routes (per `role-system`, `layout-configuration`, and `customer-data-custody`).
 
 The rendered section list SHALL honor the resolved layout for the user (per `layout-configuration`): the factory preset renders the full canonical list above; a narrower preset hides sections, and deployment-hiding is terminal.
 
-The rendered section list SHALL be generated only from registry-resolved slugs: every section the modal can render SHALL exist in the `settings` surface registry, and every settings section definition SHALL be registered. A section definition absent from the registry SHALL NOT be silently dropped from the modal without a test-visible failure — the section definitions and the surface registry SHALL agree, so a section cannot exist in one place and not the other. That agreement SHALL hold over exactly the ten canonical sections above: `mcp`, `skills`, and `plugins` SHALL NOT appear on either side, because they are redirects into the market rather than sections.
+The rendered section list SHALL be generated only from registry-resolved slugs: every section the modal can render SHALL exist in the `settings` surface registry, and every settings section definition SHALL be registered. A section definition absent from the registry SHALL NOT be silently dropped from the modal without a test-visible failure — the section definitions and the surface registry SHALL agree, so a section cannot exist in one place and not the other. That agreement SHALL hold over exactly the thirteen canonical sections above: `mcp`, `skills`, and `plugins` SHALL NOT appear on either side, because they are redirects into the market rather than sections.
 
 A section's declared group SHALL agree with its position in the canonical section list: members of a group SHALL be listed contiguously, and the modal SHALL render a group heading exactly once per group, at the group's first visible member. A group with no visible member SHALL render no heading.
 
@@ -44,7 +46,7 @@ A section's declared group SHALL agree with its position in the canonical sectio
 #### Scenario: canonical section set and ordering
 
 - **WHEN** the Settings modal renders for an admin (or auth is off) under the factory preset
-- **THEN** it SHALL present exactly ten sections in three groups, Basics, Capabilities, Management, in that order: General, Account, Pairing; Connections, Models; User roles, Workbench layout, Delegation, Deployment branding, System Status
+- **THEN** it SHALL present exactly thirteen sections in three groups, Basics, Capabilities, Management, in that order: General, Account, Pairing; Connections, Models; User roles, Workbench layout, Delegation, Mandate, Mandate intake, Deployment branding, System Status, Storage
 - **AND** each section label SHALL be resolved from the i18n bundle under a stable key
 - **AND** the section slugs, grouping, and ordering SHALL NOT change when the active locale changes
 - **AND** no Packs, Custom presets, Channels, or Diagnostics section SHALL be present
@@ -62,7 +64,7 @@ A section's declared group SHALL agree with its position in the canonical sectio
 #### Scenario: every section definition is registry-resolved
 
 - **WHEN** the settings section definitions are compared with the `settings` entries of the surface registry
-- **THEN** the two sets of canonical slugs SHALL be equal, and each SHALL contain exactly the ten slugs general, account, pairing, connections, models, roles, layout, delegation, branding, status
+- **THEN** the two sets of canonical slugs SHALL be equal, and each SHALL contain exactly the thirteen slugs general, account, pairing, connections, models, roles, layout, delegation, mandate, mandate-intake, branding, status, storage
 - **AND** a slug present in one and absent from the other SHALL fail a test-visible check
 - **AND** `mcp`, `skills`, and `plugins` SHALL be absent from both sets
 - **AND** the modal SHALL render no section that the surface registry does not resolve
@@ -73,6 +75,22 @@ A section's declared group SHALL agree with its position in the canonical sectio
 - **THEN** the Management group SHALL list the Delegation section
 - **AND** selecting it SHALL open `/settings/delegation` with the delegation pane active
 - **AND** its heading SHALL render within the single Management run, not interleaved into another group
+
+#### Scenario: mandate and mandate-intake stay separate doors
+
+- **WHEN** the user opens `/settings/mandate`
+- **THEN** the authority matrix section SHALL be active
+- **WHEN** the user opens `/settings/mandate-intake`
+- **THEN** the intake-and-evidence section SHALL be active
+- **AND** neither slug SHALL be an alias of the other
+
+#### Scenario: storage is admin-gated like its route
+
+- **WHEN** auth is on and a non-admin user opens Settings
+- **THEN** the Storage section SHALL NOT render in the Management group
+- **AND** navigating directly to `/settings/storage` SHALL resolve per the unrecognized-slug rule
+- **WHEN** auth is off
+- **THEN** the Storage section SHALL render for everyone
 
 #### Scenario: pairing section with three tabs and alias deep links
 
@@ -117,10 +135,6 @@ A section's declared group SHALL agree with its position in the canonical sectio
 - **AND** navigating to `/settings/roles` or `/settings/layout` directly resolves per the unrecognized-slug rule (first visible section fallback)
 
 #### Scenario: dismissing restores the underlying view
-
-- **WHEN** the Settings modal is open over a view and the user dismisses it
-- **THEN** the modal SHALL close
-- **AND** the underlying view SHALL become interactive again with its scroll position unchanged
 
 ### Requirement: Settings sections are addressable at `/settings/:section`
 
@@ -364,3 +378,37 @@ The `/settings/mcp`, `/settings/skills`, and `/settings/plugins` URLs SHALL NOT 
 - **THEN** the router SHALL redirect to the 插件 tab of the `/agents` surface
 - **AND** the Settings modal SHALL NOT open
 - **AND** no Plugins section SHALL be listed or resolvable inside the modal
+
+### Requirement: Settings sections render through the paradigm component kit
+
+Every async-data-bearing Settings section SHALL render its list, detail, form, filter, and loading/empty/error/confirm states through the shared paradigm-component kit (`@finddatatechnology/facet-components`) rather than hand-written per-section implementations.
+
+This requirement SHALL NOT change any section's externally observable behavior: slugs, deep links, REST contracts, and the connect-card fill flows SHALL remain exactly as today.
+
+#### Scenario: a settings section keeps its behavior across the engine swap
+
+- **WHEN** any migrated section (e.g. Storage or Connections) is opened before and after the migration
+- **THEN** the rendered information, interactions, and deep-link addresses SHALL be identical
+- **AND** a failing data read SHALL still render a named error with a retry control, never an empty or zero-state conclusion
+
+#### Scenario: new settings code uses the kit
+
+- **WHEN** a new Settings section or panel is added
+- **THEN** its loading/empty/error/confirm surfaces SHALL come from the paradigm kit
+- **AND** a hand-rolled duplicate of those four states inside `web/src/components/settings/` SHALL fail review per this requirement
+
+#### Scenario: connect-card fill flows are not regressed
+
+- **WHEN** the Connections section renders after the migration
+- **THEN** every connect card's mint / paste / disconnect flow SHALL remain reachable and functional at its existing `?panel=` anchor
+- **AND** the CredentialDoors overview SHALL remain a pure navigation block over those cards, deleting no fill surface (per `settings-connect-center`)
+
+### Requirement: Legacy states-kit gains no new settings consumers
+
+The legacy `states-kit` module SHALL NOT gain new consumers under `web/src/components/settings/`. Existing consumers elsewhere in the app are out of scope; deleting the module is not part of this capability.
+
+#### Scenario: settings subtree stops importing states-kit
+
+- **WHEN** the migration completes and the settings subtree is grepped for `states-kit` imports
+- **THEN** no file under `web/src/components/settings/` SHALL import it
+- **AND** files outside that subtree SHALL be unaffected

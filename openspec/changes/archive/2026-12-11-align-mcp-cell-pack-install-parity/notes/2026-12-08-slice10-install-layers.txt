@@ -1,0 +1,59 @@
+# slice10 三 cell 安装面逐层取证（2026-12-08，镜像 `sha-5a541e3`）
+
+环境：context `cheap`，namespace `fd-prod`，pod `platform-84459fd997-rfng9`（2/2，
+容器 `platform`）。探针只读：容器内
+`node --input-type=module < /tmp/probe-install-layers.mjs`，读各 cell
+`data/data/app.db`（`extension_configs` / `installed_packs` / `user_presets` /
+`user_registry_credentials`）与 `dsh/profiles/platform/tool-filter.json`、
+`mcp.patch.yml`，不写库、不改 profile。
+
+## 对照表
+
+| 安装层 | `3fdc7b8e8ac03b68` / `platform-test@findmail.com` | `1da519d4c1c0bf89` / `aloadtree@gmail.com` | `2b043ce050ca134c` / `3106241601@qq.com` |
+|---|---|---|---|
+| `extension_configs` 行数 | 32 | 46 | 28 |
+| 承诺 ext 行 | 有：`id=760954e3-944c-43ec-ab7a-b55ee8553212`，`name=fd-commitment-registry`，`type=mcp`，`enabled=1`，`source=user`，`config_json={"url":"https://mcp.finddatatech.cloud/fd-commitment-registry/mcp","credentialRef":"registry"}` | 无（commitment=[]） | 无（commitment=[]） |
+| `installed_packs` 承诺包 | `pack_id=sZCzVC4Jg6NOdg5JfdPFdQ`「承诺市场 · 需求方」v3；manifest `mcpServers`：`fd-find-data-business-mcp`、`fd-legal-search-mcp`、`wire-build-mcp`、`fd-commitment-registry`、`capability-catalog`；commitment `allowTools=[register_criterion, create_commitment, record_verdict, get_commitment, get_verdict, mark_stale_verdicts]` | 未装：66 个已装包清单无承诺包（包名含数据/投研/ERP/舰队等，无承诺市场） | 未装：仅 `knowledge`/`memory`/`zhiyu` 3 个基础包 |
+| `user_presets` 承诺预设 | 「承诺市场·需求方（首试）」`mcp_servers=["fd-commitment-registry","capability-catalog","fd-find-data-business-mcp","fd-legal-search-mcp"]` | 无承诺预设（24 个预设均不含 commitment） | 无承诺预设（仅「主理人 Steward」） |
+| `user_registry_credentials` | 有：`email=platform-test@findmail.com`，`source=paste`，`expires_at=null`，`stale=0` | 有：`email=aloadtree@gmail.com`，v1 token，`expires_at=2026-12-13T19:19:51.000Z`，`source=paste`，`stale=0` | **空**（0 行） |
+| tool-filter 暴露 | top `mcpTools` 含 `fd-commitment-registry`；预设面 `pack-szczvc4jg6nodg5jfdpfdq` 与 `user-preset` 均含 commitment | top 与预设面均无 commitment | top 与预设面均无 commitment |
+| `mcp.patch.yml` 承诺声明 | true | false | false |
+| 镜像能力 | 同 pod 同镜像 `ccr.ccs.tencentyun.com/law-bench/platform:sha-5a541e3`；镜像层不缺 | 同 | 同 |
+
+## 归类结论
+
+- `1da519d4c1c0bf89`：缺 **pack 安装**（`installed_packs` 无承诺包），连带 `extension_configs`
+  行、承诺预设、filter 暴露面未生成；registry 凭据行已存在，凭据层具备。
+- `2b043ce050ca134c`：缺 **pack 安装**，且 **registry 凭据行为空**，两层缺口。
+- **镜像能力层排除**：三 cell 同镜像，不存在镜像裁剪掉 commitment 能力。
+- 3fdc 的 ext 行 / manifest 六工具 / filter 面齐全，但 child registry 仍缺工具，根因是
+  child wire 握手超时（`connectState` `connecting attempt 24` / `reconnecting attempt 22`，
+  `lastError="Error: MCP operation timed out"`），与本 change 的安装面缺口是两类问题；
+  传输 hang 归 harness change `diagnose-mcp-streamable-http-ingress-hang`。
+
+## 源码锚点（实现侧，本 change 提案阶段不改）
+
+- `pack-store.js:288-345` `installMcpRef`：市场条目可装 → `:322-327`
+  `extensionStore.addMcpServer({name, config, enabled, requiredGroups})` 写
+  `extension_configs` 行；`:309-317` 凭据门（`credentialInstallable`，拒则
+  `credential-required`，不写行）；`:337-343` 无市场条目且无本地行 →
+  `awaiting-local-binding`，不写行。
+- `pack-store.js:482-489`：安装包时遍历 `manifest.mcpServers` 逐 ref 调 `installMcpRef`，
+  报告 `report.mcpServers`。
+- `db.js:4375` INSERT `extension_configs`；`db.js:4689` INSERT `installed_packs`。
+- `db.js` `user_registry_credentials` 列：`email, token, expires_at, stale, source, updated_at`。
+
+## 原始探针输出（节选）
+
+```
+1da519d4c1c0bf89 extConfigCount=46 extCommitment=[]; installedPacks=66（无承诺包）;
+  registryCreds=1（aloadtree@gmail.com, expires 2026-12-13）;
+  filterTopCommitment=[]; filterPresetCommitment={}; patchHasCommitment=false
+2b043ce050ca134c extConfigCount=28 extCommitment=[]; installedPacks=3（knowledge/memory/zhiyu）;
+  registryCreds=[]; filterTopCommitment=[]; patchHasCommitment=false
+3fdc7b8e8ac03b68 extConfigCount=32 extCommitment=[fd-commitment-registry, enabled=1,
+  credentialRef=registry]; installedPacks 含 sZCzVC4Jg6NOdg5JfdPFdQ 承诺包;
+  registryCreds=1（platform-test@findmail.com）; filterPresetCommitment={
+  pack-szczvc4jg6nodg5jfdpfdq: [..., fd-commitment-registry, ...],
+  user-preset: [fd-commitment-registry, ...]}; patchHasCommitment=true
+```
