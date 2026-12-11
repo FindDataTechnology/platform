@@ -21,7 +21,7 @@ stories:
 
 ## What Changes
 
-- **`packs/mcp-local/`**：把 `facet/mcp-catalog-local.js` 的目录投影搬进插件 entry；插件提供 `GET /mcp-local/catalog`（或 `provides.surfaces: ["mcp-catalog-local"]`）；`facet/index.js` 的数据源切换改为「装了该插件才有本地源」；未装时行为与 decouple 之前一致（远程 registry，若有配置）。
+- **`packs/mcp-local/`**：把 `facet/mcp-catalog-local.js` 的目录投影搬进插件 entry；插件提供 `GET /mcp-local/catalog`（或 `provides.surfaces: ["mcp-local-catalog"]`——字面名按宿主命名空间规则收敛，见 design「实施偏差 D4」）；`facet/index.js` 的数据源切换改为「装了该插件才有本地源」；未装时行为与 decouple 之前一致（远程 registry，若有配置）。
 - **`dashboard-local` 的否决判定（并修订蓝图）**：`facet/pack-dashboard-routes.js` 的托管 URL 是 `/api/pack-dashboard/<packId>/`（ac-pnd-1 的判据对象），而插件宿主的路由命名空间规则要求插件路由必须落在 `/<pluginId>/` 下、不得覆盖核心前缀——两者不可同时成立。**结论：dashboard 托管不适合插件化**，本 change 修订蓝图 v11（ac-lzd-1 的插件清单改为 mcp-local / proxy-local），判定理由记入本 change 的 design。
 - **`packs/proxy-local/`**：声明 `provides.exec` 的最小 exec 适配器插件（`exec-local` 的实际形态），证明 exec 面装载。
 - **`facet/index.js` 收薄**：mcp 目录源从核心移除（迁出后仅作为插件的依赖库被 import）；示例：核心启动序列的 14 组路由减少一组。
