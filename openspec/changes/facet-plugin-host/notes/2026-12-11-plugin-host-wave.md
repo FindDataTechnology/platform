@@ -289,4 +289,13 @@ allowlist:
   - file: lib/pack-manifest.js
     text: "fail(errors, 'facade.stance must be \"hosted\" when present (v1)', `${fentry}.stance`);"
     class: error-message
+  - file: facet/pack-dashboard-routes.js
+    text: "/** The response headers every hosted asset carries. No credential, ever. */"
+    class: doc-comment
+  - file: facet/pack-dashboard-routes.js
+    text: "* Mount the hosting route. Both postures mount it (local and hosted): the"
+    class: doc-comment
+  - file: lib/pack-manifest.js
+    text: "// dashboards): the pack's own UI code, carried as static assets and hosted by"
+    class: doc-comment
 ```
