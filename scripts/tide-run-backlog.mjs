@@ -46,6 +46,11 @@
 // without `tasks.yaml` keeps the pre-change shape (one `bl-<change>` card, the
 // tasks.md `- [x]` acceptance) and the report marks it `legacy`.
 //
+// A plan task may also bind its OWN `pack:` / `agent:` (tide-plan-per-card-pack):
+// the card carries them in source.tide and the facet call is built per card, so
+// one wave can mix packs (blueprint + implementation, needs-chained). Absent
+// fields fall back to the run-level --pack/--agent, byte for byte.
+//
 // FACET_BIN (default `facet`) selects the facet entry the runner shells out to,
 // so this works on a machine with facet installed globally — no repo-relative
 // `facet/cli/facet.js` path.
@@ -66,12 +71,16 @@ import { assertRepoDispatchable } from "./tide-repo-inflight.mjs";
 // The task plan (tasks.yaml) contract: one validator shared with the tests, plus
 // the card-spec mapping (plan task id → `bl-<change>--<id>`).
 import {
+  TIDE_CARD_AGENT_FIELD,
   TIDE_CARD_KIND_FIELD,
   TIDE_CARD_NEEDS_FIELD,
+  TIDE_CARD_PACK_FIELD,
   TIDE_CARD_ROLE_FIELD,
   TaskPlanError,
   loadTaskPlanFile,
   planCardSpecs,
+  taskCardAgentOf,
+  taskCardPackOf,
 } from "../server/tide-task-plan.js";
 import { isEntrypoint } from "./lib/entrypoint.mjs";
 // The wave's env-gated tail list outlives the wave: exported at close time into
@@ -605,13 +614,19 @@ for (const change of changeList) {
       card.source.tide[TIDE_CARD_KIND_FIELD] = spec.kind;
       if (spec.role) card.source.tide[TIDE_CARD_ROLE_FIELD] = spec.role;
       card.source.tide[TIDE_CARD_NEEDS_FIELD] = ledgerNeeds;
+      // Card-level pack binding (tide-plan-per-card-pack): written ONLY when the
+      // plan declares it, so an old plan's card bytes are unchanged (no default
+      // is stamped on — the run-level --pack stays the fallback, read at dispatch).
+      if (spec.pack) card.source.tide[TIDE_CARD_PACK_FIELD] = spec.pack;
+      if (spec.agent) card.source.tide[TIDE_CARD_AGENT_FIELD] = spec.agent;
       if (process.env.TIDE_PLAN_DUMP) {
         console.log(`TIDE_PLAN ${JSON.stringify({
           change, taskId, id: spec.id, kind: spec.kind, role: spec.role,
+          pack: spec.pack, agent: spec.agent,
           needs: spec.needs, ledgerNeeds, deliverable: spec.deliverable, acceptance: spec.acceptance, legacy: false,
         })}`);
       }
-      built.push({ change, taskId, id: spec.id, kind: spec.kind, role: spec.role, needs: spec.needs, legacy: false, repos: null, pairId: null, hasSpec, card });
+      built.push({ change, taskId, id: spec.id, kind: spec.kind, role: spec.role, pack: spec.pack, agent: spec.agent, needs: spec.needs, legacy: false, repos: null, pairId: null, hasSpec, card });
     }
     groups.push({ change, plan: true, repos: null, pairId: null, taskIds: specs.map((s) => s.taskId), hasSpec });
     continue;
@@ -814,8 +829,15 @@ let runner;
 // run-wide default stands. An explicit `--agent` is the operator's override and
 // beats the card (that is the A/B knob).
 const agentFlagExplicit = arg("agent", null);
+// Card-level pack binding (tide-plan-per-card-pack): a plan card may name its
+// OWN pack (`pack:`) and pack agent (`agent:`), so one wave can carry cards of
+// different packs (blueprint wave + implementation wave, needs-chained). Both
+// are optional; absent = the run-level --pack / --agent exactly as before.
+const packForTask = (task) => taskCardPackOf(task) ?? packRef;
 const agentForTask = (task) => {
   if (agentFlagExplicit) return agentFlagExplicit;
+  const cardAgent = taskCardAgentOf(task);
+  if (cardAgent) return cardAgent;
   const declared = task?.card?.source?.tide?.role;
   if (typeof declared === "string" && declared.trim()) return declared.trim();
   return agentId;
@@ -832,7 +854,7 @@ function facetChatRunner() {
       // (harness-default-resolution) so `--harness doubao` really runs doubao via
       // facet chat; a bound pack rides --pack/--agent for persona+skills+MCP.
       const { command, args } = facetChatArgs({
-        prompt, work, harness: resolvedHarnessName, model: facetModel, json: true, packRef, agentId: agentForTask(task),
+        prompt, work, harness: resolvedHarnessName, model: facetModel, json: true, packRef: packForTask(task), agentId: agentForTask(task),
       });
       // HARD deadline on the SYNC exec (2026-12-12, b7's G7): execFileSync
       // blocks the event loop, so dispatchTask's Promise.race turnDeadlineMs
@@ -862,7 +884,11 @@ function facetChatRunner() {
 // path), regardless of --runner. Raw-acp stays the packless A/B path. This keeps
 // tide free of any import of facet's internals (facet ships as a bundled CLI, not
 // a library; tide talks to it as a peer command).
-if (runnerKind === "facet" || packRef) {
+// A CARD-level pack (tide-plan-per-card-pack) selects the same path: a plan may
+// bind packs per card with no run-level --pack, and the raw-acp runner would
+// silently run packless.
+const anyCardPack = built.some((b) => taskCardPackOf(b) != null);
+if (runnerKind === "facet" || packRef || anyCardPack) {
   runner = facetChatRunner();
 } else {
   const spec = localAcpSpawnSpec(resolvedHarnessName, { cwd: runCwd });

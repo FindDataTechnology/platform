@@ -17,6 +17,8 @@
 //       acceptance: [{id, kind, target?, expect?, ...}]      # platform closed set
 //       needs: [<task id>...]   # optional; review/verify are auto-chained
 //       cls: codeable|env-gated
+//       pack: <packId>          # optional per-card role pack (falls back to --pack)
+//       agent: <preset>         # optional per-card pack agent (falls back to --agent)
 //
 // Two layers live here, both pure:
 //   1. `validateTaskPlan` — the structural gate a plan must pass BEFORE dispatch
@@ -65,6 +67,12 @@ export const DEFAULT_ROLE_BY_KIND = Object.freeze({
 export const TIDE_CARD_KIND_FIELD = "kind";
 export const TIDE_CARD_NEEDS_FIELD = "needs";
 export const TIDE_CARD_ROLE_FIELD = "role";
+// Card-level pack binding (tide-plan-per-card-pack). A plan card may name its
+// OWN role pack + pack agent so one wave can carry a blueprint pack's cards and
+// an implementation pack's cards together. Both are OPTIONAL: absent means the
+// run's `--pack`/`--agent` (the old path, unchanged — no default is written).
+export const TIDE_CARD_PACK_FIELD = "pack";
+export const TIDE_CARD_AGENT_FIELD = "agent";
 
 const ACCEPTANCE_KIND_SET = new Set(CARD_ASSERTION_KINDS);
 
@@ -132,12 +140,23 @@ export function normalizeTaskPlan(raw, { changeId = null } = {}) {
     const acceptance = Array.isArray(item.acceptance) ? item.acceptance : null;
     const needs = item.needs == null ? [] : strList(item.needs);
     const cls = item.cls == null ? "codeable" : item.cls;
+    // Card-level pack binding: shape-only validation. Whether the pack EXISTS is
+    // a runtime question (`facetChatArgs` reports it) — a plan validator must
+    // not read the filesystem or the network.
+    const pack = item.pack == null ? null : (typeof item.pack === "string" && item.pack.trim() ? item.pack.trim() : null);
+    const agent = item.agent == null ? null : (typeof item.agent === "string" && item.agent.trim() ? item.agent.trim() : null);
     if (!id) errors.push(error("id_required", null, `tasks[${index}].id`, "a task needs a non-empty string id"));
     if (!TASK_PLAN_KINDS.includes(kind)) {
       errors.push(error("kind_unknown", id, "kind", `'${kind ?? "(none)"}' is not one of ${TASK_PLAN_KINDS.join("|")}`));
     }
     if (files === null) errors.push(error("files_invalid", id, "files", "files must be an array of non-empty strings"));
     if (needs === null) errors.push(error("needs_invalid", id, "needs", "needs must be an array of task ids"));
+    if (item.pack != null && pack === null) {
+      errors.push(error("pack_invalid", id, "pack", "pack, when present, must be a non-empty string"));
+    }
+    if (item.agent != null && agent === null) {
+      errors.push(error("agent_invalid", id, "agent", "agent, when present, must be a non-empty string"));
+    }
     if (!TASK_PLAN_CLASSES.includes(cls)) {
       errors.push(error("cls_unknown", id, "cls", `'${cls}' is not one of ${TASK_PLAN_CLASSES.join("|")}`));
     }
@@ -154,6 +173,10 @@ export function normalizeTaskPlan(raw, { changeId = null } = {}) {
       acceptance,
       needs: needs ?? [],
       cls,
+      // Declared card-level pack binding, or null when the plan did not name
+      // one — the dispatcher's fallback reads that null, it never re-defaults.
+      pack,
+      agent,
       // The rendered acceptance entries are validated by `validateAcceptance`.
       __index: index,
     };
@@ -352,8 +375,34 @@ export function planCardSpecs({ plan, changeId = null, taskIdPrefix = "bl" } = {
     acceptance: Array.isArray(t.acceptance) ? t.acceptance : [],
     needs: Array.isArray(t.needs) ? [...t.needs] : [],
     cls: t.cls ?? "codeable",
+    // Per-card pack binding rides the spec so the dispatcher can stamp it on
+    // `card.source.tide`; null means "undeclared, use the run-level flag".
+    pack: typeof t.pack === "string" && t.pack.trim() ? t.pack.trim() : null,
+    agent: typeof t.agent === "string" && t.agent.trim() ? t.agent.trim() : null,
     deliverable: t.kind === "implement" ? "required" : "none",
   }));
+}
+
+/** Read one `source.tide` field off a task row (`.card`) or a card itself. */
+function tideCardFieldOf(cardOrTask, field) {
+  const tide = cardOrTask?.card?.source?.tide ?? cardOrTask?.source?.tide ?? null;
+  const value = tide?.[field];
+  return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
+/**
+ * The pack a card is bound to (tide-plan-per-card-pack). `null` means the card
+ * declares none — the dispatcher then uses the run-level `--pack`. One reader
+ * for the card builder, the dispatch loop and the tests, so a rename cannot
+ * leave one lane reading an old spelling.
+ */
+export function taskCardPackOf(cardOrTask) {
+  return tideCardFieldOf(cardOrTask, TIDE_CARD_PACK_FIELD);
+}
+
+/** The pack agent a card is bound to; `null` = fall back to the run default. */
+export function taskCardAgentOf(cardOrTask) {
+  return tideCardFieldOf(cardOrTask, TIDE_CARD_AGENT_FIELD);
 }
 
 // ── Merge admission (design D4; spec tide-role-stages 合并准入三证据) ────────
