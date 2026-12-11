@@ -89,7 +89,24 @@ export function buildOpenSpecProbe({
         return { status: "unknown", reason: `openspec validate could not run: ${errorText(err)}` };
       }
     }
-    return openspecVerdict(stdout, String(changeId));
+    const verdict = openspecVerdict(stdout, String(changeId));
+    // Archived changes read as ambiguous to the active-face validate; retry on
+    // the archived face before giving up (the gate must not kill a card whose
+    // archival IS its success state — 2026-12-11).
+    if (verdict.status === "unknown" && /ambiguous/i.test(String(verdict.reason ?? ""))) {
+      try {
+        const a = await exec("openspec", ["validate", "--archived", "--json", "--no-interactive"], {
+          cwd: root,
+          timeout: timeoutMs,
+          maxBuffer: OPENSPEC_MAX_BUFFER,
+          encoding: "utf8",
+          stdio: ["ignore", "pipe", "pipe"],
+        });
+        const archived = archivedVerdict(a?.stdout ?? "", String(changeId));
+        if (archived.status !== "unknown") return archived;
+      } catch { /* archived face unavailable → keep the original unknown */ }
+    }
+    return verdict;
   };
 }
 
@@ -134,6 +151,29 @@ export function openspecVerdict(stdout, changeId) {
     reason: first?.message ?? "openspec returned no item verdict",
     code: first?.code ?? null,
   };
+}
+
+/**
+ * The ARCHIVED fallback, split out for one caller shape: a change that has been
+ * archived makes `validate <id>` answer `ambiguous_item` (archive renamed it to
+ * `<date>-<id>` while the merged spec now carries the bare id) — the archived
+ * change then LOOKS dead to the gate even though its archival is exactly the
+ * success state (measured 2026-12-11, audit-ledger-plugin; b5's equivalent
+ * manual judgment confirmed valid:true). Falls back to `--archived --json` and
+ * matches the id by its `<date>-` prefix; tasks-all-ticked is part of valid.
+ */
+export function archivedVerdict(stdout, changeId) {
+  let parsed;
+  try {
+    parsed = JSON.parse(String(stdout ?? ""));
+  } catch {
+    return { status: "unknown", reason: "openspec --archived output is not JSON" };
+  }
+  const items = Array.isArray(parsed?.items) ? parsed.items : [];
+  const item = items.find((i) => i?.id === changeId || String(i?.id ?? "").endsWith(`-${changeId}`));
+  if (!item) return { status: "unknown", reason: `no archived entry matches ${changeId}` };
+  if (item.valid === true) return { status: "pass", output: `archived as ${item.id}` };
+  return { status: "fail", reason: `archived entry ${item.id} is invalid`, output: tail(JSON.stringify(item.issues ?? [])) };
 }
 
 /**

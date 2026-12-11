@@ -91,3 +91,20 @@ test("no fallback supplied: a missing run stays unknown (old behavior preserved)
   assert.equal(v.status, "unknown");
   assert.match(v.reason, /no CI run for commit/);
 });
+
+test("archived fallback: ambiguous active-face validate falls back to --archived and passes", async () => {
+  const { buildOpenSpecProbe } = await import("./tide-gate-probes.js");
+  const calls = [];
+  const exec = async (bin, args) => {
+    calls.push(args.join(" "));
+    if (args[0] === "validate" && args[1] === "--archived") {
+      return { stdout: JSON.stringify({ items: [{ id: "2026-12-11-demo-change", type: "change", valid: true, issues: [] }] }) };
+    }
+    return { stdout: JSON.stringify({ status: [{ severity: "error", code: "ambiguous_item", message: "Ambiguous item 'demo-change' matches both a change and a spec." }] }) };
+  };
+  const probe = buildOpenSpecProbe({ root: process.cwd(), exec });
+  const r = await probe({ changeId: "demo-change" });
+  assert.equal(r.status, "pass", JSON.stringify(r));
+  assert.match(r.output, /2026-12-11-demo-change/);
+  assert.equal(calls.length, 2, "active-face call + archived call");
+});
