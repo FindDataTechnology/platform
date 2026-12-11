@@ -15,7 +15,8 @@
 // is organised by TASK, not by a random dir — that is what makes it show up on
 // the dashboard next to the task it proves.
 
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync, readdirSync, statSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import path from "node:path";
 
 /** Filesystem-safe segment for an owner email / task id. */
@@ -58,7 +59,26 @@ export function persistRunEvidence({
       files.push({ kind: a.kind || "screenshot", step: a.step ?? idx, path: path.relative(evidenceRoot, abs), bytes: buf.length });
       idx += 1;
     }
-    const manifest = { owner: String(owner ?? ""), runId: String(runId ?? ""), verdict, reason, at: now, files };
+    // "video" = the ordered screenshot frames assembled into an mp4 (a
+    // browser-steps run that takes a screenshot at each flow stage IS the visual
+    // proof; ffmpeg turns the ordered frames into a playable clip). Best-effort:
+    // no ffmpeg or <2 frames → no clip, screenshots still stand.
+    const shots = files.filter((f) => f.kind === "screenshot").sort((a, b) => (a.step ?? 0) - (b.step ?? 0));
+    let video = null;
+    if (shots.length >= 2) {
+      const ff = spawnSync("ffmpeg", [
+        "-y", "-framerate", "1",
+        "-pattern_type", "glob", "-i", path.join(runDir, "step-*.png"),
+        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+        path.join(runDir, "evidence.mp4"),
+      ], { encoding: "utf8", timeout: 60_000 });
+      if (ff.status === 0 && existsSync(path.join(runDir, "evidence.mp4"))) {
+        const vp = path.join(runDir, "evidence.mp4");
+        video = { kind: "video", path: path.relative(evidenceRoot, vp), bytes: statSync(vp).size, frames: shots.length };
+        files.push(video);
+      }
+    }
+    const manifest = { owner: String(owner ?? ""), runId: String(runId ?? ""), verdict, reason, at: now, files, ...(video ? { video: video.path } : {}) };
     writeFileSync(path.join(runDir, "manifest.json"), JSON.stringify(manifest, null, 2));
     return { runDir, files, manifest };
   } catch (err) {
