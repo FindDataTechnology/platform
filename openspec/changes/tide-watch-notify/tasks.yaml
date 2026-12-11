@@ -1,0 +1,17 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-watch-notify
+    files:
+      - scripts/tide.mjs
+      - lib/wave-ledger.js
+    acceptance:
+      - id: watch-verb-exists
+        kind: file-contains
+        target: scripts/tide.mjs
+        expect: "watch"
+      - id: ledger-tests-green
+        kind: command-succeeds
+        command: node --test lib/wave-ledger.test.js
+    cls: codeable
