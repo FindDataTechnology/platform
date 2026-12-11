@@ -209,10 +209,11 @@ function callLocalStdioServer({ timeoutMs = 8_000 } = {}) {
     child.stdout.setEncoding("utf8");
     child.stdout.on("data", (chunk) => {
       out += chunk;
-      let i;
-      while ((i = out.indexOf("\n")) >= 0) {
+      let i = out.indexOf("\n");
+      while (i >= 0) {
         const line = out.slice(0, i);
         out = out.slice(i + 1);
+        i = out.indexOf("\n");
         if (!line.trim()) continue;
         let msg;
         try {
@@ -288,7 +289,7 @@ async function readBoard({ entries }) {
 
 // ── 链 ──────────────────────────────────────────────────────────────────────
 
-async function runChain({ mode, root }) {
+async function runChain({ mode: _mode, root }) {
   const steps = [];
   const mark = (id, ok, detail) => steps.push({ id, ok, detail });
 
