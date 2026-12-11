@@ -16,3 +16,8 @@ scenarios:
     kind: command-succeeds
     target: node --test test/facet-plugin-host.test.mjs
     expect: "29 pass"
+  - story: us-one-core-two-hosts
+    scenario: ac-oct-1
+    kind: file-contains
+    target: openspec/changes/facet-plugin-host/notes/ac-oct-1-two-hosts-2026-12-11.md
+    expect: "ae45141f"
