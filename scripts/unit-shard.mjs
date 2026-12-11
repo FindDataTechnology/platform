@@ -106,6 +106,13 @@ export const UNIT_DIRS = [
   // provider's pure validation/merge logic, tested beside its module. Without
   // this entry the file ran nowhere — the coverage gate caught it same-night.
   { dir: "facet/web/src/lib", test: (f) => f.endsWith(".test.mjs") },
+  // `packs/<name>/` plugin tests (local-plugin-set, 2026-12-11): the mcp-local /
+  // proxy-local plugin suites live beside their manifests — the coverage gate
+  // caught both orphaned on snapshot 4168221. One entry cannot glob nested
+  // dirs (`unitFiles` walks a lane dir's TOP level only), so the two pack dirs
+  // are named; a future pack adds its dir here the same way.
+  { dir: "packs/mcp-local", test: (f) => f.endsWith(".test.mjs") },
+  { dir: "packs/proxy-local", test: (f) => f.endsWith(".test.mjs") },
 ];
 
 export function unitFiles(repo = REPO) {
