@@ -18,7 +18,7 @@
 
 - [ ] 3.1 写 `tide-platform-map` 正文（≤80 行）：四源判断表（catalog.json / capability-index / 外部货架 API / 目标仓）+ 三典型场景（造界面→component、造数据产品→domain、找现成能力→pack/skill/mcp）+ 「查无如实说没有，不许编材料名」纪律 + 每源一条可复制命令 — **verify**: 敏感键扫描零命中；命令可复制（catalog.json 的 curl/jq 至少一条实跑过）
 - [ ] 3.2 内联进 `fleet-packs/tide/tide-coding-roles/manifest.json`；proposer 与 implementer 的 `resources.skills` 挂引用 — **verify**: pack 校验绿；两岗 skills 含引用
-- [ ] 3.3 与 `tide-blueprint-map`（equip-tide-proposer-recon 的产物）的合并处理：保留其团队蓝图节，本技能追加平台蓝图节（或双方互相引用，二选一，按已落盘内容最小改动） — **verify**: 两技能无冲突规则；proposer 最终技能列表可读
+- [ ] 3.3 **两技能共存，不合并不改对方文件**：`tide-blueprint-map`（equip-tide-proposer-recon 的产物，团队蓝图：产品长什么样）与 `tide-platform-map`（本 change，平台能力图：平台有什么可拼）是两个知识面。本任务只做两件事：① 两技能各加一行互相指路（「团队蓝图读法见 tide-blueprint-map / 平台能力查询见 tide-platform-map」）；② 确认两技能无冲突规则、proposer 技能列表含两者。**MUST NOT 修改 `tide-blueprint-map.md` 正文**（该文件属 equip change 的工作树在途改动，等他落定提交后本任务才能动它；若届时它未上包，则本技能独立可用，加指路行降级为可选） — **verify**: 两技能无冲突规则；proposer skills 含两者且各自 ≤80 行；`git diff` 确认未触碰 tide-blueprint-map.md
 
 ## 4. 真导出验收
 
