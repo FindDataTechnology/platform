@@ -81,7 +81,7 @@
 // green (same posture as the gate itself).
 // Exit 4 means "codeable done, environment-gated tails pending" (env_gated_pending):
 // not a failure, and emphatically not "all done" either.
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
@@ -178,6 +178,298 @@ export function readDirtyEntries(cwd, exec = execFileSync) {
     maxBuffer: 16 * 1024 * 1024,
   });
   return parsePorcelainZ(raw);
+}
+
+// ── steward 回合产出探针（tide-steward-agent-execution 1.1，F16）──────────────
+//
+// 2026-12-12 05:40 的 F16 合并实证：admission 链全对，claude 的 steward agent
+// 回合连续三轮**零产出**——无提交、无 notes、无 git 操作，卡留 queued 直到
+// 20min 超时。也就是说「回合失败」这件事今天只有一个 20min 后的判据，而失败
+// 本身在第 1 分钟就已经是事实。
+//
+// 探针不猜 agent 的意图，只读 worktree 的两个真实面：HEAD 动没动、有没有基线
+// 之外的新文件（含 `openspec/.../notes/` —— 一份 BLOCKED 报告也是产出）。两个
+// 面都没动 = 回合零产出。判死之后由 runner 重派（有界），全死才升级成失败，
+// 让「卡留 queued 直到超时」不再可能。
+export const STEWARD_PROBE_DEFAULTS = Object.freeze({
+  // N 分钟：零产出回合的判死窗口。6 分钟是「一个真在场上的 agent 早该写完第一
+  // 个文件」的宽松上界，同时 6×2=12 < 20min 的 per-turn deadline，两次尝试都排得下。
+  zeroOutputMs: 6 * 60 * 1000,
+  intervalMs: 15_000,
+  maxRedispatch: 1,
+});
+
+// 只排除采集器自己的脚手架（`inCollectorScratch` 是唯一那把尺子）。**不排除
+// openspec/**：steward 归档 change、写 notes/steward-merge.md 报 BLOCKED，都是
+// 这个回合的真实产出——把 openspec 排掉会让「诚实报 BLOCKED」的回合被判成零
+// 产出，正好判反。
+
+/** worktree 里基线之外、且不是采集器脚手架的新文件。 */
+export function stewardFreshOutput({ filesNow = [], baseline = [] } = {}) {
+  const base = baseline instanceof Set ? baseline : new Set(Array.isArray(baseline) ? baseline : []);
+  const seen = new Set();
+  const fresh = [];
+  for (const raw of Array.isArray(filesNow) ? filesNow : []) {
+    const file = typeof raw === "string" ? raw.trim() : "";
+    if (!file || seen.has(file)) continue;
+    seen.add(file);
+    if (base.has(file)) continue;
+    if (inCollectorScratch(file)) continue;
+    fresh.push(file);
+  }
+  return fresh;
+}
+
+/**
+ * 纯判定：一个 steward 回合到此刻「有没有产出」。
+ * `headBefore`/`headAfter` 为 null 表示读不到（不是 git 仓 / git 挂了）——读不到
+ * 不算 HEAD 动过，但也不会因此单方面判死（`stewardTurnDeath` 还要时间到窗口）。
+ *
+ * `newestMtimeMs >= sinceMs` 是第三条面：改动一个**开跑前就脏**的文件不会新增
+ * 文件名、也不会动 HEAD，只靠前两条会把「真的在写」的回合读成零产出。mtime
+ * 是这条盲区的便宜补丁（不需要内容哈希）。
+ */
+export function stewardProgressOf({
+  headBefore = null,
+  headAfter = null,
+  filesNow = [],
+  baseline = [],
+  newestMtimeMs = null,
+  sinceMs = null,
+} = {}) {
+  const fresh = stewardFreshOutput({ filesNow, baseline });
+  const headMoved = Boolean(headBefore && headAfter && headBefore !== headAfter);
+  const touched = Number.isFinite(newestMtimeMs) && Number.isFinite(sinceMs) && newestMtimeMs >= sinceMs;
+  const progressed = headMoved || fresh.length > 0 || touched;
+  return {
+    progressed,
+    headMoved,
+    fresh,
+    touched,
+    reason: headMoved ? "head_moved" : fresh.length > 0 ? "files_written" : touched ? "file_touched" : "no_output",
+  };
+}
+
+/** 纯判定：窗口到了且零产出 —— 这个回合判死。 */
+export function stewardTurnDeath({ elapsedMs = 0, windowMs = 0, progress = null } = {}) {
+  const elapsed = Number.isFinite(elapsedMs) ? elapsedMs : 0;
+  const window = Number.isFinite(windowMs) ? windowMs : 0;
+  const p = progress ?? stewardProgressOf({});
+  const reached = window > 0 && elapsed >= window;
+  const dead = reached && p.progressed !== true;
+  return {
+    dead,
+    reason: dead ? "steward_zero_output" : p.reason,
+    evidence: {
+      elapsedMs: elapsed,
+      windowMs: window,
+      reason: p.reason ?? "no_output",
+      fresh: Array.isArray(p.fresh) ? p.fresh.slice(0, 20) : [],
+      headMoved: p.headMoved === true,
+      touched: p.touched === true,
+    },
+  };
+}
+
+/**
+ * 重派次数的纯规划：`1 + maxRedispatch`，且必须装得进这一次 dispatch 的
+ * per-turn deadline（否则第 2 次尝试会被 Promise.race 提前截断，重派等于没发生）。
+ */
+export function stewardAttemptsOf({ maxRedispatch = 1, turnDeadlineMs = 0, windowMs = 0 } = {}) {
+  const want = 1 + Math.max(0, Math.floor(Number(maxRedispatch) || 0));
+  if (!(turnDeadlineMs > 0) || !(windowMs > 0)) return want;
+  const fits = Math.max(1, Math.floor(turnDeadlineMs / windowMs));
+  return Math.min(want, fits);
+}
+
+/** 一次真实的 worktree 采样：HEAD + 脏文件（含未跟踪）+ 这些文件里最新的 mtime。 */
+export function stewardOutputSample({ cwd, exec = execFileSync } = {}) {
+  let head = null;
+  let files = [];
+  let newestMtimeMs = null;
+  if (typeof cwd === "string" && cwd) {
+    try {
+      const out = String(exec("git", ["-C", cwd, "rev-parse", "HEAD"], { encoding: "utf8", timeout: 5000 }) ?? "").trim();
+      head = out || null;
+    } catch { /* not a repo / git gone — the probe reports absence, never a fake head */ }
+    try {
+      files = readDirtyEntries(cwd, exec).map((e) => e.file);
+    } catch { /* same: absence is absence */ }
+    // 兜底面：写入一个**开跑前就脏**的文件不改文件名也不动 HEAD（见 stewardProgressOf）。
+    for (const file of files) {
+      try {
+        const st = statSync(path.join(cwd, file));
+        if (Number.isFinite(st.mtimeMs) && (newestMtimeMs === null || st.mtimeMs > newestMtimeMs)) newestMtimeMs = st.mtimeMs;
+      } catch { /* deleted-between-status-and-stat: not a signal */ }
+    }
+  }
+  return { head, files, newestMtimeMs };
+}
+
+/**
+ * 跑一个 turn，同时按窗口采样它的产出；零产出到窗口就**真的**杀子进程。
+ *
+ * 为什么不是 setInterval 之外的老写法：facet 的同步 `execFileSync` 会占死事件
+ * 循环，任何 JS 定时器都发不出去（既有注释在 facetChatRunner 里写过这件事）。
+ * 所以探针必须配一个异步 spawn 的执行面，定时器才有机会跑——这也是「N 分钟内
+ * 判死」能成立的前提，而不是又一条 20min 的兜底。
+ *
+ * 返回值**不抛**：`{ code, stdout, stderr, killed }`。`killed.reason` 是
+ * `steward_zero_output` / `timeout` / `stdout_overflow`，由调用方决定重派或升级。
+ */
+export async function runWatchedTurn({
+  command,
+  args = [],
+  cwd = undefined,
+  env = process.env,
+  timeoutMs = 0,
+  watch = null,
+  killGraceMs = 3000,
+  maxStdoutBytes = 32 * 1024 * 1024,
+  spawnImpl = spawn,
+  now = () => Date.now(),
+} = {}) {
+  if (typeof command !== "string" || !command) throw new Error("runWatchedTurn: command is required");
+  return await new Promise((resolve) => {
+    let child;
+    try {
+      child = spawnImpl(command, args, { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
+    } catch (err) {
+      resolve({ code: null, signal: null, stdout: "", stderr: "", killed: null, error: String(err?.message ?? err) });
+      return;
+    }
+    let stdout = "";
+    let stderr = "";
+    let settled = false;
+    let killed = null;
+    let deadlineTimer = null;
+    let watchTimer = null;
+    let graceTimer = null;
+    const startedAt = now();
+    const clearAll = () => {
+      if (deadlineTimer) clearTimeout(deadlineTimer);
+      if (watchTimer) clearInterval(watchTimer);
+      if (graceTimer) clearTimeout(graceTimer);
+    };
+    const finish = (extra) => {
+      if (settled) return;
+      settled = true;
+      clearAll();
+      resolve({ code: null, signal: null, stdout, stderr, killed, ...extra });
+    };
+    const stop = (reason, evidence) => {
+      if (settled || killed) return;
+      killed = { reason, evidence };
+      try { child.kill("SIGTERM"); } catch { /* already gone */ }
+      graceTimer = setTimeout(() => { try { child.kill("SIGKILL"); } catch { /* already gone */ } }, killGraceMs);
+      graceTimer.unref?.();
+    };
+    if (timeoutMs > 0) {
+      deadlineTimer = setTimeout(() => stop("timeout", { timeoutMs }), timeoutMs);
+      deadlineTimer.unref?.();
+    }
+    if (watch && Number.isFinite(watch.windowMs) && watch.windowMs > 0) {
+      const every = Number.isFinite(watch.intervalMs) && watch.intervalMs > 0 ? watch.intervalMs : STEWARD_PROBE_DEFAULTS.intervalMs;
+      const tick = () => {
+        let sample = { head: null, files: [] };
+        try { sample = watch.sample() ?? sample; } catch { /* a probe that cannot read judges nothing */ }
+        const progress = stewardProgressOf({
+          headBefore: watch.headBefore ?? null,
+          headAfter: sample?.head ?? null,
+          filesNow: Array.isArray(sample?.files) ? sample.files : [],
+          baseline: watch.baseline ?? [],
+          // 本回合开跑时刻：脏文件 mtime 晚于它 = 这一轮真的在写（哪怕文件本来
+          // 就在基线里）。边界取「开跑前 1s」，避开与启动并发的写时间戳抖动。
+          sinceMs: startedAt - 1000,
+          newestMtimeMs: Number.isFinite(sample?.newestMtimeMs) ? sample.newestMtimeMs : null,
+        });
+        const verdict = stewardTurnDeath({ elapsedMs: now() - startedAt, windowMs: watch.windowMs, progress });
+        if (verdict.dead) stop("steward_zero_output", verdict.evidence);
+      };
+      watchTimer = setInterval(tick, every);
+      watchTimer.unref?.();
+    }
+    child.stdout?.on("data", (buf) => {
+      stdout += buf;
+      if (stdout.length > maxStdoutBytes) stop("stdout_overflow", { maxStdoutBytes });
+    });
+    child.stderr?.on("data", (buf) => { stderr += buf; });
+    child.on("error", (err) => finish({ error: String(err?.message ?? err) }));
+    child.on("close", (code, signal) => finish({ code, signal }));
+  });
+}
+
+/**
+ * steward 回合压成的「一次 Bash 调用」（tide-steward-agent-execution 1.1 ②）。
+ *
+ * 今晚的实证：步骤越多执行率越低——5 步清单三个回合一次都没执行。把整轮压成
+ * 一条 `bash -c '…'`，agent 的规划面只剩「跑它」，剩下的判断只保留一个真实分叉
+ * （admit 的 own-row 例外），由 `STEWARD_ALLOW_OWN_ROW=1` 表达，不让它重写命令。
+ *
+ * 脚本每一步都 echo 真实输出；任一步失败就 exit 非 0 并留下一句 STOP——**那段
+ * 输出就是 BLOCKED 报告**，不要求 agent 再写一层摘要（摘要层是今晚没执行的部分）。
+ */
+export function stewardOneShotScript({
+  change,
+  repo = ".",
+  worktree = ".",
+  branch = null,
+  openspecRoot = "openspec",
+  mergeTaskId = null,
+  dbPath = null,
+} = {}) {
+  if (typeof change !== "string" || !change.trim()) throw new Error("stewardOneShotScript: change is required");
+  const q = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
+  const cli = `"$REPO/scripts/tide.mjs"`;
+  const dbFlag = dbPath ? ` --db ${q(path.resolve(dbPath))}` : "";
+  const row = mergeTaskId && String(mergeTaskId).trim() ? String(mergeTaskId).trim() : null;
+  return [
+    `set -u`,
+    `CH=${q(change)}`,
+    `REPO=${q(repo)}`,
+    `WT=${q(worktree)}`,
+    `BR=${q(branch ?? "")}`,
+    `CHDIR="$REPO/${openspecRoot}/changes/$CH"`,
+    `say() { printf '\\n== %s\\n' "$*"; }`,
+    `say "STEWARD merge round: $CH (repo=$REPO worktree=$WT)"`,
+    `if [ -z "$BR" ]; then BR=$(git -C "$REPO" branch --show-current); fi`,
+    `say "1/8 admit read-face"`,
+    `if [ "\${STEWARD_ALLOW_OWN_ROW:-0}" = "1" ]; then`,
+    `  node ${cli} admit --change "$CH" --json${dbFlag} || echo "admit 非 0 —— 已声明 own-row 例外（唯一缺的是本卡行），继续"`,
+    `else`,
+    `  node ${cli} admit --change "$CH" --json${dbFlag} || { echo "STOP(no-admit): 上面就是结论——结束回合，不要开合并"; exit 4; }`,
+    `fi`,
+    `say "2/8 worktree clean guard ($WT)"`,
+    `DIRTY=$(git -C "$WT" status --porcelain) || { echo "STOP(status_failed)"; exit 3; }`,
+    `if [ -n "$DIRTY" ]; then printf '%s\\n' "$DIRTY"; echo "STOP(pre_existing_dirt): 未提交改动不是本回合的清理对象"; exit 3; fi`,
+    `say "3/8 merge --no-ff $BR"`,
+    `git -C "$REPO" merge --no-ff "$BR" -m "merge $CH ($BR)" || { echo "STOP(conflict): 在 $WT 解冲突后重跑本脚本"; exit 5; }`,
+    `say "4/8 validate --strict"`,
+    `command -v openspec >/dev/null 2>&1 || { echo "STOP(not_wired): openspec 不在 PATH"; exit 6; }`,
+    `openspec validate "$CH" --strict || { echo "STOP(strict_failed): 不归档"; exit 6; }`,
+    `say "5/8 notes（归档前写，归档后 $CHDIR 就不在了）"`,
+    `mkdir -p "$CHDIR/notes"`,
+    `{ echo "# steward merge — $CH"; echo; echo "- repo: $REPO"; echo "- worktree: $WT"; echo "- branch: $BR"; echo "- merged: $(git -C "$REPO" rev-parse HEAD)"; } > "$CHDIR/notes/steward-merge.md"`,
+    `say "6/8 backup + archive"`,
+    `BACKUP="/tmp/openspec-specs-$(date +%Y%m%d-%H%M%S)-$CH"`,
+    `cp -R "$CHDIR" "$BACKUP" || { echo "STOP(backup_failed): 不归档"; exit 6; }`,
+    `openspec archive "$CH" || { echo "STOP(archive_failed): 备份在 $BACKUP"; exit 6; }`,
+    `say "7/8 push $BR"`,
+    `git -C "$REPO" push origin "$BR" || { echo "STOP(push): 拒绝就是拒绝，不伪造结论"; exit 7; }`,
+    `say "8/8 post-merge admit + file the merge card"`,
+    `node ${cli} admit --change "$CH" --json${dbFlag}; ADMIT_RC=$?`,
+    `if [ -d "$CHDIR" ]; then printf '%s\\n' "- post-merge admit: exit $ADMIT_RC" >> "$CHDIR/notes/steward-merge.md"; fi`,
+    row
+      ? `if [ "$ADMIT_RC" = "0" ]; then node ${cli} review-state ${q(row)} --verdict pass --reasons "merged $(git -C "$REPO" rev-parse --short HEAD); post-merge admit: pass"${dbFlag} || echo "review-state 失败——本卡保持未判，这是诚实结果"; else echo "post-merge admit exit $ADMIT_RC —— 不 file pass（合并不能过门就不是落地）"; fi`
+      : `echo "（本卡没有 merge 占位行可 file：legacy steward 回合）"`,
+    `echo "DONE: 上面的真实输出就是你的报告。"`,
+  ].join("\n");
+}
+
+/** 把脚本包成 agent 要跑的那一条命令（单引号安全）。 */
+export function stewardOneShotCall(script) {
+  if (typeof script !== "string" || !script.trim()) throw new Error("stewardOneShotCall: script is required");
+  return `bash -c '${String(script).replace(/'/g, `'\\''`)}'`;
 }
 
 /** commit 的 subject：`tide(<taskId>): <changeId> 交付`——收编者据此追到卡。 */
@@ -1184,13 +1476,32 @@ function reviewerPromptFor(change, openspecRoot, { note = null, row = null, dbPa
   ].join("\n");
 }
 
+// ── steward 探针的三个旋钮（tide-steward-agent-execution 1.1）────────────────
+// 旋钮都在这里读一次：探针窗口 N、采样间隔、重派次数、以及 prompt 是否压成单条
+// sh -c。默认值是这一轮实证选出来的（见 STEWARD_PROBE_DEFAULTS 的注释）。
+const stewardKnobs = {
+  zeroOutputMs: (() => {
+    const n = Number(arg("steward-zero-output-ms", String(STEWARD_PROBE_DEFAULTS.zeroOutputMs)));
+    return Number.isFinite(n) && n > 0 ? Math.floor(n) : STEWARD_PROBE_DEFAULTS.zeroOutputMs;
+  })(),
+  intervalMs: (() => {
+    const n = Number(arg("steward-probe-interval-ms", String(STEWARD_PROBE_DEFAULTS.intervalMs)));
+    return Number.isFinite(n) && n > 0 ? Math.max(50, Math.floor(n)) : STEWARD_PROBE_DEFAULTS.intervalMs;
+  })(),
+  maxRedispatch: (() => {
+    const n = Number(arg("steward-redispatch", String(STEWARD_PROBE_DEFAULTS.maxRedispatch)));
+    return Number.isFinite(n) && n >= 0 ? Math.floor(n) : STEWARD_PROBE_DEFAULTS.maxRedispatch;
+  })(),
+  oneShot: !/^(off|0|false|no)$/i.test(String(arg("steward-one-shot", "on")).trim()),
+};
+
 // The prompt a STEWARD worker gets (--role steward, merge-steward-lane 3.3).
 // The steward does NOT write feature code: it executes the merge the admission
 // gate already cleared — cherry-pick / fast-forward the worker branch, archive
 // the change, push the baseline branch — and reports what landed. This is the
 // dispatch shape `tide-merge`'s "0.5 主理人回合" calls; the coordinator session
 // only hands over the admit output and collects the result.
-function stewardPromptFor(change, openspecRoot, { note = null, row = null, branch = null, worktree = null, admit = null, mergeTaskId = null } = {}) {
+function stewardPromptFor(change, openspecRoot, { note = null, row = null, branch = null, worktree = null, admit = null, mergeTaskId = null, oneShot = false, dbPath = null } = {}) {
   // The own-row exception only exists for the plan merge placeholder: a legacy
   // steward card (`bl-<change>`) has no `:merge:review` row to carve out.
   const ownRowId = mergeTaskId ?? (row?.merge ? row.taskId : null);
@@ -1199,8 +1510,14 @@ function stewardPromptFor(change, openspecRoot, { note = null, row = null, branc
     // F14 4.1: the first battle idled 19min to ETIMEDOUT because the round never
     // checked admission. The first action is the gate read, and a refusal ends
     // the turn instead of waiting out the deadline.
-    stewardFirstStepLine({ change, openspecRoot, ownRowId }),
-    `Read ${openspecRoot}/changes/${change}/{proposal,design,tasks,specs} first.`,
+    // oneShot 下这句不能独立成步：它会被读成「先跑 admit，再看下一步」，而整轮
+    // 只有一条命令。admit 仍是脚本的第一步，例外也仍是同一个例外。
+    oneShot
+      ? `The FIRST STEP is inside the one command below — it runs \`node scripts/tide.mjs admit --change ${change} --json\` before anything else, and a refusal there ends the turn (never open a merge the gate refused).${ownRowId ? ` Sole exception, exactly as before: if the ONLY missing segment is this card's own \`${ownRowId}:review\` row, run the SAME command with \`STEWARD_ALLOW_OWN_ROW=1\` prefixed.` : ""}`
+      : stewardFirstStepLine({ change, openspecRoot, ownRowId }),
+    oneShot
+      ? `Context, read ONLY if the command below stops: ${openspecRoot}/changes/${change}/{proposal,design,tasks}.`
+      : `Read ${openspecRoot}/changes/${change}/{proposal,design,tasks,specs} first.`,
     ...rowLines(change, openspecRoot, row),
     ...(note ? [``, `Operator note (constraints for THIS run — obey it):`, note] : []),
     ``,
@@ -1231,6 +1548,31 @@ function stewardPromptFor(change, openspecRoot, { note = null, row = null, branc
       ``,
     );
   }
+  if (oneShot) {
+    // tide-steward-agent-execution 1.1 ②：整轮 = 一次 Bash 调用。规划面越小，
+    // 执行率越高（今晚实测：5 步清单 → 三轮零执行）。admit 的唯一真实分叉用
+    // 环境变量表达，不让 agent 改写命令。
+    const script = stewardOneShotScript({
+      change,
+      repo: repoRoot,
+      worktree: worktree ?? runCwd,
+      branch,
+      openspecRoot,
+      mergeTaskId,
+      dbPath,
+    });
+    lines.push(
+      `Your ENTIRE turn is ONE Bash call — run it, then report its real output. No plan, no exploration, no second command:`,
+      "```sh",
+      stewardOneShotCall(script),
+      "```",
+      row?.merge
+        ? `The own-row exception above is the ONLY branch where you change the call (\`STEWARD_ALLOW_OWN_ROW=1\` prefix); nothing else in it is yours to edit.`
+        : `If the script stops on admit (exit 4), that output IS your BLOCKED report.`,
+      `Any other non-zero exit: paste the script's real output verbatim and end the turn — the STOP line names the reason. Never fabricate a merge.`,
+      ``,
+    );
+  } else {
   lines.push(
     `Your fixed actions (report real outputs, never fabricate):`,
     `- Locate the worker branch this change was dispatched on (the card records \`branch\`) and the worktree that holds it.`,
@@ -1247,6 +1589,9 @@ function stewardPromptFor(change, openspecRoot, { note = null, row = null, branc
       : []),
     `- Report: base branch, merged sha, archived path, push result — exact commands + real output.`,
     ``,
+  );
+  }
+  lines.push(
     `Hard rules:`,
     `- Do NOT write or edit feature code; the merge round moves commits, it does not author them.`,
     `- Do NOT \`git add -A\` / \`git reset --hard\`; only the files this change names may ride the merge.`,
@@ -1398,6 +1743,8 @@ for (const change of changeList) {
           worktree: runCwd,
           admit: isMergeRound ? (stewardAdmitByChange.get(change) ?? null) : null,
           mergeTaskId: spec.taskId,
+          oneShot: stewardKnobs.oneShot,
+          dbPath,
         });
       }
       if (spec.kind === "review") return reviewerPromptFor(change, openspecRoot, { note, row: spec, dbPath });
@@ -1524,7 +1871,7 @@ for (const change of changeList) {
     prompt: ROLE === "verifier"
       ? verifierPromptFor(change, openspecRoot, { note: arg("note", null), repo: repoRoot, dbPath, taskId })
       : ROLE === "steward"
-        ? stewardPromptFor(change, openspecRoot, { note: arg("note", null) })
+        ? stewardPromptFor(change, openspecRoot, { note: arg("note", null), branch: branch ?? null, worktree: runCwd, oneShot: stewardKnobs.oneShot, dbPath })
         : promptFor(change, openspecRoot, { envGated: cls.envGated, note: arg("note", null), subagents: harnessConfig?.subagents ?? "prefer" }),
     waveId: wave.waveId,
     changeId: change,
@@ -1746,6 +2093,17 @@ const agentForTask = (task) => {
   return agentId;
 };
 
+/**
+ * 这张卡是不是一个 steward（合并）回合。两种来源：plan 的 merge 占位卡
+ * （role=tide-steward）与 legacy `--role steward` 运行。判在这里而不是 prompt 里，
+ * 因为探针要的是「谁在执行」这个事实。
+ */
+function isStewardTask(task) {
+  const declared = task?.card?.source?.tide?.[TIDE_CARD_ROLE_FIELD] ?? task?.card?.source?.tide?.role ?? null;
+  if (typeof declared === "string" && declared.trim() === MERGE_PLACEHOLDER_ROLE) return true;
+  return ROLE === "steward";
+}
+
 function facetChatRunner() {
   return {
     name: "facet-chat",
@@ -1759,40 +2117,95 @@ function facetChatRunner() {
       const { command, args } = facetChatArgs({
         prompt, work, harness: resolvedHarnessName, model: facetModel, json: true, packRef: packForTask(task), agentId: agentForTask(task),
       });
-      // HARD deadline on the SYNC exec (2026-12-12, b7's G7): execFileSync
-      // blocks the event loop, so dispatchTask's Promise.race turnDeadlineMs
-      // can never fire and SIGTERM handlers queue forever — a stalled model
-      // request held the runner 38 minutes and only kill -9 recovered it.
-      // The timeout makes the sync call honor the same deadline (plus a small
-      // grace for the child to flush its JSON line). The async spawn rewrite
-      // is the real fix; this is the stop-the-bleed bound.
-      const syncDeadlineMs = Number(arg("turn-deadline-ms", String(20 * 60 * 1000)));
-      const r = execFileSync(command, args, {
-        cwd: repoRoot,
-        encoding: "utf8",
-        maxBuffer: 32 * 1024 * 1024,
-        timeout: (Number.isFinite(syncDeadlineMs) ? syncDeadlineMs : 20 * 60 * 1000) + 60_000,
-        env: { ...process.env, FACET_HOME: path.join(work, ".facet-home") },
-      });
-      const line = r.split("\n").reverse().find((l) => l.trim().startsWith("{") && l.includes('"stopReason"'));
-      if (!line) throw new Error(`facet chat produced no JSON result line:\n${r.slice(0, 400)}`);
-      const j = JSON.parse(line);
-      if (!j.ok) throw new Error(`facet chat not ok: ${JSON.stringify(j).slice(0, 200)}`);
-      // Artifact probe (2026-12-12, b7's G11): the facet runner's reply has no
-      // `artifacts` field, so tide-gate's `result?.artifacts ?? []` stayed empty
-      // and ANY `artifact-exists` acceptance item failed structurally — no
-      // matter what the worker wrote to disk. Probe the card's declared
-      // artifact targets in the SAME worktree the turn edited (deliverable
-      // probe's source of truth) and report real bytes.
-      const artifacts = [];
-      for (const item of Array.isArray(task?.acceptance) ? task.acceptance : []) {
-        if (item?.kind !== "artifact-exists" || typeof item.target !== "string" || !item.target.trim()) continue;
-        try {
-          const st = statSync(path.join(work, item.target));
-          if (st.isFile()) artifacts.push({ path: item.target, bytes: st.size });
-        } catch { /* absent is absent — the probe reports real state */ }
+      // Per-turn hard deadline (2026-12-12, b7's G7): the OLD execFileSync here
+      // blocked the event loop, so dispatchTask's Promise.race could never fire
+      // and a stalled model request held the runner 38 minutes. The async spawn
+      // (runWatchedTurn) is that real fix, not just a bound: the event loop is
+      // free, so the steward产出探针 below can actually sample mid-turn and kill
+      // a zero-output round at N minutes instead of waiting out 20.
+      const turnDeadlineMs = (() => {
+        const n = Number(arg("turn-deadline-ms", String(20 * 60 * 1000)));
+        return Number.isFinite(n) && n > 0 ? n : 20 * 60 * 1000;
+      })();
+      const env = { ...process.env, FACET_HOME: path.join(work, ".facet-home") };
+      // ── steward 回合产出探针（tide-steward-agent-execution 1.1 ①）───────────
+      // F16：steward 回合零产出（无提交、无 notes、无文件），卡留 queued 直到
+      // 20min 超时。基线在第一次 turn 之前取；零产出判死后**重派**（有界），
+      // 全死才抛 —— 抛出去 dispatchTask 会 settle 并把真实原因写进 evidence。
+      const steward = isStewardTask(task);
+      const probeBase = steward ? stewardOutputSample({ cwd: work }) : null;
+      const attempts = steward
+        ? stewardAttemptsOf({
+          maxRedispatch: stewardKnobs.maxRedispatch,
+          turnDeadlineMs,
+          windowMs: stewardKnobs.zeroOutputMs,
+        })
+        : 1;
+      let lastDeath = null;
+      for (let attemptNo = 1; attemptNo <= attempts; attemptNo += 1) {
+        const turn = await runWatchedTurn({
+          command,
+          args,
+          cwd: repoRoot,
+          env,
+          // 子进程的死线 = dispatchTask 的 per-turn deadline 本身，不再 +60s：
+          // 旧写法多给一分钟是为了让同步 exec 的 JSON 行 flush，代价是 race 判
+          // 超时之后子进程还活着（异步 spawn 下就是实打实的孤儿）。现在 SIGTERM
+          // 还有 killGraceMs，收尾在同一时刻，不留重叠的第二个 worker。
+          timeoutMs: turnDeadlineMs,
+          watch: steward
+            ? {
+              windowMs: stewardKnobs.zeroOutputMs,
+              intervalMs: stewardKnobs.intervalMs,
+              headBefore: probeBase?.head ?? null,
+              baseline: probeBase?.files ?? [],
+              sample: () => stewardOutputSample({ cwd: work }),
+            }
+            : null,
+        });
+        if (turn.killed?.reason === "steward_zero_output") {
+          lastDeath = turn.killed.evidence ?? null;
+          const at = lastDeath ? `${Math.round((lastDeath.elapsedMs ?? 0) / 1000)}s` : `${Math.round(stewardKnobs.zeroOutputMs / 1000)}s`;
+          console.error(`[tide-run-backlog] ${task?.taskId ?? "?"}: steward 回合零产出判死（${at} 内 0 文件 0 提交）——第 ${attemptNo}/${attempts} 次`);
+          continue;
+        }
+        if (turn.killed?.reason === "timeout") {
+          throw new Error(`facet chat timed out after ${turnDeadlineMs}ms`);
+        }
+        if (turn.error) throw new Error(`facet chat spawn failed: ${turn.error}`);
+        if (turn.code !== 0) {
+          throw new Error(`facet chat exited ${turn.code ?? turn.signal}: ${(turn.stderr || turn.stdout || "").slice(0, 400)}`);
+        }
+        const r = turn.stdout;
+        const line = r.split("\n").reverse().find((l) => l.trim().startsWith("{") && l.includes('"stopReason"'));
+        if (!line) throw new Error(`facet chat produced no JSON result line:\n${r.slice(0, 400)}`);
+        const j = JSON.parse(line);
+        if (!j.ok) throw new Error(`facet chat not ok: ${JSON.stringify(j).slice(0, 200)}`);
+        // Artifact probe (2026-12-12, b7's G11): the facet runner's reply has no
+        // `artifacts` field, so tide-gate's `result?.artifacts ?? []` stayed empty
+        // and ANY `artifact-exists` acceptance item failed structurally — no
+        // matter what the worker wrote to disk. Probe the card's declared
+        // artifact targets in the SAME worktree the turn edited (deliverable
+        // probe's source of truth) and report real bytes.
+        const artifacts = [];
+        for (const item of Array.isArray(task?.acceptance) ? task.acceptance : []) {
+          if (item?.kind !== "artifact-exists" || typeof item.target !== "string" || !item.target.trim()) continue;
+          try {
+            const st = statSync(path.join(work, item.target));
+            if (st.isFile()) artifacts.push({ path: item.target, bytes: st.size });
+          } catch { /* absent is absent — the probe reports real state */ }
+        }
+        return { text: j.text ?? "", stopReason: j.stopReason ?? "unknown", usage: null, facetSessionId: j.sessionId ?? null, artifacts };
       }
-      return { text: j.text ?? "", stopReason: j.stopReason ?? "unknown", usage: null, facetSessionId: j.sessionId ?? null, artifacts };
+      // 每个回合都零产出：这是升级报告，不是「没跑」。error.code 让 dispatchTask
+      // 的 settle evidence 与 operator 的日志能一眼分辨它和普通 turn 失败。
+      const err = new Error(
+        `steward turn produced ZERO output in ${attempts} attempt(s) × ${Math.round(stewardKnobs.zeroOutputMs / 1000)}s (no files, no commit) — the agent never acted`,
+      );
+      err.code = "steward_zero_output";
+      err.stewardProbe = lastDeath;
+      err.attempts = attempts;
+      throw err;
     },
   };
 }
