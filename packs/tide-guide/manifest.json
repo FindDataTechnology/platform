@@ -30,7 +30,7 @@
     },
     {
       "name": "tide-merge",
-      "description": "gate pass 之后的收尾步：先跑 tide admit 过合并准入（exit 0 才可合），再对账产物、合并 worker 分支、按仓库纪律同步远端、归档 change。当用户说合并/收尾/合进去/gate 过了/波次收了没/怎么把 worker 分支合进来时使用。"
+      "description": "gate pass 之后的收尾步：先跑 tide admit 过合并准入（exit 0 才可合），再把合并派给主理人（--role steward）回合、对账产物、轻推远端、归档 change。当用户说合并/收尾/合进去/gate 过了/波次收了没/怎么把 worker 分支合进来时使用。"
     },
     {
       "name": "tide-pack-change",
@@ -55,7 +55,7 @@
           "description": "Ask a follow-up question to a finished or running tide worker (facet chat --resume on the same session), e.g. why it blocked or to finish a tail. Use when asked to follow up with a worker or continue a task."
         },
         "tide-merge": {
-          "description": "Post-gate wrap-up: run `tide admit` first for merge admission (merge only on exit 0), then reconcile deliverables, merge the worker branch, sync remotes per repo discipline, archive the change. Use when asked to merge, wrap up, or close out a wave."
+          "description": "Post-gate wrap-up: run `tide admit` first for merge admission (merge only on exit 0), then hand the merge to the steward role (`--role steward`) — reconcile deliverables, push remotes gently, archive the change. Use when asked to merge, wrap up, or close out a wave."
         },
         "tide-pack-change": {
           "description": "Change the tide establishment (role persona, skills, tool face, fleet members) the documented way: edit the single source template.json → cast --check → real cast → pre-publish gates. Use when asked to change a role, adjust a persona, add a skill to a role, or change the tide tool face."

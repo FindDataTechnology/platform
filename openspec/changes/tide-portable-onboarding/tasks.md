@@ -24,9 +24,21 @@
 
 ## 4. 审核
 
-- [ ] 4.1 审核岗按 spec 逐条核对：G1-G5 各有落点、三档判据可观测、`--json` 契约未变、无越界改动 — **verify**: `node --test facet/cli/facet-onboarding.test.mjs facet/cli/guides-alignment.test.mjs`；审核结论写 `tide review-state`
+- [x] 4.1 审核岗按 spec 逐条核对：G1-G5 各有落点、三档判据可观测、`--json` 契约未变、无越界改动 — **verify**: `node --test facet/cli/facet-onboarding.test.mjs facet/cli/guides-alignment.test.mjs`；审核结论写 `tide review-state`
+  - 证据（2026-12-11 实施岗代审·第 2 轮）：`node --test facet/cli/facet-onboarding.test.mjs facet/cli/guides-alignment.test.mjs` → **18 tests / 18 pass / 0 fail，exit 0**（5 + 13）。
+  - 本轮按白名单修补 4 处「文档教了实现没有的东西」（改完复跑上述 18 条仍全绿）：① `tide-dispatch/SKILL.md:38` 把 `--facet-harness` 说成运行线 → 改「兼容位、驱动不读取；运行线用 `--runner facet|acp`」（依据：`scripts/tide-run-backlog.mjs:23,33` 只有注释提及，全仓无读取点）；② `manifest.json` 的 `tide-merge` 描述仍写「合并 worker 分支」→ 对齐 SKILL frontmatter 的「派给主理人（--role steward）回合」（协调者禁止自行 merge，`tide-merge/SKILL.md:38`）；③ `README.md:36,46` 写 `facet install` 只落 `SKILL.md` → 整棵树（1.6.0 起 connect/install 落 `references/**`）；④ `README.md:105` 补「未配置时内建 `dsh`；`--facet-harness` 不读取」。
+  - **阻断项（不属 4.1 五条判据，但阻断 5.1 与合并）**：`scripts/tide.test.mjs:442-445` 仍钉 manifest `1.5.0` + 五个技能；1.1 升到 1.6.0/六技能后该测试红（25 tests / 24 pass / 1 fail；CI shim `scripts/test-tide.mjs` 同红 exit 1）。该文件不在本 change 任何卡的 `files[]` 里，交调度岗补卡（详见 5.1）。
+  - G1：`tide-onboard/SKILL.md:14-20` 入口三级；五份技能 `SKILL.md:12` 第 0 步指路 `tide-onboard`。G2：`manifest.json:16-18,45-47` 注册 + `facet/cli/facet.js:3089-3093` connect 下一步 + `:5438-5439` doctor 行。G3：`tide-onboard/SKILL.md:38-40`（`--dry-run` / `--harness dsh` / `--pack` / `--no-role`；读取点实存 `scripts/tide-run-backlog.mjs:156,121,150,149`）。G4：`tide-onboard/SKILL.md:29-36` 三档表（判据/能/不能 + 不得空答案）；机器面 `guides-alignment.test.mjs:197-207`。G5：`facet/cli/facet.js:1934-1958` `copySkillAux` + `:1987-1995` 整树落盘 + `scripts/build-facet-cli.mjs:329-332` `cpSync` 整目录。
+  - 三档判据可观测：命令档=第 1 步命中且 status 给真账/诚实空态（`tide-onboard:32`）；工具档=MCP 查安装与市场、台账由用户贴回（`:33`）；对话档=可复制清单+能力边界（`:34`）；三档共同禁止空答案与假执行（`:36`）。
+  - `--json` 契约未变：`facet/cli/facet.js:241` 的 install `--json` 字段集未改；`installFirstPartyGuides` 仅被 `connectRun:3071` 调用（connect 无 `--json`，`facet.js:411-415`）；doctor 新行 `ok=null` 为咨询态、不进退出码（`facet.js:5493-5503`）。
+  - 无越界改动：本 change 5 个提交 `fc27bc532 / 1afb3ffc5 / 14cbced56 / a55fed025 / e83f9578f` 的改动文件 ⊆ proposal「Impact」清单 + 本 `tasks.md`。
+  - 非阻断发现（如实列出，本轮不修补——两处都不在本卡文件白名单）：① `facet/cli/facet.js:1904` doctor 咨询行的「想直接敲 tide：npm i -g @finddatatechnology/facet」只装出 `facet`（`facet/cli/package.json:6-7` 的 bin 仅 `facet`），裸 `tide` 命令来自独立包 `@finddatatechnology/facet-tide`（`openspec/specs/facet-tide-distribution/spec.md:10`），建议下一轮改指向后者。② `scripts/check-tide-skill-sync.mjs:267-268` 的漂移提示仍说「`facet connect` … 只写 SKILL.md」，1.6.0 起 connect 已落整棵树（`facet/cli/facet.js:1987-1995`），说明文字过时；且该行如实打印了 `facet install tide-guide` 字样，按 spec「MUST NOT 输出」字面有歧义（意图是修复命令不指向它）。
 
 ## 5. 验证
 
 - [ ] 5.1 `openspec validate tide-portable-onboarding --strict` + 受影响测试全绿 — **verify**: 退出码 0；输出含 `Change 'tide-portable-onboarding' is valid`
+  - 证据（2026-12-11 第 2 轮）：`openspec validate tide-portable-onboarding --strict` → `Change 'tide-portable-onboarding' is valid`，exit 0 ✅。
+  - 本 change 点名的两份测试：`node --test facet/cli/facet-onboarding.test.mjs facet/cli/guides-alignment.test.mjs` → 18 pass / 0 fail，exit 0 ✅（5 + 13）。
+  - **BLOCKED(cross-cluster)：受影响测试 `scripts/tide.test.mjs` 红**——`node --test scripts/tide.test.mjs` → 25 tests / 24 pass / **1 fail**（`scripts/tide.test.mjs:444`：`'1.6.0' !== '1.5.0'`；`:445` 的 `onDisk` 仍列五个技能，缺 `tide-onboard`）。CI 车道 `node --test scripts/test-tide.mjs`（scripts 单元 lane 的 shim）同样 24/25、exit 1。该文件不在本 change 任何卡的 `files[]` 里。**解除条件**：调度岗补一张拥有 `scripts/tide.test.mjs` 的卡，把版本断言改 1.6.0、`onDisk` 补 `tide-onboard`、测试标题「five」→「six」；修后该文件全绿再勾 5.1。
 - [ ] 5.2 （环境门）在至少两类 harness 上真装一次（有 Bash 的 claude-code / 无 Bash 的聊天型），确认 `references/` 落地、`facet connect` 输出有下一步、第一个问题能按档位回答 — **verify**: `node scripts/check-tide-skill-sync.mjs --fix` 退出 0（整棵技能树物化到安装副本后再比对一致）
+  - **BLOCKED(needs-environment)**：本机跑不出「至少两类真实 harness 真装 + 安装副本存在」的代表性结果；未勾、未伪造。
