@@ -798,6 +798,11 @@ function isExcluded(relPath) {
 }
 
 // Lazily-built index: every test-ish file under the roots, concatenated once.
+// A 2000-file cap used to bound this join; with 2741 test files, its silent
+// truncation dropped the newly-added test/tide-admit.test.mjs reference to
+// probe-merge-admission-compliance — the probe was excluded while its test
+// shipped (snapshot d9815c03 shard 6 red). A cap that silently narrows a
+// derived judgment is the same defect class as a stale coordinate.
 let _testGraphText = null;
 function shippedTestsReference(probeBasename) {
   if (_testGraphText === null) {
@@ -812,7 +817,6 @@ function shippedTestsReference(probeBasename) {
         // after this rule landed (2026-12-11).
         if (!/(?:\.(?:test|spec)\.(?:mjs|js|cjs)|[/\\]test[-.][^/\\]*\.(?:mjs|js|cjs))$/.test(file)) continue;
         try { parts.push(readFileSync(file, "utf8")); } catch { /* unreadable: skip */ }
-        if (parts.length > 2000) break;
       }
     }
     _testGraphText = parts.join("\n");
