@@ -834,10 +834,19 @@ function facetChatRunner() {
       const { command, args } = facetChatArgs({
         prompt, work, harness: resolvedHarnessName, model: facetModel, json: true, packRef, agentId: agentForTask(task),
       });
+      // HARD deadline on the SYNC exec (2026-12-12, b7's G7): execFileSync
+      // blocks the event loop, so dispatchTask's Promise.race turnDeadlineMs
+      // can never fire and SIGTERM handlers queue forever — a stalled model
+      // request held the runner 38 minutes and only kill -9 recovered it.
+      // The timeout makes the sync call honor the same deadline (plus a small
+      // grace for the child to flush its JSON line). The async spawn rewrite
+      // is the real fix; this is the stop-the-bleed bound.
+      const syncDeadlineMs = Number(arg("turn-deadline-ms", String(20 * 60 * 1000)));
       const r = execFileSync(command, args, {
         cwd: repoRoot,
         encoding: "utf8",
         maxBuffer: 32 * 1024 * 1024,
+        timeout: (Number.isFinite(syncDeadlineMs) ? syncDeadlineMs : 20 * 60 * 1000) + 60_000,
         env: { ...process.env, FACET_HOME: path.join(work, ".facet-home") },
       });
       const line = r.split("\n").reverse().find((l) => l.trim().startsWith("{") && l.includes('"stopReason"'));
