@@ -54,6 +54,13 @@
 - 用户原话：「应该有一个机制进入 dashboard 啊，命令行要支持这种行为吧」。
 - 判读留给提案岗，可选项：(a) `tide dashboard` 作为薄壳转调 `facet dashboard`（检测 facet 在 PATH，不在则给三级探测提示——与既有 proposal 的入口探测同一机制）；(b) 报错文案带指路（「未知子命令 dashboard（你要找的可能是 `facet dashboard`）」）；(c) 两者都做。注意 tide 是独立 npm 包（facet-tide），若选 (a) 要处理 facet 不在的情形，不能硬依赖。
 
+## 事实 6：发行物（npm 安装的 facet）不带任何页面壳
+
+- `scripts/build-facet-cli.mjs` 的产物 `facet/cli/dist/` 实测无 `web/` 目录：`ls facet/cli/dist/` = `board/ dsh-profile-template/ guides/ schemas/ facet.js …`，`dist/board/` 下也没有 `web/`。
+- `boardWebDist()` 三个候选（`dist/board/web/`、`../web/dist`、`web/dist`）在发行包里全部落空 ⇒ 发布安装的 `facet dashboard` 只起 API，页面壳按设计打「缺失——SPA 未构建」。
+- 对「本地优先」的含义：repo 检出形态修好 dist 即可用（事实 2b）；**npm 安装形态下没有可修的 dist——平台 SPA 根本没进包**。要么 build 把平台 SPA 打进 `dist/board/web/`（`files: ["dist/"]` 已覆盖该路径，只缺构建步骤），要么由外部（网关/CDN）提供壳。
+- 复跑：`node scripts/build-facet-cli.mjs && ls facet/cli/dist/board/ | grep web || echo NO_WEB_SHELL`。
+
 ## 建议提案岗回答（判读留给它）
 
 1. 「本地优先」的最小判据：本地 `facet dashboard` 打开 `/tide` 能看到本机台账（多少卡、什么状态、gate 证据）——是否应写成蓝图 story + 判据？
