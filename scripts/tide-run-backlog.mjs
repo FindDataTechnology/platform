@@ -89,6 +89,7 @@ import { isEntrypoint } from "./lib/entrypoint.mjs";
 import { exportEnvGatedTails, envTailsStorePath } from "./tide-env-round.mjs";
 import { parseReposSpec, planCrossRepoChildren } from "../server/tide-task-card.js";
 import { evaluateCrossRepoPairing } from "../server/tide-gate.js";
+import { buildCiNotApplicableProbe, NO_CI_PREDICATE_REASON } from "../server/tide-gate-probes.js";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -1047,15 +1048,29 @@ try {
     }
     for (const { task, sessionId } of admitted) {
       try {
+        // The worker edits (and the deliverable probe reads) the run worktree
+        // — for a cross-repo child that is the child's own repo.
+        const taskCwd = crossRepo && typeof task?.repo === "string" ? task.repo : runCwd;
+        // CI 的 not_applicable 态（tide-runtime-truth 1.1）：无 remote 的本地仓
+        // 没有任何 CI 判据来源（无 verdict file ∧ 无 ci-snapshot ∧ 无 remote），
+        // 探针据实报 not_applicable，而不是恒 unknown 把卡位钉死。有任一判据
+        // 来源的卡这里拿到 null——不注入，dispatch 的 github→snapshot 判据链
+        // 逐字节不变（有 remote 的仓行为不变由构造保证，不靠复刻）。
+        const ciNotApplicable = buildCiNotApplicableProbe({ repoLoc: taskCwd });
+        if (ciNotApplicable) {
+          console.log(`[tide-run-backlog] ${task.taskId}: ci=not_applicable（${NO_CI_PREDICATE_REASON}；仓 ${taskCwd}）`);
+        }
         // Hold before the claim exists is harmless; drop-by-absence is a no-op.
         claims.hold(task.taskId, dispatchAgent);
         await dispatchTask({
           taskId: task.taskId,
           agent: dispatchAgent,
           runner,
-          // The worker edits (and the deliverable probe reads) the run worktree
-          // — for a cross-repo child that is the child's own repo.
-          cwd: crossRepo && typeof task?.repo === "string" ? task.repo : runCwd,
+          cwd: taskCwd,
+          // The not_applicable ci verdict is a REAL probe result the gate must
+          // keep by name (never folded to pass/unknown by gateProbesOf's
+          // default chain, which would answer unknown for these repos).
+          gateProbes: ciNotApplicable ? { ci: ciNotApplicable } : {},
           workbenchRef: task.repo,
           workbenchHolder: dispatchAgent,
           heartbeatMs: 5000,

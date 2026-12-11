@@ -19,8 +19,15 @@
 // Both probes are honest in the one direction that matters: an absent tool, an
 // absent root, an unreadable file or unparseable output degrades to `unknown`
 // and never to `pass` or to a fabricated `fail`.
+//
+// One case is NOT `unknown` (tide-runtime-truth 1.1): a repo with no git remote
+// at all. CI has nowhere to run there, so "nobody wrote a verdict" is not a
+// missing judge — there is no judge to miss. That third word is
+// `not_applicable`, and it is only ever emitted when ALL three predicate
+// sources are absent (no verdict file, no ci-snapshot, no remote) so a repo
+// that CAN be judged never loses its judge to this path.
 
-import { execFile } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -237,6 +244,89 @@ export function buildCiProbe({ file = null, read = readFileSync } = {}) {
       reason: verdict.reason ?? null,
       at: verdict.at ?? null,
     };
+  };
+}
+
+// ── ci `not_applicable`: a repo with no remote has no CI to judge ───────────
+//
+// G8 sub-item (tide-runtime-truth 1.1). A local-only repo (b7's jobseeker-presets
+// was the first) has no GitHub slug, no snapshot commit and no verdict file, so
+// every CI predicate source is absent. The old probe answered `unknown`, which
+// is the word for "cannot judge" — but nothing here is unjudgeable: the judge
+// does not exist. Reading that as unknown keeps the card permanently
+// undecidable (a ci check that can never become pass), while reading it as
+// `pass` would be a fabricated green. The honest third word is
+// `not_applicable`.
+//
+// The decision is pure and takes its observations as arguments (remotes read by
+// `gitRemoteNamesOf`), so the three-condition rule is testable without a repo:
+//   file  — a CI verdict file exists (`TIDE_CI_VERDICT_FILE` / `ciVerdictFile`)
+//   snapshotSha — a ci-snapshot commit was handed in (`tide-regate --ci-snapshot`)
+//   remotes — the repo's git remotes; ANY remote keeps the old path
+// Absent means ABSENT: an unreadable repo returns remotes=null and this answers
+// null (never "no remote") — a probe must not launder "could not read" into
+// "not applicable".
+
+/** The one reason a `not_applicable` ci check carries (tasks.md 1.1 wording). */
+export const NO_CI_PREDICATE_REASON = "no CI predicate source for a remote-less repo";
+
+/**
+ * A repo's git remote names, or null when they cannot be read (no path, not a
+ * repo, git missing). null is "cannot tell" and must never be read as [].
+ */
+export function gitRemoteNamesOf(loc, { exec = execFileSync } = {}) {
+  if (typeof loc !== "string" || loc.trim() === "") return null;
+  try {
+    const out = exec("git", ["-C", loc, "remote"], {
+      encoding: "utf8",
+      timeout: 5_000,
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    return String(out ?? "").split("\n").map((l) => l.trim()).filter(Boolean);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The `not_applicable` verdict for a card whose ci predicate cannot exist, or
+ * null when a predicate source is present (the normal chain judges then).
+ *
+ * ALL THREE must be absent; one source is enough to keep the old path, so a
+ * repo that CAN be judged never silently loses its judge.
+ */
+export function ciNotApplicableOf({ file = null, snapshotSha = null, remotes = null } = {}) {
+  if (file) return null;
+  if (snapshotSha) return null;
+  if (!Array.isArray(remotes)) return null;
+  if (remotes.length > 0) return null;
+  return { status: "not_applicable", reason: NO_CI_PREDICATE_REASON };
+}
+
+/**
+ * Build the `probes.ci` hook for a remote-less repo, or NULL when this card has
+ * a CI predicate source after all.
+ *
+ * Returning null (not a probe that answers `unknown`) is deliberate: the caller
+ * must leave the existing chain untouched for every other repo — a wire that
+ * always overrides ci would replace the github/snapshot bridge with a weaker
+ * probe, which is how a working judge gets lost.
+ */
+export function buildCiNotApplicableProbe({
+  repoLoc = null,
+  file = null,
+  snapshotSha = null,
+  envFile = process.env.TIDE_CI_VERDICT_FILE ?? null,
+  exec = execFileSync,
+} = {}) {
+  const verdict = ciNotApplicableOf({
+    file: file ?? envFile ?? null,
+    snapshotSha,
+    remotes: gitRemoteNamesOf(repoLoc, { exec }),
+  });
+  if (!verdict) return null;
+  return async function ciNotApplicable() {
+    return { ...verdict };
   };
 }
 
