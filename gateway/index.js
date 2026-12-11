@@ -346,6 +346,12 @@ app.get("/api/config", async (req, res, next) => {
     // the feature was unreachable on the hosted deployment even though the cell
     // and the deployment env both had it — a live dead-click.
     meeting: meetingCapability(),
+    // Tide board broker (tide-board-runtime-config). Declared HERE for the
+    // ownerInbox/meeting reason above: the web fetches /api/config ONCE at
+    // boot from the gateway (anonymous), before any cell exists — a cell-only
+    // field is invisible on a hosted deployment, which is exactly how the
+    // board stayed "not connected" even after the cell learned the field.
+    tideBoardUrl: (process.env.TIDE_BOARD_URL || "").trim() || null,
   });
 });
 
