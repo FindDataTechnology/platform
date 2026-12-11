@@ -131,3 +131,28 @@ test("published with the dependency declared but no importer is red", () => {
   assert.notEqual(res.status, 0, "declared dependency without an importer must be red");
   assert.match(res.stdout + res.stderr, /no consumer imports/);
 });
+
+// Spec «第二份等价路由仍判红» + «注释提到包名不算消费»: a host-side economic
+// duplicate whose only kernel reference is a comment stays own-implementation,
+// and the verdict names BOTH files (host duplicate + kernel original).
+test("own-implementation names both the host file and the kernel original", () => {
+  const fixture = fs.mkdtempSync(path.join(os.tmpdir(), "kc-neg-both-"));
+  writeConsumer(
+    fixture,
+    "lib/economic-host.js",
+    "// mirrors @finddatatechnology/facet-kernel — see packages/facet-kernel/src/economic.js\n" +
+      'import { helper } from "./helper.js";\nexport const resolve = helper;\n',
+  );
+  writeConsumer(fixture, "packages/facet-kernel/src/economic.js", `export function createEconomicRoute() {}\n`);
+  writeTable(fixture, [
+    { name: "economic", impl: "lib/economic-host.js", consumers: ["lib/economic-host.js"], form: "own-implementation" },
+  ]);
+  const res = runChecker(fixture);
+  assert.notEqual(res.status, 0, "a comment mentioning the kernel is not consumption");
+  assert.match(res.stdout + res.stderr, /lib\/economic-host\.js/, "names the host duplicate");
+  assert.match(
+    res.stdout + res.stderr,
+    /packages\/facet-kernel\/src\/economic\.js/,
+    "names the kernel original too",
+  );
+});

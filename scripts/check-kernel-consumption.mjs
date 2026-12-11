@@ -98,7 +98,12 @@ for (const route of routes) {
   }
 
   if (form === "own-implementation") {
-    red(`${name}: own-implementation (impl=${impl}) — host implements the route itself, not the kernel`);
+    // Spec «第二份等价路由仍判红»: name BOTH files — the host-side duplicate
+    // and the kernel original it duplicates — so the fix (re-export or delete)
+    // is a one-line decision for the reader.
+    const kernelImpl = `${KERNEL_SRC}${name}.js`;
+    const kernelNote = fs.existsSync(path.join(root, kernelImpl)) ? `, kernel=${kernelImpl}` : "";
+    red(`${name}: own-implementation (impl=${impl}${kernelNote}) — host implements the route itself, not the kernel`);
     continue;
   }
 

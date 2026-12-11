@@ -11,6 +11,14 @@
 //      explicit local-source declaration must say the vendored tree is truth.
 //      Both absent = red, naming the gap.
 //
+// Duty split (converge-kernel-consumption task 2.2 — one judgement, one owner):
+//   · COARSE = this step. It answers only "does a host module import the kernel
+//     at all?", and it must keep working when the routes table is absent, so it
+//     never judges per-route form.
+//   · FINE = scripts/check-kernel-consumption.mjs. It owns the per-route verdict
+//     (published / local-source / own-implementation, parsed from import
+//     specifiers). Where the two disagree, the fine verdict wins.
+//
 // Exits non-zero with the offending versions / missing declaration.
 
 import fs from "node:fs";
