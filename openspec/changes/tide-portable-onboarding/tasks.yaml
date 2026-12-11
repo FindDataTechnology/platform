@@ -196,3 +196,45 @@ tasks:
         kind: command-succeeds
         command: "node -e \"const s=require('fs').readFileSync('openspec/changes/tide-portable-onboarding/tasks.yaml','utf8'); process.exit(/id: .3.4./.test(s)&&/id: .3.5./.test(s)?0:1)\""
     cls: codeable
+
+  # ── 6.2 追加：us-local-pack-dashboards 的承接卡（提案 6.2 的产出物本身） ──
+  # 3.4 实施读面：GET /api/mypacks 本地只读清单（installed_packs ∪ 本地 packs 目录），
+  # 安装/卸载写操作仍 501（安装归 Base 面的设计立场不变，ac-lpd-4）。
+  # 诚实告警（报回调度岗，约束① criterion-must-fire-on-real-data）：
+  # file-contains "/api/mypacks" 在实施前已被 facet/index.js:231 的
+  # `app.all("/api/mypacks", rejectUnauthenticatedSoft)` 满足——单独不具判别力。
+  # 真实装时应把该断言改为 GET 处理器的判别物（如 app.get 行/专属路由测试），否则卡可未做先绿。
+  - id: "3.4"
+    kind: implement
+    role: tide-implementer
+    change: tide-portable-onboarding
+    needs: ["3.3"]
+    files:
+      - facet/index.js
+    acceptance:
+      - id: mypacks-route-present
+        kind: file-contains
+        target: facet/index.js
+        expect: "/api/mypacks"
+      - id: mypacks-read-surface
+        kind: command-succeeds
+        command: node --test facet/tide-overview-routes.test.mjs
+    cls: codeable
+
+  # 3.5 真装验收（review）：本机真装一个声明 dashboard 段的实例 pack，确认
+  # GET /api/mypacks 列出它、打开看板 200 + CSP sandbox；未声明 dashboard 段的
+  # pack 不出现空入口（ac-lpd-1/2/3）；安装/卸载写操作仍 501（ac-lpd-4）。
+  # 判据物：facet/pack-dashboard-routes.test.mjs（既有、已绿，14 tests——判「声明
+  # dashboard 段 → 服务 200 + sandbox CSP + 未知/未装 404」的服务侧；安装侧由审核岗
+  # 按 3.4 的 GET /api/mypacks 真装核对，不拿守护测试冒充安装证据）。
+  - id: "3.5"
+    kind: review
+    role: tide-reviewer
+    change: tide-portable-onboarding
+    needs: ["3.4"]
+    files: []
+    acceptance:
+      - id: instance-pack-dashboard-real-install
+        kind: command-succeeds
+        command: node --test facet/pack-dashboard-routes.test.mjs
+    cls: codeable

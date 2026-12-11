@@ -12,10 +12,11 @@ metadata:
 > **第 0 步：入口自检**：`tide` → `facet tide` → `npx --yes @finddatatechnology/facet tide` 逐级试（后两级与第一级语义等价）；档位与降级见 `tide-onboard`。
 tide 把 OpenSpec change 变成任务卡，交给 ACP worker 真跑，收敛后过 gate。一次派发 = 一个 backlog 波次，台账默认 `~/.facet/tide.db`（`--db` 可换）。
 
-## 派前确认三件
+## 派前确认四件
 1. **隔离 worktree**：`--cwd` 指到独立 worktree。别在共享主树派——多会话并发写同仓会互相踩。
 2. **change 存在且可编码**：`openspec/changes/<id>/` 里有 proposal/tasks；环境依赖型任务会被剥离并标 BLOCKED。
 3. **harness 有凭证**：`facet doctor` 一次看完 node / harness / provider / 两把键；`facet harness list` 看 worker 用谁。
+4. **零 worker / 无角色包也有退路**：没有可用 ACP worker → 先 `--dry-run` 验计划，真要跑用内建 `--harness dsh`（单机会话线，需 `facet provider` 的模型键）；默认角色包不存在 → 真派会被拒，给 `--pack <role-pack>`，或显式 `--no-role`（丢失实施岗约束，只用于 A/B，**不等于默认**）。
 
 ## 按计划分卡（tasks.yaml）
 change 目录里有 `tasks.yaml` 时，派发器**按任务分卡**：一张卡 = 一条 task（`bl-<change>--<任务id>`），kind（implement/review/verify）、role、acceptance、`needs` 全部取自计划；`needs` 里有卡没 done 的，这张卡不会被 offer（悬空 id 会 fail-loud 写事件，不是静默等待）。计划校验不过（id 重、环、未知 kind、acceptance 空）时整轮拒派、exit 2 并点名 task/字段。
