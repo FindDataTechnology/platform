@@ -16,8 +16,8 @@ tasks:
       - packs/tide-guide/README.md
     acceptance:
       - id: onboard-skill-exists
-        kind: artifact-exists
-        target: packs/tide-guide/skills/tide-onboard/SKILL.md
+        kind: command-succeeds
+        command: test -s packs/tide-guide/skills/tide-onboard/SKILL.md
       - id: manifest-registered
         kind: command-succeeds
         command: >-
