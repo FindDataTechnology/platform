@@ -8,7 +8,6 @@
 //   · slot injection: an optional withSlot(label, fn) so the caller can run
 //     inside the worker pool's FIFO/watchdog instead of a second scheduler.
 import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
 import {
   getWaveLedger,
   getTask,
