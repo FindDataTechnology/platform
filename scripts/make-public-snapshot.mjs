@@ -505,7 +505,7 @@ const EXCLUDE_PATHS = new Set([
 // 它本该永不进仓（已写进 .git/info/exclude），但本仓是多会话共用工作树——
 // 别人一次 `git add -A` 就足以把它们提交，而下一次快照会把它们推到公开仓。
 // 所以在这里再堵一道：进仓也不出仓。
-const EXCLUDE_PREFIXES_EXTRA = [".githooks/", "servers/fd-health-mcp/", "docs/sub2api-fork-patches/", "evidence/"];
+const EXCLUDE_PREFIXES_EXTRA = [".githooks/", "servers/fd-health-mcp/", "docs/sub2api-fork-patches/", "evidence/", ".facet-home/"];
 
 const EXCLUDE_PREFIXES = [
   // 广场站点生成产物与部署跑本（2026-11-03 禁品扫描拦下：雷池 IP、真实市场邮箱）：
@@ -1047,7 +1047,8 @@ try {
     execFileSync("git", ["init", "-q", "-b", "main"], { cwd: OUT });
     execFileSync("git", ["fetch", "--depth", "1", DO_STACK, "main"], { cwd: OUT, stdio: "inherit" });
     execFileSync("git", ["reset", "--soft", "FETCH_HEAD"], { cwd: OUT });
-    execFileSync("git", ["add", "-A"], { cwd: OUT });
+    execFileSync("git", ["add", "-A", "-f"], { cwd: OUT }); // -f: an entry gitignored in OUT but tracked on the base must survive (gitignored ≠ deleted)
+
 
     const dels = execFileSync("git", ["diff", "--cached", "--diff-filter=D", "--name-only"], {
       cwd: OUT,
@@ -1082,7 +1083,8 @@ try {
 
   if (DO_INIT) {
     execFileSync("git", ["init", "-q", "-b", "main"], { cwd: OUT });
-    execFileSync("git", ["add", "-A"], { cwd: OUT });
+    execFileSync("git", ["add", "-A", "-f"], { cwd: OUT }); // -f: an entry gitignored in OUT but tracked on the base must survive (gitignored ≠ deleted)
+
     execFileSync(
       "git",
       [
