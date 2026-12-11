@@ -47,6 +47,13 @@
 - 13 个 harness target（`facet install`）+ 本地 `facet chat`（内建 dsh，BYOK 不触达平台）+ 本地 `facet dashboard`（loopback、免登录 owner@local）——**本地面本身都在**，坏的是最后一步：本地 dashboard 的前端产物（构建链）与数据接线（同源缺省）。
 - `facet dashboard` 输出已有诚实降级（「页面壳缺失——SPA 未构建」当 dist 不存在时）；但**dist 存在而内容是坏构建**时没有任何自检——白屏无提示。
 
+## 事实 5：`tide dashboard` 是未知子命令（用户原样粘贴过 CLI 报错）
+
+- `tide help` 列 15 个子命令（status/budget/list/show/events/admit/dispatch/ask/cancel/pair-repair/env-round/reconcile/blueprint/help）——**没有 dashboard/board**。看板唯一入口是 `facet dashboard`（别名 `board`）。
+- `tide blueprint board` 是**蓝图故事级**渲染（读 product-blueprints + 台账），不是运行台账看板——两个「board」不同义，用户敲 `tide dashboard` 时指的是后者。
+- 用户原话：「应该有一个机制进入 dashboard 啊，命令行要支持这种行为吧」。
+- 判读留给提案岗，可选项：(a) `tide dashboard` 作为薄壳转调 `facet dashboard`（检测 facet 在 PATH，不在则给三级探测提示——与既有 proposal 的入口探测同一机制）；(b) 报错文案带指路（「未知子命令 dashboard（你要找的可能是 `facet dashboard`）」）；(c) 两者都做。注意 tide 是独立 npm 包（facet-tide），若选 (a) 要处理 facet 不在的情形，不能硬依赖。
+
 ## 建议提案岗回答（判读留给它）
 
 1. 「本地优先」的最小判据：本地 `facet dashboard` 打开 `/tide` 能看到本机台账（多少卡、什么状态、gate 证据）——是否应写成蓝图 story + 判据？
@@ -54,6 +61,7 @@
 3. 坏 dist 自检：`facet dashboard` 起服务前能否做一次 dist 有效性探测（如取 index.html 引用的首个 chunk，check 其无裸模块 / 可达）？失败时给出「dist 陈旧/损坏 → 重建命令」而非白屏。
 4. 本地构建可复现：`web/node_modules/@platform/core` 的符号链接由 `npm install` 的哪个机制产生（file: 依赖），如何保证指向本仓（workspaces / postinstall 校验 / 去掉 file: 依赖改 vite alias）？
 5. 与既有 change 的关系：`tide-portable-onboarding`（跨 harness 上岗）管「装完能用」；本缺口是「本地 dashboard 能用」——两条故事是否同属蓝图 `tide-dashboard` 的延伸？
+6. `tide dashboard` 入口（事实 5）：薄壳转调 facet 还是只改报错文案？若转调，facet 缺失时的降级文案要与 `tide-onboard` 的三级探测一致（同一个纯函数，别写两份）。
 
 ## 复跑命令
 
