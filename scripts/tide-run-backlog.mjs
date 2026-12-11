@@ -645,10 +645,59 @@ export function mergePlaceholderAcceptance(changeId, { dbPath = null } = {}) {
   return [{ id: "admit", kind: "command-succeeds", target: parts.join(" ") }];
 }
 
+/**
+ * The merge card waits on EVERY plan card of the change — implement, review,
+ * verify, the env-gated tail included — never on a subset that happens to share
+ * its wave. F14 4.1: with a partial chain the placeholder was offered while the
+ * implement card was still running, so the steward round opened a merge the plan
+ * had not finished. Plan ids are what `needs` carries; the dispatch loop maps
+ * each one to its ledger id (`bl-<change>--<id>`) at card-build time.
+ */
+export function mergeCardNeeds(planSpecs = []) {
+  const ids = [];
+  for (const s of planSpecs ?? []) {
+    const id = typeof s?.id === "string" ? s.id.trim() : "";
+    if (!id) throw new Error("mergeCardNeeds: every plan card needs a non-empty id — the merge placeholder waits on all of them");
+    if (!ids.includes(id)) ids.push(id);
+  }
+  return ids;
+}
+
+/**
+ * The steward round's FIRST STEP, as one line (F14 4.1). The first battle burnt
+ * 19min to ETIMEDOUT because the round never read the admission gate; the rule
+ * is now the round's second line: read the gate, and a refusal ends the turn.
+ *
+ * The exception is not politeness, it is what real data forces: `tide admit`
+ * exits non-zero while this very card's `:review` row is still unfiled (measured
+ * on tide-steward-merge-card: 5 missing, one of them `bl-…--merge:review`), so a
+ * bare "exit != 0 → stop" would abort every merge round before it starts. It is
+ * scoped to the plan merge placeholder (`ownRowId` supplied); a legacy steward
+ * round has no such row and gets the bare rule.
+ *
+ * Exported because it is the round's termination contract: a prose-only claim in
+ * a prompt is unjudgeable, a returned line is not.
+ */
+export function stewardFirstStepLine({ change, openspecRoot = "openspec", ownRowId = null } = {}) {
+  if (typeof change !== "string" || !change.trim()) throw new Error("stewardFirstStepLine: change is required");
+  const rowId = ownRowId && String(ownRowId).trim() ? String(ownRowId).trim() : null;
+  const notesDir = `${openspecRoot}/changes/${change}/notes/`;
+  const lines = [
+    // The operator's hard line, verbatim: a gate refusal ends the turn. The
+    // sentences after it only resolve `notes/` and carve the one measured
+    // exception — they must never soften the "END THE TURN" rule.
+    `FIRST STEP: run node scripts/tide.mjs admit --change ${change} --json.`,
+    `If exit != 0: write the missing list into notes/ and END THE TURN immediately — do not retry, do not idle.`,
+    `notes/ resolves to \`${notesDir}\`.`,
+  ];
+  if (rowId) lines.push(`Sole exception (real data: admit exits 1 while this very card is still owed): a missing list whose only entry is this card's own \`${rowId}:review\` row — that row IS this round's output, so proceed.`);
+  return lines.join(" ");
+}
+
 /** Deterministic spec for the one merge placeholder of a plan change. */
 export function mergePlaceholderSpec({ changeId, planSpecs = [], dbPath = null, files = [] } = {}) {
   if (typeof changeId !== "string" || !changeId.trim()) throw new Error("mergePlaceholderSpec: changeId is required");
-  const planIds = planSpecs.map((s) => s.id);
+  const planIds = mergeCardNeeds(planSpecs);
   return {
     id: MERGE_PLACEHOLDER_SUFFIX,
     taskId: mergePlaceholderTaskId(changeId),
@@ -1129,8 +1178,15 @@ function reviewerPromptFor(change, openspecRoot, { note = null, row = null } = {
 // dispatch shape `tide-merge`'s "0.5 主理人回合" calls; the coordinator session
 // only hands over the admit output and collects the result.
 function stewardPromptFor(change, openspecRoot, { note = null, row = null, branch = null, worktree = null, admit = null, mergeTaskId = null } = {}) {
+  // The own-row exception only exists for the plan merge placeholder: a legacy
+  // steward card (`bl-<change>`) has no `:merge:review` row to carve out.
+  const ownRowId = mergeTaskId ?? (row?.merge ? row.taskId : null);
   const lines = [
     `MERGE OpenSpec change \`${change}\` in this working tree. You are the tide STEWARD role: your job is the merge round, NOT feature code.`,
+    // F14 4.1: the first battle idled 19min to ETIMEDOUT because the round never
+    // checked admission. The first action is the gate read, and a refusal ends
+    // the turn instead of waiting out the deadline.
+    stewardFirstStepLine({ change, openspecRoot, ownRowId }),
     `Read ${openspecRoot}/changes/${change}/{proposal,design,tasks,specs} first.`,
     ...rowLines(change, openspecRoot, row),
     ...(note ? [``, `Operator note (constraints for THIS run — obey it):`, note] : []),
@@ -1311,7 +1367,7 @@ for (const change of changeList) {
     const envGatedRows = taskPlan.tasks
       .filter((t) => t.cls === "env-gated")
       .map((t) => ({ id: t.id, text: `plan task ${t.id}（cls=env-gated；真机/CI 轮才判）` }));
-    console.log(`[tide-run-backlog] ${change}: tasks.yaml ${specs.length} 张卡 — ${specs.filter((s) => s.kind === "implement").length} implement / ${specs.filter((s) => s.kind === "review").length} review / ${specs.filter((s) => s.kind === "verify").length} verify（${envGatedRows.length} 条环境门，来自 cls）；+1 merge 占位卡（role=${MERGE_PLACEHOLDER_ROLE}，needs=全部 ${specs.length} 张）`);
+    console.log(`[tide-run-backlog] ${change}: tasks.yaml ${specs.length} 张卡 — ${specs.filter((s) => s.kind === "implement").length} implement / ${specs.filter((s) => s.kind === "review").length} review / ${specs.filter((s) => s.kind === "verify").length} verify（${envGatedRows.length} 条环境门，来自 cls）；+1 merge 占位卡（role=${MERGE_PLACEHOLDER_ROLE}，needs=全部 ${specs.length} 张：${mergeSpec.needs.join(",")}）`);
     if (isMergeRound) {
       console.log(`[tide-run-backlog] ${change}: steward 回合只派 merge 占位卡 ${mergeSpec.taskId}（过滤 ${specs.length} 张 implement/review/verify 分卡，不重置已 done 行）`);
     }
@@ -1385,6 +1441,10 @@ for (const change of changeList) {
           pack: spec.pack, agent: spec.agent,
           needs: spec.needs, ledgerNeeds, deliverable: spec.deliverable, acceptance: spec.acceptance, legacy: false,
           ...(spec.merge ? { merge: true } : {}),
+          // Opt-in only (`TIDE_PLAN_PROMPT=1`): the merge card's contract is its
+          // prompt — FIRST STEP must be the second line — and a prompt is
+          // otherwise invisible to every judge (F14 4.1).
+          ...(process.env.TIDE_PLAN_PROMPT ? { prompt: card.input?.prompt ?? "" } : {}),
         })}`);
       }
       built.push({ change, taskId, id: spec.id, kind: spec.kind, role: spec.role, pack: spec.pack, agent: spec.agent, needs: spec.needs, legacy: false, repos: null, pairId: null, hasSpec, card, ...(spec.merge ? { merge: true } : {}) });
