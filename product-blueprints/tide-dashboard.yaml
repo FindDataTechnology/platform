@@ -3,7 +3,7 @@
 # 三条进入通道：AI 共创产草稿 → 人采用；人直接改本文件（strict 机检兜底）；
 # agent 提议进提案箱，人确认后才写入。人确认是唯一写门。
 schema: product-blueprint/v1
-version: 2
+version: 3
 updated: 2026-12-12
 
 vision: >-
@@ -106,10 +106,42 @@ user_stories:
         when: 打开 /tide
         then: 页面显示诚实的空态并说明本机暂无台账，不是报错页、不是无限加载，也不伪装成「未连接」
 
+
+  - id: us-local-pack-dashboards
+    title: 本地 facet dashboard 列出并打开本机已装 pack 的看板
+    as_a: 本机用户
+    i_want: 在本地 facet dashboard 的「我的功能集」里看到我装的、声明了看板的 pack，并能直接打开它的看板
+    so_that: 不用先部署壹座或连外部服务，本地就能用 pack 的看板
+    status: ready
+    roles: [r-team]
+    links:
+      changes:
+        - tide-portable-onboarding
+    acceptance:
+      - id: ac-lpd-1
+        given: 本机装了一个真声明 dashboard 段的 pack，facet dashboard 在跑
+        when: 打开本地 dashboard 的「我的功能集」
+        then: 该 pack 出现在列表里，点「打开看板」返回 200 且 CSP 为 sandbox（看板真实渲染）
+      - id: ac-lpd-2
+        given: 本机没有装某 pack
+        when: 打开「我的功能集」
+        then: 该 pack 不出现在列表里
+      - id: ac-lpd-3
+        given: 本机装了一个未声明 dashboard 段的 pack
+        when: 打开「我的功能集」
+        then: 该 pack 出现但不出「打开看板」空入口（无死按钮）
+      - id: ac-lpd-4
+        given: 本地 dashboard 的「我的功能集」读面已本地化
+        when: 尝试通过它安装/卸载 pack
+        then: 安装相关写操作仍返回 501（安装归 Base 面的设计立场不变，只有读面本地化）
+
 history:
   - version: 1
     date: 2026-12-11
     note: 首版：pack 原生看板机制与三通道验收写成用户故事，服务 pack-native-dashboards change
-  - version: 2
+  - version: 3
     date: 2026-12-12
     note: 登记 us-local-first-board：本地 facet dashboard 打开 /tide 即见本机台账（零配置），挂 tide-portable-onboarding
+  - version: 3
+    date: 2026-12-12
+    note: 登记 us-local-pack-dashboards：本地 dashboard 的「我的功能集」读面本地化（GET /api/mypacks 只读、写仍 501），平台 SPA 零前端改动消费
