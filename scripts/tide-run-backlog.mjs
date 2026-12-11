@@ -90,8 +90,201 @@ import { exportEnvGatedTails, envTailsStorePath } from "./tide-env-round.mjs";
 import { parseReposSpec, planCrossRepoChildren } from "../server/tide-task-card.js";
 import { evaluateCrossRepoPairing } from "../server/tide-gate.js";
 import { buildCiNotApplicableProbe, NO_CI_PREDICATE_REASON } from "../server/tide-gate-probes.js";
+// 交付提交（tide-worker-commit-discipline）：过滤用 gate 的同一把尺子，卡片
+// 字段名用 TASK_FIELDS 的唯一写法——手写 "fileWhitelist" 只能错一次，而错了
+// 一次就是「白名单过滤失效，越界文件被补进 commit」。
+import { fileInWhitelist } from "../server/tide-convergence.js";
+import { TASK_FIELDS } from "../server/tide-task-fields.js";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+// ── 交付提交：worker 不 commit，collector 在 gate pass 后替它落盘 ───────────
+//
+// 2026-12-12 b7 的 jobseeker Wave A 是这三条事实链（295d77b / 0955c12 /
+// bbfb156）：worker（hc-architect）两轮都只改 worktree 文件、不 commit；b7 三次
+// 代它提交；tide 的收敛判据只数 worktree 变更，「谁 commit」在 gate 上无差别。
+// 于是 gate 通过 ≠ 交付完——worktree 一删改动就没了，收编者只能手补。
+//
+// 裁决 A（design.md）：gate pass 且 worktree 仍有未提交变更时，由本脚本落一个
+// 带 taskId 的 commit。三条纪律，缺一条都比「不提交」更坏：
+//   1. 先按卡片自己的 fileWhitelist 过滤——把越界文件补进 commit 是最坏的形态
+//      （它把「谁改了不该改的东西」洗成了一条合法交付）；
+//   2. 基线脏（开跑前就脏，通常是并行会话的在途改动）不算本卡交付，不进 commit；
+//   3. 只 commit 点名的路径（`git commit -- <paths>`），绝不扫整个 index——同一
+//      worktree 里另一个会话 `git add` 过的文件不能被本卡顺手带走。
+const DELIVERY_SCRATCH_PREFIXES = Object.freeze([".facet", ".e2e-store", "node_modules"]);
+// 自动提交的署名：可追溯（taskId 在 subject 里），且不依赖本机 git 全局身份——
+// CI/新机器上没有 user.name 时 git 会直接拒绝 commit。
+const DELIVERY_IDENTITY = Object.freeze({ name: "tide-collector", email: "tide-collector@local" });
+
+/**
+ * 是不是 collector 自己的脚手架。`.facet-home` / `.e2e-store-3100` 这类带后缀
+ * 的兄弟目录也算——只匹配 `p/` 会漏掉它们，而漏掉的代价是把运行态写进交付。
+ */
+function inCollectorScratch(file) {
+  return DELIVERY_SCRATCH_PREFIXES.some((p) => file === p || file.startsWith(`${p}/`) || file.startsWith(`${p}-`));
+}
+
+/**
+ * 解析 `git status --porcelain=v1 -z`。`-z` 是必需的：不带它时 git 会把非 ASCII
+ * 路径转义成 `"\346\226\207"` 这类八进制串，白名单比对必然失败（本仓的路径全是
+ * 中文场景）。重命名/复制在 `-z` 下是 `XY <new>\0<old>` 两条记录。
+ */
+export function parsePorcelainZ(raw) {
+  const parts = String(raw ?? "").split("\0");
+  const out = [];
+  for (let i = 0; i < parts.length; i += 1) {
+    const rec = parts[i];
+    if (!rec || rec.length < 4) continue;
+    const status = rec.slice(0, 2);
+    const file = rec.slice(3);
+    if (!file) continue;
+    if (/[RC]/.test(status)) {
+      const orig = parts[i + 1] || null;
+      i += 1;
+      out.push({ file, orig: orig || null, status });
+      continue;
+    }
+    out.push({ file, orig: null, status });
+  }
+  return out;
+}
+
+/** 读一个 worktree 的真实脏文件（含未跟踪）。读不到就是空——调用方按「没交付」处理。 */
+export function readDirtyEntries(cwd, exec = execFileSync) {
+  const raw = exec("git", ["-C", cwd, "status", "--porcelain=v1", "-z", "--untracked-files=all"], {
+    encoding: "utf8",
+    maxBuffer: 16 * 1024 * 1024,
+  });
+  return parsePorcelainZ(raw);
+}
+
+/** commit 的 subject：`tide(<taskId>): <changeId> 交付`——收编者据此追到卡。 */
+export function deliverySubject({ taskId = "", changeId = "" } = {}) {
+  const id = String(taskId ?? "").trim() || "unknown-task";
+  const change = String(changeId ?? "").trim() || id;
+  return `tide(${id}): ${change} 交付`;
+}
+
+/**
+ * 哪些 gate 判定允许建立交付提交。`pass` 是正解；`env_gated_pending` 不是 pass
+ * （环境门尾巴没验），但四项判据全 pass 且 codeable 已验——那份工作真实存在，
+ * 不落 commit 就是 b7 的丢交付形态。block/unknown 一律不提交：失败或未判的
+ * 交付不该被 commit 洗成「已完成」。
+ */
+export function shouldCommitDelivery(gate) {
+  if (!gate || typeof gate !== "object") return false;
+  if (gate.verdict === "pass") return true;
+  return gate.verdict === "env_gated_pending" && gate.codeableVerified === true;
+}
+
+/**
+ * 纯规划：从脏文件里挑出「本卡可以提交」的那些。不碰 git，不发 commit。
+ *
+ * `dirty` 是 readDirtyEntries/parsePorcelainZ 的产物（字符串也可），`baseline`
+ * 是开跑前的脏集合（`--porcelain` 的路径），`whitelist` 是卡片声明的改面。
+ * 返回 `{ files, pathspec, skipped, scope }`：`files` 是进 commit 的路径，
+ * `pathspec` 额外带重命名的原路径（否则旧文件删除不会被 stage，commit 里留下
+ * 一份「复制」而不是「改名」），`skipped` 逐条给原因（越界 / 基线 / 脚手架）。
+ */
+export function planDeliveryCommit({
+  dirty = [],
+  baseline = [],
+  whitelist = [],
+  changeId = "",
+  taskId = "",
+} = {}) {
+  const base = baseline instanceof Set ? baseline : new Set(Array.isArray(baseline) ? baseline : []);
+  // change 自己的目录（tasks.md 勾选那一面）永远在范围内——这与 whitelistFor
+  // 的既有约定一致（它总是把 `openspec/changes/<id>/` 追加进派生范围），也是
+  // legacy 卡 acceptance（`- [x]` 在 tasks.md 里）能成立的前提：勾选不提交，
+  // 删掉 worktree 就退回未勾。
+  const scope = Array.isArray(whitelist) ? [...whitelist] : [];
+  const change = String(changeId ?? "").trim();
+  const changeFace = change ? `openspec/changes/${change}/` : null;
+  if (changeFace && !scope.includes(changeFace)) scope.push(changeFace);
+
+  const files = [];
+  const pathspec = [];
+  const skipped = [];
+  for (const entry of Array.isArray(dirty) ? dirty : []) {
+    const rec = typeof entry === "string" ? { file: entry, orig: null } : (entry ?? {});
+    const file = typeof rec.file === "string" ? rec.file.trim() : "";
+    if (!file) continue;
+    const orig = typeof rec.orig === "string" && rec.orig.trim() ? rec.orig.trim() : null;
+    const skip = (why) => skipped.push({ file, why });
+    if (base.has(file)) { skip("pre_existing_dirt"); continue; }
+    if (inCollectorScratch(file)) { skip("collector_scratch"); continue; }
+    if (!fileInWhitelist(file, scope)) { skip("outside_whitelist"); continue; }
+    // 改名的一半在范围外：整条不动。提交它等于把范围外的东西搬进范围里。
+    if (orig && !fileInWhitelist(orig, scope)) { skip("rename_from_outside_whitelist"); continue; }
+    files.push(file);
+    pathspec.push(file);
+    if (orig) pathspec.push(orig);
+  }
+  return { files, pathspec, skipped, scope, subject: deliverySubject({ taskId, changeId }) };
+}
+
+/**
+ * 真跑：读 worktree → 过滤 → `git add -A -- <白名单路径>` → `git commit -- <同一批>`。
+ * 返回结构化结果而不是抛：一个卡提交失败不该炸掉整条 wave，但必须大声报出来。
+ */
+export function commitDelivery({
+  cwd,
+  taskId = "",
+  changeId = "",
+  whitelist = [],
+  baseline = [],
+  gate = null,
+  exec = execFileSync,
+} = {}) {
+  const gateVerdict = gate?.verdict ?? null;
+  if (!shouldCommitDelivery(gate)) return { committed: false, reason: "gate_not_passed", gateVerdict };
+  if (typeof cwd !== "string" || !cwd) return { committed: false, reason: "no_cwd", gateVerdict };
+  // detached HEAD：commit 会挂在一个不属于任何分支的提交上，收编者拿不到分支，
+  // 等于交付又丢了一次（只是丢得更隐蔽）。宁可大声「不提交」。
+  try {
+    exec("git", ["-C", cwd, "symbolic-ref", "-q", "HEAD"], { encoding: "utf8" });
+  } catch {
+    return { committed: false, reason: "detached_head", gateVerdict };
+  }
+  let dirty;
+  try {
+    dirty = readDirtyEntries(cwd, exec);
+  } catch (err) {
+    return { committed: false, reason: "status_failed", error: String(err?.message ?? err), gateVerdict };
+  }
+  const plan = planDeliveryCommit({ dirty, baseline, whitelist, changeId, taskId });
+  const base = { skipped: plan.skipped, subject: plan.subject, gateVerdict };
+  if (plan.files.length === 0) return { committed: false, reason: "nothing_whitelisted", ...base };
+  try {
+    exec("git", ["-C", cwd, "add", "-A", "--", ...plan.pathspec], { encoding: "utf8" });
+    const staged = String(exec("git", ["-C", cwd, "diff", "--cached", "--name-only", "-z", "--", ...plan.pathspec], { encoding: "utf8" }) ?? "")
+      .split("\0").map((s) => s.trim()).filter(Boolean);
+    if (staged.length === 0) return { committed: false, reason: "nothing_staged", ...base };
+    const body = [
+      `worker 未提交（tide-worker-commit-discipline / 裁决 A）`,
+      `gate: ${gateVerdict}${gate?.codeableVerified === true ? "（codeable 已验）" : ""}`,
+      `files: ${plan.files.length}`,
+      ...(plan.skipped.length > 0
+        ? [`skipped（未补进本 commit）: ${plan.skipped.map((s) => `${s.file}(${s.why})`).join(", ")}`]
+        : []),
+    ].join("\n");
+    exec("git", [
+      "-C", cwd,
+      "-c", `user.name=${DELIVERY_IDENTITY.name}`,
+      "-c", `user.email=${DELIVERY_IDENTITY.email}`,
+      // 本机可能开了全局 commit.gpgsign；签名失败会把「提交」变成「没提交」。
+      "-c", "commit.gpgsign=false",
+      // hook 会改文件或直接拒绝：collector 的提交只对已判过的快照负责。
+      "commit", "-q", "--no-verify", "-m", plan.subject, "-m", body, "--", ...plan.pathspec,
+    ], { encoding: "utf8" });
+    const sha = String(exec("git", ["-C", cwd, "rev-parse", "--short", "HEAD"], { encoding: "utf8" }) ?? "").trim();
+    return { committed: true, sha, files: plan.files, skipped: plan.skipped, subject: plan.subject, gateVerdict };
+  } catch (err) {
+    return { committed: false, reason: "git_failed", error: String(err?.message ?? err), ...base };
+  }
+}
 
 // ── Entry contract (facet-cli-tide-script-selfsufficiency 2.1) ───────────────
 // The whole pass lives in main(argv) so facet's bundled CLI can call it IN
@@ -341,7 +534,7 @@ function promptFor(change, openspecRoot, { envGated = [], note = null, subagents
     ``,
     `Rules:`,
     `- Do NOT build (this machine is 8GB; CI is the judge).`,
-    `- Do NOT git commit. Tide settles your turn through its gate.`,
+    `- Do NOT git commit. Tide commits your whitelisted files after the gate; files outside the whitelist are NOT committed, only reported.`,
     `- Write only files the change names; extract pure logic into testable fns with node --test.`,
     `- Tick the change's tasks.md checkboxes you actually finish.`,
     `- When done, report the files you changed and the test output.`,
@@ -987,10 +1180,10 @@ try {
   // tree makes every task read "delivered" (false positive), and the strict
   // whitelist misses files the docs never named (false negative).
   const dirtyNow = (cwd = runCwd) => {
-    try {
-      return new Set(execFileSync("git", ["-C", cwd, "status", "--porcelain=v1", "--untracked-files=all"], { encoding: "utf8" })
-        .split("\n").filter((l) => l.length > 3).map((l) => { let p = l.slice(3); const a = p.indexOf(" -> "); if (a >= 0) p = p.slice(a + 4); return p.replace(/^"|"$/g, ""); }));
-    } catch { return new Set(); }
+    // 与交付提交共用一个解析器（`-z`）：不带 `-z` 时 git 会把非 ASCII 路径转义成
+    // `"\346\226\207"`，基线集合里存的是转义串、提交规划拿到的是原串，两者永不
+    // 相等——一个开跑前就脏的中文名文件会被当成本卡的「新鲜交付」提交上去。
+    try { return new Set(readDirtyEntries(cwd).map((e) => e.file)); } catch { return new Set(); }
   };
   // Baseline per worktree: a cross-repo child edits a DIFFERENT repo, so the
   // pre-existing dirt must be sampled in that repo or every child reads
@@ -1025,6 +1218,9 @@ try {
     // blocked, not failed), the refusal is recorded in session_budget_refusals
     // by admitSession itself, and the reason is printed with the report below.
     const dispatchAgent = `backlog-${resolvedHarnessName}`;
+    // 回滚开关：A 的失败面（自动提交带错文件 / 提交本身出错）要能一句话关掉，
+    // 而不是回滚整条 wave。默认开。
+    const disabledDeliveryCommit = /^(off|0|false|no)$/i.test(String(arg("auto-commit", process.env.TIDE_AUTOCOMMIT ?? "on")).trim());
     const offeredNow = listTaskOffers(wave.waveId).slice(0, Math.max(0, Number(arg("limit", "4"))));
     const admitted = [];
     for (const task of offeredNow) {
@@ -1060,9 +1256,14 @@ try {
         if (ciNotApplicable) {
           console.log(`[tide-run-backlog] ${task.taskId}: ci=not_applicable（${NO_CI_PREDICATE_REASON}；仓 ${taskCwd}）`);
         }
+        // 基线必须在 worker 动手「之前」取样——它就是「开跑前的脏」。lazy 取样
+        // 只在 broaden 分支被触发过，等到交付提交那一步再问，worker 自己刚写的
+        // 文件已经被算成「别人的在途改动」（实测：一整个 run 全部判 pre_existing_dirt，
+        // 一个 commit 都建不出来）。同一个 baseline 也是 scopedProbe 放宽时的对照面。
+        baselineOf(taskCwd);
         // Hold before the claim exists is harmless; drop-by-absence is a no-op.
         claims.hold(task.taskId, dispatchAgent);
-        await dispatchTask({
+        const outcome = await dispatchTask({
           taskId: task.taskId,
           agent: dispatchAgent,
           runner,
@@ -1087,6 +1288,34 @@ try {
                 : ROLE === "reviewer" ? "reviewer"
                   : ROLE === "steward" ? "steward" : "implementer",
         });
+        // 交付纪律（tide-worker-commit-discipline 1.2 / 裁决 A）：gate pass 而
+        // worktree 仍有未提交变更，就是 b7 的形态——交付只活在 worktree 上，
+        // gate 却已经是绿的。collector 在这里替 worker 落一个带 taskId 的
+        // commit；白名单之外的文件与开跑前就脏的文件一律不补进去。
+        const delivery = disabledDeliveryCommit
+          ? { committed: false, reason: "disabled" }
+          : commitDelivery({
+            cwd: taskCwd,
+            taskId: task.taskId,
+            changeId: built.find((b) => b.taskId === task.taskId)?.change ?? task[TASK_FIELDS.changeId] ?? "",
+            whitelist: Array.isArray(task[TASK_FIELDS.fileWhitelist]) ? task[TASK_FIELDS.fileWhitelist] : [],
+            baseline: baselineOf(taskCwd),
+            gate: outcome?.gate ?? null,
+          });
+        if (delivery.committed) {
+          console.log(`[tide-run-backlog] ${task.taskId}: ✓ 交付提交 ${delivery.sha}（${delivery.files.length} 文件，gate=${delivery.gateVerdict}）${delivery.subject}`);
+        }
+        if ((delivery.skipped ?? []).length > 0) {
+          // 越界/基线文件「没有」进 commit 这件事必须显式记下来：它是证据，
+          // 不是静默丢弃——把越界文件补进 commit 才更坏。
+          console.error(`[tide-run-backlog] ${task.taskId}: 未纳入交付提交 ${delivery.skipped.length} 个: ${delivery.skipped.map((s) => `${s.file}(${s.why})`).join(", ")}`);
+        }
+        if (!delivery.committed && (delivery.reason === "git_failed" || delivery.reason === "status_failed")) {
+          console.error(`[tide-run-backlog] ${task.taskId}: ✗ 交付提交失败（${delivery.reason}）—— worktree 变更仍未进分支: ${delivery.error}`);
+        }
+        if (!delivery.committed && delivery.reason === "detached_head") {
+          console.error(`[tide-run-backlog] ${task.taskId}: ✗ worktree 是 detached HEAD —— 不建交付提交（不挂在任何分支上的 commit 等于没交付）`);
+        }
       } finally {
         // A turn that returned normally already settled its claim at the gate;
         // this is the belt for the paths that did not (thrown runner, claim
