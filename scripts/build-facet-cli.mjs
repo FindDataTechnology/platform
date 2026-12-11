@@ -315,7 +315,10 @@ if (existsSync(profileSrc)) {
 
 // First-party capability guides (facet-capability-skills): the published CLI
 // resolves packs from `dist/guides/` (firstPartyPacksRoot looks there first).
-// Each guide is a manifest.json + skills/<name>/SKILL.md — copy the whole dir.
+// Each guide is a manifest.json + skills/<name>/ — copy the WHOLE skill dir,
+// not just SKILL.md (tide-portable-onboarding D6): the agent-only flag tables
+// live in `skills/<name>/references/**`, and a snapshot that drops them ships
+// half a manual that the installed skill body still points at.
 const guidesSrc = path.join(repoRoot, "packs");
 const guidesDst = path.join(distDir, "guides");
 for (const id of ["facet-guide", "tide-guide"]) {
@@ -326,9 +329,7 @@ for (const id of ["facet-guide", "tide-guide"]) {
   copyFileSync(path.join(from, "manifest.json"), path.join(to, "manifest.json"));
   for (const s of readdirSync(path.join(from, "skills"), { withFileTypes: true })) {
     if (!s.isDirectory()) continue;
-    const sd = path.join(to, "skills", s.name);
-    mkdirSync(sd, { recursive: true });
-    copyFileSync(path.join(from, "skills", s.name, "SKILL.md"), path.join(sd, "SKILL.md"));
+    cpSync(path.join(from, "skills", s.name), path.join(to, "skills", s.name), { recursive: true });
   }
 }
 
