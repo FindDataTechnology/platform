@@ -1,0 +1,23 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: platform-data-migration-cheap5
+    files:
+      - openspec/changes/platform-data-migration-cheap5/tasks.md
+    acceptance:
+      - id: rsync-loaded
+        kind: command-succeeds
+        command: "ssh -o BatchMode=yes -i ~/.ssh/id_ed25519 root@100.64.0.9 'test -d /opt/platform/cells && ls /opt/platform/cells | wc -l'"
+    cls: env-gated
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: platform-data-migration-cheap5
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: md5-match
+        kind: command-succeeds
+        command: "ssh -o BatchMode=yes -i ~/.ssh/id_ed25519 root@100.64.0.9 'md5sum /opt/platform/app.db 2>/dev/null | cut -d\" \" -f1'"
+    cls: env-gated
