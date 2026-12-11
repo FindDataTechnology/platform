@@ -15,3 +15,26 @@ tasks:
         target: server/tide-task-plan.js
         expect: "env_gated_pending"
     cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: tide-merge-gate-ci-pending
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: narrow-gates-reviewed
+        kind: file-contains
+        target: server/tide-task-plan.js
+        expect: "ciOnlyGatePendingOf"
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-merge-gate-ci-pending
+    needs: ["2.1"]
+    files: []
+    acceptance:
+      - id: plan-tests-verified
+        kind: command-succeeds
+        command: node --test server/tide-task-plan.test.js
+    cls: codeable

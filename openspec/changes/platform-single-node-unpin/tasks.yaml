@@ -22,3 +22,25 @@ tasks:
         kind: command-succeeds
         command: "kubectl --context cheap get pods -n fd-prod -l app=platform --field-selector status.phase=Running"
     cls: env-gated
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: platform-single-node-unpin
+    needs: ["1.2"]
+    files: []
+    acceptance:
+      - id: node-selector-unpinned
+        kind: command-succeeds
+        command: "kubectl --context cheap get deploy -n fd-prod platform -o jsonpath='{.spec.template.spec.nodeSelector}'"
+    cls: env-gated
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: platform-single-node-unpin
+    needs: ["2.1"]
+    files: []
+    acceptance:
+      - id: platform-running-on-multi
+        kind: command-succeeds
+        command: "kubectl --context cheap get pods -n fd-prod -l app=platform --field-selector status.phase=Running"
+    cls: env-gated
