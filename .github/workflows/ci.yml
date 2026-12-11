@@ -658,6 +658,26 @@ jobs:
       - name: Install facet/web dependencies
         run: npm --prefix facet/web install --ignore-scripts
 
+      # The shell server also spawns `node facet/cli/facet.js plugin add ...`
+      # to install mcp-local (the catalog face is the plugin now). facet/cli
+      # is its own npm package with its own lockfile and imports
+      # @finddatatechnology/run-card at module load — root npm ci does NOT
+      # cover it. Without this the CLI cannot start, the plugin never installs,
+      # /api/mcp-catalog stays honestly empty and the facet-shell service-tab
+      # cards never mount (snapshot 748545050 e2e shard 2: "mcp-local plugin
+      # install failed", ERR_MODULE_NOT_FOUND run-card). Same cache shape as
+      # the lint job's facet-cli-cache step.
+      - name: Cache facet CLI deps
+        id: facet-cli-cache-e2e
+        uses: actions/cache@v4
+        with:
+          path: facet/cli/node_modules
+          key: facet-cli-${{ runner.os }}-node25-${{ hashFiles('facet/cli/package-lock.json') }}
+
+      - name: Install facet CLI dependencies
+        if: steps.facet-cli-cache-e2e.outputs.cache-hit != 'true'
+        run: npm --prefix facet/cli ci
+
       # The e2e server spawns the dsh runtime child (dsh-bridge.js COMMAND), so
       # the shared install has to exist before the suite boots. This replicates
       # the IMAGE's recipe (Dockerfile) rather than the retired `dsh plugin add`
