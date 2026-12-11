@@ -1,0 +1,16 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: fix-dispatch-log-semantics
+    files:
+      - scripts/tide-run-backlog.mjs
+    acceptance:
+      - id: budget-tests-green
+        kind: command-succeeds
+        command: node --test test/tide-budget-enforcement.test.mjs
+      - id: change-count-from-set
+        kind: file-contains
+        target: scripts/tide-run-backlog.mjs
+        expect: "new Set(built.map"
+    cls: codeable
