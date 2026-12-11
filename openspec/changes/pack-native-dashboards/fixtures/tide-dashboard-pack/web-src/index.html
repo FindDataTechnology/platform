@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tide Dashboard</title>
+    <link rel="stylesheet" href="app.css" />
+  </head>
+  <body>
+    <!-- Pack-native dashboard: pure static assets, no server-side entry, no
+         credential. Data comes from /api/tide/* at runtime; the base may be
+         overridden at runtime with ?base=<facet base URL> (never hardcoded here). -->
+    <main id="app" data-testid="tide-dashboard">
+      <div class="state loading">加载中…</div>
+    </main>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>

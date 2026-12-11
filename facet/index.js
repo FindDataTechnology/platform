@@ -48,6 +48,7 @@ import { registerSolutionRoutes } from "./solution-routes.js";
 import { registerSessionRoutes } from "./session-routes.js";
 import { localIdentityPosture, localIdentity, registerBoardRoutes } from "./board-dispatch.js";
 import { registerTideOverviewRoutes, tideDbPath } from "./tide-overview-routes.js";
+import { registerPackDashboardRoutes } from "./pack-dashboard-routes.js";
 import { createBrowserBroker, registerBrowserRoutes } from "./browser-domain/broker.js";
 import { createContextStore, createEnvelopeCrypto, createSqliteContextBackend } from "./browser-domain/context-store.js";
 import { createSteelProvider } from "./browser-domain/providers/steel.js";
@@ -298,6 +299,16 @@ if (localPosture.localMode) {
 //                                  own ledger (facet-board-hardening D1/D2)
 // Writing is impossible here: the module only ever calls `db.prepare(...).all()`.
 registerTideOverviewRoutes(app, { resolveUser });
+
+// Pack-native dashboards (openspec: pack-native-dashboards 3.3): one read-only
+// route serving the static assets an installed pack declared in its manifest
+// `dashboard` section, always under `CSP: sandbox allow-scripts` (no
+// allow-same-origin) and with zero credential injection. Mounted in BOTH
+// postures on purpose — the bytes are public static files with no data access,
+// so there is no operator data to keep behind a local-only gate; the DATA
+// endpoints the dashboard reads keep their own auth/CORS. Unknown or
+// uninstalled pack ⇒ 404, which is what makes uninstall close the URL.
+registerPackDashboardRoutes(app, { getInstalledPack: (packId) => db.getInstalledPack(packId) });
 
 // Mobile work mode (openspec: facet-mobile-dispatch): the phone's dispatch,
 // AG-UI stream proxy, owner-only inbox and answer lane. Same app-token identity
