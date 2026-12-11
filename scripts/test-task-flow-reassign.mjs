@@ -57,6 +57,21 @@ async function bootEngine({ reloadOf = null } = {}) {
   return root;
 }
 
+// The mirror image of bootEngine: detach the engine into in-memory mode. Same
+// drain rule — the still-attached cell's write chain must finish BEFORE the
+// detach, or a straggler save lands after the fixture has moved on. `false` is
+// the explicit detach; `undefined` would keep the previous cell attached
+// (task-engine.js facetWorkCell option, 6.1).
+async function detachEngine() {
+  if (cell) await engine.saveTasks();
+  await engine.initTaskEngine({
+    facetWorkCell: false,
+    broadcast: () => {},
+    isBusy: () => false,
+    runTurn: async () => ({ ok: true }),
+  });
+}
+
 test.after(async () => {
   cell?.close?.();
   cell = null;
@@ -71,9 +86,9 @@ const stationB = { stationId: "review", acceptance: [{ id: "b1", kind: "command-
 
 test("reassign: task id, session and history are untouched", async () => {
   // These rewrite-only tests are in-memory by design (no durability face is
-  // asserted here); `false` is the engine's explicit detach, so the fixture
-  // cannot inherit a cell an earlier test attached.
-  await engine.initTaskEngine({ facetWorkCell: false, broadcast: () => {}, isBusy: () => false, runTurn: async () => ({ ok: true }) });
+  // asserted here); the explicit detach means the fixture cannot inherit a
+  // cell an earlier test attached.
+  await detachEngine();
   const created = engine.createManualTask({ prompt: "draft the report", persona: "p1", flow: flow.stampAcceptance({ flowId: "content" }, stationA) });
   // Manual tasks enqueue on creation, so the turn settles asynchronously. Wait
   // for it: a snapshot taken mid-execution would compare against a history that
@@ -195,7 +210,7 @@ test("trail: reassignments never enter the task's execution history", async () =
   // history[] is EXECUTION history. history-kinds.js records the day a note
   // there turned a 38.3% failure rate into a reported 62.1% — a reassignment is
   // not an attempt, so it must not appear in that array at all.
-  await engine.initTaskEngine({ facetWorkCell: false, broadcast: () => {}, isBusy: () => false, runTurn: async () => ({ ok: true }) });
+  await detachEngine();
   const t = engine.createManualTask({ prompt: "no-history-pollution", persona: "p1", flow: flow.stampAcceptance({ flowId: "content" }, stationA) });
   const beforeLen = engine.getRecord(t.id).history.length;
   flow.reassignCard({ current: engine.getRecord(t.id).flow, station: stationB });
