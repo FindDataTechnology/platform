@@ -123,9 +123,34 @@ async function main() {
     };
     probes = await gateProbesOf({ task: { ...task, repo: treeRoot }, evidence, cwd: treeRoot });
     // CI: judge the collection commit directly; a never-pushed sha falls through
-    // to the repo's pushed base, same as the dispatch path.
-    const slug = githubSlugOfRemote(treeRoot);
-    if (slug) probes.ci = buildGithubCiProbe({ slug, sha: mergedSha, fallbackSha: giteeBaseOf(treeRoot) });
+    // to the repo's pushed base, same as the dispatch path. --ci-snapshot pins
+    // the judge to ONE public snapshot sha instead of the moving gitee/main
+    // fallback: the snapshot is the public mirror of the whole tree at cut
+    // time, so "its CI is green" covers every collection sha below it — and
+    // peers pushing mid-settle can no longer strand half the batch on unknown.
+    const ciSnapshot = arg(flags, "ci-snapshot");
+    if (ciSnapshot) {
+      const slug = githubSlugOfRemote(treeRoot);
+      if (!slug) {
+        console.error("--ci-snapshot: cannot resolve the repo's github remote");
+        process.exit(2);
+      }
+      // `gh run list --commit` needs the full 40-char sha (see tide-gate-probes
+      // header); resolve short input via the API first.
+      let snapFull = String(ciSnapshot);
+      if (snapFull.length < 40) {
+        try {
+          snapFull = execFileSync("gh", ["api", `repos/${slug}/commits/${snapFull}`, "--jq", ".sha"], { encoding: "utf8", timeout: 30_000 }).trim();
+        } catch {
+          console.error(`--ci-snapshot ${ciSnapshot}: cannot resolve to a full sha`);
+          process.exit(2);
+        }
+      }
+      probes.ci = buildGithubCiProbe({ slug, sha: snapFull });
+    } else {
+      const slug = githubSlugOfRemote(treeRoot);
+      if (slug) probes.ci = buildGithubCiProbe({ slug, sha: mergedSha, fallbackSha: giteeBaseOf(treeRoot) });
+    }
   } else {
     evidence = evidenceOf(task);
     probes = await gateProbesOf({ task, evidence, cwd: evidence.workspace });
