@@ -15,7 +15,7 @@
 // is organised by TASK, not by a random dir — that is what makes it show up on
 // the dashboard next to the task it proves.
 
-import { existsSync, mkdirSync, writeFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync, statSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 

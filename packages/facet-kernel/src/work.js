@@ -26,7 +26,6 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { createWorkStore, workStoreError } from "./work-store.js";
 
 // ── Closed vocabularies ─────────────────────────────────────────────────────
 

@@ -872,6 +872,7 @@ export async function dispatchOffered({
       heartbeatMs,
       turnDeadlineMs,
       convergenceRounds,
+      byRole,
       probe,
       gateWire,
       gateProbes,
