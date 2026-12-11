@@ -163,3 +163,36 @@ tasks:
         kind: command-succeeds
         command: node scripts/check-tide-skill-sync.mjs --fix
     cls: env-gated
+
+  - id: "6.1"
+    kind: implement
+    role: tide-proposer
+    change: tide-portable-onboarding
+    files:
+      - openspec/changes/tide-portable-onboarding/acceptance.yaml
+    acceptance:
+      - id: acceptance-exists
+        kind: file-contains
+        target: openspec/changes/tide-portable-onboarding/acceptance.yaml
+        expect: "ac-lfb-1"
+      - id: lfb-scenarios-declared
+        kind: file-contains
+        target: openspec/changes/tide-portable-onboarding/acceptance.yaml
+        expect: "us-local-first-board"
+      - id: verdict-command-real
+        kind: command-succeeds
+        command: node --test facet/tide-overview-routes.test.mjs
+    cls: codeable
+
+  - id: "6.2"
+    kind: implement
+    role: tide-proposer
+    change: tide-portable-onboarding
+    files:
+      - openspec/changes/tide-portable-onboarding/tasks.yaml
+      - openspec/changes/tide-portable-onboarding/tasks.md
+    acceptance:
+      - id: cards-writable
+        kind: command-succeeds
+        command: "node -e \"const s=require('fs').readFileSync('openspec/changes/tide-portable-onboarding/tasks.yaml','utf8'); process.exit(/id: .3.4./.test(s)&&/id: .3.5./.test(s)?0:1)\""
+    cls: codeable
