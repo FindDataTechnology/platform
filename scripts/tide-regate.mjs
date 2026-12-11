@@ -93,6 +93,13 @@ async function main() {
   }
 
   const mergedSha = arg(flags, "merged");
+  // --ci-snapshot is only implemented in merged mode; in worktree mode the CI
+  // probe would silently fall back to the task sha, looking like the flag did
+  // nothing (measured by c1 on 2026-12-11). Refuse loudly instead of pretending.
+  if (!mergedSha && flags.includes("--ci-snapshot")) {
+    console.error("--ci-snapshot requires --merged <sha> (worktree mode judges the task's own commit)");
+    process.exit(2);
+  }
   let evidence;
   let probes;
   if (mergedSha) {
