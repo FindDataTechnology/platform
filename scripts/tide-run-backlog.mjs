@@ -84,10 +84,37 @@ try {
 }
 const crossRepo = Array.isArray(repoSpecs) && repoSpecs.length > 1;
 const harness = arg("harness", "doubao");
-// Optional pack binding: when set, the worker carries the pack's persona +
-// skills + MCP (tide-acp-pack-context). Threaded into facet chat --pack/--agent.
-const packRef = arg("pack", null);
-const agentId = arg("agent", null);
+// ── Role binding (role-binding-gate) ────────────────────────────────────────
+// A dispatched CHANGE is implementation work: it MUST carry an implementer
+// lane's persona + tool face, or it runs as a bare generic turn (the exact
+// mistake 2026-12-11: a raw `--harness doubao` lane wrote code with none of
+// the implementer's constraints — scope lock, per-change commit, test-before-
+// done). So a change dispatch DEFAULTS to the six-role implementer pack; the
+// packless path is reserved for an explicit A/B (`--no-role`) and is refused
+// otherwise. This makes the correct path the default and the wrong path loud.
+const ROLE_PACK_DEFAULT = path.join(REPO_ROOT, "..", "fleet-packs", "tide", "tide-coding-roles");
+const IMPLEMENTER = "tide-implementer";
+const noRole = has("no-role");
+let packRef = arg("pack", null);
+let agentId = arg("agent", null);
+if (!noRole && !packRef) {
+  if (existsSync(ROLE_PACK_DEFAULT)) {
+    packRef = ROLE_PACK_DEFAULT;
+    if (!agentId) agentId = IMPLEMENTER;
+  } else {
+    // No role pack on disk but a real change dispatch: refuse rather than
+    // silently run packless. Escape hatches are explicit and named.
+    console.error(
+      "tide-run-backlog: refusing to dispatch a change with NO role pack.\n" +
+        `  expected the six-role pack at: ${ROLE_PACK_DEFAULT}\n` +
+        "  pass --pack <role-pack> [--agent tide-implementer], or --no-role for a deliberate packless A/B run.",
+    );
+    process.exit(2);
+  }
+}
+if (noRole && !packRef) {
+  console.error("tide-run-backlog: --no-role — running the DELIBERATE packless A/B path (no implementer persona/scope lock).");
+}
 // The harness NAME the facet runner passes to `facet chat --harness`. Resolved
 // through the same layered config the CLI uses (harness-default-resolution), so
 // an explicit --harness wins, else the per-pack/agent/global default, else the
@@ -387,7 +414,8 @@ for (const change of changeList) {
 
 const plan = built.map((b) => `  · ${b.change}${b.repoId ? ` [${b.repoId}]` : ""}${b.hasSpec ? "" : "  (⚠ change dir missing)"}`).join("\n");
 console.log(`[tide-run-backlog] wave=${wave.waveId} db=${dbPath}`);
-console.log(`[tide-run-backlog] repo=${repoRoot} cwd=${runCwd} branch=${branch} base=${baseSha.slice(0, 9)} harness=${resolvedHarnessName} model=${facetModel ?? "harness-default"}`);
+const roleLabel = packRef ? `${path.basename(packRef)}${agentId ? `/${agentId}` : ""}` : "NONE (packless A/B)";
+console.log(`[tide-run-backlog] repo=${repoRoot} cwd=${runCwd} branch=${branch} base=${baseSha.slice(0, 9)} harness=${resolvedHarnessName} model=${facetModel ?? "harness-default"} role=${roleLabel}`);
 if (crossRepo) console.log(`[tide-run-backlog] 跨仓派发: ${repoSpecs.map((r) => `${r.id}@${r.path}`).join(" + ")}（逐仓子卡，共享 pairId；单边落 = blocked(unpaired_cross_repo)）`);
 console.log(`[tide-run-backlog] backlog (${built.length}):\n${plan}`);
 
