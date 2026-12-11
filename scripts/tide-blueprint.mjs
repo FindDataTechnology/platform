@@ -87,7 +87,20 @@ export async function gatesFromLedger({ dbPath = null } = {}) {
         const changeId = String(task?.changeId ?? "").trim();
         if (!changeId) continue;
         const events = ledger.listTaskEvents(task.taskId);
-        const gateEvent = [...events].reverse().find((e) => typeof e?.kind === "string" && e.kind.startsWith("task.gate"));
+        // A LATER gate event does not always supersede an earlier one: a
+        // post-settlement re-check that comes back `unknown` (e.g. ci not yet
+        // resolvable) must not erase a judged `pass` — unknown is "cannot
+        // judge", not "failed" (measured 2026-12-11: a stray unknown at 18:57
+        // overwrote the regate pass at 18:56 and the story silently fell from
+        // verified to ready). Prefer pass > fail/block > unknown within a task,
+        // then take the newest of the winning verdict class.
+        // env_gated_pending is a JUDGED outcome (four checks ran, one tail is owed),
+        // ranked just under pass — a later bare unknown must not erase it either.
+        const RANK = { pass: 4, env_gated_pending: 3, fail: 2, block: 2, unknown: 1 };
+        const gateEvents = events
+          .filter((e) => typeof e?.kind === "string" && e.kind.startsWith("task.gate") && e?.detail?.verdict)
+          .sort((a, b) => (RANK[String(b.detail.verdict)] ?? 0) - (RANK[String(a.detail.verdict)] ?? 0) || Number(b.at ?? 0) - Number(a.at ?? 0));
+        const gateEvent = gateEvents[0];
         if (!gateEvent?.detail?.verdict) continue;
         const at = Number(gateEvent.at ?? task.updatedAt ?? 0);
         const prev = latest.get(changeId);
