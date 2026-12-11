@@ -73,8 +73,12 @@ test("tarball ships every asset the bundle reads beside itself", () => {
     "dist/schemas/capability-listing-1.schema.json",
     "dist/schemas/run-card-1.schema.json",
     "dist/schemas/evidence-bundle-1.schema.json",
-    // facet-core-package: the board host entry (facet board boots this).
+    // facet-core-package: the board host entry + the import-time assets its
+    // inlined lib/* modules resolve beside themselves (dist/board/, not dist/).
     "dist/board/index.js",
+    "dist/board/harness-catalog.json",
+    "dist/board/runtime-profiles.json",
+    "dist/board/builtin-capabilities.json",
   ];
   for (const rel of expected) {
     assert.ok(existsSync(path.join(root, rel)), `tarball is missing ${rel}`);

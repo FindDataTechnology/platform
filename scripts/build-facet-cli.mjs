@@ -241,6 +241,33 @@ if (boardBuild.status !== 0) {
   console.error(boardBuild.stderr || "build-facet-cli: board bundle failed with no output");
   process.exit(boardBuild.status ?? 1);
 }
+// The board bundle is a SECOND root: lib/runtime-profiles.js resolves
+// `./runtime-profiles.json` via import.meta.url, which lands beside
+// dist/board/index.js — not beside dist/. Without these copies the published
+// board entry boots into ENOENT (measured 2026-12-11 running the real build
+// for facet-core-package 3.1; the dist/ copies alone were not enough).
+for (const name of ["harness-catalog.json", "runtime-profiles.json", "builtin-capabilities.json"]) {
+  copyFileSync(path.join(repoRoot, "lib", name), path.join(path.dirname(boardOut), name));
+}
+// Same second-root problem for dsh-profile.js's TEMPLATE_DIR: it is bundled
+// into board/index.js and resolves `dsh-profile-template/` beside itself. The
+// board smoke caught the ENOENT on platform-tool-scope.js (2026-12-11).
+// tool-discovery.js is the THIRD asset of the same kind: dsh-profile.js reads
+// `<here>/server/tool-discovery.js` at patch-write time, so the second root
+// needs that one file under server/ too (not the whole dir — it's plain JS
+// with no imports, and copying server/ would ship half the app twice).
+{
+  const tplSrc = path.join(repoRoot, "dsh-profile-template");
+  if (existsSync(tplSrc)) {
+    cpSync(tplSrc, path.join(path.dirname(boardOut), "dsh-profile-template"), { recursive: true });
+  }
+  const matcherSrc = path.join(repoRoot, "server", "tool-discovery.js");
+  if (existsSync(matcherSrc)) {
+    const dst = path.join(path.dirname(boardOut), "server");
+    mkdirSync(dst, { recursive: true });
+    copyFileSync(matcherSrc, path.join(dst, "tool-discovery.js"));
+  }
+}
 
 // Import-time assets: read via `new URL("./<name>.json", import.meta.url)` in
 // the bundled modules, so they must sit beside the bundle — not beside the
@@ -266,6 +293,12 @@ copyFileSync(path.join(pkgDir, "package.json"), path.join(distDir, "package.json
 // bundle's PARENT, i.e. `<pkg>/dsh-profile/`. Without it, `facet chat --harness
 // dsh` dies at materializeDshProfile with ENOENT on any global install
 // (measured 2026-12-10 on windows-admin against the published 0.5.3).
+// `dist/dsh-profile-template/` serves the same role for the MAIN bundle that
+// the board copy above serves the board bundle (2026-12-11).
+{
+  const tplSrc = path.join(repoRoot, "dsh-profile-template");
+  if (existsSync(tplSrc)) cpSync(tplSrc, path.join(distDir, "dsh-profile-template"), { recursive: true });
+}
 const profileSrc = path.join(repoRoot, "packages", "facet-kernel", "dsh-profile");
 const profileDst = path.join(pkgDir, "dsh-profile");
 if (existsSync(profileSrc)) {
@@ -310,10 +343,21 @@ if (smoke.status !== 0 || /Dynamic require/.test(smokeOut)) {
   process.exit(smoke.status ?? 1);
 }
 
+// The board bundle inlines lib/*, whose import-time assets (`new URL("./x.json",
+// import.meta.url)`) resolve BESIDE the bundle — i.e. dist/board/ — not dist/.
+// Mirror the same three JSON tables so the host can boot from its own directory.
+for (const name of ["harness-catalog.json", "runtime-profiles.json", "builtin-capabilities.json"]) {
+  copyFileSync(path.join(repoRoot, "lib", name), path.join(path.dirname(boardOut), name));
+}
+
 // Board entry smoke (openspec: facet-core-package): the second entry must
 // actually BOOT. Import it with a throwaway DATA_ROOT and PORT=0, poll
-// /api/config, then exit. A board bundle missing a core module or express
+// /api/tide/tasks, then exit. A board bundle missing a core module or express
 // fails here instead of shipping a package whose `facet board` cannot start.
+// NOTE the endpoint: `/api/config` is the PLATFORM server's route
+// (server/routes/misc.js), not facet's — asserting it here failed every build
+// with a 404 even when the board was healthy (measured 2026-12-11; the board's
+// own read face is /api/tide/tasks).
 const boardSmoke = spawnSync(
   process.execPath,
   [
@@ -325,20 +369,37 @@ const boardSmoke = spawnSync(
       process.env.HOST = "127.0.0.1";
       process.env.AUTH_MODE = "none";
       await import(process.env.FACET_BOARD_ENTRY_URL);
+      // facet/index.js listens on PORT (0 => random) and now LOGS the actual
+      // bound port. Reading the log line is more reliable than probing
+      // process._getActiveHandles — the old probe found a handle whose
+      // address() was null and broke out of the loop with port undefined
+      // (every build failed at ERR_INVALID_URL, measured 2026-12-11).
       const deadline = Date.now() + 15000;
-      let ok = false;
-      let addr = null;
-      while (Date.now() < deadline) {
-        // facet/index.js listens on PORT (0 => random); discover via process._getActiveHandles
-        const handles = process._getActiveHandles?.() ?? [];
-        const srv = handles.find((h) => h && typeof h.address === "function" && h.address());
-        if (srv) { addr = srv.address(); break; }
-        await new Promise((r) => setTimeout(r, 200));
+      let port = null;
+      const { spawn } = await import("node:child_process");
+      // Already imported above (this process IS the server); read the log by
+      // wrapping console.log before the import instead: capture via proc.
+      void spawn;
+      const origLog = console.log;
+      // The server module logs once on listen; grab the port from that line.
+      // (console.log is captured here because the import below runs in the
+      // same process.)
+      let listeningLine = null;
+      console.log = (...a) => {
+        const line = a.map(String).join(" ");
+        if (/listening on http:\/\//.test(line)) listeningLine = line;
+        origLog(...a);
+      };
+      while (Date.now() < deadline && !listeningLine) {
+        await new Promise((r) => setTimeout(r, 100));
       }
-      if (!addr) { console.error("board smoke: no listening server"); process.exit(1); }
-      const res = await fetch(\`http://127.0.0.1:\${addr.port}/api/config\`);
+      console.log = origLog;
+      const m = /listening on http:\/\/[^:]+:(\d+)/.exec(listeningLine ?? "");
+      port = m ? Number(m[1]) : null;
+      if (!port) { console.error("board smoke: server never logged a listening port"); process.exit(1); }
+      const res = await fetch(\`http://127.0.0.1:\${port}/api/tide/tasks\`);
       ok = res.status === 200;
-      console.log("board smoke /api/config:", res.status);
+      console.log("board smoke /api/tide/tasks:", res.status);
       process.exit(ok ? 0 : 1);
     `,
   ],
