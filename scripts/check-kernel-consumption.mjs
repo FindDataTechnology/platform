@@ -1,10 +1,27 @@
 #!/usr/bin/env node
-// Consumption audit (openspec: make-kernel-routes-host-consumed): read the
-// routes table in packages/facet-kernel/source-of-truth.json and check each
-// kernel route is actually consumed by the host. `own-implementation`
-// (host wrote its own route instead of consuming the kernel) is red;
-// local-source/published are green only when a consumer really imports the
-// kernel source/package.
+// Per-route consumption audit (openspec: make-kernel-routes-host-consumed +
+// converge-kernel-consumption-and-attribution): read the routes table in
+// packages/facet-kernel/source-of-truth.json and judge the consumption FORM of
+// every route.
+//
+// Duty split (converge-kernel-consumption task 2.2 — one judgement, one owner):
+//   · coarse — scripts/check-substrate-kernel.mjs step "host consumption"
+//     answers only "does at least one host module import the kernel at all?"
+//     It has to keep working when the routes table is absent, so it never
+//     judges per-route form.
+//   · fine — this script owns the per-route verdict. A route MUST declare one
+//     of the three forms the spec allows; the verdict comes from statically
+//     parsing the declared consumer files' import specifiers (never from a
+//     comment or a bare package-name mention). Where the two gates disagree,
+//     this verdict wins; the coarse one is the table-absent fallback, not a
+//     second opinion.
+//
+// Judges (spec: kernel-host-consumption «消费判据区分依赖、本地真源与自写»):
+//   · form missing / outside {published, local-source, own-implementation} → red
+//   · own-implementation                                  → red, names the impl
+//   · local-source, no consumer imports the vendored copy → red
+//   · published, package absent from the host dependency   → red
+//     manifest, or no consumer imports the package
 //
 //   node scripts/check-kernel-consumption.mjs [repoRoot]
 
@@ -29,6 +46,9 @@ if (routes.length === 0) {
 
 const KERNEL_SRC = "packages/facet-kernel/src/";
 const KERNEL_PKG = "@finddatatechnology/facet-kernel";
+// The spec allows exactly these three forms; anything else cannot be judged
+// and must not slip through as green.
+const FORMS = new Set(["published", "local-source", "own-implementation"]);
 
 // Static import/export/require specifiers in a file.
 function importSpecifiers(text) {
@@ -38,33 +58,66 @@ function importSpecifiers(text) {
   return [...new Set(out)];
 }
 
-// The first consumer that actually imports the kernel, or null.
-function consumesKernel(route, impl) {
-  const want = impl.startsWith(KERNEL_SRC) ? KERNEL_SRC : KERNEL_PKG;
+// Every declared consumer whose static imports satisfy `matches`.
+function consumersImporting(route, matches) {
+  const hits = [];
   for (const consumer of route.consumers || []) {
     const file = path.join(root, consumer);
     if (!fs.existsSync(file)) continue;
     const specs = importSpecifiers(fs.readFileSync(file, "utf8"));
-    if (specs.some((s) => s === want || s.includes(want))) return consumer;
+    if (specs.some(matches)) hits.push(consumer);
   }
-  return null;
+  return hits;
 }
 
-let bad = 0;
-for (const route of routes) {
-  const form = route.form ?? "";
-  if (form === "own-implementation") {
-    console.log(`✗ ${route.name}: own-implementation (impl=${route.impl}) — host implements the route itself, not the kernel`);
-    bad = 1;
-  } else {
-    const who = consumesKernel(route, route.impl ?? "");
-    if (who) {
-      console.log(`✓ ${route.name}: ${form} (consumed via ${who})`);
-    } else {
-      console.log(`✗ ${route.name}: ${form} but no consumer imports the kernel (impl=${route.impl})`);
-      bad = 1;
-    }
+// `published` means "consume the npm package": the host manifest must declare
+// it (a vendored copy declared as truth is `local-source`, not this).
+const hostManifest = (() => {
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
+    return { ...pkg.dependencies, ...pkg.devDependencies };
+  } catch {
+    return null;
   }
+})();
+
+let bad = 0;
+const red = (msg) => {
+  console.log(`✗ ${msg}`);
+  bad = 1;
+};
+
+for (const route of routes) {
+  const name = route.name ?? "<unnamed>";
+  const form = route.form ?? "";
+  const impl = route.impl ?? "";
+
+  if (!FORMS.has(form)) {
+    red(`${name}: form ${JSON.stringify(form)} is not one of published/local-source/own-implementation (impl=${impl || "?"})`);
+    continue;
+  }
+
+  if (form === "own-implementation") {
+    red(`${name}: own-implementation (impl=${impl}) — host implements the route itself, not the kernel`);
+    continue;
+  }
+
+  if (form === "published") {
+    if (!hostManifest || !Object.hasOwn(hostManifest, KERNEL_PKG)) {
+      red(`${name}: published but package.json declares no dependency on ${KERNEL_PKG} (impl=${impl})`);
+      continue;
+    }
+    const [who] = consumersImporting(route, (s) => s === KERNEL_PKG || s.startsWith(`${KERNEL_PKG}/`));
+    if (who) console.log(`✓ ${name}: published (consumed via ${who})`);
+    else red(`${name}: published but no consumer imports ${KERNEL_PKG} (impl=${impl})`);
+    continue;
+  }
+
+  // local-source: the vendored copy is the declared truth, so a consumer must
+  // import that copy (a relative/aliased specifier landing in it counts).
+  const [who] = consumersImporting(route, (s) => s === KERNEL_SRC || s.includes(KERNEL_SRC));
+  if (who) console.log(`✓ ${name}: local-source (consumed via ${who})`);
+  else red(`${name}: local-source but no consumer imports the kernel (impl=${impl})`);
 }
 
 process.exit(bad);
