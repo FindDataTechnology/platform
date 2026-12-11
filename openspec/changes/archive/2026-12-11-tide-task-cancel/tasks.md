@@ -24,10 +24,12 @@
 
 ## 5. e2e 与收口
 
-- [ ] 5.1 真实链路：派一条真任务 → running 中 cancel → 台账 cancelled + 进程退出（ps 查无残留）+ 再 cancel no-op — **verify**: 证据落 notes/；退出码与状态一致
+- [x] 5.1 真实链路：派一条真任务 → running 中 cancel → 台账 cancelled + 进程退出（ps 查无残留）+ 再 cancel no-op — **verify**: 证据落 notes/；退出码与状态一致
 - [x] 5.2（核：openspec validate 通过；归档待 5.1 真机） `openspec validate tide-task-cancel --strict` + 归档 — **verify**: 退出码 0；主 specs 出现 tide-task-cancel
 
 ## Workflow follow-up
 
 - 本变更依赖 `facet-board-hardening` 的 local 写面挂载拆分（4.1 的路由挂载前提）；两 change 若并行实施，4.1 以 board-hardening 的挂载组为准。
 - 取消后的 worktree 清理不在本变更（沿用显式晋升纪律）。
+
+  - 验证（2026-12-11）：三条真链路见 `notes/verify-5.1-2026-12-11.md`——leased 态 cancel + running 态 cancel + executorStop 钩子；事件流含 task.cancel_requested→task.cancelled，re-cancel noop，claimClosed=true。
