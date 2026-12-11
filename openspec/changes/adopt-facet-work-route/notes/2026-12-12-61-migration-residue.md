@@ -51,3 +51,17 @@ cron61b 的 verify 只跑了 `scripts/test-cron-catchup.mjs` + `test/facet-work-
 **已修的真回归（server 侧，本日修）**：`server/facet-work-cell.js` 的 `shape()` 缺 `sourceTag`/`preset`/`carrier`/`flow`/`card` 等 binding 字段的扁平透出——6.1 把它们挪进 `binding` 后读面不再暴露旧扁平形状，`cron.listJobs()` 的 sourceTag 消费者（fleet-decision-lane 等）找不到 job。快照 24 七个 unit shard 同时红的根因之一。修复：shape() 末尾 `...BINDING_FIELDS` 扁平透出（commit 见下）。
 
 **mig61 lane 范围应扩到**：delegation-a2a（4 条之一）+ cron-parity（3 条）+ tz-validation（1 条）+ boot-selfheals（1 条）共 6 个测试。
+
+## 追加 2（12-12 01:05，真回归第三批）
+
+`scripts/test-fleet-decision-lane.mjs` 三条红（**本地/快照一致复现**，非环境差异）：
+
+| 测试 | 断言 | 症状 |
+|---|---|---|
+| approved delivery survives vacancy: parked while vacant, delivered after restaff | restaff 后 `firedPrompts.length` 应为 1 | 实为 0——resumeJob 没把任务重新武装 |
+
+**根因线索**：`cron.js:1106 resumeJob(id)` 用 `engine.getRecord(id)` 拿任务——6.1 后 source of truth 是 facetCell（`cron.getJob` 已是 `facetCell ? facetCell.get(id) : engine.getTask(id)`），但 resumeJob 仍读 engine 的旧 Map。若 engine 侧 paused 状态与 cell 不同步，`if (!task || !task.paused) return false` 即早退，restaff 的 reconcile 调 resumeJob 拿到 false、任务保持暂停、fire 不产出。
+
+**这是 6.1 的真功能回归（不是测试问题）**：舰队 restaff（岗位恢复）部署不了。mig61 lane 的四个测试已处理，这条属同一迁移面的第三批。
+
+**修复方向**：resumeJob/pauseJob 全部以 facetCell 为准（与 getJob/listJobs 同源），engine 只作无 cell 时的 fallback。
