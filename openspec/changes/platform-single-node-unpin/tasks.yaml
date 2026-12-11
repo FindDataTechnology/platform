@@ -1,0 +1,24 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: platform-single-node-unpin
+    files:
+      - openspec/changes/platform-single-node-unpin/tasks.md
+    acceptance:
+      - id: taint-cleared
+        kind: command-succeeds
+        command: "kubectl --context cheap describe node cheap-7 | grep -v 'disk-pressure'"
+    cls: env-gated
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: platform-single-node-unpin
+    needs: ["1.1"]
+    files:
+      - openspec/changes/platform-single-node-unpin/tasks.md
+    acceptance:
+      - id: platform-running
+        kind: command-succeeds
+        command: "kubectl --context cheap get pods -n fd-prod -l app=platform --field-selector status.phase=Running"
+    cls: env-gated
