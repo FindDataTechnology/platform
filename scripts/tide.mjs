@@ -51,7 +51,7 @@ import { runCwdOf } from "../server/tide-task-card.js";
 //              and dispatched INTO the package.
 const HOME_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const REPO = process.cwd();
-const TIDE_COMMANDS = ["status", "budget", "list", "show", "events", "admit", "review-state", "dispatch", "ask", "cancel", "requeue", "pair-repair", "env-round", "reconcile", "blueprint"];
+const TIDE_COMMANDS = ["status", "budget", "list", "show", "events", "admit", "review-state", "dispatch", "ask", "cancel", "requeue", "wave", "pair-repair", "env-round", "reconcile", "blueprint"];
 
 /**
  * The exec-type worker scripts this wrapper delegates to. They live in
@@ -236,7 +236,12 @@ export function usageText() {
     "  ask <taskId> \"text\"            对跑过/跑完的 worker 续问（facet chat --resume）",
     "                                  落在任务派发时记录的 runCwd（无需 --cwd）；旧任务无该字段时用 --cwd",
     "  cancel <taskId>                取消任务：写 intent、关 claim、停执行器、写 cancelled 终态（幂等）",
+    "                                 取消波次最后一卡时自动关波（记 task.wave_auto_closed）",
     "           [--json]              结构化输出",
+    "  wave close <waveId> [--force] [--operator <名字>] [--json]",
+    "                                 关波：有非终态卡时拒绝并点名 taskId+status（exit 1）；",
+    "                                 --force 强关并给每张留下的卡记 task.wave_forced_closed（带操作者）；",
+    "                                 已 closed 幂等（exit 0）。修补 b7 的「只能 sqlite3 UPDATE wave_ledger」",
     "  requeue <taskId>               原位复活 blocked|cancelled 卡：回 ready、保同 wave，并清理孤儿 claim",
     "           [--reason \"...\"]       （task 终态但仍 active 的 claim 记 task.claim_orphan_cleaned）",
     "           [--json]               done 不可 requeue（那是事实）——整 change 重派用 dispatch --force-redo",
@@ -337,6 +342,16 @@ function taskCounts(tasks) {
 
 const isLive = (tasks) => tasks.some((t) => ["running", "claimed", "leased"].includes(t.status));
 
+/**
+ * The states that keep a wave non-terminal — the same set the ledger refuses a
+ * `wave close` on (lib/wave-ledger.js TASK_ACTIVE_STATES). Duplicated as a
+ * literal because this module's renderer must answer for hand-built rows (and
+ * a read face may run on a machine with no ledger module loaded at all).
+ */
+const NON_TERMINAL_STATES = Object.freeze(["queued", "offered", "leased", "running", "ready", "blocked"]);
+
+const nonTerminalTasks = (tasks = []) => (tasks ?? []).filter((t) => NON_TERMINAL_STATES.includes(t?.status));
+
 /** How many waves the human-readable `status` / `list` show before `--all`. */
 export const DEFAULT_WAVE_LIMIT = 10;
 
@@ -367,6 +382,7 @@ export function changeIdentities(tasks = []) {
 export function waveSummary(ledger, waveId, { queueHealth = null, fleetSummary = null, budgetRefusals = null } = {}) {
   const w = ledger.getWaveLedger(waveId) ?? {};
   const tasks = (() => { try { return ledger.listTaskLedger(waveId); } catch { return []; } })();
+  const active = nonTerminalTasks(tasks);
   const row = {
     waveId,
     fleetId: w.fleetId ?? null,
@@ -376,6 +392,11 @@ export function waveSummary(ledger, waveId, { queueHealth = null, fleetSummary =
     counts: taskCounts(tasks),
     changes: changeIdentities(tasks),
     live: isLive(tasks),
+    // An open wave that still carries non-terminal cards: `tide status` must
+    // say WHICH cards would have to be settled before `wave close` accepts
+    // (tide-wave-recovery-cli 1.2).
+    activeTasks: active.map((t) => ({ taskId: t.taskId ?? null, status: t.status ?? null })),
+    activeCount: active.length,
   };
   if (queueHealth !== null) row.queueHealth = queueHealth;
   if (fleetSummary !== null) row.fleetSummary = fleetSummary;
@@ -391,7 +412,17 @@ export function waveHumanLine(row) {
   // `ready=1/3` reads "1 of the wave's 3 tasks is ready"; the denominator is the
   // wave total, which is why an empty wave prints `tasks=0` instead.
   const counts = parts.length ? `${parts.join(" ")}/${total}` : "tasks=0";
-  return `${names}  ${counts}  [${row?.status ?? "?"}]${row?.live ? " [LIVE]" : ""}  (${row?.waveId} · ${row?.fleetId ?? "-"})`;
+  // `[open: 2 卡未终态]` — the denominator of "why won't wave close accept".
+  // Hand-built rows (tests, other callers) may carry only `counts`, so fall
+  // back to deriving the same number from it.
+  const derivedActive = Object.entries(row?.counts ?? {})
+    .filter(([status]) => NON_TERMINAL_STATES.includes(status))
+    .reduce((n, [, c]) => n + c, 0);
+  const activeCount = Number.isFinite(row?.activeCount) ? row.activeCount : derivedActive;
+  const statusTag = row?.status === "open" && activeCount > 0
+    ? `[open: ${activeCount} 卡未终态]`
+    : `[${row?.status ?? "?"}]`;
+  return `${names}  ${counts}  ${statusTag}${row?.live ? " [LIVE]" : ""}  (${row?.waveId} · ${row?.fleetId ?? "-"})`;
 }
 
 /** The last `task.gate` event's detail — where the gate verdict really lives. */
@@ -1175,6 +1206,9 @@ async function main(argv) {
     console.log(`tide: task ${taskId} cancelled (status: ${result.task?.status ?? "cancelled"})`);
     if (result.claimClosed) console.log(`  claim closed: ${result.claim?.claimId ?? "N/A"}`);
     if (result.stopError) console.log(`  stop error: ${result.stopError}`);
+    if (result.waveAutoClosed) {
+      console.log(`  wave ${result.waveId} 已自动关闭（最后一卡取消；记 task.wave_auto_closed）`);
+    }
     return 0;
   }
 
@@ -1209,7 +1243,91 @@ async function main(argv) {
     }
     console.log(`tide: task ${result.taskId} requeued ${result.from} → ${result.to}（wave ${result.waveId} 不变）`);
     if (result.claimCleaned) console.log(`  孤儿 claim 已清理: ${result.claimIds.join(", ")}`);
+    if (result.waveReopened) console.log(`  wave ${result.waveId} 已重开（复活卡需要 open 波才有人 offer）`);
     console.log(`  下一步: tide dispatch … 或让 owner 波次重新 offer（task 现为 ${result.to}，等 offer）`);
+    return 0;
+  }
+
+  if (cmd === "wave") {
+    // The recovery verb b7 lacked (tide-wave-recovery-cli 1.1): last night's
+    // only way to close a wave left open by a kill -9 was `sqlite3 UPDATE
+    // wave_ledger`. That shape is the hole; this is the door.
+    const sub = argv[1] && !String(argv[1]).startsWith("--") ? String(argv[1]) : "";
+    const waveId = argv[2] && !String(argv[2]).startsWith("--") ? String(argv[2]).trim() : "";
+    if (sub !== "close" || !waveId) {
+      console.error("tide wave close <waveId> [--force] [--operator <名字>] [--json]");
+      return 2;
+    }
+    const force = hasFlag(argv, "force");
+    const operator = String(
+      flagValue(argv, "operator") ?? process.env.TIDE_OPERATOR ?? process.env.USER ?? "operator",
+    ).trim() || "operator";
+
+    let wave;
+    try {
+      wave = ledger.closeWave(waveId, {
+        force,
+        operator,
+        reason: force ? "operator_wave_close_force" : "operator_wave_close",
+      });
+    } catch (err) {
+      if (err?.code === "WAVE_CLOSE_REFUSED") {
+        const active = Array.isArray(err.activeTasks) ? err.activeTasks : [];
+        if (json) {
+          console.log(JSON.stringify({
+            db: dbPathOf(argv),
+            ok: false,
+            code: err.code,
+            waveId,
+            activeTasks: active,
+            error: err.message,
+            hint: "先 tide cancel <taskId> 逐卡收尾，或 --force 强关（会在每张留下的卡上记 task.wave_forced_closed）",
+          }, null, 2));
+          return 1;
+        }
+        console.error(`tide: wave close 拒绝 — ${waveId} 仍有 ${active.length} 张非终态卡：`);
+        for (const t of active) console.error(`  ${t.taskId}  ${t.status}`);
+        console.error(`  逐卡收尾: tide cancel <taskId>（取消最后一卡会自动关波）`);
+        console.error(`  强关: tide wave close ${waveId} --force --operator <名字>`);
+        return 1;
+      }
+      if (err?.code === "WAVE_NOT_FOUND") {
+        if (json) {
+          console.log(JSON.stringify({ db: dbPathOf(argv), ok: false, code: err.code, waveId, error: err.message }, null, 2));
+          return 1;
+        }
+        console.error(`tide: wave close 失败 — ${err.message}`);
+        return 1;
+      }
+      throw err;
+    }
+
+    const active = Array.isArray(wave?.activeTasks) ? wave.activeTasks : [];
+    if (json) {
+      console.log(JSON.stringify({
+        db: dbPathOf(argv),
+        ok: true,
+        waveId,
+        status: wave?.status ?? "closed",
+        noop: !!wave?.noop,
+        forced: !!wave?.forced,
+        operator,
+        activeTasks: active,
+        closedTaskIds: wave?.closedTaskIds ?? [],
+      }, null, 2));
+      return 0;
+    }
+    if (wave?.noop) {
+      console.log(`tide: wave ${waveId} 已是 closed（幂等，未重复写入）`);
+      return 0;
+    }
+    const left = active.map((t) => `${t.taskId}(${t.status})`).join(", ");
+    if (wave?.forced) {
+      console.log(`tide: wave ${waveId} 已强关（--force，操作者 ${operator}）；${active.length} 张卡仍非终态：${left}`);
+      console.log(`  每张卡已记 task.wave_forced_closed；卡状态与 claim 未动 — 要清卡用 tide cancel <taskId>`);
+    } else {
+      console.log(`tide: wave ${waveId} 已关闭（无非终态卡）`);
+    }
     return 0;
   }
 
