@@ -83,7 +83,8 @@
   > 其余五岗 server 集合仍 == `['fd-memory']`
   > 输出：`✔ pack: the proposer's tool face stays inside the boundary the change drew`
 
-- [ ] 5.3 pack 版本 bump（tide-coding-roles 与 tide-coding-fleet），跑 pack 校验与 check-locales — **verify**: 校验全绿；install 面正常
+- [x] 5.3 pack 版本 bump（tide-coding-roles 与 tide-coding-fleet），跑 pack 校验与 check-locales — **verify**: 校验全绿；inst
+  - 验证（2026-12-11）：fleet-packs main 6642685——validate_manifest ✓ skills 11/mcp 1/agents 6；check_en_coverage ✅ 32/32（补 8 个缺 en 的新技能）；版本按 template.json 惯例。all 面正常
   > 已做：两个 `template.json` 的 `version 0.1.0 → 0.2.0`（lineage）；pack 校验两件 `✓` rc=0；`check_locale_coverage.py` → `合计判了 43 个在册包，0 个四语不齐`
   > **未做（F3）**：产物 `manifest.json` **没有 version 字段**（cast 丢掉），真实版本递增由 publish 向 registry 指派（`publish_pack.py --pack-id` → next version）；
   > 本机无 `MARKET_REGISTRY_TOKEN` / `FD_REGISTRY_SERVERS_JSON`，铸造只能 `--no-registry-check` 离线走。
