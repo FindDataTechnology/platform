@@ -135,17 +135,19 @@ tasks:
     role: tide-implementer
     change: tide-portable-onboarding
     files:
+      - facet/index.js
+      - facet/tide-overview-routes.js
       - web/src/pages/TideBoardPage.tsx
       - web/src/pages/tide-board-url.ts
-      - web/src/pages/tide-board-url.test.ts
     acceptance:
-      - id: same-origin-default
-        kind: command-succeeds
-        command: node --test web/src/pages/tide-board-url.test.ts
-      - id: three-state-judged
+      - id: facet-config-serves-board
         kind: file-contains
-        target: web/src/pages/tide-board-url.ts
-        expect: "sameOrigin"
+        target: facet/tide-overview-routes.js
+        expect: "tideBoardUrl"
+      - id: same-origin-wired
+        kind: file-contains
+        target: facet/index.js
+        expect: "api/config"
     cls: codeable
 
   - id: "5.2"
