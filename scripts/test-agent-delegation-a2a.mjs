@@ -14,7 +14,7 @@
 import assert from "node:assert/strict";
 import express from "express";
 import { createServer } from "node:http";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -32,6 +32,15 @@ const engine = await import("../task-engine.js");
 test.after(() => {
   rmSync(tmpRoot, { recursive: true, force: true });
 });
+
+async function waitFor(predicate, timeoutMs = 4000) {
+  const started = Date.now();
+  while (Date.now() - started < timeoutMs) {
+    if (await predicate()) return true;
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  return false;
+}
 
 // ── a2a-client ────────────────────────────────────────────────────────────────
 
@@ -128,33 +137,72 @@ test("engine: agent-targeted manual tasks carry targetType a2a into the executor
 });
 
 test("engine: persisted reload keeps the a2a target type", async () => {
-  await engine.initTaskEngine({ broadcast: () => {}, isBusy: () => false, runTurn: async () => ({ ok: true }) });
-  engine.createManualTask({ prompt: "again", agent: "a2a-demo" });
-  // The tasks file is written by a fire-and-forget atomic write chain
-  // (enqueueExecution → void saveTasks()), so any sleep IS the race: under CI
-  // load the write outlives the number you picked while the reload reads a
-  // stale file. Two bounds were measured and both lost — 40×25ms=1s, then
-  // 200×50ms=10s (2026-11-13: red on the 2-core runner, 11/11 green locally).
-  //
-  // Wait on the queue instead of guessing: whenTasksPersisted() resolves when
-  // everything queued SO FAR has landed, and queues nothing itself — so this
-  // still fails if createManualTask never asked for a save (a version of this
-  // test that called saveTasks() itself would pass without any product
-  // persistence, which is the false green worth avoiding).
+  // After adopt-facet-work-route 6.1 the host has NO schedule/task file: the
+  // write seam is the work route — the kernel task plus its execution binding
+  // in `facet/bindings.json`. A cell is what makes the engine durable at all,
+  // so this test attaches one over the fixture root and asserts the record
+  // through `hydrateTaskRecords()` (the kernel + binding view the boot loader
+  // actually reads), then restarts a fresh cell over the same disk.
+  const { FacetWorkCell } = await import("../server/facet-work-cell.js");
+  const facetRoot = path.join(tmpRoot, "facet");
+  const cell = await new FacetWorkCell({ root: facetRoot, holder: "a2a-persist" }).init();
+  await engine.initTaskEngine({
+    broadcast: () => {},
+    isBusy: () => false,
+    runTurn: async () => ({ ok: true }),
+    facetWorkCell: cell,
+  });
+  const created = engine.createManualTask({ prompt: "again", agent: "a2a-demo" });
+  // The tasks write is a fire-and-forget chain (enqueueExecution → void
+  // saveTasks()), so any sleep IS the race: under CI load the write outlives
+  // the number you picked while the reload reads a stale file. Wait on the
+  // queue instead of guessing: whenTasksPersisted() resolves when everything
+  // queued SO FAR has landed, and queues nothing itself — so this still fails
+  // if createManualTask never asked for a save.
   await engine.whenTasksPersisted();
-  // Disk first: "persisted" is a claim about the FILE. Asserting only on the
-  // in-memory list after a reload is a false green — with no file at all
-  // loadTasks() returns false and the live map survives untouched, so the test
-  // passed even with saveTasks() injected as a no-op (measured 2026-11-13).
-  const onDisk = JSON.parse(readFileSync(path.join(tmpRoot, "jobs.json"), "utf8"));
-  assert.ok(
-    onDisk.some((r) => r.targetType === "a2a" && r.prompt === "again"),
-    `the a2a task reached the tasks file, not just memory: ${JSON.stringify(onDisk)}`,
-  );
+  // Let the immediately-enqueued turn settle before the process "dies" so its
+  // own settlement save cannot fire against the closed cell.
+  const settled = await waitFor(() => cell.get(created.id)?.state === "completed");
+  assert.equal(settled, true, "the manual turn settled through the kernel");
+  await engine.whenTasksPersisted();
 
-  await engine.initTaskEngine({ broadcast: () => {}, isBusy: () => false, runTurn: async () => ({ ok: true }) });
-  const t = engine.listTasks().find((x) => x.target?.type === "a2a");
+  // Disk first: "persisted" is a claim about the HOST WRITE SEAM. After 6.1
+  // that seam is the binding table (plus the kernel's own work store) — the
+  // old jobs.json write chain is gone, so the file must not exist.
+  assert.equal(existsSync(path.join(tmpRoot, "jobs.json")), false, "the host wrote no jobs.json (6.1 removed the store)");
+  const bindings = JSON.parse(readFileSync(path.join(facetRoot, "bindings.json"), "utf8"));
+  const row = bindings.rows[created.id];
+  assert.ok(row, `the a2a task reached the binding table, not just memory: ${JSON.stringify(bindings.rows)}`);
+  assert.equal(row.targetType, "a2a", "the binding keeps the execution target type");
+  assert.equal(row.preset, "a2a-demo");
+  assert.equal(row.status, undefined, "bindings hold an execution binding only — no task status");
+  assert.equal(row.nextRun, undefined, "bindings hold an execution binding only — no next run");
+
+  // The engine's boot loader materializes from the cell: hydrateTaskRecords()
+  // is the kernel task + its binding, so the same record must be addressable
+  // there (and only on disk-backed state, not the live map).
+  const hydrated = cell.hydrateTaskRecords().find((r) => r.id === created.id);
+  assert.ok(hydrated, "the record is addressable through the work route");
+  assert.equal(hydrated.targetType, "a2a");
+  assert.equal(hydrated.prompt, "again");
+  cell.close();
+
+  // Restart over the same root: a fresh cell must reload task + binding from
+  // disk, not from the previous process's memory.
+  const reopened = await new FacetWorkCell({ root: facetRoot, holder: "a2a-restart" }).init();
+  await engine.initTaskEngine({
+    broadcast: () => {},
+    isBusy: () => false,
+    runTurn: async () => ({ ok: true }),
+    facetWorkCell: reopened,
+  });
+  const t = engine.listTasks().find((x) => x.id === created.id);
   assert.ok(t, "a2a task survives the engine reload");
+  assert.deepEqual(t.target, { type: "a2a", ref: "a2a-demo" });
+  assert.equal(t.prompt, "again");
+  await engine.whenTasksPersisted();
+  // Deliberately left attached/open: the remaining route cases create persona
+  // tasks through the same engine, and their save must land on a live route.
 });
 
 // ── delegation route: unknown agent, persona intact, discovery ───────────────

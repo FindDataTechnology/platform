@@ -17,10 +17,23 @@ cron61b 的 verify 只跑了 `scripts/test-cron-catchup.mjs` + `test/facet-work-
 
 ## 待办（本 change 的 follow-up，不硬修）
 
-1. 四个测试迁移到新契约：
-   - delegation-a2a：断言写进 cell（`facetWorkCell.hydrateTaskRecords`）而非 jobs.json 文件；
-   - cron-parity 三条：断言「重启后 kernel 从 binding 恢复 cadence，`nextAt`/`nextRun` 在未来」，去掉 `rec.job`。
-2. **4.5 的覆盖率判据升级**：合并后复跑不能只跑 lane 的 verify 集，要跑「被改动模块的引用者测试」——本 case 是 `task-engine.js`/`cron.js` 的调用方测试（test-cron-parity、test-agent-delegation-a2a、test-cron-*）。
+1. 四个测试迁移到新契约：**已完成（2026-12-12，本簇 `tide/mig61`）**。
+   - delegation-a2a：断言写进 cell（`facet/bindings.json` + `facetWorkCell.hydrateTaskRecords()`），不再读 `jobs.json`；并加「新 cell 从盘上重启后按 binding 恢复 a2a target」断言。
+   - cron-parity 三条：去掉 `rec.job`；boot 用例改为「旧锚点 interval 行 + 绑定在盘，boot 后 kernel 恢复 cadence、`nextRun` 在未来、driver 是唯一时钟」；resume/update 断言 cadence 保留且 `nextRun` 在未来。
+2. **4.5 的覆盖率判据升级**：合并后复跑不能只跑 lane 的 verify 集，要跑「被改动模块的引用者测试」——本 case 是 `task-engine.js`/`cron.js` 的调用方测试（test-cron-parity、test-agent-delegation-a2a、test-cron-*）。**（流程口径，未完成）**
+
+## 迁移记录（2026-12-12）
+
+- 改动文件：只有两个测试文件（`scripts/test-cron-parity.mjs`、`scripts/test-agent-delegation-a2a.mjs`）；产品代码零改动。
+- 断言清单（迁移后仍实质，未删测试、未放空）：
+  - a2a：`bindings.json` 有该 id 的 `targetType:"a2a"` / `preset:"a2a-demo"`、无 `status` / `nextRun`；`hydrateTaskRecords()` 可见同一条记录；`jobs.json` 不存在；重启 cell 后 `listTasks()` 的 `target` 仍是 `{type:"a2a",ref:"a2a-demo"}`，prompt 不变。
+  - parity boot：seed 一条 `anchor = now-90min`、`interval 30min`、从未运行的记录 → boot 后 `interval` 从 binding 恢复、`binding.anchor` 保留、`runs===0`、`nextRun > now`、`driver.running===true`。
+  - parity resume：pause 后 `paused===true` → resume 后 `paused===false`、interval 保留、`nextRun > now`。
+  - parity update：创建即 `nextRun > now`；原地改 prompt 后 id/interval 不变、`nextRun > now`。
+- 命令与结果（本机 `PATH` 前置 `/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin`；`node_modules` 为共享树软链）：
+  - `node --test scripts/test-cron-parity.mjs scripts/test-agent-delegation-a2a.mjs` → **21/21 pass**（连跑 3 次同绿）。
+  - 迁移前基线：parity 7/10、a2a 10/11（红因即上表四条）。
+- 附带观察（未修，非本簇范围）：`server/facet-work-cell.js:659 hydrateTaskRecords()` 写的是 `nextRun: task.nextAt ?? null`，但 `shape()` 输出的是 `nextRun`、没有 `nextAt`，于是重启后 `task-engine` 侧 `getRecord().nextRun` 为 null；内核读面（`cron.getJob` / `cell.get`）不受影响，本次断言走内核读面。建议主理人另开小 change 修正（改读 `task.nextRun`）。
 
 ## 判据（迁移后）
 

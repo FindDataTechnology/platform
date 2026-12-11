@@ -7,25 +7,32 @@ import { test } from "node:test";
 import path from "node:path";
 import os from "node:os";
 import fs from "node:fs";
-import schedule from "node-schedule";
 
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "cron-parity-"));
 process.env.CRON_STORAGE_PATH = tmpRoot;
 process.env.DB_PATH = path.join(tmpRoot, "app.db");
+// Work-route store pinned beside the cron store (per-cell isolation); the tick
+// is far beyond this file's lifetime so no driver tick races the read faces.
+process.env.FACET_ROOT = path.join(tmpRoot, "facet");
+process.env.FACET_WORK_TICK_MS = "60000";
 
 // Dynamic, because a STATIC import is hoisted above the two lines above:
 // task-engine.js freezes TASK_STORAGE_DIR at import time, so loading it first
 // read and WROTE the repository's own cron-store/jobs.json (measured
 // 2026-11-13: 120 → 121 live tasks, repo file mtime bumped) instead of this
 // test's tmp dir.
-const engine = await import("../task-engine.js");
-
 const cron = await import("../cron.js");
 
-// Arming a job leaves node-schedule timers alive; without this the runner
-// never exits. Cancel every armed job, then remove the fixture directory.
+// After 6.1 the schedule store is the work route: the cell and its reset seam
+// are imported here (still after the env block above) so a restart can close
+// the current cell and open a fresh one over the same root.
+const { FacetWorkCell, resetFacetWorkCellForTests } = await import("../server/facet-work-cell.js");
+
+// One clock now: the cell driver. Stop it and close the store, then remove the
+// fixture directory; there is no per-record node-schedule timer to cancel.
 test.after(async () => {
-  await new Promise((resolve) => schedule.gracefulShutdown(resolve));
+  cron.shutdown();
+  await resetFacetWorkCellForTests();
   fs.rmSync(tmpRoot, { recursive: true, force: true });
 });
 
@@ -115,48 +122,84 @@ test("update rejects an unknown id and conflicting forms", async () => {
   assert.equal(updated.runs, 0, "the run counter is preserved (not reset by a cap edit)");
 });
 
-// ── Interval rows re-arm everywhere a live timer is (re)built ────────────────
-// (fix-audit-code-gaps: boot/resume/update all conditioned re-arming on
-// `task.cron`, so an interval task's timer silently died at restart, on
-// resume, and on ANY in-place update — spec: recurring schedules reschedule
-// automatically, resume continues from the next future occurrence, and an
-// update recomputes the next occurrence from the new form.)
+// ── Interval rows stay armed across boot / resume / update ───────────────────
+// (fix-audit-code-gaps pinned the old contract — a live node-schedule timer per
+// row. After adopt-facet-work-route 6.1 the kernel owns the rhythm: there is no
+// per-record handle, so "armed" is the kernel's next occurrence (`nextAt`, read
+// as `nextRun`) and the one cell driver is the clock. The legacy assertions on
+// `rec.job` were migrated here; nothing was dropped in the process — boot,
+// resume and update must each leave a FUTURE occurrence on the rule.)
+//
+// `boot` starts the one cell driver over the store; the boot case below also
+// closes the current cell first, so it is a real process-shaped restart.
 
 test("interval rows are armed at boot, not only after their first run", async () => {
-  // Persist an interval row whose anchor is in the past, then boot the
-  // scheduling pass over the reloaded records. (The anchor is aged via the
-  // live record + the engine's own save chain — addJob always anchors at now,
-  // and a raw file write would race the engine's pending saves.)
-  const job = await cron.addJob({ prompt: "boot-arm", interval: { number: 30, unit: "minute" } });
+  // Seed the work route as a previous process left it: a never-run interval
+  // row whose anchor is three intervals in the past, plus its execution
+  // binding. Then boot over that store. (The kernel computes the next grid
+  // point from the past anchor at declaration; boot must restore it — a row
+  // that has never run still has a future occurrence, it does not wait for a
+  // first run to become armed.)
+  cron.shutdown();
+  await resetFacetWorkCellForTests();
   const anchor = new Date(Date.now() - 90 * 60_000).toISOString();
-  const seeded = engine.getRecord(job.id);
-  seeded.anchor = anchor;
-  seeded.createdAt = anchor;
-  await engine.saveTasks();
+  const seed = await new FacetWorkCell({ root: process.env.FACET_ROOT, holder: "parity-seed" }).init();
+  const declared = seed.declareRecord({
+    id: "job_boot_arm",
+    trigger: "schedule",
+    type: "recurring",
+    interval: { number: 30, unit: "minute" },
+    anchor,
+    createdAt: anchor,
+    prompt: "boot-arm",
+    preset: "ops",
+    targetType: "persona",
+    sessionId: "cron-job_boot_arm",
+    status: "scheduled",
+    paused: false,
+    lastRun: null,
+  });
+  assert.equal(declared.ok, true, "the seed row was declared");
+  seed.close();
+
   await boot();
-  const rec = engine.getRecord(job.id);
+  const rec = cron.getJob("job_boot_arm");
   assert.ok(rec, "the persisted row loaded");
-  assert.ok(rec.job, "the interval row is armed by the boot pass");
-  assert.ok(rec.nextRun, "nextRun recomputed from the anchor grid");
-  assert.ok(new Date(rec.nextRun).getTime() > Date.now(), "the armed occurrence is in the future (past beats collapse to the next grid point)");
+  assert.deepEqual(rec.interval, { number: 30, unit: "minute" }, "the kernel restored the interval rule from the binding");
+  assert.equal(rec.binding.anchor, anchor, "the declared anchor survives the restart");
+  assert.equal(rec.runs, 0, "armed before its first run");
+  assert.ok(rec.nextRun, "the booted route arms a next occurrence");
+  assert.ok(
+    new Date(rec.nextRun).getTime() > Date.now(),
+    "the armed occurrence is in the future (past beats collapse to the next grid point)",
+  );
+  assert.equal(cron.getDashboardState().driver.running, true, "the kernel driver is the booted clock");
 });
 
 test("resume re-arms an interval task (continues from the next future occurrence)", async () => {
   await boot();
   const job = await cron.addJob({ prompt: "resumable", interval: { number: 1, unit: "hour" } });
   await cron.pauseJob(job.id);
-  assert.ok(!engine.getRecord(job.id).job, "pause disarms the timer");
+  assert.equal(cron.getJob(job.id).paused, true, "pause parks the kernel task");
   await cron.resumeJob(job.id);
-  assert.ok(engine.getRecord(job.id).job, "resume re-arms the interval timer");
-  assert.ok(engine.getRecord(job.id).nextRun, "next occurrence restored");
+  const resumed = cron.getJob(job.id);
+  assert.equal(resumed.paused, false, "resume unpauses the kernel task");
+  assert.deepEqual(resumed.interval, { number: 1, unit: "hour" }, "the interval rule survives the park");
+  assert.ok(resumed.nextRun, "next occurrence restored");
+  assert.ok(new Date(resumed.nextRun).getTime() > Date.now(), "resume continues from the next FUTURE window");
 });
 
 test("an in-place update re-arms an interval task instead of killing it", async () => {
   await boot();
   const job = await cron.addJob({ prompt: "editable", interval: { number: 1, unit: "hour" } });
-  assert.ok(engine.getRecord(job.id).job, "armed at creation");
+  const armed = cron.getJob(job.id);
+  assert.ok(armed.nextRun, "armed at creation");
+  assert.ok(new Date(armed.nextRun).getTime() > Date.now(), "the creation window is in the future");
   const updated = await cron.updateJob(job.id, { prompt: "edited" });
   assert.equal(updated.prompt, "edited");
-  assert.ok(engine.getRecord(job.id).job, "the update's cancel+re-arm cycle leaves the interval timer alive");
-  assert.ok(engine.getRecord(job.id).nextRun, "next occurrence recomputed from the unchanged rule");
+  const after = cron.getJob(job.id);
+  assert.equal(after.id, job.id, "the in-place edit keeps the id");
+  assert.deepEqual(after.interval, { number: 1, unit: "hour" }, "the unchanged interval rule still stands");
+  assert.ok(after.nextRun, "next occurrence recomputed from the unchanged rule");
+  assert.ok(new Date(after.nextRun).getTime() > Date.now(), "the update leaves a FUTURE occurrence armed");
 });
