@@ -11,12 +11,13 @@
 //
 //   node --test scripts/tide.test.mjs
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import Database from "better-sqlite3";
 
 import {
   applyFix,
@@ -28,6 +29,7 @@ import {
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const TIDE = path.join(REPO, "scripts", "tide.mjs");
+const BACKLOG = path.join(REPO, "scripts", "tide-run-backlog.mjs");
 const SYNC = path.join(REPO, "scripts", "check-tide-skill-sync.mjs");
 const PACK = path.join(REPO, "packs", "tide-guide");
 const tmpRoot = mkdtempSync(path.join(tmpdir(), "tide-surface-"));
@@ -454,4 +456,118 @@ test("skill samples quote change names, never a bare internal id", () => {
   assert.match(status, /# facet-components  \(backlog-/, "list 样例的波次头应带 change 名");
   const ask = readFileSync(path.join(PACK, "skills", "tide-ask", "SKILL.md"), "utf8");
   assert.match(ask, /facet-components  · \[ready\]  \(bl-facet-components\)/, "ask 样例应与 show 实跑一致");
+});
+
+// ── 6. steward lane: `--role steward` is a merge round, not an implementer ─
+//
+// merge-steward-lane 3.3. The skill (0.5 主理人回合) tells the coordinator to
+// dispatch the merge as the steward lane; this test proves the CLI path really
+// does that: the facet agent is `tide-steward`, the prompt is the merge round,
+// and the claim row the ledger keeps says `tide-steward` — not `worker`.
+const FAKE_FACET = `#!/usr/bin/env node
+import { execFileSync } from "node:child_process";
+import { appendFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+const argv = process.argv.slice(2);
+const i = argv.indexOf("--work");
+const work = i >= 0 ? argv[i + 1] : process.cwd();
+const p = argv.indexOf("--prompt");
+const prompt = p >= 0 ? argv[p + 1] : "";
+if (process.env.FAKE_ARGV_LOG) appendFileSync(process.env.FAKE_ARGV_LOG, JSON.stringify(argv) + "\\n");
+if (process.env.FAKE_PROMPT_LOG) appendFileSync(process.env.FAKE_PROMPT_LOG, prompt + "\\n");
+writeFileSync(path.join(work, "steward-deliverable-" + process.pid + ".txt"), "x");
+try {
+  execFileSync("git", ["-C", work, "add", "-A"], { stdio: "ignore" });
+  execFileSync("git", ["-C", work, "-c", "user.email=fake@tide", "-c", "user.name=fake", "commit", "-q", "-m", "fake steward deliverable"], { stdio: "ignore" });
+} catch {}
+console.log(JSON.stringify({ ok: true, text: "fake steward done", stopReason: "end_turn", sessionId: "fake-" + process.pid }));
+`;
+
+test("--role steward dispatches the steward lane and task_claims.role=tide-steward", () => {
+  const root = mkdtempSync(path.join(tmpRoot, "steward-"));
+  const work = path.join(root, "repo");
+  mkdirSync(path.join(work, "openspec", "changes", "steward-demo"), { recursive: true });
+  writeFileSync(path.join(work, "openspec", "changes", "steward-demo", "tasks.md"), "# Tasks\n\n- [ ] 1.1 merge it\n");
+  execFileSync("git", ["init", "-q"], { cwd: work });
+  execFileSync("git", ["-C", work, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "base"], { cwd: work });
+  const pack = path.join(root, "pack");
+  mkdirSync(pack, { recursive: true });
+  writeFileSync(path.join(pack, "manifest.json"), JSON.stringify({ id: "tide-coding-roles-fixture", agents: [] }));
+  const fake = path.join(root, "fake-facet.mjs");
+  writeFileSync(fake, FAKE_FACET);
+  const home = path.join(root, "home");
+  mkdirSync(home, { recursive: true });
+  const db = path.join(root, "tide.db");
+  const argvLog = path.join(root, "argv.log");
+  const promptLog = path.join(root, "prompt.log");
+  const r = spawnSync(process.execPath, [
+    BACKLOG,
+    "--changes", "steward-demo",
+    "--repo", work,
+    "--cwd", work,
+    "--harness", "doubao",
+    "--role", "steward",
+    "--pack", pack,
+    "--db", db,
+    "--allow-in-flight",
+  ], {
+    cwd: work,
+    encoding: "utf8",
+    timeout: 120_000,
+    env: {
+      ...process.env,
+      FACET_BIN: fake,
+      FACET_HOME: home,
+      FAKE_ARGV_LOG: argvLog,
+      FAKE_PROMPT_LOG: promptLog,
+      // The fixture judges the lane/claim binding, not the gate: gate off
+      // settles `ready` (exit 1), exactly like tide-budget-enforcement.
+      GATE_WIRE_DISABLED: "1",
+      TIDE_CONVERGENCE_ROUNDS: "1",
+      TIDE_SESSION_MAX_LIVE: "99",
+      TIDE_SESSION_MAX_PER_HOUR: "999",
+    },
+  });
+  assert.equal(r.status, 1, `gate 关的夹具按 ready 收尾 → exit 1；实得 ${r.status}\n${r.stdout}\n${r.stderr}`);
+  const dbc = new Database(db, { readonly: true });
+  const claim = dbc.prepare("SELECT role, agent FROM task_claims WHERE task_id = ? ORDER BY id DESC LIMIT 1").get("bl-steward-demo");
+  assert.ok(claim, "任务必须真的被 claim（否则下面的 role 断言无从谈起）");
+  assert.equal(claim.role, "tide-steward", `claim role 应为 tide-steward，实得 ${claim.role}`);
+  const argv = JSON.parse(readFileSync(argvLog, "utf8").trim().split("\n")[0]);
+  assert.ok(argv.includes("--agent"), `facet chat 应带 --agent：${argv.join(" ")}`);
+  assert.equal(argv[argv.indexOf("--agent") + 1], "tide-steward", "steward 回合的 facet agent 是 tide-steward");
+  const prompt = readFileSync(promptLog, "utf8");
+  assert.match(prompt, /tide STEWARD role/, "提示词必须是 steward 合并回合");
+  assert.match(prompt, /tide admit --change steward-demo/, "提示词要引用 admit 前提");
+  assert.doesNotMatch(prompt, /Implement OpenSpec change/, "steward 不得拿 implementer 提示词");
+});
+
+test("--role steward refuses a tasks.yaml plan change before any wave exists", () => {
+  // Guard against the destructive reading of "dispatch --role steward": a plan
+  // change already carries implement/review/verify cards; re-dispatching them
+  // as a steward wave would reset done rows and re-run the work to merge.
+  const root = mkdtempSync(path.join(tmpRoot, "steward-plan-"));
+  const work = path.join(root, "repo");
+  const changeDir = path.join(work, "openspec", "changes", "plan-demo");
+  mkdirSync(changeDir, { recursive: true });
+  writeFileSync(path.join(changeDir, "tasks.md"), "# Tasks\n\n- [ ] 1.1 do it\n");
+  writeFileSync(path.join(changeDir, "tasks.yaml"), [
+    "tasks:",
+    "  - id: 1.1",
+    "    kind: implement",
+    "    acceptance:",
+    "      - id: a1",
+    "        kind: command-succeeds",
+    "",
+  ].join("\n"));
+  execFileSync("git", ["init", "-q"], { cwd: work });
+  execFileSync("git", ["-C", work, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "base"], { cwd: work });
+  const db = path.join(root, "tide.db");
+  const r = spawnSync(process.execPath, [
+    BACKLOG, "--changes", "plan-demo", "--repo", work, "--cwd", work,
+    "--role", "steward", "--db", db, "--dry-run",
+  ], { cwd: work, encoding: "utf8", timeout: 60_000 });
+  assert.equal(r.status, 2, `plan 卡 + steward 必须 exit 2；实得 ${r.status}\n${r.stdout}\n${r.stderr}`);
+  assert.match(r.stderr, /不能重派 tasks\.yaml 的分卡/, "拒绝必须说清为什么，而不是静默重跑");
+  assert.equal(existsSync(db), false, "拒绝发生在建波之前，不留 open wave");
 });
