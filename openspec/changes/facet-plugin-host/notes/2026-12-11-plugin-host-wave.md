@@ -229,3 +229,83 @@ node --test scripts/test-plugin-supply-host.mjs           # ERR_MODULE_NOT_FOUND
 ## 十、ac-oct-2 存量命中分类清单
 
 **已移入蓝图**（`product-blueprints/facet-core.yaml` 的 `allowlist:` 块）——分类清单是判据的一部分，必须随蓝图出片（`openspec/changes/` 不进公开快照，放这里会让 CI-only 红）。
+
+## 十一、第三轮（backlog-1796994458027-3ff3ld）：把 3.1/3.2 从「结构推断」跑成「真进程」
+
+前两轮把 3.1/3.2 记成 BLOCKED，根因是本工作树 `node_modules/` 为空。这一轮先补环境，再重判：
+**两条都不是产品缺陷，是环境**；装上依赖后都在本机真跑绿了。
+
+### 环境（不进库）
+
+```bash
+npm ci                                   # added 1237 packages（4m）
+npm install --no-save --package-lock=false @finddatatechnology/run-card@0.1.1
+```
+
+- `node_modules/` 是 gitignore 的，仓库零改动；`npm ci` 的 `prepare` 会重建 `web/dist` 并改写
+  `web/package-lock.json`（**已 `git checkout --` 还原**，下一轮跑 `npm ci` 记得再还原一次）。
+- 有了依赖后：`better-sqlite3` 可用（prebuilt）、`express@4.22.3` 可用。
+
+### 3.1：真启动
+
+新增用例（`test/facet-plugin-host.test.mjs` 末尾）：
+
+```
+✔ 3.1 启动序列：真进程里核心面可达、插件面在核心之后挂上、装卸热生效
+ℹ tests 30  ℹ pass 30  ℹ fail 0  ℹ duration_ms 1199
+```
+
+它 spawn 真 `facet/index.js`（`PORT=0`、`HOST=127.0.0.1`、临时 `FACET_DATA_ROOT`/`FACET_PLUGIN_ROOT`），
+打真 loopback 的八个镜头：核心三面 200 → 未装时 `/audit/events` 不是插件 JSON → 装真 pack 后立刻 200 →
+disable 后 404 `is disabled` → enable 后 200 → remove 后 404 `not installed` → SIGTERM exit 0。
+结构坐标同用例内判：插件中间件**恰好一处**、在最后一条核心注册之后、在 SPA 兜底之前。
+
+红绿对照（真做）：注释掉 `app.use(pluginHost.middleware());` → `ℹ pass 0 / ℹ fail 1`；
+`git checkout -- facet/index.js` → sha256 回到 `6dcb08fb…b027`，复跑 30/30。
+
+既有路由测试（判据里那句「零行为漂移」）：`test/*.test.mjs` 中 import `register*Routes` 的**14 个文件全跑**：
+
+| 文件 | pass | fail |
+|---|---|---|
+| bot-events-handoff | 8 | 0 |
+| custody-audit | 3 | 0 |
+| custody-routes | 4 | 0 |
+| custody-storage-summary | 5 | 0 |
+| external-proxy-auth | 4 | 0 |
+| facet-console-handle | 7 | 0 |
+| facet-fleet-from-cast | 46 | 0 |
+| facet-linked-fleet-archive | 4 | 0 |
+| hosted-workspace | 10 | 0 |
+| knowledge-authoring-ops | 6 | 0 |
+| memory-room-panel | 8 | 0 |
+| office-docs-route | 5 | 0 |
+| plugin-supply-request | 7 | 0 |
+| team-memory-share | 7 | 0 |
+| **合计** | **124** | **0** |
+
+外加装配闸 `node --test scripts/test-route-assembly.mjs` → `pass 3 / fail 0`（50+ 路由族仍有挂载点）。
+
+### 3.2：真 CLI
+
+见 tasks.md 的逐条记录。要点：`plugin add|list|disable|enable|events|remove` 全部 `rc=0`，
+人读与 `--json` 两种输出都对；`packId` 与目录两种 ref 都能解析；CLI 写盘 → 真进程下一请求生效。
+
+## 十二、事实校正（第三轮新增）
+
+1. **`@finddatatechnology/run-card` 不是「未声明依赖」**。它在 `facet/cli/package.json:22` 声明为
+   `^0.1.1`——那是 **CLI 子包**的依赖清单，根 `package.json` 是平台，不含它（也没有 workspaces，
+   所以根 `npm ci` 不会装子包依赖）。前一轮写的「不在本仓 package.json dependencies 里，npm ci 也补不上」
+   对**根**清单成立，但容易读成「包没声明」——不准确：发布打包（`scripts/build-facet-cli.mjs`）
+   就是按 CLI 子包那份清单装的。**解除条件因此不是「让人补声明」，而是「在装 CLI 子包依赖的环境里跑」**。
+2. `node facet/cli/facet.js help` 在裸树上**第一个**报错的包是 `cron-parser`
+   （`server/fleet-template.js` 的静态 import），不是 run-card——顺序取决于 import 图，别拿首条报错当唯一缺件。
+3. 3.1 的结构坐标是**行号**（`facet/index.js:748` 挂载 / `:647` 最后一条核心注册 / `:751-752` SPA），
+   用例里用正则算，不写死行号；散文里写行号是为了 review 好找。
+
+## 十三、本轮未做（如实）
+
+- 4.2：**未落盘**（环境门）。理由见 tasks.md 4.2 第二条：test 夹具只能重复证 4.1 已证的宿主钩子，
+  证不了 Job/CronJob 语义。
+- 5.1：**未做**（`tide-coding-fleet/manifest.json` 不在本仓；不造假 pack）。
+- 5.3：validate 绿；归档未做（合并波次动作，且 4.2/5.1 两条环境门没关）。
+- 全量 unit / e2e：**没跑**（8GB 约束，交 CI）。
