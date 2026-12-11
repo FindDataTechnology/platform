@@ -42,6 +42,14 @@ import {
   encryptCredentialSync,
   readCredentialMaybeEncryptedSync,
 } from "./lib/credential-crypto.js";
+// Fork lineage on a chat session (conversation-editor-replay 5.1). The SQL
+// lives in a dependency-free module so the migration can be proved on a real
+// SQLite by a test that cannot import this file (better-sqlite3 is native).
+import {
+  CHAT_SESSION_FORKED_FROM,
+  serializeForkedFrom,
+  forkedFromSessionId,
+} from "./lib/chat-session-lineage.js";
 
 const MIGRATIONS = [
   {
@@ -2057,6 +2065,27 @@ const MIGRATIONS = [
       `CREATE INDEX IF NOT EXISTS idx_subagent_usage_ts ON subagent_usage_events(ts)`,
     ],
   },
+  {
+    // conversation-editor-replay 5.1 (design D3): a forked session records where
+    // it came from on its own row. `forked_from` is the lineage JSON
+    // ({sessionId, turnId} — the vocabulary chat-kit and the kernel contract
+    // already use); `forked_from_session` is the source id as a plain column so
+    // the origin index below is a real B-tree rather than a JSON1 expression.
+    //
+    // Additive and non-destructive: every pre-existing row reads NULL = "not a
+    // fork", and the record's other columns are never rewritten by this
+    // migration — the migration test pins both facts.
+    version: 155,
+    statements: CHAT_SESSION_FORKED_FROM.statements,
+    apply(handle) {
+      // A legacy cell ledger may predate chat_sessions. execMigrationStatement
+      // skips the ADD COLUMNs there, so the index must be skipped too — CREATE
+      // INDEX on a missing table throws and takes the whole DB down.
+      if (migrationTableExists(handle, "chat_sessions")) {
+        handle.exec(CHAT_SESSION_FORKED_FROM.index);
+      }
+    },
+  },
 
 ];
 
@@ -2287,7 +2316,7 @@ function stmt(sql) {
 
 // ── Chat sessions & messages ─────────────────────────────────────────────────
 
-export function upsertSession(id, title, createdAt, updatedAt, path = null, agentPreset = null, workspace = null) {
+export function upsertSession(id, title, createdAt, updatedAt, path = null, agentPreset = null, workspace = null, forkedFrom = null) {
   if (!dbReady) return;
   // Project attribution (add-web-project-container, design D2): the session's
   // workspace path is backtraced to a project row at the SAME single stamping
@@ -2296,17 +2325,24 @@ export function upsertSession(id, title, createdAt, updatedAt, path = null, agen
   // under the read-time 默认项目 fallback. Write-once like workspace: a later
   // turn whose workspace changed must not re-stamp creation facts.
   const projectId = workspace ? (getProjectByPath(workspace)?.id ?? null) : null;
+  // Fork lineage is a creation fact too (conversation-editor-replay 5.1): the
+  // source is stamped on the first row and COALESCE keeps it through later
+  // turns, which keep calling this with the default null.
+  const forkedFromJson = serializeForkedFrom(forkedFrom);
+  const forkedFromSession = forkedFromSessionId(forkedFrom);
   stmt(
-    `INSERT INTO chat_sessions (id, title, created_at, updated_at, path, agent_preset, workspace, project_id)
-     VALUES (@id, @title, @created_at, @updated_at, @path, @agent_preset, @workspace, @project_id)
+    `INSERT INTO chat_sessions (id, title, created_at, updated_at, path, agent_preset, workspace, project_id, forked_from, forked_from_session)
+     VALUES (@id, @title, @created_at, @updated_at, @path, @agent_preset, @workspace, @project_id, @forked_from, @forked_from_session)
      ON CONFLICT(id) DO UPDATE SET
        title = excluded.title,
        updated_at = excluded.updated_at,
        path = COALESCE(excluded.path, chat_sessions.path),
        agent_preset = COALESCE(chat_sessions.agent_preset, excluded.agent_preset),
        workspace = COALESCE(chat_sessions.workspace, excluded.workspace),
-       project_id = COALESCE(chat_sessions.project_id, excluded.project_id)`
-  ).run({ id, title: title || "New chat", created_at: createdAt, updated_at: updatedAt, path, agent_preset: agentPreset, workspace, project_id: projectId });
+       project_id = COALESCE(chat_sessions.project_id, excluded.project_id),
+       forked_from = COALESCE(chat_sessions.forked_from, excluded.forked_from),
+       forked_from_session = COALESCE(chat_sessions.forked_from_session, excluded.forked_from_session)`
+  ).run({ id, title: title || "New chat", created_at: createdAt, updated_at: updatedAt, path, agent_preset: agentPreset, workspace, project_id: projectId, forked_from: forkedFromJson, forked_from_session: forkedFromSession });
 }
 
 export function setSessionPath(id, path) {
@@ -2440,7 +2476,7 @@ export const AUTOMATED_SESSION_PREFIXES = ["cron-", "task-"];
 //                        (slim-session-list-feed: the user-facing list feed)
 export function listChatSessions(scope) {
   if (!dbReady) return [];
-  const base = `SELECT s.id, s.title, s.created_at AS createdAt, s.updated_at AS updatedAt, s.path, s.agent_preset AS agentPreset, s.workspace, s.project_id AS projectId, s.pinned_at AS pinnedAt, s.owner,
+  const base = `SELECT s.id, s.title, s.created_at AS createdAt, s.updated_at AS updatedAt, s.path, s.agent_preset AS agentPreset, s.workspace, s.project_id AS projectId, s.pinned_at AS pinnedAt, s.owner, s.forked_from AS forkedFrom,
               (SELECT COUNT(*) FROM chat_messages m WHERE m.session_id = s.id) AS messageCount
        FROM chat_sessions s`;
   // Filtered in SQL, not in JS: the excluded rows are ~99% of the table, and
@@ -2489,7 +2525,7 @@ export function getSessionMeta(id) {
   if (!dbReady) return null;
   return db
     .prepare(
-      "SELECT id, title, created_at AS createdAt, updated_at AS updatedAt, path, agent_preset AS agentPreset, workspace, owner, pinned_at AS pinnedAt FROM chat_sessions WHERE id = ?"
+      "SELECT id, title, created_at AS createdAt, updated_at AS updatedAt, path, agent_preset AS agentPreset, workspace, owner, pinned_at AS pinnedAt, forked_from AS forkedFrom FROM chat_sessions WHERE id = ?"
     )
     .get(id);
 }

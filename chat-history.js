@@ -26,6 +26,7 @@ import { normalizeFunctionalRefs } from "./artifact-normalize.js";
 import * as resources from "./resources.js";
 import { storeDir } from "./paths.js";
 import { truncateTitle as truncateTitleShared } from "./lib/persistence.js";
+import { parseForkedFrom } from "./lib/chat-session-lineage.js";
 import { removeTranscriptDirs } from "./server/custody-retention.js";
 
 const TITLE_MAX = 60;
@@ -140,7 +141,7 @@ export function sessionExists(sessionId) {
   return Boolean(sessionId) && db.isDbReady() && db.sessionExists(sessionId);
 }
 
-export function createSession(sessionId, owner = null) {
+export function createSession(sessionId, owner = null, forkedFrom = null) {
   if (!sessionId || deletingSessions.has(sessionId) || !db.isDbReady()) return;
   const now = new Date().toISOString();
   if (!db.sessionExists(sessionId)) {
@@ -152,6 +153,10 @@ export function createSession(sessionId, owner = null) {
       sm?.getSessionFile?.() ?? null,
       presetSource?.() || null,
       workspaceSource?.() || null,
+      // Fork lineage (conversation-editor-replay 5.1): a session minted as a
+      // fork carries `{sessionId, turnId}` from its first row. Write-once, like
+      // the other creation facts.
+      forkedFrom,
     );
     // A session minted on a known requester's behalf (REST create) is that
     // user's from the first row — write-once, same as the first-message stamp.
@@ -159,7 +164,7 @@ export function createSession(sessionId, owner = null) {
   }
 }
 
-export function recordMessage(sessionId, role, content, blocks, ownerUser = null) {
+export function recordMessage(sessionId, role, content, blocks, ownerUser = null, forkedFrom = null) {
   if (!sessionId || deletingSessions.has(sessionId) || !db.isDbReady()) return;
   const now = new Date().toISOString();
   const path = sm?.getSessionFile?.() ?? null;
@@ -172,7 +177,9 @@ export function recordMessage(sessionId, role, content, blocks, ownerUser = null
     // in — both are stamped once and never updated.
     const agentPreset = presetSource?.() || null;
     const workspace = workspaceSource?.() || null;
-    db.upsertSession(sessionId, title, now, now, path, agentPreset, workspace);
+    // A fork that records its first message before any createSession() call
+    // still lands its lineage (conversation-editor-replay 5.1).
+    db.upsertSession(sessionId, title, now, now, path, agentPreset, workspace, forkedFrom);
     // Ownership is a creation fact too (add-session-ownership): the
     // authenticated user of the connection that submitted this session's
     // first mirrored message. Write-once at the store layer, so later turns
@@ -277,6 +284,8 @@ function liveSessionRow(sessionId) {
       workspace: meta.workspace || null,
       projectId: meta.projectId ?? null,
       pinnedAt: meta.pinnedAt ?? null,
+      // Same parsed shape as listSessions (conversation-editor-replay 5.1).
+      forkedFrom: parseForkedFrom(meta.forkedFrom),
     };
   }
   // No SQLite row yet: only the LIVE session can be described from memory.
@@ -292,6 +301,9 @@ function liveSessionRow(sessionId) {
     agentPreset: presetSource?.() || null,
     workspace: workspaceSource?.() || null,
     projectId: db.getProjectByPath?.(workspaceSource?.() || null)?.id ?? null,
+    // A session with no row yet has no lineage to read; the field is present so
+    // every list row has one shape (conversation-editor-replay 5.1).
+    forkedFrom: null,
   };
 }
 
@@ -329,6 +341,10 @@ export async function listSessions(scope) {  const currentId = sm?.getSessionId?
       projectId: s.projectId ?? null,
       // Pin moment (sidebar-pinned-and-recent); null = not pinned.
       pinnedAt: s.pinnedAt ?? null,
+      // Fork lineage (conversation-editor-replay 5.1): `{sessionId, turnId}` of
+      // the session this one was forked out of, or null for an original. Read
+      // side parses it once here so no client re-implements the shape.
+      forkedFrom: parseForkedFrom(s.forkedFrom),
     }));
   }
 

@@ -29,6 +29,12 @@
   - **BLOCKED**：仓内 gate `packages/chat-kit/test/consumer.test.mjs` 钉死 `packages/chat-kit/package.json.version == web/package-lock.json → node_modules/@finddatatechnology/chat-kit.version` 且 `web/package.json` 声明 `^<version>`；而 registry 上 `@finddatatechnology/chat-kit` 只有 `0.0.0-stage / 0.1.0 / 0.1.1 / 0.1.3`（`npm view` 实测），**0.2.0 未发布**。手改 range/lock 会让 `npm ci` 与 consumer gate 同时红。
   - 本期处置：`version` 保持 `0.1.3`，仅改 `description`（新组件是源码级新增，facet 经 vite alias 直接吃 `packages/chat-kit/src`，不依赖发布）。
   - 解除条件：发布 `@finddatatechnology/chat-kit@0.2.0` → 同步改 `packages/chat-kit/package.json`、`web/package.json`（`^0.2.0`）、`web/package-lock.json`（version/resolved/integrity）；「两宿主 build 过」本机禁 build，由 CI 判定。
+  - 2026-12-11 复核（仍未解除，附定量证据）：
+    - `npm view @finddatatechnology/chat-kit versions --json` → `["0.0.0-stage","0.1.0","0.1.1","0.1.3"]`，**无 0.2.0**。
+    - 发布通道决定顺序：`.github/workflows/chat-kit-publish.yml:25` 由 `tags: ["chat-kit-v*"]` 触发，`:19-20` 写明「bump `packages/chat-kit/package.json` → commit → 打 tag → push」——tarball 只在 tag 之后存在，`web/package-lock.json:786-794` 要的 `resolved` + `integrity` 只能发布后从 registry 取。编一个 sha512 会让 `npm ci` 404 且等于伪造证据。
+    - 「两宿主引用」实际只有一处：`facet/web/package.json` **没有** `@finddatatechnology/chat-kit` 依赖——它经 `facet/web/vite.config.ts:42-45` 的 alias 直吃 `packages/chat-kit/src`（源码单源）。给 facet/web 再加依赖 = 同包双源，反而不该做。
+    - 结论：BLOCKED 保持不变。三处版本改动（package.json / web deps / lock 的 version+resolved+integrity）应在 `chat-kit-v0.2.0` 发布后作为一个原子提交落下，`node --test packages/chat-kit/test/consumer.test.mjs` 是它的红绿闸。
+    - chat-kit 自身测试（bump 的前置条件，现版本 0.1.3）：`node --test packages/chat-kit/test/` → `ℹ tests 29  ℹ pass 19  ℹ fail 0  ℹ skipped 10`（跳过的 10 条是渲染用例，本机缺 esbuild/web 依赖，CI 跑；含 consumer gate 两条已绿）。
 
 ## 4. facet hosted 接线（仅 kernel session 路径）✅
 
@@ -47,13 +53,24 @@
   - lineage 轮次（2026-12-11 修）：banner 的「第 N 轮」按 i18n `forkedFromBanner` 的 `{{turn}}` 是**源会话被 fork 的轮次**，在 fork 落账时由「前缀 user 轮数 + 1」固定进 `replay.roundNumber`（`fork-replay.ts:141` `forkedSnapshot`、`:235` `forkedRoundNumber` 只读固定值）。旧实现返回「当前快照 user 轮数」，fork 第 2 轮显示第 1 轮、重跑后漂成第 2 轮——与 spec「来自 <会话名> 第 N 轮」不符。
   - 测试：`node --test facet/web/src/lib/fork-replay.test.mjs` 的 4.2 用例（`forkable` 只在宿主注入了能力时为真；toggle 只属于重跑后的那条回复、前缀回复恒为 null；切到原版只改渲染文本、存的新回答还在；prefill 留在 composer、turns 长度不变；fork 第 2 轮 banner=2 且重跑后仍为 2、空前缀 fork 第 1 轮 banner=1）。红绿对照：回退实现 → `ℹ pass 14  ℹ fail 3`（roundNumber 三条断言），恢复 → `ℹ pass 17  ℹ fail 0`。
 
-## 5. 壹座接线 — **BLOCKED: 依赖 dsh 历史注入能力**
+## 5. 壹座接线 — **5.2/5.3 BLOCKED: 依赖 dsh 历史注入能力；5.1 数据模型已落**
 
-- [ ] 5.1 `chat-history` session 记录增 `forkedFrom`（JSON + 索引列，无破坏性迁移） — **verify**: 迁移测试：旧记录无损；新记录字段可查
+- [x] 5.1 `chat-history` session 记录增 `forkedFrom`（JSON + 索引列，无破坏性迁移） — **verify**: 迁移测试：旧记录无损；新记录字段可查
+  - 实现：迁移 **v155**（`db.js:2078`）：`chat_sessions` 增 `forked_from TEXT`（JSON，权威）、`forked_from_session TEXT`（可索引副本），并在 `apply()` 里以 `migrationTableExists(handle,"chat_sessions")` 守卫建 `idx_chat_sessions_forked_from`（旧 ledger 无此表时跳过，否则 CREATE INDEX 会拖垮整库）。纯逻辑抽在 `lib/chat-session-lineage.js`：`normalizeForkPoint` 一个归一化 + `serializeForkedFrom` / `parseForkedFrom` / `forkedFromSessionId` 三个投影，fail-closed（空/半截 lineage 写 NULL，不写「来自虚无」）。
+  - 写入：`db.js:2319` `upsertSession(…, forkedFrom = null)` 双列 `COALESCE` 写一次（`forked_from = COALESCE(chat_sessions.forked_from, excluded.forked_from)`，与 workspace/project_id 同一纪律）；`chat-history.js:144` `createSession(id, owner, forkedFrom)` 与 `:167` `recordMessage(…, forkedFrom)` 两个建行入口都透传。**没有生产者**（fork 执行本身是 5.2/5.3，被 dsh 卡住）——这是 schema 先行，不是假功能。
+  - 读面：`db.js:2477` `listChatSessions` 增 `s.forked_from AS forkedFrom`、`db.js:2524` `getSessionMeta` 同字段；`chat-history.js:326` `listSessions`（`:347` 映射）与 `:272` `liveSessionRow`（`:288` 映射） 都输出 `forkedFrom` 解析后的 `{sessionId, turnId} | null`（每行同形）；共享类型 `packages/core/src/types/ws.ts:502` `SessionMeta.forkedFrom`。
+  - 命令（本机 8GB 无 node_modules，`better-sqlite3` 是原生模块不装）：
+    - `node --test test/chat-session-forked-from.test.mjs` → `ℹ pass 7  ℹ fail 0`。这条**不 import db.js**：拿 `lib/chat-session-lineage.js` 的 SQL 在**真 SQLite** 上跑（有 better-sqlite3 用它，没有则用 Node 内建 `node:sqlite`），断言「pre-v155 行逐列不变 + 新列读 NULL」「fork 行的来源可查且 `EXPLAIN QUERY PLAN` 走索引」「跑两遍在 ADD COLUMN 守卫下无操作」。
+    - `node --test test/chat-session-forked-from-store.test.mjs` → 本机 6 条 `skipped`（原因写明缺 better-sqlite3）；用一次性 gitignored 桩（`node_modules/better-sqlite3` → node:sqlite 适配、`yongyi-client` 两函数空桩）在本机真跑 → `ℹ pass 6  ℹ fail 0`，`[db] applied migration v155` 出现在输出里；桩已删除，CI 用真驱动跑同一文件。
+    - 红绿对照：清空迁移语句 → `pass 4 / fail 3`；删掉 `upsertSession` 的两列 → `pass 6 / fail 1`；把 `serializeForkedFrom(forkedFrom)` 写死 null → store 套件 `pass 3 / fail 3`；恢复 → 全绿。
+    - 迁移链与回归：`node scripts/check-migrations.mjs` → `迁移链健康：v1 → v155，91 条，无洞、无倒退、>= 基线 153`（rc=0）；`node --test test/migration-unique-version.test.mjs` → `pass 2`；`node --test scripts/test-migration-add-column-guard.mjs` → `pass 3`；`node --test scripts/test-legacy-table-migration.mjs` → `pass 2`；`node --test scripts/test-db-migration-compacted-ledger.mjs` → `pass 3`；`node --test scripts/test-chat-history-pin.mjs` → `pass 6`；`node --test scripts/test-chat-history-workspace-stamp.mjs` → `pass 6`（后四条用同一批一次性桩跑，注释里已说明）。
 - [ ] 5.2 `ChatPage` 轮级 fork 入口（复用 chat-kit ForkableTurn）+ fork 会话的 lineage 显示（列表副行 + 对话头「来自 <会话> 第 N 轮」） — **verify**: 页面测试：fork 后列表出现来源行；点来源跳回原会话
+  - **BLOCKED（2026-12-11 判定，非工期）**：验收要求「fork 后列表出现来源行」——但 壹座 没有任何能产生 fork 的路径：`packages/facet-kernel/src/dsh.js:252` 的 `forkSession` 显式返回 `{ok:false, reason:"history_injection_not_supported"}`，5.3 同因阻塞。此时渲染入口 = 点不动的死控件，与本 change design D1 备选「先写 UI 再补底层」被否的理由（「UI 在无 payload 时是假功能」）直接冲突；要凑绿只能先往 `chat_sessions` 手插一条 `forked_from` 再断言列表——那是**自造数据证明自己**，不是页面测试。
+  - 已经就位的地基：5.1 的读面（`listSessions`/`getSessionMeta` 的 `forkedFrom` + `SessionMeta` 类型）就是这一项要消费的 payload；`packages/chat-kit/src/ForkableTurn.tsx` 已有 `onFork` 缺省即不渲染的契约（4.2 在 facet 侧验证过）。
+  - 解除条件（任一）：① dsh 暴露可 seed 前缀的建会话通道（spike 的解除条件）；② 调度侧明确接受 spike 备忘录 §Risk Mitigation 的降级形态「入口照渲染，点击提示需 dsh 升级」——那是产品决定，需在 tasks 里改写 5.2 的验收，不由实施岗自裁。
 - [ ] 5.3 编辑重跑走既有 prompt 通道（不重放前缀） — **verify**: 用例断言：fork 重跑只产生 1 次模型请求（前缀轮 0 次）
 
-> 5.x 全部 BLOCKED：spike 结论 dsh **NO**（`notes/2026-12-11-dsh-history-injection-spike.md`：SDK 只有 `prompt()` 与 `session/resume`，无「新会话 + seed history」wire method；`Session.create(id, seed, …)` 是 runtime 内部）。解除条件：dsh 暴露可 seed 前缀的建会话通道，或 壹座 换到支持历史注入的适配器。
+> 5.x 现状（2026-12-11 复核）：**5.1 已完成**（schema + 读面 + 迁移测试，见上）。**5.2/5.3 仍 BLOCKED**：spike 结论 dsh **NO**（`notes/2026-12-11-dsh-history-injection-spike.md`：SDK 只有 `prompt()` 与 `session/resume`，无「新会话 + seed history」wire method；`Session.create(id, seed, …)` 是 runtime 内部）。解除条件：dsh 暴露可 seed 前缀的建会话通道，或 壹座 换到支持历史注入的适配器。
 
 ## 6. e2e 与收口
 

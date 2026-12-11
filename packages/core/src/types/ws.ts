@@ -495,6 +495,11 @@ export interface SessionMeta {
   turnStatus?: "running" | "queued" | null;
   // Pin moment (sidebar-pinned-and-recent). Null/absent = not pinned.
   pinnedAt?: string | null;
+  // Fork lineage (conversation-editor-replay 5.1): the session and turn this one
+  // was forked out of, or null/absent for an original session. The server parses
+  // it from the row's `forked_from` JSON, so hosts read one shape — the same
+  // `{sessionId, turnId}` chat-kit's ForkableTurn and the kernel fork already use.
+  forkedFrom?: { sessionId: string; turnId: string } | null;
 }
 
 // Persisted block structure on assistant messages (chat history): the tool
