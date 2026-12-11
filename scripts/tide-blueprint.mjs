@@ -20,6 +20,7 @@
 //   · otherwise "未判": every story stays ready and the reason is printed on
 //     stderr. An unreadable ledger is NEVER silently read as "all passed".
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -258,8 +259,91 @@ function printStory(row) {
   }
 }
 
-function allStories(boards) {
-  return boards.flatMap((b) => b.stories.map((s) => ({ ...s, product: b.product.id })));
+function allStories(boards) {  return boards.flatMap((b) => b.stories.map((s) => ({ ...s, product: b.product.id })));
+}
+
+/**
+ * The story's full implementation chain, assembled from the ledger. Pure read:
+ * one query per level, every join key already exists in the schema. Exported
+ * for tests; the CLI verb `trace` is the only writer of its output.
+ */
+export function traceStory(story, { dbPath = null } = {}) {
+  const changeIds = (story.changes ?? []).map((c) => c.changeId);
+  const out = {
+    story: { id: story.id, title: story.title, verdict: story.verdict, scenarios: (story.scenarios ?? []).length },
+    changes: [],
+    ledger: "unavailable",
+  };
+  if (changeIds.length === 0) return out;
+  let db;
+  try {
+    const Database = createRequire(import.meta.url)("better-sqlite3");
+    const file = dbPath ?? process.env.TIDE_DB ?? path.join(homedir(), ".facet", "tide.db");
+    if (!existsSync(file)) return out;
+    db = new Database(file, { readonly: true });
+    out.ledger = "read";
+  } catch {
+    return out;
+  }
+  try {
+    for (const gate of story.changes ?? []) {
+      const row = {
+        changeId: gate.changeId,
+        gateVerdict: gate.gateVerdict ?? null,
+        failingChecks: gate.failingChecks ?? [],
+        tasks: [],
+      };
+      const tasks = db
+        .prepare("SELECT task_id, wave_id, status FROM task_ledger WHERE change_id = ?")
+        .all(gate.changeId);
+      for (const t of tasks) {
+        const sessions = db
+          .prepare("SELECT session_id, parent_id, agent, opened_at, closed_at FROM session_budget WHERE task_id = ? ORDER BY opened_at")
+          .all(t.task_id);
+        const events = db
+          .prepare("SELECT kind, at FROM task_events WHERE task_id = ? ORDER BY id DESC LIMIT 12")
+          .all(t.task_id);
+        row.tasks.push({
+          taskId: t.task_id,
+          waveId: t.wave_id,
+          status: t.status,
+          sessions: sessions.map((s) => ({
+            sessionId: s.session_id,
+            parentId: s.parent_id ?? null,
+            agent: s.agent ?? null,
+            openedAt: s.opened_at ?? null,
+            closedAt: s.closed_at ?? null,
+          })),
+          recentEvents: events.map((e) => ({ kind: e.kind, at: e.at })),
+        });
+      }
+      out.changes.push(row);
+    }
+  } finally {
+    db.close();
+  }
+  return out;
+}
+
+/** Human-readable rendering of traceStory's output. Exported for tests. */
+export function formatTrace(trace) {
+  const lines = [`${trace.story.id}  (${trace.story.title})`, `  verdict: ${trace.story.verdict} · ${trace.story.scenarios} scenario(s) · ledger: ${trace.ledger}`];
+  for (const c of trace.changes) {
+    lines.push(`├─ change ${c.changeId}  gate=${c.gateVerdict ?? "未判"}${c.failingChecks.length ? ` fail=${c.failingChecks.join("/")}` : ""}`);
+    for (const t of c.tasks) {
+      lines.push(`│  ├─ task ${t.taskId}  wave=${t.waveId}  status=${t.status}`);
+      for (const s of t.sessions) {
+        const dur = s.openedAt && s.closedAt ? `${Math.round((s.closedAt - s.openedAt) / 60000)}min` : s.openedAt ? "open" : "?";
+        lines.push(`│  │  └─ session ${s.sessionId}  agent=${s.agent ?? "?"}  ${dur}`);
+      }
+      if (t.sessions.length === 0) lines.push("│  │  └─ （台账无 session 记录——该 task 未经过 ACP 派发或 session_budget 未记）");
+    }
+  }
+  return lines.join("\n");
+}
+
+function printTrace(trace) {
+  console.log(formatTrace(trace));
 }
 
 // ── command ────────────────────────────────────────────────────────────────
@@ -349,8 +433,32 @@ export async function blueprintMain(argv = [], { root = DEFAULT_ROOT, dbPath = n
     return 0;
   }
 
+  if (verb === "trace") {
+    // story → changes → tasks → ACP sessions → gate events, in one read.
+    // WHY (2026-12-11, user): "一个蓝图可能涉及多个 acp 会话，有机制包含他们的
+    // 关系吗？调试的时候需要知道到底一个蓝图是怎么实现的。" Every join key
+    // already exists (story.links.changes → task_ledger.change_id →
+    // session_budget.task_id → task_events) — only the read face was missing.
+    if (!subject) {
+      console.error("tide blueprint trace <storyId> [--json]");
+      return 2;
+    }
+    const row = allStories(built.boards).find((r) => r.id === subject);
+    if (!row) {
+      console.error(`tide blueprint: 没有故事「${subject}」（tide blueprint list 看全部）`);
+      return 1;
+    }
+    const trace = traceStory(row, { dbPath: dbFlag ?? dbPath });
+    if (json) {
+      console.log(JSON.stringify(trace, null, 2));
+      return 0;
+    }
+    printTrace(trace);
+    return 0;
+  }
+
   if (verb !== "list") {
-    console.error(`tide blueprint: 未知子命令「${verb}」——list | show <story> | board | audit`);
+    console.error(`tide blueprint: 未知子命令「${verb}」——list | show <story> | trace <story> | board | audit`);
     return 2;
   }
 
