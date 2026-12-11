@@ -65,6 +65,8 @@ export interface AppConfig {
   // /boards/:line and the app-center "看板" primary action. False = the
   // surfaces do not exist; absent on older servers is read as false.
   lineBoardsEnabled: boolean;
+  /** Tide board broker URL (runtime; null = not connected, honest empty state). */
+  tideBoardUrl: string | null;
   // Copilot dock kill switch (add-line-boards-and-action-gate 8.3). True unless
   // the server says otherwise; absent on older servers is read as true because
   // the dock predates the lever.
@@ -79,7 +81,7 @@ export interface AppConfig {
   copilotCards: Partial<Record<"chat" | "dock" | "fleets" | "zhiyu" | "wanxing", unknown>>;
 }
 
-let config: AppConfig = { configLoaded: false, documentsEnabled: true, memoryEnabled: false, assistantName: null, companyName: null, brandIconUrl: null, loginFooterText: null, loginHero: null, packMarketplace: false, roles: null, resolvedLayout: null, voice: null, meeting: null, lineBoardsEnabled: false, copilotEnabled: true, compositionModesVisible: false, copilotCards: {} };
+let config: AppConfig = { configLoaded: false, documentsEnabled: true, memoryEnabled: false, assistantName: null, companyName: null, brandIconUrl: null, loginFooterText: null, loginHero: null, packMarketplace: false, roles: null, resolvedLayout: null, voice: null, meeting: null, lineBoardsEnabled: false, tideBoardUrl: null, copilotEnabled: true, compositionModesVisible: false, copilotCards: {} };
 const listeners = new Set<() => void>();
 
 function emit(next: AppConfig) {

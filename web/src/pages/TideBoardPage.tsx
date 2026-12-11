@@ -26,6 +26,7 @@ import {
   type FilterValues,
 } from "@finddatatechnology/facet-components";
 import { PageShell } from "@/components/ui/page-shell";
+import { useAppConfig } from "@/hooks/useAppConfig";
 
 interface TideEvidence {
   check?: string | null;
@@ -47,10 +48,16 @@ interface TideTask {
   updatedAt: number | null;
 }
 
-/** Deployment-configured facet endpoint; empty = not connected (honest block). */
-const BOARD_URL = String(import.meta.env.VITE_TIDE_BOARD_URL ?? "").trim();
+/** Tide board broker URL from RUNTIME config (/api/config.tideBoardUrl), not a
+ *  build-time VITE env — the old VITE_TIDE_BOARD_URL was never injected in
+ *  production so the board was permanently "not connected" (tide-board-runtime-
+ *  config). Empty ⇒ not connected (honest block, zero requests). */
+function boardUrlOf(config: { tideBoardUrl?: string | null }): string {
+  return String(config?.tideBoardUrl ?? "").trim();
+}
 
-const COLUMNS: DataTableColumn<TideTask>[] = [
+function buildColumns(base: string): DataTableColumn<TideTask>[] {
+  return [
   { key: "taskId", header: "task", mono: true, sortable: true },
   { key: "changeId", header: "change", mono: true },
   { key: "status", header: "status" },
@@ -68,14 +75,14 @@ const COLUMNS: DataTableColumn<TideTask>[] = [
           {shots.map((e, i) => (
             <a
               key={e.path + i}
-              href={`${BOARD_URL}/api/browser/evidence/${e.path}`}
+              href={`${base}/api/browser/evidence/${e.path}`}
               target="_blank"
               rel="noreferrer"
               data-testid="tide-evidence-shot"
               title={`${e.check ?? ""} / ${e.assertion ?? ""} / step ${e.step ?? "?"}`}
             >
               <img
-                src={`${BOARD_URL}/api/browser/evidence/${e.path}`}
+                src={`${base}/api/browser/evidence/${e.path}`}
                 alt={`evidence ${e.path}`}
                 style={{ height: 28, border: "1px solid var(--border, #ccc)", borderRadius: 4 }}
               />
@@ -86,7 +93,8 @@ const COLUMNS: DataTableColumn<TideTask>[] = [
     },
   },
   { key: "updatedAt", header: "updated", sortable: true },
-];
+  ];
+}
 
 /** FilterBar defs need the localized status options, so they are built per render. */
 function buildFilters(t: (k: string) => string): FilterDef[] {
@@ -112,17 +120,20 @@ function buildFilters(t: (k: string) => string): FilterDef[] {
   ];
 }
 
-function tasksUrl(change: string, status: string) {
+function tasksUrl(base: string, change: string, status: string) {
   const qs = new URLSearchParams();
   if (change.trim()) qs.set("change", change.trim());
   if (status && status !== "all") qs.set("status", status);
   const q = qs.toString();
-  return `${BOARD_URL}/api/tide/tasks${q ? `?${q}` : ""}`;
+  return `${base}/api/tide/tasks${q ? `?${q}` : ""}`;
 }
 
 export function TideBoardPage() {
   const { t } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
+  const config = useAppConfig();
+  const boardBase = boardUrlOf(config);
+  const columns = buildColumns(boardBase);
   const filters = buildFilters(t);
   const change = searchParams.get("change") ?? "";
   const status = searchParams.get("status") ?? "all";
@@ -143,13 +154,13 @@ export function TideBoardPage() {
     [searchParams, setSearchParams],
   );
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: BOARD_URL is a module constant; reloadKey is the retry lever (onRetry bumps it to re-fetch without touching the filters)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: boardBase is derived from config; reloadKey is the retry lever
   useEffect(() => {
-    if (!BOARD_URL) return; // not connected: zero requests, honest state below
+    if (!boardBase) return; // not connected: zero requests, honest state below
     let cancelled = false;
     setTasks(null);
     setError(null);
-    fetch(tasksUrl(change, status))
+    fetch(tasksUrl(boardBase, change, status))
       .then((r) => {
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return r.json();
@@ -163,12 +174,12 @@ export function TideBoardPage() {
     return () => {
       cancelled = true;
     };
-  }, [BOARD_URL, change, status, reloadKey]);
+  }, [boardBase, change, status, reloadKey]);
 
   return (
     <PageShell title={t("tideBoard.title")} titleTestId="tide-board-title" subtitle={t("tideBoard.subtitle")}>
       <div className="w-full px-4 pb-8 md:px-6" data-testid="tide-board-page">
-        {!BOARD_URL ? (
+        {!boardBase ? (
           <EmptyState
             title={t("tideBoard.notConfigured.title")}
             description={t("tideBoard.notConfigured.hint")}
@@ -192,7 +203,7 @@ export function TideBoardPage() {
             <div className="mt-3">
               <DataTable<TideTask>
                 testId="tide-table"
-                columns={COLUMNS}
+                columns={columns}
                 data={tasks}
                 rowKey={(row: TideTask) => row.taskId}
                 emptyState={{ title: t("tideBoard.empty") }}

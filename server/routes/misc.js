@@ -709,6 +709,14 @@ export function registerMiscRoutes(ctx) {
       // reads to decide whether /boards/:line and the app-center board CTA
       // exist at all. Absent on older servers ⇒ the web treats it as off.
       lineBoardsEnabled: lineBoardsEnabled(),
+      // Tide board endpoint (tide-board-runtime-config): the facet broker that
+      // serves /api/tide/tasks + browser evidence. RUNTIME config (not a VITE
+      // build-time env — the old VITE_TIDE_BOARD_URL was never injected in
+      // production, so the board was permanently "not connected"). Unset ⇒ null
+      // and the web shows its honest not-connected state. Same-origin when the
+      // deployment proxies /api/tide/* through this server; a full URL if the
+      // broker is elsewhere (the web reads a same-origin proxy by default).
+      tideBoardUrl: (process.env.TIDE_BOARD_URL || "").trim() || null,
       // Copilot dock kill switch (add-line-boards-and-action-gate 8.3). Absent
       // on older servers ⇒ the web treats it as on (the dock predates it).
       copilotEnabled: copilotEnabled(),

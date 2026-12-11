@@ -137,7 +137,20 @@ export function registerTideOverviewRoutes(app, { resolveUser, dbFile = null } =
   if (typeof resolveUser !== "function") throw new TypeError("registerTideOverviewRoutes requires resolveUser(req)");
   const file = dbFile || tideDbPath();
 
+  // Cross-origin read (tide-board-runtime-config): the dashboard may load from
+  // a different origin than the broker. These routes are read-only and
+  // authenticated, so an open CORS read is safe; credentials are NOT allowed.
+  const corsRead = (res) => {
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers", "content-type, authorization, x-facet-token, x-facet-user");
+    res.setHeader("Access-Control-Allow-Credentials", "false");
+  };
+  app.options("/api/tide/tasks", (_req, res) => { corsRead(res); res.sendStatus(204); });
+  app.options("/api/tide/overview", (_req, res) => { corsRead(res); res.sendStatus(204); });
+
   app.get("/api/tide/overview", (req, res) => {
+    corsRead(res);
     const user = resolveUser(req);
     if (!user) {
       res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" });
@@ -171,6 +184,7 @@ export function registerTideOverviewRoutes(app, { resolveUser, dbFile = null } =
   // task_ledger, complementing the wave-level overview. STRICTLY read-only —
   // the same authentication and the same honest-empty states as the overview.
   app.get("/api/tide/tasks", (req, res) => {
+    corsRead(res);
     const user = resolveUser(req);
     if (!user) {
       res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" });

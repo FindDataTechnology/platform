@@ -205,6 +205,8 @@ export function registerBrowserRoutes(app, { resolveUser, broker, rejectUnauthen
   // Same owner gate as /run. Paths are containment-checked against evidenceRoot
   // (no traversal out of it) — evidence is per-owner proof, not a file server.
   router.get("/evidence", (req, res) => {
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Access-Control-Allow-Headers", "content-type, x-facet-token, x-facet-user");
     const owner = ownerOf(req, res);
     if (!owner) return;
     try {
@@ -227,6 +229,7 @@ export function registerBrowserRoutes(app, { resolveUser, broker, rejectUnauthen
   });
 
   router.get("/evidence/*", (req, res) => {
+    res.setHeader("Access-Control-Allow-Origin", "*");
     const owner = ownerOf(req, res);
     if (!owner) return;
     // The splat is <owner>/<runId>/<file> rooted at evidenceRoot. Re-assert the
