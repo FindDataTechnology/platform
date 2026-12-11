@@ -18,3 +18,17 @@ TBD - created by archiving change converge-kernel-consumption-and-attribution. U
 
 - **WHEN** `test/check-kernel-consumption.test.mjs` 全绿但 CI 未运行真树检查
 - **THEN** 该判据视为未触达，审查 SHALL 判为缺口
+
+### Requirement: 路由清单变化必须与内核导出一致
+
+归属台账声明的路由集合 SHALL 与内核公开包实际导出的路由集合逐条一致；包新增或删除一条路由而台账未同步时 MUST 判红并点名差异，MUST NOT 让台账静默停留在旧路由数。
+
+#### Scenario: 新增路由未登记
+
+- **WHEN** 包已导出 `work` 路由，而台账仍只列四条
+- **THEN** 体检判红并点名缺失的路由 `work`
+
+#### Scenario: 台账多列已删路由
+
+- **WHEN** 包已移除某路由，而台账仍列出它
+- **THEN** 体检判红并点名该陈旧条目
