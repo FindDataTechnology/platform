@@ -148,6 +148,10 @@ tasks:
         kind: file-contains
         target: facet/index.js
         expect: "api/config"
+      - id: config-never-5xx
+        kind: output-contains
+        command: curl -sf -m 5 http://127.0.0.1:3401/api/config
+        expect: "tideBoardUrl"
     cls: codeable
 
   - id: "5.2"

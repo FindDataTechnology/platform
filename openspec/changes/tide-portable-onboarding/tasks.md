@@ -20,7 +20,7 @@
 
 ## 3.3 同源缺省（用户原则：tide 必须本地优先）
 
-- [ ] 3.3 **[2026-12-11 口径修正：优先服务端层，避开 8GB 禁 web build]** `facet/index.js` 侧新增 facet 自己的只读 `/api/config`（返回 `{ tideBoardUrl: <本服务自报 base> }`——同源可探），挂在 registerTideOverviewRoutes 旁；旧 SPA 的 boardUrlOf 原样消费该字段即得同源 URL，零 web 源码改动。web 源码层（boardUrlOf 三态）作为后续打磨可选项。判据：本地 facet dashboard 启动后 `curl localhost:<port>/api/config` 含非空 tideBoardUrl（等于自身 base），/tide 页有请求发出。原（web 层）判据：`web/src/pages/TideBoardPage.tsx` 的 `boardUrlOf`：config.tideBoardUrl 为空时退到**同源相对路径**（facet 自己就提供 /api/tide/tasks——本地 `facet dashboard` 场景零配置可看台账）。两种「未连接」必须分开：①同源可探（facet 自己服 SPA 时 default 相对路径，直接 fetch）；②真未配置（platform 宿主而 tideBoardUrl 空——仍然诚实 not-connected）。判据：本地 `facet dashboard`（dist 壳同源）时 /tide 直接显示本机 N 张卡；platform 宿主未配置时仍显示诚实未连接 — **verify**: web 单测覆盖 `boardUrlOf` 三态（配置/同源可探/真未配置）+ 真机 ego 截图进 notes
+- [ ] 3.3 **[2026-12-11 口径修正：优先服务端层，避开 8GB 禁 web build]** `facet/index.js` 侧新增 facet 自己的只读 `/api/config`（返回 `{ tideBoardUrl: <本服务自报 base> }`——同源可探），挂在 registerTideOverviewRoutes 旁；旧 SPA 的 boardUrlOf 原样消费该字段即得同源 URL，零 web 源码改动。web 源码层（boardUrlOf 三态）作为后续打磨可选项。判据：本地 facet dashboard 启动后 `curl localhost:<port>/api/config` 返回 **JSON** 且含非空 tideBoardUrl（等于自身 base）、**不得 5xx/非 JSON**（app-config-store 消费失败会整站降级）；首页与 /tide 均正常渲染；本机验收必须见表格行数>0（诚实空态仅适用干净机器）。原（web 层）判据：`web/src/pages/TideBoardPage.tsx` 的 `boardUrlOf`：config.tideBoardUrl 为空时退到**同源相对路径**（facet 自己就提供 /api/tide/tasks——本地 `facet dashboard` 场景零配置可看台账）。两种「未连接」必须分开：①同源可探（facet 自己服 SPA 时 default 相对路径，直接 fetch）；②真未配置（platform 宿主而 tideBoardUrl 空——仍然诚实 not-connected）。判据：本地 `facet dashboard`（dist 壳同源）时 /tide 直接显示本机 N 张卡；platform 宿主未配置时仍显示诚实未连接 — **verify**: web 单测覆盖 `boardUrlOf` 三态（配置/同源可探/真未配置）+ 真机 ego 截图进 notes
 
 ## 4. 审核
 
