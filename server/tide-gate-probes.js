@@ -93,7 +93,14 @@ export function buildOpenSpecProbe({
     // Archived changes read as ambiguous to the active-face validate; retry on
     // the archived face before giving up (the gate must not kill a card whose
     // archival IS its success state — 2026-12-11).
-    if (verdict.status === "unknown" && /ambiguous/i.test(String(verdict.reason ?? ""))) {
+    // Two active-face symptoms both mean "this change may have been archived":
+    //   · "Ambiguous item …"  — an archived change AND a same-named spec exist;
+    //   · "Unknown item …"    — only the archived change exists (no spec
+    //     collision), which is the COMMON case (measured 2026-12-11 on
+    //     decouple-local-from-registry: the ambiguity-only trigger missed it).
+    // A genuine typo also lands here; the archived face just won't match it and
+    // the verdict honestly stays unknown.
+    if (verdict.status === "unknown" && /ambiguous|unknown item/i.test(String(verdict.reason ?? ""))) {
       // `validate --archived` exits 1 whenever ANY archived entry has
       // unfinished tasks — the JSON we need is still on stdout, so read the
       // error's stdout too (the first live run swallowed it and stayed
