@@ -1,6 +1,6 @@
 {
   "schema": "blueprint-board/v1",
-  "generatedAt": "2026-12-11T07:58:25.406Z",
+  "generatedAt": "2026-12-11T08:10:12.739Z",
   "product": {
     "id": "yizuo",
     "name": "yizuo",
@@ -35,7 +35,7 @@
       "changes": [
         {
           "changeId": "story-driven-blueprint",
-          "gateVerdict": null,
+          "gateVerdict": "unknown",
           "failingChecks": []
         }
       ],
@@ -58,7 +58,7 @@
       "reasons": [
         {
           "code": "change_not_passed",
-          "message": "change「story-driven-blueprint」gate 未 pass（未判）",
+          "message": "change「story-driven-blueprint」gate 未 pass（unknown）",
           "changeId": "story-driven-blueprint"
         },
         {
@@ -90,7 +90,7 @@
       "changes": [
         {
           "changeId": "story-driven-blueprint",
-          "gateVerdict": null,
+          "gateVerdict": "unknown",
           "failingChecks": []
         }
       ],
@@ -113,7 +113,7 @@
       "reasons": [
         {
           "code": "change_not_passed",
-          "message": "change「story-driven-blueprint」gate 未 pass（未判）",
+          "message": "change「story-driven-blueprint」gate 未 pass（unknown）",
           "changeId": "story-driven-blueprint"
         },
         {
@@ -144,7 +144,7 @@
       "changes": [
         {
           "changeId": "story-driven-blueprint",
-          "gateVerdict": null,
+          "gateVerdict": "unknown",
           "failingChecks": []
         }
       ],
@@ -161,7 +161,7 @@
       "reasons": [
         {
           "code": "change_not_passed",
-          "message": "change「story-driven-blueprint」gate 未 pass（未判）",
+          "message": "change「story-driven-blueprint」gate 未 pass（unknown）",
           "changeId": "story-driven-blueprint"
         },
         {

@@ -20,6 +20,7 @@
 //   · otherwise "未判": every story stays ready and the reason is printed on
 //     stderr. An unreadable ledger is NEVER silently read as "all passed".
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { load as loadYaml } from "js-yaml";
@@ -74,7 +75,11 @@ export async function gatesFromLedger({ dbPath = null } = {}) {
     return { ok: false, reason: `台账模块不可用：${String(err?.message ?? err)}`, changes: new Map() };
   }
   try {
-    if (dbPath) ledger.configureWaveLedgerDb(dbPath);
+    // The standalone CLI must point the ledger at the SAME default db the rest
+    // of tide reads (~/.facet/tide.db, TIDE_DB override) — without this it ran
+    // before configureWaveLedgerDb and every gate fell back to 未判 (caught
+    // 2026-12-11 when `tide blueprint board` silently lost all verdicts).
+    ledger.configureWaveLedgerDb(dbPath ?? process.env.TIDE_DB ?? path.join(homedir(), ".facet", "tide.db"));
     const latest = new Map();
     for (const waveId of ledger.listWaves()) {
       for (const task of ledger.listTaskLedger(waveId)) {
