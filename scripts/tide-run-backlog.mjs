@@ -20,11 +20,16 @@
 // USAGE
 //   node scripts/tide-run-backlog.mjs --changes a,b,c --repo /path/to/repo \
 //        --cwd /path/to/worktree [--harness doubao|claude] [--limit 3] \
-//        [--facet-harness dsh|acp] [--model <m>] [--db /tmp/tide-backlog.db] [--dry-run]
+//        [--facet-harness dsh|acp] [--model <m>] [--db /tmp/tide-backlog.db] [--dry-run] \
+//        [--force-redo <taskId>]...
 //
 //   --changes   comma-separated openspec change ids (proposal dirs)
 //   --repo      repository root the task binds to (git toplevel of the worktree)
 //   --cwd       where the worker runs (the isolated worktree; default = repo)
+//   --force-redo <taskId>  re-run ONE card that is already `done` (repeatable).
+//               Without it a done card is SKIPPED on re-dispatch (G13): done is
+//               a fact, and a needs-chained re-dispatch must never reset it.
+//               The override is audited as `task.forced_redo`.
 //   --repos     cross-repo changes (D3): "id:path[:branch],id:path[:branch]".
 //               When given with >=2 entries, every change fans out to one child
 //               card PER repo sharing a pairId; a change whose repos did not all
@@ -104,6 +109,101 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..
 // column 0 deliberately — re-indenting ~770 lines would collide with every
 // in-flight edit of the dispatch logic (c1's tide-task-plan-and-role-stages owns
 // that surface); the agreed boundary is "the export shell around the body".
+
+// ── Reclaim policy (tide-redispatch-safety 1.1) ─────────────────────────────
+// Task ids are DETERMINISTIC (`bl-<change>` / `bl-<change>--<taskid>`), so a
+// re-dispatch of a change collides with the rows its previous wave left behind.
+// The old loop reclaimed EVERY existing row (deleteTask + re-register), which
+// reset `done` cards and re-ran completed work: measured 2026-12-12 — change
+// jobseeker 1.1 passed its gate, then a needs-chained re-dispatch put it back in
+// a running wave and its fresh `done` fact was overwritten (G13). Worse, a
+// flaky retry could turn that `done` into `blocked`.
+//
+// So the decision is explicit and pure, and `done` is not reclaimable:
+//   no row            → register            (first dispatch)
+//   done, no force    → skip_done           (a fact — print one line, no card)
+//   done, --force-redo→ force_redo          (operator says so, audited)
+//   anything else     → reclaim             (blocked/cancelled/queued/…: the
+//                                            pre-change behaviour, which is the
+//                                            in-place requeue `tide requeue`
+//                                            also performs on one card)
+export function reclaimDecision({ status = null, forced = false } = {}) {
+  if (!status) return "register";
+  if (status === "done") return forced ? "force_redo" : "skip_done";
+  return "reclaim";
+}
+
+/**
+ * Every `--force-redo <taskId>` value, in order (repeatable; deduped).
+ * A flag with no value is dropped rather than read as a task id — `--json`
+ * must never become a task. Pure over argv so the CLI shell and the tests
+ * cannot disagree about what was asked for.
+ */
+export function forceRedoIds(argv = []) {
+  const ids = [];
+  for (let i = 0; i < argv.length; i += 1) {
+    const a = String(argv[i]);
+    if (a === "--force-redo") {
+      const v = argv[i + 1];
+      if (typeof v === "string" && v.trim() && !v.startsWith("--")) ids.push(v.trim());
+      i += 1;
+    } else if (a.startsWith("--force-redo=")) {
+      const v = a.slice("--force-redo=".length).trim();
+      if (v) ids.push(v);
+    }
+  }
+  return [...new Set(ids)];
+}
+
+/**
+ * The ledger write the backlog performs before dispatching: reclaim per the
+ * policy above, register the card, offer it. Dependencies are explicit so a
+ * test can drive THIS function against a real temp ledger + the real card
+ * bridge, instead of a re-typed copy of the loop.
+ *
+ * Returns the row buckets the caller prints; `error` (with the ledger's code)
+ * means the run must stop with exit 3 exactly as before.
+ */
+export function reclaimAndRegister(
+  built = [],
+  { getTask, deleteTask, registerTideCard, offerTask, recordEvent, forceRedo = new Set(), log = () => {} } = {},
+) {
+  const out = { registered: [], reclaimed: [], skipped: [], forced: [], error: null };
+  for (const b of built) {
+    const existing = getTask(b.taskId);
+    const forced = forceRedo instanceof Set ? forceRedo.has(b.taskId) : (forceRedo ?? []).includes(b.taskId);
+    const action = reclaimDecision({ status: existing?.status ?? null, forced });
+    if (action === "skip_done") {
+      out.skipped.push(b.taskId);
+      // Not a silent skip: the operator must see that a done card was left
+      // alone AND how to override it deliberately.
+      log(`${b.change}: ${b.taskId} 已 done——跳过重派（重跑要显式 --force-redo ${b.taskId}）`);
+      continue;
+    }
+    if (existing) {
+      const del = deleteTask(b.taskId);
+      if (!del.ok) {
+        out.error = { taskId: b.taskId, change: b.change, code: del.code };
+        return out;
+      }
+      out.reclaimed.push(b.taskId);
+    }
+    registerTideCard(b.card); // writes the ledger task (via the card→task bridge)
+    offerTask(b.taskId);
+    if (action === "force_redo") {
+      // AFTER the re-register: deleteTask cascades the event trail, so an event
+      // written before it would vanish. This is the audit line that says the
+      // `done` fact was overridden on purpose, by whom, and from what state.
+      recordEvent?.(b.taskId, "task.forced_redo", {
+        detail: { change: b.change, previousStatus: "done", by: "backlog --force-redo" },
+      });
+      out.forced.push(b.taskId);
+    }
+    out.registered.push(b.taskId);
+  }
+  return out;
+}
+
 export async function main(argv = process.argv.slice(2)) {
 function arg(name, fallback = null) {
   const i = argv.indexOf(`--${name}`);
@@ -252,7 +352,7 @@ try { mkdirSync(path.dirname(dbPath), { recursive: true }); } catch {}
 
 const {
   configureWaveLedgerDb, createWave, closeWave, deleteTask, offerTask, getTask, listTaskLedger,
-  listTaskOffers, admitSession, closeSession, sessionBudgetLimits, settleTask,
+  listTaskOffers, admitSession, closeSession, sessionBudgetLimits, settleTask, recordTaskEvent,
 } = await import("../lib/wave-ledger.js");
 // Runner lifecycle (harden-tide-runner-lifecycle 1.1): the process, not just
 // dispatchTask, must release the claims it holds. A SIGTERM'd turn used to leave
@@ -806,24 +906,32 @@ if (!has("allow-in-flight")) {
 }
 
 // Committed to dispatch: now write the ledger. A leftover row under the same
-// deterministic id (a crashed pre-dispatch, or an earlier wave that never
-// settled) is reclaimed — but only when nothing is actively claiming it.
-let reclaimed = 0;
-for (const b of built) {
-  const existing = getTask(b.taskId);
-  if (existing) {
-    const del = deleteTask(b.taskId);
-    if (!del.ok) {
-      closeWave(wave.waveId);
-      console.error(`[tide-run-backlog] ${b.change}: 旧任务 ${b.taskId} 仍有 active claim (${del.code})，拒绝重派——先 settle 再派`);
-      return 3;
-    }
-    reclaimed += 1;
-  }
-  registerTideCard(b.card); // writes the ledger task (via the card→task bridge)
-  offerTask(b.taskId);
+// deterministic id is reclaimed per reclaimDecision(): `done` rows are FACTS
+// and are left untouched unless the operator names them with --force-redo
+// (G13); blocked/cancelled/queued keep the pre-change reclaim, which is the
+// in-place requeue `tide requeue <taskId>` performs on a single card.
+const forceRedo = new Set(forceRedoIds(argv));
+const written = reclaimAndRegister(built, {
+  getTask, deleteTask, registerTideCard, offerTask,
+  recordEvent: (taskId, kind, opts) => recordTaskEvent(taskId, kind, opts),
+  forceRedo,
+  log: (line) => console.log(`[tide-run-backlog] ${line}`),
+});
+if (written.error) {
+  closeWave(wave.waveId);
+  console.error(`[tide-run-backlog] ${written.error.change}: 旧任务 ${written.error.taskId} 仍有 active claim (${written.error.code})，拒绝重派——先 settle 再派（单卡恢复: tide requeue ${written.error.taskId}）`);
+  return 3;
 }
-if (reclaimed > 0) console.log(`[tide-run-backlog] 回收了 ${reclaimed} 个旧任务行（确定性 id 复用）`);
+if (written.reclaimed.length > 0) console.log(`[tide-run-backlog] 回收了 ${written.reclaimed.length} 个旧任务行（确定性 id 复用）`);
+if (written.skipped.length > 0) console.log(`[tide-run-backlog] 跳过 ${written.skipped.length} 张已 done 的卡（done 是事实，不重跑；要重跑加 --force-redo <taskId>）: ${written.skipped.join(", ")}`);
+if (written.forced.length > 0) console.log(`[tide-run-backlog] --force-redo 覆盖 ${written.forced.length} 张已 done 的卡（已记 task.forced_redo）: ${written.forced.join(", ")}`);
+// A typo'd --force-redo silently does nothing: the done card stays skipped and
+// the operator may believe it re-ran. Name every id that matched no planned card.
+{
+  const planned = new Set(built.map((b) => b.taskId));
+  const unmatched = [...forceRedo].filter((id) => !planned.has(id));
+  if (unmatched.length > 0) console.error(`[tide-run-backlog] --force-redo 未命中本批任何卡（拼写？本批 id: ${[...planned].join(", ")}）: ${unmatched.join(", ")}`);
+}
 
 // ── Runner: facet-backed (default) or raw ACP ───────────────────────────────
 // The facet-backed runner shells out to `facet chat --harness acp --json

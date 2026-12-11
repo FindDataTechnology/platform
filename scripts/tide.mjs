@@ -51,7 +51,7 @@ import { runCwdOf } from "../server/tide-task-card.js";
 //              and dispatched INTO the package.
 const HOME_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const REPO = process.cwd();
-const TIDE_COMMANDS = ["status", "budget", "list", "show", "events", "admit", "review-state", "dispatch", "ask", "cancel", "pair-repair", "env-round", "reconcile", "blueprint"];
+const TIDE_COMMANDS = ["status", "budget", "list", "show", "events", "admit", "review-state", "dispatch", "ask", "cancel", "requeue", "pair-repair", "env-round", "reconcile", "blueprint"];
 
 /**
  * The exec-type worker scripts this wrapper delegates to. They live in
@@ -235,6 +235,9 @@ export function usageText() {
     "                                  落在任务派发时记录的 runCwd（无需 --cwd）；旧任务无该字段时用 --cwd",
     "  cancel <taskId>                取消任务：写 intent、关 claim、停执行器、写 cancelled 终态（幂等）",
     "           [--json]              结构化输出",
+    "  requeue <taskId>               原位复活 blocked|cancelled 卡：回 ready、保同 wave，并清理孤儿 claim",
+    "           [--reason \"...\"]       （task 终态但仍 active 的 claim 记 task.claim_orphan_cleaned）",
+    "           [--json]               done 不可 requeue（那是事实）——整 change 重派用 dispatch --force-redo",
     "  pair-repair <changeId>         补对 half-landed 跨仓 change：只派 missing 仓，landed 零重跑",
     "           [--wave <id>] [--dry-run] [--json] [--status]",
     "  env-round <taskId>             只补环境门尾巴（gate=env_gated_pending 的任务）",
@@ -1170,6 +1173,41 @@ async function main(argv) {
     console.log(`tide: task ${taskId} cancelled (status: ${result.task?.status ?? "cancelled"})`);
     if (result.claimClosed) console.log(`  claim closed: ${result.claim?.claimId ?? "N/A"}`);
     if (result.stopError) console.log(`  stop error: ${result.stopError}`);
+    return 0;
+  }
+
+  if (cmd === "requeue") {
+    // G9 (2026-12-12): a cancelled/blocked card had NO in-place recovery
+    // entry — the only way to re-run it was re-dispatching the whole change,
+    // which reset its DONE siblings (G13). This verb revives ONE card in its
+    // own wave and cleans the claim an interrupted recovery leaves behind.
+    const positional = argv[1] && !String(argv[1]).startsWith("--") ? String(argv[1]).trim() : "";
+    if (!positional) {
+      console.error('tide requeue <taskId> [--reason "..."] [--json]');
+      return 2;
+    }
+    const reason = String(flagValue(argv, "reason") ?? "operator_requeue").trim() || "operator_requeue";
+    let result;
+    try {
+      result = ledger.requeueTask(positional, { reason });
+    } catch (err) {
+      // An illegal edge is a refusal, not a crash: name it and exit 1 so a
+      // script can branch on it (same posture as cancel).
+      result = { ok: false, code: "requeue_failed", error: err?.message ?? String(err) };
+    }
+
+    if (json) {
+      console.log(JSON.stringify({ db: dbPathOf(argv), ...result }, null, 2));
+      return result.ok ? 0 : 1;
+    }
+    if (!result.ok) {
+      console.error(`tide: requeue 拒绝 — ${result.error ?? result.code}`);
+      if (result.status) console.error(`  task 当前状态: ${result.status}`);
+      return 1;
+    }
+    console.log(`tide: task ${result.taskId} requeued ${result.from} → ${result.to}（wave ${result.waveId} 不变）`);
+    if (result.claimCleaned) console.log(`  孤儿 claim 已清理: ${result.claimIds.join(", ")}`);
+    console.log(`  下一步: tide dispatch … 或让 owner 波次重新 offer（task 现为 ${result.to}，等 offer）`);
     return 0;
   }
 
