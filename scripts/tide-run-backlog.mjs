@@ -691,6 +691,7 @@ try {
           turnDeadlineMs: Number(arg("turn-deadline-ms", String(20 * 60 * 1000))),
           openspecRoot: path.join(repoRoot, openspecRoot),
           probe: scopedProbe,
+          byRole: ROLE === "verifier" ? "verifier" : "implementer",
         });
       } finally {
         // A turn that returned normally already settled its claim at the gate;

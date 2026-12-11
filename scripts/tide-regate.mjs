@@ -79,7 +79,10 @@ async function main() {
   const probes = await gateProbesOf({ task, evidence, cwd });
   const gate = await runTideGate({ task, evidence, probes });
 
-  const detail = { attempt: task.attempt, detail: { verdict: gate.verdict, missing: gate.missing ?? [], checks: gate.checks } };
+  // byRole=coordinator: tide-regate is the COORDINATOR's hand tool, not a
+  // verifier-role dispatch. The compliance probe flags coordinator-produced
+  // acceptance of a change that needs real verification (role-dispatch-by-default).
+  const detail = { attempt: task.attempt, detail: { verdict: gate.verdict, missing: gate.missing ?? [], checks: gate.checks, byRole: "coordinator" } };
   if (!dryRun) {
     recordTaskEvent(taskId, "task.gate", detail);
   }

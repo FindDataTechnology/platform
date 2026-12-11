@@ -381,8 +381,9 @@ function compactCheck(check) {
 // What the gate judged, written to the append-only event log. completeTask
 // overwrites evidence_ref with its gate summary, so this is where the evidence
 // the gate actually saw stays readable.
-function gateEventDetail(gate, evidence) {
+function gateEventDetail(gate, evidence, byRole = "implementer") {
   return {
+    byRole,
     verdict: gate.verdict,
     missing: gate.missing ?? [],
     checks: gate.checks.map(compactCheck),
@@ -429,6 +430,7 @@ export async function dispatchTask({
   heartbeatMs = HEARTBEAT_MS,
   turnDeadlineMs = turnDeadlineFromEnv(),
   convergenceRounds = convergenceRoundsFromEnv(),
+  byRole = "implementer",
   probe = probeDeliverable,
   gateWire = null,
   gateProbes = {},
@@ -663,7 +665,7 @@ export async function dispatchTask({
       // copy of the evidence itself.
       recordTaskEvent(taskId, "task.gate", {
         attempt,
-        detail: gateEventDetail(gate, gateEvidence),
+        detail: gateEventDetail(gate, gateEvidence, byRole),
         now: Date.now(),
       });
       // The settle evidence carries the verdict too: a card that ends
@@ -791,6 +793,7 @@ export async function dispatchOffered({
   heartbeatMs = HEARTBEAT_MS,
   turnDeadlineMs = turnDeadlineFromEnv(),
   convergenceRounds = convergenceRoundsFromEnv(),
+  byRole = "implementer",
   probe = probeDeliverable,
   gateWire = null,
   gateProbes = {},
