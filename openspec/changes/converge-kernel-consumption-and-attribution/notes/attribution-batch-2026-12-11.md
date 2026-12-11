@@ -131,3 +131,24 @@ FAIL
 
 - **阻塞**：台账 `.json` 不在本簇白名单；`fd-infra-deploy` 工作树带 4 个 `UU`，写入即污染他人合并。
 - **解除条件**：(a) 台账 owner 清掉 `lane-hi-reader-probes` 的 4 个 `UU`；(b) 授权本簇写该 `.json`（或由 owner 按 §2/§3 套用）；(c) 复跑 §1 的核查命令至 `OK`。
+
+## 5. 落地（2026-12-11 晚，本文件 §1–§4 的数字作废）
+
+§1–§4 是「只差写入」时的取证，其中 **92 条 / ADDED 4 条** 是 `5f422443e` 上的结论，不是本簇基线。
+实际落地按本簇基线 `bd794a24561eb77826b165244893b3cab1e4d5cb` 重算，并写进了 `fd-infra-deploy` 的独立
+worktree（`.worktrees/attr-converge`，自 `origin/main@14034e43` 开分支 `tide/attribution-converge-2026-12-11`，
+commit `a2d9766a`）——共享树 `lane-hi-reader-probes` 的 4 个 `UU` 一点没碰。
+
+- **93 条，不是 92**。ADDED = `lib/bench-config.js`、`lib/blueprint-rules.js`、`lib/subagent-metering.js`、
+  `lib/tide-runner-lifecycle.js`、`lib/zero-output-warn.js`；REMOVED 0。多出的 `lib/blueprint-rules.js`
+  是 `ef62f5386` 去掉 `node:crypto` 之后才变成零 import 的，11-08 那批取证时它还不是纯模块。
+- **`lib/rhythm.js` 的 consumers 不照抄 `facet-work-route` 的 patch**。那份 patch 写
+  `cron.js` / `server/cron-runner.js`，但本树这两个文件对 `rhythm` 零引用；真实 consumers 是
+  `agent-runner/scheduler.js`、`agent-runner/rollover.js`、`lib/pack-manifest.js`。
+- **`_meta.derived_from` 记 sha**（`paas@bd794a245…`），不再是 `paas@gitee/main`——§1 里
+  「两个 clone 两套缺失集」的根因就是它没记 sha。
+- `derive_pure_modules.py` 增 `PAAS_REPO` 环境变量（与 checker 同约定）；否则默认 `/tmp/L7-paas`
+  在本机不存在，这条派生无法复现。
+- 红绿：同 checker、同 `--ref bd794a245…`、同 `PAAS_REPO`，基线台账 `FAIL`(5 条 `MISSING_IN_ATTRIBUTION`，
+  rc=1) → 新台账 `PASS`(rc=0)。
+- 剩余：该 commit 待 `fd-infra-deploy` owner 合并进 main；合并前卫生链第 67 项在 canonical 树仍红。
