@@ -1,0 +1,24 @@
+# Proposal: platform-single-node-unpin
+
+## Why（2026-12-12 02:45 实测，第三次发作）
+
+platform 部署的 nodeSelector 钉死 `kubernetes.io/hostname: cheap-7`。cheap-7
+DiskPressure=True（30G 盘 84%：containerd overlayfs 8.9G + /opt/platform 6.1G +
+/opt/platform-backup-scratch 里的 1.5G WAL〔崩溃 pod 残留，勿直删〕）→ taint 驱逐全部
+platform pod → 新 pod 0/7 nodes available 永久 Pending → 公网面 502 + 快照谱系判据
+判不出（SNAPSHOT_SKIP_LINEAGE_CHECK 被迫连用两次——F5 的活体证据）。
+
+## What Changes
+
+1. **止血（发布岗执行）**：cheap-7 清盘（containerd content prune / 死 pod 已由协调者
+   点名删除 12 个；WAL 需 platform 恢复后自身 checkpoint，勿 rm）；确认 taint 解除、
+   platform 回 Running。
+2. **根治**：fd-infra-deploy 里 platform 的 nodeSelector 从单节点钉死改为
+   「标签选择器 + 至少两节点容忍」；hostPath /opt/platform 的节点亲和随之调整
+   （或迁 PVC）。
+3. cheap-7 的 image-gc 阈值重定（84% 触发已太晚）。
+
+## 判据
+
+- platform 在 cheap-7 taint 时仍能调度到其他节点（draIn 演练）
+- 公网面 502 → 200；快照谱系判据读 pod 成功
