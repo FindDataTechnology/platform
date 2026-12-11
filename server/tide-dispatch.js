@@ -28,7 +28,7 @@ import { HEARTBEAT_MS } from "../lib/turn-claim.js";
 import { buildTidePrompt, buildTideContinuePrompt, readTideTaskCard } from "./tide-task-card.js";
 import { TASK_FIELDS, TASK_ID_FIELD } from "./tide-task-fields.js";
 import { TIDE_CARD_KIND_FIELD, TIDE_CARD_NEEDS_FIELD, TIDE_CARD_ROLE_FIELD } from "./tide-task-plan.js";
-import { runTideGate, TIDE_GATE_CHECKS, ENV_GATED_PENDING, UNPAIRED_CROSS_REPO, evaluateCrossRepoPairing, collectGateEvidence } from "./tide-gate.js";
+import { runTideGate, TIDE_GATE_CHECKS, ENV_GATED_PENDING, UNPAIRED_CROSS_REPO, evaluateCrossRepoPairing, collectGateEvidence, gateEventDetail, codeOriginOf } from "./tide-gate.js";
 import { buildCiProbe, buildGithubCiProbe, buildOpenSpecProbe } from "./tide-gate-probes.js";
 import {
   classifyConvergence,
@@ -387,28 +387,6 @@ function githubSlugOf(loc) {
   return null;
 }
 
-function compactCheck(check) {
-  return { id: check?.id ?? null, status: check?.status ?? "unknown", reason: check?.reason ?? null };
-}
-
-// What the gate judged, written to the append-only event log. completeTask
-// overwrites evidence_ref with its gate summary, so this is where the evidence
-// the gate actually saw stays readable.
-function gateEventDetail(gate, evidence, byRole = "implementer") {
-  return {
-    byRole,
-    verdict: gate.verdict,
-    missing: gate.missing ?? [],
-    checks: gate.checks.map(compactCheck),
-    evidence: {
-      changedFiles: Array.isArray(evidence.changedFiles) ? evidence.changedFiles.slice(0, 50) : null,
-      exitCode: evidence.exitCode,
-      workspace: evidence.workspace,
-      output: typeof evidence.output === "string" ? evidence.output.slice(0, 300) : null,
-    },
-  };
-}
-
 /**
  * Dispatch one offered task: one claim, one start, heartbeats until the
  * runner settles, then one terminal close. Duplicate dispatch loses at the
@@ -691,7 +669,10 @@ export async function dispatchTask({
       // copy of the evidence itself.
       recordTaskEvent(taskId, "task.gate", {
         attempt,
-        detail: gateEventDetail(gate, gateEvidence, byRole),
+        // codeOrigin names the tree that judged (source | bundle). Computed
+        // from THIS module's URL: in the installed bundle it is the inlined
+        // dist/facet.js; a source tree keeps server/tide-dispatch.js.
+        detail: gateEventDetail(gate, gateEvidence, byRole, codeOriginOf(import.meta.url)),
         now: Date.now(),
       });
       // The settle evidence carries the verdict too: a card that ends

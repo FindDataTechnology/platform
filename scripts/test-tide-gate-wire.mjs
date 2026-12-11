@@ -30,7 +30,7 @@ import {
 } from "../lib/wave-ledger.js";
 import { dispatchTask, gateWireEnabled, registerTideCard } from "../server/tide-dispatch.js";
 import { buildTideTaskCard } from "../server/tide-task-card.js";
-import { buildCiProbe, buildOpenSpecProbe, openspecVerdict } from "../server/tide-gate-probes.js";
+import { buildCiNotApplicableProbe, buildCiProbe, buildOpenSpecProbe, openspecVerdict } from "../server/tide-gate-probes.js";
 
 const HAS_GIT = spawnSync("git", ["--version"], { stdio: "ignore" }).status === 0;
 const HAS_OPENSPEC = spawnSync("openspec", ["--version"], { stdio: "ignore" }).status === 0;
@@ -200,6 +200,9 @@ test("converged turn + all four checks pass -> done, gate evidence recorded", { 
     const gateEvent = events.find((e) => e.kind === "task.gate");
     assert.ok(gateEvent, "task.gate event should record what the gate saw");
     assert.equal(gateEvent.detail.verdict, "pass");
+    // tide-runtime-truth 1.2: the event names the tree that judged. These
+    // tests import server/ modules from the repo, so it must say `source`.
+    assert.equal(gateEvent.detail.codeOrigin, "source");
     // `anyFiles` (not the whitelist-filtered `files`): the check is not circular.
     assert.deepEqual(gateEvent.detail.evidence.changedFiles, ["allowed.js"]);
     const settledEvent = events.find((e) => e.kind === "task.gate_settled");
@@ -211,6 +214,48 @@ test("converged turn + all four checks pass -> done, gate evidence recorded", { 
   } finally {
     if (beforeCi === undefined) delete process.env.TIDE_CI_VERDICT_FILE;
     else process.env.TIDE_CI_VERDICT_FILE = beforeCi;
+    fs.rmSync(dbDir, { recursive: true, force: true });
+    fs.rmSync(repo.dir, { recursive: true, force: true });
+  }
+});
+
+test("remote-less repo: ci=not_applicable is satisfied end to end -> done", { skip: GATE_SKIP }, async () => {
+  const dbDir = freshDb();
+  const repo = tempRepo(); // git init only — no remote, exactly the G8 shape
+  try {
+    const w = wave();
+    const t = taskFor(w, repo);
+    offerTask(t.taskId);
+    fs.appendFileSync(path.join(repo.dir, "allowed.js"), "\n// wired\n");
+    // The probe the backlog injects for a card with no CI predicate source.
+    const ci = buildCiNotApplicableProbe({ repoLoc: repo.dir, envFile: null, exec: execFileSync });
+    assert.equal(typeof ci, "function", "no remote + no verdict file must yield the not_applicable probe");
+
+    const r = await dispatchTask({
+      taskId: t.taskId,
+      agent: "w1",
+      runner: fakeRunner(),
+      cwd: repo.dir,
+      heartbeatMs: 0,
+      gateProbes: { ci },
+    });
+
+    assert.equal(r.gate?.verdict, "pass", JSON.stringify(r.gate?.checks));
+    const ciCheck = r.gate.checks.find((c) => c.id === "ci");
+    assert.equal(ciCheck.status, "not_applicable", "the word survives the whole chain");
+    assert.deepEqual(r.gate.missing, []);
+    assert.deepEqual(r.gate.inapplicable, ["ci"]);
+    // The ledger's ready→done admission must agree with the gate (1.1 read
+    // face): a satisfied not_applicable is not "not all pass".
+    assert.equal(r.status, "done");
+    assert.equal(getTask(t.taskId).status, "done");
+
+    const gateEvent = listTaskEvents(t.taskId).find((e) => e.kind === "task.gate");
+    assert.ok(gateEvent, "task.gate event should record the not_applicable verdict");
+    assert.equal(gateEvent.detail.verdict, "pass");
+    assert.equal(gateEvent.detail.codeOrigin, "source");
+    assert.equal(gateEvent.detail.checks.find((c) => c.id === "ci").status, "not_applicable");
+  } finally {
     fs.rmSync(dbDir, { recursive: true, force: true });
     fs.rmSync(repo.dir, { recursive: true, force: true });
   }
