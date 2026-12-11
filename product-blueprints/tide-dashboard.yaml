@@ -3,8 +3,8 @@
 # 三条进入通道：AI 共创产草稿 → 人采用；人直接改本文件（strict 机检兜底）；
 # agent 提议进提案箱，人确认后才写入。人确认是唯一写门。
 schema: product-blueprint/v1
-version: 1
-updated: 2026-12-11
+version: 2
+updated: 2026-12-12
 
 vision: >-
   pack 携带的看板是 pack 的一部分：装上就能看，卸掉就消失，宿主只提供托管与发现，
@@ -86,7 +86,30 @@ user_stories:
         when: 分别在三处打开该看板
         then: 三处渲染同一份产物（KPI 行与数据表内容一致）；无处要求额外登录
 
+  - id: us-local-first-board
+    title: 本地 facet dashboard 打开 /tide 即见本机台账，零配置
+    as_a: 单机用户
+    i_want: 在本地启动 facet dashboard 后直接打开 /tide 就看到本机台账
+    so_that: 装完就能看到这台机器上的真实进度，不用先配宿主、填看板地址或连外部服务
+    status: ready
+    roles: [r-solo]
+    links:
+      changes:
+        - tide-portable-onboarding
+    acceptance:
+      - id: ac-lfb-1
+        given: 本机 facet dashboard 已启动，且本机至少有一张 tide 台账卡片
+        when: 打开 /tide
+        then: 页面直接渲染本机台账，表格行数 > 0，全程没有任何看板地址或连接配置步骤
+      - id: ac-lfb-2
+        given: 本机 facet dashboard 已启动，且本机没有任何 tide 台账卡片
+        when: 打开 /tide
+        then: 页面显示诚实的空态并说明本机暂无台账，不是报错页、不是无限加载，也不伪装成「未连接」
+
 history:
   - version: 1
     date: 2026-12-11
     note: 首版：pack 原生看板机制与三通道验收写成用户故事，服务 pack-native-dashboards change
+  - version: 2
+    date: 2026-12-12
+    note: 登记 us-local-first-board：本地 facet dashboard 打开 /tide 即见本机台账（零配置），挂 tide-portable-onboarding
