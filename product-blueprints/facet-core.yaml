@@ -4,7 +4,7 @@
 # 三条进入通道：AI 共创产草稿 → 人采用；人直接改本文件（strict 机检兜底）；
 # agent 提议进提案箱，人确认后才写入。人确认是唯一写门。
 schema: product-blueprint/v1
-version: 4
+version: 5
 updated: 2026-12-11
 
 vision: >-
@@ -96,7 +96,7 @@ user_stories:
       - id: ac-oct-2
         given: facet-core 核心包源码树
         when: 执行 git grep -nE 'hosted|isCloud|PAAS_MODE' -- 核心包（配置级鉴权分支白名单除外）
-        then: 功能路径上的宿主分支命中数为 0；任一命中必须落在白名单文件且行内注释说明是配置级而非功能级
+        then: 功能路径上的宿主分支命中数为 0。词面命中分三类裁定：①功能分支（按宿主身份走不同代码路径）= 缺陷；②配置级鉴权分支 = 允许但必须白名单逐行注明；③同形异义（功能名如 hosted session、文案如 self-hosted、按声明值校验的字段）= 以 grep 输出的分类清单为准，不计缺陷但必须逐行分类（2026-12-11 facet-plugin-host 实施实测：15 行存量全部为 ③，判据词面会误伤，分类清单进 change notes）
 
   - id: us-plugin-add-only-diff
     title: 加能力只装插件，核心代码不动
@@ -139,6 +139,9 @@ user_stories:
         then: 所填 id 与机检解析的导出名一致，不产生 USES_COMPONENT_UNKNOWN
 
 history:
+  - version: 5
+    date: 2026-12-11
+    note: ac-oct-2 判据改进——词面 grep 三类裁定（功能分支/配置级/同形异义），吸收 facet-plugin-host 实施实测 15 行存量全为同形异义的反馈
   - version: 4
     date: 2026-12-11
     note: 新增 us-proposer-writes-conforming-blueprint——狗粮发现提案岗无产品蓝图画布技能，补 story 驱动 equip-proposer-product-blueprint 落地
