@@ -41,8 +41,22 @@ const dbFile = arg("db", process.env.TIDE_DB ?? path.join(process.env.HOME ?? ""
 const repo = process.cwd();
 
 // ── 1. CI is the judge: read the snapshot's CI verdict ourselves. ────────────
+// `gh run list --commit` matches the FULL 40-char sha only; a short sha quietly
+// returns [] and would read as "no run" (the same trap that silently broke
+// several watchers on 2026-12-11). Resolve via the local snapshot repo or the
+// API before querying.
+let snapshotFull = String(snapshot);
+if (snapshotFull.length < 40) {
+  try {
+    snapshotFull = execFileSync("git", ["-C", arg("snapshot-repo", "/tmp/snap-push"), "rev-parse", snapshot], { encoding: "utf8", timeout: 20_000 }).trim();
+  } catch {
+    try {
+      snapshotFull = execFileSync("gh", ["api", `repos/FindDataTechnology/platform/commits/${snapshotFull}`, "--jq", ".sha"], { encoding: "utf8", timeout: 30_000 }).trim();
+    } catch { /* leave as-is; the lookup below will say "no CI run" honestly */ }
+  }
+}
 const runs = JSON.parse(
-  execFileSync("gh", ["run", "list", "--repo", "FindDataTechnology/platform", "--commit", snapshot, "--json", "name,status,conclusion"], { encoding: "utf8", timeout: 60_000 }),
+  execFileSync("gh", ["run", "list", "--repo", "FindDataTechnology/platform", "--commit", snapshotFull, "--json", "name,status,conclusion"], { encoding: "utf8", timeout: 60_000 }),
 );
 const ci = runs.find((r) => r.name === "CI");
 if (!ci) {
