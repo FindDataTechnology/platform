@@ -752,7 +752,7 @@ export async function computeWavePairing(ledger, waveId) {
     const landed = g.children.filter(c => c.status === "done").map(c => c.repoId);
     const repoIds = g.repos.map(r => r.id);
     const missing = repoIds.filter(id => !landed.includes(id));
-    const pairingResult = evaluateCrossRepoPairing({ repos: g.repos.map(r => ({ id: r.id })), landed: landed.reduce((acc, id) => ({ ...acc, [id]: true }), {}) });
+    const pairingResult = evaluateCrossRepoPairing({ repos: g.repos.map(r => ({ id: r.id })), landed: Object.fromEntries(landed.map((id) => [id, true])) });
     pairing.push({
       pairId: g.pairId,
       changeId: g.changeId,

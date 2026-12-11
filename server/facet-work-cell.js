@@ -367,7 +367,8 @@ export class FacetWorkCell {
     // 是宿主执行事实，落在 bindings 里；只盖第一次，已载过的记录不会被刷新。
     if (repaired.length) {
       for (const id of repaired) {
-        const row = this.bindings.rows[id] ?? (this.bindings.rows[id] = {});
+        const row = this.bindings.rows[id] ?? {};
+        this.bindings.rows[id] = row;
         if (row.interruptedAt === undefined) row.interruptedAt = repairAt;
       }
       this.saveBindings();
