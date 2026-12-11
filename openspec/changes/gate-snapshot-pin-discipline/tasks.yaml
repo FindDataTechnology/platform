@@ -1,0 +1,20 @@
+# 机器可读任务计划 —— 派发器唯一读取的任务来源；tasks.md 是本文件的人读投影。
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-proposer
+    change: gate-snapshot-pin-discipline
+    files:
+      - openspec/changes/gate-snapshot-pin-discipline/proposal.md
+      - openspec/changes/gate-snapshot-pin-discipline/design.md
+      - openspec/changes/gate-snapshot-pin-discipline/tasks.md
+      - openspec/changes/gate-snapshot-pin-discipline/tasks.yaml
+    acceptance:
+      - id: proposal-exists
+        kind: file-contains
+        target: openspec/changes/gate-snapshot-pin-discipline/proposal.md
+        expect: "snapshot"
+      - id: openspec-valid
+        kind: command-succeeds
+        command: openspec validate gate-snapshot-pin-discipline --strict
+    cls: codeable
