@@ -134,8 +134,10 @@ async function initCron({ broadcast, runJobTurn, isBusy, workerStats, renderFlee
 
   facetCell.setRunner(cellRunner());
   // Read view refresh after every kernel verdict (next occurrence, run count,
-  // terminal status) — the host mirrors, it never writes.
-  facetCell.setSettledObserver((id, shaped) => applyKernelShape(engine.getRecord(id), shaped));
+  // terminal status) — the host mirrors, it never writes. The settlement
+  // verdict rides through so the finite-run counter can charge exactly the
+  // rounds that completed (see applyKernelShape).
+  facetCell.setSettledObserver((id, shaped, settled) => applyKernelShape(engine.getRecord(id), shaped, settled));
   // Missed beats beyond the one the late tick fires are the kernel's record;
   // the explicit alert surface reads them from the tick the driver just
   // observed (spec: downtime gaps are recorded AND alerted, never silent).
@@ -165,18 +167,35 @@ async function initCron({ broadcast, runJobTurn, isBusy, workerStats, renderFlee
 }
 
 // Mirror the kernel's read view onto the engine's live record. The host record
-// keeps execution facts (history, session) only; status/nextRun/runs are the
-// kernel's answers, copied here so every engine.getTask consumer agrees with
-// the facet read face.
-function applyKernelShape(task, shaped) {
+// keeps execution facts (history, session) and the finite-run counter;
+// status/nextRun are the kernel's answers, copied here so every engine.getTask
+// consumer agrees with the facet read face.
+//
+// `runs` is the finite-run counter of the cron-module contract ("Finite runs
+// close themselves out"), and that contract is narrower than the kernel's run
+// ledger: a task that declares no cap SHALL NOT have its counter advanced, and
+// only a completed round consumes quota. 6.1 moved settlement to the kernel,
+// whose `runs` counts EVERY settlement — failed rounds and not_executed rounds
+// included — so copying that number would (a) advance an uncapped task's
+// counter and (b) retire a maxRuns task on a round it never finished, both of
+// which the spec names explicitly ("Uncapped task keeps its counter untouched",
+// "a failed round must not consume quota"). The counter therefore advances here,
+// once per settlement the observer hands over, and only for a committed
+// (verdict pass) round of a capped task; the kernel's number is never copied.
+function applyKernelShape(task, shaped, settlement = null) {
   if (!task || !shaped) return task;
   task.nextRun = shaped.nextRun ?? null;
-  task.runs = shaped.runs ?? task.runs ?? 0;
+  if (shaped.maxRuns != null) {
+    task.maxRuns = shaped.maxRuns;
+    // `settled:false` is the kernel's "not working" no-op (a duplicated host
+    // callback), never a round that completed.
+    const completed = settlement != null && settlement.settled !== false && settlement.state === "committed";
+    task.runs = (task.runs ?? 0) + (completed ? 1 : 0);
+  }
   // Downtime accounting is the kernel's ledger: the host record mirrors it so
   // the read API (and alerts) answer from the same number the tick produced.
   if (Number.isFinite(shaped.missed)) task.missed = Math.max(task.missed ?? 0, shaped.missed);
   if (shaped.lastMissedAt != null) task.lastMissedAt = shaped.lastMissedAt;
-  if (shaped.maxRuns != null) task.maxRuns = shaped.maxRuns;
   task.paused = shaped.paused === true;
   task.pausedBy = task.paused ? (task.pausedBy ?? "fleet") : null;
   // Host status words only gate the host queue (scheduleSideBlocked): paused,
@@ -187,7 +206,7 @@ function applyKernelShape(task, shaped) {
     ? "paused"
     : shaped.state === "expired"
       ? "expired"
-      : shaped.maxRuns != null && (shaped.runs ?? 0) >= shaped.maxRuns
+      : shaped.maxRuns != null && (task.runs ?? 0) >= shaped.maxRuns
         ? "completed"
         : "scheduled";
   return task;
@@ -1215,8 +1234,20 @@ function listJobs() {
   // `getJob().history` was undefined and every error surface reading it threw.
   return rows.map((row) => {
     const host = row?.id ? engine.getRecord(row.id) : null;
-    return host ? { ...host, ...row } : row;
+    return host ? withFiniteRuns({ ...host, ...row }, host) : row;
   });
+}
+
+// `runs` has one meaning on the read face: the finite-run counter ("executed /
+// cap"). The kernel's number counts every settlement (failed rounds included),
+// so on a capped task the wire shape answers with the host's counter instead —
+// otherwise the panel's "3/5 executed" would charge rounds the quota never
+// consumed, and getJob() would contradict engine.getRecord() for the same task.
+// An uncapped task keeps the kernel row as-is: pre-6.1 shapes had no `runs`
+// there, and the parity guard reads that field on a fresh task.
+function withFiniteRuns(merged, host) {
+  if (host?.maxRuns != null) merged.runs = host.runs ?? 0;
+  return merged;
 }
 
 // Engine readiness passthrough (agent-fleet-core): the fleet reconcile hook on
@@ -1231,7 +1262,7 @@ function getJob(id) {
   // Same merge as listJobs(): the kernel shape wins on identity/state/rhythm,
   // the host record contributes execution facts (history, catch-up marker).
   const host = engine.getRecord(id);
-  return host ? { ...host, ...row } : row;
+  return host ? withFiniteRuns({ ...host, ...row }, host) : row;
 }
 
 function getDashboardState() {
