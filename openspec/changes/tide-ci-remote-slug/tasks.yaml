@@ -14,3 +14,14 @@ tasks:
         target: server/tide-dispatch.js
         expect: "githubSlugOfRemote"
     cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-ci-remote-slug
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: verify-slug-resolution
+        kind: command-succeeds
+        command: node --test server/tide-gate.test.js
+    cls: codeable

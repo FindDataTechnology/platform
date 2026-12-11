@@ -45,7 +45,9 @@
 //               nothing (budget refusal) — it never spins on the same wall.
 //   --role      lane role: implementer (default) | verifier | reviewer | steward.
 //               `steward` runs the merge round (tide-merge「0.5 主理人回合」)
-//               and lands `tide-steward` in task_claims.role.
+//               and lands `tide-steward` in task_claims.role. On a tasks.yaml
+//               change it dispatches ONLY the plan's merge placeholder card
+//               (`bl-<change>--merge`) in the wave the plan ran in.
 //   --db        wave-ledger db path (default a temp file — a backlog run is one wave)
 //   --dry-run   build the wave + report the plan, dispatch nothing
 //
@@ -60,6 +62,14 @@
 // the card carries them in source.tide and the facet call is built per card, so
 // one wave can mix packs (blueprint + implementation, needs-chained). Absent
 // fields fall back to the run-level --pack/--agent, byte for byte.
+//
+// A plan change also carries ONE merge placeholder card (`bl-<change>--merge`,
+// kind=review, role=tide-steward) queued behind every plan card (tide-steward-
+// merge-card 1.1): the closing steward round needs a row to land on, exactly
+// like the legacy placeholders below. `--role steward` on a plan change lands
+// on THAT card only — it never re-dispatches the implement/review/verify cards
+// (which would reset their done rows and re-run work that is only waiting to
+// merge).
 //
 // FACET_BIN (default `facet`) selects the facet entry the runner shells out to,
 // so this works on a machine with facet installed globally — no repo-relative
@@ -87,6 +97,7 @@ import {
   TIDE_CARD_PACK_FIELD,
   TIDE_CARD_ROLE_FIELD,
   TaskPlanError,
+  ciOnlyGatePendingOf,
   loadTaskPlanFile,
   planCardSpecs,
   taskCardAgentOf,
@@ -353,6 +364,27 @@ export function forceRedoIds(argv = []) {
   return [...new Set(ids)];
 }
 
+// ── F17: needs 门接受 ci-only-unknown 前置（tide-needs-gate-env-gated 1.1）────
+//
+// 一条 lane 分支上的卡，CI 永远没有覆盖它的 commit：gate verdict 停在
+// `unknown`，completeTask 不会写 `done`。needs 门只认 `done` 时，每条多卡
+// change 的链都堵在这类前置上（2026-12-12 04:45 全面板：review/verify 全卡在
+// queued）。第二可接受态**精确等于** F11 的准入降级：同一个
+// `ciOnlyGatePendingOf`、同一条最新 `task.gate` 事件（admit CLI 也是这个读法）。
+// 真 fail 仍拒（ci=fail 是判过的红，不是环境门）；账本侧默认仍是 done-only，
+// 这个扩展只由本 runner 注入。读面由调用方传入，判定本身可对真台账复跑。
+export function makeNeedsSatisfied({ getTask, listTaskEvents, latestGateEvent } = {}) {
+  if (typeof getTask !== "function" || typeof listTaskEvents !== "function" || typeof latestGateEvent !== "function") {
+    throw new Error("NEEDS_PREDICATE_READERS_REQUIRED: makeNeedsSatisfied needs getTask/listTaskEvents/latestGateEvent");
+  }
+  return function needsSatisfied(taskId, status) {
+    if (status === "done") return true;
+    const task = getTask(taskId);
+    if (!task) return false;
+    return ciOnlyGatePendingOf(taskId, task, latestGateEvent(listTaskEvents(taskId))).pending === true;
+  };
+}
+
 /**
  * The ledger write the backlog performs before dispatching: reclaim per the
  * policy above, register the card, offer it. Dependencies are explicit so a
@@ -364,7 +396,7 @@ export function forceRedoIds(argv = []) {
  */
 export function reclaimAndRegister(
   built = [],
-  { getTask, deleteTask, registerTideCard, offerTask, recordEvent, forceRedo = new Set(), log = () => {} } = {},
+  { getTask, deleteTask, registerTideCard, offerTask, recordEvent, forceRedo = new Set(), needsSatisfied, log = () => {} } = {},
 ) {
   const out = { registered: [], reclaimed: [], skipped: [], forced: [], error: null };
   for (const b of built) {
@@ -387,7 +419,7 @@ export function reclaimAndRegister(
       out.reclaimed.push(b.taskId);
     }
     registerTideCard(b.card); // writes the ledger task (via the card→task bridge)
-    offerTask(b.taskId);
+    offerTask(b.taskId, { needsSatisfied });
     if (action === "force_redo") {
       // AFTER the re-register: deleteTask cascades the event trail, so an event
       // written before it would vanish. This is the audit line that says the
@@ -422,12 +454,12 @@ export function reclaimAndRegister(
  * (`needs_pending` / `needs_dangling`), so this sweep cannot disagree with the
  * one offer lane every other caller uses.
  */
-export function offerQueuedCards({ waveId, listTaskLedger, offerTask } = {}) {
+export function offerQueuedCards({ waveId, listTaskLedger, offerTask, needsSatisfied } = {}) {
   const out = { attempted: 0, offered: [], pending: [], dangling: [], refused: [] };
   const queued = listTaskLedger(waveId).filter((t) => t.status === "queued");
   out.attempted = queued.length;
   for (const t of queued) {
-    const r = offerTask(t.taskId);
+    const r = offerTask(t.taskId, { needsSatisfied });
     if (r?.ok) out.offered.push(t.taskId);
     else if (r?.code === "needs_pending") out.pending.push({ taskId: t.taskId, pending: r.pending ?? [] });
     else if (r?.code === "needs_dangling") out.dangling.push({ taskId: t.taskId, missing: r.missing ?? [] });
@@ -571,6 +603,125 @@ export function legacyPlaceholderSpecs(implementTaskId) {
 /** The one file a placeholder card's gate reads: `<change>/notes/<slot>.md`. */
 export function legacyPlaceholderNotePath(change, slot) {
   return `openspec/changes/${change}/notes/${slot.noteName}`;
+}
+
+// ── plan change: merge placeholder card (tide-steward-merge-card 1.1) ───────
+//
+// A tasks.yaml change owns one card per plan task, so the closing merge round
+// had no row to land on: `--role steward` was refused outright (it would
+// re-dispatch the done implement/review/verify cards). This is the plan-side
+// counterpart of the legacy placeholders above — ONE extra card per plan
+// change:
+//   · kind=review, role=tide-steward (the merge round is a verdict, not code);
+//   · needs = every plan card, so it is offered only after the whole plan
+//     settled (the same needs gate every card goes through);
+//   · acceptance = `tide admit --change <id>` exits 0 — the SAME admission
+//     judgement the coordinator used to run by hand, now the card's own gate.
+// The card lives in the wave the plan ran in (not a card-only wave): `tide
+// admit` judges the newest wave carrying the change's rows, so a fresh
+// single-card wave would read "missing: implement" forever.
+export const MERGE_PLACEHOLDER_SUFFIX = "merge";
+export const MERGE_PLACEHOLDER_ROLE = "tide-steward";
+
+export function mergePlaceholderTaskId(changeId, taskIdPrefix = "bl") {
+  if (typeof changeId !== "string" || !changeId.trim()) throw new Error("mergePlaceholderTaskId: changeId is required");
+  return `${taskIdPrefix}-${changeId}--${MERGE_PLACEHOLDER_SUFFIX}`;
+}
+
+/** One POSIX shell word — the acceptance target is executed through `sh -c`. */
+export function shellQuoteWord(word) {
+  const s = String(word ?? "");
+  if (/^[A-Za-z0-9_@%+=:,./-]+$/.test(s)) return s;
+  return `'${s.replace(/'/g, `'\\''`)}'`;
+}
+
+/** The merge card's gate: the admission read-face, exit 0 = mergeable. */
+export function mergePlaceholderAcceptance(changeId, { dbPath = null } = {}) {
+  const parts = ["node", "scripts/tide.mjs", "admit", "--change", shellQuoteWord(changeId)];
+  // Pin the ledger the run opened: the gate child inherits this process's env,
+  // and a run launched with `--db` never exports TIDE_DB — without the flag the
+  // probe would read ~/.facet/tide.db and answer for a different ledger.
+  if (dbPath) parts.push("--db", shellQuoteWord(path.resolve(dbPath)));
+  return [{ id: "admit", kind: "command-succeeds", target: parts.join(" ") }];
+}
+
+/** Deterministic spec for the one merge placeholder of a plan change. */
+export function mergePlaceholderSpec({ changeId, planSpecs = [], dbPath = null, files = [] } = {}) {
+  if (typeof changeId !== "string" || !changeId.trim()) throw new Error("mergePlaceholderSpec: changeId is required");
+  const planIds = planSpecs.map((s) => s.id);
+  return {
+    id: MERGE_PLACEHOLDER_SUFFIX,
+    taskId: mergePlaceholderTaskId(changeId),
+    kind: "review",
+    role: MERGE_PLACEHOLDER_ROLE,
+    changeId,
+    repo: null,
+    files: [...files],
+    acceptance: mergePlaceholderAcceptance(changeId, { dbPath }),
+    // Every plan card, by PLAN id (the build loop maps them to ledger ids).
+    needs: planIds,
+    cls: "codeable",
+    pack: null,
+    agent: null,
+    deliverable: "none",
+    merge: true,
+  };
+}
+
+/** The newest wave that already carries rows for this change, or null. */
+export function findChangeWaveId({ changeId, listWaves, listTaskLedger } = {}) {
+  if (typeof changeId !== "string" || !changeId.trim()) return null;
+  for (const waveId of listWaves?.({}) ?? []) {
+    let rows = [];
+    try { rows = listTaskLedger?.(waveId) ?? []; } catch { continue; }
+    if (rows.some((t) => t?.changeId === changeId)) return waveId;
+  }
+  return null;
+}
+
+/**
+ * The offers that belong to THIS run: a run dispatches only the cards it built.
+ * On an own (freshly created) wave this filters nothing, but a steward round
+ * ATTACHES to the plan wave — the lane may still hold `offered`
+ * implement/review/verify cards (the implementer run was interrupted, or is
+ * still finishing, which is exactly the state the attach exists for) and the
+ * merge round must never re-dispatch the plan it was dispatched to close.
+ */
+export function ownOffersOf(offers = [], taskIds = []) {
+  const own = taskIds instanceof Set ? taskIds : new Set(taskIds ?? []);
+  return (offers ?? []).filter((t) => own.has(t?.taskId));
+}
+
+/**
+ * Run the admission read-face for the steward prompt. Never throws: a probe
+ * that cannot run is an explicit `{code: null, reason}` and the prompt says so
+ * — "no admit answer" must never read as "mergeable".
+ */
+export function runMergeAdmit({
+  changeId,
+  repo = REPO_ROOT,
+  dbPath = null,
+  execFile = execFileSync,
+  timeoutMs = 60_000,
+} = {}) {
+  const script = path.join(repo, "scripts", "tide.mjs");
+  if (!existsSync(script)) return { code: null, output: `tide.mjs not found at ${script}`, reason: "no_cli" };
+  const argv = [script, "admit", "--change", changeId];
+  if (dbPath) argv.push("--db", path.resolve(dbPath));
+  try {
+    const out = execFile(process.execPath, argv, {
+      cwd: repo,
+      encoding: "utf8",
+      timeout: timeoutMs,
+      maxBuffer: 4 * 1024 * 1024,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    return { code: 0, output: String(out ?? ""), reason: null };
+  } catch (err) {
+    const output = `${err?.stdout ?? ""}${err?.stderr ?? ""}`;
+    const code = typeof err?.status === "number" ? err.status : null;
+    return { code, output: String(output), reason: err?.signal ? `signal:${err.signal}` : code === null ? "spawn_failed" : "non_pass" };
+  }
 }
 
 export async function main(argv = process.argv.slice(2)) {
@@ -721,7 +872,7 @@ try { mkdirSync(path.dirname(dbPath), { recursive: true }); } catch {}
 
 const {
   configureWaveLedgerDb, createWave, closeWave, deleteTask, offerTask, getTask, listTaskLedger,
-  listTaskOffers, admitSession, closeSession, sessionBudgetLimits, settleTask, recordTaskEvent,
+  listTaskOffers, listTaskEvents, listWaves, admitSession, closeSession, sessionBudgetLimits, settleTask, recordTaskEvent,
 } = await import("../lib/wave-ledger.js");
 // Runner lifecycle (harden-tide-runner-lifecycle 1.1): the process, not just
 // dispatchTask, must release the claims it holds. A SIGTERM'd turn used to leave
@@ -735,7 +886,7 @@ const { AcpHarnessAdapter } = await import("../agent-runner/harness/acp.js");
 const { localAcpSpawnSpec } = await import("../server/acp-local-harnesses.js");
 // One argv builder for tide→facet (also exports FACET_BIN resolution), so the
 // backlog runner and `tide ask` cannot disagree about the call shape.
-const { facetChatArgs } = await import("./tide.mjs");
+const { facetChatArgs, latestGateEvent } = await import("./tide.mjs");
 
 // Where the change documents live inside the dispatched repo. Named once here
 // because the plan preflight (below) needs it before any wave row exists.
@@ -748,21 +899,29 @@ const openspecRoot = existsSync(path.join(repoRoot, "openspec")) ? "openspec" : 
 // task id + field, exit 2. A change without `tasks.yaml` is `legacy` (the old
 // one-card-per-change path) and says so in the report.
 const planByChange = new Map();
+// Plan changes a `--role steward` run may attach to (tide-steward-merge-card
+// 1.1). The steward round is the CLOSING merge, not another implementation
+// pass: it lands on the plan's merge placeholder card and never re-dispatches
+// the implement/review/verify cards (that would reset done rows and re-run the
+// work it is supposed to merge). Such a card is only judgeable where the plan's
+// evidence already lives, so the run needs the wave those rows are in — refused
+// below, before the ledger is opened, when no such wave can exist.
+const stewardPlanChanges = [];
 for (const change of changeList) {
   const planPath = path.join(repoRoot, openspecRoot, "changes", change, "tasks.yaml");
   if (!existsSync(planPath)) {
     planByChange.set(change, null);
     continue;
   }
-  // `--role steward` is the CLOSING merge round, not another implementation
-  // pass. A plan-driven change already has its implement/review/verify cards;
-  // re-dispatching them as one steward wave would reclaim the done rows and
-  // re-run the work it is supposed to merge. Refused here, before any wave
-  // exists, so a refusal leaves nothing open. The plan-card merge hand-off is
-  // merge-steward-lane 5.1 (a dedicated merge card), not this path.
   if (ROLE === "steward") {
-    console.error(`tide-run-backlog: ${change}: --role steward 是收尾合并回合，不能重派 tasks.yaml 的分卡（会重置已 done 的实现卡并重跑）。plan 卡的合并回合见 merge-steward-lane 5.1（merge 占位卡）。`);
-    process.exit(2);
+    stewardPlanChanges.push(change);
+    const ledgerFile = path.resolve(arg("db", process.env.TIDE_DB || path.join(homedir(), ".facet", "tide.db")));
+    if (!existsSync(ledgerFile)) {
+      // Refusal BEFORE configureWaveLedgerDb: no ledger file means no wave can
+      // carry this change, so there is nothing to merge and nothing to open.
+      console.error(`tide-run-backlog: ${change}: --role steward 不能重派 tasks.yaml 的分卡（会重置已 done 的实现卡并重跑）；台账里没有这个 change 的波次，先跑 implementer 波生成 merge 占位卡（bl-${change}--${MERGE_PLACEHOLDER_SUFFIX}）。`);
+      process.exit(2);
+    }
   }
   try {
     planByChange.set(change, loadTaskPlanFile(planPath, { changeId: change }));
@@ -774,14 +933,66 @@ for (const change of changeList) {
 }
 
 configureWaveLedgerDb(dbPath);
-// One open wave per fleet is the concurrency guard — but DIFFERENT fleets may
+
+// F17: 注入给 offerTask 的 needs 判定——工厂在模块级，读面由这里注入。
+const needsSatisfied = makeNeedsSatisfied({ getTask, listTaskEvents, latestGateEvent });
+// The steward round's merge placeholder must be REGISTERED in the wave that
+// already carries the plan's rows: `tide admit` judges the newest wave with
+// rows for the change, and a fresh card-only wave would be judged alone
+// ("missing: implement"). Resolve it here — before this run opens its own wave
+// — so a refusal leaves no open wave behind.
+const stewardWaveByChange = new Map();
+const stewardAdmitByChange = new Map();
+for (const change of stewardPlanChanges) {
+  const existingWave = findChangeWaveId({ changeId: change, listWaves, listTaskLedger });
+  if (!existingWave) {
+    console.error(`tide-run-backlog: ${change}: --role steward 不能重派 tasks.yaml 的分卡（会重置已 done 的实现卡并重跑）；台账里没有这个 change 的任务行，先跑 implementer 波生成 merge 占位卡（bl-${change}--${MERGE_PLACEHOLDER_SUFFIX}）。`);
+    return 2;
+  }
+  stewardWaveByChange.set(change, existingWave);
+  // The full admission verdict goes INTO the steward prompt (the operator note:
+  // "给全 admit 结论"). A probe that cannot run is carried as code=null — never
+  // as a pass.
+  if (!dryRun) {
+    const admit = runMergeAdmit({ changeId: change, repo: repoRoot, dbPath });
+    stewardAdmitByChange.set(change, admit);
+    console.log(`[tide-run-backlog] ${change}: steward 前置 admit exit ${admit.code ?? "?"}（波次 ${existingWave}；merge 占位卡的自证行按占位卡处理）`);
+  }
+}
+// A steward round hands over ONE change at a time (tide-merge's 0.5 round): its
+// merge card lives in that change's plan wave, and the dispatch loop reads
+// offers per wave. Two plan changes would need two offer lanes — refuse rather
+// than silently take only one.
+if (stewardPlanChanges.length > 1) {
+  console.error(`tide-run-backlog: --role steward 一次只收一个 plan change（本次 ${stewardPlanChanges.length} 个: ${stewardPlanChanges.join(", ")}）——逐条派合并回合`);
+  return 2;
+}
+// A steward round's merge card is registered in the plan wave (see above), so
+// THAT wave is the offer lane this run drains. It must NOT open a second wave
+// on the same fleet: `createWave` refuses a fleet with any open wave, and the
+// plan wave is still open whenever the implementer run that produced the cards
+// was interrupted (or is still finishing) — the merge round then died with a
+// raw "Fleet ... already has an open wave" BEFORE it could offer the card it
+// exists to run. The steward registers nothing in a fresh wave anyway; the plan
+// wave is this run's wave, and finish() closes it below like any drained lane.
+const stewardAttachWaveId = stewardPlanChanges.length === 1
+  ? (stewardWaveByChange.get(stewardPlanChanges[0]) ?? null)
+  : null;// One open wave per fleet is the concurrency guard — but DIFFERENT fleets may
 // run in parallel (the user's "三个可以并行啊"). Default fleet keeps the old
 // single-backlog behavior; --fleet <name> opens a parallel lane.
 // Date.now() alone collides two lanes started in the same millisecond
 // (measured 2026-12-11: "UNIQUE constraint failed: wave_ledger.wave_id" when
 // parallel lanes launched back-to-back). A short random suffix makes the id
 // unique without losing the sortable timestamp prefix.
-const wave = createWave({ customId: `backlog-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, fleetId: arg("fleet", "tide-backlog"), capacity: Number(arg("limit", "4")) });
+const wave = stewardAttachWaveId
+  ? { waveId: stewardAttachWaveId }
+  : createWave({ customId: `backlog-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, fleetId: arg("fleet", "tide-backlog"), capacity: Number(arg("limit", "4")) });
+// `wave` above is owned by this run only when createWave made it. Early exits
+// (dry-run, refusal) close an owned wave so no lane is left open — but they
+// must never close the PLAN wave a steward merely attaches to: a dry-run that
+// closes the real plan wave would corrupt the very lane it was inspecting.
+const ownsRunWave = stewardAttachWaveId === null;
+const dispatchWaveId = stewardAttachWaveId ?? wave.waveId;
 
 // One plan task = one card. The prompt names the card's OWN row (id, kind,
 // acceptance) so a worker never has to guess which slice of the change it owns:
@@ -789,6 +1000,17 @@ const wave = createWave({ customId: `backlog-${Date.now()}-${Math.random().toStr
 // same files. `row` is null on the legacy single-card path.
 function rowLines(change, openspecRoot, row) {
   if (!row) return [];
+  // The merge placeholder is a stage, not a slice: it owns no feature files and
+  // its "plan task" wording would invite an implementer reading of the card.
+  if (row.merge) {
+    return [
+      ``,
+      `THIS CARD is the MERGE placeholder of \`${change}\` (kind=review, role=tide-steward) — the LAST card of the plan, not another implementation slice.`,
+      `Its needs chain: ${(row.needs ?? []).map((n) => `\`${n}\``).join(", ") || "(none)"} — every plan card must be done before this card is offered.`,
+      `The plan file is ${openspecRoot}/changes/${change}/tasks.yaml (read it for the other tasks' boundaries).`,
+      `Your gate is the admission read-face: \`node scripts/tide.mjs admit --change ${change}\` must exit 0.`,
+    ];
+  }
   const acceptance = (row.acceptance ?? []).map((a) => a?.id ? `${a.id}(${a.kind})` : String(a?.kind ?? "?"));
   return [
     ``,
@@ -906,28 +1128,62 @@ function reviewerPromptFor(change, openspecRoot, { note = null, row = null } = {
 // the change, push the baseline branch — and reports what landed. This is the
 // dispatch shape `tide-merge`'s "0.5 主理人回合" calls; the coordinator session
 // only hands over the admit output and collects the result.
-function stewardPromptFor(change, openspecRoot, { note = null, row = null } = {}) {
-  return [
+function stewardPromptFor(change, openspecRoot, { note = null, row = null, branch = null, worktree = null, admit = null, mergeTaskId = null } = {}) {
+  const lines = [
     `MERGE OpenSpec change \`${change}\` in this working tree. You are the tide STEWARD role: your job is the merge round, NOT feature code.`,
     `Read ${openspecRoot}/changes/${change}/{proposal,design,tasks,specs} first.`,
     ...rowLines(change, openspecRoot, row),
     ...(note ? [``, `Operator note (constraints for THIS run — obey it):`, note] : []),
     ``,
-    `Precondition: \`tide admit --change ${change}\` exited 0 (the note carries its output). If it did not, STOP and report BLOCKED(no-admit) — a steward never opens a merge the gate refused.`,
-    ``,
+  ];
+  if (branch) lines.push(`Lane branch (the branch this change's cards were dispatched on): \`${branch}\``);
+  if (worktree) lines.push(`Worktree holding it: \`${worktree}\``);
+  if (branch || worktree) lines.push(``);
+  if (admit) {
+    // The runner ran the admission read-face BEFORE this card was dispatched:
+    // the steward gets the full verdict, not a summary it has to trust.
+    lines.push(
+      `Admit conclusion (\`tide admit --change ${change}\` ran by the runner before dispatch; exit ${admit.code ?? "?"}):`,
+      "```",
+      String(admit.output ?? "").trim() || "(no output)",
+      "```",
+      `If the ONLY missing segment is this card's own review row (\`${mergeTaskId ?? row?.taskId ?? "bl-" + change + "--merge"}:review\`), that is expected — this card IS that row, and you file it after the merge lands. Any OTHER missing segment → STOP and report BLOCKED(no-admit).`,
+      ``,
+    );
+  } else {
+    lines.push(
+      `Precondition: \`tide admit --change ${change}\` exited 0 (the note carries its output). If it did not, STOP and report BLOCKED(no-admit) — a steward never opens a merge the gate refused.`,
+      // A merge placeholder is itself a kind=review ROW, so admit names it as
+      // owed until the merge round files its verdict. Without this sentence the
+      // steward would read its own row as a refusal and stop on every run.
+      ...(row?.merge
+        ? [`One exception, and ONLY this one: if the missing segment is \`${row.taskId}:review\` — this very card — proceed. That row is the result of the merge round, filed at the end.`]
+        : []),
+      ``,
+    );
+  }
+  lines.push(
     `Your fixed actions (report real outputs, never fabricate):`,
     `- Locate the worker branch this change was dispatched on (the card records \`branch\`) and the worktree that holds it.`,
     `- \`git -C <worktree> status --porcelain\` first: another session's in-flight edits are a STOP, not a cleanup.`,
     `- Merge with \`git -C <repo> merge --no-ff <worker-branch>\` into the baseline branch; a conflict is resolved in the worktree and named in your report.`,
     `- \`openspec validate <change-id> --strict && openspec archive <change-id>\`; back up \`openspec/changes/<id>/specs/\` before archiving.`,
     `- Push the baseline branch (\`git -C <repo> push origin <baseline>\`) — multi-repo changes push every repo.`,
+    `- Post-merge 判据重跑: run \`node scripts/tide.mjs admit --change ${change}\` again and paste the REAL output — a merge that cannot re-pass admission is not a landing.`,
+    // The merge placeholder's own gate re-runs admit, and admit only sees a
+    // passing review stage once this row is filed — that filing is the merge
+    // round's signature, never a pass written before the merge happened.
+    ...(row?.merge
+      ? [`- File this card's verdict AFTER the merge landed (never before): \`tide review-state ${row.taskId} --verdict pass --reasons "merged <sha>; post-merge admit: <结论>"\`. If the merge or the post-merge admit fails, do NOT file pass — the card must stay un-passed, that is the honest outcome.`]
+      : []),
     `- Report: base branch, merged sha, archived path, push result — exact commands + real output.`,
     ``,
     `Hard rules:`,
     `- Do NOT write or edit feature code; the merge round moves commits, it does not author them.`,
     `- Do NOT \`git add -A\` / \`git reset --hard\`; only the files this change names may ride the merge.`,
     `- Do NOT merge main, and do NOT fabricate a push: a refused push is reported with the exact error.`,
-  ].join("\n");
+  );
+  return lines.join("\n");
 }
 
 // Derive a task's file whitelist from the change's own docs. The gate's
@@ -1034,14 +1290,47 @@ for (const change of changeList) {
       process.exit(2);
     }
     const specs = planCardSpecs({ plan: taskPlan, changeId: change, taskIdPrefix: "bl" });
+    // The closing steward round needs a row to land on: one merge placeholder,
+    // queued behind every plan card. `--role steward` runs land on THIS card
+    // only — the plan cards are already done and must not be re-dispatched.
+    const mergeSpec = mergePlaceholderSpec({
+      changeId: change,
+      planSpecs: specs,
+      dbPath,
+      files: [`${openspecRoot}/changes/${change}/`],
+    });
+    if (specs.some((s) => s.taskId === mergeSpec.taskId)) {
+      console.error(`[tide-run-backlog] ${change}: 计划里已有一张 ${mergeSpec.taskId}——merge 占位卡与 plan 卡 id 冲突，不派发`);
+      process.exit(2);
+    }
+    const isMergeRound = ROLE === "steward";
+    const cardSpecs = isMergeRound ? [mergeSpec] : [...specs, mergeSpec];
+    // A steward round registers its card in the wave the plan ran in (resolved
+    // above); every other round opens its own wave as before.
+    const cardWaveId = isMergeRound ? (stewardWaveByChange.get(change) ?? wave.waveId) : wave.waveId;
     const envGatedRows = taskPlan.tasks
       .filter((t) => t.cls === "env-gated")
       .map((t) => ({ id: t.id, text: `plan task ${t.id}（cls=env-gated；真机/CI 轮才判）` }));
-    console.log(`[tide-run-backlog] ${change}: tasks.yaml ${specs.length} 张卡 — ${specs.filter((s) => s.kind === "implement").length} implement / ${specs.filter((s) => s.kind === "review").length} review / ${specs.filter((s) => s.kind === "verify").length} verify（${envGatedRows.length} 条环境门，来自 cls）`);
+    console.log(`[tide-run-backlog] ${change}: tasks.yaml ${specs.length} 张卡 — ${specs.filter((s) => s.kind === "implement").length} implement / ${specs.filter((s) => s.kind === "review").length} review / ${specs.filter((s) => s.kind === "verify").length} verify（${envGatedRows.length} 条环境门，来自 cls）；+1 merge 占位卡（role=${MERGE_PLACEHOLDER_ROLE}，needs=全部 ${specs.length} 张）`);
+    if (isMergeRound) {
+      console.log(`[tide-run-backlog] ${change}: steward 回合只派 merge 占位卡 ${mergeSpec.taskId}（过滤 ${specs.length} 张 implement/review/verify 分卡，不重置已 done 行）`);
+    }
     // A review card is judged by the diff, a verify card by real evidence: the
-    // prompt is chosen by kind, never by the operator's global --role.
+    // prompt is chosen by kind, never by the operator's global --role. The
+    // merge placeholder is a REVIEW-kind card but a STEWARD role — its prompt
+    // is the merge round (and, in a steward run, carries the real admit output).
     const promptForSpec = (spec) => {
       const note = arg("note", null);
+      if (spec.merge) {
+        return stewardPromptFor(change, openspecRoot, {
+          note,
+          row: spec,
+          branch,
+          worktree: runCwd,
+          admit: isMergeRound ? (stewardAdmitByChange.get(change) ?? null) : null,
+          mergeTaskId: spec.taskId,
+        });
+      }
       if (spec.kind === "review") return reviewerPromptFor(change, openspecRoot, { note, row: spec });
       if (spec.kind === "verify") return verifierPromptFor(change, openspecRoot, { note, row: spec });
       return promptFor(change, openspecRoot, { envGated: envGatedRows, note, subagents: harnessConfig?.subagents ?? "prefer", row: spec });
@@ -1055,7 +1344,7 @@ for (const change of changeList) {
         ? { codeable: [], envGated: [spec.id] }
         : { codeable: ids };
     };
-    for (const spec of specs) {
+    for (const spec of cardSpecs) {
       const taskId = spec.taskId;
       // The gate's whitelist is the plan's `files`; a task that declares none
       // inherits the change's derived scope (the change dir is always in scope).
@@ -1066,7 +1355,7 @@ for (const change of changeList) {
         taskId,
         title: change,
         prompt: promptForSpec(spec),
-        waveId: wave.waveId,
+        waveId: cardWaveId,
         changeId: change,
         repo: repoRoot,
         baseSha,
@@ -1095,11 +1384,12 @@ for (const change of changeList) {
           change, taskId, id: spec.id, kind: spec.kind, role: spec.role,
           pack: spec.pack, agent: spec.agent,
           needs: spec.needs, ledgerNeeds, deliverable: spec.deliverable, acceptance: spec.acceptance, legacy: false,
+          ...(spec.merge ? { merge: true } : {}),
         })}`);
       }
-      built.push({ change, taskId, id: spec.id, kind: spec.kind, role: spec.role, pack: spec.pack, agent: spec.agent, needs: spec.needs, legacy: false, repos: null, pairId: null, hasSpec, card });
+      built.push({ change, taskId, id: spec.id, kind: spec.kind, role: spec.role, pack: spec.pack, agent: spec.agent, needs: spec.needs, legacy: false, repos: null, pairId: null, hasSpec, card, ...(spec.merge ? { merge: true } : {}) });
     }
-    groups.push({ change, plan: true, repos: null, pairId: null, taskIds: specs.map((s) => s.taskId), hasSpec });
+    groups.push({ change, plan: true, repos: null, pairId: null, taskIds: cardSpecs.map((s) => s.taskId), hasSpec });
     continue;
   }
 
@@ -1303,7 +1593,7 @@ if (legacyChanges.length > 0) {
 }
 
 if (dryRun) {
-  closeWave(wave.waveId); // no dispatch → no open wave left behind
+  if (ownsRunWave) closeWave(wave.waveId); // no dispatch → no open wave left behind (never the attached plan wave)
   console.log(`[tide-run-backlog] --dry-run: ${built.length} card(s) planned, nothing dispatched.`);
   return 0;
 }
@@ -1319,7 +1609,7 @@ if (!has("allow-in-flight")) {
   try {
     for (const dir of guarded) assertRepoDispatchable(dir, { expectBranch });
   } catch (e) {
-    closeWave(wave.waveId); // refused run leaves no open wave behind
+    if (ownsRunWave) closeWave(wave.waveId); // refused run leaves no open wave behind (never the attached plan wave)
     console.error(`[tide-run-backlog] ${e.message}`);
     return 3;
   }
@@ -1338,7 +1628,7 @@ const written = reclaimAndRegister(built, {
   log: (line) => console.log(`[tide-run-backlog] ${line}`),
 });
 if (written.error) {
-  closeWave(wave.waveId);
+  if (ownsRunWave) closeWave(wave.waveId);
   console.error(`[tide-run-backlog] ${written.error.change}: 旧任务 ${written.error.taskId} 仍有 active claim (${written.error.code})，拒绝重派——先 settle 再派（单卡恢复: tide requeue ${written.error.taskId}）`);
   return 3;
 }
@@ -1577,12 +1867,22 @@ try {
     // the next run (tide-budget-enforcement pins that). Other cards may still
     // take later rounds.
     const refusedThisRun = new Set();
+    // A run dispatches ONLY the cards it built. For an own wave this is a
+    // tautology (a fresh wave holds nothing else), but a steward round ATTACHES
+    // to the plan wave (stewardAttachWaveId): that lane can still hold `offered`
+    // implement/review/verify cards (the implementer run was interrupted, or is
+    // still finishing) — the very state the attach exists for. Without this
+    // filter the merge round would dispatch those cards too (same wave = same
+    // offer list), re-running the plan it is supposed to close. This is the
+    // dispatch-side twin of the "steward 不能重派分卡" refusal above.
+    const ownTaskIds = new Set(built.map((b) => b.taskId));
+    const ownOffers = (waveId) => ownOffersOf(listTaskOffers(waveId), ownTaskIds);
     for (let round = 1; round <= maxRounds; round += 1) {
       // Batch admit → dispatch each admitted task. A refused task is never
       // dispatched: it stays `offered` (the correct "still owed" state — not
       // blocked, not failed), the refusal is recorded in session_budget_refusals
       // by admitSession itself, and the reason is printed with the report below.
-      const openOffers = listTaskOffers(wave.waveId);
+      const openOffers = ownOffers(dispatchWaveId);
       const dispatchable = openOffers.filter((t) => !refusedThisRun.has(t.taskId));
       const offeredNow = dispatchable.slice(0, limitPerRound);
       if (offeredNow.length === 0) {
@@ -1660,12 +1960,16 @@ try {
             // The lane that produced the evidence. A plan card's kind names it;
             // a legacy card keeps the operator's --role (the pre-change field).
             // `steward` is its own provenance: a merge round must not read as an
-            // implementer's gate evidence (merge-steward-lane 3.3).
-            byRole: task?.kind === "verify" ? "verifier"
-              : task?.kind === "review" ? "reviewer"
-                : ROLE === "verifier" ? "verifier"
-                  : ROLE === "reviewer" ? "reviewer"
-                    : ROLE === "steward" ? "steward" : "implementer",
+            // implementer's gate evidence (merge-steward-lane 3.3), and the
+            // plan's merge placeholder is kind=review with role=tide-steward —
+            // judging it by kind alone would file the merge round as a REVIEWER
+            // verdict and pollute the review stage admit reads.
+            byRole: task?.card?.source?.tide?.[TIDE_CARD_ROLE_FIELD] === MERGE_PLACEHOLDER_ROLE ? "steward"
+              : task?.kind === "verify" ? "verifier"
+                : task?.kind === "review" ? "reviewer"
+                  : ROLE === "verifier" ? "verifier"
+                    : ROLE === "reviewer" ? "reviewer"
+                      : ROLE === "steward" ? "steward" : "implementer",
           });
           // 交付纪律（tide-worker-commit-discipline 1.2 / 裁决 A）：gate pass 而
           // worktree 仍有未提交变更，就是 b7 的形态——交付只活在 worktree 上，
@@ -1730,14 +2034,18 @@ try {
       // settle inside dispatchTask), so a needs edge may have just become
       // satisfied. This is the ONE place a queued card is retried: done
       // prerequisites pass the gate, blocked/ready ones keep `needs_pending`.
-      const promoted = offerQueuedCards({ waveId: wave.waveId, listTaskLedger, offerTask });
+      const promoted = offerQueuedCards({ waveId: dispatchWaveId, listTaskLedger, offerTask, needsSatisfied });
       if (promoted.offered.length > 0) {
         console.log(`[tide-run-backlog] round ${round}: needs 链推进 ${promoted.offered.length} 张卡转 offered: ${promoted.offered.join(", ")}`);
       }
       for (const d of promoted.dangling) {
         console.error(`[tide-run-backlog] round ${round}: ${d.taskId} needs 悬空 ${d.missing.join(", ")}——不静默等待`);
       }
-      const offersLeft = listTaskOffers(wave.waveId);
+      // Scoped to this run's own cards for the same reason as `openOffers`: on
+      // an attached plan wave the lane's foreign offers (leftover plan cards)
+      // are not this run's remainder — counting them would report "no_output"
+      // for a merge round that actually drained everything it owned.
+      const offersLeft = ownOffers(dispatchWaveId);
       const dispatchableLeft = offersLeft.filter((t) => !refusedThisRun.has(t.taskId)).length;
       const decision = nextBacklogRound({ round, maxRounds, dispatched: admitted.length, offers: dispatchableLeft });
       roundTally.push({ round, dispatched: admitted.length, promoted: promoted.offered.length, offersLeft: offersLeft.length, decision });
@@ -1884,7 +2192,11 @@ function exportTails() {
 }
 const finish = (code, line) => {
   exportTails();
+  // A steward round attaches to the plan wave instead of opening one (see the
+  // stewardAttachWaveId block): `wave.waveId` IS that lane, so this close is the
+  // same invariant — the wave this run drained ends closed — for both shapes.
   closeWave(wave.waveId);
+  if (dispatchWaveId !== wave.waveId) { try { closeWave(dispatchWaveId); } catch { /* already gone */ } }
   // Batch-collection compliance check (role-dispatch-by-default G3): before the
   // wave closes, say loudly whether the coordinator itself verified anything a
   // verifier role should own. Advisory only — it prints, never changes the exit
