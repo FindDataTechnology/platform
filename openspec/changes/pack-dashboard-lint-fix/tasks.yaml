@@ -1,0 +1,23 @@
+# 机器可读任务计划 —— 派发器唯一读取的任务来源；tasks.md 是本文件的人读投影。
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: pack-dashboard-lint-fix
+    files:
+      - lib/pack-dashboard-spec.js
+    acceptance:
+      - id: object-has-own
+        kind: file-contains
+        target: lib/pack-dashboard-spec.js
+        expect: "Object.hasOwn(files, entry)"
+      - id: no-prototype-builtin
+        kind: command-succeeds
+        command: "! grep -q 'hasOwnProperty.call(files' lib/pack-dashboard-spec.js"
+      - id: spec-tests-still-green
+        kind: command-succeeds
+        command: node --test lib/pack-dashboard-spec.test.mjs
+      - id: lint-clean
+        kind: command-succeeds
+        command: ./node_modules/.bin/biome check lib/pack-dashboard-spec.js
+    cls: codeable
