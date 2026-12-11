@@ -179,5 +179,13 @@ function main(argv = process.argv.slice(2)) {
   return result.ok ? 0 : 1;
 }
 
-const invokedDirectly = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+// `node --test` executes this file with argv[1] = itself; without the env
+// guard the CLI main() would run and exit 2 wherever no fleet-packs checkout
+// exists (CI!), turning the gate's own test red for the wrong reason. Under
+// the test runner we only expose functions + run the self-test through the
+// dedicated case below.
+const invokedDirectly = process.argv[1]
+  && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))
+  && !process.env.NODE_TEST_CONTEXT
+  && !process.argv.includes("--test");
 if (invokedDirectly) process.exitCode = main();
