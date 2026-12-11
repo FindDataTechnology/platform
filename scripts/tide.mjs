@@ -539,15 +539,34 @@ export function budgetStatusView(status = {}, refusals = []) {
  * different attempt. Returns `{waveId, tasks}` or null when the ledger has no
  * row for the change at all (the caller turns that into exit 2, never a
  * fabricated "ok").
+ *
+ * Read failures are NOT "no rows": swallowing them used to answer exit 2
+ * ("change 在台账里没有任何任务行") for a corrupt/locked ledger — a fact about a
+ * change nothing proved. They also must not skip one unreadable wave and judge
+ * an older one: that verdict would belong to a different attempt. Both cases
+ * throw `TIDE_ADMIT_LEDGER_READ`; only a successfully-read ledger with zero
+ * matching rows answers `null`.
  */
 export function findChangeWave(ledger, changeId) {
   const id = String(changeId ?? "").trim();
-  if (!id || !ledger || typeof ledger.listWaves !== "function") return null;
+  if (!id) return null;
+  const readError = (what, cause) => {
+    const err = new Error(`台账读取失败（${what}）：${cause?.message ?? cause}`);
+    err.code = "TIDE_ADMIT_LEDGER_READ";
+    err.cause = cause;
+    return err;
+  };
+  if (!ledger || typeof ledger.listWaves !== "function") {
+    // A caller without a ledger is a wiring bug, not a statement about the change.
+    throw readError("缺少 listWaves", "调用方没有接台账");
+  }
   let waveIds = [];
-  try { waveIds = ledger.listWaves({}) ?? []; } catch { return null; }
+  try { waveIds = ledger.listWaves({}) ?? []; }
+  catch (err) { throw readError("listWaves", err); }
   for (const waveId of waveIds) {
     let tasks = [];
-    try { tasks = ledger.listTaskLedger(waveId) ?? []; } catch { continue; }
+    try { tasks = ledger.listTaskLedger(waveId) ?? []; }
+    catch (err) { throw readError(`wave ${waveId}`, err); }
     if (tasks.some((t) => t?.changeId === id)) return { waveId, tasks };
   }
   return null;
@@ -578,11 +597,14 @@ export function admitView(result = {}) {
  * `tide admit` human face: each stage's taskId + verdict, then the missing
  * segments in the exact `<taskId>:<stage>` spelling `mergeGateFor` produced, so
  * a reader can hand the same string to `tide ask`. Missing is always printed —
- * "nothing missing" is a verdict, not something to leave silent.
+ * "nothing missing" is a verdict, not something to leave silent. When the
+ * caller knows which wave was judged, the header names it: the same change can
+ * have rows in several waves and "可合" is only about one of them.
  */
-export function admitHumanLines(view) {
+export function admitHumanLines(view, { waveId = null } = {}) {
   const v = admitView(view);
-  const lines = [`tide admit: ${v.changeId ?? "(unknown)"} — ${v.ok ? "可合" : "不可合"}`];
+  const scope = waveId ? `（波次 ${waveId}）` : "";
+  const lines = [`tide admit: ${v.changeId ?? "(unknown)"} — ${v.ok ? "可合" : "不可合"}${scope}`];
   const stages = [
     ["implement", v.evidence.implement, (e) => `status=${e?.status ?? "?"} gate=${e?.gate ?? "未判"}`],
     ["review", v.evidence.review, (e) => `verdict=${e?.verdict ?? "未表态"}`],
@@ -816,12 +838,24 @@ async function main(argv) {
     // This verb is the reader: ledger rows → mergeGateFor → verdict + an
     // auditable `task.merge_admission` event. It never writes done/merged.
     const positional = argv[1] && !String(argv[1]).startsWith("--") ? argv[1] : null;
-    const changeId = flagValue(argv, "change") ?? positional;
+    const rawChange = flagValue(argv, "change") ?? positional;
+    // `--change --json` used to read the flag itself as the change id and then
+    // blame the ledger ("change --json 没有任何任务行"). A flag-looking or empty
+    // value is a usage error — exit 2 with usage, not a verdict about a change
+    // nobody named.
+    const changeId = rawChange != null && !String(rawChange).startsWith("--") ? String(rawChange).trim() : "";
     if (!changeId) {
       console.error("tide admit 需要 --change <change-id>：tide admit --change <id> [--json]");
       return 2;
     }
-    const found = findChangeWave(ledger, changeId);
+    let found;
+    try { found = findChangeWave(ledger, changeId); }
+    catch (err) {
+      // Fail closed: an unreadable ledger/row is not "no task rows", and judging
+      // from a partially-read ledger would answer for evidence nobody saw.
+      console.error(`tide admit: ${err?.message ?? err}`);
+      return 2;
+    }
     if (!found) {
       console.error(`tide admit: change ${changeId} 在台账里没有任何任务行（先 dispatch，或 tide list 看已有任务）`);
       return 2;
@@ -831,17 +865,42 @@ async function main(argv) {
     // row in a mixed wave must not count as one of this change's evidences.
     const tasks = found.tasks.filter((t) => t?.changeId === changeId);
     let reviews = [];
-    try { reviews = ledger.listReviews(found.waveId, { changeId }); } catch { reviews = []; }
+    try { reviews = ledger.listReviews(found.waveId, { changeId }); }
+    catch (err) {
+      console.error(`tide admit: 台账读取失败（listReviews wave ${found.waveId}）：${err?.message ?? err}`);
+      return 2;
+    }
     const { mergeGateFor } = await import("../server/tide-task-plan.js");
     // `recordEvent` is the ledger's own event writer — same signature
-    // (taskId, kind, {detail, now}) `mergeGateFor` calls it with, so the
-    // admission verdict lands in task_events with missing + evidence.
-    const result = mergeGateFor({ changeId, tasks, reviews, recordEvent: ledger.recordTaskEvent });
+    // (taskId, kind, {detail, now}) `mergeGateFor` calls it with — plus two
+    // additions the raw writer could not give us:
+    //   · `waveId` in the detail: the verdict is scoped to the newest wave that
+    //     carries rows (design D), and without it the trail cannot prove which
+    //     attempt was judged;
+    //   · a failure latch: the spec makes the trace a MUST, so a verdict that
+    //     could not be recorded is never presented as if it were auditable.
+    let eventError = null;
+    const recordEvent = (taskId, kind, payload = {}) => {
+      try {
+        ledger.recordTaskEvent(taskId, kind, {
+          ...payload,
+          detail: { ...(payload?.detail ?? {}), waveId: found.waveId },
+        });
+      } catch (err) {
+        eventError = err;
+      }
+    };
+    const result = mergeGateFor({ changeId, tasks, reviews, recordEvent });
+    if (eventError) {
+      console.error(`tide admit: 判定无法留痕（task.merge_admission 写入失败）：${eventError?.message ?? eventError}`);
+      console.error("tide admit: 本次求值不作准入依据（先修台账写入，再重跑）");
+      return 2;
+    }
     const view = admitView(result);
     if (json) {
       console.log(JSON.stringify(view, null, 2));
     } else {
-      for (const line of admitHumanLines(view)) console.log(line);
+      for (const line of admitHumanLines(view, { waveId: found.waveId })) console.log(line);
     }
     return view.ok ? 0 : 1;
   }

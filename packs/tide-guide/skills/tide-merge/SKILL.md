@@ -17,10 +17,10 @@ tide admit --change <changeId>      # 读台账三证据给 verdict；--json 给
 ```
 - **exit 0 才可合**：implement done 且 gate pass、review pass、verify pass（或环境尾巴待验）三段齐，才进下面 1-4。
 - **exit 1 不可合**：`缺失:` 点名哪张卡哪段没过（如 `bl-x--2.1:review`）——停下 `tide ask <id> "补证据"` 补完再跑，**不许口头放行**。
-- **exit 2**：用法错，或该 change 在台账里没有任何任务行（先 dispatch）；两种都不算过。
+- **exit 2**：用法错、台账读不到或留痕写不进，或该 change 在台账里没有任何任务行（先 dispatch）；都不算过。
 ```text
 $ tide admit --change facet-components
-tide admit: facet-components — 可合
+tide admit: facet-components — 可合（波次 backlog-…）
   implement facet-components--1.1  status=done gate=pass
   review    facet-components--2.1  verdict=pass
   verify    facet-components--3.1  verdict=pass gate=pass
