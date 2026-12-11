@@ -1085,7 +1085,22 @@ async function main(argv) {
       console.log("tide: 该任务无记录 sessionId（可能是 acp runner 非 facet，或 turn 未产会话）。");
       console.log(`      可显式: tide ask <id> "..." --session <sid>；会话目录 ${work}（${resolved.source === "task" ? "任务 runCwd" : "--cwd"}）。`);
     }
-    const harness = flagValue(argv, "harness", process.env.FACET_HARNESS || "acp");
+    // Same layered resolution the dispatcher uses (harness-default-resolution):
+    // explicit --harness > FACET_HARNESS env > the configured priority order
+    // (user 2026-12-11: ACP must prefer doubao; "acp" was a bare alias that
+    // bypassed the preference plane — the config said doubao and this path
+    // still launched the default ACP provider).
+    let harness = flagValue(argv, "harness", process.env.FACET_HARNESS || null);
+    if (!harness) {
+      try {
+        const { loadHarnessConfig, resolvePreferredHarness } = await import("../facet/cli/harness-config.mjs");
+        const { availableLocalHarnesses } = await import("../server/acp-local-harnesses.js");
+        const cfg = loadHarnessConfig();
+        harness = resolvePreferredHarness({ priority: cfg.priority, available: availableLocalHarnesses() }) || "doubao";
+      } catch {
+        harness = "doubao"; // the fleet default; losing config must not resurrect the old alias
+      }
+    }
     const launch = facetChatArgs({ prompt: text, work, harness, model: flagValue(argv, "model"), resume: sid });
     execFileSync(launch.command, launch.args, { cwd: work, stdio: "inherit" });
     return 0;
