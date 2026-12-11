@@ -56,10 +56,11 @@
 
 ## 事实 6：发行物（npm 安装的 facet）不带任何页面壳
 
-- `scripts/build-facet-cli.mjs` 的产物 `facet/cli/dist/` 实测无 `web/` 目录：`ls facet/cli/dist/` = `board/ dsh-profile-template/ guides/ schemas/ facet.js …`，`dist/board/` 下也没有 `web/`。
-- `boardWebDist()` 三个候选（`dist/board/web/`、`../web/dist`、`web/dist`）在发行包里全部落空 ⇒ 发布安装的 `facet dashboard` 只起 API，页面壳按设计打「缺失——SPA 未构建」。
-- 对「本地优先」的含义：repo 检出形态修好 dist 即可用（事实 2b）；**npm 安装形态下没有可修的 dist——平台 SPA 根本没进包**。要么 build 把平台 SPA 打进 `dist/board/web/`（`files: ["dist/"]` 已覆盖该路径，只缺构建步骤），要么由外部（网关/CDN）提供壳。
-- 复跑：`node scripts/build-facet-cli.mjs && ls facet/cli/dist/board/ | grep web || echo NO_WEB_SHELL`。
+- 用户机器上的实际入口链：`which facet` = `/opt/homebrew/bin/facet` → npm link → `~/finddata/paas-tide/facet/cli`（全局 0.5.5，构建于 12-10/12-11，**有 dashboard 子命令**）。用户跑的就是这条链；此链的 dashboard 服务入口 = `facet/cli/dist/board/index.js`（bundle），**页面壳解析 `dist/board/web`——发行包里没有这个目录**。
+- `scripts/build-facet-cli.mjs` 的产物 `facet/cli/dist/` 实测无 `web/` 目录；`boardWebDist()` 三个候选（`dist/board/web/`、`../web/dist`、`web/dist`）在发行包里全部落空 ⇒ 发布安装的 `facet dashboard` 只起 API，页面壳按设计打「缺失——SPA 未构建」。
+- **实证修复方向可行**（我已亲手验证后回滚）：把平台 SPA 拷进 `facet/cli/dist/board/web/` 后重启，`boardWebDist` 立刻选中它（启动行「页面壳 /…/dist/board/web」），ego 实测 `/tide` 渲染 22440 字符、导航含 Tide、到达「Tide board not connected」诚实块（剩余=同源缺省）。即候选 1 是为发行布局留的正确落点，**只缺构建步骤把 SPA 拷进去**（`files: ["dist/"]` 已覆盖该路径）。
+- 复跑：`node scripts/build-facet-cli.mjs && ls facet/cli/dist/board/ | grep web || echo NO_WEB_SHELL`；放壳后 `node facet/cli/dist/facet.js dashboard --no-open --port 3212`，启动行应显示 `页面壳 <...>/dist/board/web`。
+- 对「本地优先」的含义：repo 检出形态修好 dist 即可用（事实 2b）；**npm 安装形态下没有可修的 dist——平台 SPA 根本没进包**。要么 build 把平台 SPA 打进 `dist/board/web/`，要么由外部（网关/CDN）提供壳。
 
 ## 建议提案岗回答（判读留给它）
 
