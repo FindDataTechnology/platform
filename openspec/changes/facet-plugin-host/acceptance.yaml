@@ -1,0 +1,13 @@
+# ac-pad-1/2 的场景证据声明（openspec: story-evidence-binding）。
+# ac-pad-1/2 的判据对象是真实装/卸行为——audit-ledger 真包全链测试就是它。
+scenarios:
+  - story: us-plugin-add-only-diff
+    scenario: ac-pad-1
+    kind: command-succeeds
+    target: node --test test/audit-ledger-plugin.test.mjs
+    expect: "8 pass"
+  - story: us-plugin-add-only-diff
+    scenario: ac-pad-2
+    kind: command-succeeds
+    target: node --test test/audit-ledger-plugin.test.mjs
+    expect: "8 pass"
