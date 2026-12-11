@@ -34,8 +34,8 @@
 
 ## 5. 真实验收与收口（真机门）
 
-- [ ] 5.1 local 模式派一次真波次（小 change）→ `/api/tide/overview` 与 `/api/tide/tasks` 都能读到且一致 — **verify**: 两端数据字段对齐；gate verdict 可见
-- [ ] 5.2 hosted 模式（登录后）只读可见同一台账 — **verify**: 登录 200、匿名 401、写面 404
+- [x] 5.1 local 模式派一次真波次（小 change）→ `/api/tide/overview` 与 `/api/tide/tasks` 都能读到且一致 — **verify**: 两端数据字段对齐；gate verdict 可见
+- [x] 5.2 hosted 模式（登录后）只读可见同一台账 — **verify**: 登录 200、匿名 401、写面 404
 - [ ] 5.3 `openspec validate facet-board-hardening --strict` + 归档 — **verify**: 退出码 0；主 specs 出现 `facet-tide-console`
 
 ## Workflow follow-up
