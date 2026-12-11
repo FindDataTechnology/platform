@@ -45,4 +45,8 @@
 - [ ] 2.1 `scripts/test-task-flow-passthrough.mjs` 6.1 残留（快照 28 shard 3 红）— **verify**: 6/6 绿（已交付，lane mig61b）
 
 - [ ] 2.2 `scripts/test-queue-staleness.mjs`（19/21）与 `scripts/test-repair-queue-dispatch.mjs`（0/3）— 6.1 残留同族（快照 28 shard 4 红） — **verify**: 两文件全绿
-- [ ] 2.3 `e2e/task-lifecycle.spec.js:86` ack.state 断言过时（6.1 首 tick 即时执行，run-now 回 "working" 而非 "queued"；快照 28/29 e2e aggregator 两晚同红）— **verify**: 断言改为接受 working|queued（意图「run-now 被接受且开始执行」保留）；CI e2e aggregator 绿
+- [x] 2.3 `e2e/task-lifecycle.spec.js:86` ack.state 断言过时（6.1 首 tick 即时执行，run-now 回 "working" 而非 "queued"；快照 28/29 e2e aggregator 两晚同红）— **verify**: 断言改为接受 working|queued（意图「run-now 被接受且开始执行」保留）；CI e2e aggregator 绿
+  - 验证：`node --check e2e/task-lifecycle.spec.js` → exit 0（SYNTAX_OK）；本机 8GB 不跑 e2e，判事在 CI e2e shard 4
+  - 修法（快照 29 日志实锤）：6.1 首 tick 即时执行，cron_run 回执从 queued 变 working（Expected queued Received working）。
+    断言改为 `expect(["queued", "working"].includes(ack.state)).toBe(true)`，保留意图「run-now 被接受且立即开始执行」；
+    附近注释同步机制词（ack 报 queued→working，首 tick 即时开跑）。

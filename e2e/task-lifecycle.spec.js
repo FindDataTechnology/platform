@@ -3,7 +3,8 @@ import { gotoChat, pinLocaleEn, waitForIdle } from "./helpers.js";
 
 // Task lifecycle on the fast (dead-LLM) project (spec: task-engine). The dead
 // gateway makes every execution fail deterministically, which is exactly the
-// lifecycle under test: run-now acks `queued`, the execution lands `failed`
+// lifecycle under test: run-now is accepted and starts executing (the ack
+// reports `queued`→`working`), the execution lands `failed`
 // with an error gist, the row offers re-run, and a re-run executes again
 // (history grows) and fails again. `done`/`interrupted`/restart-repair are
 // covered by the unit suite (engine-level restart simulation) and the @smoke
@@ -77,13 +78,15 @@ test.describe("Task lifecycle (fast, dead LLM)", () => {
     expect(job.state).toBe(null);
 
     try {
-      // Run-now acks the queued state.
+      // Run-now is accepted and starts executing immediately: since 6.1 the
+      // kernel's first tick runs the job at once, so the ack reports either
+      // the `queued` state or the already-started `working` state.
       const ack = await wsCall(page, {
         send: { type: "cron_run", jobId: job.id },
         collect: "cron_run_started",
       });
       expect(ack.success).toBe(true);
-      expect(ack.state).toBe("queued");
+      expect(["queued", "working"].includes(ack.state)).toBe(true);
 
       // The dead gateway fails the turn → the row reaches `failed` with a
       // visible error gist and a re-run affordance (en locale: Failed badge).
