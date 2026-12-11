@@ -41,6 +41,7 @@
 import { readFileSync } from "node:fs";
 import yaml from "js-yaml";
 import { CARD_ASSERTION_KINDS } from "../facet/acceptance/acceptance.js";
+import { TIDE_GATE_CHECKS } from "./tide-task-fields.js";
 
 // The THREE dispatchable kinds. `merge` exists on the ledger (a merge card is a
 // task row) but is never authored in tasks.yaml — merging is a stewardship
@@ -373,6 +374,85 @@ function gateVerdictOf(task) {
   return ev.gateVerdict ?? ev.verdict ?? null;
 }
 
+/**
+ * `task.gate` event detail → the gate verdict record, whatever wrote it.
+ *
+ * Two writers persist this event and they disagree on shape:
+ *   · the dispatcher writes the verdict FLAT — {byRole, verdict, checks, …}
+ *     (server/tide-dispatch.js gateEventDetail);
+ *   · `tide regate` wraps it — {attempt, detail: {verdict, byRole, checks, …}}
+ *     (scripts/tide-regate.mjs).
+ * A reader that only knows one shape answers "未判" for cards the other wrote,
+ * which is the same "judged but silently unreadable" failure the gate read-face
+ * already fixed once (`gateView`). One unwrap, here, beside its only consumer.
+ * Returns null when there is no verdict to read — "no evidence", never "pass".
+ */
+export function normalizeGateDetail(detail) {
+  if (!detail || typeof detail !== "object") return null;
+  const inner = detail.detail && typeof detail.detail === "object" ? detail.detail : null;
+  if (inner && typeof inner.verdict === "string") return inner;
+  if (typeof detail.verdict === "string") return detail;
+  return null;
+}
+
+/**
+ * Is one `task.gate` detail verifier-grade evidence? (merge-steward-lane 1.1,
+ * design 决策 1/3 — the 止血 judgment.)
+ *
+ * Judged exactly the way `probe-role-dispatch-compliance` judges the same
+ * detail (scripts/probe-role-dispatch-compliance.mjs judgeTask): the verdict is
+ * only a verifier's when `byRole === "verifier"`. On top of provenance this
+ * requires the FOUR machine checks to all pass — a `pass` naming three of four
+ * is the same claim `completeTask` refuses — or the explicit
+ * `env_gated_pending` tail (codeable half verified, device tail named).
+ *
+ * Pure: it judges the detail it is handed and returns why when it refuses, so
+ * `tide admit` can print the reason instead of a bare "missing verify".
+ */
+export function verifierGateEvidenceOf(taskId, gateDetail = null, requiredChecks = TIDE_GATE_CHECKS) {
+  const base = {
+    kind: "implement-gate-detail",
+    sourceTaskId: taskId ?? null,
+    ok: false,
+    byRole: null,
+    verdict: null,
+    checks: 0,
+    failing: [],
+    envGatedPending: false,
+    tail: [],
+    reason: null,
+  };
+  const detail = normalizeGateDetail(gateDetail);
+  if (!detail) return { ...base, reason: "该卡没有可读的 task.gate 事件" };
+  const byRole = typeof detail.byRole === "string" && detail.byRole ? detail.byRole : null;
+  const verdict = typeof detail.verdict === "string" ? detail.verdict : null;
+  const checks = Array.isArray(detail.checks) ? detail.checks : [];
+  const required = Array.isArray(requiredChecks) && requiredChecks.length > 0 ? requiredChecks : [...TIDE_GATE_CHECKS];
+  const byId = new Map(checks.map((c) => [c?.id, c]));
+  const failing = [];
+  for (const id of required) {
+    const c = byId.get(id);
+    if (!c || c.status !== "pass") failing.push(id);
+  }
+  // Extra checks (a caller's own required set, e.g. cross-repo-pairing) must
+  // pass too — "four of my five" is not evidence either.
+  for (const c of checks) {
+    if (!required.includes(c?.id) && c?.status !== "pass") failing.push(c?.id ?? "?");
+  }
+  const allChecksPass = failing.length === 0;
+  const envGatedPending = verdict === "env_gated_pending";
+  const tail = Array.isArray(detail?.envGatedPending?.taskIds) ? detail.envGatedPending.taskIds.filter(Boolean) : [];
+  const ok = byRole === "verifier" && (allChecksPass || envGatedPending);
+  const reason = ok
+    ? null
+    : byRole !== "verifier"
+      ? `最新 task.gate 的 byRole=${byRole ?? "unknown"}（不是 verifier，不能自证）`
+      : !allChecksPass
+        ? `四检未全 pass：缺/未过 ${failing.join(", ")}`
+        : null;
+  return { ...base, ok, byRole, verdict, checks: checks.length, failing, envGatedPending, tail, reason };
+}
+
 function latestReviewFor(reviews, taskId) {
   let latest = null;
   for (const r of reviews) {
@@ -385,13 +465,23 @@ function latestReviewFor(reviews, taskId) {
 /**
  * Judge one change's merge admission from its ledger tasks + review rows.
  *
- *   mergeGateFor({ changeId, tasks, reviews, recordEvent? })
- *     -> { ok, changeId, missing: [...], evidence, envGatedPending, eventWritten }
+ *   mergeGateFor({ changeId, tasks, reviews, recordEvent?, gateDetailOf? })
+ *     -> { ok, changeId, missing: [...], evidence, envGatedPending, verifySource, … }
  *
  * `missing` entries are `<taskId>:<gate|review|verify>` (or the bare stage when
  * no task row of that kind exists) so the refusal names exactly what is owed.
+ *
+ * `gateDetailOf(taskId)` is the 止血 seam (merge-steward-lane 1.1): a legacy
+ * change carries only an implement card, so there is no verify ROW to read. The
+ * caller hands in a reader for the card's latest `task.gate` detail and the
+ * SAME verifier judgment the role-dispatch probe makes (`byRole=verifier` ∧
+ * four checks pass ∨ env_gated_pending) stands in for the row. Without the
+ * reader the old answer is unchanged, byte for byte — existing callers keep
+ * their behavior, and a change with a verify row never consults the fallback.
+ * `verifySource` names which channel was accepted: `verify-row` |
+ * `implement-gate-detail` | `missing`.
  */
-export function mergeGateFor({ changeId, tasks = [], reviews = [], recordEvent = null, now = Date.now() } = {}) {
+export function mergeGateFor({ changeId, tasks = [], reviews = [], recordEvent = null, gateDetailOf = null, now = Date.now() } = {}) {
   if (!changeId || typeof changeId !== "string") throw new Error("MERGE_GATE_CHANGE_ID_REQUIRED");
   const scoped = tasks.filter((t) => !t?.changeId || t.changeId === changeId);
   const implement = scoped.filter((t) => (t.kind ?? "implement") === "implement");
@@ -400,6 +490,7 @@ export function mergeGateFor({ changeId, tasks = [], reviews = [], recordEvent =
   const missing = [];
   const evidence = { implement: [], review: [], verify: [] };
   const envGatedPending = [];
+  let verifySource = "missing";
 
   if (implement.length === 0) missing.push("implement");
   for (const t of implement) {
@@ -417,19 +508,46 @@ export function mergeGateFor({ changeId, tasks = [], reviews = [], recordEvent =
     if (verdict !== "pass") missing.push(`${t.taskId}:review`);
   }
 
-  if (verify.length === 0) missing.push("verify");
-  for (const t of verify) {
-    const row = latestReviewFor(reviews, t.taskId);
-    const gate = gateVerdictOf(t);
-    const verdict = row?.verdict ?? null;
-    const pending = gate === "env_gated_pending";
-    evidence.verify.push({ taskId: t.taskId, verdict, gate, envGatedPending: pending });
-    if (pending) envGatedPending.push(...(t?.evidenceRef?.envGatedPending?.taskIds ?? []));
-    if (verdict !== "pass" && !pending) missing.push(`${t.taskId}:verify`);
+  if (verify.length === 0) {
+    const fallback = typeof gateDetailOf === "function"
+      ? implement
+        .map((t) => ({ task: t, judged: verifierGateEvidenceOf(t.taskId, gateDetailOf(t.taskId)) }))
+        .find((c) => c.judged.ok) ?? null
+      : null;
+    if (fallback) {
+      verifySource = "implement-gate-detail";
+      evidence.verify.push({
+        taskId: fallback.task.taskId,
+        kind: "implement-gate-detail",
+        byRole: fallback.judged.byRole,
+        verdict: fallback.judged.verdict,
+        gate: fallback.judged.verdict,
+        checks: fallback.judged.checks,
+        failing: fallback.judged.failing,
+        envGatedPending: fallback.judged.envGatedPending,
+        reason: null,
+      });
+      if (fallback.judged.envGatedPending) envGatedPending.push(...fallback.judged.tail);
+    } else {
+      // No row and no verifier-grade detail: the stage is owed, and a change
+      // must never read "mergeable" because a card happens to be done.
+      missing.push("verify");
+    }
+  } else {
+    verifySource = "verify-row";
+    for (const t of verify) {
+      const row = latestReviewFor(reviews, t.taskId);
+      const gate = gateVerdictOf(t);
+      const verdict = row?.verdict ?? null;
+      const pending = gate === "env_gated_pending";
+      evidence.verify.push({ taskId: t.taskId, verdict, gate, envGatedPending: pending });
+      if (pending) envGatedPending.push(...(t?.evidenceRef?.envGatedPending?.taskIds ?? []));
+      if (verdict !== "pass" && !pending) missing.push(`${t.taskId}:verify`);
+    }
   }
 
   const ok = missing.length === 0;
-  const detail = { changeId, ok, missing, evidence, envGatedPending: [...new Set(envGatedPending)] };
+  const detail = { changeId, ok, missing, evidence, envGatedPending: [...new Set(envGatedPending)], verifySource };
   let eventWritten = false;
   if (typeof recordEvent === "function") {
     // The merge target is the first implement task; a change with no implement
@@ -441,5 +559,5 @@ export function mergeGateFor({ changeId, tasks = [], reviews = [], recordEvent =
       eventWritten = true;
     }
   }
-  return { ok, changeId, missing, evidence, envGatedPending: detail.envGatedPending, detail, eventWritten };
+  return { ok, changeId, missing, evidence, envGatedPending: detail.envGatedPending, verifySource, detail, eventWritten };
 }

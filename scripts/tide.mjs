@@ -13,6 +13,8 @@
 //   tide show <taskId> [--json]                  # one task + its event trail
 //   tide events <taskId> [--json]                # raw task_events
 //   tide admit --change <id> [--json]            # merge admission: three evidences, exit 0|1|2
+//   tide review-state <taskId> --verdict pass|fail --reasons "r1;r2"
+//                                                # reviewer files a verdict into review_ledger
 //   tide dispatch --changes a,b --repo <r> --cwd <w>
 //                                    [--runner facet|acp] [--facet-harness dsh|acp]
 //                                    [--harness doubao|claude] [--model <m>]
@@ -49,7 +51,7 @@ import { runCwdOf } from "../server/tide-task-card.js";
 //              and dispatched INTO the package.
 const HOME_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const REPO = process.cwd();
-const TIDE_COMMANDS = ["status", "budget", "list", "show", "events", "admit", "dispatch", "ask", "cancel", "pair-repair", "env-round", "reconcile", "blueprint"];
+const TIDE_COMMANDS = ["status", "budget", "list", "show", "events", "admit", "review-state", "dispatch", "ask", "cancel", "pair-repair", "env-round", "reconcile", "blueprint"];
 
 /**
  * The exec-type worker scripts this wrapper delegates to. They live in
@@ -200,6 +202,10 @@ export function usageText() {
     "  admit --change <id>            合并准入：读该 change 的 implement/review/verify 任务行与审核记录，",
     "                                 经 mergeGateFor 出 verdict/missing；exit 0=可合 1=不可合 2=用法错误或 change 无任务行",
     "           [--json]              结构化输出 {ok, changeId, missing, evidence, envGatedPending}",
+    "  review-state <taskId> --verdict pass|fail --reasons \"r1;r2\"",
+    "           [--as <审核岗>] [--json]",
+    "                                 审核岗交结论：写 review_ledger（recordReview）；exit 0=pass 1=fail(已记 block) 2=用法/台账错",
+    "                                 fail 必须带 --reasons；admit 随后读到这条结论",
     "  dispatch --changes a,b --repo <r> --cwd <w> [--runner facet|acp]",
     "           [--harness doubao|claude] [--model <m>] [--pack <ref> [--agent <id>]]",
     "           [--fleet <lane>] [--repos id:path[:branch],...]  # 不同 lane 可并行；--repos 开跨仓成对派发",
@@ -577,6 +583,13 @@ export function findChangeWave(ledger, changeId) {
  * `{ok, changeId, missing[], evidence, envGatedPending[]}` — and nothing else,
  * so a consumer can rely on the key set (spec tide-merge-admission-cli).
  * Absent pieces become empty lists, never `undefined` keys.
+ *
+ * The 止血 seam (merge-steward-lane 1.2) reports WHICH channel answered the
+ * verify stage inside `evidence.verify[]` (`kind: "verify-row" |
+ * "implement-gate-detail"`) rather than as a sixth top-level key: the five-key
+ * set is asserted byte-exact by test/tide-admit.test.mjs ("--json 的键集就是
+ * spec 承诺的那五个"), and widening it is a spec delta for
+ * tide-merge-admission-cli — not something a reader change may do silently.
  */
 export function admitView(result = {}) {
   const evidence = result?.evidence ?? {};
@@ -601,7 +614,7 @@ export function admitView(result = {}) {
  * caller knows which wave was judged, the header names it: the same change can
  * have rows in several waves and "可合" is only about one of them.
  */
-export function admitHumanLines(view, { waveId = null } = {}) {
+export function admitHumanLines(view, { waveId = null, verifySource = null } = {}) {
   const v = admitView(view);
   const scope = waveId ? `（波次 ${waveId}）` : "";
   const lines = [`tide admit: ${v.changeId ?? "(unknown)"} — ${v.ok ? "可合" : "不可合"}${scope}`];
@@ -618,6 +631,24 @@ export function admitHumanLines(view, { waveId = null } = {}) {
     for (const row of rows) lines.push(`  ${stage.padEnd(9)} ${row?.taskId ?? "?"}  ${describe(row)}`);
   }
   lines.push(v.missing.length ? `  缺失: ${v.missing.join(", ")}` : "  缺失: （无）");
+  // Which channel answered the verify stage: a verify ROW, or the implement
+  // card's verifier `task.gate` (止血 seam). A reader who cannot see the
+  // difference would treat a stand-in as a full stage. The caller's
+  // `verifySource` (mergeGateFor's own word) wins; a bare view is classified
+  // from the evidence rows so direct callers of this projection still read it.
+  const source = typeof verifySource === "string" && verifySource
+    ? verifySource
+    : v.evidence.verify.some((e) => e?.kind === "implement-gate-detail")
+      ? "implement-gate-detail"
+      : v.evidence.verify.length
+        ? "verify-row"
+        : "missing";
+  const VERIFY_SOURCE = {
+    "verify-row": "verify 任务行",
+    "implement-gate-detail": "实现卡 task.gate（byRole=verifier 四检全 pass）",
+    missing: "无",
+  };
+  lines.push(`  证据来源: verify ← ${VERIFY_SOURCE[source] ?? source}`);
   if (v.envGatedPending.length) lines.push(`  环境尾巴待验: ${v.envGatedPending.join(", ")}`);
   if (!v.ok) lines.push(`  补证据后重跑: tide admit --change ${v.changeId}`);
   return lines;
@@ -871,6 +902,34 @@ async function main(argv) {
       return 2;
     }
     const { mergeGateFor } = await import("../server/tide-task-plan.js");
+    // The 止血 reader (merge-steward-lane 1.1/1.2): a legacy change carries ONE
+    // implement card, so the verify stage has no ROW to read. `mergeGateFor`
+    // accepts the same evidence `probe-role-dispatch-compliance` reads — the
+    // card's latest `task.gate` detail with byRole=verifier — but only if the
+    // caller hands it a reader. This is that reader: the event trail of one
+    // task, newest `task.gate` first (both writer shapes are unwrapped by
+    // `verifierGateEvidenceOf`).
+    //
+    // Read EAGERLY, before the judgment: a verdict is written to
+    // `task_events` by `mergeGateFor` itself, so a ledger read that fails
+    // halfway must abort the run (exit 2) instead of recording a "missing
+    // verify" that only means "could not read".
+    const gateDetails = new Map();
+    let gateReadError = null;
+    for (const t of tasks.filter((x) => (x.kind ?? "implement") === "implement")) {
+      try {
+        gateDetails.set(t.taskId, latestGateEvent(ledger.listTaskEvents(t.taskId)));
+      } catch (err) {
+        gateReadError = err;
+        break;
+      }
+    }
+    if (gateReadError) {
+      console.error(`tide admit: 台账读取失败（task_events，verify 回退证据）：${gateReadError?.message ?? gateReadError}`);
+      console.error("tide admit: 本次求值不作准入依据（读不全 ≠ 没有证据）");
+      return 2;
+    }
+    const gateDetailOf = (taskId) => gateDetails.get(taskId) ?? null;
     // `recordEvent` is the ledger's own event writer — same signature
     // (taskId, kind, {detail, now}) `mergeGateFor` calls it with — plus two
     // additions the raw writer could not give us:
@@ -890,7 +949,7 @@ async function main(argv) {
         eventError = err;
       }
     };
-    const result = mergeGateFor({ changeId, tasks, reviews, recordEvent });
+    const result = mergeGateFor({ changeId, tasks, reviews, recordEvent, gateDetailOf });
     if (eventError) {
       console.error(`tide admit: 判定无法留痕（task.merge_admission 写入失败）：${eventError?.message ?? eventError}`);
       console.error("tide admit: 本次求值不作准入依据（先修台账写入，再重跑）");
@@ -900,9 +959,94 @@ async function main(argv) {
     if (json) {
       console.log(JSON.stringify(view, null, 2));
     } else {
-      for (const line of admitHumanLines(view, { waveId: found.waveId })) console.log(line);
+      for (const line of admitHumanLines(view, { waveId: found.waveId, verifySource: result.verifySource })) console.log(line);
     }
     return view.ok ? 0 : 1;
+  }
+
+  if (cmd === "review-state") {
+    // The reviewer's executable exit (merge-steward-lane 2.1 / design 决策 2).
+    // `recordReview` has always been able to write a verdict; until now no CLI
+    // verb called it, so a review role "filing a conclusion" meant a human
+    // typing into the coordinator's session. This verb writes the row the
+    // admission gate reads (`latestReviewFor`), and its exit code carries the
+    // same 0/1 meaning as `tide admit`: 0 = this verdict does not block, 1 =
+    // filed but not mergeable, 2 = nothing was written.
+    //
+    // Verdict vocabulary: the ledger's own set is pass|block (REVIEW_VERDICTS);
+    // the operator-facing word for "not mergeable" is `fail`. `fail` is stored
+    // as `block` — one row shape, one reader — and `block` is accepted as the
+    // synonym it is.
+    const positional = argv[1] && !String(argv[1]).startsWith("--") ? String(argv[1]).trim() : "";
+    const taskId = positional || String(flagValue(argv, "task") ?? "").trim();
+    const rawVerdict = String(flagValue(argv, "verdict") ?? "").trim().toLowerCase();
+    const verdict = rawVerdict === "pass" ? "pass" : rawVerdict === "fail" || rawVerdict === "block" ? "block" : null;
+    const reasons = [flagValue(argv, "reasons"), flagValue(argv, "reason")]
+      .filter((v) => v != null)
+      .flatMap((v) => String(v).split(";"))
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const reviewer = String(flagValue(argv, "as") ?? process.env.TIDE_REVIEWER ?? process.env.USER ?? "reviewer").trim() || "reviewer";
+    if (!taskId || !verdict) {
+      console.error('tide review-state 需要: tide review-state <taskId> --verdict pass|fail --reasons "r1;r2" [--as 审核岗] [--json]');
+      return 2;
+    }
+    if (verdict === "block" && reasons.length === 0) {
+      // Same rule as recordReview, checked here so the message names the flag
+      // instead of echoing a validator error: 打回必须说清为什么.
+      console.error('tide review-state: --verdict fail 必须带 --reasons "为什么"（打回的理由是下一轮的唯一线索）');
+      return 2;
+    }
+    let task = null;
+    try { task = ledger.getTask(taskId); }
+    catch (err) {
+      console.error(`tide review-state: 台账读取失败：${err?.message ?? err}`);
+      return 2;
+    }
+    if (!task) {
+      console.error(`tide review-state: 没有任务 ${taskId}（tide list 看任务 id）`);
+      return 2;
+    }
+    if (!task.changeId) {
+      console.error(`tide review-state: 任务 ${taskId} 没有 changeId，无法挂审核结论（旧行缺字段，先 tide show ${taskId} 核对）`);
+      return 2;
+    }
+    if (!["review", "verify"].includes(task.kind)) {
+      // Not fatal — a change-level verdict on an implement card is still a
+      // legitimate ledger row — but the admission gate matches verdicts to
+      // review/verify task ids, so a typo here would look like "filed" and
+      // count for nothing.
+      console.error(`tide review-state: 提示 — ${taskId} 是 ${task.kind ?? "implement"} 卡，admit 只按 review/verify 卡的任务 id 取结论`);
+    }
+    let row = null;
+    try {
+      row = ledger.recordReview(task.waveId, { changeId: task.changeId, reviewer, verdict, reasons, taskId });
+    } catch (err) {
+      console.error(`tide review-state: 写入失败（未落台账）：${err?.message ?? err}`);
+      return 2;
+    }
+    if (!row) {
+      console.error("tide review-state: 写入未返回记录（未落台账）");
+      return 2;
+    }
+    if (json) {
+      console.log(JSON.stringify({
+        taskId: row.taskId,
+        waveId: row.waveId,
+        changeId: row.changeId,
+        reviewer: row.reviewer,
+        verdict: row.verdict,
+        cliVerdict: verdict === "pass" ? "pass" : "fail",
+        reasons: row.reasons,
+        round: row.round,
+      }, null, 2));
+    } else {
+      const word = verdict === "pass" ? "通过（可合这一段）" : "打回（不可合）";
+      console.log(`tide review-state: ${taskId} → ${word} · 第 ${row.round} 轮 · reviewer=${row.reviewer}`);
+      for (const r of row.reasons) console.log(`  · ${r}`);
+      if (verdict === "pass") console.log(`  下一步: tide admit --change ${row.changeId}`);
+    }
+    return verdict === "pass" ? 0 : 1;
   }
 
   if (cmd === "dispatch") {
