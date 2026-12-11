@@ -76,6 +76,7 @@ export function createSteelProvider({ baseUrl, apiKey = null, fetchImpl = global
 
     let lastPage = null;
     let executed = 0; // steps that actually did something (command or assertion)
+    const artifacts = []; // visual evidence harvested from screenshot steps
     // Page text for assertions: `eval` of innerText is the reliable read on a
     // real Steel (the accessibility snapshot intermittently returns an empty
     // page); snapshot stays the fallback when eval is unavailable.
@@ -106,7 +107,7 @@ export function createSteelProvider({ baseUrl, apiKey = null, fetchImpl = global
         const needle = String(step.text ?? "");
         if (!needle) return { status: "unknown", reason: `assertText step ${i} has no text` };
         if (!page.text.includes(needle)) {
-          return { status: "fail", failedStep: i, reason: `assertText: ${JSON.stringify(needle)} not found in page text`, evidence: { page: lastPage } };
+          return { status: "fail", failedStep: i, reason: `assertText: ${JSON.stringify(needle)} not found in page text`, evidence: { page: lastPage, artifacts } };
         }
         continue;
       }
@@ -115,7 +116,7 @@ export function createSteelProvider({ baseUrl, apiKey = null, fetchImpl = global
         if (!page.ok) return page.err;
         executed += 1;
         if (step.target && !page.text.includes(String(step.target))) {
-          return { status: "fail", failedStep: i, reason: `assertVisible: target ${JSON.stringify(step.target)} not visible`, evidence: { page: lastPage } };
+          return { status: "fail", failedStep: i, reason: `assertVisible: target ${JSON.stringify(step.target)} not visible`, evidence: { page: lastPage, artifacts } };
         }
         continue;
       }
@@ -125,6 +126,15 @@ export function createSteelProvider({ baseUrl, apiKey = null, fetchImpl = global
       if (res.err) return res.err;
       executed += 1;
       lastPage = res.page ?? lastPage;
+      // Harvest visual evidence: a screenshot command answers {format, data(base64)}.
+      // Collect it so the caller (broker → gate → dashboard) can persist and show
+      // it. Without this the step "ran" but its artifact was dropped (the exact
+      // gap the 验证岗截图证据 requirement exposed, 2026-12-11).
+      for (const r of res.results ?? []) {
+        if (r && r.command === "screenshot" && r.ok !== false && typeof r.data === "string" && r.data) {
+          artifacts.push({ kind: "screenshot", format: r.format || "png", data: r.data, step: i });
+        }
+      }
       const failed = res.results.find((x) => x && x.ok === false);
       if (failed) {
         const err = failed.error;
@@ -134,14 +144,14 @@ export function createSteelProvider({ baseUrl, apiKey = null, fetchImpl = global
         // page; surface it as needs_reauth (the broker offers live-view
         // re-login) instead of a generic step failure (6.4).
         if (looksLikeLoginWall(res, page)) {
-          return { status: "needs_reauth", failedStep: i, reason: "site redirected to sign-in (session expired)", evidence: { command: failed.command, page } };
+          return { status: "needs_reauth", failedStep: i, reason: "site redirected to sign-in (session expired)", evidence: { command: failed.command, page, artifacts } };
         }
-        return { status: "fail", failedStep: i, reason: String(reason), evidence: { command: failed.command, page } };
+        return { status: "fail", failedStep: i, reason: String(reason), evidence: { command: failed.command, page, artifacts } };
       }
     }
     // Nothing expressible ran → unknown, never a silent pass.
     if (executed === 0) return { status: "unknown", reason: "no recognizable steps" };
-    return { status: "pass", evidence: { page: lastPage, ran: steps.length } };
+    return { status: "pass", evidence: { page: lastPage, ran: steps.length, artifacts } };
   }
 
   async function release(sessionId) {

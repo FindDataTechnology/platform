@@ -78,7 +78,38 @@ function gateOf(evidenceRef) {
  * caller (the DB layer already narrows), and `sources` names the tables this
  * projection reads so a consumer can never mistake it for a live feed.
  */
-export function buildTideTasks({ tasks = [], now = Date.now(), dbFile = null } = {}) {
+export function buildTideTasks({ tasks = [], now = Date.now(), dbFile = null, db = null } = {}) {
+  // Latest browser evidence per task, harvested from its most-recent task.gate
+  // event's checks[].evidence.browser.artifacts. This is what lets the dashboard
+  // show the 验证岗's screenshots next to the task — organised storage becomes a
+  // visible read face. Absent/old gates simply carry no evidence (never a fake).
+  const evidenceByTask = (() => {
+    if (!db) return {};
+    const out = {};
+    try {
+      for (const t of tasks) {
+        const ev = db
+          .prepare("SELECT detail FROM task_events WHERE task_id = ? AND kind = 'task.gate' ORDER BY id DESC LIMIT 1")
+          .get(t.task_id);
+        if (!ev?.detail) continue;
+        let d;
+        try { d = JSON.parse(ev.detail); } catch { continue; }
+        const shots = [];
+        for (const c of Array.isArray(d?.checks) ? d.checks : []) {
+          // acceptance check evidence is { items: [{id, status, evidence:{browser:{artifacts}}}] };
+          // other checks may carry artifacts directly under evidence.browser.
+          const direct = c?.evidence?.browser?.artifacts;
+          if (Array.isArray(direct)) for (const a of direct) shots.push({ check: c.id, ...a });
+          for (const it of Array.isArray(c?.evidence?.items) ? c.evidence.items : []) {
+            const arts = it?.evidence?.browser?.artifacts;
+            if (Array.isArray(arts)) for (const a of arts) shots.push({ check: c.id, assertion: it.id ?? null, ...a });
+          }
+        }
+        if (shots.length) out[t.task_id] = shots;
+      }
+    } catch { /* best-effort: no evidence on an unreadable ledger */ }
+    return out;
+  })();
   const rows = tasks.map((t) => {
     const gate = gateOf(t.evidence_ref);
     return {
@@ -88,6 +119,7 @@ export function buildTideTasks({ tasks = [], now = Date.now(), dbFile = null } =
       status: t.status,
       gateVerdict: gate?.verdict ?? null,
       gateMissing: gate?.missing ?? [],
+      evidence: evidenceByTask[t.task_id] ?? [],
       updatedAt: t.updated_at ?? null,
     };
   });
@@ -162,7 +194,7 @@ export function registerTideOverviewRoutes(app, { resolveUser, dbFile = null } =
                    FROM task_ledger ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
                    ORDER BY updated_at DESC, task_id`;
       const tasks = db.prepare(sql).all(...params);
-      res.json(buildTideTasks({ tasks, dbFile: file }));
+      res.json(buildTideTasks({ tasks, dbFile: file, db }));
     } catch (err) {
       console.error("[tide-tasks] read failed:", err?.message ?? err);
       res.json(buildTideTasks({ dbFile: file, tasks: [], count: 0 }));

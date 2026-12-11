@@ -35,7 +35,11 @@ export function buildBrowserStepsRunner({ baseUrl, token = null, fetchImpl = glo
       });
       const json = await res.json().catch(() => ({}));
       const status = json?.status;
-      return status === "pass" || status === "fail" ? status : "unknown";
+      const verdict = status === "pass" || status === "fail" ? status : "unknown";
+      // Carry the broker's evidence (page + screenshot artifact paths) so the
+      // gate verdict and dashboard can show PROOF, not just a word. The
+      // evaluator still reads a bare status; evidence rides in a side map.
+      return { status: verdict, evidence: json?.evidence ?? null };
     } catch {
       return "unknown"; // unreachable broker / timeout is not a code fail
     } finally {
@@ -54,7 +58,26 @@ export async function resolveBrowserSteps(declared, runner) {
   if (typeof runner !== "function") return map;
   for (const a of Array.isArray(declared) ? declared : []) {
     if (a?.kind !== "browser-steps") continue;
-    map[a.id ?? "(unnamed)"] = await runner(a);
+    const r = await runner(a);
+    // Accept both the new {status, evidence} shape and a bare status string
+    // (older runners / tests), so this stays backward-compatible.
+    map[a.id ?? "(unnamed)"] = typeof r === "object" && r !== null ? r.status : r;
+  }
+  return map;
+}
+
+/**
+ * The evidence half: browser-steps assertion id → {status, evidence}
+ * (page + screenshot artifact paths). Separate from the status map so the
+ * synchronous evaluator's `map[id] === "pass"` contract is untouched.
+ */
+export async function resolveBrowserEvidence(declared, runner) {
+  const map = {};
+  if (typeof runner !== "function") return map;
+  for (const a of Array.isArray(declared) ? declared : []) {
+    if (a?.kind !== "browser-steps") continue;
+    const r = await runner(a);
+    if (typeof r === "object" && r !== null) map[a.id ?? "(unnamed)"] = { status: r.status, evidence: r.evidence ?? null };
   }
   return map;
 }

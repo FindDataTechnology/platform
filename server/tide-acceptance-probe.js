@@ -38,14 +38,17 @@ export function buildAcceptanceProbe(task, evidence = {}, { browserRunner = null
     // process). Pre-resolve them into facts.browserSteps; the sync evaluator
     // reads only that map. No runner = they stay unresolved = unknown.
     if (typeof browserRunner === "function") {
-      const { resolveBrowserSteps } = await import("./browser-steps-probe.js");
+      const { resolveBrowserSteps, resolveBrowserEvidence } = await import("./browser-steps-probe.js");
       facts.facts.browserSteps = await resolveBrowserSteps(declared, browserRunner);
+      // Evidence side map (page + screenshot artifact paths) — rides next to the
+      // status map so the evaluator contract is untouched but proof is carried.
+      facts.facts.browserEvidence = await resolveBrowserEvidence(declared, browserRunner);
     }
     // No judge, on purpose. `evaluateAcceptance` defaults `judge` to null, which
     // makes every llm-judged criterion `unknown` — the gate then refuses to
     // merge, which is the fail-closed answer for "nobody read the rubric".
     const result = evaluateAcceptance(declared, facts);
-    return orderedVerdicts(declared, result);
+    return orderedVerdicts(declared, result, facts.facts.browserEvidence);
   };
 }
 
@@ -96,14 +99,18 @@ function exitCodeOf(value) {
 // `evaluateAcceptance` splits verdicts into machine[] and judged[]; this
 // replays the same branch per declared criterion to put the verdicts back in
 // declaration order, which is the order the task author reads them in.
-function orderedVerdicts(declared, result) {
+function orderedVerdicts(declared, result, browserEvidence = null) {
   const machine = Array.isArray(result?.machine) ? result.machine : [];
   const judged = Array.isArray(result?.judged) ? result.judged : [];
   let m = 0;
   let j = 0;
   return declared.map((assertion) => {
     const verdict = assertion?.kind === "llm-judged" ? judged[j++] : machine[m++];
-    return toItem(assertion, verdict);
+    const item = toItem(assertion, verdict);
+    // Attach the browser proof (page + screenshot paths) to its item.
+    const proof = browserEvidence?.[item.id];
+    if (proof?.evidence) item.evidence = { ...(item.evidence && typeof item.evidence === "object" ? item.evidence : {}), browser: proof.evidence };
+    return item;
   });
 }
 

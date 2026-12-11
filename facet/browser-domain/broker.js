@@ -12,8 +12,11 @@
 // provider to fake a success. `unknown` from a provider stays `unknown`.
 
 import { Router } from "express";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { persistRunEvidence, defaultEvidenceRoot, safeSeg } from "./evidence-store.js";
 
-export function createBrowserBroker({ providers, contextStore, order } = {}) {
+export function createBrowserBroker({ providers, contextStore, order, evidenceRoot = defaultEvidenceRoot() } = {}) {
   if (!providers || typeof providers !== "object") throw new Error("BROWSER_BROKER_PROVIDERS_REQUIRED");
   if (!contextStore) throw new Error("BROWSER_BROKER_CONTEXT_STORE_REQUIRED");
   const order_ = Array.isArray(order) && order.length ? order : Object.keys(providers);
@@ -33,7 +36,7 @@ export function createBrowserBroker({ providers, contextStore, order } = {}) {
   // A form: needs a provider that can RUN steps (every real provider can; a
   // lease-only one cannot and says so itself). We do not pre-filter `run`
   // because a provider may add the capability; the provider is the last word.
-  async function run({ owner, steps, provider: providerName } = {}) {
+  async function run({ owner, steps, provider: providerName, runId = null } = {}) {
     if (!owner) return { status: "unknown", reason: "no owner" };
     if (!Array.isArray(steps) || steps.length === 0) return { status: "unknown", reason: "no steps" };
     const { provider, error } = pick(providerName);
@@ -44,6 +47,25 @@ export function createBrowserBroker({ providers, contextStore, order } = {}) {
     if (!acq.ok) return acquireFailure(acq);
     try {
       const result = await provider.run({ sessionId: acq.sessionId, steps });
+      // Persist visual evidence (screenshots) and REPLACE the inline base64 in
+      // the returned evidence with relative paths — bytes go to disk, the gate
+      // and dashboard reference files. runId defaults to owner (no task here);
+      // the gate caller may pass runId to organise by task+attempt.
+      const artifacts = Array.isArray(result?.evidence?.artifacts) ? result.evidence.artifacts : [];
+      if (artifacts.length > 0) {
+        const persisted = persistRunEvidence({
+          evidenceRoot,
+          owner,
+          runId: runId || `${owner}-${Date.now()}`,
+          verdict: result.status,
+          reason: result.reason ?? null,
+          artifacts,
+        });
+        // Strip base64, keep paths + metadata. Never fail the verdict on a disk
+        // error — files omitted, verdict kept.
+        const { artifacts: _drop, ...restEv } = result.evidence;
+        result.evidence = { ...restEv, artifacts: persisted.files, evidenceError: persisted.error ?? undefined };
+      }
       return result;
     } finally {
       // A-form sessions are single-shot: never leak a browser per judge call.
@@ -108,7 +130,7 @@ export function createBrowserBroker({ providers, contextStore, order } = {}) {
     return provider.liveView(sessionId);
   }
 
-  return { run, acquire, release, liveView, providers: order_ };
+  return { run, acquire, release, liveView, providers: order_, evidenceRoot };
 }
 
 // ── Express routes ───────────────────────────────────────────────────────────
@@ -119,6 +141,7 @@ export function registerBrowserRoutes(app, { resolveUser, broker, rejectUnauthen
   if (!broker) throw new TypeError("registerBrowserRoutes requires a broker");
   const reject = rejectUnauthenticated ?? ((_req, res) => res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" }));
 
+  const evidenceRoot = broker.evidenceRoot || defaultEvidenceRoot();
   const router = Router();
   const ownerOf = (req, res) => {
     const user = resolveUser(req);
@@ -134,7 +157,9 @@ export function registerBrowserRoutes(app, { resolveUser, broker, rejectUnauthen
     try {
       const owner = ownerOf(req, res);
       if (!owner) return;
-      const out = await broker.run({ owner, steps: req.body?.steps, provider: req.body?.provider });
+      // runId lets the gate organise evidence by task+attempt; callers that
+      // don't pass one get an owner-timestamp dir (still addressable).
+      const out = await broker.run({ owner, steps: req.body?.steps, provider: req.body?.provider, runId: req.body?.runId ?? null });
       res.json(out);
     } catch (err) {
       next(err);
@@ -176,6 +201,49 @@ export function registerBrowserRoutes(app, { resolveUser, broker, rejectUnauthen
     }
   });
 
+  // Evidence read face: list a task's stored runs + serve the artifact bytes.
+  // Same owner gate as /run. Paths are containment-checked against evidenceRoot
+  // (no traversal out of it) — evidence is per-owner proof, not a file server.
+  router.get("/evidence", (req, res) => {
+    const owner = ownerOf(req, res);
+    if (!owner) return;
+    try {
+      const ownerDir = path.join(evidenceRoot, safeSeg(owner));
+      if (!existsSync(ownerDir)) return res.json({ owner, runs: [] });
+      const runs = readdirSync(ownerDir, { withFileTypes: true })
+        .filter((e) => e.isDirectory())
+        .map((e) => {
+          const man = path.join(ownerDir, e.name, "manifest.json");
+          let manifest = null;
+          try { manifest = JSON.parse(readFileSync(man, "utf8")); } catch { /* no manifest */ }
+          return { runId: e.name, manifest };
+        })
+        .filter((r) => r.manifest)
+        .sort((a, b) => (b.manifest.at ?? 0) - (a.manifest.at ?? 0));
+      res.json({ owner, runs });
+    } catch (err) {
+      res.status(500).json({ error: "evidence list failed", detail: String(err?.message ?? err) });
+    }
+  });
+
+  router.get("/evidence/*", (req, res) => {
+    const owner = ownerOf(req, res);
+    if (!owner) return;
+    // The splat is <owner>/<runId>/<file> rooted at evidenceRoot. Re-assert the
+    // owner segment matches the caller AND the resolved path stays inside root.
+    const rel = req.params[0] ?? "";
+    const abs = path.resolve(evidenceRoot, rel);
+    const rootResolved = path.resolve(evidenceRoot) + path.sep;
+    if (!abs.startsWith(rootResolved)) return res.status(403).json({ error: "outside evidence root" });
+    const relToRoot = path.relative(evidenceRoot, abs);
+    const ownerSeg = relToRoot.split(path.sep)[0];
+    if (ownerSeg !== safeSeg(owner)) return res.status(403).json({ error: "not your evidence" });
+    if (!existsSync(abs)) return res.status(404).json({ error: "no such artifact" });
+    res.sendFile(abs);
+  });
+
+  // evidenceRoot comes from the broker (created above); routes read it via the
+  // closed-over reference so a single env-derived root is the one source.
   app.use("/api/browser", router);
   return { broker };
 }

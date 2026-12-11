@@ -27,12 +27,23 @@ import {
 } from "@finddatatechnology/facet-components";
 import { PageShell } from "@/components/ui/page-shell";
 
+interface TideEvidence {
+  check?: string | null;
+  assertion?: string | null;
+  kind?: string;
+  step?: number;
+  path: string;
+  bytes?: number;
+}
+
 interface TideTask {
   taskId: string;
   changeId: string | null;
   status: string;
   gateVerdict: string | null;
   gateMissing: string[];
+  /** 验证岗 visual proof (screenshots) from the latest gate, newest first. */
+  evidence?: TideEvidence[];
   updatedAt: number | null;
 }
 
@@ -44,6 +55,36 @@ const COLUMNS: DataTableColumn<TideTask>[] = [
   { key: "changeId", header: "change", mono: true },
   { key: "status", header: "status" },
   { key: "gateVerdict", header: "gate" },
+  {
+    key: "evidence",
+    header: "evidence",
+    // Screenshot proof lives on the facet broker; link each artifact so a
+    // reviewer SEES the run, not just its verdict. Empty = no visual evidence.
+    render: (row: TideTask) => {
+      const shots = (row.evidence ?? []).filter((e) => e.kind === "screenshot" && e.path);
+      if (shots.length === 0) return "—";
+      return (
+        <span style={{ display: "inline-flex", gap: 6, flexWrap: "wrap" }}>
+          {shots.map((e, i) => (
+            <a
+              key={e.path + i}
+              href={`${BOARD_URL}/api/browser/evidence/${e.path}`}
+              target="_blank"
+              rel="noreferrer"
+              data-testid="tide-evidence-shot"
+              title={`${e.check ?? ""} / ${e.assertion ?? ""} / step ${e.step ?? "?"}`}
+            >
+              <img
+                src={`${BOARD_URL}/api/browser/evidence/${e.path}`}
+                alt={`evidence ${e.path}`}
+                style={{ height: 28, border: "1px solid var(--border, #ccc)", borderRadius: 4 }}
+              />
+            </a>
+          ))}
+        </span>
+      );
+    },
+  },
   { key: "updatedAt", header: "updated", sortable: true },
 ];
 
