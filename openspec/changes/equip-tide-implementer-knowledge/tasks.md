@@ -8,7 +8,7 @@
 
 ## 2. 指针有效性闸
 
-- [ ] 2.1 `scripts/check-skill-pointer-validity.mjs`：解析 pack 内联技能正文的「文件+章节标题」指针，grep 源文件标题存在性；失效报出 — **verify**: 对三件新技能首跑全绿；人为改一处指针 → 红
+- [ ] 2.1 指针闸已由 `equip-proposer-product-blueprint` 先落（`scripts/check-skill-pointer-validity.mjs`，2026-12-11，commit 5b599db7e）：**复用不重写**——把三件新技能纳入扫描（`--pack fleet-packs/tide/tide-coding-roles` 已覆盖全 pack，确认输出含三件新技能名），失效报出 — **verify**: 对三件新技能首跑全绿；人为改一处指针 → 红
 - [ ] 2.2 顺带扫既有技能（tide-openspec-workflow、proposer 三件）的指针（若有） — **verify**: 输出覆盖报告；既有技能无指针则记为 n/a
 - [ ] 2.3 进 CI 或并入既有 check 批 — **verify**: 跑通
 
