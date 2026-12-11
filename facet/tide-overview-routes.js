@@ -21,6 +21,53 @@ export function tideDbPath({ env = process.env } = {}) {
   return env.TIDE_DB || path.join(homedir(), ".facet", "tide.db");
 }
 
+/**
+ * Same-origin discovery payload (tide-portable-onboarding 3.3). Pure.
+ *
+ * The SPA fetches /api/config once at boot, and `boardUrlOf` treats an empty
+ * `tideBoardUrl` as "not connected". A local `facet dashboard` serves BOTH the
+ * SPA and /api/tide/* from this one process, so the honest answer is this
+ * service's own base — that is what lets the board read the machine's own
+ * ledger with zero configuration.
+ *
+ * Precedence: an explicitly configured deployment base (PAAS_BASE_URL) wins;
+ * otherwise loopback plus the port the socket ACTUALLY holds. `PORT=0` binds an
+ * ephemeral port, so the configured value would be a lie (the listening log
+ * carries the same warning).
+ */
+export function tideConfigPayload({ publicBase = "", port = null, env = process.env } = {}) {
+  // Blank is "not configured", not a value: `??` alone would short-circuit on
+  // the "" default and silently drop PAAS_BASE_URL.
+  const explicit = String(publicBase ?? "").trim() || String(env.PAAS_BASE_URL ?? "").trim();
+  const actual = port ?? Number(env.PORT || 8080);
+  return { tideBoardUrl: (explicit || `http://127.0.0.1:${actual}`).replace(/\/+$/, "") };
+}
+
+/**
+ * GET /api/config — read-only, unauthenticated, same-origin discovery.
+ *
+ * Deliberately NOT behind resolveUser: it carries no operator data (only the
+ * base of the process that answered), and the SPA reads it before any identity
+ * exists. Same posture as the gateway's anonymous /api/config.
+ *
+ * Never 5xx: a failed config read degrades the whole SPA to defaults
+ * (app-config-store), so even a broken port getter answers with the configured
+ * PORT instead of an error status.
+ */
+export function registerTideConfigRoute(app, { publicBase = "", getPort = null } = {}) {
+  app.get("/api/config", (_req, res) => {
+    let payload;
+    try {
+      const port = typeof getPort === "function" ? getPort() : null;
+      payload = tideConfigPayload({ publicBase, port });
+    } catch {
+      payload = tideConfigPayload({ publicBase });
+    }
+    res.setHeader("Cache-Control", "no-store");
+    res.json(payload);
+  });
+}
+
 /** Project the ledger rows into the overview the panel renders. Pure. */
 export function buildTideOverview({ waves = [], tasks = [], now = Date.now(), dbFile = null, empty = null } = {}) {
   const byWave = new Map();

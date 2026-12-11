@@ -47,7 +47,7 @@ import { registerMobileDispatchRoutes } from "./mobile-dispatch-routes.js";
 import { registerSolutionRoutes } from "./solution-routes.js";
 import { registerSessionRoutes } from "./session-routes.js";
 import { localIdentityPosture, localIdentity, registerBoardRoutes } from "./board-dispatch.js";
-import { registerTideOverviewRoutes, tideDbPath } from "./tide-overview-routes.js";
+import { registerTideOverviewRoutes, registerTideConfigRoute, tideDbPath } from "./tide-overview-routes.js";
 import { registerPackDashboardRoutes } from "./pack-dashboard-routes.js";
 import { createBrowserBroker, registerBrowserRoutes } from "./browser-domain/broker.js";
 import { createContextStore, createEnvelopeCrypto, createSqliteContextBackend } from "./browser-domain/context-store.js";
@@ -70,6 +70,10 @@ import { readJsonOr } from "../lib/persistence.js";
 import * as db from "../db.js";
 
 const PORT = Number(process.env.PORT || 8080);
+// The port the socket ACTUALLY holds (filled in onListening). PORT=0 means
+// "any", and /api/config must advertise the real port or the SPA's boardUrl
+// points nowhere — the same lie the listening log was fixed for.
+let boundPort = PORT;
 // Binding is BOTH an operational fact and a security one (design D1): the
 // local identity fallback is enabled only when this host is loopback. Unset
 // means Node binds every interface, which is NOT loopback — so a config-less
@@ -304,6 +308,16 @@ if (localPosture.localMode) {
 //                                  own ledger (facet-board-hardening D1/D2)
 // Writing is impossible here: the module only ever calls `db.prepare(...).all()`.
 registerTideOverviewRoutes(app, { resolveUser });
+
+// Same-origin discovery for the SPA (tide-portable-onboarding 3.3): GET
+// /api/config answers { tideBoardUrl } with THIS service's base, so a local
+// `facet dashboard` shows its own ledger with zero configuration instead of
+// the honest "not connected" block. Read-only with no operator data, so it is
+// reachable before login — the same posture as the gateway's anonymous answer.
+registerTideConfigRoute(app, {
+  publicBase: (process.env.PAAS_BASE_URL || "").trim(),
+  getPort: () => boundPort,
+});
 
 // Pack-native dashboards (openspec: pack-native-dashboards 3.3): one read-only
 // route serving the static assets an installed pack declared in its manifest
@@ -758,7 +772,7 @@ function onListening() {
   // old log printed `:0` while the server listened elsewhere — a build smoke
   // parsing this line (and anyone running a second instance) read a lie.
   const addr = server.address();
-  const boundPort = addr && typeof addr === "object" ? addr.port : PORT;
+  boundPort = addr && typeof addr === "object" ? addr.port : PORT;
   console.log(`[facet] listening on http://${HOST ?? "0.0.0.0"}:${boundPort} (public base ${PUBLIC_BASE})`);
   console.log(
     `[facet] registry at ${path.join(DATA_ROOT, "packs.db")}; login ${logtoAuth ? "enabled" : "DISABLED"}; ` +
