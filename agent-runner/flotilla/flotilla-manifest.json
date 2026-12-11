@@ -14,6 +14,18 @@
       "node": ">=22.13"
     },
     "conformanceCommand": "pnpm --filter acpx run conformance:run",
+    "conformance": {
+      "version": "0.23.0",
+      "result": "pass",
+      "passed": 14,
+      "failed": 0,
+      "total": 14,
+      "exitCode": 0,
+      "ranAt": "2026-12-10",
+      "command": "pnpm --filter acpx run conformance:run",
+      "actualCommand": "npx tsx conformance/runner/run.ts (acpx v0.23.0 source tree; the npm package ships no conformance/ dir)",
+      "source": "openspec/changes/flotilla-multi-device-session-layer/tasks.md#4.3"
+    },
     "upgradeGate": "pnpm run acpx:upgrade-check",
     "adapterBoundary": "agent-runner/flotilla/adapter.mjs"
   },
