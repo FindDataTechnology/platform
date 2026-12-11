@@ -11,7 +11,7 @@ bl-facet-components [ready] → verdict pass
 - **task_id: `bl-facet-components`**，gate verdict=**pass**，settled **done**。
 - **台账首条 pass**：`task_events` 里 `kind='task.gate' AND detail LIKE '%"verdict":"pass"%'` 计数 **0 → 1**（4.2 判据达成）。
 - ci 探针读到真实 run（12d6049bf：CI+image+image-build-check 三 success）。
-- 复现：worktree `paas-facet-components-wt` 的 gitee/main=0e9d42766（映射 12d6049bf 绿）→ `node scripts/tide-regate.mjs bl-facet-components`。
+- **复现前提**：worktree `paas-facet-components-wt` 的 gitee/main 须指向有绿快照的 base（0e9d42766↔12d6049bf）→ `node scripts/tide-regate.mjs bl-facet-components`。**注意**：该 worktree 在 2026-12-11 午后被清理移走，故本地现跑 regate 会 unknown；但**验收结论已持久记录在台账**（task_events pass 事件 + task=done，`SELECT` 可复验），以台账为准。要重跑复现需 `git worktree add` 重建该树。
 
 **意义**：electrify-tide-gate 4.x 的核心验收（真实台账出现首条 pass，ci 不再是 unknown）已达成。此前 34/34 ci 恒 unknown 的缺口（桥无 CI 谓词源）现已闭合。
 
