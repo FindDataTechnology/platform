@@ -1,0 +1,30 @@
+# Tasks
+
+## 1. 三件技能正文
+
+- [ ] 1.1 写 `tide-repo-discipline`（≤70 行）：五类真实形态各一条「违规现象 / 正确做法 / 判据源指针」——①新测试必须进车道（`unit-shard.mjs` UNIT_DIRS；判据 `node --test scripts/test-unit-shard-coverage.mjs`）②Dockerfile COPY 白名单（新增源文件必须同步；指针 `AGENTS.md`「Gotchas」）③本机绿≠CI 绿（先查残留进程/符号链接；指针 `docs/runbooks/` 相应篇 + `AGENTS.md`）④冲突解决禁 `--theirs` 整文件回退（指针 `memory: revert-leaves-half-broken-files` 对应的 AGENTS.md 章节）⑤git add 禁 `-A/-u`、worktree 纪律（指针 `AGENTS.md`「多会话并发写同仓」） — **verify**: 五类齐、每类三列、指针均为「文件+章节标题」形态无行号
+- [ ] 1.2 写 `tide-constraint-reflex`（≤60 行）：五条约束各一条「什么时候会踩 / 看到什么信号 / 停手做什么」——criterion-must-fire-on-real-data / verification-chain-must-reach-the-judge / closed-loop-must-have-probe-and-reader / crawl-through-platform-not-hand-rolled-jobs / subproject-task；每条指针到 `constraints/<name>.md` — **verify**: 五条齐、指针齐
+- [ ] 1.3 写 `tide-components-contract`（≤70 行）：造 UI 前读 `packages/facet-components/schemas/capability-index.json` 选组件、schema 校验配置、不 fork/手搓 table/card、宿主只注入 CSS 变量、`dataEndpoint` 类字段以 src 为准；与 tide-platform-map 互引一行（不存在则省略） — **verify**: 指针指向真实包路径；互引行条件正确
+
+## 2. 指针有效性闸
+
+- [ ] 2.1 `scripts/check-skill-pointer-validity.mjs`：解析 pack 内联技能正文的「文件+章节标题」指针，grep 源文件标题存在性；失效报出 — **verify**: 对三件新技能首跑全绿；人为改一处指针 → 红
+- [ ] 2.2 顺带扫既有技能（tide-openspec-workflow、proposer 三件）的指针（若有） — **verify**: 输出覆盖报告；既有技能无指针则记为 n/a
+- [ ] 2.3 进 CI 或并入既有 check 批 — **verify**: 跑通
+
+## 3. pack 挂载与 persona
+
+- [ ] 3.1 manifest skills[] +3；implementer `resources.skills` +3（与原 tide-openspec-workflow 共四件） — **verify**: pack 校验绿；其余五岗 skills 逐字段不变
+- [ ] 3.2 implementer persona 增开工前置句（repo-discipline 与 constraint-reflex 开工必读、components-contract 做 UI 任务时读）；阻塞五类与 constraint-reflex 触发信号对齐 — **verify**: persona 含三技能名；两处信号一一对应
+- [ ] 3.3 孤儿技能 warn：技能声明了但无岗位引用时输出警告（不硬红，D 设计 Open Question 起步档） — **verify**: 夹具一条
+
+## 4. 真跑验收
+
+- [ ] 4.1 跑一轮真 implementer 任务：notes 留至少一条「技能规则 → 实际行为」证据（如新测试进车道并跑绿 / 提交前查残留进程 / UI 引用 capability-index） — **verify**: 证据可直接对读技能条目；零证据判红
+- [ ] 4.2 `openspec validate equip-tide-implementer-knowledge --strict` + 归档 — **verify**: 退出码 0；主 specs 出现 tide-implementer-knowledge
+
+## Workflow follow-up
+
+- 与 `equip-tide-proposer-recon`、`platform-blueprint-catalog` 的 manifest 合并顺序：先落者入库，本 change 在其 HEAD 上追加 skills[]（条目零重叠，见 design D4）。
+- 指针有效性闸的 CI 接入点与既有 check 批同流（避免新 workflow）。
+- 「技能声明无引用」的硬闸档位留下轮（本 change 以 warn 起步）。
