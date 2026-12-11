@@ -35,7 +35,7 @@ facet-components  ready=1/1  [closed]  (backlog-1796902416147 · tide-backlog)
 ## 常用变体
 - **并行 lane**：`--fleet <lane>`。缺省单 lane（串行）；不同 lane 可并行，同一 lane 同时只跑一个波次。
 - **跨仓成对**：`--repos left:<路径>,right:<路径>[:分支]`。每仓一张子卡，任一仓没落地就是 blocked，永不算 done。
-- **换 worker**：`--harness doubao|claude` 是 agent 名；`--facet-harness dsh|acp` 是运行线——两个域，别混。
+- **换 worker**：`--harness doubao|claude` 是 agent 名（不传按 `resolveHarness`，未配置时内建 `dsh`）；运行线用 `--runner facet|acp`。`--facet-harness` 是兼容位、驱动不读取，传了不生效。
 - **带 pack**：`--pack <ref> [--agent <id>]`；绑了 pack 一定走 facet runner。
 - **操作员约束**：`--note "..."` 原文注入 worker 提示词；跨仓时用它指明另一仓路径。
 

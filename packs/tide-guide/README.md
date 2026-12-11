@@ -33,7 +33,7 @@ packs/tide-guide/
 
 ## 装机副本在哪
 
-各 harness 的技能目录（`facet install` 写入 `<dotdir>/skills/<skill>/SKILL.md`）：
+各 harness 的技能目录（`facet install` / `facet connect` 落整棵技能树：`<dotdir>/skills/<skill>/SKILL.md` + `references/**`）：
 
 | target | 目录 |
 |---|---|
@@ -43,7 +43,7 @@ packs/tide-guide/
 | `zcode` | `~/.zcode/skills/` |
 | `gemini-cli` / `qwen` / `opencode` / `qoder` / `pi` / `openclaw` / `hermes` / `trae` / `workbuddy` | 各自的 `<dotdir>/skills/` |
 
-本机实例：`~/.claude/skills/{tide-onboard,tide-dispatch,tide-status,tide-ask,tide-merge,tide-pack-change}/SKILL.md`。
+本机实例：`~/.claude/skills/{tide-onboard,tide-dispatch,tide-status,tide-ask,tide-merge,tide-pack-change}/`（整棵树）。
 项目级安装（`--project <dir>`）落在 `<dir>/<dotdir>/skills/`，不动用户级目录。
 
 ## 改完怎么同步
@@ -102,6 +102,6 @@ done
 
 - **正文写给人看**：`SKILL.md` 只留「何时用 → 一条命令 → 真实输出 → 人会犯的错 → 失败怎么办」，≤60 行（tide-status ≤45、tide-ask ≤30）；`assertMergeAllowed` / `MERGE_REQUIRES_CONDUCTOR` / `env_gated_pending` / `TIDE_SESSION_MAX` / `pairId` / `queueHealth` 这类内部术语只准出现在 `references/`。`node --test scripts/tide.test.mjs` 会同时扫行数与黑名单。
 - 技能里的每条示例命令都必须在真实 CLI 上可跑：`tide dispatch` 用 `--dry-run`（建波次 + 报计划、不派发、会把波次关掉）当冒烟面，读命令用 `--json` 核结构；人读样例按实跑输出抄，change 名在前、内部 id 在行尾括号。
-- flag 归属别混：`tide dispatch --harness` 是 **agent 名**（`doubao`/`claude`），`tide ask --harness` 与 `facet chat --harness` 是**运行线**（`dsh`/`acp`）。技能里必须写明差异。
+- flag 归属别混：`tide dispatch --harness` 是 **agent 名**（`doubao`/`claude`，未配置时内建 `dsh`；运行线用 `--runner facet|acp`，`--facet-harness` 是驱动不读取的兼容位），`tide ask --harness` 与 `facet chat --harness` 是**运行线**（`dsh`/`acp`）。技能里必须写明差异。
 - 术语统一叫 **backlog 波次**，与台账 waveId（`backlog-<ts>`）和 `tide help` 一致。
 - 发布走 pack 发布通道（`facet publish packs/tide-guide/manifest.json`）；发布后市场目录的 SKILL.md 应与正本一致。

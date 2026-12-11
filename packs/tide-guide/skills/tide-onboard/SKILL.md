@@ -13,9 +13,9 @@ metadata:
 
 ## 第 1 步：找入口（逐级试，命中即停）
 ```bash
-command -v tide  && tide --help | head -1
-command -v facet && facet tide --help | head -1
-npx --yes @finddatatechnology/facet tide --help | head -1
+if command -v tide >/dev/null; then tide --help | head -1
+elif command -v facet >/dev/null; then facet tide --help | head -1
+else npx --yes @finddatatechnology/facet tide --help | head -1; fi
 ```
 三级语义等价：同一个 CLI，只是入口不同（`npx` 那级需要网络）。后续所有 `tide …` 换成本次命中的**同一前缀**；三级全不通 → 直接跳到第 3 步的对话档。
 
