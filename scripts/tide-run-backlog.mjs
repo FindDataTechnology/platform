@@ -53,7 +53,7 @@
 // green (same posture as the gate itself).
 // Exit 4 means "codeable done, environment-gated tails pending" (env_gated_pending):
 // not a failure, and emphatically not "all done" either.
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
@@ -1069,6 +1069,30 @@ function exportTails() {
 const finish = (code, line) => {
   exportTails();
   closeWave(wave.waveId);
+  // Batch-collection compliance check (role-dispatch-by-default G3): before the
+  // wave closes, say loudly whether the coordinator itself verified anything a
+  // verifier role should own. Advisory only — it prints, never changes the exit
+  // code: a backlog run that delivered real work must not fail retroactively
+  // because a human clicked through a whitelist. `--change <ids>` keeps the
+  // probe scoped to THIS wave's changes; the probe exits 2 when it can judge
+  // nothing (named-but-unjudgeable), which is printed as unknown, not green.
+  try {
+    const ids = rows.map((r) => r.change).filter(Boolean);
+    if (ids.length > 0) {
+      const r = spawnSync(process.execPath, [path.join(REPO_ROOT, "scripts", "probe-role-dispatch-compliance.mjs"), "--change", ids.join(","), "--db", dbPath], { encoding: "utf8", timeout: 60_000 });
+      const out = `${r.stdout ?? ""}${r.stderr ?? ""}`.trim();
+      if (r.status === 1) {
+        console.error("[tide-run-backlog] ⚠ role-dispatch-compliance: FAIL —— 本次收编含协调者代验的任务，须补一次 --role verifier 派发（或记 coordinator-override）");
+        for (const l of out.split("\n").slice(-4)) console.error(`  ${l}`);
+      } else if (r.status === 2) {
+        console.error("[tide-run-backlog] ⊘ role-dispatch-compliance: unknown（判不出，不记绿）");
+      } else {
+        console.log("[tide-run-backlog] ✓ role-dispatch-compliance: pass");
+      }
+    }
+  } catch (err) {
+    console.error(`[tide-run-backlog] role-dispatch-compliance check skipped: ${err?.message ?? err}`);
+  }
   if (line) (code === 0 ? console.log : console.error)(line);
   return code;
 };

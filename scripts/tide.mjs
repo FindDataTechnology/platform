@@ -149,7 +149,7 @@ export function buildDispatchArgv(argv, dbPath) {
     "--cwd", path.resolve(flagValue(argv, "cwd", REPO)),
     "--db", dbPath,
   ];
-  for (const k of ["runner", "facet-harness", "harness", "model", "limit", "turn-deadline-ms", "pack", "agent", "fleet", "repos", "note"]) {
+  for (const k of ["runner", "facet-harness", "harness", "model", "limit", "turn-deadline-ms", "pack", "agent", "fleet", "repos", "note", "role"]) {
     const v = flagValue(argv, k);
     if (v !== null) out.push(`--${k}`, v);
   }
