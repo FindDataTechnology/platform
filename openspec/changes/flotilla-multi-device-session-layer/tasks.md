@@ -33,6 +33,8 @@
 
 - [x] 5.1 `flotilla-manifest.json` 扩展表加入 `doubao`：`argv: ["doubao", "acp", "serve"]`, `acpCredentialEnv: ["ACPX_AUTH_ANTHROPIC"]`（按实际 BYOK key 命名），`cat` 验证
 - [ ] 5.2 真机枪脚本 `scripts/flotilla-doubao-real-gun.mjs`：`flotilla --agent 'doubao acp serve' -s test-task --timeout 60 "读取 CPI_YOY @ 2024-02-01"`，验证：① acpx 启动 doubao 进程 ② ACP 握手成功 ③ 返回真实数据 ④ exit 0
+  - **2026-12-11 BLOCKED（needs-environment）**：脚本已在（`--print-plan` 安全模式可跑，本机无进程无网络），但四步验证要求真进程 + 真 key。本机缺 `@bytedance/doubao-cli`、缺 `acpx@0.23.0` 安装（无网络）、缺 `ACPX_AUTH_ANTHROPIC` BYOK。**不假勾、不写「已验证」。**
+  - 解除条件：装了 doubao CLI 且持有 BYOK key 的机器跑第 5 节命令，四步各自打一行且 exit 0；产物回填 `evidence/flotilla-doubao-real-gun.json`（`profiles:["doubao"]`）供 7.2/7.8 消费。
 - [x] 5.3 验证 `ACPX_AUTH_*` 环境变量正确注入子进程（打印子进程 env 子集，确认 BYOK key 到位）
 
 ## 6. Tide worker pool 接入
@@ -46,6 +48,8 @@
 
 - [x] 7.1 `lib/harness-catalog.json`：execute 段改为单条 `flotilla`（`adapter: "flotilla"`），保留 install 段（skills dir、mcp file）供 pack 安装矩阵；`cat` 验证结构
 - [ ] 7.2 `harness-delivery-matrix` 自检跑通：flotilla 四面（skills/toolface/capture/recall）均为 `present` 且有证据路径（acpx conformance、真机枪、contracts suite）
+  - **2026-12-11 BLOCKED（needs-environment）**：自检脚本本身已落（11.2），本机跑出四面全 `missing` / `EXIT=1`——因为本机无 `node_modules`、无 acpx、无真 agent host，三份 artifact 一份都产不出。脚本不会为了好看把这四面刷绿（`evaluateSource` 只认 artifact 的 `ok`+`at`+`profiles`）。
+  - 解除条件：有网机器 `pnpm add -w acpx@0.23.0` → `pnpm --filter acpx run conformance:run` 写 `evidence/acpx-conformance.json`；装上依赖 `node scripts/dsh-contracts.mjs` 写 `evidence/dsh-contracts.json`；真机跑 5.2 写 `evidence/flotilla-doubao-real-gun.json`。三份齐且 `at` 在 36h 内 → `node scripts/lib/harness-delivery-matrix.mjs` 应 `EXIT=0`。
 - [ ] 7.3 删除 `paas/agent-runner/harness/acp.js`、`paas/agent-runner/harness/acp-config-dir.js`，确认无残留 import（`grep -r "acp.js" paas/agent-runner` 空）
   - **2026-12-11 BLOCKED（本机核实，非环境门）**：验收前提为假——两个文件都有活消费者。`acp.js` **24 个文件有真实引用**，其中 **17 个在本轮文件白名单之外**：`test/acp-{usage-model,resume-mcp,stream-subtypes,thought-pulse,permission-toolpolicy}.test.mjs`、`test/facet-kernel-acp-contract.test.mjs:17`、`server/tide-dispatch.test.js:9`、`scripts/{test-acp-adapter,test-acp-permission,test-harness-adapter,verify-tide-convergence,verify-tide-real-runner,verify-session-supervisor,verify-facet-kernel-offline,tide-run-backlog}.mjs`、`facet/cli/acp-reliability.test.mjs:9-12`、`scripts/build-facet-tide.mjs:50`（发布打包 allowlist，删文件即留悬空条目）。`acp-config-dir.js` **6 个文件引用，5 个在白名单外**：`claude/settings.js:43`、`scripts/test-claude-settings.mjs:27`、`scripts/test-tool-face.mjs:31`、`scripts/test-acp-credential-channel.mjs:19`、`server/tide-topology.test.js:15`。白名单内的 7 处（`facet/cli/facet.js:43`、`server/tide-conductor-loop.js:178`、`scripts/lib/dsh-contracts/contracts.mjs:1818`、`packages/facet-kernel/src/session-contract.test.js:94`、`agent-runner/{acp-task-runner.test.js:10,test/flotilla-acp-lane.test.mjs:12,test/memory.test.mjs:17}`）改完仍不够，删文件即让 17+5 处 import 落地成 `ERR_MODULE_NOT_FOUND`。
   - 与 15.1 是同一事实：7.3 的真实面是「24+6 个消费者逐一定向（迁 FlotillaAcpxAdapter / 保留薄 ACP 直连 / `acp-config-dir` 的 tool-face 表本就与 ACP 协议无关，宜拆出而非删除）」，属方案分叉 + 越界，需调度岗裁决，不由实施岗拍板。
@@ -60,6 +64,8 @@
 - [x] 7.6（2026-12-11 已落：flotilla-manifest.json profiles 补 `deepseek-harness`（builtin: true, acpxProfile: deepseek-harness），与 catalog flotilla.execute.profiles 集合一致；flotilla-manifest.test 全绿）`flotilla-manifest.json` 扩展表与 catalog execute 段同步（单一事实源），profile 列表一致。
 - [x] 7.7（2026-12-11 已落：tide-topology 接受 `claude-code` / `flotilla` / `flotilla:<profile>`；未知 profile 报 TIDE_HARNESS_NOT_DECLARED；execute 门保持诚实（verified.execute=null 时仍报 TIDE_HARNESS_NOT_VERIFIED）；新增正反例测试，11/11 绿）`server/tide-topology.js`：接受所有 `flotilla:*` 前缀，验证 `verified.execute === "full"`；现有测试跑通。
 - [ ] 7.8 `harness-delivery-matrix` 自检跑通：所有 flotilla profile（claude-code/doubao/qwen/opencode/kimi/deepseek-harness）四面（skills/toolface/capture/recall）均为 `present` 且有证据路径（acpx conformance + 真机枪 / contracts suite）。
+  - **2026-12-11 BLOCKED（needs-environment）**：与 7.2 同一台机器的同一批 artifact；额外要求按 profile 计的证据——`acpx-conformance` 与 `flotilla-doubao-real-gun` 的 `covers` 都是 `per-profile`，artifact 的 `profiles` 数组必须点名该 profile（`resolveCell:237`），一次 doubao 真机枪不会让 `kimi` 的 recall 变绿。
+  - 解除条件：catalog 的 `flotilla.execute.profiles` 12 个 profile 逐个有 conformance 记录（可一次 artifact 列多个 profile）+ recall 各跑一次；`--json` 里 `faceValues` 四面皆 `present` 且 `profiles.length === 12`。
 
 ## 8. 版本 pin 与发布护栏
 
@@ -78,13 +84,28 @@
 
 - [x] 10.1 运行 `openspec validate --change "flotilla-multi-device-session-layer" --strict` 全绿
 - [ ] 10.2 关键场景 ego 测试：`aloadtree@gmail.com` 登录壹座，派一条真 change 走 flotilla 实施岗，验证：① acpx 会话持久化 ② 杀 worker 进程后再派同 task 自动 resume ③ doubao 真机枪数据正确 ④ 回合证据含 flotilla session id
+  - **2026-12-11 BLOCKED（needs-environment）**：需要真实账号登录的壹座实例 + 真 change 派单 + 能杀 worker 的进程控制。本机无登录态、无 acpx 安装、无 doubao key；④ 依赖 ①。**不假勾。**
+  - 解除条件：ego 机 `aloadtree@gmail.com` 登录 → 派一条真 change 走 `flotilla:doubao` → 中途 `kill <worker pid>` 再派同 task，观察自动 resume → 回合证据里能读到 flotilla `sessionId` / `acpSessionId` / `eventLogPointer`（`flotillaEvidence()` 的四个字段）。
 - [ ] 10.3 归档 change：`openspec archive "flotilla-multi-device-session-layer"`，确认 archived 目录存在
 
 ## 11. Facet 侧：Harness Delivery Matrix 持续自检接入
 
 - [ ] 11.1 在 `fd-infra-deploy/tools/chain-probes.json` 注册 `harness-delivery-matrix` 自检为计划任务（interval: daily，cluster: all，labels: [harness,delivery-matrix]），验证 `chain-probes-gate` 能读到该 probe
-- [ ] 11.2 自检脚本输出四面取值 + 证据路径（skills/toolface→acpx conformance、capture→contracts suite、recall→flotilla-doubao-real-gun），失败即告警 Mattermost `#facet-harness-matrix`
-- [ ] 11.3 文档 `docs/harness-delivery-matrix-continuous.md` 记录四面证据来源与排查手册，`cat` 验证
+  - **2026-12-11 BLOCKED（跨仓，非环境门）**：`chain-probes.json` 在 `fd-infra-deploy` 仓，本轮实施范围限定在 paas 工作树（`openspec/changes/` + 下列文件），改它属于跨仓改动，按纪律不动。**保持 `[ ]`**，不写「已验证」。
+  - 解除条件：在 `fd-infra-deploy` 的工作树里加一条 `{ name: "harness-delivery-matrix", interval: "daily", cluster: "all", labels: ["harness","delivery-matrix"], command: "node scripts/lib/harness-delivery-matrix.mjs --json" }`，再跑 `chain-probes-gate` 确认能枚举到它。脚本侧入口已就绪（11.2），`--json` 是探针消费的机器可读面。
+- [x] 11.2 自检脚本输出四面取值 + 证据路径（skills/toolface→acpx conformance、capture→contracts suite、recall→flotilla-doubao-real-gun），失败即告警 Mattermost `#facet-harness-matrix`
+  - **2026-12-11 已落**：`scripts/lib/harness-delivery-matrix.mjs`（纯逻辑 + CLI，`isEntrypoint` 守门）
+    - 四面与证据源的映射是写死的表，被测试钉住：`FACE_SOURCE:69`（skills/toolface→`acpx-conformance`、capture→`contracts-suite`、recall→`flotilla-doubao-real-gun`），源声明含产物路径/生产命令/覆盖粒度 `EVIDENCE_SOURCES:81`
+    - 四面取值 + 证据路径即输出契约：`renderFaceLines:335` 打 `face=… value=… evidence=<绝对路径> source=… (present/stale/missing/…)/(profile 数)`；面值 `faceValue:271`（present/partial/stale/missing，**不取平均**）；逐 profile 网格 `renderProfileLines`；红时追加 `renderSourceLines` 的原因 + 复跑命令
+    - 判定链：`normalizeArtifact:135`（kind/version/source/ok/at 逐项对，`per-profile` 源必须点名 profile）→ `evaluateSource:182`（missing/invalid/stale/ok 四态，打印它实际读的路径与「该跑哪条命令」）→ `resolveCell:237`（一次 doubao 真机枪不给 kimi 的 recall 背锅）→ `buildMatrix:296`
+    - 告警：`MATTERMOST_CHANNEL:113` 写死 `#facet-harness-matrix`；`alertPayload:384` 正文含每个红面 + 证据路径 + 首条原因；`postAlert:411` 的投递结果照实（`delivered`/`no_webhook`/`http_error`/`network_error`），**没配 webhook 不谎称告警过**；`runMatrix:457` 绿不发、红恰好发一次
+    - profile 列表从 `lib/harness-catalog.json` 的 `flotilla.execute.profiles` 读（`loadFlotillaProfiles:432`），缺失抛 `CATALOG_FLOTILLA_PROFILES_MISSING`，不猜默认
+  - 红绿对照（本机，单文件）：`node --test scripts/lib/harness-delivery-matrix.test.mjs` → **tests 19 / pass 19 / fail 0**；变异验证（把 `FACE_SOURCE.capture` 改成 `"acpx-conformance"`）→ **pass 16 / fail 3**（四面映射、`kimi` 不冒领、stale 分面三处各红一条），改回 → 19/19 绿
+  - 本机实跑：`node scripts/lib/harness-delivery-matrix.mjs --no-alert` → 四面 `value=missing`（12 profiles × 4 面，`present=0`），`evidence` 打印三个 artifact 绝对路径，`EXIT=1`。**这是诚实态**：本机无 `node_modules`/acpx/真 agent host，产不出任何 artifact；转绿属 7.2/7.8 的真机轮，不在本项。
+  - **已知缺口（需调度岗定夺，不自行越界）**：单测放在 `scripts/lib/` 内，而 unit lane（`scripts/unit-shard.mjs` 的 `UNIT_DIRS`，只扫 `scripts/` 顶层与 `lib`/`test`/`server`…）**不递归 `scripts/lib/`**，所以 CI 不会跑它（也不会把它当 orphan 报警）。接线只需在 `UNIT_DIRS` 加一条 `scripts/lib` 或在 `scripts/` 顶层放一个转发的 `test-*.mjs`——两者都在本轮文件白名单之外。当前状态：本机 `node --test` 可跑且绿，CI 未接。
+- [x] 11.3 文档 `docs/harness-delivery-matrix-continuous.md` 记录四面证据来源与排查手册，`cat` 验证
+  - **2026-12-11 已落**：`docs/harness-delivery-matrix-continuous.md`（209 行）。九节：它答什么/不答什么（配置存在≠能力成立，`facet/cli/facet.js:4116`）→ 四面证据源表（含覆盖粒度 why）→ 取值语义（格级三态 + 面级四值，不取平均）→ artifact contract（`kind`/`version`/`source`/`ok`/`at`/`artifact`/`profiles`/`detail`）→ 怎么跑（含 `--print-runbook`、退出码 0/1/2）→ 告警（八个 `code` 语义，含 `no_webhook` 不谎报）→ 当前状态（本机 RED 原文 + 三处缺口与解除条件 + 11.1 跨仓未做）→ 排查手册 8 条（按 `reason` 现象分派）→ 与 `acpx:upgrade-check` / `generate-harness-matrix-doc.mjs` 的关系（**不是**同一个矩阵）
+  - 复跑：`cat docs/harness-delivery-matrix-continuous.md`（已执行，209 行，表格与代码块完整）
 
 ## 12. Tide 侧：白盒可观测性接入审计链
 
@@ -114,6 +135,8 @@
 - [ ] 15.2 **flotilla_sessions 与事件日志无 GC/retention**（P1）：`store.mjs` 有 `deleteSession` 但无 prune/retention；NDJSON 事件日志无限 append（acpx 自带 `prune --older-than` 我们没接）。加 `pruneSessions({olderThan, status})` + `pruneEvents({olderThan})`，默认保留期（如 closed 7 天 / events 与 session 同寿），挂 daily CronJob 或随 14.7 探针带。验收：构造过老记录 prune 后被删、新的保留。
 - [ ] 15.3 **facet CLI 会话旁路收敛**（P2）：`facetChatSessionStore()` 每 workspace 写 `.facet-chat-session.json`，与 flotilla store 并行两套记录。评估：单机 facet chat（无 tenant/cell）是否该直接走 flotilla SQLite 默认分区，`--resume last` 改查 flotilla；或明确注释「facet chat 是单机旁路、不进 flotilla」并在文档写明双轨理由。二选一，不留模糊。
 - [ ] 15.4 **manager 桥接接口对照**（P2，14.2 的续）：真机轮验 acpx/runtime 实际导出（start/turn/stop 形状）与 FlotillaAcpxAdapter 的 createSession/sendPrompt 面之间的形变层；对照后再写 bridge，勿臆造。验收：bridge 有真机回合过。
+  - **2026-12-11 BLOCKED（needs-environment）**：对照需要**已安装**的 `acpx/runtime` 才能 dump 真实导出形状；本机无 `node_modules`/acpx（无网络），任何形状描述都只能是臆造——而这一项存在的理由恰恰是「勿臆造」。**不写 bridge、不假勾。**
+  - 解除条件：装了 `acpx@0.23.0` 的机器上 `node -e 'import("acpx/runtime").then(m=>console.log(Object.keys(m)))'` 并打印各导出签名 → 与 `FlotillaAcpxAdapter`（`agent-runner/flotilla/adapter.mjs`：`createSession`/`sendPrompt`/`cancel`/`setMode`/`setConfig`/`probe`/`subscribeEvents`）逐条对照成表 → 再写形变层，且桥接有一次真机回合通过。
 
 ## 16. 租户身份生产注入（2026-12-11 第三轮挖掘）
 
