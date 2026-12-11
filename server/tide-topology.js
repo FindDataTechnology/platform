@@ -31,27 +31,18 @@ export const TIDE_RUNTIME_PRESETS = Object.freeze({
 
 export const TIDE_SKILL = "tide-openspec-workflow";
 
-// The evidence duty is a *memory* duty, and it belongs to the memory server —
-// not to every server a role happens to bind. Before the proposer gained a
-// second server (eco-mcp-fetch, equip-tide-proposer-recon), those two facts
-// were indistinguishable because fd-memory was the only server any role held.
-export const TIDE_MEMORY_SERVER = "fd-memory";
-export const TIDE_MEMORY_TOOLS = Object.freeze(["memory_query", "memory_read_page"]);
-
 // Duty-level tool faces. The pack allowlist is the outer bound; these are the
-// inner bounds each permission label is allowed to ask for. Reviewer/verifier
-// never get write, nobody but the merge lane gets handoff tools.
-//
-// `fetch` on the proposer (equip-tide-proposer-recon 3.1): opening a change
-// means asserting things about the outside world, and the pack's only
-// non-browser external read is eco-mcp-fetch. It rides the conductor lane with
-// the proposer; no other label gets it — a verifier proves with CI, a reviewer
-// judges the diff, neither needs to roam.
+// duty face each permission label must declare **exactly** — asking for more is
+// a widen, declaring less is a role that can no longer exercise its duty. Both
+// directions are named by the gate because a one-sided edit (pack updated,
+// topology not — or the reverse) is exactly how a promised channel goes dead.
+// The reviewer gained memory_write_page for its verdict page (openspec:
+// redesign-tide-reviewer-role); nobody but the merge lane gets handoff tools.
 export const TIDE_ROLE_TOOLS = Object.freeze({
   "tide-dispatch": Object.freeze(["memory_query", "memory_read_page", "memory_write_page"]),
-  "tide-proposer": Object.freeze(["memory_query", "memory_read_page", "memory_write_page", "fetch"]),
+  "tide-proposer": Object.freeze(["memory_query", "memory_read_page", "memory_write_page"]),
   "tide-implementer": Object.freeze(["memory_query", "memory_read_page", "memory_write_page"]),
-  "tide-reviewer": Object.freeze(["memory_query", "memory_read_page"]),
+  "tide-reviewer": Object.freeze(["memory_query", "memory_read_page", "memory_write_page"]),
   "tide-verifier": Object.freeze(["memory_query", "memory_read_page", "memory_write_page"]),
   "tide-steward": Object.freeze(["memory_query", "memory_read_page", "memory_write_page"]),
 });
@@ -116,14 +107,8 @@ function skillContentOk(content) {
 /**
  * Validate the two tide pack manifests. Returns { ok, errors, warnings }.
  * Errors are structured so the publish/ship gate can name the exact field.
- *
- * `roleTools` is the duty-level matrix under judgment — injectable for the same
- * reason `runtimePresets` is: the pair "manifest declares a leaf the topology
- * has not granted" (red) and "topology grants a leaf no manifest asks for"
- * (green) can only be exercised against a matrix that is *not* the module
- * constant. Default is the real matrix, so production callers are unchanged.
  */
-export function validateTideTopology({ rolesManifest, fleetManifest, runtimePresets = TIDE_RUNTIME_PRESETS, roleTools = TIDE_ROLE_TOOLS } = {}) {
+export function validateTideTopology({ rolesManifest, fleetManifest, runtimePresets = TIDE_RUNTIME_PRESETS } = {}) {
   const errors = [];
   const warnings = [];
 
@@ -156,12 +141,7 @@ export function validateTideTopology({ rolesManifest, fleetManifest, runtimePres
       fail(errors, "TIDE_ROLE_MCP_TOOLS_REQUIRED", `role '${role}' must declare resources.mcpTools by evidence duty`);
       continue;
     }
-    // A role may only *add* servers; it may never drop the one that carries the
-    // evidence duty (otherwise "keep memory_query" below would be vacuously
-    // satisfied by holding no memory server at all).
-    if (!Array.isArray(tools[TIDE_MEMORY_SERVER])) {
-      fail(errors, "TIDE_ROLE_MCP_TOOLS_REQUIRED", `role '${role}' must bind '${TIDE_MEMORY_SERVER}' (the evidence duty rides it)`);
-    }
+    const declared = new Set();
     for (const [server, list] of Object.entries(tools)) {
       const entry = mcpByName.get(server);
       if (!entry) {
@@ -174,22 +154,28 @@ export function validateTideTopology({ rolesManifest, fleetManifest, runtimePres
         continue;
       }
       for (const tool of list) {
+        declared.add(tool);
         if (!packList.includes(tool)) {
           fail(errors, "TIDE_ROLE_MCP_TOOLS_WIDEN", `role '${role}' tool '${tool}' is outside the pack allowlist for '${server}'`);
         }
-        const policy = roleTools[role] ?? [];
+        const policy = TIDE_ROLE_TOOLS[role] ?? [];
         if (!policy.includes(tool)) {
           fail(errors, "TIDE_ROLE_MCP_TOOLS_WIDEN", `role '${role}' tool '${tool}' exceeds its duty-level tool face`);
         }
       }
-      // Scoped to the memory server: a role that also holds `fetch` must not be
-      // asked to carry memory_query on the fetch server.
-      if (server === TIDE_MEMORY_SERVER) {
-        for (const required of TIDE_MEMORY_TOOLS) {
-          if (!list.includes(required)) {
-            fail(errors, "TIDE_ROLE_MCP_TOOLS_REQUIRED", `role '${role}' must keep '${required}'`);
-          }
+      for (const required of ["memory_query", "memory_read_page"]) {
+        if (!list.includes(required)) {
+          fail(errors, "TIDE_ROLE_MCP_TOOLS_REQUIRED", `role '${role}' must keep '${required}'`);
         }
+      }
+    }
+    // The duty face is also the floor. A role that stops declaring a tool the
+    // topology grants it is a pack that cannot do its duty — the measurable case
+    // is the reviewer's verdict page with no memory_write_page behind it: the
+    // persona would promise a channel the harness cannot call.
+    for (const tool of TIDE_ROLE_TOOLS[role] ?? []) {
+      if (!declared.has(tool)) {
+        fail(errors, "TIDE_ROLE_MCP_TOOLS_REQUIRED", `role '${role}' must declare duty tool '${tool}' granted by TIDE_ROLE_TOOLS`);
       }
     }
   }

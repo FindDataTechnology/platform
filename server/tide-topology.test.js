@@ -6,8 +6,8 @@ import { fileURLToPath } from "node:url";
 import {
   TIDE_PACK_DIRS,
   TIDE_PERMISSION_ROLES,
-  TIDE_RUNTIME_PRESETS,
   TIDE_ROLE_TOOLS,
+  TIDE_RUNTIME_PRESETS,
   readTidePackInputs,
   tidePackPaths,
   validateTideTopology,
@@ -47,6 +47,12 @@ test("real tide packs validate: 6 roles, 3 runtime presets, supervisor, 0 handof
     assert.ok(a.resources.skills.includes("tide-openspec-workflow"), a.id);
     assert.ok(a.resources.mcpTools["fd-memory"].length > 0, a.id);
   }
+  // The reviewer is the one role that carries the code-quality skills: its
+  // verdict is only as good as the review discipline shipped with it.
+  assert.deepEqual(
+    rolesManifest.agents.find((a) => a.id === "tide-reviewer").resources.skills,
+    ["tide-openspec-workflow", "ponytail-review", "ocr-code-review-delegate"],
+  );
   assert.deepEqual(rolesManifest.agents.find((a) => a.id === "tide-implementer").serving, {
     protocol: "a2a",
     harness: "claude-code",
@@ -78,6 +84,21 @@ test("red: widening a tool outside the pack allowlist is rejected", () => {
   const res = validateTideTopology({ rolesManifest: r, fleetManifest });
   assert.equal(res.ok, false);
   assert.ok(codes(res).includes("TIDE_ROLE_MCP_TOOLS_WIDEN"));
+});
+
+test("red: dropping a duty tool is rejected — the other direction of the same gate", () => {
+  const { rolesManifest, fleetManifest } = load();
+  const r = clone(rolesManifest);
+  // The measurable case: the reviewer's persona promises a verdict page, the
+  // pack stops declaring the one tool that can write it.
+  r.agents.find((a) => a.id === "tide-reviewer").resources.mcpTools["fd-memory"] = [
+    "memory_query",
+    "memory_read_page",
+  ];
+  const res = validateTideTopology({ rolesManifest: r, fleetManifest });
+  assert.equal(res.ok, false);
+  assert.ok(codes(res).includes("TIDE_ROLE_MCP_TOOLS_REQUIRED"), JSON.stringify(res.errors));
+  assert.ok(res.errors.some((e) => e.code === "TIDE_ROLE_MCP_TOOLS_REQUIRED" && /tide-reviewer/.test(e.error) && /memory_write_page/.test(e.error)), JSON.stringify(res.errors));
 });
 
 test("red: pipeline mode and undeclared harness are rejected", () => {
@@ -213,9 +234,13 @@ test("pack: effectiveMcpTools is the declared set — narrowing is identity", { 
       assert.deepEqual([...effective[server]].sort(), [...declared[server]].sort(), `${agent.id}/${server}`);
     }
   }
-  // Reviewer is the read-only memory role; nobody silently inherits write.
+  // The reviewer's declared set IS its duty face: the verdict page needs one
+  // write, and the topology grants exactly that — nowhere to silently inherit.
   const reviewer = roles.agents.find((a) => a.id === "tide-reviewer");
-  assert.ok(!effectiveMcpTools(roles, reviewer)["fd-memory"].includes("memory_write_page"));
+  assert.deepEqual(
+    [...effectiveMcpTools(roles, reviewer)["fd-memory"]].sort(),
+    [...TIDE_ROLE_TOOLS["tide-reviewer"]].sort(),
+  );
 });
 
 test("pack: the declared face materializes the documented deny set per lane", { skip: PACK_SKIP }, () => {
@@ -251,131 +276,4 @@ test("red: an unknown toolFace is refused, never silently emptied", () => {
   assert.throws(() => toolFaceRules(""), /unknown toolFace/);
   // The six faces are one closed set on both sides of the boundary.
   assert.deepEqual([...TOOL_FACE_NAMES].sort(), ["code", "docs", "merge", "orchestrate", "review", "verify"]);
-});
-
-// ── proposer recon face (equip-tide-proposer-recon 3.1 / 3.2 / 5.2) ─────────
-//
-// The change gives the proposer one external read (`fetch` on eco-mcp-fetch)
-// and three inline recon skills. The pair must be written in two places —
-// the pack manifest (what the role asks for) and this module's duty matrix
-// (what the role may ask for) — so the fixtures judge each arm separately:
-// manifest without topology is RED, topology without manifest is GREEN (a
-// granted leaf nobody uses is not a violation), both is GREEN.
-const RECON_SKILLS = ["tide-recon-web", "tide-recon-github", "tide-blueprint-map"];
-
-/** The matrix as it stood before the change: proposer without `fetch`. */
-const roleToolsWithoutFetch = () => {
-  const m = clone(TIDE_ROLE_TOOLS);
-  m["tide-proposer"] = m["tide-proposer"].filter((t) => t !== "fetch");
-  return m;
-};
-
-test("real packs: the proposer holds fetch and the widened pair is green", () => {
-  const { rolesManifest, fleetManifest } = load();
-  const res = validateTideTopology({ rolesManifest, fleetManifest });
-  assert.equal(res.ok, true, JSON.stringify(res.errors));
-  const proposer = rolesManifest.agents.find((a) => a.id === "tide-proposer");
-  assert.deepEqual(proposer.resources.mcpTools["eco-mcp-fetch"], ["fetch"]);
-  assert.deepEqual(
-    [...TIDE_ROLE_TOOLS["tide-proposer"]].sort(),
-    ["fetch", "memory_query", "memory_read_page", "memory_write_page"],
-  );
-});
-
-test("red: the manifest declares fetch while the topology face was not widened", () => {
-  const { rolesManifest, fleetManifest } = load();
-  const res = validateTideTopology({ rolesManifest, fleetManifest, roleTools: roleToolsWithoutFetch() });
-  assert.equal(res.ok, false);
-  assert.ok(
-    res.errors.some(
-      (e) => e.code === "TIDE_ROLE_MCP_TOOLS_WIDEN" && /tide-proposer/.test(e.error) && /'fetch'/.test(e.error),
-    ),
-    JSON.stringify(res.errors),
-  );
-  // The failure is the widen, not the memory duty misfiring on the fetch server.
-  assert.equal(
-    res.errors.filter((e) => e.code === "TIDE_ROLE_MCP_TOOLS_REQUIRED").length,
-    0,
-    JSON.stringify(res.errors),
-  );
-});
-
-test("green: topology grants fetch but no manifest asks for it (no false positive)", () => {
-  const { rolesManifest, fleetManifest } = load();
-  const r = clone(rolesManifest);
-  const proposer = r.agents.find((a) => a.id === "tide-proposer");
-  delete proposer.resources.mcpTools["eco-mcp-fetch"];
-  r.mcpServers = r.mcpServers.filter((m) => m.registryName !== "eco-mcp-fetch");
-  const res = validateTideTopology({ rolesManifest: r, fleetManifest });
-  assert.equal(res.ok, true, JSON.stringify(res.errors));
-  // …and the same un-used grant under the pre-change matrix is green too.
-  const res2 = validateTideTopology({ rolesManifest: r, fleetManifest, roleTools: roleToolsWithoutFetch() });
-  assert.equal(res2.ok, true, JSON.stringify(res2.errors));
-});
-
-test("red: fetch leaves the proposer lane only — another role may not bind it", () => {
-  const { rolesManifest, fleetManifest } = load();
-  const r = clone(rolesManifest);
-  r.agents.find((a) => a.id === "tide-verifier").resources.mcpTools["eco-mcp-fetch"] = ["fetch"];
-  const res = validateTideTopology({ rolesManifest: r, fleetManifest });
-  assert.equal(res.ok, false);
-  assert.ok(
-    res.errors.some(
-      (e) => e.code === "TIDE_ROLE_MCP_TOOLS_WIDEN" && /tide-verifier/.test(e.error) && /'fetch'/.test(e.error),
-    ),
-    JSON.stringify(res.errors),
-  );
-});
-
-test("red: the memory duty is scoped to the memory server, never dropped", () => {
-  const { rolesManifest, fleetManifest } = load();
-  const r = clone(rolesManifest);
-  r.agents.find((a) => a.id === "tide-reviewer").resources.mcpTools["fd-memory"] = ["memory_query"];
-  const res = validateTideTopology({ rolesManifest: r, fleetManifest });
-  assert.ok(
-    res.errors.some((e) => e.code === "TIDE_ROLE_MCP_TOOLS_REQUIRED" && /memory_read_page/.test(e.error)),
-    JSON.stringify(res.errors),
-  );
-  // Dropping the server outright is not a way around the duty either.
-  const r2 = clone(rolesManifest);
-  delete r2.agents.find((a) => a.id === "tide-steward").resources.mcpTools["fd-memory"];
-  const res2 = validateTideTopology({ rolesManifest: r2, fleetManifest });
-  assert.ok(
-    res2.errors.some((e) => e.code === "TIDE_ROLE_MCP_TOOLS_REQUIRED" && /fd-memory/.test(e.error)),
-    JSON.stringify(res2.errors),
-  );
-});
-
-test("pack: the three recon skills are inlined and only the proposer binds them", { skip: PACK_SKIP }, () => {
-  const roles = JSON.parse(fs.readFileSync(ROLES, "utf8"));
-  for (const name of RECON_SKILLS) {
-    const skill = roles.skills.find((s) => s.name === name);
-    assert.ok(skill, `pack must inline '${name}'`);
-    assert.match(skill.content, /^---\nname: /, `${name} must open with YAML frontmatter`);
-    assert.match(skill.content, new RegExp(`name:\\s*${name}`), `${name} frontmatter must name itself`);
-    assert.ok(skill.description.trim().length > 0, `${name} must carry a description`);
-    assert.ok(skill.description.length <= 300, `${name} description must fit the pack cap`);
-    assert.ok(skill.content.split("\n").length <= 60, `${name} must stay within 60 lines`);
-  }
-  const proposer = roles.agents.find((a) => a.id === "tide-proposer");
-  assert.deepEqual([...proposer.resources.skills].sort(), [...RECON_SKILLS, "tide-openspec-workflow"].sort());
-  for (const agent of roles.agents.filter((a) => a.id !== "tide-proposer")) {
-    assert.deepEqual(agent.resources.skills, ["tide-openspec-workflow"], agent.id);
-  }
-});
-
-test("pack: the proposer's tool face stays inside the boundary the change drew", { skip: PACK_SKIP }, () => {
-  const roles = JSON.parse(fs.readFileSync(ROLES, "utf8"));
-  const proposer = roles.agents.find((a) => a.id === "tide-proposer");
-  const effective = effectiveMcpTools(roles, proposer);
-  assert.deepEqual(Object.keys(effective).sort(), ["eco-mcp-fetch", "fd-memory"]);
-  assert.deepEqual([...effective["eco-mcp-fetch"]], ["fetch"]);
-  const flat = JSON.stringify(effective).toLowerCase();
-  for (const banned of ["playwright", "browser", "ego", "blueprint_author", "blueprint_save", "blueprint_validate"]) {
-    assert.ok(!flat.includes(banned), `proposer must not hold '${banned}'`);
-  }
-  // No other label gained a server: the recon face is the proposer's alone.
-  for (const agent of roles.agents.filter((a) => a.id !== "tide-proposer")) {
-    assert.deepEqual(Object.keys(agent.resources.mcpTools), ["fd-memory"], agent.id);
-  }
 });
