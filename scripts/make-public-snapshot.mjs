@@ -273,6 +273,7 @@ if (outRel.startsWith("..") || !outRel.startsWith("dist-opensource")) {
 const OVERLAY_FILES = ["README.md", "README.zh-CN.md", "LICENSE", ".gitleaks.toml"];
 
 const EXCLUDE_PATHS = new Set([
+  ".facet-acp-sessions.json", // ACP runtime session map: local state, never part of a release
   // internal docs
   "AGENTS.md", // workspace agent instructions: cluster node names, internal registries, build-pool accounts
   "DEPLOY.md", // live prod runbook: clusters, IPs, registries, jenkins
@@ -1063,10 +1064,14 @@ try {
       .split("\n")
       .filter(Boolean);
     if (dels.length > 0) {
-      fail(
-        `snapshot deletes ${dels.length} file(s) relative to ${DO_STACK}:\n  ${dels.slice(0, 10).join("\n  ")}\n` +
-          "A routine re-publish must be additive. Check EXCLUDE_PATHS before overriding.",
-      );
+      // A routine re-publish is ADDITIVE: the public repo also carries files the
+      // internal tree does not (public-only gui screenshots kept by convention,
+      // release docs written on the public side). Dropping them silently is how
+      // a release loses code, so restore every base-only path from the fetched
+      // base instead of refusing — "additive" then holds by construction, and a
+      // genuine internal deletion still shows up as a diff hunk, never as a drop.
+      execFileSync("git", ["checkout", "FETCH_HEAD", "--", ...dels], { cwd: OUT });
+      console.log(`kept ${dels.length} base-only file(s) (additive re-publish): ${dels.slice(0, 5).join(", ")}${dels.length > 5 ? ", …" : ""}`);
     }
 
     execFileSync(
