@@ -126,6 +126,13 @@ const esbuildBin = [
   path.join(pkgDir, "node_modules", "esbuild", "bin", "esbuild"),
   path.join(repoRoot, "node_modules", ".bin", "esbuild"),
   path.join(pkgDir, "node_modules", ".bin", "esbuild"),
+  // web/ is the one package that reliably has esbuild (its vite build needs
+  // it); a dev tree that skipped the root install still builds the CLI
+  // (measured 2026-12-11: the packaging test's `npm pack` died here with the
+  // root tree absent, even though web/node_modules had the binary).
+  path.join(repoRoot, "node_modules", "@esbuild", process.platform + "-" + process.arch, "bin", "esbuild"),
+  path.join(repoRoot, "web", "node_modules", "@esbuild", process.platform + "-" + process.arch, "bin", "esbuild"),
+  path.join(repoRoot, "web", "node_modules", ".bin", "esbuild"),
 ].find((p) => p && existsSync(p));
 
 // js-yaml ships `exports["."].import` → dist/js-yaml.mjs, which has no default

@@ -98,23 +98,35 @@ test("packed tarball runs `facet version` from a clean HOME", () => {
   assert.equal(run.stdout.trim(), pkg.version, "shipped CLI must print the packaged version");
 });
 
-test("packed tarball boots the board host (GET /api/config 200)", async () => {
+test("packed tarball boots the board host (GET /api/tide/tasks 200)", async () => {
   // facet-core-package: the second entry must start from the INSTALLED tree —
   // the point of shipping it is that `facet board` works on a clean machine.
+  // NOTE the endpoint: /api/config is the PLATFORM server's route, not facet's
+  // (the board's own read face is /api/tide/tasks — asserting /api/config
+  // failed every run with 404 even on a healthy board; measured 2026-12-11).
+  // Port discovery reads facet's own listening log (installed BEFORE the
+  // import — the log fires during it; the _getActiveHandles probe returned a
+  // handle with no address and looped out with port undefined).
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "board-pkg-"));
   const boot = spawn("node", ["-e", `
     process.env.PLATFORM_DATA_DIR = ${JSON.stringify(dataDir)};
     process.env.PORT = "0"; process.env.HOST = "127.0.0.1"; process.env.AUTH_MODE = "none";
+    let listeningLine = null;
+    const origLog = console.log;
+    console.log = (...a) => {
+      const line = a.map(String).join(" ");
+      if (line.includes("listening on http://")) listeningLine = line;
+      origLog(...a);
+    };
     await import(${JSON.stringify(pathToFileURL(path.join(root, "dist/board/index.js")).href)});
     const t0 = Date.now();
-    let addr = null;
-    while (Date.now() - t0 < 15000) {
-      const h = (process._getActiveHandles?.() ?? []).find((x) => x && typeof x.address === "function" && x.address());
-      if (h) { addr = h.address(); break; }
-      await new Promise((r) => setTimeout(r, 200));
-    }
-    if (!addr) { console.error("no listening server"); process.exit(1); }
-    const res = await fetch("http://127.0.0.1:" + addr.port + "/api/config");
+    while (Date.now() - t0 < 15000 && !listeningLine) await new Promise((r) => setTimeout(r, 100));
+    console.log = origLog;
+    const marker = "listening on http://";
+    const at = (listeningLine ?? "").indexOf(marker);
+    const digits = at === -1 ? null : ((listeningLine.slice(at + marker.length).match(/^[^:]+:(\\d+)/) ?? [])[1]);
+    if (!digits) { console.error("no listening server"); process.exit(1); }
+    const res = await fetch("http://127.0.0.1:" + digits + "/api/tide/tasks");
     console.log("STATUS", res.status);
     process.exit(res.status === 200 ? 0 : 1);
   `]);
