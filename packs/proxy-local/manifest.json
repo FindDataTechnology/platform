@@ -25,5 +25,11 @@
     "requires": {
       "core": ">=0.5"
     }
+  },
+  "i18n": {
+    "en": {
+      "name": "proxy-local",
+      "description": "Local proxy egress plugin (openspec: local-plugin-set) — the minimal exec-kind plugin: it demonstrates that a third-party plugin can carry its own executable entry while the host only mounts, never links, its internals."
+    }
   }
 }
