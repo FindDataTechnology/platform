@@ -140,7 +140,36 @@ async function main() {
       output: missing.length ? `collected paths missing from HEAD: ${missing.join(", ")}` : `collected at ${mergedSha}`,
       artifacts: [],
     };
-    probes = await gateProbesOf({ task: { ...task, repo: treeRoot }, evidence, cwd: treeRoot });
+    // Tree-wins acceptance: a change's declaration may postdate the card
+    // (equip-proposer-product-blueprint: ac-pb-1/2 added 2026-12-11 21:05, card
+    // built 17:49). Read the CURRENT tree's acceptance.yaml — active dir first,
+    // then the archive entry — and hand it to the probe so re-judging a done
+    // card does not stay blind to declarations that were added later.
+    const acceptanceTreeDeclOf = (t) => {
+      try {
+        const changeId = String(t?.changeId ?? task.changeId ?? "").trim();
+        if (!changeId) return null;
+        const fs = require("node:fs");
+        const path = require("node:path");
+        const { readAcceptanceDecl } = require("../lib/story-evidence-decl.js");
+        const roots = [path.join(treeRoot, "openspec", "changes", changeId)];
+        const archiveDir = path.join(treeRoot, "openspec", "changes", "archive");
+        if (fs.existsSync(archiveDir)) {
+          for (const d of fs.readdirSync(archiveDir)) {
+            if (d.endsWith(`-${changeId}`)) roots.push(path.join(archiveDir, d));
+          }
+        }
+        for (const dir of roots) {
+          if (!fs.existsSync(dir)) continue;
+          const decl = readAcceptanceDecl(dir);
+          // readAcceptanceDecl already emits the card vocabulary
+          // ({id: "<story>.<scenario>", kind, target, expect, rubric}).
+          if (decl?.ok && Array.isArray(decl.scenarios) && decl.scenarios.length > 0) return decl.scenarios;
+        }
+        return null;
+      } catch { return null; }
+    };
+    probes = await gateProbesOf({ task: { ...task, repo: treeRoot }, evidence, cwd: treeRoot, acceptanceTreeDeclOf });
     // CI: judge the collection commit directly; a never-pushed sha falls through
     // to the repo's pushed base, same as the dispatch path. --ci-snapshot pins
     // the judge to ONE public snapshot sha instead of the moving gitee/main

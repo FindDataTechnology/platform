@@ -31,12 +31,30 @@ import { exitCodeOf } from "./tide-gate.js";
  * the gate's contract. A task that declared no criteria returns `[]`, which the
  * gate reports as "no verdicts" (unknown), never as a pass.
  */
-export function buildAcceptanceProbe(task, evidence = {}, { browserRunner = null } = {}) {
+export function buildAcceptanceProbe(task, evidence = {}, { browserRunner = null, treeDeclOf = null } = {}) {
   if (!task || typeof task !== "object") throw new Error("TIDE_ACCEPTANCE_PROBE_TASK_REQUIRED");
 
   return async function acceptanceProbe(hookTask = null) {
     const t = hookTask && typeof hookTask === "object" ? hookTask : task;
-    const declared = declaredAcceptance(t);
+    // Card-snapshot criteria (frozen at dispatch) PLUS, when the caller hands
+    // in a tree reader, the change's CURRENT declaration (active or archived
+    // acceptance.yaml). A declaration added after the card was built otherwise
+    // lands in a vacuum: the card keeps only its dispatch-time set and the
+    // story scenario never gets its dotted id (measured 2026-12-11:
+    // equip-proposer-product-blueprint's ac-pb-1/2, declared 21:05 in
+    // cc2e52d8c but frozen out of the 17:49 card). Tree-wins on duplicate ids;
+    // tree-only ids are appended, so nothing frozen is silently dropped.
+    let declared = declaredAcceptance(t);
+    if (typeof treeDeclOf === "function") {
+      try {
+        const extra = treeDeclOf(t);
+        if (Array.isArray(extra) && extra.length > 0) {
+          const byId = new Map(declared.map((d) => [d?.id, d]));
+          for (const d of extra) if (d?.id != null) byId.set(d.id, d);
+          declared = [...byId.values()];
+        }
+      } catch { /* a broken tree reader never invents criteria */ }
+    }
     const facts = evaluatorEvidence(evidence);
     // browser-steps run through the browser capability domain (async, out of
     // process). Pre-resolve them into facts.browserSteps; the sync evaluator

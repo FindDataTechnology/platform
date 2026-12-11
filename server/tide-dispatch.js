@@ -278,7 +278,7 @@ function unjudgeableGate(task, err) {
  * CI comes from a verdict file if configured, else the task's github slug, else
  * the checkout's `github` remote. No source = an `unknown` probe that says so.
  */
-export async function gateProbesOf({ task, evidence, cwd, openspecRoot = null, ciVerdictFile = null, given = {} }) {
+export async function gateProbesOf({ task, evidence, cwd, openspecRoot = null, ciVerdictFile = null, given = {}, acceptanceTreeDeclOf = null }) {
   const probes = { ...given };
   if (typeof probes.acceptance !== "function") {
     try {
@@ -304,7 +304,7 @@ export async function gateProbesOf({ task, evidence, cwd, openspecRoot = null, c
           // unwired = browser-steps stay unknown
         }
       }
-      probes.acceptance = mod.buildAcceptanceProbe(task, evidence, { browserRunner });
+      probes.acceptance = mod.buildAcceptanceProbe(task, evidence, { browserRunner, treeDeclOf: acceptanceTreeDeclOf });
     } catch {
       // intentionally unwired
     }
