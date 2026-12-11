@@ -967,6 +967,21 @@ try {
     console.log(`assert   ✓ ${label}`);
   }
 
+  // Every probe whose test shipped must have shipped itself (the pairing the
+  // derivation above enforces on the way IN — re-asserted on the way OUT,
+  // because the class recurred seven times through different bypasses:
+  // one-off exceptions, glob precedence, prefix-list shadowing). Checked on
+  // the render, not the repo: that is exactly what CI will see.
+  {
+    const shipped = new Set(readdirSync(join(OUT, "scripts")).filter((f) => f.endsWith(".mjs")));
+    const orphans = [...shipped].filter((f) => {
+      const m = /^test-(probe-.+\.mjs)$/.exec(f);
+      return m && !shipped.has(m[1]);
+    });
+    if (orphans.length) fail(`test shipped without its probe subject: ${orphans.join(", ")}`);
+    console.log(`assert   ✓ probe/test pairing: ${[...shipped].filter((f) => f.startsWith("probe-")).length} probe(s), 0 orphan test(s)`);
+  }
+
   const hits = [];
   let textFiles = 0;
   for (const full of walk(OUT)) {
