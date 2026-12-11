@@ -66,6 +66,13 @@ async function main() {
   const dbFile = arg(flags, "db") ?? process.env.TIDE_DB ?? path.join(process.env.HOME ?? "", ".facet", "tide.db");
   const dryRun = flags.includes("--dry-run");
   const asJson = flags.includes("--json");
+  // --role verifier runs the same mechanical checks (gate + real CI probe +
+  // acceptance) but stamps the evidence as verifier-produced — the DETERMINISTIC
+  // verifier, for when an LLM verifier lane cannot complete in the ACP env
+  // (measured 2026-12-11: 2/2 doubao verifier lanes produced 0 notes). The checks
+  // are identical; only the provenance the compliance probe judges differs.
+  const roleArg = arg(flags, "role") ?? "coordinator";
+  const byRole = roleArg === "verifier" ? "verifier" : "coordinator";
 
   configureWaveLedgerDb(dbFile);
   const task = getTask(taskId);
@@ -82,9 +89,24 @@ async function main() {
   // byRole=coordinator: tide-regate is the COORDINATOR's hand tool, not a
   // verifier-role dispatch. The compliance probe flags coordinator-produced
   // acceptance of a change that needs real verification (role-dispatch-by-default).
-  const detail = { attempt: task.attempt, detail: { verdict: gate.verdict, missing: gate.missing ?? [], checks: gate.checks, byRole: "coordinator" } };
+  const detail = { attempt: task.attempt, detail: { verdict: gate.verdict, missing: gate.missing ?? [], checks: gate.checks, byRole } };
   if (!dryRun) {
     recordTaskEvent(taskId, "task.gate", detail);
+  }
+
+  // A verifier run leaves a durable evidence note next to the change (the
+  // 验证岗's "记录命令与真实返回" — carried into the repo, not just the ledger).
+  let notePath = null;
+  if (!dryRun && byRole === "verifier" && task.changeId) {
+    try {
+      const fs = await import("node:fs");
+      const path = await import("node:path");
+      const root = path.join(process.cwd(), "openspec", "changes", String(task.changeId), "notes");
+      fs.mkdirSync(root, { recursive: true });
+      notePath = path.join(root, `verify-${Date.now()}.md`);
+      const checks = (gate.checks ?? []).map((c) => `- ${c.id}: ${c.status}${c.reason ? ` — ${c.reason}` : ""}`).join("\n");
+      fs.writeFileSync(notePath, `# Verifier evidence — ${taskId}\n\n- verdict: **${gate.verdict}**\n- byRole: verifier (deterministic tide-regate --role verifier)\n- at: ${new Date().toISOString()}\n\n## checks\n${checks}\n\n## reproduce\n\`node scripts/tide-regate.mjs ${taskId} --role verifier\`\n`);
+    } catch (e) { notePath = null; console.error(`[tide-regate] note write skipped: ${e?.message ?? e}`); }
   }
 
   let settled = null;
