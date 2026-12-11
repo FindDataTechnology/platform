@@ -516,6 +516,13 @@ export class FacetWorkCell {
       prompt: task.card.input.prompt,
       trigger: binding.trigger ?? (task.cadence ? "schedule" : "manual"),
       type: binding.type ?? (task.cadence ? "recurring" : "manual"),
+      // Flat passthrough of the binding fields the pre-6.1 list face carried
+      // at the top level: cron.listJobs() consumers filter on `j.sourceTag`
+      // (+ preset/carrier/flow/card…). 6.1 moved them into `binding`, and the
+      // read face stopped exposing them flat — a REAL regression that made
+      // every fleet-decision-lane fixture (and any sourceTag filter) miss the
+      // job entirely (snapshot 24: seven unit shards red, 2026-12-12).
+      ...Object.fromEntries(BINDING_FIELDS.filter((k) => binding[k] !== undefined).map((k) => [k, binding[k]])),
       binding,
     };
   }

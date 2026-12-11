@@ -25,3 +25,16 @@ cron61b 的 verify 只跑了 `scripts/test-cron-catchup.mjs` + `test/facet-work-
 ## 判据（迁移后）
 
 `node --test scripts/test-cron-parity.mjs scripts/test-agent-delegation-a2a.mjs` 全绿，且不得以删测试/放宽断言通过。
+
+## 追加（同日，引用者测试全扫后）
+
+按「被改模块的引用者测试」扫 `listJobs|facetCell.list|sourceTag` 全仓，另有两个文件红：
+
+| 测试 | 断言的东西 | 6.1 后的真实契约 |
+|---|---|---|
+| `scripts/test-cron-tz-validation.mjs` | validation 重写已有值（读时规范化） | 6.1 后读不重写（kernel 持有 rhythm，host 只投影） |
+| `scripts/test-boot-selfheals.mjs` | boot 后某 task 有非空 state | 6.1 后 boot 的 hydration 从 kernel 取，state 由 kernel 生命周期驱动（可能在 boot 时为 null） |
+
+**已修的真回归（server 侧，本日修）**：`server/facet-work-cell.js` 的 `shape()` 缺 `sourceTag`/`preset`/`carrier`/`flow`/`card` 等 binding 字段的扁平透出——6.1 把它们挪进 `binding` 后读面不再暴露旧扁平形状，`cron.listJobs()` 的 sourceTag 消费者（fleet-decision-lane 等）找不到 job。快照 24 七个 unit shard 同时红的根因之一。修复：shape() 末尾 `...BINDING_FIELDS` 扁平透出（commit 见下）。
+
+**mig61 lane 范围应扩到**：delegation-a2a（4 条之一）+ cron-parity（3 条）+ tz-validation（1 条）+ boot-selfheals（1 条）共 6 个测试。
