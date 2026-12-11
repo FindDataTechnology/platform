@@ -658,6 +658,19 @@ export function findChangeWaveId({ changeId, listWaves, listTaskLedger } = {}) {
 }
 
 /**
+ * The offers that belong to THIS run: a run dispatches only the cards it built.
+ * On an own (freshly created) wave this filters nothing, but a steward round
+ * ATTACHES to the plan wave — the lane may still hold `offered`
+ * implement/review/verify cards (the implementer run was interrupted, or is
+ * still finishing, which is exactly the state the attach exists for) and the
+ * merge round must never re-dispatch the plan it was dispatched to close.
+ */
+export function ownOffersOf(offers = [], taskIds = []) {
+  const own = taskIds instanceof Set ? taskIds : new Set(taskIds ?? []);
+  return (offers ?? []).filter((t) => own.has(t?.taskId));
+}
+
+/**
  * Run the admission read-face for the steward prompt. Never throws: a probe
  * that cannot run is an explicit `{code: null, reason}` and the prompt says so
  * — "no admit answer" must never read as "mergeable".
@@ -1830,12 +1843,22 @@ try {
     // the next run (tide-budget-enforcement pins that). Other cards may still
     // take later rounds.
     const refusedThisRun = new Set();
+    // A run dispatches ONLY the cards it built. For an own wave this is a
+    // tautology (a fresh wave holds nothing else), but a steward round ATTACHES
+    // to the plan wave (stewardAttachWaveId): that lane can still hold `offered`
+    // implement/review/verify cards (the implementer run was interrupted, or is
+    // still finishing) — the very state the attach exists for. Without this
+    // filter the merge round would dispatch those cards too (same wave = same
+    // offer list), re-running the plan it is supposed to close. This is the
+    // dispatch-side twin of the "steward 不能重派分卡" refusal above.
+    const ownTaskIds = new Set(built.map((b) => b.taskId));
+    const ownOffers = (waveId) => ownOffersOf(listTaskOffers(waveId), ownTaskIds);
     for (let round = 1; round <= maxRounds; round += 1) {
       // Batch admit → dispatch each admitted task. A refused task is never
       // dispatched: it stays `offered` (the correct "still owed" state — not
       // blocked, not failed), the refusal is recorded in session_budget_refusals
       // by admitSession itself, and the reason is printed with the report below.
-      const openOffers = listTaskOffers(dispatchWaveId);
+      const openOffers = ownOffers(dispatchWaveId);
       const dispatchable = openOffers.filter((t) => !refusedThisRun.has(t.taskId));
       const offeredNow = dispatchable.slice(0, limitPerRound);
       if (offeredNow.length === 0) {
@@ -1994,7 +2017,11 @@ try {
       for (const d of promoted.dangling) {
         console.error(`[tide-run-backlog] round ${round}: ${d.taskId} needs 悬空 ${d.missing.join(", ")}——不静默等待`);
       }
-      const offersLeft = listTaskOffers(dispatchWaveId);
+      // Scoped to this run's own cards for the same reason as `openOffers`: on
+      // an attached plan wave the lane's foreign offers (leftover plan cards)
+      // are not this run's remainder — counting them would report "no_output"
+      // for a merge round that actually drained everything it owned.
+      const offersLeft = ownOffers(dispatchWaveId);
       const dispatchableLeft = offersLeft.filter((t) => !refusedThisRun.has(t.taskId)).length;
       const decision = nextBacklogRound({ round, maxRounds, dispatched: admitted.length, offers: dispatchableLeft });
       roundTally.push({ round, dispatched: admitted.length, promoted: promoted.offered.length, offersLeft: offersLeft.length, decision });
