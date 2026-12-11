@@ -31,23 +31,60 @@ process.env.DB_PATH = path.join(tmpRoot, "app.db");
 process.env.PLATFORM_DATA_DIR = path.join(tmpRoot, "data");
 
 const engine = await import("../task-engine.js");
+// 6.1: task records live in the work route — a boot without a cell loads
+// nothing ("Loaded 0 task(s): no work route attached") and a fresh install
+// never grows a jobs.json. The fixture boots the REAL cell (same seam
+// cron.initCron uses), one root per installation; a "reload" is a second cell
+// over the SAME root.
+const { FacetWorkCell } = await import("../server/facet-work-cell.js");
 
-test.after(() => rmSync(tmpRoot, { recursive: true, force: true }));
+const cells = [];
+test.after(() => {
+  for (const cell of cells) {
+    try { cell.close(); } catch { /* already closed */ }
+  }
+  rmSync(tmpRoot, { recursive: true, force: true });
+});
 
-const init = () =>
-  engine.initTaskEngine({ broadcast: () => {}, isBusy: () => false, runTurn: async () => ({ ok: true }) });
+let fixtureSeq = 0;
+const freshRoot = () => path.join(tmpRoot, `facet-${++fixtureSeq}`);
+// A fake turn that settles before the host's write chain drains hands its
+// verdict to a kernel that was never told the task exists ("no work task") — a
+// race no real turn (seconds long) ever loses. Waiting for the persisted round
+// start keeps the fixture's settlement honest instead of swallowing the warning.
+const settleAfterPersist = async () => {
+  await engine.whenTasksPersisted();
+  return { ok: true };
+};
+async function boot({ root = freshRoot(), runTurn = settleAfterPersist } = {}) {
+  // A boot swaps the module-level work route. A turn still settling from the
+  // previous fixture would then hand its verdict to the NEW cell ("no work
+  // task") — a fixture artifact, not a product finding. Drain first.
+  if (engine.isInitialized()) await engine.idle();
+  const cell = await new FacetWorkCell({ root, holder: `flow-passthrough-${++fixtureSeq}` }).init();
+  cells.push(cell);
+  await engine.initTaskEngine({ broadcast: () => {}, isBusy: () => false, runTurn, facetWorkCell: cell });
+  return root;
+}
+
+// The disk claim reads the cell's OWN store, not a legacy jobs.json: `flow` and
+// `card` belong to the host binding (BINDING_FIELDS in facet-work-cell.js — the
+// kernel card carries neither), and bindings.json is where the host persists
+// them. A mirror-only assertion would pass through a file a fresh install never
+// has and that pre-6.1 readers alone need.
+const bindingsOnDisk = (root) => JSON.parse(readFileSync(path.join(root, "bindings.json"), "utf8"));
 
 test("flow rides the record: passthrough, disk, reload, wire", async () => {
-  await init();
+  const root = await boot();
   const flow = { flowId: "content", stationId: "gate", sortKey: "a0", verdict: null };
-  engine.createManualTask({ prompt: "flow-carrying", persona: "p1", flow });
+  const created = engine.createManualTask({ prompt: "flow-carrying", persona: "p1", flow });
 
   await engine.whenTasksPersisted();
 
   // Disk is the claim: "persisted" is about the FILE, not the live map.
-  const onDisk = JSON.parse(readFileSync(path.join(tmpRoot, "jobs.json"), "utf8"));
-  const row = onDisk.find((r) => r.prompt === "flow-carrying");
-  assert.ok(row, "the task reached the tasks file");
+  const onDisk = bindingsOnDisk(root);
+  const row = onDisk.rows?.[created.id];
+  assert.ok(row, "the task reached the work-route bindings file");
   assert.deepEqual(row.flow, flow, "flow is persisted verbatim");
 
   // Wire: the client shape must carry it, or no read surface can see a card.
@@ -55,28 +92,31 @@ test("flow rides the record: passthrough, disk, reload, wire", async () => {
   assert.deepEqual(wire.flow, flow, "flow is emitted on the client shape");
 
   // Reload: a field that survives in memory but not across a restart is a
-  // field that disappears on every deploy.
-  await init();
+  // field that disappears on every deploy. A second cell over the same root is
+  // the process-shaped restart 6.1 defines (there is no host file to re-read).
+  await boot({ root });
   const reloaded = engine.listTasks().find((t) => t.prompt === "flow-carrying");
   assert.ok(reloaded, "task survives the reload");
   assert.deepEqual(reloaded.flow, flow, "flow survives the reload verbatim");
 });
 
 test("unknown sub-fields are not tidied away by the engine", async () => {
-  await init();
+  const root = await boot();
   // The flow layer may add keys the engine has never heard of. An engine that
   // normalizes them away is a second schema definition in disguise.
   const flow = { flowId: "x", futureKey: { deep: [1, 2] }, anotherOne: "keep me" };
-  engine.createManualTask({ prompt: "unknown-keys", persona: "p1", flow });
+  const created = engine.createManualTask({ prompt: "unknown-keys", persona: "p1", flow });
   await engine.whenTasksPersisted();
+  assert.deepEqual(bindingsOnDisk(root).rows?.[created.id]?.flow, flow, "unknown sub-fields land on disk verbatim");
 
-  await init();
+  await boot({ root });
   const t = engine.listTasks().find((r) => r.prompt === "unknown-keys");
+  assert.ok(t, "task survives the reload");
   assert.deepEqual(t.flow, flow, "unknown sub-fields survive verbatim");
 });
 
 test("absent flow equals no flow attribution, and changes nothing", async () => {
-  await init();
+  await boot();
   engine.createManualTask({ prompt: "no-flow", persona: "p1" });
   const t = engine.listTasks().find((r) => r.prompt === "no-flow");
   assert.equal(t.flow, null, "absent flow reads as null, never undefined-shaped noise");
@@ -84,9 +124,7 @@ test("absent flow equals no flow attribution, and changes nothing", async () => 
 
 test("scheduling is blind to flow", async () => {
   const order = [];
-  await engine.initTaskEngine({
-    broadcast: () => {},
-    isBusy: () => false,
+  await boot({
     runTurn: async (t) => {
       order.push(t.prompt);
       return { ok: true };
@@ -115,20 +153,25 @@ test("scheduling is blind to flow", async () => {
 // it is given, re-emits it verbatim, and never reads it — a card with no block
 // is the normal case, not an error.
 test("card block rides the record and survives a reload", async () => {
-  await init();
+  const root = await boot();
   const card = { priority: "high", labels: ["urgent", "q4"], dueAt: "2026-12-20", assignee: "aloadtree@gmail.com" };
   const t = engine.createManualTask({ prompt: "card-carrying", persona: "p1", card });
   await engine.whenTasksPersisted();
 
   assert.deepEqual(engine.getTask(t.id).card, card, "read back through the projection");
 
-  const disk = JSON.parse(readFileSync(path.join(tmpRoot, "jobs.json"), "utf8"));
-  const row = disk.find((r) => r.id === t.id);
+  const row = bindingsOnDisk(root).rows?.[t.id];
+  assert.ok(row, "the task reached the work-route bindings file");
   assert.deepEqual(row.card, card, "persisted verbatim, unknown fields included");
+
+  // The title's claim: the block comes back after a restart, not just after a
+  // save. A second cell over the same root is the restart shape post-6.1.
+  await boot({ root });
+  assert.deepEqual(engine.getTask(t.id).card, card, "card survives the reload verbatim");
 });
 
 test("a card with no attribute block is legal and stays null", async () => {
-  await init();
+  await boot();
   const t = engine.createManualTask({ prompt: "no-attrs", persona: "p1" });
   await engine.whenTasksPersisted();
   assert.equal(engine.getTask(t.id).card ?? null, null, "absent means absent — not an empty object");

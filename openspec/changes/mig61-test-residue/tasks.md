@@ -33,3 +33,7 @@
   改读内核读面（`cell.get(id).state === "failed"`），因为执行终态已不在宿主文件里。
 - [ ] 2.1 `scripts/test-task-flow-passthrough.mjs` 6.1 残留（快照 28 shard 3 红）：fixture 断言 jobs.json 落盘，但新安装不再创建 legacy 文件——改走 cell 契约（同 1.1 softstop ③ 的模式：seed 旧 jobs.json 或断言 work-store 行） — **verify**: 6/6 绿
 - [ ] 2.2 `scripts/test-queue-staleness.mjs`（19/21，ENOENT jobs.json）与 `scripts/test-repair-queue-dispatch.mjs`（0/3，replay 不走 dispatch()）——6.1 残留同族（快照 28 shard 4 红） — **verify**: 两文件全绿
+
+- [ ] 2.1 `scripts/test-task-flow-passthrough.mjs` 6.1 残留（快照 28 shard 3 红）— **verify**: 6/6 绿（已交付，lane mig61b）
+
+- [ ] 2.2 `scripts/test-queue-staleness.mjs`（19/21）与 `scripts/test-repair-queue-dispatch.mjs`（0/3）— 6.1 残留同族（快照 28 shard 4 红） — **verify**: 两文件全绿
