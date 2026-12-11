@@ -214,6 +214,34 @@ if (build.status !== 0) {
   process.exit(build.status ?? 1);
 }
 
+// ── Second entry: the board host (openspec: facet-core-package) ─────────────
+// `facet board` serves the core HTTP surface; without a dist/board entry every
+// PUBLISHED install could not boot it (boardServerEntry found nothing and told
+// the user to run from the repo). boardServerEntry already prefers
+// dist/board/index.js — this build step is what puts it there. express stays
+// external (declared dependency) for the same native/dep reasons as above.
+const boardOut = path.join(distDir, "board", "index.js");
+mkdirSync(path.dirname(boardOut), { recursive: true });
+const boardBuild = spawnSync(
+  esbuildBin,
+  [
+    path.join(repoRoot, "facet", "index.js"),
+    "--bundle",
+    "--platform=node",
+    "--format=esm",
+    "--target=node20",
+    "--log-level=warning",
+    "--packages=external",
+    `--outfile=${boardOut}`,
+  ],
+  { encoding: "utf8", cwd: repoRoot },
+);
+if (boardBuild.status !== 0) {
+  console.error(boardBuild.stdout || "");
+  console.error(boardBuild.stderr || "build-facet-cli: board bundle failed with no output");
+  process.exit(boardBuild.status ?? 1);
+}
+
 // Import-time assets: read via `new URL("./<name>.json", import.meta.url)` in
 // the bundled modules, so they must sit beside the bundle — not beside the
 // original lib/ source that the bundle no longer has.
@@ -280,6 +308,50 @@ if (smoke.status !== 0 || /Dynamic require/.test(smokeOut)) {
   console.error("build-facet-cli: bundled CLI cannot run `facet tide status` — refusing to ship it.");
   console.error(smokeOut.split("\n").slice(-8).join("\n"));
   process.exit(smoke.status ?? 1);
+}
+
+// Board entry smoke (openspec: facet-core-package): the second entry must
+// actually BOOT. Import it with a throwaway DATA_ROOT and PORT=0, poll
+// /api/config, then exit. A board bundle missing a core module or express
+// fails here instead of shipping a package whose `facet board` cannot start.
+const boardSmoke = spawnSync(
+  process.execPath,
+  [
+    "--input-type=module",
+    "-e",
+    `
+      process.env.PLATFORM_DATA_DIR = process.env.FACET_BOARD_SMOKE_DATA;
+      process.env.PORT = "0";
+      process.env.HOST = "127.0.0.1";
+      process.env.AUTH_MODE = "none";
+      await import(process.env.FACET_BOARD_ENTRY_URL);
+      const deadline = Date.now() + 15000;
+      let ok = false;
+      let addr = null;
+      while (Date.now() < deadline) {
+        // facet/index.js listens on PORT (0 => random); discover via process._getActiveHandles
+        const handles = process._getActiveHandles?.() ?? [];
+        const srv = handles.find((h) => h && typeof h.address === "function" && h.address());
+        if (srv) { addr = srv.address(); break; }
+        await new Promise((r) => setTimeout(r, 200));
+      }
+      if (!addr) { console.error("board smoke: no listening server"); process.exit(1); }
+      const res = await fetch(\`http://127.0.0.1:\${addr.port}/api/config\`);
+      ok = res.status === 200;
+      console.log("board smoke /api/config:", res.status);
+      process.exit(ok ? 0 : 1);
+    `,
+  ],
+  {
+    encoding: "utf8",
+    env: { ...process.env, FACET_BOARD_SMOKE_DATA: path.join(repoRoot, ".facet-home", "build-smoke-board"), FACET_BOARD_ENTRY_URL: new URL(`file://${boardOut}`).href },
+    timeout: 60_000,
+  },
+);
+if (boardSmoke.status !== 0) {
+  console.error("build-facet-cli: dist/board/index.js cannot boot (GET /api/config != 200) — refusing to ship.");
+  console.error(`${boardSmoke.stdout ?? ""}${boardSmoke.stderr ?? ""}`.split("\n").slice(-10).join("\n"));
+  process.exit(boardSmoke.status ?? 1);
 }
 
 // Self-sufficiency gate (facet-cli-tide-script-selfsufficiency 4.1): the three

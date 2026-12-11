@@ -10,9 +10,12 @@
 //   node --test scripts/test-facet-cli-packaging.mjs
 
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { pathToFileURL } from "node:url";
+import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
 
@@ -70,6 +73,8 @@ test("tarball ships every asset the bundle reads beside itself", () => {
     "dist/schemas/capability-listing-1.schema.json",
     "dist/schemas/run-card-1.schema.json",
     "dist/schemas/evidence-bundle-1.schema.json",
+    // facet-core-package: the board host entry (facet board boots this).
+    "dist/board/index.js",
   ];
   for (const rel of expected) {
     assert.ok(existsSync(path.join(root, rel)), `tarball is missing ${rel}`);
@@ -87,6 +92,35 @@ test("packed tarball runs `facet version` from a clean HOME", () => {
   assert.equal(run.status, 0, `shipped CLI failed to run\nstdout:${run.stdout}\nstderr:${run.stderr}`);
   assert.doesNotMatch(run.stderr, /ERR_MODULE_NOT_FOUND|Cannot find (package|module)/);
   assert.equal(run.stdout.trim(), pkg.version, "shipped CLI must print the packaged version");
+});
+
+test("packed tarball boots the board host (GET /api/config 200)", async () => {
+  // facet-core-package: the second entry must start from the INSTALLED tree —
+  // the point of shipping it is that `facet board` works on a clean machine.
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "board-pkg-"));
+  const boot = spawn("node", ["-e", `
+    process.env.PLATFORM_DATA_DIR = ${JSON.stringify(dataDir)};
+    process.env.PORT = "0"; process.env.HOST = "127.0.0.1"; process.env.AUTH_MODE = "none";
+    await import(${JSON.stringify(pathToFileURL(path.join(root, "dist/board/index.js")).href)});
+    const t0 = Date.now();
+    let addr = null;
+    while (Date.now() - t0 < 15000) {
+      const h = (process._getActiveHandles?.() ?? []).find((x) => x && typeof x.address === "function" && x.address());
+      if (h) { addr = h.address(); break; }
+      await new Promise((r) => setTimeout(r, 200));
+    }
+    if (!addr) { console.error("no listening server"); process.exit(1); }
+    const res = await fetch("http://127.0.0.1:" + addr.port + "/api/config");
+    console.log("STATUS", res.status);
+    process.exit(res.status === 200 ? 0 : 1);
+  `]);
+  let out = "";
+  boot.stdout.on("data", (d) => (out += d));
+  boot.stderr.on("data", (d) => (out += d));
+  const code = await new Promise((resolve) => boot.on("exit", resolve));
+  fs.rmSync(dataDir, { recursive: true, force: true });
+  assert.equal(code, 0, `shipped board did not boot:\n${out}`);
+  assert.match(out, /STATUS 200/);
 });
 
 test("packed tarball resolves run-card's schemas (no ENOENT before the network)", () => {

@@ -20,7 +20,8 @@
     "@deepseek-ai/dsh-sdk-minimal": "0.2.2-rc.5",
     "@finddatatechnology/facet-kernel": "^0.1.2",
     "@finddatatechnology/run-card": "^0.1.1",
-    "better-sqlite3": "^13.2.0"
+    "better-sqlite3": "^13.2.0",
+    "express": "^4.21.0"
   },
   "publishConfig": {
     "access": "public"

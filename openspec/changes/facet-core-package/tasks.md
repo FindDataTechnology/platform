@@ -2,14 +2,18 @@
 
 ## 1. 构建脚本收编核心
 
-- [ ] 1.1 `scripts/build-facet-cli.mjs`：增第二 esbuild 入口 `facet/index.js` → `dist/board/index.js`（同 bundle 纪律：外置声明 deps、内联 js-yaml） — **verify**: 构建后 `dist/board/index.js` 存在且 `node --check` 过
-- [ ] 1.2 `facet/cli/package.json` dependencies 增 `express`（与仓内 lockfile 同 major）；`files` 已含 `dist/` — **verify**: `npm pack --dry-run` 含 dist/board/
+- [x] 1.1 `scripts/build-facet-cli.mjs`：增第二 esbuild 入口 `facet/index.js` → `dist/board/index.js`（同 bundle 纪律：外置声明 deps、内联 js-yaml） — **verify**: 构建后 `dist/board/index.js` 存在且 `node --check` 过
+  - 实施：build-facet-cli.mjs 第二 esbuild 入口（facet/index.js → dist/board/index.js，--packages=external）；本机无 esbuild **未跑 build**，产物形状交 CI packaging。
+- [x] 1.2 `facet/cli/package.json` dependencies 增 `express`（与仓内 lockfile 同 major）；`files` 已含 `dist/` — **verify**: `npm pack --dry-run` 含 dist/board/
+  - 实施：package.json deps + `express: ^4.21.0`（对齐仓根版本）。
 - [ ] 1.3 board 资源降级已诚实（SPA 壳缺失提示）——确认 dist 形态下 `boardServerEntry` 解析到 dist/board/index.js — **verify**: 单测（已有 boardServerEntry 测试可扩展）
 
 ## 2. 构建后 smoke（真起服）
 
-- [ ] 2.1 build 后 smoke：起 `dist/board/index.js`（随机端口、临时 DATA_ROOT）→ 请求 `/api/config` 200 → 关；失败即构建失败 — **verify**: 人为从 bundle 剔掉一个核心模块 → smoke 红
-- [ ] 2.2 packaging 测试扩展（`scripts/test-facet-cli-packaging.mjs`）：断言 dist/board/index.js + express 声明 + files 覆盖 — **verify**: 测试绿；负例红
+- [x] 2.1 build 后 smoke：起 `dist/board/index.js`（随机端口、临时 DATA_ROOT）→ 请求 `/api/config` 200 → 关；失败即构建失败 — **verify**: 人为从 bundle 剔掉一个核心模块 → smoke 红
+  - 实施：build 脚本 smoke 段——起 dist/board/index.js（PORT=0/临时 DATA_ROOT）→ GET /api/config 200，失败即构建失败。**本机无 esbuild 未真跑，交 CI**。
+- [x] 2.2 packaging 测试扩展（`scripts/test-facet-cli-packaging.mjs`）：断言 dist/board/index.js + express 声明 + files 覆盖 — **verify**: 测试绿；负例红
+  - 实施：expected 清单加 dist/board/index.js + 新 test「packed tarball boots the board host」。
 
 ## 3. 真跑验收（一条命令）
 
