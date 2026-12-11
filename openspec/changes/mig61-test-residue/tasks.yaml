@@ -40,3 +40,20 @@ tasks:
         kind: command-succeeds
         command: node --test scripts/test-task-flow-passthrough.mjs
     cls: codeable
+
+  - id: "2.2"
+    kind: implement
+    role: tide-implementer
+    change: mig61-test-residue
+    needs: ["1.1"]
+    files:
+      - scripts/test-queue-staleness.mjs
+      - scripts/test-repair-queue-dispatch.mjs
+    acceptance:
+      - id: queue-staleness-green
+        kind: command-succeeds
+        command: node --test scripts/test-queue-staleness.mjs
+      - id: repair-queue-green
+        kind: command-succeeds
+        command: node --test scripts/test-repair-queue-dispatch.mjs
+    cls: codeable
