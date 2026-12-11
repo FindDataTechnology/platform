@@ -13,7 +13,7 @@
 # 只含本文件；单侧挂链接会让 `check-product-blueprint changes --strict` 判红。
 # 故事↔change 的接线留给后续卡（补各 change proposal 的 stories: 后在此登记）。
 schema: product-blueprint/v1
-version: 1
+version: 2
 updated: 2026-12-12
 
 vision: >-
@@ -94,7 +94,7 @@ user_stories:
       - id: A2
         given: 一次 tide dispatch --changes a,b --repo <repo> --cwd <cwd> 已返回
         when: 运行 tide status --json 与 tide list --wave <新波次id> --json
-        then: "新波次的 changes 含请求集 {a,b} 且不出现未请求的 change；每张卡 status 属于 queued/offered/leased/running/ready/done/blocked；running 计数与 list 中 running 卡数一致"
+        then: "新波次的 changes 含请求集 {a,b} 且不出现未请求的 change；每张卡 status 属于 queued/offered/leased/running/ready/done/blocked/failed/cancelled（lib/wave-ledger.js::TASK_STATES 的九态）；running 计数与 list 中 running 卡数一致"
 
   - id: us-tide-implement-gate-not-ticks
     title: 实施在隔离树里干，完成由 gate 判而不是勾选
@@ -111,7 +111,7 @@ user_stories:
       - id: A2
         given: 该卡已被 worker 宣告完成
         when: 运行 node scripts/tide-regate.mjs <taskId> --dry-run --json
-        then: "gate.checks 覆盖 ci/acceptance/file-whitelist/openspec 四项，verdict 属于 pass/block/unknown/env_gated_pending；任一 check 为 unknown 时 verdict 不为 pass；exit code 0=pass、1=block、2=其余（unknown/env_gated_pending）"
+        then: "gate.checks 覆盖 ci/acceptance/file-whitelist/openspec 四项，verdict 属于 pass/block/unknown/env_gated_pending；任一 check 为 unknown 时 verdict 不为 pass；exit code 0=pass、1=block、2=unknown/env_gated_pending（用法错误亦为 2）、3=运行时异常（scripts/tide-regate.mjs:269/:274）"
 
   - id: us-tide-verify-evidence-not-verdict
     title: 验证岗产证据，verdict 由确定性 gate 给
@@ -231,3 +231,6 @@ history:
   - version: 1
     date: 2026-12-12
     note: 首版：把 tide 的派发/实施/验证/合并准入/台账/证据/预算/蓝图自驱八组承诺写成用户故事，判据全部指向现存命令与台账查询
+  - version: 2
+    date: 2026-12-12
+    note: 判据对齐真实判据物：任务状态补齐 failed/cancelled（lib/wave-ledger.js::TASK_STATES 九态）；tide-regate 退出码补齐 2=用法错误、3=运行时异常（scripts/tide-regate.mjs:269/:274）
