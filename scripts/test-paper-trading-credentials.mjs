@@ -668,19 +668,17 @@ test("401 from the paper-trading server flips stale exactly once and broadcasts"
 
   // handleDshEvent now RETURNS the stale-detection promise, so the assertion
   // awaits the chain instead of racing it. The poll below is only a fallback
-  // for a context whose event didn't reach the tool/result branch; on a
-  // starved runner the old 40s guard exhausted (fb9477e8 shard 4, 40.2s).
+  // for a context whose event didn't reach the tool/result branch.
   await fire();
-  // The 401 handler does its credential resolution asynchronously; a fixed
-  // 50ms sleep loses that race on a loaded runner (v12/v13 shard 4). Poll
-  // instead. 5s was the suite ceiling, but the assertion's subject is "flips
-  // exactly once", not latency — on a loaded runner the handler legitimately
-  // needs longer (measured: the 5s poll exhausted at 5036ms, round e2a150c).
-  // 400→800 (20s→40s): round 5b95bf469 shard 2 exhausted the 20s poll on a
-  // starved runner (20146ms) — the sub-second handler was starved, not slow.
-  // 40s is a starvation guard, not a latency contract; the subject is still
-  // "flips exactly once". Remove only if CI runner capacity is fixed.
-  for (let i = 0; i < 800 && !paperTradingCredentials.status(email).stale; i++) {
+  // Fallback poll for the non-awaitable path. History of the ceiling:
+  // 5s → 20s → 40s, each outrun by starvation (5036ms e2a150c, 20146ms
+  // 5b95bf469, 40268ms 0c9cf0dd) — the same structural mistake as the ACP
+  // cancel park: a starvation guard BELOW the runner's own test timeout
+  // (unit-shard runs --test-timeout=60000) can always be outrun and then
+  // reads as a logic defect. 120s > 60s: a starved handler now surfaces as
+  // an honest test timeout, and the assertion keeps its real subject
+  // ("flips exactly once").
+  for (let i = 0; i < 2400 && !paperTradingCredentials.status(email).stale; i++) {
     await new Promise((r) => setTimeout(r, 50));
   }
   assert.equal(paperTradingCredentials.status(email).stale, true, "token invalidated");
