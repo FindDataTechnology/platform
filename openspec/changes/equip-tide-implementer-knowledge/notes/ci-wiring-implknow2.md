@@ -129,8 +129,15 @@ $ node --test scripts/test-unit-shard-coverage.mjs
 
 ## 3. 已知限制（不遮掩）
 
-- 本机无 `node_modules`，`scripts/test-workflow-definitions.mjs`（要 `yaml` 包）与
-  `npm run lint` 都没跑；ci.yml 的 YAML 正确性由 pyyaml 结构核对 + CI 的 gates/unit 判。
+- 本机无 `node_modules`：`scripts/test-workflow-definitions.mjs`（要 `yaml` 包）跑不了，ci.yml 的
+  YAML 正确性由 pyyaml 结构核对 + CI 的 gates/unit 判。**格式面**用了钉版本的真 biome
+  （`npx --yes @biomejs/biome@2.5.11 check scripts/test-skill-pointer-validity.mjs
+  scripts/check-skill-pointer-validity.mjs` → `Checked 2 files in 20ms. No fixes applied.` rc=0），
+  push 时 `lint-changed` 也是同一支 biome 判的（`Checked 2 files in 55ms`）。
+- 坑位（下次省一轮）：worktree 没装依赖时 `pre-push` 的 `lint-changed` 会以「没有 biome」拒推。
+  不用 `SKIP_LINT_HOOK=1`：把 npx 缓存里那支 biome 链进 `node_modules/.bin/biome`
+  （`ln -sf ~/.npm/_npx/<hash>/node_modules/.bin/biome node_modules/.bin/biome`，`node_modules`
+  已 gitignore）就能让钩子**真判**而不是跳过；推完删掉链接即可。
 - CI 上这条 step 在**没有 pack 检出时是 warning + rc=0**：这是设计（环境事实），不是绿。
   真 pack 的指针判据在「有检出」时生效，逻辑判据在 unit 车道。
 - 4.1（真跑一轮实施岗）与 4.2（archive）不在本轮范围，仍未勾。
