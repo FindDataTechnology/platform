@@ -17,8 +17,22 @@
 ## 事实 2：本地 dist 陈旧（缺 12-11 的新页）
 
 - 本地 dist 构建于 12-10 23:43；`TideBoardPage.tsx` 首次提交 12-11 04:01（398370ce6）。**本地的 /tide 页在 dist 里根本不存在**——这就是用户看到「tide dashboard 打不开」的直接原因之一。
-- 线上镜像里该 chunk 存在（`/app/facet/web/dist/assets/TideBoardPage-BU9dMDH3.js`）。
-- 主理人已把线上 CI 构建产物镜像到本地 `web/dist`（备份原坏 dist 于 `/tmp/web-dist-broken-backup`），首页渲染恢复。
+
+## 事实 2b（对事实 2 的更正 + 两套 SPA 的布局，2026-12-11 深夜第二轮）
+
+镜像里躺着**两个 web dist**，之前「该 chunk 在 `/app/facet/web/dist`」的记载是**错的**：
+
+| 路径 | 资产数 | 内容 | 谁在服务 |
+|---|---|---|---|
+| `/app/web/dist` | 132 | **平台 SPA**（`<title>Platform</title>`，含 TideBoardPage、导航含 Tide 项） | `npm run web:build` 产物；线上 platform 服务服它 |
+| `/app/facet/web/dist` | 53 | facet thin SPA（`facet/web/src/App.tsx` 零 tide 引用，**没有 /tide 路由**） | 线上 facet 服务（`FACET_WEB_DIST=/app/facet/web/dist`） |
+
+- `facet dashboard` 本地选 dist 的逻辑（`facet/cli/facet.js` 的 `boardWebDist({entry})`）：`dist/board/web/` → `entry/../web/dist` → `entry/web/dist`。仓根 entry（`facet/index.js`）⇒ 选 repo `web/dist`，即**平台 SPA**。
+- 第一轮镜像从 `facet.finddatatech.cloud` 取，拿回的是 thin SPA——**放错了地方**（字节对、语义错：那个宿主根本不提供 TideBoardPage chunk，早前取到的「2034 字节 chunk」是 SPA fallback HTML）。第二轮的正确答案来源：同 tag facet pod 的 `/app/web/dist`（与 CI 产物逐字节一致，`kubectl exec tar` 流可取）。
+- 已修：本地 `web/dist` 换成 pod 的 `/app/web/dist`（132 资产、`grep @platform/core` = 0、无 fallback 假货；旧的 thin SPA 镜像留在 `/tmp/web-dist-thinspa-mirror-backup`，最初坏构建在 `/tmp/web-dist-broken-backup`）。
+- 验证（ego，`http://127.0.0.1:3211/tide`）：#root 渲染 22440 字符、零 JS 错误、导航含 Tide、页面到达「Tide board not connected」诚实块——**页面路由问题已消除**，剩下的只是事实 3 的同源缺省（未接线）。
+- 推论（给提案岗）：`facet dashboard` 在**发行物**（npm dist 单文件包）里没有 repo `web/dist` 可落，`dist/board/web/` 才是发行布局——本地优先的 dashboard 需要发**平台 SPA**进 dist 包，或至少让「dist 缺失/错 SPA」时的自检给出明示（见建议 3）。
+
 
 ## 事实 3：`/tide` 页对「同源 facet」没有缺省基址 → 即使构建正常也显示「未连接」
 
