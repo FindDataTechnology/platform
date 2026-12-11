@@ -34,3 +34,16 @@ tasks:
         kind: command-succeeds
         command: node --test scripts/test-tide-regate.mjs
     cls: codeable
+  - id: "4.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-steward-merge-card
+    needs: ["3.1"]
+    files:
+      - scripts/tide-run-backlog.mjs
+    acceptance:
+      - id: merge-card-needs-all-rows
+        kind: file-contains
+        target: scripts/tide-run-backlog.mjs
+        expect: "needs"
+    cls: codeable
