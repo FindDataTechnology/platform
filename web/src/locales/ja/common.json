@@ -2255,6 +2255,12 @@
       "providerNote": "キーはこのウィンドウ内だけに保持され、リクエスト本文として送信されます。ブラウザには保存されません。",
       "providerSubmit": "このプロバイダーで開始",
       "providerCancel": "キャンセル",
+      "forkFromHere": "ここからやり直す",
+      "forkHint": "このターンまでの履歴を持つ新しいセッションを開きます。元のセッションは変わりません。",
+      "versionGroup": "回答のバージョン",
+      "versionOriginal": "元の回答",
+      "versionNew": "新しい回答",
+      "forkedFromBanner": "前のセッションの第 {{turn}} ターンからやり直し — 元のセッションは変更されていません。",
       "providerIncomplete": "プロバイダー設定が不完全です：{{missing}} がありません。",
       "failure": {
         "unreachable": "セッションエンドポイントに到達できません。何も実行されていません。",

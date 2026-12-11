@@ -2255,6 +2255,12 @@
       "providerNote": "La clé reste dans cette fenêtre : elle voyage dans le corps de la requête et n'est jamais enregistrée dans le navigateur.",
       "providerSubmit": "Démarrer avec ce fournisseur",
       "providerCancel": "Annuler",
+      "forkFromHere": "Reprendre d'ici",
+      "forkHint": "Ouvre une nouvelle session avec l'historique jusqu'à ce tour ; l'originale reste intacte.",
+      "versionGroup": "Version de la réponse",
+      "versionOriginal": "Originale",
+      "versionNew": "Nouvelle",
+      "forkedFromBanner": "Reprise depuis le tour {{turn}} de la session précédente — cette session reste inchangée.",
       "providerIncomplete": "Fournisseur incomplet : {{missing}} manquant.",
       "failure": {
         "unreachable": "Le point de terminaison de session est injoignable. Rien n'a été exécuté.",

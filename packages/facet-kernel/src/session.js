@@ -127,7 +127,9 @@ export function createSession({
   let started = false;
 
   // ── History tracking (conversation-fork-replay) ────────────────────────────────
-  // Each turn records { turnId, role, content, timestamp }
+  // Each turn records { turnId, role, content, timestamp }. The record is the
+  // fork cut line: `forkSession` takes everything BEFORE a turn and never the
+  // turn itself (it is the edit target, not context — design.md risk table).
   const history = [];
 
   function recordTurn(role, content) {
@@ -254,57 +256,162 @@ export function createSession({
   }
 
   /**
-   * Fork the current session at a specific turn, creating a new session with
-   * the history prefix (all turns before fromTurnId).
-   * @param {string} fromTurnId - The turnId to fork from (the new session starts AFTER this turn)
-   * @param {object} [options] - Optional override for new session config
-   * @returns {Promise<{ session: object, historyPrefix: Array, lineage: object }>}
-   *   - On success: new session handle + history prefix + lineage
-   *   - On adapter not supporting historyInjection: { ok: false, reason: "history_injection_not_supported", capability: "historyInjection" }
+   * Fork the session at a turn, creating a NEW session whose context is the
+   * history BEFORE that turn (conversation-editor-replay 2.1).
+   *
+   * Two call shapes, one contract: `forkSession(turnId)` on a session handle
+   * (the handle already names its session), and `forkSession(sessionId,
+   * turnId)` as the kernel-level contract — the id must match this handle, so
+   * a caller that picked up the wrong handle gets a structured refusal instead
+   * of a fork of somebody else's conversation.
+   *
+   * Fail-closed (design D1, spike 2026-12-11): an adapter that cannot inject a
+   * history prefix returns `{ok:false, reason:"history_injection_not_supported"}`
+   * and NO session. A silent empty session would be a fork that lost its
+   * context — the one outcome the spec forbids.
+   *
+   * @param {string} fromTurnIdOrSessionId — turn id, or the session id in the
+   *   two-argument form
+   * @param {string|object} [turnIdOrOptions] — turn id (two-arg form) or options
+   * @param {object} [maybeOptions]
+   * @returns {Promise<{ok?: true, session: object, historyPrefix: Array,
+   *   lineage: object, forkedTurn: object, original: object|null} |
+   *   {ok: false, reason: string, capability?: string}>}
    */
-  async function forkSession(fromTurnId, options = {}) {
-    // Check if adapter supports history injection FIRST (fail-closed)
-    const caps = adapterCaps();
+  async function forkSession(fromTurnIdOrSessionId, turnIdOrOptions = {}, maybeOptions = {}) {
+    let fromTurnId = fromTurnIdOrSessionId;
+    let options = turnIdOrOptions;
+    if (typeof turnIdOrOptions === "string") {
+      if (fromTurnIdOrSessionId !== sessionId) {
+        throw Object.assign(new Error(`forkSession: session '${fromTurnIdOrSessionId}' is not this handle ('${sessionId}')`), {
+          code: "SESSION_MISMATCH",
+          sessionId: fromTurnIdOrSessionId,
+        });
+      }
+      fromTurnId = turnIdOrOptions;
+      options = maybeOptions ?? {};
+    }
+    return forkFromHistory({
+      sourceHistory: history,
+      sourceSessionId: sessionId,
+      sourceCaps: adapterCaps,
+      fromTurnId,
+      options: options ?? {},
+    });
+  }
+
+  /**
+   * The one fork implementation, shared by the root handle and every forked
+   * handle (a fork of a fork keeps the same cut semantics and lineage shape).
+   */
+  async function forkFromHistory({ sourceHistory, sourceSessionId, sourceCaps, fromTurnId, options }) {
+    // Capability first: a source that cannot inject history must not even
+    // look the turn up (ordering is part of fail-closed — no partial work).
+    const caps = sourceCaps();
     if (!caps.historyInjection) {
       return { ok: false, reason: "history_injection_not_supported", capability: "historyInjection" };
     }
+    if (typeof fromTurnId !== "string" || !fromTurnId.trim()) {
+      throw Object.assign(new Error("forkSession: fromTurnId is required"), { code: "TURN_NOT_FOUND", turnId: fromTurnId });
+    }
 
-    // Find the index of the turn to fork from
-    const forkIndex = history.findIndex(t => t.turnId === fromTurnId);
+    const forkIndex = sourceHistory.findIndex((entry) => entry.turnId === fromTurnId);
     if (forkIndex === -1) {
       throw Object.assign(new Error(`turn not found: ${fromTurnId}`), { code: "TURN_NOT_FOUND", turnId: fromTurnId });
     }
-    // History prefix is all turns BEFORE the fork turn (exclusive)
-    const historyPrefix = history.slice(0, forkIndex);
+    // Prefix = strictly BEFORE the fork turn. The turn itself is the edit
+    // object: putting it in the prefix would let the model read the answer it
+    // is supposed to re-generate.
+    const historyPrefix = sourceHistory.slice(0, forkIndex).map((entry) => ({ ...entry }));
+    const forkedTurn = { turnId: sourceHistory[forkIndex].turnId, text: sourceHistory[forkIndex].content };
+    const nextEntry = sourceHistory[forkIndex + 1];
+    const original = nextEntry && nextEntry.role === "assistant"
+      ? { turnId: nextEntry.turnId, text: nextEntry.content }
+      : null;
 
-    // Create new session with same configuration
     const newSessionId = options.sessionId ?? randomUUID();
     const newAdapter = harness.create(key, factoryOptions({ sessionId: newSessionId }));
     assertAdapter(newAdapter, { name: key });
     await newAdapter.start();
 
-    // Delegate to adapter's forkSession with history prefix
-    const forkResult = await newAdapter.forkSession?.(newSessionId, historyPrefix);
+    if (typeof newAdapter.forkSession !== "function") {
+      await newAdapter.stop();
+      return { ok: false, reason: "adapter_fork_failed", detail: "adapter reports historyInjection but exposes no forkSession" };
+    }
+    // Delegate the actual context seeding to the adapter: only it knows how to
+    // prime its runtime (the kernel never fabricates a harness transcript).
+    const forkResult = await newAdapter.forkSession(newSessionId, historyPrefix);
     if (!forkResult?.ok) {
       await newAdapter.stop();
       return { ok: false, reason: "adapter_fork_failed", detail: forkResult?.reason ?? "unknown" };
     }
 
+    const lineage = { forkedFrom: { sessionId: sourceSessionId, turnId: fromTurnId } };
     return {
-      session: {
-        // The forked session exposes the same interface
-        turn: async (text, opts = {}) => {
-          const { sessionId: override = null, ...adapterOpts } = opts ?? {};
-          const result = await newAdapter.turn(override ?? newSessionId, text, adapterOpts);
-          return { ...result, stopReason: result?.stopReason ?? "unknown" };
-        },
-        stop: async () => { await newAdapter.stop(); },
-        info: () => ({ name: key, capabilities: newAdapter.capabilities?.(), provider: info().provider }),
-        getHistory: () => [...historyPrefix], // forked session sees prefix as its history
-      },
+      // `ok: true` is not decoration: callers (the hosted route, a host's
+      // controller) discriminate on it, and the refusal shape sets it false.
+      // Leaving it undefined made every success read as a failure to
+      // `if (!result.ok)` — caught by facet/session-routes.test.mjs (4.1).
+      ok: true,
+      session: forkedHandle({ boundAdapter: newAdapter, boundSessionId: newSessionId, seed: historyPrefix, lineage }),
       historyPrefix,
-      lineage: { forkedFrom: { sessionId, turnId: fromTurnId } },
+      lineage,
+      forkedTurn,
+      original,
     };
+  }
+
+  /** A forked session handle: its own history (prefix + what it generates),
+   *  its lineage, and the same fork entry so a fork can be re-forked. */
+  function forkedHandle({ boundAdapter, boundSessionId, seed, lineage }) {
+    const localHistory = seed.map((entry) => ({ ...entry }));
+
+    function recordLocal(role, content) {
+      const turnId = randomUUID();
+      localHistory.push({ turnId, role, content, timestamp: Date.now() });
+      return turnId;
+    }
+
+    const handleCaps = () => boundAdapter.capabilities?.() ?? {};
+
+    const handle = {
+      async turn(text, opts = {}) {
+        const { sessionId: override = null, ...adapterOpts } = opts ?? {};
+        const userTurnId = recordLocal("user", text);
+        const result = await boundAdapter.turn(override ?? boundSessionId, text, adapterOpts);
+        recordLocal("assistant", result?.text ?? "");
+        // The edited re-run is one model call: no prefix turn is replayed.
+        return { ...result, stopReason: result?.stopReason ?? "unknown", turnId: userTurnId };
+      },
+      stop: async () => {
+        await boundAdapter.stop();
+      },
+      info: () => ({ name: key, capabilities: handleCaps(), provider: info().provider }),
+      getHistory: () => [...localHistory],
+      getLineage: () => lineage,
+      capabilities: () => {
+        const caps = handleCaps();
+        return {
+          name: key,
+          caps,
+          control: {
+            cancel: typeof boundAdapter.cancelTurn === "function" || caps.cancel === true,
+            resume: caps.resume === true,
+            reset: typeof boundAdapter.releaseSession === "function" || caps.reset === true,
+            fork: caps.historyInjection === true,
+          },
+        };
+      },
+      forkSession: (from, optionsArg = {}) =>
+        forkFromHistory({
+          sourceHistory: localHistory,
+          sourceSessionId: boundSessionId,
+          sourceCaps: handleCaps,
+          fromTurnId: from,
+          options: optionsArg ?? {},
+        }),
+    };
+    return handle;
   }
 
   /** Lifecycle facts for a supervisor's liveness tier-selection. */
@@ -321,7 +428,47 @@ export function createSession({
     return (started && adapter ? adapter.capabilities?.() : null) ?? staticCapabilities ?? {};
   }
 
-  return { turn, stop, info, cancel, reset, status, capabilities, getHistory, forkSession };
+  return { turn, stop, info, cancel, reset, status, capabilities, getHistory, getLineage: () => null, forkSession };
+}
+
+/**
+ * Project recorded history entries onto the conversation-contract turn shape
+ * (`conversation-contract`: one user turn, one assistant turn with blocks).
+ *
+ * The fork response carries history so a host can render the prefix BEFORE any
+ * turn runs; projecting it here — next to the records — is what keeps every
+ * host from inventing its own mapping (and its own drift).
+ */
+export function projectForkTurns(entries) {
+  const list = Array.isArray(entries) ? entries : [];
+  return list.map((entry) =>
+    entry.role === "user"
+      ? { id: entry.turnId, role: "user", text: String(entry.content ?? "") }
+      : {
+          id: entry.turnId,
+          role: "assistant",
+          blocks: entry.content ? [{ kind: "text", text: String(entry.content) }] : [],
+          streaming: false,
+        },
+  );
+}
+
+/**
+ * The `POST /api/session/:id/fork` body: new session id + lineage + the prefix
+ * as contract turns + the edited turn (prefill) + the reply it replaces.
+ * Split from the route so the shape is provable without an HTTP server.
+ */
+export function projectForkResult({ sessionId, result }) {
+  if (!result || result.ok !== true || !result.session || !result.lineage) {
+    throw new TypeError("projectForkResult requires a successful fork result (ok: true)");
+  }
+  return {
+    id: sessionId,
+    lineage: result.lineage,
+    turns: projectForkTurns(result.historyPrefix),
+    forkedTurn: result.forkedTurn ?? null,
+    original: result.original ?? null,
+  };
 }
 
 /**

@@ -2255,6 +2255,12 @@
       "providerNote": "La clave se queda en esta ventana: viaja en el cuerpo de la petición y nunca se guarda en el navegador.",
       "providerSubmit": "Empezar con este proveedor",
       "providerCancel": "Cancelar",
+      "forkFromHere": "Empezar de nuevo desde aquí",
+      "forkHint": "Abre una sesión nueva con el historial hasta este turno; la original no cambia.",
+      "versionGroup": "Versión de la respuesta",
+      "versionOriginal": "Original",
+      "versionNew": "Nueva",
+      "forkedFromBanner": "Retomado desde el turno {{turn}} de la sesión anterior; esa sesión no cambia.",
       "providerIncomplete": "Proveedor incompleto: falta {{missing}}.",
       "failure": {
         "unreachable": "No se puede alcanzar el endpoint de sesión. No se ejecutó nada.",

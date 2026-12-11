@@ -2255,6 +2255,12 @@
       "providerNote": "Key 只留在这次窗口：随请求体发给会话端点，不写入浏览器存储。",
       "providerSubmit": "用这个 provider 开始",
       "providerCancel": "取消",
+      "forkFromHere": "从此处重来",
+      "forkHint": "新开会话，保留这一轮之前的历史；原会话不变。",
+      "versionGroup": "回复版本",
+      "versionOriginal": "原版本",
+      "versionNew": "新版本",
+      "forkedFromBanner": "从上一会话第 {{turn}} 轮重来 — 原会话未改动。",
       "providerIncomplete": "provider 配置不完整：缺少 {{missing}}。",
       "failure": {
         "unreachable": "会话端点不可达，这一轮没有执行。",

@@ -19,6 +19,7 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { X } from "lucide-react";
+import { ForkableTurn, VersionToggle } from "@finddatatechnology/chat-kit";
 import { AssistantTurn } from "@/components/chat-kit/AssistantTurn";
 import { UserTurn } from "@/components/chat-kit/UserTurn";
 import { ComposerShell } from "@/components/chat-kit/ComposerShell";
@@ -35,21 +36,118 @@ import {
   type FailureKind,
   type NextStep,
 } from "./lib/conversation-client";
+import { forkedRoundNumber, transcriptRows, type ForkVersion } from "./lib/fork-replay";
 import { readLocalProvider } from "./lib/localProvider";
 
 /** Facet's transcript: the client's snapshot, rendered by the shared kit.
- *  A pure function of the snapshot — no store, no identity, no fetch here. */
-export function ConversationTranscript({ snapshot }: { snapshot: ConversationSnapshot }) {
+ *  A pure function of the snapshot — no store, no identity, no fetch here.
+ *
+ *  conversation-editor-replay 4.2: every user turn carries the shared
+ *  `ForkableTurn` entry (the host injects the capability, so a deployment
+ *  without fork renders the turns and no dead control), and a re-asked round
+ *  renders the shared `VersionToggle` once both replies exist. The switch is a
+ *  VIEW: the stored turns are never rewritten by it. */
+export interface ConversationTranscriptProps {
+  snapshot: ConversationSnapshot;
+  /** Host capability: cut the conversation at this user turn. */
+  onFork?: (turnId: string) => void;
+  /** Host capability: choose which reply of the re-asked round is shown. */
+  onSelectVersion?: (version: ForkVersion) => void;
+  /** A turn is on the wire — forking is not available right now. */
+  forkDisabled?: boolean;
+  labels?: {
+    fork?: { forkFromHere: string; hint: string };
+    version?: { group: string; original: string; replacement: string };
+  };
+}
+
+export function ConversationTranscript({
+  snapshot,
+  onFork,
+  onSelectVersion,
+  forkDisabled = false,
+  labels,
+}: ConversationTranscriptProps) {
+  // The rows (who is forkable, which reply carries the switch, which text the
+  // active version shows) are decided in lib/fork-replay.ts and proven there.
+  // This function only maps a row onto a kit component.
+  const rows = transcriptRows(snapshot, { canFork: Boolean(onFork) && !forkDisabled });
   return (
     <div data-testid="facet-conversation" className="mx-auto flex max-w-4xl flex-col gap-6">
-      {snapshot.turns.map((turn) =>
-        turn.role === "user" ? (
-          <UserTurn key={turn.id} text={turn.text} />
+      {rows.map((row) =>
+        row.kind === "user" ? (
+          <ForkableTurn
+            key={row.turnId}
+            turnId={row.turnId}
+            onFork={row.forkable ? onFork : undefined}
+            disabled={forkDisabled}
+            labels={labels?.fork}
+          >
+            <UserTurn text={row.text} />
+          </ForkableTurn>
         ) : (
-          <AssistantTurn key={turn.id} turn={turn} />
+          <AssistantTurnWithVersions
+            key={row.turnId}
+            turn={row.turn}
+            toggle={row.toggle}
+            textOverride={row.textOverride}
+            onSelectVersion={onSelectVersion}
+            labels={labels?.version}
+          />
         ),
       )}
     </div>
+  );
+}
+
+/** One assistant turn plus its version switch (when the round was re-asked).
+ *  The switch sits ABOVE the reply so the reader sees which version they are
+ *  in before reading it. */
+function AssistantTurnWithVersions({
+  turn,
+  toggle,
+  textOverride,
+  onSelectVersion,
+  labels,
+}: {
+  turn: Extract<ConversationSnapshot["turns"][number], { role: "assistant" }>;
+  toggle: { originalTurnId: string; replacementTurnId: string; active: ForkVersion } | null;
+  textOverride: string | null;
+  onSelectVersion?: (version: ForkVersion) => void;
+  labels?: { group: string; original: string; replacement: string };
+}) {
+  const shown =
+    textOverride === null ? turn : { ...turn, blocks: [{ kind: "text" as const, text: textOverride }] };
+  return (
+    <div className="flex flex-col" data-replay-version={toggle?.active ?? "none"}>
+      {toggle ? (
+        <VersionToggle
+          originalTurnId={toggle.originalTurnId}
+          replacementTurnId={toggle.replacementTurnId}
+          active={toggle.active}
+          onChange={(version) => onSelectVersion?.(version)}
+          labels={labels}
+        />
+      ) : null}
+      <AssistantTurn turn={shown} />
+    </div>
+  );
+}
+
+/** Re-asked-round banner: the lineage, read-side, in the conversation head. */
+function ForkLineageNote({ snapshot }: { snapshot: ConversationSnapshot }) {
+  const { t } = useTranslation();
+  const replay = snapshot.replay;
+  if (!replay) return null;
+  return (
+    <p
+      className="mb-3 rounded-md bg-muted/40 px-2 py-1 text-[11px] text-muted-foreground"
+      data-testid="facet-conversation-lineage"
+      data-forked-from={replay.forkedFrom.sessionId}
+      data-forked-turn={replay.forkedFrom.turnId}
+    >
+      {t("facetShell.conversation.forkedFromBanner", { turn: forkedRoundNumber(snapshot) ?? 1 })}
+    </p>
   );
 }
 
@@ -192,6 +290,32 @@ export function ConversationWindow({
     void client.sendTurn(text);
   };
 
+  // conversation-editor-replay 4.2: the fork entry. The endpoint swaps the live
+  // session for one that already owns the prefix, and the edited wording lands
+  // in the composer — never auto-sent, so the user chooses the new phrasing.
+  // A refusal is NOT swallowed: the client folds it into `snapshot.failure`
+  // and the window renders it like any other honest state.
+  const forkAt = async (turnId: string) => {
+    const client = clientRef.current;
+    if (!client) return;
+    const result = await client.fork(turnId);
+    if (result.ok) setDraft(result.prefill);
+  };
+
+  const selectVersion = (version: ForkVersion) => {
+    clientRef.current?.showVersion(version);
+  };
+
+  const forkLabels = {
+    forkFromHere: t("facetShell.conversation.forkFromHere"),
+    hint: t("facetShell.conversation.forkHint"),
+  };
+  const versionLabels = {
+    group: t("facetShell.conversation.versionGroup"),
+    original: t("facetShell.conversation.versionOriginal"),
+    replacement: t("facetShell.conversation.versionNew"),
+  };
+
   const onKeyDown = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
     // Enter sends, Shift+Enter is a newline — the composer contract 壹座 users
     // already have. IME composition is not a send.
@@ -233,7 +357,16 @@ export function ConversationWindow({
         </header>
 
         <div className="flex-1 overflow-auto px-4 py-4" data-testid="facet-conversation-body">
-          {snapshot.turns.length > 0 && <ConversationTranscript snapshot={snapshot} />}
+          <ForkLineageNote snapshot={snapshot} />
+          {snapshot.turns.length > 0 && (
+            <ConversationTranscript
+              snapshot={snapshot}
+              onFork={provider && snapshot.sessionId ? (turnId) => void forkAt(turnId) : undefined}
+              onSelectVersion={selectVersion}
+              forkDisabled={streaming}
+              labels={{ fork: forkLabels, version: versionLabels }}
+            />
+          )}
 
           {noProvider ? (
             <NoProviderState

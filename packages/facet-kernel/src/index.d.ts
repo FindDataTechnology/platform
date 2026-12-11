@@ -87,11 +87,64 @@ export interface SessionInfo {
   provider: { kind: string; api: string; model: string | null };
 }
 
+/** One recorded turn (conversation-editor-replay): the fork cut line. */
+export interface SessionTurnRecord {
+  turnId: string;
+  role: "user" | "assistant";
+  content: string;
+  timestamp: number;
+}
+
+/** `agent-fork-lineage`'s vocabulary, reused verbatim: where a fork came from. */
+export interface SessionLineage {
+  forkedFrom: { sessionId: string; turnId: string };
+}
+
+/** A turn in the conversation-contract shape a host renders directly. */
+export type ForkTurn =
+  | { id: string; role: "user"; text: string }
+  | { id: string; role: "assistant"; blocks: Array<{ kind: "text"; text: string }>; streaming: false };
+
+export interface ForkSuccess {
+  session: Session;
+  /** Turns strictly BEFORE the fork point — never the edited turn itself. */
+  historyPrefix: SessionTurnRecord[];
+  lineage: SessionLineage;
+  /** The user turn the fork edits (prefill) and the reply it replaces. */
+  forkedTurn: { turnId: string; text: string };
+  original: { turnId: string; text: string } | null;
+}
+
+/** An adapter that cannot inject a history prefix says so — it never returns
+ *  an empty session (spec: kernel 层 fork 契约). */
+export interface ForkUnsupported {
+  ok: false;
+  reason: "history_injection_not_supported" | "adapter_fork_failed";
+  capability?: string;
+  detail?: string;
+}
+
 export interface Session {
-  turn(text: string, options?: { sessionId?: string } & Record<string, unknown>): Promise<{ text: string; stopReason: string; usage?: unknown }>;
+  turn(text: string, options?: { sessionId?: string } & Record<string, unknown>): Promise<{ text: string; stopReason: string; usage?: unknown; turnId: string }>;
   stop(): Promise<void>;
   info(): SessionInfo;
+  getHistory(): SessionTurnRecord[];
+  /** Null on a root session; the fork's own lineage on a forked handle. */
+  getLineage(): SessionLineage | null;
+  /** `forkSession(turnId)` or the kernel-level `forkSession(sessionId, turnId)`. */
+  forkSession(turnId: string, options?: { sessionId?: string }): Promise<ForkSuccess | ForkUnsupported>;
+  forkSession(sessionId: string, turnId: string, options?: { sessionId?: string }): Promise<ForkSuccess | ForkUnsupported>;
 }
+
+/** The `POST /api/session/:id/fork` body. */
+export declare function projectForkResult(input: { sessionId: string; result: ForkSuccess }): {
+  id: string;
+  lineage: SessionLineage;
+  turns: ForkTurn[];
+  forkedTurn: { turnId: string; text: string } | null;
+  original: { turnId: string; text: string } | null;
+};
+export declare function projectForkTurns(entries: SessionTurnRecord[] | null): ForkTurn[];
 
 export declare function createSession(options: {
   harness: ReturnType<typeof createHarnessRegistry>;

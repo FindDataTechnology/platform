@@ -475,7 +475,9 @@ test("forkSession: adapter with historyInjection creates forked session with pre
   const firstUserTurnId = history[0].turnId; // "first" user turn
 
   const result = await session.forkSession(firstUserTurnId);
-  assert.equal(result.ok, undefined); // success doesn't have ok: true, it has session/historyPrefix/lineage
+  // Success is discriminated by `ok: true` — the same field the refusal sets
+  // false (a caller cannot tell the two shapes apart otherwise; found by 4.1).
+  assert.equal(result.ok, true);
   assert.ok(result.session);
   assert.ok(result.historyPrefix);
   assert.equal(result.historyPrefix.length, 0); // fork from first turn = empty prefix
@@ -500,4 +502,183 @@ test("forkSession: capabilities().control.fork derives from adapter historyInjec
   const s2 = createSession({ harness: createHarnessRegistry({ adapters: { fake: () => withInjection } }), key: "fake", provider: BYOK });
   await s2.turn("hi");
   assert.equal(s2.capabilities().control.fork, true);
+});
+
+// ── conversation-fork-replay 2.1: the completed contract ─────────────────────
+// A fork is: prefix strictly BEFORE the turn, the turn as the edit object, the
+// reply it replaced carried alongside, and a forked handle that keeps its own
+// history (so a fork can be re-forked). Fail-closed stays first.
+
+/** A source session with two rounds; returns the ids a caller forks on. */
+async function twoRoundSession({ historyInjection = true } = {}) {
+  const forks = [];
+  const adapter = makeFakeAdapter({
+    capabilities: () => ({ historyInjection }),
+    forkSession: async (sessionId, prefix) => {
+      forks.push({ sessionId, prefix });
+      return { ok: true };
+    },
+  });
+  const registry = createHarnessRegistry({ adapters: { fake: () => adapter } });
+  const session = createSession({ harness: registry, key: "fake", spawnSpec: {}, provider: BYOK });
+  await session.turn("第一问");
+  await session.turn("第二问");
+  const history = session.getHistory();
+  return {
+    session,
+    forks,
+    turns: {
+      firstUser: history[0],
+      firstAssistant: history[1],
+      secondUser: history[2],
+      secondAssistant: history[3],
+    },
+  };
+}
+
+test("2.1 forkSession(sessionId, turnId): the kernel-level two-argument contract", async () => {
+  const { session, forks, turns } = await twoRoundSession();
+  const result = await session.forkSession("main", turns.secondUser.turnId);
+
+  assert.ok(result.session, "a fork returns a session handle");
+  assert.deepEqual(result.lineage, { forkedFrom: { sessionId: "main", turnId: turns.secondUser.turnId } });
+  // Prefix is the rounds BEFORE the fork point — one round here.
+  assert.equal(result.historyPrefix.length, 2);
+  assert.equal(result.historyPrefix[0].content, "第一问");
+  assert.equal(result.historyPrefix[1].role, "assistant");
+  // The edited turn and the reply it replaces travel with the fork.
+  assert.deepEqual(result.forkedTurn, { turnId: turns.secondUser.turnId, text: "第二问" });
+  assert.equal(result.original.turnId, turns.secondAssistant.turnId);
+  assert.equal(result.original.text, "echo[main]: 第二问");
+  // The adapter received exactly the prefix (it is the only one who primes).
+  assert.equal(forks.length, 1);
+  assert.equal(forks[0].prefix.length, 2);
+  await session.stop();
+});
+
+test("2.1 forkSession(sessionId, …) refuses a handle that is not that session", async () => {
+  const { session, turns } = await twoRoundSession();
+  await assert.rejects(
+    session.forkSession("someone-else", turns.secondUser.turnId),
+    (err) => err.code === "SESSION_MISMATCH",
+  );
+  await session.stop();
+});
+
+test("2.1 fail-closed: no session, no prefix, no adapter start when historyInjection is off", async () => {
+  let factoryCalls = 0;
+  const adapter = makeFakeAdapter({ capabilities: () => ({ historyInjection: false }) });
+  const registry = createHarnessRegistry({
+    adapters: {
+      fake: () => {
+        factoryCalls += 1;
+        return adapter;
+      },
+    },
+  });
+  const session = createSession({ harness: registry, key: "fake", spawnSpec: {}, provider: BYOK });
+  const result = await session.turn("hello");
+  const before = factoryCalls;
+
+  const fork = await session.forkSession(result.turnId);
+  assert.deepEqual(fork, { ok: false, reason: "history_injection_not_supported", capability: "historyInjection" });
+  assert.equal(fork.session, undefined, "MUST NOT hand back a context-free session");
+  assert.equal(fork.historyPrefix, undefined, "no prefix is claimed when the adapter cannot inject it");
+  // Capability is checked BEFORE anything is spawned: a refusal costs no runtime.
+  assert.equal(factoryCalls, before, "a refused fork must not create an adapter");
+  await session.stop();
+});
+
+test("2.1 the forked handle owns its history and can be forked again (one model call per turn)", async () => {
+  const turnsSeen = [];
+  const adapter = makeFakeAdapter({
+    capabilities: () => ({ historyInjection: true }),
+    turn: async (sessionId, text) => {
+      turnsSeen.push({ sessionId, text });
+      return { text: `re:${text}`, stopReason: "complete" };
+    },
+    forkSession: async () => ({ ok: true }),
+  });
+  const registry = createHarnessRegistry({ adapters: { fake: () => adapter } });
+  const session = createSession({ harness: registry, key: "fake", spawnSpec: {}, provider: BYOK });
+  const r1 = await session.turn("第一问");
+  await session.turn("第二问");
+
+  const fork = await session.forkSession(r1.turnId);
+  assert.equal(fork.historyPrefix.length, 0, "forking the first round has an empty prefix");
+
+  // The re-run is ONE adapter turn: the prefix is context, not replayed calls.
+  const replay = await fork.session.turn("改过的问法");
+  assert.equal(typeof replay.turnId, "string");
+  assert.deepEqual(turnsSeen.map((t) => t.text), ["第一问", "第二问", "改过的问法"]);
+  assert.equal(replay.text, "re:改过的问法");
+
+  // The forked handle's history = prefix + its own round (source untouched).
+  const forkedHistory = fork.session.getHistory();
+  assert.equal(forkedHistory.length, 2);
+  assert.equal(forkedHistory[0].content, "改过的问法");
+  assert.equal(forkedHistory[1].content, "re:改过的问法");
+  assert.deepEqual(fork.session.getLineage(), { forkedFrom: { sessionId: "main", turnId: r1.turnId } });
+  // The source session still holds exactly its own two rounds.
+  assert.equal(session.getHistory().length, 4);
+  assert.equal(session.getLineage(), null);
+
+  // A fork of a fork cuts on the forked history and names the forked session
+  // (its own random id), never the root: lineage stays a chain, not a label.
+  const second = await fork.session.forkSession(forkedHistory[0].turnId);
+  assert.equal(second.lineage.forkedFrom.turnId, forkedHistory[0].turnId);
+  assert.notEqual(second.lineage.forkedFrom.sessionId, "main");
+  assert.equal(second.historyPrefix.length, 0);
+  await session.stop();
+});
+
+test("2.1 projectForkTurns maps records onto the conversation-contract turn shape", async () => {
+  const { projectForkTurns } = await import("./session.js");
+  const projected = projectForkTurns([
+    { turnId: "u1", role: "user", content: "问题" },
+    { turnId: "a1", role: "assistant", content: "回答" },
+    { turnId: "a2", role: "assistant", content: "" },
+  ]);
+  assert.deepEqual(projected, [
+    { id: "u1", role: "user", text: "问题" },
+    { id: "a1", role: "assistant", blocks: [{ kind: "text", text: "回答" }], streaming: false },
+    { id: "a2", role: "assistant", blocks: [], streaming: false },
+  ]);
+  assert.deepEqual(projectForkTurns(null), []);
+});
+
+test("2.1 projectForkResult is the route body: id + lineage + prefix turns + edit target", async () => {
+  const { projectForkResult } = await import("./session.js");
+  const { session, turns } = await twoRoundSession();
+  const fork = await session.forkSession(turns.secondUser.turnId);
+  const body = projectForkResult({ sessionId: "fork-1", result: fork });
+
+  assert.equal(body.id, "fork-1");
+  assert.deepEqual(body.lineage, { forkedFrom: { sessionId: "main", turnId: turns.secondUser.turnId } });
+  assert.equal(body.turns.length, 2);
+  assert.equal(body.turns[0].id, turns.firstUser.turnId);
+  assert.deepEqual(body.forkedTurn, { turnId: turns.secondUser.turnId, text: "第二问" });
+  assert.equal(body.original.text, "echo[main]: 第二问");
+  assert.throws(() => projectForkResult({ sessionId: "x", result: { ok: false } }), TypeError);
+  await session.stop();
+});
+
+test("2.2 dsh adapter reports the structured refusal instead of an empty session", async () => {
+  const { DshSessionAdapter } = await import("./dsh.js");
+  const adapter = new DshSessionAdapter({ spawnSpec: { profile: "p" } });
+  const refused = await adapter.forkSession("new-session", [{ turnId: "u1", role: "user", content: "x" }]);
+  assert.deepEqual(refused, { ok: false, reason: "history_injection_not_supported", capability: "historyInjection" });
+  assert.equal(refused.session, undefined);
+  // And it says so in capabilities, which is what the kernel gates on.
+  assert.equal(adapter.capabilities().historyInjection, false);
+});
+
+test("2.2 a dsh-backed kernel session fails closed end-to-end", async () => {
+  const { DshSessionAdapter } = await import("./dsh.js");
+  const registry = createHarnessRegistry({ adapters: { dsh: () => new DshSessionAdapter({ spawnSpec: { profile: "p" }, clientFactory: () => null }) } });
+  const session = createSession({ harness: registry, key: "dsh", spawnSpec: { profile: "p" }, provider: BYOK });
+  const fork = await session.forkSession("turn-1");
+  assert.equal(fork.ok, false);
+  assert.equal(fork.reason, "history_injection_not_supported");
+  assert.equal(fork.session, undefined);
 });

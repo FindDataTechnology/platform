@@ -2255,6 +2255,12 @@
       "providerNote": "The key stays in this window: it rides the request body to the endpoint and is never stored in the browser.",
       "providerSubmit": "Start with this provider",
       "providerCancel": "Cancel",
+      "forkFromHere": "Start over from here",
+      "forkHint": "Opens a new session with the history up to this turn; the original stays as it is.",
+      "versionGroup": "Reply version",
+      "versionOriginal": "Original",
+      "versionNew": "New",
+      "forkedFromBanner": "Re-asked from turn {{turn}} of the previous session — that session is unchanged.",
       "providerIncomplete": "Provider is incomplete: missing {{missing}}.",
       "failure": {
         "unreachable": "The session endpoint is unreachable. Nothing was run.",

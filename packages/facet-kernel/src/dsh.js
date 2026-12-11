@@ -233,6 +233,25 @@ export class DshSessionAdapter {
     }
   }
 
+  /**
+   * Conversation fork — BY DESIGN UNSUPPORTED (spike 2026-12-11, see
+   * openspec/changes/conversation-editor-replay/notes/).
+   *
+   * The dsh SDK exposes `prompt(sessionId, blocks)` (queue one user message,
+   * creating the session lazily) and `session/resume` (reattach a PERSISTED
+   * session). There is no wire method that seeds a NEW session with a history
+   * array — `Session.create(id, seed, …)` is internal to the runtime. So a
+   * fork here would have to hand the model a prefix it cannot receive.
+   *
+   * Returns the same structured refusal the kernel reports, so a caller that
+   * reaches the adapter directly (or a future adapter with the capability)
+   * gets an answer in ONE shape. It never starts a runtime and never returns a
+   * context-free session: that would be a fork that silently lost its history.
+   */
+  async forkSession(_sessionId, _historyPrefix) {
+    return { ok: false, reason: "history_injection_not_supported", capability: "historyInjection" };
+  }
+
   /** Release the runtime. Idempotent. */
   async stop() {
     const client = this.client;

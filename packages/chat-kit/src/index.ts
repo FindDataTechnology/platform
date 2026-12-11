@@ -15,6 +15,28 @@ export type {
 } from "./ToolBlock.js";
 export { Composer } from "./Composer.js";
 export type { ComposerProps } from "./Composer.js";
+export { ForkableTurn } from "./ForkableTurn.js";
+export type { ForkableTurnLabels, ForkableTurnProps } from "./ForkableTurn.js";
+export { VersionToggle } from "./VersionToggle.js";
+export type { VersionToggleLabels, VersionToggleProps } from "./VersionToggle.js";
+export {
+  forkEntryState,
+  forkLineage,
+  forkRequestBody,
+  isReplacementTurn,
+  versionChoices,
+  versionState,
+} from "./fork-replay.js";
+export type {
+  ForkEntryInput,
+  ForkEntryState,
+  ForkLineage,
+  ForkPoint,
+  ForkVersion,
+  VersionChoice,
+  VersionPair,
+  VersionState,
+} from "./fork-replay.js";
 export { ControlStrip } from "./ControlStrip.js";
 export type {
   ControlStripProps,

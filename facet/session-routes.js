@@ -30,7 +30,7 @@ import path from "node:path";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { Router } from "express";
-import { createSession as createKernelSession, NO_PROVIDER_HELP } from "../packages/facet-kernel/src/session.js";
+import { createSession as createKernelSession, NO_PROVIDER_HELP, projectForkResult } from "../packages/facet-kernel/src/session.js";
 import { createHarnessRegistry } from "../packages/facet-kernel/src/harness.js";
 import { createDshAdapterFactory, materializeDshProfile, DSH_DEFAULT_PROVIDER } from "../packages/facet-kernel/src/dsh.js";
 import { dshClientRuntime } from "../lib/dsh-client-launch.js";
@@ -563,7 +563,15 @@ export function registerSessionRoutes(
         const result = await entry.session.turn(text, {
           onDelta: (piece, reasoning) => write("delta", reasoning ? { text: String(piece ?? ""), reasoning: true } : { text: String(piece ?? "") }),
         });
-        write("done", { text: result?.text ?? "", stopReason: result?.stopReason ?? "unknown", usage: result?.usage ?? null });
+        // `turnId` is the id the kernel recorded for THIS user turn — the key a
+        // fork cut needs. The client keeps its own optimistic ids; without this
+        // one the fork button would only ever send an id the server never saw.
+        write("done", {
+          text: result?.text ?? "",
+          stopReason: result?.stopReason ?? "unknown",
+          usage: result?.usage ?? null,
+          turnId: typeof result?.turnId === "string" ? result.turnId : null,
+        });
         finish();
       } catch (err) {
         write("error", {
@@ -581,6 +589,12 @@ export function registerSessionRoutes(
   );
 
   // ── POST /api/session/:id/fork — fork session at a turn ──────────────────────
+  //
+  // conversation-editor-replay 4.1. The source session is READ, never written:
+  // the fork gets the history BEFORE the turn, the edited turn as prefill, and
+  // the reply it replaces — so a host can render the prefix and the version
+  // switch without a second query. An adapter that cannot inject history
+  // answers 400 with its own reason (fail-closed, design D1).
   router.post(
     "/:id/fork",
     asyncHandler(async (req, res) => {
@@ -597,16 +611,20 @@ export function registerSessionRoutes(
         return res.status(400).json({ error: "fromTurnId is required", code: "INVALID_FORK" });
       }
 
-      // Check if session supports fork (kernel session has forkSession)
       const session = entry.session;
       if (typeof session.forkSession !== "function") {
         return res.status(400).json({ error: "fork not supported by this session", code: "FORK_UNSUPPORTED" });
       }
 
       try {
-        const result = await session.forkSession(fromTurnId);
+        // The id is ours, not the kernel's: generate it FIRST and hand it to
+        // the fork, so the session the kernel builds, the adapter it binds and
+        // the route entry all answer to the same id. Minting it afterwards
+        // registered a live session under an id it did not know.
+        const newId = crypto.randomUUID();
+        const result = await session.forkSession(fromTurnId, { sessionId: newId });
         if (!result.ok) {
-          // Adapter doesn't support history injection (e.g., dsh)
+          // The adapter cannot seed a new session with a history prefix (dsh).
           return res.status(400).json({
             error: "fork not supported by the current harness adapter",
             code: "FORK_ADAPTER_UNSUPPORTED",
@@ -615,8 +633,7 @@ export function registerSessionRoutes(
           });
         }
 
-        // Register the new forked session
-        const newId = crypto.randomUUID();
+        const body = projectForkResult({ sessionId: newId, result });
         const newEntry = {
           id: newId,
           email: user.email,
@@ -630,21 +647,22 @@ export function registerSessionRoutes(
           busy: false,
           closed: false,
           timer: null,
-          forkedFrom: { sessionId: entry.id, turnId: fromTurnId },
+          forkedFrom: body.lineage.forkedFrom,
         };
         sessions.set(newId, newEntry);
         armIdle(newEntry);
 
         log?.info?.(`[facet-session] fork id=${newId} from=${entry.id} turn=${fromTurnId} user=${user.email}`);
 
-        res.status(201).json({
-          id: newId,
-          historyPrefix: result.historyPrefix,
-          lineage: result.lineage,
-        });
+        // `turns` is the prefix in the conversation-contract shape; `forkedTurn`
+        // is what the composer pre-fills; `original` is what the switch shows.
+        res.status(201).json(body);
       } catch (err) {
         if (err?.code === "TURN_NOT_FOUND") {
           return res.status(404).json({ error: err.message, code: "TURN_NOT_FOUND", turnId: err.turnId });
+        }
+        if (err?.code === "SESSION_MISMATCH") {
+          return res.status(400).json({ error: err.message, code: "SESSION_MISMATCH" });
         }
         log?.warn?.(`[facet-session] fork(${entry.id}) failed: ${scrubSecrets(err?.message ?? err)}`);
         return res.status(500).json({ error: "fork failed", code: "FORK_FAILED", detail: err?.message ?? String(err) });

@@ -15,6 +15,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { registerSessionRoutes } from "./session-routes.js";
+import { createSession as createKernelSession } from "../packages/facet-kernel/src/session.js";
+import { createHarnessRegistry } from "../packages/facet-kernel/src/harness.js";
 
 const BYOK = { baseUrl: "https://byok.example.com/v1", apiKey: "sk-byok-secret-abcdefghijklmnop", model: "byok-model" };
 const SILENT = { info() {}, warn() {}, error() {} };
@@ -139,7 +141,7 @@ test("lifecycle: start → SSE turn → stop; provider lives in memory only, log
     assert.deepEqual(events[0], { event: "delta", data: { text: "hel" } });
     assert.deepEqual(events[1], { event: "delta", data: { text: "lo" } });
     assert.equal(events.at(-1).event, "done");
-    assert.deepEqual(events.at(-1).data, { text: "hello", stopReason: "complete", usage: { input_tokens: 3 } });
+    assert.deepEqual(events.at(-1).data, { text: "hello", stopReason: "complete", usage: { input_tokens: 3 }, turnId: null });
 
     // task 2.1 — stop drops the provider reference and the session entry.
     const stopped = await h.del(`/api/session/${startBody.id}`);
@@ -427,6 +429,216 @@ test("per-user session cap answers 429 before constructing anything", async () =
     assert.equal(over.status, 429);
     assert.equal((await over.json()).code, "SESSION_LIMIT_EXCEEDED");
     assert.equal(calls, 1);
+  } finally {
+    await h.close();
+  }
+});
+
+// ── conversation-editor-replay 4.1: POST /api/session/:id/fork ────────────────
+// The route READS the source and registers a NEW entry: the prefix comes back in
+// the conversation-contract turn shape (so a host renders it without a second
+// query), the edited turn is the composer prefill, and the reply it replaced
+// rides along for the version switch.
+
+/** A kernel-like session: the route only needs turn/stop/info/forkSession. */
+function forkableSession({ id, provider, onFork, onStop }) {
+  const session = fakeSession({ id, provider, onStop });
+  session.forkSession = async (fromTurnId) => {
+    onFork?.(fromTurnId);
+    if (fromTurnId === "missing") {
+      throw Object.assign(new Error("turn not found: missing"), { code: "TURN_NOT_FOUND", turnId: "missing" });
+    }
+    if (fromTurnId === "no-injection") {
+      return { ok: false, reason: "history_injection_not_supported", capability: "historyInjection" };
+    }
+    return {
+      ok: true,
+      session: forkableSession({ id: "forked", provider }),
+      historyPrefix: [
+        { turnId: "u1", role: "user", content: "第一问", timestamp: 1 },
+        { turnId: "a1", role: "assistant", content: "第一答", timestamp: 2 },
+      ],
+      lineage: { forkedFrom: { sessionId: id, turnId: fromTurnId } },
+      forkedTurn: { turnId: fromTurnId, text: "第二问" },
+      original: { turnId: "a2", text: "第二答" },
+    };
+  };
+  return session;
+}
+
+test("4.1 fork: 201 with contract turns + lineage; source still turns; refusals register nothing", async () => {
+  const forked = [];
+  const h = await setup({
+    createSession: ({ id, provider }) =>
+      forkableSession({ id, provider, onFork: (turnId) => forked.push(turnId) }),
+  });
+  try {
+    const started = await (await h.post("/api/session", { provider: BYOK })).json();
+    const sizeBefore = h.handle.size();
+
+    // Unknown turn → 404 in the kernel's vocabulary.
+    const missing = await h.post(`/api/session/${started.id}/fork`, { fromTurnId: "missing" });
+    assert.equal(missing.status, 404);
+    assert.equal((await missing.json()).code, "TURN_NOT_FOUND");
+
+    // An adapter without history injection → 400 naming the reason, no session.
+    const refused = await h.post(`/api/session/${started.id}/fork`, { fromTurnId: "no-injection" });
+    assert.equal(refused.status, 400);
+    const refusedBody = await refused.json();
+    assert.equal(refusedBody.code, "FORK_ADAPTER_UNSUPPORTED");
+    assert.equal(refusedBody.reason, "history_injection_not_supported");
+    assert.equal(h.handle.size(), sizeBefore, "a refused fork registers nothing");
+
+    // Missing fromTurnId → 400 before the kernel is asked (no fork call).
+    const beforeInvalid = forked.length;
+    const invalid = await h.post(`/api/session/${started.id}/fork`, {});
+    assert.equal(invalid.status, 400);
+    assert.equal((await invalid.json()).code, "INVALID_FORK");
+    assert.equal(forked.length, beforeInvalid, "the kernel is not asked for an empty turn");
+
+    // The fork itself.
+    const ok = await h.post(`/api/session/${started.id}/fork`, { fromTurnId: "u2" });
+    assert.equal(ok.status, 201);
+    const body = await ok.json();
+    assert.match(body.id, /^[0-9a-f-]{36}$/);
+    assert.notEqual(body.id, started.id);
+    assert.deepEqual(body.lineage, { forkedFrom: { sessionId: started.id, turnId: "u2" } });
+    assert.deepEqual(body.turns, [
+      { id: "u1", role: "user", text: "第一问" },
+      { id: "a1", role: "assistant", blocks: [{ kind: "text", text: "第一答" }], streaming: false },
+    ]);
+    assert.deepEqual(body.forkedTurn, { turnId: "u2", text: "第二问" });
+    assert.deepEqual(body.original, { turnId: "a2", text: "第二答" });
+    assert.deepEqual(forked, ["missing", "no-injection", "u2"], "each request reached the kernel once");
+    assert.equal(h.handle.size(), sizeBefore + 1, "the forked session is registered");
+
+    // The source is intact and independent: it still turns after the fork.
+    const sourceTurn = await h.post(`/api/session/${started.id}/turn`, { text: "还在" });
+    assert.equal(sourceTurn.status, 200);
+    assert.match(await sourceTurn.text(), /echo:还在/);
+    const forkedTurn = await h.post(`/api/session/${body.id}/turn`, { text: "改过" });
+    assert.equal(forkedTurn.status, 200);
+    assert.match(await forkedTurn.text(), /echo:改过/);
+  } finally {
+    await h.close();
+  }
+});
+
+test("4.1 fork: another user's session and a closed session both answer 404", async () => {
+  const h = await setup({ createSession: ({ id, provider }) => forkableSession({ id, provider }) });
+  try {
+    const started = await (await h.post("/api/session", { provider: BYOK })).json();
+    const foreign = await h.post(`/api/session/${started.id}/fork`, { fromTurnId: "u2" }, { "x-test-user": "other@local" });
+    assert.equal(foreign.status, 404, "a fork never crosses the session's owner");
+    assert.equal((await foreign.json()).code, "NO_SESSION");
+
+    assert.equal((await h.del(`/api/session/${started.id}`)).status, 200);
+    const closed = await h.post(`/api/session/${started.id}/fork`, { fromTurnId: "u2" });
+    assert.equal(closed.status, 404);
+    assert.equal((await closed.json()).code, "NO_SESSION");
+  } finally {
+    await h.close();
+  }
+});
+
+// ── 6.1 one complete cycle on the REAL kernel ────────────────────────────────
+// Everything below this line is the integration path: express route → kernel
+// session → adapter contract → SSE → the next request. The adapter is scripted
+// (no model), but the session, the history records, the fork cut and the lineage
+// are the real ones — which is what "原会话逐字节不变" can only be proven on.
+test("6.1 fork at turn 2 → edit → rerun: prefix inherited, one model call, source byte-identical", async () => {
+  const prompts = [];
+  const seeds = [];
+  const registry = createHarnessRegistry({
+    adapters: {
+      scripted: (options) => {
+        const boundId = options?.sessionId ?? "main";
+        return {
+          name: "scripted",
+          start: async () => {},
+          stop: async () => {},
+          pid: () => 43210,
+          capabilities: () => ({ stream: false, cancel: false, historyInjection: true }),
+          forkSession: async (sessionId, prefix) => {
+            seeds.push({ sessionId, prefix: JSON.parse(JSON.stringify(prefix)) });
+            return { ok: true };
+          },
+          turn: async (_sessionId, text) => {
+            prompts.push({ boundId, text });
+            return { text: `答:${text}`, stopReason: "complete", usage: { inputTokens: 1, outputTokens: 1 } };
+          },
+        };
+      },
+    },
+  });
+  const sessions = new Map();
+  const h = await setup({
+    createSession: ({ id, provider }) => {
+      const session = createKernelSession({
+        harness: registry,
+        key: "scripted",
+        spawnSpec: { model: "e2e-model" },
+        provider,
+        sessionId: id,
+      });
+      sessions.set(id, session);
+      return session;
+    },
+  });
+  try {
+    const started = await (await h.post("/api/session", { provider: BYOK })).json();
+    const source = started.id;
+
+    const doneOf = async (path, text) => {
+      const res = await h.post(path, { text });
+      assert.equal(res.status, 200);
+      const done = parseSse(await res.text()).filter((e) => e.event === "done");
+      assert.equal(done.length, 1);
+      return done[0].data;
+    };
+
+    await doneOf(`/api/session/${source}/turn`, "第一问");
+    const round2 = await doneOf(`/api/session/${source}/turn`, "第二问");
+    assert.match(round2.turnId ?? "", /^[0-9a-f-]{36}$/, "the done frame names the server's turn id");
+
+    // The source's record before the fork — compared byte for byte afterwards.
+    const historyOf = (id) => JSON.stringify(sessions.get(id).getHistory());
+    const historyBefore = historyOf(source);
+    assert.deepEqual(
+      JSON.parse(historyBefore).map((e) => e.content),
+      ["第一问", "答:第一问", "第二问", "答:第二问"],
+    );
+
+    const forked = await h.post(`/api/session/${source}/fork`, { fromTurnId: round2.turnId });
+    assert.equal(forked.status, 201);
+    const body = await forked.json();
+
+    // prefix inherited, cut turn excluded, original reply shipped for comparison
+    assert.deepEqual(body.turns.map((t) => t.role), ["user", "assistant"]);
+    assert.equal(body.turns[0].text, "第一问");
+    assert.equal(body.forkedTurn.text, "第二问");
+    assert.equal(body.original.text, "答:第二问", "the reply being replaced");
+    assert.equal(body.lineage.forkedFrom.sessionId, source);
+    assert.equal(body.lineage.forkedFrom.turnId, round2.turnId);
+
+    // The adapter was seeded with exactly the prefix — the edit target is not
+    // context, or the model would read the answer it is meant to re-generate.
+    assert.equal(seeds.length, 1);
+    assert.equal(seeds[0].sessionId, body.id);
+    assert.deepEqual(seeds[0].prefix.map((e) => e.content), ["第一问", "答:第一问"]);
+
+    // The edit re-runs against the inherited prefix: ONE new model call, and the
+    // prefix turns were never replayed through the model.
+    const rerun = await doneOf(`/api/session/${body.id}/turn`, "改过的问法");
+    assert.deepEqual(prompts.map((p) => p.text), ["第一问", "第二问", "改过的问法"]);
+    assert.equal(rerun.text, "答:改过的问法");
+    assert.notEqual(rerun.text, body.original.text, "two versions exist, so the toggle has something to show");
+
+    // The source session is untouched — same records, byte for byte — and it
+    // still accepts turns (the fork copied, it did not move).
+    assert.equal(historyOf(source), historyBefore);
+    await doneOf(`/api/session/${source}/turn`, "第三问");
+    assert.equal(JSON.parse(historyOf(source)).length, JSON.parse(historyBefore).length + 2);
   } finally {
     await h.close();
   }

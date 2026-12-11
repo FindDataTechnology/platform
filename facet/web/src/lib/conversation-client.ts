@@ -22,6 +22,16 @@
 // copied into a snapshot, never interpolated into an error string — the console
 // in a facet page is a public surface.
 
+import {
+  forkedSnapshot,
+  type ForkReplay,
+  type ForkResponse,
+  parseForkResponse,
+  withReplacement,
+  withVersion,
+  type ForkVersion,
+} from "./fork-replay.ts";
+
 // ── the conversation snapshot (a structural subset of chat-kit's Turn) ──────
 
 /** Blocks this client produces. Every member is a valid chat-kit `Block`;
@@ -32,7 +42,14 @@ export type ConversationBlock =
   | { kind: "error"; message: string };
 
 export type ConversationTurn =
-  | { id: string; role: "user"; text: string }
+  | {
+      id: string;
+      role: "user";
+      text: string;
+      /** The id the SERVER recorded for this turn (from the done frame). The
+       *  optimistic `id` is ours; only this one can be a fork cut. */
+      serverTurnId?: string | null;
+    }
   | {
       id: string;
       role: "assistant";
@@ -75,6 +92,10 @@ export interface ConversationSnapshot {
   stopReason: string | null;
   usage: { inputTokens: number; outputTokens: number } | null;
   failure: ConversationFailure | null;
+  /** Set once a turn-level fork replaced this session (conversation-editor-
+   *  replay 4.2): the prefix, the edited turn's wording and the two replies a
+   *  version switch compares. Null on an ordinary conversation. */
+  replay: ForkReplay | null;
 }
 
 export function idleConversationSnapshot(): ConversationSnapshot {
@@ -86,6 +107,7 @@ export function idleConversationSnapshot(): ConversationSnapshot {
     stopReason: null,
     usage: null,
     failure: null,
+    replay: null,
   };
 }
 
@@ -176,6 +198,14 @@ export function classifyFailure(input: ClassifyInput = {}): ConversationFailure 
   }
   if (status === 429 || code === "SESSION_LIMIT_EXCEEDED") return make("limit", "SESSION_LIMIT_EXCEEDED");
   if (status === 409 || code === "TURN_BUSY") return make("busy", "TURN_BUSY");
+  // A fork the endpoint or its harness refuses (dsh: no history injection), or
+  // a turn id the session never recorded. Checked BEFORE the generic 404: a
+  // missing TURN is not a missing SESSION, and "会话已经结束" would send the
+  // visitor to start a new conversation over a fixable cut point. There is no
+  // friendlier state to invent — the detail line carries the adapter's reason.
+  if (code === "FORK_ADAPTER_UNSUPPORTED" || code === "FORK_UNSUPPORTED" || code === "INVALID_FORK" || code === "TURN_NOT_FOUND") {
+    return make("endpoint-error", code);
+  }
   if (status === 404 || code === "NO_SESSION") return make("session-gone", "NO_SESSION");
   // 5xx and 502/504 from a proxy: the endpoint exists in config but is not
   // serving — the same honest answer as a refused connection.
@@ -295,6 +325,12 @@ export function sessionTurnUrl(endpoint: ConversationEndpoint, sessionId: string
 /** `DELETE …/:id` — stop, and with it every reference to the provider. */
 export function sessionStopUrl(endpoint: ConversationEndpoint, sessionId: string): string {
   return `${endpoint.url}/${encodeURIComponent(sessionId)}`;
+}
+
+/** `POST …/:id/fork` — the turn-level fork (conversation-editor-replay 4.1).
+ *  The session the fork cuts from lives in the URL; the turn rides the body. */
+export function sessionForkUrl(endpoint: ConversationEndpoint, sessionId: string): string {
+  return `${endpoint.url}/${encodeURIComponent(sessionId)}/fork`;
 }
 
 // ── BYOK provider passthrough (mirrors facet/session-routes.js) ─────────────
@@ -477,6 +513,12 @@ export interface ConversationFold {
   getSnapshot(): ConversationSnapshot;
   subscribe(listener: () => void): () => void;
   beginSession(sessionId: string): void;
+  /** Replace the live session with a forked one: prefix turns in, replay
+   *  record set, composer left empty (the host prefills it from the record). */
+  beginFork(fork: ForkResponse): void;
+  /** Switch which reply of the re-asked round is shown. A no-op until the
+   *  re-run landed (there is nothing to compare before that). */
+  showVersion(version: ForkVersion): void;
   /** Append the optimistic user turn and open its assistant turn
    *  (the kit then shows its own "Thinking…" until the first delta). */
   pushUserTurn(text: string): string | null;
@@ -554,6 +596,14 @@ export function createConversationFold(opts: FoldOptions = {}): ConversationFold
     beginSession(sessionId) {
       commit({ sessionId, phase: "ready", failure: null });
     },
+    beginFork(fork) {
+      // One commit: a snapshot that showed the old turns under the new session
+      // id would render the source conversation as if it were the fork.
+      commit(forkedSnapshot(snapshot, fork));
+    },
+    showVersion(version) {
+      commit(withVersion(snapshot, version));
+    },
     pushUserTurn(text) {
       const trimmed = typeof text === "string" ? text.trim() : "";
       if (!trimmed) return null;
@@ -605,16 +655,29 @@ export function createConversationFold(opts: FoldOptions = {}): ConversationFold
         const finalText =
           authoritative && (!streamed || authoritative.startsWith(streamed.trimEnd())) ? authoritative : streamed;
         const usage = readUsage(payload.usage);
-        commit({
-          phase: "done",
+        const serverTurnId = typeof payload.turnId === "string" && payload.turnId ? payload.turnId : null;
+        // The closing round's user turn is the last one before the reply; the
+        // done frame names its server id, which a later fork cut needs.
+        const lastUserIndex = serverTurnId
+          ? snapshot.turns.map((t) => t.role).lastIndexOf("user")
+          : -1;
+        const closed = {
+          phase: "done" as const,
           stopReason: typeof payload.stopReason === "string" ? payload.stopReason : null,
           usage,
-          turns: snapshot.turns.map((t) =>
+          turns: snapshot.turns.map((t, index) =>
             t.id === turn.id && t.role === "assistant"
               ? { ...t, streaming: false, blocks: replaceText(t.blocks, finalText), ...(usage ? { usage } : {}) }
-              : t,
+              : index === lastUserIndex && t.role === "user"
+                ? { ...t, serverTurnId }
+                : t,
           ),
-        });
+        };
+        // In a forked conversation the FIRST reply to close is the version the
+        // switch compares against the original (conversation-editor-replay
+        // 4.2). Later turns are ordinary conversation and never re-bind it.
+        const next = { ...snapshot, ...closed };
+        commit(next.replay ? withReplacement(next, turn.id) : closed);
         return;
       }
 
@@ -724,6 +787,17 @@ export interface StartSuccess {
 export type StartResult = StartSuccess | { ok: false; failure: ConversationFailure };
 export type TurnResult = { ok: true } | { ok: false; failure: ConversationFailure };
 
+/** A successful fork: the live session is now the fork, and `prefill` is the
+ *  edited turn's wording the composer should show (never auto-sent). */
+export interface ForkSuccess {
+  ok: true;
+  sessionId: string;
+  prefill: string;
+  turns: ConversationTurn[];
+  original: { turnId: string; text: string } | null;
+}
+export type ForkResult = ForkSuccess | { ok: false; failure: ConversationFailure };
+
 export interface ConversationClient {
   getSnapshot(): ConversationSnapshot;
   subscribe(listener: () => void): () => void;
@@ -731,6 +805,12 @@ export interface ConversationClient {
    *  answer, which this client maps to the honest state (it NEVER substitutes
    *  a platform credential). */
   start(opts?: { provider?: unknown; harness?: string | null; signal?: AbortSignal }): Promise<StartResult>;
+  /** `POST /api/session/:id/fork` — cut the conversation at a turn. On
+   *  success the fold's session IS the fork (prefix already loaded); the
+   *  source session is not touched. */
+  fork(fromTurnId: string): Promise<ForkResult>;
+  /** Show the original or the re-run reply of the forked round. */
+  showVersion(version: ForkVersion): void;
   /** `POST /api/session/:id/turn` — reads SSE into the fold. */
   sendTurn(text: string, opts?: { signal?: AbortSignal }): Promise<TurnResult>;
   /** `DELETE /api/session/:id`. 404 = already gone, which is success. */
@@ -876,6 +956,64 @@ export function createConversationClient(opts: ConversationClientOptions): Conve
       }
       const snapshot = fold.getSnapshot();
       return snapshot.phase === "error" && snapshot.failure ? { ok: false, failure: snapshot.failure } : { ok: true };
+    },
+
+    async fork(fromTurnId) {
+      const sessionId = fold.getSnapshot().sessionId;
+      if (!sessionId) {
+        return fail({
+          kind: "session-gone",
+          code: "NO_SESSION",
+          detail: "there is no live session to fork",
+          nextSteps: NEXT_STEPS["session-gone"],
+        });
+      }
+      const turnId = typeof fromTurnId === "string" ? fromTurnId.trim() : "";
+      if (!turnId) {
+        return fail({
+          kind: "endpoint-error",
+          code: "INVALID_FORK",
+          detail: "fromTurnId is required",
+          nextSteps: NEXT_STEPS["endpoint-error"],
+        });
+      }
+
+      let res: Response;
+      try {
+        res = await fetchImpl(sessionForkUrl(endpoint, sessionId), {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify({ fromTurnId: turnId }),
+        });
+      } catch (err) {
+        return fail(classifyFailure({ networkError: err }));
+      }
+      if (!res.ok) return fail(classifyFailure({ status: res.status, body: await readJson(res) }));
+
+      const parsed = parseForkResponse(await readJson(res));
+      if (!parsed.ok) {
+        // An unreadable fork body is refused outright: rendering a session
+        // without its lineage would present a fork as an original.
+        return fail({
+          kind: "endpoint-error",
+          code: "FORK_MALFORMED",
+          detail: parsed.reason,
+          nextSteps: NEXT_STEPS["endpoint-error"],
+          status: res.status,
+        });
+      }
+      fold.beginFork(parsed.fork);
+      return {
+        ok: true,
+        sessionId: parsed.fork.id,
+        prefill: parsed.fork.forkedTurn?.text ?? "",
+        turns: parsed.fork.turns,
+        original: parsed.fork.original,
+      };
+    },
+
+    showVersion(version) {
+      fold.showVersion(version);
     },
 
     async stop() {
