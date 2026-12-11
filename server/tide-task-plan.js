@@ -44,6 +44,9 @@ import { readFileSync } from "node:fs";
 import yaml from "js-yaml";
 import { CARD_ASSERTION_KINDS } from "../facet/acceptance/acceptance.js";
 import { TIDE_GATE_CHECKS } from "./tide-task-fields.js";
+// One definition of "this check satisfies its slot" — the same predicate the
+// gate and the ledger use, so `tide admit` cannot disagree with them.
+import { gateCheckSatisfied } from "./tide-gate.js";
 
 // The THREE dispatchable kinds. `merge` exists on the ledger (a merge card is a
 // task row) but is never authored in tasks.yaml — merging is a stewardship
@@ -451,8 +454,9 @@ export function normalizeGateDetail(detail) {
  * Judged exactly the way `probe-role-dispatch-compliance` judges the same
  * detail (scripts/probe-role-dispatch-compliance.mjs judgeTask): the verdict is
  * only a verifier's when `byRole === "verifier"`. On top of provenance this
- * requires the FOUR machine checks to all pass — a `pass` naming three of four
- * is the same claim `completeTask` refuses — or the explicit
+ * requires the FOUR machine checks to all be satisfied (pass, or
+ * not_applicable where no judge can exist) — a `pass` naming three of four is
+ * the same claim `completeTask` refuses — or the explicit
  * `env_gated_pending` tail (codeable half verified, device tail named).
  *
  * Pure: it judges the detail it is handed and returns why when it refuses, so
@@ -481,12 +485,12 @@ export function verifierGateEvidenceOf(taskId, gateDetail = null, requiredChecks
   const failing = [];
   for (const id of required) {
     const c = byId.get(id);
-    if (!c || c.status !== "pass") failing.push(id);
+    if (!c || !gateCheckSatisfied(c)) failing.push(id);
   }
   // Extra checks (a caller's own required set, e.g. cross-repo-pairing) must
-  // pass too — "four of my five" is not evidence either.
+  // be satisfied too — "four of my five" is not evidence either.
   for (const c of checks) {
-    if (!required.includes(c?.id) && c?.status !== "pass") failing.push(c?.id ?? "?");
+    if (!required.includes(c?.id) && !gateCheckSatisfied(c)) failing.push(c?.id ?? "?");
   }
   const allChecksPass = failing.length === 0;
   const envGatedPending = verdict === "env_gated_pending";
@@ -497,7 +501,7 @@ export function verifierGateEvidenceOf(taskId, gateDetail = null, requiredChecks
     : byRole !== "verifier"
       ? `最新 task.gate 的 byRole=${byRole ?? "unknown"}（不是 verifier，不能自证）`
       : !allChecksPass
-        ? `四检未全 pass：缺/未过 ${failing.join(", ")}`
+        ? `四检未全满足：缺/未过 ${failing.join(", ")}`
         : null;
   return { ...base, ok, byRole, verdict, checks: checks.length, failing, envGatedPending, tail, reason };
 }

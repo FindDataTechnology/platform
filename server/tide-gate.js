@@ -30,11 +30,26 @@
 // NOT fail (nothing judged failed), NOT unknown (it did judge — it knows exactly
 // what is left). The envelope stays open: codeable may advance, the tail stays
 // unticked for the device round.
+import { fileURLToPath } from "node:url";
 import { TASK_FIELDS, TIDE_GATE_CHECKS } from "./tide-task-fields.js";
 import { fileInWhitelist } from "./tide-convergence.js";
 import { TASK_CLASS_KEYS, taskClassOf } from "./tide-task-card.js";
 
 const CHECK_IDS = TIDE_GATE_CHECKS;
+
+// A check status that SATISFIES its slot. `pass` is the ordinary word.
+// `not_applicable` (tide-runtime-truth 1.1) is satisfied in exactly the same
+// sense: for a remote-less repo the judge cannot exist, so "nobody judged" is
+// not a missing verdict. It is deliberately NOT rewritten to `pass` on the
+// wire — a reader must be able to tell the three words apart — and `unknown`
+// never satisfies, so an unwired probe still holds the card back.
+//
+// One definition, three consumers: the gate's own verdict arithmetic, the
+// ledger's ready→done admission (lib/wave-ledger.js) and the verifier evidence
+// reader (server/tide-task-plan.js). They must not restate the rule.
+export function gateCheckSatisfied(check) {
+  return check?.status === "pass" || check?.status === "not_applicable";
+}
 
 // The complete verdict vocabulary. `env_gated_pending` is deliberately not
 // "pass": the ledger's completeTask only accepts pass|fail|unknown, so a
@@ -187,15 +202,15 @@ export async function runTideGate({ task, evidence = {}, probes = {} } = {}) {
   }
 
   // 2) CI — a real run verdict, never "committed" or "local green".
+  // `not_applicable` is a third answer the probe may hand back for a repo that
+  // has no CI predicate source at all (tide-runtime-truth 1.1). Keep the word
+  // by name: rewriting it to pass would fabricate a green, rewriting it to
+  // unknown would pin a remote-less card forever.
   if (typeof probes.ci !== "function") {
     checks.push(check("ci", "unknown", "CI probe not wired"));
   } else {
     const r = await probes.ci(task);
-    // not_applicable (tide-runtime-truth 1.1) is a JUDGED outcome — "there is
-    // no judge to miss" for a remote-less repo — and must survive into the
-    // aggregate instead of collapsing to unknown (b7's half-fix report,
-    // 2026-12-12: the probe said not_applicable, this line ate it).
-    const status = ["pass", "fail", "not_applicable"].includes(r?.status) ? r.status : "unknown";
+    const status = r?.status === "pass" || r?.status === "fail" || r?.status === "not_applicable" ? r.status : "unknown";
     checks.push(check("ci", status, status === "pass" ? null : (r?.reason ?? "CI verdict unavailable"), r ?? null));
   }
 
@@ -264,9 +279,12 @@ export async function runTideGate({ task, evidence = {}, probes = {} } = {}) {
     ok: verdict === "pass",
     verdict,
     checks,
-    // not_applicable is judged, not missing (same equivalence completeTask
-    // now uses — b7's half-fix chain, 2026-12-12).
-    missing: checks.filter((c) => c.status !== "pass" && c.status !== "not_applicable").map((c) => c.id),
+    // Satisfied checks are not missing. `not_applicable` is satisfied, but it
+    // is named again in `inapplicable` instead of disappearing: "ci passed"
+    // and "this repo has no ci to pass" are different facts, and a consumer
+    // that needs the second one must not have to infer it from a shorter list.
+    missing: checks.filter((c) => !gateCheckSatisfied(c)).map((c) => c.id),
+    inapplicable: checks.filter((c) => c.status === "not_applicable").map((c) => c.id),
     envGatedPending,
     // What the codeable half earned this round (the exact thing a consumer may
     // advance on). False whenever any judged check did not pass.
@@ -277,7 +295,9 @@ export async function runTideGate({ task, evidence = {}, probes = {} } = {}) {
 
 /**
  * The one definition of "this verdict carries complete gate evidence": the
- * verdict is `pass` AND every required check id is present with status `pass`.
+ * verdict is `pass` AND every required check id is present with a SATISFIED
+ * status (`pass`, or `not_applicable` when the judge cannot exist — see
+ * gateCheckSatisfied).
  *
  * Both lanes that may move a task forward ask this question — merge admission
  * here, and `completeTask` in lib/wave-ledger.js (which imports the same
@@ -299,7 +319,7 @@ export function gateEvidenceComplete(gate) {
     if (statusById.has(id)) statusById.set(id, "unknown");
     else statusById.set(id, c?.status ?? "unknown");
   }
-  return CHECK_IDS.every((id) => statusById.get(id) === "pass");
+  return CHECK_IDS.every((id) => gateCheckSatisfied({ status: statusById.get(id) }));
 }
 
 /**
@@ -327,9 +347,10 @@ export function assertMergeAllowed({ gate, runtimePreset = "conductor", allowEnv
       };
     }
     // env_gated_pending is never `pass`, so it cannot satisfy
-    // gateEvidenceComplete — the "all checks pass" half is checked directly.
-    if (!Array.isArray(gate.checks) || gate.checks.length === 0 || gate.checks.some((c) => c.status !== "pass")) {
-      return { ok: false, code: "MERGE_GATE_NOT_PASS", error: "env_gated_pending but a check is not pass — codeable is not actually verified", missing: gate?.missing ?? [] };
+    // gateEvidenceComplete — the "every check satisfied" half is checked here
+    // directly (satisfied = pass | not_applicable, one definition).
+    if (!Array.isArray(gate.checks) || gate.checks.length === 0 || gate.checks.some((c) => !gateCheckSatisfied(c))) {
+      return { ok: false, code: "MERGE_GATE_NOT_PASS", error: "env_gated_pending but a check is not satisfied — codeable is not actually verified", missing: gate?.missing ?? [] };
     }
     return {
       ok: true,
@@ -345,7 +366,7 @@ export function assertMergeAllowed({ gate, runtimePreset = "conductor", allowEnv
       error: `merge requires a full gate pass naming all four checks (verdict=${gate?.verdict ?? "missing"})`,
       // Missing evidence is named by check id, not "something was wrong".
       missing: Array.isArray(gate?.checks) && gate.checks.length > 0
-        ? CHECK_IDS.filter((id) => !gate.checks.some((c) => c?.id === id && c?.status === "pass"))
+        ? CHECK_IDS.filter((id) => !gate.checks.some((c) => c?.id === id && gateCheckSatisfied(c)))
         : [...CHECK_IDS],
     };
   }
@@ -353,6 +374,58 @@ export function assertMergeAllowed({ gate, runtimePreset = "conductor", allowEnv
 }
 
 export { CHECK_IDS as TIDE_GATE_CHECKS };
+
+// ── Runtime truth: which code tree judged this card (tide-runtime-truth 1.2) ─
+//
+// G12 (2026-12-12): `tide` — the global shim — runs the INSTALLED esbuild
+// bundle (dist/facet.js), where this module is inlined and a source-tree fix
+// stays invisible until the package is rebuilt. `node scripts/tide.mjs …` and
+// `node scripts/tide-run-backlog.mjs …` import the real modules under server/.
+// The module URL is the one signal that survives the in-process path (argv[1]
+// is tide.mjs there, so argv cannot tell which tree is answering). Pure on the
+// URL so the predicate is pinned by tests; every foreign/unreadable URL reads
+// `bundle` — the conservative answer that never claims source fixes are live.
+
+export function codeOriginOf(moduleUrl) {
+  if (typeof moduleUrl !== "string" || !moduleUrl.startsWith("file:")) return "bundle";
+  let file;
+  try {
+    file = fileURLToPath(moduleUrl);
+  } catch {
+    return "bundle";
+  }
+  return /[/\\](?:server|scripts)[/\\][^/\\]+\.(?:js|mjs)$/.test(file) ? "source" : "bundle";
+}
+
+/** This module's own answer — the default `codeOrigin` of a gate event. */
+export const TIDE_CODE_ORIGIN = codeOriginOf(import.meta.url);
+
+function compactCheck(check) {
+  return { id: check?.id ?? null, status: check?.status ?? "unknown", reason: check?.reason ?? null };
+}
+
+/**
+ * What the gate judged, written to the append-only `task.gate` event.
+ * `completeTask` overwrites evidence_ref with its gate summary, so this is the
+ * only surviving copy of the evidence the gate actually saw. `codeOrigin`
+ * names the tree that produced the verdict (`source` | `bundle`) so an audit
+ * can tell a source-tree gate from the installed bundle (G12).
+ */
+export function gateEventDetail(gate, evidence = {}, byRole = "implementer", codeOrigin = TIDE_CODE_ORIGIN) {
+  return {
+    byRole,
+    codeOrigin,
+    verdict: gate.verdict,
+    missing: gate.missing ?? [],
+    checks: gate.checks.map(compactCheck),
+    evidence: {
+      changedFiles: Array.isArray(evidence.changedFiles) ? evidence.changedFiles.slice(0, 50) : null,
+      exitCode: evidence.exitCode,
+      workspace: evidence.workspace,
+      output: typeof evidence.output === "string" ? evidence.output.slice(0, 300) : null,
+    },
+  };
+}
 
 // ── Cross-repo pairing (tide-dispatch-gaps D3 / 4.2) ────────────────────────
 //
