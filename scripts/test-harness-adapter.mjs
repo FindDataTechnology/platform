@@ -223,11 +223,13 @@ test("[acp] mapping: session/cancel converges the parked turn", async () => {
   // let the turn finish first under load and read as a cancel defect).
   const adapter = new AcpHarnessAdapter({
     key: "acp-cancel",
-    // 5000→20000: measured 2026-12-11 (round c754607c shard 3) the cancel
-    // round-trip exceeded 5s on a starved runner, the park fired first and the
-    // turn read as "completed, not cancelled". The park only needs to be
-    // comfortably longer than the cancel round-trip, not exactly 5s.
-    spawnSpec: acpSpawnSpec({ env: { FAKE_ACP_PARK_MS: "20000" } }),
+    // 5000→20000→120000: each bump got outrun (5s in round e2a150c, 20s in
+    // c754607c, then 20.05s on 0c9cf0dd's 4-fix tree — the cancel round-trip
+    // starved past the park every time). Structural position: the park must
+    // outlive the RUNNER'S OWN test timeout (--test-timeout=60000), so a
+    // starved cancel surfaces as an honest timeout instead of masquerading as
+    // "the park won, cancel is broken".
+    spawnSpec: acpSpawnSpec({ env: { FAKE_ACP_PARK_MS: "120000" } }),
     log: { log() {}, warn() {}, error() {} },
   });
   await adapter.start();
