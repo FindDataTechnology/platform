@@ -1,0 +1,142 @@
+# 机器可读任务计划 —— 派发器唯一读取的任务来源；tasks.md 是本文件的人读投影。
+# 每张卡的 files[] 就是该卡的 file_whitelist。
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-portable-onboarding
+    files:
+      - packs/tide-guide/skills/tide-onboard/SKILL.md
+      - packs/tide-guide/skills/tide-dispatch/SKILL.md
+      - packs/tide-guide/skills/tide-status/SKILL.md
+      - packs/tide-guide/skills/tide-ask/SKILL.md
+      - packs/tide-guide/skills/tide-merge/SKILL.md
+      - packs/tide-guide/skills/tide-pack-change/SKILL.md
+      - packs/tide-guide/manifest.json
+      - packs/tide-guide/README.md
+    acceptance:
+      - id: onboard-skill-exists
+        kind: artifact-exists
+        target: packs/tide-guide/skills/tide-onboard/SKILL.md
+      - id: manifest-registered
+        kind: command-succeeds
+        command: >-
+          node -e "const m=require('./packs/tide-guide/manifest.json'); if(!m.skills.some(s=>s.name==='tide-onboard')){console.error('tide-onboard missing from manifest.skills');process.exit(1)} if(!m.i18n||!m.i18n.en||!m.i18n.en.skills||!m.i18n.en.skills['tide-onboard']){console.error('i18n.en.skills[tide-onboard] missing');process.exit(2)} if(m.version==='1.5.0'){console.error('manifest version not bumped');process.exit(3)}"
+      - id: version-alignment
+        kind: command-succeeds
+        command: node --test facet/cli/guides-alignment.test.mjs
+    cls: codeable
+
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: tide-portable-onboarding
+    files:
+      - packs/tide-guide/skills/tide-dispatch/references/dispatch-internals.md
+    acceptance:
+      - id: dispatch-internals-truth
+        kind: file-contains
+        target: packs/tide-guide/skills/tide-dispatch/references/dispatch-internals.md
+        expect: 内建 dsh
+    cls: codeable
+
+  - id: "2.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-portable-onboarding
+    files:
+      - facet/cli/facet.js
+    acceptance:
+      - id: entry-ladder
+        kind: file-contains
+        target: facet/cli/facet.js
+        expect: tideEntryLadder
+      - id: next-steps
+        kind: file-contains
+        target: facet/cli/facet.js
+        expect: onboardingNextSteps
+      - id: doctor-row
+        kind: file-contains
+        target: facet/cli/facet.js
+        expect: doctorTideRow
+      - id: copy-skill-aux
+        kind: file-contains
+        target: facet/cli/facet.js
+        expect: copySkillAux
+    cls: codeable
+
+  - id: "2.2"
+    kind: implement
+    role: tide-implementer
+    change: tide-portable-onboarding
+    files:
+      - scripts/build-facet-cli.mjs
+    acceptance:
+      - id: snapshot-copies-references
+        kind: file-contains
+        target: scripts/build-facet-cli.mjs
+        expect: references
+    cls: codeable
+
+  - id: "3.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-portable-onboarding
+    needs: ["2.1"]
+    files:
+      - facet/cli/facet-onboarding.test.mjs
+    acceptance:
+      - id: onboarding-tests
+        kind: command-succeeds
+        command: node --test facet/cli/facet-onboarding.test.mjs
+    cls: codeable
+
+  - id: "3.2"
+    kind: implement
+    role: tide-implementer
+    change: tide-portable-onboarding
+    needs: ["1.1", "1.2"]
+    files:
+      - facet/cli/guides-alignment.test.mjs
+    acceptance:
+      - id: alignment-tests
+        kind: command-succeeds
+        command: node --test facet/cli/guides-alignment.test.mjs
+    cls: codeable
+
+  - id: "4.1"
+    kind: review
+    role: tide-reviewer
+    change: tide-portable-onboarding
+    files: []
+    acceptance:
+      - id: review-tests
+        kind: command-succeeds
+        command: node --test facet/cli/facet-onboarding.test.mjs facet/cli/guides-alignment.test.mjs
+    cls: codeable
+
+  - id: "5.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-portable-onboarding
+    files: []
+    acceptance:
+      - id: openspec-strict
+        kind: command-succeeds
+        command: openspec validate tide-portable-onboarding --strict
+      - id: openspec-verdict
+        kind: output-contains
+        command: openspec validate tide-portable-onboarding --strict
+        expect: "Change 'tide-portable-onboarding' is valid"
+    cls: codeable
+
+  - id: "5.2"
+    kind: verify
+    role: tide-verifier
+    change: tide-portable-onboarding
+    files: []
+    acceptance:
+      - id: skill-sync
+        kind: command-succeeds
+        command: node scripts/check-tide-skill-sync.mjs --fix
+    cls: env-gated
