@@ -1,0 +1,13 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-steward-agent-execution
+    files:
+      - scripts/tide-run-backlog.mjs
+    acceptance:
+      - id: probe-exists
+        kind: file-contains
+        target: scripts/tide-run-backlog.mjs
+        expect: "steward"
+    cls: codeable
