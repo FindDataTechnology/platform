@@ -19,22 +19,21 @@ tide show <taskId>     # 摘要头（gate 人话 + 下一步 + runCwd）+ 最近
 ```
 默认只列**最近 10 个波次**（历史空波次是噪音）；`--all` 看全部，`--json` 给脚本、永远全量。还在跑的波次行尾带 `[LIVE]`。
 
+## 状态口径
+台账（`tide status` / `tide list`）是进度的**唯一**口径；`openspec status` 只答「工件写完没」，不是任务进度。带 `tasks.yaml` 的 change 按任务分卡，taskId 形如 `bl-<change>--<任务id>`；`tasks.md` 的复选框只是投影，勾了不算交付。
+
 ## 真实输出（本机台账实跑）
 ```text
 $ tide status
 facet-components  ready=1/1  [closed]  (backlog-1796902416147 · tide-backlog)
-…（其余 9 行同形；没有任务的波次显示 `—  tasks=0`）
 
 $ tide list --wave backlog-1796902416147
 # facet-components  (backlog-1796902416147)
   facet-components  · [ready]  gate=unknown  (bl-facet-components)
 
 $ tide show bl-facet-components
-facet-components  · [ready]  (bl-facet-components)
-gate: unknown — 判不出（不算过），先补证据；缺 file-whitelist / ci
-下一步: 不能合 — tide ask bl-facet-components "补证据/接 CI 探针"，unknown 永不算过
-runCwd: /Users/chengsishi/finddata/paas-facet-components-wt
-事件: 共 11 条，显示最近 10 条（--all 看全部，--json 给全量对象）
+gate: unknown — 判不出（不算过）；下一步: 不能合 — tide ask <id> "…"
+runCwd: …/paas-facet-components-wt · 事件: 共 11 条（--all 看全量）
 ```
 
 ## 三种处置
@@ -49,6 +48,6 @@ runCwd: /Users/chengsishi/finddata/paas-facet-components-wt
 
 ## 失败了怎么办
 - `no task <id>`：`tide list --all` 找真实 taskId（行尾括号那个）。
-- 什么都不显示：该波次没任务，或 `--wave` 写错；`tide status --all` 核对。
+- 什么都显示不出来：该波次没任务，或 `--wave` 写错；`tide status --all` 核对。
 - 台账不在默认位置：加 `--db <path>`（默认 `~/.facet/tide.db`）。
 内部判定/flag 全表见 references/gate-verdicts.md（agent 用）。

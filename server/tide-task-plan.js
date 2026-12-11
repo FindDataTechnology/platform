@@ -1,0 +1,445 @@
+// ── Tide task plan (tide-task-plan-and-role-stages 1.1/3.1/3.2) ─────────────
+//
+// The machine-readable plan a `tide`-schema change carries: `tasks.yaml`. It is
+// the ONLY dispatch input — the checklist in tasks.md is a human projection and
+// MUST NOT decide delivery (that was the "worker ticks a box" hole this change
+// closes).
+//
+// Shape (design D3):
+//
+//   tasks:
+//     - id: 1.1                 # unique inside the plan; maps to tasks.md numbering
+//       kind: implement|review|verify
+//       role: tide-implementer|tide-reviewer|tide-verifier   # the claim role
+//       change: <change-id>
+//       repo: <path>            # optional here; the dispatcher fills the run repo
+//       files: [<path/glob>...] # the card's file whitelist
+//       acceptance: [{id, kind, target?, expect?, ...}]      # platform closed set
+//       needs: [<task id>...]   # optional; review/verify are auto-chained
+//       cls: codeable|env-gated
+//
+// Two layers live here, both pure:
+//   1. `validateTaskPlan` — the structural gate a plan must pass BEFORE dispatch
+//      (unique ids, closed kind set, needs resolve, no cycles, acceptance is a
+//      non-empty array of platform assertion kinds). Failing it refuses the
+//      dispatch and names the task id + field; the D3 validator and the
+//      dispatcher must never disagree, so there is exactly one implementation.
+//   2. `resolveTaskNeeds` — the role-stage chain (design D4): a review task
+//      waits for the change's implement tasks, a verify task waits for its
+//      review tasks. A plan may omit `needs` on those rows; the chain is the
+//      contract, not an author's memory.
+//
+// `mergeGateFor` is the merge-admission reading of the same rows: a change is
+// mergeable only with three pieces of evidence — the implement task's
+// deterministic gate `pass`, a `pass` review verdict, and a verify verdict that
+// is `pass` or the explicit `env_gated_pending` tail. It never writes `done`;
+// completion stays the gate's (server/tide-gate.js) alone.
+//
+// Pure by construction: no database, no process state. File reading is the one
+// IO seam (`loadTaskPlanFile`) so a caller can feed a fixture string to the
+// same validator a real dispatch uses.
+import { readFileSync } from "node:fs";
+import yaml from "js-yaml";
+import { CARD_ASSERTION_KINDS } from "../facet/acceptance/acceptance.js";
+
+// The THREE dispatchable kinds. `merge` exists on the ledger (a merge card is a
+// task row) but is never authored in tasks.yaml — merging is a stewardship
+// step, not a planned unit of work.
+export const TASK_PLAN_KINDS = Object.freeze(["implement", "review", "verify"]);
+// The ledger's kind vocabulary is wider by exactly `merge` (lib/wave-ledger.js
+// imports this list so the two lanes cannot drift).
+export const TASK_LEDGER_KINDS = Object.freeze([...TASK_PLAN_KINDS, "merge"]);
+export const TASK_PLAN_CLASSES = Object.freeze(["codeable", "env-gated"]);
+export const DEFAULT_ROLE_BY_KIND = Object.freeze({
+  implement: "tide-implementer",
+  review: "tide-reviewer",
+  verify: "tide-verifier",
+});
+
+// The card-level wire names a plan card carries beside the base tide fields
+// (source.tide.kind / .needs / .role). They are NOT in server/tide-task-fields.js
+// because they never reach the gate's field vocabulary; the ledger, the
+// dispatcher and the card builder all import them from here so a rename cannot
+// leave one lane reading an old spelling.
+export const TIDE_CARD_KIND_FIELD = "kind";
+export const TIDE_CARD_NEEDS_FIELD = "needs";
+export const TIDE_CARD_ROLE_FIELD = "role";
+
+const ACCEPTANCE_KIND_SET = new Set(CARD_ASSERTION_KINDS);
+
+/** One refused plan carries every violation, not just the first. */
+export class TaskPlanError extends Error {
+  constructor(message, errors = []) {
+    super(message);
+    this.name = "TaskPlanError";
+    this.code = "TASK_PLAN_INVALID";
+    this.errors = errors;
+  }
+}
+
+function isPlainObject(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function strList(value) {
+  if (!Array.isArray(value)) return null;
+  if (!value.every((v) => typeof v === "string" && v.trim())) return null;
+  return value.map((v) => v.trim());
+}
+
+function error(code, taskId, field, message) {
+  return { code, taskId: taskId ?? null, field, message };
+}
+
+/** Render the validator's errors as the one line a dispatcher refuses with. */
+export function formatTaskPlanErrors(errors = []) {
+  return errors
+    .map((e) => `task ${e.taskId ?? "(plan)"} field ${e.field}: ${e.message}`)
+    .join("; ");
+}
+
+/**
+ * Parse YAML and normalize the raw plan into candidate tasks. Structural
+ * violations that prevent normalization at all are raised immediately; the
+ * field-level checks are collected by `validateTaskPlan` so a caller sees every
+ * problem in one pass.
+ */
+export function normalizeTaskPlan(raw, { changeId = null } = {}) {
+  const errors = [];
+  if (!isPlainObject(raw)) {
+    throw new TaskPlanError("tasks.yaml is not a mapping with a `tasks` array", [
+      error("tasks_missing", null, "tasks", "the document must be a mapping with a non-empty `tasks` array"),
+    ]);
+  }
+  const rawTasks = raw.tasks;
+  if (!Array.isArray(rawTasks) || rawTasks.length === 0) {
+    throw new TaskPlanError("tasks.yaml has no `tasks` array", [
+      error("tasks_missing", null, "tasks", "`tasks` must be a non-empty array"),
+    ]);
+  }
+  const tasks = rawTasks.map((item, index) => {
+    if (!isPlainObject(item)) {
+      errors.push(error("task_entry_invalid", null, `tasks[${index}]`, "each task must be a mapping"));
+      return null;
+    }
+    const id = typeof item.id === "string" && item.id.trim() ? item.id.trim() : null;
+    const kind = item.kind;
+    const role = typeof item.role === "string" && item.role.trim() ? item.role.trim() : null;
+    const declaredChange = typeof item.change === "string" && item.change.trim() ? item.change.trim() : null;
+    const repo = typeof item.repo === "string" && item.repo.trim() ? item.repo.trim() : null;
+    const files = item.files == null ? [] : strList(item.files);
+    const acceptance = Array.isArray(item.acceptance) ? item.acceptance : null;
+    const needs = item.needs == null ? [] : strList(item.needs);
+    const cls = item.cls == null ? "codeable" : item.cls;
+    if (!id) errors.push(error("id_required", null, `tasks[${index}].id`, "a task needs a non-empty string id"));
+    if (!TASK_PLAN_KINDS.includes(kind)) {
+      errors.push(error("kind_unknown", id, "kind", `'${kind ?? "(none)"}' is not one of ${TASK_PLAN_KINDS.join("|")}`));
+    }
+    if (files === null) errors.push(error("files_invalid", id, "files", "files must be an array of non-empty strings"));
+    if (needs === null) errors.push(error("needs_invalid", id, "needs", "needs must be an array of task ids"));
+    if (!TASK_PLAN_CLASSES.includes(cls)) {
+      errors.push(error("cls_unknown", id, "cls", `'${cls}' is not one of ${TASK_PLAN_CLASSES.join("|")}`));
+    }
+    if (declaredChange && changeId && declaredChange !== changeId) {
+      errors.push(error("change_mismatch", id, "change", `task declares change '${declaredChange}', plan is for '${changeId}'`));
+    }
+    return {
+      id,
+      kind,
+      role: role ?? (TASK_PLAN_KINDS.includes(kind) ? DEFAULT_ROLE_BY_KIND[kind] : null),
+      change: declaredChange ?? changeId,
+      repo,
+      files: files ?? [],
+      acceptance,
+      needs: needs ?? [],
+      cls,
+      // The rendered acceptance entries are validated by `validateAcceptance`.
+      __index: index,
+    };
+  });
+  return { tasks: tasks.filter(Boolean), errors };
+}
+
+/** Collect the acceptance violations for one task (id, non-empty list, kinds, per-entry ids). */
+function validateAcceptance(task) {
+  const errors = [];
+  const list = task.acceptance;
+  if (!Array.isArray(list) || list.length === 0) {
+    errors.push(error("acceptance_required", task.id, "acceptance", "acceptance must be a non-empty array"));
+    return errors;
+  }
+  const seen = new Set();
+  list.forEach((item, i) => {
+    if (!isPlainObject(item)) {
+      errors.push(error("acceptance_entry_invalid", task.id, `acceptance[${i}]`, "each acceptance entry must be a mapping"));
+      return;
+    }
+    const kind = item.kind;
+    if (!ACCEPTANCE_KIND_SET.has(kind)) {
+      errors.push(error("acceptance_kind_unknown", task.id, `acceptance[${i}].kind`, `'${kind ?? "(none)"}' is not a platform assertion kind`));
+      return;
+    }
+    if (item.id != null) {
+      if (typeof item.id !== "string" || !item.id.trim()) {
+        errors.push(error("acceptance_id_invalid", task.id, `acceptance[${i}].id`, "an entry id, when present, must be a non-empty string"));
+      } else if (seen.has(item.id)) {
+        errors.push(error("acceptance_id_duplicate", task.id, `acceptance[${i}].id`, `duplicate entry id '${item.id}'`));
+      } else {
+        seen.add(item.id);
+      }
+    }
+    // The evaluator's own preconditions, restated here so a plan cannot pass
+    // validation and then read as `unknown` on every gate run.
+    if (kind === "file-contains" || kind === "artifact-exists") {
+      if (typeof item.target !== "string" || !item.target.trim()) {
+        errors.push(error("acceptance_target_required", task.id, `acceptance[${i}].target`, `${kind} needs a target path`));
+      }
+    }
+    if (kind === "file-contains" || kind === "output-contains") {
+      if (typeof item.expect !== "string" || !item.expect.trim()) {
+        errors.push(error("acceptance_expect_required", task.id, `acceptance[${i}].expect`, `${kind} needs a non-empty expect string`));
+      }
+    }
+    if (kind === "exit-code" && !Number.isFinite(Number(item.expect))) {
+      errors.push(error("acceptance_expect_required", task.id, `acceptance[${i}].expect`, "exit-code needs a numeric expect"));
+    }
+    if (kind === "browser-steps" && (!Array.isArray(item.steps) || item.steps.length === 0)) {
+      errors.push(error("acceptance_steps_required", task.id, `acceptance[${i}].steps`, "browser-steps needs a non-empty steps array"));
+    }
+  });
+  return errors;
+}
+
+/**
+ * The role-stage dependency chain (design D4). Explicit `needs` wins; a review
+ * task otherwise waits for every implement task of its change, and a verify
+ * task waits for the review tasks. Auto-injection is what lets a plan author
+ * write only the rows, never the wiring.
+ */
+export function resolveTaskNeeds(tasks = []) {
+  const byKind = { implement: [], review: [], verify: [] };
+  for (const t of tasks) {
+    if (byKind[t.kind]) byKind[t.kind].push(t.id);
+  }
+  return tasks.map((t) => {
+    if (Array.isArray(t.needs) && t.needs.length > 0) return { ...t, needs: [...t.needs] };
+    if (t.kind === "review") return { ...t, needs: [...byKind.implement] };
+    if (t.kind === "verify") return { ...t, needs: [...byKind.review] };
+    return { ...t, needs: [] };
+  });
+}
+
+/** DFS cycle detection over the resolved graph; returns the cycle path or null. */
+export function findNeedsCycle(tasks = []) {
+  const byId = new Map(tasks.map((t) => [t.id, t]));
+  const visited = new Set();
+  const stack = [];
+  const inStack = new Set();
+  const visit = (id) => {
+    if (inStack.has(id)) {
+      const at = stack.indexOf(id);
+      return [...stack.slice(at), id];
+    }
+    if (visited.has(id)) return null;
+    visited.add(id);
+    inStack.add(id);
+    stack.push(id);
+    const needs = byId.get(id)?.needs ?? [];
+    for (const next of needs) {
+      // A dangling id is reported separately; it cannot be walked.
+      if (!byId.has(next)) continue;
+      const found = visit(next);
+      if (found) return found;
+    }
+    stack.pop();
+    inStack.delete(id);
+    return null;
+  };
+  for (const task of tasks) {
+    const found = visit(task.id);
+    if (found) return found;
+  }
+  return null;
+}
+
+/**
+ * Validate a parsed plan. Returns `{ ok, tasks, errors }`; `tasks` carry the
+ * RESOLVED needs so the caller (dispatcher) writes exactly the graph that was
+ * validated. Every failure names the task id and the offending field.
+ */
+export function validateTaskPlan(parsed, { changeId = null } = {}) {
+  const { tasks: candidates, errors } = normalizeTaskPlan(parsed, { changeId });
+  const ids = new Set();
+  for (const task of candidates) {
+    if (!task.id) continue;
+    if (ids.has(task.id)) {
+      errors.push(error("id_duplicate", task.id, "id", `duplicate task id '${task.id}'`));
+    } else {
+      ids.add(task.id);
+    }
+  }
+  for (const task of candidates) {
+    errors.push(...validateAcceptance(task));
+  }
+  const resolved = resolveTaskNeeds(candidates);
+  for (const task of resolved) {
+    for (const need of task.needs ?? []) {
+      if (!ids.has(need)) {
+        errors.push(error("needs_dangling", task.id, "needs", `needs references unknown task id '${need}'`));
+      }
+    }
+  }
+  const cycle = findNeedsCycle(resolved);
+  if (cycle) {
+    errors.push(error("needs_cycle", cycle[0], "needs", `dependency cycle: ${cycle.join(" → ")}`));
+  }
+  return { ok: errors.length === 0, changeId, tasks: resolved, errors };
+}
+
+/** Parse + validate YAML text. Throws TaskPlanError naming every violation. */
+export function loadTaskPlan(text, { changeId = null } = {}) {
+  let raw;
+  try {
+    raw = yaml.load(String(text ?? ""));
+  } catch (err) {
+    throw new TaskPlanError(`tasks.yaml is not valid YAML: ${err?.message ?? err}`, [
+      error("yaml_invalid", null, "tasks", String(err?.message ?? err)),
+    ]);
+  }
+  const result = validateTaskPlan(raw, { changeId });
+  if (!result.ok) {
+    throw new TaskPlanError(`tasks.yaml refused: ${formatTaskPlanErrors(result.errors)}`, result.errors);
+  }
+  return result;
+}
+
+/** Read one plan file off disk and validate it against its change id. */
+export function loadTaskPlanFile(filePath, { changeId = null } = {}) {
+  let text;
+  try {
+    text = readFileSync(filePath, "utf8");
+  } catch (err) {
+    throw new TaskPlanError(`tasks.yaml unreadable: ${filePath}: ${err?.message ?? err}`, [
+      error("plan_unreadable", null, "tasks", String(err?.message ?? err)),
+    ]);
+  }
+  return loadTaskPlan(text, { changeId });
+}
+
+/**
+ * Map a validated plan to per-task card specs (design D3 → dispatcher contract).
+ * A task id becomes `bl-<change>--<task-id>` — deterministic so a re-dispatch
+ * reclaims its own row instead of duplicating it.
+ *
+ * `deliverable`: an implement task hands over files; a review/verify task's
+ * deliverable is its verdict, so its card declares `none` and needs no file
+ * whitelist (the card builder refuses an empty whitelist for `required`).
+ */
+export function planCardSpecs({ plan, changeId = null, taskIdPrefix = "bl" } = {}) {
+  if (!plan || !Array.isArray(plan.tasks)) throw new Error("TASK_PLAN_REQUIRED");
+  const change = changeId ?? plan.changeId;
+  if (!change) throw new Error("TASK_PLAN_CHANGE_ID_REQUIRED");
+  const prefix = String(taskIdPrefix || "bl");
+  return plan.tasks.map((t) => ({
+    id: t.id,
+    taskId: `${prefix}-${change}--${t.id}`,
+    kind: t.kind,
+    role: t.role ?? DEFAULT_ROLE_BY_KIND[t.kind] ?? null,
+    changeId: change,
+    repo: t.repo ?? null,
+    files: Array.isArray(t.files) ? [...t.files] : [],
+    acceptance: Array.isArray(t.acceptance) ? t.acceptance : [],
+    needs: Array.isArray(t.needs) ? [...t.needs] : [],
+    cls: t.cls ?? "codeable",
+    deliverable: t.kind === "implement" ? "required" : "none",
+  }));
+}
+
+// ── Merge admission (design D4; spec tide-role-stages 合并准入三证据) ────────
+//
+// Three evidences, all read from rows the ledger already keeps:
+//   1. every implement task of the change is `done` with a gate `pass`;
+//   2. a review task exists and its LATEST verdict is `pass`;
+//   3. a verify task exists and its latest verdict is `pass`, or its gate
+//      verdict is `env_gated_pending` (the codeable half verified; the device
+//      tail named). A missing stage is named, never assumed.
+// The function is pure: it judges the rows it is handed and, when a
+// `recordEvent` sink is given, writes ONE `task.merge_admission` event so the
+// refusal is auditable (spec: 每次合并准入判定 MUST 写入 task_events).
+
+function gateVerdictOf(task) {
+  const ev = task?.evidenceRef ?? null;
+  if (!ev || typeof ev !== "object") return null;
+  return ev.gateVerdict ?? ev.verdict ?? null;
+}
+
+function latestReviewFor(reviews, taskId) {
+  let latest = null;
+  for (const r of reviews) {
+    if (r?.taskId !== taskId) continue;
+    if (!latest || Number(r.round ?? 0) >= Number(latest.round ?? 0)) latest = r;
+  }
+  return latest;
+}
+
+/**
+ * Judge one change's merge admission from its ledger tasks + review rows.
+ *
+ *   mergeGateFor({ changeId, tasks, reviews, recordEvent? })
+ *     -> { ok, changeId, missing: [...], evidence, envGatedPending, eventWritten }
+ *
+ * `missing` entries are `<taskId>:<gate|review|verify>` (or the bare stage when
+ * no task row of that kind exists) so the refusal names exactly what is owed.
+ */
+export function mergeGateFor({ changeId, tasks = [], reviews = [], recordEvent = null, now = Date.now() } = {}) {
+  if (!changeId || typeof changeId !== "string") throw new Error("MERGE_GATE_CHANGE_ID_REQUIRED");
+  const scoped = tasks.filter((t) => !t?.changeId || t.changeId === changeId);
+  const implement = scoped.filter((t) => (t.kind ?? "implement") === "implement");
+  const review = scoped.filter((t) => t.kind === "review");
+  const verify = scoped.filter((t) => t.kind === "verify");
+  const missing = [];
+  const evidence = { implement: [], review: [], verify: [] };
+  const envGatedPending = [];
+
+  if (implement.length === 0) missing.push("implement");
+  for (const t of implement) {
+    const gate = gateVerdictOf(t);
+    const ok = t.status === "done" && gate === "pass";
+    evidence.implement.push({ taskId: t.taskId, status: t.status ?? null, gate });
+    if (!ok) missing.push(`${t.taskId}:gate`);
+  }
+
+  if (review.length === 0) missing.push("review");
+  for (const t of review) {
+    const row = latestReviewFor(reviews, t.taskId);
+    const verdict = row?.verdict ?? null;
+    evidence.review.push({ taskId: t.taskId, verdict, reasons: row?.reasons ?? [] });
+    if (verdict !== "pass") missing.push(`${t.taskId}:review`);
+  }
+
+  if (verify.length === 0) missing.push("verify");
+  for (const t of verify) {
+    const row = latestReviewFor(reviews, t.taskId);
+    const gate = gateVerdictOf(t);
+    const verdict = row?.verdict ?? null;
+    const pending = gate === "env_gated_pending";
+    evidence.verify.push({ taskId: t.taskId, verdict, gate, envGatedPending: pending });
+    if (pending) envGatedPending.push(...(t?.evidenceRef?.envGatedPending?.taskIds ?? []));
+    if (verdict !== "pass" && !pending) missing.push(`${t.taskId}:verify`);
+  }
+
+  const ok = missing.length === 0;
+  const detail = { changeId, ok, missing, evidence, envGatedPending: [...new Set(envGatedPending)] };
+  let eventWritten = false;
+  if (typeof recordEvent === "function") {
+    // The merge target is the first implement task; a change with no implement
+    // row has no task to attach the refusal to, and the caller must surface the
+    // missing stage itself (it is already in `missing`).
+    const target = implement[0]?.taskId ?? review[0]?.taskId ?? verify[0]?.taskId ?? null;
+    if (target) {
+      recordEvent(target, "task.merge_admission", { detail, now });
+      eventWritten = true;
+    }
+  }
+  return { ok, changeId, missing, evidence, envGatedPending: detail.envGatedPending, detail, eventWritten };
+}

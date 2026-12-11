@@ -16,6 +16,10 @@ tide 把 OpenSpec change 变成任务卡，交给 ACP worker 真跑，收敛后�
 2. **change 存在且可编码**：`openspec/changes/<id>/` 里有 proposal/tasks；环境依赖型任务会被剥离并标 BLOCKED。
 3. **harness 有凭证**：`facet doctor` 一次看完 node / harness / provider / 两把键；`facet harness list` 看 worker 用谁。
 
+## 按计划分卡（tasks.yaml）
+change 目录里有 `tasks.yaml` 时，派发器**按任务分卡**：一张卡 = 一条 task（`bl-<change>--<任务id>`），kind（implement/review/verify）、role、acceptance、`needs` 全部取自计划；`needs` 里有卡没 done 的，这张卡不会被 offer（悬空 id 会 fail-loud 写事件，不是静默等待）。计划校验不过（id 重、环、未知 kind、acceptance 空）时整轮拒派、exit 2 并点名 task/字段。
+没有 `tasks.yaml` 的存量 change 退回旧路（整条 change 一张卡），报告里标 `legacy`；只有 legacy 卡的交付判据仍是 `tasks.md` 的 `- [x]`。
+
 ## 一条命令
 ```bash
 tide dispatch --changes <change-id>[,<id2>] --repo <仓> --cwd <隔离worktree> --dry-run
@@ -35,7 +39,7 @@ facet-components  ready=1/1  [closed]  (backlog-1796902416147 · tide-backlog)
 - **操作员约束**：`--note "..."` 原文注入 worker 提示词；跨仓时用它指明另一仓路径。
 
 ## 退出码就是结论
-- 0 全绿；1 有 blocked/failed（报告点名）；3 防撞门拒绝或旧任务仍被 claim；4 codeable 全绿但环境尾巴还欠——不是失败，也不是全做完。
+- 0 全绿；1 有 blocked/failed（报告点名）；2 `tasks.yaml` 被拒（点名 task/字段，一张卡都没派）；3 防撞门拒绝或旧任务仍被 claim；4 codeable 全绿但环境尾巴还欠——不是失败，也不是全做完。
 
 ## 何时别用 tide
 tide 是**波次**机制，不是调用会话的唯一入口。下面这些直接 `facet chat`：

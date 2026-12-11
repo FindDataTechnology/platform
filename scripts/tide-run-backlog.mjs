@@ -36,12 +36,21 @@
 //   --db        wave-ledger db path (default a temp file — a backlog run is one wave)
 //   --dry-run   build the wave + report the plan, dispatch nothing
 //
+// TASK PLAN (tide-task-plan-and-role-stages 1.2): a change that carries
+// `tasks.yaml` is dispatched as ONE CARD PER PLAN TASK (`bl-<change>--<taskid>`),
+// with the kind/role/needs/acceptance the plan declares. `tasks.md` is a human
+// projection only — a checkbox tick is NOT a delivery criterion. A change
+// without `tasks.yaml` keeps the pre-change shape (one `bl-<change>` card, the
+// tasks.md `- [x]` acceptance) and the report marks it `legacy`.
+//
 // FACET_BIN (default `facet`) selects the facet entry the runner shells out to,
 // so this works on a machine with facet installed globally — no repo-relative
 // `facet/cli/facet.js` path.
 //
-// The script exits 1 if any task ends blocked; the report names each one so a
-// failed backlog is never a silent green (same posture as the gate itself).
+// The script exits 2 if a `tasks.yaml` does not validate (the refusal names the
+// task id + field and nothing is dispatched). It exits 1 if any task ends
+// blocked; the report names each one so a failed backlog is never a silent
+// green (same posture as the gate itself).
 // Exit 4 means "codeable done, environment-gated tails pending" (env_gated_pending):
 // not a failure, and emphatically not "all done" either.
 import { execFileSync } from "node:child_process";
@@ -51,6 +60,16 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { classifyOpenTasks } from "./tide-task-classify.mjs";
 import { assertRepoDispatchable } from "./tide-repo-inflight.mjs";
+// The task plan (tasks.yaml) contract: one validator shared with the tests, plus
+// the card-spec mapping (plan task id → `bl-<change>--<id>`).
+import {
+  TIDE_CARD_KIND_FIELD,
+  TIDE_CARD_NEEDS_FIELD,
+  TIDE_CARD_ROLE_FIELD,
+  TaskPlanError,
+  loadTaskPlanFile,
+  planCardSpecs,
+} from "../server/tide-task-plan.js";
 // The wave's env-gated tail list outlives the wave: exported at close time into
 // the ledger face so `tide env-round --tails` can answer "what is still owed?"
 // without reading a closed run's log (tide-env-gated-round 2.1).
@@ -207,6 +226,32 @@ const { localAcpSpawnSpec } = await import("../server/acp-local-harnesses.js");
 // backlog runner and `tide ask` cannot disagree about the call shape.
 const { facetChatArgs } = await import("./tide.mjs");
 
+// Where the change documents live inside the dispatched repo. Named once here
+// because the plan preflight (below) needs it before any wave row exists.
+const openspecRoot = existsSync(path.join(repoRoot, "openspec")) ? "openspec" : "openspec";
+
+// ── Task-plan preflight (tide-task-plan-and-role-stages 1.2) ────────────────
+// A change that carries `tasks.yaml` is dispatched FROM that plan. The plan is
+// validated HERE, before the wave row exists, so a refused plan leaves no open
+// wave behind and nothing half-registered: the failure is one line naming the
+// task id + field, exit 2. A change without `tasks.yaml` is `legacy` (the old
+// one-card-per-change path) and says so in the report.
+const planByChange = new Map();
+for (const change of changeList) {
+  const planPath = path.join(repoRoot, openspecRoot, "changes", change, "tasks.yaml");
+  if (!existsSync(planPath)) {
+    planByChange.set(change, null);
+    continue;
+  }
+  try {
+    planByChange.set(change, loadTaskPlanFile(planPath, { changeId: change }));
+  } catch (e) {
+    if (!(e instanceof TaskPlanError)) throw e;
+    console.error(`tide-run-backlog: ${change}: 任务计划被拒，未派发任何任务 — ${e.message}`);
+    process.exit(2);
+  }
+}
+
 configureWaveLedgerDb(dbPath);
 // One open wave per fleet is the concurrency guard — but DIFFERENT fleets may
 // run in parallel (the user's "三个可以并行啊"). Default fleet keeps the old
@@ -217,13 +262,29 @@ configureWaveLedgerDb(dbPath);
 // unique without losing the sortable timestamp prefix.
 const wave = createWave({ customId: `backlog-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, fleetId: arg("fleet", "tide-backlog"), capacity: Number(arg("limit", "4")) });
 
+// One plan task = one card. The prompt names the card's OWN row (id, kind,
+// acceptance) so a worker never has to guess which slice of the change it owns:
+// with per-task cards, "do the whole change" would be five workers editing the
+// same files. `row` is null on the legacy single-card path.
+function rowLines(change, openspecRoot, row) {
+  if (!row) return [];
+  const acceptance = (row.acceptance ?? []).map((a) => a?.id ? `${a.id}(${a.kind})` : String(a?.kind ?? "?"));
+  return [
+    ``,
+    `THIS CARD is plan task \`${row.id}\` of \`${change}\` (kind=${row.kind}); it is ONE card of a per-task plan, not the whole change.`,
+    `Your acceptance for this card: ${acceptance.join(", ") || "(none declared)"} — the gate evaluates exactly these; a tasks.md tick is NOT a pass.`,
+    `The plan file is ${openspecRoot}/changes/${change}/tasks.yaml (read it for the other tasks' boundaries).`,
+  ];
+}
+
 // The prompt a worker gets for one change: enough to read the spec and do the
 // work, with the standing discipline (no build, CI is the judge, own files only)
 // stated once, here, so every backlog task carries it identically.
-function promptFor(change, openspecRoot, { envGated = [], note = null, subagents = "prefer" } = {}) {
+function promptFor(change, openspecRoot, { envGated = [], note = null, subagents = "prefer", row = null } = {}) {
   const lines = [
     `Implement OpenSpec change \`${change}\` in this working tree.`,
     `Read ${openspecRoot}/changes/${change}/{proposal,design,tasks,specs} first.`,
+    ...rowLines(change, openspecRoot, row),
     ...(note ? [``, `Operator note (constraints for THIS run — obey it):`, note] : []),
     ``,
     `Rules:`,
@@ -259,7 +320,7 @@ function promptFor(change, openspecRoot, { envGated = [], note = null, subagents
 // acceptance probes, records evidence, and MUST NOT write feature code. This is
 // the mechanism the user demanded: verification is a role-dispatched pass, not
 // the coordinator hand-running node --test.
-function verifierPromptFor(change, openspecRoot, { note = null, repo = null } = {}) {
+function verifierPromptFor(change, openspecRoot, { note = null, repo = null, row = null } = {}) {
   // Resolve the public github slug + HEAD sha CONCRETELY so the verifier does not
   // have to go hunting (a verifier lane that spends 14min trying to discover the
   // slug / hanging on network is the exact "他们做不了" gap — give it the command).
@@ -273,9 +334,11 @@ function verifierPromptFor(change, openspecRoot, { note = null, repo = null } = 
   const ciLine = slug
     ? `- CI: run EXACTLY \`gh run list --repo ${slug} --commit ${sha} --limit 5 --json headSha,conclusion,status,databaseId\` and report the real conclusion (fail/pending/no-run are all valid answers). If it times out, retry once then report BLOCKED(ci-unreachable) — do not spin.`
     : `- CI: this repo has no github remote; report the CI check as BLOCKED(no-public-remote).`;
+
   return [
     `VERIFY OpenSpec change \`${change}\` in this working tree. You are the tide VERIFIER role: your job is evidence, NOT implementation.`,
     `Read ${openspecRoot}/changes/${change}/{proposal,design,tasks,specs} first — the Scenarios are your acceptance criteria.`,
+    ...rowLines(change, openspecRoot, row),
     ...(note ? [``, `Operator note (constraints for THIS run — obey it):`, note] : []),
     ``,
     `Your fixed actions (do ALL that apply; report real outputs, never fabricate):`,
@@ -291,10 +354,31 @@ function verifierPromptFor(change, openspecRoot, { note = null, repo = null } = 
   ].join("\n");
 }
 
-const openspecRoot = existsSync(path.join(repoRoot, "openspec")) ? "openspec" : "openspec";
+// The prompt a REVIEWER worker gets (kind=review). Its deliverable is a
+// VERDICT, not code: it reads the diff, walks the delta spec's Scenarios, and
+// either passes (with evidence) or blocks (with non-empty reasons). Writing
+// feature code here would destroy the independence the review stage exists for.
+function reviewerPromptFor(change, openspecRoot, { note = null, row = null } = {}) {
+  return [
+    `REVIEW OpenSpec change \`${change}\` in this working tree. You are the tide REVIEWER role: your job is the verdict, NOT implementation.`,
+    `Read ${openspecRoot}/changes/${change}/{proposal,design,tasks,specs} first — the delta Scenarios are the contract you judge against.`,
+    ...rowLines(change, openspecRoot, row),
+    ...(note ? [``, `Operator note (constraints for THIS run — obey it):`, note] : []),
+    ``,
+    `Your fixed actions (report real outputs, never fabricate):`,
+    `- 逐条对拍：把 specs/<capability>/spec.md 的 Requirement/Scenario 与 \`git diff\` 的实际改动逐条对上；只认 diff 与测试输出，不认实施者的口述总结。`,
+    `- 复核四约束：只改点名文件 / 未跑全量测试 / 未合并 main / 未 commit。越界要作为 block 的证据点名 文件:行号。`,
+    `- 跑 tasks.md 声明的单文件测试（node --test <file>），把失败断言原文贴进 reasons。`,
+    `- 给一个 verdict：PASS（带证据指针）或 BLOCK（reasons 非空，逐条带 文件:行号 或 复跑命令）。`,
+    ``,
+    `Hard rules:`,
+    `- Do NOT edit feature code and do NOT tick checkboxes; a notes/ file is the only thing you may add.`,
+    `- Do NOT git commit; tide settles the turn.`,
+    `- A block without reasons is refused by the ledger (\`recordReview\`) — say why, with the pointer.`,
+  ].join("\n");
+}
 
 // Derive a task's file whitelist from the change's own docs. The gate's
-// file-whitelist check is exact-match and empty means "unknown" (blocked), so a
 // broad implement-a-change task still needs a real declared scope. Paths are
 // DECLARED in two places: fenced code blocks and markdown list entries. Prose
 // mentions a framework (`Next.js`) or a lockfile (`package-lock.json`), neither
@@ -385,6 +469,86 @@ for (const change of changeList) {
   // prints one TIDE_WHITELIST JSON line for the notes' old-vs-new comparison.
   if (process.env.TIDE_WHITELIST_DUMP) console.log(`TIDE_WHITELIST ${JSON.stringify(derivedScope)}`);
   if (hasSpec && derivedScope.length > 1) console.log(`[tide-run-backlog] ${change}: 声明改面 ${derivedScope.length - 1} 个路径（参考；gate 不窄判）`);
+
+  // ── plan-driven path: one card per tasks.yaml task ────────────────────────
+  // The plan is the ONLY machine-readable dispatch input (spec: 机器可读任务计划
+  // 是派发的唯一来源). Each task becomes `bl-<change>--<taskid>` carrying its own
+  // kind, role, needs chain and acceptance — the tasks.md `- [x]` criterion is
+  // not used here at all.
+  const taskPlan = planByChange.get(change) ?? null;
+  if (taskPlan) {
+    if (crossRepo) {
+      console.error(`[tide-run-backlog] ${change}: tasks.yaml 是单仓计划契约，暂不与 --repos 跨仓成对组合——拆成单仓派，或先把跨仓计划写成显式仓字段`);
+      process.exit(2);
+    }
+    const specs = planCardSpecs({ plan: taskPlan, changeId: change, taskIdPrefix: "bl" });
+    const envGatedRows = taskPlan.tasks
+      .filter((t) => t.cls === "env-gated")
+      .map((t) => ({ id: t.id, text: `plan task ${t.id}（cls=env-gated；真机/CI 轮才判）` }));
+    console.log(`[tide-run-backlog] ${change}: tasks.yaml ${specs.length} 张卡 — ${specs.filter((s) => s.kind === "implement").length} implement / ${specs.filter((s) => s.kind === "review").length} review / ${specs.filter((s) => s.kind === "verify").length} verify（${envGatedRows.length} 条环境门，来自 cls）`);
+    // A review card is judged by the diff, a verify card by real evidence: the
+    // prompt is chosen by kind, never by the operator's global --role.
+    const promptForSpec = (spec) => {
+      const note = arg("note", null);
+      if (spec.kind === "review") return reviewerPromptFor(change, openspecRoot, { note, row: spec });
+      if (spec.kind === "verify") return verifierPromptFor(change, openspecRoot, { note, row: spec });
+      return promptFor(change, openspecRoot, { envGated: envGatedRows, note, subagents: harnessConfig?.subagents ?? "prefer", row: spec });
+    };
+    // cls → the gate's taskClass. An env-gated task is the device tail: its
+    // acceptance still gets judged, and the verdict is downgraded to
+    // env_gated_pending naming this task id (never a silent pass).
+    const classForSpec = (spec) => {
+      const ids = spec.acceptance.map((a, i) => (typeof a?.id === "string" && a.id.trim() ? a.id.trim() : `${spec.id}.${i}`));
+      return spec.cls === "env-gated"
+        ? { codeable: [], envGated: [spec.id] }
+        : { codeable: ids };
+    };
+    for (const spec of specs) {
+      const taskId = spec.taskId;
+      // The gate's whitelist is the plan's `files`; a task that declares none
+      // inherits the change's derived scope (the change dir is always in scope).
+      const whitelist = spec.files.length > 0 ? spec.files : (derivedScope.length > 0 ? derivedScope : ["./"]);
+      // Ledger dependencies live in LEDGER ids: plan `1.1` is `bl-<change>--1.1`.
+      const ledgerNeeds = spec.needs.map((n) => `bl-${change}--${n}`);
+      const card = buildTideTaskCard({
+        taskId,
+        title: change,
+        prompt: promptForSpec(spec),
+        waveId: wave.waveId,
+        changeId: change,
+        repo: repoRoot,
+        baseSha,
+        branch,
+        fileWhitelist: whitelist,
+        acceptance: spec.acceptance,
+        deliverable: spec.deliverable,
+        deadlineSeconds: 1800,
+        taskClass: classForSpec(spec),
+        runCwd,
+      });
+      // kind / role / needs ride on the card (source.tide) — the one place a
+      // planned task and a hand-registered card must agree. registerTideCard
+      // reads them back into task_ledger.kind/.needs; the claim role comes from
+      // the same field (taskRoleOf), never from a dispatch argument.
+      card.source.tide[TIDE_CARD_KIND_FIELD] = spec.kind;
+      if (spec.role) card.source.tide[TIDE_CARD_ROLE_FIELD] = spec.role;
+      card.source.tide[TIDE_CARD_NEEDS_FIELD] = ledgerNeeds;
+      if (process.env.TIDE_PLAN_DUMP) {
+        console.log(`TIDE_PLAN ${JSON.stringify({
+          change, taskId, id: spec.id, kind: spec.kind, role: spec.role,
+          needs: spec.needs, ledgerNeeds, deliverable: spec.deliverable, acceptance: spec.acceptance, legacy: false,
+        })}`);
+      }
+      built.push({ change, taskId, id: spec.id, kind: spec.kind, role: spec.role, needs: spec.needs, legacy: false, repos: null, pairId: null, hasSpec, card });
+    }
+    groups.push({ change, plan: true, repos: null, pairId: null, taskIds: specs.map((s) => s.taskId), hasSpec });
+    continue;
+  }
+
+  // ── legacy path: no tasks.yaml → the whole change is one card ──────────────
+  // Kept byte-for-byte in behaviour so an in-flight change never breaks: one
+  // `bl-<change>` card, the tasks.md tick acceptance, the regex classifier.
+  // The report marks it `legacy` because it is not plan-driven.
   // Classify open tasks: machine-codeable vs environment-gated (real device / CI
   // / separate repo / real events). Env-gated tasks are NOT the worker's to
   // verify — they go into the prompt as "don't fake-tick, report BLOCKED", so a
@@ -428,11 +592,14 @@ for (const change of changeList) {
     // The worker runs IN `runCwd` (cwdForTask below returns it for a single-repo
     // card); record that on the card so `tide ask` can land there without --cwd.
     const card = cardFor(taskId, repoRoot, branch, baseSha, { runCwd });
+    if (process.env.TIDE_PLAN_DUMP) {
+      console.log(`TIDE_PLAN ${JSON.stringify({ change, taskId, id: change, kind: "implement", role: null, needs: [], ledgerNeeds: [], deliverable: "required", acceptance, legacy: true })}`);
+    }
     // Registration is DEFERRED (below, after dry-run + in-flight gates): task
     // ids are deterministic, so a registered-then-abandoned row poisons every
     // later dispatch of this change (TASK_DUPLICATE — hit for real 2026-12-10).
-    built.push({ change, taskId, repos: null, pairId: null, hasSpec, card });
-    groups.push({ change, repos: null, pairId: null, taskIds: [taskId], hasSpec });
+    built.push({ change, taskId, kind: "implement", legacy: true, repos: null, pairId: null, hasSpec, card });
+    groups.push({ change, legacy: true, repos: null, pairId: null, taskIds: [taskId], hasSpec });
     continue;
   }
 
@@ -468,12 +635,16 @@ for (const change of changeList) {
   groups.push({ change, repos: repoSpecs, pairId: plan.pairId, taskIds: children.map((c) => c.taskId), children, hasSpec });
 }
 
-const plan = built.map((b) => `  · ${b.change}${b.repoId ? ` [${b.repoId}]` : ""}${b.hasSpec ? "" : "  (⚠ change dir missing)"}`).join("\n");
+const plan = built.map((b) => `  · ${b.taskId}${b.kind ? ` [${b.kind}]` : ""}  (${b.change})${b.legacy ? "  [legacy]" : ""}${b.repoId ? `  [${b.repoId}]` : ""}${b.hasSpec ? "" : "  (⚠ change dir missing)"}`).join("\n");
 console.log(`[tide-run-backlog] wave=${wave.waveId} db=${dbPath}`);
 const roleLabel = packRef ? `${path.basename(packRef)}${agentId ? `/${agentId}` : ""}` : "NONE (packless A/B)";
 console.log(`[tide-run-backlog] repo=${repoRoot} cwd=${runCwd} branch=${branch} base=${baseSha.slice(0, 9)} harness=${resolvedHarnessName} model=${facetModel ?? "harness-default"} role=${roleLabel}`);
 if (crossRepo) console.log(`[tide-run-backlog] 跨仓派发: ${repoSpecs.map((r) => `${r.id}@${r.path}`).join(" + ")}（逐仓子卡，共享 pairId；单边落 = blocked(unpaired_cross_repo)）`);
 console.log(`[tide-run-backlog] backlog (${built.length}):\n${plan}`);
+const legacyChanges = groups.filter((g) => g.legacy).map((g) => g.change);
+if (legacyChanges.length > 0) {
+  console.log(`[tide-run-backlog] legacy（无 tasks.yaml，退回整条 change 一张卡；tasks.md 勾选仍是它的验收）: ${legacyChanges.join(", ")}`);
+}
 
 if (dryRun) {
   closeWave(wave.waveId); // no dispatch → no open wave left behind
@@ -529,10 +700,22 @@ const runnerKind = arg("runner", "facet");
 let adapter = null;
 let runner;
 
+// Which pack agent runs THIS card. A plan card names its lane (`tide-reviewer`,
+// `tide-verifier`, …) in source.tide.role; a legacy card names nothing, so the
+// run-wide default stands. An explicit `--agent` is the operator's override and
+// beats the card (that is the A/B knob).
+const agentFlagExplicit = arg("agent", null);
+const agentForTask = (task) => {
+  if (agentFlagExplicit) return agentFlagExplicit;
+  const declared = task?.card?.source?.tide?.role;
+  if (typeof declared === "string" && declared.trim()) return declared.trim();
+  return agentId;
+};
+
 function facetChatRunner() {
   return {
     name: "facet-chat",
-    async runTask(_task, { prompt, cwd = null } = {}) {
+    async runTask(task, { prompt, cwd = null } = {}) {
       const work = cwd || runCwd;
       // Run the turn IN the repo (--work) so the agent edits real files, not
       // facet's private chat workspace. The argv comes from tide's single builder
@@ -540,7 +723,7 @@ function facetChatRunner() {
       // (harness-default-resolution) so `--harness doubao` really runs doubao via
       // facet chat; a bound pack rides --pack/--agent for persona+skills+MCP.
       const { command, args } = facetChatArgs({
-        prompt, work, harness: resolvedHarnessName, model: facetModel, json: true, packRef, agentId,
+        prompt, work, harness: resolvedHarnessName, model: facetModel, json: true, packRef, agentId: agentForTask(task),
       });
       const r = execFileSync(command, args, {
         cwd: repoRoot,
@@ -704,7 +887,11 @@ try {
           turnDeadlineMs: Number(arg("turn-deadline-ms", String(20 * 60 * 1000))),
           openspecRoot: path.join(repoRoot, openspecRoot),
           probe: scopedProbe,
-          byRole: ROLE === "verifier" ? "verifier" : "implementer",
+          // The lane that produced the evidence. A plan card's kind names it;
+          // a legacy card keeps the operator's --role (the pre-change field).
+          byRole: task?.kind === "verify" ? "verifier"
+            : task?.kind === "review" ? "reviewer"
+              : ROLE === "verifier" ? "verifier" : "implementer",
         });
       } finally {
         // A turn that returned normally already settled its claim at the gate;
@@ -738,7 +925,7 @@ function verdictOf(task) {
 
 const rows = [];
 for (const g of groups) {
-  const tasks = g.taskIds.map((id) => ({ taskId: id, task: getTask(id) }));
+  const tasks = g.taskIds.map((id) => ({ taskId: id, task: getTask(id), kind: built.find((b) => b.taskId === id)?.kind ?? "implement" }));
   if (g.repos && g.repos.length > 1) {
     const landed = {};
     for (const c of g.children) landed[c.repoId] = getTask(c.taskId)?.status === "done";
@@ -746,7 +933,9 @@ for (const g of groups) {
     rows.push({ kind: "group", change: g.change, pairing, tasks, repos: g.repos });
     continue;
   }
-  rows.push({ kind: "single", change: g.change, tasks, repos: null });
+  // A plan-driven change is several cards; a legacy change is exactly one. Both
+  // are reported per CARD (kind + gate), and the change line is the AND of them.
+  rows.push({ kind: "single", change: g.change, tasks, repos: null, plan: g.plan === true, legacy: g.legacy === true });
 }
 console.log("[tide-run-backlog] results:");
 for (const r of rows) {
@@ -758,17 +947,36 @@ for (const r of rows) {
     }
     continue;
   }
-  const { task } = r.tasks[0];
-  const status = task?.status ?? "unknown";
-  const verdict = verdictOf(task);
-  const refusal = refusalReasonOf.get(r.tasks[0].taskId);
-  const mark = status === "done" ? "✓" : verdict === "env_gated_pending" ? "…" : "✗";
-  const pending = task?.evidenceRef?.envGatedPending?.taskIds;
-  const detail = verdict === "env_gated_pending"
-    ? `gate=env_gated_pending（codeable 已验，待环境: ${(pending ?? []).join(",") || "?"}）`
-    : verdict ? `gate=${verdict}` : "";
-  const refusalNote = refusal ? ` budget=${refusal}（留 offered，等下一轮）` : "";
-  console.log(`  ${mark} ${r.change}: ${status}${detail ? ` ${detail}` : ""}${refusalNote}${verdict === "env_gated_pending" ? " [不记 pass，task 保持未勾]" : ""}`);
+  if (r.tasks.length === 1) {
+    const { task } = r.tasks[0];
+    const status = task?.status ?? "unknown";
+    const verdict = verdictOf(task);
+    const refusal = refusalReasonOf.get(r.tasks[0].taskId);
+    const mark = status === "done" ? "✓" : verdict === "env_gated_pending" ? "…" : "✗";
+    const pending = task?.evidenceRef?.envGatedPending?.taskIds;
+    const detail = verdict === "env_gated_pending"
+      ? `gate=env_gated_pending（codeable 已验，待环境: ${(pending ?? []).join(",") || "?"}）`
+      : verdict ? `gate=${verdict}` : "";
+    const refusalNote = refusal ? ` budget=${refusal}（留 offered，等下一轮）` : "";
+    const legacyNote = r.legacy ? " [legacy]" : "";
+    console.log(`  ${mark} ${r.change}: ${status}${detail ? ` ${detail}` : ""}${refusalNote}${verdict === "env_gated_pending" ? " [不记 pass，task 保持未勾]" : ""}${legacyNote}`);
+    continue;
+  }
+  // Plan-driven change: one line per card, then the change-level roll-up.
+  const doneCount = r.tasks.filter((t) => t.task?.status === "done").length;
+  const mark = doneCount === r.tasks.length ? "✓" : "✗";
+  console.log(`  ${mark} ${r.change}: ${doneCount}/${r.tasks.length} 卡 done（tasks.yaml 分卡）`);
+  for (const { taskId, task, kind } of r.tasks) {
+    const status = task?.status ?? "unknown";
+    const verdict = verdictOf(task);
+    const refusal = refusalReasonOf.get(taskId);
+    const pending = task?.evidenceRef?.envGatedPending?.taskIds;
+    const detail = verdict === "env_gated_pending"
+      ? ` gate=env_gated_pending（待环境: ${(pending ?? []).join(",") || "?"}）`
+      : verdict ? ` gate=${verdict}` : "";
+    const refusalNote = refusal ? ` budget=${refusal}（留 offered，等下一轮）` : "";
+    console.log(`      · ${taskId} [${kind}]: ${status}${detail}${refusalNote}`);
+  }
 }
 
 const notDone = [];
@@ -780,14 +988,19 @@ for (const r of rows) {
     if (!r.pairing.ok) notDone.push(`${r.change}(${r.pairing.reason})`);
     continue;
   }
-  const { task } = r.tasks[0];
-  if (task?.status === "done") continue;
-  if (verdictOf(task) === "env_gated_pending") {
-    pendingOnly += 1;
-    continue;
+  // Every card of the change must be done; one env-gated tail makes the change
+  // "pending only" (exit 4), not a failure and not a success.
+  let changePending = 0;
+  for (const { taskId, task, kind } of r.tasks) {
+    if (task?.status === "done") continue;
+    if (verdictOf(task) === "env_gated_pending") {
+      changePending += 1;
+      continue;
+    }
+    const refusal = refusalReasonOf.get(taskId);
+    notDone.push(`${r.change}${r.plan ? `/${taskId}[${kind}]` : ""}(${task?.status ?? "unknown"}${refusal ? `: ${refusal}` : ""})`);
   }
-  const refusal = refusalReasonOf.get(r.tasks[0].taskId);
-  notDone.push(`${r.change}(${task?.status ?? "unknown"}${refusal ? `: ${refusal}` : ""})`);
+  if (changePending > 0 && changePending === r.tasks.length) pendingOnly += 1;
 }
 // The wave ends with this run either way: a settled backlog is a closed lane,
 // and leaving it open would block the next dispatch on the same fleet (a
@@ -820,7 +1033,7 @@ const finish = (code, line) => {
   process.exit(code);
 };
 if (notDone.length > 0) {
-  finish(1, `[tide-run-backlog] ${notDone.length}/${rows.length} not done: ${notDone.join(", ")}`);
+  finish(1, `[tide-run-backlog] ${notDone.length} 张卡 not done（共 ${rows.length} 个 change）: ${notDone.join(", ")}`);
 }
 if (pendingOnly > 0) {
   // Exit 4 is "codeable done, device tails pending". Neither success nor failure:

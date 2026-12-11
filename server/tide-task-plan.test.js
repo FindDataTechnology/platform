@@ -1,0 +1,607 @@
+// ── Tide task plan + role stages: unit and fixture-level acceptance ─────────
+//
+// Pins the contract of tide-task-plan-and-role-stages:
+//   1.1  tasks.yaml parse/validate — number/kind/needs/cycle/acceptance, with a
+//        NAMED failure for each negative (dangling needs, cycle, unknown kind).
+//   1.2  dispatcher fans a plan out to per-task cards; a planless change keeps
+//        the legacy single card and the report says `legacy`.
+//   2.1  task_ledger gains kind/needs with defaults; an OLD ledger row reads
+//        back the defaults after an in-place migration.
+//   2.2  needs gate: pending not offered, dangling fails loud into task_events,
+//        WIP only counts in-flight implement cards.
+//   2.3  wave_reviews gains a nullable task_id; old rows stay change-level.
+//   3.1  review/verify cards chain needs (implement → review → verify).
+//   3.2  mergeGateFor names every missing evidence (gate / review / verify).
+//
+// Run: node --test server/tide-task-plan.test.js
+import test from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import {
+  loadTaskPlan,
+  loadTaskPlanFile,
+  planCardSpecs,
+  resolveTaskNeeds,
+  findNeedsCycle,
+  mergeGateFor,
+  TASK_PLAN_KINDS,
+} from "./tide-task-plan.js";
+import {
+  configureWaveLedgerDb,
+  createWave,
+  createTask,
+  getTask,
+  getWaveDb,
+  offerTask,
+  claimTask,
+  startTask,
+  settleTask,
+  completeTask,
+  listTaskLedger,
+  listTaskEvents,
+  recordReview,
+  listReviews,
+  taskLedgerColumnPlan,
+  waveReviewColumnPlan,
+  TASK_LEDGER_KINDS,
+} from "../lib/wave-ledger.js";
+import { planOffers } from "./tide-dispatch.js";
+import { registerTideCard } from "./tide-dispatch.js";
+import { buildTideTaskCard } from "./tide-task-card.js";
+import { TIDE_GATE_CHECKS } from "./tide-task-fields.js";
+
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "tide-task-plan-"));
+
+function freshDb(name = "plan") {
+  const dir = fs.mkdtempSync(path.join(tmpRoot, `${name}-`));
+  const file = path.join(dir, "fleets.db");
+  configureWaveLedgerDb(file);
+  return file;
+}
+
+function wave(capacity = 3) {
+  return createWave({ capacity, wipMultiplier: 2, customId: `wave-${Date.now()}-${Math.random().toString(36).slice(2, 6)}` });
+}
+
+const PASS_CHECKS = TIDE_GATE_CHECKS.map((id) => ({ id, status: "pass" }));
+const passGate = () => ({ verdict: "pass", checks: PASS_CHECKS.map((c) => ({ ...c })) });
+
+/** Drive one task to `done` through the real ledger path (gate pass). */
+function makeDone(taskId) {
+  assert.equal(offerTask(taskId).ok, true, `offer ${taskId}`);
+  const claimed = claimTask(taskId, { agent: "test" });
+  assert.equal(claimed.ok, true, JSON.stringify(claimed));
+  assert.equal(startTask(taskId, { agent: "test" }).ok, true);
+  assert.equal(settleTask(taskId, { agent: "test", reason: "ok" }).ok, true);
+  const completed = completeTask(taskId, { gate: passGate() });
+  assert.equal(completed.ok, true, JSON.stringify(completed));
+  assert.equal(completed.task.status, "done");
+}
+
+const BASE_TASK = {
+  repo: "/tmp/repo",
+  baseSha: "deadbeef",
+  branch: "main",
+  acceptance: [{ id: "a", kind: "command-succeeds" }],
+};
+
+function mkTask(w, taskId, over = {}) {
+  return createTask({
+    taskId,
+    waveId: w.waveId,
+    changeId: "demo",
+    ...BASE_TASK,
+    ...over,
+  });
+}
+
+const yaml = (tasks) => `tasks:\n${tasks.map((t) => {
+  const lines = [`  - id: "${t.id}"`, `    kind: ${t.kind}`];
+  if (t.role) lines.push(`    role: ${t.role}`);
+  if (t.change) lines.push(`    change: ${t.change}`);
+  lines.push(`    files: [${(t.files ?? ["lib/x.js"]).map((f) => JSON.stringify(f)).join(", ")}]`);
+  if (t.acceptance === undefined) {
+    lines.push(`    acceptance:`);
+    lines.push(`      - id: a1`);
+    lines.push(`        kind: command-succeeds`);
+  } else if (Array.isArray(t.acceptance) && t.acceptance.length) {
+    lines.push(`    acceptance:`);
+    for (const a of t.acceptance) lines.push(`      - ${JSON.stringify(a)}`);
+  }
+  if (t.needs !== undefined) lines.push(`    needs: [${t.needs.map((n) => JSON.stringify(n)).join(", ")}]`);
+  if (t.cls) lines.push(`    cls: ${t.cls}`);
+  return lines.join("\n");
+}).join("\n")}\n`;
+
+// ── 1.1 plan contract ───────────────────────────────────────────────────────
+
+test("1.1 a well-formed plan validates and defaults role/cls per kind", () => {
+  const plan = loadTaskPlan(yaml([
+    { id: "1.1", kind: "implement", change: "demo" },
+    { id: "2.1", kind: "review" },
+    { id: "3.1", kind: "verify", cls: "env-gated" },
+  ]), { changeId: "demo" });
+  assert.equal(plan.ok, true, JSON.stringify(plan.errors));
+  assert.deepEqual(plan.tasks.map((t) => t.id), ["1.1", "2.1", "3.1"]);
+  assert.equal(plan.tasks[0].role, "tide-implementer");
+  assert.equal(plan.tasks[1].role, "tide-reviewer");
+  assert.equal(plan.tasks[2].role, "tide-verifier");
+  assert.equal(plan.tasks[0].cls, "codeable");
+  assert.equal(plan.tasks[2].cls, "env-gated");
+  assert.equal(plan.tasks[0].change, "demo");
+  assert.deepEqual(plan.tasks[1].needs, ["1.1"], "review auto-chains to implement");
+  assert.deepEqual(plan.tasks[2].needs, ["2.1"], "verify auto-chains to review");
+});
+
+test("1.1 NEGATIVE: dangling needs is refused and names the unknown id", () => {
+  assert.throws(
+    () => loadTaskPlan(yaml([{ id: "1.1", kind: "implement", needs: ["9.9"] }]), { changeId: "demo" }),
+    (err) => {
+      assert.equal(err.code, "TASK_PLAN_INVALID");
+      assert.ok(err.errors.some((e) => e.code === "needs_dangling" && e.taskId === "1.1" && /9\.9/.test(e.message)), JSON.stringify(err.errors));
+      assert.match(err.message, /needs_dangling|unknown task id '9\.9'/);
+      return true;
+    },
+  );
+});
+
+test("1.1 NEGATIVE: a dependency cycle is refused and lists the cycle ids", () => {
+  const cycleYaml = `tasks:
+  - id: "1.1"
+    kind: implement
+    files: ["lib/x.js"]
+    acceptance: [{ id: a1, kind: command-succeeds }]
+    needs: ["3.1"]
+  - id: "3.1"
+    kind: verify
+    files: ["lib/x.js"]
+    acceptance: [{ id: a1, kind: command-succeeds }]
+    needs: ["1.1"]
+`;
+  assert.throws(
+    () => loadTaskPlan(cycleYaml, { changeId: "demo" }),
+    (err) => {
+      assert.equal(err.code, "TASK_PLAN_INVALID");
+      const cycle = err.errors.find((e) => e.code === "needs_cycle");
+      assert.ok(cycle, JSON.stringify(err.errors));
+      assert.match(cycle.message, /1\.1/);
+      assert.match(cycle.message, /3\.1/);
+      return true;
+    },
+  );
+  // Pure helper agrees with the validator.
+  assert.deepEqual(findNeedsCycle([
+    { id: "a", needs: ["b"] },
+    { id: "b", needs: ["a"] },
+  ])?.slice(0, 1), ["a"]);
+});
+
+test("1.1 NEGATIVE: an unknown kind is refused and named", () => {
+  assert.throws(
+    () => loadTaskPlan(yaml([{ id: "1.1", kind: "audit" }]), { changeId: "demo" }),
+    (err) => {
+      assert.equal(err.code, "TASK_PLAN_INVALID");
+      assert.ok(err.errors.some((e) => e.code === "kind_unknown" && e.taskId === "1.1"), JSON.stringify(err.errors));
+      assert.match(err.message, /field kind/);
+      return true;
+    },
+  );
+});
+
+test("1.1 NEGATIVE: empty acceptance and an unknown assertion kind are refused", () => {
+  const empty = `tasks:
+  - id: "1.1"
+    kind: implement
+    files: ["lib/x.js"]
+    acceptance: []
+`;
+  assert.throws(() => loadTaskPlan(empty, { changeId: "demo" }), (err) => err.errors.some((e) => e.code === "acceptance_required"));
+  const badKind = yaml([{ id: "1.1", kind: "implement", acceptance: [{ id: "a1", kind: "vibes-check" }] }]);
+  assert.throws(() => loadTaskPlan(badKind, { changeId: "demo" }), (err) => err.errors.some((e) => e.code === "acceptance_kind_unknown"));
+});
+
+test("1.1 duplicate ids are refused; a change mismatch is refused", () => {
+  const dup = `tasks:
+  - id: "1.1"
+    kind: implement
+    files: ["lib/x.js"]
+    acceptance: [{ id: a1, kind: command-succeeds }]
+  - id: "1.1"
+    kind: review
+    files: ["lib/x.js"]
+    acceptance: [{ id: a1, kind: command-succeeds }]
+`;
+  assert.throws(() => loadTaskPlan(dup, { changeId: "demo" }), (err) => err.errors.some((e) => e.code === "id_duplicate"));
+  assert.throws(
+    () => loadTaskPlan(yaml([{ id: "1.1", kind: "implement", change: "other" }]), { changeId: "demo" }),
+    (err) => err.errors.some((e) => e.code === "change_mismatch"),
+  );
+});
+
+test("1.1 loadTaskPlanFile reads the same validator off disk", () => {
+  const dir = fs.mkdtempSync(path.join(tmpRoot, "file-"));
+  const file = path.join(dir, "tasks.yaml");
+  fs.writeFileSync(file, yaml([{ id: "1.1", kind: "implement" }]));
+  const plan = loadTaskPlanFile(file, { changeId: "demo" });
+  assert.equal(plan.tasks[0].id, "1.1");
+  assert.throws(() => loadTaskPlanFile(path.join(dir, "missing.yaml"), { changeId: "demo" }), (err) => err.code === "TASK_PLAN_INVALID");
+});
+
+// ── 3.1 card specs: three kinds, chained needs, deterministic ids ──────────
+
+test("3.1 planCardSpecs emits implement/review/verify cards with the needs chain", () => {
+  const plan = loadTaskPlan(yaml([
+    { id: "1.1", kind: "implement" },
+    { id: "1.2", kind: "implement" },
+    { id: "2.1", kind: "review" },
+    { id: "3.1", kind: "verify" },
+  ]), { changeId: "demo" });
+  const specs = planCardSpecs({ plan, changeId: "demo" });
+  assert.deepEqual(specs.map((s) => s.taskId), ["bl-demo--1.1", "bl-demo--1.2", "bl-demo--2.1", "bl-demo--3.1"]);
+  assert.deepEqual(specs[2].needs, ["1.1", "1.2"], "review waits for every implement card");
+  assert.deepEqual(specs[3].needs, ["2.1"], "verify waits for review");
+  assert.equal(specs[0].deliverable, "required");
+  assert.equal(specs[2].deliverable, "none", "a review card's deliverable is its verdict");
+  assert.equal(specs[0].role, "tide-implementer");
+  assert.equal(specs[2].role, "tide-reviewer");
+  assert.equal(specs[3].role, "tide-verifier");
+});
+
+test("3.1 an explicit needs list wins over auto-chaining", () => {
+  const resolved = resolveTaskNeeds([
+    { id: "1.1", kind: "implement", needs: [] },
+    { id: "2.1", kind: "review", needs: ["0.9"] },
+  ]);
+  assert.deepEqual(resolved[1].needs, ["0.9"]);
+});
+
+// ── 2.1 ledger columns + migration ─────────────────────────────────────────
+
+test("2.1 the pure column plans name every additive migration", () => {
+  const taskPlan = taskLedgerColumnPlan([]);
+  assert.equal(taskPlan.length, 2);
+  assert.ok(taskPlan.some((sql) => /ADD COLUMN kind TEXT NOT NULL DEFAULT 'implement'/.test(sql)));
+  assert.ok(taskPlan.some((sql) => /ADD COLUMN needs TEXT NOT NULL DEFAULT '\[\]'/.test(sql)));
+  assert.deepEqual(taskLedgerColumnPlan(["kind", "needs"]), [], "a migrated ledger needs no ALTER");
+  const reviewPlan = waveReviewColumnPlan([]);
+  assert.equal(reviewPlan.length, 1);
+  assert.match(reviewPlan[0], /wave_reviews ADD COLUMN task_id TEXT/);
+  assert.deepEqual(waveReviewColumnPlan(["task_id"]), []);
+});
+
+test("2.1 an OLD ledger row reads back kind=implement / needs=[] after migration", () => {
+  freshDb("migrate");
+  const w = wave(1);
+  // Simulate a database created before the columns existed: build the real
+  // shape once, then drop the two new columns (and the index that was created
+  // for them — a pre-change ledger never had it) and write a row without them.
+  const conn = getWaveDb();
+  conn.exec("DROP INDEX IF EXISTS idx_task_ledger_kind");
+  conn.exec("ALTER TABLE task_ledger DROP COLUMN kind");
+  conn.exec("ALTER TABLE task_ledger DROP COLUMN needs");
+  conn.prepare(`INSERT INTO task_ledger
+    (task_id, wave_id, cluster_id, change_id, repo, base_sha, branch, file_whitelist,
+     acceptance, deliverable, status, attempt, priority, card, created_at, updated_at)
+    VALUES (?, ?, NULL, ?, ?, ?, ?, '[]', '[]', 'required', 'queued', 0, 0, '{}', ?, ?)`)
+    .run("legacy-1", w.waveId, "demo", "/tmp/repo", "deadbeef", "main", Date.now(), Date.now());
+  conn.close();
+  // A fresh connection runs the migration; the old row gains the defaults.
+  const legacy = getTask("legacy-1");
+  assert.equal(legacy.kind, "implement");
+  assert.deepEqual(legacy.needs, []);
+  const listed = listTaskLedger(w.waveId).find((t) => t.taskId === "legacy-1");
+  assert.equal(listed.kind, "implement");
+  assert.deepEqual(listed.needs, []);
+  // New writes carry explicit values.
+  mkTask(w, "new-1", { kind: "review", needs: ["legacy-1"] });
+  const created = getTask("new-1");
+  assert.equal(created.kind, "review");
+  assert.deepEqual(created.needs, ["legacy-1"]);
+});
+
+test("2.1 ledger kind vocabulary is the plan's plus merge", () => {
+  assert.deepEqual(TASK_PLAN_KINDS, ["implement", "review", "verify"]);
+  assert.deepEqual([...TASK_LEDGER_KINDS], ["implement", "review", "verify", "merge"]);
+});
+
+// ── 2.2 needs gate + WIP by kind ───────────────────────────────────────────
+
+test("2.2 a review task is NOT offered while its implement dependency is pending", () => {
+  freshDb("needs-pending");
+  const w = wave();
+  mkTask(w, "imp-1", { kind: "implement" });
+  mkTask(w, "rev-1", { kind: "review", needs: ["imp-1"] });
+  const blocked = offerTask("rev-1");
+  assert.equal(blocked.ok, false);
+  assert.equal(blocked.code, "needs_pending");
+  assert.deepEqual(blocked.pending, ["imp-1"]);
+  assert.equal(getTask("rev-1").status, "queued", "a blocked offer leaves the row queued");
+  makeDone("imp-1");
+  const offered = offerTask("rev-1");
+  assert.equal(offered.ok, true, JSON.stringify(offered));
+});
+
+test("2.2 a dangling needs id fails loud into task_events (never a silent never-offer)", () => {
+  freshDb("needs-dangling");
+  const w = wave();
+  mkTask(w, "rev-1", { kind: "review", needs: ["ghost-9"] });
+  const refused = offerTask("rev-1");
+  assert.equal(refused.ok, false);
+  assert.equal(refused.code, "needs_dangling");
+  assert.deepEqual(refused.missing, ["ghost-9"]);
+  const events = listTaskEvents("rev-1").filter((e) => e.kind === "task.needs_dangling");
+  assert.equal(events.length, 1);
+  assert.deepEqual(events[0].detail.dangling, ["ghost-9"]);
+});
+
+test("2.2 planOffers WIP headroom counts in-flight implement cards only", () => {
+  freshDb("wip-kind");
+  const w = wave(1);
+  // A review card already in flight must not eat the implement headroom.
+  mkTask(w, "rev-live", { kind: "review" });
+  assert.equal(offerTask("rev-live").ok, true);
+  mkTask(w, "imp-waiting", { kind: "implement" });
+  const plan = planOffers({ waveId: w.waveId, capacity: 1, wipMultiplier: 1 });
+  assert.equal(plan.wipLimit, 1);
+  assert.equal(plan.usage, 0, "only implement cards count toward WIP");
+  assert.deepEqual(plan.offered.map((o) => o.taskId), ["imp-waiting"]);
+});
+
+// ── 2.3 wave_reviews.task_id ───────────────────────────────────────────────
+
+test("2.3 recordReview accepts taskId; old rows stay change-level (NULL)", () => {
+  freshDb("reviews");
+  const w = wave();
+  recordReview(w.waveId, { changeId: "demo", reviewer: "r", verdict: "pass" });
+  recordReview(w.waveId, { changeId: "demo", reviewer: "r", verdict: "pass", taskId: "bl-demo--2.1" });
+  const rows = listReviews(w.waveId, { changeId: "demo" });
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].taskId, null, "legacy row reads as change-level");
+  assert.equal(rows[1].taskId, "bl-demo--2.1");
+  assert.equal(rows[1].round, 2, "round still increments per change");
+  assert.throws(
+    () => recordReview(w.waveId, { changeId: "demo", reviewer: "r", verdict: "block", reasons: [] }),
+    /block verdict requires at least one reason/,
+  );
+});
+
+// ── 3.2 merge admission: three evidences, each named when missing ─────────
+
+function mergeFixture({ gate = "pass", reviewVerdict = "pass", verifyVerdict = "pass", verifyGate = null, dropVerify = false } = {}) {
+  const tasks = [
+    { taskId: "bl-demo--1.1", changeId: "demo", kind: "implement", status: gate === "pass" ? "done" : "ready", evidenceRef: { verdict: gate } },
+    { taskId: "bl-demo--2.1", changeId: "demo", kind: "review", status: "ready", evidenceRef: {} },
+  ];
+  if (!dropVerify) {
+    tasks.push({
+      taskId: "bl-demo--3.1",
+      changeId: "demo",
+      kind: "verify",
+      status: "ready",
+      evidenceRef: verifyGate ? { gateVerdict: verifyGate, ...(verifyGate === "env_gated_pending" ? { envGatedPending: { taskIds: ["4.1"] } } : {}) } : {},
+    });
+  }
+  const reviews = [
+    { taskId: "bl-demo--2.1", verdict: reviewVerdict, round: 1, reasons: reviewVerdict === "block" ? ["spec mismatch"] : [] },
+    ...(dropVerify ? [] : [{ taskId: "bl-demo--3.1", verdict: verifyVerdict, round: 1, reasons: [] }]),
+  ];
+  return { tasks, reviews };
+}
+
+test("3.2 merge admission refuses when the implement gate is not pass", () => {
+  const f = mergeFixture({ gate: "unknown" });
+  const r = mergeGateFor({ changeId: "demo", tasks: f.tasks, reviews: f.reviews });
+  assert.equal(r.ok, false);
+  assert.ok(r.missing.includes("bl-demo--1.1:gate"), JSON.stringify(r.missing));
+});
+
+test("3.2 merge admission refuses when the review stage has no pass verdict", () => {
+  const f = mergeFixture({ reviewVerdict: "block" });
+  const r = mergeGateFor({ changeId: "demo", tasks: f.tasks, reviews: f.reviews });
+  assert.equal(r.ok, false);
+  assert.ok(r.missing.includes("bl-demo--2.1:review"), JSON.stringify(r.missing));
+});
+
+test("3.2 merge admission refuses when the verify card (or its pass) is missing", () => {
+  const f = mergeFixture({ dropVerify: true });
+  const r = mergeGateFor({ changeId: "demo", tasks: f.tasks, reviews: f.reviews });
+  assert.equal(r.ok, false);
+  assert.ok(r.missing.includes("verify"), JSON.stringify(r.missing));
+});
+
+test("3.2 all three evidences present → mergeable; env_gated_pending verify is named, never a silent pass", () => {
+  const all = mergeFixture();
+  const ok = mergeGateFor({ changeId: "demo", tasks: all.tasks, reviews: all.reviews });
+  assert.equal(ok.ok, true, JSON.stringify(ok.missing));
+
+  const pending = mergeFixture({ verifyGate: "env_gated_pending", verifyVerdict: null });
+  const events = [];
+  const r = mergeGateFor({
+    changeId: "demo",
+    tasks: pending.tasks,
+    reviews: pending.reviews,
+    recordEvent: (taskId, kind, detail) => events.push({ taskId, kind, detail }),
+  });
+  assert.equal(r.ok, true, JSON.stringify(r.missing));
+  assert.deepEqual(r.envGatedPending, ["4.1"], "未验尾项必须被点名");
+  assert.equal(events.length, 1, "每次合并准入判定写一条 task_events");
+  assert.equal(events[0].kind, "task.merge_admission");
+  assert.equal(events[0].detail.detail.ok, true);
+  assert.equal(events[0].taskId, "bl-demo--1.1");
+});
+
+test("3.2 a refused admission also writes the event naming what is missing", () => {
+  const f = mergeFixture({ reviewVerdict: "block" });
+  const events = [];
+  mergeGateFor({
+    changeId: "demo",
+    tasks: f.tasks,
+    reviews: f.reviews,
+    recordEvent: (taskId, kind, detail) => events.push({ taskId, kind, detail }),
+  });
+  assert.equal(events.length, 1);
+  assert.deepEqual(events[0].detail.detail.missing, ["bl-demo--2.1:review"]);
+});
+
+// ── 1.2 dispatcher: per-task cards for a plan, legacy marked ───────────────
+
+function gitInit(dir) {
+  const run = (args) => spawnSync("git", args, { cwd: dir, encoding: "utf8" });
+  assert.equal(run(["init", "-q"]).status, 0);
+  run(["config", "user.email", "tide@test"]);
+  run(["config", "user.name", "tide"]);
+  fs.writeFileSync(path.join(dir, "README.md"), "fixture\n");
+  assert.equal(run(["add", "."]).status, 0);
+  assert.equal(run(["commit", "-qm", "init"]).status, 0);
+}
+
+function runBacklog(args, env = {}) {
+  return spawnSync(process.execPath, [path.join(REPO, "scripts", "tide-run-backlog.mjs"), ...args], {
+    cwd: REPO,
+    encoding: "utf8",
+    timeout: 120_000,
+    env: { ...process.env, ...env },
+  });
+}
+
+test("1.2 a tasks.yaml change fans out to per-task cards; a planless change reports legacy", () => {
+  const dir = fs.mkdtempSync(path.join(tmpRoot, "fixture-repo-"));
+  gitInit(dir);
+  const changeDir = path.join(dir, "openspec", "changes", "demo");
+  fs.mkdirSync(changeDir, { recursive: true });
+  fs.writeFileSync(path.join(changeDir, "proposal.md"), "# demo\n");
+  fs.writeFileSync(path.join(changeDir, "tasks.md"), "- [ ] 1.1 do\n");
+  fs.writeFileSync(path.join(changeDir, "tasks.yaml"), yaml([
+    { id: "1.1", kind: "implement", acceptance: [{ id: "unit", kind: "command-succeeds" }] },
+    { id: "2.1", kind: "review", acceptance: [{ id: "verdict", kind: "command-succeeds" }] },
+    { id: "3.1", kind: "verify", acceptance: [{ id: "evidence", kind: "output-contains", expect: "pass" }] },
+  ]));
+  const legacyDir = path.join(dir, "openspec", "changes", "demo-legacy");
+  fs.mkdirSync(legacyDir, { recursive: true });
+  fs.writeFileSync(path.join(legacyDir, "proposal.md"), "# legacy\n");
+  fs.writeFileSync(path.join(legacyDir, "tasks.md"), "- [ ] 1.1 do\n");
+
+  const db = path.join(dir, "tide.db");
+  const r = runBacklog([
+    "--changes", "demo,demo-legacy",
+    "--repo", dir,
+    "--cwd", dir,
+    "--db", db,
+    "--dry-run",
+  ], { TIDE_PLAN_DUMP: "1" });
+  assert.equal(r.status, 0, `stdout=${r.stdout}\nstderr=${r.stderr}`);
+  const dumped = r.stdout.split("\n").filter((l) => l.startsWith("TIDE_PLAN ")).map((l) => JSON.parse(l.slice("TIDE_PLAN ".length)));
+  const ids = dumped.map((d) => d.taskId);
+  assert.ok(ids.includes("bl-demo--1.1"), ids.join(","));
+  assert.ok(ids.includes("bl-demo--2.1"), ids.join(","));
+  assert.ok(ids.includes("bl-demo--3.1"), ids.join(","));
+  assert.ok(ids.includes("bl-demo-legacy"), "legacy keeps the single per-change card");
+  const review = dumped.find((d) => d.taskId === "bl-demo--2.1");
+  assert.deepEqual(review.needs, ["1.1"]);
+  assert.equal(review.kind, "review");
+  const verify = dumped.find((d) => d.taskId === "bl-demo--3.1");
+  assert.deepEqual(verify.needs, ["2.1"]);
+  const impl = dumped.find((d) => d.taskId === "bl-demo--1.1");
+  assert.deepEqual(impl.acceptance.map((a) => a.kind), ["command-succeeds"], "task's own acceptance, not tasks.md ticks");
+  assert.equal(impl.acceptance.some((a) => a.kind === "file-contains" && /tasks\.md/.test(a.target ?? "")), false);
+  assert.match(r.stdout, /legacy/, "the report marks the planless change as legacy");
+  assert.match(r.stdout, /bl-demo--1\.1/);
+});
+
+test("1.2 a bad plan refuses the dispatch and names the offending task/field", () => {
+  const dir = fs.mkdtempSync(path.join(tmpRoot, "fixture-bad-"));
+  gitInit(dir);
+  const changeDir = path.join(dir, "openspec", "changes", "demo-bad");
+  fs.mkdirSync(changeDir, { recursive: true });
+  fs.writeFileSync(path.join(changeDir, "proposal.md"), "# bad\n");
+  fs.writeFileSync(path.join(changeDir, "tasks.md"), "- [ ] 1.1 do\n");
+  fs.writeFileSync(path.join(changeDir, "tasks.yaml"), yaml([
+    { id: "1.1", kind: "implement", needs: ["9.9"] },
+  ]));
+  const r = runBacklog([
+    "--changes", "demo-bad", "--repo", dir, "--cwd", dir,
+    "--db", path.join(dir, "tide.db"), "--dry-run",
+  ]);
+  assert.equal(r.status, 2, `stdout=${r.stdout}\nstderr=${r.stderr}`);
+  assert.match(r.stderr, /task 1\.1 field needs/);
+  assert.match(r.stderr, /9\.9/);
+});
+
+// ── 6.1 negative self-proof: the gates really go red ───────────────────────
+//
+// A gate that cannot be shown to fail is indistinguishable from a gate that does
+// nothing. These two cases are the ones the change exists to close: a delivery
+// without a verify stage, and a dependency graph that cannot be dispatched.
+
+test("6.1 NEGATIVE full chain: a plan with no verify card cannot be merged and names the missing stage", () => {
+  freshDb("no-verify");
+  const w = wave();
+  const plan = loadTaskPlan(yaml([
+    { id: "1.1", kind: "implement", files: ["lib/x.js"], acceptance: [{ id: "unit", kind: "command-succeeds" }] },
+    { id: "2.1", kind: "review", acceptance: [{ id: "verdict", kind: "command-succeeds" }] },
+  ]), { changeId: "demo" });
+
+  // The REAL card→ledger bridge: the same objects the dispatcher builds, put
+  // through registerTideCard, so kind/needs are proven to land in task_ledger.
+  for (const spec of planCardSpecs({ plan, changeId: "demo" })) {
+    const card = buildTideTaskCard({
+      taskId: spec.taskId,
+      title: "demo",
+      prompt: "fixture",
+      waveId: w.waveId,
+      changeId: "demo",
+      repo: "/tmp/repo",
+      baseSha: "deadbeef",
+      branch: "main",
+      fileWhitelist: spec.files,
+      acceptance: spec.acceptance,
+      deliverable: spec.deliverable,
+      deadlineSeconds: 1800,
+    });
+    card.source.tide.kind = spec.kind;
+    card.source.tide.role = spec.role;
+    card.source.tide.needs = spec.needs.map((n) => `bl-demo--${n}`);
+    registerTideCard(card);
+  }
+  assert.equal(getTask("bl-demo--2.1").kind, "review");
+  assert.deepEqual(getTask("bl-demo--2.1").needs, ["bl-demo--1.1"], "the review card waits on the implement card");
+
+  makeDone("bl-demo--1.1");
+  recordReview(w.waveId, { changeId: "demo", reviewer: "r", verdict: "pass", taskId: "bl-demo--2.1" });
+
+  const refused = mergeGateFor({
+    changeId: "demo",
+    tasks: listTaskLedger(w.waveId),
+    reviews: listReviews(w.waveId, { changeId: "demo" }),
+  });
+  assert.equal(refused.ok, false, "a missing verify stage must never read as mergeable");
+  assert.ok(refused.missing.includes("verify"), JSON.stringify(refused.missing));
+  assert.match(refused.missing.join(","), /verify/);
+});
+
+test("6.1 NEGATIVE: a cyclic tasks.yaml refuses the dispatch and lists the cycle ids", () => {
+  const dir = fs.mkdtempSync(path.join(tmpRoot, "fixture-cycle-"));
+  gitInit(dir);
+  const changeDir = path.join(dir, "openspec", "changes", "demo-cycle");
+  fs.mkdirSync(changeDir, { recursive: true });
+  fs.writeFileSync(path.join(changeDir, "proposal.md"), "# cycle\n");
+  fs.writeFileSync(path.join(changeDir, "tasks.md"), "- [ ] 1.1 do\n");
+  fs.writeFileSync(path.join(changeDir, "tasks.yaml"), yaml([
+    { id: "1.1", kind: "implement", needs: ["2.1"] },
+    { id: "2.1", kind: "implement", needs: ["1.1"] },
+  ]));
+  const r = runBacklog([
+    "--changes", "demo-cycle", "--repo", dir, "--cwd", dir,
+    "--db", path.join(dir, "tide.db"), "--dry-run",
+  ]);
+  assert.equal(r.status, 2, `stdout=${r.stdout}\nstderr=${r.stderr}`);
+  assert.match(r.stderr, /dependency cycle/);
+  assert.match(r.stderr, /1\.1 → 2\.1 → 1\.1/);
+  assert.doesNotMatch(r.stdout, /TIDE_PLAN/, "nothing was planned");
+});

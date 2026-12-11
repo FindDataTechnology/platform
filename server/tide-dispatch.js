@@ -10,6 +10,7 @@
 import { execFileSync } from "node:child_process";
 import {
   getWaveLedger,
+  getTask,
   listTaskLedger,
   listTaskOffers,
   createTask,
@@ -26,6 +27,7 @@ import {
 import { HEARTBEAT_MS } from "../lib/turn-claim.js";
 import { buildTidePrompt, buildTideContinuePrompt, readTideTaskCard } from "./tide-task-card.js";
 import { TASK_FIELDS, TASK_ID_FIELD } from "./tide-task-fields.js";
+import { TIDE_CARD_KIND_FIELD, TIDE_CARD_NEEDS_FIELD, TIDE_CARD_ROLE_FIELD } from "./tide-task-plan.js";
 import { runTideGate, TIDE_GATE_CHECKS, ENV_GATED_PENDING, UNPAIRED_CROSS_REPO, evaluateCrossRepoPairing } from "./tide-gate.js";
 import { buildCiProbe, buildGithubCiProbe, buildOpenSpecProbe } from "./tide-gate-probes.js";
 import {
@@ -50,13 +52,17 @@ function assertTaskOnly(opts) {
 /**
  * Admit up to WIP headroom to `offered`, highest priority first. Everything
  * left behind carries an explicit reason (never silently dropped).
+ *
+ * tide-task-plan-and-role-stages D5: the WIP ceiling counts in-flight
+ * `implement` cards only. Review/verify cards are short and read-only; counting
+ * them would let a pending review starve implementation work.
  */
 export function planOffers({ waveId, capacity = null, wipMultiplier = 2, now = Date.now() } = {}) {
   const wave = getWaveLedger(waveId);
   if (!wave) throw new Error(`TIDE_WAVE_UNKNOWN: ${waveId}`);
   const wipLimit = capacity ? Number(capacity) * Number(wipMultiplier) : Number(wave.wipLimit);
   const tasks = listTaskLedger(waveId);
-  const usage = tasks.filter((t) => IN_FLIGHT.includes(t.status)).length;
+  const usage = tasks.filter((t) => IN_FLIGHT.includes(t.status) && (t.kind ?? "implement") === "implement").length;
   const headroom = Math.max(0, wipLimit - usage);
   const candidates = tasks
     .filter((t) => t.status === "queued" || t.status === "ready")
@@ -71,7 +77,16 @@ export function planOffers({ waveId, capacity = null, wipMultiplier = 2, now = D
     }
     const r = offerTask(task.taskId, { now });
     if (r.ok) offered.push({ taskId: task.taskId, priority: r.task.priority, assignTo: r.task.assignTo ?? null });
-    else left.push({ taskId: task.taskId, status: task.status, reason: r.code });
+    // offerTask now enforces the needs gate itself (2.2); its named codes ride
+    // into `left` so the plan says WHY a card was not offered (pending deps vs
+    // a dangling id), instead of the old "no reason" silence.
+    else left.push({
+      taskId: task.taskId,
+      status: task.status,
+      reason: r.code,
+      ...(r.pending ? { pending: r.pending } : {}),
+      ...(r.missing ? { missing: r.missing } : {}),
+    });
   }
   return { ok: true, waveId, wipLimit, usage, headroom, offered, left, now };
 }
@@ -79,6 +94,17 @@ export function planOffers({ waveId, capacity = null, wipMultiplier = 2, now = D
 /** Turn one task card into a ledger row (unique per task id, no defaults). */
 export function registerTideCard(card, { waveId = null, clusterId = null, priority = 0, now = Date.now() } = {}) {
   const t = readTideTaskCard(card);
+  // tide-task-plan-and-role-stages 2.1: a plan card carries its kind + needs on
+  // source.tide (written by the plan-driven dispatcher). A legacy card carries
+  // neither and lands as the pre-change semantics: an implement task with no
+  // dependencies.
+  const tide = card?.source?.tide ?? {};
+  const kind = typeof tide[TIDE_CARD_KIND_FIELD] === "string" && tide[TIDE_CARD_KIND_FIELD].trim()
+    ? tide[TIDE_CARD_KIND_FIELD].trim()
+    : "implement";
+  const needs = Array.isArray(tide[TIDE_CARD_NEEDS_FIELD])
+    ? tide[TIDE_CARD_NEEDS_FIELD].filter((n) => typeof n === "string" && n.trim()).map((n) => n.trim())
+    : [];
   // The card→ledger hand-off reads through the shared field vocabulary, so a
   // renamed field cannot be copied out here under an old spelling.
   return createTask({
@@ -92,10 +118,28 @@ export function registerTideCard(card, { waveId = null, clusterId = null, priori
     [TASK_FIELDS.fileWhitelist]: t[TASK_FIELDS.fileWhitelist],
     [TASK_FIELDS.acceptance]: t[TASK_FIELDS.acceptance],
     [TASK_FIELDS.deliverable]: t[TASK_FIELDS.deliverable],
+    kind,
+    needs,
     priority,
     card,
     now,
   });
+}
+
+/**
+ * The claim role a task runs under: the role DECLARED on its card, else the
+ * stage default a new kind names. An implement card declares nothing on the old
+ * path and stays `null` so `claimTask` keeps its historical `worker` default —
+ * dispatch role is a property of the task card, never a call-site argument
+ * (`TIDE_DISPATCH_TAKES_TASKS_ONLY`).
+ */
+export function taskRoleOf(task) {
+  const declared = task?.card?.source?.tide?.[TIDE_CARD_ROLE_FIELD];
+  if (typeof declared === "string" && declared.trim()) return declared.trim();
+  const kind = task?.kind ?? "implement";
+  if (kind === "review") return "tide-reviewer";
+  if (kind === "verify") return "tide-verifier";
+  return null;
 }
 
 function reasonOf(err) {
@@ -443,7 +487,20 @@ export async function dispatchTask({
   if (!taskId) throw new Error("TIDE_DISPATCH_TASK_ID_REQUIRED");
   if (!runner || typeof runner.runTask !== "function") throw new Error("TIDE_DISPATCH_RUNNER_REQUIRED");
 
-  const claimed = claimTask(taskId, { agent, workbenchRef, workbenchHolder, turnRef, now });
+  // The claim names the lane the card runs as (implementer / reviewer /
+  // verifier) by reading the card's own declaration; a card that declares no
+  // role keeps the ledger's historical "worker" default (the field is omitted,
+  // not overwritten). A role is NEVER a dispatch argument — see
+  // TIDE_DISPATCH_TAKES_TASKS_ONLY above.
+  const claimRole = taskRoleOf(getTask(taskId));
+  const claimed = claimTask(taskId, {
+    agent,
+    workbenchRef,
+    workbenchHolder,
+    turnRef,
+    now,
+    ...(claimRole ? { role: claimRole } : {}),
+  });
   if (!claimed.ok) return { ok: false, stage: "claim", ...claimed };
   const attempt = claimed.claim.attempt;
   const started = startTask(taskId, { agent, now: Date.now() });
