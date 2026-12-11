@@ -1113,7 +1113,7 @@ function promptFor(change, openspecRoot, { envGated = [], note = null, subagents
 // acceptance probes, records evidence, and MUST NOT write feature code. This is
 // the mechanism the user demanded: verification is a role-dispatched pass, not
 // the coordinator hand-running node --test.
-function verifierPromptFor(change, openspecRoot, { note = null, repo = null, row = null } = {}) {
+function verifierPromptFor(change, openspecRoot, { note = null, repo = null, row = null, dbPath = null, taskId = null } = {}) {
   // Resolve the public github slug + HEAD sha CONCRETELY so the verifier does not
   // have to go hunting (a verifier lane that spends 14min trying to discover the
   // slug / hanging on network is the exact "他们做不了" gap — give it the command).
@@ -1138,6 +1138,12 @@ function verifierPromptFor(change, openspecRoot, { note = null, repo = null, row
     ciLine,
     `- Acceptance: for each Scenario, hit the real judge (a probe script, an HTTP endpoint, a log line, a unit test that exercises the real path) and record the exact command + its real output. A local green unit test is NOT sufficient for a "real CI" criterion.`,
     `- Report a per-task verdict: PASS (with evidence), FAIL (with the failing output), or BLOCKED(needs-environment) when the judge genuinely cannot run here (real device / external service down).`,
+    // F21: same defect family as the reviewer prompt — notes/ is zero weight.
+    // admit reads `latestReviewFor(taskId)` for a verify card (a `task.gate`
+    // detail's byRole=verifier only on the legacy implement-card path), and
+    // tide-regate is the writer of both. Without this line the verify turn
+    // converged, the card settled, and `:verify` stayed missing.
+    `- FINAL STEP（不落台账 = 这一轮没交卷）：\`node scripts/tide-regate.mjs ${row?.taskId ?? taskId ?? "<本卡任务 id（tide list 里这张卡的 id）>"} --role verifier${dbPath ? ` --db ${shellQuoteWord(path.resolve(dbPath))}` : ""}\` —— 重跑 gate（file-whitelist / ci / openspec / acceptance）并留痕：verify 卡落成 wave_reviews 行（reviewer=tide-verifier，admit 的 \`:verify\` 只认这一行）；非 verify 卡落成 task.gate 的 byRole=verifier 证据（legacy 的 implement-gate-detail 通道）。notes/ 零权重。退出码 0=pass / 1=block（fail）/ 2=unknown（证据不足，绝不升级成 pass）——原样报告退出码与真实输出。`,
     ``,
     `Hard rules:`,
     `- Do NOT edit feature code or tick implementation checkboxes. You may add a notes/evidence file only.`,
@@ -1151,7 +1157,13 @@ function verifierPromptFor(change, openspecRoot, { note = null, repo = null, row
 // VERDICT, not code: it reads the diff, walks the delta spec's Scenarios, and
 // either passes (with evidence) or blocks (with non-empty reasons). Writing
 // feature code here would destroy the independence the review stage exists for.
-function reviewerPromptFor(change, openspecRoot, { note = null, row = null } = {}) {
+function reviewerPromptFor(change, openspecRoot, { note = null, row = null, dbPath = null, taskId = null } = {}) {
+  // F21: the ledger verb is the ONLY writer admit reads. Without this line the
+  // reviewer wrote notes/ (zero weight — `latestReviewFor` reads wave_reviews),
+  // the card settled ready, and `:review` answered "missing" forever (measured
+  // on backlog-1797027332654-xqum9l, 2.1 review card).
+  const reviewTaskId = row?.taskId ?? taskId ?? "<本卡任务 id（tide list 里这张卡的 id）>";
+  const dbFlag = dbPath ? ` --db ${shellQuoteWord(path.resolve(dbPath))}` : "";
   return [
     `REVIEW OpenSpec change \`${change}\` in this working tree. You are the tide REVIEWER role: your job is the verdict, NOT implementation.`,
     `Read ${openspecRoot}/changes/${change}/{proposal,design,tasks,specs} first — the delta Scenarios are the contract you judge against.`,
@@ -1163,6 +1175,7 @@ function reviewerPromptFor(change, openspecRoot, { note = null, row = null } = {
     `- 复核四约束：只改点名文件 / 未跑全量测试 / 未合并 main / 未 commit。越界要作为 block 的证据点名 文件:行号。`,
     `- 跑 tasks.md 声明的单文件测试（node --test <file>），把失败断言原文贴进 reasons。`,
     `- 给一个 verdict：PASS（带证据指针）或 BLOCK（reasons 非空，逐条带 文件:行号 或 复跑命令）。`,
+    `- FINAL STEP（不落台账 = 这一轮没交卷）：\`tide review-state ${reviewTaskId} --verdict pass --reasons "..."${dbFlag}\`；判不过就把 --verdict pass 换成 --verdict fail（台账落成 block，reasons 必须非空，逐条 文件:行号 或复跑命令）。notes/ 文件对 admit 零权重——admit 只读 wave_reviews 行。退出码 0=pass 已落 / 1=打回已落 / 2=没写成（用法错或台账读不到）——2 不是结论、更不是通过，要在报告里原样说明。`,
     ``,
     `Hard rules:`,
     `- Do NOT edit feature code and do NOT tick checkboxes; a notes/ file is the only thing you may add.`,
@@ -1387,8 +1400,8 @@ for (const change of changeList) {
           mergeTaskId: spec.taskId,
         });
       }
-      if (spec.kind === "review") return reviewerPromptFor(change, openspecRoot, { note, row: spec });
-      if (spec.kind === "verify") return verifierPromptFor(change, openspecRoot, { note, row: spec });
+      if (spec.kind === "review") return reviewerPromptFor(change, openspecRoot, { note, row: spec, dbPath });
+      if (spec.kind === "verify") return verifierPromptFor(change, openspecRoot, { note, row: spec, dbPath });
       return promptFor(change, openspecRoot, { envGated: envGatedRows, note, subagents: harnessConfig?.subagents ?? "prefer", row: spec });
     };
     // cls → the gate's taskClass. An env-gated task is the device tail: its
@@ -1509,7 +1522,7 @@ for (const change of changeList) {
     taskId,
     title: change,
     prompt: ROLE === "verifier"
-      ? verifierPromptFor(change, openspecRoot, { note: arg("note", null), repo: repoRoot })
+      ? verifierPromptFor(change, openspecRoot, { note: arg("note", null), repo: repoRoot, dbPath, taskId })
       : ROLE === "steward"
         ? stewardPromptFor(change, openspecRoot, { note: arg("note", null) })
         : promptFor(change, openspecRoot, { envGated: cls.envGated, note: arg("note", null), subagents: harnessConfig?.subagents ?? "prefer" }),
@@ -1554,8 +1567,8 @@ for (const change of changeList) {
         const slotAcceptance = [{ id: `${slot.suffix}-verdict`, kind: "file-contains", target: notePath, expect: LEGACY_PLACEHOLDER_VERDICT_EXPECT }];
         const slotPrompt = [
           slot.kind === "review"
-            ? reviewerPromptFor(change, openspecRoot, { note: arg("note", null) })
-            : verifierPromptFor(change, openspecRoot, { note: arg("note", null), repo: repoRoot }),
+            ? reviewerPromptFor(change, openspecRoot, { note: arg("note", null), dbPath, taskId: slot.taskId })
+            : verifierPromptFor(change, openspecRoot, { note: arg("note", null), repo: repoRoot, dbPath, taskId: slot.taskId }),
           ``,
           `This card IS the ${slot.kind.toUpperCase()} stage of a legacy change (no tasks.yaml — merge-steward-lane 5.1): 本 change 没有 plan 卡，这一张就是它的 ${slot.kind} 行。`,
           `任务 id: \`${slot.taskId}\`。台账入口: ${slot.kind === "review" ? `\`tide review-state ${slot.taskId} --verdict pass|fail --reasons "..."\`` : `\`node scripts/tide-regate.mjs ${slot.taskId} --role verifier\``}。`,

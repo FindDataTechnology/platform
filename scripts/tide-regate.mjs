@@ -29,13 +29,22 @@
 // Appends a `task.gate` event (audit) and, on a PASS for a ready task, settles
 // via completeTask (the 2.4 evidence guard enforces the full four-check set).
 // Any other verdict records the event and leaves the task status untouched.
+//
+// F21: when the re-judged task is a VERIFY card, the verdict is ALSO filed as a
+// `wave_reviews` row (`recordReview`, reviewer=tide-verifier). `admit` reads
+// `latestReviewFor(taskId)` for each verify card, so a green gate with no row
+// left `:verify` answering "missing" forever. pass files pass; block/unknown
+// files block with the missing/failing checks as reasons — never a pass.
+// Only kind=verify cards file: their task id IS the `:verify` segment admit
+// asks for; filing from an implement/review card would land a verdict no
+// reader asks for (and on a merge placeholder it would fake a merge review).
 
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { gateProbesOf, githubSlugOfRemote, giteeBaseOf } from "../server/tide-dispatch.js";
 import { buildGithubCiProbe } from "../server/tide-gate-probes.js";
 import { runTideGate } from "../server/tide-gate.js";
-import { configureWaveLedgerDb, getTask, recordTaskEvent, completeTask } from "../lib/wave-ledger.js";
+import { configureWaveLedgerDb, getTask, listReviews, recordReview, recordTaskEvent, completeTask } from "../lib/wave-ledger.js";
 
 function arg(flags, name) {
   const i = flags.indexOf(`--${name}`);
@@ -65,6 +74,54 @@ function evidenceOf(task) {
     output: "",
     artifacts: [],
   };
+}
+
+// ── F21: a verify card's verdict is a wave_reviews ROW ──────────────────────
+//
+// The ledger's verdict vocabulary is pass|block (`REVIEW_VERDICTS`). A gate
+// `unknown` (e.g. ci has no run yet) is filed as `block` with the real
+// missing/failing checks as reasons — the row must never read as a pass the
+// gate did not prove. A coordinator override keeps its provenance in the
+// reviewer name instead of impersonating the verifier role.
+function reviewRecordOf(gate, { byRole = "verifier", overrideReason = null } = {}) {
+  const reviewer = byRole === "coordinator" ? "tide-coordinator" : "tide-verifier";
+  if (gate?.verdict === "pass") return { reviewer, verdict: "pass", reasons: [] };
+  const reasons = [];
+  const missing = Array.isArray(gate?.missing) ? gate.missing : [];
+  if (missing.length > 0) reasons.push(`missing: ${missing.join(", ")}`);
+  for (const c of gate?.checks ?? []) {
+    if (c?.status === "pass") continue;
+    reasons.push(`${c.id}: ${c.status}${c.reason ? ` — ${c.reason}` : ""}`);
+  }
+  if (reasons.length === 0) reasons.push(`gate verdict: ${gate?.verdict ?? "unknown"} (no failing check named)`);
+  if (overrideReason) reasons.push(`coordinator override: ${overrideReason}`);
+  return { reviewer, verdict: "block", reasons };
+}
+
+/**
+ * File the verify card's row. Idempotent for the settle hook: auto-regate
+ * re-judges every card, and a second identical conclusion must not mint a
+ * second round on the same row (round noise, not new evidence).
+ */
+function fileVerifyReviewRow(task, gate, { byRole, overrideReason = null } = {}) {
+  const rec = reviewRecordOf(gate, { byRole, overrideReason });
+  let latest = null;
+  try {
+    latest = listReviews(task.waveId, { changeId: task.changeId })
+      .filter((r) => r.taskId === task.taskId)
+      .sort((a, b) => Number(b.round ?? 0) - Number(a.round ?? 0))[0] ?? null;
+  } catch { /* unreadable history is not a reason to withhold a real verdict */ }
+  if (latest && latest.verdict === rec.verdict && latest.reviewer === rec.reviewer) {
+    return { filed: false, reason: "already-filed", row: latest };
+  }
+  const row = recordReview(task.waveId, {
+    changeId: task.changeId,
+    reviewer: rec.reviewer,
+    verdict: rec.verdict,
+    reasons: rec.reasons,
+    taskId: task.taskId,
+  });
+  return { filed: true, row };
 }
 
 async function main() {
@@ -213,6 +270,22 @@ async function main() {
     recordTaskEvent(taskId, "task.gate", detail);
   }
 
+  // F21: a verify card files its verdict into the row admit reads. Only
+  // kind=verify owns a `:verify` segment; gated so a re-gate of an implement/
+  // review/merge card cannot mint a verdict nobody asked for. `env_gated_pending`
+  // is not a conclusion (admit accepts the card as a device tail), so it files
+  // nothing — a block row would overstate a pending judgement. A filing failure
+  // is loud but does not rewrite the gate verdict — admit keeps missing the
+  // row, which is the honest state.
+  let review = null;
+  if (!dryRun && task.kind === "verify" && task.changeId && gate.verdict !== "env_gated_pending") {
+    try {
+      review = fileVerifyReviewRow(task, gate, { byRole, overrideReason });
+    } catch (e) {
+      console.error(`[tide-regate] review row NOT filed: ${e?.message ?? e} — admit will keep missing ${taskId}:verify`);
+    }
+  }
+
   // A verifier run leaves a durable evidence note next to the change (the
   // 验证岗's "记录命令与真实返回" — carried into the repo, not just the ledger).
   let notePath = null;
@@ -259,10 +332,12 @@ async function main() {
   }
 
   if (asJson) {
-    process.stdout.write(JSON.stringify({ taskId, status: task.status, gate, settled, dryRun }, null, 2) + "\n");
+    process.stdout.write(JSON.stringify({ taskId, status: task.status, gate, review, settled, dryRun }, null, 2) + "\n");
   } else {
     console.log(`${taskId} [${task.status}] → verdict ${gate.verdict}${gate.missing?.length ? ` (missing: ${gate.missing.join(",")})` : ""}`);
     for (const c of gate.checks) console.log(`  ${c.id}: ${c.status}${c.reason ? ` — ${c.reason}` : ""}`);
+    if (review?.filed) console.log(`  review row filed: ${review.row.verdict} · round ${review.row.round} · reviewer=${review.row.reviewer}`);
+    else if (review?.row) console.log(`  review row: already ${review.row.verdict} (round ${review.row.round}) — no duplicate filed`);
     if (settled) console.log(settled.ok ? "  settled → done" : `  settle refused: ${settled.code}`);
     if (dryRun) console.log("  (dry-run: nothing written)");
   }
