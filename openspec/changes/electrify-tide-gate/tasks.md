@@ -28,7 +28,7 @@
 
 - [x] 5.1 `openspec validate electrify-tide-gate --strict` — **verify**: 退出码 0 — **[2026-12-11 实测：Change 'electrify-tide-gate' is valid，exit 0]**
 - [x] 5.2 更新 `scripts/probe-tide-gate.mjs` 头注释说明新的 ci 判据来源 — **verify**: 注释与实现一致
-- [ ] 5.3 归档时与 `wire-tide-gate-verdict-into-settle` 按序合并进主 specs — **verify**: `openspec archive` 两 change 后主 specs 的 tide-verified-completion 与 tide-gate-electrification 同时存在
+- [ ] 5.3 归档时与 `wire-tide-gate-verdict-into-settle` 按序合并进主 specs — **verify**: `openspec archive` 两 change 后主 specs 的 tide-verified-completion 与 tide-gate-electrification 同时存在 — **[2026-12-11 可做半完成：delta 目标核对 + 合并顺序执行清单 + 归档演练见 `notes/2026-12-11-archive-merge-order.md`；结论：wire 先/electrify 后、wire 的 `tide-coding-fleet` 是唯一 MODIFIED（代码仓根无靶、工作区根 :92 有靶）、electrify 为纯 ADDED；archive 本身未执行（wire 尚余 4.4/6.2/6.4/7.2/7.3 五个 env-gated 项），根的选择与白名单文义冲突待拍板（同文件 §5 D1/D2）]**
 
 ## Workflow follow-up
 
