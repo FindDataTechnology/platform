@@ -1,6 +1,6 @@
 // tide-steward-agent-execution 1.1 — 单文件红绿对照（不进仓：本卡白名单只有
 // scripts/tide-run-backlog.mjs，测试是这一轮的红绿仪器，随报告贴输出）。
-// Run: node --test /tmp/tide-steward-probe.test.mjs
+// Run: node --test scripts/test-steward-probe.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -8,7 +8,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-const REPO = "/Users/chengsishi/finddata/paas-tide-sae-wt";
+const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const mod = await import(path.join(REPO, "scripts/tide-run-backlog.mjs"));
 const {
   STEWARD_PROBE_DEFAULTS,
