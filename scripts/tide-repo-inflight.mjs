@@ -21,8 +21,8 @@
 // STALE-CHECKOUT PHANTOMS (the third direction): `git status` can report `M` on
 // files whose content already equals the upstream version — the worktree's HEAD
 // is simply behind. The workspace's own hygiene tool documents the same artifact
-// (fd-infra-deploy/tools/check_worktree_hygiene.py: 幻影 = status says dirty but
-// the content hash equals the remote ref's). Such "dirt" is NOT an active edit,
+// (the workspace hygiene tool documents this: a phantom = status says dirty
+// but the content hash equals the remote ref's). Such "dirt" is NOT an active edit,
 // so it must not refuse — but it is also not a green tree, because we proved
 // nothing about the actual edit state. It is UNKNOWN: neither pass nor refusal.
 
