@@ -1,0 +1,41 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: expose-tide-merge-admission
+    files: [scripts/tide.mjs]
+    acceptance:
+      - id: admit-cli-tests
+        kind: command-succeeds
+        command: node --test test/tide-admit.test.mjs
+    cls: codeable
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: expose-tide-merge-admission
+    files: [packs/tide-guide/skills/tide-merge/SKILL.md, packs/tide-guide/manifest.json]
+    acceptance:
+      - id: merge-skill-tests
+        kind: command-succeeds
+        command: node --test scripts/tide.test.mjs
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: expose-tide-merge-admission
+    files: [scripts/tide.mjs, packs/tide-guide/skills/tide-merge/SKILL.md]
+    acceptance:
+      - id: review-suite
+        kind: command-succeeds
+        command: node --test test/tide-admit.test.mjs
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: expose-tide-merge-admission
+    files: []
+    acceptance:
+      - id: verify-suite
+        kind: command-succeeds
+        command: node --test scripts/tide.test.mjs
+    cls: codeable
