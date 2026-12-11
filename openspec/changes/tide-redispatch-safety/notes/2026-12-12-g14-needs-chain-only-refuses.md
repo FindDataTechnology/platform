@@ -35,3 +35,20 @@ offered）；若 `listTaskOffers` 非空且本轮有产出 → 继续下一轮�
 
 jobseeker change 用**一条 dispatch 命令**跑完 1.1→1.2→1.3 三卡（1.1 已 done，
 正好同时验证 G13 skip + G14 推进）。
+
+## 实现落点（2026-12-12 本卡）
+
+- `scripts/tide-run-backlog.mjs:451` `nextBacklogRound()`：纯函数四态
+  `drained / max_rounds / no_output / continue`（drained 优先于 max_rounds：
+  最后一轮恰好跑干净按 drained 收尾）。
+- `scripts/tide-run-backlog.mjs:425` `offerQueuedCards()`：只对 wave 内
+  `queued` 卡各试一次 `offerTask`（needs 门仍由 offerTask 自己判：
+  `needs_pending` 如实报，`needs_dangling` 打一行错而不静默等待）。
+- 主循环 `:1406`：`--limit` 限定每轮、`--max-rounds`（默认 10）限定整 run；
+  每轮 settle 后 `:1537` 再取；第二轮起只读 `listTaskOffers`，done 卡不在其中
+  （与 1.1 skip_done 配套，不会被复位）。
+- 预算拒绝的卡进 `refusedThisRun`：本 run 内不再重试，保持 offered 交下一次
+  run（`test/tide-budget-enforcement.test.mjs` 钉着「第 4 条留 offered」）。
+- 本 lane 未烧模型回合；上面「验收（真跑）」由下一次真实 dispatch 的
+  `rounds:` / `needs 链推进 N 张卡转 offered` 行收口。
+

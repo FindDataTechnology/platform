@@ -25,7 +25,7 @@ const LEDGER = path.join(REPO, "lib", "wave-ledger.js");
 const BACKLOG = path.join(REPO, "scripts", "tide-run-backlog.mjs");
 const TIDE = path.join(REPO, "scripts", "tide.mjs");
 
-const { reclaimDecision, forceRedoIds } = await import(BACKLOG);
+const { reclaimDecision, forceRedoIds, offerQueuedCards, nextBacklogRound } = await import(BACKLOG);
 const ledger = await import(LEDGER);
 
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "redispatch-safety-"));
@@ -281,4 +281,208 @@ test("1.2 真 CLI：tide requeue 把 blocked 卡原位复活（exit 0），done 
   assert.equal(refused.status, 1, `done 必须拒绝: ${refused.stdout}${refused.stderr}`);
   assert.match(`${refused.stdout}${refused.stderr}`, /not_requeuable|requeue only revives/);
   assert.equal(ledger.getTask("bl-alpha").status, "done", "拒绝后 done 不变");
+});
+
+// ── 4. G14: multi-round advancement (tide-redispatch-safety 1.4) ────────────
+// 取证：notes/2026-12-12-g14-needs-chain-only-refuses.md —— jobseeker 1.1 done
+// 后 1.2/1.3 永远 queued、波次直接关；settle 之后没有任何再取/再 offer 路径。
+// 修法 = 主循环多轮：每轮 settle 后对 queued 卡按 needs 再取一次。
+
+test("1.4 nextBacklogRound: 有产出且仍有 offer 才继续，drained/max_rounds/no_output 收尾", () => {
+  // 正常推进：本轮派了卡，needs 链还有下一环 → 继续
+  assert.equal(nextBacklogRound({ round: 1, maxRounds: 10, dispatched: 2, offers: 1 }), "continue");
+  // 无卡可派（wave 跑干净，或 needs 链断在 blocked）→ 收尾
+  assert.equal(nextBacklogRound({ round: 1, maxRounds: 10, dispatched: 2, offers: 0 }), "drained");
+  // 轮次预算用尽：剩下的 offer 留着，下一次 run 再派（不静默丢弃）
+  assert.equal(nextBacklogRound({ round: 10, maxRounds: 10, dispatched: 2, offers: 3 }), "max_rounds");
+  // 有 offer 但本轮一张都没派（预算拒绝）→ 不在同一堵墙上空转
+  assert.equal(nextBacklogRound({ round: 1, maxRounds: 10, dispatched: 0, offers: 2 }), "no_output");
+  // 默认 maxRounds=10：第 9 轮可继续，第 10 轮必须收尾
+  assert.equal(nextBacklogRound({ round: 9, dispatched: 1, offers: 1 }), "continue");
+  assert.equal(nextBacklogRound({ round: 10, dispatched: 1, offers: 1 }), "max_rounds");
+  // 最后一轮恰好跑干净：按 drained 收尾（不是「轮次用尽」）
+  assert.equal(nextBacklogRound({ round: 1, maxRounds: 1, dispatched: 1, offers: 0 }), "drained");
+});
+
+test("1.4 offerQueuedCards: 真 sqlite needs 链逐环推进，done 前置天然满足", () => {
+  freshDb("promotion");
+  const w = ledger.createWave({ capacity: 3, fleetId: "f-promotion" });
+  seedTask({ taskId: "bl-c--1.1", waveId: w.waveId });
+  seedTask({ taskId: "bl-c--1.2", waveId: w.waveId, needs: ["bl-c--1.1"] });
+  seedTask({ taskId: "bl-c--1.3", waveId: w.waveId, needs: ["bl-c--1.2"] });
+
+  const sweep = () => offerQueuedCards({ waveId: w.waveId, listTaskLedger: ledger.listTaskLedger, offerTask: ledger.offerTask });
+
+  const first = sweep();
+  assert.equal(first.attempted, 3, "一轮 sweep = 对该 wave 的每一张 queued 卡各试一次");
+  assert.deepEqual(first.offered, ["bl-c--1.1"], "只有无依赖的 1.1 可 offer");
+  assert.deepEqual(first.pending.map((p) => p.taskId), ["bl-c--1.2", "bl-c--1.3"], "needs 未满足的保持 queued 并如实报 pending");
+
+  // 1.1 走完（gate pass → done）：done 是事实，后续 sweep 不碰它
+  for (const s of ["leased", "running", "done"]) ledger.taskTransitionById("bl-c--1.1", s, { reason: "gate_pass" });
+  const doneRow = ledger.getTask("bl-c--1.1");
+
+  const second = sweep();
+  assert.equal(second.attempted, 2, "1.1 已不是 queued，不会被再次试探");
+  assert.deepEqual(second.offered, ["bl-c--1.2"], "done 前置满足 → 1.2 转 offered");
+  assert.deepEqual(second.pending.map((p) => p.taskId), ["bl-c--1.3"]);
+
+  // 1.2 也 settle 成 done，下一环同样被推出
+  ledger.offerTask("bl-c--1.2"); // 已是 offered，幂等
+  for (const s of ["leased", "running", "done"]) ledger.taskTransitionById("bl-c--1.2", s, { reason: "gate_pass" });
+  const third = sweep();
+  assert.deepEqual(third.offered, ["bl-c--1.3"], "1.3 必须被下一轮 sweep 推出，而不是等下一次整波重派");
+
+  const doneAfter = ledger.getTask("bl-c--1.1");
+  assert.equal(doneAfter.status, "done");
+  assert.equal(doneAfter.createdAt, doneRow.createdAt, "推进只 offer queued，不在 done 行上写任何东西");
+
+  // 没有 queued 了 → 0 次尝试（主循环据此 drained 收尾）
+  const fourth = sweep();
+  assert.equal(fourth.attempted, 0);
+  assert.deepEqual(fourth.offered, []);
+});
+
+test("1.4 轮次语义：同一 wave 一条 run 能把 1.1 → 1.2 → 1.3 推完（settle 由台账操作模拟）", () => {
+  // 本 lane 不烧模型回合：用台账转移模拟「dispatch 后 gate pass」，主循环的
+  // 决策函数与推进函数都是生产实现（nextBacklogRound / offerQueuedCards）。
+  freshDb("rounds");
+  const w = ledger.createWave({ capacity: 3, fleetId: "f-rounds" });
+  seedTask({ taskId: "bl-r--1.1", waveId: w.waveId });
+  seedTask({ taskId: "bl-r--1.2", waveId: w.waveId, needs: ["bl-r--1.1"] });
+  seedTask({ taskId: "bl-r--1.3", waveId: w.waveId, needs: ["bl-r--1.2"] });
+  ledger.offerTask("bl-r--1.1"); // reclaim+register 对无依赖卡即 offer
+
+  const maxRounds = 10;
+  const decisions = [];
+  let dispatched = 0;
+  let rounds = 0;
+  for (let round = 1; round <= maxRounds; round += 1) {
+    rounds = round;
+    const offers = ledger.listTaskOffers(w.waveId);
+    if (offers.length === 0) {
+      decisions.push(nextBacklogRound({ round, maxRounds, dispatched: 0, offers: 0 }));
+      break;
+    }
+    // 模拟本轮 dispatch：每张 offered 卡走完 claim → running → gate pass → done
+    for (const t of offers) {
+      for (const s of ["leased", "running", "done"]) ledger.taskTransitionById(t.taskId, s, { reason: "gate_pass" });
+    }
+    dispatched += offers.length;
+    offerQueuedCards({ waveId: w.waveId, listTaskLedger: ledger.listTaskLedger, offerTask: ledger.offerTask });
+    const left = ledger.listTaskOffers(w.waveId).length;
+    const d = nextBacklogRound({ round, maxRounds, dispatched: offers.length, offers: left });
+    decisions.push(d);
+    if (d !== "continue") break;
+  }
+  assert.deepEqual(decisions, ["continue", "continue", "drained"], "每轮 settle 后推进下一环，链走完即 drained");
+  assert.equal(dispatched, 3, "一条命令派完全部三卡");
+  assert.equal(rounds, 3, "三卡 needs 链 = 三轮");
+  for (const id of ["bl-r--1.1", "bl-r--1.2", "bl-r--1.3"]) {
+    assert.equal(ledger.getTask(id).status, "done", `${id} 应 done`);
+  }
+});
+
+function makeChainFixtureRepo() {
+  const dir = fs.mkdtempSync(path.join(tmpRoot, "chain-repo-"));
+  const git = (args) => execFileSync("git", args, { cwd: dir, encoding: "utf8" }).trim();
+  git(["init", "-q", "."]);
+  git(["config", "user.email", "fixture@example.com"]);
+  git(["config", "user.name", "fixture"]);
+  const cd = path.join(dir, "openspec", "changes", "chain");
+  fs.mkdirSync(cd, { recursive: true });
+  fs.writeFileSync(path.join(cd, "proposal.md"), "# Proposal: chain\n\n## Why\n\nFixture.\n");
+  fs.writeFileSync(path.join(cd, "tasks.md"), "# Tasks\n\n- [ ] 1.1 one\n- [ ] 1.2 two\n- [ ] 1.3 three\n");
+  const planTask = (id, needs = []) => [
+    `  - id: "${id}"`,
+    "    kind: implement",
+    "    role: tide-implementer",
+    "    change: chain",
+    "    files:",
+    "      - scripts/x.mjs",
+    ...(needs.length > 0 ? ["    needs:", ...needs.map((n) => `      - "${n}"`)] : []),
+    "    acceptance:",
+    `      - id: ${id.replace(".", "-")}-present`,
+    "        kind: file-contains",
+    "        target: scripts/x.mjs",
+    "        expect: fixture",
+    "    cls: codeable",
+  ].join("\n");
+  fs.writeFileSync(
+    path.join(cd, "tasks.yaml"),
+    `tasks:\n${planTask("1.1")}\n${planTask("1.2", ["1.1"])}\n${planTask("1.3", ["1.2"])}\n`,
+  );
+  fs.mkdirSync(path.join(dir, "scripts"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "scripts", "x.mjs"), "// fixture\n");
+  git(["add", "-A"]);
+  git(["commit", "-qm", "fixture"]);
+  return dir;
+}
+
+function runChainBacklog(repo, db) {
+  // --limit 0：只走台账/offer/收尾，不烧模型回合——多轮循环的收尾判据照跑。
+  const r = spawnSync(
+    process.execPath,
+    [BACKLOG, "--changes", "chain", "--repo", repo, "--cwd", repo, "--db", db, "--limit", "0", "--max-rounds", "10", "--no-role", "--allow-in-flight"],
+    { cwd: REPO, encoding: "utf8", timeout: 120_000 },
+  );
+  return { code: r.status, out: `${r.stdout ?? ""}${r.stderr ?? ""}` };
+}
+
+test("1.4 真 CLI：done 前置 + queued 依赖，单次 run（--limit 0）后 1.2 转 offered，done 卡不复位", () => {
+  const repo = makeChainFixtureRepo();
+  const db = path.join(path.dirname(repo), "chain-tide.db");
+
+  // 首派：1.1 无依赖 → offered；1.2/1.3 needs 未满足 → queued（登记后不再被取）
+  const first = runChainBacklog(repo, db);
+  assert.ok(first.out.includes("bl-chain--1.1"), `首派生成卡: ${first.out.slice(-500)}`);
+  ledger.configureWaveLedgerDb(db);
+  const t11 = ledger.getTask("bl-chain--1.1");
+  assert.equal(t11.status, "offered");
+  assert.equal(ledger.getTask("bl-chain--1.2").status, "queued", "needs 未满足，登记后停在 queued");
+  assert.equal(ledger.getTask("bl-chain--1.3").status, "queued");
+  const waveId = t11.waveId;
+
+  // 1.1 走完 gate pass → done（生产里由上一轮 dispatch 的 settle 完成）
+  for (const s of ["leased", "running", "done"]) ledger.taskTransitionById("bl-chain--1.1", s, { reason: "gate_pass" });
+  const doneBefore = ledger.getTask("bl-chain--1.1");
+  const eventsBefore = ledger.listTaskEvents("bl-chain--1.1").length;
+
+  // 单次 run：done 卡跳过（G13），queued 的 1.2 因 done 前置满足转 offered（G14 的取数面）
+  const second = runChainBacklog(repo, db);
+  assert.match(second.out, /已 done——跳过重派/, `done 卡要打印跳过说明: ${second.out.slice(-600)}`);
+  assert.match(second.out, /rounds: 1\/10/, `多轮循环必须报告轮次: ${second.out.slice(-600)}`);
+
+  const doneAfter = ledger.getTask("bl-chain--1.1");
+  assert.equal(doneAfter.status, "done", "G13: done 卡被单次 run 复位");
+  assert.equal(doneAfter.createdAt, doneBefore.createdAt, "done 卡不得 delete+re-register");
+  assert.equal(doneAfter.waveId, waveId, "done 卡留在原 wave");
+  assert.equal(ledger.listTaskEvents("bl-chain--1.1").length, eventsBefore, "done 卡不应新增事件");
+
+  assert.equal(ledger.getTask("bl-chain--1.2").status, "offered", "done 的前置满足后 1.2 必须转 offered");
+  assert.equal(ledger.getTask("bl-chain--1.3").status, "queued", "1.2 还没 done，1.3 继续等（needs 不是摆设）");
+
+  // 1.2 也 done 后，再一次 run 把 1.3 推出——needs 链逐环推进，且每轮都不碰已 done 的卡
+  ledger.offerTask("bl-chain--1.2");
+  for (const s of ["leased", "running", "done"]) ledger.taskTransitionById("bl-chain--1.2", s, { reason: "gate_pass" });
+  runChainBacklog(repo, db);
+  assert.equal(ledger.getTask("bl-chain--1.3").status, "offered", "1.3 必须被推出");
+  assert.equal(ledger.getTask("bl-chain--1.1").status, "done", "多轮推进不得回写 done 卡");
+  assert.equal(ledger.getTask("bl-chain--1.2").status, "done");
+});
+
+test("1.4 静态判据：settle 之后再取路径存在（offerTask 接回 / 重新 listTaskOffers / 轮次收尾）", () => {
+  const src = fs.readFileSync(BACKLOG, "utf8");
+  const anchor = src.indexOf("await dispatchTask(");
+  assert.ok(anchor > 0, "找不到生产 dispatchTask 调用——静态判据的锚点失效，先修测试");
+  const afterSettle = src.slice(anchor);
+  // G14 的形态：settle 之后的代码段里 offerTask 出现次数必须 > 0（旧实现是 0）
+  assert.ok((afterSettle.match(/\bofferTask\b/g) ?? []).length > 0, "settle 后再取路径缺失：offerTask 出现 0 次（G14 回归）");
+  assert.match(afterSettle, /offerQueuedCards\(\{[^}]*\bofferTask\b/, "settle 之后必须把 offerTask 接进推进（offerQueuedCards）");
+  assert.ok(afterSettle.includes("listTaskOffers("), "settle 之后必须重新读 offers（再取），不能只靠开跑前的快照");
+  assert.ok(afterSettle.includes("nextBacklogRound("), "轮次收尾判据必须走 nextBacklogRound");
+  const loopAt = src.indexOf("for (let round = 1; round <= maxRounds; round += 1)");
+  assert.ok(loopAt > 0 && loopAt < anchor, "主循环必须是多轮结构（dispatchTask 在循环体内）");
+  assert.ok(src.includes('arg("max-rounds", "10")'), "--max-rounds 默认 10 未接线");
+  assert.ok(src.includes("--max-rounds"), "usage 未登记 --max-rounds");
 });
