@@ -51,15 +51,15 @@ const get = async (base, path) => {
 
 // ── species metadata ─────────────────────────────────────────────────────────
 
-test("species enumeration: seven species, version 3 (bench-asset added)", async () => {
+test("species enumeration: ten species, version 4 (blueprint species appended)", async () => {
   const { base, close } = await listen(app({ facadeSource: fakeSource({ configured: false }), anchorSource: fakeSource({ configured: false }) }));
   try {
     const { status, body } = await get(base, "/api/supply-catalog/species");
     assert.equal(status, 200);
-    // bench-asset-catalog-surface: 第七个物种承载 bench 已发布资产，并 bump 版本
-    // （spec：物种枚举新增即升版）。
-    assert.deepEqual(body.species, ["pack", "skill", "mcp", "facade", "data-anchor", "bench-asset", "plugin"]);
-    assert.equal(body.version, 3);
+    // platform-blueprint-catalog：component/domain/capability 作为第八至第十
+    // 物种追加，版本 bump 到 4；前七个值原样保留（不重载旧值）。
+    assert.deepEqual(body.species, ["pack", "skill", "mcp", "facade", "data-anchor", "bench-asset", "plugin", "component", "domain", "capability"]);
+    assert.equal(body.version, 4);
   } finally { close(); }
 });
 

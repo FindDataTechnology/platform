@@ -43,13 +43,21 @@ const FIVE_LOCALES = ["zh", "en", "ja", "es", "fr"];
 // species — a plugin is a material a deployment may supply, distinct from the
 // pack that happens to carry one. The operator's curated plugin catalogue and
 // the 申请供应 request flow both key off this value.
-export const SUPPLY_SPECIES = ["pack", "skill", "mcp", "facade", "data-anchor", "bench-asset", "plugin"];
-export const SUPPLY_SPECIES_VERSION = 3;
+// v4 (platform-blueprint-catalog): the platform's own blueprint joins as three
+// more species — `component` (facet-components' capability index), `domain`
+// (the business-solution catalog) and `capability` (the platform capability
+// axes). They answer "what does this platform already give me to build with",
+// which the material species above do not.
+export const SUPPLY_SPECIES = ["pack", "skill", "mcp", "facade", "data-anchor", "bench-asset", "plugin", "component", "domain", "capability"];
+export const SUPPLY_SPECIES_VERSION = 4;
 
 // Species the cross-species search fans out to. `plugin` has no catalog
 // endpoint yet (see catalog-model's SPECIES_SPECS), so it is not listed —
 // claiming a species we cannot search would be the "unavailable" lie inverted.
-export const SEARCH_SPECIES = ["pack", "skill", "mcp", "facade", "data-anchor"];
+// The three blueprint species are listed so the fan-out reaches them; a species
+// whose searcher is not wired degrades to the honest `unavailable:
+// "not_searchable"` group (see searchAcrossSpecies) instead of vanishing.
+export const SEARCH_SPECIES = ["pack", "skill", "mcp", "facade", "data-anchor", "component", "domain", "capability"];
 
 // 详情短 TTL 缓存（60s）：降低上游 pressure，不跨登录态复用正文（键=域|kind，
 // 只缓存已鉴权取回的形状；匿名请求根本到不了这里）。
@@ -698,6 +706,346 @@ export function attachEvidenceSummary(row, raw, { species = "pack", today = new 
   if (!raw || raw.evidence === undefined || raw.evidence === null) return row;
   row.evidence = evidenceSummary({ evidence: raw.evidence, species: raw.species ?? species }, { today });
   return row;
+}
+
+// ── Blueprint species projection (platform-blueprint-catalog 1.x) ───────────
+//
+// Three knowledge layers had no machine face inside the catalog:
+//
+//   · component  — facet-components' capability index (6 components + 3 hooks)
+//     plus the agent guide that says WHEN to reach for each one;
+//   · domain     — the business-solution catalog (16 domains, 1 internal);
+//   · capability — the platform's 12 capability axes (already read by the
+//     exporter for llms.txt, but never projected as catalog entries).
+//
+// Same posture as projectFacadeEntries / projectAnchorEntries — pure, shape
+// checked, counted, never a fabricated id:
+//
+//   · a row with no usable identity, no brief source or no whenToUse source is
+//     DROPPED and named in `droppedRows`; a dropped row reds the export's count
+//     reconciliation (that is the point — a silently shorter catalog is the
+//     failure this posture exists to prevent);
+//   · a required field that had to be synthesized from the id is COERCED and
+//     counted (visible degradation, not a silent one);
+//   · `fallbackLocales` counts locale slots that carry the source's own
+//     fallback text — the guides are English-only and the domain/capability
+//     payloads repeat zh in es/fr/ja. That is honest degradation, so it is
+//     reported separately and MUST NOT red the projection-loss gate;
+//   · an absent source (null/undefined — CI's public snapshot has no
+//     facet-components package, design D4) degrades to
+//     `{ entries: [], source: "unavailable" }` — an honest empty face, never a
+//     throw, never a boot/export failure, never an invented row.
+
+export const COMPONENT_SOURCE = "facet-components";
+export const DOMAIN_SOURCE = "domain-catalog";
+export const CAPABILITY_SOURCE = "capability-domains";
+
+// The catalog's five locale slots. `zh-CN` is the main track every entry must
+// carry (G2 checks human[locale].name for all five).
+const BLUEPRINT_LOCALES = ["zh-CN", "en", "es", "fr", "ja"];
+const BLUEPRINT_FALLBACK_LOCALES = ["zh-CN", "es", "fr", "ja"];
+
+function blueprintEmpty(source) {
+  return { entries: [], dropped: 0, coerced: 0, droppedRows: [], fallbackLocales: {}, source };
+}
+
+/** Species-namespaced stable address. Deliberately byte-parallel to
+ *  plaza-export's `speciesSlug` (pinned by a drift test): the catalogue key must
+ *  not change just because the row was produced on one side or the other. */
+export function blueprintSlug(species, id) {
+  const s = String(id ?? "")
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return `${species}-${s}`;
+}
+
+/** First whole sentence, collapsed and capped. Never ends on a clause
+ *  connector — G2 reads a trailing `，/、/；/：` as a mid-clause truncation. */
+export function blueprintSentence(value, cap = 200) {
+  const text = String(value ?? "").replace(/\s+/g, " ").trim();
+  if (!text) return "";
+  const m = text.match(/^.*?(?:[。！？!?…]|\.(?=\s|$))/);
+  const sentence = (m ? m[0] : text).trim();
+  if (sentence.length <= cap) return sentence;
+  const head = sentence.slice(0, cap);
+  const at = Math.max(head.lastIndexOf("。"), head.lastIndexOf(". "), head.lastIndexOf("；"), head.lastIndexOf("; "));
+  if (at > 0) return head.slice(0, at + 1).trim();
+  return `${head.replace(/[,，、;；:：\s]+$/, "")}…`;
+}
+
+/** The first bullet of a guide's `## When to use` section, as one sentence.
+ *  Returns null when the section is absent or empty — the caller drops the row
+ *  rather than inventing a use case (task 1.1: 缺段 → dropped, written down). */
+export function guideWhenToUse(guideText) {
+  if (typeof guideText !== "string" || !guideText.trim()) return null;
+  const head = /^##[ \t]+When to use[ \t]*$/im.exec(guideText);
+  if (!head) return null;
+  const rest = guideText.slice(head.index + head[0].length);
+  const next = /^##[ \t]+/m.exec(rest);
+  const section = (next ? rest.slice(0, next.index) : rest).trim();
+  if (!section) return null;
+  // Bullet list → first bullet. A section that is prose (no bullets) is read
+  // whole, so a guide written either way projects the same contract.
+  const firstBullet = section.split(/^[ \t]*[-*][ \t]+/m).map((s) => s.trim()).find(Boolean);
+  return blueprintSentence(firstBullet ?? section) || null;
+}
+
+/** Guide text lookup: a Map or a plain object keyed by the index's guidePath. */
+function guideTextFor(guides, guidePath) {
+  if (!guidePath) return undefined;
+  if (guides instanceof Map) return guides.get(guidePath);
+  return guides[guidePath];
+}
+
+/**
+ * component species ← capability-index (`{ version, components[] }`) + guides.
+ *
+ * `whenToUse` comes from the guide named by each entry's own `guidePath` — the
+ * guide is where "when to reach for it / when not to" is written for agents, so
+ * reading it is what keeps the catalog from drifting into hand-written copy.
+ * Two entries may share a guide (kpi-row → dashboard-grid.md,
+ * tanstack-query-adapter → data-hooks.md); the row is still keyed by its own id.
+ */
+export function projectComponentEntries(index, guides, { updatedAt = null } = {}) {
+  if (index === null || index === undefined) return blueprintEmpty("unavailable");
+  if (guides === null || guides === undefined) return blueprintEmpty("unavailable");
+  if (typeof index !== "object" || !Array.isArray(index.components)) {
+    return { ...blueprintEmpty(COMPONENT_SOURCE), malformed: "components[] missing" };
+  }
+  const pkgVersion = typeof index.version === "string" && index.version.trim() ? index.version.trim() : "unknown";
+  const out = blueprintEmpty(COMPONENT_SOURCE);
+
+  for (const c of index.components) {
+    if (!c || typeof c !== "object") {
+      out.dropped += 1;
+      out.droppedRows.push({ id: null, reason: "not an object" });
+      continue;
+    }
+    const rawId = typeof c.id === "string" ? c.id.trim() : "";
+    if (!rawId) {
+      out.dropped += 1;
+      out.droppedRows.push({ id: null, reason: "missing id" });
+      continue;
+    }
+    const description = typeof c.description === "string" ? c.description.trim() : "";
+    if (!description) {
+      out.dropped += 1;
+      out.droppedRows.push({ id: rawId, reason: "missing description (canonical.brief source)" });
+      continue;
+    }
+    const guidePath = typeof c.guidePath === "string" ? c.guidePath : null;
+    const whenToUse = guideWhenToUse(guideTextFor(guides, guidePath));
+    if (!whenToUse) {
+      out.dropped += 1;
+      out.droppedRows.push({ id: rawId, reason: `guide ${guidePath ?? "(none)"} has no usable "When to use" section` });
+      continue;
+    }
+    const named = typeof c.name === "string" && c.name.trim() ? c.name.trim() : "";
+    if (!named) out.coerced += 1;
+    const name = named || rawId;
+    const human = {};
+    for (const l of BLUEPRINT_LOCALES) human[l] = { name, summary: description };
+    for (const l of BLUEPRINT_FALLBACK_LOCALES) out.fallbackLocales[l] = (out.fallbackLocales[l] ?? 0) + 1;
+
+    out.entries.push({
+      id: `component:${rawId}`,
+      slug: blueprintSlug("component", rawId),
+      category: "component",
+      marketCategory: null,
+      tags: [],
+      canonical: { brief: description.slice(0, 300) },
+      human,
+      whenToUse,
+      badges: { official: false, facade: false },
+      // The guides are English-only: the package version IS this entry's as-of
+      // (a new release can change the guide), so provenance carries it instead
+      // of a date this projection has no way to know.
+      provenance: { source: COMPONENT_SOURCE, updatedAt: updatedAt ?? pkgVersion },
+      schemaPath: typeof c.schemaPath === "string" && c.schemaPath ? c.schemaPath : null,
+      guidePath,
+      packageVersion: pkgVersion,
+    });
+  }
+  return out;
+}
+
+/**
+ * domain species ← the domain catalog (`{ domains[] }`).
+ *
+ * Admission is the payload's own `visibility`: an `internal` domain is excluded
+ * from the public catalog and counted (`excludedInternal`) so the exclusion is
+ * visible, not silent. Locale slots mirror the payload's own posture — it
+ * carries `label`/`label_en` and repeats zh in es/fr/ja, never a translation
+ * this projection would have to invent.
+ *
+ * `provenance.updatedAt` is the domain's `evidence.checked_at`: an old evidence
+ * timestamp is carried as-is (a reader can judge freshness) and a missing one
+ * is the explicit string "unknown", never a fabricated date.
+ */
+export function projectDomainEntries(payload, { updatedAt = null } = {}) {
+  if (payload === null || payload === undefined) return blueprintEmpty("unavailable");
+  const list = Array.isArray(payload) ? payload : Array.isArray(payload.domains) ? payload.domains : null;
+  if (!list) return { ...blueprintEmpty(DOMAIN_SOURCE), malformed: "domains[] missing" };
+  const out = blueprintEmpty(DOMAIN_SOURCE);
+  out.excludedInternal = 0;
+
+  for (const d of list) {
+    if (!d || typeof d !== "object") {
+      out.dropped += 1;
+      out.droppedRows.push({ id: null, reason: "not an object" });
+      continue;
+    }
+    const rawId = typeof d.id === "string" ? d.id.trim() : "";
+    if (!rawId) {
+      out.dropped += 1;
+      out.droppedRows.push({ id: null, reason: "missing id" });
+      continue;
+    }
+    if (d.visibility === "internal") {
+      out.excludedInternal += 1;
+      continue;
+    }
+    const label = typeof d.label === "string" ? d.label.trim() : "";
+    const labelEn = typeof d.label_en === "string" && d.label_en.trim() ? d.label_en.trim() : "";
+    if (!label && !labelEn) {
+      out.dropped += 1;
+      out.droppedRows.push({ id: rawId, reason: "no label in any locale" });
+      continue;
+    }
+    if (!label) out.coerced += 1; // en-only domain: zh main track synthesized from en
+    const nameZh = label || labelEn;
+    const nameEn = labelEn || label;
+
+    const dossier = d.dossier && typeof d.dossier === "object" ? d.dossier : {};
+    const brief = String(dossier.problem_en || dossier.problem || "").trim();
+    if (!brief) {
+      out.dropped += 1;
+      out.droppedRows.push({ id: rawId, reason: "no dossier.problem (canonical.brief source)" });
+      continue;
+    }
+    const tagline = typeof d.tagline === "string" ? d.tagline.trim() : "";
+    const taglineEn = typeof d.tagline_en === "string" && d.tagline_en.trim() ? d.tagline_en.trim() : "";
+    const access = typeof d.access === "string" && d.access.trim() ? d.access.trim() : "unknown";
+    const tag = taglineEn || tagline;
+    if (!tag) {
+      out.dropped += 1;
+      out.droppedRows.push({ id: rawId, reason: "no tagline (whenToUse source)" });
+      continue;
+    }
+    const whenToUse = `${tag.replace(/[.。!！?？]+$/, "")}. Access: ${access}.`;
+
+    const human = {
+      "zh-CN": { name: nameZh, summary: tagline || tag },
+      en: { name: nameEn, summary: taglineEn || tagline || tag },
+      es: { name: nameZh, summary: tagline || tag },
+      fr: { name: nameZh, summary: tagline || tag },
+      ja: { name: nameZh, summary: tagline || tag },
+    };
+    for (const l of ["es", "fr", "ja"]) out.fallbackLocales[l] = (out.fallbackLocales[l] ?? 0) + 1;
+    if (!label) out.fallbackLocales["zh-CN"] = (out.fallbackLocales["zh-CN"] ?? 0) + 1;
+
+    const checkedAt = d.evidence && typeof d.evidence.checked_at === "string" && d.evidence.checked_at.trim()
+      ? d.evidence.checked_at.trim()
+      : "unknown";
+
+    out.entries.push({
+      id: `domain:${rawId}`,
+      slug: blueprintSlug("domain", rawId),
+      category: "domain",
+      marketCategory: null,
+      tags: [],
+      canonical: { brief: brief.slice(0, 300) },
+      human,
+      whenToUse,
+      badges: { official: false, facade: false },
+      provenance: { source: DOMAIN_SOURCE, updatedAt: updatedAt ?? checkedAt },
+      domainAccess: access,
+      domainEntry: d.entry && typeof d.entry === "object" && typeof d.entry.url === "string" ? d.entry.url : null,
+    });
+  }
+  return out;
+}
+
+/**
+ * capability species ← the platform capability axes (`{ generatedAt, domains[] }`).
+ *
+ * These are the platform's own narrative axes (overall solutions), orthogonal
+ * to the material subject axis. `entry.kind === "internal"` is KEPT — an
+ * internal capability is still part of how the platform describes itself — but
+ * the kind is carried on the entry so a consumer can tell "there is a surface"
+ * from "there is no public entry point".
+ */
+export function projectCapabilityEntries(payload, { updatedAt = null } = {}) {
+  if (payload === null || payload === undefined) return blueprintEmpty("unavailable");
+  const list = Array.isArray(payload) ? payload : Array.isArray(payload.domains) ? payload.domains : null;
+  if (!list) return { ...blueprintEmpty(CAPABILITY_SOURCE), malformed: "domains[] missing" };
+  const stamp = updatedAt ?? (typeof payload.generatedAt === "string" && payload.generatedAt.trim() ? payload.generatedAt.trim() : "unknown");
+  const out = blueprintEmpty(CAPABILITY_SOURCE);
+
+  for (const d of list) {
+    if (!d || typeof d !== "object") {
+      out.dropped += 1;
+      out.droppedRows.push({ id: null, reason: "not an object" });
+      continue;
+    }
+    const rawId = typeof d.slug === "string" ? d.slug.trim() : "";
+    if (!rawId) {
+      out.dropped += 1;
+      out.droppedRows.push({ id: null, reason: "missing slug" });
+      continue;
+    }
+    const labels = d.labels && typeof d.labels === "object" ? d.labels : {};
+    const summary = d.summary && typeof d.summary === "object" ? d.summary : {};
+    const boundary = d.boundary && typeof d.boundary === "object" ? d.boundary : {};
+    const brief = String(summary.en || summary["zh-CN"] || "").trim();
+    if (!brief) {
+      out.dropped += 1;
+      out.droppedRows.push({ id: rawId, reason: "no summary.en (canonical.brief source)" });
+      continue;
+    }
+    const whenToUse = blueprintSentence(boundary.en || boundary["zh-CN"]);
+    if (!whenToUse) {
+      out.dropped += 1;
+      out.droppedRows.push({ id: rawId, reason: "no boundary (whenToUse source)" });
+      continue;
+    }
+    const nameZh = String(labels["zh-CN"] || labels.en || "").trim();
+    const nameEn = String(labels.en || labels["zh-CN"] || "").trim();
+    if (!nameZh && !nameEn) out.coerced += 1; // labels absent: the slug is the only identity
+    const name = nameZh || nameEn || rawId;
+
+    const human = {
+      "zh-CN": { name, summary: String(summary["zh-CN"] || brief) },
+      en: { name: nameEn || name, summary: brief },
+      es: { name: String(labels.es || name), summary: String(summary.es || summary["zh-CN"] || brief) },
+      fr: { name: String(labels.fr || name), summary: String(summary.fr || summary["zh-CN"] || brief) },
+      ja: { name: String(labels.ja || name), summary: String(summary.ja || summary["zh-CN"] || brief) },
+    };
+    // The payload repeats zh in es/fr/ja (its own stated posture); count it so a
+    // future real translation shows up as the count dropping, not as silence.
+    for (const l of ["es", "fr", "ja"]) {
+      if (String(labels[l] ?? "") === String(labels["zh-CN"] ?? "") && String(labels[l] ?? "")) {
+        out.fallbackLocales[l] = (out.fallbackLocales[l] ?? 0) + 1;
+      }
+    }
+
+    out.entries.push({
+      id: `capability:${rawId}`,
+      slug: blueprintSlug("capability", rawId),
+      category: "capability",
+      marketCategory: null,
+      tags: [],
+      canonical: { brief: brief.slice(0, 300) },
+      human,
+      whenToUse,
+      badges: { official: false, facade: false },
+      provenance: { source: CAPABILITY_SOURCE, updatedAt: stamp },
+      entryKind: d.entry && typeof d.entry.kind === "string" ? d.entry.kind : null,
+      capabilityCluster: typeof d.cluster === "string" ? d.cluster : null,
+    });
+  }
+  return out;
 }
 
 // ── TTL-fed source state (registry-bridge pattern, one adapter per source) ───

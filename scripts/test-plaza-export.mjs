@@ -26,6 +26,9 @@ import {
   speciesSlug,
   runExport,
   privateSiteBaseViolation,
+  loadBlueprintSources,
+  buildBlueprintMaterials,
+  blueprintGateViolations,
 } from "./plaza-export.mjs";
 import { createStubServer } from "./fixtures/stub-catalog-server.mjs";
 import fs from "node:fs";
@@ -474,9 +477,13 @@ test("a lost marketplace manifest fails the run; stale replay keeps the old face
 test("full export on green fixture writes all artifact kinds with three species", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "plaza-export-"));
   const fixture = path.join(dir, "fixture.json");
-  fs.writeFileSync(fixture, JSON.stringify(mkFixture()));
+  const fx = mkFixture();
+  // 本测只锁材料物种的产物形状；蓝图三源显式缺席（`blueprint: null` = D4 退化），
+  // 三新物种的落地由后面的 blueprint 专项测覆盖。
+  fx.blueprint = null;
+  fs.writeFileSync(fixture, JSON.stringify(fx));
   const r = await runExport({ fixture, outDir: path.join(dir, "gen") });
-  assert.deepEqual(r.counts, { packs: 2, skills: 2, mcpServers: 2, facades: 0, officialData: 0, tools: 3 });
+  assert.deepEqual(r.counts, { packs: 2, skills: 2, mcpServers: 2, facades: 0, officialData: 0, components: 0, domains: 0, capabilities: 0, tools: 3 });
   for (const f of ["snapshot.json", "catalog.json", "marketplace.json", "llms.txt", "llms-full.txt", "infrastructure.md", "counts.json", "skills-snapshot.json"]) {
     assert.ok(fs.existsSync(path.join(dir, "gen", f)), `${f} written`);
   }
@@ -656,6 +663,7 @@ test("full export spans five species with counts and material pages", async () =
   const fx = mkFixture();
   fx.facades = [mkFacade("law-assistant"), mkFacade("data-bot", { status: "paused" })];
   fx.dataAnchors = [mkAnchor("gdp"), mkAnchor("cpi"), mkAnchor("cn-region-bj", { kind: "entity", name: "CN11", source: "1" })];
+  fx.blueprint = null; // 材料物种口径专项：蓝图三源缺席，不影响五物种对账
   fs.writeFileSync(fixture, JSON.stringify(fx));
   const r = await runExport({ fixture, outDir: path.join(dir, "gen") });
   // 真实口径（五物种各归各类）：packs 只数 pack——部署类物种不再并入
@@ -878,4 +886,140 @@ test("a failed depth fetch reds instead of publishing a green '0 tools'", () => 
     lintAiReadable(pages).some((v) => v.includes("surface incomplete (0/3)")),
     "depth failure is red, not a self-sufficient 'Public tools: 0'",
   );
+});
+
+// ── blueprint species (platform-blueprint-catalog 2.1–2.4) ──────────────────
+//
+// 三新物种走同一条导出管线、同一套闸：入册 → G1 对源计数 → G2 注释形状 →
+// G3 冷读 → 三处机器面同计数。反向用例（缺 whenToUse 的 component 条目必须
+// 让导出红并点名）与正向用例成对，避免「接线写错也不报」。
+test("species enums agree on the appended values (drift gate)", async () => {
+  const { SUPPLY_SPECIES, SUPPLY_SPECIES_VERSION } = await import("../facet/supply-catalog.js");
+  const cats = buildCatalog([]).categories;
+  const added = ["component", "domain", "capability"];
+  // 两处枚举各自保留自己的历史名（supply 的 data-anchor vs plaza 的 official-data），
+  // 但追加的三物种必须同名同序 —— 任一处漏改，这条就红。
+  assert.deepEqual(cats.slice(-3), added);
+  assert.deepEqual(SUPPLY_SPECIES.slice(-3), added);
+  assert.equal(cats.includes("official-data"), true, "plaza keeps its own older name");
+  assert.equal(SUPPLY_SPECIES.includes("data-anchor"), true, "supply keeps its own older name");
+  assert.equal(SUPPLY_SPECIES_VERSION, 4);
+  assert.equal(buildCatalog([]).categoryEnumVersion, 2);
+});
+
+test("blueprint species: three sources land with counts, pages and one census", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "plaza-blueprint-"));
+  const fixture = path.join(dir, "fixture.json");
+  fs.writeFileSync(fixture, JSON.stringify(mkFixture())); // 未声明 blueprint → 读工作区真源
+
+  const r = await runExport({ fixture, outDir: path.join(dir, "gen") });
+  const sources = loadBlueprintSources();
+  const expected = buildBlueprintMaterials(sources);
+  const cat = JSON.parse(fs.readFileSync(path.join(dir, "gen", "catalog.json"), "utf8"));
+
+  // 枚举 v2 且三物种作为追加值出现（不重载旧值）
+  assert.equal(cat.categoryEnumVersion, 2);
+  assert.deepEqual(cat.categories.slice(-3), ["component", "domain", "capability"]);
+
+  // G1 对源：计数逐项相等
+  assert.equal(r.counts.components, sources.index.components.length);
+  assert.equal(r.counts.domains, sources.domains.domains.filter((d) => d.visibility !== "internal").length);
+  assert.equal(r.counts.capabilities, sources.capabilities.domains.length);
+  assert.equal(expected.excludedInternal, sources.domains.domains.filter((d) => d.visibility === "internal").length);
+
+  // internal 域不得泄漏
+  for (const d of sources.domains.domains.filter((x) => x.visibility === "internal")) {
+    assert.equal(cat.materials.some((m) => m.id === `domain:${d.id}`), false, `${d.id} leaked into the public catalog`);
+  }
+
+  // 抽样形状：三物种各 ≥1 条，brief/human/whenToUse/provenance 齐备
+  for (const species of ["component", "domain", "capability"]) {
+    const sample = cat.materials.filter((m) => m.category === species);
+    assert.ok(sample.length >= 1, `${species} present`);
+    for (const m of sample) {
+      assert.ok(m.canonical?.brief, `${m.id} brief`);
+      assert.ok(m.whenToUse, `${m.id} whenToUse`);
+      assert.ok(m.provenance?.source && m.provenance?.updatedAt, `${m.id} provenance`);
+      for (const l of ["zh-CN", "en", "es", "fr", "ja"]) assert.ok(m.human?.[l]?.name, `${m.id} human.${l}.name`);
+    }
+  }
+  const comp = cat.materials.find((m) => m.category === "component");
+  assert.equal(comp.provenance.source, "facet-components");
+  assert.ok(comp.schemaPath && comp.guidePath, "component entry names its schema + guide");
+  const dom = cat.materials.find((m) => m.category === "domain");
+  assert.match(dom.provenance.updatedAt, /^\d{4}-\d{2}-\d{2}/, "domain as-of is the evidence date");
+  const cap = cat.materials.find((m) => m.category === "capability");
+  assert.ok("entryKind" in cap, "capability entry carries its entry kind (internal marked)");
+
+  // 物料页：三物种各一页，冷读三问齐（As of 是日期，即使源 as-of 是包版本）
+  const page = fs.readFileSync(path.join(dir, "gen", "materials", `${comp.slug}.md`), "utf8");
+  assert.match(page, /## What this is/);
+  assert.match(page, /## How to obtain/);
+  assert.match(page, /As of: 20\d\d-\d\d-\d\d/);
+  assert.match(page, /Source as-of: \d+\.\d+\.\d+/, "a version as-of is printed beside the export date");
+
+  // 三处计数一致：counts.json / catalog.json / llms.txt / infrastructure.md
+  const counts = JSON.parse(fs.readFileSync(path.join(dir, "gen", "counts.json"), "utf8"));
+  assert.equal(counts.components, cat.counts.components);
+  assert.equal(counts.domains, cat.counts.domains);
+  assert.equal(counts.capabilities, cat.counts.capabilities);
+  assert.deepEqual(counts.blueprint.sources, { component: "facet-components", domain: "domain-catalog", capability: "capability-domains" });
+  const llms = fs.readFileSync(path.join(dir, "gen", "llms.txt"), "utf8");
+  assert.ok(llms.includes(`## Blueprint species (what you can build WITH)`), "llms names the blueprint section");
+  assert.ok(llms.includes(`Components (${cat.counts.components})`), "llms carries the component count");
+  assert.ok(llms.includes(`Business domains (${cat.counts.domains} public)`), "llms carries the public domain count");
+  assert.ok(llms.includes(`Capability axes (${cat.counts.capabilities})`), "llms carries the capability count");
+  const infra = fs.readFileSync(path.join(dir, "gen", "infrastructure.md"), "utf8");
+  assert.ok(infra.includes(`| component | ${cat.counts.components} |`), "census: component");
+  assert.ok(infra.includes(`| domain | ${cat.counts.domains} |`), "census: domain");
+  assert.ok(infra.includes(`| capability | ${cat.counts.capabilities} |`), "census: capability");
+  assert.ok(infra.includes(`| pack | ${cat.counts.packs} |`), "census: pack (same source as catalog counts)");
+});
+
+test("blueprint G1: a component with no 'When to use' guide reds the export and names the row", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "plaza-bp-red-"));
+  const fixture = path.join(dir, "fixture.json");
+  const fx = mkFixture();
+  fx.blueprint = {
+    index: { version: "9.9.9", components: [{ id: "no-guide", name: "No guide", description: "d", guidePath: "docs/for-agents/none.md" }] },
+    guides: {},
+    domains: null,
+    capabilities: null,
+  };
+  fs.writeFileSync(fixture, JSON.stringify(fx));
+  await assert.rejects(
+    () => runExport({ fixture, outDir: path.join(dir, "gen") }),
+    (err) => /G1 component: dropped 1 row\(s\).*no-guide.*When to use/.test(err.message),
+  );
+  assert.equal(fs.existsSync(path.join(dir, "gen", "catalog.json")), false, "red export writes zero artifacts");
+});
+
+test("blueprint D4: an absent source is an honest empty species, not a failed export", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "plaza-bp-absent-"));
+  const fixture = path.join(dir, "fixture.json");
+  const fx = mkFixture();
+  fx.blueprint = null;
+  fs.writeFileSync(fixture, JSON.stringify(fx));
+  const r = await runExport({ fixture, outDir: path.join(dir, "gen") });
+  assert.equal(r.counts.components, 0);
+  assert.equal(r.counts.domains, 0);
+  assert.equal(r.counts.capabilities, 0);
+  const counts = JSON.parse(fs.readFileSync(path.join(dir, "gen", "counts.json"), "utf8"));
+  assert.deepEqual(counts.blueprint.sources, { component: "unavailable", domain: "unavailable", capability: "unavailable" });
+});
+
+test("blueprint gate: source count drift is a violation even when every row survived", () => {
+  const bp = buildBlueprintMaterials({
+    index: { version: "1.0.0", components: [{ id: "one", name: "One", description: "d", guidePath: "g.md" }] },
+    guides: { "g.md": "## When to use\n\n- Use one.\n" },
+    domains: null,
+    capabilities: null,
+  });
+  const ids = new Set(bp.materials.map((m) => m.id));
+  assert.deepEqual(blueprintGateViolations(bp, ids), [], "green when exported == source");
+  // Source grew after projection (a row the exporter never saw): caught by count.
+  bp.sourceCounts.component = 2;
+  assert.ok(blueprintGateViolations(bp, ids).some((v) => /exported=1, source=2/.test(v)));
+  // A projected id that never reached the catalog: caught by set equality.
+  assert.ok(blueprintGateViolations(bp, new Set()).some((v) => /"component:one" projected but missing/.test(v)));
 });

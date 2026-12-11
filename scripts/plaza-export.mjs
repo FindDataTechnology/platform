@@ -37,6 +37,14 @@ import fs from "node:fs";
 import { isEntrypoint } from "./lib/entrypoint.mjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+// Blueprint species projection (platform-blueprint-catalog D3): the projectors
+// are pure functions that live with the other species projectors, so the facet
+// runtime and this exporter share one definition of every row shape.
+import {
+  projectComponentEntries,
+  projectDomainEntries,
+  projectCapabilityEntries,
+} from "../facet/supply-catalog.js";
 
 const PLAZA_NAME = {
   zh: "壹座·智能体素材广场",
@@ -116,10 +124,13 @@ function privateIpv6Reason(ip) {
   if (/^f[cd][0-9a-f]{2}:/.test(lower) || /^fe[89ab][0-9a-f]:/.test(lower)) return "a private IPv6";
   return null;
 }
-const CATEGORY_ENUM_VERSION = 1;
+const CATEGORY_ENUM_VERSION = 2;
 // The closed category enumeration (agent-materials-plaza spec: new species
 // extend this with a version bump, never overload an existing value).
-const CATEGORY_ENUM = ["pack", "skill", "mcp", "facade", "official-data"];
+// v2 (platform-blueprint-catalog): component / domain / capability appended as
+// the sixth–eighth categories — the platform's own blueprint (what you can
+// build WITH) beside the five material species (what you can build from).
+const CATEGORY_ENUM = ["pack", "skill", "mcp", "facade", "official-data", "component", "domain", "capability"];
 const SKILLS_PAGE_SIZE = 500;
 
 // ── capability-domain map (add-capability-domain-overview) ──────────────────
@@ -136,6 +147,87 @@ let _capabilityDomains = null;
 export function loadCapabilityDomains() {
   if (!_capabilityDomains) _capabilityDomains = JSON.parse(fs.readFileSync(CAPABILITY_DOMAINS_PATH, "utf8"));
   return _capabilityDomains;
+}
+
+// ── blueprint species sources (platform-blueprint-catalog 2.1–2.3) ──────────
+// Three workspace sources, read at export time, never a runtime dependency:
+//   · facet-components: capability index + the agent guides it points at
+//   · domain catalog:   web/public/domains.json (16 domains, 1 internal)
+//   · capability axes:  site-plaza/capability-domains.json (already loaded above)
+//
+// The public snapshot CI exports from does not carry `packages/facet-components`
+// (the npm package lives in the private repo — design D4), so an ABSENT source
+// degrades to an honest empty species: counts say `unavailable`, the export does
+// not fail, and no row is invented. A PRESENT-but-malformed source is different
+// — the projector names it and the G1 gate reds, because that is drift.
+export const BLUEPRINT_SOURCE_FILES = Object.freeze({
+  componentIndex: "packages/facet-components/schemas/capability-index.json",
+  componentRoot: "packages/facet-components",
+  domains: "web/public/domains.json",
+  capabilities: "site-plaza/capability-domains.json",
+});
+const REPO_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+export function loadBlueprintSources({ root = REPO_ROOT, readFile = (p) => fs.readFileSync(p, "utf8") } = {}) {
+  const readJsonOrNull = (rel) => {
+    try {
+      return JSON.parse(readFile(path.join(root, rel)));
+    } catch {
+      return null; // absent (or unreadable) = the honest-empty case, named in counts
+    }
+  };
+  const index = readJsonOrNull(BLUEPRINT_SOURCE_FILES.componentIndex);
+  let guides = null;
+  if (index && Array.isArray(index.components)) {
+    guides = {};
+    for (const c of index.components) {
+      const gp = c && typeof c.guidePath === "string" ? c.guidePath : "";
+      if (!gp || gp in guides) continue;
+      try {
+        guides[gp] = readFile(path.join(root, BLUEPRINT_SOURCE_FILES.componentRoot, gp));
+      } catch {
+        // a specific missing guide drops its own row(s) and is named by the
+        // projector's droppedRows — the species itself stays available
+      }
+    }
+  }
+  return {
+    index,
+    guides,
+    domains: readJsonOrNull(BLUEPRINT_SOURCE_FILES.domains),
+    capabilities: readJsonOrNull(BLUEPRINT_SOURCE_FILES.capabilities),
+  };
+}
+
+/** Run the three blueprint projectors over one set of sources and flatten the
+ *  entries into catalog materials. Returns the projections too: the export needs
+ *  their `source` / `dropped` / `malformed` / `fallbackLocales` for G1 and for
+ *  counts.json's honesty block. */
+export function buildBlueprintMaterials(sources = loadBlueprintSources()) {
+  const component = projectComponentEntries(sources.index ?? null, sources.guides ?? null);
+  const domain = projectDomainEntries(sources.domains ?? null);
+  const capability = projectCapabilityEntries(sources.capabilities ?? null);
+  const materials = [...component.entries, ...domain.entries, ...capability.entries];
+  const listOf = (payload, key) => (payload && Array.isArray(payload[key]) ? payload[key].length : null);
+  return {
+    materials,
+    projections: { component, domain, capability },
+    total: materials.length,
+    sources: {
+      component: component.source,
+      domain: domain.source,
+      capability: capability.source,
+    },
+    // Source-side counts for G1 (null = source absent this run). Domain's is the
+    // PUBLIC count: the internal domains are excluded by rule, and the exclusion
+    // is reported separately so "15 of 16" is visible instead of a silent 15.
+    sourceCounts: {
+      component: listOf(sources.index, "components"),
+      domain: listOf(sources.domains, "domains") == null ? null : listOf(sources.domains, "domains") - (domain.excludedInternal ?? 0),
+      capability: listOf(sources.capabilities, "domains"),
+    },
+    excludedInternal: domain.excludedInternal ?? 0,
+  };
 }
 
 export function buildCapabilityDomainsMarkdown(domains = loadCapabilityDomains()) {
@@ -735,12 +827,18 @@ export function buildPreview(materials) {
   return out;
 }
 
-export function buildCatalog(materials) {
+export function buildCatalog(materials, { generatedAt = null } = {}) {
   return {
     schema: "yizuo-agent-materials-plaza/catalog@2",
     categoryEnumVersion: CATEGORY_ENUM_VERSION,
     categories: CATEGORY_ENUM,
-    generatedAt: materials[0]?.provenance.updatedAt ?? null,
+    // `generatedAt` is the EXPORT's date, passed in by the caller. It used to be
+    // inferred from `materials[0].provenance.updatedAt`, which only held while
+    // every species' provenance was a date — a component's as-of is its package
+    // version (platform-blueprint-catalog 1.1), so an empty-listing run would
+    // have stamped the whole catalog "1.0.0". The fallback stays for callers
+    // that only have a material list.
+    generatedAt: generatedAt ?? materials[0]?.provenance?.updatedAt ?? null,
     count: materials.length,
     counts: {
       // 真实口径（五物种各归各类）：packs 只数 pack；facade/official-data
@@ -753,9 +851,14 @@ export function buildCatalog(materials) {
       // 合成一个「agents」总数就是这次要拆掉的口径（fix-supply-machine-faces 3.1）。
       facades: materials.filter((m) => m.category === "facade").length,
       officialData: materials.filter((m) => m.category === "official-data").length,
+      // 蓝图三物种（platform-blueprint-catalog）：平台自己能拼什么，与材料物种
+      // 分开报数 —— 混进任何已有计数都会让「材料有几个」这个口径失真。
+      components: materials.filter((m) => m.category === "component").length,
+      domains: materials.filter((m) => m.category === "domain").length,
+      capabilities: materials.filter((m) => m.category === "capability").length,
       tools: materials.reduce((n, m) => n + (m.toolCount ?? 0), 0),
     },
-    materials: materials.map(({ id, slug, category, marketCategory, tags, contents, canonical, human, whenToUse, badges, tools, toolCount, license, provider, endpoint, repositoryUrl, provenance, evidence, runnable, deployment, anchorKind, anchorSource }) => {
+    materials: materials.map(({ id, slug, category, marketCategory, tags, contents, canonical, human, whenToUse, badges, tools, toolCount, license, provider, endpoint, repositoryUrl, provenance, evidence, runnable, deployment, anchorKind, anchorSource, schemaPath, guidePath, packageVersion, domainAccess, domainEntry, entryKind, capabilityCluster }) => {
       const entry = { id, slug, category, marketCategory, tags, canonical, human, whenToUse, badges, provenance };
       // Curation evidence survives the catalog projection (curation-evidence):
       // a material the market lists must be able to say what was reviewed and
@@ -778,6 +881,22 @@ export function buildCatalog(materials) {
       if (category === "official-data") {
         entry.anchorKind = anchorKind;
         entry.anchorSource = anchorSource;
+      }
+      // 蓝图三物种的差异化字段同样按物种条件挂进解构白名单：漏一处，消费者
+      // 就永远拿不到「这条组件读哪个 schema / 这个域从哪进 / 这条能力有没有
+      // 对外面」。三个分支互不重叠，不会把字段挂到别的物种上。
+      if (category === "component") {
+        entry.schemaPath = schemaPath;
+        entry.guidePath = guidePath;
+        entry.packageVersion = packageVersion;
+      }
+      if (category === "domain") {
+        entry.domainAccess = domainAccess;
+        entry.domainEntry = domainEntry;
+      }
+      if (category === "capability") {
+        entry.entryKind = entryKind;
+        entry.capabilityCluster = capabilityCluster;
       }
       return entry;
     }),
@@ -830,6 +949,31 @@ An official data anchor is a reference point consumed through the data plane, no
 installed. ${m.anchorSource ? `Native source: \`${m.anchorSource}\`. ` : ""}It reaches agents through the DAAS / business supply surface (the same catalog this entry's provenance names).
 `;
   }
+  if (m.category === "component") {
+    return `## How to obtain
+
+A paradigm component is code you compose WITH, not a package you install alone:
+it ships in \`@finddatatechnology/facet-components\`${m.packageVersion ? ` (v${m.packageVersion})` : ""}.
+Read its declarative schema and its agent guide in that package:
+
+    ${m.schemaPath ?? "(schema path not reported)"}
+    ${m.guidePath ?? "(guide path not reported)"}
+`;
+  }
+  if (m.category === "domain") {
+    return `## How to obtain
+
+A domain is a business-solution face, reached rather than installed.
+${m.domainEntry ? `Public entry: ${m.domainEntry}\n` : "It has no public entry point; it is reached through the platform's own surfaces.\n"}Access: **${m.domainAccess ?? "unknown"}** — the access value is the catalog's own, not a promise this page adds.
+`;
+  }
+  if (m.category === "capability") {
+    return `## How to obtain
+
+A capability axis is the platform's own narrative plane — documentation, not an
+installable material. ${m.entryKind === "internal" ? "Its entry point is **internal**: the axis is described publicly, but it exposes no public surface." : `Public entry kind: **${m.entryKind ?? "unknown"}**.`}
+`;
+  }
   const obtainCli = `npx @finddatatechnology/facet install ${m.id.replace("pack:", "")}`;
   const marketUrl = `${base}/#/packs`;
   return `## How to obtain
@@ -877,9 +1021,19 @@ function toolsSection(m) {
   return lines.join("\n");
 }
 
-export function buildMaterialPages(materials, base, _generatedAt) {
+export function buildMaterialPages(materials, base, generatedAt) {
   const pages = [];
   for (const m of materials) {
+    // `provenance.updatedAt` is a DATE for the network species and a VERSION /
+    // "unknown" for the blueprint species (a component's as-of IS its package
+    // version, task 1.1 — there is no per-component date to report). The page's
+    // "As of:" line stays a date either way: it is the export that observed the
+    // row, so an undated source as-of is printed beside it, not instead of it.
+    const sourceStamp = String(m.provenance.updatedAt ?? "");
+    const stamped = /^\d{4}-\d{2}-\d{2}/.test(sourceStamp);
+    const asOfLine = stamped
+      ? `Provenance: ${m.provenance.source} · As of: ${sourceStamp}`
+      : `Provenance: ${m.provenance.source} · Source as-of: ${sourceStamp || "unknown"} · As of: ${generatedAt}`;
     const title = m.human.en.name && m.human.en.name !== m.human["zh-CN"].name
       ? `# ${m.human.en.name} / ${m.human["zh-CN"].name}`
       : `# ${m.human["zh-CN"].name}`;
@@ -898,15 +1052,37 @@ ${m.category === "official-data" ? `- Anchor kind: ${m.anchorKind ?? "catalog"}$
 ${obtainSection(m, base)}${toolsSection(m)}${contentsSection(m)}
 ## As of
 
-Provenance: ${m.provenance.source} · As of: ${m.provenance.updatedAt}
+${asOfLine}
 `;
     pages.push({ name: `materials/${m.slug}.md`, content: body, material: m });
   }
   return pages;
 }
 
-export function buildInfrastructurePage(generatedAt, base) {
+export function buildInfrastructurePage(generatedAt, base, catalog = null) {
   const capabilities = buildCapabilityDomainsMarkdown();
+  // 物种普查（platform-blueprint-catalog 2.4）：三个机器面（catalog.json /
+  // llms.txt / infrastructure.md）报同一组计数。传 null 时整段省略 —— 老调用方
+  // 拿到的是与之前逐字节相同的页面。
+  const census = catalog
+    ? `
+
+## 物种普查 / Species census
+
+| Category | Count | What it is |
+| -------- | ----- | ---------- |
+| pack | ${catalog.counts.packs} | 可安装的功能集快照 |
+| skill | ${catalog.counts.skills} | 随 pack 分发的技能 |
+| mcp | ${catalog.counts.mcpServers} | 可连接的 MCP 服务器（${catalog.counts.tools} 个公开工具） |
+| facade | ${catalog.counts.facades} | 已部署的 agent 服务面 |
+| official-data | ${catalog.counts.officialData} | 官方数据锚 |
+| component | ${catalog.counts.components ?? 0} | 范式组件（facet-components 的 capability index） |
+| domain | ${catalog.counts.domains ?? 0} | 公开业务域（internal 域不入册） |
+| capability | ${catalog.counts.capabilities ?? 0} | 平台能力轴 |
+
+同一组计数亦见 catalog.json 的 \`counts\` 与 counts.json 的 \`byCategory\`。
+`
+    : "";
   const zh = `# 壹座·智能体素材广场 —— 基础设施说明（zh 镜像见文末）
 
 壹座·智能体素材广场（Yizuo Agent Materials Plaza）是面向人与 AI 的素材总览面。它呈现三件事：平台提供了哪些素材、这些素材如何被供给、此刻有哪些素材在场。
@@ -926,7 +1102,7 @@ export function buildInfrastructurePage(generatedAt, base) {
 - AI：本文件、catalog.json、每素材一页的 materials/*.md（稳定地址），以及 A2A 服务端点。
 
 ${capabilities}
-
+${census}
 ---
 zh 镜像：上表即全文；本页自足，不依赖站点其他章节。Provenance: facet market · As of: ${generatedAt}
 `;
@@ -984,6 +1160,25 @@ export function buildLlmsTxt(catalog, base, generatedAt) {
   lines.push("", "## For humans", "");
   lines.push(`- [The plaza site](${base}/): five-locale narrative face — what materials exist, how they are supplied, live inventory.`);
   lines.push(`- [Market actions](${base}/#/packs): browse, subscribe, install — the action layer on the same truth.`);
+  // 蓝图三物种（platform-blueprint-catalog）：与材料物种分开成节——它们回答的是
+  // 「平台自己能拼什么」，不是「货架上有什么」；计数与 catalog.json / counts.json
+  // 同源同值（物种普查）。
+  const components = by("component");
+  const domains = by("domain");
+  const caps = by("capability");
+  lines.push("", "## Blueprint species (what you can build WITH)", "");
+  lines.push(
+    `- Components (${components.length}) — paradigm UI components and hooks from \`@finddatatechnology/facet-components\`; each entry names its schema and agent guide.`,
+  );
+  lines.push(
+    `- Business domains (${domains.length} public) — platform domain solutions with their problem statement, access posture and evidence as-of.`,
+  );
+  lines.push(
+    `- Capability axes (${caps.length}) — the platform's own capability planes, with an explicit boundary and entry kind (\`internal\` = no public surface).`,
+  );
+  lines.push(
+    `Every entry carries the same shape as a material (canonical brief, five-locale human, whenToUse, provenance) in \`${base}/catalog.json\` under \`category\`: \`component\` / \`domain\` / \`capability\`.`,
+  );
   lines.push("", buildCapabilityDomainsMarkdown());
   return `${lines.join("\n")}\n`;
 }
@@ -1012,6 +1207,41 @@ export function projectionLossViolations(label, payload, endpoint) {
     out.push(
       `G1 ${label}: ${endpoint} coerced ${coerced} row(s) (required field was not a string) — published entries would carry blank fields`,
     );
+  }
+  return out;
+}
+
+// ── G1 for the blueprint species (platform-blueprint-catalog 2.2) ────────────
+// Each blueprint species is reconciled against its OWN source, the same way the
+// material species are:
+//   · source absent  → no violation (D4 honest-empty; counts say unavailable);
+//   · source present → exported count must equal the source count, every
+//     projected id must have landed in the catalog (catches mapping drops), and
+//     any dropped/coerced row is named — a silently shorter catalog is exactly
+//     what this gate exists to make impossible.
+export function blueprintGateViolations(blueprint, catalogIds) {
+  if (!blueprint || !blueprint.projections) return [];
+  const out = [];
+  const rows = [
+    ["component", blueprint.projections.component, BLUEPRINT_SOURCE_FILES.componentIndex],
+    ["domain", blueprint.projections.domain, BLUEPRINT_SOURCE_FILES.domains],
+    ["capability", blueprint.projections.capability, BLUEPRINT_SOURCE_FILES.capabilities],
+  ];
+  for (const [species, proj, file] of rows) {
+    if (proj.source === "unavailable") continue;
+    if (proj.malformed) out.push(`G1 ${species}: ${file} is malformed — ${proj.malformed}`);
+    if (proj.dropped > 0) {
+      const named = proj.droppedRows.map((r) => `${r.id ?? "(no id)"}: ${r.reason}`).join("; ");
+      out.push(`G1 ${species}: dropped ${proj.dropped} row(s) with no usable shape — ${named}`);
+    }
+    if (proj.coerced > 0) out.push(`G1 ${species}: coerced ${proj.coerced} row(s) (a required field had to be synthesized)`);
+    for (const e of proj.entries) {
+      if (!catalogIds.has(e.id)) out.push(`G1 ${species}: "${e.id}" projected but missing from catalog`);
+    }
+    const sourceCount = blueprint.sourceCounts?.[species] ?? null;
+    if (sourceCount != null && proj.entries.length !== sourceCount) {
+      out.push(`G1 ${species}: exported=${proj.entries.length}, source=${sourceCount}${species === "domain" && blueprint.excludedInternal ? ` (${blueprint.excludedInternal} internal excluded by rule)` : ""}`);
+    }
   }
   return out;
 }
@@ -1064,9 +1294,9 @@ export async function runExport({ base = DEFAULT_BASE, siteBase = process.env.PL
     const baseViolation = privateSiteBaseViolation(siteBase);
     if (baseViolation) gateViolations.push(baseViolation);
     gateViolations.push(...lintAnnotationShape(materials).map((v) => `G2 ${v}`));
-    const catalog = buildCatalog(materials);
+    const catalog = buildCatalog(materials, { generatedAt: prev.generatedAt });
     const materialPages = buildMaterialPages(materials, siteBase, prev.generatedAt);
-    const infra = buildInfrastructurePage(prev.generatedAt, siteBase);
+    const infra = buildInfrastructurePage(prev.generatedAt, siteBase, catalog);
     const llms = buildLlmsTxt(catalog, siteBase, prev.generatedAt);
     const pages = [...materialPages, infra];
     gateViolations.push(...lintAiReadable(pages).map((v) => `G3 ${v}`));
@@ -1214,7 +1444,11 @@ async function runFresh({ base, siteBase, outDir, whitelist, generatedAt }) {
   }).filter(Boolean);
   const facadeMaterials = facades.map((f) => annotateFacade(f, generatedAt, "facades-catalog")).filter(Boolean);
   const anchorMaterials = anchors.map((a) => annotateDataAnchor(a, generatedAt, "daas-catalog")).filter(Boolean);
-  const materials = [...packMaterials, ...skillMaterials, ...mcpMaterials, ...facadeMaterials, ...anchorMaterials];
+  // Blueprint species read the workspace (not a network face), so they are
+  // ingested beside the network faces and land in the same material list. An
+  // absent source contributes zero rows and is reported in counts.json.
+  const blueprint = buildBlueprintMaterials();
+  const materials = [...packMaterials, ...skillMaterials, ...mcpMaterials, ...facadeMaterials, ...anchorMaterials, ...blueprint.materials];
 
   // G1 species set-equality: every ingested id must land in the catalog —
   // catches mapping drops. Count equality catches duplicates.
@@ -1243,12 +1477,13 @@ async function runFresh({ base, siteBase, outDir, whitelist, generatedAt }) {
   if (anchorMaterials.length !== anchors.length) {
     gateViolations.push(`G1 data-anchors: exported=${anchorMaterials.length}, source=${anchors.length}${anchorSourceAbsent ? " (source absent)" : ""}`);
   }
+  gateViolations.push(...blueprintGateViolations(blueprint, catalogIds));
 
   gateViolations.push(...lintAnnotationShape(materials).map((v) => `G2 ${v}`));
 
-  const catalog = buildCatalog(materials);
+  const catalog = buildCatalog(materials, { generatedAt });
   const materialPages = buildMaterialPages(materials, siteBase, generatedAt);
-  const infra = buildInfrastructurePage(generatedAt, siteBase);
+  const infra = buildInfrastructurePage(generatedAt, siteBase, catalog);
   const llms = buildLlmsTxt(catalog, siteBase, generatedAt);
   const pages = [...materialPages, infra];
   gateViolations.push(...lintAiReadable(pages).map((v) => `G3 ${v}`));
@@ -1264,8 +1499,8 @@ async function runFresh({ base, siteBase, outDir, whitelist, generatedAt }) {
   // the generation stale so counts.json tells the truth until a source lands and
   // the change-trigger re-exports.
   const anySourceAbsent = facadeSourceAbsent || anchorSourceAbsent;
-  writeArtifacts(outDir, { catalog, materialPages, infra, llms, generatedAt, stale: anySourceAbsent, packsListing: allListed, skillsListing: skills, base, siteBase, marketplace: mp });
-  return { generatedAt, counts: catalog.counts, materials: materials.length, packs: allListed.length, marketplaceCount, stale: anySourceAbsent };
+  writeArtifacts(outDir, { catalog, materialPages, infra, llms, generatedAt, stale: anySourceAbsent, packsListing: allListed, skillsListing: skills, base, siteBase, marketplace: mp, blueprint });
+  return { generatedAt, counts: catalog.counts, materials: materials.length, packs: allListed.length, marketplaceCount, stale: anySourceAbsent, blueprint: { total: blueprint.total, sources: blueprint.sources, excludedInternal: blueprint.excludedInternal } };
 }
 
 function runFixture({ fixture, siteBase, outDir, whitelist, generatedAt, base = "" }) {
@@ -1307,7 +1542,23 @@ function runFixture({ fixture, siteBase, outDir, whitelist, generatedAt, base = 
   }).filter(Boolean);
   const facadeMaterials = facades.map((f) => annotateFacade(f, generatedAt, "fixture://facades-catalog")).filter(Boolean);
   const anchorMaterials = anchors.map((a) => annotateDataAnchor(a, generatedAt, "fixture://data-anchors-catalog")).filter(Boolean);
-  const materials = [...packMaterials, ...skillMaterials, ...mcpMaterials, ...facadeMaterials, ...anchorMaterials];
+  // `blueprint: null` in a fixture = all three blueprint sources absent (the D4
+  // degradation, exercisable without deleting files); `blueprint: {...}` names
+  // the three sources explicitly; absent = read the workspace, as the live run
+  // does (the fixture transport only stands in for NETWORK faces).
+  const EMPTY_BLUEPRINT = { index: null, guides: null, domains: null, capabilities: null };
+  const blueprintSources = "blueprint" in fx
+    ? (fx.blueprint === null
+      ? EMPTY_BLUEPRINT
+      : {
+        index: fx.blueprint.index ?? null,
+        guides: fx.blueprint.guides ?? null,
+        domains: fx.blueprint.domains ?? null,
+        capabilities: fx.blueprint.capabilities ?? null,
+      })
+    : undefined;
+  const blueprint = buildBlueprintMaterials(blueprintSources);
+  const materials = [...packMaterials, ...skillMaterials, ...mcpMaterials, ...facadeMaterials, ...anchorMaterials, ...blueprint.materials];
 
   const catalogIds = new Set(materials.map((m) => m.id));
   for (const s of skills) if (!catalogIds.has(`skill:${s.name}`)) gateViolations.push(`G1 skills: "${s.name}" ingested but missing from catalog`);
@@ -1318,12 +1569,13 @@ function runFixture({ fixture, siteBase, outDir, whitelist, generatedAt, base = 
   if (facadeMaterials.length !== facades.length) gateViolations.push(`G1 facades: exported=${facadeMaterials.length}, source=${facades.length}`);
   for (const a of anchors) if (!catalogIds.has(`anchor:${a.id}`)) gateViolations.push(`G1 data-anchors: "${a.id}" ingested but missing from catalog`);
   if (anchorMaterials.length !== anchors.length) gateViolations.push(`G1 data-anchors: exported=${anchorMaterials.length}, source=${anchors.length}`);
+  gateViolations.push(...blueprintGateViolations(blueprint, catalogIds));
 
   gateViolations.push(...lintAnnotationShape(materials).map((v) => `G2 ${v}`));
 
-  const catalog = buildCatalog(materials);
+  const catalog = buildCatalog(materials, { generatedAt });
   const materialPages = buildMaterialPages(materials, siteBase, generatedAt);
-  const infra = buildInfrastructurePage(generatedAt, siteBase);
+  const infra = buildInfrastructurePage(generatedAt, siteBase, catalog);
   const llms = buildLlmsTxt(catalog, siteBase, generatedAt);
   const pages = [...materialPages, infra];
   gateViolations.push(...lintAiReadable(pages).map((v) => `G3 ${v}`));
@@ -1334,8 +1586,8 @@ function runFixture({ fixture, siteBase, outDir, whitelist, generatedAt, base = 
     throw err;
   }
 
-  writeArtifacts(outDir, { catalog, materialPages, infra, llms, generatedAt, stale: false, packsListing: allListed, skillsListing: skills, base, siteBase, marketplace: fx.marketplace ?? null });
-  return { generatedAt, counts: catalog.counts, materials: materials.length };
+  writeArtifacts(outDir, { catalog, materialPages, infra, llms, generatedAt, stale: false, packsListing: allListed, skillsListing: skills, base, siteBase, marketplace: fx.marketplace ?? null, blueprint });
+  return { generatedAt, counts: catalog.counts, materials: materials.length, blueprint: { total: blueprint.total, sources: blueprint.sources, excludedInternal: blueprint.excludedInternal } };
 }
 
 // The dynamic manifest's plugin `source` is `./packs/<id>/v<version>`, relative
@@ -1366,7 +1618,7 @@ export function marketplaceToStatic(mp, siteBase) {
   };
 }
 
-function writeArtifacts(outDir, { catalog, materialPages, infra, llms, generatedAt, stale, packsListing, skillsListing = null, base = "", siteBase = "", marketplace = null }) {
+function writeArtifacts(outDir, { catalog, materialPages, infra, llms, generatedAt, stale, packsListing, skillsListing = null, base = "", siteBase = "", marketplace = null, blueprint = null }) {
   // The snapshot's `source` and every absolute URL must be the public base.
   // `base` is the catalog loopback the exporter FETCHES from; publishing it
   // (live 2026-12-04: "source": "http://127.0.0.1:3200") made client installs
@@ -1384,7 +1636,37 @@ function writeArtifacts(outDir, { catalog, materialPages, infra, llms, generated
   for (const p of materialPages) fs.writeFileSync(path.join(outDir, p.name), p.content);
   fs.writeFileSync(
     path.join(outDir, "counts.json"),
-    JSON.stringify({ generatedAt, stale, packs: catalog.counts.packs, skills: catalog.counts.skills, mcpServers: catalog.counts.mcpServers, tools: catalog.counts.tools, byCategory: CATEGORY_ENUM.map((c) => ({ category: c, count: catalog.materials.filter((m) => m.category === c).length })), preview: buildPreview(catalog.materials) }, null, 2),
+    JSON.stringify({
+      generatedAt,
+      stale,
+      packs: catalog.counts.packs,
+      skills: catalog.counts.skills,
+      mcpServers: catalog.counts.mcpServers,
+      tools: catalog.counts.tools,
+      facades: catalog.counts.facades,
+      officialData: catalog.counts.officialData,
+      // 蓝图三物种（platform-blueprint-catalog 2.4）：与 catalog.json counts /
+      // byCategory / infrastructure.md 的物种普查同源同值。
+      components: catalog.counts.components,
+      domains: catalog.counts.domains,
+      capabilities: catalog.counts.capabilities,
+      byCategory: CATEGORY_ENUM.map((c) => ({ category: c, count: catalog.materials.filter((m) => m.category === c).length })),
+      // 诚实的退化面：源缺席（D4）与小语种兜底要能在这份计数里读出来，
+      // 而不是等有人去比对源文件才发现少了 9 条。
+      // 键常在：replay 不跑投影，写 null 而不是省略键，避免读方按模式分支。
+      blueprint: blueprint
+        ? {
+          sources: blueprint.sources,
+          excludedInternal: blueprint.excludedInternal ?? 0,
+          localeFallbacks: {
+            component: blueprint.projections.component.fallbackLocales ?? {},
+            domain: blueprint.projections.domain.fallbackLocales ?? {},
+            capability: blueprint.projections.capability.fallbackLocales ?? {},
+          },
+        }
+        : null,
+      preview: buildPreview(catalog.materials),
+    }, null, 2),
   );
   // skills listing rides the snapshot dir for audit (fallback + audit face)
   if (skillsListing) fs.writeFileSync(path.join(outDir, "skills-snapshot.json"), JSON.stringify({ generatedAt, count: skillsListing.length, skills: skillsListing }, null, 2));
@@ -1433,7 +1715,7 @@ if (isEntrypoint(import.meta.url)) {
   try {
     const r = await runExport({ base, siteBase, outDir, fixture, allowStale, previousCatalog });
     const c = r.counts ?? {};
-    console.log(`plaza-export OK: ${r.materials} materials (packs ${c.packs} / skills ${c.skills} / mcp ${c.mcpServers} / tools ${c.tools}), stale=${Boolean(r.stale)}, as of ${r.generatedAt}`);
+    console.log(`plaza-export OK: ${r.materials} materials (packs ${c.packs} / skills ${c.skills} / mcp ${c.mcpServers} / facades ${c.facades} / official-data ${c.officialData} / components ${c.components} / domains ${c.domains} / capabilities ${c.capabilities} / tools ${c.tools}), stale=${Boolean(r.stale)}, as of ${r.generatedAt}`);
   } catch (err) {
     console.error(err.message);
     process.exit(1);

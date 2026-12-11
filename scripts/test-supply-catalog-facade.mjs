@@ -119,10 +119,12 @@ test("a serving status is not overwritten by the undeployed default", () => {
   assert.notEqual(one.deployment.state, UNDEPLOYED);
 });
 
-test("the species enumeration is untouched", async () => {
+test("the species enumeration is append-only and versioned", async () => {
   const mod = await import("../facet/supply-catalog.js");
-  assert.deepEqual(mod.SUPPLY_SPECIES, ["pack", "skill", "mcp", "facade", "data-anchor", "bench-asset", "plugin"]);
-  assert.equal(mod.SUPPLY_SPECIES_VERSION, 3);
+  // v4 (platform-blueprint-catalog): the three blueprint species are APPENDED;
+  // the earlier seven keep their order and meaning.
+  assert.deepEqual(mod.SUPPLY_SPECIES, ["pack", "skill", "mcp", "facade", "data-anchor", "bench-asset", "plugin", "component", "domain", "capability"]);
+  assert.equal(mod.SUPPLY_SPECIES_VERSION, 4);
 });
 
 test("the fallback annotation never yields an empty whenToUse", () => {
