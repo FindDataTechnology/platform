@@ -229,10 +229,21 @@ async function main() {
       if (fs.existsSync(active)) {
         root = path.join(active, "notes");
       } else {
+        // A REAL archive entry carries proposal/tasks; a notes-only directory is
+        // a ghost (born when an earlier note write mis-targeted the archive
+        // path for an active change, 2026-12-11). Ghosts neither attract notes
+        // nor count as "already archived".
         const archiveDir = path.join(process.cwd(), "openspec", "changes", "archive");
-        const hit = fs.existsSync(archiveDir)
-          ? fs.readdirSync(archiveDir).filter((d) => d.endsWith(`-${task.changeId}`)).sort().pop()
-          : null;
+        let hit = null;
+        if (fs.existsSync(archiveDir)) {
+          const cands = fs.readdirSync(archiveDir).filter((d) => d.endsWith(`-${task.changeId}`)).sort();
+          const real = cands.find((d) => {
+            try {
+              return fs.readdirSync(path.join(archiveDir, d)).some((f) => f === "proposal.md" || f === "tasks.md" || f === "tasks.yaml" || f.endsWith(".openspec.yaml"));
+            } catch { return false; }
+          });
+          hit = real ?? null;
+        }
         root = hit ? path.join(archiveDir, hit, "notes") : path.join(active, "notes");
       }
       fs.mkdirSync(root, { recursive: true });
