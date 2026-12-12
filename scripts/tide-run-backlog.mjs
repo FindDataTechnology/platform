@@ -2553,7 +2553,14 @@ if (runnerKind === "facet" || packRef || anyCardPack) {
 // bounded. Each session closes when its task reaches a terminal state, and the
 // process hooks close anything left on exit/SIGINT/SIGTERM, so a crash cannot
 // leak a budget slot.
-const budgetParentId = `backlog:${wave.waveId}`;
+// F30 (2026-12-12): a steward round ATTACHES to the plan wave (stewardAttach-
+// WaveId) — reusing that wave's parentId handed it the wave's HISTORICAL child
+// count, which is already over max-children-per-session after the plan ran, so
+// every steward retry was refused by a budget clock it never spent (measured:
+// entry-wire merge refused 5 consecutive times, career M2/M3 the same). The
+// budget domain is this RUN, not the wave the cards land in: a fresh parent id
+// per run keeps the attach semantics and spends budget on actual children.
+const budgetParentId = stewardAttachWaveId ? `backlog-run:${wave.waveId}:${Date.now()}` : `backlog:${wave.waveId}`;
 const budgetLimits = sessionBudgetLimits();
 const openBudgetSessions = new Set();
 function closeOpenBudgetSessions() {
