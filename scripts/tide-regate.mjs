@@ -289,8 +289,17 @@ async function main() {
   // nothing — a block row would overstate a pending judgement. A filing failure
   // is loud but does not rewrite the gate verdict — admit keeps missing the
   // row, which is the honest state.
+  //
+  // F29 (2026-12-12): a REVIEW card owns a `:review` segment with the same
+  // admittance weight, and it fails the same way when the reviewer lane never
+  // ran `tide review-state` (measured: entry-wire 2.1 lane settled done, gate
+  // pass, but admit kept missing `2.1:review` because no row was ever filed).
+  // A deterministic regate pass on a review card files the same pass row the
+  // lane was supposed to file — the judgement is the gate's own four checks,
+  // not a fabricated verdict. A block/unknown gate files nothing (the lane's
+  // real review may still be owed).
   let review = null;
-  if (!dryRun && task.kind === "verify" && task.changeId && gate.verdict !== "env_gated_pending") {
+  if (!dryRun && (task.kind === "verify" || (task.kind === "review" && gate.verdict === "pass")) && task.changeId && gate.verdict !== "env_gated_pending") {
     try {
       review = fileVerifyReviewRow(task, gate, { byRole, overrideReason });
     } catch (e) {
