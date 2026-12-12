@@ -1,4 +1,13 @@
+---
+stories:
+  - us-st-credential-lifecycle
+---
+
 # Proposal: add-line-credential-refs
+
+## Stories
+
+- `us-st-credential-lifecycle`
 
 ## Why
 

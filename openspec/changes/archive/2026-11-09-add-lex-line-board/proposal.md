@@ -1,3 +1,12 @@
+---
+stories:
+  - us-st-credential-lifecycle
+---
+
+## Stories
+
+- `us-st-credential-lifecycle`
+
 ## Why
 
 finddata `line-onboarding-contract-v2`（B2 主件）交付了七层线接入规约 v2、只读自检门与 lex 知识层（操作 pack `lex-surface-orientation` 已上架 `bYnUd79CqGEHXb79cWDKGg` v1）。七层 L7 呈现层的最后一块缺口是 `/boards/lex`：paas `line-boards` spec 要求「每条已接入产品线一块看板」，现 ADAPTERS 只有 facet/wanxing/wire 三线；lex appCenter 卡片徽标 `early` 按章程 Q3 拍板「跟随看板机制」——看板上线即升 `live`。本单是 B2 tasks §5 的 paas 侧姊妹单（索引单），交付后 B2 门对 lex 的 L7 检查转 PASS。
