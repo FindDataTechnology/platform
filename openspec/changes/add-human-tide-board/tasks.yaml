@@ -130,6 +130,8 @@ tasks:
             url: http://127.0.0.1:8080/#/fleets
           - op: assertText
             text: 我现在该关心什么
+          - op: assertText
+            text: 采样时刻
           - op: screenshot
           - op: screenshot
       - id: story-panorama-visible
@@ -139,6 +141,8 @@ tasks:
             url: http://127.0.0.1:8080/#/fleets?view=stories
           - op: assertText
             text: 产品故事全景
+          - op: assertText
+            text: 采样时刻
           - op: screenshot
       - id: activity-timeline-visible
         kind: browser-steps
@@ -147,6 +151,8 @@ tasks:
             url: http://127.0.0.1:8080/#/fleets?view=activity
           - op: assertText
             text: 系统活动
+          - op: assertText
+            text: 采样时刻
           - op: screenshot
     cls: codeable
 
