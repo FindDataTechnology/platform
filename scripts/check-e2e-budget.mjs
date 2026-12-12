@@ -153,6 +153,7 @@ const KNOWN_FLAKY = new Set([
   "fleet-ops-canvas.spec.js", // canvas paint/embed frames: green 4× standalone 2026-11-13; 0 reds in the six runs above
   "session-navigation-streaming.spec.js", // 3 reds of 6 (43599124908, 43607929997, 43611482706: "new chat leaves the live turn running")
   "session-open.spec.js", // 3 reds of 6 (43602008389, 43607929997, 43624475405: "switch to an unknown session")
+  "task-lifecycle.spec.js", // 2026-12-12 snapshot 33 aggregator job 150398027101: status=flaky, attempts [timedOut×1, passed×1] on the same commit — first attempt hit the spec's own 180s ceiling (it waits up to 120s for a real server to drive a cron job to failed), retry passed; snapshot 30 showed the identical shape. Same commit, different outcome = flake (the ledger's own definition at :160).
   "session-ownership.spec.js", // 2026-12-01 run 46653388386 @ dc0e8b3: "a user's turn events never reach the other user's transcript" red attempt 1, passed retry #1 (flaky:2, same commit) — samples bob's turn count then asserts unchanged after a fixed 1500ms; bob's own view ticks under load, count grows with no real leak (REST disjointness still holds)
   "composer-controls.spec.js", // failed/passed on 46197328520 (retry cleared it); 7/7 standalone ×3 on 42ffcaf8d (7.2s/7.0s/6.2s) — picker first paint races a restart
   // 1023d34, same shape the other way: attempt 1 clean, attempt 2 red on
