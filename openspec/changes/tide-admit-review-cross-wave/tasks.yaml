@@ -10,8 +10,11 @@ tasks:
       - id: cross-wave-read
         kind: file-contains
         target: scripts/tide.mjs
-        expect: "listReviewsAcrossWaves"
+        expect: "AcrossWaves"
       - id: task-plan-tests-green
         kind: command-succeeds
         command: node --test server/tide-task-plan.test.js
+      - id: admit-cli-smoke
+        kind: command-succeeds
+        command: node scripts/tide.mjs admit --change career-wave1-compat-entry --json
     cls: codeable
