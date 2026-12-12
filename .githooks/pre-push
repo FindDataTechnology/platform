@@ -78,6 +78,14 @@ node scripts/check-committed-tree.mjs
 # 2026-12-12 一天五实证，每次代价一刀 CI 红。新写的 /Users/… 本地绿 CI 必挂。
 node scripts/check-no-workspace-absolute.mjs || exit 1
 
+# ── ②c workflow YAML 可解析（2026-12-13：同 step 两个 run 键 → 0 jobs 整刀红）─
+# A malformed ci.yml fails at the WORKFLOW level: zero jobs, no logs, one red
+# run per push. One second here beats a two-minute red at the far end.
+for f in .github/workflows/*.yml .github/workflows/*.yaml; do
+  [ -e "$f" ] || continue
+  python3 -c "import sys,yaml; yaml.safe_load(open(sys.argv[1]))" "$f" || { echo "pre-push: workflow YAML 解析失败: $f"; exit 1; }
+done
+
 # ── ② 只检查这次推送改动的文件 ─────────────────────────────────────────────
 # Judges ONLY the files this push changes: pre-existing debt in untouched files
 # is not the pusher's to clear, and blocking on it would teach people to bypass
