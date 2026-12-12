@@ -160,6 +160,7 @@ const KNOWN_FLAKY = new Set([
   // "subscribe report ends with the next-steps wizard" (+ a same-second
   // preset-restart log), retry passed. Same commit, different outcome = flake.
   "packs.spec.js", // clean attempt 1 / red attempt 2 on 1023d34, same commit
+  "plugins-supply.spec.js", // 2026-12-13 snapshot bbe844fc0 shard 3: "an unavailable roster says so" — plugin-catalog-unavailable not painted within its 5s window (toBeVisible timeout, element not found); SAME code passed shard 3 on the two prior snapshots (4b23e2973, a11583c4d) and the web/packages/e2e diff across them is EMPTY — same code, different outcome under CI load = flake by construction (the ledger's own definition). Remove after several clean rounds.
   // 2026-12-07 v12 run 47779743072 (efec2e4): test 210 "selecting a level emits
   // set_effort and holds until the server confirms" timed out 60s with "element
   // is not stable" then "detached from the DOM" — the composer strip re-renders
