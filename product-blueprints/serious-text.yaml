@@ -1,0 +1,230 @@
+# 产品蓝图：serious-text（识律 · 严肃文本）
+#
+# 依据（每条现状断言都可在仓内复现）：
+# - web/public/domains.json:49-372  serious-text 领域条目：3 个面（gateway_mcp / web / workspace：328-346）、
+#   demo 请求与 expected（source=fd-legal-search-mcp/law_reference，as_of=2026-09-09）、边界与 distinct
+# - web/public/domains.json:277-326  8 个 packBindings：检索套件 required，其余 7 个 optional
+# - market-catalog.json:201-207      fd-legal-search-mcp（provenance 三件套：source/stable_id/as_of）
+# - market-catalog.json:281-287      fd-text-core（预设化查询、垂域以四件配置接入）
+# - market-catalog.json:377-383      lex-ops-mcp（账户视图 + 检索凭据 list/mint/revoke）
+# - site-plaza/capability-domains.json:53-68  legal-text 能力域：boundary「只做检索与文书，不替代通用数据取数面」
+# - PRODUCT.md:47                    五线命名：识律（lex）
+#
+# 实现事实（b7 第 2 轮修订的依据；三个断言在兄弟仓可复现，旧判据与它们冲突，已按此改写）：
+# - 条级引用解析的 stable_id 是 chunk 级，不是条级——兄弟仓 fd-legal-search-mcp 的
+#   fd_legal_search_mcp/tools_law.py 里 stable_id = f"{law_id}:{chunk_no}"；law_reference 的顶层
+#   provenance 取「条级定位锚（所在 chunk）」的三件套；provenance.py 也把 stable_id 定义为
+#   「来源库内稳定标识（如 chunk id …）」
+# - provenance 守卫是 fail-fast 整批拒绝——同仓 provenance.py::ensure_provenance 对任一条缺三件套
+#   直接 raise（tests/test_tools_guide.py 逐字段钉着），没有「逐条过滤后部分返回」这条路径
+# - 识律 web 今天只有营销/文档/控制台页（fd-lex 的 web/src/pages、web/src/admin），没有检索 UI；
+#   检索今天只从 gateway_mcp 面出，workspace 面是带 prompt 的聊天试用入口
+#
+# 三条进入通道（product-blueprints/README.md）：AI 共创产草稿 → 人采用；人直接改本文件
+# （`node scripts/check-product-blueprint.mjs --strict` 兜底）；agent 提议进提案箱，人确认后才写入。
+# 本文件由提案岗按 tide-product-blueprint 契约起草（2026-12-12 b7 试点），b7 第 2 轮按实现事实与
+# 愿景分界（ready vs draft）修订；采用权仍在人。
+schema: product-blueprint/v1
+version: 2
+updated: 2026-12-12
+
+vision: >-
+  律师与研究人员用一句自然语言，拿到按文书口径（法条/决定书/公文）检索的结果，每条带可引用的
+  出处；同一套检索能力在识律 web、MCP 网关与壹座工作区三面一致，不因入口不同换口径。
+
+problem: >-
+  法律与政务文本的检索常常只给关键词命中，不给文书口径与出处；写材料时还得回头人工核对
+  （web/public/domains.json:71）。本仓今天已登记该领域的三类面：MCP 网关 fd-legal-search-mcp
+  （market-catalog.json:201）、识律 web lex.finddatatech.cloud（web/public/domains.json:60-63）、
+  壹座工作区试用入口（web/public/domains.json:200-223）；8 个业务套件以 pack 形式登记，其中
+  「识律 · 法律检索套件」为 required（web/public/domains.json:277-326）。但这些登记只回答
+  「有什么面」，没有一份产品蓝图回答「为什么造、给谁、做成什么样、明确不做什么」，也没有跨三面
+  一致的验收判据——正是本蓝图要补的缺口。
+
+outcomes:
+  - id: O1
+    text: 任一检索结果都能给出 source/stable_id/as_of 三件套；缺一即整批拒绝（fail-fast），不降级为过滤后部分返回
+  - id: O2
+    text: 目标——同一请求在识律 web、MCP 网关、壹座工作区三面返回同一 stable_id 集合；今天只有 MCP 网关面有检索实现
+  - id: O3
+    text: 只装 required 的检索套件即可完成基础检索；加装 optional 套件不改变出处口径
+  - id: O4
+    text: 检索凭据可自查、可吊销；吊销后旧凭据立即 401，用量不再增长
+  - id: O5
+    text: 8 个套件与 3 个面从「domains.json 里的一张清单」（web/public/domains.json:277-326 套件；328-346 三面）变成一份可逐条验收的产品意图
+
+roles:
+  - id: r-lawyer
+    name: 律师
+    wants: 按文书口径拿到可引用的条文/决定书/公文，写材料时不用再回头人工核对
+  - id: r-researcher
+    name: 研究人员
+    wants: 跨法条、类案与指导案例检索，并逐条看到出处（stable_id、as_of）
+  - id: r-agent
+    name: AI agent
+    wants: 只经 MCP 工具面调检索与预设，不关心宿主形态，三处工具语义一致
+  - id: r-ops
+    name: 识律线运营（以 owner 身份）
+    wants: 看到自己账户的 me/usage/billing/quota 视图，并签发与吊销自己名下的检索凭据（不跨 owner）
+
+out_of_scope:
+  - 不出具法律意见、不做胜诉率或风险预测；检索结果引用前须人工复核（web/public/domains.json:138）
+  - 不替代通用数据取数面（site-plaza/capability-domains.json:53-68 的 legal-text boundary：只做检索与文书）
+  - 不把模型训练、量化与私有化交付排期写进本蓝图——这五项义务在 lex-private-distribution-full 台账，按前置门槛执行（openspec/changes/lex-private-distribution-full/proposal.md）
+  - 不承诺文书包 175GB 全量选集口径（同 lex-private-distribution-full 的 Non-Goals）
+  - 不新增第二套检索协议：MCP 面以已登记的 fd-legal-search-mcp 工具为准（market-catalog.json:201-207；web/public/domains.json:330-332），蓝图不另立端点
+  - 不在本仓实现识律的前端与检索服务（产品本体在 lex.finddatatech.cloud：web/public/domains.json:63；market-catalog.json:203。本仓只登记领域、套件与工作区入口：web/public/domains.json:49-372）
+  - 不做跨 owner 的凭据代管与管理员视角：lex-ops-mcp 今天对 mint/revoke 只有 owner-only 上游判定（403 原样透传，无跨 owner 管理面）；跨 owner 治理要另立故事与验收，不在本蓝图冒充已交付
+
+uses:
+  domains:
+    - serious-text
+  capabilities:
+    - legal-text
+
+user_stories:
+  - id: us-st-doc-caliber
+    title: 按文书口径检索条文、决定书与公文
+    as_a: 律师
+    i_want: 用一句自然语言按文书口径（法条/决定书/公文）检索，并限定法域与效力状态
+    so_that: 写材料时先拿到对口径的原文，而不是在通用搜索结果里二次筛选
+    status: ready
+    roles: [r-lawyer, r-researcher]
+    domains: [serious-text]
+    links:
+      # 指针：fd-legal-search-mcp（法条 + 类案检索）与法律垂直包在这一单诞生；
+      # 检索实现的后续演化在兄弟仓 fd-legal-search-mcp，不在本仓归档。
+      changes:
+        - add-vertical-sample-packs
+    acceptance:
+      - id: acc-st-caliber-1
+        given: MCP 网关已登记 fd-legal-search-mcp 且凭据有效（market-catalog.json:201-207）
+        when: 以「行政处罚决定书 罚款幅度」发起检索（同 web/public/domains.json:87 的 quickstart）
+        then: 每条结果携带法规类型与效力状态（category/law_type/law_status）以及 provenance 三件套 source/stable_id/as_of（market-catalog.json:203），其中 stable_id 是 chunk 级「<law_id>:<chunk_no>」；零命中时返回 results=[] 且 count=0，不编造条文，也不用「未命中」文案代替计数
+      - id: acc-st-caliber-2
+        given: 检索《中华人民共和国行政处罚法》第三十二条（web/public/domains.json:200-223 的 demo 请求）
+        when: 走条级引用解析（law_reference 工具）
+        then: 返回该条的 article.no/display/excerpt（从承载它的 chunk 正文切出），顶层 provenance 是「条级定位锚（所在 chunk）」的三件套——stable_id 因此是 chunk 级「<law_id>:<chunk_no>」而非条级 id；同一 stable_id 在同一语料快照下重复读取返回同一正文与 as_of
+
+  - id: us-st-provenance
+    title: 每条结果都可回溯到出处并可引用
+    as_a: 研究人员
+    i_want: 对任一结果读取 provenance（source/stable_id/as_of）并原样引用
+    so_that: 结论能落到可核对的原文，而不是我复述模型的转述
+    status: ready
+    roles: [r-researcher, r-lawyer]
+    domains: [serious-text]
+    links:
+      # 指针：provenance 三件套随 fd-legal-search-mcp 的诞生单一起立的契约。
+      changes:
+        - add-vertical-sample-packs
+    acceptance:
+      - id: acc-st-prov-1
+        given: 任一检索结果
+        when: 读取该结果的 provenance
+        then: source、stable_id、as_of 三件齐全；任一结果缺任一件时 ensure_provenance 抛错、整批调用失败——不做逐条过滤后部分返回
+      - id: acc-st-prov-2
+        given: 同一请求（web/public/domains.json:200-223 的 demo 问题）经网关连续调用两次
+        when: 对比两次返回的 stable_id 集合
+        then: 集合完全相同（同一语料快照下幂等）；不同则判为口径漂移，按事故处理
+
+  - id: us-st-presets
+    title: 常用检索预设直接调用
+    as_a: AI agent
+    i_want: 直接调用已登记的检索预设（如「行政处罚法条款」「指导案例」），不用每次拼提示词
+    so_that: 同一问题在不同会话里得到同一口径的结果
+    status: draft
+    roles: [r-agent]
+    domains: [serious-text]
+    links:
+      # 指针只覆盖「套件/入口免拼提示词」这一层；法律检索预设本身今天不存在
+      # （fd-legal-search-mcp 零 preset 实现；fd-text-core 只有通用预设化查询，见 market-catalog.json:281-287）。
+      changes:
+        - add-vertical-sample-packs
+    acceptance:
+      - id: acc-st-preset-1
+        given: fd-text-core 已提供通用预设化查询（market-catalog.json:281-287），但法律检索预设尚未登记
+        when: 调用预设「行政处罚法条款」并传入法条号
+        then: 目标行为——预设登记后返回结果与其 provenance 三件套，全程无需拼自然语言提示词；今天该预设不存在，本场景在预设条目落库前不可判过
+      - id: acc-st-preset-2
+        given: 请求的预设名不在登记清单里
+        when: 调用该预设
+        then: 目标行为——明确报「预设不存在」并列出可用预设名，不静默回退到通用关键词检索
+
+  - id: us-st-role-suites
+    title: 按业务角色组合套件，基础检索始终在场
+    as_a: 律师
+    i_want: 只装「识律 · 法律检索套件」就能检索；按业务再加合同审查/诉讼/辩护/劳动/文书/政策/自助套件
+    so_that: 我不为用不到的套件付费，也不会在加装套件后丢掉统一的出处口径
+    status: ready
+    roles: [r-lawyer, r-ops]
+    domains: [serious-text]
+    links:
+      # 指针：法律垂直包与套件组装在这一单诞生；8 个 packBindings 的 required/optional
+      # 登记只在 domains.json，本仓没有对应 change。
+      changes:
+        - add-vertical-sample-packs
+    acceptance:
+      - id: acc-st-suite-1
+        given: web/public/domains.json:277-326 登记 8 个 packBindings，检索套件 required、其余 optional
+        when: 只安装 required 的「识律 · 法律检索套件」
+        then: 基础检索与 provenance 可用；未装的 optional 套件不在可用入口里出现
+      - id: acc-st-suite-2
+        given: 已装 required 的检索套件
+        when: 加装「识律 · 合同审查套件」
+        then: 审查面出现，且检索结果的 provenance 口径与加装前逐字段一致
+
+  - id: us-st-three-faces
+    title: 三个面同一份检索能力
+    as_a: 律师与研究人员
+    i_want: 从识律 web、MCP 网关、壹座工作区任一入口发起同一请求，拿到同一口径的结果
+    so_that: 换个入口不用换心智模型，也不用记哪一面才有完整字段
+    status: draft
+    roles: [r-lawyer, r-researcher, r-agent]
+    domains: [serious-text]
+    links:
+      # 指针覆盖 gateway_mcp 面（fd-legal-search-mcp 诞生单）与 workspace 试用的 trial handoff；
+      # web 面是产品本体 fd-lex，本仓只有登记，没有检索 UI。
+      changes:
+        - add-vertical-sample-packs
+        - conversational-build-and-trial
+    acceptance:
+      - id: acc-st-face-1
+        given: 三个面均已登记（gateway_mcp fd-legal-search-mcp / web lex / workspace，web/public/domains.json:328-346）
+        when: 用 demo 的同一请求（web/public/domains.json:200-223）分别从三面发起
+        then: 目标行为——三面都返回该条文的 chunk 级 stable_id 与 as_of 且集合完全相同（不同即口径漂移，按事故处理）；今天只有 gateway_mcp 面有检索实现，web 面是营销/文档/控制台，workspace 面是带 prompt 的聊天试用入口，本场景在三面都接检索前不可判过
+      - id: acc-st-face-2
+        given: 某面暂时不可达（网关 5xx 或 web 超时）
+        when: 从该面发起请求
+        then: 目标行为——返回明确的不可达错误与重试建议，不返回上一次的缓存结果冒充本次结果
+
+  - id: us-st-credential-lifecycle
+    title: 检索凭据可自查、可吊销
+    as_a: 识律线运营
+    i_want: 看到自己账户的 me/usage/billing/quota 视图，并对自己名下检索凭据 list/mint/revoke
+    so_that: 换人或离职时能即时收口，不靠改共享 token
+    status: ready
+    roles: [r-ops]
+    domains: [serious-text]
+    links:
+      # 指针覆盖 lex 凭据轨道接入壹座（line-credential-refs）与 /boards/lex 的账户/凭据/套件视图。
+      changes:
+        - add-line-credential-refs
+        - add-lex-line-board
+    acceptance:
+      - id: acc-st-cred-1
+        given: lex-ops-mcp 已登记（market-catalog.json:377-383），mint/revoke 由上游做 owner-only 判定
+        when: owner 账号 A 调凭据 list
+        then: 只看到自己名下凭据；对他人凭据的 mint/revoke 被上游 owner-only 判定拒绝（403 原样透传），返回的是拒绝而不是空列表
+      - id: acc-st-cred-2
+        given: 成员 A 的检索凭据已被吊销
+        when: 用旧凭据调 fd-legal-search-mcp
+        then: 返回 401，且账户视图的 usage 不再新增该凭据的计量
+
+history:
+  - version: 1
+    date: 2026-12-12
+    note: 首版（b7 试点）：按 domains.json 领域条目与 market-catalog 的三个 MCP 面起草 6 条故事、12 个验收场景；不改既有蓝图与任何 change 的 stories 登记
+  - version: 2
+    date: 2026-12-12
+    note: b7 r2 按实现事实与愿景分界修订：①事实向——acc-st-caliber-2 改 chunk 级 stable_id 语义、acc-st-prov-1 改 fail-fast 整批拒绝、acc-st-caliber-1 改 results=[]+count=0（O1 同步）；②愿景向——us-st-presets 与 us-st-three-faces 降 draft 并改目标行为措辞（今天无法律预设、web/workspace 面无检索实现），跨面一致性判据从 acc-st-prov-2 移入 acc-st-face-1；③角色——r-ops 收为单 owner（lex-ops-mcp 只有 owner-only 上游判定，不写跨 owner 管理员场景），out_of_scope 补跨 owner 代管边界；④每条故事挂归档 change 指针（git 核实存在于 openspec/changes/archive）

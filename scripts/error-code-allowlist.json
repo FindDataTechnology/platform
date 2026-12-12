@@ -1,0 +1,26 @@
+[
+  {
+    "code": "TIDE_SLOT_TIMEOUT",
+    "reason": "Internal worker-pool structured error (server/worker-slots.js): a tide task exceeded its slot watchdog. Never reaches an HTTP response — tide dispatch maps it to the 'interrupted' terminal reason, not a client-facing error."
+  },
+  {
+    "code": "TIDE_SLOT_SHUTDOWN",
+    "reason": "Internal worker-pool structured error (server/worker-slots.js): the pool shut down while a tide task held a slot. Never reaches an HTTP response; it rejects the in-flight dispatch promise."
+  },
+  {
+    "code": "INTERRUPTED_BY_SIGNAL",
+    "reason": "Internal signal-abort error code used only in tide dispatch tests (server/tide-dispatch.test.js) to prove a signalled run settles as 'interrupted', not 'failed'. Not emitted on any HTTP path."
+  },
+  {
+    "code": "totally_new_unregistered",
+    "reason": "Negative-test fixture (lib/error-redaction.test.js): asserts an unknown code flattens to internal_error. Never emitted by any code path."
+  },
+  {
+    "code": "dashboard_plan_invalid",
+    "reason": "Internal materialization invariant (lib/pack-dashboard-spec.js:398): thrown when a pack-store write path receives a plan whose validation already failed. The install route validates BEFORE materialize and responds with its own structured refusal; this throw is the last-line assert and never reaches an HTTP body (facet dashboard lane, 2026-12-11)."
+  },
+  {
+    "code": "dashboard_escape",
+    "reason": "Defense-in-depth path assertion (lib/pack-dashboard-spec.js:421): refuses to write a dashboard asset outside its root. Unreachable when plan validation passed (which rejects traversal); if it ever fires it is a server bug surfaced in logs, not a client-facing error (facet dashboard lane, 2026-12-11)."
+  }
+]

@@ -1,0 +1,56 @@
+--- a/lib/types/connection.js
++++ b/lib/types/connection.js
+@@ -146,9 +146,16 @@
+         syncChain = run.then(() => undefined, () => undefined);
+         return run;
+     }
+-    function scheduleReconnect(error, connectedAt) {
+-        if (disposed || closureFailure !== undefined)
++    function scheduleReconnect(error, connectedAt, unclosed) {
++        // platform-patch: reconnect-after-unclosed-close (2026-12-08).
++        // An unconfirmed close used to end the supervisor for the child's whole
++        // lifetime: no reconnect was scheduled and `closureFailure` blocked every
++        // later generation. Retry on the SAME bounded ladder; the failed cleanup
++        // stays visible via status (lastError) and the caller's log line.
++        if (disposed)
+             return;
++        if (closureFailure !== undefined && unclosed === undefined)
++            return;
+         if (!policy.enabled) {
+             const message = connectedAt !== undefined
+                 ? 'connection lost and reconnect is disabled — registered tools will fail until an HMR reload or Host restart'
+@@ -183,8 +190,16 @@
+         current = undefined;
+         settling = close(record).then((confirmed) => {
+             readiness.resolve({ error: new Error(error) });
+-            if (confirmed)
++            if (confirmed) {
+                 scheduleReconnect(error, record.connectedAt);
++                return;
++            }
++            if (disposed)
++                return;
++            const unclosed = closureFailure;
++            closureFailure = undefined;
++            ctx.logger.warn(`${label}: generation close was not confirmed (${unclosed?.cleanupError ?? 'no cleanup detail'}); retrying on the reconnect ladder`);
++            scheduleReconnect(error, record.connectedAt, unclosed);
+         });
+     }
+     function isStopped() { return disposed || closureFailure !== undefined; }
+@@ -303,8 +318,15 @@
+             current = undefined;
+             const confirmed = await close(record);
+             readiness.resolve({ error: config.expandTemplates ? new Error(diagnostic(error, 'startup')) : error });
+-            if (disposed || !confirmed)
++            if (disposed)
+                 return;
++            if (!confirmed) {
++                const unclosed = closureFailure;
++                closureFailure = undefined;
++                ctx.logger.warn(`${label}: generation close was not confirmed (${unclosed?.cleanupError ?? 'no cleanup detail'}); retrying on the reconnect ladder`);
++                scheduleReconnect(diagnostic(error, 'startup'), undefined, unclosed);
++                return;
++            }
+             if (error instanceof MissingTemplateValue) {
+                 bindingValue = {};
+                 status.update({ state: 'waiting-credentials', lastError: diagnostic(error, 'credential resolution') });

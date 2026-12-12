@@ -1,0 +1,23 @@
+{
+  "id": "zhiyu",
+  "name": "智语",
+  "description": "把萬星·智语装进壹座：入口由本 pack 声明，后端仍由 gateway/zhiyu 提供（不搬实现、不搬数据）。装它 → 导航出现「智语」、/zhiyu 可进；卸它 → 入口与主路由消失，访客嵌入与入会车道不受影响（显示态契约）。",
+  "i18n": {
+    "en": {
+      "name": "Zhiyu",
+      "description": "Bring Wanxing·Zhiyu into Yizuo: this pack declares the entry point while gateway/zhiyu still provides the backend (nothing is moved, no data is copied). Install it → a “Zhiyu” nav item appears and /zhiyu opens; uninstall it → the entry and main route disappear while guest embedding and the join lane stay unaffected (display-state contract)."
+    }
+  },
+  "tags": ["智语", "房间", "内置入口"],
+  "visibility": "public",
+  "category": "tool",
+  "surfaces": [
+    { "container": "nav", "slug": "zhiyu", "i18nKey": "nav.zhiyu", "route": "/zhiyu" }
+  ],
+  "instructions": [
+    {
+      "title": "智语入口",
+      "content": "本 pack 只声明智语的导航入口与 /zhiyu 主路由；房间后端由 gateway/zhiyu 在平台启动时接线，卸载本 pack 不会停止其后端、不会删除房间数据。访客车道 /zhiyu/embed/* 与 /zhiyu/join/* 是第三方的嵌入与入会契约，与是否安装本 pack 无关，始终可用。"
+    }
+  ]
+}

@@ -1,0 +1,356 @@
+{
+  "tabs": {
+    "chat": "Chat",
+    "work": "Work",
+    "inbox": "Inbox",
+    "cron": "Scheduled",
+    "resources": "Library",
+    "zhiyu": "Zhiyu"
+  },
+  "mode": {
+    "chat": "Chat",
+    "work": "Work",
+    "whereChat": "This runs on this phone — direct single-turn",
+    "whereWork": "This runs through Qianmian — dispatched to your team",
+    "whereWorkLocked": "Dispatch needs the team control plane first"
+  },
+  "chatmode": {
+    "title": "Chat",
+    "subtitle": "One-turn answers on this phone — no instance, no pairing.",
+    "placeholder": "Ask, rewrite, translate, summarize…",
+    "send": "Send",
+    "thinking": "Thinking…",
+    "clear": "Clear",
+    "clearConfirm": "Clear this conversation?",
+    "cancel": "Cancel",
+    "keyButton": "Key",
+    "keyTitle": "Model key (sk-)",
+    "keyHint": "Stored only in this device's secure storage. The key rides request headers only — never logs, never shown here. Revoke or rotate it in the Wanxing console.",
+    "keyPlaceholder": "sk-…",
+    "keySave": "Save key",
+    "keySaved": "Model key saved on this device.",
+    "keyReady": "A model key is configured on this device.",
+    "keyClear": "Remove key",
+    "keyClearHint": "Removes it from this device. To revoke it everywhere, rotate it in the console.",
+    "close": "Close",
+    "noKey": "No model key yet — add an sk- key to start chatting.",
+    "badKey": "The stored key is not an sk- model key (wgk- belongs to the tool face).",
+    "offline": "This mode needs the network — there is no on-device model.",
+    "unauthorized": "The gateway rejected this key — rotate it and save a fresh one.",
+    "http": "The gateway refused the request (HTTP {{status}}).",
+    "empty": "The gateway returned an empty reply.",
+    "emptyInput": "Type a message first."
+  },
+  "dispatch": {
+    "title": "Dispatch work",
+    "entry": "Dispatch",
+    "readyShort": "via Qianmian",
+    "notReadyShort": "needs the team control plane",
+    "subtitle": "Teams are dispatched through Qianmian, the control plane that knows your account and packs.",
+    "needsPairing": "Pair your instance first — dispatch carries your account identity.",
+    "needsDispatch": "Dispatch needs the team control plane. It is not connected yet, so this entry stays read-only and never claims a job was dispatched.",
+    "packLabel": "Pack",
+    "packPlaceholder": "pack id",
+    "taskLabel": "Task",
+    "taskPlaceholder": "Describe the job for the team…",
+    "submit": "Dispatch",
+    "dispatched": "Dispatched: fleet {{fleetId}}",
+    "result": {
+      "notReady": "Not dispatched: the team control plane is not connected yet.",
+      "needsPairing": "Not dispatched: pair your instance first.",
+      "unauthorized": "Not dispatched: the control plane rejected your identity.",
+      "unreachable": "Not dispatched: the control plane is unreachable.",
+      "notDeployed": "Not dispatched: that pack is not deployed.",
+      "packMissing": "Not dispatched: that pack is missing.",
+      "badResponse": "Not dispatched: the control plane answered without a fleet id.",
+      "invalidRequest": "Not dispatched: enter a pack id and a task.",
+      "http": "Not dispatched: the control plane refused the request (HTTP {{status}})."
+    }
+  },
+  "pair": {
+    "title": "Connect to your Yizuo",
+    "subtitle": "Mint a pairing code on the web (Settings → Paired devices), then scan or type it to bind this device to your account.",
+    "backToChat": "Back to chat — pairing is only needed for work mode",
+    "scan": "Scan to pair",
+    "scanHint": "The QR carries both the server address and the code — nothing to type.",
+    "cameraDenied": "Camera unavailable — type the server address and the 6-digit code instead.",
+    "serverLabel": "Server address",
+    "serverPlaceholder": "https://your-yizuo.example.com",
+    "codeLabel": "6-digit pairing code",
+    "codePlaceholder": "000000",
+    "submit": "Pair",
+    "submitting": "Pairing…",
+    "errCode": "Invalid or expired code — mint a fresh one and retry.",
+    "errNetwork": "Cannot reach the server — check the address and your network.",
+    "errOldServer": "This server predates device pairing; upgrade Yizuo to use it.",
+    "errUnknown": "Pairing failed — please retry."
+  },
+  "gate": {
+    "connecting": "Connecting…",
+    "rebind": "This device's binding was revoked — pair again."
+  },
+  "chat": {
+    "placeholderTitle": "Chat",
+    "placeholderBody": "The full chat lane lands with tasks 3.x.",
+    "disconnected": "Disconnected",
+    "reconnect": "Reconnect",
+    "placeholder": "Type a message…",
+    "gatedPlaceholder": "Answer the question above to continue…",
+    "stop": "Stop",
+    "attach": "Attach",
+    "regenerate": "Regenerate",
+    "fileDefault": "file",
+    "voiceHold": "Hold to talk",
+    "voiceRelease": "Release to finish, slide up to cancel",
+    "voiceRecording": "Recording · slide up to cancel",
+    "voiceTranscribing": "Transcribing…",
+    "voiceFailed": "Voice transcription failed",
+    "voiceTooLarge": "This recording is over the 25 MB limit — record it in parts"
+  },
+  "voiceCapture": {
+    "entry": "Long recording",
+    "hint": "Meetings and lectures — transcribed as you record",
+    "title": "Long recording",
+    "progress": "{{minutes}} min transcribed / {{total}} slices",
+    "retry": "Retry {{n}} slices",
+    "stop": "Stop and merge",
+    "resultTitle": "Transcript",
+    "close": "Close",
+    "empty": "No speech recognized",
+    "denied": "Microphone permission denied — allow recording in Settings",
+    "startFailed": "Could not start the long recording",
+    "audioFailed": "Recording could not start",
+    "noAudio": "No audio was captured — recording stopped",
+    "budget": "Transcription budget reached — later slices are only buffered"
+  },
+  "cron": {
+    "placeholderTitle": "Scheduled tasks",
+    "placeholderBody": "The task list lands with task 4.3.",
+    "empty": "No scheduled tasks yet",
+    "pause": "Pause",
+    "resume": "Resume",
+    "state": {
+      "scheduled": "Scheduled",
+      "running": "Running",
+      "paused": "Paused",
+      "completed": "Completed",
+      "expired": "Expired",
+      "error": "Error",
+      "manual": "Manual",
+      "queued": "Queued",
+      "failed": "Failed",
+      "interrupted": "Interrupted",
+      "done": "Succeeded"
+    },
+    "interval": {
+      "minute": "Every {{n}} minutes",
+      "hour": "Every {{n}} hours",
+      "day": "Every {{n}} days",
+      "week": "Every {{n}} weeks"
+    }
+  },
+  "resources": {
+    "placeholderTitle": "Resource library",
+    "placeholderBody": "The library lands with task 4.3.",
+    "search": "Search resources…",
+    "empty": "The library is empty — charts and files from chats land here",
+    "type": {
+      "all": "All",
+      "chart": "Charts",
+      "file": "Files"
+    },
+    "count": "{{count}} items",
+    "action": {
+      "open": "Back to source session",
+      "noSession": "No source session",
+      "sessionGone": "Source session is gone",
+      "rename": "Rename",
+      "delete": "Delete",
+      "deleteConfirm": "This cannot be undone. Delete this resource?",
+      "renameFailed": "Rename failed",
+      "deleteFailed": "Delete failed",
+      "emptyTitle": "Name cannot be empty",
+      "renamed": "Renamed",
+      "deleted": "Deleted",
+      "save": "Save",
+      "working": "Working…"
+    }
+  },
+  "settings": {
+    "title": "Settings",
+    "instance": "Server",
+    "reachability": "reachable",
+    "unreachable": "unreachable",
+    "notConnected": "No instance connected. Chat mode works without one; work mode needs a paired instance.",
+    "connectInstance": "Connect an instance",
+    "language": "Language",
+    "unbind": "Unbind this device",
+    "unbindConfirm": "Unbinding clears local pairing and returns to chat mode. Continue?",
+    "confirm": "Unbind",
+    "cancel": "Cancel",
+    "about": "About",
+    "version": "Version",
+    "lang": {
+      "zh": "简体中文",
+      "en": "English"
+    },
+    "checkUpdate": "Check for updates",
+    "checking": "Checking…",
+    "upToDate": "You're on the latest version",
+    "newVersion": "Version {{version}} is available",
+    "download": "Download",
+    "checkFailed": "Couldn't check for updates (the app still works)"
+  },
+  "share": {
+    "title": "Shared session",
+    "tokenLabel": "Share token",
+    "open": "Open",
+    "unavailable": "The share is gone or was revoked."
+  },
+  "common": {
+    "loading": "Loading…",
+    "retry": "Retry",
+    "error": "Something went wrong",
+    "cancel": "Cancel"
+  },
+  "history": {
+    "title": "History",
+    "newSession": "＋ New session",
+    "untitled": "Untitled",
+    "empty": "No sessions yet",
+    "share": "Share this session",
+    "shares": {
+      "title": "Active shares",
+      "loading": "Loading shares…",
+      "empty": "No share links yet",
+      "revoke": "Revoke",
+      "revoking": "Revoking…",
+      "revokeTitle": "Revoke share",
+      "revokeBody": "Links already sent out will stop opening. Revoke this share?",
+      "copied": "Share link copied: {{url}}",
+      "createFailed": "Couldn't create the share: {{message}}",
+      "copyFailed": "Share created, but copying failed — copy it manually: {{url}}",
+      "loadFailed": "Couldn't load shares: {{message}}",
+      "revoked": "Share revoked",
+      "revokeFailed": "Couldn't revoke the share: {{message}}"
+    }
+  },
+  "panel": {
+    "models": "Models",
+    "agents": "Personas",
+    "locked": "A turn is running — picks apply after it settles…",
+    "empty": "Empty list"
+  },
+  "ask": {
+    "optional": "Add detail (optional)",
+    "answerHere": "Type your answer",
+    "skip": "Skip",
+    "submit": "Submit answers"
+  },
+  "artifact": {
+    "save": "Save",
+    "saving": "Saving…",
+    "saved": "In library",
+    "saveFailed": "Save failed"
+  },
+  "turn": {
+    "steps": "{{name}} · {{count}} steps",
+    "activity": "Activity · {{count}} steps",
+    "thinking": "Thinking… {{text}}",
+    "cronCard": "Scheduled task",
+    "delegationCard": "Delegated task",
+    "copy": "Copy"
+  },
+  "welcome": {
+    "skills": "Discover skills",
+    "skillsText": "List the available skills and what each one does",
+    "verify": "Verify a question",
+    "verifyText": "Help me verify a technical question and cite the sources",
+    "write": "Polish writing",
+    "writeText": "Turn these bullets into a concise weekly report:\n- Point one\n- Point two"
+  },
+  "inbox": {
+    "done": "{{title}}: {{action}} done",
+    "failed": "{{title}}: action failed ({{error}})",
+    "working": "Working…",
+    "absent": "This instance has no inbox yet.",
+    "laneError": "{{lane}} failed to load: {{message}}",
+    "loadError": "Failed to load: {{message}}",
+    "empty": {
+      "waiting": "Nothing is waiting for you",
+      "inflight": "Nothing decided but unfinished"
+    },
+    "segment": {
+      "waiting": "Waiting",
+      "inflight": "In flight"
+    },
+    "type": {
+      "decision": "Decision",
+      "config-change": "Config change",
+      "carrier-change": "Carrier change",
+      "iteration-chain": "Cast chain",
+      "input-request": "Form",
+      "skill-candidate": "Skill candidate",
+      "persona-candidate": "Persona revision",
+      "guidance-patch": "Guidance patch",
+      "team-approval": "Team call"
+    },
+    "eval": {
+      "passed": "Evaluated · passed",
+      "failed": "Evaluated · not passed",
+      "unevaluated": "Not evaluated (never counts as passed)",
+      "unevaluable": "Not evaluable (missing evidence scenario) — reject or add evidence"
+    }
+  },
+  "zhiyu": {
+    "meeting": {
+      "open": "Start meeting",
+      "join": "Join",
+      "end": "End",
+      "participants": "{{count}} in the room",
+      "delivered": "{{count}} delivered",
+      "awaiting": "{{count}} awaiting confirmation",
+      "orderArrival": "Arrival order (not a strict timeline)",
+      "recordMine": "Record my stream",
+      "recordMineBound": "Stream bound · keep recording",
+      "boundMine": "Bound to this meeting",
+      "bindFailed": "Recording started, but this stream could not be bound to the meeting (it will not be dispatched to anyone)",
+      "sendTitle": "Send to this meeting",
+      "sendBody": "Send this recording into the meeting room?",
+      "send": "Send",
+      "sendLater": "Not now",
+      "sendSkipped": "Kept the recording; nothing was sent to the room",
+      "sent": "Sent into this meeting",
+      "sendFailed": "Could not send it to the meeting room — you can send it from the web"
+    },
+    "untitled": "Untitled space",
+    "active": "Active",
+    "ended": "Ended",
+    "emptyList": "No rooms yet. Create one on the web and it shows up here.",
+    "loadFailed": "Could not load rooms",
+    "loadEarlier": "Load earlier",
+    "loading": "Loading…",
+    "placeholder": "Say something…",
+    "send": "Send",
+    "sending": "Sending",
+    "sendFailed": "Send failed",
+    "talk": "Hold to talk",
+    "talkRelease": "Release to send",
+    "shortPoll": "Slow network — switched to short polling. Messages still arrive.",
+    "handoffCopied": "Link copied (single use). Open it on your computer.",
+    "handoffFailed": "Could not create the link: {{message}}",
+    "handoff": {
+      "private_window": "Private window (on web)",
+      "invite": "Invite (on web)",
+      "subscription": "Subscription (on web)"
+    },
+    "justNow": "just now",
+    "minutesAgo": "{{count}} min ago",
+    "hoursAgo": "{{count}} h ago",
+    "daysAgo": "{{count}} d ago",
+    "presenceNone": "Nobody present",
+    "attachment": "(attached: {{names}})",
+    "attach": "Attach a file",
+    "attachmentFile": "File"
+  }
+}

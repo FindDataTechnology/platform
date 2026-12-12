@@ -1,0 +1,23 @@
+{
+  "id": "memory",
+  "name": "永忆",
+  "description": "把记忆面板装进壹座：入口由本 pack 声明，后端仍由平台记忆读取面提供（不搬实现、不搬数据）。装它 → 导航出现「记忆」、/memory 可进；卸它 → 入口与路由消失，后端与数据不动（显示态契约）。",
+  "i18n": {
+    "en": {
+      "name": "Memory",
+      "description": "Bring the memory panel into Yizuo: this pack declares the entry point while the platform's memory read surface still provides the backend (nothing is moved, no data is copied). Install it → a “Memory” nav item appears and /memory opens; uninstall it → the entry and route disappear while the backend and data stay untouched (display-state contract)."
+    }
+  },
+  "tags": ["记忆", "永忆", "内置入口"],
+  "visibility": "public",
+  "category": "tool",
+  "surfaces": [
+    { "container": "nav", "slug": "memory", "i18nKey": "nav.memory", "route": "/memory" }
+  ],
+  "instructions": [
+    {
+      "title": "记忆入口",
+      "content": "本 pack 只声明记忆面板的导航入口与 /memory 路由；记忆的读取面与数据由平台在启动时接线，卸载本 pack 不会停止其后端、不会删除记忆数据——这是显示态契约，不是生命周期契约。"
+    }
+  ]
+}

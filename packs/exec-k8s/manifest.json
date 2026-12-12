@@ -1,0 +1,36 @@
+{
+  "id": "exec-k8s",
+  "name": "exec-k8s",
+  "version": "0.1.0",
+  "description": "集群调度执行形态插件（openspec: packs-exec-k8s-adapter）。声明 provides.exec: [\"k8s\"] 并在 entry 里 registerAdapter 一个「一次 turn = 一个 Kubernetes Job」的适配器：kube 客户端从 options.client 注入（createJob/waitFor/deleteJob 三方法，不是 SDK 依赖），契约测试用假客户端，真集群轮由部署侧装配 @kubernetes/client-node 或 kubectl。不挂 HTTP 面——exec 插件是 service 形态的一种，声明 exec 就不声明 routes。",
+  "tags": [
+    "exec",
+    "harness",
+    "k8s",
+    "kubernetes",
+    "job",
+    "plugin",
+    "facet"
+  ],
+  "visibility": "public",
+  "facetPlugin": {
+    "id": "exec-k8s",
+    "provides": {
+      "exec": [
+        "k8s"
+      ]
+    },
+    "contributes": [
+      "service"
+    ],
+    "requires": {
+      "core": ">=0.5"
+    }
+  },
+  "i18n": {
+    "en": {
+      "name": "exec-k8s",
+      "description": "Cluster-scheduled execution-shape plugin (openspec: packs-exec-k8s-adapter). Declares provides.exec: [\"k8s\"] and registers an adapter that maps one turn onto one real Kubernetes Job; the kube client is injected via options.client (createJob/waitFor/deleteJob — a three-method contract, not an SDK dependency), contract tests use a fake client, and the real-cluster round is the deploy side's to assemble. No HTTP face: an exec plugin is a service contribution, so it declares exec and no routes."
+    }
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "name": "@finddatatechnology/facet-kernel",
+  "version": "0.1.2",
+  "description": "Host-agnostic execution substrate kernel: five route seams (harness / capability / memory / economic / work) plus the session runtime and a local scheduling driver. Open-core; paid services sit above it.",
+  "type": "module",
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
+  "main": "./src/index.js",
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "import": "./src/index.js"
+    },
+    "./harness": "./src/harness.js",
+    "./capability": "./src/capability.js",
+    "./memory": "./src/memory.js",
+    "./economic": "./src/economic.js",
+    "./session": "./src/session.js",
+    "./dsh": "./src/dsh.js",
+    "./turn-contract": "./src/turn-contract.js",
+    "./session-supervise": "./src/session-supervise.js",
+    "./work": "./src/work.js",
+    "./work-store": "./src/work-store.js"
+  },
+  "files": [
+    "src",
+    "bin",
+    "dsh-profile",
+    "scripts/messages-stub.mjs",
+    "scripts/self-check.mjs",
+    "README.md",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "self-check": "node scripts/self-check.mjs"
+  },
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "types": "./src/index.d.ts",
+  "bin": {
+    "facet-kernel": "./bin/facet-kernel.mjs"
+  }
+}

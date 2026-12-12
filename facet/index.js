@@ -1,0 +1,835 @@
+// ── Facet — the standalone share-plane service (add-facet-platform S1) ───────
+//
+// The pack marketplace and its registry, extracted from the 壹座 process into
+// an independently deployable service (ADR-0015 homes the registry under
+// facet too). Same modules, verbatim (the mp-auth reuse pattern, third
+// outing): gateway/packs.js provides the registry + routes, server/logto-auth
+// the OIDC session. Two identity arrival channels, one user key:
+//   1. direct — OIDC authorization code against the shared Logto tenant,
+//      facet's own session cookie scoped to the facet domain;
+//   2. embedded — 壹座's same-origin proxy forwards the identity it already
+//      verified, over an internal shared credential (x-facet-token). Without
+//      that token a forwarded-identity header is ignored and the request is
+//      anonymous — the public domain must not let anyone mint identities.
+// With 壹座 entirely down, everything here keeps working: browsing, detail,
+// skill downloads of public packs (anonymous read face), direct login,
+// publishing, deploying.
+//
+// Third identity channel (add-facet-publish-bridge, F3.2): a paired device's
+// app token — the CLI publish bridge's door. Same pairing modules as the
+// gateway (pairing.js), inert without MP_TOKEN_SECRET.
+
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import express from "express";
+import { createPackRegistry, registerPackRoutes } from "../gateway/packs.js";
+import { createSupplyStore, registerSupplyStoreRoutes } from "../gateway/supply-store.js";
+import { registerVendorRoutes } from "../gateway/vendors.js";
+import { registerOnboardingRoutes } from "../gateway/vendor-onboarding.js";
+import { registerMarketRoutes } from "../gateway/market.js";
+import { createLogtoAuth } from "../server/logto-auth.js";
+import { resolveSessionSecret } from "../server/session.js";
+import { createResolveUser } from "./identity.js";
+import { initFacetMcpCatalog } from "./mcp-catalog.js";
+import { getFacadeAnnotation, getRepoAnnotation, getRepoSkillAnnotation, loadRepoAnnotations } from "../lib/market-annotations.js";
+import { bundledJson } from "../paths.js";
+import { initSupplyCatalog } from "./supply-catalog.js";
+import { registerTeamConsoleProxy } from "./team-console-proxy.js";
+import { registerMcpRegistryJson } from "./mcp-registry-json.js";
+import { registerMarketplaceJson } from "./marketplace-json.js";
+import { createFacetPairing, registerPairingRoutes, withAppBearer } from "./pairing.js";
+import { registerSameNamePublishGate } from "./publish-gate.js";
+import { registerStudioRoutes } from "./studio.js";
+import { configureWaveLedgerDb } from "../lib/wave-ledger.js";
+import { createFleetDatabase } from "./fleets-db.js";
+import { registerFleetRoutes } from "./fleets-routes.js";
+import { registerMobileDispatchRoutes } from "./mobile-dispatch-routes.js";
+import { registerSolutionRoutes } from "./solution-routes.js";
+import { registerSessionRoutes } from "./session-routes.js";
+import { localIdentityPosture, localIdentity, registerBoardRoutes } from "./board-dispatch.js";
+import { registerTideOverviewRoutes, registerTideConfigRoute, tideDbPath } from "./tide-overview-routes.js";
+// Human-board intervention write face (openspec: add-human-tide-board 2.1).
+// Mounted ONLY in the localPosture.localMode block below — route-not-present
+// beats in-route gate (facet-board-hardening D1): a hosted facet must answer
+// 404, never 403, for a path that can write.
+import { registerTideInterventionRoutes } from "./tide-intervention-routes.js";
+import { registerPackDashboardRoutes } from "./pack-dashboard-routes.js";
+import { createBrowserBroker, registerBrowserRoutes } from "./browser-domain/broker.js";
+import { createContextStore, createEnvelopeCrypto, createSqliteContextBackend } from "./browser-domain/context-store.js";
+import { createSteelProvider } from "./browser-domain/providers/steel.js";
+import { createCdpCloudProvider } from "./browser-domain/providers/cdp.js";
+import { createRunBridgeClient } from "./run-bridge-client.js";
+import { machineSurfaceGuard } from "./machine-paths.js";
+import { startExportSchedule, plazaExportState } from "./plaza-export-schedule.js";
+import { getAgentEntries as getBridgeAgentEntries, getMarketEntries as getBridgeMarketEntries } from "../registry-bridge.js";
+import { installProcessGuards } from "../gateway/process-guards.js";
+import { createPluginHost } from "./plugin-host.js";
+import { createHarnessRegistry } from "../packages/facet-kernel/src/harness.js";
+import {
+  createCatalogGateFacade,
+  createLocalMcpCatalogSource,
+  pluginCatalogGate,
+  publishLocalCatalogEnvironment,
+} from "./mcp-catalog-local.js";
+import { readJsonOr } from "../lib/persistence.js";
+import * as db from "../db.js";
+
+const PORT = Number(process.env.PORT || 8080);
+// The port the socket ACTUALLY holds (filled in onListening). PORT=0 means
+// "any", and /api/config must advertise the real port or the SPA's boardUrl
+// points nowhere — the same lie the listening log was fixed for.
+let boundPort = PORT;
+// Binding is BOTH an operational fact and a security one (design D1): the
+// local identity fallback is enabled only when this host is loopback. Unset
+// means Node binds every interface, which is NOT loopback — so a config-less
+// production facet (no HOST) never hands out a passwordless owner.
+const HOST = (process.env.HOST ?? "").trim() || null;
+const DATA_ROOT = process.env.FACET_DATA_ROOT || process.env.DATA_ROOT || path.resolve("data");
+// The wave/task ledger lives in the TIDE db (TIDE_DB or ~/.facet/tide.db) —
+// the SAME file `tide status`, the gate, and the board panel read. Board
+// dispatch writing DATA_ROOT/fleets.db instead made every board-dispatched
+// task invisible everywhere (split-brain, measured 2026-12-11), and on a k8s
+// facet $HOME lives inside the pod: a reboot wiped it. fleets.db keeps ONLY
+// fleet organization data.
+configureWaveLedgerDb(tideDbPath());
+const FLEET_DB_FILE = path.join(DATA_ROOT, "fleets.db");
+// The SPA shell. Default is MODULE-relative (…/web/dist beside this service),
+// not cwd-relative: `facet board` starts this process from whatever directory
+// the user happened to be in, and a cwd default served a 404 shell there
+// (observed while spiking the board bundle). Every deploy sets FACET_WEB_DIST
+// explicitly (docs/pack-marketplace.md), so production is unaffected.
+const WEB_DIST =
+  process.env.FACET_WEB_DIST || path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "web", "dist");
+const PUBLIC_BASE = (process.env.PAAS_BASE_URL || `http://127.0.0.1:${PORT}`).replace(/\/+$/, "");
+
+const splitGroups = (v, fallback) =>
+  (v || fallback)
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+const logtoAuth = await createLogtoAuth({
+  AUTH_MODE: process.env.AUTH_MODE || "logto",
+  LOGTO_ENDPOINT: process.env.LOGTO_ENDPOINT || "",
+  LOGTO_APP_ID: process.env.LOGTO_APP_ID || "",
+  LOGTO_APP_SECRET: process.env.LOGTO_APP_SECRET || "",
+  LOGTO_CLIENT_TYPE: process.env.LOGTO_CLIENT_TYPE || "confidential",
+  LOGTO_END_SESSION: process.env.LOGTO_END_SESSION || "true",
+  SESSION_TTL_HRS: process.env.SESSION_TTL_HRS || "24",
+  PAAS_BASE_URL: PUBLIC_BASE,
+  resolveSessionSecret: () => resolveSessionSecret({ env: process.env }),
+}).catch((e) => {
+  // Direct login is a production requirement, but a config-less local run
+  // (anonymous face only) must still boot — say why and continue.
+  console.warn(`[facet] direct login disabled (${e.message})`);
+  return null;
+});
+
+const pairing = createFacetPairing({
+  dataRoot: DATA_ROOT,
+  tokenSecret: process.env.MP_TOKEN_SECRET || "",
+  ttlHours: Number(process.env.MP_TOKEN_TTL_HOURS || 12),
+});
+
+// ── Local single-user fallback (openspec: facet-local-board, design D1) ─────
+// `facet board` starts this service on loopback with no login configured; in
+// that ONE posture an anonymous request IS the machine's owner (the same
+// `owner@local` precedent as server.js:500's `authEnabled ? null : cellUser`).
+// Every other posture — login configured, or bound to a non-loopback address —
+// keeps returning null (anonymous/401). The predicate is a pure, tested
+// function in board-dispatch.js: this file is a boot script, so nothing in it
+// can be unit-tested directly.
+const localPosture = localIdentityPosture({ loginEnabled: logtoAuth !== null, host: HOST });
+
+const baseResolveUser = withAppBearer(
+  createResolveUser({
+    expectedToken: process.env.FACET_INTERNAL_TOKEN || "",
+    // Read-only session resolution: the facet never owns the browser cookie,
+    // so there is no res to slide it on — authenticate(req) would reach
+    // slideCookie with an undefined res and CRASH every authenticated
+    // request whose cookie sits inside the renewal half-window (live
+    // 2026-10-22: pack publish/validate 502'd on a 1h-signed cookie).
+    sessionAuth: logtoAuth ? (req) => logtoAuth.userFromCookie(req.headers.cookie) : null,
+  }),
+  pairing.appAuth,
+);
+
+// One resolver for EVERY route: the fallback is applied here, not sprinkled
+// through route modules — a route that forgot it would 401 the local owner.
+const resolveUser = (req) => baseResolveUser(req) ?? (localPosture.localMode ? localIdentity() : null);
+
+function rejectUnauthenticated(_req, res) {
+  return res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" });
+}
+
+const registry = createPackRegistry({ file: path.join(DATA_ROOT, "packs.db") });
+const creatorGroups = splitGroups(process.env.PACK_CREATOR_GROUPS, "creators");
+const adminGroups = splitGroups(process.env.ADMIN_GROUPS, "");
+
+const app = express();
+// Same process-survival backstop as the gateway (unify-facet-run-domain-clients):
+// a leaked unhandled rejection must be logged, not kill the facet service.
+installProcessGuards();
+app.set("trust proxy", 1);
+app.disable("x-powered-by");
+// add-packaged-skills D2: publishes may carry inline skill packages (~21MiB
+// manifests). This GLOBAL parser must allow it or the publish route's own
+// jsonLimit is shadowed — Express runs this one first.
+app.use(express.json({ limit: "24mb" }));
+
+app.get("/api/health", (_req, res) => res.json({ ok: true, service: "facet" }));
+
+// Identity probe for the SPA header. `creator`/`admin` are computed HERE —
+// the group-name envs (PACK_CREATOR_GROUPS / ADMIN_GROUPS) are server
+// config the client must not duplicate (add-facet-content-management).
+// `accessMode` (add-opening-gates) exposes the effective publish/deploy
+// posture (closed = creator group required; open = any authenticated user).
+const accessMode = String(process.env.PACK_ACCESS_MODE || "").toLowerCase() === "open" ? "open" : "closed";
+// Whether THIS deployment can actually start a login. `logtoAuth` is null when
+// the Logto config is missing (see the createLogtoAuth catch above), and the
+// shell must not offer a login entry it cannot honour — the link would 404.
+// Reported in every branch, signed in or not: the shell decides before it knows
+// who you are.
+const loginEnabled = Boolean(logtoAuth);
+app.get("/api/whoami", (req, res) => {
+  const user = resolveUser(req);
+  if (!user) return res.json({ email: null, groups: [], creator: false, admin: false, accessMode, loginEnabled, vendors: [] });
+  const groups = user.groups ?? [];
+  res.json({
+    email: user.email,
+    groups,
+    creator: creatorGroups.some((g) => groups.includes(g)),
+    admin: adminGroups.some((g) => groups.includes(g)),
+    accessMode,
+    loginEnabled,
+    // Vendor supply-open: active bindings for the SPA's publish attribution
+    // picker and the onboarding console. Capability stays server判定 — this
+    // is a display projection only (design D1).
+    vendors: (registry.vendors?.bindingsFor(user.email) ?? []).map((b) => ({ slug: b.slug, displayName: b.displayName, role: b.role })),
+  });
+});
+
+// Auth-state probe for the shared web frontend (web/src/hooks/useAuth.ts).
+// Facet is anonymous-browsable, but when Logto is configured the same hook
+// must read login state — without this route it 404s and blocks the whole SPA.
+app.get("/api/auth/me", (req, res) => {
+  const user = resolveUser(req);
+  const groups = user?.groups ?? [];
+  res.json({
+    mode: loginEnabled ? "logto" : "none",
+    email: user?.email ?? null,
+    groups: user ? groups : [],
+    adminGroups,
+    isAdmin: user ? adminGroups.some((g) => groups.includes(g)) : false,
+    authenticated: Boolean(user?.email),
+    loginUrl: loginEnabled ? "/auth/login" : "",
+    logoutUrl: loginEnabled ? "/api/auth/logout" : "",
+    ssoConfigured: false,
+    ssoAuthenticated: false,
+    ssoEmail: null,
+  });
+});
+
+// Cell-side install surface: subscribing records at the market (works here),
+// but materializing into a cell is a 壹座 surface by design (browser-mediated
+// install, D8). The SPA dialog surfaces this message verbatim.
+app.all("/api/mypacks", rejectUnauthenticatedSoft);
+app.all("/api/mypacks/*", rejectUnauthenticatedSoft);
+function rejectUnauthenticatedSoft(_req, res) {
+  res.status(501).json({
+    error: "订阅已记录。安装到运行时请在壹座内完成：打开壹座 → 设置 → 功能集 → 我的功能集。",
+    code: "INSTALL_IS_A_BASE_SURFACE",
+  });
+}
+
+if (logtoAuth) logtoAuth.register(app);
+
+// Pairing doors (bindcode + pair/challenge/login + device management) before
+// the pack routes — the CLI publish bridge's login rides them.
+registerPairingRoutes(app, {
+  appAuth: pairing.appAuth,
+  mpBindings: pairing.bindings,
+  resolveUser,
+  rejectUnauthenticated,
+});
+
+// Same-name publish gate (add-mixed-fleet-packs-and-market-consolidation D5):
+// a pre-route ahead of the publish handler — registration order is what makes
+// it run first. One author, one name: a same-name republish is a structured
+// 409 naming the existing pack and the upgrade path; nothing is stored.
+registerSameNamePublishGate(app, { registry, resolveUser });
+
+// Facet-owned fleet organization plane (facet-owns-its-fleets): the fleet
+// list, organization detail and console read/write against this process's own
+// fleets.db — no platform proxy. Organization only: nothing here dispatches a
+// turn or starts an executor. Mounted BEFORE registerPackRoutes so the more
+// specific `/api/fleets/*` paths match first.
+const fleetDb = createFleetDatabase({ file: FLEET_DB_FILE });
+// One run-domain client for the whole process: the organization readout and
+// the mobile dispatch plane hold the SAME credential + owner discipline, so a
+// second instance would only be a second place for them to drift.
+const runClient = createRunBridgeClient();
+registerFleetRoutes(app, {
+  resolveUser,
+  dataRoot: DATA_ROOT,
+  fleetDb,
+  adminGroups,
+  registry,
+  // Read-only run-domain client: pulls run blocks for a linked fleet. Unset
+  // env leaves it a no-op (status "unconfigured"), so the console degrades
+  // honestly to organization-only — the facet stays readable with 壹座 down.
+  runClient,
+});
+
+// Local board dispatch face (openspec: facet-local-board, design D3): wave
+// dispatch through the in-process tide engine and single-post assignment
+// through the SAME ACP substrate the CLI uses — both against THIS fleets.db.
+//
+// Write face ONLY in local mode (loopback + no login). A dispatch route spawns
+// worker turns on the host; exposing it on the public facet domain would let
+// any logged-in visitor run a process. Outside local mode these paths simply
+// 404, which is the honest answer — there is no board there.
+//
+// The READ face (tide progress panel) is mounted SEPARATELY below, behind
+// authentication: a hosted deployment shows its own ledger to any logged-in
+// user, while the write face stays strictly local (facet-board-hardening D1:
+// route-not-present beats in-route gate — the write code path must be
+// unreachable, not merely refused).
+if (localPosture.localMode) {
+  registerBoardRoutes(app, {
+    resolveUser,
+    fleetDb,
+    dataRoot: DATA_ROOT,
+    adminGroups,
+  });
+  // POST /api/tide/intervene — 「要求返工」/「追加指令」 from the human board.
+  // Inside this block on purpose: the module ALSO refuses non-local postures,
+  // so a hosted deployment has no handler at all (404) and a mistaken second
+  // mount still cannot open the write path.
+  registerTideInterventionRoutes(app, {
+    resolveUser,
+    dbFile: tideDbPath(),
+    posture: localPosture,
+  });
+}
+
+// Tide progress panel (user: "tide 的看板看不到进度"): the wave/task ledger
+// lives in ~/.facet/tide.db, NOT DATA_ROOT/fleets.db, so the fleet console can
+// never show it. READ-ONLY projection, mounted in BOTH postures:
+//   local (loopback, no login)  → anonymous resolves to owner@local → open
+//   hosted (login configured)   → registerTideOverviewRoutes 401s anonymous,
+//                                  any logged-in user reads this deployment's
+//                                  own ledger (facet-board-hardening D1/D2)
+// Writing is impossible here: the module only ever calls `db.prepare(...).all()`.
+registerTideOverviewRoutes(app, { resolveUser });
+
+// Same-origin discovery for the SPA (tide-portable-onboarding 3.3): GET
+// /api/config answers { tideBoardUrl } with THIS service's base, so a local
+// `facet dashboard` shows its own ledger with zero configuration instead of
+// the honest "not connected" block. Read-only with no operator data, so it is
+// reachable before login — the same posture as the gateway's anonymous answer.
+registerTideConfigRoute(app, {
+  publicBase: (process.env.PAAS_BASE_URL || "").trim(),
+  getPort: () => boundPort,
+});
+
+// Pack-native dashboards (openspec: pack-native-dashboards 3.3): one read-only
+// route serving the static assets an installed pack declared in its manifest
+// `dashboard` section, always under `CSP: sandbox allow-scripts` (no
+// allow-same-origin) and with zero credential injection. Mounted in BOTH
+// postures on purpose — the bytes are public static files with no data access,
+// so there is no operator data to keep behind a local-only gate; the DATA
+// endpoints the dashboard reads keep their own auth/CORS. Unknown or
+// uninstalled pack ⇒ 404, which is what makes uninstall close the URL.
+registerPackDashboardRoutes(app, { getInstalledPack: (packId) => db.getInstalledPack(packId) });
+
+// Mobile work mode (openspec: facet-mobile-dispatch): the phone's dispatch,
+// AG-UI stream proxy, owner-only inbox and answer lane. Same app-token identity
+// as the rest of the facet; no cell is ever reachable from the phone directly.
+registerMobileDispatchRoutes(app, { resolveUser, fleetDb, runClient, registry, adminGroups });
+
+// Solution projection API (read-only domain details + install state + evidence placeholder).
+registerSolutionRoutes(app, {
+  resolveUser,
+  dataRoot: DATA_ROOT,
+  webDist: WEB_DIST,
+});
+
+// Hosted session endpoints (facet-hosted-runtime 1.x): start / streamed turn /
+// stop, executed by the SAME kernel session runtime local `facet chat` uses.
+// BYOK provider passes through per session (process memory only, never a DB);
+// no provider is a structured refusal, never a silent platform credential.
+// The handle's stopAll() runs on SIGTERM so no runtime child outlives the
+// process and every in-memory provider dies with its session record.
+const sessionRoutes = registerSessionRoutes(app, { resolveUser, dataRoot: DATA_ROOT });
+
+// Browser capability domain (openspec: facet-browser-capability-domain). The
+// broker is armed only when a Steel (or CDP) endpoint is configured; unset env
+// leaves `/api/browser/*` unmounted, so the facet boots and degrades honestly.
+const browserProviders = {};
+if (process.env.STEEL_BASE_URL) {
+  browserProviders.steel = createSteelProvider({
+    baseUrl: process.env.STEEL_BASE_URL,
+    apiKey: process.env.STEEL_API_KEY ?? null,
+  });
+}
+if (process.env.BROWSER_CDP_ENDPOINT) {
+  browserProviders["cdp-cloud"] = createCdpCloudProvider({ cdpEndpoint: process.env.BROWSER_CDP_ENDPOINT });
+}
+if (Object.keys(browserProviders).length > 0) {
+  // Login-state store. Backends: memory (v1/local default) or a persistent
+  // SQLite file when CONTEXT_STORE_FILE is set (survives restarts, replica-shared
+  // on a mounted volume — the online path, design D3.1). When
+  // CONTEXT_ENCRYPTION_KEY is set (the online secret), values are encrypted at
+  // rest. A pg backend drops in the same way (createContextStore({ backend })).
+  const storeFile = (process.env.CONTEXT_STORE_FILE || "").trim();
+  const storeBackend = storeFile ? createSqliteContextBackend({ file: storeFile }) : null;
+  const browserContextStore = createContextStore({
+    backend: storeBackend,
+    crypto: createEnvelopeCrypto(process.env.CONTEXT_ENCRYPTION_KEY ?? null),
+  });
+  const browserBroker = createBrowserBroker({
+    providers: browserProviders,
+    contextStore: browserContextStore,
+    order: ["steel", "cdp-cloud"],
+  });
+  registerBrowserRoutes(app, { resolveUser, broker: browserBroker, rejectUnauthenticated });
+}
+
+// In-service plaza export (unify-supply-spine-lineage D2): one run shortly
+// after boot, a bounded periodic run, and a debounced publish trigger. The
+// exporter is the same scripts/plaza-export.mjs the retired cron used; this
+// only schedules it and swaps the generated family atomically.
+const SITE_ROOT = (process.env.FACET_SITE_ROOT || "").trim();
+const plazaExport = startExportSchedule({
+  siteRoot: SITE_ROOT,
+  base: (process.env.FACET_SELF_BASE_URL || `http://127.0.0.1:${PORT}`).replace(/\/+$/, ""),
+  siteBase: process.env.PLAZA_SITE_BASE || "https://facet.finddatatech.cloud",
+  exportScript: path.resolve(process.cwd(), "scripts", "plaza-export.mjs"),
+  // 门厅静态物随镜像走（D2 的另一半）：机器面由导出产出，首页是代码。
+  frontHallSource: path.resolve(process.cwd(), "site-plaza"),
+  intervalSecs: Number(process.env.PLAZA_EXPORT_INTERVAL_SECS || 86400),
+});
+
+// Supply-domain Studio (add-supply-studio-migration W2 1.x): the creation
+// surface moves here from the 壹座 face — document store (studio-docs.db,
+// blueprint schema byte-compatible for the migration), lifecycle/validation/
+// cast routes reused verbatim, in-process publish through the pack registry's
+// gate sequence, deferred trial channel (run-domain pending, task 5.3).
+// Mounted always; the web face routes in facet/web (task 1.6, single release
+// with the 壹座-side teardown). Registered AFTER the export schedule so a
+// cast's publish feeds the same debounced export trigger as POST /api/packs.
+registerStudioRoutes(app, {
+  resolveUser,
+  registry,
+  dataRoot: DATA_ROOT,
+  onPublished: () => plazaExport.trigger(),
+});
+
+registerPackRoutes(app, {
+  registry,
+  resolveUser,
+  rejectUnauthenticated,
+  creatorGroups,
+  adminGroups,
+  anonymousRead: true,
+  vendors: registry.vendors,
+  market: registry.market,
+  // Publish → machine surfaces (D2): a publish makes the plaza's inventory
+  // stale, so it triggers a debounced export rather than waiting for the
+  // periodic run.
+  onPublished: () => plazaExport.trigger(),
+  // Official showcase (add-official-pack-showcase): the facet market is
+  // anonymous-first, so the badge rides its rows too — same roster env as the
+  // gateway mount, one deployment one truth.
+  officialAuthors: (process.env.OFFICIAL_AUTHOR_EMAILS || "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean),
+});
+
+// Vendor supply-open (add-vendor-supply-open): identity + 供方上牌闸 — both
+// marketplace-plane, mounted BEFORE the SPA fallback so /api/vendors is real.
+registerVendorRoutes(app, { vendors: registry.vendors, resolveUser, rejectUnauthenticated, adminGroups });
+registerOnboardingRoutes(app, {
+  vendors: registry.vendors,
+  onboarding: registry.onboarding,
+  resolveUser,
+  rejectUnauthenticated,
+  adminGroups,
+});
+
+// Market revenue share (add-market-revenue-share): 成交/结算/收益读面 —
+// 同 packs.db 生命周期单元, sub2api 客户端内置默认（SUB2API_* env）。
+registerMarketRoutes(app, {
+  registry,
+  vendors: registry.vendors,
+  market: registry.market,
+  resolveUser,
+  rejectUnauthenticated,
+  adminGroups,
+});
+
+// Team console share page (add-pack-console): the read-only proxy lives in its
+// own module so its posture (no identity forwarded, status passed through,
+// unreachable ⇒ 503 never an empty console) is unit-testable.
+registerTeamConsoleProxy(app, { baseUrl: process.env.PLATFORM_INTERNAL_URL });
+
+// Pack usage aggregate (add-facet-content-management): read-only proxy to the
+// platform gateway's ops aggregate over an in-cluster service credential —
+// the curation board reads supply-side numbers (weekly actives, turns) next
+// to the packs they belong to. Admin-session-gated here, bearer-gated there.
+// An unconfigured or unreachable source degrades honestly (503); curation
+// itself never depends on it, and this surface never writes.
+app.get("/api/ops/pack-usage", async (req, res) => {
+  const user = resolveUser(req);
+  if (!user || !adminGroups.some((g) => (user.groups ?? []).includes(g))) {
+    return res.status(401).json({ error: "admin session required" });
+  }
+  const base = (process.env.PLATFORM_INTERNAL_URL || "").replace(/\/+$/, "");
+  const token = process.env.PACK_USAGE_TOKEN?.trim() || "";
+  if (!base || !token) return res.status(503).json({ error: "usage source not configured" });
+  const days = Math.min(Math.max(Number(req.query.days) || 7, 1), 365);
+  try {
+    const r = await fetch(`${base}/api/ops/pack-usage?days=${days}`, {
+      headers: { authorization: `Bearer ${token}` },
+    });
+    res.status(r.status).type("json").send(await r.text());
+  } catch (err) {
+    res.status(503).json({ error: `usage source unreachable (${err?.message || err})` });
+  }
+});
+
+// Claude plugin-marketplace face (add-ecosystem-bridge 2.5): the same public
+// read face, shaped as a native Claude Code marketplace.
+registerMarketplaceJson(app, {
+  registry,
+  resolveUser,
+  // Official roster — the same env/owner as the gateway mount above. Passed
+  // explicitly because registry.list() summaries do not carry `official`
+  // (the route layer injects it), and this face renders the adopted mark.
+  officialAuthors: (process.env.OFFICIAL_AUTHOR_EMAILS || "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean),
+});
+
+// MCP catalog cards (S2, design D6): read-only aggregation from the registry
+// via registry-bridge — same env (REGISTRY_URL + MARKET_REGISTRY_TOKEN), same
+// registry-groups visibility mapping, no registry writes ever.
+//
+// add-supply-store-unification: the spine store (same packs.db, new tables) is
+// the one physical registration store for the skill/MCP species. When
+// SUPPLY_STORE_CATALOG=1 the card face reads the spine store instead of the
+// bridge snapshot — the cutover switch; default keeps the bridge until the
+// migration window flips it. The store routes (projection pull source +
+// write gate) mount regardless, so the registry can pull and the facade can
+// forward writes before the read face switches.
+const supplyStore = createSupplyStore({
+  file: path.join(DATA_ROOT, "packs.db"),
+  gatewayBase: (process.env.REGISTRY_URL || "").trim(),
+});
+registerSupplyStoreRoutes(app, {
+  store: supplyStore,
+  projectionToken: (process.env.SUPPLY_STORE_PROJECTION_TOKEN || "").trim(),
+  writeToken: (process.env.SUPPLY_STORE_WRITE_TOKEN || "").trim(),
+});
+// Repo annotation source rides the spine path too (finddata-supply-
+// annotations, the curated 23-entry track with source="finddata-supply-
+// annotations"): the bridge merges registry metadata.annotations + the repo
+// file per entry, and spine rows only carry the metadata half — the curated
+// repo file must be loaded and handed to catalogMcpEntries/catalogSkillEntries
+// through the same repoAnnotationFn seams the bridge contract fills. Skills
+// pass the `.annotation` unwrap, matching mapSkill's merge shape. Missing or
+// corrupt file → empty map → entries render unannotated, never a failure.
+loadRepoAnnotations(bundledJson("market-annotations.json"));
+
+// ── MCP 目录的数据源组合（openspec: decouple-local-from-registry，ADR-0007 D5）──
+//
+// 此前这里只有一条来源：`initFacetMcpCatalog` 的默认 entriesFn 读 registry-bridge 的
+// 远程快照。未配置 REGISTRY_URL 时那条是空的——于是「本地不依赖我们的服务器」在目录面
+// 上不成立（断网 = 没有可装清单）。现在改成**本地优先**：
+//
+//   installed（已装 pack 的 mcpServers 声明）> snapshot（market-catalog.json）
+//   > registry（可选增强：只有配置了 REGISTRY_URL 才并入，失败降级为前两者）
+//
+// 未配置时的**零请求**由结构保证：「有没有网络请求」只取决于这里传不传 remoteEntriesFn，
+// 而它只在 REGISTRY_URL 非空时才传。探针 `scripts/probe-local-zero-dependency.mjs`
+// 就是这条判据的执行体（ac-lzd-1/ac-lzd-2）。
+const REGISTRY_BRIDGE_URL = (process.env.REGISTRY_URL || process.env.MARKET_REGISTRY_URL || "").trim();
+const MCP_CONFIG_PATH = path.resolve(process.env.MCP_CONFIG_PATH || "mcp.json");
+// 取数环境：核心与 mcp-local 插件读的是**同一份**（插件 import 的就是这份库）。
+const localCatalogEnv = {
+  // 已装 pack 是「最真实的」那层：它们在跑。DB 没起来时它返回 []，不阻断目录面。
+  installedPacksFn: () => (db.isDbReady() ? db.listInstalledPacks() : []),
+  // 随包 pack（镜像自带、尚未安装）也在本地：干净机器上「目录面非空」不依赖已装状态。
+  bundledPacksDir: path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "packs"),
+  // 快照先到先得：catalog.json 的 mcp 物种（platform-blueprint-catalog 落地后启用），
+  // 现行由 market-catalog.json 兜底（30 条，导出闸产物，带 _meta.as_of）。
+  snapshotPaths: [bundledJson("catalog.json"), bundledJson("market-catalog.json")],
+  // 操作者层：mcp.json 的 mcpServers 是「本地实际怎么连」的唯一真源（同 catalog.js）。
+  operatorServersFn: () => readJsonOr(MCP_CONFIG_PATH, {}, { label: "mcp-config" }).mcpServers || {},
+  registryUrl: REGISTRY_BRIDGE_URL,
+  remoteEntriesFn: () => {
+    // bridge 的 TTL 快照（initFacetMcpCatalog 里已 init，这里只读）。空快照 = unavailable，
+    // 不是「成功但没数据」——last-good 纪律要求把这两种情况分开说。
+    const entries = getBridgeMarketEntries().mcpServers ?? [];
+    return { entries, error: entries.length ? undefined : new Error("registry snapshot is empty") };
+  },
+};
+// 发布给同进程的插件（openspec: local-plugin-set D1）：
+//   · mcp-local 的 entry import 的就是这份库，它读到的环境与核心逐项相同——同一份
+//     取数，不复制投影、不开第二真源；
+//   · FACET_CORE_DIR 只用来让被装进插件仓的 entry 找到这份库（它不在插件仓里猜路径）。
+// 插件没装时没人读这两样，核心自己的路径不受影响。
+process.env.FACET_CORE_DIR = process.env.FACET_CORE_DIR || path.dirname(fileURLToPath(import.meta.url));
+publishLocalCatalogEnvironment(localCatalogEnv);
+
+// 目录源的**门面**：每次取数先问宿主「谁装着 surface `mcp-local-catalog`」。三态
+// （active / failed / absent）由库里的 pluginCatalogGate 定义：未装 ⇒ entries 恒为 []
+// 且 report 三个源都 absent、理由写明「未装 mcp-local」——空态诚实，不拿快照计数冒充目录。
+const mcpCatalogSource = createCatalogGateFacade({
+  source: createLocalMcpCatalogSource(localCatalogEnv),
+  gate: () => pluginCatalogGate(pluginHost.list()),
+});
+
+await initFacetMcpCatalog(app, {
+  resolveUser,
+  ...(process.env.SUPPLY_STORE_CATALOG === "1"
+    ? {
+        entriesFn: () => supplyStore.catalogMcpEntries({ repoAnnotationFn: getRepoAnnotation }),
+        skillsFn: () =>
+          supplyStore.catalogSkillEntries({
+            repoAnnotationFn: (name) => getRepoSkillAnnotation(name)?.annotation,
+          }),
+      }
+    : // 默认：本地优先的组合源。S2 的卡片面因此不再依赖 REGISTRY_URL 才有内容。
+      { entriesFn: () => mcpCatalogSource.entries() }),
+});
+
+// 来源读面（spec「空态诚实」「远程标 unavailable」的可判落点）：目录为空时读者能看见
+// **为什么**空（没有 pack、没有快照、远程 skipped/unavailable），而不是一个假空列表。
+// 路径不与 `/api/mcp-catalog/:name` 同段，不会被深度视图的 404 吃掉。
+app.get("/api/mcp-catalog-sources", (_req, res) => {
+  const sources = mcpCatalogSource.report();
+  let agentCount = 0;
+  try {
+    agentCount = getBridgeAgentEntries().length;
+  } catch {
+    agentCount = 0;
+  }
+  res.json({
+    sources,
+    // agent 那条腿在未配置时本来就是零请求（bridge 直接返回空快照）；这里把「为什么空」
+    // 也说出来，免得读者把它当成 registry 掉线。
+    agents: {
+      count: agentCount,
+      state: !REGISTRY_BRIDGE_URL ? "skipped" : agentCount > 0 ? "ok" : "unavailable",
+      reason: !REGISTRY_BRIDGE_URL ? "REGISTRY_URL not configured" : agentCount > 0 ? null : "registry snapshot is empty",
+    },
+    registryConfigured: Boolean(REGISTRY_BRIDGE_URL),
+  });
+});
+
+// Unified supply catalog (add-supply-catalog-unification W1): the facade and
+// data-anchor species' own source faces, projected with the production
+// annotation shape. Absent config degrades to an honest empty face — the two
+// TTL sources never block boot and never fabricate rows.
+initSupplyCatalog(app, {
+  resolveUser,
+  // 策展注释轨：此前 facade 物种完全没有注释轨道，zhFallbackAnnotation 把中文
+  // 灌进五个语言槽，英文界面下 56 支 agent 全中文。轨在
+  // market-annotations.json 的 `facades` 键（按 slug 索引，大小写不敏感）——
+  // 不放进 `entries`：那张表的键是 MCP registry 名，有 key-shape 闸守着。
+  facadeAnnotationFn: (slug) => getFacadeAnnotation(slug),
+  registry: {
+    ...registry,
+    // Registry AgentCards ride the bridge's agents leg (unify-supply-spine-
+    // lineage 5.2). Mapped to the card shape the projector reads: bridge gives
+    // {id, name, url, type, mode, deploymentState?}; the catalog wants
+    // {slug, name, description, tags}.
+    agentEntries: () => {
+      try {
+        return getBridgeAgentEntries().map((a) => ({
+          slug: String(a.id ?? "").replace(/^registry-/, ""),
+          name: a.name,
+          // 硬编码空串会让「上游有描述」变成「目录里没有说明」。取 bridge 映射
+          // 出来的那一个（见 registry-bridge.js mapAgent）。
+          description: typeof a.description === "string" ? a.description : "",
+          tags: Array.isArray(a.tags) ? a.tags : [],
+          deploymentState: a.deploymentState ?? null,
+        }));
+      } catch {
+        return [];
+      }
+    },
+  },
+});
+
+// MCP Registry projection (add-marketplace-projection-fanout): the same public
+// server set, projected to the official server.json format for mcp-publisher.
+// Reads the bridge snapshot the catalog init just wired — same source, same
+// visibility rule (imported, not restated), read-only.
+{
+  const registryBridge = await import("../registry-bridge.js");
+  registerMcpRegistryJson(app, {
+    entriesFn: () => registryBridge.getMarketEntries().mcpServers ?? [],
+  });
+}
+
+// Machine surfaces and the front hall belong to this host (unify-supply-spine-
+// lineage D2/D3, 2026-11-21). FACET_SITE_ROOT (defined above, next to the
+// export schedule) is where the front hall's static assets and the generated
+// machine surfaces live; unset means the deployment has not wired them yet,
+// and the guard answers 503 rather than letting the SPA catch-all return a
+// soft 200 carrying index.html — a soft success is indistinguishable from a
+// real machine face to a crawler.
+
+// The guard is mounted before the static handlers and the catch-all so nothing
+// below can mask a machine path. When SITE_ROOT is set, it serves the four
+// machine surfaces itself; the front hall's human pages fall through to the
+// static handler below.
+app.use(machineSurfaceGuard({ siteRoot: SITE_ROOT }));
+if (SITE_ROOT) {
+  // 站点根只供**非根路径**的资产：生成物（generated/、materials/）与门厅的
+  // 样式/语种文件。**根路径归 SPA**（merge-plaza-into-facet-entry D1）。
+  //
+  // 2026-11-21 的回归就出在这一行：原来写 `index: "index.html"`，而 seedFrontHall
+  // 又把广场页铺成了站点根的 index.html，于是 `GET /` 被它吃掉，谦面 SPA 的
+  // hash 视图（我的发布 / 运营板 / 创作台）全部不可达——产品失去操作界面。
+  //
+  // 两道保险都要在：
+  //   ① `index: false` —— 本挂载永不把任何文件当作目录索引；
+  //   ② seedFrontHall 不铺 index.html 且删残留 —— 让站点根根本没有那个文件。
+  // 只做①，残留文件仍可能被某个具体路径命中；只做②，将来谁放进一个
+  // index.html 就重演。用文件存在性做路由是隐式的，所以两处都显式关掉。
+  app.use(express.static(SITE_ROOT, { index: false }));
+}
+
+// Export owner (unify-supply-spine-lineage D2): the retired host chain asks
+// this to decide whether to stand down. It answers what the process is actually
+// doing, not what it is configured to do — an unset FACET_SITE_ROOT means the
+// process is NOT producing surfaces, and the host chain must keep going.
+//
+// This is a liveness fact, not a secret: it names no paths, no credentials, and
+// no inventory.
+app.get("/api/supply-export-owner", (_req, res) => {
+  res.json({
+    owner: SITE_ROOT ? "facet" : "unconfigured",
+    siteRoot: SITE_ROOT ? "configured" : "absent",
+    lastRun: plazaExportState.lastResult ?? null,
+    intervalSecs: Number(process.env.PLAZA_EXPORT_INTERVAL_SECS || 86400),
+  });
+});
+
+// ── 插件宿主（openspec: facet-plugin-host，ADR-0007）─────────────────────────
+//
+// 核心的 14 组路由上面已经全部注册完了。插件路由挂在这之后的**一个**中间件里：
+// 路由表在宿主内存中，所以装卸/启停不需要重启进程，也不需要从 express 上摘任何
+// 东西（详见 facet/plugin-host.js 头注）。
+//
+// adr-0007 的实际含义在这几行里：这个文件**不认识任何插件**——没有插件名、没有
+// 插件模块引用、没有「线上/本地」分支。差异只在插件清单（registry.json）里，
+// 「装了什么、哪些 enabled」就是全部差异。核心不读插件私有存储：插件只拿到宿主
+// 注入的 (req,res) 与 harness registry。
+//
+// 读面只有两个，都在 /api/ 下（核心命名空间，插件永远不能占）：列表与事件史。
+// 写面不存在——CLI 写同一份注册表，本进程按 mtime 在下一次请求时同步。
+const pluginRoot = (process.env.FACET_PLUGIN_ROOT || "").trim() || path.join(DATA_ROOT, "plugins");
+// 执行适配器只经 facet-kernel 的 harness registry 见面：核心持接口，形态归插件
+// （本地 spawn / 集群调度都是 provides.exec 的一个值，不是一个 if）。
+const pluginHarness = createHarnessRegistry({});
+const pluginHost = createPluginHost({
+  root: pluginRoot,
+  harness: pluginHarness,
+  operator: process.env.FACET_OPERATOR || null,
+});
+app.get("/api/plugins", (_req, res) => {
+  res.json({ plugins: pluginHost.list(), root: pluginRoot, core: pluginHost.coreVersion });
+});
+app.get("/api/plugins/events", (_req, res) => {
+  res.json({ events: pluginHost.events() });
+});
+// 启起来（失败只记 warn，坏插件不让核心起不来——见 2.1「卸载后核心健康」）。
+// The try/catch is the comment made real: a plugin whose activation hangs on an
+// unavailable runtime must not keep `/api/tide/*` from serving (measured
+// 2026-12-11: a broken local dsh profile made pluginHost.open() never resolve,
+// and the build smoke's first boot hung on it until timeout).
+try {
+  await pluginHost.open();
+} catch (err) {
+  console.warn(`[facet-plugins] open failed, core continues without plugins: ${err?.message ?? err}`);
+}
+// 目录源的三态必须被看见（openspec: local-plugin-set；spec「卸即目录面诚实为空」）：
+// 未装 mcp-local 不是错误，但静默的空目录会被当成 bug 查半天。装载失败与「未装」
+// 分开说——前者要日志里带宿主的错误原文。这一行在 listen 之前，启动输出即可判读。
+{
+  const startupGate = pluginCatalogGate(pluginHost.list());
+  console.log(
+    startupGate.state === "active"
+      ? `[facet] local mcp catalog served by plugin '${startupGate.pluginId}'`
+      : `[facet] ${startupGate.reason}`,
+  );
+}
+// 挂在 SPA 静态之前：归属某个已装插件的路径必须是 404 或插件的面，不能掉进
+// index.html 拿一个软 200。
+app.use(pluginHost.middleware());
+
+// Static thin SPA + fallback (non-API, non-auth GETs land in the app shell).
+app.use(express.static(WEB_DIST, { index: "index.html" }));
+app.get(/^\/(?!api\/|auth\/).*/, (_req, res) => res.sendFile(path.join(WEB_DIST, "index.html")));
+
+await pairing.bindings.load();
+
+function onListening() {
+  // The ACTUAL bound port, not the configured one: PORT=0 means "any" and the
+  // old log printed `:0` while the server listened elsewhere — a build smoke
+  // parsing this line (and anyone running a second instance) read a lie.
+  const addr = server.address();
+  boundPort = addr && typeof addr === "object" ? addr.port : PORT;
+  console.log(`[facet] listening on http://${HOST ?? "0.0.0.0"}:${boundPort} (public base ${PUBLIC_BASE})`);
+  console.log(
+    `[facet] registry at ${path.join(DATA_ROOT, "packs.db")}; login ${logtoAuth ? "enabled" : "DISABLED"}; ` +
+      `proxy channel ${process.env.FACET_INTERNAL_TOKEN ? "armed" : "closed"}; pairing ${pairing.appAuth.configured ? "armed" : "closed"}; ` +
+      `site root ${SITE_ROOT || "UNSET (machine surfaces 503)"}`,
+  );
+  console.log(
+    `[facet] local board ${localPosture.localMode ? `ENABLED (owner ${localIdentity().email}, /api/fleets/*/wave/dispatch armed)` : `disabled (${localPosture.reason})`}`,
+  );
+}
+// HOST is explicit when set (facet board pins 127.0.0.1); otherwise the historical
+// every-interface bind stays, and the identity fallback stays OFF with it.
+const server = HOST ? app.listen(PORT, HOST, onListening) : app.listen(PORT, onListening);
+
+// Signal shutdown (facet-local-board 2.4: "Ctrl-C 后端口释放"). The old handler
+// stopped the scheduler and the hosted sessions but never closed the socket，
+// so the process outlived its own SIGTERM and `facet board`'s Ctrl-C left the
+// port held — the next `facet board` then failed on EADDRINUSE. Close the
+// server, drop idle keep-alive sockets, and exit; the timer is the backstop
+// for a connection that refuses to die.
+let shuttingDown = false;
+async function shutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`[facet] ${signal}: stopping`);
+  plazaExport.stop();
+  try {
+    await pluginHost.close();
+  } catch {
+    /* 插件摘面失败不阻止进程退出：它们本来就没有能被写坏的盘上状态 */
+  }
+  try {
+    await sessionRoutes?.stopAll?.();
+  } catch {
+    /* best-effort: an unstopable session must not block the exit */
+  }
+  try {
+    server.closeAllConnections?.();
+  } catch {
+    /* older runtimes simply wait for close() */
+  }
+  server.close(() => process.exit(0));
+  setTimeout(() => process.exit(0), 3_000).unref?.();
+}
+process.on("SIGTERM", () => void shutdown("SIGTERM"));
+process.on("SIGINT", () => void shutdown("SIGINT"));

@@ -1,0 +1,50 @@
+# 机器可读任务计划 —— 派发器唯一读取的任务来源。tasks.md 是本文件的人读投影。
+#
+# 每条任务：
+#   id          change 内唯一，与 tasks.md 编号对应
+#   kind        implement | review | verify
+#   role        卡的 claim role：tide-implementer | tide-reviewer | tide-verifier
+#   change      change id
+#   repo        仓路径（可省；派发器的 --repo 会补）
+#   files       这张卡的 file_whitelist（glob/路径）
+#   acceptance  平台闭集断言：file-contains | exit-code | command-succeeds | output-contains | artifact-exists | browser-steps
+#   needs       依赖的本计划 task id（可省：review 自动等全部 implement，verify 自动等全部 review）
+#   cls         codeable | env-gated（本机判不了、要真机/CI 轮的尾项）
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: <change-id>
+    repo: <repo-path>
+    files:
+      - <path/glob>
+    acceptance:
+      - id: unit
+        kind: command-succeeds
+        command: node --test <file>
+    cls: codeable
+
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: <change-id>
+    files: []
+    acceptance:
+      - id: verdict
+        kind: command-succeeds
+        command: <读取审核结论的命令>
+    # needs 缺省 = 等本 change 的全部 implement 卡
+    cls: codeable
+
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: <change-id>
+    files: []
+    acceptance:
+      - id: evidence
+        kind: output-contains
+        command: <产出证据的命令>
+        expect: <证据里必须出现的字符串>
+    # needs 缺省 = 等本 change 的全部 review 卡
+    cls: env-gated

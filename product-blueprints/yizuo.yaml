@@ -1,0 +1,140 @@
+# 产品蓝图 —— 壹座（yizuo）
+#
+# 这份文件是「为什么造这个产品、给谁、做成什么样、明确不做什么」的唯一声明。
+# 它不是团队蓝图（`fleet-packs/blueprints/*.json` 描述一支队伍怎么组成）；
+# 两者同名不同物，物理上分开放（design D1）。
+#
+# 三条进入通道（blueprint-coauthoring）：AI 共创产草稿 → 人采用；人直接改这份
+# 文件（`node scripts/check-product-blueprint.mjs --strict` 兜底）；agent 提议进
+# 提案箱，人确认后才写进来。人确认是唯一写门。
+schema: product-blueprint/v1
+version: 1
+updated: 2026-12-11
+
+vision: >-
+  让「人只描述价值、AI 负责执行与验证」成为日常：产品蓝图与用户故事是唯一的意图来源，开发、验收、合并、面板都从它推导，人随时可介入。
+
+problem: >-
+  现在能动但不能成链：团队蓝图（队伍怎么组成）与平台能力图（有什么可拼）都有，唯独「为什么造、给谁、做成什么样」没有工件；OpenSpec 的 WHEN/THEN 只活在单个 change 的 delta 里，churn 一次就归档；验收判据的单元是 task 而不是 story，于是「这个用户故事到底验没验过」没有一处能回答。
+
+outcomes:
+  - id: O1
+    text: 任意时刻能回答「这个用户故事验没验过」，答案是聚合器算出来的，不是人填的
+  - id: O2
+    text: 每条故事都能双向追到落地它的 change（故事→change、change→故事）
+  - id: O3
+    text: 主理人打开一块面板就能看到故事总数、verified 比例、blocked 数，无需翻目录
+  - id: O4
+    text: 蓝图可以人机共创产出，采用前文件一个字节都不变
+
+roles:
+  - id: R-owner
+    name: 产品拥有者（owner-developer）
+    wants: 用一份蓝图说清产品为什么存在，不被执行细节淹没
+  - id: R-steward
+    name: 主理人（合并与发布）
+    wants: 只合并有证据的 change，并能一眼看到故事级验收状态
+  - id: R-implementer
+    name: 实施岗
+    wants: 拿到 change 就知道它服务哪条用户故事、验收判据是什么
+  - id: R-verifier
+    name: 验证岗
+    wants: 证据能挂回具体场景，unknown 不被当成 pass
+
+out_of_scope:
+  - 不做多产品组合视图（v1 单产品蓝图；跨产品聚合是下一版的事）
+  - 不把产品蓝图塞进 openspec/changes（生命周期不同：change 归档不带走蓝图）
+  - 不改 tide gate 本体（故事级是 gate 之上的纯函数聚合，不新增第五项检查）
+  - 不改团队蓝图 fleet-packs/blueprints（那是「队伍怎么组成」，与本文件无关）
+
+uses:
+  domains:
+    - yizuo-platform
+  capabilities:
+    - yizuo-cluster
+  components:
+    - DashboardGrid
+    - KPIRow
+    - DataTable
+    - FilterBar
+
+user_stories:
+  - id: S-story-status-one-screen
+    title: 一屏看到所有用户故事的状态
+    as_a: 主理人
+    i_want: 打开一块面板就看到全部用户故事及其状态（verified/blocked/ready/draft）
+    so_that: 每周评审时不用逐个翻 change 目录去猜哪条故事还没验
+    status: ready
+    roles: [R-steward, R-owner]
+    domains: [yizuo-platform]
+    links:
+      changes:
+        - story-driven-blueprint
+    acceptance:
+      - id: A1
+        given: 产品蓝图与 change 台账可读
+        when: 打开 /product-blueprints 面板
+        then: KPI 行显示故事总数、verified 比例、blocked 数，且数字与 `tide blueprint list` 一致
+      - id: A2
+        given: 面板加载失败或没有任何故事
+        when: 页面渲染
+        then: 分别显示 ErrorState 与 EmptyState，不渲染假空表
+
+  - id: S-story-traceable-to-change
+    title: 故事与 change 可双向反查
+    as_a: 产品拥有者
+    i_want: 从一条故事看到落地它的全部 change，也能从 change 看到它服务的全部故事
+    so_that: 迭代时知道改一条故事会牵动哪些 change，而不是靠记忆
+    status: ready
+    roles: [R-owner, R-implementer]
+    domains: [yizuo-platform]
+    links:
+      changes:
+        - story-driven-blueprint
+    acceptance:
+      - id: A1
+        given: 某故事由后端与前端两个 change 共同落地
+        when: 查询该故事
+        then: 返回两个 change 及其各自 gate 状态（读台账实时计算，不维护第三份副本）
+      - id: A2
+        given: 某 change 的 proposal 声称关联故事 S
+        when: 运行 `check-product-blueprint changes --strict`
+        then: 若蓝图侧未登记该 change，校验器非零退出并指名两侧
+
+  - id: S-blueprint-coauthor-draft
+    title: 蓝图人机共创产草稿，采用前文件不变
+    as_a: 产品拥有者
+    i_want: 对 AI 说目标，AI 按蓝图模板分段提问并产出可逐字段采用的草稿
+    so_that: 写蓝图像聊天一样轻，但采用权始终在我手里
+    status: ready
+    roles: [R-owner]
+    domains: [yizuo-platform]
+    links:
+      changes:
+        - story-driven-blueprint
+    acceptance:
+      - id: A1
+        given: AI 建议把某条故事的 so_that 改强
+        when: 人未点采用
+        then: 蓝图文件不变；采用后仅该字段变化，其余字段保原值
+
+  - id: S-story-proposal-inbox
+    title: agent 提议的新故事先进提案箱（未批）
+    as_a: 主理人
+    i_want: 提案岗扫代码与领域发现的缺口以「故事提案」进箱，我逐条批/驳
+    so_that: agent 能主动找活，但不能绕过我把想法写成蓝图
+    status: draft
+    roles: [R-steward]
+    domains: [yizuo-platform]
+    links:
+      changes: []
+    acceptance:
+      - id: A1
+        given: 提案岗发现一条缺口故事
+        when: 提议写入
+        then: 内容只落提案箱（可审阅），未确认前蓝图文件不变
+
+history:
+  - version: 1
+    date: 2026-12-11
+    note: 首版：把「故事级验收」这件事本身写成三条故事，用 story-driven-blueprint 落地

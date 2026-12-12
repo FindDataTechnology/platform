@@ -1,0 +1,36 @@
+// tide inspect 判据（12-12 用户：定期巡检 running 面是机制缺陷）
+import test from "node:test";
+import assert from "node:assert/strict";
+const { planInspection } = await import("./tide-inspect.mjs");
+
+test("orphan-runner：running 卡超 grace 且无 runner → reclaim；负例：runner 活着或龄期内不碰", () => {
+  const now = 10_000_000;
+  const { reclaim } = planInspection({
+    now, graceMs: 60_000,
+    runningCards: [
+      { taskId: "a", changeId: "ca", updatedAt: now - 120_000, runnerAlive: false }, // orphan
+      { taskId: "b", changeId: "cb", updatedAt: now - 120_000, runnerAlive: true },  // alive
+      { taskId: "c", changeId: "cc", updatedAt: now - 10_000, runnerAlive: false },  // 龄期内
+    ],
+  });
+  assert.deepEqual(reclaim.map((r) => r.taskId), ["a"]);
+});
+
+test("budget-leak：任务终态或该 change 无 runner → 关会话；负例：offered+runner 活着=调度间隙瞬态不碰", () => {
+  const now = 10_000_000;
+  const { closeBudget } = planInspection({
+    now, graceMs: 60_000,
+    budgetRows: [
+      { sessionId: "s1", taskId: "t-done", openedAt: now - 120_000, taskStatus: "done", runnerAlive: true },      // terminal → close
+      { sessionId: "s2", taskId: "t-dead", openedAt: now - 120_000, taskStatus: "offered", runnerAlive: false },   // no runner → close
+      { sessionId: "s3", taskId: "t-live", openedAt: now - 120_000, taskStatus: "offered", runnerAlive: true },    // transient → keep
+      { sessionId: "s4", taskId: "t-young", openedAt: now - 1_000, taskStatus: "done", runnerAlive: true },        // 龄期内 → keep
+    ],
+  });
+  assert.deepEqual(closeBudget.map((b) => b.sessionId).sort(), ["s1", "s2"]);
+});
+
+test("conductor 会话（无 taskId）不判（不是槽泄漏的面）", () => {
+  const { closeBudget } = planInspection({ now: 10_000_000, graceMs: 1, budgetRows: [{ sessionId: "host", taskId: "", openedAt: 1, taskStatus: "" }] });
+  assert.equal(closeBudget.length, 0);
+});

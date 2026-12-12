@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://facet.finddata.technology/schemas/data-table.schema.json",
+  "title": "DataTable",
+  "description": "Paradigm list table: columns, optional pagination/sorting, row and bulk actions, virtualisation. Column `accessor` names a row field; functions are never part of a config. The component owns no data fetching — rows arrive through the `data` prop, driven by a data hook (useResource/useServerTable).",
+  "version": "1.0.0",
+  "type": "object",
+  "properties": {
+    "columns": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "./definitions.json#/$defs/column" },
+      "description": "Columns in render order."
+    },
+    "rowKey": { "type": "string", "description": "Row field that uniquely identifies a row.", "default": "id" },
+    "pagination": { "$ref": "./definitions.json#/$defs/pagination" },
+    "sorting": { "$ref": "./definitions.json#/$defs/sorting" },
+    "rowActions": { "type": "array", "items": { "$ref": "./definitions.json#/$defs/action" } },
+    "bulkActions": { "type": "array", "items": { "$ref": "./definitions.json#/$defs/action" } },
+    "virtualized": { "type": "boolean", "default": false },
+    "rowHeight": { "type": "number", "minimum": 24, "default": 44 },
+    "maxHeight": { "type": ["number", "string"], "default": 520 },
+    "density": { "enum": ["compact", "cozy"], "default": "cozy" },
+    "emptyState": {
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "description": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "caption": { "type": "string" },
+    "testId": { "type": "string" }
+  },
+  "required": ["columns"],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "columns": [
+        { "key": "name", "header": "名称" },
+        { "key": "createdAt", "header": "创建时间", "mono": true }
+      ]
+    },
+    {
+      "rowKey": "id",
+      "columns": [
+        { "key": "name", "header": "名称", "sortable": true },
+        { "key": "status", "header": "状态", "align": "center" },
+        { "key": "createdAt", "header": "创建时间", "hideBelow": 768 }
+      ],
+      "pagination": { "page": 1, "pageSize": 20, "total": 128 },
+      "sorting": { "sortKey": "createdAt", "sortDirection": "desc" },
+      "rowActions": [
+        { "label": "编辑" },
+        { "label": "删除", "variant": "destructive", "confirm": true }
+      ]
+    },
+    {
+      "rowKey": "id",
+      "virtualized": true,
+      "rowHeight": 36,
+      "maxHeight": 640,
+      "density": "compact",
+      "columns": [
+        { "key": "actor", "header": "操作者", "width": 160 },
+        { "key": "action", "header": "动作" },
+        { "key": "target", "header": "对象", "mono": true },
+        { "key": "at", "header": "时间", "width": 180, "sortable": true }
+      ],
+      "bulkActions": [
+        { "label": "导出", "variant": "default" },
+        { "label": "删除", "variant": "destructive", "confirm": true }
+      ],
+      "caption": "审计日志（虚拟滚动）"
+    }
+  ]
+}

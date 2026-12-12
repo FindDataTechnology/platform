@@ -1,0 +1,7 @@
+{
+  "_comment": "The 30 genuine warn hits measured 2026-11-23 against 104 live packs: all on wire-build-mcp tools the deployed image predates. Any warn hit NOT listed here is an unregistered miss and blocks graduating CAPABILITY_CHECK_MODE to enforce. Data (not prose) so the graduation reader and the local-binding exemption share one source.",
+  "knownMissing": [
+    { "server": "wire-build-mcp", "tool": "wire_artifact_doc_create" },
+    { "server": "wire-build-mcp", "tool": "wire_artifact_dashboard_create" }
+  ]
+}

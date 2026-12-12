@@ -1,0 +1,236 @@
+# 产品蓝图 —— tide（潮汐开发舰队）
+#
+# 这份文件回答「tide 为什么存在、给谁、做成什么样、明确不做什么」。
+# 它不是团队蓝图（`fleet-packs/blueprints/*.json` 描述一支队伍怎么组成）；
+# 两者同名不同物，物理上分开放（openspec change `story-driven-blueprint` 的 D1）。
+#
+# 三条进入通道（与 product-blueprints/README.md 一致）：AI 共创产草稿 → 人采用；
+# 人直接改本文件（strict 机检兜底）；agent 提议进提案箱，人确认后才写入。
+# 人确认是唯一写门。
+#
+# 关系登记说明：v1 暂不写 `links.changes`。双侧登记要求对应 change 的 proposal
+# 同时声明 `stories:`（lib/blueprint-rules.js::crossCheckRelations），而本卡白名单
+# 只含本文件；单侧挂链接会让 `check-product-blueprint changes --strict` 判红。
+# 故事↔change 的接线留给后续卡（补各 change proposal 的 stories: 后在此登记）。
+schema: product-blueprint/v1
+version: 2
+updated: 2026-12-12
+
+vision: >-
+  tide 是「人给意图、机器给证据」的开发舰队：目标写成产品蓝图与用户故事，故事拆成
+  change 与卡，卡在隔离树里并行实施，完成由确定性 gate 判，合并只在
+  implement/review/verify 三行证据齐备时放行；任何时刻的进度与证据都能从台账读出。
+
+problem: >-
+  直到今天，tide 的机制全部长在代码与台账里，没有故事级的承诺载体：派发、实施、验证、
+  合并准入、预算各自有命令，却没有任何一处回答「tide 向使用者承诺了什么、哪条已验证、
+  缺口在哪」。后果是所有自修只有机制面登记，蓝图看板永远不覆盖 tide 自身；机制退化
+  （例如 gate 长期 0 次 pass、unknown 被折算成 pass）也没有故事级判据能红。
+
+outcomes:
+  - id: O1
+    text: 一条命令把 change 清单开成波次，卡带白名单与判据，波次状态随时可读
+  - id: O2
+    text: 每张卡的完成由确定性 gate 判（ci / acceptance / file-whitelist / openspec），unknown 不折算 pass
+  - id: O3
+    text: 验证证据落在 change 自己的 notes/ 与 task_events 台账，verdict 不归执行者
+  - id: O4
+    text: 合并准入只认 implement/review/verify 三行齐备且 verdict pass，tide admit 是唯一读数
+  - id: O5
+    text: 任何时刻能从 tide status/list/show 答出「谁在跑什么、卡在哪、gate 是什么」
+  - id: O6
+    text: 并发与配额由预算闸约束，拒绝有结构化记录，不静默丢卡
+  - id: O7
+    text: tide 自身演进也走 蓝图→故事→change→卡，双 strict 机检是硬门
+
+roles:
+  - id: r-operator
+    name: 操作者（产品拥有者）
+    wants: 给一句意图就能开波，随时看到真实进度与证据，不用自己盯每个 worker
+  - id: r-proposer
+    name: 提案岗
+    wants: 把缺口立成有可跑判据的 change，而不是一句口号
+  - id: r-worker
+    name: 实施岗
+    wants: 拿到一张卡就知道边界（白名单）、判据与交付形态，在隔离树里干完
+  - id: r-reviewer
+    name: 审核岗
+    wants: 逐条对拍 delta 与实现，结论能一键写进台账并影响合并准入
+  - id: r-verifier
+    name: 验证岗
+    wants: 用确定性命令产证据，unknown 不被当成 pass
+  - id: r-steward
+    name: 主理人（合并与发布）
+    wants: 三行齐备才合，不靠口头「我看了没问题」
+
+out_of_scope:
+  - 不做通用项目管理 SaaS：只服务本工作区的「蓝图→故事→change→卡→证据→合并」
+  - 不替代 OpenSpec：tide 只消费 `openspec validate --strict` 的退出码，不改正式规格层
+  - 不做 LLM 质量裁判：gate 只跑机器判据，语义判断留给 review 岗并留痕
+  - 不在节点上本地构建镜像：出片仍走 GitHub Actions（工作区硬纪律）
+  - 不自动写产品蓝图：人确认是唯一写门，agent 只能提议
+  - 不承诺跨仓 change 的自动合并：half-landed 仍需人拍板走 pair-repair
+
+uses:
+  components:
+    - DashboardGrid
+    - KPIRow
+    - DataTable
+    - FilterBar
+
+user_stories:
+  - id: us-tide-dispatch-opens-wave
+    title: 一条命令把 change 清单开成可读的波次
+    as_a: 操作者
+    i_want: 给 tide 一组 change 与仓库路径，它就按 tasks.yaml 拆卡、带白名单与判据并行派发
+    so_that: 我不用手写每张卡，派发结果立刻能在台账里核对
+    status: ready
+    roles: [r-operator, r-proposer]
+    acceptance:
+      - id: A1
+        given: 台账里已有任意一个波次（tide status --json 的 waves[].waveId）
+        when: 运行 tide list --wave <waveId> --json
+        then: "返回该波次每张卡的 taskId/changeId/kind/status/fileWhitelist/acceptance；卡数与 tide status --json 同波次的 tasks 计数一致"
+      - id: A2
+        given: 一次 tide dispatch --changes a,b --repo <repo> --cwd <cwd> 已返回
+        when: 运行 tide status --json 与 tide list --wave <新波次id> --json
+        then: "新波次的 changes 含请求集 {a,b} 且不出现未请求的 change；每张卡 status 属于 queued/offered/leased/running/ready/done/blocked/failed/cancelled（lib/wave-ledger.js::TASK_STATES 的九态）；running 计数与 list 中 running 卡数一致"
+
+  - id: us-tide-implement-gate-not-ticks
+    title: 实施在隔离树里干，完成由 gate 判而不是勾选
+    as_a: 实施岗
+    i_want: 拿到带 baseSha/branch/白名单的卡，在隔离工作树里改代码，交付时由 gate 真跑判据
+    so_that: tasks.md 的勾选和自述都不构成完成，只有机器判据能结算
+    status: ready
+    roles: [r-worker]
+    acceptance:
+      - id: A1
+        given: 一张已领取的实施卡
+        when: 运行 tide show <taskId> --json
+        then: "返回 runCwd（该卡的工作树）、changeId、status 与事件流；事件里至少含 task.claimed 与一次 task.transition"
+      - id: A2
+        given: 该卡已被 worker 宣告完成
+        when: 运行 node scripts/tide-regate.mjs <taskId> --dry-run --json
+        then: "gate.checks 覆盖 ci/acceptance/file-whitelist/openspec 四项，verdict 属于 pass/block/unknown/env_gated_pending；任一 check 为 unknown 时 verdict 不为 pass；exit code 0=pass、1=block、2=unknown/env_gated_pending（用法错误亦为 2）、3=运行时异常（scripts/tide-regate.mjs:269/:274）"
+
+  - id: us-tide-verify-evidence-not-verdict
+    title: 验证岗产证据，verdict 由确定性 gate 给
+    as_a: 验证岗
+    i_want: 用一条命令复跑该卡的 gate 并把证据落到 change 的 notes/，而不是在聊天里说「我验过了」
+    so_that: 每条结论都能被第二个人按同一命令复现，unknown 不会被人情折算成 pass
+    status: ready
+    roles: [r-verifier]
+    acceptance:
+      - id: A1
+        given: 一张已 settle 的实施卡
+        when: 运行 node scripts/tide-regate.mjs <taskId> --role verifier --dry-run --json
+        then: "输出 dryRun=true 且 settled=null，gate.checks 列出 ci/acceptance/file-whitelist/openspec 四项及各自 status/reason，gate.verdict 为 pass/block/unknown/env_gated_pending；dry-run 不写 note、不写 task.gate 事件"
+      - id: A2
+        given: 同一张卡，去掉 --dry-run
+        when: 运行 node scripts/tide-regate.mjs <taskId> --role verifier
+        then: "openspec/changes/<changeId>/notes/ 下新增 verify-<时间戳>.md，正文含 verdict、byRole: verifier、逐项 checks 与 reproduce 命令行；task_events 新增一条 kind=task.gate 且 json_extract(detail,'$.detail.byRole')='verifier' 的事件（sqlite3 ~/.facet/tide.db 可查）"
+
+  - id: us-tide-steward-three-rows
+    title: 合并只认 implement/review/verify 三行齐备
+    as_a: 主理人
+    i_want: 用 tide admit 一条命令读该 change 的三行证据，只有全部 pass 才放行
+    so_that: 合并是岗位职责而不是人情，协调者不能凭一句「看着没问题」手 merge
+    status: ready
+    roles: [r-steward, r-reviewer]
+    acceptance:
+      - id: A1
+        given: 一个三行齐备且 verdict 全 pass 的 change（实例：expose-tide-merge-admission）
+        when: 运行 tide admit --change expose-tide-merge-admission --json
+        then: "exit 0，ok=true，missing=[]，evidence 的 implement/review/verify 各有至少一条带 verdict/gate 的记录"
+      - id: A2
+        given: 一个缺 review/verify 行或 implement gate 未 pass 的 change（实例：2026-12-12 03:20 的 tide-product-blueprint）
+        when: 运行 tide admit --change tide-product-blueprint --json
+        then: "exit 1，ok=false，missing 同时点名 review 与 verify（以及未 pass 的 <taskId>:gate），不会因为 implement 卡 done 就报 ok"
+      - id: A3
+        given: 一张 review 卡
+        when: 运行 tide review-state <taskId> --verdict fail --reasons "缺 Scenario"
+        then: "写入一行 block（CLI 词面 fail 落库为 block），exit 1，tide admit 的 missing 含 <taskId>:review；不带 --reasons 时 exit 2 且台账不新增行"
+
+  - id: us-tide-ledger-answers-anytime
+    title: 任何时刻能从台账答出谁在跑什么、卡在哪
+    as_a: 操作者
+    i_want: 不读代码、不问 worker，只用 tide status/list/show 就能看到波次、卡、gate 与最近事件
+    so_that: 进度与阻塞是台账事实，不是某个人的口头汇报
+    status: ready
+    roles: [r-operator, r-steward]
+    acceptance:
+      - id: A1
+        given: 台账 ~/.facet/tide.db 存在且有波次
+        when: 运行 tide status --json
+        then: "waves[] 每项含 waveId/fleetId/status/tasks/counts/changes/live；tide status（人读）逐行给出 change 名、任务计数、状态与是否在跑"
+      - id: A2
+        given: 任意一张卡
+        when: 运行 tide show <taskId> --json
+        then: "返回 task（含 changeId/status/runCwd）与 events 数组；events 非空且按时间递增"
+      - id: A3
+        given: 一张已结算的卡
+        when: 运行 tide show <taskId>（人读）
+        then: "输出 gate 一行给出 verdict 与缺失项（如 gate: block 缺 ci / acceptance），并给出下一步命令"
+
+  - id: us-tide-evidence-per-change
+    title: 每张卡的证据按 change 组织、可被合并门读到
+    as_a: 验证岗 / 主理人
+    i_want: 证据（verify 笔记、gate 事件）落在这个 change 自己的目录与台账里，tide admit 直接读
+    so_that: 审阅一个 change 时证据是同一条链上的文件与行，不用翻聊天记录或临时目录
+    status: ready
+    roles: [r-verifier, r-steward]
+    acceptance:
+      - id: A1
+        given: 任一有验证记录的 change（如 merge-steward-lane）
+        when: 列 openspec/changes/<changeId>/notes/
+        then: "存在 verify-<时间戳>.md（历史实例：merge-steward-lane/notes/verify-1797015342512.md 等）；正文带 verdict、checks 与 reproduce 命令"
+      - id: A2
+        given: 同一 change
+        when: 运行 tide admit --change <changeId> --json
+        then: "evidence 的 implement/review/verify 三数组逐条给出 taskId 与 verdict/gate；缺证据的阶段出现在 missing，而不是被空数组静默通过"
+
+  - id: us-tide-budget-and-whitelist
+    title: 并发与配额有闸，白名单外改动有记录
+    as_a: 操作者
+    i_want: 派发受 maxLive/maxNewPerHour/子会话配额约束，拒绝有结构化记录；卡的 fileWhitelist 在 gate 里被核对
+    so_that: 机器不会被并行打爆，越界改动不会被静默吞掉
+    status: ready
+    roles: [r-operator]
+    acceptance:
+      - id: A1
+        given: 已有派发被预算拒绝的记录（实例：bl-tide-portable-onboarding--2.1，reason=max-new-per-hour）
+        when: 运行 tide budget status --json
+        then: "输出 db 路径、free、limits（maxLive/maxNewPerHour/maxChildrenPerSession）与 refusals[]；每条 refusal 含 taskId 与 reason，拒绝不是静默丢卡"
+      - id: A2
+        given: 一张 change 绑定的卡，其工作树里有 fileWhitelist 之外的文件改动
+        when: 运行 node scripts/tide-regate.mjs <taskId> --dry-run --json
+        then: "checks 里 file-whitelist 为 pass 且 reason 记录 N path(s) outside derived scope，evidence.outside 列出这些路径；越界是可见记录，不是无声通过"
+
+  - id: us-tide-blueprint-drives-itself
+    title: tide 自身演进也走蓝图→故事→change→卡
+    as_a: 产品拥有者
+    i_want: tide 的新机制必须先有故事与可跑判据，change 与蓝图双侧登记，双 strict 机检当硬门
+    so_that: 连「给 tide 立蓝图」这件事也遵守 tide 自己的流程，而不是例外
+    status: ready
+    roles: [r-operator, r-proposer]
+    acceptance:
+      - id: A1
+        given: 仓内 product-blueprints/*.yaml（含本文件）
+        when: 运行 node scripts/check-product-blueprint.mjs --strict
+        then: "exit 0；逐文件打印 story 数与 version；任一文件缺 out_of_scope/三元组/场景三段/uses 引用即非零退出"
+      - id: A2
+        given: openspec/changes/ 下任一 change 的 proposal
+        when: 运行 node scripts/check-product-blueprint.mjs changes --strict
+        then: "每个新建 change 要么 stories: 与蓝图 links.changes 双侧一致，要么 story: none 配 story_exempt_reason；单侧登记或悬空引用非零退出并指名两侧"
+      - id: A3
+        given: 蓝图与台账可读
+        when: 运行 tide blueprint list 与 tide blueprint board --out <file>
+        then: "list 逐故事给 status 与关联 change 数；board 写出 JSON 文件且退出 0（缺台账时按「未判」标注，不伪造 verified）"
+
+history:
+  - version: 1
+    date: 2026-12-12
+    note: 首版：把 tide 的派发/实施/验证/合并准入/台账/证据/预算/蓝图自驱八组承诺写成用户故事，判据全部指向现存命令与台账查询
+  - version: 2
+    date: 2026-12-12
+    note: 判据对齐真实判据物：任务状态补齐 failed/cancelled（lib/wave-ledger.js::TASK_STATES 九态）；tide-regate 退出码补齐 2=用法错误、3=运行时异常（scripts/tide-regate.mjs:269/:274）

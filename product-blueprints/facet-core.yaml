@@ -1,0 +1,269 @@
+# 产品蓝图：facet-core（单一核心 + 插件集）
+# 依据：ADR-0007（finddata 工作区 docs/adr/0007-single-core-plugin-set.md）
+# 事实基线：facet-core 受本仓（paas-tide）治理；线上产品面 = platform 快照。
+# 三条进入通道：AI 共创产草稿 → 人采用；人直接改本文件（strict 机检兜底）；
+# agent 提议进提案箱，人确认后才写入。人确认是唯一写门。
+schema: product-blueprint/v1
+version: 13
+updated: 2026-12-11
+
+vision: >-
+  任何人用自己的机器、一条命令起 facet-core，拿到的能力面与线上是同一份核心代码；
+  本地与线上只差一份插件清单，重要凭据与台账始终留在用户自己的存储里。
+
+problem: >-
+  本地与线上长期是两套实现：facet/index.js 在核心路径上直接 import registry-bridge，
+  本地 MCP 目录在运行期远程读我们的 registry；能力目录同样有两份实现（本地
+  market-catalog.json 静态文件 / 线上 registry 的 Python + MongoDB）；安装链路也分叉。
+  想自管的客户因此必须自建 fd-mcp-registry 九件套（mongodb / openbao / keycloak /
+  postgres / otel-collector / prometheus / grafana / registry / auth-server）——
+  这恰好就是用户明确要求拆掉的中心化。
+
+outcomes:
+  - id: O1
+    text: 干净机器、且对我们的服务完全不可达时，仍能走完「发现→安装→聚合→出口调用→看板」全链
+  - id: O2
+    text: 本地与线上的同一功能来自同一份核心产物，不存在功能级宿主分叉，差异只由插件清单表达
+  - id: O3
+    text: 线上新增一项能力只需新增一个插件包，核心源码零改动
+  - id: O4
+    text: fd-mcp-registry 的每一项能力都有插件等价物，最终可退役且不减既有客户的能力面
+  - id: O5
+    text: 用户的凭据、台账与安装物全部落在用户可自主控制的存储里
+
+roles:
+  - id: r-solo
+    name: 单机用户
+    wants: 在 Mac/工作站上用 facet-core 发现、安装、聚合能力并跑看板，全程零外部依赖
+  - id: r-team
+    name: 团队管理员
+    wants: 在集群跑同一核心，按需加装多租户鉴权/审计/quota 插件，交互面与本地一致
+  - id: r-agent
+    name: AI agent
+    wants: 只经插件面（MCP 工具）消费能力，不关心宿主形态，两处工具语义一致
+
+out_of_scope:
+  - 不做多机调度与弹性伸缩（萬星收费面负责）
+  - 不重写 dsh 运行时（复用）
+  - 不在本期做插件市场的付费与计量（清单可声明，计费另立）
+  - 不迁移本工作区以外的第三方 registry 数据
+  - 不允许以「新增贡献类即放行」方式绕开现有供给白名单（tool 类在具名工具闸出现前仍禁止）
+  - 不提供一套「线上专用」与「本地专用」并行的代码分支作为过渡方案
+
+uses:
+  components:
+    - DashboardGrid
+    - KPIRow
+    - DataTable
+    - FilterBar
+
+user_stories:
+  - id: us-local-zero-dependency
+    title: 干净机器断网也能用完整条链
+    as_a: 单机用户
+    i_want: 在干净机器上一条命令起 facet-core 并装好本地插件清单，全程不连任何我们的服务
+    so_that: 我的能力管理完全自主，不被云服务绑定，断网也不影响使用
+    status: ready
+    roles: [r-solo]
+    links:
+      changes:
+        - decouple-local-from-registry
+        - facet-plugin-host
+        - facet-core-package
+        - local-plugin-set
+    acceptance:
+      - id: ac-lzd-1
+        given: 一台仅装 Node 20 的干净机器，出站流量在 DNS 层对 *.finddatatech.cloud 全部拒绝
+        when: 执行 npx @finddatatechnology/facet board（等价入口；「facet-core」在文档里指这套核心，不单独发包）并安装本地插件清单（mcp-local / proxy-local）
+        then: 全链五步各有可观察结果——pack 列表非空、安装退出码 0、聚合面出现该 MCP、出口调用返回一次成功响应、看板出现该次调用记录；且抓包或进程日志中断言对 *.finddatatech.cloud 的请求数为 0
+      - id: ac-lzd-2
+        given: 同一台机器完全断网（仅 loopback 可用）
+        when: 重复 ac-lzd-1 的安装与全链操作
+        then: 五步结果与联网拒绝时逐项相同，进程健康检查持续 200
+
+  - id: us-one-core-two-hosts
+    title: 本地与集群跑同一份核心产物
+    as_a: 团队管理员
+    i_want: 集群部署与本地部署运行同一份核心产物，只装不同的插件清单
+    so_that: 团队迁移与排障只有一套心智模型，不存在「线上行为本地复现不了」
+    status: ready
+    roles: [r-team]
+    links:
+      changes:
+        - facet-plugin-host
+    acceptance:
+      - id: ac-oct-1
+        given: 同一 git tag 打出的 facet-core 安装包
+        when: 分别在本地与集群部署后执行 facet-core --version 与 plugin list --json
+        then: 两处 --version 输出同一版本号；安装包 sha256 相同；plugin list 的集合差恰好等于两份插件清单的差集，无额外项
+      - id: ac-oct-2
+        given: facet-core 核心包源码树
+        when: 执行 git grep -nE 'hosted|isCloud|PAAS_MODE' -- 核心包（配置级鉴权分支白名单除外）
+        then: 功能路径上的宿主分支命中数为 0。词面命中分三类裁定：①功能分支（按宿主身份走不同代码路径）= 缺陷；②配置级鉴权分支 = 允许但必须白名单逐行注明；③同形异义（功能名如 hosted session、文案如 self-hosted、按声明值校验的字段）= 以 grep 输出的分类清单为准，不计缺陷但必须逐行分类（2026-12-11 facet-plugin-host 实施实测：15 行存量全部为 ③，判据词面会误伤，分类清单进 change notes）
+
+  - id: us-plugin-add-only-diff
+    title: 加能力只装插件，核心代码不动
+    as_a: 团队管理员
+    i_want: 线上新增一个能力时只安装一个插件包（manifest + 资产），核心代码不动
+    so_that: 能力演进不携带核心回归风险，回滚也只是卸插件
+    status: ready
+    roles: [r-team]
+    links:
+      changes:
+        - facet-plugin-host
+        - audit-ledger-plugin
+    acceptance:
+      - id: ac-pad-1
+        given: facet-core 在运行，既有 API 回归哨兵套件全绿
+        when: 安装 audit-ledger 插件包（该包仅声明 contributes 为 [service] 与其自身资产）
+        then: 新面 /audit/events 返回 200 且出现一条本次安装事件；重跑原回归哨兵套件仍全绿；核心包 git status 输出为空
+      - id: ac-pad-2
+        given: 上述安装已完成
+        when: 卸载 audit-ledger 插件包
+        then: /audit/events 返回 404，原回归哨兵套件仍全绿，核心包 git status 仍为空
+
+  - id: us-proposer-writes-conforming-blueprint
+    title: 提案岗产出的蓝图直接过机检
+    as_a: 产品拥有者
+    i_want: 让提案岗按产品蓝图契约产出/修订蓝图，交付前自校验，我拿到的草稿直接 strict 绿
+    so_that: 我用聊天共创产品蓝图时，不必事后手工修形态，采用权仍在我手里
+    status: ready
+    roles: [r-solo, r-team]
+    links:
+      changes:
+        - equip-proposer-product-blueprint
+    acceptance:
+      - id: ac-pb-1
+        given: 提案岗 pack 装备了 tide-product-blueprint 技能与 persona 写后必验句
+        when: 提案岗按同等 prompt 产出产品蓝图到仓内 product-blueprints/
+        then: node scripts/check-product-blueprint.mjs --strict 对该文件退出 0（对照基线：2026-12-11 狗粮实测 9 处 strict 错误）
+      - id: ac-pb-2
+        given: 蓝图引用了平台能力图的组件
+        when: 校验器核对 uses.components
+        then: 所填 id 与机检解析的导出名一致，不产生 USES_COMPONENT_UNKNOWN
+
+  - id: us-stories-climb-to-verified
+    title: 故事能凭真实证据爬到 verified
+    as_a: 产品拥有者
+    i_want: 落地 change 产出的验收证据按场景 id 挂回蓝图故事，verified 计数随真实交付爬升
+    so_that: 我能用故事状态回答「这个产品做到哪了」，而不是靠翻 change 目录
+    status: ready
+    roles: [r-solo, r-team]
+    links:
+      changes:
+        - story-evidence-binding
+    acceptance:
+      - id: ac-sev-1
+        given: 一个 change 声明了它覆盖的场景证据（story.scenario 点号 id）
+        when: 该 change 经 tide gate 验收 pass 后重算故事 verdict
+        then: 对应场景 covered=true，故事在无其余缺口时转为 verified；声明引用不存在的故事/场景 id 时校验非零退出
+
+# ac-oct-2 判据的存量命中分类清单（机器读：test/facet-plugin-host.test.mjs 的
+# blueprintAllowlist() 解析本块）。词面 grep 会命中同形异义（hosted session 功能名、
+# self-hosted 文案），每一条都须在此逐行分类；新增命中未分类即 CI 红。
+allowlist:
+  # ── add-human-tide-board 2.1（12-12）：人介面仅 local，hosted 即 404 —— 安全红线本身
+  - file: "facet/index.js"
+    text: "// beats in-route gate (facet-board-hardening D1): a hosted facet must answer"
+    class: "doc-comment"
+  - file: "facet/index.js"
+    text: "// so a hosted deployment has no handler at all (404) and a mistaken second"
+    class: "doc-comment"
+  - file: "facet/index.js"
+    text: "// identity the request happened to resolve. Local ⇒ true; hosted ⇒ false with"
+    class: "doc-comment"
+  - file: "facet/tide-human-board.js"
+    text: "return { available: false, reason: posture.reason ?? \"hosted_posture\" };"
+    class: "security-red-line"
+  - file: "facet/tide-human-board.js"
+    text: "* hosted face. An injected posture always wins."
+    class: "doc-comment"
+  - file: "facet/tide-intervention-routes.js"
+    text: "//      handler unless `posture.localMode === true`. A hosted deployment must not"
+    class: "security-red-line"
+  - file: "facet/tide-intervention-routes.js"
+    text: "* hosted branch, so this is the second wall (never the only one)."
+    class: "doc-comment"
+  - file: "facet/fleets-routes.js"
+    text: "// hosted mode because the ledger is process-global and last-write-wins)."
+    class: "doc-comment"
+  - file: "facet/index.js"
+    text: "// authentication: a hosted deployment shows its own ledger to any logged-in"
+    class: "doc-comment"
+  - file: "facet/index.js"
+    text: "//   hosted (login configured)   → registerTideOverviewRoutes 401s anonymous,"
+    class: "doc-comment"
+  - file: "facet/index.js"
+    text: "// Hosted session endpoints (facet-hosted-runtime 1.x): start / streamed turn /"
+    class: "doc-comment"
+  - file: "facet/index.js"
+    text: "// stopped the scheduler and the hosted sessions but never closed the socket，"
+    class: "doc-comment"
+  - file: "facet/session-routes.js"
+    text: "// ── Hosted session endpoints (facet-hosted-runtime 1.x / 2.1) ───────────────"
+    class: "doc-comment"
+  - file: "facet/session-routes.js"
+    text: "// consumes. A hosted session is start → turn* → stop; this module owns exactly"
+    class: "doc-comment"
+  - file: "facet/session-routes.js"
+    text: "// The stated request shape is {baseUrl, apiKey, model}. On the hosted lane"
+    class: "doc-comment"
+  - file: "facet/session-routes.js"
+    text: "/** Child env for a hosted session: ambient model credentials removed. */"
+    class: "doc-comment"
+  - file: "facet/session-routes.js"
+    text: "throw Object.assign(new Error(`harness '${harness}' is not registered on the hosted lane`), { code: -32005, harness });"
+    class: "error-message"
+  - file: "facet/session-routes.js"
+    text: "// `{ session, cleanup }` pair (the hosted dsh lane's scratch workspace)."
+    class: "doc-comment"
+  - file: "facet/session-routes.js"
+    text: "hosted: true,"
+    class: "wire-field"
+  - file: "facet/session-routes.js"
+    text: "note: \"hosted convenience layer over the kernel session runtime; local `facet chat` is the equivalent open-source path\","
+    class: "wire-field"
+  - file: "facet/tide-overview-routes.js"
+    text: "// this machine's operator data, never a hosted surface."
+    class: "doc-comment"
+  - file: "facet/cli/facet.js"
+    text: "// openclaw: node-hosted skills under the active state dir."
+    class: "doc-comment"
+  - file: "facet/browser-domain/providers/steel.js"
+    text: "// Steel (github.com/steel-dev/steel-browser, Apache-2.0) is the self-hosted"
+    class: "doc-comment"
+  - file: "lib/pack-manifest.js"
+    text: "// Billing stance (v1): hosted only — \"my treat\" on the chat lane's"
+    class: "doc-comment"
+  - file: "lib/pack-manifest.js"
+    text: "if (f.stance !== undefined && f.stance !== \"hosted\") {"
+    class: "declared-value-check"
+  - file: "lib/pack-manifest.js"
+    text: "fail(errors, 'facade.stance must be \"hosted\" when present (v1)', `${fentry}.stance`);"
+    class: "error-message"
+  - file: "facet/pack-dashboard-routes.js"
+    text: "/** The response headers every hosted asset carries. No credential, ever. */"
+    class: "doc-comment"
+  - file: "facet/pack-dashboard-routes.js"
+    text: "* Mount the hosting route. Both postures mount it (local and hosted): the"
+    class: "doc-comment"
+  - file: "lib/pack-manifest.js"
+    text: "// dashboards): the pack's own UI code, carried as static assets and hosted by"
+    class: "doc-comment"
+
+history:
+  - version: 13
+    date: 2026-12-12
+    note: ac-oct-2 allowlist 补 7 处 add-human-tide-board 2.1 宿主词（人介面仅 local 的 security-red-line ×2 + doc-comment ×5），判据本身未动
+  - version: 12
+    date: 2026-12-11
+    note: 提案岗按 tide-product-blueprint 契约重产正文（九段齐备、uses 为对象、roles 带 wants）；故事/判据/allowlist 逐字沿用，验收标准未动
+  - version: 11
+    date: 2026-12-11
+    note: ac-lzd-1 插件清单去掉 dashboard-local——托管 URL（/api/pack-dashboard/）与插件命名空间规则不可同时成立，判定记入 local-plugin-set
+  - version: 10
+    date: 2026-12-11
+    note: ac-lzd-1 入口命名对齐（npx facet-core → npx @finddatatechnology/facet board）；包名是公开契约
+  - version: 9
+    date: 2026-12-11
+    note: us-local-zero-dependency 关联 facet-core-package（核心进发布物——ac-lzd 的入口段此前无工件）

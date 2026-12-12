@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://facet.finddata.technology/schemas/form-dialog.schema.json",
+  "title": "FormDialog",
+  "description": "Modal form with declarative fields, local validation, optional Zod-style schema, pending state and server-error surface. Fields are data; `visibleWhen`/`asyncValidate` are names resolved by the host. The submit target is the host's `onSubmit` handler — a config never names an endpoint.",
+  "version": "1.0.0",
+  "type": "object",
+  "properties": {
+    "title": { "type": "string" },
+    "description": { "type": "string" },
+    "fields": { "type": "array", "minItems": 1, "items": { "$ref": "./definitions.json#/$defs/field" } },
+    "initialValues": { "type": "object", "description": "Starting values keyed by field key." },
+    "size": { "enum": ["sm", "md", "lg", "xl", "full"], "default": "md" },
+    "submitLabel": { "type": "string", "default": "保存" },
+    "cancelLabel": { "type": "string", "default": "取消" },
+    "showReset": { "type": "boolean", "default": false },
+    "resetOnClose": { "type": "boolean", "default": true },
+    "schema": { "type": "string", "description": "Named host schema; must implement safeParse." },
+    "testId": { "type": "string" }
+  },
+  "required": ["title", "fields"],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "title": "重命名",
+      "fields": [{ "key": "name", "label": "名称", "type": "text", "required": true }]
+    },
+    {
+      "title": "新建密钥",
+      "description": "创建后只在本次展示一次完整密钥。",
+      "fields": [
+        { "key": "name", "label": "名称", "type": "text", "required": true, "validation": { "maxLength": 40 } },
+        {
+          "key": "scopes",
+          "label": "权限",
+          "type": "select",
+          "options": [
+            { "label": "只读", "value": "read" },
+            { "label": "读写", "value": "write" }
+          ],
+          "required": true
+        },
+        { "key": "expiresAt", "label": "过期时间", "type": "date" }
+      ],
+      "submitLabel": "创建"
+    },
+    {
+      "title": "模型配置",
+      "size": "lg",
+      "showReset": true,
+      "fields": [
+        { "key": "model", "label": "模型", "type": "select", "colSpan": 2 },
+        { "key": "temperature", "label": "温度", "type": "number", "validation": { "min": 0, "max": 2 } },
+        { "key": "stream", "label": "流式输出", "type": "boolean" },
+        {
+          "key": "headers",
+          "label": "请求头",
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 10,
+          "fields": [
+            { "key": "name", "label": "名称", "type": "text" },
+            { "key": "value", "label": "值", "type": "text" }
+          ]
+        }
+      ]
+    }
+  ]
+}

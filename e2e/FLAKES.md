@@ -1,0 +1,31 @@
+# Known-flaky e2e tests
+
+Tests that fail intermittently and pass on retry — recorded so a red solo run is
+not chased as a product bug. CI runs `retries: 2`, which masks these; this ledger
+is where the flake is owned.
+
+- 2026-12-07 fixed: `command-palette-objects.spec.js` (Ctrl-Enter case — visibility
+  wait added after `fill`, so it no longer presses before the filtered item renders).
+- 2026-12-12 known-flaky: `task-lifecycle.spec.js` — same commit, different outcomes =
+  flake by definition. Evidence: snapshot 33 aggregator job 150398027101 artifact
+  shows `status: flaky`, attempts `[timedOut×1, passed×1]` — first attempt hit the
+  test's own 180s ceiling (it waits up to 120s for a real server to drive a cron job
+  to `failed`), retry passed. Snapshot 30 showed the identical shape. The aggregator
+  cannot see retries, so without this ledger every snapshot reds on it.
+- 2026-12-12 known-flaky (unit shards): `scripts/test-agent-runner.mjs` 4.4
+  capacity (snapshot f8cd6c0e2, unit shard 3/8) — same blob as the previous
+  all-green snapshot 484c1848c (`c9e9cfa7ef`), failed at its own 15s ceiling on
+  the CI runner while passing locally in 293ms (50× margin: runner-load timing,
+  not logic). And `scripts/test-archive-rsa.mjs` (unit shard 8/8, same two
+  snapshots, same blob `732005c49e`) — `unable to open database file` in the
+  shard's sandbox tmp path, local 6/6 green; environment failure under shard
+  concurrency. Both independently reproduced green locally 2026-12-12 15:41.- 2026-12-12 known-flaky (unit shard 4): `scripts/test-harness-adapter.mjs` 的
+  `[acp] mapping: session/cancel converges the parked turn` — snapshot 893add895
+  (unit shard 4/8) 撞用例自身 60s 上限；本地全文件 23/23 通过。与
+  test-agent-runner 4.4 同族（starved runner 时序）。本地复现命令：
+  `node --test scripts/test-harness-adapter.mjs`。
+- 2026-12-12 known-flaky (unit shard 6): `scripts/test-mp-single-auth.mjs` —
+  snapshot 12dab141f (unit shard 6/8) 报 `server.js never started listening`
+  （15.1s 即失败，非满额等待）；本地同树同文件 20/20 通过。与既有一族一致：
+  starved runner 上 server 起监听慢于用例预算。本地复现命令：
+  `node --test scripts/test-mp-single-auth.mjs`。

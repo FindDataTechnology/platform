@@ -1,0 +1,164 @@
+{
+  "web/src/pages/AgentMarketPage.tsx": {
+    "tiny-control": 2
+  },
+  "web/src/pages/AgentStudioPage.tsx": {
+    "tiny-control": 1
+  },
+  "web/src/pages/BoardsPage.tsx": {
+    "tiny-control": 1
+  },
+  "web/src/pages/CustomPresetsPage.tsx": {
+    "tiny-control": 3
+  },
+  "web/src/pages/DocumentsPage.tsx": {
+    "tiny-control": 1
+  },
+  "web/src/pages/FleetsPage.tsx": {
+    "tiny-control": 4
+  },
+  "web/src/pages/InboxPage.tsx": {
+    "tiny-control": 1
+  },
+  "web/src/pages/MachinesPage.tsx": {
+    "tiny-control": 3
+  },
+  "web/src/pages/MemoryPage.tsx": {
+    "tiny-control": 9
+  },
+  "web/src/pages/ResourcesPage.tsx": {
+    "tiny-control": 1
+  },
+  "web/src/pages/TasksPage.tsx": {
+    "tiny-control": 2
+  },
+  "web/src/pages/TeamDirectoryPage.tsx": {
+    "tiny-control": 1
+  },
+  "web/src/pages/TracePage.tsx": {
+    "tiny-control": 2
+  },
+  "web/src/components/ChatSessionMenu.tsx": {
+    "tiny-control": 1
+  },
+  "web/src/components/ConnectCta.tsx": {
+    "tiny-control": 1
+  },
+  "web/src/components/CronToolCard.tsx": {
+    "side-tab-border": 1,
+    "tiny-control": 2
+  },
+  "web/src/components/OverlayPanel.tsx": {
+    "tiny-control": 2
+  },
+  "web/src/components/Sidebar.tsx": {
+    "tiny-control": 6
+  },
+  "web/src/components/TaskCard.tsx": {
+    "side-tab-border": 1,
+    "tiny-control": 1
+  },
+  "web/src/components/WorkbenchPanel.tsx": {
+    "tiny-control": 1
+  },
+  "web/src/components/bots/BotPlatformIcons.tsx": {
+    "hex-color": 21
+  },
+  "web/src/components/chat-kit/AssistantTurn.tsx": {
+    "tiny-control": 3
+  },
+  "web/src/components/chat-kit/Chat.tsx": {
+    "tiny-control": 2
+  },
+  "web/src/components/chat-kit/ChatHeader.tsx": {
+    "tiny-control": 1
+  },
+  "web/src/components/chat-kit/Markdown.tsx": {
+    "tw-arbitrary-color": 1,
+    "side-tab-border": 1,
+    "tiny-control": 2
+  },
+  "web/src/components/chat-kit/ToolBlock.tsx": {
+    "side-tab-border": 1,
+    "tiny-control": 1
+  },
+  "web/src/components/chat-kit/TurnArtifactStrip.tsx": {
+    "tiny-control": 2
+  },
+  "web/src/components/chat-kit/UserTurn.tsx": {
+    "tiny-control": 1
+  },
+  "web/src/components/clusters/ClusterComposerModal.tsx": {
+    "tiny-control": 1
+  },
+  "web/src/components/domain/DomainSolutionView.tsx": {
+    "side-tab-border": 1
+  },
+  "web/src/components/extensions/ExternalSourceTab.tsx": {
+    "tiny-control": 1
+  },
+  "web/src/components/fleet/FleetStructureTree.tsx": {
+    "tiny-control": 2
+  },
+  "web/src/components/fleet/InspectorDrawer.tsx": {
+    "tiny-control": 2
+  },
+  "web/src/components/fleet/MemoryDrawer.tsx": {
+    "tiny-control": 1
+  },
+  "web/src/components/fleet/OwnerBoardStrip.tsx": {
+    "tiny-control": 11
+  },
+  "web/src/components/fleet/RunTimeline.tsx": {
+    "tiny-control": 3
+  },
+  "web/src/components/fleet/TeamsManagementView.tsx": {
+    "tiny-control": 3
+  },
+  "web/src/components/fleet/TeamsOverviewBoard.tsx": {
+    "tiny-control": 6
+  },
+  "web/src/components/llm/ModelListEditor.tsx": {
+    "tiny-control": 1
+  },
+  "web/src/components/login/OfficialShowcaseStrip.tsx": {
+    "tiny-control": 1
+  },
+  "web/src/components/office/DeckReadonly.tsx": {
+    "tw-arbitrary-color": 1,
+    "hex-color": 1
+  },
+  "web/src/components/packs/AgentSpecSheet.tsx": {
+    "tiny-control": 1
+  },
+  "web/src/components/packs/FleetTemplateWizard.tsx": {
+    "tiny-control": 1
+  },
+  "web/src/components/packs/PackDeployPanel.tsx": {
+    "tiny-control": 2
+  },
+  "web/src/components/packs/PackDetailPage.tsx": {
+    "tiny-control": 1
+  },
+  "web/src/components/packs/PackDraftsView.tsx": {
+    "tiny-control": 5
+  },
+  "web/src/components/packs/PackPillarsEditor.tsx": {
+    "tiny-control": 1
+  },
+  "web/src/components/resources/ChartBinding.tsx": {
+    "tiny-control": 9
+  },
+  "web/src/components/settings/DevicesSection.tsx": {
+    "tiny-control": 1
+  },
+  "web/src/components/settings/LayoutSection.tsx": {
+    "tiny-control": 1
+  },
+  "web/src/components/settings/RolesSection.tsx": {
+    "tiny-control": 2
+  },
+  "web/src/components/studio/AgentBucketsEditor.tsx": {
+    "tiny-control": 3
+  }
+}

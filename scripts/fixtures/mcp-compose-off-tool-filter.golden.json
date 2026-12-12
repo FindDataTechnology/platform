@@ -1,0 +1,16 @@
+{
+  "mcpTools": {
+    "cell-own": [
+      "read"
+    ]
+  },
+  "byPreset": {
+    "alpha": {
+      "mcpTools": {
+        "cell-own": [
+          "read"
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,283 @@
+# 产品蓝图：tide-dashboard（pack 原生看板）
+
+# 三条进入通道：AI 共创产草稿 → 人采用；人直接改本文件（strict 机检兜底）；
+# agent 提议进提案箱，人确认后才写入。人确认是唯一写门。
+schema: product-blueprint/v1
+version: 4
+updated: 2026-12-12
+
+vision: >-
+  pack 携带的看板是 pack 的一部分：装上就能看，卸掉就消失，宿主只提供托管与发现，
+  不替 pack 写页面；同一份看板产物在 standalone / facet 嵌入 / 壹座 三处行为一致。
+
+problem: >-
+  今天的看板绑死在宿主里：tide 看板是壹座的一个页面（web/src/pages/TideBoardPage.tsx），
+  facet 的看板要宿主手写，pack 无法自带走板。于是每个新产品面都要宿主改动，
+  这正是「新增能力=新增插件、核心零改动」要拆掉的形态。
+
+outcomes:
+  - id: O1
+    text: 一个 pack 声明 dashboard 段并携带构建产物，安装后宿主自动托管、可被发现、可打开
+  - id: O2
+    text: 卸载 pack 即看板 404，宿主核心代码零改动
+  - id: O3
+    text: 同一份产物在三通道（standalone / facet 嵌入 / 壹座 external-service）行为一致
+  - id: O4
+    text: 看板资产零凭据注入——沙箱 iframe 无 same-origin，只读公开数据面
+
+roles:
+  - id: r-solo
+    name: 单机用户
+    wants: 装上带 dashboard 的 pack 就能在他的 facet 里直接打开看板
+  - id: r-team
+    name: 团队管理员
+    wants: 看板随 pack 分发、按 pack 生命周期装卸，宿主不需要为每个新看板发版
+  - id: r-agent
+    name: AI agent
+    wants: 用 facet-components 的范式组件造看板，产物进 pack web/ 目录即自动托管
+  - id: r-owner
+    name: 看板主人（协调岗）
+    wants: 一屏看清「现在该关心什么 / 产品做到哪 / 系统在干什么」，并能就地要求返工或追加指令
+
+out_of_scope:
+  - 不给 dashboard 注入任何凭据（首版只读公开数据面）
+  - 不允许 dashboard 内执行任意服务端代码（纯静态前端）
+  - 不做 dashboard 的服务端渲染（纯 SPA）
+  - 不改 console.blocks 的既有 7 块语义
+  - 不做跨机器 / 跨仓台账聚合：首版只读本机（或本部署）这一份 tide 台账
+  - 不做托管侧的人介入：返工 / 追加指令的写面只存在于 local 模式
+  - 不替人裁决：看板呈现判词与转发人的指令，不自动决定重跑、合并或归档
+
+uses:
+  domains:
+    - facet
+  components:
+    - DashboardGrid
+    - KPIRow
+    - DataTable
+    - FilterBar
+
+user_stories:
+  - id: us-pack-carries-dashboard
+    title: pack 自带看板，装即托管
+    as_a: 团队管理员
+    i_want: 在 pack manifest 声明 dashboard 段、把构建产物放进 web/，安装后宿主自动托管并发现
+    so_that: 新看板随 pack 分发，宿主不为每个看板改代码发版
+    status: ready
+    roles: [r-solo, r-team, r-agent]
+    links:
+      changes:
+        - pack-native-dashboards
+    acceptance:
+      - id: ac-pnd-1
+        given: 一个声明了 dashboard 段并携带 web/ 产物的 pack
+        when: 在 facet 安装该 pack
+        then: GET /api/pack-dashboard/<packId>/ 返回 200 与产物首页；响应头 CSP 含 sandbox allow-scripts 且无 allow-same-origin；无任何凭据注入
+      - id: ac-pnd-2
+        given: 上述 pack 已安装
+        when: 卸载该 pack
+        then: 同 URL 返回 404；宿主核心代码 git status 为空
+
+  - id: us-dashboard-three-channels
+    title: 同一产物三通道一致
+    as_a: 产品拥有者
+    i_want: 同一份看板产物在 standalone / facet 嵌入 / 壹座 external-service 三处打开行为一致
+    so_that: 写一次看板，三处可用，不需要三份实现
+    status: ready
+    roles: [r-team]
+    links:
+      changes:
+        - pack-native-dashboards
+    acceptance:
+      - id: ac-pnd-3
+        given: 已安装带 dashboard 的 pack，且壹座 catalog 有一条指向 facet 托管地址的 external-service
+        when: 分别在三处打开该看板
+        then: 三处渲染同一份产物（KPI 行与数据表内容一致）；无处要求额外登录
+
+  - id: us-local-first-board
+    title: 本地 facet dashboard 打开 /tide 即见本机台账，零配置
+    as_a: 单机用户
+    i_want: 在本地启动 facet dashboard 后直接打开 /tide 就看到本机台账
+    so_that: 装完就能看到这台机器上的真实进度，不用先配宿主、填看板地址或连外部服务
+    status: ready
+    roles: [r-solo]
+    links:
+      changes:
+        - tide-portable-onboarding
+    acceptance:
+      - id: ac-lfb-1
+        given: 本机 facet dashboard 已启动，且本机至少有一张 tide 台账卡片
+        when: 打开 /tide
+        then: 页面直接渲染本机台账，表格行数 > 0，全程没有任何看板地址或连接配置步骤
+      - id: ac-lfb-2
+        given: 本机 facet dashboard 已启动，且本机没有任何 tide 台账卡片
+        when: 打开 /tide
+        then: 页面显示诚实的空态并说明本机暂无台账，不是报错页、不是无限加载，也不伪装成「未连接」
+
+
+  - id: us-local-pack-dashboards
+    title: 本地 facet dashboard 列出并打开本机已装 pack 的看板
+    as_a: 本机用户
+    i_want: 在本地 facet dashboard 的「我的功能集」里看到我装的、声明了看板的 pack，并能直接打开它的看板
+    so_that: 不用先部署壹座或连外部服务，本地就能用 pack 的看板
+    status: ready
+    roles: [r-team]
+    links:
+      changes:
+        - tide-portable-onboarding
+    acceptance:
+      - id: ac-lpd-1
+        given: 本机装了一个真声明 dashboard 段的 pack，facet dashboard 在跑
+        when: 打开本地 dashboard 的「我的功能集」
+        then: 该 pack 出现在列表里，点「打开看板」返回 200 且 CSP 为 sandbox（看板真实渲染）
+      - id: ac-lpd-2
+        given: 本机没有装某 pack
+        when: 打开「我的功能集」
+        then: 该 pack 不出现在列表里
+      - id: ac-lpd-3
+        given: 本机装了一个未声明 dashboard 段的 pack
+        when: 打开「我的功能集」
+        then: 该 pack 出现但不出「打开看板」空入口（无死按钮）
+      - id: ac-lpd-4
+        given: 本地 dashboard 的「我的功能集」读面已本地化
+        when: 尝试通过它安装/卸载 pack
+        then: 安装相关写操作仍返回 501（安装归 Base 面的设计立场不变，只有读面本地化）
+
+  - id: us-human-attention-queue
+    title: 一屏「我现在该关心什么」
+    as_a: 看板主人（协调岗）
+    i_want: 打开看板第一屏就看到按严重度排好的待关注项——failed 带判词摘要与恢复路径、blocked 带缺什么、待裁决、在跑进度，并能展开到事件时间线
+    so_that: 不用翻几百行任务平表去猜先处理哪一条，打开就知道下一步动作
+    status: ready
+    roles: [r-owner]
+    domains: [facet]
+    links:
+      changes:
+        - add-human-tide-board
+    acceptance:
+      - id: ac-haq-1
+        given: 台账同时存在 failed、blocked、待裁决（review/verify 卡未判）与在跑（running/leased）四类行（`tide status` 可复现同一集合）
+        when: 打开看板的 attention 视图
+        then: 四组按 failed → blocked → 待裁决 → 在跑 的次序排列；failed 行给出判词摘要与恢复路径，blocked 行给出缺失项，在跑行给出进度，组内条数与台账同状态行数一致
+      - id: ac-haq-2
+        given: 台账可读但没有任何 failed / blocked / 待裁决行
+        when: 打开 attention 视图
+        then: 显示「当前无待关注项」空态并标注数据来源与采样时间，不是错误页、不是假零
+      - id: ac-haq-3
+        given: attention 视图里有一条 failed 卡片
+        when: 展开该行
+        then: 显示该卡的台账事件时间线（按 at 倒序，至少含最近一次 gate 判词事件）
+
+  - id: us-story-panorama
+    title: 全部故事的全局视图
+    as_a: 看板主人（协调岗）
+    i_want: 在一张按领域分组的热力网格里看到全部产品故事，并点进任一故事看它关联的 change、证据与判词
+    so_that: 「产品做到哪了」不再靠逐个 change 猜，故事级进度成为一眼可见的事实
+    status: ready
+    roles: [r-owner]
+    domains: [facet]
+    links:
+      changes:
+        - add-human-tide-board
+    acceptance:
+      - id: ac-sp-1
+        given: 仓内 product-blueprints/*.yaml 解析出全部故事（当前 50 条，随蓝图增长）
+        when: 打开故事视图
+        then: 每个故事占据一格并按故事声明的领域分组；格子总数等于同一响应里的故事总数，没有故事被静默丢弃
+      - id: ac-sp-2
+        given: 某故事挂着 change 但该 change 的场景尚无覆盖证据
+        when: 点开该故事详情
+        then: 显示关联 change、gate/review 判词与场景覆盖；未覆盖的场景如实标「无证据」，不显示成 pass
+      - id: ac-sp-3
+        given: 某故事在蓝图里声明 status=ready 而台账判词为 blocked
+        when: 查看该故事格
+        then: 格子按台账判词着色并给出判词理由，声明状态与判词分开显示（不把声明当结果）
+
+  - id: us-agent-activity-timeline
+    title: 按时间轴的 agent 活动流
+    as_a: 看板主人（协调岗）
+    i_want: 在一个按时间倒序的活动流里看到岗位、change、任务、gate 判词与 tide ask 轮次，并能按 change 过滤
+    so_that: 「系统最近在干什么」有可核对的事件记录，不靠回忆终端输出
+    status: ready
+    roles: [r-owner]
+    domains: [facet]
+    links:
+      changes:
+        - add-human-tide-board
+    acceptance:
+      - id: ac-aat-1
+        given: 台账 task_events 至少有一条 task.claimed / task.gate / task.ask
+        when: 打开活动流
+        then: 事件按 at 倒序显示，每条带岗位（无则如实空）、change、任务 id 与判词；显示的 at 与台账行一致
+      - id: ac-aat-2
+        given: 活动流里混有多个 change 的事件
+        when: 选择某个 change 过滤
+        then: 只剩该 change 的事件，列表条数等于响应里该过滤条件下的 total
+      - id: ac-aat-3
+        given: 执行过一次 `tide ask <taskId> "..."`（无台账记录时）
+        when: 打开活动流
+        then: 该 ask 轮次以 task.ask 事件出现（时间、taskId、sessionId），不是隐形的
+
+  - id: us-human-intervention
+    title: 从看板就地介入（仅 local 模式）
+    as_a: 看板主人（协调岗）
+    i_want: 在 failed / blocked 卡片上直接「要求返工」或「追加指令」，而不是切到终端拼命令
+    so_that: 人的处置动作在同一个界面里发生并留下审计痕迹，不用记 CLI 参数
+    status: ready
+    roles: [r-owner]
+    domains: [facet]
+    links:
+      changes:
+        - add-human-tide-board
+    acceptance:
+      - id: ac-hi-1
+        given: local 模式下看板有一条 blocked/failed 卡片
+        when: 点「要求返工」并确认
+        then: 写面返回 202 与新台账事件 id，该卡 task_events 出现 rework 事件（含失败项），看板行显示「已排队返工」
+      - id: ac-hi-2
+        given: local 模式下看板有一条在跑或已 blocked 的卡片
+        when: 输入一条追加指令并提交
+        then: 写面在发起 ask 前先落 task.ask 事件（含 taskId、sessionId 或 queued 标记），活动流可见；无会话时如实返回 409 与原因，不假装已投递
+      - id: ac-hi-3
+        given: 托管（非 local）模式
+        when: 请求介入端点或打开看板
+        then: 介入路由不存在（404），界面不渲染介入按钮（route-not-present，不是 in-route 拒绝）
+
+  - id: us-board-reads-are-honest
+    title: 每个数字都注明来源与新鲜度
+    as_a: 看板主人（协调岗）
+    i_want: 每个 KPI / 每行判词都能展开看到它读的是哪张表、采样于何时；投影失败时看到 ErrorState 而不是一排 0
+    so_that: 看板永远不会用假零骗我做决定，读错源能被当场发现
+    status: ready
+    roles: [r-owner]
+    domains: [facet]
+    links:
+      changes:
+        - add-human-tide-board
+    acceptance:
+      - id: ac-hbr-1
+        given: 任一读面响应成功
+        when: 查看任意数字或判词
+        then: 响应带 sources（表名数组）与 sampledAt；界面可展开看到来源与采样时间，两者与响应字段一致
+      - id: ac-hbr-2
+        given: 台账不可读（权限、损坏或 better-sqlite3 缺失）
+        when: 打开看板
+        then: 显示 ErrorState 并带 reason，KPI 与计数不渲染成 0，也不显示成空台账
+      - id: ac-hbr-3
+        given: 台账可读但没有行
+        when: 打开看板
+        then: 显示空态并注明 reason（如 tide_db_missing），空态与错误态在视觉与文案上可区分
+
+history:
+  - version: 1
+    date: 2026-12-11
+    note: 首版：pack 原生看板机制与三通道验收写成用户故事，服务 pack-native-dashboards change
+  - version: 3
+    date: 2026-12-12
+    note: 登记 us-local-first-board：本地 facet dashboard 打开 /tide 即见本机台账（零配置），挂 tide-portable-onboarding
+  - version: 3
+    date: 2026-12-12
+    note: 登记 us-local-pack-dashboards：本地 dashboard 的「我的功能集」读面本地化（GET /api/mypacks 只读、写仍 501），平台 SPA 零前端改动消费
+  - version: 4
+    date: 2026-12-12
+    note: 声明式重写（rewrite）：既有 4 条故事原样保留，新增人性化五故事（用户 18:30 交办）——attention queue / story panorama / agent activity timeline / human intervention（仅 local）/ 诚实读面；挂 add-human-tide-board；新增 r-owner 角色、uses.domains=facet、三条诚实 out_of_scope。故事集 4→9 条，重合度 0.44 属扩容

@@ -1,0 +1,61 @@
+- insert:
+    - id: mcp-op-stdio
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: op-stdio
+        failOnStartupError: false
+        transport: stdio
+        command: node
+        args:
+          - op.js
+          - '--flag'
+        cwd: /golden/workspace
+        startupTimeoutMs: 3000
+    - id: mcp-op-http
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: op-http
+        failOnStartupError: false
+        transport: streamable-http
+        url: https://op.example/mcp
+        startupTimeoutMs: 4000
+        reconnect:
+          initialDelayMs: 1208
+          maxDelayMs: 30000
+          maxAttempts: 200
+    - id: mcp-cell-own
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: cell-own
+        failOnStartupError: false
+        transport: streamable-http
+        url: https://cell-own.example/mcp
+        startupTimeoutMs: 4000
+        reconnect:
+          initialDelayMs: 1265
+          maxDelayMs: 30000
+          maxAttempts: 200
+    - id: mcp-pack-baseline
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: pack-baseline
+        failOnStartupError: false
+        transport: streamable-http
+        url: https://baseline.example/mcp
+        startupTimeoutMs: 4000
+        reconnect:
+          initialDelayMs: 571
+          maxDelayMs: 30000
+          maxAttempts: 200
+    - id: mcp-overlay-add
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: overlay-add
+        failOnStartupError: false
+        transport: streamable-http
+        url: https://overlay.example/mcp
+        startupTimeoutMs: 4000
+        reconnect:
+          initialDelayMs: 864
+          maxDelayMs: 30000
+          maxAttempts: 200

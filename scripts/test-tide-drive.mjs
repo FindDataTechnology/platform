@@ -1,0 +1,211 @@
+// tide drive 规划器判据（criterion-must-fire-on-real-data）：用真实形状样本
+// 对拍 planRound 的每条 skip/launch 规则，正负例各一。
+import test from "node:test";
+import assert from "node:assert/strict";
+const { planRound } = await import("./tide-drive.mjs");
+
+test("已归档 change 绝不出现在计划里（正例：bel 形态）", () => {
+  const { launch, skip } = planRound({
+    changes: [{ changeId: "tide-browser-evidence-live", archived: "2026-12-12-tide-browser-evidence-live", cards: [{ taskId: "bl-tide-browser-evidence-live--merge", status: "ready", kind: "review" }] }],
+  });
+  assert.equal(launch.length, 0);
+  assert.match(skip[0].reason, /archived/);
+});
+
+test("merge 到期 + admit 过 → steward 模式（不是 pool）", () => {
+  const { launch } = planRound({
+    changes: [{ changeId: "demo", admitOk: true, cards: [{ taskId: "bl-demo--merge", status: "ready", kind: "review" }] }],
+  });
+  assert.equal(launch.length, 1);
+  assert.equal(launch[0].mode, "steward");
+});
+
+test("有实施卡在等 → pool 模式（负例：不因 merge 卡 pending 而误判 steward）", () => {
+  const { launch } = planRound({
+    changes: [{ changeId: "demo", admitOk: false, cards: [
+      { taskId: "bl-demo--1.1", status: "ready", kind: "implement" },
+      { taskId: "bl-demo--merge", status: "queued", kind: "review" },
+    ] }],
+  });
+  assert.equal(launch.length, 1);
+  assert.equal(launch[0].mode, "pool");
+});
+
+test("只剩 merge 卡但 admit 不过 → skip（等前置/等 ci，不烧槽）", () => {
+  const { launch, skip } = planRound({
+    changes: [{ changeId: "demo", admitOk: false, cards: [{ taskId: "bl-demo--merge", status: "offered", kind: "review" }] }],
+  });
+  assert.equal(launch.length, 0);
+  assert.match(skip[0].reason, /steward\/CI/);
+});
+
+test("空池 → 空计划（负例：无活可派不是错误）", () => {
+  const { launch, skip } = planRound({ changes: [] });
+  assert.deepEqual(launch, []);
+  assert.deepEqual(skip, []);
+});
+
+// ── rework 模式（12-12：打回→返工是机制，不是死端）────────────────────────
+test("rework：blocked review 卡触发返工，redo 目标是该 change 的 implement 卡", () => {
+  const { launch } = planRound({
+    rework: true,
+    changes: [{
+      changeId: "demo", archived: null,
+      cards: [
+        { taskId: "bl-demo--1.1", status: "done", kind: "implement" },
+        { taskId: "bl-demo--2.1", status: "blocked", kind: "review" },
+      ],
+      implementIds: ["bl-demo--1.1"],
+    }],
+  });
+  assert.equal(launch.length, 1);
+  assert.equal(launch[0].mode, "rework");
+  assert.deepEqual(launch[0].redo, ["bl-demo--1.1"]);
+});
+
+test("rework 负例：只有 blocked implement（无 review/verify 判词）不触发返工", () => {
+  const { launch, skip } = planRound({
+    rework: true,
+    changes: [{ changeId: "demo", cards: [{ taskId: "bl-demo--1.1", status: "blocked", kind: "implement" }], implementIds: ["bl-demo--1.1"] }],
+  });
+  assert.equal(launch.length, 0);
+  assert.match(skip[0].reason, /no blocked review\/verify/);
+});
+
+test("rework 负例：已归档 change 即使有 blocked 判词也不重派", () => {
+  const { launch, skip } = planRound({
+    rework: true,
+    changes: [{ changeId: "demo", archived: "2026-01-01-demo", cards: [{ taskId: "bl-demo--2.1", status: "blocked", kind: "review" }], implementIds: ["bl-demo--1.1"] }],
+  });
+  assert.equal(launch.length, 0);
+  assert.match(skip[0].reason, /archived/);
+});
+
+// ── first_dispatch 模式（12-12 b7：新 change 点火）──────────────────────────
+test("first_dispatch：有 tasks.yaml 无台账行 → 派 first_dispatch", () => {
+  const { launch } = planRound({
+    firstDispatch: true,
+    changes: [{ changeId: "demo", neverRegistered: true, archived: null, cards: [], implementIds: [] }],
+  });
+  assert.equal(launch.length, 1);
+  assert.equal(launch[0].mode, "first_dispatch");
+});
+
+test("first_dispatch 负例：已有台账行或已归档不重派", () => {
+  const { launch, skip } = planRound({
+    firstDispatch: true,
+    changes: [
+      { changeId: "a", neverRegistered: false, cards: [] },
+      { changeId: "b", neverRegistered: true, archived: "2026-01-01-b", cards: [] },
+    ],
+  });
+  assert.equal(launch.length, 0);
+  assert.equal(skip.length, 2);
+});
+
+// ── in-flight 守卫（12-12 19:00 用户：同 change 每 4 分钟重派、新 lane 撞 wave 秒死）──
+test("in-flight：inFlight 判定为真的 change 不进 planned（heldBack 带理由）", async () => {
+  const fs = await import("node:fs");
+  const src = fs.readFileSync(new URL("./tide-drive.mjs", import.meta.url), "utf8");
+  assert.match(src, /runningChanges\.has\(changeId\)/, "running/claimed 行 → in flight");
+  assert.match(src, /heldBack\.push/, "被拦的必须留理由，不得静默");
+  assert.match(src, /fleetTag/, "每次派发 fleet 名唯一（死 lane 的 open wave 不再堵住后续）");
+});
+
+test("steward 模式：只派 admitOk+mergeDue 的卡，绝不落进 pool 分支（19:17 实测 bug）", () => {
+  const { launch, skip } = planRound({
+    steward: true,
+    changes: [
+      { changeId: "ok", admitOk: true, cards: [{ taskId: "bl-ok--merge", status: "ready", kind: "review" }] },
+      { changeId: "noAdmit", admitOk: false, cards: [{ taskId: "bl-noAdmit--1.1", status: "ready", kind: "implement" }] },
+    ],
+  });
+  assert.equal(launch.length, 1);
+  assert.equal(launch[0].changeId, "ok");
+  assert.equal(launch[0].mode, "steward");
+  assert.ok(skip.some((s) => s.changeId === "noAdmit" && /admit/.test(s.reason)));
+});
+
+test("blocked 判词的 review/verify 卡 → rework 路由，不重跑判官（19:45 实测：74 会话/h 零收获的真因）", () => {
+  const { launch } = planRound({
+    changes: [{
+      changeId: "demo", admitOk: false,
+      cards: [], // blocked judgement 已在 main() 从 cards 中摘出
+      blockedJudgement: [{ taskId: "bl-demo--review", status: "ready", kind: "review" }],
+      implementIds: ["bl-demo--1.1"],
+    }],
+  });
+  assert.equal(launch.length, 1);
+  assert.equal(launch[0].mode, "rework");
+  assert.deepEqual(launch[0].redo, ["bl-demo--1.1"]);
+});
+
+test("负例：无 blocked 判词、无非 merge 活 → 仍 skip（steward/CI owns）", () => {
+  const { launch, skip } = planRound({
+    changes: [{ changeId: "demo", cards: [], blockedJudgement: [], implementIds: [] }],
+  });
+  assert.equal(launch.length, 0);
+  assert.match(skip[0].reason, /steward\/CI/);
+});
+
+// ── orphan reclaim（12-12 21:50 用户：槽泄漏没人收 = 满载幻觉）──────────────
+test("orphan reclaim：45 分钟龄的 running 卡 + 无 runner 进程 → 回收；负例：runner 活着不碰", async () => {
+  const fs = await import("node:fs");
+  const src = fs.readFileSync(new URL("./tide-drive.mjs", import.meta.url), "utf8");
+  assert.match(src, /function reclaimOrphans/, "回收函数在");
+  assert.match(src, /task\.orphan_reclaimed/, "回收必须落台账事件（审计）");
+  assert.match(src, /tide-run-backlog\\?\.mjs --changes \$\{changeId\}/, "liveness 按 change 的 runner 进程判");
+});
+
+// merge 占位卡的 block 是「缺 review/verify 段」，力-redo 实施卡永远修不好（22:00 实锤）
+test("负例：只缺 review/verify 段的 merge 占位卡 block → 不触发 rework（不发散死循环）", () => {
+  const { launch } = planRound({
+    changes: [{
+      changeId: "demo", admitOk: false,
+      cards: [],
+      blockedJudgement: [], // main() 已排除 --merge 卡
+      implementIds: ["bl-demo--1.1"],
+    }],
+  });
+  assert.equal(launch.length, 0, "没有 blocked 判词时绝不 rework");
+});
+
+test("rework 模式负例：只有 blocked merge 占位卡 → 不触发（第二处 filter 的回归钉）", () => {
+  const { launch, skip } = planRound({
+    rework: true,
+    changes: [{
+      changeId: "demo",
+      cards: [{ taskId: "bl-demo--merge", status: "blocked", kind: "review" }],
+      implementIds: ["bl-demo--1.1"],
+    }],
+  });
+  assert.equal(launch.length, 0);
+  assert.match(skip[0].reason, /no blocked review\/verify/);
+});
+
+// lane 数量制度：目标是 TIDE_LANE_TARGET，拍满而非等下一轮；上限仍是 maxLive
+test("lane 目标制度：--target 与 ceiling 取小；负例 target 低于 live 时不派", async () => {
+  const fs = await import("node:fs");
+  const src = fs.readFileSync(new URL("./tide-drive.mjs", import.meta.url), "utf8");
+  assert.match(src, /TIDE_LANE_TARGET/, "target env 在");
+  assert.match(src, /Math\.max\(0, laneTarget - live\)/, "按目标补差");
+  assert.match(src, /Math\.min\(ceiling, want\)/, "目标不越上限");
+});
+
+// 预留槽制度（b7 12-12 22:35）：池子宁可不满 2 槽，也不许占掉 merge/rework 的槽
+test("预留槽制度：pool 让出 TIDE_RESERVED_SLOTS，steward/rework 不吃预留且不看 target", async () => {
+  const fs = await import("node:fs");
+  const src = fs.readFileSync(new URL("./tide-drive.mjs", import.meta.url), "utf8");
+  assert.match(src, /TIDE_RESERVED_SLOTS/, "预留 env 在");
+  assert.match(src, /if \(stewardMode \|\| reworkMode\) return 0;/, "关键路径模式不折减自己的槽");
+  assert.match(src, /TIDE_SESSION_MAX_LIVE \|\| 10\) - live - RESERVED/, "池子 ceiling 扣预留");
+  assert.match(src, /stewardMode \|\| reworkMode \? ceiling/, "steward/rework 不受 lane target 约束");
+});
+
+// 安排任务制度：rework > steward > first_dispatch > pool；同档按待办卡数降序
+test("任务排序制度：跨 change 优先级（模式档位）", async () => {
+  const fs = await import("node:fs");
+  const src = fs.readFileSync(new URL("./tide-drive.mjs", import.meta.url), "utf8");
+  assert.match(src, /MODE_RANK = \{ rework: 0, steward: 1, first_dispatch: 2, pool: 3 \}/, "档位表在");
+  assert.match(src, /pendingOf\.get\(b\.changeId\)/, "同档按待办数");
+});
