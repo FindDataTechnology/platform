@@ -217,7 +217,16 @@ function main() {
       } catch { /* exists or failed — the lane reports honestly */ }
     }
     const log = openSync(`/tmp/drive-${slug}.log`, "a");
-    const child = spawn("node", laneArgs, { cwd: wt, detached: true, stdio: ["ignore", log, log] });
+    // Budget env must ride the CHILD explicitly: the runner reads
+    // sessionBudgetLimits() from its own process env, and a launcher missing
+    // TIDE_SESSION_MAX_LIVE silently falls back to 7 (measured 12-12: pilot
+    // refused at max-live-sessions while the plane allowed 10).
+    const childEnv = {
+      ...process.env,
+      TIDE_SESSION_MAX_LIVE: process.env.TIDE_SESSION_MAX_LIVE || "10",
+      TIDE_SESSION_MAX_PER_HOUR: process.env.TIDE_SESSION_MAX_PER_HOUR || "40",
+    };
+    const child = spawn("node", laneArgs, { cwd: wt, detached: true, stdio: ["ignore", log, log], env: childEnv });
     child.unref();
     console.log(`  ⚡ launched ${p.changeId} pid=${child.pid} log=/tmp/drive-${slug}.log`);
   }
