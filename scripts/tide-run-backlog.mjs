@@ -897,6 +897,90 @@ export function roleProductKeyOf(role = null) {
   return clean.replace(/^tide-/, "") || null;
 }
 
+/**
+ * 从 worktree 脏文件列表认出「规划岗刚立的新 change 骨架」。
+ *
+ * 只在**新文件落在 `openspec/changes/<id>/` 下**时才把该目录当候选（不扫全
+ * openspec，否则仓里 40 份在途 change 全会冒充「本回合的骨架」）；候选目录的
+ * 四件以**磁盘真读**为准——脏列表可能只列了其中两件（collector 的 baseline 差
+ * 集与写入时机不同），拿脏列表当骨架清单会把齐的四件误判成缺。
+ *
+ * 返回 `{dir, change, files}`（`files` 按 PLANNER_SKELETON_FILES 顺序只列磁盘上
+ * 真有的），没有候选目录或候选目录一件都没有 → null（不编造骨架）。
+ */
+export function plannerSkeletonEvidenceOf({ cwd = null, files = [] } = {}) {
+  if (typeof cwd !== "string" || !cwd.trim()) return null;
+  const candidates = new Map();
+  for (const raw of files ?? []) {
+    const file = typeof raw === "string" ? raw : raw?.file;
+    if (typeof file !== "string" || !file.trim()) continue;
+    const norm = file.split(path.sep).join("/").replace(/^\.\//, "");
+    const m = norm.match(/^openspec\/changes\/([^/]+)\/([^/]+)$/);
+    if (!m || m[1] === "archive") continue;
+    candidates.set(`openspec/changes/${m[1]}`, m[1]);
+  }
+  for (const [dir, change] of candidates) {
+    const abs = path.join(cwd, ...dir.split("/"));
+    const present = PLANNER_SKELETON_FILES.filter((name) => existsSync(path.join(abs, name)));
+    if (present.length > 0) return { dir, change, files: present };
+  }
+  return null;
+}
+
+/**
+ * 卡级 role 白名单（design D7）：计划卡声明了 `source.tide.role` 时，该值 MUST
+ * 在 pack agent 全集（ROLE_AGENTS 的值集合）里。不合法就返回清单让调用方在**派发
+ * 前**拒绝并打印全集——不退回默认 lane（那正是「worker 干了审核的活却没人发现」）。
+ */
+export function unroutableCardRolesOf(cards = []) {
+  const legal = new Set(PACK_AGENT_ROLES);
+  const bad = [];
+  for (const item of cards ?? []) {
+    const declared = item?.card?.source?.tide?.[TIDE_CARD_ROLE_FIELD]
+      ?? item?.source?.tide?.[TIDE_CARD_ROLE_FIELD]
+      ?? null;
+    const role = typeof declared === "string" && declared.trim() ? declared.trim() : null;
+    if (!role || legal.has(role)) continue;
+    const taskId = typeof item?.taskId === "string" && item.taskId.trim() ? item.taskId.trim() : null;
+    bad.push({ taskId, role });
+  }
+  return bad;
+}
+
+// ── 岗位编制表（role-binding-gate）──────────────────────────────────────────
+//
+// The CLI word (`--role steward`) and the pack permission role (`tide-steward`)
+// are one mapping, not two spellings to keep in sync by hand. A typo is a
+// refusal: silently dispatching an unknown role as the implementer lane is the
+// exact "wrong lane, invisible" failure the role-binding gate exists to stop.
+// merge-steward-lane 3.3: `steward` is the merge round the tide-merge skill
+// dispatches after `tide admit` exits 0 — the coordinator never hand-merges.
+//
+// 用户 12-12 硬定性：「不存在一个不是智能体的岗位」。两个长期由协调会话人肉
+// 扮演的岗位正式进编制——tide-dispatch（协调：读板→出计划→派卡）与
+// tide-proposer（提案：蓝图缺口→change skeleton）。两者都在 pack manifest 里
+// 已有 agent 定义；这里只补 lane 认领映射。--role dispatcher / proposer 的
+// 回合产物由 role-product-probe 表校验（wave 行/报告事件 / skeleton 目录）。
+//
+// planner（tide-blueprint-change-impact D6）是第三个人肉岗位转正：读蓝图 +
+// tide status/board + 目标仓 grep → 出缺口报告 + change 骨架，不实施、不合并。
+// 表在模块层（不是 main() 里）——测试要 import 同一张表对拍，两份就会漂。
+export const ROLE_AGENTS = Object.freeze({
+  implementer: "tide-implementer",
+  verifier: "tide-verifier",
+  reviewer: "tide-reviewer",
+  steward: "tide-steward",
+  dispatcher: "tide-dispatch",
+  proposer: "tide-proposer",
+  planner: "tide-planner",
+});
+
+/** pack agent 名全集（ROLE_AGENTS 的值集合）：卡级 role 白名单只有这一把尺子。 */
+export const PACK_AGENT_ROLES = Object.freeze(Object.values(ROLE_AGENTS));
+
+/** 规划岗交付的 change 骨架四件——缺一件就不算骨架（用户 12-12：「只出报告不出 skeleton 不算交付」）。 */
+export const PLANNER_SKELETON_FILES = Object.freeze(["proposal.md", "design.md", "tasks.md", "tasks.yaml"]);
+
 /** role → 该回合结束时必须存在的产物。一个岗位一行，新增岗位只加一行。 */
 export const ROLE_PRODUCT_PROBES = Object.freeze({
   reviewer: Object.freeze({
@@ -914,6 +998,10 @@ export const ROLE_PRODUCT_PROBES = Object.freeze({
   proposer: Object.freeze({
     product: "白名单内文件变化（change skeleton：proposal/design/tasks.yaml）",
     probe: "deliverable-files",
+  }),
+  planner: Object.freeze({
+    product: "新 change 骨架目录（proposal.md / design.md / tasks.md / tasks.yaml 四件齐）+ 台账报告事件",
+    probe: "planner-skeleton",
   }),
   dispatcher: Object.freeze({
     product: "drive 报告事件（本轮派发计划落台账）",
@@ -1016,6 +1104,50 @@ export function roleProductProbe({ role = null, taskId = null, evidence = {} } =
       ok,
       reason: ok ? null : `worktree HEAD ${head.slice(0, 12)} 与基线 ${from.slice(0, 12)} 无差异——主理人回合没落 merge commit`,
       evidence: { headSha: head, baseSha: from },
+    };
+  }
+
+  if (key === "planner") {
+    // 规划回合的交付是「骨架 + 报告」两件（用户 12-12 原话判据：只出报告不出
+    // skeleton 不算交付）。缺骨架/缺件/缺报告都是 fail——回合收敛了，产物本来
+    // 就在它自己的白名单里，读不到只能是自己没写。
+    const skeleton = evidence.skeleton ?? null;
+    const files = Array.isArray(skeleton?.files) ? skeleton.files.map((f) => String(f)) : [];
+    const report = evidence.reportEvent ?? null;
+    const reportKind = report && typeof report === "object" ? (report.kind ?? report.detail?.kind ?? "task.report") : null;
+    if (!skeleton || files.length === 0) {
+      return {
+        ...base,
+        status: "fail",
+        ok: false,
+        reason: "只有报告事件、没有 change 骨架目录（proposal/design/tasks.md/tasks.yaml）——规划回合结束了但骨架没交出来",
+        evidence: { dir: null, files: [], report: reportKind },
+      };
+    }
+    const missing = PLANNER_SKELETON_FILES.filter((name) => !files.includes(name));
+    if (missing.length > 0) {
+      return {
+        ...base,
+        status: "fail",
+        ok: false,
+        reason: `change 骨架缺 ${missing.join(", ")}——四件齐才算骨架`,
+        evidence: { dir: skeleton.dir ?? null, files, report: reportKind },
+      };
+    }
+    if (!report) {
+      return {
+        ...base,
+        status: "fail",
+        ok: false,
+        reason: "骨架四件齐，但台账没有报告事件——交付是「骨架 + 报告」两件，缺报告",
+        evidence: { dir: skeleton.dir ?? null, files, report: null },
+      };
+    }
+    return {
+      ...base,
+      status: "pass",
+      ok: true,
+      evidence: { dir: skeleton.dir ?? null, files, report: reportKind },
     };
   }
 
@@ -1149,6 +1281,33 @@ export function collectRoleProductEvidence({
   if (key === "steward") {
     ev.baseSha = task?.[TASK_FIELDS.baseSha] ?? null;
     ev.headSha = gitHeadSha(cwd, exec);
+    return ev;
+  }
+  if (key === "planner") {
+    // 骨架从「脏文件提示 + 磁盘真读」认（plannerSkeletonEvidenceOf），报告从
+    // 台账 task.report 事件认。两半各自读不到就是各自缺——不互相顶替。
+    let dirty = null;
+    try {
+      dirty = readDirty(cwd).map((e) => e?.file ?? e).filter(Boolean);
+    } catch {
+      dirty = null;
+    }
+    try {
+      const base = baseline instanceof Set ? baseline : new Set(Array.isArray(baseline) ? baseline : []);
+      const fresh = Array.isArray(dirty) ? dirty.filter((f) => !base.has(f)) : null;
+      ev.skeleton = fresh ? plannerSkeletonEvidenceOf({ cwd, files: fresh }) : null;
+    } catch {
+      ev.skeleton = null;
+    }
+    try {
+      const events = typeof readEvents === "function" ? readEvents(id) ?? [] : [];
+      ev.reportEvent = [...events].reverse().find((e) => {
+        const kind = e?.kind ?? e?.detail?.kind ?? null;
+        return kind === "task.report";
+      }) ?? null;
+    } catch {
+      ev.reportEvent = null;
+    }
     return ev;
   }
   // implementer
@@ -1425,28 +1584,11 @@ const harness = arg("harness", "doubao");
 // packless path is reserved for an explicit A/B (`--no-role`) and is refused
 // otherwise. This makes the correct path the default and the wrong path loud.
 const ROLE_PACK_DEFAULT = path.join(REPO_ROOT, "..", "fleet-packs", "tide", "tide-coding-roles");
-// The CLI word (`--role steward`) and the pack permission role (`tide-steward`)
-// are one mapping, not two spellings to keep in sync by hand. A typo is a
-// refusal: silently dispatching an unknown role as the implementer lane is the
-// exact "wrong lane, invisible" failure the role-binding gate exists to stop.
-// merge-steward-lane 3.3: `steward` is the merge round the tide-merge skill
-// dispatches after `tide admit` exits 0 — the coordinator never hand-merges.
-const ROLE_AGENTS = Object.freeze({
-  implementer: "tide-implementer",
-  verifier: "tide-verifier",
-  reviewer: "tide-reviewer",
-  steward: "tide-steward",
-  // 用户 12-12 硬定性：「不存在一个不是智能体的岗位」。两个长期由协调会话人肉
-  // 扮演的岗位正式进编制——tide-dispatch（协调：读板→出计划→派卡）与
-  // tide-proposer（提案：蓝图缺口→change skeleton）。两者都在 pack manifest 里
-  // 已有 agent 定义；这里只补 lane 认领映射。--role dispatcher / proposer 的
-  // 回合产物由 role-product-probe 表校验（wave 行/报告事件 / skeleton 目录）。
-  dispatcher: "tide-dispatch",
-  proposer: "tide-proposer",
-});
-const ROLE = (arg("role", "implementer") || "implementer").toLowerCase(); // implementer | verifier | reviewer | steward
+// ROLE_AGENTS 在模块层（role-product-probe 表旁）：--role 词与 pack agent 名是
+// 一张表，卡级 role 白名单与测试都读同一份，不各拼一套。
+const ROLE = (arg("role", "implementer") || "implementer").toLowerCase(); // implementer | verifier | reviewer | steward | dispatcher | proposer | planner
 if (!ROLE_AGENTS[ROLE]) {
-  console.error(`tide-run-backlog: unknown --role '${ROLE}'（implementer|verifier|reviewer|steward|dispatcher|proposer）`);
+  console.error(`tide-run-backlog: unknown --role '${ROLE}'（${Object.keys(ROLE_AGENTS).join("|")}）`);
   return 2;
 }
 const IMPLEMENTER = ROLE_AGENTS[ROLE];
@@ -1688,10 +1830,15 @@ function rowLines(change, openspecRoot, row) {
     ];
   }
   const acceptance = (row.acceptance ?? []).map((a) => a?.id ? `${a.id}(${a.kind})` : String(a?.kind ?? "?"));
+  // `inputs` names evidence the card MUST read before judging (a review card's
+  // product-acceptance note, a verifier's prior evidence). Printed verbatim so
+  // the field is a channel, not decoration.
+  const inputs = Array.isArray(row.inputs) ? row.inputs.filter((x) => typeof x === "string" && x.trim()) : [];
   return [
     ``,
     `THIS CARD is plan task \`${row.id}\` of \`${change}\` (kind=${row.kind}); it is ONE card of a per-task plan, not the whole change.`,
     `Your acceptance for this card: ${acceptance.join(", ") || "(none declared)"} — the gate evaluates exactly these; a tasks.md tick is NOT a pass.`,
+    ...(inputs.length ? [`READ THESE FIRST (input evidence, then judge independently): ${inputs.map((x) => `\`${x}\``).join(", ")}`] : []),
     `The plan file is ${openspecRoot}/changes/${change}/tasks.yaml (read it for the other tasks' boundaries).`,
   ];
 }
@@ -1791,9 +1938,11 @@ function reviewerPromptFor(change, openspecRoot, { note = null, row = null, dbPa
   // on backlog-1797027332654-xqum9l, 2.1 review card).
   const reviewTaskId = row?.taskId ?? taskId ?? "<本卡任务 id（tide list 里这张卡的 id）>";
   const dbFlag = dbPath ? ` --db ${shellQuoteWord(path.resolve(dbPath))}` : "";
+  const inputs = Array.isArray(row?.inputs) ? row.inputs.filter((x) => typeof x === "string" && x.trim()) : [];
   return [
     `REVIEW OpenSpec change \`${change}\` in this working tree. You are the tide REVIEWER role: your job is the verdict, NOT implementation.`,
     `Read ${openspecRoot}/changes/${change}/{proposal,design,tasks,specs} first — the delta Scenarios are the contract you judge against.`,
+    ...(inputs.length ? [`Input evidence to CONSUME, then judge independently (do not just endorse it): ${inputs.map((x) => `\`${x}\``).join(", ")}`] : []),
     ...rowLines(change, openspecRoot, row),
     ...(note ? [``, `Operator note (constraints for THIS run — obey it):`, note] : []),
     ``,
@@ -2146,6 +2295,18 @@ for (const change of changeList) {
       built.push({ change, taskId, id: spec.id, kind: spec.kind, role: spec.role, pack: spec.pack, agent: spec.agent, needs: spec.needs, legacy: false, repos: null, pairId: null, hasSpec, card, ...(spec.merge ? { merge: true } : {}) });
     }
     groups.push({ change, plan: true, repos: null, pairId: null, taskIds: cardSpecs.map((s) => s.taskId), hasSpec });
+    // 卡级 role 白名单（design D7）：声明的岗位不在 pack agent 全集里 → 派发前
+    // 拒绝并打印全集。dry-run 也拒绝——计划里的拼写错误不该等到真派发才现形。
+    const unroutable = unroutableCardRolesOf(built.filter((b) => b.change === change));
+    if (unroutable.length > 0) {
+      if (ownsRunWave) closeWave(wave.waveId);
+      console.error(
+        `[tide-run-backlog] ${change}: 计划卡的岗位不在 pack agent 白名单里，拒绝派发（不退回默认 lane）: ` +
+          unroutable.map((u) => `${u.taskId ?? "(no taskId)"} role=${u.role}`).join(", "),
+      );
+      console.error(`  合法全集: ${PACK_AGENT_ROLES.join(", ")}`);
+      return 2;
+    }
     continue;
   }
 
@@ -2431,7 +2592,15 @@ const agentForTask = (task) => {
   const cardAgent = taskCardAgentOf(task);
   if (cardAgent) return cardAgent;
   const declared = task?.card?.source?.tide?.role;
-  if (typeof declared === "string" && declared.trim()) return declared.trim();
+  if (typeof declared === "string" && declared.trim()) {
+    const role = declared.trim();
+    // design D7：卡声明的岗位 MUST 在 pack agent 全集里；拼错就拒绝，不退回
+    // 默认 lane（静默退回 = 「worker 干了别人的活」没人发现）。
+    if (!PACK_AGENT_ROLES.includes(role)) {
+      throw new Error(`card ${task?.taskId ?? "(no taskId)"}: role '${role}' 不在 pack agent 白名单里（${PACK_AGENT_ROLES.join(", ")}）——拒绝派发，不退回默认 lane`);
+    }
+    return role;
+  }
   return agentId;
 };
 
@@ -2546,7 +2715,7 @@ function facetChatRunner() {
           // facet's own AcpTaskRunner already defines these as retryable
           // (RETRYABLE_PATTERNS); tide now honours the same semantics: bounded
           // retry, then land as interrupted (settles to ready, never a failure).
-          const envKill = /ACP agent exited|ECONNRESET|EPIPE|spawn failed|未配置 provider|provider.*not configured/i.test(detail);
+          const envKill = /ACP agent exited|ACP initialize|initialize (failed|timed out)|ECONNRESET|EPIPE|spawn failed|未配置 provider|provider.*not configured/i.test(detail);
           if (envKill && envAttempt < ENV_KILL_ATTEMPTS) {
             console.error(`[tide-run-backlog] ${task.taskId}: 环境级回合失败（${detail.slice(0, 120)}）——重试 ${envAttempt + 1}/${ENV_KILL_ATTEMPTS}（30s 后）`);
             envAttempt += 1;
