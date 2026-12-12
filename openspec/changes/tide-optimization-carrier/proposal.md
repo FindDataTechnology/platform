@@ -25,6 +25,9 @@ commit 4e5a0957c）：A 段 11 条今日已修（只归档），B 段 7 条待�
 - 调度岗首轮巡检（notes/inspection-2026-12-12.md 缺口 1/2/4/5）→ 1.5 卡三条：
   `add-drive-plan-visible-deferred`（读面补 deferred 档+ci-only 独立理由）、
   `add-ci-only-aging`（ci-only 超龄到期）、`add-wave-close-liveness`（force-close 前置 liveness）
+- b7 02:00 review 闭环缺口 → 1.6 卡：`add-findings-capture-loop`（归档时采集分级
+  findings→归户 tide 改进箱→proposer 轮消费立项；drive.proposal_suggestions 事件
+  从未产出过的机制由此接上）
 - 用户 23:10 流式开发设想 → `tide-card-flow-pipeline`（调度架构级：按件配对 needs /
   段级 CONWIP / 段工人常驻化；素材=b7 23:10 对齐稿：头阻、段间涌动、批量换段三病）
 
