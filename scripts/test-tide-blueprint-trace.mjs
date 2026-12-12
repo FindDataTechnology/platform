@@ -71,3 +71,34 @@ test("traceStory: a story with no changes returns the story block only", async (
   assert.equal(trace.story.id, "us-orphan");
   assert.deepEqual(trace.changes, []);
 });
+
+// ── F23 回归（tide-board-gate-verdict-source）：board 的 change 行必须两面都有，
+// 且审核 block 必须压过 lane 自报 gate pass——用户纪律「gate pass ≠ reviewer verdict」。
+// 红绿对照：把 story-verdict.js 的 FAILING_REVIEW 分支去掉 → 本用例 2 条断言红。
+test("F23: gate=pass + review=block → story blocked（审核判词压过 lane 自报）", async () => {
+  const { storyVerdict } = await import("../lib/story-verdict.js");
+  const story = {
+    id: "us-f23",
+    status: "ready",
+    acceptance: [{ id: "A1", given: "g", when: "w", then: "t" }],
+    links: { changes: ["c1"], repos: [] },
+  };
+  const changes = [{ changeId: "c1", repo: null, gateVerdict: "pass", reviewVerdict: "block", reviewReasons: ["审核打回"] }];
+  const v = storyVerdict(story, { changes, evidence: [], criteriaUpdatedAt: 0 });
+  assert.equal(v.verdict, "blocked", "review block 必须压过 gate pass");
+  assert.ok(v.reasons.some((r) => r.code === "change_failed" && (r.reviewBlocked ?? []).includes("c1")));
+  // 对照：审核面全 pass 且证据齐 → verified（两面都过才绿）
+  const ok = storyVerdict(story, {
+    changes: [{ ...changes[0], reviewVerdict: "pass" }],
+    evidence: [{ storyId: "us-f23", scenarioId: "A1", at: new Date().toISOString() }],
+    criteriaUpdatedAt: "2020-01-01",
+  });
+  assert.equal(ok.verdict, "verified");
+  // 对照 2：review 未表态（null）保持中性——不因「没审核过」红，也不因它绿。
+  const neutral = storyVerdict(story, {
+    changes: [{ ...changes[0], reviewVerdict: null }],
+    evidence: [{ storyId: "us-f23", scenarioId: "A1", at: new Date().toISOString() }],
+    criteriaUpdatedAt: "2020-01-01",
+  });
+  assert.equal(neutral.verdict, "verified");
+});
