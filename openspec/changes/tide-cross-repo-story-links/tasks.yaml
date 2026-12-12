@@ -64,6 +64,10 @@ tasks:
         kind: file-contains
         target: product-blueprints/career.yaml
         expect: "fd-recruitment-mcp"
+      - id: career-fetch-truth-two-changes
+        kind: file-contains
+        target: product-blueprints/career.yaml
+        expect: "career-compat-paste-fixes"
       - id: career-strict-green
         kind: command-succeeds
         command: node scripts/check-product-blueprint.mjs --strict product-blueprints/career.yaml

@@ -14,7 +14,7 @@
 #   承诺市场机制本身的健全性写在 outcomes（领域能力），不伪装成用户故事。
 # 写门 = 人确认：AI 可代写本文件，用户确认即生效；改动抬 version + updated；check-product-blueprint --strict 兜底。
 schema: product-blueprint/v1
-version: 5
+version: 6
 updated: 2026-12-12
 
 vision: >-
@@ -90,6 +90,9 @@ uses:
     - FilterBar
 
 history:
+  - version: 6
+    date: 2026-12-12
+    note: 三条入口故事补跨仓登记 links.repos=[fd-recruitment-mcp]（change 在 fd-recruitment-mcp 仓，F18 前跨仓关系对校验器与看板不可见）；us-a-fetch-truth 同时登记 career-wave1-compat-entry 与 career-compat-paste-fixes（远端 main 两个 change 都声明了这条故事）
   - version: 5
     date: 2026-12-12
     note: us-h-seeker-decide-offer 加 notes——薪资降级形态显式化（salary_min/max 恒 null，分位按原文档位粗比，解析器落地前按降级验收）
@@ -115,6 +118,9 @@ user_stories:
     so_that: 不用理解整套新市场规则，也能选对能用、够用的玩法
     status: ready
     roles: [r-seeker-platform, r-seeker-commitment]
+    links:
+      changes: [career-wave1-compat-entry]
+      repos: [fd-recruitment-mcp]
     acceptance:
       - id: acc-h-path-1
         given: 求职者手上有平台账号但无公开可验证成果
@@ -310,6 +316,9 @@ user_stories:
     so_that: 数据可直接给人看，筛选编码与平台网页同源，不喂错岗位
     status: ready
     roles: [r-seeker-platform]
+    links:
+      changes: [career-wave1-compat-entry]
+      repos: [fd-recruitment-mcp]
     acceptance:
       - id: acc-a-search-1
         given: 本机浏览器已登录招聘平台
@@ -395,6 +404,13 @@ user_stories:
     so_that: 账号安全不受损，自动化不因风控无声腐烂
     status: ready
     roles: [r-seeker-platform, r-recruiter-platform]
+    links:
+      # fd-recruitment-mcp@origin/main 的 career-wave1-compat-entry 与 career-compat-paste-fixes 都声明了
+      # 这条故事；只登 career-wave1，联邦扫描在 change 侧就报 RELATION_ONE_SIDED。
+      # 注意：本仓也有一个同 id 的 career-compat-paste-fixes（story: none，粘贴修补卡的派发镜像），
+      # 校验与看板按「本仓优先」解析到它——同名不同事的裁决不在本文件里，勿据此删 id。
+      changes: [career-wave1-compat-entry, career-compat-paste-fixes]
+      repos: [fd-recruitment-mcp]
     acceptance:
       - id: acc-a-fetch-1
         given: 浏览器已登录

@@ -1,8 +1,16 @@
 ---
-story: none
+stories:
+  - us-a-fetch-truth
+note: "本仓为派发镜像（真 change 在 fd-recruitment-mcp@origin/main，同样声明 us-a-fetch-truth）；两边声明保持一致，F18 联邦校验才不把同名镜像判成单侧登记。"
+---
 story_exempt_reason: "career 兼容层粘贴版式修补（由 reviewer 越权产物转正为实施卡）——产品修复"
 ---
 # Proposal: career-compat-paste-fixes
+
+## Stories
+
+- `us-a-fetch-truth`
+
 
 ## Why
 

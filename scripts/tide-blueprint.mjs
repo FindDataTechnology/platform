@@ -9,6 +9,15 @@
 //   tide blueprint board [--out <file>] [--gates <file>]   # the JSON the panel eats
 //   tide blueprint audit [--json]                          # story: none exemptions
 //
+// Cross-repo flags (openspec: tide-cross-repo-story-links D3/D5):
+//   --repo <id>=<path>   repeatable; where a story-declared repo lives
+//                        (no `--repo` ⇒ sibling `<root>/../<id>`)
+//   --self <id>          which id means THIS repo (default paas-tide)
+//   --ref <ref|sha>      which commit of each declared repo is read
+//                        (default origin/main; the gate never fetches)
+//   Dispatch cards use `--repos "id:path[:branch]"` — a different syntax; the
+//   usage error names both spellings so nobody half-mixes them.
+//
 // Same source of truth as the dashboard: `lib/story-verdict.js`. The CLI does
 // not compute a verdict the panel would compute differently — it renders the
 // same board document (task 4.3/5.2).
@@ -19,19 +28,110 @@
 //     ledger lives elsewhere;
 //   · otherwise "未判": every story stays ready and the reason is printed on
 //     stderr. An unreadable ledger is NEVER silently read as "all passed".
-import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { load as loadYaml } from "js-yaml";
 
-import { auditExemptions, parseChangeStoryDeclaration, validateBlueprint } from "../lib/blueprint-rules.js";
+import { auditExemptions, parseChangeStoryDeclaration, REPO_ID_RE, validateBlueprint } from "../lib/blueprint-rules.js";
 import { boardDocument, evidenceFromGate } from "../lib/story-verdict.js";
-import { loadChanges, loadSources } from "./check-product-blueprint.mjs";
+import { loadChanges, loadRepoChanges, loadSources } from "./check-product-blueprint.mjs";
 
 const SELF_DIR = path.dirname(fileURLToPath(import.meta.url));
 export const DEFAULT_ROOT = path.resolve(SELF_DIR, "..");
+
+// ── cross-repo gate keys (openspec: tide-cross-repo-story-links D5) ────────
+//
+// A gate belongs to one `(repo, changeId)` pair, not to an id alone: the same
+// change id can exist in two repos and the two verdicts must never be read as
+// one. The ledger stores a repo PATH (each wave runs in its own worktree), so
+// the lookup key is `repoId::changeId` after mapping that path to a repo id —
+// the `--repo` mapping first, then this repo (every worktree of it is `self`),
+// then the checkout's directory name, and only when none of those apply the
+// full path verbatim (never silently dropped).
+
+/** `repoId::changeId` — composite key; the bare `changeId` is a fallback only. */
+export function gateKey(repoId, changeId) {
+  return `${repoId}::${changeId}`;
+}
+
+/** Keys a gate for one row may be stored under, most specific first. */
+function gateKeysFor({ changeId, repo }, self) {
+  return [gateKey(repo ?? self, changeId), changeId];
+}
+
+/**
+ * Gate for one board row: `(repo, changeId)` first, then the bare `changeId`
+ * (written only when the id is unique across repos — see gatesFromLedger).
+ */
+function gateForRow(gateMap, row, self) {
+  for (const key of gateKeysFor(row, self)) {
+    const gate = gateMap.get(key);
+    if (gate) return gate;
+  }
+  return null;
+}
+
+const gitDirCache = new Map();
+
+/** The repo's common `.git` (a worktree's `.git` file points into the main one). */
+function commonGitDir(repoPath) {
+  const resolved = path.resolve(String(repoPath));
+  if (gitDirCache.has(resolved)) return gitDirCache.get(resolved);
+  let common = null;
+  try {
+    const dotGit = path.join(resolved, ".git");
+    const stat = statSync(dotGit);
+    if (stat.isDirectory()) {
+      common = dotGit;
+    } else {
+      // Worktree: `.git` is a file containing `gitdir: <main>/.git/worktrees/<n>`.
+      const m = readFileSync(dotGit, "utf8").match(/^gitdir:\s*(.+)$/m);
+      if (m) {
+        const gitdir = path.resolve(resolved, m[1].trim());
+        const wt = gitdir.match(/^(.*)\/worktrees\/[^/]+$/);
+        common = wt ? wt[1] : gitdir;
+      }
+    }
+  } catch {
+    common = null;
+  }
+  gitDirCache.set(resolved, common);
+  return common;
+}
+
+/**
+ * Ledger repo path → repo id.
+ *
+ * The ledger keeps the path each wave was dispatched from (`task_ledger.repo`),
+ * and one repo has many worktrees (`paas-tide`, `paas-tide-f18c-wt`, …) — all
+ * of those are the SAME repo and must share one id, otherwise a change's gate
+ * would be keyed by a worktree name nobody else knows.
+ */
+export function repoIdForPath(repoPath, { repos = new Map(), self = "paas-tide", root = null } = {}) {
+  if (typeof repoPath !== "string" || !repoPath.trim()) return null;
+  const resolved = path.resolve(repoPath.trim());
+  for (const [id, mapped] of repos) {
+    if (path.resolve(mapped) === resolved) return id;
+  }
+  const rootResolved = root ? path.resolve(root) : null;
+  if (rootResolved) {
+    if (resolved === rootResolved) return self;
+    const rootCommon = commonGitDir(rootResolved);
+    if (rootCommon && commonGitDir(resolved) === rootCommon) return self;
+  }
+  if (path.basename(resolved) === self) return self;
+  const common = commonGitDir(resolved);
+  // Sibling checkouts (`fd-recruitment-mcp`) read as the repo id the blueprint
+  // vocabulary uses; anything else keeps the path verbatim (D5: 无法归一的保留全路径).
+  if (common) {
+    const base = path.basename(path.dirname(common));
+    if (base) return base;
+  }
+  return String(repoPath);
+}
 
 function readJson(file) {
   try {
@@ -41,34 +141,53 @@ function readJson(file) {
   }
 }
 
-/** `--gates` fixture: [{changeId, gate}] | {changes:[…]} | {changeId: gate}. */
+/**
+ * `--gates` fixture: [{changeId, repo?, gate}] | {changes:[…]} | {changeId: gate}.
+ *
+ * Entries are keyed `repoId::changeId` when the row names a repo, bare
+ * `changeId` otherwise — the same two-key convention `gatesFromLedger` writes,
+ * so a fixture can pin the two-repos-same-id case (design V10).
+ */
 export function normalizeGateFile(doc) {
   const out = new Map();
+  const put = (id, repo, gate) => {
+    const value = { ...gate, changeId: id, repo: repo ?? null };
+    if (repo) out.set(gateKey(repo, id), value);
+    else out.set(id, value);
+  };
   const rows = Array.isArray(doc) ? doc : Array.isArray(doc?.changes) ? doc.changes : null;
   if (rows) {
     for (const row of rows) {
       const id = String(row?.changeId ?? row?.change_id ?? "").trim();
-      if (id) out.set(id, row.gate ?? { verdict: row.verdict ?? null, checks: row.checks ?? [] });
+      if (!id) continue;
+      const repo = typeof row?.repo === "string" && row.repo.trim() ? row.repo.trim() : null;
+      put(id, repo, row.gate ?? { verdict: row.verdict ?? null, checks: row.checks ?? [] });
     }
     return out;
   }
   if (doc && typeof doc === "object") {
     for (const [id, gate] of Object.entries(doc.changes ?? doc)) {
-      if (gate && typeof gate === "object") out.set(id, gate);
+      if (gate && typeof gate === "object") put(id, null, gate);
     }
   }
   return out;
 }
 
 /**
- * Latest gate per change from the tide ledger.
+ * Latest gate per `(repo, changeId)` from the tide ledger.
  *
  * The verdict is persisted on the task's EVENT trail (`task.gate_settled` /
  * `task.gate_unknown`) — the row only keeps a summary — and events are also the
  * only place that carries the acceptance items, i.e. the story evidence. So
  * both reads come from events.
+ *
+ * Cross-repo (D5): `task_ledger.repo` is the PATH the wave ran in, so it is
+ * normalized to a repo id (`--repo` mapping → this repo → checkout dir name →
+ * the path verbatim). Each gate is stored under `repoId::changeId` and, only
+ * when that change id is unique across repos, under the bare `changeId` — a
+ * bare key for a colliding id would let one repo's pass answer the other's row.
  */
-export async function gatesFromLedger({ dbPath = null } = {}) {
+export async function gatesFromLedger({ dbPath = null, repos = new Map(), self = "paas-tide", root = DEFAULT_ROOT } = {}) {
   let ledger;
   try {
     ledger = await import("../lib/wave-ledger.js");
@@ -81,11 +200,13 @@ export async function gatesFromLedger({ dbPath = null } = {}) {
     // before configureWaveLedgerDb and every gate fell back to 未判 (caught
     // 2026-12-11 when `tide blueprint board` silently lost all verdicts).
     ledger.configureWaveLedgerDb(dbPath ?? process.env.TIDE_DB ?? path.join(homedir(), ".facet", "tide.db"));
-    const latest = new Map();
+    const latest = new Map(); // `${repoId}::${changeId}` → {at, gate, changeId, repo}
     for (const waveId of ledger.listWaves()) {
       for (const task of ledger.listTaskLedger(waveId)) {
         const changeId = String(task?.changeId ?? "").trim();
         if (!changeId) continue;
+        const repoId = repoIdForPath(task?.repo, { repos, self, root }) ?? self;
+        const key = gateKey(repoId, changeId);
         const events = ledger.listTaskEvents(task.taskId);
         // A LATER gate event does not always supersede an earlier one: a
         // post-settlement re-check that comes back `unknown` (e.g. ci not yet
@@ -103,10 +224,12 @@ export async function gatesFromLedger({ dbPath = null } = {}) {
         const gateEvent = gateEvents[0];
         if (!gateEvent?.detail?.verdict) continue;
         const at = Number(gateEvent.at ?? task.updatedAt ?? 0);
-        const prev = latest.get(changeId);
+        const prev = latest.get(key);
         if (prev && at < prev.at) continue;
-        latest.set(changeId, {
+        latest.set(key, {
           at,
+          changeId,
+          repo: repoId,
           // The ledger spells a judged failure `fail`; the gate's own verdict
           // vocabulary spells it `block`. The aggregator accepts both, but the
           // CLI normalizes so the two faces print one word.
@@ -120,7 +243,17 @@ export async function gatesFromLedger({ dbPath = null } = {}) {
         });
       }
     }
-    return { ok: true, changes: new Map([...latest].map(([id, v]) => [id, v.gate])) };
+    // How many repos claim each change id: the bare key is only written when
+    // the answer cannot come from the wrong repo.
+    const idCounts = new Map();
+    for (const row of latest.values()) idCounts.set(row.changeId, (idCounts.get(row.changeId) ?? 0) + 1);
+    const changes = new Map();
+    for (const [key, row] of latest) {
+      const gate = { ...row.gate, changeId: row.changeId, repo: row.repo };
+      changes.set(key, gate);
+      if (idCounts.get(row.changeId) === 1) changes.set(row.changeId, gate);
+    }
+    return { ok: true, changes };
   } catch (err) {
     return { ok: false, reason: `台账读取失败：${String(err?.message ?? err)}`, changes: new Map() };
   }
@@ -174,21 +307,34 @@ function jsonSafe(doc) {
  * Board + verdict inputs for one root: declarations from openspec/changes,
  * verdicts from the ledger (or a fixture), evidence from gate acceptance items
  * plus the blueprint's sidecar probes.
+ *
+ * Cross-repo (D5): every story may declare `links.repos`; those repos are read
+ * at `ref` (a commit, never a working tree) through `loadRepoChanges` and their
+ * change rows join the same `changes[]` list, carrying `repo`. A repo we cannot
+ * read is listed in `unresolvedRepos` and passed down so the stories naming it
+ * stay ready (`STORY_LINK_REPO_UNRESOLVED`) instead of passing on partial data.
+ *
+ * Short-circuit (D3): no story declares `links.repos` ⇒ zero git subprocesses.
+ * A `--repo` mapping alone never widens the scan — only a story declaration
+ * does, and the scanned set is the union of all stories' declarations.
  */
-export async function buildBoard({ root = DEFAULT_ROOT, gates = null, dbPath = null, product = null, now = null } = {}) {
+export async function buildBoard({ root = DEFAULT_ROOT, gates = null, dbPath = null, product = null, now = null, repos = new Map(), self = "paas-tide", ref = "origin/main", federate = true } = {}) {
+  const repoTargets = repos instanceof Map ? repos : new Map();
   let gateMap = gates;
   let gateSource = "fixture";
   if (!gateMap) {
-    const fromLedger = await gatesFromLedger({ dbPath });
+    const fromLedger = await gatesFromLedger({ dbPath, repos: repoTargets, self, root });
     gateMap = fromLedger.changes;
     gateSource = fromLedger.ok ? "ledger" : `unavailable: ${fromLedger.reason}`;
   }
 
   const docs = collectBlueprints(root, { product });
-  const changeRows = loadChanges(root).map((row) => {
+  const loadRows = (rowList, repo) => rowList.map((row) => {
     const decl = parseChangeStoryDeclaration(row.proposalText);
     return {
       changeId: row.changeId,
+      // null = this repo; a repo id = read from that repo at `ref`/`sha`.
+      repo,
       archived: row.archived,
       created: row.created,
       stories: decl.stories,
@@ -197,16 +343,64 @@ export async function buildBoard({ root = DEFAULT_ROOT, gates = null, dbPath = n
       hasSection: decl.section.present,
     };
   });
+  const localRows = loadRows(loadChanges(root), null);
 
-  const changes = changeRows.map((row) => ({
-    changeId: row.changeId,
-    status: row.archived ? "archived" : "open",
-    gate: gateMap.get(row.changeId) ?? null,
-    gateVerdict: gateMap.get(row.changeId)?.verdict ?? null,
-  }));
+  // Federation set = the union of the loaded stories' own `links.repos`, minus
+  // this repo (a `--self` id resolves here and must not spawn a git read).
+  const loadedStories = docs.flatMap((bp) => (Array.isArray(bp.doc?.user_stories) ? bp.doc.user_stories : []));
+  const declaredRepoIds = federate
+    ? [...new Set(
+      loadedStories
+        .flatMap((story) => (Array.isArray(story?.links?.repos) ? story.links.repos : []))
+        .filter((id) => typeof id === "string" && REPO_ID_RE.test(id.trim()))
+        .map((id) => id.trim()),
+    )].filter((id) => id !== self)
+    : [];
 
+  const federatedRows = [];
+  const federation = [];
+  const unresolvedRepos = [];
+  if (declaredRepoIds.length) {
+    const storyIds = new Set(loadedStories.map((s) => String(s?.id ?? "").trim()).filter(Boolean));
+    const wanted = new Set(loadedStories.flatMap((s) => (Array.isArray(s?.links?.changes) ? s.links.changes.map(String) : [])));
+    for (const repoId of declaredRepoIds) {
+      const repoPath = repoTargets.get(repoId) ?? path.resolve(root, "..", repoId);
+      const loaded = loadRepoChanges({ repoId, repoPath, ref, wanted, storyIds });
+      if (loaded.error) {
+        // Unreadable is RED at the verdict layer, never "no relation found".
+        unresolvedRepos.push({ repo: repoId, path: repoPath, error: loaded.error });
+        federation.push({ repo: repoId, path: repoPath, ref, error: loaded.error });
+        continue;
+      }
+      federatedRows.push(...loadRows(loaded.changes, repoId));
+      federation.push({ repo: repoId, ref: loaded.ref, sha: loaded.sha, changes: loaded.changes.length, skippedForeign: loaded.skippedForeign });
+    }
+  }
+
+  const changeRows = [...localRows, ...federatedRows];
+  const changes = changeRows.map((row) => {
+    const gate = gateForRow(gateMap, row, self);
+    return {
+      changeId: row.changeId,
+      repo: row.repo,
+      status: row.archived ? "archived" : "open",
+      gate,
+      gateVerdict: gate?.verdict ?? null,
+    };
+  });
+
+  // Evidence comes from real gates only. A gate reachable through both its
+  // composite and bare key is one gate — dedupeEvidence collapses the repeat.
   const gateEvidence = [];
-  for (const [changeId, gate] of gateMap) gateEvidence.push(...evidenceFromGate(changeId, gate, { at: gate?.settledAt ?? null }));
+  const seenGate = new Set();
+  for (const [key, gate] of gateMap) {
+    const changeId = String(gate?.changeId ?? key).trim();
+    const repo = gate?.repo ?? null;
+    const identity = `${repo ?? ""}\u0000${changeId}`;
+    if (seenGate.has(identity)) continue;
+    seenGate.add(identity);
+    gateEvidence.push(...evidenceFromGate(changeId, gate, { at: gate?.settledAt ?? null }));
+  }
 
   const boards = docs.map((bp) => {
     const sidecarEvidence = bp.evidence.map((entry) => ({ kind: "story-probe", ...entry }));
@@ -216,11 +410,22 @@ export async function buildBoard({ root = DEFAULT_ROOT, gates = null, dbPath = n
       changes,
       evidence: dedupeEvidence([...gateEvidence, ...sidecarEvidence]),
       generatedAt: now ?? new Date().toISOString(),
+      unresolvedRepos: unresolvedRepos.map((row) => row.repo),
     });
     return { ...board, sourceFile: path.relative(root, bp.file), parseError: bp.parseError, validation: bp.validation };
   });
 
-  return { ok: docs.every((d) => !d.parseError), boards, changes: changeRows, gateSource, root };
+  return {
+    ok: docs.every((d) => !d.parseError),
+    boards,
+    changes: changeRows,
+    gateSource,
+    root,
+    // Additive (D3/D5): per-repo read record (`sha` proves what was read; a
+    // failed repo carries no sha) and the ids that could not be read.
+    federated: federation,
+    unresolvedRepos,
+  };
 }
 
 function dedupeEvidence(entries) {
@@ -239,8 +444,14 @@ function dedupeEvidence(entries) {
 
 const VERDICT_LABEL = { verified: "verified", blocked: "blocked ", ready: "ready    ", draft: "draft    " };
 
+/** `changeId:verdict@repo` — a cross-repo row names the repo it was judged in. */
+export function changeLabel(change) {
+  const verdict = change?.gateVerdict ?? "未判";
+  return change?.repo ? `${change.changeId}:${verdict}@${change.repo}` : `${change.changeId}:${verdict}`;
+}
+
 function storyLine(row) {
-  const changes = row.changes.length ? row.changes.map((c) => `${c.changeId}:${c.gateVerdict ?? "未判"}`).join(", ") : "—";
+  const changes = row.changes.length ? row.changes.map(changeLabel).join(", ") : "—";
   return `  ${String(row.id).padEnd(32)} ${VERDICT_LABEL[row.verdict] ?? row.verdict}  changes(${row.changes.length}): ${changes}`;
 }
 
@@ -259,7 +470,10 @@ function printStory(row) {
   console.log(`  以便 ${row.soThat}`);
   console.log(`  关联 change：${row.changes.length ? "" : "—"}`);
   for (const c of row.changes) {
-    console.log(`    ${c.changeId}  gate=${c.gateVerdict ?? "未判"}${c.failingChecks?.length ? `  fail=${c.failingChecks.join("/")}` : ""}`);
+    const ambiguous = Array.isArray(c.ambiguousRepos) && c.ambiguousRepos.length > 1
+      ? `  ambiguous=${c.ambiguousRepos.join("/")}`
+      : "";
+    console.log(`    ${changeLabel(c)}  gate=${c.gateVerdict ?? "未判"}${c.failingChecks?.length ? `  fail=${c.failingChecks.join("/")}` : ""}${ambiguous}`);
   }
   console.log("  acceptance：");
   for (const s of row.scenarios ?? []) {
@@ -372,6 +586,43 @@ export async function blueprintMain(argv = [], { root = DEFAULT_ROOT, dbPath = n
     args.splice(i, 2);
     return value;
   };
+  // `--repo` is repeatable, so it leaves argv first, in both spellings.
+  // Syntax here is `--repo <id>=<path>`; dispatch cards use `--repos
+  // "id:path[:branch]"` (each repo may carry its own branch) — `--ref` is one
+  // global commit. Mixing the two silently would pick the wrong path.
+  const repoSpecs = [];
+  for (let i = 0; i < args.length; i += 1) {
+    const inline = args[i].match(/^--repo=([\s\S]*)$/);
+    if (inline) {
+      repoSpecs.push(inline[1]);
+      args.splice(i, 1);
+      i -= 1;
+      continue;
+    }
+    if (args[i] === "--repo") {
+      repoSpecs.push(args[i + 1] ?? "");
+      args.splice(i, 2);
+      i -= 1;
+    }
+  }
+  const repoMap = new Map();
+  for (const spec of repoSpecs) {
+    const eq = spec.indexOf("=");
+    if (eq <= 0 || eq === spec.length - 1) {
+      console.error('--repo 语法是 --repo <id>=<path>（如 --repo fd-recruitment-mcp=/code/fd-recruitment-mcp）；派发卡那边是 --repos "id:path[:branch]"，两者不是同一种写法');
+      process.exitCode = 2;
+      return 2;
+    }
+    const id = spec.slice(0, eq).trim();
+    const repoPath = spec.slice(eq + 1).trim();
+    if (repoMap.has(id)) {
+      // One id, one path: picking one silently is how a gate reads the wrong repo.
+      console.error(`--repo ${id} 给了两次——同一个 repo 不静默取一个，请只给一次`);
+      process.exitCode = 2;
+      return 2;
+    }
+    repoMap.set(id, path.resolve(repoPath));
+  }
   // Read once: valueFlag() consumes the pair, so a second call returns null.
   const rootFlag = valueFlag("root");
   const rootDir = rootFlag ? path.resolve(rootFlag) : root;
@@ -379,6 +630,9 @@ export async function blueprintMain(argv = [], { root = DEFAULT_ROOT, dbPath = n
   const outFile = valueFlag("out");
   const product = valueFlag("product");
   const dbFlag = valueFlag("db");
+  const selfFlag = valueFlag("self");
+  const self = selfFlag ?? "paas-tide";
+  const ref = valueFlag("ref") ?? "origin/main";
   const json = args.includes("--json");
   const verb = args.find((a) => !a.startsWith("--")) ?? "list";
   const subject = args.filter((a) => !a.startsWith("--"))[1] ?? null;
@@ -403,11 +657,17 @@ export async function blueprintMain(argv = [], { root = DEFAULT_ROOT, dbPath = n
   }
 
   const gates = gatesFile ? normalizeGateFile(readJson(path.resolve(rootDir, gatesFile))) : null;
-  const built = await buildBoard({ root: rootDir, gates, dbPath: dbFlag ?? dbPath, product });
+  const built = await buildBoard({ root: rootDir, gates, dbPath: dbFlag ?? dbPath, product, repos: repoMap, self, ref });
 
   if (built.gateSource.startsWith("unavailable") && !json) {
     // "No ledger" must never read as "nothing failed".
     console.error(`tide blueprint: ${built.gateSource} —— gate 状态按「未判」处理（故事不会 verified）`);
+  }
+  // stderr, never stdout: JSON consumers must keep parsing, but a repo nobody
+  // read cannot be silent (D5: 打印未解析 repo 清单).
+  if (built.unresolvedRepos?.length) {
+    const list = built.unresolvedRepos.map((row) => `${row.repo}（${row.path}）`).join("、");
+    console.error(`tide blueprint: repo 未解析，引用它的故事不判绿：${list} —— ${built.unresolvedRepos[0].error}`);
   }
   for (const board of built.boards) {
     if (board.parseError) {
