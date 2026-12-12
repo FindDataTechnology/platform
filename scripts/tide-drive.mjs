@@ -132,7 +132,12 @@ function harnessForRound() {
   const clLive = Number(sql(
     "SELECT COUNT(*) FROM session_budget WHERE closed_at IS NULL AND agent='claude'",
   )[0] ?? 0);
-  if (win >= 28 && clLive < 6 && claudeCredentialsVisible()) return "claude";
+  // 12-13 02:30 seam: doubao window burnt (30/30) + claude live >= 6 used to
+  // route the round BACK to doubao — refused by the hourly window, and the
+  // free slots idle forever until the window rolls. When doubao is burnt the
+  // only lane that can absorb work is claude; its concurrency (harness.json
+  // perHarness) is the cap, not this constant.
+  if (win >= 28 && claudeCredentialsVisible() && clLive < 8) return "claude";
   return "doubao";
 }
 
