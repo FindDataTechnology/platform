@@ -126,6 +126,7 @@ import { registerNotifyBridgeRoutes } from "./server/routes/notify-bridge.js";
 import { createBroadcastPuller } from "./lib/broadcast-pull.js";
 import { cellSourceFor } from "./lib/turn-claim.js";
 import { sendMail, smtpConfigFromEnv } from "./lib/mailer.js";
+import { createMattermostChannel, emailDeliveryEnabled } from "./lib/mattermost-notify.js";
 import { getFleetDatabase, isPersonaBackedTargetKind } from "./server/routes/fleets-db.js";
 import { reconcileAllFleets, deriveMemberStatus } from "./server/fleet-reconcile.js";
 import { buildFleetContext } from "./server/fleet-context.js";
@@ -2798,20 +2799,23 @@ if (ctx.CLOUD_MODE && ctx.cellUserEmail && db.isDbReady()) {
     channels: {
       // Email (P4). Unconfigured is the common state — the inbox still gets the
       // notice, and reporting "not configured" is the honest answer (task 4.1b).
+      // "IM first, email stopped" (wire-mattermost-notify): with a Mattermost
+      // webhook configured this defaults OFF; NOTIFY_EMAIL=off stops it
+      // unconditionally and =on re-enables. Read per delivery so flipping the
+      // switch needs no restart.
       email: async ({ to, subject, body }) => {
+        if (!emailDeliveryEnabled(process.env)) return { sent: false, skipped: true };
         const config = smtpConfigFromEnv(process.env);
         if (!config.configured) return { sent: false, skipped: true };
         await sendMail({ to, subject, body }, config);
         return { sent: true };
       },
-      // IM (P4 4.2). There is no user→channel index in this build: bot_chats is
-      // keyed by (bot, chatKey) and carries no email, so "which IM channel is
-      // this person's" cannot be answered from the database. Rather than guess
-      // (sending a notification into someone else's conversation is the worst
-      // possible failure), the IM lane is honestly marked not-wired until an
-      // address index exists. Task 4.3 covers the behaviour this leaves us with:
-      // the recipient gets the inbox row and nothing is claimed about IM.
-      im: null,
+      // IM (P4 4.2 / wire-mattermost-notify): a Mattermost incoming-webhook
+      // POST — the human-facing delivery target. One shared default channel
+      // (MATTERMOST_DEFAULT_CHANNEL) is the honest single-owner form: this
+      // build has no email→channel index, and a cell serves one owner. No
+      // webhook configured reports code "no_webhook", never a claimed send.
+      im: createMattermostChannel(),
     },
   });
   const broadcastTick = () => {
