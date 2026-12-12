@@ -45,8 +45,15 @@ function newestSnapshot() {
   const out = gh(["api", `repos/${REPO_SLUG}/commits?per_page=20`, "--jq", '.[] | "\\(.sha)\\t\\(.commit.message | split("\\n")[0])"']);
   for (const line of out.split("\n")) {
     const [sha, msg] = line.split("\t");
-    if (sha && /^snapshot: paas gitee\/main /.test(msg ?? "")) {
-      return { sha, giteeBase: /^snapshot: paas gitee\/main ([0-9a-f]{7,40})/.exec(msg)?.[1] ?? null, message: msg };
+    if (!sha) continue;
+    // Two message formats exist: the mirror's own "snapshot: paas gitee/main
+    // <sha> — …" and the release repo's "Platform v1.x.y — … (snapshot of
+    // gitee/main <sha>)". The second shipped without this reader noticing
+    // (2026-12-12: reader went blind, CI green never regated). Match either.
+    const m = /^snapshot: paas gitee\/main ([0-9a-f]{7,40})/.exec(msg ?? "")
+      ?? /\(snapshot of gitee\/main ([0-9a-f]{7,40})\)/.exec(msg ?? "");
+    if (/^snapshot: paas gitee\/main /.test(msg ?? "") || m) {
+      return { sha, giteeBase: m?.[1] ?? null, message: msg };
     }
   }
   return null;
