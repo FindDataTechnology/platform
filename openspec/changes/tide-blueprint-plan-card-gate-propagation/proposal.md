@@ -4,6 +4,12 @@ story_exempt_reason: "plan 卡 gate 不传播到 change 级读面（F22：批量
 ---
 # Proposal: tide-blueprint-plan-card-gate-propagation
 
+> **⛔ RETRACTED（2026-12-12 08:40）— 误诊，勿实施。**
+> `gatesFromLedger({dbPath})` 实测已按 changeId 聚合分卡 gate（111 条，含 career=pass）。
+> 立卡时的「readGates 读不到分卡」是误读（调用姿势错+样本只看了一条路径）。
+> 真实欠账在故事侧 links/证据（F18 类），见 7e 的四条诊断。
+> 保留本目录作反面记录：**局部证据≠整体结论**。
+
 ## Why（2026-12-12 08:33，批量 regate 后实测）
 
 24 张卡批量 regate 全 PASS（pin 34），但 `tide blueprint board` 的 TOTAL 仍是 4/44。
