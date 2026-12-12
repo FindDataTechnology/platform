@@ -78,6 +78,7 @@ export const TIDE_CARD_ROLE_FIELD = "role";
 // run's `--pack`/`--agent` (the old path, unchanged — no default is written).
 export const TIDE_CARD_PACK_FIELD = "pack";
 export const TIDE_CARD_AGENT_FIELD = "agent";
+export const TIDE_CARD_HARNESS_FIELD = "harness";
 
 const ACCEPTANCE_KIND_SET = new Set(CARD_ASSERTION_KINDS);
 
@@ -178,6 +179,13 @@ export function normalizeTaskPlan(raw, { changeId = null } = {}) {
     // not read the filesystem or the network.
     const pack = item.pack == null ? null : (typeof item.pack === "string" && item.pack.trim() ? item.pack.trim() : null);
     const agent = item.agent == null ? null : (typeof item.agent === "string" && item.agent.trim() ? item.agent.trim() : null);
+    // Per-card harness (b7 00:06, tiering): large cards declare their harness.
+    const harness = item.harness == null ? null : (typeof item.harness === "string" && item.harness.trim() ? item.harness.trim() : null);
+    // Evidence paths the card MUST read before judging (b7 18:15: product
+    // acceptance note consumed by the reviewer/verifier). Whitelisted here or
+    // the field is silently dropped before any prompt can carry it.
+    const inputs = item.inputs == null ? [] : strList(item.inputs);
+    if (inputs === null) errors.push(error("inputs_invalid", id, "inputs", "inputs must be an array of non-empty strings"));
     if (!id) errors.push(error("id_required", null, `tasks[${index}].id`, "a task needs a non-empty string id"));
     if (!TASK_PLAN_KINDS.includes(kind)) {
       errors.push(error("kind_unknown", id, "kind", `'${kind ?? "(none)"}' is not one of ${TASK_PLAN_KINDS.join("|")}`));
@@ -210,6 +218,8 @@ export function normalizeTaskPlan(raw, { changeId = null } = {}) {
       // one — the dispatcher's fallback reads that null, it never re-defaults.
       pack,
       agent,
+      harness,
+      inputs: inputs ?? [],
       // The rendered acceptance entries are validated by `validateAcceptance`.
       __index: index,
     };
@@ -421,6 +431,10 @@ export function planCardSpecs({ plan, changeId = null, taskIdPrefix = "bl" } = {
     files: Array.isArray(t.files) ? [...t.files] : [],
     acceptance: Array.isArray(t.acceptance) ? t.acceptance : [],
     needs: Array.isArray(t.needs) ? [...t.needs] : [],
+    // Evidence the card MUST read before judging (b7 18:15). Carried so the
+    // reviewer/verifier prompts can consume it; absent = undeclared.
+    inputs: Array.isArray(t.inputs) ? t.inputs.filter((x) => typeof x === "string" && x.trim()) : [],
+    ...(t.inputs !== undefined && !Array.isArray(t.inputs) ? {} : {}),
     cls: t.cls ?? "codeable",
     // Per-card pack binding rides the spec so the dispatcher can stamp it on
     // `card.source.tide`; null means "undeclared, use the run-level flag".

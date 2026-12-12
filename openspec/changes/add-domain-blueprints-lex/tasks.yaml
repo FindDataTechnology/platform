@@ -7,6 +7,7 @@ tasks:
   - id: "1.1"
     kind: implement
     role: tide-proposer
+    harness: claude
     change: add-domain-blueprints-lex
     files:
       - product-blueprints/serious-text.yaml
@@ -22,6 +23,7 @@ tasks:
   - id: "1.2"
     kind: implement
     role: tide-proposer
+    harness: claude
     change: add-domain-blueprints-lex
     files:
       - product-blueprints/data-ontology.yaml
@@ -37,6 +39,7 @@ tasks:
   - id: "1.3"
     kind: implement
     role: tide-proposer
+    harness: claude
     change: add-domain-blueprints-lex
     files:
       - product-blueprints/serious-social.yaml
@@ -52,6 +55,7 @@ tasks:
   - id: "1.4"
     kind: implement
     role: tide-proposer
+    harness: claude
     change: add-domain-blueprints-lex
     files:
       - product-blueprints/bench.yaml
@@ -64,10 +68,15 @@ tasks:
         command: node scripts/check-product-blueprint.mjs changes --strict
     cls: codeable
 
+  # inputs: evidence the reviewer MUST read before judging (b7 18:15: b7 的产品
+  # 验收与 reviewer 的独立判断分离但衔接——note 是输入证据，six-criteria-review.md
+  # 仍由审核岗自己交卷). The runner prompt prints `inputs` verbatim.
   - id: "2.1"
     kind: review
     role: tide-reviewer
     change: add-domain-blueprints-lex
+    inputs:
+      - openspec/changes/add-domain-blueprints-lex/notes/2026-12-12-b7-product-acceptance.md
     files: []
     # needs 缺省 = 等本 change 的全部 implement 卡（1.1-1.4）
     acceptance:

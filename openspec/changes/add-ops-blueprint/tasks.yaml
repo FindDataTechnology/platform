@@ -3,6 +3,7 @@ tasks:
   - id: "1.1"
     kind: implement
     role: tide-proposer
+    harness: claude
     change: add-ops-blueprint
     files:
       - product-blueprints/ops.yaml

@@ -2352,6 +2352,7 @@ for (const change of changeList) {
       // is stamped on — the run-level --pack stays the fallback, read at dispatch).
       if (spec.pack) card.source.tide[TIDE_CARD_PACK_FIELD] = spec.pack;
       if (spec.agent) card.source.tide[TIDE_CARD_AGENT_FIELD] = spec.agent;
+      if (spec.harness) card.source.tide.harness = spec.harness;
       if (process.env.TIDE_PLAN_DUMP) {
         console.log(`TIDE_PLAN ${JSON.stringify({
           change, taskId, id: spec.id, kind: spec.kind, role: spec.role,
@@ -2717,8 +2718,14 @@ function facetChatRunner() {
       if (resume) {
         console.error(`[tide-run-backlog] ${task.taskId}: 续跑→resume ${String(resume).slice(0, 8)}…（接回上次会话）`);
       }
+      // Per-card harness (b7 00:06 / 调度岗 B7 tiering): a plan card names its
+      // own harness; absent = the run-level resolved name. A proposer card is a
+      // large write (three skeletons) and dies on doubao's 20-min deadline — the
+      // card says `harness: claude` instead of every operator remembering.
+      const cardHarness = task?.card?.source?.tide?.harness;
+      const taskHarness = typeof cardHarness === "string" && cardHarness.trim() ? cardHarness.trim() : resolvedHarnessName;
       const { command, args } = facetChatArgs({
-        prompt, work, harness: resolvedHarnessName, model: facetModel, json: true, packRef: packForTask(task), agentId: agentForTask(task), resume,
+        prompt, work, harness: taskHarness, model: facetModel, json: true, packRef: packForTask(task), agentId: agentForTask(task), resume,
       });
       // Per-turn hard deadline (2026-12-12, b7's G7): the OLD execFileSync here
       // blocked the event loop, so dispatchTask's Promise.race could never fire
@@ -2733,7 +2740,7 @@ function facetChatRunner() {
       // the operator pins --turn-deadline-ms explicitly.
       const DEFAULT_TURN_MS = { claude: 40 * 60 * 1000, doubao: 20 * 60 * 1000 };
       const turnDeadlineMs = (() => {
-        const fallback = DEFAULT_TURN_MS[resolvedHarnessName] ?? 20 * 60 * 1000;
+        const fallback = DEFAULT_TURN_MS[taskHarness] ?? 20 * 60 * 1000;
         const n = Number(arg("turn-deadline-ms", String(fallback)));
         return Number.isFinite(n) && n > 0 ? n : fallback;
       })();
