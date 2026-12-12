@@ -19,4 +19,8 @@ is where the flake is owned.
   not logic). And `scripts/test-archive-rsa.mjs` (unit shard 8/8, same two
   snapshots, same blob `732005c49e`) — `unable to open database file` in the
   shard's sandbox tmp path, local 6/6 green; environment failure under shard
-  concurrency. Both independently reproduced green locally 2026-12-12 15:41.
+  concurrency. Both independently reproduced green locally 2026-12-12 15:41.- 2026-12-12 known-flaky (unit shard 4): `scripts/test-harness-adapter.mjs` 的
+  `[acp] mapping: session/cancel converges the parked turn` — snapshot 893add895
+  (unit shard 4/8) 撞用例自身 60s 上限；本地全文件 23/23 通过。与
+  test-agent-runner 4.4 同族（starved runner 时序）。本地复现命令：
+  `node --test scripts/test-harness-adapter.mjs`。
