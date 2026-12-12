@@ -153,11 +153,36 @@ tasks:
           - op: screenshot
     cls: codeable
 
+  # 4.1 review 的 BLOCK2/BLOCK4 修复卡（03:20，operator 按判词立卡）：
+  # stories 端点 6.5-22s 堵事件循环（design p95>1s 判据未实现）＋probe 无定时读者。
+  - id: "2.2"
+    kind: implement
+    role: tide-implementer
+    change: add-human-tide-board
+    files:
+      - facet/tide-overview-routes.js
+      - facet/tide-human-board.js
+      - facet/tide-human-board.test.mjs
+      - scripts/tide-inspect.mjs
+    acceptance:
+      - id: stories-endpoint-bounded
+        kind: command-succeeds
+        command: node --test facet/tide-human-board.test.mjs
+      - id: ttl-cache-present
+        kind: file-contains
+        target: facet/tide-overview-routes.js
+        expect: "TTL"
+      - id: probe-scheduled-reader
+        kind: file-contains
+        target: scripts/tide-inspect.mjs
+        expect: "probe-human-board"
+    cls: codeable
+
   - id: "4.1"
     kind: review
     role: tide-reviewer
     change: add-human-tide-board
-    needs: ["1.1", "2.1", "3.1"]
+    needs: ["1.1", "2.1", "2.2", "3.1"]
     files:
       - openspec/changes/add-human-tide-board/notes/
     acceptance:
