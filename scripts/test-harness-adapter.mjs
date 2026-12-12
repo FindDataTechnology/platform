@@ -1,3 +1,6 @@
+// test-timeout: 180000
+// ^ parked-turn case holds a 120s park; 180s keeps the honest-timeout invariant
+// (case ceiling > park) under starved runners.
 // The harness-adapter contract suite (add-harness-adapter tasks 1.3 + 2.4):
 // ONE set of spawn/turn/stop/pid/capabilities assertions driven against every
 // adapter implementation — the dsh adapter (with a fake JSON-RPC client, the
