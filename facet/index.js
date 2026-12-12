@@ -48,6 +48,11 @@ import { registerSolutionRoutes } from "./solution-routes.js";
 import { registerSessionRoutes } from "./session-routes.js";
 import { localIdentityPosture, localIdentity, registerBoardRoutes } from "./board-dispatch.js";
 import { registerTideOverviewRoutes, registerTideConfigRoute, tideDbPath } from "./tide-overview-routes.js";
+// Human-board intervention write face (openspec: add-human-tide-board 2.1).
+// Mounted ONLY in the localPosture.localMode block below — route-not-present
+// beats in-route gate (facet-board-hardening D1): a hosted facet must answer
+// 404, never 403, for a path that can write.
+import { registerTideInterventionRoutes } from "./tide-intervention-routes.js";
 import { registerPackDashboardRoutes } from "./pack-dashboard-routes.js";
 import { createBrowserBroker, registerBrowserRoutes } from "./browser-domain/broker.js";
 import { createContextStore, createEnvelopeCrypto, createSqliteContextBackend } from "./browser-domain/context-store.js";
@@ -296,6 +301,15 @@ if (localPosture.localMode) {
     fleetDb,
     dataRoot: DATA_ROOT,
     adminGroups,
+  });
+  // POST /api/tide/intervene — 「要求返工」/「追加指令」 from the human board.
+  // Inside this block on purpose: the module ALSO refuses non-local postures,
+  // so a hosted deployment has no handler at all (404) and a mistaken second
+  // mount still cannot open the write path.
+  registerTideInterventionRoutes(app, {
+    resolveUser,
+    dbFile: tideDbPath(),
+    posture: localPosture,
   });
 }
 

@@ -20,6 +20,7 @@ import { DocsView } from "./DocsView";
 import { DomainsView } from "./DomainsView";
 import { DomainDetailView } from "./DomainDetailView";
 import { FleetsView } from "./FleetsView";
+import type { FleetView } from "./HumanBoardView";
 import { EntryView } from "./EntryView";
 import { CatalogView } from "./CatalogView";
 import { PackDetailPage } from "@/components/packs/PackDetailPage";
@@ -116,6 +117,18 @@ function hashSettingsPane(hash: string): SettingsPane {
   const path = hash.split("?")[0];
   const pane = path.startsWith("#/settings/") ? path.slice("#/settings/".length) : "";
   return pane === "provider" || pane === "prefs" ? pane : "pairing";
+}
+
+/**
+ * 舰队页的人看板三视图：`#/fleets` 缺省 attention，
+ * `#/fleets?view=stories|activity` 深链到另外两屏（add-human-tide-board 2.1）。
+ * 未知值回落到 attention——深链写错不该把首屏渲染成空白。
+ */
+function hashFleetView(hash: string): FleetView {
+  const [path, q] = hash.split("?");
+  if (path !== "#/fleets" || !q) return "attention";
+  const v = new URLSearchParams(q).get("view");
+  return v === "stories" || v === "activity" ? v : "attention";
 }
 
 function viewFromHash(hash: string, user: WhoamiUser): View {
@@ -359,6 +372,9 @@ export function App() {
   const [domainDetailId, setDomainDetailId] = useState<string | null>(() => hashDomainId(window.location.hash));
   // 设置面当前子页（`#/settings/<pane>`）；跟着 hashchange 走，深链与页内切换同一条路。
   const [settingsPane, setSettingsPane] = useState<SettingsPane>(() => hashSettingsPane(window.location.hash));
+  // 舰队页的人看板三视图（`#/fleets?view=…`）：与 view 一起从 hash 派生，刷新
+  // 后停在同一屏；tab 点击只写 hash，由 hashchange 这一处统一改 state。
+  const [fleetView, setFleetView] = useState<FleetView>(() => hashFleetView(window.location.hash));
   // The pack detail's chat target while the in-page window is open; `null` =
   // closed. The string is the wizard's handoff path (`/chat?preset=…`) and is
   // used ONLY for the secondary 壹座 link, never as a redirect
@@ -391,6 +407,7 @@ export function App() {
   // so an authorized deep link to #/mine or #/curate lands after the probe.
   useEffect(() => {
     setView(viewFromHash(window.location.hash, user));
+    setFleetView(hashFleetView(window.location.hash));
   }, [user]);
 
   useEffect(() => {
@@ -407,6 +424,7 @@ export function App() {
       setPackDetailId(hashPackId(window.location.hash));
       setDomainDetailId(hashDomainId(window.location.hash));
       setSettingsPane(hashSettingsPane(window.location.hash));
+      setFleetView(hashFleetView(window.location.hash));
       // A hash navigation is a new page in disguise: the conversation window
       // belongs to the pack it was opened from, so navigating closes it.
       setChatTarget(null);
@@ -679,7 +697,7 @@ export function App() {
           )}
           {view === "fleets" && (
             <Container>
-              <FleetsView initialFleetId={pendingFleetId} />
+              <FleetsView initialFleetId={pendingFleetId} view={fleetView} />
             </Container>
           )}
           {view === "settings" && (
