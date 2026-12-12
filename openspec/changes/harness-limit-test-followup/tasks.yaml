@@ -10,3 +10,20 @@ tasks:
         kind: command-succeeds
         command: node --test facet/cli/harness-config.test.mjs
     cls: codeable
+  # mergeGateFor owes every change a review stage; the plan predates that rule
+  # (12-12: merge placeholder blocked on bare "review" no row could ever fill).
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: harness-limit-test-followup
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: deliverable-reviewed
+        kind: file-contains
+        target: facet/cli/harness-config.test.mjs
+        expect: "perHarnessPerHour"
+      - id: suite-green
+        kind: command-succeeds
+        command: node --test facet/cli/harness-config.test.mjs
+    cls: codeable

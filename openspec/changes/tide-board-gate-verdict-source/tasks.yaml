@@ -19,3 +19,20 @@ tasks:
         kind: command-succeeds
         command: node --test scripts/test-tide-blueprint-trace.mjs
     cls: codeable
+  # mergeGateFor owes every change a review stage; the plan predates that rule
+  # (12-12: merge placeholder blocked on bare "review" no row could ever fill).
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: tide-board-gate-verdict-source
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: deliverable-reviewed
+        kind: file-contains
+        target: scripts/tide-blueprint.mjs
+        expect: "gateVerdict"
+      - id: suite-green
+        kind: command-succeeds
+        command: node --test scripts/tide-blueprint.test.mjs
+    cls: codeable
