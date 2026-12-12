@@ -313,6 +313,12 @@ jobs:
         if: github.event_name == 'push'
         run: node scripts/lint-changed.mjs --range "${{ github.event.before }}..${{ github.sha }}"
 
+      # 绝对路径泄漏族（2026-12-12 一天五实证，每次代价一刀 CI 红）：
+      # shipped source 里的 /Users/… /home/… C:\Users\… 只在写它的机器成立。
+      # 棘轮模式：存量在 baseline，只拦新增。
+      - name: No workspace-absolute paths (ratchet)
+        run: node scripts/check-no-workspace-absolute.mjs
+
       - name: dsh adapter boundary (ADR-0023)
         run: node scripts/lint-dsh-adapter.mjs
 

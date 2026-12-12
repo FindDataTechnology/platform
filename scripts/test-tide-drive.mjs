@@ -106,7 +106,7 @@ test("first_dispatch 负例：已有台账行或已归档不重派", () => {
 // ── in-flight 守卫（12-12 19:00 用户：同 change 每 4 分钟重派、新 lane 撞 wave 秒死）──
 test("in-flight：inFlight 判定为真的 change 不进 planned（heldBack 带理由）", async () => {
   const fs = await import("node:fs");
-  const src = fs.readFileSync("/Users/chengsishi/finddata/paas-tide/scripts/tide-drive.mjs", "utf8");
+  const src = fs.readFileSync(new URL("./tide-drive.mjs", import.meta.url), "utf8");
   assert.match(src, /runningChanges\.has\(changeId\)/, "running/claimed 行 → in flight");
   assert.match(src, /heldBack\.push/, "被拦的必须留理由，不得静默");
   assert.match(src, /fleetTag/, "每次派发 fleet 名唯一（死 lane 的 open wave 不再堵住后续）");
