@@ -375,7 +375,10 @@ function main() {
   // ceiling, so the critical path never got a slot. Merge/rework are always
   // entitled to the full ceiling; the pool stops TIDE_RESERVED_SLOTS short.
   const RESERVED = (() => {
-    if (stewardMode || reworkMode) return 0;
+    // Ignition is a mechanism health action (like rework), not capacity
+    // expansion: exempt it too, or never-registered changes starve forever
+    // while live sits at max (b7 23:20 measured: carrier idle 50+ min).
+    if (stewardMode || reworkMode || firstDispatchMode) return 0;
     const v = Number(process.env.TIDE_RESERVED_SLOTS);
     const max = Number.isFinite(v) && v >= 0 ? v : 2;
     // No actionable merge cards → no reason to hold slots back from the pool.
