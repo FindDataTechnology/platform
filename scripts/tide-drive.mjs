@@ -57,7 +57,6 @@ const dryRun = has("dry-run");
 const asJson = has("json");
 const stewardMode = has("steward");
 const limit = Math.max(0, Number(val("limit", "6")));
-const minReady = Math.max(1, Number(val("min-ready", "1")));
 
 function sql(query) {
   // `.timeout` instead of a PRAGMA statement: sqlite3 echoes the pragma's own
