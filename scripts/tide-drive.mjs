@@ -196,8 +196,47 @@ export function planRound({ changes, rework = false, firstDispatch = false, stew
   return { launch, skip };
 }
 
+// ── Orphan reclaim (12-12 21:50 用户：槽泄漏没人收 = 满载幻觉) ─────────────
+// A runner killed between settle and its exit hooks leaves BOTH a running card
+// row and an open session_budget row; maxLive then reports "full" while the
+// pool is empty (measured三次 today: 5 zombie sessions held slots for 30min+).
+// Every drive round reclaims them: cards `running` whose dispatch session is
+// open but OLDER than the turn ceiling AND whose runner process is gone get
+// their claim+session closed and return to ready.
+function reclaimOrphans({ maxAgeMs = 45 * 60 * 1000 } = {}) {
+  const now = Date.now();
+  const rows = sql(
+    `SELECT task_id, change_id FROM task_ledger WHERE status='running' AND updated_at < ${now - maxAgeMs}`,
+  );
+  const reclaimed = [];
+  for (const row of rows) {
+    const [taskId, changeId] = row.split("|");
+    // Liveness = a runner process for THIS change (the lane argv carries
+    // `--changes <changeId>`; the per-task session id lives only in the budget
+    // row, not in any argv — checking argv for it can never match).
+    let alive = false;
+    try {
+      execFileSync("pgrep", ["-f", `tide-run-backlog\.mjs --changes ${changeId}( |$)`], { stdio: "ignore" });
+      alive = true;
+    } catch { alive = false; }
+    if (alive) continue;
+    try {
+      execFileSync("sqlite3", ["-cmd", ".timeout 5000", DB,
+        `UPDATE task_claims SET status='closed', closed_at=${now}, close_reason='orphaned_runner' WHERE task_id='${taskId.replace(/'/g, "''")}' AND status='active';` +
+        `UPDATE session_budget SET closed_at=${now} WHERE task_id='${taskId.replace(/'/g, "''")}' AND closed_at IS NULL;` +
+        `UPDATE task_ledger SET status='ready', lease_owner=NULL, lease_expires_at=NULL, updated_at=${now} WHERE task_id='${taskId.replace(/'/g, "''")}' AND status='running';` +
+        `INSERT INTO task_events (task_id, kind, detail, at) VALUES ('${taskId.replace(/'/g, "''")}','task.orphan_reclaimed','{"via":"drive orphan reclaim","maxAgeMs":${maxAgeMs}}',${now});`,
+      ], { stdio: "ignore" });
+      reclaimed.push(taskId);
+    } catch { /* best-effort; the ledger row remains visible */ }
+  }
+  return reclaimed;
+}
+
 function main() {
   if (!existsSync(DB)) { console.error(`tide drive: ledger missing at ${DB}`); return 2; }
+  const orphans = dryRun ? [] : reclaimOrphans({});
+  if (orphans.length) console.log(`tide drive: 回收 ${orphans.length} 张孤儿 running 卡（runner 已死、会话槽已泄漏）：${orphans.join(", ")}`);
   // Change inventory: every change with live cards, newest waves only matter
   // because task_id is the ledger's primary key.
   const statusFilter = reworkMode

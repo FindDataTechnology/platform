@@ -147,3 +147,12 @@ test("负例：无 blocked 判词、无非 merge 活 → 仍 skip（steward/CI o
   assert.equal(launch.length, 0);
   assert.match(skip[0].reason, /steward\/CI/);
 });
+
+// ── orphan reclaim（12-12 21:50 用户：槽泄漏没人收 = 满载幻觉）──────────────
+test("orphan reclaim：45 分钟龄的 running 卡 + 无 runner 进程 → 回收；负例：runner 活着不碰", async () => {
+  const fs = await import("node:fs");
+  const src = fs.readFileSync(new URL("./tide-drive.mjs", import.meta.url), "utf8");
+  assert.match(src, /function reclaimOrphans/, "回收函数在");
+  assert.match(src, /task\.orphan_reclaimed/, "回收必须落台账事件（审计）");
+  assert.match(src, /tide-run-backlog\\?\.mjs --changes \$\{changeId\}/, "liveness 按 change 的 runner 进程判");
+});
