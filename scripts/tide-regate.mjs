@@ -40,6 +40,12 @@
 // reader asks for (and on a merge placeholder it would fake a merge review).
 
 import { execFileSync } from "node:child_process";
+import { createRequire } from "node:module";
+
+// F27: a CommonJS-style `require` for the few dynamic readers below (they were
+// written as require() while this file is ESM — every call threw and the bare
+// catch hid it).
+const requireNode = createRequire(import.meta.url);
 import path from "node:path";
 import { gateProbesOf, githubSlugOfRemote, giteeBaseOf } from "../server/tide-dispatch.js";
 import { buildGithubCiProbe } from "../server/tide-gate-probes.js";
@@ -206,9 +212,15 @@ async function main() {
       try {
         const changeId = String(t?.changeId ?? task.changeId ?? "").trim();
         if (!changeId) return null;
-        const fs = require("node:fs");
-        const path = require("node:path");
-        const { readAcceptanceDecl } = require("../lib/story-evidence-decl.js");
+        // F27: this file is ESM — `require` is undefined here, and the bare
+        // catch below swallowed the ReferenceError, so the archive declaration
+        // was NEVER read on the regate path (measured 2026-12-12: career-wave1
+        // regate produced no dotted story evidence while the same merge chain
+        // via dispatch did). Node's builtin modules import fine; the local
+        // reader needs createRequire, which this file imports at the top.
+        const fs = requireNode("node:fs");
+        const path = requireNode("node:path");
+        const { readAcceptanceDecl } = requireNode("../lib/story-evidence-decl.js");
         const roots = [path.join(treeRoot, "openspec", "changes", changeId)];
         const archiveDir = path.join(treeRoot, "openspec", "changes", "archive");
         if (fs.existsSync(archiveDir)) {

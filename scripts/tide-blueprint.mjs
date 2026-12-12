@@ -282,7 +282,7 @@ export async function gatesFromLedger({ dbPath = null, repos = new Map(), self =
   try {
     ledger = await import("../lib/wave-ledger.js");
   } catch (err) {
-    return { ok: false, reason: `台账模块不可用：${String(err?.message ?? err)}`, changes: new Map() };
+    return { ok: false, reason: `台账模块不可用：${String(err?.message ?? err)}`, changes: new Map(), storyEvidence: [] };
   }
   // Half a read face is not a read face: without the review reader the board
   // would answer for a judgement it never saw (the 2026-12-12 divergence), so
@@ -308,6 +308,34 @@ export async function gatesFromLedger({ dbPath = null, repos = new Map(), self =
     // 2026-12-11 when `tide blueprint board` silently lost all verdicts).
     ledger.configureWaveLedgerDb(dbPath ?? process.env.TIDE_DB ?? path.join(homedir(), ".facet", "tide.db"));
     const execution = new Map(); // `${repoId}::${changeId}` → {at, verdict, checks}
+    // F28: dotted story evidence from ANY card's gate acceptance (the merge
+    // placeholder is only the most common carrier; a plan card whose tree
+    // declaration was merged carries them too). Deduped on (story, scenario,
+    // change) keeping the latest `at`.
+    const storyEvidence = [];
+    const storyEvidenceIndex = new Map();
+    const harvestStoryEvidence = (changeId, detail, at) => {
+      const acc = Array.isArray(detail?.checks) ? detail.checks.find((c) => c?.id === "acceptance") : null;
+      const items = Array.isArray(acc?.evidence?.items) ? acc.evidence.items : [];
+      for (const item of items) {
+        if (item?.status !== "pass") continue;
+        const id = String(item?.id ?? "");
+        const dot = id.indexOf(".");
+        if (dot <= 0) continue;
+        const storyId = id.slice(0, dot), scenarioId = id.slice(dot + 1);
+        if (!storyId || !scenarioId) continue;
+        // ISO string, not epoch ms: storyVerdict's evidenceValidity runs
+        // Date.parse(entry.at), which answers NaN for a raw number — every
+        // harvested item then reads "unbound" and the scenario stays uncovered
+        // (measured 2026-12-12: career-wave1's dotted items existed but scored
+        // stale until this conversion).
+        const row = { storyId, scenarioId, changeId, kind: "gate-acceptance", path: null, at: new Date(Number(at) || Date.now()).toISOString() };
+        const key = `${storyId}\u0000${scenarioId}\u0000${changeId}`;
+        const prev = storyEvidenceIndex.get(key);
+        if (prev == null) { storyEvidenceIndex.set(key, storyEvidence.length); storyEvidence.push(row); }
+        else if ((storyEvidence[prev].at ?? 0) < at) storyEvidence[prev] = row;
+      }
+    };
     const reviewRows = new Map(); // `${repoId}::${changeId}` → newest wave_reviews row
     for (const waveId of ledger.listWaves()) {
       const tasks = ledger.listTaskLedger(waveId);
@@ -317,10 +345,28 @@ export async function gatesFromLedger({ dbPath = null, repos = new Map(), self =
       for (const task of tasks) {
         // The merge placeholder card is the admission judge's own card (its
         // acceptance runs `tide admit`): reading its gate event would let "still
-        // waiting on admit" masquerade as an implementation fail. Skip it
-        // entirely — including its repo, which is the integration checkout, not
-        // where the change ran.
-        if (ledger.isMergeAdmissionCard(task)) continue;
+        // waiting on admit" masquerade as an implementation fail. Skip it as a
+        // VERDICT source — including its repo, which is the integration
+        // checkout, not where the change ran.
+        //
+        // F28 (2026-12-12): "skip the verdict" is not "skip the card". The merge
+        // placeholder is the ONE card whose acceptance probe merges the change's
+        // story-scenario declaration (acceptance.yaml) — its gate carries the
+        // dotted story evidence (`<storyId>.<scenarioId>`) that the board needs.
+        // Skipping the whole card silently dropped every story declaration,
+        // measured as perpetual `evidence_missing` on career-wave1 after its
+        // archive declaration was read correctly (the dotted items were in the
+        // ledger, just never harvested).
+        if (ledger.isMergeAdmissionCard(task)) {
+          const mergeEvents = ledger.listTaskEvents(task.taskId);
+          for (const e of mergeEvents) {
+            if (typeof e?.kind !== "string" || !e.kind.startsWith("task.gate") || !e?.detail?.verdict) continue;
+            const changeId = String(task?.changeId ?? "").trim();
+            if (!changeId) continue;
+            harvestStoryEvidence(changeId, e.detail, Number(e.at ?? 0));
+          }
+          continue;
+        }
         const changeId = String(task?.changeId ?? "").trim();
         if (!changeId) continue;
         const repoId = repoIdForPath(task?.repo, { repos, self, root }) ?? self;
@@ -354,6 +400,7 @@ export async function gatesFromLedger({ dbPath = null, repos = new Map(), self =
         const rankOf = (v) => RANK[String(v)] ?? 0;
         if (prev && rankOf(gateEvent.detail.verdict === "fail" ? "block" : gateEvent.detail.verdict) < rankOf(prev.verdict)) continue;
         if (prev && rankOf(gateEvent.detail.verdict === "fail" ? "block" : gateEvent.detail.verdict) === rankOf(prev.verdict) && at < prev.at) continue;
+        harvestStoryEvidence(changeId, gateEvent.detail, at);
         execution.set(key, {
           at,
           changeId,
@@ -432,9 +479,9 @@ export async function gatesFromLedger({ dbPath = null, repos = new Map(), self =
       changes.set(key, gate);
       if (idCounts.get(row.changeId) === 1) changes.set(row.changeId, gate);
     }
-    return { ok: true, changes };
+    return { ok: true, changes, storyEvidence };
   } catch (err) {
-    return { ok: false, reason: `台账读取失败：${String(err?.message ?? err)}`, changes: new Map() };
+    return { ok: false, reason: `台账读取失败：${String(err?.message ?? err)}`, changes: new Map(), storyEvidence: [] };
   }
 }
 
@@ -501,9 +548,11 @@ export async function buildBoard({ root = DEFAULT_ROOT, gates = null, dbPath = n
   const repoTargets = repos instanceof Map ? repos : new Map();
   let gateMap = gates;
   let gateSource = "fixture";
+  let ledgerStoryEvidence = [];
   if (!gateMap) {
     const fromLedger = await gatesFromLedger({ dbPath, repos: repoTargets, self, root });
     gateMap = fromLedger.changes;
+    ledgerStoryEvidence = Array.isArray(fromLedger.storyEvidence) ? fromLedger.storyEvidence : [];
     gateSource = fromLedger.ok ? "ledger" : `unavailable: ${fromLedger.reason}`;
   }
 
@@ -586,6 +635,12 @@ export async function buildBoard({ root = DEFAULT_ROOT, gates = null, dbPath = n
     if (seenGate.has(identity)) continue;
     seenGate.add(identity);
     gateEvidence.push(...evidenceFromGate(changeId, gate, { at: gate?.settledAt ?? null }));
+  }
+  // F28: dotted story evidence is harvested from EVERY card's gate (the
+  // change-level gate alone may be a plan card's, which never carries the
+  // change's story declaration). Dedupe collapses overlaps with the loop above.
+  if (ledgerStoryEvidence.length > 0) {
+    gateEvidence.push(...ledgerStoryEvidence);
   }
 
   const boards = docs.map((bp) => {
