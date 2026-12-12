@@ -210,3 +210,20 @@ test("任务排序制度：跨 change 优先级（模式档位）", async () => 
   assert.match(src, /MODE_RANK = \{ rework: 0, steward: 1, first_dispatch: 2, pool: 3 \}/, "档位表在");
   assert.match(src, /pendingOf\.get\(b\.changeId\)/, "同档按待办数");
 });
+
+// verdict-row block（23:48 add-ops 实测）：卡 ready 但 wave_reviews=block 也是 rework
+test("rework 触发：卡 ready + wave_reviews verdict=block（卡级 gate 不 block 的形态）", async () => {
+  const { planRound } = await import("./tide-drive.mjs");
+  const changes = [{
+    changeId: "c-verdict-block",
+    cards: [{ taskId: "bl-c--2.1", status: "ready", kind: "review" }],
+    implementIds: ["bl-c--1.1"],
+    reviewVerdict: "block",
+  }];
+  const { launch } = planRound({ changes, rework: true });
+  assert.equal(launch.length, 1);
+  assert.equal(launch[0].mode, "rework");
+  // 负例：pass 判词不触发
+  const neg = planRound({ changes: [{ ...changes[0], reviewVerdict: "pass" }], rework: true });
+  assert.equal(neg.launch.length, 0);
+});

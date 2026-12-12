@@ -152,6 +152,23 @@ function latestGateOf(taskId) {
   }
 }
 
+function latestReviewVerdictOf(changeId) {
+  // A review card settles back to `ready` on a ci-only gate while its VERDICT
+  // row says block (measured 23:48: add-ops-blueprint 2.1 filed 3 block rows,
+  // card ready). That shape used to be invisible to rework (filters on card
+  // status=blocked) and to pool (filters on gate verdict=block) — the same
+  // judge-spinning family. Read the verdict row itself.
+  try {
+    const d = sql(
+      `SELECT verdict FROM wave_reviews WHERE change_id='${changeId.replace(/'/g, "''")}'
+        ORDER BY id DESC LIMIT 1`,
+    );
+    return d[0] ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export function planRound({ changes, rework = false, firstDispatch = false, steward = false } = {}) {
   // Pure planner: changes = [{changeId, cards:[{taskId,status,kind}|…], archived, admitOk}]
   // Returns {launch:[…], skip:[{changeId, reason}]}.
@@ -184,7 +201,10 @@ export function planRound({ changes, rework = false, firstDispatch = false, stew
         t.status === "blocked"
         && (t.kind === "review" || t.kind === "verify")
         && !t.taskId.endsWith("--merge"));
-      if (blockedJudgement.length === 0) { skip.push({ changeId: c.changeId, reason: "no blocked review/verify card in rework round" }); continue; }
+      // A filed BLOCK verdict row is a rework signal even after its card
+      // settled back to ready (see latestReviewVerdictOf).
+      const verdictBlocked = blockedJudgement.length === 0 && c.reviewVerdict === "block";
+      if (blockedJudgement.length === 0 && !verdictBlocked) { skip.push({ changeId: c.changeId, reason: "no blocked review/verify card in rework round" }); continue; }
       launch.push({ changeId: c.changeId, mode: "rework", redo: (c.implementIds ?? []) });
       continue;
     }
@@ -265,8 +285,10 @@ function main() {
   }
   // Change inventory: every change with live cards, newest waves only matter
   // because task_id is the ledger's primary key.
+  // rework inventories blocked+done PLUS ready: a filed block verdict leaves the
+  // judgement card ready (measured 23:48), and the verdict row is the trigger.
   const statusFilter = reworkMode
-    ? "'blocked','done'"
+    ? "'blocked','done','ready'"
     : "'ready','queued','offered'";
   let changeIds = [...new Set(sql(
     `SELECT DISTINCT change_id FROM task_ledger WHERE status IN (${statusFilter}) AND change_id IS NOT NULL`,
@@ -296,7 +318,7 @@ function main() {
           AND COALESCE(kind,'implement')='implement'
           AND task_id NOT LIKE '%--merge'`,
     );
-    return { changeId, cards, implementIds, neverRegistered: firstDispatchMode, archived: archivedOf(changeId) };
+    return { changeId, cards, implementIds, neverRegistered: firstDispatchMode, archived: archivedOf(changeId), reviewVerdict: latestReviewVerdictOf(changeId) };
   });
   // ci-only-pending cards are "waiting", not "work" — drop them from the card
   // set so the POOL planner sees the honest shape. Steward mode must NOT drop
@@ -320,7 +342,7 @@ function main() {
         // force-redo on a done implement card every 4 minutes, done 167→166).
         const isMergePlaceholder = t.taskId.endsWith("--merge");
         const isJudgement = !isMergePlaceholder && (t.kind === "review" || t.kind === "verify");
-        if (isJudgement && g && g.verdict === "block") { blockedJudgement.push(t); return false; }
+        if (isJudgement && ((g && g.verdict === "block") || c.reviewVerdict === "block")) { blockedJudgement.push(t); return false; }
         // A blocked merge placeholder is also not pool work: steward owns it.
         if (isMergePlaceholder && g && g.verdict === "block") return false;
         const ciOnly = g && g.verdict !== "pass" && Array.isArray(g.missing) && g.missing.length === 1 && g.missing[0] === "ci";
