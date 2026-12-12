@@ -23,3 +23,12 @@ file_whitelist 判据里出现 `Users/chengsishi/finddata/` 前缀的绝对路�
   醒目告警（不阻断但点名）。
 - 判据：造一条含 `/Users/…` 的 files 声明 → 提卡被拒并命名该字段；负例：相对
   路径照常过。
+
+## 同族实证 #2（12-12 18:05）：测试文件硬编码本机绝对路径
+
+我写的 scripts/test-tide-drive.mjs 首版用 `import("/Users/chengsishi/finddata/paas-tide/scripts/tide-drive.mjs")`
+——本地 8/8 绿，快照 91acfac85 CI shard 6 秒挂（ERR_MODULE_NOT_FOUND 指向
+/home/runner 不存在的本机路径）。已改相对导入。与提卡白名单绝对路径同族：
+**任何进入 CI 面的文件都不许出现本机绝对路径**。候选闸：仓内 scripts/test-*.mjs
+与 tasks.yaml 的 `/Users/` 前缀扫描（scan 面已有 forbidden patterns 机制，加一条
+即可）。
