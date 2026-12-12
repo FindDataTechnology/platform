@@ -17,4 +17,7 @@ tasks:
           - op: assertText
             text: "Platform — the open AI execution base"
           - op: screenshot
+          # Second shot: evidence-store stitches ≥2 screenshots into evidence.mp4
+          # (the user's "截图和视频" requirement — one shot yields no video).
+          - op: screenshot
     cls: codeable
