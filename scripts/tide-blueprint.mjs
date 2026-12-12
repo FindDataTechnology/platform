@@ -272,6 +272,10 @@ export function latestReview(reviews) {
  * the path verbatim). Each gate is stored under `repoId::changeId` and, only
  * when that change id is unique across repos, under the bare `changeId` — a
  * bare key for a colliding id would let one repo's pass answer the other's row.
+ *
+ * Merge placeholder cards (`bl-<change>--merge`) are skipped: their acceptance
+ * IS `tide admit`, so their gate events describe the admission process, not the
+ * implementation (see `isMergeAdmissionCard` in lib/wave-ledger.js).
  */
 export async function gatesFromLedger({ dbPath = null, repos = new Map(), self = "paas-tide", root = DEFAULT_ROOT } = {}) {
   let ledger;
@@ -285,6 +289,17 @@ export async function gatesFromLedger({ dbPath = null, repos = new Map(), self =
   // an old module counts as unavailable — never as "nothing said".
   if (typeof ledger.listReviews !== "function") {
     return { ok: false, reason: "台账模块缺 listReviews 读面——审核判词不可读，gate 按「未判」处理", changes: new Map() };
+  }
+  // Merge placeholder cards (`bl-<change>--merge`, acceptance = `tide admit
+  // --change <id>`) are the admission judge's OWN card: their gate events say
+  // "admit has not passed yet" — a process state, not an implementation
+  // verdict. Ranking them as execution evidence let one merge card's
+  // self-referential fail override every plan card's pass (7e, 2026-12-12:
+  // merge 卡 acceptance=admit 自指失败压过全部 plan 卡 pass). They are dropped
+  // here AND in `tide admit`; a module without the predicate is unavailable,
+  // never "nothing to filter".
+  if (typeof ledger.isMergeAdmissionCard !== "function") {
+    return { ok: false, reason: "台账模块缺 isMergeAdmissionCard 读面——merge 占位卡的 gate 事件无法与实现判定区分，gate 按「未判」处理", changes: new Map() };
   }
   try {
     // The standalone CLI must point the ledger at the SAME default db the rest
@@ -300,6 +315,12 @@ export async function gatesFromLedger({ dbPath = null, repos = new Map(), self =
       // worktree): a reviewed change's repo is the one its task rows ran in.
       const repoByChange = new Map();
       for (const task of tasks) {
+        // The merge placeholder card is the admission judge's own card (its
+        // acceptance runs `tide admit`): reading its gate event would let "still
+        // waiting on admit" masquerade as an implementation fail. Skip it
+        // entirely — including its repo, which is the integration checkout, not
+        // where the change ran.
+        if (ledger.isMergeAdmissionCard(task)) continue;
         const changeId = String(task?.changeId ?? "").trim();
         if (!changeId) continue;
         const repoId = repoIdForPath(task?.repo, { repos, self, root }) ?? self;

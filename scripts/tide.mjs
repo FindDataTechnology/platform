@@ -649,11 +649,13 @@ export function budgetStatusView(status = {}, refusals = []) {
  * The newest wave that carries a task row for `changeId` (design D: 找含该
  * change 任务行的最近波次). `listWaves` is newest-first, so the first hit wins.
  *
- * This is the CLI's only scoping decision: a change re-dispatched after a fix
- * has FRESH rows in a newer wave, and judging the stale ones would answer for a
- * different attempt. Returns `{waveId, tasks}` or null when the ledger has no
- * row for the change at all (the caller turns that into exit 2, never a
- * fabricated "ok").
+ * `tide admit` no longer scopes to this one wave (`collectAcrossWaves` below
+ * aggregates every wave's rows by taskId — a plan re-dispatched card by card
+ * spreads one card per wave, and one wave's slice used to hide the rest). This
+ * reader remains for callers that need "where did this change most recently
+ * run": the newest wave, its full task list. Returns `{waveId, tasks}` or null
+ * when the ledger has no row for the change at all (the caller turns that into
+ * exit 2, never a fabricated "ok").
  *
  * Read failures are NOT "no rows": swallowing them used to answer exit 2
  * ("change 在台账里没有任何任务行") for a corrupt/locked ledger — a fact about a
@@ -665,26 +667,92 @@ export function budgetStatusView(status = {}, refusals = []) {
 export function findChangeWave(ledger, changeId) {
   const id = String(changeId ?? "").trim();
   if (!id) return null;
-  const readError = (what, cause) => {
-    const err = new Error(`台账读取失败（${what}）：${cause?.message ?? cause}`);
-    err.code = "TIDE_ADMIT_LEDGER_READ";
-    err.cause = cause;
-    return err;
-  };
   if (!ledger || typeof ledger.listWaves !== "function") {
     // A caller without a ledger is a wiring bug, not a statement about the change.
-    throw readError("缺少 listWaves", "调用方没有接台账");
+    throw admitLedgerReadError("缺少 listWaves", "调用方没有接台账");
   }
   let waveIds = [];
   try { waveIds = ledger.listWaves({}) ?? []; }
-  catch (err) { throw readError("listWaves", err); }
+  catch (err) { throw admitLedgerReadError("listWaves", err); }
   for (const waveId of waveIds) {
     let tasks = [];
     try { tasks = ledger.listTaskLedger(waveId) ?? []; }
-    catch (err) { throw readError(`wave ${waveId}`, err); }
+    catch (err) { throw admitLedgerReadError(`wave ${waveId}`, err); }
     if (tasks.some((t) => t?.changeId === id)) return { waveId, tasks };
   }
   return null;
+}
+
+/** `TIDE_ADMIT_LEDGER_READ` — a read failure, never "no rows". */
+function admitLedgerReadError(what, cause) {
+  const err = new Error(`台账读取失败（${what}）：${cause?.message ?? cause}`);
+  err.code = "TIDE_ADMIT_LEDGER_READ";
+  err.cause = cause;
+  return err;
+}
+
+/**
+ * Cross-wave task read face (tide-admit-review-cross-wave 1.1): EVERY task row
+ * of `changeId`, aggregated over ALL waves. `listWaves` is newest-first and a
+ * taskId is unique per ledger, so the first row seen for a taskId is its newest
+ * — a re-dispatch that lands one card per wave still hands the judge the whole
+ * set instead of "whichever wave happened to carry the last card".
+ *
+ * Two kinds of bookkeeping rows are NOT stage evidence and are dropped:
+ *   · the merge placeholder card (`bl-<change>--merge`): its acceptance IS this
+ *     judgement — admitting on its own verdict is circular (tide-blueprint's
+ *     board drops the same card's gate events for the same reason);
+ *   · the pre-plan whole-change card (`bl-<changeId>`): once the change also has
+ *     per-task implement rows, that legacy single card has been superseded by
+ *     the plan. While it is the ONLY implement row it remains the evidence (a
+ *     legacy change is still judged by its one card).
+ *
+ * Returns `{waveId, waveCount, tasks}` — `waveId` is the newest wave carrying a
+ * row (provenance for the verdict event + the human header), NOT the judging
+ * scope. Returns null only when a successfully-read ledger has zero rows for the
+ * change; read failures throw `TIDE_ADMIT_LEDGER_READ` (fail closed, same rule
+ * as `findChangeWave`).
+ */
+export function collectAcrossWaves(ledger, changeId) {
+  const id = String(changeId ?? "").trim();
+  if (!id) return null;
+  if (!ledger || typeof ledger.listWaves !== "function") {
+    throw admitLedgerReadError("缺少 listWaves", "调用方没有接台账");
+  }
+  let waveIds = [];
+  try { waveIds = ledger.listWaves({}) ?? []; }
+  catch (err) { throw admitLedgerReadError("listWaves", err); }
+  const byTask = new Map();
+  const carrying = new Set();
+  let newestWave = null;
+  for (const waveId of waveIds) {
+    let rows = [];
+    try { rows = ledger.listTaskLedger(waveId) ?? []; }
+    catch (err) { throw admitLedgerReadError(`wave ${waveId}`, err); }
+    for (const t of rows) {
+      if (t?.changeId !== id) continue;
+      if (newestWave == null) newestWave = waveId;
+      carrying.add(waveId);
+      const taskId = String(t?.taskId ?? "");
+      // Newest-first: the first row for a taskId is its latest (a taskId is the
+      // ledger's primary key; the guard also keeps duplicate-shape callers sane).
+      if (!taskId || byTask.has(taskId)) continue;
+      byTask.set(taskId, t);
+    }
+  }
+  if (byTask.size === 0) return null;
+  const rows = [...byTask.values()];
+  const isMergeCard = typeof ledger.isMergeAdmissionCard === "function"
+    ? ledger.isMergeAdmissionCard
+    : (t) => String(t?.kind ?? "") === "merge";
+  const kept = rows.filter((t) => !isMergeCard(t));
+  const legacyId = `bl-${id}`;
+  const planImplementExists = kept.some((t) => t.taskId !== legacyId && (t.kind ?? "implement") === "implement");
+  const tasks = kept.filter((t) =>
+    // A legacy whole-change card is the ONLY implement evidence until the plan
+    // supplies per-task cards; after that it is stale bookkeeping, not a stage.
+    !(t.taskId === legacyId && planImplementExists));
+  return { waveId: newestWave, waveCount: carrying.size, tasks };
 }
 
 /**
@@ -739,12 +807,18 @@ export function admitView(result = {}) {
  * segments in the exact `<taskId>:<stage>` spelling `mergeGateFor` produced, so
  * a reader can hand the same string to `tide ask`. Missing is always printed —
  * "nothing missing" is a verdict, not something to leave silent. When the
- * caller knows which wave was judged, the header names it: the same change can
- * have rows in several waves and "可合" is only about one of them.
+ * caller knows which wave the rows came from, the header names it: since
+ * tide-admit-review-cross-wave the judgement aggregates every wave's rows, so a
+ * multi-wave answer says "跨 N 波聚合" and names only the newest wave — naming a
+ * single wave as the scope would now be false.
  */
-export function admitHumanLines(view, { waveId = null, verifySource = null } = {}) {
+export function admitHumanLines(view, { waveId = null, waveCount = 1, verifySource = null } = {}) {
   const v = admitView(view);
-  const scope = waveId ? `（波次 ${waveId}）` : "";
+  const scope = waveId
+    ? Number(waveCount) > 1
+      ? `（跨 ${Number(waveCount)} 波聚合，最新 ${waveId}）`
+      : `（波次 ${waveId}）`
+    : "";
   const lines = [`tide admit: ${v.changeId ?? "(unknown)"} — ${v.ok ? "可合" : "不可合"}${scope}`];
   const stages = [
     ["implement", v.evidence.implement, (e) => `status=${e?.status ?? "?"} gate=${e?.gate ?? "未判"}`],
@@ -1067,7 +1141,7 @@ async function main(argv) {
       return 2;
     }
     let found;
-    try { found = findChangeWave(ledger, changeId); }
+    try { found = collectAcrossWaves(ledger, changeId); }
     catch (err) {
       // Fail closed: an unreadable ledger/row is not "no task rows", and judging
       // from a partially-read ledger would answer for evidence nobody saw.
@@ -1078,14 +1152,24 @@ async function main(argv) {
       console.error(`tide admit: change ${changeId} 在台账里没有任何任务行（先 dispatch，或 tide list 看已有任务）`);
       return 2;
     }
+    // Cross-wave read faces (tide-admit-review-cross-wave 1.1): task rows are
+    // aggregated over ALL waves and review verdicts are ranked by `at` per
+    // taskId, so "a pass filed in an older wave, no row in the newest one" reads
+    // pass — never a silent downgrade to "never reviewed". Both the cross-wave
+    // task reader and the cross-wave review reader are required together: half a
+    // read face would answer for evidence it never saw.
+    if (typeof ledger.listReviewsAcrossWaves !== "function") {
+      console.error("tide admit: 台账模块缺跨波审核读面（listReviewsAcrossWaves）——读不全 ≠ 没有证据");
+      return 2;
+    }
     // Only THIS change's rows: `mergeGateFor` also admits rows with no
     // changeId (a caller may pass one change's cards unwrapped); a change-less
     // row in a mixed wave must not count as one of this change's evidences.
     const tasks = found.tasks.filter((t) => t?.changeId === changeId);
     let reviews = [];
-    try { reviews = ledger.listReviews(found.waveId, { changeId }); }
+    try { reviews = ledger.listReviewsAcrossWaves(changeId); }
     catch (err) {
-      console.error(`tide admit: 台账读取失败（listReviews wave ${found.waveId}）：${err?.message ?? err}`);
+      console.error(`tide admit: 台账读取失败（listReviewsAcrossWaves ${changeId}）：${err?.message ?? err}`);
       return 2;
     }
     const { mergeGateFor } = await import("../server/tide-task-plan.js");
@@ -1120,9 +1204,10 @@ async function main(argv) {
     // `recordEvent` is the ledger's own event writer — same signature
     // (taskId, kind, {detail, now}) `mergeGateFor` calls it with — plus two
     // additions the raw writer could not give us:
-    //   · `waveId` in the detail: the verdict is scoped to the newest wave that
-    //     carries rows (design D), and without it the trail cannot prove which
-    //     attempt was judged;
+    //   · `waveId` in the detail: provenance for the trail (the newest wave that
+    //     carries rows). The VERDICT is cross-wave — it judges every wave's rows
+    //     by taskId — but a reader still needs to know which wave the trails ran
+    //     under;
     //   · a failure latch: the spec makes the trace a MUST, so a verdict that
     //     could not be recorded is never presented as if it were auditable.
     let eventError = null;
@@ -1146,7 +1231,7 @@ async function main(argv) {
     if (json) {
       console.log(JSON.stringify(view, null, 2));
     } else {
-      for (const line of admitHumanLines(view, { waveId: found.waveId, verifySource: result.verifySource })) console.log(line);
+      for (const line of admitHumanLines(view, { waveId: found.waveId, waveCount: found.waveCount, verifySource: result.verifySource })) console.log(line);
     }
     return view.ok ? 0 : 1;
   }
