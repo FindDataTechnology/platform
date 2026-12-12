@@ -192,6 +192,16 @@ test("lane 目标制度：--target 与 ceiling 取小；负例 target 低于 liv
   assert.match(src, /Math\.min\(ceiling, want\)/, "目标不越上限");
 });
 
+// 预留槽制度（b7 12-12 22:35）：池子宁可不满 2 槽，也不许占掉 merge/rework 的槽
+test("预留槽制度：pool 让出 TIDE_RESERVED_SLOTS，steward/rework 不吃预留且不看 target", async () => {
+  const fs = await import("node:fs");
+  const src = fs.readFileSync(new URL("./tide-drive.mjs", import.meta.url), "utf8");
+  assert.match(src, /TIDE_RESERVED_SLOTS/, "预留 env 在");
+  assert.match(src, /if \(stewardMode \|\| reworkMode\) return 0;/, "关键路径模式不折减自己的槽");
+  assert.match(src, /TIDE_SESSION_MAX_LIVE \|\| 10\) - live - RESERVED/, "池子 ceiling 扣预留");
+  assert.match(src, /stewardMode \|\| reworkMode \? ceiling/, "steward/rework 不受 lane target 约束");
+});
+
 // 安排任务制度：rework > steward > first_dispatch > pool；同档按待办卡数降序
 test("任务排序制度：跨 change 优先级（模式档位）", async () => {
   const fs = await import("node:fs");

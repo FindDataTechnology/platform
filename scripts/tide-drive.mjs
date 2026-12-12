@@ -370,9 +370,24 @@ function main() {
     else filtered.push(p);
   }
   const live = liveCount();
-  const ceiling = Math.max(0, Number(process.env.TIDE_SESSION_MAX_LIVE || 10) - live);
+  // Reserved slots (b7 12-12 22:35 L3): pool lanes saturated maxLive for hours
+  // while 22 merge cards starved — steward/rework were capped by the same
+  // ceiling, so the critical path never got a slot. Merge/rework are always
+  // entitled to the full ceiling; the pool stops TIDE_RESERVED_SLOTS short.
+  const RESERVED = (() => {
+    if (stewardMode || reworkMode) return 0;
+    const v = Number(process.env.TIDE_RESERVED_SLOTS);
+    const max = Number.isFinite(v) && v >= 0 ? v : 2;
+    // No actionable merge cards → no reason to hold slots back from the pool.
+    const mergeWaiting = Number(sql(
+      "SELECT COUNT(DISTINCT change_id) FROM task_ledger WHERE task_id LIKE '%--merge' AND status IN ('ready','offered','queued')",
+    )[0] ?? 0);
+    return Math.min(max, mergeWaiting);
+  })();
+  const ceiling = Math.max(0, Number(process.env.TIDE_SESSION_MAX_LIVE || 10) - live - RESERVED);
   // Target aims the pool back up; free-to-ceiling bounds it; --limit caps the round.
-  const want = laneTarget != null ? Math.max(0, laneTarget - live) : ceiling;
+  // Steward/rework ignore the pool target — a reserve slot freed up is theirs to take.
+  const want = stewardMode || reworkMode ? ceiling : laneTarget != null ? Math.max(0, laneTarget - live) : ceiling;
   const free = Math.min(ceiling, want);
   const planned = filtered.slice(0, Math.min(limit, free));
   const harness = harnessForRound();
