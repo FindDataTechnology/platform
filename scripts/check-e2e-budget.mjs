@@ -174,13 +174,13 @@ const KNOWN_FLAKY = new Set([
   // same shape as session-ownership/thinking-level. The budget raise
   // (poll 150→200s, 240s test) makes attempt 1 more likely to hold; remove
   // this entry once it runs first-attempt-clean across several rounds.
-  "focus-overlay.spec.js",
+  "focus-overlay.spec.js", // 2026-12-11 round 1b6f2802 shard 2: all 6 tests retried attempt #1, job still passed — retry-cleared starvation flake (poll 150→200s since); remove once first-attempt-clean across several rounds
   // 2026-12-11 round 6aafc3e8 shard 2: "design mode: drag-connect…" ran retry
   // #1 and the JOB passed (retry-cleared). Same starvation-flake shape as
   // focus-overlay — under runner famine a different LARGE spec retry-flakes
   // each round; that is the aggregate's rule firing on a starved box, not a
   // regression. (The systemic fix is softening the rule; tracked for morning.)
-  "fleets.spec.js",
+  "fleets.spec.js", // 2026-12-11 round 6aafc3e8 shard 2: "design mode: drag-connect…" retry #1 cleared, job passed — same starvation-flake shape; systemic rule softening tracked
 ]);
 
 // 2026-12-07: fleets, plugins-supply, team-directory, pack-usage and
