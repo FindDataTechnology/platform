@@ -76,6 +76,11 @@ export const TIDE_ROLE_CLI_VERBS = Object.freeze({
   // check proved it (`TIDE_ROLE_CLI_VERB_NOT_A_COMMAND`, measured 2026-12-12).
   // So the platform grants exactly the one verb the steward cannot do without.
   "tide-steward": Object.freeze(["admit"]),
+  // 用户 12-12：「不存在不是智能体的岗位」。调度岗的调账动词（drive 的 dry-run
+  // 审读+真跑）与提案岗的蓝图读面（blueprint board/show 找缺口）此前无 lane
+  // 承接；两岗进编制后，各自的 CLI 动词在此双账登记。
+  "tide-dispatch": Object.freeze(["drive", "status"]),
+  "tide-proposer": Object.freeze(["blueprint"]),
 });
 
 /** Pack-declared CLI verbs: `agents[].resources.cliVerbs` (absent = undeclared). */
