@@ -184,9 +184,14 @@ function main() {
   ))];
   const changes = changeIds.map((changeId) => {
     const cards = ledgerRow(changeId, reworkMode ? "'blocked','done'" : undefined);
-    const implementIds = cards
-      .filter((t) => (t.kind === "implement" || t.kind === "") && !t.taskId.endsWith("--merge"))
-      .map((t) => t.taskId);
+    // Redo targets come from the FULL row set: an implement card's own status
+    // (done/cancelled/whatever) must not hide it from --force-redo.
+    const implementIds = sql(
+      `SELECT task_id FROM task_ledger
+        WHERE change_id='${changeId.replace(/'/g, "''")}'
+          AND COALESCE(kind,'implement')='implement'
+          AND task_id NOT LIKE '%--merge'`,
+    );
     return { changeId, cards, implementIds, archived: archivedOf(changeId) };
   });
   // ci-only-pending cards are "waiting", not "work" — drop them from the card
