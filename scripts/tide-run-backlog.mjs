@@ -2967,7 +2967,7 @@ try {
           const settledRow = pre.ran && pre.code === 0 ? getTask(task.taskId) : null;
           if (settledRow?.status === "done") {
             console.log(`[tide-run-backlog] ${task.taskId}: 预检 regate 全过——acceptance 已在当前树满足，直接 done（不烧 worker 回合）`);
-            recordEvent?.(task.taskId, "task.prechecked_done", { detail: { via: "pre-dispatch regate", at: Date.now() } });
+            recordTaskEvent(task.taskId, "task.prechecked_done", { detail: { via: "pre-dispatch regate", at: Date.now() } });
             continue;
           }
         }
