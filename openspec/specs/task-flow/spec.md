@@ -212,3 +212,13 @@ MUST NOT 用它参与调度决策、MUST NOT 校验其内部形状。流程语�
 #### Scenario: 缺步骤序列 fail closed
 - **WHEN** 一条 `browser-steps` 判据没有步骤序列
 - **THEN** 校验失败（未知/非法形状），不进入执行
+
+#### Scenario: assertText 断言对象必须是「数据加载后才出现」的元素
+- **WHEN** 作者为一张前端交付卡写 `browser-steps` 的 `assertText`
+- **THEN** `text` MUST 命中仅在该判据意图验证的数据渲染之后才出现的元素（采样时刻/来源行、行数量、首行动态内容）
+- **AND** MUST NOT 命中导航、tab 标签、页面标题这类在数据返回前即渲染的静态文案——否则空态/骨架屏上断言即通过，判据名声（数据可见）比断言对象（文案存在）宽，属判据不触发（criterion-must-fire-on-real-data）
+- **AND** 审查岗对 `browser-steps` 判据的审查 MUST 核对断言对象与判据名声的对应关系，纯静态文案断言判为 BLOCK
+
+（2026-12-13 实证：add-human-tide-board 3.1 旧断言命中「产品故事全景」tab 标签，
+截图证据在 111KB 数据未加载的骨架屏上就判 pass；修为断言「采样时刻」后断言
+必然落在数据渲染之后。）
