@@ -80,3 +80,25 @@ test("rework 负例：已归档 change 即使有 blocked 判词也不重派", ()
   assert.equal(launch.length, 0);
   assert.match(skip[0].reason, /archived/);
 });
+
+// ── first_dispatch 模式（12-12 b7：新 change 点火）──────────────────────────
+test("first_dispatch：有 tasks.yaml 无台账行 → 派 first_dispatch", () => {
+  const { launch } = planRound({
+    firstDispatch: true,
+    changes: [{ changeId: "demo", neverRegistered: true, archived: null, cards: [], implementIds: [] }],
+  });
+  assert.equal(launch.length, 1);
+  assert.equal(launch[0].mode, "first_dispatch");
+});
+
+test("first_dispatch 负例：已有台账行或已归档不重派", () => {
+  const { launch, skip } = planRound({
+    firstDispatch: true,
+    changes: [
+      { changeId: "a", neverRegistered: false, cards: [] },
+      { changeId: "b", neverRegistered: true, archived: "2026-01-01-b", cards: [] },
+    ],
+  });
+  assert.equal(launch.length, 0);
+  assert.equal(skip.length, 2);
+});

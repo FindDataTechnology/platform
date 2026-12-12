@@ -57,6 +57,7 @@ const dryRun = has("dry-run");
 const asJson = has("json");
 const stewardMode = has("steward");
 const reworkMode = has("rework");
+const firstDispatchMode = has("first-dispatch");
 const limit = Math.max(0, Number(val("limit", "6")));
 
 function sql(query) {
@@ -140,7 +141,7 @@ function latestGateOf(taskId) {
   }
 }
 
-export function planRound({ changes, rework = false } = {}) {
+export function planRound({ changes, rework = false, firstDispatch = false } = {}) {
   // Pure planner: changes = [{changeId, cards:[{taskId,status,kind}|…], archived, admitOk}]
   // Returns {launch:[…], skip:[{changeId, reason}]}.
   // rework=true: a BLOCKED change is work, not a dead end — the review verdict
@@ -151,6 +152,14 @@ export function planRound({ changes, rework = false } = {}) {
   const skip = [];
   for (const c of changes) {
     if (c.archived) { skip.push({ changeId: c.changeId, reason: `archived (${c.archived})` }); continue; }
+    if (firstDispatch) {
+      // A change with a plan file but ZERO ledger rows can never be seen by the
+      // pool round (it reads the ledger). Without ignition, proposer-filed
+      // changes sit unregistered forever (b7 18:12, add-domain-blueprints-lex).
+      if (c.neverRegistered && !c.archived) { launch.push({ changeId: c.changeId, mode: "first_dispatch" }); continue; }
+      skip.push({ changeId: c.changeId, reason: "already has ledger rows (pool/steward rounds own it)" });
+      continue;
+    }
     if (rework) {
       // A blocked REVIEW/VERIFY card is the rework trigger: its verdict is the
       // spec for the next implementer round. The redo targets are the
@@ -179,9 +188,24 @@ function main() {
   const statusFilter = reworkMode
     ? "'blocked','done'"
     : "'ready','queued','offered'";
-  const changeIds = [...new Set(sql(
+  let changeIds = [...new Set(sql(
     `SELECT DISTINCT change_id FROM task_ledger WHERE status IN (${statusFilter}) AND change_id IS NOT NULL`,
   ))];
+  if (firstDispatchMode) {
+    // A change with a plan file but ZERO ledger rows can never be seen by the
+    // pool round (it reads the ledger). Without ignition, proposer-filed
+    // changes sit unregistered forever (b7 18:12, add-domain-blueprints-lex).
+    const ledgerChanges = new Set(sql("SELECT DISTINCT change_id FROM task_ledger WHERE change_id IS NOT NULL"));
+    const dir = path.join(REPO, "openspec", "changes");
+    const planChanges = existsSync(dir)
+      ? readdirSync(dir, { withFileTypes: true })
+          .filter((d) => d.isDirectory())
+          .map((d) => d.name)
+          .filter((name) => existsSync(path.join(dir, name, "tasks.yaml")))
+          .filter((name) => !ledgerChanges.has(name))
+      : [];
+    changeIds = planChanges;
+  }
   const changes = changeIds.map((changeId) => {
     const cards = ledgerRow(changeId, reworkMode ? "'blocked','done'" : undefined);
     // Redo targets come from the FULL row set: an implement card's own status
@@ -192,7 +216,7 @@ function main() {
           AND COALESCE(kind,'implement')='implement'
           AND task_id NOT LIKE '%--merge'`,
     );
-    return { changeId, cards, implementIds, archived: archivedOf(changeId) };
+    return { changeId, cards, implementIds, neverRegistered: firstDispatchMode, archived: archivedOf(changeId) };
   });
   // ci-only-pending cards are "waiting", not "work" — drop them from the card
   // set so the planner sees the honest shape.
@@ -213,7 +237,7 @@ function main() {
       } catch { c.admitOk = false; }
     }
   }
-  const { launch, skip } = planRound({ changes, rework: reworkMode });
+  const { launch, skip } = planRound({ changes, rework: reworkMode, firstDispatch: firstDispatchMode });
 
   const free = Math.max(0, 10 - liveCount()); // TIDE_SESSION_MAX_LIVE default 10
   const planned = launch.slice(0, Math.min(limit, free));
