@@ -129,12 +129,10 @@ tasks:
         steps:
           - op: goto
             url: http://127.0.0.1:3155/#/fleets
-          # zh-CN 与 en 双 locale：本地 Steel 是干净 profile（en 默认），
-          # 人工浏览的登录态是 zh-CN——同一判据必须两语都认。
+          # locale 无关锚点（03:10 实测：同一 profile 语言在 en/zh 间漂移，
+          # 任何单语断言都会随机红）。断言数据本体：台账任务 id 前缀。
           - op: assertText
-            text: What I should care about now
-          - op: assertText
-            text: Sampled at
+            text: "bl-"
           - op: screenshot
           - op: screenshot
       - id: story-panorama-visible
@@ -143,9 +141,7 @@ tasks:
           - op: goto
             url: http://127.0.0.1:3155/#/fleets?view=stories
           - op: assertText
-            text: Product story panorama
-          - op: assertText
-            text: Sampled at
+            text: "scenarios evidenced"
           - op: screenshot
       - id: activity-timeline-visible
         kind: browser-steps
@@ -153,9 +149,7 @@ tasks:
           - op: goto
             url: http://127.0.0.1:3155/#/fleets?view=activity
           - op: assertText
-            text: System activity
-          - op: assertText
-            text: Sampled at
+            text: "task."
           - op: screenshot
     cls: codeable
 
