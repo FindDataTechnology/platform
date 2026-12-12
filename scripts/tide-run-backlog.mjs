@@ -2654,9 +2654,16 @@ function facetChatRunner() {
       // (runWatchedTurn) is that real fix, not just a bound: the event loop is
       // free, so the steward产出探针 below can actually sample mid-turn and kill
       // a zero-output round at N minutes instead of waiting out 20.
+      // Harness-aware deadline (12-12 20:40): the 20-minute budget fits doubao's
+      // fast turns; claude/fable genuinely needs longer for large deliveries
+      // (586-line frontend = 20min+ measured, 7 cards hit turn_timeout in 40
+      // minutes on the claude overflow lane). Default doubles for claude unless
+      // the operator pins --turn-deadline-ms explicitly.
+      const DEFAULT_TURN_MS = { claude: 40 * 60 * 1000, doubao: 20 * 60 * 1000 };
       const turnDeadlineMs = (() => {
-        const n = Number(arg("turn-deadline-ms", String(20 * 60 * 1000)));
-        return Number.isFinite(n) && n > 0 ? n : 20 * 60 * 1000;
+        const fallback = DEFAULT_TURN_MS[resolvedHarnessName] ?? 20 * 60 * 1000;
+        const n = Number(arg("turn-deadline-ms", String(fallback)));
+        return Number.isFinite(n) && n > 0 ? n : fallback;
       })();
       const env = { ...process.env, FACET_HOME: path.join(work, ".facet-home") };
       // ── steward 回合产出探针（tide-steward-agent-execution 1.1 ①）───────────
@@ -3024,7 +3031,11 @@ try {
             workbenchRef: task.repo,
             workbenchHolder: dispatchAgent,
             heartbeatMs: 5000,
-            turnDeadlineMs: Number(arg("turn-deadline-ms", String(20 * 60 * 1000))),
+            turnDeadlineMs: (() => {
+              const fallback = ({ claude: 40, doubao: 20 })[resolvedHarnessName] ?? 20;
+              const n = Number(arg("turn-deadline-ms", String(fallback * 60 * 1000)));
+              return Number.isFinite(n) && n > 0 ? n : fallback * 60 * 1000;
+            })(),
             openspecRoot: path.join(repoRoot, openspecRoot),
             probe: scopedProbe,
             // The lane that produced the evidence. A plan card's kind names it;
