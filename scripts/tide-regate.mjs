@@ -50,7 +50,7 @@ import path from "node:path";
 import { gateProbesOf, githubSlugOfRemote, giteeBaseOf } from "../server/tide-dispatch.js";
 import { buildGithubCiProbe } from "../server/tide-gate-probes.js";
 import { runTideGate } from "../server/tide-gate.js";
-import { configureWaveLedgerDb, getTask, listReviews, recordReview, recordTaskEvent, refreshEvidenceGate, completeTask } from "../lib/wave-ledger.js";
+import { configureWaveLedgerDb, getTask, listReviews, recordReview, recordTaskEvent, refreshEvidenceGate, completeTask, taskTransitionById } from "../lib/wave-ledger.js";
 
 function arg(flags, name) {
   const i = flags.indexOf(`--${name}`);
@@ -352,7 +352,16 @@ async function main() {
   }
 
   let settled = null;
-  if (!dryRun && gate.verdict === "pass" && task.status === "ready") {
+  // `offered` settles too (20:00): a pre-dispatch regate runs right before the
+  // turn, when the card is already offered — an all-pass verdict proves the
+  // card is done regardless of that intermediate status (completeTask moves
+  // offered → done through the legal cache edges).
+  const settledStatuses = new Set(["ready", "offered"]);
+  if (!dryRun && gate.verdict === "pass" && task.status === "offered") {
+    // completeTask requires ready; offered→ready is a legal edge (pre-dispatch).
+    taskTransitionById(taskId, "ready", { reason: "pre_dispatch_regate" });
+  }
+  if (!dryRun && gate.verdict === "pass" && settledStatuses.has(task.status)) {
     settled = completeTask(taskId, { gate });
   }
 
