@@ -485,7 +485,17 @@ function main() {
       try {
         execFileSync("git", ["-C", wt, "fetch", "origin", "integrate/tide", "-q"], { stdio: "ignore", timeout: 60_000 });
         execFileSync("git", ["-C", wt, "merge", "--ff-only", "origin/integrate/tide", "-q"], { stdio: "ignore", timeout: 60_000 });
-      } catch { /* diverged or fetch failed: run what's there, log says which */ }
+      } catch {
+        // LOUD (12-13 01:10): a dirty/diverged worktree silently pinned every
+        // lane to its old commit for hours — the tiering fix was in main while
+        // 3.1 kept running pinned doubao code (G12 family, second visit).
+        // The lane still runs (its delivery commits may matter), but the
+        // staleness must be visible in the drive log and the plan output.
+        const behind = (() => {
+          try { return execFileSync("git", ["-C", wt, "rev-list", "--count", "HEAD..origin/integrate/tide"], { encoding: "utf8", timeout: 30_000 }).trim(); } catch { return "?"; }
+        })();
+        console.error(`tide drive: ⚠ worktree ${wt} NOT fast-forwarded (behind ${behind} commit(s)) — the lane runs PINNED OLD CODE. Fix: preserve its dirty files on a branch and reset --hard origin/integrate/tide.`);
+      }
     }
     const log = openSync(`/tmp/drive-${slug}.log`, "a");
     // Budget env must ride the CHILD explicitly: the runner reads
