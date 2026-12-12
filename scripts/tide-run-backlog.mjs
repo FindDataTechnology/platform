@@ -3082,6 +3082,16 @@ try {
             recordTaskEvent(task.taskId, "task.prechecked_done", { detail: { via: "pre-dispatch regate", at: Date.now() } });
             continue;
           }
+          // ci-only-pending 不烧 worker（user 22:45：CI 判定应是统一的一个读者）：
+          // 预检后最新 gate 仍只缺 ci ⇒ 卡等的是外部快照，不是工作量。开 worker
+          // 只会起来发现无事可做（12-12 实测 21 例）。转交 ci-reader 的批量
+          // regate——它是「CI 等的唯一读者」，绿了由它把卡转 done。
+          const ciPending = ciOnlyGatePendingOf(task.taskId, getTask(task.taskId), latestGateEvent(listTaskEvents(task.taskId)));
+          if (ciPending.pending === true) {
+            console.log(`[tide-run-backlog] ${task.taskId}: gate 只缺 ci（等外部快照）——不派 worker，交 CI reader regate`);
+            recordTaskEvent(task.taskId, "task.ci_only_deferred", { detail: { via: "pre-dispatch", at: Date.now() } });
+            continue;
+          }
         }
         const sessionId = `${budgetParentId}:task:${task.taskId}:${Date.now()}`;
         const admit = admitSession({
