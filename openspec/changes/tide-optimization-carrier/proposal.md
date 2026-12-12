@@ -25,6 +25,9 @@ commit 4e5a0957c）：A 段 11 条今日已修（只归档），B 段 7 条待�
 - 调度岗首轮巡检（notes/inspection-2026-12-12.md 缺口 1/2/4/5）→ 1.5 卡三条：
   `add-drive-plan-visible-deferred`（读面补 deferred 档+ci-only 独立理由）、
   `add-ci-only-aging`（ci-only 超龄到期）、`add-wave-close-liveness`（force-close 前置 liveness）
+- 4.1 review BLOCK1（b7 02:18 复核）→ 1.7 卡：`add-image-gate-for-change-pipeline`
+  ——Dockerfile/镜像层改动的 change 缺 CI 判定面（platform 仓无该 commit），
+  image-build 判据需接入 change gate；这是机制缺口，不是 dashboard 的 rework 能修的
 - b7 02:00 review 闭环缺口 → 1.6 卡：`add-findings-capture-loop`（归档时采集分级
   findings→归户 tide 改进箱→proposer 轮消费立项；drive.proposal_suggestions 事件
   从未产出过的机制由此接上）
