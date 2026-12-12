@@ -2,7 +2,7 @@
 // 对拍 planRound 的每条 skip/launch 规则，正负例各一。
 import test from "node:test";
 import assert from "node:assert/strict";
-const { planRound } = await import("/Users/chengsishi/finddata/paas-tide/scripts/tide-drive.mjs");
+const { planRound } = await import("./tide-drive.mjs");
 
 test("已归档 change 绝不出现在计划里（正例：bel 形态）", () => {
   const { launch, skip } = planRound({
