@@ -381,14 +381,37 @@ test("--fix materializes the whole skill tree and converges", () => {
 });
 
 // ── 5. the shipped skill surface keeps the human contract ──────────────────
+//
+// Six skills ship with tide-guide 1.6.0 (tide-portable-onboarding). tide-onboard
+// is the first-stop checklist and carries NO references/ file by design — but
+// "no file" must not mean "no gate": it stays inside the line budget and the
+// blacklist like the others, and its exemption from the references check is
+// data in NO_REFERENCES (a dangling pointer is its own violation). Before
+// tpo 7.1 the sixth skill sat outside all three tables, so a 1.6.0 rename could
+// pass this file without a single assertion noticing.
 
-const LIMITS = { "tide-status": 45, "tide-merge": 60, "tide-dispatch": 60, "tide-ask": 30, "tide-pack-change": 60 };
+const LIMITS = {
+  "tide-status": 45,
+  "tide-merge": 60,
+  "tide-dispatch": 60,
+  "tide-ask": 30,
+  "tide-pack-change": 60,
+  "tide-onboard": 45,
+};
 const BLACKLIST = ["assertMergeAllowed", "MERGE_REQUIRES_CONDUCTOR", "env_gated_pending", "TIDE_SESSION_MAX", "pairId", "queueHealth"];
 
 /**
+ * The one skill allowed to carry no references/ file: it is a checklist, not an
+ * internals-bearing guide. The parity assertions below require every skill in
+ * LIMITS to sit in exactly one of REFERENCES / NO_REFERENCES, so this is an
+ * explicit exemption — never a silent omission.
+ */
+const NO_REFERENCES = new Set(["tide-onboard"]);
+
+/**
  * Which references file holds each skill's agent-facing detail. Kept as a table
- * (not a name-derived guess) so a fifth skill can't be added to LIMITS and then
- * be silently exempt from the internals check: the parity assertion below reads
+ * (not a name-derived guess) so a skill can't be added to LIMITS and then be
+ * silently exempt from the internals check: the parity assertion below reads
  * all three tables.
  */
 const REFERENCES = {
@@ -409,16 +432,38 @@ function bodyLines(file) {
   return lines.length - (close + 1) - (text.endsWith("\n") ? 1 : 0);
 }
 
+/**
+ * Judge one skill body against the human-surface contract; returns the
+ * violations (empty = green). The real pack below and the negative fixtures
+ * after it run through the SAME function — a gate that only ever sees good
+ * input proves nothing (criterion-must-fire-on-real-data).
+ */
+function skillSurfaceViolations({ name, body, bodyLines: lines, limit, needsReferences = true }) {
+  const violations = [];
+  if (lines > limit) violations.push(`${name}/SKILL.md 正文 ${lines} 行，超过 ${limit} 行上限`);
+  for (const word of BLACKLIST) {
+    if (body.includes(word)) violations.push(`${name}/SKILL.md 正文出现内部术语 ${word}——它属于 references/`);
+  }
+  if (needsReferences) {
+    if (!/references\/[\w-]+\.md（agent 用）/.test(body)) violations.push(`${name}/SKILL.md 末尾缺统一指针`);
+  } else if (body.includes("references/")) {
+    violations.push(`${name}/SKILL.md 没有 references/ 目录，却出现了悬空指针`);
+  }
+  return violations;
+}
+
 test("every tide skill body stays inside its line budget and drops the blacklisted jargon", () => {
   for (const [name, limit] of Object.entries(LIMITS)) {
     const file = path.join(PACK, "skills", name, "SKILL.md");
-    const lines = bodyLines(file);
-    assert.ok(lines <= limit, `${name}/SKILL.md 正文 ${lines} 行，超过 ${limit} 行上限`);
     const body = readFileSync(file, "utf8");
-    for (const word of BLACKLIST) {
-      assert.ok(!body.includes(word), `${name}/SKILL.md 正文出现内部术语 ${word}——它属于 references/`);
-    }
-    assert.match(body, /references\/[\w-]+\.md（agent 用）/, `${name}/SKILL.md 末尾缺统一指针`);
+    const violations = skillSurfaceViolations({
+      name,
+      body,
+      bodyLines: bodyLines(file),
+      limit,
+      needsReferences: !NO_REFERENCES.has(name),
+    });
+    assert.deepEqual(violations, [], violations.join("\n"));
   }
 });
 
@@ -430,13 +475,45 @@ test("every skill's internals really are in references/ (信息不丢失)", () =
     "tide-ask": ["TASK_RUN_CWD_MISSING", "facetSessionId", "--resume"],
     "tide-pack-change": ["template.json", "cast --check", "TIDE_ROLE_TOOLS", "provenance"],
   };
-  assert.deepEqual(Object.keys(need).sort(), Object.keys(LIMITS).sort(), "need 与 LIMITS 必须覆盖同一批技能，否则新技能漏检");
-  assert.deepEqual(Object.keys(REFERENCES).sort(), Object.keys(LIMITS).sort(), "REFERENCES 与 LIMITS 必须覆盖同一批技能，否则行数闸静默跳过");
+  const surface = Object.keys(LIMITS).sort();
+  assert.deepEqual([...Object.keys(need), ...NO_REFERENCES].sort(), surface, "need 与 LIMITS 必须覆盖同一批技能，否则新技能漏检");
+  assert.deepEqual([...Object.keys(REFERENCES), ...NO_REFERENCES].sort(), surface, "REFERENCES 与 LIMITS 必须覆盖同一批技能，否则行数闸静默跳过");
+  for (const name of NO_REFERENCES) {
+    assert.ok(!(name in need), `${name} 已豁免 references/，不得再出现在 need 里（一处两写会漂移）`);
+    assert.ok(!(name in REFERENCES), `${name} 已豁免 references/，不得再出现在 REFERENCES 里`);
+  }
   for (const [name, needles] of Object.entries(need)) {
     const dir = path.join(PACK, "skills", name, "references");
     const text = readFileSync(path.join(dir, REFERENCES[name]), "utf8");
     for (const n of needles) assert.ok(text.includes(n), `${name} references 缺 ${n}`);
   }
+});
+
+test("tide-onboard (the sixth skill) is inside the surface gate, not silently exempt", () => {
+  const { skills } = packSkills(PACK);
+  assert.deepEqual([...skills].sort(), Object.keys(LIMITS).sort(), "manifest 的每个技能都必须在 LIMITS 里有行数预算");
+  assert.ok(NO_REFERENCES.has("tide-onboard"));
+  // The exemption is falsifiable: the day a references/ dir appears, the
+  // NO_REFERENCES entry must be withdrawn instead of silently skipping it.
+  assert.ok(!existsSync(path.join(PACK, "skills", "tide-onboard", "references")), "onboard 没有 references/ 目录，豁免才成立");
+});
+
+test("the surface judge goes red on an over-limit body, a blacklisted word and a dangling pointer", () => {
+  const clean = "## 用法\n正文\n\nreferences/internals.md（agent 用）\n";
+  assert.deepEqual(skillSurfaceViolations({ name: "tide-x", body: clean, bodyLines: 10, limit: 10 }), []);
+
+  const over = skillSurfaceViolations({ name: "tide-x", body: clean, bodyLines: 11, limit: 10 });
+  assert.deepEqual(over.length, 1, JSON.stringify(over));
+  assert.match(over[0], /超过 10 行上限/);
+
+  const jargon = skillSurfaceViolations({ name: "tide-x", body: `${clean}pairId`, bodyLines: 10, limit: 10 });
+  assert.ok(jargon.some((v) => v.includes("pairId")), jargon.join("\n"));
+
+  const noPointer = skillSurfaceViolations({ name: "tide-x", body: "## 用法\n正文\n", bodyLines: 10, limit: 10 });
+  assert.ok(noPointer.some((v) => v.includes("统一指针")), noPointer.join("\n"));
+
+  const dangling = skillSurfaceViolations({ name: "tide-onboard", body: clean, bodyLines: 10, limit: 10, needsReferences: false });
+  assert.ok(dangling.some((v) => v.includes("悬空指针")), dangling.join("\n"));
 });
 
 test("manifest and the six frontmatter versions are one number, and skills[] matches disk", () => {
