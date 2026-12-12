@@ -1307,7 +1307,12 @@ export function mergePlaceholderSpec({ changeId, planSpecs = [], dbPath = null, 
     cls: "codeable",
     pack: null,
     agent: null,
-    deliverable: "none",
+    // F31 (2026-12-12): a merge round's deliverable is a merge commit / ref
+    // change. Declaring "none" (the Q&A-card word) made convergence accept a
+    // zero-action steward turn as `declared_no_deliverable` -> settled ready ->
+    // only the later role_product probe caught it, one settle too late
+    // (measured: F14 retry, 40s empty turn, converged/declared_no_deliverable).
+    deliverable: "required",
     merge: true,
   };
 }
