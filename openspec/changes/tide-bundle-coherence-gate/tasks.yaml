@@ -10,6 +10,10 @@ tasks:
         kind: file-contains
         target: scripts/tide-run-backlog.mjs
         expect: "bundleCoherence"
+      - id: dual-end-verified-count
+        kind: file-contains
+        target: scripts/tide-run-backlog.mjs
+        expect: "verified"
       - id: regate-tests-green
         kind: command-succeeds
         command: node --test scripts/test-tide-regate.mjs
