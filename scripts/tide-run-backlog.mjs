@@ -1224,8 +1224,15 @@ export function shellQuoteWord(word) {
 }
 
 /** The merge card's gate: the admission read-face, exit 0 = mergeable. */
-export function mergePlaceholderAcceptance(changeId, { dbPath = null } = {}) {
-  const parts = ["node", "scripts/tide.mjs", "admit", "--change", shellQuoteWord(changeId)];
+export function mergePlaceholderAcceptance(changeId, { dbPath = null, tideScript = null } = {}) {
+  // F25: a cross-repo lane runs with cwd = the business repo, which has no
+  // scripts/tide.mjs — a bare relative path made the acceptance probe answer
+  // "module not found" (exit 1) and the merge card could never pass its own
+  // gate (measured 2026-12-12: career-wave1 steward round, fd-recruitment-mcp).
+  // The runner passes its own absolute script path; the default keeps the old
+  // shape for same-repo lanes and tests.
+  const scriptPath = tideScript ? shellQuoteWord(path.resolve(tideScript)) : "scripts/tide.mjs";
+  const parts = ["node", scriptPath, "admit", "--change", shellQuoteWord(changeId)];
   // Pin the ledger the run opened: the gate child inherits this process's env,
   // and a run launched with `--db` never exports TIDE_DB — without the flag the
   // probe would read ~/.facet/tide.db and answer for a different ledger.
@@ -1283,7 +1290,7 @@ export function stewardFirstStepLine({ change, openspecRoot = "openspec", ownRow
 }
 
 /** Deterministic spec for the one merge placeholder of a plan change. */
-export function mergePlaceholderSpec({ changeId, planSpecs = [], dbPath = null, files = [] } = {}) {
+export function mergePlaceholderSpec({ changeId, planSpecs = [], dbPath = null, files = [], tideScript = null } = {}) {
   if (typeof changeId !== "string" || !changeId.trim()) throw new Error("mergePlaceholderSpec: changeId is required");
   const planIds = mergeCardNeeds(planSpecs);
   return {
@@ -1294,7 +1301,7 @@ export function mergePlaceholderSpec({ changeId, planSpecs = [], dbPath = null, 
     changeId,
     repo: null,
     files: [...files],
-    acceptance: mergePlaceholderAcceptance(changeId, { dbPath }),
+    acceptance: mergePlaceholderAcceptance(changeId, { dbPath, tideScript }),
     // Every plan card, by PLAN id (the build loop maps them to ledger ids).
     needs: planIds,
     cls: "codeable",
@@ -2009,6 +2016,7 @@ for (const change of changeList) {
       changeId: change,
       planSpecs: specs,
       dbPath,
+      tideScript: path.join(REPO_ROOT, "scripts", "tide.mjs"),
       files: [`${openspecRoot}/changes/${change}/`],
     });
     if (specs.some((s) => s.taskId === mergeSpec.taskId)) {
