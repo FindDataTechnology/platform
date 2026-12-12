@@ -48,3 +48,19 @@ dispatcher 的价值判据不是「manifest 里有个 agent」，而是：dispat
 3. 观察 2 个周期：台账出现新 wave 行、派发计划事件继续落 task_events；
 4. 负例：dispatcher lane 自身的会话预算耗尽/被 WIP 闸拒时，drive 输出如实拒因
    而不是静默退出。
+
+## 实测（12-12 16:45）：调度平面已迁 launchd，「会话亡调度不死」成立
+
+协调岗已把三个调度脚本从 /tmp（会话附属）迁到 `~/.facet/dispatch/` 并由 launchd
+`cloud.finddata.tide-dispatch`（KeepAlive=true）托管：
+
+```
+kill -9 <launcher-pid>          # 模拟协调会话死亡
+→ 8 秒后 launchctl state=spawn scheduled → running，新 pid 拉起
+→ 三个看门狗（lane-pool / steward-queue / archived-recover）自动重挂
+```
+
+这是 dispatcher 一等岗位落地前的**过渡形态**：调度不死已经成立，但派什么仍由
+写死的 CHANGES 列表决定（不会读板/判断）。dispatcher change 要做的是把「launcher
+里写死的列表」换成「dispatcher lane 每轮读 board gaps 出计划」。
+机器重启也已覆盖（RunAtLoad=true）。
