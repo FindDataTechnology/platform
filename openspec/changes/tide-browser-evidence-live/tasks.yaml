@@ -11,7 +11,10 @@ tasks:
         steps:
           - op: goto
             url: https://platform.finddatatech.cloud/
+          # Anonymous visitors are redirected to /login, which renders the
+          # English marketing page — 壹座 never appears pre-login (12-12 probe).
+          # Assert the brand line that anonymous browsers actually see.
           - op: assertText
-            text: 壹座
+            text: "Platform — the open AI execution base"
           - op: screenshot
     cls: codeable

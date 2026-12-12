@@ -101,14 +101,25 @@ export function createSteelProvider({ baseUrl, apiKey = null, fetchImpl = global
     for (let i = 0; i < steps.length; i++) {
       const step = steps[i];
       if (step?.op === "assertText") {
-        const page = await readPageText();
-        if (!page.ok) return page.err;
-        executed += 1;
         const needle = String(step.text ?? "");
         if (!needle) return { status: "unknown", reason: `assertText step ${i} has no text` };
-        if (!page.text.includes(needle)) {
-          return { status: "fail", failedStep: i, reason: `assertText: ${JSON.stringify(needle)} not found in page text`, evidence: { page: lastPage, artifacts } };
+        // SPA pages render after `navigate` resolves (goto answers about:blank
+        // or the pre-hydration document), so a single read races the render.
+        // Poll the page text until the needle appears or the bounded budget
+        // (default 10s) expires — a miss after the budget is a real fail.
+        const deadline = Date.now() + Number(step.timeout ?? 10_000);
+        let page;
+        for (;;) {
+          page = await readPageText();
+          if (!page.ok) return page.err;
+          if (page.text.includes(needle)) break;
+          if (Date.now() >= deadline) {
+            executed += 1;
+            return { status: "fail", failedStep: i, reason: `assertText: ${JSON.stringify(needle)} not found in page text`, evidence: { page: lastPage, artifacts } };
+          }
+          await new Promise((r) => setTimeout(r, 250));
         }
+        executed += 1;
         continue;
       }
       if (step?.op === "assertVisible") {
