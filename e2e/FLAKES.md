@@ -24,3 +24,8 @@ is where the flake is owned.
   (unit shard 4/8) 撞用例自身 60s 上限；本地全文件 23/23 通过。与
   test-agent-runner 4.4 同族（starved runner 时序）。本地复现命令：
   `node --test scripts/test-harness-adapter.mjs`。
+- 2026-12-12 known-flaky (unit shard 6): `scripts/test-mp-single-auth.mjs` —
+  snapshot 12dab141f (unit shard 6/8) 报 `server.js never started listening`
+  （15.1s 即失败，非满额等待）；本地同树同文件 20/20 通过。与既有一族一致：
+  starved runner 上 server 起监听慢于用例预算。本地复现命令：
+  `node --test scripts/test-mp-single-auth.mjs`。
