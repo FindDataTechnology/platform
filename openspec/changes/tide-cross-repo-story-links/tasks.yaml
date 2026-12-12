@@ -13,3 +13,58 @@ tasks:
         target: openspec/changes/tide-cross-repo-story-links/design.md
         expect: "links.repos"
     cls: codeable
+  - id: "2.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-cross-repo-story-links
+    needs: ["1.1"]
+    files:
+      - lib/blueprint-rules.js
+      - scripts/check-product-blueprint.mjs
+    acceptance:
+      - id: repos-validation
+        kind: file-contains
+        target: lib/blueprint-rules.js
+        expect: "STORY_LINKS_REPOS_INVALID"
+      - id: federated-loader
+        kind: file-contains
+        target: scripts/check-product-blueprint.mjs
+        expect: "loadRepoChanges"
+      - id: blueprint-check-green
+        kind: command-succeeds
+        command: node scripts/check-product-blueprint.mjs --strict
+    cls: codeable
+  - id: "3.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-cross-repo-story-links
+    needs: ["2.1"]
+    files:
+      - scripts/tide-blueprint.mjs
+      - lib/story-verdict.js
+    acceptance:
+      - id: board-repo-keys
+        kind: file-contains
+        target: scripts/tide-blueprint.mjs
+        expect: "repoId::changeId"
+      - id: story-verdict-repo
+        kind: file-contains
+        target: lib/story-verdict.js
+        expect: "links.repos"
+    cls: codeable
+  - id: "4.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-cross-repo-story-links
+    needs: ["3.1"]
+    files:
+      - product-blueprints/career.yaml
+    acceptance:
+      - id: career-v6-repos
+        kind: file-contains
+        target: product-blueprints/career.yaml
+        expect: "fd-recruitment-mcp"
+      - id: career-strict-green
+        kind: command-succeeds
+        command: node scripts/check-product-blueprint.mjs --strict product-blueprints/career.yaml
+    cls: codeable
