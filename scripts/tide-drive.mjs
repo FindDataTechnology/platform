@@ -239,16 +239,37 @@ function main() {
   }
   const { launch, skip } = planRound({ changes, rework: reworkMode, firstDispatch: firstDispatchMode });
 
+  // In-flight guard (12-12 19:00 user): the same change was re-launched every
+  // 4-minute drive cycle while its lane still ran; the newborn lane died at
+  // createWave ("fleet already has an open wave") — 8 collisions on one change,
+  // so "launched" hid a starved pool. A change with a live runner process or a
+  // running card is IN FLIGHT and is skipped this cycle.
+  const runningChanges = new Set(sql(
+    "SELECT DISTINCT change_id FROM task_ledger WHERE status IN ('running','claimed') AND change_id IS NOT NULL",
+  ));
+  const inFlight = (changeId) => runningChanges.has(changeId)
+    || (() => {
+      try {
+        execFileSync("pgrep", ["-f", `tide-run-backlog.mjs --changes ${changeId}( |$)`], { stdio: "ignore" });
+        return true;
+      } catch { return false; }
+    })();
+  const filtered = [];
+  const heldBack = [];
+  for (const p of launch) {
+    if (inFlight(p.changeId)) heldBack.push({ changeId: p.changeId, reason: "in flight (runner alive or card running)" });
+    else filtered.push(p);
+  }
   const free = Math.max(0, 10 - liveCount()); // TIDE_SESSION_MAX_LIVE default 10
-  const planned = launch.slice(0, Math.min(limit, free));
+  const planned = filtered.slice(0, Math.min(limit, free));
   const harness = harnessForRound();
 
   if (asJson) {
-    console.log(JSON.stringify({ db: DB, stewardMode, harness, free, planned, skipped: skip, dryRun }, null, 2));
+    console.log(JSON.stringify({ db: DB, stewardMode, harness, free, planned, skipped: [...skip, ...heldBack], dryRun }, null, 2));
   } else {
-    console.log(`tide drive${stewardMode ? " (steward)" : ""}: ${planned.length} launch(es), ${skip.length} skip(s), free=${free}, harness=${harness}${dryRun ? " [dry-run]" : ""}`);
+    console.log(`tide drive${stewardMode ? " (steward)" : ""}${reworkMode ? " (rework)" : ""}${firstDispatchMode ? " (first-dispatch)" : ""}: ${planned.length} launch(es), ${skip.length + heldBack.length} skip(s), free=${free}, harness=${harness}${dryRun ? " [dry-run]" : ""}`);
     for (const p of planned) console.log(`  → ${p.changeId} (${p.mode})`);
-    for (const s of skip) console.log(`  ⊘ ${s.changeId}: ${s.reason}`);
+    for (const s of [...skip, ...heldBack]) console.log(`  ⊘ ${s.changeId}: ${s.reason}`);
   }
   if (dryRun || planned.length === 0) return 0;
 
@@ -260,9 +281,14 @@ function main() {
     // rework: force-redo every implement card so the completed rounds re-run
     // against the new review verdict (audited: task.forced_redo events).
     if (p.mode === "rework") for (const tid of p.redo ?? []) baseArgs.push("--force-redo", tid);
+    // Unique fleet per launch (12-12 19:05 user): a fixed fleet name meant a
+    // dead lane's open wave blocked every future launch of the same change
+    // ("fleet already has an open wave", 8× on one change). Concurrency safety
+    // now rides the in-flight guard above, not the fleet name.
+    const fleetTag = Date.now().toString(36).slice(-5);
     const laneArgs = [...baseArgs,
       "--harness", p.mode === "steward" ? "doubao" : harness,
-      "--fleet", `drive-${p.mode}-${slug}`, "--repo", wt, "--cwd", wt, "--allow-in-flight"];
+      "--fleet", `drive-${p.mode}-${slug}-${fleetTag}`, "--repo", wt, "--cwd", wt, "--allow-in-flight"];
     if (!existsSync(wt)) {
       try {
         execFileSync("git", ["-C", REPO, "worktree", "add", wt, "-b", `drive/${slug}`], { stdio: "ignore" });
