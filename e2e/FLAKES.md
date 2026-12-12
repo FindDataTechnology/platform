@@ -29,3 +29,9 @@ is where the flake is owned.
   （15.1s 即失败，非满额等待）；本地同树同文件 20/20 通过。与既有一族一致：
   starved runner 上 server 起监听慢于用例预算。本地复现命令：
   `node --test scripts/test-mp-single-auth.mjs`。
+- 2026-12-12 known-flaky (unit shard 6): `scripts/test-paper-trading-credentials.mjs`
+  「401 …flips stale exactly once」(snapshot a11583c4d, unit shard 6/8) —
+  case 166.3s 打满 165s poll 预算后 stale 未翻（165s poll 贴 170s 用例上限的
+  既有 invariant 在 starved runner 上余量不足）；本地同文件 16/16 通过。
+  升级路径：把 poll 重写为「按 wall-clock deadline 轮询」而非次数×间隔。
+  本地复现：`node --test scripts/test-paper-trading-credentials.mjs`。
