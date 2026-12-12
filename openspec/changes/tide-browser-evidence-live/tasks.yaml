@@ -1,0 +1,17 @@
+tasks:
+  - id: "1.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-browser-evidence-live
+    files:
+      - openspec/changes/tide-browser-evidence-live/notes/
+    acceptance:
+      - id: platform-homepage-visible
+        kind: browser-steps
+        steps:
+          - op: goto
+            url: https://platform.finddatatech.cloud/
+          - op: assertText
+            text: 壹座
+          - op: screenshot
+    cls: codeable
