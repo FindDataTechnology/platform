@@ -1,0 +1,43 @@
+# 机器可读任务计划 —— 派发器唯一读取的任务来源；tasks.md 是本文件的人读投影。
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-proposer
+    change: tide-optimization-carrier
+    files:
+      - openspec/changes/add-judge-batching/
+      - openspec/changes/add-ci-flake-rerun/
+      - openspec/changes/add-judge-verdict-idempotency/
+    acceptance:
+      - id: three-skeletons-valid
+        kind: command-succeeds
+        command: node scripts/check-optimization-skeletons.mjs add-judge-batching add-ci-flake-rerun add-judge-verdict-idempotency
+    cls: codeable
+
+  - id: "1.2"
+    kind: implement
+    role: tide-proposer
+    change: tide-optimization-carrier
+    needs: ["1.1"]
+    files:
+      - openspec/changes/add-blueprint-gap-scan/
+      - openspec/changes/add-collector-repo-gates/
+    acceptance:
+      - id: two-skeletons-valid
+        kind: command-succeeds
+        command: node scripts/check-optimization-skeletons.mjs add-blueprint-gap-scan add-collector-repo-gates
+    cls: codeable
+
+  - id: "1.3"
+    kind: implement
+    role: tide-proposer
+    change: tide-optimization-carrier
+    needs: ["1.2"]
+    files:
+      - openspec/changes/add-worktree-lifecycle/
+      - openspec/changes/add-harness-tiering/
+    acceptance:
+      - id: two-skeletons-valid-2
+        kind: command-succeeds
+        command: node scripts/check-optimization-skeletons.mjs add-worktree-lifecycle add-harness-tiering
+    cls: codeable

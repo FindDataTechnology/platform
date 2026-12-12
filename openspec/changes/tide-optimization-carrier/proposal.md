@@ -1,0 +1,32 @@
+---
+story: none
+story_exempt_reason: "提案产线载体——把 b7 优化 memo 的 B1-B7 转成七个独立 change（用户 23:00「根据运行情况提优化意见，用 tide 流程处理」）；交付物是 change skeleton，产品故事由各 change 自己声明"
+---
+# Proposal: tide-optimization-carrier
+
+## Why
+
+用户 12-12 23:00 交办「根据运行情况提优化意见，用 tide 流程处理」。b7 优化提案集
+已落 main（`openspec/changes/tide-runtime-optimization-set/notes/2026-12-12-b7-optimization-memo.md`，
+commit 4e5a0957c）：A 段 11 条今日已修（只归档），B 段 7 条待成文。
+
+## What Changes
+
+提案岗按 memo 把 B1-B7 转成**七个独立 change**（不合成大 change——验收互不拖累），
+每条 acceptance 必须引用 memo 内对应数据作判据：
+
+- B1 → `add-judge-batching`（judge 段合批，收益最大）
+- B2 → `add-ci-flake-rerun`（快照 CI 失败自动 rerun）
+- B3 → `add-judge-verdict-idempotency`（同 verdict 连续 2 次 → rework/escalate）
+- B4 → `add-blueprint-gap-scan`（蓝图缺口扫描进 drive 常规轮）
+- B5 → `add-collector-repo-gates`（collector 提交前过 lint/locales）
+- B6 → `add-worktree-lifecycle`（worktree 合并后自动回收）
+- B7 → `add-harness-tiering`（按卡体量分 harness）
+
+每个 change skeleton 四件齐（proposal/design/tasks.md/tasks.yaml），tasks.yaml 带
+机检 acceptance；`openspec validate <id> --strict` 各为一张卡的验收。
+
+## 判据
+
+- 七个目录齐、各自 strict 过；proposal 里 `story: none + story_exempt_reason`
+  或引用 memo 故事各择其一（dispatch-gaps 先例：机制面可豁免）。
