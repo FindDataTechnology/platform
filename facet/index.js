@@ -321,7 +321,13 @@ if (localPosture.localMode) {
 //                                  any logged-in user reads this deployment's
 //                                  own ledger (facet-board-hardening D1/D2)
 // Writing is impossible here: the module only ever calls `db.prepare(...).all()`.
-registerTideOverviewRoutes(app, { resolveUser });
+//
+// The posture is injected (add-human-tide-board 2.1): the attention face reports
+// `intervention.available` from THIS process's posture, not from whatever
+// identity the request happened to resolve. Local ⇒ true; hosted ⇒ false with
+// the honest mount reason. The write face above exists only in the localMode
+// block, so the read face and the write face agree by construction.
+registerTideOverviewRoutes(app, { resolveUser, posture: localPosture });
 
 // Same-origin discovery for the SPA (tide-portable-onboarding 3.3): GET
 // /api/config answers { tideBoardUrl } with THIS service's base, so a local
