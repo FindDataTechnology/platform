@@ -201,9 +201,12 @@ export function planRound({ changes, rework = false, firstDispatch = false, stew
         t.status === "blocked"
         && (t.kind === "review" || t.kind === "verify")
         && !t.taskId.endsWith("--merge"));
-      // A filed BLOCK verdict row is a rework signal even after its card
-      // settled back to ready (see latestReviewVerdictOf).
-      const verdictBlocked = blockedJudgement.length === 0 && c.reviewVerdict === "block";
+      // A filed BLOCK verdict row is a rework signal when judgement work is
+      // still pending on it. When every judgement card is DONE, the block was
+      // superseded by the final pass — a STALE row (measured 23:54: an 19:26
+      // block force-redid six done cards on two healthy changes).
+      const judgementPending = (c.cards ?? []).some((t) => (t.kind === "review" || t.kind === "verify") && t.status !== "done" && !t.taskId.endsWith("--merge"));
+      const verdictBlocked = blockedJudgement.length === 0 && c.reviewVerdict === "block" && judgementPending;
       if (blockedJudgement.length === 0 && !verdictBlocked) { skip.push({ changeId: c.changeId, reason: "no blocked review/verify card in rework round" }); continue; }
       launch.push({ changeId: c.changeId, mode: "rework", redo: (c.implementIds ?? []) });
       continue;
@@ -221,9 +224,15 @@ export function planRound({ changes, rework = false, firstDispatch = false, stew
     if (c.admitOk && mergeDue) { launch.push({ changeId: c.changeId, mode: "steward" }); continue; }
     if (nonMerge.length === 0) {
       if ((c.blockedJudgement ?? []).length > 0) {
-        // The only live work is a blocked judgement: route the implementer to
-        // fix the findings (rework), never re-run the judge in place.
-        launch.push({ changeId: c.changeId, mode: "rework", redo: (c.implementIds ?? []) });
+        // The only live work is a blocked judgement. Rework the implementer
+        // when there are non-done implement cards to redo; with none (all
+        // accepted), the correct response is re-running the JUDGE on the
+        // current tree — release it back to the pool, never force-redo done.
+        if ((c.implementIds ?? []).length > 0) {
+          launch.push({ changeId: c.changeId, mode: "rework", redo: (c.implementIds ?? []) });
+        } else {
+          launch.push({ changeId: c.changeId, mode: "pool" });
+        }
         continue;
       }
       skip.push({ changeId: c.changeId, reason: "no non-merge work pending (steward/CI owns the rest)" }); continue;
@@ -310,13 +319,16 @@ function main() {
   }
   const changes = changeIds.map((changeId) => {
     const cards = ledgerRow(changeId, reworkMode ? "'blocked','done'" : undefined);
-    // Redo targets come from the FULL row set: an implement card's own status
-    // (done/cancelled/whatever) must not hide it from --force-redo.
+    // Redo targets: NON-done implement cards only (b7 23:58). An accepted card
+    // (done) is re-opened ONLY by an operator's explicit --force-redo — a
+    // scheduled round redo of done cards silently threw away six accepted
+    // deliveries (measured 23:54, stale verdict rows on two healthy changes).
     const implementIds = sql(
       `SELECT task_id FROM task_ledger
         WHERE change_id='${changeId.replace(/'/g, "''")}'
           AND COALESCE(kind,'implement')='implement'
-          AND task_id NOT LIKE '%--merge'`,
+          AND task_id NOT LIKE '%--merge'
+          AND status != 'done'`,
     );
     return { changeId, cards, implementIds, neverRegistered: firstDispatchMode, archived: archivedOf(changeId), reviewVerdict: latestReviewVerdictOf(changeId) };
   });

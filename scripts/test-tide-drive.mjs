@@ -227,3 +227,31 @@ test("rework 触发：卡 ready + wave_reviews verdict=block（卡级 gate 不 b
   const neg = planRound({ changes: [{ ...changes[0], reviewVerdict: "pass" }], rework: true });
   assert.equal(neg.launch.length, 0);
 });
+
+test("rework 负例：判词 block 但所有判官卡已 done——是过期行，不触发", async () => {
+  const { planRound } = await import("./tide-drive.mjs");
+  const changes = [{
+    changeId: "c-stale",
+    cards: [{ taskId: "bl-c-stale--2.1", status: "done", kind: "review" }],
+    implementIds: ["bl-c-stale--1.1"],
+    reviewVerdict: "block",
+  }];
+  const { launch, skip } = planRound({ changes, rework: true });
+  assert.equal(launch.length, 0);
+  assert.match(skip[0].reason, /no blocked/);
+});
+
+// b7 23:58：自动轮绝不重开 done 卡；judgement block 而无非 done 实现卡 → 只 requeue 判官
+test("pool 分支：blocked judgement 且无非 done implement → 走 pool 不 force-redo", async () => {
+  const { planRound } = await import("./tide-drive.mjs");
+  const changes = [{
+    changeId: "c-judge-only",
+    cards: [{ taskId: "bl-c-judge-only--3.1", status: "offered", kind: "verify" }],
+    implementIds: [], // 全部 done（构造层已排除 done）
+    blockedJudgement: [{ taskId: "bl-c-judge-only--3.1", status: "offered", kind: "verify" }],
+  }];
+  const { launch } = planRound({ changes });
+  assert.equal(launch.length, 1);
+  assert.equal(launch[0].mode, "pool");
+  assert.equal(launch[0].redo, undefined);
+});
