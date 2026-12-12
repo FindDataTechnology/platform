@@ -28,3 +28,17 @@
   investment-research、securities-trading、gov-politics、marketing、education、
   video-creation、wanxing、erp、ecommerce（按 line：lex 4 / wire 4 / constellation 2 / erp 2）。
 - 交互通道：b7 用 `tide ask <taskId>` 与产出方持续对话（F35 已修，跨进程续跑成立）。
+
+## 前置欠账（b7 审核发现 17:30，规格修订时必须一并处理）
+
+1. **规格冲突（最重要）**：`openspec/specs/tide-proposer-recon/spec.md:91` 的边界
+   Scenario「工具面不超范围」THEN 明写「无 blueprint-author 写工具」——但
+   blueprint-authoring-skills 的 delta 给 proposer 开了 `blueprint_drafts_list`
+   （只读叶）。修法：在本 change 的 delta 加 `## MODIFIED Requirements` 块
+   （Scenario 名逐字保留），THEN 改为「只有只读叶 blueprint_drafts_list，写面
+   save/validate 保持关闭」，再 validate --strict。
+2. **历史欠账**：tide-proposer-recon spec 要求 TIDE_ROLE_TOOLS 里有 fetch，该叶
+   自 b3fb81cf6 起不存在——进 tasks.md residual 列表。
+3. **测试覆盖**：tide-topology 测试里 `if (server === TIDE_MEMORY_SERVER)` 的职责
+   面对每角色覆盖同两叶，Scenario 被另一路径满足而非它该钉的路径——补一条
+   「删 memory_query 断言 REQUIRED」的负例测试。
