@@ -12,3 +12,11 @@ is where the flake is owned.
   test's own 180s ceiling (it waits up to 120s for a real server to drive a cron job
   to `failed`), retry passed. Snapshot 30 showed the identical shape. The aggregator
   cannot see retries, so without this ledger every snapshot reds on it.
+- 2026-12-12 known-flaky (unit shards): `scripts/test-agent-runner.mjs` 4.4
+  capacity (snapshot f8cd6c0e2, unit shard 3/8) — same blob as the previous
+  all-green snapshot 484c1848c (`c9e9cfa7ef`), failed at its own 15s ceiling on
+  the CI runner while passing locally in 293ms (50× margin: runner-load timing,
+  not logic). And `scripts/test-archive-rsa.mjs` (unit shard 8/8, same two
+  snapshots, same blob `732005c49e`) — `unable to open database file` in the
+  shard's sandbox tmp path, local 6/6 green; environment failure under shard
+  concurrency. Both independently reproduced green locally 2026-12-12 15:41.
