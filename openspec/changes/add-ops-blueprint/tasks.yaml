@@ -1,0 +1,16 @@
+# 机器可读任务计划 —— 派发器唯一读取的任务来源；tasks.md 是本文件的人读投影。
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-proposer
+    change: add-ops-blueprint
+    files:
+      - product-blueprints/ops.yaml
+    acceptance:
+      - id: blueprint-strict
+        kind: command-succeeds
+        command: node scripts/check-product-blueprint.mjs --strict product-blueprints/ops.yaml
+      - id: changes-strict
+        kind: command-succeeds
+        command: node scripts/check-product-blueprint.mjs changes --strict
+    cls: codeable
