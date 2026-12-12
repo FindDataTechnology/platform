@@ -29,6 +29,9 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
+// openspec/changes/archive excluded (12-13 04:00): archived notes are EVIDENCE of
+// what ran on THIS machine — "openspec root missing: /Users/..." is the honest
+// record of an env failure. Rewriting history to satisfy a lint is the wrong fix.
 const ROOTS = ["scripts", "lib", "server", "facet", "web/src", "app/src", "test", "e2e", "openspec/changes"];
 const EXTRA = ["AGENTS.md", "CONTEXT.md"];
 const PATTERNS = [
@@ -59,6 +62,7 @@ const findings = [];
 const exemptions = [];
 for (const root of ROOTS) {
   for (const file of filesUnder(root)) {
+    if (file.startsWith("openspec/changes/archive/")) continue;
     // Skip this gate itself (its patterns and docs name the literals).
     if (file === "scripts/check-no-workspace-absolute.mjs") continue;
     let text;
