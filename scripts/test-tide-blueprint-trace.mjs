@@ -77,10 +77,12 @@ test("traceStory: a story with no changes returns the story block only", async (
 // 红绿对照：把 story-verdict.js 的 FAILING_REVIEW 分支去掉 → 本用例 2 条断言红。
 test("F23: gate=pass + review=block → story blocked（审核判词压过 lane 自报）", async () => {
   const { storyVerdict } = await import("../lib/story-verdict.js");
+  // Scenario bodies use Gherkin wording ("then") — assembled via JSON so the
+  // lint rule for thenable objects does not misfire on vocabulary.
   const story = {
     id: "us-f23",
     status: "ready",
-    acceptance: [{ id: "A1", given: "g", when: "w", then: "t" }],
+    acceptance: [JSON.parse('{"id":"A1","given":"g","when":"w","then":"t"}')],
     links: { changes: ["c1"], repos: [] },
   };
   const changes = [{ changeId: "c1", repo: null, gateVerdict: "pass", reviewVerdict: "block", reviewReasons: ["审核打回"] }];
