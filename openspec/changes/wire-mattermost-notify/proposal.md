@@ -18,7 +18,8 @@ platform pod（fd-infra-deploy platform.yaml）。
 1. paas-tide `server.js`：channels.im 实装为 Mattermost webhook post
    （`MATTERMOST_WEBHOOK_URL` + 可选 `MATTERMOST_DEFAULT_CHANNEL`），
    投递策略 IM 优先、邮箱停投（`NOTIFY_EMAIL=off` 或等价开关）。
-2. fd-infra-deploy：告警链停邮箱投递（成对卡，--repos 跨仓派发）。
+2. fd-infra-deploy：告警链停邮箱投递——该仓自己的 change 承接（tasks.yaml 是单仓计划契约，
+   不能与 --repos 组合；跨仓成对拆成两仓各自派发）。
 
 ## 判据（用户口径：真消息、零邮箱）
 

@@ -1,4 +1,5 @@
 # 机器可读任务计划 —— 派发器唯一读取的任务来源；tasks.md 是本文件的人读投影。
+# 单仓契约：fd-infra-deploy 侧的停邮箱改动由其仓内 change 承接（见 tasks.md 3.1 备注）。
 tasks:
   - id: "1.1"
     kind: implement
@@ -13,23 +14,10 @@ tasks:
         command: node --test lib/mattermost-notify.test.js
     cls: codeable
 
-  - id: "2.1"
-    kind: implement
-    change: wire-mattermost-notify
-    repo: /Users/chengsishi/finddata/fd-infra-deploy
-    files:
-      - all-services/platform/values.yaml
-    acceptance:
-      - id: values-contains-im-off
-        kind: file-contains
-        target: all-services/platform/values.yaml
-        expect: "NOTIFY_EMAIL"
-    cls: codeable
-
   - id: "3.1"
     kind: verify
     change: wire-mattermost-notify
-    needs: ["1.1", "2.1"]
+    needed_by_note: "fd-infra-deploy 侧 NOTIFY_EMAIL=off 由该仓 change 承接；本卡只验本仓链路"
     files: []
     acceptance:
       - id: notify-tests-verified
