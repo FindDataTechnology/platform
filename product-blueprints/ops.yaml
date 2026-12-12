@@ -12,7 +12,7 @@
 # 同时声明 `stories:`，而本卡白名单只含本文件；单侧挂链接会让
 # `check-product-blueprint changes --strict` 判红。故事↔change 的接线留给后续卡。
 schema: product-blueprint/v1
-version: 2
+version: 3
 updated: 2026-12-12
 
 vision: >-
@@ -51,7 +51,7 @@ roles:
     wants: 每条运维承诺都有可复跑的判据，验收不靠口述「已经好了」
 
 out_of_scope:
-  - 不写具体执行命令：逐步处置留在 docs/runbooks/ 与部署仓（fd-infra-deploy），本蓝图只承诺结果与判据
+  - 不写具体执行命令：逐步处置留在 runbooks 与部署仓，本蓝图只承诺结果与判据
   - 不自研监控/告警平台：沿用节点 kubelet 判据、Caddy、Mattermost webhook 现成能力
   - 不覆盖业务告警规则：各产品自己的告警语义（什么时候该响）不在本蓝图定义
   - 不承诺多集群/多云容灾：范围只到当前 cheap 集群 + edge 入口拓扑
@@ -84,7 +84,7 @@ user_stories:
     roles: [r-owner]
     acceptance:
       - id: A1
-        given: platform 部署清单（fd-infra-deploy）已改为标签选择器 + 至少两节点可调度
+        given: platform 部署清单已改为标签选择器 + 至少两节点可调度
         when: 对原节点打 disk-pressure taint 或 cordon 后观察
         then: platform pod 在另一 Ready 节点 Running，`curl -o /dev/null -w '%{http_code}' https://platform.finddatatech.cloud/api/config` = 200（出处 openspec/changes/platform-single-node-unpin/tasks.md:6）
       - id: A2
@@ -101,9 +101,9 @@ user_stories:
     roles: [r-oncall, r-owner]
     acceptance:
       - id: A1
-        given: fd-infra-deploy/edge/Caddyfile 的 platform 块
+        given: edge 网关配置的 platform 块
         when: 读 reverse_proxy 行
-        then: 上游 ≥2 个不同节点且不含已下线节点；当前单上游 `100.64.0.14:3100`（已离线，出处 openspec/changes/platform-single-node-unpin/tasks.md:13），本故事判红
+        then: 上游 ≥2 个不同节点且不含已下线节点；当前单上游（已离线，出处 openspec/changes/platform-single-node-unpin/tasks.md:13），本故事判红
       - id: A2
         given: 多上游生效后任一上游节点离线
         when: "`curl -o /dev/null -w '%{http_code}' https://platform.finddatatech.cloud/api/config`"
@@ -144,6 +144,9 @@ user_stories:
         then: 距今 ≤ 90 天；当前仓内无任何恢复演练记录（runbook 只有步骤，docs/runbooks/ 下无演练记录），本故事判红
 
 history:
+  - version: 3
+    date: 2026-12-12
+    note: 公开快照 scrub 第二批——移除内部仓名与 mesh IP，判据语义不变
   - version: 2
     date: 2026-12-12
     note: 公开快照 scrub——移除集群节点名（内部运维细节），判据语义不变
