@@ -1,4 +1,21 @@
+---
+stories:
+  - us-st-doc-caliber
+  - us-st-provenance
+  - us-st-presets
+  - us-st-role-suites
+  - us-st-three-faces
+---
+
 # add-vertical-sample-packs
+
+## Stories
+
+- `us-st-doc-caliber`
+- `us-st-provenance`
+- `us-st-presets`
+- `us-st-role-suites`
+- `us-st-three-faces`
 
 ## Why
 

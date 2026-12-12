@@ -1,4 +1,13 @@
+---
+stories:
+  - us-st-three-faces
+---
+
 # Proposal
+
+## Stories
+
+- `us-st-three-faces`
 
 ## Why
 
