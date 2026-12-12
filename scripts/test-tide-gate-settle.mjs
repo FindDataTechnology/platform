@@ -5,6 +5,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { fileURLToPath } from "node:url";
+const REPO_ROOT = fileURLToPath(new URL("..", import.meta.url));
 import os from "node:os";
 import path from "node:path";
 import {
@@ -35,7 +37,7 @@ function task(w, overrides = {}) {
     taskId: overrides.taskId ?? `task-${Math.random().toString(16).slice(2)}`,
     waveId: w.waveId,
     changeId: "tide-v2-task-lease-acp-workers",
-    repo: "/Users/chengsishi/finddata/paas-tide",
+    repo: REPO_ROOT, // workspace 绝对路径不得混入测试数据（同族第三次实证）
     baseSha: "3ea3e6f6e",
     branch: "integrate/tide",
     fileWhitelist: ["lib/wave-ledger.js"],

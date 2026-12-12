@@ -28,7 +28,7 @@ const FD_MEMORY_CANDIDATES = [
   process.env.FD_MEMORY_ROOT && `${process.env.FD_MEMORY_ROOT.replace(/\/+$/, "")}/src/mcp.ts`,
   `${REPO}../fd-memory/src/mcp.ts`, // 规范树：<workspace>/paas 的同级
   `${REPO}../../fd-memory/src/mcp.ts`, // 独立 clone：<workspace>/code/paas-x 的上两级
-  "/Users/chengsishi/finddata/fd-memory/src/mcp.ts",
+  "/Users/chengsishi/finddata/fd-memory/src/mcp.ts", // 本机兜底：CI 不可用（存在 env/相对候选在前，命中不了就 null → surface 标 optional 跳过）
 ].filter(Boolean);
 const fdMemoryPath = FD_MEMORY_CANDIDATES.find((p) => existsSync(p)) ?? null;
 

@@ -6,6 +6,8 @@
 // Red witness: drop the index, then two *raw* inserts (an app that forgot the
 // guard) land two active rows — proving the index is load-bearing.
 import fs from "node:fs";
+import { fileURLToPath } from "node:url";
+const REPO_ROOT = fileURLToPath(new URL("..", import.meta.url));
 import os from "node:os";
 import path from "node:path";
 import { execFile } from "node:child_process";
@@ -49,7 +51,7 @@ createTask({
   taskId,
   waveId: wave.waveId,
   changeId: "tide-v2-task-lease-acp-workers",
-  repo: "/Users/chengsishi/finddata/paas-tide",
+  repo: REPO_ROOT, // workspace 绝对路径不得混入测试数据（同族第三次实证）
   baseSha: "3ea3e6f6e",
   branch: "integrate/tide",
   fileWhitelist: ["lib/wave-ledger.js"],
