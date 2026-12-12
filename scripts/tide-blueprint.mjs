@@ -344,7 +344,16 @@ export async function gatesFromLedger({ dbPath = null, repos = new Map(), self =
         if (!gateEvent?.detail?.verdict) continue;
         const at = Number(gateEvent.at ?? task.updatedAt ?? 0);
         const prev = execution.get(key);
-        if (prev && at < prev.at) continue;
+        // F26 (2026-12-12): the CROSS-card selection used "newest event wins",
+        // which let a stale parent card's `unknown` re-check (the legacy
+        // `bl-<change>` card survives a plan change as metadata) overwrite a
+        // newer plan card's judged `pass` (measured: parent unknown at 10:48
+        // beat 3.1's pass at 10:07 and the board read unknown). The same
+        // RANK discipline the per-task stream already follows applies across
+        // cards: a judged pass is not erased by a later "cannot judge".
+        const rankOf = (v) => RANK[String(v)] ?? 0;
+        if (prev && rankOf(gateEvent.detail.verdict === "fail" ? "block" : gateEvent.detail.verdict) < rankOf(prev.verdict)) continue;
+        if (prev && rankOf(gateEvent.detail.verdict === "fail" ? "block" : gateEvent.detail.verdict) === rankOf(prev.verdict) && at < prev.at) continue;
         execution.set(key, {
           at,
           changeId,
