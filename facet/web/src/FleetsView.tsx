@@ -26,6 +26,7 @@ import { Card } from "@/components/ui/card";
 import { EmptyState, ErrorState, SkeletonList } from "@/components/ui/states-kit";
 import { StatusPill } from "@/components/ui/status-pill";
 import type { ConsoleViewModel } from "@/components/console/console-types";
+import { HumanBoardView, type FleetView } from "./HumanBoardView";
 import { EXECUTE_HARNESS_IDS } from "./cliFacts";
 
 interface TideOverviewWave {
@@ -176,7 +177,16 @@ interface TaskPanel {
   empty?: { reason: string; hint?: string } | null;
 }
 
-export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFleetId?: string | null; onOpenStudio?: (blueprintId: string | null) => void } = {}) {
+export function FleetsView({
+  initialFleetId = null,
+  onOpenStudio,
+  view = "attention",
+}: {
+  initialFleetId?: string | null;
+  onOpenStudio?: (blueprintId: string | null) => void;
+  /** Human-board screen from `#/fleets?view=…` (App.tsx derives it from the hash). */
+  view?: FleetView;
+} = {}) {
   const { t } = useTranslation();
   const [fleets, setFleets] = useState<FleetSummary[] | null>(null);
   const [listError, setListError] = useState<string | null>(null);
@@ -720,6 +730,10 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
   return (
     <div className="space-y-4">
       <h1 className="text-2xl font-semibold tracking-tight">{t("facetFleets.title")}</h1>
+      {/* 人看板（add-human-tide-board 2.1）：attention 作首屏，故事全景与系统
+          活动走 `?view=` 深链。三屏的次序与判词全部来自服务端响应——这一层
+          不重排、不重算；介入按钮的可见性也只读 intervention.available。 */}
+      <HumanBoardView view={view} />
       {/* Tide progress panel — the wave/task ledger the whole workspace runs on.
           Separate file from fleets.db, so this is its own read face. */}
       {tideErr ? (

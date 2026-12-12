@@ -13,6 +13,14 @@ import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import path from "node:path";
 
+// Human-board read faces (openspec: add-human-tide-board 1.1). The projections
+// live in tide-human-board.js (pure + thin adapters); this module keeps the
+// CORS/auth seams so the three faces cannot drift from the two existing ones.
+import { readAttentionQueue, readActivityFeed, buildStoryPanorama, postureFromIdentity } from "./tide-human-board.js";
+// D2: the story verdict has ONE implementation. The route re-exports what
+// buildBoard judged; it never recomputes verdicts from the ledger.
+import { buildBoard } from "../scripts/tide-blueprint.mjs";
+
 const require = createRequire(import.meta.url);
 
 const WAVE_LIMIT = 50;
@@ -180,7 +188,13 @@ export function buildTideTasks({ tasks = [], now = Date.now(), dbFile = null, db
   };
 }
 
-export function registerTideOverviewRoutes(app, { resolveUser, dbFile = null } = {}) {
+export function registerTideOverviewRoutes(app, {
+  resolveUser,
+  dbFile = null,
+  posture = null,
+  // Test seam only: production always gets the one verdict source (D2).
+  buildBoardFn = buildBoard,
+} = {}) {
   if (typeof resolveUser !== "function") throw new TypeError("registerTideOverviewRoutes requires resolveUser(req)");
   const file = dbFile || tideDbPath();
 
@@ -195,6 +209,9 @@ export function registerTideOverviewRoutes(app, { resolveUser, dbFile = null } =
   };
   app.options("/api/tide/tasks", (_req, res) => { corsRead(res); res.sendStatus(204); });
   app.options("/api/tide/overview", (_req, res) => { corsRead(res); res.sendStatus(204); });
+  for (const route of ["/api/tide/attention", "/api/tide/stories", "/api/tide/activity"]) {
+    app.options(route, (_req, res) => { corsRead(res); res.sendStatus(204); });
+  }
 
   app.get("/api/tide/overview", (req, res) => {
     corsRead(res);
@@ -261,6 +278,77 @@ export function registerTideOverviewRoutes(app, { resolveUser, dbFile = null } =
       res.json(buildTideTasks({ dbFile: file, tasks: [], count: 0 }));
     } finally {
       try { db?.close(); } catch { /* read-only */ }
+    }
+  });
+
+  // ── the human board's three read faces (add-human-tide-board 1.1) ──────────
+  //
+  // 我现在该关心什么 / 产品做到哪了 / 系统最近在干什么. Same CORS + resolveUser
+  // seams as the two faces above; the honest states differ on purpose: a missing
+  // ledger is 200 + `empty.reason`, an unreadable one is 503 + `error.reason`
+  // with NO counts (a zero must never stand in for "I could not read it").
+  const authFail = (req, res) => {
+    corsRead(res);
+    const user = resolveUser(req);
+    if (!user) {
+      res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" });
+      return null;
+    }
+    return user;
+  };
+
+  app.get("/api/tide/attention", (req, res) => {
+    const user = authFail(req, res);
+    if (!user) return;
+    // An injected posture wins; otherwise derive it from the identity this route
+    // already resolved (index.js mounts without one — see postureFromIdentity).
+    const payload = readAttentionQueue({
+      dbFile: file,
+      posture: posture ?? postureFromIdentity(user),
+      now: Date.now(),
+    });
+    res.setHeader("Cache-Control", "no-store");
+    res.status(payload.ok ? 200 : 503).json(payload);
+  });
+
+  app.get("/api/tide/activity", (req, res) => {
+    if (!authFail(req, res)) return;
+    const payload = readActivityFeed({
+      dbFile: file,
+      now: Date.now(),
+      limit: typeof req.query?.limit === "string" ? req.query.limit : null,
+      change: typeof req.query?.change === "string" ? req.query.change : null,
+      since: typeof req.query?.since === "string" ? req.query.since : null,
+    });
+    res.setHeader("Cache-Control", "no-store");
+    res.status(payload.ok ? 200 : 503).json(payload);
+  });
+
+  app.get("/api/tide/stories", async (req, res) => {
+    if (!authFail(req, res)) return;
+    const now = Date.now();
+    const product = typeof req.query?.product === "string" ? req.query.product.trim() || null : null;
+    try {
+      // buildBoard is the ONLY verdict source (D2). A ledger it cannot read is
+      // surfaced as `gateSource: "unavailable: …"` + verdictSource.ok=false,
+      // never as a silent "everything ready".
+      //
+      // A MISSING ledger is not opened at all: wave-ledger's reader CREATES the
+      // file on first use, and a read face must not write. Zero gates is the
+      // honest answer for a machine with no ledger yet.
+      const ledgerExists = existsSync(file);
+      const board = await buildBoardFn({
+        product,
+        dbPath: ledgerExists ? file : null,
+        gates: ledgerExists ? undefined : new Map(),
+        now: new Date(now).toISOString(),
+      });
+      const payload = buildStoryPanorama({ board, now, root: board.root ?? null });
+      res.setHeader("Cache-Control", "no-store");
+      res.status(payload.ok ? 200 : 503).json(payload);
+    } catch (err) {
+      console.error("[tide-stories] read failed:", err?.message ?? err);
+      res.status(503).json(buildStoryPanorama({ now, error: { reason: "build_board_failed", detail: String(err?.message ?? err).slice(0, 200) } }));
     }
   });
 }

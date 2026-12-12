@@ -1374,6 +1374,24 @@ async function main(argv) {
       }
     }
     const launch = facetChatArgs({ prompt: text, work, harness, model: flagValue(argv, "model"), resume: sid });
+    // The ask leaf must leave a trace (openspec: add-human-tide-board 1.1):
+    // one `task.ask` event BEFORE the turn starts, so a turn that never returns
+    // still shows up in the activity face ("系统最近在干什么"). A ledger write
+    // failure is one stderr line — it never blocks the ask.
+    try {
+      const asked = ledger.recordAskEvent(taskId, {
+        sessionId: sid ?? null,
+        harness,
+        cwd: work,
+        prompt: text,
+        source: "cli",
+      });
+      if (asked?.ok === false) {
+        console.error(`tide ask: 台账未记录 task.ask（${asked.code ?? "unknown"}），回合照常发起`);
+      }
+    } catch (err) {
+      console.error(`tide ask: 台账写入 task.ask 失败（${err?.message ?? err}），回合照常发起`);
+    }
     // F37 (12-12): no timeout meant a busy/wedged worker session hung `tide ask`
     // forever (measured twice: zero output, process alive past 5 min). A
     // follow-up is a conversation turn, not a job — bound it and say why.
