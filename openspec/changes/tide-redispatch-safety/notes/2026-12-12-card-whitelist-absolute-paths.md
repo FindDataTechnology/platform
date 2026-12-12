@@ -32,3 +32,15 @@ file_whitelist 判据里出现 `Users/chengsishi/finddata/` 前缀的绝对路�
 **任何进入 CI 面的文件都不许出现本机绝对路径**。候选闸：仓内 scripts/test-*.mjs
 与 tasks.yaml 的 `/Users/` 前缀扫描（scan 面已有 forbidden patterns 机制，加一条
 即可）。
+
+## 族收编（b7 定名 18:05）：workspace 绝对路径泄漏进产物/判据/测试
+
+四实证（同日）：
+1. 提卡 file_whitelist 收录 `/Users/…`（gate-command S2 审核发现）；
+2. 测试导入硬编码路径（91acfac85 CI shard6 实红，ERR_MODULE_NOT_FOUND）；
+3. test-tide-gate-settle / test-tide-task-claim-concurrent 的 repo 字面量（未炸但
+   本机与 CI 数据不同源，将来断言 repo 行为会静默假绿）——已改 fileURLToPath；
+4. test-auditor-tool-mounting 的本机兜底路径（有 env/相对候选在前，标 optional
+   跳过；已加注释）。
+提案岗那单按全族立（不只白名单）。候选闸：仓内 scripts/test-*.mjs 与 tasks.yaml
+的 `/Users/` 前缀扫描，接现有 forbidden-patterns 机制。
