@@ -152,6 +152,21 @@ function latestGateOf(taskId) {
   }
 }
 
+function readableSnapshotSha() {
+  // The ci-reader records the last green snapshot; reuse it so the deterministic
+  // merge settle judges the same CI face every other settle uses.
+  try {
+    const raw = readFileSync(path.join(os.homedir(), ".facet", "ci-reader-state.json"), "utf8");
+    const state = JSON.parse(raw);
+    const last = state?.lastProcessed;
+    if (last && last.conclusion === "green-settled" && /^[0-9a-f]{40}$/.test(last.sha ?? "")) return last.sha;
+    const processed = Array.isArray(state?.processed) ? state.processed.filter((s) => /^[0-9a-f]{40}$/.test(s)) : [];
+    return processed[processed.length - 1] ?? null;
+  } catch {
+    return null;
+  }
+}
+
 function latestReviewVerdictOf(changeId) {
   // A review card settles back to `ready` on a ci-only gate while its VERDICT
   // row says block (measured 23:48: add-ops-blueprint 2.1 filed 3 block rows,
@@ -377,7 +392,28 @@ function main() {
         const out = execFileSync("node", [path.join(REPO, "scripts", "tide.mjs"), "admit", "--change", c.changeId, "--db", DB], { encoding: "utf8" });
         c.admitOk = out.includes("— 可合");
       } catch { c.admitOk = false; }
+      // 确定性 merge 收口（01:55 实测定型）：admit 可合 + merge 卡的交付已在
+      // 当前树（regate pass）时，steward LLM 回合四连 opening_only_no_deliverable，
+      // regate --merged HEAD 一次收口。LLM 回合只在 regate 判不过时才是必需的。
+      if (c.admitOk && !dryRun) {
+        const mergeCard = (c.cards ?? []).find((t) => t.taskId.endsWith("--merge") && (t.status === "ready" || t.status === "offered"));
+        if (mergeCard) {
+          try {
+            const snap = readableSnapshotSha();
+            const args = [path.join(REPO, "scripts", "tide-regate.mjs"), mergeCard.taskId, "--merged", "HEAD", "--db", DB];
+            if (snap) args.push("--ci-snapshot", snap);
+            const out = execFileSync("node", args, { encoding: "utf8", timeout: 300_000 });
+            if (/settled → done/.test(out)) {
+              console.log(`tide drive (steward): ${mergeCard.taskId} settled by deterministic regate (deliverable already in tree)`);
+              c.mergeSettledByRegate = true;
+            }
+          } catch { /* regate 判不过 → 走 LLM steward 回合 */ }
+        }
+      }
     }
+  }
+  for (const c of changes) {
+    if (c.mergeSettledByRegate) c.admitOk = false; // merge card gone → planRound skips naturally
   }
   const { launch, skip } = planRound({ changes, rework: reworkMode, firstDispatch: firstDispatchMode, steward: stewardMode });
   // Cross-change ordering (user 12-12: 「给 lane 安排任务的制度」)：rework 修好
