@@ -50,7 +50,7 @@ import path from "node:path";
 import { gateProbesOf, githubSlugOfRemote, giteeBaseOf } from "../server/tide-dispatch.js";
 import { buildGithubCiProbe } from "../server/tide-gate-probes.js";
 import { runTideGate } from "../server/tide-gate.js";
-import { configureWaveLedgerDb, getTask, listReviews, recordReview, recordTaskEvent, completeTask } from "../lib/wave-ledger.js";
+import { configureWaveLedgerDb, getTask, listReviews, recordReview, recordTaskEvent, refreshEvidenceGate, completeTask } from "../lib/wave-ledger.js";
 
 function arg(flags, name) {
   const i = flags.indexOf(`--${name}`);
@@ -280,6 +280,10 @@ async function main() {
   const detail = { attempt: task.attempt, detail: { verdict: gate.verdict, missing: gate.missing ?? [], checks: gate.checks, byRole, ...(overrideReason ? { overrideReason } : {}) } };
   if (!dryRun) {
     recordTaskEvent(taskId, "task.gate", detail);
+    // F33: the re-judged verdict must also reach the snapshot admit reads —
+    // a gate event alone left a done card's evidenceRef.gateVerdict stale
+    // (mig61 1.1/2.3: regate pass, admit still missing `<task>:gate`).
+    refreshEvidenceGate(taskId, { verdict: gate.verdict });
   }
 
   // F21: a verify card files its verdict into the row admit reads. Only
