@@ -2546,7 +2546,7 @@ function facetChatRunner() {
           // facet's own AcpTaskRunner already defines these as retryable
           // (RETRYABLE_PATTERNS); tide now honours the same semantics: bounded
           // retry, then land as interrupted (settles to ready, never a failure).
-          const envKill = /ACP agent exited|ECONNRESET|EPIPE|spawn failed/i.test(detail);
+          const envKill = /ACP agent exited|ECONNRESET|EPIPE|spawn failed|未配置 provider|provider.*not configured/i.test(detail);
           if (envKill && envAttempt < ENV_KILL_ATTEMPTS) {
             console.error(`[tide-run-backlog] ${task.taskId}: 环境级回合失败（${detail.slice(0, 120)}）——重试 ${envAttempt + 1}/${ENV_KILL_ATTEMPTS}（30s 后）`);
             envAttempt += 1;

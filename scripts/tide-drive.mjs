@@ -38,7 +38,7 @@
 // Exit: 0 = round completed (launches or none needed); 2 = usage/ledger error.
 
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, readdirSync, openSync } from "node:fs";
+import { existsSync, readdirSync, openSync, readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
@@ -97,6 +97,20 @@ function liveCount() {
   return Number(n[0] ?? 0);
 }
 
+function claudeCredentialsVisible() {
+  // facet reads ~/.claude/settings.json itself, but detached lanes inherit
+  // whatever env launchd gave them — if the settings file is missing AND the
+  // env lacks the pair, every claude lane would die "未配置 provider" (12-12:
+  // burned 5 cards before the pattern was recognised).
+  try {
+    const settings = JSON.parse(readFileSync(path.join(os.homedir(), ".claude", "settings.json"), "utf8"));
+    const env = settings?.env ?? {};
+    if (env.ANTHROPIC_BASE_URL && (env.ANTHROPIC_AUTH_TOKEN || env.ANTHROPIC_API_KEY)) return true;
+  } catch { /* fall through to env */ }
+  const e = process.env;
+  return Boolean(e.ANTHROPIC_BASE_URL && (e.ANTHROPIC_AUTH_TOKEN || e.ANTHROPIC_API_KEY));
+}
+
 function harnessForRound() {
   // Dual-harness routing (user 12-12 via b7: claude's 8 slots sat idle).
   const win = Number(sql(
@@ -105,7 +119,7 @@ function harnessForRound() {
   const clLive = Number(sql(
     "SELECT COUNT(*) FROM session_budget WHERE closed_at IS NULL AND agent='claude'",
   )[0] ?? 0);
-  if (win >= 28 && clLive < 6) return "claude";
+  if (win >= 28 && clLive < 6 && claudeCredentialsVisible()) return "claude";
   return "doubao";
 }
 
