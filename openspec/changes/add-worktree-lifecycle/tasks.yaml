@@ -1,0 +1,41 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: add-worktree-lifecycle
+    files:
+      - scripts/lib/worktree-lifecycle.mjs
+      - scripts/tide-worktree-sweep.mjs
+      - scripts/tide-drive.mjs
+      - scripts/tide.mjs
+      - scripts/test-worktree-lifecycle.mjs
+    acceptance:
+      - id: worktree-lifecycle-tests-green
+        kind: command-succeeds
+        command: node --test scripts/test-worktree-lifecycle.mjs
+      - id: sweep-dry-run-succeeds
+        kind: command-succeeds
+        command: node scripts/tide-worktree-sweep.mjs --dry-run
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: add-worktree-lifecycle
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: deliverable-reviewed
+        kind: command-succeeds
+        command: node --test scripts/test-worktree-lifecycle.mjs
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: add-worktree-lifecycle
+    needs: ["2.1"]
+    files: []
+    acceptance:
+      - id: strict-verified
+        kind: command-succeeds
+        command: npx openspec validate add-worktree-lifecycle --strict
+    cls: codeable

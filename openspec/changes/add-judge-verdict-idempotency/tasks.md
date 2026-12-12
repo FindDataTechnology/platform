@@ -1,0 +1,3 @@
+- [ ] 1.1 同 change 同 task 同 verdict 连续 N=2 → escalate（task.escalated 落账、不再派判官也不重跑实施） — **verify**: node --test scripts/test-tide-verdict-idempotency.mjs
+- [ ] 2.1 review：判据与 memo B3 对拍 — **verify**: notes/review.md 含「判据」
+- [ ] 3.1 verify：openspec validate --strict
