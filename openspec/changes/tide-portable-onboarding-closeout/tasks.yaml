@@ -1,0 +1,12 @@
+tasks:
+  - id: "7.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-portable-onboarding-closeout
+    files:
+      - scripts/tide.test.mjs
+    acceptance:
+      - id: tide-tests-green
+        kind: command-succeeds
+        command: node --test scripts/tide.test.mjs
+    cls: codeable
