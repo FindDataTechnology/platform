@@ -381,11 +381,21 @@ function main() {
     if (stewardMode || reworkMode || firstDispatchMode) return 0;
     const v = Number(process.env.TIDE_RESERVED_SLOTS);
     const max = Number.isFinite(v) && v >= 0 ? v : 2;
-    // No actionable merge cards → no reason to hold slots back from the pool.
-    const mergeWaiting = Number(sql(
-      "SELECT COUNT(DISTINCT change_id) FROM task_ledger WHERE task_id LIKE '%--merge' AND status IN ('ready','offered','queued')",
-    )[0] ?? 0);
-    return Math.min(max, mergeWaiting);
+    // Bill by ADMISSIBLE merge cards, not waiting ones (调度岗 12-12 首轮巡检
+    // 缺口 3：36 张 merge 等待但 0 张可合时，预留的 2 槽保护的是 0 张卡，
+    // 白扣 20% 产能)。admit is a read-only CLI call per change; the steward
+    // round would pay it anyway.
+    const mergeChanges = sql(
+      "SELECT DISTINCT change_id FROM task_ledger WHERE task_id LIKE '%--merge' AND status IN ('ready','offered','queued') AND change_id IS NOT NULL",
+    );
+    let admissible = 0;
+    for (const cid of mergeChanges) {
+      try {
+        const out = execFileSync("node", [path.join(REPO, "scripts", "tide.mjs"), "admit", "--change", cid.trim(), "--db", DB], { encoding: "utf8" });
+        if (out.includes("— 可合")) admissible += 1;
+      } catch { /* not admissible */ }
+    }
+    return Math.min(max, admissible);
   })();
   const ceiling = Math.max(0, Number(process.env.TIDE_SESSION_MAX_LIVE || 10) - live - RESERVED);
   // Target aims the pool back up; free-to-ceiling bounds it; --limit caps the round.

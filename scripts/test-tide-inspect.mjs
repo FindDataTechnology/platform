@@ -34,3 +34,11 @@ test("conductor 会话（无 taskId）不判（不是槽泄漏的面）", () => 
   const { closeBudget } = planInspection({ now: 10_000_000, graceMs: 1, budgetRows: [{ sessionId: "host", taskId: "", openedAt: 1, taskStatus: "" }] });
   assert.equal(closeBudget.length, 0);
 });
+
+test("over-ceiling: live > maxLive is reported (report-only), within limits is not", async () => {
+  const { planInspection } = await import("./tide-inspect.mjs");
+  const over = planInspection({ liveSessions: 12, maxLive: 10, now: 1_000_000 });
+  assert.equal(over.overCeiling?.over, 2);
+  const ok = planInspection({ liveSessions: 10, maxLive: 10, now: 1_000_000 });
+  assert.equal(ok.overCeiling, null);
+});

@@ -44,7 +44,7 @@ const runnerAliveFor = (changeId) => {
 };
 
 // ── pure planner (testable without a ledger) ────────────────────────────────
-export function planInspection({ runningCards = [], budgetRows = [], now = Date.now(), graceMs = 120_000 } = {}) {
+export function planInspection({ runningCards = [], budgetRows = [], now = Date.now(), graceMs = 120_000, liveSessions = 0, maxLive = Infinity } = {}) {
   const reclaim = [];
   for (const c of runningCards) {
     if (c.runnerAlive) continue;
@@ -68,7 +68,10 @@ export function planInspection({ runningCards = [], budgetRows = [], now = Date.
     if (!terminal && !dead) continue;
     closeBudget.push({ sessionId: b.sessionId, taskId: b.taskId, taskStatus: b.taskStatus ?? null, ageMs: age, why: terminal ? "terminal_task" : "no_runner" });
   }
-  return { reclaim, closeBudget };
+  // 越限探测（调度岗 12-12 首轮巡检缺口 6）：两项既有检查只找死会话；
+  // live > maxLive 是活会话太多，同样要报。只报不治——杀活会话不是 inspect 的权。
+  const overCeiling = liveSessions > maxLive ? { liveSessions, maxLive, over: liveSessions - maxLive } : null;
+  return { reclaim, closeBudget, overCeiling };
 }
 
 function main() {
@@ -88,17 +91,19 @@ function main() {
     return { sessionId, taskId, openedAt: Number(openedAt), taskStatus, runnerAlive: runnerAliveFor(changeId) };
   });
 
-  const plan = planInspection({ runningCards, budgetRows, now, graceMs });
+  const maxLive = Number(process.env.TIDE_SESSION_MAX_LIVE || 10);
+  const plan = planInspection({ runningCards, budgetRows, now, graceMs, liveSessions: budgetRows.length, maxLive });
 
   if (!apply) {
     if (asJson) {
       console.log(JSON.stringify({ db: DB, graceMs, apply, runningCards: runningCards.length, openSessions: budgetRows.length, ...plan }, null, 2));
     } else {
-      console.log(`tide inspect${plan.reclaim.length || plan.closeBudget.length ? "" : " (clean)"}: running=${runningCards.length} sessions=${budgetRows.length} reclaim=${plan.reclaim.length} budget-leak=${plan.closeBudget.length}${plan.reclaim.length || plan.closeBudget.length ? " [report-only; --apply to heal]" : ""}`);
+      console.log(`tide inspect${plan.reclaim.length || plan.closeBudget.length || plan.overCeiling ? "" : " (clean)"}: running=${runningCards.length} sessions=${budgetRows.length} reclaim=${plan.reclaim.length} budget-leak=${plan.closeBudget.length} over-ceiling=${plan.overCeiling ? plan.overCeiling.over : 0}${plan.reclaim.length || plan.closeBudget.length ? " [report-only; --apply to heal]" : ""}`);
       for (const r of plan.reclaim) console.log(`  ✗ orphan-runner ${r.taskId}（${Math.round(r.ageMs / 1000)}s 无 runner）`);
       for (const b of plan.closeBudget) console.log(`  ✗ budget-leak ${b.sessionId}（task=${b.taskId || "?"} status=${b.taskStatus || "?"}）`);
+      if (plan.overCeiling) console.log(`  ✗ over-ceiling live=${plan.overCeiling.liveSessions} > maxLive=${plan.overCeiling.maxLive}（活会话越限，只报不治）`);
     }
-    return plan.reclaim.length || plan.closeBudget.length ? 1 : 0;
+    return plan.reclaim.length || plan.closeBudget.length || plan.overCeiling ? 1 : 0;
   }
 
   let healed = 0;
