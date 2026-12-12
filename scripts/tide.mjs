@@ -53,7 +53,7 @@ import { runCwdOf } from "../server/tide-task-card.js";
 //              and dispatched INTO the package.
 const HOME_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const REPO = process.cwd();
-const TIDE_COMMANDS = ["status", "budget", "list", "show", "events", "watch", "admit", "review-state", "dispatch", "ask", "cancel", "requeue", "wave", "pair-repair", "env-round", "reconcile", "blueprint", "drive"];
+const TIDE_COMMANDS = ["status", "budget", "list", "show", "events", "watch", "admit", "review-state", "dispatch", "ask", "cancel", "requeue", "wave", "pair-repair", "env-round", "reconcile", "blueprint", "drive", "inspect"];
 
 /**
  * The exec-type worker scripts this wrapper delegates to. They live in
@@ -61,7 +61,7 @@ const TIDE_COMMANDS = ["status", "budget", "list", "show", "events", "watch", "a
  * bundled CLI (see runTideScript) so a global install never needs them as
  * files. `resolveTideScript` is the transitional file fallback.
  */
-export const TIDE_SCRIPTS = ["tide-run-backlog.mjs", "tide-pair-repair.mjs", "tide-env-round.mjs", "tide-drive.mjs"];
+export const TIDE_SCRIPTS = ["tide-run-backlog.mjs", "tide-pair-repair.mjs", "tide-env-round.mjs", "tide-drive.mjs", "tide-inspect.mjs"];
 
 /**
  * Resolve one worker script to an absolute path, in the order that makes the
@@ -1588,6 +1588,13 @@ async function main(argv) {
   if (cmd === "reconcile") {
     const { reconcileMain } = await import("./tide-reconcile.mjs");
     return await reconcileMain(argv.slice(1), ledger);
+  }
+
+  if (cmd === "inspect") {
+    // Periodic inspection of the RUNNING plane (user 12-12): orphan runners
+    // and leaked budget rows were invisible until a human asked "why only 4
+    // lanes". Report-only by default; --apply heals with audit events.
+    return await runTideScript("tide-inspect.mjs", argv.slice(1));
   }
 
   if (cmd === "drive") {

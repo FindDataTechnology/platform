@@ -237,6 +237,15 @@ function main() {
   if (!existsSync(DB)) { console.error(`tide drive: ledger missing at ${DB}`); return 2; }
   const orphans = dryRun ? [] : reclaimOrphans({});
   if (orphans.length) console.log(`tide drive: 回收 ${orphans.length} 张孤儿 running 卡（runner 已死、会话槽已泄漏）：${orphans.join(", ")}`);
+  // Full periodic inspection (user 12-12): superset of reclaimOrphans — also
+  // heals terminal-task budget rows. Runs BEFORE planning so the WIP count the
+  // planner sees is the real one.
+  if (!dryRun) {
+    try {
+      const out = execFileSync("node", [path.join(REPO, "scripts", "tide-inspect.mjs"), "--apply"], { encoding: "utf8", timeout: 60_000 });
+      if (!/healed=0 /.test(out)) console.log(`tide drive: inspect — ${out.trim().split("\n")[0]}`);
+    } catch { /* inspection is best-effort; planning continues */ }
+  }
   // Change inventory: every change with live cards, newest waves only matter
   // because task_id is the ledger's primary key.
   const statusFilter = reworkMode
