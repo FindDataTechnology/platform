@@ -25,6 +25,12 @@ commit 4e5a0957c）：A 段 11 条今日已修（只归档），B 段 7 条待�
 - 调度岗首轮巡检（notes/inspection-2026-12-12.md 缺口 1/2/4/5）→ 1.5 卡三条：
   `add-drive-plan-visible-deferred`（读面补 deferred 档+ci-only 独立理由）、
   `add-ci-only-aging`（ci-only 超龄到期）、`add-wave-close-liveness`（force-close 前置 liveness）
+- 用户 02:30 问「ACP 注入与 fd-memory 域轴」（b7 代码查证）→ 1.8/1.9 卡：
+  `add-doubao-mcp-parity`（doubao ACP stdio-only 拒 http MCP → 岗位声明的
+  fd-memory/blueprint-author 在 doubao lane 静默丢失；修法=stdio 形态或
+  tiering 按 MCP 需求路由 claude）+ `add-tide-memory-domains`（tide pack 无
+  memory 域声明，岗位共享同 store；声明 memory{key_by:change} 让判词页按
+  change 索引、findings 箱按域召回）
 - 4.1 review BLOCK1（b7 02:18 复核）→ 1.7 卡：`add-image-gate-for-change-pipeline`
   ——Dockerfile/镜像层改动的 change 缺 CI 判定面（platform 仓无该 commit），
   image-build 判据需接入 change gate；这是机制缺口，不是 dashboard 的 rework 能修的
