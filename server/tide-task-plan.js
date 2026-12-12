@@ -686,7 +686,11 @@ function latestReviewFor(reviews, taskId) {
  */
 export function mergeGateFor({ changeId, tasks = [], reviews = [], recordEvent = null, gateDetailOf = null, now = Date.now() } = {}) {
   if (!changeId || typeof changeId !== "string") throw new Error("MERGE_GATE_CHANGE_ID_REQUIRED");
-  const scoped = tasks.filter((t) => !t?.changeId || t.changeId === changeId);
+  // Cancelled cards are not evidence: a superseded/duplicate segment card
+  // (measured 12-13 03:05: two legacy umbrella review/verify cards queued
+  // since 18:46 kept admit demanding rows nobody would ever file) must drop
+  // out of every segment instead of holding the gate hostage.
+  const scoped = tasks.filter((t) => (!t?.changeId || t.changeId === changeId) && t?.status !== "cancelled");
   const implement = scoped.filter((t) => (t.kind ?? "implement") === "implement");
   const review = scoped.filter((t) => t.kind === "review");
   const verify = scoped.filter((t) => t.kind === "verify");
