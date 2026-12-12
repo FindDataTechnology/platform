@@ -35,3 +35,16 @@ agent 岗位；当前「一个 harness 会话人肉协调（finddata-88 手演�
   的那 1 张，且「已归档」「等 ci」出现在 skip 理由里。
 - 负例：空 backlog → 计划为空且报告「无活可派」而不是静默。
 - 与人工对拍：同一时刻人工盘点清单与 dry-run 输出逐卡一致。
+
+## 终极判据（7e 补充，12-12 16:40）：会话亡，调度不死
+
+dispatcher 的价值判据不是「manifest 里有个 agent」，而是：dispatcher 以 lane 形式
+跑起来后，**杀掉发起它的会话**（SIGKILL 协调会话/关闭终端），下一轮 drive 照常出
+计划并开 lane。成立 = 真机制；不成立 = 换了个马甲的人肉。
+
+验收形态建议：
+1. 由 dispatcher lane（非协调会话）用 `tide drive` 开一波；
+2. `kill -9` 发起会话及其所有子进程（watchdog 除外——那是它的存活面）；
+3. 观察 2 个周期：台账出现新 wave 行、派发计划事件继续落 task_events；
+4. 负例：dispatcher lane 自身的会话预算耗尽/被 WIP 闸拒时，drive 输出如实拒因
+   而不是静默退出。
