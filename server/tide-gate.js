@@ -401,7 +401,30 @@ export function codeOriginOf(moduleUrl) {
 export const TIDE_CODE_ORIGIN = codeOriginOf(import.meta.url);
 
 function compactCheck(check) {
-  return { id: check?.id ?? null, status: check?.status ?? "unknown", reason: check?.reason ?? null };
+  const out = { id: check?.id ?? null, status: check?.status ?? "unknown", reason: check?.reason ?? null };
+  // Keep machine evidence (acceptance items, browser artifact PATHS) so the
+  // dashboard can show the verifier's proof shot; a base64 screenshot payload
+  // must never enter the ledger, so `data` is dropped by compactEvidence.
+  if (check?.evidence && typeof check.evidence === "object") out.evidence = compactEvidence(check.evidence);
+  return out;
+}
+
+function compactEvidence(ev, depth = 0) {
+  if (ev == null) return null;
+  if (depth > 8) return null;
+  // Arrays are containers, not nesting levels ({items:[{evidence:{browser:{artifacts:[…]}}}]}
+  // needs 5 object levels before the artifact's own fields).
+  if (Array.isArray(ev)) return ev.slice(0, 20).map((x) => compactEvidence(x, depth));
+  if (typeof ev === "object") {
+    const out = {};
+    for (const [k, v] of Object.entries(ev)) {
+      if (k === "data") continue; // base64 artifact payload — path/bytes survive
+      out[k] = compactEvidence(v, depth + 1);
+    }
+    return out;
+  }
+  if (typeof ev === "string") return ev.length > 400 ? ev.slice(0, 400) : ev;
+  return ev;
 }
 
 /**
