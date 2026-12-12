@@ -50,6 +50,12 @@ tasks:
       - id: intervention-gate-negative
         kind: command-succeeds
         command: node --test --test-name-pattern='intervention availability' facet/tide-human-board.test.mjs
+      # honest-reads 负例（7e 18:40：趁卡还在 offered 加判据成本最低）：
+      # ledger 不可读时三端点必须诚实报错（5xx/error 信封），绝不返回假零。
+      - id: honest-reads-on-ledger-down
+        kind: file-contains
+        target: facet/tide-human-board.test.mjs
+        expect: "ledger-unreadable"
       - id: existing-read-face-suite-green
         kind: command-succeeds
         command: node --test facet/board-dispatch.test.mjs
