@@ -676,14 +676,15 @@ test("401 from the paper-trading server flips stale exactly once and broadcasts"
   // for a context whose event didn't reach the tool/result branch.
   await fire();
   // Fallback poll for the non-awaitable path. History of the ceiling:
-  // 5s → 20s → 40s, each outrun by starvation (5036ms e2a150c, 20146ms
-  // 5b95bf469, 40268ms 0c9cf0dd) — the same structural mistake as the ACP
-  // cancel park: a starvation guard BELOW the runner's own test timeout
-  // (unit-shard runs --test-timeout=60000) can always be outrun and then
-  // reads as a logic defect. 120s > 60s: a starved handler now surfaces as
-  // an honest test timeout, and the assertion keeps its real subject
-  // ("flips exactly once").
-  for (let i = 0; i < 2400 && !paperTradingCredentials.status(email).stale; i++) {
+  // 5s → 20s → 40s → 120s, each outrun by starvation (5036ms e2a150c,
+  // 20146ms 5b95bf469, 40268ms 0c9cf0dd, 120727ms snapshot e294591eb unit
+  // shard 3) — the same structural mistake as the ACP cancel park: a
+  // starvation guard BELOW the case ceiling can always be outrun and then
+  // reads as a logic defect. The header's `test-timeout: 170000` raised the
+  // case ceiling; the poll must stay ABOVE it (165s < 170s: the poll never
+  // expires before the honest timeout can fire), or the invariant this
+  // comment once stated (120s > 60s) is silently broken again.
+  for (let i = 0; i < 3300 && !paperTradingCredentials.status(email).stale; i++) {
     await new Promise((r) => setTimeout(r, 50));
   }
   assert.equal(paperTradingCredentials.status(email).stale, true, "token invalidated");
