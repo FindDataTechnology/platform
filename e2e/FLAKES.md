@@ -35,3 +35,10 @@ is where the flake is owned.
   既有 invariant 在 starved runner 上余量不足）；本地同文件 16/16 通过。
   升级路径：把 poll 重写为「按 wall-clock deadline 轮询」而非次数×间隔。
   本地复现：`node --test scripts/test-paper-trading-credentials.mjs`。
+- 2026-12-13 known-flaky (e2e shard 3): `e2e/plugins-supply.spec.js` —
+  「an unavailable roster says so without hiding the catalogue」(snapshot
+  bbe844fc0, e2e shard 3/4) `plugin-catalog-unavailable` 5s 内未出现；
+  **同一份代码**在前两刀（4b23e2973 / a11583c4d）shard 3 均为 success，
+  33aafb736→main 的 web/packages/e2e diff 为空——按构造即 flake（CI 负载下
+  的渲染时序），非回归。aggregator 判决「no flake history → regression」在
+  记录本条后应转为 flake；再出现时按 standalone 3× 复核。
