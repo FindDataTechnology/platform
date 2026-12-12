@@ -56,6 +56,7 @@ const val = (n, d = null) => {
 const dryRun = has("dry-run");
 const asJson = has("json");
 const stewardMode = has("steward");
+const reworkMode = has("rework");
 const limit = Math.max(0, Number(val("limit", "6")));
 
 function sql(query) {
@@ -68,12 +69,12 @@ function sql(query) {
   return out ? out.split("\n") : [];
 }
 
-function ledgerRow(changeId) {
-  // Aggregate the change's live cards across ALL waves (cross-wave admit rule).
+function ledgerRow(changeId, statuses = "'ready','queued','offered','running'") {
+  // Aggregate the change's cards across ALL waves (cross-wave admit rule).
   const rows = sql(
     `SELECT task_id, status, kind, needs FROM task_ledger
       WHERE change_id='${changeId.replace(/'/g, "''")}'
-        AND status IN ('ready','queued','offered','running')`,
+        AND status IN (${statuses})`,
   );
   return rows.map((r) => {
     const [taskId, status, kind, needs] = r.split("|");
@@ -139,13 +140,28 @@ function latestGateOf(taskId) {
   }
 }
 
-export function planRound({ changes } = {}) {
+export function planRound({ changes, rework = false } = {}) {
   // Pure planner: changes = [{changeId, cards:[{taskId,status,kind}|…], archived, admitOk}]
   // Returns {launch:[…], skip:[{changeId, reason}]}.
+  // rework=true: a BLOCKED change is work, not a dead end — the review verdict
+  // is the spec for the next round, and the implementer lane reclaims the
+  // blocked rows in place (reclaimDecision: blocked → reclaim). This is the
+  // review→rework loop as a mechanism (user 12-12: 返工也走 tide，不靠会话).
   const launch = [];
   const skip = [];
   for (const c of changes) {
     if (c.archived) { skip.push({ changeId: c.changeId, reason: `archived (${c.archived})` }); continue; }
+    if (rework) {
+      // A blocked REVIEW/VERIFY card is the rework trigger: its verdict is the
+      // spec for the next implementer round. The redo targets are the
+      // change's implement cards (done ones included — force-redo is the
+      // audited way to re-run them; the implementer's prompt names the review
+      // findings file).
+      const blockedJudgement = (c.cards ?? []).filter((t) => t.status === "blocked" && (t.kind === "review" || t.kind === "verify"));
+      if (blockedJudgement.length === 0) { skip.push({ changeId: c.changeId, reason: "no blocked review/verify card in rework round" }); continue; }
+      launch.push({ changeId: c.changeId, mode: "rework", redo: (c.implementIds ?? []) });
+      continue;
+    }
     const live = (c.cards ?? []).filter((t) => ["ready", "queued", "offered"].includes(t.status));
     const nonMerge = live.filter((t) => t.kind !== "review" || !t.taskId.endsWith("--merge"));
     const mergeDue = live.some((t) => t.taskId.endsWith("--merge") && (t.status === "ready" || t.status === "offered"));
@@ -160,14 +176,19 @@ function main() {
   if (!existsSync(DB)) { console.error(`tide drive: ledger missing at ${DB}`); return 2; }
   // Change inventory: every change with live cards, newest waves only matter
   // because task_id is the ledger's primary key.
+  const statusFilter = reworkMode
+    ? "'blocked','done'"
+    : "'ready','queued','offered'";
   const changeIds = [...new Set(sql(
-    "SELECT DISTINCT change_id FROM task_ledger WHERE status IN ('ready','queued','offered') AND change_id IS NOT NULL",
+    `SELECT DISTINCT change_id FROM task_ledger WHERE status IN (${statusFilter}) AND change_id IS NOT NULL`,
   ))];
-  const changes = changeIds.map((changeId) => ({
-    changeId,
-    cards: ledgerRow(changeId),
-    archived: archivedOf(changeId),
-  }));
+  const changes = changeIds.map((changeId) => {
+    const cards = ledgerRow(changeId, reworkMode ? "'blocked','done'" : undefined);
+    const implementIds = cards
+      .filter((t) => (t.kind === "implement" || t.kind === "") && !t.taskId.endsWith("--merge"))
+      .map((t) => t.taskId);
+    return { changeId, cards, implementIds, archived: archivedOf(changeId) };
+  });
   // ci-only-pending cards are "waiting", not "work" — drop them from the card
   // set so the planner sees the honest shape.
   for (const c of changes) {
@@ -187,7 +208,7 @@ function main() {
       } catch { c.admitOk = false; }
     }
   }
-  const { launch, skip } = planRound({ changes });
+  const { launch, skip } = planRound({ changes, rework: reworkMode });
 
   const free = Math.max(0, 10 - liveCount()); // TIDE_SESSION_MAX_LIVE default 10
   const planned = launch.slice(0, Math.min(limit, free));
@@ -205,11 +226,14 @@ function main() {
   for (const p of planned) {
     const slug = p.changeId.replace(/^tide-/, "").replace(/[^a-z0-9]/g, "-").slice(0, 14);
     const wt = path.join(os.homedir(), "finddata", `paas-tide-drive-${slug}-wt`);
-    const laneArgs = p.mode === "steward"
-      ? ["scripts/tide-run-backlog.mjs", "--changes", p.changeId, "--role", "steward", "--harness", "doubao",
-         "--fleet", `drive-steward-${slug}`, "--repo", wt, "--cwd", wt, "--allow-in-flight"]
-      : ["scripts/tide-run-backlog.mjs", "--changes", p.changeId, "--harness", harness,
-         "--fleet", `drive-${slug}`, "--repo", wt, "--cwd", wt, "--allow-in-flight"];
+    const baseArgs = ["scripts/tide-run-backlog.mjs", "--changes", p.changeId];
+    if (p.mode === "steward") baseArgs.push("--role", "steward");
+    // rework: force-redo every implement card so the completed rounds re-run
+    // against the new review verdict (audited: task.forced_redo events).
+    if (p.mode === "rework") for (const tid of p.redo ?? []) baseArgs.push("--force-redo", tid);
+    const laneArgs = [...baseArgs,
+      "--harness", p.mode === "steward" ? "doubao" : harness,
+      "--fleet", `drive-${p.mode}-${slug}`, "--repo", wt, "--cwd", wt, "--allow-in-flight"];
     if (!existsSync(wt)) {
       try {
         execFileSync("git", ["-C", REPO, "worktree", "add", wt, "-b", `drive/${slug}`], { stdio: "ignore" });

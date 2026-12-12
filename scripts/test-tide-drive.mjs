@@ -44,3 +44,39 @@ test("空池 → 空计划（负例：无活可派不是错误）", () => {
   assert.deepEqual(launch, []);
   assert.deepEqual(skip, []);
 });
+
+// ── rework 模式（12-12：打回→返工是机制，不是死端）────────────────────────
+test("rework：blocked review 卡触发返工，redo 目标是该 change 的 implement 卡", () => {
+  const { launch } = planRound({
+    rework: true,
+    changes: [{
+      changeId: "demo", archived: null,
+      cards: [
+        { taskId: "bl-demo--1.1", status: "done", kind: "implement" },
+        { taskId: "bl-demo--2.1", status: "blocked", kind: "review" },
+      ],
+      implementIds: ["bl-demo--1.1"],
+    }],
+  });
+  assert.equal(launch.length, 1);
+  assert.equal(launch[0].mode, "rework");
+  assert.deepEqual(launch[0].redo, ["bl-demo--1.1"]);
+});
+
+test("rework 负例：只有 blocked implement（无 review/verify 判词）不触发返工", () => {
+  const { launch, skip } = planRound({
+    rework: true,
+    changes: [{ changeId: "demo", cards: [{ taskId: "bl-demo--1.1", status: "blocked", kind: "implement" }], implementIds: ["bl-demo--1.1"] }],
+  });
+  assert.equal(launch.length, 0);
+  assert.match(skip[0].reason, /no blocked review\/verify/);
+});
+
+test("rework 负例：已归档 change 即使有 blocked 判词也不重派", () => {
+  const { launch, skip } = planRound({
+    rework: true,
+    changes: [{ changeId: "demo", archived: "2026-01-01-demo", cards: [{ taskId: "bl-demo--2.1", status: "blocked", kind: "review" }], implementIds: ["bl-demo--1.1"] }],
+  });
+  assert.equal(launch.length, 0);
+  assert.match(skip[0].reason, /archived/);
+});
