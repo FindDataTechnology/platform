@@ -2343,6 +2343,12 @@ const written = reclaimAndRegister(built, {
   getTask, deleteTask, registerTideCard, offerTask,
   recordEvent: (taskId, kind, opts) => recordTaskEvent(taskId, kind, opts),
   forceRedo,
+  // F17: the first offer must judge needs with the SAME predicate the promotion
+  // loop uses, or a card chained to a ci-only-pending predecessor stays queued
+  // through round 1 and only moves on a later promotion pass (measured: the f21
+  // steward round drained with its merge card stuck queued although the
+  // predicate answered pending=true).
+  needsSatisfied,
   log: (line) => console.log(`[tide-run-backlog] ${line}`),
 });
 if (written.error) {
