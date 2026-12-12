@@ -199,7 +199,7 @@ test("预留槽制度：pool 让出 TIDE_RESERVED_SLOTS，steward/rework 不吃�
   assert.match(src, /TIDE_RESERVED_SLOTS/, "预留 env 在");
   assert.match(src, /if \(stewardMode \|\| reworkMode \|\| firstDispatchMode\) return 0;/, "关键路径+点火模式不折减自己的槽");
   assert.match(src, /TIDE_SESSION_MAX_LIVE \|\| 10\) - live - RESERVED/, "池子 ceiling 扣预留");
-  assert.match(src, /stewardMode \|\| reworkMode \? ceiling/, "steward/rework 不受 lane target 约束");
+  assert.match(src, /stewardMode \|\| reworkMode \|\| firstDispatchMode \? ceiling/, "steward/rework/first-dispatch 不受 lane target 约束");
 });
 
 // 安排任务制度：rework > steward > first_dispatch > pool；同档按待办卡数降序

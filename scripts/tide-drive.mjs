@@ -390,7 +390,7 @@ function main() {
   const ceiling = Math.max(0, Number(process.env.TIDE_SESSION_MAX_LIVE || 10) - live - RESERVED);
   // Target aims the pool back up; free-to-ceiling bounds it; --limit caps the round.
   // Steward/rework ignore the pool target — a reserve slot freed up is theirs to take.
-  const want = stewardMode || reworkMode ? ceiling : laneTarget != null ? Math.max(0, laneTarget - live) : ceiling;
+  const want = stewardMode || reworkMode || firstDispatchMode ? ceiling : laneTarget != null ? Math.max(0, laneTarget - live) : ceiling;
   const free = Math.min(ceiling, want);
   const planned = filtered.slice(0, Math.min(limit, free));
   const harness = harnessForRound();
