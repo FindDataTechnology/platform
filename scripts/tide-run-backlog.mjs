@@ -2715,7 +2715,11 @@ function facetChatRunner() {
       // (testable, honors FACET_BIN + model). The harness is the RESOLVED one
       // (harness-default-resolution) so `--harness doubao` really runs doubao via
       // facet chat; a bound pack rides --pack/--agent for persona+skills+MCP.
-      const resume = sessionByTask.get(task.taskId) ?? lastSessionIdOf(task.taskId);
+      // TIDE_NO_RESUME=1 forces fresh sessions: a session that died mid-init
+      // (provider-env death) resumes into a confused half-context and the
+      // agent just answers without working (measured 01:23: steward merge
+      // resumed a dead session, 3 rounds opening_only_no_deliverable).
+      const resume = process.env.TIDE_NO_RESUME === "1" ? null : sessionByTask.get(task.taskId) ?? lastSessionIdOf(task.taskId);
       if (resume) {
         console.error(`[tide-run-backlog] ${task.taskId}: 续跑→resume ${String(resume).slice(0, 8)}…（接回上次会话）`);
       }
