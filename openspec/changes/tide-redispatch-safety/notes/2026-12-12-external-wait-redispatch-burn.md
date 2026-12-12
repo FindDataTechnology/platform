@@ -45,3 +45,17 @@ sqlite3 ~/.facet/tide.db "SELECT id,kind,datetime(at/1000,'unixepoch','localtime
   FROM task_events WHERE task_id='bl-tide-browser-evidence-live--merge'
   AND at > strftime('%s','now','-25 minutes')*1000"
 ```
+
+## 补记（16:25，b7 要求的两半依赖链）
+
+F34（探针跳过 ci-only-pending）与 F36（环境级死亡重试+interrupted 落点）是同一链
+的两半，验收必须组合验（单独验 F36 会得出「已修复」的错误结论——bel 当时正是先
+过 F36 的半步（interrupted→ready），再被探针按 F34 修掉的那半打成 failed）：
+
+- 路径 1（F36 半）：ACP exit 4 → 重试 2 次耗尽 → settle reason=interrupted →
+  `roleProductGateOf` 在 `reason !== "ok"` 处早退，探针不判。✓
+- 路径 2（F34 半）：回合正常收敛（reason=ok）但 gate 只缺 ci → runner 在探针前查
+  ciOnlyGatePendingOf.pending → 跳过探针，卡留 ready 交 CI reader。✓
+- 负例：reason=ok 且产物真缺（headSha==baseSha）→ 探针仍 refused。✓（豁免不扩大）
+
+组合判据三条已落 /tmp/test-f34-f36-chain.mjs（3/3 pass）。
