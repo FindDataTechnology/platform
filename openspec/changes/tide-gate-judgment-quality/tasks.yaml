@@ -40,5 +40,5 @@ tasks:
       - id: lint-and-warn-reviewed
         kind: file-contains
         target: scripts/check-product-blueprint.mjs
-        expect: "lint"
+        expect: "warnings"
     cls: codeable
