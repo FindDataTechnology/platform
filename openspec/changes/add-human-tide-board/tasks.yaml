@@ -122,12 +122,13 @@ tasks:
       - id: real-ledger-attention-order
         kind: command-succeeds
         command: node scripts/probe-human-board.mjs --db "$HOME/.facet/tide.db" --json
-      # b7 ⑤：真浏览器（本地 facet dashboard :8080，hash 路由 #/fleets）。
+      # b7 ⑤：真浏览器（本地 facet dashboard — broker :3155 同源供 SPA，hash 路由 #/fleets）。
+      # 12-13 02:3x：8080 孤儿实例已死（ERR_CONNECTION_REFUSED），判据 URL 归一 3155。
       - id: attention-first-screen
         kind: browser-steps
         steps:
           - op: goto
-            url: http://127.0.0.1:8080/#/fleets
+            url: http://127.0.0.1:3155/#/fleets
           - op: assertText
             text: 我现在该关心什么
           - op: assertText
@@ -138,7 +139,7 @@ tasks:
         kind: browser-steps
         steps:
           - op: goto
-            url: http://127.0.0.1:8080/#/fleets?view=stories
+            url: http://127.0.0.1:3155/#/fleets?view=stories
           - op: assertText
             text: 产品故事全景
           - op: assertText
@@ -148,7 +149,7 @@ tasks:
         kind: browser-steps
         steps:
           - op: goto
-            url: http://127.0.0.1:8080/#/fleets?view=activity
+            url: http://127.0.0.1:3155/#/fleets?view=activity
           - op: assertText
             text: 系统活动
           - op: assertText
