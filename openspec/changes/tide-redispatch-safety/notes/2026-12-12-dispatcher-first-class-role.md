@@ -91,3 +91,20 @@ owns the rest)」——决策规则是代码化的（每条 skip 带理由），
 ```
 「会话亡，调度不死」成立。负例（闸拒）由 drive 的 budget 拒绝路径覆盖
 （早前实测：max-live-sessions 拒且卡留 offered）。
+
+## 满载四断点（用户 19:00 点破，当日修复）
+
+1. drive 无 in-flight 守卫：同 change 每 4 分钟重派，新 lane 撞 open wave 秒死
+   （flotilla 8 次实证）→ planned 前查 running/claimed + pgrep。
+2. 固定 fleet 名：死 lane 的 open wave 永久堵后续 → fleet 名加时间戳。
+3. F36 盲区：ACP initialize 30s 超时不在重试正则 → 已补。
+4. G12 家族：lane worktree 钉旧 commit 跑旧代码（F36 修复在 main 而 lane 仍死）
+   → drive 起跑前 ff 到 origin/integrate/tide。
+效果：修复前 1 张在跑/8 次撞墙 → 修复后 7 张在跑/20 分钟 1 张 failed（还是归档
+change 等恢复的旧卡）。
+
+## backlog（b7 19:10 前瞻）：drive max-live 与环境级连败联动降载
+
+现在 7 lane 是 8GB 机的硬天花板；下次 ACP 握手抖动若同时打死 7 条，F36 重试会
+一起重试放大负载。dispatcher design 应加：环境级失败率超阈值 → 本轮 max-live
+自动减半（+冷却），恢复后回升。
