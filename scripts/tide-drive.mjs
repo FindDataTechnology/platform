@@ -59,6 +59,17 @@ const stewardMode = has("steward");
 const reworkMode = has("rework");
 const firstDispatchMode = has("first-dispatch");
 const limit = Math.max(0, Number(val("limit", "6")));
+// ── Lane-count institution (user 12-12 22:20: 「有设置 lane 数量的制度吗」) ──
+// Until now the plane had a CEILING (maxLive) and a per-round cap but no
+// TARGET: once the pool drained below capacity nothing aimed it back up until
+// the next round noticed. TIDE_LANE_TARGET is that aim point: each round the
+// planner may launch up to (target - live) lanes, bounded by --limit and the
+// budget gate. Default = maxLive (fill to the ceiling); operators can pin it
+// lower (a calm profile) without touching the ceiling.
+const laneTarget = (() => {
+  const n = Number(val("target", process.env.TIDE_LANE_TARGET || ""));
+  return Number.isFinite(n) && n > 0 ? n : null; // null = use free slots
+})();
 
 function sql(query) {
   // `.timeout` instead of a PRAGMA statement: sqlite3 echoes the pragma's own
@@ -328,6 +339,14 @@ function main() {
     }
   }
   const { launch, skip } = planRound({ changes, rework: reworkMode, firstDispatch: firstDispatchMode, steward: stewardMode });
+  // Cross-change ordering (user 12-12: 「给 lane 安排任务的制度」)：rework 修好
+  // 一张卡往往解锁整条 needs 链；steward 收编释放 wave；pool 是常规产出。
+  const MODE_RANK = { rework: 0, steward: 1, first_dispatch: 2, pool: 3 };
+  const pendingOf = new Map(changes.map((c) => [c.changeId, (c.cards ?? []).length]));
+  launch.sort((a, b) =>
+    (MODE_RANK[a.mode] ?? 9) - (MODE_RANK[b.mode] ?? 9)
+    || (pendingOf.get(b.changeId) ?? 0) - (pendingOf.get(a.changeId) ?? 0)
+    || a.changeId.localeCompare(b.changeId));
 
   // In-flight guard (12-12 19:00 user): the same change was re-launched every
   // 4-minute drive cycle while its lane still ran; the newborn lane died at
@@ -350,7 +369,11 @@ function main() {
     if (inFlight(p.changeId)) heldBack.push({ changeId: p.changeId, reason: "in flight (runner alive or card running)" });
     else filtered.push(p);
   }
-  const free = Math.max(0, 10 - liveCount()); // TIDE_SESSION_MAX_LIVE default 10
+  const live = liveCount();
+  const ceiling = Math.max(0, Number(process.env.TIDE_SESSION_MAX_LIVE || 10) - live);
+  // Target aims the pool back up; free-to-ceiling bounds it; --limit caps the round.
+  const want = laneTarget != null ? Math.max(0, laneTarget - live) : ceiling;
+  const free = Math.min(ceiling, want);
   const planned = filtered.slice(0, Math.min(limit, free));
   const harness = harnessForRound();
 

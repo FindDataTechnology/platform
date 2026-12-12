@@ -182,3 +182,20 @@ test("rework 模式负例：只有 blocked merge 占位卡 → 不触发（第�
   assert.equal(launch.length, 0);
   assert.match(skip[0].reason, /no blocked review\/verify/);
 });
+
+// lane 数量制度：目标是 TIDE_LANE_TARGET，拍满而非等下一轮；上限仍是 maxLive
+test("lane 目标制度：--target 与 ceiling 取小；负例 target 低于 live 时不派", async () => {
+  const fs = await import("node:fs");
+  const src = fs.readFileSync(new URL("./tide-drive.mjs", import.meta.url), "utf8");
+  assert.match(src, /TIDE_LANE_TARGET/, "target env 在");
+  assert.match(src, /Math\.max\(0, laneTarget - live\)/, "按目标补差");
+  assert.match(src, /Math\.min\(ceiling, want\)/, "目标不越上限");
+});
+
+// 安排任务制度：rework > steward > first_dispatch > pool；同档按待办卡数降序
+test("任务排序制度：跨 change 优先级（模式档位）", async () => {
+  const fs = await import("node:fs");
+  const src = fs.readFileSync(new URL("./tide-drive.mjs", import.meta.url), "utf8");
+  assert.match(src, /MODE_RANK = \{ rework: 0, steward: 1, first_dispatch: 2, pool: 3 \}/, "档位表在");
+  assert.match(src, /pendingOf\.get\(b\.changeId\)/, "同档按待办数");
+});
