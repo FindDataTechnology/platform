@@ -72,3 +72,25 @@ tasks:
         kind: command-succeeds
         command: node scripts/check-product-blueprint.mjs --strict product-blueprints/career.yaml
     cls: codeable
+  - id: "5.1"
+    kind: review
+    role: tide-reviewer
+    change: tide-cross-repo-story-links
+    needs: ["4.1"]
+    files: []
+    acceptance:
+      - id: review-f18
+        kind: command-succeeds
+        command: node --test scripts/test-tide-blueprint-trace.mjs
+    cls: codeable
+  - id: "6.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-cross-repo-story-links
+    needs: ["5.1"]
+    files: []
+    acceptance:
+      - id: verify-f18
+        kind: command-succeeds
+        command: node --test scripts/test-tide-blueprint-trace.mjs
+    cls: codeable
