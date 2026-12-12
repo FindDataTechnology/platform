@@ -146,6 +146,10 @@ function reasonOf(err) {
   if (!err) return "failed";
   if (err.name === "AbortError" || err.code === "ABORT_ERR") return "cancelled";
   if (err.code === "TIDE_SLOT_TIMEOUT") return "interrupted";
+  // F36: environment-level turn death (ACP killed from outside after bounded
+  // retries) must not count as the card's failure — it settles to ready like an
+  // interrupt and the next wave re-dispatches naturally.
+  if (err.code === "ENV_INFRA_ERROR") return "interrupted";
   if (String(err.code ?? "").startsWith("INTERRUPTED") || err.interrupted === true) return "interrupted";
   return "failed";
 }

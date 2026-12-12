@@ -2479,6 +2479,8 @@ function facetChatRunner() {
         })
         : 1;
       let lastDeath = null;
+      let envAttempt = 1; // F36: environment-kill retries, separate budget
+      const ENV_KILL_ATTEMPTS = 2;
       for (let attemptNo = 1; attemptNo <= attempts; attemptNo += 1) {
         const turn = await runWatchedTurn({
           command,
@@ -2511,7 +2513,28 @@ function facetChatRunner() {
         }
         if (turn.error) throw new Error(`facet chat spawn failed: ${turn.error}`);
         if (turn.code !== 0) {
-          throw new Error(`facet chat exited ${turn.code ?? turn.signal}: ${(turn.stderr || turn.stdout || "").slice(0, 400)}`);
+          const detail = `${turn.stderr || turn.stdout || ""}`.slice(0, 400);
+          // F36 (b7 root cause, 16:01 wave): an ACP session killed from outside
+          // (account logout, CLI upgrade, transient infra) exits code 4 AFTER
+          // the turn started — the one non-zero path that had no retry, so one
+          // environment blip flattened N healthy cards to failed (death-end).
+          // facet's own AcpTaskRunner already defines these as retryable
+          // (RETRYABLE_PATTERNS); tide now honours the same semantics: bounded
+          // retry, then land as interrupted (settles to ready, never a failure).
+          const envKill = /ACP agent exited|ECONNRESET|EPIPE|spawn failed/i.test(detail);
+          if (envKill && envAttempt < ENV_KILL_ATTEMPTS) {
+            console.error(`[tide-run-backlog] ${task.taskId}: 环境级回合失败（${detail.slice(0, 120)}）——重试 ${envAttempt + 1}/${ENV_KILL_ATTEMPTS}（30s 后）`);
+            envAttempt += 1;
+            await new Promise((r) => setTimeout(r, 30_000));
+            attemptNo -= 1; // 环境重试不消耗 steward 雷试预算
+            continue;
+          }
+          if (envKill) {
+            const err = new Error(`facet chat exited ${turn.code ?? turn.signal} (environment-level, retried ${ENV_KILL_ATTEMPTS}x): ${detail}`);
+            err.code = "ENV_INFRA_ERROR";
+            throw err;
+          }
+          throw new Error(`facet chat exited ${turn.code ?? turn.signal}: ${detail}`);
         }
         const r = turn.stdout;
         const line = r.split("\n").reverse().find((l) => l.trim().startsWith("{") && l.includes('"stopReason"'));
