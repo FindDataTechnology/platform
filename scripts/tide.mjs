@@ -1232,6 +1232,22 @@ async function main(argv) {
       console.log(JSON.stringify(view, null, 2));
     } else {
       for (const line of admitHumanLines(view, { waveId: found.waveId, waveCount: found.waveCount, verifySource: result.verifySource })) console.log(line);
+      // 调度岗 12-12 巡检：缺 review/verify 有两种债——计划缺卡（补卡才解）
+      // vs 卡在判词未落（等/补判即可）。读面分开，steward 不再对缺段计划干试。
+      const segMissing = view.missing.filter((m) => m === "review" || m === "verify");
+      if (segMissing.length) {
+        const db = flagValue(argv, "db", process.env.TIDE_DB || path.join(homedir(), ".facet", "tide.db"));
+        const have = (m) => {
+          try {
+            const n = execFileSync("sqlite3", ["-cmd", ".timeout 5000", db, `SELECT COUNT(*) FROM task_ledger WHERE change_id='${String(view.changeId ?? "").replace(/'/g, "''")}' AND kind='${m}'`], { encoding: "utf8" }).trim();
+            return Number(n) > 0;
+          } catch { return false; }
+        };
+        const noCard = segMissing.filter((m) => !have(m));
+        const cardNoVerdict = segMissing.filter((m) => have(m));
+        if (noCard.length) console.log(`  hint: 计划缺 ${noCard.join("/")} 段——不是等证据，是 openspec/changes/${view.changeId ?? "<change>"}/tasks.yaml 没有对应卡；先加卡（kind: review / verify）再重派`);
+        if (cardNoVerdict.length) console.log(`  hint: ${cardNoVerdict.join("/")} 卡存在但判词未落账——让该岗跑完或 tide regate 补判，不必补卡`);
+      }
     }
     return view.ok ? 0 : 1;
   }
