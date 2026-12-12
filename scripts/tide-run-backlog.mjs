@@ -2833,7 +2833,7 @@ function facetChatRunner() {
   // turn that produced NO turn evidence at all (no files, no commits, nothing
   // in the worktree delta) never did work — classify it env-level regardless
   // of the error text. The regex stays as a fast path for labelled failures.
-  const envKillByText = /ACP agent error|ACP agent exited|ACP initialize|ACP Internal error|ACP (Internal|Transport) error|initialize (failed|timed out)|ECONNRESET|EPIPE|spawn failed|未配置 provider|provider.*not configured/i.test(detail);
+  const envKillByText = /ACP agent error|ACP agent exited|ACP initialize|ACP Internal error|ACP (Internal|Transport) error|initialize (failed|timed out)|ECONNRESET|EPIPE|spawn failed|SIGTERM|SIGKILL|exited SIG|未配置 provider|provider.*not configured/i.test(detail);
   const envKillByStructure = (() => {
     // The turn died before doing anything: stdout carried no JSON result line
     // AND the worktree delta is empty (the collection happens below for the
@@ -2846,7 +2846,12 @@ function facetChatRunner() {
       return fresh.length === 0;
     } catch { return false; } // cannot judge → not structural
   })();
-  const envKill = envKillByText || envKillByStructure;
+  // Signal death (SIGTERM/SIGKILL/SIGINT) is never the card's fault — b7 02:38:
+  // carrier 1.2/1.3 were SIGTERM'd at 58s/120s, the text regex missed it and
+  // the structural probe found no "turn" to judge, so the cards settled FAILED
+  // (a dead end) instead of interrupted (retriable). exit-by-signal → env class.
+  const envKillBySignal = turn.code === null && typeof turn.signal === "string" && turn.signal.length > 0;
+  const envKill = envKillByText || envKillByStructure || envKillBySignal;
           if (envKill && envAttempt < ENV_KILL_ATTEMPTS) {
             console.error(`[tide-run-backlog] ${task.taskId}: 环境级回合失败（${detail.slice(0, 120)}）——重试 ${envAttempt + 1}/${ENV_KILL_ATTEMPTS}（30s 后）`);
             envAttempt += 1;
