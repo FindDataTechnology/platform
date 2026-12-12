@@ -9,7 +9,7 @@
   - 证明: `git merge-base --is-ancestor 32516cc02 gitee/main` → YES；`git log gitee/main..integrate/tide -- <change 路径>` → 空
 - openspec validate --strict: exit 0（skip_specs=true，零 delta 已声明）
 - backup: /tmp/openspec-specs-20261212-150831-tide-cross-repo-story-links
-- archive: openspec/changes/archive/2026-12-12-��specsUpdated=false，skip_specs=true）
+- archive: openspec/changes/archive/2026-12-12-tide-cross-repo-story-links（specsUpdated=false，skip_specs=true）
 - landed: origin/integrate/tide e6f8522d7
 - post-merge admit: exit 0, missing=[]
 - merge card: wave_reviews id=87 verdict=pass round=4
