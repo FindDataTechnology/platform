@@ -40,7 +40,8 @@ let seq = 0;
 
 /** A fresh temp tide.db with one wave; returns the handle the cases use. */
 function freshLedger() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), `tide-intervene-${process.pid}-${seq += 1}-`));
+  seq += 1;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), `tide-intervene-${process.pid}-${seq}-`));
   const dbPath = path.join(dir, "tide.db");
   process.env.TIDE_DB = dbPath;
   ledger.configureWaveLedgerDb(dbPath);

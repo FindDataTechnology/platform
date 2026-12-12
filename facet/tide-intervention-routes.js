@@ -38,9 +38,6 @@ export const INTERVENE_ACTIONS = Object.freeze(["rework", "ask"]);
 /** Prompt budget for the spawned turn; the ledger event keeps its own 200-char summary. */
 export const MAX_INTERVENE_TEXT = 4000;
 
-/** Gate checks an implementer can actually fix (scripts/tide-rework.mjs agrees). */
-const IMPLEMENTER_CHECKS = Object.freeze(["acceptance", "file-whitelist"]);
-
 /**
  * Validate a POST body into the one shape the route acts on. Pure.
  *

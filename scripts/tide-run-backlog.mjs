@@ -2794,7 +2794,25 @@ function facetChatRunner() {
           // facet's own AcpTaskRunner already defines these as retryable
           // (RETRYABLE_PATTERNS); tide now honours the same semantics: bounded
           // retry, then land as interrupted (settles to ready, never a failure).
-          const envKill = /ACP agent exited|ACP initialize|initialize (failed|timed out)|ECONNRESET|EPIPE|spawn failed|未配置 provider|provider.*not configured/i.test(detail);
+          // b7 22:15: a regex list is a leak by construction (3rd patch in one day:
+  // ACP Internal error was the newest miss). STRUCTURAL criterion: a failed
+  // turn that produced NO turn evidence at all (no files, no commits, nothing
+  // in the worktree delta) never did work — classify it env-level regardless
+  // of the error text. The regex stays as a fast path for labelled failures.
+  const envKillByText = /ACP agent error|ACP agent exited|ACP initialize|ACP Internal error|ACP (Internal|Transport) error|initialize (failed|timed out)|ECONNRESET|EPIPE|spawn failed|未配置 provider|provider.*not configured/i.test(detail);
+  const envKillByStructure = (() => {
+    // The turn died before doing anything: stdout carried no JSON result line
+    // AND the worktree delta is empty (the collection happens below for the
+    // success path; here we only need "did this turn touch anything").
+    const hadResultLine = (turn.stdout || "").split("\n").some((l) => l.trim().startsWith("{") && l.includes('"stopReason"'));
+    if (hadResultLine) return false;
+    try {
+      const probe = stewardOutputSample({ cwd: work });
+      const fresh = stewardFreshOutput({ filesNow: probe.files, baseline: probeBase?.files ?? [] });
+      return fresh.length === 0;
+    } catch { return false; } // cannot judge → not structural
+  })();
+  const envKill = envKillByText || envKillByStructure;
           if (envKill && envAttempt < ENV_KILL_ATTEMPTS) {
             console.error(`[tide-run-backlog] ${task.taskId}: 环境级回合失败（${detail.slice(0, 120)}）——重试 ${envAttempt + 1}/${ENV_KILL_ATTEMPTS}（30s 后）`);
             envAttempt += 1;
