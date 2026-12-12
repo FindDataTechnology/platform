@@ -2353,6 +2353,7 @@ for (const change of changeList) {
       if (spec.pack) card.source.tide[TIDE_CARD_PACK_FIELD] = spec.pack;
       if (spec.agent) card.source.tide[TIDE_CARD_AGENT_FIELD] = spec.agent;
       if (spec.harness) card.source.tide.harness = spec.harness;
+      card.source.tide.files = Array.isArray(spec.files) ? spec.files : [];
       if (process.env.TIDE_PLAN_DUMP) {
         console.log(`TIDE_PLAN ${JSON.stringify({
           change, taskId, id: spec.id, kind: spec.kind, role: spec.role,
@@ -2723,7 +2724,29 @@ function facetChatRunner() {
       // large write (three skeletons) and dies on doubao's 20-min deadline — the
       // card says `harness: claude` instead of every operator remembering.
       const cardHarness = task?.card?.source?.tide?.harness;
-      const taskHarness = typeof cardHarness === "string" && cardHarness.trim() ? cardHarness.trim() : resolvedHarnessName;
+      // Auto-tiering (b7 00:10, minimal rule): a card is BIG when its role is
+      // proposer/verifier, its acceptance names browser-steps, or it declares
+      // more than 3 files. Big cards go to claude (40min deadline, no hourly
+      // limit); 9 turn_timeouts after 23:30 were all big cards on doubao's
+      // 20min line (carrier 1.1 skeletons, dashboard 3.1 browser-steps).
+      const autoHarness = await (async () => {
+        if (typeof cardHarness === "string" && cardHarness.trim()) return cardHarness.trim();
+        const cardRole = task?.card?.source?.tide?.role;
+        const bigRole = cardRole === "tide-proposer" || cardRole === "tide-verifier";
+        const accText = JSON.stringify(task?.card?.source?.tide?.acceptance ?? task?.card?.acceptance ?? "");
+        const browserSteps = /browser-steps/.test(accText);
+        let files = task?.card?.source?.tide?.files ?? [];
+        if (!Array.isArray(files) || files.length === 0) {
+          const declared = task?.[TASK_FIELDS.fileWhitelist];
+          if (Array.isArray(declared)) files = declared;
+        }
+        const manyFiles = Array.isArray(files) && files.length > 3;
+        if ((bigRole || browserSteps || manyFiles) && resolvedHarnessName !== "claude") {
+          return "claude";
+        }
+        return resolvedHarnessName;
+      })();
+      const taskHarness = autoHarness;
       const { command, args } = facetChatArgs({
         prompt, work, harness: taskHarness, model: facetModel, json: true, packRef: packForTask(task), agentId: agentForTask(task), resume,
       });

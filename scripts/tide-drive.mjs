@@ -318,7 +318,10 @@ function main() {
     changeIds = planChanges;
   }
   const changes = changeIds.map((changeId) => {
-    const cards = ledgerRow(changeId, reworkMode ? "'blocked','done'" : undefined);
+    // rework inventories blocked+done+ready: a filed block verdict leaves the
+    // judgement card ready (the verdict row is the trigger, the card is where
+    // the pending state lives).
+    const cards = ledgerRow(changeId, reworkMode ? "'blocked','done','ready','offered'" : undefined);
     // Redo targets: NON-done implement cards only (b7 23:58). An accepted card
     // (done) is re-opened ONLY by an operator's explicit --force-redo — a
     // scheduled round redo of done cards silently threw away six accepted
@@ -337,7 +340,11 @@ function main() {
   // them: a merge placeholder waiting on ci is exactly what the steward round
   // exists to close once the snapshot turns green (measured 19:15: two
   // admissible merge cards were skipped because this filter ran in every mode).
-  if (!stewardMode) {
+  // Rework mode also keeps ci-only cards: a filed block verdict leaves its
+  // judgement card ready on a ci-only gate, and the card is the pending state
+  // the rework filter reads (measured 00:05: the ci-only filter emptied
+  // c.cards and the verdict-row trigger saw nothing).
+  if (!stewardMode && !reworkMode) {
     for (const c of changes) {
       // A review/verify card whose LATEST verdict is block is a rework signal,
       // not a pool target: re-dispatching the judge on an unchanged tree yields
