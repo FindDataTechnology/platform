@@ -10,3 +10,6 @@
 - validate: `openspec validate tide-steward-merge-card --strict` → valid (rc=0, skip_specs)
 - archive: `openspec archive tide-steward-merge-card --yes`
 - backup: /tmp/openspec-archive-20261212-154852-tide-steward-merge-card（change 目录）+ /tmp/openspec-specs-20261212-154852（specs 目录）
+- archive commit: b9f68ce67（push origin integrate/tide: aa08c69d5..b9f68ce67, rc=0）
+- post-merge admit: exit 0（归档后重跑，结论不变：可合）
+- merge card: bl-tide-steward-merge-card--merge → review-state pass（第 3 轮；reasons: merged b9f68ce67; post-merge admit: pass）
