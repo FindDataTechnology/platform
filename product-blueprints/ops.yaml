@@ -12,7 +12,7 @@
 # 同时声明 `stories:`，而本卡白名单只含本文件；单侧挂链接会让
 # `check-product-blueprint changes --strict` 判红。故事↔change 的接线留给后续卡。
 schema: product-blueprint/v1
-version: 1
+version: 2
 updated: 2026-12-12
 
 vision: >-
@@ -20,7 +20,7 @@ vision: >-
   能调度到第二个节点，入口有多个活跃上游，备份恢复被真演练过而不是只写在 runbook 里。
 
 problem: >-
-  2026-12-12 的事故链——cheap-7 DiskPressure（30G 盘 84%）→ platform 因
+  2026-12-12 的事故链——节点 DiskPressure（30G 盘 84%）→ platform 因
   nodeSelector 单节点钉死被 taint 驱逐、永久 Pending → edge Caddy 上游仍指向旧 IP →
   公网 502 → 通知通道 502 落 dead_letter，告警与故障同命运——暴露出运维承诺没有任何
   承载处：`product-blueprints/` 下六份蓝图都写「产品做成什么样」，没有一份写
@@ -85,7 +85,7 @@ user_stories:
     acceptance:
       - id: A1
         given: platform 部署清单（fd-infra-deploy）已改为标签选择器 + 至少两节点可调度
-        when: 对原节点 cheap-7 打 disk-pressure taint 或 cordon 后观察
+        when: 对原节点打 disk-pressure taint 或 cordon 后观察
         then: platform pod 在另一 Ready 节点 Running，`curl -o /dev/null -w '%{http_code}' https://platform.finddatatech.cloud/api/config` = 200（出处 openspec/changes/platform-single-node-unpin/tasks.md:6）
       - id: A2
         given: 部署仓 platform 清单
@@ -113,14 +113,14 @@ user_stories:
     title: 磁盘压力循环有闸
     as_a: 平台拥有者
     i_want: 节点镜像/快照 GC 会真回收，盘占用维持阈值以下，而不是打印假成功行
-    so_that: cheap-6/cheap-7 两次 DiskPressure 不会第三次发生
+    so_that: 两次节点 DiskPressure 事故不会第三次发生
     status: ready
     roles: [r-owner, r-oncall]
     acceptance:
       - id: A1
         given: cheap 集群任一节点
         when: "`kubectl --context cheap describe node <node> | grep DiskPressure` 并查根盘使用率"
-        then: 全部节点 DiskPressure=False 且根盘使用 < 80%；当前 cheap-7 曾在 84% 触发驱逐（出处 openspec/changes/platform-single-node-unpin/tasks.md:4），超阈值即判红
+        then: 全部节点 DiskPressure=False 且根盘使用 < 80%；曾实测某节点在 84% 触发驱逐（出处 openspec/changes/platform-single-node-unpin/tasks.md:4，具体节点名属内部运维细节不随公开快照外发），超阈值即判红
       - id: A2
         given: 节点 GC cron（/usr/local/bin/containerd-gc.sh）
         when: 读 /var/log/containerd-gc.log 最近一次运行
@@ -144,6 +144,9 @@ user_stories:
         then: 距今 ≤ 90 天；当前仓内无任何恢复演练记录（runbook 只有步骤，docs/runbooks/ 下无演练记录），本故事判红
 
 history:
+  - version: 2
+    date: 2026-12-12
+    note: 公开快照 scrub——移除集群节点名（内部运维细节），判据语义不变
   - version: 1
     date: 2026-12-12
     note: 首版：五条运维承诺（告警触达/无单点/入口多活/盘压有闸/备份演练）成文，判据全部指向仓内 change 实测与 runbook 路径；out_of_scope 声明故事实装不在本文件
