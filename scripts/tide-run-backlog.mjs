@@ -780,6 +780,78 @@ export function nextBacklogRound({ round = 1, maxRounds = 10, dispatched = 0, of
   return "continue";
 }
 
+// ── 预算感知排序（tide-budget-aware-ordering 1.1）─────────────────────────────
+//
+// 2026-12-12 05:25 实证：doubao 30/h 窗口打满时，runner 对每一张 offered 卡各记
+// 一条同样的 `max-new-per-hour-for-harness`，既不区分「同一 lane 的继承轮次」
+// （settle 后要 regate/promote 的那批）与「新开卡」，也不告诉操作者下一窗去哪。
+// 三件纯策略（可单测，不读台账）：
+//   ① 排序：本 run 已 admitted 的卡排在新卡前面——窗口边缘的槽位先花在能立刻
+//      推进的链条上；
+//   ② 一扇窗一次：看到小时窗拒绝就不再逐卡试同一扇窗（拒绝已由 admitSession
+//      落台账，重复尝试只会把同一事实写 N 遍）；
+//   ③ 提示：窗口满时输出一行「窗口满，N 卡留 offered 待下一窗」+ harness 建议。
+
+/** 小时窗类拒绝：全局 hourly 闸与每 harness hourly 闸是同一扇窗。 */
+export function isHourlyWindowRefusal(reason) {
+  return reason === "max-new-per-hour" || reason === "max-new-per-hour-for-harness";
+}
+
+/**
+ * 本轮的派发顺序与截断：继承轮次（本 run 已 admitted 的卡）在前，新卡在后。
+ * 稳定排序（同组内保持台账 offer 顺序），`limit` 截断发生在这之后——所以窗口
+ * 边缘的槽位先给能推进已有链条的卡，而不是按台账顺序先开新卡。
+ */
+export function prioritizeOffersForBudget({ offers = [], admittedThisRun = [], limit = Infinity } = {}) {
+  const continued = admittedThisRun instanceof Set ? admittedThisRun : new Set(admittedThisRun ?? []);
+  const taskIdOf = (t) => (typeof t === "string" ? t : t?.taskId);
+  const carrying = (offers ?? []).filter((t) => continued.has(taskIdOf(t)));
+  const fresh = (offers ?? []).filter((t) => !continued.has(taskIdOf(t)));
+  const ordered = [...carrying, ...fresh];
+  return Number.isFinite(limit) ? ordered.slice(0, Math.max(0, limit)) : ordered;
+}
+
+/**
+ * 窗口满的一行提示。纯函数：拒绝记录进、文案出。
+ * 返回 `{ windowFull, line, perCard }`：`line` 把整扇小时窗的拒绝合并成一行；
+ * `perCard` 只留非窗口原因（并发/父子配额是逐卡事实，保留可读）。
+ */
+export function budgetWindowHint({ refusals = [], harness = null, suggestion = null } = {}) {
+  const windowRefusals = (refusals ?? []).filter((r) => isHourlyWindowRefusal(r?.reason));
+  const perCard = (refusals ?? []).filter((r) => !isHourlyWindowRefusal(r?.reason));
+  if (windowRefusals.length === 0) return { windowFull: false, line: null, perCard };
+  const taskIds = [...new Set(windowRefusals.map((r) => r?.taskId).filter(Boolean))];
+  const reason = windowRefusals.some((r) => r.reason === "max-new-per-hour-for-harness")
+    ? "max-new-per-hour-for-harness" : "max-new-per-hour";
+  const sample = windowRefusals[windowRefusals.length - 1] ?? {};
+  const opened = Number.isFinite(sample.openedInWindow) ? `，本窗口已开 ${sample.openedInWindow} 个` : "";
+  const advice = suggestion?.name
+    ? `；建议改 --harness ${suggestion.name} 续跑（${suggestion.why === "declared_unlimited" ? "该 harness 声明不限每小时新建"
+      : suggestion.why === "undeclared" ? "其小时窗未声明，先试"
+        : Number.isFinite(suggestion.perHour) ? `其声明上限 ${suggestion.perHour}/h` : "余量未探"}）`
+    : "";
+  return {
+    windowFull: true,
+    line: `窗口满：${taskIds.length} 卡留 offered 待下一窗（harness=${harness ?? "?"} 小时窗拒绝 ${reason}${opened}；余卡不再逐卡重试）${advice}`,
+    perCard,
+  };
+}
+
+/**
+ * 另一个 harness 的建议：只按配置声明说事实（doubao 满 → claude，反之亦然），
+ * 不假设它此刻有余额——`why` 就是这句话的依据。
+ */
+export function budgetWindowSuggestion({ harness = null, perHourFor = () => null } = {}) {
+  const alts = ({ doubao: ["claude"], claude: ["doubao"] })[String(harness ?? "").toLowerCase()] ?? [];
+  for (const name of alts) {
+    const perHour = perHourFor(name);
+    if (perHour === Infinity) return { name, perHour, why: "declared_unlimited" };
+    if (perHour === null || perHour === undefined) return { name, perHour: null, why: "undeclared" };
+    if (Number.isFinite(perHour)) return { name, perHour, why: "finite" };
+  }
+  return null;
+}
+
 // ── 自动 regate（tide-auto-regate-on-settle 1.1）────────────────────────────
 //
 // 一张卡在 gate 判完后就地 settle，lane 的 agent 不会自己再跑
@@ -2836,9 +2908,16 @@ installExitClaimRelease({ claims, closeSessions: () => {
 // Per-harness caps come from the same ACP preference plane the conductor reads
 // (doubao ≤ 7, claude ≤ 5, total ≤ 11). Absent config = caps off.
 let harnessCaps = { perHarness: Infinity, total: Infinity, perHarnessPerHour: null };
+// 窗口满时的 harness 建议（tide-budget-aware-ordering 1.1）：只按配置声明说
+// 事实——doubao 满 → claude 的 perHarnessPerHour 若声明 unlimited 就明说依据。
+let windowSuggestion = null;
 try {
   const { harnessLimitFor } = await import("../facet/cli/harness-config.mjs");
   harnessCaps = harnessLimitFor({ name: resolvedHarnessName, config: harnessConfig });
+  windowSuggestion = budgetWindowSuggestion({
+    harness: resolvedHarnessName,
+    perHourFor: (name) => harnessLimitFor({ name, config: harnessConfig }).perHarnessPerHour,
+  });
 } catch { /* no config: caps off */ }
 const budgetRefusals = [];
 const refusalReasonOf = new Map();
@@ -2928,6 +3007,13 @@ try {
     // the next run (tide-budget-enforcement pins that). Other cards may still
     // take later rounds.
     const refusedThisRun = new Set();
+    // Budget-aware ordering (tide-budget-aware-ordering 1.1): cards this run
+    // already admitted are the lane's INHERITED rounds — the cheapest thing to
+    // spend a window-edge slot on. `windowClosed` records the first hourly-window
+    // refusal so the rest of the round is not attempted one-by-one against the
+    // same closed window (05:25: N cards, N identical lines, 0 progress).
+    const admittedThisRun = new Set();
+    let windowClosed = null;
     // A run dispatches ONLY the cards it built. For an own wave this is a
     // tautology (a fresh wave holds nothing else), but a steward round ATTACHES
     // to the plan wave (stewardAttachWaveId): that lane can still hold `offered`
@@ -2945,7 +3031,8 @@ try {
       // by admitSession itself, and the reason is printed with the report below.
       const openOffers = ownOffers(dispatchWaveId);
       const dispatchable = openOffers.filter((t) => !refusedThisRun.has(t.taskId));
-      const offeredNow = dispatchable.slice(0, limitPerRound);
+      // Ordering, then the --limit cut: inherited rounds take the slots first.
+      const offeredNow = prioritizeOffersForBudget({ offers: dispatchable, admittedThisRun, limit: limitPerRound });
       if (offeredNow.length === 0) {
         // Nothing this round can take: no card is offered at all, every offer
         // was budget-refused earlier in this run, or --limit 0 deliberately
@@ -2993,8 +3080,18 @@ try {
           budgetRefusals.push({ taskId: task.taskId, reason: admit.reason, live: admit.live, openedInWindow: admit.openedInWindow });
           refusalReasonOf.set(task.taskId, admit.reason);
           refusedThisRun.add(task.taskId);
+          if (isHourlyWindowRefusal(admit.reason)) {
+            // One window, one refusal per card is enough: the refusal is already
+            // in session_budget_refusals, and every further card in this round
+            // would hit the same closed window. Stop admitting; the cards not
+            // tried stay `offered` (the correct "still owed" state) and the run
+            // ends on the aggregated window hint instead of N identical lines.
+            windowClosed = { reason: admit.reason, openedInWindow: admit.openedInWindow, taskId: task.taskId };
+            break;
+          }
           continue;
         }
+        admittedThisRun.add(task.taskId);
         openBudgetSessions.add(sessionId);
         admitted.push({ task, sessionId });
       }
@@ -3190,8 +3287,12 @@ try {
       // for a merge round that actually drained everything it owned.
       const offersLeft = ownOffers(dispatchWaveId);
       const dispatchableLeft = offersLeft.filter((t) => !refusedThisRun.has(t.taskId)).length;
-      const decision = nextBacklogRound({ round, maxRounds, dispatched: admitted.length, offers: dispatchableLeft });
-      roundTally.push({ round, dispatched: admitted.length, promoted: promoted.offered.length, offersLeft: offersLeft.length, decision });
+      // `window_full` is this change's own round verdict: the promotion sweep
+      // above already ran (the chain advanced as far as it could), and the
+      // hourly window is closed — another round could only repeat the refusal.
+      const decision = windowClosed ? "window_full" : nextBacklogRound({ round, maxRounds, dispatched: admitted.length, offers: dispatchableLeft });
+      roundTally.push({ round, dispatched: admitted.length, promoted: promoted.offered.length, offersLeft: offersLeft.length, decision, windowFull: Boolean(windowClosed) });
+      if (windowClosed) break;
       if (decision !== "continue") break;
     }
     if (roundTally.length > 0) {
@@ -3209,8 +3310,14 @@ try {
 }
 
 if (budgetRefusals.length > 0) {
-  console.error(`[tide-run-backlog] 预算拒绝 ${budgetRefusals.length} 条（任务留 offered，本 run 不重试，交下一次 run；未丢弃）:`);
-  for (const r of budgetRefusals) console.error(`  · ${r.taskId}: ${r.reason} (live=${r.live}, openedInWindow=${r.openedInWindow})`);
+  // Window refusals collapse into ONE line (N cards, not N lines) and carry the
+  // harness suggestion; only non-window refusals keep a per-card line.
+  const hint = budgetWindowHint({ refusals: budgetRefusals, harness: resolvedHarnessName, suggestion: windowSuggestion });
+  if (hint.windowFull) console.error(`[tide-run-backlog] ${hint.line}`);
+  if (hint.perCard.length > 0) {
+    console.error(`[tide-run-backlog] 预算拒绝 ${hint.perCard.length} 条（任务留 offered，本 run 不重试，交下一次 run；未丢弃）:`);
+    for (const r of hint.perCard) console.error(`  · ${r.taskId}: ${r.reason} (live=${r.live}, openedInWindow=${r.openedInWindow})`);
+  }
 }
 
 // ── Report: a task is DONE only if the ledger says so after the gate ─────────
