@@ -24,3 +24,17 @@ tasks:
         kind: command-succeeds
         command: node --test lib/mattermost-notify.test.js
     cls: env-gated
+
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: wire-mattermost-notify
+    needs: ["1.1"]
+    files:
+      - openspec/changes/wire-mattermost-notify/notes/2026-12-12-review.md
+    acceptance:
+      - id: review-note
+        kind: file-contains
+        target: openspec/changes/wire-mattermost-notify/notes/2026-12-12-review.md
+        expect: "判据"
+    cls: codeable

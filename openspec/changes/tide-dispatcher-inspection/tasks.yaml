@@ -14,3 +14,28 @@ tasks:
         kind: command-succeeds
         command: node scripts/tide-drive.mjs --dry-run --json
     cls: codeable
+
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: tide-dispatcher-inspection
+    needs: ["1.1"]
+    files:
+      - openspec/changes/tide-dispatcher-inspection/notes/2026-12-12-review.md
+    acceptance:
+      - id: review-note
+        kind: file-contains
+        target: openspec/changes/tide-dispatcher-inspection/notes/2026-12-12-review.md
+        expect: "判据"
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-dispatcher-inspection
+    needs: ["2.1"]
+    files: []
+    acceptance:
+      - id: strict-verified
+        kind: command-succeeds
+        command: npx openspec validate tide-dispatcher-inspection --strict
+    cls: codeable
