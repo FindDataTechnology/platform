@@ -43,7 +43,7 @@ import {
   readActivityFeed,
   readAttentionQueue,
 } from "./tide-human-board.js";
-import { registerTideOverviewRoutes } from "./tide-overview-routes.js";
+import { registerTideOverviewRoutes, createStoriesCache } from "./tide-overview-routes.js";
 import * as ledger from "../lib/wave-ledger.js";
 
 const require = createRequire(import.meta.url);
@@ -441,6 +441,8 @@ test("recordAskEvent: task.ask lands with session, 200-char prompt and an eventI
 
   const events = ledger.listTaskEvents("bl-ask-1").filter((e) => e.kind === "task.ask");
   assert.equal(events.length, 1);
+  // spec (有会话的 ask 可追溯): the detail carries BOTH taskId and the sessionId.
+  assert.equal(events[0].detail.taskId, "bl-ask-1");
   assert.equal(events[0].detail.sessionId, "sess-42");
   assert.equal(events[0].detail.missing_session, false);
   assert.equal(events[0].detail.harness, "doubao");
@@ -457,6 +459,54 @@ test("recordAskEvent: task.ask lands with session, 200-char prompt and an eventI
   assert.ok(last.id > withSession.eventId);
 
   assert.deepEqual(ledger.recordAskEvent("bl-nope", { prompt: "x" }), { ok: false, code: "not_found" });
+});
+
+// ── stories TTL cache (add-human-tide-board 2.2 / review BLOCK 2) ──────────
+// The stories face rebuilt buildBoard on every request (6.5–22s, event loop
+// blocked). The cache must actually save the rebuild, must expire by TTL, and
+// must report the CACHE time as sampledAt — a hit is never stamped as fresh.
+
+test("stories cache: hits within TTL skip the rebuild, a miss after TTL rebuilds", async () => {
+  let clock = 1_000_000;
+  let builds = 0;
+  const cache = createStoriesCache({ ttlMs: 30_000, now: () => clock });
+  const build = async () => ({ n: ++builds });
+
+  const first = await cache.load("k", build);
+  assert.equal(first.cached, false);
+  assert.equal(first.board.n, 1);
+  assert.equal(first.at, 1_000_000, "sampledAt is the build moment");
+
+  clock += 10_000;
+  const hit = await cache.load("k", build);
+  assert.equal(hit.cached, true);
+  assert.equal(hit.board.n, 1, "a hit must not rebuild");
+  assert.equal(hit.at, 1_000_000, "a hit reports the CACHE time, not the request time");
+  assert.equal(builds, 1);
+
+  clock += 30_000; // 40s after the build → expired
+  const fresh = await cache.load("k", build);
+  assert.equal(fresh.cached, false);
+  assert.equal(fresh.board.n, 2);
+  assert.equal(builds, 2);
+
+  // A different key is a different board: product filters must never cross-hit.
+  const other = await cache.load("other", build);
+  assert.equal(other.board.n, 3);
+});
+
+test("stories cache: concurrent misses share ONE build (no stampede)", async () => {
+  let builds = 0;
+  const cache = createStoriesCache({ ttlMs: 30_000, now: () => 5_000 });
+  const build = async () => {
+    builds += 1;
+    await new Promise((r) => setTimeout(r, 20));
+    return { n: builds };
+  };
+  const [a, b] = await Promise.all([cache.load("k", build), cache.load("k", build)]);
+  assert.equal(builds, 1);
+  assert.equal(a.board.n, 1);
+  assert.equal(b.board.n, 1);
 });
 
 // ── routes over a REAL temp ledger (assembled, not mocked) ─────────────────
@@ -526,6 +576,15 @@ test("routes: attention/activity/stories are mounted, authenticated and honest",
     assert.equal(stories.status, 200);
     assert.equal(stories.body.totals.stories, 2);
     assert.equal(stories.body.gateSource, "ledger");
+    assert.equal(stories.body.cached, false, "the first request builds");
+
+    // Second request inside the TTL: the SAME buildBoard result, honestly
+    // marked cached — and sampledAt is the build time, not "now".
+    const again = await fetch(`${base}/api/tide/stories`).then(async (r) => ({ status: r.status, body: await r.json() }));
+    assert.equal(again.status, 200);
+    assert.equal(again.body.cached, true, "the second request inside TTL is a cache hit");
+    assert.equal(again.body.sampledAt, stories.body.sampledAt);
+    assert.equal(again.body.totals.stories, 2);
 
     for (const route of ["/api/tide/attention", "/api/tide/activity", "/api/tide/stories"]) {
       const anon = await fetch(`${hostedBase}${route}`);
@@ -606,5 +665,40 @@ test("routes: an unreadable ledger answers 503 with error.reason (not 200 + zero
     assert.equal(hostedAttention.intervention.reason, "login_configured");
   } finally {
     await new Promise((r) => authedServer.close(r));
+  }
+});
+
+// ── board-probe scheduled reader (add-human-tide-board 2.2 / review BLOCK 4) ─
+// The human-board probe had no timed reader. tide inspect IS the timer (drive
+// runs it --apply every 15s); these tests pin its throttle and its honest
+// failure reporting — a broken probe must not read as clean.
+const inspect = await import("../scripts/tide-inspect.mjs");
+
+test("board-probe reader: shouldRunProbe is first-run-then-throttled", () => {
+  assert.equal(inspect.shouldRunProbe({ lastAt: null, now: 1_000 }), true);
+  assert.equal(inspect.shouldRunProbe({ lastAt: 1_000, now: 1_000 + 29_999, everyMs: 30_000 }), false);
+  assert.equal(inspect.shouldRunProbe({ lastAt: 1_000, now: 1_000 + 30_000, everyMs: 30_000 }), true);
+});
+
+test("board-probe reader: a failing probe is recorded not-ok, throttled, then re-run", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tide-probe-reader-"));
+  const stateFile = path.join(dir, "state.json");
+  const corrupt = path.join(dir, "tide.db");
+  fs.writeFileSync(corrupt, "garbage".repeat(100));
+  try {
+    // Real probe script, real (corrupt) ledger → probe exits 1, reader records it.
+    const out = inspect.runBoardProbe({ db: corrupt, now: 5_000, everyMs: 30_000, stateFile });
+    assert.equal(out.lastAt, 5_000);
+    assert.equal(out.ok, false, "a probe that cannot read the ledger must not read as clean");
+    assert.notEqual(out.rc, 0);
+    assert.ok(Array.isArray(out.failedFaces));
+    // Throttle: a second call inside the window returns the persisted verdict, does not re-run.
+    assert.deepEqual(inspect.runBoardProbe({ db: corrupt, now: 5_001, everyMs: 30_000, stateFile }), out);
+    // After the window it re-runs (still failing → still recorded).
+    const later = inspect.runBoardProbe({ db: corrupt, now: 5_000 + 30_000, everyMs: 30_000, stateFile });
+    assert.equal(later.ok, false);
+    assert.equal(later.lastAt, 5_000 + 30_000);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });

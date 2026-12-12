@@ -25,6 +25,43 @@ const require = createRequire(import.meta.url);
 
 const WAVE_LIMIT = 50;
 
+// ── stories TTL cache (add-human-tide-board 2.2 / review BLOCK 2) ───────────
+// buildBoard re-reads every blueprint + per-story ledger verdict: measured
+// 6.5–22s per call, blocking the whole facet event loop (the attention first
+// screen hung 22s behind a stories request). design.md:79 fixes the remedy: an
+// in-memory TTL cache whose `sampledAt` is the CACHE time — a hit must never
+// be stamped as if it had just been read live.
+export const STORIES_TTL_MS = 30_000;
+
+export function createStoriesCache({ ttlMs = STORIES_TTL_MS, now = Date.now } = {}) {
+  let entry = null; // { key, at, board }
+  let pending = null; // { key, promise } — concurrent misses share ONE build
+  const cache = {
+    get(key) {
+      return entry && entry.key === key && now() - entry.at < ttlMs ? entry : null;
+    },
+    /**
+     * Returns { at, board, cached } — `at` is the CACHE time (the moment the
+     * board was built), never the request time. A build in flight is joined,
+     * not duplicated: one 20s build, one event-loop block, not two.
+     */
+    async load(key, build) {
+      const hit = cache.get(key);
+      if (hit) return { ...hit, cached: true };
+      if (pending?.key === key) return { ...(await pending.promise), cached: false };
+      const at = now();
+      const promise = build().then((board) => (entry = { key, at, board }));
+      pending = { key, promise };
+      try {
+        return { ...(await promise), cached: false };
+      } finally {
+        if (pending?.promise === promise) pending = null;
+      }
+    },
+  };
+  return cache;
+}
+
 export function tideDbPath({ env = process.env } = {}) {
   return env.TIDE_DB || path.join(homedir(), ".facet", "tide.db");
 }
@@ -194,9 +231,12 @@ export function registerTideOverviewRoutes(app, {
   posture = null,
   // Test seam only: production always gets the one verdict source (D2).
   buildBoardFn = buildBoard,
+  // Test seam only: the stories TTL window (see createStoriesCache).
+  storiesTtlMs = STORIES_TTL_MS,
 } = {}) {
   if (typeof resolveUser !== "function") throw new TypeError("registerTideOverviewRoutes requires resolveUser(req)");
   const file = dbFile || tideDbPath();
+  const storiesCache = createStoriesCache({ ttlMs: storiesTtlMs });
 
   // Cross-origin read (tide-board-runtime-config): the dashboard may load from
   // a different origin than the broker. These routes are read-only and
@@ -326,7 +366,6 @@ export function registerTideOverviewRoutes(app, {
 
   app.get("/api/tide/stories", async (req, res) => {
     if (!authFail(req, res)) return;
-    const now = Date.now();
     const product = typeof req.query?.product === "string" ? req.query.product.trim() || null : null;
     try {
       // buildBoard is the ONLY verdict source (D2). A ledger it cannot read is
@@ -337,18 +376,23 @@ export function registerTideOverviewRoutes(app, {
       // file on first use, and a read face must not write. Zero gates is the
       // honest answer for a machine with no ledger yet.
       const ledgerExists = existsSync(file);
-      const board = await buildBoardFn({
-        product,
-        dbPath: ledgerExists ? file : null,
-        gates: ledgerExists ? undefined : new Map(),
-        now: new Date(now).toISOString(),
-      });
-      const payload = buildStoryPanorama({ board, now, root: board.root ?? null });
+      const key = `${file}\u0000${product ?? ""}\u0000${ledgerExists ? "ledger" : "noledger"}`;
+      const { at, board, cached } = await storiesCache.load(key, () =>
+        buildBoardFn({
+          product,
+          dbPath: ledgerExists ? file : null,
+          gates: ledgerExists ? undefined : new Map(),
+          now: new Date().toISOString(),
+        }),
+      );
+      // sampledAt is the CACHE time — a hit is honestly older than the request,
+      // and the response says so (`cached: true`).
+      const payload = { ...buildStoryPanorama({ board, now: at, root: board.root ?? null }), cached };
       res.setHeader("Cache-Control", "no-store");
       res.status(payload.ok ? 200 : 503).json(payload);
     } catch (err) {
       console.error("[tide-stories] read failed:", err?.message ?? err);
-      res.status(503).json(buildStoryPanorama({ now, error: { reason: "build_board_failed", detail: String(err?.message ?? err).slice(0, 200) } }));
+      res.status(503).json(buildStoryPanorama({ now: Date.now(), error: { reason: "build_board_failed", detail: String(err?.message ?? err).slice(0, 200) } }));
     }
   });
 }

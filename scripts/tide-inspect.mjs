@@ -20,6 +20,8 @@
 // Exit: 0 = clean or healed; 1 = issues found in report-only mode; 2 = usage.
 
 import { execFileSync } from "node:child_process";
+import { readFileSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import os from "node:os";
 import path from "node:path";
 
@@ -44,8 +46,7 @@ const runnerAliveFor = (changeId) => {
 };
 
 // ── pure planner (testable without a ledger) ────────────────────────────────
-export function planInspection({ runningCards = [], budgetRows = [], now = Date.now(), graceMs = 120_000, liveSessions = 0, maxLive = Infinity } = {}) {
-  const reclaim = [];
+export function planInspection({ runningCards = [], budgetRows = [], now = Date.now(), graceMs = 120_000, liveSessions = 0, maxLive = Infinity } = {}) {  const reclaim = [];
   for (const c of runningCards) {
     if (c.runnerAlive) continue;
     if (now - (c.updatedAt ?? 0) < graceMs) continue;
@@ -74,6 +75,53 @@ export function planInspection({ runningCards = [], budgetRows = [], now = Date.
   return { reclaim, closeBudget, overCeiling };
 }
 
+// ── scheduled reader for the human-board probe (add-human-tide-board 2.2) ───
+// Review BLOCK 4: scripts/probe-human-board.mjs was a probe nobody read on a
+// timer — a broken read face (DB moved, driver missing, posture flipped) would
+// wake no one. This inspection is already the timer (drive runs it --apply
+// every 15s; the dispatcher reads --json hourly), so the probe hangs here,
+// throttled by PROBE_EVERY_MS, its last verdict persisted so a failed run is
+// re-printed on every inspection until it heals — not only inside one window.
+const PROBE_SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), "probe-human-board.mjs");
+const PROBE_STATE = process.env.TIDE_BOARD_PROBE_STATE || path.join(os.homedir(), ".facet", "tide-board-probe.state.json");
+const PROBE_EVERY_MS = Number(process.env.TIDE_BOARD_PROBE_EVERY_MS || 30 * 60_000);
+const PROBE_TIMEOUT_MS = Number(process.env.TIDE_BOARD_PROBE_TIMEOUT_MS || 120_000);
+
+export function shouldRunProbe({ lastAt = null, now = Date.now(), everyMs = PROBE_EVERY_MS } = {}) {
+  return !Number.isFinite(lastAt) || now - lastAt >= everyMs;
+}
+
+export function runBoardProbe({ db = DB, now = Date.now(), everyMs = PROBE_EVERY_MS, stateFile = PROBE_STATE, script = PROBE_SCRIPT } = {}) {
+  let state = null;
+  try { state = JSON.parse(readFileSync(stateFile, "utf8")); } catch { /* first run */ }
+  if (!shouldRunProbe({ lastAt: state?.lastAt ?? null, now, everyMs })) return state;
+  let rc = -1;
+  let summary = null;
+  let error = null;
+  try {
+    const out = execFileSync(process.execPath, [script, "--db", db, "--json"], {
+      encoding: "utf8",
+      timeout: PROBE_TIMEOUT_MS,
+      maxBuffer: 32 << 20,
+    });
+    rc = 0;
+    try { summary = JSON.parse(out); } catch { error = "probe_output_unparseable"; }
+  } catch (err) {
+    rc = typeof err?.status === "number" ? err.status : -1;
+    error = String(err?.stderr || err?.message || err).trim().split("\n").pop()?.slice(0, 300) ?? "probe_failed";
+    try { summary = JSON.parse(err?.stdout ?? "null"); } catch { /* rc already says it */ }
+  }
+  const next = {
+    lastAt: now,
+    rc,
+    ok: rc === 0,
+    error,
+    failedFaces: summary ? ["attention", "stories", "activity"].filter((f) => summary?.[f]?.ok === false) : [],
+  };
+  try { writeFileSync(stateFile, JSON.stringify(next, null, 2)); } catch { /* best-effort */ }
+  return next;
+}
+
 function main() {
   const now = Date.now();
   const runningCards = sql(
@@ -93,17 +141,21 @@ function main() {
 
   const maxLive = Number(process.env.TIDE_SESSION_MAX_LIVE || 10);
   const plan = planInspection({ runningCards, budgetRows, now, graceMs, liveSessions: budgetRows.length, maxLive });
+  // The probe is read-side only (a broken read face is what it detects), so it
+  // runs on every inspection path, throttle permitting.
+  const probe = runBoardProbe({ db: DB, now });
 
   if (!apply) {
     if (asJson) {
-      console.log(JSON.stringify({ db: DB, graceMs, apply, runningCards: runningCards.length, openSessions: budgetRows.length, ...plan }, null, 2));
+      console.log(JSON.stringify({ db: DB, graceMs, apply, runningCards: runningCards.length, openSessions: budgetRows.length, ...plan, boardProbe: probe }, null, 2));
     } else {
       console.log(`tide inspect${plan.reclaim.length || plan.closeBudget.length || plan.overCeiling ? "" : " (clean)"}: running=${runningCards.length} sessions=${budgetRows.length} reclaim=${plan.reclaim.length} budget-leak=${plan.closeBudget.length} over-ceiling=${plan.overCeiling ? plan.overCeiling.over : 0}${plan.reclaim.length || plan.closeBudget.length ? " [report-only; --apply to heal]" : ""}`);
       for (const r of plan.reclaim) console.log(`  ✗ orphan-runner ${r.taskId}（${Math.round(r.ageMs / 1000)}s 无 runner）`);
       for (const b of plan.closeBudget) console.log(`  ✗ budget-leak ${b.sessionId}（task=${b.taskId || "?"} status=${b.taskStatus || "?"}）`);
       if (plan.overCeiling) console.log(`  ✗ over-ceiling live=${plan.overCeiling.liveSessions} > maxLive=${plan.overCeiling.maxLive}（活会话越限，只报不治）`);
+      if (probe && !probe.ok) console.log(`  ✗ board-probe rc=${probe.rc}${probe.failedFaces.length ? ` faces=${probe.failedFaces.join(",")}` : ""}${probe.error ? ` — ${probe.error}` : ""}（人看板读面探针失败）`);
     }
-    return plan.reclaim.length || plan.closeBudget.length || plan.overCeiling ? 1 : 0;
+    return plan.reclaim.length || plan.closeBudget.length || plan.overCeiling || (probe && !probe.ok) ? 1 : 0;
   }
 
   let healed = 0;
@@ -128,13 +180,14 @@ function main() {
   }
 
   if (asJson) {
-    console.log(JSON.stringify({ db: DB, graceMs, apply, healed, ...plan }, null, 2));
+    console.log(JSON.stringify({ db: DB, graceMs, apply, healed, ...plan, boardProbe: probe }, null, 2));
   } else {
     console.log(`tide inspect --apply: healed=${healed} reclaim=${plan.reclaim.length} budget-leak=${plan.closeBudget.length}${healed === 0 ? " (clean)" : ""}`);
     for (const r of plan.reclaim) console.log(`  ✓ reclaimed ${r.taskId}`);
     for (const b of plan.closeBudget) console.log(`  ✓ closed session ${b.sessionId}`);
+    if (probe && !probe.ok) console.log(`  ✗ board-probe rc=${probe.rc}${probe.failedFaces.length ? ` faces=${probe.failedFaces.join(",")}` : ""}${probe.error ? ` — ${probe.error}` : ""}（人看板读面探针失败）`);
   }
-  return 0;
+  return probe && !probe.ok ? 1 : 0;
 }
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname);
