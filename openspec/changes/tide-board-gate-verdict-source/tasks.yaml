@@ -1,0 +1,21 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-board-gate-verdict-source
+    files:
+      - scripts/tide-blueprint.mjs
+      - lib/story-verdict.js
+    acceptance:
+      - id: review-source-read
+        kind: file-contains
+        target: scripts/tide-blueprint.mjs
+        expect: "listReviews"
+      - id: review-verdict-field
+        kind: file-contains
+        target: lib/story-verdict.js
+        expect: "reviewVerdict"
+      - id: blueprint-tests-green
+        kind: command-succeeds
+        command: node --test scripts/test-tide-blueprint-trace.mjs
+    cls: codeable
