@@ -1,0 +1,17 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-admit-review-cross-wave
+    files:
+      - scripts/tide.mjs
+      - lib/wave-ledger.js
+    acceptance:
+      - id: cross-wave-read
+        kind: file-contains
+        target: scripts/tide.mjs
+        expect: "listReviewsAcrossWaves"
+      - id: task-plan-tests-green
+        kind: command-succeeds
+        command: node --test server/tide-task-plan.test.js
+    cls: codeable
