@@ -126,7 +126,7 @@ function latestGateOf(taskId) {
   }
 }
 
-export function planRound({ changes, repo = REPO } = {}) {
+export function planRound({ changes } = {}) {
   // Pure planner: changes = [{changeId, cards:[{taskId,status,kind}|…], archived, admitOk}]
   // Returns {launch:[…], skip:[{changeId, reason}]}.
   const launch = [];
