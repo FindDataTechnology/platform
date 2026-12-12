@@ -7,3 +7,5 @@
 - merge --no-ff integrate/tide: exit 0, "Already up to date." — change commits (f6bc093fb/d89804996/b1fac6b1f) are already ancestors of the branch tip; 0 new commits to move
 - openspec validate --strict: exit 0
 - 2026-12-12 13:42:44 +0800
+- post-merge admit: exit 0
+- landed: origin/integrate/tide 849efab98
