@@ -6,6 +6,7 @@ tasks:
     files:
       - scripts/tide.mjs
       - lib/wave-ledger.js
+      - scripts/tide-blueprint.mjs
     acceptance:
       - id: cross-wave-read
         kind: file-contains
@@ -17,4 +18,8 @@ tasks:
       - id: admit-cli-smoke
         kind: command-succeeds
         command: node scripts/tide.mjs admit --change career-wave1-compat-entry --json
+      - id: board-ignores-merge
+        kind: file-contains
+        target: scripts/tide-blueprint.mjs
+        expect: "merge"
     cls: codeable
