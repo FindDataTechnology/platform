@@ -156,3 +156,16 @@ test("orphan reclaim：45 分钟龄的 running 卡 + 无 runner 进程 → 回�
   assert.match(src, /task\.orphan_reclaimed/, "回收必须落台账事件（审计）");
   assert.match(src, /tide-run-backlog\\?\.mjs --changes \$\{changeId\}/, "liveness 按 change 的 runner 进程判");
 });
+
+// merge 占位卡的 block 是「缺 review/verify 段」，力-redo 实施卡永远修不好（22:00 实锤）
+test("负例：只缺 review/verify 段的 merge 占位卡 block → 不触发 rework（不发散死循环）", () => {
+  const { launch } = planRound({
+    changes: [{
+      changeId: "demo", admitOk: false,
+      cards: [],
+      blockedJudgement: [], // main() 已排除 --merge 卡
+      implementIds: ["bl-demo--1.1"],
+    }],
+  });
+  assert.equal(launch.length, 0, "没有 blocked 判词时绝不 rework");
+});

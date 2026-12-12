@@ -296,8 +296,16 @@ function main() {
       c.cards = c.cards.filter((t) => {
         if (t.status !== "ready" && t.status !== "offered") return true; // queued = needs-chain, real
         const g = latestGateOf(t.taskId);
-        const isJudgement = t.kind === "review" || t.kind === "verify";
+        // The MERGE placeholder is kind=review but its block is the admission
+        // gate (missing review/verify SEGMENTS) — re-running the implementer
+        // can never create those segments, so it must never enter the rework
+        // trigger (measured 22:00: budget-aware-ordering's merge card looped
+        // force-redo on a done implement card every 4 minutes, done 167→166).
+        const isMergePlaceholder = t.taskId.endsWith("--merge");
+        const isJudgement = !isMergePlaceholder && (t.kind === "review" || t.kind === "verify");
         if (isJudgement && g && g.verdict === "block") { blockedJudgement.push(t); return false; }
+        // A blocked merge placeholder is also not pool work: steward owns it.
+        if (isMergePlaceholder && g && g.verdict === "block") return false;
         const ciOnly = g && g.verdict !== "pass" && Array.isArray(g.missing) && g.missing.length === 1 && g.missing[0] === "ci";
         return !ciOnly;
       });
