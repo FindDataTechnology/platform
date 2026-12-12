@@ -111,3 +111,17 @@ test("in-flight：inFlight 判定为真的 change 不进 planned（heldBack 带�
   assert.match(src, /heldBack\.push/, "被拦的必须留理由，不得静默");
   assert.match(src, /fleetTag/, "每次派发 fleet 名唯一（死 lane 的 open wave 不再堵住后续）");
 });
+
+test("steward 模式：只派 admitOk+mergeDue 的卡，绝不落进 pool 分支（19:17 实测 bug）", () => {
+  const { launch, skip } = planRound({
+    steward: true,
+    changes: [
+      { changeId: "ok", admitOk: true, cards: [{ taskId: "bl-ok--merge", status: "ready", kind: "review" }] },
+      { changeId: "noAdmit", admitOk: false, cards: [{ taskId: "bl-noAdmit--1.1", status: "ready", kind: "implement" }] },
+    ],
+  });
+  assert.equal(launch.length, 1);
+  assert.equal(launch[0].changeId, "ok");
+  assert.equal(launch[0].mode, "steward");
+  assert.ok(skip.some((s) => s.changeId === "noAdmit" && /admit/.test(s.reason)));
+});

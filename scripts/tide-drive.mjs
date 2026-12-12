@@ -141,7 +141,7 @@ function latestGateOf(taskId) {
   }
 }
 
-export function planRound({ changes, rework = false, firstDispatch = false } = {}) {
+export function planRound({ changes, rework = false, firstDispatch = false, steward = false } = {}) {
   // Pure planner: changes = [{changeId, cards:[{taskId,status,kind}|…], archived, admitOk}]
   // Returns {launch:[…], skip:[{changeId, reason}]}.
   // rework=true: a BLOCKED change is work, not a dead end — the review verdict
@@ -174,6 +174,13 @@ export function planRound({ changes, rework = false, firstDispatch = false } = {
     const live = (c.cards ?? []).filter((t) => ["ready", "queued", "offered"].includes(t.status));
     const nonMerge = live.filter((t) => t.kind !== "review" || !t.taskId.endsWith("--merge"));
     const mergeDue = live.some((t) => t.taskId.endsWith("--merge") && (t.status === "ready" || t.status === "offered"));
+    if (steward) {
+      // A steward round ONLY closes merge cards whose admission passes — it is
+      // never a pool round (bug 19:17: admitted changes fell through to pool).
+      if (c.admitOk && mergeDue) launch.push({ changeId: c.changeId, mode: "steward" });
+      else skip.push({ changeId: c.changeId, reason: c.admitOk ? "no merge card due" : "admit not passing" });
+      continue;
+    }
     if (c.admitOk && mergeDue) { launch.push({ changeId: c.changeId, mode: "steward" }); continue; }
     if (nonMerge.length === 0) { skip.push({ changeId: c.changeId, reason: "no non-merge work pending (steward/CI owns the rest)" }); continue; }
     launch.push({ changeId: c.changeId, mode: "pool" });
@@ -219,14 +226,19 @@ function main() {
     return { changeId, cards, implementIds, neverRegistered: firstDispatchMode, archived: archivedOf(changeId) };
   });
   // ci-only-pending cards are "waiting", not "work" — drop them from the card
-  // set so the planner sees the honest shape.
-  for (const c of changes) {
-    c.cards = c.cards.filter((t) => {
-      if (t.status !== "ready" && t.status !== "offered") return true; // queued = needs-chain, real
-      const g = latestGateOf(t.taskId);
-      const ciOnly = g && g.verdict !== "pass" && Array.isArray(g.missing) && g.missing.length === 1 && g.missing[0] === "ci";
-      return !ciOnly;
-    });
+  // set so the POOL planner sees the honest shape. Steward mode must NOT drop
+  // them: a merge placeholder waiting on ci is exactly what the steward round
+  // exists to close once the snapshot turns green (measured 19:15: two
+  // admissible merge cards were skipped because this filter ran in every mode).
+  if (!stewardMode) {
+    for (const c of changes) {
+      c.cards = c.cards.filter((t) => {
+        if (t.status !== "ready" && t.status !== "offered") return true; // queued = needs-chain, real
+        const g = latestGateOf(t.taskId);
+        const ciOnly = g && g.verdict !== "pass" && Array.isArray(g.missing) && g.missing.length === 1 && g.missing[0] === "ci";
+        return !ciOnly;
+      });
+    }
   }
   // Admission for steward mode (read-only CLI call).
   if (stewardMode) {
@@ -237,7 +249,7 @@ function main() {
       } catch { c.admitOk = false; }
     }
   }
-  const { launch, skip } = planRound({ changes, rework: reworkMode, firstDispatch: firstDispatchMode });
+  const { launch, skip } = planRound({ changes, rework: reworkMode, firstDispatch: firstDispatchMode, steward: stewardMode });
 
   // In-flight guard (12-12 19:00 user): the same change was re-launched every
   // 4-minute drive cycle while its lane still ran; the newborn lane died at
