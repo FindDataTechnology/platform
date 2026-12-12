@@ -911,6 +911,14 @@ export const ROLE_PRODUCT_PROBES = Object.freeze({
     product: "worktree HEAD 越过基线（merge commit / ref 变化）",
     probe: "head-advanced",
   }),
+  proposer: Object.freeze({
+    product: "白名单内文件变化（change skeleton：proposal/design/tasks.yaml）",
+    probe: "deliverable-files",
+  }),
+  dispatcher: Object.freeze({
+    product: "drive 报告事件（本轮派发计划落台账）",
+    probe: "drive-report",
+  }),
   implementer: Object.freeze({
     product: "白名单内文件变化或交付 commit",
     probe: "deliverable-files",
@@ -984,6 +992,16 @@ export function roleProductProbe({ role = null, taskId = null, evidence = {} } =
       reason: ok ? null : `最新 task.gate 的 byRole=${byRole ?? "unknown"}（不是 verifier，不能替验证岗自证）`,
       evidence: { byRole, verdict: typeof detail.verdict === "string" ? detail.verdict : null },
     };
+  }
+
+  if (key === "dispatcher") {
+    // dispatcher 回合的产物是台账行（drive 计划/启动的波次），不是文件；由
+    // tide drive 自身审计。探针判不了不是判负——绝不把调度回合按「无产物」打死。
+    const report = evidence.driveReport ?? null;
+    if (report && typeof report === "object") {
+      return { ...base, status: "pass", ok: true, evidence: { planned: report.planned ?? null, launched: report.launched ?? null } };
+    }
+    return { ...base, reason: "dispatcher 回合无文件产物可判（产物是 drive 台账行）——不拦" };
   }
 
   if (key === "steward") {
@@ -1418,10 +1436,17 @@ const ROLE_AGENTS = Object.freeze({
   verifier: "tide-verifier",
   reviewer: "tide-reviewer",
   steward: "tide-steward",
+  // 用户 12-12 硬定性：「不存在一个不是智能体的岗位」。两个长期由协调会话人肉
+  // 扮演的岗位正式进编制——tide-dispatch（协调：读板→出计划→派卡）与
+  // tide-proposer（提案：蓝图缺口→change skeleton）。两者都在 pack manifest 里
+  // 已有 agent 定义；这里只补 lane 认领映射。--role dispatcher / proposer 的
+  // 回合产物由 role-product-probe 表校验（wave 行/报告事件 / skeleton 目录）。
+  dispatcher: "tide-dispatch",
+  proposer: "tide-proposer",
 });
 const ROLE = (arg("role", "implementer") || "implementer").toLowerCase(); // implementer | verifier | reviewer | steward
 if (!ROLE_AGENTS[ROLE]) {
-  console.error(`tide-run-backlog: unknown --role '${ROLE}'（implementer|verifier|reviewer|steward）`);
+  console.error(`tide-run-backlog: unknown --role '${ROLE}'（implementer|verifier|reviewer|steward|dispatcher|proposer）`);
   return 2;
 }
 const IMPLEMENTER = ROLE_AGENTS[ROLE];

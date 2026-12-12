@@ -53,7 +53,7 @@ import { runCwdOf } from "../server/tide-task-card.js";
 //              and dispatched INTO the package.
 const HOME_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const REPO = process.cwd();
-const TIDE_COMMANDS = ["status", "budget", "list", "show", "events", "watch", "admit", "review-state", "dispatch", "ask", "cancel", "requeue", "wave", "pair-repair", "env-round", "reconcile", "blueprint"];
+const TIDE_COMMANDS = ["status", "budget", "list", "show", "events", "watch", "admit", "review-state", "dispatch", "ask", "cancel", "requeue", "wave", "pair-repair", "env-round", "reconcile", "blueprint", "drive"];
 
 /**
  * The exec-type worker scripts this wrapper delegates to. They live in
@@ -61,7 +61,7 @@ const TIDE_COMMANDS = ["status", "budget", "list", "show", "events", "watch", "a
  * bundled CLI (see runTideScript) so a global install never needs them as
  * files. `resolveTideScript` is the transitional file fallback.
  */
-export const TIDE_SCRIPTS = ["tide-run-backlog.mjs", "tide-pair-repair.mjs", "tide-env-round.mjs"];
+export const TIDE_SCRIPTS = ["tide-run-backlog.mjs", "tide-pair-repair.mjs", "tide-env-round.mjs", "tide-drive.mjs"];
 
 /**
  * Resolve one worker script to an absolute path, in the order that makes the
@@ -1558,6 +1558,13 @@ async function main(argv) {
   if (cmd === "reconcile") {
     const { reconcileMain } = await import("./tide-reconcile.mjs");
     return await reconcileMain(argv.slice(1), ledger);
+  }
+
+  if (cmd === "drive") {
+    // The DISPATCH PLANE as a tide verb (user 12-12: 任务池→自动协调岗位处理,
+    // 不靠会话里的手写循环). One round: read the pool, skip archived /
+    // steward-due / ci-only-pending changes, launch lanes under the WIP gate.
+    return await runTideScript("tide-drive.mjs", argv.slice(1));
   }
 
   console.error(`tide: 未知子命令「${cmd}」——tide help 看用法`);

@@ -1,0 +1,216 @@
+#!/usr/bin/env node
+// ── tide-drive: the DISPATCH PLANE as a tide verb (user 12-12) ──────────────
+//
+// WHY THIS EXISTS (user ruling, 12-12 16:50):
+//   「不应该是靠你的智力水平保证池子有人做，而是要靠机制更好的实施……任务池达到
+//   一定的数量，就自动的让某个岗位协调处理，然后那个岗位可以叫停一些任务的计数」
+// The coordinator's hand-written /tmp shell loops were the dispatch plane — they
+// died with the session and their change list was hand-maintained. This verb is
+// that plane promoted into tide itself: ONE round of "read the pool → decide
+// what dispatchable → launch lanes under the WIP/budget gate". The launchd job
+// `cloud.finddata.tide-dispatch` calls it every few minutes; no session owns it.
+//
+// WHAT ONE ROUND DOES
+//   1. Read the ledger: every change with pending cards (ready/queued/offered).
+//   2. Apply the skip rules (identical to the ones the shell loops learned the
+//      hard way today):
+//        · archived change (openspec/changes/archive/*-<ch>) → skip: the merge
+//          already landed; its open cards wait on an external event (ci), and
+//          re-dispatching burns slots (12-12: bel burned 4 rounds in 25 min).
+//        · merge placeholder ready/offered → that is the STEWARD round's job,
+//          never the implementer pool.
+//        · the only pending work is a card whose latest task.gate is
+//          ci-only-pending → skip: wait for the CI reader's regate.
+//   3. Launch `tide-run-backlog` lanes for the rest, respecting:
+//        · --limit lanes per round (default: free WIP slots),
+//        · the ledger's own budget gate (admitSession refuses; the lane reports),
+//        · dual-harness routing: doubao first; when its hourly window is nearly
+//          exhausted (>=28 of 30) overflow to claude (perHour unlimited).
+//   4. Steward mode (--steward): for changes whose admit passes (可合), run the
+//      merge round instead of the implementer lane.
+//
+// Every launch is a real detached process writing /tmp/drive-<slug>.log; the
+// verdicts land in the ledger like any other lane. drive itself is stateless.
+//
+// USAGE
+//   tide drive [--dry-run] [--json] [--limit N] [--steward] [--min-ready N]
+//        [--db path] [--repo path]
+// Exit: 0 = round completed (launches or none needed); 2 = usage/ledger error.
+
+import { execFileSync, spawn } from "node:child_process";
+import { existsSync, readdirSync, openSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+const REPO = process.env.TIDE_DRIVE_REPO || process.cwd();
+const DB = process.env.TIDE_DB || path.join(os.homedir(), ".facet", "tide.db");
+
+const argv = process.argv.slice(2);
+const has = (n) => argv.includes(`--${n}`);
+const val = (n, d = null) => {
+  const i = argv.indexOf(`--${n}`);
+  if (i >= 0 && argv[i + 1] && !argv[i + 1].startsWith("--")) return argv[i + 1];
+  const kv = argv.find((a) => a.startsWith(`--${n}=`));
+  return kv ? kv.slice(n.length + 3) : d;
+};
+const dryRun = has("dry-run");
+const asJson = has("json");
+const stewardMode = has("steward");
+const limit = Math.max(0, Number(val("limit", "6")));
+const minReady = Math.max(1, Number(val("min-ready", "1")));
+
+function sql(query) {
+  // `.timeout` instead of a PRAGMA statement: sqlite3 echoes the pragma's own
+  // result ("5000") as a data line, which poisoned the first row (changeId=5000).
+  const out = execFileSync("sqlite3", ["-cmd", ".timeout 5000", DB, query], {
+    encoding: "utf8",
+    maxBuffer: 32 << 20,
+  }).trim();
+  return out ? out.split("\n") : [];
+}
+
+function ledgerRow(changeId) {
+  // Aggregate the change's live cards across ALL waves (cross-wave admit rule).
+  const rows = sql(
+    `SELECT task_id, status, kind, needs FROM task_ledger
+      WHERE change_id='${changeId.replace(/'/g, "''")}'
+        AND status IN ('ready','queued','offered','running')`,
+  );
+  return rows.map((r) => {
+    const [taskId, status, kind, needs] = r.split("|");
+    return { taskId, status, kind, needs: needs || "" };
+  });
+}
+
+function archivedOf(changeId) {
+  const dir = path.join(REPO, "openspec", "changes", "archive");
+  if (!existsSync(dir)) return null;
+  try {
+    const hit = readdirSync(dir).find((d) => d.endsWith(`-${changeId}`));
+    return hit || null;
+  } catch {
+    return null;
+  }
+}
+
+function liveCount() {
+  const n = sql("SELECT COUNT(*) FROM session_budget WHERE closed_at IS NULL");
+  return Number(n[0] ?? 0);
+}
+
+function harnessForRound() {
+  // Dual-harness routing (user 12-12 via b7: claude's 8 slots sat idle).
+  const win = Number(sql(
+    `SELECT COUNT(*) FROM session_budget WHERE opened_at > ${Date.now() - 3600000} AND agent='doubao'`,
+  )[0] ?? 0);
+  const clLive = Number(sql(
+    "SELECT COUNT(*) FROM session_budget WHERE closed_at IS NULL AND agent='claude'",
+  )[0] ?? 0);
+  if (win >= 28 && clLive < 6) return "claude";
+  return "doubao";
+}
+
+function latestGateOf(taskId) {
+  // ci-only-pending check: latest task.gate event's missing == ["ci"].
+  try {
+    const d = sql(
+      `SELECT detail FROM task_events WHERE task_id='${taskId.replace(/'/g, "''")}'
+        AND kind='task.gate' ORDER BY id DESC LIMIT 1`,
+    );
+    if (!d.length) return null;
+    const parsed = JSON.parse(d.join("\n"));
+    const inner = parsed?.detail && typeof parsed.detail === "object" && parsed.detail.verdict ? parsed.detail : parsed;
+    return { verdict: inner?.verdict ?? null, missing: Array.isArray(inner?.missing) ? inner.missing : [] };
+  } catch {
+    return null;
+  }
+}
+
+export function planRound({ changes, repo = REPO } = {}) {
+  // Pure planner: changes = [{changeId, cards:[{taskId,status,kind}|…], archived, admitOk}]
+  // Returns {launch:[…], skip:[{changeId, reason}]}.
+  const launch = [];
+  const skip = [];
+  for (const c of changes) {
+    if (c.archived) { skip.push({ changeId: c.changeId, reason: `archived (${c.archived})` }); continue; }
+    const live = (c.cards ?? []).filter((t) => ["ready", "queued", "offered"].includes(t.status));
+    const nonMerge = live.filter((t) => t.kind !== "review" || !t.taskId.endsWith("--merge"));
+    const mergeDue = live.some((t) => t.taskId.endsWith("--merge") && (t.status === "ready" || t.status === "offered"));
+    if (c.admitOk && mergeDue) { launch.push({ changeId: c.changeId, mode: "steward" }); continue; }
+    if (nonMerge.length === 0) { skip.push({ changeId: c.changeId, reason: "no non-merge work pending (steward/CI owns the rest)" }); continue; }
+    launch.push({ changeId: c.changeId, mode: "pool" });
+  }
+  return { launch, skip };
+}
+
+function main() {
+  if (!existsSync(DB)) { console.error(`tide drive: ledger missing at ${DB}`); return 2; }
+  // Change inventory: every change with live cards, newest waves only matter
+  // because task_id is the ledger's primary key.
+  const changeIds = [...new Set(sql(
+    "SELECT DISTINCT change_id FROM task_ledger WHERE status IN ('ready','queued','offered') AND change_id IS NOT NULL",
+  ))];
+  const changes = changeIds.map((changeId) => ({
+    changeId,
+    cards: ledgerRow(changeId),
+    archived: archivedOf(changeId),
+  }));
+  // ci-only-pending cards are "waiting", not "work" — drop them from the card
+  // set so the planner sees the honest shape.
+  for (const c of changes) {
+    c.cards = c.cards.filter((t) => {
+      if (t.status !== "ready" && t.status !== "offered") return true; // queued = needs-chain, real
+      const g = latestGateOf(t.taskId);
+      const ciOnly = g && g.verdict !== "pass" && Array.isArray(g.missing) && g.missing.length === 1 && g.missing[0] === "ci";
+      return !ciOnly;
+    });
+  }
+  // Admission for steward mode (read-only CLI call).
+  if (stewardMode) {
+    for (const c of changes) {
+      try {
+        const out = execFileSync("node", [path.join(REPO, "scripts", "tide.mjs"), "admit", "--change", c.changeId, "--db", DB], { encoding: "utf8" });
+        c.admitOk = out.includes("— 可合");
+      } catch { c.admitOk = false; }
+    }
+  }
+  const { launch, skip } = planRound({ changes });
+
+  const free = Math.max(0, 10 - liveCount()); // TIDE_SESSION_MAX_LIVE default 10
+  const planned = launch.slice(0, Math.min(limit, free));
+  const harness = harnessForRound();
+
+  if (asJson) {
+    console.log(JSON.stringify({ db: DB, stewardMode, harness, free, planned, skipped: skip, dryRun }, null, 2));
+  } else {
+    console.log(`tide drive${stewardMode ? " (steward)" : ""}: ${planned.length} launch(es), ${skip.length} skip(s), free=${free}, harness=${harness}${dryRun ? " [dry-run]" : ""}`);
+    for (const p of planned) console.log(`  → ${p.changeId} (${p.mode})`);
+    for (const s of skip) console.log(`  ⊘ ${s.changeId}: ${s.reason}`);
+  }
+  if (dryRun || planned.length === 0) return 0;
+
+  for (const p of planned) {
+    const slug = p.changeId.replace(/^tide-/, "").replace(/[^a-z0-9]/g, "-").slice(0, 14);
+    const wt = path.join(os.homedir(), "finddata", `paas-tide-drive-${slug}-wt`);
+    const laneArgs = p.mode === "steward"
+      ? ["scripts/tide-run-backlog.mjs", "--changes", p.changeId, "--role", "steward", "--harness", "doubao",
+         "--fleet", `drive-steward-${slug}`, "--repo", wt, "--cwd", wt, "--allow-in-flight"]
+      : ["scripts/tide-run-backlog.mjs", "--changes", p.changeId, "--harness", harness,
+         "--fleet", `drive-${slug}`, "--repo", wt, "--cwd", wt, "--allow-in-flight"];
+    if (!existsSync(wt)) {
+      try {
+        execFileSync("git", ["-C", REPO, "worktree", "add", wt, "-b", `drive/${slug}`], { stdio: "ignore" });
+        execFileSync("ln", ["-sfn", path.join(REPO, "node_modules"), path.join(wt, "node_modules")], { stdio: "ignore" });
+      } catch { /* exists or failed — the lane reports honestly */ }
+    }
+    const log = openSync(`/tmp/drive-${slug}.log`, "a");
+    const child = spawn("node", laneArgs, { cwd: wt, detached: true, stdio: ["ignore", log, log] });
+    child.unref();
+    console.log(`  ⚡ launched ${p.changeId} pid=${child.pid} log=/tmp/drive-${slug}.log`);
+  }
+  return 0;
+}
+
+// Exported for tests; run only when invoked as CLI.
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname);
+if (isMain) process.exit(main());
