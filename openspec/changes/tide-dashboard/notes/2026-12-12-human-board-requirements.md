@@ -42,3 +42,14 @@
 新 change `add-human-tide-board` 挂 tide-dashboard 故事；三卡：数据面（三端点+诚实性）
 → 前端（三视图+介入按钮）→ 验收（真数据+真浏览器）。试点视图：attention queue
 （最高频人机接触面）。
+
+## 巡检补充（7e 18:35，安全红线必须先落）
+
+1. **us-human-intervention「仅 local」是判据陷阱**：local 鉴权=loopback 免登录 owner@local；
+   非 loopback 绑定（或暴力 0.0.0.0）下「仅 local」= 公网无鉴权 RCE 面（rework/ask 都能
+   触发 agent 会话）。验收必须带负例：**非 loopback 绑定时该面 404/401、绝不渲染按钮**。
+2. **honest-reads 判据先落**：每个数字带「来源+采样时间+失败 ErrorState」；judge=停掉
+   ledger 进程看它诚实报错而非显示 0。attention-queue 的排序输入本身就是读面，两故事
+   acceptance 同时覆盖。
+3. **F18 规则**：故事 links.repos 非空则 links.changes 必须指向真实 change
+   （add-human-tide-board 本身），否则 strict 红。
