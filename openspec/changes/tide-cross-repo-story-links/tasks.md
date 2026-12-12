@@ -7,3 +7,5 @@
 
 - [ ] 5.1 审核岗：跨仓 links 全链审查（联邦读取/board 双面/真数据对拍） — **verify**: blueprint trace 测试绿 + 审核结论落台账
 - [ ] 6.1 验证岗：board 真数据三故事带跨仓关联 — **verify**: career 三故事 gate/review/pass@fd-recruitment-mcp
+
+- [ ] 7.1 5.1 审核打回八条重做（spec delta 落 story-change-relation spec 去 skip_specs；V1-V16 落成真 git 夹具≥8 条；5.1 卡验收换真判 F18 的命令；nightly 或 gate 接线；越界 files 申报；双报错只报最上游；career.yaml:410 注释同步；两段 frontmatter 清理） — **verify**: 四测试文件全绿且含 F18 覆盖；check-product-blueprint changes --strict 联邦 rc=0；审核重审 pass

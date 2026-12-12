@@ -94,3 +94,21 @@ tasks:
         kind: command-succeeds
         command: node --test scripts/test-tide-blueprint-trace.mjs
     cls: codeable
+  - id: "7.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-cross-repo-story-links
+    needs: ["5.1"]
+    files:
+      - lib/blueprint-rules.js
+      - lib/story-verdict.js
+      - scripts/check-product-blueprint.mjs
+      - scripts/tide-blueprint.mjs
+      - openspec/specs/story-change-relation/spec.md
+      - openspec/changes/tide-cross-repo-story-links/.openspec.yaml
+      - product-blueprints/career.yaml
+    acceptance:
+      - id: f18-review-findings-closed
+        kind: command-succeeds
+        command: node --test lib/blueprint-rules.test.js scripts/check-product-blueprint.test.mjs scripts/tide-blueprint.test.mjs lib/story-verdict.test.js
+    cls: codeable
