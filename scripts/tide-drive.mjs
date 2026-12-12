@@ -294,6 +294,16 @@ function main() {
         execFileSync("git", ["-C", REPO, "worktree", "add", wt, "-b", `drive/${slug}`], { stdio: "ignore" });
         execFileSync("ln", ["-sfn", path.join(REPO, "node_modules"), path.join(wt, "node_modules")], { stdio: "ignore" });
       } catch { /* exists or failed — the lane reports honestly */ }
+    } else {
+      // G12 family (12-12 19:05): a worktree pinned at an old commit runs OLD
+      // code — the F36 initialize fix was in main while every relauched lane
+      // still died on the 30s timeout. Fast-forward to the current branch
+      // before spawning; a diverged worktree (own delivery commits) keeps its
+      // history and the lane reports honestly.
+      try {
+        execFileSync("git", ["-C", wt, "fetch", "origin", "integrate/tide", "-q"], { stdio: "ignore", timeout: 60_000 });
+        execFileSync("git", ["-C", wt, "merge", "--ff-only", "origin/integrate/tide", "-q"], { stdio: "ignore", timeout: 60_000 });
+      } catch { /* diverged or fetch failed: run what's there, log says which */ }
     }
     const log = openSync(`/tmp/drive-${slug}.log`, "a");
     // Budget env must ride the CHILD explicitly: the runner reads
