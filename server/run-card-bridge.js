@@ -14,7 +14,12 @@ import { CARD_ASSERTION_KINDS, normalizeCardAcceptance } from "../facet/acceptan
 
 function criterionOf(item) {
   const out = { id: item.id, kind: item.kind };
-  for (const key of ["target", "expect", "rubric"]) {
+  // F32 (2026-12-12): `steps` (browser-steps) and `provider` were not in the
+  // whitelist, so a tasks.yaml browser-steps criterion lost its steps at card
+  // registration and the bridge threw "needs a non-empty steps array" — the
+  // same whitelist-drops-the-only-carrier shape as F28. The whitelist is the
+  // card vocabulary: anything the evaluator reads must survive it.
+  for (const key of ["target", "expect", "rubric", "steps", "provider"]) {
     if (item[key] !== undefined && item[key] !== null) out[key] = item[key];
   }
   return out;
