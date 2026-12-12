@@ -182,7 +182,15 @@ export function planRound({ changes, rework = false, firstDispatch = false, stew
       continue;
     }
     if (c.admitOk && mergeDue) { launch.push({ changeId: c.changeId, mode: "steward" }); continue; }
-    if (nonMerge.length === 0) { skip.push({ changeId: c.changeId, reason: "no non-merge work pending (steward/CI owns the rest)" }); continue; }
+    if (nonMerge.length === 0) {
+      if ((c.blockedJudgement ?? []).length > 0) {
+        // The only live work is a blocked judgement: route the implementer to
+        // fix the findings (rework), never re-run the judge in place.
+        launch.push({ changeId: c.changeId, mode: "rework", redo: (c.implementIds ?? []) });
+        continue;
+      }
+      skip.push({ changeId: c.changeId, reason: "no non-merge work pending (steward/CI owns the rest)" }); continue;
+    }
     launch.push({ changeId: c.changeId, mode: "pool" });
   }
   return { launch, skip };
@@ -232,12 +240,20 @@ function main() {
   // admissible merge cards were skipped because this filter ran in every mode).
   if (!stewardMode) {
     for (const c of changes) {
+      // A review/verify card whose LATEST verdict is block is a rework signal,
+      // not a pool target: re-dispatching the judge on an unchanged tree yields
+      // the same block forever (measured 19:45: facet-plugin-host review/verify
+      // re-ran every 4 minutes, 74 sessions/h at ~4 min each, zero done moves).
+      const blockedJudgement = [];
       c.cards = c.cards.filter((t) => {
         if (t.status !== "ready" && t.status !== "offered") return true; // queued = needs-chain, real
         const g = latestGateOf(t.taskId);
+        const isJudgement = t.kind === "review" || t.kind === "verify";
+        if (isJudgement && g && g.verdict === "block") { blockedJudgement.push(t); return false; }
         const ciOnly = g && g.verdict !== "pass" && Array.isArray(g.missing) && g.missing.length === 1 && g.missing[0] === "ci";
         return !ciOnly;
       });
+      c.blockedJudgement = blockedJudgement;
     }
   }
   // Admission for steward mode (read-only CLI call).

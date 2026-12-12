@@ -125,3 +125,25 @@ test("steward 模式：只派 admitOk+mergeDue 的卡，绝不落进 pool 分支
   assert.equal(launch[0].mode, "steward");
   assert.ok(skip.some((s) => s.changeId === "noAdmit" && /admit/.test(s.reason)));
 });
+
+test("blocked 判词的 review/verify 卡 → rework 路由，不重跑判官（19:45 实测：74 会话/h 零收获的真因）", () => {
+  const { launch } = planRound({
+    changes: [{
+      changeId: "demo", admitOk: false,
+      cards: [], // blocked judgement 已在 main() 从 cards 中摘出
+      blockedJudgement: [{ taskId: "bl-demo--review", status: "ready", kind: "review" }],
+      implementIds: ["bl-demo--1.1"],
+    }],
+  });
+  assert.equal(launch.length, 1);
+  assert.equal(launch[0].mode, "rework");
+  assert.deepEqual(launch[0].redo, ["bl-demo--1.1"]);
+});
+
+test("负例：无 blocked 判词、无非 merge 活 → 仍 skip（steward/CI owns）", () => {
+  const { launch, skip } = planRound({
+    changes: [{ changeId: "demo", cards: [], blockedJudgement: [], implementIds: [] }],
+  });
+  assert.equal(launch.length, 0);
+  assert.match(skip[0].reason, /steward\/CI/);
+});
