@@ -356,9 +356,11 @@ async function main() {
   // turn, when the card is already offered — an all-pass verdict proves the
   // card is done regardless of that intermediate status (completeTask moves
   // offered → done through the legal cache edges).
-  const settledStatuses = new Set(["ready", "offered"]);
-  if (!dryRun && gate.verdict === "pass" && task.status === "offered") {
-    // completeTask requires ready; offered→ready is a legal edge (pre-dispatch).
+  const settledStatuses = new Set(["ready", "offered", "queued"]);
+  if (!dryRun && gate.verdict === "pass" && (task.status === "offered" || task.status === "queued")) {
+    // completeTask requires ready; offered→ready and queued→ready are legal
+    // edges. queued included (b7 00:12): a needs-chain card regated early gets
+    // its pass honored instead of burning another dispatch to re-judge.
     taskTransitionById(taskId, "ready", { reason: "pre_dispatch_regate" });
   }
   if (!dryRun && gate.verdict === "pass" && settledStatuses.has(task.status)) {
