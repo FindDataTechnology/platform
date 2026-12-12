@@ -1,207 +1,234 @@
 # 机器可读任务计划 —— 派发器唯一读取的任务来源；tasks.md 是本文件的人读投影。
+# 1.2-1.13 文件互不相交 → needs 只等 1.1，落成即扇出并行（b7 04:16：
+# 严格串行链无技术理由，6.5h 排队 vs 空闲并行池）。2.1 review 等全部。
 tasks:
-  - id: "1.1"
-    kind: implement
-    role: tide-proposer
-    harness: claude
-    change: tide-optimization-carrier
-    files:
-      - openspec/changes/add-judge-batching/
-      - openspec/changes/add-ci-flake-rerun/
-      - openspec/changes/add-judge-verdict-idempotency/
-    acceptance:
-      - id: three-skeletons-valid
-        kind: command-succeeds
-        command: node scripts/check-optimization-skeletons.mjs add-judge-batching add-ci-flake-rerun add-judge-verdict-idempotency
-    cls: codeable
-
-  - id: "1.2"
-    kind: implement
-    role: tide-proposer
-    harness: claude
-    change: tide-optimization-carrier
-    needs: ["1.1"]
-    files:
-      - openspec/changes/add-blueprint-gap-scan/
-      - openspec/changes/add-collector-repo-gates/
-    acceptance:
-      - id: two-skeletons-valid
-        kind: command-succeeds
-        command: node scripts/check-optimization-skeletons.mjs add-blueprint-gap-scan add-collector-repo-gates
-    cls: codeable
-
-  - id: "1.3"
-    kind: implement
-    role: tide-proposer
-    harness: claude
-    change: tide-optimization-carrier
-    needs: ["1.2"]
-    files:
-      - openspec/changes/add-worktree-lifecycle/
-      - openspec/changes/add-harness-tiering/
-    acceptance:
-      - id: two-skeletons-valid-2
-        kind: command-succeeds
-        command: node scripts/check-optimization-skeletons.mjs add-worktree-lifecycle add-harness-tiering
-    cls: codeable
-
-  - id: "1.4"
-    kind: implement
-    role: tide-proposer
-    harness: claude
-    change: tide-optimization-carrier
-    needs: ["1.3"]
-    files:
-      - openspec/changes/tide-card-flow-pipeline/
-    acceptance:
-      - id: pipeline-skeleton-valid
-        kind: command-succeeds
-        command: node scripts/check-optimization-skeletons.mjs tide-card-flow-pipeline
-    cls: codeable
-
-  - id: "1.5"
-    kind: implement
-    role: tide-proposer
-    harness: claude
-    change: tide-optimization-carrier
-    needs: ["1.4"]
-    files:
-      - openspec/changes/add-drive-plan-visible-deferred/
-      - openspec/changes/add-ci-only-aging/
-      - openspec/changes/add-wave-close-liveness/
-    acceptance:
-      - id: inspection-gap-skeletons-valid
-        kind: command-succeeds
-        command: node scripts/check-optimization-skeletons.mjs add-drive-plan-visible-deferred add-ci-only-aging add-wave-close-liveness
-    cls: codeable
-  - id: "1.6"
-    kind: implement
-    role: tide-proposer
-    harness: claude
-    change: tide-optimization-carrier
-    needs: ["1.5"]
-    files:
-      - openspec/changes/add-findings-capture-loop/
-    acceptance:
-      - id: findings-loop-skeleton-valid
-        kind: command-succeeds
-        command: node scripts/check-optimization-skeletons.mjs add-findings-capture-loop
-    cls: codeable
-  - id: "1.7"
-    kind: implement
-    role: tide-proposer
-    harness: claude
-    change: tide-optimization-carrier
-    needs: ["1.6"]
-    files:
-      - openspec/changes/add-image-gate-for-change-pipeline/
-    acceptance:
-      - id: image-gate-skeleton-valid
-        kind: command-succeeds
-        command: node scripts/check-optimization-skeletons.mjs add-image-gate-for-change-pipeline
-    cls: codeable
-  - id: "1.8"
-    kind: implement
-    role: tide-proposer
-    harness: claude
-    change: tide-optimization-carrier
-    needs: ["1.7"]
-    files:
-      - openspec/changes/add-doubao-mcp-parity/
-    acceptance:
-      - id: doubao-mcp-skeleton-valid
-        kind: command-succeeds
-        command: node scripts/check-optimization-skeletons.mjs add-doubao-mcp-parity
-    cls: codeable
-
-  - id: "1.9"
-    kind: implement
-    role: tide-proposer
-    harness: claude
-    change: tide-optimization-carrier
-    needs: ["1.8"]
-    files:
-      - openspec/changes/add-tide-memory-domains/
-    acceptance:
-      - id: memory-domains-skeleton-valid
-        kind: command-succeeds
-        command: node scripts/check-optimization-skeletons.mjs add-tide-memory-domains
-    cls: codeable
-  - id: "1.10"
-    kind: implement
-    role: tide-proposer
-    harness: claude
-    change: tide-optimization-carrier
-    needs: ["1.9"]
-    files:
-      - openspec/changes/add-facet-pack-dashboard-ia/
-    acceptance:
-      - id: pack-dash-ia-skeleton-valid
-        kind: command-succeeds
-        command: node scripts/check-optimization-skeletons.mjs add-facet-pack-dashboard-ia
-    cls: codeable
-
-  - id: "1.11"
-    kind: implement
-    role: tide-proposer
-    harness: claude
-    change: tide-optimization-carrier
-    needs: ["1.10"]
-    files:
-      - openspec/changes/add-skill-prompt-budget/
-      - openspec/changes/add-agent-harness-layer/
-    acceptance:
-      - id: skill-and-harness-skeletons-valid
-        kind: command-succeeds
-        command: node scripts/check-optimization-skeletons.mjs add-skill-prompt-budget add-agent-harness-layer
-    cls: codeable
-  - id: "1.12"
-    kind: implement
-    role: tide-proposer
-    harness: claude
-    change: tide-optimization-carrier
-    needs: ["1.11"]
-    files:
-      - openspec/changes/add-tide-operator-role/
-    acceptance:
-      - id: operator-role-skeleton-valid
-        kind: command-succeeds
-        command: node scripts/check-optimization-skeletons.mjs add-tide-operator-role
-    cls: codeable
-  - id: "1.13"
-    kind: implement
-    role: tide-proposer
-    harness: claude
-    change: tide-optimization-carrier
-    needs: ["1.12"]
-    files:
-      - openspec/changes/add-story-gap-dispatch/
-    acceptance:
-      - id: story-gap-skeleton-valid
-        kind: command-succeeds
-        command: node scripts/check-optimization-skeletons.mjs add-story-gap-dispatch
-    cls: codeable
-  - id: "2.1"
-    kind: review
-    role: tide-reviewer
-    change: tide-optimization-carrier
-    needs: ["1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "1.8", "1.9", "1.10", "1.11", "1.12", "1.13"]
-    files:
-      - openspec/changes/tide-optimization-carrier/notes/2026-12-12-review.md
-    acceptance:
-      - id: review-note
-        kind: file-contains
-        target: openspec/changes/tide-optimization-carrier/notes/2026-12-12-review.md
-        expect: "判据"
-    cls: codeable
-  - id: "3.1"
-    kind: verify
-    role: tide-verifier
-    change: tide-optimization-carrier
-    needs: ["2.1"]
-    files: []
-    acceptance:
-      - id: strict-verified
-        kind: command-succeeds
-        command: npx openspec validate tide-optimization-carrier --strict
-    cls: codeable
+- id: '1.1'
+  kind: implement
+  role: tide-proposer
+  harness: claude
+  change: tide-optimization-carrier
+  files:
+  - openspec/changes/add-judge-batching/
+  - openspec/changes/add-ci-flake-rerun/
+  - openspec/changes/add-judge-verdict-idempotency/
+  acceptance:
+  - id: three-skeletons-valid
+    kind: command-succeeds
+    command: node scripts/check-optimization-skeletons.mjs add-judge-batching add-ci-flake-rerun
+      add-judge-verdict-idempotency
+  cls: codeable
+- id: '1.2'
+  kind: implement
+  role: tide-proposer
+  harness: claude
+  change: tide-optimization-carrier
+  needs:
+  - '1.1'
+  files:
+  - openspec/changes/add-blueprint-gap-scan/
+  - openspec/changes/add-collector-repo-gates/
+  acceptance:
+  - id: two-skeletons-valid
+    kind: command-succeeds
+    command: node scripts/check-optimization-skeletons.mjs add-blueprint-gap-scan
+      add-collector-repo-gates
+  cls: codeable
+- id: '1.3'
+  kind: implement
+  role: tide-proposer
+  harness: claude
+  change: tide-optimization-carrier
+  needs:
+  - '1.1'
+  files:
+  - openspec/changes/add-worktree-lifecycle/
+  - openspec/changes/add-harness-tiering/
+  acceptance:
+  - id: two-skeletons-valid-2
+    kind: command-succeeds
+    command: node scripts/check-optimization-skeletons.mjs add-worktree-lifecycle
+      add-harness-tiering
+  cls: codeable
+- id: '1.4'
+  kind: implement
+  role: tide-proposer
+  harness: claude
+  change: tide-optimization-carrier
+  needs:
+  - '1.1'
+  files:
+  - openspec/changes/tide-card-flow-pipeline/
+  acceptance:
+  - id: pipeline-skeleton-valid
+    kind: command-succeeds
+    command: node scripts/check-optimization-skeletons.mjs tide-card-flow-pipeline
+  cls: codeable
+- id: '1.5'
+  kind: implement
+  role: tide-proposer
+  harness: claude
+  change: tide-optimization-carrier
+  needs:
+  - '1.1'
+  files:
+  - openspec/changes/add-drive-plan-visible-deferred/
+  - openspec/changes/add-ci-only-aging/
+  - openspec/changes/add-wave-close-liveness/
+  acceptance:
+  - id: inspection-gap-skeletons-valid
+    kind: command-succeeds
+    command: node scripts/check-optimization-skeletons.mjs add-drive-plan-visible-deferred
+      add-ci-only-aging add-wave-close-liveness
+  cls: codeable
+- id: '1.6'
+  kind: implement
+  role: tide-proposer
+  harness: claude
+  change: tide-optimization-carrier
+  needs:
+  - '1.1'
+  files:
+  - openspec/changes/add-findings-capture-loop/
+  acceptance:
+  - id: findings-loop-skeleton-valid
+    kind: command-succeeds
+    command: node scripts/check-optimization-skeletons.mjs add-findings-capture-loop
+  cls: codeable
+- id: '1.7'
+  kind: implement
+  role: tide-proposer
+  harness: claude
+  change: tide-optimization-carrier
+  needs:
+  - '1.1'
+  files:
+  - openspec/changes/add-image-gate-for-change-pipeline/
+  acceptance:
+  - id: image-gate-skeleton-valid
+    kind: command-succeeds
+    command: node scripts/check-optimization-skeletons.mjs add-image-gate-for-change-pipeline
+  cls: codeable
+- id: '1.8'
+  kind: implement
+  role: tide-proposer
+  harness: claude
+  change: tide-optimization-carrier
+  needs:
+  - '1.1'
+  files:
+  - openspec/changes/add-doubao-mcp-parity/
+  acceptance:
+  - id: doubao-mcp-skeleton-valid
+    kind: command-succeeds
+    command: node scripts/check-optimization-skeletons.mjs add-doubao-mcp-parity
+  cls: codeable
+- id: '1.9'
+  kind: implement
+  role: tide-proposer
+  harness: claude
+  change: tide-optimization-carrier
+  needs:
+  - '1.1'
+  files:
+  - openspec/changes/add-tide-memory-domains/
+  acceptance:
+  - id: memory-domains-skeleton-valid
+    kind: command-succeeds
+    command: node scripts/check-optimization-skeletons.mjs add-tide-memory-domains
+  cls: codeable
+- id: '1.10'
+  kind: implement
+  role: tide-proposer
+  harness: claude
+  change: tide-optimization-carrier
+  needs:
+  - '1.1'
+  files:
+  - openspec/changes/add-facet-pack-dashboard-ia/
+  acceptance:
+  - id: pack-dash-ia-skeleton-valid
+    kind: command-succeeds
+    command: node scripts/check-optimization-skeletons.mjs add-facet-pack-dashboard-ia
+  cls: codeable
+- id: '1.11'
+  kind: implement
+  role: tide-proposer
+  harness: claude
+  change: tide-optimization-carrier
+  needs:
+  - '1.1'
+  files:
+  - openspec/changes/add-skill-prompt-budget/
+  - openspec/changes/add-agent-harness-layer/
+  acceptance:
+  - id: skill-and-harness-skeletons-valid
+    kind: command-succeeds
+    command: node scripts/check-optimization-skeletons.mjs add-skill-prompt-budget
+      add-agent-harness-layer
+  cls: codeable
+- id: '1.12'
+  kind: implement
+  role: tide-proposer
+  harness: claude
+  change: tide-optimization-carrier
+  needs:
+  - '1.1'
+  files:
+  - openspec/changes/add-tide-operator-role/
+  acceptance:
+  - id: operator-role-skeleton-valid
+    kind: command-succeeds
+    command: node scripts/check-optimization-skeletons.mjs add-tide-operator-role
+  cls: codeable
+- id: '1.13'
+  kind: implement
+  role: tide-proposer
+  harness: claude
+  change: tide-optimization-carrier
+  needs:
+  - '1.1'
+  files:
+  - openspec/changes/add-story-gap-dispatch/
+  acceptance:
+  - id: story-gap-skeleton-valid
+    kind: command-succeeds
+    command: node scripts/check-optimization-skeletons.mjs add-story-gap-dispatch
+  cls: codeable
+- id: '2.1'
+  kind: review
+  role: tide-reviewer
+  change: tide-optimization-carrier
+  needs:
+  - '1.1'
+  - '1.2'
+  - '1.3'
+  - '1.4'
+  - '1.5'
+  - '1.6'
+  - '1.7'
+  - '1.8'
+  - '1.9'
+  - '1.10'
+  - '1.11'
+  - '1.12'
+  - '1.13'
+  files:
+  - openspec/changes/tide-optimization-carrier/notes/2026-12-12-review.md
+  acceptance:
+  - id: review-note
+    kind: file-contains
+    target: openspec/changes/tide-optimization-carrier/notes/2026-12-12-review.md
+    expect: 判据
+  cls: codeable
+- id: '3.1'
+  kind: verify
+  role: tide-verifier
+  change: tide-optimization-carrier
+  needs:
+  - '2.1'
+  files: []
+  acceptance:
+  - id: strict-verified
+    kind: command-succeeds
+    command: npx openspec validate tide-optimization-carrier --strict
+  cls: codeable
