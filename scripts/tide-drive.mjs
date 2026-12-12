@@ -233,7 +233,7 @@ function reclaimOrphans({ maxAgeMs = 45 * 60 * 1000 } = {}) {
     // row, not in any argv — checking argv for it can never match).
     let alive = false;
     try {
-      execFileSync("pgrep", ["-f", `tide-run-backlog\.mjs --changes ${changeId}( |$)`], { stdio: "ignore" });
+      execFileSync("pgrep", ["-f", `tide-run-backlog.mjs --changes ${changeId}( |$)`], { stdio: "ignore" });
       alive = true;
     } catch { alive = false; }
     if (alive) continue;
