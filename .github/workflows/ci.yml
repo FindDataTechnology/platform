@@ -453,6 +453,10 @@ jobs:
       # run-selections.js 漏进 COPY 行 → /app/facet/index.js ERR_MODULE_NOT_FOUND）。
       - name: Facet image modules shipped
         run: node scripts/check-facet-image-modules.mjs
+
+      # agent-runner 角色同一形态（2026-12-13：compose-acp.js 静态 import
+      # ../claude/settings.js 但 COPY 没跟上 → fd-prod 三个 runner pod 起就崩）。
+      - name: agent-runner image modules shipped
         run: node scripts/check-agent-runner-image-modules.mjs
 
       # 内置 pack 目录同样必须进镜像：缺了则 bootstrap 静默 skip、surfaces 永远空。
