@@ -23,11 +23,16 @@
 // same board document (task 4.3/5.2).
 //
 // Gate verdicts come from one of:
-//   · the tide ledger (task events `task.gate*`), when better-sqlite3 loads;
+//   · the tide ledger — BOTH faces of it (openspec: tide-board-gate-verdict-source):
+//       - `task.gate*` events = the LANE's convergence self-check (执行面);
+//       - `wave_reviews` rows = the REVIEWER's verdict (审核面), read through
+//         `listReviews`. They answer different questions and are never ranked
+//         against each other; a reviewer block stands until a re-review passes.
 //   · `--gates <json>` — a fixture/snapshot, used by tests and by a job whose
 //     ledger lives elsewhere;
 //   · otherwise "未判": every story stays ready and the reason is printed on
-//     stderr. An unreadable ledger is NEVER silently read as "all passed".
+//     stderr. An unreadable ledger is NEVER silently read as "all passed" —
+//     including an unreadable REVIEW face: half the answer is not an answer.
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
@@ -147,11 +152,26 @@ function readJson(file) {
  * Entries are keyed `repoId::changeId` when the row names a repo, bare
  * `changeId` otherwise — the same two-key convention `gatesFromLedger` writes,
  * so a fixture can pin the two-repos-same-id case (design V10).
+ *
+ * A fixture row carries the same two faces the ledger does: `gateVerdict`
+ * (执行面) and `reviewVerdict` (审核面); the headline `verdict` is composed from
+ * them, so a fixture cannot pin `verdict: pass` beside `reviewVerdict: block`
+ * and quietly disagree with the real merge rule.
  */
 export function normalizeGateFile(doc) {
   const out = new Map();
   const put = (id, repo, gate) => {
-    const value = { ...gate, changeId: id, repo: repo ?? null };
+    const verdicts = {
+      gateVerdict: gate?.gateVerdict ?? gate?.verdict ?? null,
+      reviewVerdict: gate?.reviewVerdict ?? gate?.review?.verdict ?? null,
+    };
+    const value = {
+      ...gate,
+      ...verdicts,
+      changeId: id,
+      repo: repo ?? null,
+      verdict: composeGateVerdict(verdicts),
+    };
     if (repo) out.set(gateKey(repo, id), value);
     else out.set(id, value);
   };
@@ -161,7 +181,13 @@ export function normalizeGateFile(doc) {
       const id = String(row?.changeId ?? row?.change_id ?? "").trim();
       if (!id) continue;
       const repo = typeof row?.repo === "string" && row.repo.trim() ? row.repo.trim() : null;
-      put(id, repo, row.gate ?? { verdict: row.verdict ?? null, checks: row.checks ?? [] });
+      const gateRow = row.gate ?? { verdict: row.verdict ?? null, checks: row.checks ?? [] };
+      // A fixture may put the review face beside `gate` instead of inside it;
+      // either spelling lands on the composed row.
+      const withReview = row.reviewVerdict != null || row.review != null
+        ? { ...gateRow, ...(row.reviewVerdict != null ? { reviewVerdict: row.reviewVerdict } : {}), ...(row.review != null ? { review: row.review } : {}) }
+        : gateRow;
+      put(id, repo, withReview);
     }
     return out;
   }
@@ -174,12 +200,72 @@ export function normalizeGateFile(doc) {
 }
 
 /**
- * Latest gate per `(repo, changeId)` from the tide ledger.
+ * Compose the board's headline verdict from the two faces of one change.
  *
- * The verdict is persisted on the task's EVENT trail (`task.gate_settled` /
- * `task.gate_unknown`) — the row only keeps a summary — and events are also the
- * only place that carries the acceptance items, i.e. the story evidence. So
- * both reads come from events.
+ * `task.gate*` events are the LANE's own convergence self-check (执行面);
+ * `wave_reviews` rows are the REVIEWER's verdict (审核面). They are different
+ * judgements and are never ranked against each other: the board used to read
+ * only the lane face, so `career-wave1-compat-entry` printed `pass` while the
+ * reviewer's newest row was `block` (2026-12-12, measured — `tide admit`
+ * refused the same change, i.e. the board was the face that lied).
+ *
+ * Rules:
+ *   · either face block/fail             → block  (审核打回是结论，直到重审通过)
+ *   · execution env_gated_pending        → env_gated_pending (kept; never pass)
+ *   · execution pass, review pass | none → pass   (review 通过只说明审核面过)
+ *   · execution unjudged, review pass    → unknown (审核过 ≠ 执行过)
+ *   · neither face                       → null   (未判)
+ */
+export function composeGateVerdict({ gateVerdict = null, reviewVerdict = null } = {}) {
+  const gate = gateVerdict == null || gateVerdict === "" ? null : String(gateVerdict);
+  const review = reviewVerdict == null || reviewVerdict === "" ? null : String(reviewVerdict);
+  const failing = (v) => v === "block" || v === "fail";
+  if (failing(gate) || failing(review)) return "block";
+  if (gate === "env_gated_pending") return "env_gated_pending";
+  if (gate === "pass") return "pass";
+  if (gate === null) return review === "pass" ? "unknown" : null;
+  return gate;
+}
+
+/**
+ * Which of two wave_reviews rows is newer. `round` is per `(wave, change)` and
+ * cannot order two waves' rows, so `at` leads; round and row id break ties.
+ */
+export function reviewIsNewer(a, b) {
+  const byAt = Number(a?.at ?? 0) - Number(b?.at ?? 0);
+  if (byAt !== 0) return byAt > 0;
+  const byRound = Number(a?.round ?? 0) - Number(b?.round ?? 0);
+  if (byRound !== 0) return byRound > 0;
+  return Number(a?.id ?? 0) > Number(b?.id ?? 0);
+}
+
+/** The newest row of one change's review stream (`null` = never reviewed). */
+export function latestReview(reviews) {
+  let best = null;
+  for (const row of Array.isArray(reviews) ? reviews : []) {
+    if (!row) continue;
+    if (!best || reviewIsNewer(row, best)) best = row;
+  }
+  return best;
+}
+
+/**
+ * Latest gate per `(repo, changeId)` from the tide ledger — BOTH faces.
+ *
+ * 执行面: the verdict is persisted on the task's EVENT trail (`task.gate_settled`
+ * / `task.gate_unknown`) — the row only keeps a summary — and events are also
+ * the only place that carries the acceptance items, i.e. the story evidence.
+ *
+ * 审核面: `wave_reviews` rows, read through `listReviews`. Not reading them was
+ * the bug this change fixes: a lane self-report (even one written
+ * `byRole=reviewer`) is NOT the reviewer's verdict — only `wave_reviews` is
+ * (用户纪律: gate pass ≠ reviewer verdict).
+ *
+ * RANK applies ONLY inside one task's gate-event stream (same source, same
+ * task): a stray `unknown` re-check must not erase a judged `pass`. It is never
+ * used to compare the two faces — that comparison is `composeGateVerdict`'s
+ * explicit rule, where a block always wins and a reviewer pass never overrules
+ * a failing gate.
  *
  * Cross-repo (D5): `task_ledger.repo` is the PATH the wave ran in, so it is
  * normalized to a repo id (`--repo` mapping → this repo → checkout dir name →
@@ -194,18 +280,30 @@ export async function gatesFromLedger({ dbPath = null, repos = new Map(), self =
   } catch (err) {
     return { ok: false, reason: `台账模块不可用：${String(err?.message ?? err)}`, changes: new Map() };
   }
+  // Half a read face is not a read face: without the review reader the board
+  // would answer for a judgement it never saw (the 2026-12-12 divergence), so
+  // an old module counts as unavailable — never as "nothing said".
+  if (typeof ledger.listReviews !== "function") {
+    return { ok: false, reason: "台账模块缺 listReviews 读面——审核判词不可读，gate 按「未判」处理", changes: new Map() };
+  }
   try {
     // The standalone CLI must point the ledger at the SAME default db the rest
     // of tide reads (~/.facet/tide.db, TIDE_DB override) — without this it ran
     // before configureWaveLedgerDb and every gate fell back to 未判 (caught
     // 2026-12-11 when `tide blueprint board` silently lost all verdicts).
     ledger.configureWaveLedgerDb(dbPath ?? process.env.TIDE_DB ?? path.join(homedir(), ".facet", "tide.db"));
-    const latest = new Map(); // `${repoId}::${changeId}` → {at, gate, changeId, repo}
+    const execution = new Map(); // `${repoId}::${changeId}` → {at, verdict, checks}
+    const reviewRows = new Map(); // `${repoId}::${changeId}` → newest wave_reviews row
     for (const waveId of ledger.listWaves()) {
-      for (const task of ledger.listTaskLedger(waveId)) {
+      const tasks = ledger.listTaskLedger(waveId);
+      // `wave_reviews` carries no repo (it is written from a wave, not a
+      // worktree): a reviewed change's repo is the one its task rows ran in.
+      const repoByChange = new Map();
+      for (const task of tasks) {
         const changeId = String(task?.changeId ?? "").trim();
         if (!changeId) continue;
         const repoId = repoIdForPath(task?.repo, { repos, self, root }) ?? self;
+        if (!repoByChange.has(changeId)) repoByChange.set(changeId, repoId);
         const key = gateKey(repoId, changeId);
         const events = ledger.listTaskEvents(task.taskId);
         // A LATER gate event does not always supersede an earlier one: a
@@ -224,31 +322,82 @@ export async function gatesFromLedger({ dbPath = null, repos = new Map(), self =
         const gateEvent = gateEvents[0];
         if (!gateEvent?.detail?.verdict) continue;
         const at = Number(gateEvent.at ?? task.updatedAt ?? 0);
-        const prev = latest.get(key);
+        const prev = execution.get(key);
         if (prev && at < prev.at) continue;
-        latest.set(key, {
+        execution.set(key, {
           at,
           changeId,
           repo: repoId,
           // The ledger spells a judged failure `fail`; the gate's own verdict
-          // vocabulary spells it `block`. The aggregator accepts both, but the
-          // CLI normalizes so the two faces print one word.
-          gate: {
-            verdict: gateEvent.detail.verdict === "fail" ? "block" : gateEvent.detail.verdict,
-            checks: Array.isArray(gateEvent.detail.checks) ? gateEvent.detail.checks : [],
-            // Carried so story evidence can be compared with the blueprint's
-            // `updated` (evidence must be newer than the criteria it proves).
-            settledAt: new Date(at).toISOString(),
-          },
+          // vocabulary spells it `block`. Normalize so every face prints one word.
+          verdict: gateEvent.detail.verdict === "fail" ? "block" : gateEvent.detail.verdict,
+          checks: Array.isArray(gateEvent.detail.checks) ? gateEvent.detail.checks : [],
         });
       }
+      // 审核面 — every review row of this wave. The change-level face is the
+      // newest row across waves (round is per (wave, change); `at` leads).
+      for (const row of ledger.listReviews(waveId)) {
+        const changeId = String(row?.changeId ?? "").trim();
+        if (!changeId) continue;
+        const repoId = repoByChange.get(changeId) ?? self;
+        const key = gateKey(repoId, changeId);
+        const prev = reviewRows.get(key);
+        if (prev && !reviewIsNewer(row, prev)) continue;
+        reviewRows.set(key, {
+          at: Number(row.at ?? 0),
+          id: Number(row.id ?? 0),
+          round: Number(row.round ?? 0),
+          changeId,
+          repo: repoId,
+          verdict: String(row.verdict ?? ""),
+          reviewer: row.reviewer ?? null,
+          reasons: Array.isArray(row.reasons) ? row.reasons : [],
+        });
+      }
+    }
+    // One row per (repo, change), both faces named on it.
+    const composed = new Map();
+    for (const key of new Set([...execution.keys(), ...reviewRows.keys()])) {
+      const exec = execution.get(key) ?? null;
+      const review = reviewRows.get(key) ?? null;
+      const changeId = exec?.changeId ?? review?.changeId;
+      const repo = exec?.repo ?? review?.repo ?? self;
+      const gateVerdict = exec?.verdict ?? null;
+      const reviewVerdict = review?.verdict ?? null;
+      const verdict = composeGateVerdict({ gateVerdict, reviewVerdict });
+      if (!verdict) continue;
+      composed.set(key, {
+        changeId,
+        repo,
+        gate: {
+          verdict,
+          // The two faces, named: board rows print both and the story
+          // aggregator requires BOTH to pass (lib/story-verdict.js).
+          gateVerdict,
+          reviewVerdict,
+          review: review
+            ? {
+              verdict: review.verdict,
+              reviewer: review.reviewer,
+              round: review.round,
+              at: review.at ? new Date(review.at).toISOString() : null,
+              reasons: review.reasons,
+            }
+            : null,
+          checks: exec?.checks ?? [],
+          // The EXECUTION face's time only: gate acceptance items are proved
+          // when the gate ran, so a later review must not make old evidence
+          // look fresh (evidence validity compares this with `updated`).
+          settledAt: exec?.at ? new Date(exec.at).toISOString() : null,
+        },
+      });
     }
     // How many repos claim each change id: the bare key is only written when
     // the answer cannot come from the wrong repo.
     const idCounts = new Map();
-    for (const row of latest.values()) idCounts.set(row.changeId, (idCounts.get(row.changeId) ?? 0) + 1);
+    for (const row of composed.values()) idCounts.set(row.changeId, (idCounts.get(row.changeId) ?? 0) + 1);
     const changes = new Map();
-    for (const [key, row] of latest) {
+    for (const [key, row] of composed) {
       const gate = { ...row.gate, changeId: row.changeId, repo: row.repo };
       changes.set(key, gate);
       if (idCounts.get(row.changeId) === 1) changes.set(row.changeId, gate);
@@ -385,7 +534,14 @@ export async function buildBoard({ root = DEFAULT_ROOT, gates = null, dbPath = n
       repo: row.repo,
       status: row.archived ? "archived" : "open",
       gate,
-      gateVerdict: gate?.verdict ?? null,
+      // 执行面 — the lane's own `task.gate*` convergence self-check.
+      gateVerdict: gate?.gateVerdict ?? gate?.verdict ?? null,
+      // 审核面 — the reviewer's newest `wave_reviews` row (null = never reviewed,
+      // which stays neutral: a missing review card is not a rejection).
+      reviewVerdict: gate?.reviewVerdict ?? null,
+      // 合并结论 — what the story aggregator judges on (block wins, see
+      // composeGateVerdict).
+      verdict: gate?.verdict ?? null,
     };
   });
 
@@ -444,10 +600,17 @@ function dedupeEvidence(entries) {
 
 const VERDICT_LABEL = { verified: "verified", blocked: "blocked ", ready: "ready    ", draft: "draft    " };
 
-/** `changeId:verdict@repo` — a cross-repo row names the repo it was judged in. */
+/**
+ * `changeId:verdict@repo` — a cross-repo row names the repo it was judged in.
+ * The verdict shown is the MERGED one (execution + review); when a review face
+ * exists it rides beside it (`/review=block`) so a reader can see which face
+ * carried the verdict instead of guessing why a lane pass reads blocked.
+ */
 export function changeLabel(change) {
-  const verdict = change?.gateVerdict ?? "未判";
-  return change?.repo ? `${change.changeId}:${verdict}@${change.repo}` : `${change.changeId}:${verdict}`;
+  const verdict = change?.verdict ?? change?.gateVerdict ?? "未判";
+  const review = change?.reviewVerdict ? `/review=${change.reviewVerdict}` : "";
+  const body = `${change.changeId}:${verdict}${review}`;
+  return change?.repo ? `${body}@${change.repo}` : body;
 }
 
 function storyLine(row) {
@@ -473,7 +636,7 @@ function printStory(row) {
     const ambiguous = Array.isArray(c.ambiguousRepos) && c.ambiguousRepos.length > 1
       ? `  ambiguous=${c.ambiguousRepos.join("/")}`
       : "";
-    console.log(`    ${changeLabel(c)}  gate=${c.gateVerdict ?? "未判"}${c.failingChecks?.length ? `  fail=${c.failingChecks.join("/")}` : ""}${ambiguous}`);
+    console.log(`    ${changeLabel(c)}  gate=${c.gateVerdict ?? "未判"}${c.reviewVerdict ? `  review=${c.reviewVerdict}` : ""}${c.failingChecks?.length ? `  fail=${c.failingChecks.join("/")}` : ""}${ambiguous}`);
   }
   console.log("  acceptance：");
   for (const s of row.scenarios ?? []) {
