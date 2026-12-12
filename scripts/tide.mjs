@@ -1374,7 +1374,19 @@ async function main(argv) {
       }
     }
     const launch = facetChatArgs({ prompt: text, work, harness, model: flagValue(argv, "model"), resume: sid });
-    execFileSync(launch.command, launch.args, { cwd: work, stdio: "inherit" });
+    // F37 (12-12): no timeout meant a busy/wedged worker session hung `tide ask`
+    // forever (measured twice: zero output, process alive past 5 min). A
+    // follow-up is a conversation turn, not a job — bound it and say why.
+    const askTimeoutMs = Math.max(30_000, Number(flagValue(argv, "timeout", "")) || 180_000);
+    try {
+      execFileSync(launch.command, launch.args, { cwd: work, stdio: "inherit", timeout: askTimeoutMs });
+    } catch (err) {
+      if (err?.code === "ETIMEDOUT" || /timed out/i.test(String(err?.message ?? ""))) {
+        console.error(`tide ask: 回合超过 ${Math.round(askTimeoutMs / 1000)}s 未返回（worker 可能正忙/会话失效）——稍后重试或加 --timeout <ms>`);
+        return 1;
+      }
+      throw err;
+    }
     return 0;
   }
 
