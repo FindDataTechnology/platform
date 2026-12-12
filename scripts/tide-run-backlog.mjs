@@ -2848,6 +2848,18 @@ try {
             if (roleProductProbeEnabled()) {
               const settledTask = getTask(task.taskId) ?? task;
               const cardRole = autoRegateRoleOf({ taskRole: taskRoleOf(settledTask), laneRole: ROLE_AGENTS[ROLE] ?? null });
+              // F34 (12-12): a card whose ONLY unsatisfied gate check is `ci` is
+              // waiting on an EXTERNAL event (a public snapshot covering its
+              // commit), not on work. The probe's products are role outputs; on
+              // a ci-only-pending card there is nothing left for the role to do
+              // (bel's steward had nothing to merge → head-advanced failed →
+              // a healthy waiting card was flattened to failed). Same class as
+              // F11's env gate: skip the probe, keep the card ready; the CI
+              // reader's regate turns it green when the snapshot lands.
+              const ciPending = ciOnlyGatePendingOf(task.taskId, settledTask, latestGateEvent(listTaskEvents(task.taskId)));
+              if (ciPending.pending === true) {
+                console.log(`[tide-run-backlog] ${task.taskId}: 产物探针跳过——gate 只缺 ci（等外部快照），卡留 ready 交 CI reader regate`);
+              } else {
               const verdict = roleProductGateOf({
                 role: cardRole,
                 taskId: task.taskId,
@@ -2882,6 +2894,7 @@ try {
               } else if (verdict.probe?.status === "unknown") {
                 // 判不了不是判负：卡留在 ready，但日志必须说清为什么没判。
                 console.error(`[tide-run-backlog] ${task.taskId}: ⚠ 产物探针判不了（role=${cardRole ?? "worker"}）：${verdict.reason}`);
+              }
               }
             }
           }
