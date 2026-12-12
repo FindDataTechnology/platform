@@ -2900,7 +2900,13 @@ if (runnerKind === "facet" || packRef || anyCardPack) {
 // entry-wire merge refused 5 consecutive times, career M2/M3 the same). The
 // budget domain is this RUN, not the wave the cards land in: a fresh parent id
 // per run keeps the attach semantics and spends budget on actual children.
-const budgetParentId = stewardAttachWaveId ? `backlog-run:${wave.waveId}:${Date.now()}` : `backlog:${wave.waveId}`;
+// 12-12 深化：F30 只给 steward 回合换了 per-run parent，普通 pool 回合仍用
+// `backlog:<wave>` —— 同一 wave 被重试 4 次后（driver 每 4 分钟一轮，孤儿回收
+// 会让同一波反复点火）children 计数（含已关的）永远 ≥ cap，
+// max-children-per-session 从此恒拒，卡只能挂在 offered（实测：
+// tide-dispatcher-inspection 连挂 3 次）。预算域是「这一次 run」，不是 wave：
+// parent id 一律 per-run，children 上限管的是并发 fan-out，不需要跨 run 累积。
+const budgetParentId = `backlog-run:${wave.waveId}:${Date.now()}`;
 const budgetLimits = sessionBudgetLimits();
 const openBudgetSessions = new Set();
 function closeOpenBudgetSessions() {
