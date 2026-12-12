@@ -662,6 +662,33 @@ test("401 from the paper-trading server flips stale exactly once and broadcasts"
   // sure the baseline row is present regardless of test order.
   writeMcpJson();
 
+  // EXPLICIT preflight seeding (2026-12-13 06:30, b7 root cause): the
+  // tool-layer 401 handler judges the shared ref against the preflight state
+  // group; with no group recorded it stays conservative ("credential left
+  // alone") and stale NEVER flips. This case used to depend on a sibling
+  // test's fire-and-forget probeHttpServers landing first — an unawaited
+  // side effect as an implicit precondition, which under CI scheduling may
+  // not have run, turning six "starvation" reds (5s→165s) into a test that
+  // waits for an event that never comes. Seed the group HERE and assert the
+  // precondition, so the case is self-contained and the failure we chase is
+  // the transition, not the scheduling.
+  {
+    const mcpPreflight = await import("../mcp-preflight.js");
+    const seed401 = async () => ({ ok: false, status: 401, headers: new Map(), text: async () => "" });
+    await mcpPreflight.probeHttpServers(
+      [{ config: { serverName: "paper-trading", transport: "streamable-http", url: `${PROBE_ORIGIN}/__401` } }],
+      // ownerEmail deliberately OMITTED: with it, probeHttpServers runs its own
+      // invalidateRef pass and the token goes stale at seed time — fire() then
+      // short-circuits as "already stale", flips no second time and broadcasts
+      // nothing (measured 06:35 local). We only want the GROUP recorded.
+      {
+        fetchImpl: seed401,
+        credentials: { byName: { "paper-trading": { credentialRef: "paper-trading", slot: "" } } },
+      },
+    );
+    assert.equal(mcpPreflight.refAuthRejectedByAll("paper-trading"), true, "precondition: preflight group recorded & auth-rejected");
+  }
+
   const broadcasts = [];
   const updateCalls = [];
   const ctx = eventsCtx({ broadcast: (m) => broadcasts.push(m) });
