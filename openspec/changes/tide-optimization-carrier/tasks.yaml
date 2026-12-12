@@ -41,3 +41,16 @@ tasks:
         kind: command-succeeds
         command: node scripts/check-optimization-skeletons.mjs add-worktree-lifecycle add-harness-tiering
     cls: codeable
+
+  - id: "1.4"
+    kind: implement
+    role: tide-proposer
+    change: tide-optimization-carrier
+    needs: ["1.3"]
+    files:
+      - openspec/changes/tide-card-flow-pipeline/
+    acceptance:
+      - id: pipeline-skeleton-valid
+        kind: command-succeeds
+        command: node scripts/check-optimization-skeletons.mjs tide-card-flow-pipeline
+    cls: codeable
