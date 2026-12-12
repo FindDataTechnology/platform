@@ -64,3 +64,30 @@ kill -9 <launcher-pid>          # 模拟协调会话死亡
 写死的 CHANGES 列表决定（不会读板/判断）。dispatcher change 要做的是把「launcher
 里写死的列表」换成「dispatcher lane 每轮读 board gaps 出计划」。
 机器重启也已覆盖（RunAtLoad=true）。
+
+## 两岗联动（7e 修正，12-12 17:00）：缺的不是「读 board」而是「board 缺口→立卡」
+
+tide drive 的 14 条 skip 里 13 条理由是「no non-merge work pending (steward/CI
+owns the rest)」——决策规则是代码化的（每条 skip 带理由），但 board 上真实的活
+（ac-oct-1 声明、tpo 3.4/3.5、career/tide links 回填）不出现，原因是**它们没有
+可派的卡**。所以闭环缺的是 proposer 环：
+
+1. dispatcher 读 board（blueprint board 已是可读接口）+ 台账 pool；
+2. 「board 有缺口 ∧ pool 无对应卡」→ 输出提案建议清单（dry-run 可读面）；
+3. proposer lane 接单立卡（change skeleton + tasks.yaml）；
+4. 下一轮 drive 自然派发这些新卡。
+
+岗位边界：dispatcher 不手伸立卡，只产建议清单；proposer 不只写文字，必须交
+可派发的卡（tasks.yaml）。联动的台账事件：drive 的建议清单落
+`drive.proposal_suggestions` 事件，proposer 回合的产物=新 change 目录。
+
+## 死亡测试实录（12-12 16:48:56）
+
+```
+16:48:48 基线 waves=1531 events=4221
+16:48:56 kill -9 launcher（协调会话+调度平面全灭）
+16:49:27 launchd 重启（runs=2，31 秒内）——期间无任何协调会话
+台账 events 4221→4225：drive 周期照常跑、照常记账
+```
+「会话亡，调度不死」成立。负例（闸拒）由 drive 的 budget 拒绝路径覆盖
+（早前实测：max-live-sessions 拒且卡留 offered）。
