@@ -424,6 +424,10 @@ COPY --chown=node:node --from=builder /app/dsh-profile-template ./dsh-profile-te
 # deployment drifted into bind-mounted code + SFTP hotfixes. Its deps
 # (dsh-sdk-client, express, js-yaml) are already in the root node_modules.
 COPY --chown=node:node --from=builder /app/agent-runner ./agent-runner
+# agent-runner/compose-acp.js imports ../claude/settings.js (tool-face module,
+# added with ecca512e8) — without this COPY the runner role crashloops at boot
+# with ERR_MODULE_NOT_FOUND (measured 12-13 07:00 on cheap-7: 3 pods 0/1).
+COPY --chown=node:node --from=builder /app/claude ./claude
 
 # Office execution layer (add-doc-studio): pinned pure-python + wheel deps only
 # (~60MB site-packages; markitdown deliberately absent — see requirements-office.txt).
