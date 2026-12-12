@@ -169,3 +169,16 @@ test("负例：只缺 review/verify 段的 merge 占位卡 block → 不触发 r
   });
   assert.equal(launch.length, 0, "没有 blocked 判词时绝不 rework");
 });
+
+test("rework 模式负例：只有 blocked merge 占位卡 → 不触发（第二处 filter 的回归钉）", () => {
+  const { launch, skip } = planRound({
+    rework: true,
+    changes: [{
+      changeId: "demo",
+      cards: [{ taskId: "bl-demo--merge", status: "blocked", kind: "review" }],
+      implementIds: ["bl-demo--1.1"],
+    }],
+  });
+  assert.equal(launch.length, 0);
+  assert.match(skip[0].reason, /no blocked review\/verify/);
+});

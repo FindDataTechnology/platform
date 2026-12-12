@@ -166,7 +166,13 @@ export function planRound({ changes, rework = false, firstDispatch = false, stew
       // change's implement cards (done ones included — force-redo is the
       // audited way to re-run them; the implementer's prompt names the review
       // findings file).
-      const blockedJudgement = (c.cards ?? []).filter((t) => t.status === "blocked" && (t.kind === "review" || t.kind === "verify"));
+      // The merge placeholder never triggers rework: its block is the admission
+      // gate (missing review/verify SEGMENTS), which re-running the implementer
+      // cannot create (b7 22:05 — this second filter was the remaining hole).
+      const blockedJudgement = (c.cards ?? []).filter((t) =>
+        t.status === "blocked"
+        && (t.kind === "review" || t.kind === "verify")
+        && !t.taskId.endsWith("--merge"));
       if (blockedJudgement.length === 0) { skip.push({ changeId: c.changeId, reason: "no blocked review/verify card in rework round" }); continue; }
       launch.push({ changeId: c.changeId, mode: "rework", redo: (c.implementIds ?? []) });
       continue;
