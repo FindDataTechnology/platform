@@ -2422,6 +2422,22 @@ function isStewardTask(task) {
 }
 
 function facetChatRunner() {
+  // F35 (user 12-12): 续跑——同卡同工作树的重派/续轮尽量接回原会话，不丢上下文。
+  // 进程内 map 接同一 dispatch 的多轮；跨进程（lane 重启、换号、require 重建）
+  // 从台账最近的 task.session 事件读回 facetSessionId。会话失效（被登出杀掉、
+  // 上下文过期、换 harness 后 store 不兼容）时 facet chat --resume 自身降级开
+  // 新会话，不会卡死。
+  const sessionByTask = new Map();
+  const lastSessionIdOf = (taskId) => {
+    let events = [];
+    try { events = listTaskEvents(taskId) ?? []; } catch { return null; }
+    for (let i = events.length - 1; i >= 0; i -= 1) {
+      const d = events[i]?.detail;
+      const sid = d && typeof d === "object" ? (d.facetSessionId ?? (d.detail && d.detail.facetSessionId)) : null;
+      if (typeof sid === "string" && sid.trim()) return sid.trim();
+    }
+    return null;
+  };
   return {
     name: "facet-chat",
     async runTask(task, { prompt, cwd = null } = {}) {
@@ -2431,8 +2447,12 @@ function facetChatRunner() {
       // (testable, honors FACET_BIN + model). The harness is the RESOLVED one
       // (harness-default-resolution) so `--harness doubao` really runs doubao via
       // facet chat; a bound pack rides --pack/--agent for persona+skills+MCP.
+      const resume = sessionByTask.get(task.taskId) ?? lastSessionIdOf(task.taskId);
+      if (resume) {
+        console.error(`[tide-run-backlog] ${task.taskId}: 续跑→resume ${String(resume).slice(0, 8)}…（接回上次会话）`);
+      }
       const { command, args } = facetChatArgs({
-        prompt, work, harness: resolvedHarnessName, model: facetModel, json: true, packRef: packForTask(task), agentId: agentForTask(task),
+        prompt, work, harness: resolvedHarnessName, model: facetModel, json: true, packRef: packForTask(task), agentId: agentForTask(task), resume,
       });
       // Per-turn hard deadline (2026-12-12, b7's G7): the OLD execFileSync here
       // blocked the event loop, so dispatchTask's Promise.race could never fire
@@ -2512,6 +2532,7 @@ function facetChatRunner() {
             if (st.isFile()) artifacts.push({ path: item.target, bytes: st.size });
           } catch { /* absent is absent — the probe reports real state */ }
         }
+        if (j.sessionId) sessionByTask.set(task.taskId, j.sessionId);
         return { text: j.text ?? "", stopReason: j.stopReason ?? "unknown", usage: null, facetSessionId: j.sessionId ?? null, artifacts };
       }
       // 每个回合都零产出：这是升级报告，不是「没跑」。error.code 让 dispatchTask
