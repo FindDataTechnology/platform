@@ -13,7 +13,7 @@
 # 只含本文件；单侧挂链接会让 `check-product-blueprint changes --strict` 判红。
 # 故事↔change 的接线留给后续卡（补各 change proposal 的 stories: 后在此登记）。
 schema: product-blueprint/v1
-version: 6
+version: 7
 updated: 2026-12-12
 
 vision: >-
@@ -103,6 +103,9 @@ user_stories:
     so_that: tasks.md 的勾选和自述都不构成完成，只有机器判据能结算
     status: ready
     roles: [r-worker]
+    links:
+      changes:
+        - tide-deliverable-must-be-reachable
     acceptance:
       - id: A1
         given: 一张已领取的实施卡
@@ -287,3 +290,6 @@ history:
   - version: 6
     date: 2026-12-14
     note: us-tide-verify-evidence-not-verdict 增 A4（env_gated_pending 卡必须在 reader 重判名单内——当夜 7 张实测）+ links.changes 挂 tide-reader-env-gated-coverage
+  - version: 7
+    date: 2026-12-14
+    note: us-tide-implement-gate-not-ticks 挂 tide-deliverable-must-be-reachable（收敛探针核对交付可达 ref——幽灵交付形态）
