@@ -77,7 +77,12 @@ test("WIP 使用率与直接 SQL 复算相等（数字可复算）", () => {
   w.claimCluster(wave.waveId, "W1", "i1", "implementer", "b1");
   w.claimCluster(wave.waveId, "W2", "i2", "implementer", "b2");
 
-  const vm = buildWaveView({ db: {}, now: Date.now() });
+  // Explicit waveId: the no-waveId path picks "the most recent OPEN wave", and
+  // earlier tests in this file leave their own waves open — on CI the pick
+  // landed on a foreign wave and wipUsed read 1 (the foreign wave's claim)
+  // instead of this test's 2 (shard 8 red, 2026-12-14). A WIP-equality test
+  // must name the wave it recomputes against.
+  const vm = buildWaveView({ db: {}, now: Date.now(), waveId: wave.waveId });
   const activeClaims = w.listWaveClaims(wave.waveId).filter((c) => c.status === "active").length;
   assert.equal(vm.wave.wipUsed, activeClaims, "页面 WIP 必须等于 claim 表复算值");
   assert.equal(vm.wave.wipUsed, 2);
