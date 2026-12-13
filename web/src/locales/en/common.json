@@ -2418,7 +2418,12 @@
       "cancelConfirm": "Cancel this task? A running turn will be interrupted.",
       "cancelDone": "Cancelled",
       "cancelFailed": "Cancel failed",
-      "cancelRunning": "Cancelling…"
+      "cancelRunning": "Cancelling…",
+      "hubTitle": "All boards",
+      "hubPackTitle": "Pack dashboards (grouped by pack)",
+      "hubNoPacks": "No installed packs carry a dashboard",
+      "hubOpen": "Open board",
+      "hubHumanTitle": "Tide human board (not pack-sourced)"
     },
     "rename": "Rename",
     "editConflict": "This post was changed elsewhere. Collapse and reopen to edit (your input was not saved).",

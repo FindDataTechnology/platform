@@ -2418,7 +2418,12 @@
       "cancelConfirm": "¿Cancelar esta tarea? El turno en curso se interrumpirá.",
       "cancelDone": "Cancelado",
       "cancelFailed": "Error al cancelar",
-      "cancelRunning": "Cancelando…"
+      "cancelRunning": "Cancelando…",
+      "hubTitle": "Todos los tableros",
+      "hubPackTitle": "Tableros por pack",
+      "hubNoPacks": "Ningún pack instalado incluye tablero",
+      "hubOpen": "Abrir tablero",
+      "hubHumanTitle": "Tablero humano tide (no de pack)"
     },
     "rename": "Renombrar",
     "editConflict": "Este puesto se modificó en otro lugar. Contráelo y vuelve a abrirlo para editar (tu entrada no se guardó).",

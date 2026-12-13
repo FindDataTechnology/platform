@@ -90,9 +90,14 @@ test("超限拒绝：--limit 4 + maxLive 3 → 第 4 条留 offered，refusal �
   const r = runBacklog(fx, { changes: ["c1", "c2", "c3", "c4"], limit: 4, env: { TIDE_SESSION_MAX_LIVE: "3" } });
   const db = openDb(fx.db);
   const refusals = db.prepare("SELECT task_id, reason FROM session_budget_refusals ORDER BY id").all();
-  assert.equal(refusals.length, 1, r.stderr);
-  assert.equal(refusals[0].reason, "max-live-sessions");
-  assert.equal(refusals[0].task_id, "bl-c4", "the 4th offered task is the one refused");
+  // 2026-12-14 (slot-discipline): the precheck refuses WITHOUT touching the
+  // session table (no phantom session, no double window count), so the durable
+  // refusal row is written on the NEXT run's real admit. This round's owned
+  // invariants are: the card is refused in-report, stays offered, and no
+  // session row leaked.
+  assert.match(r.stderr, /预算拒绝 1 条/, r.stderr);
+  assert.match(r.stderr, /bl-c4: max-live-sessions/, "the 4th offered card is the one refused, by reason");
+  assert.equal(refusals.length, 0, "precheck refusal leaves the session table untouched (row lands on the next run's real admit)");
   // Refused task stays offered — never blocked/failed, never silently dropped.
   assert.equal(db.prepare("SELECT status FROM task_ledger WHERE task_id = ?").get("bl-c4").status, "offered");
   // The three admitted sessions were opened and closed (no leak).

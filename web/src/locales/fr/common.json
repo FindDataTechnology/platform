@@ -2418,7 +2418,12 @@
       "cancelConfirm": "Annuler cette tâche ? Le tour en cours sera interrompu.",
       "cancelDone": "Annulé",
       "cancelFailed": "Échec de l'annulation",
-      "cancelRunning": "Annulation…"
+      "cancelRunning": "Annulation…",
+      "hubTitle": "Tous les tableaux",
+      "hubPackTitle": "Tableaux par pack",
+      "hubNoPacks": "Aucun pack installé ne fournit de tableau",
+      "hubOpen": "Ouvrir le tableau",
+      "hubHumanTitle": "Tableau humain tide (hors pack)"
     },
     "rename": "Renommer",
     "editConflict": "Ce poste a été modifié ailleurs. Repliez puis rouvrez pour éditer (votre saisie n'a pas été enregistrée).",

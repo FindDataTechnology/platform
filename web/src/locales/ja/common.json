@@ -2418,7 +2418,12 @@
       "cancelConfirm": "このタスクをキャンセルしますか？実行中のターンは中断されます。",
       "cancelDone": "キャンセル済み",
       "cancelFailed": "キャンセルに失敗しました",
-      "cancelRunning": "キャンセル中…"
+      "cancelRunning": "キャンセル中…",
+      "hubTitle": "ボード一覧",
+      "hubPackTitle": "パック別ボード",
+      "hubNoPacks": "ダッシュボード付きのインストール済みパックはありません",
+      "hubOpen": "ボードを開く",
+      "hubHumanTitle": "tide 人間ボード（パック由来ではない）"
     },
     "rename": "名前を変更",
     "editConflict": "このポストは別の場所で変更されました。折りたたんで開き直してから編集してください（入力は保存されていません）。",
