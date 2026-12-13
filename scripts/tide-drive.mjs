@@ -679,7 +679,6 @@ async function main() {
   // never see must not queue behind pool capacity — measured 19:20 2026-12-13,
   // three changes starved at free=0 for 10+ hours. Rescue launches alone are
   // exempt from the pool ceiling; ordinary pool work still respects it.
-  const hasRescue = dispatchable.some((p) => (p.planGaps ?? []).length > 0);
   // Reserved slots (b7 12-12 22:35 L3): pool lanes saturated maxLive for hours
   // while 22 merge cards starved — steward/rework were capped by the same
   // ceiling, so the critical path never got a slot. Merge/rework are always
