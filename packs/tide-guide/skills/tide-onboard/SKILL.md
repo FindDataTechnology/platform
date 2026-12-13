@@ -5,7 +5,7 @@ allowed-tools: Bash(tide:*), Bash(facet:*), Bash(npx:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.6.0"
+  version: "1.7.0"
 ---
 
 # 装完先自检（tide-onboard）

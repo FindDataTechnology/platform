@@ -5,7 +5,7 @@ allowed-tools: Bash(tide:*), Bash(facet:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.6.0"
+  version: "1.7.0"
 ---
 
 # 看进度与 gate（tide-status）
@@ -40,9 +40,18 @@ runCwd: …/paas-facet-components-wt · 事件: 共 11 条（--all 看全量）
 ## 三种处置
 - **pass** — 能合，走 tide-merge。
 - **unknown / block** — 不能合：先 `tide ask <id> "…"` 问清哪项，再决定重派还是人工修。
-- **未判** — 还没收敛（running / ready）：`tide status` 轮询，别催合并。
+- **未判** — 还没收敛（running / ready）：**挂事件，不轮询**（见下节）。
+
+## 等进度：挂 `tide watch`，禁止 sleep 轮询
+`tide watch --since <iso> --follow` 是常驻终端事件读者：每行一条 `TASK <id> -> done|blocked|failed|cancelled` / `WAVE <id> closed`，退出码 0 表示没有开着的波次了。**它是「等 lane 跑完」的唯一正确姿态**——`tide status` 只在你要看当前快照时用一次，不进循环。用户明说（2026-12-13）：「应该是他完成后主动通知你啊，你到这挂个定时任务，是很奇怪的行为」。
+```bash
+tide watch --follow            # 常驻：别的波次关完也不退
+tide watch --once --json       # 脚本取一批（游标在输出里）
+```
+管这类事是机制的本职（launcher 的 `tide drive` 15s 泵 + `tide-ci-reader` 180s 读者），**你的会话只消费事件、不制造心跳**。若你需要「某个 change 全 done 时叫我」，就挂 `tide watch --follow | grep <change>`，不是 `while :; do sleep; tide status; done`。
 
 ## 人会犯的错
+- **`while sleep` 轮询进度**（机制早就有 watch；轮询是「没用好机制」的直接体征）。
 - 把 worker 那句「我完成了」当交付——只有 `gate: pass` 算数。
 - 看到 `ready` 以为能合——它只说明这一轮跑完了。
 - 拿 `--json` 当人读面——它给脚本；默认格式已经带 change 名与下一步。
