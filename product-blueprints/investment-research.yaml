@@ -1,0 +1,183 @@
+# 产品蓝图：investment-research（投研 · 数据/看板/MCP）
+#
+# 依据（每条现状断言都带仓内路径或登记出处，可复现）：
+# - web/public/domains.json:1148-1421  investment-research 领域条目：line=wire（:1154）、
+#   label=投研（数据/看板/MCP）（:1150）、tagline=数据系列、告警与看板，一句话问到真实数据行（:1152）、
+#   entry.kind=gateway_mcp、url=https://mcp.finddatatech.cloud/fd-daas-mcp/（:1157-1162）、
+#   access=tool（:1163）、state=surface-only（:1166）、externalLinkAllowed=false（:1167）、
+#   problem（:1169）、3 条 outcomes（:1171-1184）、quickstart（:1185）、
+#   audience.fit=需要可引用数据行与告警的研究/投研团队 + 要把数据系列接进 agent 的分析师（:1188-1197）、
+#   audience.not_fit=只要静态报告的团队 + 要求平台给出买卖建议的团队（:1198-1207）、
+#   included.packs=[柏讯 · 投研三镜头, 数据 · 自助分析]、included.mcp=[fd-daas-mcp]（:1223-1232）、
+#   boundaries=不做投资建议 + 系列覆盖取决于上游采集（:1234-1243）、faq 数据来源与只读（:1244-1257）、
+#   example_exchange：fd-daas-mcp alerts_list_series 返回 310 个系列，as_of=2026-11-30（:1258-1273）、
+#   distinct（:1274）、3 条 solves（:1276-1307）、uses=["daas"]（:1308-1310）
+# - web/public/domains.json:1312-1360  demo：kind=tool（:1313）、prompt（:1314）、
+#   entry.kind=workspace 登录进演示工作区（:1315-1319）、
+#   expected.source=fd-daas-mcp · alerts_list_series、as_of=2026-11-30（:1330-1335）、
+#   steps 登录→粘贴请求→对照结果（:1336-1349）、cold_start typical_sec=120（:1350-1354）、
+#   channel_evidence.workspace verified_at=2026-11-30「alerts_list_series 返回 310 个系列」（:1355-1360）
+# - web/public/domains.json:1362-1394  status.kind=available、last_verified=2026-11-30（:1362-1365）、
+#   evidence.public_ok=false / click_ok=false / fresh=true（checked_at 2026-12-06）（:1367-1374）、
+#   faces=gateway_mcp + workspace 登录 URL，均 verified_at=2026-11-30（:1383-1394）
+# - market-catalog.json:121-130  fd-daas-mcp 在册：157 个工具，工具组 alerts/cron/composite/dashboard/gateway/workflow，
+#   configTemplate.url=https://mcp.finddatatech.cloud/fd-daas-mcp/mcp、Authorization: Bearer <token>（:126-129）
+# - market-annotations.json:2145  fd-daas-mcp 注解头（umbrella data-supply MCP）
+#
+# 已核回执（本蓝图唯一的带日期真实调用回执）：
+#   demo.expected（domains.json:1330-1335，source=fd-daas-mcp · alerts_list_series，as_of=2026-11-30）
+#   + channel_evidence.workspace（:1355-1360，verified_at=2026-11-30，310 个系列）。
+#   只有以这条回执可判的场景标 ready；其余全部 draft。
+#
+# 负向对照（诚实性依据；2026-12-14 复核）：
+#   `ls domain-demo-readings.snapshot.json` = No such file or directory，且
+#   `find . -name domain-demo-readings.snapshot.json`（排除 node_modules）= 0 结果。
+#   因此 solves 第三条「看板数据经同一 fd-daas-mcp 系列构建（domain-demo-readings.snapshot.json 可核）」
+#   （web/public/domains.json:1302-1303、:1415-1416）引用的回执文件在本仓不存在——
+#   看板同源故事（us-inv-dashboard-caliber）必须标 draft，并在 then 里点名该文件缺失。
+#   另外 solves 第二条 alerts_subscribe「实测可建订阅」只有散文（:1293），无带日期的结构化回执——
+#   告警故事（us-inv-alert-subscribe）同样标 draft。
+#
+# uses 只写 domains：domains.json:1308-1310 的 "daas" 是 domains.json 自身的能力轴 id，
+# 不是 site-plaza/capability-domains.json 的能力 slug，写入 uses.capabilities 会触发 USES_CAPABILITY_UNKNOWN，
+# 故本文件不写 capabilities 键。
+#
+# 口径冲突（不进入判据）：market-catalog.json:123 把 fd-daas-mcp 描述为 157 工具的
+# umbrella MCP（alerts/cron/composite/dashboard/gateway/workflow 六组），market-annotations.json:2148
+# 的 brief 覆盖 indicators/yearbooks/statutes/judgments/company/city 等远超投研的面；
+# 本蓝图只引用投研面实际用到的 alerts_list_series 等具体工具名，不引用工具计数。
+#
+# 采用权：本文件由提案岗按 tide-product-blueprint 契约起草（2026-12-14）；人类采纳是唯一写入闸，
+# 进入通道见 product-blueprints/README.md。
+#
+# 缺口登记：本文件收编 openspec/changes/tide-blueprint-sweep（卡 1.1）追踪的 9 个缺口领域之一。
+#
+# 首版落库 version 1；对解析字段的实质修订按版本纪律抬 version + 追加 history。
+schema: product-blueprint/v1
+version: 1
+updated: 2026-12-14
+
+vision: >-
+  投研团队一句话问到带来源标识与最新日期的真实数据行，按系列订阅告警，看板与取数同口径；
+  数据系列、告警、看板三件事收进同一条 MCP 面（web/public/domains.json:1274），
+  不再自己凑工具、口径和来源三件事（:1169）。
+
+problem: >-
+  要拿到一条能引用的数据行，通常得自己凑工具、口径和来源三件事；告警与看板又散在别的系统里，
+  无法一句话问到（web/public/domains.json:1169）。这条线今天已登记在 web/public/domains.json:1148-1421：
+  入口是 gateway_mcp https://mcp.finddatatech.cloud/fd-daas-mcp/（:1157-1162，access=tool :1163，
+  state=surface-only :1166，externalLinkAllowed=false :1167），演示走 workspace 登录（:1315-1319，
+  evidence.public_ok=false / click_ok=false，:1367-1374——无匿名公开访问，进工作区要登录）。
+  2026-11-30 实测 fd-daas-mcp alerts_list_series 返回 310 个 observations 系列
+  （:1258-1273、:1355-1360），但当时没有一份产品蓝图回答「为什么造、给谁、做成什么样、
+  明确不做什么」，也没有可逐条判的验收场景——正是本蓝图要补的缺口。
+
+outcomes:
+  - id: O1
+    text: 一句话问到指标值与它的来源标识：alerts_list_series 返回的每个系列含 indicator、source、latest_date（web/public/domains.json:1276-1285、:1330-1335，as_of 2026-11-30 实测回执在档）
+  - id: O2
+    text: 目标——按系列订阅告警，异常先行到达（web/public/domains.json:1287-1295）；今天只有 solves 散文说 alerts_subscribe「实测可建订阅」（:1293），无带日期的结构化回执
+  - id: O3
+    text: 目标——看板数据与取数口径同源，可直接引用（web/public/domains.json:1297-1305）；今天其所引 domain-demo-readings.snapshot.json 回执文件在本仓不存在（负向对照），无同源校准证据
+
+roles:
+  - id: r-inv-analyst
+    name: 研究/投研分析师
+    wants: 一句话问到带 source 与 latest_date 的可引用数据行，异常第一时间经告警到达，不用自己凑工具与口径
+  - id: r-agent-builder
+    name: 接 agent 的分析师
+    wants: 把数据系列经 fd-daas-mcp 接进自己的 agent，查询系列与告警状态不依赖控制台 UI
+
+out_of_scope:
+  - 不做投资建议、不给买卖指令或仓位时点：这是 domains.json 登记的硬边界（web/public/domains.json:1236-1237），「要求平台给出买卖建议的团队」也在 not_fit 名单里（:1204-1205）
+  - 不做数据采集、抓取调度与落库：系列覆盖取决于上游采集，最新日期以返回为准（web/public/domains.json:1240-1241），上游采集链路的运维不在本域
+  - 不承诺匿名公开访问：evidence.public_ok=false、click_ok=false（web/public/domains.json:1367-1374，checked_at 2026-12-06），进 workspace 演示必须先登录（:1338）；本蓝图不把公开 demo 写成现状
+  - 不做无授权写入：查询与告警读取只读，写入需要单独授权（web/public/domains.json:1254-1255）；本蓝图全部场景只依赖读面
+  - 不在本仓实现 fd-daas-mcp 与 workspace：产品本体在 mcp.finddatatech.cloud 与 platform.finddatatech.cloud（web/public/domains.json:1157-1162、:1383-1394），本仓只登记领域、能力与入口
+
+uses:
+  domains:
+    - investment-research
+  components:
+    - DataTable
+    - FilterBar
+    - DashboardGrid
+    - KPIRow
+
+user_stories:
+  - id: us-inv-series-lookup
+    title: 一句话列出投研数据系列，取三个说明指标、行数与最新日期
+    as_a: 研究/投研分析师
+    i_want: 发一句「列出最近的投研数据系列」，拿回每个系列的 indicator、source、latest_date 与行数
+    so_that: 引用的每条数据行都自带来源标识与最新日期，不用再自己凑工具、口径和来源
+    status: ready
+    roles: [r-inv-analyst, r-agent-builder]
+    domains: [investment-research]
+    acceptance:
+      - id: acc-inv-series-1
+        given: 已登录 workspace（登录入口 web/public/domains.json:1315-1319；evidence.public_ok=false 故匿名不可达 :1367-1374），agent 已接 fd-daas-mcp（market-catalog.json:121-130，configTemplate.url=.../fd-daas-mcp/mcp，Bearer token）
+        when: 调 fd-daas-mcp 的 alerts_list_series 列出最近的投研数据系列
+        then: 返回 310 个 observations 系列，每个含 indicator、source、latest_date；回执=channel_evidence.workspace「alerts_list_series 返回 310 个系列（2026-11-30）」（web/public/domains.json:1355-1360）与 example_exchange as_of=2026-11-30（:1258-1273）
+      - id: acc-inv-series-2
+        given: alerts_list_series 已返回系列清单（同上回执）
+        when: 取三个系列（000001_close、000001_ma10、000300_close）核对行数与最新日期
+        then: 字段与 demo.expected 一致——000001_close 8476 行（2026-11-18）、000001_ma10 8459 行（2026-11-06）、000300_close 5304 行（2026-11-06）；回执=demo.expected，source=fd-daas-mcp · alerts_list_series，as_of=2026-11-30（web/public/domains.json:1330-1335）
+
+  - id: us-inv-alert-subscribe
+    title: 按系列订阅告警，异常先行到达
+    as_a: 研究/投研分析师
+    i_want: 对指定数据系列建告警订阅，系列数据异常时第一时间收到推送
+    so_that: 数据异常不用等例行拉数才发现，响应窗口从「下次看数」提前到「触发即达」
+    status: draft
+    roles: [r-inv-analyst]
+    domains: [investment-research]
+    acceptance:
+      - id: acc-inv-alert-1
+        given: fd-daas-mcp 已接入且 alerts_list_series 可列出目标系列（web/public/domains.json:1355-1360）
+        when: 对指定系列调 alerts_subscribe 建订阅（solves 散文，:1293）
+        then: 目标行为——订阅建立成功并返回订阅标识，异常触发时收到推送且推送带系列标识；今天的证据只有 solves 散文「alerts_subscribe 实测可建订阅」（web/public/domains.json:1293），缺一条带日期的结构化订阅回执（订阅 id + 触发记录），拿到回执前本场景不可判过
+      - id: acc-inv-alert-2
+        given: 已存在按系列建的订阅
+        when: 查询订阅的告警状态（how_it_works 第三步「agent 经 MCP 查询系列与告警状态」，web/public/domains.json:1215-1216）
+        then: 目标行为——能读回每个订阅系列的当前告警状态；今天仓内没有任何带日期的告警状态读取回执（faq 只声明「告警读取只读」:1254-1255），拿到回执前本场景不可判过
+
+  - id: us-inv-dashboard-caliber
+    title: 看板数据与取数同口径，可直接引用
+    as_a: 研究/投研分析师
+    i_want: 看板上的读数与 fd-daas-mcp 系列取数逐点一致，latest_date 与看板刷新时间对得上
+    so_that: 从看板引的数与从 MCP 取的数不会两个口径，引用时不用二次核对
+    status: draft
+    roles: [r-inv-analyst]
+    domains: [investment-research]
+    acceptance:
+      - id: acc-inv-dash-1
+        given: 同一指标既有看板又有 fd-daas-mcp 系列（solves 第三条主张，web/public/domains.json:1297-1305）
+        when: 对照看板读数与 alerts_list_series 返回的系列 latest_date（DashboardGrid 展示、KPIRow 显示刷新时间）
+        then: 目标行为——两者一致、可逐点核对；其依据文件 domain-demo-readings.snapshot.json 在本仓不存在（负向对照：ls 报 No such file or directory，全仓 find 0 结果），同源校准回执缺失，拿到该回执前本场景不可判过
+      - id: acc-inv-dash-2
+        given: 看板由 fd-daas-mcp 系列构建（同上主张）
+        when: 用 FilterBar 按指标筛选看板并引用任一格读数
+        then: 目标行为——读数带与取数一致的 source 标识；今天无看板侧带日期回执，本场景不可判过
+
+  - id: us-inv-agent-wiring
+    title: 把数据系列接进自己的 agent
+    as_a: 接 agent 的分析师
+    i_want: 把 fd-daas-mcp 以 Bearer token 配进 agent（configTemplate.url=.../fd-daas-mcp/mcp），让 agent 自主查系列与告警状态
+    so_that: 数据系列成为 agent 的一等工具面，不依赖控制台 UI 与人工搬运
+    status: draft
+    roles: [r-agent-builder]
+    domains: [investment-research]
+    acceptance:
+      - id: acc-inv-wire-1
+        given: fd-daas-mcp 在册且 configTemplate 提供 Bearer token 模板（market-catalog.json:121-130）
+        when: agent 用该 configTemplate 连 https://mcp.finddatatech.cloud/fd-daas-mcp/mcp 并调 alerts_list_series
+        then: 目标行为——agent 无人值守拿到与 us-inv-series-lookup 同口径的系列清单；今天的回执都出自 workspace 人工演示链路（web/public/domains.json:1355-1360），没有 agent 直连 MCP 的带日期回执，拿到回执前本场景不可判过
+      - id: acc-inv-wire-2
+        given: agent 已直连 fd-daas-mcp（同上）
+        when: agent 对同一系列连续两次调用 alerts_list_series
+        then: 目标行为——两次返回的 latest_date 单调不回退（系列按指标登记、带最新日期，web/public/domains.json:1211-1212）；今天无重复调用一致性回执，本场景不可判过
+
+history:
+  - version: 1
+    date: 2026-12-14
+    note: 首版。4 条故事：us-inv-series-lookup ready（唯一带日期回执=demo.expected + channel_evidence.workspace，as_of 2026-11-30），告警/看板/agent 接线三条 draft（alerts_subscribe 无结构化回执；domain-demo-readings.snapshot.json 缺失；agent 直连无回执）。收编 openspec/changes/tide-blueprint-sweep 卡 1.1。
