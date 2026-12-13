@@ -778,7 +778,7 @@ export function makeNeedsSatisfied({ getTask, listTaskEvents, latestGateEvent } 
  */
 export function reclaimAndRegister(
   built = [],
-  { getTask, deleteTask, registerTideCard, offerTask, recordEvent, forceRedo = new Set(), needsSatisfied, treeChangedSinceOf = null, log = () => {} } = {},
+  { getTask, deleteTask, registerTideCard, offerTask, recordEvent, forceRedo = new Set(), needsSatisfied, treeChangedSinceOf = null, ciOnlyPendingOf = null, log = () => {} } = {},
 ) {
   const out = { registered: [], reclaimed: [], skipped: [], skipBlocked: [], forced: [], error: null };
   for (const b of built) {
@@ -788,12 +788,28 @@ export function reclaimAndRegister(
     // the card's latest block event); a caller without a probe passes null and
     // the decision fails open to the pre-guard reclaim.
     const treeChangedSince = typeof treeChangedSinceOf === "function" ? treeChangedSinceOf(b) : true;
-    const action = reclaimDecision({ status: existing?.status ?? null, forced, treeChangedSince });
+    // ci-only-pending cards are WAITING, not work (2026-12-14, measured on
+    // add-drive-plan-visible-deferred--1.1: 8 full re-runs in 23min, each settling
+    // ok→ready with gate unknown/[ci] — the lane-branch commit never enters a
+    // snapshot, so the gate can never turn). Reclaiming a ready card re-runs a
+    // whole round for a verdict that only an external event (a snapshot covering
+    // the commit, or a merge) can change. Skip it like the blocked guard does;
+    // the CI reader / steward own the heal.
+    const action = !forced && existing && typeof ciOnlyPendingOf === "function" && ciOnlyPendingOf(existing)
+      ? "skip_ci_pending"
+      : reclaimDecision({ status: existing?.status ?? null, forced, treeChangedSince });
     if (action === "skip_done") {
       out.skipped.push(b.taskId);
       // Not a silent skip: the operator must see that a done card was left
       // alone AND how to override it deliberately.
       log(`${b.change}: ${b.taskId} 已 done——跳过重派（重跑要显式 --force-redo ${b.taskId}）`);
+      continue;
+    }
+    if (action === "skip_ci_pending") {
+      out.skipCiPending = (out.skipCiPending ?? []);
+      out.skipCiPending.push(b.taskId);
+      log(`${b.change}: ${b.taskId} 等 CI 判词（gate 唯一缺项 ci）——跳过重跑（快照覆盖或合并后由 reader/steward 接）`);
+      recordEvent?.(b.taskId, "task.skip_ci_pending", { detail: { change: b.change, reason: "gate_missing_ci_only" } });
       continue;
     }
     if (action === "skip_blocked") {
@@ -3217,6 +3233,7 @@ const written = reclaimAndRegister(built, {
   // predicate answered pending=true).
   needsSatisfied,
   treeChangedSinceOf: changeTreeChangedSinceOf,
+  ciOnlyPendingOf: (row) => ciOnlyGatePendingOf(row.taskId, row, latestGateEvent(listTaskEvents(row.taskId))).pending === true,
   log: (line) => console.log(`[tide-run-backlog] ${line}`),
 });
 if (written.error) {

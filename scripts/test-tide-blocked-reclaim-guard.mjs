@@ -217,3 +217,44 @@ test("秒死计数按卡隔离；无死亡卡不封顶", () => {
   assert.equal(t.shouldStop("a"), true);
   assert.equal(t.shouldStop("b"), false);
 });
+
+// ── 2026-12-14: ci-only-pending cards are WAITING, not work ──────────────────
+// Measured on add-drive-plan-visible-deferred--1.1: 8 whole re-runs in 23min,
+// each settling ok→ready with gate unknown/[ci] — the lane-branch commit never
+// enters a snapshot, so no re-run can change the verdict. reclaimAndRegister
+// must skip those (and only those: a ready card whose gate is missing more
+// than ci still gets reclaimed).
+test("ready + gate-missing-ci-only → skip_ci_pending, row left alone", () => {
+  const calls = [];
+  const built = [{ taskId: "bl-x--1.1", change: "x", card: {} }];
+  const out = reclaimAndRegister(built, {
+    getTask: () => ({ taskId: "bl-x--1.1", status: "ready" }),
+    deleteTask: (id) => { calls.push(["delete", id]); return { ok: true }; },
+    registerTideCard: () => calls.push(["register"]),
+    offerTask: () => calls.push(["offer"]),
+    recordEvent: (id, kind) => calls.push(["event", kind]),
+    needsSatisfied: () => true,
+    treeChangedSinceOf: () => true, // even a moved tree: ci is still the blocker
+    ciOnlyPendingOf: () => true,
+  });
+  assert.deepEqual(out.skipCiPending, ["bl-x--1.1"]);
+  assert.equal(out.reclaimed.length, 0);
+  assert.ok(calls.some(([k, v]) => k === "event" && v === "task.skip_ci_pending"));
+  assert.ok(!calls.some(([k]) => k === "delete"), "row must not be deleted");
+});
+
+test("ready + gate missing acceptance → still reclaimed (negative)", () => {
+  const built = [{ taskId: "bl-y--1.1", change: "y", card: {} }];
+  const out = reclaimAndRegister(built, {
+    getTask: () => ({ taskId: "bl-y--1.1", status: "ready" }),
+    deleteTask: () => ({ ok: true }),
+    registerTideCard: () => {},
+    offerTask: () => {},
+    recordEvent: () => {},
+    needsSatisfied: () => true,
+    treeChangedSinceOf: () => true,
+    ciOnlyPendingOf: () => false,
+  });
+  assert.equal((out.skipCiPending ?? []).length, 0);
+  assert.deepEqual(out.reclaimed, ["bl-y--1.1"]);
+});
