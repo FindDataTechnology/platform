@@ -399,6 +399,65 @@ export function registerTideOverviewRoutes(app, {
     }
   });
 
+  // ── 验证证据文件面（2026-12-13）：证据落盘了但没有人把文件发出去 ─────────
+  //
+  // The goal: 验证岗的截图/视频要组织化存储、并且能在看板上看到。The WRITE side
+  // already exists (facet/browser-domain/evidence-store.js persists under
+  // FACET_EVIDENCE_DIR/<owner>/<runId>/step-N.png + manifest.json), and
+  // /api/tide/tasks carries the artifact ROWS — but nothing served the FILES,
+  // so every screenshot reference on the board was a path to nowhere.
+  //
+  // GET /api/tide/evidence?path=<rel> serves one file from the evidence root,
+  // strictly: the path must resolve INSIDE the root (no .. escape), and only
+  // the extensions the store writes (png/jpg/webp/gif/mp4/json). Unauthenticated
+  // like every other tide read face (same authFail seam).
+  const evidenceRoot = (() => {
+    try {
+      const { defaultEvidenceRoot } = require("./browser-domain/evidence-store.js");
+      return defaultEvidenceRoot();
+    } catch {
+      return process.env.FACET_EVIDENCE_DIR || null;
+    }
+  })();
+  app.get("/api/tide/evidence", (req, res) => {
+    const user = authFail(req, res);
+    if (!user) return;
+    if (!evidenceRoot) {
+      res.status(503).json({ ok: false, error: { reason: "evidence_root_unset" } });
+      return;
+    }
+    const rel = typeof req.query?.path === "string" ? req.query.path : "";
+    if (!rel) {
+      res.status(400).json({ ok: false, error: { reason: "path_required" } });
+      return;
+    }
+    const rootReal = path.resolve(evidenceRoot);
+    const abs = path.resolve(rootReal, rel);
+    // Containment check on the RESOLVED path: `..` and absolute inputs can
+    // never climb out of the root.
+    if (abs !== rootReal && !abs.startsWith(rootReal + path.sep)) {
+      res.status(400).json({ ok: false, error: { reason: "path_escapes_evidence_root" } });
+      return;
+    }
+    const ext = path.extname(abs).toLowerCase();
+    const MIME = {
+      ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+      ".webp": "image/webp", ".gif": "image/gif", ".mp4": "video/mp4",
+      ".json": "application/json",
+    };
+    if (!MIME[ext]) {
+      res.status(415).json({ ok: false, error: { reason: `extension_not_served: ${ext || "(none)"}` } });
+      return;
+    }
+    if (!existsSync(abs)) {
+      res.status(404).json({ ok: false, error: { reason: "evidence_missing", path: rel } });
+      return;
+    }
+    res.setHeader("Content-Type", MIME[ext]);
+    res.setHeader("Cache-Control", "private, max-age=300");
+    res.sendFile(abs);
+  });
+
   // ── 岗位/编制配置：读面 + 写面（user 2026-12-13：「tide 的系统配置其实就是
   // pack（agent teams）的配置，也应该能让人看到和管理」）─────────────────────
   //

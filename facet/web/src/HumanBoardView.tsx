@@ -53,6 +53,7 @@ interface AttentionItem {
   blockers?: Array<{ id: string | null; status: string | null; reason: string | null }>;
   progress?: { claimSeen?: boolean; elapsedMs?: number | null; heartbeatAgeMs?: number | null; lastSeenMs?: number | null } | null;
   awaiting?: string;
+  evidence?: Array<{ check?: string | null; assertion?: string | null; step?: number | null; kind?: string; path?: string; url?: string }>;
 }
 
 interface AttentionResponse {
@@ -494,6 +495,25 @@ export function HumanBoardView({ view = "attention" }: { view?: FleetView } = {}
                             <p className="mt-1 text-[11px] text-muted-foreground">
                               {t("facetFleets.humanBoard.recovery")}: {item.recovery.note}
                             </p>
+                          ) : null}
+                          {(item.evidence?.length ?? 0) > 0 ? (
+                            <div className="mt-1.5 flex flex-wrap items-start gap-2" data-testid={`facet-human-board-evidence-${item.taskId}`}>
+                              <span className="text-[11px] text-muted-foreground">{t("facetFleets.humanBoard.evidence")}:</span>
+                              {item.evidence?.slice(0, 6).map((ev, i) => (
+                                ev.kind === "video" || (ev.path ?? "").endsWith(".mp4") ? (
+                                  <video key={i} src={ev.url} controls className="h-20 rounded border border-border/60" />
+                                ) : (
+                                  <a key={i} href={ev.url} target="_blank" rel="noreferrer">
+                                    <img
+                                      src={ev.url}
+                                      alt={`${ev.check ?? "evidence"} step ${ev.step ?? i}`}
+                                      className="h-20 rounded border border-border/60 object-cover"
+                                      loading="lazy"
+                                    />
+                                  </a>
+                                )
+                              ))}
+                            </div>
                           ) : null}
                           {item.progress ? (
                             <p className="mt-1 text-[11px] text-muted-foreground">

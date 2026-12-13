@@ -2373,7 +2373,8 @@
       "configDefault": "（既定 — カードごとに段階判定）",
       "configSmart": "（この harness の smart ティア）",
       "configSave": "保存",
-      "configNotInstalled": "この harness の実行入口が本機にありません — 保存しても有効になりません"
+      "configNotInstalled": "この harness の実行入口が本機にありません — 保存しても有効になりません",
+      "evidence": "検証エビデンス"
     },
     "board": {
       "waveTitle": "ウェーブを開始（ACP ワーカーへ配信）",
