@@ -47,14 +47,16 @@ export function planJudgeFixes(failing, { existingChangeIds = [], archivedChange
   for (const f of Array.isArray(failing) ? failing : []) {
     const workflow = typeof f?.workflow === "string" ? f.workflow.trim() : "";
     if (!workflow) continue;
+    // An earlier fix for the same workflow, still open (ANY day): the open one
+    // owns the repair. A workflow that keeps failing for days must not mint a
+    // new dated card daily (12-13: app-build had been red three days running —
+    // daily suffixes would pile up sibling cards for one repair).
+    const openTwin = [...existing].find((n) => n.startsWith(`fix-ci-${workflowSlug(workflow)}-`));
+    if (openTwin) continue;
     const changeId = `fix-ci-${workflowSlug(workflow)}-${day}`;
     if (seen.has(changeId)) continue;
     seen.add(changeId);
     if (existing.has(changeId)) continue;                       // already filed today
-    // An earlier fix for the same workflow, still open (any day): the open one
-    // owns the repair — filing a second change would split the work.
-    const openTwin = [...existing].find((n) => n.startsWith(`fix-ci-${workflowSlug(workflow)}-`));
-    if (openTwin) continue;
     // Archived earlier fixes do NOT block refiling: a workflow can break again
     // after its previous repair shipped, and the date suffix is what keeps the
     // new change id distinct from the archived one.
