@@ -167,6 +167,20 @@ class TestRedManifest(GateFixture):
         result = self.run_gate()
         self.assertIn("QUANT_MANIFEST_UNPARSEABLE", self.codes(result))
 
+    def test_directory_as_manifest_is_unparseable_not_traceback(self) -> None:
+        """`<dir>` 当 manifest：必须是带 code 的失败项，不得抛 IsADirectoryError 栈。"""
+        self.manifest_path.unlink()
+        self.manifest_path.mkdir()
+        result = self.run_gate()
+        self.assertFalse(result["passed"])
+        self.assertIn("QUANT_MANIFEST_UNPARSEABLE", self.codes(result))
+
+    def test_non_utf8_manifest_is_unparseable(self) -> None:
+        self.manifest_path.write_bytes(b"\xff\xfe\x00not utf8")
+        result = self.run_gate()
+        self.assertFalse(result["passed"])
+        self.assertIn("QUANT_MANIFEST_UNPARSEABLE", self.codes(result))
+
     def test_missing_required_field(self) -> None:
         manifest = good_manifest()
         del manifest["quantization"]["awq"]["path"]
@@ -207,34 +221,227 @@ class TestRedManifest(GateFixture):
         self.assertIn("QUANT_ARTIFACT_MISSING", self.codes(result))
 
 
-class TestRealChangeState(unittest.TestCase):
-    """对**真实** change 状态跑闸：本台账 lineage 判定为未通过，闸必须红并指名。
+class TestRedManifestTypes(GateFixture):
+    """必填字段必须是正确类型：非字符串 / 空白路径不得静默放行。
 
-    这条不是合成样本：它读的是 reports/0.1-lineage-gate-review.md 的真实内容。
+    2026-12-12 实测缺陷（第 5 轮）：manifest 为
+    `{"adapter_path": {...}, "awq": {"path": 12345}, "gguf": {"path": ["a"]}}` 且
+    lineage/ab 双 pass 时，闸返回 `passed: true` —— 必填检查只看 `is None / == ""`，
+    `--require-artifacts` 的 `isinstance(path, str)` 又把非字符串路径静默跳过。
+    与 3.1 `validate-manifest.py` 修过的「digest 非字符串静默放行」同类。
     """
 
-    def test_real_tree_is_rejected_with_named_items(self) -> None:
+    def test_numeric_path_is_rejected(self) -> None:
+        manifest = good_manifest()
+        manifest["quantization"]["awq"]["path"] = 12345
+        self.write(self.manifest_path, json.dumps(manifest))
+        result = self.run_gate(require_artifacts=True)
+        self.assertFalse(result["passed"], "int 路径被静默放行")
+        self.assertIn("QUANT_FIELD_INVALID", self.codes(result))
+
+    def test_list_path_is_rejected(self) -> None:
+        manifest = good_manifest()
+        manifest["quantization"]["gguf"]["path"] = ["models", "gguf"]
+        self.write(self.manifest_path, json.dumps(manifest))
+        result = self.run_gate(require_artifacts=True)
+        self.assertFalse(result["passed"])
+        self.assertIn("QUANT_FIELD_INVALID", self.codes(result))
+
+    def test_object_adapter_path_is_rejected(self) -> None:
+        manifest = good_manifest()
+        manifest["adapter_path"] = {"path": "/models/lex-drafter-a-adapter"}
+        self.write(self.manifest_path, json.dumps(manifest))
+        result = self.run_gate()
+        self.assertFalse(result["passed"])
+        failure = next(f for f in result["failures"] if f["code"] == "QUANT_FIELD_INVALID")
+        self.assertIn("adapter_path", failure["detail"])
+
+    def test_whitespace_only_base_model_is_rejected(self) -> None:
+        manifest = good_manifest()
+        manifest["base_model"] = "   "
+        self.write(self.manifest_path, json.dumps(manifest))
+        result = self.run_gate()
+        self.assertFalse(result["passed"])
+        self.assertIn("QUANT_FIELD_INVALID", self.codes(result))
+
+
+class TestVersionedLedger(GateFixture):
+    """决策台账 `notes/*-verdict.md` 随仓入库：干净检出也判得出，且优先于本地 reports/。
+
+    `reports/` 被本仓 `.gitignore` 忽略（结项报告产物），干净 worktree / CI 里不存在；
+    若闸只认 reports/，「lineage=pass」在构建面永远无法表达。
+    """
+
+    def write_ledger(self, name: str, block: str) -> None:
+        notes = self.root / "notes"
+        notes.mkdir(exist_ok=True)
+        (notes / name).write_text(block, encoding="utf-8")
+
+    def test_ledger_pass_wins_over_stale_failing_report(self) -> None:
+        # 报告是旧的 fail；台账（权威）已更新为 pass → 放行
+        self.write(
+            self.root / "reports" / "0.1-lineage-gate-review.md",
+            '<!-- gate-verdict: {"lineage_verdict": "fail"} -->',
+        )
+        self.write_ledger(
+            "0.1-lineage-gate-verdict.md",
+            '<!-- gate-verdict: {"lineage_verdict": "pass", "reviewed_at": "2026-12-20"} -->',
+        )
+        result = self.run_gate()
+        self.assertTrue(result["passed"], result["failures"])
+        self.assertEqual(result["lineage_verdict"], "pass")
+
+    def test_ledger_fail_wins_over_stale_passing_report(self) -> None:
+        # 报告是旧 pass（fixture 默认）；台账是 fail → 必须红，且 detail 指到台账路径
+        self.write_ledger(
+            "0.1-lineage-gate-verdict.md",
+            '<!-- gate-verdict: {"lineage_verdict": "fail", "reviewed_at": "2026-12-06"} -->',
+        )
+        result = self.run_gate()
+        self.assertFalse(result["passed"])
+        failure = next(f for f in result["failures"] if f["code"] == "LINEAGE_VERDICT_NOT_PASS")
+        self.assertIn("notes/0.1-lineage-gate-verdict.md", failure["detail"])
+
+    def test_missing_ledger_and_report_detail_names_both_sources(self) -> None:
+        (self.root / "reports" / "0.1-lineage-gate-review.md").unlink()
+        result = self.run_gate()
+        failure = next(f for f in result["failures"] if f["code"] == "LINEAGE_REPORT_MISSING")
+        self.assertIn("notes/0.1-lineage-gate-verdict.md", failure["detail"])
+        self.assertIn("reports/0.1-lineage-gate-review.md", failure["detail"])
+
+    def test_ab_eval_ledger_completes_the_pair(self) -> None:
+        self.write_ledger(
+            "0.1-lineage-gate-verdict.md",
+            '<!-- gate-verdict: {"lineage_verdict": "pass", "reviewed_at": "2026-12-20"} -->',
+        )
+        self.write_ledger(
+            "1.2-model-ab-eval-verdict.md",
+            '<!-- gate-verdict: {"ab_eval_verdict": "pass", "reviewed_at": "2026-12-20"} -->',
+        )
+        result = self.run_gate()
+        self.assertTrue(result["passed"], result["failures"])
+        self.assertEqual(result["lineage_reviewed_at"], "2026-12-20")
+
+    def test_pass_without_reviewed_at_is_rejected(self) -> None:
+        """pass 块缺 reviewed_at ⇒ 红（审计时间不可追踪，不默认今天）。"""
+        self.write(
+            self.root / "reports" / "0.1-lineage-gate-review.md",
+            '<!-- gate-verdict: {"lineage_verdict": "pass"} -->',
+        )
+        result = self.run_gate()
+        self.assertFalse(result["passed"])
+        self.assertIn("LINEAGE_REVIEWED_AT_MISSING", self.codes(result))
+
+    def test_blank_reviewed_at_is_rejected(self) -> None:
+        self.write(
+            self.root / "reports" / "1.2-model-ab-eval.md",
+            '<!-- gate-verdict: {"ab_eval_verdict": "pass", "reviewed_at": "   "} -->',
+        )
+        result = self.run_gate()
+        self.assertFalse(result["passed"])
+        self.assertIn("AB_EVAL_REVIEWED_AT_MISSING", self.codes(result))
+
+    def test_non_string_reviewed_at_is_rejected(self) -> None:
+        self.write(
+            self.root / "reports" / "0.1-lineage-gate-review.md",
+            '<!-- gate-verdict: {"lineage_verdict": "pass", "reviewed_at": 20261207} -->',
+        )
+        result = self.run_gate()
+        self.assertFalse(result["passed"])
+        self.assertIn("LINEAGE_REVIEWED_AT_MISSING", self.codes(result))
+
+    def test_broken_ledger_does_not_fall_back_to_passing_report(self) -> None:
+        """台账存在但块不可解析 ⇒ 红且 detail 指台账；**不得**回落到 reports/ 的旧 pass。
+
+        旧套件 oracle 正是在这一状态回落读 reports/，与闸 fail-closed 语义不一致：
+        闸红（正确）而套件期待 pass → 假红 + 报错误导。
+        """
+        self.write_ledger("0.1-lineage-gate-verdict.md", '<!-- gate-verdict: {broken json} -->')
+        result = self.run_gate()
+        self.assertFalse(result["passed"])
+        failure = next(f for f in result["failures"] if f["code"] == "LINEAGE_VERDICT_MISSING")
+        self.assertIn("notes/0.1-lineage-gate-verdict.md", failure["detail"])
+
+
+def resolve_versioned_verdict(change_root: Path, rel_paths):
+    """按**闸的取源口径**读真实台账/报告，返回 (rel_path, verdict)。
+
+    必须与闸一致：`_first_existing` 先命中者胜，且**只解析一次**。旧口径
+    `read(LEDGER) or read(REPORT)` 在「台账存在但块不可解析」时会回落到 reports/ 并可能
+    读到旧 pass——闸此时 fail-closed 判红，套件却期待绿，假红且报错误导。
+    取不到 / 不可解析返回 (path|None, None)。
+    """
+    path = gate._first_existing(change_root, rel_paths)
+    if path is None:
+        return None, None
+    rel_path = path.relative_to(change_root).as_posix()
+    verdict, problem = gate.parse_gate_verdict(path.read_text(encoding="utf-8", errors="replace"))
+    return rel_path, (None if problem else verdict)
+
+
+class TestRealChangeState(unittest.TestCase):
+    """对**真实** change 状态跑闸：期望值从入库台账本身推导，不绑定瞬态。
+
+    判据不是「永远红」。真实台账今天判 fail ⇒ 闸必须真红并指名（criterion 在真实数据上
+    真触发）；台账哪天被审计方追加 pass 块、且 1.2 台账落盘 ⇒ 闸必须放行（那才是门槛真正
+    解除的状态）。两个方向都可判，才不会在 1.2 合法完成时假红（reviewer 2026-12-12
+    should-fix #1：旧断言写死「AB_EVAL_REPORT_MISSING 必在」）。
+    """
+
+    def _real_expectation(self):
+        _, lineage = resolve_versioned_verdict(CHANGE_ROOT, gate.LINEAGE_SOURCES)
+        _, ab = resolve_versioned_verdict(CHANGE_ROOT, gate.AB_EVAL_SOURCES)
+        return lineage, ab
+
+    def test_real_tree_verdict_follows_versioned_ledger(self) -> None:
+        lineage, ab = self._real_expectation()
+        self.assertIsInstance(
+            lineage, dict, "入库台账缺失/不可解析：干净检出下准入闸将退化为缺件"
+        )
         with tempfile.TemporaryDirectory() as tmp:
             manifest_path = Path(tmp) / "quantization-manifest.json"
             manifest_path.write_text(json.dumps(good_manifest()), encoding="utf-8")
             result = gate.evaluate_gate(manifest_path, CHANGE_ROOT)
 
-        self.assertFalse(result["passed"], "真实台账 lineage 未过，闸不得放行")
-        self.assertEqual(result["lineage_verdict"], "fail")
         codes = [f["code"] for f in result["failures"]]
-        self.assertIn("LINEAGE_VERDICT_NOT_PASS", codes)
-        self.assertIn("AB_EVAL_REPORT_MISSING", codes)  # 1.2 报告尚未落盘
+        self.assertEqual(result["lineage_verdict"], lineage["lineage_verdict"])
+        if lineage["lineage_verdict"] != "pass":
+            self.assertIn("LINEAGE_VERDICT_NOT_PASS", codes)
+            failure = next(f for f in result["failures"] if f["code"] == "LINEAGE_VERDICT_NOT_PASS")
+            self.assertIn("notes/0.1-lineage-gate-verdict.md", failure["detail"])
+        else:
+            self.assertNotIn("LINEAGE_VERDICT_NOT_PASS", codes)
 
-    def test_cli_red_lists_items_on_stderr(self) -> None:
+        ab_verdict = (ab or {}).get("ab_eval_verdict")
+        expected_pass = lineage["lineage_verdict"] == "pass" and ab_verdict == "pass"
+        self.assertEqual(result["passed"], expected_pass, result["failures"])
+
+        ab_sources_present = (CHANGE_ROOT / gate.AB_EVAL_LEDGER).is_file() or (
+            CHANGE_ROOT / gate.AB_EVAL_REPORT
+        ).is_file()
+        if not ab_sources_present:
+            # 1.2 台账/报告都未落盘：闸必须如实报缺件，不能当作通过
+            self.assertIn("AB_EVAL_REPORT_MISSING", codes)
+        else:
+            # 落盘之后（1.2 合法完成）不得再报缺件，否则套件在正确状态上假红
+            self.assertNotIn("AB_EVAL_REPORT_MISSING", codes)
+
+    def test_cli_exit_code_matches_real_verdict(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             manifest_path = Path(tmp) / "quantization-manifest.json"
             manifest_path.write_text(json.dumps(good_manifest()), encoding="utf-8")
+            result = gate.evaluate_gate(manifest_path, CHANGE_ROOT)
             err, out = io.StringIO(), io.StringIO()
             with contextlib.redirect_stderr(err), contextlib.redirect_stdout(out):
                 code = gate.main([str(manifest_path), str(CHANGE_ROOT)])
-        self.assertEqual(code, 1)
-        self.assertIn("LINEAGE_VERDICT_NOT_PASS", err.getvalue())
-        self.assertIn("未审不出货", err.getvalue())
+        if result["passed"]:
+            self.assertEqual(code, 0)
+            self.assertIn("PASSED", out.getvalue())
+        else:
+            self.assertEqual(code, 1)
+            for failure_code in {f["code"] for f in result["failures"]}:
+                self.assertIn(failure_code, err.getvalue())
+            self.assertIn("未审不出货", err.getvalue())
 
 
 if __name__ == "__main__":

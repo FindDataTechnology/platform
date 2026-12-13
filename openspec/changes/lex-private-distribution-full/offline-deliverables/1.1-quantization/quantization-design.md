@@ -251,6 +251,18 @@ if __name__ == "__main__":
     main()
 ```
 
+### 2.1 实现与骨架的差异（现行口径，2026-12-12 补记）
+
+实际实现见 `fd-lex-bundle-builder/quantization_gate.py`（上面的骨架仅存档）：
+
+- 判定来源是结构化 `<!-- gate-verdict: {...} -->` 块，不做正文「未过 / 未审」子串嗅探；块缺失即 fail-closed。
+- 判定文件按优先级读取：**入库台账** `notes/0.1-lineage-gate-verdict.md` → 本地报告
+  `reports/0.1-lineage-gate-review.md`；1.2 同理 `notes/1.2-model-ab-eval-verdict.md` →
+  `reports/1.2-model-ab-eval.md`。本仓 `.gitignore` 忽略 `reports/`（结项报告产物），干净检出 / CI
+  读不到报告；台账入库才能让「pass」在构建面可表达，否则闸永远停在「报告缺失」。
+- 失败项带稳定 code（`LINEAGE_VERDICT_NOT_PASS` / `AB_EVAL_REPORT_MISSING` / `QUANT_*` 等），
+  构建器与 CI 可指名到项；产物实物仅在 `--require-artifacts` 下校验。
+
 ---
 
 ## 3. A/B 对照评测报告模板（task 1.2）
