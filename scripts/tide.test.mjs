@@ -518,7 +518,7 @@ test("the surface judge goes red on an over-limit body, a blacklisted word and a
 
 test("manifest and the six frontmatter versions are one number, and skills[] matches disk", () => {
   const { version, skills } = packSkills(PACK);
-  assert.equal(version, "1.6.0");
+  assert.equal(version, "1.7.0");
   const onDisk = ["tide-ask", "tide-dispatch", "tide-merge", "tide-onboard", "tide-pack-change", "tide-status"];
   assert.deepEqual([...skills].sort(), onDisk);
   for (const name of onDisk) {
@@ -528,7 +528,9 @@ test("manifest and the six frontmatter versions are one number, and skills[] mat
 });
 
 test("skill samples quote change names, never a bare internal id", () => {
-  const status = readFileSync(path.join(PACK, "skills", "tide-status", "SKILL.md"), "utf8");
+  // 2026-12-13：实跑样例从正文迁到 references/gate-verdicts.md（正文行预算 45 行，
+  // 样例 11 行占不起）。断言对象跟着落点走——判据仍是「样例存在且行首是 change 名」。
+  const status = readFileSync(path.join(PACK, "skills", "tide-status", "references", "gate-verdicts.md"), "utf8");
   assert.match(status, /facet-components  ready=1\/1  \[closed\]  \(backlog-/, "status 样例行首应是 change 名、id 在括号");
   assert.match(status, /# facet-components  \(backlog-/, "list 样例的波次头应带 change 名");
   const ask = readFileSync(path.join(PACK, "skills", "tide-ask", "SKILL.md"), "utf8");

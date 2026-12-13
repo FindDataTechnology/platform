@@ -297,7 +297,10 @@ export function planRound({ changes, rework = false, firstDispatch = false, stew
     if (c.archived) { skip.push({ changeId: c.changeId, reason: `archived (${c.archived})` }); continue; }
     // verdict-idempotency: N=2+ identical non-pass verdict on an unchanged tree
     // with judge work pending → escalate event, NO judge lane, NO implement redo.
-    if (c.streak && c.streak.count >= 2 && !c.streak.treeChangedSince && c.judgementPending) {
+    // Requires an audited rework attempt first (b7 20:10): a verdict pair that
+    // predates any forced_redo is the ORIGINAL judgement, not a repeated one —
+    // escalating on it starves the very rework that would change the verdict.
+    if (c.streak && c.streak.count >= 2 && !c.streak.treeChangedSince && c.judgementPending && c.streak.reworkAttempted === true) {
       launch.push({
         changeId: c.changeId,
         mode: "escalate",
@@ -690,6 +693,22 @@ async function main() {
         firstAt: s.firstAt,
         lastAt: s.lastAt,
         treeChangedSince: treeChangedSince(c.changeId, s.firstAt),
+        // b7 20:10 2026-12-13: the escalation contract is "N identical verdicts
+        // on an UNCHANGED tree with judge work pending → stop burning lanes".
+        // It must not fire before a rework has EVER been attempted: measured
+        // add-worktree-lifecycle/judge-verdict-idempotency — their 2× block
+        // rows pre-dated the stale-blocked-implement rescue, so escalate
+        // intercepted every rework round and the implement cards stayed
+        // blocked forever (the exact deadlock the rescue was built to break).
+        // A change with zero audited force_redo rows gets one rework first.
+        reworkAttempted: (() => {
+          try {
+            const n = sql(
+              `SELECT COUNT(*) FROM task_events WHERE kind='task.forced_redo' AND task_id LIKE 'bl-${c.changeId.replace(/'/g, "''")}--%'`,
+            )[0];
+            return Number(n) > 0;
+          } catch { return false; }
+        })(),
       };
       c.judgementPending = true;
       break;
