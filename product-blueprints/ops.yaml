@@ -12,8 +12,8 @@
 # 同时声明 `stories:`，而本卡白名单只含本文件；单侧挂链接会让
 # `check-product-blueprint changes --strict` 判红。故事↔change 的接线留给后续卡。
 schema: product-blueprint/v1
-version: 3
-updated: 2026-12-12
+version: 4
+updated: 2026-12-13
 
 vision: >-
   平台的关键服务不因单点、盘满或通道故障静默消失：任何告警最终触达人，任何关键服务
@@ -143,6 +143,45 @@ user_stories:
         when: 查最近一次恢复演练记录的日期
         then: 距今 ≤ 90 天；当前仓内无任何恢复演练记录（runbook 只有步骤，docs/runbooks/ 下无演练记录），本故事判红
 
+  - id: us-node-memory-budget
+    title: 节点承载不超过物理内存预算
+    as_a: 平台拥有者
+    i_want: 任一节点上全部 workload 的 memory limits 总和不超该节点物理内存，超了就装不下新 pod 而不是等 OOM killer 掀翻系统服务
+    so_that: OOM 风暴不会再让 sshd/tailscaled/kubelet 被扫掉、整机失联、公网中断
+    status: ready
+    roles: [r-owner, r-oncall]
+    acceptance:
+      - id: A1
+        given: 集群任一节点
+        when: 汇总该节点所有非终态 pod 的 `limits.memory` 之和，与 `.status.capacity.memory` 对照（脚本化判据；出处：2026-12-13 该节点 limits 合计 21792Mi / 281% 物理内存）
+        then: 比值 ≤ 100% 判绿；> 110% 判红并点名超额节点；100%~110% 黄（记录不阻断）
+      - id: A2
+        given: limits 总和已压回预算内的节点
+        when: 尝试起一个使总和超 110% 的 pod
+        then: 调度被如实拒绝（Insufficient memory / 预检判红），而不是接受后进 OOM 循环——负例自证
+      - id: A3
+        given: 任一节点 24h 窗口的 `journalctl -k`
+        when: "`grep -c 'invoked oom-killer\\|global_oom'`"
+        then: = 0 判绿；≥1 判红并附最后一条 OOM 行（真实数据样本：2026-12-13 17:45-18:01 livekit-server invoked oom-killer / global_oom，两小时内两次整机失联）
+
+  - id: us-workload-evacuable
+    title: 峰谷负载可迁移，小内存节点不硬扛大负载
+    as_a: 平台拥有者
+    i_want: 浏览器族（steel/chromium）、livekit 这类内存大户能迁到 8G 节点，小节点只承载与其内存相称的服务
+    so_that: 结构性超配从布局上消失，而不是靠 OOM 频率赌运气
+    status: ready
+    roles: [r-owner, r-steward]
+    acceptance:
+      - id: A1
+        given: 承载浏览器族/livekit 的节点
+        when: 汇总这类 pod 的 limits.memory 总和与该节点物理内存对照
+        then: 大户占比与其内存规模相称（小节点 8G 类不承载 >4G 的大户）；迁移前后各记录一次对照表
+      - id: A2
+        given: 迁移完成后的 2h 观察窗（正式判据 24h，首版取 2h）
+        when: 检查 source 节点 `journalctl -k` 的 OOM 事件数与迁移前同窗对照
+        then: 迁移后 = 0 且迁移前 > 0 判绿（证明迁移真减少了 OOM）；两窗都为 0 判「无区分度」不记绿
+
+
 history:
   - version: 3
     date: 2026-12-12
@@ -153,3 +192,6 @@ history:
   - version: 1
     date: 2026-12-12
     note: 首版：五条运维承诺（告警触达/无单点/入口多活/盘压有闸/备份演练）成文，判据全部指向仓内 change 实测与 runbook 路径；out_of_scope 声明故事实装不在本文件
+  - version: 4
+    date: 2026-12-13
+    note: 登记 us-node-memory-budget / us-workload-evacuable（用户 2026-12-13：24h 内两轮 OOM 风暴致整机失联与公网中断；判据带真实 OOM 样本 A3 与迁移前后对照负例）
