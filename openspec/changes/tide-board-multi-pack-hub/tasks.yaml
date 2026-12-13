@@ -1,0 +1,35 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-board-multi-pack-hub
+    files:
+      - facet/web/src/App.tsx
+      - facet/web/src/FleetsView.tsx
+    acceptance:
+      - id: hub-model-tests-green
+        kind: command-succeeds
+        command: node --test facet/web/src/board-hub-model.test.mjs
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: tide-board-multi-pack-hub
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: reviewed
+        kind: command-succeeds
+        command: npx openspec validate tide-board-multi-pack-hub --strict
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-board-multi-pack-hub
+    needs: ["2.1"]
+    files: []
+    acceptance:
+      - id: hub-renders-with-three-packs
+        kind: command-succeeds
+        command: node --test facet/web/src/board-hub-model.test.mjs
+    cls: codeable
