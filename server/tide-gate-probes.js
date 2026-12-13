@@ -364,7 +364,18 @@ export function buildCiNotApplicableProbe({
  * @param {{ slug: string, sha: string, workflow?: string|null, gh?: string }} opts
  *   slug — "owner/name"; sha — the commit; workflow — optional workflow file name
  */
-export function buildGithubCiProbe({ slug, sha, fallbackSha = null, workflow = null, gh = "gh", exec = null } = {}) {
+// The `ci` check's NAME promises "this card's CI is green". It used to judge
+// EVERY workflow run on the snapshot commit (CI, image, image-build-check,
+// miniapp-ci, app-build, app-e2e) — so one flaky TCR 504 in image-build-check
+// or one unrelated e2e red judged every waiting card in the ledger block
+// (measured 2026-12-14: ~60 cards blocked by one shard-4 flake, finddata-39's
+// "judge domain wider than its name"). The default narrows to the code suite;
+// callers that legitimately care about another workflow pass `workflow`
+// explicitly (the reader's judge-fix path already enumerates failing runs
+// per workflow on its own).
+export const DEFAULT_CI_WORKFLOW = "CI";
+
+export function buildGithubCiProbe({ slug, sha, fallbackSha = null, workflow = DEFAULT_CI_WORKFLOW, gh = "gh", exec = null } = {}) {
   return async function githubCiProbe() {
     if (!slug || !sha) return { status: "unknown", reason: "repo slug or commit sha not provided for CI probe" };
     const run = exec ?? promisify(execFile);

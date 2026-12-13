@@ -108,3 +108,34 @@ test("archived fallback: ambiguous active-face validate falls back to --archived
   assert.match(r.output, /2026-12-11-demo-change/);
   assert.equal(calls.length, 2, "active-face call + archived call");
 });
+
+// ── 2026-12-14: the ci check judges the CODE suite, not every workflow ────────
+// Measured: one TCR 504 in image-build-check + one shard flake judged ~60
+// waiting cards block (the judge domain was wider than its name). The default
+// is now workflow="CI"; another workflow's red must not touch this verdict,
+// and an explicit `workflow` still gets honoured.
+const imageBad = { name: "image-build-check", workflowName: "image-build-check", status: "completed", conclusion: "failure", databaseId: 2, headSha: SNAP };
+
+test("another workflow's red does NOT fail the ci check (default = CI suite)", async () => {
+  const exec = fakeExec({ runsByCommit: { [SNAP]: [okRun, imageBad] } });
+  const probe = buildGithubCiProbe({ slug: "o/r", sha: GH_SHA, fallbackSha: GITEE, exec });
+  const v = await probe();
+  assert.equal(v.status, "pass", JSON.stringify(v));
+});
+
+test("an explicit workflow still judges only that workflow", async () => {
+  const exec = fakeExec({ runsByCommit: { [SNAP]: [okRun, imageBad] } });
+  const probe = buildGithubCiProbe({ slug: "o/r", sha: GH_SHA, fallbackSha: GITEE, workflow: "image-build-check", exec });
+  const v = await probe();
+  assert.equal(v.status, "fail", JSON.stringify(v));
+  assert.ok(String(v.failures ?? "").includes("image-build-check"));
+});
+
+test("a CI red still fails as before", async () => {
+  const ciBad = { name: "CI", workflowName: "CI", status: "completed", conclusion: "failure", databaseId: 3, headSha: SNAP };
+  const exec = fakeExec({ runsByCommit: { [SNAP]: [ciBad, imageBad] } });
+  const probe = buildGithubCiProbe({ slug: "o/r", sha: GH_SHA, fallbackSha: GITEE, exec });
+  const v = await probe();
+  assert.equal(v.status, "fail");
+  assert.ok(String(v.failures?.[0] ?? "").startsWith("CI:"));
+});
