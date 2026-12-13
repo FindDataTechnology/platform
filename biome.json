@@ -76,7 +76,8 @@
 		{
 			"includes": [
 				"scripts/test-agent-spec-sheet.mjs",
-				"scripts/test-official-agent-gallery.mjs"
+				"scripts/test-official-agent-gallery.mjs",
+				"scripts/bench-contract-parity.test.mjs"
 			],
 			"linter": {
 				"rules": {

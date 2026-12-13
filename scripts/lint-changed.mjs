@@ -28,7 +28,12 @@ import { registerTempDir, sweepStaleQuietly, unregisterTempDir } from "../lib/te
 // flags exactly that line, but the push gate never looked at the tree, so it
 // shipped and broke billing-park in production. The tree lints clean today —
 // measured, 26 files, zero errors — so this adds coverage without inheriting debt.
-const CODE_PATH = /^(web\/src|packages|server|server\.js|lib|gateway|app\/src|agent-runner)\/|^(server|task-engine|cron|db|pack-store|dsh-bridge)\.js$/;
+// `scripts` joined this list on 2026-12-13: a collector merge introduced
+// `agent: taskHarness` into a scope that never declared it, `node --check`
+// passes on undeclared refs, and the push gate never looked at scripts/ —
+// CI caught it 5 jobs deep. scripts/ lints error-clean today (measured:
+// 0 error-level findings; 49 pre-existing warnings stay advisory).
+const CODE_PATH = /^(web\/src|packages|server|server\.js|lib|gateway|app\/src|agent-runner|scripts)\/|^(server|task-engine|cron|db|pack-store|dsh-bridge)\.js$/;
 const CODE_EXT = /\.(tsx?|jsx?|mjs|cjs)$/;
 
 const args = process.argv.slice(2);

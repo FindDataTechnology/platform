@@ -2,7 +2,7 @@
 //
 // Run with: node --test scripts/test-tide-ci-rerun.mjs
 
-import { describe, it, test } from "node:test";
+import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { decideRerun, FAILURE_CONCLUSIONS } from "./lib/ci-rerun.mjs";
 
