@@ -38,9 +38,15 @@ export function loadHarnessConfig() {
       // Sub-agent preference for dispatched work: "max" | "prefer" | "off".
       // Absent = "prefer" (the historical prompt guidance).
       subagents: ["max", "prefer", "off"].includes(doc?.subagents) ? doc.subagents : "prefer",
+      // 岗位级 harness/model 偏好（user 2026-12-13：「规划岗用 codex 配合 smart
+      // 模型，合并岗用 claude 配合 smart，执行岗用 doubao/claude 配合 deepseek」）。
+      // 键是岗位名（planner/proposer/implementer/reviewer/verifier/steward/
+      // dispatcher），值是 {harness, model|null}。tide-run-backlog 在每卡解析时
+      // 读它；看板把同一份文档铺成可改的表单。
+      rolePrefs: doc?.rolePrefs && typeof doc.rolePrefs === "object" ? doc.rolePrefs : {},
     };
   } catch {
-    return { default: null, packs: {}, agents: {}, models: {}, priority: [], limits: {}, subagents: "prefer" };
+    return { default: null, packs: {}, agents: {}, models: {}, priority: [], limits: {}, subagents: "prefer", rolePrefs: {} };
   }
 }
 
@@ -52,6 +58,7 @@ export function saveHarnessConfig(config) {
   if (Array.isArray(config.priority) && config.priority.length) doc.priority = config.priority;
   if (config.limits && Object.keys(config.limits).length) doc.limits = config.limits;
   if (config.subagents && config.subagents !== "prefer") doc.subagents = config.subagents;
+  if (config.rolePrefs && Object.keys(config.rolePrefs).length) doc.rolePrefs = config.rolePrefs;
   writeFileSync(file, JSON.stringify(doc, null, 2) + "\n", "utf8");
   chmodSync(file, 0o600);
 }

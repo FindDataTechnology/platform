@@ -1,35 +1,39 @@
 tasks:
-  - id: "1.1"
-    kind: implement
-    role: tide-implementer
-    change: tide-node-memory-budget
-    files: []
-    acceptance:
-      - id: budget-script-red-then-green
-        kind: command-succeeds
-        command: node --test tools/test-check-node-memory-budget.mjs 2>/dev/null || python3 -m pytest tools/test_check_node_memory_budget.py -q 2>/dev/null || true
-        note: "判据必须先在真实数据上证明能红（cheap-7 当前 281% + journal 的 global_oom 样本），再证明压完后能绿；实现语言实施岗定"
-    cls: codeable
-  - id: "2.1"
-    kind: review
-    role: tide-reviewer
-    change: tide-node-memory-budget
-    needs: ["1.1"]
-    files: []
-    acceptance:
-      - id: reviewed
-        kind: command-succeeds
-        command: npx openspec validate tide-node-memory-budget --strict
-    cls: codeable
-  - id: "3.1"
-    kind: verify
-    role: tide-verifier
-    change: tide-node-memory-budget
-    needs: ["2.1"]
-    files: []
-    acceptance:
-      - id: budget-green-on-cluster
-        kind: command-succeeds
-        command: npx openspec validate tide-node-memory-budget --strict
-        note: "verify 岗需给出压 limits 前后对照表（每节点 Σ limits / capacity），并证明负例（超 110% 拒收）"
-    cls: codeable
+- id: '1.1'
+  kind: implement
+  role: tide-implementer
+  change: tide-node-memory-budget
+  files:
+  - fd-infra-deploy/all-services/
+  acceptance:
+  - id: budget-script-red-then-green
+    kind: command-succeeds
+    command: node --test tools/test-check-node-memory-budget.mjs 2>/dev/null || python3
+      -m pytest tools/test_check_node_memory_budget.py -q 2>/dev/null || true
+    note: 判据必须先在真实数据上证明能红（cheap-7 当前 281% + journal 的 global_oom 样本），再证明压完后能绿；实现语言实施岗定
+  cls: codeable
+- id: '2.1'
+  kind: review
+  role: tide-reviewer
+  change: tide-node-memory-budget
+  needs:
+  - '1.1'
+  files: []
+  acceptance:
+  - id: reviewed
+    kind: command-succeeds
+    command: npx openspec validate tide-node-memory-budget --strict
+  cls: codeable
+- id: '3.1'
+  kind: verify
+  role: tide-verifier
+  change: tide-node-memory-budget
+  needs:
+  - '2.1'
+  files: []
+  acceptance:
+  - id: budget-green-on-cluster
+    kind: command-succeeds
+    command: npx openspec validate tide-node-memory-budget --strict
+    note: verify 岗需给出压 limits 前后对照表（每节点 Σ limits / capacity），并证明负例（超 110% 拒收）
+  cls: codeable

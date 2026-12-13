@@ -34,7 +34,8 @@
       "execute": {
         "adapter": "acp",
         "names": [
-          "acp-claude-code"
+          "acp-claude-code",
+          "claude-agent-acp"
         ],
         "layout": "claude-code",
         "toolSettings": true,
@@ -47,7 +48,10 @@
         "runtimeKnobs": [
           "mcpStartup"
         ],
-        "replacedBy": "flotilla"
+        "replacedBy": "flotilla",
+        "acpEnv": {
+          "CLAUDE_CODE_EXECUTABLE": "/opt/homebrew/bin/claude"
+        }
       },
       "verified": {
         "install": "full",
@@ -662,7 +666,12 @@
         "runtimeKnobs": [
           "mcpStartup"
         ],
-        "replacedBy": "flotilla"
+        "replacedBy": "flotilla",
+        "acpArgs": [
+          "acp",
+          "serve",
+          "-y"
+        ]
       },
       "verified": {
         "install": null,
