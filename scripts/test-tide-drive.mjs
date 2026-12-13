@@ -385,3 +385,39 @@ test("rework 轮负例：刚 blocked（<45min）的 implement 卡不触发返工
   });
   assert.equal(launch.filter((l) => l.changeId === "young-change").length, 0, "a fresh block is not stale yet");
 });
+
+test("escalate 负例：无返工史的判词对不许拦截（rework 必须先跑一次）", async () => {
+  const old = Date.now() - 3 * 60 * 60 * 1000;
+  const { launch } = planRound({
+    rework: true,
+    changes: [{
+      changeId: "add-worktree-lifecycle",
+      cards: [{ taskId: "bl-add-worktree-lifecycle--1.1", status: "blocked", kind: "implement", updatedAt: old }],
+      implementIds: [],
+      archived: null,
+      admitOk: false,
+      judgementPending: true,
+      streak: { taskId: "bl-add-worktree-lifecycle--2.1", verdict: "block", count: 2, firstAt: old, lastAt: old, treeChangedSince: false, reworkAttempted: false },
+    }],
+  });
+  const modes = launch.map((l) => l.mode);
+  assert.ok(!modes.includes("escalate"), `must NOT escalate before any rework attempt (got ${JSON.stringify(launch)})`);
+  assert.ok(modes.includes("rework"), "the stale-blocked implement rescue must get the round instead");
+});
+
+test("escalate 正例：返工过且判词依旧重复 → escalate（原语义保留）", async () => {
+  const old = Date.now() - 3 * 60 * 60 * 1000;
+  const { launch } = planRound({
+    rework: true,
+    changes: [{
+      changeId: "stuck-change",
+      cards: [{ taskId: "bl-stuck-change--1.1", status: "done", kind: "implement", updatedAt: old }],
+      implementIds: [],
+      archived: null,
+      admitOk: false,
+      judgementPending: true,
+      streak: { taskId: "bl-stuck-change--2.1", verdict: "block", count: 3, firstAt: old, lastAt: old, treeChangedSince: false, reworkAttempted: true },
+    }],
+  });
+  assert.ok(launch.some((l) => l.mode === "escalate"), `repeated verdict AFTER rework must escalate (got ${JSON.stringify(launch)})`);
+});
