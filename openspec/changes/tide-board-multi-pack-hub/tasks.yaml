@@ -10,6 +10,10 @@ tasks:
       - id: hub-model-tests-green
         kind: command-succeeds
         command: node --test facet/web/src/board-hub-model.test.mjs
+      - id: negative-control-two-packs-not-retitled-tide-board
+        kind: command-succeeds
+        command: node --test facet/web/src/board-hub-model.test.mjs
+        note: "负例（b7 18:45 产品口径）：两个 pack 各带看板时总览必须同时列出、各自可点入、pack 间数据不串组；若总览只有单一条目或把 tide 人工看板换个标题冒充 pack 看板，判 fail"
     cls: codeable
   - id: "2.1"
     kind: review

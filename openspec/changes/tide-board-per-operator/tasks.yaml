@@ -11,6 +11,10 @@ tasks:
       - id: scope-filter-tests-green
         kind: command-succeeds
         command: node --test facet/tide-overview-routes.test.mjs facet/tide-human-board.test.mjs
+      - id: negative-control-b-invisible
+        kind: command-succeeds
+        command: node --test facet/tide-overview-routes.test.mjs
+        note: "负例（b7 18:45 产品口径）：两组真实身份对照——A 的响应不得含 B 的任何 taskId（逐 id 断言，不是只数条数）；B 的看板不因 A 数据量大而变空或超时（同请求 A 与 B 的响应时间差 <2x）"
     cls: codeable
   - id: "2.1"
     kind: review
