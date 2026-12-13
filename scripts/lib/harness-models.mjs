@@ -41,10 +41,20 @@ export function smartModelOf(harness) {
   return row?.priority?.[0] ?? null;
 }
 
-/** 该 harness 是否认识这个模型（大小写不敏感，doubao 显示名含空格）。 */
+/**
+ * 该 harness 是否接受这个模型（大小写不敏感，doubao 显示名含空格）。
+ *
+ * 三态（2026-12-13 事故后的口径）：
+ *   · 有模型表 → 只认表内值（跨家族 fable@doubao 拒收，1 秒死的形态）；
+ *   · 无模型表但 harness 在 catalog 里（例如新装的 gemini-cli）→ ACCEPT：本表
+ *     是「实测过的档位提示」，不是 catalog 的模型目录；新 harness 的模型由
+ *     它自己校验。否则「装个新 harness 就能用」会先被我们误拒在这里；
+ *   · harness 不在 catalog → 不认识，拒。
+ */
 export function harnessKnowsModel(harness, model) {
+  if (typeof model !== "string" || !model.trim()) return false;
   const row = KNOWN_HARNESS_MODELS[canonical(harness)];
-  if (!row || typeof model !== "string" || !model.trim()) return false;
+  if (!row) return KNOWN_HARNESSES.includes(canonical(harness));
   const m = model.trim().toLowerCase();
   return row.priority.some((x) => x.toLowerCase() === m);
 }

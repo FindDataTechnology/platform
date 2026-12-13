@@ -52,6 +52,11 @@ test("未知岗位/未知人员不炸，返回 default", () => {
   assert.deepEqual([...PREF_ROLES].sort(), ["dispatcher", "implementer", "planner", "proposer", "reviewer", "steward", "verifier"]);
 });
 
+test("无模型表的 catalog harness 接受任意 model；不在 catalog 的仍拒", () => {
+  assert.ok(harnessKnowsModel("gemini-cli", "gemini-3-pro"), "catalog 内无表 → 放行（由 harness 自校验）");
+  assert.ok(!harnessKnowsModel("nope-not-a-harness", "x"), "catalog 外 → 拒");
+});
+
 test("模型事实表：codex smart / claude fable / doubao 显示名", () => {
   assert.equal(smartModelOf("codex"), "smart");
   assert.equal(smartModelOf("claude"), "fable");
