@@ -48,6 +48,7 @@ function createFakePg() {
     audit: [],
   };
   const log = [];
+  const locks = [];
   let snapshot = null;
 
   const walletRow = (wallet) => ({ owner: wallet.owner, balance: text(wallet.balance), updated_at: text(wallet.updated_at) });
@@ -100,6 +101,12 @@ function createFakePg() {
     if (sql === "ROLLBACK") {
       if (snapshot) for (const key of Object.keys(tables)) tables[key] = structuredClone(snapshot[key]);
       snapshot = null;
+      return EMPTY;
+    }
+
+    // owner 级互斥锁（advisory lock）：真库在事务结束时自动释放；假驱动只记键。
+    if (sql.startsWith("SELECT pg_advisory_xact_lock(hashtext($1))")) {
+      locks.push(params[0]);
       return EMPTY;
     }
 
@@ -313,7 +320,7 @@ function createFakePg() {
     throw new Error(`fake pg 未注册语句：${sql}`);
   }
 
-  return { query, log, tables };
+  return { query, log, locks, tables };
 }
 
 /** 假 Pool：每个事务独占一条连接（真并发的那条路）。 */
@@ -350,9 +357,22 @@ test("适配器满足 store 契约，且缺驱动时立刻失败", () => {
   const fake = createFakePg();
   const store = createPostgresStore({ client: fake });
   assertStoreShape(store);
-  assert.equal(Object.keys(store).length, 17);
+  // 17 个必需方法 + lockOwner（usage 回填的多副本互斥；可选，但内置实现必须提供）
+  assert.equal(Object.keys(store).length, 18);
+  assert.equal(typeof store.lockOwner, "function");
   assert.throws(() => createPostgresStore({}), (error) => error.code === "invalid-argument");
   assert.throws(() => createPostgresStore({ client: {} }), (error) => error.code === "invalid-argument");
+});
+
+test("owner 级锁：事务内发 pg_advisory_xact_lock（命名空间前缀），事务外不留锁", async () => {
+  const fake = createFakePg();
+  const store = createPostgresStore({ client: fake });
+  await store.transaction(async (tx) => {
+    await tx.lockOwner("alice");
+  });
+  assert.deepEqual(fake.locks, ["fd-payments:owner:alice"]);
+  assert.deepEqual(marks(fake), ["BEGIN", "COMMIT"], "锁在事务里取，随提交释放");
+  await assert.rejects(() => store.lockOwner(""), (error) => error.code === "invalid-argument");
 });
 
 test("落库列逐列等于 schema.js 的 *_FIELDS（少一列会让重放响应与第一次不同）", async () => {

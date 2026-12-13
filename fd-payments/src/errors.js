@@ -27,6 +27,8 @@ export const ERROR_STATUS = {
   // 额度桥
   "unknown-pending-quota": 404,
   "gateway-misconfigured": 503,
+  // usage 回填（tasks 2.4）
+  "usage-not-wired": 503,
   "store-unavailable": 500,
 };
 

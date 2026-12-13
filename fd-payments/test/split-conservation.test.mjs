@@ -100,6 +100,113 @@ describe("市场分成守恒", () => {
   });
 });
 
+describe("市场抵扣（供应商应收当钱用）与拒付反向", () => {
+  it("抵扣成交：买家只付现金差额，供应商应收被兑现后扣减，总额守恒", async () => {
+    const { service, store } = createTestService({});
+    await fund(service, "buyer", 200_00);
+    // 先卖一单，供应商攒下 70.00 应收（挂账）
+    await service.settleMarket({ settleId: "C1", buyer: "buyer", price: 100_00, shareRate: 0.3, supplier: "acme" });
+    assert.equal((await store.getWallet("acme"))?.balance ?? 0, 0, "应收还挂着");
+
+    // 买家第二单 40.00，用 30.00 供应商抵扣 ⇒ 现金 10.00
+    const settle = await service.settleMarket({
+      settleId: "C2",
+      buyer: "buyer",
+      price: 40_00,
+      shareRate: 0.3,
+      supplier: "acme",
+      creditUsed: 30_00,
+    });
+    assert.equal(settle.cash, 10_00);
+    assert.equal(settle.platformCut, 12_00);
+    assert.equal(settle.supplierShare, 28_00);
+    assert.equal(settle.conserved, true, "现金 + 抵扣 = 抽成 + 分成");
+    assert.equal(settle.buyerLeg.entry.amount, 10_00, "买家只被扣现金部分");
+    assert.equal(settle.creditLeg.entry.amount, 30_00);
+
+    assert.equal((await store.getWallet("buyer")).balance, 200_00 - 100_00 - 10_00);
+    // 供应商：70 应收兑现 − 30 抵扣 = 40 余额；新成交 28 仍挂账
+    assert.equal((await store.getWallet("acme")).balance, 40_00);
+    const supplierEntries = await store.listLedger("acme");
+    assert.equal(
+      supplierEntries.filter((entry) => entry.status === "pending").reduce((a, e) => a + e.amount, 0),
+      28_00,
+      "新成交的分成仍挂账",
+    );
+
+    // 三条腿（含抵扣腿）合计为零：钱只在同一本账里换位置
+    const marketEntries = [
+      ...(await store.listLedger("buyer")),
+      ...(await store.listLedger("platform")),
+      ...supplierEntries,
+    ].filter((entry) => entry.kind === "split");
+    assert.equal(marketEntries.map(signed).reduce((a, b) => a + b, 0), 0, "守恒：钱没有凭空出现或消失");
+    for (const owner of ["buyer", "platform", "acme"]) {
+      assert.equal((await service.checkReconcile(owner)).ok, true, `${owner} 对账仍平`);
+    }
+  });
+
+  it("抵扣超过可动用应收 ⇒ 整笔拒绝（买家、平台、供应商一笔不动）", async () => {
+    const { service, store } = createTestService({});
+    await fund(service, "buyer", 100_00);
+    await service.settleMarket({ settleId: "C3", buyer: "buyer", price: 100_00, shareRate: 0.3, supplier: "acme" });
+    const buyerBefore = (await store.getWallet("buyer")).balance;
+    const supplierBefore = await store.listLedger("acme");
+
+    await assert.rejects(
+      service.settleMarket({ settleId: "C4", buyer: "buyer", price: 40_00, shareRate: 0.3, supplier: "acme", creditUsed: 900_00 }),
+      (error) => error.code === "invalid-argument", // creditUsed > price
+    );
+    // 应收只有 70.00，抵扣 10.00 但买家现金也不够时，/debit 先拒、整段回滚
+    await assert.rejects(
+      service.settleMarket({ settleId: "C5", buyer: "buyer", price: 100_00, shareRate: 0.3, supplier: "acme", creditUsed: 10_00 }),
+      (error) => error.code === "insufficient-balance",
+    );
+    assert.equal((await store.getWallet("buyer")).balance, buyerBefore);
+    assert.deepEqual(await store.listLedger("acme"), supplierBefore, "供应商侧没有半笔兑现/挂账");
+  });
+
+  it("拒付反向：买家拿回现金、供应商应收冲回、平台退回抽成，重放不双退", async () => {
+    const { service, store } = createTestService({});
+    await fund(service, "buyer", 100_00);
+    await service.settleMarket({ settleId: "R1", buyer: "buyer", price: 100_00, shareRate: 0.3, supplier: "acme" });
+    assert.equal((await store.getWallet("buyer")).balance, 0);
+    assert.equal((await store.getWallet("platform")).balance, 30_00);
+
+    const refund = await service.refundMarket({ settleId: "R1", buyer: "buyer", price: 100_00, shareRate: 0.3, supplier: "acme" });
+    assert.equal(refund.reversed, true);
+    assert.equal(refund.conserved, true);
+    assert.equal((await store.getWallet("buyer")).balance, 100_00, "现金已回补");
+    assert.equal((await store.getWallet("platform")).balance, 0, "抽成已退回");
+    assert.equal((await store.getWallet("acme")).balance, 0, "供应商应收被冲回（兑现后扣减）");
+
+    await service.refundMarket({ settleId: "R1", buyer: "buyer", price: 100_00, shareRate: 0.3, supplier: "acme" });
+    assert.equal((await store.getWallet("buyer")).balance, 100_00, "重放不双退");
+    assert.equal((await store.getWallet("platform")).balance, 0);
+    for (const owner of ["buyer", "platform", "acme"]) {
+      assert.equal((await service.checkReconcile(owner)).ok, true, `${owner} 对账仍平`);
+    }
+  });
+
+  it("抵扣成交的拒付：供应商拿回被抵扣的应收、失去分成，净头寸回到成交前", async () => {
+    const { service, store } = createTestService({});
+    await fund(service, "buyer", 200_00);
+    await service.settleMarket({ settleId: "RC1", buyer: "buyer", price: 100_00, shareRate: 0.3, supplier: "acme" });
+    await service.settleMarket({ settleId: "RC2", buyer: "buyer", price: 40_00, shareRate: 0.3, supplier: "acme", creditUsed: 30_00 });
+    const supplierPositionBefore =
+      (await store.getWallet("acme")).balance +
+      (await store.listLedger("acme")).filter((e) => e.status === "pending").reduce((a, e) => a + e.amount, 0);
+
+    const refund = await service.refundMarket({ settleId: "RC2", buyer: "buyer", price: 40_00, shareRate: 0.3, supplier: "acme", creditUsed: 30_00 });
+    assert.equal(refund.conserved, true);
+    const supplierPositionAfter =
+      (await store.getWallet("acme")).balance +
+      (await store.listLedger("acme")).filter((e) => e.status === "pending").reduce((a, e) => a + e.amount, 0);
+    assert.equal(supplierPositionAfter - supplierPositionBefore, 30_00 - 28_00, "供应商 +抵扣应收 − 新成交分成");
+    assert.equal((await store.getWallet("buyer")).balance, 200_00 - 100_00, "买家拿回第二单现金 10.00");
+  });
+});
+
 describe("分账维度：同一本账，按归属各自可查", () => {
   it("pack / 业务线两个维度各自汇总，不另立账", async () => {
     const { service } = createTestService({});

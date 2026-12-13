@@ -2,6 +2,8 @@
 export { createPaymentsService } from "./service.js";
 // 5.1/5.2 的迁移面：业务模块只从这里拿 admin 端口，凭据解析留在 fd-payments 内部。
 export { createGatewayAdmin, createQuotaGateway, resolveGatewayAdminConfig } from "./gateway-admin.js";
+// 5.1/8.3 的钱路：业务模块只经账本端点（/wallet、/debit、/market/settle、/market/refund）。
+export { createLedgerClient, resolveLedgerClientConfig, LedgerClientError } from "./ledger-client.js";
 // 2.4 的账本内核 + 接线：快照 → 差额 → consume；生产读端走 admin 端口；聚合读面同账同维。
 export { createUsageBackfill, createGatewayUsageReader, createUsageFeed, costToMinor, usageDimension, utcDay } from "./usage.js";
 export { createMemoryStore } from "./store/memory.js";
