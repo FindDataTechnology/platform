@@ -240,8 +240,19 @@ export const TOOL_FACE_RULES = Object.freeze({
   // Code roles: the default face — no extra deny.
   code: rule([], []),
   // Read-only reviewers and verifiers: no edits, no writes, no push.
-  review: rule([], ["Edit", "Write", "NotebookEdit", "Bash(git push *)"]),
-  verify: rule([], ["Edit", "Write", "NotebookEdit", "Bash(git push *)"]),
+  //
+  // The two Bash rows below are HYGIENE, NOT A WRITE-FACE BOUNDARY
+  // (tide-role-write-face-lockdown D4, spec `acp-tool-permission-policy`).
+  // Claude Code's Bash permission rules are prefix matches: `echo x > f`,
+  // `cat > f`, `sh -c '…'`, `node -e '…'` and heredocs have no enumerable
+  // prefix to deny, so a review role can always write through the shell — and
+  // on the dsh lane `resources.toolFace` has no consumer at all, so not even
+  // these rows are materialized. The real judge is the collector's per-round
+  // worktree probe (dirty(end) − dirty(start) − notes/ − residue ⇒ the round's
+  // verdict is voided), which reads the real filesystem and holds on every
+  // harness. Do NOT read a green face here as "review cannot write".
+  review: rule([], ["Edit", "Write", "NotebookEdit", "Bash(git push *)", "Bash(git commit *)", "Bash(tee *)"]),
+  verify: rule([], ["Edit", "Write", "NotebookEdit", "Bash(git push *)", "Bash(git commit *)", "Bash(tee *)"]),
   // Integrator: may merge and push, still never writes the tree.
   merge: rule(["Bash(git merge *)", "Bash(git push *)"], ["Edit", "Write", "NotebookEdit"]),
 });
