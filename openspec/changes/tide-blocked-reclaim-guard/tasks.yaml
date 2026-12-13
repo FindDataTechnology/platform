@@ -12,9 +12,9 @@ tasks:
       - id: guard-tests-green
         kind: command-succeeds
         command: node --test scripts/test-tide-blocked-reclaim-guard.mjs
-      - id: reclaim-tests-not-regressed
+      - id: drive-plan-tests-not-regressed
         kind: command-succeeds
-        command: node --test openspec/changes/archive/2026-12-13-tide-redispatch-safety/tests/redispatch-safety.test.mjs
+        command: node --test scripts/tide.test.mjs
     cls: codeable
   - id: "1.2"
     kind: implement
