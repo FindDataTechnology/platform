@@ -25,6 +25,7 @@ import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
+import { decideRerun } from "./lib/ci-rerun.mjs";
 
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
@@ -61,9 +62,18 @@ function newestSnapshot() {
 
 function checkRunsOf(sha) {
   // ONE call for every workflow on this commit.
-  const out = gh(["api", `repos/${REPO_SLUG}/commits/${sha}/check-runs`, "--jq", '{total: .total_count, runs: [.check_runs[] | {name, status, conclusion}]}']);
+  // Also fetch details_url to extract workflow runId for rerun.
+  const out = gh(["api", `repos/${REPO_SLUG}/commits/${sha}/check-runs`, "--jq", '{total: .total_count, runs: [.check_runs[] | {name, status, conclusion, details_url}]}']);
   const d = JSON.parse(out);
-  const runs = d.runs ?? [];
+  const runs = (d.runs ?? []).map((r) => {
+    // Extract workflow runId from details_url: https://github.com/owner/repo/actions/runs/<id>/...
+    let runId = null;
+    if (r.details_url) {
+      const m = /\/actions\/runs\/(\d+)/.exec(r.details_url);
+      if (m) runId = m[1];
+    }
+    return { name: r.name, status: r.status, conclusion: r.conclusion, runId };
+  });
   const pending = runs.filter((r) => r.status !== "completed");
   // cancelled = superseded snapshot (routine lifecycle, 2026-12-11 snapshots
   // 12/13). Counting it as red would write task.ci_red for a snapshot that was
@@ -118,6 +128,25 @@ function main() {
   const state = readState();
   const ready = readyTasks();
   if (!checks.green) {
+    // Rerun guard: before judging red, check if any failing run qualifies for a first-attempt rerun.
+    const rerunDecision = decideRerun({ runs: checks.runs, seen: state.processed });
+    if (rerunDecision.rerun.length > 0) {
+      if (!has("json")) {
+        console.log(`🔁 rerun guard triggered: ${rerunDecision.reason}`);
+        for (const runId of rerunDecision.rerun) console.log(`  · would rerun workflow run ${runId} (--failed)`);
+      }
+      if (!dryRun) {
+        for (const runId of rerunDecision.rerun) {
+          gh(["run", "rerun", runId, "--failed"]);
+          state.processed.push(`rerun:${runId}`);
+        }
+        state.processed = state.processed.slice(-100);
+        state.lastProcessed = { sha: snap.sha, at: Date.now(), conclusion: "rerun-triggered", rerun: rerunDecision.rerun };
+        writeState(state);
+      }
+      return 0; // snapshot is waiting for rerun; do not judge red this round
+    }
+
     if (state.processed.includes(`red:${snap.sha}`)) {
       if (!has("json")) console.log("✗ snapshot red (already reported) — not writing again");
       return 1;
