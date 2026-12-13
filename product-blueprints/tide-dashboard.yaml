@@ -3,8 +3,8 @@
 # 三条进入通道：AI 共创产草稿 → 人采用；人直接改本文件（strict 机检兜底）；
 # agent 提议进提案箱，人确认后才写入。人确认是唯一写门。
 schema: product-blueprint/v1
-version: 4
-updated: 2026-12-12
+version: 5
+updated: 2026-12-13
 
 vision: >-
   pack 携带的看板是 pack 的一部分：装上就能看，卸掉就消失，宿主只提供托管与发现，
@@ -268,6 +268,73 @@ user_stories:
         when: 打开看板
         then: 显示空态并注明 reason（如 tide_db_missing），空态与错误态在视觉与文案上可区分
 
+  - id: us-board-per-personal-ledger
+    title: 每个人/小团队一块自己的看板，台账彼此独立
+    as_a: 单机用户或小团队
+    i_want: 我打开 dashboard 看到的是**我自己**那次 tide 编排的台账（我的 wave/task），而不是所有人共用的一份全局板
+    so_that: tide 是每个人的开发工具，我和别人的（或团队间的）流水线互不可见也互不干扰
+    status: ready
+    roles: [r-solo, r-team]
+    domains: [facet]
+    acceptance:
+      - id: ac-bpp-1
+        given: 本机两份互不相关的台账（不同 operator 各自 `TIDE_DB`；或同库内按 fleet 归属区分），各自有 failed/blocked/running 行
+        when: 以 operator A 的身份打开 attention 视图
+        then: 只见 A 自己的台账行，行数与「A 的台账」同状态行数一致；B 的行一条都不出现
+      - id: ac-bpp-2
+        given: 看板按 fleet 归属隔离
+        when: A 请求 B 的某一 fleet 的波次/任务
+        then: 返回 403/空 + 明确 reason（不是把别人的行渲染出来）
+      - id: ac-bpp-3
+        given: 本地 single-operator 场景（未配置多台账）
+        when: 打开看板
+        then: 行为与今天一致（读本机唯一的 `~/.facet/tide.db`），零配置
+
+  - id: us-many-pack-dashboards
+    title: 多个 pack 的多个看板并列可管理
+    as_a: 小团队
+    i_want: 在同一处看到我装的多个 pack 各自的看板入口，能一次性浏览、逐个打开、按 pack 区分来源
+    so_that: 装了 N 个带看板的 pack，就有 N 块看板可切换，而不是被一个全局看板吞掉
+    status: ready
+    roles: [r-team]
+    domains: [facet]
+    acceptance:
+      - id: ac-mpd-1
+        given: 本机装了 3 个各自声明 dashboard 段的 pack
+        when: 打开「看板总览」
+        then: 3 个 pack 的看板入口都出现，按 pack 分组，每组注明 packId/版本；总数等于装了且声明了 dashboard 的数量（不多不少）
+      - id: ac-mpd-2
+        given: 某 pack 的看板被打开
+        when: 查看来源标识
+        then: 能看出这块看板来自哪个 pack（packId），与 tide 自身的人工看板（非 pack 来源）在视觉与文案上可区分
+      - id: ac-mpd-3
+        given: 新增或卸载一个带看板的 pack
+        when: 刷新看板总览
+        then: 总览随之增减（装即出现、卸即消失），宿主不需为此改代码或发版
+
+  - id: us-board-is-usable
+    title: 看板真的能给人用，不是骨架
+    as_a: 看板主人（协调岗）
+    i_want: 三面（attention / 故事全景 / 活动）都能实际操作——按严重度排序、点开看时间线、按 change 过滤、判词与恢复动作可读，而不是一排空壳占位
+    so_that: 打开看板就能据此做决定（该返工哪条、哪条在跑、哪条卡在缺什么），不用再回终端对台账
+    status: ready
+    roles: [r-owner]
+    domains: [facet]
+    acceptance:
+      - id: ac-biu-1
+        given: 台账有失败/受阻/在跑多类行
+        when: 打开 attention 面
+        then: 每类行可点开看事件时间线；恢复路径可读且指向具体可执行动作；排序即严重度（failed 先），不靠肉眼扫
+      - id: ac-biu-2
+        given: 活动流有多个 change 的事件
+        when: 用一个 change 过滤 + 用时间窗过滤
+        then: 两种过滤都可组合生效且计数与响应 total 一致；清空过滤恢复全量
+      - id: ac-biu-3
+        given: 故事全景里某故事挂了 change
+        when: 点开该故事
+        then: 显示关联 change、gate/review 判词、场景证据覆盖（无证据如实标），并能跳转到该 change 的活动流/任务
+
+
 history:
   - version: 1
     date: 2026-12-11
@@ -281,3 +348,6 @@ history:
   - version: 4
     date: 2026-12-12
     note: 声明式重写（rewrite）：既有 4 条故事原样保留，新增人性化五故事（用户 18:30 交办）——attention queue / story panorama / agent activity timeline / human intervention（仅 local）/ 诚实读面；挂 add-human-tide-board；新增 r-owner 角色、uses.domains=facet、三条诚实 out_of_scope。故事集 4→9 条，重合度 0.44 属扩容
+  - version: 5
+    date: 2026-12-13
+    note: 登记 us-board-per-personal-ledger / us-many-pack-dashboards / us-board-is-usable（用户 2026-12-13：tide 是每个人和小团队的独立开发工具，眼下只是形式、多 pack 多看板展示不出）
