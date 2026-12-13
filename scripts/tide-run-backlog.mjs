@@ -2161,9 +2161,12 @@ try {
 // Model override forwarded to facet chat (board work); recalled by facetChatArgs.
 // ACP preference plane: an explicit --model wins, else the per-harness model the
 // user configured (claude-acp→deepseek-flash, doubao→deepseek-v4.1-flash).
-let facetModel = arg("model", null);
+const explicitModelArg = arg("model", null); // raw --model; wins over any per-card config
+let facetModel = explicitModelArg;
+// Module-level binding so the per-card re-resolution below can reuse it.
+let resolveHarnessModel = () => ({ model: null });
 try {
-  const { resolveHarnessModel } = await import("../facet/cli/harness-config.mjs");
+  ({ resolveHarnessModel } = await import("../facet/cli/harness-config.mjs"));
   const m = resolveHarnessModel({ name: resolvedHarnessName, explicit: facetModel, config: harnessConfig });
   if (m.model) facetModel = m.model;
 } catch {
@@ -3180,8 +3183,18 @@ const taskHarness = tierHarnessForCard({
   declared: cardHarness,
 });
       console.log(`[tide-run-backlog] ${task.taskId}: harness=${taskHarness.harness}(${taskHarness.via})`);
+      // Model must follow the CARD's final harness, not the lane's start-time
+      // one: tiering can downgrade claude→doubao per card, and the run-level
+      // facetModel ("fable") is not a doubao model (12-13: every tiered small
+      // card on a claude lane died in 1s with ACP --model 参数非法).
+      const cardModel = (() => {
+        try {
+          const m = resolveHarnessModel({ name: taskHarness.harness, explicit: explicitModelArg, config: harnessConfig });
+          return m.model ?? facetModel;
+        } catch { return facetModel; }
+      })();
       const { command, args } = facetChatArgs({
-        prompt, work, harness: taskHarness.harness, model: facetModel, json: true, packRef: packForTask(task), agentId: agentForTask(task), resume,
+        prompt, work, harness: taskHarness.harness, model: cardModel, json: true, packRef: packForTask(task), agentId: agentForTask(task), resume,
       });
       // Per-turn hard deadline (2026-12-12, b7's G7): the OLD execFileSync here
       // blocked the event loop, so dispatchTask's Promise.race could never fire
