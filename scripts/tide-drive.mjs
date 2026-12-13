@@ -490,7 +490,7 @@ function main() {
   if (asJson) {
     console.log(JSON.stringify({ db: DB, stewardMode, harness, free, planned, skipped: [...skip, ...heldBack], dryRun }, null, 2));
   } else {
-    console.log(`tide drive${stewardMode ? " (steward)" : ""}${reworkMode ? " (rework)" : ""}${firstDispatchMode ? " (first-dispatch)" : ""}: ${planned.length} launch(es), ${skip.length + heldBack.length} skip(s), free=${free}, harness=${harness}${dryRun ? " [dry-run]" : ""}`);
+    console.log(`tide drive${stewardMode ? " (steward)" : ""}${reworkMode ? " (rework)" : ""}${firstDispatchMode ? " (first-dispatch)" : ""}: ${planned.length} launch(es), ${skip.length + heldBack.length} skip(s), free=${free}, harness=${harness} (per-card tiering in lane)${dryRun ? " [dry-run]" : ""}`);
     for (const p of planned) console.log(`  → ${p.changeId} (${p.mode})`);
     for (const s of [...skip, ...heldBack]) console.log(`  ⊘ ${s.changeId}: ${s.reason}`);
   }

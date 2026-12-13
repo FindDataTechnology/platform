@@ -105,6 +105,7 @@ import {
   taskCardPackOf,
 } from "../server/tide-task-plan.js";
 import { isEntrypoint } from "./lib/entrypoint.mjs";
+import { tierHarnessForCard } from "./lib/harness-tiering.mjs";
 // The wave's env-gated tail list outlives the wave: exported at close time into
 // the ledger face so `tide env-round --tails` can answer "what is still owed?"
 // without reading a closed run's log (tide-env-gated-round 2.1).
@@ -2728,29 +2729,18 @@ function facetChatRunner() {
       // large write (three skeletons) and dies on doubao's 20-min deadline — the
       // card says `harness: claude` instead of every operator remembering.
       const cardHarness = task?.card?.source?.tide?.harness;
-      // Auto-tiering (b7 00:10, minimal rule): a card is BIG when its role is
-      // proposer/verifier, its acceptance names browser-steps, or it declares
-      // more than 3 files. Big cards go to claude (40min deadline, no hourly
-      // limit); 9 turn_timeouts after 23:30 were all big cards on doubao's
-      // 20min line (carrier 1.1 skeletons, dashboard 3.1 browser-steps).
-      const autoHarness = await (async () => {
-        if (typeof cardHarness === "string" && cardHarness.trim()) return cardHarness.trim();
-        const cardRole = task?.card?.source?.tide?.role;
-        const bigRole = cardRole === "tide-proposer" || cardRole === "tide-verifier";
-        const accText = JSON.stringify(task?.card?.source?.tide?.acceptance ?? task?.card?.acceptance ?? "");
-        const browserSteps = /browser-steps/.test(accText);
-        let files = task?.card?.source?.tide?.files ?? [];
-        if (!Array.isArray(files) || files.length === 0) {
-          const declared = task?.[TASK_FIELDS.fileWhitelist];
-          if (Array.isArray(declared)) files = declared;
-        }
-        const manyFiles = Array.isArray(files) && files.length > 3;
-        if ((bigRole || browserSteps || manyFiles) && resolvedHarnessName !== "claude") {
-          return "claude";
-        }
-        return resolvedHarnessName;
-      })();
-      const taskHarness = autoHarness;
+// Per-card harness tiering (add-harness-tiering): declared wins;
+// otherwise big cards (acc>=3 or files>=4) → claude, small → doubao.
+const {
+  acceptance: cardAcceptance,
+  files: cardFiles,
+} = task?.card?.source?.tide ?? {};
+const taskHarness = tierHarnessForCard({
+  acceptance: Array.isArray(cardAcceptance) ? cardAcceptance : (task?.card?.acceptance ?? []),
+  files: Array.isArray(cardFiles) ? cardFiles : (task?.[TASK_FIELDS.fileWhitelist] ?? []),
+  declared: cardHarness,
+});
+      console.log(`[tide-run-backlog] ${task.taskId}: harness=${taskHarness.harness}(${taskHarness.via})`);
       const { command, args } = facetChatArgs({
         prompt, work, harness: taskHarness, model: facetModel, json: true, packRef: packForTask(task), agentId: agentForTask(task), resume,
       });
@@ -3143,7 +3133,7 @@ try {
           sessionId,
           taskId: task.taskId,
           parentId: budgetParentId,
-          agent: resolvedHarnessName,
+          agent: taskHarness,
           limits: budgetLimits,
           perHarness: harnessCaps.perHarness,
           perHourForHarness: harnessCaps.perHarnessPerHour ?? null,
