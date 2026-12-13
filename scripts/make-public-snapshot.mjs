@@ -256,7 +256,7 @@ if (!LINEAGE_SKIP_SWITCH) {
     console.error(
       "\n✗ 谱系判不出，切片被拒（判不出不是通过）。\n" +
         `  核一次：node scripts/check-snapshot-base-lineage.mjs --deployed-from-pod platform --candidate ${REF_SHA}\n` +
-        "  显式给出基线：--deployed-tag sha-xxxxxxx（手上要有快照仓对象）或用 --deployed <base sha>。\n" +
+        "  显式给出基线：--deployed-tag sha-xxxxxxx（手上要有快照仓对象）或用 --deployed-tag <snapshot-repo-sha>。\n" +
         "  确知要跳过：SNAPSHOT_SKIP_LINEAGE_CHECK=1 或 --allow-lineage-regression，并在提交信息里写明为什么。",
     );
     process.exit(2);
