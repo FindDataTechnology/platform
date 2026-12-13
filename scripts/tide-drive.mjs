@@ -418,6 +418,24 @@ export function planRound({ changes, rework = false, firstDispatch = false, stew
       }
       skip.push({ changeId: c.changeId, reason: "no non-merge work pending (steward/CI owns the rest)" }); continue;
     }
+    // tide-blocked-reclaim-guard: every live non-merge card hangs on a BLOCKED
+    // prerequisite and the change tree is unchanged — a lane would only reclaim
+    // the blocked row and re-produce the same block (measured: one card burned
+    // 4 blocked rounds/h). Skip with a named reason; a tree change or an
+    // operator --force-redo reopens it. Fail-open: no probe data
+    // (treeChangedSince !== false) keeps the pre-guard launch behaviour.
+    const blockedIds = new Set(c.blockedTaskIds ?? []);
+    if (
+      nonMerge.length > 0 && blockedIds.size > 0 && c.treeChangedSince === false
+      && nonMerge.every((t) => {
+        const needs = typeof t.needs === "string" && t.needs ? t.needs.split("|").filter(Boolean)
+          : Array.isArray(t.needs) ? t.needs : [];
+        return needs.some((n) => blockedIds.has(n));
+      })
+    ) {
+      skip.push({ changeId: c.changeId, reason: "live work all blocked on blocked prerequisites (tree unchanged)" });
+      continue;
+    }
     launch.push({ changeId: c.changeId, mode: "pool", priority: c.priority ?? 0 });
   }
   return { launch, skip };
@@ -640,7 +658,20 @@ async function main() {
     const priority = Number(sql(
       `SELECT COALESCE(MAX(priority),0) FROM task_ledger WHERE change_id='${changeId.replace(/'/g, "''")}'`,
     )[0] ?? 0);
-    return { changeId, cards, implementIds, planGaps, priority, neverRegistered: firstDispatchMode, archived: archivedOf(changeId), reviewVerdict: latestReviewVerdictOf(changeId) };
+    // tide-blocked-reclaim-guard: the pool planner needs to know which cards are
+    // blocked (the needs targets it must not spin on) and whether the change's
+    // tree moved after the latest block verdict. Fail-open true = old behaviour.
+    const blockedTaskIds = sql(
+      `SELECT task_id FROM task_ledger WHERE change_id='${changeId.replace(/'/g, "''")}' AND status='blocked'`,
+    ).map((r) => r.split("|")[0]);
+    let treeMovedAfterBlock = true;
+    try {
+      const lastBlockAt = Number(sql(
+        `SELECT MAX(at) FROM task_events WHERE kind='task.gate' AND json_extract(detail,'$.verdict')='block' AND task_id LIKE 'bl-${changeId.replace(/'/g, "''")}--%'`,
+      )[0] ?? 0) || 0;
+      if (lastBlockAt > 0) treeMovedAfterBlock = treeChangedSince(changeId, lastBlockAt);
+    } catch { /* probe failure = pre-guard behaviour */ }
+    return { changeId, cards, implementIds, planGaps, priority, neverRegistered: firstDispatchMode, archived: archivedOf(changeId), reviewVerdict: latestReviewVerdictOf(changeId), blockedTaskIds, treeChangedSince: treeMovedAfterBlock };
   });
   // ci-only-pending cards are "waiting", not "work" — drop them from the card
   // set so the POOL planner sees the honest shape. Steward mode must NOT drop
