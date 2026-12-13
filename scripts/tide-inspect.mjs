@@ -46,8 +46,8 @@ const runnerAliveFor = (changeId) => {
 };
 
 // Node liveness by LEASE, not Ready (12-13: three "Ready lies" in one day —
-// cheap-5 25h, cheap-7, cheap-2 8h. condition.lastHeartbeatTime only moves on
-// STATE CHANGE, so it says nothing about freshness; the kube-node-lease
+// two edge nodes and a control-plane shard, up to 25h stale. condition.lastHeartbeatTime
+// only moves on STATE CHANGE, so it says nothing about freshness; the kube-node-lease
 // renewTime is the real heartbeat: leaseDuration 40s, renewed every ~10s).
 // Verdict: renewTime older than maxAgeMs ⇒ the node's kubelet is dead even if
 // Ready reads True. Report-only (healing a node is an ops action, not inspect's).

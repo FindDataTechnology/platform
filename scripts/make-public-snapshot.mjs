@@ -228,8 +228,12 @@ if (LINEAGE_SKIP_SWITCH) {
   );
 }
 if (!LINEAGE_SKIP_SWITCH) {
+  // --deployed <sha> was promised by the error text but never parsed (12-13:
+  // platform pod Pending on a dead node → pod read impossible; the escape
+  // hatch for "I know the base sha" must work without a snapshot-repo object).
+  const explicitBase = argValue("--deployed", null);
   const tag = argValue("--deployed-tag", null);
-  const base = tag ? baseCommitOfTag(tag) : null;
+  const base = explicitBase ?? (tag ? baseCommitOfTag(tag) : null);
   const gate = join(REPO_ROOT, "scripts", "check-snapshot-base-lineage.mjs");
   const gateArgs = base
     ? ["--deployed", base, "--candidate", REF_SHA]
