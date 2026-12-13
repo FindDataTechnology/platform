@@ -7,6 +7,7 @@ tasks:
     files:
       - scripts/tide-inspect.mjs
       - scripts/tide-drive.mjs
+      - scripts/tide-run-backlog.mjs
       - scripts/test-tide-legacy-card-supersede.mjs
     acceptance:
       - id: supersede-tests-green

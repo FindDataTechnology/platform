@@ -2,6 +2,21 @@
 
 ## ADDED Requirements
 
+### Requirement: supersede 后下游 needs 必须放行
+
+legacy 卡因被分卡替代而 cancelled 时，`needsSatisfied` SHALL 把
+「**cancelled 且带有 `task.legacy_card_superseded` 事件**」的前置视为满足
+——它被替代不是失败，下游该走。cancelled 但无 supersede 事件（操作员取消）
+的卡 MUST NOT 被当成满足（那可能是工作丢失）。
+
+#### Scenario: 下游放行（正例）
+- **WHEN** legacy 前置被 supersede、下游 queued 卡的需要它
+- **THEN** 下游卡进入 offer 链，而非等一个永远不会 done 的 cancelled 行
+
+#### Scenario: 操作员取消不放行（负例）
+- **WHEN** 前置被 tide cancel 取消（无 supersede 事件）
+- **THEN** 下游保持 queued（语义不变）
+
 ### Requirement: 分卡生效后 legacy 整 change 卡必须退役
 
 台账中 task_id 恰为 `bl-<changeId>`（无 `--N` 后缀）且其 change 已存在
