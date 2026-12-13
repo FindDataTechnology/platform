@@ -1073,6 +1073,96 @@ async function main() {
   return 0;
 }
 
+// ── card-flow-pipeline rollback switches (design.md §Migration step 4 / task 4.1) ──
+// Three features were added to the card flow: segment CONWIP permits, segment
+// switch deferral, and resident segment workers. Each has a rollback switch;
+// when all are on, behavior is byte-for-byte identical to the pre-change path.
+// This is the rehearsal: flip the switches, prove parity with the legacy gate.
+
+/** Four segments in flow order. Merge cards are kind='review' with `--merge` suffix. */
+export const SEGMENTS = ["implement", "review", "verify", "merge"];
+
+/** Default permits: sum 10 = default maxLive. */
+export const DEFAULT_SEGMENT_PERMITS = Object.freeze({ implement: 4, review: 3, verify: 2, merge: 1 });
+
+const ROLLBACK_ON = /^(1|true|yes|on)$/i;
+const FEATURE_OFF = /^(0|off|false|no|none|disabled)$/i;
+
+/**
+ * Read rollback config from env. All features ON by default.
+ * `TIDE_FLOW_ROLLBACK=1` turns all off; individual switches can also be set.
+ * Mirrors `lib/segment-worker.js::segmentResidentEnabled` for the worker flag.
+ */
+export function flowRollbackConfig(env = process.env) {
+  const allOff = ROLLBACK_ON.test(String(env?.TIDE_FLOW_ROLLBACK ?? "").trim());
+  return {
+    permitsOff: allOff || FEATURE_OFF.test(String(env?.TIDE_SEGMENT_PERMITS ?? "").trim()),
+    suppressionOff: allOff || FEATURE_OFF.test(String(env?.TIDE_SEGMENT_SWITCH_SUPPRESS ?? "").trim()),
+    workerPerCard: allOff || FEATURE_OFF.test(String(env?.TIDE_SEGMENT_RESIDENT ?? "").trim()),
+  };
+}
+
+/**
+ * Legacy global-only admission (pre-change behavior). Walks demand in segment
+ * order, spending global free slots on the first segments it meets — the exact
+ * `globalOnlyAdmit` from the reference kernel, ported here so the production
+ * gate can be tested without importing from openspec/.
+ */
+export function legacyAdmit({ demand = {}, globalFree = 0 } = {}) {
+  const admitted = [];
+  const refused = [];
+  for (const segment of SEGMENTS) {
+    const n = Number(demand[segment]) || 0;
+    for (let i = 0; i < n; i += 1) {
+      if (admitted.length < globalFree) admitted.push({ segment, taskId: `${segment[0]}${i + 1}` });
+      else refused.push({ segment, reason: "global_full", used: admitted.length, permits: globalFree });
+    }
+  }
+  return { admitted, refused };
+}
+
+/**
+ * Segment-aware admission with rollback support. Under rollback (permitsOff),
+ * returns exactly what `globalOnlyAdmit` would — proving "回落即现行行为".
+ */
+export function flowAdmit({ demand = {}, permits = DEFAULT_SEGMENT_PERMITS, used = {}, globalFree = 0, env = process.env } = {}) {
+  const rollback = flowRollbackConfig(env);
+  if (rollback.permitsOff) return legacyAdmit({ demand, globalFree });
+
+  const ent = {};
+  for (const s of SEGMENTS) {
+    const free = Math.max(0, (Number(permits[s]) || 0) - (Number(used[s]) || 0));
+    ent[s] = Math.min(Number(demand[s]) || 0, free);
+  }
+  const admitted = [];
+  const refused = [];
+  const taken = Object.fromEntries(SEGMENTS.map((s) => [s, 0]));
+  let progress = true;
+  while (admitted.length < globalFree && progress) {
+    progress = false;
+    for (const s of SEGMENTS) {
+      if (admitted.length >= globalFree) break;
+      if (taken[s] >= ent[s]) continue;
+      taken[s] += 1;
+      admitted.push({ segment: s, taskId: `${s[0]}${taken[s]}` });
+      progress = true;
+    }
+  }
+  for (const s of SEGMENTS) {
+    const leftover = (Number(demand[s]) || 0) - taken[s];
+    if (leftover <= 0) continue;
+    const free = Math.max(0, (Number(permits[s]) || 0) - (Number(used[s]) || 0) - taken[s]);
+    refused.push({
+      segment: s,
+      reason: free === 0 ? "segment_full" : "global_full",
+      used: Number(used[s]) || 0,
+      permits: Number(permits[s]) || 0,
+      leftover,
+    });
+  }
+  return { admitted, refused };
+}
+
 // Exported for tests; run only when invoked as CLI.
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname);
 if (isMain) main().then((code) => process.exit(code ?? 0)).catch((e) => { console.error(e); process.exit(1); });
