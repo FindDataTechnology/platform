@@ -2796,6 +2796,9 @@ for (const change of changeList) {
       if (spec.pack) card.source.tide[TIDE_CARD_PACK_FIELD] = spec.pack;
       if (spec.agent) card.source.tide[TIDE_CARD_AGENT_FIELD] = spec.agent;
       if (spec.harness) card.source.tide.harness = spec.harness;
+      // tasks.yaml `priority:` (or change-level `.priority` file, applied by the
+      // plan loader) rides the card so the ledger row is born expedited.
+      if (Number.isFinite(Number(spec.priority))) card.source.tide.priority = Number(spec.priority);
       card.source.tide.files = Array.isArray(spec.files) ? spec.files : [];
       if (process.env.TIDE_PLAN_DUMP) {
         console.log(`TIDE_PLAN ${JSON.stringify({

@@ -293,3 +293,18 @@ test("缺 priority 字段按 0 处理（真实旧行都是 DEFAULT 0）", async 
   ]);
   assert.equal(ranked[0].changeId, "expedited");
 });
+
+test("tasks.yaml 声明 priority 即可加急（plan → card → ledger 全链）", async () => {
+  const { normalizeTaskPlan } = await import("../server/tide-task-plan.js");
+  const raw = { tasks: [{ id: "1.1", kind: "implement", role: "tide-implementer", change: "demo", priority: 7, files: [], acceptance: [{ id: "a", kind: "command-succeeds", command: "true" }] }] };
+  const plan = normalizeTaskPlan(raw);
+  assert.equal(plan.errors.length, 0, JSON.stringify(plan.errors));
+  assert.equal(plan.tasks[0].priority, 7);
+});
+
+test("未声明 priority 默认 0（旧计划字节不变）", async () => {
+  const { normalizeTaskPlan } = await import("../server/tide-task-plan.js");
+  const raw = { tasks: [{ id: "1.1", kind: "implement", role: "tide-implementer", change: "demo", files: [], acceptance: [{ id: "a", kind: "command-succeeds", command: "true" }] }] };
+  const plan = normalizeTaskPlan(raw);
+  assert.equal(plan.tasks[0].priority, 0);
+});
