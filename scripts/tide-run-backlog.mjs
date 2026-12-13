@@ -3205,7 +3205,10 @@ function facetChatRunner() {
       // says `harness: claude` instead of every operator remembering.
       const cardHarness = task?.card?.source?.tide?.harness;
       const declaredModel = task?.card?.source?.tide?.model;
-      const cardRole = task?.card?.source?.tide?.role ?? null;
+      // 卡声明 role 优先；没有声明的卡（proposer/planner/dispatcher 回合的
+      // 整条 change 卡）回落到本回合 --role 映射的 pack agent —— 否则岗位
+      // 偏好对这几类回合永远落空（user 12-13：规划岗 codex+smart 正是这条）。
+      const cardRole = task?.card?.source?.tide?.role ?? ROLE_AGENTS[ROLE] ?? null;
       const rolePref = rolePreferenceFor({ role: cardRole, declaredHarness: cardHarness, declaredModel, config: harnessConfig });
 // Per-card harness tiering (add-harness-tiering): declared wins;
 // otherwise big cards (acc>=3 or files>=4) → claude, small → doubao.
