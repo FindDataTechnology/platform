@@ -397,6 +397,7 @@ const LIMITS = {
   "tide-ask": 30,
   "tide-pack-change": 60,
   "tide-onboard": 45,
+  "tide-harness-usage": 45,
 };
 const BLACKLIST = ["assertMergeAllowed", "MERGE_REQUIRES_CONDUCTOR", "env_gated_pending", "TIDE_SESSION_MAX", "pairId", "queueHealth"];
 
@@ -420,6 +421,7 @@ const REFERENCES = {
   "tide-dispatch": "dispatch-internals.md",
   "tide-ask": "ask-internals.md",
   "tide-pack-change": "pack-change-internals.md",
+  "tide-harness-usage": "usage-internals.md",
 };
 
 function bodyLines(file) {
@@ -474,6 +476,7 @@ test("every skill's internals really are in references/ (信息不丢失)", () =
     "tide-dispatch": ["--fleet", "TIDE_SESSION_MAX", "REPO_IN_FLIGHT", "pairId"],
     "tide-ask": ["TASK_RUN_CWD_MISSING", "facetSessionId", "--resume"],
     "tide-pack-change": ["template.json", "cast --check", "TIDE_ROLE_TOOLS", "provenance"],
+    "tide-harness-usage": ["退出码", "--fleet", "--dry-run", "--harness"],
   };
   const surface = Object.keys(LIMITS).sort();
   assert.deepEqual([...Object.keys(need), ...NO_REFERENCES].sort(), surface, "need 与 LIMITS 必须覆盖同一批技能，否则新技能漏检");
@@ -519,7 +522,7 @@ test("the surface judge goes red on an over-limit body, a blacklisted word and a
 test("manifest and the six frontmatter versions are one number, and skills[] matches disk", () => {
   const { version, skills } = packSkills(PACK);
   assert.equal(version, "1.7.0");
-  const onDisk = ["tide-ask", "tide-dispatch", "tide-merge", "tide-onboard", "tide-pack-change", "tide-status"];
+  const onDisk = ["tide-ask", "tide-dispatch", "tide-harness-usage", "tide-merge", "tide-onboard", "tide-pack-change", "tide-status"];
   assert.deepEqual([...skills].sort(), onDisk);
   for (const name of onDisk) {
     const v = frontmatterVersion(readFileSync(path.join(PACK, "skills", name, "SKILL.md"), "utf8"));

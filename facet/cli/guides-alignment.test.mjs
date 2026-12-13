@@ -183,7 +183,8 @@ test("tide-guide ships tide-onboard and every skill declares the entry ladder", 
   assert.ok(declared.includes("tide-onboard"), "manifest.skills[] must declare tide-onboard");
   assert.ok(skillDirs("tide-guide").includes("tide-onboard"), "skills/tide-onboard/ must exist");
   assert.deepEqual(declared.sort(), skillDirs("tide-guide"), "manifest.skills[] == skills/ (new skill included)");
-  assert.equal(declared.length, 6, "the guide set is six skills");
+  // 2026-12-14: tide-harness-usage joined the guide set (7).
+  assert.equal(declared.length, 7, "the guide set is seven skills");
 
   for (const skill of skillDirs("tide-guide")) {
     const text = skillText("tide-guide", skill);
