@@ -87,13 +87,13 @@ function sql(query) {
 function ledgerRow(changeId, statuses = "'ready','queued','offered','running'") {
   // Aggregate the change's cards across ALL waves (cross-wave admit rule).
   const rows = sql(
-    `SELECT task_id, status, kind, needs FROM task_ledger
+    `SELECT task_id, status, kind, needs, updated_at FROM task_ledger
       WHERE change_id='${changeId.replace(/'/g, "''")}'
         AND status IN (${statuses})`,
   );
   return rows.map((r) => {
-    const [taskId, status, kind, needs] = r.split("|");
-    return { taskId, status, kind, needs: needs || "" };
+    const [taskId, status, kind, needs, updatedAt] = r.split("|");
+    return { taskId, status, kind, needs: needs || "", updatedAt: Number(updatedAt) || 0 };
   });
 }
 
@@ -331,14 +331,32 @@ export function planRound({ changes, rework = false, firstDispatch = false, stew
         t.status === "blocked"
         && (t.kind === "review" || t.kind === "verify")
         && !t.taskId.endsWith("--merge"));
+      // Blocked IMPLEMENT cards (b7 19:25 2026-12-13): a second orphan shape —
+      // pool skips blocked, and the judgement filters above only cover review/
+      // verify rows, so an implement card blocked on a STALE ci verdict (the
+      // red run was a test fixed hours earlier in main; its own delivery commit
+      // can never turn green) deadlocks its whole change: measured on
+      // add-worktree-lifecycle (2.1 blocked on 1.1's stale red). Rework-able
+      // only when the block is old enough to pre-date today's fixes (>) and
+      // the change has NO done implement card to lose — a redo re-runs the
+      // implementer, which is exactly what the audit trail expects.
+      const staleBlockedImplement = (c.cards ?? []).filter((t) =>
+        t.status === "blocked"
+        && (t.kind === "implement" || !t.kind)
+        && !t.taskId.endsWith("--merge")
+        && t.updatedAt > 0
+        && Date.now() - t.updatedAt > 45 * 60 * 1000);
       // A filed BLOCK verdict row is a rework signal when judgement work is
       // still pending on it. When every judgement card is DONE, the block was
       // superseded by the final pass — a STALE row (measured 23:54: an 19:26
       // block force-redid six done cards on two healthy changes).
       const judgementPending = (c.cards ?? []).some((t) => (t.kind === "review" || t.kind === "verify") && t.status !== "done" && !t.taskId.endsWith("--merge"));
       const verdictBlocked = blockedJudgement.length === 0 && c.reviewVerdict === "block" && judgementPending;
-      if (blockedJudgement.length === 0 && !verdictBlocked) { skip.push({ changeId: c.changeId, reason: "no blocked review/verify card in rework round" }); continue; }
-      launch.push({ changeId: c.changeId, mode: "rework", redo: (c.implementIds ?? []), priority: c.priority ?? 0 });
+      if (blockedJudgement.length === 0 && !verdictBlocked && staleBlockedImplement.length === 0) { skip.push({ changeId: c.changeId, reason: "no blocked review/verify card in rework round" }); continue; }
+      // Stale-blocked implement cards join the redo set: old rows are reclaimed
+      // in place by reclaimDecision ("reclaim" for any non-done status).
+      const staleIds = staleBlockedImplement.map((t) => t.taskId);
+      launch.push({ changeId: c.changeId, mode: "rework", redo: [...new Set([...(c.implementIds ?? []), ...staleIds])], priority: c.priority ?? 0 });
       continue;
     }
     const live = (c.cards ?? []).filter((t) => ["ready", "queued", "offered"].includes(t.status));

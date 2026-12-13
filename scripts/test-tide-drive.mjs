@@ -345,3 +345,43 @@ test("plan-gap 负例：无缺行时不走救援分支", async () => {
   });
   assert.equal(launch.filter((l) => l.changeId === "healthy-change" && l.mode === "first_dispatch").length, 0, "no gap → never first_dispatch");
 });
+
+test("rework 轮：陈旧的 blocked implement 卡触发返工（死锁形态：ci 旧红判据钉住）", async () => {
+  const old = Date.now() - 2 * 60 * 60 * 1000; // 2h 前 blocked
+  const { launch } = planRound({
+    rework: true,
+    changes: [
+      {
+        changeId: "add-worktree-lifecycle",
+        cards: [
+          { taskId: "bl-add-worktree-lifecycle--1.1", status: "blocked", kind: "implement", updatedAt: old },
+          { taskId: "bl-add-worktree-lifecycle--2.1", status: "blocked", kind: "review", updatedAt: old },
+        ],
+        implementIds: [],
+        archived: null,
+        admitOk: false,
+      },
+    ],
+  });
+  const r = launch.find((l) => l.changeId === "add-worktree-lifecycle");
+  assert.ok(r, "stale blocked implement card must trigger rework");
+  assert.equal(r.mode, "rework");
+  assert.ok(r.redo.includes("bl-add-worktree-lifecycle--1.1"), `redo must include the stale implement card (got ${JSON.stringify(r.redo)})`);
+});
+
+test("rework 轮负例：刚 blocked（<45min）的 implement 卡不触发返工", async () => {
+  const fresh = Date.now() - 5 * 60 * 1000; // 5min 前
+  const { launch } = planRound({
+    rework: true,
+    changes: [
+      {
+        changeId: "young-change",
+        cards: [{ taskId: "bl-young-change--1.1", status: "blocked", kind: "implement", updatedAt: fresh }],
+        implementIds: [],
+        archived: null,
+        admitOk: false,
+      },
+    ],
+  });
+  assert.equal(launch.filter((l) => l.changeId === "young-change").length, 0, "a fresh block is not stale yet");
+});
