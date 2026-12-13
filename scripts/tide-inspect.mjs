@@ -68,7 +68,7 @@ export function staleNodeLeases({ now = Date.now(), maxAgeMs = 40_000, getLeases
 }
 
 // ── pure planner (testable without a ledger) ────────────────────────────────
-export function planInspection({ runningCards = [], budgetRows = [], staleOffered = [], now = Date.now(), graceMs = 120_000, liveSessions = 0, maxLive = Infinity } = {}) {
+export function planInspection({ runningCards = [], budgetRows = [], staleOffered = [], staleEvidence = [], now = Date.now(), graceMs = 120_000, liveSessions = 0, maxLive = Infinity } = {}) {
   const reclaim = [];
   for (const c of runningCards) {
     if (c.runnerAlive) continue;
@@ -110,7 +110,7 @@ export function planInspection({ runningCards = [], budgetRows = [], staleOffere
   // 越限探测（调度岗 12-12 首轮巡检缺口 6）：两项既有检查只找死会话；
   // live > maxLive 是活会话太多，同样要报。只报不治——杀活会话不是 inspect 的权。
   const overCeiling = liveSessions > maxLive ? { liveSessions, maxLive, over: liveSessions - maxLive } : null;
-  return { reclaim, closeBudget, reclaimStaleOffered, overCeiling };
+  return { reclaim, closeBudget, reclaimStaleOffered, staleEvidence, overCeiling };
 }
 
 // ── scheduled reader for the human-board probe (add-human-tide-board 2.2) ───
@@ -187,8 +187,23 @@ function main() {
     return { taskId, waveId, createdAt: Number(createdAt) };
   });
 
+  const staleEvidence = sql(
+    `SELECT t.task_id, e.detail FROM task_ledger t
+       JOIN task_events e ON e.id = (SELECT MAX(e2.id) FROM task_events e2
+         WHERE e2.task_id = t.task_id AND e2.kind = 'task.gate')
+      WHERE t.evidence_ref IS NOT NULL
+        AND json_extract(t.evidence_ref,'$.gateVerdict') IS NOT NULL
+        AND json_extract(t.evidence_ref,'$.missing') IS NULL`,
+  ).map((line) => {
+    const i = line.indexOf("|");
+    const taskId = line.slice(0, i);
+    let d = {};
+    try { d = JSON.parse(line.slice(i + 1)); } catch { /* unreadable = skip the row */ }
+    return { taskId, missing: Array.isArray(d.missing) ? d.missing : [], checks: Array.isArray(d.checks) ? d.checks : [] };
+  }).filter((e) => e.missing.length > 0);
+
   const maxLive = Number(process.env.TIDE_SESSION_MAX_LIVE || 10);
-  const plan = planInspection({ runningCards, budgetRows, staleOffered, now, graceMs, liveSessions: budgetRows.length, maxLive });
+  const plan = planInspection({ runningCards, budgetRows, staleOffered, staleEvidence, now, graceMs, liveSessions: budgetRows.length, maxLive });
   // The probe is read-side only (a broken read face is what it detects), so it
   // runs on every inspection path, throttle permitting.
   const probe = runBoardProbe({ db: DB, now });
@@ -202,11 +217,12 @@ function main() {
       for (const r of plan.reclaim) console.log(`  ✗ orphan-runner ${r.taskId}（${Math.round(r.ageMs / 1000)}s 无 runner）`);
       for (const b of plan.closeBudget) console.log(`  ✗ budget-leak ${b.sessionId}（task=${b.taskId || "?"} status=${b.taskStatus || "?"}）`);
       for (const s of plan.reclaimStaleOffered) console.log(`  ✗ stale-offered ${s.taskId}（波次 ${s.waveId} 已关闭，悬空 ${Math.round(s.ageMs / 1000)}s）`);
+      for (const e of plan.staleEvidence ?? []) console.log(`  ✗ evidence_ref 缺 missing：${e.taskId}（将从最新 gate 事件回填）`);
       if (plan.overCeiling) console.log(`  ✗ over-ceiling live=${plan.overCeiling.liveSessions} > maxLive=${plan.overCeiling.maxLive}（活会话越限，只报不治）`);
       for (const n of nodeLeases.stale) console.log(`  ✗ node-lease ${n.name} 心跳龄期 ${Math.round(n.ageMs / 1000)}s（kubelet 可能已死而 Ready 仍 True）`);
       if (probe && !probe.ok) console.log(`  ✗ board-probe rc=${probe.rc}${probe.failedFaces.length ? ` faces=${probe.failedFaces.join(",")}` : ""}${probe.error ? ` — ${probe.error}` : ""}（人看板读面探针失败）`);
     }
-    return plan.reclaim.length || plan.closeBudget.length || plan.reclaimStaleOffered.length || plan.overCeiling || nodeLeases.stale.length || (probe && !probe.ok) ? 1 : 0;
+    return plan.reclaim.length || plan.closeBudget.length || plan.reclaimStaleOffered.length || (plan.staleEvidence ?? []).length || plan.overCeiling || nodeLeases.stale.length || (probe && !probe.ok) ? 1 : 0;
   }
 
   let healed = 0;
@@ -228,6 +244,21 @@ function main() {
         (b.taskId ? ` INSERT INTO task_events (task_id, kind, detail, at) VALUES ('${b.taskId.replace(/'/g, "''")}','task.budget_leak_closed','{"via":"tide inspect","sessionId":"${sid.replace(/"/g, '\\"')}","ageMs":${b.ageMs}}',${now});` : ""));
       healed += 1;
     } catch { /* leave visible */ }
+  }
+  for (const e of plan.staleEvidence ?? []) {
+    // evidence_ref written by the pre-2026-12-14 refreshEvidenceGate lacked
+    // `missing`/`checks` — the ci-wait skip's dual read sees an empty missing
+    // and fails open, so the card keeps whole-round re-running. Backfill from
+    // the latest gate event (the authoritative trail).
+    try {
+      const tid = e.taskId.replace(/'/g, "''");
+      sql(`UPDATE task_ledger SET evidence_ref = json_set(evidence_ref,
+             '$.missing', json('${JSON.stringify(e.missing).replace(/'/g, "''")}'),
+             '$.checks', json('${JSON.stringify(e.checks).replace(/'/g, "''")}'))
+           WHERE task_id='${tid}' AND json_extract(evidence_ref,'$.missing') IS NULL;
+           INSERT INTO task_events (task_id, kind, detail, at) VALUES ('${tid}','task.evidence_ref_backfilled','{"via":"tide inspect"}',${now});`);
+      healed += 1;
+    } catch { /* leave visible; next round retries */ }
   }
   for (const s of plan.reclaimStaleOffered) {
     try {
