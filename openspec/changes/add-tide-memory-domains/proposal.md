@@ -105,7 +105,7 @@ story_exempt_reason: "tide 记忆 dev 域声明与判词页按 change 索引的�
    （单一真源 `template.json`，经 `cast_fleet_template.py` 重铸）加
    `memory.schema.key_by: "change"`；`tide-coding-fleet` 的 memory 块如保留，
    MUST 与 roles 同键，不得冲突。验收 = `node scripts/check-tide-memory-domain.mjs --strict`
-   由红转绿。该半边归工作区根 openspec（`/Users/chengsishi/finddata/openspec`
+   由红转绿。该半边归工作区根 openspec（工作区根的 `openspec/` 仓
    的 `tide-v2-task-lease-acp-workers` 5.11）执行；本 change 只保证门先红、后绿，
    不冒充已生效。
 
