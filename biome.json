@@ -22,6 +22,7 @@
 			"!!dist-opensource",
 			"!web/dist",
 			"!test-results",
+			"!tmp",
 			"!data",
 			"!openspec",
 			"!**/node_modules"
