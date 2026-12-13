@@ -41,6 +41,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { existsSync, readdirSync, openSync, readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { runGapScan } from "./lib/blueprint-gap-scan.mjs";
 
 const REPO = process.env.TIDE_DRIVE_REPO || process.cwd();
 const DB = process.env.TIDE_DB || path.join(os.homedir(), ".facet", "tide.db");
@@ -299,7 +300,7 @@ function reclaimOrphans({ maxAgeMs = 45 * 60 * 1000 } = {}) {
   return reclaimed;
 }
 
-function main() {
+async function main() {
   if (!existsSync(DB)) { console.error(`tide drive: ledger missing at ${DB}`); return 2; }
   const orphans = dryRun ? [] : reclaimOrphans({});
   if (orphans.length) console.log(`tide drive: 回收 ${orphans.length} 张孤儿 running 卡（runner 已死、会话槽已泄漏）：${orphans.join(", ")}`);
@@ -503,6 +504,58 @@ function main() {
     for (const p of planned) console.log(`  → ${p.changeId} (${p.mode})`);
     for (const s of [...skip, ...heldBack]) console.log(`  ⊘ ${s.changeId}: ${s.reason}`);
   }
+
+  // ── Blueprint gap scan (add-blueprint-gap-scan) ─────────────────────────────
+  // Runs every drive round: emits drive.proposal_suggestions wave_event when
+  // the gaps list changes. Best-effort — failures don't block dispatch.
+  // --dry-run only prints, doesn't write events.
+  try {
+    const scan = await runGapScan({ repoRoot: REPO });
+    if (scan.gaps.length > 0) {
+      const human = `tide drive: blueprint gaps → ${scan.gaps.join(", ")} (covered: ${scan.covered.length}, claimed: ${scan.claimed.length})`;
+      if (!dryRun) {
+        // Idempotent write: compare with latest drive.proposal_suggestions event
+        const prevRows = sql(
+          `SELECT detail FROM wave_events WHERE wave_id='drive' AND kind='drive.proposal_suggestions' ORDER BY id DESC LIMIT 1`
+        );
+        let prevGaps = [];
+        if (prevRows.length) {
+          try { prevGaps = JSON.parse(prevRows[0]).gaps ?? []; } catch { prevGaps = []; }
+        }
+        const gapsChanged = scan.gaps.length !== prevGaps.length || scan.gaps.some((g, i) => g !== prevGaps[i]);
+        if (gapsChanged) {
+          const now = Date.now();
+          const detail = JSON.stringify({ gaps: scan.gaps, covered: scan.covered, claimed: scan.claimed });
+          execFileSync("sqlite3", ["-cmd", ".timeout 5000", DB,
+            `INSERT INTO wave_events (wave_id, kind, detail, at) VALUES ('drive','drive.proposal_suggestions','${detail.replace(/'/g, "''")}',${now});`
+          ], { stdio: "ignore" });
+          console.log(human);
+        } // else identical to last event → idempotent skip
+      } else {
+        console.log(`${human} [dry-run]`);
+      }
+    } else if (!dryRun) {
+      // No gaps but we might have a stale event — clear it by writing empty gaps
+      const prevRows = sql(
+        `SELECT detail FROM wave_events WHERE wave_id='drive' AND kind='drive.proposal_suggestions' ORDER BY id DESC LIMIT 1`
+      );
+      let prevGaps = [];
+      if (prevRows.length) {
+        try { prevGaps = JSON.parse(prevRows[0]).gaps ?? []; } catch { prevGaps = []; }
+      }
+      if (prevGaps.length > 0) {
+        const now = Date.now();
+        const detail = JSON.stringify({ gaps: [], covered: scan.covered, claimed: scan.claimed });
+        execFileSync("sqlite3", ["-cmd", ".timeout 5000", DB,
+          `INSERT INTO wave_events (wave_id, kind, detail, at) VALUES ('drive','drive.proposal_suggestions','${detail.replace(/'/g, "''")}',${now});`
+        ], { stdio: "ignore" });
+        console.log("tide drive: blueprint gaps cleared (all domains covered or claimed)");
+      }
+    }
+  } catch (e) {
+    console.warn(`tide drive: blueprint gap scan failed (best-effort): ${e.message}`);
+  }
+
   if (dryRun || planned.length === 0) return 0;
 
   for (const p of planned) {
@@ -566,4 +619,4 @@ function main() {
 
 // Exported for tests; run only when invoked as CLI.
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname);
-if (isMain) process.exit(main());
+if (isMain) main().then((code) => process.exit(code ?? 0)).catch((e) => { console.error(e); process.exit(1); });
