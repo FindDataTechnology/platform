@@ -255,3 +255,41 @@ test("pool 分支：blocked judgement 且无非 done implement → 走 pool 不 
   assert.equal(launch[0].mode, "pool");
   assert.equal(launch[0].redo, undefined);
 });
+
+// ── expedite ordering (user 2026-12-13:「任务池没有加急的概念吗？」) ──────────
+test("加急：同一模式带内 priority 高的 change 排前（正例）", async () => {
+  const { rankDispatchable } = await import("./tide-drive.mjs");
+  const ranked = rankDispatchable([
+    { changeId: "normal-a", mode: "pool", priority: 0 },
+    { changeId: "urgent-b", mode: "pool", priority: 10 },
+    { changeId: "normal-c", mode: "pool", priority: 0 },
+  ]);
+  assert.equal(ranked[0].changeId, "urgent-b");
+});
+
+test("加急不跨模式：rework 永远先于加急的 pool（负例——加急不能破坏返工优先）", async () => {
+  const { rankDispatchable } = await import("./tide-drive.mjs");
+  const ranked = rankDispatchable([
+    { changeId: "urgent-pool", mode: "pool", priority: 99 },
+    { changeId: "plain-rework", mode: "rework", priority: 0 },
+  ]);
+  assert.equal(ranked[0].changeId, "plain-rework");
+});
+
+test("降级：负 priority 排在同模式最后", async () => {
+  const { rankDispatchable } = await import("./tide-drive.mjs");
+  const ranked = rankDispatchable([
+    { changeId: "deferred", mode: "pool", priority: -5 },
+    { changeId: "normal", mode: "pool", priority: 0 },
+  ]);
+  assert.equal(ranked[0].changeId, "normal");
+});
+
+test("缺 priority 字段按 0 处理（真实旧行都是 DEFAULT 0）", async () => {
+  const { rankDispatchable } = await import("./tide-drive.mjs");
+  const ranked = rankDispatchable([
+    { changeId: "old-row", mode: "pool" },
+    { changeId: "expedited", mode: "pool", priority: 3 },
+  ]);
+  assert.equal(ranked[0].changeId, "expedited");
+});

@@ -38,7 +38,7 @@
 // facet — no hardcoded `facet/cli/facet.js` repo path, so a machine with facet
 // installed globally runs the same commands.
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, realpathSync } from "node:fs";
+import { existsSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -53,7 +53,7 @@ import { runCwdOf } from "../server/tide-task-card.js";
 //              and dispatched INTO the package.
 const HOME_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const REPO = process.cwd();
-const TIDE_COMMANDS = ["status", "budget", "list", "show", "events", "watch", "admit", "review-state", "dispatch", "ask", "cancel", "requeue", "wave", "pair-repair", "env-round", "reconcile", "blueprint", "drive", "inspect", "pool"];
+const TIDE_COMMANDS = ["status", "budget", "list", "show", "events", "watch", "admit", "review-state", "dispatch", "ask", "cancel", "requeue", "wave", "pair-repair", "env-round", "reconcile", "blueprint", "drive", "inspect", "pool", "prioritize"];
 
 /**
  * The exec-type worker scripts this wrapper delegates to. They live in
@@ -1466,6 +1466,58 @@ async function main(argv) {
     return 0;
   }
 
+  if (cmd === "prioritize") {
+    // 用户 2026-12-13:「任务池没有加急的概念吗？」— the ledger carried a
+    // `priority` column nothing ever set or read. This verb sets it on a card
+    // (or a whole change), and tide drive ranks by the change's MAX card
+    // priority inside each mode band, so an expedited change gets the next
+    // free lane.
+    const hasChangeFlag = argv.includes("--change");
+    const positional = argv[1] && !String(argv[1]).startsWith("--") ? String(argv[1]).trim() : "";
+    if (!positional && !hasChangeFlag) {
+      console.error('tide prioritize <taskId|--change changeId> [--level N|-1] [--reason "..."] [--json]');
+      console.error("  level >0 = expedite (larger first); 0 = normal; <0 = defer.");
+      return 2;
+    }
+    const changeId = flagValue(argv, "change");
+    const levelRaw = flagValue(argv, "level") ?? "10";
+    const level = Number(levelRaw);
+    if (!Number.isFinite(level)) { console.error("tide: --level must be a number"); return 2; }
+    const reason = String(flagValue(argv, "reason") ?? "operator_prioritize").trim() || "operator_prioritize";
+    const now = Date.now();
+    const where = changeId ? `change_id='${String(changeId).replace(/'/g, "''")}'` : `task_id='${positional.replace(/'/g, "''")}'`;
+    const targets = execFileSync("sqlite3", ["-cmd", ".timeout 10000", dbPathOf(argv),
+      `SELECT task_id FROM task_ledger WHERE ${where} AND status IN ('ready','queued','offered','blocked')`], { encoding: "utf8" })
+      .split("\n").map((s) => s.trim()).filter(Boolean);
+    if (targets.length === 0) {
+      // A change not yet ignited has no ledger rows. Its urgency still matters:
+      // record it as `.priority` in the change dir; first-dispatch reads it to
+      // order ignition (user 12-13: expedited work should get the next lane).
+      if (changeId) {
+        const changeDir = path.join(REPO, "openspec", "changes", String(changeId).trim());
+        if (existsSync(path.join(changeDir, "tasks.yaml"))) {
+          writeFileSync(path.join(changeDir, ".priority"), JSON.stringify({ level: Math.trunc(level), reason, at: now }) + "\n");
+          if (json) { console.log(JSON.stringify({ ok: true, level, reason, parked: "ignition", changeId }, null, 2)); return 0; }
+          console.log(`tide: ${changeId} 尚未点火——priority=${Math.trunc(level)} 已记为点火优先级（${reason}）`);
+          return 0;
+        }
+      }
+      if (json) console.log(JSON.stringify({ ok: false, code: "no_such_dispatchable_card", where }, null, 2));
+      else console.error(`tide: prioritize 拒绝 — 没有可调度的卡匹配 ${where}`);
+      return 1;
+    }
+    for (const tid of targets) {
+      ledger.recordTaskEvent(tid, "task.prioritized", { level, reason, at: now });
+    }
+    execFileSync("sqlite3", ["-cmd", ".timeout 10000", dbPathOf(argv),
+      `UPDATE task_ledger SET priority=${Math.trunc(level)}, updated_at=${now} WHERE ${where} AND status IN ('ready','queued','offered','blocked')`], { encoding: "utf8" });
+    if (json) {
+      console.log(JSON.stringify({ ok: true, level, reason, updated: targets, where }, null, 2));
+      return 0;
+    }
+    console.log(`tide: 已设置 priority=${Math.trunc(level)}（${reason}）于 ${targets.length} 张卡：${targets.slice(0, 6).join(", ")}${targets.length > 6 ? ", …" : ""}`);
+    return 0;
+  }
   if (cmd === "requeue") {
     // G9 (2026-12-12): a cancelled/blocked card had NO in-place recovery
     // entry — the only way to re-run it was re-dispatching the whole change,
