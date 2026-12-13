@@ -1,0 +1,357 @@
+// 收单状态机：四道闸（渠道可用 → 验签 → 金额 → 幂等）。每道闸都配负例，
+// 且断言「不入账」是余额与账本的事实，不是返回码的措辞。
+//
+// Run: node --test fd-payments/test/payment-callback.test.mjs
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { epaySign, epaySignBase } from "../src/channels/epay.js";
+import { createServer } from "../src/server.js";
+import { createTestService, createGateway, epayNotify, EPAY_CONFIG } from "./support.mjs";
+
+const counterIds = () => {
+  let n = 0;
+  return () => {
+    n += 1;
+    return `ord_test_${n}`;
+  };
+};
+
+const intent = (service, overrides = {}) =>
+  service.createTopupIntent({
+    owner: "alice",
+    amount: 1_00,
+    channel: "epay",
+    intentKey: "intent:alice:1",
+    gatewayUserId: 42,
+    ...overrides,
+  });
+
+describe("epay 签名算法（已知答案，独立手算）", () => {
+  it("升序、排除 sign/sign_type/空值、末尾拼密钥、MD5 大写", () => {
+    const params = { pid: "1001", trade_no: "T1", out_trade_no: "ord_1", type: "alipay", name: "账户充值", money: "1.00", trade_status: "TRADE_SUCCESS" };
+    // 手工拼串（不经过被测函数）：排序后 money,name,out_trade_no,pid,trade_no,trade_status,type
+    const manual =
+      "money=1.00&name=账户充值&out_trade_no=ord_1&pid=1001&trade_no=T1&trade_status=TRADE_SUCCESS&type=alipay" +
+      "supersecret";
+    const expected = createHash("md5").update(manual, "utf8").digest("hex").toUpperCase();
+    assert.equal(epaySign(params, "supersecret"), expected);
+    assert.equal(epaySignBase(params, "supersecret"), manual);
+  });
+
+  it("sign / sign_type / 空值不参与签名", () => {
+    const base = { a: "1", b: "", c: "3", sign: "deadbeef", sign_type: "MD5" };
+    assert.equal(epaySignBase(base, "k"), "a=1&c=3k");
+  });
+});
+
+describe("正常回调：一次入账 + 额度桥", () => {
+  it("下单 → 回调 → 入账一次，订单转 credited，额度同步", async () => {
+    const { service, store, gateway } = createTestService({ idFactory: counterIds() });
+    const created = await intent(service);
+    assert.equal(created.ok, true);
+    assert.equal(created.order.id, "ord_test_1");
+    assert.match(created.payUrl, /^https:\/\/pay\.test\/submit\.php\?/);
+    assert.match(created.payUrl, /out_trade_no=ord_test_1/);
+    assert.match(created.payUrl, /money=1\.00/);
+    assert.match(created.payUrl, /sign=/);
+
+    const result = await service.handlePaymentCallback({
+      channel: "epay",
+      params: epayNotify({ outTradeNo: created.order.id, money: "1.00" }),
+    });
+    assert.equal(result.ok, true);
+    assert.equal(result.status, "credited");
+    assert.equal(result.credited, true);
+    assert.equal(result.quota.status, "synced");
+    assert.equal((await store.getWallet("alice")).balance, 1_00);
+
+    const order = await service.getOrder("ord_test_1");
+    assert.equal(order.status, "credited");
+    assert.equal(order.trade_no, "TRADE-1");
+    assert.deepEqual(gateway.calls, [
+      { userId: 42, amountUsd: "1.00", operation: "add", idempotencyKey: "push:topup:ord_test_1" },
+    ]);
+  });
+
+  it("回调里额度桥失败：钱入账但返回 pending（不假绿）", async () => {
+    const gateway = createGateway();
+    const { service } = createTestService({ gateway, idFactory: counterIds() });
+    const created = await intent(service);
+    gateway.failWith(new Error("gateway down"));
+    const result = await service.handlePaymentCallback({
+      channel: "epay",
+      params: epayNotify({ outTradeNo: created.order.id }),
+    });
+    assert.equal(result.credited, true);
+    assert.equal(result.quota.status, "pending");
+    assert.match(result.quota.reason, /gateway down/);
+    assert.equal((await service.getWallet("alice")).balance, 1_00);
+  });
+});
+
+describe("负例：这些回调一分钱都不许入账", () => {
+  it("同一笔回调重放两次 ⇒ 只入账一次，第二次 status=replay", async () => {
+    const { service, store } = createTestService({ idFactory: counterIds() });
+    const created = await intent(service);
+    const params = epayNotify({ outTradeNo: created.order.id });
+
+    const first = await service.handlePaymentCallback({ channel: "epay", params });
+    const second = await service.handlePaymentCallback({ channel: "epay", params: { ...params } });
+
+    assert.equal(first.status, "credited");
+    assert.equal(second.status, "replay");
+    assert.equal(second.credited, false);
+    assert.equal((await store.listLedger("alice")).length, 1, "账本里只有一笔充值");
+    assert.equal((await store.getWallet("alice")).balance, 1_00, "余额没有翻倍");
+  });
+
+  it("并发重放（两个回调同时到）⇒ 账本仍只有一笔", async () => {
+    const { service, store } = createTestService({ idFactory: counterIds() });
+    const created = await intent(service);
+    const params = epayNotify({ outTradeNo: created.order.id });
+    const results = await Promise.all([
+      service.handlePaymentCallback({ channel: "epay", params: { ...params } }),
+      service.handlePaymentCallback({ channel: "epay", params: { ...params } }),
+    ]);
+    assert.equal(results.filter((r) => r.credited).length, 1, "只有一个赢家真正入账");
+    assert.equal((await store.listLedger("alice")).length, 1);
+    assert.equal((await store.getWallet("alice")).balance, 1_00);
+  });
+
+  it("金额不符（签名合法但 money=0.01）⇒ amount-mismatch，余额不变，订单仍 pending", async () => {
+    const { service, store } = createTestService({ idFactory: counterIds() });
+    const created = await intent(service);
+    const result = await service.handlePaymentCallback({
+      channel: "epay",
+      params: epayNotify({ outTradeNo: created.order.id, money: "0.01" }),
+    });
+    assert.equal(result.ok, false);
+    assert.equal(result.code, "amount-mismatch");
+    assert.equal(result.actual, 1);
+    assert.equal(result.expected, 100);
+    assert.equal(await store.getWallet("alice"), null, "没有钱包 = 没有入账");
+    assert.equal((await store.listLedger("alice")).length, 0);
+    assert.equal((await service.getOrder(created.order.id)).status, "pending", "订单状态不许前进");
+
+    const audit = await store.listAudit({ limit: 10 });
+    assert.ok(audit.some((row) => row.type === "callback-rejected" && row.code === "amount-mismatch"));
+  });
+
+  it("验签失败（签名后被篡改金额）⇒ bad-signature，不入账", async () => {
+    const { service, store } = createTestService({ idFactory: counterIds() });
+    const created = await intent(service);
+    const params = epayNotify({ outTradeNo: created.order.id });
+    params.money = "999.00"; // 金额改了，签名还是旧的
+    const result = await service.handlePaymentCallback({ channel: "epay", params });
+    assert.equal(result.ok, false);
+    assert.equal(result.code, "bad-signature");
+    assert.equal(await store.getWallet("alice"), null);
+    assert.equal((await store.listLedger("alice")).length, 0);
+  });
+
+  it("缺少 sign ⇒ bad-signature（默认拒绝，不默认信任）", async () => {
+    const { service, store } = createTestService({ idFactory: counterIds() });
+    const created = await intent(service);
+    const params = epayNotify({ outTradeNo: created.order.id });
+    delete params.sign;
+    const result = await service.handlePaymentCallback({ channel: "epay", params });
+    assert.equal(result.code, "bad-signature");
+    assert.equal(await store.getWallet("alice"), null);
+  });
+
+  it("未知订单 ⇒ unknown-order，不入账", async () => {
+    const { service, store } = createTestService({ idFactory: counterIds() });
+    const result = await service.handlePaymentCallback({
+      channel: "epay",
+      params: epayNotify({ outTradeNo: "ord_does_not_exist" }),
+    });
+    assert.equal(result.ok, false);
+    assert.equal(result.code, "unknown-order");
+    assert.equal(await store.getWallet("alice"), null);
+  });
+
+  it("trade_status≠TRADE_SUCCESS ⇒ 不入账，但回 success 让渠道别再重试", async () => {
+    const { service, store } = createTestService({ idFactory: counterIds() });
+    const created = await intent(service);
+    const result = await service.handlePaymentCallback({
+      channel: "epay",
+      params: epayNotify({ outTradeNo: created.order.id, tradeStatus: "WAIT_BUYER_PAY" }),
+    });
+    assert.equal(result.ok, false);
+    assert.equal(result.code, "trade-status-not-success");
+    assert.equal(result.acknowledge, true);
+    assert.equal(await store.getWallet("alice"), null);
+    assert.equal((await service.getOrder(created.order.id)).status, "pending");
+  });
+
+  it("v1 不存在的渠道先被渠道闸拦住（订单不会被动到）", async () => {
+    const { service, store } = createTestService({ idFactory: counterIds() });
+    const created = await intent(service);
+    // 用 epay 的签名回放到一个别的渠道名下：若该渠道存在则必须被渠道校验拦住，
+    // 这里直接验证「同一订单只能被它自己的渠道结算」。
+    const result = await service.handlePaymentCallback({
+      channel: "stripe",
+      params: epayNotify({ outTradeNo: created.order.id }),
+    });
+    assert.equal(result.ok, false);
+    assert.equal(result.code, "channel-unavailable", "stripe 在 v1 不存在，先被渠道闸拦住");
+    assert.equal(await store.getWallet("alice"), null);
+  });
+});
+
+describe("下单意图", () => {
+  it("同一 intentKey 重放 ⇒ 同一个订单、同一个支付入口，不建第二单", async () => {
+    const { service, store } = createTestService({ idFactory: counterIds() });
+    const first = await intent(service);
+    const second = await intent(service);
+    assert.equal(second.replayed, true);
+    assert.equal(second.order.id, first.order.id);
+    assert.equal(second.payUrl, first.payUrl);
+    assert.equal((await store.getOrder("ord_test_2")) ?? null, null, "没有第二单");
+  });
+
+  it("渠道不可用 ⇒ 不建单、不入账、给原因", async () => {
+    const { service, store } = createTestService({ epay: {}, idFactory: counterIds() });
+    const result = await service.createTopupIntent({ owner: "alice", amount: 1_00, channel: "epay", intentKey: "i2" });
+    assert.equal(result.ok, false);
+    assert.equal(result.available, false);
+    assert.match(result.reason, /epay 未配置/);
+    assert.equal(await store.getOrder("ord_test_1"), null);
+    assert.equal(await store.getWallet("alice"), null);
+  });
+
+  it("渠道未配置时的回调 ⇒ channel-unavailable，不入账", async () => {
+    const { service, store } = createTestService({ epay: {}, idFactory: counterIds() });
+    const result = await service.handlePaymentCallback({
+      channel: "epay",
+      params: epayNotify({ outTradeNo: "ord_any", key: "whatever" }),
+    });
+    assert.equal(result.ok, false);
+    assert.equal(result.code, "channel-unavailable");
+    assert.equal(await store.getWallet("alice"), null);
+  });
+});
+
+describe("订单状态不可逆", () => {
+  it("已 credited 的订单再来一笔金额不符的回调也不会改余额（金额闸在幂等闸之前）", async () => {
+    const { service, store } = createTestService({ idFactory: counterIds() });
+    const created = await intent(service);
+    const ok = epayNotify({ outTradeNo: created.order.id });
+    await service.handlePaymentCallback({ channel: "epay", params: ok });
+    const bad = epayNotify({ outTradeNo: created.order.id, money: "5.00" });
+    const result = await service.handlePaymentCallback({ channel: "epay", params: bad });
+    assert.equal(result.code, "amount-mismatch");
+    assert.equal((await store.getWallet("alice")).balance, 1_00);
+  });
+
+  it("回调金额精度按分严格比对（1.001 不合法 ⇒ invalid-amount）", async () => {
+    const { service, store } = createTestService({ idFactory: counterIds() });
+    const created = await intent(service);
+    const result = await service.handlePaymentCallback({
+      channel: "epay",
+      params: epayNotify({ outTradeNo: created.order.id, money: "1.001" }),
+    });
+    assert.equal(result.code, "invalid-amount");
+    assert.equal(await store.getWallet("alice"), null);
+  });
+});
+
+it("配置里的商户密钥真的参与验签（换 key 即失效）", async () => {
+  const { service, store } = createTestService({ idFactory: counterIds() });
+  const created = await intent(service);
+  const result = await service.handlePaymentCallback({
+    channel: "epay",
+    params: epayNotify({ outTradeNo: created.order.id, key: "wrong-key" }),
+  });
+  assert.equal(result.code, "bad-signature");
+  assert.equal(await store.getWallet("alice"), null);
+  assert.equal(EPAY_CONFIG.key, "merchant-secret");
+});
+
+// ── 真跑路径：node:http 壳 + 真实 socket ─────────────────────────────────────
+//
+// 上面所有用例都直接调 service / api.handle()，证明的是「函数在进程内算得对」。
+// 本仓的验证纪律（AGENTS.md「验证真实性」）要求：改了「服务启动 / 协议适配」的
+// change，证据里 MUST 至少有一条真跑路径（真进程 / 真盘 / 真 IO / loopback 网络），
+// 不能只有「构造 payload + 断言对象」。server.js 是把 facade 挂上端口的薄壳，
+// 它此前一条用例都没有——路由前缀、query 解析、content-type、状态码透传都可能
+// 在「函数都对」的前提下整体错位。这里用 127.0.0.1 + 临时端口真跑一遍。
+const withServer = async (service, t) => {
+  const server = createServer({ service });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(async () => {
+    server.closeAllConnections?.();
+    await new Promise((resolve) => server.close(resolve));
+  });
+  return `http://127.0.0.1:${server.address().port}`;
+};
+
+describe("真跑：回调经真实 socket 进服务", () => {
+  it("易支付的 GET query 回调 → 200 success、入账一次；重放不双记", async (t) => {
+    const { service, store } = createTestService({ idFactory: counterIds() });
+    const created = await intent(service);
+    const base = await withServer(service, t);
+
+    const notify = epayNotify({ outTradeNo: created.order.id, money: "1.00" });
+    const first = await fetch(`${base}/channels/epay/notify?${new URLSearchParams(notify)}`, {
+      headers: { connection: "close" },
+    });
+    assert.equal(first.status, 200);
+    assert.equal(await first.text(), "success");
+    assert.equal((await store.getWallet("alice")).balance, 1_00);
+    assert.equal((await service.getOrder(created.order.id)).status, "credited");
+
+    const replay = await fetch(`${base}/channels/epay/notify?${new URLSearchParams(notify)}`, {
+      headers: { connection: "close" },
+    });
+    assert.equal(replay.status, 200);
+    assert.equal((await store.listLedger("alice")).length, 1, "重放不许落第二笔");
+    assert.equal((await store.getWallet("alice")).balance, 1_00);
+  });
+
+  it("POST JSON 回调也能收（Stripe 形态），且坏 JSON / 未知端点状态码如实", async (t) => {
+    const { service, store } = createTestService({ idFactory: counterIds() });
+    const created = await intent(service);
+    const base = await withServer(service, t);
+
+    const posted = await fetch(`${base}/channels/epay/notify`, {
+      method: "POST",
+      headers: { "content-type": "application/json", connection: "close" },
+      body: JSON.stringify(epayNotify({ outTradeNo: created.order.id, money: "1.00" })),
+    });
+    assert.equal(posted.status, 200);
+    assert.equal(await posted.text(), "success");
+    assert.equal((await store.getWallet("alice")).balance, 1_00);
+
+    const broken = await fetch(`${base}/channels/epay/notify`, {
+      method: "POST",
+      headers: { "content-type": "application/json", connection: "close" },
+      body: "{not json",
+    });
+    assert.equal(broken.status, 400, "坏 JSON 是 400，不是 500、也不是 success");
+
+    const unknown = await fetch(`${base}/nope`, { headers: { connection: "close" } });
+    assert.equal(unknown.status, 404);
+
+    const health = await fetch(`${base}/health`, { headers: { connection: "close" } });
+    assert.equal(health.status, 200);
+    assert.equal((await health.json()).ok, true);
+  });
+
+  it("验签失败的回调经 socket 进来仍是 400，且不返回 success（渠道会重试）", async (t) => {
+    const { service, store } = createTestService({ idFactory: counterIds() });
+    const created = await intent(service);
+    const base = await withServer(service, t);
+
+    const forged = { ...epayNotify({ outTradeNo: created.order.id, money: "1.00" }), money: "0.01" };
+    const response = await fetch(`${base}/channels/epay/notify?${new URLSearchParams(forged)}`, {
+      headers: { connection: "close" },
+    });
+    assert.equal(response.status, 400);
+    const body = await response.json();
+    assert.equal(body.ok, false);
+    assert.equal(body.acknowledge, false, "不回 success，让渠道继续重试");
+    assert.equal(await store.getWallet("alice"), null, "一分钱都没入账");
+  });
+});

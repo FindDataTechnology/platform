@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://facet.finddata.technology/schemas/data-hooks.schema.json",
+  "title": "Data hooks",
+  "description": "The three zero-dependency hooks: useResource (CRUD + cache), useServerTable (page/sort/filter synced to the URL) and useFilterSync (URL state only). Describes what a host configures, not the React code.",
+  "version": "1.0.0",
+  "type": "object",
+  "properties": {
+    "kind": { "enum": ["useResource", "useServerTable", "useFilterSync", "useDebounced"] },
+    "endpoint": { "type": "string", "description": "Collection URL, e.g. `/api/keys`." },
+    "queryKey": {
+      "type": ["string", "array"],
+      "items": { "type": ["string", "number"] },
+      "description": "Cache identity shared across components and pages."
+    },
+    "initialData": { "description": "Data painted before the first request completes." },
+    "enabled": { "type": "boolean", "default": true },
+    "optimistic": { "type": "boolean", "default": false },
+    "staleTime": { "type": "number", "minimum": 0, "default": 30000 },
+    "pageSize": { "type": "number", "minimum": 1, "default": 20 },
+    "initialPage": { "type": "number", "minimum": 1, "default": 1 },
+    "initialSort": {
+      "type": "object",
+      "properties": {
+        "key": { "type": "string" },
+        "direction": { "enum": ["asc", "desc"] }
+      },
+      "additionalProperties": false
+    },
+    "syncUrl": { "type": "boolean", "default": false },
+    "debounceMs": { "type": "number", "minimum": 0, "default": 250 },
+    "paramNames": {
+      "type": "object",
+      "description": "Override the wire names page/pageSize/sort/dir.",
+      "properties": {
+        "page": { "type": "string" },
+        "pageSize": { "type": "string" },
+        "sort": { "type": "string" },
+        "dir": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "filters": { "type": "array", "items": { "$ref": "./definitions.json#/$defs/filter" } },
+    "extraParams": { "type": "object", "description": "Static query params sent with every request." },
+    "timeoutMs": { "type": "number", "minimum": 0 }
+  },
+  "required": ["kind"],
+  "additionalProperties": false,
+  "examples": [
+    { "kind": "useResource", "endpoint": "/api/keys", "queryKey": "keys" },
+    {
+      "kind": "useServerTable",
+      "endpoint": "/api/audit",
+      "queryKey": ["audit"],
+      "pageSize": 50,
+      "initialSort": { "key": "createdAt", "direction": "desc" },
+      "syncUrl": true
+    },
+    {
+      "kind": "useFilterSync",
+      "filters": [
+        { "key": "status", "label": "状态", "type": "select" },
+        { "key": "q", "label": "搜索", "type": "text" }
+      ],
+      "debounceMs": 300
+    }
+  ]
+}

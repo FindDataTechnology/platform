@@ -1,0 +1,45 @@
+# 续问的会话解析与错误码（agent 用）
+
+`SKILL.md` 只给命令与三种用法；这一份是 session 解析顺序、目录解析与失败码。
+
+## 会话 id 从哪来（`scripts/tide.mjs` 的 `ask`）
+
+按顺序取第一个可用值：
+
+1. 事件 `task.session` 的 `detail.facetSessionId`（facet runner 在回合结束时写入）；否则
+2. `task.gate.facetSessionId`；否则
+3. `task.facetSessionId`；否则
+4. 显式 `--session <sid>`。
+
+拿到就 `facet chat --resume <sid>`，接回**同一个 worker 会话**。都取不到时 CLI 不猜：打印「该任务无记录 sessionId」，并给出两条路——到该 worker 的目录里 `facet chat --resume last`，或 `--session <sid>` 显式指定。
+
+## 落点目录（`resolveAskWork`）
+
+1. 显式 `--cwd` 永远优先（操作员覆盖），`path.resolve` 后使用；
+2. 否则用派发时记在卡上的 `runCwd`（`card.source.tide.runCwd`）；
+3. 两者都没有 → `TASK_RUN_CWD_MISSING`，**不猜目录**（猜成 tide 仓会静默开到另一段会话），要求 `--cwd <worker 的 worktree>`。
+
+目录不存在（worktree 已删）→ CLI 直接拒，提示用 `--cwd` 指定实际目录。
+
+## `--harness` 的域
+
+- `tide ask --harness` = **运行线**（`dsh|acp`，缺省 `acp` 或环境变量 `FACET_HARNESS`），透传 `facet chat --harness`。
+- `tide dispatch --harness` = **agent 名**（`doubao|claude`）。两个域不能互换；追问时写 `doubao` 是错的。
+- `--model` 同样透传给 `facet chat`。
+
+## 参数拼装（`facetChatArgs`）
+
+唯一构造器：`[launch.prefix..., "chat", "--harness", harness, (--json), (--work), (--resume), (--model), (--pack), (--agent), "--prompt", text]`。`FACET_BIN` 可以是 PATH 上的可执行（`facet`）或打包入口（`…/facet.js`）——后者用 `process.execPath` 起。
+
+## 错误码
+
+| code / 输出 | 含义 | 处置 |
+|---|---|---|
+| `TASK_RUN_CWD_MISSING` | 升级前派发的任务没有 `runCwd` | `--cwd <worker 的 worktree>` |
+| 「会话目录不存在」 | worktree 被删 | `--cwd <实际目录>` |
+| 「无记录 sessionId」 | acp runner 非 facet，或回合未产会话 | `--session <sid>` 或到 runCwd 里 `facet chat --resume last` |
+| `no task <id>` | taskId 写错 | `tide list --all` 找行尾括号里的 id |
+
+## 续问之后
+
+worker 的回复照常影响它自己的树与台账。要它重新过 gate：等它继续跑，或按需重派；`tide ask` 本身不会重跑 gate，也不会改台账状态。

@@ -1,0 +1,356 @@
+{
+  "tabs": {
+    "chat": "聊天",
+    "work": "工作",
+    "inbox": "待办",
+    "cron": "定时任务",
+    "resources": "资源库",
+    "zhiyu": "智语"
+  },
+  "mode": {
+    "chat": "聊天",
+    "work": "工作",
+    "whereChat": "在手机上直接完成（单轮）",
+    "whereWork": "经谦面派给壹座团队执行",
+    "whereWorkLocked": "派活需先连接团队控制面"
+  },
+  "chatmode": {
+    "title": "聊天",
+    "subtitle": "在本机直接完成单轮对话——不启动实例、无需配对。",
+    "placeholder": "问一句、改写、翻译、摘要…",
+    "send": "发送",
+    "thinking": "思考中…",
+    "clear": "清空",
+    "clearConfirm": "清空这段对话？",
+    "cancel": "取消",
+    "keyButton": "密钥",
+    "keyTitle": "模型调用键（sk-）",
+    "keyHint": "只存本机安全存储。键只进请求头，绝不入日志、也不在界面回显。可在萬星控制台轮换或吊销。",
+    "keyPlaceholder": "sk-…",
+    "keySave": "保存密钥",
+    "keySaved": "模型调用键已保存在本机。",
+    "keyReady": "本机已配置模型调用键。",
+    "keyClear": "移除密钥",
+    "keyClearHint": "从本机移除。要整体吊销，请到萬星控制台轮换。",
+    "close": "关闭",
+    "noKey": "还没有模型调用键，先添加一把 sk- 键。",
+    "badKey": "存着的不是 sk- 模型键（wgk- 属工具面，不能混用）。",
+    "offline": "该模式需要网络——本版本没有内置本地模型。",
+    "unauthorized": "网关拒绝了这把键，请轮换后保存新键。",
+    "http": "网关拒绝了请求（HTTP {{status}}）。",
+    "empty": "网关返回了空回复。",
+    "emptyInput": "先输入一句话。"
+  },
+  "dispatch": {
+    "title": "派活",
+    "entry": "派活",
+    "readyShort": "经谦面",
+    "notReadyShort": "需先连接团队控制面",
+    "subtitle": "任务经谦面（团队控制面）派给壹座执行，它知道你的账号与可用 pack。",
+    "needsPairing": "先连接你的实例——派活要携带账号身份。",
+    "needsDispatch": "派活需先连接团队控制面。目前尚未连接，此入口保持只读，绝不声称已派活。",
+    "packLabel": "Pack",
+    "packPlaceholder": "pack id",
+    "taskLabel": "任务",
+    "taskPlaceholder": "描述要交给团队的活…",
+    "submit": "派活",
+    "dispatched": "已派活：舰队 {{fleetId}}",
+    "result": {
+      "notReady": "未派活：团队控制面尚未连接。",
+      "needsPairing": "未派活：请先配对实例。",
+      "unauthorized": "未派活：控制面拒绝了你的身份。",
+      "unreachable": "未派活：连不上控制面。",
+      "notDeployed": "未派活：该 pack 尚未部署。",
+      "packMissing": "未派活：找不到该 pack。",
+      "badResponse": "未派活：控制面没有返回 fleet id。",
+      "invalidRequest": "未派活：请填写 pack id 与任务。",
+      "http": "未派活：控制面拒绝了请求（HTTP {{status}}）。"
+    }
+  },
+  "pair": {
+    "title": "连接你的壹座",
+    "subtitle": "在网页端 设置 → 已配对设备 生成绑定码，扫码或输入即可把这台设备与账号绑定。",
+    "backToChat": "返回聊天——配对只在进入工作模式时需要",
+    "scan": "扫码绑定",
+    "scanHint": "二维码同时携带服务器地址与绑定码，无需手填。",
+    "cameraDenied": "相机权限未开启，可手动输入服务器地址与 6 位绑定码。",
+    "serverLabel": "服务器地址",
+    "serverPlaceholder": "https://your-yizuo.example.com",
+    "codeLabel": "6 位绑定码",
+    "codePlaceholder": "000000",
+    "submit": "绑定",
+    "submitting": "绑定中…",
+    "errCode": "绑定码无效或已过期，请刷新后重试。",
+    "errNetwork": "连不上服务器，请检查地址与网络。",
+    "errOldServer": "该服务器版本较旧，尚不支持设备配对，升级壹座后即可使用。",
+    "errUnknown": "配对失败，请稍后重试。"
+  },
+  "gate": {
+    "connecting": "正在连接…",
+    "rebind": "此设备的绑定已被撤销，请重新配对。"
+  },
+  "chat": {
+    "placeholderTitle": "对话",
+    "placeholderBody": "聊天主链随 3.x 任务就位。",
+    "disconnected": "未连接",
+    "reconnect": "重连",
+    "placeholder": "输入消息…",
+    "gatedPlaceholder": "回答上方的问题后继续…",
+    "stop": "停止",
+    "attach": "附件",
+    "regenerate": "重新生成",
+    "fileDefault": "文件",
+    "voiceHold": "按住说话",
+    "voiceRelease": "松手结束，上滑取消",
+    "voiceRecording": "录音中 · 上滑取消",
+    "voiceTranscribing": "转写中…",
+    "voiceFailed": "语音转写失败",
+    "voiceTooLarge": "录音超过 25 MB 上限，请分段录制"
+  },
+  "voiceCapture": {
+    "entry": "长录音",
+    "hint": "会议、课程边录边转写",
+    "title": "长录音",
+    "progress": "已转写 {{minutes}} 分钟 / {{total}} 片",
+    "retry": "重试 {{n}} 片",
+    "stop": "停止并整理",
+    "resultTitle": "转写结果",
+    "close": "关闭",
+    "empty": "没有识别到文字",
+    "denied": "麦克风权限被拒绝，请在设置中允许录音",
+    "startFailed": "发起长录音失败",
+    "audioFailed": "录音启动失败",
+    "noAudio": "没有录到声音，已停止",
+    "budget": "已达转写预算上限，后续分片只暂存"
+  },
+  "cron": {
+    "placeholderTitle": "定时任务",
+    "placeholderBody": "任务列表随 4.3 任务就位。",
+    "empty": "还没有定时任务",
+    "pause": "暂停",
+    "resume": "恢复",
+    "state": {
+      "scheduled": "已排期",
+      "running": "运行中",
+      "paused": "已暂停",
+      "completed": "已完成",
+      "expired": "已过期",
+      "error": "出错",
+      "manual": "手动",
+      "queued": "排队中",
+      "failed": "失败",
+      "interrupted": "已中断",
+      "done": "成功"
+    },
+    "interval": {
+      "minute": "每 {{n}} 分钟",
+      "hour": "每 {{n}} 小时",
+      "day": "每 {{n}} 天",
+      "week": "每 {{n}} 周"
+    }
+  },
+  "resources": {
+    "placeholderTitle": "资源库",
+    "placeholderBody": "资源列表随 4.3 任务就位。",
+    "search": "搜索资源…",
+    "empty": "库还是空的——对话中的图表与文件会出现在这里",
+    "type": {
+      "all": "全部",
+      "chart": "图表",
+      "file": "文件"
+    },
+    "count": "共 {{count}} 条",
+    "action": {
+      "open": "回到来源会话",
+      "noSession": "没有来源会话",
+      "sessionGone": "来源会话已不在",
+      "rename": "重命名",
+      "delete": "删除",
+      "deleteConfirm": "删除后无法恢复，确定删除这条资源？",
+      "renameFailed": "重命名失败",
+      "deleteFailed": "删除失败",
+      "emptyTitle": "名称不能为空",
+      "renamed": "已重命名",
+      "deleted": "已删除",
+      "save": "保存",
+      "working": "处理中…"
+    }
+  },
+  "settings": {
+    "title": "设置",
+    "instance": "服务器",
+    "reachability": "可达",
+    "unreachable": "不可达",
+    "notConnected": "尚未连接实例。聊天模式无需连接；工作模式需要配对实例。",
+    "connectInstance": "连接实例",
+    "language": "语言",
+    "unbind": "解绑此设备",
+    "unbindConfirm": "解绑后将清除本机配对并回到聊天模式，确定？",
+    "confirm": "确定",
+    "cancel": "取消",
+    "about": "关于",
+    "version": "版本",
+    "lang": {
+      "zh": "简体中文",
+      "en": "English"
+    },
+    "checkUpdate": "检查更新",
+    "checking": "检查中…",
+    "upToDate": "已是最新版本",
+    "newVersion": "有新版本 {{version}}",
+    "download": "前往下载",
+    "checkFailed": "暂时无法检查更新（不影响使用）"
+  },
+  "share": {
+    "title": "分享会话",
+    "tokenLabel": "分享令牌",
+    "open": "打开",
+    "unavailable": "分享不存在或已失效。"
+  },
+  "common": {
+    "loading": "加载中…",
+    "retry": "重试",
+    "error": "出错了",
+    "cancel": "取消"
+  },
+  "history": {
+    "title": "历史会话",
+    "newSession": "＋ 新会话",
+    "untitled": "未命名会话",
+    "empty": "还没有会话",
+    "share": "分享此会话",
+    "shares": {
+      "title": "活跃分享",
+      "loading": "正在加载分享…",
+      "empty": "暂无分享链接",
+      "revoke": "撤销",
+      "revoking": "撤销中…",
+      "revokeTitle": "撤销分享",
+      "revokeBody": "撤销后，已发出去的链接将无法打开。确定撤销吗？",
+      "copied": "分享链接已复制：{{url}}",
+      "createFailed": "分享失败：{{message}}",
+      "copyFailed": "分享已创建，但复制到剪贴板失败，请手动复制：{{url}}",
+      "loadFailed": "分享列表加载失败：{{message}}",
+      "revoked": "已撤销分享",
+      "revokeFailed": "撤销失败：{{message}}"
+    }
+  },
+  "panel": {
+    "models": "模型",
+    "agents": "角色",
+    "locked": "回合进行中，选择将在回合结束后生效…",
+    "empty": "列表为空"
+  },
+  "ask": {
+    "optional": "补充说明（可选）",
+    "answerHere": "输入你的回答",
+    "skip": "跳过",
+    "submit": "提交回答"
+  },
+  "artifact": {
+    "save": "存入",
+    "saving": "存入中…",
+    "saved": "已入藏",
+    "saveFailed": "存入失败"
+  },
+  "turn": {
+    "steps": "{{name}} · {{count}} 步",
+    "activity": "活动 · {{count}} 步",
+    "thinking": "思考中… {{text}}",
+    "cronCard": "定时任务",
+    "delegationCard": "委派任务",
+    "copy": "复制"
+  },
+  "welcome": {
+    "skills": "发现技能",
+    "skillsText": "列出当前可用的技能，并说明各自的用途",
+    "verify": "查证问题",
+    "verifyText": "帮我查证一个技术问题，并给出信息来源",
+    "write": "整理写作",
+    "writeText": "帮我把下面的要点整理成一份简洁的周报：\n- 要点一\n- 要点二"
+  },
+  "inbox": {
+    "done": "{{title}}：{{action}} 已完成",
+    "failed": "{{title}}：处置失败（{{error}}）",
+    "working": "处理中…",
+    "absent": "这个实例还没有待办功能。",
+    "laneError": "{{lane}} 读取失败：{{message}}",
+    "loadError": "读取失败：{{message}}",
+    "empty": {
+      "waiting": "现在没有等你处置的事项",
+      "inflight": "没有已裁定但未闭环的事项"
+    },
+    "segment": {
+      "waiting": "等你",
+      "inflight": "在途"
+    },
+    "type": {
+      "decision": "拍板",
+      "config-change": "配置改动",
+      "carrier-change": "承载变更",
+      "iteration-chain": "铸版链",
+      "input-request": "待填表",
+      "skill-candidate": "技能候选",
+      "persona-candidate": "人格修订",
+      "guidance-patch": "定向指导",
+      "team-approval": "团队调用"
+    },
+    "eval": {
+      "passed": "已评测 · 通过",
+      "failed": "已评测 · 未通过",
+      "unevaluated": "未评测（不视为通过）",
+      "unevaluable": "不可评测（缺证据场景）——建议驳回或补充证据"
+    }
+  },
+  "zhiyu": {
+    "meeting": {
+      "open": "发起会议",
+      "join": "加入",
+      "end": "结束",
+      "participants": "{{count}} 人在场",
+      "delivered": "已入房 {{count}} 条",
+      "awaiting": "{{count}} 条待确认",
+      "orderArrival": "按到达顺序（非严格时间序）",
+      "recordMine": "记录我这一路",
+      "recordMineBound": "本路已绑定 · 继续记录",
+      "boundMine": "已绑定到本场会议",
+      "bindFailed": "已开始录音，但没能绑定到本场会议（这段不会派发给任何人）",
+      "sendTitle": "送入本场会议",
+      "sendBody": "把这段录音送进会议房间？",
+      "send": "送入",
+      "sendLater": "先不送",
+      "sendSkipped": "已保留录音，未送入会议房间",
+      "sent": "已送入本场会议",
+      "sendFailed": "没能送入会议房间，可在 web 侧手动送入"
+    },
+    "untitled": "未命名空间",
+    "active": "进行中",
+    "ended": "已结束",
+    "emptyList": "还没有房间。在电脑上创建后，这里就会出现。",
+    "loadFailed": "读取房间失败",
+    "loadEarlier": "加载更早",
+    "loading": "正在读取…",
+    "placeholder": "说点什么…",
+    "send": "发送",
+    "sending": "发送中",
+    "sendFailed": "发送失败",
+    "talk": "按住说话",
+    "talkRelease": "松开发送",
+    "shortPoll": "网络较慢，已改为短轮询，消息仍会到达",
+    "handoffCopied": "链接已复制（只能用一次），请到电脑上打开",
+    "handoffFailed": "链接生成失败：{{message}}",
+    "handoff": {
+      "private_window": "私窗（电脑上完成）",
+      "invite": "邀请成员（电脑上完成）",
+      "subscription": "团队订阅（电脑上完成）"
+    },
+    "justNow": "刚刚",
+    "minutesAgo": "{{count}} 分钟前",
+    "hoursAgo": "{{count}} 小时前",
+    "daysAgo": "{{count}} 天前",
+    "presenceNone": "暂无人在场",
+    "attachment": "（附件：{{names}}）",
+    "attach": "添加附件",
+    "attachmentFile": "文件"
+  }
+}

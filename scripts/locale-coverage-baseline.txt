@@ -1,0 +1,19 @@
+# 词表覆盖基线（openspec: fix-zhiyu-pass-mark-and-delivery-failure-surface）
+#
+# 一行一条**已知**的「代码引用但 en 词表里没有」的键，格式：
+#     <key>  # <出处车道 + 日期>
+#
+# 与 scripts/maintenance-roots-baseline.txt、export-baseline.txt 同一纪律：存量缺口不靠
+# 「先关掉闸」处理，靠基线。scripts/check-locales.js 的覆盖门只对基线之外的新增判红——
+# 这样它当天就能上线看守，而存量清理按各自车道的节奏走（这些键大多属于并行会话在途的
+# 界面，替它们补文案会与其改动抢同一批 locale 文件）。
+#
+# 纪律：
+#   · 删基线行必须伴随真实动作（补上文案 / 删掉那处 t() 调用）。
+#   · 基线长期不缩水本身就该被问一次：它是豁免，不是状态。空是目标状态。
+#   · 日期一律绝对值；新增行必须写明车道、日期（YYYY-MM-DD）与清理期限，
+#     没有日期行会被 check-locales 判红。
+#
+# 2026-11-18 首跑 156 条（本 change 的门上线时的存量）。
+# 2026-12-04 fix-locale-baseline-raw-keys：删除 30 条陈旧行，并为 43 条被活组件
+#   引用的裸键补齐五语文案；基线已清空——空是目标状态。

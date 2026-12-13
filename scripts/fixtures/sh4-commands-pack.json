@@ -1,0 +1,11 @@
+{
+  "name": "sh4-commands-probe",
+  "description": "sh4-policy lane fixture: a pack declaring one command, used to prove the dsh install report names the commands gap instead of silently omitting it.",
+  "commands": [
+    {
+      "name": "sh4-review",
+      "description": "sh4 policy probe command",
+      "prompt": "Review the draft and keep the reply terse."
+    }
+  ]
+}

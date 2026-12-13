@@ -1,0 +1,569 @@
+#!/usr/bin/env node
+// ── tide-drive: the DISPATCH PLANE as a tide verb (user 12-12) ──────────────
+//
+// WHY THIS EXISTS (user ruling, 12-12 16:50):
+//   「不应该是靠你的智力水平保证池子有人做，而是要靠机制更好的实施……任务池达到
+//   一定的数量，就自动的让某个岗位协调处理，然后那个岗位可以叫停一些任务的计数」
+// The coordinator's hand-written /tmp shell loops were the dispatch plane — they
+// died with the session and their change list was hand-maintained. This verb is
+// that plane promoted into tide itself: ONE round of "read the pool → decide
+// what dispatchable → launch lanes under the WIP/budget gate". The launchd job
+// `cloud.finddata.tide-dispatch` calls it every few minutes; no session owns it.
+//
+// WHAT ONE ROUND DOES
+//   1. Read the ledger: every change with pending cards (ready/queued/offered).
+//   2. Apply the skip rules (identical to the ones the shell loops learned the
+//      hard way today):
+//        · archived change (openspec/changes/archive/*-<ch>) → skip: the merge
+//          already landed; its open cards wait on an external event (ci), and
+//          re-dispatching burns slots (12-12: bel burned 4 rounds in 25 min).
+//        · merge placeholder ready/offered → that is the STEWARD round's job,
+//          never the implementer pool.
+//        · the only pending work is a card whose latest task.gate is
+//          ci-only-pending → skip: wait for the CI reader's regate.
+//   3. Launch `tide-run-backlog` lanes for the rest, respecting:
+//        · --limit lanes per round (default: free WIP slots),
+//        · the ledger's own budget gate (admitSession refuses; the lane reports),
+//        · dual-harness routing: doubao first; when its hourly window is nearly
+//          exhausted (>=28 of 30) overflow to claude (perHour unlimited).
+//   4. Steward mode (--steward): for changes whose admit passes (可合), run the
+//      merge round instead of the implementer lane.
+//
+// Every launch is a real detached process writing /tmp/drive-<slug>.log; the
+// verdicts land in the ledger like any other lane. drive itself is stateless.
+//
+// USAGE
+//   tide drive [--dry-run] [--json] [--limit N] [--steward] [--min-ready N]
+//        [--db path] [--repo path]
+// Exit: 0 = round completed (launches or none needed); 2 = usage/ledger error.
+
+import { execFileSync, spawn } from "node:child_process";
+import { existsSync, readdirSync, openSync, readFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+const REPO = process.env.TIDE_DRIVE_REPO || process.cwd();
+const DB = process.env.TIDE_DB || path.join(os.homedir(), ".facet", "tide.db");
+
+const argv = process.argv.slice(2);
+const has = (n) => argv.includes(`--${n}`);
+const val = (n, d = null) => {
+  const i = argv.indexOf(`--${n}`);
+  if (i >= 0 && argv[i + 1] && !argv[i + 1].startsWith("--")) return argv[i + 1];
+  const kv = argv.find((a) => a.startsWith(`--${n}=`));
+  return kv ? kv.slice(n.length + 3) : d;
+};
+const dryRun = has("dry-run");
+const asJson = has("json");
+const stewardMode = has("steward");
+const reworkMode = has("rework");
+const firstDispatchMode = has("first-dispatch");
+const limit = Math.max(0, Number(val("limit", "6")));
+// ── Lane-count institution (user 12-12 22:20: 「有设置 lane 数量的制度吗」) ──
+// Until now the plane had a CEILING (maxLive) and a per-round cap but no
+// TARGET: once the pool drained below capacity nothing aimed it back up until
+// the next round noticed. TIDE_LANE_TARGET is that aim point: each round the
+// planner may launch up to (target - live) lanes, bounded by --limit and the
+// budget gate. Default = maxLive (fill to the ceiling); operators can pin it
+// lower (a calm profile) without touching the ceiling.
+const laneTarget = (() => {
+  const n = Number(val("target", process.env.TIDE_LANE_TARGET || ""));
+  return Number.isFinite(n) && n > 0 ? n : null; // null = use free slots
+})();
+
+function sql(query) {
+  // `.timeout` instead of a PRAGMA statement: sqlite3 echoes the pragma's own
+  // result ("5000") as a data line, which poisoned the first row (changeId=5000).
+  const out = execFileSync("sqlite3", ["-cmd", ".timeout 5000", DB, query], {
+    encoding: "utf8",
+    maxBuffer: 32 << 20,
+  }).trim();
+  return out ? out.split("\n") : [];
+}
+
+function ledgerRow(changeId, statuses = "'ready','queued','offered','running'") {
+  // Aggregate the change's cards across ALL waves (cross-wave admit rule).
+  const rows = sql(
+    `SELECT task_id, status, kind, needs FROM task_ledger
+      WHERE change_id='${changeId.replace(/'/g, "''")}'
+        AND status IN (${statuses})`,
+  );
+  return rows.map((r) => {
+    const [taskId, status, kind, needs] = r.split("|");
+    return { taskId, status, kind, needs: needs || "" };
+  });
+}
+
+function archivedOf(changeId) {
+  const dir = path.join(REPO, "openspec", "changes", "archive");
+  if (!existsSync(dir)) return null;
+  try {
+    const hit = readdirSync(dir).find((d) => d.endsWith(`-${changeId}`));
+    return hit || null;
+  } catch {
+    return null;
+  }
+}
+
+function liveCount() {
+  const n = sql("SELECT COUNT(*) FROM session_budget WHERE closed_at IS NULL");
+  return Number(n[0] ?? 0);
+}
+
+function claudeCredentialsVisible() {
+  // facet reads ~/.claude/settings.json itself, but detached lanes inherit
+  // whatever env launchd gave them — if the settings file is missing AND the
+  // env lacks the pair, every claude lane would die "未配置 provider" (12-12:
+  // burned 5 cards before the pattern was recognised).
+  try {
+    const settings = JSON.parse(readFileSync(path.join(os.homedir(), ".claude", "settings.json"), "utf8"));
+    const env = settings?.env ?? {};
+    if (env.ANTHROPIC_BASE_URL && (env.ANTHROPIC_AUTH_TOKEN || env.ANTHROPIC_API_KEY)) return true;
+  } catch { /* fall through to env */ }
+  const e = process.env;
+  return Boolean(e.ANTHROPIC_BASE_URL && (e.ANTHROPIC_AUTH_TOKEN || e.ANTHROPIC_API_KEY));
+}
+
+function harnessForRound() {
+  // Dual-harness routing (user 12-12 via b7: claude's 8 slots sat idle).
+  const win = Number(sql(
+    `SELECT COUNT(*) FROM session_budget WHERE opened_at > ${Date.now() - 3600000} AND agent='doubao'`,
+  )[0] ?? 0);
+  const clLive = Number(sql(
+    "SELECT COUNT(*) FROM session_budget WHERE closed_at IS NULL AND agent='claude'",
+  )[0] ?? 0);
+  // 12-13 02:30 seam: doubao window burnt (30/30) + claude live >= 6 used to
+  // route the round BACK to doubao — refused by the hourly window, and the
+  // free slots idle forever until the window rolls. When doubao is burnt the
+  // only lane that can absorb work is claude; its concurrency (harness.json
+  // perHarness) is the cap, not this constant.
+  if (win >= 28 && claudeCredentialsVisible() && clLive < 8) return "claude";
+  return "doubao";
+}
+
+function latestGateOf(taskId) {
+  // ci-only-pending check: latest task.gate event's missing == ["ci"].
+  try {
+    const d = sql(
+      `SELECT detail FROM task_events WHERE task_id='${taskId.replace(/'/g, "''")}'
+        AND kind='task.gate' ORDER BY id DESC LIMIT 1`,
+    );
+    if (!d.length) return null;
+    const parsed = JSON.parse(d.join("\n"));
+    const inner = parsed?.detail && typeof parsed.detail === "object" && parsed.detail.verdict ? parsed.detail : parsed;
+    return { verdict: inner?.verdict ?? null, missing: Array.isArray(inner?.missing) ? inner.missing : [] };
+  } catch {
+    return null;
+  }
+}
+
+function readableSnapshotSha() {
+  // The ci-reader records the last green snapshot; reuse it so the deterministic
+  // merge settle judges the same CI face every other settle uses.
+  try {
+    const raw = readFileSync(path.join(os.homedir(), ".facet", "ci-reader-state.json"), "utf8");
+    const state = JSON.parse(raw);
+    const last = state?.lastProcessed;
+    if (last && last.conclusion === "green-settled" && /^[0-9a-f]{40}$/.test(last.sha ?? "")) return last.sha;
+    const processed = Array.isArray(state?.processed) ? state.processed.filter((s) => /^[0-9a-f]{40}$/.test(s)) : [];
+    return processed[processed.length - 1] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function latestReviewVerdictOf(changeId) {
+  // A review card settles back to `ready` on a ci-only gate while its VERDICT
+  // row says block (measured 23:48: add-ops-blueprint 2.1 filed 3 block rows,
+  // card ready). That shape used to be invisible to rework (filters on card
+  // status=blocked) and to pool (filters on gate verdict=block) — the same
+  // judge-spinning family. Read the verdict row itself.
+  try {
+    const d = sql(
+      `SELECT verdict FROM wave_reviews WHERE change_id='${changeId.replace(/'/g, "''")}'
+        ORDER BY id DESC LIMIT 1`,
+    );
+    return d[0] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function planRound({ changes, rework = false, firstDispatch = false, steward = false } = {}) {
+  // Pure planner: changes = [{changeId, cards:[{taskId,status,kind}|…], archived, admitOk}]
+  // Returns {launch:[…], skip:[{changeId, reason}]}.
+  // rework=true: a BLOCKED change is work, not a dead end — the review verdict
+  // is the spec for the next round, and the implementer lane reclaims the
+  // blocked rows in place (reclaimDecision: blocked → reclaim). This is the
+  // review→rework loop as a mechanism (user 12-12: 返工也走 tide，不靠会话).
+  const launch = [];
+  const skip = [];
+  for (const c of changes) {
+    if (c.archived) { skip.push({ changeId: c.changeId, reason: `archived (${c.archived})` }); continue; }
+    if (firstDispatch) {
+      // A change with a plan file but ZERO ledger rows can never be seen by the
+      // pool round (it reads the ledger). Without ignition, proposer-filed
+      // changes sit unregistered forever (b7 18:12, add-domain-blueprints-lex).
+      if (c.neverRegistered && !c.archived) { launch.push({ changeId: c.changeId, mode: "first_dispatch" }); continue; }
+      skip.push({ changeId: c.changeId, reason: "already has ledger rows (pool/steward rounds own it)" });
+      continue;
+    }
+    if (rework) {
+      // A blocked REVIEW/VERIFY card is the rework trigger: its verdict is the
+      // spec for the next implementer round. The redo targets are the
+      // change's implement cards (done ones included — force-redo is the
+      // audited way to re-run them; the implementer's prompt names the review
+      // findings file).
+      // The merge placeholder never triggers rework: its block is the admission
+      // gate (missing review/verify SEGMENTS), which re-running the implementer
+      // cannot create (b7 22:05 — this second filter was the remaining hole).
+      const blockedJudgement = (c.cards ?? []).filter((t) =>
+        t.status === "blocked"
+        && (t.kind === "review" || t.kind === "verify")
+        && !t.taskId.endsWith("--merge"));
+      // A filed BLOCK verdict row is a rework signal when judgement work is
+      // still pending on it. When every judgement card is DONE, the block was
+      // superseded by the final pass — a STALE row (measured 23:54: an 19:26
+      // block force-redid six done cards on two healthy changes).
+      const judgementPending = (c.cards ?? []).some((t) => (t.kind === "review" || t.kind === "verify") && t.status !== "done" && !t.taskId.endsWith("--merge"));
+      const verdictBlocked = blockedJudgement.length === 0 && c.reviewVerdict === "block" && judgementPending;
+      if (blockedJudgement.length === 0 && !verdictBlocked) { skip.push({ changeId: c.changeId, reason: "no blocked review/verify card in rework round" }); continue; }
+      launch.push({ changeId: c.changeId, mode: "rework", redo: (c.implementIds ?? []) });
+      continue;
+    }
+    const live = (c.cards ?? []).filter((t) => ["ready", "queued", "offered"].includes(t.status));
+    const nonMerge = live.filter((t) => t.kind !== "review" || !t.taskId.endsWith("--merge"));
+    const mergeDue = live.some((t) => t.taskId.endsWith("--merge") && (t.status === "ready" || t.status === "offered"));
+    if (steward) {
+      // A steward round ONLY closes merge cards whose admission passes — it is
+      // never a pool round (bug 19:17: admitted changes fell through to pool).
+      if (c.admitOk && mergeDue) launch.push({ changeId: c.changeId, mode: "steward" });
+      else skip.push({ changeId: c.changeId, reason: c.admitOk ? "no merge card due" : "admit not passing" });
+      continue;
+    }
+    if (c.admitOk && mergeDue) { launch.push({ changeId: c.changeId, mode: "steward" }); continue; }
+    if (nonMerge.length === 0) {
+      if ((c.blockedJudgement ?? []).length > 0) {
+        // The only live work is a blocked judgement. Rework the implementer
+        // when there are non-done implement cards to redo; with none (all
+        // accepted), the correct response is re-running the JUDGE on the
+        // current tree — release it back to the pool, never force-redo done.
+        if ((c.implementIds ?? []).length > 0) {
+          launch.push({ changeId: c.changeId, mode: "rework", redo: (c.implementIds ?? []) });
+        } else {
+          launch.push({ changeId: c.changeId, mode: "pool" });
+        }
+        continue;
+      }
+      skip.push({ changeId: c.changeId, reason: "no non-merge work pending (steward/CI owns the rest)" }); continue;
+    }
+    launch.push({ changeId: c.changeId, mode: "pool" });
+  }
+  return { launch, skip };
+}
+
+// ── Orphan reclaim (12-12 21:50 用户：槽泄漏没人收 = 满载幻觉) ─────────────
+// A runner killed between settle and its exit hooks leaves BOTH a running card
+// row and an open session_budget row; maxLive then reports "full" while the
+// pool is empty (measured三次 today: 5 zombie sessions held slots for 30min+).
+// Every drive round reclaims them: cards `running` whose dispatch session is
+// open but OLDER than the turn ceiling AND whose runner process is gone get
+// their claim+session closed and return to ready.
+function reclaimOrphans({ maxAgeMs = 45 * 60 * 1000 } = {}) {
+  const now = Date.now();
+  const rows = sql(
+    `SELECT task_id, change_id FROM task_ledger WHERE status='running' AND updated_at < ${now - maxAgeMs}`,
+  );
+  const reclaimed = [];
+  for (const row of rows) {
+    const [taskId, changeId] = row.split("|");
+    // Liveness = a runner process for THIS change (the lane argv carries
+    // `--changes <changeId>`; the per-task session id lives only in the budget
+    // row, not in any argv — checking argv for it can never match).
+    let alive = false;
+    try {
+      execFileSync("pgrep", ["-f", `tide-run-backlog.mjs --changes ${changeId}( |$)`], { stdio: "ignore" });
+      alive = true;
+    } catch { alive = false; }
+    if (alive) continue;
+    try {
+      execFileSync("sqlite3", ["-cmd", ".timeout 5000", DB,
+        `UPDATE task_claims SET status='closed', closed_at=${now}, close_reason='orphaned_runner' WHERE task_id='${taskId.replace(/'/g, "''")}' AND status='active';` +
+        `UPDATE session_budget SET closed_at=${now} WHERE task_id='${taskId.replace(/'/g, "''")}' AND closed_at IS NULL;` +
+        `UPDATE task_ledger SET status='ready', lease_owner=NULL, lease_expires_at=NULL, updated_at=${now} WHERE task_id='${taskId.replace(/'/g, "''")}' AND status='running';` +
+        `INSERT INTO task_events (task_id, kind, detail, at) VALUES ('${taskId.replace(/'/g, "''")}','task.orphan_reclaimed','{"via":"drive orphan reclaim","maxAgeMs":${maxAgeMs}}',${now});`,
+      ], { stdio: "ignore" });
+      reclaimed.push(taskId);
+    } catch { /* best-effort; the ledger row remains visible */ }
+  }
+  return reclaimed;
+}
+
+function main() {
+  if (!existsSync(DB)) { console.error(`tide drive: ledger missing at ${DB}`); return 2; }
+  const orphans = dryRun ? [] : reclaimOrphans({});
+  if (orphans.length) console.log(`tide drive: 回收 ${orphans.length} 张孤儿 running 卡（runner 已死、会话槽已泄漏）：${orphans.join(", ")}`);
+  // Full periodic inspection (user 12-12): superset of reclaimOrphans — also
+  // heals terminal-task budget rows. Runs BEFORE planning so the WIP count the
+  // planner sees is the real one.
+  if (!dryRun) {
+    try {
+      const out = execFileSync("node", [path.join(REPO, "scripts", "tide-inspect.mjs"), "--apply"], { encoding: "utf8", timeout: 60_000 });
+      if (!/healed=0 /.test(out)) console.log(`tide drive: inspect — ${out.trim().split("\n")[0]}`);
+    } catch (e) {
+      // A NON-ZERO inspect exit is its VERDICT (issues found / probe failed),
+      // not an infra hiccup: 12-13 review BLOCK caught this catch swallowing
+      // the board-probe verdict whole (probe rc!=0 → exit 1 → stderr/stdout
+      // dropped). Surface the verdict on stdout AND keep planning alive —
+      // best-effort healing, never-silent reporting.
+      const out = `${e?.stdout ?? ""}${e?.stderr ?? ""}`.trim();
+      console.error(`tide drive: inspect 判红（exit ${e?.status ?? "?"}）——照常规划，如实上报：`);
+      for (const line of out.split("\n").slice(0, 8)) console.error(`  [inspect] ${line}`);
+    }
+  }
+  // Change inventory: every change with live cards, newest waves only matter
+  // because task_id is the ledger's primary key.
+  // rework inventories blocked+done PLUS ready: a filed block verdict leaves the
+  // judgement card ready (measured 23:48), and the verdict row is the trigger.
+  const statusFilter = reworkMode
+    ? "'blocked','done','ready'"
+    : "'ready','queued','offered'";
+  let changeIds = [...new Set(sql(
+    `SELECT DISTINCT change_id FROM task_ledger WHERE status IN (${statusFilter}) AND change_id IS NOT NULL`,
+  ))];
+  if (firstDispatchMode) {
+    // A change with a plan file but ZERO ledger rows can never be seen by the
+    // pool round (it reads the ledger). Without ignition, proposer-filed
+    // changes sit unregistered forever (b7 18:12, add-domain-blueprints-lex).
+    const ledgerChanges = new Set(sql("SELECT DISTINCT change_id FROM task_ledger WHERE change_id IS NOT NULL"));
+    const dir = path.join(REPO, "openspec", "changes");
+    const planChanges = existsSync(dir)
+      ? readdirSync(dir, { withFileTypes: true })
+          .filter((d) => d.isDirectory())
+          .map((d) => d.name)
+          .filter((name) => existsSync(path.join(dir, name, "tasks.yaml")))
+          .filter((name) => !ledgerChanges.has(name))
+      : [];
+    changeIds = planChanges;
+  }
+  const changes = changeIds.map((changeId) => {
+    // rework inventories blocked+done+ready: a filed block verdict leaves the
+    // judgement card ready (the verdict row is the trigger, the card is where
+    // the pending state lives).
+    const cards = ledgerRow(changeId, reworkMode ? "'blocked','done','ready','offered'" : undefined);
+    // Redo targets: NON-done implement cards only (b7 23:58). An accepted card
+    // (done) is re-opened ONLY by an operator's explicit --force-redo — a
+    // scheduled round redo of done cards silently threw away six accepted
+    // deliveries (measured 23:54, stale verdict rows on two healthy changes).
+    const implementIds = sql(
+      `SELECT task_id FROM task_ledger
+        WHERE change_id='${changeId.replace(/'/g, "''")}'
+          AND COALESCE(kind,'implement')='implement'
+          AND task_id NOT LIKE '%--merge'
+          AND status != 'done'`,
+    );
+    return { changeId, cards, implementIds, neverRegistered: firstDispatchMode, archived: archivedOf(changeId), reviewVerdict: latestReviewVerdictOf(changeId) };
+  });
+  // ci-only-pending cards are "waiting", not "work" — drop them from the card
+  // set so the POOL planner sees the honest shape. Steward mode must NOT drop
+  // them: a merge placeholder waiting on ci is exactly what the steward round
+  // exists to close once the snapshot turns green (measured 19:15: two
+  // admissible merge cards were skipped because this filter ran in every mode).
+  // Rework mode also keeps ci-only cards: a filed block verdict leaves its
+  // judgement card ready on a ci-only gate, and the card is the pending state
+  // the rework filter reads (measured 00:05: the ci-only filter emptied
+  // c.cards and the verdict-row trigger saw nothing).
+  if (!stewardMode && !reworkMode) {
+    for (const c of changes) {
+      // A review/verify card whose LATEST verdict is block is a rework signal,
+      // not a pool target: re-dispatching the judge on an unchanged tree yields
+      // the same block forever (measured 19:45: facet-plugin-host review/verify
+      // re-ran every 4 minutes, 74 sessions/h at ~4 min each, zero done moves).
+      const blockedJudgement = [];
+      c.cards = c.cards.filter((t) => {
+        if (t.status !== "ready" && t.status !== "offered") return true; // queued = needs-chain, real
+        const g = latestGateOf(t.taskId);
+        // The MERGE placeholder is kind=review but its block is the admission
+        // gate (missing review/verify SEGMENTS) — re-running the implementer
+        // can never create those segments, so it must never enter the rework
+        // trigger (measured 22:00: budget-aware-ordering's merge card looped
+        // force-redo on a done implement card every 4 minutes, done 167→166).
+        const isMergePlaceholder = t.taskId.endsWith("--merge");
+        const isJudgement = !isMergePlaceholder && (t.kind === "review" || t.kind === "verify");
+        if (isJudgement && ((g && g.verdict === "block") || c.reviewVerdict === "block")) { blockedJudgement.push(t); return false; }
+        // A blocked merge placeholder is also not pool work: steward owns it.
+        if (isMergePlaceholder && g && g.verdict === "block") return false;
+        const ciOnly = g && g.verdict !== "pass" && Array.isArray(g.missing) && g.missing.length === 1 && g.missing[0] === "ci";
+        return !ciOnly;
+      });
+      c.blockedJudgement = blockedJudgement;
+    }
+  }
+  // Admission for steward mode (read-only CLI call).
+  if (stewardMode) {
+    for (const c of changes) {
+      try {
+        const out = execFileSync("node", [path.join(REPO, "scripts", "tide.mjs"), "admit", "--change", c.changeId, "--db", DB], { encoding: "utf8" });
+        c.admitOk = out.includes("— 可合");
+      } catch { c.admitOk = false; }
+      // 确定性 merge 收口（01:55 实测定型）：admit 可合 + merge 卡的交付已在
+      // 当前树（regate pass）时，steward LLM 回合四连 opening_only_no_deliverable，
+      // regate --merged HEAD 一次收口。LLM 回合只在 regate 判不过时才是必需的。
+      if (c.admitOk && !dryRun) {
+        const mergeCard = (c.cards ?? []).find((t) => t.taskId.endsWith("--merge") && (t.status === "ready" || t.status === "offered"));
+        if (mergeCard) {
+          try {
+            const snap = readableSnapshotSha();
+            const args = [path.join(REPO, "scripts", "tide-regate.mjs"), mergeCard.taskId, "--merged", "HEAD", "--db", DB];
+            if (snap) args.push("--ci-snapshot", snap);
+            const out = execFileSync("node", args, { encoding: "utf8", timeout: 300_000 });
+            if (/settled → done/.test(out)) {
+              console.log(`tide drive (steward): ${mergeCard.taskId} settled by deterministic regate (deliverable already in tree)`);
+              c.mergeSettledByRegate = true;
+            }
+          } catch { /* regate 判不过 → 走 LLM steward 回合 */ }
+        }
+      }
+    }
+  }
+  for (const c of changes) {
+    if (c.mergeSettledByRegate) c.admitOk = false; // merge card gone → planRound skips naturally
+  }
+  const { launch, skip } = planRound({ changes, rework: reworkMode, firstDispatch: firstDispatchMode, steward: stewardMode });
+  // Cross-change ordering (user 12-12: 「给 lane 安排任务的制度」)：rework 修好
+  // 一张卡往往解锁整条 needs 链；steward 收编释放 wave；pool 是常规产出。
+  const MODE_RANK = { rework: 0, steward: 1, first_dispatch: 2, pool: 3 };
+  const pendingOf = new Map(changes.map((c) => [c.changeId, (c.cards ?? []).length]));
+  launch.sort((a, b) =>
+    (MODE_RANK[a.mode] ?? 9) - (MODE_RANK[b.mode] ?? 9)
+    || (pendingOf.get(b.changeId) ?? 0) - (pendingOf.get(a.changeId) ?? 0)
+    || a.changeId.localeCompare(b.changeId));
+
+  // In-flight guard (12-12 19:00 user): the same change was re-launched every
+  // 4-minute drive cycle while its lane still ran; the newborn lane died at
+  // createWave ("fleet already has an open wave") — 8 collisions on one change,
+  // so "launched" hid a starved pool. A change with a live runner process or a
+  // running card is IN FLIGHT and is skipped this cycle.
+  const runningChanges = new Set(sql(
+    "SELECT DISTINCT change_id FROM task_ledger WHERE status IN ('running','claimed') AND change_id IS NOT NULL",
+  ));
+  const inFlight = (changeId) => runningChanges.has(changeId)
+    || (() => {
+      try {
+        execFileSync("pgrep", ["-f", `tide-run-backlog.mjs --changes ${changeId}( |$)`], { stdio: "ignore" });
+        return true;
+      } catch { return false; }
+    })();
+  const filtered = [];
+  const heldBack = [];
+  for (const p of launch) {
+    if (inFlight(p.changeId)) heldBack.push({ changeId: p.changeId, reason: "in flight (runner alive or card running)" });
+    else filtered.push(p);
+  }
+  const live = liveCount();
+  // Reserved slots (b7 12-12 22:35 L3): pool lanes saturated maxLive for hours
+  // while 22 merge cards starved — steward/rework were capped by the same
+  // ceiling, so the critical path never got a slot. Merge/rework are always
+  // entitled to the full ceiling; the pool stops TIDE_RESERVED_SLOTS short.
+  const RESERVED = (() => {
+    // Ignition is a mechanism health action (like rework), not capacity
+    // expansion: exempt it too, or never-registered changes starve forever
+    // while live sits at max (b7 23:20 measured: carrier idle 50+ min).
+    if (stewardMode || reworkMode || firstDispatchMode) return 0;
+    const v = Number(process.env.TIDE_RESERVED_SLOTS);
+    const max = Number.isFinite(v) && v >= 0 ? v : 2;
+    // Bill by ADMISSIBLE merge cards, not waiting ones (调度岗 12-12 首轮巡检
+    // 缺口 3：36 张 merge 等待但 0 张可合时，预留的 2 槽保护的是 0 张卡，
+    // 白扣 20% 产能)。admit is a read-only CLI call per change; the steward
+    // round would pay it anyway.
+    const mergeChanges = sql(
+      "SELECT DISTINCT change_id FROM task_ledger WHERE task_id LIKE '%--merge' AND status IN ('ready','offered','queued') AND change_id IS NOT NULL",
+    );
+    let admissible = 0;
+    for (const cid of mergeChanges) {
+      try {
+        const out = execFileSync("node", [path.join(REPO, "scripts", "tide.mjs"), "admit", "--change", cid.trim(), "--db", DB], { encoding: "utf8" });
+        if (out.includes("— 可合")) admissible += 1;
+      } catch { /* not admissible */ }
+    }
+    return Math.min(max, admissible);
+  })();
+  const ceiling = Math.max(0, Number(process.env.TIDE_SESSION_MAX_LIVE || 10) - live - RESERVED);
+  // Target aims the pool back up; free-to-ceiling bounds it; --limit caps the round.
+  // Steward/rework ignore the pool target — a reserve slot freed up is theirs to take.
+  const want = stewardMode || reworkMode || firstDispatchMode ? ceiling : laneTarget != null ? Math.max(0, laneTarget - live) : ceiling;
+  const free = Math.min(ceiling, want);
+  const planned = filtered.slice(0, Math.min(limit, free));
+  const harness = harnessForRound();
+
+  if (asJson) {
+    console.log(JSON.stringify({ db: DB, stewardMode, harness, free, planned, skipped: [...skip, ...heldBack], dryRun }, null, 2));
+  } else {
+    console.log(`tide drive${stewardMode ? " (steward)" : ""}${reworkMode ? " (rework)" : ""}${firstDispatchMode ? " (first-dispatch)" : ""}: ${planned.length} launch(es), ${skip.length + heldBack.length} skip(s), free=${free}, harness=${harness}${dryRun ? " [dry-run]" : ""}`);
+    for (const p of planned) console.log(`  → ${p.changeId} (${p.mode})`);
+    for (const s of [...skip, ...heldBack]) console.log(`  ⊘ ${s.changeId}: ${s.reason}`);
+  }
+  if (dryRun || planned.length === 0) return 0;
+
+  for (const p of planned) {
+    const slug = p.changeId.replace(/^tide-/, "").replace(/[^a-z0-9]/g, "-").slice(0, 14);
+    const wt = path.join(os.homedir(), "finddata", `paas-tide-drive-${slug}-wt`);
+    const baseArgs = ["scripts/tide-run-backlog.mjs", "--changes", p.changeId];
+    if (p.mode === "steward") baseArgs.push("--role", "steward");
+    // rework: force-redo every implement card so the completed rounds re-run
+    // against the new review verdict (audited: task.forced_redo events).
+    if (p.mode === "rework") for (const tid of p.redo ?? []) baseArgs.push("--force-redo", tid);
+    // Unique fleet per launch (12-12 19:05 user): a fixed fleet name meant a
+    // dead lane's open wave blocked every future launch of the same change
+    // ("fleet already has an open wave", 8× on one change). Concurrency safety
+    // now rides the in-flight guard above, not the fleet name.
+    const fleetTag = Date.now().toString(36).slice(-5);
+    const laneArgs = [...baseArgs,
+      "--harness", p.mode === "steward" ? "doubao" : harness,
+      "--fleet", `drive-${p.mode}-${slug}-${fleetTag}`, "--repo", wt, "--cwd", wt, "--allow-in-flight"];
+    if (!existsSync(wt)) {
+      try {
+        execFileSync("git", ["-C", REPO, "worktree", "add", wt, "-b", `drive/${slug}`], { stdio: "ignore" });
+        execFileSync("ln", ["-sfn", path.join(REPO, "node_modules"), path.join(wt, "node_modules")], { stdio: "ignore" });
+      } catch { /* exists or failed — the lane reports honestly */ }
+    } else {
+      // G12 family (12-12 19:05): a worktree pinned at an old commit runs OLD
+      // code — the F36 initialize fix was in main while every relauched lane
+      // still died on the 30s timeout. Fast-forward to the current branch
+      // before spawning; a diverged worktree (own delivery commits) keeps its
+      // history and the lane reports honestly.
+      try {
+        execFileSync("git", ["-C", wt, "fetch", "origin", "integrate/tide", "-q"], { stdio: "ignore", timeout: 60_000 });
+        execFileSync("git", ["-C", wt, "merge", "--ff-only", "origin/integrate/tide", "-q"], { stdio: "ignore", timeout: 60_000 });
+      } catch {
+        // LOUD (12-13 01:10): a dirty/diverged worktree silently pinned every
+        // lane to its old commit for hours — the tiering fix was in main while
+        // 3.1 kept running pinned doubao code (G12 family, second visit).
+        // The lane still runs (its delivery commits may matter), but the
+        // staleness must be visible in the drive log and the plan output.
+        const behind = (() => {
+          try { return execFileSync("git", ["-C", wt, "rev-list", "--count", "HEAD..origin/integrate/tide"], { encoding: "utf8", timeout: 30_000 }).trim(); } catch { return "?"; }
+        })();
+        console.error(`tide drive: ⚠ worktree ${wt} NOT fast-forwarded (behind ${behind} commit(s)) — the lane runs PINNED OLD CODE. Fix: preserve its dirty files on a branch and reset --hard origin/integrate/tide.`);
+      }
+    }
+    const log = openSync(`/tmp/drive-${slug}.log`, "a");
+    // Budget env must ride the CHILD explicitly: the runner reads
+    // sessionBudgetLimits() from its own process env, and a launcher missing
+    // TIDE_SESSION_MAX_LIVE silently falls back to 7 (measured 12-12: pilot
+    // refused at max-live-sessions while the plane allowed 10).
+    const childEnv = {
+      ...process.env,
+      TIDE_SESSION_MAX_LIVE: process.env.TIDE_SESSION_MAX_LIVE || "10",
+      TIDE_SESSION_MAX_PER_HOUR: process.env.TIDE_SESSION_MAX_PER_HOUR || "40",
+    };
+    const child = spawn("node", laneArgs, { cwd: wt, detached: true, stdio: ["ignore", log, log], env: childEnv });
+    child.unref();
+    console.log(`  ⚡ launched ${p.changeId} pid=${child.pid} log=/tmp/drive-${slug}.log`);
+  }
+  return 0;
+}
+
+// Exported for tests; run only when invoked as CLI.
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname);
+if (isMain) process.exit(main());

@@ -1,0 +1,71 @@
+{
+  "id": "tide-guide",
+  "name": "潮汐使用指南",
+  "version": "1.6.0",
+  "description": "在任何 AI harness 里驱动 tide（潮汐）backlog 波次：装完先自检（onboard：入口三级探测 + 档位判定）→ 派发（dispatch，含并行 lane 与跨仓成对派发）→ 看收敛与 gate 判定（status/ask）→ 合并准入 admit → gate pass 后收尾合并（merge）；改 tide 编制本身也有说明书（pack-change）。装完即得可 /调用的六段技能，不必打开 dashboard。",
+  "tags": [
+    "潮汐",
+    "tide",
+    "任务",
+    "派发",
+    "guide"
+  ],
+  "visibility": "public",
+  "skills": [
+    {
+      "name": "tide-onboard",
+      "description": "装完 tide 后第一次自检：判断当前 harness 在哪一档（命令/Bash、MCP 工具、纯对话），给出可行动的下一步命令。tide 命令找不到、刚换了一个 harness、或不知道从哪开始时使用。"
+    },
+    {
+      "name": "tide-dispatch",
+      "description": "把一个 OpenSpec change 派发成一个 tide backlog 波次，交给 ACP worker（豆包/claude/qwen…）真跑，可绑 pack 带 persona+技能+MCP。当用户说派任务/派活/开波次/开个 backlog/dispatch 一个 change 给 agent 时使用。"
+    },
+    {
+      "name": "tide-status",
+      "description": "看 tide 波次与任务的进度、读 gate 结论（能不能合）、按 taskId 读事件轨迹。当用户问 tide 进度/任务跑得怎样/为什么 blocked/gate 过没过/这波收了没时使用。"
+    },
+    {
+      "name": "tide-ask",
+      "description": "对跑过或跑完的 tide worker 续问一句（facet chat --resume 回到同一会话），常用于问为什么 blocked / 让它补做。当用户说追问 worker/续问任务/让 agent 继续时使用。"
+    },
+    {
+      "name": "tide-merge",
+      "description": "gate pass 之后的收尾步：先跑 tide admit 过合并准入（exit 0 才可合），再把合并派给主理人（--role steward）回合、对账产物、轻推远端、归档 change。当用户说合并/收尾/合进去/gate 过了/波次收了没/怎么把 worker 分支合进来时使用。"
+    },
+    {
+      "name": "tide-pack-change",
+      "description": "改 tide 编制（岗位 persona、技能、工具面、编制成员）的标准流程：改 template.json 单一真源 → cast --check → 真铸 → 发布前闸。当用户说改审核岗/改编制/调整 persona/给岗位加技能/改 tide 工具面时使用。"
+    }
+  ],
+  "i18n": {
+    "en": {
+      "name": "Tide user guide",
+      "description": "Drive tide (潮汐) backlog waves from any AI harness: self-check first (onboard: three-level entry probe + capability tier) → dispatch (incl. parallel lanes and cross-repo pairs) → watch convergence and gate verdicts (status/ask) → merge admission (admit) → merge after gate pass; changing the tide establishment itself has its own guide (pack-change). Six skills install and are callable immediately — no dashboard needed.",
+      "skills": {
+        "tide-onboard": {
+          "description": "First self-check after installing tide: decide which tier the current harness is in (command/Bash, MCP tools, chat-only) and give the actionable next command. Use when the tide command is not found, after switching harnesses, or when unsure where to start."
+        },
+        "tide-dispatch": {
+          "description": "Dispatch an OpenSpec change as a tide backlog wave to ACP workers (doubao/claude/qwen…), optionally bound to a pack for persona+skills+MCP. Use when asked to dispatch a change, open a wave, or assign work to agents."
+        },
+        "tide-status": {
+          "description": "Read tide wave/task progress, the gate verdict (can it merge?), and a task's event trail by id. Use when asked about tide progress, why a task is blocked, or whether a wave is done."
+        },
+        "tide-ask": {
+          "description": "Ask a follow-up question to a finished or running tide worker (facet chat --resume on the same session), e.g. why it blocked or to finish a tail. Use when asked to follow up with a worker or continue a task."
+        },
+        "tide-merge": {
+          "description": "Post-gate wrap-up: run `tide admit` first for merge admission (merge only on exit 0), then hand the merge to the steward role (`--role steward`) — reconcile deliverables, push remotes gently, archive the change. Use when asked to merge, wrap up, or close out a wave."
+        },
+        "tide-pack-change": {
+          "description": "Change the tide establishment (role persona, skills, tool face, fleet members) the documented way: edit the single source template.json → cast --check → real cast → pre-publish gates. Use when asked to change a role, adjust a persona, add a skill to a role, or change the tide tool face."
+        }
+      }
+    }
+  },
+  "memory": {
+    "schema": {
+      "key_by": "wave"
+    }
+  }
+}

@@ -1,0 +1,453 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+  TIDE_PACK_DIRS,
+  TIDE_PERMISSION_ROLES,
+  TIDE_ROLE_TOOLS,
+  TIDE_RUNTIME_PRESETS,
+  readTidePackInputs,
+  tidePackPaths,
+  validateTideTopology,
+} from "./tide-topology.js";
+import { TOOL_FACE_NAMES, toolFaceRules } from "../agent-runner/harness/acp-config-dir.js";
+import { effectiveMcpTools } from "../lib/pack-manifest.js";
+
+// workspace-only: reads the sibling ../fleet-packs tree, which exists only in
+// the workspace checkout, not in the public CI tree — skipped there, run here.
+// FP_PACKS_ROOT points at a fleet-packs root when several worktrees coexist
+// (`~/finddata/fleet-packs` is shared; a tide branch may live in another clone).
+const REPO = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const PACKS_ROOT = process.env.FP_PACKS_ROOT || path.join(REPO, "..", "fleet-packs");
+const PACKS = path.join(PACKS_ROOT, "tide");
+const ROLES = path.join(PACKS, "tide-coding-roles", "manifest.json");
+const FLEET = path.join(PACKS, "tide-coding-fleet", "manifest.json");
+
+function load() {
+  return {
+    rolesManifest: JSON.parse(fs.readFileSync(ROLES, "utf8")),
+    fleetManifest: JSON.parse(fs.readFileSync(FLEET, "utf8")),
+  };
+}
+const clone = (x) => JSON.parse(JSON.stringify(x));
+const codes = (r) => r.errors.map((e) => e.code);
+
+test("real tide packs validate: 6 roles, 3 runtime presets, supervisor, 0 handoffs", () => {
+  const { rolesManifest, fleetManifest } = load();
+  const res = validateTideTopology({ rolesManifest, fleetManifest });
+  assert.equal(res.ok, true, JSON.stringify(res.errors));
+  assert.equal(TIDE_PERMISSION_ROLES.length, 6);
+  assert.equal(Object.keys(TIDE_RUNTIME_PRESETS).length, 3);
+  assert.deepEqual(TIDE_RUNTIME_PRESETS.worker, ["tide-implementer"]);
+  assert.equal(fleetManifest.fleet.orchestration.mode, "supervisor");
+  assert.equal((fleetManifest.fleet.orchestration.edges ?? []).filter((e) => e.kind === "handoff").length, 0);
+  for (const a of rolesManifest.agents) {
+    assert.ok(a.resources.skills.includes("tide-openspec-workflow"), a.id);
+    assert.ok(a.resources.mcpTools["fd-memory"].length > 0, a.id);
+  }
+  // The reviewer is the one role that carries the code-quality skills: its
+  // verdict is only as good as the review discipline shipped with it.
+  assert.deepEqual(
+    rolesManifest.agents.find((a) => a.id === "tide-reviewer").resources.skills,
+    ["tide-openspec-workflow", "ponytail-review", "ocr-code-review-delegate"],
+  );
+  assert.deepEqual(rolesManifest.agents.find((a) => a.id === "tide-implementer").serving, {
+    protocol: "a2a",
+    harness: "claude-code",
+  });
+});
+
+test("red: re-adding one handoff edge is rejected", () => {
+  const { rolesManifest, fleetManifest } = load();
+  const f = clone(fleetManifest);
+  f.fleet.orchestration.edges = [{ from: "tide-dispatch", to: "tide-proposer", kind: "handoff" }];
+  const res = validateTideTopology({ rolesManifest, fleetManifest: f });
+  assert.equal(res.ok, false);
+  assert.ok(codes(res).includes("TIDE_FLEET_HANDOFF_FORBIDDEN"), JSON.stringify(res.errors));
+});
+
+test("red: dropping the workflow skill from a role is rejected", () => {
+  const { rolesManifest, fleetManifest } = load();
+  const r = clone(rolesManifest);
+  r.agents.find((a) => a.id === "tide-reviewer").resources.skills = [];
+  const res = validateTideTopology({ rolesManifest: r, fleetManifest });
+  assert.equal(res.ok, false);
+  assert.ok(codes(res).includes("TIDE_ROLE_SKILL_MISSING"));
+});
+
+test("red: widening a tool outside the pack allowlist is rejected", () => {
+  const { rolesManifest, fleetManifest } = load();
+  const r = clone(rolesManifest);
+  r.agents.find((a) => a.id === "tide-verifier").resources.mcpTools["fd-memory"].push("memory_handoff_begin");
+  const res = validateTideTopology({ rolesManifest: r, fleetManifest });
+  assert.equal(res.ok, false);
+  assert.ok(codes(res).includes("TIDE_ROLE_MCP_TOOLS_WIDEN"));
+});
+
+test("red: dropping a duty tool is rejected — the other direction of the same gate", () => {
+  const { rolesManifest, fleetManifest } = load();
+  const r = clone(rolesManifest);
+  // The measurable case: the reviewer's persona promises a verdict page, the
+  // pack stops declaring the one tool that can write it.
+  r.agents.find((a) => a.id === "tide-reviewer").resources.mcpTools["fd-memory"] = [
+    "memory_query",
+    "memory_read_page",
+  ];
+  const res = validateTideTopology({ rolesManifest: r, fleetManifest });
+  assert.equal(res.ok, false);
+  assert.ok(codes(res).includes("TIDE_ROLE_MCP_TOOLS_REQUIRED"), JSON.stringify(res.errors));
+  assert.ok(res.errors.some((e) => e.code === "TIDE_ROLE_MCP_TOOLS_REQUIRED" && /tide-reviewer/.test(e.error) && /memory_write_page/.test(e.error)), JSON.stringify(res.errors));
+});
+
+// ── blueprint-author read face (openspec: blueprint-authoring-skills 5.1) ───
+//
+// One read-only leaf for the proposer: a filed change may cite the owner's
+// in-progress draft. The gate must be double-booked — a pack that widens
+// before the topology and a topology that grants before the pack are both red,
+// and the write faces never appear on either side.
+
+test("red: a pack widened into blueprint_drafts_list before the topology grants it is a widen", () => {
+  const { rolesManifest, fleetManifest } = load();
+  const oldFace = {
+    ...TIDE_ROLE_TOOLS,
+    "tide-proposer": ["memory_query", "memory_read_page", "memory_write_page"],
+  };
+  const res = validateTideTopology({ rolesManifest, fleetManifest, roleTools: oldFace });
+  assert.equal(res.ok, false);
+  assert.ok(
+    res.errors.some((e) => e.code === "TIDE_ROLE_MCP_TOOLS_WIDEN" && /tide-proposer/.test(e.error) && /blueprint_drafts_list/.test(e.error)),
+    JSON.stringify(res.errors),
+  );
+});
+
+test("red: the topology granting blueprint_drafts_list without a pack declaration is a dead channel", () => {
+  const { rolesManifest, fleetManifest } = load();
+  const r = clone(rolesManifest);
+  const proposer = r.agents.find((a) => a.id === "tide-proposer");
+  proposer.resources.mcpServers = proposer.resources.mcpServers.filter((s) => s !== "blueprint-author");
+  delete proposer.resources.mcpTools["blueprint-author"];
+  const res = validateTideTopology({ rolesManifest: r, fleetManifest });
+  assert.equal(res.ok, false);
+  assert.ok(
+    res.errors.some((e) => e.code === "TIDE_ROLE_MCP_TOOLS_REQUIRED" && /tide-proposer/.test(e.error) && /blueprint_drafts_list/.test(e.error)),
+    JSON.stringify(res.errors),
+  );
+});
+
+test("red: pipeline mode and undeclared harness are rejected", () => {
+  const { rolesManifest, fleetManifest } = load();
+  const f = clone(fleetManifest);
+  f.fleet.orchestration.mode = "pipeline";
+  const r = clone(rolesManifest);
+  r.agents.find((a) => a.id === "tide-implementer").serving.harness = "codex";
+  const res = validateTideTopology({ rolesManifest: r, fleetManifest: f });
+  assert.equal(res.ok, false);
+  assert.ok(codes(res).includes("TIDE_FLEET_MODE"));
+  assert.ok(codes(res).includes("TIDE_HARNESS_NOT_DECLARED"));
+});
+
+test("flotilla harness shapes are accepted at the DECLARATION gate; execute gate stays honest", () => {
+  const { rolesManifest, fleetManifest } = load();
+  for (const shape of ["flotilla", "flotilla:doubao", "flotilla:deepseek-harness", "flotilla:claude-code"]) {
+    const r = clone(rolesManifest);
+    r.agents.find((a) => a.id === "tide-implementer").serving.harness = shape;
+    const res = validateTideTopology({ rolesManifest: r, fleetManifest });
+    // Not-declared must NOT fire for any of these shapes.
+    assert.ok(!codes(res).includes("TIDE_HARNESS_NOT_DECLARED"), `${shape}: ${JSON.stringify(res.errors)}`);
+    // The record lookup keys on the flotilla record; its verified.execute is
+    // null until the real-machine gun — the fail is the honest execute gate.
+    if (!res.ok) {
+      assert.ok(codes(res).includes("TIDE_HARNESS_NOT_VERIFIED"), `${shape}: only the execute gate may fire, got ${JSON.stringify(res.errors)}`);
+    }
+  }
+});
+
+test("red: an undeclared flotilla profile is rejected", () => {
+  const { rolesManifest, fleetManifest } = load();
+  const r = clone(rolesManifest);
+  r.agents.find((a) => a.id === "tide-implementer").serving.harness = "flotilla:nonexistent-profile";
+  const res = validateTideTopology({ rolesManifest: r, fleetManifest });
+  assert.equal(res.ok, false);
+  assert.ok(codes(res).includes("TIDE_HARNESS_NOT_DECLARED"), JSON.stringify(res.errors));
+});
+
+test("red: a role mapped into two runtime presets breaks the collapse", () => {
+  const { rolesManifest, fleetManifest } = load();
+  const presets = clone(TIDE_RUNTIME_PRESETS);
+  presets.gate.push("tide-implementer");
+  const res = validateTideTopology({ rolesManifest, fleetManifest, runtimePresets: presets });
+  assert.equal(res.ok, false);
+  assert.ok(codes(res).includes("TIDE_RUNTIME_PRESETS"));
+});
+
+// ── thin reader (build-tide-pack-from-topology) ─────────────────────────────
+
+test("tidePackPaths: default layout is <packsRoot>/tide/<pack>/manifest.json", () => {
+  const paths = tidePackPaths({ packsRoot: "/x/fleet-packs" });
+  assert.equal(paths.roles, path.join("/x/fleet-packs", "tide", TIDE_PACK_DIRS.roles, "manifest.json"));
+  assert.equal(paths.fleet, path.join("/x/fleet-packs", "tide", TIDE_PACK_DIRS.fleet, "manifest.json"));
+  // a checkout whose packs sit at the root (no tide/ level) is layout too, not a special case
+  assert.equal(tidePackPaths({ packsRoot: "/x", tideDir: "" }).roles, path.join("/x", "tide-coding-roles", "manifest.json"));
+  assert.throws(() => tidePackPaths({}), /packsRoot is required/);
+});
+
+test("readTidePackInputs: explicit paths win, reading is injected (no disk)", () => {
+  const seen = [];
+  const res = readTidePackInputs({
+    rolesPath: "/stage/tide/tide-coding-roles/manifest.json",
+    fleetPath: "/stage/tide/tide-coding-fleet/template.json",
+    readJson: (p) => {
+      seen.push(p);
+      return { from: p };
+    },
+  });
+  assert.deepEqual(seen, [
+    "/stage/tide/tide-coding-roles/manifest.json",
+    "/stage/tide/tide-coding-fleet/template.json",
+  ]);
+  assert.deepEqual(res.rolesManifest, { from: "/stage/tide/tide-coding-roles/manifest.json" });
+  assert.deepEqual(res.fleetManifest, { from: "/stage/tide/tide-coding-fleet/template.json" });
+  // half a pair is a caller bug: refuse instead of reading one and guessing the other
+  assert.throws(() => readTidePackInputs({ rolesPath: "/only/roles.json" }), /both rolesPath and fleetPath/);
+});
+
+test("readTidePackInputs: the repo packs it reads are the ones the validator judges", () => {
+  const res = readTidePackInputs({ packsRoot: PACKS_ROOT });
+  assert.deepEqual(res.paths, { roles: ROLES, fleet: FLEET });
+  assert.deepEqual(res.rolesManifest, JSON.parse(fs.readFileSync(ROLES, "utf8")));
+  assert.deepEqual(res.fleetManifest, JSON.parse(fs.readFileSync(FLEET, "utf8")));
+  assert.deepEqual(
+    validateTideTopology(res),
+    validateTideTopology({ rolesManifest: res.rolesManifest, fleetManifest: res.fleetManifest }),
+  );
+});
+
+// ── per-role tool face (tide-v2-task-lease-acp-workers 5.5 / 5.6) ───────────
+//
+// 5.1/5.5/5.6 ask the PACK to declare the duty matrix, not the platform to
+// guess it: `resources.toolFace` per permission label (design D10), narrowed
+// `resources.mcpTools`, and a built-in face that materializes the documented
+// deny set. The platform half landed as acp-readonly-role-tool-face
+// (lib/pack-manifest.js RESOURCE_TOOL_FACES + harness/acp-config-dir.js
+// TOOL_FACE_RULES); these cases pin the pack half against it.
+const PACK_SKIP = fs.existsSync(ROLES) ? false : `fleet-packs checkout not found at ${PACKS_ROOT}`;
+const FACE_BY_ROLE = Object.freeze({
+  "tide-dispatch": "orchestrate",
+  "tide-proposer": "docs",
+  "tide-implementer": "code",
+  "tide-reviewer": "review",
+  "tide-verifier": "verify",
+  "tide-steward": "merge",
+});
+// Who may edit the tree at all, and who may push it. The six labels must not
+// collapse into one face — that is the whole point of the matrix.
+const NO_EDIT_ROLES = ["tide-dispatch", "tide-reviewer", "tide-verifier", "tide-steward"];
+const NO_PUSH_ROLES = ["tide-dispatch", "tide-proposer", "tide-reviewer", "tide-verifier"];
+
+test("pack: each permission label declares the duty matrix's toolFace", { skip: PACK_SKIP }, () => {
+  const roles = JSON.parse(fs.readFileSync(ROLES, "utf8"));
+  for (const [id, face] of Object.entries(FACE_BY_ROLE)) {
+    const agent = roles.agents.find((a) => a.id === id);
+    assert.ok(agent, `pack is missing '${id}'`);
+    assert.equal(agent.resources.toolFace, face, `${id} must declare resources.toolFace='${face}'`);
+  }
+  // The pack may only name faces the platform's closed set knows.
+  const declared = roles.agents.map((a) => a.resources.toolFace);
+  assert.deepEqual([...declared].sort(), [...Object.values(FACE_BY_ROLE)].sort());
+  for (const face of declared) assert.ok(TOOL_FACE_NAMES.includes(face), `${face} is not a platform face`);
+});
+
+test("pack: effectiveMcpTools is the declared set — narrowing is identity", { skip: PACK_SKIP }, () => {
+  const roles = JSON.parse(fs.readFileSync(ROLES, "utf8"));
+  for (const agent of roles.agents) {
+    const effective = effectiveMcpTools(roles, agent);
+    const declared = agent.resources.mcpTools;
+    assert.deepEqual(Object.keys(effective).sort(), Object.keys(declared).sort(), agent.id);
+    for (const server of Object.keys(declared)) {
+      assert.deepEqual([...effective[server]].sort(), [...declared[server]].sort(), `${agent.id}/${server}`);
+    }
+  }
+  // The reviewer's declared set IS its duty face: the verdict page needs one
+  // write, and the topology grants exactly that — nowhere to silently inherit.
+  const reviewer = roles.agents.find((a) => a.id === "tide-reviewer");
+  assert.deepEqual(
+    [...effectiveMcpTools(roles, reviewer)["fd-memory"]].sort(),
+    [...TIDE_ROLE_TOOLS["tide-reviewer"]].sort(),
+  );
+});
+
+test("pack: the proposer's blueprint face is one read-only leaf, and only the proposer has it", { skip: PACK_SKIP }, () => {
+  const roles = JSON.parse(fs.readFileSync(ROLES, "utf8"));
+  const proposer = roles.agents.find((a) => a.id === "tide-proposer");
+  const effective = effectiveMcpTools(roles, proposer);
+  assert.deepEqual(Object.keys(effective).sort(), ["blueprint-author", "fd-memory"]);
+  assert.deepEqual(effective["blueprint-author"], ["blueprint_drafts_list"]);
+  assert.ok(TIDE_ROLE_TOOLS["tide-proposer"].includes("blueprint_drafts_list"));
+  assert.deepEqual([...effective["fd-memory"]].sort(), ["memory_query", "memory_read_page", "memory_write_page"]);
+  // Filing a change reads a draft; it never saves or validates one.
+  const serialized = JSON.stringify(effective);
+  for (const banned of ["blueprint_save", "blueprint_validate"]) {
+    assert.ok(!serialized.includes(banned), `proposer must not get the write face ${banned}`);
+  }
+  // Blueprint access is a proposer-only read face: every other role stays on
+  // the memory server alone (their duty faces never name blueprint tools).
+  for (const agent of roles.agents.filter((a) => a.id !== "tide-proposer")) {
+    assert.deepEqual(Object.keys(effectiveMcpTools(roles, agent)), ["fd-memory"], agent.id);
+  }
+});
+
+test("pack: the declared face materializes the documented deny set per lane", { skip: PACK_SKIP }, () => {
+  const roles = JSON.parse(fs.readFileSync(ROLES, "utf8"));
+  const rulesFor = (id) => toolFaceRules(roles.agents.find((a) => a.id === id).resources.toolFace);
+
+  for (const id of NO_EDIT_ROLES) {
+    const { allow, deny } = rulesFor(id);
+    for (const tool of ["Edit", "Write", "NotebookEdit"]) {
+      assert.ok(deny.includes(tool), `${id} must deny ${tool} (read-only / no-code lane)`);
+      assert.ok(!allow.some((a) => a.startsWith(`${tool}(`) || a === tool), `${id} must not allow ${tool}`);
+    }
+  }
+  for (const id of NO_PUSH_ROLES) {
+    assert.ok(rulesFor(id).deny.includes("Bash(git push *)"), `${id} must not push`);
+  }
+  // Only the merge lane may push, and it still never writes the tree.
+  const merge = rulesFor("tide-steward");
+  assert.ok(merge.allow.includes("Bash(git push *)") && merge.allow.includes("Bash(git merge *)"));
+  assert.ok(merge.deny.includes("Edit") && merge.deny.includes("Write"));
+  // The proposer writes changes and nothing else.
+  const docs = rulesFor("tide-proposer");
+  assert.deepEqual(docs.allow, ["Edit(openspec/changes/**)"], "a proposer's only write is a change file");
+  for (const dir of ["src", "paas", "agent-runner", "lib", "server"]) {
+    assert.ok(docs.deny.includes(`Edit(${dir}/**)`), `proposer must not edit ${dir}/`);
+  }
+  // The implementer is the one complete code face — no extra denies.
+  assert.deepEqual(rulesFor("tide-implementer"), { allow: [], deny: [] });
+});
+
+test("red: an unknown toolFace is refused, never silently emptied", () => {
+  assert.throws(() => toolFaceRules("admin"), /unknown toolFace 'admin'/);
+  assert.throws(() => toolFaceRules(""), /unknown toolFace/);
+  // The six faces are one closed set on both sides of the boundary.
+  assert.deepEqual([...TOOL_FACE_NAMES].sort(), ["code", "docs", "merge", "orchestrate", "review", "verify"]);
+});
+
+// ── CLI-verb duty: review-state / admit·merge·archive (merge-steward-lane 2.2/3.1)
+//
+// The verbs these two lanes gain are `tide` CLI verbs, not MCP leaves, so they
+// are NOT in TIDE_ROLE_TOOLS (adding them there fires WIDEN + REQUIRED at once —
+// the measured reason 2.2 first reported blocked). Their double book is
+// TIDE_ROLE_CLI_VERBS (platform) x `resources.cliVerbs` (pack, cross-repo).
+// Today the pack half is outstanding: the gate must SAY so (pending), never
+// pretend it passed, and must go red the moment either side drifts.
+const { TIDE_COMMANDS } = await import("../scripts/tide.mjs");
+const { TIDE_ROLE_CLI_VERBS, validateRoleCliVerbs, packCliVerbsOf } = await import("./tide-topology.js");
+
+const withCliVerbs = (roles, perRole) => {
+  const r = clone(roles);
+  for (const [id, verbs] of Object.entries(perRole)) {
+    const agent = r.agents.find((a) => a.id === id);
+    assert.ok(agent, `fixture is missing '${id}'`);
+    agent.resources.cliVerbs = [...verbs];
+  }
+  return r;
+};
+
+test("cli verbs: the duty table names real tide commands, never MCP leaves", () => {
+  const res = validateRoleCliVerbs({ tideCommands: TIDE_COMMANDS });
+  assert.equal(res.ok, true, JSON.stringify(res.errors));
+  assert.equal(res.checkedCommands, true, "判据必须真的过一遍命令表（不是空转）");
+  for (const [role, verbs] of Object.entries(TIDE_ROLE_CLI_VERBS)) {
+    for (const verb of verbs) {
+      assert.ok(TIDE_COMMANDS.includes(verb), `${role}/${verb} 不是 tide 的动词`);
+      assert.ok(!(TIDE_ROLE_TOOLS[role] ?? []).includes(verb), `${role}/${verb} 不许混进 MCP 叶表`);
+    }
+  }
+  assert.deepEqual(TIDE_ROLE_CLI_VERBS["tide-reviewer"], ["review-state"]);
+  // merge/archive 不是 tide 动词（git merge / openspec archive 是 steward 回合里的外部命令），
+  // 平台只授予它真正需要的准入那一句。
+  assert.deepEqual(TIDE_ROLE_CLI_VERBS["tide-steward"], ["admit"]);
+});
+
+test("cli verbs: today's pack declares none — the gate reports the cross-repo half as pending", () => {
+  const { rolesManifest } = load();
+  const res = validateTideTopology({ rolesManifest, fleetManifest: load().fleetManifest, tideCommands: TIDE_COMMANDS });
+  assert.equal(res.ok, true, JSON.stringify(res.errors));
+  assert.equal(res.cliVerbs.checkedCommands, true);
+  assert.deepEqual(
+    res.cliVerbs.pending.map((p) => p.role).sort(),
+    ["tide-reviewer", "tide-steward"],
+    "pack 侧 resources.cliVerbs 未声明 → 两岗都挂 pending（跨仓另派）",
+  );
+  assert.deepEqual(packCliVerbsOf(rolesManifest).size, 0, "真 pack 目前一个 cliVerbs 都没声明");
+});
+
+test("cli verbs GREEN the day the pack declares the same set (both sides agree)", () => {
+  const { rolesManifest, fleetManifest } = load();
+  const r = withCliVerbs(rolesManifest, {
+    "tide-reviewer": TIDE_ROLE_CLI_VERBS["tide-reviewer"],
+    "tide-steward": TIDE_ROLE_CLI_VERBS["tide-steward"],
+  });
+  const res = validateTideTopology({ rolesManifest: r, fleetManifest, tideCommands: TIDE_COMMANDS });
+  assert.equal(res.ok, true, JSON.stringify(res.errors));
+  assert.deepEqual(res.cliVerbs.pending, [], "两侧都声明后 pending 必须清空");
+  assert.equal(packCliVerbsOf(r).get("tide-steward").length, 1);
+});
+
+test("red: a pack declaring a verb the topology never grants is a widen", () => {
+  const { rolesManifest, fleetManifest } = load();
+  const r = withCliVerbs(rolesManifest, {
+    "tide-implementer": ["admit"],
+    "tide-reviewer": TIDE_ROLE_CLI_VERBS["tide-reviewer"],
+    "tide-steward": TIDE_ROLE_CLI_VERBS["tide-steward"],
+  });
+  const res = validateTideTopology({ rolesManifest: r, fleetManifest, tideCommands: TIDE_COMMANDS });
+  assert.equal(res.ok, false);
+  assert.ok(
+    res.errors.some((e) => e.code === "TIDE_ROLE_CLI_VERB_WIDEN" && /tide-implementer/.test(e.error) && /admit/.test(e.error)),
+    JSON.stringify(res.errors),
+  );
+});
+
+test("red: a pack that drops one granted verb is booked short (unbooked)", () => {
+  const { rolesManifest, fleetManifest } = load();
+  const r = withCliVerbs(rolesManifest, {
+    "tide-reviewer": TIDE_ROLE_CLI_VERBS["tide-reviewer"],
+    "tide-steward": [], // admit 丢了
+  });
+  const res = validateTideTopology({ rolesManifest: r, fleetManifest, tideCommands: TIDE_COMMANDS });
+  assert.equal(res.ok, false);
+  assert.ok(
+    res.errors.some((e) => e.code === "TIDE_ROLE_CLI_VERB_UNBOOKED" && /tide-steward/.test(e.error) && /admit/.test(e.error)),
+    JSON.stringify(res.errors),
+  );
+});
+
+test("red: a CLI verb smuggled into TIDE_ROLE_TOOLS is refused by name", () => {
+  const roleTools = { ...TIDE_ROLE_TOOLS, "tide-reviewer": [...TIDE_ROLE_TOOLS["tide-reviewer"], "review-state"] };
+  const res = validateRoleCliVerbs({ roleTools, tideCommands: TIDE_COMMANDS });
+  assert.equal(res.ok, false);
+  assert.ok(res.errors.some((e) => e.code === "TIDE_ROLE_CLI_VERB_IS_MCP_LEAF" && /review-state/.test(e.error)), JSON.stringify(res.errors));
+});
+
+test("red: an invented verb and a two-lane verb are both refused", () => {
+  const invented = validateRoleCliVerbs({
+    cliVerbs: { "tide-steward": ["admit", "ship-it"] },
+    tideCommands: TIDE_COMMANDS,
+  });
+  assert.equal(invented.ok, false);
+  assert.ok(invented.errors.some((e) => e.code === "TIDE_ROLE_CLI_VERB_NOT_A_COMMAND" && /ship-it/.test(e.error)), JSON.stringify(invented.errors));
+  const shared = validateRoleCliVerbs({
+    cliVerbs: { "tide-reviewer": ["review-state"], "tide-verifier": ["review-state"] },
+    tideCommands: TIDE_COMMANDS,
+  });
+  assert.equal(shared.ok, false);
+  assert.ok(shared.errors.some((e) => e.code === "TIDE_ROLE_CLI_VERB_SHARED" && /review-state/.test(e.error)), JSON.stringify(shared.errors));
+});
+
+test("cli verbs: without an injected command table the judgement says so instead of passing silently", () => {
+  const res = validateRoleCliVerbs({});
+  assert.equal(res.checkedCommands, false, "没给命令表 → 命令存在性这一半没判，必须自报");
+  assert.equal(res.ok, true, "结构面仍然判过（MCP 叶 / 共享动词）");
+});

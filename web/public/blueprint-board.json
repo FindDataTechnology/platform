@@ -1,0 +1,228 @@
+{
+  "schema": "blueprint-board/v1",
+  "generatedAt": "2026-12-11T08:10:12.739Z",
+  "product": {
+    "id": "yizuo",
+    "name": "yizuo",
+    "vision": "让「人只描述价值、AI 负责执行与验证」成为日常：产品蓝图与用户故事是唯一的意图来源，开发、验收、合并、面板都从它推导，人随时可介入。",
+    "version": 1
+  },
+  "kpis": {
+    "total": 4,
+    "verified": 0,
+    "blocked": 0,
+    "ready": 3,
+    "draft": 1,
+    "verifiedRatio": 0
+  },
+  "stories": [
+    {
+      "id": "S-story-status-one-screen",
+      "title": "一屏看到所有用户故事的状态",
+      "asA": "主理人",
+      "iWant": "打开一块面板就看到全部用户故事及其状态（verified/blocked/ready/draft）",
+      "soThat": "每周评审时不用逐个翻 change 目录去猜哪条故事还没验",
+      "roles": [
+        "R-steward",
+        "R-owner"
+      ],
+      "domains": [
+        "yizuo-platform"
+      ],
+      "verdict": "ready",
+      "declaredStatus": "ready",
+      "tampered": false,
+      "changes": [
+        {
+          "changeId": "story-driven-blueprint",
+          "gateVerdict": "unknown",
+          "failingChecks": []
+        }
+      ],
+      "scenarios": [
+        {
+          "id": "A1",
+          "covered": false,
+          "evidence": []
+        },
+        {
+          "id": "A2",
+          "covered": false,
+          "evidence": []
+        }
+      ],
+      "missingEvidence": [
+        "A1",
+        "A2"
+      ],
+      "reasons": [
+        {
+          "code": "change_not_passed",
+          "message": "change「story-driven-blueprint」gate 未 pass（unknown）",
+          "changeId": "story-driven-blueprint"
+        },
+        {
+          "code": "evidence_missing",
+          "message": "场景缺证据：A1, A2",
+          "scenarioIds": [
+            "A1",
+            "A2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "S-story-traceable-to-change",
+      "title": "故事与 change 可双向反查",
+      "asA": "产品拥有者",
+      "iWant": "从一条故事看到落地它的全部 change，也能从 change 看到它服务的全部故事",
+      "soThat": "迭代时知道改一条故事会牵动哪些 change，而不是靠记忆",
+      "roles": [
+        "R-owner",
+        "R-implementer"
+      ],
+      "domains": [
+        "yizuo-platform"
+      ],
+      "verdict": "ready",
+      "declaredStatus": "ready",
+      "tampered": false,
+      "changes": [
+        {
+          "changeId": "story-driven-blueprint",
+          "gateVerdict": "unknown",
+          "failingChecks": []
+        }
+      ],
+      "scenarios": [
+        {
+          "id": "A1",
+          "covered": false,
+          "evidence": []
+        },
+        {
+          "id": "A2",
+          "covered": false,
+          "evidence": []
+        }
+      ],
+      "missingEvidence": [
+        "A1",
+        "A2"
+      ],
+      "reasons": [
+        {
+          "code": "change_not_passed",
+          "message": "change「story-driven-blueprint」gate 未 pass（unknown）",
+          "changeId": "story-driven-blueprint"
+        },
+        {
+          "code": "evidence_missing",
+          "message": "场景缺证据：A1, A2",
+          "scenarioIds": [
+            "A1",
+            "A2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "S-blueprint-coauthor-draft",
+      "title": "蓝图人机共创产草稿，采用前文件不变",
+      "asA": "产品拥有者",
+      "iWant": "对 AI 说目标，AI 按蓝图模板分段提问并产出可逐字段采用的草稿",
+      "soThat": "写蓝图像聊天一样轻，但采用权始终在我手里",
+      "roles": [
+        "R-owner"
+      ],
+      "domains": [
+        "yizuo-platform"
+      ],
+      "verdict": "ready",
+      "declaredStatus": "ready",
+      "tampered": false,
+      "changes": [
+        {
+          "changeId": "story-driven-blueprint",
+          "gateVerdict": "unknown",
+          "failingChecks": []
+        }
+      ],
+      "scenarios": [
+        {
+          "id": "A1",
+          "covered": false,
+          "evidence": []
+        }
+      ],
+      "missingEvidence": [
+        "A1"
+      ],
+      "reasons": [
+        {
+          "code": "change_not_passed",
+          "message": "change「story-driven-blueprint」gate 未 pass（unknown）",
+          "changeId": "story-driven-blueprint"
+        },
+        {
+          "code": "evidence_missing",
+          "message": "场景缺证据：A1",
+          "scenarioIds": [
+            "A1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "S-story-proposal-inbox",
+      "title": "agent 提议的新故事先进提案箱（未批）",
+      "asA": "主理人",
+      "iWant": "提案岗扫代码与领域发现的缺口以「故事提案」进箱，我逐条批/驳",
+      "soThat": "agent 能主动找活，但不能绕过我把想法写成蓝图",
+      "roles": [
+        "R-steward"
+      ],
+      "domains": [
+        "yizuo-platform"
+      ],
+      "verdict": "draft",
+      "declaredStatus": "draft",
+      "tampered": false,
+      "changes": [],
+      "scenarios": [
+        {
+          "id": "A1",
+          "covered": false,
+          "evidence": []
+        }
+      ],
+      "missingEvidence": [
+        "A1"
+      ],
+      "reasons": [
+        {
+          "code": "not_approved",
+          "message": "story 仍是 draft（未批），数据再绿也不算 verified"
+        },
+        {
+          "code": "no_linked_change",
+          "message": "没有关联 change——故事还没有落地载体"
+        },
+        {
+          "code": "evidence_missing",
+          "message": "场景缺证据：A1",
+          "scenarioIds": [
+            "A1"
+          ]
+        }
+      ]
+    }
+  ],
+  "sourceFile": "product-blueprints/yizuo.yaml",
+  "parseError": null,
+  "validation": {
+    "ok": true,
+    "errors": [],
+    "warnings": []
+  }
+}

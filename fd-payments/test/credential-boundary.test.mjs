@@ -1,0 +1,127 @@
+// ── 凭据边界 + 口径不变量（tasks 5.1 / 5.2 / 5.3）─────────────────────────────
+//
+// 两条静态闸（跑在 `node --test` 里，CI 每次都会过一遍，不靠人肉 grep）：
+//
+//   1. **凭据边界**：5 个迁移模块的代码行里不得出现 sub2api admin 客户端，
+//      也不得出现 admin/mint 凭据 env。全仓（server/ gateway/ agent-runner/
+//      lib/ fd-payments/）import `lib/sub2api-admin.js` 的**只允许**一个文件：
+//      fd-payments/src/gateway-admin.js（credential boundary）。
+//      scripts/ 与 facet/ 不在本批改动面（scripts 是运维/探针工具），故意不扫。
+//
+//   2. **口径不变量**：迁移只换工厂，钱的口径一行不动 —— 市场成交仍是
+//      `mkt_<rowId>` 扣 / `mkt_ref_<rowId>` 补、仍是 subtract/add、仍按
+//      chargeUsd 结算、余额闸仍是 `balance < charge` 拒；外部回合结算仍是
+//      minutes×rate 四舍五入到 4 位、仍拿 usage_id 当幂等键、仍是 subtract。
+//      这些字符串就是线上字节的口径，被改掉必须让本测试先红。
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import path from "node:path";
+
+import { createSub2apiClient } from "../../lib/sub2api-admin.js";
+import { createGatewayAdmin } from "../src/gateway-admin.js";
+
+const ROOT = path.resolve(import.meta.dirname, "../..");
+
+const MIGRATED_MODULES = [
+  "server/turn-pricing.js",
+  "gateway/market.js",
+  "gateway/packs.js",
+  "gateway/packs-internal-routes.js",
+  "agent-runner/manager.js",
+];
+
+/** 去掉整行注释（// 与块注释的星号行）——只看代码，注释里提名字不是凭据。 */
+function codeLines(source) {
+  return source
+    .split("\n")
+    .filter((line) => {
+      const trimmed = line.trim();
+      return !(trimmed.startsWith("//") || trimmed.startsWith("/*") || trimmed.startsWith("*") || trimmed.startsWith("*/"));
+    })
+    .join("\n");
+}
+
+function walk(dir, out = []) {
+  const absolute = path.join(ROOT, dir);
+  for (const name of readdirSync(absolute)) {
+    if (name === "node_modules" || name === ".git") continue;
+    const relative = path.join(dir, name);
+    const stats = statSync(path.join(ROOT, relative));
+    if (stats.isDirectory()) walk(relative, out);
+    else out.push(relative);
+  }
+  return out;
+}
+
+test("凭据边界：5 个迁移模块不 import admin 客户端、不读 admin/mint 凭据", () => {
+  const offenders = [];
+  for (const file of MIGRATED_MODULES) {
+    const code = codeLines(readFileSync(path.join(ROOT, file), "utf8"));
+    if (code.includes("sub2api-admin")) offenders.push(`${file}: import sub2api-admin`);
+    if (/\bSUB2API_(ADMIN|MINT)_KEY\b/.test(code)) offenders.push(`${file}: reads admin/mint credential env`);
+    if (/\bcreateSub2apiClient\b/.test(code)) offenders.push(`${file}: constructs the admin client directly`);
+  }
+  assert.deepEqual(offenders, [], "迁移模块必须零 admin 凭据（凭据只在 fd-payments 内部解析）");
+});
+
+test("凭据边界：全仓只有 fd-payments/src/gateway-admin.js import admin 客户端", () => {
+  const files = ["server", "gateway", "agent-runner", "lib", "fd-payments"].flatMap((dir) => walk(dir));
+  // 测试目录豁免：parity 用例必须直接驱动基线客户端才能证明「换工厂没换协议」。
+  const importers = files
+    .filter((file) => !file.startsWith("fd-payments/test/"))
+    .filter((file) => /from\s+["'][^"']*sub2api-admin\.js["']/.test(readFileSync(path.join(ROOT, file), "utf8")));
+  assert.deepEqual(importers, ["fd-payments/src/gateway-admin.js"], `admin 客户端的 importer 只剩凭据边界，实际：${importers.join(", ")}`);
+});
+
+test("凭据边界：agent-runner 早已零凭据（第 5 个模块不需要改动）", () => {
+  const code = codeLines(readFileSync(path.join(ROOT, "agent-runner/manager.js"), "utf8"));
+  assert.equal(/adjustBalance\s*\(/.test(code), false, "runner 不应直接调网关余额调整");
+  assert.equal(code.includes("SUB2API_"), false, "runner 不应读任何 SUB2API_* env");
+});
+
+test("凭据边界：端口面覆盖 createGatewayAdmin 的每一个方法", () => {
+  const legacy = createSub2apiClient({ adminKey: "k" });
+  const port = createGatewayAdmin({ adminKey: "k" });
+  const missing = Object.keys(legacy).filter((name) => typeof port[name] !== "function");
+  assert.deepEqual(missing, [], `端口缺方法：${missing.join(", ")}`);
+  for (const extra of ["describe"]) assert.equal(typeof port[extra], "function");
+});
+
+test("凭据边界：usage 读面（2.4）走 fd-payments 端口，不自己贴 admin 键", () => {
+  // 这个模块曾经用 SUB2API_ADMIN_KEY 自己拼 x-api-key 打 admin usage 门。
+  // 2.4 之后 admin 门只经 fd-payments 的端口（readUsageRows）；用户门
+  // （LLM_BASE_URL + LLM_API_KEY）仍是它自己的 fallback，不属 admin 凭据。
+  const code = codeLines(readFileSync(path.join(ROOT, "server/sub2api-usage.js"), "utf8"));
+  assert.equal(code.includes('"x-api-key"'), false, "usage 读面不得自己附 admin 凭据");
+  assert.match(code, /from\s+["'][^"']*fd-payments\/src\/index\.js["']/, "usage 读面必须从 fd-payments 拿端口");
+  assert.match(code, /\.readUsageRows\s*\(/, "admin 门必须走端口的行读，而不是自建 HTTP 请求");
+});
+
+test("口径不变量：市场成交的扣款/退款/余额闸逐条未动", () => {
+  const source = readFileSync(path.join(ROOT, "gateway/market.js"), "utf8");
+  const pins = [
+    'operation: "subtract"',
+    'operation: "add"',
+    "idempotencyKey: `mkt_${row.id}`",
+    "idempotencyKey: `mkt_ref_${refund.id}`",
+    "amountUsd: row.chargeUsd",
+    "amountUsd: refund.chargeUsd",
+    "if (balance < charge)",
+    "shortfallUsd: round2(charge - balance)",
+  ];
+  const absent = pins.filter((pin) => !source.includes(pin));
+  assert.deepEqual(absent, [], `市场资金口径被改动：${absent.join(" | ")}`);
+});
+
+test("口径不变量：外部回合结算（host-settle）的金额与幂等键逐条未动", () => {
+  const source = readFileSync(path.join(ROOT, "gateway/packs-internal-routes.js"), "utf8");
+  const pins = [
+    "const amount = Number((minutes * rate).toFixed(4));",
+    "idempotencyKey: usage_id",
+    'operation: "subtract"',
+    "if (registry.hostSettlement(usage_id))",
+  ];
+  const absent = pins.filter((pin) => !source.includes(pin));
+  assert.deepEqual(absent, [], `外部回合结算口径被改动：${absent.join(" | ")}`);
+});

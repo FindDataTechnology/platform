@@ -1,0 +1,45 @@
+---
+name: tide-onboard
+description: 装完 tide 后第一次自检：判断当前 harness 在哪一档（命令/Bash、MCP 工具、纯对话），给出可行动的下一步命令。tide 命令找不到、刚换了一个 harness、或不知道从哪开始时使用。
+allowed-tools: Bash(tide:*), Bash(facet:*), Bash(npx:*)
+license: MIT
+metadata:
+  author: finddata
+  version: "1.6.0"
+---
+
+# 装完先自检（tide-onboard）
+装完 tide-guide 的第一站。自检没跑完不要派发——先答出「我在哪一档、缺什么、下一步敲什么」。
+
+## 第 1 步：找入口（逐级试，命中即停）
+```bash
+if command -v tide >/dev/null; then tide --help | head -1
+elif command -v facet >/dev/null; then facet tide --help | head -1
+else npx --yes @finddatatechnology/facet tide --help | head -1; fi
+```
+三级语义等价：同一个 CLI，只是入口不同（`npx` 那级需要网络）。后续所有 `tide …` 换成本次命中的**同一前缀**；三级全不通 → 直接跳到第 3 步的对话档。
+
+## 第 2 步：体检（只读，不改环境）
+```bash
+facet doctor
+facet harness list
+```
+`facet` 不在 PATH 时，用第 1 步命中的 `npx --yes @finddatatechnology/facet …` 前缀跑同两条。每条 ✗ 翻成「缺什么 + 下一步敲什么」，不要只贴原始输出。
+
+## 第 3 步：按档给下一步
+| 档位 | 判据 | 能做什么 | 不能做什么 |
+|---|---|---|---|
+| 命令档 | 第 1 步命中 `tide` 或 `facet tide` | 全部：status / dispatch / ask / merge；status 给真实台账或诚实的「还没有波次」 | — |
+| 工具档 | 无命令面，有 MCP/工具面 | 查安装与市场；本地台账请用户跑 `tide status --json` 后贴回 | 不能声称自己跑过命令 |
+| 对话档 | 无 Bash、无工具 | 给可复制的命令清单与能力边界 | 同上；不能伪造派发结果或任务状态 |
+
+三档都不得以空答案收尾，也不得假称执行过没执行的命令。
+
+## 第 4 步：第一次派发前
+- **一个 ACP agent 都没有**：`tide dispatch … --dry-run` 只验计划、不派发、不留 open 波次；真要跑用 `--harness dsh`——内建会话线，只需 `facet provider` 的模型键，不需要 ACP worker。
+- **没有角色包**：默认角色包路径不存在时真派会被拒；给 `--pack <role-pack>`，或显式 `--no-role`——后者丢失实施岗约束，只用于 A/B 对照，**不等于默认**。
+
+## 失败了怎么办
+- `tide: command not found` → 回第 1 步换前缀（`facet tide …` / `npx …`），不要再敲裸 `tide`。
+- `facet: command not found` → `npx --yes @finddatatechnology/facet …`（需要网络）；仍不可用就落到对话档。
+- doctor 有 ✗ → 按它给的下一步逐条做；全 ✓ 再派发。

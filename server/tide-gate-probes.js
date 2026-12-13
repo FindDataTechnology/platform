@@ -1,0 +1,464 @@
+// ── Tide gate probes (wire-tide-gate-verdict-into-settle 2.3) ────────────────
+//
+// `runTideGate` judges four machine checks, and the settle path must hand it a
+// REAL verdict wherever the host already has one. Two of those verdicts live
+// outside the dispatcher's own process, so they get one probe each:
+//
+//   · openspec — the change's own contract still validates. The probe runs
+//     `openspec validate <changeId> --strict --json` in the project root and
+//     reads the PARSED item verdict. Exit codes alone are not trusted: the CLI
+//     exits 0 both for a valid change and for an unknown item (it reports the
+//     latter as a `status` block), and a non-zero exit for a change with
+//     validation errors is not guaranteed either — the JSON item is the one
+//     signal that distinguishes pass from fail.
+//   · ci — a CI verdict written by the CI lane into a file the host names
+//     (`TIDE_CI_VERDICT_FILE` or the dispatcher's `ciVerdictFile`). No file is
+//     not "green": the closest honest answer when nobody wrote a verdict is
+//     `unknown`, which the gate refuses to fold into pass.
+//
+// Both probes are honest in the one direction that matters: an absent tool, an
+// absent root, an unreadable file or unparseable output degrades to `unknown`
+// and never to `pass` or to a fabricated `fail`.
+//
+// One case is NOT `unknown` (tide-runtime-truth 1.1): a repo with no git remote
+// at all. CI has nowhere to run there, so "nobody wrote a verdict" is not a
+// missing judge — there is no judge to miss. That third word is
+// `not_applicable`, and it is only ever emitted when ALL three predicate
+// sources are absent (no verdict file, no ci-snapshot, no remote) so a repo
+// that CAN be judged never loses its judge to this path.
+
+import { execFile, execFileSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { promisify } from "node:util";
+import { TASK_FIELDS } from "./tide-task-fields.js";
+
+const execFileAsync = promisify(execFile);
+
+const OPENSPEC_TIMEOUT_MS = 30_000;
+const OPENSPEC_MAX_BUFFER = 8 * 1024 * 1024;
+const TAIL_CHARS = 400;
+
+/** Keep only the tail of a CLI blob: evidence is a sample, not a transcript. */
+function tail(value, n = TAIL_CHARS) {
+  const text = typeof value === "string" ? value : "";
+  return text.length > n ? `…${text.slice(-n)}` : text;
+}
+
+function errorText(err) {
+  return String(err?.message ?? err ?? "unknown error");
+}
+
+/**
+ * Build the `probes.openspecValidate` hook for one task run.
+ *
+ * `root` is the OpenSpec project root (a worktree checkout carries `openspec/`).
+ * A route that cannot locate it — no cwd, no root, missing directory, missing
+ * CLI — returns `unknown` with the reason, so the gate reports the openspec
+ * check as unjudged instead of silently green.
+ */
+export function buildOpenSpecProbe({
+  root = null,
+  timeoutMs = OPENSPEC_TIMEOUT_MS,
+  exec = execFileAsync,
+} = {}) {
+  return async function openspecValidate(task) {
+    const changeId = task?.[TASK_FIELDS.changeId];
+    if (!changeId || typeof changeId !== "string") {
+      return { status: "unknown", reason: "task carries no changeId" };
+    }
+    if (!root || typeof root !== "string") {
+      return { status: "unknown", reason: "openspec root not configured (no worktree cwd)" };
+    }
+    if (!existsSync(root)) {
+      return { status: "unknown", reason: `openspec root missing: ${root}` };
+    }
+
+    let stdout = "";
+    try {
+      const r = await exec("openspec", ["validate", String(changeId), "--strict", "--json", "--no-interactive"], {
+        cwd: root,
+        timeout: timeoutMs,
+        maxBuffer: OPENSPEC_MAX_BUFFER,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      stdout = r?.stdout ?? "";
+    } catch (err) {
+      // A spawn failure never ran anything; a killed run never finished judging.
+      // Neither may be read as a verdict.
+      if (err?.code === "ENOENT") return { status: "unknown", reason: "openspec CLI not installed" };
+      if (err?.killed === true || err?.signal) return { status: "unknown", reason: "openspec validate timed out" };
+      stdout = err?.stdout ?? "";
+      // A non-zero exit may still carry the JSON item; without one there is no
+      // verdict to read.
+      if (!stdout.trim()) {
+        return { status: "unknown", reason: `openspec validate could not run: ${errorText(err)}` };
+      }
+    }
+    const verdict = openspecVerdict(stdout, String(changeId));
+    // Archived changes read as ambiguous to the active-face validate; retry on
+    // the archived face before giving up (the gate must not kill a card whose
+    // archival IS its success state — 2026-12-11).
+    // Two active-face symptoms both mean "this change may have been archived":
+    //   · "Ambiguous item …"  — an archived change AND a same-named spec exist;
+    //   · "Unknown item …"    — only the archived change exists (no spec
+    //     collision), which is the COMMON case (measured 2026-12-11 on
+    //     decouple-local-from-registry: the ambiguity-only trigger missed it).
+    // A genuine typo also lands here; the archived face just won't match it and
+    // the verdict honestly stays unknown.
+    // A THIRD active-face symptom: an archived change whose specs were synced
+    // at archive time now fails with "No deltas found" (the active face sees
+    // the leftover change dir's specs/ as empty deltas). Same remedy — ask the
+    // archived face; a live change genuinely missing deltas will still fail
+    // there (archived face reports it invalid), so this cannot launder a real
+    // contract error.
+    const archivedSymptom = verdict.status === "unknown" && /ambiguous|unknown item/i.test(String(verdict.reason ?? ""))
+      || verdict.status === "fail" && /no deltas found/i.test(String(verdict.reason ?? ""));
+    if (archivedSymptom) {
+      // `validate --archived` exits 1 whenever ANY archived entry has
+      // unfinished tasks — the JSON we need is still on stdout, so read the
+      // error's stdout too (the first live run swallowed it and stayed
+      // unknown against a perfectly archived change).
+      let archivedOut = "";
+      try {
+        const a = await exec("openspec", ["validate", "--archived", "--json", "--no-interactive"], {
+          cwd: root,
+          timeout: timeoutMs,
+          maxBuffer: OPENSPEC_MAX_BUFFER,
+          encoding: "utf8",
+          stdio: ["ignore", "pipe", "pipe"],
+        });
+        archivedOut = a?.stdout ?? "";
+      } catch (err) {
+        archivedOut = err?.stdout ?? "";
+      }
+      if (archivedOut.trim()) {
+        const archived = archivedVerdict(archivedOut, String(changeId));
+        if (archived.status !== "unknown") return archived;
+      }
+    }
+    return verdict;
+  };
+}
+
+/**
+ * The JSON→verdict mapping, split out so it has one definition. Only a parsed
+ * item's `valid` flag can produce pass/fail; anything else is unknown.
+ */
+export function openspecVerdict(stdout, changeId) {
+  let parsed;
+  try {
+    parsed = JSON.parse(String(stdout ?? ""));
+  } catch {
+    return { status: "unknown", reason: "openspec output is not JSON" };
+  }
+
+  if (Array.isArray(parsed?.items)) {
+    const items = parsed.items;
+    // One requested change normally returns exactly one item; a single-item
+    // response is accepted when the ids do not match verbatim (older CLI).
+    const item = items.find((i) => i?.id === changeId) ?? (items.length === 1 ? items[0] : null);
+    if (!item) return { status: "unknown", reason: `openspec reported no verdict for ${changeId}` };
+    if (item.valid === true) return { status: "pass", output: "valid" };
+    if (item.valid === false) {
+      const issues = Array.isArray(item.issues) ? item.issues : [];
+      const errors = issues.filter((i) => String(i?.level ?? i?.severity ?? "").toUpperCase() === "ERROR");
+      const named = (errors.length > 0 ? errors : issues).map((i) => i?.message).filter(Boolean);
+      return {
+        status: "fail",
+        reason: named.length > 0 ? named.join("; ") : `openspec rejected ${changeId}`,
+        output: tail(JSON.stringify(issues)),
+      };
+    }
+    return { status: "unknown", reason: "openspec returned an item without a valid flag" };
+  }
+
+  // The CLI's non-item shape: `{status:[{severity,code,message}]}`. An unknown
+  // item means the contract could not be located here, which is not a failure.
+  const statuses = Array.isArray(parsed?.status) ? parsed.status : [];
+  const first = statuses[0];
+  return {
+    status: "unknown",
+    reason: first?.message ?? "openspec returned no item verdict",
+    code: first?.code ?? null,
+  };
+}
+
+/**
+ * The ARCHIVED fallback, split out for one caller shape: a change that has been
+ * archived makes `validate <id>` answer `ambiguous_item` (archive renamed it to
+ * `<date>-<id>` while the merged spec now carries the bare id) — the archived
+ * change then LOOKS dead to the gate even though its archival is exactly the
+ * success state (measured 2026-12-11, audit-ledger-plugin; b5's equivalent
+ * manual judgment confirmed valid:true). Falls back to `--archived --json` and
+ * matches the id by its `<date>-` prefix; tasks-all-ticked is part of valid.
+ */
+export function archivedVerdict(stdout, changeId) {
+  let parsed;
+  try {
+    parsed = JSON.parse(String(stdout ?? ""));
+  } catch {
+    return { status: "unknown", reason: "openspec --archived output is not JSON" };
+  }
+  const items = Array.isArray(parsed?.items) ? parsed.items : [];
+  const item = items.find((i) => i?.id === changeId || String(i?.id ?? "").endsWith(`-${changeId}`));
+  if (!item) return { status: "unknown", reason: `no archived entry matches ${changeId}` };
+  if (item.valid === true) return { status: "pass", output: `archived as ${item.id}` };
+  return { status: "fail", reason: `archived entry ${item.id} is invalid`, output: tail(JSON.stringify(item.issues ?? [])) };
+}
+
+/**
+ * Build the `probes.ci` hook from a verdict file the CI lane writes:
+ *
+ *   { "status": "pass"|"fail", "runId": "...", "url": "...", "reason": "..." }
+ *
+ * Anything other than a readable file carrying pass|fail is `unknown` — a
+ * verdict nobody wrote is not a green run.
+ */
+export function buildCiProbe({ file = null, read = readFileSync } = {}) {
+  return async function ciProbe() {
+    if (!file || typeof file !== "string") {
+      return { status: "unknown", reason: "CI verdict file not configured" };
+    }
+    let raw;
+    try {
+      raw = read(file, "utf8");
+    } catch (err) {
+      return { status: "unknown", reason: `CI verdict unreadable: ${path.basename(file)}`, error: errorText(err) };
+    }
+    let verdict;
+    try {
+      verdict = JSON.parse(String(raw ?? ""));
+    } catch {
+      return { status: "unknown", reason: "CI verdict file is not JSON" };
+    }
+    const status = verdict?.status;
+    if (status !== "pass" && status !== "fail") {
+      return { status: "unknown", reason: `CI verdict status '${String(status)}' is not pass|fail` };
+    }
+    return {
+      status,
+      runId: verdict.runId ?? null,
+      url: verdict.url ?? null,
+      reason: verdict.reason ?? null,
+      at: verdict.at ?? null,
+    };
+  };
+}
+
+// ── ci `not_applicable`: a repo with no remote has no CI to judge ───────────
+//
+// G8 sub-item (tide-runtime-truth 1.1). A local-only repo (b7's jobseeker-presets
+// was the first) has no GitHub slug, no snapshot commit and no verdict file, so
+// every CI predicate source is absent. The old probe answered `unknown`, which
+// is the word for "cannot judge" — but nothing here is unjudgeable: the judge
+// does not exist. Reading that as unknown keeps the card permanently
+// undecidable (a ci check that can never become pass), while reading it as
+// `pass` would be a fabricated green. The honest third word is
+// `not_applicable`.
+//
+// The decision is pure and takes its observations as arguments (remotes read by
+// `gitRemoteNamesOf`), so the three-condition rule is testable without a repo:
+//   file  — a CI verdict file exists (`TIDE_CI_VERDICT_FILE` / `ciVerdictFile`)
+//   snapshotSha — a ci-snapshot commit was handed in (`tide-regate --ci-snapshot`)
+//   remotes — the repo's git remotes; ANY remote keeps the old path
+// Absent means ABSENT: an unreadable repo returns remotes=null and this answers
+// null (never "no remote") — a probe must not launder "could not read" into
+// "not applicable".
+
+/** The one reason a `not_applicable` ci check carries (tasks.md 1.1 wording). */
+export const NO_CI_PREDICATE_REASON = "no CI predicate source for a remote-less repo";
+
+/**
+ * A repo's git remote names, or null when they cannot be read (no path, not a
+ * repo, git missing). null is "cannot tell" and must never be read as [].
+ */
+export function gitRemoteNamesOf(loc, { exec = execFileSync } = {}) {
+  if (typeof loc !== "string" || loc.trim() === "") return null;
+  try {
+    const out = exec("git", ["-C", loc, "remote"], {
+      encoding: "utf8",
+      timeout: 5_000,
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    return String(out ?? "").split("\n").map((l) => l.trim()).filter(Boolean);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The `not_applicable` verdict for a card whose ci predicate cannot exist, or
+ * null when a predicate source is present (the normal chain judges then).
+ *
+ * ALL THREE must be absent; one source is enough to keep the old path, so a
+ * repo that CAN be judged never silently loses its judge.
+ */
+export function ciNotApplicableOf({ file = null, snapshotSha = null, remotes = null } = {}) {
+  if (file) return null;
+  if (snapshotSha) return null;
+  if (!Array.isArray(remotes)) return null;
+  if (remotes.length > 0) return null;
+  return { status: "not_applicable", reason: NO_CI_PREDICATE_REASON };
+}
+
+/**
+ * Build the `probes.ci` hook for a remote-less repo, or NULL when this card has
+ * a CI predicate source after all.
+ *
+ * Returning null (not a probe that answers `unknown`) is deliberate: the caller
+ * must leave the existing chain untouched for every other repo — a wire that
+ * always overrides ci would replace the github/snapshot bridge with a weaker
+ * probe, which is how a working judge gets lost.
+ */
+export function buildCiNotApplicableProbe({
+  repoLoc = null,
+  file = null,
+  snapshotSha = null,
+  envFile = process.env.TIDE_CI_VERDICT_FILE ?? null,
+  exec = execFileSync,
+} = {}) {
+  const verdict = ciNotApplicableOf({
+    file: file ?? envFile ?? null,
+    snapshotSha,
+    remotes: gitRemoteNamesOf(repoLoc, { exec }),
+  });
+  if (!verdict) return null;
+  return async function ciNotApplicable() {
+    return { ...verdict };
+  };
+}
+
+/**
+ * Build the `probes.ci` hook that asks GITHUB for the real CI verdict on a
+ * commit — not a locally-written file nobody produces. When the task's repo is
+ * a GitHub slug (owner/name) and a commit sha is known, `gh run list --commit`
+ * answers "did CI pass on this exact commit". Anything else (not GitHub, gh
+ * missing, no runs yet) is `unknown` — a verdict we did not read is never green.
+ *
+ * This is what makes "GitHub CI 作判据" true: the gate queries the remote CI,
+ * rather than trusting a verdict file some lane would have to write.
+ *
+ * @param {{ slug: string, sha: string, workflow?: string|null, gh?: string }} opts
+ *   slug — "owner/name"; sha — the commit; workflow — optional workflow file name
+ */
+export function buildGithubCiProbe({ slug, sha, fallbackSha = null, workflow = null, gh = "gh", exec = null } = {}) {
+  return async function githubCiProbe() {
+    if (!slug || !sha) return { status: "unknown", reason: "repo slug or commit sha not provided for CI probe" };
+    const run = exec ?? promisify(execFile);
+    // `gh run list --commit` matches the FULL 40-char sha only; a short sha (from
+    // the task card) returns []. Resolve it first when we were handed a short one.
+    let full = String(sha);
+    // A gitee-side baseSha does not exist in the public mirror at all — CI runs
+    // on the SNAPSHOT commit, whose message names its gitee base ("snapshot:
+    // paas gitee/main <sha>"). Map through that before giving up (measured
+    // 2026-12-11: ready tasks carry private-repo shas, so ci was unfetchable).
+    // Map a gitee-side sha (a task baseSha, or a repo's gitee/main) to the
+    // public SNAPSHOT commit that names it, via the commit message. Returns the
+    // 40-char snapshot sha or null. Commit messages carry 7-char gitee shas; task
+    // cards carry 9-40 — match both prefixes.
+    const mapThroughSnapshot = async (candidate) => {
+      if (String(candidate).length < 7) return null;
+      try {
+        // jq needs ESCAPED \t and \n inside its string literal — a real tab or
+        // newline (what a plain JS "\t" becomes) makes jq reject the program,
+        // and the catch below would silently eat the whole mapping.
+        const jqProgram = '.[] | "\\(.sha)\\t\\(.commit.message | split("\\n")[0])"';
+        const { stdout: snapOut } = await run(gh, ["api", `repos/${slug}/commits?per_page=60`, "--jq", jqProgram], { timeout: 30_000, maxBuffer: 8 << 20 });
+        const prefixes = [String(candidate).slice(0, 9), String(candidate).slice(0, 7)];
+        const hit = String(snapOut ?? "").split("\n").map((l) => l.split("\t")).find(([, msg]) => msg && prefixes.some((pfx) => msg.includes(pfx)));
+        return hit && /^[0-9a-f]{40}$/.test(hit[0]) ? hit[0] : null;
+      } catch { return null; }
+    };
+    const mapped = await mapThroughSnapshot(full);
+    if (mapped) full = mapped;
+    // Resolve a short sha to its full 40 onto the public mirror. A worktree HEAD
+    // that was never pushed does NOT resolve here — that is the electrify 4.x
+    // gap, and it must fall THROUGH to the pushed-base fallback below, not
+    // return early (the early return was a real bug: the fallback only fired on
+    // "resolved but no run", never on "cannot resolve at all").
+    let resolveError = null;
+    if (full.length < 40) {
+      try {
+        const { stdout } = await run(gh, ["api", `repos/${slug}/commits/${full}`, "--jq", ".sha"], { timeout: 20_000 });
+        const resolved = String(stdout ?? "").trim();
+        if (/^[0-9a-f]{40}$/.test(resolved)) full = resolved;
+      } catch (err) {
+        resolveError = `cannot resolve commit ${String(sha).slice(0, 9)}: ${String(err?.message ?? err).slice(0, 120)}`;
+      }
+    }
+    if (resolveError && !fallbackSha) return { status: "unknown", reason: resolveError };
+    const listMine = async (commit) => {
+      const args = ["run", "list", "--repo", slug, "--commit", commit, "--limit", "20", "--json", "name,status,conclusion,workflowName,databaseId,headSha"];
+      const { stdout } = await run(gh, args, { timeout: 30_000, maxBuffer: 8 << 20 });
+      let runs;
+      try { runs = JSON.parse(stdout || "[]"); } catch { runs = []; }
+      return runs.filter((r) => !workflow || (r.workflowName === workflow || (r.name && r.name.includes(workflow))));
+    };
+    let mine = [];
+    if (!resolveError) {
+      try {
+        mine = await listMine(full);
+      } catch (err) {
+        if (!fallbackSha) return { status: "unknown", reason: `gh run list failed: ${String(err?.message ?? err).slice(0, 160)}` };
+        resolveError = `gh run list failed: ${String(err?.message ?? err).slice(0, 160)}`;
+      }
+    }
+    // A task dispatched from an unpushed worktree carries the worktree HEAD as
+    // baseSha — a commit the public mirror never saw and CI never ran. That is
+    // the ELECTRIFY 4.x structural gap (measured 2026-12-11: 20 ready tasks,
+    // none of their baseShas map to a CI run). The honest bridge: when the
+    // primary commit has no run, judge the repo's PUSHED base (gitee/main →
+    // snapshot) instead — a green there means the code the task branched from
+    // passed CI. Only a run we actually read becomes a verdict.
+    if (mine.length === 0 && fallbackSha && String(fallbackSha) !== full) {
+      const mappedFallback = await mapThroughSnapshot(fallbackSha);
+      const fallbackFull = mappedFallback ?? String(fallbackSha);
+      try {
+        const fbMine = await listMine(fallbackFull);
+        if (fbMine.length > 0) {
+          mine = fbMine;
+          full = fallbackFull;
+        }
+      } catch { /* fallback is best-effort; stay unknown below */ }
+    }
+    if (mine.length === 0) {
+      if (resolveError) return { status: "unknown", reason: resolveError };
+      return { status: "unknown", reason: `no CI run for commit ${full.slice(0, 9)} yet${fallbackSha ? ` (nor for its pushed base ${String(fallbackSha).slice(0, 9)})` : ""}` };
+    }
+    const bad = mine.filter((r) => r.conclusion && r.conclusion !== "success" && r.conclusion !== "skipped");
+    const pending = mine.filter((r) => !r.conclusion || r.status !== "completed");
+    const pick = (r) => ({ runId: r.databaseId ?? null, url: r.databaseId ? `https://github.com/${slug}/actions/runs/${r.databaseId}` : null, reason: `${r.workflowName ?? r.name ?? "CI"}: ${r.conclusion || r.status}` });
+    if (bad.length) return { status: "fail", ...pick(bad[0]), failures: bad.map((r) => `${r.workflowName ?? r.name}:${r.conclusion}`) };
+    if (pending.length) return { status: "unknown", reason: `CI still running (${pending.length})`, ...pick(pending[0]) };
+    return { status: "pass", ...pick(mine[0]), runs: mine.length };
+  };
+}
+
+/**
+ * Build an acceptance probe kind `http-status` — a REMOTE surface check for a
+ * deployed/browser target (ego-driven pages hit the same URL). Returns
+ * pass when the URL answers with the expected status, fail on a definite wrong
+ * status, unknown when it cannot be reached (a network blip is not a code fail).
+ *
+ *   acceptance: [{ kind: "http-status", target: "https://.../api/config", expect: 200 }]
+ */
+export function buildHttpStatusProbe({ fetchImpl = globalThis.fetch, timeoutMs = 15_000 } = {}) {
+  return async function httpStatus(item) {
+    const url = typeof item?.target === "string" ? item.target : null;
+    if (!url) return { id: item?.id, status: "unknown", reason: "http-status needs a target URL" };
+    const want = Number(item?.expect ?? 200);
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      const res = await fetchImpl(url, { method: item?.method ?? "GET", signal: ctrl.signal, redirect: "manual" });
+      const status = res.status === want ? "pass" : "fail";
+      return { id: item?.id, status, evidence: { url, got: res.status, want } };
+    } catch (err) {
+      return { id: item?.id, status: "unknown", reason: `unreachable: ${String(err?.message ?? err).slice(0, 120)}` };
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+}
