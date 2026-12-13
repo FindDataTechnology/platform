@@ -224,7 +224,9 @@ function main() {
       for (const fx of filedFixes) console.log(`  🛠 filed ${fx.changeId}${fx.dryRun ? " (dry-run)" : ""} — the pump will ignite it`);
     }
     if (!dryRun) {
-      recordCiRed(ready, snap);
+      // failed lives on CHECKS, not the snapshot object (12-13: passing `snap`
+      // made every red tick die here before writing any ci_red — 0 events ever).
+      recordCiRed(ready, { sha: snap.sha, failed: checks.failed });
       state.processed.push(`red:${snap.sha}`);
       state.processed = state.processed.slice(-100);
       state.lastProcessed = { sha: snap.sha, at: Date.now(), conclusion: "red-reported" };
