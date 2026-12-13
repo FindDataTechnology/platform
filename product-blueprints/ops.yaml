@@ -220,3 +220,7 @@ history:
   - version: 7
     date: 2026-12-14
     note: us-edge-multi-live 挂 edge-entry-multi-live（入口机多活：DNS 双 A、双机同配置、000/502 分流告警）
+  - version: 8
+    date: 2026-12-14
+    note: A3 判据去集群节点名（公开快照 scrub 规则：内部部署细节不随公开快照外发），判据语义不变
+

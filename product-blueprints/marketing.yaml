@@ -1,0 +1,166 @@
+# 产品蓝图：marketing（柏讯 Wire · 营销（信号 → 线索 → 战役））
+#
+# 依据（每条现状断言都带仓内路径 + 行号，逐条 sed -n 复验）：
+# - web/public/domains.json:2004-2265 marketing 领域条目：id=marketing / visibility=public（:2004-2005）、
+#   label=营销（信号→线索→战役）（:2006）、tagline（:2008-2009）、line=wire（:2010-2012）、
+#   entry web https://marketing.finddatatech.cloud/（:2013-2018）、access=public（:2019）、
+#   problem（:2025）、3 条 outcomes（:2027-2040）、included.packs=[]、mcp=[market-public,
+#   marketing-signals]（:2079-2087）、boundaries（:2088-2097：境外信号依赖出口层可能延迟/失败，
+#   能力边界以实际返回与凭据为准）、distinct（:2112）、solves（:2114-2145：落地页四条线+客服台、
+#   fd-proxy-service 18.9s/9 信号、list_entities 56 国实体）。
+# - web/public/domains.json:2150-2212 demo：prompt（:2152）、expected.source=market-public/
+#   list_entities MCP、as_of=2026-12-06（:2176-2181）、sample 真实回执（:2201-2206：entity_type=country、
+#   count=3、total_count=56、rows 含 id/code/name_en/name_zh/anchors[datacommons/wbgapi/worldbank/
+#   wto-eping]、source=market-public/list_entities MCP、as_of=2026-12-06）、
+#   channel_evidence product「marketing.finddatatech.cloud 200」verified_at=2026-11-30（:2207-2212）。
+# - web/public/domains.json:2214-2217 status.kind=available / last_verified=2026-11-30；
+#   :2219-2226 evidence.public_ok=true / click_ok=true / fresh=true（checked_at 2026-12-06）；
+#   :2232-2238 faces web marketing.finddatatech.cloud（verified_at 2026-11-30）。
+# - market-catalog.json:393-401 market-public：公开只读数据面（14 tools，浏览已核验概念/实体、
+#   解析实体、按实体+概念读真实数据行、四个垂类公开名录/序列），写面/爬取控制/策略/认证/覆盖报告
+#   一律不在本面；:409-417 marketing-signals：只读面 signals_recent / signals_by_entity，
+#   只陈述可查公开事实、无任何对外触达能力。
+# - market-annotations.json:17674（market-public 注解头）、:18091（marketing-signals 注解头）。
+#
+# 诚实性发现（负向对照，不进入 ready 判据）：两只注册 MCP（market-catalog.json:393-417）都没有
+# lead 或 campaign 工具——「信号→线索→战役」链条在工具面没有登记实现；marketing-signals 只读
+# signals_recent / signals_by_entity，market-public 只读实体/概念/值。domains.json:2114-2145 的
+# solves 散文声称该链路与 fd-proxy-service 境外抓取（18.9s / 9 信号），但本仓无该境外抓取的带日期
+# 结构化回执（channel_evidence :2207-2212 只有 product 200），也无 lead/campaign 工具注册。
+# 故 us-mkt-overseas-signals 与 us-mkt-signal-to-lead-campaign 标 draft、其 then 写「目标行为——」。
+# 另：今日无 CRM 流水线（无 lead/campaign 工具在册），out_of_scope 明列，不写成已交付。
+#
+# 采用权：本文件由提案岗按 tide-product-blueprint 契约起草（2026-12-14，tide-blueprint-sweep
+# 卡 1.1 的 9 缺口领域之一；tasks.yaml 1.1 / proposal.md gap=marketing）。进入通道、人确认是唯一
+# 写门见 product-blueprints/README.md；agent 不直写正式产品，本稿待人对口采用。
+schema: product-blueprint/v1
+version: 1
+updated: 2026-12-14
+
+vision: >-
+  营销运营在一处看到境外采购信号、可查的实体目录与可承接咨询的公开落地页；
+  信号能被解析成实体并归档来源，中文营销用户从落地页进入即可开始。
+
+problem: >-
+  营销信号、线索与战役各在一套系统里（web/public/domains.json:2025、:2117-2119）：
+  信号来了没人接、线索跟丢、战役复盘对不上。今天仓内可核的只是公开落地页（:2013-2018，
+  product 200 :2207-2212）与 market-public 的实体目录真实回执（sample :2201-2206）；
+  境外信号经 fd-proxy-service 抓取与信号→线索→战役全链路只有散文声称（distinct :2112、
+  solves :2114-2145），没有带日期回执，也没有 lead/campaign 工具注册（market-catalog.json:393-417）。
+  本蓝图回答为什么造、给谁、做成什么样、明确不做什么，并把已有回执与尚未有回执的分开。
+
+outcomes:
+  - id: O1
+    text: 公开落地页 https://marketing.finddatatech.cloud/ 返回 200，含客服台入口，可直接承接咨询（web/public/domains.json:2013-2018、:2207-2212；status available、last_verified 2026-11-30 :2214-2217）
+  - id: O2
+    text: agent 经 market-public/list_entities 可按实体类型查目录，返回带 code、名称、外部 anchors 的真实行（web/public/domains.json:2201-2206，source=market-public/list_entities MCP、as_of=2026-12-06）
+  - id: O3
+    text: 目标行为——境外采购/招标信号经出口层（fd-proxy-service）真实取回并带来源与时间；今天 solves 有 18.9s/9 信号散文（web/public/domains.json:2127-2133），但本仓无带日期结构化回执，本项不可判过
+  - id: O4
+    text: 目标行为——信号→实体→线索→战役在同一链路可见且可复盘；今天两只 MCP 均无 lead/campaign 工具（market-catalog.json:393-417），营销信号面只读 signals_recent/signals_by_entity（:409-417），本项不可判过
+
+roles:
+  - id: r-marketing-ops
+    name: 营销运营团队
+    wants: 在落地页与 agent 处拿到可查的营销情报，境外信号有出处、线索不跟丢
+  - id: r-agent
+    name: AI agent（营销情报助手）
+    wants: 经注册的只读 MCP 查实体目录与公开信号，返回带 provenance 的结果
+  - id: r-inquirer
+    name: 来访咨询者
+    wants: 打开公开落地页就能找到客服台入口并提交咨询，不必先登录
+
+out_of_scope:
+  - 不做 CRM 流水线：今日无 lead/campaign 工具注册（market-catalog.json:393-417），「信号→线索→战役」的线索创建、战役复盘不在本蓝图可交付范围
+  - 不做境外信号的无凭据直连：境外信号依赖出口层、可能延迟或失败，能力边界以实际返回与凭据为准（web/public/domains.json:2088-2097）
+  - 不做写面/爬取控制/策略/认证/覆盖报告：market-public 是公开只读面（market-catalog.json:393-401），marketing-signals 无任何对外触达能力（:409-417）
+  - 不替代专业判断：domains.json not_fit 明列「要求平台替代专业判断的人」（web/public/domains.json:2054-2063）
+  - 不在本仓实现落地页与 MCP 本体：产品本体在 marketing.finddatatech.cloud（web/public/domains.json:2013-2018、:2232-2238），本仓只登记领域、入口与蓝图
+
+uses:
+  domains:
+    - marketing
+  components:
+    - DataTable
+    - MasterDetail
+    - FilterBar
+    - DashboardGrid
+    - KPIRow
+
+user_stories:
+  - id: us-mkt-landing-page
+    title: 打开公开营销落地页并找到客服台入口
+    as_a: 来访咨询者
+    i_want: 打开公开落地页就能看到营销信息与客服台入口，直接提交咨询
+    so_that: 营销来的咨询有人接，不因登录墙或入口隐藏而流失
+    status: ready
+    roles: [r-inquirer, r-marketing-ops]
+    domains: [marketing]
+    acceptance:
+      - id: acc-mkt-landing-1
+        given: 入口登记为 https://marketing.finddatatech.cloud/、access=public（web/public/domains.json:2013-2019），channel_evidence product verified_at=2026-11-30（:2207-2212）
+        when: 匿名访问落地页根路径
+        then: '返回 200（channel_evidence「product: marketing.finddatatech.cloud 200」:2210），页面可见；status.kind=available、last_verified=2026-11-30（:2214-2217）'
+      - id: acc-mkt-landing-2
+        given: solves 登记落地页含对话营销/萬星发布/网店支持/跨境电商四条线与客服台入口（2026-11-28 实测页面结构，web/public/domains.json:2114-2123）
+        when: 在落地页查找客服台入口
+        then: 客服台入口出现在页面上且可点击；evidence.public_ok=true / click_ok=true / fresh=true（:2219-2226）
+
+  - id: us-mkt-entity-directory
+    title: agent 经 market-public 查询营销实体目录
+    as_a: AI agent（营销情报助手）
+    i_want: 按实体类型（如 country）查询实体目录，拿到 code、中英文名称与外部 anchors
+    so_that: 营销信号可落到可解析的实体上，结果带出处而不是空口推断
+    status: ready
+    roles: [r-agent, r-marketing-ops]
+    domains: [marketing]
+    acceptance:
+      - id: acc-mkt-entity-1
+        given: market-public/list_entities MCP 在册（web/public/domains.json:2079-2086、market-catalog.json:393-401），sample 回执 source=market-public/list_entities MCP、as_of=2026-12-06（web/public/domains.json:2204-2205）
+        when: 以 entity_type=country 调用 list_entities
+        then: 返回 count=3、total_count=56 的真实行，每行含 id、code、name_en、name_zh、anchors（datacommons/wbgapi/worldbank/wto-eping）（web/public/domains.json:2202-2203）
+      - id: acc-mkt-entity-2
+        given: sample 回执 notes 写明按体积上限只返回 3 行（共 56 行）、翻页用 offset/limit（web/public/domains.json:2202）
+        when: 以 offset=3 或显式提高 limit 请求下一页
+        then: 返回后续国家实体行且 offset 前移，字段口径与首页一致（web/public/domains.json:2202）
+
+  - id: us-mkt-overseas-signals
+    title: 经出口层取回境外采购与招标信号
+    as_a: 营销运营团队
+    i_want: 从营销信号中查出最近的境外采购/招标信号，列出来源与时间
+    so_that: 境外机会不因集群内直连被网络层挡住而漏掉
+    status: draft
+    roles: [r-marketing-ops, r-agent]
+    domains: [marketing]
+    acceptance:
+      - id: acc-mkt-signal-1
+        given: included.mcp 含 marketing-signals（web/public/domains.json:2082-2085），该面只有 signals_recent / signals_by_entity 只读工具（market-catalog.json:409-417）
+        when: 按 quickstart「从营销信号里找出最近的境外采购信号，列出来源与时间」查询（web/public/domains.json:2041-2042、:2152）
+        then: 目标行为——返回境外采购/招标信号，每条带来源与时间；solves 散文记 fd-proxy-service 18.9s 返回 9 条真实信号（捷克/德国招标、世行光伏）（web/public/domains.json:2127-2133），但本仓无该境外抓取的带日期结构化回执，本场景在拿到回执前不可判过
+      - id: acc-mkt-signal-2
+        given: boundaries 明列境外信号依赖出口层、可能延迟或失败，能力边界以实际返回与凭据为准（web/public/domains.json:2088-2097）
+        when: 出口层不可用或凭据缺失时请求境外信号
+        then: 目标行为——显式提示境外信号不可用/凭据缺失，不伪造信号行；marketing-signals 定义为只读、无对外触达能力（market-catalog.json:409-417），本仓无失败路径回执，本场景不可判过
+
+  - id: us-mkt-signal-to-lead-campaign
+    title: 信号转成线索并关联战役复盘
+    as_a: 营销运营团队
+    i_want: 把查到的营销信号转成线索，并把线索关联到战役做复盘
+    so_that: 信号来了有人接、线索不跟丢、战役复盘对得上（web/public/domains.json:2025、:2117-2119）
+    status: draft
+    roles: [r-marketing-ops]
+    domains: [marketing]
+    acceptance:
+      - id: acc-mkt-chain-1
+        given: solves 声称 market-public list_entities 返回 56 个国家实体、信号→实体→战役链路同服务可查（web/public/domains.json:2135-2143），但两只注册 MCP 均无 lead/campaign 工具（market-catalog.json:393-417）
+        when: 尝试把一条信号落成线索并关联战役
+        then: 目标行为——返回线索 id 与关联的战役复盘记录；今日无 CRM 流水线、无 lead/campaign 工具在册，本场景在工具注册与回执到位前不可判过
+      - id: acc-mkt-chain-2
+        given: distinct 声称唯一把信号→线索→战役跑通（web/public/domains.json:2112），但 channel_evidence 只有 product 200（:2207-2212），注解头仅 market-public / marketing-signals 两只（market-annotations.json:17674、:18091）
+        when: 要求给出该链路端到端的带日期真实回执
+        then: 目标行为——回执覆盖信号、线索、战役三段且可回查；今天仓内无此回执，本场景不可判过
+
+history:
+  - version: 1
+    date: 2026-12-14
+    note: 首版（tide-blueprint-sweep 卡 1.1 缺口领域 marketing）：落地页与实体目录有真实回执标 ready；境外信号与信号→线索→战役因无带日期回执、无 lead/campaign 工具标 draft 并写「目标行为——」

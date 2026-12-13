@@ -1,0 +1,183 @@
+# 产品蓝图：securities-trading（证券交易：模拟盘 / 量化）
+#
+# 依据（每条现状断言都带仓内路径或登记出处，按 tide-recon 三纪律可复现）：
+# - web/public/domains.json:1424-1724  securities-trading 领域条目：label=证券交易（模拟盘/量化）（:1426-1427）、
+#   tagline=模拟盘下单即成交，量化计算口径可查（:1428-1429）、line=wire 柏讯 Wire（:1430-1432）、
+#   entry=https://paper.finddatatech.cloud/ 模拟盘交易（:1433-1438）、access=public（:1439）、
+#   state=surface-only / externalLinkAllowed=false（:1442-1443）、problem（:1445-1446）、
+#   3 条 outcomes（:1447-1497）、included=[packs 柏讯 · 模拟交易套件, mcp fd-paper-trading+fd-quant, tools 52]（:1499-1508）、
+#   boundaries（:1510-1521）、distinct（:1554-1555）、dossier.solves（:1556-1586，order→fill→position pt-trial 实测、
+#   fd-quant 52 工具 evidence 字段、POST /api/v1/accounts/{id}/reset 一键复位）、
+#   dossier.uses=[trading]（:1587-1589）、demo（:1592-1657：prompt :1594、sample 真实回执
+#   source `paper.finddatatech.cloud API · pt-trial` / as_of 2026-11-30 于 :1599-1600、
+#   body :1601-1602 account{currency USD, cash_balance 69884.1600, equity 100000.0000, open_positions 1}、
+#   positions[{symbol 007355, quantity 7904, avg_price 3.81020243}]、
+#   last_fill{BUY 7894 @ 3.81 ts 2026-10-26T07:04:06Z}；expected 字段一致 :1627-1631；channel_evidence product 200 2026-11-30 :1652-1656）、
+#   status.kind=available / last_verified=2026-11-30（:1659-1662）、
+#   evidence.public_ok=true / click_ok=false / fresh=true / reset_ok=null（:1664-1671）、
+#   faces facet_pack DydB2cal-M9l91IMJYHshA（:1681-1685）、gateway_mcp virtual/quant（:1686-1689）、
+#   product https://paper.finddatatech.cloud/register（:1690-1693）
+# - market-catalog.json:233-241  fd-paper-trading 在册：多租户账户/订单/持仓 + 行情 + 策略双轨与回测，
+#   调用者身份逐请求委托（进站 Authorization 转发，:237-240）
+# - market-catalog.json:249-257  fd-quant 在册：description「58 commercial tools」——与 domains.json 的 52 冲突
+#
+# 口径冲突（不进入判据）：domains.json:1508 tools=52 与 market-catalog.json:253「58 commercial tools」
+# 关于 fd-quant 的工具计数不一致；本蓝图不引用工具计数为已核实事实，只引用 domains.json 52 与
+# market-catalog「58 commercial tools」两种读法并存，不裁决。
+#
+# 先审计后新增（六判据 6）：首版轮在基线 a9bbd339a 上复跑
+# `node scripts/check-product-blueprint.mjs --strict`，本文件 strict rc=0。
+#
+# 负向对照（首版诚实性依据）：
+# - sample/expected/dossier.solves 里只有 pt-trial 2026-11-30 的账户/持仓/成交读取回执，
+#   仓内没有第二处带日期的「下单→成交」回执（order receipt）：domains.json:1562-1565 的
+#   solves[0] 是目标文案「市价单返回 FILLED 与成交价（pt-trial 实测 2026-11-30）」，
+#   solve 文案 ≠ 订单回执，故市场单场景标 draft；
+# - fd-quant 的 tools 计数两处冲突（52 vs 58），且无单工具调用的带日期回执，量化场景标 draft；
+# - POST /api/v1/accounts/{id}/reset 只在 solve 文案（:1584-1587）出现，evidence.reset_ok=null（:1670），
+#   复位场景标 draft。
+#
+# 关系登记：v1 不写 links.changes（与 product-blueprints/bench.yaml 同款处理）——
+# 本卡白名单只含本文件，单侧挂链接会让 changes --strict 判红；故事↔change 接线归规划岗回合。
+#
+# uses 只写 domains（securities-trading）+ components（facet 组件六件套内取用）——
+# components 来源为 packages/facet-components/src/index.ts 导出名单（DataTable/FilterBar/FormDialog/
+# MasterDetail/DashboardGrid/KPIRow），本次取 MasterDetail/DataTable/FormDialog + KPIRow。
+#
+# 采用权：本文件由提案岗按 tide-product-blueprint 契约起草（2026-12-14，tide-blueprint-sweep 卡 1.1）；
+# 进入通道见 product-blueprints/README.md（人确认是唯一写门）。
+#
+# 复验记录（tide-blueprint-sweep 卡 1.1，2026-12-14；基线 a9bbd339a）：
+#   node scripts/check-product-blueprint.mjs --strict product-blueprints/securities-trading.yaml
+#     → product-blueprints/securities-trading.yaml: OK — 4 story(ies), version 1
+schema: product-blueprint/v1
+version: 1
+updated: 2026-12-14
+
+vision: >-
+  在回测与真实券商之间留一个能安全折腾的模拟盘：注册即得隔离账户，
+  市价单按真实成交价撮合成交，账户摘要/持仓/成交随时可查，
+  52 个带计算证据的确定性量化工具供口径复核，试完一键复位。
+
+problem: '交易与量化链路要么只能看回测，要么要接真实券商；想验证「下单→成交→持仓」和「指标计算口径」是否一致，缺一个可安全折腾的环境（web/public/domains.json:1445-1446）。这条线今天已登记在 web/public/domains.json:1424-1724：入口 paper.finddatatech.cloud（:1433-1438，公开访问 :1439），MCP 面挂 fd-paper-trading 与 fd-quant（:1500-1507，market-catalog.json:233-241、:249-257 已注册），demo 真实回执 account{USD cash 69884.1600, equity 100000.0000} + positions{007355 ×7904 @3.81020243} + last_fill{BUY 7894 @3.81000000, ts 2026-10-26T07:04:06Z}（:1595-1602）。但这些只是登记面与读取回执，没有一份产品蓝图回答「为什么造、给谁、做成什么样、明确不做什么」，也没有可逐条判的验收场景——正是本蓝图要补的缺口。'
+
+outcomes:
+  - id: O1
+    text: '注册即得模拟账户，账户摘要/持仓/最近成交可读且返回机读字段：account{currency USD, cash_balance 69884.1600, equity 100000.0000, open_positions 1}、positions[{symbol 007355, quantity 7904, avg_price 3.81020243}]、last_fill{symbol 007355, side BUY, quantity 7894, price 3.81000000, ts 2026-10-26T07:04:06Z}（web/public/domains.json:1601-1602，pt-trial 实测 2026-11-30，demo.sample 为真实回执）'
+  - id: O2
+    text: 目标——市价单进入撮合并返回成交与成交价（下单→成交→持仓链路）；今天只有 solve 文案（web/public/domains.json:1562-1565：市价单返回 FILLED 与成交价，pt-trial 实测 2026-11-30），仓内没有独立的订单回执，不进入「已核实」
+  - id: O3
+    text: 目标——确定性量化工具返回带计算证据的结果（evidence 字段含计算步骤与参数）；今天只有 solve 文案（web/public/domains.json:1572-1575，fd-quant 52 工具每次调用返回 evidence 字段，virtual/quant MCP 实测），且工具计数 domains.json:1508（52）与 market-catalog.json:253（58 commercial tools）冲突，无单工具带日期回执，不进入「已核实」
+
+roles:
+  - id: r-trader
+    name: 模拟盘交易者
+    wants: 下市价单、看成交与持仓、随时复位重来，不占真实资金
+  - id: r-quant-dev
+    name: 量化开发者
+    wants: 拿到带计算证据的确定性量化结果，能复核指标口径
+  - id: r-steward
+    name: 模拟交易套件维护者
+    wants: 把演示账户、账户隔离与复位路径保持在可用状态
+
+out_of_scope:
+  - 不接真实券商、不动真实资金：domains.json:1517-1518 明标「不接真实券商、不动真实资金」
+  - 不提供实时行情：当前没有实时行情，下单会返回 no_quote，只读账户/持仓/成交可用（web/public/domains.json:1511-1512）
+  - 不把量化结果当作投资建议：domains.json:1520-1521 明标
+  - 不把依赖实时行情做高频决策的团队作为适配人群（web/public/domains.json:1477-1480）
+  - 不在本仓实现模拟盘与量化本体：产品本体在 paper.finddatatech.cloud（web/public/domains.json:1433-1438），
+    本仓只登记领域、MCP 双通道与入口（web/public/domains.json:1681-1693）
+
+uses:
+  domains:
+    - securities-trading
+  components:
+    - MasterDetail
+    - DataTable
+    - FormDialog
+    - KPIRow
+
+user_stories:
+  - id: us-sec-account-summary
+    title: 登录即看到账户摘要、持仓与最近成交
+    as_a: 模拟盘交易者
+    i_want: 打开模拟盘看到账户现金、权益、持仓与最近成交，字段齐全能直接消费
+    so_that: 不用翻接口文档就能确认演示账户处于可用状态
+    status: ready
+    roles: [r-trader]
+    domains: [securities-trading]
+    acceptance:
+      - id: acc-sec-1
+        given: 已登录模拟盘演示账户（demo.kind=web，pt-trial，web/public/domains.json:1592-1594）
+        when: 调账户摘要/持仓/最近成交（quickstart 口径，web/public/domains.json:1508-1509）
+        then: '返回机读账户：account{currency USD, cash_balance 69884.1600, equity 100000.0000, open_positions 1}，positions[{symbol 007355, quantity 7904, avg_price 3.81020243}]，last_fill{symbol 007355, side BUY, quantity 7894, price 3.81000000, ts 2026-10-26T07:04:06Z}——demo.sample 为真实回执（web/public/domains.json:1595-1602），status.kind=available 且 last_verified=2026-11-30（:1659-1662）'
+      - id: acc-sec-2
+        given: 未登录或访问公开面（access=public，web/public/domains.json:1439；evidence.public_ok=true，:1667）
+        when: 直接读演示账户摘要
+        then: 目标行为——返回与登录路径一致的账户/持仓/成交字段（channel_evidence product 200，web/public/domains.json:1652-1656）；今天证据只记 product 通道 200 与「真实返回」文案，本镜像场景不额外承诺
+
+  - id: us-sec-market-order
+    title: 一句话市价单，即时看到成交与持仓变化
+    as_a: 模拟盘交易者
+    i_want: 用一句「买入 100 股 600519」下单，即时看到成交价与持仓变化
+    so_that: 验证下单→成交→持仓链路不冒实盘风险
+    status: draft
+    roles: [r-trader]
+    domains: [securities-trading]
+    acceptance:
+      - id: acc-sec-3
+        given: 模拟账户已登录（fd-paper-trading 已注册，调用者身份逐请求委托，market-catalog.json:233-241）
+        when: 下市价单（demo 句型「买入 100 股 600519」，web/public/domains.json:1440-1441）
+        then: >-
+          目标行为——订单进入撮合，返回成交价与 fill（模拟成交），持仓按成交数量/均价更新；
+          目标文案已有：dossier.solves[0]「市价单返回 FILLED 与成交价（pt-trial 实测 2026-11-30）」（web/public/domains.json:1562-1565），
+          但 solve 文案不是订单回执，仓内无带日期的下单回执，本场景在拿到回执前不可判过
+      - id: acc-sec-4
+        given: 没有实时行情（boundary，web/public/domains.json:1511-1512）
+        when: 尝试下单
+        then: >-
+          目标行为——返回 no_quote 并保留只读账户/持仓/成交路径（domains.json:1511-1512）；
+          今天无真实 no_quote 回执，本场景不可判过
+
+  - id: us-sec-quant-evidence
+    title: 量化工具带计算证据，结果可复核
+    as_a: 量化开发者
+    i_want: 调确定性量化工具（如 compute_sma），拿到计算步骤与参数，能复核口径
+    so_that: 指标可信、可复现，不逐行猜实现
+    status: draft
+    roles: [r-quant-dev]
+    domains: [securities-trading]
+    acceptance:
+      - id: acc-sec-5
+        given: 调用者身份已注入（fd-quant 逐请求委托，market-catalog.json:249-257）
+        when: 调 compute_sma（domains.json:1572-1575 点名的确定性工具之一）
+        then: >-
+          目标行为——返回带计算证据的指标结果，evidence 字段含计算步骤与参数；
+          dossier.solves[1] 只在此声称（web/public/domains.json:1572-1575），无单工具带日期真实回执，本场景不可判过
+      - id: acc-sec-6
+        given: fd-quant 在册（market-catalog.json:249-257，virtual/quant MCP 网关 web/public/domains.json:1686-1689）
+        when: 核对工具计数
+        then: >-
+          目标行为——工具清单可读；domains.json:1508 记 52、market-catalog:253 记「58 commercial tools」，
+          两种读数冲突，本蓝图不裁决计数，只引用工具名与 evidence 语义
+
+  - id: us-sec-reset-demo
+    title: 试完一键复位，演示账户可复用
+    as_a: 模拟交易套件维护者
+    i_want: 演示账户积数据后能一键清空，回到初始状态继续演
+    so_that: 演示不因垃圾数据失真
+    status: draft
+    roles: [r-steward]
+    domains: [securities-trading]
+    acceptance:
+      - id: acc-sec-7
+        given: 演示账户已有持仓与成交（demo.sample 实录，web/public/domains.json:1601-1602）
+        when: POST /api/v1/accounts/{id}/reset（web/public/domains.json:1584-1587）
+        then: >-
+          目标行为——一键清空持仓与现金回初始值；solve 文案声称 demo_slice_mcp.py 实测（:1584-1587），
+          但 evidence.reset_ok=null（web/public/domains.json:1670）无回执，本场景不可判过
+
+history:
+  - version: 1
+    date: 2026-12-14
+    note: 首版（tide-blueprint-sweep 卡 1.1，提案岗起草）：按 domains.json securities-trading 条目（:1424-1724）起草 4 条故事、7 个验收场景；账户摘要/持仓/成交读取有真实回执（demo.sample，:1595-1602）标 ready，市场单/量化工具/复位三场景只有 solve 文案或计数冲突无回执标 draft；fd-quant 工具计数 52 vs 58 冲突记入注释，不写 links.changes（接线归规划岗回合）

@@ -1,0 +1,241 @@
+# 产品蓝图：gov-politics（政务/政法 · 政心 / zhengxin）
+#
+# 依据（每条现状断言都带仓内路径与行号，按 tide-recon 三纪律可复现；行号锚点均在
+# 本卡派发基线工作树上以 sed -n 逐条打印核对后才引用）：
+# - web/public/domains.json:1725-2001  gov-politics 领域条目：id=:1725、visibility=public（:1726）、
+#   label=政务/政法（:1727）、tagline（:1729）、line=wire（:1731）、
+#   entry.kind=web / name=政心 / url=https://zhengxin.finddatatech.cloud/（:1734-1739）、
+#   access=public（:1740）、state=surface-only（:1743）、problem（:1746）、
+#   3 条 outcomes（:1748-1761）、quickstart（:1762-1763）、
+#   included.packs=[识律政心监测团队] / mcp=[fd-info, virtual/zhengxin]（:1800-1809）、
+#   boundaries：来源覆盖取决于上游站点与网络；能力边界以实际返回与凭据为准（:1811-1820）、
+#   distinct（:1835）、3 条 solves（:1837-1868）、uses=[gov-info]（:1869-1871）
+# - web/public/domains.json:1873-1935  demo：prompt=「列出最近的政务信息流来源，并指出哪个
+#   来源当前水位异常。」（:1875）、expected.source=fd-info/stream_health MCP、as_of=2026-12-06
+#   （:1899-1904）、sample（:1924-1929）= fd-info/stream_health 真实回执 as_of 2026-12-06：
+#   sources[] 每条含 source / status / watermark_published / watermark_item_id / last_success_at /
+#   last_error / consecutive_failures / lag_p95_seconds（cn-gov、cninfo、govcn、news-rss、
+#   sse-interaction 等源，govcn 的 watermark_published=null 且 lag_p95_seconds≈3.1e8）；
+#   channel_evidence.product verified_at=2026-11-30「zhengxin.finddatatech.cloud 200」（:1930-1935）
+# - web/public/domains.json:1937-1949  status.kind=available / last_verified=2026-11-30（:1937-1940）、
+#   evidence.public_ok=true / click_ok=true / fresh=true（checked_at 2026-12-06T10:23:02+00:00）
+#   （:1942-1949）
+# - web/public/domains.json:1950-1974  backing.kind=pack packs=[识律政心监测团队, 柏讯 · 政策传导]
+#   （:1950-1957）、faces：gateway_mcp fd-info / gateway_mcp virtual/zhengxin / web zhengxin，
+#   三者 verified_at=2026-11-30（:1958-1974）
+# - market-catalog.json:185-193  fd-info 在册：柏讯信息流索引 MCP，
+#   list_since/get_item/search_info/locate_evidence/stream_health 五工具
+#  （公告/部委/SSE互动三源）（:187）、configTemplate.url=https://mcp.finddatatech.cloud/fd-info/mcp
+#   + Bearer token（:190-193）
+# - market-catalog.json:297-305  fd-zhengxin 在册：政心产品 MCP 面（政策文件作用面解读 /
+#   政治人物事件谱系 / 议题立场光谱；判断带完整信封，含「我可能错在哪、什么会推翻它」，
+#   不裁定利害、不给行动建议）（:299）
+# - market-catalog.json:313-321  fd-zhengxin-reference 在册：政体指标时序（V-Dem v2x_* 聚合指数，
+#   国家×年，附口径与 provenance）、六源状态台账；全只读，空结果必带 reason（:315）
+# - market-annotations.json  注解登记头：fd-info（:8623）、fd-zhengxin（:14654）、
+#   fd-zhengxin-reference（:14882）
+#
+# 口径缺口（不进入 ready 判据）：domains.json solves 散文里出现的
+# source_status / regime_timeseries / entity_dossier 等工具名（web/public/domains.json:1843-1863）
+# 全仓无带日期的结构化调用回执——market-catalog 有合同描述（:297-305、:313-321），
+# market-annotations 有这三个工具的工具级注解（entity_dossier :14946、regime_timeseries :15000、
+# source_status :15054），但注解是描述性 brief 而非调用回执；
+# demo.sample（:1924-1929）只实证了 fd-info/stream_health。
+# 因此凡依赖 virtual/zhengxin 具体工具名的故事一律标 draft，outcomes O3 写「目标行为——」。
+#
+# 负向对照（可复现）：`grep -rn "regime_timeseries\|entity_dossier\|source_status"
+#   --exclude-dir=node_modules --exclude-dir=.git web/public/ market-catalog.json market-annotations.json`
+#   命中 domains.json 的 solves/distinct/能力轴散文（:1854-1855、:1989-1990、:4530）、
+#   market-annotations 的工具注解（:14946、:15000、:15054 等）——全是描述性文案，
+#   无一处是带日期的字段级调用回执。
+#
+# 关系登记：v1 不写 `links.changes`（与 bench.yaml / ops.yaml 同款处理）——单侧挂链接会让
+# `check-product-blueprint changes --strict` 判红；故事↔change 接线归规划岗回合。
+#
+# 采用权：本文件由提案岗按 tide-product-blueprint 契约起草（2026-12-14，
+# openspec/changes/tide-blueprint-sweep 卡 1.1 的缺口领域之一）；人采用是唯一写门，
+# 进入通道见 product-blueprints/README.md——本文件在人确认前只是提案箱里的草稿。
+#
+schema: product-blueprint/v1
+version: 1
+updated: 2026-12-14
+
+vision: >-
+  政务信息流不再靠人肉巡检：每个来源的水位与实时健康状态机器可查，
+  异常源先暴露而不是停更几天后被人发现；政体指标与实体档案收在同一工具面上，
+  但平台只供证据与出处，不替代专业政治判断。
+
+problem: >-
+  政务信息流来源多、口径不一，某个源停更或水位异常时，下游往往几天后才发现
+  （web/public/domains.json:1746）；政体指标与实体档案又散在不同系统，
+  无法在同一工具面取用（:1853-1868）。政心（zhengxin）把来源级水位、实时源健康、
+  政体指标与实体档案放在同一工具面（fd-info + virtual/zhengxin，:1835）。
+
+outcomes:
+  - id: O1
+    text: 按来源查看政务信息流与最近水位——每源有 watermark_published、last_success_at、
+      lag_p95_seconds 等字段可核（demo.sample 已实证，:1924-1929）
+  - id: O2
+    text: 来源健康状态可实时查，异常先暴露——每源 status / last_error / consecutive_failures
+      机器可读（同一样例已实证，:1924-1929）
+  - id: O3
+    text: 目标行为——政体指标与实体档案可经同一工具面取用；今天 domains.json 只有
+      outcomes/solves 文案（:1757-1760、:1853-1863）与 market-catalog 合同描述
+      （market-catalog.json:297-305、:313-321），无带日期的 virtual/zhengxin 调用回执，
+      本结果在拿到回执前不可判过
+
+roles:
+  - id: r-gov-analyst
+    name: 政务信息流分析师
+    wants: 按来源看信息流与水位，哪个源异常一眼看出来，不用逐站巡检
+  - id: r-ops-monitor
+    name: 内容链路运维/监测岗
+    wants: 每个源的健康状态机器可读，停更与水位异常在下游受害前先暴露
+  - id: r-domain-researcher
+    name: 需要该领域结果而非通用聊天的研究者
+    wants: 政体指标与实体档案从同一工具面取数，结果带出处可溯源
+
+out_of_scope:
+  - 不替代专业政治判断：fd-zhengxin 的合同描述明写「不裁定利害、不给行动建议、
+    群体倡导不开放」（market-catalog.json:299），本蓝图不承诺任何立场结论或行动建议
+  - 不承诺来源覆盖的完备性：来源覆盖取决于上游站点与网络，能力边界以实际返回与
+    凭据为准（web/public/domains.json:1811-1820）
+  - 不自建采集调度：抓取与落库归柏讯 Wire 产线，本蓝图只消费已入库的信息流与健康面
+  - 不覆盖 virtual/zhengxin 尚无回执的工具语义：source_status / regime_timeseries /
+    entity_dossier 只有散文与合同描述，本蓝图只写「目标行为」，不立 ready 判据
+
+user_stories:
+  - id: us-gov-source-streams
+    title: 按来源列出政务信息流与最近水位
+    as_a: 政务信息流分析师
+    i_want: 一次拿到各来源的信息流清单与最近水位（watermark_published、last_success_at、
+      lag_p95_seconds）
+    so_that: 每个源更新到哪一步有数字可核，不再凭印象判断「最近有没有更」
+    status: ready
+    roles: [r-gov-analyst]
+    domains: [gov-politics]
+    acceptance:
+      - id: acc-gov-1
+        given: fd-info 经 MCP 网关可达（faces 登记 https://mcp.finddatatech.cloud/fd-info/，
+          web/public/domains.json:1959-1963；合同五工具含 stream_health，
+          market-catalog.json:187）
+        when: 调 fd-info/stream_health 取政务三源（公告/部委/SSE互动）清单
+        then: 目标行为——返回 sources[]，每条含 source、status、watermark_published、
+          watermark_item_id、last_success_at、last_error、consecutive_failures、
+          lag_p95_seconds；demo.sample（as_of 2026-12-06，:1924-1929）已实证
+          cn-gov/cninfo/news-rss/sse-interaction 各字段齐备
+      - id: acc-gov-2
+        given: 任一源的水位值
+        when: 把 watermark_published 与该源 last_success_at 对照
+        then: 水位滞后程度可用 lag_p95_seconds 定量表达（样例中 govcn 的
+          watermark_published=null、lag_p95_seconds≈3.1e8 秒，:1924-1929），无字段缺失即判过
+  - id: us-gov-source-health
+    title: 实时查询来源健康状态
+    as_a: 内容链路运维/监测岗
+    i_want: 机器可读地查每个源的 status、last_error、consecutive_failures
+    so_that: 停更或报错的源在下游受害前先暴露，不用等人发现「几天没更新了」
+    status: ready
+    roles: [r-ops-monitor, r-gov-analyst]
+    domains: [gov-politics]
+    acceptance:
+      - id: acc-gov-3
+        given: fd-info/stream_health 实时调用
+        when: 检查返回的每个 sources[] 条目
+        then: status（ok/error 等机器值）、last_success_at、consecutive_failures、last_error
+          字段在位——样例 as_of 2026-12-06 中 cn-gov/cninfo/news-rss 均 status=ok、
+          consecutive_failures=0、last_error=null（:1924-1929）
+      - id: acc-gov-4
+        given: 政心 web 面（https://zhengxin.finddatatech.cloud/，faces :1969-1973）
+        when: 与 fd-info/stream_health 的同一源对照
+        then: 官网展示的来源水位与健康与 MCP 返回一致，MCP 即机器可读版本
+          （solves 语义，:1863-1868）；channel_evidence product verified_at=2026-11-30
+          「zhengxin.finddatatech.cloud 200」（:1930-1935）
+  - id: us-gov-anomaly-surface
+    title: 指出哪个来源当前水位异常
+    as_a: 政务信息流分析师
+    i_want: 对「列出最近的政务信息流来源，并指出哪个来源当前水位异常」这句话，
+      一次请求直接得到异常源指认
+    so_that: 异常暴露不用我先写脚本对比，问一句就有带字段的结论
+    status: ready
+    roles: [r-gov-analyst]
+    domains: [gov-politics]
+    acceptance:
+      - id: acc-gov-5
+        given: demo 现场请求「列出最近的政务信息流来源，并指出哪个来源当前水位异常。」
+          （:1875，即 quickstart :1762）
+        when: 经政心产品面发送该请求
+        then: 返回按源列出清单且对水位异常源给出指认，指认可回溯到该源
+          watermark/lag 字段值（expected.source=fd-info/stream_health MCP，
+          as_of 2026-12-06，:1899-1904）
+      - id: acc-gov-6
+        given: 样例数据（:1924-1929）
+        when: 按 lag_p95_seconds 与 watermark_published 排序检视
+        then: govcn 可被客观识别为异常候选（watermark_published=null、
+          lag_p95_seconds≈3.1e8 秒，与其余源 3.9e3–3.1e5 秒差两个数量级以上），
+          判据不依赖主观措辞
+  - id: us-gov-regime-indicators
+    title: 政体指标经同一工具面取用
+    as_a: 需要该领域结果的研究者
+    i_want: 政体指标时序（V-Dem v2x_* 聚合指数，国家×年，附口径与 provenance）
+      与信息流共用同一工具面
+    so_that: 不用切换另一套系统取指标，取数与出处口径统一
+    status: draft
+    roles: [r-domain-researcher]
+    domains: [gov-politics]
+    acceptance:
+      - id: acc-gov-7
+        given: virtual/zhengxin（或 fd-zhengxin-reference）MCP 面
+        when: 调取政体指标时序
+        then: 目标行为——返回国家×年的 v2x_* 指标序列且逐结果带口径与 provenance、
+          空结果带 reason；今天 market-catalog.json:313-321 只有合同描述
+          （「全只读；空结果必带 reason」），domains.json:1853-1863 只有 solves 散文
+          （regime_timeseries 无带日期回执），本场景在拿到回执前不可判过
+      - id: acc-gov-8
+        given: 同一次会话/同一工具面
+        when: 先取 stream_health 再取政体指标
+        then: 目标行为——两类结果出自同一 MCP 网关面（faces 登记
+          gateway_mcp virtual/zhengxin，:1964-1968）；今天该面只有 verified_at=2026-11-30
+          的可达登记，无具体工具调用的字段级回执，本场景不可判过
+  - id: us-gov-entity-dossier
+    title: 实体档案经同一工具面取用
+    as_a: 需要该领域结果的研究者
+    i_want: 政治人物事件谱系与实体档案从同一工具面取得，判断带完整信封
+      （含「我可能错在哪、什么会推翻它」）
+    so_that: 档案与谱系可溯源、可被推翻，而不是一段无出处的叙事
+    status: draft
+    roles: [r-domain-researcher]
+    domains: [gov-politics]
+    acceptance:
+      - id: acc-gov-9
+        given: virtual/zhengxin MCP 面
+        when: 按人物取实体档案/事件谱系
+        then: 目标行为——返回带出处的谱系与档案，判断携带完整信封
+          （含我可能错在哪、什么会推翻它），不给行动建议；今天只有 market-catalog.json:297-305
+          的合同描述与 domains.json:1853-1863 的散文（entity_dossier 无带日期回执），
+          本场景在拿到回执前不可判过
+      - id: acc-gov-10
+        given: 任一档案结果
+        when: 追问「什么会推翻这条判断」
+        then: 目标行为——信封内有明确可检验的推翻条件（合同描述语义，
+          market-catalog.json:299）；今天仓内无真实调用样例可核字段形态，
+          本场景不可判过
+
+uses:
+  domains:
+    - gov-politics
+  components:
+    - DataTable
+    - FilterBar
+    - KPIRow
+
+history:
+  - version: 1
+    date: 2026-12-14
+    note: 首版（提案岗起草，openspec/changes/tide-blueprint-sweep 卡 1.1）。ready=draft=3+2：
+      us-gov-source-streams / us-gov-source-health / us-gov-anomaly-surface 标 ready
+      （依据 demo.sample fd-info/stream_health as_of 2026-12-06，domains.json:1924-1929，
+      及 channel_evidence :1930-1935）；us-gov-regime-indicators / us-gov-entity-dossier
+      标 draft——virtual/zhengxin 工具名（source_status/regime_timeseries/entity_dossier）
+      全仓无带日期调用回执，O3 写「目标行为——」。uses.components 从
+      packages/facet-components/schemas/capability-index.json 六个在册组件里取用
+      （DataTable/FilterBar/KPIRow 已逐名 grep 核对在册）。
