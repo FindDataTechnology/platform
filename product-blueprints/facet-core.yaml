@@ -4,7 +4,7 @@
 # 三条进入通道：AI 共创产草稿 → 人采用；人直接改本文件（strict 机检兜底）；
 # agent 提议进提案箱，人确认后才写入。人确认是唯一写门。
 schema: product-blueprint/v1
-version: 13
+version: 14
 updated: 2026-12-11
 
 vision: >-
@@ -175,6 +175,10 @@ allowlist:
   - file: "facet/tide-human-board.js"
     text: "return { available: false, reason: posture.reason ?? \"hosted_posture\" };"
     class: "security-red-line"
+  # ── role-prefs 2.1（12-13 我）：岗位配置写面仅 local —— 同一条安全红线的第二处
+  - file: "facet/tide-overview-routes.js"
+    text: "res.status(403).json({ ok: false, code: \"write_face_hosted\", error: \"岗位配置写面只在 local 模式开放（本机回环、无登录配置）——托管看板只读\" });"
+    class: "security-red-line"
   - file: "facet/tide-human-board.js"
     text: "* hosted face. An injected posture always wins."
     class: "doc-comment"
@@ -267,3 +271,6 @@ history:
   - version: 9
     date: 2026-12-11
     note: us-local-zero-dependency 关联 facet-core-package（核心进发布物——ac-lzd 的入口段此前无工件）
+  - version: 14
+    date: 2026-12-13
+    note: ac-oct-2 分类清单增一条 security-red-line（tide-overview-routes role-prefs 写面的 hosted 403 文案，与 tide-human-board 的 hosted_posture 同线）
