@@ -819,7 +819,7 @@ export function reclaimAndRegister(
       out.skipCiPending = (out.skipCiPending ?? []);
       out.skipCiPending.push(b.taskId);
       log(`${b.change}: ${b.taskId} 等 CI 判词（gate 唯一缺项 ci）——跳过重跑（快照覆盖或合并后由 reader/steward 接）`);
-      recordEvent?.(b.taskId, "task.skip_ci_pending", { detail: { change: b.change, reason: "gate_missing_ci_only" } });
+      recordEvent?.(b.taskId, "task.skip_ci_pending", { detail: { change: b.change, reason: "gate_missing_ci_only", status: existing?.status ?? null } });
       continue;
     }
     if (action === "skip_blocked") {
