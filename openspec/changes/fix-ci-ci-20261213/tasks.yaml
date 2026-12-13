@@ -1,0 +1,47 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: fix-ci-ci-20261213
+    files: []
+    note: |
+      产品验收口径（b7 02:25，两条都必须照办）：
+      ① unit shard 2 的 `[acp] mapping: session/cancel converges the parked turn`
+         （120s 超时）——判据形态是「cancel round-trip 赛跑 park 定时器」，纯负载敏感。
+         **不许加 KNOWN_FLAKY**（那是假绿）。正确修法：改成信号驱动的确定性测试——
+         fake agent 收到 cancel 后主动 emit 结果，不靠长 park 赌时序；不要再加一个 0。
+      ② `delegation.spec.js`（e2e budget 判 regression，9 reds/预算 10，7 个已知
+         flaky 同轮全红说明该轮环境异常，但 delegation 自己无 flake 历史）——按仓库既有
+         纪律：在 17a23c4e3 这个 commit 上 standalone 跑 3 次并记录结果。
+         3×绿→带证据加台账；有红→当真实回归修。**不许跳过验证直接加台账。**
+    acceptance:
+      - id: failure-evidence-read
+        kind: command-succeeds
+        command: gh run view 49093782037 -R FindDataTechnology/platform --log-failed >/dev/null
+      - id: delegation-standalone-3x-recorded
+        kind: command-succeeds
+        command: node -e "const fs=require('fs');const p='openspec/changes/fix-ci-ci-20261213/notes';if(!fs.existsSync(p)||!fs.readdirSync(p).some(f=>/delegation/.test(f)))process.exit(1)"
+        note: "notes/ 下须有一份 delegation.spec.js standalone 3× 的运行记录（3 次结果与命令）"
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: fix-ci-ci-20261213
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: reviewed
+        kind: command-succeeds
+        command: npx openspec validate fix-ci-ci-20261213 --strict
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: fix-ci-ci-20261213
+    needs: ["2.1"]
+    files: []
+    acceptance:
+      - id: workflow-green-on-public
+        kind: command-succeeds
+        command: gh run list -R FindDataTechnology/platform --workflow ci.yml --limit 1 --json conclusion --jq '.[0].conclusion' | grep -qx success
+    cls: codeable
