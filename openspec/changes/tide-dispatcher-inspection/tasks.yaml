@@ -1,0 +1,48 @@
+# 机器可读任务计划 —— 派发器唯一读取的任务来源；tasks.md 是本文件的人读投影。
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-dispatch
+    change: tide-dispatcher-inspection
+    files:
+      - openspec/changes/tide-dispatcher-inspection/notes/
+    acceptance:
+      - id: inspect-clean-or-reported
+        kind: command-succeeds
+        command: node scripts/tide-inspect.mjs
+      - id: drive-plan-readable
+        kind: command-succeeds
+        command: node scripts/tide-drive.mjs --dry-run --json
+    cls: codeable
+    status: done
+    verify: "notes/inspection-2026-12-13.md 四段齐；inspect rc=0, drive --dry-run --json rc=0 planned=4 skipped=15 已复跑"
+
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: tide-dispatcher-inspection
+    needs: ["1.1"]
+    files:
+      - openspec/changes/tide-dispatcher-inspection/notes/2026-12-12-review.md
+    acceptance:
+      - id: review-note
+        kind: file-contains
+        target: openspec/changes/tide-dispatcher-inspection/notes/2026-12-12-review.md
+        expect: "判据"
+    cls: codeable
+    status: done
+    verify: "review note 四段内容对台账可复算，含「判据」"
+
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-dispatcher-inspection
+    needs: ["2.1"]
+    files: []
+    acceptance:
+      - id: strict-verified
+        kind: command-succeeds
+        command: npx openspec validate tide-dispatcher-inspection --strict
+    cls: codeable
+    status: done
+    verify: "openspec validate tide-dispatcher-inspection --strict rc=0, Change 'tide-dispatcher-inspection' is valid"
