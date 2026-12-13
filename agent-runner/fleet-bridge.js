@@ -255,6 +255,12 @@ export function scheduleRunnerFleetBridgeRecovery(
   {
     intervalMs = 10_000,
     maxAttempts = 30,
+    // After the fast budget is spent, keep probing at a slow cadence FOREVER
+    // (2026-12-13: give-up was a life sentence — the platform rollout window
+    // outlasted the 5-minute budget and the bridge stayed "missing" for good,
+    // while the same probe succeeded seconds later. A failed boot probe is a
+    // transient, never a verdict).
+    slowIntervalMs = 60_000,
     fetchImpl = null,
     attachImpl = attachRunnerFleetBridge,
     setIntervalImpl = setInterval,
@@ -266,7 +272,8 @@ export function scheduleRunnerFleetBridgeRecovery(
   const fetchFn = fetchImpl ?? handle.fetchImpl ?? fetch;
   const log = handle.log ?? console;
   let attempts = 0;
-  const timer = setIntervalImpl(async () => {
+  let timer = null;
+  const tick = async () => {
     attempts += 1;
     let probeError = null;
     try {
@@ -275,14 +282,18 @@ export function scheduleRunnerFleetBridgeRecovery(
       probeError = err?.message || String(err);
     }
     if (probeError) {
-      if (attempts >= maxAttempts) {
-        clearIntervalImpl(timer);
-        handle.status = recordFleetBridgeStatus(
+      if (attempts >= maxAttempts && !handle.slowRearmed) {
+        // Downgrade, not death: re-arm at the slow cadence after this tick.
+        handle.slowRearmed = true;
+        recordFleetBridgeStatus(
           handle.homeRoot,
-          { url: handle.url, at: new Date().toISOString(), state: "missing", reason: `probe still failing after ${attempts} recovery attempts: ${probeError}` },
+          { url: handle.url, at: new Date().toISOString(), state: "missing", reason: `probe still failing after ${attempts} fast attempts: ${probeError}; retrying every ${Math.round(slowIntervalMs / 1000)}s` },
           log,
         );
-        log.warn?.(`[agent-runner:fleet-bridge] recovery gave up after ${attempts} attempts: ${probeError}`);
+        log.warn?.(`[agent-runner:fleet-bridge] fast budget spent after ${attempts} attempts (${probeError}) — re-arming at ${slowIntervalMs}ms`);
+        clearIntervalImpl(timer);
+        timer = setIntervalImpl(tick, slowIntervalMs);
+        if (typeof timer?.unref === "function") timer.unref();
       }
       return;
     }
@@ -301,7 +312,8 @@ export function scheduleRunnerFleetBridgeRecovery(
       handle.status = attached.status;
       log.log?.(`[agent-runner:fleet-bridge] recovered after ${attempts} attempt(s): ${handle.origin}`);
     }
-  }, intervalMs);
+  };
+  timer = setIntervalImpl(tick, intervalMs);
   if (typeof timer?.unref === "function") timer.unref();
   return timer;
 }
