@@ -50,7 +50,9 @@ const LEGACY_COMMAND_LINES = [
   "  facet connect [--key wgk-…] [--registry <url>] [--clear] [--show] [--no-open]",
   "  facet provider [--base-url <url> --api-key <key> [--model <name>] [--provider <type>]] [--show] [--clear]",
   "                          # 你自己的模型凭证（BYOK）：落 ~/.facet/provider.json（0600）",
-  '  facet chat [--prompt "..." ] [--harness dsh|acp] [--pack <packRef> [--agent <id>]]',
+  // 2026-12-13 95e4292be：--harness 扩为 dsh|acp|<catalog-id>（任何已装 ACP 入口）。
+  // 本断言的语义是「legacy 段落原样保留」——期望值跟随当期真值，不是冻结旧版。
+  '  facet chat [--prompt "..." ] [--harness dsh|acp|<catalog-id>] [--pack <packRef> [--agent <id>]]',
   "                          [--base-url <url> --api-key <key> --model <name>]",
   "                          # 在本机跑一轮会话（状态在 ~/.facet/chat）；默认内建 dsh，",
   "                          # 用 provider 解析出的凭证直连，不触达平台",
