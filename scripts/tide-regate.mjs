@@ -174,7 +174,11 @@ async function main() {
   let probes;
   if (mergedSha) {
     // Collected-work mode: the worktree is gone; the merged tree is the evidence.
-    const treeRoot = execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8", timeout: 10_000 }).trim();
+    // Anchor to the script's repo, not the caller's cwd: launchd runs the CI
+    // reader with cwd=$HOME, where a bare `git rev-parse` throws and every card
+    // died as "exit 3" (12-13: 45-card batch, 0 pass).
+    const repoRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+    const treeRoot = execFileSync("git", ["-C", repoRoot, "rev-parse", "--show-toplevel"], { encoding: "utf8", timeout: 10_000 }).trim();
     const gitOk = (args) => {
       try { execFileSync("git", ["-C", treeRoot, ...args], { encoding: "utf8", timeout: 10_000, stdio: ["ignore", "pipe", "ignore"] }); return true; } catch { return false; }
     };
