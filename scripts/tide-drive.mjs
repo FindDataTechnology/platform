@@ -189,6 +189,81 @@ function latestReviewVerdictOf(changeId) {
   }
 }
 
+// ── verdict-idempotency (Memo B3 / 12-13 实测 13× block streak) ─────────────
+// Tail run of identical non-pass verdicts for one task. `reviews` is the
+// id-ascending wave_reviews array [{taskId, verdict, at}] (at = epoch ms or ISO).
+export function verdictStreak({ reviews = [], taskId } = {}) {
+  const empty = { verdict: null, streak: 0, firstAt: null, lastAt: null };
+  if (!taskId) return empty;
+  const mine = reviews.filter((r) => r.taskId === taskId);
+  if (!mine.length) return empty;
+  const last = mine[mine.length - 1];
+  if (last.verdict === "pass" || last.verdict == null) return empty;
+  const verdict = last.verdict;
+  let start = mine.length - 1;
+  while (start > 0 && mine[start - 1].verdict === verdict) start--;
+  return { verdict, streak: mine.length - start, firstAt: mine[start].at, lastAt: last.at };
+}
+
+// Idempotency decision (pure): latest task.escalated detail (JSON string or
+// object) → whether a new event should be written. Same reason with streak >=
+// current suppresses; growth or a different reason writes.
+export function shouldWriteEscalation({ latest, streak, reason = "verdict-idempotent" }) {
+  if (!latest) return true;
+  try {
+    const parsed = typeof latest === "string" ? JSON.parse(latest) : latest;
+    const detail = parsed?.detail && typeof parsed.detail === "object" ? parsed.detail : parsed;
+    return !(detail?.reason === reason && Number(detail?.streak ?? 0) >= streak);
+  } catch {
+    return true;
+  }
+}
+
+function reviewsOf(changeId) {
+  try {
+    return sql(
+      `SELECT task_id, verdict, at FROM wave_reviews WHERE change_id='${changeId.replace(/'/g, "''")}' ORDER BY id ASC`,
+    ).map((row) => {
+      const [taskId, verdict, at] = row.split("|");
+      return { taskId, verdict, at: Number(at) || at };
+    });
+  } catch {
+    return [];
+  }
+}
+
+function treeChangedSince(changeId, firstAt) {
+  // Caller-side git probe (planRound stays pure). Fail-open: no history / bad
+  // timestamp → false → no escalation, existing behaviour preserved.
+  try {
+    const out = execFileSync("git", ["-C", REPO, "log", "-1", "--format=%ct", "--", `openspec/changes/${changeId}/`], { encoding: "utf8" }).trim();
+    if (!out) return false;
+    const ts = Number(out) * 1000;
+    const firstMs = typeof firstAt === "number" ? firstAt : Date.parse(firstAt);
+    return Number.isFinite(ts) && Number.isFinite(firstMs) && ts > firstMs;
+  } catch {
+    return false;
+  }
+}
+
+function writeEscalation({ taskId, verdict, streak, reason = "verdict-idempotent" }) {
+  if (dryRun) return false;
+  const escaped = taskId.replace(/'/g, "''");
+  const latest = sql(
+    `SELECT detail FROM task_events WHERE task_id='${escaped}' AND kind='task.escalated' ORDER BY id DESC LIMIT 1`,
+  );
+  if (!shouldWriteEscalation({ latest: latest[0] ?? null, streak, reason })) return false;
+  const payload = JSON.stringify({ reason, taskId, verdict, streak });
+  try {
+    execFileSync("sqlite3", ["-cmd", ".timeout 5000", DB,
+      `INSERT INTO task_events (task_id, kind, detail, at) VALUES ('${escaped}','task.escalated','${payload.replace(/'/g, "''")}',${Date.now()});`,
+    ], { stdio: "ignore" });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function planRound({ changes, rework = false, firstDispatch = false, steward = false } = {}) {
   // Pure planner: changes = [{changeId, cards:[{taskId,status,kind}|…], archived, admitOk}]
   // Returns {launch:[…], skip:[{changeId, reason}]}.
@@ -200,6 +275,21 @@ export function planRound({ changes, rework = false, firstDispatch = false, stew
   const skip = [];
   for (const c of changes) {
     if (c.archived) { skip.push({ changeId: c.changeId, reason: `archived (${c.archived})` }); continue; }
+    // verdict-idempotency: N=2+ identical non-pass verdict on an unchanged tree
+    // with judge work pending → escalate event, NO judge lane, NO implement redo.
+    if (c.streak && c.streak.count >= 2 && !c.streak.treeChangedSince && c.judgementPending) {
+      launch.push({
+        changeId: c.changeId,
+        mode: "escalate",
+        escalate: {
+          taskId: c.streak.taskId,
+          verdict: c.streak.verdict,
+          streak: c.streak.count,
+          reason: "verdict-idempotent",
+        },
+      });
+      continue;
+    }
     if (firstDispatch) {
       // A change with a plan file but ZERO ledger rows can never be seen by the
       // pool round (it reads the ledger). Without ignition, proposer-filed
@@ -420,12 +510,45 @@ function main() {
   for (const c of changes) {
     if (c.mergeSettledByRegate) c.admitOk = false; // merge card gone → planRound skips naturally
   }
+  // verdict-idempotency: compute the tail streak for pending judge cards and
+  // gate on tree changes HERE (planRound stays pure — no git/DB side effects).
+  for (const c of changes) {
+    const reviews = reviewsOf(c.changeId);
+    const judgeTaskIds = new Set([
+      ...(c.blockedJudgement ?? []).map((t) => t.taskId),
+      ...(c.cards ?? [])
+        .filter((t) => (t.kind === "review" || t.kind === "verify") && !t.taskId.endsWith("--merge") && t.status !== "done")
+        .map((t) => t.taskId),
+    ]);
+    for (const taskId of judgeTaskIds) {
+      const s = verdictStreak({ reviews, taskId });
+      if (s.streak < 2) continue;
+      c.streak = {
+        taskId,
+        verdict: s.verdict,
+        count: s.streak,
+        firstAt: s.firstAt,
+        lastAt: s.lastAt,
+        treeChangedSince: treeChangedSince(c.changeId, s.firstAt),
+      };
+      c.judgementPending = true;
+      break;
+    }
+  }
   const { launch, skip } = planRound({ changes, rework: reworkMode, firstDispatch: firstDispatchMode, steward: stewardMode });
+  // Escalations are side effects (event + human line), never lane launches.
+  const escalations = launch.filter((p) => p.mode === "escalate");
+  const dispatchable = launch.filter((p) => p.mode !== "escalate");
+  for (const p of escalations) {
+    const { taskId, verdict, streak } = p.escalate;
+    const written = writeEscalation({ taskId, verdict, streak });
+    console.log(`[escalate] change=${p.changeId} task=${taskId} verdict=${verdict} streak=${streak} — tree unchanged since first block${written ? "" : " (already logged or dry-run)"}`);
+  }
   // Cross-change ordering (user 12-12: 「给 lane 安排任务的制度」)：rework 修好
   // 一张卡往往解锁整条 needs 链；steward 收编释放 wave；pool 是常规产出。
   const MODE_RANK = { rework: 0, steward: 1, first_dispatch: 2, pool: 3 };
   const pendingOf = new Map(changes.map((c) => [c.changeId, (c.cards ?? []).length]));
-  launch.sort((a, b) =>
+  dispatchable.sort((a, b) =>
     (MODE_RANK[a.mode] ?? 9) - (MODE_RANK[b.mode] ?? 9)
     || (pendingOf.get(b.changeId) ?? 0) - (pendingOf.get(a.changeId) ?? 0)
     || a.changeId.localeCompare(b.changeId));
@@ -447,7 +570,7 @@ function main() {
     })();
   const filtered = [];
   const heldBack = [];
-  for (const p of launch) {
+  for (const p of dispatchable) {
     if (inFlight(p.changeId)) heldBack.push({ changeId: p.changeId, reason: "in flight (runner alive or card running)" });
     else filtered.push(p);
   }
