@@ -864,6 +864,23 @@ export function budgetWindowSuggestion({ harness = null, perHourFor = () => null
   return null;
 }
 
+// ── 槽位预检（tide-budget-slot-discipline 1.1）──────────────────────────────
+//
+// 排队卡不该占 live 槽：旧代码在派发前对每张 offered 卡各调一次 admitSession，
+// 串行 lane 里 5 张 offered 卡先 admit 5 个（但只有 1 个真在跑），free 槽被虚占。
+// 修法：预检只读（sessionBudgetStatus + admittedWaiting），不再写 session_budget 行；
+// 真派发那一刻才 admitSession——每张卡只有一次 admit，窗口计数不翻倍。
+//
+// `admittedWaiting`：本 run 内已 admit 但尚未 settle 的卡（内存集合，不是行）。
+// 预检刚通过、真 admit 还没落行的那几张。这样就算预检与真 admit 之间有间隙，
+// 也不会超发。
+
+/** 预检：还有没有余量拿一个 live 槽？纯函数，可单测。 */
+export function precheckBudgetSlot({ live = 0, maxLive = 11, admittedWaiting = new Set() } = {}) {
+  const remaining = maxLive - live - admittedWaiting.size;
+  return { canTake: remaining > 0, remaining };
+}
+
 // ── 自动 regate（tide-auto-regate-on-settle 1.1）────────────────────────────
 //
 // 一张卡在 gate 判完后就地 settle，lane 的 agent 不会自己再跑
@@ -2226,7 +2243,7 @@ try { mkdirSync(path.dirname(dbPath), { recursive: true }); } catch {}
 
 const {
   configureWaveLedgerDb, createWave, closeWave, deleteTask, offerTask, getTask, listTaskLedger,
-  listTaskOffers, listTaskEvents, listWaves, admitSession, closeSession, sessionBudgetLimits, settleTask, recordTaskEvent,
+  listTaskOffers, listTaskEvents, listWaves, admitSession, closeSession, sessionBudgetStatus, sessionBudgetLimits, settleTask, recordTaskEvent,
   // 岗位产物探针（tide-role-product-probe 1.1）：审核行的任务级读面 + 改判写面。
   listReviews, refuseTaskForMissingRoleProduct, ROLE_PRODUCT_MISSING,
 } = await import("../lib/wave-ledger.js");
@@ -3420,13 +3437,9 @@ if (runnerKind === "facet" || packRef || anyCardPack) {
 // ── Session budget (tide-budget-enforcement) ────────────────────────────────
 // `tide dispatch` used to bypass the budget entirely: its only concurrency
 // limit was --limit, while admitSession/closeSession were consumed by the
-// conductor alone. Every task in this pass is now admitted before dispatch.
-// The batch is admitted UP FRONT because the wave's declared fan-out is what
-// --limit promises: a one-at-a-time admit inside this sequential process would
-// never exceed maxLive, so only parallel lanes (the real usage) would ever be
-// bounded. Each session closes when its task reaches a terminal state, and the
-// process hooks close anything left on exit/SIGINT/SIGTERM, so a crash cannot
-// leak a budget slot.
+// conductor alone. Tasks are admitted right before dispatch (tide-budget-slot-
+// discipline 1.1): pre-dispatch slot check is read-only, admitSession runs once
+// per card at dispatch time. Queued cards never inflate live-session count.
 // F30 (2026-12-12): a steward round ATTACHES to the plan wave (stewardAttach-
 // WaveId) — reusing that wave's parentId handed it the wave's HISTORICAL child
 // count, which is already over max-children-per-session after the plan ran, so
@@ -3578,6 +3591,9 @@ try {
     // same closed window (05:25: N cards, N identical lines, 0 progress).
     const admittedThisRun = new Set();
     let windowClosed = null;
+    // This round's real dispatch count (the per-dispatch refactor removed the
+    // old `admitted[]` batch array the tally used to read).
+    let dispatchedThisRound = 0;
     // A run dispatches ONLY the cards it built. For an own wave this is a
     // tautology (a fresh wave holds nothing else), but a steward round ATTACHES
     // to the plan wave (stewardAttachWaveId): that lane can still hold `offered`
@@ -3589,10 +3605,10 @@ try {
     const ownTaskIds = new Set(built.map((b) => b.taskId));
     const ownOffers = (waveId) => ownOffersOf(listTaskOffers(waveId), ownTaskIds);
     for (let round = 1; round <= maxRounds; round += 1) {
-      // Batch admit → dispatch each admitted task. A refused task is never
-      // dispatched: it stays `offered` (the correct "still owed" state — not
-      // blocked, not failed), the refusal is recorded in session_budget_refusals
-      // by admitSession itself, and the reason is printed with the report below.
+      // Pre-dispatch slot check (read-only) → dispatch with one admit each.
+// A refused task is never dispatched: it stays `offered` (the correct "still owed
+// state — not blocked, not failed), the refusal is recorded in session_budget_refusals
+// by admitSession itself, and the reason is printed with the report below.
       const openOffers = ownOffers(dispatchWaveId);
       const dispatchable = openOffers.filter((t) => !refusedThisRun.has(t.taskId));
       // Ordering, then the --limit cut: inherited rounds take the slots first.
@@ -3611,262 +3627,284 @@ try {
         });
         break;
       }
-      const admitted = [];
-      for (const task of offeredNow) {
-        // Pre-dispatch regate (user 20:00: 「蓝图有可能是已经被实现的状态」):
-        // a card whose acceptance ALREADY passes on the current tree must not
-        // burn a worker slot — the worker has nothing to do, produces nothing,
-        // convergence says not_converged, and the card loops ready→offered
-        // forever (measured 19:45: 74 sessions/h, done +1). Regate first: an
-        // all-pass verdict settles the card done with real evidence; anything
-        // else proceeds to a real turn.
-        {
-          const pre = runAutoRegate({ taskId: task.taskId, dbPath: path.resolve(dbPath), cwd: runCwd });
-          const settledRow = pre.ran && pre.code === 0 ? getTask(task.taskId) : null;
-          if (settledRow?.status === "done") {
-            console.log(`[tide-run-backlog] ${task.taskId}: 预检 regate 全过——acceptance 已在当前树满足，直接 done（不烧 worker 回合）`);
-            recordTaskEvent(task.taskId, "task.prechecked_done", { detail: { via: "pre-dispatch regate", at: Date.now() } });
-            continue;
-          }
-          // ci-only-pending 不烧 worker（user 22:45：CI 判定应是统一的一个读者）：
-          // 预检后最新 gate 仍只缺 ci ⇒ 卡等的是外部快照，不是工作量。开 worker
-          // 只会起来发现无事可做（12-12 实测 21 例）。转交 ci-reader 的批量
-          // regate——它是「CI 等的唯一读者」，绿了由它把卡转 done。
-          const ciPending = ciOnlyGatePendingOf(task.taskId, getTask(task.taskId), latestGateEvent(listTaskEvents(task.taskId)));
-          if (ciPending.pending === true) {
-            console.log(`[tide-run-backlog] ${task.taskId}: gate 只缺 ci（等外部快照）——不派 worker，交 CI reader regate`);
-            recordTaskEvent(task.taskId, "task.ci_only_deferred", { detail: { via: "pre-dispatch", at: Date.now() } });
-            continue;
-          }
-        }
-        const sessionId = `${budgetParentId}:task:${task.taskId}:${Date.now()}`;
-        const admit = admitSession({
-          sessionId,
-          taskId: task.taskId,
-          parentId: budgetParentId,
-          agent: resolvedHarnessName,
-          limits: budgetLimits,
-          perHarness: harnessCaps.perHarness,
-          perHourForHarness: harnessCaps.perHarnessPerHour ?? null,
-          total: harnessCaps.total,
-        });
-        if (!admit.ok) {
-          budgetRefusals.push({ taskId: task.taskId, reason: admit.reason, live: admit.live, openedInWindow: admit.openedInWindow });
-          refusalReasonOf.set(task.taskId, admit.reason);
-          refusedThisRun.add(task.taskId);
-          if (isHourlyWindowRefusal(admit.reason)) {
-            // One window, one refusal per card is enough: the refusal is already
-            // in session_budget_refusals, and every further card in this round
-            // would hit the same closed window. Stop admitting; the cards not
-            // tried stay `offered` (the correct "still owed" state) and the run
-            // ends on the aggregated window hint instead of N identical lines.
-            windowClosed = { reason: admit.reason, openedInWindow: admit.openedInWindow, taskId: task.taskId };
-            break;
-          }
-          continue;
-        }
-        admittedThisRun.add(task.taskId);
-        openBudgetSessions.add(sessionId);
-        admitted.push({ task, sessionId });
+      // ── Slot precheck + dispatch (tide-budget-slot-discipline 1.1) ──────────────
+// Pre-dispatch slot check is READ-ONLY (sessionBudgetStatus + admittedWaiting).
+// Real admitSession runs once per card right before dispatchTask — no batch
+// pre-admit, so queued cards never inflate live-session count.
+const admittedWaiting = new Set();
+const toDispatch = [];
+for (const task of offeredNow) {
+  // Pre-dispatch regate (user 20:00: 「蓝图有可能是已经被实现的状态」):
+  // a card whose acceptance ALREADY passes on the current tree must not
+  // burn a worker slot — the worker has nothing to do, produces nothing,
+  // convergence says not_converged, and the card loops ready→offered
+  // forever (measured 19:45: 74 sessions/h, done +1). Regate first: an
+  // all-pass verdict settles the card done with real evidence; anything
+  // else proceeds to a real turn.
+  {
+    const pre = runAutoRegate({ taskId: task.taskId, dbPath: path.resolve(dbPath), cwd: runCwd });
+    const settledRow = pre.ran && pre.code === 0 ? getTask(task.taskId) : null;
+    if (settledRow?.status === "done") {
+      console.log(`[tide-run-backlog] ${task.taskId}: 预检 regate 全过——acceptance 已在当前树满足，直接 done（不烧 worker 回合）`);
+      recordTaskEvent(task.taskId, "task.prechecked_done", { detail: { via: "pre-dispatch regate", at: Date.now() } });
+      continue;
+    }
+    // ci-only-pending 不烧 worker（user 22:45：CI 判定应是统一的一个读者）：
+    // 预检后最新 gate 仍只缺 ci ⇒ 卡等的是外部快照，不是工作量。开 worker
+    // 只会起来发现无事可做（12-12 实测 21 例）。转交 ci-reader 的批量
+    // regate——它是「CI 等的唯一读者」，绿了由它把卡转 done。
+    const ciPending = ciOnlyGatePendingOf(task.taskId, getTask(task.taskId), latestGateEvent(listTaskEvents(task.taskId)));
+    if (ciPending.pending === true) {
+      console.log(`[tide-run-backlog] ${task.taskId}: gate 只缺 ci（等外部快照）——不派 worker，交 CI reader regate`);
+      recordTaskEvent(task.taskId, "task.ci_only_deferred", { detail: { via: "pre-dispatch", at: Date.now() } });
+      continue;
+    }
+  }
+  // Pre-dispatch slot precheck (read-only): can this card take a live slot?
+  // admittedWaiting tracks cards that passed precheck but haven't been admitted
+  // yet — prevents over-admission in the gap between precheck and real admit.
+  const budget = sessionBudgetStatus({ parentId: budgetParentId });
+  const pre = precheckBudgetSlot({ live: budget.live, maxLive: budgetLimits.maxLive, admittedWaiting });
+  if (!pre.canTake) {
+    budgetRefusals.push({ taskId: task.taskId, reason: "max-live-sessions", live: budget.live, openedInWindow: budget.openedInWindow });
+    refusalReasonOf.set(task.taskId, "max-live-sessions");
+    refusedThisRun.add(task.taskId);
+    continue;
+  }
+  admittedWaiting.add(task.taskId);
+  toDispatch.push(task);
+}
+for (const task of toDispatch) {
+  // Hoisted so the finally can close exactly the session this card took
+  // (2026-12-14: the per-dispatch refactor declared it inside the try and the
+  // finally read it out of scope — biome noUndeclaredVariables).
+  let sessionId = null;
+  try {
+    // The worker edits (and the deliverable probe reads) the run worktree
+    // — for a cross-repo child that is the child's own repo.
+    const taskCwd = crossRepo && typeof task?.repo === "string" ? task.repo : runCwd;
+    // CI 的 not_applicable 态（tide-runtime-truth 1.1）：无 remote 的本地仓
+    // 没有任何 CI 判据来源（无 verdict file ∧ 无 ci-snapshot ∧ 无 remote），
+    // 探针据实报 not_applicable，而不是恒 unknown 把卡位钉死。有任一判据
+    // 来源的卡这里拿到 null——不注入，dispatch 的 github→snapshot 判据链
+    // 逐字节不变（有 remote 的仓行为不变由构造保证，不靠复刻）。
+    const ciNotApplicable = buildCiNotApplicableProbe({ repoLoc: taskCwd });
+    if (ciNotApplicable) {
+      console.log(`[tide-run-backlog] ${task.taskId}: ci=not_applicable（${NO_CI_PREDICATE_REASON}；仓 ${taskCwd}）`);
+    }
+    // 基线必须在 worker 动手「之前」取样——它就是「开跑前的脏」。lazy 取样
+    // 只在 broaden 分支被触发过，等到交付提交那一步再问，worker 自己刚写的
+    // 文件已经被算成「别人的在途改动」（实测：一整个 run 全部判 pre_existing_dirt，
+    // 一个 commit 都建不出来）。同一个 baseline 也是 scopedProbe 放宽时的对照面。
+    baselineOf(taskCwd);
+    // Hold before the claim exists is harmless; drop-by-absence is a no-op.
+    claims.hold(task.taskId, dispatchAgent);
+    // ── Real admit: exactly one admitSession per card, right before dispatch ──
+    // Window counting, harness caps, children caps — all enforced here, once.
+    sessionId = `${budgetParentId}:task:${task.taskId}:${Date.now()}`;
+    const admit = admitSession({
+      sessionId,
+      taskId: task.taskId,
+      parentId: budgetParentId,
+      agent: resolvedHarnessName,
+      limits: budgetLimits,
+      perHarness: harnessCaps.perHarness,
+      perHourForHarness: harnessCaps.perHarnessPerHour ?? null,
+      total: harnessCaps.total,
+    });
+    if (!admit.ok) {
+      budgetRefusals.push({ taskId: task.taskId, reason: admit.reason, live: admit.live, openedInWindow: admit.openedInWindow });
+      refusalReasonOf.set(task.taskId, admit.reason);
+      refusedThisRun.add(task.taskId);
+      admittedWaiting.delete(task.taskId);
+      if (isHourlyWindowRefusal(admit.reason)) {
+        windowClosed = { reason: admit.reason, openedInWindow: admit.openedInWindow, taskId: task.taskId };
       }
-      for (const { task, sessionId } of admitted) {
-        try {
-          // The worker edits (and the deliverable probe reads) the run worktree
-          // — for a cross-repo child that is the child's own repo.
-          const taskCwd = crossRepo && typeof task?.repo === "string" ? task.repo : runCwd;
-          // CI 的 not_applicable 态（tide-runtime-truth 1.1）：无 remote 的本地仓
-          // 没有任何 CI 判据来源（无 verdict file ∧ 无 ci-snapshot ∧ 无 remote），
-          // 探针据实报 not_applicable，而不是恒 unknown 把卡位钉死。有任一判据
-          // 来源的卡这里拿到 null——不注入，dispatch 的 github→snapshot 判据链
-          // 逐字节不变（有 remote 的仓行为不变由构造保证，不靠复刻）。
-          const ciNotApplicable = buildCiNotApplicableProbe({ repoLoc: taskCwd });
-          if (ciNotApplicable) {
-            console.log(`[tide-run-backlog] ${task.taskId}: ci=not_applicable（${NO_CI_PREDICATE_REASON}；仓 ${taskCwd}）`);
-          }
-          // 基线必须在 worker 动手「之前」取样——它就是「开跑前的脏」。lazy 取样
-          // 只在 broaden 分支被触发过，等到交付提交那一步再问，worker 自己刚写的
-          // 文件已经被算成「别人的在途改动」（实测：一整个 run 全部判 pre_existing_dirt，
-          // 一个 commit 都建不出来）。同一个 baseline 也是 scopedProbe 放宽时的对照面。
-          baselineOf(taskCwd);
-          // Hold before the claim exists is harmless; drop-by-absence is a no-op.
-          claims.hold(task.taskId, dispatchAgent);
-          const outcome = await dispatchTask({
-            taskId: task.taskId,
-            agent: dispatchAgent,
-            runner,
+      continue;
+    }
+    admittedThisRun.add(task.taskId);
+    dispatchedThisRound += 1;
+    openBudgetSessions.add(sessionId);
+    admittedWaiting.delete(task.taskId);
+    const outcome = await dispatchTask({
+          taskId: task.taskId,
+          agent: dispatchAgent,
+          runner,
+          cwd: taskCwd,
+          // The not_applicable ci verdict is a REAL probe result the gate must
+          // keep by name (never folded to pass/unknown by gateProbesOf's
+          // default chain, which would answer unknown for these repos).
+          gateProbes: ciNotApplicable ? { ci: ciNotApplicable } : {},
+          workbenchRef: task.repo,
+          workbenchHolder: dispatchAgent,
+          heartbeatMs: 5000,
+          turnDeadlineMs: (() => {
+            const fallback = ({ claude: 40, doubao: 20 })[resolvedHarnessName] ?? 20;
+            const n = Number(arg("turn-deadline-ms", String(fallback * 60 * 1000)));
+            return Number.isFinite(n) && n > 0 ? n : fallback * 60 * 1000;
+          })(),
+          openspecRoot: path.join(repoRoot, openspecRoot),
+          probe: scopedProbe,
+          // The lane that produced the evidence. A plan card's kind names it;
+          // a legacy card keeps the operator's --role (the pre-change field).
+          // `steward` is its own provenance: a merge round must not read as an
+          // implementer's gate evidence (merge-steward-lane 3.3), and the
+          // plan's merge placeholder is kind=review with role=tide-steward —
+          // judging it by kind alone would file the merge round as a REVIEWER
+          // verdict and pollute the review stage admit reads.
+          byRole: task?.card?.source?.tide?.[TIDE_CARD_ROLE_FIELD] === MERGE_PLACEHOLDER_ROLE ? "steward"
+            : task?.kind === "verify" ? "verifier"
+              : task?.kind === "review" ? "reviewer"
+                : ROLE === "verifier" ? "verifier"
+                  : ROLE === "reviewer" ? "reviewer"
+                    : ROLE === "steward" ? "steward" : "implementer",
+        });
+        // 交付纪律（tide-worker-commit-discipline 1.2 / 裁决 A）：gate pass 而
+        // worktree 仍有未提交变更，就是 b7 的形态——交付只活在 worktree 上，
+        // gate 却已经是绿的。collector 在这里替 worker 落一个带 taskId 的
+        // commit；白名单之外的文件与开跑前就脏的文件一律不补进去。
+        //
+        // F17（tide-needs-gate-env-gated 4.1）：lane 分支的 commit 永不被 CI
+        // 覆盖，gate 停在 unknown——不落 commit 就是同一种丢交付。放行与否
+        // 只认 F11 那个 predicate（与 needs 门同源），本处不扩展判定。
+        let ciDeliveryPending = false;
+        if (outcome?.gate?.verdict === "unknown") {
+          try {
+            ciDeliveryPending = ciOnlyGatePendingOf(
+              task.taskId,
+              getTask(task.taskId) ?? task,
+              latestGateEvent(listTaskEvents(task.taskId)),
+            ).pending === true;
+          } catch { ciDeliveryPending = false; }
+        }
+        const delivery = disabledDeliveryCommit
+          ? { committed: false, reason: "disabled" }
+          : commitDelivery({
             cwd: taskCwd,
-            // The not_applicable ci verdict is a REAL probe result the gate must
-            // keep by name (never folded to pass/unknown by gateProbesOf's
-            // default chain, which would answer unknown for these repos).
-            gateProbes: ciNotApplicable ? { ci: ciNotApplicable } : {},
-            workbenchRef: task.repo,
-            workbenchHolder: dispatchAgent,
-            heartbeatMs: 5000,
-            turnDeadlineMs: (() => {
-              const fallback = ({ claude: 40, doubao: 20 })[resolvedHarnessName] ?? 20;
-              const n = Number(arg("turn-deadline-ms", String(fallback * 60 * 1000)));
-              return Number.isFinite(n) && n > 0 ? n : fallback * 60 * 1000;
-            })(),
-            openspecRoot: path.join(repoRoot, openspecRoot),
-            probe: scopedProbe,
-            // The lane that produced the evidence. A plan card's kind names it;
-            // a legacy card keeps the operator's --role (the pre-change field).
-            // `steward` is its own provenance: a merge round must not read as an
-            // implementer's gate evidence (merge-steward-lane 3.3), and the
-            // plan's merge placeholder is kind=review with role=tide-steward —
-            // judging it by kind alone would file the merge round as a REVIEWER
-            // verdict and pollute the review stage admit reads.
-            byRole: task?.card?.source?.tide?.[TIDE_CARD_ROLE_FIELD] === MERGE_PLACEHOLDER_ROLE ? "steward"
-              : task?.kind === "verify" ? "verifier"
-                : task?.kind === "review" ? "reviewer"
-                  : ROLE === "verifier" ? "verifier"
-                    : ROLE === "reviewer" ? "reviewer"
-                      : ROLE === "steward" ? "steward" : "implementer",
+            taskId: task.taskId,
+            changeId: built.find((b) => b.taskId === task.taskId)?.change ?? task[TASK_FIELDS.changeId] ?? "",
+            whitelist: Array.isArray(task[TASK_FIELDS.fileWhitelist]) ? task[TASK_FIELDS.fileWhitelist] : [],
+            baseline: baselineOf(taskCwd),
+            gate: outcome?.gate ?? null,
+            ciPending: ciDeliveryPending,
           });
-          // 交付纪律（tide-worker-commit-discipline 1.2 / 裁决 A）：gate pass 而
-          // worktree 仍有未提交变更，就是 b7 的形态——交付只活在 worktree 上，
-          // gate 却已经是绿的。collector 在这里替 worker 落一个带 taskId 的
-          // commit；白名单之外的文件与开跑前就脏的文件一律不补进去。
-          //
-          // F17（tide-needs-gate-env-gated 4.1）：lane 分支的 commit 永不被 CI
-          // 覆盖，gate 停在 unknown——不落 commit 就是同一种丢交付。放行与否
-          // 只认 F11 那个 predicate（与 needs 门同源），本处不扩展判定。
-          let ciDeliveryPending = false;
-          if (outcome?.gate?.verdict === "unknown") {
-            try {
-              ciDeliveryPending = ciOnlyGatePendingOf(
-                task.taskId,
-                getTask(task.taskId) ?? task,
-                latestGateEvent(listTaskEvents(task.taskId)),
-              ).pending === true;
-            } catch { ciDeliveryPending = false; }
+        if (delivery.committed) {
+          console.log(`[tide-run-backlog] ${task.taskId}: ✓ 交付提交 ${delivery.sha}（${delivery.files.length} 文件，gate=${delivery.gateVerdict}${ciDeliveryPending ? "，ci-only pending 放行" : ""}）${delivery.subject}`);
+        }
+        if ((delivery.skipped ?? []).length > 0) {
+          // 越界/基线文件「没有」进 commit 这件事必须显式记下来：它是证据，
+          // 不是静默丢弃——把越界文件补进 commit 才更坏。
+          console.error(`[tide-run-backlog] ${task.taskId}: 未纳入交付提交 ${delivery.skipped.length} 个: ${delivery.skipped.map((s) => `${s.file}(${s.why})`).join(", ")}`);
+        }
+        if (!delivery.committed && (delivery.reason === "git_failed" || delivery.reason === "status_failed")) {
+          console.error(`[tide-run-backlog] ${task.taskId}: ✗ 交付提交失败（${delivery.reason}）—— worktree 变更仍未进分支: ${delivery.error}`);
+        }
+        if (!delivery.committed && delivery.reason === "detached_head") {
+          console.error(`[tide-run-backlog] ${task.taskId}: ✗ worktree 是 detached HEAD —— 不建交付提交（不挂在任何分支上的 commit 等于没交付）`);
+        }
+        // 记下这张卡交付了什么：bundle 闸在 round 末按仓统一判（tide-bundle-
+        // coherence-gate 1.1）。`bundleCoherenceFilesOf` 只认「真交付」——gate
+        // 没过 / detached 的卡没有交付可言，不进这一批的判据面。
+        {
+          const bundleFiles = bundleCoherenceFilesOf(delivery, task[TASK_FIELDS.fileWhitelist]);
+          if (bundleFiles.length > 0) {
+            deliveredByTask.set(task.taskId, { repo: taskCwd, files: bundleFiles, change: built.find((b) => b.taskId === task.taskId)?.change ?? null });
           }
-          const delivery = disabledDeliveryCommit
-            ? { committed: false, reason: "disabled" }
-            : commitDelivery({
-              cwd: taskCwd,
-              taskId: task.taskId,
-              changeId: built.find((b) => b.taskId === task.taskId)?.change ?? task[TASK_FIELDS.changeId] ?? "",
-              whitelist: Array.isArray(task[TASK_FIELDS.fileWhitelist]) ? task[TASK_FIELDS.fileWhitelist] : [],
-              baseline: baselineOf(taskCwd),
-              gate: outcome?.gate ?? null,
-              ciPending: ciDeliveryPending,
-            });
-          if (delivery.committed) {
-            console.log(`[tide-run-backlog] ${task.taskId}: ✓ 交付提交 ${delivery.sha}（${delivery.files.length} 文件，gate=${delivery.gateVerdict}${ciDeliveryPending ? "，ci-only pending 放行" : ""}）${delivery.subject}`);
+        }
+        // ── settle → 自动 regate（tide-auto-regate-on-settle 1.1）──────────
+        // 走到这里 claim 已经 settle（dispatchTask 在 gate 之后落 settle），交付
+        // 提交也已落盘。现在按这张卡 claim 的 role 再判一次，让卡级 verdict 不
+        // 靠协调岗手跑就进台账。放在交付提交之后有两个理由：判据要读提交后的
+        // 树；verifier 证据 note 不该被白名单提交顺手带进 commit。
+        if (outcome && typeof outcome === "object" && "settled" in outcome) {
+          const regateRole = autoRegateRoleOf({ taskRole: taskRoleOf(getTask(task.taskId) ?? task), laneRole: ROLE_AGENTS[ROLE] ?? null });
+          // --db 先钉成绝对路径：子进程在 runCwd 里跑，相对的 --db 会在那里解析成
+          // 另一个文件（"no such task" 的假失败），而父进程读的是 cwd 相对的那一个。
+          const regate = runAutoRegate({ taskId: task.taskId, role: regateRole, dbPath: path.resolve(dbPath), cwd: runCwd });
+          if (!regate.ran) {
+            // ran=false 只可能是开关关掉；别的「没跑」不进这条分支（见 runAutoRegate）。
+            console.log(`[tide-run-backlog] ${task.taskId}: 自动 regate 关闭（TIDE_AUTO_REGATE=off）`);
+          } else if (regate.code === 0) {
+            console.log(`[tide-run-backlog] ${task.taskId}: ↻ 自动 regate pass（role=${regateRole ?? "default"}）`);
+          } else {
+            // 失败只提醒：卡片的结论仍以台账为准，run 的 exit code 不因它改变。
+            const tail = regate.output.trim().split("\n").filter(Boolean).slice(-3).join(" | ");
+            console.error(`[tide-run-backlog] ${task.taskId}: ⚠ 自动 regate 未通过（${regate.code === null ? regate.reason : `exit ${regate.code}`}${tail ? `: ${tail}` : ""}）——不阻断`);
           }
-          if ((delivery.skipped ?? []).length > 0) {
-            // 越界/基线文件「没有」进 commit 这件事必须显式记下来：它是证据，
-            // 不是静默丢弃——把越界文件补进 commit 才更坏。
-            console.error(`[tide-run-backlog] ${task.taskId}: 未纳入交付提交 ${delivery.skipped.length} 个: ${delivery.skipped.map((s) => `${s.file}(${s.why})`).join(", ")}`);
-          }
-          if (!delivery.committed && (delivery.reason === "git_failed" || delivery.reason === "status_failed")) {
-            console.error(`[tide-run-backlog] ${task.taskId}: ✗ 交付提交失败（${delivery.reason}）—— worktree 变更仍未进分支: ${delivery.error}`);
-          }
-          if (!delivery.committed && delivery.reason === "detached_head") {
-            console.error(`[tide-run-backlog] ${task.taskId}: ✗ worktree 是 detached HEAD —— 不建交付提交（不挂在任何分支上的 commit 等于没交付）`);
-          }
-          // 记下这张卡交付了什么：bundle 闸在 round 末按仓统一判（tide-bundle-
-          // coherence-gate 1.1）。`bundleCoherenceFilesOf` 只认「真交付」——gate
-          // 没过 / detached 的卡没有交付可言，不进这一批的判据面。
-          {
-            const bundleFiles = bundleCoherenceFilesOf(delivery, task[TASK_FIELDS.fileWhitelist]);
-            if (bundleFiles.length > 0) {
-              deliveredByTask.set(task.taskId, { repo: taskCwd, files: bundleFiles, change: built.find((b) => b.taskId === task.taskId)?.change ?? null });
-            }
-          }
-          // ── settle → 自动 regate（tide-auto-regate-on-settle 1.1）──────────
-          // 走到这里 claim 已经 settle（dispatchTask 在 gate 之后落 settle），交付
-          // 提交也已落盘。现在按这张卡 claim 的 role 再判一次，让卡级 verdict 不
-          // 靠协调岗手跑就进台账。放在交付提交之后有两个理由：判据要读提交后的
-          // 树；verifier 证据 note 不该被白名单提交顺手带进 commit。
-          if (outcome && typeof outcome === "object" && "settled" in outcome) {
-            const regateRole = autoRegateRoleOf({ taskRole: taskRoleOf(getTask(task.taskId) ?? task), laneRole: ROLE_AGENTS[ROLE] ?? null });
-            // --db 先钉成绝对路径：子进程在 runCwd 里跑，相对的 --db 会在那里解析成
-            // 另一个文件（"no such task" 的假失败），而父进程读的是 cwd 相对的那一个。
-            const regate = runAutoRegate({ taskId: task.taskId, role: regateRole, dbPath: path.resolve(dbPath), cwd: runCwd });
-            if (!regate.ran) {
-              // ran=false 只可能是开关关掉；别的「没跑」不进这条分支（见 runAutoRegate）。
-              console.log(`[tide-run-backlog] ${task.taskId}: 自动 regate 关闭（TIDE_AUTO_REGATE=off）`);
-            } else if (regate.code === 0) {
-              console.log(`[tide-run-backlog] ${task.taskId}: ↻ 自动 regate pass（role=${regateRole ?? "default"}）`);
-            } else {
-              // 失败只提醒：卡片的结论仍以台账为准，run 的 exit code 不因它改变。
-              const tail = regate.output.trim().split("\n").filter(Boolean).slice(-3).join(" | ");
-              console.error(`[tide-run-backlog] ${task.taskId}: ⚠ 自动 regate 未通过（${regate.code === null ? regate.reason : `exit ${regate.code}`}${tail ? `: ${tail}` : ""}）——不阻断`);
-            }
 
-            // ── 岗位产物探针（tide-role-product-probe 1.1）──────────────────
-            // 「回合结束 ≠ 结论落地」：settle 到 ready 的卡在进 admit 之前，先查
-            // 它这一岗该留下的产物。缺了就地改判 failed(role_product_missing)，
-            // 不让 admit 事后才发现（那时已经只剩「恒拒」一种表达）。
-            //
-            // 放在自动 regate 之后：regate 本身就是「让 verdict 落台账」的那一步，
-            // 先跑它再读产物，读到的才是这一轮真正留下的台账（verifier 的
-            // task.gate 正是它写的）；放在交付提交之后：implementer 的产物可以
-            // 是 collector 刚落下的那个 commit。
-            if (roleProductProbeEnabled()) {
-              const settledTask = getTask(task.taskId) ?? task;
-              const cardRole = autoRegateRoleOf({ taskRole: taskRoleOf(settledTask), laneRole: ROLE_AGENTS[ROLE] ?? null });
-              // F34 (12-12): a card whose ONLY unsatisfied gate check is `ci` is
-              // waiting on an EXTERNAL event (a public snapshot covering its
-              // commit), not on work. The probe's products are role outputs; on
-              // a ci-only-pending card there is nothing left for the role to do
-              // (bel's steward had nothing to merge → head-advanced failed →
-              // a healthy waiting card was flattened to failed). Same class as
-              // F11's env gate: skip the probe, keep the card ready; the CI
-              // reader's regate turns it green when the snapshot lands.
-              const ciPending = ciOnlyGatePendingOf(task.taskId, settledTask, latestGateEvent(listTaskEvents(task.taskId)));
-              if (ciPending.pending === true) {
-                console.log(`[tide-run-backlog] ${task.taskId}: 产物探针跳过——gate 只缺 ci（等外部快照），卡留 ready 交 CI reader regate`);
-              } else {
-              const verdict = roleProductGateOf({
+          // ── 岗位产物探针（tide-role-product-probe 1.1）──────────────────
+          // 「回合结束 ≠ 结论落地」：settle 到 ready 的卡在进 admit 之前，先查
+          // 它这一岗该留下的产物。缺了就地改判 failed(role_product_missing)，
+          // 不让 admit 事后才发现（那时已经只剩「恒拒」一种表达）。
+          //
+          // 放在自动 regate 之后：regate 本身就是「让 verdict 落台账」的那一步，
+          // 先跑它再读产物，读到的才是这一轮真正留下的台账（verifier 的
+          // task.gate 正是它写的）；放在交付提交之后：implementer 的产物可以
+          // 是 collector 刚落下的那个 commit。
+          if (roleProductProbeEnabled()) {
+            const settledTask = getTask(task.taskId) ?? task;
+            const cardRole = autoRegateRoleOf({ taskRole: taskRoleOf(settledTask), laneRole: ROLE_AGENTS[ROLE] ?? null });
+            // F34 (12-12): a card whose ONLY unsatisfied gate check is `ci` is
+            // waiting on an EXTERNAL event (a public snapshot covering its
+            // commit), not on work. The probe's products are role outputs; on
+            // a ci-only-pending card there is nothing left for the role to do
+            // (bel's steward had nothing to merge → head-advanced failed →
+            // a healthy waiting card was flattened to failed). Same class as
+            // F11's env gate: skip the probe, keep the card ready; the CI
+            // reader's regate turns it green when the snapshot lands.
+            const ciPending = ciOnlyGatePendingOf(task.taskId, settledTask, latestGateEvent(listTaskEvents(task.taskId)));
+            if (ciPending.pending === true) {
+              console.log(`[tide-run-backlog] ${task.taskId}: 产物探针跳过——gate 只缺 ci（等外部快照），卡留 ready 交 CI reader regate`);
+            } else {
+            const verdict = roleProductGateOf({
+              role: cardRole,
+              taskId: task.taskId,
+              settle: {
+                status: outcome.status ?? null,
+                // settle 的 reason 落在 claim 的 close_reason 上（settleTask 写，
+                // rowToClaim 投影为 closeReason）；读不到就是「判不了」。
+                reason: outcome.settled?.claim?.closeReason ?? null,
+              },
+              evidence: collectRoleProductEvidence({
                 role: cardRole,
                 taskId: task.taskId,
-                settle: {
-                  status: outcome.status ?? null,
-                  // settle 的 reason 落在 claim 的 close_reason 上（settleTask 写，
-                  // rowToClaim 投影为 closeReason）；读不到就是「判不了」。
-                  reason: outcome.settled?.claim?.closeReason ?? null,
-                },
-                evidence: collectRoleProductEvidence({
-                  role: cardRole,
-                  taskId: task.taskId,
-                  waveId: dispatchWaveId,
-                  cwd: taskCwd,
-                  task: settledTask,
-                  delivery,
-                  baseline: baselineOf(taskCwd),
-                  // 台账读者在这里注入（main() 里的动态 import 才拿得到它们）。
-                  readReviews: listReviews,
-                  readEvents: listTaskEvents,
-                  latestGate: latestGateEvent,
-                }),
-              });
-              if (verdict.refused) {
-                const refused = refuseTaskForMissingRoleProduct(task.taskId, { role: cardRole, probe: verdict.probe });
-                const tail = refused.ok
-                  ? `failed(${ROLE_PRODUCT_MISSING})`
-                  : `拒绝改判（${refused.code}${refused.status ? `：${refused.status}` : ""}）`;
-                console.error(`[tide-run-backlog] ${task.taskId}: ✗ 产物探针不通过（role=${cardRole ?? "worker"}）：${verdict.reason} → ${tail}`);
-              } else if (verdict.judged && verdict.ok === true) {
-                console.log(`[tide-run-backlog] ${task.taskId}: ✓ 产物探针 pass（role=${cardRole ?? "worker"}：${verdict.probe.product}）`);
-              } else if (verdict.probe?.status === "unknown") {
-                // 判不了不是判负：卡留在 ready，但日志必须说清为什么没判。
-                console.error(`[tide-run-backlog] ${task.taskId}: ⚠ 产物探针判不了（role=${cardRole ?? "worker"}）：${verdict.reason}`);
-              }
-              }
+                waveId: dispatchWaveId,
+                cwd: taskCwd,
+                task: settledTask,
+                delivery,
+                baseline: baselineOf(taskCwd),
+                // 台账读者在这里注入（main() 里的动态 import 才拿得到它们）。
+                readReviews: listReviews,
+                readEvents: listTaskEvents,
+                latestGate: latestGateEvent,
+              }),
+            });
+            if (verdict.refused) {
+              const refused = refuseTaskForMissingRoleProduct(task.taskId, { role: cardRole, probe: verdict.probe });
+              const tail = refused.ok
+                ? `failed(${ROLE_PRODUCT_MISSING})`
+                : `拒绝改判（${refused.code}${refused.status ? `：${refused.status}` : ""}）`;
+              console.error(`[tide-run-backlog] ${task.taskId}: ✗ 产物探针不通过（role=${cardRole ?? "worker"}）：${verdict.reason} → ${tail}`);
+            } else if (verdict.judged && verdict.ok === true) {
+              console.log(`[tide-run-backlog] ${task.taskId}: ✓ 产物探针 pass（role=${cardRole ?? "worker"}：${verdict.probe.product}）`);
+            } else if (verdict.probe?.status === "unknown") {
+              // 判不了不是判负：卡留在 ready，但日志必须说清为什么没判。
+              console.error(`[tide-run-backlog] ${task.taskId}: ⚠ 产物探针判不了（role=${cardRole ?? "worker"}）：${verdict.reason}`);
+            }
             }
           }
-        } finally {
-          // A turn that returned normally already settled its claim at the gate;
-          // this is the belt for the paths that did not (thrown runner, claim
-          // lost the race). Idempotent by construction.
-          claims.release(task.taskId);
+        }
+      } finally {
+        // A turn that returned normally already settled its claim at the gate;
+        // this is the belt for the paths that did not (thrown runner, claim
+        // lost the race). Idempotent by construction.
+        claims.release(task.taskId);
+        if (sessionId) {
           closeSession({ sessionId });
           openBudgetSessions.delete(sessionId);
         }
       }
+    }
       // ── settle 之后再取（G14 的修法本体）────────────────────────────────
       // Every admitted task has settled by now (a turn that threw still lands a
       // settle inside dispatchTask), so a needs edge may have just become
@@ -3888,8 +3926,8 @@ try {
       // `window_full` is this change's own round verdict: the promotion sweep
       // above already ran (the chain advanced as far as it could), and the
       // hourly window is closed — another round could only repeat the refusal.
-      const decision = windowClosed ? "window_full" : nextBacklogRound({ round, maxRounds, dispatched: admitted.length, offers: dispatchableLeft });
-      roundTally.push({ round, dispatched: admitted.length, promoted: promoted.offered.length, offersLeft: offersLeft.length, decision, windowFull: Boolean(windowClosed) });
+      const decision = windowClosed ? "window_full" : nextBacklogRound({ round, maxRounds, dispatched: dispatchedThisRound, offers: dispatchableLeft });
+      roundTally.push({ round, dispatched: dispatchedThisRound, promoted: promoted.offered.length, offersLeft: offersLeft.length, decision, windowFull: Boolean(windowClosed) });
       if (windowClosed) break;
       if (decision !== "continue") break;
     }

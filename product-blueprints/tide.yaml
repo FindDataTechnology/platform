@@ -13,7 +13,7 @@
 # 只含本文件；单侧挂链接会让 `check-product-blueprint changes --strict` 判红。
 # 故事↔change 的接线留给后续卡（补各 change proposal 的 stories: 后在此登记）。
 schema: product-blueprint/v1
-version: 5
+version: 7
 updated: 2026-12-12
 
 vision: >-
@@ -103,6 +103,9 @@ user_stories:
     so_that: tasks.md 的勾选和自述都不构成完成，只有机器判据能结算
     status: ready
     roles: [r-worker]
+    links:
+      changes:
+        - tide-deliverable-must-be-reachable
     acceptance:
       - id: A1
         given: 一张已领取的实施卡
@@ -123,6 +126,7 @@ user_stories:
     links:
       changes:
         - tide-ci-ancestry-resolve
+        - tide-reader-env-gated-coverage
     acceptance:
       - id: A1
         given: 一张已 settle 的实施卡
@@ -136,6 +140,10 @@ user_stories:
         given: 卡的交付 commit 是 gitee/main 历史的祖先，但从未成为任何已切快照的基线（快照 message 不提及它）
         when: gate 判该卡的 ci 检查（tide-regate 或 reader 批量重判）
         then: 判据 MUST 能用本地 git ancestry 回答「该 commit ⊆ 某个已绿快照的基线」，是则按该快照的 CI 结果给 verdict 并标注 resolvedVia=ancestry；本地历史的 commit 不得因「快照 message 未提及」永远判 unknown（2026-12-14 实测：67 张卡同一轮因该缺口全判 unknown）
+      - id: A4
+        given: 一张卡的 gate 最新判词是 env_gated_pending，且此后某个非尾巴段（ci/acceptance/openspec）本可推进
+        when: 定时读者（tide-ci-reader）在快照转绿后批量重判 ready 卡
+        then: 该卡 MUST 在重判名单内（env_gated_pending 不等于「已判完」）；2026-12-14 实测 7 张卡趴 ready 超 1 小时，等的是 ci 判词而无任何读者取它们
 
   - id: us-tide-steward-three-rows
     title: 合并只认 implement/review/verify 三行齐备
@@ -279,3 +287,9 @@ history:
   - version: 5
     date: 2026-12-14
     note: us-tide-verify-evidence-not-verdict 增 A3（卡级 ci 判据须能用本地 ancestry 解析，不得因快照 message 未提及而永判 unknown——当夜 67 张卡实测）+ links.changes 挂 tide-ci-ancestry-resolve
+  - version: 6
+    date: 2026-12-14
+    note: us-tide-verify-evidence-not-verdict 增 A4（env_gated_pending 卡必须在 reader 重判名单内——当夜 7 张实测）+ links.changes 挂 tide-reader-env-gated-coverage
+  - version: 7
+    date: 2026-12-14
+    note: us-tide-implement-gate-not-ticks 挂 tide-deliverable-must-be-reachable（收敛探针核对交付可达 ref——幽灵交付形态）

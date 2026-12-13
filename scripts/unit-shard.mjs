@@ -92,7 +92,8 @@ export const UNIT_DIRS = [
   // this list, so a test beside the CLI is born orphaned — the same shape the
   // comment above describes for lib/, test/ and server/.
   { dir: "facet/cli", test: (f) => f.endsWith(".test.mjs") },
-  { dir: "facet", test: (f) => f.endsWith(".test.mjs") },
+  // (bare { dir: "facet" } 在文件上部已声明——50a611d75 加 facet/*.test.mjs
+  //  纳管时重复加了一次，分片把顶层测试算两遍；2026-12-14 删重复)
   // `fd-payments/` (openspec: add-payment-ledger-infrastructure) is a
   // self-contained service core whose tests live beside their modules — the
   // directory is meant to be extractable to its own repo unchanged, so moving
