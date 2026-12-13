@@ -12,7 +12,7 @@ tasks:
       - id: board-interaction-tests-green
         kind: command-succeeds
         command: node --test facet/web/src/human-board-model.test.mjs
-        note: "此文件由本卡新建——实现前必须不存在（判据先红）；须覆盖 ac-biu-1..3（行展开时间线/组合过滤/故事可追溯）+ 卡片三要求 + 首屏三档（act/watch/wait，wait 默认折叠且行内带判据源心跳；133 张等判词只占一行是硬判据）+ 交互契约按 design.md（b7 主导稿）
+        note: "此文件由本卡新建——实现前必须不存在（判据先红）；须覆盖 ac-biu-1..3（行展开时间线/组合过滤/故事可追溯）+ 卡片三要求 + 首屏三档（act/watch/wait，wait 默认折叠且行内带判据源心跳；133 张等判词只占一行是硬判据）+ 交互契约按 design.md（b7 主导稿）"
     cls: codeable
   - id: "2.1"
     kind: review
