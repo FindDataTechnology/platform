@@ -1,0 +1,17 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-proposer
+    change: tide-blueprint-sweep
+    harness: claude   # 蓝图是长文档 + 判据设计，doubao 20min 不够
+    files:
+      - product-blueprints/
+      - openspec/changes/tide-blueprint-sweep/notes/
+    acceptance:
+      - id: blueprints-strict-green
+        kind: command-succeeds
+        command: node scripts/check-product-blueprint.mjs --strict product-blueprints/*.yaml
+      - id: gap-count-decreased-or-zero
+        kind: command-succeeds
+        command: "node -e \"const fs=require('fs');const d=JSON.parse(fs.readFileSync('web/public/domains.json','utf8'));const ids=(Array.isArray(d)?d:d.domains||[]).map(x=>x.id);const have=new Set(fs.readdirSync('product-blueprints').map(f=>f.replace('.yaml','')));const gaps=ids.filter(i=>!have.has(i));process.exit(gaps.length<=7?0:1)\""
+    cls: codeable
