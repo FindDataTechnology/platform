@@ -4212,6 +4212,14 @@ for (const task of toDispatch) {
       // settle inside dispatchTask), so a needs edge may have just become
       // satisfied. This is the ONE place a queued card is retried: done
       // prerequisites pass the gate, blocked/ready ones keep `needs_pending`.
+      // Same snapshot alignment as reclaimAndRegister's entry, for the OTHER
+      // path that touches existing rows: a needs-chain promotion offers and
+      // claims the row WITHOUT passing reclaimAndRegister (measured 2026-12-14,
+      // finddata-39: accounting 1.2 was promoted by the needs chain and its
+      // stale acceptance judged a criterion the yaml had already removed).
+      for (const b of built) {
+        try { refreshTaskCard(b.taskId, b.card); } catch { /* best-effort */ }
+      }
       const promoted = offerQueuedCards({ waveId: dispatchWaveId, listTaskLedger, offerTask, needsSatisfied });
       if (promoted.offered.length > 0) {
         console.log(`[tide-run-backlog] round ${round}: needs 链推进 ${promoted.offered.length} 张卡转 offered: ${promoted.offered.join(", ")}`);
