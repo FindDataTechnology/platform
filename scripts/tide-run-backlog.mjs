@@ -3275,6 +3275,36 @@ function isStewardTask(task) {
   return ROLE === "steward";
 }
 
+/**
+ * 一张卡的最终执行 harness：卡声明 > 大卡保护(claude) > 岗位偏好 > 档位兜底。
+ *
+ * admit 的记账 agent/per-harness 限额与 facet 回合的 --harness 必须共用这一处
+ * 解析（tide-harness-accounting-per-card D1/D2）：各写一份，记账就会排到与真实
+ * 执行不同的 harness 窗口上——声明 claude 的卡落在 doubao 拍时被 doubao 窗误杀
+ * （2026-12-14 04:40 病历）。
+ */
+function resolveCardHarness(task) {
+  const tide = task?.card?.source?.tide ?? {};
+  const declared = typeof tide.harness === "string" && tide.harness.trim() ? tide.harness : null;
+  const rolePref = rolePreferenceFor({
+    role: tide.role ?? ROLE_AGENTS[ROLE] ?? null,
+    declaredHarness: declared,
+    declaredModel: tide.model ?? null,
+    config: harnessConfig,
+  });
+  const tiered = tierHarnessForCard({
+    acceptance: Array.isArray(tide.acceptance) ? tide.acceptance : (task?.card?.acceptance ?? []),
+    files: Array.isArray(tide.files) ? tide.files : (task?.[TASK_FIELDS.fileWhitelist] ?? []),
+    declared,
+  });
+  const final = tiered.via === "declared" || tiered.harness === "claude"
+    ? tiered
+    : rolePref.harness
+      ? { harness: rolePref.harness, via: rolePref.via }
+      : tiered;
+  return { ...final, rolePref };
+}
+
 function facetChatRunner() {
   // F35 (user 12-12): 续跑——同卡同工作树的重派/续轮尽量接回原会话，不丢上下文。
   // 进程内 map 接同一 dispatch 的多轮；跨进程（lane 重启、换号、require 重建）
@@ -3315,34 +3345,10 @@ function facetChatRunner() {
       // absent both = the run-level resolved name. A proposer card is a large
       // write (three skeletons) and dies on doubao's 20-min deadline — the card
       // says `harness: claude` instead of every operator remembering.
-      const cardHarness = task?.card?.source?.tide?.harness;
-      const declaredModel = task?.card?.source?.tide?.model;
-      // 卡声明 role 优先；没有声明的卡（proposer/planner/dispatcher 回合的
-      // 整条 change 卡）回落到本回合 --role 映射的 pack agent —— 否则岗位
-      // 偏好对这几类回合永远落空（user 12-13：规划岗 codex+smart 正是这条）。
-      const cardRole = task?.card?.source?.tide?.role ?? ROLE_AGENTS[ROLE] ?? null;
-      const rolePref = rolePreferenceFor({ role: cardRole, declaredHarness: cardHarness, declaredModel, config: harnessConfig });
-// Per-card harness tiering (add-harness-tiering): declared wins;
-// otherwise big cards (acc>=3 or files>=4) → claude, small → doubao.
-// Precedence below (user 2026-12-13): 卡声明 > 大卡保护(claude) > 岗位偏好 >
-// 档位兜底. The big-card-rules tier MUST outrank the role pref, or a heavy
-// implement card would go back to doubao's 20-min deadline precisely because
-// the implementer pref says doubao — the 11-turn-timeout incident re-created
-// by configuration.
-const {
-  acceptance: cardAcceptance,
-  files: cardFiles,
-} = task?.card?.source?.tide ?? {};
-const tiered = tierHarnessForCard({
-  acceptance: Array.isArray(cardAcceptance) ? cardAcceptance : (task?.card?.acceptance ?? []),
-  files: Array.isArray(cardFiles) ? cardFiles : (task?.[TASK_FIELDS.fileWhitelist] ?? []),
-  declared: cardHarness,
-});
-const taskHarness = tiered.via === "declared" || tiered.harness === "claude"
-  ? tiered
-  : rolePref.harness
-    ? { harness: rolePref.harness, via: rolePref.via }
-    : tiered;
+      // The SAME resolver the admit loop reads (resolveCardHarness) — accounting
+      // and execution must never answer different harnesses for one card.
+      const { harness: taskHarnessName, via: taskHarnessVia, rolePref } = resolveCardHarness(task);
+      const taskHarness = { harness: taskHarnessName, via: taskHarnessVia };
       console.log(`[tide-run-backlog] ${task.taskId}: harness=${taskHarness.harness}(${taskHarness.via})${rolePref.model ? ` model=${rolePref.model}(${rolePref.via})` : ""}`);
       // Model must follow the CARD's final harness, not the lane's start-time
       // one: tiering can downgrade claude→doubao per card, and the run-level
@@ -3577,11 +3583,15 @@ installExitClaimRelease({ claims, closeSessions: () => {
 // Per-harness caps come from the same ACP preference plane the conductor reads
 // (doubao ≤ 7, claude ≤ 5, total ≤ 11). Absent config = caps off.
 let harnessCaps = { perHarness: Infinity, total: Infinity, perHarnessPerHour: null };
+// Per-CARD caps re-use this binding in the admit loop below; without the module
+// it answers the run-level (caps-off) shape, so an old bundle admits as before.
+let harnessLimitFor = () => harnessCaps;
 // 窗口满时的 harness 建议（tide-budget-aware-ordering 1.1）：只按配置声明说
 // 事实——doubao 满 → claude 的 perHarnessPerHour 若声明 unlimited 就明说依据。
 let windowSuggestion = null;
 try {
-  const { harnessLimitFor } = await import("../facet/cli/harness-config.mjs");
+  const harnessConfigMod = await import("../facet/cli/harness-config.mjs");
+  harnessLimitFor = harnessConfigMod.harnessLimitFor;
   harnessCaps = harnessLimitFor({ name: resolvedHarnessName, config: harnessConfig });
   windowSuggestion = budgetWindowSuggestion({
     harness: resolvedHarnessName,
@@ -3818,15 +3828,22 @@ for (const task of toDispatch) {
     // A card pre-admitted when a slot freed mid-precheck already owns a session;
     // do not admit twice (that would double-count the window).
     sessionId = task.__preAdmitted ?? `${budgetParentId}:task:${task.taskId}:${Date.now()}`;
+    // 记账域 = 这张卡的真实执行 harness（tide-harness-accounting-per-card D1）：
+    // agent 列与 per-harness 并发/小时窗限额都取 resolveCardHarness 的答案，
+    // 轮级 resolvedHarnessName 只是无卡级信息时的兜底（卡未声明且档位落到
+    // 轮级默认时，tiering/rolePref 的兜底本身就等于它）。旧写法把轮级 harness
+    // 写进 agent 列：声明 claude 的卡落在 doubao 拍时被 doubao 窗误杀（病历）。
+    const cardExec = resolveCardHarness(task);
+    const cardCaps = harnessLimitFor({ name: cardExec.harness, config: harnessConfig });
     const admit = task.__preAdmitted ? { ok: true, live: 0, openedInWindow: 0 } : admitSession({
       sessionId,
       taskId: task.taskId,
       parentId: budgetParentId,
-      agent: resolvedHarnessName,
+      agent: cardExec.harness,
       limits: budgetLimits,
-      perHarness: harnessCaps.perHarness,
-      perHourForHarness: harnessCaps.perHarnessPerHour ?? null,
-      total: harnessCaps.total,
+      perHarness: cardCaps.perHarness,
+      perHourForHarness: cardCaps.perHarnessPerHour ?? null,
+      total: cardCaps.total,
     });
     if (!admit.ok) {
       budgetRefusals.push({ taskId: task.taskId, reason: admit.reason, live: admit.live, openedInWindow: admit.openedInWindow });
