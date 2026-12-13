@@ -501,7 +501,11 @@ test("cli verbs: the duty table names real tide commands, never MCP leaves", () 
   assert.deepEqual(TIDE_ROLE_CLI_VERBS["tide-steward"], ["admit"]);
 });
 
-test("cli verbs: today's pack declares none — the gate reports the cross-repo half as pending", () => {
+test("cli verbs: pack declares dispatcher/proposer — undeclared lanes stay pending", () => {
+  // 2026-12-13 (789b1f3, another lane): the dispatcher/proposer roles gained
+  // their cliVerbs double-book, so "the pack declares none" stopped being true.
+  // The invariant this test exists for is still the same: a lane whose pack
+  // half is undeclared reads PENDING, never silently green.
   const { rolesManifest } = load();
   const res = validateTideTopology({ rolesManifest, fleetManifest: load().fleetManifest, tideCommands: TIDE_COMMANDS });
   assert.equal(res.ok, true, JSON.stringify(res.errors));
@@ -509,9 +513,9 @@ test("cli verbs: today's pack declares none — the gate reports the cross-repo 
   assert.deepEqual(
     res.cliVerbs.pending.map((p) => p.role).sort(),
     ["tide-reviewer", "tide-steward"],
-    "pack 侧 resources.cliVerbs 未声明 → 两岗都挂 pending（跨仓另派）",
+    "pack 侧 resources.cliVerbs 未声明的岗 → 挂 pending（跨仓另派）",
   );
-  assert.deepEqual(packCliVerbsOf(rolesManifest).size, 0, "真 pack 目前一个 cliVerbs 都没声明");
+  assert.deepEqual([...packCliVerbsOf(rolesManifest).keys()].sort(), ["tide-dispatch", "tide-proposer"], "真 pack 已声明的 cliVerbs 恰好是这两岗");
 });
 
 test("cli verbs GREEN the day the pack declares the same set (both sides agree)", () => {

@@ -338,6 +338,13 @@ test("负例: 跨家族 model 被拒（fable 发给 doubao = 1 秒死，本周�
   assert.ok(plan.errors.some((e) => e.code === "model_mismatch"), JSON.stringify(plan.errors));
 });
 
+test("harness 友好名 claude 在 catalog 派生集合下仍通过（别名不因改名变红）", async () => {
+  const { normalizeTaskPlan } = await import("../server/tide-task-plan.js");
+  const raw = { tasks: [{ id: "1.1", kind: "implement", change: "demo", files: ["a.js"], harness: "claude", model: "fable", acceptance: [{ id: "a", kind: "command-succeeds", command: "true" }] }] };
+  const plan = normalizeTaskPlan(raw);
+  assert.equal(plan.errors.length, 0, JSON.stringify(plan.errors));
+});
+
 test("正例: harness+model+priority 全链进 spec（此前 planCardSpecs 静默丢弃三个字段）", async () => {
   const { validateTaskPlan, planCardSpecs } = await import("../server/tide-task-plan.js");
   const plan = validateTaskPlan({ tasks: [{ id: "1.1", kind: "implement", change: "demo", harness: "codex", model: "smart", priority: 9, files: ["a.js"], acceptance: [{ id: "a", kind: "command-succeeds", command: "true" }] }] }, { changeId: "demo" });

@@ -3,6 +3,9 @@ import { HARNESSES } from "../../lib/harness-catalog.js";
 // Catalog id ↔ the friendly names tide lanes/configs speak.
 const ID_ALIASES = Object.freeze({ claude: "claude-code", acp: "claude-code" });
 const canonical = (h) => ID_ALIASES[h] ?? h;
+/** Friendly name → catalog id ("claude" → "claude-code"). Plans/configs speak
+ * both; validation must judge ONE spelling or a rename becomes a false red. */
+export const canonicalHarness = canonical;
 
 /**
  * KNOWN_HARNESS_MODELS — 每个 harness 实测可用、且「大概率强」的模型 slug 表

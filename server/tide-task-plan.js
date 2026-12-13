@@ -46,7 +46,7 @@ import { readFileSync } from "node:fs";
 import yaml from "js-yaml";
 import { CARD_ASSERTION_KINDS } from "../facet/acceptance/acceptance.js";
 import { TIDE_GATE_CHECKS } from "./tide-task-fields.js";
-import { KNOWN_HARNESSES, KNOWN_HARNESS_MODELS, harnessKnowsModel } from "../scripts/lib/harness-models.mjs";
+import { KNOWN_HARNESSES, KNOWN_HARNESS_MODELS, harnessKnowsModel, canonicalHarness } from "../scripts/lib/harness-models.mjs";
 // One definition of "this check satisfies its slot" — the same predicate the
 // gate and the ledger use, so `tide admit` cannot disagree with them.
 import { gateCheckSatisfied, ENV_GATED_PENDING } from "./tide-gate.js";
@@ -381,7 +381,11 @@ export function normalizeTaskPlan(raw, { changeId = null } = {}) {
         "an implement card must declare at least one file/glob (empty whitelist = no judgeable scope AND the harness tiering cannot see the card's size — declare `harness:` explicitly if the card truly has no files)",
       ));
     }
-    if (harness !== null && !KNOWN_HARNESSES.includes(harness)) {
+    // Friendly spellings the plans already use (harness: claude) canonicalize
+    // to their catalog id before the membership check — a rename must not turn
+    // every existing plan into a false red (12-13: swapping the hand table for
+    // the catalog-derived set did exactly that for one commit).
+    if (harness !== null && !KNOWN_HARNESSES.includes(canonicalHarness(harness))) {
       errors.push(error("harness_unknown", id, "harness", `harness '${harness}' is not one of ${KNOWN_HARNESSES.join("|")}`));
     }
     if (harness !== null && model !== null && !harnessKnowsModel(harness, model)) {
