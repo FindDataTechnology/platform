@@ -123,7 +123,7 @@ test("1.1 --json 面与退出码：拒绝给 activeTasks，-force 给 closedTask
   const refusedJson = JSON.parse(refused.stdout);
   assert.equal(refusedJson.ok, false);
   assert.equal(refusedJson.code, "WAVE_CLOSE_REFUSED");
-  assert.deepEqual(refusedJson.activeTasks, [{ taskId: "bl-11j-ready", status: "offered" }]);
+  assert.deepEqual(refusedJson.activeTasks, [{ taskId: "bl-11j-ready", status: "offered", changeId: "bl-11j-ready" }]);
 
   const forced = runTide(["wave", "close", w.waveId, "--force", "--operator", "bob", "--json"]);
   assert.equal(forced.status, 0);
