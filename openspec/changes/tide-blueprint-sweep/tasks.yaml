@@ -11,9 +11,12 @@ tasks:
       - id: blueprints-strict-green
         kind: command-succeeds
         command: node scripts/check-product-blueprint.mjs --strict product-blueprints/*.yaml
+      # 判据必须用 drive 的真缺口口径（lib/blueprint-gap-scan.mjs），不是
+      # domains.json 全量：后者含 facet/yizuo-platform/commitment-market 三个
+      # 基建面不算产品蓝图，旧版 <=7 固定阈值会在还剩 4 个真缺口时假绿（12-14 实测）。
       - id: gap-count-decreased-or-zero
         kind: command-succeeds
-        command: "node -e \"const fs=require('fs');const d=JSON.parse(fs.readFileSync('web/public/domains.json','utf8'));const ids=(Array.isArray(d)?d:d.domains||[]).map(x=>x.id);const have=new Set(fs.readdirSync('product-blueprints').map(f=>f.replace('.yaml','')));const gaps=ids.filter(i=>!have.has(i));process.exit(gaps.length<=7?0:1)\""
+        command: node scripts/blueprint-sweep-criterion.mjs
     cls: codeable
   - id: "2.1"
     kind: review
@@ -33,7 +36,8 @@ tasks:
     needs: ["2.1"]
     files: []
     acceptance:
+      # 同上：真缺口口径 + 「本轮缩小了缺口」而不是「全域计数低于某常数」。
       - id: gap-still-decreased
         kind: command-succeeds
-        command: "node -e \"const fs=require('fs');const d=JSON.parse(fs.readFileSync('web/public/domains.json','utf8'));const ids=(Array.isArray(d)?d:d.domains||[]).map(x=>x.id);const have=new Set(fs.readdirSync('product-blueprints').map(f=>f.replace('.yaml','')));const gaps=ids.filter(i=>!have.has(i));console.log('gaps:',gaps.join(','));process.exit(gaps.length<=7?0:1)\""
+        command: node scripts/blueprint-sweep-criterion.mjs
     cls: codeable
