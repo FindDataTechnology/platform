@@ -42,6 +42,7 @@ import { existsSync, readdirSync, openSync, readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { runGapScan } from "./lib/blueprint-gap-scan.mjs";
+import { loadTaskPlanFile, planCardSpecs } from "../server/tide-task-plan.js";
 
 const REPO = process.env.TIDE_DRIVE_REPO || process.cwd();
 const DB = process.env.TIDE_DB || path.join(os.homedir(), ".facet", "tide.db");
@@ -342,6 +343,14 @@ export function planRound({ changes, rework = false, firstDispatch = false, stew
     const live = (c.cards ?? []).filter((t) => ["ready", "queued", "offered"].includes(t.status));
     const nonMerge = live.filter((t) => t.kind !== "review" || !t.taskId.endsWith("--merge"));
     const mergeDue = live.some((t) => t.taskId.endsWith("--merge") && (t.status === "ready" || t.status === "offered"));
+    // Plan gap beats every other verdict: with a declared-but-rowless card the
+    // ledger can never show the change complete and admit can never pass, no
+    // matter which round runs. Re-dispatch registers the missing rows (done
+    // cards skip) — see planGaps at the inventory site.
+    if ((c.planGaps ?? []).length > 0 && !steward) {
+      launch.push({ changeId: c.changeId, mode: "first_dispatch", priority: c.priority ?? 0, planGaps: c.planGaps });
+      continue;
+    }
     if (steward) {
       // A steward round ONLY closes merge cards whose admission passes — it is
       // never a pool round (bug 19:17: admitted changes fell through to pool).
@@ -439,6 +448,36 @@ async function main() {
   let changeIds = [...new Set(sql(
     `SELECT DISTINCT change_id FROM task_ledger WHERE status IN (${statusFilter}) AND change_id IS NOT NULL`,
   ))];
+  // Plan-gap sweep (b7 19:10 2026-12-13): a change whose plan declares a card
+  // the ledger never had is invisible to EVERY status-filtered round — its
+  // existing rows are all done/blocked, so the pool filter above excludes it
+  // and nothing heals it (measured: three changes deadlocked on missing
+  // review rows for 10+ hours). Union in every un-archived plan change whose
+  // declared ids are not all in the ledger; the planGaps branch below then
+  // re-dispatches it through the same register path first-dispatch uses.
+  if (!reworkMode && !firstDispatchMode) {
+    const dir = path.join(REPO, "openspec", "changes");
+    const ledgerByChange = new Map();
+    for (const row of sql("SELECT change_id, task_id FROM task_ledger WHERE change_id IS NOT NULL")) {
+      const [cid, tid] = row.split("|");
+      if (!ledgerByChange.has(cid)) ledgerByChange.set(cid, new Set());
+      ledgerByChange.get(cid).add(tid);
+    }
+    if (existsSync(dir)) {
+      for (const d of readdirSync(dir, { withFileTypes: true })) {
+        if (!d.isDirectory() || d.name === "archive") continue;
+        if (!existsSync(path.join(dir, d.name, "tasks.yaml"))) continue;
+        if (archivedOf(d.name)) continue;
+        try {
+          const plan = loadTaskPlanFile(path.join(dir, d.name, "tasks.yaml"), { changeId: d.name });
+          const declared = planCardSpecs({ plan, changeId: d.name, taskIdPrefix: "bl" }).map((s) => s.taskId);
+          const have = ledgerByChange.get(d.name) ?? new Set();
+          if (declared.some((id) => !have.has(id))) changeIds.push(d.name);
+        } catch { /* unreadable plan = the dispatch round's complaint */ }
+      }
+      changeIds = [...new Set(changeIds)];
+    }
+  }
   if (firstDispatchMode) {
     // A change with a plan file but ZERO ledger rows can never be seen by the
     // pool round (it reads the ledger). Without ignition, proposer-filed
@@ -459,6 +498,27 @@ async function main() {
     // judgement card ready (the verdict row is the trigger, the card is where
     // the pending state lives).
     const cards = ledgerRow(changeId, reworkMode ? "'blocked','done','ready','offered'" : undefined);
+    // PLAN GAP (b7 19:05 2026-12-13): the plan file declares cards the ledger
+    // has no row for. Nothing used to heal this — first-dispatch only fires on
+    // changes with ZERO rows, rework only on BLOCKED review/verify rows, and
+    // steward only when admit already passes. A change whose review card was
+    // added to tasks.yaml after the implement card was registered therefore
+    // deadlocked all three rounds forever (`admit` missing [review] → steward
+    // skips "admit not passing"; rework skips "no blocked review/verify card";
+    // rows exist → first-dispatch skips). Re-dispatch is the heal: registration
+    // skips done cards and mints the missing ones (reclaimAndRegister).
+    let planGaps = [];
+    try {
+      const planFile = path.join(REPO, "openspec", "changes", changeId, "tasks.yaml");
+      if (existsSync(planFile) && !archivedOf(changeId)) {
+        const plan = loadTaskPlanFile(planFile, { changeId });
+        const planIds = planCardSpecs({ plan, changeId, taskIdPrefix: "bl" }).map((s) => s.taskId);
+        const haveIds = new Set(sql(
+          `SELECT task_id FROM task_ledger WHERE change_id='${changeId.replace(/'/g, "''")}'`,
+        ));
+        planGaps = planIds.filter((id) => !haveIds.has(id));
+      }
+    } catch { /* unreadable plan is the dispatch round's own complaint, not ours */ }
     // Redo targets: NON-done implement cards only (b7 23:58). An accepted card
     // (done) is re-opened ONLY by an operator's explicit --force-redo — a
     // scheduled round redo of done cards silently threw away six accepted
@@ -473,7 +533,7 @@ async function main() {
     const priority = Number(sql(
       `SELECT COALESCE(MAX(priority),0) FROM task_ledger WHERE change_id='${changeId.replace(/'/g, "''")}'`,
     )[0] ?? 0);
-    return { changeId, cards, implementIds, priority, neverRegistered: firstDispatchMode, archived: archivedOf(changeId), reviewVerdict: latestReviewVerdictOf(changeId) };
+    return { changeId, cards, implementIds, planGaps, priority, neverRegistered: firstDispatchMode, archived: archivedOf(changeId), reviewVerdict: latestReviewVerdictOf(changeId) };
   });
   // ci-only-pending cards are "waiting", not "work" — drop them from the card
   // set so the POOL planner sees the honest shape. Steward mode must NOT drop
@@ -614,6 +674,12 @@ async function main() {
     else filtered.push(p);
   }
   const live = liveCount();
+  // Plan-gap rescue is a mechanism-health action (same class as rework and
+  // ignition, user's 12-12 ruling): a change deadlocked on a row `admit` will
+  // never see must not queue behind pool capacity — measured 19:20 2026-12-13,
+  // three changes starved at free=0 for 10+ hours. Rescue launches alone are
+  // exempt from the pool ceiling; ordinary pool work still respects it.
+  const hasRescue = dispatchable.some((p) => (p.planGaps ?? []).length > 0);
   // Reserved slots (b7 12-12 22:35 L3): pool lanes saturated maxLive for hours
   // while 22 merge cards starved — steward/rework were capped by the same
   // ceiling, so the critical path never got a slot. Merge/rework are always
@@ -645,8 +711,12 @@ async function main() {
   // Target aims the pool back up; free-to-ceiling bounds it; --limit caps the round.
   // Steward/rework ignore the pool target — a reserve slot freed up is theirs to take.
   const want = stewardMode || reworkMode || firstDispatchMode ? ceiling : laneTarget != null ? Math.max(0, laneTarget - live) : ceiling;
+  // Rescue launches bypass the pool ceiling (see hasRescue above); normal
+  // pool work is still capped by free slots.
+  const rescues = filtered.filter((p) => (p.planGaps ?? []).length > 0);
+  const ordinary = filtered.filter((p) => (p.planGaps ?? []).length === 0);
   const free = Math.min(ceiling, want);
-  const planned = filtered.slice(0, Math.min(limit, free));
+  const planned = [...rescues, ...ordinary.slice(0, Math.max(0, Math.min(limit, free) - rescues.length))];
   const harness = harnessForRound();
 
   if (asJson) {

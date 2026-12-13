@@ -308,3 +308,40 @@ test("未声明 priority 默认 0（旧计划字节不变）", async () => {
   const plan = normalizeTaskPlan(raw);
   assert.equal(plan.tasks[0].priority, 0);
 });
+
+test("plan-gap 救援：plan 声明但台账缺行的卡触发 first_dispatch（三死锁 change 实测形态）", async () => {
+  const { launch, skip } = planRound({
+    changes: [
+      {
+        changeId: "tide-steward-agent-execution",
+        // 实现卡 done、merge 卡 blocked、review 卡（2.1）台账里根本没有行。
+        cards: [
+          { taskId: "bl-tide-steward-agent-execution--1.1", status: "done", kind: "implement" },
+          { taskId: "bl-tide-steward-agent-execution--merge", status: "blocked", kind: "review" },
+        ],
+        planGaps: ["bl-tide-steward-agent-execution--2.1"],
+        archived: null,
+        admitOk: false,
+      },
+    ],
+  });
+  const rescue = launch.find((l) => l.changeId === "tide-steward-agent-execution");
+  assert.ok(rescue, `plan-gap change must launch (got ${JSON.stringify({ launch, skip })}): admit can never pass while a declared card has no row, and no other round heals it`);
+  assert.equal(rescue.mode, "first_dispatch");
+  assert.deepEqual(rescue.planGaps, ["bl-tide-steward-agent-execution--2.1"]);
+});
+
+test("plan-gap 负例：无缺行时不走救援分支", async () => {
+  const { launch } = planRound({
+    changes: [
+      {
+        changeId: "healthy-change",
+        cards: [{ taskId: "bl-healthy-change--1.1", status: "done", kind: "implement" }],
+        planGaps: [],
+        archived: null,
+        admitOk: true,
+      },
+    ],
+  });
+  assert.equal(launch.filter((l) => l.changeId === "healthy-change" && l.mode === "first_dispatch").length, 0, "no gap → never first_dispatch");
+});
