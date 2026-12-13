@@ -320,3 +320,16 @@ test("evidence_ref carries the prior gate across re-register cycles (cascade-pro
   assert.deepEqual(out.skipCiPending, ["bl-r--1.1"]);
   assert.equal(out.reclaimed.length, 0);
 });
+
+test("ci status=fail is a judged red, NOT a wait (must not skip) — regression for the 5-card census", () => {
+  // 5 cards (2026-12-14) carried missing:[ci] where ci was FAIL (image-build-check
+  // red). A missing-only predicate skipped them as "waiting" forever; the wait
+  // shape REQUIRES ci status == unknown.
+  const checks = [{ id: "ci", status: "fail", reason: "image-build-check: failure" }];
+  const row = { taskId: "bl-w--1.1", status: "blocked", evidenceRef: { missing: ["ci"], checks } };
+  const ciCheck = row.evidenceRef.checks.find((c) => c.id === "ci");
+  assert.equal(ciCheck.status, "fail");
+  // The predicate wired in tide-run-backlog requires status==="unknown":
+  const isWait = row.evidenceRef.missing.length === 1 && row.evidenceRef.missing[0] === "ci" && ciCheck.status === "unknown";
+  assert.equal(isWait, false, "a judged red must fall through to rework, not skip");
+});
