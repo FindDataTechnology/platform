@@ -1,3 +1,3 @@
-- [ ] 1.1 plan 级 `review_verify: combined` + docs-only 自动合批 + mergeGateFor verify 证据来自合批卡 — **verify**: node --test server/tide-task-plan.combined.test.js
+- [x] 1.1 plan 级 `review_verify: combined` + docs-only 自动合批 + mergeGateFor verify 证据来自合批卡 — **verify**: node --test server/tide-task-plan.combined.test.js
 - [ ] 2.1 review：判据与 memo B1 对拍 — **verify**: notes/review.md 含「判据」
 - [ ] 3.1 verify：openspec validate --strict

@@ -92,6 +92,60 @@ export class TaskPlanError extends Error {
   }
 }
 
+// Plan-level judge batching (add-judge-batching): `review_verify: combined`
+// folds the review + verify cards into one. Only that value is legal.
+export const COMBINED_REVIEW_VERIFY = "combined";
+export const COMBINED_JUDGE_TASK_ID = "review-verify";
+export const DOCS_ONLY_AUTO_COMBINED = "docs-only auto-combined";
+
+// Exactly the whitelist add-judge-batching allows for silent-ish (still reported)
+// auto-combining: no source code, no scripts, no infra.
+export function docsOnlyPlanOf(tasks = []) {
+  const implement = Array.isArray(tasks) ? tasks.filter((t) => t?.kind === "implement") : [];
+  if (implement.length === 0) return false;
+  return implement.every((t) => Array.isArray(t.files) && t.files.length > 0 && t.files.every((f) =>
+    /^openspec\/.*\.(?:md|yaml)$/.test(f) || /^product-blueprints\/[^/]+\.yaml$/.test(f)));
+}
+
+/** One source of truth for whether a plan batches its judge cards, and why. */
+export function combinedPlanInfoOf(plan) {
+  if (plan?.reviewVerify === COMBINED_REVIEW_VERIFY) {
+    return { combined: true, explicit: true, reason: "review_verify: combined" };
+  }
+  if (docsOnlyPlanOf(plan?.tasks)) {
+    return { combined: true, explicit: false, reason: DOCS_ONLY_AUTO_COMBINED };
+  }
+  return { combined: false, explicit: false, reason: null };
+}
+
+/**
+ * The combined card owes TWO products in one settle: a reviewer verdict filed
+ * via `tide review-state` and a verifier-grade `task.gate` filed via
+ * `node scripts/tide-regate.mjs <taskId> --role verifier`. Both must land.
+ */
+export function combinedJudgePromptOf(change, openspecRoot, { note = null, row = null, dbPath = null, taskId = null } = {}) {
+  const id = row?.taskId ?? taskId ?? "<本卡任务 id（tide list 里这张卡的 id）>";
+  const dbFlag = dbPath ? ` --db ${JSON.stringify(String(dbPath))}` : "";
+  const inputs = Array.isArray(row?.inputs) ? row.inputs.filter((x) => typeof x === "string" && x.trim()) : [];
+  return [
+    `REVIEW + VERIFY OpenSpec change \`${change}\` in this working tree — COMBINED JUDGE card. One card, both products; neither alone counts.`,
+    `Read ${openspecRoot}/changes/${change}/{proposal,design,tasks,specs} first — the delta Scenarios are the contract you judge against.`,
+    ...(inputs.length ? [`Input evidence to CONSUME, then judge independently (do not just endorse it): ${inputs.map((x) => `\`${x}\``).join(", ")}`] : []),
+    ...(note ? [``, `Operator note (constraints for THIS run — obey it):`, note] : []),
+    ``,
+    `REVIEWER FACE (write the verdict, not the code):`,
+    `- 逐条对拍 specs/<capability>/spec.md 的 Requirement/Scenario 与 \`git diff\` 的实际改动；只认 diff 与测试输出，不认口述总结。`,
+    `- 跑 tasks.md 声明的单文件测试，失败断言原文贴进 reasons；越界改动点名 文件:行号。`,
+    `- FINAL STEP 1（不落台账 = 判词没交卷）：\`tide review-state ${id} --verdict pass|fail --reasons "..."${dbFlag}\` —— 落成 wave_reviews 行，admit 的 \`:review\` 只认这一行；判不过用 --verdict fail 且 reasons 非空。`,
+    ``,
+    `VERIFIER FACE (file the verifier-grade gate from the SAME session):`,
+    `- 跑验收判据的真实判定命令，报告命令原文与输出；本地绿不等于 CI 绿。`,
+    `- FINAL STEP 2（不落台账 = verify 仍缺）：\`node scripts/tide-regate.mjs ${id} --role verifier${dbFlag}\` —— 重跑 gate 并落成 task.gate 的 byRole=verifier 证据；退出码 0=pass / 1=block / 2=unknown，原样报告。`,
+    ``,
+    `Hard rules: DO NOT edit feature code, DO NOT tick checkboxes, DO NOT git commit. A notes/ file is the only file you may add. Both ledger writes MUST succeed — a wave_reviews row without a verifier-grade task.gate (or vice versa) is an incomplete batch, not a pass.`,
+  ].join("\n");
+}
+
 function isPlainObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
@@ -160,6 +214,10 @@ export function normalizeTaskPlan(raw, { changeId = null } = {}) {
       error("tasks_missing", null, "tasks", "`tasks` must be a non-empty array"),
     ]);
   }
+  const reviewVerify = raw.review_verify ?? null;
+  if (reviewVerify !== null && reviewVerify !== COMBINED_REVIEW_VERIFY) {
+    errors.push(error("review_verify_invalid", null, "review_verify", "`review_verify`, when present, must be 'combined'"));
+  }
   const tasks = rawTasks.map((item, index) => {
     if (!isPlainObject(item)) {
       errors.push(error("task_entry_invalid", null, `tasks[${index}]`, "each task must be a mapping"));
@@ -224,7 +282,8 @@ export function normalizeTaskPlan(raw, { changeId = null } = {}) {
       __index: index,
     };
   });
-  return { tasks: tasks.filter(Boolean), errors };
+  const combined = combinedPlanInfoOf({ reviewVerify, tasks });
+  return { tasks: tasks.filter(Boolean), errors, reviewVerify, ...combined };
 }
 
 /** Collect the acceptance violations for one task (id, non-empty list, kinds, per-entry ids). */
@@ -349,7 +408,7 @@ export function findNeedsCycle(tasks = []) {
  * validated. Every failure names the task id and the offending field.
  */
 export function validateTaskPlan(parsed, { changeId = null } = {}) {
-  const { tasks: candidates, errors } = normalizeTaskPlan(parsed, { changeId });
+  const { tasks: candidates, errors, reviewVerify, combined, explicit, reason } = normalizeTaskPlan(parsed, { changeId });
   const ids = new Set();
   for (const task of candidates) {
     if (!task.id) continue;
@@ -374,7 +433,7 @@ export function validateTaskPlan(parsed, { changeId = null } = {}) {
   if (cycle) {
     errors.push(error("needs_cycle", cycle[0], "needs", `dependency cycle: ${cycle.join(" → ")}`));
   }
-  return { ok: errors.length === 0, changeId, tasks: resolved, errors };
+  return { ok: errors.length === 0, changeId, tasks: resolved, errors, reviewVerify, combined, explicit, combineReason: reason };
 }
 
 /** Parse + validate YAML text. Throws TaskPlanError naming every violation. */
@@ -421,9 +480,9 @@ export function planCardSpecs({ plan, changeId = null, taskIdPrefix = "bl" } = {
   const change = changeId ?? plan.changeId;
   if (!change) throw new Error("TASK_PLAN_CHANGE_ID_REQUIRED");
   const prefix = String(taskIdPrefix || "bl");
-  return plan.tasks.map((t) => ({
-    id: t.id,
-    taskId: `${prefix}-${change}--${t.id}`,
+  const specOf = (t, id = t.id) => ({
+    id,
+    taskId: `${prefix}-${change}--${id}`,
     kind: t.kind,
     role: t.role ?? DEFAULT_ROLE_BY_KIND[t.kind] ?? null,
     changeId: change,
@@ -441,7 +500,30 @@ export function planCardSpecs({ plan, changeId = null, taskIdPrefix = "bl" } = {
     pack: typeof t.pack === "string" && t.pack.trim() ? t.pack.trim() : null,
     agent: typeof t.agent === "string" && t.agent.trim() ? t.agent.trim() : null,
     deliverable: t.kind === "implement" ? "required" : "none",
-  }));
+  });
+  const info = combinedPlanInfoOf(plan);
+  if (!info.combined) return plan.tasks.map((t) => specOf(t));
+
+  const implement = plan.tasks.filter((t) => t.kind === "implement");
+  const judges = plan.tasks.filter((t) => t.kind === "review" || t.kind === "verify");
+  const review = judges.find((t) => t.kind === "review") ?? judges[0] ?? {};
+  const verify = judges.find((t) => t.kind === "verify") ?? {};
+  const card = specOf({
+    ...review,
+    kind: "review",
+    role: "tide-reviewer",
+    cls: review.cls ?? "codeable",
+    files: [],
+    acceptance: [...(Array.isArray(review.acceptance) ? review.acceptance : []), ...(Array.isArray(verify.acceptance) ? verify.acceptance : [])],
+    inputs: [...(Array.isArray(review.inputs) ? review.inputs : []), ...(Array.isArray(verify.inputs) ? verify.inputs : [])],
+    needs: Array.isArray(review.needs) && review.needs.length > 0
+      ? review.needs
+      : Array.isArray(verify.needs) && verify.needs.length > 0 ? verify.needs : implement.map((t) => t.id),
+  }, COMBINED_JUDGE_TASK_ID);
+  card.combined = true;
+  card.combineReason = info.reason;
+  card.deliverable = "none";
+  return [...implement.map((t) => specOf(t)), card];
 }
 
 /** Read one `source.tide` field off a task row (`.card`) or a card itself. */
@@ -682,7 +764,7 @@ function latestReviewFor(reviews, taskId) {
  * reader the old answer is unchanged, byte for byte — existing callers keep
  * their behavior, and a change with a verify row never consults the fallback.
  * `verifySource` names which channel was accepted: `verify-row` |
- * `implement-gate-detail` | `missing`.
+ * `combined-judge-card` | `implement-gate-detail` | `missing`.
  */
 export function mergeGateFor({ changeId, tasks = [], reviews = [], recordEvent = null, gateDetailOf = null, now = Date.now() } = {}) {
   if (!changeId || typeof changeId !== "string") throw new Error("MERGE_GATE_CHANGE_ID_REQUIRED");
@@ -731,29 +813,53 @@ export function mergeGateFor({ changeId, tasks = [], reviews = [], recordEvent =
   }
 
   if (verify.length === 0) {
-    const fallback = typeof gateDetailOf === "function"
-      ? implement
-        .map((t) => ({ task: t, judged: verifierGateEvidenceOf(t.taskId, gateDetailOf(t.taskId)) }))
-        .find((c) => c.judged.ok) ?? null
+    // add-judge-batching: a combined judge card files the verifier-grade gate
+    // on its own row, so it is the first channel admitted. A plain review row
+    // without a verifier `task.gate` never counts, and the legacy implement
+    // scan stays as the fallback.
+    const combinedCard = review.find((t) => t.combined === true || t.taskId?.endsWith(`--${COMBINED_JUDGE_TASK_ID}`));
+    const combinedJudged = combinedCard && typeof gateDetailOf === "function"
+      ? verifierGateEvidenceOf(combinedCard.taskId, gateDetailOf(combinedCard.taskId))
       : null;
-    if (fallback) {
-      verifySource = "implement-gate-detail";
+    if (combinedJudged?.ok) {
+      verifySource = "combined-judge-card";
       evidence.verify.push({
-        taskId: fallback.task.taskId,
-        kind: "implement-gate-detail",
-        byRole: fallback.judged.byRole,
-        verdict: fallback.judged.verdict,
-        gate: fallback.judged.verdict,
-        checks: fallback.judged.checks,
-        failing: fallback.judged.failing,
-        envGatedPending: fallback.judged.envGatedPending,
+        taskId: combinedCard.taskId,
+        kind: "combined-judge-card",
+        byRole: combinedJudged.byRole,
+        verdict: combinedJudged.verdict,
+        gate: combinedJudged.verdict,
+        checks: combinedJudged.checks,
+        failing: combinedJudged.failing,
+        envGatedPending: combinedJudged.envGatedPending,
         reason: null,
       });
-      if (fallback.judged.envGatedPending) envGatedPending.push(...fallback.judged.tail);
+      if (combinedJudged.envGatedPending) envGatedPending.push(...combinedJudged.tail);
     } else {
-      // No row and no verifier-grade detail: the stage is owed, and a change
-      // must never read "mergeable" because a card happens to be done.
-      missing.push("verify");
+      const fallback = typeof gateDetailOf === "function"
+        ? implement
+          .map((t) => ({ task: t, judged: verifierGateEvidenceOf(t.taskId, gateDetailOf(t.taskId)) }))
+          .find((c) => c.judged.ok) ?? null
+        : null;
+      if (fallback) {
+        verifySource = "implement-gate-detail";
+        evidence.verify.push({
+          taskId: fallback.task.taskId,
+          kind: "implement-gate-detail",
+          byRole: fallback.judged.byRole,
+          verdict: fallback.judged.verdict,
+          gate: fallback.judged.verdict,
+          checks: fallback.judged.checks,
+          failing: fallback.judged.failing,
+          envGatedPending: fallback.judged.envGatedPending,
+          reason: null,
+        });
+        if (fallback.judged.envGatedPending) envGatedPending.push(...fallback.judged.tail);
+      } else {
+        // No row and no verifier-grade detail: the stage is owed, and a change
+        // must never read "mergeable" because a card happens to be done.
+        missing.push("verify");
+      }
     }
   } else {
     verifySource = "verify-row";
