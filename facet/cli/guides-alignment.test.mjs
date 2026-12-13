@@ -190,7 +190,7 @@ test("tide-guide ships tide-onboard and every skill declares the entry ladder", 
     assert.match(text, /tide-onboard/, `${skill}: must point at tide-onboard`);
     assert.match(text, /facet tide/, `${skill}: must name the \`facet tide\` alias`);
     assert.match(text, /npx --yes @finddatatechnology\/facet/, `${skill}: must name the npx fallback`);
-    assert.match(text, /metadata:\n(?:[ \t]+.*\n)*?[ \t]+version:\s*"1\.6\.0"/m, `${skill}: metadata.version follows the pack`);
+    assert.match(text, /metadata:\n(?:[ \t]+.*\n)*?[ \t]+version:\s*"1\.7\.0"/m, `${skill}: metadata.version follows the pack`);
   }
 });
 
