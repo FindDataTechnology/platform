@@ -43,6 +43,7 @@ import os from "node:os";
 import path from "node:path";
 import { runGapScan } from "./lib/blueprint-gap-scan.mjs";
 import { loadTaskPlanFile, planCardSpecs } from "../server/tide-task-plan.js";
+import { MODE_RANK } from "../lib/tide-pool.js";
 import { planRevives } from "./lib/revive-failed.mjs";
 
 const REPO = process.env.TIDE_DRIVE_REPO || process.cwd();
@@ -298,7 +299,6 @@ function writeEscalation({ taskId, verdict, streak, reason = "verdict-idempotent
  * (a change is as urgent as its most urgent card), then pending count, then id.
  */
 export function rankDispatchable(items, { pendingOf = new Map() } = {}) {
-  const MODE_RANK = { rework: 0, steward: 1, first_dispatch: 2, pool: 3 };
   return [...items].sort((a, b) =>
     (MODE_RANK[a.mode] ?? 9) - (MODE_RANK[b.mode] ?? 9)
     || (Number(b.priority) || 0) - (Number(a.priority) || 0)

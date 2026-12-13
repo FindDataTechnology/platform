@@ -207,7 +207,12 @@ test("预留槽制度：pool 让出 TIDE_RESERVED_SLOTS，steward/rework 不吃�
 test("任务排序制度：跨 change 优先级（模式档位）", async () => {
   const fs = await import("node:fs");
   const src = fs.readFileSync(new URL("./tide-drive.mjs", import.meta.url), "utf8");
-  assert.match(src, /MODE_RANK = \{ rework: 0, steward: 1, first_dispatch: 2, pool: 3 \}/, "档位表在");
+  // 档位表单一真源在 lib/tide-pool.js（add-tide-work-pool-ordering 2.2）：
+  // drive 只 import，不再自带字面量——与卡判据 mode-rank-single-source 同形。
+  assert.match(src, /import \{ MODE_RANK \} from "\.\.\/lib\/tide-pool\.js"/, "档位表从共享模块导入");
+  assert.doesNotMatch(src, /const MODE_RANK = \{/, "drive 不自带档位表");
+  const pool = (await import("node:fs")).readFileSync(new URL("../lib/tide-pool.js", import.meta.url), "utf8");
+  assert.match(pool, /rework:\s*0[\s\S]{0,80}steward:\s*1[\s\S]{0,80}pool:\s*3/, "共享模块里有档位表");
   assert.match(src, /pendingOf\.get\(b\.changeId\)/, "同档按待办数");
 });
 
