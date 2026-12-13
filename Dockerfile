@@ -405,6 +405,10 @@ COPY --chown=node:node --from=builder /app/gateway ./gateway
 COPY --chown=node:node --from=builder /app/packages ./packages
 COPY --chown=node:node --from=builder /app/lib ./lib
 COPY --chown=node:node --from=builder /app/scripts ./scripts
+# scripts/tide-blueprint.mjs resolves DEFAULT_ROOT as /app and reads
+# /app/product-blueprints/ — without this COPY the dashboard stories face
+# renders products=0 (2026-12-13: ledger read fine, blueprints absent).
+COPY --chown=node:node --from=builder /app/product-blueprints ./product-blueprints
 COPY --chown=node:node --from=builder /app/supervisor ./supervisor
 COPY --chown=node:node --from=builder /app/bootstrap ./bootstrap
 COPY --chown=node:node --from=builder /app/skills ./skills

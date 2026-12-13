@@ -721,7 +721,11 @@ async function main() {
       // history and the lane reports honestly.
       try {
         execFileSync("git", ["-C", wt, "fetch", "origin", "integrate/tide", "-q"], { stdio: "ignore", timeout: 60_000 });
-        execFileSync("git", ["-C", wt, "merge", "--ff-only", "origin/integrate/tide", "-q"], { stdio: "ignore", timeout: 60_000 });
+        // Real merge, not ff-only (12-13 21:05): a lane branch carrying its own
+        // delivery commits DIVERGES by design, so ff-only always failed and the
+        // lane kept running the worktree's OLD tide-run-backlog.mjs — the model
+        // fix was in main while every relaunched lane still died on it.
+        execFileSync("git", ["-C", wt, "merge", "origin/integrate/tide", "--no-edit", "-q"], { stdio: "ignore", timeout: 120_000 });
       } catch {
         // LOUD (12-13 01:10): a dirty/diverged worktree silently pinned every
         // lane to its old commit for hours — the tiering fix was in main while
@@ -744,7 +748,12 @@ async function main() {
       TIDE_SESSION_MAX_LIVE: process.env.TIDE_SESSION_MAX_LIVE || "10",
       TIDE_SESSION_MAX_PER_HOUR: process.env.TIDE_SESSION_MAX_PER_HOUR || "40",
     };
-    const child = spawn("node", laneArgs, { cwd: wt, detached: true, stdio: ["ignore", log, log], env: childEnv });
+    // Lane code comes from the MAIN tree, the worktree is only the workspace:
+    // a diverged/dirty worktree copy of the runner silently runs old code
+    // (G12 family). argv[0] is rewritten to the absolute main-tree script.
+    const mainScript = path.join(REPO, "scripts", "tide-run-backlog.mjs");
+    const spawnArgs = laneArgs[0].endsWith("tide-run-backlog.mjs") ? [mainScript, ...laneArgs.slice(1)] : laneArgs;
+    const child = spawn("node", spawnArgs, { cwd: wt, detached: true, stdio: ["ignore", log, log], env: childEnv });
     child.unref();
     console.log(`  ⚡ launched ${p.changeId} pid=${child.pid} log=/tmp/drive-${slug}.log`);
   }
