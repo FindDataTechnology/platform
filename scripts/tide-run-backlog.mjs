@@ -99,6 +99,7 @@ import {
   TaskPlanError,
   ciOnlyGatePendingOf,
   loadTaskPlanFile,
+  combinedJudgePromptOf,
   normalizeGateDetail,
   planCardSpecs,
   taskCardAgentOf,
@@ -2283,6 +2284,9 @@ for (const change of changeList) {
       .filter((t) => t.cls === "env-gated")
       .map((t) => ({ id: t.id, text: `plan task ${t.id}（cls=env-gated；真机/CI 轮才判）` }));
     console.log(`[tide-run-backlog] ${change}: tasks.yaml ${specs.length} 张卡 — ${specs.filter((s) => s.kind === "implement").length} implement / ${specs.filter((s) => s.kind === "review").length} review / ${specs.filter((s) => s.kind === "verify").length} verify（${envGatedRows.length} 条环境门，来自 cls）；+1 merge 占位卡（role=${MERGE_PLACEHOLDER_ROLE}，needs=全部 ${specs.length} 张：${mergeSpec.needs.join(",")}）`);
+    if (taskPlan.combined) {
+      console.log(`[tide-run-backlog] ${change}: review+verify 合批为一张卡 ${specs.find((s) => s.combined)?.taskId ?? "(none)"}（${taskPlan.combineReason}）`);
+    }
     if (isMergeRound) {
       console.log(`[tide-run-backlog] ${change}: steward 回合只派 merge 占位卡 ${mergeSpec.taskId}（过滤 ${specs.length} 张 implement/review/verify 分卡，不重置已 done 行）`);
     }
@@ -2304,6 +2308,7 @@ for (const change of changeList) {
           dbPath,
         });
       }
+      if (spec.combined) return combinedJudgePromptOf(change, openspecRoot, { note, row: spec, dbPath });
       if (spec.kind === "review") return reviewerPromptFor(change, openspecRoot, { note, row: spec, dbPath });
       if (spec.kind === "verify") return verifierPromptFor(change, openspecRoot, { note, row: spec, dbPath });
       return promptFor(change, openspecRoot, { envGated: envGatedRows, note, subagents: harnessConfig?.subagents ?? "prefer", row: spec });
