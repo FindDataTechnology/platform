@@ -43,3 +43,5 @@ facet harness list
 - `tide: command not found` → 回第 1 步换前缀（`facet tide …` / `npx …`），不要再敲裸 `tide`。
 - `facet: command not found` → `npx --yes @finddatatechnology/facet …`（需要网络）；仍不可用就落到对话档。
 - doctor 有 ✗ → 按它给的下一步逐条做；全 ✓ 再派发。
+
+**选哪个 harness 跑 worker：必读同包 `tide-dispatch` 的 `harness-matrix.md`**（启动宽窗、豆包模板、fable 红线）。

@@ -56,30 +56,3 @@
 ## 并行度三要素
 
 `--limit` 默认值、`maxChildrenPerSession`（env `TIDE_SESSION_MAX_CHILDREN`）、`maxLive`（env `TIDE_SESSION_MAX_LIVE`）三数须一致；不一致时 `scripts/verify-fleet-capacity-alignment.mjs` 红。三者的位置与默认值见 `packs/tide-guide/skills/tide-dispatch/references/dispatch-internals.md`。
-
-## 本机实跑样本（正文示例迁移至此）
-
-```text
-$ tide status
-facet-components  ready=1/1  [closed]  (backlog-1796902416147 · tide-backlog)
-
-$ tide list --wave backlog-1796902416147
-# facet-components  (backlog-1796902416147)
-  facet-components  · [ready]  gate=unknown  (bl-facet-components)
-
-$ tide show bl-facet-components
-gate: unknown — 判不出（不算过）；下一步: 不能合 — tide ask <id> "…"
-runCwd: …/paas-facet-components-wt · 事件: 共 11 条（--all 看全量）
-```
-
-## 等进度：tide watch 全旗标（2026-12-13 起正文的指针落点）
-
-- `tide watch --since <iso|epoch-ms> --follow`：常驻事件读者，每行一条
-  `TASK <id> -> done|blocked|failed|cancelled` 或 `WAVE <id> closed`；
-  `--follow` 永不自行退出（关完所有波次也不退）。
-- `tide watch --once --json`：脚本取一批（游标随输出返回）。
-- 用户原话（2026-12-13）：「应该是他完成后主动通知你啊，你到这挂个定时任务，
-  是很奇怪的行为」——判据来源 `tide.mjs` 的 tide-watch-notify 1.1 注释：
-  coordinator used to learn "the lane finished" by sleeping and polling。
-- 需要「某个 change 全 done 时叫我」：`tide watch --follow | grep <change>`，
-  不是 `while :; do sleep; tide status; done`。

@@ -23,22 +23,26 @@ tide show <taskId>     # 摘要头（gate 人话 + 下一步 + runCwd）+ 最近
 ## 状态口径
 台账（`tide status` / `tide list`）是进度的**唯一**口径；`openspec status` 只答「工件写完没」，不是任务进度。带 `tasks.yaml` 的 change 按任务分卡，taskId 形如 `bl-<change>--<任务id>`；`tasks.md` 的复选框只是投影，勾了不算交付。
 
-## 真实输出
-见 references/gate-verdicts.md 的「本机实跑样本」一节。
+## 真实输出（本机台账实跑）
+```text
+$ tide status
+facet-components  ready=1/1  [closed]  (backlog-1796902416147 · tide-backlog)
+
+$ tide list --wave backlog-1796902416147
+# facet-components  (backlog-1796902416147)
+  facet-components  · [ready]  gate=unknown  (bl-facet-components)
+
+$ tide show bl-facet-components
+gate: unknown — 判不出（不算过）；下一步: 不能合 — tide ask <id> "…"
+runCwd: …/paas-facet-components-wt · 事件: 共 11 条（--all 看全量）
+```
 
 ## 三种处置
 - **pass** — 能合，走 tide-merge。
 - **unknown / block** — 不能合：先 `tide ask <id> "…"` 问清哪项，再决定重派还是人工修。
-- **未判** — 还没收敛：**挂 `tide watch`，禁止 sleep 轮询**（判据与旗标见 references/watch-and-verdicts.md）。
-
-## 等进度 = 挂事件
-```bash
-tide watch --follow            # 常驻事件流：TASK 终态 / WAVE closed
-```
-**你的会话只消费事件、不制造心跳**（泵与读者是机制的本职）。
+- **未判** — 还没收敛（running / ready）：`tide status` 轮询，别催合并。
 
 ## 人会犯的错
-- **`while sleep` 轮询进度**——机制早就有 watch，轮询是「没用好机制」的直接体征。
 - 把 worker 那句「我完成了」当交付——只有 `gate: pass` 算数。
 - 看到 `ready` 以为能合——它只说明这一轮跑完了。
 - 拿 `--json` 当人读面——它给脚本；默认格式已经带 change 名与下一步。
@@ -47,4 +51,4 @@ tide watch --follow            # 常驻事件流：TASK 终态 / WAVE closed
 - `no task <id>`：`tide list --all` 找真实 taskId（行尾括号那个）。
 - 什么都显示不出来：该波次没任务，或 `--wave` 写错；`tide status --all` 核对。
 - 台账不在默认位置：加 `--db <path>`（默认 `~/.facet/tide.db`）。
-内部判定/flag 全表见 references/gate-verdicts.md（agent 用）。
+内部判定/flag 全表见 references/gate-verdicts.md（agent 用）。harness 选择与陷阱见同包 `tide-dispatch` 的 `harness-matrix.md`（agent 用）。

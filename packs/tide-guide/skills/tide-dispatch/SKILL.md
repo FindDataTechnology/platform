@@ -57,4 +57,4 @@ tide 是**波次**机制，不是调用会话的唯一入口。下面这些直�
 - 想确认到底派没派：`tide status --all` 看有没有新波次，再 `tide list --wave <id>`。
 - **调豆包不要传 `--expect-json`**：那是豆包 CLI 的原生 flag，facet 不认（facet 的对应物是 `--json`）。误传时 facet CLI 会警告并按 `--json` 语义执行（tide-acp-driver-reliability 4.1/4.5）；写脚本时一律用 `--json`。
 
-内部判定/flag 全表见 references/dispatch-internals.md（agent 用）。
+内部判定/flag 全表见 references/dispatch-internals.md（agent 用）。**选哪个 harness 跑 worker：必读同目录 `references/harness-matrix.md`**（启动宽窗、豆包模板、fable 红线）。

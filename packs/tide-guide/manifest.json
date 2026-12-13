@@ -2,7 +2,7 @@
   "id": "tide-guide",
   "name": "潮汐使用指南",
   "version": "1.7.0",
-  "description": "在任何 AI harness 里驱动 tide（潮汐）backlog 波次：装完先自检（onboard：入口三级探测 + 档位判定）→ 派发（dispatch，含并行 lane 与跨仓成对派发）→ 看收敛与 gate 判定（status/ask）→ 合并准入 admit → gate pass 后收尾合并（merge）；改 tide 编制本身也有说明书（pack-change）。装完即得可 /调用的六段技能，不必打开 dashboard。",
+  "description": "在任何 AI harness 里驱动 tide（潮汐）backlog 波次：装完先自检（onboard：入口三级探测 + 档位判定）→ 派发（dispatch，含并行 lane 与跨仓成对派发）→ 看收敛与 gate 判定（status/ask）→ 合并准入 admit → gate pass 后收尾合并（merge）；改 tide 编制本身也有说明书（pack-change）；配置与使用具体 AI harness（tide-harness-usage）。装完即得可调用的七段技能，不必打开 dashboard。",
   "tags": [
     "潮汐",
     "tide",
@@ -22,8 +22,7 @@
     },
     {
       "name": "tide-status",
-      "description": "看 tide 波次与任务的进度、读 gate 结论（能不能合）、按 taskId 读事件轨迹。当用户问 tide 进度/任务跑得怎样/为什么 blocked/gate 过没过/这波收了没时使用。",
-      "version": "1.7.0"
+      "description": "看 tide 波次与任务的进度、读 gate 结论（能不能合）、按 taskId 读事件轨迹。当用户问 tide 进度/任务跑得怎样/为什么 blocked/gate 过没过/这波收了没时使用。"
     },
     {
       "name": "tide-ask",
@@ -36,12 +35,16 @@
     {
       "name": "tide-pack-change",
       "description": "改 tide 编制（岗位 persona、技能、工具面、编制成员）的标准流程：改 template.json 单一真源 → cast --check → 真铸 → 发布前闸。当用户说改审核岗/改编制/调整 persona/给岗位加技能/改 tide 工具面时使用。"
+    },
+    {
+      "name": "tide-harness-usage",
+      "description": "配置与使用特定 AI harness（豆包/claude/qwen…）：注册、凭据验证、--harness 语义区分、常见报错排查。当用户说配置 harness/注册 harness/哪个 harness/--harness 怎么用/harness 报错/凭据域时使用。"
     }
   ],
   "i18n": {
     "en": {
       "name": "Tide user guide",
-      "description": "Drive tide (潮汐) backlog waves from any AI harness: self-check first (onboard: three-level entry probe + capability tier) → dispatch (incl. parallel lanes and cross-repo pairs) → watch convergence and gate verdicts (status/ask) → merge admission (admit) → merge after gate pass; changing the tide establishment itself has its own guide (pack-change). Six skills install and are callable immediately — no dashboard needed.",
+      "description": "Drive tide (潮汐) backlog waves from any AI harness: self-check first (onboard: three-level entry probe + capability tier) → dispatch (incl. parallel lanes and cross-repo pairs) → watch convergence and gate verdicts (status/ask) → merge admission (admit) → merge after gate pass; changing the tide establishment itself has its own guide (pack-change); configure and use specific AI harnesses (tide-harness-usage). Seven skills install and are callable immediately — no dashboard needed.",
       "skills": {
         "tide-onboard": {
           "description": "First self-check after installing tide: decide which tier the current harness is in (command/Bash, MCP tools, chat-only) and give the actionable next command. Use when the tide command is not found, after switching harnesses, or when unsure where to start."
@@ -60,6 +63,9 @@
         },
         "tide-pack-change": {
           "description": "Change the tide establishment (role persona, skills, tool face, fleet members) the documented way: edit the single source template.json → cast --check → real cast → pre-publish gates. Use when asked to change a role, adjust a persona, add a skill to a role, or change the tide tool face."
+        },
+        "tide-harness-usage": {
+          "description": "Configure and use specific AI harnesses (doubao/claude/qwen…): registration, credential verification, --harness semantics, common error troubleshooting. Use when asked to configure a harness, register a harness, understand --harness, or troubleshoot harness errors."
         }
       }
     }

@@ -48,4 +48,4 @@ python3 tooling/check_en_coverage.py tide/<pack>/manifest.json  # 3. 新增技�
 - `official_en_coverage_incomplete`：补 `i18n.en.skills.<name>.description`。
 - 拓扑闸说无法验证：`PAAS_ROOT` 没指向含 `server/tide-topology.js` 的检出。
 
-判定细节、六档 toolFace、负例构造见 references/pack-change-internals.md（agent 用）。
+判定细节、六档 toolFace、负例构造见 references/pack-change-internals.md（agent 用）。harness 选择与陷阱见同包 `tide-dispatch` 的 `harness-matrix.md`（agent 用）。
