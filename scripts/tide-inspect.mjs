@@ -65,7 +65,17 @@ export function planInspection({ runningCards = [], budgetRows = [], now = Date.
     if (age < graceMs) continue;
     if (!b.taskId) continue; // conductor/host sessions: not ours to judge
     const terminal = TERMINAL.has(b.taskStatus ?? "");
-    const dead = b.runnerAlive === false;
+    // A SINGLE dead reading is not death (measured 12-13 07:53: a LIVE lane's
+    // session was closed as a "leak" because pgrep missed it at that instant —
+    // the card then ran 30 more minutes with no budget row). Leaks are
+    // persistent; one sample is not. Require BOTH signals stale:
+    //   · no runner process for the change, AND
+    //   · the card's own heartbeat (updated_at, refreshed every ~20s while a
+    //     turn is pending) frozen past the grace window.
+    // A running lane refreshes updated_at continuously, so a live card can
+    // never trip this even if one pgrep sample misses.
+    const heartbeatStale = now - (b.taskUpdatedAt ?? 0) > graceMs;
+    const dead = b.runnerAlive === false && heartbeatStale;
     if (!terminal && !dead) continue;
     closeBudget.push({ sessionId: b.sessionId, taskId: b.taskId, taskStatus: b.taskStatus ?? null, ageMs: age, why: terminal ? "terminal_task" : "no_runner" });
   }
@@ -131,12 +141,12 @@ function main() {
     return { taskId, changeId, updatedAt: Number(updatedAt), runnerAlive: runnerAliveFor(changeId) };
   });
   const budgetRows = sql(
-    `SELECT b.session_id, COALESCE(b.task_id,''), b.opened_at, COALESCE(t.status,''), COALESCE(t.change_id,'')
+    `SELECT b.session_id, COALESCE(b.task_id,''), b.opened_at, COALESCE(t.status,''), COALESCE(t.change_id,''), COALESCE(t.updated_at,0)
        FROM session_budget b LEFT JOIN task_ledger t ON t.task_id = b.task_id
       WHERE b.closed_at IS NULL ORDER BY b.opened_at DESC`,
   ).map((line) => {
-    const [sessionId, taskId, openedAt, taskStatus, changeId] = line.split("|");
-    return { sessionId, taskId, openedAt: Number(openedAt), taskStatus, runnerAlive: runnerAliveFor(changeId) };
+    const [sessionId, taskId, openedAt, taskStatus, changeId, taskUpdatedAt] = line.split("|");
+    return { sessionId, taskId, openedAt: Number(openedAt), taskStatus, changeId, taskUpdatedAt: Number(taskUpdatedAt), runnerAlive: runnerAliveFor(changeId) };
   });
 
   const maxLive = Number(process.env.TIDE_SESSION_MAX_LIVE || 10);

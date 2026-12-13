@@ -42,3 +42,18 @@ test("over-ceiling: live > maxLive is reported (report-only), within limits is n
   const ok = planInspection({ liveSessions: 10, maxLive: 10, now: 1_000_000 });
   assert.equal(ok.overCeiling, null);
 });
+
+test("leak 判据双信号：pgrep 死但 heartbeat 新鲜 → 不判死；双陈旧才判", async () => {
+  const { planInspection } = await import("./tide-inspect.mjs");
+  const now = 10_000_000;
+  const fresh = planInspection({
+    budgetRows: [{ sessionId: "s1", taskId: "t1", openedAt: now - 500_000, taskStatus: "running", runnerAlive: false, taskUpdatedAt: now - 10_000 }],
+    now, graceMs: 120_000,
+  });
+  assert.equal(fresh.closeBudget.length, 0, "heartbeat fresh → live lane, not a leak");
+  const stale = planInspection({
+    budgetRows: [{ sessionId: "s2", taskId: "t2", openedAt: now - 500_000, taskStatus: "running", runnerAlive: false, taskUpdatedAt: now - 400_000 }],
+    now, graceMs: 120_000,
+  });
+  assert.equal(stale.closeBudget.length, 1, "both signals stale → leak");
+});
