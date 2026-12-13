@@ -1,6 +1,10 @@
 ---
 stories: [us-many-pack-dashboards]
 ---
+
+## Stories
+
+- us-many-pack-dashboards
 # Proposal: tide-board-multi-pack-hub
 
 ## Why（用户 2026-12-13）

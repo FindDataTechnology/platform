@@ -2,6 +2,10 @@
 stories: [us-tide-verify-evidence-not-verdict]
 ---
 
+## Stories
+
+- us-tide-verify-evidence-not-verdict
+
 # Proposal: tide-reader-env-gated-coverage
 
 ## Why（2026-12-14 01:15，a2 诊断、我复核）

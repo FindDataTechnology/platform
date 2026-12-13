@@ -2,6 +2,10 @@
 stories: [us-tide-implement-gate-not-ticks]
 ---
 
+## Stories
+
+- us-tide-implement-gate-not-ticks
+
 # Proposal: tide-deliverable-must-be-reachable
 
 ## Why（2026-12-14 01:20，a2 查证、我复核）
