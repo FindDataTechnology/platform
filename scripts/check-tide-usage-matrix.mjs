@@ -11,7 +11,6 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "..");
-const VERBOSE = process.argv.includes("--verbose");
 
 // ── Extraction: CHAT_DEFAULT_HARNESS from facet.js ─────────────────────────
 export function extractChatDefaultHarness(src) {
