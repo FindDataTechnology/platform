@@ -573,10 +573,21 @@ async function main() {
   ));
   const inFlight = (changeId) => runningChanges.has(changeId)
     || (() => {
+      // pgrep -f matches ANY process whose argv contains the pattern — including
+      // a caller shell that merely mentioned the change id (12-13: tide's own
+      // dry-run held itself back as "in flight"). Keep only pids whose command
+      // is literally node running tide-run-backlog.
+      let pids = "";
       try {
-        execFileSync("pgrep", ["-f", `tide-run-backlog.mjs --changes ${changeId}( |$)`], { stdio: "ignore" });
-        return true;
+        pids = execFileSync("pgrep", ["-f", `tide-run-backlog.mjs --changes ${changeId}( |$)`], { encoding: "utf8" });
       } catch { return false; }
+      for (const pid of pids.split("\n").map((s) => s.trim()).filter(Boolean)) {
+        try {
+          const cmd = execFileSync("ps", ["-o", "command=", "-p", pid], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+          if (/(^|\/)node .*tide-run-backlog\.mjs/.test(cmd.trim())) return true;
+        } catch { /* pid gone */ }
+      }
+      return false;
     })();
   const filtered = [];
   const heldBack = [];
