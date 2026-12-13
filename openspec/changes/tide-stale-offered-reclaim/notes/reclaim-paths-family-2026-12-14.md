@@ -1,0 +1,27 @@
+# 回收路径家族总账（2026-12-14 通夜实证，finddata-90/39 双向核证）
+
+## 四条抽屉（runner 都碰既有行）——卡快照刷新必须全盖
+
+1. **register**（首派）——新行，无冻结面
+2. **reclaimAndRegister 的 reclaim**（delete+重注册）——refresh 在入口（7a6fc3215）
+3. **skip 保留**（skip_ci_pending / skip_blocked）——refresh 在入口同样覆盖
+4. **needs 链 offer**（offerQueuedCards 直接 offer+claim）——refresh 挂接在后（2026-12-14 第三漏面）
+
+前三个入口都过 reclaimAndRegister 头部，第四个不走它——所以 refresh 挂了两处：
+入口（第 2/3 面）+ offer 前（第 4 面）。任何**新**的「直接碰既有行」的路径必须
+同步挂 refresh，否则行内 card 与 tasks.yaml 会漂移，gate 判旧判据。
+
+## 判据/刷新家族同夜五例（同一形态：判词、状态、快照、回收四者脱节）
+
+1. blocked 同因重跑 → guard skip_blocked
+2. ci-only ready 卡 → skip_ci_pending（四状态面）
+3. ci-only blocked 卡 → ciWaitGateOf
+4. CASCADE 删判词 → dual-read（事件 ∪ evidence_ref）
+5. 行内 card 快照冻结 → refreshTaskCard（四路径覆盖）
+
+## 责任钢要（写测试时背）
+
+- 任何「等待/跳过」类判据：问清 **MUST NOT 跳过的条件**（真红不得当等待）。
+- 任何「碰既有行」的路径：问清 **行内快照与 yaml 对齐在哪一拍**。
+- 任何「修了没用」：先算三个时间戳（修复 commit / lane 启动 / 快照基座）。
+- 任何 slug/判据输入：用 API 的 workflow 字段，不用 check-run 显示名。
