@@ -120,3 +120,10 @@ MUST NOT 以单卡为界。台账 MUST 记录三类事件：worker 启动 `segme
 
 - **WHEN** 某段 3 张卡对应 3 次 `segment_worker.start` 而无跨卡 `card` 事件
 - **THEN** 判据 MUST 判该段未常驻（判据可在真实台账上红）
+
+#### Scenario: 回落开关（逐卡语义）
+
+- **WHEN** 环境为 `TIDE_SEGMENT_RESIDENT=0`
+- **THEN** 调度回落逐卡新建（现行行为），不落任何 `segment_worker.*` 事件；此开关
+  是「同一份测试在两种调度语义下都跑」的公共面：断言逐卡会话记账的测试 MUST 显式
+  钉它，断言常驻共享的测试 MUST 在默认模式下跑（2026-12-14 三片红语义连带实证）。
