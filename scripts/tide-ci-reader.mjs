@@ -96,7 +96,21 @@ function readyTasks() {
   const Database = require("better-sqlite3");
   const db = new Database(DB, { readonly: true });
   try {
-    return db.prepare("SELECT task_id, change_id FROM task_ledger WHERE status = 'ready'").all();
+    // ready cards are the main face. BLOCKED cards whose ONLY unsatisfied check
+    // is `ci` join them (2026-12-14, measured 13 cards): ci is an EXTERNAL fact
+    // that heals on its own once a green snapshot covers the commit — a block
+    // from a red/flaky/superseded run is not a code verdict and must not need
+    // an operator's requeue to lift (the self-heal gap finddata-39 flagged).
+    // Cards missing anything besides ci stay out: those need rework, not a
+    // re-judge.
+    const ciOnlyBlocked = db.prepare(`
+      SELECT t.task_id, t.change_id FROM task_ledger t
+      JOIN task_events e ON e.id = (
+        SELECT MAX(e2.id) FROM task_events e2 WHERE e2.task_id = t.task_id AND e2.kind = 'task.gate'
+      )
+      WHERE t.status = 'blocked' AND json_extract(e.detail, '$.missing') = '["ci"]'
+    `).all();
+    return [...db.prepare("SELECT task_id, change_id FROM task_ledger WHERE status = 'ready'").all(), ...ciOnlyBlocked];
   } finally { db.close(); }
 }
 
