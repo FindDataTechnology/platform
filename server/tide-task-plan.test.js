@@ -1132,3 +1132,15 @@ test("F11 1.1 双源一致性：gate 自己的 missing 与 checks 对不上就�
   assert.equal(agree.pending, true);
   assert.match(agree.reason, /^ci-not-covered: /);
 });
+
+test("docs-only plan with NO judge rows does not synthesize an empty combined card", async () => {
+  const { validateTaskPlan, planCardSpecs } = await import("../server/tide-task-plan.js");
+  const plan = validateTaskPlan({ tasks: [
+    { id: "1.1", kind: "implement", change: "d", files: ["openspec/changes/d/proposal.md"], acceptance: [{ id: "a", kind: "command-succeeds", command: "true" }] },
+  ]}, { changeId: "d" });
+  assert.equal(plan.ok, true, JSON.stringify(plan.errors));
+  assert.equal(plan.combined, false, "no judges to fold → not combined");
+  const specs = planCardSpecs({ plan, changeId: "d" });
+  assert.equal(specs.length, 1);
+  for (const s of specs) assert.ok(Array.isArray(s.acceptance) && s.acceptance.length > 0, `${s.id} acceptance empty — buildTideTaskCard would throw`);
+});

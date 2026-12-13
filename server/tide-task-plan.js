@@ -114,7 +114,15 @@ export function combinedPlanInfoOf(plan) {
     return { combined: true, explicit: true, reason: "review_verify: combined" };
   }
   if (docsOnlyPlanOf(plan?.tasks)) {
-    return { combined: true, explicit: false, reason: DOCS_ONLY_AUTO_COMBINED };
+    // Folding N judge rows into one card needs rows TO fold. A docs-only plan
+    // that declares NO review/verify row used to synthesize a combined card
+    // with an empty acceptance list, and buildTideTaskCard threw on every
+    // launch attempt — measured 2026-12-13 20:00: tide-blueprint-change-impact
+    // crash-looped once per pump tick (1643 launch attempts in the day's log,
+    // 126KB of stack traces). No judges = nothing to combine.
+    const hasJudges = Array.isArray(plan?.tasks)
+      && plan.tasks.some((t) => t?.kind === "review" || t?.kind === "verify");
+    if (hasJudges) return { combined: true, explicit: false, reason: DOCS_ONLY_AUTO_COMBINED };
   }
   return { combined: false, explicit: false, reason: null };
 }
