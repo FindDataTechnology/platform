@@ -1513,6 +1513,7 @@ async function main(argv) {
       return 2;
     }
     const force = hasFlag(argv, "force");
+    const allowRunningRunner = hasFlag(argv, "allow-running-runner");
     const operator = String(
       flagValue(argv, "operator") ?? process.env.TIDE_OPERATOR ?? process.env.USER ?? "operator",
     ).trim() || "operator";
@@ -1523,6 +1524,7 @@ async function main(argv) {
         force,
         operator,
         reason: force ? "operator_wave_close_force" : "operator_wave_close",
+        allowRunningRunner,
       });
     } catch (err) {
       if (err?.code === "WAVE_CLOSE_REFUSED") {
@@ -1543,6 +1545,26 @@ async function main(argv) {
         for (const t of active) console.error(`  ${t.taskId}  ${t.status}`);
         console.error(`  逐卡收尾: tide cancel <taskId>（取消最后一卡会自动关波）`);
         console.error(`  强关: tide wave close ${waveId} --force --operator <名字>`);
+        return 1;
+      }
+      if (err?.code === "WAVE_CLOSE_RUNNER_ALIVE") {
+        // --force was given but a runner is still alive → warn, then proceed
+        // with allowRunningRunner so the explicit --force still closes.
+        const alive = Array.isArray(err.aliveChanges) ? err.aliveChanges : [];
+        if (json) {
+          console.log(JSON.stringify({
+            db: dbPathOf(argv),
+            ok: false,
+            code: err.code,
+            waveId,
+            aliveChanges: alive,
+            error: err.message,
+            hint: "runner 仍在运行；用 --allow-running-runner 确认强关",
+          }, null, 2));
+          return 1;
+        }
+        console.error(`tide: wave close — ${waveId} 有 runner 仍在运行：${alive.join(", ")}`);
+        console.error(`  --force 已指定，但 runner 可能还在写文件。用 --allow-running-runner 确认强关`);
         return 1;
       }
       if (err?.code === "WAVE_NOT_FOUND") {
