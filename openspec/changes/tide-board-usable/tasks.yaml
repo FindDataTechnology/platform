@@ -3,6 +3,7 @@ tasks:
     kind: implement
     role: tide-implementer
     change: tide-board-usable
+    harness: claude   # 三面交互改造，doubao 20min 不够
     files:
       - facet/web/src/HumanBoardView.tsx
       - facet/web/src/FleetsView.tsx

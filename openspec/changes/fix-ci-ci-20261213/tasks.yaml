@@ -3,6 +3,7 @@ tasks:
     kind: implement
     role: tide-implementer
     change: fix-ci-ci-20261213
+    harness: claude   # 改 flake 测试结构 + 跑 3x 验证，需要长回合
     files: []
     note: |
       产品验收口径（b7 02:25，两条都必须照办）：

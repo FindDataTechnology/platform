@@ -3,6 +3,7 @@ tasks:
     kind: implement
     role: tide-implementer
     change: tide-board-multi-pack-hub
+    harness: claude   # 新 SPA 视图，doubao 20min 不够
     files:
       - facet/web/src/App.tsx
       - facet/web/src/FleetsView.tsx

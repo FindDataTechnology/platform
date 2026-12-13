@@ -3,6 +3,7 @@ tasks:
     kind: implement
     role: tide-implementer
     change: tide-board-per-operator
+    harness: claude   # 跨路由/测试的真实实现，doubao 20min 不够（19:0x 两轮 turn_timeout 实证）
     files:
       - facet/tide-overview-routes.js
       - facet/tide-human-board.js
