@@ -2418,7 +2418,12 @@
       "cancelConfirm": "确认取消这个任务？执行中的回合会被中断。",
       "cancelDone": "已取消",
       "cancelFailed": "取消失败",
-      "cancelRunning": "取消中…"
+      "cancelRunning": "取消中…",
+      "hubTitle": "看板总览",
+      "hubPackTitle": "功能集看板（按 pack 分组）",
+      "hubNoPacks": "暂无已安装且带看板的功能集",
+      "hubOpen": "打开看板",
+      "hubHumanTitle": "tide 人工看板（非 pack 来源）"
     },
     "rename": "重命名",
     "editConflict": "这个岗位已被别处改动，请收起重开后再改（你的输入未保存）",
