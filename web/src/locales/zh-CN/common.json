@@ -2366,7 +2366,15 @@
       "activityCount": "{{count}}/{{total}} 条（上限 {{limit}}）",
       "emptyActivity": "没有活动记录",
       "sources": "来源",
-      "sampledAt": "采样时刻"
+      "sampledAt": "采样时刻",
+      "tabConfig": "编制配置",
+      "configTitle": "编制配置（岗位 harness / model）",
+      "configHint": "每个岗位的默认 harness 与模型；保存后下一次派卡即生效。台账文件：{{file}}",
+      "configDefault": "（默认，按档位推断）",
+      "configSmart": "（该 harness 的 smart 档）",
+      "configSave": "保存",
+      "configNotInstalled": "本机未装此 harness 入口——保存了也不会生效",
+      "evidence": "验证证据"
     },
     "board": {
       "waveTitle": "开波次（派发到 ACP worker）",

@@ -2366,7 +2366,15 @@
       "activityCount": "{{count}}/{{total}} events (limit {{limit}})",
       "emptyActivity": "No activity yet",
       "sources": "Sources",
-      "sampledAt": "Sampled at"
+      "sampledAt": "Sampled at",
+      "tabConfig": "Configuration",
+      "configTitle": "Role configuration (harness / model per role)",
+      "configHint": "Default harness and model per role; a save applies from the next dispatch. Config file: {{file}}",
+      "configDefault": "(default — tiered per card)",
+      "configSmart": "(this harness's smart tier)",
+      "configSave": "Save",
+      "configNotInstalled": "This harness has no entrypoint on this host — saving it will not take effect",
+      "evidence": "Evidence"
     },
     "board": {
       "waveTitle": "Open a wave (dispatch to ACP workers)",

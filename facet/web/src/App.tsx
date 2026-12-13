@@ -128,7 +128,7 @@ function hashFleetView(hash: string): FleetView {
   const [path, q] = hash.split("?");
   if (path !== "#/fleets" || !q) return "attention";
   const v = new URLSearchParams(q).get("view");
-  return v === "stories" || v === "activity" ? v : "attention";
+  return v === "stories" || v === "activity" || v === "config" ? v : "attention";
 }
 
 function viewFromHash(hash: string, user: WhoamiUser): View {

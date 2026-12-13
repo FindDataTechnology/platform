@@ -107,6 +107,7 @@ import {
 } from "../server/tide-task-plan.js";
 import { isEntrypoint } from "./lib/entrypoint.mjs";
 import { tierHarnessForCard } from "./lib/harness-tiering.mjs";
+import { rolePreferenceFor } from "./lib/role-preference.mjs";
 // The wave's env-gated tail list outlives the wave: exported at close time into
 // the ledger face so `tide env-round --tails` can answer "what is still owed?"
 // without reading a closed run's log (tide-env-gated-round 2.1).
@@ -2822,6 +2823,7 @@ for (const change of changeList) {
       if (spec.pack) card.source.tide[TIDE_CARD_PACK_FIELD] = spec.pack;
       if (spec.agent) card.source.tide[TIDE_CARD_AGENT_FIELD] = spec.agent;
       if (spec.harness) card.source.tide.harness = spec.harness;
+      if (spec.model) card.source.tide.model = spec.model;
       // tasks.yaml `priority:` (or change-level `.priority` file, applied by the
       // plan loader) rides the card so the ledger row is born expedited.
       if (Number.isFinite(Number(spec.priority))) card.source.tide.priority = Number(spec.priority);
@@ -3196,27 +3198,49 @@ function facetChatRunner() {
         console.error(`[tide-run-backlog] ${task.taskId}: 续跑→resume ${String(resume).slice(0, 8)}…（接回上次会话）`);
       }
       // Per-card harness (b7 00:06 / 调度岗 B7 tiering): a plan card names its
-      // own harness; absent = the run-level resolved name. A proposer card is a
-      // large write (three skeletons) and dies on doubao's 20-min deadline — the
-      // card says `harness: claude` instead of every operator remembering.
+      // own harness; absent = the ROLE preference (user 2026-12-13: 规划岗
+      // codex+smart / 合并岗 claude+smart / 执行岗 doubao 或 claude+deepseek);
+      // absent both = the run-level resolved name. A proposer card is a large
+      // write (three skeletons) and dies on doubao's 20-min deadline — the card
+      // says `harness: claude` instead of every operator remembering.
       const cardHarness = task?.card?.source?.tide?.harness;
+      const declaredModel = task?.card?.source?.tide?.model;
+      // 卡声明 role 优先；没有声明的卡（proposer/planner/dispatcher 回合的
+      // 整条 change 卡）回落到本回合 --role 映射的 pack agent —— 否则岗位
+      // 偏好对这几类回合永远落空（user 12-13：规划岗 codex+smart 正是这条）。
+      const cardRole = task?.card?.source?.tide?.role ?? ROLE_AGENTS[ROLE] ?? null;
+      const rolePref = rolePreferenceFor({ role: cardRole, declaredHarness: cardHarness, declaredModel, config: harnessConfig });
 // Per-card harness tiering (add-harness-tiering): declared wins;
 // otherwise big cards (acc>=3 or files>=4) → claude, small → doubao.
+// Precedence below (user 2026-12-13): 卡声明 > 大卡保护(claude) > 岗位偏好 >
+// 档位兜底. The big-card-rules tier MUST outrank the role pref, or a heavy
+// implement card would go back to doubao's 20-min deadline precisely because
+// the implementer pref says doubao — the 11-turn-timeout incident re-created
+// by configuration.
 const {
   acceptance: cardAcceptance,
   files: cardFiles,
 } = task?.card?.source?.tide ?? {};
-const taskHarness = tierHarnessForCard({
+const tiered = tierHarnessForCard({
   acceptance: Array.isArray(cardAcceptance) ? cardAcceptance : (task?.card?.acceptance ?? []),
   files: Array.isArray(cardFiles) ? cardFiles : (task?.[TASK_FIELDS.fileWhitelist] ?? []),
   declared: cardHarness,
 });
-      console.log(`[tide-run-backlog] ${task.taskId}: harness=${taskHarness.harness}(${taskHarness.via})`);
+const taskHarness = tiered.via === "declared" || tiered.harness === "claude"
+  ? tiered
+  : rolePref.harness
+    ? { harness: rolePref.harness, via: rolePref.via }
+    : tiered;
+      console.log(`[tide-run-backlog] ${task.taskId}: harness=${taskHarness.harness}(${taskHarness.via})${rolePref.model ? ` model=${rolePref.model}(${rolePref.via})` : ""}`);
       // Model must follow the CARD's final harness, not the lane's start-time
       // one: tiering can downgrade claude→doubao per card, and the run-level
       // facetModel ("fable") is not a doubao model (12-13: every tiered small
       // card on a claude lane died in 1s with ACP --model 参数非法).
+      // Role-pref model wins when it was chosen FOR this harness; otherwise
+      // fall back to the per-harness config, then the lane default.
       const cardModel = (() => {
+        const roleModelBelongs = rolePref.model && rolePref.harness === taskHarness.harness ? rolePref.model : null;
+        if (roleModelBelongs) return roleModelBelongs;
         try {
           const m = resolveHarnessModel({ name: taskHarness.harness, explicit: explicitModelArg, config: harnessConfig });
           return m.model ?? facetModel;

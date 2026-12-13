@@ -461,9 +461,9 @@ export const COMMANDS = [
   {
     name: "chat",
     summary: "在本机起一轮会话（内建 dsh 或外部 ACP agent），可带 pack 的 persona+技能",
-    usage: "  facet chat [--prompt \"...\" ] [--harness dsh|acp] [--pack <packRef> [--agent <id>]]\n                          [--base-url <url> --api-key <key> --model <name>]\n                          # 在本机跑一轮会话（状态在 ~/.facet/chat）；默认内建 dsh，\n                          # 用 provider 解析出的凭证直连，不触达平台\n                          # --pack：把包的 persona+技能装进会话工作区再跑（不开控制台/IDE）",
+    usage: "  facet chat [--prompt \"...\" ] [--harness dsh|acp|<catalog-id>] [--pack <packRef> [--agent <id>]]\n                          [--base-url <url> --api-key <key> --model <name>]\n                          # 在本机跑一轮会话（状态在 ~/.facet/chat）；默认内建 dsh，\n                          # 用 provider 解析出的凭证直连，不触达平台\n                          # --harness 可指名任何已装 ACP 入口的 catalog harness（codex/qwen/gemini/doubao/…）\n                          # --pack：把包的 persona+技能装进会话工作区再跑（不开控制台/IDE）",
     usageLines: [
-      "  facet chat [--prompt \"...\" ] [--harness dsh|acp] [--pack <packRef> [--agent <id>]]",
+      "  facet chat [--prompt \"...\" ] [--harness dsh|acp|<catalog-id>] [--pack <packRef> [--agent <id>]]",
       "                          [--base-url <url> --api-key <key> --model <name>]",
       "                          # 在本机跑一轮会话（状态在 ~/.facet/chat）；默认内建 dsh，",
       "                          # 用 provider 解析出的凭证直连，不触达平台",
@@ -471,7 +471,7 @@ export const COMMANDS = [
     ],
     flags: [
       { flag: "--prompt \"…\"", desc: "单轮输入；缺省在 TTY 上进 REPL" },
-      { flag: "--harness dsh|acp", desc: "dsh 内建（默认）/ 外部 ACP stdio agent" },
+      { flag: "--harness dsh|acp|<catalog-id>", desc: "dsh 内建（默认）/ 外部 ACP stdio agent（catalog 里装了的都能指名：codex、qwen、gemini、doubao…）" },
       { flag: "--pack <packRef>", desc: "把包的 persona+技能装进会话工作区再跑" },
       { flag: "--agent <id>", desc: "多岗包里选哪个岗" },
       { flag: "--work <dir>", desc: "会话在哪个目录跑（缺省 ~/.facet/chat/workspace）" },
@@ -6683,6 +6683,21 @@ async function openAcpSession({ work, credential, model: requestedModel = null, 
   return { session, agent, sessionId: usedSessionId };
 }
 
+// Structured failure envelope for `facet chat --json` (acp-turn-watchdog 2.1).
+// A dispatcher (tide's runner shells out to `facet chat --json`) settles a card
+// from this line, so the failure code has to survive as data: before this, a
+// failed turn was an exception plus human prose and callers could only regex
+// the text. `stalled` (the adapter's turn-watchdog verdict) rides along verbatim
+// so `reason`/`silentMs`/`lastUpdate` reach the settle event without a second
+// parse. Fallback code is TURN_FAILED (same spelling as facet/session-routes.js).
+export function turnFailureEnvelope(err) {
+  const e = err && typeof err === "object" ? err : {};
+  const code = typeof e.code === "string" && e.code.trim() ? e.code.trim() : "TURN_FAILED";
+  const error = { code, message: String(e.message ?? err ?? "turn failed") };
+  if (e.stalled && typeof e.stalled === "object") error.stalled = e.stalled;
+  return { ok: false, error };
+}
+
 async function chatRun(opts) {
   if (opts.role) throw new Error(tmsg("chat 选岗用 --agent（--role 是 facet run 的参数）"));
   if (opts.agent && !opts.pack) throw new Error(tmsg("--agent 只在 facet chat --pack <packRef> 下有意义（没有 --pack 就没有岗位）"));
@@ -6707,15 +6722,15 @@ async function chatRun(opts) {
     ? `本机发现 ${hits.length} 个 harness：${hits.map((h) => h.target).join("、")}——chat 默认仍用内建 dsh。`
     : `未发现已装的 harness（扫过 ${Object.values(SKILLS_SUBDIR).map((d) => `~/${d}`).join("、")}）——用内建 dsh 直接跑（它随包就绪，不需要装外部二进制）。`;
 
-  // Which harnesses can actually be driven over ACP right now = the ones with a
-  // local ACP spec (doubao, claude), plus the literal "acp" alias. A resolved
-  // name outside this set (claude-code, codex, qwen-as-install-target, …) is not
-  // an ACP agent — it keeps the "install it into that harness" guidance path,
-  // not a fake session.
+  // Which harnesses can actually be driven over ACP right now = whatever the
+  // harness catalog says is an ACP adapter with an entrypoint installed on this
+  // host (server/acp-local-harnesses.js derives that — no hand table). A
+  // resolved name outside this set is not an ACP agent; it keeps the "install
+  // it into that harness" guidance path, not a fake session.
   let acpHarnesses = new Set(["acp", "claude"]);
   try {
-    const { LOCAL_ACP_HARNESSES } = await import("../../server/acp-local-harnesses.js");
-    acpHarnesses = new Set(["acp", ...Object.keys(LOCAL_ACP_HARNESSES)]);
+    const { availableLocalHarnesses } = await import("../../server/acp-local-harnesses.js");
+    acpHarnesses = new Set(["acp", "claude", ...availableLocalHarnesses()]);
   } catch { /* bundle without server tree: the claude/acp alias still works via PATH */ }
   const acp = acpHarnesses.has(harness);
   const acpHarness = harness; // the external harness name to resolve an ACP agent for
@@ -6874,7 +6889,16 @@ async function chatRun(opts) {
   try {
     if (opts.prompt) {
       const started = Date.now();
-      const result = await session.turn(acp ? promptForHarness(String(opts.prompt), capability?.systemPrompt, acpHarness) : String(opts.prompt));
+      let result;
+      try {
+        result = await session.turn(acp ? promptForHarness(String(opts.prompt), capability?.systemPrompt, acpHarness) : String(opts.prompt));
+      } catch (err) {
+        // `--json` contract: still exactly one machine-readable line when the
+        // turn fails, then the exception propagates unchanged so the exit code
+        // stays non-zero. Success shape below is untouched.
+        if (opts.json) console.log(JSON.stringify(turnFailureEnvelope(err)));
+        throw err;
+      }
       const elapsed = Date.now() - started;
       const packTag = capability ? ` · pack ${capability.pack.id}/${capability.agent.id}` : "";
       if (opts.json) {
@@ -7742,8 +7766,8 @@ async function harnessRun(opts) {
     ids = [...new Set([...installHarnessIds(), ...executeHarnessIds()])];
   } catch { /* bundle without catalog: validate against builtin+local only */ }
   try {
-    const { LOCAL_ACP_HARNESSES } = await import("../../server/acp-local-harnesses.js");
-    ids = [...new Set([...ids, ...Object.keys(LOCAL_ACP_HARNESSES)])];
+    const { availableLocalHarnesses } = await import("../../server/acp-local-harnesses.js");
+    ids = [...new Set([...ids, ...availableLocalHarnesses()])];
   } catch { /* no server tree */ }
   const known = knownHarnessNames(ids);
   const checkName = (name) => {

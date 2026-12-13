@@ -108,6 +108,28 @@ function archivedOf(changeId) {
   }
 }
 
+// Plans the lane would refuse at card-build time (empty acceptance, empty
+// trial) must be a NAMED SKIP here, not a launch that dies after createWave.
+// Measured 2026-12-13 20:00: tide-blueprint-change-impact had one implement
+// card and no judge rows; the docs-only auto-combine synthesized a judge card
+// with acceptance [], buildTideTaskCard threw, and the pump relaunched it every
+// tick — 1,643 crash attempts in a day (the root cause is fixed in
+// tide-task-plan.js; this preflight is the second line, so ANY future
+// build-time refusal costs one skip line instead of a crash loop).
+function planBuildableOf(changeId) {
+  const planPath = path.join(REPO, "openspec", "changes", changeId, "tasks.yaml");
+  if (!existsSync(planPath)) return { ok: true };
+  try {
+    const plan = loadTaskPlanFile(planPath, { changeId });
+    const specs = planCardSpecs({ plan, changeId, taskIdPrefix: "bl" });
+    const bad = specs.find((s) => !Array.isArray(s.acceptance) || s.acceptance.length === 0);
+    if (bad) return { ok: false, reason: `plan card ${bad.id} has empty acceptance (build would throw)` };
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, reason: `plan refused: ${String(e?.message ?? e).slice(0, 160)}` };
+  }
+}
+
 function liveCount() {
   const n = sql("SELECT COUNT(*) FROM session_budget WHERE closed_at IS NULL");
   return Number(n[0] ?? 0);
@@ -760,7 +782,13 @@ async function main() {
   const heldBack = [];
   for (const p of dispatchable) {
     if (inFlight(p.changeId)) heldBack.push({ changeId: p.changeId, reason: "in flight (runner alive or card running)" });
-    else filtered.push(p);
+    else {
+      // Build-time preflight (see planBuildableOf): a refused plan is this
+      // round's skip, never a lane that dies after createWave.
+      const buildable = planBuildableOf(p.changeId);
+      if (!buildable.ok) heldBack.push({ changeId: p.changeId, reason: `unbuildable: ${buildable.reason}` });
+      else filtered.push(p);
+    }
   }
   const live = liveCount();
   // Plan-gap rescue is a mechanism-health action (same class as rework and

@@ -20,6 +20,9 @@ import { readAttentionQueue, readActivityFeed, buildStoryPanorama, postureFromId
 // D2: the story verdict has ONE implementation. The route re-exports what
 // buildBoard judged; it never recomputes verdicts from the ledger.
 import { buildBoard } from "../scripts/tide-blueprint.mjs";
+// Role-preference plane (user 2026-12-13:「tide 的系统配置其实就是 pack 的配置，
+// 也应该能让人看到和管理」): the same writable face the dispatcher reads.
+import { readRolePrefs, applyRolePrefUpdate } from "./role-prefs.js";
 
 const require = createRequire(import.meta.url);
 
@@ -394,5 +397,113 @@ export function registerTideOverviewRoutes(app, {
       console.error("[tide-stories] read failed:", err?.message ?? err);
       res.status(503).json(buildStoryPanorama({ now: Date.now(), error: { reason: "build_board_failed", detail: String(err?.message ?? err).slice(0, 200) } }));
     }
+  });
+
+  // ── 验证证据文件面（2026-12-13）：证据落盘了但没有人把文件发出去 ─────────
+  //
+  // The goal: 验证岗的截图/视频要组织化存储、并且能在看板上看到。The WRITE side
+  // already exists (facet/browser-domain/evidence-store.js persists under
+  // FACET_EVIDENCE_DIR/<owner>/<runId>/step-N.png + manifest.json), and
+  // /api/tide/tasks carries the artifact ROWS — but nothing served the FILES,
+  // so every screenshot reference on the board was a path to nowhere.
+  //
+  // GET /api/tide/evidence?path=<rel> serves one file from the evidence root,
+  // strictly: the path must resolve INSIDE the root (no .. escape), and only
+  // the extensions the store writes (png/jpg/webp/gif/mp4/json). Unauthenticated
+  // like every other tide read face (same authFail seam).
+  const evidenceRoot = (() => {
+    try {
+      const { defaultEvidenceRoot } = require("./browser-domain/evidence-store.js");
+      return defaultEvidenceRoot();
+    } catch {
+      return process.env.FACET_EVIDENCE_DIR || null;
+    }
+  })();
+  app.get("/api/tide/evidence", (req, res) => {
+    const user = authFail(req, res);
+    if (!user) return;
+    if (!evidenceRoot) {
+      res.status(503).json({ ok: false, error: { reason: "evidence_root_unset" } });
+      return;
+    }
+    const rel = typeof req.query?.path === "string" ? req.query.path : "";
+    if (!rel) {
+      res.status(400).json({ ok: false, error: { reason: "path_required" } });
+      return;
+    }
+    const rootReal = path.resolve(evidenceRoot);
+    const abs = path.resolve(rootReal, rel);
+    // Containment check on the RESOLVED path: `..` and absolute inputs can
+    // never climb out of the root.
+    if (abs !== rootReal && !abs.startsWith(rootReal + path.sep)) {
+      res.status(400).json({ ok: false, error: { reason: "path_escapes_evidence_root" } });
+      return;
+    }
+    const ext = path.extname(abs).toLowerCase();
+    const MIME = {
+      ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+      ".webp": "image/webp", ".gif": "image/gif", ".mp4": "video/mp4",
+      ".json": "application/json",
+    };
+    if (!MIME[ext]) {
+      res.status(415).json({ ok: false, error: { reason: `extension_not_served: ${ext || "(none)"}` } });
+      return;
+    }
+    if (!existsSync(abs)) {
+      res.status(404).json({ ok: false, error: { reason: "evidence_missing", path: rel } });
+      return;
+    }
+    res.setHeader("Content-Type", MIME[ext]);
+    res.setHeader("Cache-Control", "private, max-age=300");
+    res.sendFile(abs);
+  });
+
+  // ── 岗位/编制配置：读面 + 写面（user 2026-12-13：「tide 的系统配置其实就是
+  // pack（agent teams）的配置，也应该能让人看到和管理」）─────────────────────
+  //
+  // GET  = 当前每个岗位的 harness/model 偏好 + 可选项（catalog 的 ACP 集合，
+  //        每个 harness 带自己的模型列表与 smart 档）。
+  // PUT  = 一次改一个岗位；校验与派发器同一判据（跨家族 model 拒收，未装入口
+  //        允许保存但回 available:false）。
+  // 写面只在 local 模式开放：配置写与「要求返工」同一安全线——托管/非回环
+  // 看板必须没有写入口（与 intervention.available 同一 posture 判断）。
+  const rolePrefsFile = process.env.FACET_HARNESS_CONFIG || null;
+  let availableHarnesses = [];
+  try {
+    const { availableLocalHarnesses } = require("../server/acp-local-harnesses.js");
+    availableHarnesses = availableLocalHarnesses();
+  } catch { /* bundle without server tree: availability stays unknown */ }
+
+  app.options("/api/tide/role-prefs", (_req, res) => { corsRead(res); res.sendStatus(204); });
+  app.get("/api/tide/role-prefs", (req, res) => {
+    const user = authFail(req, res);
+    if (!user) return;
+    const payload = readRolePrefs({ file: rolePrefsFile, available: availableHarnesses });
+    res.setHeader("Cache-Control", "no-store");
+    res.status(200).json(payload);
+  });
+  app.put("/api/tide/role-prefs", (req, res) => {
+    // Body parsing: index.js mounts express.json globally; the standalone
+    // mount sites (tests) may not — a JSON body we cannot read is a 400, never
+    // a silent no-op write.
+    if (!req.body || typeof req.body !== "object") {
+      res.status(400).json({ ok: false, code: "body_required", error: "PUT 需要 JSON body：{role, harness, model}" });
+      return;
+    }
+    const user = authFail(req, res);
+    if (!user) return;
+    const postureNow = posture ?? postureFromIdentity(user);
+    if (!postureNow.localMode) {
+      res.status(403).json({ ok: false, code: "write_face_hosted", error: "岗位配置写面只在 local 模式开放（本机回环、无登录配置）——托管看板只读" });
+      return;
+    }
+    const out = applyRolePrefUpdate({
+      role: req.body?.role,
+      harness: req.body?.harness ?? null,
+      model: req.body?.model ?? null,
+      file: rolePrefsFile,
+      available: availableHarnesses,
+    });
+    res.status(out.ok ? 200 : 400).json(out);
   });
 }

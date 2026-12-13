@@ -2366,7 +2366,15 @@
       "activityCount": "{{count}}/{{total}} 件（上限 {{limit}}）",
       "emptyActivity": "アクティビティはまだありません",
       "sources": "ソース",
-      "sampledAt": "サンプリング時刻"
+      "sampledAt": "サンプリング時刻",
+      "tabConfig": "編成設定",
+      "configTitle": "編成設定（ロール別 harness / model）",
+      "configHint": "ロールごとの既定 harness とモデル。保存は次回のディスパッチから有効。設定ファイル：{{file}}",
+      "configDefault": "（既定 — カードごとに段階判定）",
+      "configSmart": "（この harness の smart ティア）",
+      "configSave": "保存",
+      "configNotInstalled": "この harness の実行入口が本機にありません — 保存しても有効になりません",
+      "evidence": "検証エビデンス"
     },
     "board": {
       "waveTitle": "ウェーブを開始（ACP ワーカーへ配信）",

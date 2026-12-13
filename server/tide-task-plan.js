@@ -46,6 +46,7 @@ import { readFileSync } from "node:fs";
 import yaml from "js-yaml";
 import { CARD_ASSERTION_KINDS } from "../facet/acceptance/acceptance.js";
 import { TIDE_GATE_CHECKS } from "./tide-task-fields.js";
+import { KNOWN_HARNESSES, KNOWN_HARNESS_MODELS, harnessKnowsModel, canonicalHarness } from "../scripts/lib/harness-models.mjs";
 // One definition of "this check satisfies its slot" — the same predicate the
 // gate and the ledger use, so `tide admit` cannot disagree with them.
 import { gateCheckSatisfied, ENV_GATED_PENDING } from "./tide-gate.js";
@@ -113,7 +114,15 @@ export function combinedPlanInfoOf(plan) {
     return { combined: true, explicit: true, reason: "review_verify: combined" };
   }
   if (docsOnlyPlanOf(plan?.tasks)) {
-    return { combined: true, explicit: false, reason: DOCS_ONLY_AUTO_COMBINED };
+    // Folding N judge rows into one card needs rows TO fold. A docs-only plan
+    // that declares NO review/verify row used to synthesize a combined card
+    // with an empty acceptance list, and buildTideTaskCard threw on every
+    // launch attempt — measured 2026-12-13 20:00: tide-blueprint-change-impact
+    // crash-looped once per pump tick (1643 launch attempts in the day's log,
+    // 126KB of stack traces). No judges = nothing to combine.
+    const hasJudges = Array.isArray(plan?.tasks)
+      && plan.tasks.some((t) => t?.kind === "review" || t?.kind === "verify");
+    if (hasJudges) return { combined: true, explicit: false, reason: DOCS_ONLY_AUTO_COMBINED };
   }
   return { combined: false, explicit: false, reason: null };
 }
@@ -326,6 +335,9 @@ export function normalizeTaskPlan(raw, { changeId = null } = {}) {
     const agent = item.agent == null ? null : (typeof item.agent === "string" && item.agent.trim() ? item.agent.trim() : null);
     // Per-card harness (b7 00:06, tiering): large cards declare their harness.
     const harness = item.harness == null ? null : (typeof item.harness === "string" && item.harness.trim() ? item.harness.trim() : null);
+    // Per-card model (user 2026-12-13, role prefs): declared next to the harness
+    // so a card can pin the exact model without touching harness.json.
+    const model = item.model == null ? null : (typeof item.model === "string" && item.model.trim() ? item.model.trim() : null);
     // Expedite level (user 2026-12-13): >0 expedites, 0 normal, <0 defers.
     // Shape-only: non-numeric is an error, not a silent 0.
     const priority = item.priority == null ? 0 : Number(item.priority);
@@ -352,6 +364,46 @@ export function normalizeTaskPlan(raw, { changeId = null } = {}) {
     if (declaredChange && changeId && declaredChange !== changeId) {
       errors.push(error("change_mismatch", id, "change", `task declares change '${declaredChange}', plan is for '${changeId}'`));
     }
+    // Five creation-time declarations the 2026-12-13 turn-timeout incident proved
+    // are not optional (user: 「强制要求创建的时候带 priority 和难度预估…
+    // 如果创建的时候通过 skill 或 md 文档让 acp 知道应该这样操作」):
+    //   1. priority must be a number when present (the old comment claimed this
+    //      error existed; it did not — NaN silently became a card field);
+    //   2. an implement card must name at least one file — an empty whitelist
+    //      means the gate has no scope to judge AND the tiering rule (files>=4 →
+    //      claude) cannot see the card's real size (4 heavy cards starved there);
+    //   3. a declared harness must be one we actually have spawn specs for —
+    //      `facet chat --harness codex` with no adapter dies at spawn;
+    //   4. a declared model must belong to the declared/pref harness family
+    //      (fable-on-doubao = 1s deaths, measured twice this week);
+    //   5. priority defaults to 0 explicitly — a missing field is a fact
+    //      ("not expedited"), not an error, so old plans keep loading.
+    if (item.priority != null && !Number.isFinite(priority)) {
+      errors.push(error("priority_invalid", id, "priority", `priority '${item.priority}' is not a number (>0 expedites, 0 normal, <0 defers)`));
+    }
+    if (kind === "implement" && Array.isArray(files) && files.length === 0) {
+      errors.push(error(
+        "files_required",
+        id,
+        "files",
+        "an implement card must declare at least one file/glob (empty whitelist = no judgeable scope AND the harness tiering cannot see the card's size — declare `harness:` explicitly if the card truly has no files)",
+      ));
+    }
+    // Friendly spellings the plans already use (harness: claude) canonicalize
+    // to their catalog id before the membership check — a rename must not turn
+    // every existing plan into a false red (12-13: swapping the hand table for
+    // the catalog-derived set did exactly that for one commit).
+    if (harness !== null && !KNOWN_HARNESSES.includes(canonicalHarness(harness))) {
+      errors.push(error("harness_unknown", id, "harness", `harness '${harness}' is not one of ${KNOWN_HARNESSES.join("|")}`));
+    }
+    if (harness !== null && model !== null && !harnessKnowsModel(harness, model)) {
+      errors.push(error(
+        "model_mismatch",
+        id,
+        "model",
+        `model '${model}' is not in harness '${harness}'s known list (${KNOWN_HARNESS_MODELS[harness]?.priority.join("|") ?? "?"}) — a cross-family model name dies at session start`,
+      ));
+    }
     return {
       id,
       kind,
@@ -367,6 +419,7 @@ export function normalizeTaskPlan(raw, { changeId = null } = {}) {
       pack,
       agent,
       harness,
+      model,
       priority,
       inputs: inputs ?? [],
       // The rendered acceptance entries are validated by `validateAcceptance`.
@@ -603,6 +656,15 @@ export function planCardSpecs({ plan, changeId = null, taskIdPrefix = "bl" } = {
     // `card.source.tide`; null means "undeclared, use the run-level flag".
     pack: typeof t.pack === "string" && t.pack.trim() ? t.pack.trim() : null,
     agent: typeof t.agent === "string" && t.agent.trim() ? t.agent.trim() : null,
+    // Per-card harness/model/priority ride the spec (2026-12-13). MEASURED
+    // BUG this fixes: without these three lines the card builder's
+    // `if (spec.harness)` / `if (spec.priority)` branches were dead code —
+    // tasks.yaml `harness: claude` NEVER reached the card, every lane read
+    // `undefined` and tiered on candidate specs instead, which is exactly how
+    // the heavy cards kept dying on doubao's 20-min deadline.
+    harness: typeof t.harness === "string" && t.harness.trim() ? t.harness.trim() : null,
+    model: typeof t.model === "string" && t.model.trim() ? t.model.trim() : null,
+    priority: Number.isFinite(Number(t.priority)) ? Number(t.priority) : 0,
     deliverable: t.kind === "implement" ? "required" : "none",
   });
   const info = combinedPlanInfoOf(plan);

@@ -2366,7 +2366,15 @@
       "activityCount": "{{count}}/{{total}} événements (limite {{limit}})",
       "emptyActivity": "Aucune activité pour l'instant",
       "sources": "Sources",
-      "sampledAt": "Échantillonné à"
+      "sampledAt": "Échantillonné à",
+      "tabConfig": "Configuration",
+      "configTitle": "Configuration des rôles (harness / modèle)",
+      "configHint": "Harness et modèle par défaut pour chaque rôle ; la sauvegarde s'applique dès la prochaine distribution. Fichier : {{file}}",
+      "configDefault": "(défaut — évalué par carte)",
+      "configSmart": "(niveau smart de ce harness)",
+      "configSave": "Enregistrer",
+      "configNotInstalled": "Ce harness n'est pas installé sur cet hôte — l'enregistrement sans effet",
+      "evidence": "Preuves"
     },
     "board": {
       "waveTitle": "Ouvrir une vague (vers des workers ACP)",

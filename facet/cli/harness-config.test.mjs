@@ -50,12 +50,13 @@ test("store round-trips through disk (0600)", () => {
   process.env.FACET_HOME = home;
   delete process.env.FACET_HARNESS_CONFIG;
   try {
-    assert.deepEqual(loadHarnessConfig(), { default: null, packs: {}, agents: {}, models: {}, priority: [], limits: {}, subagents: "prefer" }, "missing file = empty config (preference plane defaults empty)");
-    saveHarnessConfig({ default: "doubao", packs: { p: "qwen" }, agents: { p: { a: "codex" } } });
+    assert.deepEqual(loadHarnessConfig(), { default: null, packs: {}, agents: {}, models: {}, priority: [], limits: {}, subagents: "prefer", rolePrefs: {} }, "missing file = empty config (preference plane defaults empty)");
+    saveHarnessConfig({ default: "doubao", packs: { p: "qwen" }, agents: { p: { a: "codex" } }, rolePrefs: { planner: { harness: "codex", model: "smart" } } });
     const loaded = loadHarnessConfig();
     assert.equal(loaded.default, "doubao");
     assert.equal(loaded.packs.p, "qwen");
     assert.equal(loaded.agents.p.a, "codex");
+    assert.deepEqual(loaded.rolePrefs.planner, { harness: "codex", model: "smart" }, "岗位偏好 round-trips");
     const mode = fs.statSync(harnessConfigPath()).mode & 0o777;
     assert.equal(mode, 0o600, "config is 0600");
   } finally {

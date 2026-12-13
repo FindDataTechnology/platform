@@ -41,6 +41,9 @@ export const ATTENTION_GROUP_LABELS = Object.freeze({
 export const AWAITING_KINDS = Object.freeze(["review", "verify"]);
 export const AWAITING_STATES = Object.freeze(["queued", "offered", "ready"]);
 
+/** 证据文件的只读取数口（facet/tide-overview-routes.js 的 GET /api/tide/evidence）。 */
+export const EVIDENCE_URL_PREFIX = "/api/tide/evidence?path=";
+
 export const ACTIVITY_DEFAULT_LIMIT = 100;
 export const ACTIVITY_MAX_LIMIT = 200;
 
@@ -150,7 +153,7 @@ function recoveryFor({ taskId, changeId }, status) {
   };
 }
 
-function attentionRowOf(task, { now, claimsByTask }) {
+function attentionRowOf(task, { now, claimsByTask, evidence = [] }) {
   const taskId = task.task_id ?? task.taskId;
   const status = task.status;
   const kind = task.kind ?? "implement";
@@ -168,6 +171,8 @@ function attentionRowOf(task, { now, claimsByTask }) {
     priority: task.priority ?? 0,
     updatedAt,
     ageMs: updatedAt ? Math.max(0, now - updatedAt) : null,
+    // 验证证据（截图/视频的相对路径 + 可直取 URL）；无证据 = 空数组，不是 null。
+    evidence,
   };
   if (status === "failed") {
     return { ...row, verdict: gateSnapshotOf(task.evidence_ref ?? task.evidenceRef), recovery: recoveryFor(row, "failed") };
@@ -231,6 +236,7 @@ function withinGroup(a, b) {
 export function buildAttentionQueue({
   tasks = [],
   claims = [],
+  evidence = {},
   now = Date.now(),
   dbFile = null,
   posture = null,
@@ -265,7 +271,7 @@ export function buildAttentionQueue({
     else if (status === "running") group = "running";
     else if (AWAITING_KINDS.includes(kind) && AWAITING_STATES.includes(status)) group = "awaiting-verdict";
     if (!group) continue;
-    buckets.get(group).push(attentionRowOf(task, { now, claimsByTask }));
+    buckets.get(group).push(attentionRowOf(task, { now, claimsByTask, evidence: evidence[task.task_id] ?? [] }));
   }
   for (const list of buckets.values()) list.sort(withinGroup);
 
@@ -514,6 +520,45 @@ const ATTENTION_SQL = `SELECT task_id, wave_id, change_id, repo, kind, status, a
 const ACTIVE_CLAIMS_SQL = `SELECT task_id, attempt, started_at, heartbeat_at, lease_expires_at
   FROM task_claims WHERE status = 'active'`;
 
+/**
+ * Evidence rows for a set of task ids, harvested from each task's latest
+ * `task.gate` event (checks[].evidence.browser.artifacts — the files
+ * evidence-store.js persisted). The attention face needs these next to a task
+ * so the dashboard can show the 验证岗's screenshots (user goal: 验证要有证据、
+ * 组织化存储、看板可见); `/api/tide/tasks` already carries the same rows, this
+ * one keeps the two faces consistent. Returns { taskId: [artifact…] }.
+ */
+export function harvestEvidenceByTask(db, taskIds) {
+  const out = {};
+  if (!db || !Array.isArray(taskIds) || taskIds.length === 0) return out;
+  let stmt;
+  try {
+    stmt = db.prepare("SELECT detail FROM task_events WHERE task_id = ? AND kind = 'task.gate' ORDER BY id DESC LIMIT 1");
+  } catch {
+    return out;
+  }
+  const push = (arr, shots, checkId, assertion) => {
+    for (const a of arr) shots.push({ check: checkId, assertion: assertion ?? null, ...a, url: EVIDENCE_URL_PREFIX + (a?.path ?? "") });
+  };
+  for (const id of taskIds) {
+    const ev = stmt.get(id);
+    if (!ev?.detail) continue;
+    let d;
+    try { d = JSON.parse(ev.detail); } catch { continue; }
+    const shots = [];
+    for (const c of Array.isArray(d?.checks) ? d.checks : []) {
+      const direct = c?.evidence?.browser?.artifacts;
+      if (Array.isArray(direct)) push(direct, shots, c.id);
+      for (const it of Array.isArray(c?.evidence?.items) ? c.evidence.items : []) {
+        const arts = it?.evidence?.browser?.artifacts;
+        if (Array.isArray(arts)) push(arts, shots, c.id, it.id ?? null);
+      }
+    }
+    if (shots.length) out[id] = shots;
+  }
+  return out;
+}
+
 export function readAttentionQueue({ dbFile, posture = null, now = Date.now(), openDatabase = null } = {}) {
   const sources = ["task_ledger", "task_claims"];
   if (!dbFile) return buildAttentionQueue({ now, posture, sources, error: { reason: "tide_db_path_required" } });
@@ -531,7 +576,8 @@ export function readAttentionQueue({ dbFile, posture = null, now = Date.now(), o
   try {
     const tasks = db.prepare(ATTENTION_SQL).all();
     const claims = db.prepare(ACTIVE_CLAIMS_SQL).all();
-    return buildAttentionQueue({ tasks, claims, now, dbFile, posture, sources });
+    const evidence = harvestEvidenceByTask(db, tasks.map((t) => t.task_id));
+    return buildAttentionQueue({ tasks, claims, evidence, now, dbFile, posture, sources });
   } catch (err) {
     return buildAttentionQueue({ now, dbFile, posture, sources, error: { reason: "tide_db_unreadable", detail: shortError(err) } });
   } finally {

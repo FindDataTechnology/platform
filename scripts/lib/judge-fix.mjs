@@ -117,7 +117,13 @@ ${evidence}
     kind: implement
     role: tide-implementer
     change: ${fix.changeId}
-    files: []
+    # An implement card MUST name its files (12-13: the plan gate refuses an
+    # empty whitelist — no judgeable scope, and the harness tiering cannot see
+    # the card's size). A CI repair touches whatever the failing workflow
+    # builds, so the workflow file itself is the honest declared scope; the
+    # implementer narrows it further in its delivery.
+    files: [${fix.path ? JSON.stringify(fix.path) : "'.github/workflows/'"}]
+    priority: 10
     acceptance:
       - id: failure-evidence-read
         kind: command-succeeds

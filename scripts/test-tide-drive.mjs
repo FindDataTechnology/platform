@@ -296,7 +296,7 @@ test("缺 priority 字段按 0 处理（真实旧行都是 DEFAULT 0）", async 
 
 test("tasks.yaml 声明 priority 即可加急（plan → card → ledger 全链）", async () => {
   const { normalizeTaskPlan } = await import("../server/tide-task-plan.js");
-  const raw = { tasks: [{ id: "1.1", kind: "implement", role: "tide-implementer", change: "demo", priority: 7, files: [], acceptance: [{ id: "a", kind: "command-succeeds", command: "true" }] }] };
+  const raw = { tasks: [{ id: "1.1", kind: "implement", role: "tide-implementer", change: "demo", priority: 7, files: ["a.js"], acceptance: [{ id: "a", kind: "command-succeeds", command: "true" }] }] };
   const plan = normalizeTaskPlan(raw);
   assert.equal(plan.errors.length, 0, JSON.stringify(plan.errors));
   assert.equal(plan.tasks[0].priority, 7);
@@ -304,9 +304,55 @@ test("tasks.yaml 声明 priority 即可加急（plan → card → ledger 全链�
 
 test("未声明 priority 默认 0（旧计划字节不变）", async () => {
   const { normalizeTaskPlan } = await import("../server/tide-task-plan.js");
-  const raw = { tasks: [{ id: "1.1", kind: "implement", role: "tide-implementer", change: "demo", files: [], acceptance: [{ id: "a", kind: "command-succeeds", command: "true" }] }] };
+  const raw = { tasks: [{ id: "1.1", kind: "implement", role: "tide-implementer", change: "demo", files: ["a.js"], acceptance: [{ id: "a", kind: "command-succeeds", command: "true" }] }] };
   const plan = normalizeTaskPlan(raw);
   assert.equal(plan.tasks[0].priority, 0);
+});
+
+// ── 创建时强制声明（12-13 事故的机制化：用户要求「创建就带 priority 和难度预估」）──
+test("负例: implement 卡无 files 被拒（空白名单 = 判不了 + 分档看不见体量）", async () => {
+  const { normalizeTaskPlan } = await import("../server/tide-task-plan.js");
+  const raw = { tasks: [{ id: "1.1", kind: "implement", change: "demo", files: [], acceptance: [{ id: "a", kind: "command-succeeds", command: "true" }] }] };
+  const plan = normalizeTaskPlan(raw);
+  assert.ok(plan.errors.some((e) => e.code === "files_required"), JSON.stringify(plan.errors));
+});
+
+test("负例: priority 非数字被拒（旧注释声称有此校验，实际不存在）", async () => {
+  const { normalizeTaskPlan } = await import("../server/tide-task-plan.js");
+  const raw = { tasks: [{ id: "1.1", kind: "implement", change: "demo", files: ["a.js"], priority: "urgent", acceptance: [{ id: "a", kind: "command-succeeds", command: "true" }] }] };
+  const plan = normalizeTaskPlan(raw);
+  assert.ok(plan.errors.some((e) => e.code === "priority_invalid"), JSON.stringify(plan.errors));
+});
+
+test("负例: 声明未知 harness 被拒（没有 spawn spec 的 harness 起不来）", async () => {
+  const { normalizeTaskPlan } = await import("../server/tide-task-plan.js");
+  const raw = { tasks: [{ id: "1.1", kind: "implement", change: "demo", files: ["a.js"], harness: "gpt99", acceptance: [{ id: "a", kind: "command-succeeds", command: "true" }] }] };
+  const plan = normalizeTaskPlan(raw);
+  assert.ok(plan.errors.some((e) => e.code === "harness_unknown"), JSON.stringify(plan.errors));
+});
+
+test("负例: 跨家族 model 被拒（fable 发给 doubao = 1 秒死，本周两次实证）", async () => {
+  const { normalizeTaskPlan } = await import("../server/tide-task-plan.js");
+  const raw = { tasks: [{ id: "1.1", kind: "implement", change: "demo", files: ["a.js"], harness: "doubao", model: "fable", acceptance: [{ id: "a", kind: "command-succeeds", command: "true" }] }] };
+  const plan = normalizeTaskPlan(raw);
+  assert.ok(plan.errors.some((e) => e.code === "model_mismatch"), JSON.stringify(plan.errors));
+});
+
+test("harness 友好名 claude 在 catalog 派生集合下仍通过（别名不因改名变红）", async () => {
+  const { normalizeTaskPlan } = await import("../server/tide-task-plan.js");
+  const raw = { tasks: [{ id: "1.1", kind: "implement", change: "demo", files: ["a.js"], harness: "claude", model: "fable", acceptance: [{ id: "a", kind: "command-succeeds", command: "true" }] }] };
+  const plan = normalizeTaskPlan(raw);
+  assert.equal(plan.errors.length, 0, JSON.stringify(plan.errors));
+});
+
+test("正例: harness+model+priority 全链进 spec（此前 planCardSpecs 静默丢弃三个字段）", async () => {
+  const { validateTaskPlan, planCardSpecs } = await import("../server/tide-task-plan.js");
+  const plan = validateTaskPlan({ tasks: [{ id: "1.1", kind: "implement", change: "demo", harness: "codex", model: "smart", priority: 9, files: ["a.js"], acceptance: [{ id: "a", kind: "command-succeeds", command: "true" }] }] }, { changeId: "demo" });
+  assert.equal(plan.ok, true, JSON.stringify(plan.errors));
+  const [spec] = planCardSpecs({ plan, changeId: "demo" });
+  assert.equal(spec.harness, "codex");
+  assert.equal(spec.model, "smart");
+  assert.equal(spec.priority, 9);
 });
 
 test("plan-gap 救援：plan 声明但台账缺行的卡触发 first_dispatch（三死锁 change 实测形态）", async () => {

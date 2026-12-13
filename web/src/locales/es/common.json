@@ -2366,7 +2366,15 @@
       "activityCount": "{{count}}/{{total}} eventos (límite {{limit}})",
       "emptyActivity": "Aún no hay actividad",
       "sources": "Fuentes",
-      "sampledAt": "Muestreado a las"
+      "sampledAt": "Muestreado a las",
+      "tabConfig": "Configuración",
+      "configTitle": "Configuración de roles (harness / modelo)",
+      "configHint": "Harness y modelo por rol por defecto; guardar aplica desde el próximo despacho. Archivo: {{file}}",
+      "configDefault": "(por defecto — evaluado por tarjeta)",
+      "configSmart": "(nivel smart de este harness)",
+      "configSave": "Guardar",
+      "configNotInstalled": "Este harness no tiene entrada instalada en este host — guardar no tendrá efecto",
+      "evidence": "Evidencia"
     },
     "board": {
       "waveTitle": "Abrir una ola (hacia workers ACP)",

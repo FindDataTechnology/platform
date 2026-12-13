@@ -702,3 +702,22 @@ test("board-probe reader: a failing probe is recorded not-ok, throttled, then re
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("attention rows carry evidence with a fetchable URL; none = empty array", async () => {
+  const { buildAttentionQueue } = await import("./tide-human-board.js");
+  const evidence = { "bl-x--1.1": [{ check: "acceptance", step: 1, path: "owner@local/run/step-1.png", url: "/api/tide/evidence?path=owner@local/run/step-1.png" }] };
+  const out = buildAttentionQueue({
+    tasks: [
+      { task_id: "bl-x--1.1", status: "failed", kind: "implement" },
+      { task_id: "bl-x--2.1", status: "blocked", kind: "review" },
+    ],
+    claims: [],
+    evidence,
+    now: Date.now(),
+  });
+  const failed = out.groups.find((g) => g.id === "failed").items[0];
+  assert.equal(failed.evidence.length, 1);
+  assert.match(failed.evidence[0].url, /^\/api\/tide\/evidence\?path=/);
+  const blocked = out.groups.find((g) => g.id === "blocked").items[0];
+  assert.deepEqual(blocked.evidence, []);
+});

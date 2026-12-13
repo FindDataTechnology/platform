@@ -27,7 +27,7 @@ import { Card } from "@/components/ui/card";
 import { EmptyState, ErrorState, SkeletonList } from "@/components/ui/states-kit";
 import { StatusPill } from "@/components/ui/status-pill";
 
-export type FleetView = "attention" | "stories" | "activity";
+export type FleetView = "attention" | "stories" | "activity" | "config";
 
 interface AttentionVerdict {
   verdict?: string | null;
@@ -53,6 +53,7 @@ interface AttentionItem {
   blockers?: Array<{ id: string | null; status: string | null; reason: string | null }>;
   progress?: { claimSeen?: boolean; elapsedMs?: number | null; heartbeatAgeMs?: number | null; lastSeenMs?: number | null } | null;
   awaiting?: string;
+  evidence?: Array<{ check?: string | null; assertion?: string | null; step?: number | null; kind?: string; path?: string; url?: string }>;
 }
 
 interface AttentionResponse {
@@ -137,8 +138,24 @@ interface ActionResult {
   } | null;
 }
 
-/** Server verdict string → shared pill kind. Unknown words stay "unknown". */
-function pillOf(status: string): "failed" | "waiting" | "running" | "unknown" | "neutral" {
+/** 岗位配置（GET/PUT /api/tide/role-prefs，user 2026-12-13：「tide 的系统配置
+ * 其实就是 pack（agent teams）的配置，也应该能让人看到和管理」）。 */
+interface RolePrefRow {
+  role: string;
+  harness: string | null;
+  model: string | null;
+  knownRole: boolean;
+  available: boolean | null;
+  harnessExists: boolean | null;
+  harnesses: Array<{ id: string; models: string[]; smart: string | null }>;
+}
+interface RolePrefsResponse {
+  ok: boolean;
+  file: string;
+  roles: RolePrefRow[];
+}
+
+/** Server verdict string → shared pill kind. Unknown words stay "unknown". */function pillOf(status: string): "failed" | "waiting" | "running" | "unknown" | "neutral" {
   if (status === "failed") return "failed";
   if (status === "blocked") return "waiting";
   if (status === "running") return "running";
@@ -148,6 +165,82 @@ function pillOf(status: string): "failed" | "waiting" | "running" | "unknown" | 
 
 function stamp(ms?: number | null): string {
   return ms ? new Date(ms).toLocaleString() : "—";
+}
+
+/** 岗位配置行：一个岗位一行，harness 下拉 + model 下拉 + 保存；未装入口黄标。 */
+function RolePrefsFace({ data, err, onSave }: {
+  data: RolePrefsResponse | null;
+  err: string | null;
+  onSave: (role: string, harness: string | null, model: string | null) => Promise<string | null>;
+}) {
+  const { t } = useTranslation();
+  const [draft, setDraft] = useState<Record<string, { harness: string; model: string }>>({});
+  const [saving, setSaving] = useState<string | null>(null);
+  const [rowErr, setRowErr] = useState<Record<string, string>>({});
+  if (err) {
+    return <ErrorState message={`${t("facetFleets.humanBoard.errorRead")}: ${err}`} onRetry={() => location.reload()} retryLabel={t("common.retry")} />;
+  }
+  if (data === null) return <SkeletonList rows={4} />;
+  const pick = (row: RolePrefRow) => draft[row.role] ?? { harness: row.harness ?? "", model: row.model ?? "" };
+  const models = (row: RolePrefRow, harness: string) => row.harnesses.find((h) => h.id === harness)?.models ?? [];
+  return (
+    <div className="space-y-2">
+      <p className="text-[11px] text-muted-foreground">{t("facetFleets.humanBoard.configHint", { file: data.file })}</p>
+      <ul className="space-y-2" data-testid="facet-human-board-role-prefs">
+        {data.roles.map((row) => {
+          const cur = pick(row);
+          const available = row.available;
+          return (
+            <li key={row.role} className="flex flex-wrap items-center gap-2 border-b border-border/40 pb-2">
+              <span className="w-28 font-mono text-xs">{row.role}</span>
+              <select
+                className="rounded border border-border bg-background px-2 py-1 text-xs"
+                value={cur.harness}
+                onChange={(e) => setDraft((d) => ({ ...d, [row.role]: { harness: e.target.value, model: "" } }))}
+                data-testid={`facet-role-pref-harness-${row.role}`}
+              >
+                <option value="">{t("facetFleets.humanBoard.configDefault")}</option>
+                {row.harnesses.map((h) => (
+                  <option key={h.id} value={h.id}>{h.id}</option>
+                ))}
+              </select>
+              <select
+                className="rounded border border-border bg-background px-2 py-1 text-xs"
+                value={cur.model}
+                onChange={(e) => setDraft((d) => ({ ...d, [row.role]: { harness: cur.harness, model: e.target.value } }))}
+                disabled={!cur.harness}
+                data-testid={`facet-role-pref-model-${row.role}`}
+              >
+                <option value="">{t("facetFleets.humanBoard.configSmart")}</option>
+                {models(row, cur.harness).map((m) => (
+                  <option key={m} value={m}>{m}</option>
+                ))}
+              </select>
+              <Button
+                size="xs"
+                variant="outline"
+                disabled={saving === row.role}
+                onClick={async () => {
+                  setSaving(row.role);
+                  setRowErr((e) => ({ ...e, [row.role]: "" }));
+                  const why = await onSave(row.role, cur.harness || null, cur.model || null);
+                  if (why) setRowErr((e) => ({ ...e, [row.role]: why }));
+                  setSaving(null);
+                }}
+                data-testid={`facet-role-pref-save-${row.role}`}
+              >
+                {t("facetFleets.humanBoard.configSave")}
+              </Button>
+              {available === false ? (
+                <span className="text-[11px] text-amber-600">{t("facetFleets.humanBoard.configNotInstalled")}</span>
+              ) : null}
+              {rowErr[row.role] ? <span className="text-[11px] text-destructive">{rowErr[row.role]}</span> : null}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
 }
 
 function SourcesLine({ sources, sampledAt }: { sources?: string[]; sampledAt?: number }) {
@@ -175,6 +268,43 @@ export function HumanBoardView({ view = "attention" }: { view?: FleetView } = {}
   const [askText, setAskText] = useState("");
   const [acting, setActing] = useState<string | null>(null);
   const [result, setResult] = useState<ActionResult | null>(null);
+  const [rolePrefs, setRolePrefs] = useState<RolePrefsResponse | null>(null);
+  const [rolePrefsErr, setRolePrefsErr] = useState<string | null>(null);
+
+  const loadRolePrefs = useCallback(async () => {
+    setRolePrefsErr(null);
+    try {
+      const r = await fetch("/api/tide/role-prefs", { cache: "no-store" });
+      const body = (await r.json().catch(() => null)) as RolePrefsResponse | null;
+      if (!body) {
+        setRolePrefs(null);
+        setRolePrefsErr(`HTTP ${r.status}`);
+        return;
+      }
+      setRolePrefs(body);
+    } catch {
+      setRolePrefs(null);
+      setRolePrefsErr("network");
+    }
+  }, []);
+
+  const saveRolePref = useCallback(async (role: string, harness: string | null, model: string | null): Promise<string | null> => {
+    try {
+      const r = await fetch("/api/tide/role-prefs", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ role, harness, model }),
+      });
+      const body = (await r.json().catch(() => null)) as { ok?: boolean; error?: string; code?: string } | null;
+      if (r.ok && body?.ok) {
+        await loadRolePrefs();
+        return null;
+      }
+      return body?.error ?? body?.code ?? `HTTP ${r.status}`;
+    } catch {
+      return "network";
+    }
+  }, [loadRolePrefs]);
 
   const loadAttention = useCallback(async () => {
     setAttnLoading(true);
@@ -242,7 +372,8 @@ export function HumanBoardView({ view = "attention" }: { view?: FleetView } = {}
     if (view === "attention" && attention === null && !attnLoading && attnErr === null) void loadAttention();
     if (view === "stories" && stories === null && storiesErr === null) void loadStories();
     if (view === "activity" && activity === null && activityErr === null) void loadActivity(changeApplied);
-  }, [view, attention, attnLoading, attnErr, loadAttention, stories, storiesErr, loadStories, activity, activityErr, changeApplied, loadActivity]);
+    if (view === "config" && rolePrefs === null && rolePrefsErr === null) void loadRolePrefs();
+  }, [view, attention, attnLoading, attnErr, loadAttention, stories, storiesErr, loadStories, activity, activityErr, changeApplied, loadActivity, rolePrefs, rolePrefsErr, loadRolePrefs]);
 
   const goto = (next: FleetView) => {
     window.location.hash = next === "attention" ? "#/fleets" : `#/fleets?view=${next}`;
@@ -275,6 +406,7 @@ export function HumanBoardView({ view = "attention" }: { view?: FleetView } = {}
     { id: "attention", label: t("facetFleets.humanBoard.tabAttention") },
     { id: "stories", label: t("facetFleets.humanBoard.tabStories") },
     { id: "activity", label: t("facetFleets.humanBoard.tabActivity") },
+    { id: "config", label: t("facetFleets.humanBoard.tabConfig") },
   ];
 
   return (
@@ -363,6 +495,25 @@ export function HumanBoardView({ view = "attention" }: { view?: FleetView } = {}
                             <p className="mt-1 text-[11px] text-muted-foreground">
                               {t("facetFleets.humanBoard.recovery")}: {item.recovery.note}
                             </p>
+                          ) : null}
+                          {(item.evidence?.length ?? 0) > 0 ? (
+                            <div className="mt-1.5 flex flex-wrap items-start gap-2" data-testid={`facet-human-board-evidence-${item.taskId}`}>
+                              <span className="text-[11px] text-muted-foreground">{t("facetFleets.humanBoard.evidence")}:</span>
+                              {item.evidence?.slice(0, 6).map((ev, i) => (
+                                ev.kind === "video" || (ev.path ?? "").endsWith(".mp4") ? (
+                                  <video key={i} src={ev.url} controls className="h-20 rounded border border-border/60" />
+                                ) : (
+                                  <a key={i} href={ev.url} target="_blank" rel="noreferrer">
+                                    <img
+                                      src={ev.url}
+                                      alt={`${ev.check ?? "evidence"} step ${ev.step ?? i}`}
+                                      className="h-20 rounded border border-border/60 object-cover"
+                                      loading="lazy"
+                                    />
+                                  </a>
+                                )
+                              ))}
+                            </div>
                           ) : null}
                           {item.progress ? (
                             <p className="mt-1 text-[11px] text-muted-foreground">
@@ -579,6 +730,20 @@ export function HumanBoardView({ view = "attention" }: { view?: FleetView } = {}
               <SourcesLine sources={activity.sources} sampledAt={activity.sampledAt} />
             </div>
           )}
+        </Card>
+      ) : null}
+
+      {view === "config" ? (
+        <Card
+          title={t("facetFleets.humanBoard.configTitle")}
+          actions={
+            <Button size="xs" variant="outline" onClick={() => void loadRolePrefs()} data-testid="facet-human-board-config-refresh">
+              {t("facetFleets.humanBoard.refresh")}
+            </Button>
+          }
+          data-testid="facet-human-board-config"
+        >
+          <RolePrefsFace data={rolePrefs} err={rolePrefsErr} onSave={saveRolePref} />
         </Card>
       ) : null}
     </section>

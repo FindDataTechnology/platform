@@ -88,7 +88,9 @@ test("嵌套 detail 形态与坏 JSON → 正确判", () => {
 });
 
 // ── planRound escalate 模式 ─────────────────────────────────────────────────
-const streak = (over = {}) => ({ taskId: T, verdict: "block", count: 2, firstAt: at(1), lastAt: at(2), treeChangedSince: false, ...over });
+// reworkAttempted: true —— 本测试钉的是「返工过、判词依旧重复」的升级形态；
+// 无返工史的判词对不许拦 rework（b7 2026-12-13 d314cd7，另一测试覆盖）。
+const streak = (over = {}) => ({ taskId: T, verdict: "block", count: 2, firstAt: at(1), lastAt: at(2), treeChangedSince: false, reworkAttempted: true, ...over });
 const change = (over = {}) => ({
   changeId: "demo", archived: null, judgementPending: true,
   cards: [{ taskId: T, status: "ready", kind: "verify" }],
