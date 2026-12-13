@@ -1,6 +1,9 @@
 ---
 name: tide-harness-usage
 description: 在任何 AI harness（claude/codex/doubao/qwen/gemini…）里正确驱动 tide 的一页式入口：选哪个 harness、模型怎么配、启动/续跑/凭证的实测陷阱。
+metadata:
+  author: finddata
+  version: "1.7.0"
 ---
 
 # tide 在 AI harness 里的用法（一页入口）
@@ -8,6 +11,8 @@ description: 在任何 AI harness（claude/codex/doubao/qwen/gemini…）里正�
 本页是索引，不重复细节：**完整矩阵读 `packs/tide-guide/skills/tide-dispatch/references/harness-matrix.md`**；
 tide 命令面细节读 `references/usage-internals.md`；凭证域读 `references/credential-domains.md`；
 排障读 `references/troubleshooting.md`。
+
+入口自检与档位见 `tide-onboard`（第 0 步）；入口梯度 `tide` → `facet tide` → `npx --yes @finddatatechnology/facet tide`。
 
 ## 三步上手
 
@@ -25,3 +30,5 @@ tide 命令面细节读 `references/usage-internals.md`；凭证域读 `referenc
 - ACP 启动握手要宽窗口（`ACP_STARTUP_TIMEOUT_MS=120000`），8GB 机多 lane 并行时默认 30s 必炸。
 - 「卡住没回报」先读台账：`tide list`/`tide events` 判「在思考/已死未结算/未死未动」三态，
   别凭感觉 kill lane。
+
+references/usage-internals.md（agent 用）

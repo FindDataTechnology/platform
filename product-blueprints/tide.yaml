@@ -13,7 +13,7 @@
 # 只含本文件；单侧挂链接会让 `check-product-blueprint changes --strict` 判红。
 # 故事↔change 的接线留给后续卡（补各 change proposal 的 stories: 后在此登记）。
 schema: product-blueprint/v1
-version: 4
+version: 5
 updated: 2026-12-12
 
 vision: >-
@@ -120,6 +120,9 @@ user_stories:
     so_that: 每条结论都能被第二个人按同一命令复现，unknown 不会被人情折算成 pass
     status: ready
     roles: [r-verifier]
+    links:
+      changes:
+        - tide-ci-ancestry-resolve
     acceptance:
       - id: A1
         given: 一张已 settle 的实施卡
@@ -129,6 +132,10 @@ user_stories:
         given: 同一张卡，去掉 --dry-run
         when: 运行 node scripts/tide-regate.mjs <taskId> --role verifier
         then: "openspec/changes/<changeId>/notes/ 下新增 verify-<时间戳>.md，正文含 verdict、byRole: verifier、逐项 checks 与 reproduce 命令行；task_events 新增一条 kind=task.gate 且 json_extract(detail,'$.detail.byRole')='verifier' 的事件（sqlite3 ~/.facet/tide.db 可查）"
+      - id: A3
+        given: 卡的交付 commit 是 gitee/main 历史的祖先，但从未成为任何已切快照的基线（快照 message 不提及它）
+        when: gate 判该卡的 ci 检查（tide-regate 或 reader 批量重判）
+        then: 判据 MUST 能用本地 git ancestry 回答「该 commit ⊆ 某个已绿快照的基线」，是则按该快照的 CI 结果给 verdict 并标注 resolvedVia=ancestry；本地历史的 commit 不得因「快照 message 未提及」永远判 unknown（2026-12-14 实测：67 张卡同一轮因该缺口全判 unknown）
 
   - id: us-tide-steward-three-rows
     title: 合并只认 implement/review/verify 三行齐备
@@ -269,3 +276,6 @@ history:
   - version: 4
     date: 2026-12-13
     note: us-tide-budget-and-whitelist 增 A3（串行 lane 的排队卡不得虚占 live 槽——当日两次实测 11 open vs 7 running）+ links.changes 挂 tide-budget-slot-discipline
+  - version: 5
+    date: 2026-12-14
+    note: us-tide-verify-evidence-not-verdict 增 A3（卡级 ci 判据须能用本地 ancestry 解析，不得因快照 message 未提及而永判 unknown——当夜 67 张卡实测）+ links.changes 挂 tide-ci-ancestry-resolve

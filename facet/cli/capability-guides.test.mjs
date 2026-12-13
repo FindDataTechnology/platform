@@ -25,7 +25,8 @@ async function withHome(home, fn) {
 
 // One verb-named skill per action, like openspec's skill suite — so /facet-install works.
 const FACET_SKILLS = ["facet-install", "facet-connect", "facet-chat", "facet-harness"];
-const TIDE_SKILLS = ["tide-onboard", "tide-dispatch", "tide-status", "tide-ask", "tide-merge", "tide-pack-change"];
+// 2026-12-14: tide-harness-usage joined the guide set (7).
+const TIDE_SKILLS = ["tide-onboard", "tide-dispatch", "tide-status", "tide-ask", "tide-merge", "tide-pack-change", "tide-harness-usage"];
 
 test("first-party guides install every declared verb SKILL.md into the harness skills dir", async () => {
   const { home } = sandbox();
