@@ -182,11 +182,18 @@ function machineAssertionPasses(assertion, evidence) {
       //  · otherwise → the turn's success flag (task-flow's original meaning).
       // Refusals: no workspace / spawn error = null (unknown), never a silent
       // pass.
-      if (facts.runCommand === true && typeof assertion.target === "string" && assertion.target.trim()) {
+      // Spellings: the plan normalizer rewrites `command:` to `target:`, but a
+      // card registered by an OLDER lane still carries the raw `command` key
+      // (measured 12-13: 3.1's `command-succeeds` never executed → judged fail
+      // against a real pass). Accept both spellings; `target` wins.
+      const cmd = typeof assertion.target === "string" && assertion.target.trim()
+        ? assertion.target
+        : typeof assertion.command === "string" && assertion.command.trim() ? assertion.command : null;
+      if (facts.runCommand === true && cmd) {
         const root = typeof facts.workspace === "string" && facts.workspace ? facts.workspace : null;
         if (!root) return null;
         try {
-          execFileSync("sh", ["-c", assertion.target], {
+          execFileSync("sh", ["-c", cmd], {
             cwd: root,
             stdio: "pipe",
             timeout: Number(assertion.timeoutMs) > 0 ? Number(assertion.timeoutMs) : 120_000,

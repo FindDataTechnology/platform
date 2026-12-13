@@ -45,6 +45,28 @@ const runnerAliveFor = (changeId) => {
   } catch { return false; }
 };
 
+// Node liveness by LEASE, not Ready (12-13: three "Ready lies" in one day —
+// two edge nodes and a control-plane shard, up to 25h stale. condition.lastHeartbeatTime
+// only moves on STATE CHANGE, so it says nothing about freshness; the kube-node-lease
+// renewTime is the real heartbeat: leaseDuration 40s, renewed every ~10s).
+// Verdict: renewTime older than maxAgeMs ⇒ the node's kubelet is dead even if
+// Ready reads True. Report-only (healing a node is an ops action, not inspect's).
+export function staleNodeLeases({ now = Date.now(), maxAgeMs = 40_000, getLeases = null } = {}) {
+  const run = getLeases ?? (() => {
+    const out = execFileSync("kubectl", ["get", "leases", "-n", "kube-node-lease", "-o", "json"], { encoding: "utf8", timeout: 20_000 });
+    return JSON.parse(out).items.map((l) => ({ name: l.metadata.name, renewTime: l.spec?.renewTime ?? null }));
+  });
+  let leases;
+  try { leases = run(); } catch { return { ok: null, reason: "lease read failed", stale: [] }; }
+  const stale = [];
+  for (const l of leases) {
+    const t = Date.parse(l.renewTime ?? "");
+    if (!Number.isFinite(t)) continue; // cannot judge → not stale
+    if (now - t > maxAgeMs) stale.push({ name: l.name, ageMs: now - t });
+  }
+  return { ok: stale.length === 0, stale };
+}
+
 // ── pure planner (testable without a ledger) ────────────────────────────────
 export function planInspection({ runningCards = [], budgetRows = [], now = Date.now(), graceMs = 120_000, liveSessions = 0, maxLive = Infinity } = {}) {  const reclaim = [];
   for (const c of runningCards) {
@@ -154,18 +176,20 @@ function main() {
   // The probe is read-side only (a broken read face is what it detects), so it
   // runs on every inspection path, throttle permitting.
   const probe = runBoardProbe({ db: DB, now });
+  const nodeLeases = staleNodeLeases({ now });
 
   if (!apply) {
     if (asJson) {
-      console.log(JSON.stringify({ db: DB, graceMs, apply, runningCards: runningCards.length, openSessions: budgetRows.length, ...plan, boardProbe: probe }, null, 2));
+      console.log(JSON.stringify({ db: DB, graceMs, apply, runningCards: runningCards.length, openSessions: budgetRows.length, ...plan, boardProbe: probe, nodeLeases }, null, 2));
     } else {
       console.log(`tide inspect${plan.reclaim.length || plan.closeBudget.length || plan.overCeiling ? "" : " (clean)"}: running=${runningCards.length} sessions=${budgetRows.length} reclaim=${plan.reclaim.length} budget-leak=${plan.closeBudget.length} over-ceiling=${plan.overCeiling ? plan.overCeiling.over : 0}${plan.reclaim.length || plan.closeBudget.length ? " [report-only; --apply to heal]" : ""}`);
       for (const r of plan.reclaim) console.log(`  ✗ orphan-runner ${r.taskId}（${Math.round(r.ageMs / 1000)}s 无 runner）`);
       for (const b of plan.closeBudget) console.log(`  ✗ budget-leak ${b.sessionId}（task=${b.taskId || "?"} status=${b.taskStatus || "?"}）`);
       if (plan.overCeiling) console.log(`  ✗ over-ceiling live=${plan.overCeiling.liveSessions} > maxLive=${plan.overCeiling.maxLive}（活会话越限，只报不治）`);
+      for (const n of nodeLeases.stale) console.log(`  ✗ node-lease ${n.name} 心跳龄期 ${Math.round(n.ageMs / 1000)}s（kubelet 可能已死而 Ready 仍 True）`);
       if (probe && !probe.ok) console.log(`  ✗ board-probe rc=${probe.rc}${probe.failedFaces.length ? ` faces=${probe.failedFaces.join(",")}` : ""}${probe.error ? ` — ${probe.error}` : ""}（人看板读面探针失败）`);
     }
-    return plan.reclaim.length || plan.closeBudget.length || plan.overCeiling || (probe && !probe.ok) ? 1 : 0;
+    return plan.reclaim.length || plan.closeBudget.length || plan.overCeiling || nodeLeases.stale.length || (probe && !probe.ok) ? 1 : 0;
   }
 
   let healed = 0;
@@ -190,7 +214,7 @@ function main() {
   }
 
   if (asJson) {
-    console.log(JSON.stringify({ db: DB, graceMs, apply, healed, ...plan, boardProbe: probe }, null, 2));
+    console.log(JSON.stringify({ db: DB, graceMs, apply, healed, ...plan, boardProbe: probe, nodeLeases }, null, 2));
   } else {
     console.log(`tide inspect --apply: healed=${healed} reclaim=${plan.reclaim.length} budget-leak=${plan.closeBudget.length}${healed === 0 ? " (clean)" : ""}`);
     for (const r of plan.reclaim) console.log(`  ✓ reclaimed ${r.taskId}`);

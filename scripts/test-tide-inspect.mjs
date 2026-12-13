@@ -57,3 +57,16 @@ test("leak 判据双信号：pgrep 死但 heartbeat 新鲜 → 不判死；双�
   });
   assert.equal(stale.closeBudget.length, 1, "both signals stale → leak");
 });
+
+test("node lease 龄期：>40s 判 stale，Ready condition 不算数", async () => {
+  const { staleNodeLeases } = await import("./tide-inspect.mjs");
+  const now = 10_000_000;
+  const leases = [
+    { name: "fresh-node", renewTime: new Date(now - 5_000).toISOString() },
+    { name: "dead-node", renewTime: new Date(now - 8 * 3600_000).toISOString() },
+    { name: "unparseable", renewTime: null },
+  ];
+  const r = staleNodeLeases({ now, maxAgeMs: 40_000, getLeases: () => leases });
+  assert.equal(r.ok, false);
+  assert.deepEqual(r.stale.map((s) => s.name), ["dead-node"]);
+});
