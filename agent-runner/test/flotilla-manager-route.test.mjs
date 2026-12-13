@@ -75,7 +75,7 @@ test("acquire('flotilla:nope') is still refused as unknown at the preflight (neg
 
 test("production allowlist: acquire('flotilla:claude-code') stays on the flotilla lane", async () => {
   // Production's allowlist is exactly {"acp-claude-code": ["claude-code-acp"]}
-  // (fd-infra-deploy/all-services/prod/agent-runner-serving.yaml:223). The
+  // (the deployed agent-runner-serving manifest). The
   // catalog registers `flotilla:claude-code` as an alias of `claude-code`, so
   // alias resolution used to hand the manager `acp-claude-code` and the turn
   // ran on the legacy acp.js lane — the exact silent bypass the session layer

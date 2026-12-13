@@ -173,7 +173,7 @@ const sha256file = (file) =>
 /**
  * tar+gzip a selection straight from the original files — NO staging copies.
  * A staging tree doubles the write on the very disk the archiver exists to
- * relieve; on 2026-12-12 that pushed cheap-7 over its eviction line while this
+ * relieve; on 2026-12-12 that pushed a node over its eviction line while this
  * drill ran. Entry names stay the files' absolute paths (`-P`), so an archive
  * is self-describing: you can tell which cell and area every entry came from.
  *

@@ -82,7 +82,7 @@ test("create('flotilla:doubao') hands the factory profile 'doubao' (spec.profile
 
 // ── production allowlist shape (review r4 must-fix #1) ──────────────────────
 //
-// fd-infra-deploy/all-services/prod/agent-runner-serving.yaml:223 carries
+// The deployed agent-runner-serving manifest carries
 // exactly {"acp-claude-code": ["claude-code-acp"]}. The catalog registers
 // `flotilla:<id>` as an alias of <id> in a second pass, so
 // canonicalHarnessId("flotilla:claude-code") === "claude-code" and alias
