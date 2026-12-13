@@ -26,7 +26,22 @@ import { Card } from "@/components/ui/card";
 import { EmptyState, ErrorState, SkeletonList } from "@/components/ui/states-kit";
 import { StatusPill } from "@/components/ui/status-pill";
 import type { ConsoleViewModel } from "@/components/console/console-types";
-import { HumanBoardView, type FleetView } from "./HumanBoardView";
+import { HumanBoardView, type FleetView as HumanFleetView } from "./HumanBoardView";
+import {
+  packDashboardHref,
+  projectBoardHub,
+} from "./lib/board-hub-model.mjs";
+// `boards` is the pack-board hub; this widening keeps HumanBoardView's own
+// union unchanged while the fleets deep-link accepts the new sub-view.
+type FleetView = HumanFleetView | "boards";
+
+// Shapes the hub reads off the same-origin installed-pack list.
+type BoardHubPack = {
+  packId?: string;
+  name?: string;
+  version?: number;
+  manifest?: { dashboard?: unknown } | null;
+};
 import { EXECUTE_HARNESS_IDS } from "./cliFacts";
 
 interface TideOverviewWave {
@@ -228,6 +243,11 @@ export function FleetsView({
   // file (~/.facet/tide.db) — projected read-only by /api/tide/overview.
   const [tideOverview, setTideOverview] = useState<TideOverview | null>(null);
   const [tideErr, setTideErr] = useState<string | null>(null);
+  // Pack board hub (tide-board-multi-pack-hub): installed packs come from the
+  // same origin the pack-dashboard host uses; a failed read stays an error,
+  // never an empty board that reads like "no pack has dashboards".
+  const [hubPacks, setHubPacks] = useState<BoardHubPack[] | null>(null);
+  const [hubErr, setHubErr] = useState<string | null>(null);
   // Board write faces (facet-local-board 4.1): wave dispatch form + result,
   // one-post assignment, and the task-level panel.
   const [waveOpen, setWaveOpen] = useState(false);
@@ -407,6 +427,23 @@ export function FleetsView({
       setTideErr("network");
     }
   }, []);
+
+  useEffect(() => {
+    if (view !== "boards" || hubPacks !== null || hubErr !== null) return;
+    let alive = true;
+    fetch("/api/mypacks")
+      .then(async (r) => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const d = (await r.json()) as { packs?: BoardHubPack[] };
+        if (alive) setHubPacks(Array.isArray(d?.packs) ? d.packs : []);
+      })
+      .catch((e: unknown) => {
+        if (alive) setHubErr(e instanceof Error ? e.message : "network");
+      });
+    return () => {
+      alive = false;
+    };
+  }, [view, hubPacks, hubErr]);
 
   useEffect(() => {
     void loadTide();
@@ -718,6 +755,56 @@ export function FleetsView({
       setBusy(false);
     }
   };
+
+  // Pack board hub (tide-board-multi-pack-hub): `#/fleets?view=boards`.
+  // The hub is its own page — pack boards and the tide human board are two
+  // labelled blocks, never a retitled single board.
+  if (view === "boards") {
+    return (
+      <div className="space-y-4" data-testid="facet-board-hub">
+        <h1 className="text-2xl font-semibold tracking-tight">{t("facetFleets.board.hubTitle", { defaultValue: "看板总览" })}</h1>
+        {hubErr ? (
+          <ErrorState message={hubErr} onRetry={() => { setHubErr(null); setHubPacks(null); }} retryLabel={t("common.retry")} />
+        ) : hubPacks === null ? (
+          <SkeletonList rows={3} />
+        ) : (
+          <>
+            <Card title={t("facetFleets.board.hubPackTitle", { defaultValue: "功能集看板（按 pack 分组）" })} data-testid="facet-board-hub-packs">
+              {(() => {
+                const hub = projectBoardHub(hubPacks);
+                return hub.packBoards.length === 0 ? (
+                  <EmptyState title={t("facetFleets.board.hubNoPacks", { defaultValue: "暂无已安装且带看板的功能集" })} />
+                ) : (
+                  <ul className="space-y-2">
+                    {hub.packBoards.map((b) => (
+                      <li key={b.packId} className="flex items-center justify-between gap-3 text-sm" data-testid={`facet-board-hub-pack-${b.packId}`}>
+                        <span>
+                          <span className="font-medium">{b.title}</span>
+                          <span className="ml-2 font-mono text-xs text-muted-foreground">{b.packId} · {String(b.version ?? "—")}</span>
+                          <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-xs">pack: {b.source}</span>
+                        </span>
+                        <a className="inline-flex h-7 items-center justify-center rounded-md border border-input bg-background px-2 text-xs hover:bg-accent" href={packDashboardHref(b)} target="_blank" rel="noreferrer" data-testid={`facet-board-hub-open-${b.packId}`}>{t("facetFleets.board.hubOpen", { defaultValue: "打开看板" })}</a>
+                      </li>
+                    ))}
+                  </ul>
+                );
+              })()}
+            </Card>
+            <Card title={t("facetFleets.board.hubHumanTitle", { defaultValue: "tide 人工看板（非 pack 来源）" })} data-testid="facet-board-hub-human">
+              <p className="text-xs text-muted-foreground">来源：{projectBoardHub(hubPacks).humanBoard.source}</p>
+              <ul className="mt-2 space-y-1">
+                {projectBoardHub(hubPacks).humanBoard.subViews.map((s) => (
+                  <li key={s.key}>
+                    <a className="text-sm underline" href={s.hash} data-testid={`facet-board-hub-human-${s.key}`}>{s.label}</a>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          </>
+        )}
+      </div>
+    );
+  }
 
   if (listError === "forbidden") {
     return <EmptyState title={t("console.states.forbidden")} />;

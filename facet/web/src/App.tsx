@@ -20,7 +20,11 @@ import { DocsView } from "./DocsView";
 import { DomainsView } from "./DomainsView";
 import { DomainDetailView } from "./DomainDetailView";
 import { FleetsView } from "./FleetsView";
-import type { FleetView } from "./HumanBoardView";
+import type { FleetView as HumanFleetView } from "./HumanBoardView";
+// `boards` is the pack-board hub; the other four are the human board's faces.
+// Declared here (not in HumanBoardView.tsx) so the hub stays in this change's
+// own files and the human board keeps its existing contract untouched.
+type FleetView = HumanFleetView | "boards";
 import { EntryView } from "./EntryView";
 import { CatalogView } from "./CatalogView";
 import { PackDetailPage } from "@/components/packs/PackDetailPage";
@@ -121,15 +125,20 @@ function hashSettingsPane(hash: string): SettingsPane {
 
 /**
  * 舰队页的人看板三视图：`#/fleets` 缺省 attention，
- * `#/fleets?view=stories|activity` 深链到另外两屏（add-human-tide-board 2.1）。
+ * `#/fleets?view=stories|activity|config` 深链到另外几屏（add-human-tide-board
+ * 2.1）；`view=boards` 是 pack 看板总览（tide-board-multi-pack-hub）。
  * 未知值回落到 attention——深链写错不该把首屏渲染成空白。
  */
 function hashFleetView(hash: string): FleetView {
   const [path, q] = hash.split("?");
   if (path !== "#/fleets" || !q) return "attention";
   const v = new URLSearchParams(q).get("view");
-  return v === "stories" || v === "activity" || v === "config" ? v : "attention";
+  return v === "stories" || v === "activity" || v === "config" || v === "boards" ? v : "attention";
 }
+
+// `boards` widens the human-board sub-view union owned by HumanBoardView;
+// FleetsView's prop must accept the same deep link App.tsx derives.
+export type { FleetView };
 
 function viewFromHash(hash: string, user: WhoamiUser): View {
   const path = hash.split("?")[0];
