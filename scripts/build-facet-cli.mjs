@@ -410,7 +410,7 @@ const boardSmoke = spawnSync(
       }
       console.log = origLog;
       // Parse the bound port by STRING ops: a regex literal here is inside the
-      // outer template string, where \/ unescapes to / and truncates it
+      // outer template string, where a slash escape unescapes to / and truncates it
       // (SyntaxError: Unexpected identifier; measured 2026-12-11).
       const marker = "listening on http://";
       const at = (listeningLine ?? "").indexOf(marker);

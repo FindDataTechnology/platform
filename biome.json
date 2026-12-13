@@ -1,5 +1,5 @@
 {
-	"$schema": "https://biomejs.dev/schemas/2.5.11/schema.json",
+	"$schema": "https://biomejs.dev/schemas/2.6.9/schema.json",
 	"vcs": {
 		"enabled": true,
 		"clientKind": "git",
@@ -22,6 +22,7 @@
 			"!!dist-opensource",
 			"!web/dist",
 			"!test-results",
+			"!tmp",
 			"!data",
 			"!openspec",
 			"!**/node_modules"
@@ -60,9 +61,7 @@
 	},
 	"overrides": [
 		{
-			"includes": [
-				"site-zhiyu/**"
-			],
+			"includes": ["site-zhiyu/**"],
 			"linter": {
 				"rules": {
 					"correctness": {
@@ -78,7 +77,8 @@
 		{
 			"includes": [
 				"scripts/test-agent-spec-sheet.mjs",
-				"scripts/test-official-agent-gallery.mjs"
+				"scripts/test-official-agent-gallery.mjs",
+				"scripts/bench-contract-parity.test.mjs"
 			],
 			"linter": {
 				"rules": {

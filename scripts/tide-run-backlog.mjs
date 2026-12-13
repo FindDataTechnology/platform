@@ -3181,7 +3181,7 @@ const taskHarness = tierHarnessForCard({
 });
       console.log(`[tide-run-backlog] ${task.taskId}: harness=${taskHarness.harness}(${taskHarness.via})`);
       const { command, args } = facetChatArgs({
-        prompt, work, harness: taskHarness, model: facetModel, json: true, packRef: packForTask(task), agentId: agentForTask(task), resume,
+        prompt, work, harness: taskHarness.harness, model: facetModel, json: true, packRef: packForTask(task), agentId: agentForTask(task), resume,
       });
       // Per-turn hard deadline (2026-12-12, b7's G7): the OLD execFileSync here
       // blocked the event loop, so dispatchTask's Promise.race could never fire
@@ -3196,7 +3196,7 @@ const taskHarness = tierHarnessForCard({
       // the operator pins --turn-deadline-ms explicitly.
       const DEFAULT_TURN_MS = { claude: 40 * 60 * 1000, doubao: 20 * 60 * 1000 };
       const turnDeadlineMs = (() => {
-        const fallback = DEFAULT_TURN_MS[taskHarness] ?? 20 * 60 * 1000;
+        const fallback = DEFAULT_TURN_MS[taskHarness.harness] ?? 20 * 60 * 1000;
         const n = Number(arg("turn-deadline-ms", String(fallback)));
         return Number.isFinite(n) && n > 0 ? n : fallback;
       })();
