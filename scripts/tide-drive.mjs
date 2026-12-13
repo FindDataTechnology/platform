@@ -725,7 +725,26 @@ async function main() {
         // delivery commits DIVERGES by design, so ff-only always failed and the
         // lane kept running the worktree's OLD tide-run-backlog.mjs — the model
         // fix was in main while every relaunched lane still died on it.
-        execFileSync("git", ["-C", wt, "merge", "origin/integrate/tide", "--no-edit", "-q"], { stdio: "ignore", timeout: 120_000 });
+        const mergeOnce = () => execFileSync("git", ["-C", wt, "merge", "origin/integrate/tide", "--no-edit", "-q"], { stdio: "ignore", timeout: 120_000 });
+        try {
+          mergeOnce();
+        } catch {
+          // Untracked-collision form (12-13 23:08): the collector already put
+          // this change's dir in main, so the worktree's untracked copy blocks
+          // the merge ("would be overwritten"). Remove ONLY the untracked files
+          // that main already has (identical role) — files main does NOT have
+          // are the lane's uncollected products and must survive (a blanket
+          // clean -fd of the dir would delete notes no one collected).
+          const dir = `openspec/changes/${p.changeId}/`;
+          const untracked = execFileSync("git", ["-C", wt, "status", "--porcelain", "--", dir], { encoding: "utf8", timeout: 30_000 })
+            .split("\n").filter((l) => l.startsWith("?? ")).map((l) => l.slice(3).trim()).filter(Boolean);
+          for (const f of untracked) {
+            let inMain = false;
+            try { execFileSync("git", ["-C", wt, "cat-file", "-e", `origin/integrate/tide:${f}`], { stdio: "ignore", timeout: 10_000 }); inMain = true; } catch { /* not in main */ }
+            if (inMain) { try { execFileSync("git", ["-C", wt, "clean", "-fdq", "--", f], { stdio: "ignore", timeout: 10_000 }); } catch { /* best effort */ } }
+          }
+          mergeOnce();
+        }
       } catch {
         // LOUD (12-13 01:10): a dirty/diverged worktree silently pinned every
         // lane to its old commit for hours — the tiering fix was in main while
