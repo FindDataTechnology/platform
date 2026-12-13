@@ -124,7 +124,12 @@ const first = bootServer();
 // Wait for the LISTEN, not for /api/ready: the dsh agent initializes in the
 // background and these routes never touch it.
 async function waitForListen() {
-  for (let i = 0; i < 150; i++) {
+  // Time budget, not iteration count: under CI's 8-shard load a boot can take
+  // 15s+ (measured shard 5: boot wait expired at 15.5s while the assertion
+  // itself is sound — local boot is 1.5s). 60s is the same budget the repo's
+  // other server-spawning tests use for cold boots.
+  const deadline = Date.now() + 60_000;
+  while (Date.now() < deadline) {
     try {
       const r = await fetch(`http://127.0.0.1:${PORT}/api/config`);
       if (r.ok) return;
@@ -133,7 +138,7 @@ async function waitForListen() {
     }
     await new Promise((r) => setTimeout(r, 100));
   }
-  throw new Error(`server.js never started listening:\n${first.log}`);
+  throw new Error(`server.js never started listening within 60s:\n${first.log}`);
 }
 await waitForListen();
 
@@ -392,14 +397,16 @@ test("MP-unset boot: login endpoints report not-configured, browser paths unchan
   const api2 = (p, init) => fetch(`http://127.0.0.1:${PORT2}${p}`, init);
   try {
     let up = false;
-    for (let i = 0; i < 150 && !up; i++) {
+    const deadline2 = Date.now() + 60_000;
+    while (Date.now() < deadline2 && !up) {
       try {
         up = (await api2("/api/config")).ok;
       } catch {
-        await new Promise((r) => setTimeout(r, 100));
+        /* not up yet */
       }
+      if (!up) await new Promise((r) => setTimeout(r, 100));
     }
-    assert.ok(up, `server never started listening:\n${log2}`);
+    assert.ok(up, `server never started listening within 60s:\n${log2}`);
 
     const loginRes = await api2("/api/mp/login", {
       method: "POST",

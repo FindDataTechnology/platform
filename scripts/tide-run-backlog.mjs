@@ -637,14 +637,81 @@ export function commitDelivery({
 //   no row            → register            (first dispatch)
 //   done, no force    → skip_done           (a fact — print one line, no card)
 //   done, --force-redo→ force_redo          (operator says so, audited)
+//   blocked, tree unchanged, no force
+//                     → skip_blocked        (tide-blocked-reclaim-guard: the same
+//                                            cause would re-block it — measured
+//                                            bl-edge-entry-multi-live--1.1, 4
+//                                            blocked rounds/h on one card)
+//   blocked, tree changed → reclaim         (new commits = real new work)
+//   blocked, --force-redo → force_redo      (escape hatch, audited)
 //   anything else     → reclaim             (blocked/cancelled/queued/…: the
 //                                            pre-change behaviour, which is the
 //                                            in-place requeue `tide requeue`
 //                                            also performs on one card)
-export function reclaimDecision({ status = null, forced = false } = {}) {
+//
+// `treeChangedSince` defaults to true (fail-open to the pre-guard reclaim): a
+// caller that cannot probe the tree must never silently freeze a card.
+export function reclaimDecision({ status = null, forced = false, treeChangedSince = true } = {}) {
   if (!status) return "register";
   if (status === "done") return forced ? "force_redo" : "skip_done";
+  if (status === "blocked") {
+    if (forced) return "force_redo";
+    return treeChangedSince ? "reclaim" : "skip_blocked";
+  }
   return "reclaim";
+}
+
+/**
+ * The `at` (ms) of the task's LATEST `task.gate` event with verdict=block, or 0.
+ * Pure over the event list — the same shape `listTaskEvents` returns.
+ */
+export function lastBlockEventAt(events = []) {
+  for (let i = (events?.length ?? 0) - 1; i >= 0; i -= 1) {
+    const e = events[i];
+    if (e?.kind === "task.gate" && e?.detail?.verdict === "block") return Number(e.at) || 0;
+  }
+  return 0;
+}
+
+/**
+ * Did the change tree move after the card's latest block verdict? Same rule as
+ * add-judge-verdict-idempotency (design D1): a commit touching
+ * `openspec/changes/<change>/` after the block means new work, not a retry.
+ * `blockAtMs` is a ledger ms timestamp, `treeCommitSec` is git's `%ct` (seconds).
+ * No block verdict on record → true (nothing to guard); no commit info → true
+ * (fail-open to the pre-guard reclaim — a broken probe must not freeze cards).
+ */
+export function treeChangedSinceBlock({ blockAtMs = 0, treeCommitSec = 0 } = {}) {
+  if (!(Number(blockAtMs) > 0)) return true;
+  if (!(Number(treeCommitSec) > 0)) return true;
+  return Number(treeCommitSec) * 1000 > Number(blockAtMs);
+}
+
+// ── Immediate-death retry cap (tide-blocked-reclaim-guard 3) ────────────────
+// A session that settles within ~1s of admit is a spawn/transient failure; on
+// the ledger it is indistinguishable from a fast normal round, so the card
+// loops offered→settle→offered until the children cap (measured: 3ms session
+// family, children=10 all spent by one card). Within ONE run, after 3 such
+// deaths the card stays offered for the next run — no persistent state needed
+// (design D4: a fresh run has a fresh budget parent anyway).
+export const IMMEDIATE_DEATH_MS = 1000;
+export const IMMEDIATE_DEATH_CAP = 3;
+
+export function isImmediateDeath({ elapsedMs = Infinity } = {}) {
+  return Number.isFinite(elapsedMs) && elapsedMs >= 0 && elapsedMs < IMMEDIATE_DEATH_MS;
+}
+
+export function createImmediateDeathTracker({ cap = IMMEDIATE_DEATH_CAP } = {}) {
+  const deaths = new Map();
+  return {
+    record(taskId, elapsedMs) {
+      if (!isImmediateDeath({ elapsedMs })) return false;
+      deaths.set(taskId, (deaths.get(taskId) ?? 0) + 1);
+      return true;
+    },
+    count(taskId) { return deaths.get(taskId) ?? 0; },
+    shouldStop(taskId) { return (deaths.get(taskId) ?? 0) >= cap; },
+  };
 }
 
 /**
@@ -701,18 +768,31 @@ export function makeNeedsSatisfied({ getTask, listTaskEvents, latestGateEvent } 
  */
 export function reclaimAndRegister(
   built = [],
-  { getTask, deleteTask, registerTideCard, offerTask, recordEvent, forceRedo = new Set(), needsSatisfied, log = () => {} } = {},
+  { getTask, deleteTask, registerTideCard, offerTask, recordEvent, forceRedo = new Set(), needsSatisfied, treeChangedSinceOf = null, log = () => {} } = {},
 ) {
-  const out = { registered: [], reclaimed: [], skipped: [], forced: [], error: null };
+  const out = { registered: [], reclaimed: [], skipped: [], skipBlocked: [], forced: [], error: null };
   for (const b of built) {
     const existing = getTask(b.taskId);
     const forced = forceRedo instanceof Set ? forceRedo.has(b.taskId) : (forceRedo ?? []).includes(b.taskId);
-    const action = reclaimDecision({ status: existing?.status ?? null, forced });
+    // tide-blocked-reclaim-guard: the tree probe is per-card (the change dir vs
+    // the card's latest block event); a caller without a probe passes null and
+    // the decision fails open to the pre-guard reclaim.
+    const treeChangedSince = typeof treeChangedSinceOf === "function" ? treeChangedSinceOf(b) : true;
+    const action = reclaimDecision({ status: existing?.status ?? null, forced, treeChangedSince });
     if (action === "skip_done") {
       out.skipped.push(b.taskId);
       // Not a silent skip: the operator must see that a done card was left
       // alone AND how to override it deliberately.
       log(`${b.change}: ${b.taskId} 已 done——跳过重派（重跑要显式 --force-redo ${b.taskId}）`);
+      continue;
+    }
+    if (action === "skip_blocked") {
+      // Keep the blocked row and its event trail; record WHY it was left alone
+      // (the spec's "日志说明跳过原因"). Escape hatches: a commit touching the
+      // change dir, or an explicit --force-redo.
+      out.skipBlocked.push(b.taskId);
+      log(`${b.change}: ${b.taskId} blocked 且 change 树未变——跳过同因重试（重跑：改树后重派，或显式 --force-redo ${b.taskId}）`);
+      recordEvent?.(b.taskId, "task.skip_blocked", { detail: { change: b.change, reason: "tree_unchanged_since_block" } });
       continue;
     }
     if (existing) {
@@ -728,9 +808,9 @@ export function reclaimAndRegister(
     if (action === "force_redo") {
       // AFTER the re-register: deleteTask cascades the event trail, so an event
       // written before it would vanish. This is the audit line that says the
-      // `done` fact was overridden on purpose, by whom, and from what state.
+      // `done`/`blocked` fact was overridden on purpose, by whom, from what state.
       recordEvent?.(b.taskId, "task.forced_redo", {
-        detail: { change: b.change, previousStatus: "done", by: "backlog --force-redo" },
+        detail: { change: b.change, previousStatus: existing?.status ?? "done", by: "backlog --force-redo" },
       });
       out.forced.push(b.taskId);
     }
@@ -3103,6 +3183,19 @@ if (!has("allow-in-flight")) {
 // (G13); blocked/cancelled/queued keep the pre-change reclaim, which is the
 // in-place requeue `tide requeue <taskId>` performs on a single card.
 const forceRedo = new Set(forceRedoIds(argv));
+// tide-blocked-reclaim-guard 1.1: per-card tree probe — a commit touching the
+// change dir AFTER the card's latest block verdict means new work; anything
+// unreadable fails open to the pre-guard reclaim.
+const changeTreeChangedSinceOf = (b) => {
+  try {
+    const blockAt = lastBlockEventAt(listTaskEvents(b.taskId) ?? []);
+    if (!(blockAt > 0)) return true; // never blocked (or trail unreadable) → nothing to guard
+    const out = execFileSync("git", ["-C", repoRoot, "log", "-1", "--format=%ct", "--", path.join(openspecRoot, "changes", b.change ?? "")], { encoding: "utf8" }).trim();
+    return treeChangedSinceBlock({ blockAtMs: blockAt, treeCommitSec: Number(out) || 0 });
+  } catch {
+    return true;
+  }
+};
 const written = reclaimAndRegister(built, {
   getTask, deleteTask, registerTideCard, offerTask,
   recordEvent: (taskId, kind, opts) => recordTaskEvent(taskId, kind, opts),
@@ -3113,6 +3206,7 @@ const written = reclaimAndRegister(built, {
   // steward round drained with its merge card stuck queued although the
   // predicate answered pending=true).
   needsSatisfied,
+  treeChangedSinceOf: changeTreeChangedSinceOf,
   log: (line) => console.log(`[tide-run-backlog] ${line}`),
 });
 if (written.error) {
@@ -3122,7 +3216,8 @@ if (written.error) {
 }
 if (written.reclaimed.length > 0) console.log(`[tide-run-backlog] 回收了 ${written.reclaimed.length} 个旧任务行（确定性 id 复用）`);
 if (written.skipped.length > 0) console.log(`[tide-run-backlog] 跳过 ${written.skipped.length} 张已 done 的卡（done 是事实，不重跑；要重跑加 --force-redo <taskId>）: ${written.skipped.join(", ")}`);
-if (written.forced.length > 0) console.log(`[tide-run-backlog] --force-redo 覆盖 ${written.forced.length} 张已 done 的卡（已记 task.forced_redo）: ${written.forced.join(", ")}`);
+if (written.skipBlocked.length > 0) console.log(`[tide-run-backlog] 跳过 ${written.skipBlocked.length} 张树未变的 blocked 卡（同因重试守卫；重跑要改树或 --force-redo <taskId>）: ${written.skipBlocked.join(", ")}`);
+if (written.forced.length > 0) console.log(`[tide-run-backlog] --force-redo 覆盖 ${written.forced.length} 张 done/blocked 的卡（已记 task.forced_redo）: ${written.forced.join(", ")}`);
 // A typo'd --force-redo silently does nothing: the done card stays skipped and
 // the operator may believe it re-ran. Name every id that matched no planned card.
 {
@@ -3180,6 +3275,36 @@ function isStewardTask(task) {
   return ROLE === "steward";
 }
 
+/**
+ * 一张卡的最终执行 harness：卡声明 > 大卡保护(claude) > 岗位偏好 > 档位兜底。
+ *
+ * admit 的记账 agent/per-harness 限额与 facet 回合的 --harness 必须共用这一处
+ * 解析（tide-harness-accounting-per-card D1/D2）：各写一份，记账就会排到与真实
+ * 执行不同的 harness 窗口上——声明 claude 的卡落在 doubao 拍时被 doubao 窗误杀
+ * （2026-12-14 04:40 病历）。
+ */
+function resolveCardHarness(task) {
+  const tide = task?.card?.source?.tide ?? {};
+  const declared = typeof tide.harness === "string" && tide.harness.trim() ? tide.harness : null;
+  const rolePref = rolePreferenceFor({
+    role: tide.role ?? ROLE_AGENTS[ROLE] ?? null,
+    declaredHarness: declared,
+    declaredModel: tide.model ?? null,
+    config: harnessConfig,
+  });
+  const tiered = tierHarnessForCard({
+    acceptance: Array.isArray(tide.acceptance) ? tide.acceptance : (task?.card?.acceptance ?? []),
+    files: Array.isArray(tide.files) ? tide.files : (task?.[TASK_FIELDS.fileWhitelist] ?? []),
+    declared,
+  });
+  const final = tiered.via === "declared" || tiered.harness === "claude"
+    ? tiered
+    : rolePref.harness
+      ? { harness: rolePref.harness, via: rolePref.via }
+      : tiered;
+  return { ...final, rolePref };
+}
+
 function facetChatRunner() {
   // F35 (user 12-12): 续跑——同卡同工作树的重派/续轮尽量接回原会话，不丢上下文。
   // 进程内 map 接同一 dispatch 的多轮；跨进程（lane 重启、换号、require 重建）
@@ -3220,34 +3345,10 @@ function facetChatRunner() {
       // absent both = the run-level resolved name. A proposer card is a large
       // write (three skeletons) and dies on doubao's 20-min deadline — the card
       // says `harness: claude` instead of every operator remembering.
-      const cardHarness = task?.card?.source?.tide?.harness;
-      const declaredModel = task?.card?.source?.tide?.model;
-      // 卡声明 role 优先；没有声明的卡（proposer/planner/dispatcher 回合的
-      // 整条 change 卡）回落到本回合 --role 映射的 pack agent —— 否则岗位
-      // 偏好对这几类回合永远落空（user 12-13：规划岗 codex+smart 正是这条）。
-      const cardRole = task?.card?.source?.tide?.role ?? ROLE_AGENTS[ROLE] ?? null;
-      const rolePref = rolePreferenceFor({ role: cardRole, declaredHarness: cardHarness, declaredModel, config: harnessConfig });
-// Per-card harness tiering (add-harness-tiering): declared wins;
-// otherwise big cards (acc>=3 or files>=4) → claude, small → doubao.
-// Precedence below (user 2026-12-13): 卡声明 > 大卡保护(claude) > 岗位偏好 >
-// 档位兜底. The big-card-rules tier MUST outrank the role pref, or a heavy
-// implement card would go back to doubao's 20-min deadline precisely because
-// the implementer pref says doubao — the 11-turn-timeout incident re-created
-// by configuration.
-const {
-  acceptance: cardAcceptance,
-  files: cardFiles,
-} = task?.card?.source?.tide ?? {};
-const tiered = tierHarnessForCard({
-  acceptance: Array.isArray(cardAcceptance) ? cardAcceptance : (task?.card?.acceptance ?? []),
-  files: Array.isArray(cardFiles) ? cardFiles : (task?.[TASK_FIELDS.fileWhitelist] ?? []),
-  declared: cardHarness,
-});
-const taskHarness = tiered.via === "declared" || tiered.harness === "claude"
-  ? tiered
-  : rolePref.harness
-    ? { harness: rolePref.harness, via: rolePref.via }
-    : tiered;
+      // The SAME resolver the admit loop reads (resolveCardHarness) — accounting
+      // and execution must never answer different harnesses for one card.
+      const { harness: taskHarnessName, via: taskHarnessVia, rolePref } = resolveCardHarness(task);
+      const taskHarness = { harness: taskHarnessName, via: taskHarnessVia };
       console.log(`[tide-run-backlog] ${task.taskId}: harness=${taskHarness.harness}(${taskHarness.via})${rolePref.model ? ` model=${rolePref.model}(${rolePref.via})` : ""}`);
       // Model must follow the CARD's final harness, not the lane's start-time
       // one: tiering can downgrade claude→doubao per card, and the run-level
@@ -3455,6 +3556,9 @@ if (runnerKind === "facet" || packRef || anyCardPack) {
 // parent id 一律 per-run，children 上限管的是并发 fan-out，不需要跨 run 累积。
 const budgetParentId = `backlog-run:${wave.waveId}:${Date.now()}`;
 const budgetLimits = sessionBudgetLimits();
+// tide-blocked-reclaim-guard 3: per-run immediate-death counter (design D4 —
+// run-local on purpose; a fresh run has a fresh budget parent).
+const immediateDeaths = createImmediateDeathTracker();
 const openBudgetSessions = new Set();
 function closeOpenBudgetSessions() {
   for (const sessionId of openBudgetSessions) {
@@ -3479,11 +3583,15 @@ installExitClaimRelease({ claims, closeSessions: () => {
 // Per-harness caps come from the same ACP preference plane the conductor reads
 // (doubao ≤ 7, claude ≤ 5, total ≤ 11). Absent config = caps off.
 let harnessCaps = { perHarness: Infinity, total: Infinity, perHarnessPerHour: null };
+// Per-CARD caps re-use this binding in the admit loop below; without the module
+// it answers the run-level (caps-off) shape, so an old bundle admits as before.
+let harnessLimitFor = () => harnessCaps;
 // 窗口满时的 harness 建议（tide-budget-aware-ordering 1.1）：只按配置声明说
 // 事实——doubao 满 → claude 的 perHarnessPerHour 若声明 unlimited 就明说依据。
 let windowSuggestion = null;
 try {
-  const { harnessLimitFor } = await import("../facet/cli/harness-config.mjs");
+  const harnessConfigMod = await import("../facet/cli/harness-config.mjs");
+  harnessLimitFor = harnessConfigMod.harnessLimitFor;
   harnessCaps = harnessLimitFor({ name: resolvedHarnessName, config: harnessConfig });
   windowSuggestion = budgetWindowSuggestion({
     harness: resolvedHarnessName,
@@ -3634,6 +3742,16 @@ try {
 const admittedWaiting = new Set();
 const toDispatch = [];
 for (const task of offeredNow) {
+  // tide-blocked-reclaim-guard 3: after 3 sessions that died within ~1s of
+  // admit in THIS run, stop retrying — the card stays offered (the honest
+  // "still owed" state) and the next run's fresh budget parent retries it.
+  if (immediateDeaths.shouldStop(task.taskId)) {
+    refusalReasonOf.set(task.taskId, "immediate_death_cap");
+    refusedThisRun.add(task.taskId);
+    recordTaskEvent(task.taskId, "task.retry_capped", { detail: { reason: "immediate_death", deaths: immediateDeaths.count(task.taskId), capMs: IMMEDIATE_DEATH_MS } });
+    console.error(`[tide-run-backlog] ${task.taskId}: 连续 ${immediateDeaths.count(task.taskId)} 次 admit 后秒死——停止本 run 重试，卡留 offered`);
+    continue;
+  }
   // Pre-dispatch regate (user 20:00: 「蓝图有可能是已经被实现的状态」):
   // a card whose acceptance ALREADY passes on the current tree must not
   // burn a worker slot — the worker has nothing to do, produces nothing,
@@ -3710,15 +3828,22 @@ for (const task of toDispatch) {
     // A card pre-admitted when a slot freed mid-precheck already owns a session;
     // do not admit twice (that would double-count the window).
     sessionId = task.__preAdmitted ?? `${budgetParentId}:task:${task.taskId}:${Date.now()}`;
+    // 记账域 = 这张卡的真实执行 harness（tide-harness-accounting-per-card D1）：
+    // agent 列与 per-harness 并发/小时窗限额都取 resolveCardHarness 的答案，
+    // 轮级 resolvedHarnessName 只是无卡级信息时的兜底（卡未声明且档位落到
+    // 轮级默认时，tiering/rolePref 的兜底本身就等于它）。旧写法把轮级 harness
+    // 写进 agent 列：声明 claude 的卡落在 doubao 拍时被 doubao 窗误杀（病历）。
+    const cardExec = resolveCardHarness(task);
+    const cardCaps = harnessLimitFor({ name: cardExec.harness, config: harnessConfig });
     const admit = task.__preAdmitted ? { ok: true, live: 0, openedInWindow: 0 } : admitSession({
       sessionId,
       taskId: task.taskId,
       parentId: budgetParentId,
-      agent: resolvedHarnessName,
+      agent: cardExec.harness,
       limits: budgetLimits,
-      perHarness: harnessCaps.perHarness,
-      perHourForHarness: harnessCaps.perHarnessPerHour ?? null,
-      total: harnessCaps.total,
+      perHarness: cardCaps.perHarness,
+      perHourForHarness: cardCaps.perHarnessPerHour ?? null,
+      total: cardCaps.total,
     });
     if (!admit.ok) {
       budgetRefusals.push({ taskId: task.taskId, reason: admit.reason, live: admit.live, openedInWindow: admit.openedInWindow });
@@ -3734,6 +3859,7 @@ for (const task of toDispatch) {
     dispatchedThisRound += 1;
     openBudgetSessions.add(sessionId);
     admittedWaiting.delete(task.taskId);
+    const deathClockStart = Date.now();
     const outcome = await dispatchTask({
           taskId: task.taskId,
           agent: dispatchAgent,
@@ -3767,6 +3893,7 @@ for (const task of toDispatch) {
                   : ROLE === "reviewer" ? "reviewer"
                     : ROLE === "steward" ? "steward" : "implementer",
         });
+        immediateDeaths.record(task.taskId, Date.now() - deathClockStart);
         // 交付纪律（tide-worker-commit-discipline 1.2 / 裁决 A）：gate pass 而
         // worktree 仍有未提交变更，就是 b7 的形态——交付只活在 worktree 上，
         // gate 却已经是绿的。collector 在这里替 worker 落一个带 taskId 的

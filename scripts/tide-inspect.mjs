@@ -68,7 +68,8 @@ export function staleNodeLeases({ now = Date.now(), maxAgeMs = 40_000, getLeases
 }
 
 // ── pure planner (testable without a ledger) ────────────────────────────────
-export function planInspection({ runningCards = [], budgetRows = [], now = Date.now(), graceMs = 120_000, liveSessions = 0, maxLive = Infinity } = {}) {  const reclaim = [];
+export function planInspection({ runningCards = [], budgetRows = [], staleOffered = [], now = Date.now(), graceMs = 120_000, liveSessions = 0, maxLive = Infinity } = {}) {
+  const reclaim = [];
   for (const c of runningCards) {
     if (c.runnerAlive) continue;
     if (now - (c.updatedAt ?? 0) < graceMs) continue;
@@ -101,10 +102,15 @@ export function planInspection({ runningCards = [], budgetRows = [], now = Date.
     if (!terminal && !dead) continue;
     closeBudget.push({ sessionId: b.sessionId, taskId: b.taskId, taskStatus: b.taskStatus ?? null, ageMs: age, why: terminal ? "terminal_task" : "no_runner" });
   }
+  // tide-stale-offered-reclaim: offered cards stranded on a closed wave.
+  // These were not reclaimed by closeWave (pre-fix or race); heal them here.
+  const reclaimStaleOffered = staleOffered.map((t) => ({
+    taskId: t.taskId, waveId: t.waveId, ageMs: now - (t.createdAt ?? 0),
+  }));
   // 越限探测（调度岗 12-12 首轮巡检缺口 6）：两项既有检查只找死会话；
   // live > maxLive 是活会话太多，同样要报。只报不治——杀活会话不是 inspect 的权。
   const overCeiling = liveSessions > maxLive ? { liveSessions, maxLive, over: liveSessions - maxLive } : null;
-  return { reclaim, closeBudget, overCeiling };
+  return { reclaim, closeBudget, reclaimStaleOffered, overCeiling };
 }
 
 // ── scheduled reader for the human-board probe (add-human-tide-board 2.2) ───
@@ -170,9 +176,19 @@ function main() {
     const [sessionId, taskId, openedAt, taskStatus, changeId, taskUpdatedAt] = line.split("|");
     return { sessionId, taskId, openedAt: Number(openedAt), taskStatus, changeId, taskUpdatedAt: Number(taskUpdatedAt), runnerAlive: runnerAliveFor(changeId) };
   });
+  const staleOffered = sql(
+    `SELECT t.task_id, t.wave_id, t.created_at FROM task_ledger t
+       JOIN wave_ledger w ON w.wave_id = t.wave_id
+      WHERE t.status = 'offered' AND w.status = 'closed'
+        AND t.task_id NOT IN (SELECT task_id FROM task_claims WHERE status = 'active')
+      ORDER BY t.created_at`,
+  ).map((line) => {
+    const [taskId, waveId, createdAt] = line.split("|");
+    return { taskId, waveId, createdAt: Number(createdAt) };
+  });
 
   const maxLive = Number(process.env.TIDE_SESSION_MAX_LIVE || 10);
-  const plan = planInspection({ runningCards, budgetRows, now, graceMs, liveSessions: budgetRows.length, maxLive });
+  const plan = planInspection({ runningCards, budgetRows, staleOffered, now, graceMs, liveSessions: budgetRows.length, maxLive });
   // The probe is read-side only (a broken read face is what it detects), so it
   // runs on every inspection path, throttle permitting.
   const probe = runBoardProbe({ db: DB, now });
@@ -185,11 +201,12 @@ function main() {
       console.log(`tide inspect${plan.reclaim.length || plan.closeBudget.length || plan.overCeiling ? "" : " (clean)"}: running=${runningCards.length} sessions=${budgetRows.length} reclaim=${plan.reclaim.length} budget-leak=${plan.closeBudget.length} over-ceiling=${plan.overCeiling ? plan.overCeiling.over : 0}${plan.reclaim.length || plan.closeBudget.length ? " [report-only; --apply to heal]" : ""}`);
       for (const r of plan.reclaim) console.log(`  ✗ orphan-runner ${r.taskId}（${Math.round(r.ageMs / 1000)}s 无 runner）`);
       for (const b of plan.closeBudget) console.log(`  ✗ budget-leak ${b.sessionId}（task=${b.taskId || "?"} status=${b.taskStatus || "?"}）`);
+      for (const s of plan.reclaimStaleOffered) console.log(`  ✗ stale-offered ${s.taskId}（波次 ${s.waveId} 已关闭，悬空 ${Math.round(s.ageMs / 1000)}s）`);
       if (plan.overCeiling) console.log(`  ✗ over-ceiling live=${plan.overCeiling.liveSessions} > maxLive=${plan.overCeiling.maxLive}（活会话越限，只报不治）`);
       for (const n of nodeLeases.stale) console.log(`  ✗ node-lease ${n.name} 心跳龄期 ${Math.round(n.ageMs / 1000)}s（kubelet 可能已死而 Ready 仍 True）`);
       if (probe && !probe.ok) console.log(`  ✗ board-probe rc=${probe.rc}${probe.failedFaces.length ? ` faces=${probe.failedFaces.join(",")}` : ""}${probe.error ? ` — ${probe.error}` : ""}（人看板读面探针失败）`);
     }
-    return plan.reclaim.length || plan.closeBudget.length || plan.overCeiling || nodeLeases.stale.length || (probe && !probe.ok) ? 1 : 0;
+    return plan.reclaim.length || plan.closeBudget.length || plan.reclaimStaleOffered.length || plan.overCeiling || nodeLeases.stale.length || (probe && !probe.ok) ? 1 : 0;
   }
 
   let healed = 0;
@@ -212,6 +229,14 @@ function main() {
       healed += 1;
     } catch { /* leave visible */ }
   }
+  for (const s of plan.reclaimStaleOffered) {
+    try {
+      const tid = s.taskId.replace(/'/g, "''");
+      sql(`UPDATE task_ledger SET status='queued', updated_at=${now} WHERE task_id='${tid}' AND status='offered';
+           INSERT INTO task_events (task_id, kind, detail, at) VALUES ('${tid}','task.stale_offered_reclaimed','{"via":"tide inspect","waveId":"${s.waveId}","ageMs":${s.ageMs}}',${now});`);
+      healed += 1;
+    } catch { /* leave visible; next round retries */ }
+  }
 
   if (asJson) {
     console.log(JSON.stringify({ db: DB, graceMs, apply, healed, ...plan, boardProbe: probe, nodeLeases }, null, 2));
@@ -219,6 +244,7 @@ function main() {
     console.log(`tide inspect --apply: healed=${healed} reclaim=${plan.reclaim.length} budget-leak=${plan.closeBudget.length}${healed === 0 ? " (clean)" : ""}`);
     for (const r of plan.reclaim) console.log(`  ✓ reclaimed ${r.taskId}`);
     for (const b of plan.closeBudget) console.log(`  ✓ closed session ${b.sessionId}`);
+    for (const s of plan.reclaimStaleOffered) console.log(`  ✓ reclaimed stale-offered ${s.taskId}（波次 ${s.waveId}）`);
     if (probe && !probe.ok) console.log(`  ✗ board-probe rc=${probe.rc}${probe.failedFaces.length ? ` faces=${probe.failedFaces.join(",")}` : ""}${probe.error ? ` — ${probe.error}` : ""}（人看板读面探针失败）`);
   }
   return probe && !probe.ok ? 1 : 0;
