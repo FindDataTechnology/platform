@@ -524,7 +524,12 @@ async function main() {
   // planner sees is the real one.
   if (!dryRun) {
     try {
-      const out = execFileSync("node", [path.join(REPO, "scripts", "tide-inspect.mjs"), "--apply"], { encoding: "utf8", timeout: 60_000 });
+      // Outer timeout must EXCEED the probe's own inner budget (default 120s),
+      // or a slow probe gets SIGTERM'd here first and the drive reports
+      // "exit ?" with a truncated verdict instead of the probe's real answer
+      // (measured 2026-12-14 03:12: one "exit ?" red with empty [inspect] body).
+      const probeBudgetMs = Number(process.env.TIDE_BOARD_PROBE_TIMEOUT_MS || 120_000);
+      const out = execFileSync("node", [path.join(REPO, "scripts", "tide-inspect.mjs"), "--apply"], { encoding: "utf8", timeout: probeBudgetMs + 30_000 });
       if (!/healed=0 /.test(out)) console.log(`tide drive: inspect — ${out.trim().split("\n")[0]}`);
     } catch (e) {
       // A NON-ZERO inspect exit is its VERDICT (issues found / probe failed),
@@ -533,7 +538,10 @@ async function main() {
       // dropped). Surface the verdict on stdout AND keep planning alive —
       // best-effort healing, never-silent reporting.
       const out = `${e?.stdout ?? ""}${e?.stderr ?? ""}`.trim();
-      console.error(`tide drive: inspect 判红（exit ${e?.status ?? "?"}）——照常规划，如实上报：`);
+      // A signal kill has status=null — name the signal, or "exit ?" is all an
+      // operator ever sees about why inspect produced no verdict.
+      const how = e?.status != null ? `exit ${e.status}` : (e?.signal ? `signal ${e.signal}` : "unknown failure");
+      console.error(`tide drive: inspect 判红（${how}）——照常规划，如实上报：`);
       for (const line of out.split("\n").slice(0, 8)) console.error(`  [inspect] ${line}`);
     }
   }
