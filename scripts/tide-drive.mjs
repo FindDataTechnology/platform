@@ -265,6 +265,23 @@ function writeEscalation({ taskId, verdict, streak, reason = "verdict-idempotent
   }
 }
 
+/**
+ * Cross-change dispatch ordering — pure, so the priority rule is testable.
+ * 用户 2026-12-13:「任务池没有加急的概念吗？就是加急的优先安排实施？」
+ * The ledger has a `priority` column (DEFAULT 0) that NOTHING read: every card
+ * was 0 and the sort ignored it. Now: mode first (rework unsticks chains >
+ * steward frees waves > ignition > pool), then the change's MAX card priority
+ * (a change is as urgent as its most urgent card), then pending count, then id.
+ */
+export function rankDispatchable(items, { pendingOf = new Map() } = {}) {
+  const MODE_RANK = { rework: 0, steward: 1, first_dispatch: 2, pool: 3 };
+  return [...items].sort((a, b) =>
+    (MODE_RANK[a.mode] ?? 9) - (MODE_RANK[b.mode] ?? 9)
+    || (Number(b.priority) || 0) - (Number(a.priority) || 0)
+    || (pendingOf.get(b.changeId) ?? 0) - (pendingOf.get(a.changeId) ?? 0)
+    || a.changeId.localeCompare(b.changeId));
+}
+
 export function planRound({ changes, rework = false, firstDispatch = false, steward = false } = {}) {
   // Pure planner: changes = [{changeId, cards:[{taskId,status,kind}|…], archived, admitOk}]
   // Returns {launch:[…], skip:[{changeId, reason}]}.
@@ -295,7 +312,7 @@ export function planRound({ changes, rework = false, firstDispatch = false, stew
       // A change with a plan file but ZERO ledger rows can never be seen by the
       // pool round (it reads the ledger). Without ignition, proposer-filed
       // changes sit unregistered forever (b7 18:12, add-domain-blueprints-lex).
-      if (c.neverRegistered && !c.archived) { launch.push({ changeId: c.changeId, mode: "first_dispatch" }); continue; }
+      if (c.neverRegistered && !c.archived) { launch.push({ changeId: c.changeId, mode: "first_dispatch", priority: c.priority ?? 0 }); continue; }
       skip.push({ changeId: c.changeId, reason: "already has ledger rows (pool/steward rounds own it)" });
       continue;
     }
@@ -319,7 +336,7 @@ export function planRound({ changes, rework = false, firstDispatch = false, stew
       const judgementPending = (c.cards ?? []).some((t) => (t.kind === "review" || t.kind === "verify") && t.status !== "done" && !t.taskId.endsWith("--merge"));
       const verdictBlocked = blockedJudgement.length === 0 && c.reviewVerdict === "block" && judgementPending;
       if (blockedJudgement.length === 0 && !verdictBlocked) { skip.push({ changeId: c.changeId, reason: "no blocked review/verify card in rework round" }); continue; }
-      launch.push({ changeId: c.changeId, mode: "rework", redo: (c.implementIds ?? []) });
+      launch.push({ changeId: c.changeId, mode: "rework", redo: (c.implementIds ?? []), priority: c.priority ?? 0 });
       continue;
     }
     const live = (c.cards ?? []).filter((t) => ["ready", "queued", "offered"].includes(t.status));
@@ -328,11 +345,11 @@ export function planRound({ changes, rework = false, firstDispatch = false, stew
     if (steward) {
       // A steward round ONLY closes merge cards whose admission passes — it is
       // never a pool round (bug 19:17: admitted changes fell through to pool).
-      if (c.admitOk && mergeDue) launch.push({ changeId: c.changeId, mode: "steward" });
+      if (c.admitOk && mergeDue) launch.push({ changeId: c.changeId, mode: "steward", priority: c.priority ?? 0 });
       else skip.push({ changeId: c.changeId, reason: c.admitOk ? "no merge card due" : "admit not passing" });
       continue;
     }
-    if (c.admitOk && mergeDue) { launch.push({ changeId: c.changeId, mode: "steward" }); continue; }
+    if (c.admitOk && mergeDue) { launch.push({ changeId: c.changeId, mode: "steward", priority: c.priority ?? 0 }); continue; }
     if (nonMerge.length === 0) {
       if ((c.blockedJudgement ?? []).length > 0) {
         // The only live work is a blocked judgement. Rework the implementer
@@ -340,15 +357,15 @@ export function planRound({ changes, rework = false, firstDispatch = false, stew
         // accepted), the correct response is re-running the JUDGE on the
         // current tree — release it back to the pool, never force-redo done.
         if ((c.implementIds ?? []).length > 0) {
-          launch.push({ changeId: c.changeId, mode: "rework", redo: (c.implementIds ?? []) });
+          launch.push({ changeId: c.changeId, mode: "rework", redo: (c.implementIds ?? []), priority: c.priority ?? 0 });
         } else {
-          launch.push({ changeId: c.changeId, mode: "pool" });
+          launch.push({ changeId: c.changeId, mode: "pool", priority: c.priority ?? 0 });
         }
         continue;
       }
       skip.push({ changeId: c.changeId, reason: "no non-merge work pending (steward/CI owns the rest)" }); continue;
     }
-    launch.push({ changeId: c.changeId, mode: "pool" });
+    launch.push({ changeId: c.changeId, mode: "pool", priority: c.priority ?? 0 });
   }
   return { launch, skip };
 }
@@ -453,7 +470,10 @@ async function main() {
           AND task_id NOT LIKE '%--merge'
           AND status != 'done'`,
     );
-    return { changeId, cards, implementIds, neverRegistered: firstDispatchMode, archived: archivedOf(changeId), reviewVerdict: latestReviewVerdictOf(changeId) };
+    const priority = Number(sql(
+      `SELECT COALESCE(MAX(priority),0) FROM task_ledger WHERE change_id='${changeId.replace(/'/g, "''")}'`,
+    )[0] ?? 0);
+    return { changeId, cards, implementIds, priority, neverRegistered: firstDispatchMode, archived: archivedOf(changeId), reviewVerdict: latestReviewVerdictOf(changeId) };
   });
   // ci-only-pending cards are "waiting", not "work" — drop them from the card
   // set so the POOL planner sees the honest shape. Steward mode must NOT drop
@@ -554,14 +574,12 @@ async function main() {
     const written = writeEscalation({ taskId, verdict, streak });
     console.log(`[escalate] change=${p.changeId} task=${taskId} verdict=${verdict} streak=${streak} — tree unchanged since first block${written ? "" : " (already logged or dry-run)"}`);
   }
-  // Cross-change ordering (user 12-12: 「给 lane 安排任务的制度」)：rework 修好
-  // 一张卡往往解锁整条 needs 链；steward 收编释放 wave；pool 是常规产出。
-  const MODE_RANK = { rework: 0, steward: 1, first_dispatch: 2, pool: 3 };
+  // Cross-change ordering: mode first, then the change's expedite priority
+  // (tide prioritize), then pending count — see rankDispatchable.
   const pendingOf = new Map(changes.map((c) => [c.changeId, (c.cards ?? []).length]));
-  dispatchable.sort((a, b) =>
-    (MODE_RANK[a.mode] ?? 9) - (MODE_RANK[b.mode] ?? 9)
-    || (pendingOf.get(b.changeId) ?? 0) - (pendingOf.get(a.changeId) ?? 0)
-    || a.changeId.localeCompare(b.changeId));
+  const ranked = rankDispatchable(dispatchable, { pendingOf });
+  dispatchable.length = 0;
+  dispatchable.push(...ranked);
 
   // In-flight guard (12-12 19:00 user): the same change was re-launched every
   // 4-minute drive cycle while its lane still ran; the newborn lane died at
