@@ -112,6 +112,10 @@ export const UNIT_DIRS = [
   // provider's pure validation/merge logic, tested beside its module. Without
   // this entry the file ran nowhere — the coverage gate caught it same-night.
   { dir: "facet/web/src/lib", test: (f) => f.endsWith(".test.mjs") },
+  // 2026-12-14: the multi-pack-hub gate-alias test lives one level up
+  // (`facet/web/src/`), so the lib entry above cannot see it — the coverage
+  // gate named it by file ("no lane runs").
+  { dir: "facet/web/src", test: (f) => f.endsWith(".test.mjs") },
   // `packs/<name>/` plugin tests (local-plugin-set, 2026-12-11): the mcp-local /
   // proxy-local plugin suites live beside their manifests — the coverage gate
   // caught both orphaned on snapshot 4168221. One entry cannot glob nested

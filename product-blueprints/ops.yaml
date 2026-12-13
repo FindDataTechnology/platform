@@ -12,7 +12,7 @@
 # 同时声明 `stories:`，而本卡白名单只含本文件；单侧挂链接会让
 # `check-product-blueprint changes --strict` 判红。故事↔change 的接线留给后续卡。
 schema: product-blueprint/v1
-version: 5
+version: 8
 updated: 2026-12-13
 
 vision: >-
@@ -99,6 +99,9 @@ user_stories:
     so_that: 单节点离线不会让域名整体 502
     status: ready
     roles: [r-oncall, r-owner]
+    links:
+      changes:
+        - edge-entry-multi-live
     acceptance:
       - id: A1
         given: edge 网关配置的 platform 块
@@ -108,6 +111,10 @@ user_stories:
         given: 多上游生效后任一上游节点离线
         when: "`curl -o /dev/null -w '%{http_code}' https://platform.finddatatech.cloud/api/config`"
         then: = 200；出现 502 即判红
+      - id: A3
+        given: 公网入口机（承载 edge Caddy 的那台）整体失联
+        when: 对任一 *.finddatatech.cloud 域名发请求并检查 DNS 解析目标数
+        then: 域名解析目标 MUST ≥2 台不同机器（多入口可切换）；单 A 记录 = 入口机是单点，本故事判红。2026-12-14 实测：两台跨岛入口机同时失联导致全部域名 000（非 502——是入口不可达，判据应区分这两种码）
 
   - id: us-disk-pressure-cycles
     title: 磁盘压力循环有闸
@@ -207,3 +214,9 @@ history:
   - version: 5
     date: 2026-12-13
     note: "三条故事补 links.changes 双向登记（us-node-memory-budget / us-workload-evacuable / us-disk-pressure-cycles）——蓝图侧登记是 change 侧 stories 声明的配对端"
+  - version: 6
+    date: 2026-12-14
+    note: us-edge-multi-live 增 A3（入口机整体失联的判据：DNS 目标数 ≥2；000≠502 的区分）——2026-12-14 00:58 实测全站域名 000 因两台跨岛入口机双机失联，DNS 全指单 A 记录
+  - version: 7
+    date: 2026-12-14
+    note: us-edge-multi-live 挂 edge-entry-multi-live（入口机多活：DNS 双 A、双机同配置、000/502 分流告警）
