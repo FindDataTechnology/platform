@@ -1605,13 +1605,24 @@ export function roleProductProbe({ role = null, taskId = null, evidence = {} } =
     const from = typeof evidence.baseSha === "string" && evidence.baseSha.trim() ? evidence.baseSha.trim() : null;
     if (!head) return { ...base, reason: "读不到 worktree HEAD，判不了 merge 产物" };
     if (!from) return { ...base, reason: "卡上没有 baseSha，判不了 ref 是否变化" };
-    const ok = head !== from;
+    if (head !== from) {
+      return { ...base, status: "pass", ok: true, reason: null, evidence: { headSha: head, baseSha: from, via: "merge-commit" } };
+    }
+    // No merge commit: legal only for the admitted-refusal shape — the steward
+    // contract says "write the missing list into notes/ and END THE TURN", so a
+    // fresh notes file IS this round's honest product (b7 19:50 measured: a
+    // gate-refused steward round was flattened to failed despite following its
+    // own contract verbatim).
+    const freshNotes = Array.isArray(evidence.freshNotes) ? evidence.freshNotes : null;
+    if (freshNotes && freshNotes.length > 0) {
+      return { ...base, status: "pass", ok: true, reason: null, evidence: { headSha: head, baseSha: from, via: "refusal-notes", notes: freshNotes.slice(0, 3) } };
+    }
     return {
       ...base,
-      status: ok ? "pass" : "fail",
-      ok,
-      reason: ok ? null : `worktree HEAD ${head.slice(0, 12)} 与基线 ${from.slice(0, 12)} 无差异——主理人回合没落 merge commit`,
-      evidence: { headSha: head, baseSha: from },
+      status: "fail",
+      ok: false,
+      reason: `worktree HEAD ${head.slice(0, 12)} 与基线 ${from.slice(0, 12)} 无差异，且没有新 notes 文件——主理人回合既没落 merge commit 也没写拒绝说明`,
+      evidence: { headSha: head, baseSha: from, via: null },
     };
   }
 
@@ -1789,6 +1800,21 @@ export function collectRoleProductEvidence({
   if (key === "steward") {
     ev.baseSha = task?.[TASK_FIELDS.baseSha] ?? null;
     ev.headSha = gitHeadSha(cwd, exec);
+    // A steward round whose admit gate REFUSES is contractually "write the
+    // missing list into notes/ and END THE TURN" (stewardFirstStepLine). That
+    // round leaves no merge commit — but a fresh notes/ file under the change
+    // IS its product. Same family as F34 (ci-only skip): a legal waiting
+    // outcome must not be flattened to failed(role_product_missing).
+    try {
+      const dirty = readDirty(cwd).map((e) => e?.file ?? e).filter(Boolean);
+      const base = baseline instanceof Set ? baseline : new Set(Array.isArray(baseline) ? baseline : []);
+      ev.freshNotes = dirty.filter((f) => {
+        const norm = String(f).split(path.sep).join("/");
+        return !base.has(f) && /^openspec\/changes\/[^/]+\/notes\//.test(norm) && norm.endsWith(".md");
+      });
+    } catch {
+      ev.freshNotes = null;
+    }
     return ev;
   }
   if (key === "planner") {
