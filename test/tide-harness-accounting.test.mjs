@@ -16,6 +16,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import Database from "better-sqlite3";
+import { roundHarnessChoice } from "../scripts/tide-drive.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SCRIPT = path.join(REPO, "scripts", "tide-run-backlog.mjs");
@@ -177,4 +178,61 @@ test("doubao 窗有余：无声明卡解析到 doubao 时照常按 doubao 闸派
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM session_budget_refusals").get().n, 0);
   assert.equal(db.prepare("SELECT COUNT(DISTINCT task_id) AS n FROM task_claims WHERE task_id = ?").get("bl-plain--1.1").n, 1);
   db.close();
+});
+
+// ── 轮级路由（plan 1.2）：tide-drive 的 roundHarnessChoice 纯决策核 ──────────
+// 判据：doubao 窗满 → 连续多拍稳定选 claude，直到窗口（时间戳计数）滚动回落；
+// 阈值读 harness.json 的 perHarnessPerHour，不硬编码 28/30；无凭据/无余量的
+// harness 不选。旧实现在这里还读 claude 的 live 数——本测试的入参形状里没有
+// 那个量，翻转的病根是从形状上删掉的，不是断言它「恰好没翻」。
+const ROUTE_CFG = {
+  priority: ["claude", "doubao"],
+  perHourFor: { doubao: 30, claude: "unlimited" },
+  creds: { claude: true },
+};
+
+test("doubao 窗满：连续多拍稳定选 claude（不受 live 计数影响——它根本不是入参）", () => {
+  const answers = [28, 29, 30, 45].flatMap((n) =>
+    Array.from({ length: 3 }, () => roundHarnessChoice({ ...ROUTE_CFG, openedInWindow: { doubao: n } })));
+  assert.deepEqual([...new Set(answers)], ["claude"], `窗满时每一拍都必须选 claude：${answers}`);
+});
+
+test("doubao 窗滚动回落：阈值以下回到 doubao", () => {
+  assert.equal(roundHarnessChoice({ ...ROUTE_CFG, openedInWindow: { doubao: 27 } }), "doubao");
+  assert.equal(roundHarnessChoice({ ...ROUTE_CFG, openedInWindow: { doubao: 0 } }), "doubao");
+});
+
+test("阈值由 harness.json 的 perHarnessPerHour 驱动，不硬编码 28/30", () => {
+  // doubao 上限 100：窗到 29 远未满 → doubao（旧硬编码 ">= 28" 会误翻 claude）。
+  assert.equal(
+    roundHarnessChoice({ ...ROUTE_CFG, perHourFor: { doubao: 100 }, openedInWindow: { doubao: 29 } }),
+    "doubao",
+  );
+  // doubao 上限 3：窗到 1（余 2 槽）即切换 → claude。
+  assert.equal(
+    roundHarnessChoice({ ...ROUTE_CFG, perHourFor: { doubao: 3 }, openedInWindow: { doubao: 1 } }),
+    "claude",
+  );
+});
+
+test("claude 凭据不可见：不选没有凭据的 harness，回 doubao", () => {
+  assert.equal(
+    roundHarnessChoice({ ...ROUTE_CFG, creds: { claude: false }, openedInWindow: { doubao: 30 } }),
+    "doubao",
+  );
+});
+
+test("回退顺序取自配置的 priority（首个可用者）", () => {
+  const cfg = { ...ROUTE_CFG, priority: ["codex", "claude"], creds: { codex: true, claude: true } };
+  assert.equal(roundHarnessChoice({ ...cfg, openedInWindow: { doubao: 30 } }), "codex");
+  assert.equal(
+    roundHarnessChoice({ ...cfg, creds: { codex: false, claude: true }, openedInWindow: { doubao: 30 } }),
+    "claude",
+  );
+});
+
+test("steward 不再硬编码 doubao，lane 统一取轮级 harness", () => {
+  const src = fs.readFileSync(path.join(REPO, "scripts", "tide-drive.mjs"), "utf8");
+  assert.ok(!/p\.mode === "steward" \? "doubao"/.test(src), "steward 的 doubao 三目必须已删除");
+  assert.ok(/"--harness", harness\b/.test(src), "lane 的 harness 统一取轮级解析结果");
 });

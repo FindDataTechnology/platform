@@ -24,8 +24,11 @@
 //   3. Launch `tide-run-backlog` lanes for the rest, respecting:
 //        · --limit lanes per round (default: free WIP slots),
 //        · the ledger's own budget gate (admitSession refuses; the lane reports),
-//        · dual-harness routing: doubao first; when its hourly window is nearly
-//          exhausted (>=28 of 30) overflow to claude (perHour unlimited).
+//        · dual-harness routing: doubao first; when its hourly window fills
+//          (perHarnessPerHour in harness.json, minus a 2-slot headroom) the
+//          round holds on the next harness the config's priority names until
+//          the doubao window rolls (timestamp-bounded count, no live-count
+//          oscillation — per-card admit owns concurrency).
 //   4. Steward mode (--steward): for changes whose admit passes (可合), run the
 //      merge round instead of the implementer lane.
 //
@@ -150,21 +153,62 @@ function claudeCredentialsVisible() {
   return Boolean(e.ANTHROPIC_BASE_URL && (e.ANTHROPIC_AUTH_TOKEN || e.ANTHROPIC_API_KEY));
 }
 
-function harnessForRound() {
-  // Dual-harness routing (user 12-12 via b7: claude's 8 slots sat idle).
-  const win = Number(sql(
-    `SELECT COUNT(*) FROM session_budget WHERE opened_at > ${Date.now() - 3600000} AND agent='doubao'`,
-  )[0] ?? 0);
-  const clLive = Number(sql(
-    "SELECT COUNT(*) FROM session_budget WHERE closed_at IS NULL AND agent='claude'",
-  )[0] ?? 0);
-  // 12-13 02:30 seam: doubao window burnt (30/30) + claude live >= 6 used to
-  // route the round BACK to doubao — refused by the hourly window, and the
-  // free slots idle forever until the window rolls. When doubao is burnt the
-  // only lane that can absorb work is claude; its concurrency (harness.json
-  // perHarness) is the cap, not this constant.
-  if (win >= 28 && claudeCredentialsVisible() && clLive < 8) return "claude";
-  return "doubao";
+/**
+ * Round-level harness for lanes whose cards carry no harness of their own (per-
+ * card tiering/rolePrefs resolve inside the lane). Pure, so the rule is testable.
+ *
+ * doubao is the default lane; once its hourly window fills — perHarnessPerHour
+ * from harness.json, minus the 2-slot headroom the old 28-of-30 constant
+ * encoded — the round switches to the first `priority` harness with visible
+ * credentials and window room, and HOLDS there until the doubao window rolls
+ * (the count is timestamp-bounded, so rollover un-flips it by itself).
+ *
+ * No live-count term (2026-12-14 bug): gating on claude's live count flipped
+ * the round back to doubao on every tick claude was busy, and the full doubao
+ * window refused those lanes — oscillation, not routing. Claude's concurrency
+ * is admit's perHarness cap; deciding it here decided nothing.
+ */
+export function roundHarnessChoice({ priority = [], perHourFor = {}, openedInWindow = {}, creds = {}, primary = "doubao" } = {}) {
+  const capOf = (name) => {
+    const n = perHourFor?.[name];
+    return typeof n === "number" && Number.isFinite(n) && n > 0 ? n : Infinity;
+  };
+  const nearFull = (name) => {
+    const cap = capOf(name);
+    if (!Number.isFinite(cap)) return false;
+    // 2-slot headroom (the historical >=28 of 30): a round launches several
+    // lanes at once, so switch before the window hits its hard ceiling.
+    return (Number(openedInWindow?.[name]) || 0) >= (cap > 2 ? cap - 2 : cap);
+  };
+  if (!nearFull(primary)) return primary;
+  for (const name of priority) {
+    if (name === primary || creds[name] !== true || nearFull(name)) continue;
+    return name;
+  }
+  return primary; // no better lane: keep primary and let admit report the window honestly
+}
+
+async function harnessForRound() {
+  // Config plane: the same harness.json (or FACET_HARNESS_CONFIG) the runner
+  // and per-card admit read. Absent module = doubao default, no hourly caps.
+  let config = null;
+  try {
+    const { loadHarnessConfig } = await import("../facet/cli/harness-config.mjs");
+    config = loadHarnessConfig();
+  } catch { /* no config module: caps off */ }
+  const openedInWindow = {};
+  for (const row of sql(
+    `SELECT agent, COUNT(*) FROM session_budget WHERE opened_at > ${Date.now() - 3600000} GROUP BY agent`,
+  )) {
+    const [agent, n] = row.split("|");
+    openedInWindow[agent] = Number(n) || 0;
+  }
+  return roundHarnessChoice({
+    priority: config?.priority ?? [],
+    perHourFor: config?.limits?.perHarnessPerHour ?? {},
+    openedInWindow,
+    creds: { claude: claudeCredentialsVisible() },
+  });
 }
 
 function latestGateOf(taskId) {
@@ -876,7 +920,7 @@ async function main() {
   const ordinary = filtered.filter((p) => (p.planGaps ?? []).length === 0);
   const free = Math.min(ceiling, want);
   const planned = [...rescues, ...ordinary.slice(0, Math.max(0, Math.min(limit, free) - rescues.length))];
-  const harness = harnessForRound();
+  const harness = await harnessForRound();
 
   if (asJson) {
     console.log(JSON.stringify({ db: DB, stewardMode, harness, free, planned, skipped: [...skip, ...heldBack], dryRun }, null, 2));
@@ -953,7 +997,10 @@ async function main() {
     // now rides the in-flight guard above, not the fleet name.
     const fleetTag = Date.now().toString(36).slice(-5);
     const laneArgs = [...baseArgs,
-      "--harness", p.mode === "steward" ? "doubao" : harness,
+      // steward used to be pinned to doubao here (pre-tiering leftover); the
+      // merge card's role=tide-steward now resolves through rolePrefs inside
+      // the lane, so every lane takes the round harness.
+      "--harness", harness,
       "--fleet", `drive-${p.mode}-${slug}-${fleetTag}`, "--repo", wt, "--cwd", wt, "--allow-in-flight"];
     if (!existsSync(wt)) {
       try {
