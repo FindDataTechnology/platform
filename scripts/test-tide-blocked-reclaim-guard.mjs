@@ -258,3 +258,20 @@ test("ready + gate missing acceptance → still reclaimed (negative)", () => {
   assert.equal((out.skipCiPending ?? []).length, 0);
   assert.deepEqual(out.reclaimed, ["bl-y--1.1"]);
 });
+
+test("blocked + latest gate missing==[ci] → skip_ci_pending (red-snapshot judged wait)", () => {
+  const built = [{ taskId: "bl-z--1.1", change: "z", card: {} }];
+  const out = reclaimAndRegister(built, {
+    getTask: () => ({ taskId: "bl-z--1.1", status: "blocked" }),
+    deleteTask: () => ({ ok: true }),
+    registerTideCard: () => {},
+    offerTask: () => {},
+    recordEvent: () => {},
+    needsSatisfied: () => true,
+    treeChangedSinceOf: () => false,
+    ciOnlyPendingOf: () => false, // not the ready shape
+    ciWaitGateOf: (row) => row.status === "blocked",
+  });
+  assert.deepEqual(out.skipCiPending, ["bl-z--1.1"]);
+  assert.equal((out.skipBlocked ?? []).length, 0);
+});

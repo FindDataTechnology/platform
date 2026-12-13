@@ -778,7 +778,7 @@ export function makeNeedsSatisfied({ getTask, listTaskEvents, latestGateEvent } 
  */
 export function reclaimAndRegister(
   built = [],
-  { getTask, deleteTask, registerTideCard, offerTask, recordEvent, forceRedo = new Set(), needsSatisfied, treeChangedSinceOf = null, ciOnlyPendingOf = null, log = () => {} } = {},
+  { getTask, deleteTask, registerTideCard, offerTask, recordEvent, forceRedo = new Set(), needsSatisfied, treeChangedSinceOf = null, ciOnlyPendingOf = null, ciWaitGateOf = null, log = () => {} } = {},
 ) {
   const out = { registered: [], reclaimed: [], skipped: [], skipBlocked: [], forced: [], error: null };
   for (const b of built) {
@@ -795,7 +795,17 @@ export function reclaimAndRegister(
     // whole round for a verdict that only an external event (a snapshot covering
     // the commit, or a merge) can change. Skip it like the blocked guard does;
     // the CI reader / steward own the heal.
-    const action = !forced && existing && typeof ciOnlyPendingOf === "function" && ciOnlyPendingOf(existing)
+    // Two faces of the same wait: ciOnlyPendingOf covers ready/done (the
+    // settle-ok→ready shape); ciWaitGateOf covers BLOCKED rows whose ONLY
+    // unsatisfied check is ci (the reader judged them with a red snapshot —
+    // measured finddata-39 06:44: ci-ancestry 1.1 was blocked at 06:30 by a
+    // red-snapshot re-judge, and the guard's tree-unchanged path did not fire,
+    // so it re-ran whole rounds; the gate it showed was just its birth gate).
+    const ciWait = !forced && existing && (
+      (typeof ciOnlyPendingOf === "function" && ciOnlyPendingOf(existing))
+      || (typeof ciWaitGateOf === "function" && ciWaitGateOf(existing))
+    );
+    const action = ciWait
       ? "skip_ci_pending"
       : reclaimDecision({ status: existing?.status ?? null, forced, treeChangedSince });
     if (action === "skip_done") {
@@ -3234,6 +3244,13 @@ const written = reclaimAndRegister(built, {
   needsSatisfied,
   treeChangedSinceOf: changeTreeChangedSinceOf,
   ciOnlyPendingOf: (row) => ciOnlyGatePendingOf(row.taskId, row, latestGateEvent(listTaskEvents(row.taskId))).pending === true,
+  ciWaitGateOf: (row) => {
+    // blocked whose latest gate is missing ONLY ci — an external fact, not work.
+    const d = latestGateEvent(listTaskEvents(row.taskId));
+    const missing = Array.isArray(d?.missing) ? d.missing : [];
+    const normal = missing.length === 1 && missing[0] === "ci";
+    return normal && (row.status === "blocked" || row.status === "ready");
+  },
   log: (line) => console.log(`[tide-run-backlog] ${line}`),
 });
 if (written.error) {
