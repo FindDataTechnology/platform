@@ -14,7 +14,7 @@ tasks:
         command: node --test scripts/test-tide-blocked-reclaim-guard.mjs
       - id: reclaim-tests-not-regressed
         kind: command-succeeds
-        command: node --test scripts/test-reclaim-and-register.mjs
+        command: node --test openspec/changes/archive/2026-12-13-tide-redispatch-safety/tests/redispatch-safety.test.mjs
     cls: codeable
   - id: "1.2"
     kind: implement
