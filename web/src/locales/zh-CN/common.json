@@ -2420,8 +2420,8 @@
       "cancelFailed": "取消失败",
       "cancelRunning": "取消中…",
       "hubTitle": "看板总览",
-      "hubPackTitle": "功能集看板（按 pack 分组）",
-      "hubNoPacks": "暂无已安装且带看板的功能集",
+      "hubPackTitle": "套装看板（按 pack 分组）",
+      "hubNoPacks": "暂无已安装且带看板的套装",
       "hubOpen": "打开看板",
       "hubHumanTitle": "tide 人工看板（非 pack 来源）"
     },
