@@ -1,5 +1,5 @@
 ---
-story: us-node-memory-budget
+stories: [us-node-memory-budget]
 ---
 # Proposal: tide-node-memory-budget
 

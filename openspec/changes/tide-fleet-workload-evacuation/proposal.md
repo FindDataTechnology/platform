@@ -1,5 +1,5 @@
 ---
-story: us-workload-evacuable
+stories: [us-workload-evacuable]
 ---
 # Proposal: tide-fleet-workload-evacuation
 

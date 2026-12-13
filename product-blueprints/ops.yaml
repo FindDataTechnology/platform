@@ -12,7 +12,7 @@
 # 同时声明 `stories:`，而本卡白名单只含本文件；单侧挂链接会让
 # `check-product-blueprint changes --strict` 判红。故事↔change 的接线留给后续卡。
 schema: product-blueprint/v1
-version: 4
+version: 5
 updated: 2026-12-13
 
 vision: >-
@@ -116,6 +116,9 @@ user_stories:
     so_that: 两次节点 DiskPressure 事故不会第三次发生
     status: ready
     roles: [r-owner, r-oncall]
+    links:
+      changes:
+        - ops-break-glass-operator
     acceptance:
       - id: A1
         given: cheap 集群任一节点
@@ -150,6 +153,9 @@ user_stories:
     so_that: OOM 风暴不会再让 sshd/tailscaled/kubelet 被扫掉、整机失联、公网中断
     status: ready
     roles: [r-owner, r-oncall]
+    links:
+      changes:
+        - tide-node-memory-budget
     acceptance:
       - id: A1
         given: 集群任一节点
@@ -171,6 +177,9 @@ user_stories:
     so_that: 结构性超配从布局上消失，而不是靠 OOM 频率赌运气
     status: ready
     roles: [r-owner, r-steward]
+    links:
+      changes:
+        - tide-fleet-workload-evacuation
     acceptance:
       - id: A1
         given: 承载浏览器族/livekit 的节点
@@ -195,3 +204,6 @@ history:
   - version: 4
     date: 2026-12-13
     note: 登记 us-node-memory-budget / us-workload-evacuable（用户 2026-12-13：24h 内两轮 OOM 风暴致整机失联与公网中断；判据带真实 OOM 样本 A3 与迁移前后对照负例）
+  - version: 5
+    date: 2026-12-13
+    note: "三条故事补 links.changes 双向登记（us-node-memory-budget / us-workload-evacuable / us-disk-pressure-cycles）——蓝图侧登记是 change 侧 stories 声明的配对端"

@@ -1,5 +1,5 @@
 ---
-story: us-board-per-personal-ledger
+stories: [us-board-per-personal-ledger]
 ---
 # Proposal: tide-board-per-operator
 

@@ -1,5 +1,5 @@
 ---
-story: us-many-pack-dashboards
+stories: [us-many-pack-dashboards]
 ---
 # Proposal: tide-board-multi-pack-hub
 

@@ -1,5 +1,5 @@
 ---
-story: us-board-is-usable
+stories: [us-board-is-usable]
 ---
 # Proposal: tide-board-usable
 

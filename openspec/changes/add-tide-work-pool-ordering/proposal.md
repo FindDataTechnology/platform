@@ -1,3 +1,8 @@
+---
+story: none
+story_exempt_reason: "tide 调度机制面（池序与槽位算数），产品故事由 tide 蓝图另行承接"
+---
+
 # 工作池读面：池序与槽位算数
 
 ## Why

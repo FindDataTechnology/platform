@@ -1,3 +1,8 @@
+---
+story: none
+story_exempt_reason: "蓝图工具面机制（提案岗技能接线），产品故事由 tide 蓝图另行承接"
+---
+
 # Proposal
 
 ## Why

@@ -1,5 +1,5 @@
 ---
-story: us-disk-pressure-cycles
+stories: [us-disk-pressure-cycles]
 ---
 
 # Proposal: ops-break-glass-operator
