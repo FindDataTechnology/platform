@@ -13,12 +13,12 @@ const spec = localAcpSpawnSpec("doubao", { cwd: "/tmp", model: "deepseek-v4.1-fl
 const skipNoBinary = spec ? false : "doubao binary not installed on this host";
 
 test("doubao: friendly slug maps to the native model id", { skip: skipNoBinary }, () => {
-  assert.equal(modelArg(localAcpSpawnSpec("doubao", { cwd: "/tmp", model: "deepseek-v4.1-flash" })), "person-deepseek-v4-1-flash-261017");
-  assert.equal(modelArg(localAcpSpawnSpec("doubao", { cwd: "/tmp", model: "deepseek-flash" })), "person-deepseek-v4-1-flash-261017");
+  assert.equal(modelArg(localAcpSpawnSpec("doubao", { cwd: "/tmp", model: "deepseek-v4.1-flash" })), "DeepSeek V4.1 Flash");
+  assert.equal(modelArg(localAcpSpawnSpec("doubao", { cwd: "/tmp", model: "deepseek-flash" })), "DeepSeek V4.1 Flash");
 });
 
 test("doubao: native id and display name pass through; absent = default id", { skip: skipNoBinary }, () => {
-  assert.equal(modelArg(localAcpSpawnSpec("doubao", { cwd: "/tmp", model: "person-deepseek-v4-1-flash-261017" })), "person-deepseek-v4-1-flash-261017");
+  assert.equal(modelArg(localAcpSpawnSpec("doubao", { cwd: "/tmp", model: "person-deepseek-v4-1-flash-261017" })), "DeepSeek V4.1 Flash");
   assert.equal(modelArg(localAcpSpawnSpec("doubao", { cwd: "/tmp", model: "DeepSeek V4.1 Flash" })), "DeepSeek V4.1 Flash");
-  assert.equal(modelArg(localAcpSpawnSpec("doubao", { cwd: "/tmp" })), "person-deepseek-v4-1-flash-261017");
+  assert.equal(modelArg(localAcpSpawnSpec("doubao", { cwd: "/tmp" })), "DeepSeek V4.1 Flash");
 });

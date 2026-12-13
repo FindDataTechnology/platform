@@ -22,9 +22,13 @@ const HOME = os.homedir();
 // rejects an unknown value by refusing the whole session, so a config written
 // with a short slug (user's wording: "deepseek-v4.1-flash") must be mapped
 // before it reaches argv. Both the native id and the display name work.
+// 2026-12-13: doubao-native 2.39.2 dropped the internal person-* ids — the
+// catalog now speaks DISPLAY NAMES ("DeepSeek V4.1 Flash", "豆包 2.1 Lite").
+// Old slugs map to the display name; unknown values pass through untouched.
 const DOUBAO_MODEL_ALIASES = Object.freeze({
-  "deepseek-v4.1-flash": "person-deepseek-v4-1-flash-261017",
-  "deepseek-flash": "person-deepseek-v4-1-flash-261017",
+  "deepseek-v4.1-flash": "DeepSeek V4.1 Flash",
+  "deepseek-flash": "DeepSeek V4.1 Flash",
+  "person-deepseek-v4-1-flash-261017": "DeepSeek V4.1 Flash",
 });
 
 export const LOCAL_ACP_HARNESSES = Object.freeze({
@@ -57,7 +61,7 @@ export function localAcpSpawnSpec(harness, { cwd, permissionMode = "bypass", mod
     if (permissionMode === "bypass") args.push("-y");
     // Doubao quota is effectively unlimited; default it to DeepSeek at max
     // reasoning (the strongest model it exposes) so worker turns are high quality.
-    const wanted = model ? (DOUBAO_MODEL_ALIASES[model] ?? model) : "person-deepseek-v4-1-flash-261017";
+    const wanted = model ? (DOUBAO_MODEL_ALIASES[model] ?? model) : "DeepSeek V4.1 Flash";
     args.push("--model", wanted);
     args.push("--effort", effort || "max");
   }
