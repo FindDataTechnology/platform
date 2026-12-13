@@ -26,6 +26,7 @@ import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { decideRerun } from "./lib/ci-rerun.mjs";
+import { planJudgeFixes, renderJudgeFixFiles } from "./lib/judge-fix.mjs";
 
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
@@ -112,6 +113,63 @@ function recordCiRed(tasks, snapshot) {
   } finally { db.close(); }
 }
 
+// The judge must not be an orphan work item (user 2026-12-13: 「CI/CD 可见，所以
+// 一直卡住也没人管… 有些情况最好是 ai 自动处理的」). When the newest snapshot is
+// red AND its first rerun budget is spent, file one `fix-ci-<workflow>-<date>`
+// change per failing workflow. The pump's first-dispatch ignites them like any
+// other change; the fix ships through the same implement→review→verify pipeline
+// whose `ci` predicate this repair restores.
+function fileJudgeFixes(checks, snap) {
+  const changesDir = path.join(REPO, "openspec", "changes");
+  let existingChangeIds = [];
+  let archivedChangeIds = [];
+  try {
+    existingChangeIds = require("node:fs").readdirSync(changesDir, { withFileTypes: true })
+      .filter((d) => d.isDirectory() && d.name !== "archive").map((d) => d.name);
+  } catch { return []; }
+  try {
+    archivedChangeIds = require("node:fs").readdirSync(path.join(changesDir, "archive"), { withFileTypes: true })
+      .filter((d) => d.isDirectory()).map((d) => d.name);
+  } catch { /* no archive yet */ }
+
+  // One entry per failing WORKFLOW. Check-run names can be JOB-level ("unit
+  // (shard 3/8)"), so collapse by runId and resolve the real workflow name+path
+  // from the run object — slugging a job name would file fix-ci-unit-shard-3-8.
+  const byRun = new Map();
+  for (const f of checks.failed) {
+    const key = f.runId ?? f.name;
+    const prev = byRun.get(key);
+    if (prev) { if (f.name) prev.jobs.push(f.name); }
+    else byRun.set(key, { workflow: f.name ?? "unknown", path: null, runId: f.runId ?? null, jobs: f.name ? [f.name] : [] });
+  }
+  for (const entry of byRun.values()) {
+    if (!entry.runId) continue;
+    try {
+      const meta = JSON.parse(gh(["api", `repos/${REPO_SLUG}/actions/runs/${entry.runId}`, "--jq", '{name: .name, path: .path}']));
+      if (meta?.name) entry.workflow = meta.name;
+      if (meta?.path) entry.path = meta.path.replace(/^\.github\/workflows\//, "");
+      entry.jobs = []; // job-level names no longer meaningful once the workflow is known
+    } catch { /* fall back to the check-run name */ }
+  }
+  const planned = planJudgeFixes([...byRun.values()], { existingChangeIds, archivedChangeIds });
+  const filed = [];
+  for (const fix of planned) {
+    if (dryRun) { filed.push({ ...fix, dryRun: true }); continue; }
+    const dir = path.join(changesDir, fix.changeId);
+    try {
+      require("node:fs").mkdirSync(dir, { recursive: true });
+      const files = renderJudgeFixFiles(fix, { snapshotSha: snap.sha });
+      for (const [name, body] of Object.entries(files)) {
+        require("node:fs").writeFileSync(path.join(dir, name), body);
+      }
+      filed.push(fix);
+    } catch (e) {
+      console.error(`tide-ci-reader: could not file ${fix.changeId}: ${e?.message ?? e}`);
+    }
+  }
+  return filed;
+}
+
 function main() {
   const snap = newestSnapshot();
   if (!snap) {
@@ -158,6 +216,12 @@ function main() {
       console.error(`✗ snapshot red — ${checks.failed.length} failing workflow(s):`);
       for (const f of checks.failed) console.error(`  · ${f.name}: ${f.conclusion}`);
       console.error("  (recorded as task.ci_red on every ready card; the next green snapshot will re-judge them)");
+    }
+    // The judge's own repair is a work item (12-13): rerun budget is spent and
+    // the snapshot still stands red → file fix-ci-<workflow>-<date> changes.
+    const filedFixes = fileJudgeFixes(checks, snap);
+    if (filedFixes.length && !has("json")) {
+      for (const fx of filedFixes) console.log(`  🛠 filed ${fx.changeId}${fx.dryRun ? " (dry-run)" : ""} — the pump will ignite it`);
     }
     if (!dryRun) {
       recordCiRed(ready, snap);

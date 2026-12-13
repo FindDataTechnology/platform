@@ -1,0 +1,156 @@
+// ── judge-fix: red CI becomes a work item, not an eternal wait ───────────────
+//
+// WHY (2026-12-13 16:30, user)：「CI/CD 可见，所以一直卡住也没人管… 有些情况最好
+// 是 ai 自动处理的」。The judge (public-repo CI) is the only source of the `ci`
+// predicate for every tide card — and nothing owns repairing it. app-build had
+// been red for three days (rerun included); 42 ready cards starved on `ci` for
+// two hours while the red was perfectly visible. Visibility is not management.
+//
+// This module is the pure planner: given the failing check-runs of the newest
+// snapshot, decide which `fix-ci-<workflow>` change directories must exist.
+// The reader creates the skeletons (proposal + tasks.yaml with a verify card
+// whose acceptance is "that workflow is green on the public repo"); the pump's
+// first-dispatch then ignites them exactly like any other change — implement,
+// review, verify, admit. The judge is repaired through the same pipeline it
+// judges.
+//
+// Naming: `fix-ci-<slug>-<YYYYMMDD>`. The date suffix keeps refiling legal after
+// an earlier fix change was archived (archive dirs carry their own date prefix;
+// reusing the bare name would read as a stale duplicate).
+
+/** Slugify a workflow name into a change-id fragment. */
+export function workflowSlug(name) {
+  return String(name ?? "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40) || "unknown";
+}
+
+/**
+ * Pure planner.
+ * @param {Array<{workflow: string, path?: string|null, runId?: string|null, jobs?: string[]}>} failing
+ *   One entry per FAILING WORKFLOW (already grouped by run — the reader does the
+ *   grouping; job-level duplicates of one run must arrive as one entry).
+ * @param {object} opts
+ * @param {string[]} [opts.existingChangeIds]  active openspec/changes dir names
+ * @param {string[]} [opts.archivedChangeIds]  archive dir names (date-prefixed)
+ * @param {string}   [opts.date]               YYYYMMDD for the suffix
+ * @returns {Array<{changeId: string, workflow: string, path: string|null, runId: string|null, jobs: string[]}>}
+ */
+export function planJudgeFixes(failing, { existingChangeIds = [], archivedChangeIds = [], date = null } = {}) {
+  const day = date ?? new Date().toISOString().slice(0, 10).replace(/-/g, "");
+  const existing = new Set(existingChangeIds);
+  const archived = new Set(archivedChangeIds);
+  const out = [];
+  const seen = new Set();
+  for (const f of Array.isArray(failing) ? failing : []) {
+    const workflow = typeof f?.workflow === "string" ? f.workflow.trim() : "";
+    if (!workflow) continue;
+    // An earlier fix for the same workflow, still open (ANY day): the open one
+    // owns the repair. A workflow that keeps failing for days must not mint a
+    // new dated card daily (12-13: app-build had been red three days running —
+    // daily suffixes would pile up sibling cards for one repair).
+    const openTwin = [...existing].find((n) => n.startsWith(`fix-ci-${workflowSlug(workflow)}-`));
+    if (openTwin) continue;
+    const changeId = `fix-ci-${workflowSlug(workflow)}-${day}`;
+    if (seen.has(changeId)) continue;
+    seen.add(changeId);
+    if (existing.has(changeId)) continue;                       // already filed today
+    // Archived earlier fixes do NOT block refiling: a workflow can break again
+    // after its previous repair shipped, and the date suffix is what keeps the
+    // new change id distinct from the archived one.
+    out.push({ changeId, workflow, path: f.path ?? null, runId: f.runId ?? null, jobs: Array.isArray(f.jobs) ? f.jobs : [] });
+  }
+  // archived is accepted for signature completeness/future policy; explicitly
+  // referenced so linters do not flag it.
+  void archived;
+  return out;
+}
+
+/** Render the four skeleton files for one planned fix. */
+export function renderJudgeFixFiles(fix, { snapshotSha = null, createdAt = null } = {}) {
+  const at = createdAt ?? new Date().toISOString();
+  const jobs = fix.jobs.length ? fix.jobs.map((j) => `  - ${j}`).join("\n") : "  - (job list unavailable)";
+  const evidence = [
+    `- workflow: \`${fix.workflow}\``,
+    fix.runId ? `- run: ${fix.runId}` : null,
+    fix.path ? `- workflow file: \`${fix.path}\`` : null,
+    snapshotSha ? `- snapshot commit: \`${snapshotSha}\`` : null,
+    `- failed jobs:\n${jobs}`,
+    `- filed at: ${at} (tide-ci-reader, automatic)`,
+  ].filter(Boolean).join("\n");
+
+  const workflowArg = fix.path ?? fix.workflow;
+  return {
+    ".openspec.yaml": "schema: spec-driven\nskip_specs: true\n",
+    "proposal.md": `---
+story: none
+story_exempt_reason: "CI 判官修复——机制面，skip_specs"
+---
+
+# Proposal: ${fix.changeId}
+
+## Why
+
+自动归档（tide-ci-reader）：公开仓最新快照的 \`${fix.workflow}\` workflow 失败，且首轮
+rerun 未能转绿。CI 是全部 tide 卡片 \`ci\` 判据的唯一来源——判官红而无人拥有，
+所有等待 ci 的卡会无限饿死。
+
+失败证据（自动记录）：
+${evidence}
+
+## What Changes
+
+1. 复现并定位 \`${fix.workflow}\` 的失败根因（先读该 run 的 \`--log-failed\`，本地按同一
+   命令复现；CI 与本地差异先装 CI 同版本工具）。
+2. 最小改动修复；改动面限定在使该 workflow 转绿所必需的文件。
+3. 不许靠改 workflow 的重试/超时参数「绕过」失败——除非证据表明失败本身就是
+   超时/资源类。
+
+## 判据
+
+- \`${fix.workflow}\` 在公开仓对含本修复的快照跑绿（verify 卡的接受证据）。
+`,
+    "tasks.yaml": `tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: ${fix.changeId}
+    files: []
+    acceptance:
+      - id: failure-evidence-read
+        kind: command-succeeds
+        command: gh run view ${fix.runId ?? "<run-id>"} -R FindDataTechnology/platform --log-failed >/dev/null
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: ${fix.changeId}
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: reviewed
+        kind: command-succeeds
+        command: npx openspec validate ${fix.changeId} --strict
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: ${fix.changeId}
+    needs: ["2.1"]
+    files: []
+    acceptance:
+      - id: workflow-green-on-public
+        kind: command-succeeds
+        command: gh run list -R FindDataTechnology/platform --workflow ${workflowArg} --limit 1 --json conclusion --jq '.[0].conclusion' | grep -qx success
+    cls: codeable
+`,
+    "tasks.md": `# 任务：${fix.changeId}
+
+- [ ] 1.1 复现并定位 \`${fix.workflow}\` 失败根因，最小改动修复
+- [ ] 2.1 审核
+- [ ] 3.1 验证：\`${fix.workflow}\` 在公开仓跑绿
+`,
+  };
+}

@@ -1,0 +1,57 @@
+// ── judge-fix tests (2026-12-13) ─────────────────────────────────────────────
+//
+// The planner decides which `fix-ci-<workflow>-<date>` changes to file when the
+// judge itself is red. Wrong filings are noisy (duplicate work) or starving
+// (a second change splitting one repair), so the rules are pinned here.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { planJudgeFixes, renderJudgeFixFiles, workflowSlug } from "./judge-fix.mjs";
+
+test("slugify: job-level names collapse to a stable fragment", () => {
+  assert.equal(workflowSlug("app-build"), "app-build");
+  assert.equal(workflowSlug("iOS simulator app (unsigned)"), "ios-simulator-app-unsigned");
+  assert.equal(workflowSlug(""), "unknown");
+});
+
+test("one failing workflow files one dated change", () => {
+  const out = planJudgeFixes(
+    [{ workflow: "app-build", runId: "123", jobs: ["iOS simulator app (unsigned)"] }],
+    { existingChangeIds: [], date: "20261213" },
+  );
+  assert.equal(out.length, 1);
+  assert.equal(out[0].changeId, "fix-ci-app-build-20261213");
+});
+
+test("already filed today (or any open twin) is NOT refiled", () => {
+  const f = [{ workflow: "app-build" }];
+  assert.equal(planJudgeFixes(f, { existingChangeIds: ["fix-ci-app-build-20261213"], date: "20261213" }).length, 0);
+  // an earlier day's still-open fix owns the repair
+  assert.equal(planJudgeFixes(f, { existingChangeIds: ["fix-ci-app-build-20261212"], date: "20261213" }).length, 0);
+});
+
+test("archived earlier fix does not block refiling (workflow broke again)", () => {
+  const out = planJudgeFixes([{ workflow: "app-build" }], {
+    existingChangeIds: [],
+    archivedChangeIds: ["2026-12-11-fix-ci-app-build-20261211"],
+    date: "20261213",
+  });
+  assert.equal(out.length, 1, "a new dated id is legal even when an old fix is archived");
+});
+
+test("job-level duplicates of ONE workflow produce ONE change", () => {
+  const out = planJudgeFixes(
+    [{ workflow: "app-build", runId: "1" }, { workflow: "app-build", runId: "1" }],
+    { date: "20261213" },
+  );
+  assert.equal(out.length, 1);
+});
+
+test("verify acceptance names the workflow and demands green", () => {
+  const [fix] = planJudgeFixes([{ workflow: "app-build", path: "app-build.yml", runId: "77" }], { date: "20261213" });
+  const files = renderJudgeFixFiles(fix, { snapshotSha: "abc123" });
+  assert.match(files["tasks.yaml"], /kind: verify/);
+  assert.match(files["tasks.yaml"], /--workflow app-build\.yml/);
+  assert.match(files["tasks.yaml"], /grep -qx success/);
+  assert.match(files["proposal.md"], /run: 77/);
+  assert.equal(files[".openspec.yaml"], "schema: spec-driven\nskip_specs: true\n");
+});
