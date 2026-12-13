@@ -3260,7 +3260,16 @@ const written = reclaimAndRegister(built, {
     const ev = row?.evidenceRef && typeof row.evidenceRef === "object" ? row.evidenceRef : {};
     const missing = Array.isArray(d?.missing) ? d.missing : (Array.isArray(ev.missing) ? ev.missing : []);
     const verdict = d?.verdict ?? ev.gateVerdict ?? ev.verdict ?? null;
-    const normal = missing.length === 1 && missing[0] === "ci" && (verdict === null || verdict === "unknown" || verdict === "block");
+    // The ci CHECK's own status matters: `unknown` = no run covers the commit
+    // (waiting); `fail` = a judged red (needs rework, never a wait). Only
+    // missing==[ci] without looking at the check conflated the two — measured
+    // 2026-12-14: 5 cards blocked by an image-build-check red carried
+    // missing:[ci] and would have been skipped as "waiting" forever.
+    const checks = Array.isArray(d?.checks) ? d.checks : (Array.isArray(ev.checks) ? ev.checks : []);
+    const ciCheck = checks.find((c) => c?.id === "ci");
+    const ciStatus = ciCheck?.status ?? "unknown"; // no detail = legacy row = treat as unknown
+    const normal = missing.length === 1 && missing[0] === "ci" && ciStatus === "unknown"
+      && (verdict === null || verdict === "unknown" || verdict === "block");
     // running joins ONLY when no live claim holds it — a live claim is a turn
     // actually executing, not a wait.
     const statusOk = ["queued", "offered", "ready", "blocked"].includes(String(row.status ?? ""))
