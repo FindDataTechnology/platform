@@ -101,6 +101,76 @@ test("red: dropping a duty tool is rejected — the other direction of the same 
   assert.ok(res.errors.some((e) => e.code === "TIDE_ROLE_MCP_TOOLS_REQUIRED" && /tide-reviewer/.test(e.error) && /memory_write_page/.test(e.error)), JSON.stringify(res.errors));
 });
 
+// ── memory duty survives the server narrowing (openspec:
+// blueprint-authoring-skills R3 S2) ─────────────────────────────────────────
+//
+// The narrowing at tide-topology.js:302 must not weaken the original
+// obligation: when `fd-memory` itself drops memory_query, the gate must still
+// book TIDE_ROLE_MCP_TOOLS_REQUIRED. `must keep` is emitted ONLY by that
+// server-scoped branch — the duty-face floor right below it says `must declare
+// duty tool` — so asserting the wording keeps this case pointed at the
+// narrowing instead of the floor, which would red either way.
+//
+// PACK_SKIP says what `load()` depends on: without the sibling pack this test
+// can only throw, and a red that names a missing directory claims nothing
+// about the narrowing. The guard is the same one the `pack:` group uses.
+const PACK_SKIP = fs.existsSync(ROLES) ? false : `fleet-packs checkout not found at ${PACKS_ROOT}`;
+
+test("red: the memory server dropping a required memory tool is booked REQUIRED by the server-scoped duty", { skip: PACK_SKIP }, () => {
+  const { rolesManifest, fleetManifest } = load();
+  for (const dropped of ["memory_query", "memory_read_page"]) {
+    const r = clone(rolesManifest);
+    const proposer = r.agents.find((a) => a.id === "tide-proposer");
+    proposer.resources.mcpTools["fd-memory"] = proposer.resources.mcpTools["fd-memory"].filter((t) => t !== dropped);
+    const res = validateTideTopology({ rolesManifest: r, fleetManifest });
+    assert.equal(res.ok, false, dropped);
+    assert.ok(
+      res.errors.some(
+        (e) =>
+          e.code === "TIDE_ROLE_MCP_TOOLS_REQUIRED" &&
+          /tide-proposer/.test(e.error) &&
+          new RegExp(`must keep '${dropped}'`).test(e.error),
+      ),
+      `${dropped}: ${JSON.stringify(res.errors)}`,
+    );
+  }
+});
+
+// ── the memory duty is pinned to fd-memory (openspec: blueprint-authoring-skills
+// R3 S1) ─────────────────────────────────────────────────────────────────────
+//
+// S2 above keeps the obligation alive; this case keeps it from spilling onto
+// the proposer's SECOND server. `blueprint-author` carries one read-only leaf
+// and no memory tools, and that is not a shortfall — the narrowing at
+// tide-topology.js:302 says so.
+//
+// Judged by signature, not validator-wide greenness: on 2026-12-12 the pack
+// gained `resources.cliVerbs` on another change's double book (fleet-packs
+// 0d9dfdb × e920769a3), and that dimension's reds are NOT this Requirement's.
+// Only TIDE_ROLE_MCP_TOOLS_REQUIRED rows that name a memory tool or the
+// blueprint face may red this case; a novel error class still shows up in the
+// file's other cases.
+//
+// Red-green: revert :302 to the pre-narrowing shape (`if (true)`) and
+// `must keep 'memory_query'` / `'memory_read_page'` fire against
+// `blueprint-author` → this case reds; with the narrowing in place it is green.
+test("pack: the memory duty is pinned to fd-memory — the blueprint server is never booked for memory tools", { skip: PACK_SKIP }, () => {
+  const { rolesManifest, fleetManifest } = load();
+  const proposer = rolesManifest.agents.find((a) => a.id === "tide-proposer");
+  assert.deepEqual(
+    proposer.resources.mcpTools["blueprint-author"],
+    ["blueprint_drafts_list"],
+    "the second server must be declared with exactly its read-only leaf — otherwise this case proves nothing",
+  );
+  const res = validateTideTopology({ rolesManifest, fleetManifest });
+  const booked = res.errors.filter(
+    (e) =>
+      e.code === "TIDE_ROLE_MCP_TOOLS_REQUIRED" &&
+      (/must keep '(memory_query|memory_read_page)'/.test(e.error) || /blueprint/.test(e.error)),
+  );
+  assert.deepEqual(booked, [], `memory duty misfired onto a non-memory server: ${JSON.stringify(res.errors)}`);
+});
+
 // ── blueprint-author read face (openspec: blueprint-authoring-skills 5.1) ───
 //
 // One read-only leaf for the proposer: a filed change may cite the owner's
@@ -134,6 +204,51 @@ test("red: the topology granting blueprint_drafts_list without a pack declaratio
     res.errors.some((e) => e.code === "TIDE_ROLE_MCP_TOOLS_REQUIRED" && /tide-proposer/.test(e.error) && /blueprint_drafts_list/.test(e.error)),
     JSON.stringify(res.errors),
   );
+});
+
+// ── the role's server list is the face that materializes (openspec:
+// blueprint-authoring-skills R2 S3) ─────────────────────────────────────────
+//
+// `effectiveMcpTools` keeps only the servers named in the role's
+// `resources.mcpServers`; `mcpTools` alone declares nothing at runtime. A
+// one-sided edit of THAT pair is therefore the same double-book failure the
+// two cases above pin one level up:
+//   · mcpTools declares blueprint-author, the list drops it → the leaf is
+//     declared but never delivered (dead channel);
+//   · a role's list gains blueprint-author with no mcpTools narrowing → the
+//     whole pack allowlist applies, i.e. a non-proposer role gains the leaf.
+//
+// Measured 2026-12-12 before the server-list branch landed: both shapes came
+// back `ok=true errors=[]`, so R2's “两处同时声明” was a claim without a
+// judge. The contract expects one; this case is that judge.
+test("red: the role's server list and mcpTools must name the same servers — either one-sided edit is booked", { skip: PACK_SKIP }, () => {
+  const { rolesManifest, fleetManifest } = load();
+
+  // dead channel: the proposer declares the leaf but stops keeping the server
+  const listed = clone(rolesManifest);
+  const proposer = listed.agents.find((a) => a.id === "tide-proposer");
+  proposer.resources.mcpServers = proposer.resources.mcpServers.filter((s) => s !== "blueprint-author");
+  const droppedRes = validateTideTopology({ rolesManifest: listed, fleetManifest });
+  assert.equal(droppedRes.ok, false, "a leaf declared only in mcpTools must not pass");
+  assert.ok(
+    droppedRes.errors.some((e) => e.code === "TIDE_ROLE_MCP_TOOLS_REQUIRED" && /tide-proposer/.test(e.error) && /blueprint-author/.test(e.error)),
+    JSON.stringify(droppedRes.errors),
+  );
+  // ...and the runtime agrees the grant is gone: the leaf no longer materializes
+  assert.deepEqual(Object.keys(effectiveMcpTools(listed, proposer)), ["fd-memory"]);
+
+  // widen: a second role keeps the server without narrowing it
+  const kept = clone(rolesManifest);
+  const reviewer = kept.agents.find((a) => a.id === "tide-reviewer");
+  reviewer.resources.mcpServers = [...reviewer.resources.mcpServers, "blueprint-author"];
+  const keptRes = validateTideTopology({ rolesManifest: kept, fleetManifest });
+  assert.equal(keptRes.ok, false, "a server kept without an mcpTools narrowing must not pass");
+  assert.ok(
+    keptRes.errors.some((e) => e.code === "TIDE_ROLE_MCP_TOOLS_WIDEN" && /tide-reviewer/.test(e.error) && /blueprint-author/.test(e.error)),
+    JSON.stringify(keptRes.errors),
+  );
+  // ...and the runtime shows why it is a widen: the pack allowlist arrives whole
+  assert.deepEqual(effectiveMcpTools(kept, reviewer)["blueprint-author"], ["blueprint_drafts_list"]);
 });
 
 test("red: pipeline mode and undeclared harness are rejected", () => {
@@ -232,7 +347,6 @@ test("readTidePackInputs: the repo packs it reads are the ones the validator jud
 // deny set. The platform half landed as acp-readonly-role-tool-face
 // (lib/pack-manifest.js RESOURCE_TOOL_FACES + harness/acp-config-dir.js
 // TOOL_FACE_RULES); these cases pin the pack half against it.
-const PACK_SKIP = fs.existsSync(ROLES) ? false : `fleet-packs checkout not found at ${PACKS_ROOT}`;
 const FACE_BY_ROLE = Object.freeze({
   "tide-dispatch": "orchestrate",
   "tide-proposer": "docs",
@@ -284,7 +398,16 @@ test("pack: the proposer's blueprint face is one read-only leaf, and only the pr
   const effective = effectiveMcpTools(roles, proposer);
   assert.deepEqual(Object.keys(effective).sort(), ["blueprint-author", "fd-memory"]);
   assert.deepEqual(effective["blueprint-author"], ["blueprint_drafts_list"]);
-  assert.ok(TIDE_ROLE_TOOLS["tide-proposer"].includes("blueprint_drafts_list"));
+  const proposerFace = TIDE_ROLE_TOOLS["tide-proposer"];
+  assert.ok(proposerFace.includes("blueprint_drafts_list"));
+  // The duty face is the SECOND of the three faces this Requirement covers
+  // (duty face / pack declaration / serialized grant). The serialized scan
+  // below only sees the pack's materialized set, so a write leaf added to the
+  // duty face alone would surface as the coarse `real tide packs validate` red
+  // (TIDE_ROLE_MCP_TOOLS_REQUIRED) and nothing here — pin it at the face.
+  for (const banned of ["blueprint_save", "blueprint_validate"]) {
+    assert.ok(!proposerFace.includes(banned), `proposer duty face must not carry the write face ${banned}`);
+  }
   assert.deepEqual([...effective["fd-memory"]].sort(), ["memory_query", "memory_read_page", "memory_write_page"]);
   // Filing a change reads a draft; it never saves or validates one.
   const serialized = JSON.stringify(effective);
@@ -293,8 +416,16 @@ test("pack: the proposer's blueprint face is one read-only leaf, and only the pr
   }
   // Blueprint access is a proposer-only read face: every other role stays on
   // the memory server alone (their duty faces never name blueprint tools).
+  // Both halves are asserted — the duty face itself, not only the pack's
+  // materialized declaration: a grant added to TIDE_ROLE_TOOLS for another
+  // role must red here even before any pack declares it.
   for (const agent of roles.agents.filter((a) => a.id !== "tide-proposer")) {
     assert.deepEqual(Object.keys(effectiveMcpTools(roles, agent)), ["fd-memory"], agent.id);
+    assert.deepEqual(
+      [...TIDE_ROLE_TOOLS[agent.id]].sort(),
+      ["memory_query", "memory_read_page", "memory_write_page"],
+      `${agent.id} duty face gained a non-memory leaf`,
+    );
   }
 });
 
