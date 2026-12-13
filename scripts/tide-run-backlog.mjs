@@ -487,11 +487,19 @@ export function deliverySubject({ taskId = "", changeId = "" } = {}) {
  * （环境门尾巴没验），但四项判据全 pass 且 codeable 已验——那份工作真实存在，
  * 不落 commit 就是 b7 的丢交付形态。block/unknown 一律不提交：失败或未判的
  * 交付不该被 commit 洗成「已完成」。
+ *
+ * F17（4.1）的第三态：`unknown` + `ciPending`——lane 分支的 commit 永远不会
+ * 被 CI 覆盖，gate 停在 unknown，但 `ciOnlyGatePendingOf` 已判定「唯一未满足
+ * 的是 ci 且 ci=unknown」。这与 `env_gated_pending` 是同一件事的另一种表达
+ * （codeable 已验、尾巴等环境），不落 commit 就是同一种丢交付。`ciPending`
+ * 只由调用方传入那个 predicate 的结果，本函数不自己重判——第二态必须与 F11
+ * 窄门同源，不扩大。
  */
-export function shouldCommitDelivery(gate) {
+export function shouldCommitDelivery(gate, { ciPending = false } = {}) {
   if (!gate || typeof gate !== "object") return false;
   if (gate.verdict === "pass") return true;
-  return gate.verdict === "env_gated_pending" && gate.codeableVerified === true;
+  if (gate.verdict === "env_gated_pending") return gate.codeableVerified === true;
+  return gate.verdict === "unknown" && ciPending === true;
 }
 
 /**
@@ -552,10 +560,11 @@ export function commitDelivery({
   whitelist = [],
   baseline = [],
   gate = null,
+  ciPending = false,
   exec = execFileSync,
 } = {}) {
   const gateVerdict = gate?.verdict ?? null;
-  if (!shouldCommitDelivery(gate)) return { committed: false, reason: "gate_not_passed", gateVerdict };
+  if (!shouldCommitDelivery(gate, { ciPending })) return { committed: false, reason: "gate_not_passed", gateVerdict };
   if (typeof cwd !== "string" || !cwd) return { committed: false, reason: "no_cwd", gateVerdict };
   // detached HEAD：commit 会挂在一个不属于任何分支的提交上，收编者拿不到分支，
   // 等于交付又丢了一次（只是丢得更隐蔽）。宁可大声「不提交」。
@@ -580,7 +589,7 @@ export function commitDelivery({
     if (staged.length === 0) return { committed: false, reason: "nothing_staged", ...base };
     const body = [
       `worker 未提交（tide-worker-commit-discipline / 裁决 A）`,
-      `gate: ${gateVerdict}${gate?.codeableVerified === true ? "（codeable 已验）" : ""}`,
+      `gate: ${gateVerdict}${gate?.codeableVerified === true ? "（codeable 已验）" : ""}${ciPending ? "（ci-only pending：env_gated_pending 同源放行）" : ""}`,
       `files: ${plan.files.length}`,
       ...(plan.skipped.length > 0
         ? [`skipped（未补进本 commit）: ${plan.skipped.map((s) => `${s.file}(${s.why})`).join(", ")}`]
@@ -3652,6 +3661,20 @@ try {
           // worktree 仍有未提交变更，就是 b7 的形态——交付只活在 worktree 上，
           // gate 却已经是绿的。collector 在这里替 worker 落一个带 taskId 的
           // commit；白名单之外的文件与开跑前就脏的文件一律不补进去。
+          //
+          // F17（tide-needs-gate-env-gated 4.1）：lane 分支的 commit 永不被 CI
+          // 覆盖，gate 停在 unknown——不落 commit 就是同一种丢交付。放行与否
+          // 只认 F11 那个 predicate（与 needs 门同源），本处不扩展判定。
+          let ciDeliveryPending = false;
+          if (outcome?.gate?.verdict === "unknown") {
+            try {
+              ciDeliveryPending = ciOnlyGatePendingOf(
+                task.taskId,
+                getTask(task.taskId) ?? task,
+                latestGateEvent(listTaskEvents(task.taskId)),
+              ).pending === true;
+            } catch { ciDeliveryPending = false; }
+          }
           const delivery = disabledDeliveryCommit
             ? { committed: false, reason: "disabled" }
             : commitDelivery({
@@ -3661,9 +3684,10 @@ try {
               whitelist: Array.isArray(task[TASK_FIELDS.fileWhitelist]) ? task[TASK_FIELDS.fileWhitelist] : [],
               baseline: baselineOf(taskCwd),
               gate: outcome?.gate ?? null,
+              ciPending: ciDeliveryPending,
             });
           if (delivery.committed) {
-            console.log(`[tide-run-backlog] ${task.taskId}: ✓ 交付提交 ${delivery.sha}（${delivery.files.length} 文件，gate=${delivery.gateVerdict}）${delivery.subject}`);
+            console.log(`[tide-run-backlog] ${task.taskId}: ✓ 交付提交 ${delivery.sha}（${delivery.files.length} 文件，gate=${delivery.gateVerdict}${ciDeliveryPending ? "，ci-only pending 放行" : ""}）${delivery.subject}`);
           }
           if ((delivery.skipped ?? []).length > 0) {
             // 越界/基线文件「没有」进 commit 这件事必须显式记下来：它是证据，
