@@ -9,4 +9,4 @@
 - 前置卡 status=done 的既有语义不变；只加第二可接受态且与 F11 条件同源。
 - 这是 G14/F11 之后的第三层互堵（发现于 2026-12-12 04:45 全面板）。
 - 接线缺口（2026-12-12 实测，报调度岗；1.1 白名单只有 `lib/wave-ledger.js`）：`scripts/tide-run-backlog.mjs:1361` 的 `reclaimAndRegister(built, {...})` 未传 `needsSatisfied`（初始登记仍 done-only，只能靠每轮 `:1758` 的 `offerQueuedCards` 补推），`server/tide-dispatch.js:78` 的 `planOffers` 也未注入（conductor 车道仍 done-only）。4.1 卡应把这两处一并接上，否则第二态只在 backlog runner 的轮内推进路径生效。
-- [ ] 4.1 collector 提交条件同源放行：runner 在 gate verdict=unknown 但 ci-only 窄门成立时，让 commitDelivery 视同 env_gated_pending（同源复用 F11 判定），交付得以提交进分支 — **verify**: rg 类交付由 collector 自动提交
+- [x] 4.1 collector 提交条件同源放行：runner 在 gate verdict=unknown 但 ci-only 窄门成立时，让 commitDelivery 视同 env_gated_pending（同源复用 F11 判定），交付得以提交进分支 — **verify**: `node --test /tmp/f17-delivery-gate.test.mjs` 4/4 绿（改前红：`shouldCommitDelivery` 拒 unknown）；真 git 用例证明 ciPending=true 的 unknown 交付落成 commit 且 body 写 `ci-only pending`，ciPending=false 仍 0 commit。接线：`scripts/tide-run-backlog.mjs:3048` 用 `ciOnlyGatePendingOf` 现算 `ciDeliveryPending` 传入 `commitDelivery`（`:565`），`shouldCommitDelivery`（`:496`）只收该 predicate 结果，不自行重判。rg 类交付由 collector 自动提交
