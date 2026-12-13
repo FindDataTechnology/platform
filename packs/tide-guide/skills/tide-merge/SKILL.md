@@ -66,4 +66,4 @@ openspec validate <change-id> --strict && openspec archive <change-id>
 - 归档前备份 `openspec/changes/<id>/specs/`；波次里还有 blocked / unknown 的卡，别合完一张就宣布整波完成。
 - 失败：gate 不是 pass 就别合；git 冲突回 worktree 解；push 被拒按纪律 3。
 
-内部判定/flag 全表见 references/merge-internals.md（agent 用）。
+内部判定/flag 全表见 references/merge-internals.md（agent 用）。harness 选择与陷阱见同包 `tide-dispatch` 的 `harness-matrix.md`（agent 用）。

@@ -36,4 +36,4 @@ runCwd: /Users/chengsishi/finddata/paas-facet-components-wt
 - 「无记录 sessionId」：用 `--session <sid>` 显式指定，或到 runCwd 里 `facet chat --resume last`。
 - 「会话目录不存在」/ 任务无 runCwd：用 `--cwd <worker 的 worktree>` 指定实际目录。
 
-内部判定/flag 全表见 references/ask-internals.md（agent 用）。
+内部判定/flag 全表见 references/ask-internals.md（agent 用）。harness 选择与陷阱见同包 `tide-dispatch` 的 `harness-matrix.md`（agent 用）。
