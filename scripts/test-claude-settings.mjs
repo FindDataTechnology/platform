@@ -68,7 +68,9 @@ test("(b) a written review face reads back with all four contract fields", () =>
   assert.equal(face.toolFace, "review");
   assert.equal(face.toolSettingsPath, path.join(workspace, ".claude", "settings.json"));
   assert.equal(face.toolSettingsPath, toolFaceSettingsPath(workspace));
-  assert.deepEqual(face.effectiveRules.deny, ["Edit", "Write", "NotebookEdit", "Bash(git push *)"]);
+  // 2026-12-14 (2.5 D4 窄口径卫生): review/verify 的拒绝面加了 git commit / tee
+  // ——它们同样能绕过工具层写实现文件。判据物仍来自 acp-config-dir 的规则源。
+  assert.deepEqual(face.effectiveRules.deny, ["Edit", "Write", "NotebookEdit", "Bash(git push *)", "Bash(git commit *)", "Bash(tee *)"]);
   assert.deepEqual(face.effectiveRules.allow, []);
   assert.deepEqual(face.lastDenials, []);
 });
