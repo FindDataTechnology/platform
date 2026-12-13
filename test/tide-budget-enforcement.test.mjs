@@ -51,6 +51,11 @@ function fixture(changes) {
 }
 
 function runBacklog(fx, { changes, limit, env = {} }) {
+  // These fixtures judge PER-CARD admission accounting; segment-resident
+  // workers (3.4) deliberately share one session across cards of a segment,
+  // which would make the session-row assertions judge the residency feature
+  // instead. Pin residency off (its own tests live in segment-worker.test.js).
+  env = { TIDE_SEGMENT_RESIDENT: "0", ...env };
   return spawnSync(process.execPath, [
     SCRIPT,
     "--changes", changes.join(","),
@@ -115,8 +120,13 @@ test("超限拒绝：--limit 4 + maxLive 3 → 第 4 条留 offered，refusal �
 });
 
 test("成功路径：每条任务 open 后终态关闭（无 open 行残留）", () => {
+  // Segment-resident workers (tide-card-flow-pipeline 3.4) share ONE session
+  // across cards of the same segment — "sessions = segments, not cards" is the
+  // feature. The fact under test is "nothing leaks open"; the row count is
+  // 1..2 depending on which segment each card lands in (measured 2026-12-14:
+  // CI saw 1 row for 2 same-segment cards while the old assertion pinned 2).
   const fx = fixture(["c1", "c2"]);
-  const r = runBacklog(fx, { changes: ["c1", "c2"], limit: 4 });
+  const r = runBacklog(fx, { changes: ["c1", "c2"], limit: 4,  });
   const db = openDb(fx.db);
   assert.match(r.stdout, /dispatching 2 change\(s\)/);
   const rows = db.prepare("SELECT session_id, task_id, closed_at FROM session_budget ORDER BY task_id").all();

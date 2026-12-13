@@ -20,7 +20,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { DEFAULT_SEGMENT_PERMITS, globalOnlyAdmit } from "../openspec/changes/tide-card-flow-pipeline/prototype/flow-policy.mjs";
+import { DEFAULT_SEGMENT_PERMITS, globalOnlyAdmit } from "../lib/flow-policy.mjs";
 import { DEFAULT_SEGMENT_PERMITS as PROD_DEFAULT, SEGMENTS, flowAdmit, flowRollbackConfig, legacyAdmit } from "./tide-drive.mjs";
 
 // ── real snapshot (task_ledger 2026-12-13 02:28 CST, NOWMS=1797100077509) ────

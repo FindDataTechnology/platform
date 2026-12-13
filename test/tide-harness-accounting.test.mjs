@@ -89,6 +89,15 @@ function writeHarnessConfig(fx) {
 }
 
 function runBacklog(fx, { changes, limit, harnessConfigFile }) {
+  // Test hygiene: the ledger allows ONE open wave per fleet. If a prior spawn
+  // was killed mid-exit (observed on CI), its wave lingers and the next run
+  // dies in createWave with "already has an open wave" — a fixture artifact,
+  // not the behaviour under test. Close leftovers before each spawn.
+  try {
+    const db = new Database(fx.db);
+    db.prepare("UPDATE wave_ledger SET status='closed', closed_at=? WHERE status='open'").run(Date.now());
+    db.close();
+  } catch { /* first run: no db yet */ }
   return spawnSync(process.execPath, [
     SCRIPT,
     "--changes", changes.join(","),
