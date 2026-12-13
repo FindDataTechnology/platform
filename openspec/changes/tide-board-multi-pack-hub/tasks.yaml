@@ -10,6 +10,7 @@ tasks:
       - id: hub-model-tests-green
         kind: command-succeeds
         command: node --test facet/web/src/board-hub-model.test.mjs
+        note: "此文件由本卡新建——实现前必须不存在（判据先红）；内容须覆盖 ac-mpd-1..3 与负例（两 pack 同列、不串组）"
       - id: negative-control-two-packs-not-retitled-tide-board
         kind: command-succeeds
         command: node --test facet/web/src/board-hub-model.test.mjs
