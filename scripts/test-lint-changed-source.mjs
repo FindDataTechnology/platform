@@ -115,9 +115,9 @@ test("the explicit --files path (CI) still judges the checked-out tree", () => {
 // 文本取正则字面量本身来判：闸判什么，测试就判什么，不另抄一份。
 test("CODE_PATH 面覆盖：facet/electron/miniapp/app 均在闸内，非代码路径在闸外", () => {
   const src = execFileSync("git", ["-C", ROOT, "show", "HEAD:scripts/lint-changed.mjs"], { encoding: "utf8" });
-  const m = src.match(/export const CODE_PATH = (\/.*\/[a-z]*);/);
-  assert.ok(m, "lint-changed.mjs 必须导出 CODE_PATH 字面量（本测试的取样面）");
-  const re = eval(m[1]); // 源码里的字面量，测试环境与闸同语义
+  const m = src.match(/export const CODE_PATH = \/(.*)\/([a-z]*);/);
+  assert.ok(m && m[1], "lint-changed.mjs 必须导出 CODE_PATH 字面量（本测试的取样面）");
+  const re = new RegExp(m[1], m[2]); // 源码里的字面量，测试环境与闸同语义（不用 eval）
   for (const rel of ["facet/web/src/HumanBoardView.tsx", "electron/main.js", "app/src/App.tsx", "miniapp/src/App.tsx", "scripts/x.mjs", "web/src/a.ts"]) {
     assert.ok(re.test(rel), `${rel} 必须落在闸内（CI lint 会检查它）`);
   }
