@@ -778,7 +778,7 @@ export function makeNeedsSatisfied({ getTask, listTaskEvents, latestGateEvent } 
  */
 export function reclaimAndRegister(
   built = [],
-  { getTask, deleteTask, registerTideCard, offerTask, recordEvent, forceRedo = new Set(), needsSatisfied, treeChangedSinceOf = null, ciOnlyPendingOf = null, ciWaitGateOf = null, log = () => {} } = {},
+  { getTask, deleteTask, registerTideCard, offerTask, recordEvent, forceRedo = new Set(), needsSatisfied, treeChangedSinceOf = null, ciOnlyPendingOf = null, ciWaitGateOf = null, refreshCardSnapshot = null, log = () => {} } = {},
 ) {
   const out = { registered: [], reclaimed: [], skipped: [], skipBlocked: [], forced: [], error: null };
   for (const b of built) {
@@ -818,6 +818,13 @@ export function reclaimAndRegister(
     if (action === "skip_ci_pending") {
       out.skipCiPending = (out.skipCiPending ?? []);
       out.skipCiPending.push(b.taskId);
+      // A skip keeps the ROW, so the row's embedded card snapshot would freeze
+      // at its last (re)registration forever — a later tasks.yaml edit then
+      // never reaches the gate (measured 2026-12-14, finddata-39: accounting
+      // 1.2 judged against a stale no-idle-spin acceptance after its yaml was
+      // fixed). Refresh the card face in place; everything else about the row
+      // (status, trail, claims) is untouched.
+      try { refreshCardSnapshot?.(b.taskId, b.card); } catch { /* best-effort */ }
       log(`${b.change}: ${b.taskId} 等 CI 判词（gate 唯一缺项 ci）——跳过重跑（快照覆盖或合并后由 reader/steward 接）`);
       recordEvent?.(b.taskId, "task.skip_ci_pending", { detail: { change: b.change, reason: "gate_missing_ci_only", status: existing?.status ?? null } });
       continue;
@@ -2359,7 +2366,7 @@ try { mkdirSync(path.dirname(dbPath), { recursive: true }); } catch {}
 
 const {
   configureWaveLedgerDb, createWave, closeWave, deleteTask, offerTask, getTask, listTaskLedger,
-  listTaskOffers, listTaskEvents, listWaves, admitSession, closeSession, sessionBudgetStatus, sessionBudgetLimits, settleTask, recordTaskEvent, getWaveDb,
+  listTaskOffers, listTaskEvents, listWaves, admitSession, closeSession, sessionBudgetStatus, sessionBudgetLimits, settleTask, recordTaskEvent, getWaveDb, refreshTaskCard,
   // 岗位产物探针（tide-role-product-probe 1.1）：审核行的任务级读面 + 改判写面。
   listReviews, refuseTaskForMissingRoleProduct, ROLE_PRODUCT_MISSING,
 } = await import("../lib/wave-ledger.js");
@@ -3244,6 +3251,7 @@ const written = reclaimAndRegister(built, {
   needsSatisfied,
   treeChangedSinceOf: changeTreeChangedSinceOf,
   ciOnlyPendingOf: (row) => ciOnlyGatePendingOf(row.taskId, row, latestGateEvent(listTaskEvents(row.taskId))).pending === true,
+  refreshCardSnapshot: (taskId, card) => refreshTaskCard(taskId, card),
   ciWaitGateOf: (row) => {
     const activeClaimOf = (taskId) => {
       try { return Boolean(getWaveDb().prepare("SELECT id FROM task_claims WHERE task_id = ? AND status = 'active'").get(taskId)); } catch { return true; }
