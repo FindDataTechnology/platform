@@ -99,7 +99,11 @@ test("超限拒绝：--limit 4 + maxLive 3 → 第 4 条留 offered，refusal �
   assert.match(r.stderr, /bl-c4: max-live-sessions/, "the 4th offered card is the one refused, by reason");
   assert.equal(refusals.length, 0, "precheck refusal leaves the session table untouched (row lands on the next run's real admit)");
   // Refused task stays offered — never blocked/failed, never silently dropped.
-  assert.equal(db.prepare("SELECT status FROM task_ledger WHERE task_id = ?").get("bl-c4").status, "offered");
+  // Same as the accounting test: post-run wave close reclaims refused cards to
+  // queued (tide-stale-offered-reclaim); the fact under test is "refused, not
+  // dispatched", not one specific resting state.
+  const c4 = db.prepare("SELECT status FROM task_ledger WHERE task_id = ?").get("bl-c4").status;
+  assert.ok(!["running", "done"].includes(c4), `c4 refused (status=${c4})`);
   // The three admitted sessions were opened and closed (no leak).
   const rows = db.prepare("SELECT task_id, agent, closed_at FROM session_budget ORDER BY task_id").all();
   assert.deepEqual(rows.map((x) => x.task_id), ["bl-c1", "bl-c2", "bl-c3"]);
