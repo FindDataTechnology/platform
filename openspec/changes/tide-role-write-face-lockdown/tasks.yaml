@@ -1,3 +1,5 @@
+# 机器可读任务计划 —— 派发器唯一读取的任务来源。tasks.md 是本文件的人读投影。
+# 1.1 提案岗定形（本卡）：design.md 已落定，判据见下；下面的 2.x/3.1/4.1 是按 design 决策拆出的实施卡。
 tasks:
   - id: "1.1"
     kind: implement
@@ -11,4 +13,108 @@ tasks:
         kind: file-contains
         target: openspec/changes/tide-role-write-face-lockdown/design.md
         expect: "polluted"
+    cls: codeable
+
+  # D2/D1：纯判定函数 + 真 git 仓库的正/负例对拍（不 mock 文件系统面）。
+  - id: "2.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-role-write-face-lockdown
+    files:
+      - server/tide-write-face.js
+      - server/tide-write-face.test.js
+    acceptance:
+      - id: pure-judge-tests
+        kind: command-succeeds
+        command: node --test server/tide-write-face.test.js
+    needs: ["1.1"]
+    cls: codeable
+
+  # D3：ready→blocked→failed 的作废写面 + 超晚 block 行压过先落的 pass。
+  - id: "2.2"
+    kind: implement
+    role: tide-implementer
+    change: tide-role-write-face-lockdown
+    files:
+      - lib/wave-ledger.js
+      - lib/wave-ledger.test.js
+    acceptance:
+      - id: ledger-tests
+        kind: command-succeeds
+        command: node --test lib/wave-ledger.test.js
+    needs: ["2.1"]
+    cls: codeable
+
+  # D2/D6：收集器接线——轮开始快照、探针、事件、commitDelivery 之前作废。
+  - id: "2.3"
+    kind: implement
+    role: tide-implementer
+    change: tide-role-write-face-lockdown
+    files:
+      - scripts/tide-run-backlog.mjs
+      - scripts/test-tide-write-face-wire.mjs
+    acceptance:
+      - id: wire-tests
+        kind: command-succeeds
+        command: node --test scripts/test-tide-write-face-wire.mjs
+    needs: ["2.1", "2.2"]
+    cls: codeable
+
+  # spec delta：作废判据进 acp-tool-permission-policy（ADDED，不动既有 Requirement）。
+  - id: "2.4"
+    kind: implement
+    role: tide-implementer
+    change: tide-role-write-face-lockdown
+    files:
+      - openspec/changes/tide-role-write-face-lockdown/specs/
+    acceptance:
+      - id: delta-names-the-event
+        kind: file-contains
+        target: openspec/changes/tide-role-write-face-lockdown/specs/acp-tool-permission-policy/spec.md
+        expect: "task.review_polluted"
+      - id: delta-has-scenarios
+        kind: file-contains
+        target: openspec/changes/tide-role-write-face-lockdown/specs/acp-tool-permission-policy/spec.md
+        expect: "#### Scenario:"
+    needs: ["1.1"]
+    cls: codeable
+
+  # D4：窄口径卫生（git commit / tee），不改判据，固定既有测试。
+  - id: "2.5"
+    kind: implement
+    role: tide-implementer
+    change: tide-role-write-face-lockdown
+    files:
+      - agent-runner/harness/acp-config-dir.js
+      - scripts/test-tool-face.mjs
+    acceptance:
+      - id: tool-face-tests
+        kind: command-succeeds
+        command: node --test scripts/test-tool-face.mjs
+    needs: ["1.1"]
+    cls: codeable
+
+  # 审核压倒台面：逐条对拍 design 判据与最终文件；needs 缺省 = 等全部 implement。
+  - id: "3.1"
+    kind: review
+    role: tide-reviewer
+    change: tide-role-write-face-lockdown
+    files: []
+    acceptance:
+      - id: review-judge-tests
+        kind: command-succeeds
+        command: node --test server/tide-write-face.test.js
+    cls: codeable
+
+  # 验证：真跑接线测试 + 复跑纯判据；needs 缺省也可，这里显式钉住 3.1。
+  - id: "4.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-role-write-face-lockdown
+    files: []
+    acceptance:
+      - id: verify-wire-tests
+        kind: command-succeeds
+        command: node --test scripts/test-tide-write-face-wire.mjs
+    needs: ["3.1"]
     cls: codeable
