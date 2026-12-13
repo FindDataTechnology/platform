@@ -495,6 +495,37 @@ export function writeDeferredMcpPatch({ patchPath, entries }) {
   return { patchPath, entries: list, count: list.length };
 }
 
+// ── Shared-disk lease: the ONE decision the runner acts on ──────────────────
+// openspec:shared-agent-workspace「写入以认领租约为前提」. A declared shared root
+// is only writable while the runner holds its lease, and a lease needs a tenant
+// (the disk's owner). The declaration itself carries `{root, members}` only —
+// the tenant is derived at composition time (lib/agent-serving.js) — so the
+// decision "claim / refuse / off" is made HERE, once, and both consumers below
+// (the claim loop in agent-runner/manager.js and the child env) read the same
+// plan. Two implementations of this rule is exactly how the runner and the turn
+// path ended up claiming under different tenants.
+//
+//   claim  — tenant present: acquire + heartbeat the lease.
+//   refuse — tenant missing while a workspace service IS configured: the lease
+//            cannot be acquired, and writing anyway would bypass it. No lease
+//            keys are handed to the child, so its workspace MCP fails closed on
+//            the missing tenant instead of writing unclaimed.
+//   off    — tenant missing and no service configured: claiming is disabled for
+//            the whole deployment (private-home legacy path), byte-identical.
+// null = no shared workspace declared — every caller stays inert.
+export const SHARED_CLAIM_MODE = Object.freeze({ CLAIM: "claim", REFUSE: "refuse", OFF: "off" });
+
+export function sharedClaimPlan(sharedWorkspace, env = {}) {
+  if (!sharedWorkspace || typeof sharedWorkspace !== "object") return null;
+  const unit = String(sharedWorkspace.unit || "");
+  // Blank is missing: a whitespace tenant is not an owner, and claiming under
+  // it would create a lease namespace nobody else can reproduce.
+  const tenant = String(sharedWorkspace.tenant ?? "").trim();
+  if (tenant) return { mode: SHARED_CLAIM_MODE.CLAIM, tenant, unit };
+  const serviceConfigured = Boolean(String(env.WORKSPACE_SERVICE_URL || env.FD_WORKSPACE_SERVICE || "").trim());
+  return { mode: serviceConfigured ? SHARED_CLAIM_MODE.REFUSE : SHARED_CLAIM_MODE.OFF, tenant: "", unit };
+}
+
 // The child-visible workspace env (facet-mcp-foundation-v1 3.1): AGENT_DATA_DIR
 // points at the private data workspace, and a declared quota rides along for
 // tools that want to self-limit. No dataDir (legacy deployment) → the env
@@ -510,9 +541,15 @@ export function workspaceChildEnv(spec, env = {}) {
   // the runner holds (openspec: shared-agent-workspace). The service address
   // comes from runner config; absent ⇒ no keys (private-data deployments
   // unchanged, not even empty markers).
-  if (spec.sharedWorkspace && (env.WORKSPACE_SERVICE_URL || env.FD_WORKSPACE_SERVICE)) {
-    extra.FD_WORKSPACE_TENANT = spec.sharedWorkspace.tenant || "";
-    extra.FD_WORKSPACE_UNIT = spec.sharedWorkspace.unit || "";
+  //
+  // Key dispatch follows the SAME plan the claim loop acts on: only a `claim`
+  // hands out lease keys. In `refuse` the keys are withheld on purpose — an
+  // empty `FD_WORKSPACE_TENANT=""` would let the child claim under a tenant
+  // nobody else names, which is the silent-claim bypass this change closes.
+  const plan = sharedClaimPlan(spec.sharedWorkspace, env);
+  if (plan?.mode === SHARED_CLAIM_MODE.CLAIM && (env.WORKSPACE_SERVICE_URL || env.FD_WORKSPACE_SERVICE)) {
+    extra.FD_WORKSPACE_TENANT = plan.tenant;
+    extra.FD_WORKSPACE_UNIT = plan.unit;
   }
   return { ...env, ...extra };
 }
