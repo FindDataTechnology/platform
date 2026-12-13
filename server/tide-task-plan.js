@@ -141,6 +141,93 @@ export function normalizeAcceptanceEntry(entry) {
 }
 
 /**
+ * Find a value the parser swallowed a leading `!` from — by watching the parse.
+ *
+ * A criterion written `command: ! grep -q 'residue' f` is not a negated shell
+ * line: in YAML `!` opens a TAG, so js-yaml consumes it and hands back
+ * `grep -q 'residue' f` — the NEGATION IS GONE and the criterion INVERTS (it
+ * then passes exactly when the residue is present). Measured 2026-12-12
+ * against a correct lib/pack-dashboard-spec.js: unquoted → `fail`, quoted →
+ * `pass`, while `sh -c '! grep …'` alone exits 0 — the fault is the YAML
+ * spelling, not the shell dialect (openspec/changes/gate-command-shell-dialect/).
+ *
+ * The evidence exists only DURING parsing, so this asks the parser itself:
+ * js-yaml reports every node it resolved to its `listener` hook, and a bare
+ * `!` is the NON-SPECIFIC tag — it never survives into the result. Match the
+ * observed tag instead of enumerating spellings in the text (two regex rounds
+ * did, and each leaked: wrapped/flow, then `&anchor` / `? key`, while also
+ * false-firing in comments, block scalars and wrapped quoted values).
+ * Observing the parse covers every spelling — same line, wrapped, flow,
+ * compact dash, quoted key, space before the colon, anchors, explicit keys,
+ * multi-line scalars — and can never fire where no tag exists (a quoted
+ * scalar, a block scalar, or a comment line is not a tag).
+ *
+ * A `!` followed by anything (`!Ref`, `!!str`, `!=`) is a DIFFERENT tag and is
+ * not reported as `!`; `!=` is not even valid YAML here, so it keeps its own
+ * `yaml_invalid` verdict. If js-yaml ever stops emitting `listener` events the
+ * finder goes silent — and the refused-spelling test goes red before a card
+ * inverts (that is the pin).
+ *
+ * @param {string} text raw tasks.yaml (or acceptance.yaml)
+ * @returns {{line: number, source: string} | null} first swallowed `!`:
+ *   1-based line carrying it and that line's trimmed source
+ */
+export function findUnquotedBangCommand(text) {
+  const source = String(text ?? "");
+  const open = [];
+  let first = -1; // character offset of the FIRST swallowed `!`
+  let fallbackLine = -1; // 0-based, used only if the text scan cannot place the tag
+  try {
+    yaml.load(source, {
+      listener(event, state) {
+        if (event === "open") {
+          open.push(state.position);
+          return;
+        }
+        const start = open.length > 0 ? open.pop() : -1;
+        if (state.tag !== "!") return;
+        const at = bangPosition(source, start);
+        if (at >= 0 && (first < 0 || at < first)) first = at;
+        if (at < 0 && first < 0 && fallbackLine < 0) fallbackLine = state.line;
+      },
+    });
+  } catch {
+    // Not valid YAML at all: the caller's own `yaml_invalid` verdict owns it.
+    return null;
+  }
+  const lines = source.split(/\r?\n/);
+  if (first >= 0) {
+    const line = source.slice(0, first).split(/\r?\n/).length;
+    return { line, source: lines[line - 1].trim() };
+  }
+  // A bare tag was seen but its offset could not be located: still fail closed.
+  return fallbackLine >= 0 ? { line: fallbackLine + 1, source: (lines[fallbackLine] ?? "").trim() } : null;
+}
+
+/**
+ * Position of the bare `!` tag at or after a node's start, skipping the
+ * whitespace, comments and `&anchor` that may precede it. Returns -1 when the
+ * node did not start with a tag we can locate in the text.
+ */
+function bangPosition(source, from) {
+  let i = from < 0 ? 0 : from;
+  while (i < source.length) {
+    const c = source[i];
+    if (c === " " || c === "\t" || c === "\n" || c === "\r") {
+      i += 1;
+    } else if (c === "#") {
+      while (i < source.length && source[i] !== "\n") i += 1;
+    } else if (c === "&") {
+      i += 1;
+      while (i < source.length && !/[\s,[\]{}]/.test(source[i])) i += 1;
+    } else {
+      return c === "!" ? i : -1;
+    }
+  }
+  return -1;
+}
+
+/**
  * Parse YAML and normalize the raw plan into candidate tasks. Structural
  * violations that prevent normalization at all are raised immediately; the
  * field-level checks are collected by `validateTaskPlan` so a caller sees every
@@ -369,9 +456,22 @@ export function validateTaskPlan(parsed, { changeId = null } = {}) {
 
 /** Parse + validate YAML text. Throws TaskPlanError naming every violation. */
 export function loadTaskPlan(text, { changeId = null } = {}) {
+  const source = String(text ?? "");
+  // Refuse BEFORE parsing: the parser deletes the evidence (see the helper).
+  // The error shape is a NAMED registration refusal, not a gate-time `unknown`:
+  // `unknown` means "cannot judge"; here the criterion would judge the exact
+  // inverse of what the author wrote, which is a plan defect the author must
+  // fix — and catching it at registration saves a whole dispatch → gate round.
+  const bang = findUnquotedBangCommand(source);
+  if (bang) {
+    throw new TaskPlanError(
+      `tasks.yaml line ${bang.line}: a value starts with an unquoted '!' — YAML reads that as a tag and DROPS it, which inverts the criterion`,
+      [error("acceptance_bang_unquoted", null, "acceptance.target", `line ${bang.line}: ${bang.source} — quote the whole value: command: "! grep -q …"`)],
+    );
+  }
   let raw;
   try {
-    raw = yaml.load(String(text ?? ""));
+    raw = yaml.load(source);
   } catch (err) {
     throw new TaskPlanError(`tasks.yaml is not valid YAML: ${err?.message ?? err}`, [
       error("yaml_invalid", null, "tasks", String(err?.message ?? err)),
