@@ -15,3 +15,25 @@ tasks:
         kind: command-succeeds
         command: "node -e \"const fs=require('fs');const d=JSON.parse(fs.readFileSync('web/public/domains.json','utf8'));const ids=(Array.isArray(d)?d:d.domains||[]).map(x=>x.id);const have=new Set(fs.readdirSync('product-blueprints').map(f=>f.replace('.yaml','')));const gaps=ids.filter(i=>!have.has(i));process.exit(gaps.length<=7?0:1)\""
     cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: tide-blueprint-sweep
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: reviewed
+        kind: command-succeeds
+        command: npx openspec validate tide-blueprint-sweep --strict
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-blueprint-sweep
+    needs: ["2.1"]
+    files: []
+    acceptance:
+      - id: gap-still-decreased
+        kind: command-succeeds
+        command: "node -e \"const fs=require('fs');const d=JSON.parse(fs.readFileSync('web/public/domains.json','utf8'));const ids=(Array.isArray(d)?d:d.domains||[]).map(x=>x.id);const have=new Set(fs.readdirSync('product-blueprints').map(f=>f.replace('.yaml','')));const gaps=ids.filter(i=>!have.has(i));console.log('gaps:',gaps.join(','));process.exit(gaps.length<=7?0:1)\""
+    cls: codeable
