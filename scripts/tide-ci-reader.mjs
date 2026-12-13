@@ -137,7 +137,10 @@ function main() {
       }
       if (!dryRun) {
         for (const runId of rerunDecision.rerun) {
-          gh(["run", "rerun", runId, "--failed"]);
+          // -R is mandatory: launchd runs this from $HOME, where gh cannot infer
+          // the repo and the uncaught throw kills the reader before it records
+          // state (12-13: 442 crash loops, red snapshots never judged).
+          gh(["run", "rerun", runId, "--failed", "-R", REPO_SLUG]);
           state.processed.push(`rerun:${runId}`);
         }
         state.processed = state.processed.slice(-100);

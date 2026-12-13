@@ -96,6 +96,16 @@ describe("decideRerun", () => {
     assert.deepEqual(result, { rerun: [], reason: "no-first-attempt-failures" });
   });
 
+  test("job-level duplicates of one workflow run rerun once (17 check-runs → 5 job rows same runId)", () => {
+    const runs = [
+      makeRun({ name: "unit-1", conclusion: "failure", runId: "490" }),
+      makeRun({ name: "unit-2", conclusion: "failure", runId: "490" }),
+      makeRun({ name: "unit-3", conclusion: "failure", runId: "490" }),
+    ];
+    const result = decideRerun({ runs, seen: new Set() });
+    assert.deepEqual(result.rerun, ["490"]);
+  });
+
   test("reruns multiple failing runs at once", () => {
     const runs = [
       makeRun({ conclusion: "failure", runId: "111" }),

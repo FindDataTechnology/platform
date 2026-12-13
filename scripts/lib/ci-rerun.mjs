@@ -30,7 +30,8 @@ export function decideRerun({ runs, seen }) {
     return true;
   });
 
-  const rerunIds = candidates.map((r) => r.runId);
+  // One workflow run surfaces as several job-level check-runs; rerun per RUN.
+  const rerunIds = [...new Set(candidates.map((r) => r.runId))];
 
   if (rerunIds.length === 0) {
     return { rerun: [], reason: "no-first-attempt-failures" };
