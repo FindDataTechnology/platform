@@ -32,11 +32,14 @@ tasks:
       - id: drive-tests-not-regressed
         kind: command-succeeds
         command: node --test scripts/tide.test.mjs
-      # 空转签名（finddata-39 04:47 实测）：连续 3 个 drive 拍「launch>0 且 0 卡进
-      # running」= 整拍烧在 spawn→reject→exit。修好后此形态不得出现。
-      - id: no-idle-spin-rounds
+      # 空转签名（finddata-39 04:47 实测）不能当出厂验收：它观察的是正在运行的
+      # 泵，而泵要等本卡落地才改行为——部署前必然红（doubao 窗恒满），会把
+      # 「监控件」写成「卡的条件」。出厂判据用测试面（修复可证）；生产监控
+      # check-no-idle-spin.sh 保留，部署后由巡检面读（finddata-39 06:45 病历，
+      # criterion 的镜像错误：判据不得在修复部署前必然触发）。
+      - id: accounting-tests-green
         kind: command-succeeds
-        command: bash scripts/check-no-idle-spin.sh
+        command: node --test test/tide-harness-accounting.test.mjs
     cls: codeable
   - id: "2.1"
     kind: review
