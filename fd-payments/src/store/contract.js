@@ -26,6 +26,12 @@
 //   createPendingQuota(row)         「待补额度」挂账行（idempotency_key 唯一）
 //   findPendingQuotaByKey(key) / listPendingQuota({owner, status}) / updatePendingQuota(id, patch)
 //   appendAudit(row) / listAudit({limit})
+//   lockOwner(owner)                ※ 可选，但两个内置实现都提供。事务内对同一 owner
+//                                   取互斥锁（生产 = `pg_advisory_xact_lock`，随事务结束释放；
+//                                   内存实现事务本身已全局串行，故空操作）。
+//                                   用途：usage 回填的「读已入账 → 写差额」在多副本下
+//                                   必须串行——幂等键按累计值派生，两个副本各读到不同
+//                                   累计时会写成两笔（键天然不同），唯一约束兜不住。
 //
 // 两条硬纪律（生产适配器必须照做，否则上层的证明失效）：
 //   1. appendLedger 的「查重键 + 写行 + 改余额」必须是一个事务步：先查后写在并发下

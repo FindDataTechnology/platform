@@ -14,11 +14,15 @@
 //   POST /refund                退款/冲正（consume + subtract）
 //   POST /split                 分账出账
 //   POST /market/settle         市场成交（买方扣/平台抽/供应商挂）
+//   POST /market/refund         市场成交拒付/退款（settle 的反向腿）
 //   POST /market/deliver        供应商应收兑现
 //   POST /topup/intent          下单意图 → 渠道
 //   POST /channels/:name/notify 渠道异步回调（验签+金额+幂等）
 //   GET  /reconcile/:owner      对账（不平 → 409）
 //   POST /quota/retry/:owner    额度桥重试排水
+//   POST /usage/backfill        消费流水回填（sub2api usage 快照 → consume 差额）
+//   GET  /usage/drain           回填排水的探针面（未启动也如实答）
+//   GET  /usage/:owner          聚合约当天 usage（applied / cumulative / pending 四态）
 //   GET  /channels              渠道可用性（如实）
 //   GET  /orders/:id            订单读面
 //   GET  /health                存活 + 渠道概览
@@ -71,6 +75,24 @@ export function createHttpApi({ service } = {}) {
     // POST /quota/retry/:owner
     if (verb === "POST" && segments.length === 3 && segments[0] === "quota" && segments[1] === "retry") {
       return { status: 200, body: await service.retryQuotaPushes(segments[2]) };
+    }
+
+    // GET /usage/drain —— 排水探针：定时读者读这里；没启动/没接线就说没启动（不假绿）。
+    // `ok` 由服务派生（没接线 = false），不是端点无条件盖章。
+    if (verb === "GET" && segments.length === 2 && segments[0] === "usage" && segments[1] === "drain") {
+      return { status: 200, body: service.usageDrainStatus() };
+    }
+
+    // GET /usage/:owner —— 聚合约当天 usage，只读不写；给了 gatewayUserId 才取网关快照。
+    if (verb === "GET" && segments.length === 2 && segments[0] === "usage") {
+      return {
+        status: 200,
+        body: await service.usageReport({
+          owner: segments[1],
+          day: query?.day ?? null,
+          gatewayUserId: query?.gatewayUserId ?? null,
+        }),
+      };
     }
 
     // GET /channels —— 未配置渠道也要列出来并说明原因
@@ -127,8 +149,21 @@ export function createHttpApi({ service } = {}) {
     if (segments.length === 1 && segments[0] === "split") {
       return { status: 200, body: await service.split(body) };
     }
+    if (segments.length === 2 && segments[0] === "usage" && segments[1] === "backfill") {
+      const result = await service.runUsageBackfill(body ?? {});
+      // 全账户失败不是「成功」：body 如实列出每条原因，但状态码不能让只判
+      // `curl -f` 的脚本把「一个都没回填」记成绿（审核 round 3 nice-to-have 3）。
+      if (result.attempted > 0 && result.failed >= result.attempted) {
+        return { status: 502, body: result };
+      }
+      return { status: 200, body: result };
+    }
     if (segments.length === 2 && segments[0] === "market" && segments[1] === "settle") {
       return { status: 200, body: await service.settleMarket(body) };
+    }
+    // 拒付/裁定退款：settleMarket 的反向腿（同一成交记、同一本账）。
+    if (segments.length === 2 && segments[0] === "market" && segments[1] === "refund") {
+      return { status: 200, body: await service.refundMarket(body) };
     }
     if (segments.length === 2 && segments[0] === "market" && segments[1] === "deliver") {
       return { status: 200, body: await service.deliverSupplierShare(body) };

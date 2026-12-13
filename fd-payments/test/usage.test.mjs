@@ -14,7 +14,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { createUsageBackfill, createGatewayUsageReader, createUsageFeed, costToMinor, usageDimension, utcDay } from "../src/usage.js";
-import { createGatewayAdmin } from "../src/index.js";
+import { createGatewayAdmin, createMemoryStore } from "../src/index.js";
 import { createTestService, createClock, fund } from "./support.mjs";
 
 function rig() {
@@ -385,4 +385,212 @@ test("聚合读面：owner 为空如实拒绝（异步拒绝，不是静默空�
     () => backfill.report({ owner: "  ", day: "2026-12-11" }),
     (error) => error.code === "invalid-argument",
   );
+});
+
+// ── 并发与入参：写钱的操作不允许「两次都读到 applied=0」或「参数写错当成没量」────
+
+test("并发回填：两个 run 同时跑，累计 25→60，consume 之和 == 60（只扣一次）", async () => {
+  const clock = createClock();
+  const inner = createMemoryStore();
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  // 让「读已入账」变慢：没有串行链时，两个 run 都会在对方写账前读到 applied=0。
+  const store = {
+    ...inner,
+    async listLedger(owner, opts) {
+      await wait(2);
+      return inner.listLedger(owner, opts);
+    },
+  };
+  const snapshots = [0.25, 0.6];
+  let reads = 0;
+  const { service } = createTestService({
+    clock,
+    store,
+    usage: {
+      readUsage: async () => ({ todayActualCost: snapshots[Math.min(reads++, snapshots.length - 1)] }),
+      accounts: [{ owner: "alice", gatewayUserId: 42 }],
+    },
+  });
+  await fund(service, "alice", 1000);
+
+  const [first, second] = await Promise.all([service.runUsageBackfill(), service.runUsageBackfill()]);
+  assert.equal(first.attempted + second.attempted, 2);
+  const consumes = (await inner.listLedger("alice")).filter((entry) => entry.kind === "consume");
+  assert.equal(
+    consumes.reduce((sum, entry) => sum + entry.amount, 0),
+    60,
+    "同一天累计 60 分只允许扣一次；两次各写一笔 = 双扣",
+  );
+  assert.equal((await inner.getWallet("alice")).balance, 940);
+  assert.equal((await service.checkReconcile("alice")).ok, true, "并发回填后对账仍平");
+});
+
+test("串行链本身：store 事务不串行化时，并发 ingest 仍只写差额（不双扣）", async () => {
+  // 内存 store 的 transaction 自己会排队，会掩盖「读已入账 → 写流水」之间的竞态；
+  // 这里用不做并发串行化的事务（= Postgres pool 上两个并发事务的真形态）来钉
+  // feed 级串行链：没有它，两边都读到 applied=0，各写一笔。
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const state = { entries: [] };
+  const store = {
+    async listLedger() {
+      await wait(2);
+      return state.entries.map((entry) => ({ ...entry }));
+    },
+    async transaction(fn) {
+      return fn(this); // 不排队：模拟并发事务各自读到同一快照
+    },
+  };
+  const ledger = {
+    async debit({ owner, amount, idempotencyKey }) {
+      await wait(2);
+      const entry = {
+        kind: "consume",
+        direction: "debit",
+        owner,
+        amount,
+        dimension: "usage:2023-11-14",
+        idempotency_key: idempotencyKey,
+      };
+      state.entries.push(entry);
+      return { entry, balance: 1000 - state.entries.reduce((sum, row) => sum + row.amount, 0), replayed: false };
+    },
+  };
+  const backfill = createUsageBackfill({ store, ledger, clock: () => 1_700_000_000_000 });
+
+  const [first, second] = await Promise.all([
+    backfill.ingest({ owner: "alice", snapshot: { todayActualCost: 0.25 } }),
+    backfill.ingest({ owner: "alice", snapshot: { todayActualCost: 0.6 } }),
+  ]);
+  assert.equal(first.deltaMinor + second.deltaMinor, 60, "差额之和必须等于当天累计 60");
+  assert.equal(state.entries.reduce((sum, entry) => sum + entry.amount, 0), 60, "并发运行不得把同一天扣两次");
+  assert.equal(state.entries.length, 2, "两笔：25 + 35（不是 25 + 60）");
+});
+
+test("批量回填的入参：非数组 / 拼错键 / 非对象账户项都明确拒绝，不静默回填全量", async () => {
+  const clock = createClock();
+  const { service, store } = createTestService({ clock });
+  const ledger = service.modules.ledger;
+  await fund(service, "alice", 500);
+  const feed = createUsageFeed({
+    store,
+    ledger,
+    readUsage: async () => ({ todayActualCost: 0.25 }),
+    accounts: [{ owner: "alice", gatewayUserId: 1, day: "2026-12-11" }],
+    clock: clock.now,
+  });
+
+  await assert.rejects(() => feed.run({ accounts: "oops" }), (error) => error.code === "invalid-argument");
+  await assert.rejects(
+    () => feed.run({ account: [{ owner: "alice", gatewayUserId: 1 }] }),
+    (error) => error.code === "invalid-argument" && /account/.test(error.message),
+  );
+  await assert.rejects(() => feed.run({ accounts: [{ owner: "alice" }, null] }), (error) => error.code === "invalid-argument");
+  await assert.rejects(
+    () => createUsageFeed({ store, ledger, readUsage: async () => null, accounts: () => "nope" }).run(),
+    (error) => error.code === "invalid-argument",
+  );
+  assert.equal((await ledger.read("alice")).entries.filter((entry) => entry.kind === "consume").length, 0, "参数错误不落账");
+});
+
+// ── 上游字段缺失 / 多副本互斥（审核 round 2 的 should-fix 2 与 3）─────────────
+
+test("快照缺 todayActualCost：回填逐条失败、读面直接拒绝，绝不把「读不到」当 0", async () => {
+  const clock = createClock();
+  const { service, store } = createTestService({ clock });
+  const ledger = service.modules.ledger;
+  await fund(service, "alice", 1000); // 余额 1000 分
+
+  for (const snapshot of [{}, { todayActualCost: null }, { today_cost: 1.5 }]) {
+    const feed = createUsageFeed({
+      store,
+      ledger,
+      readUsage: async () => snapshot,
+      accounts: [{ owner: "alice", gatewayUserId: 1, day: "2026-12-11" }],
+      clock: clock.now,
+    });
+    const run = await feed.run();
+    assert.equal(run.attempted, 1);
+    assert.equal(run.recorded, 0, `快照 ${JSON.stringify(snapshot)} 不得被当成 0 并记「已追上」`);
+    assert.equal(run.failed, 1, "缺字段是失败，不是 no-new-usage");
+    assert.equal(run.results[0].code, "invalid-argument");
+
+    await assert.rejects(
+      () => feed.report({ owner: "alice", day: "2026-12-11", snapshot }),
+      (error) => error.code === "invalid-argument",
+      "读面遇到缺字段必须抛，不能给出 matched 的假平账",
+    );
+  }
+  assert.equal((await ledger.read("alice")).entries.filter((entry) => entry.kind === "consume").length, 0, "钱包一动没动：0 分入账");
+  assert.equal((await store.getWallet("alice")).balance, 1000);
+
+  // 显式 0 仍然合法：网关真的说今天没花钱。
+  const zero = createUsageFeed({
+    store,
+    ledger,
+    readUsage: async () => ({ todayActualCost: 0 }),
+    accounts: [{ owner: "alice", gatewayUserId: 1, day: "2026-12-11" }],
+    clock: clock.now,
+  });
+  const zeroRun = await zero.run();
+  assert.equal(zeroRun.failed, 0);
+  assert.equal(zeroRun.noNewUsage, 1, "0 累计 = no-new-usage（正常），不是失败");
+});
+
+test("多副本互斥：回填在事务内先取 owner 级锁；取锁失败整笔回滚不留半笔", async () => {
+  const clock = createClock();
+  const inner = createMemoryStore();
+  const locks = [];
+  const store = {
+    ...inner,
+    transaction: (fn) =>
+      inner.transaction((tx) =>
+        fn({
+          ...tx,
+          lockOwner: async (owner) => {
+            locks.push(owner);
+            return { owner };
+          },
+        }),
+      ),
+  };
+  const { service } = createTestService({ clock, store });
+  await fund(service, "alice", 1000);
+  const ledger = service.modules.ledger;
+
+  const feed = createUsageFeed({
+    store,
+    ledger,
+    readUsage: async () => ({ todayActualCost: 0.25 }),
+    accounts: [{ owner: "alice", gatewayUserId: 1, day: "2026-12-11" }],
+    clock: clock.now,
+  });
+  const run = await feed.run();
+  assert.equal(run.recorded, 1);
+  assert.deepEqual(locks, ["alice"], "回填必须在事务内取 owner 级锁（跨副本串行化）");
+
+  // 取锁抛错 = 事务体抛错：账本一行都不能留（「先读后写」不得在无锁状态下发生）。
+  const before = (await inner.listLedger("alice")).length;
+  const locked = {
+    ...inner,
+    transaction: (fn) =>
+      inner.transaction((tx) =>
+        fn({
+          ...tx,
+          lockOwner: async () => {
+            throw Object.assign(new Error("锁超时"), { code: "store-unavailable" });
+          },
+        }),
+      ),
+  };
+  const blocked = createUsageFeed({
+    store: locked,
+    ledger,
+    readUsage: async () => ({ todayActualCost: 0.6 }),
+    accounts: [{ owner: "alice", gatewayUserId: 1, day: "2026-12-11" }],
+    clock: clock.now,
+  });
+  const blockedRun = await blocked.run();
+  assert.equal(blockedRun.failed, 1);
+  assert.equal(blockedRun.results[0].code, "store-unavailable");
+  assert.equal((await inner.listLedger("alice")).length, before, "取锁失败后账本不得多出一行");
 });

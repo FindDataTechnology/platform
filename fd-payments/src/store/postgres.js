@@ -139,6 +139,11 @@ const SQL = {
   pendingById: `SELECT ${PENDING_COLUMNS} FROM pending_quota WHERE id = $1`,
 
   auditInsert: `INSERT INTO payment_audit (${AUDIT_COLUMNS}) VALUES (${placeholders(AUDIT_FIELDS)}) RETURNING ${AUDIT_COLUMNS}`,
+
+  // owner 级互斥锁：随事务结束自动释放。用 advisory lock 而不是 `SELECT ... FOR UPDATE`：
+  // 钱包行可能还不存在（首个 usage 回填先于首笔入账），行不存在时 FOR UPDATE 锁不住空气，
+  // 两个副本仍会各写一笔。hashtext 的碰撞只会造成多余串行，不会造成漏锁。
+  ownerLock: "SELECT pg_advisory_xact_lock(hashtext($1))",
 };
 
 const affected = (result) => (typeof result?.rowCount === "number" ? result.rowCount : (result?.rows ?? []).length);
@@ -535,6 +540,14 @@ export function createPostgresStore({
     return result.rows.map(mapAuditRow).reverse();
   }
 
+  // owner 级互斥（与 memory.js 同签名）：事务内取 advisory lock，事务提交/回滚时释放。
+  // 键带上命名空间前缀，避免与其他用 hashtext 的模块共享同一键空间。
+  async function lockOwner(exec, owner) {
+    requireString(owner, "owner");
+    await exec.query(SQL.ownerLock, [`fd-payments:owner:${owner}`]);
+    return { owner };
+  }
+
   /** 把一组实现绑到一条连接上（tx 句柄）；事务体内禁止再开事务。 */
   function bind(exec) {
     return {
@@ -557,6 +570,7 @@ export function createPostgresStore({
       updatePendingQuota: (id, patch) => updatePendingQuota(exec, id, patch),
       appendAudit: (raw) => appendAudit(exec, raw),
       listAudit: (options) => listAudit(exec, options),
+      lockOwner: (owner) => lockOwner(exec, owner),
     };
   }
 
