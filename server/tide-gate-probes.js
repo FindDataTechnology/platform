@@ -74,6 +74,27 @@ export function buildOpenSpecProbe({
       return { status: "unknown", reason: `openspec root missing: ${root}` };
     }
 
+    // Directory completeness BEFORE validate (2026-12-13): a change dir holding
+    // only notes/ still passes `openspec validate` reporting "No deltas found" —
+    // the collector kept half the tree and every reader saw a valid change.
+    // A deliverable change must carry its contract: legacy = proposal.md +
+    // specs/; plan change = proposal.md + tasks.yaml. Anything else fails here
+    // with the real story instead of a downstream "No deltas" shrug.
+    {
+      const dir = path.join(root, "openspec", "changes", String(changeId));
+      if (existsSync(dir)) {
+        const has = (n) => existsSync(path.join(dir, n));
+        const withSpecs = has("proposal.md") && has("specs");
+        const withPlan = has("proposal.md") && (has("tasks.yaml") || has("tasks.md"));
+        if (!withSpecs && !withPlan) {
+          return {
+            status: "fail",
+            reason: `change directory incomplete: ${changeId} lacks proposal.md/specs/tasks — collector kept half the tree (收编不完整)`,
+          };
+        }
+      }
+    }
+
     let stdout = "";
     try {
       const r = await exec("openspec", ["validate", String(changeId), "--strict", "--json", "--no-interactive"], {
