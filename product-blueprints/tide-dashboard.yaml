@@ -3,7 +3,7 @@
 # 三条进入通道：AI 共创产草稿 → 人采用；人直接改本文件（strict 机检兜底）；
 # agent 提议进提案箱，人确认后才写入。人确认是唯一写门。
 schema: product-blueprint/v1
-version: 7
+version: 8
 updated: 2026-12-13
 
 vision: >-
@@ -345,6 +345,69 @@ user_stories:
         then: 显示关联 change、gate/review 判词、场景证据覆盖（无证据如实标），并能跳转到该 change 的活动流/任务
 
 
+  - id: us-card-first-board
+    title: 卡片是一等对象，看板围绕卡片组织而不是表格行
+    as_a: 看板主人（协调岗）
+    i_want: 每张任务卡在看板上是一张可点开的卡片，卡面直接自述身份（change · 卡 id · 角色 · 状态 · 现在缺什么），而不是一行需要横向对列的表格
+    so_that: 不用先读懂列头再去拼一张卡的信息；扫一眼就知道这张卡是什么、卡在哪个判据上
+    status: ready
+    roles: [r-owner]
+    domains: [facet]
+    links:
+      changes:
+        - tide-board-usable
+    acceptance:
+      - id: ac-cfb-1
+        given: 台账里有多张不同 change/角色/状态的卡
+        when: 打开看板默认视图
+        then: 每张卡以卡片呈现，卡面含 change 名、任务 id（可省略前缀）、角色、状态、当前缺失项（取 gate 事件原文字段）；表格行的横向对列不再是唯一读法
+      - id: ac-cfb-2
+        given: 两张卡属于同一 change 的 needs 链
+        when: 看板上并排出现
+        then: 卡片之间显示链关系（前置/后继），而不是两个孤立行；关系取自 task_ledger.needs 而非另建表
+
+  - id: us-card-carries-context
+    title: 卡片自带关联信息，点开即见全貌
+    as_a: 看板主人
+    i_want: 点开一张卡能看到它的全部关联面——事件时间线、gate 四检明细（含缺失项与判词原文）、所属 change 的故事链接、相关的交付提交与证据、可执行动作（返工/追问/重派）——不需要再切到终端
+    so_that: 判断「这张卡为什么卡住、下一步做什么」在看板一处完成，回终端只用于执行而不用于理解
+    status: ready
+    roles: [r-owner]
+    domains: [facet]
+    links:
+      changes:
+        - tide-board-usable
+    acceptance:
+      - id: ac-ccc-1
+        given: 一张 blocked 卡
+        when: 点开卡片
+        then: 展开面板显示最近事件时间线（来源 task_events）、最新 gate 的四项检查明细与判词原文、该卡对应 change 的故事 id（若已 link）、可执行动作按钮（且动作可用性由服务端 posture 决定，前端不臆造）
+      - id: ac-ccc-2
+        given: 一张卡所属 change 已登记在蓝图
+        when: 点开卡片
+        then: 显示该故事标题与状态并能跳转到故事全景；change 未登记时如实显示「未登记故事」，不许伪装成有
+
+  - id: us-card-manages-work
+    title: 卡片是管理工作的地方（不是只看）
+    as_a: 看板主人
+    i_want: 直接在卡片上完成日常管理动作——返工重派、追加指令、取消、调整优先级、把卡挪进/挪出某个 change 的工作集——每次动作都有台账留痕与结果回显
+    so_that: 管理任务不需要在终端和看板之间来回；看板成为工作台而不仅是仪表盘
+    status: ready
+    roles: [r-owner]
+    domains: [facet]
+    links:
+      changes:
+        - tide-board-usable
+    acceptance:
+      - id: ac-cmw-1
+        given: 一张 failed/blocked 卡且服务端 intervention.available=true
+        when: 在卡片上执行「返工重派」
+        then: 台账新增对应事件（task.requeue/task.forced_redo 类），卡片状态随之更新并在面板上回显新状态；动作失败时显示服务端错误原文，不吞
+      - id: ac-cmw-2
+        given: intervention.available=false（hosted 只读面）
+        when: 打开卡片
+        then: 管理动作入口如实禁用并说明原因（取服务端 reason），而不是隐藏成「不存在」
+
 history:
   - version: 1
     date: 2026-12-11
@@ -368,3 +431,6 @@ history:
   - version: 7
     date: 2026-12-13
     note: us-board-is-usable 挂上 add-progress-digest（用户 2026-12-13：人和 ai 都要能很快理解进展）——digest 命令面与看板视觉面同源
+  - version: 8
+    date: 2026-12-13
+    note: 补「卡片为核心」三条故事（us-card-first-board / us-card-carries-context / us-card-manages-work）——用户 2026-12-13 深夜：以卡片为核心可以构建更好的交互、关联信息展示、任务管理
