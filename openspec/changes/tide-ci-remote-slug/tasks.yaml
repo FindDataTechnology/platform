@@ -14,6 +14,17 @@ tasks:
         target: server/tide-dispatch.js
         expect: "githubSlugOfRemote"
     cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: tide-ci-remote-slug
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: reviewed
+        kind: command-succeeds
+        command: npx openspec validate tide-ci-remote-slug --strict
+    cls: codeable
   - id: "3.1"
     kind: verify
     role: tide-verifier
