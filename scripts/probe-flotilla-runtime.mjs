@@ -18,6 +18,7 @@
 //   node scripts/probe-flotilla-runtime.mjs           # 仅打印摘要，退出码即判词
 
 import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { existsSync, readFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -154,13 +155,15 @@ async function runProbe(opts = {}) {
       manifestPin = manifest?.acpx?.version ?? null;
     }
 
-    // 尝试读取 acpx 包版本
+    // 尝试读取 acpx 包版本。`import("acpx/package.json")` needs an import
+    // attribute on Node >=22 and throws ERR_IMPORT_ATTRIBUTE_MISSING — which a
+    // bare catch turns into "not installed" on a machine that HAS acpx. Read it
+    // through require, which has no such rule.
     let acpxVersion = null;
     try {
-      const acpxPkg = await import("acpx/package.json");
-      acpxVersion = acpxPkg.version;
+      acpxVersion = createRequire(import.meta.url)("acpx/package.json").version ?? null;
     } catch {
-      // acpx 未安装或不是 ESM 可导入
+      // acpx genuinely not installed
       acpxVersion = null;
     }
 

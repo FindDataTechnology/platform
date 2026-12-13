@@ -12,7 +12,7 @@
 
 import { AcpHarnessAdapter } from "./acp.js";
 import { ownAcpConfigDir } from "./acp-config-dir.js";
-import { canonicalHarnessId, getHarness, parseFlotillaTarget } from "../../lib/harness-catalog.js";
+import { FLOTILLA_HARNESS, FLOTILLA_PREFIX, canonicalHarnessId, getHarness, parseFlotillaTarget } from "../../lib/harness-catalog.js";
 
 export const DEFAULT_HARNESS = "dsh";
 
@@ -125,6 +125,16 @@ export function createHarnessRegistry({ acpCommands = {}, acpEnv = {}, log = con
     resolveName(name) {
       const key = String(name ?? "");
       if (harnesses.has(key)) return key;
+      // `flotilla[:profile]` is NEVER resolved through the catalog alias table.
+      // The catalog registers `flotilla:<id>` aliases in a second pass
+      // (lib/harness-catalog.js BY_NAME), so `canonicalHarnessId("flotilla:claude-code")`
+      // is `claude-code`; on a runner whose allowlist carries `acp-claude-code`
+      // (production's only entry) the loop below would return `acp-claude-code`
+      // and the turn would run on the legacy ACP lane — no flotilla session
+      // record, no lease binding, no `detail.flotilla` evidence (review r4
+      // must-fix #1). Short-circuit on the prefix, whitelisted or not: an
+      // unknown profile must reach preflight as unhosted, not as another lane.
+      if (key === FLOTILLA_HARNESS || key.startsWith(FLOTILLA_PREFIX)) return key;
       const canonical = canonicalHarnessId(key);
       if (!canonical) return key;
       for (const n of harnesses.keys()) {
@@ -139,6 +149,21 @@ export function createHarnessRegistry({ acpCommands = {}, acpEnv = {}, log = con
       if (typeof name === "string" && name.startsWith("flotilla:")) return harnesses.get("flotilla")?.kind ?? null;
       return null;
     },
+    /**
+     * Can this runner host the NAME a descriptor carries? `names()` only lists
+     * the registry's own spellings, so a profile-qualified declaration
+     * (`flotilla:doubao`) is never literally in it even though the layer hosts
+     * it. The deploy/preflight door must ask THIS, not `names().includes()`
+     * (task 14.3: descriptor → profile resolution must not read as unknown).
+     */
+    hosts(name) {
+      // One question, one implementation: `hostabilityVerdict` already knows
+      // dsh (built-in), `flotilla[:profile]` (catalog profile whitelist, no
+      // ACP argv) and catalog ids (allowlist + layout). Splitting by
+      // `harnesses.has()` first is how `flotilla:<profile>` used to fall
+      // through to a false negative.
+      return hostabilityVerdict(String(name ?? ""), { acpCommands }).hosted;
+    },
     // Build the adapter for one spawn. `dshFactory` is the manager's
     // constructor closure (it needs clientFactory + private home); an ACP
     // entry builds its own adapter from the allowlisted command. An unknown
@@ -149,7 +174,11 @@ export function createHarnessRegistry({ acpCommands = {}, acpEnv = {}, log = con
     // spawn sites but never forwarded, every facade call declined
     // "not configured" with the executor never reached).
     create(name, { key, spawnSpec, log: childLog = log, onNotify, onMatter, onConnectorCall, onExit, podMembers, budgetCancelGraceMs, turnTimeoutMs, budgetLabel, dshFactory, permissionPolicy = null, policyContext = null }) {
-      const entry = harnesses.get(name);
+      // A profile-qualified flotilla name resolves to the layer's own entry; the
+      // registry key is `flotilla`, the declaration is `flotilla:<profile>` and
+      // `parseFlotillaTarget` below keeps the suffix. Without this fallback the
+      // name is "unknown" even though `hosts()`/`hostabilityVerdict` said yes.
+      const entry = harnesses.get(name) ?? (parseFlotillaTarget(name) ? harnesses.get("flotilla") : undefined);
       if (!entry) {
         throw Object.assign(
           new Error(`this runner cannot host harness '${name}' (available: ${[...harnesses.keys()].join(", ")})`),
@@ -215,5 +244,39 @@ export function createHarnessRegistry({ acpCommands = {}, acpEnv = {}, log = con
         policyContext,
       });
     },
+  };
+}
+
+/**
+ * The manager's harness preflight as ONE pure function (task 14.3): a
+ * descriptor carries a NAME; the runner resolves it to the spelling it hosts
+ * and reports which lane would serve it.
+ *
+ * `flotilla:<profile>` deliberately keeps its profile suffix through
+ * resolution — `create()` parses it — because dropping the suffix here is how
+ * a doubao deployment would silently start the default profile. Hostability is
+ * asked through `hosts()`, the method that understands profile-qualified
+ * names; `names().includes()` would call `flotilla:doubao` unknown even though
+ * the layer hosts it.
+ */
+export function harnessRoute(registry, requestedHarness) {
+  const requested = requestedHarness ?? DEFAULT_HARNESS;
+  // Defense at the consumer, not only at resolveName: a `flotilla` declaration
+  // must reach the flotilla lane BY NAME. Resolving it through the catalog
+  // alias table is how `flotilla:claude-code` became `acp-claude-code` on the
+  // production allowlist and ran the old acp.js lane silently (review r4
+  // must-fix #1). The profile suffix is preserved for `create()`.
+  const flotillaDeclaration = requested === FLOTILLA_HARNESS || String(requested).startsWith(FLOTILLA_PREFIX);
+  const harnessName = flotillaDeclaration
+    ? requested
+    : typeof registry?.resolveName === "function" ? registry.resolveName(requested) : requested;
+  const hosted = typeof registry?.hosts === "function"
+    ? registry.hosts(harnessName)
+    : Boolean(registry?.names?.().includes?.(harnessName));
+  return {
+    requested: String(requested),
+    harnessName,
+    hosted,
+    kind: typeof registry?.kindOf === "function" ? registry.kindOf(harnessName) : null,
   };
 }

@@ -325,24 +325,10 @@ export function attachWorkerPool(ctx, { spawnBridge = null, idleReapMs = IDLE_RE
     if (flotillaTurn && flotillaTurn.ok === false) {
       console.warn(`[worker-pool] flotilla session not bound for ${task.id}: ${flotillaTurn.code ?? "unknown"} ${flotillaTurn.error ?? ""}`.trim());
     }
-    if (flotillaTurn?.ok && typeof ctx.flotillaLinkClaim === "function") {
-      // 6.1, second half: the CLAIM row names the session, so a reader of
-      // task_claims resumes without this worker's memory. Injected on purpose —
-      // this file must not import lib/wave-ledger (the ledger is per-process).
-      try {
-        const linked = await ctx.flotillaLinkClaim(task.id, {
-          claimId: task.claimId ?? task.claim?.claimId ?? null,
-          flotillaSessionId: flotillaTurn.sessionId,
-          acpSessionId: flotillaTurn.record?.acpSessionId ?? null,
-          leaseVersion: flotillaTurn.record?.leaseVersion ?? null,
-        });
-        if (linked && linked.ok === false) {
-          console.warn(`[worker-pool] flotilla session not linked to claim for ${task.id}: ${linked.code ?? "unknown"} ${linked.error ?? ""}`.trim());
-        }
-      } catch (e) {
-        console.warn(`[worker-pool] flotilla claim link failed for ${task.id} (round continues): ${e?.message || e}`);
-      }
-    }
+    // 6.1, second half (the claim row names its session) is NOT done here: the
+    // store reports every successful write to `ctx.flotillaObserve`, which
+    // stamps `task_claims.flotilla_session` (12.2). A manual link here would be
+    // the same column written twice, by two clocks — removed in 14.4.
     let settled = false;
     // Run workbench (fleet-run-workbench §2): the per-run bench acquired below.
     // Null means off / no provider — the byte-identical path.

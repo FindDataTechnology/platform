@@ -129,7 +129,7 @@ export function hostedWorkspaceDisks(entries, feedOwner = "") {
 
 import { scrubbedChildEnv } from "./child.js";
 import { DshHarnessAdapter } from "./harness/dsh.js";
-import { createHarnessRegistry, DEFAULT_HARNESS } from "./harness/registry.js";
+import { createHarnessRegistry, DEFAULT_HARNESS, harnessRoute } from "./harness/registry.js";
 import { createNotifier } from "./notify.js";
 import { createMatters } from "./matters.js";
 import { createConnectorActions } from "./connector-actions.js";
@@ -729,17 +729,19 @@ export class ChildManager {
     // actually hosts the requested harness. An unsupported harness is a
     // PERMANENT error, never a cold-start retry.
     const requestedHarness = typeof entry.metadata?.harness === "string" && entry.metadata.harness ? entry.metadata.harness : DEFAULT_HARNESS;
-    // Older/simple registries (incl. test doubles) may not implement resolveName.
-    const harnessName = typeof this.harnessRegistry.resolveName === "function"
-      ? this.harnessRegistry.resolveName(requestedHarness)
-      : requestedHarness;
+    // Route the descriptor's NAME once (task 14.3): `flotilla:<profile>` keeps
+    // its suffix and is judged hostable through the profile-aware door. The old
+    // `names().includes()` check called every profile-qualified flotilla
+    // declaration "unsupported" even though the layer hosts it.
+    const harnessPick = harnessRoute(this.harnessRegistry, requestedHarness);
+    const harnessName = harnessPick.harnessName;
     if (this.#harnessRejects.has(key) && this.#harnessRejects.get(key) === harnessName) {
       throw Object.assign(
         new Error(`runner does not host harness '${harnessName}' (cached rejection)`),
         { code: "UNSUPPORTED_HARNESS", harness: harnessName, runnerId: this.config.runnerId ?? null },
       );
     }
-    if (!this.harnessRegistry.names().includes(harnessName)) {
+    if (!harnessPick.hosted) {
       this.#harnessRejects.set(key, harnessName);
       throw Object.assign(
         new Error(`runner does not host harness '${harnessName}' (available: ${this.harnessRegistry.names().join(", ")})`),
@@ -772,6 +774,11 @@ export class ChildManager {
             lastErr = null;
             break;
           } catch (e) {
+            // "Unsupported harness" is PERMANENT (see the preflight above): a
+            // fresh process cannot change which lane this runner hosts, so it
+            // must not burn the respawn budget. This is how a flotilla target
+            // whose turn bridge is not wired (task 15.4) refuses once.
+            if (e?.code === "UNSUPPORTED_HARNESS") throw e;
             lastErr = e;
             this.log.warn(`[agent-runner] cold-start attempt ${attempt + 1}/${RESPAWN_ATTEMPTS + 1} for ${route.childKey} failed: ${e?.message || e}`);
           }
@@ -1939,12 +1946,24 @@ export class ChildManager {
     // own materializer and never builds a DSH_HOME; dsh keeps the exact
     // pre-existing pipeline below.
     const requestedHarness = typeof entry.metadata?.harness === "string" && entry.metadata.harness ? entry.metadata.harness : DEFAULT_HARNESS;
-    // Older/simple registries (incl. test doubles) may not implement resolveName.
-    const harnessName = typeof this.harnessRegistry.resolveName === "function"
-      ? this.harnessRegistry.resolveName(requestedHarness)
-      : requestedHarness;
-    if (this.harnessRegistry.kindOf(harnessName) === "acp") {
+    // Same single routing point as the preflight (task 14.3). The profile
+    // suffix survives resolveName; create() is what turns it into spec.profile.
+    const route = harnessRoute(this.harnessRegistry, requestedHarness);
+    const harnessName = route.harnessName;
+    if (route.kind === "acp") {
       return this.#spawnAcpChild(key, entry, harnessName);
+    }
+    if (route.kind === "flotilla") {
+      // Routing is wired (14.3), the TURN BRIDGE is not: FlotillaAcpxAdapter's
+      // surface (createSession/sendPrompt) is not AgentChild's start/turn/stop,
+      // and the shape-change layer must be written against the real acpx export
+      // shape on a machine that has acpx installed (task 15.4 — do not invent
+      // it). Refuse here, before any dsh home materialization, instead of
+      // silently falling through to the dsh pipeline.
+      throw Object.assign(
+        new Error(`harness '${harnessName}' routes to the flotilla session layer, whose turn bridge is not wired yet (task 15.4) — refusing to spawn it on the dsh pipeline`),
+        { code: "UNSUPPORTED_HARNESS", harness: harnessName },
+      );
     }
     const { config } = this;
     const descriptor = entry.metadata;

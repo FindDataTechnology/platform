@@ -115,6 +115,33 @@ test("fake bus: bound → heartbeat → expired → takeover → closed, one sto
   assert.equal((await store.getSession(KEY)).status, "closed");
 });
 
+test("a claim heartbeat event projects task_claims.heartbeat_at, one clock two readers (14.5)", async () => {
+  let now = 1_000;
+  const store = createMemoryStore({ now: () => now });
+  const lease = createLeaseBinding(store, { now: () => now, host: "host-a" });
+  const listener = createLeaseEventListener({ lease, tenantId: KEY.tenantId, cellId: KEY.cellId });
+
+  await listener.handle({ kind: "lease.bound", turn_ref: ADDR, claimId: "lease-1", attempt: 1 });
+
+  // The claim row owns the heartbeat clock: when the event carries its value,
+  // the session stores THAT, not this process's observation time.
+  const beat = await listener.handle({
+    kind: "lease.heartbeat",
+    turn_ref: ADDR,
+    claimId: "lease-1",
+    attempt: 1,
+    heartbeat_at: 1_750,
+  });
+  assert.equal(beat.ok, true);
+  assert.equal((await store.getSession(KEY)).heartbeatTs, 1_750, "session heartbeat is the claim's heartbeat");
+
+  // No claim heartbeat → observation time is the honest fallback, not a
+  // fabricated projection.
+  now = 2_000;
+  await listener.handle({ kind: "lease.heartbeat", turn_ref: ADDR, claimId: "lease-1", attempt: 1 });
+  assert.equal((await store.getSession(KEY)).heartbeatTs, 2_000);
+});
+
 test("after takeover the old owner's events are refused by the existing fence", async () => {
   let now = 1_000;
   const store = createMemoryStore({ now: () => now });

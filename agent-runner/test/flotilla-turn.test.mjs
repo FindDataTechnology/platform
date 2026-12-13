@@ -88,6 +88,32 @@ test("settle: ok → active, interrupted → interrupted, failed → closed", as
   assert.equal(closed.evidence.status, "closed");
 });
 
+test("settle writes the claim's CURRENT heartbeat onto the session (14.5)", async () => {
+  const store = createMemoryStore();
+  const b = binder(store);
+  // The pool's dispatch heartbeat calls heartbeatTask(), which returns the claim
+  // row carrying heartbeat_at — that live value is what settle projects.
+  const bound = await b.begin(TASK);
+  const settled = await b.settle(bound, { ok: true, heartbeatAt: 1_950 });
+  assert.equal(settled.status, "active");
+  const record = await store.getSession(bound.key);
+  assert.equal(record.heartbeatTs, 1_950, "the session stores the claim's clock, not the binder's now()");
+});
+
+test("settle after a long round does not backdate the heartbeat to round start", async () => {
+  // Regression: projecting bound.claimHeartbeatAt (captured at begin) made a
+  // just-succeeded session look 40 minutes stale to reapStale (300s window).
+  let clock = 1_000;
+  const store = createMemoryStore({ now: () => clock });
+  const b = createTurnSessionBinder({ store, host: "host-a", now: () => clock, log: { warn() {} } });
+  const bound = await b.begin({ ...TASK, heartbeatAt: clock }); // claim beat at round start
+  clock += 40 * 60_000; // the round runs 40 minutes
+  const settled = await b.settle(bound, { ok: true }); // no live claim beat supplied
+  assert.equal(settled.status, "active");
+  const record = await store.getSession(bound.key);
+  assert.equal(record.heartbeatTs, clock, "no current claim beat → settle records the observation time, not round start");
+});
+
 test("a worker restart resumes the same conversation instead of starting one", async () => {
   const store = createMemoryStore();
   const b = binder(store);
