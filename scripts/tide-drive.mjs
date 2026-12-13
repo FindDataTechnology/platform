@@ -43,6 +43,7 @@ import os from "node:os";
 import path from "node:path";
 import { runGapScan } from "./lib/blueprint-gap-scan.mjs";
 import { loadTaskPlanFile, planCardSpecs } from "../server/tide-task-plan.js";
+import { planRevives } from "./lib/revive-failed.mjs";
 
 const REPO = process.env.TIDE_DRIVE_REPO || process.cwd();
 const DB = process.env.TIDE_DB || path.join(os.homedir(), ".facet", "tide.db");
@@ -416,10 +417,61 @@ function reclaimOrphans({ maxAgeMs = 45 * 60 * 1000 } = {}) {
   return reclaimed;
 }
 
+// Revive ENVIRONMENT-failed cards in place (b7 2026-12-13): see
+// scripts/lib/revive-failed.mjs for the WHY and the narrow signature list.
+// Runs BEFORE planning so revived rows enter the same round the pool sees.
+function reviveEnvFailed() {
+  const rows = sql(
+    "SELECT task_id, change_id FROM task_ledger WHERE status='failed' AND change_id IS NOT NULL",
+  );
+  if (rows.length === 0) return [];
+  const cards = rows.map((row) => {
+    const [taskId, changeId] = row.split("|");
+    // Merge both evidence shapes (settle error AND the failed transition's
+    // reason): the steward probe fails a card AFTER its turn, so its only
+    // evidence is the transition detail.
+    let lastSettleDetail = null;
+    try {
+      const settle = sql(
+        `SELECT detail FROM task_events WHERE task_id='${taskId.replace(/'/g, "''")}' AND kind='task.settled' ORDER BY at DESC LIMIT 1`,
+      )[0];
+      const transition = sql(
+        `SELECT detail FROM task_events WHERE task_id='${taskId.replace(/'/g, "''")}' AND kind='task.transition' AND json_extract(detail,'$.to')='failed' ORDER BY at DESC LIMIT 1`,
+      )[0];
+      const settleDetail = settle ? JSON.parse(settle) : {};
+      const transitionDetail = transition ? JSON.parse(transition) : {};
+      lastSettleDetail = { ...transitionDetail, ...settleDetail, evidenceRef: settleDetail.evidenceRef ?? null, reason: transitionDetail.reason ?? settleDetail.reason ?? null };
+    } catch { /* unreadable trail = no evidence = no revive */ }
+    return { taskId, changeId, status: "failed", lastSettleDetail };
+  });
+  const reviveCounts = new Map();
+  for (const row of sql(
+    "SELECT task_id, COUNT(*) FROM task_events WHERE kind='task.requeue' AND json_extract(detail,'$.reason')='env_failure_revive' GROUP BY task_id",
+  )) {
+    const [taskId, n] = row.split("|");
+    reviveCounts.set(taskId, Number(n) || 0);
+  }
+  const plan = planRevives(cards, { reviveCounts });
+  const revived = [];
+  for (const r of plan) {
+    try {
+      execFileSync("node", [path.join(REPO, "scripts", "tide.mjs"), "requeue", r.taskId, "--reason", "env_failure_revive", "--db", DB], { encoding: "utf8", timeout: 30_000, stdio: "ignore" });
+      revived.push(r);
+    } catch (e) {
+      console.error(`tide drive: 复活 ${r.taskId} 失败（${r.signature}）：${String(e?.message ?? e).slice(0, 160)}`);
+    }
+  }
+  return revived;
+}
+
 async function main() {
   if (!existsSync(DB)) { console.error(`tide drive: ledger missing at ${DB}`); return 2; }
   const orphans = dryRun ? [] : reclaimOrphans({});
   if (orphans.length) console.log(`tide drive: 回收 ${orphans.length} 张孤儿 running 卡（runner 已死、会话槽已泄漏）：${orphans.join(", ")}`);
+  if (!dryRun) {
+    const revived = reviveEnvFailed();
+    if (revived.length) console.log(`tide drive: 复活 ${revived.length} 张环境级失败卡（failed→ready 原位，证据：${revived.map((r) => `${r.taskId.slice(0, 40)}(${r.signature},第${r.revives + 1}次)`).join("; ")}）`);
+  }
   // Full periodic inspection (user 12-12): superset of reclaimOrphans — also
   // heals terminal-task budget rows. Runs BEFORE planning so the WIP count the
   // planner sees is the real one.
