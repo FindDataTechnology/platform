@@ -13,12 +13,24 @@ taskHarness 的解析（含 rolePref/tiering）上移到 admit 之前（同一 p
 admit 消费它。model 解析（:3255-3266）已经在 dispatch 前做同样的事——把 harness
 解析也上移不引入新语义。
 
-## D3 harnessForRound 的翻转
+## D3 harnessForRound 重写：优先级序 + 逐 harness 余量
 
-翻转本意是「doubao 窗满时把整轮导向 claude」；逐拍翻转的代价是记账抖动。
-改为：doubao 窗满 → 选中 claude（并保持，直到 doubao 窗回落到阈值以下——用
-时间戳判断窗口滚动，而不是每拍重算 clLive<8 的震荡条件）。perHarness 并发上限
-由 admit 的 caps 自然执行，无需 harnessForRound 再插一档。
+翻转本意是「doubao 窗满时把整轮导向 claude」，但现行判据 `clLive<8` 在 18 槽
+稳态下（实测 clLive 10-16）**永不满足**——claude 分支从不触发，doubao 的 30/h
+窗成了整个泵的硬上限（≈30 lane/h vs 18 槽×6-8min 回合需要的 ~150/h，利用率
+~20%）。doubao 窗被翻台卡自己烧满后完全自锁（finddata-39 05:00）。
+
+重写算法（明确规范，1.2 按此实施）：
+
+1. 读 `~/.facet/harness.json` 的 `priority`（当前 ["claude","doubao"]）。
+2. 按 priority 依次检查每个 harness：(a) 其小时窗余量 >0（`openedInWindow <
+   perHarnessPerHour`，unlimited 视为恒有余量）；(b) 其并发未到 perHarness 上限。
+3. 选第一个同时满足 (a)(b) 的 harness；都满 → 返回任一（admit 会拒，但空转
+   至多一拍，且该情形本身是可观测的健康信号）。
+4. 删除 `clLive<8` 与 `win>=28` 两个硬编码；「翻转」消失——路由是余量的纯函数，
+   窗口滚动即自然恢复。
+
+perHarness 并发上限由 admit 的 caps 自然执行，无需 harnessForRound 再插一档。
 
 ## D4 steward 硬编码
 
