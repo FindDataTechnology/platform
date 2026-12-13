@@ -151,7 +151,10 @@ test("doubao 窗满 + 声明 claude 的卡：claude 记账通过，无声明卡�
   const plainRefusals = db.prepare("SELECT task_id, reason FROM session_budget_refusals WHERE task_id = ?").all("bl-plain--1.1");
   assert.equal(plainRefusals.length, 1, `plain refused once — ${r.stderr}`);
   assert.equal(plainRefusals[0].reason, "max-new-per-hour-for-harness", "doubao 的小时窗真的满了（负例来自真实闸）");
-  assert.equal(db.prepare("SELECT status FROM task_ledger WHERE task_id = ?").get("bl-plain--1.1").status, "offered");
+  // 拒绝成立即事实；波关闭后卡由 stale-offered-reclaim 回收成 queued，
+  // 所以断言「不在 live 态」而不是某一个具体驻留态（2026-12-14 shard 红）。
+  const plainStatus = db.prepare("SELECT status FROM task_ledger WHERE task_id = ?").get("bl-plain--1.1").status;
+  assert.ok(!["running", "done", "blocked"].includes(plainStatus), `plain refused, not dispatched (status=${plainStatus})`);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM session_budget WHERE task_id = ?").get("bl-plain--1.1").n, 0);
 
   // 正例：声明 claude 的卡按 claude 记账并真的派发（claim + 终态关闭）。
