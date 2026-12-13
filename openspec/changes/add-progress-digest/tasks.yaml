@@ -1,0 +1,57 @@
+version: 1
+change: add-progress-digest
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: add-progress-digest
+    files:
+      - scripts/tide-digest.mjs
+      - scripts/lib/progress-digest.mjs
+      - scripts/lib/progress-digest.test.mjs
+    acceptance:
+      - id: digest-json-shape
+        kind: command-succeeds
+        command: node scripts/tide-digest.mjs --json
+      - id: classify-unit-green
+        kind: command-succeeds
+        command: node --test scripts/lib/progress-digest.test.mjs
+    cls: codeable
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: add-progress-digest
+    files:
+      - scripts/tide.mjs
+      - decisions.md
+    needs: ["1.1"]
+    acceptance:
+      - id: tide-digest-verb
+        kind: command-succeeds
+        command: node scripts/tide.mjs digest
+      - id: decisions-file-shape
+        kind: command-succeeds
+        command: node -e "const s=require('fs').readFileSync('decisions.md','utf8'); if(!/^- \[ \] .+ · 需.+ · \d{4}-\d{2}-\d{2}/m.test(s)) process.exit(1)"
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: add-progress-digest
+    needs: ["1.2"]
+    files: []
+    acceptance:
+      - id: review-verdict
+        kind: file-contains
+        target: openspec/changes/add-progress-digest/notes/review.md
+        expect: "verdict: pass"
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: add-progress-digest
+    needs: ["2.1"]
+    files: []
+    acceptance:
+      - id: verify-verdict
+        kind: file-contains
+        target: openspec/changes/add-progress-digest/notes/verify.md
+        expect: "verdict: pass"
