@@ -120,6 +120,16 @@ import { buildCiNotApplicableProbe, NO_CI_PREDICATE_REASON } from "../server/tid
 // 一次就是「白名单过滤失效，越界文件被补进 commit」。
 import { fileInWhitelist } from "../server/tide-convergence.js";
 import { TASK_FIELDS } from "../server/tide-task-fields.js";
+// 段常驻 worker（tide-card-flow-pipeline 3.4）：策略与事件形状在 lib 里，
+// 这里只做会话 admit/close 与台账落事件——lib 不认识 wave-ledger。
+import {
+  SEGMENT_WORKER_EVENT,
+  SegmentWorkerPool,
+  defaultSegmentOf as segmentOfCard,
+  segmentIdleTimeoutMs,
+  segmentResidentEnabled,
+  segmentWorkerExitActions,
+} from "../lib/segment-worker.js";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -3560,6 +3570,49 @@ const budgetLimits = sessionBudgetLimits();
 // run-local on purpose; a fresh run has a fresh budget parent).
 const immediateDeaths = createImmediateDeathTracker();
 const openBudgetSessions = new Set();
+
+// ── 段常驻 worker（tide-card-flow-pipeline 3.4，spec「段工人常驻化」）─────────
+// 病 3：会话按「一张卡一个」发，同一段连续三张卡各起一个 worker（实测 74
+// sessions/h），台账分不清常驻与逐卡新建。修法：每段一个跨卡存活的 worker，
+// 同段连续 N 张卡共用一个已 admit 的会话（start 1 次 / card N 次），空置超过
+// idle 超时（缺省 300s）或 run 结束才退出，退出 MUST 落
+// `segment_worker.idle_exit`（spec）。`TIDE_SEGMENT_RESIDENT=0` 回落逐卡新建
+// 且不落 segment_worker.* 事件——回落即现行行为（回滚演练 4.1）。
+const segmentWorkers = new SegmentWorkerPool({
+  resident: segmentResidentEnabled(),
+  idleTimeoutMs: segmentIdleTimeoutMs(),
+  // 台账按 run 判常驻（lib/segment-worker.js::residencyOfEvents）：run 结束必
+  // drain，跨 run 聚合的 starts 恒 > 1，不切片判据在真实台账上恒红。run 身份
+  // 就是本次 run 的预算父 id（per-run，不跨 run 累积）。
+  runId: budgetParentId,
+  // 段判定只留一份真源：lib 的 defaultSegmentOf（merge 卡按 --merge 后缀，与
+  // 台账 kind='review' 同语义）。
+  segmentOf: segmentOfCard,
+  sessionIdFor: ({ segment, seq, at }) => `${budgetParentId}:segment:${segment}:${seq}:${at}`,
+});
+/** worker 退出的一半动作：关会话、摘出清理集合、把 idle_exit 落到它服务的最后一张卡上。 */
+function releaseSegmentWorkerExits(exits = []) {
+  // 「关哪个会话、事件落在哪张卡」由 lib 编译（segmentWorkerExitActions，有单测）；
+  // 这里只做 IO，避免脚本里再写一份「落哪张卡」的判断（写错就是静默消失）。
+  const actions = segmentWorkerExitActions(exits);
+  for (const act of actions) {
+    try { closeSession({ sessionId: act.sessionKey }); } catch { /* exit path: never mask the exit */ }
+    openBudgetSessions.delete(act.sessionKey);
+    if (act.taskId) recordTaskEvent(act.taskId, act.kind, { detail: act.detail });
+    console.log(
+      `[tide-run-backlog] segment ${act.segment}: worker ${act.worker} 退出（${act.reason}，空置 ${Math.round((act.idleMs ?? 0) / 1000)}s，服务 ${act.detail?.cards ?? "?"} 张）——${act.kind}`,
+    );
+  }
+  return actions.length;
+}
+/** 观察点：一轮派发结束后看各段是否已空置超时。 */
+function sweepIdleSegmentWorkers() {
+  return releaseSegmentWorkerExits(segmentWorkers.sweepIdle().exits);
+}
+/** run 结束：还活着的 worker 全部退出留事件（不发事件的退出就是静默消失）。 */
+function drainSegmentWorkers() {
+  return releaseSegmentWorkerExits(segmentWorkers.drain().exits);
+}
 function closeOpenBudgetSessions() {
   for (const sessionId of openBudgetSessions) {
     try { closeSession({ sessionId }); } catch { /* exit path: never mask the exit */ }
@@ -3803,6 +3856,7 @@ for (const task of toDispatch) {
   // (2026-12-14: the per-dispatch refactor declared it inside the try and the
   // finally read it out of scope — biome noUndeclaredVariables).
   let sessionId = null;
+  let persistent = false;
   try {
     // The worker edits (and the deliverable probe reads) the run worktree
     // — for a cross-repo child that is the child's own repo.
@@ -3823,16 +3877,34 @@ for (const task of toDispatch) {
     baselineOf(taskCwd);
     // Hold before the claim exists is harmless; drop-by-absence is a no-op.
     claims.hold(task.taskId, dispatchAgent);
-    // ── Real admit: exactly one admitSession per card, right before dispatch ──
+    // 段常驻 worker（3.4）：先问「这张卡是新起一个段 worker，还是复用本段
+    // 活着的那个」。lease 同时结算本段已超时空置的旧 worker（先退出再起新的，
+    // 否则新会话会被旧 worker 的退出动作误关）。
+    const lease = segmentWorkers.lease(task);
+    releaseSegmentWorkerExits(lease.exits);
+    if (lease.action === "card") {
+      // 复用：会话早已 admit 且开着，这里不再走预算 admit——这正是「会话数 =
+      // 段数而不是卡数」省下来的那一次。会话由 worker 持有，卡结束时也不关。
+      for (const ev of lease.events) recordTaskEvent(task.taskId, ev.kind, { detail: ev.detail });
+      console.log(`[tide-run-backlog] ${task.taskId}: 复用 ${lease.segment} 段 worker ${lease.worker}（${SEGMENT_WORKER_EVENT.card}）`);
+      admittedThisRun.add(task.taskId);
+      admittedWaiting.delete(task.taskId);
+      openBudgetSessions.add(lease.sessionKey);
+      sessionId = lease.sessionKey;
+      persistent = true;
+    }
+    // Real admit: exactly one admitSession per NEW worker, right before dispatchTask ──
     // Window counting, harness caps, children caps — all enforced here, once.
     // A card pre-admitted when a slot freed mid-precheck already owns a session;
-    // do not admit twice (that would double-count the window).
-    sessionId = task.__preAdmitted ?? `${budgetParentId}:task:${task.taskId}:${Date.now()}`;
+    // do not admit twice (that would double-count the window). A reused segment
+    // worker likewise already owns an open session (tide-card-flow-pipeline 3.4).
     // 记账域 = 这张卡的真实执行 harness（tide-harness-accounting-per-card D1）：
     // agent 列与 per-harness 并发/小时窗限额都取 resolveCardHarness 的答案，
     // 轮级 resolvedHarnessName 只是无卡级信息时的兜底（卡未声明且档位落到
     // 轮级默认时，tiering/rolePref 的兜底本身就等于它）。旧写法把轮级 harness
     // 写进 agent 列：声明 claude 的卡落在 doubao 拍时被 doubao 窗误杀（病历）。
+    if (!persistent) {
+    sessionId = task.__preAdmitted ?? `${budgetParentId}:task:${task.taskId}:${Date.now()}`;
     const cardExec = resolveCardHarness(task);
     const cardCaps = harnessLimitFor({ name: cardExec.harness, config: harnessConfig });
     const admit = task.__preAdmitted ? { ok: true, live: 0, openedInWindow: 0 } : admitSession({
@@ -3846,6 +3918,9 @@ for (const task of toDispatch) {
       total: cardCaps.total,
     });
     if (!admit.ok) {
+      // worker 没活过：丢弃 lease 起的那个，不留 idle_exit（无人可退出），
+      // 也不占 live 名额——下一张卡重新 start 会换新会话 id。
+      segmentWorkers.abandon(lease);
       budgetRefusals.push({ taskId: task.taskId, reason: admit.reason, live: admit.live, openedInWindow: admit.openedInWindow });
       refusalReasonOf.set(task.taskId, admit.reason);
       refusedThisRun.add(task.taskId);
@@ -3856,10 +3931,18 @@ for (const task of toDispatch) {
       continue;
     }
     admittedThisRun.add(task.taskId);
-    dispatchedThisRound += 1;
+    // start 的会话归 worker 持有：卡结束不关（跨卡复用），退出点只有
+    // idle_exit / drain / 信号清理。
+    if (lease.action === "start") {
+      for (const ev of lease.events) recordTaskEvent(task.taskId, ev.kind, { detail: ev.detail });
+      console.log(`[tide-run-backlog] ${task.taskId}: 起 ${lease.segment} 段常驻 worker ${lease.worker}（${SEGMENT_WORKER_EVENT.start}）`);
+      persistent = true;
+    }
     openBudgetSessions.add(sessionId);
     admittedWaiting.delete(task.taskId);
+    }
     const deathClockStart = Date.now();
+    dispatchedThisRound += 1;
     const outcome = await dispatchTask({
           taskId: task.taskId,
           agent: dispatchAgent,
@@ -4035,11 +4118,24 @@ for (const task of toDispatch) {
         // lost the race). Idempotent by construction.
         claims.release(task.taskId);
         if (sessionId) {
-          closeSession({ sessionId });
-          openBudgetSessions.delete(sessionId);
+          // 常驻段 worker 的会话归 worker 持有：卡结束不关，交给 idle_exit /
+          // drain / 信号清理（3.4）。回落路径 (persistent=false) 逐卡关，与现行
+          // 行为字节一致。
+          if (!persistent) {
+            closeSession({ sessionId });
+            openBudgetSessions.delete(sessionId);
+          } else {
+            // 空置从「卡结束」起算，不是从「卡开始」：一次回合 5–20 分钟，
+            // 从开始起算会把长回合误判成空置超时、worker 每卡重建（常驻判据
+            // 在真实数据上恒红）。
+            segmentWorkers.touch(segmentOfCard(task));
+          }
         }
       }
     }
+    // 段工人的空置观察点：一轮派发结束，各段队列此刻的「空」才有意义；
+    // 超时未用的 worker 在这里退出并留 idle_exit（spec 场景 2）。
+    sweepIdleSegmentWorkers();
       // ── settle 之后再取（G14 的修法本体）────────────────────────────────
       // Every admitted task has settled by now (a turn that threw still lands a
       // settle inside dispatchTask), so a needs edge may have just become
@@ -4075,6 +4171,10 @@ for (const task of toDispatch) {
     }
   } finally {
     clearInterval(beat);
+    // run 结束 = worker 的最后一个退出点：还活着的段 worker 全部关会话并落
+    // `segment_worker.idle_exit`（reason=run_end）。「退出 MUST 留事件，MUST NOT
+    // 静默消失」——run 结束的退出也算退出。
+    try { drainSegmentWorkers(); } catch { /* exit path: never mask the exit */ }
   }
   // ── bundle 一致性闸：收编路径的末尾（tide-bundle-coherence-gate 1.1）────────
   // 放在 round 全部结束之后、报告之前：判的是「这一批的交付」，一次构建 + 一次
