@@ -13,7 +13,7 @@
 # 只含本文件；单侧挂链接会让 `check-product-blueprint changes --strict` 判红。
 # 故事↔change 的接线留给后续卡（补各 change proposal 的 stories: 后在此登记）。
 schema: product-blueprint/v1
-version: 3
+version: 4
 updated: 2026-12-12
 
 vision: >-
@@ -196,6 +196,9 @@ user_stories:
     so_that: 机器不会被并行打爆，越界改动不会被静默吞掉
     status: ready
     roles: [r-operator]
+    links:
+      changes:
+        - tide-budget-slot-discipline
     acceptance:
       - id: A1
         given: 已有派发被预算拒绝的记录（实例：bl-tide-portable-onboarding--2.1，reason=max-new-per-hour）
@@ -248,6 +251,10 @@ user_stories:
         given: 一个非 claude 的 ACP harness（如 codex）
         when: 按技能说明发起一轮 tide 派发
         then: 会话正常建立并产出卡交付；出现启动超时/resume 不兼容时技能里写明对应处置
+      - id: A3
+        given: 一个串行派发的 lane（for…await 逐卡运行），其中若干卡尚在队列等待
+        when: 观察 session_budget 的 open 行与 task_ledger 的 running 行（`tide budget status --json` 对照 `tide list --status running`）
+        then: open 会话数 = 真在跑的卡数（排队卡不占 live 槽）；2026-12-13 实测 11 open vs 7 running（4 个排队卡虚占槽、free=0 饿死 26 张 offered 卡）即判红
 
 history:
   - version: 1
@@ -259,3 +266,6 @@ history:
   - version: 3
     date: 2026-12-13
     note: 补 us-tide-harness-usage-skill 故事——change add-tide-harness-usage-skill 的 proposal 与 acceptance 早已引用该 id，蓝图侧此前缺行（单侧登记，正是 changes --strict 要抓的形态）；本版补齐 links.changes 双向登记
+  - version: 4
+    date: 2026-12-13
+    note: us-tide-budget-and-whitelist 增 A3（串行 lane 的排队卡不得虚占 live 槽——当日两次实测 11 open vs 7 running）+ links.changes 挂 tide-budget-slot-discipline
