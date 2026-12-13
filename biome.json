@@ -19,7 +19,7 @@
 			"!connect-app",
 			"!resources",
 			"!dist",
-			"!!dist-opensource",
+			"!dist-opensource",
 			"!web/dist",
 			"!test-results",
 			"!tmp",
