@@ -258,3 +258,65 @@ test("ready + gate missing acceptance → still reclaimed (negative)", () => {
   assert.equal((out.skipCiPending ?? []).length, 0);
   assert.deepEqual(out.reclaimed, ["bl-y--1.1"]);
 });
+
+test("blocked + latest gate missing==[ci] → skip_ci_pending (red-snapshot judged wait)", () => {
+  const built = [{ taskId: "bl-z--1.1", change: "z", card: {} }];
+  const out = reclaimAndRegister(built, {
+    getTask: () => ({ taskId: "bl-z--1.1", status: "blocked" }),
+    deleteTask: () => ({ ok: true }),
+    registerTideCard: () => {},
+    offerTask: () => {},
+    recordEvent: () => {},
+    needsSatisfied: () => true,
+    treeChangedSinceOf: () => false,
+    ciOnlyPendingOf: () => false, // not the ready shape
+    ciWaitGateOf: (row) => row.status === "blocked",
+  });
+  assert.deepEqual(out.skipCiPending, ["bl-z--1.1"]);
+  assert.equal((out.skipBlocked ?? []).length, 0);
+});
+
+test("queued/offered + missing==[ci] also skip (heal output shape — the 06:48 loop)", () => {
+  for (const status of ["queued", "offered"]) {
+    const built = [{ taskId: `bl-q--${status}`, change: "q", card: {} }];
+    const out = reclaimAndRegister(built, {
+      getTask: () => ({ taskId: `bl-q--${status}`, status }),
+      deleteTask: () => ({ ok: true }),
+      registerTideCard: () => {},
+      offerTask: () => {},
+      recordEvent: () => {},
+      needsSatisfied: () => true,
+      treeChangedSinceOf: () => true,
+      ciOnlyPendingOf: () => false,
+      ciWaitGateOf: (row) => ["queued", "offered", "ready", "blocked"].includes(row.status),
+    });
+    assert.deepEqual(out.skipCiPending, [`bl-q--${status}`], `status=${status} must skip`);
+    assert.equal(out.reclaimed.length, 0);
+  }
+});
+
+test("evidence_ref carries the prior gate across re-register cycles (cascade-proof read)", () => {
+  // deleteTask CASCADEs task_events, so after a recycle the event trail is
+  // EMPTY while evidence_ref (written by completeTask) still names missing=[ci].
+  const built = [{ taskId: "bl-r--1.1", change: "r", card: {} }];
+  const out = reclaimAndRegister(built, {
+    getTask: () => ({
+      taskId: "bl-r--1.1",
+      status: "queued",
+      evidenceRef: { verdict: "unknown", missing: ["ci"], checks: [] },
+    }),
+    deleteTask: () => ({ ok: true }),
+    registerTideCard: () => {},
+    offerTask: () => {},
+    recordEvent: () => {},
+    needsSatisfied: () => true,
+    treeChangedSinceOf: () => true,
+    ciOnlyPendingOf: () => false,
+    ciWaitGateOf: (row) => {
+      const ev = row.evidenceRef ?? {};
+      return Array.isArray(ev.missing) && ev.missing.length === 1 && ev.missing[0] === "ci";
+    },
+  });
+  assert.deepEqual(out.skipCiPending, ["bl-r--1.1"]);
+  assert.equal(out.reclaimed.length, 0);
+});

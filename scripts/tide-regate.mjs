@@ -287,7 +287,7 @@ async function main() {
     // F33: the re-judged verdict must also reach the snapshot admit reads —
     // a gate event alone left a done card's evidenceRef.gateVerdict stale
     // (mig61 1.1/2.3: regate pass, admit still missing `<task>:gate`).
-    refreshEvidenceGate(taskId, { verdict: gate.verdict });
+    refreshEvidenceGate(taskId, { verdict: gate.verdict, missing: gate.missing ?? [], checks: gate.checks });
   }
 
   // F21: a verify card files its verdict into the row admit reads. Only

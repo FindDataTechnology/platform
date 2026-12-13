@@ -14,12 +14,21 @@ import os from "node:os";
 import path from "node:path";
 
 const __wbTestDir = fs.mkdtempSync(path.join(os.tmpdir(), "wb-view-"));
+const __wbDbFile = path.join(__wbTestDir, "fleets.db");
 
 const w = await import("../../lib/wave-ledger.js");
-w.configureWaveLedgerDb(path.join(__wbTestDir, "fleets.db"));
+w.configureWaveLedgerDb(__wbDbFile);
 const { buildWaveView, computeStale } = await import("./index.js");
 
+// The ledger connection is a PROCESS-WIDE singleton, and scripts/
+// test-runner-modules-load.mjs imports every lib/server test as a module —
+// another suite's top-level configure can claim it AFTER ours ran (measured
+// shard 8, 2026-12-14: wipUsed counted a foreign wave's claim, 1 !== 2).
+// Re-pin our own db before each test; configure is idempotent.
+const pin = () => w.configureWaveLedgerDb(__wbDbFile);
+
 test("无 open 波次 ⇒ 诚实空态，不渲染空表格不补零", () => {
+  pin();
   const vm = buildWaveView({ db: {}, now: 1_000_000 });
   assert.equal(vm.wave, null);
   assert.equal(vm.empty?.reason, "no_open_wave");
@@ -28,6 +37,7 @@ test("无 open 波次 ⇒ 诚实空态，不渲染空表格不补零", () => {
 });
 
 test("有波次 ⇒ 四栏都有真实数据", () => {
+  pin();
   const wave = w.createWave({ capacity: 3 });
   w.setWaveClusters(wave.waveId, [
     { clusterId: "C1", changeIds: ["c1", "c2"], sharedFiles: ["server.js"], width: 2 },
@@ -46,6 +56,7 @@ test("有波次 ⇒ 四栏都有真实数据", () => {
 });
 
 test("簇泳道带持有者与已运行时长", () => {
+  pin();
   const wave = w.createWave({ capacity: 2 });
   w.setWaveClusters(wave.waveId, [{ clusterId: "H1", changeIds: ["x"], width: 1 }]);
   w.claimCluster(wave.waveId, "H1", "impl-A", "implementer", "brA");
@@ -57,6 +68,7 @@ test("簇泳道带持有者与已运行时长", () => {
 });
 
 test("WIP 使用率与直接 SQL 复算相等（数字可复算）", () => {
+  pin();
   const wave = w.createWave({ capacity: 2 });
   w.setWaveClusters(wave.waveId, [
     { clusterId: "W1", changeIds: ["a"], width: 1 },
@@ -72,6 +84,7 @@ test("WIP 使用率与直接 SQL 复算相等（数字可复算）", () => {
 });
 
 test("打回轮次分布覆盖全部 change（含 0 轮）", () => {
+  pin();
   const wave = w.createWave({ capacity: 3 });
   w.setWaveClusters(wave.waveId, [{
     clusterId: "R1",
@@ -91,6 +104,7 @@ test("打回轮次分布覆盖全部 change（含 0 轮）", () => {
 });
 
 test("打回理由逐条可读（页面显示的素材）", () => {
+  pin();
   const wave = w.createWave({ capacity: 1 });
   w.setWaveClusters(wave.waveId, [{ clusterId: "D1", changeIds: ["dc"], width: 1 }]);
   w.recordReview(wave.waveId, {
@@ -107,6 +121,7 @@ test("打回理由逐条可读（页面显示的素材）", () => {
 });
 
 test("CI 结论取不到时如实标 unknown，不猜绿", () => {
+  pin();
   const wave = w.createWave({ capacity: 1 });
   w.setWaveClusters(wave.waveId, [{ clusterId: "M1", changeIds: ["mc"], width: 1 }]);
   w.claimCluster(wave.waveId, "M1", "i", "implementer", "b");
@@ -118,6 +133,7 @@ test("CI 结论取不到时如实标 unknown，不猜绿", () => {
 });
 
 test("岗位空列表时 posts 为空数组（不是 [null]）", () => {
+  pin();
   const wave = w.createWave({ capacity: 1 });
   w.setWaveClusters(wave.waveId, [{ clusterId: "P1", changeIds: ["p"], width: 1 }]);
   const vm = buildWaveView({ db: {}, now: Date.now() });
@@ -125,6 +141,7 @@ test("岗位空列表时 posts 为空数组（不是 [null]）", () => {
 });
 
 test("token 无记录时标 unknown，不补零", () => {
+  pin();
   const wave = w.createWave({ capacity: 1 });
   w.setWaveClusters(wave.waveId, [{ clusterId: "T1", changeIds: ["t"], width: 1 }]);
   const dbStub = {
@@ -139,6 +156,7 @@ test("token 无记录时标 unknown，不补零", () => {
 });
 
 test("running 回合让岗位显示运行中并计时", () => {
+  pin();
   const wave = w.createWave({ capacity: 1 });
   w.setWaveClusters(wave.waveId, [{ clusterId: "X1", changeIds: ["x"], width: 1 }]);
   const now = Date.now();
@@ -155,6 +173,7 @@ test("running 回合让岗位显示运行中并计时", () => {
 });
 
 test("每个读数都带可追源定位", () => {
+  pin();
   const wave = w.createWave({ capacity: 1 });
   w.setWaveClusters(wave.waveId, [{ clusterId: "S1", changeIds: ["s"], width: 1 }]);
   const vm = buildWaveView({ db: {}, now: Date.now() });
@@ -166,6 +185,7 @@ test("每个读数都带可追源定位", () => {
 // ── 1.3: stale 判据测试 ─────────────────────────────────────────────────────
 
 test("wave.stale.isStale = true 超过阈值（默认 2h）", () => {
+  pin();
   const wave = w.createWave({ capacity: 1 });
   w.setWaveClusters(wave.waveId, [{ clusterId: "S1", changeIds: ["s"], width: 1 }]);
   // wave.startedAt 约等于创建时刻；构造 now 比 startedAt 晚 3h，模拟无活动 3h
@@ -179,6 +199,7 @@ test("wave.stale.isStale = true 超过阈值（默认 2h）", () => {
 });
 
 test("wave.stale.isStale = false 在阈值内（有近期回合活动）", () => {
+  pin();
   const wave = w.createWave({ capacity: 1 });
   w.setWaveClusters(wave.waveId, [{ clusterId: "S2", changeIds: ["s"], width: 1 }]);
   const startedAtMs = Date.parse(wave.startedAt);
@@ -193,6 +214,7 @@ test("wave.stale.isStale = false 在阈值内（有近期回合活动）", () =>
 });
 
 test("wave.stale.isStale = false 在阈值内（无回合但 wave 刚创建）", () => {
+  pin();
   const wave = w.createWave({ capacity: 1 });
   w.setWaveClusters(wave.waveId, [{ clusterId: "S3", changeIds: ["s"], width: 1 }]);
   const startedAtMs = Date.parse(wave.startedAt);
@@ -205,6 +227,7 @@ test("wave.stale.isStale = false 在阈值内（无回合但 wave 刚创建）",
 });
 
 test("STALE_MS 环境变量可覆盖阈值（通过 computeStale 直接验证）", () => {
+  pin();
   // computeStale 内部每次读 process.env.TIDE_WAVE_STALE_MS，无需重新 import
   const original = process.env.TIDE_WAVE_STALE_MS;
   process.env.TIDE_WAVE_STALE_MS = "3600000"; // 1h
@@ -226,6 +249,7 @@ test("STALE_MS 环境变量可覆盖阈值（通过 computeStale 直接验证）
 // ── 1.4: 打回分布之和 = change 总数（buildWaveView 也要覆盖） ────────────────
 
 test("buildWaveView: 打回轮次分布之和等于 change 总数", () => {
+  pin();
   const wave = w.createWave({ capacity: 3 });
   w.setWaveClusters(wave.waveId, [{
     clusterId: "R2",

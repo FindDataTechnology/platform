@@ -778,7 +778,7 @@ export function makeNeedsSatisfied({ getTask, listTaskEvents, latestGateEvent } 
  */
 export function reclaimAndRegister(
   built = [],
-  { getTask, deleteTask, registerTideCard, offerTask, recordEvent, forceRedo = new Set(), needsSatisfied, treeChangedSinceOf = null, ciOnlyPendingOf = null, log = () => {} } = {},
+  { getTask, deleteTask, registerTideCard, offerTask, recordEvent, forceRedo = new Set(), needsSatisfied, treeChangedSinceOf = null, ciOnlyPendingOf = null, ciWaitGateOf = null, log = () => {} } = {},
 ) {
   const out = { registered: [], reclaimed: [], skipped: [], skipBlocked: [], forced: [], error: null };
   for (const b of built) {
@@ -795,7 +795,17 @@ export function reclaimAndRegister(
     // whole round for a verdict that only an external event (a snapshot covering
     // the commit, or a merge) can change. Skip it like the blocked guard does;
     // the CI reader / steward own the heal.
-    const action = !forced && existing && typeof ciOnlyPendingOf === "function" && ciOnlyPendingOf(existing)
+    // Two faces of the same wait: ciOnlyPendingOf covers ready/done (the
+    // settle-ok→ready shape); ciWaitGateOf covers BLOCKED rows whose ONLY
+    // unsatisfied check is ci (the reader judged them with a red snapshot —
+    // measured finddata-39 06:44: ci-ancestry 1.1 was blocked at 06:30 by a
+    // red-snapshot re-judge, and the guard's tree-unchanged path did not fire,
+    // so it re-ran whole rounds; the gate it showed was just its birth gate).
+    const ciWait = !forced && existing && (
+      (typeof ciOnlyPendingOf === "function" && ciOnlyPendingOf(existing))
+      || (typeof ciWaitGateOf === "function" && ciWaitGateOf(existing))
+    );
+    const action = ciWait
       ? "skip_ci_pending"
       : reclaimDecision({ status: existing?.status ?? null, forced, treeChangedSince });
     if (action === "skip_done") {
@@ -2349,7 +2359,7 @@ try { mkdirSync(path.dirname(dbPath), { recursive: true }); } catch {}
 
 const {
   configureWaveLedgerDb, createWave, closeWave, deleteTask, offerTask, getTask, listTaskLedger,
-  listTaskOffers, listTaskEvents, listWaves, admitSession, closeSession, sessionBudgetStatus, sessionBudgetLimits, settleTask, recordTaskEvent,
+  listTaskOffers, listTaskEvents, listWaves, admitSession, closeSession, sessionBudgetStatus, sessionBudgetLimits, settleTask, recordTaskEvent, getWaveDb,
   // 岗位产物探针（tide-role-product-probe 1.1）：审核行的任务级读面 + 改判写面。
   listReviews, refuseTaskForMissingRoleProduct, ROLE_PRODUCT_MISSING,
 } = await import("../lib/wave-ledger.js");
@@ -3234,6 +3244,31 @@ const written = reclaimAndRegister(built, {
   needsSatisfied,
   treeChangedSinceOf: changeTreeChangedSinceOf,
   ciOnlyPendingOf: (row) => ciOnlyGatePendingOf(row.taskId, row, latestGateEvent(listTaskEvents(row.taskId))).pending === true,
+  ciWaitGateOf: (row) => {
+    const activeClaimOf = (taskId) => {
+      try { return Boolean(getWaveDb().prepare("SELECT id FROM task_claims WHERE task_id = ? AND status = 'active'").get(taskId)); } catch { return true; }
+    };
+    // ANY non-terminal row whose latest gate is missing ONLY ci is waiting on
+    // an external fact, not work. Two readers, because deleteTask CASCADEs
+    // task_events: the event trail dies before the next decision, but the ROW's
+    // evidence_ref (the gate summary completeTask wrote) survives re-register
+    // cycles only until the row itself is deleted — so check both; either
+    // saying "missing only ci" is enough (finddata-39 06:54: board-usable--1.1
+    // showed 0 gate events on the re-registered row while its prior evidence_ref
+    // said unknown/[ci]).
+    const d = latestGateEvent(listTaskEvents(row.taskId));
+    const ev = row?.evidenceRef && typeof row.evidenceRef === "object" ? row.evidenceRef : {};
+    const missing = Array.isArray(d?.missing) ? d.missing : (Array.isArray(ev.missing) ? ev.missing : []);
+    const verdict = d?.verdict ?? ev.gateVerdict ?? ev.verdict ?? null;
+    const normal = missing.length === 1 && missing[0] === "ci" && (verdict === null || verdict === "unknown" || verdict === "block");
+    // running joins ONLY when no live claim holds it — a live claim is a turn
+    // actually executing, not a wait.
+    const statusOk = ["queued", "offered", "ready", "blocked"].includes(String(row.status ?? ""))
+      || (row.status === "running" && !activeClaimOf(row.taskId));
+    // Escape hatches: --force-redo (checked above via `forced`) and the CI
+    // reader's green-snapshot re-judge.
+    return normal && statusOk;
+  },
   log: (line) => console.log(`[tide-run-backlog] ${line}`),
 });
 if (written.error) {
