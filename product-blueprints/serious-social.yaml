@@ -1,0 +1,265 @@
+# 产品蓝图：serious-social（识律 · 严肃社交 / 智语）
+#
+# 依据（每条现状断言都带仓内路径，按 tide-recon 三纪律可复现）：
+# - web/public/domains.json:622-893  serious-social 领域条目：line=lex（:629）、public（:624、:638）、
+#   label=严肃社交（智语）（:625）、tagline=批量情感评分（:627）、entry=zhiyu.finddatatech.cloud（:632-637）、
+#   problem（:644-645）、3 条 outcomes（:646-659）、included.mcp=[fd-sentiment]（:698-707）、
+#   boundaries（:708-717）、distinct（:732-733）、3 条 solves（:734-765）、uses=[sentiment]（:766-768）
+# - web/public/domains.json:770-833  demo：prompt（:772）、页面截图 captured_at 2026-11-29（:773-780）、
+#   expected source=fd-sentiment/list_scores MCP、as_of=2026-12-06（:796-801）、
+#   sample.body 为真实 list_scores 输出（:821-826），channel_evidence product 2026-11-30「zhiyu 200」（:827-832）
+# - web/public/domains.json:834-846  status.kind=available / last_verified=2026-11-30（:834-838）；
+#   evidence.public_ok=true / click_ok=true / fresh=true，checked_at 2026-12-06（:839-846）
+# - web/public/domains.json:854-865  faces：gateway_mcp https://mcp.finddatatech.cloud/fd-sentiment/、
+#   web https://zhiyu.finddatatech.cloud/（两者 verified_at 2026-11-30）
+# - web/public/domains.json:4574-4600  能力轴 sentiment：fd-sentiment 暴露 list_scores，智语官网为产品面，
+#   used_by=[serious-social]（:4595-4597）
+# - market-catalog.json:264-273  fd-sentiment 在册：configTemplate.url=https://mcp.finddatatech.cloud/fd-sentiment/mcp、
+#   Authorization: Bearer <token>（:271-273）；描述称「8 工具/5 组全 commercial」+ evidence_spans 必填且 quote 为
+#   原文逐字子串 + 幂等键 (doc_id, content_hash, prompt_version, model)（:267）
+# - market-annotations.json:13683-13717  fd-sentiment 注解头：canonical.brief（:13686）、
+#   provenance=finddata-supply-annotations updatedAt=2026-11-02（:13715-13717）；10 个工具起始行：
+#   aggregate_scores :13720 / compare_evaluations :13747 / current_prompt_version :13774 / get_score :13801 /
+#   get_task_status :13828 / list_scores :13855 / retry_failed :13882 / run_evaluation :13909 /
+#   score_batch :13936 / score_document :13963
+# - docs/fleet-templates/staging/teams/intel-sentiment.json:1-39  情报舆情团队模板：pack 名（:3）、
+#   sentinel-watch 岗位「模型分必须标模型分，不得写成公众情绪」与 score_document/score_batch/
+#   current_prompt_version 用法（:6）、阈值卡技能（:21-24）、mcpServers fd-sentiment + 5 个 allowTools（:28-37）
+# - PRODUCT.md:47  五线命名表：识律（lex）在列，但同句写明「萬星（智语 lives under 萬星）」——与本域
+#   domains.json:629 的 line=lex 登记冲突；本蓝图按 domains.json 的登记（lex）起草，冲突如实记录不裁决。
+#
+# 口径冲突（不进入判据，只提示读者）：
+# - domains.json 的 solves 文案称 list_scores 返回「text、score、source、batch_id」（:741、:761-762），
+#   distinct 称「来源与批次号原样透出」（:732）；但同文件 demo.sample.body 的真实记录（:822）只有
+#   evidence_spans/as_of/prompt_version/model 等字段，没有 source，也没有 batch_id；
+#   market-annotations 对 list_scores 的定义（:13855-13857）同样是 as_of + evidence_spans。
+#   本蓝图以「实现事实 + 注解」为准：可回查的依据是逐字 evidence_spans + as_of + 打分口径版本，
+#   「按批次回查」因此降为 draft（见 us-ss-batch-review）。
+# - market-catalog.json:267 称「8 工具/5 组」，market-annotations 实列 10 个工具；两处计数不一致，
+#   本蓝图不引用工具计数，只引用具体工具名与语义。
+#
+# 先审计后新增（六判据 6）：开工前在本卡基线上复跑
+# `node scripts/check-product-blueprint.mjs --strict`（7 份蓝图全 OK，rc=0）与
+# `node scripts/check-product-blueprint.mjs changes --strict`（0 ERROR，rc=0），
+# 新增本文件后两条判据仍须 rc=0。
+#
+# 关系登记：v1 不写 links.changes（与 product-blueprints/data-ontology.yaml 同款处理）——本卡白名单只含本文件，
+# 单侧挂链接会让 changes --strict 判红；故事↔change 接线归规划岗回合
+# （openspec/changes/tide-blueprint-change-impact/design.md Migration §5）。
+#
+# uses 只写 domains：site-plaza/capability-domains.json 的 12 个 slug 里没有 sentiment
+# （能力轴 sentiment 只登记在 web/public/domains.json:4574-4600），写进 uses.capabilities 会触发
+# USES_CAPABILITY_UNKNOWN；zhiyu-communication 的边界是「说话与在场（站内空间/IM 桥/网站接待）」
+# （site-plaza/capability-domains.json:132-150），与本域的批量打分不是同一能力，不借用。
+#
+# 采用权：本文件由提案岗按 tide-product-blueprint 契约起草（2026-12-12，add-domain-blueprints-lex 卡 1.3）；
+# 进入通道见 product-blueprints/README.md。
+#
+# 复验（卡 1.3 重派轮，2026-12-12；基线 cf8ea6a27）：首版未进 git 即被重派，本轮在基线上复跑双机检并逐条复验锚点：
+#   node scripts/check-product-blueprint.mjs --strict product-blueprints/serious-social.yaml
+#     → product-blueprints/serious-social.yaml: OK — 6 story(ies), version 1；✔ strict 通过（rc=0）
+#   node scripts/check-product-blueprint.mjs changes --strict
+#     → ✔ strict 通过（rc=0；ERROR 行 0，豁免审计 46 条 story: none 通过，WARN 均为他 change 既有声明）
+# 锚点复验成立：domains.json:622-893（域条目，止于 :893 的 `},`，下一域 bench 起 :895）/ :644-645 / :646-659 /
+# :673-682 / :698-707 / :708-717 / :732-733 / :734-765（:741 source/batch_id 文案、:745-754 按批次回查条目、
+# :761-762 source 字段）/ :770-833（prompt :772、sample.body :822、channel_evidence product :827-832）/
+# :834-838 / :839-846 / :854-865 / :4574-4600（used_by :4595-4597）；
+# market-catalog.json:264-273（description :267、configTemplate.url :271、Bearer :273）；
+# market-annotations.json:13683-13717（canonical.brief :13686、provenance :13715-13717）与 10 个工具 brief 区间
+# :13720-13722 / :13747-13749 / :13774-13776 / :13801-13803 / :13828-13830 / :13855-13857 / :13882-13884 /
+# :13909-13911 / :13936-13938 / :13963-13965（versions coexist without overwriting :13862）；
+# docs/fleet-templates/staging/teams/intel-sentiment.json:1-39（name :3、sentinel-watch :6、阈值卡 :21-24、
+# mcpServers :27-38 内 5 个 allowTools :30-36）；PRODUCT.md:47；site-plaza/capability-domains.json 12 个 slug
+# 无 sentiment、zhiyu-communication :132-150（boundary :143-149）。
+# 负向对照复跑：demo.sample.body（:822）无 source / batch_id 字段，list_scores brief（:13855-13857）只给
+# as_of + evidence_spans，与 solves 文案（:741、:761-762）冲突——按实现事实把「按批次回查」降 draft 的口径成立；
+# domain-catalog.json / domain-demo-readiness.json 全 git 历史（git log --all）无记录，相关出处只作目标引用。
+# 本轮只修正 O5 的行号引用（:753-757 → :745-754，text 内引用与注释各一处）并登记复验，产品意图不变；
+# 文件尚未进 git（提交由 tide 白名单卡后置），首版仍以 version 1 落库，故不抬版本；落库后对解析字段的
+# 实质修订仍按版本纪律抬 version + 追加 history（contentFingerprint 见 lib/blueprint-rules.js:481）。
+#
+# 本轮复验（卡 1.3 波次 backlog-1797084772538-fequjc，基线 5cec4b1da，2026-12-12）：六份锚点文件 blob
+# 在 cf8ea6a27 与 5cec4b1 逐文件全同（git rev-parse <rev>:<path>：domains.json 8fa14780、
+# market-catalog.json c50d30f0、market-annotations.json beb8cfed、capability-domains.json 2e5faf1c、
+# PRODUCT.md 8ce88376、intel-sentiment.json 822ea2d6），故上文全部行号锚点跨 base 成立；逐条抽验
+# :622-626/:644-645/:656-659/:673-682/:698-707/:708-717/:732-733/:741/:745-754/:761-762/:772/:822/
+# :826-832/:834-838/:840-846/:854-865、:4574-4600（used_by :4595-4597）、market-catalog.json:264-273
+# （:267 描述、:271 url、:273 Bearer）、market-annotations.json:13686/:13715-13717 与 10 工具起始行、
+# intel-sentiment.json:3/:6/:21-24/:27-38、PRODUCT.md:47、capability-domains 12 slug 无 sentiment +
+# zhiyu-communication:132-150 均命中；负向对照复跑：sample.body(:822) 无 source/batch_id、
+# list_scores(:13855-13857) 只给 as_of+evidence_spans。纯注释登记，不改产品意图，version 仍 1
+# （contentFingerprint 不覆盖 YAML 注释）。
+schema: product-blueprint/v1
+version: 1
+updated: 2026-12-12
+
+vision: >-
+  舆情与评论分析团队把一批文本交给智语，按条拿到情感评分：每条带逐字证据跨度（evidence_spans）与
+  打分时间（as_of），打分口径（prompt_version + model）随记录冻结可版本化回查；分数永远标注为模型分，
+  不冒充公众情绪或事实判断。
+
+problem: >-
+  批量情感评分往往只给一个分数，不给来源与上下文，复核某条判断时无从下手
+  （web/public/domains.json:644-645）。本域今天已登记两个面：MCP 网关 fd-sentiment
+  （market-catalog.json:264-273；faces 见 web/public/domains.json:854-865）与智语网页
+  zhiyu.finddatatech.cloud（:632-637、:862-863，product 通道 2026-11-30 实测 200，:827-832），
+  存储记录带逐字证据跨度与 as_of（demo.sample 即真实 list_scores 输出，:821-826）。
+  但这些登记只回答「有什么面」，没有一份产品蓝图回答「为什么造、给谁、做成什么样、明确不做什么」；
+  且登记文案与实现口径已经漂移——solves 说记录带 source、batch_id（:741、:761-762），真实记录里
+  两者都不存在（:822）。本蓝图钉住「可回查」的真实契约（evidence_spans + as_of + 口径版本），
+  把未落地的那部分诚实降级。
+
+outcomes:
+  - id: O1
+    text: 批量提交文本按条返回评分（score/band/confidence），单条失败不中断整批，可拿到 task_id 查进度（market-annotations.json:13936-13938、:13828-13830）
+  - id: O2
+    text: 每条评分记录带非空 evidence_spans（quote 为原文逐字子串）与 as_of，可按 doc_id 或时间窗回查（market-annotations.json:13963-13965、:13855-13857）
+  - id: O3
+    text: 打分口径版本化：记录冻结 prompt_version 与 model，可用 current_prompt_version 核对口径是否漂移（declared_matches_actual；market-annotations.json:13774-13776；样例记录 prompt_version=v7、model=deepseek-v4.1-flash，web/public/domains.json:822）
+  - id: O4
+    text: 模型分不冒充舆情事实：聚合是区间分布统计而非情绪指数、不含市场数据（market-annotations.json:13720-13722），下游表述强制标「模型分」（docs/fleet-templates/staging/teams/intel-sentiment.json:6）
+  - id: O5
+    text: 目标——「按批次回查」：今天记录没有 batch_id 字段，只能按 doc_id/prompt_version/时间窗筛选回查（web/public/domains.json:822、:745-754），批次维度落地前该口径不可判过
+    # 注：:745-754 是 domains.json 的「按批次回查」solves 条目（步骤 :747、证据 :751 指向
+    # domain-catalog.json demo.screens）；该文件今天不在仓内（git log --all 无记录），该出处不可复现，故只作目标引用。
+
+roles:
+  - id: r-analyst
+    name: 舆情与评论分析团队
+    wants: 把一批评论文本一次提交，按条拿到可比较的评分，而不是逐条手工喂给聊天
+  - id: r-reviewer
+    name: 复核者
+    wants: 对某条评分回查逐字证据与原文档，判断这条模型分能不能引用
+  - id: r-agent
+    name: AI agent（情报集群岗位）
+    wants: 经 MCP 工具面批量打分并记录口径版本，把「模型分」如实标注后交给下游
+  - id: r-eval
+    name: 评测与口径维护者
+    wants: 用金标集评测打分质量并跨版本对比，校准失效时能被机器标出
+
+out_of_scope:
+  - 不把评分当事实判断或公众情绪：评分是模型输出（web/public/domains.json:708-712），下游必须标「模型分」（docs/fleet-templates/staging/teams/intel-sentiment.json:6），不得写成「民意」
+  - 不产出情绪指数，也不掺市场数据：区间聚合是分布统计，明确不是 sentiment index 且 free of market data（market-annotations.json:13720-13722）
+  - 不承诺「按批次号」回查：今天评分记录没有 batch_id 字段（web/public/domains.json:822 的真实记录；注解对 list_scores 的定义也只给 as_of 与 evidence_spans，:13855-13857），批次维度是目标不是现状
+  - 不在本仓实现在线打分服务与智语前端：产品本体在 zhiyu.finddatatech.cloud，MCP 在网关 fd-sentiment（web/public/domains.json:632-637、:854-865；market-catalog.json:264-273），本仓只登记领域、能力轴与入口
+  - 不静默改写历史评分的口径：记录冻结 prompt_version 与 model，不自动重打分覆盖旧记录（versions coexist without overwriting，market-annotations.json:13862）
+  - 不要求公开无凭据调用：access=public 指页面可公开访问（web/public/domains.json:638、:842-846），MCP 面按网关 Bearer 凭据鉴权（market-catalog.json:271-273）
+  - 不替代通用聊天或通用取数面：只需要通用聊天的人不在适配人群（web/public/domains.json:673-682）
+
+uses:
+  domains:
+    - serious-social
+
+user_stories:
+  - id: us-ss-batch-score
+    title: 批量提交文本，按条返回情感评分
+    as_a: 舆情与评论分析团队
+    i_want: 一次提交一批文本（如三条评论），按条拿到 score/band/confidence，并凭 task_id 查整批进度
+    so_that: 一批评论一次评完，不用逐条喂聊天，也不用靠数条数猜哪条失败了
+    status: ready
+    roles: [r-analyst, r-agent]
+    domains: [serious-social]
+    acceptance:
+      - id: acc-ss-batch-1
+        given: fd-sentiment 已在网关在册且凭据有效（market-catalog.json:264-273）
+        when: 用 score_batch 提交三条评论（同 web/public/domains.json:772 的 quickstart 语料）
+        then: 返回 total/ok/skipped/failed 计数与逐条结果、task_id、prompt_version、model；其中一条失败不中断整批，失败条计入 failed（market-annotations.json:13936-13938）
+      - id: acc-ss-batch-2
+        given: 上一步返回的 task_id（任务可能 queued/running/completed/failed/interrupted）
+        when: 用 get_task_status 查询该 task_id
+        then: 返回状态、进度与按 item_status 过滤的逐条结果；进度由条目状态重算而非缓存自报（market-annotations.json:13828-13830）；failed/pending 条目可用 retry_failed 只重跑失败项且已 ok 项计入 skipped_already_ok（:13882-13884）
+
+  - id: us-ss-audit
+    title: 每条评分带可回查的逐字证据
+    as_a: 复核者
+    i_want: 对任一条评分读到 evidence_spans（原文逐字引用 + 字符区间）与 as_of，并能按 doc_id 再取回
+    so_that: 判断一条模型分能不能引用时，依据落在原文的那句话上，而不是我复述的概括
+    status: ready
+    roles: [r-reviewer, r-analyst]
+    domains: [serious-social]
+    acceptance:
+      - id: acc-ss-audit-1
+        given: 一条公告或新闻文本，经 score_document 打分
+        when: 读取该条返回的 evidence_spans
+        then: evidence_spans 非空，每个 quote 是原文逐字子串并带 char_start/char_end（market-annotations.json:13963-13965）；返回同时含 score、band、confidence、model、prompt_version、as_of（样例结构见 web/public/domains.json:822）；同一 (doc_id, content_hash, prompt_version, model) 幂等，重复打分不产生第二条记录
+      - id: acc-ss-audit-2
+        given: 已存储的一条评分
+        when: 用 get_score 按 doc_id（可带 prompt_version 过滤）读取，或用 list_scores 按时间窗列出
+        then: 记录携带 evidence_spans 与 as_of，全程不调用模型（market-annotations.json:13801-13803、:13855-13857）；记录不存在时返回 found=false，不拿邻近记录或重算分数冒充（:13801-13803）
+
+  - id: us-ss-batch-review
+    title: 按批次回查历史评分
+    as_a: 复核者
+    i_want: 在智语页面按批次浏览历史评分并翻页回查
+    so_that: 一周后复盘某批评论时，能整批复现当时的判断，而不是逐条猜 doc_id
+    status: draft
+    roles: [r-reviewer, r-analyst]
+    domains: [serious-social]
+    acceptance:
+      - id: acc-ss-review-1
+        given: domains.json 登记「结果可在智语页面按批次浏览」并附页面截图（web/public/domains.json:656-659、:773-780），product 通道 2026-11-30 实测 200（:827-832）
+        when: 打开智语页面查看历史评分列表
+        then: 目标行为——列表按批次分组、可翻页，且每个批次的成员可用一个批次标识整批取回；今天评分记录没有 batch_id 字段（:822 的真实记录只有 doc_id/content_hash/prompt_version/model 等），也没有批次标识的登记口径，本场景在批次维度落库前不可判过
+      - id: acc-ss-review-2
+        given: 按批次维度尚不可用（见上一条）
+        when: 用 list_scores 按 doc_id、prompt_version、since/until 回查
+        then: 今天可判过的是筛选维度：返回 count 与 items，每条带 as_of 与 evidence_spans（market-annotations.json:13855-13857）；蓝图不把「按时间窗筛选」冒充「按批次回查」
+
+  - id: us-ss-model-version
+    title: 打分口径版本化，跨版本可比不覆盖
+    as_a: 评测与口径维护者
+    i_want: 每条记录冻结 prompt_version 与 model，并能在调用前核对「声明口径」与「实际口径」是否一致
+    so_that: 换模型或改提示词后，新旧分数可解释地并存，不会在不知情时混成一条曲线
+    status: ready
+    roles: [r-eval, r-agent]
+    domains: [serious-social]
+    acceptance:
+      - id: acc-ss-version-1
+        given: 打分面已有多个 prompt 版本（current_prompt_version 返回 prompt_version、artifact digest、可用版本、model 与 temperature；market-annotations.json:13774-13776）
+        when: 调用 current_prompt_version
+        then: 返回声明版本与实际打分所用版本；两者不一致时 declared_matches_actual 标出漂移，且该工具本身不产分数（:13774-13776）
+      - id: acc-ss-version-2
+        given: 同一文档先用 prompt_version=v7、model=deepseek-v4.1-flash 打过一条分（样例见 web/public/domains.json:822）
+        when: 换 prompt_version 再打一次
+        then: 两条记录并存、互不覆盖（versions coexist without overwriting，market-annotations.json:13862）；list_scores 按 prompt_version 过滤时各自可单独取回
+
+  - id: us-ss-not-index
+    title: 区间聚合是分布统计，不是情绪指数
+    as_a: AI agent（情报集群岗位）
+    i_want: 按区间拿到各档位计数、平均分与平均置信度（可带覆盖度），并知道它不是指数、不含市场数据
+    so_that: 下游报数可以引用分布，而不会把聚合值写成「情绪指数」或「公众情绪」
+    status: ready
+    roles: [r-agent, r-analyst]
+    domains: [serious-social]
+    acceptance:
+      - id: acc-ss-index-1
+        given: 区间内已有存储的评分记录
+        when: 用 aggregate_scores 在 since–until 区间聚合（可按 universe_total 给覆盖度）
+        then: 返回 per-band 计数、平均分与平均置信度、覆盖度；返回语义明确为分布统计而非情绪指数，且不含市场数据（market-annotations.json:13720-13722）
+      - id: acc-ss-index-2
+        given: 聚合结果与单条评分（web/public/domains.json:708-712 的边界：评分是模型输出，不是事实判断）
+        when: 下游把该结果写进报数或简报
+        then: 表述必须标注「模型分」并记下打分口径版本，不得写成「公众情绪」「民意」（docs/fleet-templates/staging/teams/intel-sentiment.json:6）；超阈值只报信号，不做因果解释（同文件 :21-24 阈值卡纪律）
+
+  - id: us-ss-gold-eval
+    title: 金标评测与置信度校准
+    as_a: 评测与口径维护者
+    i_want: 用金标集跑评测，按置信度分桶看命中率，并跨评测运行对比模型/版本/样本量
+    so_that: 高分桶表现变差时机器能标出校准失效，而不是等下游引用错了才发现
+    status: draft
+    roles: [r-eval]
+    domains: [serious-social]
+    acceptance:
+      - id: acc-ss-eval-1
+        given: market-annotations 登记 run_evaluation：金标评测按置信度桶给命中率与准确率，高置信桶不达标时标 calibration failure（market-annotations.json:13909-13911）；market-catalog 描述称含置信度校准（market-catalog.json:267）
+        when: 用某个 set_version 跑一次金标评测
+        then: 目标行为——返回 run_id、prompt_version、set_version 与分桶命中率，校准失效时显式标出；今天仓内只有注解（updatedAt 2026-11-02，:13715-13717），没有评测运行回执，本场景在拿到回执前不可判过
+      - id: acc-ss-eval-2
+        given: 存在多次评测运行（compare_evaluations 按 prompt_version/model/set_version/samples/hit_rate/calibration_ok 并排对比，零样本运行列出而不是隐藏；market-annotations.json:13747-13749）
+        when: 对比两次运行
+        then: 目标行为——并排返回两次运行的版本、模型、样本量与命中率，并标出零样本运行；今天没有运行回执，本场景不可判过
+
+history:
+  - version: 1
+    date: 2026-12-12
+    note: 首版（add-domain-blueprints-lex 卡 1.3）：按 domains.json serious-social 条目（:622-893）与 fd-sentiment 注解（market-annotations.json:13683-13989）起草 6 条故事、12 个验收场景；批量打分/逐字证据/口径版本/非指数聚合有真实记录与注解支撑标 ready，按批次回查（无 batch_id）与金标评测（无运行回执）标 draft；登记文案的 source/batch_id 口径与实现漂移记入注释与 problem，不写 links.changes（白名单只含本文件，接线归规划岗回合）
