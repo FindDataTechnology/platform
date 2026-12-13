@@ -54,6 +54,15 @@
   - 红绿对照（真做，不是声称）：把 `app.use(pluginHost.middleware());` 注释掉 → 上述用例
     `ℹ pass 0 / ℹ fail 1`；`git checkout -- facet/index.js` 后 sha256 回到 `6dcb08fb…b027`，复跑 30/30 绿。
   - 残留：全量 unit 分片与 e2e 仍交 CI（本机 8GB 不跑全量）——但「既有路由测试」这一类**本条已在本机跑全**。
+  - **2026-12-12 补口：spec「核心与插件的边界 / Scenario: 卸载后核心健康」原先没有直接判据**——
+    上面那段真进程用例只证了「装之前核心面 200」与「卸之后插件面 404」，中间「装→停→启→卸
+    一整圈跑完，核心面是否原样」无人断言。已补在同一条用例尾部（`test/facet-plugin-host.test.mjs:798`）：
+    卸完后 `/api/plugins` 的 `plugins` 必须回到 `[]`、`/api/plugins/events` 仍 200、
+    `/api/mcp-catalog-sources` 的 status/content-type/正文与**安装前快照逐字节相同**。
+    红绿对照（真做）：把 `list()` 改成把墓碑也投影成条目（幽灵插件）→ `✖ 卸载后列表必须回到空
+    （不留半装/墓碑记录）`，actual `[{id:"audit",state:"removed",…}]`；`git checkout -- facet/plugin-host.js`
+    后 sha 回到 `6c18ebfe`，复跑 `ℹ pass 1 / ℹ fail 0`。另做一次更粗的红控（`remove` 不摘注册表记录）→
+    红在 `/audit/events` 的 `not installed` 断言，说明卸载路径两条断言都在判事。
 - [x] 3.2 `facet/cli/facet.js`：`plugin add|remove|list|enable|disable`（人读 + `--json`） — **verify**: 四命令对真实本地 facet 可用
   - 验证（2026-12-11 第三轮：本机真跑，**无桩、无假对象**）。前置：`npm ci`（1237 包）+ 单独装
     `@finddatatechnology/run-card@0.1.1`——该包**是 `facet/cli/package.json:22` 的依赖**（CLI 子包的），
@@ -78,7 +87,9 @@
     分类后 0 条是宿主分支——这就是 verify 允许的第二种形态。
     另外把它机器化了（比 grep 严：搜工作树，未跟踪的新文件也逃不掉）：
     `node --test test/facet-plugin-host.test.mjs` → `✔ ac-oct-2 判据：作用域内没有新增命中…`。
-    判据质量本身有缺陷（词面 grep 会把功能名 `hosted session` 与文案 `self-hosted` 算缺陷），已记入蓝图 `open_issues`。
+    判据质量本身有缺陷（词面 grep 会把功能名 `hosted session` 与文案 `self-hosted` 算缺陷），
+    登记在 `notes/open-issues-2026-12-12.md` §1——**不在蓝图**：蓝图没有 `open_issues` 段，
+    且头部写明 agent 不得直接写入（人确认是唯一写门）。
 
 ## 4. 执行适配器插件化
 
@@ -89,17 +100,32 @@
     （kernel registry 只增，停用是换成拒答工厂，不是让旧工厂复活）。
     核心侧只持接口：`facet/index.js:600` 创建 `createHarnessRegistry` 交给宿主，文件里没有任何执行形态分支。
   - 事实校正：`facet/session-routes.js` 自己 new 了一个 harness registry（它收的是 harness **名字**），
-    与宿主手里这个不是同一个 —— 让 exec-local 真正接管 hosted 车道需要改那个文件（白名单外），已记入蓝图 `open_issues`。
+    与宿主手里这个不是同一个 —— 让 exec-local 真正接管 hosted 车道需要改那个文件（白名单外）；
+    未决项登记在 `notes/open-issues-2026-12-12.md` §2（同上：不写蓝图）。
 - [x] 4.2 `exec-k8s` 适配器插件（可选落盘，部署侧验证）：同接口，承载 Job/CronJob 调度 — **verify**: 接口契约测试（假 k8s 客户端）；真集群轮留环境门
   - 验证（2026-12-11 真机轮）：`packs/exec-k8s` 由 `packs-exec-k8s-adapter` 落地（15/15 契约测试）；真集群轮在 cheap 跑通——真 kubectl 客户端装配 → `turn()` 建真 Job（busybox）→ succeeded/exit 0/stopReason complete → stop 删 Job。证据 `notes/a1-exec-k8s-real-2026-12-11.md`。
   - **2026-12-11 复核更正**：原「环境门」定性不实——b5 实测核代码：`packs/` 无任何 k8s 实现，`FACET_EXEC_KINDS` 只声明了 `k8s` 闭集而适配器**从未被实施**。真相是「实现未交付」而非「等环境」。已另立 change `packs-exec-k8s-adapter`（见 openspec/changes/），本项在它合入后重评。
-  - **BLOCKED(needs-environment)**：真集群轮需要 k8s API（部署侧）；本机只能做假客户端契约测试，
-    而按本轮指令 4.2 属环境门，**未落盘实现、不勾**。**解除条件**：有 k8s 的部署侧跑 Job/CronJob 调度；
-    若要本机验，先补一个假客户端契约测试（需要新增文件，不在本波次白名单）。
-  - 本轮（backlog-1796994458027-3ff3ld）复核：结论不变，**仍未落盘**。补充理由，免得下一轮又试一次：
-    「假客户端契约测试」要么落成真插件包（`plugins/exec-k8s/`，白名单外），要么写成 test 里的夹具——
-    后者只能证**宿主的 `provides.exec` 钩子**（4.1 已经证过：真 spawn 跑一轮 turn），证不了 Job/CronJob
-    的调度语义（重试、并发策略、状态机）。用夹具冒充 4.2 的验收等于把环境门偷偷拆掉，故不做。
+  - **BLOCKED(needs-environment)**（2026-12-11 状态，已被下条取代）：真集群轮需要 k8s API（部署侧）；
+    按当轮指令 4.2 属环境门，未落盘实现、不勾。
+  - **2026-12-12 复核：实现已随 `packs-exec-k8s-adapter` 落进 main，本项 verify 的「契约测试」半边已可判。**
+    `packs/exec-k8s/` 在树里（`manifest.json` 声明 `facetPlugin.provides.exec:["k8s"]`、无 routes；
+    `facet-plugin/index.mjs` 一个 entry）。本机真跑 `node --test packs/exec-k8s/exec-k8s-plugin.test.mjs`
+    → **16 pass / 0 fail**（288ms，无集群、无 SDK：kube 客户端是注入的三方法假客户端）。它证到的正是
+    2026-12-11 说「夹具证不了」的那几条：一轮 turn 只建一个 Job、Job 名 DNS-1123 且跨实例唯一、
+    stdout→assistant text、非零退出码透传、超时轮 stopReason=timeout（不伪装成功）、stop 删的是那一个 Job、
+    声明 kind 与注册 kind 不一致即激活失败并指名。装载走的是本 change 的宿主（`createPluginHost` 真盘
+    install + 真动态 import → `harnessNames()` 里出现 `k8s` → `create()` 过 `assertAdapter`）。
+    真集群轮的先后顺序也核了（免得把「未交付」那次的结论套在它身上）：实现落库 `08fb5e8bd`
+    **2026-12-11 22:44:59**，A1 记录落库 `088823078` **23:21:14**——记录晚于实现，不矛盾。
+    但本机没有 `cheap` 上下文，**本轮未复核那次集群轮**；契约半边是本轮真跑的，集群半边仍按
+    `notes/a1-exec-k8s-real-2026-12-11.md` 的既有记录算（要引用就先复跑它给的命令）。
+  - **残留已消失（2026-12-12 更正，此前一轮写错）**：原文说「`scripts/unit-shard.mjs::UNIT_DIRS` 没有
+    `packs/` 这一条目录，所以本测试没有 CI 车道」——**不成立**。车道随 `packs-exec-k8s-adapter`
+    一起落了（`08fb5e8bd`），`scripts/unit-shard.mjs` 的 `{ dir: "packs/exec-k8s" }` 就在列表里。
+    复跑判据：`node scripts/unit-shard.mjs --list | grep '^packs/'` →
+    `packs/exec-k8s/…`、`packs/mcp-local/…`、`packs/proxy-local/…` 三条；
+    `node --test scripts/test-unit-shard-coverage.mjs` → `pass 8 / fail 0`。
+    所以 4.2 的契约套件是**CI 持续跑**的，不是「本机跑过一次」。
 
 ## 5. 首个实例与验收
 
@@ -116,9 +142,17 @@
     `openspec/specs/tide-coding-fleet` 与三个 change 的 spec 目录，**没有** `tide/tide-coding-fleet/manifest.json`；
     白名单里的 `tide/tide-coding-fleet/manifest.*` 是猜出来的路径，仓里不存在。不新造一个假 pack 冒充（那会让
     `server/tide-topology.test.js` 读到一份假清单），故保持未勾。
+  - **2026-12-12 复核（把阻塞点点到了行）**：pack 真身在兄弟仓 `../fleet-packs/tide/tide-coding-fleet/manifest.json`
+    （存在，26KB，mtime 2026-12-12 01:42；读它的是 `server/tide-topology.test.js:25-27` 的 `FP_PACKS_ROOT || ../fleet-packs`）。
+    `grep -c facetPlugin` → **0**：那份清单**没有** `facetPlugin` 段，也没有 `id`/`version` 顶层键
+    （顶层键：`name,description,tags,visibility,category,audience,outcomes,examples,domain,promise,identity,skills,agents,mcpServers,notes,_casting,fleet,console,memory,monitoring,i18n`）。
+    所以 5.1 的解除条件现在是可执行的两步：① 在该文件里加
+    `"facetPlugin": {"id":"tide-dashboard","provides":{"surfaces":["tide-dashboard"]},"contributes":["ui"],"requires":{"core":">=0.5"}}`
+    （与本 change 测试里已装通的声明逐字一致）；② 三通道（standalone / facet embedded / 壹座 external-service）各打开一次。
+    ① 在**另一个仓**、② 要真部署——都出本波次白名单，保持未勾。
 - [x] 5.2 蓝图判据对齐自检：对照 `product-blueprints/facet-core.yaml` 的 ac-oct-1/ac-oct-2/ac-pad-1/ac-pad-2 逐条跑 — **verify**: 四条判据各给出 pass 证据（或 BLOCKED 并注明缺什么）
-  - 验证：蓝图已建（`product-blueprints/facet-core.yaml`，190 行，schema `facet-core-blueprint/v1`，
-    三条故事 + 六条判据 ac-oct-1/2、ac-pad-1/2、ac-lzd-1/2）。逐条状态：
+  - 验证：蓝图已建（`product-blueprints/facet-core.yaml`，244 行，schema `product-blueprint/v1`，
+    五个故事 + 六条判据 ac-oct-1/2、ac-pad-1/2、ac-lzd-1/2；其中三个故事挂本 change）。逐条状态：
     - **ac-oct-2 = pass-with-allowlist**（见 3.3；机器判据全绿）。
     - **ac-pad-1 = pass**（2.1 组 5 条：装载即生效 / 停用即 404 / 恢复 / 回滚 / GC；装卸只写 `<pluginRoot>`）。
     - **ac-pad-2 = pass**（1.1 三负例 + 2.2 覆盖核心路由被拒 + 声明↔实现互证）。
@@ -129,8 +163,9 @@
   - validate 本轮复跑仍绿：`openspec validate facet-plugin-host --strict` → `Change 'facet-plugin-host' is valid`，`rc=0`。
   - **归档未做**（所以不勾）：归档是把 change 移进 `archive/`，属于合并波次（主理人）的动作；
     在特性分支上先归档会让本分支的 diff 与 main 上的 specs 快照错位。
-    **前置按本轮实况**：3.1/3.2 **已绿**（本机真跑），4.2 仍 BLOCKED(needs-environment)、5.1 仍
-    BLOCKED(needs-separate-repo)——两条环境门没关，故「前置全绿」不成立，按指令如实留 `[ ]`。
+    **前置按 2026-12-12 实况**：3.1/3.2 **已绿**（本机真跑）；4.2 的契约半边**已可判**（`packs/exec-k8s`
+    16/16 真跑，真集群轮仍是部署侧环境门）；5.1 仍 BLOCKED(needs-separate-repo)——环境门没全关，
+    故「前置全绿」仍不成立，按指令如实留 `[ ]`。
   - **解除条件**：合入 main 后由主理人跑 `openspec archive`（归档前先 `cp -R openspec/specs /tmp/…`）。
 
 ## Workflow follow-up
@@ -141,3 +176,128 @@
   → **本波次完全未动**：那条 change 需要的 `facet/mcp-catalog-local.js` 与
     `scripts/probe-local-zero-dependency.mjs` 都在本波次白名单外，且它的 2.1 要改
     `facet/index.js` 的 initSupplyCatalog（与本波次「独占启动序列」冲突）。见 notes 第五节。
+
+## 本轮复核（2026-12-12，backlog-1797065143188-ut0bri）
+
+本仓 HEAD 已含本 change 的全部实现（相对基线 `506e06a` 无 diff），本轮只做「补判据 + 复跑 + 纠错」：
+
+- `node --test test/facet-plugin-host.test.mjs` → **30 pass / 0 fail**（1.4s）。
+- `node --test test/audit-ledger-plugin.test.mjs` → **8 pass / 0 fail**（1.1s）。
+- `node --test packs/exec-k8s/exec-k8s-plugin.test.mjs` → **16 pass / 0 fail**（0.3s，见 4.2）。
+- `node scripts/check-facet-image-modules.mjs` → `OK: all 34 facet modules reachable from index.js are shipped`。
+- `node --test scripts/test-unit-shard-coverage.mjs` → 8 pass（既有车道完整；~~不含 `packs/`~~ → 更正：`packs/` 已在车道内，见 4.2 的 2026-12-12 更正）。
+- `openspec validate facet-plugin-host --strict` → `Change 'facet-plugin-host' is valid`。
+- 本轮改动：`test/facet-plugin-host.test.mjs` 补「卸载后核心健康」判据（3.1 末段，含红绿对照）；
+  `acceptance.yaml` 的 ac-oct-2 `expect` 从过期的 `29 pass` 校正为 `30 pass`（用例数早已是 30，
+  该字段对 `command-succeeds` 不参与求值，但声明与实测不一致会误导读者）；4.2/5.3 的正文按实况更正。
+- 未勾项不动：5.1=fleet-packs 仓（`../fleet-packs/tide/tide-coding-fleet/manifest.json` 无 `facetPlugin` 段）+ 三通道真部署；
+  5.3=合并波次归档（前置仍缺 5.1）。4.2 已 `[x]`：契约半边本轮真跑 16/16，集群半边引用既有 A1 记录（本轮未复核）。
+
+## 本轮（2026-12-12，backlog-1797071338574-659v4y）
+
+本轮补的是 spec「执行适配器即插件」里此前**没有直接判据**的那半句：「同一份核心产物上，
+本机与集群的执行差异经适配器插件体现」。4.1 与 4.2 各自只装**一个**适配器，两个插件从来
+没有在同一个 host / 同一个 kernel registry 里并存过——「互不覆盖」无人断言。
+
+- 新增判据（`test/facet-plugin-host.test.mjs:492` 的 `4.1/4.2 同一核并存两个 exec 适配器`）：
+  同一个 `createPluginHost` + 同一个 `createHarnessRegistry` 里，装本机形态（测试内参考插件，
+  真 spawn）与集群形态（**树里的真包 `packs/exec-k8s`**，假 kube 客户端）；断言
+  `harnessNames()` = `["k8s","local"]`、两者各自真跑一轮（local: `echo:hi`；k8s: 一轮一个 Job、
+  stop 删那个 Job）、`disable("exec-k8s")` 后 `create("k8s")` 拿 -32005 而 `create("local")`
+  仍可创建。
+- 红绿对照（真做，两条各控制一半）：
+  ① `facet/plugin-host.js::deactivate` 的摘工厂循环注掉 → `AssertionError: Missing expected exception`
+  （停用后 k8s 仍可创建）；恢复后 `git diff --quiet facet/plugin-host.js` 通过（== HEAD）。
+  ② `packs/exec-k8s/facet-plugin/index.mjs` 的 `ADAPTER_NAME` 抢成 `"local"` → 首条断言红
+  `actual: ["local"] / expected: ["k8s","local"]`（并打出「adapter 'local' is not declared in
+  provides.exec (k8s)」）；恢复后 `git diff --quiet packs/exec-k8s/facet-plugin/index.mjs` 通过。
+- 复跑：`node --test test/facet-plugin-host.test.mjs` → **31 pass / 0 fail**；
+  `node --test test/audit-ledger-plugin.test.mjs` → 8 pass；`node --test packs/exec-k8s/exec-k8s-plugin.test.mjs`
+  → 16 pass；`node --test scripts/test-unit-shard-coverage.mjs` → 8 pass；
+  `node scripts/unit-shard.mjs --list | grep '^packs/'` → 三条；
+  `node scripts/check-product-blueprint.mjs --strict product-blueprints/facet-core.yaml` → 5 stories, OK；
+  `openspec validate facet-plugin-host --strict` → valid，rc=0。
+- 本轮改动：新增上述判据；`acceptance.yaml` ac-oct-2 的 `expect` 30→**31**；
+  4.2 的「无 CI 车道」残留按实况更正（车道早已在 `UNIT_DIRS`）；3.3/4.1 两处
+  「已记入蓝图 `open_issues`」改为指向 `notes/open-issues-2026-12-12.md`（蓝图无该段且是人的写门）；
+  5.2 的蓝图行数/故事数按现文件校正（244 行 / 五个故事 / schema `product-blueprint/v1`）。
+- 未勾项不动：5.1（fleet-packs 仓 + 三通道真部署）、5.3（合并波次归档）仍在白名单外。
+
+## 本轮（2026-12-12，bl-facet-plugin-host，基线 5cec4b1da）
+
+本波只修审核第五回合的三条 must-fix + 两条 should-fix；未新增任何能力面。逐条证据：
+
+- **M1（unref → 真进程 exit=13）**：`facet/plugin-host.js::withTimeout` 删掉 `timer.unref?.()`。
+  红绿对照（真做）：把 `timer.unref?.()` 加回去 →
+  `node --test --test-name-pattern="3.1/M1 挂起插件" test/facet-plugin-host.test.mjs` → **fail 1**
+  （facet 提前退出，`stopped.code !== 0`）；恢复后 → **pass**（1.4s）。
+  新增判据 `test/facet-plugin-host.test.mjs::3.1/M1 挂起插件不让真进程卡死`：装 `activate`
+  永不结算的插件 → 真 spawn `facet/index.js` → 必须 listen、`/api/plugins` 里该插件
+  `active:false` + `error` 含 `timed out`、`/api/mcp-catalog-sources` 200、SIGTERM 退出码 0。
+- **M1b（激活失败后适配器泄漏）**：`activate(record_, collected)` 把注册名收集到外部数组；
+  `syncNow` 的失败路径 `collected.abandoned = true` 后再摘名，并把 `collected.adapters`
+  写进运行期记录让 `deactivate` 可摘；`register()` 在 `abandoned` 之后**丢弃迟到注册**
+  （否则超时后才注册的名字谁都不知道，disable 永远摘不掉）。
+  新增判据 `4.1/M1b`（同一插件两条路径：超时前已注册的 `local`、超时后才注册的 `local`）。
+  红控：删掉 `abandoned` 闸 → 该用例红在「激活作废后的迟到注册必须丢弃」；恢复绿。
+- **M2（审计写失败留半装）**：`install` 的「注册表提交 + `audit("add")`」进同一 try，
+  失败回滚注册表/墓碑并删新内容目录；`setState` 先写事件再摘面、事件失败把状态写回；
+  `remove` 先把资产 `rename` 到 `.staging/trash-*`、提交记录、写事件，失败把资产改回来
+  （删除不可逆，所以不能「删完再写事件」）；GC 移到审计成功之后（否则回滚不了旧版本）。
+  新增判据 `2.1/M2 审计写失败：install/disable/remove 全部回滚`（`events.json` 占成目录）。
+  红控：删掉 install 的注册表回滚 → 红在「失败的装载不得出现在列表里（半装）」。
+- **should-fix #1**：`remove` 对 enabled 插件无条件先 `disable`；`force` 仅用于「disable 的
+  事件写不成时仍允许卸」，并记 warn（R2「remove SHALL 先 disable」字面成立）。
+- **should-fix #2**：`projectPlugins` 的 `active` 把「声明并装上的 surface」算作有面
+  （5.1 用例补断言；surface-only 不再是 `enabled 但 active:false`）。
+- **should-fix #5**：`facet/index.js` 的 `GET /api/plugins` 不再返回 `root`（未鉴权面不报
+  部署目录布局，与 `/api/mcp-catalog-sources` 同款纪律）。改后本机复跑两套件：42 tests /
+  41 pass（唯一红仍是 ac-oct-2 漂移）。
+- **未做（should，登记）**：事件史 `MAX_EVENTS=5000` 静默截断（#3）、`.lock` 无 owner/过期
+  （#4）。两条都不打穿本 change 的任何 Scenario，留后续 change。
+- **事件分发顺序**：`audit()` 拆成 `writeAudit`（落盘）+ `notifyAudit`（分发），
+  `setState` 在摘订阅之后再分发——插件收不到自己的 disable（`audit-ledger-plugin` 的
+  「停用后必须静默」用例回归绿）。
+
+### 复跑（本机，node v26.13.0；仓 engines 要求 ≥22，CI 用 25）
+
+```
+$ node --test test/facet-plugin-host.test.mjs test/audit-ledger-plugin.test.mjs
+ℹ tests 42   ℹ pass 41   ℹ fail 1
+✖ ac-oct-2 判据：作用域内没有新增命中，每一处存量命中都被蓝图逐行分类
+$ node --test test/audit-ledger-plugin.test.mjs      → 8 pass / 0 fail
+$ node --test packs/exec-k8s/exec-k8s-plugin.test.mjs → 16 pass / 0 fail
+$ node scripts/check-facet-image-modules.mjs         → OK（34 modules）
+$ node --test scripts/test-unit-shard-coverage.mjs   → 8 pass
+$ openspec validate facet-plugin-host --strict       → valid, rc=0
+```
+
+### 未绿的那一条：ac-oct-2（基线漂移，不是本 change 的代码）
+
+6 处 `hosted` 命中全部来自 `ca9d6343e`（add-human-tide-board lane，2026-12-12 20:32），
+该提交不在前几轮审核基线 `cf8ea6a27`/`3f24850a3`，但在本卡基线 `5cec4b1da` 里
+（`git merge-base --is-ancestor` 已核）。蓝图的 allowlist 是**人的写门**，实施岗不直写；
+分类提案（6 条，5 doc-comment + 1 declared-value-check，0 条功能分支）见
+`notes/ac-oct-2-allowlist-proposal-2026-12-12.md`。解除条件：人确认后把 6 条加进
+`product-blueprints/facet-core.yaml::allowlist`，复跑即 34 pass。
+
+### 同源漂移之二：Dockerfile 的 facet COPY 行漏两个模块（不是本 change，但会让镜像 crashloop）
+
+`node scripts/check-facet-image-modules.mjs` →
+`FAIL: 2 module(s) imported by facet/index.js are not in the image: facet/tide-human-board.js、
+facet/tide-intervention-routes.js`。两文件同样由 `ca9d6343e` 加进 `facet/index.js` 的 import 闭包，
+但没进 `Dockerfile:333` 的逐文件 COPY 行（AGENTS.md 记的第三次复发形态）。`Dockerfile` 不在
+本波次白名单，**未改**；修法是给 `Dockerfile:333` 追加
+`/app/facet/tide-human-board.js /app/facet/tide-intervention-routes.js` 两个参数（与
+`/app/facet/tide-overview-routes.js` 并列）。CI 的 `Facet image modules shipped` 门（ci.yml:455）
+在基线上就会红——与本 change 无关。
+
+### R4 / R6（方案分叉，报回调度岗，不自行拍板）
+
+- R4：仓库里 `facet/session-routes.js:234` 仍硬拒非 dsh、`:266` 自建只含 dsh 的 registry。
+  要让 delta 的「核心 MUST NOT 内置任一执行形态」字面成立，dsh 本身也得变成插件
+  （新写 `packs/exec-dsh`，白名单外）；只接 `session-routes` 到宿主 registry 仍留着
+  「dsh 内置」。两条路（接线上生产车道 / 收缩 delta）都要改契约，交主理人拍。
+- R6：`../fleet-packs/tide/tide-coding-fleet/manifest.json` 是**兄弟仓**，不在本仓白名单；
+  三通道要真部署。维持 5.1 `[ ]`。
+- 5.3：归档属合并波次，维持 `[ ]`。

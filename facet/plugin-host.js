@@ -82,6 +82,9 @@ const LOCK_DIRNAME = ".lock";
 const REGISTRY_VERSION = 1;
 const MAX_EVENTS = 5000;
 const HASH_PREFIX = 12;
+// 激活超时：插件入口的 import / activate() 是插件自己的代码，可能永不 resolve。
+// 一个挂起的插件不能把 open() 和 dispatch() 一起卡死（review M1）。
+const DEFAULT_ACTIVATION_TIMEOUT_MS = 1000;
 
 // ── 纯函数：不碰盘、不碰网络，单测直接打这里 ────────────────────────────────
 
@@ -180,16 +183,21 @@ export function projectPlugins(records, runtime = new Map()) {
   return (Array.isArray(records) ? records : []).map((record) => {
     const live = runtime.get(record.id) ?? null;
     const declaration = record.declaration ?? {};
+    const surfaces = Array.isArray(declaration.provides?.surfaces) ? declaration.provides.surfaces : [];
+    // 有面就算 active：路由、执行适配器、或声明并已装上的 surface。只按 routes/
+    // adapters 判会把 surface-only 插件（R6 的 tide-dashboard 形状）报成
+    // 「enabled 但没起来」，读面（facet/mcp-catalog-local.js）会把正常判成 failed。
+    const hasFace = Boolean(live?.routes?.length || live?.adapters?.length || surfaces.length);
     return {
       id: record.id,
       version: record.version ?? null,
       packId: record.packId ?? null,
       state: record.state,
-      active: Boolean(live?.routes?.length || live?.adapters?.length),
+      active: live ? !live.error && hasFace : false,
       error: live?.error ?? null,
       declarationHash: record.declarationHash,
       routes: Array.isArray(declaration.provides?.routes) ? declaration.provides.routes : [],
-      surfaces: Array.isArray(declaration.provides?.surfaces) ? declaration.provides.surfaces : [],
+      surfaces,
       exec: execKindsOf(declaration),
       installedAt: record.installedAt ?? null,
       updatedAt: record.updatedAt ?? null,
@@ -279,6 +287,20 @@ function withStoreLock(root, fn) {
   }
 }
 
+/** 竞速一个可能永不结算的 promise；超时抛错（调用方按激活失败处理）。 */
+function withTimeout(promise, timeoutMs, message) {
+  if (!(timeoutMs > 0)) return promise;
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), timeoutMs);
+    // 不能 unref()：`open()` 跑在 `app.listen` 之前，此刻进程里往往**只有**这个
+    // 定时器是活句柄。unref 之后 Node 判定事件循环已空 → unsettled top-level
+    // await → 进程 exit=13，一个挂起的插件从「卡住启动」恶化成「直接退出」。
+    // 一个 1s 的启动定时器不需要 unref（review M1，真进程实测 exit=13）。
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
 function firstExisting(dir, candidates) {
   for (const candidate of candidates) {
     const abs = path.join(dir, candidate);
@@ -322,6 +344,7 @@ export function defaultCoreVersion() {
  *   now?: () => Date,
  *   log?: {warn?: Function, info?: Function},
  *   coreRoutes?: readonly string[],   // 核心占用前缀，默认 CORE_ROUTE_PREFIXES
+ *   activationTimeoutMs?: number,     // 单插件激活上限，超时按激活失败处理
  *   importer?: (url: string) => Promise<any>,  // 测试可替换（默认动态 import）
  * }} options
  */
@@ -333,6 +356,7 @@ export function createPluginHost({
   now = () => new Date(),
   log = console,
   coreRoutes = CORE_ROUTE_PREFIXES,
+  activationTimeoutMs = DEFAULT_ACTIVATION_TIMEOUT_MS,
   importer = (url) => import(url),
 } = {}) {
   if (typeof root !== "string" || !root) throw new TypeError("createPluginHost requires a root directory");
@@ -397,7 +421,14 @@ export function createPluginHost({
   }
 
   function audit(action, record_, detail = null) {
-    const entry = record(
+    const entry = writeAudit(action, record_, detail);
+    notifyAudit(entry);
+    return entry;
+  }
+
+  /** 只落盘、不分发：需要「先摘订阅再分发」的路径（disable）用它。 */
+  function writeAudit(action, record_, detail = null) {
+    return record(
       auditEvent({
         action,
         pluginId: record_.id,
@@ -407,8 +438,11 @@ export function createPluginHost({
         detail,
       }),
     );
-    // 落盘之后才分发：订阅者看到的每条事件都已经在宿主台账里，不会出现「插件记了、
-    // 宿主没有」的半事实。订阅者抛异常只让这一个订阅者哑掉，不带崩装载路径。
+  }
+
+  /** 落盘之后才分发：订阅者看到的每条事件都已经在宿主台账里，不会出现「插件记了、
+   *  宿主没有」的半事实。订阅者抛异常只让这一个订阅者哑掉，不带崩装载路径。 */
+  function notifyAudit(entry) {
     for (const listeners of auditListeners.values()) {
       for (const notify of listeners) {
         try {
@@ -418,7 +452,6 @@ export function createPluginHost({
         }
       }
     }
-    return entry;
   }
 
   // ── 激活 ─────────────────────────────────────────────────────────────────
@@ -442,7 +475,7 @@ export function createPluginHost({
     return realAbs;
   }
 
-  async function activate(record_) {
+  async function activate(record_, collected = { adapters: [] }) {
     const pluginDir = path.join(root, record_.dir);
     if (!existsSync(pluginDir)) throw new Error(`plugin content is missing at ${record_.dir}`);
     const entryRel = record_.entry ?? firstExisting(pluginDir, PLUGIN_ENTRY_CANDIDATES);
@@ -482,7 +515,9 @@ export function createPluginHost({
     }
 
     const kinds = execKindsOf(declaration);
-    const adapters = [];
+    // 注册名写进调用方给的 collected：import/activate 可能永不结算（超时后本函数
+    // 的局部变量谁也拿不到），只有这个外部数组能让失败路径知道「已经注册了谁」。
+    const adapters = collected.adapters;
     if (kinds.length > 0) {
       if (!harness || typeof harness.register !== "function") {
         throw new Error("plugin declares provides.exec but this host was created without a harness registry");
@@ -493,6 +528,13 @@ export function createPluginHost({
       try {
         impl.registerAdapter({
           register(name, factory) {
+            // 激活已经被宣告失败（超时/抛错）之后的迟到注册一律丢弃：它进不了
+            // 任何运行期记录的 adapters 数组，deactivate 就永远摘不掉它——插件
+            // 停用了却还能经 harness 起进程（M1b 的「泄漏」正是这一条）。
+            if (collected.abandoned) {
+              log?.warn?.(`[facet-plugins] '${record_.id}' registered adapter '${name}' after its activation was abandoned; dropped`);
+              return;
+            }
             if (!kinds.includes(name)) {
               throw new Error(`adapter '${name}' is not declared in provides.exec (${kinds.join(", ")})`);
             }
@@ -577,15 +619,47 @@ export function createPluginHost({
       }
     }
     // 再挂：失败只记在运行期，不让一个坏插件把宿主带崩（spec: 卸载后核心健康）。
+    // 激活可能永不 resolve（插件的 import/activate 是它自己的代码）：超时按失败
+    // 处理，否则 open() 卡在 listen 之前、dispatch() 卡在 next() 之前（review M1）。
     for (const [id, record_] of desired) {
       if (runtime.has(id)) continue;
+      // 适配器注册发生在 activate 内部、超时点之前，所以「注册了谁」必须由外部
+      // 数组收集：失败路径要能立刻拒答并把名字留在运行期记录里，让 deactivate
+      // 还能摘（M1b：否则 disable 之后该插件仍能经 harness 起进程）。
+      const collected = { adapters: [] };
       try {
-        runtime.set(id, await activate(record_));
+        runtime.set(
+          id,
+          await withTimeout(
+            activate(record_, collected),
+            activationTimeoutMs,
+            `plugin '${id}' activation timed out after ${activationTimeoutMs} ms`,
+          ),
+        );
       } catch (err) {
         // 激活失败也可能已经订阅过了（ctx 先给出去、后决定成败）：一个没起来的
         // 插件不能继续收事件。
         auditListeners.delete(id);
-        runtime.set(id, { routes: [], adapters: [], error: String(err?.message ?? err), declarationHash: record_.declarationHash });
+        // 先宣告这次激活作废：此后插件在悬挂的 activate 里再调 register 会被丢弃
+        // （否则名字进不了任何记录，deactivate 摘不掉——M1b）。
+        collected.abandoned = true;
+        // 已经注册进 kernel registry 的适配器：立刻换成拒答工厂（没起来的插件不留
+        // 可用工厂），并把名字写进运行期记录（deactivate 按这个数组摘名）。
+        for (const name of collected.adapters) {
+          try {
+            harness?.register?.(name, () => {
+              throw unsupportedHarness(name);
+            });
+          } catch {
+            /* harness 不可用时没有可摘的东西 */
+          }
+        }
+        runtime.set(id, {
+          routes: [],
+          adapters: [...collected.adapters],
+          error: String(err?.message ?? err),
+          declarationHash: record_.declarationHash,
+        });
         log?.warn?.(`[facet-plugins] '${id}' is enabled but did not activate: ${err?.message ?? err}`);
       }
     }
@@ -668,6 +742,11 @@ export function createPluginHost({
       updatedAt: time,
     };
 
+    // 同一成功域：注册表提交与审计事件要么都成，要么都回滚。审计写在锁外，
+    // 它失败（磁盘满 / events.json 不可写）时插件不能「已装但零事件」——那同时
+    // 违反 R2（失败回滚到装前）与 R5（MUST NOT 有无事件记录的装载路径）。
+    const registryBefore = readRegistry().records;
+    const tombstonesBefore = readTombstones().records;
     try {
       withStoreLock(root, () => {
         const { records: graves } = readTombstones();
@@ -679,15 +758,30 @@ export function createPluginHost({
         next.push(record_);
         writeRegistry(next);
       });
+      audit("add", record_, { version: record_.version, replaced: Boolean(existing) });
     } catch (err) {
-      // 注册表没动 → 新目录就是垃圾。删掉它，别留半装插件。
+      // 注册表 / 墓碑恢复到装前，新内容目录删掉：失败不得留下半装插件。
+      try {
+        withStoreLock(root, () => {
+          writeRegistry(registryBefore);
+          writeJsonRecords(tombstonesFile, "tombstones", tombstonesBefore);
+        });
+      } catch (rollbackErr) {
+        log?.warn?.(
+          `[facet-plugins] rollback after failed install of '${id}' could not rewrite the registry: ${rollbackErr?.message ?? rollbackErr}`,
+        );
+      }
       rmSync(targetDir, { recursive: true, force: true });
       throw err;
     }
 
-    // GC：同一 id 下只保留当前指针指向的那份（不做任意版本回滚，spec non-goal）。
-    gc(id, hash);
-    audit("add", record_, { version: record_.version, replaced: Boolean(existing) });
+    // GC 只在装载（含事件）成功之后做：审计失败要能回滚，旧版本目录必须在回滚
+    // 之前还活着。GC 自己失败不让安装变失败（多留一份旧目录不是半装）。
+    try {
+      gc(id, hash);
+    } catch (err) {
+      log?.warn?.(`[facet-plugins] gc after installing '${id}' failed: ${err?.message ?? err}`);
+    }
     return record_;
   }
 
@@ -711,44 +805,114 @@ export function createPluginHost({
 
   function setState(id, state) {
     if (!PLUGIN_STATES.includes(state)) throw new Error(`unknown plugin state '${state}'`);
+    let prior = null;
     const record_ = withStoreLock(root, () => {
       const { records } = readRegistry();
       const found = records.find((r) => r.id === id);
       if (!found) throw new Error(`plugin '${id}' is not installed`);
       if (found.state === state) return found;
+      prior = found;
       const next = records.map((r) => (r.id === id ? { ...r, state, updatedAt: nowIso() } : r));
       writeRegistry(next);
       return next.find((r) => r.id === id);
     });
-    // 摘面立刻生效：运行期表先清，下一次 sync 再按需挂回。
+    if (!prior) return record_; // 幂等：状态没变就不写事件（不制造同义重复记录）
+    let entry;
+    try {
+      entry = writeAudit(state === "enabled" ? "enable" : "disable", record_);
+    } catch (err) {
+      // 事件写不成 → 状态回到改前。否则 list 说 disabled、台账里却没有这一笔
+      // （M2：审计与状态变更必须同一成功域）。
+      try {
+        withStoreLock(root, () => {
+          const { records } = readRegistry();
+          writeRegistry(records.map((r) => (r.id === id ? prior : r)));
+        });
+      } catch (rollbackErr) {
+        log?.warn?.(
+          `[facet-plugins] rollback after failed ${state === "enabled" ? "enable" : "disable"} of '${id}' could not rewrite the registry: ${rollbackErr?.message ?? rollbackErr}`,
+        );
+      }
+      throw err;
+    }
+    // 事件已落盘，再摘面；分发放在摘订阅之后——插件收不到自己的 disable
+    // （「停用后静默」是结构上的，不是尽力而为）。
     const live = runtime.get(id);
     if (state === "disabled" && live) deactivate(record_, live);
     if (state === "disabled") runtime.delete(id);
-    audit(state === "enabled" ? "enable" : "disable", record_);
+    notifyAudit(entry);
     return record_;
   }
 
-  /** 卸载：先 disable（spec），再删资产，再删记录，事件。 */
+  /** 卸载：先 disable（spec），再撤资产，再删记录，事件。 */
   function remove(id, { force = false } = {}) {
     const existing = readRegistry().records.find((r) => r.id === id);
     if (!existing) throw new Error(`plugin '${id}' is not installed`);
-    if (existing.state === "enabled" && !force) disable(id);
+    if (existing.state === "enabled") {
+      try {
+        disable(id);
+      } catch (err) {
+        // spec：remove SHALL 先 disable —— 默认路径上 disable 失败就中止（插件
+        // 还在，台账没那一笔）。force 是操作者的显式越权：坏台账不该让插件永远
+        // 卸不掉，此时记 warn 继续。
+        if (!force) throw err;
+        log?.warn?.(`[facet-plugins] remove('${id}') continuing past a failed disable: ${err?.message ?? err}`);
+      }
+    }
     const live = runtime.get(id);
     if (live) deactivate(existing, live);
     runtime.delete(id);
 
-    rmSync(path.join(contentRoot, id), { recursive: true, force: true });
-    withStoreLock(root, () => {
-      const { records } = readRegistry();
-      writeRegistry(records.filter((r) => r.id !== id));
-      const { records: graves } = readTombstones();
-      writeJsonRecords(tombstonesFile, "tombstones", [
-        ...graves.filter((g) => g.id !== id),
-        { id, removedAt: nowIso() },
-      ]);
-    });
+    // 资产先改名（可逆），注册表提交，最后写事件；审计失败时把资产改回来。
+    // 删除不可逆，所以「删完再写事件」这条路在 M2 下不成立。
+    const contentDir = path.join(contentRoot, id);
+    const hadContent = existsSync(contentDir);
+    const trash = path.join(stagingRoot, `trash-${id}-${process.pid}-${Date.now()}`);
+    const registryBefore = readRegistry().records;
+    const tombstonesBefore = readTombstones().records;
+    try {
+      if (hadContent) {
+        mkdirSync(stagingRoot, { recursive: true });
+        renameSync(contentDir, trash);
+      }
+      withStoreLock(root, () => {
+        const { records } = readRegistry();
+        writeRegistry(records.filter((r) => r.id !== id));
+        const { records: graves } = readTombstones();
+        writeJsonRecords(tombstonesFile, "tombstones", [
+          ...graves.filter((g) => g.id !== id),
+          { id, removedAt: nowIso() },
+        ]);
+      });
+      audit("remove", existing);
+    } catch (err) {
+      try {
+        withStoreLock(root, () => {
+          writeRegistry(registryBefore);
+          writeJsonRecords(tombstonesFile, "tombstones", tombstonesBefore);
+        });
+      } catch (rollbackErr) {
+        log?.warn?.(
+          `[facet-plugins] rollback after failed remove of '${id}' could not rewrite the registry: ${rollbackErr?.message ?? rollbackErr}`,
+        );
+      }
+      if (hadContent) {
+        try {
+          renameSync(trash, contentDir);
+        } catch (restoreErr) {
+          log?.warn?.(`[facet-plugins] could not restore '${id}' content after failed remove: ${restoreErr?.message ?? restoreErr}`);
+        }
+      }
+      throw err;
+    }
+    if (hadContent) {
+      try {
+        rmSync(trash, { recursive: true, force: true });
+      } catch (err) {
+        log?.warn?.(`[facet-plugins] leftover trash for '${id}': ${err?.message ?? err}`);
+      }
+    }
     knownGraveIds = new Set([...knownGraveIds, id]);
-    audit("remove", existing);
     return existing;
   }
 

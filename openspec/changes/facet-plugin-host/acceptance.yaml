@@ -15,7 +15,7 @@ scenarios:
     scenario: ac-oct-2
     kind: command-succeeds
     target: node --test test/facet-plugin-host.test.mjs
-    expect: "29 pass"
+    expect: "34 pass"
   - story: us-one-core-two-hosts
     scenario: ac-oct-1
     kind: file-contains

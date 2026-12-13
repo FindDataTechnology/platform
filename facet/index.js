@@ -751,7 +751,9 @@ const pluginHost = createPluginHost({
   operator: process.env.FACET_OPERATOR || null,
 });
 app.get("/api/plugins", (_req, res) => {
-  res.json({ plugins: pluginHost.list(), root: pluginRoot, core: pluginHost.coreVersion });
+  // 不报 `root`：这是未鉴权的公开面（同 `/api/mcp-catalog-sources` 刻意不报路径）。
+  // 绝对插件仓路径等于把部署目录布局交给匿名调用方（review should-fix #5）。
+  res.json({ plugins: pluginHost.list(), core: pluginHost.coreVersion });
 });
 app.get("/api/plugins/events", (_req, res) => {
   res.json({ events: pluginHost.events() });
