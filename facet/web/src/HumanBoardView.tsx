@@ -501,9 +501,9 @@ export function HumanBoardView({ view = "attention" }: { view?: FleetView } = {}
                               <span className="text-[11px] text-muted-foreground">{t("facetFleets.humanBoard.evidence")}:</span>
                               {item.evidence?.slice(0, 6).map((ev, i) => (
                                 ev.kind === "video" || (ev.path ?? "").endsWith(".mp4") ? (
-                                  <video key={i} src={ev.url} controls className="h-20 rounded border border-border/60" />
+                                  <video key={ev.path ?? `evidence-${item.taskId}-${i}`} src={ev.url} controls className="h-20 rounded border border-border/60" />
                                 ) : (
-                                  <a key={i} href={ev.url} target="_blank" rel="noreferrer">
+                                  <a key={ev.path ?? `evidence-${item.taskId}-${i}`} href={ev.url} target="_blank" rel="noreferrer">
                                     <img
                                       src={ev.url}
                                       alt={`${ev.check ?? "evidence"} step ${ev.step ?? i}`}

@@ -32,3 +32,14 @@ test("非 failed 卡与非环境失败卡都不在计划里", () => {
   ];
   assert.equal(planRevives(cards).length, 0);
 });
+
+test("归档 change 的 failed 行不复活（历史不是欠账）", () => {
+  const settle = (error) => ({ evidenceRef: { error } });
+  const cards = [
+    { taskId: "bl-done-long-ago", changeId: "old-change", status: "failed", archived: true, lastSettleDetail: settle("facet chat timed out after 1200000ms") },
+    { taskId: "bl-still-owed", changeId: "live-change", status: "failed", lastSettleDetail: settle("facet chat timed out after 1200000ms") },
+  ];
+  const plan = planRevives(cards);
+  assert.equal(plan.length, 1);
+  assert.equal(plan[0].taskId, "bl-still-owed");
+});

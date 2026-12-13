@@ -53,6 +53,9 @@ const planHeader = () => [
   "    kind: implement",
   "    role: tide-implementer",
   "    change: demo",
+  // 2026-12-13 files_required 闸：夹具补一个最小 files 声明（判点是 `!` 方言，
+  // 不是 files 校验）。
+  "    files: [server/tide-task-plan.js]",
   "    acceptance:",
 ];
 const plan = (...entryLines) => [...planHeader(), ...entryLines, ""].join("\n");
@@ -61,18 +64,18 @@ const entry = (...lines) => plan("      - id: no-residue", "        kind: comman
 // Every spelling below was measured (node v26.13.0 / js-yaml 4.3.2) to parse
 // into a `command` with the `!` gone. `line` is where the `!` sits.
 const refused = {
-  "same-line `command: ! …`": { text: entry("        command: ! grep -q 'residue' f.txt"), line: 9 },
-  "wrapped value on the next line": { text: entry("        command:", "          ! grep -q 'residue' f.txt"), line: 10 },
-  "flow mapping `{…, command: ! …}`": { text: plan("      - {id: no-residue, kind: command-succeeds, command: ! grep -q 'residue' f.txt}"), line: 7 },
-  "dash plus wrapped value": { text: plan("      - command:", "          ! grep -q 'residue' f.txt"), line: 8 },
-  "compact dash `- command: ! …`": { text: plan("      - command: ! grep -q 'residue' f.txt", "        id: no-residue", "        kind: command-succeeds"), line: 7 },
-  "quoted key `'command': ! …`": { text: entry("        'command': ! grep -q 'residue' f.txt"), line: 9 },
-  "space before colon `command : ! …`": { text: entry("        command : ! grep -q 'residue' f.txt"), line: 9 },
-  "anchor on the same line `command: &a ! …`": { text: entry("        command: &a ! grep -q 'residue' f.txt"), line: 9 },
-  "anchor split from its value": { text: entry("        command: &a", "          ! grep -q 'residue' f.txt"), line: 10 },
-  "anchor with a comment between": { text: entry("        command: &a", "          # note", "          ! grep -q x f"), line: 11 },
-  "explicit key `? command` / `: ! …`": { text: entry("        ? command", "        : ! grep -q 'residue' f.txt"), line: 10 },
-  "multi-line plain scalar starting with `!`": { text: entry("        command: ! grep -q x", "          f.txt"), line: 9 },
+  "same-line `command: ! …`": { text: entry("        command: ! grep -q 'residue' f.txt"), line: 10 },
+  "wrapped value on the next line": { text: entry("        command:", "          ! grep -q 'residue' f.txt"), line: 11 },
+  "flow mapping `{…, command: ! …}`": { text: plan("      - {id: no-residue, kind: command-succeeds, command: ! grep -q 'residue' f.txt}"), line: 8 },
+  "dash plus wrapped value": { text: plan("      - command:", "          ! grep -q 'residue' f.txt"), line: 9 },
+  "compact dash `- command: ! …`": { text: plan("      - command: ! grep -q 'residue' f.txt", "        id: no-residue", "        kind: command-succeeds"), line: 8 },
+  "quoted key `'command': ! …`": { text: entry("        'command': ! grep -q 'residue' f.txt"), line: 10 },
+  "space before colon `command : ! …`": { text: entry("        command : ! grep -q 'residue' f.txt"), line: 10 },
+  "anchor on the same line `command: &a ! …`": { text: entry("        command: &a ! grep -q 'residue' f.txt"), line: 10 },
+  "anchor split from its value": { text: entry("        command: &a", "          ! grep -q 'residue' f.txt"), line: 11 },
+  "anchor with a comment between": { text: entry("        command: &a", "          # note", "          ! grep -q x f"), line: 12 },
+  "explicit key `? command` / `: ! …`": { text: entry("        ? command", "        : ! grep -q 'residue' f.txt"), line: 11 },
+  "multi-line plain scalar starting with `!`": { text: entry("        command: ! grep -q x", "          f.txt"), line: 10 },
 };
 
 const parsedTarget = (text) => {

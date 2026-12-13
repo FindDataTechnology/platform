@@ -33,7 +33,10 @@ import { registerTempDir, sweepStaleQuietly, unregisterTempDir } from "../lib/te
 // passes on undeclared refs, and the push gate never looked at scripts/ —
 // CI caught it 5 jobs deep. scripts/ lints error-clean today (measured:
 // 0 error-level findings; 49 pre-existing warnings stay advisory).
-const CODE_PATH = /^(web\/src|packages|server|server\.js|lib|gateway|app\/src|agent-runner|scripts)\/|^(server|task-engine|cron|db|pack-store|dsh-bridge)\.js$/;
+// b7 2026-12-13: facet/web/src was OUTSIDE this gate — a real tsx push
+// (HumanBoardView key={i}, snapshot 1e1a18ffb) sailed past pre-push and only
+// went red in CI lint. The gate must cover every directory that CI lints.
+export const CODE_PATH = /^(web\/src|packages|server|server\.js|lib|gateway|app\/src|agent-runner|scripts|facet|electron|miniapp|app)\/|^(server|task-engine|cron|db|pack-store|dsh-bridge)\.js$/;
 const CODE_EXT = /\.(tsx?|jsx?|mjs|cjs)$/;
 
 const args = process.argv.slice(2);

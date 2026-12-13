@@ -13,7 +13,7 @@
 # 只含本文件；单侧挂链接会让 `check-product-blueprint changes --strict` 判红。
 # 故事↔change 的接线留给后续卡（补各 change proposal 的 stories: 后在此登记）。
 schema: product-blueprint/v1
-version: 2
+version: 3
 updated: 2026-12-12
 
 vision: >-
@@ -227,6 +227,28 @@ user_stories:
         when: 运行 tide blueprint list 与 tide blueprint board --out <file>
         then: "list 逐故事给 status 与关联 change 数；board 写出 JSON 文件且退出 0（缺台账时按「未判」标注，不伪造 verified）"
 
+  - id: us-tide-harness-usage-skill
+    title: 任何 AI harness 会话按随包 skill 就能正确驱动 tide
+    as_a: 用任意 AI harness（claude/codex/doubao/qwen…）接入 tide 的使用者
+    i_want: 装包即得一份一页式用法技能——哪个入口、哪个 --harness 值、哪些模型/启动/续跑陷阱
+    so_that: 换 harness 时不用读源码或问人，也不会踩「30s 启动握手」「--model 被 settings 压掉」「跨 harness resume 接不上」这类已实测的坑
+    status: ready
+    roles: [r-operator, r-worker]
+    uses:
+      domains: [devtools]
+    links:
+      changes:
+        - add-tide-harness-usage-skill
+    acceptance:
+      - id: A1
+        given: 安装含本技能的 tide 引导包
+        when: 用 packs/tide-guide 内 tide-harness-usage 技能的一页式入口查驱动方式
+        then: 文中给出入口梯度、各 harness 的 --harness 合法值与模型事实，且每条事实可指回仓内实测出处（packs/tide-guide/skills/tide-dispatch/references/harness-matrix.md）
+      - id: A2
+        given: 一个非 claude 的 ACP harness（如 codex）
+        when: 按技能说明发起一轮 tide 派发
+        then: 会话正常建立并产出卡交付；出现启动超时/resume 不兼容时技能里写明对应处置
+
 history:
   - version: 1
     date: 2026-12-12
@@ -234,3 +256,6 @@ history:
   - version: 2
     date: 2026-12-12
     note: 判据对齐真实判据物：任务状态补齐 failed/cancelled（lib/wave-ledger.js::TASK_STATES 九态）；tide-regate 退出码补齐 2=用法错误、3=运行时异常（scripts/tide-regate.mjs:269/:274）
+  - version: 3
+    date: 2026-12-13
+    note: 补 us-tide-harness-usage-skill 故事——change add-tide-harness-usage-skill 的 proposal 与 acceptance 早已引用该 id，蓝图侧此前缺行（单侧登记，正是 changes --strict 要抓的形态）；本版补齐 links.changes 双向登记

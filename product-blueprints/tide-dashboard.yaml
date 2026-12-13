@@ -3,7 +3,7 @@
 # 三条进入通道：AI 共创产草稿 → 人采用；人直接改本文件（strict 机检兜底）；
 # agent 提议进提案箱，人确认后才写入。人确认是唯一写门。
 schema: product-blueprint/v1
-version: 5
+version: 6
 updated: 2026-12-13
 
 vision: >-
@@ -276,6 +276,9 @@ user_stories:
     status: ready
     roles: [r-solo, r-team]
     domains: [facet]
+    links:
+      changes:
+        - tide-board-per-operator
     acceptance:
       - id: ac-bpp-1
         given: 本机两份互不相关的台账（不同 operator 各自 `TIDE_DB`；或同库内按 fleet 归属区分），各自有 failed/blocked/running 行
@@ -298,6 +301,9 @@ user_stories:
     status: ready
     roles: [r-team]
     domains: [facet]
+    links:
+      changes:
+        - tide-board-multi-pack-hub
     acceptance:
       - id: ac-mpd-1
         given: 本机装了 3 个各自声明 dashboard 段的 pack
@@ -320,6 +326,9 @@ user_stories:
     status: ready
     roles: [r-owner]
     domains: [facet]
+    links:
+      changes:
+        - tide-board-usable
     acceptance:
       - id: ac-biu-1
         given: 台账有失败/受阻/在跑多类行
@@ -351,3 +360,7 @@ history:
   - version: 5
     date: 2026-12-13
     note: 登记 us-board-per-personal-ledger / us-many-pack-dashboards / us-board-is-usable（用户 2026-12-13：tide 是每个人和小团队的独立开发工具，眼下只是形式、多 pack 多看板展示不出）
+
+  - version: 6
+    date: 2026-12-13
+    note: "三条故事补 links.changes 双向登记（us-board-per-personal-ledger→tide-board-per-operator / us-many-pack-dashboards→tide-board-multi-pack-hub / us-board-is-usable→tide-board-usable）——蓝图侧登记是 change 侧 stories 声明 的配对端"

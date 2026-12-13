@@ -65,7 +65,7 @@
 # 同样未改解析内容；两条机检 rc=0。
 # 进入通道见 product-blueprints/README.md。
 schema: product-blueprint/v1
-version: 3
+version: 4
 updated: 2026-12-12
 
 vision: >-

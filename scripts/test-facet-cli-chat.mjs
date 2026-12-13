@@ -40,7 +40,13 @@ const PROVIDER_ENV_KEYS = [
 function sandbox(hits = []) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "facet-chat-"));
   for (const dir of hits) fs.mkdirSync(path.join(home, dir), { recursive: true });
-  const env = { ...process.env, FACET_LANG: "zh-CN", HOME: home, FACET_HOME: home, NO_PROXY: "127.0.0.1,localhost", no_proxy: "127.0.0.1,localhost" };
+  // PATH isolation (2026-12-13): harness discovery probes PATH + INSTALL_PATHS,
+  // so a host with claude-agent-acp installed turned the "unknown harness gives
+  // install guidance" test into "discovered, just use it" — green here, red on
+  // CI (or the reverse), for a reason that has nothing to do with the code.
+  // The sandbox keeps only the dirs a turn itself needs (node/python/system).
+  const minimalPath = ["/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"].join(":");
+  const env = { ...process.env, PATH: minimalPath, FACET_LANG: "zh-CN", HOME: home, FACET_HOME: home, NO_PROXY: "127.0.0.1,localhost", no_proxy: "127.0.0.1,localhost" };
   for (const key of PROVIDER_ENV_KEYS) delete env[key];
   return { home, env };
 }
@@ -194,8 +200,15 @@ test("chat: no --harness falls back to the config default and drives that harnes
     // doubao as the missing agent. Either way the CONFIG default decided — the
     // banner states the resolved harness + origin.
     assert.match(r.stdout, /harness 由配置解析：doubao（来源 default）/, "the config default picked the harness");
-    assert.match(r.stdout, /harness=doubao/, "the session banner names the resolved harness");
-    if (r.code !== 0) assert.match(r.stderr, /doubao/, "a missing agent names doubao, not claude");
+    if (r.code !== 0) {
+      // The banner only prints once a session starts — a host without doubao
+      // (CI, or any machine whose PATH lost it after the sandbox isolation)
+      // fails BEFORE the banner and names doubao in the guidance instead.
+      assert.match(r.stderr, /doubao/, "a missing agent names doubao, not claude");
+      assert.match(r.stdout, /本机未发现 doubao|未起会话|doubao/, "guidance names the configured harness");
+    } else {
+      assert.match(r.stdout, /harness=doubao/, "the session banner names the resolved harness");
+    }
   } finally {
     fs.rmSync(home, { recursive: true, force: true });
   }

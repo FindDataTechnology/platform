@@ -470,6 +470,10 @@ function reviveEnvFailed() {
   if (rows.length === 0) return [];
   const cards = rows.map((row) => {
     const [taskId, changeId] = row.split("|");
+    // Archived change = a finished fact (b7 20:52 2026-12-13: revive re-ignited
+    // tide-dispatcher-inspection hours after its archive — the stale legacy row
+    // is history, not owed work). planRevives gets archived:true cards skipped.
+    if (changeId && archivedOf(changeId)) return { taskId, changeId, status: "failed", archived: true, lastSettleDetail: null };
     // Merge both evidence shapes (settle error AND the failed transition's
     // reason): the steward probe fails a card AFTER its turn, so its only
     // evidence is the transition detail.

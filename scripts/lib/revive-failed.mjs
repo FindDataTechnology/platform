@@ -72,6 +72,9 @@ export function planRevives(cards, { reviveCounts = new Map(), maxRevives = 3 } 
   const out = [];
   for (const c of Array.isArray(cards) ? cards : []) {
     if (!c || c.status !== "failed" || typeof c.taskId !== "string") continue;
+    // An archived change's failed rows are history (its work shipped long ago,
+    // the row predates archive). Reviving them burns a worker turn on nothing.
+    if (c.archived === true) continue;
     const sig = envFailureOf(c.lastSettleDetail);
     if (!sig) continue;
     const revives = Number(reviveCounts.get(c.taskId) ?? 0);

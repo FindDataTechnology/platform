@@ -22,8 +22,11 @@ const planText = (rows, planLevel = "") => `tasks:\n${rows.map((r) => [
 ].filter(Boolean).join("\n")).join("\n")}\n${planLevel}`;
 
 function fullPlan(planLevel = "") {
+  // 2026-12-13：95e4292be 起「implement 卡必须声明 files」（空面不可判 + 分档
+  // 器看不到大小）。本夹具判的是 combined 机制，不是 files 校验——补一个最小
+  // 声明，保持判点单一。
   return loadTaskPlan(planText([
-    { id: "1.1", kind: "implement" },
+    { id: "1.1", kind: "implement", files: ["server/tide-task-plan.js"] },
     { id: "2.1", kind: "review" },
     { id: "3.1", kind: "verify" },
   ], planLevel), { changeId: "demo" });
