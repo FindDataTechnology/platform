@@ -725,7 +725,18 @@ async function main() {
         // delivery commits DIVERGES by design, so ff-only always failed and the
         // lane kept running the worktree's OLD tide-run-backlog.mjs — the model
         // fix was in main while every relaunched lane still died on it.
-        execFileSync("git", ["-C", wt, "merge", "origin/integrate/tide", "--no-edit", "-q"], { stdio: "ignore", timeout: 120_000 });
+        const mergeOnce = () => execFileSync("git", ["-C", wt, "merge", "origin/integrate/tide", "--no-edit", "-q"], { stdio: "ignore", timeout: 120_000 });
+        try {
+          mergeOnce();
+        } catch {
+          // Untracked-collision form (12-13 23:08): the collector already put
+          // this change's dir in main, so the worktree's untracked copy blocks
+          // the merge ("would be overwritten"). Those untracked files carry no
+          // value — main's copy is canonical. Clean ONLY this change's dir
+          // (never the whole tree) and retry once.
+          execFileSync("git", ["-C", wt, "clean", "-fdq", "--", `openspec/changes/${p.changeId}/`], { stdio: "ignore", timeout: 30_000 });
+          mergeOnce();
+        }
       } catch {
         // LOUD (12-13 01:10): a dirty/diverged worktree silently pinned every
         // lane to its old commit for hours — the tiering fix was in main while
