@@ -3245,11 +3245,19 @@ const written = reclaimAndRegister(built, {
   treeChangedSinceOf: changeTreeChangedSinceOf,
   ciOnlyPendingOf: (row) => ciOnlyGatePendingOf(row.taskId, row, latestGateEvent(listTaskEvents(row.taskId))).pending === true,
   ciWaitGateOf: (row) => {
-    // blocked whose latest gate is missing ONLY ci — an external fact, not work.
+    // ANY non-terminal row whose latest gate is missing ONLY ci is waiting on
+    // an external fact, not work (finddata-39 06:48: board-usable--1.1 was
+    // healed offered→queued by stale-offered-reclaim, then re-registered and
+    // re-run every round because the skip faces covered only ready/blocked —
+    // the queued/offered shapes slipped through to delete+register). Trees
+    // that moved get one real re-run: a new commit may carry the CI coverage.
     const d = latestGateEvent(listTaskEvents(row.taskId));
     const missing = Array.isArray(d?.missing) ? d.missing : [];
     const normal = missing.length === 1 && missing[0] === "ci";
-    return normal && (row.status === "blocked" || row.status === "ready");
+    // Escape hatches: --force-redo (checked above via `forced`) and the CI
+    // reader's green-snapshot re-judge. No tree probe here: the ledger row has
+    // no change id, and probing the whole changes dir would always read "moved".
+    return normal && ["queued", "offered", "ready", "blocked"].includes(String(row.status ?? ""));
   },
   log: (line) => console.log(`[tide-run-backlog] ${line}`),
 });

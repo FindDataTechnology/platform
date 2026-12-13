@@ -275,3 +275,22 @@ test("blocked + latest gate missing==[ci] → skip_ci_pending (red-snapshot judg
   assert.deepEqual(out.skipCiPending, ["bl-z--1.1"]);
   assert.equal((out.skipBlocked ?? []).length, 0);
 });
+
+test("queued/offered + missing==[ci] also skip (heal output shape — the 06:48 loop)", () => {
+  for (const status of ["queued", "offered"]) {
+    const built = [{ taskId: `bl-q--${status}`, change: "q", card: {} }];
+    const out = reclaimAndRegister(built, {
+      getTask: () => ({ taskId: `bl-q--${status}`, status }),
+      deleteTask: () => ({ ok: true }),
+      registerTideCard: () => {},
+      offerTask: () => {},
+      recordEvent: () => {},
+      needsSatisfied: () => true,
+      treeChangedSinceOf: () => true,
+      ciOnlyPendingOf: () => false,
+      ciWaitGateOf: (row) => ["queued", "offered", "ready", "blocked"].includes(row.status),
+    });
+    assert.deepEqual(out.skipCiPending, [`bl-q--${status}`], `status=${status} must skip`);
+    assert.equal(out.reclaimed.length, 0);
+  }
+});
