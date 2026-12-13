@@ -1,11 +1,18 @@
 // Tide topology contract (tide-v2-task-lease-acp-workers ③).
 //
-// The six PERMISSION roles are not six resident turns: runtime materialization
-// collapses them into conductor / worker / gate. This module is the single
-// declaration + validation of that mapping, and it pins the pack facts the
-// change requires (skills, per-role tool faces, implementer harness, supervisor
-// mode with zero handoffs). Validation stays pure — callers pass parsed
-// manifests; `readTidePackInputs` below is the one place that touches disk.
+// The seven PERMISSION roles are not seven resident turns: runtime
+// materialization collapses them into conductor / worker / gate. This module is
+// the single declaration + validation of that mapping, and it pins the pack
+// facts the change requires (skills, per-role tool faces, implementer harness,
+// supervisor mode with zero handoffs). Validation stays pure — callers pass
+// parsed manifests; `readTidePackInputs` below is the one place that touches
+// disk.
+//
+// 第七岗 `tide-operator`（openspec: ops-break-glass-operator）: 集群运维岗。
+// 2026-12-13 某节点 24h 内五次 DiskPressure，每次都靠「正好在线的会话手拨
+// kubectl」止血，且 b7 代为操作后被用户指为越权——编制里没有运维岗，运维动作
+// 只能落在「不是任何岗位的人」头上。该岗的输入是告警/巡检发现，输出是处置动作
+// + 证据落盘；它不实施产品代码、不合并。
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { getHarness } from "../lib/harness-catalog.js";
@@ -18,14 +25,27 @@ export const TIDE_PERMISSION_ROLES = Object.freeze([
   "tide-reviewer",
   "tide-verifier",
   "tide-steward",
+  "tide-operator",
 ]);
 
-// Six permission labels -> three runtime presets. Every label appears exactly
+// The count is DERIVED, never restated: the two slot checks below (roles pack
+// agents / fleet members) used to hard-code `!== 6` in two places, so adding a
+// role meant finding both or shipping a gate that contradicts its own table.
+// One number, one source.
+export const TIDE_ROLE_COUNT = TIDE_PERMISSION_ROLES.length;
+
+// Seven permission labels -> three runtime presets. Every label appears exactly
 // once; proposer rides the conductor lane (it opens changes, it does not run a
 // resident loop of its own).
+//
+// `tide-operator` rides `worker`: its duty is to ACT on the cluster (diagnose →
+// remediate → verify), not to judge a change. It is not a second implementer —
+// the pack grants it no product-code write face (resources.toolFace `docs`, see
+// the pack) — but the preset is a runtime-collapse lane, not a capability
+// claim, and a remediation turn is work, not a verdict.
 export const TIDE_RUNTIME_PRESETS = Object.freeze({
   conductor: Object.freeze(["tide-dispatch", "tide-proposer", "tide-steward"]),
-  worker: Object.freeze(["tide-implementer"]),
+  worker: Object.freeze(["tide-implementer", "tide-operator"]),
   gate: Object.freeze(["tide-reviewer", "tide-verifier"]),
 });
 
@@ -50,7 +70,23 @@ export const TIDE_ROLE_TOOLS = Object.freeze({
   "tide-reviewer": Object.freeze(["memory_query", "memory_read_page", "memory_write_page"]),
   "tide-verifier": Object.freeze(["memory_query", "memory_read_page", "memory_write_page"]),
   "tide-steward": Object.freeze(["memory_query", "memory_read_page", "memory_write_page"]),
+  // The operator's cluster write actions (kubectl / ssh) are NOT MCP leaves:
+  // they ride the built-in command face, constrained by the playbook skill and
+  // judged by its evidence-to-disk rule. The MCP face is the same memory read
+  // face every other role carries — "查历史事故结论" is the whole point (design
+  // D2), and memory_write_page is what lets the next incident start from a
+  // recorded conclusion instead of a live session's memory.
+  "tide-operator": Object.freeze(["memory_query", "memory_read_page", "memory_write_page"]),
 });
+
+// ── operator playbook (openspec: ops-break-glass-operator R2) ────────────────
+//
+// The gate double-books the playbook the same way it double-books tools: the
+// operator MUST reference the skill, and the pack MUST actually ship it (a
+// reference to a skill nobody ships is a promised, dead channel — the exact
+// shape `TIDE_SKILL_MISSING` exists to catch one level up).
+export const TIDE_OPERATOR_ROLE = "tide-operator";
+export const TIDE_OPERATOR_PLAYBOOK = "tide-node-incident-playbook";
 
 // ── CLI-verb duty (merge-steward-lane 2.2 / 3.1) ───────────────────────────
 //
@@ -81,6 +117,11 @@ export const TIDE_ROLE_CLI_VERBS = Object.freeze({
   // 承接；两岗进编制后，各自的 CLI 动词在此双账登记。
   "tide-dispatch": Object.freeze(["drive", "status"]),
   "tide-proposer": Object.freeze(["blueprint"]),
+  // 第七岗的 CLI 动词（用户 12-13：「为什么是你操作，而不是运维岗操作？」）：
+  // `tide inspect` 是平台已有的「在跑平面巡检」动词（orphan runner / 任务尾巴 /
+  // 台账对账），也就是运维岗的定期动作面；处置本身走 playbook 里的集群命令，
+  // 不进 MCP 叶表。不授予 `dispatch` / `admit`：运维岗不派活、不合并。
+  "tide-operator": Object.freeze(["inspect"]),
 });
 
 /** Pack-declared CLI verbs: `agents[].resources.cliVerbs` (absent = undeclared). */
@@ -232,9 +273,9 @@ function fail(errors, code, error) {
   errors.push({ code, error });
 }
 
-function skillContentOk(content) {
+function frontmatterOk(content, name) {
   if (typeof content !== "string" || !content.startsWith("---")) return false;
-  return /name:\s*tide-openspec-workflow/.test(content) && /description:\s*\S/.test(content);
+  return new RegExp(`name:\\s*${name}`).test(content) && /description:\s*\S/.test(content);
 }
 
 /**
@@ -248,12 +289,23 @@ export function validateTideTopology({ rolesManifest, fleetManifest, runtimePres
   // ── roles pack ────────────────────────────────────────────────────────────
   const skills = Array.isArray(rolesManifest?.skills) ? rolesManifest.skills : [];
   const skill = skills.find((s) => s?.name === TIDE_SKILL);
-  if (!skill || !skillContentOk(skill.content)) {
+  if (!skill || !frontmatterOk(skill.content, TIDE_SKILL)) {
     fail(errors, "TIDE_SKILL_MISSING", `roles pack must declare '${TIDE_SKILL}' with full SKILL.md content (frontmatter name+description)`);
+  }
+  // The operator's playbook is a pack FACT, not a persona promise: without the
+  // shipped skill the lane owns a recipe it cannot read, and the incident
+  // knowledge the change exists to accumulate would live only in chat history.
+  const playbook = skills.find((s) => s?.name === TIDE_OPERATOR_PLAYBOOK);
+  if (!playbook || !frontmatterOk(playbook.content, TIDE_OPERATOR_PLAYBOOK)) {
+    fail(
+      errors,
+      "TIDE_OPERATOR_PLAYBOOK_MISSING",
+      `roles pack must ship '${TIDE_OPERATOR_PLAYBOOK}' with full SKILL.md content (frontmatter name+description)`,
+    );
   }
   const agents = Array.isArray(rolesManifest?.agents) ? rolesManifest.agents : [];
   const ids = agents.map((a) => a?.id);
-  if (agents.length !== 6) fail(errors, "TIDE_ROLE_COUNT", `roles pack must declare exactly 6 permission roles (got ${agents.length})`);
+  if (agents.length !== TIDE_ROLE_COUNT) fail(errors, "TIDE_ROLE_COUNT", `roles pack must declare exactly ${TIDE_ROLE_COUNT} permission roles (got ${agents.length})`);
   for (const role of TIDE_PERMISSION_ROLES) {
     if (!ids.includes(role)) fail(errors, "TIDE_ROLE_MISSING", `roles pack is missing permission role '${role}'`);
   }
@@ -268,6 +320,15 @@ export function validateTideTopology({ rolesManifest, fleetManifest, runtimePres
     const skillsRef = agent?.resources?.skills;
     if (!Array.isArray(skillsRef) || !skillsRef.includes(TIDE_SKILL)) {
       fail(errors, "TIDE_ROLE_SKILL_MISSING", `role '${role}' must narrow resources.skills to '${TIDE_SKILL}'`);
+    }
+    // Same double book as TIDE_SKILL above, one role narrower: the operator's
+    // duty IS the playbook, so referencing it is not optional.
+    if (role === TIDE_OPERATOR_ROLE && !(Array.isArray(skillsRef) && skillsRef.includes(TIDE_OPERATOR_PLAYBOOK))) {
+      fail(
+        errors,
+        "TIDE_OPERATOR_PLAYBOOK_NOT_REFERENCED",
+        `role '${role}' must carry '${TIDE_OPERATOR_PLAYBOOK}' in resources.skills — the remediation recipe is its duty, not an optional read`,
+      );
     }
     const tools = agent?.resources?.mcpTools;
     if (!tools || typeof tools !== "object" || Array.isArray(tools)) {
@@ -398,7 +459,7 @@ export function validateTideTopology({ rolesManifest, fleetManifest, runtimePres
   // ── fleet template ────────────────────────────────────────────────────────
   const fleet = fleetManifest?.fleet;
   const members = Array.isArray(fleet?.members) ? fleet.members : [];
-  if (members.length !== 6) fail(errors, "TIDE_FLEET_MEMBERS", `fleet must keep all 6 permission members (got ${members.length})`);
+  if (members.length !== TIDE_ROLE_COUNT) fail(errors, "TIDE_FLEET_MEMBERS", `fleet must keep all ${TIDE_ROLE_COUNT} permission members (got ${members.length})`);
   for (const role of TIDE_PERMISSION_ROLES) {
     if (!members.some((m) => m?.ref === role)) fail(errors, "TIDE_FLEET_MEMBER_MISSING", `fleet is missing member '${role}'`);
   }

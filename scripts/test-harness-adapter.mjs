@@ -226,13 +226,15 @@ test("[acp] mapping: session/cancel converges the parked turn", async () => {
   // let the turn finish first under load and read as a cancel defect).
   const adapter = new AcpHarnessAdapter({
     key: "acp-cancel",
-    // 5000→20000→120000: each bump got outrun (5s in round e2a150c, 20s in
-    // c754607c, then 20.05s on 0c9cf0dd's 4-fix tree — the cancel round-trip
-    // starved past the park every time). Structural position: the park must
-    // outlive the RUNNER'S OWN test timeout (--test-timeout=60000), so a
-    // starved cancel surfaces as an honest timeout instead of masquerading as
-    // "the park won, cancel is broken".
-    spawnSpec: acpSpawnSpec({ env: { FAKE_ACP_PARK_MS: "120000" } }),
+    // 5000→20000→120000 是历史加注：5s/20s 时 cancel 投递在 starved runner 上
+    // 饿死过。但 120s park 的问题相反：它把「cancel 没被投递」和「park 正常」
+    // 搅在同一时间尺度里，病态时烧满 120s（unit-shard 的 per-file 预算 180s
+    // 会被吃掉大半，2026-12-13 shard 6 实测 120.08s 超时）。现在缩回 30s：
+    // 正常 runner 的 cancel round-trip 是毫秒级（park 30s 有 1000× 余量），
+    // 病态时 30s 仍会把「cancel 没到」暴露为失败，但代价只有 30s。
+    // 结构性事实：这个用例证明的是「cancel 消息 → cancelled 结局」的映射，
+    // 不是 cancel 投递的时延界——所以 park 只需要「够长以让 cancel 先到」。
+    spawnSpec: acpSpawnSpec({ env: { FAKE_ACP_PARK_MS: "30000" } }),
     log: { log() {}, warn() {}, error() {} },
   });
   await adapter.start();

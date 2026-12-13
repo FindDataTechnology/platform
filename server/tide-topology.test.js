@@ -34,13 +34,13 @@ function load() {
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const codes = (r) => r.errors.map((e) => e.code);
 
-test("real tide packs validate: 6 roles, 3 runtime presets, supervisor, 0 handoffs", () => {
+test("real tide packs validate: 7 roles, 3 runtime presets, supervisor, 0 handoffs", () => {
   const { rolesManifest, fleetManifest } = load();
   const res = validateTideTopology({ rolesManifest, fleetManifest });
   assert.equal(res.ok, true, JSON.stringify(res.errors));
-  assert.equal(TIDE_PERMISSION_ROLES.length, 6);
+  assert.equal(TIDE_PERMISSION_ROLES.length, 7);
   assert.equal(Object.keys(TIDE_RUNTIME_PRESETS).length, 3);
-  assert.deepEqual(TIDE_RUNTIME_PRESETS.worker, ["tide-implementer"]);
+  assert.deepEqual(TIDE_RUNTIME_PRESETS.worker, ["tide-implementer", "tide-operator"], "运维岗与实施岗同走 worker 预设（执行而非判词）");
   assert.equal(fleetManifest.fleet.orchestration.mode, "supervisor");
   assert.equal((fleetManifest.fleet.orchestration.edges ?? []).filter((e) => e.kind === "handoff").length, 0);
   for (const a of rolesManifest.agents) {
@@ -354,6 +354,8 @@ const FACE_BY_ROLE = Object.freeze({
   "tide-reviewer": "review",
   "tide-verifier": "verify",
   "tide-steward": "merge",
+  // 第七岗（ops-break-glass-operator）：运维岗只读+诊断面，无产品代码写权。
+  "tide-operator": "docs",
 });
 // Who may edit the tree at all, and who may push it. The six labels must not
 // collapse into one face — that is the whole point of the matrix.
@@ -515,7 +517,7 @@ test("cli verbs: pack declares dispatcher/proposer — undeclared lanes stay pen
     ["tide-reviewer", "tide-steward"],
     "pack 侧 resources.cliVerbs 未声明的岗 → 挂 pending（跨仓另派）",
   );
-  assert.deepEqual([...packCliVerbsOf(rolesManifest).keys()].sort(), ["tide-dispatch", "tide-proposer"], "真 pack 已声明的 cliVerbs 恰好是这两岗");
+  assert.deepEqual([...packCliVerbsOf(rolesManifest).keys()].sort(), ["tide-dispatch", "tide-operator", "tide-proposer"], "真 pack 已声明的 cliVerbs 恰好是这三岗");
 });
 
 test("cli verbs GREEN the day the pack declares the same set (both sides agree)", () => {
