@@ -442,6 +442,12 @@ function main(argv) {
         for (const l of lines.slice(-12)) console.error(`[unit-shard]   | ${l.slice(0, 200)}`);
       } else if (res.status !== 0) {
         failed.push(file);
+        // Print WHY. A bare file name in the summary made every shard red
+        // undiagnosable from the CI log alone (measured 2026-12-14: shard 4
+        // failed tide-harness-accounting in 1.4s, green locally, and the log
+        // carried no output at all). Last 20 non-empty lines, like timedOut.
+        const lines = (res.captured ?? "").split("\n").filter((l) => l.trim());
+        for (const l of lines.slice(-20)) console.error(`[unit-shard]   | ${l.slice(0, 220)}`);
       }
     }
     if (timedOut.length || failed.length || overBudget.length) {
