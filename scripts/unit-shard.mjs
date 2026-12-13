@@ -58,6 +58,11 @@ export const UNIT_DIRS = [
   // fell through the `.js`-only predicate.
   { dir: "lib", test: (f) => f.endsWith(".test.js") || f.endsWith(".test.mjs") },
   { dir: "test", test: (f) => f.endsWith(".test.mjs") },
+  // 2026-12-14: facet/*.test.mjs (10 files, 107 assertions — evidence chain,
+  // role-prefs, human board, board dispatch…) were born orphaned: authored in
+  // this directory because the modules live there, never run by any lane.
+  // Measured green before onboarding.
+  { dir: "facet", test: (f) => f.endsWith(".test.mjs") },
   { dir: "agent-runner/test", test: (f) => f.endsWith(".test.mjs") },
   // `server/` was missing until 2026-11-25, so `grant-verify.test.js` and
   // `routes/erp-shop-proxy.test.js` were authored, committed and NEVER RUN by
