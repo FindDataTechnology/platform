@@ -2419,7 +2419,7 @@
       "cancelDone": "Annulé",
       "cancelFailed": "Échec de l'annulation",
       "cancelRunning": "Annulation…",
-      "hubTitle": "Vue d'ensemble des tableaux",
+      "hubTitle": "Tous les tableaux",
       "hubPackTitle": "Tableaux par pack",
       "hubNoPacks": "Aucun pack installé ne fournit de tableau",
       "hubOpen": "Ouvrir le tableau",

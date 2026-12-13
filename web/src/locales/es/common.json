@@ -2419,7 +2419,7 @@
       "cancelDone": "Cancelado",
       "cancelFailed": "Error al cancelar",
       "cancelRunning": "Cancelando…",
-      "hubTitle": "Resumen de tableros",
+      "hubTitle": "Todos los tableros",
       "hubPackTitle": "Tableros por pack",
       "hubNoPacks": "Ningún pack instalado incluye tablero",
       "hubOpen": "Abrir tablero",

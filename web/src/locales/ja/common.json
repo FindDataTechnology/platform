@@ -2420,8 +2420,8 @@
       "cancelFailed": "キャンセルに失敗しました",
       "cancelRunning": "キャンセル中…",
       "hubTitle": "ボード一覧",
-      "hubPackTitle": "パック別ダッシュボード",
-      "hubNoPacks": "ダッシュボード付きのパックが未インストールです",
+      "hubPackTitle": "パック別ボード",
+      "hubNoPacks": "ダッシュボード付きのインストール済みパックはありません",
       "hubOpen": "ボードを開く",
       "hubHumanTitle": "tide 人間ボード（パック由来ではない）"
     },

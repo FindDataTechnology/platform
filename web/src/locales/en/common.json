@@ -2419,9 +2419,9 @@
       "cancelDone": "Cancelled",
       "cancelFailed": "Cancel failed",
       "cancelRunning": "Cancelling…",
-      "hubTitle": "Board overview",
+      "hubTitle": "All boards",
       "hubPackTitle": "Pack dashboards (grouped by pack)",
-      "hubNoPacks": "No installed pack ships a dashboard yet",
+      "hubNoPacks": "No installed packs carry a dashboard",
       "hubOpen": "Open board",
       "hubHumanTitle": "Tide human board (not pack-sourced)"
     },

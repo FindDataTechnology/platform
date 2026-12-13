@@ -3666,6 +3666,12 @@ for (const task of offeredNow) {
   const budget = sessionBudgetStatus({ parentId: budgetParentId });
   const pre = precheckBudgetSlot({ live: budget.live, maxLive: budgetLimits.maxLive, admittedWaiting });
   if (!pre.canTake) {
+    // Precheck refusal (tide-budget-slot-discipline): the card does NOT take a
+    // live slot. The durable refusal row is written by the real admit path when
+    // this card is retried in a later run (admitSession always writes it); this
+    // round only needs the honest in-memory record + kept-offered state. Writing
+    // a row here would either fabricate a session (probe) or double-count the
+    // window (pre-admit) — both were measured wrong.
     budgetRefusals.push({ taskId: task.taskId, reason: "max-live-sessions", live: budget.live, openedInWindow: budget.openedInWindow });
     refusalReasonOf.set(task.taskId, "max-live-sessions");
     refusedThisRun.add(task.taskId);
@@ -3701,8 +3707,10 @@ for (const task of toDispatch) {
     claims.hold(task.taskId, dispatchAgent);
     // ── Real admit: exactly one admitSession per card, right before dispatch ──
     // Window counting, harness caps, children caps — all enforced here, once.
-    sessionId = `${budgetParentId}:task:${task.taskId}:${Date.now()}`;
-    const admit = admitSession({
+    // A card pre-admitted when a slot freed mid-precheck already owns a session;
+    // do not admit twice (that would double-count the window).
+    sessionId = task.__preAdmitted ?? `${budgetParentId}:task:${task.taskId}:${Date.now()}`;
+    const admit = task.__preAdmitted ? { ok: true, live: 0, openedInWindow: 0 } : admitSession({
       sessionId,
       taskId: task.taskId,
       parentId: budgetParentId,
