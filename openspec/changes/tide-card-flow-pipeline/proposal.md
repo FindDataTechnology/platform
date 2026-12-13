@@ -141,7 +141,7 @@ within_60s 38——同一批命令再漂一次，形状不变；说明命令是�
 不是把上表数字写死。抽块命令（用 `sh` 围栏，避免抽出块里再抽出自己）：
 
 ```sh
-cd /Users/chengsishi/finddata/paas-tide-drive-card-flow-pipe-wt
+cd "$(git worktree list | awk '/card-flow-pipe/ {print $1; exit}')"
 awk '/^```bash$/{f=1;n++;print "echo \"=== block " n " ===\"";next} /^```$/{f=0;next} f' \
   openspec/changes/tide-card-flow-pipeline/proposal.md > /tmp/tcfp_blocks.sh
 echo "blocks=$(grep -c '=== block' /tmp/tcfp_blocks.sh)"
@@ -296,7 +296,7 @@ wide:via=artifact rc=0 hits=5
 复跑（原样可执行，下面是本卡实跑输出；三段依次是缺席 15 串 / 正控件 2 串 / 扩域控件 3 串）：
 
 ```bash
-cd /Users/chengsishi/finddata/paas-tide-drive-card-flow-pipe-wt
+cd "$(git worktree list | awk '/card-flow-pipe/ {print $1; exit}')"
 NOWMS=$(python3 -c 'import time;print(int(time.time()*1000))'); echo "NOWMS=$NOWMS"
 # ① 缺席 15 串：全部必须 rc=1
 for p in segmentWip SEGMENT_WIP conwip CONWIP TIDE_SEGMENT maxLivePerSegment laneWip \
