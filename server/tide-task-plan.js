@@ -92,6 +92,60 @@ export class TaskPlanError extends Error {
   }
 }
 
+// Plan-level judge batching (add-judge-batching): `review_verify: combined`
+// folds the review + verify cards into one. Only that value is legal.
+export const COMBINED_REVIEW_VERIFY = "combined";
+export const COMBINED_JUDGE_TASK_ID = "review-verify";
+export const DOCS_ONLY_AUTO_COMBINED = "docs-only auto-combined";
+
+// Exactly the whitelist add-judge-batching allows for silent-ish (still reported)
+// auto-combining: no source code, no scripts, no infra.
+export function docsOnlyPlanOf(tasks = []) {
+  const implement = Array.isArray(tasks) ? tasks.filter((t) => t?.kind === "implement") : [];
+  if (implement.length === 0) return false;
+  return implement.every((t) => Array.isArray(t.files) && t.files.length > 0 && t.files.every((f) =>
+    /^openspec\/.*\.(?:md|yaml)$/.test(f) || /^product-blueprints\/[^/]+\.yaml$/.test(f)));
+}
+
+/** One source of truth for whether a plan batches its judge cards, and why. */
+export function combinedPlanInfoOf(plan) {
+  if (plan?.reviewVerify === COMBINED_REVIEW_VERIFY) {
+    return { combined: true, explicit: true, reason: "review_verify: combined" };
+  }
+  if (docsOnlyPlanOf(plan?.tasks)) {
+    return { combined: true, explicit: false, reason: DOCS_ONLY_AUTO_COMBINED };
+  }
+  return { combined: false, explicit: false, reason: null };
+}
+
+/**
+ * The combined card owes TWO products in one settle: a reviewer verdict filed
+ * via `tide review-state` and a verifier-grade `task.gate` filed via
+ * `node scripts/tide-regate.mjs <taskId> --role verifier`. Both must land.
+ */
+export function combinedJudgePromptOf(change, openspecRoot, { note = null, row = null, dbPath = null, taskId = null } = {}) {
+  const id = row?.taskId ?? taskId ?? "<本卡任务 id（tide list 里这张卡的 id）>";
+  const dbFlag = dbPath ? ` --db ${JSON.stringify(String(dbPath))}` : "";
+  const inputs = Array.isArray(row?.inputs) ? row.inputs.filter((x) => typeof x === "string" && x.trim()) : [];
+  return [
+    `REVIEW + VERIFY OpenSpec change \`${change}\` in this working tree — COMBINED JUDGE card. One card, both products; neither alone counts.`,
+    `Read ${openspecRoot}/changes/${change}/{proposal,design,tasks,specs} first — the delta Scenarios are the contract you judge against.`,
+    ...(inputs.length ? [`Input evidence to CONSUME, then judge independently (do not just endorse it): ${inputs.map((x) => `\`${x}\``).join(", ")}`] : []),
+    ...(note ? [``, `Operator note (constraints for THIS run — obey it):`, note] : []),
+    ``,
+    `REVIEWER FACE (write the verdict, not the code):`,
+    `- 逐条对拍 specs/<capability>/spec.md 的 Requirement/Scenario 与 \`git diff\` 的实际改动；只认 diff 与测试输出，不认口述总结。`,
+    `- 跑 tasks.md 声明的单文件测试，失败断言原文贴进 reasons；越界改动点名 文件:行号。`,
+    `- FINAL STEP 1（不落台账 = 判词没交卷）：\`tide review-state ${id} --verdict pass|fail --reasons "..."${dbFlag}\` —— 落成 wave_reviews 行，admit 的 \`:review\` 只认这一行；判不过用 --verdict fail 且 reasons 非空。`,
+    ``,
+    `VERIFIER FACE (file the verifier-grade gate from the SAME session):`,
+    `- 跑验收判据的真实判定命令，报告命令原文与输出；本地绿不等于 CI 绿。`,
+    `- FINAL STEP 2（不落台账 = verify 仍缺）：\`node scripts/tide-regate.mjs ${id} --role verifier${dbFlag}\` —— 重跑 gate 并落成 task.gate 的 byRole=verifier 证据；退出码 0=pass / 1=block / 2=unknown，原样报告。`,
+    ``,
+    `Hard rules: DO NOT edit feature code, DO NOT tick checkboxes, DO NOT git commit. A notes/ file is the only file you may add. Both ledger writes MUST succeed — a wave_reviews row without a verifier-grade task.gate (or vice versa) is an incomplete batch, not a pass.`,
+  ].join("\n");
+}
+
 function isPlainObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
@@ -142,6 +196,93 @@ export function normalizeAcceptanceEntry(entry) {
 }
 
 /**
+ * Find a value the parser swallowed a leading `!` from — by watching the parse.
+ *
+ * A criterion written `command: ! grep -q 'residue' f` is not a negated shell
+ * line: in YAML `!` opens a TAG, so js-yaml consumes it and hands back
+ * `grep -q 'residue' f` — the NEGATION IS GONE and the criterion INVERTS (it
+ * then passes exactly when the residue is present). Measured 2026-12-12
+ * against a correct lib/pack-dashboard-spec.js: unquoted → `fail`, quoted →
+ * `pass`, while `sh -c '! grep …'` alone exits 0 — the fault is the YAML
+ * spelling, not the shell dialect (openspec/changes/gate-command-shell-dialect/).
+ *
+ * The evidence exists only DURING parsing, so this asks the parser itself:
+ * js-yaml reports every node it resolved to its `listener` hook, and a bare
+ * `!` is the NON-SPECIFIC tag — it never survives into the result. Match the
+ * observed tag instead of enumerating spellings in the text (two regex rounds
+ * did, and each leaked: wrapped/flow, then `&anchor` / `? key`, while also
+ * false-firing in comments, block scalars and wrapped quoted values).
+ * Observing the parse covers every spelling — same line, wrapped, flow,
+ * compact dash, quoted key, space before the colon, anchors, explicit keys,
+ * multi-line scalars — and can never fire where no tag exists (a quoted
+ * scalar, a block scalar, or a comment line is not a tag).
+ *
+ * A `!` followed by anything (`!Ref`, `!!str`, `!=`) is a DIFFERENT tag and is
+ * not reported as `!`; `!=` is not even valid YAML here, so it keeps its own
+ * `yaml_invalid` verdict. If js-yaml ever stops emitting `listener` events the
+ * finder goes silent — and the refused-spelling test goes red before a card
+ * inverts (that is the pin).
+ *
+ * @param {string} text raw tasks.yaml (or acceptance.yaml)
+ * @returns {{line: number, source: string} | null} first swallowed `!`:
+ *   1-based line carrying it and that line's trimmed source
+ */
+export function findUnquotedBangCommand(text) {
+  const source = String(text ?? "");
+  const open = [];
+  let first = -1; // character offset of the FIRST swallowed `!`
+  let fallbackLine = -1; // 0-based, used only if the text scan cannot place the tag
+  try {
+    yaml.load(source, {
+      listener(event, state) {
+        if (event === "open") {
+          open.push(state.position);
+          return;
+        }
+        const start = open.length > 0 ? open.pop() : -1;
+        if (state.tag !== "!") return;
+        const at = bangPosition(source, start);
+        if (at >= 0 && (first < 0 || at < first)) first = at;
+        if (at < 0 && first < 0 && fallbackLine < 0) fallbackLine = state.line;
+      },
+    });
+  } catch {
+    // Not valid YAML at all: the caller's own `yaml_invalid` verdict owns it.
+    return null;
+  }
+  const lines = source.split(/\r?\n/);
+  if (first >= 0) {
+    const line = source.slice(0, first).split(/\r?\n/).length;
+    return { line, source: lines[line - 1].trim() };
+  }
+  // A bare tag was seen but its offset could not be located: still fail closed.
+  return fallbackLine >= 0 ? { line: fallbackLine + 1, source: (lines[fallbackLine] ?? "").trim() } : null;
+}
+
+/**
+ * Position of the bare `!` tag at or after a node's start, skipping the
+ * whitespace, comments and `&anchor` that may precede it. Returns -1 when the
+ * node did not start with a tag we can locate in the text.
+ */
+function bangPosition(source, from) {
+  let i = from < 0 ? 0 : from;
+  while (i < source.length) {
+    const c = source[i];
+    if (c === " " || c === "\t" || c === "\n" || c === "\r") {
+      i += 1;
+    } else if (c === "#") {
+      while (i < source.length && source[i] !== "\n") i += 1;
+    } else if (c === "&") {
+      i += 1;
+      while (i < source.length && !/[\s,[\]{}]/.test(source[i])) i += 1;
+    } else {
+      return c === "!" ? i : -1;
+    }
+  }
+  return -1;
+}
+
+/**
  * Parse YAML and normalize the raw plan into candidate tasks. Structural
  * violations that prevent normalization at all are raised immediately; the
  * field-level checks are collected by `validateTaskPlan` so a caller sees every
@@ -159,6 +300,10 @@ export function normalizeTaskPlan(raw, { changeId = null } = {}) {
     throw new TaskPlanError("tasks.yaml has no `tasks` array", [
       error("tasks_missing", null, "tasks", "`tasks` must be a non-empty array"),
     ]);
+  }
+  const reviewVerify = raw.review_verify ?? null;
+  if (reviewVerify !== null && reviewVerify !== COMBINED_REVIEW_VERIFY) {
+    errors.push(error("review_verify_invalid", null, "review_verify", "`review_verify`, when present, must be 'combined'"));
   }
   const tasks = rawTasks.map((item, index) => {
     if (!isPlainObject(item)) {
@@ -224,7 +369,8 @@ export function normalizeTaskPlan(raw, { changeId = null } = {}) {
       __index: index,
     };
   });
-  return { tasks: tasks.filter(Boolean), errors };
+  const combined = combinedPlanInfoOf({ reviewVerify, tasks });
+  return { tasks: tasks.filter(Boolean), errors, reviewVerify, ...combined };
 }
 
 /** Collect the acceptance violations for one task (id, non-empty list, kinds, per-entry ids). */
@@ -349,7 +495,7 @@ export function findNeedsCycle(tasks = []) {
  * validated. Every failure names the task id and the offending field.
  */
 export function validateTaskPlan(parsed, { changeId = null } = {}) {
-  const { tasks: candidates, errors } = normalizeTaskPlan(parsed, { changeId });
+  const { tasks: candidates, errors, reviewVerify, combined, explicit, reason } = normalizeTaskPlan(parsed, { changeId });
   const ids = new Set();
   for (const task of candidates) {
     if (!task.id) continue;
@@ -374,14 +520,27 @@ export function validateTaskPlan(parsed, { changeId = null } = {}) {
   if (cycle) {
     errors.push(error("needs_cycle", cycle[0], "needs", `dependency cycle: ${cycle.join(" → ")}`));
   }
-  return { ok: errors.length === 0, changeId, tasks: resolved, errors };
+  return { ok: errors.length === 0, changeId, tasks: resolved, errors, reviewVerify, combined, explicit, combineReason: reason };
 }
 
 /** Parse + validate YAML text. Throws TaskPlanError naming every violation. */
 export function loadTaskPlan(text, { changeId = null } = {}) {
+  const source = String(text ?? "");
+  // Refuse BEFORE parsing: the parser deletes the evidence (see the helper).
+  // The error shape is a NAMED registration refusal, not a gate-time `unknown`:
+  // `unknown` means "cannot judge"; here the criterion would judge the exact
+  // inverse of what the author wrote, which is a plan defect the author must
+  // fix — and catching it at registration saves a whole dispatch → gate round.
+  const bang = findUnquotedBangCommand(source);
+  if (bang) {
+    throw new TaskPlanError(
+      `tasks.yaml line ${bang.line}: a value starts with an unquoted '!' — YAML reads that as a tag and DROPS it, which inverts the criterion`,
+      [error("acceptance_bang_unquoted", null, "acceptance.target", `line ${bang.line}: ${bang.source} — quote the whole value: command: "! grep -q …"`)],
+    );
+  }
   let raw;
   try {
-    raw = yaml.load(String(text ?? ""));
+    raw = yaml.load(source);
   } catch (err) {
     throw new TaskPlanError(`tasks.yaml is not valid YAML: ${err?.message ?? err}`, [
       error("yaml_invalid", null, "tasks", String(err?.message ?? err)),
@@ -421,9 +580,9 @@ export function planCardSpecs({ plan, changeId = null, taskIdPrefix = "bl" } = {
   const change = changeId ?? plan.changeId;
   if (!change) throw new Error("TASK_PLAN_CHANGE_ID_REQUIRED");
   const prefix = String(taskIdPrefix || "bl");
-  return plan.tasks.map((t) => ({
-    id: t.id,
-    taskId: `${prefix}-${change}--${t.id}`,
+  const specOf = (t, id = t.id) => ({
+    id,
+    taskId: `${prefix}-${change}--${id}`,
     kind: t.kind,
     role: t.role ?? DEFAULT_ROLE_BY_KIND[t.kind] ?? null,
     changeId: change,
@@ -441,7 +600,30 @@ export function planCardSpecs({ plan, changeId = null, taskIdPrefix = "bl" } = {
     pack: typeof t.pack === "string" && t.pack.trim() ? t.pack.trim() : null,
     agent: typeof t.agent === "string" && t.agent.trim() ? t.agent.trim() : null,
     deliverable: t.kind === "implement" ? "required" : "none",
-  }));
+  });
+  const info = combinedPlanInfoOf(plan);
+  if (!info.combined) return plan.tasks.map((t) => specOf(t));
+
+  const implement = plan.tasks.filter((t) => t.kind === "implement");
+  const judges = plan.tasks.filter((t) => t.kind === "review" || t.kind === "verify");
+  const review = judges.find((t) => t.kind === "review") ?? judges[0] ?? {};
+  const verify = judges.find((t) => t.kind === "verify") ?? {};
+  const card = specOf({
+    ...review,
+    kind: "review",
+    role: "tide-reviewer",
+    cls: review.cls ?? "codeable",
+    files: [],
+    acceptance: [...(Array.isArray(review.acceptance) ? review.acceptance : []), ...(Array.isArray(verify.acceptance) ? verify.acceptance : [])],
+    inputs: [...(Array.isArray(review.inputs) ? review.inputs : []), ...(Array.isArray(verify.inputs) ? verify.inputs : [])],
+    needs: Array.isArray(review.needs) && review.needs.length > 0
+      ? review.needs
+      : Array.isArray(verify.needs) && verify.needs.length > 0 ? verify.needs : implement.map((t) => t.id),
+  }, COMBINED_JUDGE_TASK_ID);
+  card.combined = true;
+  card.combineReason = info.reason;
+  card.deliverable = "none";
+  return [...implement.map((t) => specOf(t)), card];
 }
 
 /** Read one `source.tide` field off a task row (`.card`) or a card itself. */
@@ -682,7 +864,7 @@ function latestReviewFor(reviews, taskId) {
  * reader the old answer is unchanged, byte for byte — existing callers keep
  * their behavior, and a change with a verify row never consults the fallback.
  * `verifySource` names which channel was accepted: `verify-row` |
- * `implement-gate-detail` | `missing`.
+ * `combined-judge-card` | `implement-gate-detail` | `missing`.
  */
 export function mergeGateFor({ changeId, tasks = [], reviews = [], recordEvent = null, gateDetailOf = null, now = Date.now() } = {}) {
   if (!changeId || typeof changeId !== "string") throw new Error("MERGE_GATE_CHANGE_ID_REQUIRED");
@@ -731,29 +913,53 @@ export function mergeGateFor({ changeId, tasks = [], reviews = [], recordEvent =
   }
 
   if (verify.length === 0) {
-    const fallback = typeof gateDetailOf === "function"
-      ? implement
-        .map((t) => ({ task: t, judged: verifierGateEvidenceOf(t.taskId, gateDetailOf(t.taskId)) }))
-        .find((c) => c.judged.ok) ?? null
+    // add-judge-batching: a combined judge card files the verifier-grade gate
+    // on its own row, so it is the first channel admitted. A plain review row
+    // without a verifier `task.gate` never counts, and the legacy implement
+    // scan stays as the fallback.
+    const combinedCard = review.find((t) => t.combined === true || t.taskId?.endsWith(`--${COMBINED_JUDGE_TASK_ID}`));
+    const combinedJudged = combinedCard && typeof gateDetailOf === "function"
+      ? verifierGateEvidenceOf(combinedCard.taskId, gateDetailOf(combinedCard.taskId))
       : null;
-    if (fallback) {
-      verifySource = "implement-gate-detail";
+    if (combinedJudged?.ok) {
+      verifySource = "combined-judge-card";
       evidence.verify.push({
-        taskId: fallback.task.taskId,
-        kind: "implement-gate-detail",
-        byRole: fallback.judged.byRole,
-        verdict: fallback.judged.verdict,
-        gate: fallback.judged.verdict,
-        checks: fallback.judged.checks,
-        failing: fallback.judged.failing,
-        envGatedPending: fallback.judged.envGatedPending,
+        taskId: combinedCard.taskId,
+        kind: "combined-judge-card",
+        byRole: combinedJudged.byRole,
+        verdict: combinedJudged.verdict,
+        gate: combinedJudged.verdict,
+        checks: combinedJudged.checks,
+        failing: combinedJudged.failing,
+        envGatedPending: combinedJudged.envGatedPending,
         reason: null,
       });
-      if (fallback.judged.envGatedPending) envGatedPending.push(...fallback.judged.tail);
+      if (combinedJudged.envGatedPending) envGatedPending.push(...combinedJudged.tail);
     } else {
-      // No row and no verifier-grade detail: the stage is owed, and a change
-      // must never read "mergeable" because a card happens to be done.
-      missing.push("verify");
+      const fallback = typeof gateDetailOf === "function"
+        ? implement
+          .map((t) => ({ task: t, judged: verifierGateEvidenceOf(t.taskId, gateDetailOf(t.taskId)) }))
+          .find((c) => c.judged.ok) ?? null
+        : null;
+      if (fallback) {
+        verifySource = "implement-gate-detail";
+        evidence.verify.push({
+          taskId: fallback.task.taskId,
+          kind: "implement-gate-detail",
+          byRole: fallback.judged.byRole,
+          verdict: fallback.judged.verdict,
+          gate: fallback.judged.verdict,
+          checks: fallback.judged.checks,
+          failing: fallback.judged.failing,
+          envGatedPending: fallback.judged.envGatedPending,
+          reason: null,
+        });
+        if (fallback.judged.envGatedPending) envGatedPending.push(...fallback.judged.tail);
+      } else {
+        // No row and no verifier-grade detail: the stage is owed, and a change
+        // must never read "mergeable" because a card happens to be done.
+        missing.push("verify");
+      }
     }
   } else {
     verifySource = "verify-row";

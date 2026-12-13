@@ -45,7 +45,7 @@ export function createGateway({ fail = null } = {}) {
   return gateway;
 }
 
-export function createTestService({ gateway = createGateway(), epay = EPAY_CONFIG, store = createMemoryStore(), clock = createClock(), idFactory } = {}) {
+export function createTestService({ gateway = createGateway(), epay = EPAY_CONFIG, store = createMemoryStore(), clock = createClock(), idFactory, usage = null } = {}) {
   const service = createPaymentsService({
     store,
     gateway,
@@ -53,6 +53,8 @@ export function createTestService({ gateway = createGateway(), epay = EPAY_CONFI
     clock: clock.now,
     idFactory,
     platformOwner: "platform",
+    // tasks 2.4：usage 接线是可选注入；不给就是「未接线」，由门面报 usage-not-wired。
+    usage,
   });
   return { service, store, gateway, clock };
 }

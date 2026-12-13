@@ -63,6 +63,11 @@ const exemptions = [];
 for (const root of ROOTS) {
   for (const file of filesUnder(root)) {
     if (file.startsWith("openspec/changes/archive/")) continue;
+    // In-flight change notes are evidence in exactly the same sense (12-13 12:10:
+    // collecting 31 dead lanes brought 116 findings, all `--db /Users/.../tide.db`
+    // reproduce lines inside notes/). Prose evidence records what ran here; the
+    // shipped-source rule still applies everywhere else under changes/.
+    if (/^openspec\/changes\/[^/]+\/notes\//.test(file)) continue;
     // Skip this gate itself (its patterns and docs name the literals).
     if (file === "scripts/check-no-workspace-absolute.mjs") continue;
     let text;

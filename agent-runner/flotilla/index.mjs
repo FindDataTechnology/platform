@@ -270,8 +270,18 @@ export function createTurnSessionBinder({ store, now = () => Date.now(), host = 
         record: opened.record,
       };
     },
-    /** Round outcome → session state. `interrupted` keeps the record resumable. */
-    async settle(bound, { ok = true, interrupted = false, reason = null } = {}) {
+    /**
+     * Round outcome → session state. `interrupted` keeps the record resumable.
+     *
+     * `heartbeatAt` is the claim's CURRENT heartbeat when the caller has one
+     * (task 14.5: project the claim clock, don't take a second one). It is NOT
+     * read off the task captured at begin(): that snapshot is the round's START
+     * time, and a 40-minute round settling on it would backdate `heartbeatTs`
+     * past `reapStale`'s 300s window and mark a just-succeeded session
+     * `interrupted`. Absent a current value, settle records the observation
+     * time (`now()`); the claim row stays the authoritative clock either way.
+     */
+    async settle(bound, { ok = true, interrupted = false, reason = null, heartbeatAt = null } = {}) {
       if (!bound?.ok || !bound.key) return { ok: false, code: "not_bound" };
       try {
         if (interrupted) {
@@ -279,7 +289,11 @@ export function createTurnSessionBinder({ store, now = () => Date.now(), host = 
           return res.ok ? { ok: true, status: res.record.status, evidence: res.evidence } : res;
         }
         if (ok) {
-          const beat = await flotilla.heartbeatTurn(bound.key, { leaseId: bound.record?.leaseId ?? null, leaseVersion: bound.record?.leaseVersion ?? 0 });
+          const beat = await flotilla.heartbeatTurn(bound.key, {
+            leaseId: bound.record?.leaseId ?? null,
+            leaseVersion: bound.record?.leaseVersion ?? 0,
+            heartbeatAt,
+          });
           return beat.ok ? { ok: true, status: beat.record.status, evidence: beat.evidence } : beat;
         }
         const closed = await flotilla.closeTurn(bound.key, { reason: reason ?? "turn_failed", leaseId: bound.record?.leaseId ?? null });
@@ -350,6 +364,37 @@ export function flotillaConfigFromEnv(env = process.env) {
     tenantId: env?.FLOTILLA_TENANT_ID ? String(env.FLOTILLA_TENANT_ID) : null,
     cellId: env?.FLOTILLA_CELL_ID ? String(env.FLOTILLA_CELL_ID) : null,
     host: env?.FLOTILLA_HOST ? String(env.FLOTILLA_HOST) : null,
+  };
+}
+
+/**
+ * Boot-time identity notice (task 16.2): the session layer is ON but the
+ * tenant/cell env is missing, so every session would fall into the `local`
+ * partition and two customers would share one. Returns the structured warn
+ * payload for the boot log, or null when identity is configured / lane is off.
+ *
+ * The payload names WHICH variable is missing: "check the deployment" is not
+ * actionable, `missing: ["FLOTILLA_TENANT_ID"]` is.
+ */
+export function flotillaIdentityBootNotice(env = process.env) {
+  let enabled = false;
+  try {
+    enabled = flotillaEnabled(env);
+  } catch {
+    // A malformed switch is reported by flotillaConfigFromEnv as laneError;
+    // this notice is only about identity, so it stays silent on a typo.
+    return null;
+  }
+  if (!enabled) return null;
+  const tenantId = env?.FLOTILLA_TENANT_ID ? String(env.FLOTILLA_TENANT_ID) : null;
+  const cellId = env?.FLOTILLA_CELL_ID ? String(env.FLOTILLA_CELL_ID) : null;
+  if (tenantId && cellId) return null;
+  return {
+    event: "flotilla.tenant_fallback",
+    tenantId,
+    cellId,
+    missing: [!tenantId ? "FLOTILLA_TENANT_ID" : null, !cellId ? "FLOTILLA_CELL_ID" : null].filter(Boolean),
+    message: "FLOTILLA_TENANT_ID/FLOTILLA_CELL_ID unset — sessions fall back to 'local' and multi-tenant isolation is OFF",
   };
 }
 

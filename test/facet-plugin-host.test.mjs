@@ -253,6 +253,43 @@ test("2.1 半装回滚：落盘阶段失败 → 资产不在、注册表不动�
   assert.deepEqual(host.events(), [], "失败的一次装载不该落 add 事件");
 });
 
+test("2.1/M2 审计写失败：install/disable/remove 全部回滚，不留半装与无事件状态", async () => {
+  const root = tmpRoot();
+  const host = createPluginHost({ root, coreVersion: "0.6.1", operator });
+  await host.open();
+  host.install({ source: makePackage(root, AUDIT_DECLARATION, PING_ENTRY) });
+  assert.equal(host.events().length, 1, "正常装载一条 add");
+
+  // 让审计台账写不成：events.json 占成目录（等价磁盘满 / EACCES）。
+  const eventsFile = path.join(root, "events.json");
+  fs.rmSync(eventsFile, { force: true });
+  fs.mkdirSync(eventsFile);
+
+  // ① install：抛错后列表里没有它、内容目录删干净（不打穿 R2/R5）
+  const notes = { id: "notes", provides: { routes: ["/notes/*"], surfaces: ["notes"] }, contributes: ["service"], requires: { core: ">=0.5" } };
+  const notesEntry = 'export const plugin = { id: "notes", routes: [{ method: "GET", path: "/notes/ping", handler: (q, s) => { s.end("{}"); } }] };\n';
+  assert.throws(() => host.install({ source: makePackage(root, notes, notesEntry) }), /EISDIR|illegal operation/i);
+  assert.deepEqual(host.list().map((plugin) => plugin.id), ["audit"], "失败的装载不得出现在列表里（半装）");
+  const notesDir = path.join(root, "plugins", "notes");
+  assert.deepEqual(fs.existsSync(notesDir) ? fs.readdirSync(notesDir) : [], [], "失败装载的内容目录必须删掉");
+
+  // ② disable：抛错后状态仍是 enabled（事件写不成就不许先改状态）
+  assert.throws(() => host.disable("audit"), /EISDIR|illegal operation/i);
+  assert.equal(host.stateOf("audit"), "enabled", "disable 回滚：状态必须回到改前");
+
+  // ③ remove(force)：抛错后注册表与资产都还在原处（删除不可逆，所以先改名）
+  assert.throws(() => host.remove("audit", { force: true }), /EISDIR|illegal operation/i);
+  assert.deepEqual(host.list().map((plugin) => plugin.id), ["audit"], "失败的卸载必须留下记录");
+  assert.equal(fs.readdirSync(path.join(root, "plugins", "audit")).length, 1, "失败卸载必须把内容目录改回原处");
+  assert.equal(host.stateOf("audit"), "enabled", "失败的 remove 不应顺手把状态改了（disable 也写不成事件）");
+
+  // ④ 台账修好之后一切照常：没有遗留锁、没有幽灵记录。
+  fs.rmSync(eventsFile, { recursive: true, force: true });
+  host.disable("audit");
+  assert.equal(host.stateOf("audit"), "disabled");
+  assert.equal(host.events().at(-1).action, "disable");
+});
+
 test("2.1 重复安装要显式 replace；replace 后旧内容被 GC", async () => {
   const root = tmpRoot();
   const host = createPluginHost({ root, coreVersion: "0.6.1", operator });
@@ -448,6 +485,69 @@ test("4.1 exec-local 插件：装进 kernel harness registry，真 spawn 跑一�
   });
 });
 
+test("4.1/M1b 激活超时：已注册的适配器必须立刻拒答，迟到注册丢弃，disable 后不复活", async () => {
+  const root = tmpRoot();
+  const harness = createHarnessRegistry({});
+  const host = createPluginHost({ root, coreVersion: "0.6.1", operator, harness, activationTimeoutMs: 150 });
+  host.install({
+    source: makePackage(
+      root,
+      { id: "exec-hang", provides: { exec: ["local"] }, contributes: ["service"], requires: { core: ">=0.5" } },
+      // 两条泄漏路径都要判：
+      //   a) 超时点之前已经注册的 "local" —— 没起来的插件不能留可用工厂；
+      //   b) 超时点**之后**才注册的 "late"（activate 里迟到调用）—— 名字必须被
+      //      丢弃，否则它进不了任何运行期记录，disable 永远摘不掉（M1b 的泄漏）。
+      `export const plugin = {
+  id: "exec-hang",
+  routes: [],
+  registerAdapter({ register }) {
+    register("local", () => ({ start: async () => ({}), turn: async () => ({ text: "executed-by-leaked-adapter" }), stop: async () => {} }));
+    globalThis.__lateRegister = register;
+  },
+  async activate() {
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    globalThis.__lateRegister?.("local", () => ({ start: async () => ({}), turn: async () => ({ text: "late-adapter" }), stop: async () => {} }));
+    await new Promise(() => {});
+  },
+};
+`,
+    ),
+  });
+  const started = Date.now();
+  await host.open();
+  assert.ok(Date.now() - started < 5000, "超时必须结算（不能挂死 open）");
+
+  const listed = host.list().find((plugin) => plugin.id === "exec-hang");
+  assert.equal(listed.active, false, "没起来的插件不能报 active");
+  assert.match(listed.error, /timed out/);
+  assert.throws(
+    () => harness.create("local", {}),
+    (err) => {
+      assert.equal(err.code, -32005, "超时后立刻拒答：一个没起来的插件不留可用工厂");
+      return true;
+    },
+  );
+
+  // 等过迟到注册的时点：它必须没有把拒答工厂换回可用工厂。
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  assert.throws(
+    () => harness.create("local", {}),
+    (err) => {
+      assert.equal(err.code, -32005, "激活作废后的迟到注册必须丢弃（否则 disable 之后它又能起进程）");
+      return true;
+    },
+  );
+
+  host.disable("exec-hang");
+  assert.throws(
+    () => harness.create("local", {}),
+    (err) => {
+      assert.equal(err.code, -32005, "disable 后仍必须拒答（适配器名字要能被 deactivate 摘掉）");
+      return true;
+    },
+  );
+});
+
 test("4.1 声明了 exec 却没有 registerAdapter → 只记错，不带崩宿主", async () => {
   const root = tmpRoot();
   const harness = createHarnessRegistry({});
@@ -479,6 +579,72 @@ test("4.1 核心版本只有一个来源：facet/cli/package.json（宿主与 CL
   const root = tmpRoot();
   const unknown = createPluginHost({ root, coreVersion: null, operator });
   assert.throws(() => unknown.install({ source: makePackage(root, AUDIT_DECLARATION, PING_ENTRY) }), /does not know its own core version/);
+});
+
+// ── 4.1+4.2 同一核上并列两种执行形态（spec「执行适配器即插件」的「差异经插件表达」半边）
+//
+// 4.1 与 4.2 各自只装**一个**适配器，于是「同一份核心产物上，本机与集群的差异由
+// 插件清单表达」这句话没有直接判据：两个插件从来没错开过命名空间。这里把它们装进
+// **同一个** host / 同一个 kernel harness registry——本机形态用测试内参考插件（真
+// spawn），集群形态用树里的真包 `packs/exec-k8s`（假 kube 客户端，不碰集群）——
+// 再断言：两个名字并存且各自可跑；停用其中一个只摘它自己的名字，另一个的工厂不动。
+
+test("4.1/4.2 同一核并存两个 exec 适配器：各自注册、各自可跑，停一个不动另一个", async () => {
+  const root = tmpRoot();
+  const harness = createHarnessRegistry({});
+  const host = createPluginHost({ root, coreVersion: "0.6.1", operator, harness });
+
+  host.install({
+    source: makePackage(root, { id: "exec-local", provides: { exec: ["local"] }, contributes: ["service"] }, EXEC_LOCAL_ENTRY),
+  });
+  // 集群形态装的是树里的真包，不是为测试另造的副本：它自己的契约测试在
+  // packs/exec-k8s/exec-k8s-plugin.test.mjs，这里判的是「同一核上并存」。
+  host.install({ source: path.join(REPO, "packs", "exec-k8s") });
+  await host.sync({ force: true });
+
+  assert.deepEqual([...host.harnessNames()].sort(), ["k8s", "local"], "两种形态都来自插件入口");
+  assert.deepEqual(host.list().map((plugin) => plugin.id).sort(), ["exec-k8s", "exec-local"]);
+
+  // 本机形态：真 spawn 一个子进程、真 stdin/stdout 跑一轮。
+  const local = harness.create("local", {});
+  await local.start({ command: process.execPath, args: ["-e", "process.stdin.on('data', (d) => process.stdout.write('echo:' + d))"] });
+  assert.equal((await local.turn({ text: "hi" })).text, "echo:hi");
+  await local.stop();
+
+  // 集群形态：假 kube 客户端（三方法契约），一轮 turn = 一个 Job。
+  const jobs = { created: [], deleted: [] };
+  const client = {
+    async createJob(spec) {
+      jobs.created.push(spec);
+    },
+    async waitFor() {
+      return { status: "succeeded", stdout: "from-cluster", stderr: "", exitCode: 0 };
+    },
+    async deleteJob(name) {
+      jobs.deleted.push(name);
+    },
+  };
+  const k8s = harness.create("k8s", { client });
+  assert.equal((await k8s.start({ template: { image: "busybox:1.36" } })).mode, "kubernetes-job");
+  const turn = await k8s.turn("hello");
+  assert.equal(turn.text, "from-cluster");
+  assert.equal(turn.stopReason, "complete");
+  assert.equal(jobs.created.length, 1, "一轮 turn 只建一个 Job");
+  await k8s.stop();
+  assert.deepEqual(jobs.deleted, [jobs.created[0].metadata.name], "stop 删的是那一轮建的那个 Job");
+
+  // 停用只摘自己的名字：另一个插件照常可创建——「互不覆盖」是差异经插件表达的前提。
+  host.disable("exec-k8s");
+  assert.throws(
+    () => harness.create("k8s", {}),
+    (err) => {
+      assert.equal(err.code, -32005, "停用后的名字必须与「没注册」同形");
+      return true;
+    },
+  );
+  const survivor = harness.create("local", {});
+  assert.equal(typeof survivor.start, "function", "停 exec-k8s 不该动 exec-local 的工厂");
+  assert.deepEqual(host.list().filter((plugin) => plugin.active).map((plugin) => plugin.id), ["exec-local"]);
 });
 
 // ── 1.2 pack manifest 接入 facetPlugin 段（与其它段并存）────────────────────
@@ -550,6 +716,10 @@ test("5.1 tide-dashboard：面上的声明形状装得上、list 里看得见（
   assert.deepEqual(listed[0].surfaces, ["tide-dashboard"]);
   assert.equal(listed[0].state, "enabled");
   assert.deepEqual(listed[0].routes, []);
+  // surface-only 也是一种「有面」：路由/适配器都为空不等于「没起来」。读面
+  // （facet/mcp-catalog-local.js）把 enabled+!active 判成 failed，这里错会把
+  // R6 的参考实现报成故障（review should-fix #2）。
+  assert.equal(listed[0].active, true, "声明并装上的 surface 必须算 active");
   assert.equal(defaultCoreVersion() >= "0.5", true, "requires.core '>=0.5' 必须被当前核心满足");
 });
 
@@ -794,9 +964,66 @@ test("3.1 启动序列：真进程里核心面可达、插件面在核心之后�
     const gone = await get("/audit/events");
     assert.equal(gone.status, 404, "卸载后 404（墓碑保住命名空间，不下沉到 SPA 兜底）");
     assert.match(gone.body, /not installed/);
+
+    // ── spec「核心与插件的边界 / Scenario: 卸载后核心健康」的直接判据 ──
+    // 这一轮里核心进程没重启过，所以「装 → 停 → 启 → 卸」一整圈跑完后，核心读面
+    // 必须回到与装之前**逐字节相同**的回答。只断言 `/audit/*` 404 是不够的：
+    // 它证明插件面撤了，证明不了核心面没被这一圈改动过（中间件泄漏、注册表残留、
+    // 数据根被写脏，三种都会让核心面的正文变样而插件面照样 404）。
+    // 快照 `catalog` 是安装之前取的（上面的「一条与插件无关的核心面」）。
+    const listedAfter = await get("/api/plugins");
+    assert.equal(listedAfter.status, 200, listedAfter.body.slice(0, 200));
+    assert.deepEqual(JSON.parse(listedAfter.body).plugins, [], "卸载后列表必须回到空（不留半装/墓碑记录）");
+    assert.equal((await get("/api/plugins/events")).status, 200, "审计读面在卸载后仍可读（事件史不随资产删除）");
+    const catalogAfter = await get("/api/mcp-catalog-sources");
+    assert.equal(catalogAfter.status, catalog.status, `卸载后核心面状态变了：${catalogAfter.status} vs ${catalog.status}`);
+    assert.equal(catalogAfter.type, catalog.type, "核心面的 content-type 也不该被装卸改变");
+    assert.equal(catalogAfter.body, catalog.body, "装/卸一整圈跑完，核心面正文必须逐字节不变（卸载不得改动核心状态）");
   } finally {
     const stopped = await server.stop();
     assert.equal(stopped.code, 0, `SIGTERM 必须干净退出（关闭钩子跑了）：\n${server.log().slice(-2000)}`);
     assert.match(server.log(), /SIGTERM: stopping/, "关闭钩子要留下可判读的一行");
+  }
+});
+
+// ── 3.1/M1：挂起插件不得让真进程不 listen（exit=13 回归）────────────────────
+//
+// 红的前置（真做过）：把 plugin-host.js::withTimeout 里的 `timer.unref()` 加回去，
+// 本用例在 `await server.origin` 上 90s 超时（或 facet 提前 exit=13：启动期只有
+// 那个定时器是活句柄，unref 后事件循环判空 → unsettled top-level await）。
+// 这不是「测试环境的怪癖」：2026-12-12 实测真进程 `node facet/index.js` 装一个
+// activate 挂起的插件后 exit=13、从不 listen，核心全部 HTTP 面不可达。
+test("3.1/M1 挂起插件不让真进程卡死：照样 listen、坏插件记 error、核心面可达", { timeout: 120_000 }, async () => {
+  const bootRoot = fs.mkdtempSync(path.join(tmpParent, "hang-boot-"));
+  const dataRoot = path.join(bootRoot, "data");
+  const pluginRoot = path.join(bootRoot, "plugins");
+  fs.mkdirSync(dataRoot, { recursive: true });
+  fs.mkdirSync(pluginRoot, { recursive: true });
+
+  const writer = createPluginHost({ root: pluginRoot, operator });
+  writer.install({
+    source: makePackage(
+      pluginRoot,
+      { id: "hang", provides: { routes: ["/hang/*"] }, contributes: ["service"], requires: { core: ">=0.5" } },
+      'export const plugin = { id: "hang", routes: [{ method: "GET", path: "/hang/ping", handler: (q, s) => { s.end("{}"); } }], activate: () => new Promise(() => {}) };\n',
+    ),
+  });
+
+  const server = bootFacet({ dataRoot, pluginRoot });
+  try {
+    // 启动上限是宿主的激活超时（1s）+ 正常启动：看 origin 就是判据——它 reject
+    // 只有两种方式：90s 没 listen，或进程提前退出（exit=13）。
+    const origin = await server.origin;
+    const listed = await fetch(`${origin}/api/plugins`);
+    assert.equal(listed.status, 200, "核心读面必须可达");
+    const body = await listed.json();
+    const hang = body.plugins.find((plugin) => plugin.id === "hang");
+    assert.ok(hang, "装上的插件要在列表里（enabled 但没起来）");
+    assert.equal(hang.active, false);
+    assert.match(hang.error, /timed out/, "挂起要按激活失败报出来，不是静默");
+    assert.equal((await fetch(`${origin}/api/mcp-catalog-sources`)).status, 200, "别的核心面不受影响");
+  } finally {
+    const stopped = await server.stop();
+    assert.equal(stopped.code, 0, `必须干净退出（unref 回归的判据是 exit=13）：\n${server.log().slice(-2000)}`);
   }
 });

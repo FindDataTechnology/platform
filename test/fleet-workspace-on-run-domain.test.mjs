@@ -16,7 +16,7 @@ import { createFleetDatabase } from "../server/routes/fleets-db.js";
 import { parseFleetTemplate, normalizeFleetWorkspace } from "../server/fleet-template.js";
 import { provisionFleetFromTemplate } from "../server/fleet-provisioner.js";
 import { composeDescriptor } from "../lib/agent-serving.js";
-import { materializeAgentHome } from "../agent-runner/compose.js";
+import { materializeAgentHome, sharedClaimPlan } from "../agent-runner/compose.js";
 
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-ws-"));
 const dbAt = (name) => createFleetDatabase({ file: path.join(ROOT, `${name}.db`) });
@@ -110,6 +110,9 @@ test("convergence: fleet workspace → descriptor → materialized dataDir is th
   assert.equal(d.workspace.enabled, true);
   assert.equal(d.workspace.shared.root, "/srv/shared");
   assert.equal(d.workspace.shared.unit, "fleet_1", "同队成员必须落到同一 unit");
+  // The contract name the delta pins (S1): `workspaceSource`. `sharedSource`
+  // is only the same-value compatibility alias.
+  assert.equal(d.workspace.workspaceSource, "fleet", "契约名 workspaceSource 必须为 fleet");
   assert.equal(d.workspace.sharedSource, "fleet");
 
   const home = path.join(ROOT, "home-1");
@@ -134,6 +137,7 @@ test("convergence: fleet workspace → descriptor → materialized dataDir is th
     fleetId: "fleet_1",
   });
   assert.equal(over.workspace.shared.root, "/srv/agent");
+  assert.equal(over.workspace.workspaceSource, "agent", "更高优先级的 agent 级声明必须留痕");
   assert.equal(over.workspace.sharedSource, "agent");
 
   // Negative: no declaration anywhere → descriptor unchanged (legacy shape).
@@ -185,4 +189,69 @@ test("from-template handler wires req.body.workspace into provisionFleetFromTemp
   const block = src.slice(start, next > 0 ? next : src.length);
   assert.match(block, /normalizeFleetWorkspace\(req\.body\.workspace\)/, "读请求体 workspace 并归一化");
   assert.match(block, /workspace:\s*workspaceOverride/, "把归一化结果传给装台器");
+});
+
+// ── 租约键：tenant 是组合期派生，不是声明的一部分 ───────────────────────────
+// 同一份舰队声明，「turn 路径」（server/fleet-shared-workspace.js，tenant =
+// fleet.ownerEmail 归一化、缺失即 fail-closed）与「runner 路径」（本函数 →
+// compose.js → manager 认领）必须给出同一个 tenant，否则同一块盘上会出现两个
+// 租约命名空间（= 各自都以为自己持锁）。声明本身只有 `{root, members}`，所以
+// 任何写进声明里的旧 tenant 都不能盖过当前 owner。
+test("fleet tenant derives from the fleet owner, same derivation as the turn path", () => {
+  const base = {
+    packId: "p",
+    version: 1,
+    manifest: { name: "pack", agents: [] },
+    agent: agent(null),
+    skillPaths: [],
+    fleetWorkspace: { root: "/srv/shared" },
+    fleetId: "fleet_1",
+  };
+  const derived = composeDescriptor({ ...base, fleetTenant: "  Owner@Example.COM " });
+  assert.equal(derived.workspace.shared.tenant, "owner@example.com", "trim+lower，与 turn 路径同一派生");
+  assert.equal(derived.workspace.workspaceSource, "fleet");
+
+  const stale = composeDescriptor({
+    ...base,
+    fleetWorkspace: { root: "/srv/shared", tenant: "stale@old-owner" },
+    fleetTenant: "owner@example.com",
+  });
+  assert.equal(stale.workspace.shared.tenant, "owner@example.com", "声明不存 tenant；旧 tenant 不得盖过 fleet owner");
+
+  // 没有 owner 的时刻（自建、无 cell 身份）：不发明 tenant，留给 runner 拒写。
+  const noOwner = composeDescriptor({ ...base, fleetTenant: null });
+  assert.equal(noOwner.workspace.shared.tenant, "", "缺 owner 时 tenant 为空，绝不凭空补");
+});
+
+// S2：舰队未声明 workspace 时，成员自带的 agent 级声明照旧生效。
+test("agent-level declaration alone still drives the disk (no fleet declaration)", () => {
+  const solo = composeDescriptor({
+    packId: "p",
+    version: 1,
+    manifest: { name: "pack", agents: [] },
+    agent: agent({ enabled: true, shared: { root: "/srv/solo" } }),
+    skillPaths: [],
+  });
+  assert.equal(solo.workspace.shared.root, "/srv/solo");
+  assert.equal(solo.workspace.workspaceSource, "agent");
+});
+
+// B1：声明了共享盘但租约键缺失时，runner 不得静默跳过认领继续写盘——
+// 「配了 workspace 服务」= 认领是写的前提（shared-agent-workspace「写入以
+// 认领租约为前提」），此时必须在 child 上记录拒写；未配服务 = 老行为（整台
+// 部署本就没有认领能力，保持 no-op）。
+test("shared claim plan: tenant → claim; missing tenant fails closed when a service is configured", () => {
+  assert.equal(sharedClaimPlan(null, {}), null, "无声明 = 无认领");
+  assert.deepEqual(sharedClaimPlan({ root: "/s", tenant: "t", unit: "u" }, {}), { mode: "claim", tenant: "t", unit: "u" });
+  assert.equal(
+    sharedClaimPlan({ root: "/s", tenant: "", unit: "u" }, { WORKSPACE_SERVICE_URL: "http://ws" }).mode,
+    "refuse",
+    "有服务但无 tenant：拒写，不跳过",
+  );
+  assert.equal(
+    sharedClaimPlan({ root: "/s", tenant: "  ", unit: "u" }, { FD_WORKSPACE_SERVICE: "http://ws" }).mode,
+    "refuse",
+    "空白 tenant 视为缺失",
+  );
+  assert.equal(sharedClaimPlan({ root: "/s", tenant: "", unit: "u" }, {}).mode, "off", "无服务：认领整体禁用（老行为）");
 });

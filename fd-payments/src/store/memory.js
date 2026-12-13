@@ -308,6 +308,14 @@ export function createMemoryStore({ clock = () => Date.now() } = {}) {
     return clone(rows);
   }
 
+  // owner 级互斥锁：内存实现的事务已经全局串行（transactionTail），这里只做
+  // 存在性校验，语义上等同于「已拿到锁」。生产实现是 pg_advisory_xact_lock，
+  // 两份实现提供同名方法，usage 回填的调用点因此不需要分支。
+  async function lockOwner(owner) {
+    requireString(owner, "owner");
+    return { owner };
+  }
+
   const handle = {
     transaction,
     ensureWallet,
@@ -326,6 +334,7 @@ export function createMemoryStore({ clock = () => Date.now() } = {}) {
     updatePendingQuota,
     appendAudit,
     listAudit,
+    lockOwner,
   };
 
   return handle;

@@ -104,6 +104,20 @@ function hostOf(event) {
 }
 
 /**
+ * The claim's heartbeat, when the event carries one (task 14.5). `task_claims`
+ * is the one owner of that clock; the session stores the SAME value instead of
+ * taking its own observation time, so there is one write and two readers.
+ * Absent → null, and the binding falls back to `now()` (legacy honesty, not a
+ * fabricated claim timestamp).
+ */
+function heartbeatAtOf(event) {
+  const raw = event?.heartbeat_at ?? event?.heartbeatAt ?? event?.claim_heartbeat_at ?? event?.claimHeartbeatAt;
+  if (raw == null) return null;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : null;
+}
+
+/**
  * Build the listener over an existing lease binding. `onError`/`log` only
  * report; a failed event must not take the process down (the sweeper that
  * emitted it has already written the lease fact — the session record heals on
@@ -153,7 +167,7 @@ export function createLeaseEventListener({
         result = await lease.bindSessionToLease(key, { leaseId, leaseVersion, record: event.record ?? {} });
         break;
       case "heartbeat":
-        result = await lease.heartbeat(key, { leaseId, leaseVersion });
+        result = await lease.heartbeat(key, { leaseId, leaseVersion, heartbeatAt: heartbeatAtOf(event) });
         break;
       case "expired":
         result = await lease.onLeaseExpired(key, { leaseId });

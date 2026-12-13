@@ -82,8 +82,8 @@
 // Exit 4 means "codeable done, environment-gated tails pending" (env_gated_pending):
 // not a failure, and emphatically not "all done" either.
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { homedir } from "node:os";
+import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { classifyOpenTasks } from "./tide-task-classify.mjs";
@@ -99,12 +99,14 @@ import {
   TaskPlanError,
   ciOnlyGatePendingOf,
   loadTaskPlanFile,
+  combinedJudgePromptOf,
   normalizeGateDetail,
   planCardSpecs,
   taskCardAgentOf,
   taskCardPackOf,
 } from "../server/tide-task-plan.js";
 import { isEntrypoint } from "./lib/entrypoint.mjs";
+import { tierHarnessForCard } from "./lib/harness-tiering.mjs";
 // The wave's env-gated tail list outlives the wave: exported at close time into
 // the ledger face so `tide env-round --tails` can answer "what is still owed?"
 // without reading a closed run's log (tide-env-gated-round 2.1).
@@ -485,11 +487,19 @@ export function deliverySubject({ taskId = "", changeId = "" } = {}) {
  * （环境门尾巴没验），但四项判据全 pass 且 codeable 已验——那份工作真实存在，
  * 不落 commit 就是 b7 的丢交付形态。block/unknown 一律不提交：失败或未判的
  * 交付不该被 commit 洗成「已完成」。
+ *
+ * F17（4.1）的第三态：`unknown` + `ciPending`——lane 分支的 commit 永远不会
+ * 被 CI 覆盖，gate 停在 unknown，但 `ciOnlyGatePendingOf` 已判定「唯一未满足
+ * 的是 ci 且 ci=unknown」。这与 `env_gated_pending` 是同一件事的另一种表达
+ * （codeable 已验、尾巴等环境），不落 commit 就是同一种丢交付。`ciPending`
+ * 只由调用方传入那个 predicate 的结果，本函数不自己重判——第二态必须与 F11
+ * 窄门同源，不扩大。
  */
-export function shouldCommitDelivery(gate) {
+export function shouldCommitDelivery(gate, { ciPending = false } = {}) {
   if (!gate || typeof gate !== "object") return false;
   if (gate.verdict === "pass") return true;
-  return gate.verdict === "env_gated_pending" && gate.codeableVerified === true;
+  if (gate.verdict === "env_gated_pending") return gate.codeableVerified === true;
+  return gate.verdict === "unknown" && ciPending === true;
 }
 
 /**
@@ -550,10 +560,11 @@ export function commitDelivery({
   whitelist = [],
   baseline = [],
   gate = null,
+  ciPending = false,
   exec = execFileSync,
 } = {}) {
   const gateVerdict = gate?.verdict ?? null;
-  if (!shouldCommitDelivery(gate)) return { committed: false, reason: "gate_not_passed", gateVerdict };
+  if (!shouldCommitDelivery(gate, { ciPending })) return { committed: false, reason: "gate_not_passed", gateVerdict };
   if (typeof cwd !== "string" || !cwd) return { committed: false, reason: "no_cwd", gateVerdict };
   // detached HEAD：commit 会挂在一个不属于任何分支的提交上，收编者拿不到分支，
   // 等于交付又丢了一次（只是丢得更隐蔽）。宁可大声「不提交」。
@@ -578,7 +589,7 @@ export function commitDelivery({
     if (staged.length === 0) return { committed: false, reason: "nothing_staged", ...base };
     const body = [
       `worker 未提交（tide-worker-commit-discipline / 裁决 A）`,
-      `gate: ${gateVerdict}${gate?.codeableVerified === true ? "（codeable 已验）" : ""}`,
+      `gate: ${gateVerdict}${gate?.codeableVerified === true ? "（codeable 已验）" : ""}${ciPending ? "（ci-only pending：env_gated_pending 同源放行）" : ""}`,
       `files: ${plan.files.length}`,
       ...(plan.skipped.length > 0
         ? [`skipped（未补进本 commit）: ${plan.skipped.map((s) => `${s.file}(${s.why})`).join(", ")}`]
@@ -929,6 +940,431 @@ export function runAutoRegate({
     const reason = err?.signal ? `signal:${err.signal}` : code === null ? "spawn_failed" : "non_pass";
     return { ran: true, code, output: String(output), reason };
   }
+}
+
+// ── bundle 一致性闸（tide-bundle-coherence-gate 1.1）────────────────────────
+//
+// G12（2026-12-12 一晚四咬）：`facet tide` 跑的是 `facet/cli/dist/facet.js` 那个
+// esbuild bundle，源码树的修复不重建 bundle 就不生效。F23 / 跨波+F25 / F28 各咬
+// 一次，每次都是「main 已修、用户面还是旧世界」——`facet tide blueprint list`
+// 显示 verified 0/23，而源码树同一条命令是 1/23。checklist 里的「改读面必
+// build-facet-cli + 双端对拍」是人的自觉；一夜四次说明自觉不可靠。
+//
+// 本闸把那条自觉变成判据。批次收编阶段记下每张卡真实交付的文件，round 全部结束
+// 后统一判一次（不是每张卡各判一次：判的是「这一批的交付」）：
+//
+//   A. 双端对拍：同一条 `blueprint list --json` 走 FACET_BIN（用户装的那个
+//      bundle）与源码树 `scripts/tide.mjs`，**逐字段**比对。判据是 verified
+//      计数逐值相等——G12 的活教材就是两端退出码同为 0、verified 0 vs 1，只比
+//      退出码的闸永远抓不到它。
+//   B. 尽力重建：本树 `build-facet-cli`（esbuild 缺席时它自己会明说），建成后
+//      再用「新 bundle vs 源码树」重拍一次。
+//
+// 不一致 → 本批 gate 结论降为 block（附 diff），run 的 exit 1，不静默收编。
+// 判不了（没装 facet / 起不了进程 / 重建失败）→ unknown：台账落一条
+// `task.bundle_unverified` 并大声打印，不冒充 pass，也不编一个 block。
+// `TIDE_BUNDLE_GATE=off` 是开关（与 TIDE_AUTO_REGATE 同一写法，默认开）。
+const BUNDLE_GATE_OFF = /^(off|0|false|no)$/i;
+// The bundle's entry module. "Which modules are in the bundle" is DERIVED from
+// this file's import closure (below), never a hand-written list: the packaged
+// list drifts the day someone adds a module (the Dockerfile COPY incident, three
+// times), and a stale list here would silently exempt exactly the new module.
+const BUNDLE_ENTRY = "facet/cli/facet.js";
+const BUNDLE_PROBE_ARGS = ["tide", "blueprint", "list", "--json"];
+const BUNDLE_SOURCE_ARGS = ["blueprint", "list", "--json"];
+const BUNDLE_PROBE_TIMEOUT_MS = 90_000;
+const BUNDLE_REBUILD_TIMEOUT_MS = 240_000;
+const BUNDLE_DIFF_LIMIT = 12;
+// The kpis the story aggregator (lib/story-verdict.js) writes per board. Every
+// one is compared value-by-value; `verified` is the field G12 actually moved.
+const BUNDLE_KPI_FIELDS = ["total", "verified", "blocked", "ready", "draft", "verifiedRatio"];
+
+/** 开关：默认开；`TIDE_BUNDLE_GATE=off|0|false|no` 关（大小写不敏感）。 */
+export function bundleCoherenceEnabled(env = process.env) {
+  return !BUNDLE_GATE_OFF.test(String(env?.TIDE_BUNDLE_GATE ?? "").trim());
+}
+
+/**
+ * 一个模块里**会进 bundle** 的相对 specifier：静态 import/export-from、裸
+ * `import "x"`、以及字面量 `import("x")`。字面量是判据的一部分——esbuild 只
+ * 内联字面量动态 import（本模块自己的 `import("./tide-run-backlog.mjs")` 就是
+ * 靠这个进 bundle 的）；模板串/变量拼出来的 specifier 不会进，也不该被算进来。
+ */
+export function bundleRelativeSpecifiers(src) {
+  const text = typeof src === "string" ? src : "";
+  const found = new Set();
+  const patterns = [
+    // import … from "x"  /  export … from "x"（可跨行，`[^;]` 吃掉换行）
+    /^\s*(?:import|export)\b[^;]*?\bfrom\s*["']([^"']+)["']/gm,
+    // import "x"
+    /^\s*import\s*["']([^"']+)["']/gm,
+    // import("x")
+    /\bimport\(\s*["']([^"']+)["']\s*\)/g,
+  ];
+  for (const re of patterns) {
+    for (const m of text.matchAll(re)) {
+      const spec = m[1];
+      if (spec.startsWith(".")) found.add(spec);
+    }
+  }
+  return [...found];
+}
+
+/** 相对 specifier → 磁盘文件（ESM 允许省略扩展名；json 也随 bundle 走）。 */
+function resolveBundleModule(fromDir, spec, exists) {
+  const base = path.resolve(fromDir, spec);
+  for (const candidate of [base, `${base}.js`, `${base}.mjs`, `${base}.json`, path.join(base, "index.js")]) {
+    if (exists(candidate)) return candidate;
+  }
+  return null;
+}
+
+/**
+ * bundle 的 import 闭包（repo 相对 posix 路径集合）。从 `facet/cli/facet.js`
+ * 出发跟着相对 specifier 走，走到哪算哪——今天的闭包 60+ 个模块，`scripts/tide-
+ * run-backlog.mjs` / `scripts/tide.mjs` / `lib/story-verdict.js` / `server/tide-
+ * gate.js` 都在里面（tide 子命令是内联进 bundle 的，见 scripts/tide.mjs 的
+ * TIDE_SCRIPT_LOADERS）。
+ */
+export function bundleModuleClosure({ repo, entry = BUNDLE_ENTRY, readFile = (f) => readFileSync(f, "utf8"), exists = existsSync } = {}) {
+  const root = typeof repo === "string" && repo ? repo : REPO_ROOT;
+  const seen = new Set();
+  const stack = [path.resolve(root, entry)];
+  while (stack.length > 0) {
+    const abs = stack.pop();
+    if (seen.has(abs)) continue;
+    seen.add(abs);
+    let src;
+    try { src = readFile(abs); } catch { continue; } // 读不到 = 这个模块不进闭包
+    for (const spec of bundleRelativeSpecifiers(src)) {
+      const resolved = resolveBundleModule(path.dirname(abs), spec, exists);
+      if (resolved) stack.push(resolved);
+    }
+  }
+  return new Set([...seen].map((abs) => path.relative(root, abs).split(path.sep).join("/")));
+}
+
+/** 交付文件里哪些落在 bundle 闭包内（repo 相对 posix）。空数组 = 本批零开销。 */
+export function bundleTouchedFiles(files = [], { closure = new Set(), repo } = {}) {
+  const root = typeof repo === "string" && repo ? repo : REPO_ROOT;
+  const norm = (f) => {
+    let rel = String(f ?? "").trim();
+    if (!rel) return "";
+    if (path.isAbsolute(rel)) rel = path.relative(root, rel);
+    return rel.split(path.sep).join("/").replace(/^\.\//, "");
+  };
+  const out = new Set();
+  for (const file of Array.isArray(files) ? files : []) {
+    const rel = norm(file);
+    if (rel && closure.has(rel)) out.add(rel);
+  }
+  return [...out].sort();
+}
+
+/**
+ * 本卡「交付了哪些文件」的诚实读法。commitDelivery 真提交了就用它提交的那批
+ * （白名单过滤后的真交付）；没提交但卡已 settle（worker 自己 commit / 没东西可
+ * 提交）时退回卡片声明的白名单——那是这一批唯一可读的改面。gate 没过就没有
+ * 「交付」可言：返回空，闸不为一棵被判负的树烧构建。
+ */
+export function bundleCoherenceFilesOf(delivery, whitelist = []) {
+  const d = delivery && typeof delivery === "object" ? delivery : {};
+  if (Array.isArray(d.files) && d.files.length > 0) return d.files.filter((f) => typeof f === "string" && f.trim());
+  if (d.reason === "gate_not_passed" || d.reason === "no_cwd" || d.reason === "detached_head") return [];
+  return (Array.isArray(whitelist) ? whitelist : []).filter((f) => typeof f === "string" && f.trim());
+}
+
+/** 比出来的字段面：gateSource + 每板 kpis + 每故事 verdict。时间戳不进比较。 */
+export function bundleCoherenceSnapshot(doc) {
+  const boards = Array.isArray(doc?.boards) ? doc.boards : [];
+  const rows = boards.map((b) => {
+    const kpis = {};
+    for (const field of BUNDLE_KPI_FIELDS) {
+      const v = b?.kpis?.[field];
+      kpis[field] = typeof v === "number" && Number.isFinite(v) ? v : null;
+    }
+    const stories = {};
+    for (const story of Array.isArray(b?.stories) ? b.stories : []) {
+      const id = String(story?.id ?? "").trim();
+      if (id) stories[id] = story?.verdict ?? null;
+    }
+    return {
+      product: String(b?.product?.id ?? "").trim() || "(unnamed)",
+      kpis,
+      parseError: typeof b?.parseError === "string" && b.parseError ? b.parseError : null,
+      stories,
+    };
+  });
+  rows.sort((a, b) => (a.product < b.product ? -1 : a.product > b.product ? 1 : 0));
+  return { gateSource: typeof doc?.gateSource === "string" ? doc.gateSource : null, boards: rows };
+}
+
+/**
+ * 双端逐字段比对。返回 `{ ok, diffCount, diffs, verified }`：
+ *   · `diffs[].path` 精确到 `boards[career].kpis.verified`（读者不用猜哪一板）；
+ *   · `verified` 是**逐板**的 verified 计数（bundle vs source），它就是本闸的
+ *     判据——G12 的形态是两端都 exit 0，只有这个数不一样。
+ */
+export function bundleCoherenceDiff(bundleDoc, sourceDoc) {
+  const b = bundleCoherenceSnapshot(bundleDoc);
+  const s = bundleCoherenceSnapshot(sourceDoc);
+  const diffs = [];
+  const same = (x, y) => (x ?? null) === (y ?? null);
+  const push = (fieldPath, bundleValue, sourceValue) => {
+    diffs.push({ path: fieldPath, bundle: bundleValue ?? null, source: sourceValue ?? null });
+  };
+  if (!same(b.gateSource, s.gateSource)) push("gateSource", b.gateSource, s.gateSource);
+  const ids = [...new Set([...b.boards.map((x) => x.product), ...s.boards.map((x) => x.product)])].sort();
+  const verified = [];
+  for (const id of ids) {
+    const bb = b.boards.find((x) => x.product === id) ?? null;
+    const sb = s.boards.find((x) => x.product === id) ?? null;
+    if (!bb || !sb) {
+      push(`boards[${id}]`, bb ? "present" : "missing", sb ? "present" : "missing");
+      continue;
+    }
+    verified.push({ product: id, bundle: bb.kpis.verified, source: sb.kpis.verified });
+    for (const field of BUNDLE_KPI_FIELDS) {
+      if (!same(bb.kpis[field], sb.kpis[field])) push(`boards[${id}].kpis.${field}`, bb.kpis[field], sb.kpis[field]);
+    }
+    if (!same(bb.parseError, sb.parseError)) push(`boards[${id}].parseError`, bb.parseError, sb.parseError);
+    const storyIds = [...new Set([...Object.keys(bb.stories), ...Object.keys(sb.stories)])].sort();
+    for (const sid of storyIds) {
+      if (!same(bb.stories[sid], sb.stories[sid])) push(`boards[${id}].stories[${sid}].verdict`, bb.stories[sid], sb.stories[sid]);
+    }
+  }
+  return { ok: diffs.length === 0, diffCount: diffs.length, diffs: diffs.slice(0, BUNDLE_DIFF_LIMIT), verified };
+}
+
+/**
+ * stdout 里那个 JSON 文档（bundle 可能在它前面/后面打警告行，不能整串 parse）。
+ * 从每个行首 `{` 各试一次：警告里的行内对象不算数，真正的文档是行首那个大括号。
+ */
+function firstJsonDocument(text) {
+  if (typeof text !== "string") return null;
+  const starts = [];
+  const first = text.indexOf("{");
+  if (first >= 0) starts.push(first);
+  for (const m of text.matchAll(/^\{/gm)) {
+    if (m.index !== first) starts.push(m.index);
+  }
+  for (const start of starts) {
+    try {
+      const doc = JSON.parse(text.slice(start));
+      if (doc && typeof doc === "object") return doc;
+    } catch { /* 下一个候选 */ }
+  }
+  return null;
+}
+
+/**
+ * 跑一端。`ran=false` 只表示「进程根本没起来」（ENOENT/权限）——那是 unknown；
+ * 起来了但退出码非 0 是 `ran=true, code!=0`，那是这一端**答不了**这条命令，属于
+ * 不一致，不是「判不了」。
+ *
+ * stdout 落临时文件而不是走 pipe：bundle 的 `console.log` 在管道上是异步 flush
+ * 的，CLI 末尾的 process.exit() 会在写到一半时截断（实测 116KB 的 board JSON
+ * 走 pipe 只剩 55968 字节、JSON.parse 断在字符串中间；重定向到文件则是完整的）。
+ * 一个被截断的 JSON 会被读成「这一端没给答案」——闸自己制造假红，比不判更坏。
+ * `exec` 注入返回字符串时以字符串为准（红测用它模拟旧 bundle，不落盘）。
+ */
+function probeBundleEnd(bin, args, { cwd, env, timeoutMs = BUNDLE_PROBE_TIMEOUT_MS, exec = execFileSync } = {}) {
+  const dir = mkdtempSync(path.join(tmpdir(), "tide-bundle-probe-"));
+  const outFile = path.join(dir, "stdout.txt");
+  const errFile = path.join(dir, "stderr.txt");
+  const fdOut = openSync(outFile, "w");
+  const fdErr = openSync(errFile, "w");
+  const read = (file) => { try { return readFileSync(file, "utf8"); } catch { return ""; } };
+  try {
+    let returned;
+    let failure = null;
+    try {
+      returned = exec(bin, args, {
+        cwd: cwd ?? undefined,
+        env,
+        timeout: timeoutMs,
+        maxBuffer: 16 * 1024 * 1024,
+        stdio: ["ignore", fdOut, fdErr],
+      });
+    } catch (err) {
+      failure = err;
+    }
+    closeSync(fdOut);
+    closeSync(fdErr);
+    const stdout = typeof returned === "string" && returned ? returned : read(outFile);
+    const stderr = read(errFile);
+    if (!failure) {
+      const doc = firstJsonDocument(stdout);
+      return { ran: true, code: 0, doc, output: stdout, error: doc ? null : "no_json" };
+    }
+    const spawned = failure?.status != null || typeof failure?.signal === "string";
+    return {
+      ran: spawned,
+      code: typeof failure?.status === "number" ? failure.status : null,
+      doc: firstJsonDocument(`${stdout}${stderr}`),
+      output: `${stdout}${stderr}`,
+      error: failure?.code ?? (failure?.signal ? `signal:${failure.signal}` : "exec_failed"),
+    };
+  } finally {
+    try { closeSync(fdOut); } catch { /* already closed */ }
+    try { closeSync(fdErr); } catch { /* already closed */ }
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+const tailOf = (text, lines = 3) => String(text ?? "").trim().split("\n").filter(Boolean).slice(-lines).join(" | ");
+
+/**
+ * 批次末的 bundle 一致性判据。永不抛：闸本身出错不能炸掉一条已经交付的 wave。
+ *
+ * 状态三态 + 一个「关闭」：
+ *   skipped     —— 开关关 / 本仓没有 bundle 入口 / 本批没碰闭包（零进程开销）
+ *   pass        —— 双端逐字段相等（verified 计数逐值相等；重建成功则新 bundle 也相等）
+ *   block       —— 双端不一致，或一端答不了另一端能答（附 diff）
+ *   unavailable —— 进程起不来 / 源码端缺失：判不了，不冒充 pass 也不编 block
+ */
+export function runBundleCoherence(options = {}) {
+  try {
+    return judgeBundleCoherence(options);
+  } catch (err) {
+    // 闸自己炸了（临时目录写不了、注入的 exec 抛了非预期错误）：如实答「判不了」，
+    // 不让一条已经交付的 wave 因为判据的 bug 变成异常退出。
+    return {
+      status: "unavailable",
+      reason: "gate_error",
+      error: String(err?.message ?? err),
+      touched: [],
+      closureSize: 0,
+      verified: [],
+      diffs: [],
+      diffCount: 0,
+      rebuild: null,
+      ends: {},
+    };
+  }
+}
+
+function judgeBundleCoherence({
+  repo,
+  cwd = null,
+  files = [],
+  env = process.env,
+  exec = execFileSync,
+  facetBin = null,
+  timeoutMs = BUNDLE_PROBE_TIMEOUT_MS,
+  rebuildTimeoutMs = BUNDLE_REBUILD_TIMEOUT_MS,
+} = {}) {
+  const empty = { status: "skipped", reason: null, touched: [], closureSize: 0, verified: [], diffs: [], diffCount: 0, rebuild: null, ends: {} };
+  if (!bundleCoherenceEnabled(env)) return { ...empty, reason: "disabled" };
+  if (typeof repo !== "string" || !repo) return { ...empty, status: "unavailable", reason: "no_repo" };
+  const entry = path.join(repo, BUNDLE_ENTRY);
+  if (!existsSync(entry)) return { ...empty, reason: "no_bundle_entry" };
+  const closure = bundleModuleClosure({ repo });
+  const touched = bundleTouchedFiles(files, { closure, repo });
+  if (touched.length === 0) return { ...empty, reason: "no_bundle_modules", closureSize: closure.size };
+
+  const workdir = cwd || repo;
+  const bin = String(facetBin ?? env?.FACET_BIN ?? "").trim() || "facet";
+  const sourceScript = path.join(repo, "scripts", "tide.mjs");
+  if (!existsSync(sourceScript)) {
+    return { ...empty, status: "unavailable", reason: "no_source_end", touched, closureSize: closure.size };
+  }
+  // Same command, same cwd, same ledger — the two ends differ only in WHICH TREE
+  // answers (installed bundle vs this source tree). That is exactly G12's setup.
+  const runPair = () => ({
+    bundle: probeBundleEnd(bin, BUNDLE_PROBE_ARGS, { cwd: workdir, env, timeoutMs, exec }),
+    source: probeBundleEnd(process.execPath, [sourceScript, ...BUNDLE_SOURCE_ARGS], { cwd: workdir, env, timeoutMs, exec }),
+  });
+  const endsOf = (pair) => ({
+    bundle: { ran: pair.bundle.ran, code: pair.bundle.code, error: pair.bundle.error ?? null, tail: tailOf(pair.bundle.output) },
+    source: { ran: pair.source.ran, code: pair.source.code, error: pair.source.error ?? null, tail: tailOf(pair.source.output) },
+  });
+  const judged = (pair) => {
+    if (!pair.bundle.ran) return { status: "unavailable", reason: "bundle_end_unavailable" };
+    if (!pair.source.ran) return { status: "unavailable", reason: "source_end_unavailable" };
+    if (!pair.bundle.doc || !pair.source.doc) return { status: "block", reason: "answer_missing_on_one_end" };
+    const diff = bundleCoherenceDiff(pair.bundle.doc, pair.source.doc);
+    return diff.ok ? { status: "pass", reason: null, diff } : { status: "block", reason: "dual_end_diverges", diff };
+  };
+
+  const pair = runPair();
+  const verdict = judged(pair);
+  const base = {
+    status: verdict.status,
+    reason: verdict.reason,
+    touched,
+    closureSize: closure.size,
+    verified: verdict.diff?.verified ?? [],
+    diffs: verdict.diff?.diffs ?? [],
+    diffCount: verdict.diff?.diffCount ?? 0,
+    ends: endsOf(pair),
+    rebuild: null,
+  };
+  // Already a block, or nothing to judge: spending minutes on a rebuild cannot
+  // change either answer. (`pass` is the only state a rebuild can still turn
+  // into a block: the fresh bundle must also agree.)
+  if (verdict.status !== "pass") return base;
+
+  const buildScript = path.join(repo, "scripts", "build-facet-cli.mjs");
+  if (!existsSync(buildScript)) return { ...base, rebuild: { ran: false, ok: false, reason: "no_build_script" } };
+  let rebuild;
+  try {
+    exec(process.execPath, [buildScript], {
+      cwd: repo,
+      env,
+      encoding: "utf8",
+      timeout: rebuildTimeoutMs,
+      maxBuffer: 16 * 1024 * 1024,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    rebuild = { ran: true, ok: true, reason: null, tail: null };
+  } catch (err) {
+    const output = `${err?.stdout ?? ""}${err?.stderr ?? ""}`;
+    rebuild = { ran: true, ok: false, reason: "build_failed", code: err?.status ?? null, tail: tailOf(output) };
+  }
+  if (!rebuild.ok) return { ...base, rebuild };
+
+  const distEntry = path.join(repo, "facet", "cli", "dist", "facet.js");
+  if (!existsSync(distEntry)) return { ...base, rebuild: { ...rebuild, ok: false, reason: "no_dist_entry" } };
+  // Re-shoot BOTH ends back-to-back: a rebuild takes minutes, and the ledger the
+  // probe reads moves while it runs. Comparing a fresh bundle against a
+  // two-minute-old source answer would manufacture a diff that is not a diff.
+  const freshPair = {
+    bundle: probeBundleEnd(process.execPath, [distEntry, ...BUNDLE_PROBE_ARGS], { cwd: workdir, env, timeoutMs, exec }),
+    source: probeBundleEnd(process.execPath, [sourceScript, ...BUNDLE_SOURCE_ARGS], { cwd: workdir, env, timeoutMs, exec }),
+  };
+  const fresh = judged(freshPair);
+  return {
+    ...base,
+    status: fresh.status,
+    reason: fresh.reason ?? null,
+    verified: fresh.diff?.verified ?? base.verified,
+    diffs: fresh.diff?.diffs ?? [],
+    diffCount: fresh.diff?.diffCount ?? 0,
+    ends: { ...endsOf(pair), rebuilt: endsOf(freshPair) },
+    rebuild,
+  };
+}
+
+/** 一行给日志/报告读的摘要（不吞掉 verified 计数：那是判据本身）。 */
+export function bundleCoherenceLine(result) {
+  const r = result && typeof result === "object" ? result : {};
+  const counts = (Array.isArray(r.verified) ? r.verified : [])
+    .map((v) => `${v.product} ${v.bundle ?? "?"}/${v.source ?? "?"}`)
+    .join(", ");
+  if (r.status === "pass") return `bundle=pass（verified 逐值相等${counts ? `: ${counts}` : ""}；rebuild=${r.rebuild?.ok ? "ok" : r.rebuild?.reason ?? "n/a"}）`;
+  if (r.status === "block") {
+    const first = (r.diffs ?? []).slice(0, 2).map((d) => `${d.path} ${JSON.stringify(d.bundle)}≠${JSON.stringify(d.source)}`).join(" | ");
+    if (!first) {
+      // 0 处 diff 也是 block：一端答不了、另一端能答（旧 bundle 不认识这条命令，
+      // 或输出被截断/不是 JSON）——必须点出是哪一端，不能只报个 0。
+      const why = `bundle ${r.ends?.bundle?.error ?? "?"} / source ${r.ends?.source?.error ?? "?"}`;
+      return `bundle=block（${r.reason ?? "diverges"}：${why}）`;
+    }
+    return `bundle=block（${r.reason ?? "diverges"}，${r.diffCount} 处：${first}）`;
+  }
+  if (r.status === "unavailable") return `bundle=unknown（${r.reason ?? "unjudgeable"}）`;
+  return `bundle=skipped（${r.reason ?? "-"}）`;
 }
 
 // ── 岗位回合产物探针（tide-role-product-probe 1.1）──────────────────────────
@@ -2283,6 +2719,9 @@ for (const change of changeList) {
       .filter((t) => t.cls === "env-gated")
       .map((t) => ({ id: t.id, text: `plan task ${t.id}（cls=env-gated；真机/CI 轮才判）` }));
     console.log(`[tide-run-backlog] ${change}: tasks.yaml ${specs.length} 张卡 — ${specs.filter((s) => s.kind === "implement").length} implement / ${specs.filter((s) => s.kind === "review").length} review / ${specs.filter((s) => s.kind === "verify").length} verify（${envGatedRows.length} 条环境门，来自 cls）；+1 merge 占位卡（role=${MERGE_PLACEHOLDER_ROLE}，needs=全部 ${specs.length} 张：${mergeSpec.needs.join(",")}）`);
+    if (taskPlan.combined) {
+      console.log(`[tide-run-backlog] ${change}: review+verify 合批为一张卡 ${specs.find((s) => s.combined)?.taskId ?? "(none)"}（${taskPlan.combineReason}）`);
+    }
     if (isMergeRound) {
       console.log(`[tide-run-backlog] ${change}: steward 回合只派 merge 占位卡 ${mergeSpec.taskId}（过滤 ${specs.length} 张 implement/review/verify 分卡，不重置已 done 行）`);
     }
@@ -2304,6 +2743,7 @@ for (const change of changeList) {
           dbPath,
         });
       }
+      if (spec.combined) return combinedJudgePromptOf(change, openspecRoot, { note, row: spec, dbPath });
       if (spec.kind === "review") return reviewerPromptFor(change, openspecRoot, { note, row: spec, dbPath });
       if (spec.kind === "verify") return verifierPromptFor(change, openspecRoot, { note, row: spec, dbPath });
       return promptFor(change, openspecRoot, { envGated: envGatedRows, note, subagents: harnessConfig?.subagents ?? "prefer", row: spec });
@@ -2728,29 +3168,18 @@ function facetChatRunner() {
       // large write (three skeletons) and dies on doubao's 20-min deadline — the
       // card says `harness: claude` instead of every operator remembering.
       const cardHarness = task?.card?.source?.tide?.harness;
-      // Auto-tiering (b7 00:10, minimal rule): a card is BIG when its role is
-      // proposer/verifier, its acceptance names browser-steps, or it declares
-      // more than 3 files. Big cards go to claude (40min deadline, no hourly
-      // limit); 9 turn_timeouts after 23:30 were all big cards on doubao's
-      // 20min line (carrier 1.1 skeletons, dashboard 3.1 browser-steps).
-      const autoHarness = await (async () => {
-        if (typeof cardHarness === "string" && cardHarness.trim()) return cardHarness.trim();
-        const cardRole = task?.card?.source?.tide?.role;
-        const bigRole = cardRole === "tide-proposer" || cardRole === "tide-verifier";
-        const accText = JSON.stringify(task?.card?.source?.tide?.acceptance ?? task?.card?.acceptance ?? "");
-        const browserSteps = /browser-steps/.test(accText);
-        let files = task?.card?.source?.tide?.files ?? [];
-        if (!Array.isArray(files) || files.length === 0) {
-          const declared = task?.[TASK_FIELDS.fileWhitelist];
-          if (Array.isArray(declared)) files = declared;
-        }
-        const manyFiles = Array.isArray(files) && files.length > 3;
-        if ((bigRole || browserSteps || manyFiles) && resolvedHarnessName !== "claude") {
-          return "claude";
-        }
-        return resolvedHarnessName;
-      })();
-      const taskHarness = autoHarness;
+// Per-card harness tiering (add-harness-tiering): declared wins;
+// otherwise big cards (acc>=3 or files>=4) → claude, small → doubao.
+const {
+  acceptance: cardAcceptance,
+  files: cardFiles,
+} = task?.card?.source?.tide ?? {};
+const taskHarness = tierHarnessForCard({
+  acceptance: Array.isArray(cardAcceptance) ? cardAcceptance : (task?.card?.acceptance ?? []),
+  files: Array.isArray(cardFiles) ? cardFiles : (task?.[TASK_FIELDS.fileWhitelist] ?? []),
+  declared: cardHarness,
+});
+      console.log(`[tide-run-backlog] ${task.taskId}: harness=${taskHarness.harness}(${taskHarness.via})`);
       const { command, args } = facetChatArgs({
         prompt, work, harness: taskHarness, model: facetModel, json: true, packRef: packForTask(task), agentId: agentForTask(task), resume,
       });
@@ -2984,6 +3413,12 @@ try {
 } catch { /* no config: caps off */ }
 const budgetRefusals = [];
 const refusalReasonOf = new Map();
+// bundle 一致性闸的批次账（tide-bundle-coherence-gate 1.1）。收编阶段在这里
+// 记下每张卡**真实交付**的文件，round 全部结束后按仓判一次——判的是「这一批
+// 的交付」，不是每张卡各烧一次构建。声明在 try 外：报告与 exit code 要读它。
+const deliveredByTask = new Map();
+const bundleCoherenceVerdictOf = new Map();
+const bundleCoherenceBlocks = [];
 
 try {
   // A real backlog task takes minutes across convergence rounds. Without a sign
@@ -3143,7 +3578,7 @@ try {
           sessionId,
           taskId: task.taskId,
           parentId: budgetParentId,
-          agent: resolvedHarnessName,
+          agent: taskHarness,
           limits: budgetLimits,
           perHarness: harnessCaps.perHarness,
           perHourForHarness: harnessCaps.perHarnessPerHour ?? null,
@@ -3226,6 +3661,20 @@ try {
           // worktree 仍有未提交变更，就是 b7 的形态——交付只活在 worktree 上，
           // gate 却已经是绿的。collector 在这里替 worker 落一个带 taskId 的
           // commit；白名单之外的文件与开跑前就脏的文件一律不补进去。
+          //
+          // F17（tide-needs-gate-env-gated 4.1）：lane 分支的 commit 永不被 CI
+          // 覆盖，gate 停在 unknown——不落 commit 就是同一种丢交付。放行与否
+          // 只认 F11 那个 predicate（与 needs 门同源），本处不扩展判定。
+          let ciDeliveryPending = false;
+          if (outcome?.gate?.verdict === "unknown") {
+            try {
+              ciDeliveryPending = ciOnlyGatePendingOf(
+                task.taskId,
+                getTask(task.taskId) ?? task,
+                latestGateEvent(listTaskEvents(task.taskId)),
+              ).pending === true;
+            } catch { ciDeliveryPending = false; }
+          }
           const delivery = disabledDeliveryCommit
             ? { committed: false, reason: "disabled" }
             : commitDelivery({
@@ -3235,9 +3684,10 @@ try {
               whitelist: Array.isArray(task[TASK_FIELDS.fileWhitelist]) ? task[TASK_FIELDS.fileWhitelist] : [],
               baseline: baselineOf(taskCwd),
               gate: outcome?.gate ?? null,
+              ciPending: ciDeliveryPending,
             });
           if (delivery.committed) {
-            console.log(`[tide-run-backlog] ${task.taskId}: ✓ 交付提交 ${delivery.sha}（${delivery.files.length} 文件，gate=${delivery.gateVerdict}）${delivery.subject}`);
+            console.log(`[tide-run-backlog] ${task.taskId}: ✓ 交付提交 ${delivery.sha}（${delivery.files.length} 文件，gate=${delivery.gateVerdict}${ciDeliveryPending ? "，ci-only pending 放行" : ""}）${delivery.subject}`);
           }
           if ((delivery.skipped ?? []).length > 0) {
             // 越界/基线文件「没有」进 commit 这件事必须显式记下来：它是证据，
@@ -3249,6 +3699,15 @@ try {
           }
           if (!delivery.committed && delivery.reason === "detached_head") {
             console.error(`[tide-run-backlog] ${task.taskId}: ✗ worktree 是 detached HEAD —— 不建交付提交（不挂在任何分支上的 commit 等于没交付）`);
+          }
+          // 记下这张卡交付了什么：bundle 闸在 round 末按仓统一判（tide-bundle-
+          // coherence-gate 1.1）。`bundleCoherenceFilesOf` 只认「真交付」——gate
+          // 没过 / detached 的卡没有交付可言，不进这一批的判据面。
+          {
+            const bundleFiles = bundleCoherenceFilesOf(delivery, task[TASK_FIELDS.fileWhitelist]);
+            if (bundleFiles.length > 0) {
+              deliveredByTask.set(task.taskId, { repo: taskCwd, files: bundleFiles, change: built.find((b) => b.taskId === task.taskId)?.change ?? null });
+            }
           }
           // ── settle → 自动 regate（tide-auto-regate-on-settle 1.1）──────────
           // 走到这里 claim 已经 settle（dispatchTask 在 gate 之后落 settle），交付
@@ -3378,6 +3837,89 @@ try {
   } finally {
     clearInterval(beat);
   }
+  // ── bundle 一致性闸：收编路径的末尾（tide-bundle-coherence-gate 1.1）────────
+  // 放在 round 全部结束之后、报告之前：判的是「这一批的交付」，一次构建 + 一次
+  // 双端对拍就够（不是每张卡各烧一遍）；读的也是最终的树与台账。命中 bundle
+  // 闭包才起进程；python 仓 / 纯文档 change 在 `no_bundle_entry` /
+  // `no_bundle_modules` 上零开销返回。
+  //
+  // block 落到两处，缺一处就是「闸响了但没人听见」：
+  //   · 台账：最新一条 task.gate 的 verdict 改成 block，附 `bundle_coherence`
+  //     这条 fail check 与 diff（`tide show` / gate 汇总读的就是它）；
+  //   · 本 run：`bundleCoherenceBlocks` 让 exit code 变 1（报告逐卡点名）。
+  // 卡本身已 settle 成 done 的不能再翻案（done 是既成事实）——所以这里改的是
+  // 「本批的结论」，不是伪造一次状态回退。
+  {
+    const batchByRepo = new Map();
+    for (const [taskId, rec] of deliveredByTask) {
+      const key = path.resolve(rec.repo ?? runCwd);
+      if (!batchByRepo.has(key)) batchByRepo.set(key, { repo: key, tasks: [], files: new Set() });
+      const batch = batchByRepo.get(key);
+      batch.tasks.push({ taskId, change: rec.change });
+      for (const file of rec.files) batch.files.add(file);
+    }
+    for (const batch of batchByRepo.values()) {
+      const verdict = runBundleCoherence({ repo: batch.repo, cwd: batch.repo, files: [...batch.files] });
+      if (verdict.status === "skipped") {
+        // 「没碰闭包」是设计好的零开销路径，不用占一行日志；其余跳过要说话。
+        if (verdict.reason && verdict.reason !== "no_bundle_modules") {
+          console.log(`[tide-run-backlog] bundle 闸跳过（${verdict.reason}；仓 ${batch.repo}）`);
+        }
+        continue;
+      }
+      for (const t of batch.tasks) bundleCoherenceVerdictOf.set(t.taskId, verdict);
+      if (verdict.status === "block") {
+        bundleCoherenceBlocks.push({ repo: batch.repo, tasks: batch.tasks, result: verdict });
+        for (const t of batch.tasks) {
+          const prev = latestGateEvent(listTaskEvents(t.taskId)) ?? {};
+          const checks = Array.isArray(prev.checks) ? prev.checks : [];
+          recordTaskEvent(t.taskId, "task.gate", {
+            attempt: getTask(t.taskId)?.attempt ?? null,
+            detail: {
+              ...prev,
+              verdict: "block",
+              missing: [],
+              checks: [...checks, {
+                id: "bundle_coherence",
+                status: "fail",
+                reason: verdict.reason ?? "dual_end_diverges",
+                evidence: {
+                  touched: verdict.touched,
+                  diffCount: verdict.diffCount,
+                  diffs: verdict.diffs,
+                  verified: verdict.verified,
+                  ends: verdict.ends,
+                  rebuild: verdict.rebuild,
+                },
+              }],
+              bundleCoherence: {
+                status: verdict.status,
+                reason: verdict.reason,
+                touched: verdict.touched,
+                diffCount: verdict.diffCount,
+                verified: verdict.verified,
+                rebuild: verdict.rebuild,
+              },
+            },
+            now: Date.now(),
+          });
+        }
+        console.error(`[tide-run-backlog] ✗ bundle 一致性闸 block（仓 ${batch.repo}）：${bundleCoherenceLine(verdict)} —— ${batch.tasks.length} 张卡的 gate 降为 block，本 run 不记收编完成`);
+      } else if (verdict.status === "pass") {
+        console.log(`[tide-run-backlog] ✓ bundle 一致性闸（仓 ${batch.repo}）：${bundleCoherenceLine(verdict)}`);
+      } else {
+        // unavailable：判不了。不冒充 pass，也不编一个 block——但必须留痕。
+        for (const t of batch.tasks) {
+          recordTaskEvent(t.taskId, "task.bundle_unverified", {
+            attempt: getTask(t.taskId)?.attempt ?? null,
+            detail: { reason: verdict.reason, touched: verdict.touched, ends: verdict.ends, rebuild: verdict.rebuild },
+            now: Date.now(),
+          });
+        }
+        console.error(`[tide-run-backlog] ⚠ bundle 一致性闸判不了（仓 ${batch.repo}）：${bundleCoherenceLine(verdict)} —— 不记 pass，台账落 task.bundle_unverified`);
+      }
+    }
+  }
 } finally {
   if (adapter) await adapter.stop();
 }
@@ -3400,6 +3942,16 @@ if (budgetRefusals.length > 0) {
 // failure, so it must not print ✗-as-error nor a fake ✓.
 function verdictOf(task) {
   return task?.evidenceRef?.gateVerdict ?? null;
+}
+
+// 卡行的 bundle 闸注记（tide-bundle-coherence-gate 1.1）：skipped 不占版面，
+// block 必须出现在报告里——「闸响了但报告不写」就是静默收编。
+function bundleNoteOf(taskId) {
+  const b = bundleCoherenceVerdictOf.get(taskId);
+  if (!b || b.status === "skipped") return "";
+  if (b.status === "pass") return " bundle=pass";
+  if (b.status === "block") return ` bundle=block（${b.diffCount} 处差异）`;
+  return ` bundle=unknown（${b.reason ?? "无判据"}）`;
 }
 
 const rows = [];
@@ -3446,7 +3998,7 @@ for (const r of rows) {
       : verdict ? `gate=${verdict}` : "";
     const refusalNote = refusal ? ` budget=${refusal}（留 offered，交下一次 run）` : "";
     const legacyNote = r.legacy ? " [legacy]" : "";
-    console.log(`  ${mark} ${r.change}: ${status}${detail ? ` ${detail}` : ""}${refusalNote}${verdict === "env_gated_pending" ? " [不记 pass，task 保持未勾]" : ""}${legacyNote}`);
+    console.log(`  ${mark} ${r.change}: ${status}${detail ? ` ${detail}` : ""}${refusalNote}${bundleNoteOf(taskId)}${verdict === "env_gated_pending" ? " [不记 pass，task 保持未勾]" : ""}${legacyNote}`);
     continue;
   }
   // Plan-driven change: one line per card, then the change-level roll-up.
@@ -3462,7 +4014,7 @@ for (const r of rows) {
       ? ` gate=env_gated_pending（待环境: ${(pending ?? []).join(",") || "?"}）`
       : verdict ? ` gate=${verdict}` : "";
     const refusalNote = refusal ? ` budget=${refusal}（留 offered，交下一次 run）` : "";
-    console.log(`      · ${taskId} [${kind}]: ${status}${detail}${refusalNote}`);
+    console.log(`      · ${taskId} [${kind}]: ${status}${detail}${refusalNote}${bundleNoteOf(taskId)}`);
   }
 }
 
@@ -3549,6 +4101,14 @@ const finish = (code, line) => {
 };
 if (notDone.length > 0) {
   return finish(1, `[tide-run-backlog] ${notDone.length} 张卡 not done（共 ${rows.length} 个 change）: ${notDone.join(", ")}`);
+}
+if (bundleCoherenceBlocks.length > 0) {
+  // 交付的源码与用户装的那个 bundle 对拍不一致（G12）：本批不算收编完成。
+  // 这是 exit 1 而不是 exit 4——4 是「等外部环境」，这里是「两个世界对不上」。
+  const detail = bundleCoherenceBlocks
+    .map((b) => `${path.basename(b.repo)}(${b.result.diffCount} 处: ${(b.result.diffs ?? []).slice(0, 2).map((d) => d.path).join(", ") || b.result.reason})`)
+    .join("; ");
+  return finish(1, `[tide-run-backlog] bundle 一致性闸 block：${bundleCoherenceBlocks.length} 个仓的交付与 bundle 双端对拍不一致 —— ${detail}`);
 }
 if (pendingOnly > 0) {
   // Exit 4 is "codeable done, device tails pending". Neither success nor failure:

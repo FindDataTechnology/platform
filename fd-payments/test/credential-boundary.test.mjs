@@ -98,20 +98,30 @@ test("凭据边界：usage 读面（2.4）走 fd-payments 端口，不自己贴 
   assert.match(code, /\.readUsageRows\s*\(/, "admin 门必须走端口的行读，而不是自建 HTTP 请求");
 });
 
-test("口径不变量：市场成交的扣款/退款/余额闸逐条未动", () => {
+test("口径不变量：市场成交的钱路只对账本端点（不直调网关）", () => {
   const source = readFileSync(path.join(ROOT, "gateway/market.js"), "utf8");
   const pins = [
-    'operation: "subtract"',
-    'operation: "add"',
-    "idempotencyKey: `mkt_${row.id}`",
-    "idempotencyKey: `mkt_ref_${refund.id}`",
-    "amountUsd: row.chargeUsd",
-    "amountUsd: refund.chargeUsd",
+    // 结算/拒付都经账本端点，同一成交记（settleId = 成交行 id）
+    "settleMarket({",
+    "refundMarket({",
+    "settleId: row.id",
+    "settleId: original.id",
+    // 金额口径：USD 字面量 → 整数分；抵扣额随行入账
+    "price: toMinor(row.priceUsd)",
+    "shareRate: row.shareRate",
+    "creditUsed: toMinor(row.creditUsd)",
+    "supplier: row.vendorSlug ? `vendor:",
+    // 余额闸与拒绝形状（402 + 差额）不改
+    "payments().wallet(user.email)",
     "if (balance < charge)",
     "shortfallUsd: round2(charge - balance)",
   ];
   const absent = pins.filter((pin) => !source.includes(pin));
   assert.deepEqual(absent, [], `市场资金口径被改动：${absent.join(" | ")}`);
+  // 反向断言：模块自己不再调网关余额、不再持网关 admin 端口
+  for (const banned of ["adjustBalance", 'operation: "subtract"', 'operation: "add"', "createGatewayAdmin", "readUser("]) {
+    assert.equal(source.includes(banned), false, `市场模块不得再出现「${banned}」——钱路只走账本端点`);
+  }
 });
 
 test("口径不变量：外部回合结算（host-settle）的金额与幂等键逐条未动", () => {
@@ -119,9 +129,24 @@ test("口径不变量：外部回合结算（host-settle）的金额与幂等键
   const pins = [
     "const amount = Number((minutes * rate).toFixed(4));",
     "idempotencyKey: usage_id",
-    'operation: "subtract"',
+    "owner: key.deployer",
+    "payments.debit({",
     "if (registry.hostSettlement(usage_id))",
   ];
   const absent = pins.filter((pin) => !source.includes(pin));
   assert.deepEqual(absent, [], `外部回合结算口径被改动：${absent.join(" | ")}`);
+  for (const banned of ["adjustBalance", 'operation: "subtract"', "createGatewayAdmin", "findUserByKey"]) {
+    assert.equal(source.includes(banned), false, `host-settle 不得再出现「${banned}」——结算只走账本端点`);
+  }
+});
+
+test("模块只见账本：server/ gateway/ lib/ 零 adjustBalance（除网关客户端本体）", () => {
+  const files = ["server", "gateway", "lib"].flatMap((dir) => walk(dir));
+  const offenders = [];
+  for (const file of files) {
+    if (file === "lib/sub2api-admin.js") continue; // 网关客户端本体，凭据边界内
+    const code = codeLines(readFileSync(path.join(ROOT, file), "utf8"));
+    if (/\badjustBalance\s*\(/.test(code)) offenders.push(file);
+  }
+  assert.deepEqual(offenders, [], `模块直调网关余额调整（R6S1）：${offenders.join(", ")}`);
 });

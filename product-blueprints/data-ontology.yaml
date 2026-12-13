@@ -1,0 +1,261 @@
+# 产品蓝图：data-ontology（识律 · 数据本体 / 法律 KG）
+#
+# 依据（每条现状断言都带仓内路径或登记出处，按 tide-recon 三纪律可复现）：
+# - web/public/domains.json:374-620  data-ontology 领域条目：line=lex、public（:374-375）、
+#   label/tagline（:376-378）、entry=lawbench.finddatatech.cloud（:383-388）、access=auth（:389）、
+#   problem（:395）、3 条 outcomes（:397-409）、included.mcp=[law-bench]（:449-456）、
+#   boundaries（:457-466）、distinct（:481-483）、solves 三条（:598-617）、uses=[ontology]（:618-620）
+# - web/public/domains.json:519-568  demo：prompt（:521）、steps（:532-544）、expected
+#   source=law-bench MCP · domain_units(data-ontology)、as_of=2026-11-29（:546-551）、
+#   channel_evidence product 2026-11-30（:562-567）
+# - web/public/domains.json:569-593  status.kind=available / last_verified=2026-11-30（:569-573）、
+#   evidence.public_ok=false / click_ok=true / fresh=true（:574-581）、faces web lawbench（:587-593）
+# - web/public/domains.json:4554-4573  能力轴 ontology：law-bench 控制台提供 domain_list、domain_units
+#   （:4560-4561），used_by=[bench, data-ontology]（:4569-4572）
+# - market-catalog.json:361-372  law-bench MCP 在册：configTemplate.url=https://mcp.finddatatech.cloud/law-bench/mcp、
+#   Authorization: Bearer <token>（:366-370）
+# - market-annotations.json:15461 / 16227 / 16335 / 16362 / 16389  law-bench 注解：
+#   domain_list（:16227）、domain_unit_checks（:16335）、domain_unit_promote（:16362，
+#   原文 "up to silver; gold needs a human signature"）、domain_units（:16389）；
+#   注解 provenance=finddata-supply-annotations updatedAt=2026-11-02（:15493-15495）
+# - docs/mcp-annotation-repo-source-receipt.md:81-82  活册实读：/law-bench visibility=public /
+#   num_tools=52 / updated_at=2026-11-03T00:00:40（:81）；mcp 匿名 401 门在岗（:82）
+# - site-plaza/capability-domains.json:13-31 data-intelligence 边界（只提供取数与语义面，
+#   不负责按源抓取调度）；:33-51 crawl-platform 边界（只负责采集与落库，不对外数据问答）
+#
+# 口径冲突（不进入判据）：market-catalog.json:363 的 law-bench 描述是合同工具面（52 tools），
+# market-annotations 的 law-bench 注解为 66 条工具（含 domain_list/domain_units）；两处计数不一致，
+# 本蓝图不引用工具计数，只引用具体工具名与语义。
+#
+# 先审计后新增（六判据 6）：首版轮在基线 975b9b4 上复跑
+# `node scripts/check-product-blueprint.mjs --strict`（基线上册 6 份全 OK）与
+# `node scripts/check-product-blueprint.mjs changes --strict`（0 ERROR，rc=0）；
+# 本卡（基线 d4f902a26，= 派发基线）复核轮再复跑：本文件 strict rc=0（OK — 6 story(ies), version 3）、
+# changes --strict 0 ERROR、rc=0。
+#
+# 负向对照（v3 降级依据；本卡基线 d4f902a26 复跑，可复现）：
+#   `grep -rn "legal-kg" --exclude-dir=node_modules --exclude-dir=.git .` = 20 行 / 6 文件：
+#   - web/public/domains.json:500-501、:608-609  —— 本域自己「domain_list 实测可核」文案
+#   - facet/web/public/domains.json 同名 4 行     —— 上述文案的 facet 镜像（非第二来源）
+#   - docs/registry-maintenance.md:656            —— graphiti 线（finddata `fd-legal-kg`）交接
+#   - docs/memory-and-stats-plane-explore.md:28   —— graphiti `fd-legal-kg` 试点表格行
+#   - openspec/changes/add-domain-blueprints-lex/tasks.md —— 本 change 验收文案（非回执）
+#   - product-blueprints/data-ontology.yaml       —— 本文件自身（O3/故事文案 + 本注释）
+#   后两处文档指 finddata 的 graphiti 试点，不是 law-bench domain_list 共列回执；全仓无一条
+#   带日期的 legal-kg 与 data-ontology 共列回执。故 us-ont-shared-console 由 ready 降 draft，
+#   O3 改写为「目标——」。
+#
+# 关系登记：v1 不写 links.changes（与 product-blueprints/tide.yaml 同款处理）——本卡白名单只含本文件，
+# 单侧挂链接会让 changes --strict 判红；故事↔change 接线归规划岗回合
+# （openspec/changes/tide-blueprint-change-impact/design.md Migration §5）。
+#
+# 采用权：本文件由提案岗按 tide-product-blueprint 契约起草（2026-12-12），b7 审质量；
+# v2（同日复核轮）只增补 us-ont-relations 一条 draft 故事（关系声明缺口），并逐条复验本文件
+# 全部仓内锚点（domains.json:374-620 / :4554-4573、market-catalog.json:361-372、
+# market-annotations.json:15461/15497/16227/16335/16362/16389、
+# docs/mcp-annotation-repo-source-receipt.md:81-82、site-plaza/capability-domains.json:13-51）；
+# v3（同卡 1.2 收口轮）把 us-ont-shared-console 降 draft、O3 改「目标——」：legal-kg 共列只有
+# 本域文案标「实测可核」，无带日期回执（见上负向对照）；锚点复验同 v2，未改其他故事。
+# 本卡 cf8ea6a27 复核轮：解析内容未改（内容指纹不变、version 仍 3、history 不动），只把负向对照
+# 与基线注释改写为可复现表述；两条机检 rc=0（见上）。
+# 本卡 d4f902a26 复核轮（= 本轮派发基线）：锚点逐条复验成立（domains.json:374-376/383-390/395-409/
+# 449-466/481-490/500-501/519-523/532-550/562-593/598-620、:4554-4573、:895、market-catalog.json:361-372、
+# market-annotations.json:15461/15497/16227/16335/16362/16389、docs/mcp-annotation-repo-source-receipt.md:81-82、
+# site-plaza/capability-domains.json:13-51）；负向对照计数按本轮复跑更新为 20 行 / 6 文件；
+# 同样未改解析内容；两条机检 rc=0。
+# 进入通道见 product-blueprints/README.md。
+schema: product-blueprint/v1
+version: 3
+updated: 2026-12-12
+
+vision: >-
+  知识图谱团队与数据工程用一套机读本体声明说清「有哪些域、哪些实体、每个实体的主键与显示列」，
+  法律 KG 与数据本体在同一台域控制台上可查，声明可直接拿去建图，而不是在多个系统里对字段。
+
+problem: >-
+  数据到了实体与关系层就没有统一说法：同一个实体在不同系统里字段不同、主键不同，机器读不出
+  它是什么（web/public/domains.json:395）。这条线今天已登记在 web/public/domains.json:374-620：
+  控制台在 lawbench（:383-388，需登录 :389），MCP 面以 law-bench 出 domain_list / domain_units
+  （market-annotations.json:16227、:16389），能力轴 ontology 同时被 bench 与 data-ontology 使用
+  （web/public/domains.json:4554-4573）。但这些只是登记面，没有一份产品蓝图回答「为什么造、给谁、
+  做成什么样、明确不做什么」，也没有可逐条判的验收场景——正是本蓝图要补的缺口。
+
+outcomes:
+  - id: O1
+    text: 领域、实体与关系以可机读的本体声明提供（web/public/domains.json:397-401）
+  - id: O2
+    text: 每个实体带 external_key、kind、tier、keys、display_columns；样例「证券业线监控快照」为 49 行 12 列、主键 (code, metric, period)、显示列 code, name, metric, period（web/public/domains.json:546-550，登记 as_of 2026-11-29）
+  - id: O3
+    text: 目标——法律知识图谱与数据本体共用一套域控制台：domain_list 同一清单下同时含 legal-kg 与 data-ontology 实体；今天仓内只有本域登记文案标「domain_list 实测可核」（web/public/domains.json:606-609），没有带日期的 legal-kg 共列回执
+  - id: O4
+    text: 单元质量有机器判定，升格有边界：silver 为止可代表 actor 执行，gold 必须人工签名（market-annotations.json:16335-16388）
+  - id: O5
+    text: 目标——建图方可直接消费实体声明构图；今天全仓只有登记面的「可直接建图」文案（web/public/domains.json:403）与 demo 样例，没有构图实现证据
+
+roles:
+  - id: r-kg-team
+    name: 知识图谱团队
+    wants: 拿到带主键与显示列的实体声明就能建图，不用逐个系统问字段
+  - id: r-data-engineer
+    name: 数据工程
+    wants: 同一实体在各系统用同一个 external_key 与主键，跨源对齐时有唯一说法
+  - id: r-agent
+    name: AI agent
+    wants: 经 MCP 批量读域与实体声明，不依赖控制台 UI
+  - id: r-steward
+    name: 数据本体维护者
+    wants: 看到每个单元的机器判定，并按 silver/gold 边界升格（gold 需人签）
+
+out_of_scope:
+  - 不做数据采集、抓取调度与落库：采集归爬虫平台（site-plaza/capability-domains.json:33-51 的 crawl-platform 边界）
+  - 不做通用数据取数面：取数与统一语义表归 data-intelligence（site-plaza/capability-domains.json:13-31 的 data-intelligence 边界）
+  - 不替代专业判断：domains.json 明确「要求平台替代专业判断的人」不在适配人群（web/public/domains.json:424-433）
+  - 不在本仓实现 law-bench 控制台与 MCP：产品本体在 lawbench.finddatatech.cloud（web/public/domains.json:383-388、:587-593），本仓只登记领域、能力轴与入口
+  - 不承诺公开 demo：控制台需登录、没有公开 demo（web/public/domains.json:457-461）；evidence.public_ok=false（:574-581），未登录不返回实体数据
+  - 不把 gold 单元自动升格：gold 需人工签名（market-annotations.json:16362-16388）
+  - 不把 bench 的评测批次能力写进本域：bench 是独立领域（web/public/domains.json:895），同一个 lawbench 控制台不等于同一个产品
+
+uses:
+  domains:
+    - data-ontology
+
+user_stories:
+  - id: us-ont-domain-inventory
+    title: 按域浏览数据本体实体声明
+    as_a: 知识图谱团队
+    i_want: 先列出数据本体域，再按域拿到实体清单与声明
+    so_that: 建图前先知道有哪些域和实体，而不是靠口头约定或翻各系统文档
+    status: ready
+    roles: [r-kg-team, r-agent]
+    domains: [data-ontology]
+    acceptance:
+      - id: acc-ont-list-1
+        given: law-bench MCP 已在册（market-catalog.json:361-372），且活册实读 /law-bench 为 public（docs/mcp-annotation-repo-source-receipt.md:81）
+        when: 在 lawbench 控制台按域查看（web/public/domains.json:532-544）
+        then: 域列表含 data-ontology（web/public/domains.json:374），选中后显示实体声明与样例：securities_industry_monitor（49 行 12 列，主键 (code, metric, period)，显示列 code, name, metric, period）与 securities_company_financials（90 行 12 列，主键 (code,item,period)，显示列 name,label）（web/public/domains.json:546-550）
+      - id: acc-ont-list-2
+        given: domain_list 返回可用域清单（market-annotations.json:16227）
+        when: 以 data-ontology 调 domain_units（market-annotations.json:16389）
+        then: 返回该域的实体声明列表，每条至少含 external_key、kind、tier（web/public/domains.json:490）；其他域的实体不出现在该响应里
+
+  - id: us-ont-entity-keys
+    title: 每个实体带主键与显示列，可直接建图
+    as_a: 数据工程
+    i_want: 在实体声明里直接读到 keys 与 display_columns
+    so_that: 建图方不用逐系统对字段，主键与展示列一次拿全
+    status: ready
+    roles: [r-kg-team, r-data-engineer]
+    domains: [data-ontology]
+    acceptance:
+      - id: acc-ont-keys-1
+        given: 实体 securities_industry_monitor 的声明（web/public/domains.json:546-550）
+        when: 读 keys 与 display_columns
+        then: keys=(code, metric, period)、display_columns=code, name, metric, period，数据规模 49 行 12 列（登记 as_of 2026-11-29）；同域 securities_company_financials 的主键为 (code,item,period)、显示列 name,label（:547-550）
+      - id: acc-ont-keys-2
+        given: 同一域内的两个实体声明（web/public/domains.json:547-550）
+        when: 对比两者的 external_key 与主键
+        then: external_key 不同、主键也不同（securities_industry_monitor 为 (code, metric, period)，securities_company_financials 为 (code,item,period)）；蓝图不承诺跨实体主键相同或可直接 join，建图连接关系须另立声明，不靠猜主键
+
+  - id: us-ont-relations
+    title: 实体间关系以关系声明提供，边可直接对齐建图
+    as_a: 知识图谱团队
+    i_want: 在实体声明之外读到实体间的关系声明（起点、终点、关系类型）
+    so_that: 建图时边从声明来，不靠人工猜字段对应或隐式 join
+    status: draft
+    roles: [r-kg-team, r-data-engineer]
+    domains: [data-ontology]
+    acceptance:
+      - id: acc-ont-rel-1
+        given: 领域文案承诺「实体与关系可机读」（web/public/domains.json:378-379、:399）
+        when: 在同一域控制台或经 domain_units 请求关系声明（web/public/domains.json:532-544、market-annotations.json:16389）
+        then: 目标行为——返回带起点实体、终点实体、关系类型的声明，且端点与实体声明的 keys 可直接对齐建图；今天仓内只有文案（web/public/domains.json:378-379、:399），domain_units 样例只列两个实体（:546-550），本场景在拿到回执前不可判过
+      - id: acc-ont-rel-2
+        given: law-bench 注解工具面共 66 个工具（market-annotations.json:15497 起）
+        when: 对全量工具名与 brief 检索关系声明能力（relation / graph）
+        then: 目标行为——存在关系声明专用工具并按域返回关系；今天只命中 self_heal_pipeline_run 的 LangGraph 编排（非关系声明），无专用工具；本场景不可判过
+
+  - id: us-ont-shared-console
+    title: 法律 KG 与数据本体共用一套域控制台
+    as_a: 知识图谱团队
+    i_want: 在同一台 lawbench 控制台的域列表里同时看到 legal-kg 与 data-ontology
+    so_that: 不用在多个控制台之间切换，域与实体的说法在一处对齐
+    status: draft
+    roles: [r-kg-team]
+    domains: [data-ontology]
+    acceptance:
+      - id: acc-ont-console-1
+        given: 已登录 lawbench（web/public/domains.json:389-390、:534）
+        when: 查看 domain_list 的域清单
+        then: 目标行为——同一清单下同时含 legal-kg 与 data-ontology 实体；今天仓内只有本域登记文案标「domain_list 实测可核」（web/public/domains.json:606-609），没有带日期的 legal-kg 共列回执，本场景在拿到回执前不可判过
+      - id: acc-ont-console-2
+        given: 未登录或凭据失效（web/public/domains.json:389）
+        when: 打开数据本体控制台（入口与登录跳转见 web/public/domains.json:383-390、:534）
+        then: 跳转统一登录且不返回实体数据；evidence.public_ok=false 记录公开面不可取数（web/public/domains.json:574-581）
+
+  - id: us-ont-agent-batch
+    title: agent 经 MCP 批量读本体声明
+    as_a: AI agent
+    i_want: 用网关凭据经 MCP 调 domain_list / domain_units，批量读域与实体声明
+    so_that: 自动化建图与校验不必依赖控制台 UI，也不用手工抄样例
+    status: ready
+    roles: [r-agent, r-data-engineer]
+    domains: [data-ontology]
+    acceptance:
+      - id: acc-ont-mcp-1
+        given: law-bench MCP 已登记在网关（market-catalog.json:361-372），且请求携带 Authorization 头（Bearer token，market-catalog.json:366-370）
+        when: 依次调 domain_list 与 domain_units(domain=data-ontology)（market-annotations.json:16227、:16389）
+        then: 返回机读的实体声明，字段含 external_key、kind、tier、keys、display_columns（web/public/domains.json:4560-4561、:602-603），无需控制台渲染即可消费
+      - id: acc-ont-mcp-2
+        given: 请求未携带凭据或凭据无效
+        when: 调 law-bench MCP
+        then: 按网关鉴权拒绝（docs/mcp-annotation-repo-source-receipt.md:82 记录 mcp 匿名 401 门在岗），不返回实体声明
+
+  - id: us-ont-unit-ladder
+    title: 单元机器判定与升格边界
+    as_a: 数据本体维护者
+    i_want: 查看每个知识单元的机器判定，并按 silver/gold 边界升格
+    so_that: 单元质量有机器判据，升格不会越过人签边界
+    status: draft
+    roles: [r-steward]
+    domains: [data-ontology]
+    acceptance:
+      - id: acc-ont-unit-1
+        given: law-bench 注解登记 domain_unit_checks（market-annotations.json:16335-16361）
+        when: 对某知识单元查询机器判定
+        then: 目标行为——返回按该单元当前正文计算的判定，正文修改后旧判定不得冒充当前结论；今天只有注解（provenance updatedAt 2026-11-02，market-annotations.json:15493-15495），仓内无真实调用回执，本场景在拿到回执前不可判过
+      - id: acc-ont-unit-2
+        given: law-bench 注解登记 domain_unit_promote（market-annotations.json:16362-16388，原文「up to silver; gold needs a human signature」）
+        when: actor 请求把单元升到 gold
+        then: 目标行为——拒绝自动升格并要求人工签名；silver 以内按注解可代表 actor 执行。今天未见调用回执，本场景不可判过
+
+  - id: us-ont-proposal-intake
+    title: 提案先进收件箱，人确认后才入本体
+    as_a: 数据本体维护者
+    i_want: 在提案收件箱看到待人决策的草稿，逐条读全文与事件轨迹，再决定是否确认入本体
+    so_that: 知识单元进入本体有可回查的提案与决策轨迹，草稿不会被机器直接写成正式声明
+    status: draft
+    roles: [r-steward, r-agent]
+    domains: [data-ontology]
+    acceptance:
+      - id: acc-ont-prop-1
+        given: law-bench 注解登记提案三件套：domain_proposals =「This domain's proposal inbox — drafts awaiting a human decision.」（market-annotations.json:16308，brief :16310）、domain_proposal_get =「Shows one proposal in full plus its event trail.」（:16281，brief :16283）
+        when: 以 data-ontology 调 domain_proposals 取收件箱，再对其中一条调 domain_proposal_get
+        then: 目标行为——收件箱只列待人决策的草稿，单条返回正文与事件轨迹；今天只有注解（provenance updatedAt 2026-11-02，market-annotations.json:15493-15495），domain_proposals 与 domain_proposal_get 均无带日期的调用回执，本场景在拿到回执前不可判过
+      - id: acc-ont-prop-2
+        given: 一条待决策提案；确认工具 domain_proposal_confirm =「Confirms one proposal into the ontology on behalf of the actor (produces silver).」（market-annotations.json:16254，brief :16256）
+        when: 调 domain_proposal_confirm 确认该提案
+        then: 目标行为——提案被确认并入本体、产出 silver 单位，确认动作留在事件轨迹上可回查；gold 仍须人签（边界同 domain_unit_promote，market-annotations.json:16362-16388）。今天未见调用回执，本场景不可判过
+
+history:
+  - version: 1
+    date: 2026-12-12
+    note: 首版（add-domain-blueprints-lex 卡 1.2）：按 domains.json data-ontology 条目（:374-620）与 law-bench 注解（market-annotations.json:16227/16335/16362/16389）起草 5 条故事、10 个验收场景；domain_list/domain_units 有 2026-11-29/30 实测登记标 ready，domain_unit_checks/promote 只有注解无回执标 draft；不写 links.changes（白名单只含本文件，接线归规划岗回合）
+  - version: 2
+    date: 2026-12-12
+    note: 审计补缺（同卡 1.2 复核轮）：领域标题与首个 outcome 都承诺「实体与关系可机读」（domains.json:378-379、:399），原 5 条故事只覆盖实体；增补 us-ont-relations（status draft，两个场景均写明今天只有文案、无关系工具与回执，不可判过），其余内容未改
+  - version: 3
+    date: 2026-12-12
+    note: 诚实性收口（同卡 1.2 收口轮）：us-ont-shared-console 由 ready 降 draft、O3 改「目标——」——legal-kg 与 data-ontology 共列只有本域文案标「domain_list 实测可核」（domains.json:606-609），全仓 grep legal-kg 无第二处带日期回执；acc-ont-console-1 改写为「目标行为 + 今天不可判过」。其余故事与锚点未改；本卡基线更新为 975b9b4，两条机检 rc=0
+  - version: 4
+    date: 2026-12-12
+    note: 审计补缺（同卡 1.2，基线 5cec4b1 轮）：注解工具面实读 66 个工具（JSON 解析复算=66，market-annotations.json:15497 起），其中提案三件套 domain_proposals（:16308，brief :16310「drafts awaiting a human decision」）/ domain_proposal_get（:16281，brief :16283「in full plus its event trail」）/ domain_proposal_confirm（:16254，brief :16256「produces silver」）此前无故事覆盖；增补 us-ont-proposal-intake（draft，两个场景均写「目标行为 + 今天不可判过」，gold 边界仍引 :16362-16388）。锚点全量逐条复验成立，负向对比 legal-kg 复跑仍 20 行/6 文件，其余故事未改

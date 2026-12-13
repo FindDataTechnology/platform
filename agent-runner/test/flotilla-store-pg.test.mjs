@@ -101,9 +101,9 @@ function fakePgPool() {
         return { rows: [clone(row)], rowCount: 1 };
       }
 
-      // allowEqual transition: UPDATE ... WHERE ... AND lease_version = $9
+      // allowEqual transition: UPDATE ... SET ... lease_version = $6 ... AND lease_version = $10
       if (/^UPDATE \S+ SET status = \$1/i.test(sql)) {
-        const [status, recordJson, updatedAt, heartbeatTs, closeReason, tenant, cell, address, leaseVersion] = params;
+        const [status, recordJson, updatedAt, heartbeatTs, closeReason, version, tenant, cell, address, leaseVersion] = params;
         const key = pk(tenant, cell, address);
         const row = rows.get(key);
         if (!row || Number(row.lease_version) !== Number(leaseVersion)) return { rows: [], rowCount: 0 };
@@ -113,6 +113,7 @@ function fakePgPool() {
           updated_at: updatedAt,
           heartbeat_ts: heartbeatTs,
           close_reason: closeReason,
+          lease_version: version,
         });
         return { rows: [clone(row)], rowCount: 1 };
       }

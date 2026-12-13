@@ -42,7 +42,7 @@ import { PLATFORM_DATA_DIR, storeDir } from "./paths.js";
 import { cellMemoryConfig, memberTokenFor } from "@finddatatechnology/yongyi-client";
 import { describeFleetMemoryCoordinate, memberMountFrom } from "./lib/fleet-memory-coordinate.js";
 import { configureWaveLedgerDb, linkClaimSession } from "./lib/wave-ledger.js";
-import { createClaimSessionObserver } from "./agent-runner/flotilla/index.mjs";
+import { createClaimSessionObserver, flotillaIdentityBootNotice, createFlotilla, openFlotillaStore, createLeaseEventListener } from "./agent-runner/flotilla/index.mjs";
 import { resolveReadPolicy, applyReadPolicy } from "./lib/pack-memory.js";
 import { registerDocumentRoutes } from "./server/routes/documents.js";
 import { registerKnowledgeRoutes } from "./server/routes/knowledge.js";
@@ -2449,6 +2449,36 @@ ctx.reportRejectionStats = ({ windowMs, now = Date.now() } = {}) => {
   }
 };
 
+// Flotilla session layer (openspec: flotilla-multi-device-session-layer).
+// Built BEFORE the turn-claim store so the lease event listener can be wired
+// into its emit callback at construction time (14.4①). Inert when
+// FLOTILLA_ENABLED is off — openFlotillaStore returns null and
+// ctx.flotillaLeaseListener stays null, so the legacy path is byte-identical.
+ctx.flotillaObserve = createClaimSessionObserver({
+  linkClaimSession,
+  log: { warn: (m) => console.warn(m) },
+});
+ctx.flotillaTenantId = process.env.FLOTILLA_TENANT_ID || null;
+ctx.flotillaCellId = process.env.FLOTILLA_CELL_ID || null;
+const flotillaIdentityNotice = flotillaIdentityBootNotice(process.env);
+if (flotillaIdentityNotice) console.warn(JSON.stringify(flotillaIdentityNotice));
+ctx.flotillaLeaseListener = (() => {
+  try {
+    const fstore = openFlotillaStore({ env: process.env, observe: ctx.flotillaObserve });
+    if (!fstore) return null;
+    const flotilla = createFlotilla({ store: fstore });
+    return createLeaseEventListener({
+      lease: flotilla.lease,
+      tenantId: ctx.flotillaTenantId,
+      cellId: ctx.flotillaCellId,
+      env: process.env,
+    });
+  } catch (e) {
+    console.warn(`[flotilla] lease event listener unavailable: ${e?.message || e}`);
+    return null;
+  }
+})();
+
 // Turn claims (harden-agent-runtime-spine, agent-turn-claim): "this attempt
 // exists" as a fact that outlives the process. Built on the SAME fleets.db
 // handle the ledger writes, so a claim and its result row are always in the
@@ -2461,7 +2491,7 @@ ctx.reportRejectionStats = ({ windowMs, now = Date.now() } = {}) => {
 // which is the spec's "认领未落库 ⇒ 明确失败".
 ctx.turnClaims = (() => {
   try {
-    const store = createTurnClaimStore({ db: getFleetDatabase().db, emit: (ev) => ctx.broadcast?.({ type: "fleet_claim", ...ev }) });
+    const store = createTurnClaimStore({ db: getFleetDatabase().db, emit: (ev) => { ctx.broadcast?.({ type: "fleet_claim", ...ev }); ctx.flotillaLeaseListener?.fire(ev); } });
     console.log(`[turn-claims] ready (heartbeat contract epoch ${contractEpochMs() ?? "unset"})`);
     return store;
   } catch (e) {
@@ -3385,27 +3415,6 @@ ctx.runWorkbench = createRunWorkbenchHost({
   base: ctx.workerSpawnParams.cwd,
   dataRoot: path.join(storeDir("data"), "run-workbench"),
 });
-// 14.4: the flotilla claim mirror. The session store REPORTS every successful
-// write to an observer; this one stamps task_claims.flotilla_session so a
-// restarted worker can resume from the ledger instead of its memory. Inert
-// when the session layer is off — the observer only fires on flotilla writes.
-ctx.flotillaObserve = createClaimSessionObserver({
-  linkClaimSession,
-  log: { warn: (m) => console.warn(m) },
-});
-// Flotilla identity (16.1): the cell's own id from the spawner env; a missing
-// one is a fallback to "local" — honest but invisible, so say it once at boot
-// (flotilla 16.2: structural warn, not silence).
-ctx.flotillaTenantId = process.env.FLOTILLA_TENANT_ID || null;
-ctx.flotillaCellId = process.env.FLOTILLA_CELL_ID || null;
-if (process.env.FLOTILLA_ENABLED === "1" && (!ctx.flotillaTenantId || !ctx.flotillaCellId)) {
-  console.warn(JSON.stringify({
-    event: "flotilla.tenant_fallback",
-    tenantId: ctx.flotillaTenantId,
-    cellId: ctx.flotillaCellId,
-    message: "FLOTILLA_TENANT_ID/FLOTILLA_CELL_ID unset — sessions fall back to 'local' and multi-tenant isolation is OFF",
-  }));
-}
 ctx.workerPool = attachWorkerPool(ctx);
 // Mandate revalidation gate (add-turn-mandate-lane): a mandate-carrying
 // event-wake task re-executing revalidates against the CURRENT signal-source

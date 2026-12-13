@@ -30,6 +30,7 @@ const CLOSURE = [
   // install loses the only consumer of `env_gated_pending`.
   "scripts/tide-env-round.mjs",
   "scripts/tide-pair-repair.mjs",
+  "scripts/tide-pool.mjs",
   "server/tide-dispatch.js",
   "server/tide-convergence.js",
   "server/tide-task-card.js",

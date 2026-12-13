@@ -124,6 +124,13 @@ export const UNIT_DIRS = [
   // delivery-matrix) sat authored-but-never-run. Found by making the scan
   // recursive (2026-12-11); wired in rather than moved.
   { dir: "scripts/lib", test: (f) => f.endsWith(".test.mjs") },
+  // `opt/platform/` (steel-cells-cold-data-to-rustfs): the cold-data offsite
+  // module is a node-side platform module whose tests live beside it. It sat
+  // outside every lane, so its 16 assertions never ran in CI — the same
+  // born-orphaned shape as lib/, test/, server/ above. Declared here so the
+  // offsite contract (hot-DB exclusion, listing-is-verification, prune gate)
+  // is gated per commit.
+  { dir: "opt/platform", test: (f) => f.endsWith(".test.mjs") },
 ];
 
 export function unitFiles(repo = REPO) {

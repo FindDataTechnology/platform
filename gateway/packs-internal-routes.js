@@ -18,13 +18,14 @@
 
 import express from "express";
 import { createConnectorMediation } from "../lib/connector-mediation.js";
-// add-payment-ledger-infrastructure 5.1/5.2: the billing plane is reached
-// through fd-payments' admin port. This module holds no sub2api credential and
-// reads no SUB2API_* env; `deployConfig().sub2api`, when a caller injects one
-// (tests), is passed through as the port config. The host-settle arithmetic
-// (minutes × rate, `usage_id` as the idempotency key, operation "subtract")
-// is unchanged (5.3).
-import { createGatewayAdmin } from "../fd-payments/src/index.js";
+// add-payment-ledger-infrastructure 5.1/8.3: host settlement now posts to the
+// payments ledger (`POST /debit`, owner = the deployment's deployer) instead of
+// calling the model gateway's balance adjustment directly. This module holds no
+// sub2api credential and names no SUB2API_* env; `deployConfig().payments`, when
+// a caller injects one (tests), is passed through as the ledger port. The
+// host-settle arithmetic (minutes × rate, `usage_id` as the idempotency key)
+// is unchanged (5.3) — only the book it lands in changed.
+import { createLedgerClient } from "../fd-payments/src/index.js";
 import { VISITOR_ACTOR_MAX, isVisitorScope, sharedVisitorActors } from "../lib/visitor-actor-registry.js";
 
 // The service-credential gate. Exported because two config routes stayed in
@@ -146,31 +147,33 @@ app.post("/api/packs/internal/deployments/:packId/:agentId/host-settle", express
     }
     return res.status(404).json({ error: "no such deployment", code: "NO_SUCH_DEPLOYMENT" });
   }
-  const sub2api = createGatewayAdmin(deployConfig()?.sub2api);
-  if (sub2api.degraded()) {
+  // 账本端点：注入优先（deployConfig().payments，测试），否则按 env 建。
+  const payments = deployConfig()?.payments ?? createLedgerClient();
+  if (payments.degraded()) {
     return res.status(503).json({ error: "billing plane not configured" });
   }
   const amount = Number((minutes * rate).toFixed(4));
-  let holder;
-  try {
-    holder = await sub2api.findUserByKey(key.keyValue);
-  } catch (err) {
-    return res.status(502).json({ error: `key holder resolution failed: ${err.message}` });
+  const amountMinor = Math.round(amount * 100);
+  if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0) {
+    return res.status(400).json({ error: "settlement amount is below one cent" });
   }
-  if (!holder) return res.status(404).json({ error: "billing key no longer resolves to an account" });
   try {
-    await sub2api.adjustBalance({
-      userId: holder.userId,
-      amountUsd: amount,
-      operation: "subtract",
+    // 付款人是这次部署的 deployer（body.deployed_by 已钉住），钱从它的钱包账本扣；
+    // 不再按 deployment key 去网关解析持有者——凭据与账户映射都不进本模块。
+    await payments.debit({
+      owner: key.deployer,
+      amount: amountMinor,
+      dimension: `pack:${decodeURIComponent(req.params.packId)}`,
+      ref: usage_id,
       idempotencyKey: usage_id,
     });
   } catch (err) {
-    // A retry whose deduction already landed upstream surfaces as a
-    // duplicate refusal — that IS settled, matching the facade's own
-    // trySettle semantics; anything else is a retryable failure.
+    // A retry whose deduction already landed surfaces as a duplicate/idempotency
+    // refusal — that IS settled, matching the facade's own trySettle semantics
+    // (the ledger replays the same entry instead of erroring, but keep the
+    // tolerance for older ports); anything else is a retryable failure.
     if (!/duplicate|idempoten/i.test(String(err?.message || ""))) {
-      return res.status(502).json({ error: `deduction failed: ${err.message}` });
+      return res.status(err?.code === "insufficient-balance" ? 402 : 502).json({ error: `deduction failed: ${err.message}`, code: err?.code ?? "settlement-failed" });
     }
   }
   try {

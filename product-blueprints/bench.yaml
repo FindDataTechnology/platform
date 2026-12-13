@@ -1,0 +1,232 @@
+# 产品蓝图：bench（识律 · 基准 / law-bench 评测面）
+#
+# 依据（每条现状断言都带仓内路径或登记出处，按 tide-recon 三纪律可复现）：
+# - web/public/domains.json:895-1145  bench 领域条目：line=lex（:895、:901-902）、public（:896-897）、
+#   label=基准（law-bench / bench）（:897）、tagline=法律/政务/数据本体三域评测批次可列（:899-900）、
+#   entry=lawbench.finddatatech.cloud（:904-909）、access=auth（:910）、state=clickable（:913）、
+#   externalLinkAllowed=true（:914）、problem（:916）、3 条 outcomes（:918-930）、
+#   included.mcp=[law-bench]、packs=[评测团队]（:970-978）、
+#   boundaries（:980-989）、distinct（:1004-1005）、3 条 solves（:1006-1041）、uses=[ontology]（:1143-1145）
+# - web/public/domains.json:1042-1090  demo：prompt（:1044）、steps（:1055-1067）、expected
+#   source=law-bench MCP · pipeline_list、as_of=2026-11-29（:1069-1074）、
+#   channel_evidence product 2026-11-30「lawbench 登录页 200；pipeline_list 经 MCP 真取」（:1085-1089）
+# - web/public/domains.json:1092-1110  status.kind=available / last_verified=2026-11-30（:1092-1096）、
+#   evidence.public_ok=false / click_ok=true / fresh=true（:1097-1104）、faces web lawbench（:1112-1118）
+# - web/public/domains.json:4554-4573  能力轴 ontology：law-bench 控制台提供 domain_list、domain_units
+#   （:4560-4561），used_by=[bench, data-ontology]（:4569-4572）
+# - market-catalog.json:361-372  law-bench MCP 在册：configTemplate.url=https://mcp.finddatatech.cloud/law-bench/mcp、
+#   Authorization: Bearer <token>（:366-370）
+# - market-annotations.json:16227 / 16389 / 16524  law-bench 注解：domain_list（:16227）、
+#   domain_units（:16389）、pipeline_list（:16524-16550）；注解 provenance=finddata-supply-annotations
+#   updatedAt=2026-11-02（market-annotations.json:15493-15495）
+# - docs/mcp-annotation-repo-source-receipt.md:81-82  活册实读：/law-bench visibility=public /
+#   num_tools=52 / updated_at=2026-11-03T00:00:40（:81）；mcp 匿名 401 门在岗（:82）
+# - site-plaza/capability-domains.json:13-31 data-intelligence 边界（只提供取数与语义面，
+#   不负责按源抓取调度）；:33-51 crawl-platform 边界（只负责采集与落库，不对外数据问答）
+#
+# 口径冲突（不进入判据）：market-catalog.json:363 的 law-bench 描述是合同工具面（52 tools），
+# market-annotations 的 law-bench 注解含 domain_list/domain_units/pipeline_list 等评测相关工具；
+# 两处语义不一致，本蓝图不引用工具计数，只引用具体工具名与语义。
+#
+# 先审计后新增（六判据 6）：首版轮在基线 d4f902a26 上复跑
+# `node scripts/check-product-blueprint.mjs --strict`（基线上册 7 份全 OK）与
+# `node scripts/check-product-blueprint.mjs changes --strict`（0 ERROR，rc=0）；
+# 本卡（基线 = 派发基线）复核轮再复跑：本文件 strict rc=0、changes --strict 0 ERROR、rc=0。
+#
+# 负向对照（首版诚实性依据；本卡基线复跑，可复现）：
+#   `grep -rn "domain_list.*legal-kg\|legal-kg.*domain_list" --exclude-dir=node_modules --exclude-dir=.git .` = 0 结果；
+#   `grep -rn "pipeline_list" --exclude-dir=node_modules --exclude-dir=.git .` = 7 行 / 3 文件：
+#   - web/public/domains.json:1069-1074、:1008-1015  —— 本域 demo.expected.source 与 solves 条目文案
+#   - market-annotations.json:16524-16550  —— 注解 brief
+#   - product-blueprints/bench.yaml       —— 本文件自身（O1/故事文案 + 本注释）
+#   无第二处带日期的 pipeline_list 真实调用回执（channel_evidence 只记 product 200 与「MCP 真取」文案，
+#   非结构化回执），故 us-bench-batch-list 与 us-bench-domain-units 标 draft，O1/O2 改「目标——」。
+#
+# 关系登记：v1 不写 links.changes（与 product-blueprints/data-ontology.yaml 同款处理）——本卡白名单只含本文件，
+# 单侧挂链接会让 changes --strict 判红；故事↔change 接线归规划岗回合
+# （openspec/changes/tide-blueprint-change-impact/design.md Migration §5）。
+#
+# uses 只写 domains：site-plaza/capability-domains.json 的 12 个 slug 里没有 bench
+#（bench 领域在 capability-domains.json:4554-4573 以 used_by=[bench, data-ontology] 登记在 ontology 轴下），
+# 写进 uses.capabilities 会触发 USES_CAPABILITY_UNKNOWN。
+#
+# 采用权：本文件由提案岗按 tide-product-blueprint 契约起草（2026-12-13，add-domain-blueprints-lex 卡 1.4）；
+# 进入通道见 product-blueprints/README.md。
+#
+# 复验记录（卡 1.4 首版轮，2026-12-13；基线 d4f902a26）：
+#   node scripts/check-product-blueprint.mjs --strict product-blueprints/bench.yaml
+#     → product-blueprints/bench.yaml: OK — 6 story(ies), version 1；✔ strict 通过（rc=0）
+#   node scripts/check-product-blueprint.mjs changes --strict
+#     → ✔ strict 通过（rc=0；ERROR 行 0，豁免审计 57 条 story: none 通过，WARN 均为他 change 既有声明）
+# 锚点复验成立：domains.json:895-1145（域条目，止于 :1145 的 `},`）/ :916-930 / :970-978 /
+# :980-989 / :1004-1005 / :1006-1041 / :1042-1090（prompt :1044、expected :1069-1074、
+# channel_evidence :1085-1089）/ :1092-1110 / :1112-1118 / :1143-1145 / :4554-4573（used_by :4569-4572）；
+# market-catalog.json:361-372（description :363、configTemplate.url :367、Bearer :370）；
+# market-annotations.json:15493-15495（provenance）/ :16227（domain_list）/ :16389（domain_units）/
+# :16524-16550（pipeline_list）；docs/mcp-annotation-repo-source-receipt.md:81-82；
+# site-plaza/capability-domains.json:13-51。
+# 负向对照复跑：pipeline_list 仅本域文案与注解、无第二处带日期回执——按实现事实把「列出批次/按域下钻」降 draft 口径成立；
+# domain-catalog.json / domain-demo-readiness.json 全 git 历史（git log --all）无记录，相关出处只作目标引用。
+# 首版落库 version 1；落库后对解析字段的实质修订仍按版本纪律抬 version + 追加 history
+#（contentFingerprint 见 lib/blueprint-rules.js:481）。
+schema: product-blueprint/v1
+version: 1
+updated: 2026-12-13
+
+vision: >-
+  评测与研究团队在一张表里看到法律、政务、数据本体三域的评测批次与覆盖，按域下钻到领域单元；
+  评测结果与应用入口同址，登录即用，不在多个控制台间切换。
+
+problem: >-
+  评测批次散在不同应用里，法律、政务、数据本体三域的评测进度无法放在一张表里看
+  （web/public/domains.json:916-917）。这条线今天已登记在 web/public/domains.json:895-1145：
+  控制台在 lawbench（:904-909，需登录 :910），MCP 面以 law-bench 出 pipeline_list / domain_list / domain_units
+  （market-annotations.json:16524-16550、:16227、:16389），能力轴 ontology 同时被 bench 与 data-ontology 使用
+  （web/public/domains.json:4554-4573）。但这些只是登记面，没有一份产品蓝图回答「为什么造、给谁、
+  做成什么样、明确不做什么」，也没有可逐条判的验收场景——正是本蓝图要补的缺口。
+
+outcomes:
+  - id: O1
+    text: 目标——法律/政务/数据本体三域评测批次可在一张表里列出，字段含 contract_type、rubric_name、score、n_passed、n_criteria、domain 标识（web/public/domains.json:1006-1015，登记 as_of 2026-11-29）；今天只有登记文案与注解 brief（market-annotations.json:16524-16550），无带日期的真实调用回执
+  - id: O2
+    text: 目标——按领域查看批次与领域单元：domain_units 按 domain 分组返回实体与指标覆盖，bench 面可按域筛选（web/public/domains.json:1017-1025，引用 domain-demo-readiness.json code 含 law-bench、fd-bench-web 可核）；今天仓内只有文案与注解（market-annotations.json:16389），无真实回执
+  - id: O3
+    text: 评测结果与应用入口同址：law-bench 控制台根路径 forward_auth 回 401（需鉴权），但 MCP pipeline_list 经网关 M2M 可无人值守求值（web/public/domains.json:1029-1035，gateway_m2m_probe.py 实测）
+
+roles:
+  - id: r-eval-team
+    name: 评测与研究者
+    wants: 在一处看到三域评测批次进度，按域下钻到单元覆盖，不用在多个控制台间切换
+  - id: r-agent
+    name: AI agent
+    wants: 经 MCP 批量读评测批次与领域单元，不依赖控制台 UI
+  - id: r-steward
+    name: 评测基准维护者
+    wants: 看到每个批次的评分与通过项，并能按域管理评测配置
+
+out_of_scope:
+  - 不做数据采集、抓取调度与落库：采集归爬虫平台（site-plaza/capability-domains.json:33-51 的 crawl-platform 边界）
+  - 不做通用数据取数面：取数与统一语义表归 data-intelligence（site-plaza/capability-domains.json:13-31 的 data-intelligence 边界）
+  - 不替代专业判断：domains.json 明确「要求平台替代专业判断的人」不在适配人群（web/public/domains.json:945-954）
+  - 不在本仓实现 law-bench 控制台与 MCP：产品本体在 lawbench.finddatatech.cloud（web/public/domains.json:904-909、:1112-1118），本仓只登记领域、能力轴与入口
+  - 不承诺公开 demo：控制台需登录、没有公开 demo（web/public/domains.json:980-984）；evidence.public_ok=false（:1097-1104），未登录不返回评测数据
+  - 不把 data-ontology 的本体声明能力写进本域：data-ontology 是独立领域（web/public/domains.json:374），同一个 lawbench 控制台不等于同一个产品
+  - 不把合同生成/自愈流水线能力写进本域：market-catalog.json:363 描述的 52 工具面是合同工具（generate/evaluate Chinese contracts），与本域的评测批次列表不是同一能力面
+
+uses:
+  domains:
+    - bench
+
+user_stories:
+  - id: us-bench-batch-list
+    title: 列出三域评测批次，按域分组说明覆盖
+    as_a: 评测与研究者
+    i_want: 看到最近的评测批次列表，按法律/政务/数据本体三域分组，每批给出 contract_type、rubric_name、score、n_passed、n_criteria
+    so_that: 一眼看清三域评测进度，不用在多个应用里拼表
+    status: draft
+    roles: [r-eval-team, r-agent]
+    domains: [bench]
+    acceptance:
+      - id: acc-bench-batch-1
+        given: law-bench MCP 已在册（market-catalog.json:361-372），且活册实读 /law-bench 为 public（docs/mcp-annotation-repo-source-receipt.md:81）
+        when: 调 pipeline_list（market-annotations.json:16524-16550）
+        then: 目标行为——返回按时间倒序的批次列表，每条含 id、contract_type、rubric_name、score、max_score、n_passed、n_criteria、domain 标识；今天仓内只有注解 brief（:16526）、demo.expected 样例（web/public/domains.json:1069-1074）与 channel_evidence 文案「MCP 真取」（:1085-1089），没有带日期的结构化调用回执，本场景在拿到回执前不可判过
+      - id: acc-bench-batch-2
+        given: pipeline_list 返回的批次含 domain 字段（web/public/domains.json:1008-1015）
+        when: 按 domain=legal / gov / ontology 筛选
+        then: 目标行为——三域批次各自分组可见，字段口径一致；今天无真实回执，本场景不可判过
+
+  - id: us-bench-domain-units
+    title: 按领域查看领域单元与指标覆盖
+    as_a: 评测与研究者
+    i_want: 在法/政/本体三域中选一个，查看该域的实体声明与指标覆盖
+    so_that: 评测配置新 rubric 时知道该域已有哪些单元可复用，哪些还缺口
+    status: draft
+    roles: [r-eval-team, r-agent]
+    domains: [bench]
+    acceptance:
+      - id: acc-bench-units-1
+        given: domain_list 返回可用域清单（market-annotations.json:16227），含 legal / gov / ontology
+        when: 以 bench 面身份调 domain_units(domain=legal)（market-annotations.json:16389）
+        then: 目标行为——返回该域的实体声明列表，每条至少含 external_key、kind、tier、keys、display_columns；今天只有注解 brief（:16391-16392），无真实调用回执，本场景不可判过
+      - id: acc-bench-units-2
+        given: 未登录或凭据失效（web/public/domains.json:910、:1097-1104）
+        when: 调 law-bench MCP 任一工具
+        then: 按网关鉴权拒绝（docs/mcp-annotation-repo-source-receipt.md:82 记录 mcp 匿名 401 门在岗），不返回评测数据
+
+  - id: us-bench-mcp-batch
+    title: agent 经 MCP 批量读评测批次
+    as_a: AI agent
+    i_want: 用网关凭据经 MCP 调 pipeline_list / domain_list / domain_units，批量读三域评测进度
+    so_that: 自动化评测看板与告警不必依赖控制台 UI，也不用手工抄样例
+    status: ready
+    roles: [r-agent, r-eval-team]
+    domains: [bench]
+    acceptance:
+      - id: acc-bench-mcp-1
+        given: law-bench MCP 已登记在网关（market-catalog.json:361-372），且请求携带 Authorization 头（Bearer token，market-catalog.json:366-370）
+        when: 依次调 pipeline_list 与 domain_list、domain_units(domain=legal)（market-annotations.json:16524-16550、:16227、:16389）
+        then: 返回机读的批次列表与实体声明，字段含 id、contract_type、rubric_name、score、n_passed、n_criteria、domain 以及 external_key、kind、tier、keys、display_columns（web/public/domains.json:4560-4561、:1006-1015），无需控制台渲染即可消费
+      - id: acc-bench-mcp-2
+        given: 请求未携带凭据或凭据无效
+        when: 调 law-bench MCP
+        then: 按网关鉴权拒绝（docs/mcp-annotation-repo-source-receipt.md:82），不返回评测数据
+
+  - id: us-bench-same-address
+    title: 评测结果与应用入口同址，登录即用
+    as_a: 评测与研究者
+    i_want: 打开 lawbench 控制台看到评测批次，登录后直接可用，不跳转到别的地址
+    so_that: 工作流不中断，结果与入口在一处
+    status: ready
+    roles: [r-eval-team]
+    domains: [bench]
+    acceptance:
+      - id: acc-bench-addr-1
+        given: lawbench 控制台入口（web/public/domains.json:904-909、:1112-1118），forward_auth 回 401（需鉴权，:1029-1035）
+        when: 登录后访问控制台根路径
+        then: 看到评测批次列表与域导航；channel_evidence 记录 product 200 与「pipeline_list 经 MCP 真取」（web/public/domains.json:1085-1089），2026-11-30 实测
+      - id: acc-bench-addr-2
+        given: 未登录访问控制台
+        when: 打开 lawbench.finddatatech.cloud
+        then: 跳转统一登录且不返回评测数据；evidence.public_ok=false 记录公开面不可取数（web/public/domains.json:1097-1104）
+
+  - id: us-bench-rubric-config
+    title: 按域管理评测配置
+    as_a: 评测基准维护者
+    i_want: 在法/政/本体三域中分别配置 rubric、prompt、temperature，并能跑一次自愈流水线
+    so_that: 评测标准按域隔离，改一域不误伤另一域
+    status: draft
+    roles: [r-steward]
+    domains: [bench]
+    acceptance:
+      - id: acc-bench-rubric-1
+        given: law-bench 注解登记 prompt_create / prompt_delete / prompt_get / self_heal_pipeline_run（market-annotations.json:16551-16650 起）
+        when: 在某域创建 prompt，再跑 self_heal_pipeline_run
+        then: 目标行为——流水线按该域的 rubric 与 prompt 评测，返回 run_id、score、n_passed、n_criteria；今天只有注解（provenance updatedAt 2026-11-02，:15493-15495），无真实调用回执，本场景不可判过
+      - id: acc-bench-rubric-2
+        given: 两个域（如 legal 与 ontology）分别配置了不同的 rubric_name
+        when: 对各域跑 pipeline_list
+        then: 目标行为——返回的批次列表里 rubric_name 与该域配置一致，域间不串配置；今天无回执，本场景不可判过
+
+  - id: us-bench-cross-domain-view
+    title: 三域评测进度一表对比
+    as_a: 评测与研究者
+    i_want: 在同一个视图里对比法律、政务、数据本体三域的最新批次得分与通过率
+    so_that: 资源投入时能看哪个域评测覆盖最薄弱，优先补齐
+    status: draft
+    roles: [r-eval-team, r-steward]
+    domains: [bench]
+    acceptance:
+      - id: acc-bench-cross-1
+        given: pipeline_list 返回的批次含 domain 标识（web/public/domains.json:1008-1015）
+        when: 取三域最近各一批，按 domain 分组展示 score、n_passed、n_criteria
+        then: 目标行为——三域最新进度同屏可比，字段口径一致；今天只有 demo.expected 样例（:1069-1074）与注解 brief（market-annotations.json:16526），无真实三域并列回执，本场景不可判过
+      - id: acc-bench-cross-2
+        given: 三域中某域暂无批次（如 gov 还没跑过）
+        when: 渲染对比视图
+        then: 目标行为——该域显示「暂无批次」而非报错或空白，不阻塞其余两域的展示；今天无回执，本场景不可判过
+
+history:
+  - version: 1
+    date: 2026-12-13
+    note: 首版（add-domain-blueprints-lex 卡 1.4）：按 domains.json bench 条目（:895-1145）与 law-bench 注解（market-annotations.json:16227/16389/16524）起草 6 条故事、12 个验收场景；MCP 批量读批次/单元有注解支撑标 ready，列出批次/按域下钻/按域配置/三域对比只有注解无回执标 draft；market-catalog 描述的合同工具面与注解的评测工具语义不一致记入注释，不写 links.changes（白名单只含本文件，接线归规划岗回合）

@@ -114,6 +114,31 @@ function stubSub2api() {
 
 const wireTo = (stub) => (p, i) => fetch(`http://127.0.0.1:${stub.port}${p}`, i);
 
+// host-settle 的账本端口（真账本是 fd-payments 的 /debit；本文件只验网关侧接线：
+// 谁被扣、扣多少、幂等键、下线 503）。金额一律整数「分」。
+function fakeLedger({ balances = {}, live = true } = {}) {
+  const state = {
+    live,
+    balances: new Map(Object.entries(balances).map(([owner, usd]) => [owner, Math.round(usd * 100)])),
+    seen: new Map(),
+    debits: [],
+  };
+  state.degraded = () => !state.live;
+  state.balance = (owner) => state.balances.get(owner) ?? 0;
+  state.debit = async ({ owner, amount, dimension, ref, idempotencyKey }) => {
+    if (!state.live) throw Object.assign(new Error("payments plane down"), { code: "payments-unreachable" });
+    const key = `${owner}|${idempotencyKey}`;
+    if (state.seen.has(key)) return { balance: state.balances.get(owner), replayed: true };
+    const balance = state.balances.get(owner) ?? 0;
+    if (balance < amount) throw Object.assign(new Error("insufficient"), { code: "insufficient-balance" });
+    state.seen.set(key, { amount, dimension, ref });
+    state.debits.push({ owner, amount, dimension, ref, idempotencyKey });
+    state.balances.set(owner, balance - amount);
+    return { balance: balance - amount, replayed: false };
+  };
+  return state;
+}
+
 test("client: email resolution, key ownership, liveness probe; degraded without key", async () => {
   const stub = await stubSub2api();
   try {
@@ -210,7 +235,7 @@ const MANIFEST = {
   agents: [{ id: "bill-agent", name: "B", persona: "p", serving: { protocol: "a2a" } }],
 };
 
-async function harness({ user, sub2api, getUser, manifest = MANIFEST }) {
+async function harness({ user, sub2api, getUser, payments = null, manifest = MANIFEST }) {
   const file = path.join(tmpRoot, `packs-${Math.random().toString(36).slice(2)}.db`);
   const registry = createPackRegistry({ file });
   const { id } = registry.publish({ email: "author@x", manifest });
@@ -232,6 +257,8 @@ async function harness({ user, sub2api, getUser, manifest = MANIFEST }) {
         runnerBaseUrl: "http://runner:8790", packsPublicBase: "https://packs.example.test",
         fetchImpl: wire.fetch,
         sub2api: s ? { baseUrl: s.baseUrl, adminKey: "admin-k", fetchImpl: s.fetchImpl } : null,
+        // 账本端点（host-settle 5.1/8.3）：函数值每请求重读，测试中途切换「账本下线」。
+        payments: typeof payments === "function" ? payments() : payments,
       };
     },
   });
@@ -617,9 +644,11 @@ test("host-settle: gate, shape, happy path, idempotent replay, degraded 503, unk
   deployer.balance = 100;
   const hostKey = stub.addKey(deployer);
   let wiring = { baseUrl: `http://127.0.0.1:${stub.port}`, fetchImpl: wireTo(stub) };
+  const ledger = fakeLedger({ balances: { "host@x": 100 } });
   const h = await harness({
     user: { email: "host@x", groups: ["creators"] },
     sub2api: () => wiring, // per-request re-read — flipped mid-test below
+    payments: () => ledger,
   });
   try {
     const deploy = await h.call("POST", `/api/packs/${h.packId}/versions/1/deploy`, {
@@ -643,27 +672,31 @@ test("host-settle: gate, shape, happy path, idempotent replay, degraded 503, unk
       { body: { usage_id: "wu_1", minutes: 2 }, headers: { Authorization: "Bearer runner-svc-token" } });
     assert.equal(noDeployer.status, 400);
     assert.equal(noDeployer.body?.code, "DEPLOYER_REQUIRED");
-    assert.equal(deployer.balance, 100, "refusal changed no balance");
+    assert.equal(ledger.balance("host@x"), 100_00, "refusal changed no balance");
     // Unknown deployment (wrong agent) → 404, no deduction.
     const wrongAgent = await h.call("POST",
       `/api/packs/internal/deployments/${encodeURIComponent(h.packId)}/no-such-agent/host-settle`,
       { body: { usage_id: "wu_1", minutes: 1, deployed_by: "host@x" }, headers: { Authorization: "Bearer runner-svc-token" } });
     assert.equal(wrongAgent.status, 404);
-    assert.equal(deployer.balance, 100);
+    assert.equal(ledger.balance("host@x"), 100_00);
 
     // Happy path: one deduction of minutes × rate from the deployer.
     const r1 = await settle({ usage_id: "wu_chat_1", minutes: 3, rate_usd_per_min: 0.2 });
     assert.equal(r1.status, 200, JSON.stringify(r1.body));
     assert.equal(r1.body.duplicate, false);
     assert.equal(r1.body.amountUsd, 0.6);
-    assert.equal(deployer.balance, 99.4);
+    assert.equal(ledger.balance("host@x"), 99_40, "账本按分扣了 0.60");
+    assert.equal(ledger.debits[0].owner, "host@x", "付款人是 deployer");
+    assert.equal(ledger.debits[0].idempotencyKey, "wu_chat_1");
+    assert.equal(ledger.debits[0].dimension, `pack:${h.packId}`);
     assert.ok(h.registry.hostSettlement("wu_chat_1"), "settlement row recorded");
 
     // Replay of the same usage_id: duplicate, never a second deduction.
     const r2 = await settle({ usage_id: "wu_chat_1", minutes: 3, rate_usd_per_min: 0.2 });
     assert.equal(r2.status, 200);
     assert.equal(r2.body.duplicate, true);
-    assert.equal(deployer.balance, 99.4);
+    assert.equal(ledger.balance("host@x"), 99_40);
+    assert.equal(ledger.debits.length, 1, "重放不再扣");
 
     // Default rate mirrors the facade's env default (0.1/min).
     const r3 = await settle({ usage_id: "wu_chat_2", minutes: 1 });
@@ -671,10 +704,10 @@ test("host-settle: gate, shape, happy path, idempotent replay, degraded 503, unk
 
     // Billing plane offline mid-flight: 503, nothing recorded — and the same
     // usage_id still settles once the plane returns.
-    wiring = null;
+    ledger.live = false;
     const down = await settle({ usage_id: "wu_chat_3", minutes: 1 });
     assert.equal(down.status, 503);
-    wiring = { baseUrl: `http://127.0.0.1:${stub.port}`, fetchImpl: wireTo(stub) };
+    ledger.live = true;
     const back = await settle({ usage_id: "wu_chat_3", minutes: 1 });
     assert.equal(back.status, 200, JSON.stringify(back.body));
     assert.equal(back.body.duplicate, false);
@@ -724,9 +757,11 @@ test("host-settle: multiple deployers — deployed_by picks the payer, never the
   const keyA = stub.addKey(a);
   const keyB = stub.addKey(b);
   let current = { email: "a@x", groups: ["creators"] };
+  const ledger = fakeLedger({ balances: { "a@x": 100, "b@x": 100 } });
   const h = await harness({
     getUser: () => current,
     sub2api: () => ({ baseUrl: `http://127.0.0.1:${stub.port}`, fetchImpl: wireTo(stub) }),
+    payments: () => ledger,
   });
   try {
     const deployA = await h.call("POST", `/api/packs/${h.packId}/versions/1/deploy`, {
@@ -745,8 +780,8 @@ test("host-settle: multiple deployers — deployed_by picks the payer, never the
       headers: { Authorization: "Bearer runner-svc-token" },
     });
     assert.equal(r.status, 200, JSON.stringify(r.body));
-    assert.equal(a.balance, 100, "A (the oldest key) was not charged");
-    assert.equal(b.balance, 99, "B — the named deployer — paid");
+    assert.equal(ledger.balance("a@x"), 100_00, "A (the oldest key) was not charged");
+    assert.equal(ledger.balance("b@x"), 99_00, "B — the named deployer — paid");
 
     // The omitted-deployer case must not fall back to A either.
     const missing = await h.call("POST", base, {
@@ -755,8 +790,8 @@ test("host-settle: multiple deployers — deployed_by picks the payer, never the
     });
     assert.equal(missing.status, 400);
     assert.equal(missing.body?.code, "DEPLOYER_REQUIRED");
-    assert.equal(a.balance, 100);
-    assert.equal(b.balance, 99);
+    assert.equal(ledger.balance("a@x"), 100_00);
+    assert.equal(ledger.balance("b@x"), 99_00);
   } finally {
     await h.close();
     stub.server.close();

@@ -307,6 +307,37 @@ export function validateTideTopology({ rolesManifest, fleetManifest, runtimePres
         }
       }
     }
+    // The role's `resources.mcpServers` list is the face `effectiveMcpTools`
+    // actually materializes (lib/pack-manifest.js: keep-set filter). A
+    // one-sided edit of THAT list is the same double-book failure this gate
+    // exists for, one field lower, so both directions are booked here too:
+    //   · mcpTools declares a server the role does not keep → the declared
+    //     leaves are dropped at materialization (a promised, dead channel);
+    //   · the role keeps a server with no mcpTools narrowing → the pack-level
+    //     allowlist applies unfiltered (the role gains leaves by omission).
+    const keptServers = Array.isArray(agent?.resources?.mcpServers) ? agent.resources.mcpServers : null;
+    if (keptServers) {
+      for (const server of Object.keys(tools)) {
+        if (!keptServers.includes(server)) {
+          fail(
+            errors,
+            "TIDE_ROLE_MCP_TOOLS_REQUIRED",
+            `role '${role}' declares mcpTools['${server}'] but does not keep '${server}' in resources.mcpServers — the declared leaves would never be delivered`,
+          );
+        }
+      }
+      for (const server of keptServers) {
+        if (!mcpByName.has(server)) {
+          fail(errors, "TIDE_ROLE_MCP_UNKNOWN", `role '${role}' keeps undeclared MCP server '${server}' in resources.mcpServers`);
+        } else if (!(server in tools)) {
+          fail(
+            errors,
+            "TIDE_ROLE_MCP_TOOLS_WIDEN",
+            `role '${role}' keeps '${server}' in resources.mcpServers without an mcpTools narrowing — the pack allowlist would apply unfiltered`,
+          );
+        }
+      }
+    }
     // The duty face is also the floor. A role that stops declaring a tool the
     // topology grants it is a pack that cannot do its duty — the measurable case
     // is the reviewer's verdict page with no memory_write_page behind it: the

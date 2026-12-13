@@ -2,10 +2,14 @@
 // ── Market revenue share tests (add-market-revenue-share) ────────────────────
 //
 // Mounts the REAL facets: vendor identity + market 成交/结算/收益 routes +
-// pack publish/detail path, with fakes confined to the two seams the code
-// already honors: the Logto session (x-test-session) and the sub2api client
-// (injected in-memory readUser/adjustBalance). Everything else is production:
-// pricing stamps, idempotency, credit pool projection, entailment flags.
+// pack publish/detail path. Replaced seams are only:
+//   1. the Logto session (x-test-session);
+//   2. the payments ledger — and it is NOT faked: this file boots the real
+//      fd-payments service on a real loopback socket and hands gateway/market.js
+//      the production `createLedgerClient`. Every money shape below is therefore
+//      the ledger's own code: `/wallet` gate, `/market/settle` (含 creditUsed),
+//      `/market/refund`. The fault wrapper can only make a call throw once —
+//      that is an outage, not a second book.
 //
 //   node --test scripts/test-market-revenue-share.mjs
 import assert from "node:assert/strict";
@@ -19,46 +23,41 @@ import { test, after } from "node:test";
 import { createPackRegistry, registerPackRoutes } from "../gateway/packs.js";
 import { registerVendorRoutes } from "../gateway/vendors.js";
 import { registerMarketRoutes } from "../gateway/market.js";
+import { createServer as createPaymentsServer } from "../fd-payments/src/server.js";
+import { createLedgerClient } from "../fd-payments/src/ledger-client.js";
+import { createTestService, fund } from "../fd-payments/test/support.mjs";
 
 const tmp = mkdtempSync(path.join(tmpdir(), "market-revenue-"));
 after(() => rmSync(tmp, { recursive: true, force: true }));
 
 const registry = createPackRegistry({ file: path.join(tmp, "packs.db") });
 
-// ── Fake sub2api (the ONLY replaced seam; the gateway's own ledger idempotency
-//    lives in production code and stays under test) ───────────────────────────
-const ledger = {
-  users: new Map(), // userId -> { balance }
-  adjusts: [],
-  fail: null,
-  insertAccount(email, userId, balance) {
-    this.users.set(userId, { email, balance });
-    // Register in the pack registry's own account table (same row the deploy
-    // flow writes) so billingAccount() resolves.
-    registry.saveBillingAccount?.({ email, userId });
-    // Fallback for registries without the writer: direct table write.
-    try {
-      // createPackRegistry exposes only readers — route through its SQL
-      // helper when present; otherwise the test helper below seeds directly.
-    } catch { /* see seedBilling below */ }
-  },
+// ── 真账本：fd-payments 服务 + 真 loopback socket + 生产客户端 ────────────────
+const paymentsService = createTestService({}).service;
+const paymentsHttp = createPaymentsServer({ service: paymentsService });
+const paymentsBase = await new Promise((resolve) =>
+  paymentsHttp.listen(0, "127.0.0.1", () => resolve(`http://127.0.0.1:${paymentsHttp.address().port}`)),
+);
+after(() => {
+  paymentsHttp.closeAllConnections?.();
+  paymentsHttp.close();
+  registry.close();
+});
+const ledgerClient = createLedgerClient({ baseUrl: paymentsBase });
+// 故障注入只模拟「账本不可达」这一种真实故障；不改任何金额形状。
+const fault = { settle: null };
+const payments = {
+  degraded: () => ledgerClient.degraded(),
+  wallet: (owner) => ledgerClient.wallet(owner),
+  settleMarket: (args) =>
+    fault.settle
+      ? Promise.reject(Object.assign(new Error(fault.settle), { code: "payments-unreachable" }))
+      : ledgerClient.settleMarket(args),
+  refundMarket: (args) => ledgerClient.refundMarket(args),
 };
-const sub2api = {
-  async readUser(userId) {
-    if (ledger.failRead) throw new Error(ledger.failRead);
-    const u = ledger.users.get(userId);
-    if (!u) throw new Error(`user ${userId} not found`);
-    return { balance: u.balance, status: "active", email: u.email };
-  },
-  async adjustBalance({ userId, amountUsd, operation, idempotencyKey }) {
-    if (ledger.failAdjust) throw new Error(ledger.failAdjust);
-    ledger.adjusts.push({ userId, amountUsd, operation, idempotencyKey });
-    const u = ledger.users.get(userId);
-    if (!u) throw new Error(`user ${userId} not found`);
-    u.balance += operation === "add" ? Number(amountUsd) : -Number(amountUsd);
-    return { ok: true };
-  },
-};
+// 钱包备款（纯入账，不推网关）：金额一律整数「分」。
+const seedWallet = (email, minor) => fund(paymentsService, email, minor, `seed:${email}:${minor}`);
+const walletOf = (owner) => paymentsService.getWallet(owner);
 
 const resolveUser = (req) => {
   const raw = req.headers["x-test-session"];
@@ -93,14 +92,13 @@ registerMarketRoutes(app, {
   resolveUser,
   rejectUnauthenticated,
   adminGroups: ADMIN,
-  deps: { sub2api, shareRate: 0.3 },
+  deps: { payments, shareRate: 0.3 },
 });
 const server = http.createServer(app);
 const base = await new Promise((r) => server.listen(0, "127.0.0.1", () => r(`http://127.0.0.1:${server.address().port}`)));
 after(() => {
   server.closeAllConnections?.();
   server.close();
-  registry.close();
 });
 
 const H = (email, groups = []) => ({ "x-test-session": JSON.stringify({ email, groups }), "Content-Type": "application/json" });
@@ -112,18 +110,12 @@ const manifest = (name) => ({
   description: "market revenue share test",
   skills: [{ name: "s", description: "d", content: "# s\nbody" }],
 });
-// Seed the billing account table through a published-then-linked row: the
-// registry's writer is internal (deploy flow); tests seed straight SQL via a
-// throwaway Database on the same file? NO — same-process better-sqlite3
-// handles conflict. The registry exposes billingAccount (reader) only, so we
-// add accounts through the published route surface: use the vendors store…
-// Simplest honest seam: craft sub2api_accounts rows via the registry's own
-// close-then-reopen is overkill. The pack registry's table writer used by
-// deploys is `recordBillingAccount` — assert it exists, else fail loudly.
-const seedAccount = (email, userId, balance) => {
+// 钱包备款走真账本 `/deposit`（needsPush:false）；billing account 仍按部署流
+// 写进 registry（部署闸/换绑仍读它），但购买的钱不再走那张余额。
+const seedAccount = async (email, userId, balance) => {
   assert.ok(registry.saveBillingAccount, "registry must expose saveBillingAccount (deploy flow writer)");
   registry.saveBillingAccount({ email, userId });
-  ledger.users.set(userId, { email, balance });
+  await seedWallet(email, Math.round(Number(balance) * 100));
 };
 
 const vendor = "acme";
@@ -134,9 +126,10 @@ const ADMIN_EMAIL = "root@admins.test";
 test("布置：vendor 注册 + 买家/卖家账户种子", async () => {
   assert.ok(registry.saveBillingAccount, "registry.saveBillingAccount must exist");
   await post("/api/vendors", vendorOwner, { slug: vendor, displayName: "Acme 供应", contact: "ops@acme.test" });
-  seedAccount(buyer, 1001, 100);
-  seedAccount(vendorOwner, 1002, 10);
+  await seedAccount(buyer, 1001, 100);
+  await seedAccount(vendorOwner, 1002, 10);
   assert.equal(registry.billingAccount(buyer).user_id, 1001);
+  assert.equal((await walletOf(buyer)).balance, 100_00);
 });
 
 let freePackId;
@@ -187,14 +180,20 @@ test("购买：成交记全字段 + 已结算 + 幂等重放原行", async () =>
   assert.equal(purchaseRow.vendorEarnedUsd, 14);
   assert.equal(purchaseRow.platformEarnedUsd, 6);
   assert.equal(purchaseRow.chargeUsd, 20);
-  // 余额与幂等键：买家 100→80，结算幂等键=成交行 id
-  assert.equal(ledger.users.get(1001).balance, 80);
-  assert.equal(ledger.adjusts[0].idempotencyKey, `mkt_${purchaseRow.id}`);
+  // 余额与幂等键：买家钱包 100→80（分），结算腿=同一成交记的派生键
+  assert.equal((await walletOf(buyer)).balance, 80_00);
+  const buyerEntries = (await walletOf(buyer)).entries.filter((entry) => entry.kind === "split");
+  assert.equal(buyerEntries.length, 1);
+  assert.equal(buyerEntries[0].idempotency_key, `mkt:${purchaseRow.id}:charge`);
+  assert.equal(buyerEntries[0].amount, 20_00);
+  const supplierPending = (await walletOf(`vendor:acme`)).entries.filter((entry) => entry.status === "pending");
+  assert.equal(supplierPending[0].idempotency_key, `mkt:${purchaseRow.id}:supplier`);
+  assert.equal(supplierPending[0].amount, 14_00, "供应商分成挂账在本账");
   // 重放：再次购买幂等返回（已有活动权益），不产生新行
   const replay = await post(`/api/packs/${paidPackId}/purchase`, buyer, {});
   assert.equal(replay.status, 200);
   assert.equal((await replay.json()).note, "already-entitled");
-  assert.equal(ledger.adjusts.length, 1);
+  assert.equal((await walletOf(buyer)).entries.filter((entry) => entry.kind === "split").length, 1, "重放不双扣");
   // 详情面 purchased 翻转
   const after = await (await get(`/api/packs/${paidPackId}`, buyer)).json();
   assert.equal(after.purchased, true);
@@ -210,24 +209,32 @@ test("供应商收益账：分成投影可重算、抵扣池就位，且只见�
   assert.equal(forbidden.status, 403);
 });
 
-test("抵扣闭环：绑 member 用主体收益减免现金部分", async () => {
+let creditRow;
+let creditPackId;
+test("抵扣闭环：绑 member 用主体收益减免现金部分（账本应收被兑现后扣减）", async () => {
   // vendorOwner 自己买付费条目（vendor 主体收益 14 可抵扣）
   const second = await post("/api/packs", vendorOwner, { manifest: manifest("second-paid"), vendor: "acme", pricing: { priceUsd: 10, kind: "once" } });
-  const pid = (await second.json()).id;
-  const r = await post(`/api/packs/${pid}/purchase`, vendorOwner, {});
+  creditPackId = (await second.json()).id;
+  const r = await post(`/api/packs/${creditPackId}/purchase`, vendorOwner, {});
   assert.equal(r.status, 201);
-  const row = (await r.json()).purchase;
-  assert.equal(row.creditUsd, 10); // 收益 14 覆盖 10 全价
-  assert.equal(row.chargeUsd, 0);
-  assert.equal(row.creditVendorSlug, "acme");
-  assert.equal(ledger.users.get(1002).balance, 10); // 未扣现金
+  creditRow = (await r.json()).purchase;
+  assert.equal(creditRow.creditUsd, 10); // 收益 14 覆盖 10 全价
+  assert.equal(creditRow.chargeUsd, 0);
+  assert.equal(creditRow.creditVendorSlug, "acme");
+  assert.equal((await walletOf(vendorOwner)).balance, 10_00); // 未扣现金
+  // 账本：抵扣腿从挂账应收兑现后扣减，余额 4.00；本单分成 7.00 仍挂账
+  const supplier = await walletOf("vendor:acme");
+  assert.equal(supplier.balance, 4_00);
+  assert.equal(supplier.pendingReceivables, 7_00);
+  assert.ok(supplier.entries.some((entry) => entry.idempotency_key === `mkt:${creditRow.id}:credit` && entry.amount === 10_00));
   const earnings = await (await get("/api/vendors/acme/earnings", vendorOwner)).json();
   assert.equal(earnings.earnings.settledUsd, 21); // 14 + 7（新成交 10×70%）
   assert.equal(earnings.earnings.availableCreditUsd, 11); // 21 − 10 已耗抵扣
+  assert.equal(supplier.balance + supplier.pendingReceivables, 11_00, "账本供应商头寸 == 投影抵扣池（同源于成交记）");
 });
 
 test("余额不足如实拒：差额呈现、无成交行、无账变", async () => {
-  seedAccount("poor@test.dev", 1003, 5);
+  await seedAccount("poor@test.dev", 1003, 5);
   const pr = await post("/api/packs", vendorOwner, { manifest: manifest("pricey-pack"), vendor: "acme", pricing: { priceUsd: 50 } });
   const pid = (await pr.json()).id;
   const r = await post(`/api/packs/${pid}/purchase`, "poor@test.dev", { useCredit: true });
@@ -235,45 +242,61 @@ test("余额不足如实拒：差额呈现、无成交行、无账变", async ()
   const body = await r.json();
   assert.equal(body.code, "insufficient-balance");
   assert.equal(body.shortfallUsd, 45);
-  assert.equal(ledger.users.get(1003).balance, 5);
+  assert.equal((await walletOf("poor@test.dev")).balance, 5_00);
   const status = await (await get(`/api/packs/${pid}/purchase-status`, "poor@test.dev")).json();
   assert.equal(status.entitled, false);
 });
 
-test("sub2api 侧失败挂账 failed（不虚构已结），重试结算幂等键一致", async () => {
-  seedAccount("flaky@test.dev", 1004, 100);
+test("账本侧失败挂账 failed（不虚构已结），重试结算幂等键一致", async () => {
+  await seedAccount("flaky@test.dev", 1004, 100);
   const pr = await post("/api/packs", vendorOwner, { manifest: manifest("flaky-pack"), vendor: "acme", pricing: { priceUsd: 8 } });
   const pid = (await pr.json()).id;
-  ledger.failAdjust = "sub2api subtract exploded";
+  fault.settle = "payments plane unreachable";
   const first = await post(`/api/packs/${pid}/purchase`, "flaky@test.dev", {});
   assert.equal(first.status, 502);
   assert.equal((await first.json()).purchase.status, "failed");
-  ledger.failAdjust = null;
-  // 同 idem 键重放 → 重试结算成交, 幂等键=原行 id
+  fault.settle = null;
+  // 同 idem 键重放 → 重试结算成交, 账本腿沿用同一成交行 id
   const retry = await post(`/api/packs/${pid}/purchase`, "flaky@test.dev", {});
   assert.ok([200, 201].includes(retry.status), `status ${retry.status}`);
   const row = (await retry.json()).purchase;
   assert.equal(row.status, "settled");
-  const lastAdjust = ledger.adjusts.at(-1);
-  assert.equal(lastAdjust.idempotencyKey, `mkt_${row.id}`);
-  assert.equal(ledger.users.get(1004).balance, 92);
+  const charges = (await walletOf("flaky@test.dev")).entries.filter((entry) => entry.kind === "split");
+  assert.equal(charges.length, 1, "失败+重试只留一笔扣款");
+  assert.equal(charges[0].idempotency_key, `mkt:${row.id}:charge`);
+  assert.equal((await walletOf("flaky@test.dev")).balance, 92_00);
 });
 
-test("拒付以反向行登记：原行不动、余额回补、权益失效、收益回转", async () => {
+test("拒付抵扣单：反向腿落同一账本（买家现金、供应商应收/分成、平台抽成）", async () => {
   const pre = await (await get("/api/vendors/acme/earnings", vendorOwner)).json();
-  const r = await post(`/api/ops/market-purchases/${purchaseRow.id}/refund`, ADMIN_EMAIL, { note: "chargeback ruling" }, ADMIN);
+  const supplierBefore = await walletOf("vendor:acme");
+  const r = await post(`/api/ops/market-purchases/${creditRow.id}/refund`, ADMIN_EMAIL, { note: "chargeback ruling" }, ADMIN);
   assert.equal(r.status, 201);
   const refund = (await r.json()).refund;
   assert.equal(refund.direction, "refund");
   assert.equal(refund.status, "settled");
-  assert.equal(ledger.users.get(1001).balance, 100); // 80 + 20 回补
-  const dup = await post(`/api/ops/market-purchases/${purchaseRow.id}/refund`, ADMIN_EMAIL, {}, ADMIN);
+  // 本单 charge=0：买家现金不动；供应商 +被抵扣的 10.00 −新成交分成 7.00
+  assert.equal((await walletOf(vendorOwner)).balance, 10_00);
+  const supplierAfter = await walletOf("vendor:acme");
+  assert.equal(
+    supplierAfter.balance + supplierAfter.pendingReceivables - (supplierBefore.balance + supplierBefore.pendingReceivables),
+    10_00 - 7_00,
+  );
+  assert.ok(supplierAfter.entries.some((entry) => entry.idempotency_key === `mkt:${creditRow.id}:refund:supplier`));
+  assert.ok(supplierAfter.entries.some((entry) => entry.idempotency_key === `mkt:${creditRow.id}:refund:credit`));
+  const dup = await post(`/api/ops/market-purchases/${creditRow.id}/refund`, ADMIN_EMAIL, {}, ADMIN);
   assert.equal((await dup.json()).note, "idempotent-replay");
-  // 权益失效（buyer 重购成可能）、收益投影回填
-  const status = await (await get(`/api/packs/${paidPackId}/purchase-status`, buyer)).json();
+  assert.equal((await walletOf("vendor:acme")).balance, supplierAfter.balance, "重放不双退");
+  // 权益失效（可重购）、收益投影回填
+  const status = await (await get(`/api/packs/${creditPackId}/purchase-status`, vendorOwner)).json();
   assert.equal(status.entitled, false);
   const after = await (await get("/api/vendors/acme/earnings", vendorOwner)).json();
-  assert.ok(Math.abs(after.earnings.settledUsd - (pre.earnings.settledUsd - 14)) < 0.001, `settled ${after.earnings.settledUsd} vs ${pre.earnings.settledUsd - 14}`);
+  assert.ok(Math.abs(after.earnings.settledUsd - (pre.earnings.settledUsd - 7)) < 0.001, `settled ${after.earnings.settledUsd} vs ${pre.earnings.settledUsd - 7}`);
+  // 抵扣池 = 结算分成 19.60（14 + 7 + flaky 5.6 − 本单 7）− 已耗抵扣 0（本单 10 已退）
+  assert.equal(after.earnings.availableCreditUsd, 19.6, "被抵扣的应收随拒付退回池子");
+  // 账本供应商头寸 = 投影抵扣池：两本书对同一成交记给出同一数字
+  const finalSupplier = await walletOf("vendor:acme");
+  assert.equal(finalSupplier.balance + finalSupplier.pendingReceivables, Math.round(after.earnings.availableCreditUsd * 100));
 });
 
 test("订阅期条目：期窗幂等桶 + 到期失资格", async () => {
@@ -287,11 +310,12 @@ test("订阅期条目：期窗幂等桶 + 到期失资格", async () => {
   assert.equal((await again.json()).note, "already-entitled");
 });
 
-test("边界回归：调用量计费链语义不被本账本触碰", async () => {
-  // 既有 wanxing/sub2api 结算路径未被 market.js 引用任何一行代码 (静态断言)
+test("边界回归：市场钱路只走账本端点，不直调网关余额", async () => {
   const src = await import("node:fs").then((fs) => fs.readFileSync(new URL("../gateway/market.js", import.meta.url), "utf8"));
-  assert.ok(!/adjustBalance\(\{[^}]*usageId/.test(src), "market 不得触碰 usage 结算键轨");
-  assert.ok((src.match(/idempotencyKey: `mkt_/g) || []).length >= 1);
+  assert.ok(!/\badjustBalance\s*\(/.test(src), "market 不得直调网关余额调整");
+  assert.ok(!/usageId/.test(src), "market 不得触碰 usage 结算键轨");
+  assert.ok(/settleMarket\(\{/.test(src), "成交必须经账本 /market/settle");
+  assert.ok(/refundMarket\(\{/.test(src), "拒付必须经账本 /market/refund");
 });
 
 test("买家读面与供应商读面同源：双方各见同一成交行", async () => {
@@ -312,8 +336,9 @@ test("装前闸：未成交 402 如实拒，已成交放行到既有 manifest �
   assert.ok([201, 409].includes(mk.status));
   const pr = await post("/api/packs", "gate@boss.test", { manifest: manifest("gated-pack"), vendor: "gatev", pricing: { priceUsd: 6 } });
   const gid = (await pr.json()).id;
-  seedAccount("gated-buyer@test.dev", 1005, 50);
-  await post(`/api/packs/${gid}/purchase`, "gated-buyer@test.dev", {});
+  await seedAccount("gated-buyer@test.dev", 1005, 50);
+  const gatedBuy = await post(`/api/packs/${gid}/purchase`, "gated-buyer@test.dev", {});
+  assert.equal(gatedBuy.status, 201);
 
   // 单元：本地面证词（fetchMarketDetail 的 localMarket 通道）
   const detailNo = await fetchMarketDetail({

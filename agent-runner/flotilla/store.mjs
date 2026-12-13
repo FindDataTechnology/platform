@@ -404,9 +404,9 @@ function sqliteLikeStore(db, { now = () => Date.now(), kind = "sqlite", observe 
           };
         }
         const info = prepare(`UPDATE flotilla_sessions
-            SET status = ?, record_json = ?, updated_at = ?, heartbeat_ts = ?, close_reason = ?
+            SET status = ?, record_json = ?, updated_at = ?, heartbeat_ts = ?, close_reason = ?, lease_version = ?
           WHERE tenant_id = ? AND cell_id = ? AND task_address = ? AND lease_version = ?`)
-          .run(rec.status, params.record_json, rec.updatedAt, rec.heartbeatTs, rec.closeReason, k.tenantId, k.cellId, k.taskAddress, current.leaseVersion);
+          .run(rec.status, params.record_json, rec.updatedAt, rec.heartbeatTs, rec.closeReason, version, k.tenantId, k.cellId, k.taskAddress, current.leaseVersion);
         if (!Number(info?.changes ?? 0)) {
           const again = this.getSession(k);
           return {
@@ -566,9 +566,9 @@ export function createPostgresStore({ pool, schema = "public", now = () => Date.
           };
         }
         const res = await q(
-          `UPDATE ${table} SET status = $1, record_json = $2::jsonb, updated_at = $3, heartbeat_ts = $4, close_reason = $5
-            WHERE tenant_id = $6 AND cell_id = $7 AND task_address = $8 AND lease_version = $9`,
-          [rec.status, p.record_json, rec.updatedAt, rec.heartbeatTs, rec.closeReason, k.tenantId, k.cellId, k.taskAddress, current.leaseVersion],
+          `UPDATE ${table} SET status = $1, record_json = $2::jsonb, updated_at = $3, heartbeat_ts = $4, close_reason = $5, lease_version = $6
+            WHERE tenant_id = $7 AND cell_id = $8 AND task_address = $9 AND lease_version = $10`,
+          [rec.status, p.record_json, rec.updatedAt, rec.heartbeatTs, rec.closeReason, version, k.tenantId, k.cellId, k.taskAddress, current.leaseVersion],
         );
         if (!res?.rowCount) {
           return { ok: false, code: STORE_CODE.STALE_OWNER, current: null, attempted: version, error: "stale owner: the record moved between read and write" };

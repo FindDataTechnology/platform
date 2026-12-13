@@ -341,6 +341,36 @@ test("task.session event records facetSessionId, flotillaSessionId, acpSessionId
   });
 });
 
+// Task 14.6 (review r4 should-fix #2): a real flotilla worker does not hoist its
+// ids to the result top level — worker-slots.js attaches them under
+// `detail.flotilla` (flotillaEvidence shape). The event must be reachable from
+// that shape too, or the "three ids in one event" acceptance stays dead.
+test("task.session event reads the worker-shaped detail.flotilla evidence", async () => {
+  freshDb();
+  const w = wave(11);
+  registerTideCard(card(w, 0, { taskId: "session-flotilla-detail" }));
+  offerTask("session-flotilla-detail");
+  const runner = fakeRunner(() => ({
+    text: "done",
+    usage: { totalTokens: 1 },
+    ok: true,
+    detail: {
+      flotilla: {
+        sessionId: "fl-detail-1",
+        acpSessionId: "acp-detail-1",
+        acpxRecordId: "rec-detail-1",
+        status: "active",
+      },
+      laneId: "lane-x",
+    },
+  }));
+  await dispatchTask({ taskId: "session-flotilla-detail", agent: "w1", runner });
+  const sessionEvent = listTaskEvents("session-flotilla-detail").find((e) => e.kind === "task.session");
+  assert.ok(sessionEvent, "task.session event must be recorded from detail.flotilla");
+  assert.equal(sessionEvent.detail.flotillaSessionId, "fl-detail-1");
+  assert.equal(sessionEvent.detail.acpSessionId, "acp-detail-1");
+});
+
 // ── 2.4 companion: the cross-repo pairing lane declares its own evidence set ──
 // completeTask now refuses a `done` whose gate does not name a complete check
 // set. The pairing lane judges ONE thing (did every side land), so it must

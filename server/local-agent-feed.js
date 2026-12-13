@@ -254,7 +254,7 @@ export function pruneOrphanDeployments() {
 // One registry-shaped entry per ENABLED, still-installed, still-serving
 // deployment. Orphans (pack uninstalled, agent removed from a newer manifest)
 // are skipped — the feed never advertises what cannot be materialized.
-export function composeLocalEntries({ runnerId, seatTag = true, deployments = listDeployments(), workspace = null } = {}) {
+export function composeLocalEntries({ runnerId, seatTag = true, deployments = listDeployments(), workspace = null, ownerEmail = null } = {}) {
   const packs = new Map(listInstalledPacks().map((p) => [p.packId, p]));
   const entries = [];
   for (const d of deployments) {
@@ -273,8 +273,14 @@ export function composeLocalEntries({ runnerId, seatTag = true, deployments = li
       registryPath: d.agentPath,
       configOverrides: d.configOverrides ? safeJson(d.configOverrides) : undefined,
       // Platform-declared shared disk (land-fleet-workspace-on-run-domain):
-      // every member on this machine converges on the same root.
-      ...(workspace ? { fleetWorkspace: workspace } : {}),
+      // every member on this machine converges on the same root. The tenant is
+      // NOT part of the stored declaration — it is the cell owner, the same
+      // derivation the turn path uses for `fleet.ownerEmail`
+      // (server/fleet-shared-workspace.js). Passed RAW on purpose:
+      // resolveSharedWorkspace normalizes (trim+lower) for every caller, so the
+      // two claim paths cannot drift. Absent owner ⇒ empty tenant ⇒ the runner
+      // refuses the claim instead of writing unclaimed.
+      ...(workspace ? { fleetWorkspace: workspace, fleetTenant: ownerEmail ?? null } : {}),
     });
     const card = composeAgentCard(installed.manifest, agent);
     entries.push({
@@ -413,7 +419,7 @@ export function createLocalAgentFeed({ env = process.env, runnerId = null, seatT
   router.get("/api/agents", (req, res) => {
     try {
       pruneOrphanDeployments();
-      const agents = composeLocalEntries({ runnerId, seatTag, workspace });
+      const agents = composeLocalEntries({ runnerId, seatTag, workspace, ownerEmail });
       // Same pagination semantics the runner's client implements: total_count
       // + has_next, page size capped at its 500.
       const limit = Math.max(1, Math.min(500, Number(req.query.limit) || 20));

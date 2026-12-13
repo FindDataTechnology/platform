@@ -53,7 +53,7 @@ import { runCwdOf } from "../server/tide-task-card.js";
 //              and dispatched INTO the package.
 const HOME_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const REPO = process.cwd();
-const TIDE_COMMANDS = ["status", "budget", "list", "show", "events", "watch", "admit", "review-state", "dispatch", "ask", "cancel", "requeue", "wave", "pair-repair", "env-round", "reconcile", "blueprint", "drive", "inspect"];
+const TIDE_COMMANDS = ["status", "budget", "list", "show", "events", "watch", "admit", "review-state", "dispatch", "ask", "cancel", "requeue", "wave", "pair-repair", "env-round", "reconcile", "blueprint", "drive", "inspect", "pool"];
 
 /**
  * The exec-type worker scripts this wrapper delegates to. They live in
@@ -61,7 +61,7 @@ const TIDE_COMMANDS = ["status", "budget", "list", "show", "events", "watch", "a
  * bundled CLI (see runTideScript) so a global install never needs them as
  * files. `resolveTideScript` is the transitional file fallback.
  */
-export const TIDE_SCRIPTS = ["tide-run-backlog.mjs", "tide-pair-repair.mjs", "tide-env-round.mjs", "tide-drive.mjs", "tide-inspect.mjs"];
+export const TIDE_SCRIPTS = ["tide-run-backlog.mjs", "tide-pair-repair.mjs", "tide-env-round.mjs", "tide-drive.mjs", "tide-inspect.mjs", "tide-pool.mjs"];
 
 /**
  * Resolve one worker script to an absolute path, in the order that makes the
@@ -116,6 +116,7 @@ const TIDE_SCRIPT_LOADERS = {
   "tide-run-backlog.mjs": () => import("./tide-run-backlog.mjs"),
   "tide-pair-repair.mjs": () => import("./tide-pair-repair.mjs"),
   "tide-env-round.mjs": () => import("./tide-env-round.mjs"),
+  "tide-pool.mjs": () => import("./tide-pool.mjs"),
 };
 
 /**
@@ -260,6 +261,8 @@ export function usageText() {
     "  blueprint list|show <story>|board|audit [--product <id>] [--gates <file>] [--out <file>]",
     "                                 读产品蓝图 + 台账算故事级 verdict（同一纯函数的另一种渲染；",
     "                                 不需要台账也能跑，缺台账时按「未判」如实标注）",
+    "  pool [--wave <id>] [--db <path>] [--json]",
+    "                                 工作池读面：当前池中任务（running/leased/offered/ready/queued）与槽位可用数",
     "  help                           本用法",
     "",
     "读命令都支持 --json（结构化输出，供 AI/CI 消费）。",
@@ -1510,6 +1513,7 @@ async function main(argv) {
       return 2;
     }
     const force = hasFlag(argv, "force");
+    const allowRunningRunner = hasFlag(argv, "allow-running-runner");
     const operator = String(
       flagValue(argv, "operator") ?? process.env.TIDE_OPERATOR ?? process.env.USER ?? "operator",
     ).trim() || "operator";
@@ -1520,6 +1524,7 @@ async function main(argv) {
         force,
         operator,
         reason: force ? "operator_wave_close_force" : "operator_wave_close",
+        allowRunningRunner,
       });
     } catch (err) {
       if (err?.code === "WAVE_CLOSE_REFUSED") {
@@ -1540,6 +1545,26 @@ async function main(argv) {
         for (const t of active) console.error(`  ${t.taskId}  ${t.status}`);
         console.error(`  逐卡收尾: tide cancel <taskId>（取消最后一卡会自动关波）`);
         console.error(`  强关: tide wave close ${waveId} --force --operator <名字>`);
+        return 1;
+      }
+      if (err?.code === "WAVE_CLOSE_RUNNER_ALIVE") {
+        // --force was given but a runner is still alive → warn, then proceed
+        // with allowRunningRunner so the explicit --force still closes.
+        const alive = Array.isArray(err.aliveChanges) ? err.aliveChanges : [];
+        if (json) {
+          console.log(JSON.stringify({
+            db: dbPathOf(argv),
+            ok: false,
+            code: err.code,
+            waveId,
+            aliveChanges: alive,
+            error: err.message,
+            hint: "runner 仍在运行；用 --allow-running-runner 确认强关",
+          }, null, 2));
+          return 1;
+        }
+        console.error(`tide: wave close — ${waveId} 有 runner 仍在运行：${alive.join(", ")}`);
+        console.error(`  --force 已指定，但 runner 可能还在写文件。用 --allow-running-runner 确认强关`);
         return 1;
       }
       if (err?.code === "WAVE_NOT_FOUND") {
@@ -1611,6 +1636,12 @@ async function main(argv) {
     // and leaked budget rows were invisible until a human asked "why only 4
     // lanes". Report-only by default; --apply heals with audit events.
     return await runTideScript("tide-inspect.mjs", argv.slice(1));
+  }
+
+  if (cmd === "pool") {
+    // Worker pool read face: shows current tasks in the pool and slot availability.
+    // Pure read — no side effects. Delegates to tide-pool.mjs (inlined when bundled).
+    return await runTideScript("tide-pool.mjs", argv.slice(1));
   }
 
   if (cmd === "drive") {

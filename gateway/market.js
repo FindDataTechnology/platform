@@ -11,15 +11,16 @@
 // （credit_vendor_slug 单池归属——design D2 折中，粗粒度按用户裁决）；
 // 分成只认成交记，调用量计费链（sub2api 边界结算）与本账本零交集。
 //
-// add-payment-ledger-infrastructure 5.1/5.2: the gateway admin door now comes
-// from fd-payments (createGatewayAdmin) — this module holds no sub2api admin
-// credential and names no SUB2API_* env. `deps.sub2api` stays as the injection
-// seam (tests mount their own port); the default is fd-payments' port, whose
-// credential is resolved inside fd-payments/src/gateway-admin.js. Money shapes
-// are untouched (5.3): same operation, same amount, same `mkt_<rowId>` keys.
+// add-payment-ledger-infrastructure 5.1/8.3: 市场的钱路改调 fd-payments 的账本
+// 端点（/wallet 余额闸、/market/settle 成交、/market/refund 拒付）——本模块不持
+// 渠道凭据、不持网关 admin 凭据、不再直调模型网关的余额调整。`deps.payments`
+// 是注入缝（测试挂真实 fd-payments 的客户端）；缺省按 PAYMENTS_BASE_URL 建，
+// 没配即 degraded：结算响亮失败（502 settlement-failed），绝不在本进程记第二本账。
+// `market_purchases` 仍是成交记（权益/归属/供应商收益投影），钱只在账本里动；
+// 金额口径不变（5.3）：同样按 charge 收现金、同样按成交行派生幂等键。
 
 import { randomBytes } from "node:crypto";
-import { createGatewayAdmin } from "../fd-payments/src/index.js";
+import { createLedgerClient } from "../fd-payments/src/index.js";
 import { redactDetail } from "../lib/error-redaction.js";
 
 // 平台抽成（ADR-0022 默认档 30%）：快照进成交行，改档只影响其后成交。
@@ -258,8 +259,9 @@ export function registerMarketRoutes(app, {
     }
     return user;
   };
-  // 网关 admin 端口：注入优先（测试），否则由 fd-payments 建（凭据在它内部解析）。
-  const sub2api = () => deps.sub2api ?? createGatewayAdmin();
+  // 账本端点：注入优先（测试），否则按 env 建。余额与结算只对这本账说话。
+  const payments = () => deps.payments ?? createLedgerClient();
+  const toMinor = (usd) => Math.round(Number(usd) * 100);
   const shareRate = deps.shareRate ?? shareRateDefault();
   const round2 = (n) => Math.round(n * 100) / 100;
 
@@ -281,22 +283,28 @@ export function registerMarketRoutes(app, {
     return { vendorEarned: round2(price - platform), platformEarned: platform };
   };
 
-  // 结算执行（pending/failed → settled）：幂等键=成交行 id，失败挂账如实。
+  // 结算执行（pending/failed → settled）：同一成交记（settleId=成交行 id）
+  // 三条腿落同一本账；重试沿用同一 settleId，账本按派生键幂等吸收。
   const attemptSettle = async (row) => {
     try {
-      if (row.chargeUsd > 0) {
-        const account = registry.billingAccount(row.buyerEmail);
-        if (!account) throw new Error("billing account not resolved for buyer");
-        await sub2api().adjustBalance({
-          userId: account.user_id,
-          amountUsd: row.chargeUsd,
-          operation: "subtract",
-          idempotencyKey: `mkt_${row.id}`,
-        });
-      }
+      await payments().settleMarket({
+        settleId: row.id,
+        buyer: row.buyerEmail,
+        price: toMinor(row.priceUsd),
+        shareRate: row.shareRate,
+        supplier: row.vendorSlug ? `vendor:${row.vendorSlug}` : null,
+        creditUsed: toMinor(row.creditUsd),
+      });
       return { settled: market.markSettled(row.id) };
     } catch (err) {
-      return { failed: market.markFailed(row.id, `settlement failed: ${err?.message || err}`) };
+      // 余额在账本侧被并发花掉 ⇒ 如实 402（差额不可知的走 settlement-failed）；
+      // 账本不可达 ⇒ 502 挂账重试，绝不虚构已结。
+      const code = err?.code ?? "settlement-failed";
+      return {
+        failed: market.markFailed(row.id, `settlement failed: ${err?.message || err}`),
+        code,
+        status: code === "insufficient-balance" ? 402 : 502,
+      };
     }
   };
 
@@ -324,7 +332,7 @@ export function registerMarketRoutes(app, {
       const r = await attemptSettle(row);
       return r.settled
         ? res.json({ purchase: r.settled })
-        : res.status(502).json({ error: "Purchase could not be settled — held for retry", code: "settlement-failed", purchase: r.failed });
+        : res.status(r.status).json({ error: "Purchase could not be settled — held for retry", code: r.code, purchase: r.failed });
     }
 
     // 抵扣池（useCredit !== false 时自动启用）。
@@ -333,13 +341,12 @@ export function registerMarketRoutes(app, {
     const credit = pool ? Math.min(pool.available, pricing.priceUsd) : 0;
     const charge = round2(pricing.priceUsd - credit);
 
-    // 差额校验在写行之前（余额不足如实拒 + 差额，不落成交行）。
-    const account = registry.billingAccount(user.email);
+    // 差额校验在写行之前（余额不足如实拒 + 差额，不落成交行）。余额读的是
+    // 账本钱包（唯一事实源）；账本不可达 ⇒ 502「什么都没扣」，不猜一个余额。
     if (charge > 0) {
-      if (!account) return res.status(402).json({ error: "Buyer has no linked sub2api billing account", code: "billing-account-required" });
       let balance = null;
       try {
-        balance = (await sub2api().readUser(account.user_id)).balance;
+        balance = Number((await payments().wallet(user.email))?.balance ?? 0) / 100;
       } catch (err) {
         return res.status(502).json({ error: `Balance check unavailable (${redactDetail(err?.message || err)}) — nothing was charged`, code: "billing-unavailable" });
       }
@@ -373,7 +380,7 @@ export function registerMarketRoutes(app, {
     const r = await attemptSettle(row);
     return r.settled
       ? res.status(201).json({ purchase: r.settled })
-      : res.status(502).json({ error: "Purchase could not be settled — held for retry", code: "settlement-failed", purchase: r.failed });
+      : res.status(r.status).json({ error: "Purchase could not be settled — held for retry", code: r.code, purchase: r.failed });
   });
 
   // 买家读面：自己的成交与当前权益（收益同源 projection 的另一侧）。
@@ -441,24 +448,25 @@ export function registerMarketRoutes(app, {
           idemKey,
           note: typeof req.body?.note === "string" ? req.body.note.slice(0, 200) : "",
         });
-    // 回补只含现金部分；抵扣部分随 refund 行的投影自然回池，无需转账。
-    if (refund.chargeUsd > 0) {
-      try {
-        const account = registry.billingAccount(original.buyerEmail);
-        if (!account) throw new Error("billing account not resolved for buyer");
-        await sub2api().adjustBalance({
-          userId: account.user_id,
-          amountUsd: refund.chargeUsd,
-          operation: "add",
-          idempotencyKey: `mkt_ref_${refund.id}`,
-        });
-      } catch (err) {
-        return res.status(502).json({
-          error: `Refund settlement failed (${err?.message || err}) — held for retry`,
-          code: "settlement-failed",
-          refund: market.markFailed(refund.id, `refund settlement failed: ${err?.message || err}`),
-        });
-      }
+    // 反向腿落同一本账（settle 的反向：买家拿回现金、供应商退回被抵扣的应收与
+    // 分成、平台退回抽成）；抵扣部分随 refund 行的投影自然回池，账本侧由
+    // creditUsed 反向入账。失败挂 failed、原行不动，重试沿用同一成交记。
+    try {
+      await payments().refundMarket({
+        settleId: original.id,
+        buyer: original.buyerEmail,
+        price: toMinor(original.priceUsd),
+        shareRate: original.shareRate,
+        supplier: original.vendorSlug ? `vendor:${original.vendorSlug}` : null,
+        creditUsed: toMinor(original.creditUsd),
+      });
+    } catch (err) {
+      const code = err?.code ?? "settlement-failed";
+      return res.status(code === "insufficient-balance" ? 402 : 502).json({
+        error: `Refund settlement failed (${err?.message || err}) — held for retry`,
+        code,
+        refund: market.markFailed(refund.id, `refund settlement failed: ${err?.message || err}`),
+      });
     }
     res.status(201).json({ refund: market.markSettled(refund.id) });
   });

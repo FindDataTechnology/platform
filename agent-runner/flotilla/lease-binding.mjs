@@ -149,8 +149,15 @@ export function createLeaseBinding(store, { now = () => Date.now(), host = null,
       };
     },
 
-    /** Renew: only the current holder's id may heartbeat. */
-    async heartbeat(key, { leaseId, leaseVersion } = {}) {
+    /**
+     * Renew: only the current holder's id may heartbeat.
+     *
+     * `heartbeatAt` is the CLAIM's heartbeat (`task_claims.heartbeat_at`) when
+     * the caller has it — the lease lane owns that clock, so the session stores
+     * the same value instead of a second observation time (task 14.5: one
+     * write, two readers). Absent → `now()`, the pre-projection behavior.
+     */
+    async heartbeat(key, { leaseId, leaseVersion, heartbeatAt = null } = {}) {
       const k = sessionKey(key);
       const version = Number(leaseVersion);
       const existing = await store.getSession(k);
@@ -169,9 +176,17 @@ export function createLeaseBinding(store, { now = () => Date.now(), host = null,
         };
       }
       if (version < existing.leaseVersion) return conflict(k, { current: existing }, version);
-      const written = await write(k, { ...existing, status: "active", heartbeatTs: now() }, version, { allowEqual: version === existing.leaseVersion });
+      let projectedAt = now();
+      if (heartbeatAt != null) {
+        const n = Number(heartbeatAt);
+        if (!Number.isFinite(n)) {
+          return { ok: false, code: "invalid_heartbeat_at", error: `heartbeatAt must be a finite ms timestamp (got ${JSON.stringify(heartbeatAt)})` };
+        }
+        projectedAt = n;
+      }
+      const written = await write(k, { ...existing, status: "active", heartbeatTs: projectedAt }, version, { allowEqual: version === existing.leaseVersion });
       if (!written.ok) return conflict(k, written, version);
-      return { ok: true, record: written.record };
+      return { ok: true, record: written.record, heartbeatAt: projectedAt };
     },
 
     /** Lease lapsed: keep everything needed to resume, change only the state. */
@@ -264,7 +279,21 @@ export function leaseFactsFromTask(task = {}) {
   const claim = task.claim ?? null;
   const leaseId = String(task.claimId ?? claim?.claimId ?? claim?.id ?? "") || null;
   const leaseVersion = Number(task.attempt ?? claim?.attempt ?? 0);
-  return { leaseId, leaseVersion: Number.isFinite(leaseVersion) ? leaseVersion : 0 };
+  // The claim row owns the heartbeat clock (task 14.5). Carry its timestamp for
+  // readers that need "when was this claim last alive" — but do NOT feed it back
+  // into settle(): it is the task snapshot taken at claim time, so settling a
+  // long round on it backdates the session heartbeat (see index.mjs settle()).
+  // `task.heartbeatAt` is the real shape: lib/wave-ledger.js rowToTask() lifts
+  // `task_claims.heartbeat_at` onto the task, not under `claim`.
+  const claimHeartbeatRaw = task.claimHeartbeatAt ?? task.claim_heartbeat_at
+    ?? task.heartbeatAt ?? task.heartbeat_at
+    ?? claim?.heartbeatAt ?? claim?.heartbeat_at ?? null;
+  const claimHeartbeatAt = claimHeartbeatRaw == null ? null : Number(claimHeartbeatRaw);
+  return {
+    leaseId,
+    leaseVersion: Number.isFinite(leaseVersion) ? leaseVersion : 0,
+    claimHeartbeatAt: Number.isFinite(claimHeartbeatAt) ? claimHeartbeatAt : null,
+  };
 }
 
 export function recordFromTask(task = {}, { tenantId, cellId, taskAddress, host = null } = {}) {

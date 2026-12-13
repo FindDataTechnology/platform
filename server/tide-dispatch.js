@@ -619,10 +619,20 @@ export async function dispatchTask({
     // Record the worker's execution-session ids (facet chat / ACP / flotilla), so
     // `tide ask <taskId>` can resume into the exact worker conversation later.
     // The runner returns what it has; absent keys are simply not recorded.
+    //
+    // A flotilla worker does not hoist its ids to the result top level: worker-
+    // slots.js attaches them under `detail.flotilla` (evidence from
+    // flotillaEvidence(): sessionId / acpSessionId / acpxRecordId). Reading only
+    // `result.flotillaSessionId` therefore made this event a dead channel in
+    // production (review r4 should-fix #2). Both shapes are accepted so the
+    // "three ids in one event" acceptance is reachable from a real round.
+    const flotillaTurnDetail = result?.detail?.flotilla ?? null;
     const sessionDetail = {};
     if (result?.facetSessionId) sessionDetail.facetSessionId = result.facetSessionId;
-    if (result?.flotillaSessionId) sessionDetail.flotillaSessionId = result.flotillaSessionId;
-    if (result?.acpSessionId) sessionDetail.acpSessionId = result.acpSessionId;
+    const flotillaSessionId = result?.flotillaSessionId ?? flotillaTurnDetail?.sessionId ?? null;
+    if (flotillaSessionId) sessionDetail.flotillaSessionId = flotillaSessionId;
+    const acpSessionId = result?.acpSessionId ?? flotillaTurnDetail?.acpSessionId ?? null;
+    if (acpSessionId) sessionDetail.acpSessionId = acpSessionId;
     if (Object.keys(sessionDetail).length > 0) {
       recordTaskEvent(taskId, "task.session", { attempt, detail: sessionDetail, now: Date.now() });
     }

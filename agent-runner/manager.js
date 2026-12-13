@@ -84,7 +84,7 @@ function tokensOf(usage) {
   if (Number.isFinite(input) && Number.isFinite(output)) return input + output;
   return null;
 }
-import { agentKeyFor, materializeAgentHome, materializePackHome, mcpEntry, connectorBindingEntries, packPodEligibility, podKeyFor, applyBillingKey, applyDeploymentSecrets, billingKeyFromHome, workspaceChildEnv } from "./compose.js";
+import { agentKeyFor, materializeAgentHome, materializePackHome, mcpEntry, connectorBindingEntries, packPodEligibility, podKeyFor, applyBillingKey, applyDeploymentSecrets, billingKeyFromHome, workspaceChildEnv, sharedClaimPlan, SHARED_CLAIM_MODE } from "./compose.js";
 import { deliverDeferredMcp } from "./mcp-deferred.js";
 import { claimUnit, renewUnit, releaseUnit, CLAIM_HEARTBEAT_MS } from "./shared-workspace-claim.js";
 import { materializeAcpWorkspace, acpMcpServers, acpCredentialEnv, acpSecretsRefusal, inputRequestOwnerOf } from "./compose-acp.js";
@@ -129,7 +129,7 @@ export function hostedWorkspaceDisks(entries, feedOwner = "") {
 
 import { scrubbedChildEnv } from "./child.js";
 import { DshHarnessAdapter } from "./harness/dsh.js";
-import { createHarnessRegistry, DEFAULT_HARNESS } from "./harness/registry.js";
+import { createHarnessRegistry, DEFAULT_HARNESS, harnessRoute } from "./harness/registry.js";
 import { createNotifier } from "./notify.js";
 import { createMatters } from "./matters.js";
 import { createConnectorActions } from "./connector-actions.js";
@@ -209,6 +209,9 @@ export class ChildManager {
       : null;
 
     this.config = config;
+    // Env the runner decisions read (injectable so a test never depends on the
+    // ambient process). Same source the child env is built from at spawn.
+    this.env = config.env ?? process.env;
     this.registryClient = registryClient;
     this.clientFactory = clientFactory;
     // 对外披露裁决客户端（add-principal-disclosure-gate 1.6）。为 null 时对外
@@ -729,17 +732,19 @@ export class ChildManager {
     // actually hosts the requested harness. An unsupported harness is a
     // PERMANENT error, never a cold-start retry.
     const requestedHarness = typeof entry.metadata?.harness === "string" && entry.metadata.harness ? entry.metadata.harness : DEFAULT_HARNESS;
-    // Older/simple registries (incl. test doubles) may not implement resolveName.
-    const harnessName = typeof this.harnessRegistry.resolveName === "function"
-      ? this.harnessRegistry.resolveName(requestedHarness)
-      : requestedHarness;
+    // Route the descriptor's NAME once (task 14.3): `flotilla:<profile>` keeps
+    // its suffix and is judged hostable through the profile-aware door. The old
+    // `names().includes()` check called every profile-qualified flotilla
+    // declaration "unsupported" even though the layer hosts it.
+    const harnessPick = harnessRoute(this.harnessRegistry, requestedHarness);
+    const harnessName = harnessPick.harnessName;
     if (this.#harnessRejects.has(key) && this.#harnessRejects.get(key) === harnessName) {
       throw Object.assign(
         new Error(`runner does not host harness '${harnessName}' (cached rejection)`),
         { code: "UNSUPPORTED_HARNESS", harness: harnessName, runnerId: this.config.runnerId ?? null },
       );
     }
-    if (!this.harnessRegistry.names().includes(harnessName)) {
+    if (!harnessPick.hosted) {
       this.#harnessRejects.set(key, harnessName);
       throw Object.assign(
         new Error(`runner does not host harness '${harnessName}' (available: ${this.harnessRegistry.names().join(", ")})`),
@@ -772,6 +777,11 @@ export class ChildManager {
             lastErr = null;
             break;
           } catch (e) {
+            // "Unsupported harness" is PERMANENT (see the preflight above): a
+            // fresh process cannot change which lane this runner hosts, so it
+            // must not burn the respawn budget. This is how a flotilla target
+            // whose turn bridge is not wired (task 15.4) refuses once.
+            if (e?.code === "UNSUPPORTED_HARNESS") throw e;
             lastErr = e;
             this.log.warn(`[agent-runner] cold-start attempt ${attempt + 1}/${RESPAWN_ATTEMPTS + 1} for ${route.childKey} failed: ${e?.message || e}`);
           }
@@ -1939,12 +1949,24 @@ export class ChildManager {
     // own materializer and never builds a DSH_HOME; dsh keeps the exact
     // pre-existing pipeline below.
     const requestedHarness = typeof entry.metadata?.harness === "string" && entry.metadata.harness ? entry.metadata.harness : DEFAULT_HARNESS;
-    // Older/simple registries (incl. test doubles) may not implement resolveName.
-    const harnessName = typeof this.harnessRegistry.resolveName === "function"
-      ? this.harnessRegistry.resolveName(requestedHarness)
-      : requestedHarness;
-    if (this.harnessRegistry.kindOf(harnessName) === "acp") {
+    // Same single routing point as the preflight (task 14.3). The profile
+    // suffix survives resolveName; create() is what turns it into spec.profile.
+    const route = harnessRoute(this.harnessRegistry, requestedHarness);
+    const harnessName = route.harnessName;
+    if (route.kind === "acp") {
       return this.#spawnAcpChild(key, entry, harnessName);
+    }
+    if (route.kind === "flotilla") {
+      // Routing is wired (14.3), the TURN BRIDGE is not: FlotillaAcpxAdapter's
+      // surface (createSession/sendPrompt) is not AgentChild's start/turn/stop,
+      // and the shape-change layer must be written against the real acpx export
+      // shape on a machine that has acpx installed (task 15.4 — do not invent
+      // it). Refuse here, before any dsh home materialization, instead of
+      // silently falling through to the dsh pipeline.
+      throw Object.assign(
+        new Error(`harness '${harnessName}' routes to the flotilla session layer, whose turn bridge is not wired yet (task 15.4) — refusing to spawn it on the dsh pipeline`),
+        { code: "UNSUPPORTED_HARNESS", harness: harnessName },
+      );
     }
     const { config } = this;
     const descriptor = entry.metadata;
@@ -2188,7 +2210,9 @@ export class ChildManager {
     // the member's behalf and keep it warm. A claim we cannot acquire means the
     // unit is held by another member — record it on the child so gated writes
     // refuse rather than proceed, and the stop path releases only what we own.
-    if (spec.sharedWorkspace && spec.sharedWorkspace.tenant) {
+    // The claim/refuse/off decision is `sharedClaimPlan`'s (compose.js), the
+    // same plan the child env dispatch reads.
+    if (spec.sharedWorkspace) {
       await this.#acquireSharedClaim(key, child, spec.sharedWorkspace);
     }
     return child;
@@ -2198,20 +2222,42 @@ export class ChildManager {
   // interval; the child carries the state so release is keyed to it. A failed
   // acquire is recorded (child.sharedClaim = {ok:false,...}) — the member's
   // gated writes must check it, never assume.
+  //
+  // The decision itself is NOT made here: `sharedClaimPlan` (compose.js) is the
+  // single rule, shared with the child-env dispatch, so the runner can never
+  // claim under one tenant while the child is told another (or none).
   async #acquireSharedClaim(key, child, shared) {
+    const plan = sharedClaimPlan(shared, this.env);
+    if (!plan || plan.mode === SHARED_CLAIM_MODE.OFF) {
+      // No declaration, or claiming is disabled for this whole deployment
+      // (private-home legacy path): nothing held, nothing to release.
+      child.sharedClaim = null;
+      return;
+    }
     const holder = `runner@${this.config.fleetId || "runner"}:${key}`;
-    const state = { tenant: shared.tenant, unit: shared.unit, holder, ok: false, timer: null };
+    const state = { tenant: plan.tenant, unit: plan.unit, holder, ok: false, timer: null };
     child.sharedClaim = state;
+    if (plan.mode === SHARED_CLAIM_MODE.REFUSE) {
+      // A declared shared root with NO tenant while a workspace service IS
+      // configured. The lease cannot be acquired, and writing anyway would
+      // bypass it (the turn path fails closed on the same gap). Enforcement
+      // in-repo: `workspaceChildEnv` withholds the lease keys for this exact
+      // plan, so the child's workspace MCP refuses for lack of a tenant. The
+      // state also stays `ok:false` here, so no stop path releases a lease we
+      // never held.
+      this.log.warn(`[agent-runner] ${key} shared unit ${plan.unit} declared without a tenant — claim refused, no lease keys to the child`);
+      return;
+    }
     try {
-      const out = await claimUnit({ tenant: shared.tenant, unit: shared.unit, holder });
+      const out = await claimUnit({ tenant: plan.tenant, unit: plan.unit, holder });
       state.ok = out.ok === true;
       if (!state.ok) {
-        this.log.warn(`[agent-runner] ${key} could not claim shared unit ${shared.unit} (${out.reason}) — gated writes refuse`);
+        this.log.warn(`[agent-runner] ${key} could not claim shared unit ${plan.unit} (${out.reason}) — gated writes refuse`);
         return;
       }
       state.timer = setInterval(() => {
-        renewUnit({ tenant: shared.tenant, unit: shared.unit, holder }).then((r) => {
-          if (!r.ok) this.log.warn(`[agent-runner] ${key} shared-claim renew failed for ${shared.unit}`);
+        renewUnit({ tenant: plan.tenant, unit: plan.unit, holder }).then((r) => {
+          if (!r.ok) this.log.warn(`[agent-runner] ${key} shared-claim renew failed for ${plan.unit}`);
         });
       }, CLAIM_HEARTBEAT_MS);
       state.timer.unref?.();
@@ -2889,8 +2935,9 @@ export class ChildManager {
     }
     // Shared workspace (openspec: shared-agent-workspace): the pod writes to a
     // common root; claim it on the pod's behalf and keep it warm. Release rides
-    // every stop path via #releaseSharedClaim(child).
-    if (spec.sharedWorkspace && spec.sharedWorkspace.tenant) {
+    // every stop path via #releaseSharedClaim(child). Same sharedClaimPlan rule
+    // as the solo path above (claim / refuse-without-tenant / off).
+    if (spec.sharedWorkspace) {
       await this.#acquireSharedClaim(route.childKey, child, spec.sharedWorkspace);
     }
     return child;
