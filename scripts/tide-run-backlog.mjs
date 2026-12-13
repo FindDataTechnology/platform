@@ -3578,7 +3578,7 @@ try {
           sessionId,
           taskId: task.taskId,
           parentId: budgetParentId,
-          agent: taskHarness,
+          agent: resolvedHarnessName,
           limits: budgetLimits,
           perHarness: harnessCaps.perHarness,
           perHourForHarness: harnessCaps.perHarnessPerHour ?? null,
