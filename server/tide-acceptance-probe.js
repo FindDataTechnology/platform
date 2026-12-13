@@ -60,11 +60,15 @@ export function buildAcceptanceProbe(task, evidence = {}, { browserRunner = null
     // process). Pre-resolve them into facts.browserSteps; the sync evaluator
     // reads only that map. No runner = they stay unresolved = unknown.
     if (typeof browserRunner === "function") {
-      const { resolveBrowserSteps, resolveBrowserEvidence } = await import("./browser-steps-probe.js");
-      facts.facts.browserSteps = await resolveBrowserSteps(declared, browserRunner);
+      const { resolveBrowserAssertions } = await import("./browser-steps-probe.js");
+      // ONE pass: the two faces (status map + evidence side map) come out of a
+      // single broker call per assertion. Two resolves = two browser sessions
+      // per step (measured 2026-12-14: same assertion ran twice).
+      const { statuses, evidence: browserEvidence } = await resolveBrowserAssertions(declared, browserRunner);
+      facts.facts.browserSteps = statuses;
       // Evidence side map (page + screenshot artifact paths) — rides next to the
       // status map so the evaluator contract is untouched but proof is carried.
-      facts.facts.browserEvidence = await resolveBrowserEvidence(declared, browserRunner);
+      facts.facts.browserEvidence = browserEvidence;
     }
     // No judge, on purpose. `evaluateAcceptance` defaults `judge` to null, which
     // makes every llm-judged criterion `unknown` — the gate then refuses to
