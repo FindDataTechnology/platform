@@ -1,0 +1,10 @@
+# 任务：add-tide-memory-domains
+
+> 本文件是 `tasks.yaml` 的人读投影；派发只读 `tasks.yaml`。
+
+- [ ] 1.1 纯模块 `lib/tide-memory-domain.js` + 单测 — **verify**: `node --test scripts/test-tide-memory-domain.mjs`；结构性负向判据 `test -f lib/tide-memory-domain.js && ! grep -qE 'instrument|party|case_no|supplier|sku' lib/tide-memory-domain.js`（不复制封闭词表）。契约：`tideMemoryKeyOf(manifest)` / `tideMemoryPolicyState({manifest,packId})` / `verdictPageMetaLine(change,wave)`；零 IO，只消费 `lib/pack-memory.js` 与 `lib/pack-memory-policy.js`。负向对照 MUST 含：无 memory 块 → `pending`；`key_by:"change"` → `declared` 且 doc 恰为 `{key_by:"change"}`；`sprint` → `schema_key_by_invalid`；域键不一致 → `schema_domain_mismatch`
+- [ ] 1.2 门 `scripts/check-tide-memory-domain.mjs` + 门测试（consumes 1.1）— **verify**: `node --test scripts/test-check-tide-memory-domain.mjs`。行为：`--strict` 仅 `declared` 退 0；`--report` 对 `pending` 退 0 且输出 `state=pending`（grep 钉死不得出现 green/ok/pass）；roles/fleet 键冲突 → `fleet_conflict` rc=1；manifest 缺失/JSON 坏 → rc=2。测试用临时夹具按「远端 main 当前形态」造负例（roles 无 memory；fleet 只有 store/read/write/process）
+- [ ] 1.3 判词页接线（consumes 1.1）— **verify**: `node --test scripts/test-tide-verdict-page-prompt.mjs` + 结构判据 `grep -q 'verdictPageMetaLine' scripts/tide-run-backlog.mjs && grep -q 'verdictPageMetaLine' server/tide-task-plan.js`。两处 prompt 共用同一函数；真实调用 `combinedJudgePromptOf()` 断言段落含 `change: <id>` 与 `ledger_ref: task_ledger:change=<id>`；reviewer prompt 用源码结构 + 纯函数输出双重判据
+- [ ] 2.1 review：逐条对拍 delta 与实现，含「缺 change 键的页不计召回」「台账权威」「pending 不是绿」三条负向对照 — **verify**: `node --test scripts/test-tide-memory-domain.mjs scripts/test-check-tide-memory-domain.mjs scripts/test-tide-verdict-page-prompt.mjs` 全绿 + `notes/2026-12-13-review.md` 含「判据」
+- [ ] 3.1 verify：strict 复跑 — **verify**: `npx openspec validate add-tide-memory-domains --strict`
+- [ ] 4.1 跨仓半边（env-gated）：fleet-packs `tide/tide-coding-roles/manifest.json`（单一真源 template.json 经 `cast_fleet_template.py` 重铸）加 `memory.schema.key_by: "change"`；fleet 模板如保留 schema 键须同为 change — **verify**: `node scripts/check-tide-memory-domain.mjs --strict` 转绿（当前红=缺口真实存在）。归工作区根 openspec `tide-v2-task-lease-acp-workers` 5.11 执行，本仓不冒充落地
