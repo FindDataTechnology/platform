@@ -32,6 +32,11 @@ tasks:
       - id: drive-tests-not-regressed
         kind: command-succeeds
         command: node --test scripts/tide.test.mjs
+      # 空转签名（finddata-39 04:47 实测）：连续 3 个 drive 拍「launch>0 且 0 卡进
+      # running」= 整拍烧在 spawn→reject→exit。修好后此形态不得出现。
+      - id: no-idle-spin-rounds
+        kind: command-succeeds
+        command: bash scripts/check-no-idle-spin.sh
     cls: codeable
   - id: "2.1"
     kind: review

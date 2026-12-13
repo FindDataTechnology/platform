@@ -69,7 +69,7 @@ export const UNIT_DIRS = [
   // CI — the coverage gate only failed because it scans for exactly this, and
   // because nobody had published a snapshot since they landed. Both pass
   // (17/17 serial); they simply had no lane.
-  { dir: "server", test: (f) => f.endsWith(".test.js") },
+  { dir: "server", test: (f) => f.endsWith(".test.js") || f.endsWith(".test.mjs") },
   { dir: "server/routes", test: (f) => f.endsWith(".test.js") },
   // `packages/chat-kit/` shipped a `test/` dir that the old OTHER_LANES excuse
   // ("exercised through app/ and miniapp/ lanes") never actually ran — the
