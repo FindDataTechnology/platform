@@ -10,6 +10,12 @@
 //   2.3  the materializer hands back the READ face over the file it wrote
 //        (the pure read-face cases live in scripts/test-claude-settings.mjs,
 //        which needs no node_modules).
+//   +    tide-role-write-face-lockdown D4: the two shell-hygiene rows
+//        (`Bash(git commit *)`, `Bash(tee *)`) ride review/verify only, add no
+//        allow rows, and leak into no other face. They are hygiene, NOT a
+//        write-face boundary — the judge is the per-round worktree probe
+//        (spec `acp-tool-permission-policy`); a prefix rule cannot express
+//        `echo x > f` / `python -c "open(...,'w')"`.
 //
 //   node --test scripts/test-tool-face.mjs
 
@@ -29,6 +35,7 @@ const { validatePackManifest, RESOURCE_TOOL_FACES } = await import("../lib/pack-
 const { composeDescriptor } = await import("../lib/agent-serving.js");
 const { materializeAcpWorkspace } = await import("../agent-runner/compose-acp.js");
 const { toolFaceRules, TOOL_FACE_NAMES } = await import("../agent-runner/harness/acp-config-dir.js");
+const { evaluateToolCall } = await import("../claude/settings.js");
 
 const quiet = { log() {}, warn() {}, error() {}, info() {} };
 
@@ -63,10 +70,64 @@ test("(a) toolFaceRules('review') denies Edit/Write — read-only roles cannot e
   assert.ok(rules.deny.includes("Write"), "review must deny Write");
   assert.ok(rules.deny.includes("NotebookEdit"), "review must deny NotebookEdit");
   assert.ok(rules.deny.includes("Bash(git push *)"), "review must deny pushing");
+  // D4 hygiene rows (tide-role-write-face-lockdown): fewer slips, not a boundary.
+  assert.ok(rules.deny.includes("Bash(git commit *)"), "review must deny committing");
+  assert.ok(rules.deny.includes("Bash(tee *)"), "review must deny tee");
   assert.deepEqual(rules.allow, [], "review adds no allow rows");
 });
 
+test("(a) the shell-hygiene rows stay on review/verify; no other face inherits them", () => {
+  const hygiene = ["Bash(git commit *)", "Bash(tee *)"];
+  for (const id of ["review", "verify"]) {
+    const rules = toolFaceRules(id);
+    for (const r of hygiene) assert.ok(rules.deny.includes(r), `${id} must carry hygiene row ${r}`);
+    assert.deepEqual(rules.allow, [], `${id} gains no allow row from hygiene`);
+  }
+  // A hygiene row leaking into `code` would be the "tool face is a boundary"
+  // misreading in reverse: implementers must keep commit/tee.
+  for (const id of ["orchestrate", "docs", "code", "merge"]) {
+    const rules = toolFaceRules(id);
+    for (const r of hygiene) assert.ok(!rules.deny.includes(r), `${id} must NOT inherit hygiene row ${r}`);
+  }
+  // Prefix rules cannot express the write forms this change actually fears
+  // (`echo x > f`, `python -c "open(...,'w')"`), so the exact face is pinned
+  // here to keep it from growing a row that pretends to be a boundary: the
+  // judge is the collector's per-round worktree probe (spec
+  // `acp-tool-permission-policy`), and this table must stay honest about it.
+  const expected = ["Edit", "Write", "NotebookEdit", "Bash(git push *)", "Bash(git commit *)", "Bash(tee *)"];
+  for (const id of ["review", "verify"]) {
+    assert.deepEqual(toolFaceRules(id), { allow: [], deny: expected },
+      `${id}: exact read-only face — three edit denies, three shell-hygiene denies, no allow`);
+  }
+});
+
+test("(a) the hygiene rows actually fire in the matcher — and do NOT pretend to stop a shell write", () => {
+  // The table carrying a string is not evidence: the judge is `evaluateToolCall`.
+  // Assert the two rows deny in the matcher, so a matcher that stopped honoring
+  // the `Bash(<prefix> *)` form could not leave this suite green.
+  const bash = (face, command) => evaluateToolCall(face, { tool: "Bash", input: { command } });
+  for (const face of ["review", "verify"]) {
+    for (const command of ["git commit -m \"wip\"", "git commit", "git commit --amend", "tee notes/r.md", "tee -a f"]) {
+      assert.deepEqual(bash(face, command), { decision: "deny", rule: command.startsWith("git commit") ? "Bash(git commit *)" : "Bash(tee *)" },
+        `${face} must refuse \`${command}\``);
+    }
+    // The honesty half (D4): these are HYGIENE, not a boundary. The write forms
+    // this change actually fears have no deniable prefix, so they must still be
+    // `pass` — a green row here must never be read as "review cannot write".
+    for (const command of ["echo x >> src/app.py", "cat > notes/r.md <<'EOF'", "python -c \"open('src/app.py','w')\"", "sh -c 'echo x > f'"]) {
+      assert.deepEqual(bash(face, command), { decision: "pass", rule: null },
+        `${face}: \`${command}\` must stay pass — the tool face is not a write-face boundary`);
+    }
+  }
+  // Implementers keep both: a leak would silently turn `code` into a read-only lane.
+  for (const command of ["git commit -m ok", "tee log.txt"]) {
+    assert.deepEqual(bash("code", command), { decision: "pass", rule: null }, `code must keep \`${command}\``);
+  }
+});
+
 test("(a) the six faces match design D2 exactly and verify mirrors review", () => {
+  // orchestrate keeps the pre-hygiene face on purpose: the D4 shell rows are
+  // review/verify-only and must not leak into any other lane.
   assert.deepEqual(toolFaceRules("orchestrate"), {
     allow: [],
     deny: ["Edit", "Write", "NotebookEdit", "Bash(git push *)"],
@@ -261,7 +322,7 @@ test("(e) a materialized review role reads back as `unverified`, never `effectiv
   assert.equal(spec.toolFace.toolFace, "review", "the declared face is reported");
   assert.equal(spec.toolFace.toolSettingsPath, path.join(spec.workspace, ".claude", "settings.json"),
     "the read face names the file the harness will read");
-  assert.deepEqual(spec.toolFace.effectiveRules.deny, ["Edit", "Write", "NotebookEdit", "Bash(git push *)"]);
+  assert.deepEqual(spec.toolFace.effectiveRules.deny, ["Edit", "Write", "NotebookEdit", "Bash(git push *)", "Bash(git commit *)", "Bash(tee *)"]);
   assert.deepEqual(spec.toolFace.lastDenials, [], "nothing has been refused yet");
   assert.equal(spec.toolFace.verified, false, "written ≠ enforced");
   assert.equal(spec.toolFace.status, "unverified", "the read face must not claim `effective` before a refusal");
