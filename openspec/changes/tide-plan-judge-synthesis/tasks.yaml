@@ -1,0 +1,53 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-plan-judge-synthesis
+    harness: claude
+    files:
+      - server/tide-task-plan.js
+      - test/tide-plan-judge-synthesis.test.mjs
+    acceptance:
+      - id: synthesis-tests-green
+        kind: command-succeeds
+        command: node --test test/tide-plan-judge-synthesis.test.mjs
+      - id: existing-plan-tests-not-regressed
+        kind: command-succeeds
+        command: node --test test/tide-admit.test.mjs
+    cls: codeable
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: tide-plan-judge-synthesis
+    needs: ["1.1"]
+    harness: claude
+    files:
+      - scripts/tide.mjs
+      - server/tide-task-plan.js
+    acceptance:
+      - id: admit-tests-green
+        kind: command-succeeds
+        command: node --test test/tide-plan-judge-synthesis.test.mjs
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: tide-plan-judge-synthesis
+    needs: ["1.2"]
+    files: []
+    acceptance:
+      - id: reviewed
+        kind: command-succeeds
+        command: npx openspec validate tide-plan-judge-synthesis --strict
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-plan-judge-synthesis
+    needs: ["2.1"]
+    files: []
+    acceptance:
+      - id: in-flight-changes-build-clean
+        kind: command-succeeds
+        command: node --test test/tide-plan-judge-synthesis.test.mjs
+    cls: codeable
