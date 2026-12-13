@@ -310,7 +310,16 @@ function main() {
     try {
       const out = execFileSync("node", [path.join(REPO, "scripts", "tide-inspect.mjs"), "--apply"], { encoding: "utf8", timeout: 60_000 });
       if (!/healed=0 /.test(out)) console.log(`tide drive: inspect — ${out.trim().split("\n")[0]}`);
-    } catch { /* inspection is best-effort; planning continues */ }
+    } catch (e) {
+      // A NON-ZERO inspect exit is its VERDICT (issues found / probe failed),
+      // not an infra hiccup: 12-13 review BLOCK caught this catch swallowing
+      // the board-probe verdict whole (probe rc!=0 → exit 1 → stderr/stdout
+      // dropped). Surface the verdict on stdout AND keep planning alive —
+      // best-effort healing, never-silent reporting.
+      const out = `${e?.stdout ?? ""}${e?.stderr ?? ""}`.trim();
+      console.error(`tide drive: inspect 判红（exit ${e?.status ?? "?"}）——照常规划，如实上报：`);
+      for (const line of out.split("\n").slice(0, 8)) console.error(`  [inspect] ${line}`);
+    }
   }
   // Change inventory: every change with live cards, newest waves only matter
   // because task_id is the ledger's primary key.
