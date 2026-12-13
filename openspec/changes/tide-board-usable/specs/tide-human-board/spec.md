@@ -67,3 +67,22 @@ attention 面 SHALL 允许展开任一卡片查看其事件时间线（按 at �
 
 - **WHEN** intervention.available=false
 - **THEN** 管理动作入口禁用并显示服务端 reason，MUST NOT 隐藏成「入口不存在」
+
+### Requirement: 首屏按动作紧迫度分三档（act/watch/wait），wait 默认折叠
+
+看板首屏 SHALL 按「该你动 / 在跑 / 在等」三档组织：act=blocked+failed 且存在非 ci 缺失项（全展开、按 change 分组）；watch=running（小卡平铺、无动作按钮）；wait=只缺 ci 的卡与 awaiting-verdict（默认折叠成一行，行内必须含计数与最新判词时间）。story 全景与活动流降为第二屏 tab。
+
+#### Scenario: 133 张等判词不占首屏
+
+- **WHEN** 台账有 133 张只缺 ci 的卡
+- **THEN** 首屏 wait 档显示一行「等 CI 判词 · N 张 · 最新判词 X 分钟前」并可展开；MUST NOT 133 行平铺
+
+#### Scenario: act 按 change 分组
+
+- **WHEN** 首屏渲染 blocked/failed 卡
+- **THEN** 按 change 分组呈泳道，组头显示计数；每卡卡面含 change、卡 id、角色、age、缺失项原文
+
+#### Scenario: 负例——wait 行缺心跳
+
+- **WHEN** reader 最近判词时间读不到
+- **THEN** wait 行显示「判据源状态未知」，MUST NOT 显示成「0 分钟前」（假新鲜）
