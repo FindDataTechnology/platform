@@ -104,6 +104,20 @@ for (const [label, open] of [["memory", () => createMemoryStore()], ["sqlite", (
     if (store.__dir) rmSync(store.__dir, { recursive: true, force: true });
   });
 
+  test(`${label}: an allowEqual transition that ADVANCES the version moves the fence column`, async () => {
+    // Reopen (lease-binding:107) writes a closed v5 record back to v6 through
+    // allowEqual. The SQL backends used to leave lease_version at 5 while
+    // record_json said 6 — the fence then judged by a stale column.
+    const store = open();
+    await store.upsertSession(keyA, { acpSessionId: "acp-r", leaseId: "lease-1", status: "closed" }, 5);
+    const reopened = await store.upsertSession(keyA, { acpSessionId: "acp-r", leaseId: "lease-2", status: "active" }, 6, { allowEqual: true });
+    assert.equal(reopened.ok, true);
+    assert.equal(reopened.record.status, "active");
+    assert.equal(reopened.record.leaseVersion, 6);
+    assert.equal((await store.getSession(keyA)).leaseVersion, 6);
+    if (store.__dir) rmSync(store.__dir, { recursive: true, force: true });
+  });
+
   test(`${label}: export → import keeps the acp session id, and import respects the fence`, async () => {
     const store = open();
     await store.upsertSession(keyA, {

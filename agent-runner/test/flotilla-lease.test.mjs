@@ -229,9 +229,20 @@ test("the sqlite backend drives the same state machine (real file, real SQL)", a
 });
 
 test("leaseFactsFromTask reads the claim row without inventing a version", () => {
-  assert.deepEqual(leaseFactsFromTask({ claimId: 12, attempt: 4 }), { leaseId: "12", leaseVersion: 4 });
-  assert.deepEqual(leaseFactsFromTask({ claim: { claimId: 7, attempt: 2 } }), { leaseId: "7", leaseVersion: 2 });
-  assert.deepEqual(leaseFactsFromTask({}), { leaseId: null, leaseVersion: 0 });
+  assert.deepEqual(leaseFactsFromTask({ claimId: 12, attempt: 4 }), { leaseId: "12", leaseVersion: 4, claimHeartbeatAt: null });
+  assert.deepEqual(leaseFactsFromTask({ claim: { claimId: 7, attempt: 2 } }), { leaseId: "7", leaseVersion: 2, claimHeartbeatAt: null });
+  assert.deepEqual(leaseFactsFromTask({}), { leaseId: null, leaseVersion: 0, claimHeartbeatAt: null });
+  // The claim's heartbeat is carried, never fabricated (task 14.5).
+  assert.deepEqual(
+    leaseFactsFromTask({ claimId: 12, attempt: 4, claim: { heartbeat_at: 1_750 } }),
+    { leaseId: "12", leaseVersion: 4, claimHeartbeatAt: 1_750 },
+  );
+  // The REAL task shape: lib/wave-ledger.js rowToTask() puts the claim's
+  // heartbeat at `heartbeatAt` on the task itself, not under `claim`.
+  assert.deepEqual(
+    leaseFactsFromTask({ claimId: 12, attempt: 4, heartbeatAt: 1_900 }),
+    { leaseId: "12", leaseVersion: 4, claimHeartbeatAt: 1_900 },
+  );
 });
 
 test("closed + higher-version takeover refuses (4th path: takeover must not resurrect)", async () => {
