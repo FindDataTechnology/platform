@@ -783,6 +783,15 @@ export function reclaimAndRegister(
   const out = { registered: [], reclaimed: [], skipped: [], skipBlocked: [], forced: [], error: null };
   for (const b of built) {
     const existing = getTask(b.taskId);
+    // Snapshot alignment FIRST, for every existing row, before any decision:
+    // the row's embedded card is what the gate judges, and a keeper path
+    // (skip/blocked) never re-registers — measured twice (finddata-39): a skip
+    // kept the row froze the snapshot, and after the fix a row judged BLOCK by
+    // its OLD acceptance never reached the skip path at all, freezing again.
+    // Only the card column moves; status/trail/claims are untouched.
+    if (existing && typeof refreshCardSnapshot === "function") {
+      try { refreshCardSnapshot(b.taskId, b.card); } catch { /* best-effort */ }
+    }
     const forced = forceRedo instanceof Set ? forceRedo.has(b.taskId) : (forceRedo ?? []).includes(b.taskId);
     // tide-blocked-reclaim-guard: the tree probe is per-card (the change dir vs
     // the card's latest block event); a caller without a probe passes null and
@@ -818,13 +827,6 @@ export function reclaimAndRegister(
     if (action === "skip_ci_pending") {
       out.skipCiPending = (out.skipCiPending ?? []);
       out.skipCiPending.push(b.taskId);
-      // A skip keeps the ROW, so the row's embedded card snapshot would freeze
-      // at its last (re)registration forever — a later tasks.yaml edit then
-      // never reaches the gate (measured 2026-12-14, finddata-39: accounting
-      // 1.2 judged against a stale no-idle-spin acceptance after its yaml was
-      // fixed). Refresh the card face in place; everything else about the row
-      // (status, trail, claims) is untouched.
-      try { refreshCardSnapshot?.(b.taskId, b.card); } catch { /* best-effort */ }
       log(`${b.change}: ${b.taskId} 等 CI 判词（gate 唯一缺项 ci）——跳过重跑（快照覆盖或合并后由 reader/steward 接）`);
       recordEvent?.(b.taskId, "task.skip_ci_pending", { detail: { change: b.change, reason: "gate_missing_ci_only", status: existing?.status ?? null } });
       continue;
