@@ -19,8 +19,22 @@
 3. 每条失败项都带稳定 code（`LINEAGE_VERDICT_NOT_PASS` 等），构建器与 CI 可指名到项，
    而不是只给一句「missing」。
 4. 产物路径检查是可选的（`--require-artifacts`）：构建机验实物，评审机只验 metadata。
+5. 判定输入改为**入库台账 `notes/*-verdict.md` 优先、本地报告 `reports/*.md` 回退**。
+   `reports/` 在本仓被 `.gitignore` 忽略（结项报告产物），干净 worktree / CI 里根本不存在；
+   若闸只读 reports/，则「lineage 通过」这一状态在 CI 上永远无法表达（永远 fail-closed 到
+   「报告缺失」），判据在真实构建面触发不了。人类可读复核报告仍留在 reports/，不入库。
+6. 必填字段按类型校验：路径 / 模型标识必须是**非空字符串**，非字符串（数字 / 列表 / 对象）
+   报 `QUANT_FIELD_INVALID`，不再只查 `is None / == ""`。旧口径下
+   `{"awq": {"path": 12345}, "adapter_path": {...}}` 配 lineage/ab 双 pass 会返回
+   `passed: true`——`--require-artifacts` 的 isinstance 判断把非字符串路径静默跳过，
+   等于 manifest 校验没生效（与 3.1 `validate-manifest.py` 修过的 digest 静默放行同类）。
+7. `pass` 判定必须附非空 `reviewed_at`，且审计时间随 gate 结果回传
+   （`lineage_reviewed_at` / `ab_eval_reviewed_at`）：否则「按哪天的口径放行」不可追踪。
+   缺 reviewed_at 报 `*_REVIEWED_AT_MISSING`，不默认今天。
+8. manifest 读取的非 `FileNotFoundError` IO 错误（目录 / 权限 / 非 UTF-8）折叠为
+   `QUANT_MANIFEST_UNPARSEABLE`，不把 Python 栈抛给构建器——每个失败项都要有稳定 code。
 
-gate-verdict 块格式（报告内任一位置，多次出现取**最后**一条，便于追加更新）:
+gate-verdict 块格式（台账/报告内任一位置，多次出现取**最后**一条，便于追加更新）:
 
     <!-- gate-verdict: {"lineage_verdict": "fail", "ab_eval_verdict": "not_measured",
                         "reviewed_at": "2026-12-06", "scope": "judge_c,drafter_a"} -->
@@ -34,24 +48,35 @@ import json
 import re
 import sys
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 VERDICT_BLOCK_RE = re.compile(r"<!--\s*gate-verdict:\s*(\{.*?\})\s*-->", re.DOTALL)
 ALLOWED_VERDICTS = ("pass", "fail", "not_measured")
 VERDICT_KEYS = ("lineage_verdict", "ab_eval_verdict")
 
+# 决策台账：随仓入库，干净检出 / CI 也读得到（判定输入的第一来源）。
+LINEAGE_LEDGER = "notes/0.1-lineage-gate-verdict.md"
+AB_EVAL_LEDGER = "notes/1.2-model-ab-eval-verdict.md"
+# 人类可读证据报告：本地产物，`.gitignore` 忽略 reports/，不入库；台账缺失时回退读它。
 LINEAGE_REPORT = "reports/0.1-lineage-gate-review.md"
 AB_EVAL_REPORT = "reports/1.2-model-ab-eval.md"
+LINEAGE_SOURCES: Tuple[str, ...] = (LINEAGE_LEDGER, LINEAGE_REPORT)
+AB_EVAL_SOURCES: Tuple[str, ...] = (AB_EVAL_LEDGER, AB_EVAL_REPORT)
 
-# quantization-manifest.json 必填路径（AWQ + GGUF 两条私有推理路径都要打通）
-REQUIRED_QUANT_FIELDS = (
+# quantization-manifest.json 必填字段（AWQ + GGUF 两条私有推理路径都要打通）。
+# 路径 / 模型标识是字符串；`verified` 是布尔。两类必须分开校验——合成一个「truthy 即可」的
+# 列表会让 `path: 12345`、`adapter_path: {...}` 这类垃圾值与真路径等价通过。
+REQUIRED_QUANT_STRING_FIELDS = (
     "base_model",
     "adapter_path",
     "quantization.awq.path",
-    "quantization.awq.verified",
     "quantization.gguf.path",
+)
+REQUIRED_QUANT_BOOL_FIELDS = (
+    "quantization.awq.verified",
     "quantization.gguf.verified",
 )
+REQUIRED_QUANT_FIELDS = REQUIRED_QUANT_STRING_FIELDS + REQUIRED_QUANT_BOOL_FIELDS  # 字段全集
 REQUIRED_FORMATS = ("awq", "gguf")
 
 
@@ -101,11 +126,32 @@ def get_nested(obj: Any, dotted: str) -> Any:
     return cur
 
 
-def _check_report(change_root: Path, rel_path: str, verdict_key: str,
-                  code_prefix: str) -> Tuple[List[GateItem], Optional[Dict[str, Any]]]:
-    path = change_root / rel_path
-    if not path.is_file():
-        return [item(f"{code_prefix}_REPORT_MISSING", rel_path)], None
+def _first_existing(change_root: Path, rel_paths: Sequence[str]) -> Optional[Path]:
+    """按优先级返回第一个存在的文件；都不存在返回 None。"""
+    for rel_path in rel_paths:
+        candidate = change_root / rel_path
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def _check_verdict(
+    change_root: Path,
+    rel_paths: Sequence[str],
+    verdict_key: str,
+    code_prefix: str,
+) -> Tuple[List[GateItem], Optional[Dict[str, Any]]]:
+    """按优先级取第一个存在的台账/报告，校验其 gate-verdict 块。
+
+    台账（`notes/`，入库）优先于报告（`reports/`，本地证据）：决策必须随仓可读，
+    否则干净检出 / CI 里永远判不出 pass 状态。
+    """
+    path = _first_existing(change_root, rel_paths)
+    if path is None:
+        return [
+            item(f"{code_prefix}_REPORT_MISSING", "不存在: " + " 或 ".join(rel_paths))
+        ], None
+    rel_path = path.relative_to(change_root).as_posix()
     verdict, problem = parse_gate_verdict(path.read_text(encoding="utf-8", errors="replace"))
     if verdict is None:
         return [item(f"{code_prefix}_VERDICT_MISSING", f"{rel_path}: {problem}")], None
@@ -121,15 +167,26 @@ def _check_report(change_root: Path, rel_path: str, verdict_key: str,
                 f" (reviewed_at={verdict.get('reviewed_at', 'unknown')})",
             )
         ], verdict
+    # pass 必须带审计时间：没有 reviewed_at 的 pass 块无法回答「按哪天的口径放行」，
+    # 构建日志也留不下审计痕迹。缺失即红（fail-closed），不默认今天。
+    reviewed_at = verdict.get("reviewed_at")
+    if not isinstance(reviewed_at, str) or not reviewed_at.strip():
+        return [
+            item(
+                f"{code_prefix}_REVIEWED_AT_MISSING",
+                f"{rel_path}: {verdict_key}=pass 但 reviewed_at 缺失/非字符串"
+                f"（{reviewed_at!r}），审计时间不可追踪",
+            )
+        ], verdict
     return [], verdict
 
 
 def check_lineage(change_root: Path) -> Tuple[List[GateItem], Optional[Dict[str, Any]]]:
-    return _check_report(change_root, LINEAGE_REPORT, "lineage_verdict", "LINEAGE")
+    return _check_verdict(change_root, LINEAGE_SOURCES, "lineage_verdict", "LINEAGE")
 
 
 def check_ab_eval(change_root: Path) -> Tuple[List[GateItem], Optional[Dict[str, Any]]]:
-    return _check_report(change_root, AB_EVAL_REPORT, "ab_eval_verdict", "AB_EVAL")
+    return _check_verdict(change_root, AB_EVAL_SOURCES, "ab_eval_verdict", "AB_EVAL")
 
 
 def check_quantization_manifest(
@@ -145,9 +202,21 @@ def check_quantization_manifest(
 
     failures: List[GateItem] = []
 
-    for field in REQUIRED_QUANT_FIELDS:
+    for field in REQUIRED_QUANT_STRING_FIELDS:
         value = get_nested(manifest, field)
         if value is None or value == "":
+            failures.append(item("QUANT_FIELD_MISSING", field))
+        elif not isinstance(value, str) or not value.strip():
+            # 非字符串（数字 / 列表 / 对象 / 布尔）或纯空白：不是路径，不静默放行。
+            failures.append(
+                item(
+                    "QUANT_FIELD_INVALID",
+                    f"{field}={value!r}（必须是非空字符串，实际 {type(value).__name__}）",
+                )
+            )
+
+    for field in REQUIRED_QUANT_BOOL_FIELDS:
+        if get_nested(manifest, field) is None:
             failures.append(item("QUANT_FIELD_MISSING", field))
 
     for fmt in REQUIRED_FORMATS:
@@ -174,7 +243,8 @@ def check_quantization_manifest(
                 )
         if require_artifacts:
             artifact = block.get("path")
-            if isinstance(artifact, str) and artifact:
+            # 非字符串路径已在必填字段环节报 QUANT_FIELD_INVALID，这里只查字符串路径的实物。
+            if isinstance(artifact, str) and artifact.strip():
                 artifact_path = Path(artifact)
                 if not artifact_path.is_absolute():
                     artifact_path = change_root / artifact_path
@@ -188,6 +258,11 @@ def load_manifest(path: Path) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
         return json.loads(path.read_text(encoding="utf-8")), None
     except FileNotFoundError:
         return None, "文件不存在"
+    except (OSError, UnicodeDecodeError) as exc:
+        # 目录（IsADirectoryError）/ 权限 / 非 UTF-8：旧口径只捕 FileNotFoundError +
+        # JSONDecodeError，把 `<dir>` 当 manifest 会抛栈（EXIT=1 但没有稳定 code），
+        # 破坏「每条失败项带 code」的契约。这里统一折叠为不可解析，fail-closed。
+        return None, f"读取失败: {type(exc).__name__}: {exc}"
     except json.JSONDecodeError as exc:
         return None, f"JSON 解析失败: {exc}"
 
@@ -215,6 +290,9 @@ def evaluate_gate(
         "failures": [dict(f) for f in failures],
         "lineage_verdict": (lineage_verdict or {}).get("lineage_verdict"),
         "ab_eval_verdict": (ab_verdict or {}).get("ab_eval_verdict"),
+        # 审计时间随结果回传：构建日志据此留痕，不必回读台账。
+        "lineage_reviewed_at": (lineage_verdict or {}).get("reviewed_at"),
+        "ab_eval_reviewed_at": (ab_verdict or {}).get("reviewed_at"),
         "manifest_present": manifest is not None,
         "require_artifacts": require_artifacts,
     }
@@ -225,7 +303,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         description="量化产物准入闸：未审 / 未评测 / 未验证的产物不得入包"
     )
     parser.add_argument("manifest", help="quantization-manifest.json")
-    parser.add_argument("change_root", help="change 根目录（含 reports/）")
+    parser.add_argument("change_root", help="change 根目录（含 notes/ 决策台账与 reports/ 证据报告）")
     parser.add_argument(
         "--require-artifacts",
         action="store_true",
