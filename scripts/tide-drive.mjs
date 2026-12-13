@@ -42,6 +42,8 @@ import { existsSync, readdirSync, openSync, readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { runGapScan } from "./lib/blueprint-gap-scan.mjs";
+import { loadTaskPlanFile, planCardSpecs } from "../server/tide-task-plan.js";
+import { planRevives } from "./lib/revive-failed.mjs";
 
 const REPO = process.env.TIDE_DRIVE_REPO || process.cwd();
 const DB = process.env.TIDE_DB || path.join(os.homedir(), ".facet", "tide.db");
@@ -85,13 +87,13 @@ function sql(query) {
 function ledgerRow(changeId, statuses = "'ready','queued','offered','running'") {
   // Aggregate the change's cards across ALL waves (cross-wave admit rule).
   const rows = sql(
-    `SELECT task_id, status, kind, needs FROM task_ledger
+    `SELECT task_id, status, kind, needs, updated_at FROM task_ledger
       WHERE change_id='${changeId.replace(/'/g, "''")}'
         AND status IN (${statuses})`,
   );
   return rows.map((r) => {
-    const [taskId, status, kind, needs] = r.split("|");
-    return { taskId, status, kind, needs: needs || "" };
+    const [taskId, status, kind, needs, updatedAt] = r.split("|");
+    return { taskId, status, kind, needs: needs || "", updatedAt: Number(updatedAt) || 0 };
   });
 }
 
@@ -329,19 +331,45 @@ export function planRound({ changes, rework = false, firstDispatch = false, stew
         t.status === "blocked"
         && (t.kind === "review" || t.kind === "verify")
         && !t.taskId.endsWith("--merge"));
+      // Blocked IMPLEMENT cards (b7 19:25 2026-12-13): a second orphan shape —
+      // pool skips blocked, and the judgement filters above only cover review/
+      // verify rows, so an implement card blocked on a STALE ci verdict (the
+      // red run was a test fixed hours earlier in main; its own delivery commit
+      // can never turn green) deadlocks its whole change: measured on
+      // add-worktree-lifecycle (2.1 blocked on 1.1's stale red). Rework-able
+      // only when the block is old enough to pre-date today's fixes (>) and
+      // the change has NO done implement card to lose — a redo re-runs the
+      // implementer, which is exactly what the audit trail expects.
+      const staleBlockedImplement = (c.cards ?? []).filter((t) =>
+        t.status === "blocked"
+        && (t.kind === "implement" || !t.kind)
+        && !t.taskId.endsWith("--merge")
+        && t.updatedAt > 0
+        && Date.now() - t.updatedAt > 45 * 60 * 1000);
       // A filed BLOCK verdict row is a rework signal when judgement work is
       // still pending on it. When every judgement card is DONE, the block was
       // superseded by the final pass — a STALE row (measured 23:54: an 19:26
       // block force-redid six done cards on two healthy changes).
       const judgementPending = (c.cards ?? []).some((t) => (t.kind === "review" || t.kind === "verify") && t.status !== "done" && !t.taskId.endsWith("--merge"));
       const verdictBlocked = blockedJudgement.length === 0 && c.reviewVerdict === "block" && judgementPending;
-      if (blockedJudgement.length === 0 && !verdictBlocked) { skip.push({ changeId: c.changeId, reason: "no blocked review/verify card in rework round" }); continue; }
-      launch.push({ changeId: c.changeId, mode: "rework", redo: (c.implementIds ?? []), priority: c.priority ?? 0 });
+      if (blockedJudgement.length === 0 && !verdictBlocked && staleBlockedImplement.length === 0) { skip.push({ changeId: c.changeId, reason: "no blocked review/verify card in rework round" }); continue; }
+      // Stale-blocked implement cards join the redo set: old rows are reclaimed
+      // in place by reclaimDecision ("reclaim" for any non-done status).
+      const staleIds = staleBlockedImplement.map((t) => t.taskId);
+      launch.push({ changeId: c.changeId, mode: "rework", redo: [...new Set([...(c.implementIds ?? []), ...staleIds])], priority: c.priority ?? 0 });
       continue;
     }
     const live = (c.cards ?? []).filter((t) => ["ready", "queued", "offered"].includes(t.status));
     const nonMerge = live.filter((t) => t.kind !== "review" || !t.taskId.endsWith("--merge"));
     const mergeDue = live.some((t) => t.taskId.endsWith("--merge") && (t.status === "ready" || t.status === "offered"));
+    // Plan gap beats every other verdict: with a declared-but-rowless card the
+    // ledger can never show the change complete and admit can never pass, no
+    // matter which round runs. Re-dispatch registers the missing rows (done
+    // cards skip) — see planGaps at the inventory site.
+    if ((c.planGaps ?? []).length > 0 && !steward) {
+      launch.push({ changeId: c.changeId, mode: "first_dispatch", priority: c.priority ?? 0, planGaps: c.planGaps });
+      continue;
+    }
     if (steward) {
       // A steward round ONLY closes merge cards whose admission passes — it is
       // never a pool round (bug 19:17: admitted changes fell through to pool).
@@ -407,10 +435,61 @@ function reclaimOrphans({ maxAgeMs = 45 * 60 * 1000 } = {}) {
   return reclaimed;
 }
 
+// Revive ENVIRONMENT-failed cards in place (b7 2026-12-13): see
+// scripts/lib/revive-failed.mjs for the WHY and the narrow signature list.
+// Runs BEFORE planning so revived rows enter the same round the pool sees.
+function reviveEnvFailed() {
+  const rows = sql(
+    "SELECT task_id, change_id FROM task_ledger WHERE status='failed' AND change_id IS NOT NULL",
+  );
+  if (rows.length === 0) return [];
+  const cards = rows.map((row) => {
+    const [taskId, changeId] = row.split("|");
+    // Merge both evidence shapes (settle error AND the failed transition's
+    // reason): the steward probe fails a card AFTER its turn, so its only
+    // evidence is the transition detail.
+    let lastSettleDetail = null;
+    try {
+      const settle = sql(
+        `SELECT detail FROM task_events WHERE task_id='${taskId.replace(/'/g, "''")}' AND kind='task.settled' ORDER BY at DESC LIMIT 1`,
+      )[0];
+      const transition = sql(
+        `SELECT detail FROM task_events WHERE task_id='${taskId.replace(/'/g, "''")}' AND kind='task.transition' AND json_extract(detail,'$.to')='failed' ORDER BY at DESC LIMIT 1`,
+      )[0];
+      const settleDetail = settle ? JSON.parse(settle) : {};
+      const transitionDetail = transition ? JSON.parse(transition) : {};
+      lastSettleDetail = { ...transitionDetail, ...settleDetail, evidenceRef: settleDetail.evidenceRef ?? null, reason: transitionDetail.reason ?? settleDetail.reason ?? null };
+    } catch { /* unreadable trail = no evidence = no revive */ }
+    return { taskId, changeId, status: "failed", lastSettleDetail };
+  });
+  const reviveCounts = new Map();
+  for (const row of sql(
+    "SELECT task_id, COUNT(*) FROM task_events WHERE kind='task.requeue' AND json_extract(detail,'$.reason')='env_failure_revive' GROUP BY task_id",
+  )) {
+    const [taskId, n] = row.split("|");
+    reviveCounts.set(taskId, Number(n) || 0);
+  }
+  const plan = planRevives(cards, { reviveCounts });
+  const revived = [];
+  for (const r of plan) {
+    try {
+      execFileSync("node", [path.join(REPO, "scripts", "tide.mjs"), "requeue", r.taskId, "--reason", "env_failure_revive", "--db", DB], { encoding: "utf8", timeout: 30_000, stdio: "ignore" });
+      revived.push(r);
+    } catch (e) {
+      console.error(`tide drive: 复活 ${r.taskId} 失败（${r.signature}）：${String(e?.message ?? e).slice(0, 160)}`);
+    }
+  }
+  return revived;
+}
+
 async function main() {
   if (!existsSync(DB)) { console.error(`tide drive: ledger missing at ${DB}`); return 2; }
   const orphans = dryRun ? [] : reclaimOrphans({});
   if (orphans.length) console.log(`tide drive: 回收 ${orphans.length} 张孤儿 running 卡（runner 已死、会话槽已泄漏）：${orphans.join(", ")}`);
+  if (!dryRun) {
+    const revived = reviveEnvFailed();
+    if (revived.length) console.log(`tide drive: 复活 ${revived.length} 张环境级失败卡（failed→ready 原位，证据：${revived.map((r) => `${r.taskId.slice(0, 40)}(${r.signature},第${r.revives + 1}次)`).join("; ")}）`);
+  }
   // Full periodic inspection (user 12-12): superset of reclaimOrphans — also
   // heals terminal-task budget rows. Runs BEFORE planning so the WIP count the
   // planner sees is the real one.
@@ -439,6 +518,36 @@ async function main() {
   let changeIds = [...new Set(sql(
     `SELECT DISTINCT change_id FROM task_ledger WHERE status IN (${statusFilter}) AND change_id IS NOT NULL`,
   ))];
+  // Plan-gap sweep (b7 19:10 2026-12-13): a change whose plan declares a card
+  // the ledger never had is invisible to EVERY status-filtered round — its
+  // existing rows are all done/blocked, so the pool filter above excludes it
+  // and nothing heals it (measured: three changes deadlocked on missing
+  // review rows for 10+ hours). Union in every un-archived plan change whose
+  // declared ids are not all in the ledger; the planGaps branch below then
+  // re-dispatches it through the same register path first-dispatch uses.
+  if (!reworkMode && !firstDispatchMode) {
+    const dir = path.join(REPO, "openspec", "changes");
+    const ledgerByChange = new Map();
+    for (const row of sql("SELECT change_id, task_id FROM task_ledger WHERE change_id IS NOT NULL")) {
+      const [cid, tid] = row.split("|");
+      if (!ledgerByChange.has(cid)) ledgerByChange.set(cid, new Set());
+      ledgerByChange.get(cid).add(tid);
+    }
+    if (existsSync(dir)) {
+      for (const d of readdirSync(dir, { withFileTypes: true })) {
+        if (!d.isDirectory() || d.name === "archive") continue;
+        if (!existsSync(path.join(dir, d.name, "tasks.yaml"))) continue;
+        if (archivedOf(d.name)) continue;
+        try {
+          const plan = loadTaskPlanFile(path.join(dir, d.name, "tasks.yaml"), { changeId: d.name });
+          const declared = planCardSpecs({ plan, changeId: d.name, taskIdPrefix: "bl" }).map((s) => s.taskId);
+          const have = ledgerByChange.get(d.name) ?? new Set();
+          if (declared.some((id) => !have.has(id))) changeIds.push(d.name);
+        } catch { /* unreadable plan = the dispatch round's complaint */ }
+      }
+      changeIds = [...new Set(changeIds)];
+    }
+  }
   if (firstDispatchMode) {
     // A change with a plan file but ZERO ledger rows can never be seen by the
     // pool round (it reads the ledger). Without ignition, proposer-filed
@@ -459,6 +568,27 @@ async function main() {
     // judgement card ready (the verdict row is the trigger, the card is where
     // the pending state lives).
     const cards = ledgerRow(changeId, reworkMode ? "'blocked','done','ready','offered'" : undefined);
+    // PLAN GAP (b7 19:05 2026-12-13): the plan file declares cards the ledger
+    // has no row for. Nothing used to heal this — first-dispatch only fires on
+    // changes with ZERO rows, rework only on BLOCKED review/verify rows, and
+    // steward only when admit already passes. A change whose review card was
+    // added to tasks.yaml after the implement card was registered therefore
+    // deadlocked all three rounds forever (`admit` missing [review] → steward
+    // skips "admit not passing"; rework skips "no blocked review/verify card";
+    // rows exist → first-dispatch skips). Re-dispatch is the heal: registration
+    // skips done cards and mints the missing ones (reclaimAndRegister).
+    let planGaps = [];
+    try {
+      const planFile = path.join(REPO, "openspec", "changes", changeId, "tasks.yaml");
+      if (existsSync(planFile) && !archivedOf(changeId)) {
+        const plan = loadTaskPlanFile(planFile, { changeId });
+        const planIds = planCardSpecs({ plan, changeId, taskIdPrefix: "bl" }).map((s) => s.taskId);
+        const haveIds = new Set(sql(
+          `SELECT task_id FROM task_ledger WHERE change_id='${changeId.replace(/'/g, "''")}'`,
+        ));
+        planGaps = planIds.filter((id) => !haveIds.has(id));
+      }
+    } catch { /* unreadable plan is the dispatch round's own complaint, not ours */ }
     // Redo targets: NON-done implement cards only (b7 23:58). An accepted card
     // (done) is re-opened ONLY by an operator's explicit --force-redo — a
     // scheduled round redo of done cards silently threw away six accepted
@@ -473,7 +603,7 @@ async function main() {
     const priority = Number(sql(
       `SELECT COALESCE(MAX(priority),0) FROM task_ledger WHERE change_id='${changeId.replace(/'/g, "''")}'`,
     )[0] ?? 0);
-    return { changeId, cards, implementIds, priority, neverRegistered: firstDispatchMode, archived: archivedOf(changeId), reviewVerdict: latestReviewVerdictOf(changeId) };
+    return { changeId, cards, implementIds, planGaps, priority, neverRegistered: firstDispatchMode, archived: archivedOf(changeId), reviewVerdict: latestReviewVerdictOf(changeId) };
   });
   // ci-only-pending cards are "waiting", not "work" — drop them from the card
   // set so the POOL planner sees the honest shape. Steward mode must NOT drop
@@ -614,6 +744,11 @@ async function main() {
     else filtered.push(p);
   }
   const live = liveCount();
+  // Plan-gap rescue is a mechanism-health action (same class as rework and
+  // ignition, user's 12-12 ruling): a change deadlocked on a row `admit` will
+  // never see must not queue behind pool capacity — measured 19:20 2026-12-13,
+  // three changes starved at free=0 for 10+ hours. Rescue launches alone are
+  // exempt from the pool ceiling; ordinary pool work still respects it.
   // Reserved slots (b7 12-12 22:35 L3): pool lanes saturated maxLive for hours
   // while 22 merge cards starved — steward/rework were capped by the same
   // ceiling, so the critical path never got a slot. Merge/rework are always
@@ -645,8 +780,12 @@ async function main() {
   // Target aims the pool back up; free-to-ceiling bounds it; --limit caps the round.
   // Steward/rework ignore the pool target — a reserve slot freed up is theirs to take.
   const want = stewardMode || reworkMode || firstDispatchMode ? ceiling : laneTarget != null ? Math.max(0, laneTarget - live) : ceiling;
+  // Rescue launches bypass the pool ceiling (see hasRescue above); normal
+  // pool work is still capped by free slots.
+  const rescues = filtered.filter((p) => (p.planGaps ?? []).length > 0);
+  const ordinary = filtered.filter((p) => (p.planGaps ?? []).length === 0);
   const free = Math.min(ceiling, want);
-  const planned = filtered.slice(0, Math.min(limit, free));
+  const planned = [...rescues, ...ordinary.slice(0, Math.max(0, Math.min(limit, free) - rescues.length))];
   const harness = harnessForRound();
 
   if (asJson) {

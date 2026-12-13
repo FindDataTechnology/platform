@@ -92,7 +92,7 @@ export function planOffers({ waveId, capacity = null, wipMultiplier = 2, now = D
 }
 
 /** Turn one task card into a ledger row (unique per task id, no defaults). */
-export function registerTideCard(card, { waveId = null, clusterId = null, priority = 0, now = Date.now() } = {}) {
+export function registerTideCard(card, { waveId = null, clusterId = null, priority = null, now = Date.now() } = {}) {
   const t = readTideTaskCard(card);
   // tide-task-plan-and-role-stages 2.1: a plan card carries its kind + needs on
   // source.tide (written by the plan-driven dispatcher). A legacy card carries
@@ -102,6 +102,10 @@ export function registerTideCard(card, { waveId = null, clusterId = null, priori
   const kind = typeof tide[TIDE_CARD_KIND_FIELD] === "string" && tide[TIDE_CARD_KIND_FIELD].trim()
     ? tide[TIDE_CARD_KIND_FIELD].trim()
     : "implement";
+  // Card-declared expedite level (tasks.yaml `priority:`), else the caller's
+  // argument, else 0. 用户 2026-12-13:「任务池没有加急的概念吗？」
+  const declaredPriority = Number(tide.priority);
+  const effPriority = priority != null ? priority : (Number.isFinite(declaredPriority) ? declaredPriority : 0);
   const needs = Array.isArray(tide[TIDE_CARD_NEEDS_FIELD])
     ? tide[TIDE_CARD_NEEDS_FIELD].filter((n) => typeof n === "string" && n.trim()).map((n) => n.trim())
     : [];
@@ -120,7 +124,7 @@ export function registerTideCard(card, { waveId = null, clusterId = null, priori
     [TASK_FIELDS.deliverable]: t[TASK_FIELDS.deliverable],
     kind,
     needs,
-    priority,
+    priority: effPriority,
     card,
     now,
   });

@@ -293,3 +293,95 @@ test("缺 priority 字段按 0 处理（真实旧行都是 DEFAULT 0）", async 
   ]);
   assert.equal(ranked[0].changeId, "expedited");
 });
+
+test("tasks.yaml 声明 priority 即可加急（plan → card → ledger 全链）", async () => {
+  const { normalizeTaskPlan } = await import("../server/tide-task-plan.js");
+  const raw = { tasks: [{ id: "1.1", kind: "implement", role: "tide-implementer", change: "demo", priority: 7, files: [], acceptance: [{ id: "a", kind: "command-succeeds", command: "true" }] }] };
+  const plan = normalizeTaskPlan(raw);
+  assert.equal(plan.errors.length, 0, JSON.stringify(plan.errors));
+  assert.equal(plan.tasks[0].priority, 7);
+});
+
+test("未声明 priority 默认 0（旧计划字节不变）", async () => {
+  const { normalizeTaskPlan } = await import("../server/tide-task-plan.js");
+  const raw = { tasks: [{ id: "1.1", kind: "implement", role: "tide-implementer", change: "demo", files: [], acceptance: [{ id: "a", kind: "command-succeeds", command: "true" }] }] };
+  const plan = normalizeTaskPlan(raw);
+  assert.equal(plan.tasks[0].priority, 0);
+});
+
+test("plan-gap 救援：plan 声明但台账缺行的卡触发 first_dispatch（三死锁 change 实测形态）", async () => {
+  const { launch, skip } = planRound({
+    changes: [
+      {
+        changeId: "tide-steward-agent-execution",
+        // 实现卡 done、merge 卡 blocked、review 卡（2.1）台账里根本没有行。
+        cards: [
+          { taskId: "bl-tide-steward-agent-execution--1.1", status: "done", kind: "implement" },
+          { taskId: "bl-tide-steward-agent-execution--merge", status: "blocked", kind: "review" },
+        ],
+        planGaps: ["bl-tide-steward-agent-execution--2.1"],
+        archived: null,
+        admitOk: false,
+      },
+    ],
+  });
+  const rescue = launch.find((l) => l.changeId === "tide-steward-agent-execution");
+  assert.ok(rescue, `plan-gap change must launch (got ${JSON.stringify({ launch, skip })}): admit can never pass while a declared card has no row, and no other round heals it`);
+  assert.equal(rescue.mode, "first_dispatch");
+  assert.deepEqual(rescue.planGaps, ["bl-tide-steward-agent-execution--2.1"]);
+});
+
+test("plan-gap 负例：无缺行时不走救援分支", async () => {
+  const { launch } = planRound({
+    changes: [
+      {
+        changeId: "healthy-change",
+        cards: [{ taskId: "bl-healthy-change--1.1", status: "done", kind: "implement" }],
+        planGaps: [],
+        archived: null,
+        admitOk: true,
+      },
+    ],
+  });
+  assert.equal(launch.filter((l) => l.changeId === "healthy-change" && l.mode === "first_dispatch").length, 0, "no gap → never first_dispatch");
+});
+
+test("rework 轮：陈旧的 blocked implement 卡触发返工（死锁形态：ci 旧红判据钉住）", async () => {
+  const old = Date.now() - 2 * 60 * 60 * 1000; // 2h 前 blocked
+  const { launch } = planRound({
+    rework: true,
+    changes: [
+      {
+        changeId: "add-worktree-lifecycle",
+        cards: [
+          { taskId: "bl-add-worktree-lifecycle--1.1", status: "blocked", kind: "implement", updatedAt: old },
+          { taskId: "bl-add-worktree-lifecycle--2.1", status: "blocked", kind: "review", updatedAt: old },
+        ],
+        implementIds: [],
+        archived: null,
+        admitOk: false,
+      },
+    ],
+  });
+  const r = launch.find((l) => l.changeId === "add-worktree-lifecycle");
+  assert.ok(r, "stale blocked implement card must trigger rework");
+  assert.equal(r.mode, "rework");
+  assert.ok(r.redo.includes("bl-add-worktree-lifecycle--1.1"), `redo must include the stale implement card (got ${JSON.stringify(r.redo)})`);
+});
+
+test("rework 轮负例：刚 blocked（<45min）的 implement 卡不触发返工", async () => {
+  const fresh = Date.now() - 5 * 60 * 1000; // 5min 前
+  const { launch } = planRound({
+    rework: true,
+    changes: [
+      {
+        changeId: "young-change",
+        cards: [{ taskId: "bl-young-change--1.1", status: "blocked", kind: "implement", updatedAt: fresh }],
+        implementIds: [],
+        archived: null,
+        admitOk: false,
+      },
+    ],
+  });
+  assert.equal(launch.filter((l) => l.changeId === "young-change").length, 0, "a fresh block is not stale yet");
+});

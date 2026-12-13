@@ -326,6 +326,9 @@ export function normalizeTaskPlan(raw, { changeId = null } = {}) {
     const agent = item.agent == null ? null : (typeof item.agent === "string" && item.agent.trim() ? item.agent.trim() : null);
     // Per-card harness (b7 00:06, tiering): large cards declare their harness.
     const harness = item.harness == null ? null : (typeof item.harness === "string" && item.harness.trim() ? item.harness.trim() : null);
+    // Expedite level (user 2026-12-13): >0 expedites, 0 normal, <0 defers.
+    // Shape-only: non-numeric is an error, not a silent 0.
+    const priority = item.priority == null ? 0 : Number(item.priority);
     // Evidence paths the card MUST read before judging (b7 18:15: product
     // acceptance note consumed by the reviewer/verifier). Whitelisted here or
     // the field is silently dropped before any prompt can carry it.
@@ -364,6 +367,7 @@ export function normalizeTaskPlan(raw, { changeId = null } = {}) {
       pack,
       agent,
       harness,
+      priority,
       inputs: inputs ?? [],
       // The rendered acceptance entries are validated by `validateAcceptance`.
       __index: index,

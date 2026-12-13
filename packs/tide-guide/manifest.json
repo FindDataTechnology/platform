@@ -1,7 +1,7 @@
 {
   "id": "tide-guide",
   "name": "潮汐使用指南",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "description": "在任何 AI harness 里驱动 tide（潮汐）backlog 波次：装完先自检（onboard：入口三级探测 + 档位判定）→ 派发（dispatch，含并行 lane 与跨仓成对派发）→ 看收敛与 gate 判定（status/ask）→ 合并准入 admit → gate pass 后收尾合并（merge）；改 tide 编制本身也有说明书（pack-change）。装完即得可 /调用的六段技能，不必打开 dashboard。",
   "tags": [
     "潮汐",
@@ -22,7 +22,8 @@
     },
     {
       "name": "tide-status",
-      "description": "看 tide 波次与任务的进度、读 gate 结论（能不能合）、按 taskId 读事件轨迹。当用户问 tide 进度/任务跑得怎样/为什么 blocked/gate 过没过/这波收了没时使用。"
+      "description": "看 tide 波次与任务的进度、读 gate 结论（能不能合）、按 taskId 读事件轨迹。当用户问 tide 进度/任务跑得怎样/为什么 blocked/gate 过没过/这波收了没时使用。",
+      "version": "1.7.0"
     },
     {
       "name": "tide-ask",
