@@ -192,6 +192,17 @@ function fileJudgeFixes(checks, snap) {
       for (const [name, body] of Object.entries(files)) {
         require("node:fs").writeFileSync(path.join(dir, name), body);
       }
+      // The skeleton must be COMMITTED: lanes read the repo, and an uncommitted
+      // change dir made the openspec gate answer "change directory incomplete:
+      // lacks proposal.md/specs/tasks" for the whole card (measured 2026-12-14:
+      // fix-ci-ci-20261214 --1.1 blocked on openspec after a clean implement).
+      try {
+        execFileSync("git", ["-C", REPO, "add", "--", `openspec/changes/${fix.changeId}/`], { stdio: "ignore", timeout: 30_000 });
+        execFileSync("git", ["-C", REPO, "-c", "user.name=tide-ci-reader", "-c", "user.email=tide-ci-reader@local", "-c", "commit.gpgsign=false",
+          "commit", "-q", "--no-verify", "-m", `change: ${fix.changeId} — CI 判官红自动立案（reader）`, "--", `openspec/changes/${fix.changeId}/`], { stdio: "ignore", timeout: 60_000 });
+      } catch (e) {
+        console.error(`tide-ci-reader: filed ${fix.changeId} but commit failed (lanes won't see it): ${e?.message ?? e}`);
+      }
       filed.push(fix);
     } catch (e) {
       console.error(`tide-ci-reader: could not file ${fix.changeId}: ${e?.message ?? e}`);
