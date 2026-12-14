@@ -57,8 +57,8 @@
 # 进入通道见 product-blueprints/README.md——本文件在人确认前只是提案箱里的草稿。
 #
 schema: product-blueprint/v1
-version: 2
-updated: 2026-12-14
+version: 3
+updated: 2026-12-15
 
 vision: >-
   政务信息流不再靠人肉巡检：每个来源的水位与实时健康状态机器可查，
@@ -274,6 +274,45 @@ user_stories:
         when: 导出
         then: 该条标注「取数时有效，现不可达」并保留快照，不静默剔除
 
+  # ── 信号消费面（2026-12-15 第二轮）──────────────────────────────────
+
+  - id: us-gov-watermark-api
+    title: 水位可机读——按来源取当前水位与更新时间
+    as_a: AI agent
+    i_want: 按来源读取当前水位与最近更新时间（机读字段）
+    so_that: 增量抓取脚本不用解析页面（us-gov-stream-diff 的上游）
+    status: draft
+    roles: [r-gov-analyst, r-ops-monitor]
+    domains: [gov-politics]
+    acceptance:
+      - id: acc-gov-wm-1
+        given: 某来源有连续水位记录
+        when: 机读请求水位
+        then: 返回当前水位值、对应条目 id 与更新时间，全部机读
+      - id: acc-gov-wm-2
+        given: 某来源从未成功抓取
+        when: 请求水位
+        then: 明确返回「无水位」状态，不返回 0 或空对象冒充
+
+  - id: us-gov-dossier-timeline
+    title: 实体档案的时间线可扩读
+    as_a: 领域研究员
+    i_want: 从档案页展开该实体的完整时间线（事件、来源、时间）
+    so_that: 判断演变有据可依（us-gov-entity-dossier 的下游）
+    status: draft
+    roles: [r-domain-researcher, r-gov-analyst]
+    domains: [gov-politics]
+    acceptance:
+      - id: acc-gov-tl-1
+        given: 某实体已有档案（us-gov-entity-dossier 的上游数据）
+        when: 展开时间线
+        then: 事件按时间排序，每条带来源；条数与档案计数一致
+      - id: acc-gov-tl-2
+        given: 存在来源冲突的两条记录
+        when: 查看时间线
+        then: 冲突被并排标注（两来源各自读数），不静默丢弃其一
+
+
 uses:
   domains:
     - gov-politics
@@ -283,6 +322,10 @@ uses:
     - KPIRow
 
 history:
+  - version: 3
+    date: 2026-12-15
+    note: >-
+      第二轮深度补 2 条（消费面与治理负例），锚 upstream 故事与 dossier 证据；纯增补。
   - version: 2
     date: 2026-12-15
     note: 深度增补 3 条故事（时点差分/告警分路/带出处导出——gap 7→4），draft 态待证据，deepen 链承接。

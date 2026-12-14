@@ -17,7 +17,7 @@
 # 不写 links（白名单只含本文件；接线归规划岗回合）。
 
 schema: product-blueprint/v1
-version: 2
+version: 3
 updated: 2026-12-15
 
 vision: >-
@@ -214,8 +214,49 @@ user_stories:
         when: 把其中一镜的提示词直接提交渲染
         then: 渲染任务接受该提示词并产出对应 asset，无需人工改写格式
 
+  # ── 产物管理与重制（2026-12-15 第二轮）──────────────────────────────
+
+  - id: us-jc-asset-list
+    title: 产物可按批次回查与重下载
+    as_a: 内容创作者
+    i_want: 按批次列出历史产物并重新下载
+    so_that: 出过的片不丢，可复用
+    status: draft
+    roles: [r-creator, r-agent]
+    domains: [video-creation]
+    acceptance:
+      - id: acc-jc-al-1
+        given: 多次生成产生的若干 asset（asset_id/file_path 形态，solves[0]）
+        when: 按批次列出
+        then: 每条带 asset_id、file_path 与生成时点；按 file_path 可重下载
+      - id: acc-jc-al-2
+        given: 某 asset 的 file_path 已失效（存储侧清理）
+        when: 列表回查
+        then: 该条明确标注产物不可取回，不给出 404 空响应冒充可下载
+
+  - id: us-jc-prompt-reproduce
+    title: 提示词与产物成对，可复现同一镜头
+    as_a: 内容创作者
+    i_want: 从一条产物回读当时的提示词与参数，并重跑复现相似结果
+    so_that: 好镜头可迭代，不靠翻聊天记录
+    status: draft
+    roles: [r-creator, r-operator]
+    domains: [video-creation]
+    acceptance:
+      - id: acc-jc-pr-1
+        given: 一条已有产物（us-jc-asset-verifiable 的上游）
+        when: 回读其生成记录
+        then: 返回当时提示词与关键参数（车道、尺寸）
+      - id: acc-jc-pr-2
+        given: 回读出的提示词与参数
+        when: 原样重跑
+        then: 产出新 asset 且生成记录参数与原始一致；参数已不可用（车道下线）时明确说明
 
 history:
+  - version: 3
+    date: 2026-12-15
+    note: >-
+      第二轮深度补 2 条（消费面与治理负例），锚 upstream 故事与 dossier 证据；纯增补。
   - version: 2
     date: 2026-12-15
     note: >-
