@@ -13,7 +13,7 @@
 # 只含本文件；单侧挂链接会让 `check-product-blueprint changes --strict` 判红。
 # 故事↔change 的接线留给后续卡（补各 change proposal 的 stories: 后在此登记）。
 schema: product-blueprint/v1
-version: 24
+version: 25
 updated: 2026-12-15
 
 vision: >-
@@ -367,6 +367,30 @@ user_stories:
         when: 该轮 rankDispatchable 混排后截断
         then: "slice 内的 rework 候选全部先于 pool 候选（MODE_RANK.rework=0 在混排下真实生效）；negative：无判词的 change 不产生 rework 候选"
 
+  - id: us-tide-flow-weight-tiers
+    title: 流程重量分档——小改走快捷卡，模式变更才走全流程
+    as_a: 产品拥有者
+    i_want: change 的流程重量按风险面分档：小改（可逆 ∧ ≤3 文件 ∧ 非模式变更）走 quick 卡（implement + gate 一判即 settle，无 review/verify/merge 三段），大改（调度/吞吐/可靠性/判据行为）走全流程；分档判据机器可读（proposal 头部 tier 声明 + 白名单/文件数/模式面校验），quick 卡照旧落台账留审计
+    so_that: 修 typo、调判据锚点、改配置值这类改动不再占用 4 次 lane 派发与数小时等待（实测 12-15：直接提交的 3 个修复若走全流程各需 2-4h）；同时 quick 路径仍保留薄闸——今晚 facet-core.yaml 手改插错位（无闸）正是轻路径也需要最小验证的实证
+    status: ready
+    roles: [r-operator]
+    links:
+      changes:
+        - tide-flow-weight-tiers
+    acceptance:
+      - id: A1
+        given: 一个 proposal 声明 tier quick，白名单 2 个文件，不触碰调度/判据行为面
+        when: tide 派发该 change
+        then: "只注册一张 implement 卡（无 review/verify/merge 三段），gate 四检通过即 settle；台账/事件审计与全流程卡同构"
+      - id: A2
+        given: 一个 change 白名单超 3 文件，或改动命中模式面（scripts/tide-*.mjs 调度面 / 判据文件）
+        when: proposal 声明 tier quick
+        then: "派发被拒并具名报错（如 quick_scope_exceeded / quick_pattern_change），必须升级为全流程；负例：tier 缺省时行为与现状字节等价"
+      - id: A3
+        given: 一张 quick 卡已 settle
+        when: 读台账
+        then: "卡的可审计面（created/claimed/gate/settled 事件）与全流程卡完全一致；不存在只有全流程卡才有的审计字段缺位"
+
   - id: us-tide-supersede-retires-ghosts
     title: 被分卡取代的旧形态卡自动退役，且不得误伤活卡
     as_a: 操作者
@@ -640,6 +664,9 @@ user_stories:
         then: "逐条列出 archived→done 的修正与 elsewhere/superseded/orphaned 分类；--apply 只改台账不改仓库，且每处改动有事件"
 
 history:
+  - version: 25
+    date: 2026-12-15
+    note: 新增 us-tide-flow-weight-tiers（用户判断：不是所有 change 都该走完整流程——小改走简易机制，对齐 openspec explore 的「简单需求直接做」）+ 反向登记 tide-flow-weight-tiers。
   - version: 24
     date: 2026-12-15
     note: us-tide-aging-no-starvation 反向登记 tide-rework-inline-priority + 新增 A3（混排下 rework 先于 pool——用户点破：MODE_RANK.rework=0 被独立轮次架空的接线错位）。
