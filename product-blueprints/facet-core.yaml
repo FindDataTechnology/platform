@@ -4,7 +4,7 @@
 # 三条进入通道：AI 共创产草稿 → 人采用；人直接改本文件（strict 机检兜底）；
 # agent 提议进提案箱，人确认后才写入。人确认是唯一写门。
 schema: product-blueprint/v1
-version: 19
+version: 20
 updated: 2026-12-15
 
 vision: >-
@@ -317,7 +317,24 @@ allowlist:
     class: "doc-comment"
 
 
+  - file: "facet/tide-human-board.js"
+    text: "* Resolve a hosted caller's scope from the real fleet registry + tide ledger."
+    class: "doc-comment"
+  - file: "facet/tide-overview-routes.js"
+    text: "// tide-board-per-operator 1.1: hosted callers see only their own fleets."
+    class: "doc-comment"
+  - file: "facet/tide-overview-routes.js"
+    text: "// A hosted identity's ledger scope. An explicit fleet/change that is not the"
+    class: "doc-comment"
+
+  - file: "facet/tide-human-board.js"
+    text: "* A hosted identity sees ONLY its own fleets' waves/tasks; admins see all."
+    class: "doc-comment"
+
 history:
+  - version: 20
+    date: 2026-12-15
+    note: allowlist 补 tide-board-per-operator 1.1 交付的三处 hosted 注释（ac-oct-2 新宿主词分类）。
   - version: 19
     date: 2026-12-15
     note: 新增 us-slot-policy-shared-plane（用户判断：槽位机制应是 facet 与 pack 的共有机制——facet 配比例数量、pack 在其下排准入顺序）+ 反向登记 facet-slot-policy-by-pack。
