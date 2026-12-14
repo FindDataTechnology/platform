@@ -1,106 +1,105 @@
-# verify — land-fleet-workspace-shared-agent-declaration
+# land-fleet-workspace-shared-agent-declaration — Verify
+
+变更: land-fleet-workspace-shared-agent-declaration
+基线: aee6e719f3adbc34a358ab47c8a53548e5f45b3b
+分支: drive/land-fleet-wor
+验证角色: tide-verifier
+日期: 2026-12-15
 
 ## CI
 
-```
-gh run list --repo FindDataTechnology/platform --commit 668722f85a47a649bbd91daece530c9833723a9b --limit 5 --json headSha,conclusion,status,databaseId
-→ []  (no CI run for this commit)
-```
+命令: `gh run list --repo FindDataTechnology/platform --commit aee6e719f3adbc34a358ab47c8a53548e5f45b3b --limit 5 --json headSha,conclusion,status,databaseId`
 
-No CI run exists for baseline commit `668722f85a47a649bbd91daece530c9833723a9b` nor for branch `drive/land-fleet-wor`. The repo's CI is active (recent runs on `4b23e297` show success), but this commit has not been pushed to a CI-triggering ref.
+输出: `[]`
 
-**Verdict: CI **unknown** (no run triggered). This is a genuine gap — the code change (lib/agent-serving.js) has not been through CI.
+结论: 结构性 no-run（公开仓无 run 对应此 commit）。基线 commit 是内部整合分支的 merge commit，未推公开仓。ci=unknown。
 
-## Acceptance (Scenarios)
+## Acceptance per Scenario
 
-### Requirement 1: 舰队级共享盘声明在运行域同形可读
+### 1. 声明落到运行域且读回同形
 
-**Scenario: 声明落到运行域且读回同形** — PASS
-```
-test/fleet-workspace-on-run-domain.test.mjs:31-43
-```
-`fleets.workspace` round-trips: `{root, members}` stored and read back same shape, no `tenant`/`unit` invented.
+命令: `node --test test/fleet-workspace-on-run-domain.test.mjs`
 
-**Scenario: 从未声明的旧行读回 null** — PASS
-```
-test/fleet-workspace-on-run-domain.test.mjs:33-34
-```
-Legacy fleet row returns `workspace === null`, not `{}`.
+输出: 9/9 pass
+- `fleets.workspace round-trips; legacy NULL row reads null` — createFleet 写 `{root, members}`，getFleet 读回同形
+- `provisioning lands the template's workspace on the fleet row` — 模板声明 → fleet row workspace
 
-### Requirement 2: 舰队声明必须被组合环消费为共享盘参数
+证据: test/fleet-workspace-on-run-domain.test.mjs:31-43, 63-97
 
-**Scenario: 舰队声明驱动运行时落盘** — PASS
-```
-test/fleet-workspace-on-run-domain.test.mjs:99-127
-```
-Fleet workspace → `composeDescriptor` → `descriptor.workspace.shared.root` = declared root → `materializeAgentHome` dataDir = declared root.
+### 2. 从未声明的旧行读回 null
 
-**Scenario: agent 级覆盖胜且留痕** — PASS
-```
-test/fleet-workspace-on-run-domain.test.mjs:129-141
-```
-Agent-level declaration wins, `workspaceSource` = "agent".
+命令: `node --test test/fleet-workspace-on-run-domain.test.mjs`（同上行 1）
 
-**Scenario: agent 单独声明照旧生效** — PASS
-```
-test/fleet-workspace-on-run-domain.test.mjs:227-237
-```
-Agent-level declaration alone drives the shared disk without fleet declaration.
+输出: `assert.equal(db.getFleet("f_old").workspace, null)` — PASS
 
-**Scenario: 未声明不改变行为** — PASS
-```
-test/fleet-workspace-on-run-domain.test.mjs:144-145
-```
-No declaration → `descriptor.workspace === undefined`, legacy shape preserved.
+证据: test/fleet-workspace-on-run-domain.test.mjs:33-34
 
-### Pure function probe (resolveSharedWorkspace)
+### 3. 舰队声明驱动运行时落盘
 
-```bash
-node --input-type=module -e 'import { resolveSharedWorkspace } from "./lib/agent-serving.js"; ...'
-fleet-only:    {"shared":{"root":"/srv/shared","tenant":"owner@example.com","unit":"fl-1"},"source":"fleet"}
-agent-override: {"shared":{"root":"/agent-only","tenant":"x","unit":"y"},"source":"agent"}
-agent-alone:   {"shared":{"root":"/agent-only"},"source":"agent"}
-nothing:       null
+命令: `node --test test/fleet-workspace-on-run-domain.test.mjs`
+
+输出: `convergence: fleet workspace → descriptor → materialized dataDir is the declared root` — PASS
+- descriptor.workspace.shared.root = "/srv/shared"
+- materialized dataDir = "/srv/shared"
+
+证据: test/fleet-workspace-on-run-domain.test.mjs:99-127
+
+### 4. agent 级覆盖胜且留痕
+
+命令: `node --test test/fleet-workspace-on-run-domain.test.mjs`（同上，line 129-141）
++ 纯函数探针: `node --input-type=module -e '...'`
+
+探针输出:
+```
+agent-override: {"shared":{"root":"/srv/agent"},"source":"agent"}
 ```
 
-All 4 scenarios match spec: fleet-only → `workspaceSource:"fleet"`, agent override → `"agent"`, agent alone → `"agent"`, nothing → `descriptor.workspace === undefined`.
+descriptor: `workspace.shared.root = "/srv/agent"`, `workspaceSource = "agent"`
 
-### Tests
+证据: test/fleet-workspace-on-run-domain.test.mjs:130-141, lib/agent-serving.js:446-483
 
-```bash
-node --test test/fleet-workspace-on-run-domain.test.mjs
-→ 9/9 pass, 0 fail
-```
+### 5. agent 单独声明照旧生效
 
-### Openspec
+命令: `node --test test/fleet-workspace-on-run-domain.test.mjs`（line 227-237）
 
-```bash
-openspec validate land-fleet-workspace-shared-agent-declaration --strict
-→ Change 'land-fleet-workspace-shared-agent-declaration' is valid
-```
+输出: `agent-level declaration alone still drives the disk` — PASS
+- solo.workspace.shared.root = "/srv/solo", workspaceSource = "agent"
 
-Delta: 2 Requirements, 6 Scenarios (grep-confirmed).
+探针: `node --input-type=module -e '...'` → `agent-alone: {"shared":{"root":"/srv/solo"},"source":"agent"}`
 
-## Task Status
+证据: test/fleet-workspace-on-run-domain.test.mjs:227-237
 
-| Task | Status | Evidence |
-|------|--------|----------|
-| 1.1 Delta | [x] done | validate --strict pass; 2 req / 6 scenarios |
-| 1.2 Archive | [ ] pending | `openspec archive` not yet run (archive round) |
-| 1.3 Code alignment | [x] done | 9/9 tests pass; resolveSharedWorkspace probe pass |
-| 2.1 Strict validate | [x] done | `Change ... is valid` |
-| 2.2 Real-runtime convergence | BLOCKED | No real runner / `/srv/shared` / workspace service in this environment |
+### 6. 未声明不改变行为
 
-## Overall
+命令: `node --test test/fleet-workspace-on-run-domain.test.mjs`（line 144-145）
 
-- **CI**: unknown — no run for this commit (genuine gap, not a failure)
-- **Acceptance**: pass (all 6 scenarios judged against real code)
-- **Openspec**: pass
-- **Code**: resolveSharedWorkspace() pure function + composeDescriptor integration verified
-- **Gate exit code**: 2 (unknown) — CI not triggered for this commit
+输出: `none.workspace === undefined` — PASS
 
-## Notes for steward
+探针: `node --input-type=module -e '...'` → `none: null`
 
-- CI must be triggered (push to a CI-triggering ref) before this card can be admitted.
-- Task 1.2 (archive delta) is still open — not implementer's job.
-- Task 2.2 is BLOCKED(needs-environment); real-runtime convergence verification requires a runner with `/srv/shared` and workspace service.
+证据: test/fleet-workspace-on-run-domain.test.mjs:144-145
+
+## 额外验证
+
+- `openspec validate land-fleet-workspace-shared-agent-declaration --strict` → `Change 'land-fleet-workspace-shared-agent-declaration' is valid` (RC=0)
+- `fleet-workspace-roundtrip.test.mjs` → 4/4 pass
+- `facet-fleet-from-cast.test.mjs` → 46/46 pass
+- `fleet-turn-shared-workspace.test.mjs` → 12/12 pass
+- `hosted-workspace.test.mjs` → 10/10 pass
+- `agent-runner/test/shared-claim-lifecycle.test.mjs` → 1/1 skipped (fd_workspace_mcp not importable)
+
+## 交付状态
+
+- 实现已在基线 aee6e719f（lib/agent-serving.js 的 resolveSharedWorkspace、workspaceSource 契约名、composeDescriptor 的 sharedWorkspace 分支均已生效）
+- 交付提交 df40d3fca 仅含 verify notes（工作树干净，代码 0-diff vs 基线）
+- 与基线唯一 diff: 2 个 notes/verify-*.md 文件
+
+## 结论
+
+- Acceptance: 6/6 Scenario 真判点绿
+- CI: 结构性 no-run（基线 commit 未推公开仓）
+- strict: PASS
+
+CI 结构性 no-run 导致 gate exit 2（unknown），不升级 pass。
+
+verdict: blocked(ci-not-run)
