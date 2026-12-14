@@ -2389,6 +2389,13 @@ const { facetChatArgs, latestGateEvent } = await import("./tide.mjs");
 // Where the change documents live inside the dispatched repo. Named once here
 // because the plan preflight (below) needs it before any wave row exists.
 const openspecRoot = existsSync(path.join(repoRoot, "openspec")) ? "openspec" : "openspec";
+// The PLAN (tasks.yaml) is authored in the MAIN tree, not the lane worktree:
+// lanes are spun from stale snapshots of the repo (measured 2026-12-14: a lane
+// 23 commits behind built a card from the OLD yaml — every refresh faithfully
+// re-pinned the stale acceptance, judging a criterion the main tree had already
+// deleted). Plan path prefers the tree that OWNS this script (the orchestrator
+// tree); the lane worktree stays the cargo (cwd/code under test).
+const planRootRepo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 // ── Task-plan preflight (tide-task-plan-and-role-stages 1.2) ────────────────
 // A change that carries `tasks.yaml` is dispatched FROM that plan. The plan is
@@ -2406,7 +2413,11 @@ const planByChange = new Map();
 // below, before the ledger is opened, when no such wave can exist.
 const stewardPlanChanges = [];
 for (const change of changeList) {
-  const planPath = path.join(repoRoot, openspecRoot, "changes", change, "tasks.yaml");
+  const planPath = (() => {
+    const inPlanRoot = path.join(planRootRepo, openspecRoot, "changes", change, "tasks.yaml");
+    if (existsSync(inPlanRoot)) return inPlanRoot;
+    return path.join(repoRoot, openspecRoot, "changes", change, "tasks.yaml");
+  })();
   if (!existsSync(planPath)) {
     planByChange.set(change, null);
     continue;
