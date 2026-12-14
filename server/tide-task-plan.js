@@ -987,8 +987,14 @@ export function mergeGateFor({ changeId, tasks = [], reviews = [], recordEvent =
   // out of every segment instead of holding the gate hostage.
   const scoped = tasks.filter((t) => (!t?.changeId || t.changeId === changeId) && t?.status !== "cancelled");
   const implement = scoped.filter((t) => (t.kind ?? "implement") === "implement");
-  const review = scoped.filter((t) => t.kind === "review");
-  const verify = scoped.filter((t) => t.kind === "verify");
+  // The MERGE placeholder is kind=review but it is the closing card, not a
+  // judgement row: counting it in the review segment made admit wait for the
+  // merge card's OWN verdict — a circular dependency that only changes with no
+  // review/verify rows ever hit (measured 2026-12-14: three changes stuck at
+  // `missing: [review]` forever while their implement gates were fully pass).
+  const isMergePlaceholder = (t) => typeof t?.taskId === "string" && t.taskId.endsWith("--merge");
+  const review = scoped.filter((t) => t.kind === "review" && !isMergePlaceholder(t));
+  const verify = scoped.filter((t) => t.kind === "verify" && !isMergePlaceholder(t));
   const missing = [];
   const evidence = { implement: [], review: [], verify: [] };
   const envGatedPending = [];
