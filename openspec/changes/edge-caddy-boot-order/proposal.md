@@ -1,6 +1,6 @@
 ---
 story: none
-story_exempt_reason: "边缘机 systemd unit 可靠性修复，产品故事由 ops 蓝图另行承接"
+story_exempt_reason: "一次性事故修复：边缘机重启后 Caddy 绑定 tailscale IP 的 boot-order race（2026-12-14 实测 18 分钟全站 500），恢复既有可达性判据，不改变任何调度/产品行为"
 ---
 
 # Proposal: edge-caddy-boot-order

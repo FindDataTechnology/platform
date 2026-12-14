@@ -1,6 +1,5 @@
 ---
-story: none
-story_exempt_reason: "调度架构级机制面（任务池×槽位解耦），产品故事由 tide-dashboard 蓝图承接"
+stories: [us-tide-task-pool-decoupled]
 ---
 
 # Proposal: tide-task-pool — 任务池与槽位解耦

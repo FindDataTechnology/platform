@@ -173,6 +173,9 @@ user_stories:
     so_that: 进度与阻塞是台账事实，不是某个人的口头汇报
     status: ready
     roles: [r-operator, r-steward]
+    links:
+      changes:
+        - tide-legacy-card-supersede
     acceptance:
       - id: A1
         given: 台账 ~/.facet/tide.db 存在且有波次
