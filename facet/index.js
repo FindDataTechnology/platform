@@ -84,7 +84,12 @@ let boundPort = PORT;
 // means Node binds every interface, which is NOT loopback — so a config-less
 // production facet (no HOST) never hands out a passwordless owner.
 const HOST = (process.env.HOST ?? "").trim() || null;
-const DATA_ROOT = process.env.FACET_DATA_ROOT || process.env.DATA_ROOT || path.resolve("data");
+// PLATFORM_DATA_DIR 是平台侧的统一数据根（Dockerfile ENV PLATFORM_DATA_DIR=/data
+// 且该目录已 chown 给 node）。facet 之前只认 FACET_DATA_ROOT/DATA_ROOT，容器里
+// 两 env 都没设 → fallback 到 /app/data（root 所有，USER node 进程 EACCES，
+// 2026-12-15 image smoke 实证：facet/index.js:165 createPackRegistry mkdir
+// /app/data 被拒 → 容器 5s 退出 → 全快照红）。纳入 PLATFORM_DATA_DIR 修复。
+const DATA_ROOT = process.env.FACET_DATA_ROOT || process.env.DATA_ROOT || (process.env.PLATFORM_DATA_DIR ? path.join(process.env.PLATFORM_DATA_DIR, "facet") : null) || path.resolve("data");
 // The wave/task ledger lives in the TIDE db (TIDE_DB or ~/.facet/tide.db) —
 // the SAME file `tide status`, the gate, and the board panel read. Board
 // dispatch writing DATA_ROOT/fleets.db instead made every board-dispatched
