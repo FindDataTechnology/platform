@@ -12,7 +12,7 @@ import { landedRepoLeakViolations, repoIdOfChild, findPairChildren, planPairRepa
 function createMockLedger(children) {
   return {
     listWaves: () => ["wave-1"],
-    listTaskLedger: (waveId) => children.map(c => ({
+    listTaskLedger: (_waveId) => children.map(c => ({
       ...c.task,
       taskId: c.taskId,
       changeId: c.changeId,

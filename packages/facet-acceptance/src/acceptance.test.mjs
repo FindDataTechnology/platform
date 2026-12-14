@@ -63,7 +63,7 @@ test("normalizeAcceptance: valid machine assertion", () => {
   assert.equal(r.assertions[0].expect, null);
 });
 
-test("normalizeAcceptance: missing id gets a${i+1}", () => {
+test("normalizeAcceptance: missing id gets a1", () => {
   const r = normalizeAcceptance([{ kind: "report-landed" }]);
   assert.equal(r.assertions[0].id, "a1");
 });

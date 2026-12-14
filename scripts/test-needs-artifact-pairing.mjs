@@ -204,7 +204,7 @@ test("NEGATIVE: no artifact reader → held and named artifact_reader_absent, no
       t.status = "offered";
       return { ok: true };
     },
-    needsSatisfied: (id, status) => status === "done",
+    needsSatisfied: (_id, status) => status === "done",
     // artifactExists omitted on purpose — the reader is the boundary here.
     recordEvent: (taskId, kind, opts) => events.push({ taskId, kind, ...opts }),
   });
@@ -264,7 +264,7 @@ test("in-wave upstream declaration is read without an injected getTask", () => {
       return { ok: true };
     },
     // Card-only base predicate: the artifact read surface is bound per asking card.
-    needsSatisfied: (id, status) => status === "done",
+    needsSatisfied: (_id, status) => status === "done",
     // No getTask on purpose — this is the default signature.
     artifactExists: () => true,
     recordEvent: (taskId, kind, opts) => events.push({ taskId, kind, ...opts }),

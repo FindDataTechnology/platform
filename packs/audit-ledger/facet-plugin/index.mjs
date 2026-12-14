@@ -98,7 +98,7 @@ export const plugin = {
     {
       method: "GET",
       path: "/audit/events",
-      handler: (req, res) => {
+      handler: (_req, res) => {
         try {
           respond(res, 200, readLedger(ledgerDir));
         } catch (err) {
