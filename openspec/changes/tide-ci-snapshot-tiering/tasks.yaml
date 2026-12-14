@@ -30,6 +30,10 @@ tasks:
       - id: existing-reader-tests-not-regressed
         kind: command-succeeds
         command: node --test scripts/test-tide-ci-reader-blocked-heal.mjs
+      - id: us-tide-reader-judges-what-matters.A2
+        kind: command-succeeds
+        command: node --test scripts/test-tide-ci-reader-tiering.mjs
+        note: "故事场景 A2（原注册时挂在 1.1，但该测试文件属 1.2 的白名单交付面——判据挂错卡修复）"
     cls: codeable
   - id: "2.1"
     kind: review
