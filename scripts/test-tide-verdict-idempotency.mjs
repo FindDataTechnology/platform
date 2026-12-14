@@ -130,3 +130,43 @@ test("已归档 change 即使 streak 满足也优先 skip", () => {
   assert.equal(launch.length, 0);
   assert.match(skip[0].reason, /archived/);
 });
+
+// ── wait 行不是判词（2026-12-14 finddata-39 实证：digest 3.1 streak=5 里 2 行
+//    是 missing:[ci] 的等待；重判就会升级，而卡实际健康）──────────────────────
+test("ci 等待行不计数：2 真 block + 2 ci-wait → streak=2 而非 4", () => {
+  const reviews = [
+    { taskId: T, verdict: "block", at: at(0), reasons: ["missing: acceptance", "acceptance: fail — x"] },
+    { taskId: T, verdict: "block", at: at(1), reasons: ["missing: acceptance", "acceptance: fail — x"] },
+    { taskId: T, verdict: "block", at: at(2), reasons: ["missing: ci", "ci: unknown — no CI run for commit abc yet"] },
+    { taskId: T, verdict: "block", at: at(3), reasons: ["missing: ci", "ci: unknown — CI: in_progress"] },
+  ];
+  assert.equal(verdictStreak({ reviews, taskId: T }).streak, 2);
+});
+
+test("尾部全是 ci-wait → streak=0（纯等待，不升级）", () => {
+  const reviews = [
+    { taskId: T, verdict: "block", at: at(0), reasons: ["missing: ci", "ci: unknown — x"] },
+    { taskId: T, verdict: "block", at: at(1), reasons: ["missing: ci", "ci: unknown — y"] },
+  ];
+  const s = verdictStreak({ reviews, taskId: T });
+  assert.equal(s.streak, 0);
+  assert.equal(s.verdict, null);
+});
+
+test("wait 行也不打断真判词 streak（unique 判词在 wait 前后连续）", () => {
+  const reviews = [
+    { taskId: T, verdict: "block", at: at(0), reasons: ["missing: acceptance"] },
+    { taskId: T, verdict: "block", at: at(1), reasons: ["missing: ci", "ci: unknown — x"] },
+    { taskId: T, verdict: "block", at: at(2), reasons: ["missing: acceptance"] },
+  ];
+  assert.equal(verdictStreak({ reviews, taskId: T }).streak, 2);
+});
+
+test("isWaitRow 反向：混有真缺项的行不是等待行", () => {
+  // missing: ci, acceptance 两条都缺 = 真判词（acceptance 是可行动红）
+  const s = verdictStreak({
+    reviews: [{ taskId: T, verdict: "block", at: at(0), reasons: ["missing: ci, acceptance", "acceptance: fail — x"] }],
+    taskId: T,
+  });
+  assert.equal(s.streak, 1);
+});
