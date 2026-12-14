@@ -769,6 +769,14 @@ export function makeNeedsSatisfied({ getTask, listTaskEvents, latestGateEvent } 
   }
   return function needsSatisfied(taskId, status) {
     if (status === "done") return true;
+    // tide-legacy-card-supersede 1.1 spec（supersede 后下游 needs 必须放行）：
+    // cancelled 且带 task.legacy_card_superseded 事件的前置 = 被分卡替代，
+    // 不是失败，下游该走。操作员取消（无该事件）MUST NOT 视为满足。
+    if (status === "cancelled") {
+      try {
+        return listTaskEvents(taskId).some((e) => e.kind === "task.legacy_card_superseded");
+      } catch { return false; }
+    }
     const task = getTask(taskId);
     if (!task) return false;
     return ciOnlyGatePendingOf(taskId, task, latestGateEvent(listTaskEvents(taskId))).pending === true;
