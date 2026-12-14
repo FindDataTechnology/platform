@@ -50,3 +50,11 @@
 判据本身写错（锚点/环境/路径）属快速修复：直接改 plan 里的 command / 台账行的
 acceptance 快照（`UPDATE task_ledger SET acceptance=...`），留审计即可，不必等 lane。
 行为语义变更（判据该判什么）仍走 change。
+
+## 五、交付完整性（collector 观察，2026-12-15）
+
+lane 交付后自查 `git status`：**untracked 的实现文件 = 交付不完整**。实测
+facet-task-dashboard 1.1 的 `facet/tide-task-routes.js`（13.7K 实现）曾处于
+untracked——collector 在 worker 写入之前落的提交，之后文件被留下但无提交，
+卡因此 blocked 在验收面。worker 结束前 MUST 自查：白名单内每个文件
+`git ls-files --error-unmatch <f>` 能命中（或已含在交付提交里）。
