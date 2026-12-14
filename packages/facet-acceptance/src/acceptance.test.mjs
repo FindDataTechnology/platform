@@ -425,3 +425,52 @@ test("evaluateAcceptance: file-contains finds an ARCHIVED change under its live 
     fs.rmSync(ws, { recursive: true, force: true });
   }
 });
+
+// ── card-tier + evaluator branches the suites above still left unpinned ─────
+
+test("normalizeCardAcceptance: unsupported kind is rejected before delegation", () => {
+  const r = normalizeCardAcceptance([{ id: "x", kind: "no-such-kind" }]);
+  assert.equal(r.assertions.length, 0);
+  assert.equal(r.errors.length, 1);
+  assert.match(r.errors[0].error, /unsupported assertion kind 'no-such-kind'/);
+});
+
+test("normalizeCardAcceptance: positional ids stay aligned across shared + extension entries", () => {
+  const r = normalizeCardAcceptance([{ kind: "post-materialized" }, { kind: "exit-code", expect: 0 }]);
+  assert.deepEqual(r.assertions.map((a) => a.id), ["a1", "a2"]);
+});
+
+test("evaluateAcceptance: artifact-exists with no artifacts evidence is fail, not unknown", () => {
+  const r = evaluateAcceptance([{ id: "a", kind: "artifact-exists", target: "out.txt" }], {});
+  assert.equal(r.outcome, "fail");
+  assert.equal(r.unknown.length, 0);
+});
+
+test("evaluateAcceptance: command-succeeds prefers target over command spelling", () => {
+  // `target` wins by contract (12-13: a raw `command` key was read instead);
+  // both present, only the target's exit code may decide the verdict.
+  const r = evaluateAcceptance(
+    [{ id: "c", kind: "command-succeeds", target: "true", command: "false" }],
+    { facts: { runCommand: true, workspace: process.cwd() } }
+  );
+  assert.equal(r.outcome, "pass");
+});
+
+test("evaluateAcceptance: file-contains reads the live path before an archived copy", () => {
+  const ws = fs.mkdtempSync(path.join(os.tmpdir(), "acc-live-"));
+  try {
+    const live = path.join(ws, "openspec/changes/my-change/specs");
+    const archived = path.join(ws, "openspec/changes/archive/2026-01-01-my-change/specs");
+    fs.mkdirSync(live, { recursive: true });
+    fs.mkdirSync(archived, { recursive: true });
+    fs.writeFileSync(path.join(live, "spec.md"), "# LIVE\n", "utf8");
+    fs.writeFileSync(path.join(archived, "spec.md"), "# ARCHIVED\n", "utf8");
+    const r = evaluateAcceptance(
+      [{ id: "fc", kind: "file-contains", target: "openspec/changes/my-change/specs/spec.md", expect: "LIVE" }],
+      { facts: { workspace: ws } }
+    );
+    assert.equal(r.outcome, "pass");
+  } finally {
+    fs.rmSync(ws, { recursive: true, force: true });
+  }
+});
