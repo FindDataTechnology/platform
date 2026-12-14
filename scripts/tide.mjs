@@ -1242,14 +1242,14 @@ async function main(argv) {
         const db = flagValue(argv, "db", process.env.TIDE_DB || path.join(homedir(), ".facet", "tide.db"));
         const have = (m) => {
           try {
-            const n = execFileSync("sqlite3", ["-cmd", ".timeout 5000", db, `SELECT COUNT(*) FROM task_ledger WHERE change_id='${String(view.changeId ?? "").replace(/'/g, "''")}' AND kind='${m}'`], { encoding: "utf8" }).trim();
+            const n = execFileSync("sqlite3", ["-cmd", ".timeout 5000", db, `SELECT COUNT(*) FROM task_ledger WHERE change_id='${String(view.changeId ?? "").replace(/'/g, "''")}' AND (kind='${m}' OR (task_id LIKE '%--review-verify'))`], { encoding: "utf8" }).trim();
             return Number(n) > 0;
           } catch { return false; }
         };
         const noCard = segMissing.filter((m) => !have(m));
         const cardNoVerdict = segMissing.filter((m) => have(m));
         if (noCard.length) console.log(`  hint: 计划缺 ${noCard.join("/")} 段——不是等证据，是 openspec/changes/${view.changeId ?? "<change>"}/tasks.yaml 没有对应卡；先加卡（kind: review / verify）再重派`);
-        if (cardNoVerdict.length) console.log(`  hint: ${cardNoVerdict.join("/")} 卡存在但判词未落账——让该岗跑完或 tide regate 补判，不必补卡`);
+        if (cardNoVerdict.length) console.log(`  hint: ${cardNoVerdict.join("/")} 卡存在（可能是 docs-only 合并的 --review-verify 卡）但判词未落账——让该岗跑完或 tide regate 补判，不必补卡`);
       }
     }
     return view.ok ? 0 : 1;
