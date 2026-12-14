@@ -1,0 +1,47 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-needs-gate-env-gated
+    files:
+      - lib/wave-ledger.js
+    acceptance:
+      - id: ledger-tests-green
+        kind: command-succeeds
+        command: node --test lib/wave-ledger.test.js
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: tide-needs-gate-env-gated
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: review-tests
+        kind: command-succeeds
+        command: node --test lib/wave-ledger.test.js
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-needs-gate-env-gated
+    needs: ["2.1"]
+    files: []
+    acceptance:
+      - id: verify-tests
+        kind: command-succeeds
+        command: node --test lib/wave-ledger.test.js
+    cls: codeable
+  - id: "4.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-needs-gate-env-gated
+    needs: ["3.1"]
+    files:
+      - scripts/tide-run-backlog.mjs
+    acceptance:
+      - id: collector-accepts-ci-pending
+        kind: file-contains
+        target: scripts/tide-run-backlog.mjs
+        expect: "ciOnlyGatePendingOf"
+    cls: codeable

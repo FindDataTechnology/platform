@@ -1,0 +1,82 @@
+// web/src/components/office/DocOutline.tsx
+//
+// 文档模型的只读渲染（openspec: ai-editable-office-docs）。
+//
+// 为什么先做这个而不是直接上 Tiptap/Univer：只读渲染用零新依赖就能做完，
+// 是"人看 AI 的改动"这条路最快能跑通的形态；编辑器后接，且都从同一份模型派生
+// （模型是唯一真源，见 design D1）。
+
+export interface DocBlock {
+  text: string;
+  style?: string | null;
+  bold?: boolean;
+  italic?: boolean;
+}
+
+export interface DocModel {
+  kind: "doc";
+  blocks: DocBlock[];
+}
+
+const HEADING_CLASS: Record<string, string> = {
+  "heading-1": "text-2xl font-semibold mt-4 mb-2",
+  "heading-2": "text-xl font-semibold mt-3 mb-2",
+  "heading-3": "text-lg font-semibold mt-2 mb-1",
+  "heading-4": "text-base font-semibold mt-2 mb-1",
+  "heading-5": "text-sm font-semibold mt-1",
+  "heading-6": "text-sm font-medium mt-1",
+};
+
+/** 只读渲染一份 doc 模型。空文档给明确空态，不渲染空白让人以为坏了。 */
+export function DocOutline({ model, emptyHint = "空文档" }: { model: DocModel | null; emptyHint?: string }) {
+  const blocks = model?.blocks ?? [];
+  if (!blocks.length) {
+    return (
+      <div className="px-1 py-6 text-sm text-muted-foreground" data-testid="office-doc-empty">
+        {emptyHint}
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-1.5" data-testid="office-doc-outline">
+      {blocks.map((b, i) => {
+        const cls = (b.style && HEADING_CLASS[b.style]) || "";
+        const inline = `${b.bold ? "font-semibold" : ""} ${b.italic ? "italic" : ""}`.trim();
+        const isList = b.style === "list-item";
+        // key 用下标：模型是顺序型数据，没有稳定 id；改动后整体重渲染是对的。
+        const key = i;
+        if (isList) {
+          return (
+            <div key={key} className="flex gap-2 pl-4 text-sm">
+              <span aria-hidden="true" className="text-muted-foreground">•</span>
+              <span className={inline}>{b.text}</span>
+            </div>
+          );
+        }
+        // 不用「变量当 JSX 标签」：TS 对非大写开头的标签会挑刺，且仓里无先例。
+        // 显式按层级分支，类型检查一路到底。
+        const level = headingLevelOf(b.style);
+        const className = `${cls} ${inline}`.trim() || "text-sm";
+        if (level === 1) return <h1 key={key} className={className}>{b.text}</h1>;
+        if (level === 2) return <h2 key={key} className={className}>{b.text}</h2>;
+        if (level === 3) return <h3 key={key} className={className}>{b.text}</h3>;
+        if (level === 4) return <h4 key={key} className={className}>{b.text}</h4>;
+        if (level === 5) return <h5 key={key} className={className}>{b.text}</h5>;
+        if (level === 6) return <h6 key={key} className={className}>{b.text}</h6>;
+        return <p key={key} className={className}>{b.text}</p>;
+      })}
+    </div>
+  );
+}
+
+function headingLevelOf(style?: string | null): number | null {
+  switch (style) {
+    case "heading-1": return 1;
+    case "heading-2": return 2;
+    case "heading-3": return 3;
+    case "heading-4": return 4;
+    case "heading-5": return 5;
+    case "heading-6": return 6;
+    default: return null;
+  }
+}

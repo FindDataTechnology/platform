@@ -1,0 +1,499 @@
+name: app-build
+
+# Builds the installable Android APK on every landing (add-mobile-app 6.3's
+# CI path — EAS remains the signed/release lane). The Expo template signs the
+# release build with the debug keystore, so the artifact installs directly on
+# any Android device (unknown-sources sideload) and bundles the JS — no
+# Metro needed. Gates (typecheck + unit incl. the integration smoke and the
+# i18n CJK lint) run first: a red gate never ships a package.
+#
+# Trigger policy (schedule-mobile-heavy-legs, 2026-12-09): two different
+# shapes in one file, deliberately.
+#   apk            landings only (push/PR/app-v* tags) + dispatch. The nightly
+#                  cron below is for the simulator leg, so this 25-45m build
+#                  EXPLICITLY excludes `schedule` — otherwise every night would
+#                  build the APK a second time, for nothing.
+#   ios-simulator  nightly + dispatch. It runs on the PUBLIC mirror
+#                  (FindDataTechnology/platform), where macOS runners are free
+#                  (the note further down says so and is still true) — the
+#                  "mac ×10 billing" reason that pinned it to dispatch only was
+#                  ever true of the private repo. Missed prerequisites (Xcode /
+#                  simulator SDK / CocoaPods) land as a visible SKIP, not a red.
+# Per-ABI packages (slim-and-automate-android-release D1): the universal APK
+# was 124.8MB because every ABI's native libs rode inside it. We build one
+# package per formal ABI with `-PreactNativeArchitectures=<abi>` — the same
+# knob the e2e lane already uses (its x86_64-only APK). RN 0.86's gradle
+# plugin turns that property into ndk.abiFilters, but only while splits are
+# OFF (NdkConfiguratorUtils.kt: "abiFilters and split ABI are not compatible
+# each other"): with `splits { abi { … } }` enabled, RN deliberately stops
+# writing abiFilters and gradle would compile all four ABIs again. Two
+# single-ABI runs compile only the two that ship, and the artifact check in
+# the build step proves each package carries one ABI. x86/x86_64 stay
+# test-lane only and never reach the public manifest.
+
+on:
+  push:
+    branches: [main]
+    paths: ["app/**", "packages/core/**", ".github/workflows/app-build.yml"]
+    # Mobile releases are `app-v*`, NOT `v*`: a bare `v*` tag is the DESKTOP
+    # release trigger (release.yml) and firing both on one tag built a
+    # Platform 0.2.0 installer nobody asked for (2026-11-29).
+    tags: ["app-v*"]
+  pull_request:
+    paths: ["app/**", "packages/core/**", ".github/workflows/app-build.yml"]
+  workflow_dispatch:
+  # Nightly iOS-simulator build: 01:47 Beijing. Staggered 90 minutes BEHIND
+  # app-e2e's android cron (00:17) so the long macOS leg never contends with
+  # it, and clear of ios-macos-lane's weekly Sunday 20:30 UTC slot. Schedules
+  # only fire on a repo's DEFAULT branch, so this takes effect the moment the
+  # mirror publishes the file — no PAT, no pool repo, no extra secret.
+  schedule:
+    - cron: "47 17 * * *"
+
+# Creating a GitHub Release needs contents:write. Without this block the
+# default token is read-only and softprops/action-gh-release dies with
+# "Resource not accessible by integration" (403) — measured 2026-11-29 on
+# app-v0.2.0: the APK built fine and the attach step was the only failure.
+permissions:
+  contents: write
+
+# Event-name-scoped for the same reason as app-e2e.yml: with `app-build-<ref>`
+# alone, any landing that touches app/** would cancel-in-progress a nightly
+# simulator build mid-flight and leave no verdict for the night. Push-vs-push
+# cancellation is unchanged.
+concurrency:
+  group: app-build-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    name: gates → android APK
+    # The nightly cron exists for `ios-simulator`, not for this leg: excluding
+    # `schedule` keeps the night at one lane instead of a gratuitous second
+    # copy of the 25-45m build (landings and app-v* tags already cover it).
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    # One assembleRelease per formal ABI (two invocations) instead of the single
+    # all-ABI build this job used to run; the e2e apk lane already spends ~24m
+    # on four ABIs. Headroom matters here because a tag build that runs out of
+    # minutes gets cancelled mid-publish, leaving the Release without assets.
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 25
+          cache: npm
+          cache-dependency-path: |
+            app/package-lock.json
+            package-lock.json
+
+      - name: Install root dependencies (the integration smoke boots server.js)
+        run: npm ci
+
+      - name: Install app dependencies (+ linked core)
+        run: |
+          npm --prefix app ci
+          npm --prefix app install --no-audit --no-fund
+
+      - name: Link core's runtime deps (repo convention)
+        run: |
+          # @platform/core resolves zustand through packages/core/node_modules
+          # (the consumer provides it — see core's package.json note). Local
+          # dev gets it from the repo root's node_modules; CI only installs
+          # app/, so link app's copy into core's lookup path.
+          mkdir -p packages/core/node_modules
+          ln -sfn ../../../app/node_modules/zustand packages/core/node_modules/zustand
+
+      - name: Typecheck
+        run: npm --prefix app run typecheck
+
+      - name: Unit tests (integration smoke + i18n gate)
+        working-directory: app
+        run: npm run test:unit
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      # ubuntu-latest ships the Android SDK; pin the pieces gradle will ask
+      # for and accept the licenses non-interactively.
+      - name: Android SDK components
+        env:
+          ANDROID_HOME: ${{ env.ANDROID_HOME || '/usr/local/lib/android/sdk' }}
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          [ -x "$SDKMANAGER" ] || SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager | head -1)
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" "platform-tools" "platforms;android-34" "build-tools;34.0.0" > /dev/null
+
+      - name: Prebuild native project
+        working-directory: app
+        run: npx expo prebuild --platform android --no-install
+
+      # One package per formal ABI: arm64-v8a (dominant) and armeabi-v7a (old
+      # devices). Each run restricts the native build to a single ABI, so the
+      # package carries only that ABI's .so — and the check below proves it
+      # from the artifact itself, not from a gradle flag we hope took.
+      # Single runner, sequential: the second run reuses the JS bundle and the
+      # gradle cache (a matrix would double the ubuntu minutes this repo budgets).
+      - name: Build one package per formal ABI
+        working-directory: app/android
+        run: |
+          set -euo pipefail
+          # The version comes from app.json (the single source, add-mobile-
+          # distribution D3) so the artifact name, the manifest and the running
+          # app can never disagree.
+          VERSION=$(node -p "require('../app.json').expo.version")
+          echo "APP_VERSION=$VERSION" >> "$GITHUB_ENV"
+          # Fail in seconds, not after two gradle runs: a tag whose version
+          # disagrees with app.json would publish assets named for another
+          # version (and dl-publish would then refuse the manifest entry).
+          # A pre-release suffix (app-v0.3.0-beta) is fine HERE — the Release
+          # publishes it, only the public manifest refuses it — so compare the
+          # numeric part.
+          if [[ "${GITHUB_REF:-}" == refs/tags/* ]]; then
+            TAG_VERSION="${GITHUB_REF_NAME#app-v}"
+            if [ "${TAG_VERSION%%-*}" != "$VERSION" ]; then
+              echo "::error::tag ${GITHUB_REF_NAME:-?} does not match app.json version $VERSION — bump app/app.json first (npm run version:sync)"
+              exit 1
+            fi
+          fi
+          mkdir -p ../artifacts
+          for abi in arm64-v8a armeabi-v7a; do
+            ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures="$abi"
+            src=app/build/outputs/apk/release/app-release.apk
+            if [ ! -f "$src" ]; then
+              echo "::error::the $abi build produced no $src"
+              ls -l app/build/outputs/apk/release || true
+              exit 1
+            fi
+            dst="../artifacts/yizuo-$VERSION-$abi.apk"
+            cp "$src" "$dst"
+            # The package must carry this ABI's libs and nobody else's: a package
+            # with extra ABIs is the 124.8MB problem again, under a new name.
+            libs=$(unzip -l "$dst" | awk '$4 ~ /^lib\/[^\/]+\// { n=split($4, p, "/"); if (n >= 3) print p[2] }' | sort -u | tr '\n' ' ')
+            if [ "$libs" != "$abi " ]; then
+              echo "::error::$dst carries native libs for [$libs], expected only [$abi] — the ABI filter did not take"
+              exit 1
+            fi
+            echo "$abi: $(stat -c %s "$dst") bytes"
+          done
+          ls -l ../artifacts
+
+      # Package size is the acceptance surface of this change (tasks 4.1): the
+      # per-ABI numbers must survive in the run summary, not only in the log.
+      - name: Record package sizes
+        run: |
+          set -euo pipefail
+          {
+            echo "### Android packages (per ABI) — version $APP_VERSION"
+            echo ""
+            echo "| ABI | file | bytes | MiB |"
+            echo "|---|---|---|---|"
+            for f in app/artifacts/*.apk; do
+              abi=$(basename "$f" .apk)
+              abi=${abi#"yizuo-$APP_VERSION-"}
+              bytes=$(stat -c %s "$f")
+              mib=$(awk "BEGIN{printf \"%.1f\", $bytes/1048576}")
+              echo "| $abi | $(basename "$f") | $bytes | $mib |"
+            done
+            echo ""
+            echo "Universal baseline: 124.8MB (app-v0.2.0, 2026-11-29)."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: yizuo-android-apk
+          path: app/artifacts/*.apk
+          retention-days: 30
+
+      # Publish a GitHub Release on a tag. The dl manifest is advanced by the
+      # dl-publish job below, not here: the Release is the public artifact, the
+      # manifest is a separate promise that has to prove its urls.
+      # Pre-release tags publish too, but both paths refuse to put them in the
+      # manifest.
+      - name: Attach per-ABI APKs to the GitHub Release (tag builds)
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: app/artifacts/*.apk
+          generate_release_notes: false
+
+  ios-preflight:
+    name: iOS simulator preflight (Xcode toolchain)
+    # The build's real prerequisites are a selected Xcode, the iphonesimulator
+    # SDK and CocoaPods — NOT signing keys (this lane is unsigned on purpose).
+    # A runner-image rollover that drops one of them is an ENVIRONMENT gap, so
+    # the honest answer is a visible skip rather than a red that blames the app:
+    # `::notice::SKIPPED` + "not executed / why" in the job summary, and the
+    # output flips `ios-simulator`'s job-level `if` so the leg renders SKIPPED
+    # (grey third state) instead of green-with-nothing-built.
+    # Schedule-only on purpose: a manual dispatch is an operator asking for the
+    # real verdict, so it is NOT gated (preflight skips → `ios-simulator`'s
+    # `!cancelled()` still runs the build, red included).
+    if: github.event_name == 'schedule'
+    runs-on: macos-latest
+    timeout-minutes: 10
+    outputs:
+      skip: ${{ steps.toolchain.outputs.skip }}
+      reason: ${{ steps.toolchain.outputs.reason }}
+    steps:
+      - name: Probe Xcode / simulator SDK / CocoaPods
+        id: toolchain
+        run: |
+          set -uo pipefail
+          reason=""
+          if ! command -v xcodebuild >/dev/null 2>&1; then
+            reason="xcodebuild not found on this runner"
+          elif ! xcodebuild -version >/dev/null 2>&1; then
+            reason="no usable Xcode selected (xcodebuild -version failed)"
+          elif ! xcodebuild -showsdks 2>/dev/null | grep -q iphonesimulator; then
+            reason="no iphonesimulator SDK in the selected Xcode"
+          elif ! command -v pod >/dev/null 2>&1; then
+            reason="CocoaPods (pod) not installed on this runner"
+          fi
+          if [ -n "$reason" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "reason=$reason" >> "$GITHUB_OUTPUT"
+            echo "::notice::SKIPPED: iOS simulator build — $reason"
+            {
+              echo "## iOS simulator build — SKIPPED"
+              echo ""
+              echo "**Not executed.** Reason: $reason."
+              echo ""
+              echo "The simulator app was not built in this run. A skipped leg"
+              echo "is not a pass."
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+            xcodebuild -version | sed 's/^/xcode: /'
+            pod --version | sed 's/^/cocoapods: /'
+          fi
+  # ── 分发清单自动前移（slim-and-automate-android-release D3）─────────────────
+  # 今天链条断在「tag 构建 → 运维机手跑 mobile-release-sync」：人一忘，线上就停在
+  # 旧版本（2026-11-29 之后 12-04 的一批 app 提交至今没进任何发布）。这一档把 tag
+  # 变成入口，但**不把主机凭据塞进公开仓**（本项目反复拒绝的模式），也不假装
+  # runner 能 ssh 到下载主机（实锤是 runner→dl-host:40925 keyscan 60s 超时）。
+  #
+  # 做法：CI 把「按 ABI 的 APK + 一张算好 sha256/体积的 entry.json + 应用脚本」打成
+  # 一个镜像推镜像仓（桌面 dl-publish 已证明的镜像轨），下载主机从镜像仓直接 pull
+  # 后跑同一个脚本。脚本先拷包、再逐个 URL 验 200、最后原子替换 app-releases.json；
+  # 校验不过就保持上一版本（fail-closed，单测钉住）。
+  #
+  # 主机侧一次装好 timer 后即无人值守：
+  #   docker pull $REGISTRY/$IMAGE:apply && docker run --rm -v /srv/dl:/srv/dl \
+  #     $REGISTRY/$IMAGE:apply node /bundle/apply.mjs --root /srv/dl
+  # `:apply` 是移动 tag（每次发布覆盖），只从镜像仓主域拉——次域 relay 是 tag 级去重，
+  # 同名 tag 重推不回灌，别从 ccr 拉它。
+  #
+  # 手工兜底保留：scripts/mobile-release-sync.mjs（同一张清单、同一套 200 校验）。
+  dl-publish:
+    name: stage per-ABI APKs on the dl mirror track
+    # 正式版本才进清单：预发布 tag（app-v0.3.0-beta）在 apk 档照常出 Release 资产，
+    # 但清单只收 MAJOR.MINOR.PATCH —— 那是「不许进清单」，不是「发布失败」，所以
+    # 由下面 gate step 的输出统一短路后续步骤，不把一次正常的预发布标成红。
+    # 判据不能用 `!contains(github.ref_name, '-')`：`app-v0.3.0` 这个 tag 自己就含
+    # `-`（app-v 前缀），那个条件恒假、整档永远不会跑（2026-12-09 实现期抓到）。
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      REGISTRY: ${{ vars.IMAGE_REGISTRY }}
+      IMAGE: yizuo/android-apk
+      # The public base manifest urls point at (Caddy → /srv/dl).
+      DL_BASE: https://platform.finddatatech.cloud/dl
+    steps:
+      - uses: actions/checkout@v4
+
+      # Two decisions in one place: the tag must agree with app.json (a stale tag
+      # would publish assets named for another version), and a pre-release tag
+      # stops here instead of turning a normal pre-release into a red run.
+      - name: Gate — tag/version agree, formal versions only
+        id: gate
+        run: |
+          set -euo pipefail
+          V=$(node -p "require('./app/app.json').expo.version")
+          TAG_VERSION="${GITHUB_REF_NAME#app-v}"
+          # Compare the BASE version (before any -rc/-beta suffix): a tag must not
+          # describe a tree of another version. Suffixes are allowed to exist —
+          # and must match, or `app-v0.3.0-beta` on an app.json that also says
+          # `0.3.0-beta` would be called a mismatch and red a normal pre-release.
+          if [ "${TAG_VERSION%%-*}" != "${V%%-*}" ]; then
+            echo "::error::tag $GITHUB_REF_NAME (base ${TAG_VERSION%%-*}) does not match app.json version $V (base ${V%%-*}) — bump app/app.json first (npm run version:sync)"
+            exit 1
+          fi
+          # Herestring, not `printf | grep -q`: under `set -o pipefail` the
+          # printf side can take SIGPIPE when grep exits early and turn a
+          # MATCH into a non-zero pipeline (shellcheck SC2337).
+          if [ "$TAG_VERSION" != "$V" ] || ! grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' <<<"$V"; then
+            echo "formal=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::$GITHUB_REF_NAME (app.json $V) is not a formal MAJOR.MINOR.PATCH release — the public manifest keeps its current release"
+            exit 0
+          fi
+          echo "formal=true" >> "$GITHUB_OUTPUT"
+          echo "APP_VERSION=$V" >> "$GITHUB_ENV"
+
+      - uses: actions/download-artifact@v4
+        if: steps.gate.outputs.formal == 'true'
+        with:
+          name: yizuo-android-apk
+          path: bundle/apks
+
+      # Same builder the host applier validates against: size + sha256 per ABI,
+      # one manifest entry per version with artifacts[] (design D2).
+      - name: Build the ABI entry (sha256 + size)
+        if: steps.gate.outputs.formal == 'true'
+        run: |
+          set -euo pipefail
+          node scripts/mobile-dl-apply.mjs --emit-entry \
+            --apk-dir bundle/apks \
+            --version "$APP_VERSION" \
+            --base "$DL_BASE" \
+            --released-at "$(date -u +%F)" \
+            --out bundle/entry.json
+
+      - name: Attach the entry to the Release (audit trail)
+        if: steps.gate.outputs.formal == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: bundle/entry.json
+          generate_release_notes: false
+
+      - name: Build the host bundle image
+        if: steps.gate.outputs.formal == 'true'
+        run: |
+          set -euo pipefail
+          cp scripts/mobile-dl-apply.mjs bundle/apply.mjs
+          cat > bundle/Dockerfile <<'EOF'
+          FROM node:22-alpine
+          WORKDIR /bundle
+          COPY apks /bundle/apks
+          COPY entry.json /bundle/entry.json
+          COPY apply.mjs /bundle/apply.mjs
+          CMD ["node", "/bundle/apply.mjs", "--help"]
+          EOF
+          docker build -t "$REGISTRY/$IMAGE:$APP_VERSION" bundle
+
+      # The image is only useful if the applier inside it actually runs: prove
+      # it here (dry-run reads the entry, prints the merged manifest, touches
+      # nothing, needs no network) instead of finding out on the dl host.
+      - name: Smoke — applier runs inside the image
+        if: steps.gate.outputs.formal == 'true'
+        run: docker run --rm "$REGISTRY/$IMAGE:$APP_VERSION" node /bundle/apply.mjs --root /tmp/dl --dry-run
+
+      - name: Push to image registry (mirror track)
+        if: steps.gate.outputs.formal == 'true'
+        env:
+          TCR_USERNAME: ${{ secrets.TCR_USERNAME }}
+          TCR_PASSWORD: ${{ secrets.TCR_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "${TCR_USERNAME:-}" ] || [ -z "${TCR_PASSWORD:-}" ]; then
+            # Same idiom as release.yml's MinIO mirror: a secrets-context `if:`
+            # on a tag push is not evaluated (and makes the workflow unparseable),
+            # so the gate lives in the shell. A snapshot/fork without TCR creds
+            # still gets the Release assets — just not the staged bundle.
+            echo "::notice::TCR credentials not configured — bundle not staged; run scripts/mobile-release-sync.mjs on the operator machine"
+            exit 0
+          fi
+          echo "$TCR_PASSWORD" | docker login "$REGISTRY" -u "$TCR_USERNAME" --password-stdin
+          docker push "$REGISTRY/$IMAGE:$APP_VERSION"
+          # Moving pointer so the host timer needs no version argument. It
+          # overwrites by design; hosts pull it from the primary registry, never the relay
+          # (the relay dedupes by tag, so a re-pushed tag does not re-sync).
+          docker tag "$REGISTRY/$IMAGE:$APP_VERSION" "$REGISTRY/$IMAGE:apply"
+          docker push "$REGISTRY/$IMAGE:apply"
+
+      - name: Publish the host apply command (job summary)
+        if: steps.gate.outputs.formal == 'true'
+        run: |
+          {
+            echo "### dl bundle: $APP_VERSION"
+            echo ""
+            echo "Image: \`$REGISTRY/$IMAGE:$APP_VERSION\` (plus the moving \`:apply\` tag)"
+            echo ""
+            echo "On the download host (run once; then put it on a timer):"
+            echo ""
+            echo '```'
+            echo "docker run --rm -v /srv/dl:/srv/dl $REGISTRY/$IMAGE:$APP_VERSION node /bundle/apply.mjs --root /srv/dl"
+            echo '```'
+            echo ""
+            echo "Copies the APKs, proves every url answers 200, then atomically replaces app-releases.json; a dead url leaves the previous release in place."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  ios-simulator:
+    name: iOS simulator app (unsigned)
+    # Trigger policy (schedule-mobile-heavy-legs, 2026-12-09): nightly +
+    # dispatch, PROVIDED the preflight found the toolchain.
+    # `!cancelled()` is load-bearing: without a status-check function a job whose
+    # `needs` dependency was skipped is skipped too — and the preflight is
+    # schedule-only, so every workflow_dispatch would silently lose the manual
+    # path. Unsigned = simulator-only: a device/TestFlight build needs the Apple
+    # Developer Program (certs), which is the standing action item — this lane
+    # proves the app compiles in the simulator meanwhile.
+    if: |
+      !cancelled() &&
+      needs.ios-preflight.outputs.skip != 'true' &&
+      (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')
+    needs: [ios-preflight]
+    # macOS runners are free on public repos — the mirror is public, so the
+    # "mac ×10 billing" reason for dispatch-only no longer applies here.
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 25
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Install app dependencies
+        run: |
+          npm --prefix app ci
+          npm --prefix app install --no-audit --no-fund
+      - name: Link core's runtime deps (repo convention)
+        run: |
+          # Metro resolves core's imports from the REALPATH
+          # (packages/core), so zustand must sit in core's lookup path —
+          # same fix the gates job applies for tsc.
+          mkdir -p packages/core/node_modules
+          ln -sfn ../../../app/node_modules/zustand packages/core/node_modules/zustand
+      - name: Prebuild native iOS project
+        working-directory: app
+        run: npx expo prebuild --platform ios --no-install
+      - name: Pod install (creates the workspace)
+        working-directory: app/ios
+        run: |
+          ls -la
+          pod install
+          ls -la *.xcworkspace *.xcodeproj 2>/dev/null || true
+
+      - name: Build for the simulator (no codesigning)
+        working-directory: app/ios
+        run: |
+          set -o pipefail
+          WS=$(find . -maxdepth 1 -name "*.xcworkspace" | head -1)
+          SCHEME=$(basename "$WS" .xcworkspace)
+          echo "workspace: $WS | scheme: $SCHEME"
+          xcodebuild -workspace "$SCHEME.xcworkspace" -scheme "$SCHEME" \
+            -configuration Release -sdk iphonesimulator -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build | tail -40
+      - name: Package the .app
+        working-directory: app/ios
+        run: |
+          ls -la build/Build/Products/ || true
+          ls -la build/Build/Products/Release-iphonesimulator/ || true
+          APP=$(find build/Build/Products/Release-iphonesimulator -maxdepth 1 -name "*.app" | head -1)
+          if [ -z "$APP" ]; then echo "no .app found"; exit 1; fi
+          mkdir -p ../artifacts
+          ditto -c -k --keepParent "$APP" "../artifacts/yizuo-ios-simulator-${{ github.sha }}.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: yizuo-ios-simulator
+          path: app/artifacts/*.zip
+          retention-days: 30

@@ -1,0 +1,212 @@
+# 机器可读计划 —— 派发器唯一读取的任务来源；tasks.md 是本文件的人读投影。
+#
+# 段 1/2 = 本卡（bl-tide-card-flow-pipeline）交付：规格 + 参考策略 + 红绿证据。
+# 段 3/4 = 后续卡：接线到 scripts/ 与收口。本卡白名单只有本 change 目录，3/4 不勾。
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    harness: claude
+    change: tide-card-flow-pipeline
+    files:
+      - openspec/changes/tide-card-flow-pipeline/proposal.md
+      - openspec/changes/tide-card-flow-pipeline/design.md
+      - openspec/changes/tide-card-flow-pipeline/specs/tide-card-flow-pipeline/spec.md
+      - openspec/changes/tide-card-flow-pipeline/tasks.md
+      - openspec/changes/tide-card-flow-pipeline/.openspec.yaml
+    acceptance:
+      - id: strict-green
+        kind: command-succeeds
+        command: npx openspec validate tide-card-flow-pipeline --strict
+      - id: skeleton-valid
+        kind: command-succeeds
+        command: node scripts/check-optimization-skeletons.mjs tide-card-flow-pipeline
+    cls: codeable
+
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    harness: claude
+    change: tide-card-flow-pipeline
+    needs: ["1.1"]
+    files:
+      - openspec/changes/tide-card-flow-pipeline/proposal.md
+    acceptance:
+      - id: ledger-query-recorded
+        kind: file-contains
+        target: openspec/changes/tide-card-flow-pipeline/proposal.md
+        expect: "sqlite3 ~/.facet/tide.db"
+      - id: three-diseases-named
+        kind: file-contains
+        target: openspec/changes/tide-card-flow-pipeline/proposal.md
+        expect: "### 病 3"
+    cls: codeable
+
+  - id: "1.3"
+    kind: implement
+    role: tide-implementer
+    harness: claude
+    change: tide-card-flow-pipeline
+    needs: ["1.2"]
+    files:
+      - openspec/changes/tide-card-flow-pipeline/proposal.md
+    acceptance:
+      - id: absence-proof-present
+        kind: file-contains
+        target: openspec/changes/tide-card-flow-pipeline/proposal.md
+        expect: "rc=1"
+    cls: codeable
+
+  - id: "2.1"
+    kind: implement
+    role: tide-implementer
+    harness: claude
+    change: tide-card-flow-pipeline
+    needs: ["1.3"]
+    files:
+      - openspec/changes/tide-card-flow-pipeline/prototype/flow-policy.mjs
+      - openspec/changes/tide-card-flow-pipeline/prototype/flow-policy.test.mjs
+    acceptance:
+      - id: policy-unit-green
+        kind: command-succeeds
+        command: node --test openspec/changes/tide-card-flow-pipeline/prototype/flow-policy.test.mjs
+    cls: codeable
+
+  - id: "2.2"
+    kind: implement
+    role: tide-implementer
+    harness: claude
+    change: tide-card-flow-pipeline
+    needs: ["2.1"]
+    files:
+      - openspec/changes/tide-card-flow-pipeline/prototype/flow-policy.test.mjs
+    acceptance:
+      - id: criterion-can-fire-red
+        kind: file-contains
+        target: openspec/changes/tide-card-flow-pipeline/prototype/flow-policy.test.mjs
+        expect: "segment_starved"
+    cls: codeable
+
+  - id: "2.3"
+    kind: implement
+    role: tide-implementer
+    harness: claude
+    change: tide-card-flow-pipeline
+    needs: ["2.2"]
+    files:
+      - openspec/changes/tide-card-flow-pipeline/prototype/probe-ledger.mjs
+    acceptance:
+      - id: probe-names-idle-flag
+        kind: file-contains
+        target: openspec/changes/tide-card-flow-pipeline/prototype/probe-ledger.mjs
+        expect: "capacity_idle_while_queued"
+      - id: probe-names-merge-wait
+        kind: file-contains
+        target: openspec/changes/tide-card-flow-pipeline/prototype/probe-ledger.mjs
+        expect: "merge_head_wait"
+    cls: codeable
+
+  - id: "3.1"
+    kind: implement
+    role: tide-implementer
+    harness: claude
+    change: tide-card-flow-pipeline
+    needs: ["2.3"]
+    files:
+      - scripts/tide-run-backlog.mjs
+      - scripts/test-needs-artifact-pairing.mjs
+    acceptance:
+      - id: artifact-pairing-unit-green
+        kind: command-succeeds
+        command: node --test scripts/test-needs-artifact-pairing.mjs
+      - id: artifact-reader-wired
+        kind: file-contains
+        target: scripts/tide-run-backlog.mjs
+        expect: "via=artifact"
+    cls: codeable
+
+  - id: "3.2"
+    kind: implement
+    role: tide-implementer
+    harness: claude
+    change: tide-card-flow-pipeline
+    needs: ["3.1"]
+    files:
+      - scripts/tide-drive.mjs
+      - scripts/test-segment-permits.mjs
+    acceptance:
+      - id: segment-permits-unit-green
+        kind: command-succeeds
+        command: node --test scripts/test-segment-permits.mjs
+      - id: over-permit-fails-loud
+        kind: file-contains
+        target: scripts/test-segment-permits.mjs
+        expect: "SEGMENT_PERMITS_OVER_MAX_LIVE"
+    cls: codeable
+
+  - id: "3.3"
+    kind: implement
+    role: tide-implementer
+    harness: claude
+    change: tide-card-flow-pipeline
+    needs: ["3.2"]
+    files:
+      - scripts/tide-run-backlog.mjs
+      - scripts/test-segment-switch-deferral.mjs
+    acceptance:
+      - id: deferral-unit-green
+        kind: command-succeeds
+        command: node --test scripts/test-segment-switch-deferral.mjs
+      - id: deferral-event-named
+        kind: file-contains
+        target: scripts/tide-run-backlog.mjs
+        expect: "tasks.segment_switch_deferred"
+    cls: codeable
+
+  - id: "3.4"
+    kind: implement
+    role: tide-implementer
+    harness: claude
+    change: tide-card-flow-pipeline
+    needs: ["3.3"]
+    files:
+      - lib/segment-worker.js
+      - lib/segment-worker.test.js
+      - scripts/tide-run-backlog.mjs
+    acceptance:
+      - id: resident-worker-unit-green
+        kind: command-succeeds
+        command: node --test lib/segment-worker.test.js
+      - id: idle-exit-event-named
+        kind: file-contains
+        target: lib/segment-worker.js
+        expect: "segment_worker.idle_exit"
+    cls: codeable
+
+  - id: "4.1"
+    kind: implement
+    role: tide-implementer
+    harness: claude
+    change: tide-card-flow-pipeline
+    needs: ["3.4"]
+    files:
+      - scripts/test-flow-policy-rollback.mjs
+      - scripts/tide-drive.mjs
+    acceptance:
+      - id: rollback-parity-green
+        kind: command-succeeds
+        command: node --test scripts/test-flow-policy-rollback.mjs
+    cls: codeable
+
+  - id: "4.2"
+    kind: verify
+    role: tide-verifier
+    harness: claude
+    change: tide-card-flow-pipeline
+    needs: ["4.1"]
+    files: []
+    acceptance:
+      - id: strict-before-archive
+        kind: command-succeeds
+        command: npx openspec validate tide-card-flow-pipeline --strict
+    cls: codeable

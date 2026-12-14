@@ -1,0 +1,54 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-regate-block-transition
+    harness: claude
+    files:
+      - scripts/tide-regate.mjs
+      - lib/wave-ledger.js
+      - scripts/test-tide-regate-block-transition.mjs
+    acceptance:
+      - id: transition-tests-green
+        kind: command-succeeds
+        command: node --test scripts/test-tide-regate-block-transition.mjs
+      - id: admitted-tests-not-regressed
+        kind: command-succeeds
+        command: node --test test/tide-admit.test.mjs
+    cls: codeable
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: tide-regate-block-transition
+    needs: ["1.1"]
+    harness: claude
+    files:
+      - scripts/tide-inspect.mjs
+      - scripts/test-tide-regate-block-transition.mjs
+    acceptance:
+      - id: heal-tests-green
+        kind: command-succeeds
+        command: node --test scripts/test-tide-regate-block-transition.mjs
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: tide-regate-block-transition
+    needs: ["1.2"]
+    files: []
+    acceptance:
+      - id: reviewed
+        kind: command-succeeds
+        command: npx openspec validate tide-regate-block-transition --strict
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-regate-block-transition
+    needs: ["2.1"]
+    files: []
+    acceptance:
+      - id: stock-transitioned
+        kind: command-succeeds
+        command: node --test scripts/test-tide-regate-block-transition.mjs
+    cls: codeable

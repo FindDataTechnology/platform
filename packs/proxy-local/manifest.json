@@ -1,0 +1,35 @@
+{
+  "id": "proxy-local",
+  "name": "proxy-local",
+  "version": "0.1.0",
+  "description": "本地 exec 适配器最小插件（openspec: local-plugin-set D2）。声明 provides.exec 并在 entry 里 registerAdapter 一个最小的「本地直连」harness 工厂——证明 exec 面能被真插件接通；装后 host.harnessNames() 含 local，卸后该名字拒答（-32005）。本地不装代理提供者池，这个插件就是那条声明式开关。",
+  "tags": [
+    "exec",
+    "harness",
+    "local",
+    "proxy",
+    "plugin",
+    "facet"
+  ],
+  "visibility": "public",
+  "facetPlugin": {
+    "id": "proxy-local",
+    "provides": {
+      "exec": [
+        "local"
+      ]
+    },
+    "contributes": [
+      "service"
+    ],
+    "requires": {
+      "core": ">=0.5"
+    }
+  },
+  "i18n": {
+    "en": {
+      "name": "proxy-local",
+      "description": "Local proxy egress plugin (openspec: local-plugin-set) — the minimal exec-kind plugin: it demonstrates that a third-party plugin can carry its own executable entry while the host only mounts, never links, its internals."
+    }
+  }
+}

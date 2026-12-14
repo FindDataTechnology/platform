@@ -1,0 +1,40 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-budget-slot-discipline
+    harness: claude   # 派发循环内部语义 + 两处 fixture，doubao 20min 不够
+    files:
+      - scripts/tide-run-backlog.mjs
+      - scripts/test-budget-slot-discipline.mjs
+      - test/tide-pair-repair.test.mjs
+    acceptance:
+      - id: slot-discipline-tests
+        kind: command-succeeds
+        command: node --test scripts/test-budget-slot-discipline.mjs
+      - id: no-double-window-count
+        kind: command-succeeds
+        command: "! grep -q 'closeSession({ sessionId })' scripts/tide-run-backlog.mjs || node --test scripts/test-budget-slot-discipline.mjs"
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: tide-budget-slot-discipline
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: reviewed
+        kind: command-succeeds
+        command: npx openspec validate tide-budget-slot-discipline --strict
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-budget-slot-discipline
+    needs: ["2.1"]
+    files: []
+    acceptance:
+      - id: live-equals-running
+        kind: command-succeeds
+        command: node --test scripts/test-budget-slot-discipline.mjs
+    cls: codeable

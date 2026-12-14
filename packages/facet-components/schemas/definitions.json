@@ -1,0 +1,164 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://facet.finddata.technology/schemas/definitions.json",
+  "title": "facet-components shared definitions",
+  "description": "Sub-schemas shared by every component contract. Function props are represented as string keys or endpoint fragments: agent configs are data, never code.",
+  "$defs": {
+    "column": {
+      "type": "object",
+      "description": "One table column. `accessor` is a row field name, not a function.",
+      "required": ["key", "header"],
+      "properties": {
+        "key": { "type": "string", "description": "Stable column id." },
+        "header": { "type": "string", "description": "Visible header text." },
+        "accessor": { "type": "string", "description": "Row field to read when `render` is absent." },
+        "width": { "type": ["number", "string"] },
+        "minWidth": { "type": ["number", "string"] },
+        "align": { "enum": ["left", "center", "right"] },
+        "sortable": { "type": "boolean" },
+        "mono": { "type": "boolean", "description": "Monospace values (ids, keys, slugs)." },
+        "hideBelow": { "type": "number", "description": "Hide the column under this viewport width." },
+        "testId": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "action": {
+      "type": "object",
+      "description": "Row, bulk or menu action. `confirm` replaces a hand-written confirmation dialog.",
+      "required": ["label"],
+      "properties": {
+        "key": { "type": "string" },
+        "label": { "type": "string" },
+        "variant": { "enum": ["default", "primary", "destructive"] },
+        "disabled": { "type": "boolean" },
+        "confirm": { "type": ["boolean", "object"] },
+        "divider": { "type": "boolean" },
+        "hiddenWhen": { "type": "string", "description": "Named host predicate; unknown predicates must be omitted." },
+        "testId": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "option": {
+      "type": "object",
+      "required": ["label", "value"],
+      "properties": {
+        "label": { "type": "string" },
+        "value": { "type": "string" },
+        "disabled": { "type": "boolean" },
+        "count": { "type": "number" }
+      },
+      "additionalProperties": false
+    },
+    "filter": {
+      "type": "object",
+      "description": "One filter control in a FilterBar.",
+      "required": ["key", "label", "type"],
+      "properties": {
+        "key": { "type": "string" },
+        "label": { "type": "string" },
+        "type": { "enum": ["text", "select", "multi-select", "date-range", "number-range", "boolean"] },
+        "options": { "type": "array", "items": { "$ref": "#/$defs/option" } },
+        "placeholder": { "type": "string" },
+        "defaultValue": { "type": ["string", "number", "boolean", "array", "object", "null"] },
+        "advanced": { "type": "boolean" },
+        "width": { "type": ["number", "string"] },
+        "help": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "field": {
+      "type": "object",
+      "description": "One FormDialog field. Validation is declarative; async checks name an endpoint.",
+      "required": ["key", "label", "type"],
+      "properties": {
+        "key": { "type": "string" },
+        "label": { "type": "string" },
+        "type": { "enum": ["text", "textarea", "select", "number", "date", "boolean", "file", "array"] },
+        "placeholder": { "type": "string" },
+        "help": { "type": "string" },
+        "required": { "type": "boolean" },
+        "options": { "type": "array", "items": { "$ref": "#/$defs/option" } },
+        "validation": {
+          "type": "object",
+          "properties": {
+            "pattern": { "type": "string" },
+            "min": { "type": "number" },
+            "max": { "type": "number" },
+            "minLength": { "type": "number" },
+            "maxLength": { "type": "number" },
+            "message": { "type": "string" }
+          },
+          "additionalProperties": false
+        },
+        "visibleWhen": { "type": "string", "description": "Named host predicate over current values." },
+        "fields": { "type": "array", "items": { "$ref": "#/$defs/field" } },
+        "minItems": { "type": "number" },
+        "maxItems": { "type": "number" },
+        "colSpan": { "enum": [1, 2] },
+        "testId": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "pagination": {
+      "type": "object",
+      "required": ["page", "pageSize", "total"],
+      "properties": {
+        "page": { "type": "number", "minimum": 1 },
+        "pageSize": { "type": "number", "minimum": 1 },
+        "total": { "type": "number", "minimum": 0 },
+        "pageSizeOptions": { "type": "array", "items": { "type": "number" } },
+        "hideSummary": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "sorting": {
+      "type": "object",
+      "properties": {
+        "sortKey": { "type": ["string", "null"] },
+        "sortDirection": { "enum": ["asc", "desc", null] }
+      },
+      "additionalProperties": false
+    },
+    "kpiMetric": {
+      "type": "object",
+      "required": ["label", "value"],
+      "properties": {
+        "key": { "type": "string" },
+        "label": { "type": "string" },
+        "value": { "type": ["string", "number"] },
+        "prefix": { "type": "string" },
+        "suffix": { "type": "string" },
+        "trend": {
+          "type": "object",
+          "required": ["dir"],
+          "properties": {
+            "dir": { "enum": ["up", "down", "neutral"] },
+            "pct": { "type": "number" },
+            "label": { "type": "string" }
+          },
+          "additionalProperties": false
+        },
+        "sparkline": { "type": "array", "items": { "type": "number" }, "minItems": 2 },
+        "hint": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "widget": {
+      "type": "object",
+      "required": ["id"],
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "component": { "type": "string", "description": "Registered widget component name." },
+        "colSpan": { "type": "number", "minimum": 1, "maximum": 4 },
+        "rowSpan": { "type": "number", "minimum": 1, "maximum": 4 },
+        "minHeight": { "type": ["number", "string"] },
+        "refreshInterval": { "type": "number", "minimum": 0 },
+        "loading": { "type": "boolean" },
+        "empty": { "type": "boolean" },
+        "error": { "type": ["string", "null"] }
+      },
+      "additionalProperties": false
+    }
+  }
+}

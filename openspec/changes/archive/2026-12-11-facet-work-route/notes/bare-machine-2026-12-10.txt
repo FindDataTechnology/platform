@@ -1,0 +1,75 @@
+bare-machine chain — 2026-12-10
+worktree /Users/chengsishi/finddata/paas-tide-consume2-wt (branch tide/consume2, HEAD f06b96478a275ddccdbb38e4c27b0d41ebe22422)
+runtime /opt/homebrew/opt/node@22/bin/node v22.23.5 (the default `node` on this box is v20.20.2 and has no node:sqlite)
+
+PURPOSE
+The package is installed from a local tarball into an empty app (no 壹座, no AI harness, no repo
+checkout), declares one `at` task three seconds out, and a single injected `tick` executes it against
+a loopback JSON-RPC tool server. This is the part of 7.1 that does NOT need the public registry.
+
+1) PACK + INSTALL (only the one package is present)
+  $ npm pack --pack-destination /tmp/facet-bare
+  finddatatechnology-facet-kernel-0.1.2.tgz   67,843 bytes
+  $ cd /tmp/facet-bare/app && npm install --no-audit --no-fund ../finddatatechnology-facet-kernel-0.1.2.tgz
+  $ npm ls --all
+  facet-bare@ /private/tmp/facet-bare/app
+  └── @finddatatechnology/facet-kernel@0.1.2
+  $ ls node_modules/.bin
+  facet-kernel -> ../@finddatatechnology/facet-kernel/bin/facet-kernel.mjs
+
+2) DECLARE (api, no driver)
+  $ node declare.mjs
+  {"declared":{"ok":true,"id":"bare-tool-task","state":"pending","nextAt":1796916080338,
+   "cadence":"at 2026-12-10T15:21:20.338Z (miss=skip)"},"root":"/tmp/facet-bare/root",
+   "at":"2026-12-10T15:21:20.338Z"}
+  card: requires {kind:"tool", capabilities:[]}, acceptance [exit-code=0, output-contains="BARE-OK"],
+  budget {usd:0}, deadline {withinMs:60000}, cadence {at}
+
+3) CROSS-RUNTIME GUARD (a real defect this run caught)
+  Same root, node v20 (no node:sqlite), before the fix the driver silently opened a *second*,
+  empty jsonl book and reported `tasks.total:0` while the sqlite book held the task.
+  After the fix (chooseBackend follows the book already in the root):
+  $ node bin/facet-kernel.mjs summary --root /tmp/facet-bare/root --space bare
+  {"error":"this user root holds a sqlite work store but node:sqlite is unavailable on this runtime
+   (Node ≥22.5); refusing to start a second, empty book in jsonl","code":"BACKEND_UNAVAILABLE",
+   "legal":["jsonl-with-a-different-root"]}
+  exit 1
+
+4) TICK (one shot, tool executor auto-registered from FACET_WORK_TOOL_ENDPOINT)
+  $ FACET_WORK_TOOL_ENDPOINT=http://127.0.0.1:7391/rpc \
+      node bin/facet-kernel.mjs tick --once --root /tmp/facet-bare/root --space bare --holder bare-driver
+  {"now":1796916089482,"busy":false,"space":"bare","holder":"bare-driver",
+   "leaseExpiresAt":1796916149482,
+   "triggers":[{"taskId":"bare-tool-task","windowStart":1796916080338,"state":"committed",
+                "verdict":"pass","executor":"local-tool","catchUp":false,
+                "items":[{"id":"exit","kind":"exit-code","verdict":"pass","observed":0},
+                         {"id":"body","kind":"output-contains","verdict":"pass","observed":"BARE-OK"}]}],
+   "skipped":[]}
+  tool server log: [tool] tools/call {"name":"echo","arguments":{"hello":"bare"}}
+  (the driver did not invent the tool call: the card's input.tool/arguments decided it)
+
+5) READBACK
+  $ node bin/facet-kernel.mjs summary --root /tmp/facet-bare/root --space bare
+  {"space":"bare","holder":"driver:16687","backend":"sqlite","routes":{"work":true},
+   "tasks":{"total":1,"byState":{"pending":0,"leased":0,"working":0,"produced":0,"committed":1,
+            "predicate_failed":0,"abandoned":0,"not_executed":0},"paused":0},
+   "nextAt":null,"ledgerRows":1,"missed":0}
+
+  $ node readback.mjs
+  {"state":"committed",
+   "runs":[{"windowStart":1796916080338,"state":"committed","verdict":"pass","executor":"local-tool"}],
+   "ledgerRows":1,
+   "ledgerRow":{"run":"bare-tool-task:1796916080338","principal":"bare","actor":null,"tenant":"bare",
+                "audience":null,"tool":"echo","outcome":"pass","rows":null,"tokens":null,"latency":44,
+                "ts":1796916089530,"grant_jti":null,"task":"bare-tool-task","taskId":"bare-tool-task",
+                "windowStart":1796916080338,"executor":"local-tool","catchUp":false},
+   "paused":true,"resumedRunning":true,"nextAtAfterResume":null}
+
+WHAT THIS PROVES / DOES NOT PROVE
+- proves: install from the packed artifact → declare → one tick → tool execution → two acceptance
+  items evaluated from the returned evidence → exactly one ledger row → pause/resume flip; and that a
+  runtime without sqlite refuses rather than starting a second book.
+- does not prove: `npm i @finddatatechnology/facet-kernel` from the public registry (still 0.1.2,
+  see `npm view` below) and a second host mounted on the same schedule (7.2).
+  $ npm view @finddatatechnology/facet-kernel version
+  0.1.2

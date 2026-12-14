@@ -1,0 +1,51 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-board-usable
+    harness: claude   # 三面交互改造，doubao 20min 不够
+    files:
+      - facet/web/src/HumanBoardView.tsx
+      - facet/web/src/FleetsView.tsx
+      - facet/web/src/human-board-model.mjs
+    acceptance:
+      - id: board-interaction-tests-green
+        kind: command-succeeds
+        command: node --test facet/web/src/human-board-model.test.mjs
+        note: "此文件由本卡新建——实现前必须不存在（判据先红）；须覆盖 ac-biu-1..3（行展开时间线/组合过滤/故事可追溯）+ 卡片三要求 + 首屏三档（act/watch/wait，wait 默认折叠且行内带判据源心跳；133 张等判词只占一行是硬判据）+ 交互契约按 design.md（b7 主导稿）"
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: tide-board-usable
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: reviewed
+        kind: command-succeeds
+        command: npx openspec validate tide-board-usable --strict
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-board-usable
+    needs: ["2.1"]
+    files: []
+    acceptance:
+      - id: interactions-verified
+        kind: command-succeeds
+        command: node --test facet/web/src/human-board-model.test.mjs
+      # 真浏览器证据（用户目标：验证要有截图，作为 tide 的机制而非手工截图）：
+      # gate 经 broker 跑，截图自动落 FACET_EVIDENCE_DIR 并经 /api/tide/evidence
+      # 在看板可见。判的是本地看板（loopback 匿名 owner 面）——loopback 目标
+      # 只有同机浏览器能验（steel 在集群时永远 ECONNREFUSED，见
+      # reclaim-paths-family notes 的判据形态选择规则）。前置：本地 steel +
+      # local-board.sh 配方 + steel profile 持久化 platform.locale=zh-CN
+      # （en 渲染「My teams」≠ 断言文案）。2026-12-14 手工预验 pass（138KB 截图）。
+      - id: board-renders-in-browser
+        kind: browser-steps
+        steps:
+          - goto: "http://127.0.0.1:3210/#/fleets"
+          - assertText: "我的团队"
+          - screenshot: true
+    cls: codeable

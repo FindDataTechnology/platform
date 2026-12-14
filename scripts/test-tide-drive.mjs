@@ -1,0 +1,474 @@
+// tide drive 规划器判据（criterion-must-fire-on-real-data）：用真实形状样本
+// 对拍 planRound 的每条 skip/launch 规则，正负例各一。
+import test from "node:test";
+import assert from "node:assert/strict";
+const { planRound } = await import("./tide-drive.mjs");
+
+test("已归档 change 绝不出现在计划里（正例：bel 形态）", () => {
+  const { launch, skip } = planRound({
+    changes: [{ changeId: "tide-browser-evidence-live", archived: "2026-12-12-tide-browser-evidence-live", cards: [{ taskId: "bl-tide-browser-evidence-live--merge", status: "ready", kind: "review" }] }],
+  });
+  assert.equal(launch.length, 0);
+  assert.match(skip[0].reason, /archived/);
+});
+
+test("merge 到期 + admit 过 → steward 模式（不是 pool）", () => {
+  const { launch } = planRound({
+    changes: [{ changeId: "demo", admitOk: true, cards: [{ taskId: "bl-demo--merge", status: "ready", kind: "review" }] }],
+  });
+  assert.equal(launch.length, 1);
+  assert.equal(launch[0].mode, "steward");
+});
+
+test("有实施卡在等 → pool 模式（负例：不因 merge 卡 pending 而误判 steward）", () => {
+  const { launch } = planRound({
+    changes: [{ changeId: "demo", admitOk: false, cards: [
+      { taskId: "bl-demo--1.1", status: "ready", kind: "implement" },
+      { taskId: "bl-demo--merge", status: "queued", kind: "review" },
+    ] }],
+  });
+  assert.equal(launch.length, 1);
+  assert.equal(launch[0].mode, "pool");
+});
+
+test("只剩 merge 卡但 admit 不过 → skip（等前置/等 ci，不烧槽）", () => {
+  const { launch, skip } = planRound({
+    changes: [{ changeId: "demo", admitOk: false, cards: [{ taskId: "bl-demo--merge", status: "offered", kind: "review" }] }],
+  });
+  assert.equal(launch.length, 0);
+  assert.match(skip[0].reason, /steward\/CI/);
+});
+
+test("空池 → 空计划（负例：无活可派不是错误）", () => {
+  const { launch, skip } = planRound({ changes: [] });
+  assert.deepEqual(launch, []);
+  assert.deepEqual(skip, []);
+});
+
+// ── rework 模式（12-12：打回→返工是机制，不是死端）────────────────────────
+test("rework：blocked review 卡触发返工，redo 目标是该 change 的 implement 卡", () => {
+  const { launch } = planRound({
+    rework: true,
+    changes: [{
+      changeId: "demo", archived: null,
+      cards: [
+        { taskId: "bl-demo--1.1", status: "done", kind: "implement" },
+        { taskId: "bl-demo--2.1", status: "blocked", kind: "review" },
+      ],
+      implementIds: ["bl-demo--1.1"],
+    }],
+  });
+  assert.equal(launch.length, 1);
+  assert.equal(launch[0].mode, "rework");
+  assert.deepEqual(launch[0].redo, ["bl-demo--1.1"]);
+});
+
+test("rework 负例：只有 blocked implement（无 review/verify 判词）不触发返工", () => {
+  const { launch, skip } = planRound({
+    rework: true,
+    changes: [{ changeId: "demo", cards: [{ taskId: "bl-demo--1.1", status: "blocked", kind: "implement" }], implementIds: ["bl-demo--1.1"] }],
+  });
+  assert.equal(launch.length, 0);
+  assert.match(skip[0].reason, /no blocked review\/verify/);
+});
+
+test("rework 负例：已归档 change 即使有 blocked 判词也不重派", () => {
+  const { launch, skip } = planRound({
+    rework: true,
+    changes: [{ changeId: "demo", archived: "2026-01-01-demo", cards: [{ taskId: "bl-demo--2.1", status: "blocked", kind: "review" }], implementIds: ["bl-demo--1.1"] }],
+  });
+  assert.equal(launch.length, 0);
+  assert.match(skip[0].reason, /archived/);
+});
+
+// ── first_dispatch 模式（12-12 b7：新 change 点火）──────────────────────────
+test("first_dispatch：有 tasks.yaml 无台账行 → 派 first_dispatch", () => {
+  const { launch } = planRound({
+    firstDispatch: true,
+    changes: [{ changeId: "demo", neverRegistered: true, archived: null, cards: [], implementIds: [] }],
+  });
+  assert.equal(launch.length, 1);
+  assert.equal(launch[0].mode, "first_dispatch");
+});
+
+test("first_dispatch 负例：已有台账行或已归档不重派", () => {
+  const { launch, skip } = planRound({
+    firstDispatch: true,
+    changes: [
+      { changeId: "a", neverRegistered: false, cards: [] },
+      { changeId: "b", neverRegistered: true, archived: "2026-01-01-b", cards: [] },
+    ],
+  });
+  assert.equal(launch.length, 0);
+  assert.equal(skip.length, 2);
+});
+
+// ── in-flight 守卫（12-12 19:00 用户：同 change 每 4 分钟重派、新 lane 撞 wave 秒死）──
+test("in-flight：inFlight 判定为真的 change 不进 planned（heldBack 带理由）", async () => {
+  const fs = await import("node:fs");
+  const src = fs.readFileSync(new URL("./tide-drive.mjs", import.meta.url), "utf8");
+  assert.match(src, /runningChanges\.has\(changeId\)/, "running/claimed 行 → in flight");
+  assert.match(src, /heldBack\.push/, "被拦的必须留理由，不得静默");
+  assert.match(src, /fleetTag/, "每次派发 fleet 名唯一（死 lane 的 open wave 不再堵住后续）");
+});
+
+test("steward 模式：只派 admitOk+mergeDue 的卡，绝不落进 pool 分支（19:17 实测 bug）", () => {
+  const { launch, skip } = planRound({
+    steward: true,
+    changes: [
+      { changeId: "ok", admitOk: true, cards: [{ taskId: "bl-ok--merge", status: "ready", kind: "review" }] },
+      { changeId: "noAdmit", admitOk: false, cards: [{ taskId: "bl-noAdmit--1.1", status: "ready", kind: "implement" }] },
+    ],
+  });
+  assert.equal(launch.length, 1);
+  assert.equal(launch[0].changeId, "ok");
+  assert.equal(launch[0].mode, "steward");
+  assert.ok(skip.some((s) => s.changeId === "noAdmit" && /admit/.test(s.reason)));
+});
+
+test("blocked 判词的 review/verify 卡 → rework 路由，不重跑判官（19:45 实测：74 会话/h 零收获的真因）", () => {
+  const { launch } = planRound({
+    changes: [{
+      changeId: "demo", admitOk: false,
+      cards: [], // blocked judgement 已在 main() 从 cards 中摘出
+      blockedJudgement: [{ taskId: "bl-demo--review", status: "ready", kind: "review" }],
+      implementIds: ["bl-demo--1.1"],
+    }],
+  });
+  assert.equal(launch.length, 1);
+  assert.equal(launch[0].mode, "rework");
+  assert.deepEqual(launch[0].redo, ["bl-demo--1.1"]);
+});
+
+test("负例：无 blocked 判词、无非 merge 活 → 仍 skip（steward/CI owns）", () => {
+  const { launch, skip } = planRound({
+    changes: [{ changeId: "demo", cards: [], blockedJudgement: [], implementIds: [] }],
+  });
+  assert.equal(launch.length, 0);
+  assert.match(skip[0].reason, /steward\/CI/);
+});
+
+// ── orphan reclaim（12-12 21:50 用户：槽泄漏没人收 = 满载幻觉）──────────────
+test("orphan reclaim：45 分钟龄的 running 卡 + 无 runner 进程 → 回收；负例：runner 活着不碰", async () => {
+  const fs = await import("node:fs");
+  const src = fs.readFileSync(new URL("./tide-drive.mjs", import.meta.url), "utf8");
+  assert.match(src, /function reclaimOrphans/, "回收函数在");
+  assert.match(src, /task\.orphan_reclaimed/, "回收必须落台账事件（审计）");
+  assert.match(src, /tide-run-backlog\\?\.mjs --changes \$\{changeId\}/, "liveness 按 change 的 runner 进程判");
+});
+
+// merge 占位卡的 block 是「缺 review/verify 段」，力-redo 实施卡永远修不好（22:00 实锤）
+test("负例：只缺 review/verify 段的 merge 占位卡 block → 不触发 rework（不发散死循环）", () => {
+  const { launch } = planRound({
+    changes: [{
+      changeId: "demo", admitOk: false,
+      cards: [],
+      blockedJudgement: [], // main() 已排除 --merge 卡
+      implementIds: ["bl-demo--1.1"],
+    }],
+  });
+  assert.equal(launch.length, 0, "没有 blocked 判词时绝不 rework");
+});
+
+test("rework 模式负例：只有 blocked merge 占位卡 → 不触发（第二处 filter 的回归钉）", () => {
+  const { launch, skip } = planRound({
+    rework: true,
+    changes: [{
+      changeId: "demo",
+      cards: [{ taskId: "bl-demo--merge", status: "blocked", kind: "review" }],
+      implementIds: ["bl-demo--1.1"],
+    }],
+  });
+  assert.equal(launch.length, 0);
+  assert.match(skip[0].reason, /no blocked review\/verify/);
+});
+
+// lane 数量制度：目标是 TIDE_LANE_TARGET，拍满而非等下一轮；上限仍是 maxLive
+test("lane 目标制度：--target 与 ceiling 取小；负例 target 低于 live 时不派", async () => {
+  const fs = await import("node:fs");
+  const src = fs.readFileSync(new URL("./tide-drive.mjs", import.meta.url), "utf8");
+  assert.match(src, /TIDE_LANE_TARGET/, "target env 在");
+  assert.match(src, /Math\.max\(0, laneTarget - live\)/, "按目标补差");
+  assert.match(src, /Math\.min\(ceiling, want\)/, "目标不越上限");
+});
+
+// 预留槽制度（b7 12-12 22:35）：池子宁可不满 2 槽，也不许占掉 merge/rework 的槽
+test("预留槽制度：pool 让出 TIDE_RESERVED_SLOTS，steward/rework 不吃预留且不看 target", async () => {
+  const fs = await import("node:fs");
+  const src = fs.readFileSync(new URL("./tide-drive.mjs", import.meta.url), "utf8");
+  assert.match(src, /TIDE_RESERVED_SLOTS/, "预留 env 在");
+  assert.match(src, /— 可合/, "预留按可合张数计费（调度岗巡检缺口 3）");
+  assert.match(src, /if \(stewardMode \|\| reworkMode \|\| firstDispatchMode\) return 0;/, "关键路径+点火模式不折减自己的槽");
+  assert.match(src, /TIDE_SESSION_MAX_LIVE \|\| 10\) - live - RESERVED/, "池子 ceiling 扣预留");
+  assert.match(src, /stewardMode \|\| reworkMode \|\| firstDispatchMode \? ceiling/, "steward/rework/first-dispatch 不受 lane target 约束");
+});
+
+// 安排任务制度：rework > steward > first_dispatch > pool；同档按待办卡数降序
+test("任务排序制度：跨 change 优先级（模式档位）", async () => {
+  const fs = await import("node:fs");
+  const src = fs.readFileSync(new URL("./tide-drive.mjs", import.meta.url), "utf8");
+  // 档位表单一真源在 lib/tide-pool.js（add-tide-work-pool-ordering 2.2）：
+  // drive 只 import，不再自带字面量——与卡判据 mode-rank-single-source 同形。
+  assert.match(src, /import \{ MODE_RANK \} from "\.\.\/lib\/tide-pool\.js"/, "档位表从共享模块导入");
+  assert.doesNotMatch(src, /const MODE_RANK = \{/, "drive 不自带档位表");
+  const pool = (await import("node:fs")).readFileSync(new URL("../lib/tide-pool.js", import.meta.url), "utf8");
+  assert.match(pool, /rework:\s*0[\s\S]{0,80}steward:\s*1[\s\S]{0,80}pool:\s*3/, "共享模块里有档位表");
+  assert.match(src, /pendingOf\.get\(b\.changeId\)/, "同档按待办数");
+});
+
+// verdict-row block（23:48 add-ops 实测）：卡 ready 但 wave_reviews=block 也是 rework
+test("rework 触发：卡 ready + wave_reviews verdict=block（卡级 gate 不 block 的形态）", async () => {
+  const { planRound } = await import("./tide-drive.mjs");
+  const changes = [{
+    changeId: "c-verdict-block",
+    cards: [{ taskId: "bl-c--2.1", status: "ready", kind: "review" }],
+    implementIds: ["bl-c--1.1"],
+    reviewVerdict: "block",
+  }];
+  const { launch } = planRound({ changes, rework: true });
+  assert.equal(launch.length, 1);
+  assert.equal(launch[0].mode, "rework");
+  // 负例：pass 判词不触发
+  const neg = planRound({ changes: [{ ...changes[0], reviewVerdict: "pass" }], rework: true });
+  assert.equal(neg.launch.length, 0);
+});
+
+test("rework 负例：判词 block 但所有判官卡已 done——是过期行，不触发", async () => {
+  const { planRound } = await import("./tide-drive.mjs");
+  const changes = [{
+    changeId: "c-stale",
+    cards: [{ taskId: "bl-c-stale--2.1", status: "done", kind: "review" }],
+    implementIds: ["bl-c-stale--1.1"],
+    reviewVerdict: "block",
+  }];
+  const { launch, skip } = planRound({ changes, rework: true });
+  assert.equal(launch.length, 0);
+  assert.match(skip[0].reason, /no blocked/);
+});
+
+// b7 23:58：自动轮绝不重开 done 卡；judgement block 而无非 done 实现卡 → 只 requeue 判官
+test("pool 分支：blocked judgement 且无非 done implement → 走 pool 不 force-redo", async () => {
+  const { planRound } = await import("./tide-drive.mjs");
+  const changes = [{
+    changeId: "c-judge-only",
+    cards: [{ taskId: "bl-c-judge-only--3.1", status: "offered", kind: "verify" }],
+    implementIds: [], // 全部 done（构造层已排除 done）
+    blockedJudgement: [{ taskId: "bl-c-judge-only--3.1", status: "offered", kind: "verify" }],
+  }];
+  const { launch } = planRound({ changes });
+  assert.equal(launch.length, 1);
+  assert.equal(launch[0].mode, "pool");
+  assert.equal(launch[0].redo, undefined);
+});
+
+// ── expedite ordering (user 2026-12-13:「任务池没有加急的概念吗？」) ──────────
+test("加急：同一模式带内 priority 高的 change 排前（正例）", async () => {
+  const { rankDispatchable } = await import("./tide-drive.mjs");
+  const ranked = rankDispatchable([
+    { changeId: "normal-a", mode: "pool", priority: 0 },
+    { changeId: "urgent-b", mode: "pool", priority: 10 },
+    { changeId: "normal-c", mode: "pool", priority: 0 },
+  ]);
+  assert.equal(ranked[0].changeId, "urgent-b");
+});
+
+test("加急不跨模式：rework 永远先于加急的 pool（负例——加急不能破坏返工优先）", async () => {
+  const { rankDispatchable } = await import("./tide-drive.mjs");
+  const ranked = rankDispatchable([
+    { changeId: "urgent-pool", mode: "pool", priority: 99 },
+    { changeId: "plain-rework", mode: "rework", priority: 0 },
+  ]);
+  assert.equal(ranked[0].changeId, "plain-rework");
+});
+
+test("降级：负 priority 排在同模式最后", async () => {
+  const { rankDispatchable } = await import("./tide-drive.mjs");
+  const ranked = rankDispatchable([
+    { changeId: "deferred", mode: "pool", priority: -5 },
+    { changeId: "normal", mode: "pool", priority: 0 },
+  ]);
+  assert.equal(ranked[0].changeId, "normal");
+});
+
+test("缺 priority 字段按 0 处理（真实旧行都是 DEFAULT 0）", async () => {
+  const { rankDispatchable } = await import("./tide-drive.mjs");
+  const ranked = rankDispatchable([
+    { changeId: "old-row", mode: "pool" },
+    { changeId: "expedited", mode: "pool", priority: 3 },
+  ]);
+  assert.equal(ranked[0].changeId, "expedited");
+});
+
+test("tasks.yaml 声明 priority 即可加急（plan → card → ledger 全链）", async () => {
+  const { normalizeTaskPlan } = await import("../server/tide-task-plan.js");
+  const raw = { tasks: [{ id: "1.1", kind: "implement", role: "tide-implementer", change: "demo", priority: 7, files: ["a.js"], acceptance: [{ id: "a", kind: "command-succeeds", command: "true" }] }] };
+  const plan = normalizeTaskPlan(raw);
+  assert.equal(plan.errors.length, 0, JSON.stringify(plan.errors));
+  assert.equal(plan.tasks[0].priority, 7);
+});
+
+test("未声明 priority 默认 0（旧计划字节不变）", async () => {
+  const { normalizeTaskPlan } = await import("../server/tide-task-plan.js");
+  const raw = { tasks: [{ id: "1.1", kind: "implement", role: "tide-implementer", change: "demo", files: ["a.js"], acceptance: [{ id: "a", kind: "command-succeeds", command: "true" }] }] };
+  const plan = normalizeTaskPlan(raw);
+  assert.equal(plan.tasks[0].priority, 0);
+});
+
+// ── 创建时强制声明（12-13 事故的机制化：用户要求「创建就带 priority 和难度预估」）──
+test("负例: implement 卡无 files 被拒（空白名单 = 判不了 + 分档看不见体量）", async () => {
+  const { normalizeTaskPlan } = await import("../server/tide-task-plan.js");
+  const raw = { tasks: [{ id: "1.1", kind: "implement", change: "demo", files: [], acceptance: [{ id: "a", kind: "command-succeeds", command: "true" }] }] };
+  const plan = normalizeTaskPlan(raw);
+  assert.ok(plan.errors.some((e) => e.code === "files_required"), JSON.stringify(plan.errors));
+});
+
+test("负例: priority 非数字被拒（旧注释声称有此校验，实际不存在）", async () => {
+  const { normalizeTaskPlan } = await import("../server/tide-task-plan.js");
+  const raw = { tasks: [{ id: "1.1", kind: "implement", change: "demo", files: ["a.js"], priority: "urgent", acceptance: [{ id: "a", kind: "command-succeeds", command: "true" }] }] };
+  const plan = normalizeTaskPlan(raw);
+  assert.ok(plan.errors.some((e) => e.code === "priority_invalid"), JSON.stringify(plan.errors));
+});
+
+test("负例: 声明未知 harness 被拒（没有 spawn spec 的 harness 起不来）", async () => {
+  const { normalizeTaskPlan } = await import("../server/tide-task-plan.js");
+  const raw = { tasks: [{ id: "1.1", kind: "implement", change: "demo", files: ["a.js"], harness: "gpt99", acceptance: [{ id: "a", kind: "command-succeeds", command: "true" }] }] };
+  const plan = normalizeTaskPlan(raw);
+  assert.ok(plan.errors.some((e) => e.code === "harness_unknown"), JSON.stringify(plan.errors));
+});
+
+test("负例: 跨家族 model 被拒（fable 发给 doubao = 1 秒死，本周两次实证）", async () => {
+  const { normalizeTaskPlan } = await import("../server/tide-task-plan.js");
+  const raw = { tasks: [{ id: "1.1", kind: "implement", change: "demo", files: ["a.js"], harness: "doubao", model: "fable", acceptance: [{ id: "a", kind: "command-succeeds", command: "true" }] }] };
+  const plan = normalizeTaskPlan(raw);
+  assert.ok(plan.errors.some((e) => e.code === "model_mismatch"), JSON.stringify(plan.errors));
+});
+
+test("harness 友好名 claude 在 catalog 派生集合下仍通过（别名不因改名变红）", async () => {
+  const { normalizeTaskPlan } = await import("../server/tide-task-plan.js");
+  const raw = { tasks: [{ id: "1.1", kind: "implement", change: "demo", files: ["a.js"], harness: "claude", model: "fable", acceptance: [{ id: "a", kind: "command-succeeds", command: "true" }] }] };
+  const plan = normalizeTaskPlan(raw);
+  assert.equal(plan.errors.length, 0, JSON.stringify(plan.errors));
+});
+
+test("正例: harness+model+priority 全链进 spec（此前 planCardSpecs 静默丢弃三个字段）", async () => {
+  const { validateTaskPlan, planCardSpecs } = await import("../server/tide-task-plan.js");
+  const plan = validateTaskPlan({ tasks: [{ id: "1.1", kind: "implement", change: "demo", harness: "codex", model: "smart", priority: 9, files: ["a.js"], acceptance: [{ id: "a", kind: "command-succeeds", command: "true" }] }] }, { changeId: "demo" });
+  assert.equal(plan.ok, true, JSON.stringify(plan.errors));
+  const [spec] = planCardSpecs({ plan, changeId: "demo" });
+  assert.equal(spec.harness, "codex");
+  assert.equal(spec.model, "smart");
+  assert.equal(spec.priority, 9);
+});
+
+test("plan-gap 救援：plan 声明但台账缺行的卡触发 first_dispatch（三死锁 change 实测形态）", async () => {
+  const { launch, skip } = planRound({
+    changes: [
+      {
+        changeId: "tide-steward-agent-execution",
+        // 实现卡 done、merge 卡 blocked、review 卡（2.1）台账里根本没有行。
+        cards: [
+          { taskId: "bl-tide-steward-agent-execution--1.1", status: "done", kind: "implement" },
+          { taskId: "bl-tide-steward-agent-execution--merge", status: "blocked", kind: "review" },
+        ],
+        planGaps: ["bl-tide-steward-agent-execution--2.1"],
+        archived: null,
+        admitOk: false,
+      },
+    ],
+  });
+  const rescue = launch.find((l) => l.changeId === "tide-steward-agent-execution");
+  assert.ok(rescue, `plan-gap change must launch (got ${JSON.stringify({ launch, skip })}): admit can never pass while a declared card has no row, and no other round heals it`);
+  assert.equal(rescue.mode, "first_dispatch");
+  assert.deepEqual(rescue.planGaps, ["bl-tide-steward-agent-execution--2.1"]);
+});
+
+test("plan-gap 负例：无缺行时不走救援分支", async () => {
+  const { launch } = planRound({
+    changes: [
+      {
+        changeId: "healthy-change",
+        cards: [{ taskId: "bl-healthy-change--1.1", status: "done", kind: "implement" }],
+        planGaps: [],
+        archived: null,
+        admitOk: true,
+      },
+    ],
+  });
+  assert.equal(launch.filter((l) => l.changeId === "healthy-change" && l.mode === "first_dispatch").length, 0, "no gap → never first_dispatch");
+});
+
+test("rework 轮：陈旧的 blocked implement 卡触发返工（死锁形态：ci 旧红判据钉住）", async () => {
+  const old = Date.now() - 2 * 60 * 60 * 1000; // 2h 前 blocked
+  const { launch } = planRound({
+    rework: true,
+    changes: [
+      {
+        changeId: "add-worktree-lifecycle",
+        cards: [
+          { taskId: "bl-add-worktree-lifecycle--1.1", status: "blocked", kind: "implement", updatedAt: old },
+          { taskId: "bl-add-worktree-lifecycle--2.1", status: "blocked", kind: "review", updatedAt: old },
+        ],
+        implementIds: [],
+        archived: null,
+        admitOk: false,
+      },
+    ],
+  });
+  const r = launch.find((l) => l.changeId === "add-worktree-lifecycle");
+  assert.ok(r, "stale blocked implement card must trigger rework");
+  assert.equal(r.mode, "rework");
+  assert.ok(r.redo.includes("bl-add-worktree-lifecycle--1.1"), `redo must include the stale implement card (got ${JSON.stringify(r.redo)})`);
+});
+
+test("rework 轮负例：刚 blocked（<45min）的 implement 卡不触发返工", async () => {
+  const fresh = Date.now() - 5 * 60 * 1000; // 5min 前
+  const { launch } = planRound({
+    rework: true,
+    changes: [
+      {
+        changeId: "young-change",
+        cards: [{ taskId: "bl-young-change--1.1", status: "blocked", kind: "implement", updatedAt: fresh }],
+        implementIds: [],
+        archived: null,
+        admitOk: false,
+      },
+    ],
+  });
+  assert.equal(launch.filter((l) => l.changeId === "young-change").length, 0, "a fresh block is not stale yet");
+});
+
+test("escalate 负例：无返工史的判词对不许拦截（rework 必须先跑一次）", async () => {
+  const old = Date.now() - 3 * 60 * 60 * 1000;
+  const { launch } = planRound({
+    rework: true,
+    changes: [{
+      changeId: "add-worktree-lifecycle",
+      cards: [{ taskId: "bl-add-worktree-lifecycle--1.1", status: "blocked", kind: "implement", updatedAt: old }],
+      implementIds: [],
+      archived: null,
+      admitOk: false,
+      judgementPending: true,
+      streak: { taskId: "bl-add-worktree-lifecycle--2.1", verdict: "block", count: 2, firstAt: old, lastAt: old, treeChangedSince: false, reworkAttempted: false },
+    }],
+  });
+  const modes = launch.map((l) => l.mode);
+  assert.ok(!modes.includes("escalate"), `must NOT escalate before any rework attempt (got ${JSON.stringify(launch)})`);
+  assert.ok(modes.includes("rework"), "the stale-blocked implement rescue must get the round instead");
+});
+
+test("escalate 正例：返工过且判词依旧重复 → escalate（原语义保留）", async () => {
+  const old = Date.now() - 3 * 60 * 60 * 1000;
+  const { launch } = planRound({
+    rework: true,
+    changes: [{
+      changeId: "stuck-change",
+      cards: [{ taskId: "bl-stuck-change--1.1", status: "done", kind: "implement", updatedAt: old }],
+      implementIds: [],
+      archived: null,
+      admitOk: false,
+      judgementPending: true,
+      streak: { taskId: "bl-stuck-change--2.1", verdict: "block", count: 3, firstAt: old, lastAt: old, treeChangedSince: false, reworkAttempted: true },
+    }],
+  });
+  assert.ok(launch.some((l) => l.mode === "escalate"), `repeated verdict AFTER rework must escalate (got ${JSON.stringify(launch)})`);
+});

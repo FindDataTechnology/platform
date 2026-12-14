@@ -1,0 +1,38 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: mig61-test-engine-residue
+    files:
+      - scripts/test-task-engine.mjs
+      - task-engine.js
+    acceptance:
+      - id: engine-tests-green
+        kind: command-succeeds
+        command: node --test scripts/test-task-engine.mjs
+      - id: six-family-no-regression
+        kind: command-succeeds
+        command: node --test scripts/test-cron-interruption-turn-event.mjs scripts/test-coalesce-catchup-fresh.mjs scripts/test-cron-arm-silent-stall.mjs
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: mig61-test-engine-residue
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: fixture-assertions-preserved
+        kind: command-succeeds
+        command: node --test scripts/test-task-engine.mjs
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: mig61-test-engine-residue
+    needs: ["2.1"]
+    files: []
+    acceptance:
+      - id: engine-tests-verified
+        kind: command-succeeds
+        command: node --test scripts/test-task-engine.mjs
+    cls: codeable

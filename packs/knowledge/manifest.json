@@ -1,0 +1,33 @@
+{
+  "id": "knowledge",
+  "name": "知识库",
+  "description": "把文档、集合与知识页装进壹座：入口由本 pack 声明，后端仍由 fd-knowledge 提供（不搬实现、不搬数据）。装它 → 导航出现「知识库」、/knowledge 可进；卸它 → 入口与路由消失，后端与数据不动（显示态契约）。",
+  "i18n": {
+    "en": {
+      "name": "Knowledge Base",
+      "description": "Bring documents, collections and knowledge pages into Yizuo: this pack declares the entry point while fd-knowledge still provides the backend (nothing is moved, no data is copied). Install it → a “Knowledge Base” nav item appears and /knowledge opens; uninstall it → the entry and route disappear while the backend and data stay untouched (display-state contract)."
+    }
+  },
+  "tags": [
+    "知识库",
+    "文档",
+    "知识页",
+    "内置入口"
+  ],
+  "visibility": "public",
+  "category": "tool",
+  "surfaces": [
+    {
+      "container": "nav",
+      "slug": "knowledge",
+      "i18nKey": "nav.knowledge",
+      "route": "/knowledge"
+    }
+  ],
+  "instructions": [
+    {
+      "title": "知识库入口",
+      "content": "本 pack 只声明知识库的导航入口与 /knowledge 路由；知识库的 REST/MCP 后端由 fd-knowledge 包在平台启动时接线，卸载本 pack 不会停止其后端、不会删除数据——这是显示态契约，不是生命周期契约。"
+    }
+  ]
+}

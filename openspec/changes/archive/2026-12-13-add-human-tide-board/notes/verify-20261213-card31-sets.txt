@@ -1,0 +1,5 @@
+SET EQUAL failed           probe=7 ledger=7
+SET EQUAL blocked          probe=4 ledger=4
+SET EQUAL awaiting-verdict probe=97 ledger=97
+SET EQUAL running          probe=8 ledger=8
+RESULT same-set

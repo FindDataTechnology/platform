@@ -1,0 +1,30 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-steward-agent-execution
+    files:
+      - scripts/tide-run-backlog.mjs
+    acceptance:
+      - id: probe-exists
+        kind: file-contains
+        target: scripts/tide-run-backlog.mjs
+        expect: "steward"
+    cls: codeable
+  # mergeGateFor owes every change a review stage; the plan predates that rule,
+  # so admit could never read one (12-12: merge card blocked on bare "review").
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: tide-steward-agent-execution
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: steward-probe-reviewed
+        kind: file-contains
+        target: scripts/tide-run-backlog.mjs
+        expect: "stewardTurnDeath"
+      - id: probe-tests-green
+        kind: command-succeeds
+        command: node --test scripts/test-steward-probe.mjs
+    cls: codeable

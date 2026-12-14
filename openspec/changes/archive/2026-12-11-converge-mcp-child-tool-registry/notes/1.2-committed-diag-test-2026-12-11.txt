@@ -1,0 +1,63 @@
+1.2 转发判据：从「一次性 node -e」升级为常驻单测（红 → 绿）
+================================================================
+
+树：/Users/chengsishi/finddata/paas-tide-mcpchild-wt（branch tide/mcpchild，HEAD ea39329ad）
+node：v26.13.0（/opt/homebrew/opt/node@26/bin/node；v20.20.2 会在 packages/core/src/lib/surfaces.ts 报 ERR_UNKNOWN_FILE_EXTENSION）
+node_modules -> ../paas/node_modules（.gitignore:6）
+
+为什么补
+--------
+1.2 原来的证据是一条 `node --input-type=module -e '…readFileSync("dsh-bridge.js")…'`：正则从源码里抠出来再比对，
+只能证明「那一刻的字符串匹配」，无法防回归；而 CHILD_DIAG_LINE 声明在 `#spawn` 方法体内，测试根本 import 不到。
+第八片的失败形态正是「18 个声明 server 一条日志都没有」，这条判据一旦被改窄，注册表又会在沉默里少一半。
+
+改法（行为不变，只把判据变成可测试的导出）
+--------------------------------------------
+- dsh-bridge.js:47  `export const CHILD_DIAG_LINE = /(mcp-client\(|plugin\s+\S+\s+(failed|error)|failed to (load|apply|mount|start)|already in use|Error:)/i;`
+  正则字面量与改前逐字相同，只是从方法体提到模块作用域并导出。
+- 转发两处不动：`:583`（stderr）、`:595/:598`（stdout，先用 MCP_CLIENT_LINE 挡协议帧）。
+- test/mcp-tier-boot.test.mjs:89 新用例按桥的真实顺序分类四条实测行。
+
+红（先跑，导出还不存在）
+------------------------
+$ node --test test/mcp-tier-boot.test.mjs
+file:///…/test/mcp-tier-boot.test.mjs:16
+import { CHILD_DIAG_LINE } from "../dsh-bridge.js";
+         ^^^^^^^^^^^^^^^
+SyntaxError: The requested module '../dsh-bridge.js' does not provide an export named 'CHILD_DIAG_LINE'
+✖ test/mcp-tier-boot.test.mjs
+ℹ tests 1 / pass 0 / fail 1
+
+绿（导出后）
+------------
+$ node --test test/mcp-tier-boot.test.mjs
+✔ tiering is on only when a hot-swap can deliver its deferred half
+✔ 27 declared vs 11 registered: red before repair, green after one rebuild
+✔ a rebuild that still mounts only the core set stays red and names the miss
+✔ child diagnostics: a mount failure without mcp-client( is forwarded by name (1.2)
+ℹ tests 4 / pass 4 / fail 0
+
+用例钉住的四条（与 1.2 证据里的实测输出同形）
+---------------------------------------------
+  plugin mcp-client: failed to load fd-commitment-registry            -> child      （无 mcp-client( 前缀）
+  failed to apply plugin @cordisjs/plugin-mcp-client (board-read)     -> child      （MCP_CLIENT_LINE 单独为 false）
+  mcp-client(fd-commitment-registry): connection attempt failed: …    -> mcp-client （指标口径不变）
+  {"jsonrpc":"2.0","id":1,"result":{}}                                -> 不打印     （协议帧仍被两道滤网挡掉）
+
+回归面（同一天、同一树）
+------------------------
+$ node --test test/mcp-tier-boot.test.mjs test/mcp-roster-verify.test.mjs test/mcp-gateway-deployment-credential.test.mjs
+  tests 29 / pass 29 / fail 0（4+17+8）
+$ node --test test/mcp-deferred-mount.test.mjs          tests 17 / pass 17 / fail 0
+$ node scripts/test-dual-credential.mjs                 tests 10 / pass 10 / fail 0
+$ node scripts/test-mcp-tiering-gate.mjs                tests  3 / pass  3 / fail 0
+$ node scripts/test-wake-metrics-parser.mjs             tests  4 / pass  4 / fail 0（MCP_CLIENT_LINE 的既有消费者）
+$ node --check dsh-bridge.js                            syntax OK
+$ openspec validate converge-mcp-child-tool-registry --strict   Change '…' is valid
+
+未做（不在本 turn 的可达面）
+----------------------------
+3.x 真机验收仍 BLOCKED：fd-prod/deploy/platform 0 ready（新 pod Pending、旧 pod ContainerStatusUnknown），
+无 cell 端口；现役镜像 sha-e2720c9 已含本 change 代码，卡点是另一 harness change
+diagnose-mcp-streamable-http-ingress-hang（不在本树）；scripts/verify-cellmcp-rollout.mjs 只在
+integrate/cellmcp-deploy（03a47dfc9 / 9545f52a8）。

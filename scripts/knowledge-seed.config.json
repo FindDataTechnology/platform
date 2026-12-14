@@ -1,0 +1,112 @@
+{
+  "sources": [
+    "docs",
+    "docs/adr",
+    "CONTEXT.md"
+  ],
+  "specs": [
+    "knowledge-wiki",
+    "knowledge-authoring",
+    "knowledge-health",
+    "knowledge-onboarding",
+    "knowledge-upkeep",
+    "knowledge-portability",
+    "knowledge-sharing",
+    "attested-computation",
+    "document-management",
+    "document-library-tools",
+    "document-search-index",
+    "document-management-ui"
+  ],
+  "mocs": [
+    {
+      "id": "maps/platform",
+      "title": "平台知识地图",
+      "description": "平台与知识库能力的入口。",
+      "match": {
+        "prefix": "specs/"
+      }
+    },
+    {
+      "id": "maps/decisions",
+      "title": "决策记录地图",
+      "description": "仓库 ADR 与决策页入口。",
+      "match": {
+        "prefix": "adr/"
+      }
+    },
+    {
+      "id": "maps/operations",
+      "title": "运维与操作地图",
+      "description": "运行手册、操作指南与部署相关页。",
+      "match": {
+        "contains": "runbook"
+      }
+    },
+    {
+      "id": "maps/data",
+      "title": "数据与检索地图",
+      "description": "数据源、检索、文档库与指标相关页。",
+      "match": {
+        "contains": "data"
+      }
+    },
+    {
+      "id": "maps/all",
+      "title": "全部知识页索引",
+      "description": "按 id 排序的全量入口（自动维护）。",
+      "match": {}
+    },
+    {
+      "id": "maps/ecosystem",
+      "title": "生态与打包地图",
+      "description": "生态、垂直包与打包相关页。",
+      "match": {
+        "prefix": "ecosystem/"
+      }
+    }
+  ],
+  "related": {
+    "specs/knowledge-wiki": [
+      "specs/knowledge-authoring",
+      "specs/knowledge-health",
+      "specs/knowledge-portability"
+    ],
+    "specs/knowledge-authoring": [
+      "specs/knowledge-wiki",
+      "specs/knowledge-health"
+    ],
+    "specs/knowledge-health": [
+      "specs/knowledge-wiki",
+      "specs/knowledge-upkeep"
+    ],
+    "specs/knowledge-onboarding": [
+      "specs/knowledge-portability",
+      "specs/knowledge-wiki"
+    ],
+    "specs/knowledge-portability": [
+      "specs/knowledge-onboarding",
+      "specs/knowledge-sharing"
+    ],
+    "specs/knowledge-sharing": [
+      "specs/knowledge-portability",
+      "specs/knowledge-wiki"
+    ],
+    "specs/knowledge-upkeep": [
+      "specs/knowledge-health",
+      "specs/knowledge-wiki"
+    ],
+    "specs/attested-computation": [
+      "specs/knowledge-wiki",
+      "knowledge-baseline"
+    ],
+    "knowledge-baseline": [
+      "specs/knowledge-wiki",
+      "specs/attested-computation"
+    ],
+    "maps/platform": [
+      "specs/knowledge-wiki",
+      "specs/knowledge-authoring"
+    ]
+  }
+}

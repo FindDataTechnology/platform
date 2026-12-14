@@ -1,0 +1,43 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-proposer
+    change: tide-blueprint-sweep
+    harness: claude   # 蓝图是长文档 + 判据设计，doubao 20min 不够
+    files:
+      - product-blueprints/
+      - openspec/changes/tide-blueprint-sweep/notes/
+    acceptance:
+      - id: blueprints-strict-green
+        kind: command-succeeds
+        command: node scripts/check-product-blueprint.mjs --strict product-blueprints/*.yaml
+      # 判据必须用 drive 的真缺口口径（lib/blueprint-gap-scan.mjs），不是
+      # domains.json 全量：后者含 facet/yizuo-platform/commitment-market 三个
+      # 基建面不算产品蓝图，旧版 <=7 固定阈值会在还剩 4 个真缺口时假绿（12-14 实测）。
+      - id: gap-count-decreased-or-zero
+        kind: command-succeeds
+        command: node scripts/blueprint-sweep-criterion.mjs
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: tide-blueprint-sweep
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: reviewed
+        kind: command-succeeds
+        command: npx openspec validate tide-blueprint-sweep --strict
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-blueprint-sweep
+    needs: ["2.1"]
+    files: []
+    acceptance:
+      # 同上：真缺口口径 + 「本轮缩小了缺口」而不是「全域计数低于某常数」。
+      - id: gap-still-decreased
+        kind: command-succeeds
+        command: node scripts/blueprint-sweep-criterion.mjs
+    cls: codeable

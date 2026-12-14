@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://facet.finddata.technology/schemas/filter-bar.schema.json",
+  "title": "FilterBar",
+  "description": "Filter chrome for a list: text/select/multi-select/date-range/number-range/boolean controls, removable pills, collapsible advanced filters and URL sync.",
+  "version": "1.0.0",
+  "type": "object",
+  "properties": {
+    "filters": { "type": "array", "minItems": 1, "items": { "$ref": "./definitions.json#/$defs/filter" } },
+    "urlSync": { "type": "boolean", "default": true },
+    "syncMode": { "enum": ["push", "replace"], "default": "replace" },
+    "debounceMs": { "type": "number", "minimum": 0, "default": 300 },
+    "showPills": { "type": "boolean", "default": true },
+    "showClear": { "type": "boolean", "default": true },
+    "storageKey": { "type": "string", "description": "localStorage key for the advanced section state." },
+    "value": { "type": "object", "description": "Controlled filter values keyed by filter key." },
+    "testId": { "type": "string" }
+  },
+  "required": ["filters"],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "filters": [{ "key": "q", "label": "搜索", "type": "text" }]
+    },
+    {
+      "filters": [
+        { "key": "q", "label": "搜索", "type": "text", "placeholder": "名称或 ID" },
+        {
+          "key": "status",
+          "label": "状态",
+          "type": "select",
+          "defaultValue": "all",
+          "options": [
+            { "label": "全部", "value": "all" },
+            { "label": "启用", "value": "active" },
+            { "label": "停用", "value": "disabled" }
+          ]
+        },
+        { "key": "created", "label": "创建时间", "type": "date-range" }
+      ],
+      "debounceMs": 250,
+      "urlSync": true
+    },
+    {
+      "filters": [
+        { "key": "owner", "label": "负责人", "type": "multi-select", "advanced": false },
+        { "key": "latency", "label": "P95 延迟", "type": "number-range", "advanced": true },
+        { "key": "tls", "label": "TLS", "type": "boolean", "advanced": true }
+      ],
+      "showPills": true,
+      "showClear": true,
+      "storageKey": "fc-filters:services"
+    }
+  ]
+}

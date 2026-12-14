@@ -1,0 +1,38 @@
+tasks:
+- id: '1.1'
+  kind: implement
+  role: tide-implementer
+  change: tide-fleet-workload-evacuation
+  files:
+  - k8s/fleet-evacuation/
+  acceptance:
+  - id: migration-manifest-written
+    kind: command-succeeds
+    command: npx openspec validate tide-fleet-workload-evacuation --strict
+    note: 先产出迁移清单与前后对照表（部署仓改动走 fd-infra-deploy，实施岗给出具体清单 diff）；真迁移动作需在 verify 阶段实测
+  cls: codeable
+- id: '2.1'
+  kind: review
+  role: tide-reviewer
+  change: tide-fleet-workload-evacuation
+  needs:
+  - '1.1'
+  files: []
+  acceptance:
+  - id: reviewed
+    kind: command-succeeds
+    command: npx openspec validate tide-fleet-workload-evacuation --strict
+  cls: codeable
+- id: '3.1'
+  kind: verify
+  role: tide-verifier
+  change: tide-fleet-workload-evacuation
+  needs:
+  - '2.1'
+  files: []
+  acceptance:
+  - id: oom-window-compared
+    kind: command-succeeds
+    command: npx openspec validate tide-fleet-workload-evacuation --strict
+    note: verify：迁移前后对照表 + 2h OOM 窗口对照（后=0 且前>0 才绿）
+  cls: codeable

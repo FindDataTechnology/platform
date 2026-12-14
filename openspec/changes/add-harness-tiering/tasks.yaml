@@ -1,0 +1,40 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: add-harness-tiering
+    files:
+      - scripts/lib/harness-tiering.mjs
+      - scripts/test-harness-tiering.mjs
+      - scripts/tide-run-backlog.mjs
+      - scripts/tide-drive.mjs
+    acceptance:
+      - id: harness-tiering-tests-green
+        kind: command-succeeds
+        command: node --test scripts/test-harness-tiering.mjs
+      - id: task-plan-tests-not-regressed
+        kind: command-succeeds
+        command: node --test server/tide-task-plan.test.js
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: add-harness-tiering
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: deliverable-reviewed
+        kind: command-succeeds
+        command: node --test scripts/test-harness-tiering.mjs
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: add-harness-tiering
+    needs: ["2.1"]
+    files: []
+    acceptance:
+      - id: strict-verified
+        kind: command-succeeds
+        command: npx openspec validate add-harness-tiering --strict
+    cls: codeable

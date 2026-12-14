@@ -1,0 +1,121 @@
+{
+  "name": "@finddatatechnology/facet-components",
+  "version": "1.0.0",
+  "description": "Paradigm components for work surfaces: DataTable, MasterDetail, FormDialog, FilterBar, KPIRow, DashboardGrid, UI states and three zero-dependency data hooks. Zero runtime dependencies, CSS-variable theming, agent-readable contracts.",
+  "type": "module",
+  "license": "MIT",
+  "sideEffects": [
+    "*.css",
+    "./dist/styles.css"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/FindDataTechnology/paas.git",
+    "directory": "packages/facet-components"
+  },
+  "main": "./dist/index.js",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./data-table": {
+      "types": "./dist/data-table/index.d.ts",
+      "import": "./dist/data-table/index.js"
+    },
+    "./master-detail": {
+      "types": "./dist/master-detail/index.d.ts",
+      "import": "./dist/master-detail/index.js"
+    },
+    "./form-dialog": {
+      "types": "./dist/form-dialog/index.d.ts",
+      "import": "./dist/form-dialog/index.js"
+    },
+    "./filter-bar": {
+      "types": "./dist/filter-bar/index.d.ts",
+      "import": "./dist/filter-bar/index.js"
+    },
+    "./dashboard-grid": {
+      "types": "./dist/dashboard-grid/index.d.ts",
+      "import": "./dist/dashboard-grid/index.js"
+    },
+    "./ui-states": {
+      "types": "./dist/ui-states/index.d.ts",
+      "import": "./dist/ui-states/index.js"
+    },
+    "./data-hooks": {
+      "types": "./dist/data-hooks/index.d.ts",
+      "import": "./dist/data-hooks/index.js"
+    },
+    "./adapters/tanstack-query": {
+      "types": "./dist/adapters/tanstack-query.d.ts",
+      "import": "./dist/adapters/tanstack-query.js"
+    },
+    "./styles.css": "./dist/styles.css",
+    "./schemas/*": "./schemas/*",
+    "./docs/*": "./docs/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "schemas",
+    "docs",
+    "skills",
+    "THEMING.md",
+    "CHANGELOG.md",
+    "README.md",
+    "LICENSE"
+  ],
+  "peerDependencies": {
+    "react": ">=18",
+    "react-dom": ">=18"
+  },
+  "devDependencies": {
+    "@changesets/cli": "^2.27.11",
+    "@commitlint/cli": "^19.6.1",
+    "@commitlint/config-conventional": "^19.6.0",
+    "@testing-library/react": "^16.1.0",
+    "@testing-library/user-event": "^14.5.2",
+    "@types/node": "^22.10.5",
+    "@types/react": "^19.0.2",
+    "@types/react-dom": "^19.0.2",
+    "@vitejs/plugin-react": "^4.3.4",
+    "jsdom": "^25.0.1",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.5",
+    "vitest": "^3.0.2"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "vite build && tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run test:logic && npm run test:dom",
+    "test:logic": "node --import tsx --test test/logic/*.test.ts",
+    "test:dom": "vitest run",
+    "verify-zero-deps": "node scripts/verify-zero-deps.mjs",
+    "verify-schema-version": "node scripts/verify-schema-version.mjs",
+    "contracts": "node scripts/check-agent-contract.mjs",
+    "bundle-budget": "node scripts/bundle-budget.mjs",
+    "pack-check": "npm pack --dry-run",
+    "ci": "npm run typecheck && npm test && npm run build && npm run verify-zero-deps && npm run verify-schema-version && npm run contracts && npm run bundle-budget && npm run pack-check",
+    "prepack": "npm run build"
+  },
+  "keywords": [
+    "react",
+    "components",
+    "data-table",
+    "master-detail",
+    "form",
+    "filter",
+    "dashboard",
+    "design-system",
+    "css-variables",
+    "zero-dependencies"
+  ],
+  "types": "./dist/index.d.ts"
+}

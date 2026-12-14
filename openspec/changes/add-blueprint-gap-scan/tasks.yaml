@@ -1,0 +1,36 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: add-blueprint-gap-scan
+    files:
+      - scripts/lib/blueprint-gap-scan.mjs
+      - scripts/tide-drive.mjs
+      - scripts/test-blueprint-gap-scan.mjs
+    acceptance:
+      - id: gap-scan-tests-green
+        kind: command-succeeds
+        command: node --test scripts/test-blueprint-gap-scan.mjs
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: add-blueprint-gap-scan
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: deliverable-reviewed
+        kind: command-succeeds
+        command: node --test scripts/test-blueprint-gap-scan.mjs
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: add-blueprint-gap-scan
+    needs: ["2.1"]
+    files: []
+    acceptance:
+      - id: strict-verified
+        kind: command-succeeds
+        command: npx openspec validate add-blueprint-gap-scan --strict
+    cls: codeable

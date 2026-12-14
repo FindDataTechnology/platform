@@ -1,0 +1,525 @@
+# 产品蓝图 —— 职场解决方案（career · 多形态招聘市场）
+#
+# 产品故事（用户 2026-12-12 定调）：
+#   多形态招聘市场长期共存。我们提供两层东西：
+#   1) 领域能力层 = 兼容整合层（BOSS/领英等主流招聘平台的合法接入：导入归一化、本机执行器逐次确认投递）
+#                   + 自建智能体基础设施（承诺市场本体：可裁承诺/判据冻结/非执行者裁决/陈旧复跑/试作三件套/在险额与责任）
+#   2) packs 用户层 = 面向不同资源禀赋的招聘方/求职者，让每个人按自己手上的资源达成目标，并可随资源升级在两种玩法间迁移。
+#   组织自身也是两种市场的用户（自用招聘、自用竞契、对外服务），两侧皆可受益。
+#
+# 故事 actor 约定：
+#   us-h-*  人做的故事（决策/确认/拍板/口述），面 = 对话/看板/卡片
+#   us-a-*  agent 做/用的故事（取数/执行/记账/求值/聚合），面 = JSON 信封/MCP/CLI
+#   每条故事只有一个 primary actor；「资源前提」写在标题与 given 里，方便用户对号入座。
+#   承诺市场机制本身的健全性写在 outcomes（领域能力），不伪装成用户故事。
+# 写门 = 人确认：AI 可代写本文件，用户确认即生效；改动抬 version + updated；check-product-blueprint --strict 兜底。
+schema: product-blueprint/v1
+version: 6
+updated: 2026-12-12
+
+vision: >-
+  多形态招聘市场长期共存：传统平台继续存在，我们新增两种能力——对主流平台（BOSS/领英等）的
+  合法兼容整合，以及以智能体为核心的承诺市场基础设施（可裁承诺、非执行者裁决、试作、在险额）。
+  面向招聘方与求职者的 packs 按各自的资源禀赋服务：手上只有平台账号的走兼容通道，
+  有可验证能力的可直接竞承诺，两者可并用、可迁移；组织内部同样两侧受益。
+
+problem: >-
+  传统招聘的判断不可复核：岗位打包、简历自述、面试口头证明，拼成一次无法复跑的判断；
+  没有冻结判据、没有期限与在险额、执行者自证。另一侧，不同用户的资源差异巨大——有人只有
+  平台账号、有人能当场交付真活——一套固定玩法服务不了所有人；新市场（承诺市场）缺合法通道与
+  冷启动，传统平台又明文禁止第三方接入（BOSS 协议 9.1、领英 API 不开放），兼容必须走
+  用户手动/本机执行的窄路。两边割裂，用户无法随资源变化迁移。
+
+outcomes:
+  # ── 领域能力层 ──────────────────────────────────────────────
+  - id: O1
+    text: 【自建层】承诺市场机制成立：一份工作可立成可裁承诺（交付/拒收、判据及版本、期限、在险额四件齐备），裁决由非执行者按冻结判据给出且会标陈旧、复跑恢复
+  - id: O2
+    text: 【自建层】试作机制成立：候选方可当场做真活证明能力，试作三件套（范围限定/付费与否明示/知情同意）缺一不开工
+  - id: O3
+    text: 【兼容层】主流平台合法接入：岗位经用户手动粘贴/导出导入即归一化并挂主体锚；投递由用户本机执行器逐次确认代跑，云端只存意图；系统侧不登录、不爬取、不代投
+  - id: O4
+    text: 【兼容层】取数走用户真实浏览器登录态；风控触发结构化报错、立即停止、恢复路径明确
+  # ── packs 用户层 ────────────────────────────────────────────
+  - id: O5
+    text: 【用户层】任意资源禀赋的用户都能进入：传统资源用户经兼容通道完成筛岗/投递/跟进；可验证能力用户直接竞承诺；同一主体两种玩法可并用、可迁移
+  - id: O6
+    text: 【用户层】人只做四类拍板（短名单取舍、话术放行、试作边界、offer/竞价决策），其余 agent 执行且全程留痕
+  - id: O7
+    text: 【组织内部】组织同时作为两种市场的用户受益：自用招聘可走两通道、团队能力可挂成承诺对外供给
+
+roles:
+  # 资源维度刻意体现在角色名里：同侧不同资源，是不同角色。
+  - id: r-seeker-platform
+    name: 传统资源求职者（只有平台账号）
+    wants: 用现有平台账号高效完成筛岗、投递、跟进，不用理解新市场的规则
+  - id: r-seeker-commitment
+    name: 可竞承诺求职者（有可验证能力）
+    wants: 带着证据竞承诺、当场试作、把结果交成可复跑的履约履历，而不是海投简历
+  - id: r-recruiter-platform
+    name: 传统招聘方（发 JD 收简历）
+    wants: 在现有平台上把岗位发出去、筛人、约面，保持既有习惯
+  - id: r-recruiter-commitment
+    name: 可核招聘方（要可裁决的录用依据）
+    wants: 把岗位立成可裁承诺、按判据审竞价与试作、用结构化卡片拍板
+  - id: r-org-internal
+    name: 组织内部（招聘需求方兼能力供给方）
+    wants: 自用招聘两通道可选，团队的领域能力可作为承诺对外供给，两侧收益都算得到
+  - id: r-arbiter
+    name: 第三方 / 仲裁者（人）
+    wants: 按冻结判据复跑任何一条裁决，判断它现在是否仍然有效
+
+out_of_scope:
+  - 不做 ATS 一体机：不提供岗位列表轰炸、简历自动筛人、面试流程管理
+  - 兼容层不越法律边界：不登录平台、不批量爬取、不代投；一切写操作经用户本机执行器逐次确认（BOSS 协议 9.1、领英 API 条款是硬约束）
+  - 不代任一方做承诺：薪资接受与否、到岗时间、录用与否只给事实与建议；拍板必须由人作答
+  - 平台不代赔、不兜底、不保证录用
+  - 不碰账号密码；不把页面生成的 stoken 复制给 HTTP 直连进程
+  - 不编造经历、数字、公司信息、薪资或判据
+  - v1 不做在职发展/绩效/晋升管理
+
+uses:
+  domains:
+    - commitment-market
+  capabilities:
+    - coding-workspace
+  components:
+    - DashboardGrid
+    - KPIRow
+    - DataTable
+    - FilterBar
+
+history:
+  - version: 6
+    date: 2026-12-12
+    note: 三条入口故事补跨仓登记 links.repos=[fd-recruitment-mcp]（change 在 fd-recruitment-mcp 仓，F18 前跨仓关系对校验器与看板不可见）；us-a-fetch-truth 同时登记 career-wave1-compat-entry 与 career-compat-paste-fixes（远端 main 两个 change 都声明了这条故事）
+  - version: 5
+    date: 2026-12-12
+    note: us-h-seeker-decide-offer 加 notes——薪资降级形态显式化（salary_min/max 恒 null，分位按原文档位粗比，解析器落地前按降级验收）
+  - version: 4
+    date: 2026-12-12
+    note: 按「多形态市场共存 + 领域能力双块（兼容层/自建层）+ packs 按资源服务用户」重写；承诺市场机制进 outcomes 不进故事；故事按 侧×资源 切分，标注资源前提
+  - version: 3
+    date: 2026-12-12
+    note: 按 actor 拆分（人/agent）——作废：把领域机制写成了用户故事
+  - version: 2
+    date: 2026-12-12
+    note: 全域重写纳入承诺市场——作废：把求职者工位当成主体
+  - version: 1
+    date: 2026-12-12
+    note: 首版——作废：只覆盖求职者一侧
+
+user_stories:
+  # ══ A. 人做的故事（决策 / 确认 / 拍板）═══════════════════════════
+  - id: us-h-seeker-choose-path
+    title: 求职者按自己手上的资源选择进入方式
+    as_a: 传统资源求职者（只有平台账号）
+    i_want: 说清我手上有什么（平台账号/可展示的能力/两者都有），副驾给出用哪条路进入的建议
+    so_that: 不用理解整套新市场规则，也能选对能用、够用的玩法
+    status: ready
+    roles: [r-seeker-platform, r-seeker-commitment]
+    links:
+      changes: [career-wave1-compat-entry]
+      repos: [fd-recruitment-mcp]
+    acceptance:
+      - id: acc-h-path-1
+        given: 求职者手上有平台账号但无公开可验证成果
+        when: 询问「我该怎么开始」
+        then: 建议传统通道（筛岗→确认→投递→跟进），不推销承诺市场；同时告知「有可验证成果后可升级到竞契」
+      - id: acc-h-path-2
+        given: 求职者有可展示的交付能力（作品/能否当场试作）
+        when: 询问「我该怎么开始」
+        then: 同时给出两条路及差异（海投速度 vs 凭证议价），由求职者选择；选择结果留痕
+
+  - id: us-h-seeker-confirm-shortlist
+    title: 求职者确认短名单（传统资源路径）
+    as_a: 传统资源求职者（只有平台账号）
+    i_want: 副驾把带条件的岗位对比表端到我面前，由我勾掉不要的、留下要谈的
+    so_that: 筛选是机器做的，取舍是人做的，不会在不知情的情况下被代投
+    status: ready
+    roles: [r-seeker-platform]
+    acceptance:
+      - id: acc-h-shortlist-1
+        given: 副驾完成一轮带条件筛岗
+        when: 求职者查看短名单
+        then: 每行含岗位/公司/薪资/经验/地点/规模与一条取舍证据；可逐行标注「聊/弃/再看」，标注是后续打招呼的唯一输入
+      - id: acc-h-shortlist-2
+        given: 名单中有经验或薪资与条件不符（含闭集就近映射）
+        when: 求职者审阅
+        then: 该行明示「按 X 档查的」；求职者放弃该条件时重搜，不静默丢弃
+
+  - id: us-h-seeker-approve-outreach
+    title: 求职者审话术并批发送
+    as_a: 传统资源求职者（只有平台账号）
+    i_want: 每条打招呼的个性化开场白先给我看，改完我再批发送
+    so_that: 发出去的话带着我的真实经历，不是机器自说自话
+    status: ready
+    roles: [r-seeker-platform]
+    acceptance:
+      - id: acc-h-outreach-1
+        given: 短名单已标注「聊」
+        when: 发起打招呼
+        then: 每条先展示引用该 JD 1-2 个要点的开场白草稿；逐条确认或改写后才允许执行
+      - id: acc-h-outreach-2
+        given: 求职者说「都发」
+        when: 出现批量授权
+        then: 先 dry-run 列出对象与话术全文；点头后真发，当日不超过 30 条
+
+  - id: us-h-seeker-narrate-experience
+    title: 求职者口述真实经历供简历与试作用
+    as_a: 传统资源求职者（只有平台账号）
+    i_want: 我把经历、数字、项目讲给副驾，它追问到具体，再落成可复用的素材库
+    so_that: 简历和试作答辩的内容 100% 可追溯回我的原话，不怕背调
+    status: ready
+    roles: [r-seeker-platform, r-seeker-commitment]
+    acceptance:
+      - id: acc-h-resume-1
+        given: 求职者给出模糊描述
+        when: 副驾整理素材
+        then: 先追问一轮具体化；追问不到就留空并标「未提供」，不以泛化措辞填充
+      - id: acc-h-resume-2
+        given: 素材库已建立
+        when: 求职者复用于简历或试作
+        then: 每段可点回原话出处；删除的段落彻底移除
+
+  - id: us-h-seeker-approve-trial
+    title: 求职者拍板试作边界（三件套）
+    as_a: 可竞承诺求职者（有可验证能力）
+    i_want: 对方发起试作时，由我确认范围、付费与否、知情同意三件套后再开工
+    so_that: 试作不会滑向白工，也不会被「先做整个系统我看看」拖进无偿范围
+    status: ready
+    roles: [r-seeker-commitment]
+    acceptance:
+      - id: acc-h-trial-1
+        given: 对方发起或要求一次试作
+        when: 试作开始前
+        then: 三件套必须齐备才开工——交付物与停止点写明、付费与否显式写出、产物归属与用途经双方确认；缺任一不开工并回报缺项
+      - id: acc-h-trial-2
+        given: 试作范围被要求扩大
+        when: 对方追加范围
+        then: 先重立三件套再继续；未经确认的追加一律拒绝
+
+  - id: us-h-seeker-decide-offer
+    title: 求职者拍板 offer（依据核验卡）
+    as_a: 传统资源求职者（只有平台账号）
+    i_want: 接 offer 前拿到一张核验卡（工商/劳动争议/薪资分位），我自己决定接不接
+    so_that: offer 决策有据可依，决定权在我手里
+    status: ready
+    roles: [r-seeker-platform, r-seeker-commitment]
+    acceptance:
+      - id: acc-h-offer-1
+        given: 拿到 offer 的公司名或统一社会信用代码
+        when: 请求核验
+        then: 输出核验卡：主体状态、劳动争议命中（案由+年份，注明零命中≠无争议）、薪资分位（两口径分列）；每项标来源与查询时间，查不到写「未查到」
+      - id: acc-h-offer-2
+        given: 核验卡完成
+        when: 求职者做接/拒决定
+        then: 决定与理由本地留痕；agent 不代答、不催促
+    notes: >-
+      已知降级形态（2026-12-12 裁决）：兼容层导入的薪资只有原文档位（salary_text），
+      salary_min/max 恒为 null（compat_entry 设计决定：单位各异、推错比留空更坏）。
+      因此本条故事的「薪资分位」在解析器落地前只能按文本档位对照同城同岗分布做粗比，
+      acc-h-offer-1 的分位判据在数值解析器 change 落地前按降级形态验收（原文档位 + 数据缺口标注），
+      不视为故事弱化。
+
+  - id: us-h-recruiter-choose-path
+    title: 招聘方按自己手上的资源选择招聘方式
+    as_a: 传统招聘方（发 JD 收简历）
+    i_want: 说清我要招什么、我习惯用什么方式，副驾给出继续用传统平台还是把岗位立成可裁承诺
+    so_that: 不被迫换玩法，也能看到更可核的选项有什么好处
+    status: ready
+    roles: [r-recruiter-platform, r-recruiter-commitment]
+    acceptance:
+      - id: acc-h-rpath-1
+        given: 招聘方只是想把岗位发出去收简历
+        when: 询问怎么开始
+        then: 给传统路径（发 JD/筛人/约面）并说明本产品不做 ATS；顺带给出「若想按判据裁决录用，可立承诺」的升级选项
+      - id: acc-h-rpath-2
+        given: 招聘方要求可核的录用依据
+        when: 询问怎么开始
+        then: 走承诺路径，明示代价：要写判据与 counterCase、要给期限与在险额、录用结论可被第三方复跑
+
+  - id: us-h-recruiter-write-commitment
+    title: 招聘方立可裁承诺（人定边界与判据）
+    as_a: 可核招聘方（要可裁决的录用依据）
+    i_want: 把岗位写成承诺，边界、判据、期限、在险额由我逐条审定
+    so_that: 发出去的承诺代表真实意图，判据能红、经得起复核
+    status: ready
+    roles: [r-recruiter-commitment]
+    acceptance:
+      - id: acc-h-commit-1
+        given: 招聘方要招人或外包一件事
+        when: 审定承诺
+        then: deliver/refuse 正反两面逐条可编辑；每条判据带 counterCase（写不出的被拒）；期限与在险额必填
+      - id: acc-h-commit-2
+        given: 承诺发出后想改判据
+        when: 尝试修改
+        then: 拒绝并提示「想换判据 = 重新立一份承诺」；老承诺带原判据与裁决留存
+
+  - id: us-h-recruiter-decide-bid
+    title: 招聘方审议价书与试作并结构化拍板
+    as_a: 可核招聘方（要可裁决的录用依据）
+    i_want: 候选方的竞价、试作结果与证据摆在一张卡上，我用结构化卡片拍板
+    so_that: 拍板留痕、可复跑，口头「行吧」不算数
+    status: ready
+    roles: [r-recruiter-commitment]
+    acceptance:
+      - id: acc-h-bid-1
+        given: 候选方提交竞价（含试作结果）
+        when: 招聘方审批
+        then: 卡片展示承诺 id + 判据版本 + 可复跑证据 + 在险额与期限；以三形（接受/拒绝/需补充）作答
+      - id: acc-h-bid-2
+        given: 候选方引用历史履约记录
+        when: 招聘方审阅
+        then: 过期裁决标陈旧且不可作为接受依据
+
+  - id: us-h-org-choose-channels
+    title: 组织内部为一次招聘选择通道组合
+    as_a: 组织内部（招聘需求方兼能力供给方）
+    i_want: 内部招人时可以同时用传统平台和承诺市场，并按岗位性质分配
+    so_that: 组织的招聘效率和可核性两边都拿到，不二选一
+    status: ready
+    roles: [r-org-internal]
+    acceptance:
+      - id: acc-h-org-1
+        given: 内部有一个岗位要招
+        when: 制定招聘方案
+        then: 输出通道组合建议（哪些走平台、哪些立承诺），两者数据在全市统一口径下可比
+      - id: acc-h-org-2
+        given: 内部团队有能力可对外供给
+        when: 考虑挂成承诺
+        then: 走承诺市场立契流程，履约记录计入组织供给履历
+
+  - id: us-h-arbiter-rerun-verdict
+    title: 仲裁者按判据复跑裁决
+    as_a: 第三方 / 仲裁者（人）
+    i_want: 任何一条历史裁决，我都能按它当时的判据版本重新跑一遍
+    so_that: 履约凭证可信，过期凭证不能拿来议价
+    status: ready
+    roles: [r-arbiter]
+    acceptance:
+      - id: acc-h-arbiter-1
+        given: 一份带判据版本与证据的裁决
+        when: 发起复跑
+        then: 复跑产生新裁决入账并与旧裁决关联；复跑证据第三方可独立执行
+      - id: acc-h-arbiter-2
+        given: 判据在派发后被改动（违规）
+        when: 核对
+        then: 系统指出判据版本不一致并拒绝以新判据裁决老承诺
+
+  # ══ B. agent 做/用的故事（取数 / 执行 / 记账 / 求值）═══════════════
+  # ── 兼容层 ──
+  - id: us-a-seeker-search
+    title: 副驾经兼容通道按条件取数（JSON 信封）
+    as_a: 传统资源求职者（只有平台账号）→ 副驾执行
+    i_want: 用一条结构化命令按真实条件筛岗，拿到带分页与来源的 JSON
+    so_that: 数据可直接给人看，筛选编码与平台网页同源，不喂错岗位
+    status: ready
+    roles: [r-seeker-platform]
+    links:
+      changes: [career-wave1-compat-entry]
+      repos: [fd-recruitment-mcp]
+    acceptance:
+      - id: acc-a-search-1
+        given: 本机浏览器已登录招聘平台
+        when: 执行带筛选参数的搜索命令
+        then: stdout 只有七键 JSON 信封；岗位经验分布与筛选档位一致
+      - id: acc-a-search-2
+        given: 筛选值不在平台闭集
+        when: 参数校验
+        then: 返回结构化参数错误并列可选值；不静默丢弃（就近映射由人决策）
+
+  - id: us-a-seeker-outreach-execute
+    title: 副驾执行已确认的打招呼（节流+回执）
+    as_a: 传统资源求职者（只有平台账号）→ 副驾执行
+    i_want: 人确认名单与话术后逐条发送并拿到结构化回执
+    so_that: 发送可追溯、失败可诊断，不踩风控
+    status: ready
+    roles: [r-seeker-platform]
+    acceptance:
+      - id: acc-a-outreach-1
+        given: 名单与话术已经人确认
+        when: 逐条执行 greet
+        then: 每条返回结构化回执（成功/已打过/被限流/需验证）；条间间隔 ≥20 秒
+      - id: acc-a-outreach-2
+        given: 未收到人确认
+        when: 任何路径尝试 greet/batch-greet
+        then: 拒绝执行回报 MISSING_APPROVAL；dry-run 不限
+
+  - id: us-a-seeker-followup-digest
+    title: 副驾聚合会话/投递/面试为跟进数据
+    as_a: 传统资源求职者（只有平台账号）→ 副驾执行
+    i_want: 一条命令拿到三份 JSON 并算好待办排序
+    so_that: 看板与建议动作从同一份数据推导
+    status: ready
+    roles: [r-seeker-platform]
+    acceptance:
+      - id: acc-a-followup-1
+        given: 登录态有效
+        when: 执行聚合
+        then: 三份数据可单独调用；聚合结果标双方最后发言时间与时间差档位（<48h/48h-7d/>7d）
+      - id: acc-a-followup-2
+        given: 登录态失效
+        when: 执行聚合
+        then: 返回 AUTH_REQUIRED 与恢复动作，不以缓存冒充实时
+
+  - id: us-a-import-jobposting
+    title: agent 导入岗位即归一化并挂主体锚（兼容入口）
+    as_a: 副驾执行（任一侧）
+    i_want: 把人从平台合法拿到的一个岗位经 fd-recruitment-mcp 一次导入为规范化记录
+    so_that: 核雇主、立承诺、记投递从同一份记录出发
+    status: ready
+    roles: [r-seeker-platform, r-recruiter-platform]
+    acceptance:
+      - id: acc-a-import-1
+        given: 粘贴文本或导出 JSON
+        when: 调用 preview/import_job_posting
+        then: 返回归一化 JobPosting + source_id + fetched_at；薪资未知存 null；只有品牌名时主体锚 unresolved
+      - id: acc-a-import-2
+        given: 无凭据/无端点/访问模式不合规
+        when: 尝试自动抓取
+        then: 返回结构化错误（auth_required/local_tool_unreachable/unlawful_access_mode），不伪造岗位
+
+  - id: us-a-apply-executor
+    title: 本地执行器代跑投递（云端只存意图，兼容层写路径）
+    as_a: 副驾执行（求职者本机）
+    i_want: 投递意图云端登记，执行由本机执行器持一次性确认令牌完成，结果七键信封回传
+    so_that: 简历与凭据不出本机，投递可追溯、不可被静默代发
+    status: draft
+    roles: [r-seeker-platform]
+    acceptance:
+      - id: acc-a-apply-1
+        given: 一条已确认的投递意图
+        when: 执行器领取并执行
+        then: 校验 device_id 与一次性令牌；不开入站端口；不上传 Cookie/密码/简历；结果七键信封
+      - id: acc-a-apply-2
+        given: 意图未经人确认或令牌过期
+        when: 尝试执行
+        then: 拒绝并回报缺失项；unknown 要求人工核对，不自动重试
+
+  - id: us-a-fetch-truth
+    title: agent 取数走真实登录态、风控结构化报错
+    as_a: 副驾执行（任一侧）
+    i_want: 所有平台请求从用户真实浏览器会话发出；风控触发立即停止并给恢复路径
+    so_that: 账号安全不受损，自动化不因风控无声腐烂
+    status: ready
+    roles: [r-seeker-platform, r-recruiter-platform]
+    links:
+      # fd-recruitment-mcp@origin/main 的 career-wave1-compat-entry 与 career-compat-paste-fixes 都声明了
+      # 这条故事；只登 career-wave1，联邦扫描在 change 侧就报 RELATION_ONE_SIDED。
+      # 注意：本仓也有一个同 id 的 career-compat-paste-fixes（story: none，粘贴修补卡的派发镜像），
+      # 校验与看板按「本仓优先」解析到它——同名不同事的裁决不在本文件里，勿据此删 id。
+      changes: [career-wave1-compat-entry, career-compat-paste-fixes]
+      repos: [fd-recruitment-mcp]
+    acceptance:
+      - id: acc-a-fetch-1
+        given: 浏览器已登录
+        when: 执行任意平台命令
+        then: 请求来自真实浏览器会话；页面生成的 stoken 不被复制给外部进程
+      - id: acc-a-fetch-2
+        given: 平台返回风控错误
+        when: 命令失败
+        then: 输出结构化风险错误与恢复步骤；立即停止重试
+
+  # ── 自建层 ──
+  - id: us-a-commitment-ledger
+    title: agent 登记承诺/判据/裁决（幂等+陈旧扫描）
+    as_a: 招聘助理（代可核招聘方）执行
+    i_want: 承诺、判据、裁决经登记账统一登记，重复幂等，判据升版自动标陈旧
+    so_that: 履约履历跨会话可引用，第三方可复核
+    status: ready
+    roles: [r-recruiter-commitment]
+    acceptance:
+      - id: acc-a-ledger-1
+        given: 新承诺或新裁决
+        when: 调用登记工具
+        then: 返回记录 id；同内容重复登记返回原记录，不改写既有结论
+      - id: acc-a-ledger-2
+        given: 判据升版或裁决到期
+        when: 执行陈旧扫描
+        then: 受影响裁决标 stale 并在读面区分；扫描幂等
+
+  - id: us-a-verdict-evaluate
+    title: agent 按冻结判据求值裁决（非执行者视角）
+    as_a: 招聘助理（代可核招聘方）执行
+    i_want: 对一份已完成承诺按判据逐条求值，产出三态裁决
+    so_that: 裁决不靠自评，执行者与裁决者分离
+    status: ready
+    roles: [r-recruiter-commitment]
+    acceptance:
+      - id: acc-a-verdict-1
+        given: 承诺到期或候选方声明完成
+        when: 求值
+        then: 每条判据产出 pass/fail/undecidable 与证据引用；执行者自评不计入；无法判定带缺失清单
+      - id: acc-a-verdict-2
+        given: 所需数据读不到
+        when: 求值
+        then: 该项 undecidable（不是 fail 不是 pass），缺失清单点名缺什么
+
+  - id: us-a-trial-produce
+    title: agent 代候选方完成试作交付并留证
+    as_a: 副驾执行（代可竞承诺求职者）
+    i_want: 在确认过的试作三件套边界内完成交付，把结果与可复跑证据交给对方
+    so_that: 试作出成果有凭证，边界外的追加不自动开工
+    status: ready
+    roles: [r-seeker-commitment]
+    acceptance:
+      - id: acc-a-trial-1
+        given: 三件套已确认
+        when: 执行试作
+        then: 交付物与停止点严格按确认边界；产出带可复跑证据（命令/路径）；越界请求拒绝并回报
+      - id: acc-a-trial-2
+        given: 试作结果产出
+        when: 提交对方
+        then: 结果同时进本地履约记录（承诺 id+判据版本+证据+日期），陈旧可追溯
+
+  - id: us-a-employer-attestation
+    title: agent 查雇主事实（三源+零命中标注）
+    as_a: 招聘助理 / 副驾执行（两侧共用）
+    i_want: 按主体标识调工商/裁判文书/省级工资三源，输出带来源与查询时间的结果
+    so_that: 人做 offer/承诺决策时有据可依
+    status: ready
+    roles: [r-seeker-platform, r-recruiter-commitment]
+    acceptance:
+      - id: acc-a-attest-1
+        given: 合法主体标识
+        when: 执行核验
+        then: 三源各自返回结果或明确「未查到」；劳动争议按案由+年份列出；薪资两口径分列
+      - id: acc-a-attest-2
+        given: 某源不可用
+        when: 执行核验
+        then: 该源标 unavailable 并给降级路径；不以估算填充
+
+  - id: us-a-resume-draft
+    title: agent 按 JD 草拟简历（只用已确认素材）
+    as_a: 副驾执行（代求职者）
+    i_want: 读目标 JD 与已确认素材，按 JD 关键词重排，生成可追溯的 markdown
+    so_that: 可批量出针对不同 JD 的版本，但每句都有出处
+    status: ready
+    roles: [r-seeker-platform]
+    acceptance:
+      - id: acc-a-resume-1
+        given: 素材库有已确认经历与目标 JD
+        when: 生成简历
+        then: 输出独立文件不覆盖旧版；每段挂素材 id；素材没有的不写入
+      - id: acc-a-resume-2
+        given: JD 关键词与素材对不上
+        when: 生成
+        then: 缺项列「待补充清单」交人，不编造
+
+  - id: us-a-board-refresh
+    title: agent 生成单文件看板（两通道数据合并）
+    as_a: 副驾执行（代求职者）
+    i_want: 把传统通道与承诺通道的数据合并注入单文件看板
+    so_that: 用户在一个视图里看到两条路的全部进展
+    status: ready
+    roles: [r-seeker-platform, r-seeker-commitment]
+    acceptance:
+      - id: acc-a-board-1
+        given: 本地有搜索/会话/投递/承诺数据
+        when: 执行刷新
+        then: 单文件 HTML；数字与命令 JSON 输出逐项一致；两通道数据分开标注来源
+      - id: acc-a-board-2
+        given: 无数据
+        when: 刷新
+        then: 空态看板不造数，注明数据时间

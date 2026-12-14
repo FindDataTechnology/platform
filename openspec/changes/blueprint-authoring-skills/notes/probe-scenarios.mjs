@@ -1,0 +1,276 @@
+#!/usr/bin/env node
+// Verifier probe for openspec change `blueprint-authoring-skills`.
+// Every Scenario in specs/blueprint-authoring-skills/spec.md is judged here
+// against the REAL validator (server/tide-topology.js) and the REAL pack at
+// $FP_PACKS_ROOT (default ../fleet-packs, whatever its current HEAD — the
+// manifest sha256 printed below names the tree judged, not a pinned commit).
+// Read-only: nothing is written outside this process; the pack copy is an
+// in-memory clone.
+//
+// Run from the repo root:
+//   node openspec/changes/blueprint-authoring-skills/notes/probe-scenarios.mjs
+// Exit: 0 = every Scenario passed; 1 = at least one failed.
+
+import fs from "node:fs";
+import path from "node:path";
+import { createHash } from "node:crypto";
+import { fileURLToPath } from "node:url";
+import { TIDE_ROLE_TOOLS, TIDE_MEMORY_SERVER, validateTideTopology } from "../../../../server/tide-topology.js";
+import { effectiveMcpTools } from "../../../../lib/pack-manifest.js";
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const REPO = path.resolve(HERE, "../../../..");
+const PACKS_ROOT = process.env.FP_PACKS_ROOT || path.join(REPO, "..", "fleet-packs");
+const ROLES = path.join(PACKS_ROOT, "tide", "tide-coding-roles", "manifest.json");
+const FLEET = path.join(PACKS_ROOT, "tide", "tide-coding-fleet", "manifest.json");
+
+const load = () => ({
+  rolesManifest: JSON.parse(fs.readFileSync(ROLES, "utf8")),
+  fleetManifest: JSON.parse(fs.readFileSync(FLEET, "utf8")),
+});
+// The pack moves independently of this repo (measured 2026-12-12: 1cc4847
+// verified the change, then HEAD gained cliVerbs and the same probe flipped
+// R3S1 red). Print the pack's content hash so a probe run names the tree it
+// judged instead of trusting a path that silently points at a newer commit.
+const packHash = () => createHash("sha256").update(fs.readFileSync(ROLES)).digest("hex").slice(0, 12);
+const clone = (x) => JSON.parse(JSON.stringify(x));
+const codes = (r) => r.errors.map((e) => e.code);
+const has = (res, code, ...needles) =>
+  res.errors.some((e) => e.code === code && needles.every((n) => String(e.error).includes(n)));
+
+const results = [];
+function scenario(id, title, fn) {
+  try {
+    const detail = fn();
+    results.push({ id, title, status: "pass", detail });
+  } catch (err) {
+    results.push({ id, title, status: "fail", detail: String(err?.message ?? err) });
+  }
+}
+function expect(cond, msg) {
+  if (!cond) throw new Error(msg);
+}
+
+console.log(`# probe-scenarios  ${new Date().toISOString()}`);
+console.log(`repo        = ${REPO}`);
+console.log(`packs root  = ${PACKS_ROOT}  (exists=${fs.existsSync(ROLES)})`);
+console.log(`pack sha256 = ${fs.existsSync(ROLES) ? packHash() : "n/a (missing)"}`);
+console.log(`topology    = server/tide-topology.js  (TIDE_MEMORY_SERVER=${TIDE_MEMORY_SERVER})`);
+console.log("");
+
+// ── R1 S1: 只读叶在案、写面零命中 ──────────────────────────────────────────
+scenario("R1S1", "只读叶在案、写面零命中", () => {
+  const { rolesManifest } = load();
+  const proposer = rolesManifest.agents.find((a) => a.id === "tide-proposer");
+  const face = TIDE_ROLE_TOOLS["tide-proposer"];
+  const effective = effectiveMcpTools(rolesManifest, proposer);
+  const serialized = JSON.stringify(effective);
+  const banned = ["blueprint_save", "blueprint_validate"].filter((t) => serialized.includes(t));
+  console.log(`[R1S1] duty face            = ${JSON.stringify(face)}`);
+  console.log(`[R1S1] effectiveMcpTools    = ${JSON.stringify(effective)}`);
+  console.log(`[R1S1] banned in serialized = ${JSON.stringify(banned)} (want [])`);
+  expect(face.includes("blueprint_drafts_list"), "duty face is missing blueprint_drafts_list");
+  expect(!face.includes("blueprint_save"), "duty face carries blueprint_save");
+  expect(!face.includes("blueprint_validate"), "duty face carries blueprint_validate");
+  expect(banned.length === 0, `serialized effective face carries write tools: ${banned}`);
+  // detector self-check, two readings:
+  // (a) widen ONLY the role declaration — the server allowTools still filters it
+  //     out, so the effective face stays clean. This is a second lock, not the scan.
+  // (b) widen BOTH the server allowlist and the role declaration — the same
+  //     serialization scan must then see the write face (otherwise zero-hit is
+  //     vacuous), and the validator must red it.
+  const planted = clone(rolesManifest);
+  planted.agents.find((a) => a.id === "tide-proposer").resources.mcpTools["blueprint-author"].push("blueprint_save");
+  const plantedRoleSer = JSON.stringify(effectiveMcpTools(planted, planted.agents.find((a) => a.id === "tide-proposer")));
+  console.log(`[R1S1] self-check (a) role-only widen visible in effective face = ${plantedRoleSer.includes("blueprint_save")} (false = server allowlist filtered it)`);
+  const plantedBoth = clone(rolesManifest);
+  plantedBoth.mcpServers.find((s) => s.registryName === "blueprint-author").allowTools.push("blueprint_save");
+  plantedBoth.agents.find((a) => a.id === "tide-proposer").resources.mcpTools["blueprint-author"].push("blueprint_save");
+  const plantedBothSer = JSON.stringify(effectiveMcpTools(plantedBoth, plantedBoth.agents.find((a) => a.id === "tide-proposer")));
+  console.log(`[R1S1] self-check (b) both-widened visible in effective face      = ${plantedBothSer.includes("blueprint_save")} (want true)`);
+  expect(plantedBothSer.includes("blueprint_save"), "scan failed to detect a write face even with allowlist widened (zero-hit is meaningless)");
+  const fleetManifest = load().fleetManifest;
+  const plantedRes = validateTideTopology({ rolesManifest: plantedBoth, fleetManifest });
+  console.log(`[R1S1] self-check (b) validator ok=${plantedRes.ok} codes=${JSON.stringify(codes(plantedRes))} (want false)`);
+  expect(plantedRes.ok === false, "validator stayed green on a widened write face");
+  return { dutyFace: face, effective, banned };
+});
+
+// ── R1 S2: 蓝图面只开给提案岗 ──────────────────────────────────────────────
+scenario("R1S2", "蓝图面只开给提案岗", () => {
+  const { rolesManifest } = load();
+  const others = rolesManifest.agents.filter((a) => a.id !== "tide-proposer");
+  const memoryThree = ["memory_query", "memory_read_page", "memory_write_page"];
+  const seen = [];
+  for (const agent of others) {
+    const face = [...(TIDE_ROLE_TOOLS[agent.id] ?? [])].sort();
+    const effective = effectiveMcpTools(rolesManifest, agent);
+    seen.push({ id: agent.id, dutyFace: face, effective });
+    console.log(`[R1S2] ${agent.id} dutyFace=${JSON.stringify(face)} effective=${JSON.stringify(effective)}`);
+    expect(JSON.stringify(face) === JSON.stringify(memoryThree), `${agent.id} duty face is not the memory three`);
+    expect(JSON.stringify(Object.keys(effective)) === JSON.stringify(["fd-memory"]), `${agent.id} carries a non-memory server`);
+    expect(
+      JSON.stringify([...effective["fd-memory"]].sort()) === JSON.stringify(memoryThree),
+      `${agent.id} fd-memory face is not the memory three`,
+    );
+    expect(!JSON.stringify(effective).includes("blueprint_"), `${agent.id} carries a blueprint leaf`);
+  }
+  expect(others.length === 5, `expected 5 other roles, got ${others.length}`);
+  return seen;
+});
+
+// ── R2 S1: pack 先扩、topology 未跟上 → WIDEN ──────────────────────────────
+scenario("R2S1", "pack 先扩、topology 未跟上判红", () => {
+  const { rolesManifest, fleetManifest } = load();
+  const oldFace = { ...TIDE_ROLE_TOOLS, "tide-proposer": ["memory_query", "memory_read_page", "memory_write_page"] };
+  const res = validateTideTopology({ rolesManifest, fleetManifest, roleTools: oldFace });
+  console.log(`[R2S1] ok=${res.ok} codes=${JSON.stringify(codes(res))}`);
+  for (const e of res.errors) console.log(`[R2S1]   ${e.code} | ${e.error}`);
+  expect(res.ok === false, "validator stayed green with pack widened ahead of topology");
+  expect(
+    has(res, "TIDE_ROLE_MCP_TOOLS_WIDEN", "tide-proposer", "blueprint_drafts_list"),
+    "no WIDEN naming tide-proposer + blueprint_drafts_list",
+  );
+  return res.errors.map((e) => `${e.code} | ${e.error}`);
+});
+
+// ── R2 S2: topology 先授、pack 未声明 → REQUIRED ───────────────────────────
+scenario("R2S2", "topology 先授、pack 未声明判红", () => {
+  const { rolesManifest, fleetManifest } = load();
+  const r = clone(rolesManifest);
+  const proposer = r.agents.find((a) => a.id === "tide-proposer");
+  proposer.resources.mcpServers = proposer.resources.mcpServers.filter((s) => s !== "blueprint-author");
+  delete proposer.resources.mcpTools["blueprint-author"];
+  const res = validateTideTopology({ rolesManifest: r, fleetManifest });
+  console.log(`[R2S2] ok=${res.ok} codes=${JSON.stringify(codes(res))}`);
+  for (const e of res.errors) console.log(`[R2S2]   ${e.code} | ${e.error}`);
+  expect(res.ok === false, "validator stayed green with topology granting an undeclared leaf");
+  expect(
+    has(res, "TIDE_ROLE_MCP_TOOLS_REQUIRED", "tide-proposer", "blueprint_drafts_list"),
+    "no REQUIRED naming tide-proposer + blueprint_drafts_list",
+  );
+  return res.errors.map((e) => `${e.code} | ${e.error}`);
+});
+
+// ── R2 S3: server 清单与 mcpTools 必须同面 ─────────────────────────────────
+scenario("R2S3", "server 清单与 mcpTools 必须同面", () => {
+  const { rolesManifest, fleetManifest } = load();
+  const out = [];
+
+  // (a) the leaf is declared, but the server is dropped from the list that
+  //     materializes it → the grant dies at materialization time.
+  const dropped = clone(rolesManifest);
+  const proposer = dropped.agents.find((a) => a.id === "tide-proposer");
+  proposer.resources.mcpServers = proposer.resources.mcpServers.filter((s) => s !== "blueprint-author");
+  const rd = validateTideTopology({ rolesManifest: dropped, fleetManifest });
+  console.log(`[R2S3a] mcpServers drop: ok=${rd.ok} codes=${JSON.stringify(codes(rd))}`);
+  for (const e of rd.errors) console.log(`[R2S3a]   ${e.code} | ${e.error}`);
+  expect(rd.ok === false, "validator stayed green with a leaf declared but its server not kept");
+  expect(
+    has(rd, "TIDE_ROLE_MCP_TOOLS_REQUIRED", "tide-proposer", "blueprint-author"),
+    "no REQUIRED naming tide-proposer + blueprint-author",
+  );
+  expect(
+    JSON.stringify(Object.keys(effectiveMcpTools(dropped, proposer))) === JSON.stringify(["fd-memory"]),
+    "effectiveMcpTools still materializes the dropped server — probe expectation out of date",
+  );
+  out.push(...rd.errors.map((e) => `a: ${e.code} | ${e.error}`));
+
+  // (b) a non-proposer keeps the server with no mcpTools narrowing → the pack
+  //     allowlist applies whole, i.e. another role gains the blueprint leaf.
+  const kept = clone(rolesManifest);
+  const reviewer = kept.agents.find((a) => a.id === "tide-reviewer");
+  reviewer.resources.mcpServers = [...reviewer.resources.mcpServers, "blueprint-author"];
+  const rk = validateTideTopology({ rolesManifest: kept, fleetManifest });
+  console.log(`[R2S3b] mcpServers add:  ok=${rk.ok} codes=${JSON.stringify(codes(rk))}`);
+  for (const e of rk.errors) console.log(`[R2S3b]   ${e.code} | ${e.error}`);
+  expect(rk.ok === false, "validator stayed green with an un-narrowed server kept by a non-proposer");
+  expect(
+    has(rk, "TIDE_ROLE_MCP_TOOLS_WIDEN", "tide-reviewer", "blueprint-author"),
+    "no WIDEN naming tide-reviewer + blueprint-author",
+  );
+  expect(
+    JSON.stringify(effectiveMcpTools(kept, reviewer)["blueprint-author"]) === JSON.stringify(["blueprint_drafts_list"]),
+    "effectiveMcpTools no longer hands the whole allowlist — probe expectation out of date",
+  );
+  out.push(...rk.errors.map((e) => `b: ${e.code} | ${e.error}`));
+  return out;
+});
+
+// ── R3 S1: 第二 server 的叶不被记忆义务误判 ────────────────────────────────
+scenario("R3S1", "第二 server 的叶不被记忆义务误判", () => {
+  const { rolesManifest, fleetManifest } = load();
+  const proposer = rolesManifest.agents.find((a) => a.id === "tide-proposer");
+  console.log(`[R3S1] proposer mcpServers = ${JSON.stringify(proposer.resources.mcpServers)}`);
+  console.log(`[R3S1] proposer mcpTools   = ${JSON.stringify(proposer.resources.mcpTools)}`);
+  const res = validateTideTopology({ rolesManifest, fleetManifest });
+  console.log(`[R3S1] ok=${res.ok} errors=${res.errors.length} codes=${JSON.stringify(codes(res))}`);
+  for (const e of res.errors) console.log(`[R3S1]   ${e.code} | ${e.error}`);
+  // The misfire this Scenario rules out has ONE signature: the server-scoped
+  // memory duty (`must keep '<tool>'`, tide-topology.js:297) firing even though
+  // fd-memory still declares the tool. Judge that class, not validator-wide
+  // greenness — on 2026-12-12 the pack gained cliVerbs (fleet-packs 789b1f3/
+  // 0d9dfdb) and unrelated TIDE_ROLE_CLI_VERB_WIDEN rows made this Scenario
+  // read as a memory-duty failure. R3S1's THEN in spec.md was narrowed the same
+  // day to name exactly this invariant. Red-green measured: with the narrowing
+  // reverted, `must keep 'memory_query'`/`'memory_read_page'` fire on the real
+  // pack; with it in place they do not.
+  const misfired = res.errors.filter(
+    (e) => e.code === "TIDE_ROLE_MCP_TOOLS_REQUIRED" && /must keep '(memory_query|memory_read_page)'/.test(e.error),
+  );
+  const blueprintRequired = res.errors.filter(
+    (e) => e.code === "TIDE_ROLE_MCP_TOOLS_REQUIRED" && /blueprint/.test(e.error),
+  );
+  expect(misfired.length === 0, `memory duty misfired onto the second server: ${JSON.stringify(misfired)}`);
+  expect(blueprintRequired.length === 0, `blueprint server booked as a memory server: ${JSON.stringify(blueprintRequired)}`);
+  expect(
+    JSON.stringify(proposer.resources.mcpTools["blueprint-author"]) === JSON.stringify(["blueprint_drafts_list"]),
+    "blueprint-author does not carry exactly the read-only leaf",
+  );
+  // Everything else red on the real pack is a DIFFERENT change's double-book
+  // (reported, not judged here): this Scenario owns the memory-duty dimension.
+  // Narrow the exemption to the one known other dimension by code, so a NOVEL
+  // error class still reds this Scenario instead of being swallowed.
+  const other = res.errors.filter((e) => !misfired.includes(e) && !blueprintRequired.includes(e));
+  const foreign = other.filter((e) => !String(e.code).startsWith("TIDE_ROLE_CLI_VERB_"));
+  if (other.length) {
+    console.log(`[R3S1] out-of-scope drift (cliVerbs double-book, owned elsewhere): ${JSON.stringify(codes({ errors: other }))}`);
+  }
+  expect(foreign.length === 0, `unattributed validator errors on the real pack: ${JSON.stringify(foreign)}`);
+  return { ok: res.ok, errors: res.errors.length, misfired: misfired.length, outOfScope: other.length };
+});
+
+// ── R3 S2: 记忆 server 掉工具仍判红 ────────────────────────────────────────
+scenario("R3S2", "记忆 server 掉工具仍判红", () => {
+  const { rolesManifest, fleetManifest } = load();
+  const out = [];
+  for (const dropped of ["memory_query", "memory_read_page"]) {
+    const r = clone(rolesManifest);
+    const proposer = r.agents.find((a) => a.id === "tide-proposer");
+    proposer.resources.mcpTools["fd-memory"] = proposer.resources.mcpTools["fd-memory"].filter((t) => t !== dropped);
+    const res = validateTideTopology({ rolesManifest: r, fleetManifest });
+    console.log(`[R3S2] drop ${dropped}: ok=${res.ok} codes=${JSON.stringify(codes(res))}`);
+    for (const e of res.errors) console.log(`[R3S2]   ${e.code} | ${e.error}`);
+    expect(res.ok === false, `validator stayed green with fd-memory missing ${dropped}`);
+    // "must keep '<tool>'" is emitted ONLY by the TIDE_MEMORY_SERVER branch
+    // (server/tide-topology.js:297-303); the duty-face floor says "must declare
+    // duty tool '<tool>'". Both must name the dropped tool.
+    expect(
+      has(res, "TIDE_ROLE_MCP_TOOLS_REQUIRED", "tide-proposer", `must keep '${dropped}'`),
+      `memory-server branch did not fire for ${dropped}`,
+    );
+    expect(
+      has(res, "TIDE_ROLE_MCP_TOOLS_REQUIRED", "tide-proposer", `must declare duty tool '${dropped}'`),
+      `duty-face floor did not fire for ${dropped}`,
+    );
+    out.push({ dropped, errors: res.errors.map((e) => `${e.code} | ${e.error}`) });
+  }
+  return out;
+});
+
+console.log("");
+const failed = results.filter((r) => r.status !== "pass");
+for (const r of results) console.log(`${r.status === "pass" ? "PASS" : "FAIL"}  ${r.id}  ${r.title}`);
+console.log("");
+console.log(`scenarios=${results.length} pass=${results.length - failed.length} fail=${failed.length}`);
+process.exit(failed.length ? 1 : 0);

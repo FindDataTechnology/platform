@@ -1,0 +1,61 @@
+tasks:
+- id: '1.1'
+  kind: implement
+  role: tide-implementer
+  change: fix-ci-ci-20261213
+  harness: claude
+  # 白名单随修复面漂移（2026-12-14）：旧值 app/src/ 是 12-13 的修复范围；当前
+  # 红在 e2e flake 预算闸（resources-page.spec.js），修复面 = e2e/ 与 flake 台账。
+  # 实测反证：旧白名单把实施岗每回合的 63 个交付全部判 outside_whitelist，回合
+  # 空转 opening_only_no_deliverable 三次。
+  files:
+  - e2e/
+  note: "产品验收口径（b7 02:25，两条都必须照办）：\n① unit shard 2 的 `[acp] mapping: session/cancel\
+    \ converges the parked turn`\n   （120s 超时）——判据形态是「cancel round-trip 赛跑 park 定时器」，纯负载敏感。\n\
+    \   **不许加 KNOWN_FLAKY**（那是假绿）。正确修法：改成信号驱动的确定性测试——\n   fake agent 收到 cancel 后主动\
+    \ emit 结果，不靠长 park 赌时序；不要再加一个 0。\n② `delegation.spec.js`（e2e budget 判 regression，9\
+    \ reds/预算 10，7 个已知\n   flaky 同轮全红说明该轮环境异常，但 delegation 自己无 flake 历史）——按仓库既有\n\
+    \   纪律：在 17a23c4e3 这个 commit 上 standalone 跑 3 次并记录结果。\n   3×绿→带证据加台账；有红→当真实回归修。**不许跳过验证直接加台账。**\n"
+  acceptance:
+  # 判据随红漂移（2026-12-14 更新）：旧红（run 49093782037 / delegation.spec.js /
+  # 17a23c4e3）已随修复与 flake 台账收口；当前唯一红 = e2e flake 预算闸的
+  # resources-page.spec.js（「the tag gesture edits in place」断言 toBeVisible
+  # 5s 超时，无 flake 史）。处置口径按仓内纪律：该 spec 在本 commit standalone
+  # 跑 3 次记录结果——3×绿→加 flake 台账（带证据）；有红→当真实回归修。
+  - id: current-red-evidence-read
+    kind: command-succeeds
+    command: gh run view 49179038793 -R FindDataTechnology/platform --log-failed >/dev/null
+  - id: resources-standalone-3x-recorded
+    kind: command-succeeds
+    command: node -e "const fs=require('fs');const p='openspec/changes/fix-ci-ci-20261213/notes';if(!fs.existsSync(p)||!fs.readdirSync(p).some(f=>/resources/.test(f)))process.exit(1)"
+    note: notes/ 下须有一份 resources-page.spec.js standalone 3× 的运行记录（3 次结果与命令）
+  - id: delegation-standalone-3x-recorded
+    kind: command-succeeds
+    command: node -e "const fs=require('fs');const p='openspec/changes/fix-ci-ci-20261213/notes';if(!fs.existsSync(p)||!fs.readdirSync(p).some(f=>/delegation/.test(f)))process.exit(1)"
+    note: notes/ 下须有一份 delegation.spec.js standalone 3× 的运行记录（3 次结果与命令）
+  cls: codeable
+- id: '2.1'
+  kind: review
+  role: tide-reviewer
+  change: fix-ci-ci-20261213
+  needs:
+  - '1.1'
+  files: []
+  acceptance:
+  - id: reviewed
+    kind: command-succeeds
+    command: npx openspec validate fix-ci-ci-20261213 --strict
+  cls: codeable
+- id: '3.1'
+  kind: verify
+  role: tide-verifier
+  change: fix-ci-ci-20261213
+  needs:
+  - '2.1'
+  files: []
+  acceptance:
+  - id: workflow-green-on-public
+    kind: command-succeeds
+    command: gh run list -R FindDataTechnology/platform --workflow ci.yml --limit
+      1 --json conclusion --jq '.[0].conclusion' | grep -qx success
+  cls: codeable

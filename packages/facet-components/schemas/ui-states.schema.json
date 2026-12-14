@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://facet.finddata.technology/schemas/ui-states.schema.json",
+  "title": "UI states",
+  "description": "The universal states: EmptyState, LoadingState, ErrorState, ConfirmDialog, ActionMenu, BulkActionBar. One `kind` discriminator selects the shape; all copy is host-supplied.",
+  "version": "1.0.0",
+  "type": "object",
+  "properties": {
+    "kind": { "enum": ["empty", "loading", "error", "confirm", "action-menu", "bulk-bar"] },
+    "title": { "type": "string" },
+    "description": { "type": "string" },
+    "message": { "type": "string", "description": "ErrorState copy." },
+    "code": { "type": ["string", "number"], "description": "ErrorStatus code or business code." },
+    "retryable": { "type": "boolean", "default": true },
+    "compact": { "type": "boolean", "default": false },
+    "type": { "enum": ["table", "card", "list", "chart", "full"], "default": "card", "description": "LoadingState skeleton shape." },
+    "rows": { "type": "number", "minimum": 1 },
+    "columns": { "type": "number", "minimum": 1 },
+    "variant": { "enum": ["default", "destructive"], "default": "default" },
+    "confirmLabel": { "type": "string" },
+    "cancelLabel": { "type": "string" },
+    "items": { "type": "array", "items": { "$ref": "./definitions.json#/$defs/action" } },
+    "selectedCount": { "type": "number", "minimum": 0 },
+    "testId": { "type": "string" }
+  },
+  "required": ["kind"],
+  "additionalProperties": false,
+  "examples": [
+    { "kind": "empty", "title": "还没有密钥", "description": "创建第一个密钥开始调用。" },
+    {
+      "kind": "error",
+      "message": "加载失败，请稍后重试",
+      "code": 503,
+      "retryable": true
+    },
+    {
+      "kind": "bulk-bar",
+      "selectedCount": 3,
+      "items": [
+        { "label": "导出" },
+        { "label": "删除", "variant": "destructive", "confirm": true }
+      ]
+    }
+  ]
+}

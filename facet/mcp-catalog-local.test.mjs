@@ -1,0 +1,337 @@
+// ── 本地 MCP 目录源 — 单文件测试（openspec: decouple-local-from-registry 1.1/1.2/2.1）
+//
+// 判据来自 tasks.md：
+//   1.1 纯投影三态（仅 pack / 仅快照 / 两源同 id 冲突取 pack）
+//   1.2 两源同形（本地投影的字段集 == 远程 mapServer 的字段集）
+//   2.1 数据源切换三态（无配置 / 有配置可达 / 有配置不可达）
+//
+// 只跑本文件（8GB 机器不跑全量）：node --test facet/mcp-catalog-local.test.mjs
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+
+import {
+  MCP_SPECIES_FIELDS,
+  LOCAL_ORIGIN_INSTALLED,
+  LOCAL_ORIGIN_SNAPSHOT,
+  speciesFieldSet,
+  projectPackDeclarations,
+  projectSnapshotDoc,
+  projectLocalCatalog,
+  composeCatalogSources,
+  readBundledPacks,
+  readSnapshotFile,
+  createLocalMcpCatalogSource,
+} from "./mcp-catalog-local.js";
+
+// ── 夹具 ────────────────────────────────────────────────────────────────────
+
+const packRow = (name, registryNames) => ({
+  packId: name,
+  name,
+  // db.listInstalledPacks() 的行形状：manifest 是解析后的清单对象。
+  manifest: {
+    id: name,
+    name,
+    mcpServers: registryNames.map((registryName) => ({ registryName })),
+  },
+});
+
+const snapshotDoc = (names) => ({
+  _meta: { as_of: "2026-11-26T14:19:35.556Z", source: "supply-catalog", base: "https://facet.finddatatech.cloud" },
+  mcpServers: names.map((name) => ({
+    name,
+    displayName: name,
+    description: `snapshot ${name}`,
+    category: "Catalog",
+    icon: "box",
+    configTemplate: { url: `https://mcp.finddatatech.cloud/${name}/mcp`, headers: { Authorization: "Bearer <your_token>" } },
+    installInstructions: "Served through your MCP gateway. Fill in your gateway access token.",
+    origin: "facet-catalog",
+    groups: [],
+  })),
+});
+
+// registry-bridge.mapServer() 的产物字段集（逐键抄自 registry-bridge.js:270-325）。
+// 这是「远程」那一侧的契约样本：本地投影必须与它同形（1.2）。
+const REMOTE_FIXTURE = {
+  name: "wire-customer",
+  displayName: "wire-customer",
+  description: "remote description",
+  category: "Registry",
+  icon: "box",
+  configTemplate: { url: "https://mcp.example.test/wire-customer/mcp", headers: { Authorization: "Bearer <your_token>" } },
+  installInstructions: "Served through your MCP gateway. Fill in your gateway access token.",
+  origin: "registry",
+  groups: [],
+  toolList: null,
+  toolDetails: null,
+  license: null,
+  providerOrganization: null,
+  numTools: null,
+  tags: [],
+  deployment: null,
+  annotations: null,
+  credentialRef: null,
+};
+
+// ── 1.1 纯投影三态 ──────────────────────────────────────────────────────────
+
+test("1.1 仅 pack：已装声明成为目录条目，来源标 local-installed", () => {
+  const { entries, sources } = projectLocalCatalog({
+    installedPacks: [packRow("crm-desk-suite", ["crm-desk"])],
+    snapshot: null,
+  });
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0].name, "crm-desk");
+  assert.equal(entries[0].origin, LOCAL_ORIGIN_INSTALLED);
+  assert.match(entries[0].installInstructions, /crm-desk-suite/);
+  assert.equal(sources.installed.state, "present");
+  assert.deepEqual(sources.installed.packs, ["crm-desk-suite"]);
+  assert.equal(sources.snapshot.state, "absent");
+});
+
+test("1.1 仅快照：无已装 pack 时由 market-catalog.json 兜底，来源标 local-snapshot", () => {
+  const { entries, sources } = projectLocalCatalog({
+    installedPacks: [],
+    snapshot: snapshotDoc(["capability-catalog", "wire-customer"]),
+  });
+  assert.deepEqual(entries.map((e) => e.name), ["capability-catalog", "wire-customer"]);
+  assert.ok(entries.every((e) => e.origin === LOCAL_ORIGIN_SNAPSHOT));
+  assert.equal(sources.installed.state, "absent");
+  assert.equal(sources.snapshot.state, "present");
+  assert.equal(sources.snapshot.count, 2);
+  assert.equal(sources.snapshot.asOf, "2026-11-26T14:19:35.556Z");
+});
+
+test("1.1 两源同 id：pack 声明优先（它在跑），快照那条进 shadowedByInstalled", () => {
+  const { entries, sources } = projectLocalCatalog({
+    installedPacks: [packRow("trading-pack", ["wire-customer"])],
+    snapshot: snapshotDoc(["wire-customer", "capability-catalog"]),
+  });
+  const wire = entries.find((e) => e.name === "wire-customer");
+  assert.equal(wire.origin, LOCAL_ORIGIN_INSTALLED, "同 id 必须是 pack 声明赢");
+  assert.equal(wire.description, "", "胜出的是 pack 声明（无 description），不是快照的描述");
+  assert.deepEqual(sources.snapshot.shadowedByInstalled, ["wire-customer"]);
+  assert.equal(entries.length, 2, "另一条本地独有（capability-catalog）照常并入");
+});
+
+test("1.1 空态诚实：无 pack、无快照 ⇒ 空数组 + 两源都 absent（不伪造条目）", () => {
+  const { entries, sources } = projectLocalCatalog({ installedPacks: [], snapshot: null });
+  assert.deepEqual(entries, []);
+  assert.equal(sources.installed.state, "absent");
+  assert.equal(sources.snapshot.state, "absent");
+});
+
+test("1.1 操作者层（mcp.json）给地址：url ⇒ deployment=remote；command ⇒ local；没有 ⇒ 不编造", () => {
+  const packs = [packRow("p", ["a", "b", "c"])];
+  const { entries } = projectLocalCatalog({
+    installedPacks: packs,
+    operatorServers: { a: { url: "http://127.0.0.1:9101/mcp" }, b: { command: "node", args: ["srv.js"] } },
+  });
+  const byName = new Map(entries.map((e) => [e.name, e]));
+  assert.equal(byName.get("a").configTemplate.url, "http://127.0.0.1:9101/mcp");
+  assert.equal(byName.get("a").deployment, "remote");
+  assert.equal(byName.get("b").deployment, "local");
+  assert.equal(byName.get("c").configTemplate.url, "", "没声明地址就必须是空串，不是猜出来的网关路径");
+  assert.equal(byName.get("c").deployment, null);
+});
+
+test("1.1 非声明形状被跳过：没有 registryName / 不是数组，都不进目录", () => {
+  const entries = projectPackDeclarations([
+    { name: "broken", manifest: { mcpServers: [{ description: "no registryName" }, null, "x"] } },
+    { name: "no-mcp", manifest: { mcpServers: undefined } },
+  ]);
+  assert.deepEqual(entries, []);
+});
+
+// ── 1.2 两源同形 ────────────────────────────────────────────────────────────
+
+test("1.2 同形：本地投影的字段集 == 物种契约 == 远程 mapServer 产物", () => {
+  const local = projectPackDeclarations([packRow("p", ["wire-customer"])])[0];
+  const snap = projectSnapshotDoc(snapshotDoc(["wire-customer"]))[0];
+  const contract = [...MCP_SPECIES_FIELDS].sort();
+  assert.deepEqual(speciesFieldSet(local), contract);
+  assert.deepEqual(speciesFieldSet(snap), contract);
+  assert.deepEqual(speciesFieldSet(REMOTE_FIXTURE), contract, "远程那条也是同一套键（值不同）");
+});
+
+test("1.2 本地条目不带 visibility 键：否则 visibleTo() 的 fail-closed 闸会把它判成不可见", () => {
+  const entry = projectPackDeclarations([packRow("p", ["x"])])[0];
+  assert.equal("visibility" in entry, false);
+});
+
+test("1.2 快照值原样带过：端点是快照声明的那个，不改写成网关推导", () => {
+  const entry = projectSnapshotDoc(snapshotDoc(["capability-catalog"]))[0];
+  assert.equal(entry.configTemplate.url, "https://mcp.finddatatech.cloud/capability-catalog/mcp");
+  assert.deepEqual(entry.groups, []);
+  assert.equal(entry.origin, LOCAL_ORIGIN_SNAPSHOT);
+});
+
+// ── 2.1 数据源切换三态 ──────────────────────────────────────────────────────
+
+test("2.1 无配置：registry 源标 skipped，目录完全由本地源供（不发起远程读取）", () => {
+  let remoteCalls = 0;
+  const source = createLocalMcpCatalogSource({
+    installedPacksFn: () => [packRow("p", ["wire-customer"])],
+    snapshotPaths: [],
+    registryUrl: "",
+    remoteEntriesFn: () => {
+      remoteCalls += 1;
+      return { entries: [] };
+    },
+  });
+  const got = source.snapshot();
+  assert.equal(remoteCalls, 0, "未配置 REGISTRY_URL 时不得调用远程读取器");
+  assert.equal(got.sources.registry.state, "skipped");
+  assert.equal(got.sources.registry.reason, "REGISTRY_URL not configured");
+  assert.deepEqual(got.entries.map((e) => e.name), ["wire-customer"]);
+});
+
+test("2.1 有配置可达：远程条目逐字段保留（同名远程赢），本地独有条目追加，冲突进 shadowed", () => {
+  const source = createLocalMcpCatalogSource({
+    installedPacksFn: () => [packRow("p", ["wire-customer", "local-only"])],
+    registryUrl: "https://registry.example.test",
+    remoteEntriesFn: () => ({ entries: [{ ...REMOTE_FIXTURE }] }),
+  });
+  const got = source.snapshot();
+  const wire = got.entries.find((e) => e.name === "wire-customer");
+  assert.deepEqual(wire, REMOTE_FIXTURE, "同名时必须是远程那条原样（线上行为不变）");
+  assert.ok(got.entries.some((e) => e.name === "local-only"), "远程没有的本地条目照常并入");
+  assert.equal(got.sources.registry.state, "ok");
+  assert.equal(got.sources.registry.count, 1);
+  assert.deepEqual(got.sources.shadowed, ["wire-customer"]);
+});
+
+test("2.1 有配置不可达：远程标 unavailable + 原因，本地目录照常（不拖垮）", () => {
+  const source = createLocalMcpCatalogSource({
+    installedPacksFn: () => [packRow("p", ["wire-customer"])],
+    registryUrl: "https://registry.example.test",
+    remoteEntriesFn: () => {
+      throw new Error("getaddrinfo ENOTFOUND registry.example.test");
+    },
+  });
+  const got = source.snapshot();
+  assert.deepEqual(got.entries.map((e) => e.name), ["wire-customer"]);
+  assert.equal(got.sources.registry.state, "unavailable");
+  assert.match(got.sources.registry.reason, /ENOTFOUND/);
+});
+
+test("2.1 有配置但远程空快照：按 unavailable 记（空目录不是成功）", () => {
+  const source = createLocalMcpCatalogSource({
+    installedPacksFn: () => [],
+    registryUrl: "https://registry.example.test",
+    remoteEntriesFn: () => ({ entries: [], error: new Error("registry snapshot is empty") }),
+  });
+  const got = source.snapshot();
+  assert.equal(got.sources.registry.state, "unavailable");
+  assert.match(got.sources.registry.reason, /empty/);
+});
+
+test("2.1 已装 pack 读不动（DB 未起）不致命：随包 pack + 快照仍然构成目录面", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mcp-local-bundled-"));
+  fs.mkdirSync(path.join(dir, "crm"), { recursive: true });
+  fs.writeFileSync(
+    path.join(dir, "crm", "manifest.json"),
+    JSON.stringify({ id: "crm", name: "crm", mcpServers: [{ registryName: "crm-desk" }] }),
+  );
+  const source = createLocalMcpCatalogSource({
+    installedPacksFn: () => {
+      throw new Error("better-sqlite3 not installed");
+    },
+    bundledPacksDir: dir,
+    snapshotPaths: [],
+  });
+  const got = source.snapshot();
+  assert.deepEqual(got.entries.map((e) => e.name), ["crm-desk"]);
+  assert.deepEqual(got.sources.installed.packs, ["crm"]);
+});
+
+// ── 薄 I/O 层 ───────────────────────────────────────────────────────────────
+
+test("readSnapshotFile：缺失文件 ⇒ null（诚实空态），存在则解析", () => {
+  assert.equal(readSnapshotFile("/definitely/not/here/market-catalog.json"), null);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mcp-local-snap-"));
+  const file = path.join(dir, "market-catalog.json");
+  fs.writeFileSync(file, JSON.stringify(snapshotDoc(["x"])));
+  assert.equal(readSnapshotFile(file).mcpServers[0].name, "x");
+});
+
+test("readBundledPacks：仓库 packs/ 目录里声明了 mcpServers 的 pack 被读出", () => {
+  const repoPacks = path.resolve(import.meta.dirname, "..", "packs");
+  const packs = readBundledPacks(repoPacks);
+  assert.ok(packs.length >= 10, `仓库自带 pack 至少 10 个，实测 ${packs.length}`);
+  const crm = packs.find((p) => p.packId === "crm-desk-suite");
+  assert.ok(crm, "crm-desk-suite 是唯一声明了 mcpServers 的随包 pack");
+  assert.deepEqual(
+    crm.manifest.mcpServers.map((m) => m.registryName),
+    ["chatwoot"],
+  );
+});
+
+test("composeCatalogSources 可单独调用（纯函数）：本地在前、远程同名覆盖", () => {
+  const local = projectLocalCatalog({ installedPacks: [packRow("p", ["a"])], snapshot: null });
+  const merged = composeCatalogSources({ local, remote: { entries: [{ ...REMOTE_FIXTURE, name: "b" }], state: { id: "registry", state: "ok", count: 1 } } });
+  assert.deepEqual(merged.entries.map((e) => e.name), ["b", "a"]);
+  assert.equal(merged.sources.registry.state, "ok");
+  assert.deepEqual(merged.sources.shadowed, []);
+});
+
+// ── 2.1 启动序列装配（无 express 也能判的结构面）────────────────────────────
+// index.js 起不来（本机无 node_modules），所以默认路径的**装配**用源码判据钉住：
+// 默认分支必须注入本地组合源、且必须有来源读面。逻辑本身由上面的单测覆盖。
+
+test("2.1 index.js：默认路径注入本地组合源 + 注册 /api/mcp-catalog-sources", () => {
+  const src = fs.readFileSync(path.resolve(import.meta.dirname, "index.js"), "utf8");
+  assert.match(src, /createLocalMcpCatalogSource\(/, "启动序列必须建本地组合源");
+  assert.match(src, /entriesFn: \(\) => mcpCatalogSource\.entries\(\)/, "默认（非 SUPPLY_STORE_CATALOG）路径必须注入本地源");
+  assert.match(src, /app\.get\("\/api\/mcp-catalog-sources"/, "来源读面必须在核心注册（空态诚实/unavailable 的可判落点）");
+  assert.match(src, /registryUrl: REGISTRY_BRIDGE_URL/, "远程只在配置了 REGISTRY_URL 时并入");
+});
+
+// ── 3.1 探针四态（真跑脚本；不依赖 express）────────────────────────────────
+
+const PROBE = path.resolve(import.meta.dirname, "..", "scripts", "probe-local-zero-dependency.mjs");
+const runProbe = (args, extraEnv = {}) =>
+  spawnSync(process.execPath, [PROBE, ...args, "--json"], {
+    cwd: path.resolve(import.meta.dirname, ".."),
+    env: { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "", ...extraEnv },
+    encoding: "utf8",
+    timeout: 30_000,
+  });
+
+test("3.1 探针 --dns-block：exit 0，目录条目数 > 0，泄漏为空，蓝图标注 ac-lzd-1", () => {
+  const r = runProbe(["--dns-block"]);
+  // Status first: a crashed child yields empty stdout, and parsing first
+  // turned its stderr into an unhelpful "Unexpected end of JSON input"
+  // (41210120 shard 6, 2026-12-11).
+  assert.equal(r.status, 0, `probe exited ${r.status}: ${r.stderr}`);
+  const report = JSON.parse(r.stdout.slice(r.stdout.indexOf("{")));
+  assert.ok(report.entries > 0, `目录条目数应 > 0，实测 ${report.entries}`);
+  assert.deepEqual(report.leaks, []);
+  assert.equal(report.blueprint["ac-lzd-1"].pass, true);
+  assert.equal(report.blueprint["ac-lzd-2"].exercised, false, "另一模式必须如实标未执行");
+});
+
+test("3.1 探针真实可红：REGISTRY_URL 指回我们域名 ⇒ exit 1 且列出泄漏请求", () => {
+  const r = runProbe(["--dns-block"], { REGISTRY_URL: "https://registry.finddatatech.cloud" });
+  assert.equal(r.status, 1, `有泄漏请求就必须 exit 1（实测 ${r.status}）: ${r.stderr}`);
+  const report = JSON.parse(r.stdout.slice(r.stdout.indexOf("{")));
+  assert.ok(report.leaks.length >= 1, "泄漏清单不能为空");
+  assert.ok(report.leaks.every((l) => /finddatatech\.cloud$/.test(l.host)));
+  assert.equal(report.blueprint["ac-lzd-1"].pass, false);
+  // 远程不可达时本地目录照常（降级不拖垮）
+  assert.ok(report.entries > 0);
+});
+
+test("3.1 探针 --offline：exit 0（全断网同一条链）", () => {
+  const r = runProbe(["--offline"]);
+  assert.equal(r.status, 0, `probe exited ${r.status}: ${r.stderr}`);
+  const report = JSON.parse(r.stdout.slice(r.stdout.indexOf("{")));
+  assert.deepEqual(report.leaks, []);
+  assert.equal(report.blueprint["ac-lzd-2"].pass, true);
+});

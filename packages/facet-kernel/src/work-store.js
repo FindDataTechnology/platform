@@ -1,0 +1,506 @@
+// ── Work store (facet-work-route D4) ────────────────────────────────────────
+//
+// Narrow persistence seam for the work route: tasks, task leases, the tick
+// lease, run/evidence/settlement records and the local ledger. Three backends:
+//
+//   sqlite  node:sqlite (Node >= 22.5, still experimental) — transactions and
+//           cross-process CAS. The default when available.
+//   jsonl   append-only event log + in-memory replay — zero experimental APIs.
+//           Single-writer by contract; a second process must not open the same
+//           file (documented in WORK_STORE_BACKENDS.singleWriter).
+//   memory  process-local, used by the side-effect-free capability probe and
+//           by tests that do not need durability.
+//
+// The kernel never imports a third-party package. `node:sqlite` is a builtin;
+// environments without it fall back to JSONL (D4).
+//
+// CAS shape (D5): `acquireLease` is one atomic step. sqlite uses BEGIN
+// IMMEDIATE so two processes racing the same key produce exactly one winner and
+// one structured BUSY carrying the current holder. Renewal is monotonic:
+// renewed_at never moves backwards and expires_at never shrinks.
+
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+
+export const WORK_STORE_BACKENDS = Object.freeze({
+  sqlite: { durable: true, crossProcess: true, singleWriter: false, experimental: true },
+  jsonl: { durable: true, crossProcess: false, singleWriter: true, experimental: false },
+  memory: { durable: false, crossProcess: false, singleWriter: false, experimental: false },
+});
+
+export function workStoreError(code, message, details = {}) {
+  return Object.assign(new Error(message), { code, details });
+}
+
+const LEASE_KINDS = new Set(["task", "tick"]);
+const RECORD_KINDS = new Set(["run", "evidence", "settlement", "ledger", "missed"]);
+
+function assertLeaseKind(kind) {
+  if (!LEASE_KINDS.has(kind)) throw workStoreError("INVALID_LEASE_KIND", `unknown lease kind '${kind}' (known: ${[...LEASE_KINDS].join(", ")})`);
+}
+function assertRecordKind(kind) {
+  if (!RECORD_KINDS.has(kind)) throw workStoreError("INVALID_RECORD_KIND", `unknown record kind '${kind}' (known: ${[...RECORD_KINDS].join(", ")})`);
+}
+
+function sqliteAvailable() {
+  try {
+    // Resolve only; the caller imports lazily so environments without it still
+    // load this module (import must stay side-effect-free and portable).
+    require.resolve("node:sqlite");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// ── Shared row shapes ───────────────────────────────────────────────────────
+
+function normalizeLease(row) {
+  if (!row) return null;
+  return {
+    kind: row.kind,
+    key: row.key,
+    holder: row.holder,
+    acquiredAt: Number(row.acquired_at ?? row.acquiredAt),
+    renewedAt: Number(row.renewed_at ?? row.renewedAt),
+    expiresAt: Number(row.expires_at ?? row.expiresAt),
+    generation: Number(row.generation ?? 0),
+  };
+}
+
+// ── sqlite backend ──────────────────────────────────────────────────────────
+
+function openSqlite(filePath) {
+  // Lazy import: a static import of node:sqlite would fail on Node < 22.5 even
+  // for JSONL users.
+  const { DatabaseSync } = require("node:sqlite");
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  // `timeout` makes SQLite wait for a competing writer instead of returning
+  // SQLITE_BUSY from `BEGIN IMMEDIATE` (observed as an intermittent
+  // "database is locked" when two fresh processes open the same store).
+  const db = new DatabaseSync(filePath, { timeout: 5000 });
+  const pragmas = `
+    PRAGMA busy_timeout = 5000;
+    PRAGMA journal_mode = WAL;
+    CREATE TABLE IF NOT EXISTS tasks (
+      id TEXT PRIMARY KEY,
+      space TEXT NOT NULL,
+      state TEXT NOT NULL,
+      updated_at INTEGER NOT NULL,
+      json TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS tasks_space_state ON tasks(space, state);
+    CREATE TABLE IF NOT EXISTS leases (
+      kind TEXT NOT NULL,
+      key TEXT NOT NULL,
+      holder TEXT NOT NULL,
+      acquired_at INTEGER NOT NULL,
+      renewed_at INTEGER NOT NULL,
+      expires_at INTEGER NOT NULL,
+      generation INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (kind, key)
+    );
+    CREATE TABLE IF NOT EXISTS records (
+      seq INTEGER PRIMARY KEY AUTOINCREMENT,
+      kind TEXT NOT NULL,
+      task_id TEXT,
+      at INTEGER NOT NULL,
+      json TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS records_kind_task ON records(kind, task_id, seq);
+  `;
+  let pragmaError = null;
+  for (let attempt = 0; attempt < 50; attempt += 1) {
+    try {
+      db.exec(pragmas);
+      pragmaError = null;
+      break;
+    } catch (err) {
+      pragmaError = err;
+      if (!/locked|busy/i.test(err?.message || "")) throw err;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+    }
+  }
+  if (pragmaError) throw pragmaError;
+
+  function tx(fn) {
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      const out = fn();
+      db.exec("COMMIT");
+      return out;
+    } catch (err) {
+      try { db.exec("ROLLBACK"); } catch { /* keep the original error */ }
+      throw err;
+    }
+  }
+
+  const stmt = {
+    putTask: db.prepare(`INSERT INTO tasks (id, space, state, updated_at, json) VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET space=excluded.space, state=excluded.state, updated_at=excluded.updated_at, json=excluded.json`),
+    getTask: db.prepare(`SELECT json FROM tasks WHERE id = ?`),
+    listTasks: db.prepare(`SELECT json FROM tasks WHERE space = ? ORDER BY updated_at, id`),
+    deleteTask: db.prepare(`DELETE FROM tasks WHERE id = ?`),
+    getLease: db.prepare(`SELECT * FROM leases WHERE kind = ? AND key = ?`),
+    insertLease: db.prepare(`INSERT INTO leases (kind, key, holder, acquired_at, renewed_at, expires_at, generation) VALUES (?, ?, ?, ?, ?, ?, 0)`),
+    replaceLease: db.prepare(`UPDATE leases SET holder = ?, acquired_at = ?, renewed_at = ?, expires_at = ?, generation = generation + 1 WHERE kind = ? AND key = ? AND expires_at <= ?`),
+    renewLease: db.prepare(`UPDATE leases SET renewed_at = ?, expires_at = ? WHERE kind = ? AND key = ? AND holder = ?`),
+    releaseLease: db.prepare(`DELETE FROM leases WHERE kind = ? AND key = ? AND holder = ?`),
+    append: db.prepare(`INSERT INTO records (kind, task_id, at, json) VALUES (?, ?, ?, ?)`),
+    listRecords: db.prepare(`SELECT seq, json FROM records WHERE kind = ? AND (? IS NULL OR task_id = ?) ORDER BY seq`),
+  };
+
+  return {
+    backend: "sqlite",
+    path: filePath,
+    putTask(task) {
+      stmt.putTask.run(task.id, task.space, task.state, Number(task.updatedAt ?? Date.now()), JSON.stringify(task));
+    },
+    getTask(id) {
+      const row = stmt.getTask.get(id);
+      return row ? JSON.parse(row.json) : null;
+    },
+    listTasks(space) {
+      return stmt.listTasks.all(space).map((row) => JSON.parse(row.json));
+    },
+    deleteTask(id) {
+      return stmt.deleteTask.run(id).changes > 0;
+    },
+    getLease(kind, key) {
+      assertLeaseKind(kind);
+      return normalizeLease(stmt.getLease.get(kind, key));
+    },
+    acquireLease({ kind, key, holder, ttlMs, now }) {
+      assertLeaseKind(kind);
+      if (!Number.isFinite(ttlMs) || ttlMs <= 0) throw workStoreError("INVALID_TTL", "lease ttlMs must be a positive number");
+      const nowMs = Number(now);
+      return tx(() => {
+        const current = normalizeLease(stmt.getLease.get(kind, key));
+        if (!current) {
+          stmt.insertLease.run(kind, key, holder, nowMs, nowMs, nowMs + ttlMs);
+          return { ok: true, lease: normalizeLease(stmt.getLease.get(kind, key)) };
+        }
+        if (current.expiresAt > nowMs) {
+          return { ok: false, code: "BUSY", lease: current };
+        }
+        const changed = stmt.replaceLease.run(holder, nowMs, nowMs, nowMs + ttlMs, kind, key, nowMs).changes;
+        return changed === 1
+          ? { ok: true, lease: normalizeLease(stmt.getLease.get(kind, key)) }
+          : { ok: false, code: "BUSY", lease: normalizeLease(stmt.getLease.get(kind, key)) };
+      });
+    },
+    renewLease({ kind, key, holder, ttlMs, now }) {
+      assertLeaseKind(kind);
+      const nowMs = Number(now);
+      const current = normalizeLease(stmt.getLease.get(kind, key));
+      if (!current || current.holder !== holder) return { ok: false, code: "LOST", lease: current };
+      const renewedAt = Math.max(current.renewedAt, nowMs);
+      const expiresAt = Math.max(current.expiresAt, nowMs + ttlMs);
+      stmt.renewLease.run(renewedAt, expiresAt, kind, key, holder);
+      return { ok: true, lease: normalizeLease(stmt.getLease.get(kind, key)) };
+    },
+    releaseLease({ kind, key, holder }) {
+      assertLeaseKind(kind);
+      return stmt.releaseLease.run(kind, key, holder).changes > 0;
+    },
+    append(kind, row) {
+      assertRecordKind(kind);
+      const out = stmt.append.run(kind, row.taskId ?? null, Number(row.at ?? Date.now()), JSON.stringify(row));
+      return Number(out.lastInsertRowid);
+    },
+    listRecords(kind, { taskId = null } = {}) {
+      assertRecordKind(kind);
+      return stmt.listRecords.all(kind, taskId, taskId).map((row) => ({ seq: Number(row.seq), ...JSON.parse(row.json) }));
+    },
+    close() {
+      db.close();
+    },
+  };
+}
+
+// ── JSONL backend ───────────────────────────────────────────────────────────
+//
+// One append-only file. Every mutation is a line; open replays it into the
+// in-memory image. This is the fallback when node:sqlite is unavailable and the
+// documented single-writer mode. Lines are fsync-free (appendFileSync) — crash
+// recovery keeps every complete line, a torn last line is ignored on replay.
+
+function openJsonl(filePath) {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  // Opening the store CREATES the book. The empty file is the on-disk marker
+  // that this root's book is jsonl: without it, `chooseBackend` sees "no book"
+  // and a later process on a node:sqlite runtime would start an empty sqlite
+  // book beside this one (the split this backend must not cause).
+  if (!fs.existsSync(filePath)) fs.writeFileSync(filePath, "");
+  const tasks = new Map();
+  const leases = new Map(); // `${kind}\u0000${key}` -> lease
+  const records = []; // {seq, kind, taskId, at, row}
+  let seq = 0;
+
+  const leaseKey = (kind, key) => `${kind}\u0000${key}`;
+
+  function apply(event) {
+    switch (event.op) {
+      case "task.put":
+        tasks.set(event.task.id, event.task);
+        break;
+      case "task.delete":
+        tasks.delete(event.id);
+        break;
+      case "lease.acquire":
+      case "lease.renew":
+        leases.set(leaseKey(event.lease.kind, event.lease.key), event.lease);
+        break;
+      case "lease.release": {
+        const key = leaseKey(event.kind, event.key);
+        const current = leases.get(key);
+        if (current && current.holder === event.holder) leases.delete(key);
+        break;
+      }
+      case "record.append":
+        records.push({ seq: event.seq, kind: event.kind, taskId: event.taskId ?? null, at: event.at, row: event.row });
+        if (event.seq > seq) seq = event.seq;
+        break;
+      default:
+        // Unknown op from a newer writer: fail loud rather than mis-read state.
+        throw workStoreError("CORRUPT_STORE", `unknown jsonl op '${event.op}' in ${filePath}`);
+    }
+  }
+
+  if (fs.existsSync(filePath)) {
+    const text = fs.readFileSync(filePath, "utf8");
+    for (const line of text.split("\n")) {
+      if (!line.trim()) continue;
+      let event;
+      try {
+        event = JSON.parse(line);
+      } catch {
+        // Torn tail after a crash: ignore only the final line.
+        if (text.endsWith(line)) break;
+        throw workStoreError("CORRUPT_STORE", `unreadable line in ${filePath}`);
+      }
+      apply(event);
+    }
+  }
+
+  function write(event) {
+    fs.appendFileSync(filePath, `${JSON.stringify(event)}\n`);
+    apply(event);
+  }
+
+  return {
+    backend: "jsonl",
+    path: filePath,
+    putTask(task) {
+      write({ op: "task.put", at: Number(task.updatedAt ?? Date.now()), task });
+    },
+    getTask(id) {
+      const task = tasks.get(id);
+      return task ? JSON.parse(JSON.stringify(task)) : null;
+    },
+    listTasks(space) {
+      return [...tasks.values()]
+        .filter((task) => task.space === space)
+        .sort((a, b) => Number(a.updatedAt ?? 0) - Number(b.updatedAt ?? 0) || String(a.id).localeCompare(String(b.id)))
+        .map((task) => JSON.parse(JSON.stringify(task)));
+    },
+    deleteTask(id) {
+      if (!tasks.has(id)) return false;
+      write({ op: "task.delete", at: Date.now(), id });
+      return true;
+    },
+    getLease(kind, key) {
+      assertLeaseKind(kind);
+      return leases.get(leaseKey(kind, key)) ?? null;
+    },
+    acquireLease({ kind, key, holder, ttlMs, now }) {
+      assertLeaseKind(kind);
+      if (!Number.isFinite(ttlMs) || ttlMs <= 0) throw workStoreError("INVALID_TTL", "lease ttlMs must be a positive number");
+      const nowMs = Number(now);
+      const current = leases.get(leaseKey(kind, key));
+      if (current && current.expiresAt > nowMs) return { ok: false, code: "BUSY", lease: { ...current } };
+      const lease = {
+        kind,
+        key,
+        holder,
+        acquiredAt: nowMs,
+        renewedAt: nowMs,
+        expiresAt: nowMs + ttlMs,
+        generation: (current?.generation ?? -1) + 1,
+      };
+      write({ op: "lease.acquire", at: nowMs, lease });
+      return { ok: true, lease };
+    },
+    renewLease({ kind, key, holder, ttlMs, now }) {
+      assertLeaseKind(kind);
+      const nowMs = Number(now);
+      const current = leases.get(leaseKey(kind, key));
+      if (!current || current.holder !== holder) return { ok: false, code: "LOST", lease: current ? { ...current } : null };
+      const lease = {
+        ...current,
+        renewedAt: Math.max(current.renewedAt, nowMs),
+        expiresAt: Math.max(current.expiresAt, nowMs + ttlMs),
+      };
+      write({ op: "lease.renew", at: nowMs, lease });
+      return { ok: true, lease };
+    },
+    releaseLease({ kind, key, holder }) {
+      assertLeaseKind(kind);
+      const current = leases.get(leaseKey(kind, key));
+      if (!current || current.holder !== holder) return false;
+      write({ op: "lease.release", at: Date.now(), kind, key, holder });
+      return true;
+    },
+    append(kind, row) {
+      assertRecordKind(kind);
+      const next = seq + 1;
+      write({ op: "record.append", seq: next, kind, taskId: row.taskId ?? null, at: Number(row.at ?? Date.now()), row });
+      return next;
+    },
+    listRecords(kind, { taskId = null } = {}) {
+      assertRecordKind(kind);
+      return records
+        .filter((record) => record.kind === kind && (taskId === null || record.taskId === taskId))
+        .map((record) => ({ seq: record.seq, ...JSON.parse(JSON.stringify(record.row)) }));
+    },
+    close() {},
+  };
+}
+
+// ── memory backend ──────────────────────────────────────────────────────────
+
+function openMemory() {
+  const tasks = new Map();
+  const leases = new Map();
+  const records = [];
+  let seq = 0;
+  const leaseKey = (kind, key) => `${kind}\u0000${key}`;
+  return {
+    backend: "memory",
+    path: null,
+    putTask(task) { tasks.set(task.id, JSON.parse(JSON.stringify(task))); },
+    getTask(id) { const t = tasks.get(id); return t ? JSON.parse(JSON.stringify(t)) : null; },
+    listTasks(space) { return [...tasks.values()].filter((t) => t.space === space).map((t) => JSON.parse(JSON.stringify(t))); },
+    deleteTask(id) { return tasks.delete(id); },
+    getLease(kind, key) { assertLeaseKind(kind); const l = leases.get(leaseKey(kind, key)); return l ? { ...l } : null; },
+    acquireLease({ kind, key, holder, ttlMs, now }) {
+      assertLeaseKind(kind);
+      if (!Number.isFinite(ttlMs) || ttlMs <= 0) throw workStoreError("INVALID_TTL", "lease ttlMs must be a positive number");
+      const nowMs = Number(now);
+      const current = leases.get(leaseKey(kind, key));
+      if (current && current.expiresAt > nowMs) return { ok: false, code: "BUSY", lease: { ...current } };
+      const lease = { kind, key, holder, acquiredAt: nowMs, renewedAt: nowMs, expiresAt: nowMs + ttlMs, generation: (current?.generation ?? -1) + 1 };
+      leases.set(leaseKey(kind, key), lease);
+      return { ok: true, lease: { ...lease } };
+    },
+    renewLease({ kind, key, holder, ttlMs, now }) {
+      assertLeaseKind(kind);
+      const nowMs = Number(now);
+      const current = leases.get(leaseKey(kind, key));
+      if (!current || current.holder !== holder) return { ok: false, code: "LOST", lease: current ? { ...current } : null };
+      const next = { ...current, renewedAt: Math.max(current.renewedAt, nowMs), expiresAt: Math.max(current.expiresAt, nowMs + ttlMs) };
+      leases.set(leaseKey(kind, key), next);
+      return { ok: true, lease: { ...next } };
+    },
+    releaseLease({ kind, key, holder }) {
+      assertLeaseKind(kind);
+      const current = leases.get(leaseKey(kind, key));
+      if (!current || current.holder !== holder) return false;
+      leases.delete(leaseKey(kind, key));
+      return true;
+    },
+    append(kind, row) {
+      assertRecordKind(kind);
+      seq += 1;
+      records.push({ seq, kind, taskId: row.taskId ?? null, at: Number(row.at ?? Date.now()), row: JSON.parse(JSON.stringify(row)) });
+      return seq;
+    },
+    listRecords(kind, { taskId = null } = {}) {
+      assertRecordKind(kind);
+      return records.filter((r) => r.kind === kind && (taskId === null || r.taskId === taskId)).map((r) => ({ seq: r.seq, ...JSON.parse(JSON.stringify(r.row)) }));
+    },
+    close() {},
+  };
+}
+
+// ── Book selection ──────────────────────────────────────────────────────────
+
+/** The file each durable backend owns. The name IS the book's identity. */
+export const WORK_BOOK_FILES = Object.freeze({ sqlite: "work.sqlite", jsonl: "work.events.jsonl" });
+
+/**
+ * Pick the backend for `auto` by looking at the book ALREADY in this root
+ * first, and only then at the runtime.
+ *
+ * Picking by runtime alone splits one user root into two books the moment two
+ * processes disagree about `node:sqlite`: one writes `work.events.jsonl`, the
+ * other `work.sqlite`, and each lists zero tasks. That breaks
+ * substrate-kernel's "任务与排期状态归用户根并跨 harness 存活": the same root
+ * would show a different schedule per harness. Follow the book; refuse rather
+ * than silently start a second, empty one.
+ *
+ * `hasSqlite` is injectable so the refusal path is testable on a runtime that
+ * does ship `node:sqlite`.
+ */
+export function chooseBackend({ root = null, backend = "auto", hasSqlite = sqliteAvailable() } = {}) {
+  if (backend !== "auto") return backend;
+  const sqliteBook = root ? path.join(root, WORK_BOOK_FILES.sqlite) : null;
+  const jsonlBook = root ? path.join(root, WORK_BOOK_FILES.jsonl) : null;
+  const hasSqliteBook = sqliteBook ? fs.existsSync(sqliteBook) : false;
+  const hasJsonlBook = jsonlBook ? fs.existsSync(jsonlBook) : false;
+  if (hasSqliteBook) {
+    if (!hasSqlite) {
+      throw workStoreError(
+        "BACKEND_UNAVAILABLE",
+        `this user root holds a sqlite work store (${WORK_BOOK_FILES.sqlite}) but node:sqlite is unavailable on this runtime (Node >= 22.5); refusing to start a second, empty ${WORK_BOOK_FILES.jsonl} beside it`,
+        { backend: "sqlite", root, legal: ["run this harness on a runtime with node:sqlite", "point this harness at a different root"] },
+      );
+    }
+    return "sqlite";
+  }
+  if (hasJsonlBook) return "jsonl";
+  return hasSqlite ? "sqlite" : "jsonl";
+}
+
+// ── Factory ─────────────────────────────────────────────────────────────────
+
+/**
+ * Open a work store.
+ *   createWorkStore({ dir })                  → auto: follow the book in this root, else sqlite if available
+ *   createWorkStore({ backend: "jsonl", dir }) → explicit
+ *   createWorkStore({ backend: "memory" })     → ephemeral (probe/tests)
+ *   createWorkStore({ file })                  → explicit path (backend inferred from the extension)
+ */
+export function createWorkStore({ dir = null, file = null, backend = "auto" } = {}) {
+  if (!dir && !file && backend !== "memory") {
+    dir = path.join(os.homedir(), ".facet", "work");
+  }
+  const root = dir ?? (file ? path.dirname(file) : null);
+  // An explicit path IS the book identity: never put a sqlite database in a
+  // `.jsonl` path (or the reverse) merely because this runtime has sqlite.
+  const chosen = file && backend === "auto"
+    ? (/\.jsonl$/i.test(file) ? "jsonl" : "sqlite")
+    : backend === "auto"
+      ? chooseBackend({ root })
+      : backend;
+  if (!WORK_STORE_BACKENDS[chosen]) {
+    throw workStoreError("INVALID_BACKEND", `unknown work store backend '${chosen}' (known: ${Object.keys(WORK_STORE_BACKENDS).join(", ")})`);
+  }
+  if (chosen === "memory") return openMemory();
+  const filePath = file ?? path.join(root, WORK_BOOK_FILES[chosen]);
+  if (chosen === "sqlite") {
+    try {
+      return openSqlite(filePath);
+    } catch (err) {
+      // A missing/unsupported node:sqlite falls back to JSONL (D4). A real
+      // corrupt-file error keeps its code and is not silently downgraded.
+      if (backend === "sqlite") throw err;
+      return openJsonl(path.join(root, WORK_BOOK_FILES.jsonl));
+    }
+  }
+  return openJsonl(filePath);
+}

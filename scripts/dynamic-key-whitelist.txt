@@ -1,0 +1,26 @@
+# Truly dynamic i18n keys — t(<var>) where the key is computed at runtime.
+#
+# Format: <key>  # <reason>
+#
+# Every entry must have a reason. Keys not listed here will be reported as
+# missing by check-locales (scripts/check-locales.js).
+#
+# Key names are the static property names that hold the i18n key path —
+# e.g. `t(s.i18nKey)` means the key is stored in `s.i18nKey`.
+
+s.i18nKey  # CommandPalette: key from nav entry i18nKey field · 2026-12-05
+s.descKey  # ChatWelcome: command description key from CMD_META · 2026-12-05
+c.descKey  # Composer/HelpDialog: command description key · 2026-12-05
+n.key      # ZhiyuRoomPage: event key from notice object · 2026-12-05
+qr.hint    # BotQrPanel: QR hint key · 2026-12-05
+info.key   # SettingsDialog: section key from info object · 2026-12-05
+s.labelKey  # pack-related: label key from pack entry · 2026-12-05
+f.labelKey  # pack-related: label key from pack entry · 2026-12-05
+entry.labelKey  # pack-related: label key from pack entry · 2026-12-05
+entry.nameKey   # pack-related: name key from pack entry · 2026-12-05
+entry.taglineKey  # pack-related: tagline key from pack entry · 2026-12-05
+entry.label  # pack-related: label key from pack entry · 2026-12-05
+p.text      # pack-related: text key from pack property · 2026-12-05
+p.title     # pack-related: title key from pack property · 2026-12-05
+e.x         # ChatWelcome: error key from error object · 2026-12-05
+notice.key  # app (tabs) chat mode: notice banner key from chatFailMessageKey() (chatmode.*) · 2026-12-09

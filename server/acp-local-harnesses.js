@@ -1,0 +1,111 @@
+// ── Local ACP harness spawn specs — DERIVED from the harness catalog ────────
+//
+// lib/harness-catalog.json is the single source of harness facts (its own note:
+// "Do not add a duplicate table without pinning it to this file by test"). An
+// ACP harness is SPAWNABLE exactly when its catalog row says `adapter: "acp"`
+// and one of its `execute.names` resolves on this host (PATH, or the doubao
+// native bin dir). Nothing here is a hand-maintained per-harness table — that
+// was the shape the user rejected (「这应该是 facet 的一种能力… 应该是 facet 的
+// 机制来加」): installing any harness's ACP entrypoint must make it selectable
+// with zero code change.
+//
+// Two facts cannot be derived from "the name is on PATH" and are measured into
+// the catalog instead of this file:
+//   · doubao's serve argv (`execute.acpArgs`: `acp serve -y`) and its model
+//     alias table (display names; person-* ids dropped in 2.39.2);
+//   · claude's adapter needs CLAUDE_CODE_EXECUTABLE pointing at a working
+//     native CLI (`execute.acpEnv`) because the SDK-bundled binary fails to
+//     exec on this host (spawn -88; measured 2026-12-10).
+import { existsSync } from "node:fs";
+import os from "node:os";
+import { HARNESSES } from "../lib/harness-catalog.js";
+
+const HOME = os.homedir();
+
+// ACP harnesses whose binary is not on PATH by default: catalog id → the
+// absolute install location on this host. A missing entry simply means "probe
+// by name on PATH" (the common case: codex-acp, qwen, gemini, opencode, …).
+const INSTALL_PATHS = Object.freeze({
+  doubao: `${HOME}/.local/share/doubao-native/node_modules/.bin/doubao`,
+});
+
+// Friendly model slugs → doubao's own model ids. `doubao acp serve --model`
+// rejects an unknown value by refusing the whole session, so a config written
+// with a short slug (user's wording: "deepseek-v4.1-flash") must be mapped
+// before it reaches argv. Both the native id and the display name work.
+// 2026-12-13: doubao-native 2.39.2 dropped the internal person-* ids — the
+// catalog now speaks DISPLAY NAMES ("DeepSeek V4.1 Flash", "豆包 2.1 Lite").
+const DOUBAO_MODEL_ALIASES = Object.freeze({
+  "deepseek-v4.1-flash": "DeepSeek V4.1 Flash",
+  "deepseek-flash": "DeepSeek V4.1 Flash",
+  "person-deepseek-v4-1-flash-261017": "DeepSeek V4.1 Flash",
+});
+
+// Catalog id aliases the tide lanes have historically used by friendly name.
+const CATALOG_ALIASES = Object.freeze({
+  claude: "claude-code",
+  acp: "claude-code",
+});
+
+/** catalog row for a harness name (friendly alias resolved); null if unknown. */
+export function catalogRowFor(harness) {
+  const id = CATALOG_ALIASES[harness] ?? harness;
+  return HARNESSES.find((h) => h.id === id || (h.aliases ?? []).includes(harness)) ?? null;
+}
+
+/** Where this harness's ACP entrypoint lives on this host, or null. */
+function resolveEntrypoint(row) {
+  const install = INSTALL_PATHS[row.id];
+  if (install && existsSync(install)) return install;
+  for (const name of row.execute?.names ?? []) {
+    for (const dir of String(process.env.PATH ?? "").split(":")) {
+      if (!dir) continue;
+      const p = `${dir}/${name}`;
+      if (existsSync(p)) return p;
+    }
+  }
+  return null;
+}
+
+/** ACP harness ids this host can spawn right now (the board/config picker reads this). */
+export function availableLocalHarnesses() {
+  return HARNESSES
+    .filter((h) => h.execute?.adapter === "acp" && resolveEntrypoint(h))
+    .map((h) => h.id);
+}
+
+/**
+ * Resolve a spawn spec for one local harness into a workdir. Returns null when
+ * the harness is unknown, is not an ACP harness, or its entrypoint is not
+ * installed (the caller decides whether that is fatal) — never a half spec that
+ * fails at spawn time.
+ */
+export function localAcpSpawnSpec(harness, { cwd, permissionMode = "bypass", model = null, effort = null } = {}) {
+  const row = catalogRowFor(harness);
+  if (!row || row.execute?.adapter !== "acp") return null;
+  const command = resolveEntrypoint(row);
+  if (!command) return null;
+  const args = [...(row.execute.acpArgs ?? [])];
+  if (row.id === "doubao") {
+    if (cwd) args.push("-C", cwd);
+    if (permissionMode === "bypass" && !args.includes("-y")) args.push("-y");
+    // Doubao quota is effectively unlimited; default it to DeepSeek at max
+    // reasoning (the strongest model it exposes) so worker turns are high quality.
+    const wanted = model ? (DOUBAO_MODEL_ALIASES[model] ?? model) : "DeepSeek V4.1 Flash";
+    args.push("--model", wanted);
+    args.push("--effort", effort || "max");
+  }
+  // codex-acp takes config overrides, not a --model flag (its --help).
+  if (row.id === "codex" && model) {
+    args.push("-c", `model=${JSON.stringify(String(model))}`);
+  }
+  return {
+    harness,
+    // A bare command name (no slash) means "spawn the catalog adapter by name";
+    // the ACP adapter layer resolves it via PATH itself.
+    command,
+    args,
+    cwd,
+    env: { ...process.env, NO_COLOR: "1", ...(row.execute?.acpEnv ?? {}) },
+  };
+}

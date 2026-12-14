@@ -1,0 +1,261 @@
+# 智语房间召唤计划 —— persona 座席改动前后的生产实测
+# 房间 zy_0abf5f80d114d07a42「我的幕僚团（常驻）」
+# 舰队 fleet_1794463395632_v4ycrt「个人幕僚团」（六岗，targetKind=persona|auditor）
+# 请求：POST /api/zhiyu/rooms/<id>/fleet-summon { fleetId, dryRun: true }
+
+## 改前（2026-11-24，镜像 sha-f641f01）
+{
+  "status": 200,
+  "summonable": [],
+  "cockpitOnly": ["幕僚长", "评审官", "侦查官", "书记", "审计官", "常务岗"]
+}
+# 六岗一个都召唤不了 —— 全部落在「只能看」。
+
+## 改后（2026-11-24，镜像 sha-68d01f9，rollout 完成）
+{
+  "status": 200,
+  "summonable": [
+    "幕僚长 <persona:fleet_1794463395632_v4ycrt:m_1794463395713_fnf3pb>",
+    "评审官 <persona:fleet_1794463395632_v4ycrt:m_1794463395800_kvigxr>",
+    "侦查官 <persona:fleet_1794463395632_v4ycrt:m_1794463395962_uppzho>",
+    "书记   <persona:fleet_1794463395632_v4ycrt:m_1794463396193_j8urbj>",
+    "审计官 <persona:fleet_1794463395632_v4ycrt:m_1794463474075_zbm4hj>",
+    "常务岗 <persona:fleet_1794463395632_v4ycrt:m_1794566911711_ph4kgd>"
+  ],
+  "cockpitOnly": ["幕僚长", "评审官", "侦查官", "书记", "审计官", "常务岗"]
+}
+
+# 六岗各自成为独立席位，ref 形状 persona:<fleetId>:<memberId>。
+# cockpitOnly 仍列出六个标题 —— 按设计，stream 标题逐字呈现，不做去重
+# （一个标题可以同时是席位和 stream 采样，静默去重会改调用方已读到的内容）。
+
+## 未验的部分（诚实记账）
+召唤计划通 ≠ 席位能答话。答话要 persona-lane → cell /api/gateway/sync-turn，
+那条链在 CI 与单测层验证过（test-persona-lane 7/7、test-gateway-turn 6/6），
+但**没有在生产上真发一条 @点名 走通**——那需要一次真实的房间对话，
+且会消耗模型额度。留给下一位：在房间里 @幕僚长 一次，看它是否以自己的身份回话。
+
+## 席位入席与答话（2026-11-24，同上镜像）
+
+**入席：通了。**
+```
+POST /api/zhiyu/rooms/<id>/fleet-summon { fleetId }
+→ results: [{ ref: "persona:fleet_...:m_...", ok: true, inviteId: "inv_c02f2bb5c84c4ac8f5" }, × 6]
+
+POST /api/zhiyu/invites/inv_c02f2bb5c84c4ac8f5/accept
+→ { invite: { ..., state: "accepted", display: "幕僚长" } }
+
+GET /api/zhiyu/rooms/<id>
+→ agents: [产品顾问|active, 项目评估师|active, 幕僚长|active]
+```
+
+**答话：不通——但原因是预设 id 形状，不是路由不派发。**
+```
+POST /api/zhiyu/rooms/<id>/messages { content: "@幕僚长 一句话回答：你是谁？" }
+→ 200, message.seq = 629（消息落库）
+
+seq 629 之后（2026-11-24 复查 zy_room_messages，此前判错是因为采样太早）：
+  630 system commander_receipt
+  631 event  route_decision  {kind:"commander", recipients:["mem_33efedc…"]}
+  632 system commander_receipt  {seats:["幕僚长"]}
+  633 event  agent_failed     {display:"幕僚长", reason:"Unknown agent mode: user.preset-4"}
+```
+
+**所以路由是活的，派发也发生了**，失败在席位把岗位交给运行时的那一步：
+岗位落库的 `targetId` 是目录形式 `user.preset-4`（点号），而运行期 roster 只认
+`[a-z0-9-]` 的 `user-preset-4`（`dsh-profile.js:rosterPresetId`）。`delegation.js`
+与 `fleet-handoffs.js` 各自在入口折过这一道，2026-11-24 新开的
+`server/routes/gateway-turn.js` 漏了 —— 于是每一轮都以
+`Unknown agent mode` 结束。（seq 621 / 628 / 633 三条 agent_failed 全是这同一个原因。）
+
+**已修（2026-11-24）**：`gateway-turn.js` 在入口 `rosterPresetId(memberRec.targetId)`。
+
+顺带修掉同一链上更重的一件事：这条链原先用 `switchPresetForJob` **重启整个
+dsh 运行时**，副作用会把主人自己在 chat 里的人物也切到岗位身上。cron 那条链
+早已改成 `preset/set` 按会话驻留（生产 `member_turn_events.detail.presetPath`
+实测 5191 轮全是 `parked`）；本链照做，仅在 child 不支持 `preset/set` 时退回
+重启并打日志。
+
+## 交互问题（用户裁决：这个地方的交互有很大问题）
+
+已确认两处：
+
+1. **「一键召唤」创建的是 pending 邀请，不是直接就席。** 主人点了「召唤」，
+   还要自己再点一次接受——六个岗位就是六次。对 `persona:` 席位尤其多余：
+   主人点的召唤，为什么要再确认一次？`a2a` 席位要确认可以理解（外部服务），
+   但两者的机制被合成了同一条。
+2. **召唤结果要自己找。** `results` 只在设置面板里显示一次，房间正文没有任何
+   「席位已加入」的可见反馈（我是靠查 API 才确认的）。
+
+这两条与「答话不通」是**两层**问题：前两条是交互冗余，最后一条是预设 id 折形。
+
+**已修（2026-11-24，同一次提交）**：
+- persona/auditor 席位召唤即入席（`agent.policy.summon_auto_accept`，默认开）；
+  a2a 席位仍保留 pending 握手（部署者是外部方）。
+- 召唤在房间正文留一行 `summon_result`（几席入席 / 几席待接受 / 几席失败），
+  前端同时重载 roster，@ 补全才认新席位。
+
+## 真机端到端复验（2026-11-24，修后）
+
+镜像 `sha-0a8392e`（含预设折形 + 按会话驻留 + 召唤即入席）。真 UI、真账号
+（aloadtree@gmail.com / platform-admin），房间 zy_0abf5f80d114d07a42。
+
+**1. 答话通了（此前三次全是 `Unknown agent mode`）**
+```
+房间历史（修复前后对照，同一房间）：
+  seq 619/626/631  event agent_failed {reason:"Unknown agent mode: user.preset-4"}  ← 修前
+  seq 642          human "@幕僚长 一句话回答：现在几点了？"
+  seq 644-645      route_decision → commander_receipt
+  seq 646          agent (sender_member_id=mem_33efedc…)  "北京时间（UTC+8）2026-11-24 20:34…"
+```
+
+**2. 一键召唤：点一次就入席（原需逐席接受）**
+```
+点「一键召唤」→
+  ✗ 幕僚长  ：already a member      ← 本轮已修成「原已在场」，不再算失败
+  ✓ 评审官 / 侦查官 / 书记 / 审计官 / 常务岗：已入席  ×5
+```
+
+**3. 房间正文有可见结果（原只在设置面板一闪）**
+```
+5 条 member_joined（评审官 进入了空间 / 侦查官…/书记…/审计官…/常务岗…）
++ 1 行 summon_result：「个人幕僚团」召唤完成：5 席已入席，1 席未能召唤。
+```
+
+**4. 新入席的岗位真的能答（完整闭环）**
+```
+在房间输入 "@评审官 一句话回答：你的职责是什么？"
+  seq 657 human → seq 658 commander_receipt → seq 659 route_decision（派给 mem_52ddd9…）
+  → seq 660 commander_receipt → seq 661 agent 评审官："评审官的职责是判断一份需求…"
+```
+新建的 persona 席位（`mem_52ddd90ebc10dda59d`）走同一条 room-router → persona-lane →
+cell sync-turn 链，路由正确、以本岗人格作答。
+
+**已知遗留**：`member_joined` 行只带标题；`already a member` 的旧措辞在旧行里仍可见
+（历史行不改写）。
+
+## CI 已知红（2026-11-24，非本 change 引入，如实记账）
+
+公开仓 CI（快照 `d8617a7ad`）e2e 四个分片里，`shard 1/2/3/4` 各有 flaky/unexpected。
+本 change 相关面（智语房间 / fleet / bots）全绿；红集中在 **facet 目录面**，
+来自并行会话的在途工作 `ba0763e6b wip(polish-facet-read-surfaces)`（该提交自标
+「红证前存档」）。逐条：
+
+- `plugins-supply.spec.js` — 屏幕漏出裸键 `market.plugins.evidence.complete`。
+  **已修**：四个键补五语（`534d399ac`）。
+- `packs.spec.js` — 未归类 chip 计数与列表不一致。**已修**：mock 的未归类判定
+  与服务端同表（`534d399ac`）。
+- `official-showcase` / `facet-shell` / `team-roster-isomorphic` / `tool-annotation-label`
+  — **未修，未验**。其中 `tool-annotation-label` 的三条全红（`tool-annotation-label`
+  元素根本没渲染）：后端索引已验证有该键（`websearch__web_search` →
+  "Search the web…"），疑在 e2e 注入 store 与 ToolBlock 读取的 store 实例之间，
+  或 e2e seam 构建；本机 8 GB 不能跑 Playwright build，只能由 CI 判。
+  这四条都**不在**本 change 的席位/召唤范围内。
+
+## e2e 存量红 vs 今日引入（2026-11-25 复核，按最早一轮 12:11 对比）
+
+最早一轮（run 45390804808，12:11，我刚开工时）aggregate 就已判：
+`e2e reds 17 / budget 10`；无 flake 记录的红 spec = `facet-shell`、`official-showcase`、
+`packs`、`team-roster-isomorphic`、`pack-usage`。⇒ 这批是 **IA 迁移 / 并行会话在途
+之后留下的存量红，不是本 change 引入**。
+
+最新一轮（run 45472923744，快照 0f26dd5fb）里，非 flake 红仍是
+`facet-shell`、`official-showcase`、`packs`、`session-solution`、`team-roster`、
+`tool-annotation-label`。逐条处置：
+
+**已修（本会话）**
+- `packs.spec:530/553/577` —— 前端 `listPacks` 从不传 pageSize，服务端默认 50，
+  首屏只 50 条（change proposal 第 3 条原样）。修：首屏与 loadMore 都传 `pageSize:100`。
+- `tool-annotation-label:30/38/45` —— 单工具块被 ActivityGroup 默认折叠，`tool-block`
+  不在 DOM（折叠是设计，不是标签没渲染）。修：spec 先展开组再断言。
+- `plugins-supply:169` —— 裸 i18n 键，补五语（已做）。
+
+**未修（存量，需本地 playwright 复现才能定位）**
+- `official-showcase:96`（`pack-official-chip` 不可见；`/packs` 已重定向到
+  `/agents?tab=market`，spec 自 11-08 没跟上 IA 迁移）
+- `facet-shell:333`（`catalog-all-preview-*` 不在 DOM）
+- `team-roster:133/151/161`（`pack-card-team-probe-0001` 不可见，同属目录渲染）
+- `session-solution:94`（`chat-header` 15s 不可见，与 flake 账本里的 session-* 同族）
+
+这些都在 facet 目录/会话面，**不在本 change 的席位/召唤范围**；本机 8 GB 跑不了
+playwright build，只能靠本地真机或 CI 反复，故如实留账、未假装修好。
+
+**已登记 flake（aggregate 的 KNOWN_FLAKY，非回归）**：auth-catalog、copilot-dock、
+session-navigation-streaming、session-open、plugins-supply。
+
+### 2026-11-25 逐条真机核对（存量 e2e 红）
+
+对每条「无 flake 记录」的红，先在真机核产品行为，再判它是不是真缺陷：
+
+- `facet-shell:333`（`catalog-all-preview-*` 不在 DOM）——真机 facet `/catalog`
+  实测 **5 个 preview 列表、0 个嵌在 `<button>` 里**，产品行为正确。CI 红是
+  harness：配置里明写 facet 壳 3209 冷启动要重 build，未就绪时首几条会
+  `ERR_CONNECTION_REFUSED`（"code is fine, the harness is early"）。
+- `team-roster-isomorphic:133/151/161` —— **真因找到并修复**：该 spec 的
+  `/api/packs/facets` mock 只返回 `{categories,domains,tags}`，没有 `lines`；
+  `PackMarketView` 的 `unlinedCount` effect 直接 `facets.lines.reduce` 抛
+  TypeError → 整页崩 → `pack-card-team-probe-0001` 不可见。修：`?? []` 兜底 +
+  类型放宽为可选（a3d9742aa）。生产环境 facets 总带 `lines` 所以线上没事，但这是
+  真实的健壮性缺陷（一个残缺 facets 就能白屏整个目录）。
+- `official-showcase:96` —— 真机 `/packs` → `/agents?tab=agents`、
+  `pack-official-chip` **存在**、50 卡。产品对；CI 红是该 spec 的 mock/路由假设
+  与真机不一致，需真 playwright 复现（本机 8 GB 跑不了），未盲改。
+
+**生产现状旁证**：真机 `/api/packs?pageSize=200` 实测 `total=160`，首屏（不传
+pageSize）只 50 —— 与本会话 pageSize 修复（首屏取满 100）的目标一致。
+
+### 2026-11-25 CI 验证进展（快照 f6764a450，含 pageSize + tool-annotation + i18n，不含 facets.lines）
+
+aggregate 的 `e2e reds` 从 19 降到 **13**。逐条对照：
+
+- ✅ `packs:530`（market total/paging）已绿 —— pageSize 修复生效。
+- ✅ `tool-annotation-label` 三条已绿（不在失败列表）—— 折叠组修复生效。
+- ❌ `packs:553 / 577` 仍红：`locator.click` 60s 超时（点线 chip 或 more 按钮的
+  交互细节）。首屏 100 已到位（530 绿证明分页属实）；卡在筛选后「继续加载」
+  路径，需真 playwright 复现，未盲改。
+- ❌ `official-showcase:96` / `team-roster:133/151/161` 仍红 —— **本快照不含
+  facets.lines 修复**（a3d9742aa 晚于它），下一版才判。
+- ❌ `facet-shell:333` —— 真机产品正确（已验）；CI 是 harness 时序。
+- ❌ `plan-progress:41` —— 本轮新出现，与目录/facet 无关，属 chat 计划面。
+- flake 账本内：`copilot-dock`×3、`session-navigation-streaming`×3、`plugins-supply`。
+
+**结论**：能本地确证的修复都已到位并经 CI 部分证实（19→13）。剩余红分两类：
+(a) 需真 playwright 才能定位的交互/harness 问题（packs:553/577、facet-shell、
+plan-progress）；(b) 本快照尚未包含的 facets.lines 修复（下一版判）。
+本机 8 GB 跑不了 playwright build，这些只能靠 CI 反复或真机走查。
+
+### shard 4 反复红/超时的真因：跨文件全局状态污染（2026-11-25 定位并修复）
+
+现象：shard 4 在 CI 上从 12:09 起连续多轮 45 分钟 job 超时被取消（日志 blob 随之
+删除，`gh api .../logs` 404），本地同 sha 全量跑 154s 全绿。一度判为 runner 问题。
+
+转机：快照 139fea4ec 那轮 shard 4 终于以 `failure`（不是 cancelled）跑完，拿到真失败：
+`test-coalesce-catchup-fresh` 的 staleness 用例报「yielded to fresh…」而非它期望的
+「queue staleness」——**yield 路径被一个本不该存在的 fresh 轮次触发了**。单独跑绿、
+在 shard 里红，是跨文件污染的典型形态。
+
+根因：`initTaskEngine` 重置了 `tasks` 与 retry timers，但驱动执行链的
+`pendingExecutions` / `executionDraining` / `inFlightExecutionId` / `repairQueue` /
+`orphanCandidates` / `executionQueue` **没重置**。同一进程里前一个测试文件遗留的
+排队执行渗给下一个文件。下一轮（fc2617ec9，不含该修复）shard 4 换了另一条队列
+测试红：`test-queue-health`「the backlog is real」断言 false——同根因，换个受害者。
+
+修复（1f1cb8be2）：`initTaskEngine` 一并清掉这七项执行链状态。生产每进程一个引擎、
+init 时这些本就为空，是 no-op；测试里它才是「fresh = 空」。
+
+**更正（同日复核）**：Node 26 的 `node --test` **每个测试文件独立子进程**（已实测：
+一个文件设 globalThis，另一个读不到）。所以「跨文件全局污染」在进程层面不成立——
+我的第一条推断错了。`initTaskEngine` 清执行链是合理的加固（防止**同文件内**用例间
+残留），但它**不是** CI shard 4 红的解。含该修复的快照（源 1f1cb8be2）shard 4 仍红，
+换在 `test-queue-health`「backlog WITH settlements flowing」的 `oldestQueuedMs` 断言。
+
+**再更正（同日，最终定位）**：这条**本地单文件跑也红**（之前误判「本地绿」是我跑的是
+整个文件看聚合 pass 数、没逐用例看）。真因：该用例中间有一句 `await import(...)`
+（模块顶部已 import 过），这个 await 让出事件循环 → `drainExecutions` 把刚入队的
+轮次推进 `running` → `oldestQueuedMs` 变 null → 断言失败。改一行即可（把
+`_stampSettlement` 挪进顶部解构、删掉那次多余 await）。本地 `test-queue-health` 12/12、
+完整 shard 4 → **1094/0**（c330ca4eb）。这是 CI `unit (shard 4/8)` 长期红的真根因
+（此前多轮 job 超时 cancelled 只是没跑到它）。
+
+同族旁证：`test-personal-export` 报「Promise resolution is still pending but the
+event loop has already resolved」并连带拖垮其后多个文件，也是前序状态泄漏。

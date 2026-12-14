@@ -1,0 +1,37 @@
+{
+  "id": "mcp-local",
+  "name": "mcp-local",
+  "version": "0.1.0",
+  "description": "本地 MCP 目录源插件（openspec: local-plugin-set）。把核心的本地目录投影迁成可装卸的 surface：装后 GET /mcp-local/catalog 可读、核心 /api/mcp-catalog 由它供目录；卸后这一面 404、目录面诚实为空（启动日志明示「未装 mcp-local」）。不复制投影逻辑——entry import 核心的 facet/mcp-catalog-local.js 库。",
+  "tags": [
+    "mcp",
+    "catalog",
+    "local",
+    "plugin",
+    "facet"
+  ],
+  "visibility": "public",
+  "facetPlugin": {
+    "id": "mcp-local",
+    "provides": {
+      "routes": [
+        "/mcp-local/*"
+      ],
+      "surfaces": [
+        "mcp-local-catalog"
+      ]
+    },
+    "contributes": [
+      "service"
+    ],
+    "requires": {
+      "core": ">=0.5"
+    }
+  },
+  "i18n": {
+    "en": {
+      "name": "mcp-local",
+      "description": "Local MCP catalog source plugin (openspec: local-plugin-set). Turns the core's local directory projection into a mountable surface: once installed, GET /mcp-local/catalog is readable and the core /api/mcp-catalog is served from it; once removed, that face 404s and the catalog face is honestly empty (the startup log says \"mcp-local not installed\"). The projection logic is not copied — the entry imports the core's facet/mcp-catalog-local.js library."
+    }
+  }
+}

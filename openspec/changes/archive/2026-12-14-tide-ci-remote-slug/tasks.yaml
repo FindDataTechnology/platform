@@ -1,0 +1,38 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-ci-remote-slug
+    files:
+      - server/tide-dispatch.js
+    acceptance:
+      - id: dispatch-tests-green
+        kind: command-succeeds
+        command: node --test server/tide-gate.test.js
+      - id: remote-fallback
+        kind: file-contains
+        target: server/tide-dispatch.js
+        expect: "githubSlugOfRemote"
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: tide-ci-remote-slug
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: reviewed
+        kind: command-succeeds
+        command: npx openspec validate tide-ci-remote-slug --strict
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-ci-remote-slug
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: verify-slug-resolution
+        kind: command-succeeds
+        command: node --test server/tide-gate.test.js
+    cls: codeable

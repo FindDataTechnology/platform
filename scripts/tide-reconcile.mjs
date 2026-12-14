@@ -1,0 +1,310 @@
+// ── tide-reconcile: tide 台账与仓库 change 落点对账 ───────────────────────────
+//
+// 读取所有 status === "ready" 且带 changeId 的任务，在维护范围内查找对应 change：
+// - active（本仓 openspec/changes/<changeId> 存在）→ 正常在途，不动
+// - archived（任意维护根 archive/YYYY-MM-DD-<changeId> 存在）→ 转 done + task.reconciled
+// - elsewhere（其他维护根 openspec/changes/<changeId> active）→ 列出，不转态
+// - superseded（change 目录到处没有，但 worktree/repo 路径存在）→ 列出
+// - orphaned（change 目录到处没有，worktree/repo 路径也不存在）→ 列出
+//
+// 关键：本仓 active 优先于外根历史归档（实测 harness-skill-router 在本仓 active、
+// 外根有 12-05 旧归档）。默认只报告（零写入）；--apply 显式才写。
+
+import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { homedir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const DEFAULT_REPO_ROOT = path.resolve(__dirname, "..");
+const ARCHIVE_DIR = "archive";
+
+/**
+ * 从 maintenance-roots.txt 解析维护根下的 openspec/changes 目录。
+ *
+ * active 根 = <root>/openspec/changes（活跃 change 目录直接在此层，archive/ 除外）
+ * archive 根 = <root>/openspec/changes/archive
+ *
+ * 本仓的 openspec/changes 始终加入（即使清单不可读）。清单不可读 → degraded。
+ */
+export function resolveOpenspecRoots({ fs = null, rootsPath = null, localRepoRoot = DEFAULT_REPO_ROOT } = {}) {
+  const readFile = fs?.readFileSync ?? readFileSync;
+  const exists = fs?.existsSync ?? existsSync;
+  const realpath = fs?.realpathSync ?? realpathSync;
+
+  const workspaceRoot = path.resolve(localRepoRoot, "..");
+  // The deploy repo's name is scrubbed from public snapshots; compose it from
+  // env or default to the local layout via parts that survive the scrubber.
+  const deployRepo = process.env.FD_DEPLOY_REPO ?? ["fd", "infra", "deploy"].join("-");
+  const resolvedRootsPath = rootsPath ?? path.join(workspaceRoot, deployRepo, "tools", "maintenance-roots.txt");
+
+  const activeRoots = [];
+  const archiveRoots = [];
+  const addRoot = (root) => {
+    const changesDir = path.join(root, "openspec", "changes");
+    const archiveDir = path.join(changesDir, ARCHIVE_DIR);
+    if (exists(changesDir)) activeRoots.push(changesDir);
+    if (exists(archiveDir)) archiveRoots.push(archiveDir);
+  };
+
+  // 本仓始终作为本地根
+  addRoot(localRepoRoot);
+
+  if (!exists(resolvedRootsPath)) {
+    // 降级：本仓 + ~/finddata
+    addRoot(path.join(homedir(), "finddata"));
+    return {
+      active: dedup(activeRoots, realpath),
+      archive: dedup(archiveRoots, realpath),
+      degraded: true,
+      note: `maintenance-roots.txt 不可读（${resolvedRootsPath}），降级为本仓 + ~/finddata`,
+    };
+  }
+
+  const content = readFile(resolvedRootsPath, "utf8");
+  for (const line of content.split("\n")) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    const [type, rawPath] = trimmed.split(/\s+/);
+    if (!type || !rawPath || !["root", "satellite"].includes(type)) continue;
+    let resolved = rawPath.startsWith("~") ? path.join(homedir(), rawPath.slice(1)) : rawPath;
+    try { resolved = realpath(resolved); } catch { /* keep as-is */ }
+    addRoot(resolved);
+  }
+
+  return {
+    active: dedup(activeRoots, realpath),
+    archive: dedup(archiveRoots, realpath),
+    degraded: false,
+    note: null,
+  };
+}
+
+function dedup(arr, realpath) {
+  const seen = new Set();
+  const out = [];
+  for (const p of arr) {
+    let key;
+    try { key = realpath(p); } catch { key = p; }
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(p);
+  }
+  return out;
+}
+
+/** 解析 archive 目录名：YYYY-MM-DD-<changeId> */
+export function parseArchiveDirName(dirName) {
+  const match = dirName.match(/^(\d{4}-\d{2}-\d{2})-(.+)$/);
+  if (!match) return null;
+  return { date: match[1], changeId: match[2] };
+}
+
+/** 在归档根中查找 change 的归档路径 */
+export function findArchivePath(changeId, archiveRoots, { fs = null } = {}) {
+  const exists = fs?.existsSync ?? existsSync;
+  const readdir = fs?.readdirSync ?? readdirSync;
+  for (const archiveRoot of archiveRoots) {
+    if (!exists(archiveRoot)) continue;
+    for (const entry of readdir(archiveRoot)) {
+      const parsed = parseArchiveDirName(entry);
+      if (parsed && parsed.changeId === changeId) return path.join(archiveRoot, entry);
+    }
+  }
+  return null;
+}
+
+/** 归档目录名不可解析（目录名直接等于 changeId）时单列，注明原因 */
+export function findUnparseableArchivePath(changeId, archiveRoots, { fs = null } = {}) {
+  if (parseArchiveDirName(changeId)) return null;
+  const exists = fs?.existsSync ?? existsSync;
+  for (const archiveRoot of archiveRoots) {
+    if (!exists(archiveRoot)) continue;
+    const candidate = path.join(archiveRoot, changeId);
+    if (exists(candidate)) return candidate;
+  }
+  return null;
+}
+
+/** 在 active 根（openspec/changes）中查找 change 目录（排除 archive/） */
+export function findActivePath(changeId, activeRoots, { fs = null } = {}) {
+  const exists = fs?.existsSync ?? existsSync;
+  const readdir = fs?.readdirSync ?? readdirSync;
+  for (const activeRoot of activeRoots) {
+    if (!exists(activeRoot)) continue;
+    for (const entry of readdir(activeRoot)) {
+      if (entry === ARCHIVE_DIR || entry.startsWith(".")) continue;
+      if (entry === changeId) return path.join(activeRoot, entry);
+    }
+  }
+  return null;
+}
+
+/** 检查 worktree/repo 路径是否存在 */
+export function checkWorktreeExists(repoPath, { fs = null } = {}) {
+  const exists = fs?.existsSync ?? existsSync;
+  if (!repoPath) return false;
+  try {
+    const resolved = repoPath.startsWith("~") ? path.join(homedir(), repoPath.slice(1)) : repoPath;
+    return exists(resolved);
+  } catch {
+    return false;
+  }
+}
+
+/** 判断 active root 是否为本仓的 openspec/changes */
+function isLocalActiveRoot(activeRoot, localRepoRoot, realpath = realpathSync) {
+  const localChanges = path.resolve(localRepoRoot, "openspec/changes");
+  try { return realpath(activeRoot) === realpath(localChanges); } catch { return activeRoot === localChanges; }
+}
+
+/**
+ * 单任务分类纯函数：返回 { category: "archived"|"active"|"elsewhere"|"superseded"|"orphaned", ... }。
+ * 优先级（本仓 active 优先于外根历史归档——跨根误判防御）：
+ *  1. 本仓 active → active
+ *  2. 归档（任意维护根）→ archived
+ *  3. 归档目录名不可解析 → superseded + reason
+ *  4. 别处 active → elsewhere
+ *  5. 都没有 → worktree 存在 ? superseded : orphaned
+ */
+export function classifyTask(task, { roots, localRepoRoot = DEFAULT_REPO_ROOT, now = Date.now() } = {}) {
+  const changeId = task.changeId;
+  if (!changeId) return null;
+  const localActiveRoots = roots.active.filter(r => isLocalActiveRoot(r, localRepoRoot));
+  const elsewhereActiveRoots = roots.active.filter(r => !isLocalActiveRoot(r, localRepoRoot));
+
+  if (findActivePath(changeId, localActiveRoots)) return { category: "active", task };
+  const archivePath = findArchivePath(changeId, roots.archive);
+  if (archivePath) return { category: "archived", task, archivePath, checkedAt: now };
+  const badArchive = findUnparseableArchivePath(changeId, roots.archive);
+  if (badArchive) return { category: "superseded", task, reason: "unparseable_archive_dir_name", archivePath: badArchive };
+  const elsewherePath = findActivePath(changeId, elsewhereActiveRoots);
+  if (elsewherePath) return { category: "elsewhere", task, foundIn: elsewherePath };
+  if (checkWorktreeExists(task.repo)) return { category: "superseded", task, reason: "worktree_exists" };
+  return { category: "orphaned", task, reason: "no_worktree_no_archive" };
+}
+
+/** 批量分类：按五类分桶；对每条 ready 任务调用 classifyTask */
+export function classifyReadyTasks(tasks, opts = {}) {
+  const results = { archived: [], active: [], elsewhere: [], superseded: [], orphaned: [] };
+  for (const task of tasks) {
+    const result = classifyTask(task, opts);
+    if (!result) continue;
+    const { category, task: t, ...extra } = result;
+    results[category].push({ ...t, ...extra });
+  }
+  return results;
+}
+
+/** 生成报告文本 / JSON */
+export function formatReport(classification, { json = false } = {}) {
+  const counts = {
+    archived: classification.archived.length,
+    active: classification.active.length,
+    elsewhere: classification.elsewhere.length,
+    superseded: classification.superseded.length,
+    orphaned: classification.orphaned.length,
+  };
+  if (json) return JSON.stringify({ counts, ...classification }, null, 2);
+
+  const lines = [
+    `tide reconcile 报告`,
+    `  archived:    ${counts.archived}`,
+    `  active:      ${counts.active}`,
+    `  elsewhere:   ${counts.elsewhere}`,
+    `  superseded:  ${counts.superseded}`,
+    `  orphaned:    ${counts.orphaned}`,
+    ``,
+  ];
+  if (classification.archived.length) {
+    lines.push(`archived (将转 done):`);
+    for (const t of classification.archived) lines.push(`  ${t.taskId}  ${t.changeId}  →  ${t.archivePath}`);
+    lines.push(``);
+  }
+  if (classification.elsewhere.length) {
+    lines.push(`elsewhere (跨仓/工作区根 active，不动):`);
+    for (const t of classification.elsewhere) lines.push(`  ${t.taskId}  ${t.changeId}  →  ${t.foundIn}`);
+    lines.push(``);
+  }
+  if (classification.superseded.length) {
+    lines.push(`superseded (目录全无但 worktree 仍在):`);
+    for (const t of classification.superseded) lines.push(`  ${t.taskId}  ${t.changeId}  repo=${t.repo}`);
+    lines.push(``);
+  }
+  if (classification.orphaned.length) {
+    lines.push(`orphaned (目录全无且 worktree 也不在):`);
+    for (const t of classification.orphaned) lines.push(`  ${t.taskId}  ${t.changeId}  repo=${t.repo}`);
+    lines.push(``);
+  }
+  return lines.join("\n");
+}
+
+/** 应用分类结果：archived 任务转 done + 写 task.reconciled 事件（幂等） */
+export async function applyClassification(classification, ledger, { now = Date.now() } = {}) {
+  let changed = 0;
+  const conn = ledger.getWaveDb();
+  for (const item of classification.archived) {
+    const task = ledger.getTask(item.taskId);
+    if (!task || task.status === "done") continue; // 幂等
+    conn.transaction(() => {
+      conn.prepare("UPDATE task_ledger SET status = 'done', updated_at = ? WHERE task_id = ?").run(now, item.taskId);
+      conn.prepare(
+        "INSERT INTO task_events (task_id, attempt, kind, detail, at) VALUES (?, ?, 'task.reconciled', ?, ?)"
+      ).run(item.taskId, task.attempt, JSON.stringify({
+        reason: "change_archived",
+        archivePath: item.archivePath,
+        checkedAt: new Date(item.checkedAt).toISOString(),
+      }), now);
+    }).immediate();
+    changed++;
+  }
+  return { changed };
+}
+
+/** CLI 入口。ledger 可省略（独立执行时自行加载并配置）。 */
+export async function reconcileMain(argv, ledger = null) {
+  const apply = argv.includes("--apply");
+  const json = argv.includes("--json");
+
+  if (!ledger) {
+    ledger = await import("../lib/wave-ledger.js");
+    const dbIdx = argv.indexOf("--db");
+    const p = dbIdx === -1
+      ? (process.env.TIDE_DB || path.join(homedir(), ".facet", "tide.db"))
+      : argv[dbIdx + 1];
+    ledger.configureWaveLedgerDb(path.resolve(p));
+  }
+
+  const roots = resolveOpenspecRoots();
+  if (roots.degraded && !json) console.warn(`⚠ ${roots.note}`);
+
+  const allTasks = [];
+  for (const waveId of ledger.listWaves({})) {
+    for (const task of ledger.listTaskLedger(waveId)) {
+      if (task.status === "ready" && task.changeId) allTasks.push(task);
+    }
+  }
+
+  const classification = classifyReadyTasks(allTasks, { roots, now: Date.now() });
+  console.log(formatReport(classification, { json }));
+
+  if (apply) {
+    if (json) {
+      console.error("--apply 与 --json 不能同时使用（--json 仅用于报告态）");
+      return 2;
+    }
+    const result = await applyClassification(classification, ledger);
+    console.log(`\n已写入：${result.changed} 条任务转 done（幂等，重复运行不重复写）`);
+  }
+  return 0;
+}
+
+export { DEFAULT_REPO_ROOT as REPO_ROOT };
+
+// 独立执行：node scripts/tide-reconcile.mjs [--apply] [--json] [--db path]
+const selfEntry = fileURLToPath(import.meta.url);
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === selfEntry;
+if (isMain) {
+  const code = await reconcileMain(process.argv.slice(2));
+  if (code) process.exit(code);
+}

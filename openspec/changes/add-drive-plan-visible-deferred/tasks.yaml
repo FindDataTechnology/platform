@@ -1,0 +1,55 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: add-drive-plan-visible-deferred
+    files:
+      - lib/drive-plan-visible.js
+      - lib/drive-plan-visible.test.js
+    acceptance:
+      - id: pure-fn-tests-green
+        kind: command-succeeds
+        command: node --test lib/drive-plan-visible.test.js
+    inputs:
+      - "实测锚点（HEAD dacb8439）：planned 切片在 scripts/tide-drive.mjs:631；ci-only 判定在 :487（return !ciOnly 在 :488）；merge 兜底理由在 :349"
+      - "latestGateOf（:145-159）现不返回 at → ciOnlySkipReason 必须覆盖退化形态 `ci-only pending (3 card(s))`（无 oldest、无 undefined/NaN），spec 有独立 Scenario"
+    cls: codeable
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: add-drive-plan-visible-deferred
+    needs: ["1.1"]
+    files:
+      - scripts/tide-drive.mjs
+      - scripts/test-tide-drive.mjs
+    acceptance:
+      - id: drive-tests-green
+        kind: command-succeeds
+        command: node scripts/test-tide-drive.mjs
+      - id: deferred-in-json-output
+        kind: file-contains
+        target: scripts/tide-drive.mjs
+        expect: "deferred"
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: add-drive-plan-visible-deferred
+    needs: ["1.1", "1.2"]
+    files: []
+    acceptance:
+      - id: deliverable-reviewed
+        kind: command-succeeds
+        command: node --test lib/drive-plan-visible.test.js
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: add-drive-plan-visible-deferred
+    needs: ["2.1"]
+    files: []
+    acceptance:
+      - id: strict-verified
+        kind: command-succeeds
+        command: npx openspec validate add-drive-plan-visible-deferred --strict
+    cls: codeable

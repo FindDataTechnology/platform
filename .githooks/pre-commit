@@ -1,0 +1,38 @@
+#!/bin/sh
+# Commit-time gate for the shared release line (openspec: harden-coding-infrastructure 组 2).
+#
+# 主 checkout 是**只读基座**，改动走 worktree。2026-12-01 一天两次把提交落到落后/领先
+# 的旧基上（主 checkout 本地 main 落后 16 / 领先 134），都因为它允许在脏基主 checkout 上提交。
+# 本闸在**主检出**上拦「本地 main 与 origin 不同步」的提交；链接 worktree 里恒放行。
+#
+# 判据委托 tools 正本（工作树优先，旧检出从 gitee/main 现取），与 precommit_platform_fanout 同取法。
+# 只有 0 放行 / 1 拒绝；其余（缺文件、崩、被杀）一律放行——钩子卡在所有人必经路上，
+# 判不出就拦会把仓锁死。逃生口：SKIP_MAINCHECKOUT=1。权威判据是日频卫生链。
+PY="/opt/homebrew/bin/python3"
+[ -x "$PY" ] || PY="$(command -v python3 || echo python3)"
+
+G=""
+for cand in \
+  "$(git rev-parse --show-toplevel 2>/dev/null)/../fd-infra-deploy/tools/precommit_main_checkout.py" \
+  "$(git rev-parse --show-toplevel 2>/dev/null)/tools/precommit_main_checkout.py" ; do
+  [ -r "$cand" ] && { G="$cand"; break; }
+done
+T=""
+if [ -z "$G" ]; then
+  T="$(mktemp)"
+  if git show gitee/main:tools/precommit_main_checkout.py > "$T" 2>/dev/null && [ -s "$T" ]; then
+    G="$T"
+  else
+    G=""
+  fi
+fi
+RC=0
+if [ -n "$G" ]; then
+  "$PY" "$G" || RC=$?
+fi
+[ -n "$T" ] && rm -f "$T"
+case "$RC" in
+  1) exit 1 ;;
+  *) [ "$RC" = 0 ] || echo "⚠ 主 checkout 禁提交闸判不出（rc=$RC）⇒ 放行；权威判据是日频卫生链" >&2 ;;
+esac
+exit 0

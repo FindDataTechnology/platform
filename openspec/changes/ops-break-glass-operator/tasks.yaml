@@ -1,0 +1,44 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: ops-break-glass-operator
+    harness: claude   # 跨三仓（pack/topology/validator）的真实实现，doubao 20min 不够
+    files:
+      - server/tide-topology.js
+      - scripts/lib/harness-models.mjs
+    acceptance:
+      # 判据必须今天红、实现后绿（criterion-must-fire-on-real-data）：
+      # cast --check 现在就是绿的，不能当判据；下面两条 grep 现在必然失败。
+      - id: pack-has-operator
+        kind: command-succeeds
+        command: grep -q '"tide-operator"' ../fleet-packs/tide/tide-coding-roles/manifest.json
+      - id: topology-has-operator
+        kind: command-succeeds
+        command: grep -q 'tide-operator' server/tide-topology.js
+      - id: playbook-skill-in-pack
+        kind: command-succeeds
+        command: grep -q 'tide-node-incident-playbook' ../fleet-packs/tide/tide-coding-roles/manifest.json
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: ops-break-glass-operator
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: reviewed
+        kind: command-succeeds
+        command: npx openspec validate ops-break-glass-operator --strict
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: ops-break-glass-operator
+    needs: ["2.1"]
+    files: []
+    acceptance:
+      - id: model-table-fallback-negative
+        kind: command-succeeds
+        command: node --test scripts/lib/role-preference.test.mjs
+    cls: codeable

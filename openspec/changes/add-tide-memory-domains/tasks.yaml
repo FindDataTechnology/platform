@@ -1,0 +1,95 @@
+tasks:
+- id: '1.1'
+  kind: implement
+  role: tide-implementer
+  change: add-tide-memory-domains
+  files:
+  - lib/tide-memory-domain.js
+  - scripts/test-tide-memory-domain.mjs
+  acceptance:
+  - id: pure-module-tests-green
+    kind: command-succeeds
+    command: node --test scripts/test-tide-memory-domain.mjs
+  - id: no-second-vocabulary
+    kind: command-succeeds
+    command: test -f lib/tide-memory-domain.js && ! grep -qE 'instrument|party|case_no|supplier|sku'
+      lib/tide-memory-domain.js
+  cls: codeable
+- id: '1.2'
+  kind: implement
+  role: tide-implementer
+  change: add-tide-memory-domains
+  needs:
+  - '1.1'
+  files:
+  - scripts/check-tide-memory-domain.mjs
+  - scripts/test-check-tide-memory-domain.mjs
+  acceptance:
+  - id: gate-tests-green
+    kind: command-succeeds
+    command: node --test scripts/test-check-tide-memory-domain.mjs
+  cls: codeable
+- id: '1.3'
+  kind: implement
+  role: tide-implementer
+  change: add-tide-memory-domains
+  needs:
+  - '1.1'
+  files:
+  - scripts/tide-run-backlog.mjs
+  - server/tide-task-plan.js
+  - scripts/test-tide-verdict-page-prompt.mjs
+  acceptance:
+  - id: verdict-page-prompt-tests-green
+    kind: command-succeeds
+    command: node --test scripts/test-tide-verdict-page-prompt.mjs
+  - id: both-prompts-wired
+    kind: command-succeeds
+    command: grep -q 'verdictPageMetaLine' scripts/tide-run-backlog.mjs && grep -q
+      'verdictPageMetaLine' server/tide-task-plan.js
+  cls: codeable
+- id: '2.1'
+  kind: review
+  role: tide-reviewer
+  change: add-tide-memory-domains
+  needs:
+  - '1.1'
+  - '1.2'
+  - '1.3'
+  files:
+  - openspec/changes/add-tide-memory-domains/notes/2026-12-13-review.md
+  acceptance:
+  - id: tests-green
+    kind: command-succeeds
+    command: node --test scripts/test-tide-memory-domain.mjs scripts/test-check-tide-memory-domain.mjs
+      scripts/test-tide-verdict-page-prompt.mjs
+  - id: review-note
+    kind: file-contains
+    target: openspec/changes/add-tide-memory-domains/notes/2026-12-13-review.md
+    expect: 判据
+  cls: codeable
+- id: '3.1'
+  kind: verify
+  role: tide-verifier
+  change: add-tide-memory-domains
+  needs:
+  - '2.1'
+  files: []
+  acceptance:
+  - id: strict-verified
+    kind: command-succeeds
+    command: npx openspec validate add-tide-memory-domains --strict
+  cls: codeable
+- id: '4.1'
+  kind: implement
+  role: tide-implementer
+  change: add-tide-memory-domains
+  needs:
+  - '1.2'
+  files:
+  - server/agent-session.js
+  acceptance:
+  - id: strict-turns-green-after-pack-half
+    kind: command-succeeds
+    command: node scripts/check-tide-memory-domain.mjs --strict
+  cls: env-gated

@@ -1,0 +1,65 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-harness-accounting-per-card
+    harness: claude
+    files:
+      - scripts/tide-run-backlog.mjs
+      - test/tide-harness-accounting.test.mjs
+    acceptance:
+      - id: per-card-accounting-tests-green
+        kind: command-succeeds
+        command: node --test test/tide-harness-accounting.test.mjs
+      - id: budget-tests-not-regressed
+        kind: command-succeeds
+        command: node --test test/tide-budget-enforcement.test.mjs
+    cls: codeable
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: tide-harness-accounting-per-card
+    needs: ["1.1"]
+    harness: claude
+    files:
+      - scripts/tide-drive.mjs
+      - scripts/tide-run-backlog.mjs
+      - test/tide-harness-accounting.test.mjs
+    acceptance:
+      - id: round-routing-tests-green
+        kind: command-succeeds
+        command: node --test test/tide-harness-accounting.test.mjs
+      - id: drive-tests-not-regressed
+        kind: command-succeeds
+        command: node --test scripts/tide.test.mjs
+      # 空转签名（finddata-39 04:47 实测）不能当出厂验收：它观察的是正在运行的
+      # 泵，而泵要等本卡落地才改行为——部署前必然红（doubao 窗恒满），会把
+      # 「监控件」写成「卡的条件」。出厂判据用测试面（修复可证）；生产监控
+      # check-no-idle-spin.sh 保留，部署后由巡检面读（finddata-39 06:45 病历，
+      # criterion 的镜像错误：判据不得在修复部署前必然触发）。
+      - id: accounting-tests-green
+        kind: command-succeeds
+        command: node --test test/tide-harness-accounting.test.mjs
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: tide-harness-accounting-per-card
+    needs: ["1.2"]
+    files: []
+    acceptance:
+      - id: reviewed
+        kind: command-succeeds
+        command: npx openspec validate tide-harness-accounting-per-card --strict
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-harness-accounting-per-card
+    needs: ["2.1"]
+    files: []
+    acceptance:
+      - id: real-ledger-check
+        kind: command-succeeds
+        command: node --test test/tide-harness-accounting.test.mjs
+    cls: codeable

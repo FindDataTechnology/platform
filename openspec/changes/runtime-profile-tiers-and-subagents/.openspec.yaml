@@ -1,0 +1,3 @@
+schema: spec-driven
+created: 2026-12-03
+goal: 降低萬星多人访问与常驻 agent 的内存与 token 消耗，且省下多少可被计量证实

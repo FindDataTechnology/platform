@@ -1,0 +1,30 @@
+{
+  "at": "2026-12-13T19:15:00Z",
+  "broker": "http://127.0.0.1:8080 (local facet; STEEL_BASE_URL=http://127.0.0.1:3000, local Steel with ENABLE_COMMANDS_API=true)",
+  "runner": "server/browser-steps-probe.js::buildBrowserStepsRunner (the tide gate's own runner)",
+  "note": "Raw outputs of this round's browser-steps judges. FAIL lines here are real broker verdicts, not fabricated; the story flake root cause is /api/tide/stories taking 3.2-4.8s while assertText polls for 10s.",
+  "attention-first-screen": [
+    { "url": "http://127.0.0.1:3155/#/fleets", "status": "pass", "ran": 5, "artifacts": ["screenshot:owner@local/owner@local-1797101251157/step-3.png", "screenshot:owner@local/owner@local-1797101251157/step-4.png", "video:owner@local/owner@local-1797101251157/evidence.mp4"] },
+    { "url": "http://127.0.0.1:3155/#/fleets", "status": "pass" },
+    { "url": "http://127.0.0.1:8080/#/fleets", "status": "pass", "note": "frozen card snapshot URL; 8080 facet started for this round" }
+  ],
+  "story-panorama-visible": {
+    "runs_6x_verbatim": [
+      { "status": "fail", "failedStep": 2, "reason": "assertText: \"采样时刻\" not found in page text" },
+      { "status": "pass" },
+      { "status": "fail", "failedStep": 2, "reason": "assertText: \"采样时刻\" not found in page text" },
+      { "status": "fail", "failedStep": 2, "reason": "assertText: \"采样时刻\" not found in page text" },
+      { "status": "pass" },
+      { "status": "pass" }
+    ],
+    "runs_on_frozen_8080_url": [ { "status": "pass" }, { "status": "pass" }, { "status": "pass" }, { "status": "pass" } ],
+    "latency": { "GET /api/tide/stories": ["4.774s", "3.417s", "3.155s", "3.624s", "3.246s"], "GET /api/tide/attention": ["0.443s", "0.007s", "0.003s"] },
+    "render_timeline_single_session": "产品故事全景 present at t+1s; 采样时刻 first present at t+6s (body length 4381 -> 7821)"
+  },
+  "activity-timeline-visible": [ { "status": "pass" }, { "status": "pass" }, { "status": "pass" } ],
+  "regate": [
+    { "exit": 1, "verdict": "block", "missing": ["ci", "acceptance"], "acceptance_failing": ["story-panorama-visible"] },
+    { "exit": 1, "verdict": "block", "missing": ["ci", "acceptance"], "acceptance_failing": ["attention-first-screen", "story-panorama-visible"] }
+  ],
+  "ci": { "command": "gh run list --repo FindDataTechnology/platform --commit ddb22451d... --limit 5 --json headSha,conclusion,status,databaseId", "result": [], "exit": 0, "also_checked": "46269d738ad56bbbce7650e0ffdf1759c1459592 -> []" }
+}

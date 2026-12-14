@@ -1,0 +1,180 @@
+#!/usr/bin/env bash
+# 隔离环境整机冒烟运行脚本。
+# 用法: ./run-offline-smoke.sh [bundle_dir] [--report-out FILE] [--bad-package DIR]
+# 口径: 端点不可达记 BLOCKED（不记 FAIL/PASS）；可达但缺 provenance 记 FAIL；齐全记 PASS。
+# 坏包拒绝只有真拿 --bad-package 跑过才记 PASS，没跑过一律 BLOCKED。
+set -uo pipefail
+
+BUNDLE_DIR=""
+REPORT_OUT="reports/5.1-offline-smoke.md"
+BAD_PACKAGE=""
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --report-out) REPORT_OUT="${2:-}"; shift 2 ;;
+        --bad-package) BAD_PACKAGE="${2:-}"; shift 2 ;;
+        -*) echo "Unknown option: $1" >&2; exit 1 ;;
+        *) BUNDLE_DIR="$1"; shift ;;
+    esac
+done
+
+if ! command -v jq >/dev/null 2>&1; then
+    echo "[smoke][BLOCKED_ENV] 缺 jq：所有工具返回的 provenance 判定都依赖它，缺了会把探测结果误判成 FAIL。" >&2
+    echo "[smoke] 解除条件: 在冒烟机安装 jq 后重跑。" >&2
+    exit 2
+fi
+
+MCP_URL="${MCP_URL:-http://localhost:8080}"
+API_URL="${API_URL:-http://localhost:8081}"
+SUP_URL="${SUP_URL:-http://localhost:8083}"
+
+RESULTS=()   # id|name|status|note
+add() { RESULTS+=("$1|$2|$3|$4"); }
+
+# 探测一个 MCP 工具；$1=tool $2=json payload
+probe_tool() {
+    local tool="$1" payload="$2" body
+    body="$(curl -s -X POST "${MCP_URL}/tools/${tool}" -H 'Content-Type: application/json' \
+        -d "${payload}" --max-time 5 2>/dev/null)" || { echo "BLOCKED"; return; }
+    if [[ -z "${body}" ]]; then echo "BLOCKED"; return; fi
+    if echo "${body}" | jq -e '.source and .stable_id and .as_of' >/dev/null 2>&1; then
+        echo "PASS"
+    else
+        echo "FAIL"
+    fi
+}
+
+note_probe() { # $1 id $2 name $3 tool $4 payload
+    local st; st="$(probe_tool "$3" "$4")"
+    local note=""
+    [[ "${st}" == "BLOCKED" ]] && note="MCP 端点不可达/无 bundle，未实测"
+    [[ "${st}" == "FAIL" ]] && note="可达但缺 provenance 三件套"
+    add "$1" "$2" "${st}" "${note}"
+}
+
+echo "=== 隔离环境整机冒烟 ==="
+echo "Bundle: ${BUNDLE_DIR:-<未给>}  时间: $(date -u)"
+
+# 离线前置检查：外网可达则告警（不冒充离线）
+if curl -s --max-time 5 https://www.baidu.com >/dev/null 2>&1; then
+    echo "[WARN] 外网可达，当前环境并非离线；以下结果不得记为离线通过。"
+    add "SMK-19" "无外网依赖" "FAIL" "探测到外网可达，环境非隔离"
+else
+    add "SMK-19" "无外网依赖" "BLOCKED" "无 bundle/隔离环境，未做出站连接核查"
+fi
+
+# ---- 核心功能 ----
+note_probe "SMK-01" "法条检索" "law_search" '{"query":"民法典 第1条","limit":3}'
+LAW_ID="$(curl -s -X POST "${MCP_URL}/tools/law_search" -H 'Content-Type: application/json' -d '{"query":"民法典","limit":1}' --max-time 5 2>/dev/null | jq -r '.results[0].stable_id // empty')"
+if [[ -n "${LAW_ID}" ]]; then
+    note_probe "SMK-02" "法条读取" "law_read" "{\"stable_id\":\"${LAW_ID}\"}"
+else
+    add "SMK-02" "法条读取" "BLOCKED" "无可用 stable_id（端点不可达）"
+fi
+note_probe "SMK-03" "类案检索" "guide_cases_search" '{"query":"劳动合同 解除","limit":3}'
+note_probe "SMK-04" "指导案例检索" "wenshu_search" '{"query":"指导案例 合同","limit":3}'
+note_probe "SMK-05" "法条引用解析" "law_reference" '{"text":"根据《民法典》第一条","limit":5}'
+note_probe "SMK-06" "语义检索(本地embedding)" "law_semantic_search" '{"query":"合同违约责任","limit":5}'
+
+# 合同生成/评审走 lawbench-api
+gen_body="$(curl -s -X POST "${API_URL}/api/contract/generate" -H 'Content-Type: application/json' \
+    -d '{"template":"employment","params":{"employer":"测试","employee":"张三"}}' --max-time 5 2>/dev/null)"
+if [[ -z "${gen_body}" ]]; then add "SMK-07" "合同生成" "BLOCKED" "lawbench-api 不可达";
+elif echo "${gen_body}" | jq -e '.source and .stable_id and .as_of' >/dev/null 2>&1; then add "SMK-07" "合同生成" "PASS" "";
+else add "SMK-07" "合同生成" "FAIL" "缺 provenance"; fi
+
+rev_body="$(curl -s -X POST "${API_URL}/api/contract/review" -H 'Content-Type: application/json' \
+    -d '{"contract_text":"甲乙双方约定","focus":["违约责任"]}' --max-time 5 2>/dev/null)"
+if [[ -z "${rev_body}" ]]; then add "SMK-08" "合同评审" "BLOCKED" "lawbench-api 不可达";
+elif echo "${rev_body}" | jq -e '.source and .stable_id and .as_of' >/dev/null 2>&1; then add "SMK-08" "合同评审" "PASS" "";
+else add "SMK-08" "合同评审" "FAIL" "缺 provenance"; fi
+
+rub="$(curl -s -X POST "${SUP_URL}/tools/rubric_manage" -H 'Content-Type: application/json' -d '{"action":"list"}' --max-time 5 2>/dev/null)"
+[[ -z "${rub}" ]] && add "SMK-09" "LawBench 私有面工具" "BLOCKED" "supervisor 不可达" || add "SMK-09" "LawBench 私有面工具" "PASS" ""
+
+# ---- 数据通道 ----
+if [[ -n "${BUNDLE_DIR}" && -d "${BUNDLE_DIR}" ]]; then
+    add "SMK-10" "离线增量包导入" "BLOCKED" "待隔离环境 PG 可达后跑 apply-offline-incremental.sh"
+else
+    add "SMK-10" "离线增量包导入" "BLOCKED" "无 bundle；脚本级完整性校验已在 5.1 样本验证"
+fi
+add "SMK-11" "离线整包通道" "BLOCKED" "依赖 3.1 一键安装实测，当前无 docker daemon/隔离环境"
+if [[ -n "${BAD_PACKAGE}" ]]; then
+    if [[ ! -d "${BAD_PACKAGE}" ]]; then
+        add "SMK-12" "坏包拒绝" "BLOCKED" "--bad-package 目录不存在: ${BAD_PACKAGE}"
+    else
+        bash "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/apply-offline-incremental.sh" \
+            "${BAD_PACKAGE}" --check-only >/tmp/smk12-badpkg.log 2>&1
+        rc=$?
+        if [[ ${rc} -eq 1 ]]; then
+            add "SMK-12" "坏包拒绝" "PASS" "篡改包完整性校验失败 exit1（/tmp/smk12-badpkg.log）"
+        elif [[ ${rc} -eq 0 ]]; then
+            add "SMK-12" "坏包拒绝" "FAIL" "篡改包被当成好包（exit0）"
+        else
+            add "SMK-12" "坏包拒绝" "BLOCKED" "校验脚本退出 ${rc}（环境问题，不是拒绝证明）"
+        fi
+    fi
+else
+    add "SMK-12" "坏包拒绝" "BLOCKED" "未提供 --bad-package；本轮没有可记的拒绝证据"
+fi
+
+# ---- 基础设施（无编排 daemon → BLOCKED）----
+if ! command -v docker >/dev/null 2>&1; then
+    add "SMK-13" "PostgreSQL" "BLOCKED" "无 docker/daemon，未连接 PG"
+    add "SMK-14" "Qdrant" "BLOCKED" "未在隔离 bundle 内探测 /health"
+    add "SMK-15" "MinIO" "BLOCKED" "非生产集群现无 MinIO 实例，bundle 内未实测"
+    add "SMK-16" "Redis" "BLOCKED" "无 docker/daemon，未 PING"
+    add "SMK-17" "服务健康检查" "BLOCKED" "无编排器 ps 输出"
+    add "SMK-18" "监控采集" "BLOCKED" "Prometheus targets 未采集"
+else
+    add "SMK-13" "PostgreSQL" "BLOCKED" "待 bundle 启动后 pg_isready"
+    add "SMK-14" "Qdrant" "BLOCKED" "待 bundle 启动后 /health"
+    add "SMK-15" "MinIO" "BLOCKED" "待 bundle 启动后 health/live"
+    add "SMK-16" "Redis" "BLOCKED" "待 bundle 启动后 PING"
+    add "SMK-17" "服务健康检查" "BLOCKED" "待 bundle 启动后 ps"
+    add "SMK-18" "监控采集" "BLOCKED" "待 Prometheus 上线"
+fi
+
+# ---- 安全隔离 ----
+# SMK-20/21 由守卫/清单静态检查；若给了 compose 文件则实跑
+COMPOSE_FILE="${BUNDLE_DIR:-}/docker-compose.yaml"
+if [[ -f "${COMPOSE_FILE}" ]]; then
+    # 先把命中行抓出来再过滤豁免项：grep -q 不产生输出，接 grep -v 会永远判「无明文」。
+    secret_hits="$(grep -nE "(PASSWORD|SECRET|API_KEY|TOKEN)[=:][[:space:]]*['\"]?[A-Za-z0-9/._+-]{8,}" "${COMPOSE_FILE}" \
+        | grep -vE "_FILE|secretKeyRef|valueFrom" || true)"
+    if [[ -n "${secret_hits}" ]]; then
+        add "SMK-20" "密钥不硬编码" "FAIL" "compose 存在明文密钥: $(echo "${secret_hits}" | head -3 | tr '\n' ';')"
+    else add "SMK-20" "密钥不硬编码" "PASS" "compose 无明文密钥"; fi
+    N_DIGEST="$(grep -c '@sha256:' "${COMPOSE_FILE}")"
+    [[ "${N_DIGEST}" -ge 10 ]] && add "SMK-21" "镜像 digest 锁定" "PASS" "${N_DIGEST} 个 digest" \
+        || add "SMK-21" "镜像 digest 锁定" "FAIL" "digest 数量 ${N_DIGEST} < 10"
+else
+    add "SMK-20" "密钥不硬编码" "BLOCKED" "无 compose 文件；守卫脚本已覆盖该规则"
+    add "SMK-21" "镜像 digest 锁定" "BLOCKED" "无 compose 文件；占位镜像待构建期解析"
+fi
+add "SMK-22" "provenance 三件套抽样" "BLOCKED" "依赖核心工具可达后抽样 10 次"
+
+# ---- 汇总 ----
+count() { local re="$1" c=0; for r in "${RESULTS[@]}"; do [[ "$r" =~ $re ]] && [[ "$r" == *"|$2|" ]] && c=$((c+1)); done; echo "$c"; }
+CORE_PASS=$(printf '%s\n' "${RESULTS[@]}" | awk -F'|' '$1 ~ /^SMK-0[1-9]$/ && $3=="PASS"{c++} END{print c+0}')
+CHAN_PASS=$(printf '%s\n' "${RESULTS[@]}" | awk -F'|' '$1 ~ /^SMK-1[0-2]$/ && $3=="PASS"{c++} END{print c+0}')
+INFRA_PASS=$(printf '%s\n' "${RESULTS[@]}" | awk -F'|' '$1 ~ /^SMK-1[3-8]$/ && $3=="PASS"{c++} END{print c+0}')
+SEC_PASS=$(printf '%s\n' "${RESULTS[@]}" | awk -F'|' '$1 ~ /^SMK-(19|20|21|22)$/ && $3=="PASS"{c++} END{print c+0}')
+
+mkdir -p "$(dirname "${REPORT_OUT}")"
+{
+  echo "# 隔离环境整机冒烟报告"
+  echo ""
+  echo "**Bundle 版本**: ${BUNDLE_DIR:-未提供}  **时间**: $(date -u +"%Y-%m-%d %H:%M:%S UTC")"
+  echo ""
+  echo "## 执行摘要"
+  echo "- 核心功能: ${CORE_PASS}/9"
+  echo "- 数据通道: ${CHAN_PASS}/3"
+  echo "- 基础设施: ${INFRA_PASS}/6"
+  echo "- 安全隔离: ${SEC_PASS}/4"
+  echo ""
+  echo "| 编号 | 功能 | 状态 | 备注 |"
+  echo "|---|---|---|---|"
+  for r in "${RESULTS[@]}"; do IFS='|' read -r id name status note <<<"$r"; echo "| ${id} | ${name} | ${status} | ${note} |"; done
+} > "${REPORT_OUT}"
+
+echo "[DONE] 报告: ${REPORT_OUT} (core=${CORE_PASS} chan=${CHAN_PASS} infra=${INFRA_PASS} sec=${SEC_PASS})"

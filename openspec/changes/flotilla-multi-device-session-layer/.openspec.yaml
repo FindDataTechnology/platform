@@ -1,0 +1,34 @@
+schema: spec-driven
+created: 2026-12-10
+
+# Change-level pins (openspec: flotilla-multi-device-session-layer, task 8.1)
+#
+# The acpx version flotilla relies on, declared here AND in
+# agent-runner/flotilla/flotilla-manifest.json. Contract ㉒ asserts the two
+# agree: a change that bumps one without the other is a red gate, because
+# "which acpx ran this wave" must be answerable from either file.
+#
+# Upgrade rule (spec: "acpx 版本必须 pin 并在 manifest 中声明"): bump BOTH files in
+# one commit, after `pnpm --filter acpx run conformance:run` and the contracts
+# suite are green. Never float the pin.
+#
+# Keys are x- prefixed because openspec ignores (and warns about) unknown
+# top-level keys; `x-` is the sanctioned way to keep tool metadata. Contract ㉒
+# reads `x-acpx_version` (and the bare `acpx_version` spelling) from here.
+x-acpx_version: "0.23.0"
+x-acpx_package: "acpx"
+x-acpx_pin_policy: "exact"
+x-flotilla_version: "0.1.0"
+x-flotilla_manifest: "agent-runner/flotilla/flotilla-manifest.json"
+
+# Conformance record (task 8.2): the gate cross-checks these against
+# flotilla-manifest.json acpx.conformance — values MUST match the manifest.
+x-acpx_conformance_version: "0.23.0"
+x-acpx_conformance_result: "pass"
+x-acpx_conformance_passed: 14
+x-acpx_conformance_failed: 0
+x-acpx_conformance_total: 14
+x-acpx_conformance_exit_code: 0
+x-acpx_conformance_ran_at: "2026-12-10"
+x-acpx_conformance_command: "pnpm --filter acpx run conformance:run"
+x-acpx_conformance_source: "openspec/changes/flotilla-multi-device-session-layer/tasks.md#4.3"

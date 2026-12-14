@@ -1,0 +1,38 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: add-judge-verdict-idempotency
+    files:
+      - scripts/tide-drive.mjs
+      - scripts/test-tide-verdict-idempotency.mjs
+    acceptance:
+      - id: verdict-streak-tests-green
+        kind: command-succeeds
+        command: node --test scripts/test-tide-verdict-idempotency.mjs
+      - id: drive-tests-still-green
+        kind: command-succeeds
+        command: node --test scripts/test-tide-drive.mjs
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: add-judge-verdict-idempotency
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: deliverable-reviewed
+        kind: command-succeeds
+        command: node --test scripts/test-tide-verdict-idempotency.mjs
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: add-judge-verdict-idempotency
+    needs: ["2.1"]
+    files: []
+    acceptance:
+      - id: strict-verified
+        kind: command-succeeds
+        command: npx openspec validate add-judge-verdict-idempotency --strict
+    cls: codeable

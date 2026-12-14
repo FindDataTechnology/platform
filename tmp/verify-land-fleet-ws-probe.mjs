@@ -1,0 +1,289 @@
+// Verifier probe — land-fleet-workspace-shared-agent-declaration
+//
+// Hits the REAL judges (no mocks): a real better-sqlite3 file DB, the real
+// provisioner, the real composeDescriptor, the real materializeAgentHome on a
+// real directory, and an A/B against the BASELINE lib/agent-serving.js pulled
+// from git (3a6976f) to prove "undeclared == byte-identical".
+//
+// Run:  node tmp/verify-land-fleet-ws-probe.mjs
+// Exit: 0 = every scenario PASS, 1 = at least one FAIL (the failing assertion
+//       is printed with the values it actually saw).
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { execFileSync } from "node:child_process";
+import { pathToFileURL } from "node:url";
+import { createRequire } from "node:module";
+import assert from "node:assert/strict";
+
+const require = createRequire(import.meta.url);
+const Database = require("better-sqlite3");
+
+const REPO = path.resolve(new URL("..", import.meta.url).pathname);
+const BASE_SHA = "3a6976f0c75fcaad7d60c7d048d6b1d57e0e4749";
+
+const { createFleetDatabase } = await import(path.join(REPO, "server/routes/fleets-db.js"));
+const { provisionFleetFromTemplate } = await import(path.join(REPO, "server/fleet-provisioner.js"));
+const { composeDescriptor } = await import(path.join(REPO, "lib/agent-serving.js"));
+const { materializeAgentHome, sharedClaimPlan, SHARED_CLAIM_MODE, workspaceChildEnv } = await import(path.join(REPO, "agent-runner/compose.js"));
+
+const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), "verify-fleet-ws-"));
+const results = [];
+function judge(id, fn) {
+  try {
+    const detail = fn();
+    results.push({ id, status: "PASS", detail });
+    console.log(`PASS  ${id}\n      ${typeof detail === "string" ? detail : JSON.stringify(detail)}`);
+  } catch (err) {
+    results.push({ id, status: "FAIL", detail: String(err?.message ?? err) });
+    console.log(`FAIL  ${id}\n      ${String(err?.message ?? err).split("\n").join("\n      ")}`);
+  }
+}
+async function judgeAsync(id, fn) {
+  try {
+    const detail = await fn();
+    results.push({ id, status: "PASS", detail });
+    console.log(`PASS  ${id}\n      ${typeof detail === "string" ? detail : JSON.stringify(detail)}`);
+  } catch (err) {
+    results.push({ id, status: "FAIL", detail: String(err?.message ?? err) });
+    console.log(`FAIL  ${id}\n      ${String(err?.message ?? err).split("\n").join("\n      ")}`);
+  }
+}
+
+const agentOf = (servingWorkspace) => ({
+  id: "analyst",
+  name: "分析师",
+  persona: "p",
+  serving: { protocol: "a2a", ...(servingWorkspace ? { workspace: servingWorkspace } : {}) },
+});
+const emptyManifest = { name: "pack", agents: [] };
+
+// ── Scenario 1: 声明落到运行域且读回同形 ───────────────────────────────────
+judge("S1 声明落到运行域且读回同形（real sqlite file）", () => {
+  const file = path.join(ROOT, "s1.db");
+  const db = createFleetDatabase({ file });
+  db.createFleet({ id: "f_s1", name: "Team", ownerEmail: "Owner@X.com", workspace: { root: "/srv/disk", members: ["m1", "m2"] } });
+  assert.ok(fs.existsSync(file), "真实 DB 文件必须存在");
+  const got = db.getFleet("f_s1").workspace;
+  assert.deepEqual(got, { root: "/srv/disk", members: ["m1", "m2"] }, `读回必须同形，实际 ${JSON.stringify(got)}`);
+  assert.equal(Object.hasOwn(got, "tenant"), false, "未声明 tenant 时读面不得凭空补 tenant");
+  assert.equal(Object.hasOwn(got, "unit"), false, "未声明 unit 时读面不得凭空补 unit");
+  return { file, workspace: got };
+});
+
+// ── Scenario 2: 从未声明的旧行读回 null ────────────────────────────────────
+judge("S2 旧行（workspace NULL）读回 null，不是 {}", () => {
+  const file = path.join(ROOT, "s2.db");
+  const db = createFleetDatabase({ file });
+  db.createFleet({ id: "f_new", name: "New", ownerEmail: "o@x" });
+  // A row created BEFORE the column existed: raw insert with workspace left NULL,
+  // straight into the same sqlite file the module just migrated.
+  const raw = new Database(file);
+  raw.prepare(`INSERT INTO fleets (id, name, owner_email, state, created_at, updated_at) VALUES (?,?,?,?,?,?)`)
+    .run("f_old", "Legacy", "o@x", "active", Date.now(), Date.now());
+  raw.close();
+  const legacy = db.getFleet("f_old");
+  const fresh = db.getFleet("f_new");
+  assert.equal(legacy.workspace, null, `旧行必须 null，实际 ${JSON.stringify(legacy.workspace)}`);
+  assert.equal(fresh.workspace, null, "未声明行必须 null");
+  assert.notDeepEqual(legacy.workspace, {}, "不得发明空对象让下游当成声明");
+  return { legacy: legacy.workspace, undeclared: fresh.workspace };
+});
+
+// ── Scenario 3: 舰队声明驱动运行时落盘（from-template → descriptor → 真盘） ──
+await judgeAsync("S3 舰队声明驱动运行时落盘（real DB provisioner → compose → real FS）", async () => {
+  const file = path.join(ROOT, "s3.db");
+  const real = createFleetDatabase({ file });
+  const sharedRoot = path.join(ROOT, "srv-shared-disk");
+  fs.mkdirSync(sharedRoot, { recursive: true });
+  let created = null;
+  const db = {
+    ...real,
+    createFleet: (f) => { created = real.createFleet(f); return created; },
+    createMember: (...a) => real.createMember(...a),
+    updateFleet: (...a) => real.updateFleet(...a),
+    listMembers: (...a) => real.listMembers(...a),
+    findPostByTarget: (...a) => real.findPostByTarget(...a),
+    findFleetByTemplate: () => null,
+  };
+  const out = await provisionFleetFromTemplate({
+    packId: "pack-s3",
+    version: 1,
+    manifest: {
+      fleet: {
+        name: "Team",
+        workspace: { root: sharedRoot },
+        members: [{ ref: "a", title: "A", target: { kind: "existing-persona", id: "p1" } }],
+      },
+    },
+    ownerEmail: "Owner@X.com",
+    deps: {
+      db,
+      resolveExisting: () => true,
+      catalogAgentIds: () => new Set(),
+      reconcile: async () => {},
+      syncMemoryPolicy: async () => ({ ok: true }),
+    },
+  });
+  assert.equal(out.ok, true, `铸队必须成功，实际 ${JSON.stringify(out)}`);
+  const row = real.getFleet(created.id);          // read back through the real DB
+  assert.deepEqual(row.workspace, { root: sharedRoot, members: [] }, `舰队行必须带声明，实际 ${JSON.stringify(row.workspace)}`);
+
+  // The member declares NOTHING; the fleet declaration must turn the disk on.
+  const descriptor = composeDescriptor({
+    packId: "pack-s3",
+    version: 1,
+    manifest: emptyManifest,
+    agent: agentOf(null),
+    skillPaths: [],
+    fleetWorkspace: row.workspace,
+    fleetId: row.id,
+    fleetTenant: row.ownerEmail,   // the read face's derivation (local-agent-feed.js:283)
+  });
+  assert.equal(descriptor.workspace?.enabled, true, "enabled 必须由舰队声明打开");
+  assert.equal(descriptor.workspace.shared.root, sharedRoot, `descriptor.workspace.shared.root 必须是声明盘根，实际 ${descriptor.workspace?.shared?.root}`);
+  assert.equal(descriptor.workspace.shared.unit, row.id, "同队成员必须同一 unit");
+  assert.equal(descriptor.workspace.shared.tenant, "owner@x.com", "tenant 必须是 owner 归一化（trim+lower），与 turn 路径同源");
+  assert.equal(descriptor.workspace.workspaceSource, "fleet", "契约名 workspaceSource 必须留痕");
+
+  const homeRoot = path.join(ROOT, "s3-home");
+  const spec = await materializeAgentHome({
+    homeRoot,
+    agentKey: "pack-s3-analyst",
+    entry: { metadata: descriptor },
+    skillContents: {},
+    mcpServers: [],
+  });
+  assert.equal(spec.dataDir, sharedRoot, `运行时落点必须是声明盘根，实际 ${spec.dataDir}`);
+  assert.ok(fs.statSync(spec.dataDir).isDirectory(), "声明盘根必须是真实目录");
+  assert.equal(fs.existsSync(path.join(homeRoot, "pack-s3-analyst", "data")), false, "声明共享盘时不得再建私有 <home>/data");
+  // Real IO: a write through dataDir must land ON the declared disk.
+  fs.writeFileSync(path.join(spec.dataDir, "probe.txt"), "x");
+  assert.ok(fs.existsSync(path.join(sharedRoot, "probe.txt")), "写 dataDir 必须真的落到声明盘");
+  assert.equal(spec.sharedWorkspace.unit, row.id);
+  return { fleetId: row.id, dataDir: spec.dataDir, tenant: descriptor.workspace.shared.tenant, workspaceSource: descriptor.workspace.workspaceSource };
+});
+
+// ── Scenario 4: agent 级覆盖胜且留痕 ───────────────────────────────────────
+judge("S4 agent 级覆盖胜且 workspaceSource=agent", () => {
+  const d = composeDescriptor({
+    packId: "p",
+    version: 1,
+    manifest: emptyManifest,
+    agent: agentOf({ enabled: true, shared: { root: "/srv/agent", tenant: "t-agent" } }),
+    skillPaths: [],
+    fleetWorkspace: { root: "/srv/fleet" },
+    fleetId: "fleet_1",
+    fleetTenant: "owner@x.com",
+  });
+  assert.equal(d.workspace.shared.root, "/srv/agent", `必须取 agent 级值，实际 ${d.workspace.shared.root}`);
+  assert.equal(d.workspace.workspaceSource, "agent", "必须标注 workspaceSource=agent");
+  assert.equal(d.workspace.sharedSource, "agent", "兼容别名必须同值");
+  return { root: d.workspace.shared.root, workspaceSource: d.workspace.workspaceSource, alias: d.workspace.sharedSource };
+});
+
+// ── Scenario 4b: tenant 归一化与 turn 路径同源 ─────────────────────────────
+judge("S4b 旧 tenant 不得盖过 owner；owner 缺失时 fail-closed 为空", () => {
+  const declaredStale = composeDescriptor({
+    packId: "p", version: 1, manifest: emptyManifest, agent: agentOf(null), skillPaths: [],
+    fleetWorkspace: { root: "/srv/disk", tenant: "STALE", unit: "u" }, fleetId: "f1", fleetTenant: " Owner@X.com ",
+  });
+  assert.equal(declaredStale.workspace.shared.tenant, "owner@x.com", "owner 必须胜过期 tenant 并归一化");
+  const noOwner = composeDescriptor({
+    packId: "p", version: 1, manifest: emptyManifest, agent: agentOf(null), skillPaths: [],
+    fleetWorkspace: { root: "/srv/disk" }, fleetId: "f1", fleetTenant: null,
+  });
+  assert.equal(noOwner.workspace.shared.tenant, "", "owner 缺失不得发明 tenant");
+  const planService = sharedClaimPlan(noOwner.workspace.shared, { WORKSPACE_SERVICE_URL: "http://ws" });
+  assert.equal(planService.mode, SHARED_CLAIM_MODE.REFUSE, "配了 workspace 服务却无 tenant → refuse");
+  const planOff = sharedClaimPlan(noOwner.workspace.shared, {});
+  assert.equal(planOff.mode, SHARED_CLAIM_MODE.OFF, "无服务 → off（私有家目录旧路径不变）");
+  const planClaim = sharedClaimPlan(declaredStale.workspace.shared, {});
+  assert.equal(planClaim.mode, SHARED_CLAIM_MODE.CLAIM, "有 tenant → claim");
+  return { tenantFromOwner: declaredStale.workspace.shared.tenant, missingOwner: planService.mode === "refuse" ? "refuse" : planService.mode, legacy: planOff.mode, withTenant: planClaim.mode };
+});
+
+// ── B1 re-check (prior verify round FAIL): 舰队声明（声明里没有 tenant）不得被静默跳过 ──
+await judgeAsync("B1 舰队声明（声明内无 tenant）不再被静默跳过：claim 而非跳过；无 owner 则 refuse 且不给租约键", async () => {
+  // Exactly the prior round's failing shape: the fleet row keeps `{root, members}`
+  // only (no tenant) — tenant is a composition-time derivation.
+  const declared = { root: path.join(ROOT, "b1-disk"), members: [] };
+  fs.mkdirSync(declared.root, { recursive: true });
+  const d = composeDescriptor({
+    packId: "p", version: 1, manifest: emptyManifest, agent: agentOf(null), skillPaths: [],
+    fleetWorkspace: declared, fleetId: "fleet_b1", fleetTenant: "Owner@X.com",
+  });
+  // What manager.js's spawn gate does now (it used to test `.tenant` on the
+  // DECLARATION, which was always "" for a fleet declaration → claim skipped).
+  const spec = await materializeAgentHome({
+    homeRoot: path.join(ROOT, "b1-home"), agentKey: "p-analyst",
+    entry: { metadata: d }, skillContents: {}, mcpServers: [],
+  });
+  const plan = sharedClaimPlan(spec.sharedWorkspace, { WORKSPACE_SERVICE_URL: "http://ws" });
+  assert.ok(plan, "声明了共享盘就必须有 claim 计划（不是跳过）");
+  assert.equal(plan.mode, SHARED_CLAIM_MODE.CLAIM, `有 owner 时必须是 claim，实际 ${plan.mode}`);
+  assert.equal(plan.tenant, "owner@x.com", "claim 的 tenant 必须是 owner 归一化");
+  const envClaim = workspaceChildEnv(spec, { WORKSPACE_SERVICE_URL: "http://ws" });
+  assert.equal(envClaim.FD_WORKSPACE_TENANT, "owner@x.com", "claim 必须把租约键交给子进程");
+
+  // Missing owner + service configured = refuse: keys withheld, never a silent write.
+  const dNoOwner = composeDescriptor({
+    packId: "p", version: 1, manifest: emptyManifest, agent: agentOf(null), skillPaths: [],
+    fleetWorkspace: declared, fleetId: "fleet_b1", fleetTenant: null,
+  });
+  const specNoOwner = await materializeAgentHome({
+    homeRoot: path.join(ROOT, "b1-home2"), agentKey: "p-analyst",
+    entry: { metadata: dNoOwner }, skillContents: {}, mcpServers: [],
+  });
+  const planNoOwner = sharedClaimPlan(specNoOwner.sharedWorkspace, { WORKSPACE_SERVICE_URL: "http://ws" });
+  assert.equal(planNoOwner.mode, SHARED_CLAIM_MODE.REFUSE, `无 owner 必须 refuse，实际 ${planNoOwner.mode}`);
+  const envNoOwner = workspaceChildEnv(specNoOwner, { WORKSPACE_SERVICE_URL: "http://ws" });
+  assert.equal(Object.hasOwn(envNoOwner, "FD_WORKSPACE_TENANT"), false, "refuse 时不得下发空 tenant 键");
+  assert.equal(Object.hasOwn(envNoOwner, "FD_WORKSPACE_UNIT"), false, "refuse 时不得下发 unit 键");
+  return { claimTenant: plan.tenant, envKey: envClaim.FD_WORKSPACE_TENANT, missingOwnerMode: planNoOwner.mode, keysWithheld: true };
+});
+
+// ── Baseline module for the A/B (extracted from git, never edited) ──────────
+const BASE_DIR = path.join(ROOT, "base");
+fs.mkdirSync(path.join(BASE_DIR, "lib"), { recursive: true });
+// ONLY the baseline agent-serving.js is taken from git. Its sole local import is
+// `{ effectiveMcpTools } from "./pack-manifest.js"`, and that file (plus
+// ./rhythm.js) is byte-identical between 3a6976f and this worktree
+// (`git diff --stat 3a6976f -- lib/pack-manifest.js lib/rhythm.js` = empty), so
+// the shim re-exports the real helper instead of dragging in the whole
+// packages/ tree. composeDescriptor's own logic is the baseline's, unmodified.
+fs.writeFileSync(
+  path.join(BASE_DIR, "lib/agent-serving.js"),
+  execFileSync("git", ["-C", REPO, "show", `${BASE_SHA}:lib/agent-serving.js`], { encoding: "utf8", maxBuffer: 32 << 20 }),
+);
+fs.writeFileSync(
+  path.join(BASE_DIR, "lib/pack-manifest.js"),
+  `export { effectiveMcpTools } from ${JSON.stringify(pathToFileURL(path.join(REPO, "lib/pack-manifest.js")).href)};\n`,
+);
+const baseline = await import(pathToFileURL(path.join(BASE_DIR, "lib/agent-serving.js")).href);
+
+// ── Scenario 5: agent 单独声明照旧生效（A/B 对基线逐字节） ─────────────────
+judge("S5 agent 单独声明照旧生效（与基线 3a6976f 逐字节相同）", () => {
+  const args = { packId: "p", version: 1, manifest: emptyManifest, agent: agentOf({ enabled: true, shared: { root: "/srv/agent", tenant: "t" } }), skillPaths: [], fleetId: "f1" };
+  const now = composeDescriptor(args);
+  const base = baseline.composeDescriptor(args);
+  assert.deepEqual(now, base, "无舰队声明时 descriptor 必须与基线完全一致");
+  assert.equal(now.workspace.shared.root, "/srv/agent");
+  assert.equal(now.workspace.workspaceSource, "agent", "workspaceSource 留痕（该字段基线 3a6976f 已有，非本变更新增）");
+  return { byteIdenticalToBaseline: true, workspaceSource: now.workspace.workspaceSource };
+});
+
+// ── Scenario 6: 未声明不改变行为 ───────────────────────────────────────────
+judge("S6 未声明不改变行为（descriptor 无 workspace 键）", () => {
+  const args = { packId: "p", version: 1, manifest: emptyManifest, agent: agentOf(null), skillPaths: [] };
+  const now = composeDescriptor(args);
+  const base = baseline.composeDescriptor(args);
+  assert.deepEqual(now, base, "未声明时 descriptor 必须与基线逐字节一致");
+  assert.equal(Object.hasOwn(now, "workspace"), false, "不得产生空的 workspace.shared");
+  return { hasWorkspace: Object.hasOwn(now, "workspace"), byteIdenticalToBaseline: true };
+});
+
+const failed = results.filter((r) => r.status !== "PASS");
+console.log(`\n── summary: ${results.length - failed.length}/${results.length} PASS, ${failed.length} FAIL`);
+if (failed.length) console.log(`FAILED: ${failed.map((f) => f.id).join(" | ")}`);
+process.exit(failed.length ? 1 : 0);
