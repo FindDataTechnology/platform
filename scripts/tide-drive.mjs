@@ -846,23 +846,26 @@ export function planDispatchBatches({ launches = [], cardsByChange = new Map(), 
 }
 
 /**
- * change 级别的批候选合成：该 change 的 live 卡必须同 kind 且为 implement，
- * 声明 harness 不互相矛盾；白名单取并集、acceptance 取总数（isBigCard 的口径
- * 与 harness-tiering 逐字一致）。返回 null = 该 change 不参与批（留 standalone）。
+ * change 级别的批候选合成：批候选 = 该 change 的 live **implement** 卡（review/
+ * verify/merge 卡不入批——spec「review/verify/merge 段不动」，runner 的段切换
+ * deferral 也会把它们留在 queued）。声明 harness 不互相矛盾；白名单取 implement
+ * 卡并集、acceptance 取总数（isBigCard 的口径与 harness-tiering 逐字一致）。
+ * 返回 null = 该 change 本轮无可批的 implement 卡（留 standalone）。
+ * shortcut→已修的坑：上版按「live 卡全同 kind」整段排除 mixed change，而真实台账
+ * 里每个在途 change 都是 combined plan（implement+review/verify 同 live）→ 候选
+ * 恒空、批在真实数据上永不成立（3.1 verify 实测 0 条批 lane 的根因）。
  */
 function batchCardFor(p, cards) {
-  const kinds = new Set(cards.map((c) => c.kind || "implement"));
-  if (kinds.size !== 1) return null;
-  const kind = [...kinds][0];
-  if (kind !== "implement") return null;
-  const declared = new Set(cards.map((c) => c.harness).filter(Boolean));
+  const impl = cards.filter((c) => (c.kind || "implement") === "implement");
+  if (impl.length === 0) return null;
+  const declared = new Set(impl.map((c) => c.harness).filter(Boolean));
   if (declared.size > 1) return null;
-  const files = [...new Set(cards.flatMap((c) => c.files ?? []))];
-  const acc = cards.reduce((n, c) => n + (Array.isArray(c.acceptance) ? c.acceptance.length : 0), 0);
+  const files = [...new Set(impl.flatMap((c) => c.files ?? []))];
+  const acc = impl.reduce((n, c) => n + (Array.isArray(c.acceptance) ? c.acceptance.length : 0), 0);
   return {
     taskId: `bl-${p.changeId}--batch`,
     id: "batch",
-    kind,
+    kind: "implement",
     repo: typeof p.repo === "string" && p.repo ? p.repo : "",
     changeId: p.changeId,
     files,
