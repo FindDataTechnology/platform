@@ -206,7 +206,7 @@ function main() {
   const staleMerge = [];
   {
     const rows = sql(
-      `SELECT task_id, change_id FROM task_ledger WHERE status='blocked' AND task_id LIKE '%--merge' AND change_id IS NOT NULL`,
+      `SELECT task_id, change_id FROM task_ledger WHERE status IN ('blocked','queued') AND task_id LIKE '%--merge' AND change_id IS NOT NULL`,
     );
     for (const line of rows) {
       const i = line.indexOf("|");
@@ -262,13 +262,14 @@ function main() {
     } catch { /* leave visible */ }
   }
   for (const m of plan.staleMerge ?? []) {
-    // merge 卡 blocked ∧ admit 可合 = 旧的准入摘要残留；steward 轮只收
-    // ready/offered 的 merge 卡，没有东西把它解回（2026-12-14 实证 10 张：
-    // accounting/stale-offered 两张靠手工 requeue，其余批量同形态）。转 ready
-    // 让下一拍 steward 的确定性 regate 收口；树未变由 admit 自身重算保证。
+    // merge 卡 blocked **或 queued** ∧ admit 可合 = 状态没跟上事实。两个面：
+    // blocked 是旧准入摘要残留；queued 是 needs 已在别处满足但波次已关、没人
+    // offer 它（offerQueuedCards 只跑当前 dispatch 波）。steward 只收
+    // ready/offered，两类都会永远等。2026-12-14 二次普查：blocked 10 张 +
+    // queued 4 张同形态。转 ready 让下一拍 steward 确定性 regate 收口。
     try {
       const tid = m.taskId.replace(/'/g, "''");
-      sql(`UPDATE task_ledger SET status='ready', updated_at=${now} WHERE task_id='${tid}' AND status='blocked';
+      sql(`UPDATE task_ledger SET status='ready', updated_at=${now} WHERE task_id='${tid}' AND status IN ('blocked','queued');
            INSERT INTO task_events (task_id, kind, detail, at) VALUES ('${tid}','task.stale_merge_unblocked','{"via":"tide inspect","reason":"admit passing, stale blocked summary"}',${now});`);
       healed += 1;
     } catch { /* leave visible; next round retries */ }
