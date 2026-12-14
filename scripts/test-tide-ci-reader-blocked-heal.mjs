@@ -28,7 +28,10 @@ db.prepare("INSERT INTO task_ledger VALUES (?,?,?)").run("bl-ready", "c3", "read
 // queued row whose latest trail event is skip_ci_pending = the black hole
 // (finddata-39 2026-12-14: stuck in a CLOSED wave nobody offers any more).
 db.prepare("INSERT INTO task_ledger VALUES (?,?,?)").run("bl-queued-ci-wait", "c4", "queued");
-db.prepare("INSERT INTO task_events (task_id, kind, detail, at) VALUES (?,?,?,?)").run("bl-queued-ci-wait", "task.skip_ci_pending", '{"reason":"gate_missing_ci_only"}', 1);
+db.prepare("INSERT INTO task_events (task_id, kind, detail, at) VALUES (?,?,?,?)").run("bl-queued-ci-wait", "task.gate", gate(["ci"]), 1);
+// A LATER non-gate event must not knock the card out of the scan (measured
+// 2026-12-14: merge_admission rows hid a queued ci-wait from the reader).
+db.prepare("INSERT INTO task_events (task_id, kind, detail, at) VALUES (?,?,?,?)").run("bl-queued-ci-wait", "task.merge_admission", '{}', 2);
 // queued row with a different latest event must stay out.
 db.prepare("INSERT INTO task_ledger VALUES (?,?,?)").run("bl-queued-other", "c5", "queued");
 db.prepare("INSERT INTO task_events (task_id, kind, detail, at) VALUES (?,?,?,?)").run("bl-queued-other", "task.transition", '{"to":"queued"}', 1);
