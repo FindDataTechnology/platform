@@ -51,6 +51,21 @@ story_exempt_reason: "调度架构级机制面（任务池×槽位解耦），�
 - **流水化**：任务结束 → 槽归还 → 自动取下一任务，全程无「按 change 轮询」的
   派发拍。
 
+## 已知输入面（协调岗 12-14 实测补录）
+
+- **卡池投影必须排除「同 change 内 plan 卡与 legacy 占位卡互斥」的注销行**：
+  fix-ci-ci-20261213 实例——plan 卡（2.1/3.1）已 done，而 legacy 占位行
+  （--review/--verify queued、verdict null）仍在台账，admit 把它算 missing 且
+  steward 永远收不回。池若原样投影会**永远吐出没人能判的占位卡**。注销规则：
+  同 change 存在 plan 卡（tasks.yaml 声明）时，无 tasks.yaml 声明支撑的 legacy
+  行不进卡池（与 tide-legacy-card-supersede 的 supersede 判据同源）。
+- **rework 面空转证据强化**：drive --rework 单轮 147 skip 中 34 条
+  「no blocked review/verify card」——lane=change 直派下 change 内无判官活仍占
+  lane 的又一实测面。
+- ignition 语义：池化后 = 「把零行 change 注入卡池」，清单面逻辑保留，下游从
+  drive 直派改为池投影（接线改动在实现卡 1.2 内落地，与协调岗的 187dcac79 /
+  2da05ddd6 正交）。
+
 ## 与现有机制的关系
 
 - `tide-card-flow-pipeline`（resident worker / 段常驻）解决的是「任务内部跨段连续

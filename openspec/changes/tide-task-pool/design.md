@@ -12,9 +12,23 @@ task_queue:    [task1, task2, ...]      （新表 tasks + task_cards 关联）
 slot_runner:   N 个并发位，取任务→起会话→任务结束→归还
 ```
 
-## D2 批化规则（配置化，不硬编码）
+## D2 批化规则与 lane 概念归 facet 配置面（用户 2026-12-14 定调）
 
-任务构建器的输入是「可派卡集合」，规则表按角色声明：
+> 用户原话：「批化规则之类的应该是可以控制的，这个机制应该是属于 facet，最好是
+> 做成可配置的。lane 的概念其实应该在 facet 层面控制的」。
+
+**归属**：批化规则与 lane/槽位策略都是**编排配置**，归 facet 配置面（与 role-prefs
+同构）；tide 的池构建器只消费，不持有。
+
+**先例即契约**（role-prefs，2026-12-13 已上产）：
+- 配置文件：`~/.facet/pool-policy.json`（与 `~/.facet/harness.json` 同级同位）
+- 读面：看板 GET `/api/tide/pool-policy`（facet 侧模块 `facet/pool-policy.js`，
+  校验+持久化，与 role-prefs.js 同构）
+- 写面：PUT 单键更新，校验在 facet（非法规则在保存时拒收，不在池构建时爆炸）
+- 消费：tide 池构建器每轮热读该文件（与 runner 热读 harness.json 同法）；
+  缺文件 = 内置默认（ships-dark，与 FD_PROXY_FORWARDER 同哲学）
+
+**默认规则表**（可整体被配置覆盖）：
 
 | 角色族 | 每任务卡数 | 聚合键 | 例 |
 |---|---|---|---|
@@ -24,7 +38,15 @@ slot_runner:   N 个并发位，取任务→起会话→任务结束→归还
 | CI 修复 | ≤10 | 同 workflow/同红面 | 10 张 fix-ci 批 |
 | steward/merge | 1 | 独立 | |
 
-规则落在配置（tide.json / env），新增角色族不改代码。
+**lane 概念归 facet**：槽位数量（slots）、并发上限、per-harness 路由优先级——
+这些今天就散在 launcher.sh env 和 harness.json 两处；本 change 把它们收进
+pool-policy.json 的 `slots` 段，launcher 退化为纯执行壳（只做 ulimit/环境钉，
+不再裁决数量）。看板由此可以「主动调控」：改配置即生效（热读），与
+promote/pause 等运行期调控互补。
+
+**约束**：tide 代码里 MUST NOT 再有批化数字的硬编码（1–3/1–5/10 只出现在
+默认配置里）；facet 的校验器 MUST 拒绝会造成死锁的规则（如 implement 批上限
+与 needs 链串行性冲突的配置——校验在写入时，不在运行期）。
 
 ## D3 槽位取任务：事件驱动，不再按 change 拍轮询
 
