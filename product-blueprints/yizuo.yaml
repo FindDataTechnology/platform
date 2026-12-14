@@ -8,7 +8,7 @@
 # 文件（`node scripts/check-product-blueprint.mjs --strict` 兜底）；agent 提议进
 # 提案箱，人确认后才写进来。人确认是唯一写门。
 schema: product-blueprint/v1
-version: 3
+version: 4
 updated: 2026-12-15
 
 vision: >-
@@ -264,8 +264,66 @@ user_stories:
         when: 在另一 workspace 导入
         then: 成立同构团队；若目标环境缺成员的依赖（pack/模型），导入被拒并逐项指出缺什么
 
+  - id: us-yz-workspace-lifecycle
+    title: workspace 归档与恢复——数据不丢、成员可见
+    as_a: 智能体团队负责人
+    i_want: 把不再使用的 workspace 归档，需要时恢复且数据完整
+    so_that: 团队更替不靠删库，历史可回溯
+    status: draft
+    roles: [R-owner, R-steward]
+    domains: [yizuo-platform]
+    acceptance:
+      - id: A1
+        given: 某 workspace 有团队与运行记录
+        when: 归档该 workspace
+        then: 从默认列表消失；成员访问得到「已归档」明确提示而非 404
+      - id: A2
+        given: 已归档 workspace
+        when: 恢复
+        then: 团队、编制与历史运行记录（us-yz-runs-and-usage-visible 的面）完整回来，无缺项
+
+  - id: us-yz-member-roles
+    title: workspace 成员按角色分权——查看者不能触发运行
+    as_a: 智能体团队负责人
+    i_want: 给成员分配查看者/操作者角色，查看者只能看不能跑
+    so_that: 团队协作有最小权限，不被误操作
+    status: draft
+    roles: [R-owner, R-steward]
+    domains: [yizuo-platform]
+    acceptance:
+      - id: A1
+        given: 某成员为查看者角色
+        when: 尝试触发团队运行或改编制
+        then: 明确拒绝（403），团队状态无变化
+      - id: A2
+        given: 同一 workspace 的操作者角色成员
+        when: 执行同样操作
+        then: 成功，权限差异可复现
+
+  - id: us-yz-audit-trail
+    title: 团队动作有审计轨迹——谁在何时改了什么
+    as_a: 主理人
+    i_want: 对团队编制、角色与 cadence 的每次变更都有带操作者的记录
+    so_that: 出问题能追到人和时间，不只看到当前状态
+    status: draft
+    roles: [R-steward, R-owner]
+    domains: [yizuo-platform]
+    acceptance:
+      - id: A1
+        given: 团队 cadence 被修改两次（不同操作者）
+        when: 查看审计轨迹
+        then: 两条记录含操作者、时间与前后值，顺序正确
+      - id: A2
+        given: 任一审计记录
+        when: 核对当前团队状态
+        then: 最新一条审计的前后值与当前状态吻合，无账实不符
+
 
 history:
+  - version: 4
+    date: 2026-12-15
+    note: >-
+      补 3 条 workspace 治理故事（归档恢复 / 成员分权 / 审计轨迹），与平台本体三件套（建队/值守/查账）互补。depthGap 5→3。
   - version: 3
     date: 2026-12-15
     note: >-
