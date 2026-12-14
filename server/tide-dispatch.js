@@ -208,6 +208,24 @@ export function settleCrossRepoPair({ parentTaskId, repos = [], landed = {}, pai
   };
 }
 
+/**
+ * Deadline burn classification (tide-timeout-burn-detection 1.1): a turn that
+ * hit its deadline is burn (hung / system trouble) only when the SAME git
+ * observation the convergence path uses shows zero progress — no whitelisted
+ * file changed, no commit on the branch. Any progress means the turn was
+ * working: it must continue on the ordinary continuation machinery, not be
+ * executed on the clock.
+ */
+export function classifyTurnDeadline({ progress } = {}) {
+  const files = Number(progress?.changedFiles);
+  const commits = Number(progress?.commits);
+  const changedFiles = Number.isFinite(files) && files > 0 ? files : 0;
+  const commitCount = Number.isFinite(commits) && commits > 0 ? commits : 0;
+  return changedFiles > 0 || commitCount > 0
+    ? { verdict: "continue", changedFiles, commits: commitCount }
+    : { verdict: "burn", changedFiles, commits: commitCount };
+}
+
 /** Round cap: env default, clamped, 0 = the documented rollback switch. */
 function normalizeRounds(value) {
   const n = Number(value);
@@ -575,14 +593,80 @@ export async function dispatchTask({
         const deadline = new Promise((resolve) => {
           deadlineTimer = setTimeout(() => resolve({ __turnTimeout: true }), turnDeadlineMs);
         });
-        return Promise.race([body(), deadline]).finally(() => clearTimeout(deadlineTimer));
+        return Promise.race([body(), deadline])
+          // tide-timeout-burn-detection 1.1: the runner (scripts/tide-run-backlog.mjs)
+          // kills the child at the SAME deadline and rejects with TURN_TIMEOUT.
+          // Route that rejection into the same burn classifier instead of the
+          // generic error path, or every real turn timeout would settle `failed`
+          // and the continuation logic would stay dead code in production.
+          .catch((err) => {
+            if (err?.code === "TURN_TIMEOUT") return { __turnTimeout: true };
+            throw err;
+          })
+          .finally(() => clearTimeout(deadlineTimer));
       };
       result = withSlot ? await withSlot(label, runWithDeadline) : await runWithDeadline();
       if (result && result.__turnTimeout) {
-        lastVerdict = { verdict: "not_converged", reason: "turn_timeout", stopReason: "timeout" };
-        rounds.push({ round, verdict: "not_converged", reason: "turn_timeout", stopReason: "timeout", timeoutMs: turnDeadlineMs });
-        timedOut = true;
-        break;
+        // Burn detection, not clock execution (tide-timeout-burn-detection 1.1):
+        // at the deadline, take the SAME progress sample the convergence path
+        // uses. Progress-bearing turns continue on the ordinary continuation
+        // machinery (bounded by maxRounds — every round spent here counts);
+        // zero progress is burn, the current turn_timeout settle.
+        const sample = roundsCap === 0 ? null : await observe({
+          cwd,
+          attempt,
+          round,
+          task,
+          baseSha: task[TASK_FIELDS.baseSha],
+          fileWhitelist: task[TASK_FIELDS.fileWhitelist],
+        }, probe);
+        const progress = {
+          changedFiles: Array.isArray(sample?.files) ? sample.files.length : 0,
+          commits: Number.isFinite(sample?.commits) ? sample.commits : 0,
+        };
+        const burnVerdict = classifyTurnDeadline({ progress });
+        const seen = {
+          reason: typeof sample?.reason === "string" ? sample.reason : null,
+          files: Array.isArray(sample?.files) ? sample.files.slice(0, 20) : [],
+          commits: Number.isFinite(sample?.commits) ? sample.commits : null,
+        };
+        lastDeliverable = sample;
+        lastVerdict = {
+          verdict: "not_converged",
+          reason: "turn_timeout",
+          stopReason: "timeout",
+          declaration: declaration.deliverable,
+          deliverable: seen,
+        };
+        rounds.push({
+          round,
+          verdict: "not_converged",
+          reason: "turn_timeout",
+          stopReason: "timeout",
+          timeoutMs: turnDeadlineMs,
+          progress,
+          deliverable: deliverableEvidence(sample),
+          promptKind: round === 1 ? "task" : "continue",
+          // "continued" must name a continuation that actually happens: a
+          // progress-bearing timeout on the LAST round has no next round to
+          // continue into — the event below would then be a lie in the ledger.
+          continued: burnVerdict.verdict === "continue" && round < maxRounds,
+        });
+        if (burnVerdict.verdict !== "continue") {
+          timedOut = true;
+          break;
+        }
+        if (round >= maxRounds) break;
+        // Progress-bearing: keep the SAME attempt alive. The next round's
+        // buildTideContinuePrompt reads verdict.deliverable above, so the
+        // worker is told exactly which files it already changed; the ledger
+        // records the continuation for `tide ask` and the verify lane.
+        recordTaskEvent(taskId, "task.turn_continued", {
+          attempt,
+          detail: { round, ...progress, timeoutMs: turnDeadlineMs },
+          now: Date.now(),
+        });
+        continue;
       }
 
       if (result?.cancelled) {
