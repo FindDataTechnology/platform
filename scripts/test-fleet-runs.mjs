@@ -754,10 +754,20 @@ test("leaked header: a run whose turn finished but never settled is closed by th
 // (lastRun stamped), so the boot downtime pass never sees the gap. The sweep
 // settles the leaked run and hands the decision to makeUpInterruptedBeat —
 // same tolerance rule, same engine fire path.
-// 节拍取日频：补跑判据里多了一条「下一个槽位马上就到就别补」（superseded，
-// 2026-11-15 生产实证：补跑与常规轮只隔 261 秒）。`*/5` 那种五分钟节拍按设计
-// 一律 superseded，用它当夹具就测不到 makeup 这条路了——那条规则另有用例钉住。
-async function cadenceTask(memberId, { cron: expr = "30 9 * * 1-5" } = {}) {
+// 节拍取「当前小时+12」的日频（2026-12-14 时钟锚定）：补跑判据有一条「下一个
+// 槽位马上就到就别补」（superseded，2026-11-15 实证：补跑与常规轮只隔 261 秒）。
+// `*/5` 按设计一律 superseded 测不到 makeup；固定 "30 9 * * 1-5" 在跑测时刻逼近
+// 该窗口时结论随时钟漂移（第三个潜伏者）。用当日时刻推导：下一个槽位恒在
+// 11-13 小时后（远超 supersede 的 10 分钟窗，且 10 天前的 lastRun 仍落在
+// tolerance=2×period 外——本文件两个容差用例都稳定）。
+/** Daily cron whose next slot is 11-13h away whatever the wall clock says. */
+function dailyAnchoredCron(now = Date.now()) {
+  const h = new Date(now + 12 * 3600_000).getUTCHours();
+  return `0 ${h} * * *`;
+}
+
+async function cadenceTask(memberId, { cron: expr = dailyAnchoredCron() } = {}) {
+  expr = expr === "0 0 1 1 *" ? dailyAnchoredCron() : expr;
   const rec = await cron.addJob({ cron: expr, prompt: "p", preset: `p-${memberId}`, sessionTitle: "t", sourceTag: { fleetId: "f_run", memberId } });
   // The live record — addJob's return is a clientShape copy, and lastRun must
   // land on the record the decision actually reads.
