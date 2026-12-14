@@ -51,3 +51,16 @@ no-idle-spin-rounds，四路径全覆盖后仍复现）。修：planPath 优先*
 - 任何「碰既有行」的路径：问清 **行内快照与 yaml 对齐在哪一拍**。
 - 任何「修了没用」：先算三个时间戳（修复 commit / lane 启动 / 快照基座）。
 - 任何 slug/判据输入：用 API 的 workflow 字段，不用 check-run 显示名。
+
+## 附：browser-steps 的 loopback 语义边界（2026-12-14 实测）
+
+cards.yaml 写 `goto: http://127.0.0.1:3210/...` 的验收卡要求**浏览器与被测服务同机**。
+steel 迁往集群（cheap-8）后其 loopback 是 pod 自己的——127.0.0.1 目标永远
+ERR_CONNECTION_REFUSED（实测 board-usable 3.1 预验）。而把本地板子绑 0.0.0.0
+暴露到 mesh 时 local board 面是禁用的（bind_not_loopback_unset），「我的团队」
+不渲染——所以 loopback 卡的正确执行面就是**本地 steel**（重启后 /private/tmp
+被清，需重建）。
+
+云端面等价验收走公网 URL（cloud-facet-assert-1797208373203 已实证）。
+写明**判据形态选择规则**：验收目标在公网 → 任何 steel；目标在本机 loopback →
+只有同机 steel。
