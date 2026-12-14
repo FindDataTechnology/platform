@@ -8,6 +8,8 @@ metadata:
   version: "1.8.1"
 ---
 
+> **入口梯度**：`tide` → `facet tide` → `npx --yes @finddatatechnology/facet tide`（逐级降级，语义等价）；档位与自检见 `tide-onboard`。
+
 # 全流程管控（tide-flow）
 
 > **流程型 skill**：编排七个既有动词成一个连贯流程。它不重复实现任何一步——每步调已有 skill 的动词；它只负责**顺序、人拍板节点**、以及中断后的续跑。

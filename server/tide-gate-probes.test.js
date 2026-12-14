@@ -95,7 +95,7 @@ test("no fallback supplied: a missing run stays unknown (old behavior preserved)
 test("archived fallback: ambiguous active-face validate falls back to --archived and passes", async () => {
   const { buildOpenSpecProbe } = await import("./tide-gate-probes.js");
   const calls = [];
-  const exec = async (bin, args) => {
+  const exec = async (_bin, args) => {
     calls.push(args.join(" "));
     if (args[0] === "validate" && args[1] === "--archived") {
       return { stdout: JSON.stringify({ items: [{ id: "2026-12-11-demo-change", type: "change", valid: true, issues: [] }] }) };

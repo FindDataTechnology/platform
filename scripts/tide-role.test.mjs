@@ -21,7 +21,6 @@ import {
   buildRolePrompt,
   changeGateSummary,
   lastJsonObject,
-  latestRoleSession,
   readPackAgents,
   recordRoleSession,
   resolveRoleLaunch,

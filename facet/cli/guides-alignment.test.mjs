@@ -183,15 +183,18 @@ test("tide-guide ships tide-onboard and every skill declares the entry ladder", 
   assert.ok(declared.includes("tide-onboard"), "manifest.skills[] must declare tide-onboard");
   assert.ok(skillDirs("tide-guide").includes("tide-onboard"), "skills/tide-onboard/ must exist");
   assert.deepEqual(declared.sort(), skillDirs("tide-guide"), "manifest.skills[] == skills/ (new skill included)");
-  // 2026-12-14: tide-harness-usage joined the guide set (7).
-  assert.equal(declared.length, 7, "the guide set is seven skills");
+  // 2026-12-15: skill-suite 增 tide-role/tide-flow/tide-explore（7→10）。集合相等性
+  // 已由上一行 deepEqual 证明；这里只防「空集合」退化，不再钉死数字（钉数字的
+  // 判据会随每次合法扩集假红——同族教训见 acceptance-writing.md）。
+  assert.ok(declared.length >= 7, `the guide set must keep the original seven at minimum (got ${declared.length})`);
 
   for (const skill of skillDirs("tide-guide")) {
     const text = skillText("tide-guide", skill);
     assert.match(text, /tide-onboard/, `${skill}: must point at tide-onboard`);
     assert.match(text, /facet tide/, `${skill}: must name the \`facet tide\` alias`);
     assert.match(text, /npx --yes @finddatatechnology\/facet/, `${skill}: must name the npx fallback`);
-    assert.match(text, /metadata:\n(?:[ \t]+.*\n)*?[ \t]+version:\s*"1\.7\.0"/m, `${skill}: metadata.version follows the pack`);
+    const packVersion = manifestOf("tide-guide").version;
+    assert.match(text, new RegExp(`metadata:\\n(?:[ \\t]+.*\\n)*?[ \\t]+version:\\s*"${String(packVersion).replace(/\./g, "\\.")}"`, "m"), `${skill}: metadata.version follows the pack (${packVersion})`);
   }
 });
 

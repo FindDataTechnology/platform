@@ -12,7 +12,7 @@
 //   node --test scripts/tide.test.mjs
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
@@ -398,6 +398,10 @@ const LIMITS = {
   "tide-pack-change": 60,
   "tide-onboard": 45,
   "tide-harness-usage": 45,
+  // 2026-12-15 skill-suite 新增（按当前行数 + 余量给定预算；references 后补时移出豁免）
+  "tide-role": 80,
+  "tide-flow": 160,
+  "tide-explore": 95,
 };
 const BLACKLIST = ["assertMergeAllowed", "MERGE_REQUIRES_CONDUCTOR", "env_gated_pending", "TIDE_SESSION_MAX", "pairId", "queueHealth"];
 
@@ -407,7 +411,7 @@ const BLACKLIST = ["assertMergeAllowed", "MERGE_REQUIRES_CONDUCTOR", "env_gated_
  * LIMITS to sit in exactly one of REFERENCES / NO_REFERENCES, so this is an
  * explicit exemption — never a silent omission.
  */
-const NO_REFERENCES = new Set(["tide-onboard"]);
+const NO_REFERENCES = new Set(["tide-onboard", "tide-role", "tide-flow", "tide-explore"]);
 
 /**
  * Which references file holds each skill's agent-facing detail. Kept as a table
@@ -498,7 +502,9 @@ test("tide-onboard (the sixth skill) is inside the surface gate, not silently ex
   assert.ok(NO_REFERENCES.has("tide-onboard"));
   // The exemption is falsifiable: the day a references/ dir appears, the
   // NO_REFERENCES entry must be withdrawn instead of silently skipping it.
-  assert.ok(!existsSync(path.join(PACK, "skills", "tide-onboard", "references")), "onboard 没有 references/ 目录，豁免才成立");
+  for (const name of NO_REFERENCES) {
+    assert.ok(!existsSync(path.join(PACK, "skills", name, "references")), `${name} 没有 references/ 目录，豁免才成立`);
+  }
 });
 
 test("the surface judge goes red on an over-limit body, a blacklisted word and a dangling pointer", () => {
@@ -519,10 +525,14 @@ test("the surface judge goes red on an over-limit body, a blacklisted word and a
   assert.ok(dangling.some((v) => v.includes("悬空指针")), dangling.join("\n"));
 });
 
-test("manifest and the six frontmatter versions are one number, and skills[] matches disk", () => {
+test("manifest and every skill frontmatter version are one number, and skills[] matches disk", () => {
   const { version, skills } = packSkills(PACK);
-  assert.equal(version, "1.7.0");
-  const onDisk = ["tide-ask", "tide-dispatch", "tide-harness-usage", "tide-merge", "tide-onboard", "tide-pack-change", "tide-status"];
+  // 2026-12-15：版本与集合不再钉字面量——钉死会随每次合法扩集/升版假红（skill-suite
+  // 7→10 技能、1.7.0→1.8.x）。断言改为「manifest.version 是语义化版本」+「集合与
+  // 磁盘 deepEqual」+「每个 frontmatter 与 manifest 同号」。
+  assert.match(String(version), /^\d+\.\d+\.\d+$/, `manifest.version 应是语义化版本（got ${version}）`);
+  const onDisk = readdirSync(path.join(PACK, "skills"), { withFileTypes: true })
+    .filter((d) => d.isDirectory()).map((d) => d.name).sort();
   assert.deepEqual([...skills].sort(), onDisk);
   for (const name of onDisk) {
     const v = frontmatterVersion(readFileSync(path.join(PACK, "skills", name, "SKILL.md"), "utf8"));
