@@ -1194,7 +1194,12 @@ async function main() {
     const action = suggestionAction({ gaps: scan.gaps, prevGaps, dryRun });
     if (action !== "silent") {
       const storyGapTotal = (scan.storyGaps ?? []).reduce((n, g) => n + g.unlinked, 0);
-      const human = `tide drive: blueprint gaps → ${scan.gaps.join(", ")} (covered: ${scan.covered.length}, claimed: ${scan.claimed.length}; stories-without-carrier: ${storyGapTotal})`;
+      // Shallow-domain signal (user 2026-12-14 「按领域深度优化蓝图」): the pump
+      // historically only chased MISSING domains, never SHALLOW ones — a domain
+      // with 6 stories against an 18 target stayed 6 forever. Name the worst
+      // three every round so the proposer has a concrete expansion target.
+      const depthTop = (scan.depthGaps ?? []).slice(0, 3).map((d) => `${d.domain}(+${d.depthGap})`).join(" ");
+      const human = `tide drive: blueprint gaps → ${scan.gaps.join(", ") || "(none)"} (covered: ${scan.covered.length}, claimed: ${scan.claimed.length}; stories-without-carrier: ${storyGapTotal}; shallow: ${depthTop || "none"})`;
       // --json means stdout is ONE machine-read document; the human line rides
       // stderr in json mode so JSON.parse(stdout) keeps working (review 2.1
       // round 5, nice-to-have 1).
@@ -1205,7 +1210,7 @@ async function main() {
       // The INSERT re-checks the newest detail atomically (SQLite serialises
       // writers): a probe racing the 15s pump past the read above cannot append
       // a duplicate row — spec 「写入恰好一条」 holds at the write itself.
-      const detail = JSON.stringify({ gaps: scan.gaps, covered: scan.covered, claimed: scan.claimed });
+      const detail = JSON.stringify({ gaps: scan.gaps, covered: scan.covered, claimed: scan.claimed, depthGaps: scan.depthGaps ?? [] });
       const insert = buildSuggestionEventInsert({ detail, now: Date.now() });
       execFileSync("sqlite3", ["-cmd", ".timeout 5000", DB, insert], { stdio: "ignore" });
     }

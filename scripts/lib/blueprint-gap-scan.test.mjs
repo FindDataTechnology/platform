@@ -171,3 +171,23 @@ test("真仓哨兵：unregisteredSurfaces 必须非空（能力面躺着没人�
   const traceable = new Set([...capabilitySlugs, ...fileOnly, ...declared]);
   assert.deepEqual(r.unregisteredSurfaces.filter((s) => !traceable.has(s)), [], "unregisteredSurfaces 出现无来源 id");
 });
+
+test("depthByDomain: 按域合计故事数、gap 排序、多板同域求和", async () => {
+  const { depthByDomain } = await import("./blueprint-gap-scan.mjs");
+  const mk = (domains, stories, faces) => ({
+    uses: { domains },
+    outcomes: Array.from({ length: faces }, (_, i) => ({ id: `O${i}` })),
+    roles: [{ id: "R1" }],
+    user_stories: Array.from({ length: stories }, (_, i) => ({ id: `S${i}`, domains: [domains[0]], acceptance: [{ id: "A1" }, { id: "A2" }] })),
+  });
+  const rows = depthByDomain([mk(["a"], 3, 3), mk(["a"], 2, 1), mk(["b"], 1, 2)]);
+  const a = rows.find((r) => r.domain === "a");
+  // a: 两板故事合计 5；entryFaces 取最大板 (3+1=4) → target 8 → gap 3
+  assert.equal(a.stories, 5);
+  assert.equal(a.entryFaces, 4);
+  assert.equal(a.depthGap, 3);
+  const b = rows.find((r) => r.domain === "b");
+  assert.equal(b.depthGap, (2 + 1) * 2 - 1);
+  // 负例：无 uses.domains 的蓝图不产生行
+  assert.deepEqual(depthByDomain([{ uses: { components: ["X"] }, user_stories: [{ id: "S", domains: ["a"] }] }]), []);
+});
