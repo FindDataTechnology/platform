@@ -3,35 +3,30 @@
 verdict: blocked
 
 - 角色: tide-verifier（只产证据；不改代码、不合并、不勾任务）
-- 时间: 2026-12-13 00:11 CST
-- 基线: 卡面 `3a6976f0c75fcaad7d60c7d048d6b1d57e0e4749`，运行中分支前进到
-  `8c8bee2cddbac6439dd13fc9936771c6c38931e4`（台账行 base_sha）；两者之间本 change 目录零差异
-- 完整逐条证据与复跑命令: `openspec/changes/lex-private-distribution-full/notes/verify-20261213-001131.md`
+- 本轮时间: 2026-12-14T14:38:43Z
+- 基线: `382b77f460fb84fccca672a0c00a6616283ce02e`；HEAD: `020c7fa5fd07356acff9f6ccfbc240389a08204b`
+- 完整逐条证据与复跑命令: `openspec/changes/lex-private-distribution-full/notes/verify-20261214-223843.md`
 
 ## 判据与结果
 
 | 检查 | 结果 | 真实读数 |
 |---|---|---|
-| CI（公开仓） | no-run | `gh run list --repo FindDataTechnology/platform --commit 3a6976f0c…` → `[]`；同命令对 `8c8bee2cd…` → `[]`；`gh api .../commits/<sha>` 两个 sha 均 422 No commit found；`git ls-remote github` 无 `drive/lex-private-di`；19 条 workflow 无一引用 `offline-deliverables/` |
-| acceptance（逐任务真判点） | 1 pass / 1 fail / 9 blocked | 0.1 台账在册且被 1.1 闸真实消费（PASS）；5.2 判据为「注记已交付」而 4 份 delta 自述未交付（FAIL）；0.2/0.3/1.1/1.2/2.1/3.1/3.2/4.1/5.1 九项环境门本机不可达（BLOCKED） |
-| openspec strict | pass | `openspec validate lex-private-distribution-full --strict` → valid + INFO skip_specs，EXIT=0（只证结构合法，不证交付） |
-| 离线套件（本机真跑，非 CI 判据） | pass | `run-offline-tests.sh` → suites=10 failed=0 tests=214；`run-offline-shell-tests.sh` → shell_suites=3 failed=0 assertions=23 |
-| 核心流程（浏览器 / 真登录态） | blocked(no-run-target) | 无 docker/daemon、无 bundle 实物；8080/8081 的 lex 端点 `curl` 返回 000；本机只有 tide harness 与 pg/redis；proposal:52 禁止用云端代替隔离实测 |
-| 任务勾选 | 10 未勾 / 2 已勾 | `grep -c '^- \[ \]' tasks.md` → 10；`'^- \[x\]'` → 2（0.1 / 0.4） |
+| CI（公开仓，指定命令） | no-run | `gh run list --repo FindDataTechnology/platform --commit 382b77f46... --limit 5 --json headSha,conclusion,status,databaseId` → `[]`；交付 sha `020c7fa5f` 亦 `[]`；`git ls-remote --heads git@github.com:FindDataTechnology/platform.git refs/heads/drive/lex-private-distribution-full` → 无输出 |
+| acceptance（逐任务真判点） | 2 PASS / 2 FAIL / 8 BLOCKED | 0.1、0.4 取证在册；3.1 `ci-guards.sh:98-102` 同行 `_FILE` 豁免盖住字面量密钥 → 假绿 PASS（应为 FAIL，EXIT=0）；5.2 四份 delta 自述未交付且 `reports/5.2-acceptance.md` 不存在；0.2/0.3/1.1/1.2/2.1/3.2/4.1/5.1 环境门不可解 |
+| openspec strict | pass | `openspec validate lex-private-distribution-full --strict` → valid + INFO skip_specs，EXIT=0（只证结构） |
+| 本机套件（辅助，非 CI） | pass | `run-offline-tests.sh` → suites=10 failed=0 tests=253；`run-offline-shell-tests.sh` → shell_suites=4 failed=0 assertions=42 |
+| 核心流程（ego-browser / 真登录态） | blocked(no-run-target) | 8080/8081 curl `http=000`、docker absent、无 bundle 实物；proposal.md:52 禁止云端替代隔离实测 |
+| 任务勾选 | 10 未勾 / 2 已勾 | `grep -c '^- \[ \]' tasks.md` → 10；`'^- \[x\]'` → 2 |
 
 ## 关键判红
 
-- **5.2 FAIL**：`5.2-spec-deltas/lex-model-assets.delta.md:5`、`lex-private-distribution.delta.md:5`、
-  `lex-mcp-surface.delta.md:5`、`fd-find-data-business-mcp.delta.md:5` 四处均写明未交付 / 未执行，
-  与「边界注记更新为已交付」正相反；`reports/5.2-acceptance.md` 不存在（`reports/` 被 `.gitignore:171` 忽略）。
-- **1.1 闸对真实台账真红**：`LINEAGE_VERDICT_NOT_PASS` + `AB_EVAL_REPORT_MISSING`（EXIT=1）；
-  加 `--require-artifacts` 再添两条 `QUANT_ARTIFACT_MISSING`。
-- **5.1 冒烟**：核心 0/9、通道 1/3、基础设施 0/6、安全 0/4；`SMK-19` FAIL——本机外网可达，环境非隔离。
+- **3.1 FAIL**：`ci-guards.sh:98-102` 整行 `grep -vE "_FILE|..."` 过滤；含字面量 `literalpass123` 与 `OTHER_PASSWORD_FILE` 同行的 compose 被判 `[guard] PASSED`（EXIT=0）。
+- **5.2 FAIL**：`5.2-spec-deltas/lex-model-assets.delta.md:5`、`lex-private-distribution.delta.md:5`、`lex-mcp-surface.delta.md:5`、`fd-find-data-business-mcp.delta.md:5` 均写「未交付/未执行」，与任务判据「注记更新为已交付」相反。
+- **1.1 闸对真实台账真红**：`LINEAGE_VERDICT_NOT_PASS` + `AB_EVAL_REPORT_MISSING` + `QUANT_MANIFEST_MISSING`（EXIT=1）。
+- **4.1 NO-GO**：真实样本 gate → `blocker_count=28`、`verdict=NO-GO`（EXIT=1）。
 
 ## 结论
 
-- 不是「CI 红」，是**没有任何 CI 会跑这套交付物**（基线 sha 从未推上 GitHub，19 条 workflow 零覆盖）。
-- 按岗位完成判据（CI 绿 + acceptance 打到真实判点）不成立 ⇒ 本卡 block，change 保持 ready，不进 merged、不归档。
-- 自锁点需拍板：不推 GitHub 就没有 CI，没有 CI 就判不出通过。要么给「台账 + 离线 kit」型 change
-  另立完成口径（CI 跑 `run-offline-tests.sh` 即算 CI 门），要么先推分支并补一条覆盖 `offline-deliverables/` 的 workflow。
-- 未改代码、未勾任务、未 commit；本轮只写本文件与 `notes/verify-20261213-001131.md`；探测产生的仓根 `notes/` 已清除。
+- 不是「CI 红」，是**没有任何 CI 跑过这套交付物**（基线/交付 sha 均无 GitHub Actions run，远端无本分支）。叠加 3.1 真判点假绿与 5.2 注记相反，按完成判据判 **blocked**；change 保持 ready，不进 merged、不归档。
+- 解除条件：①分支推公开仓并有覆盖 offline-deliverables 的绿 CI run；②修 `ci-guards.sh` 同行密钥假绿并复跑变红转绿；③5.2 注记按实测交付状态对齐（当前不能写「已交付」）；④0.2/0.3/1.x/2.1/3.x/4.1/5.1 环境门解除并真机实测。
+- 未改代码、未勾任务、未 commit；本轮只写 `notes/verify-20261214-223843.md` 与本文件；探测产生的仓根 `notes/0.3-resource-and-box-check.md` 已清除。

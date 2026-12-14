@@ -65,14 +65,69 @@ echo "[build] Running CI guards (rendered)..."
 bash "${SCRIPT_DIR}/ci-guards.sh" "${OUT_DIR}/docker-compose.yaml" || exit 1
 
 # 6. 静态资产：安装器 / secret 准备 / Prometheus 抓取配置 / 环境模板
-for asset in prometheus.yml install.sh .env.bundle.template; do
+for asset in prometheus.yml install.sh env.bundle.template; do
     cp "${ROOT_DIR}/${asset}" "${OUT_DIR}/${asset}" || exit 1
 done
 cp -R "${ROOT_DIR}/init-sql" "${OUT_DIR}/init-sql" || exit 1
 mkdir -p "${OUT_DIR}/scripts"
 cp "${SCRIPT_DIR}/prepare-secrets.sh" "${OUT_DIR}/scripts/prepare-secrets.sh" || exit 1
 
-# 7. 生成并校验 manifest（由构建期数据填充 components/digest）
+# 7. 生成并校验 manifest（由构建期数据填充 components/digest；旧口径校验的是
+#    从未生成过的 bundle-manifest.json，validate 永远红、且掩盖「没生成」这个事实）
+echo "[build] Generating manifest..."
+python3 - "${BUILD_ENV}" "${OUT_DIR}/bundle-manifest.json" "${BUNDLE_VERSION}" "${BUILD_TIMESTAMP}" "${BUILDER_SHA}" <<'PYEOF' || exit 1
+import json, re, sys
+
+env_path, out_path, version, ts, sha = sys.argv[1:6]
+env = {}
+for line in open(env_path, encoding="utf-8"):
+    line = line.strip()
+    if not line or line.startswith("#") or "=" not in line:
+        continue
+    key, value = line.split("=", 1)
+    env[key.strip()] = value.strip()
+
+components, seen = [], set()
+for key, image in env.items():
+    if not key.endswith("_IMAGE") or not image:
+        continue
+    name = key[: -len("_IMAGE")]
+    digest = env.get(name + "_DIGEST", "")
+    if not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
+        print(f"[build][FAIL] {name}_DIGEST 缺失或非法（构建机须用 crane digest 解析后写入）: {digest!r}", file=sys.stderr)
+        sys.exit(1)
+    if name in seen:
+        continue
+    seen.add(name)
+    components.append({"name": name, "image": image, "digest": digest, "role": "core"})
+
+if not components:
+    print("[build][FAIL] bundle-build.env 未解析出任何 *_IMAGE/_DIGEST 组件", file=sys.stderr)
+    sys.exit(1)
+
+manifest = {
+    "bundle_version": version,
+    "build_timestamp": ts,
+    "builder_version": f"fd-lex-bundle-builder@{sha}",
+    "components": components,
+    "data_packages": {
+        "reference": {"included": False, "components": [], "sha256_manifest": ""},
+        "corpus": {"included": False, "sha256_manifest": ""},
+        "wenshu": {"included": False, "legal_review_record": "", "sha256_manifest": ""},
+    },
+    "capabilities": {"public": [], "private": [], "host_deltas": {}},
+    "host_deltas": {"cloud": [], "onprem": []},
+    "provenance": {
+        "source_repos": [],
+        "build_command": f"./scripts/build-bundle.sh {version}",
+        "builder_sha": sha,
+    },
+}
+with open(out_path, "w", encoding="utf-8") as handle:
+    json.dump(manifest, handle, ensure_ascii=False, indent=2)
+print(f"[build] manifest: {len(components)} components")
+PYEOF
+
 echo "[build] Validating manifest..."
 python3 "${SCRIPT_DIR}/validate-manifest.py" "${OUT_DIR}/bundle-manifest.json" || exit 1
 
