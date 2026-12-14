@@ -370,3 +370,58 @@ test("evaluateAcceptance: file-contains refuses read outside workspace", () => {
     fs.rmSync(parent, { recursive: true, force: true });
   }
 });
+
+test("normalizeAcceptance: non-string target → acceptance_target_invalid", () => {
+  const r = normalizeAcceptance([{ id: "t", kind: "post-materialized", target: 42 }]);
+  assert.equal(r.errors.length, 1);
+  assert.equal(r.errors[0].code, "acceptance_target_invalid");
+});
+
+test("llm-judged cap fires in the shared tier and again in the card tier", () => {
+  const many = Array.from({ length: JUDGE_ASSERTION_CAP + 1 }, (_, i) => ({ id: `j${i}`, kind: "llm-judged", rubric: "r" }));
+  assert.equal(normalizeAcceptance(many).errors.filter((e) => e.code === "acceptance_judge_cap").length, 1);
+  // the card tier merges the shared-tier errors and adds its own flow-station wording
+  assert.equal(normalizeCardAcceptance(many).errors.filter((e) => /over the cap/.test(e.error)).length, 2);
+});
+
+test("evaluateAcceptance: unknown kind is unknown, never pass", () => {
+  const r = evaluateAcceptance([{ id: "u", kind: "vibes-are-good" }], {});
+  assert.equal(r.outcome, "unknown");
+  assert.equal(r.machine[0].kind, "vibes-are-good");
+});
+
+test("evaluateAcceptance: command-succeeds wants a workspace when asked to run → unknown", () => {
+  const r = evaluateAcceptance([{ id: "c", kind: "command-succeeds", target: "true" }], {
+    facts: { runCommand: true },
+  });
+  assert.equal(r.outcome, "unknown");
+});
+
+test("evaluateAcceptance: file-contains missing file → unknown", () => {
+  const ws = fs.mkdtempSync(path.join(os.tmpdir(), "acc-miss-"));
+  try {
+    const r = evaluateAcceptance(
+      [{ id: "fc", kind: "file-contains", target: "nope.txt", expect: "x" }],
+      { facts: { workspace: ws } }
+    );
+    assert.equal(r.outcome, "unknown");
+  } finally {
+    fs.rmSync(ws, { recursive: true, force: true });
+  }
+});
+
+test("evaluateAcceptance: file-contains finds an ARCHIVED change under its live path", () => {
+  const ws = fs.mkdtempSync(path.join(os.tmpdir(), "acc-arch-"));
+  try {
+    const dir = path.join(ws, "openspec/changes/archive/2026-01-01-my-change/specs");
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "spec.md"), "# archived OK\n", "utf8");
+    const r = evaluateAcceptance(
+      [{ id: "fc", kind: "file-contains", target: "openspec/changes/my-change/specs/spec.md", expect: "archived OK" }],
+      { facts: { workspace: ws } }
+    );
+    assert.equal(r.outcome, "pass");
+  } finally {
+    fs.rmSync(ws, { recursive: true, force: true });
+  }
+});
