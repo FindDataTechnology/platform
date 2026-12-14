@@ -8,7 +8,9 @@ stories: [us-tide-batch-dispatch]
 
 # Proposal: tide-batch-dispatch
 
-## Why（用户 2026-12-15 判断 + 积压实测）
+## Why
+
+（用户 2026-12-15 判断 + 积压实测）
 
 用户原话：「多个同类 card 合并执行，然后让 lane 的槽位的 harness 调用智能体，
 可以有效的加快执行进度，这个机制能够实现吗？所有可以加快 change 消化的需求应该
