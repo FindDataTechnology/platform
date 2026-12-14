@@ -22,6 +22,9 @@
 //   empty   — ends the turn with no assistant text (the empty-turn failure family)
 //   nope    — exits immediately (the cold-start failure family)
 //   noresume— session/resume answers an error (an ACP agent without resume support)
+//   cancel-park — parks indefinitely until session/cancel arrives (no timeout
+//     fallback); used by the cancel test so the test is signal-driven, not
+//     timing-dependent.
 
 import { createInterface } from "node:readline";
 import { appendFileSync } from "node:fs";
@@ -139,6 +142,9 @@ async function handle(msg) {
           resolve("end_turn");
           return;
         }
+        // cancel-park mode: wait only for cancel, never timeout — makes the
+        // test signal-driven instead of timing-dependent.
+        if (mode === "cancel-park") return;
         setTimeout(() => {
           if (!parked.has(sessionId)) return; // already cancelled
           parked.delete(sessionId);

@@ -45,3 +45,19 @@ is where the flake is owned.
   33aafb736→main 的 web/packages/e2e diff 为空——按构造即 flake（CI 负载下
   的渲染时序），非回归。aggregator 判决「no flake history → regression」在
   记录本条后应转为 flake；再出现时按 standalone 3× 复核。
+- 2026-12-14 known-flaky (e2e): `e2e/resources-page.spec.js` —
+  「the tag gesture edits in place and saves the parsed set」
+  (run 49179038793, snapshot ccad83bd5) `toBeVisible` 5s 超时，
+  无 flake 史。初判「no flake history → regression」；standalone 3× 真跑
+  全绿（34.4s/33.0s/34.9s，exit 0），spec 零 diff（ccad83bd5..HEAD 空）——
+  按仓库既有纪律，3×绿→加台账带证据。CI 红归因 lane 负载 / 渲染时序，
+  非产品回归。
+- 2026-12-14 known-flaky (e2e): `e2e/chat-polish.spec.js` —
+  「8.4 in-session title rename updates the sidebar row」(run 49221540133,
+  snapshot 1b2dec4835) 无 flake 史触发 instant-fail；同轮 13 个在册条目里
+  7 个也红（gate: "6 ran clean, 7 went red"）——共享 lane 整体饿死，
+  8 reds 本就在预算 10 内。standalone 3× 真跑全绿
+  （18.1s/12.5s/12.8s，exit 0），spec 零 diff。证据：
+  `openspec/changes/fix-ci-ci-20261214/notes/chat-polish-standalone-3x.md`。
+  归因 lane 负载，非产品回归；数轮干净后移出台账。完整 3× 记录另见
+  `openspec/changes/fix-ci-ci-20261214/notes/chat-polish-standalone-3x.md`。

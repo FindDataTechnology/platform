@@ -221,27 +221,20 @@ test("[acp] mapping: deltas stream, usage rides the wire, model selection applie
 });
 
 test("[acp] mapping: session/cancel converges the parked turn", async () => {
-  // The agent parks far longer than the cancel round trip: the cancel is
-  // ALWAYS what ends this turn, never the park timer (the 10ms default could
-  // let the turn finish first under load and read as a cancel defect).
+  // Signal-driven: the fake agent parks indefinitely (mode=cancel-park) until
+  // the cancel notification arrives — no park timer race. The small sleep lets
+  // the event loop finish session/new + session/prompt before cancel is sent.
   const adapter = new AcpHarnessAdapter({
     key: "acp-cancel",
-    // 5000→20000→120000 是历史加注：5s/20s 时 cancel 投递在 starved runner 上
-    // 饿死过。但 120s park 的问题相反：它把「cancel 没被投递」和「park 正常」
-    // 搅在同一时间尺度里，病态时烧满 120s（unit-shard 的 per-file 预算 180s
-    // 会被吃掉大半，2026-12-13 shard 6 实测 120.08s 超时）。现在缩回 30s：
-    // 正常 runner 的 cancel round-trip 是毫秒级（park 30s 有 1000× 余量），
-    // 病态时 30s 仍会把「cancel 没到」暴露为失败，但代价只有 30s。
-    // 结构性事实：这个用例证明的是「cancel 消息 → cancelled 结局」的映射，
-    // 不是 cancel 投递的时延界——所以 park 只需要「够长以让 cancel 先到」。
-    spawnSpec: acpSpawnSpec({ env: { FAKE_ACP_PARK_MS: "30000" } }),
+    spawnSpec: acpSpawnSpec({ mode: "cancel-park" }),
     log: { log() {}, warn() {}, error() {} },
   });
   await adapter.start();
   try {
     const p = adapter.turn("cancel-s1", "hello");
-    await sleep(3); // let the prompt park at the agent
-    await adapter.request("session/cancel", { sessionId: "cancel-s1" });
+    await sleep(50); // let session/new + session/prompt reach the agent
+    const cancelRes = await adapter.request("session/cancel", { sessionId: "cancel-s1" });
+    assert.equal(cancelRes.ok, true, "the cancel lane acknowledged the request");
     const out = await p;
     assert.equal(out.cancelled, true, "the cancelled stopReason surfaces as the cancelled outcome");
   } finally {
