@@ -1,0 +1,29 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-no-deliverable-escalation
+    files:
+      - scripts/tide-run-backlog.mjs
+      - lib/no-deliverable-escalation.js
+      - lib/no-deliverable-escalation.test.js
+    acceptance:
+      - id: escalation-unit
+        kind: command-succeeds
+        command: node --test lib/no-deliverable-escalation.test.js
+        note: "纯函数 shouldEscalateHarness：最近事件序列 [opening_only, opening_only] → true；[opening_only, deliverable] → false；[空] → false；阈值可配。resolveCardHarness 接线后 declared/tiering/rolePref 都被替换为 claude，via=no-deliverable-escalation"
+      - id: escalation-event
+        kind: command-succeeds
+        command: node --test lib/no-deliverable-escalation.test.js
+        note: "换人时写 task.harness_escalated 事件的接线断言（事件构造纯函数 escalateEvent(taskId, from, streak)）"
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-no-deliverable-escalation
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: real-card-escalates
+        kind: command-succeeds
+        command: node scripts/tide-inspect.mjs --json
+        note: "真跑判据：台账里存在至少一张卡，其最近 2 条 task.convergence 为 opening_only，且下一次 task.harness_escalated 事件的 to=claude（事件写入由 1.1 落地后自然产生；本卡验证事件真实存在）"
