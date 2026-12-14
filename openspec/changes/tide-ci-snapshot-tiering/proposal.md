@@ -11,10 +11,10 @@ story_exempt_reason: "CI 判据架构（快照分级），机制面 change，产
 
 ## Why（实测三案）
 
-1. **51439b6f8**：CI 主套（unit/lint/e2e）、image、image-build-check、app-e2e 全绿，
-   唯一红是 app-build 的 iOS job（`expo-updates` Generate resources 脚本，
-   `Cannot find module 'expo-dev-client/package.json'`）——52 张等 ci 的卡全部继续
-   冻结，包括交付面完全无关（lib/、tide 仓）的卡。
+1. **51439b6f8（归属修正）**：该案 iOS app-build 红实为 **schedule 触发**
+   （event=schedule，07:13Z），已由协调岗的 filterSnapshotRuns 修复覆盖——
+   schedule 不进绿判据。tiering 的靶子是**同一形态在 push 面**（产品套被 push
+   触发且红），见第 2 案。
 2. **TCR 504 案**（12-14 凌晨）：image-build-check 的 registry 瞬态红冻结全仓卡，
    后来靠手动 rerun 解。
 3. **日频红案**（reader 注释 12-13）：nightly 红曾让 52 张 ci-wait 卡整晚冻结，已用
