@@ -1,0 +1,48 @@
+# 12-14 通夜机制修复 → 蓝图新故事的场景证据声明（openspec: story-evidence-binding）。
+# 每条 target 都是本夜落地并已绿的回归测试；判官岗重跑即产出 <story>.<scenario> 证据。
+scenarios:
+  - story: us-tide-aging-no-starvation
+    scenario: A1
+    kind: command-succeeds
+    target: node --test scripts/test-tide-lane-slug.mjs
+    expect: "pass 6"
+  - story: us-tide-supersede-retires-ghosts
+    scenario: A1
+    kind: command-succeeds
+    target: node --test scripts/test-tide-legacy-card-supersede.mjs
+    expect: "pass 12"
+  - story: us-tide-supersede-retires-ghosts
+    scenario: A2
+    kind: command-succeeds
+    target: node --test scripts/test-tide-legacy-card-supersede.mjs
+    expect: "pass 12"
+  - story: us-tide-judge-file-reachable
+    scenario: A1
+    kind: command-succeeds
+    target: node --test server/tide-task-plan.test.js
+    expect: "pass 54"
+  - story: us-tide-judge-file-reachable
+    scenario: A2
+    kind: command-succeeds
+    target: node --test server/tide-task-plan.test.js
+    expect: "pass 54"
+  - story: us-tide-worktree-per-change
+    scenario: A1
+    kind: command-succeeds
+    target: node --test scripts/test-tide-lane-slug.mjs
+    expect: "pass 6"
+  - story: us-tide-worktree-per-change
+    scenario: A2
+    kind: command-succeeds
+    target: node --test scripts/test-tide-commit-during-merge.mjs
+    expect: "pass 2"
+  - story: us-tide-reader-judges-what-matters
+    scenario: A1
+    kind: command-succeeds
+    target: node --test scripts/test-tide-ci-rerun.mjs
+    expect: "pass 21"
+  - story: us-tide-reader-judges-what-matters
+    scenario: A2
+    kind: command-succeeds
+    target: node --test scripts/test-tide-ci-rerun.mjs
+    expect: "pass 21"

@@ -1,0 +1,23 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-blueprint-evidence
+    files:
+      - openspec/changes/tide-blueprint-evidence/acceptance.yaml
+    acceptance:
+      - id: decl-valid
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs tide-blueprint-evidence
+    cls: codeable
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-blueprint-evidence
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: reviewed
+        kind: command-succeeds
+        command: npx openspec validate tide-blueprint-evidence --strict
+    cls: codeable

@@ -13,7 +13,7 @@
 # 只含本文件；单侧挂链接会让 `check-product-blueprint changes --strict` 判红。
 # 故事↔change 的接线留给后续卡（补各 change proposal 的 stories: 后在此登记）。
 schema: product-blueprint/v1
-version: 8
+version: 9
 updated: 2026-12-14
 
 vision: >-
@@ -332,7 +332,8 @@ user_stories:
     status: ready
     roles: [r-operator]
     links:
-      changes: []
+      changes: 
+        - tide-blueprint-evidence
     acceptance:
       - id: A1
         given: 两个同 mode 的 change，A 的最近卡片活动在 45 小时前、B 在 1 小时前
@@ -353,6 +354,7 @@ user_stories:
     links:
       changes:
         - tide-legacy-card-supersede
+        - tide-blueprint-evidence
     acceptance:
       - id: A1
         given: 一个 change 同时有 plan 编号卡（--1.1 等）与 legacy 占位卡（--review/--verify）在 queued
@@ -371,7 +373,9 @@ user_stories:
     status: ready
     roles: [r-proposer, r-reviewer]
     links:
-      changes: []
+      changes: 
+        - tide-blueprint-evidence
+        - tide-blueprint-evidence
     acceptance:
       - id: A1
         given: 一个 plan 的 verify 卡 acceptance 引用 scripts/foo.mjs，而所有 implement 卡的 files 都不覆盖它、该文件也不存在
@@ -412,6 +416,7 @@ user_stories:
       changes:
         - fix-ci-ci-20261214
         - tide-ci-snapshot-tiering
+        - tide-blueprint-evidence
     acceptance:
       - id: A1
         given: 一个 commit 的 check-runs 同时含 push 触发的全绿套件与 schedule 触发的红 workflow
@@ -430,7 +435,9 @@ user_stories:
     status: ready
     roles: [r-worker, r-steward]
     links:
-      changes: []
+      changes: 
+        - tide-blueprint-evidence
+        - tide-blueprint-evidence
     acceptance:
       - id: A1
         given: 两个日期后缀 change（fix-ci-ci-20261213 / -20261214）
@@ -461,6 +468,9 @@ user_stories:
         then: "fix-ci-<workflow>-<date> 的卡在列且能追到 run 链接——判官红不漏成空白"
 
 history:
+  - version: 9
+    date: 2026-12-14
+    note: 新故事挂上承载 change tide-blueprint-evidence（acceptance.yaml 场景声明把 5 条新故事的判据绑到本夜已绿的回归测试，真判官岗跑一轮后故事结转 verified）——用户定调「实现 tide 的蓝图」的第一步。
   - version: 8
     date: 2026-12-14
     note: 覆盖补全（用户 12-14 定调「让 tide 覆盖系统所有领域」）+ 修复 v7 遗留的空 links.changes；新增七条故事：排序老化反饥饿 / 幽灵卡退役不误伤 / 判官文件可达 / 本地+云端浏览器证据 / 判官按交付面与触发面判 / lane 独立树与 merge 收尾 / 舰队一屏可读——全部来自 12-14 通夜实证的机制面
