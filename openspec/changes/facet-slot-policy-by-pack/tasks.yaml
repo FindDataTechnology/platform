@@ -3,6 +3,9 @@ tasks:
     kind: implement
     role: tide-implementer
     change: facet-slot-policy-by-pack
+    # 2026-12-15 09:50（operator）：1.1/1.2 连续 doubao 20min 超时零交付；换人机制
+    # 未落地前，卡级声明 claude（同 rework-inline 1.1 的处置）。
+    harness: claude
     files:
       - facet/cli/harness-config.mjs
       - lib/wave-ledger.js
@@ -22,6 +25,7 @@ tasks:
     role: tide-implementer
     change: facet-slot-policy-by-pack
     needs: ["1.1"]
+    harness: claude
     files:
       - facet/cli/harness-config.mjs
       - facet/cli/harness-config.test.mjs
