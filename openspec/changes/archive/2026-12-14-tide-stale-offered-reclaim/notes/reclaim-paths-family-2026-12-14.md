@@ -54,6 +54,15 @@ no-idle-spin-rounds，四路径全覆盖后仍复现）。修：planPath 优先*
   implementIds 排除 cancelled + 空 redo skip，20 拍 19 次零工作 lane 实证）。
 - 新增任何「碰行」或「派 lane」路径时，两面对称补齐，缺一即漏。
 
+## 守卫校准律（2026-12-14 自我纠错一例）
+
+守卫作用面要按「该面派发的命令是否绕过下层守卫」逐面校准：rework 面派发带
+`--force-redo`，按设计**绕过** runner 的树未变 skip——所以 rework 的 no-op 判据
+只该拦「redo 集为空」（没有任何可派目标），不该拦「redo 全 blocked」（那正是
+force-redo 存在的理由：acceptance 永不过的 blocked implement 卡需要重跑）。
+over-broad 版本把 add-collector-repo-gates--1.1 饿 5.7 小时。**守卫收得太宽 =
+新的饿死源**。
+
 ## 责任钢要（写测试时背）
 
 - 任何「等待/跳过」类判据：问清 **MUST NOT 跳过的条件**（真红不得当等待）。
