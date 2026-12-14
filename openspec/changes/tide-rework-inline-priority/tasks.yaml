@@ -9,12 +9,16 @@ tasks:
     acceptance:
       - id: mixed-rank-rework-first
         kind: command-succeeds
-        command: node --test scripts/test-tide-drive.mjs
-        note: "混排判据：构造 rework×2 + pool×3 候选（总数 5 > limit 3），rankDispatchable 截断后 slice 内 rework 候选全部先于 pool；负例：无 blocked review/verify 的 change 不产生 rework 候选。推进 planRound 在非 --rework 轮也产出 rework 候选（谓词复用现有 blockedJudgement/verdictBlocked/staleBlockedImplement 逻辑，Delegate 或抽纯函数，不复制三分支）。"
+        # 2026-12-15 修（假 done 实证）：原判据锚「既有 42 测全绿」+ note 里的断言
+        # 从未被执行——turn_timeout 的空交付照样 pass。判据必须锚新断言：
+        # 测试名含 mixed-rank 的用例存在且全量测试绿（断言在用例内，红即 fail）。
+        command: node --test --test-name-pattern="mixed-rank" scripts/test-tide-drive.mjs
+        note: "混排判据（在测试文件里落成真实用例）：构造 rework×2 + pool×3 候选（总数 5 > limit 3），rankDispatchable 截断后 slice 内 rework 候选全部先于 pool；负例：无 blocked review/verify 的 change 不产生 rework 候选。node --test 的 -name-pattern 在无匹配用例时 exit 非零（0 tests 不算绿）。"
       - id: dry-run-shows-rework-row
         kind: command-succeeds
-        command: node scripts/tide.mjs drive --dry-run --json
-        note: "真台账探针：当前台账 20+ 张 blocked 判词卡，主轮 dry-run 输出必须出现至少一行 mode=rework 的 planned 项（判据在真实数据上必然可触发）。"
+        # 同一修的第二个判据：断言写进命令本体，不藏在 note。
+        command: bash -c 'node scripts/tide.mjs drive --dry-run --json 2>/dev/null | grep -q "\"mode\": *\"rework\""'
+        note: "真台账探针：当前台账 40+ 张 blocked 判词卡，主轮 dry-run 的 planned 里必须出现 mode=rework 项；grep 无命中即 exit 1 判红。"
     cls: codeable
   - id: "2.1"
     kind: review
