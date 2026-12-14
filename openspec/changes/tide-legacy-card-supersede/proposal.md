@@ -1,6 +1,11 @@
 ---
-stories: [us-tide-ledger-answers-anytime]
+stories: [us-tide-supersede-retires-ghosts, us-tide-ledger-answers-anytime]
 ---
+
+## Stories
+
+- us-tide-supersede-retires-ghosts — 被分卡取代的旧形态卡自动退役，且不得误伤活卡
+- us-tide-ledger-answers-anytime — 任何时刻能从台账答出谁在跑什么、卡在哪。
 
 # Proposal: tide-legacy-card-supersede
 

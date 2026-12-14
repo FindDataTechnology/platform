@@ -2,6 +2,10 @@
 stories: [us-tide-budget-and-whitelist]
 ---
 
+## Stories
+
+- us-tide-budget-and-whitelist — 串行 lane 的排队卡不得虚占 live 槽
+
 # Proposal: tide-budget-slot-discipline
 
 ## Why

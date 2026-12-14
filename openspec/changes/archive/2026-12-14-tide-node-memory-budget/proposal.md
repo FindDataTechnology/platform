@@ -1,6 +1,10 @@
 ---
 stories: [us-node-memory-budget]
 ---
+## Stories
+
+- us-node-memory-budget — 节点内存预算
+
 # Proposal: tide-node-memory-budget
 
 ## Why（用户 2026-12-13；24h 内两次整机失联的根因）

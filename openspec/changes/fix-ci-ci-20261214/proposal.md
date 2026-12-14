@@ -1,6 +1,11 @@
 ---
-stories: [us-tide-ci-verdict-per-delivery]
+stories: [us-tide-ci-verdict-per-delivery, us-tide-reader-judges-what-matters]
 ---
+
+## Stories
+
+- us-tide-ci-verdict-per-delivery — CI 判据按交付面分级——无关模块的红不挡本卡，schedule 面不进判词
+- us-tide-reader-judges-what-matters — CI 判官按交付面与触发面判——等待不是红，无关面不挡卡
 
 # Proposal: fix-ci-ci-20261214
 
