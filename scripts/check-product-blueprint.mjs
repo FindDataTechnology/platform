@@ -361,7 +361,7 @@ export function check({ root = DEFAULT_ROOT, strict = false, files = null, chang
       } catch (err) {
         errors.push({ code: "ACCEPTANCE_DECL_UNREADABLE", file: `openspec/changes/${row.changeId}/acceptance.yaml`, message: String(err?.message ?? err) });
       }
-      const result = validateChangeStoryDeclaration({ changeId: row.changeId, proposalText: row.proposalText, created: row.created });
+      const result = validateChangeStoryDeclaration({ changeId: row.changeId, proposalText: row.proposalText, created: row.created, archived: row.archived === true });
       errors.push(...result.errors.map((e) => ({ ...e, file: `openspec/changes/${row.changeId}/proposal.md` })));
       warnings.push(...result.warnings.map((e) => ({ ...e, file: `openspec/changes/${row.changeId}/proposal.md` })));
       return { ...result.declaration, archived: row.archived, legacy: result.legacy, ok: result.ok };
