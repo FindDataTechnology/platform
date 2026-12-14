@@ -447,7 +447,31 @@ export function planRound({ changes, rework = false, firstDispatch = false, stew
       // Stale-blocked implement cards join the redo set: old rows are reclaimed
       // in place by reclaimDecision ("reclaim" for any non-done status).
       const staleIds = staleBlockedImplement.map((t) => t.taskId);
-      launch.push({ changeId: c.changeId, mode: "rework", redo: [...new Set([...(c.implementIds ?? []), ...staleIds])], priority: c.priority ?? 0 });
+      const redo = [...new Set([...(c.implementIds ?? []), ...staleIds])];
+      // Fourth surface of the tree-unchanged guard: every redo target that is
+      // BLOCKED while the tree has not moved will be skipped inside the lane
+      // (reclaimDecision → skip_blocked), so the launch can only spawn-and-exit
+      // — measured 2026-12-14: add-acp-turn-watchdog picked in 19 of the last
+      // 20 rework rounds (one zero-work lane every ~3 min; its 4.2/--review
+      // stuck blocked with an unchanged tree). Launch only when at least one
+      // redo target can actually run.
+      const blockedNow = new Set(c.blockedTaskIds ?? []);
+      const actionableRedo = c.treeChangedSince === false
+        ? redo.filter((id) => !blockedNow.has(id))
+        : redo;
+      if (redo.length > 0 && actionableRedo.length === 0) {
+        skip.push({ changeId: c.changeId, reason: "rework targets all blocked with unchanged tree (lane would no-op)" });
+        continue;
+      }
+      // Empty redo + blocked judgement + unchanged tree: the lane's ONLY work
+      // would be judging cards the runner immediately skip_blocked — a
+      // spawn-and-exit tick (add-acp-turn-watchdog measured in 19 of 20
+      // rounds 2026-12-14). A tree change reopens it (rejudge on new code).
+      if (redo.length === 0 && blockedJudgement.length > 0 && c.treeChangedSince === false) {
+        skip.push({ changeId: c.changeId, reason: "blocked judgement with no redo targets, tree unchanged (judge would re-block)" });
+        continue;
+      }
+      launch.push({ changeId: c.changeId, mode: "rework", redo, priority: c.priority ?? 0 });
       continue;
     }
     const live = (c.cards ?? []).filter((t) => ["ready", "queued", "offered"].includes(t.status));
@@ -719,7 +743,11 @@ async function main() {
         WHERE change_id='${changeId.replace(/'/g, "''")}'
           AND COALESCE(kind,'implement')='implement'
           AND task_id NOT LIKE '%--merge'
-          AND status != 'done'`,
+          -- Terminal facts are not redo targets. Cancelled matters: a
+          -- superseded legacy card (task.legacy_card_superseded) is cancelled,
+          -- and treating it as rework-able kept add-acp-turn-watchdog picked
+          -- as a zero-work rework lane 19 of 20 rounds (measured 2026-12-14).
+          AND status NOT IN ('done','cancelled')`,
     );
     const priority = Number(sql(
       `SELECT COALESCE(MAX(priority),0) FROM task_ledger WHERE change_id='${changeId.replace(/'/g, "''")}'`,
