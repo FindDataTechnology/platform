@@ -118,7 +118,17 @@ import { buildCiNotApplicableProbe, NO_CI_PREDICATE_REASON } from "../server/tid
 // 交付提交（tide-worker-commit-discipline）：过滤用 gate 的同一把尺子，卡片
 // 字段名用 TASK_FIELDS 的唯一写法——手写 "fileWhitelist" 只能错一次，而错了
 // 一次就是「白名单过滤失效，越界文件被补进 commit」。
-import { fileInWhitelist } from "../server/tide-convergence.js";
+// acp-turn-watchdog 3.1: the structured turn-failure envelope is read BEFORE
+// any text classification — a watchdog cancellation is a verdict about the
+// turn, not an environment blip to be retried.
+import {
+  fileInWhitelist,
+  isTurnStalled,
+  settleReasonLabel,
+  TURN_STALLED_CODE,
+  turnFailureOf,
+  turnStallDetailOf,
+} from "../server/tide-convergence.js";
 import { TASK_FIELDS } from "../server/tide-task-fields.js";
 // 段常驻 worker（tide-card-flow-pipeline 3.4）：策略与事件形状在 lib 里，
 // 这里只做会话 admit/close 与台账落事件——lib 不认识 wave-ledger。
@@ -2631,6 +2641,74 @@ export function runMergeAdmit({
   }
 }
 
+/**
+ * Settle ONE `TURN_STALLED` turn (acp-turn-watchdog 3.1) — pure decision, IO
+ * injected.
+ *
+ * Why the settle is written here and not left to dispatch: `dispatchTask`'s
+ * catch can only name a member of the ledger's closed terminal set, and
+ * `reasonOf()` (server/tide-dispatch.js:149) has no stall branch — left to it a
+ * stall lands `failed`, i.e. a dead end inside the failure denominator, for a
+ * turn the agent never got to run. So this mirrors what `turn_timeout` records
+ * (server/tide-dispatch.js:661-694): terminal word `incomplete` (ready,
+ * re-runnable, never a failure) carrying `turnOutcome: "turn_stalled"` and the
+ * read-face label in evidence. The claim closes exactly once; dispatch's own
+ * settle afterwards is the documented `claim_not_active` no-op.
+ *
+ * `settle`/`record` are injected because the ledger module is imported
+ * dynamically inside main() (the bundled single-file build must not load it at
+ * import time) — same rule as `roleProductGateOf`'s readers.
+ */
+export function settleTurnStalledTask({
+  taskId,
+  attempt = 1,
+  failure = null,
+  exitCode = null,
+  settle = null,
+  record = null,
+  now = () => Date.now(),
+  log = () => {},
+} = {}) {
+  const stalled = turnStallDetailOf(failure);
+  const label = settleReasonLabel("turn_stalled");
+  const detail = {
+    code: failure?.code ?? TURN_STALLED_CODE,
+    ...stalled,
+    exitCode,
+    label,
+  };
+  if (typeof record === "function") {
+    record(taskId, "task.turn_stalled", { attempt, detail, now: now() });
+  }
+  log(`[tide-run-backlog] ${taskId}: 回合停摆（${stalled.reason}，静默 ${stalled.silentMs ?? "?"}ms，最后更新 ${stalled.lastUpdate ?? "无"}）——settle turn_stalled，不进环境重试阶梯（静默不是抖动）`);
+  const settled = typeof settle === "function"
+    ? settle(taskId, {
+      reason: "incomplete",
+      evidenceRef: {
+        runner: "facet-chat",
+        attempt,
+        turnOutcome: "turn_stalled",
+        code: detail.code,
+        stalled,
+        label,
+        error: stalled.message,
+      },
+      now: now(),
+    })
+    : { ok: false, code: "settle_writer_missing" };
+  const err = new Error(`facet chat turn stalled (${stalled.reason}): ${stalled.message ?? "no progress"}`);
+  err.code = detail.code;
+  err.stalled = stalled;
+  err.turnOutcome = "turn_stalled";
+  err.settleReason = "turn_stalled";
+  // Belt for the case the settle above did NOT land (claim lost, db gone):
+  // dispatch then settles from the closed set, and `interrupted` is the honest
+  // member — the watchdog stopped the turn from outside; ready, never a failed
+  // card. (`failed` would count a stalled agent as the card's own failure.)
+  err.interrupted = true;
+  return { err, settled, stalled, detail, label };
+}
+
 export async function main(argv = process.argv.slice(2)) {
 function arg(name, fallback = null) {
   const i = argv.indexOf(`--${name}`);
@@ -3953,6 +4031,39 @@ function facetChatRunner() {
         if (turn.error) throw new Error(`facet chat spawn failed: ${turn.error}`);
         if (turn.code !== 0) {
           const detail = `${turn.stderr || turn.stdout || ""}`.slice(0, 400);
+          // ── acp-turn-watchdog 3.1: the structured code judges first ─────────
+          // `facet chat --json` writes `{ok:false, error:{code, …}}` as its last
+          // line on a failed turn (2.1). Read it BEFORE the text regex and the
+          // structural probe: a turn the adapter's watchdog cancelled made no
+          // progress by definition, so the structural probe ("nothing changed")
+          // is TRUE for it and the text regex is a coin flip — that is exactly
+          // how silence used to be re-bought twice through the env ladder
+          // (ENV_KILL_ATTEMPTS × the whole stall window).
+          //
+          // A stall is NOT an environment blip and NOT a quality verdict on the
+          // card: settle it as `turn_stalled` at the same layer `turn_timeout`
+          // lives (evidence `turnOutcome` + read-face label; the ledger's
+          // terminal word stays `incomplete`, the closed set is pinned by
+          // lib/turn-claim.js and this change must not widen it). No env
+          // retry: re-running the same silence only spends the window again.
+          const failure = turnFailureOf(turn.stdout);
+          if (isTurnStalled(failure)) {
+            const { err, settled } = settleTurnStalledTask({
+              taskId: task.taskId,
+              attempt: attemptNo,
+              failure,
+              exitCode: turn.code ?? null,
+              settle: settleTask,
+              record: recordTaskEvent,
+              log: (line) => console.error(line),
+            });
+            if (settled?.ok !== true) {
+              // Do not pretend the settle happened: the throw below still ends
+              // the turn, and dispatch's own settle is the fallback.
+              console.error(`[tide-run-backlog] ${task.taskId}: turn_stalled 结算未落（${settled?.code ?? "unknown"}）——交 dispatch 兜底`);
+            }
+            throw err;
+          }
           // F36 (b7 root cause, 16:01 wave): an ACP session killed from outside
           // (account logout, CLI upgrade, transient infra) exits code 4 AFTER
           // the turn started — the one non-zero path that had no retry, so one

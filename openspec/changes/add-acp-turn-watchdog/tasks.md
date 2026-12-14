@@ -32,13 +32,30 @@
 
 ## 3. tide 侧的结算与证据
 
-- [ ] 3.1 `scripts/tide-run-backlog.mjs`：失败分支先解析 stdout 最后一行 JSON 的 `error.code`；
+- [x] 3.1 `scripts/tide-run-backlog.mjs`：失败分支先解析 stdout 最后一行 JSON 的 `error.code`；
       `TURN_STALLED` → settle `turn_stalled` + `task_events` `task.turn_stalled`
       （`detail` 带 `reason/silentMs/lastUpdate`），且**跳过** `envKillByText`/`envKillByStructure`
       的重试阶梯；其他 code 走既有判定。`server/tide-convergence.js` 的 `settleReasonLabel`
       加 `turn_stalled` 一行。
       验证：`node --test server/tide-convergence.test.js`（若无则以 `node -e` 断言 label 非空）
       + 新用例覆盖「TURN_STALLED 不重试 / ACP_ERROR 仍重试」两臂。
+      **实施**：`server/tide-convergence.js:283` 加 `turn_stalled` 一行；`:302-370` 新增纯件
+      `TURN_STALLED_CODE` / `turnFailureOf`（自 stdout 末尾反扫 `{ok:false,error:{code,…}}`，
+      数字 code 原样保留、无 code 回退 `TURN_FAILED`）/ `isTurnStalled`（只认 code，不做文本匹配）/
+      `turnStallDetailOf`（缺字段留 null，不编数）。`scripts/tide-run-backlog.mjs:3412-3428` 失败分支
+      先读结构化 code，命中即走 `settleTurnStalledTask`（`:2116-2160`）并 `throw`——envKill 阶梯
+      在这条路径上根本不被求值；其他 code 逐字节走既有 `envKillByText/envKillByStructure`。
+      **结算层归属**：台账终态词表是闭集（`lib/turn-claim.js:35`，`scripts/test-turn-claim.mjs:84`
+      钉死 deepEqual），且 `reasonOf()`（`server/tide-dispatch.js:149`）没有 stall 分支——照
+      `turn_timeout` 的同一层记（`server/tide-dispatch.js:661-694`）：终态词 `incomplete`（ready、
+      可重跑、不计失败）+ evidence `turnOutcome:'turn_stalled'` + `label`。先结算再抛，dispatch 的
+      迟到结算落 `claim_not_active`（no-op），`err.interrupted=true` 只作未结算时的兜底。
+      **验证**：`node --test server/tide-convergence.test.js` → tests 18 / pass 18 / fail 0；
+      台账真跑（临时 db + 真 `dispatchTask`）→ status `ready`、`evidenceRef.turnOutcome='turn_stalled'`、
+      `task.settled` reason `incomplete`、`task.turn_stalled` 事件 detail=`{reason:'stall',silentMs:203,
+      lastUpdate:null,…}`；负向对照：同分支收到 `{code:'ACP_ERROR'}` 不命中、普通错误仍 settle `failed`。
+      **未入库项**：本卡白名单不含 `server/tide-convergence.test.js`，新增两臂用例只能出库真跑
+      （/tmp 脚本 12/12），须由拥有测试文件的卡补进 `test/`。
 
 ## 4. 审核与验证
 
