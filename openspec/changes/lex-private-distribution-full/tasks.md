@@ -44,6 +44,10 @@
 - 新增 CI 工作流 `.github/workflows/lex-offline-kit-tests.yml`：push/PR 命中本 change 目录（`openspec/changes/lex-private-distribution-full/**` 与仓根 `docker-compose.lex-full.yaml`）时跑上述两套套件——消除「CI 结构性 no-run」的判据缺口（审核 should-fix 1）。工作流 YAML 经 js-yaml 与 PyYAML 解析通过，与本仓既有 workflow 同式。**注意：本机不推公开仓，CI 实际出 run 须由分支推送到有 Actions 的公开仓后验证。**
 - 环境门任务（0.2/0.3/1.1/1.2/2.1/3.1/3.2/4.1/5.1/5.2 的实测项）全部保持未勾，阻塞项与解除条件不变，如实报 BLOCKED（needs-environment）。
 
+## 本轮复跑（2026-12-15，波次 backlog-1797287552587-h7cb1u，基线 0fc791efa）
+
+**代码侧本轮（第 11 轮，复现轮）**：`git diff 0fc791efa -- . ':!openspec'` 为空——零 diff，不重写交付物。全 kit 复跑绿：单测 `suites=10 failed=0 tests=255`、shell `shell_suites=5 failed=0 assertions=49`；strict EXIT=0；仓根 compose 与模板 sha256 逐字节一致（`fab0f7eb5aa9…`）。`.github/workflows/lex-offline-kit-tests.yml` 本轮已入白名单（`.github/workflows/`），待 gate 收录；收录前 CI 判据仍结构性 no-run。证据：`notes/verify-20261215-r11-reenact.md`。环境门任务全部保持未勾，阻塞与解除条件不变。
+
 ## 复核证据（0.1）
 
 复核记录：`reports/0.1-lineage-gate-review.md`（2026-12-06）。事实源 `law-bench-internal@9969d75`、
