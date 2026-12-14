@@ -127,10 +127,12 @@ ${evidence}
     change: ${fix.changeId}
     # An implement card MUST name its files (12-13: the plan gate refuses an
     # empty whitelist — no judgeable scope, and the harness tiering cannot see
-    # the card's size). A CI repair touches whatever the failing workflow
-    # builds, so the workflow file itself is the honest declared scope; the
-    # implementer narrows it further in its delivery.
-    files: [${fix.path ? JSON.stringify(fix.path) : "'.github/workflows/'"}]
+    # the card's size). The workflow file alone starved a whole card before:
+    # the real repair surface for a red is the failing TEST tree (e2e/ or the
+    # unit shard files), and 63 deliveries were judged outside_whitelist
+    # (fix-ci-ci-20261213's note, 12-14). Declare all three faces; the
+    # implementer narrows further in its delivery.
+    files: [${[".github/workflows/", "e2e/", "scripts/", "test/", ...(fix.path && !fix.path.startsWith(".github/workflows/") ? [fix.path] : [])].map((v) => JSON.stringify(v)).join(", ")}]
     priority: 10
     acceptance:
       - id: failure-evidence-read

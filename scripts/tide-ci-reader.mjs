@@ -161,7 +161,12 @@ function fileJudgeFixes(checks, snap) {
     try {
       const meta = JSON.parse(gh(["api", `repos/${REPO_SLUG}/actions/runs/${entry.runId}`, "--jq", '{name: .name, path: .path}']));
       if (meta?.name) entry.workflow = meta.name;
-      if (meta?.path) entry.path = meta.path.replace(/^\.github\/workflows\//, "");
+      // Keep the FULL repo-relative path: the plan template uses it as the
+      // implement card's file whitelist, and a stripped "ci.yml" can never
+      // match ".github/workflows/ci.yml" in a delivery diff — every fix-ci
+      // implementer round was judged outside_whitelist and starved (measured
+      // 2026-12-14: fix-ci-ci-20261214 filed with files:["ci.yml"]).
+      if (meta?.path) entry.path = meta.path;
       entry.jobs = []; // job-level names no longer meaningful once the workflow is known
     } catch { /* fall back to the check-run name */ }
   }
