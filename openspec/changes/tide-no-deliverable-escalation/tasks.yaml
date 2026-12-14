@@ -3,6 +3,10 @@ tasks:
     kind: implement
     role: tide-implementer
     change: tide-no-deliverable-escalation
+    # 卡片声明 claude：doubao 20min 死线已实锤做不完（2026-12-14 20:02 turn_timeout，
+    # 0 文件）。这正是本 change 要实现的行为（连续不出活→换人），机制未上线前
+    # 由计划层先做一次——与 judge-right-tree 1.1 的 declared harness 同形态。
+    harness: claude
     files:
       - scripts/tide-run-backlog.mjs
       - lib/no-deliverable-escalation.js
