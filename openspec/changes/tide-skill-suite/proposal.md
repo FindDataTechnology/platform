@@ -1,6 +1,5 @@
 ---
-story: none
-story_exempt_reason: "skill 套件（人机协同面），产品故事由 tide-dashboard 与各域蓝图承接"
+stories: [us-tide-harness-usage-skill]
 ---
 
 # Proposal: tide-skill-suite — 岗位对话 / 全流程管控 / 调研与蓝图管理

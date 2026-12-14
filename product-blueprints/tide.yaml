@@ -106,6 +106,7 @@ user_stories:
     links:
       changes:
         - tide-deliverable-must-be-reachable
+        - tide-blocked-reclaim-guard
     acceptance:
       - id: A1
         given: 一张已领取的实施卡
@@ -127,6 +128,7 @@ user_stories:
       changes:
         - tide-ci-ancestry-resolve
         - tide-reader-env-gated-coverage
+        - tide-regate-block-transition
     acceptance:
       - id: A1
         given: 一张已 settle 的实施卡
@@ -152,6 +154,9 @@ user_stories:
     so_that: 合并是岗位职责而不是人情，协调者不能凭一句「看着没问题」手 merge
     status: ready
     roles: [r-steward, r-reviewer]
+    links:
+      changes:
+        - tide-steward-two-tier-close
     acceptance:
       - id: A1
         given: 一个三行齐备且 verdict 全 pass 的 change（实例：expose-tide-merge-admission）
@@ -173,6 +178,9 @@ user_stories:
     so_that: 进度与阻塞是台账事实，不是某个人的口头汇报
     status: ready
     roles: [r-operator, r-steward]
+    links:
+      changes:
+        - tide-legacy-card-supersede
     acceptance:
       - id: A1
         given: 台账 ~/.facet/tide.db 存在且有波次
@@ -231,6 +239,8 @@ user_stories:
     so_that: 连「给 tide 立蓝图」这件事也遵守 tide 自己的流程，而不是例外
     status: ready
     roles: [r-operator, r-proposer]
+    links:
+      changes:
     acceptance:
       - id: A1
         given: 仓内 product-blueprints/*.yaml（含本文件）
@@ -257,6 +267,7 @@ user_stories:
     links:
       changes:
         - add-tide-harness-usage-skill
+        - tide-skill-suite
     acceptance:
       - id: A1
         given: 安装含本技能的 tide 引导包
@@ -271,6 +282,47 @@ user_stories:
         when: 观察 session_budget 的 open 行与 task_ledger 的 running 行（`tide budget status --json` 对照 `tide list --status running`）
         then: open 会话数 = 真在跑的卡数（排队卡不占 live 槽）；2026-12-13 实测 11 open vs 7 running（4 个排队卡虚占槽、free=0 饿死 26 张 offered 卡）即判红
 
+
+  - id: us-tide-task-pool-decoupled
+    title: 任务池与槽位解耦——任务聚合成批，槽位启动时才占
+    as_a: 操作者
+    i_want: 任务按角色批化（实施 1-3 卡、review/verify 1-5 卡、CI 修复 ≤10 卡），进任务队列；槽位是纯执行容量，任务启动才进槽
+    so_that: 槽位不再被「整 change 等待中」的空壳 lane 占着，池子可派工作量能持续喂满槽位
+    status: ready
+    roles: [r-operator]
+    links:
+      changes:
+        - tide-task-pool
+    acceptance:
+      - id: A1
+        given: 任务池代码已合入（lib/task-pool.mjs + tide pool list 可用）
+        when: 构造 40 张可派卡横跨 20 change 且 18 槽空闲，跑一轮池派发
+        then: "18 槽在 5 分钟内全部被启动，每个任务携带 ≥1 张真可派卡；台账无「零可派卡任务」启动记录；对照旧 lane=change 直派，空转 lane 计数下降"
+      - id: A2
+        given: 某 change 的全部卡处于 needs-blocked 或等外部判词
+        when: 跑池派发
+        then: "该 change 不产生可启动任务、不占用任何槽位（负例：旧路径会为它起 lane 零工作退出——新路径下该行为 MUST NOT 出现）"
+
+  - id: us-tide-ci-verdict-per-delivery
+    title: CI 判据按交付面分级——无关模块的红不挡本卡，schedule 面不进判词
+    as_a: 操作者
+    i_want: 快照绿判定分门槛套（ci.yml 全卡强制）与产品套（app-build/image 等，只挡交付面相关的卡）；schedule 触发的 workflow 不参与判词
+    so_that: 最慢最脆的产品构建（iOS/APK）红了不再冻结全仓判词，无关卡照常结算
+    status: ready
+    roles: [r-operator]
+    links:
+      changes:
+        - tide-ci-snapshot-tiering
+        - fix-ci-ci-20261214
+    acceptance:
+      - id: A1
+        given: 快照门槛套全绿 + app-build 红，某卡交付 lib/*.mjs
+        when: 跑 reader 的卡级判词
+        then: "该卡 ci gate 判 pass；交付 app/** 的卡仍 blocked；旧行为「全部卡一起 blocked」不再出现"
+      - id: A2
+        given: 快照门槛套任一红
+        when: 跑 reader 判词
+        then: "全部等 ci 卡 blocked（门槛套不可绕过）；schedule 触发红的排除仅限非门槛套"
 history:
   - version: 1
     date: 2026-12-12
