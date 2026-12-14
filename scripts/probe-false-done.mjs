@@ -11,6 +11,10 @@
 //   4. 复核：交付文件在 mainRef 树里不存在，或与其内容有差异（cherry 的
 //      patch-id 对 rebase/改上下文敏感，文件级复核压误报）。
 // 输出三态：ok（有等价补丁）/ suspect（无等价补丁且文件缺失或差异）/ no_delivery。
+// symbols-absent 类 MUST 分诊后再定罪：先查功能是否以他名存在——
+//   git grep <符号本体> <mainRef>；或查同时间窗内其他会话的提交（2026-12-14
+//   实证：legacy-card-supersede 的功能由早 20 分钟的 e13a2e61b 以不同提交落地，
+//   探针报 symbols-absent 是标准误报形态）。created-file-missing 类可直接定罪。
 // exit: 0 = 无 suspect；1 = 有 suspect；2 = 用法/环境错误。
 //
 // 用法: node scripts/probe-false-done.mjs [--hours 24] [--main gitee/main] [--json]
