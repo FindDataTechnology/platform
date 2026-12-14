@@ -493,6 +493,116 @@ test("CLI 探针分隔符可切：tab 保留、char(31) 随平台变形（缺陷
   assert.ok(ctl === "a^_b" || ctl === "a\x1fb", `char(31) renders platform-dependently (got ${JSON.stringify(ctl)}) — never use it as a separator`);
 });
 
+// ── tide-rework-inline-priority (user 2026-12-15 06:15:「修打回的 priority 该更高」) ──
+// MODE_RANK.rework = 0 只在同一轮 rankDispatchable 内生效，而 rework 被拆成
+// 独立轮 (3min/limit 10)、主轮 15s 一拍——修旧活比发新活慢 12 倍。
+// 判据都落在「主轮真的产出的那个 slice」上：只断言 ranked 数组不算数，截断是
+// launcher 自己做的（sliceRound），rework 被截掉就白说。
+const REWORK_SHAPE = (id) => ({
+  changeId: id,
+  archived: null,
+  admitOk: false,
+  cards: [
+    { taskId: `bl-${id}--1.1`, status: "ready", kind: "implement", updatedAt: 0 },
+    { taskId: `bl-${id}--2.1`, status: "blocked", kind: "review", updatedAt: Date.now() },
+  ],
+  implementIds: [`bl-${id}--1.1`],
+});
+// pool 候选故意带更多待办卡（4 > 2）：按 pending 数排会把 pool 排前面，
+// 所以「rework 仍在前」只能是 MODE_RANK 生效，不是碰巧。
+const POOL_SHAPE = (id) => ({
+  changeId: id,
+  archived: null,
+  admitOk: false,
+  cards: Array.from({ length: 4 }, (_, i) => ({ taskId: `bl-${id}--${i + 1}.1`, status: "ready", kind: "implement", updatedAt: 0 })),
+  implementIds: [],
+});
+
+test("mixed-rank：rework×2 + pool×3、limit 3 → 主轮 slice 里 rework 全在且全在 pool 之前", async () => {
+  const { planRound, rankDispatchable, sliceRound } = await import("./tide-drive.mjs");
+  const changes = [REWORK_SHAPE("rw-a"), REWORK_SHAPE("rw-b"), POOL_SHAPE("pl-c"), POOL_SHAPE("pl-d"), POOL_SHAPE("pl-e")];
+  const { launch } = planRound({ changes, inlineRework: true });
+  assert.equal(launch.filter((l) => l.mode === "rework").length, 2, `主轮必须自己产出 2 个 rework 候选（got ${JSON.stringify(launch)}）`);
+  assert.equal(launch.filter((l) => l.mode === "pool").length, 3);
+  const ranked = rankDispatchable(launch, {
+    pendingOf: new Map(changes.map((c) => [c.changeId, c.cards.length])),
+    lastLaunchedOf: new Map(),
+    now: Date.now(),
+  });
+  const { planned, capacityDeferred } = sliceRound({ ranked, limit: 3, free: 99 });
+  assert.equal(planned.length, 3, "limit 3 就是 3 条 launch");
+  assert.deepEqual(planned.slice(0, 2).map((p) => p.mode), ["rework", "rework"], `slice 头两条必须是 rework（got ${JSON.stringify(planned.map((p) => `${p.changeId}|${p.mode}`))}）`);
+  const reworkIds = new Set(["rw-a", "rw-b"]);
+  assert.deepEqual(new Set(planned.filter((p) => p.mode === "rework").map((p) => p.changeId)), reworkIds, "两个 rework 候选都得进 slice，不许被 pool 的待办数挤掉");
+  const lastRework = Math.max(...planned.map((p, i) => (p.mode === "rework" ? i : -1)));
+  const firstPool = planned.findIndex((p) => p.mode === "pool");
+  assert.ok(lastRework < firstPool, `rework 候选必须全部先于 pool（rework 末位 ${lastRework} vs pool 首位 ${firstPool}）`);
+  // 静默失效律：被截掉的 pool 候选必须是具名 skip，不许无声消失。
+  assert.equal(capacityDeferred.length, 2);
+  for (const d of capacityDeferred) {
+    assert.ok(!reworkIds.has(d.changeId), `rework 候选不得落进 capacity skip（got ${d.changeId}）`);
+    assert.match(d.reason, /no free slot this round/, `skip 行必须具名（got ${d.reason}）`);
+  }
+});
+
+test("mixed-rank 负例：判词卡全 done 的 change 只产 pool 候选（不误伤健康 change）", async () => {
+  const { planRound } = await import("./tide-drive.mjs");
+  const healthy = {
+    changeId: "healthy-change",
+    archived: null,
+    admitOk: false,
+    cards: [
+      { taskId: "bl-healthy-change--1.1", status: "ready", kind: "implement", updatedAt: 0 },
+      { taskId: "bl-healthy-change--2.1", status: "done", kind: "review", updatedAt: 0 },
+    ],
+    implementIds: ["bl-healthy-change--1.1"],
+    reviewVerdict: "pass",
+  };
+  const { launch } = planRound({ changes: [healthy], inlineRework: true });
+  assert.deepEqual(launch.map((l) => l.mode), ["pool"], `无 blocked 判词就只能走 pool（got ${JSON.stringify(launch)}）`);
+});
+
+test("mixed-rank：inline 腿与 --rework 轮同一谓词；唯一差别是无 redo 目标时留在 pool 档", async () => {
+  const { planRound } = await import("./tide-drive.mjs");
+  // ① 有 redo 目标的形状：两轮必须给出同一个 mode 与同一组 redo（一条真源）。
+  const withTargets = REWORK_SHAPE("same-pred");
+  const dedicated = planRound({ changes: [structuredClone(withTargets)], rework: true }).launch;
+  const inline = planRound({ changes: [structuredClone(withTargets)], inlineRework: true }).launch;
+  assert.equal(dedicated.length, 1);
+  assert.equal(inline.length, 1);
+  assert.equal(inline[0].mode, dedicated[0].mode, "同形状 change 两轮必须同判");
+  assert.deepEqual(inline[0].redo, dedicated[0].redo);
+  // ② 只重跑判官的形状（blocked 判词、无 implement 卡）：rework 轮仍可派，
+  //    inline 腿让回 pool 档——这是刻意的 inline-only 差异（b7 23:58：绝不 force-redo
+  //    done 卡，重跑判官是 pool 的活），钉住它，免得日后被当成 bug 改掉。
+  const judgeOnly = {
+    changeId: "judge-only",
+    archived: null,
+    admitOk: false,
+    cards: [{ taskId: "bl-judge-only--3.1", status: "ready", kind: "verify", updatedAt: 0 }],
+    implementIds: [],
+    blockedJudgement: [{ taskId: "bl-judge-only--3.1", status: "ready", kind: "verify" }],
+  };
+  assert.equal(planRound({ changes: [structuredClone(judgeOnly)], rework: true }).launch[0].mode, "rework");
+  assert.equal(planRound({ changes: [structuredClone(judgeOnly)], inlineRework: true }).launch[0].mode, "pool");
+});
+
+test("mixed-rank 接线：main() 主轮开 inline 腿、plan-gap 救援仍压过 rework、截断走 sliceRound", async () => {
+  const { planRound } = await import("./tide-drive.mjs");
+  const fs = await import("node:fs");
+  const src = fs.readFileSync(new URL("./tide-drive.mjs", import.meta.url), "utf8");
+  assert.match(src, /const inlineRework = !reworkMode && !stewardMode && !firstDispatchMode/, "主轮（非 --rework/--steward/--first-dispatch）必须开 inline 腿");
+  assert.match(src, /planRound\(\{ changes, rework: reworkMode, inlineRework,/, "inline 腿必须真接进 planRound");
+  assert.match(src, /sliceRound\(\{ ranked: filtered, limit, free \}\)/, "截断必须走 sliceRound（判据与 launch 同一条路径）");
+  assert.match(src, /'ready','queued','offered','blocked'/, "主轮台账清单要能看见只有 blocked 行的 change");
+  // plan-gap 救援压过 rework：声明了却没台账行的卡不修永远 admit 不过。
+  const { launch } = planRound({
+    changes: [{ ...REWORK_SHAPE("gap-and-blocked"), planGaps: ["bl-gap-and-blocked--9.1"] }],
+    inlineRework: true,
+  });
+  assert.equal(launch[0].mode, "first_dispatch", `救援优先于 rework（got ${JSON.stringify(launch)}）`);
+});
+
 // ── gate epoch: requeue invalidates the stale verdict (2026-12-15 实测 deepen) ──
 test("latestGateEvent: requeue 之后的旧 gate 不再算数（负例：无 requeue 时照常返回）", async () => {
   const { latestGateEvent } = await import("./tide.mjs");

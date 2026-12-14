@@ -505,9 +505,77 @@ function ciOnlyBlocked(taskId) {
   } catch { return false; }
 }
 
-export function planRound({ changes, rework = false, firstDispatch = false, steward = false } = {}) {
+/**
+ * Rework candidacy — ONE predicate, TWO legs (tide-rework-inline-priority).
+ * The dedicated `--rework` round and the main round's inline leg MUST agree on
+ * who counts as rework work: a second hand-rolled copy of these filters is how
+ * the two rounds would drift apart (one force-redoing what the other skips).
+ * Pure: `now` and `ciOnlyOf` are injected (the ci-only probe reads the ledger).
+ * Returns { eligible, redo, reason } — reason is the NAMED skip the caller emits.
+ */
+export function reworkDecisionOf(c, { now = Date.now(), ciOnlyOf = ciOnlyBlocked } = {}) {
+  const isMerge = (t) => t.taskId.endsWith("--merge");
+  const isJudgement = (t) => t.kind === "review" || t.kind === "verify";
+  // A blocked REVIEW/VERIFY card is the rework trigger: its verdict is the spec
+  // for the next implementer round. The merge placeholder never triggers rework:
+  // its block is the admission gate (missing review/verify SEGMENTS), which
+  // re-running the implementer cannot create (b7 22:05 — the remaining hole).
+  const blockedRows = (c.cards ?? []).filter((t) => t.status === "blocked" && isJudgement(t) && !isMerge(t));
+  // main() strips ready/offered judgement rows whose LATEST verdict is block out
+  // of c.cards into c.blockedJudgement (see the ci-only filter). They are the
+  // same trigger in a different card state — a filed block verdict leaves the
+  // judgement card ready (measured 23:48).
+  const stripped = (c.blockedJudgement ?? []).filter((t) => isJudgement(t) && !isMerge(t));
+  const blockedJudgement = [...new Map([...blockedRows, ...stripped].map((t) => [t.taskId, t])).values()];
+  // Blocked IMPLEMENT cards (b7 19:25 2026-12-13): a second orphan shape — pool
+  // skips blocked, and the judgement filters above only cover review/verify, so
+  // an implement card blocked on a STALE ci verdict deadlocks its whole change
+  // (measured on add-worktree-lifecycle). Rework-able only when the block is old
+  // enough to pre-date today's fixes (>45min).
+  const staleBlockedImplement = (c.cards ?? []).filter((t) =>
+    t.status === "blocked"
+    && (t.kind === "implement" || !t.kind)
+    && !isMerge(t)
+    && t.updatedAt > 0
+    // A blocked card whose ONLY missing check is ci is WAITING for an external
+    // fact — the rework leg's --force-redo bypasses every skip guard by design,
+    // so it must apply the same predicate first (measured 2026-12-14, finddata-39:
+    // 36 rework launches force-redoing cards already regressed to ready+ci-only).
+    && !ciOnlyOf(t.taskId)
+    && now - t.updatedAt > 45 * 60 * 1000);
+  // A filed BLOCK verdict row is a rework signal when judgement work is still
+  // pending on it. When every judgement card is DONE, the block was superseded
+  // by the final pass — a STALE row (measured 23:54: an 19:26 block force-redid
+  // six done cards on two healthy changes).
+  const judgementPending = [...(c.cards ?? []), ...(c.blockedJudgement ?? [])]
+    .some((t) => isJudgement(t) && t.status !== "done" && !isMerge(t));
+  const verdictBlocked = blockedJudgement.length === 0 && c.reviewVerdict === "block" && judgementPending;
+  if (blockedJudgement.length === 0 && !verdictBlocked && staleBlockedImplement.length === 0) {
+    return { eligible: false, redo: [], reason: "no blocked review/verify card in rework round" };
+  }
+  // Stale-blocked implement cards join the redo set: old rows are reclaimed in
+  // place by reclaimDecision ("reclaim" for any non-done status).
+  const staleIds = staleBlockedImplement.map((t) => t.taskId);
+  const redo = [...new Set([...(c.implementIds ?? []), ...staleIds])];
+  // Empty redo + blocked judgement + unchanged tree: the lane's ONLY work would
+  // be judging cards the runner immediately skip_blocked — a spawn-and-exit tick
+  // (add-acp-turn-watchdog measured in 19 of 20 rounds 2026-12-14). A tree change
+  // reopens it. NOTE: do NOT skip a NON-empty redo just because its targets are
+  // blocked — rework dispatches them with --force-redo on purpose (measured:
+  // add-collector-repo-gates--1.1 starved 5.7h under an over-broad guard).
+  if (redo.length === 0 && blockedJudgement.length > 0 && c.treeChangedSince === false) {
+    return { eligible: false, redo: [], reason: "blocked judgement with no redo targets, tree unchanged (judge would re-block)" };
+  }
+  return { eligible: true, redo, reason: "blocked review/verify judgement" };
+}
+
+export function planRound({ changes, rework = false, inlineRework = false, firstDispatch = false, steward = false, now = Date.now(), ciOnlyOf = ciOnlyBlocked } = {}) {
   // Pure planner: changes = [{changeId, cards:[{taskId,status,kind}|…], archived, admitOk}]
   // Returns {launch:[…], skip:[{changeId, reason}]}.
+  // inlineRework=true: the MAIN round (no --rework) also plans rework candidates
+  // into the same launch list, so they enter the single rankDispatchable pass and
+  // MODE_RANK.rework = 0 finally bites in a tight round (tide-rework-inline-priority).
+  // Default false keeps every pre-existing caller byte-identical; main() opts in.
   // rework=true: a BLOCKED change is work, not a dead end — the review verdict
   // is the spec for the next round, and the implementer lane reclaims the
   // blocked rows in place (reclaimDecision: blocked → reclaim). This is the
@@ -544,65 +612,13 @@ export function planRound({ changes, rework = false, firstDispatch = false, stew
     }
     if (rework) {
       // A blocked REVIEW/VERIFY card is the rework trigger: its verdict is the
-      // spec for the next implementer round. The redo targets are the
-      // change's implement cards (done ones included — force-redo is the
-      // audited way to re-run them; the implementer's prompt names the review
-      // findings file).
-      // The merge placeholder never triggers rework: its block is the admission
-      // gate (missing review/verify SEGMENTS), which re-running the implementer
-      // cannot create (b7 22:05 — this second filter was the remaining hole).
-      const blockedJudgement = (c.cards ?? []).filter((t) =>
-        t.status === "blocked"
-        && (t.kind === "review" || t.kind === "verify")
-        && !t.taskId.endsWith("--merge"));
-      // Blocked IMPLEMENT cards (b7 19:25 2026-12-13): a second orphan shape —
-      // pool skips blocked, and the judgement filters above only cover review/
-      // verify rows, so an implement card blocked on a STALE ci verdict (the
-      // red run was a test fixed hours earlier in main; its own delivery commit
-      // can never turn green) deadlocks its whole change: measured on
-      // add-worktree-lifecycle (2.1 blocked on 1.1's stale red). Rework-able
-      // only when the block is old enough to pre-date today's fixes (>) and
-      // the change has NO done implement card to lose — a redo re-runs the
-      // implementer, which is exactly what the audit trail expects.
-      const staleBlockedImplement = (c.cards ?? []).filter((t) =>
-        t.status === "blocked"
-        && (t.kind === "implement" || !t.kind)
-        && !t.taskId.endsWith("--merge")
-        && t.updatedAt > 0
-        // A blocked card whose ONLY missing check is ci is WAITING for an
-        // external fact — the rework leg's --force-redo bypasses every skip
-        // guard by design, so it must apply the same predicate first
-        // (measured 2026-12-14, finddata-39: 36 rework launches force-redoing
-        // cards that had already regressed to ready+ci-only).
-        && !ciOnlyBlocked(t.taskId)
-        && Date.now() - t.updatedAt > 45 * 60 * 1000);
-      // A filed BLOCK verdict row is a rework signal when judgement work is
-      // still pending on it. When every judgement card is DONE, the block was
-      // superseded by the final pass — a STALE row (measured 23:54: an 19:26
-      // block force-redid six done cards on two healthy changes).
-      const judgementPending = (c.cards ?? []).some((t) => (t.kind === "review" || t.kind === "verify") && t.status !== "done" && !t.taskId.endsWith("--merge"));
-      const verdictBlocked = blockedJudgement.length === 0 && c.reviewVerdict === "block" && judgementPending;
-      if (blockedJudgement.length === 0 && !verdictBlocked && staleBlockedImplement.length === 0) { skip.push({ changeId: c.changeId, reason: "no blocked review/verify card in rework round" }); continue; }
-      // Stale-blocked implement cards join the redo set: old rows are reclaimed
-      // in place by reclaimDecision ("reclaim" for any non-done status).
-      const staleIds = staleBlockedImplement.map((t) => t.taskId);
-      const redo = [...new Set([...(c.implementIds ?? []), ...staleIds])];
-      // Empty redo + blocked judgement + unchanged tree: the lane's ONLY work
-      // would be judging cards the runner immediately skip_blocked — a
-      // spawn-and-exit tick (add-acp-turn-watchdog measured in 19 of 20
-      // rounds 2026-12-14; its redo list was a CANCELLED legacy ghost, now
-      // excluded by implementIds, plus nothing else). A tree change reopens it.
-      // NOTE: do NOT skip when redo is NON-empty just because its targets are
-      // blocked — rework dispatches them with --force-redo, which bypasses the
-      // runner's tree-unchanged guard on purpose: a blocked implement card
-      // whose acceptance never passed needs the implementer to run again
-      // (measured: add-collector-repo-gates--1.1 starved 5.7h when an
-      // over-broad version of this guard skipped it).
-      if (redo.length === 0 && blockedJudgement.length > 0 && c.treeChangedSince === false) {
-        skip.push({ changeId: c.changeId, reason: "blocked judgement with no redo targets, tree unchanged (judge would re-block)" });
-        continue;
-      }
-      launch.push({ changeId: c.changeId, mode: "rework", redo, priority: c.priority ?? 0 });
+      // spec for the next implementer round. The redo targets are the change's
+      // implement cards (done ones included — force-redo is the audited way to
+      // re-run them; the implementer's prompt names the review findings file).
+      // The predicate is shared with the main round's inline leg (reworkDecisionOf).
+      const d = reworkDecisionOf(c, { now, ciOnlyOf });
+      if (!d.eligible) { skip.push({ changeId: c.changeId, reason: d.reason }); continue; }
+      launch.push({ changeId: c.changeId, mode: "rework", redo: d.redo, priority: c.priority ?? 0 });
       continue;
     }
     const live = (c.cards ?? []).filter((t) => ["ready", "queued", "offered"].includes(t.status));
@@ -624,6 +640,25 @@ export function planRound({ changes, rework = false, firstDispatch = false, stew
       continue;
     }
     if (c.admitOk && mergeDue) { launch.push({ changeId: c.changeId, mode: "steward", priority: c.priority ?? 0 }); continue; }
+    // INLINE REWORK (tide-rework-inline-priority; user 12-15 06:15:「修打回的情况，
+    // 应该 priority 的优先级更高才对吧」). MODE_RANK says rework is rank 0, but that
+    // rank only ever acted inside the dedicated --rework round (3min beat, limit 10)
+    // while this round fires every 15s — the repair of a blocked change queued 12×
+    // slower than new work, the exact inverse of the rank. So the main round plans
+    // rework candidates into the SAME launch list, behind the one rankDispatchable
+    // pass below. Predicate is the dedicated leg's own (reworkDecisionOf), plus one
+    // inline-only requirement: a redo TARGET. With none, a "rework" launch is just a
+    // judge re-run — pool work, owned by the nonMerge===0 branch right below (b7 23:58)
+    // and it must keep its pool rank instead of jumping ahead of the queue.
+    // Steward merge is checked first on purpose: an admissible change is finished
+    // work (23:54: a stale block row force-redid six accepted deliveries).
+    if (inlineRework) {
+      const d = reworkDecisionOf(c, { now, ciOnlyOf });
+      if (d.eligible && d.redo.length > 0) {
+        launch.push({ changeId: c.changeId, mode: "rework", redo: d.redo, priority: c.priority ?? 0, inline: true });
+        continue;
+      }
+    }
     if (nonMerge.length === 0) {
       if ((c.blockedJudgement ?? []).length > 0) {
         // The only live work is a blocked judgement. Rework the implementer
@@ -660,6 +695,26 @@ export function planRound({ changes, rework = false, firstDispatch = false, stew
     launch.push({ changeId: c.changeId, mode: "pool", priority: c.priority ?? 0 });
   }
   return { launch, skip };
+}
+
+/**
+ * Round slice — the launcher's own truncation, pure so the "rework first"
+ * contract is judged on the slice that ACTUALLY launches (a ranked list that
+ * never reached a slot proves nothing). Rescue launches (plan-gap) are exempt
+ * from the cap, exactly as the launcher honours them; every ordinary launch
+ * beyond the cap becomes a NAMED skip — silent slicing hid starved changes for
+ * a day (measured 2026-12-14, four changes with `⚡ launched` = 0).
+ */
+export function sliceRound({ ranked, limit, free = limit }) {
+  const rescues = ranked.filter((p) => (p.planGaps ?? []).length > 0);
+  const ordinary = ranked.filter((p) => (p.planGaps ?? []).length === 0);
+  const sliceCap = Math.max(0, Math.min(limit, free) - rescues.length);
+  const planned = [...rescues, ...ordinary.slice(0, sliceCap)];
+  const capacityDeferred = ordinary.slice(sliceCap).map((p) => ({
+    changeId: p.changeId,
+    reason: `no free slot this round (ranked beyond top ${sliceCap}; prioritise or wait)`,
+  }));
+  return { planned, capacityDeferred };
 }
 
 // ── Orphan reclaim (12-12 21:50 用户：槽泄漏没人收 = 满载幻觉) ─────────────
@@ -788,9 +843,16 @@ async function main() {
   // because task_id is the ledger's primary key.
   // rework inventories blocked+done PLUS ready: a filed block verdict leaves the
   // judgement card ready (measured 23:48), and the verdict row is the trigger.
+  // The main round now ALSO reads blocked rows (tide-rework-inline-priority): its
+  // inline leg must see the same rework candidates the --rework round sees, and a
+  // change whose only rows are blocked judgement cards is invisible to a
+  // ready/queued/offered filter (4 such changes in the 12-15 ledger). Its card
+  // query stays narrower than rework's (no `done`: done rows are not work and
+  // would inflate the pending-count tiebreak).
+  const inlineRework = !reworkMode && !stewardMode && !firstDispatchMode;
   const statusFilter = reworkMode
     ? "'blocked','done','ready'"
-    : "'ready','queued','offered'";
+    : "'ready','queued','offered','blocked'";
   const ignitionSkips = [];
   let changeIds = [...new Set(sql(
     `SELECT DISTINCT change_id FROM task_ledger WHERE status IN (${statusFilter}) AND change_id IS NOT NULL`,
@@ -867,8 +929,11 @@ async function main() {
   const changes = changeIds.map((changeId) => {
     // rework inventories blocked+done+ready: a filed block verdict leaves the
     // judgement card ready (the verdict row is the trigger, the card is where
-    // the pending state lives).
-    const cards = ledgerRow(changeId, reworkMode ? "'blocked','done','ready','offered'" : undefined);
+    // the pending state lives). The main round reads blocked too — its inline
+    // rework leg judges the same cards (see statusFilter above).
+    const cards = ledgerRow(changeId, reworkMode
+      ? "'blocked','done','ready','offered'"
+      : "'ready','queued','offered','running','blocked'");
     // PLAN GAP (b7 19:05 2026-12-13): the plan file declares cards the ledger
     // has no row for. Nothing used to heal this — first-dispatch only fires on
     // changes with ZERO rows, rework only on BLOCKED review/verify rows, and
@@ -1043,7 +1108,7 @@ async function main() {
     const ledgerIds = sql(`SELECT task_id FROM task_ledger WHERE change_id='${c.changeId.replace(/'/g, "''")}'`).map((l) => l.split("|")[0]);
     applyLegacySupersedeFilter(c, ledgerIds);
   }
-  const { launch, skip } = planRound({ changes, rework: reworkMode, firstDispatch: firstDispatchMode, steward: stewardMode });
+  const { launch, skip } = planRound({ changes, rework: reworkMode, inlineRework, firstDispatch: firstDispatchMode, steward: stewardMode });
   // Escalations are side effects (event + human line), never lane launches.
   const escalations = launch.filter((p) => p.mode === "escalate");
   const dispatchable = launch.filter((p) => p.mode !== "escalate");
@@ -1157,20 +1222,10 @@ async function main() {
   // Steward/rework ignore the pool target — a reserve slot freed up is theirs to take.
   const want = stewardMode || reworkMode || firstDispatchMode ? ceiling : laneTarget != null ? Math.max(0, laneTarget - live) : ceiling;
   // Rescue launches bypass the pool ceiling (see hasRescue above); normal
-  // pool work is still capped by free slots.
-  const rescues = filtered.filter((p) => (p.planGaps ?? []).length > 0);
-  const ordinary = filtered.filter((p) => (p.planGaps ?? []).length === 0);
+  // pool work is still capped by free slots. The slice itself is the pure
+  // sliceRound so the "rework ranks first" contract is judged on what launches.
   const free = Math.min(ceiling, want);
-  const sliceCap = Math.max(0, Math.min(limit, free) - rescues.length);
-  const planned = [...rescues, ...ordinary.slice(0, sliceCap)];
-  // Silent-slice observability (2026-12-14): launches ranked beyond the free
-  // slots vanished from BOTH planned and skipped output — a change could wait
-  // forever with no trace of why (four changes had `⚡ launched` count 0 over a
-  // day). Every unscheduled launch is now a named skip.
-  const capacityDeferred = ordinary.slice(sliceCap).map((p) => ({
-    changeId: p.changeId,
-    reason: `no free slot this round (ranked beyond top ${sliceCap}; prioritise or wait)`,
-  }));
+  const { planned, capacityDeferred } = sliceRound({ ranked: filtered, limit, free });
   const harness = await harnessForRound();
 
   if (asJson) {
