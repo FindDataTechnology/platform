@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { test } from "node:test";
 import {
   MACHINE_ASSERTION_KINDS,
@@ -313,4 +316,57 @@ test("evaluateAcceptance: command-succeeds without runCommand → uses ev.succes
 test("evaluateAcceptance: command-succeeds without runCommand, success=false → fail", () => {
   const r = evaluateAcceptance([{ id: "c", kind: "command-succeeds" }], { success: false });
   assert.equal(r.outcome, "fail");
+});
+
+// ── behaviors the migration must preserve but the copied tests never pinned ──
+
+test("evaluateAcceptance: first-round-fired reads facts flag", () => {
+  assert.equal(evaluateAcceptance(
+    [{ id: "f", kind: "first-round-fired" }], { facts: { firstRoundFired: true } }
+  ).outcome, "pass");
+  assert.equal(evaluateAcceptance(
+    [{ id: "f", kind: "first-round-fired" }], { facts: { firstRoundFired: false } }
+  ).outcome, "fail");
+});
+
+test("evaluateAcceptance: report-landed reads facts flag", () => {
+  assert.equal(evaluateAcceptance(
+    [{ id: "r", kind: "report-landed" }], { facts: { reportLanded: true } }
+  ).outcome, "pass");
+  assert.equal(evaluateAcceptance(
+    [{ id: "r", kind: "report-landed" }], { facts: { reportLanded: false } }
+  ).outcome, "fail");
+});
+
+test("evaluateAcceptance: file-contains reads file inside workspace", () => {
+  const ws = fs.mkdtempSync(path.join(os.tmpdir(), "acc-ws-"));
+  try {
+    fs.writeFileSync(path.join(ws, "fixture.txt"), "a line with OK here\n", "utf8");
+    const r = evaluateAcceptance(
+      [{ id: "fc", kind: "file-contains", target: "fixture.txt", expect: "OK" }],
+      { facts: { workspace: ws } }
+    );
+    assert.equal(r.outcome, "pass");
+  } finally {
+    fs.rmSync(ws, { recursive: true, force: true });
+  }
+});
+
+test("evaluateAcceptance: file-contains refuses read outside workspace", () => {
+  // The escaped file EXISTS on disk and contains the needle; only the
+  // workspace-boundary guard keeps it from being a pass. Mutations that drop
+  // the guard turn this red — a real red/green discriminator.
+  const parent = fs.mkdtempSync(path.join(os.tmpdir(), "acc-parent-"));
+  const ws = path.join(parent, "ws");
+  fs.mkdirSync(ws);
+  try {
+    fs.writeFileSync(path.join(parent, "secret.txt"), "OK\n", "utf8");
+    const r = evaluateAcceptance(
+      [{ id: "fc", kind: "file-contains", target: "../secret.txt", expect: "OK" }],
+      { facts: { workspace: ws } }
+    );
+    assert.equal(r.outcome, "unknown");
+  } finally {
+    fs.rmSync(parent, { recursive: true, force: true });
+  }
 });
