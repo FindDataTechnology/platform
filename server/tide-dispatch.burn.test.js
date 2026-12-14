@@ -39,7 +39,7 @@ function card(w, taskId) {
     prompt: "实现切片",
     waveId: w.waveId,
     changeId: "tide-timeout-burn-detection",
-    repo: "/Users/chengsishi/finddata/paas-tide",
+    repo: process.cwd(),
     baseSha: "3ea3e6f6e",
     branch: "integrate/tide",
     fileWhitelist: WHITELIST,
