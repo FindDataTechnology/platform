@@ -196,7 +196,7 @@ export function createShallowSkeleton({ domain, depthGap, repoRoot }) {
   writeFileSync(path.join(changeDir, "tasks.md"), `# 任务：${changeId}\n\n- [ ] 1.1 为 ${domain} 增补 ${depthGap >= 4 ? 4 : depthGap} 条用户故事\n`);
   writeFileSync(
     path.join(changeDir, "tasks.yaml"),
-    `tasks:\n  - id: "1.1"\n    kind: implement\n    role: tide-implementer\n    change: "${changeId}"\n    files:\n      - product-blueprints/${domain}.yaml\n    acceptance:\n      - id: depth-gap-shrinks\n        kind: command-succeeds\n        command: node scripts/probe-blueprint-depth-gap.mjs ${domain} ${depthGap}\n        note: "探针判对象：该域 depthGap 严格小于立案时的 ${depthGap}（command-succeeds 只看 exit code，不比读数就是假判据）"\n    cls: codeable\n`
+    `tasks:\n  - id: "1.1"\n    kind: implement\n    role: tide-implementer\n    change: "${changeId}"\n    files:\n      - product-blueprints/${domain}.yaml\n    acceptance:\n      - id: depth-gap-shrinks\n        kind: command-succeeds\n        command: node scripts/probe-blueprint-depth-gap.mjs ${domain} ${depthGap}\n        note: "探针判对象：该域 depthGap 严格小于立案时的 ${depthGap}（command-succeeds 只看 exit code，不比读数就是假判据）"\n    cls: codeable\n  - id: "2.1"\n    kind: review\n    role: tide-reviewer\n    change: "${changeId}"\n    needs: ["1.1"]\n    files: []\n    acceptance:\n      - id: strict\n        kind: command-succeeds\n        command: npx openspec validate ${changeId} --strict\n    cls: codeable\n`
   );
   return { path: changeDir, files, created: true };
 }
