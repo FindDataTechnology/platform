@@ -152,6 +152,9 @@ import {
 // 交付即推（tide-delivery-pushes-lane-branch 1.1）：交付提交落盘后把 lane 分支
 // 推到 origin 并用 ls-remote 复核；失败只记事件、不阻断（ci 面保持 unknown）。
 import { pushDeliveredBranch } from "../lib/delivery-push.js";
+// 交付前滚到 main（tide-lane-delivery-lands-on-main 1.1）：cherry-pick 交付
+// 提交到 main，让 CI 看见；冲突写事件，有界重试，禁 force。
+import { landDelivery } from "../lib/delivery-land.js";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -4730,6 +4733,29 @@ for (const task of toDispatch) {
           } catch (err) {
             // 推送是「让 CI 看见」的一步，不是交付本身：异常也只报，不改卡状态。
             console.error(`[tide-run-backlog] ${task.taskId}: ⚠ 交付推送步骤异常（不阻断）：${err?.message ?? err}`);
+          }
+        }
+        // ── 交付前滚到 main（tide-lane-delivery-lands-on-main 1.1）──────────
+        // 推 lane 分支让 CI 看见 lane 的 commit，但 CI 只跑 main/snapshot——
+        // 交付必须前滚到 main 才能被 gate.ci 判 pass。这里 cherry-pick 交付
+        // 提交到 main（ff 或 cherry-pick），冲突写事件有界重试，绝不 force。
+        if (delivery.committed) {
+          try {
+            const landed = landDelivery({
+              taskId: task.taskId,
+              cwd: taskCwd,
+              delivery,
+              mainRef: "main",
+              recordEvent: (id, kind, opts) => recordTaskEvent(id, kind, opts),
+            });
+            if (landed.action === "conflict") {
+              console.error(`[tide-run-backlog] ${task.taskId}: ⚠ 交付前滚冲突（${landed.reason ?? landed.event}）${landed.files?.length ? `: ${landed.files.join(", ")}` : ""}`);
+            } else if (landed.mainSha) {
+              console.log(`[tide-run-backlog] ${task.taskId}: ↗ 交付已前滚到 main ${landed.mainSha}（via ${landed.action}）`);
+            }
+          } catch (err) {
+            // landing 是「让 CI 看见」的一步，不是交付本身：异常也只报。
+            console.error(`[tide-run-backlog] ${task.taskId}: ⚠ 交付前滚步骤异常（不阻断）：${err?.message ?? err}`);
           }
         }
         if ((delivery.skipped ?? []).length > 0) {
