@@ -61,3 +61,10 @@ is where the flake is owned.
   `openspec/changes/fix-ci-ci-20261214/notes/chat-polish-standalone-3x.md`。
   归因 lane 负载，非产品回归；数轮干净后移出台账。完整 3× 记录另见
   `openspec/changes/fix-ci-ci-20261214/notes/chat-polish-standalone-3x.md`。
+- 2026-12-15 known-flaky: `delegation.spec.js` 的 dead-LLM 用例（REST delegate →
+  manual task row）— snapshot 1427ed82（job 152030150167）实证：`data-job-state`
+  持续 243 次轮询停在 `queued`，120s 超时；同文件单独跑（历史 fad3cbd33 的修复后）
+  与最近绿快照一致。形态与 task-lifecycle 同族：真服务 + dead-gateway 下 child
+  消费时序在 CI 慢 runner 上超过断言窗口，retry 通过。聚合闸不能看 retry，台账
+  在此记录归属。修法方向（不在今晚）：断言改为「先等 running 或终态，再等 failed」
+  或把窗口对齐 child 消费预算。
