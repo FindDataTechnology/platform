@@ -39,9 +39,12 @@ export function selectGapsFromEvents(events, batchSize = 2, isTaken = () => fals
     try {
       const detail = JSON.parse(event.detail);
       const gaps = detail.gaps ?? [];
-      if (!Array.isArray(gaps) || gaps.length === 0) continue;
-      // Only the newest usable event counts: falling back to older events
-      // could resurrect domains covered since they were scanned.
+      if (!Array.isArray(gaps)) continue;
+      // The NEWEST well-formed event defines the world — an empty list is a
+      // real answer ("no missing domains now"). Falling through to an older
+      // event with gaps resurrected domains covered since (measured
+      // 2026-12-14: re-proposed add-domain-video-creation/-wanxing although
+      // both had blueprints). Only a MALFORMED newest event falls back.
       return gaps.filter((domain) => !isTaken(domain)).slice(0, batchSize);
     } catch {
       continue; // malformed event → skip
@@ -162,7 +165,7 @@ export function createShallowSkeleton({ domain, depthGap, repoRoot }) {
   writeFileSync(path.join(changeDir, "tasks.md"), `# 任务：${changeId}\n\n- [ ] 1.1 为 ${domain} 增补 ${depthGap >= 4 ? 4 : depthGap} 条用户故事\n`);
   writeFileSync(
     path.join(changeDir, "tasks.yaml"),
-    `tasks:\n  - id: "1.1"\n    kind: implement\n    role: tide-implementer\n    change: "${changeId}"\n    files:\n      - product-blueprints/${domain}.yaml\n    acceptance:\n      - id: depth-gap-shrinks\n        kind: command-succeeds\n        command: node scripts/tide-blueprint.mjs depth --json\n        note: "该域 depthGap 严格小于 ${depthGap}"\n    cls: codeable\n`
+    `tasks:\n  - id: "1.1"\n    kind: implement\n    role: tide-implementer\n    change: "${changeId}"\n    files:\n      - product-blueprints/${domain}.yaml\n    acceptance:\n      - id: depth-gap-shrinks\n        kind: command-succeeds\n        command: node scripts/probe-blueprint-depth-gap.mjs ${domain} ${depthGap}\n        note: "探针判对象：该域 depthGap 严格小于立案时的 ${depthGap}（command-succeeds 只看 exit code，不比读数就是假判据）"\n    cls: codeable\n`
   );
   return { path: changeDir, files, created: true };
 }

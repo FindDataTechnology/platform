@@ -244,3 +244,16 @@ describe("selectShallowFromEvents / createShallowSkeleton (depth 路径)", () =>
     } finally { rmSync(root, { recursive: true, force: true }); }
   });
 });
+
+describe("deepen 骨架判据必须判对象（command-succeeds 恒 0 ≠ 深度变浅）", () => {
+  it("生成的 acceptance.command 调真探针并带立案时的 depthGap", async () => {
+    const { createShallowSkeleton } = await import("./tide-proposer-sweep.mjs");
+    const root = mkdtempSync(path.join(tmpdir(), "deep-crit-"));
+    try {
+      createShallowSkeleton({ domain: "demo", depthGap: 9, repoRoot: root });
+      const yamlText = readFileSync(path.join(root, "openspec", "changes", "deepen-demo", "tasks.yaml"), "utf8");
+      assert.match(yamlText, /node scripts\/probe-blueprint-depth-gap\.mjs demo 9/);
+      assert.doesNotMatch(yamlText, /tide-blueprint\.mjs depth --json/);
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
+});

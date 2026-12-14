@@ -8,6 +8,6 @@ tasks:
     acceptance:
       - id: depth-gap-shrinks
         kind: command-succeeds
-        command: node scripts/tide-blueprint.mjs depth --json
+        command: node scripts/probe-blueprint-depth-gap.mjs serious-text 12
         note: "该域 depthGap 严格小于 12"
     cls: codeable
