@@ -740,3 +740,28 @@ test("facet/acceptance/acceptance.js is a byte copy or a re-export shim of this 
   assert.deepEqual(Object.keys(shim).sort(), Object.keys(direct).sort());
   for (const k of Object.keys(direct)) assert.strictEqual(shim[k], direct[k], `${k} differs between the two paths`);
 });
+
+// ── the publish contract: installable under its own name, platform-free ─────
+
+test("package.json declares @finddatatechnology/facet-acceptance and exports resolve to this module", () => {
+  // proposal A: the engine ships as its own workspace package, so the consumer
+  // repoint in 1.2 depends on this exact name and export map.
+  const pkg = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, "..", "package.json"), "utf8"));
+  assert.equal(pkg.name, "@finddatatechnology/facet-acceptance");
+  assert.equal(pkg.type, "module");
+  assert.equal(pkg.exports?.["."], "./src/acceptance.js");
+  assert.equal(pkg.main, "./src/acceptance.js");
+  assert.ok(pkg.files.includes("src"), "the tarball must ship src/");
+  assert.equal(path.resolve(import.meta.dirname, "..", pkg.exports["."]), path.join(import.meta.dirname, "acceptance.js"));
+});
+
+test("the moved engine imports only node: builtins — no facet/paas module graph", () => {
+  // proposal Why: the engine must not drag facet's market surface or paas's
+  // task engine along. A relative import appearing here is that coupling back.
+  const src = fs.readFileSync(path.join(import.meta.dirname, "acceptance.js"), "utf8");
+  const specifiers = [...src.matchAll(/^\s*import\s+(?:[\s\S]*?\sfrom\s+)?["']([^"']+)["']/gm)].map((m) => m[1]);
+  assert.ok(specifiers.length > 0, "expected the import scan to find the module's imports");
+  for (const spec of specifiers) {
+    assert.ok(spec.startsWith("node:"), `non-builtin import '${spec}': the relocated engine must stay platform-free`);
+  }
+});
