@@ -44,6 +44,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { existsSync, readdirSync, openSync, readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { tierHarnessForCard } from "./lib/harness-tiering.mjs";
 import { runGapScan } from "./lib/blueprint-gap-scan.mjs";
 import { loadTaskPlanFile, planCardSpecs } from "../server/tide-task-plan.js";
 import { MODE_RANK } from "../lib/tide-pool.js";
@@ -134,6 +135,21 @@ function planBuildableOf(changeId) {
   } catch (e) {
     return { ok: false, reason: `plan refused: ${String(e?.message ?? e).slice(0, 160)}` };
   }
+}
+
+export function cardTierLinesOf(changeId, { repo = REPO } = {}) {
+  const planPath = path.join(repo, "openspec", "changes", changeId, "tasks.yaml");
+  if (!existsSync(planPath)) return [];
+  let specs;
+  try {
+    specs = planCardSpecs({ plan: loadTaskPlanFile(planPath, { changeId }), changeId, taskIdPrefix: "bl" });
+  } catch {
+    return []; // planBuildableOf already names the skip; a bad plan adds no log
+  }
+  return specs.map((s) => {
+    const t = tierHarnessForCard({ acceptance: s.acceptance, files: s.files, declared: s.harness });
+    return `card=${s.id} acc=${s.acceptance.length} files=${s.files.length} harness=${t.harness}(${t.via})`;
+  });
 }
 
 function liveCount() {
