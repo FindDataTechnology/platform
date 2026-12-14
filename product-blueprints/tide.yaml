@@ -13,7 +13,7 @@
 # 只含本文件；单侧挂链接会让 `check-product-blueprint changes --strict` 判红。
 # 故事↔change 的接线留给后续卡（补各 change proposal 的 stories: 后在此登记）。
 schema: product-blueprint/v1
-version: 12
+version: 13
 updated: 2026-12-14
 
 vision: >-
@@ -588,7 +588,29 @@ user_stories:
         when: 列其 notes/ 与台账 task.gate 事件
         then: "每份 verify-<ts>.md 有对应的 gate 事件（或明确标注为历史存档）；同卡同轮不出现内容相同的两份"
 
+  - id: us-tide-card-lifecycle-intervention
+    title: 卡的生命周期可人工干预——取消留审计、复活原位、追问续会话、落点可对账
+    as_a: 操作者
+    i_want: 对任意卡 tide cancel（写明理由入台账）/ tide requeue（原位复活并清残留 claim）/ tide ask（对跑过的 worker 续问一句）/ tide reconcile（台账与仓库落点对账：archived→done，elsewhere/superseded/orphaned 逐条列出）
+    so_that: 卡不是只能等流水线自己走——出问题时人有确定的四个动词，每个动作都有台账痕迹且不伪造结论
+    status: ready
+    roles: [r-operator]
+    links:
+      changes: []
+    acceptance:
+      - id: A1
+        given: 一张 queued/blocked 的卡
+        when: 运行 tide cancel <taskId> --reason "..." 然后 tide requeue <taskId>
+        then: "cancel 后状态 cancelled 且 task.cancelled 事件携带理由；requeue 后回 queued 且原 claim 被清理（不残留 active claim）"
+      - id: A2
+        given: 台账里存在已归档 change 的行与仓库实际目录不一致的场景
+        when: 运行 tide reconcile --json
+        then: "逐条列出 archived→done 的修正与 elsewhere/superseded/orphaned 分类；--apply 只改台账不改仓库，且每处改动有事件"
+
 history:
+  - version: 13
+    date: 2026-12-14
+    note: 最后一条领域故事 us-tide-card-lifecycle-intervention——cancel/requeue/ask/reconcile 四个干预动词收进蓝图；至此全部 CLI 动词（status/budget/list/show/events/watch/admit/review-state/dispatch/ask/cancel/requeue/wave/pair-repair/env-round/reconcile/blueprint/drive/inspect/pool/prioritize）在 26 条故事中均有覆盖。
   - version: 12
     date: 2026-12-14
     note: fleet-observable 与浏览器证据两条故事的 links 挂 tide-blueprint-evidence（场景声明扩到 12 条/7 故事——board 21 例与 evidence-route 8 例作为判据对象）。
