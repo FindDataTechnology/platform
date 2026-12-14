@@ -34,6 +34,16 @@
 - [ ] 5.2 规格与台账收口：本 change 涉及的 `lex-model-assets` / `lex-private-distribution` / `lex-mcp-surface` / `fd-find-data-business-mcp` 边界注记更新为已交付；`openspec validate lex-private-distribution-full --strict` 通过；验收报告落本 change `reports/`。**离线制品已落地：`specs/*.delta.md` 4个 spec delta 已编写；`openspec validate --strict` 已通过（见 TRIAGE 记录）；待验收报告 `reports/5.2-acceptance.md` 落笔。**【2026-12-08 复核】4 份 delta 已按真实状态改为 BLOCKED_ENV / BLOCKED_EXTERNAL / PARTIAL_OFFLINE 注记，`reports/5.2-acceptance.md` 已落盘，`openspec validate lex-private-distribution-full --strict` 实跑 EXIT=0（INFO skip_specs）。但原文要求「边界注记更新为已交付」，其余 9 项均未交付，该条件不成立，故保持未勾；主 spec 注记须随各 task 解除实测后再同步为已交付。整 change 不可归档。
   - **2026-12-08 主窗口现状**：`reports/5.2-acceptance.md` 已落（2026-12-07 Lane EX16）；4 份边界注记 delta 在 `offline-deliverables/5.2-spec-deltas/`；`openspec validate --strict` 通过（`.openspec.yaml` skip_specs=true）。**未勾原因**：注记须随归档同步进主 spec，而本 change 其余 9 项 ENV/GPU/box 阻塞未解，尚不能归档。
 
+## 本轮复跑与收口（2026-12-15，波次 backlog-1797281148146-k0kipd，基线 7f7daf8e2）
+
+**代码侧本轮（第 10 轮）**：
+
+- 全 kit 复跑绿：`bash offline-deliverables/run-offline-tests.sh` → `suites=10 failed=0 tests=255`；`bash offline-deliverables/run-offline-shell-tests.sh` → `shell_suites=5 failed=0 assertions=49`。各套件计数与上轮台账（255/49）一致，无退化。
+- 审核 must-fix（ci-guards.sh 明文密钥整行豁免掩盖真密钥）已消化并经 `3.1-fullstack-bundle/tests/test_ci_guards.sh` 7 断言复验（`tests/test_ci_guards.sh:73-75` 即审核复现用例：同行明文 + `_FILE` 引用必须 FAIL）。
+- `openspec validate lex-private-distribution-full --strict` EXIT=0（`[INFO] skip_specs`，本 change 无 spec delta）。
+- 新增 CI 工作流 `.github/workflows/lex-offline-kit-tests.yml`：push/PR 命中本 change 目录（`openspec/changes/lex-private-distribution-full/**` 与仓根 `docker-compose.lex-full.yaml`）时跑上述两套套件——消除「CI 结构性 no-run」的判据缺口（审核 should-fix 1）。工作流 YAML 经 js-yaml 与 PyYAML 解析通过，与本仓既有 workflow 同式。**注意：本机不推公开仓，CI 实际出 run 须由分支推送到有 Actions 的公开仓后验证。**
+- 环境门任务（0.2/0.3/1.1/1.2/2.1/3.1/3.2/4.1/5.1/5.2 的实测项）全部保持未勾，阻塞项与解除条件不变，如实报 BLOCKED（needs-environment）。
+
 ## 复核证据（0.1）
 
 复核记录：`reports/0.1-lineage-gate-review.md`（2026-12-06）。事实源 `law-bench-internal@9969d75`、
