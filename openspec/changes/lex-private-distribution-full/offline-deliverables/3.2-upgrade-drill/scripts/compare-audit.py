@@ -18,6 +18,9 @@
    记录的**全部字段**（差值即差异），只跳过显式声明的时间戳噪声字段。
 2. **缺 key 字段直接 KeyError 崩栈**。现在按输入错误退出 2，指名第几条缺什么。
 3. **重复 key 被 dict 覆盖**，静默丢行。现在检测重复并报错——重复本身就是审计数据的问题。
+4. **空对账 `[] vs []` 判 PASS**。渲染器把空对账当「没抓到证据」判 BLOCKED，与
+   比对器口径分叉：0 条审计不是「0 行一致」，是没有证据。现在空输入按输入错误
+   退出 2，指名哪一侧为空，与 render-report.py 的 no_evidence 对齐。
 """
 from __future__ import annotations
 
@@ -152,9 +155,30 @@ def main(argv: List[str] | None = None) -> int:
             return 2
 
     try:
-        result = compare_lists(
-            _load(baseline_file), _load(current_file), key_field, ignore_fields
+        baseline = _load(baseline_file)
+        current = _load(current_file)
+    except AuditInputError as exc:
+        print(f"[audit][FAIL] 输入无效: {exc}", file=sys.stderr)
+        return 2
+
+    # 空对账 = 没有证据（render-report.py no_evidence 同口径），不冒充「0 行一致」PASS
+    if not baseline:
+        print(
+            f"[audit][FAIL] 对账输入为空（{baseline_file}）："
+            "空审计不是 0 行一致，是没有证据",
+            file=sys.stderr,
         )
+        return 2
+    if not current:
+        print(
+            f"[audit][FAIL] 对账输入为空（{current_file}）："
+            "空审计不是 0 行一致，是没有证据",
+            file=sys.stderr,
+        )
+        return 2
+
+    try:
+        result = compare_lists(baseline, current, key_field, ignore_fields)
     except AuditInputError as exc:
         print(f"[audit][FAIL] 输入无效: {exc}", file=sys.stderr)
         return 2

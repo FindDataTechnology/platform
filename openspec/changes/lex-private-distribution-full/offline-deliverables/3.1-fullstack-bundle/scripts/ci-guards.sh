@@ -92,14 +92,18 @@ for sec in "${REQUIRED_SECRETS[@]}"; do
 done
 
 # 5. 明文密钥硬编码检查（值不得是字面量口令，须走 _FILE / secret；兼容 = 与 YAML : 写法）
-# 旧口径要求 8 个连续无空格字符，`"my secret pass 2026"` 这类含空格口令被放行；
-# 现在只判「冒号后有非空字面量」，再用排除表剔除 _FILE / secret / 模板占位。
-SECRET_RE='(PASSWORD|SECRET|API_KEY|TOKEN)[=:][[:space:]]*["'"'"']?[^[:space:]"'"'"'#]'
-SECRET_SKIP='_FILE|secretKeyRef|valueFrom|\{\{|\$\{'
-if grep -nE "${SECRET_RE}" "${COMPOSE_FILE}" | grep -vE "${SECRET_SKIP}" >/dev/null 2>&1; then
+# 旧口径要求 8 个连续无空格字符，`"my secret pass 2026"` 这类含空格口令被放行；现只判
+# 「冒号后有非空字面量」。只取正则命中的片段（-o）再按片段过滤豁免：同一行既有明文
+# 密钥又有 OTHER_PASSWORD_FILE 引用时，旧口径整行被豁免、真密钥盖绿（实测，must-fix；
+# 同 run-offline-smoke.sh SMK-20 已修，此处漏修）。
+# 值首字符排除 $ { —— 模板占位（${VAR}/{{VAR}}）与注释不误报。
+SECRET_RE='(PASSWORD|SECRET|API_KEY|TOKEN)[=:][[:space:]]*["'"'"']?[^[:space:]"'"'"'#$\{]'
+SECRET_SKIP='_FILE|secretKeyRef|valueFrom'
+secret_hits="$(grep -hoE "${SECRET_RE}" "${COMPOSE_FILE}" 2>/dev/null \
+    | grep -vE "${SECRET_SKIP}" || true)"
+if [[ -n "${secret_hits}" ]]; then
     echo "[guard][FAIL] 发现疑似明文密钥硬编码:" >&2
-    grep -nE "${SECRET_RE}" "${COMPOSE_FILE}" \
-        | grep -vE "${SECRET_SKIP}" | sed 's/^/      /' >&2
+    printf '%s\n' "${secret_hits}" | sed 's/^/      /' >&2
     FAILURES=$((FAILURES+1))
 fi
 

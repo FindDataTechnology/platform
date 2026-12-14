@@ -144,6 +144,21 @@ class TestCli(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("JSON 解析失败", err)
 
+    def test_empty_baseline_is_input_error_not_pass(self) -> None:
+        """空对账 = 没有证据（渲染器 no_evidence 同口径），旧口径 [] vs [] 判 PASS 即假绿。"""
+        code, _, err = self._run(
+            "corpus", self._write("b.json", []), self._write("c.json", BASE)
+        )
+        self.assertEqual(code, 2)
+        self.assertIn("对账输入为空", err)
+
+    def test_empty_current_is_input_error_not_pass(self) -> None:
+        code, _, err = self._run(
+            "corpus", self._write("b.json", BASE), self._write("c.json", [])
+        )
+        self.assertEqual(code, 2)
+        self.assertIn("对账输入为空", err)
+
     def test_real_samples_consistent(self) -> None:
         """仓库内合成样本：同版本对账必须 PASS，变更样本必须 FAIL 并指名字段。"""
         same = self._run(
