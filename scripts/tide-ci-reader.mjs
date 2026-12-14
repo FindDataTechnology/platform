@@ -111,11 +111,11 @@ function writeState(s) {
   writeFileSync(STATE, JSON.stringify(s, null, 2));
 }
 
-function readyTasks() {
-  if (!existsSync(DB)) return [];
-  const Database = require("better-sqlite3");
-  const db = new Database(DB, { readonly: true });
-  try {
+// Exported so the heal tests exercise THIS query, never a re-typed copy —
+// the re-typed-copy trap is exactly how the queued black hole stayed invisible
+// (the old test asserted the blocked-only SQL verbatim and could not see the
+// queued face at all).
+export function judgeableTaskIds(db) {
     // ready cards are the main face. BLOCKED cards whose ONLY unsatisfied check
     // is `ci` join them (2026-12-14, measured 13 cards): ci is an EXTERNAL fact
     // that heals on its own once a green snapshot covers the commit — a block
@@ -130,7 +130,28 @@ function readyTasks() {
       )
       WHERE t.status = 'blocked' AND json_extract(e.detail, '$.missing') = '["ci"]'
     `).all();
-    return [...db.prepare("SELECT task_id, change_id FROM task_ledger WHERE status = 'ready'").all(), ...ciOnlyBlocked];
+    // QUEUED rows whose latest trail is task.skip_ci_pending join the scan
+    // (2026-12-14, finddata-39 22:05 实证 6 张): a lane skip leaves the row in
+    // its OLD wave; the runner offers queued cards wave-scoped only, and a
+    // closed wave is never run again — so a queued row with a ci-only wait is
+    // a permanent black hole no reader ever visits. Their wait is the same
+    // external fact a green snapshot supplies; re-judging settles them done.
+    const ciWaitQueued = db.prepare(`
+      SELECT t.task_id, t.change_id FROM task_ledger t
+      JOIN task_events e ON e.id = (
+        SELECT MAX(e2.id) FROM task_events e2 WHERE e2.task_id = t.task_id
+      )
+      WHERE t.status = 'queued' AND e.kind = 'task.skip_ci_pending'
+    `).all();
+    return [...db.prepare("SELECT task_id, change_id FROM task_ledger WHERE status = 'ready'").all(), ...ciOnlyBlocked, ...ciWaitQueued];
+}
+
+function readyTasks() {
+  if (!existsSync(DB)) return [];
+  const Database = require("better-sqlite3");
+  const db = new Database(DB, { readonly: true });
+  try {
+    return judgeableTaskIds(db);
   } finally { db.close(); }
 }
 

@@ -25,21 +25,21 @@ db.prepare("INSERT INTO task_events (task_id, kind, detail, at) VALUES (?,?,?,?)
 db.prepare("INSERT INTO task_ledger VALUES (?,?,?)").run("bl-needs-rework", "c2", "blocked");
 db.prepare("INSERT INTO task_events (task_id, kind, detail, at) VALUES (?,?,?,?)").run("bl-needs-rework", "task.gate", gate(["acceptance"]), 1);
 db.prepare("INSERT INTO task_ledger VALUES (?,?,?)").run("bl-ready", "c3", "ready");
+// queued row whose latest trail event is skip_ci_pending = the black hole
+// (finddata-39 2026-12-14: stuck in a CLOSED wave nobody offers any more).
+db.prepare("INSERT INTO task_ledger VALUES (?,?,?)").run("bl-queued-ci-wait", "c4", "queued");
+db.prepare("INSERT INTO task_events (task_id, kind, detail, at) VALUES (?,?,?,?)").run("bl-queued-ci-wait", "task.skip_ci_pending", '{"reason":"gate_missing_ci_only"}', 1);
+// queued row with a different latest event must stay out.
+db.prepare("INSERT INTO task_ledger VALUES (?,?,?)").run("bl-queued-other", "c5", "queued");
+db.prepare("INSERT INTO task_events (task_id, kind, detail, at) VALUES (?,?,?,?)").run("bl-queued-other", "task.transition", '{"to":"queued"}', 1);
 db.close();
 
-test("reader re-judge set includes ready + ci-only-blocked, excludes other blocked", async () => {
+test("reader re-judge set: ready + ci-only-blocked + queued-skip_ci_pending（真查询，非重打）", async () => {
   process.env.TIDE_DB = dbFile;
-  // The reader module runs main() at import when invoked as a script; import the
-  // query behavior through a child read of the same SQL instead of side effects.
+  const { judgeableTaskIds } = await import("./tide-ci-reader.mjs");
   const check = new Database(dbFile, { readonly: true });
-  const ciOnlyBlocked = check.prepare(`
-    SELECT t.task_id FROM task_ledger t
-    JOIN task_events e ON e.id = (
-      SELECT MAX(e2.id) FROM task_events e2 WHERE e2.task_id = t.task_id AND e2.kind = 'task.gate'
-    )
-    WHERE t.status = 'blocked' AND json_extract(e.detail, '$.missing') = '["ci"]'
-  `).all().map((r) => r.task_id);
+  const ids = judgeableTaskIds(check).map((r) => r.task_id).sort();
   check.close();
-  assert.deepEqual(ciOnlyBlocked, ["bl-ci-only"]);
+  assert.deepEqual(ids, ["bl-ci-only", "bl-queued-ci-wait", "bl-ready"]);
   rmSync(dir, { recursive: true, force: true });
 });
