@@ -31,7 +31,7 @@
 //        [--ci-verdict /path/to/verdict.json]
 //   FLEET_DB_PATH=/path/to/fleets.db TIDE_CI_VERDICT_FILE=/path/v.json node scripts/probe-tide-gate.mjs
 
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { createRequire } from "node:module";
@@ -63,6 +63,34 @@ export function exitCodeFor(distribution = {}) {
   if (Number(distribution.fail ?? 0) > 0) return 1;
   if (Number(distribution.unknown ?? 0) > 0 || Number(distribution.envGatedPending ?? 0) > 0) return 2;
   return 0;
+}
+
+/**
+ * Card-1.2's grep made executable: every reference to the pre-split acceptance
+ * path left in server/ scripts/ lib/ (the shim under facet/ is intentionally
+ * out of scope). Pure — same tree, same list. A consumer that drifts back to
+ * the old path shows up here instead of silently keeping the gate green.
+ */
+export function legacyAcceptanceRefs(root = path.resolve(path.dirname(SELF), "..")) {
+  const hits = [];
+  // Composed so the detector's own source does not match its needle.
+  const needle = "facet" + "/acceptance";
+  const scan = (dir, rel) => {
+    if (!existsSync(dir)) return;
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const abs = path.join(dir, entry.name);
+      const name = rel ? `${rel}/${entry.name}` : entry.name;
+      if (abs === SELF) continue; // the probe is the detector, not a consumer
+      if (entry.isDirectory()) scan(abs, name);
+      else if (entry.isFile() && /\.(?:js|mjs|cjs)$/.test(entry.name)) {
+        readFileSync(abs, "utf8").split("\n").forEach((line, i) => {
+          if (line.includes(needle)) hits.push({ file: name, line: i + 1, text: line.trim() });
+        });
+      }
+    }
+  };
+  for (const d of ["server", "scripts", "lib"]) scan(path.join(root, d), d);
+  return hits;
 }
 
 /** Real changed-file set for one task, or null when the worktree is unreadable. */
@@ -187,7 +215,12 @@ async function main(args = process.argv.slice(2)) {
   }
 
   if (waves.length === 0) {
-    const report = { waves: 0, tasks: 0, distribution: { pass: 0, fail: 0, unknown: 0, envGatedPending: 0 } };
+    const report = {
+      waves: 0,
+      tasks: 0,
+      distribution: { pass: 0, fail: 0, unknown: 0, envGatedPending: 0 },
+      acceptanceBoundary: { legacyRefs: legacyAcceptanceRefs() },
+    };
     if (JSON_OUT) console.log(JSON.stringify(report, null, 2));
     else console.log("No open waves — nothing to probe");
     return 0;
@@ -287,11 +320,13 @@ async function main(args = process.argv.slice(2)) {
     }
   }
 
+  const legacyRefs = legacyAcceptanceRefs();
   const report = {
     waves: waves.length,
     tasks: results.length,
     distribution,
     exitCode: exitCodeFor(distribution),
+    acceptanceBoundary: { legacyRefs },
     results: JSON_OUT ? results : undefined,
   };
 
@@ -301,6 +336,8 @@ async function main(args = process.argv.slice(2)) {
     console.log(`Waves probed: ${report.waves}`);
     console.log(`Tasks evaluated: ${report.tasks}`);
     console.log(`Distribution: pass=${distribution.pass} fail=${distribution.fail} unknown=${distribution.unknown} env_gated_pending=${distribution.envGatedPending}`);
+    console.log(`Acceptance import boundary: ${legacyRefs.length} legacy acceptance-path ref(s)`);
+    for (const h of legacyRefs) console.log(`  ! ${h.file}:${h.line}  ${h.text}`);
     for (const r of results) {
       const icon = r.verdict === "pass" ? "✓" : r.verdict === "block" ? "✗" : "?";
       console.log(`  ${icon} ${r.waveId}/${r.taskId} (${r.changeId ?? "no-change"}) [${r.status}] → ${r.verdict}`);
