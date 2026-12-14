@@ -1,0 +1,43 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-flow-weight-tiers
+    harness: claude
+    files:
+      - server/tide-task-plan.js
+      - scripts/tide-run-backlog.mjs
+      - lib/flow-weight.test.mjs
+    acceptance:
+      - id: tier-parse-and-validate
+        kind: command-succeeds
+        command: node --test lib/flow-weight.test.mjs
+        note: "纯函数判据：parseTierOf(proposalText) 认 tier: quick|full（缺省 full）；validateQuickScope({files, diffTargets}) 对 3+ 文件 / 模式面文件（scripts/tide-*.mjs、server/tide-*.js、lib/flow-policy.js、constraints/）拒绝并给出具名 code（quick_scope_exceeded / quick_pattern_change）。负例：tier 缺省 → full 且行为与现状字节等价（既有 plan 解析测试不回归）。"
+      - id: quick-plan-no-three-stages
+        kind: command-succeeds
+        command: node --test lib/flow-weight.test.mjs
+        note: "plan 生成判据：tier=quick 的 change 只生成一张 implement 卡（无 review/verify/merge 三段卡）；tier=full 生成现状四卡。断言在测试文件里（planTasksFor 纯函数输入 proposal 文本 → 卡列表）。"
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: tide-flow-weight-tiers
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: strict
+        kind: command-succeeds
+        command: npx openspec validate tide-flow-weight-tiers --strict
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-flow-weight-tiers
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: quick-settles-with-audit
+        kind: command-succeeds
+        command: node --test lib/flow-weight.test.mjs
+        note: "settle 审计判据（在测试里用真台账 fixture 断言）：一张 quick 卡的台账事件面（created/claimed/gate/settled）与全流程卡同构；gate 四检 pass 即 settle，无 review/verify 行。"
+    cls: codeable
