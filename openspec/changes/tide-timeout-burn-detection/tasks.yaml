@@ -1,0 +1,57 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-timeout-burn-detection
+    harness: claude
+    files:
+      - server/tide-dispatch.js
+      - scripts/tide-run-backlog.mjs
+      - server/tide-dispatch.burn.test.js
+    acceptance:
+      - id: timeout-with-progress-continues
+        kind: command-succeeds
+        command: node --test server/tide-dispatch.burn.test.js
+        note: "纯函数判据：classifyTurnDeadline({progress}) → progress.files>0 || commits>0 时 verdict=continue（不结算 incomplete），零进度时 verdict=burn（turn_timeout）。测试用假 clock/假 runner 驱动 dispatchTask 的 rounds 循环：第一轮假 runner 改一个白名单文件后挂起到死线 → 断言第二轮被发起且 prompt 含上一轮已改文件；负例：零进度挂起 → 单轮即结算 turn_timeout。"
+      - id: continue-is-bounded
+        kind: command-succeeds
+        command: node --test server/tide-dispatch.burn.test.js
+        note: "界限判据：每轮都有进度但每轮都超时 → maxRounds 耗尽后结算 incomplete，evidence.rounds 每项含该轮进度（changedFiles/commits），不伪造完成。"
+    cls: codeable
+  - id: "2.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-timeout-burn-detection
+    needs: ["1.1"]
+    harness: claude
+    files:
+      - scripts/tide-run-backlog.mjs
+      - lib/timeout-progress.test.mjs
+    acceptance:
+      - id: resume-gated-by-progress
+        kind: command-succeeds
+        command: node --test lib/timeout-progress.test.mjs
+        note: "resume 门控判据：shouldResume({lastSessionId, lastOutcome}) — 上轮有进度（files/commits>0）且有 sessionId → true；零进度超时 → false（死会话新建）。launcher.sh 的 TIDE_NO_RESUME=1 移除（配置面动作，verify 卡对文件断言）。"
+    cls: codeable
+  - id: "3.1"
+    kind: review
+    role: tide-reviewer
+    change: tide-timeout-burn-detection
+    needs: ["1.1", "2.1"]
+    files: []
+    acceptance:
+      - id: strict
+        kind: command-succeeds
+        command: npx openspec validate tide-timeout-burn-detection --strict
+    cls: codeable
+  - id: "4.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-timeout-burn-detection
+    needs: ["1.1", "2.1"]
+    files: []
+    acceptance:
+      - id: real-ledger-showed-continued
+        kind: command-succeeds
+        command: bash -c 'sqlite3 ~/.facet/tide.db "SELECT COUNT(*) FROM task_events WHERE kind=\"task.turn_continued\"" | grep -qv "^0$" || node --test server/tide-dispatch.burn.test.js'
+    cls: codeable

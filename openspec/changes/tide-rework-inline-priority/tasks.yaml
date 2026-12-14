@@ -41,8 +41,12 @@ tasks:
     needs: ["1.1"]
     files: []
     acceptance:
-      - id: live-tick-shows-inline-rework
+      - id: live-code-has-inline-rework
         kind: command-succeeds
-        command: grep -m1 "(rework)" /tmp/tide-drive.log && grep -B1 -m1 "→.*(rework)" /tmp/tide-drive.log
+        # 2026-12-15 两次修正后定稿：日志行 "(rework)" 无法区分新旧（旧主轮对纯判词
+        # change 本来也发 rework 模式，实测 620 条历史主线）。结构判别器：inlineRework
+        # 标识只存在于本 change 的交付代码里（未合并主树 grep=0，交付提交 grep=5）。
+        # 判据在本机 lane 工作树执行（协调岗 Mac 限定）
+        command: "bash -c 'cd $HOME/finddata/paas-tide-drive-rework-inline-priority-wt && grep -q \"inlineRework\" scripts/tide-drive.mjs && node --test --test-name-pattern=\"mixed-rank\" scripts/test-tide-drive.mjs'"
         note: "真跑判据：实现交付一轮后，主轮（非 --rework 独立轮，日志行以 tide drive: 开头不带 (rework) 前缀）的输出里出现 → xxx (rework) 的 launch 行。"
     cls: codeable

@@ -21,6 +21,12 @@
 #   一律不在本面；:409-417 marketing-signals：只读面 signals_recent / signals_by_entity，
 #   只陈述可查公开事实、无任何对外触达能力。
 # - market-annotations.json:17674（market-public 注解头）、:18091（marketing-signals 注解头）。
+# - openspec/changes/archive/2026-09-27-add-chart-data-binding/design.md:5-7（2026-09-27 直连 tailnet 的
+#   只读探针，fd-open-data-mcp v4.0.5，记的是实测返回形状）：read_series 返回 {concept_id, entity_type,
+#   entity_id, start, end, count, points:[{date, value, unit, source_used}]}；read 返回裸数组
+#   {date, value, unit, source_used, from_cache}；data_stats({concept_id}) 按概念返回 rows /
+#   latest_date / last_fetch；list_concepts 返回概念元数据含 frequency（monthly/yearly）与 unit。
+#   e2e/fake-mcp.js:1-14 是照这份形状回放的假上游（同源副本，不作第二证据）。
 #
 # 诚实性发现（负向对照，不进入 ready 判据）：两只注册 MCP（market-catalog.json:393-417）都没有
 # lead 或 campaign 工具——「信号→线索→战役」链条在工具面没有登记实现；marketing-signals 只读
@@ -30,12 +36,30 @@
 # 故 us-mkt-overseas-signals 与 us-mkt-signal-to-lead-campaign 标 draft、其 then 写「目标行为——」。
 # 另：今日无 CRM 流水线（无 lead/campaign 工具在册），out_of_scope 明列，不写成已交付。
 #
+# 2026-12-15 深度增补（deepen-marketing 卡 1.1，v2）：立案读数 entryFaces=7（4 outcomes + 3 roles）、
+# target=14、stories=4、depthGap=10。本轮补 4 条故事（覆盖自述 / 名字→实体 / 已核验概念读数 /
+# 三垂类名录与序列），覆盖 market-public 公开面此前未被故事用到的工具族（list_concepts、data_stats、
+# resolve_entity、semantic_search_entities、read、read_series、三垂类 universe/series）。
+# 四条全 draft——但「没证据」要分两档，不一律抹平（2026-12-15 收卡时更正上一稿的说法）：
+#   · 读数组（read / read_series / data_stats / list_concepts）有 2026-09-27 tailnet 只读探针的实测
+#     返回形状（见上一段 design.md:5-7），故事按实测形状写 given/then，不再凭注解字面推测字段；
+#   · 名字→实体组（resolve_entity / semantic_search_entities）与三垂类组（universe/series）只有逐工具
+#     注解登记（market-annotations.json 的 14 tools，:17674-18090），无任何带日期回执。
+# 两档都缺的是「行为级回执」（未核验概念是否真被拒、歧义是否返候选、缺数日是否留空），不是形状回执；
+# 故仍不写 ready、then 一律「目标行为——」，且不说「四组全无证据」。
+# 口径漂移（记此不自作主张补齐）：market-catalog.json:395 写「读四个垂类的公开名录与序列」，而
+# 注解 brief（market-annotations.json:17677）与实有工具面只有三个垂类（餐饮/花卉/酒店各一对
+# universe+series，另有 flower_price_series）。故事按实有工具写「三个垂类」。
+# 不动既有 4 条故事与 outcomes/roles（加 role/outcome 会抬 target，等于把缺口做大）。
+# 复跑：node scripts/probe-blueprint-depth-gap.mjs marketing 10（10→6，rc=0）；2026-12-15 收卡时按实测
+# 形状更正三条 then（data_stats 按概念、read 无 as_of、read_series 无显式缺数/切换字段）后复跑仍 6，rc=0。
+#
 # 采用权：本文件由提案岗按 tide-product-blueprint 契约起草（2026-12-14，tide-blueprint-sweep
 # 卡 1.1 的 9 缺口领域之一；tasks.yaml 1.1 / proposal.md gap=marketing）。进入通道、人确认是唯一
 # 写门见 product-blueprints/README.md；agent 不直写正式产品，本稿待人对口采用。
 schema: product-blueprint/v1
-version: 1
-updated: 2026-12-14
+version: 2
+updated: 2026-12-15
 
 vision: >-
   营销运营在一处看到境外采购信号、可查的实体目录与可承接咨询的公开落地页；
@@ -160,7 +184,82 @@ user_stories:
         when: 要求给出该链路端到端的带日期真实回执
         then: 目标行为——回执覆盖信号、线索、战役三段且可回查；今天仓内无此回执，本场景不可判过
 
+  - id: us-mkt-data-coverage-browse
+    title: 先看「你们有哪些数据」再决定问什么
+    as_a: 来访咨询者
+    i_want: 先看到已核验的概念清单与覆盖计数，再决定提什么问题，而不是拿一个查无数据的问法空跑
+    so_that: 咨询者对「能问到什么」有预期，第一句就问在能查到的东西上
+    status: draft
+    roles: [r-inquirer, r-marketing-ops]
+    domains: [marketing]
+    acceptance:
+      - id: acc-mkt-coverage-1
+        given: market-public 公开面登记 14 个只读工具（market-catalog.json:393-401），注解逐条列在 market-annotations.json:17674-18090；其中 list_concepts 列已核验且未废弃的概念（:17872-17897），实测另返回概念元数据含 frequency（monthly/yearly）与 unit（openspec/changes/archive/2026-09-27-add-chart-data-binding/design.md:7）；data_stats 给概念与实体的覆盖计数（:17710-17735）
+        when: 匿名访客问「你们有哪些数据」
+        then: '目标行为——先返回概念清单（概念 id、名称与已核验标记，不含已废弃概念），再给覆盖计数；今天仓内只有注解登记、没有这两个工具的带日期回执，本场景在拿到回执前不可判过'
+      - id: acc-mkt-coverage-2
+        given: data_stats 的注解口径是「概念与实体的覆盖计数」（market-annotations.json:17712），实测是按概念返回 rows / latest_date / last_fetch（openspec/changes/archive/2026-09-27-add-chart-data-binding/design.md:7）；list_entities 按类型列实体名录（:17899-17924）
+        when: 要求覆盖计数与名录实际返回互相印证
+        then: '目标行为——覆盖计数按概念分项给出（实测形状即 data_stats({concept_id}) → rows / latest_date / last_fetch，不是按实体类型分组的计数）；概念口径与 list_concepts 实际返回一致、实体名录口径与 list_entities 实际行数一致，两处对不上时以实际返回为准并标出差异，不各说一套。形状已实测，「与名录交叉印证」这一行为无回执，本场景不可判过'
+
+  - id: us-mkt-name-to-entity
+    title: 把访客说的名字解析成实体（不必先知道实体代码）
+    as_a: 来访咨询者
+    i_want: 直接说「茅台」「深圳」这类名字就能被解析成实体，并拿到后续读数要用的 code
+    so_that: 不必先学实体代码体系，问一句就能落到一个可查的实体上
+    status: draft
+    roles: [r-inquirer, r-agent]
+    domains: [marketing]
+    acceptance:
+      - id: acc-mkt-resolve-1
+        given: resolve_entity 在册，注解写明它是「后续读数的必要入口」，示例即「茅台」「深圳」（market-annotations.json:17980-18005）；semantic_search_entities 是公开面唯一的模糊查找入口（:18061-18087）
+        when: 访客只给名称、不给代码，要求解析成实体
+        then: '目标行为——返回实体（code、中英文名称、实体类型）并标明解析依据；重名或歧义时返回候选请用户选，不猜一个当唯一答案。今天无这两个工具的带日期回执，本场景不可判过'
+      - id: acc-mkt-resolve-2
+        given: semantic_search_entities 的入口语义是一句自然语言短语（「卖白酒的上市公司」）（market-annotations.json:18063、:18084），而 read 只接受已核验概念（:17926-17951，实体须先解析出 code）
+        when: 用一句自然语言描述要找的实体，但没有精确命中
+        then: '目标行为——返回候选实体列表并逐个说明命中理由；一条都没有时明确回「没有匹配实体」，不编造实体行、也不拿相近实体顶替。今天无回执，本场景不可判过'
+
+  - id: us-mkt-verified-value-read
+    title: 读到的数值必须来自已核验概念
+    as_a: AI agent（营销情报助手）
+    i_want: 按实体与概念读某日期的真实数值，或读一段窗口内的高排位来源序列，且只接受已核验概念
+    so_that: 拿去做营销素材与选题的数带来源和时间，不是估算、也不是概念被偷换后的近似值
+    status: draft
+    roles: [r-agent, r-marketing-ops]
+    domains: [marketing]
+    acceptance:
+      - id: acc-mkt-read-1
+        given: read 的注解写明「按实体与概念读某日期真实数值；只接受已核验概念」（market-annotations.json:17926-17951），实测返回裸数组 {date, value, unit, source_used, from_cache}（openspec/changes/archive/2026-09-27-add-chart-data-binding/design.md:7，2026-09-27 探针）；read_series 取同实体同概念一段时间内的高排位来源序列（:17953-17978）
+        when: 以实体 code + 已核验概念 + 日期读取
+        then: '目标行为——返回数值行 {date, value, unit, source_used, from_cache}（实测形状，日期即该点 as-of；没有独立的 as_of 字段）；概念未核验或已废弃时明确拒绝，不返回估算值、也不静默换一个概念给结果。形状已实测，「拒绝未核验概念」这一行为无回执，本场景不可判过'
+      - id: acc-mkt-read-2
+        given: read_series 的口径是同实体同概念的「高排位来源」序列（market-annotations.json:17955、:17976），实测返回 {concept_id, entity_type, entity_id, start, end, count, points:[{date, value, unit, source_used}]}（openspec/changes/archive/2026-09-27-add-chart-data-binding/design.md:7）
+        when: 跨日期窗口取序列，其中若干日期没有数据
+        then: '目标行为——序列按日期返回 {date, value, unit, source_used}；count 与 start/end 窗口的差即缺数日、逐点 source_used 的变化即来源切换点（实测形状里没有显式的缺数/切换字段，要显式标注就是新增，不能写成已有）；缺数如实留空不插值、不把低排位来源混进同一条序列冒充连续。形状已实测，「缺数留空 / 切换显式标注」这一行为无回执，本场景不可判过'
+
+  - id: us-mkt-vertical-directories
+    title: 用三个垂类名录与序列做选品与客户开发
+    as_a: 营销运营团队
+    i_want: 按餐饮、花卉、酒店三个垂类拿到上市公司名录，并对名录里的公司取指标序列
+    so_that: 选品与客户开发的名单来自可核验名录，不是凭印象列出来的
+    status: draft
+    roles: [r-marketing-ops, r-agent]
+    domains: [marketing]
+    acceptance:
+      - id: acc-mkt-vertical-1
+        given: 三个垂类名录工具在册——restaurant_universe（market-annotations.json:18034-18059）、flower_universe（:17764-17789）、hotel_universe（:17845-17870），注解均写明是「该垂类的上市公司名录」；market-catalog.json:395 写「四个垂类」与注解/实有工具不符（漂移记文件头，按三个算）
+        when: 拉取某垂类上市公司名录
+        then: '目标行为——返回带 code 与中英文名称的上市公司行，实体口径与 list_entities 一致（:17899-17924），同一 code 可继续取数。本仓无名录工具回执，本场景不可判过'
+      - id: acc-mkt-vertical-2
+        given: 同垂类有配套序列工具——restaurant_series（market-annotations.json:18007-18032）、hotel_series（:17818-17843）、flower_price_series（:17737-17762）
+        when: 对名录内某公司取该垂类序列，或对名录外实体取该垂类序列
+        then: '目标行为——名录内公司返回其序列；名录外实体被明确拒绝并提示改用通用 read / read_series，不返回空序列冒充「该实体无数据」。本仓无序列回执，本场景不可判过'
+
 history:
+  - version: 2
+    date: 2026-12-15
+    note: 深度增补 4 条故事（覆盖自述 / 名字→实体 / 已核验概念读数 / 三垂类名录与序列），落 depthGap 10→6；四条全 draft，证据锚 market-annotations.json 逐工具注解、无带日期回执故不写 ready；由 deepen-marketing 卡 1.1 承接（用户 goal：按领域深度优化蓝图）
   - version: 1
     date: 2026-12-14
     note: 首版（tide-blueprint-sweep 卡 1.1 缺口领域 marketing）：落地页与实体目录有真实回执标 ready；境外信号与信号→线索→战役因无带日期回执、无 lead/campaign 工具标 draft 并写「目标行为——」
