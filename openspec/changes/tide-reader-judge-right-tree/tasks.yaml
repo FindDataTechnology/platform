@@ -1,0 +1,40 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-reader-judge-right-tree
+    harness: claude
+    files:
+      - scripts/tide-ci-reader.mjs
+      - scripts/test-tide-ci-reader-judge-tree.mjs
+    acceptance:
+      - id: judge-tree-selection-tests-green
+        kind: command-succeeds
+        command: node --test scripts/test-tide-ci-reader-judge-tree.mjs
+        note: "三向树选择纯函数 judgeTreeOf(card)：lane 可达→worktree 模式；交付已合并→merged 用卡的交付提交；都不可达→unknown(judge_tree_unreachable) 不判 block。负例必含 pool 1.5 复现形态（交付在 lane、主树无文件→MUST NOT block）。既有 test-tide-ci-reader-blocked-heal.mjs 与 tiering 测试不回归。"
+      - id: existing-reader-tests-not-regressed
+        kind: command-succeeds
+        command: node --test scripts/test-tide-ci-reader-blocked-heal.mjs
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: tide-reader-judge-right-tree
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: strict
+        kind: command-succeeds
+        command: npx openspec validate tide-reader-judge-right-tree --strict
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-reader-judge-right-tree
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: replay-pool-15
+        kind: command-succeeds
+        command: node --test scripts/test-tide-ci-reader-judge-tree.mjs
+        note: "复验 17:23 的 pool 1.5 误判：修复后同一输入必须得到 worktree 模式 pass 或 unknown，不得 block/acceptance。"
+    cls: codeable
