@@ -25,7 +25,7 @@ const { sessionEventsToBlocks, mergeStreamChunk } = await import("./conversation
 // Verbatim lines from a real session.v4.jsonl (dsh 0.1.1-rc.2, this machine):
 // one successful-looking user prompt whose every model attempt 503'd.
 const REAL_LINES = [
-  '{"type":"session","version":4,"id":"main","createdAt":1796902189676,"cwd":"/Users/chengsishi/.facet/chat/workspace","isSeeded":false,"delegationDepth":0}',
+  '{"type":"session","version":4,"id":"main","createdAt":1796902189676,"cwd":"/workspace","isSeeded":false,"delegationDepth":0}',
   '{"type":"turn/start","seq":1,"time":1796902189682,"data":{"turn":1}}',
   '{"type":"agent/inbox/spliced","seq":2,"time":1796902189682,"data":{"target":"next-turn","start":0,"removedCount":1,"inserted":[]}}',
   '{"type":"step/start","seq":3,"time":1796902189717,"data":{"turn":1,"step":1}}',
