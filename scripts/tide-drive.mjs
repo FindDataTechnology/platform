@@ -46,6 +46,7 @@ import os from "node:os";
 import path from "node:path";
 import { tierHarnessForCard } from "./lib/harness-tiering.mjs";
 import { batchPlanOf } from "../lib/batch-plan.js";
+import { roleQualityOf, roleQualityRound, prevAlarmKeysOf } from "../lib/role-quality.mjs";
 import { runGapScan, suggestionAction, buildSuggestionEventInsert } from "./lib/blueprint-gap-scan.mjs";
 import { loadTaskPlanFile, planCardSpecs } from "../server/tide-task-plan.js";
 import { MODE_RANK } from "../lib/tide-pool.js";
@@ -1009,6 +1010,33 @@ function reviveEnvFailed() {
   return revived;
 }
 
+/**
+ * 岗位质量巡检一拍（tide-role-quality-loop 1.1）：近 24h 的 claimed+settled →
+ * 按 role 读数 → 跌破阈值产具名告警行并落 drive.role_quality_alarm。
+ * 纯决策在 lib/role-quality.mjs（roleQualityRound）；这里只做两件 IO。
+ * 告警只报告，不改 persona（spec：决策归人或提案岗）。
+ */
+export function roleQualityPatrol({ query = sql, emit = null, dryRun = false, now = Date.now(), windowMs = 24 * 3600 * 1000 } = {}) {
+  const since = now - windowMs;
+  const events = [];
+  for (const line of query(
+    `SELECT task_id || char(9) || COALESCE(attempt,'') || char(9) || kind || char(9) || at || char(9) || detail
+       FROM task_events WHERE kind IN ('task.claimed','task.settled') AND at > ${since}`,
+  )) {
+    const [taskId, attempt, kind, at, detail] = line.split("\t");
+    try {
+      events.push({ taskId, attempt: attempt === "" ? null : Number(attempt), kind, at: Number(at), detail: JSON.parse(detail) });
+    } catch { /* malformed detail is not a readable event */ }
+  }
+  const readings = roleQualityOf(events);
+  let prev = [];
+  const prevRows = query("SELECT detail FROM wave_events WHERE wave_id='drive' AND kind='drive.role_quality_alarm' ORDER BY id DESC LIMIT 1");
+  if (prevRows.length) prev = prevAlarmKeysOf(prevRows[0]);
+  const round = roleQualityRound({ readings, prevAlarmKeys: prev, dryRun });
+  if (round.action === "print-and-emit" && emit) emit(JSON.stringify({ alarms: round.alarms }), now);
+  return { ...round, readings };
+}
+
 async function main() {
   if (!existsSync(DB)) { console.error(`tide drive: ledger missing at ${DB}`); return 2; }
   const orphans = dryRun ? [] : reclaimOrphans({});
@@ -1042,6 +1070,33 @@ async function main() {
       console.error(`tide drive: inspect 判红（${how}）——照常规划，如实上报：`);
       for (const line of out.split("\n").slice(0, 8)) console.error(`  [inspect] ${line}`);
     }
+  }
+  // ── Role quality patrol (tide-role-quality-loop 1.1) ────────────────────────
+  // Every round: read 24h claimed+settled, aggregate per role, name the roles
+  // whose rates crossed their configured threshold. Report only — persona
+  // changes stay a human/proposer decision (spec). Same print discipline as the
+  // gap scan: an unchanged alarm set prints nothing (the pump runs every 15s).
+  try {
+    const rq = roleQualityPatrol({
+      dryRun,
+      emit: dryRun ? null : (detail, at) => {
+        // Same atomic re-check as buildSuggestionEventInsert: SQLite serialises
+        // writers, so a second pump racing the read above cannot append a
+        // duplicate alarm row ("exactly one row per unchanged alarm set").
+        const escaped = detail.replace(/'/g, "''");
+        execFileSync("sqlite3", ["-cmd", ".timeout 5000", DB,
+          `INSERT INTO wave_events (wave_id, kind, detail, at) SELECT 'drive','drive.role_quality_alarm','${escaped}',${at} `
+          + "WHERE (SELECT detail FROM wave_events WHERE wave_id='drive' AND kind='drive.role_quality_alarm' ORDER BY id DESC LIMIT 1) "
+          + `IS NOT '${escaped}';`], { stdio: "ignore" });
+      },
+    });
+    if (rq.action !== "silent") {
+      const human = `tide drive: role-quality 告警 → ${rq.lines.join("; ")}`;
+      if (asJson) console.error(dryRun ? `${human} [dry-run]` : human);
+      else console.log(dryRun ? `${human} [dry-run]` : human);
+    }
+  } catch (e) {
+    console.warn(`tide drive: role-quality patrol failed (best-effort): ${e.message}`);
   }
   // Change inventory: every change with live cards, newest waves only matter
   // because task_id is the ledger's primary key.
