@@ -28,19 +28,20 @@ sessionId/turns）并在看板可见。参数缺省 SHALL 报可行动的用法�
 系统 SHALL 提供 `tide-explore` skill：探索态（不实现代码），覆盖领域调研、
 蓝图共创、蓝图落盘（product-blueprints/<domain>.yaml，扩展现有 schema）、
 既有蓝图修改四条路径。写入任何蓝图文件前 MUST 向用户复述拟改内容并获确认。
-产出的蓝图 MUST 通过 `tide blueprint audit`；条目缺 acceptance 判据或判据
-不可在真实数据上触发（criterion-must-fire-on-real-data）时 audit 判红。
+产出的蓝图 MUST 通过 `node scripts/check-product-blueprint.mjs --strict`（判红源；`tide blueprint audit` 只做
+豁免清单展示，不承担判红——2026-12-14 review 实测两命令语义不同）；条目缺 acceptance 判据或判据
+不可在真实数据上触发（criterion-must-fire-on-real-data）时 check-product-blueprint 判红并点名条目。
 
 #### Scenario: 空领域调研出蓝图
 
 - **WHEN** 用户对一个无蓝图领域发起 explore 并完成对话
-- **THEN** 产出合法 product-blueprints/<domain>.yaml，`tide blueprint audit` 通过
+- **THEN** 产出合法 product-blueprints/<domain>.yaml，`check-product-blueprint --strict` 通过
 - **AND** 蓝图条目均含可触发的 acceptance 判据
 
 #### Scenario: 无判据条目 audit 红（负例）
 
 - **WHEN** 蓝图中存在无 acceptance 的 story
-- **THEN** blueprint audit 判红并点名该条目
+- **THEN** check-product-blueprint 判红并点名该条目（负例对照：tide blueprint audit 对该形态返回 0，不承担判红）
 - **AND** explore skill 不得宣称「蓝图完成」
 
 ### Requirement: 全流程管控 skill
