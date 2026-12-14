@@ -64,3 +64,29 @@ change 的全部卡入队）、pin（指定任务到指定槽位）、reprioriti
 - **THEN** 该槽在同一 tick 内取队首可启动任务，空闲时间 <15s
 - **AND** 队列空时槽位空闲是合法状态（并产生「池已空」的可观测事件，
   不许静默）
+
+### Requirement: 批化与槽位策略归 facet 配置面
+
+批化规则（每任务卡数/聚合键）与槽位策略（slots/并发/路由优先级）SHALL 是 facet
+配置面的可配置数据（`~/.facet/pool-policy.json`，读写面与 role-prefs 同构：
+GET/PUT `/api/tide/pool-policy`，校验在 facet 保存时）。tide 池构建器与 launcher
+SHALL 热读该配置；缺文件时用内置默认（ships-dark）。批化数字 MUST NOT 以硬编码
+形式出现在 tide 代码路径。
+
+#### Scenario: 改配置即生效
+
+- **WHEN** 操作员经 PUT 把 review 的每任务上限从 5 改为 2
+- **THEN** 下一轮池构建按新上限聚合（无需重启）
+- **AND** 看板同源读面立即反映新值
+
+#### Scenario: 非法规则写入时拒收（负例）
+
+- **WHEN** PUT 提交的规则会造成 needs 串行性与批聚合死锁（如 implement 批上限
+  允许跨 needs 边界聚合）
+- **THEN** facet 保存面返回校验错误并保留原配置
+- **AND** 池构建器不受影响（配置从未落盘）
+
+#### Scenario: 缺配置即默认（ships-dark）
+
+- **WHEN** `pool-policy.json` 不存在
+- **THEN** 池构建器用内置默认规则表运行，行为与本 change 发布时一致
