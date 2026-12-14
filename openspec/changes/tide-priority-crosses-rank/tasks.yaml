@@ -1,0 +1,31 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-priority-crosses-rank
+    files:
+      - scripts/tide-drive.mjs
+      - scripts/test-tide-drive.mjs
+      - scripts/tide.mjs
+    acceptance:
+      - id: cross-rank-tests-green
+        kind: command-succeeds
+        command: node --test scripts/test-tide-drive.mjs
+        note: "rankDispatchable 三组正负例（200 跨层 / 50 不跨 / 同层内序不变）；tide prioritize 输出语义两例。回归：现有全部排序测试不改不红。"
+      - id: dry-run-cross-rank
+        kind: command-succeeds
+        command: node scripts/tide-drive.mjs --dry-run
+        note: "台账中存在 priority>=100 的 pool change 时，launch 行带 [cross-rank]；无则跳过此判据（判不出≠通过，写 note）。"
+    cls: codeable
+
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: tide-priority-crosses-rank
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: strict
+        kind: command-succeeds
+        command: npx openspec validate tide-priority-crosses-rank --strict
+    cls: codeable
