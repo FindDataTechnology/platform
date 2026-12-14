@@ -38,7 +38,7 @@ export function workflowSlug(name) {
  * @param {string}   [opts.date]               YYYYMMDD for the suffix
  * @returns {Array<{changeId: string, workflow: string, path: string|null, runId: string|null, jobs: string[]}>}
  */
-export function planJudgeFixes(failing, { existingChangeIds = [], archivedChangeIds = [], date = null } = {}) {
+export function planJudgeFixes(failing, { existingChangeIds = [], archivedChangeIds = [], date = null, openTwinRunIds = new Map() } = {}) {
   const day = date ?? new Date().toISOString().slice(0, 10).replace(/-/g, "");
   const existing = new Set(existingChangeIds);
   const archived = new Set(archivedChangeIds);
@@ -51,8 +51,16 @@ export function planJudgeFixes(failing, { existingChangeIds = [], archivedChange
     // owns the repair. A workflow that keeps failing for days must not mint a
     // new dated card daily (12-13: app-build had been red three days running —
     // daily suffixes would pile up sibling cards for one repair).
+    // An open twin owns the repair ONLY while it is about the SAME red. The
+    // reader passes the twin's recorded evidence (its runId); when the failing
+    // run today differs from the one the open change was filed against, that
+    // change's acceptance can never fire on the new evidence — its implementer
+    // opens turns with nothing to do and exits `opening_only_no_deliverable`
+    // (measured 2026-12-14: fix-ci-ci-20261213 froze on a 12-13 runId while the
+    // live red was resources-page.spec.js). Same red → twin stands; new red →
+    // a fresh dated change is filed alongside.
     const openTwin = [...existing].find((n) => n.startsWith(`fix-ci-${workflowSlug(workflow)}-`));
-    if (openTwin) continue;
+    if (openTwin && (f.runId == null || openTwinRunIds.get(openTwin) == null || String(openTwinRunIds.get(openTwin)) === String(f.runId))) continue;
     const changeId = `fix-ci-${workflowSlug(workflow)}-${day}`;
     if (seen.has(changeId)) continue;
     seen.add(changeId);
