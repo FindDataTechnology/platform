@@ -13,7 +13,7 @@
 # 只含本文件；单侧挂链接会让 `check-product-blueprint changes --strict` 判红。
 # 故事↔change 的接线留给后续卡（补各 change proposal 的 stories: 后在此登记）。
 schema: product-blueprint/v1
-version: 26
+version: 27
 updated: 2026-12-15
 
 vision: >-
@@ -415,6 +415,30 @@ user_stories:
         when: 最后一轮仍超时
         then: "如实结算 incomplete，evidence 列出每轮进度（哪轮改了什么），不伪造完成"
 
+  - id: us-tide-batch-dispatch
+    title: 同类卡合批进 lane——批的聚合与 harness 选择按批决策
+    as_a: 操作者
+    i_want: 派发前把同类卡（同 kind、同仓、白名单重叠或同 change 家族）聚成批，一个 lane 一次领整批（复用段常驻 worker）；批的 harness 按批内容决策（大卡占比高→claude，小卡→doubao），不是逐卡零散派发
+    so_that: 253 张在途积压的消化速度不再被「每 change 一 lane、每次冷启动」的结构性开销拖住（实测 lane 冷启动 10-30s、单卡平均回合 5-20min——批内复用一个会话摊薄开销；同类卡共享上下文，返工率下降）
+    status: ready
+    roles: [r-operator]
+    links:
+      changes:
+        - tide-batch-dispatch
+    acceptance:
+      - id: A1
+        given: 候选池里有 5 张同 kind=implement、同仓、白名单互不冲突的卡（可跨 change）
+        when: drive 规划本轮派发
+        then: "batchPlanOf 纯函数把它们聚成 1 批（lane 一次跑整批，段 worker 复用）；负例：白名单冲突或不同仓的卡不合并（跨批隔离）"
+      - id: A2
+        given: 一批含 3 张大卡（acc≥3）+2 张小卡
+        when: 决策该批的 harness
+        then: "按批聚合决策（大卡占比过半→claude），整批单 harness 执行；批内不混 harness（冷启动与凭证复用代价）"
+      - id: A3
+        given: 一批执行完毕
+        when: 读台账
+        then: "每张卡仍有独立的 claimed/settled/gate 事件（批不合并审计面）；一张失败不连坐批内其余卡（settle 逐卡）"
+
   - id: us-tide-supersede-retires-ghosts
     title: 被分卡取代的旧形态卡自动退役，且不得误伤活卡
     as_a: 操作者
@@ -688,6 +712,9 @@ user_stories:
         then: "逐条列出 archived→done 的修正与 elsewhere/superseded/orphaned 分类；--apply 只改台账不改仓库，且每处改动有事件"
 
 history:
+  - version: 27
+    date: 2026-12-15
+    note: 新增 us-tide-batch-dispatch（用户判断：同类卡合并执行 + 批级 harness 决策，加快 change 消化优先迭代）+ 反向登记 tide-batch-dispatch。
   - version: 26
     date: 2026-12-15
     note: 新增 us-tide-timeout-means-burn-not-clock（用户判断：超时该是干烧判断而非时间处决，有进度直接续跑）+ 反向登记 tide-timeout-burn-detection。
