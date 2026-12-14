@@ -51,7 +51,7 @@
 #   node scripts/check-product-blueprint.mjs --strict product-blueprints/securities-trading.yaml
 #     → product-blueprints/securities-trading.yaml: OK — 4 story(ies), version 1
 schema: product-blueprint/v1
-version: 1
+version: 2
 updated: 2026-12-14
 
 vision: >-
@@ -177,7 +177,68 @@ user_stories:
           目标行为——一键清空持仓与现金回初始值；solve 文案声称 demo_slice_mcp.py 实测（:1584-1587），
           但 evidence.reset_ok=null（web/public/domains.json:1670）无回执，本场景不可判过
 
+  - id: us-sec-limit-order
+    title: 限价单挂单、改单与撤单
+    as_a: 量化交易开发者
+    i_want: 在模拟账户下限价单、改价改量与撤单，并能查到挂单状态
+    so_that: 验证限价策略不必等市价单凑
+    status: draft
+    roles: [r-trader, r-quant-dev]
+    domains: [securities-trading]
+    acceptance:
+      - id: acc-sec-limit-1
+        given: 模拟账户与确定性行情（52 工具之一，domains.json securities-trading outcomes）
+        when: 提交限价单
+        then: 返回挂单状态（待成交/部分/全部/已撤）；未达价不成交且资金保持占用
+      - id: acc-sec-limit-2
+        given: 一张待成交限价单
+        when: 改价或撤单
+        then: 改单返回新状态与旧状态对照；撤单后资金释放，账目有记录
+      - id: acc-sec-limit-3
+        given: 撤单/改单引用不存在的订单号
+        when: 提交
+        then: 明确报订单不存在，不静默成功
+
+  - id: us-sec-portfolio-breakdown
+    title: 持仓按标的与策略双维度拆解
+    as_a: 研究员
+    i_want: 把持仓与盈亏按标的、按策略两条轴拆开看，每格带计算证据
+    so_that: 归因不靠总账户一个数
+    status: draft
+    roles: [r-quant-dev]
+    domains: [securities-trading]
+    acceptance:
+      - id: acc-sec-bd-1
+        given: 模拟账户有跨标的、跨策略的成交记录
+        when: 请求持仓拆解
+        then: 返回按两轴分组的持仓市值与盈亏；各组之和等于账户总额（对账自洽）
+      - id: acc-sec-bd-2
+        given: 拆解中的任一格
+        when: 展开其计算证据
+        then: 展示该格的成交明细与取价口径（量化工具返回带计算证据，outcomes[1]）
+
+  - id: us-sec-deterministic-replay
+    title: 同一输入重放同一结果
+    as_a: 量化交易开发者
+    i_want: 对一次历史回放，用相同输入重跑得到逐笔相同的结果
+    so_that: 策略验证可复现，不出现「上次这样这次那样」
+    status: draft
+    roles: [r-quant-dev]
+    domains: [securities-trading]
+    acceptance:
+      - id: acc-sec-replay-1
+        given: 一组确定性行情输入
+        when: 两次重放同一策略
+        then: 两次成交序列逐笔相同（时间/价格/数量全等）
+      - id: acc-sec-replay-2
+        given: 重放引用的行情已被清理
+        when: 发起重放
+        then: 明确报数据缺失并列出缺失区间，不产出缺数据的伪完整结果
+
 history:
+  - version: 2
+    date: 2026-12-15
+    note: 深度增补 3 条故事（限价单全生命周期/持仓双轴拆解/确定性重放——gap 8→5），draft 态待证据，deepen 链承接。
   - version: 1
     date: 2026-12-14
     note: 首版（tide-blueprint-sweep 卡 1.1，提案岗起草）：按 domains.json securities-trading 条目（:1424-1724）起草 4 条故事、7 个验收场景；账户摘要/持仓/成交读取有真实回执（demo.sample，:1595-1602）标 ready，市场单/量化工具/复位三场景只有 solve 文案或计数冲突无回执标 draft；fd-quant 工具计数 52 vs 58 冲突记入注释，不写 links.changes（接线归规划岗回合）

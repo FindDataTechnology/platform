@@ -54,7 +54,7 @@
 #
 # 首版落库 version 1；对解析字段的实质修订按版本纪律抬 version + 追加 history。
 schema: product-blueprint/v1
-version: 1
+version: 2
 updated: 2026-12-14
 
 vision: >-
@@ -177,7 +177,46 @@ user_stories:
         when: agent 对同一系列连续两次调用 alerts_list_series
         then: 目标行为——两次返回的 latest_date 单调不回退（系列按指标登记、带最新日期，web/public/domains.json:1211-1212）；今天无重复调用一致性回执，本场景不可判过
 
+  - id: us-inv-series-registry
+    title: 数据系列有可浏览的登记册（口径、频率、来源）
+    as_a: 研究员
+    i_want: 像查目录一样浏览所有可用数据系列：每个系列的口径说明、更新频率与来源
+    so_that: 选系列先看登记，不靠逐个试调
+    status: draft
+    roles: [r-inv-analyst, r-agent-builder]
+    domains: [investment-research]
+    acceptance:
+      - id: acc-inv-reg-1
+        given: 数据面已登记多个系列（outcomes[0] 指标值与来源标识）
+        when: 浏览系列登记册
+        then: 每个系列列出名称、口径说明、更新频率与来源；可按关键词过滤
+      - id: acc-inv-reg-2
+        given: 某系列登记信息过期（来源停更）
+        when: 浏览登记册
+        then: 该系列标注「来源停更」与最后更新时间，不显示成正常在架
+
+  - id: us-inv-alert-backtest
+    title: 告警规则可先回放历史再启用
+    as_a: 研究员
+    i_want: 新建的告警规则先用历史数据回放一次，看它在过去 N 天会触发多少次、各是什么内容
+    so_that: 启用前就知道规则太吵还是太钝
+    status: draft
+    roles: [r-inv-analyst]
+    domains: [investment-research]
+    acceptance:
+      - id: acc-inv-bt-1
+        given: 一条新告警规则与一段历史数据
+        when: 回放该区间
+        then: 返回触发次数与每次的触发时点与内容摘要；回放不产生真实告警通知
+      - id: acc-inv-bt-2
+        given: 历史区间数据缺失
+        when: 回放
+        then: 明确报缺失区间；触发次数注明「基于不完整数据」，不冒充完整回放
+
 history:
+  - version: 2
+    date: 2026-12-15
+    note: 深度增补 2 条故事（系列登记册/告警回放——gap 6→4），draft 态待证据，deepen 链承接。
   - version: 1
     date: 2026-12-14
     note: 首版。4 条故事：us-inv-series-lookup ready（唯一带日期回执=demo.expected + channel_evidence.workspace，as_of 2026-11-30），告警/看板/agent 接线三条 draft（alerts_subscribe 无结构化回执；domain-demo-readings.snapshot.json 缺失；agent 直连无回执）。收编 openspec/changes/tide-blueprint-sweep 卡 1.1。
