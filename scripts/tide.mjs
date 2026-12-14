@@ -25,6 +25,7 @@
 //   tide ask <taskId> "text" [--harness dsh|acp] [--model <m>] [--cwd <dir>]
 //                                                #  (facet chat --resume <its sessionId>)
 //                                                #  --cwd 只在任务无 runCwd 记录时需要
+//   tide role list|open <role>|chat <role> "…"   # 与岗位对话（带 persona 的会话；见 tide-role.mjs）
 //   tide help | --help                           # usage, exit 0
 //
 // Read commands are pure ledger queries (no side effects). dispatch reuses the
@@ -53,7 +54,7 @@ import { runCwdOf } from "../server/tide-task-card.js";
 //              and dispatched INTO the package.
 const HOME_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const REPO = process.cwd();
-const TIDE_COMMANDS = ["status", "budget", "list", "show", "events", "watch", "admit", "review-state", "dispatch", "ask", "cancel", "requeue", "wave", "pair-repair", "env-round", "reconcile", "blueprint", "drive", "inspect", "pool", "prioritize", "digest"];
+const TIDE_COMMANDS = ["status", "budget", "list", "show", "events", "watch", "admit", "review-state", "dispatch", "ask", "cancel", "requeue", "wave", "pair-repair", "env-round", "reconcile", "blueprint", "role", "drive", "inspect", "pool", "prioritize", "digest"];
 
 /**
  * The exec-type worker scripts this wrapper delegates to. They live in
@@ -261,6 +262,11 @@ export function usageText() {
     "  blueprint list|show <story>|board|audit [--product <id>] [--gates <file>] [--out <file>]",
     "                                 读产品蓝图 + 台账算故事级 verdict（同一纯函数的另一种渲染；",
     "                                 不需要台账也能跑，缺台账时按「未判」如实标注）",
+    "  role list [--json]             岗位表：角色 / 当前 harness+model（rolePrefs）/ 工具面",
+    "  role open <role> [--change <id>] [--harness h] [--model m] [--pack dir] [--cwd dir] [--json]",
+    "                                 开带岗位 persona 的会话（facet chat --pack --agent）；--change 时",
+    "                                 注入该 change 的计划与 gate 摘要，并写 role_sessions 行",
+    "  role chat <role> \"text\"         续聊该岗位最近会话（facet chat --resume）",
     "  digest [--json] [--full] [--root <dir>] [--db <path>]",
     "                                 一条命令回答「进展如何」：产品面 / 在做什么 / 卡在哪 / 需拍板；",
     "                                 人读版 ≤30 行（--full 看明细），--json 给 AI；",
@@ -939,6 +945,14 @@ async function main(argv) {
   if (cmd === "blueprint") {
     const { blueprintMain } = await import("./tide-blueprint.mjs");
     return await blueprintMain(argv.slice(1), { root: REPO });
+  }
+
+  // `role` opens a persona conversation. It owns its own role_sessions table in
+  // the same tide db, and `role list` needs neither facet nor the db — so it
+  // runs before the ledger import for the same reason `blueprint` does.
+  if (cmd === "role") {
+    const { roleMain } = await import("./tide-role.mjs");
+    return await roleMain(argv.slice(1), { root: REPO, dbPath: dbPathOf(argv) });
   }
 
   // `digest` is the one-command answer to「进展如何」(add-progress-digest): four
