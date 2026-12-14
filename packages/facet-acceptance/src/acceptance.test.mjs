@@ -1,0 +1,316 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  MACHINE_ASSERTION_KINDS,
+  TRIAL_ASSERTION_KINDS,
+  CARD_ASSERTION_KINDS,
+  JUDGE_ASSERTION_CAP,
+  normalizeAcceptance,
+  normalizeCardAcceptance,
+  evaluateAcceptance,
+} from "./acceptance.js";
+
+// ── constants ───────────────────────────────────────────────────────────────
+
+test("MACHINE_ASSERTION_KINDS has the four machine kinds", () => {
+  assert.deepEqual(MACHINE_ASSERTION_KINDS, ["post-materialized", "first-round-fired", "report-landed", "escalate-bounded"]);
+});
+
+test("TRIAL_ASSERTION_KINDS = 4 machine + llm-judged", () => {
+  assert.deepEqual(TRIAL_ASSERTION_KINDS, [...MACHINE_ASSERTION_KINDS, "llm-judged"]);
+});
+
+test("CARD_ASSERTION_KINDS includes the shared kinds plus extension", () => {
+  for (const k of TRIAL_ASSERTION_KINDS) {
+    assert.ok(CARD_ASSERTION_KINDS.includes(k), `${k} should be in CARD_ASSERTION_KINDS`);
+  }
+  for (const k of ["artifact-exists", "command-succeeds", "output-contains", "file-contains", "exit-code", "browser-steps"]) {
+    assert.ok(CARD_ASSERTION_KINDS.includes(k), `${k} should be in CARD_ASSERTION_KINDS`);
+  }
+});
+
+test("CARD_ASSERTION_KINDS is frozen", () => {
+  assert.ok(Object.isFrozen(CARD_ASSERTION_KINDS));
+});
+
+test("JUDGE_ASSERTION_CAP defaults to 8", () => {
+  assert.equal(JUDGE_ASSERTION_CAP, 8);
+});
+
+// ── normalizeAcceptance (shared/blueprint tier) ─────────────────────────────
+
+test("normalizeAcceptance: empty list → no errors, no assertions", () => {
+  const r = normalizeAcceptance([]);
+  assert.deepEqual(r.assertions, []);
+  assert.deepEqual(r.errors, []);
+});
+
+test("normalizeAcceptance: non-array → empty list", () => {
+  const r = normalizeAcceptance(undefined);
+  assert.deepEqual(r.assertions, []);
+});
+
+test("normalizeAcceptance: valid machine assertion", () => {
+  const r = normalizeAcceptance([{ id: "m1", kind: "post-materialized" }]);
+  assert.equal(r.errors.length, 0);
+  assert.equal(r.assertions.length, 1);
+  assert.equal(r.assertions[0].id, "m1");
+  assert.equal(r.assertions[0].kind, "post-materialized");
+  assert.equal(r.assertions[0].target, null);
+  assert.equal(r.assertions[0].expect, null);
+});
+
+test("normalizeAcceptance: missing id gets a${i+1}", () => {
+  const r = normalizeAcceptance([{ kind: "report-landed" }]);
+  assert.equal(r.assertions[0].id, "a1");
+});
+
+test("normalizeAcceptance: unsupported kind → error", () => {
+  const r = normalizeAcceptance([{ id: "x", kind: "not-a-kind" }]);
+  assert.equal(r.errors.length, 1);
+  assert.equal(r.errors[0].code, "acceptance_kind_unsupported");
+});
+
+test("normalizeAcceptance: non-object entry → error", () => {
+  const r = normalizeAcceptance([null]);
+  assert.equal(r.errors[0].code, "acceptance_entry_invalid");
+});
+
+test("normalizeAcceptance: llm-judged without rubric → error", () => {
+  const r = normalizeAcceptance([{ id: "j", kind: "llm-judged" }]);
+  assert.equal(r.errors.length, 1);
+  assert.equal(r.errors[0].code, "acceptance_rubric_required");
+});
+
+test("normalizeAcceptance: llm-judged with rubric → rubric trimmed", () => {
+  const r = normalizeAcceptance([{ id: "j", kind: "llm-judged", rubric: "  hello world  " }]);
+  assert.equal(r.errors.length, 0);
+  assert.equal(r.assertions[0].rubric, "hello world");
+});
+
+test("normalizeAcceptance: escalate-bounded non-numeric expect → error", () => {
+  const r = normalizeAcceptance([{ id: "e", kind: "escalate-bounded", expect: "many" }]);
+  assert.equal(r.errors[0].code, "acceptance_expect_invalid");
+});
+
+// ── normalizeCardAcceptance (card/run-card tier) ────────────────────────────
+
+test("normalizeCardAcceptance: empty → no errors", () => {
+  const r = normalizeCardAcceptance([]);
+  assert.deepEqual(r.errors, []);
+  assert.deepEqual(r.assertions, []);
+});
+
+test("normalizeCardAcceptance: command-succeeds accepted", () => {
+  const r = normalizeCardAcceptance([{ id: "c", kind: "command-succeeds", target: "echo hi" }]);
+  assert.equal(r.errors.length, 0);
+  assert.equal(r.assertions[0].kind, "command-succeeds");
+});
+
+test("normalizeCardAcceptance: output-contains needs expect string", () => {
+  const r = normalizeCardAcceptance([{ id: "o", kind: "output-contains" }]);
+  assert.ok(r.errors.some((e) => e.error.includes("output-contains")));
+});
+
+test("normalizeCardAcceptance: file-contains needs target + expect", () => {
+  const r = normalizeCardAcceptance([{ id: "f", kind: "file-contains", expect: "text" }]);
+  assert.ok(r.errors.some((e) => e.error.includes("file-contains")));
+});
+
+test("normalizeCardAcceptance: artifact-exists needs target path", () => {
+  const r = normalizeCardAcceptance([{ id: "a", kind: "artifact-exists" }]);
+  assert.ok(r.errors.some((e) => e.error.includes("artifact-exists")));
+});
+
+test("normalizeCardAcceptance: exit-code needs numeric expect", () => {
+  const r = normalizeCardAcceptance([{ id: "x", kind: "exit-code", expect: "0" }]);
+  assert.equal(r.errors.length, 0);
+  const r2 = normalizeCardAcceptance([{ id: "x", kind: "exit-code", expect: "abc" }]);
+  assert.ok(r2.errors.some((e) => e.error.includes("exit-code")));
+});
+
+test("normalizeCardAcceptance: browser-steps needs steps array", () => {
+  const r = normalizeCardAcceptance([{ id: "b", kind: "browser-steps" }]);
+  assert.ok(r.errors.some((e) => e.error.includes("browser-steps")));
+});
+
+test("normalizeCardAcceptance: browser-steps valid", () => {
+  const r = normalizeCardAcceptance([{ id: "b", kind: "browser-steps", steps: [{ name: "click" }] }]);
+  assert.equal(r.errors.length, 0);
+  assert.equal(r.assertions[0].kind, "browser-steps");
+  assert.ok(Array.isArray(r.assertions[0].steps));
+});
+
+// ── evaluateAcceptance ──────────────────────────────────────────────────────
+
+test("evaluateAcceptance: empty declared → no-criteria", () => {
+  const r = evaluateAcceptance([], {});
+  assert.equal(r.outcome, "no-criteria");
+});
+
+test("evaluateAcceptance: post-materialized pass", () => {
+  const r = evaluateAcceptance([{ id: "m", kind: "post-materialized" }], { facts: { postMaterialized: true } });
+  assert.equal(r.outcome, "pass");
+  assert.equal(r.machine[0].outcome, "pass");
+});
+
+test("evaluateAcceptance: post-materialized fail", () => {
+  const r = evaluateAcceptance([{ id: "m", kind: "post-materialized" }], { facts: { postMaterialized: false } });
+  assert.equal(r.outcome, "fail");
+});
+
+test("evaluateAcceptance: output-contains pass", () => {
+  const r = evaluateAcceptance([{ id: "o", kind: "output-contains", expect: "OK" }], { output: "it says OK" });
+  assert.equal(r.outcome, "pass");
+});
+
+test("evaluateAcceptance: output-contains fail when not found", () => {
+  const r = evaluateAcceptance([{ id: "o", kind: "output-contains", expect: "NOPE" }], { output: "something else" });
+  assert.equal(r.outcome, "fail");
+});
+
+test("evaluateAcceptance: output-contains unknown when output not a string", () => {
+  const r = evaluateAcceptance([{ id: "o", kind: "output-contains", expect: "x" }], {});
+  assert.equal(r.outcome, "unknown");
+});
+
+test("evaluateAcceptance: exit-code pass", () => {
+  const r = evaluateAcceptance([{ id: "x", kind: "exit-code", expect: 0 }], { facts: { exitCode: 0 } });
+  assert.equal(r.outcome, "pass");
+});
+
+test("evaluateAcceptance: exit-code fail", () => {
+  const r = evaluateAcceptance([{ id: "x", kind: "exit-code", expect: 0 }], { facts: { exitCode: 1 } });
+  assert.equal(r.outcome, "fail");
+});
+
+test("evaluateAcceptance: exit-code unknown when no exitCode", () => {
+  const r = evaluateAcceptance([{ id: "x", kind: "exit-code", expect: 0 }], { facts: {} });
+  assert.equal(r.outcome, "unknown");
+});
+
+test("evaluateAcceptance: escalate-bounded pass", () => {
+  const r = evaluateAcceptance([{ id: "e", kind: "escalate-bounded", expect: 3 }], { facts: { escalations: 2 } });
+  assert.equal(r.outcome, "pass");
+});
+
+test("evaluateAcceptance: escalate-bounded fail", () => {
+  const r = evaluateAcceptance([{ id: "e", kind: "escalate-bounded", expect: 1 }], { facts: { escalations: 5 } });
+  assert.equal(r.outcome, "fail");
+});
+
+test("evaluateAcceptance: artifact-exists pass", () => {
+  const r = evaluateAcceptance([{ id: "a", kind: "artifact-exists", target: "out.txt" }], {
+    artifacts: [{ path: "out.txt", bytes: 42 }],
+  });
+  assert.equal(r.outcome, "pass");
+});
+
+test("evaluateAcceptance: artifact-exists fail when zero bytes", () => {
+  const r = evaluateAcceptance([{ id: "a", kind: "artifact-exists", target: "out.txt" }], {
+    artifacts: [{ path: "out.txt", bytes: 0 }],
+  });
+  assert.equal(r.outcome, "fail");
+});
+
+test("evaluateAcceptance: browser-steps pass", () => {
+  const r = evaluateAcceptance([{ id: "b", kind: "browser-steps" }], {
+    facts: { browserSteps: { b: "pass" } },
+  });
+  assert.equal(r.outcome, "pass");
+});
+
+test("evaluateAcceptance: browser-steps fail", () => {
+  const r = evaluateAcceptance([{ id: "b", kind: "browser-steps" }], {
+    facts: { browserSteps: { b: "fail" } },
+  });
+  assert.equal(r.outcome, "fail");
+});
+
+test("evaluateAcceptance: browser-steps unknown", () => {
+  const r = evaluateAcceptance([{ id: "b", kind: "browser-steps" }], {
+    facts: { browserSteps: {} },
+  });
+  assert.equal(r.outcome, "unknown");
+});
+
+test("evaluateAcceptance: llm-judged pass with judge fn", () => {
+  const r = evaluateAcceptance(
+    [{ id: "j", kind: "llm-judged", rubric: "good text" }],
+    {},
+    { judge: () => true }
+  );
+  assert.equal(r.outcome, "pass");
+  assert.equal(r.judged[0].outcome, "pass");
+});
+
+test("evaluateAcceptance: llm-judged fail with judge fn", () => {
+  const r = evaluateAcceptance(
+    [{ id: "j", kind: "llm-judged", rubric: "bad text" }],
+    {},
+    { judge: () => false }
+  );
+  assert.equal(r.outcome, "fail");
+  assert.equal(r.judged[0].outcome, "fail");
+});
+
+test("evaluateAcceptance: llm-judged unknown without judge", () => {
+  const r = evaluateAcceptance([{ id: "j", kind: "llm-judged", rubric: "text" }], {});
+  assert.equal(r.outcome, "unknown");
+  assert.equal(r.judged[0].outcome, "unknown");
+  assert.equal(r.judged[0].reason, "no judge supplied");
+});
+
+test("evaluateAcceptance: mixed pass+fail → fail dominates", () => {
+  const r = evaluateAcceptance(
+    [
+      { id: "m", kind: "post-materialized" },
+      { id: "o", kind: "output-contains", expect: "NOPE" },
+    ],
+    { facts: { postMaterialized: true }, output: "something" }
+  );
+  assert.equal(r.outcome, "fail");
+  assert.equal(r.machine.length, 2);
+  assert.equal(r.failed.length, 1);
+});
+
+test("evaluateAcceptance: unknown + no fail → unknown", () => {
+  const r = evaluateAcceptance([{ id: "x", kind: "exit-code", expect: 0 }], { facts: {} });
+  assert.equal(r.outcome, "unknown");
+  assert.equal(r.unknown.length, 1);
+  assert.equal(r.failed.length, 0);
+});
+
+test("evaluateAcceptance: command-succeeds via facts.runCommand=true, target spelling", () => {
+  const r = evaluateAcceptance(
+    [{ id: "c", kind: "command-succeeds", target: "true" }],
+    { facts: { runCommand: true, workspace: process.cwd() } }
+  );
+  assert.equal(r.outcome, "pass");
+});
+
+test("evaluateAcceptance: command-succeeds via facts.runCommand=true, command spelling", () => {
+  const r = evaluateAcceptance(
+    [{ id: "c", kind: "command-succeeds", command: "true" }],
+    { facts: { runCommand: true, workspace: process.cwd() } }
+  );
+  assert.equal(r.outcome, "pass");
+});
+
+test("evaluateAcceptance: command-succeeds via facts.runCommand=true, failing command", () => {
+  const r = evaluateAcceptance(
+    [{ id: "c", kind: "command-succeeds", command: "false" }],
+    { facts: { runCommand: true, workspace: process.cwd() } }
+  );
+  assert.equal(r.outcome, "fail");
+});
+
+test("evaluateAcceptance: command-succeeds without runCommand → uses ev.success", () => {
+  const r = evaluateAcceptance([{ id: "c", kind: "command-succeeds" }], { success: true });
+  assert.equal(r.outcome, "pass");
+});
+
+test("evaluateAcceptance: command-succeeds without runCommand, success=false → fail", () => {
+  const r = evaluateAcceptance([{ id: "c", kind: "command-succeeds" }], { success: false });
+  assert.equal(r.outcome, "fail");
+});
