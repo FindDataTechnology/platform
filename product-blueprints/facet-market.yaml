@@ -1,0 +1,156 @@
+# 产品蓝图：facet-market（谦面市场 · 免登浏览与订阅安装）
+#
+# 依据（写文件前逐条复核，2026-12-14）：
+# - web/public/domains.json `facet` 条目：entry=https://facet.finddatatech.cloud/
+#   （state=surface-only, access=none 免登浏览）、dossier.outcomes 三条——
+#   ①「143 个 pack 匿名可浏览，是 pack 生态唯一免登窗口」②「按物种与分类筛选，
+#   先看内容再决定装不装」③「套装可订阅安装，进入壹座或命令行使用」；
+#   included.packs=["谦面市场助手"]、mcp=["facet-market"]
+# - paas/facet/marketplace-json.js：Claude 插件市场格式（.claude-plugin/
+#   marketplace.json），**唯一 listing 规则** loadListedPacks（public ∧ 非 unlisted
+#   ∧ curated），浏览面与导出面共用一份；备份面漂移过一次
+#   （wire-marketplace-json-curation 的教训注释）
+# - paas/facet/supply-catalog.js:46 SUPPLY_SPECIES = pack/skill/mcp/facade/
+#   data-anchor/bench-asset/plugin（「按物种筛选」的实现词汇）
+# - paas/facet/cli/facet.js:15,60 `facet install <packRef> [--target …]`
+#   （订阅安装进命令行的入口；:1693 安装记录落盘）；:1321 免键车道两层状态
+# - paas 提交 57be24152（2026-11-30）「the install next step says where it goes
+#   instead of vanishing」——安装闭环的「下一步去哪」实证
+# - DocsView.tsx SECTION_IDS docs-install 节以壹座领衔（first-citizen rule）
+#
+# 与 facet-core / tide-dashboard 的分工：facet-core 是本地核心（零依赖/双宿主/
+# 插件面/蓝图机制），tide-dashboard 是看板面；本文件是**市场面**（浏览/筛选/
+# 安装入口）。三者同域不重叠。
+schema: product-blueprint/v1
+version: 1
+updated: 2026-12-14
+
+vision: >-
+  装一个功能集之前先把它看透：全部 pack 免登可浏览、按物种与分类筛，
+  看中了订阅安装，落进壹座或命令行 harness——从「看见」到「能用」一条路。
+
+problem: >-
+  pack 生态的发现面是整个产品线的冷启动瓶颈：没有免登市场，客户想找一个能装的
+  功能集得先注册（domains.json facet dossier.problem）。市场面已建成
+  facet.finddatatech.cloud（免登浏览，supply 目录 + 物种/分类双轴），也已有
+  Claude 插件市场格式的外壳与 CLI 安装路径，但仓内没有一份产品蓝图回答
+  「为什么造、给谁、做成什么样、明确不做什么」，也没有可逐条判的验收场景——
+  本蓝图补这个缺口。
+
+outcomes:
+  - id: O1
+    text: 免登浏览：匿名打开市场就能看全部在架 pack，是 pack 生态唯一免登窗口（domains.json facet outcomes[0]）
+  - id: O2
+    text: 双轴筛选：按物种（pack/skill/mcp/facade/data-anchor/bench-asset/plugin）与分类线筛选，先看内容再决定装不装（outcomes[1]，supply-catalog.js:46）
+  - id: O3
+    text: 订阅安装：套装经 `facet install <packRef> --target …` 装进壹座或命令行 harness，安装后给出「下一步在哪用」（outcomes[2]，57be24152）
+  - id: O4
+    text: 一份 listing 规则：市场格式（Claude 插件市场）与浏览面共用同一准入规则（public ∧ 非 unlisted ∧ curated），备份面不漂移（marketplace-json.js loadListedPacks）
+
+roles:
+  - id: r-visitor
+    name: 免登访客
+    wants: 不注册就能把在架 pack 看全、筛清，判断值不值得装
+  - id: r-installer
+    name: 安装者（壹座用户 / 命令行用户）
+    wants: 选中即装，装完告诉我东西在哪、怎么用
+  - id: r-author
+    name: pack 作者
+    wants: 上架质量与可见性规则一份、可预期——浏览面看到的就是市场面列出的
+
+out_of_scope:
+  - 不做付费与结算：市场只做发现与安装入口，计费不在此面（订阅≠付费订阅）
+  - 不展示 private / unlisted pack：准入规则 public ∧ 非 unlisted ∧ curated，unlisted 永不出现在任何市场形面
+  - 不做 skill 编辑器：内容生产归创作面，市场只消费已发布版本
+  - 不把 MCP 引用写进插件体的 server 配置：MCP 以指引文本出现，插件本体必须无键可装（marketplace-json.js scope discipline）
+
+uses:
+  domains:
+    - facet
+  components:
+    - DataTable
+    - FilterBar
+    - MasterDetail
+
+user_stories:
+  - id: us-fm-anonymous-browse
+    title: 免登看全在架 pack，不用先注册
+    as_a: 免登访客
+    i_want: 打开 facet.finddatatech.cloud 直接看到全部在架 pack 的目录与详情
+    so_that: 决定装不装之前不需要交出任何账号
+    status: ready
+    roles: [r-visitor]
+    domains: [facet]
+    acceptance:
+      - id: A1
+        given: 一个未登录的浏览器
+        when: 打开市场首页并浏览目录
+        then: 返回在架 pack 目录与详情，全程无登录墙（domains.json facet access=none）
+      - id: A2
+        given: 目录里存在 private 或 unlisted 的 pack
+        when: 匿名浏览与搜索
+        then: 它们不出现（marketplace-json.js 准入：public ∧ 非 unlisted）
+
+  - id: us-fm-filter-two-axes
+    title: 按物种与分类两轴筛选，先看内容再决定
+    as_a: 免登访客
+    i_want: 用物种（pack/skill/mcp/facade…）和分类线两组维度收窄目录
+    so_that: 143 个条目里快速找到我要的那一类
+    status: ready
+    roles: [r-visitor]
+    domains: [facet]
+    acceptance:
+      - id: A1
+        given: 目录含多种物种的条目
+        when: 选择「pack」物种
+        then: 只返回 pack 条目；物种集合与 supply-catalog.js SUPPLY_SPECIES 一致
+      - id: A2
+        given: 同时选中一个物种与一条分类线
+        when: 应用筛选
+        then: 结果是两轴交集；清空任一轴结果随之放宽
+
+  - id: us-fm-install-from-listing
+    title: 订阅安装进目标 harness，装完指出下一步
+    as_a: 安装者
+    i_want: 在市场里选中的 pack 能一条命令装进壹座或我的命令行 harness，装完告诉我东西在哪
+    so_that: 从「看见」到「能用」中间没有断点
+    status: ready
+    roles: [r-installer]
+    domains: [facet]
+    acceptance:
+      - id: A1
+        given: 已发布的 pack 及其引用
+        when: facet install <packRef> --target <harness>
+        then: 技能与 persona 落进目标 harness 的技能目录，并留下安装记录（facet.js:1693）
+      - id: A2
+        given: 安装成功
+        when: 阅读安装输出
+        then: 输出指明下一步去哪用（不只说「装好了」），且不因下一步缺失而整体消失（57be24152 修的就是这种 vanish）
+
+  - id: us-fm-one-listing-rule
+    title: 市场格式与浏览面一份准入规则，不漂移
+    as_a: pack 作者
+    i_want: Claude 插件市场端点与浏览面用同一条上架规则，浏览面看到的就是市场列出的
+    so_that: 不会出现「浏览面有、市场没有」这种两面不一致
+    status: ready
+    roles: [r-author, r-visitor]
+    domains: [facet]
+    acceptance:
+      - id: A1
+        given: 一个 public、有分类的已发布 pack
+        when: 分别请求浏览面目录与 .claude-plugin/marketplace.json
+        then: 两边都含该 pack；准入判定都走 loadListedPacks 同一函数（禁止第二份拷贝）
+      - id: A2
+        given: 运维配置了 FACET_MARKETPLACE_PACK_IDS 白名单
+        when: 请求市场格式
+        then: 白名单整体替代 curated 过滤（不是取交集），且该配置重启生效无缓存滞留（curatedPackIds 每调用读取）
+
+history:
+  - version: 1
+    date: 2026-12-14
+    note: >-
+      首版：facet 域此前由 tide-dashboard（看板面）与 facet-core（本地核心面）
+      部分承接，市场面本体（免登浏览/双轴筛选/订阅安装入口/一份准入规则）
+      零覆盖——domains.json facet 三条 outcomes 无对应故事。证据锚 domains.json
+      facet 条目、supply-catalog.js / marketplace-json.js / facet.js 源码与
+      2026-11-30 提交 57be24152。
