@@ -154,7 +154,7 @@ import {
 import { pushDeliveredBranch } from "../lib/delivery-push.js";
 // 交付前滚到 main（tide-lane-delivery-lands-on-main 1.1）：cherry-pick 交付
 // 提交到 main，让 CI 看见；冲突写事件，有界重试，禁 force。
-import { landDelivery } from "../lib/delivery-land.js";
+import { isLandingEnabled, landDelivery } from "../lib/delivery-land.js";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -4735,15 +4735,35 @@ for (const task of toDispatch) {
             console.error(`[tide-run-backlog] ${task.taskId}: ⚠ 交付推送步骤异常（不阻断）：${err?.message ?? err}`);
           }
         }
-        // ── 交付前滚到 main（tide-lane-delivery-lands-on-main 1.1）──────────
+        // ── 交付前滚到 main（tide-lane-delivery-lands-on-main 1.2）──────────
         // 推 lane 分支让 CI 看见 lane 的 commit，但 CI 只跑 main/snapshot——
-        // 交付必须前滚到 main 才能被 gate.ci 判 pass。这里 cherry-pick 交付
-        // 提交到 main（ff 或 cherry-pick），冲突写事件有界重试，绝不 force。
-        if (delivery.committed) {
+        // 交付必须前滚到 main 才能被 gate.ci 判 pass。这里在 main 的临时 worktree
+        // 里 cherry-pick/ff 交付提交到 main（绝不 force），冲突写事件有界重试。
+        // 关键：运行在 lane worktree 会把 merge/cherry-pick 作用在 lane 自身（假 landed）；
+        // 必须在 main 检出里落实。TIDE_LAND_ON_MAIN=0 时完全跳过此步。
+        if (delivery.committed && isLandingEnabled()) {
+          let landWorktree = null;
           try {
+            // 在 lane 的 repo 里把 main 检出到临时 worktree（main 未被别处检出则成功；
+            // 若被占用则工作树添加失败，记录警告并跳过——不阻断，交付仍在 lane 分支）。
+            landWorktree = `${path.dirname(taskCwd)}/.land-${task.taskId}-${Date.now()}`;
+            const { execFileSync: execGit } = await import("node:child_process");
+            const gitEnv = (() => {
+              const e = { ...process.env };
+              for (const k of Object.keys(e)) if (k.startsWith("GIT_")) delete e[k];
+              return e;
+            })();
+            const gexec = (args) =>
+              execGit("git", args, {
+                encoding: "utf8",
+                timeout: 30_000,
+                stdio: ["ignore", "pipe", "pipe"],
+                env: gitEnv,
+              });
+            gexec(["-C", taskCwd, "worktree", "add", "-q", landWorktree, "main"]);
             const landed = landDelivery({
               taskId: task.taskId,
-              cwd: taskCwd,
+              cwd: landWorktree,
               delivery,
               mainRef: "main",
               recordEvent: (id, kind, opts) => recordTaskEvent(id, kind, opts),
@@ -4756,6 +4776,23 @@ for (const task of toDispatch) {
           } catch (err) {
             // landing 是「让 CI 看见」的一步，不是交付本身：异常也只报。
             console.error(`[tide-run-backlog] ${task.taskId}: ⚠ 交付前滚步骤异常（不阻断）：${err?.message ?? err}`);
+          } finally {
+            if (landWorktree) {
+              try {
+                const { execFileSync: execGit } = await import("node:child_process");
+                const gitEnv = (() => {
+                  const e = { ...process.env };
+                  for (const k of Object.keys(e)) if (k.startsWith("GIT_")) delete e[k];
+                  return e;
+                })();
+                execGit("git", ["-C", taskCwd, "worktree", "remove", "-q", landWorktree], {
+                  encoding: "utf8",
+                  timeout: 10_000,
+                  stdio: ["ignore", "pipe", "pipe"],
+                  env: gitEnv,
+                });
+              } catch { /* best effort cleanup */ }
+            }
           }
         }
         if ((delivery.skipped ?? []).length > 0) {
