@@ -675,7 +675,13 @@ export async function buildBoard({ root = DEFAULT_ROOT, gates = null, dbPath = n
       generatedAt: now ?? new Date().toISOString(),
       unresolvedRepos: unresolvedRepos.map((row) => row.repo),
     });
-    return { ...board, sourceFile: path.relative(root, bp.file), parseError: bp.parseError, validation: bp.validation };
+    // depth (blueprint-story-depth) needs outcomes/roles/uses — fields that
+    // live on the raw doc, which boardDocument deliberately does not emit.
+    // Attaching the doc HERE (not re-reading files in the depth verb) keeps
+    // one loader and makes computeDepth work on real boards, not only the
+    // hand-built fixtures its first tests used (measured 2026-12-14: the
+    // merged verb printed [] on every real board).
+    return { ...board, blueprint: jsonSafe(bp.doc), sourceFile: path.relative(root, bp.file), parseError: bp.parseError, validation: bp.validation };
   });
 
   return {
@@ -843,6 +849,60 @@ function printTrace(trace) {
   console.log(formatTrace(trace));
 }
 
+// ── depth (openspec: blueprint-story-depth) ────────────────────────────────
+
+/**
+ * Per-domain depth metrics from one board document.
+ *
+ * For each domain (from `blueprint.uses.domains`), count stories, sum their
+ * acceptance scenarios, and compute entryFaces = outcomes + roles. The target
+ * is entryFaces × 2 (each entry face should yield ~2 stories). depthGap =
+ * target − stories (positive = under-target, negative = over-target).
+ * Sorted by depthGap descending — biggest gap first for the proposer pump.
+ */
+export function computeDepth(board) {
+  const bp = board?.blueprint ?? {};
+  const domainIds = (Array.isArray(bp?.uses?.domains) ? bp.uses.domains : []).map(String);
+  const outcomes = Array.isArray(bp?.outcomes) ? bp.outcomes.length : 0;
+  const roles = Array.isArray(bp?.roles) ? bp.roles.length : 0;
+  const entryFaces = outcomes + roles;
+
+  // Group stories by domain
+  const byDomain = new Map();
+  for (const story of board?.stories ?? []) {
+    const domains = Array.isArray(story?.domains) ? story.domains.map(String) : [];
+    const scenarios = (story?.scenarios ?? []).length;
+    for (const dom of domains) {
+      if (!domainIds.includes(dom)) continue;
+      if (!byDomain.has(dom)) byDomain.set(dom, { stories: 0, scenarios: 0 });
+      byDomain.get(dom).stories += 1;
+      byDomain.get(dom).scenarios += scenarios;
+    }
+  }
+
+  const rows = domainIds.map((dom) => {
+    const m = byDomain.get(dom) ?? { stories: 0, scenarios: 0 };
+    const target = entryFaces * 2;
+    return {
+      domain: dom,
+      stories: m.stories,
+      scenarios: m.scenarios,
+      entryFaces,
+      target,
+      depthGap: target - m.stories,
+    };
+  });
+
+  // Sort: biggest positive gap first (most under-served domain)
+  rows.sort((a, b) => b.depthGap - a.depthGap);
+  return rows;
+}
+
+/** render depth rows as JSON */
+function printDepth(rows) {
+  console.log(JSON.stringify(rows, null, 2));
+}
+
 // ── command ────────────────────────────────────────────────────────────────
 
 export async function blueprintMain(argv = [], { root = DEFAULT_ROOT, dbPath = null } = {}) {
@@ -1000,8 +1060,15 @@ export async function blueprintMain(argv = [], { root = DEFAULT_ROOT, dbPath = n
     return 0;
   }
 
+  if (verb === "depth") {
+    const rows = built.boards.flatMap((b) => computeDepth(b));
+    rows.sort((a, b) => b.depthGap - a.depthGap);
+    printDepth(rows);
+    return 0;
+  }
+
   if (verb !== "list") {
-    console.error(`tide blueprint: 未知子命令「${verb}」——list | show <story> | trace <story> | board | audit`);
+    console.error(`tide blueprint: 未知子命令「${verb}」——list | show <story> | trace <story> | board | audit | depth`);
     return 2;
   }
 
