@@ -1,0 +1,58 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-acp-conversation-surface
+    harness: claude
+    files:
+      - facet/web/src/conversation-model.ts
+      - facet/web/src/conversation-model.test.mjs
+    acceptance:
+      - id: session-events-to-blocks
+        kind: command-succeeds
+        command: node --test facet/web/src/conversation-model.test.mjs
+        note: "纯函数判据：sessionEventsToBlocks(jsonl 事件序列) → 渲染块列表 [{kind: text|thinking|toolTrail|error, ...}]，输入用真 session.v4.jsonl 的形态（session/turn/step/assistant-attempt/tool 事件）；工具轨迹块含 name/argsSummary/status/durationMs，嵌套子任务产 parent 链接（树形）。负例：无工具的轮次不产空 toolTrail 块；未知事件类型进 kind=unknown 且不丢（不静默）。"
+      - id: streaming-merge
+        kind: command-succeeds
+        command: node --test facet/web/src/conversation-model.test.mjs
+        note: "流式判据：mergeStreamChunk(blocks, chunk) 对增量 chunk 做原地合并（同一 assistant 轮的 text 块追加而非新建），序列 [chunk1,chunk2,chunk3] 合并后块数 ≤ 起始块数+2 且文本为三段拼接；断言增量次数 ≥2（程序化验证流式，不是一次性整段）。"
+    cls: codeable
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: facet-acp-conversation-surface
+    needs: ["1.1"]
+    harness: claude
+    files:
+      - facet/web/src/ConversationTranscript.tsx
+      - facet/web/src/ToolTrail.tsx
+      - facet/web/src/StreamingMarkdown.tsx
+    acceptance:
+      - id: rich-rendering-wired
+        kind: command-succeeds
+        command: node --test facet/web/src/conversation-model.test.mjs
+        note: "接线判据（模型层测试守渲染输入面）：Transcript 从 conversation-model 取块并逐 kind 渲染；ToolTrail 可折叠（折叠态只显名称+状态+耗时）；thinking 默认折叠。组件测试若环境允许用 react 测试渲染；模型层断言必须绿。"
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: facet-acp-conversation-surface
+    needs: ["1.1", "1.2"]
+    files: []
+    acceptance:
+      - id: strict
+        kind: command-succeeds
+        command: npx openspec validate facet-acp-conversation-surface --strict
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: facet-acp-conversation-surface
+    needs: ["1.1", "1.2"]
+    files: []
+    acceptance:
+      - id: live-acp-round-e2e
+        kind: command-succeeds
+        command: "bash -c 'PLATFORM_DATA_DIR=$HOME/.facet/data TIDE_SESSION_MAX_LIVE=100 timeout 180 facet chat --harness claude --json --prompt \"回复：收到\" 2>/dev/null | grep -q \"\\\"ok\\\":true\"'"
+        note: "真跑判据：本机 ACP agent 真跑一轮并成功返回 JSON（会话面数据源真实可用）；渲染面由浏览器证据卡补充（ego-browser 截图，facet 本地服务）。"
+    cls: codeable
