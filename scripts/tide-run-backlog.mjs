@@ -130,6 +130,9 @@ import {
   segmentResidentEnabled,
   segmentWorkerExitActions,
 } from "../lib/segment-worker.js";
+// 交付即推（tide-delivery-pushes-lane-branch 1.1）：交付提交落盘后把 lane 分支
+// 推到 origin 并用 ls-remote 复核；失败只记事件、不阻断（ci 面保持 unknown）。
+import { pushDeliveredBranch } from "../lib/delivery-push.js";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -4171,6 +4174,32 @@ for (const task of toDispatch) {
           });
         if (delivery.committed) {
           console.log(`[tide-run-backlog] ${task.taskId}: ✓ 交付提交 ${delivery.sha}（${delivery.files.length} 文件，gate=${delivery.gateVerdict}${ciDeliveryPending ? "，ci-only pending 放行" : ""}）${delivery.subject}`);
+        }
+        // ── 交付即推 lane 分支（tide-delivery-pushes-lane-branch 1.1）─────────
+        // finddata-39（2026-12-14）：lane 的交付 commit 不上任何远端，gate 的 ci
+        // 探针永远 `unknown`——没有 commit 给 CI 判；admit 又要 gate pass 才放行
+        // merge，环闭死。这里把刚落的交付提交推到 origin（**绝不 force**），并用
+        // ls-remote 复核远端真的含该 sha；成功写 `task.delivery_pushed`
+        // （branch+sha+remote），失败写 `task.delivery_push_failed` 且**不阻断**：
+        // 分支留在本地、ci 面保持 unknown 是诚实态，不伪造 pass。
+        // 只推 lane 分支，不推 main（写入口纪律：main 只由 steward 合并后进入）。
+        if (delivery.committed) {
+          try {
+            const pushed = pushDeliveredBranch({
+              taskId: task.taskId,
+              cwd: taskCwd,
+              delivery,
+              recordEvent: (id, kind, opts) => recordTaskEvent(id, kind, opts),
+            });
+            if (pushed.push?.pushed) {
+              console.log(`[tide-run-backlog] ${task.taskId}: ↑ 交付已推 ${pushed.push.remote}/${pushed.push.branch} ${pushed.push.sha ?? delivery.sha}`);
+            } else {
+              console.error(`[tide-run-backlog] ${task.taskId}: ⚠ 交付推送失败（${pushed.push?.reason ?? pushed.reason}）—— 分支留在本地，ci 面保持 unknown${pushed.push?.error ? `: ${pushed.push.error}` : ""}`);
+            }
+          } catch (err) {
+            // 推送是「让 CI 看见」的一步，不是交付本身：异常也只报，不改卡状态。
+            console.error(`[tide-run-backlog] ${task.taskId}: ⚠ 交付推送步骤异常（不阻断）：${err?.message ?? err}`);
+          }
         }
         if ((delivery.skipped ?? []).length > 0) {
           // 越界/基线文件「没有」进 commit 这件事必须显式记下来：它是证据，
