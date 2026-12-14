@@ -1,0 +1,30 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-no-deliverable-escalation
+    files:
+      - scripts/tide-run-backlog.mjs
+      - lib/no-deliverable-escalation.js
+      - lib/no-deliverable-escalation.test.js
+    acceptance:
+      - id: escalation-unit
+        kind: command-succeeds
+        command: node --test lib/no-deliverable-escalation.test.js
+        note: "纯函数 shouldEscalateHarness：最近事件序列 [opening_only, opening_only] → true；[opening_only, deliverable] → false；[空] → false；阈值可配。resolveCardHarness 接线后 declared/tiering/rolePref 都被替换为 claude，via=no-deliverable-escalation"
+      - id: escalation-event
+        kind: command-succeeds
+        command: node --test lib/no-deliverable-escalation.test.js
+        note: "换人时写 task.harness_escalated 事件的接线断言（事件构造纯函数 escalateEvent(taskId, from, streak)，detail 含 to=claude）"
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-no-deliverable-escalation
+    needs: ["1.1"]
+    files:
+      - scripts/probe-harness-escalation.mjs
+    acceptance:
+      - id: real-card-escalates
+        kind: command-succeeds
+        command: node scripts/probe-harness-escalation.mjs
+        note: "探针直接求值对象（不借 tide-inspect —— 它与换人无关，干净台账下 exit 0 是假绿）：查台账 kind='task.harness_escalated' 且 detail.to='claude' 的行数；>0 exit 0，=0 exit 2 并打印「机制尚未在真实空转卡上触发」——UNKNOWN 不得折算 pass。1.1 落地后按 45% 空转率应在数小时内自然产生首条事件"

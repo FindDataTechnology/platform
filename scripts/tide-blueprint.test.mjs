@@ -18,6 +18,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { filterStories, resolveViewState, summarizeBoard } from "../lib/story-verdict.js";
+import { computeDepth } from "./tide-blueprint.mjs";
 
 const SCRIPT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "tide-blueprint.mjs");
 const dirs = [];
@@ -229,4 +230,113 @@ test("audit：tide blueprint audit 列出 story:none 豁免", () => {
   const r = run(repo, "audit");
   assert.equal(r.code, 0, r.stdout);
   assert.match(r.stdout, /infra-only .*纯基础设施/);
+});
+
+// ── depth (openspec: blueprint-story-depth 1.1) ─────────────────────────────
+
+test("depth：按域统计 stories/scenarios/entryFaces/target/depthGap", () => {
+  const board = {
+    product: { id: "demo" },
+    blueprint: {
+      uses: { domains: ["alpha", "beta"] },
+      outcomes: ["O1", "O2"],
+      roles: [{ id: "R1" }, { id: "R2" }],
+    },
+    stories: [
+      { id: "S1", domains: ["alpha"], scenarios: [{ id: "A1" }, { id: "A2" }] },
+      { id: "S2", domains: ["alpha", "beta"], scenarios: [{ id: "A1" }] },
+      { id: "S3", domains: ["beta"], scenarios: [{ id: "A1" }, { id: "A2" }, { id: "A3" }] },
+    ],
+  };
+  const rows = computeDepth(board);
+  // entryFaces = 2 outcomes + 2 roles = 4; target = 4×2 = 8
+  // alpha: S1(2 scenarios) + S2(1 scenario) = 2 stories, 3 scenarios
+  // beta:  S2(1 scenario) + S3(3 scenarios) = 2 stories, 4 scenarios
+  const alpha = rows.find((r) => r.domain === "alpha");
+  const beta = rows.find((r) => r.domain === "beta");
+  assert.equal(alpha.stories, 2);
+  assert.equal(alpha.scenarios, 3);
+  assert.equal(alpha.entryFaces, 4);
+  assert.equal(alpha.target, 8);
+  assert.equal(alpha.depthGap, 6);
+  assert.equal(beta.stories, 2);
+  assert.equal(beta.scenarios, 4);
+  assert.equal(beta.depthGap, 6);
+});
+
+test("depth：缺口大的域排前（depthGap 降序）", () => {
+  const board = {
+    product: { id: "demo" },
+    blueprint: {
+      uses: { domains: ["a", "b", "c"] },
+      outcomes: ["O1"],
+      roles: [{ id: "R1" }],
+    },
+    stories: [
+      { id: "S1", domains: ["a"], scenarios: [] },
+      { id: "S2", domains: ["a"], scenarios: [] },
+      { id: "S3", domains: ["b"], scenarios: [] },
+      { id: "S4", domains: ["c"], scenarios: [] },
+      { id: "S5", domains: ["c"], scenarios: [] },
+      { id: "S6", domains: ["c"], scenarios: [] },
+    ],
+  };
+  const rows = computeDepth(board);
+  // entryFaces = 1+1=2 → target=4; a:gap=2, b:gap=3, c:gap=1
+  assert.equal(rows[0].domain, "b"); // gap 3
+  assert.equal(rows[1].domain, "a"); // gap 2
+  assert.equal(rows[2].domain, "c"); // gap 1
+});
+
+test("depth：多 board 的扁平合并（flatMap）", () => {
+  const boards = [
+    {
+      product: { id: "bp1" },
+      blueprint: { uses: { domains: ["x"] }, outcomes: ["O1"], roles: [] },
+      stories: [{ id: "S1", domains: ["x"], scenarios: [{ id: "A1" }] }],
+    },
+    {
+      product: { id: "bp2" },
+      blueprint: { uses: { domains: ["y"] }, outcomes: ["O1", "O2"], roles: [{ id: "R1" }] },
+      stories: [{ id: "S2", domains: ["y"], scenarios: [{ id: "A1" }, { id: "A2" }] }],
+    },
+  ];
+  const rows = boards.flatMap((b) => computeDepth(b));
+  rows.sort((a, b) => b.depthGap - a.depthGap);
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].domain, "y"); // gap 4-1=3 vs x gap 2-1=1
+  assert.equal(rows[1].domain, "x");
+});
+
+test("depth：空蓝图/无故事不崩", () => {
+  assert.deepEqual(computeDepth({ blueprint: { uses: { domains: [] } }, stories: [] }), []);
+  const board = {
+    blueprint: { uses: { domains: ["d"] }, outcomes: ["O1"], roles: [] },
+    stories: [],
+  };
+  const rows = computeDepth(board);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].stories, 0);
+  assert.equal(rows[0].scenarios, 0);
+  assert.equal(rows[0].depthGap, 2);
+});
+
+test("depth：CLI 集成——tide blueprint depth --json 输出可解析", () => {
+  const repo = makeRepo();
+  const r = run(repo, "depth", "--json");
+  assert.equal(r.code, 0, r.stdout);
+  const rows = JSON.parse(r.stdout);
+  assert.ok(Array.isArray(rows));
+  assert.ok(rows.every((row) => typeof row.domain === "string" && typeof row.depthGap === "number"));
+});
+
+test("depth：真板（buildBoard 产物）上非空——board 必须携带 blueprint doc", async () => {
+  // 首版 computeDepth 只读 board.blueprint，而 boardDocument 不输出该键：
+  // 单测的手搓 fixture 全绿，真仓 depth 恒 []。这条哨兵在真 board 上判断据。
+  const { buildBoard } = await import("./tide-blueprint.mjs");
+  const built = await buildBoard({ gates: new Map() });
+  assert.ok(built.boards.length > 0, "repo should have blueprints");
+  const rows = built.boards.flatMap((b) => computeDepth(b));
+  assert.ok(rows.length > 0, "depth rows must be non-empty on the real board set");
+  assert.ok(rows.every((r) => typeof r.depthGap === "number"));
 });

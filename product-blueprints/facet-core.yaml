@@ -4,7 +4,7 @@
 # 三条进入通道：AI 共创产草稿 → 人采用；人直接改本文件（strict 机检兜底）；
 # agent 提议进提案箱，人确认后才写入。人确认是唯一写门。
 schema: product-blueprint/v1
-version: 16
+version: 18
 updated: 2026-12-11
 
 vision: >-
@@ -51,6 +51,8 @@ out_of_scope:
   - 不提供一套「线上专用」与「本地专用」并行的代码分支作为过渡方案
 
 uses:
+  domains:
+    - facet
   components:
     - DashboardGrid
     - KPIRow
@@ -65,6 +67,7 @@ user_stories:
     so_that: 我的能力管理完全自主，不被云服务绑定，断网也不影响使用
     status: ready
     roles: [r-solo]
+    domains: [facet]
     links:
       changes:
         - decouple-local-from-registry
@@ -88,6 +91,7 @@ user_stories:
     so_that: 团队迁移与排障只有一套心智模型，不存在「线上行为本地复现不了」
     status: ready
     roles: [r-team]
+    domains: [facet]
     links:
       changes:
         - facet-plugin-host
@@ -108,6 +112,7 @@ user_stories:
     so_that: 能力演进不携带核心回归风险，回滚也只是卸插件
     status: ready
     roles: [r-team]
+    domains: [facet]
     links:
       changes:
         - facet-plugin-host
@@ -129,6 +134,7 @@ user_stories:
     so_that: 我用聊天共创产品蓝图时，不必事后手工修形态，采用权仍在我手里
     status: ready
     roles: [r-solo, r-team]
+    domains: [facet]
     links:
       changes:
         - equip-proposer-product-blueprint
@@ -149,12 +155,14 @@ user_stories:
     so_that: 我能用故事状态回答「这个产品做到哪了」，而不是靠翻 change 目录
     status: ready
     roles: [r-solo, r-team]
+    domains: [facet]
     links:
       changes:
         - story-evidence-binding
         - blueprint-discovery-beyond-registry
         - blueprint-story-depth
         - story-verification-mechanism
+        - tide-blueprint-created-from-git
     acceptance:
       - id: ac-sev-1
         given: 一个 change 声明了它覆盖的场景证据（story.scenario 点号 id）
@@ -171,6 +179,7 @@ user_stories:
     so_that: facet 的缺陷不再冻结 paas 发版（实测 12-14 image-build-check 因 facet i18n key 卡红），两个产品各自演进、各自的失败只挡住自己
     status: ready
     roles: [r-solo, r-team]
+    domains: [facet]
     links:
       changes:
         - tide-facet-paas-separation
@@ -284,6 +293,12 @@ allowlist:
 
 
 history:
+  - version: 18
+    date: 2026-12-14
+    note: "uses.domains 补 facet、6 条故事补 domains: [facet]（depth 真板读数需要；facet-core 属 facet 线本地核心面）。"
+  - version: 17
+    date: 2026-12-14
+    note: us-stories-climb-to-verified 反向登记 tide-blueprint-created-from-git（created 闸从 12-12 起从未响过：33/85 active change 缺 created → 全按 legacy 降级）。
   - version: 16
     date: 2026-12-14
     note: us-stories-climb-to-verified 挂三个机制 change（发现/深度/验证），对应故事自身的判据面。

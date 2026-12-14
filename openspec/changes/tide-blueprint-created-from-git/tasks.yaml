@@ -1,0 +1,30 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-blueprint-created-from-git
+    files:
+      - scripts/check-product-blueprint.mjs
+      - scripts/backfill-change-created.mjs
+      - scripts/lib/blueprint-gap-scan.test.mjs
+    acceptance:
+      - id: created-git-fallback
+        kind: command-succeeds
+        command: node --test scripts/lib/blueprint-gap-scan.test.mjs
+        note: "单测：构造临时 openspec/changes 目录 + 临时 git 仓，change 的 .openspec.yaml 无 created 时 loadChanges 用首个 add-commit 日期回填；未提交目录保持 null；真仓哨兵：active change 中 created=null 的数量 = 0（回填后）"
+      - id: gate-fires
+        kind: command-succeeds
+        command: node scripts/check-product-blueprint.mjs changes --strict
+        note: "真跑判据：回填后 12-12 后创建且无故事声明的 change 使命令非零退出并点名（对照负例：12-12 前的 change 仍只 WARN，不转红）"
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: tide-blueprint-created-from-git
+    needs: ["1.1"]
+    files:
+      - scripts/backfill-change-created.mjs
+    acceptance:
+      - id: backfill-idempotent
+        kind: command-succeeds
+        command: node scripts/backfill-change-created.mjs --dry-run
+        note: "二次运行不写任何文件（幂等）；dry-run 输出待回填清单与当前实况一致（今天应为 0——1.1 已回填）；fix-ci-* 豁免声明与其 proposal 的自动立案出处一致"
