@@ -53,7 +53,7 @@ import { runCwdOf } from "../server/tide-task-card.js";
 //              and dispatched INTO the package.
 const HOME_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const REPO = process.cwd();
-const TIDE_COMMANDS = ["status", "budget", "list", "show", "events", "watch", "admit", "review-state", "dispatch", "ask", "cancel", "requeue", "wave", "pair-repair", "env-round", "reconcile", "blueprint", "drive", "inspect", "pool", "prioritize"];
+const TIDE_COMMANDS = ["status", "budget", "list", "show", "events", "watch", "admit", "review-state", "dispatch", "ask", "cancel", "requeue", "wave", "pair-repair", "env-round", "reconcile", "blueprint", "drive", "inspect", "pool", "prioritize", "digest"];
 
 /**
  * The exec-type worker scripts this wrapper delegates to. They live in
@@ -261,6 +261,10 @@ export function usageText() {
     "  blueprint list|show <story>|board|audit [--product <id>] [--gates <file>] [--out <file>]",
     "                                 读产品蓝图 + 台账算故事级 verdict（同一纯函数的另一种渲染；",
     "                                 不需要台账也能跑，缺台账时按「未判」如实标注）",
+    "  digest [--json] [--full] [--root <dir>] [--db <path>]",
+    "                                 一条命令回答「进展如何」：产品面 / 在做什么 / 卡在哪 / 需拍板；",
+    "                                 人读版 ≤30 行（--full 看明细），--json 给 AI；",
+    "                                 台账缺失=「判不出」exit 2，绝不输出全零的正常样子",
     "  pool [--wave <id>] [--db <path>] [--json]",
     "                                 工作池读面：当前池中任务（running/leased/offered/ready/queued）与槽位可用数",
     "  help                           本用法",
@@ -335,9 +339,9 @@ export function resolveAskWork({ task = null, explicitCwd = null } = {}) {
 }
 
 /** One stable ledger unless the caller points elsewhere. */
-function dbPathOf(argv) {
+function dbPathOf(argv, { create = true } = {}) {
   const p = flagValue(argv, "db", process.env.TIDE_DB || path.join(homedir(), ".facet", "tide.db"));
-  mkdirSync(path.dirname(p), { recursive: true });
+  if (create) mkdirSync(path.dirname(p), { recursive: true });
   return path.resolve(p);
 }
 
@@ -926,6 +930,17 @@ async function main(argv) {
   if (cmd === "blueprint") {
     const { blueprintMain } = await import("./tide-blueprint.mjs");
     return await blueprintMain(argv.slice(1), { root: REPO });
+  }
+
+  // `digest` is the one-command answer to「进展如何」(add-progress-digest): four
+  // sections, human ≤30 lines, `--json` for agents. Mounted BEFORE the ledger
+  // import: the spec's negative case is 「台账缺失 → 判不出 + exit 2」, and
+  // opening the ledger first would CREATE an empty db and turn that into a
+  // normal-looking all-zero page. `root` stays digest's own module-relative
+  // default; `--root` overrides. `dbPath` carries --db/TIDE_DB forward.
+  if (cmd === "digest") {
+    const { digestMain } = await import("./tide-digest.mjs");
+    return await digestMain(argv.slice(1), { dbPath: dbPathOf(argv, { create: false }) });
   }
 
   const ledger = await import("../lib/wave-ledger.js");

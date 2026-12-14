@@ -42,10 +42,28 @@ function fixture() {
   // so ignition launching it would spawn-and-exit every round.
   const envDir = legacy("legacy-env-only");
   fs.writeFileSync(path.join(envDir, "tasks.md"), "# 任务\n\n- [ ] 1.1 真机验收截图\n");
-  // Stale open dir whose archive copy exists (resurrection artifact): must be filtered.
-  legacy("stale-dir");
-  fs.mkdirSync(path.join(changes, "archive", "2026-02-01-stale-dir"), { recursive: true });
-  fs.writeFileSync(path.join(changes, "archive", "2026-02-01-stale-dir", "tasks.md"), "- [x] done\n");
+  // Resurrection artifact: a subagent re-created an ARCHIVED change's dir with
+  // the same bytes. Content identity (proposal.md byte-equal) is what marks it
+  // as residue — the archived change was already done, igniting it would run it
+  // twice. The archive copy is created FIRST and the active dir is an exact
+  // copy of it, i.e. the real incident shape (finddata-39 memory:
+  // agents-resurrect-archived-changes-as-active-duplicates).
+  const staleArchive = path.join(changes, "archive", "2026-02-01-stale-dir");
+  fs.mkdirSync(staleArchive, { recursive: true });
+  fs.writeFileSync(path.join(staleArchive, "proposal.md"), "# stale-dir\n");
+  fs.writeFileSync(path.join(staleArchive, "tasks.md"), "- [x] done\n");
+  fs.mkdirSync(path.join(changes, "stale-dir"), { recursive: true });
+  fs.writeFileSync(path.join(changes, "stale-dir", "proposal.md"), "# stale-dir\n"); // byte-identical
+  fs.writeFileSync(path.join(changes, "stale-dir", "tasks.md"), "# 任务\n\n- [ ] 1.1 do the thing\n");
+
+  // A NEW change that shares an archived id (the fix-ci reader case): same id,
+  // DIFFERENT content — must ignite. 2026-12-14 finddata-39 found the reader
+  // re-filed fix-ci-ci-<date> for a new red while the earlier fix was archived;
+  // treating "any archived namesake" as archived starved that repair forever.
+  legacy("same-id-new-content");
+  fs.mkdirSync(path.join(changes, "archive", "2026-02-02-same-id-new-content"), { recursive: true });
+  fs.writeFileSync(path.join(changes, "archive", "2026-02-02-same-id-new-content", "proposal.md"), "# OLD same-id-new-content\n");
+  fs.writeFileSync(path.join(changes, "archive", "2026-02-02-same-id-new-content", "tasks.md"), "- [x] old\n");
 
   // Schema the drive round reads. wave-ledger's own bootstrap does this, but
   // drive talks to sqlite via the CLI, so create the tables directly.
@@ -95,7 +113,8 @@ test("ignition 清单含 legacy md-only change；已归档/已有行/stale 目�
   assert.ok(!planned.includes("legacy-env-only"), "全 env-gated 的 legacy change 不点火（runner 会跳过、形成每轮起停循环）");
   const skipIds = json.skipped.map((s) => s.changeId);
   assert.ok(skipIds.includes("legacy-env-only"), "被排除的 env-gated-only change 必须落具名 skip 行（静默失效律）");
-  assert.ok(!planned.includes("stale-dir"), "开放目录残留（archive 已有副本）不得点火");
+  assert.ok(!planned.includes("stale-dir"), "byte-identical resurrection artifact must not ignite (double-run)");
+  assert.ok(planned.includes("same-id-new-content"), "a NEW change sharing an archived id (different bytes) MUST ignite");
   assert.ok(!planned.includes("old-archived"), "archive 内目录不得点火");
   for (const p of json.planned) assert.equal(p.mode, "first_dispatch", "清单里的 launch 全部是 first_dispatch");
 });
