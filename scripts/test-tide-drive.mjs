@@ -481,11 +481,14 @@ test("escalate 正例：返工过且判词依旧重复 → escalate（原语义�
 // the top slice to the MOST-blocked changes — the three oldest starved cards
 // lost every rework round for 9-37h. This test goes through the REAL CLI (a
 // better-sqlite3 test would keep passing while production stayed broken).
-test("CLI 探针分隔符可切：tab 保留、char(31) 变成 ^_（缺陷复现 + 修复判据）", async () => {
+test("CLI 探针分隔符可切：tab 保留、char(31) 随平台变形（缺陷复现 + 修复判据）", async () => {
   const { execFileSync } = await import("node:child_process");
   const run = (sep) => execFileSync("sqlite3", [":memory:", `SELECT 'a' || char(${sep}) || 'b'`], { encoding: "utf8" }).trimEnd();
+  // 修复依赖的唯一判据：tab 经 CLI 原样输出。
   assert.equal(run(9), "a\tb", "tab must survive the CLI verbatim");
+  // char(31) 的 CLI 渲染是平台相关的（macOS sqlite 3.51 渲染 `^_`，Ubuntu runner
+  // 输出裸 \x1f —— 2026-12-14 CI shard 1 实证）——所以它不是可断言的判据，
+  // 只记录「它不稳定」这个事实本身：这正是不能用控制字符做分隔符的原因。
   const ctl = run(31);
-  assert.notEqual(ctl, "a\x1fb", "char(31) must NOT survive — this is why the old split never matched");
-  assert.equal(ctl, "a^_b", "the CLI renders it as caret notation (documenting the trap)");
+  assert.ok(ctl === "a^_b" || ctl === "a\x1fb", `char(31) renders platform-dependently (got ${JSON.stringify(ctl)}) — never use it as a separator`);
 });
