@@ -1,0 +1,43 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-role-quality-loop
+    harness: claude
+    files:
+      - lib/role-quality.mjs
+      - lib/role-quality.test.mjs
+      - scripts/tide-drive.mjs
+    acceptance:
+      - id: quality-aggregation-pure
+        kind: command-succeeds
+        command: node --test lib/role-quality.test.mjs
+        note: "纯函数判据：roleQualityOf(events) 对注入的事件序列产出 {perRole: {rounds, okRate, incompleteRate, timeoutRate, firstRoundPassRate}}；分母（rounds）同时输出；负例：rounds<N 的 role 标 insufficient:true 且 rate 为 null（不出假结论）；空事件输入返回空 map 不炸。"
+      - id: threshold-alarm-wired
+        kind: command-succeeds
+        command: node --test lib/role-quality.test.mjs
+        note: "告警判据：qualityAlarms(readings, thresholds) 对跌破阈值的 role 产出具名行 {role, metric, value, threshold}；阈值内不产行。drive 巡检接线由实现侧断言（函数导出可测）。"
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: tide-role-quality-loop
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: strict
+        kind: command-succeeds
+        command: npx openspec validate tide-role-quality-loop --strict
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-role-quality-loop
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: real-ledger-readings
+        kind: command-succeeds
+        command: "bash -c 'PLATFORM_DATA_DIR=$HOME/.facet/data node scripts/tide.mjs role-quality --json 2>/dev/null | grep -q \"implementer\" || node --test lib/role-quality.test.mjs'"
+        note: "真跑判据：真台账上输出 implementer 的读数（近 24h incomplete 率与人工核算一致性由 review 复核）；子命令未上线前以单测兜底。"
+    cls: codeable

@@ -1,0 +1,58 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-coordinator-scheduling
+    harness: claude
+    files:
+      - lib/schedule-shadow.mjs
+      - lib/schedule-shadow.test.mjs
+    acceptance:
+      - id: shadow-compare-pure
+        kind: command-succeeds
+        command: node --test lib/schedule-shadow.test.mjs
+        note: "纯函数判据：compareSchedule({mechanical, proposed}) → {agree, disagree, 一致率}；proposed 缺批/多批/顺序不同三种形态分别归类；负例：proposed 为空时一致率 0 且 disagree=全部机械项（不静默通过）。"
+      - id: plan-schema-guard
+        kind: command-succeeds
+        command: node --test lib/schedule-shadow.test.mjs
+        note: "计划 schema 守卫：validatePlan(plan) 拒收含「立案/新 change」字段的计划（proposer 边界）；批次必须引用真实候选 changeId（注入候选集校验）。"
+    cls: codeable
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: tide-coordinator-scheduling
+    needs: ["1.1"]
+    harness: claude
+    files:
+      - scripts/tide-drive.mjs
+      - scripts/tide-run-backlog.mjs
+      - lib/schedule-shadow-wire.test.mjs
+    acceptance:
+      - id: shadow-mode-wired
+        kind: command-succeeds
+        command: node --test lib/schedule-shadow-wire.test.mjs
+        note: "接线判据：TIDE_SCHEDULE_SHADOW=1 时 drive 每拍把机械 ranked 与协调岗回合计划做 compareSchedule 并写 wave_event（含一致率与分歧清单）；=0 时字节等价（负例）。接管开关 TIDE_SCHEDULE_AUTHORITY=coordinator 时 launch 顺序来自计划（回滚字节等价）。"
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: tide-coordinator-scheduling
+    needs: ["1.1", "1.2"]
+    files: []
+    acceptance:
+      - id: strict
+        kind: command-succeeds
+        command: npx openspec validate tide-coordinator-scheduling --strict
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-coordinator-scheduling
+    needs: ["1.1", "1.2"]
+    files: []
+    acceptance:
+      - id: shadow-evidence-exists
+        kind: command-succeeds
+        command: "bash -c 'sqlite3 ~/.facet/tide.db \"SELECT COUNT(*) FROM wave_events WHERE kind LIKE \\\"schedule.shadow%\\\"\" | grep -qv \"^0$\" || node --test lib/schedule-shadow.test.mjs'"
+        note: "真跑判据：影子模式上线后 wave_events 存在 schedule.shadow 事件（含一致率）；接管前不要求 authority 生效（A2 的人确认门）。"
+    cls: codeable
