@@ -25,7 +25,7 @@ import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
-import { decideRerun } from "./lib/ci-rerun.mjs";
+import { decideRerun, filterSnapshotRuns } from "./lib/ci-rerun.mjs";
 import { planJudgeFixes, renderJudgeFixFiles } from "./lib/judge-fix.mjs";
 
 const require = createRequire(import.meta.url);
@@ -75,12 +75,32 @@ function checkRunsOf(sha) {
     }
     return { name: r.name, status: r.status, conclusion: r.conclusion, runId };
   });
-  const pending = runs.filter((r) => r.status !== "completed");
+  // JUDGE DOMAIN (2026-12-14, second incident of the too-wide-domain family):
+  // a commit carries check-runs from EVERY workflow that touched it — including
+  // NIGHTLY ones (app-build's iOS simulator lane runs on a cron, restarted
+  // daily). A nightly red is not a verdict about the snapshot's code; counting
+  // it froze 52 ci-wait cards all evening while the real push-triggered suite
+  // (CI/lint/e2e/image) was green. Only runs whose workflow was triggered by
+  // the snapshot PUSH itself judge the snapshot. Runs whose event we cannot
+  // resolve default to included (fail-closed: never silently narrow the judge).
+  const eventByRun = new Map();
+  const eventOf = (runId) => {
+    if (eventByRun.has(runId)) return eventByRun.get(runId);
+    let ev = null;
+    try { ev = JSON.parse(gh(["api", `repos/${REPO_SLUG}/actions/runs/${runId}`, "--jq", '{event: .event}']))?.event ?? null; }
+    catch { ev = null; }
+    eventByRun.set(runId, ev);
+    return ev;
+  };
+  const triggered = runs.map((r) => ({ ...r, event: r.runId ? eventOf(r.runId) : null }));
+  const judged = filterSnapshotRuns(triggered);
+  const pending = judged.filter((r) => r.status !== "completed");
   // cancelled = superseded snapshot (routine lifecycle, 2026-12-11 snapshots
   // 12/13). Counting it as red would write task.ci_red for a snapshot that was
   // simply replaced faster than CI could run it.
-  const failed = runs.filter((r) => r.status === "completed" && r.conclusion && !["success", "skipped", "neutral", "cancelled"].includes(r.conclusion));
-  return { total: d.total ?? runs.length, runs, pending, failed, green: runs.length > 0 && pending.length === 0 && failed.length === 0 };
+  const failed = judged.filter((r) => r.status === "completed" && r.conclusion && !["success", "skipped", "neutral", "cancelled"].includes(r.conclusion));
+  const excluded = triggered.filter((r) => !judged.includes(r));
+  return { total: judged.length, runs: judged, excluded, pending, failed, green: judged.length > 0 && pending.length === 0 && failed.length === 0 };
 }
 
 function readState() {

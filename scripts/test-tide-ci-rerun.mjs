@@ -4,7 +4,7 @@
 
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { decideRerun, FAILURE_CONCLUSIONS } from "./lib/ci-rerun.mjs";
+import { decideRerun, FAILURE_CONCLUSIONS, filterSnapshotRuns } from "./lib/ci-rerun.mjs";
 
 function makeRun(overrides = {}) {
   return {
@@ -147,5 +147,24 @@ describe("decideRerun", () => {
     assert.ok(!FAILURE_CONCLUSIONS.has("skipped"));
     assert.ok(!FAILURE_CONCLUSIONS.has("neutral"));
     assert.ok(!FAILURE_CONCLUSIONS.has("cancelled"));
+  });
+});
+describe("filterSnapshotRuns: 快照判据域 = push 触发面", () => {
+  test("nightly(app-build) 红不进判据，push 面照常", () => {
+    const runs = [
+      { name: "CI", status: "completed", conclusion: "success", event: "push" },
+      { name: "app-build", status: "completed", conclusion: "failure", event: "schedule" },
+    ];
+    const judged = filterSnapshotRuns(runs);
+    assert.equal(judged.length, 1);
+    assert.equal(judged[0].name, "CI");
+  });
+  test("unknown event 保守包含（判官不得静默收窄）", () => {
+    const judged = filterSnapshotRuns([{ name: "x", status: "completed", conclusion: "failure", event: null }]);
+    assert.equal(judged.length, 1);
+  });
+  test("workflow_dispatch 算快照面（手动重跑仍是判词）", () => {
+    const judged = filterSnapshotRuns([{ name: "y", status: "completed", conclusion: "success", event: "workflow_dispatch" }]);
+    assert.equal(judged.length, 1);
   });
 });
