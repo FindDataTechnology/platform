@@ -272,9 +272,97 @@ export function probeDeliverable({
   };
 }
 
-/** Read-face label for the one terminal reason that needs one (2.2). */
+/** Read-face label for the terminal reasons that need one (2.2 + acp-turn-watchdog). */
 export function settleReasonLabel(reason) {
   if (reason === "incomplete") return "未跑完";
   if (reason === "turn_timeout") return "回合超时（单轮超过期限，已中断）";
+  // acp-turn-watchdog D5: same layer as `turn_timeout`, a different fact. The
+  // watchdog cancelled a turn that stopped moving — that is evidence about the
+  // AGENT, not a deadline we imposed, and not environment noise either (the
+  // retry ladder must not re-buy the same silence).
+  if (reason === "turn_stalled") return "回合停摆（代理静默超阈值，已取消；不是回合超时，也不重试）";
   return null;
+}
+
+// ── The structured turn-failure envelope (acp-turn-watchdog 3.1) ─────────────
+//
+// `facet chat --json` writes one machine-readable line on a failed turn
+// (`{ok:false, error:{code, message, stalled?}}`, 2.1). Before this, the
+// backlog runner classified a failed turn from TEXT (`envKillByText`) plus a
+// structural "did anything change" probe — and silence satisfies the
+// structural probe by construction, so a stalled turn was classified as an
+// environment blip and retried twice, buying the same silence twice.
+//
+// The code is the verdict: `TURN_STALLED` means the adapter's watchdog
+// cancelled a turn that made no progress. This module stays pure — the parser
+// and the detail shape live here so `node --test server/tide-convergence.test.js`
+// can pin them, and the runner only wires them to a settle.
+
+/** The adapter's structured stall code (agent-runner/harness/acp.js). */
+export const TURN_STALLED_CODE = "TURN_STALLED";
+
+/** The code `facet chat` stamps on a failed turn that carried no code at all. */
+export const TURN_FAILED_CODE = "TURN_FAILED";
+
+/**
+ * The last structured failure envelope in `stdout`, or null.
+ *
+ * Scanned from the END: the envelope is the line `writeTurnFailureEnvelope`
+ * flushes right before the rethrow, so it is the last thing on the pipe, and
+ * other JSON frames (JSON-RPC traffic, a partial result line) may precede it.
+ * A numeric JSON-RPC code (e.g. `-32005`, the dsh harness's failure face) is a
+ * REAL code and is kept as-is — it is not "missing".
+ */
+export function turnFailureOf(stdout) {
+  if (typeof stdout !== "string" || !stdout) return null;
+  const lines = stdout.split("\n");
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
+    const line = lines[i].trim();
+    // Cheap gate before JSON.parse: every candidate line names an error and
+    // opens as an object. A 400KB stdout must not be JSON-parsed line by line.
+    if (!line.startsWith("{") || !line.includes('"error"')) continue;
+    let parsed;
+    try { parsed = JSON.parse(line); } catch { continue; }
+    if (!parsed || typeof parsed !== "object" || parsed.ok !== false) continue;
+    const error = parsed.error && typeof parsed.error === "object" ? parsed.error : {};
+    const raw = error.code;
+    const code = typeof raw === "string" && raw.trim()
+      ? raw.trim()
+      : typeof raw === "number" && Number.isFinite(raw) ? raw : TURN_FAILED_CODE;
+    return {
+      code,
+      message: typeof error.message === "string" ? error.message : String(error.message ?? ""),
+      stalled: error.stalled && typeof error.stalled === "object" ? error.stalled : null,
+    };
+  }
+  return null;
+}
+
+/** Did the turn watchdog cancel this turn? (exact code — never a text match) */
+export function isTurnStalled(failure) {
+  return Boolean(failure) && failure.code === TURN_STALLED_CODE;
+}
+
+/**
+ * The detail tide files with `task.turn_stalled`.
+ *
+ * The spec names three facts — `reason` / `silentMs` / `lastUpdate` — and the
+ * adapter's `stalled` payload carries them; the threshold and pulse count ride
+ * along when present because they are what an operator checks against the env
+ * they set. Absent fields stay null: this is an evidence shape, and an invented
+ * number reads exactly like a measured one.
+ */
+export function turnStallDetailOf(failure) {
+  const stalled = failure?.stalled && typeof failure.stalled === "object" ? failure.stalled : {};
+  const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+  const str = (v) => (typeof v === "string" && v.trim() ? v.trim() : null);
+  return {
+    reason: str(stalled.reason) ?? "stall",
+    silentMs: num(stalled.silentMs),
+    lastUpdate: str(stalled.lastUpdate),
+    thresholdMs: num(stalled.thresholdMs),
+    pulses: num(stalled.pulses),
+    cancelled: typeof stalled.cancelled === "boolean" ? stalled.cancelled : null,
+    message: str(failure?.message),
+  };
 }

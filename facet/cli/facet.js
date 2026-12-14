@@ -45,6 +45,9 @@ import { LANE, LANE_LABEL, findCapability, selectLane } from "./mcp-auth-capabil
 import { loadBindings, upsertBinding, removeBinding, resolveBinding } from "./key-bindings.mjs";
 import { resolveHarness, loadHarnessConfig, saveHarnessConfig, knownHarnessNames, harnessConfigPath } from "./harness-config.mjs";
 import { t, tmsg, tmsgT, setLocale, getLocale } from "./i18n.mjs";
+// Harness → wire-shape mapping for pack MCP rows. Pure, zero IO: it only sees
+// the rows `acpPackMcpServers` already assembled (add-doubao-mcp-parity D1).
+import { mcpRowsForHarness } from "./acp-mcp-rows.mjs";
 export { setLocale, getLocale };
 import { startWireBridge } from "./wire-bridge.mjs";
 import { validateListing } from "@finddatatechnology/run-card";
@@ -6199,8 +6202,26 @@ async function materializePackTurn({ work, pack, agent, persona, skills, mcpServ
   return { root, files, personaFile, skillsRoot, mcpFile, packFile, promptFile };
 }
 
+// The MCP wiring statement must match the rows `session/new` will actually carry
+// (add-doubao-mcp-parity D4). "会真接入" is printed ONLY for a mode whose rows
+// are really sent; every other mode names *why* not — never a claim the tool
+// surface cannot back up.
+function packMcpWiringStatement({ mcpMode, mcpUnresolved = 0, mcpReason = null, declared = 0 }) {
+  if (mcpMode === "http") return "已接入本次 ACP 会话（http；见 session/new mcpServers）";
+  if (mcpMode === "stdio") return "已接入本次 ACP 会话（stdio 桥：supergateway；见 session/new mcpServers）";
+  if (mcpMode === "none") {
+    return `未接入：声明的 MCP 无可用端点（已跳过 ${mcpUnresolved || declared} 个，不猜 URL）`;
+  }
+  if (mcpMode === "unavailable") {
+    return `未接入：${mcpReason || "no-bridge-command"}（改用 --harness claude 或安装桥）`;
+  }
+  // No plan (builtin dsh session): the materialized mcp.json is the record, the
+  // local profile carries no MCP lines — the historical wording stays here only.
+  return "ACP 会话里这些 MCP 会真接入（session/new mcpServers）";
+}
+
 /** The exact system prompt the turn will carry: persona, skills, MCP truth. */
-export function buildPackSystemPrompt({ pack, agent, persona, skills, mcpTools, mcpServers, root }) {
+export function buildPackSystemPrompt({ pack, agent, persona, skills, mcpTools, mcpServers, root, mcpMode = null, mcpUnresolved = 0, mcpReason = null }) {
   const parts = [];
   if (persona.text) {
     parts.push(persona.text);
@@ -6240,7 +6261,7 @@ export function buildPackSystemPrompt({ pack, agent, persona, skills, mcpTools, 
     });
     parts.push(
       `\n\n## 包声明的 MCP 连接\n${rows.join("\n")}\n` +
-      "ACP 会话里这些 MCP 会真接入（session/new mcpServers）；若你的会话实际没有某个工具，不要假装调用，也不要伪造结果。",
+      `${packMcpWiringStatement({ mcpMode, mcpUnresolved, mcpReason, declared: mcpServers.length })}；若你的会话实际没有某个工具，不要假装调用，也不要伪造结果。`,
     );
   }
   return parts.join("");
@@ -6319,7 +6340,7 @@ export async function callA2A({ endpoint, text, token = null, timeoutMs = 120_00
   return { text: textOut, status: res.status, raw: doc };
 }
 
-export async function preparePackTurn({ packRef, pack: preResolved = null, agentId, work, base, flag = "--agent" }) {
+export async function preparePackTurn({ packRef, pack: preResolved = null, agentId, work, base, flag = "--agent", mcpPlan = null }) {
   const pack = preResolved ?? await resolvePack(packRef, { base });
   const selection = selectPackAgent(pack, agentId, { flag });
   const agent = selection.agent;
@@ -6332,12 +6353,19 @@ export async function preparePackTurn({ packRef, pack: preResolved = null, agent
   // The root is deterministic, so the prompt can name exact skill files
   // before those files are written.
   const root = packMaterializeRoot(work, pack, agent);
-  const systemPrompt = buildPackSystemPrompt({ pack, agent, persona, skills, mcpTools, mcpServers, root });
+  const systemPrompt = buildPackSystemPrompt({
+    pack, agent, persona, skills, mcpTools, mcpServers, root,
+    // The caller's single MCP plan (D3b) — the prompt states the same fact the
+    // banner and `session/new` read, never its own inference.
+    mcpMode: mcpPlan?.mode ?? null,
+    mcpUnresolved: mcpPlan?.unresolved ?? 0,
+    mcpReason: mcpPlan?.reason ?? null,
+  });
   const materialized = await materializePackTurn({ work, pack, agent, persona, skills, mcpServers, mcpTools, report, systemPrompt });
   return { pack, agent, selection, persona, report, skills, mcpServers, mcpTools, root, systemPrompt, materialized };
 }
 
-function printPackBanner(capability, { command, identity = true, log = console.log, mcpConnected = false }) {
+function printPackBanner(capability, { command, identity = true, log = console.log, mcpMode = null, mcpUnresolved = 0, mcpReason = null }) {
   const { pack, agent, selection, persona, report, skills, mcpServers, mcpTools, root } = capability;
   const source = pack.source.kind === "local" ? `local:${pack.source.path}` : `registry:${pack.source.base}`;
   if (identity) {
@@ -6360,9 +6388,15 @@ function printPackBanner(capability, { command, identity = true, log = console.l
       const tools = mcpTools?.[s.registryName];
       return `${s.registryName}${Array.isArray(tools) && tools.length ? `（${tools.length} 个工具）` : ""}`;
     });
-    const where = mcpConnected
-      ? "——已接入本次 ACP 会话（session/new mcpServers）"
-      : "——声明已物化到 mcp.json，本次本地会话未接入（内建 dsh profile 无 MCP 行）";
+    const where = mcpMode === "http"
+      ? "——已接入本次 ACP 会话（http；session/new mcpServers）"
+      : mcpMode === "stdio"
+        ? "——已接入本次 ACP 会话（stdio 桥：supergateway）"
+        : mcpMode === "none"
+          ? `——未接入：声明了 ${mcpServers.length} 个，无可解析端点（已跳过 ${mcpUnresolved || mcpServers.length} 个，不猜 URL）`
+          : mcpMode === "unavailable"
+            ? `——未接入：${mcpReason || "no-bridge-command"}（改用 --harness claude 或安装桥）`
+            : "——声明已物化到 mcp.json，本次本地会话未接入（内建 dsh profile 无 MCP 行）";
     log(`  MCP   ${rows.join("、")}${where}`);
   } else {
     log("  MCP   该包未声明 mcpServers");
@@ -6586,17 +6620,45 @@ export function acpPackMcpServers(mcpServers, key) {
   return rows;
 }
 
+// D2 (add-doubao-mcp-parity): the stdio bridge is `npx -y supergateway
+// --streamableHttp <url>`. Availability is only "is there an ABSOLUTE npx to
+// spawn" — never a network probe: the first `npx -y` pulls the package at run
+// time, and a failure there is an honest connection error / 401, not a claim
+// that MCP works. `FACET_NPX_BIN` overrides the lookup (offline hosts, tests);
+// the ACP SDK requires `command` to be absolute (`zAbsolutePath`), so a bare
+// name would be rejected on the wire — better to refuse before session/new.
+export function probeMcpBridge(env = process.env) {
+  const explicit = nonEmpty(env?.FACET_NPX_BIN);
+  if (explicit) {
+    const abs = path.resolve(explicit);
+    return existsSync(abs) ? { available: true, command: abs } : { available: false, command: null };
+  }
+  const hit = findOnPath("npx");
+  return hit ? { available: true, command: hit } : { available: false, command: null };
+}
+
+// The ONE MCP plan per turn (D3b): `acpPackMcpServers` stays the only endpoint
+// assembly (never a second resolver); the pure mapper only picks the wire shape
+// those rows travel in. Banner, system prompt and `session/new` all read THIS
+// result, so none of them can state a different truth than the wire carries.
+export function packMcpPlan({ harness, mcpServers, key = null, bridge = undefined }) {
+  const refs = Array.isArray(mcpServers) ? mcpServers : [];
+  const rows = acpPackMcpServers(refs, key);
+  const plan = mcpRowsForHarness({ harness, rows, bridge: bridge ?? probeMcpBridge(), declared: refs.length });
+  return { ...plan, declared: refs.length };
+}
+
 // Which ACP harnesses actually honor `_meta.systemPrompt.append`? claude's
 // adapter maps it (verified: claude answers as the pack persona). doubao's ACP
 // implementation IGNORES it (verified 2026-12-10: doubao answered as itself, not
 // the pack role). For a harness not on this list, the pack system prompt is
 // prepended to the prompt TEXT instead — the one channel every ACP agent reads.
 const ACP_HONORS_META_SYSTEM_PROMPT = new Set(["claude", "acp"]);
-// Which ACP harnesses accept HTTP (type:"http") MCP rows over the ACP wire?
-// claude's adapter does (needs Claude Code >= 2.1.328 for stdin MCP; verified
-// 2.1.337). doubao's ACP is stdio-only (rejects type:"http", verified 2026-12-10)
-// and has no local stdio server to point at, so we don't send it MCP.
-const ACP_ACCEPTS_HTTP_MCP = new Set(["claude", "acp"]);
+// Which ACP harnesses accept which MCP row shape lives in acp-mcp-rows.mjs
+// (`HTTP_MCP_HARNESSES` / `STDIO_MCP_HARNESSES`): claude's adapter takes
+// type:"http" rows (Claude Code >= 2.1.328; verified 2.1.337), doubao's ACP is
+// stdio-only (rejects type:"http", verified 2026-12-10) and is bridged through
+// supergateway instead of being skipped (add-doubao-mcp-parity D1).
 function promptForHarness(prompt, systemPrompt, harness) {
   if (!systemPrompt || ACP_HONORS_META_SYSTEM_PROMPT.has(harness)) return prompt;
   return `${systemPrompt}\n\n---\n\n${prompt}`;
@@ -6816,8 +6878,20 @@ async function chatRun(opts) {
   // Pack capability (pack-headless D8): resolve + materialize BEFORE the
   // session exists, because the persona is spawn env (DSH_SYSTEM_PROMPT) and
   // createSession snapshots the env at creation.
-  const capability = opts.pack
-    ? await preparePackTurn({ packRef: opts.pack, pack: opts.preResolvedPack ?? null, agentId: opts.agent, work, base: opts.base, flag: "--agent" })
+  //
+  // The MCP plan is computed here — ONCE — and both the banner/prompt and
+  // `session/new` read it (add-doubao-mcp-parity D3b). That is why the pack is
+  // resolved before preparePackTurn: the plan needs its manifest MCP refs, and
+  // the prompt has to state a mode that is already decided.
+  const packForTurn = opts.pack
+    ? (opts.preResolvedPack ?? await resolvePack(opts.pack, { base: opts.base }))
+    : null;
+  const storedKey = opts.pack && acp ? (await loadCredentials())?.key ?? null : null;
+  const mcpPlan = packForTurn && acp
+    ? packMcpPlan({ harness: acpHarness, mcpServers: packForTurn.manifest?.mcpServers, key: storedKey })
+    : null;
+  const capability = packForTurn
+    ? await preparePackTurn({ packRef: opts.pack, pack: packForTurn, agentId: opts.agent, work, base: opts.base, flag: "--agent", mcpPlan })
     : null;
 
   say.log(`${opts.label ?? "facet chat"} · 本地会话（内核会话运行层 createSession + turn；harness=${harness}${acp ? " 外部 ACP agent" : " 内建"}）`);
@@ -6837,34 +6911,43 @@ async function chatRun(opts) {
     }
     say.log(`  会话状态 ${stateRoot}（dsh 家目录 + 工作区；与 provider.json 同级，全在本机）`);
   }
-  if (capability) printPackBanner(capability, { command: "chat", log: say.log, mcpConnected: acp && ACP_ACCEPTS_HTTP_MCP.has(acpHarness) });
+  if (capability) {
+    printPackBanner(capability, {
+      command: "chat",
+      log: say.log,
+      mcpMode: mcpPlan?.mode ?? null,
+      mcpUnresolved: mcpPlan?.unresolved ?? 0,
+      mcpReason: mcpPlan?.reason ?? null,
+    });
+  }
+
+  // D3: rows that exist but cannot be carried are refused BEFORE `session/new`
+  // — never a silent "no MCP" run that the prompt described as connected. The
+  // banner already said 未接入 above. Nothing resolvable (`none`) and a missing
+  // token are NOT failures: the session opens and 401s honestly.
+  if (mcpPlan?.mode === "unavailable") {
+    throw new Error(tmsgT(
+      "ACP_STDIO_MCP_UNAVAILABLE: harness={0} declared={1} reason={2}——会话未起。建议：改用 --harness claude（同一批 MCP 走 http 行）；或装好 npx/supergateway（npx -y supergateway）后重试，FACET_NPX_BIN 可指定 npx 的绝对路径。",
+      [acpHarness, String(mcpPlan.declared ?? 0), String(mcpPlan.reason ?? "unavailable")],
+    ));
+  }
 
   let session;
   let acpAgent = null;
   let acpSessionId = null; // the id usable for --resume (acp path only)
   if (acp) {
     const wantSession = resolveChatSessionId(work, opts.resume);
-    // Pack MCP refs → real ACP session connections. The wgk- key authorizes
-    // them; absent key → rows still created (the agent sees the server, calls
-    // 401 honestly) rather than silently dropping the pack's declared MCP.
-    let packMcp = [];
-    if (capability?.mcpServers?.length) {
-      if (ACP_ACCEPTS_HTTP_MCP.has(acpHarness)) {
-        const stored = await loadCredentials();
-        packMcp = acpPackMcpServers(capability.mcpServers, stored?.key ?? null);
-      } else {
-        // This ACP harness cannot take our HTTP MCP rows (doubao is stdio-only
-        // and has no stdio server to point at; verified 2026-12-10: it rejects
-        // type:"http" / hangs connecting stdio). Sending them would kill the
-        // session, so we skip MCP and say so honestly — the pack's persona and
-        // skills still apply; only the MCP tools are unavailable here.
-        console.log(tmsgT("  · 该 harness（{0}）不支持 HTTP MCP，跳过 pack 的 {1} 个 MCP（persona/技能仍生效）", [acpHarness, capability.mcpServers.length]));
-      }
+    // Pack MCP rows come from the ONE plan computed above: verbatim
+    // `acpPackMcpServers` rows for http harnesses, supergateway-bridged stdio
+    // rows for doubao, [] when nothing resolved upstream (D3: never guess).
+    const packMcpRows = mcpPlan?.rows ?? [];
+    if (mcpPlan && mcpPlan.mode !== "http" && mcpPlan.mode !== "stdio" && capability?.mcpServers?.length) {
+      console.log(tmsgT("  · MCP 未接入（{0}）：声明的 {1} 个里没有可发送的行——persona/技能仍生效", [mcpPlan.mode === "none" ? `已跳过 ${mcpPlan.unresolved} 个无端点条目` : mcpPlan.reason ?? mcpPlan.mode, String(capability.mcpServers.length)]));
     }
     // ACP preference plane: explicit --model > config.models.<harness> > agent default.
     const { resolveHarnessModel } = await import("./harness-config.mjs");
     const acpModel = resolveHarnessModel({ name: acpHarness, explicit: opts.model ?? null, config: loadHarnessConfig() }).model;
-    const opened = await openAcpSession({ work, credential: acpCredential, model: acpModel, systemPrompt: capability?.systemPrompt ?? null, mcpServers: packMcp, sessionId: wantSession, harness: acpHarness });
+    const opened = await openAcpSession({ work, credential: acpCredential, model: acpModel, systemPrompt: capability?.systemPrompt ?? null, mcpServers: packMcpRows, sessionId: wantSession, harness: acpHarness });
     if (!opened) throw new Error(acpAgentMissingMessage(acpHarness));
     session = opened.session;
     acpAgent = opened.agent;

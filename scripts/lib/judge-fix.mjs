@@ -61,18 +61,24 @@ export function planJudgeFixes(failing, { existingChangeIds = [], archivedChange
     // a fresh dated change is filed alongside.
     const openTwin = [...existing].find((n) => n.startsWith(`fix-ci-${workflowSlug(workflow)}-`));
     if (openTwin && (f.runId == null || openTwinRunIds.get(openTwin) == null || String(openTwinRunIds.get(openTwin)) === String(f.runId))) continue;
-    const changeId = `fix-ci-${workflowSlug(workflow)}-${day}`;
+    let changeId = `fix-ci-${workflowSlug(workflow)}-${day}`;
     if (seen.has(changeId)) continue;
     seen.add(changeId);
     if (existing.has(changeId)) continue;                       // already filed today
+    // A same-day namesake that was ARCHIVED must not veto refiling silently:
+    // an active dir can exist alongside it (the reader filed the repair again
+    // for a NEW red — old runId, and drive's archivedOf used to read the pair
+    // as "archived"), but when only the archive exists the fresh id collides
+    // with history and any later heal would resurrect-or-conflict. Suffix the
+    // id instead; archive stays untouched (finddata-39, 2026-12-14).
+    for (let n = 2; archived.has(changeId) || existing.has(changeId); n += 1) {
+      changeId = `fix-ci-${workflowSlug(workflow)}-${day}-${n}`;
+    }
     // Archived earlier fixes do NOT block refiling: a workflow can break again
     // after its previous repair shipped, and the date suffix is what keeps the
     // new change id distinct from the archived one.
     out.push({ changeId, workflow, path: f.path ?? null, runId: f.runId ?? null, jobs: Array.isArray(f.jobs) ? f.jobs : [] });
   }
-  // archived is accepted for signature completeness/future policy; explicitly
-  // referenced so linters do not flag it.
-  void archived;
   return out;
 }
 

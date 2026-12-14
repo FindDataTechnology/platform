@@ -88,3 +88,22 @@ test("implement whitelist names real repair faces, not a bare basename", () => {
   assert.ok(line.includes('"e2e/"'), "e2e 修复面在");
   assert.ok(line.includes('"scripts/"') && line.includes('"test/"'), "单测修复面在");
 });
+
+test("archived 同名日 slug 不挡新立案：加序号后缀（2026-12-14 复活缺陷）", async () => {
+  const { planJudgeFixes } = await import("./judge-fix.mjs");
+  const out = planJudgeFixes(
+    [{ workflow: "CI", path: ".github/workflows/ci.yml", runId: "999", jobs: [] }],
+    { existingChangeIds: [], archivedChangeIds: ["fix-ci-ci-20261214"], date: "20261214" },
+  );
+  assert.equal(out.length, 1);
+  assert.equal(out[0].changeId, "fix-ci-ci-20261214-2");
+});
+
+test("active 同名已存在时仍跳过（同 red 由 open twin 语义管，不重复立案）", async () => {
+  const { planJudgeFixes } = await import("./judge-fix.mjs");
+  const out = planJudgeFixes(
+    [{ workflow: "CI", path: ".github/workflows/ci.yml", runId: "999", jobs: [] }],
+    { existingChangeIds: ["fix-ci-ci-20261214"], archivedChangeIds: [], date: "20261214" },
+  );
+  assert.equal(out.length, 0);
+});

@@ -4,7 +4,7 @@
 
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { decideRerun, FAILURE_CONCLUSIONS, filterSnapshotRuns } from "./lib/ci-rerun.mjs";
+import { decideRerun, NON_FAILURE_CONCLUSIONS, filterSnapshotRuns } from "./lib/ci-rerun.mjs";
 
 function makeRun(overrides = {}) {
   return {
@@ -137,16 +137,17 @@ describe("decideRerun", () => {
     assert.deepEqual(result, { rerun: [], reason: "no-first-attempt-failures" });
   });
 
-  test("FAILURE_CONCLUSIONS includes all GitHub failure-like conclusions", () => {
-    assert.ok(FAILURE_CONCLUSIONS.has("failure"));
-    assert.ok(FAILURE_CONCLUSIONS.has("timed_out"));
-    assert.ok(FAILURE_CONCLUSIONS.has("action_required"));
-    assert.ok(FAILURE_CONCLUSIONS.has("stale"));
-    // success/skipped/neutral/cancelled should NOT be in the set
-    assert.ok(!FAILURE_CONCLUSIONS.has("success"));
-    assert.ok(!FAILURE_CONCLUSIONS.has("skipped"));
-    assert.ok(!FAILURE_CONCLUSIONS.has("neutral"));
-    assert.ok(!FAILURE_CONCLUSIONS.has("cancelled"));
+  test("NON_FAILURE_CONCLUSIONS 是排除清单：未知失败形态（startup_failure）也拿得到那次重跑", () => {
+    assert.ok(NON_FAILURE_CONCLUSIONS.has("success"));
+    assert.ok(NON_FAILURE_CONCLUSIONS.has("skipped"));
+    assert.ok(NON_FAILURE_CONCLUSIONS.has("neutral"));
+    assert.ok(NON_FAILURE_CONCLUSIONS.has("cancelled"));
+    for (const c of ["failure", "timed_out", "action_required", "stale", "startup_failure"]) {
+      assert.ok(!NON_FAILURE_CONCLUSIONS.has(c), c);
+    }
+    // 判据真跑一次：startup_failure 的 run 进入重跑名单（旧 allowlist 会漏）
+    const runs = [{ name: "CI", status: "completed", conclusion: "startup_failure", runId: "999" }];
+    assert.deepEqual(decideRerun({ runs, seen: [] }).rerun, ["999"]);
   });
 });
 describe("filterSnapshotRuns: 快照判据域 = push 触发面", () => {
