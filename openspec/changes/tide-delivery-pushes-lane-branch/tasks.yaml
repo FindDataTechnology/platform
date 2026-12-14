@@ -1,0 +1,28 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-delivery-pushes-lane-branch
+    files:
+      - scripts/tide-run-backlog.mjs
+      - lib/delivery-push.js
+      - lib/delivery-push.test.js
+    acceptance:
+      - id: push-after-delivery
+        kind: command-succeeds
+        command: node --test lib/delivery-push.test.js
+        note: "纯函数 planDeliveryPush({branch, sha, remote, exec}) 可注入 exec；正例：push origin <branch> 后 ls-remote 含 sha；负例：push 失败 → 返回 {pushed:false, reason}，不抛不阻断。接线断言：commitDelivery 成功后 recordEvent task.delivery_pushed（branch+sha）；失败写 task.delivery_push_failed"
+      - id: no-force-ever
+        kind: command-succeeds
+        command: node --test lib/delivery-push.test.js
+        note: "argv 断言：任何调用都不含 --force/-f（写入口纪律）"
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: tide-delivery-pushes-lane-branch
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: strict
+        kind: command-succeeds
+        command: npx openspec validate tide-delivery-pushes-lane-branch --strict
