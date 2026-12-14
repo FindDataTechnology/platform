@@ -11,7 +11,7 @@ TBD - created by archiving change tide-node-memory-budget. Update Purpose after 
 
 #### Scenario: 超额节点被判红（真实数据）
 
-- **WHEN** 对 2026-12-13 17:45-18:01 的 cheap-7 运行判据（limits 合计 281% 物理内存、journal 有 global_oom）
+- **WHEN** 对 2026-12-13 17:45-18:01 的某节点运行判据（limits 合计 281% 物理内存、journal 有 global_oom）
 - **THEN** 判红，点名该节点，并附最后一条 `invoked oom-killer` 行
 
 #### Scenario: 压回预算后判绿

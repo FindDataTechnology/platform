@@ -11,7 +11,7 @@ TBD - created by archiving change tide-fleet-workload-evacuation. Update Purpose
 
 #### Scenario: 小节点不再承载大户
 
-- **WHEN** 迁移完成并列出 cheap-7 上的 workload limits
+- **WHEN** 迁移完成并列出该节点上的 workload limits
 - **THEN** 不存在 limits >4G 的单一 workload，且对照表前后各一份可见
 
 #### Scenario: 迁移真减少 OOM（区分度判据）

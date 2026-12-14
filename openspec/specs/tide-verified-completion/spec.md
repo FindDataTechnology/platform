@@ -84,7 +84,7 @@ gate 的验收检查 MUST 把任务的 `acceptance` 交给既有 `evaluateAccept
 
 ### Requirement: gate 是带定时读者的链探针
 
-tide gate MUST 登记进 `fd-infra-deploy/tools/chain-probes.json`，由定时任务在集群内对真实在途任务求值并产出 verdict 分布。探针 MUST 用四态退出码（pass / fail / unknown / error），证据 MUST 取 gate 的真实裁决而非改写后的摘要。
+tide gate MUST 登记进 部署仓的 chain-probes 台账，由定时任务在集群内对真实在途任务求值并产出 verdict 分布。探针 MUST 用四态退出码（pass / fail / unknown / error），证据 MUST 取 gate 的真实裁决而非改写后的摘要。
 
 #### Scenario: 每日对真实任务求值
 
