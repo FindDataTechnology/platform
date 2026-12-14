@@ -25,6 +25,7 @@ import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 import { decideRerun, filterSnapshotRuns } from "./lib/ci-rerun.mjs";
 import { planJudgeFixes, renderJudgeFixFiles } from "./lib/judge-fix.mjs";
 
@@ -366,4 +367,10 @@ function main() {
   return 0;
 }
 
-process.exitCode = main();
+// 主模块守卫（2026-12-15，测试作者纪律：模块顶层禁止副作用）：测试 import
+// judgeableTaskIds 时，裸 `process.exitCode = main()` 会真跑 reader 主体——
+// CI 上 gh 无 GH_TOKEN 直接炸（snapshot 223d538a5 shard 7 实证），本地有登录态
+// 所以恒绿。同族第三例（前两例：configure/connect 惰性化）。
+if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+  process.exitCode = main();
+}

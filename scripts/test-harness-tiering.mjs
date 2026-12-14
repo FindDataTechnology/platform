@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { tierHarnessForCard } from "./lib/harness-tiering.mjs";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { tierHarnessForCard, turnDeadlineMsFor, cardTierInputOf, TURN_DEADLINE_MS } from "./lib/harness-tiering.mjs";
 
 test("declared claude small card wins (声明永远优先)", () => {
   assert.deepEqual(tierHarnessForCard({ acceptance: [{}], files: [{}], declared: "claude" }), {
@@ -48,4 +51,119 @@ test("undeclared whitespace-only declared is treated as absent", () => {
   assert.deepEqual(tierHarnessForCard({ acceptance: [], files: [], declared: "  " }), {
     harness: "doubao", via: "tiered",
   });
+});
+// ── Requirement 2: 回合死线跟随卡生效 harness ────────────────────────────────
+test("claude card gets the 40-minute clock, doubao the 20-minute one", () => {
+  assert.equal(turnDeadlineMsFor("claude", null), 40 * 60 * 1000);
+  assert.equal(turnDeadlineMsFor("doubao", null), 20 * 60 * 1000);
+});
+
+test("explicit --turn-deadline-ms wins over the harness fallback", () => {
+  assert.equal(turnDeadlineMsFor("claude", "5000"), 5000);
+});
+
+test("an unusable explicit value falls back to the harness clock (负向对照)", () => {
+  for (const bad of [null, undefined, "", 0, -1, Number.NaN, "abc"]) {
+    assert.equal(turnDeadlineMsFor("claude", bad), TURN_DEADLINE_MS.claude, `bad value: ${String(bad)}`);
+  }
+  // An unknown harness must not inherit claude's longer clock.
+  assert.equal(turnDeadlineMsFor("some-new-harness", null), TURN_DEADLINE_MS.doubao);
+});
+
+// Requirement 2's two scenarios are about the COMPOSED decision: the clock must
+// follow the card's tier result, not the run-level harness. Testing the two
+// functions apart would stay green if dispatch reverted to a run-level clock.
+test("deadline follows the tiered/decision harness, not the run-level one", () => {
+  const big = Array.from({ length: 5 }, (_, i) => ({ id: `a${i}` }));
+  const files = Array.from({ length: 6 }, (_, i) => `f${i}.js`);
+  const tiered = tierHarnessForCard({ acceptance: big, files, declared: null });
+  assert.equal(tiered.harness, "claude");
+  assert.equal(turnDeadlineMsFor(tiered.harness, null), 40 * 60 * 1000);
+
+  const declared = tierHarnessForCard({ acceptance: big, files, declared: "doubao" });
+  assert.equal(declared.harness, "doubao");
+  assert.equal(turnDeadlineMsFor(declared.harness, null), 20 * 60 * 1000);
+});
+
+// ── Requirement 3: drive 逐卡 tier 日志 ──────────────────────────────────────
+// A real-shaped plan file, not the repo's own tasks.yaml (that directory moves
+// when the change archives, which would turn a green lane red for no reason).
+test("cardTierLinesOf names each card's harness and its source (declared|tiered)", async () => {
+  const { cardTierLinesOf } = await import("./tide-drive.mjs");
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), "tier-log-"));
+  const dir = path.join(repo, "openspec", "changes", "demo-change");
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "tasks.yaml"), [
+    "tasks:",
+    '  - id: "1.1"',
+    "    kind: implement",
+    "    files:",
+    "      - a.mjs",
+    "      - b.mjs",
+    "      - c.mjs",
+    "      - d.mjs",
+    "    acceptance:",
+    "      - id: big",
+    "        kind: command-succeeds",
+    "        command: node --test x",
+    '  - id: "2.1"',
+    "    kind: implement",
+    "    harness: doubao",
+    "    files:",
+    "      - e.mjs",
+    "    acceptance:",
+    "      - id: small-declared",
+    "        kind: command-succeeds",
+    "        command: node --test y",
+  ].join("\n") + "\n");
+
+  const lines = cardTierLinesOf("demo-change", { repo });
+  assert.equal(lines.length, 2, lines.join("\n"));
+  // undeclared, 4 whitelist files → tiered claude
+  assert.match(lines[0], /card=1\.1 acc=1 files=4 harness=claude\(tiered\)/);
+  // declared wins regardless of size
+  assert.match(lines[1], /card=2\.1 acc=1 files=1 harness=doubao\(declared\)/);
+});
+
+test("cardTierLinesOf returns [] for a change with no plan or an unreadable plan", async () => {
+  const { cardTierLinesOf } = await import("./tide-drive.mjs");
+  assert.deepEqual(cardTierLinesOf("no-such-change", { repo: os.tmpdir() }), []);
+});
+
+// ── Requirement 2 wiring: the resolver that feeds admitSession/deadline ──────
+// Pure-function tests alone stay green if dispatch reverts to the run-level
+// harness. Drive a REAL card: buildTideTaskCard keeps acceptance on card.acceptance
+// (not source.tide), so this also proves the fallback path reads real data.
+test("cardTierInputOf reads acceptance off a real card (dispatch's actual input)", async () => {
+  const { buildTideTaskCard } = await import("../server/tide-task-card.js");
+  const card = buildTideTaskCard({
+    taskId: "tier-probe", prompt: "p", waveId: "w", changeId: "c",
+    repo: ".", baseSha: "abc", branch: "main", fileWhitelist: ["a.mjs"],
+    deadlineSeconds: 60,
+    acceptance: [{ id: "1" }, { id: "2" }, { id: "3" }],
+  });
+  card.source.tide.files = ["a.mjs"]; // plan cards stamp files here
+  assert.equal(card.source.tide.acceptance, undefined); // prove the fallback is exercised
+  const input = cardTierInputOf({ card });
+  assert.equal(input.acceptance.length, 3);
+  assert.deepEqual(input.files, ["a.mjs"]);
+  const tiered = tierHarnessForCard(input);
+  assert.deepEqual(tiered, { harness: "claude", via: "tiered" });
+  assert.equal(turnDeadlineMsFor(tiered.harness, null), 40 * 60 * 1000);
+});
+
+test("cardTierInputOf keeps a declared harness on a real card", async () => {
+  const { buildTideTaskCard } = await import("../server/tide-task-card.js");
+  const card = buildTideTaskCard({
+    taskId: "tier-probe-declared", prompt: "p", waveId: "w", changeId: "c",
+    repo: ".", baseSha: "abc", branch: "main", fileWhitelist: ["a.mjs"],
+    deadlineSeconds: 60,
+    acceptance: [{ id: "1" }, { id: "2" }, { id: "3" }],
+  });
+  card.source.tide.files = ["a.mjs"];
+  card.source.tide.harness = "doubao";
+  const input = cardTierInputOf({ card });
+  const tiered = tierHarnessForCard(input);
+  assert.deepEqual(tiered, { harness: "doubao", via: "declared" });
+  assert.equal(turnDeadlineMsFor(tiered.harness, null), 20 * 60 * 1000);
 });

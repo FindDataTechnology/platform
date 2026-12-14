@@ -44,7 +44,8 @@ import { execFileSync, spawn } from "node:child_process";
 import { existsSync, readdirSync, openSync, readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { runGapScan } from "./lib/blueprint-gap-scan.mjs";
+import { tierHarnessForCard } from "./lib/harness-tiering.mjs";
+import { runGapScan, suggestionAction, buildSuggestionEventInsert } from "./lib/blueprint-gap-scan.mjs";
 import { loadTaskPlanFile, planCardSpecs } from "../server/tide-task-plan.js";
 import { MODE_RANK } from "../lib/tide-pool.js";
 import { planRevives } from "./lib/revive-failed.mjs";
@@ -104,6 +105,15 @@ function ledgerRow(changeId, statuses = "'ready','queued','offered','running'") 
 }
 
 function archivedOf(changeId) {
+  // An ACTIVE dir with the same id wins over any archived namesake: the reader
+  // minted fix-ci-ci-<date> again after the earlier same-day fix was archived
+  // (finddata-39 2026-12-14 02:00), and this probe reported the change archived
+  // every round — ignition never lit the new repair while CI stayed red. The
+  // active dir IS the present change; the archived one is history that happens
+  // to share the id.
+  try {
+    if (existsSync(path.join(REPO, "openspec", "changes", changeId, "proposal.md"))) return null;
+  } catch { /* fall through to archive probe */ }
   const dir = path.join(REPO, "openspec", "changes", "archive");
   if (!existsSync(dir)) return null;
   try {
@@ -134,6 +144,21 @@ function planBuildableOf(changeId) {
   } catch (e) {
     return { ok: false, reason: `plan refused: ${String(e?.message ?? e).slice(0, 160)}` };
   }
+}
+
+export function cardTierLinesOf(changeId, { repo = REPO } = {}) {
+  const planPath = path.join(repo, "openspec", "changes", changeId, "tasks.yaml");
+  if (!existsSync(planPath)) return [];
+  let specs;
+  try {
+    specs = planCardSpecs({ plan: loadTaskPlanFile(planPath, { changeId }), changeId, taskIdPrefix: "bl" });
+  } catch {
+    return []; // planBuildableOf already names the skip; a bad plan adds no log
+  }
+  return specs.map((s) => {
+    const t = tierHarnessForCard({ acceptance: s.acceptance, files: s.files, declared: s.harness });
+    return `card=${s.id} acc=${s.acceptance.length} files=${s.files.length} harness=${t.harness}(${t.via})`;
+  });
 }
 
 function liveCount() {
@@ -1140,47 +1165,36 @@ async function main() {
   // --dry-run only prints, doesn't write events.
   try {
     const scan = await runGapScan({ repoRoot: REPO });
-    if (scan.gaps.length > 0) {
-      const storyGapTotal = (scan.storyGaps ?? []).reduce((n, g) => n + g.unlinked, 0);
-      const human = `tide drive: blueprint gaps → ${scan.gaps.join(", ")} (covered: ${scan.covered.length}, claimed: ${scan.claimed.length}; stories-without-carrier: ${storyGapTotal})`;
-      if (!dryRun) {
-        // Idempotent write: compare with latest drive.proposal_suggestions event
-        const prevRows = sql(
-          `SELECT detail FROM wave_events WHERE wave_id='drive' AND kind='drive.proposal_suggestions' ORDER BY id DESC LIMIT 1`
-        );
-        let prevGaps = [];
-        if (prevRows.length) {
-          try { prevGaps = JSON.parse(prevRows[0]).gaps ?? []; } catch { prevGaps = []; }
-        }
-        const gapsChanged = scan.gaps.length !== prevGaps.length || scan.gaps.some((g, i) => g !== prevGaps[i]);
-        if (gapsChanged) {
-          const now = Date.now();
-          const detail = JSON.stringify({ gaps: scan.gaps, covered: scan.covered, claimed: scan.claimed });
-          execFileSync("sqlite3", ["-cmd", ".timeout 5000", DB,
-            `INSERT INTO wave_events (wave_id, kind, detail, at) VALUES ('drive','drive.proposal_suggestions','${detail.replace(/'/g, "''")}',${now});`
-          ], { stdio: "ignore" });
-          console.log(human);
-        } // else identical to last event → idempotent skip
-      } else {
-        console.log(`${human} [dry-run]`);
-      }
-    } else if (!dryRun) {
-      // No gaps but we might have a stale event — clear it by writing empty gaps
+    let prevGaps = [];
+    if (!dryRun && scan.gaps.length > 0) {
       const prevRows = sql(
         `SELECT detail FROM wave_events WHERE wave_id='drive' AND kind='drive.proposal_suggestions' ORDER BY id DESC LIMIT 1`
       );
-      let prevGaps = [];
       if (prevRows.length) {
         try { prevGaps = JSON.parse(prevRows[0]).gaps ?? []; } catch { prevGaps = []; }
       }
-      if (prevGaps.length > 0) {
-        const now = Date.now();
-        const detail = JSON.stringify({ gaps: [], covered: scan.covered, claimed: scan.claimed });
-        execFileSync("sqlite3", ["-cmd", ".timeout 5000", DB,
-          `INSERT INTO wave_events (wave_id, kind, detail, at) VALUES ('drive','drive.proposal_suggestions','${detail.replace(/'/g, "''")}',${now});`
-        ], { stdio: "ignore" });
-        console.log("tide drive: blueprint gaps cleared (all domains covered or claimed)");
-      }
+    }
+    // Print AND write ride one tested pure decision (spec Scenarios 1/3/4): the
+    // launcher pumps every 15s, so an unchanged list must print nothing at all —
+    // an unconditional human line was ~1MB/day of the same sentence (review 2.1
+    // should-fix 1). Dry-run prints every time, and never touches the ledger.
+    const action = suggestionAction({ gaps: scan.gaps, prevGaps, dryRun });
+    if (action !== "silent") {
+      const storyGapTotal = (scan.storyGaps ?? []).reduce((n, g) => n + g.unlinked, 0);
+      const human = `tide drive: blueprint gaps → ${scan.gaps.join(", ")} (covered: ${scan.covered.length}, claimed: ${scan.claimed.length}; stories-without-carrier: ${storyGapTotal})`;
+      // --json means stdout is ONE machine-read document; the human line rides
+      // stderr in json mode so JSON.parse(stdout) keeps working (review 2.1
+      // round 5, nice-to-have 1).
+      if (asJson) console.error(dryRun ? `${human} [dry-run]` : human);
+      else console.log(dryRun ? `${human} [dry-run]` : human);
+    }
+    if (action === "print-and-emit") {
+      // The INSERT re-checks the newest detail atomically (SQLite serialises
+      // writers): a probe racing the 15s pump past the read above cannot append
+      // a duplicate row — spec 「写入恰好一条」 holds at the write itself.
+      const detail = JSON.stringify({ gaps: scan.gaps, covered: scan.covered, claimed: scan.claimed });
+      const insert = buildSuggestionEventInsert({ detail, now: Date.now() });
+      execFileSync("sqlite3", ["-cmd", ".timeout 5000", DB, insert], { stdio: "ignore" });
     }
   } catch (e) {
     console.warn(`tide drive: blueprint gap scan failed (best-effort): ${e.message}`);

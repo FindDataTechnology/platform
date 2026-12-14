@@ -106,7 +106,7 @@ import {
   taskCardPackOf,
 } from "../server/tide-task-plan.js";
 import { isEntrypoint } from "./lib/entrypoint.mjs";
-import { tierHarnessForCard } from "./lib/harness-tiering.mjs";
+import { tierHarnessForCard, turnDeadlineMsFor, cardTierInputOf } from "./lib/harness-tiering.mjs";
 import { rolePreferenceFor } from "./lib/role-preference.mjs";
 // The wave's env-gated tail list outlives the wave: exported at close time into
 // the ledger face so `tide env-round --tails` can answer "what is still owed?"
@@ -118,7 +118,17 @@ import { buildCiNotApplicableProbe, NO_CI_PREDICATE_REASON } from "../server/tid
 // 交付提交（tide-worker-commit-discipline）：过滤用 gate 的同一把尺子，卡片
 // 字段名用 TASK_FIELDS 的唯一写法——手写 "fileWhitelist" 只能错一次，而错了
 // 一次就是「白名单过滤失效，越界文件被补进 commit」。
-import { fileInWhitelist } from "../server/tide-convergence.js";
+// acp-turn-watchdog 3.1: the structured turn-failure envelope is read BEFORE
+// any text classification — a watchdog cancellation is a verdict about the
+// turn, not an environment blip to be retried.
+import {
+  fileInWhitelist,
+  isTurnStalled,
+  settleReasonLabel,
+  TURN_STALLED_CODE,
+  turnFailureOf,
+  turnStallDetailOf,
+} from "../server/tide-convergence.js";
 import { TASK_FIELDS } from "../server/tide-task-fields.js";
 // 段常驻 worker（tide-card-flow-pipeline 3.4）：策略与事件形状在 lib 里，
 // 这里只做会话 admit/close 与台账落事件——lib 不认识 wave-ledger。
@@ -824,6 +834,245 @@ export function makeNeedsSatisfied({ getTask, listTaskEvents, latestGateEvent } 
   };
 }
 
+// ── 按件配对 needs（tide-card-flow-pipeline 3.1，R1）──────────────────────────
+//
+// 一条 needs 边可以声明 `via=artifact` 并消费上游产出的命名文件，而不是等上游卡
+// 整卡 done（spec: needs 以产出件为边）。判定在请求侧：下游卡携带 artifactNeeds，
+// offer 时按三个事实判——路径被声明（上游 file_whitelist 或下游 acceptance.target）、
+// 产出件在 change 目录里真存在（artifactExists 读面）、以及边确实写了
+// `via=artifact`。缺 via 的旧边按 `via=card` 解释（整卡 done 才放行），不悄悄降级
+// 成 artifact 放行。
+//
+// 失败不是静默等待：未声明记 `undeclared_artifact`，声明了但文件不在记
+// `artifact_missing`，路径逃出 change 目录记 `artifact_path_invalid`，三个原因
+// 分开落 `task.needs_pending` 事件并点名路径。
+
+/** 从卡片读 artifact 边（`card.source.tide.artifactNeeds`），无则空数组。 */
+export function artifactEdgesOf(card = null) {
+  const edges = card?.card?.source?.tide?.artifactNeeds
+    ?? card?.source?.tide?.artifactNeeds;
+  return Array.isArray(edges) ? edges : [];
+}
+
+/**
+ * 产出件相对路径规范化：产出件是 change 目录**内**的相对路径，不是任意磁盘文件。
+ *
+ * - 非字符串 / 空 / 含 NUL → null
+ * - 绝对路径（`/x`、`C:/x`、`C:x`、`\\server\share`）→ null
+ * - 归一后为空 / `.` / `./` / `..` / 以 `../` 开头 → null：`notes/../../x` 这类
+ *   路径会读到 change 目录之外，「文件存在」就不再是 change 的证据
+ * - `./notes/diff.md`、`notes//diff.md`、`notes\diff.md` 归一成 `notes/diff.md`；
+ *   `notes/../diff.md` 归一回 change 目录内的 `diff.md`（仍是 change 里的件）
+ *
+ * 读取（`changeArtifactPath`）与声明比对（`isArtifactDeclared`）都走这一处：
+ * 否则同一份产出件会因「读的写法」与「声明的写法」不同被判成未声明。
+ */
+export function normalizeArtifactRelPath(relPath) {
+  if (typeof relPath !== "string") return null;
+  const raw = relPath.trim();
+  if (!raw || raw.includes("\0")) return null;
+  const slashed = raw.replace(/\\/g, "/");
+  // 绝对路径与盘符路径都不是 change 相对路径；UNC 换斜杠后以 `//` 开头。
+  if (slashed.startsWith("/") || /^[A-Za-z]:/.test(slashed)) return null;
+  const normalized = path.posix.normalize(slashed);
+  if (!normalized || normalized === "." || normalized === "./"
+    || normalized === ".." || normalized.startsWith("../")) return null;
+  return normalized;
+}
+
+/** change 目录名必须是单一段：带分隔符或 `..` 会把产出件读到别的 change 目录。 */
+function normalizeChangeDirName(changeId) {
+  const id = String(changeId ?? "").trim();
+  if (!id || id === "." || id === ".." || id.includes("\0")) return null;
+  if (id.includes("/") || id.includes("\\")) return null;
+  return id;
+}
+
+/**
+ * 产出件在 change 目录里的绝对路径：`<repo>/openspec/changes/<changeId>/<path>`。
+ * 卡上的 `repo` 优先（目标仓可能不是本仓），缺省落本仓。
+ * 路径越出 change 目录（`..`、绝对路径）或 changeId 不是单一段时返回 null——
+ * 这不是「解析失败」，是「该路径不可能是本 change 的产出件」。
+ */
+export function changeArtifactPath({ changeId, path: relPath, repo } = {}) {
+  const changeDir = normalizeChangeDirName(changeId);
+  const rel = normalizeArtifactRelPath(relPath);
+  if (!changeDir || !rel) return null;
+  return path.join(repo || REPO_ROOT, "openspec", "changes", changeDir, ...rel.split("/"));
+}
+
+/**
+ * 生产读面：产出件是否真在磁盘上。判定按卡上的 changeId 解析 change 目录，
+ * 目录或文件不在都答 false（不存在不是异常，是负事实）；路径越出 change
+ * 目录同样答 false（`<change>/../other/diff.md` 不是本 change 的产出件）。
+ */
+export function artifactExistsInChangeDir(relPath, card = null) {
+  const abs = changeArtifactPath({ changeId: card?.changeId, path: relPath, repo: card?.repo });
+  if (!abs) return false;
+  try {
+    return statSync(abs).isFile();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 把下游卡的 artifact 边包进基础 needs 谓词：命中 `via=artifact` 的边先问
+ * 产出件是否被声明（上游 file_whitelist 或下游 acceptance.target）且真在磁盘上，
+ * 是则放行；不满足则回落到基础谓词（`via=card` 语义）。无 artifact 边的卡原样
+ * 返回 base（零开销，也是旧口径卡的路径）。
+ *
+ * 声明检查在**判定器本体**里，不在调用侧的预演里：`offerTask` 拿到的是这个
+ * scoped 谓词，若它只看 `artifactExists`，「文件存在」就会替未声明路径放行
+ * （2026-12-13 实测：预演去掉 rejected 短路后，未声明边因存在性被放行）。
+ * `upstreamOf` 是可选的台账读面；缺席时只有下游 acceptance.target 能声明。
+ *
+ * 判定只认 change 目录内的路径：`edge.path` 先归一，逃出目录（`../x`、绝对
+ * 路径）直接不成立——注入的读面就算答 true，也不能拿 change 外的文件放行。
+ */
+export function withArtifactNeeds(base, card = null, artifactExists = null, upstreamOf = null) {
+  const edges = artifactEdgesOf(card);
+  if (!edges.length) return base;
+  return function scopedNeedsSatisfied(taskId, status) {
+    const edge = edges.find((e) => e.task === taskId);
+    if (edge && edge.via === "artifact" && edge.path) {
+      if (base(taskId, status)) return true;
+      const rel = normalizeArtifactRelPath(edge.path);
+      if (!rel) return false;
+      const up = typeof upstreamOf === "function" ? upstreamOf(edge.task) : null;
+      if (isArtifactDeclared(rel, up, card)
+        && typeof artifactExists === "function"
+        && artifactExists(rel, card)) return true;
+      return false;
+    }
+    return base(taskId, status);
+  };
+}
+
+/**
+ * 产出件路径是否被声明：上游卡的 file_whitelist 或下游卡的 acceptance.target。
+ * 两个来源之一即算声明，不接受「口头承诺」——未声明的路径不是证据。
+ * 两边都先归一（`./notes/diff.md` ≡ `notes/diff.md`）；越出 change 目录的
+ * 路径在归一这一步就返回 null，永远声明不了任何东西。
+ */
+function isArtifactDeclared(relPath, upstream, downstream) {
+  const want = normalizeArtifactRelPath(relPath);
+  if (!want) return false;
+  const up = Array.isArray(upstream?.fileWhitelist) ? upstream.fileWhitelist : [];
+  if (up.some((f) => normalizeArtifactRelPath(f) === want)) return true;
+  const acc = Array.isArray(downstream?.acceptance) ? downstream.acceptance : [];
+  return acc.some((a) => normalizeArtifactRelPath(a?.target) === want);
+}
+
+// ── 换段分批抑制（tide-card-flow-pipeline 3.3，R3）────────────────────────────
+//
+// 病：一个 change 的卡常在同一个 sweep 里整批换段（实测 65 个多卡 change 里 36 个在
+// 60 秒内整批立账），下游段瞬时吃满、上游段闲置——段配额（3.2）挡总量，挡不住瞬时。
+// 修法（spec「换段分批抑制」）：一次 promotion sweep 里，同一 change 最多让 1 张卡
+// 跨段进入下一段；其余保持 `queued`，并落一条 `tasks.segment_switch_deferred`
+// （detail 带 change / segment / 被推迟的卡 id），不静默等待。
+//
+// 「跨段」按 design D3 定义：卡所在段比它 needs 上游的段更靠后
+// （implement→review→verify→merge）。无 needs 的起点卡不是换段；同段 rework 不是
+// 换段；悬空上游由 needs 门自己点名（needs_dangling），这里不当换段。
+// 抑制按 change 计，不因某 change 被抑制而连坐别的 change。
+
+export const FLOW_SEGMENTS = Object.freeze(["implement", "review", "verify", "merge"]);
+
+/**
+ * 卡的段。merge 卡在台账里 `kind='review'`，只靠 `--merge` 后缀识别（按 `kind='merge'`
+ * 取会恒 0 行，design D1 实测），所以后缀优先于 kind；未知 kind 按 implement 解释
+ * （与 `task_ledger.kind` 的列缺省一致）。
+ */
+
+/**
+ * 卡的 change id：台账列 `changeId` 优先；缺列时从确定性 task id 拆
+ * （`bl-<change>--<task>` 或 legacy `bl-<change>`）。
+ */
+export function changeOfCard(card = null) {
+  const explicit = card?.changeId ?? card?.change ?? null;
+  if (typeof explicit === "string" && explicit.trim()) return explicit.trim();
+  const taskId = typeof card?.taskId === "string" ? card.taskId : "";
+  const m = /^bl-(.+?)(?:--.+)?$/.exec(taskId);
+  return m ? m[1] : null;
+}
+
+/**
+ * 这张卡是否在本 sweep 跨段进入：`to` 是卡自己的段，`from` 是被它推过的上游段
+ * （多个上游段时取最靠前的那一段）。上游解析不出来的（悬空）跳过、不判换段——那条
+ * 路径由 `offerTask` 的 `needs_dangling` 点名，这里越权判定只会掩盖真正的拒绝原因。
+ */
+export function segmentSwitchOf(card = null, { upstreamOf = null, segmentOf = segmentOfCard } = {}) {
+  const to = segmentOf(card);
+  const toIdx = FLOW_SEGMENTS.indexOf(to);
+  const needs = Array.isArray(card?.needs) ? card.needs.filter((n) => typeof n === "string" && n.trim()) : [];
+  if (needs.length === 0) return { switches: false, from: null, to };
+  // `from` is the MOST UPSTREAM resolved segment (min index), not the first one in
+  // `needs` order: a merge card typically lists the whole chain, and the ledger's
+  // needs order is not a guarantee (a wrap-around chain lists review before
+  // implement). Taking the first match made `from` depend on list order.
+  let from = null;
+  let fromIdx = Infinity;
+  let switches = false;
+  for (const id of needs) {
+    const upstream = typeof upstreamOf === "function" ? upstreamOf(id) : null;
+    if (!upstream) continue;
+    const upSegment = segmentOf(upstream);
+    const upIdx = FLOW_SEGMENTS.indexOf(upSegment);
+    if (upIdx < 0) continue;
+    if (toIdx > upIdx) switches = true;
+    if (upIdx < fromIdx) {
+      fromIdx = upIdx;
+      from = upSegment;
+    }
+  }
+  return { switches, from, to };
+}
+
+/**
+ * 一次 sweep 的换段计划（纯函数，与 prototype/flow-policy.mjs::planSegmentTurns 同
+ * 语义）：每 change 最多 `perChangeCap` 张跨段进入，其余 deferred；被推迟的按
+ * `change × 目标段` 归组，每组一条 `tasks.segment_switch_deferred` 事件。
+ * 只该传「本 sweep 真能 offer 的卡」（needs 已满足）——满足不了 needs 的卡不是
+ * 「进入」，不占名额，也不该被记成被抑制。
+ */
+export function planSegmentSwitchDeferral({ cards = [], perChangeCap = 1, upstreamOf = null, segmentOf = segmentOfCard } = {}) {
+  const admitted = [];
+  const deferred = [];
+  const deferredByTarget = new Map();
+  const usedByChange = new Map();
+  for (const card of cards) {
+    const change = changeOfCard(card);
+    const turn = segmentSwitchOf(card, { upstreamOf, segmentOf });
+    if (!turn.switches) {
+      admitted.push({ taskId: card?.taskId ?? null, change, segment: turn.to, switches: false });
+      continue;
+    }
+    const used = usedByChange.get(change) ?? 0;
+    if (used < perChangeCap) {
+      usedByChange.set(change, used + 1);
+      admitted.push({ taskId: card?.taskId ?? null, change, segment: turn.to, switches: true, from: turn.from });
+      continue;
+    }
+    deferred.push({ taskId: card?.taskId ?? null, change, segment: turn.to, from: turn.from });
+    const key = `${change}\u0000${turn.to}`;
+    if (!deferredByTarget.has(key)) deferredByTarget.set(key, { change, segment: turn.to, deferred: [] });
+    deferredByTarget.get(key).deferred.push(card?.taskId ?? null);
+  }
+  const events = [...deferredByTarget.values()].map((v) => ({
+    kind: "tasks.segment_switch_deferred",
+    detail: { change: v.change, segment: v.segment, deferred: [...v.deferred].sort() },
+  }));
+  return { admitted, deferred, events };
+}
+
+const SEGMENT_SWITCH_DEFER_OFF = /^(off|0|false|no)$/i;
+
+/** 开关：默认开；`TIDE_SEGMENT_SWITCH_DEFER=off|0|false|no` 关（回滚演练 4.1）。 */
+export function segmentSwitchDeferEnabled(env = process.env) {
+  return !SEGMENT_SWITCH_DEFER_OFF.test(String(env?.TIDE_SEGMENT_SWITCH_DEFER ?? "").trim());
+}
+
 /**
  * The ledger write the backlog performs before dispatching: reclaim per the
  * policy above, register the card, offer it. Dependencies are explicit so a
@@ -941,14 +1190,122 @@ export function reclaimAndRegister(
  * (`needs_pending` / `needs_dangling`), so this sweep cannot disagree with the
  * one offer lane every other caller uses.
  */
-export function offerQueuedCards({ waveId, listTaskLedger, offerTask, needsSatisfied } = {}) {
-  const out = { attempted: 0, offered: [], pending: [], dangling: [], refused: [] };
-  const queued = listTaskLedger(waveId).filter((t) => t.status === "queued");
+export function offerQueuedCards({
+  waveId, listTaskLedger, offerTask, needsSatisfied,
+  getTask = null, artifactExists = null, recordEvent = null,
+  segmentSwitchDefer = true, perChangeCap = 1,
+  upstreamOf: injectedUpstreamOf = null,
+} = {}) {
+  const out = { attempted: 0, offered: [], pending: [], dangling: [], refused: [], deferred: [] };
+  const rows = listTaskLedger(waveId);
+  const queued = rows.filter((t) => t.status === "queued");
   out.attempted = queued.length;
+  const rowById = new Map(rows.map((t) => [t.taskId, t]));
+  // Upstream rows can live in ANOTHER wave (an attached plan wave), so the
+  // global reader wins over this wave's rows — the same lookup `offerTask`
+  // does inside its own gate.
+  const upstreamOf = (id) => (typeof injectedUpstreamOf === "function" ? injectedUpstreamOf(id) : null) ?? (typeof getTask === "function" ? getTask(id) : null) ?? rowById.get(id) ?? null;
+  // When no predicate was injected, `offerTask` falls back to done-only; the
+  // pre-pass must answer with the SAME rule (`needsDoneOnly`), or "would offer"
+  // and "did offer" would be two different rulers.
+  const baseSatisfied = typeof needsSatisfied === "function" ? needsSatisfied : ((_id, status) => status === "done");
+
+  // Pass 1 — would THIS card pass the offer gate this sweep? Same predicate,
+  // same upstream rows, same artifact rules as pass 3: the pre-pass only reads.
+  const gate = new Map();
   for (const t of queued) {
-    const r = offerTask(t.taskId, { needsSatisfied });
-    if (r?.ok) out.offered.push(t.taskId);
-    else if (r?.code === "needs_pending") out.pending.push({ taskId: t.taskId, pending: r.pending ?? [] });
+    const artifactEdges = artifactEdgesOf(t).filter((e) => e.via === "artifact");
+    const invalid = [];
+    const undeclared = [];
+    const missing = [];
+    const paired = [];
+    for (const edge of artifactEdges) {
+      // A path that escapes the change dir is not an artifact at all. Judge it
+      // BEFORE declaration/existence: the upstream whitelist may contain the
+      // same escaping string, and an injected reader may answer true — neither
+      // may release a card on a file outside `<repo>/openspec/changes/<change>/`.
+      const rel = normalizeArtifactRelPath(edge.path);
+      // Declaration is read through the same in-wave fallback the needs
+      // pre-pass and the deferral planner use (`upstreamOf`): `getTask` is an
+      // injected reader, not a required one, and an upstream row in THIS wave
+      // must not be judged `undeclared_artifact` just because no reader was
+      // injected (the two rulers would then disagree inside one sweep).
+      const up = upstreamOf(edge.task);
+      if (!rel) {
+        invalid.push({ path: edge.path ?? null, reason: "artifact_path_invalid" });
+      } else if (!isArtifactDeclared(rel, up, t)) {
+        undeclared.push({ path: rel, reason: "undeclared_artifact" });
+      } else if (typeof artifactExists === "function" && artifactExists(rel, t)) {
+        paired.push(rel);
+      } else {
+        // 没有读面 ≠ 文件不在：读面缺席时如实记 absent，不把「没读」说成「没有」。
+        missing.push({
+          path: rel,
+          reason: typeof artifactExists === "function" ? "artifact_missing" : "artifact_reader_absent",
+        });
+      }
+    }
+    const rejected = [...invalid, ...undeclared, ...missing];
+    const scoped = withArtifactNeeds(baseSatisfied, t, artifactExists, upstreamOf);
+    const needs = Array.isArray(t.needs) ? t.needs : [];
+    // The scoped predicate IS the judge (`card OR paired artifact`). A missing
+    // artifact must NOT veto a card the card rule already releases: holding on
+    // `rejected.length` alone regressed every legacy done-upstream chain as
+    // soon as a card declared an artifact edge (2026-12-13: done upstream +
+    // absent file stayed `queued` with a false `artifact_missing` event).
+    const pendingIds = needs.filter((id) => {
+      const up = upstreamOf(id);
+      return up ? scoped(id, up.status) !== true : true;
+    });
+    gate.set(t.taskId, { artifactEdges, rejected, paired, wouldOffer: pendingIds.length === 0, pendingIds });
+  }
+
+  // Pass 2 — plan the segment-switch cap over the cards that could enter.
+  const deferral = segmentSwitchDefer
+    ? planSegmentSwitchDeferral({
+      cards: queued.filter((t) => gate.get(t.taskId).wouldOffer),
+      perChangeCap,
+      upstreamOf,
+    })
+    : { admitted: [], deferred: [], events: [] };
+  const deferredIds = new Set(deferral.deferred.map((d) => d.taskId));
+  for (const ev of deferral.events) {
+    // One event per change×target segment; it lives on the first held-back card
+    // (the row an operator investigates when asking "why is this still queued?").
+    recordEvent?.(ev.detail.deferred[0], ev.kind, { detail: ev.detail });
+  }
+  for (const d of deferral.deferred) {
+    out.deferred.push({ taskId: d.taskId, change: d.change, segment: d.segment, from: d.from ?? null });
+  }
+
+  // Pass 3 — the offer lane itself (unchanged semantics, minus the deferred).
+  for (const t of queued) {
+    const g = gate.get(t.taskId);
+    // Pre-empt ONLY when the artifact is the reason the card cannot enter AND
+    // the card rule also fails (`!g.wouldOffer`): an artifact-only hold names
+    // the path here; a card-rule hold with a paired artifact goes through
+    // `offerTask`, which owns its own `needs_pending`/`needs_dangling` shape.
+    if (!g.wouldOffer && g.rejected.length > 0) {
+      out.pending.push({ taskId: t.taskId, pending: g.pendingIds, missingArtifacts: g.rejected });
+      recordEvent?.(t.taskId, "task.needs_pending", { detail: { missingArtifacts: g.rejected } });
+      continue;
+    }
+    if (deferredIds.has(t.taskId)) continue;
+    const scoped = withArtifactNeeds(baseSatisfied, t, artifactExists, upstreamOf);
+    const r = offerTask(t.taskId, { needsSatisfied: scoped });
+    if (r?.ok) {
+      // The pairing event rides on an OFFER, not on an attempt: a card still
+      // held by another (card) edge was never released by the artifact, so an
+      // event recorded before `offerTask` would over-count `needs_paired_by=
+      // artifact` for offers that never happened. The audit line must equal
+      // the ledger status change (spec: 「该 review 卡被 offer 时…」).
+      if (g.paired.length > 0) {
+        recordEvent?.(t.taskId, "task.needs_paired_by_artifact", {
+          detail: { needs_paired_by: "artifact", pairing: "via=artifact", paths: g.paired },
+        });
+      }
+      out.offered.push(t.taskId);
+    } else if (r?.code === "needs_pending") out.pending.push({ taskId: t.taskId, pending: r.pending ?? [] });
     else if (r?.code === "needs_dangling") out.dangling.push({ taskId: t.taskId, missing: r.missing ?? [] });
     else out.refused.push({ taskId: t.taskId, code: r?.code ?? "unknown" });
   }
@@ -2284,6 +2641,74 @@ export function runMergeAdmit({
   }
 }
 
+/**
+ * Settle ONE `TURN_STALLED` turn (acp-turn-watchdog 3.1) — pure decision, IO
+ * injected.
+ *
+ * Why the settle is written here and not left to dispatch: `dispatchTask`'s
+ * catch can only name a member of the ledger's closed terminal set, and
+ * `reasonOf()` (server/tide-dispatch.js:149) has no stall branch — left to it a
+ * stall lands `failed`, i.e. a dead end inside the failure denominator, for a
+ * turn the agent never got to run. So this mirrors what `turn_timeout` records
+ * (server/tide-dispatch.js:661-694): terminal word `incomplete` (ready,
+ * re-runnable, never a failure) carrying `turnOutcome: "turn_stalled"` and the
+ * read-face label in evidence. The claim closes exactly once; dispatch's own
+ * settle afterwards is the documented `claim_not_active` no-op.
+ *
+ * `settle`/`record` are injected because the ledger module is imported
+ * dynamically inside main() (the bundled single-file build must not load it at
+ * import time) — same rule as `roleProductGateOf`'s readers.
+ */
+export function settleTurnStalledTask({
+  taskId,
+  attempt = 1,
+  failure = null,
+  exitCode = null,
+  settle = null,
+  record = null,
+  now = () => Date.now(),
+  log = () => {},
+} = {}) {
+  const stalled = turnStallDetailOf(failure);
+  const label = settleReasonLabel("turn_stalled");
+  const detail = {
+    code: failure?.code ?? TURN_STALLED_CODE,
+    ...stalled,
+    exitCode,
+    label,
+  };
+  if (typeof record === "function") {
+    record(taskId, "task.turn_stalled", { attempt, detail, now: now() });
+  }
+  log(`[tide-run-backlog] ${taskId}: 回合停摆（${stalled.reason}，静默 ${stalled.silentMs ?? "?"}ms，最后更新 ${stalled.lastUpdate ?? "无"}）——settle turn_stalled，不进环境重试阶梯（静默不是抖动）`);
+  const settled = typeof settle === "function"
+    ? settle(taskId, {
+      reason: "incomplete",
+      evidenceRef: {
+        runner: "facet-chat",
+        attempt,
+        turnOutcome: "turn_stalled",
+        code: detail.code,
+        stalled,
+        label,
+        error: stalled.message,
+      },
+      now: now(),
+    })
+    : { ok: false, code: "settle_writer_missing" };
+  const err = new Error(`facet chat turn stalled (${stalled.reason}): ${stalled.message ?? "no progress"}`);
+  err.code = detail.code;
+  err.stalled = stalled;
+  err.turnOutcome = "turn_stalled";
+  err.settleReason = "turn_stalled";
+  // Belt for the case the settle above did NOT land (claim lost, db gone):
+  // dispatch then settles from the closed set, and `interrupted` is the honest
+  // member — the watchdog stopped the turn from outside; ready, never a failed
+  // card. (`failed` would count a stalled agent as the card's own failure.)
+  err.interrupted = true;
+  return { err, settled, stalled, detail, label };
+}
+
 export async function main(argv = process.argv.slice(2)) {
 function arg(name, fallback = null) {
   const i = argv.indexOf(`--${name}`);
@@ -3461,18 +3886,14 @@ function isStewardTask(task) {
  */
 function resolveCardHarness(task) {
   const tide = task?.card?.source?.tide ?? {};
-  const declared = typeof tide.harness === "string" && tide.harness.trim() ? tide.harness : null;
+  const { acceptance, files, declared } = cardTierInputOf(task);
   const rolePref = rolePreferenceFor({
     role: tide.role ?? ROLE_AGENTS[ROLE] ?? null,
     declaredHarness: declared,
     declaredModel: tide.model ?? null,
     config: harnessConfig,
   });
-  const tiered = tierHarnessForCard({
-    acceptance: Array.isArray(tide.acceptance) ? tide.acceptance : (task?.card?.acceptance ?? []),
-    files: Array.isArray(tide.files) ? tide.files : (task?.[TASK_FIELDS.fileWhitelist] ?? []),
-    declared,
-  });
+  const tiered = tierHarnessForCard({ acceptance, files, declared });
   const final = tiered.via === "declared" || tiered.harness === "claude"
     ? tiered
     : rolePref.harness
@@ -3610,6 +4031,39 @@ function facetChatRunner() {
         if (turn.error) throw new Error(`facet chat spawn failed: ${turn.error}`);
         if (turn.code !== 0) {
           const detail = `${turn.stderr || turn.stdout || ""}`.slice(0, 400);
+          // ── acp-turn-watchdog 3.1: the structured code judges first ─────────
+          // `facet chat --json` writes `{ok:false, error:{code, …}}` as its last
+          // line on a failed turn (2.1). Read it BEFORE the text regex and the
+          // structural probe: a turn the adapter's watchdog cancelled made no
+          // progress by definition, so the structural probe ("nothing changed")
+          // is TRUE for it and the text regex is a coin flip — that is exactly
+          // how silence used to be re-bought twice through the env ladder
+          // (ENV_KILL_ATTEMPTS × the whole stall window).
+          //
+          // A stall is NOT an environment blip and NOT a quality verdict on the
+          // card: settle it as `turn_stalled` at the same layer `turn_timeout`
+          // lives (evidence `turnOutcome` + read-face label; the ledger's
+          // terminal word stays `incomplete`, the closed set is pinned by
+          // lib/turn-claim.js and this change must not widen it). No env
+          // retry: re-running the same silence only spends the window again.
+          const failure = turnFailureOf(turn.stdout);
+          if (isTurnStalled(failure)) {
+            const { err, settled } = settleTurnStalledTask({
+              taskId: task.taskId,
+              attempt: attemptNo,
+              failure,
+              exitCode: turn.code ?? null,
+              settle: settleTask,
+              record: recordTaskEvent,
+              log: (line) => console.error(line),
+            });
+            if (settled?.ok !== true) {
+              // Do not pretend the settle happened: the throw below still ends
+              // the turn, and dispatch's own settle is the fallback.
+              console.error(`[tide-run-backlog] ${task.taskId}: turn_stalled 结算未落（${settled?.code ?? "unknown"}）——交 dispatch 兜底`);
+            }
+            throw err;
+          }
           // F36 (b7 root cause, 16:01 wave): an ACP session killed from outside
           // (account logout, CLI upgrade, transient infra) exits code 4 AFTER
           // the turn started — the one non-zero path that had no retry, so one
@@ -4121,11 +4575,10 @@ for (const task of toDispatch) {
           workbenchRef: task.repo,
           workbenchHolder: dispatchAgent,
           heartbeatMs: 5000,
-          turnDeadlineMs: (() => {
-            const fallback = ({ claude: 40, doubao: 20 })[resolvedHarnessName] ?? 20;
-            const n = Number(arg("turn-deadline-ms", String(fallback * 60 * 1000)));
-            return Number.isFinite(n) && n > 0 ? n : fallback * 60 * 1000;
-          })(),
+          // 死线跟生效 harness（add-harness-tiering Requirement 2）：这里原先读
+          // 轮级 resolvedHarnessName——同一轮里记账已经按卡（cardExec.harness），
+          // 死线还跟轮走，分层判成 claude 的卡会按 doubao 的 20min 钟被砍死。
+          turnDeadlineMs: turnDeadlineMsFor(resolveCardHarness(task).harness, arg("turn-deadline-ms", null)),
           openspecRoot: path.join(repoRoot, openspecRoot),
           probe: scopedProbe,
           // The lane that produced the evidence. A plan card's kind names it;
@@ -4341,9 +4794,26 @@ for (const task of toDispatch) {
       for (const b of built) {
         try { refreshTaskCard(b.taskId, b.card); } catch { /* best-effort */ }
       }
-      const promoted = offerQueuedCards({ waveId: dispatchWaveId, listTaskLedger, offerTask, needsSatisfied });
+      // `via=artifact` edges (R1) are judged here too: the reader resolves the
+      // named file inside the card's change dir, and the ledger gets the
+      // paired/pending event instead of a silent wait.
+      const promoted = offerQueuedCards({
+        waveId: dispatchWaveId,
+        listTaskLedger,
+        offerTask,
+        needsSatisfied,
+        getTask,
+        artifactExists: artifactExistsInChangeDir,
+        recordEvent: (taskId, kind, opts) => recordTaskEvent(taskId, kind, opts),
+        // R3 抑制开关：回滚演练（4.1）把它关掉即回到逐卡 offer 的现行行为。
+        segmentSwitchDefer: segmentSwitchDeferEnabled(),
+      });
       if (promoted.offered.length > 0) {
         console.log(`[tide-run-backlog] round ${round}: needs 链推进 ${promoted.offered.length} 张卡转 offered: ${promoted.offered.join(", ")}`);
+      }
+      for (const p of promoted.pending) {
+        const named = (p.missingArtifacts ?? []).map((m) => `${m.path}（${m.reason}）`).join("、");
+        if (named) console.error(`[tide-run-backlog] round ${round}: ${p.taskId} 产出件未配对——留 queued：${named}`);
       }
       for (const d of promoted.dangling) {
         console.error(`[tide-run-backlog] round ${round}: ${d.taskId} needs 悬空 ${d.missing.join(", ")}——不静默等待`);

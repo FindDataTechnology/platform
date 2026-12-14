@@ -10,6 +10,97 @@ import { acpPackMcpServers } from "./facet.js";
 
 const CLI = path.join(import.meta.dirname, "facet.js");
 
+// Two resolved refs, the shape a pack manifest carries after the registry gave
+// endpoints. The stdio e2e asserts its rows against `acpPackMcpServers` on THIS
+// same list — same assembly, no second resolver in the test either.
+const _REFS = [
+  { registryName: "legal", resolvedEndpoint: "https://mcp.example/legal" },
+  { registryName: "data", resolvedEndpoint: "https://mcp.example/data" },
+];
+
+// A fake ACP agent that records the EXACT session/new + session/prompt params
+// (the wire bytes facet chat sends), then answers the turn with "OK".
+function writeFakeAcp(home, { captureNew, capturePrompt }) {
+  const fake = path.join(home, "fake-acp.js");
+  fs.writeFileSync(fake, `#!${process.execPath}
+const { createInterface } = require("node:readline");
+const fs = require("node:fs");
+const CAP_NEW = ${JSON.stringify(captureNew)};
+const CAP_PROMPT = ${JSON.stringify(capturePrompt)};
+const send = (id, result) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id, result }) + "\\n");
+const rl = createInterface({ input: process.stdin });
+rl.on("line", (line) => {
+  let msg; try { msg = JSON.parse(line); } catch { return; }
+  if (msg.method === "initialize") return send(msg.id, { protocolVersion: 1, agentCapabilities: { loadSession: false } });
+  if (msg.method === "session/new") { fs.writeFileSync(CAP_NEW, JSON.stringify(msg.params || {})); return send(msg.id, { sessionId: "fake-acp-session" }); }
+  if (msg.method === "session/prompt") {
+    fs.writeFileSync(CAP_PROMPT, JSON.stringify(msg.params || {}));
+    process.stdout.write(JSON.stringify({ jsonrpc: "2.0", method: "session/update", params: { sessionId: "fake-acp-session", update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "OK" } } } }) + "\\n");
+    return send(msg.id, { stopReason: "end_turn" });
+  }
+  if (msg.id !== undefined) send(msg.id, {});
+});
+`, { mode: 0o755 });
+  return fake;
+}
+
+// doubao is stdio-only over ACP. The catalog (`lib/harness-catalog.json`,
+// names:["doubao"], adapter:"acp") is what makes it selectable — so installing a
+// fake `doubao` on PATH for this sandbox reaches the real resolution path,
+// instead of the test reaching into chatRun internals.
+function _writeFakeDoubaoBin(home) {
+  const binDir = path.join(home, "bin");
+  fs.mkdirSync(binDir, { recursive: true });
+  const fake = writeFakeAcp(home, {
+    captureNew: path.join(home, "captured-new.json"),
+    capturePrompt: path.join(home, "captured-prompt.json"),
+  });
+  const shim = path.join(binDir, "doubao");
+  fs.copyFileSync(fake, shim);
+  fs.chmodSync(shim, 0o755);
+  return binDir;
+}
+
+function _sandboxEnv(home, extra = {}) {
+  const env = {
+    ...process.env,
+    HOME: home,
+    FACET_HOME: home,
+    PATH: `${path.join(home, "bin")}:${process.env.PATH ?? ""}`,
+    NO_PROXY: "127.0.0.1,localhost",
+    no_proxy: "127.0.0.1,localhost",
+    ...extra,
+  };
+  for (const k of ["ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY", "FACET_ACP_BIN"]) delete env[k];
+  return env;
+}
+
+function _runChat(args, env) {
+  return new Promise((resolve) => {
+    const child = execFile(process.execPath, [CLI, "chat", ...args], { env, timeout: 60_000 },
+      (err, stdout, stderr) => resolve({ code: err ? (typeof err.code === "number" ? err.code : 1) : 0, stdout, stderr }));
+    child.stdin?.end();
+  });
+}
+
+// Write a pack whose MCP declarations are exactly `mcpServers`.
+function _writePack(home, mcpServers) {
+  const packDir = path.join(home, "pack");
+  fs.mkdirSync(packDir, { recursive: true });
+  fs.writeFileSync(path.join(packDir, "manifest.json"), JSON.stringify({
+    id: "ctx-pack", name: "上下文包", version: "1.0.0",
+    agents: [{ id: "solo", name: "单岗", persona: "你是上下文测试岗，只回一句话。" }],
+    skills: [],
+    mcpServers,
+  }, null, 2));
+  return packDir;
+}
+
+// The wire's session/prompt prompt is an array of content blocks.
+function _promptTextOf(params) {
+  return (Array.isArray(params?.prompt) ? params.prompt : []).map((p) => p?.text ?? "").join("");
+}
+
 test("acpPackMcpServers builds the SDK http wire shape with the bearer token", () => {
   const rows = acpPackMcpServers(
     [
