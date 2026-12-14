@@ -1,74 +1,108 @@
 tasks:
-  - id: "1.1"
-    kind: implement
-    role: tide-implementer
-    change: tide-task-pool
-    harness: claude
-    files:
-      - lib/task-pool.mjs
-      - lib/task-pool.test.mjs
-    acceptance:
-      - id: pool-unit-tests-green
-        kind: command-succeeds
-        command: node --test lib/task-pool.test.mjs
-        note: "纯函数：可派投影（输入 ledger 行集合，输出卡池）+ 批化（卡池+角色规则→任务队列，含 needs 相邻/同角色跨 change/上限）+ 队列序（promote/pause/pin/reprioritize 覆盖）。负例必含：needs-blocked 卡不进任何任务；pause 后的 change 不产生任务。"
-    cls: codeable
-  - id: "1.2"
-    kind: implement
-    role: tide-implementer
-    change: tide-task-pool
-    needs: ["1.1"]
-    harness: claude
-    files:
-      - scripts/tide-slot-runner.mjs
-      - scripts/tide-slot-runner.test.mjs
-      - scripts/tide-drive.mjs
-    acceptance:
-      - id: slot-runner-tests-green
-        kind: command-succeeds
-        command: node --test scripts/tide-slot-runner.test.mjs
-        note: "事件驱动回填：任务结束→同 tick 取下一；启动失败回收；池空出可观测事件。drive 的 plan 轮退化为池同步（影子期双跑开关 TIDE_TASK_POOL=shadow|on|off）。"
-      - id: drive-tests-not-regressed
-        kind: command-succeeds
-        command: node --test scripts/tide.test.mjs
-    cls: codeable
-  - id: "1.3"
-    kind: implement
-    role: tide-implementer
-    change: tide-task-pool
-    needs: ["1.2"]
-    harness: claude
-    files:
-      - scripts/tide.mjs
-      - scripts/tide-pool-cli.test.mjs
-    acceptance:
-      - id: pool-cli-tests-green
-        kind: command-succeeds
-        command: node --test scripts/tide-pool-cli.test.mjs
-        note: "tide pool list|promote|pause|pin|reprioritize|drain 六动词，全部只动队列不动卡状态机。"
-    cls: codeable
-  - id: "2.1"
-    kind: review
-    role: tide-reviewer
-    change: tide-task-pool
-    needs: ["1.1", "1.2", "1.3"]
-    files: []
-    acceptance:
-      - id: strict
-        kind: command-succeeds
-        command: npx openspec validate tide-task-pool --strict
-  - id: "3.1"
-    kind: verify
-    role: tide-verifier
-    change: tide-task-pool
-    needs: ["2.1"]
-    files: []
-    acceptance:
-      - id: shadow-compare
-        kind: command-succeeds
-        command: node scripts/tide-pool-shadow-compare.mjs --hours 1
-        note: "影子期对照：池派发决策与旧派发逐拍对比，输出「每槽任务真可派率」指标；负例自证——构造一个全 needs-blocked 的 change，旧路径会起空转 lane、池路径必须不产生任务。"
-      - id: spot-on-observed
-        kind: command-succeeds
-        command: echo "上线后由巡检面抽查 10 个槽任务的真可派率，写入 notes/"
-    cls: codeable
+- id: '1.1'
+  kind: implement
+  role: tide-implementer
+  change: tide-task-pool
+  harness: claude
+  files:
+  - lib/task-pool.mjs
+  - lib/task-pool.test.mjs
+  acceptance:
+  - id: pool-unit-tests-green
+    kind: command-succeeds
+    command: node --test lib/task-pool.test.mjs
+    note: 纯函数：可派投影（输入 ledger 行集合，输出卡池）+ 批化（卡池+角色规则→任务队列，含 needs 相邻/同角色跨 change/上限）+
+      队列序（promote/pause/pin/reprioritize 覆盖）。负例必含：needs-blocked 卡不进任何任务；pause 后的 change
+      不产生任务。
+  cls: codeable
+- id: '1.2'
+  kind: implement
+  role: tide-implementer
+  change: tide-task-pool
+  needs:
+  - '1.1'
+  harness: claude
+  files:
+  - scripts/tide-slot-runner.mjs
+  - scripts/tide-slot-runner.test.mjs
+  - scripts/tide-drive.mjs
+  acceptance:
+  - id: slot-runner-tests-green
+    kind: command-succeeds
+    command: node --test scripts/tide-slot-runner.test.mjs
+    note: 事件驱动回填：任务结束→同 tick 取下一；启动失败回收；池空出可观测事件。drive 的 plan 轮退化为池同步（影子期双跑开关 TIDE_TASK_POOL=shadow|on|off）。
+  - id: drive-tests-not-regressed
+    kind: command-succeeds
+    command: node --test scripts/tide.test.mjs
+  cls: codeable
+- id: '1.3'
+  kind: implement
+  role: tide-implementer
+  change: tide-task-pool
+  needs:
+  - '1.2'
+  harness: claude
+  files:
+  - scripts/tide.mjs
+  - scripts/tide-pool-cli.test.mjs
+  acceptance:
+  - id: pool-cli-tests-green
+    kind: command-succeeds
+    command: node --test scripts/tide-pool-cli.test.mjs
+    note: tide pool list|promote|pause|pin|reprioritize|drain 六动词，全部只动队列不动卡状态机。
+  cls: codeable
+- id: '1.4'
+  kind: implement
+  role: tide-implementer
+  change: tide-task-pool
+  needs:
+  - '1.1'
+  harness: claude
+  files:
+  - facet/pool-policy.js
+  - facet/pool-policy.test.mjs
+  - facet/tide-overview-routes.js
+  - lib/task-pool.mjs
+  acceptance:
+  - id: pool-policy-tests-green
+    kind: command-succeeds
+    command: node --test facet/pool-policy.test.mjs
+    note: pool-policy.json 读写面（与 role-prefs 同构）：GET/PUT /api/tide/pool-policy；写时校验拒死锁规则（implement
+      批上限不得跨 needs 边界聚合）；缺文件=内置默认 ships-dark。lib/task-pool.mjs 的 DEFAULT_BATCH_RULES
+      改从配置读（保留默认值常量但消费路径必须经 loadPoolPolicy）。负例：非法规则 PUT 必须被拒且原配置不动。
+  - id: drive-tests-not-regressed
+    kind: command-succeeds
+    command: node --test scripts/tide.test.mjs
+  cls: codeable
+- id: '2.1'
+  kind: review
+  role: tide-reviewer
+  change: tide-task-pool
+  needs:
+  - '1.1'
+  - '1.2'
+  - '1.3'
+  - '1.4'
+  files: []
+  acceptance:
+  - id: strict
+    kind: command-succeeds
+    command: npx openspec validate tide-task-pool --strict
+- id: '3.1'
+  kind: verify
+  role: tide-verifier
+  change: tide-task-pool
+  needs:
+  - '2.1'
+  - '1.4'
+  files: []
+  acceptance:
+  - id: shadow-compare
+    kind: command-succeeds
+    command: node scripts/tide-pool-shadow-compare.mjs --hours 1
+    note: 影子期对照：池派发决策与旧派发逐拍对比，输出「每槽任务真可派率」指标；负例自证——构造一个全 needs-blocked 的 change，旧路径会起空转
+      lane、池路径必须不产生任务。
+  - id: spot-on-observed
+    kind: command-succeeds
+    command: echo "上线后由巡检面抽查 10 个槽任务的真可派率，写入 notes/"
+  cls: codeable
