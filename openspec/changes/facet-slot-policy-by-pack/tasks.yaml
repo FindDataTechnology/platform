@@ -1,0 +1,56 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-slot-policy-by-pack
+    files:
+      - facet/cli/harness-config.mjs
+      - lib/wave-ledger.js
+      - lib/session-budget-pack.test.js
+    acceptance:
+      - id: per-pack-cap-enforced
+        kind: command-succeeds
+        command: node --test lib/session-budget-pack.test.js
+        note: "执行面判据：harness.json limits.perPack={tide:2} 时，第 3 个 pack=tide 的 admitSession 被拒且 reason=max-pack-sessions（durable refusal 行照落）；负例①未配 perPack 时行为与现状字节等价（单 pack 不回归）②pack=tide 满而 pack=other 空闲时，tide 的 admit MUST NOT 吃 other 份额（配额互斥）。"
+      - id: pack-attribution-on-row
+        kind: command-succeeds
+        command: node --test lib/session-budget-pack.test.js
+        note: "归属判据：admitSession 写入的行可回答「槽位属于哪个 pack」（pack 列或 detail JSON，实施岗定）；旧调用不传 pack 时列值为 null，读取面不破。"
+    cls: codeable
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: facet-slot-policy-by-pack
+    needs: ["1.1"]
+    files:
+      - facet/cli/harness-config.mjs
+      - facet/cli/harness-config.test.mjs
+    acceptance:
+      - id: config-surface-validation
+        kind: command-succeeds
+        command: node --test facet/cli/harness-config.test.mjs
+        note: "配置面判据：limits.perPack 的读/写/校验（非负整数、未知 key 不静默吞）；超配（ΣperPack > total）启动即报错——与 permits 同风格 fail-fast。harnessLimitFor 增加 pack 维查询，harness 级配额原样叠加在其上。"
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: facet-slot-policy-by-pack
+    needs: ["1.1", "1.2"]
+    files: []
+    acceptance:
+      - id: strict
+        kind: command-succeeds
+        command: npx openspec validate facet-slot-policy-by-pack --strict
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: facet-slot-policy-by-pack
+    needs: ["1.1", "1.2"]
+    files: []
+    acceptance:
+      - id: existing-budget-tests-not-regressed
+        kind: command-succeeds
+        command: node --test lib/wave-ledger.test.js
+        note: "回归判据：既有 session budget 语义（maxLive/perHarness/perHour/refusal 行）全绿；tide 的排序策略（MODE_RANK/priority/aging）不在 admit 层改动——scripts/test-tide-drive.mjs 42 测不回归。"
+    cls: codeable

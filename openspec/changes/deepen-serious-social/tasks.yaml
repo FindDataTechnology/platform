@@ -1,0 +1,13 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: "deepen-serious-social"
+    files:
+      - product-blueprints/serious-social.yaml
+    acceptance:
+      - id: depth-gap-shrinks
+        kind: command-succeeds
+        command: node scripts/probe-blueprint-depth-gap.mjs serious-social 12
+        note: "该域 depthGap 严格小于 12"
+    cls: codeable

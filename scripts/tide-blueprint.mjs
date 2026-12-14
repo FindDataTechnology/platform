@@ -1061,7 +1061,25 @@ export async function blueprintMain(argv = [], { root = DEFAULT_ROOT, dbPath = n
   }
 
   if (verb === "depth") {
-    const rows = built.boards.flatMap((b) => computeDepth(b));
+    // One row per DOMAIN. Several boards can name the same domain (facet appears
+    // in facet-core and tide-dashboard); per-board rows double-counted it and
+    // the operator could not tell which gap was real (measured 2026-12-14).
+    // Merge by domain: stories/scenarios SUM (each board's stories carry that
+    // domain's depth), entryFaces/target take the MAX board (the densest face
+    // claims the highest bar).
+    const byDomain = new Map();
+    for (const board of built.boards) {
+      for (const row of computeDepth(board)) {
+        const prev = byDomain.get(row.domain);
+        if (!prev) { byDomain.set(row.domain, { ...row }); continue; }
+        prev.stories += row.stories;
+        prev.scenarios += row.scenarios;
+        prev.entryFaces = Math.max(prev.entryFaces, row.entryFaces);
+        prev.target = Math.max(prev.target, row.target);
+        prev.depthGap = prev.target - prev.stories;
+      }
+    }
+    const rows = [...byDomain.values()];
     rows.sort((a, b) => b.depthGap - a.depthGap);
     printDepth(rows);
     return 0;

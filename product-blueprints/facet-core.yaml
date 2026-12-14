@@ -4,8 +4,8 @@
 # 三条进入通道：AI 共创产草稿 → 人采用；人直接改本文件（strict 机检兜底）；
 # agent 提议进提案箱，人确认后才写入。人确认是唯一写门。
 schema: product-blueprint/v1
-version: 18
-updated: 2026-12-11
+version: 19
+updated: 2026-12-15
 
 vision: >-
   任何人用自己的机器、一条命令起 facet-core，拿到的能力面与线上是同一份核心代码；
@@ -197,6 +197,31 @@ user_stories:
         when: 推送后观察 CI
         then: "facet image workflow 因 paths 过滤而运行、paas image-build-check 不因 facet 面红而失败——两产品失败域隔离（对照：12-14 的事故形态不再出现）"
 
+  - id: us-slot-policy-shared-plane
+    title: 槽位是 facet 与 pack 的共有机制——facet 配比例与数量，pack 在其下排准入顺序
+    as_a: 产品拥有者
+    i_want: 槽位的「比例与数量」由 facet 侧配置（按 pack 分配上限，session_budget 记录归属 pack）；「谁能先拿槽位」由 pack 自己的策略决定（tide 用 MODE_RANK + priority + aging）；两层接口走 facet-kernel 的 seam，pack 不直接读 facet 的配置文件
+    so_that: 多 pack 共用一台机器时互不饿死（实测 12-15：tide 独占全部槽位，facet 其它面无配额概念）；换 pack 不换配置面、改配额不改 pack 代码
+    status: ready
+    roles: [r-team]
+    domains: [facet]
+    links:
+      changes:
+        - facet-slot-policy-by-pack
+    acceptance:
+      - id: A1
+        given: "harness.json 的 limits 配了 packs 维度（如 packs.tide=14、packs.other=6）与 total 20"
+        when: pack=tide 的会话已开 14 个，再来一个 pack=tide 的 admit
+        then: "admit 被拒（reason=max-pack-sessions），而 pack=other 的 admit 照常；负例：未配 packs 时行为与现状字节等价（单 pack 不回归）"
+      - id: A2
+        given: 两个 pack 同时有候选等槽位
+        when: facet 侧按配比分槽后，pack 内部按各自的策略排准入顺序
+        then: "各自拿到的槽位数不超过配置比例（跨 pack 不互抢）；pack 内序不受其他 pack 影响（tide 的 MODE_RANK/priority/aging 语义不变）"
+      - id: A3
+        given: 一次 admit 经过 kernel 的 seam（不绕过）
+        when: 读 session_budget 行
+        then: "行上可回答「这个槽位属于哪个 pack」（pack 列或等价归属）；负例：pack 实现直接读写 facet 配置文件被 review 拒"
+
 allowlist:
   # ── add-human-tide-board 2.1（12-12）：人介面仅 local，hosted 即 404 —— 安全红线本身
   - file: "facet/index.js"
@@ -293,6 +318,9 @@ allowlist:
 
 
 history:
+  - version: 19
+    date: 2026-12-15
+    note: 新增 us-slot-policy-shared-plane（用户判断：槽位机制应是 facet 与 pack 的共有机制——facet 配比例数量、pack 在其下排准入顺序）+ 反向登记 facet-slot-policy-by-pack。
   - version: 18
     date: 2026-12-14
     note: "uses.domains 补 facet、6 条故事补 domains: [facet]（depth 真板读数需要；facet-core 属 facet 线本地核心面）。"

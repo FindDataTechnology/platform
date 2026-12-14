@@ -1,0 +1,13 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: "deepen-serious-text"
+    files:
+      - product-blueprints/serious-text.yaml
+    acceptance:
+      - id: depth-gap-shrinks
+        kind: command-succeeds
+        command: node scripts/probe-blueprint-depth-gap.mjs serious-text 12
+        note: "该域 depthGap 严格小于 12"
+    cls: codeable

@@ -48,8 +48,49 @@ try {
 }
 
 console.log(`criterion: gaps now=${now}${now ? ` (${scan.gaps.join(",")})` : ""} previous=${previous ?? "unreadable"}`);
+// Depth judging (user 2026-12-14 「按领域深度优化蓝图」): a round that leaves
+// all domains COVERED passes the old criterion even when every one of them is
+// shallow — the judge's domain was narrower than its name. Alongside the
+// missing-gap count, compare a depth proxy against the last event's reading:
+// the number of stories carrying registered domains (strictly growing = the
+// sweep is deepening somewhere) AND the worst gap not worsening.
+const depthNow = (scan.depthGaps ?? []).length;
+const worstNow = (scan.depthGaps ?? [])[0]?.depthGap ?? 0;
+let depthPrev = null;
+let worstPrev = null;
+try {
+  const db = new Database(dbPath, { readonly: true, fileMustExist: true });
+  try {
+    const row = db
+      .prepare("SELECT detail FROM wave_events WHERE wave_id='drive' AND kind='drive.proposal_suggestions' ORDER BY id DESC LIMIT 1")
+      .get();
+    if (row?.detail) {
+      const d = JSON.parse(row.detail);
+      if (Array.isArray(d.depthGaps)) {
+        depthPrev = d.depthGaps.length;
+        worstPrev = d.depthGaps[0]?.depthGap ?? 0;
+      }
+    }
+  } finally {
+    db.close();
+  }
+} catch { /* unreadable → judged as no depth baseline */ }
+
 if (now === 0) {
-  console.log("criterion: all gaps cleared");
+  // Missing gaps cleared. Depth still governs when a depth baseline exists.
+  if (depthPrev !== null) {
+    if (depthNow === 0) {
+      console.log("criterion: all gaps cleared and all domains at depth target");
+      process.exit(0);
+    }
+    if (worstNow < worstPrev) {
+      console.log(`criterion: gaps cleared; worst depth gap shrank ${worstPrev} → ${worstNow} (shallow domains: ${depthNow})`);
+      process.exit(0);
+    }
+    console.log(`criterion: gaps cleared but depth did not improve (worst ${worstPrev} → ${worstNow}, shallow ${depthNow}) — a coverage-only pass is not a sweep`);
+    process.exit(1);
+  }
+  console.log("criterion: all gaps cleared (no depth baseline recorded — coverage-only judgement)");
   process.exit(0);
 }
 // Without a baseline the honest answer is "not met" — the sweep exists to

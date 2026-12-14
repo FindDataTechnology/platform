@@ -442,7 +442,16 @@ export function waveHumanLine(row) {
 export function latestGateEvent(events = []) {
   for (let i = (events?.length ?? 0) - 1; i >= 0; i -= 1) {
     const e = events[i];
-    if ((e?.kind ?? e?.type) === "task.gate" && e?.detail && typeof e.detail === "object") return e.detail;
+    // A `task.requeue` AFTER the gate invalidates it: requeue is the operator
+    // (or the board) saying "judge THIS anew" — the pre-requeue verdict must
+    // not keep suppressing dispatch (measured 2026-12-15: deepen 1.1 was
+    // requeued with a fixed acceptance but the pool kept skipping it as
+    // "ci-only waiting" off its stale gate; the fix survives only if the
+    // stale verdict stops counting). Walk backwards and stop at the first of
+    // gate/requeue.
+    const kind = e?.kind ?? e?.type;
+    if (kind === "task.requeue") return null;
+    if (kind === "task.gate" && e?.detail && typeof e.detail === "object") return e.detail;
   }
   return null;
 }
@@ -1229,12 +1238,30 @@ async function main(argv) {
     //   · a failure latch: the spec makes the trace a MUST, so a verdict that
     //     could not be recorded is never presented as if it were auditable.
     let eventError = null;
+    // Write-on-change (2026-12-15): `tide admit` is re-run every drive tick for
+    // every open merge change — measured 378 task.merge_admission events in
+    // 10 minutes across 53 targets, the single largest writer against the
+    // shared ledger (62% of all task_events writes), which exhausted the 10s
+    // busy_timeout for concurrent heartbeat writers. The spec's MUST is "every
+    // admission JUDGEMENT is auditable", not "every poll appends a row": an
+    // unchanged verdict for the same target collapses onto the newest row.
+    const newestAdmission = (taskId) => {
+      try {
+        const rows = ledger.listTaskEvents(taskId) ?? [];
+        for (let i = rows.length - 1; i >= 0; i -= 1) {
+          if (rows[i]?.kind === "task.merge_admission") return rows[i].detail ?? null;
+        }
+      } catch { /* unreadable trail → write (fail-open toward the audit) */ }
+      return null;
+    };
     const recordEvent = (taskId, kind, payload = {}) => {
       try {
-        ledger.recordTaskEvent(taskId, kind, {
-          ...payload,
-          detail: { ...(payload?.detail ?? {}), waveId: found.waveId },
-        });
+        const detail = { ...(payload?.detail ?? {}), waveId: found.waveId };
+        if (kind === "task.merge_admission") {
+          const prev = newestAdmission(taskId);
+          if (prev && JSON.stringify({ ...prev, waveId: undefined }) === JSON.stringify({ ...detail, waveId: undefined })) return;
+        }
+        ledger.recordTaskEvent(taskId, kind, { ...payload, detail });
       } catch (err) {
         eventError = err;
       }

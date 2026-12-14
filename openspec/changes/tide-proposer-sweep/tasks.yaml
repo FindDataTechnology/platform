@@ -1,0 +1,38 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-proposer
+    change: tide-proposer-sweep
+    harness: claude
+    files:
+      - openspec/changes/tide-proposer-sweep/notes/
+    acceptance:
+      - id: sweep-tests-green
+        kind: command-succeeds
+        command: node --test scripts/test-proposer-sweep.mjs
+      - id: sweep-change-valid
+        kind: command-succeeds
+        command: npx openspec validate tide-proposer-sweep --strict
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: tide-proposer-sweep
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: reviewed
+        kind: command-succeeds
+        command: npx openspec validate tide-proposer-sweep --strict
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-proposer-sweep
+    needs: ["2.1"]
+    files: []
+    acceptance:
+      - id: real-round-consumes-gaps
+        kind: command-succeeds
+        command: node --test scripts/test-proposer-sweep.mjs
+    cls: codeable

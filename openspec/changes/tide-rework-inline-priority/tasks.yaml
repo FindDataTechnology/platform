@@ -1,0 +1,45 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-rework-inline-priority
+    files:
+      - scripts/tide-drive.mjs
+      - scripts/test-tide-drive.mjs
+    acceptance:
+      - id: mixed-rank-rework-first
+        kind: command-succeeds
+        # 2026-12-15 修（假 done 实证）：原判据锚「既有 42 测全绿」+ note 里的断言
+        # 从未被执行——turn_timeout 的空交付照样 pass。判据必须锚新断言：
+        # 测试名含 mixed-rank 的用例存在且全量测试绿（断言在用例内，红即 fail）。
+        command: node --test --test-name-pattern="mixed-rank" scripts/test-tide-drive.mjs
+        note: "混排判据（在测试文件里落成真实用例）：构造 rework×2 + pool×3 候选（总数 5 > limit 3），rankDispatchable 截断后 slice 内 rework 候选全部先于 pool；负例：无 blocked review/verify 的 change 不产生 rework 候选。node --test 的 -name-pattern 在无匹配用例时 exit 非零（0 tests 不算绿）。"
+      - id: dry-run-shows-rework-row
+        kind: command-succeeds
+        # 同一修的第二个判据：断言写进命令本体，不藏在 note。
+        command: "bash -c 'node scripts/tide.mjs drive --dry-run --json 2>/dev/null | grep -q \"mode.*rework\"'"
+        note: "真台账探针：当前台账 40+ 张 blocked 判词卡，主轮 dry-run 的 planned 里必须出现 mode=rework 项；grep 无命中即 exit 1 判红。"
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: tide-rework-inline-priority
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: strict
+        kind: command-succeeds
+        command: npx openspec validate tide-rework-inline-priority --strict
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-rework-inline-priority
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: live-tick-shows-inline-rework
+        kind: command-succeeds
+        command: grep -m1 "(rework)" /tmp/tide-drive.log && grep -B1 -m1 "→.*(rework)" /tmp/tide-drive.log
+        note: "真跑判据：实现交付一轮后，主轮（非 --rework 独立轮，日志行以 tide drive: 开头不带 (rework) 前缀）的输出里出现 → xxx (rework) 的 launch 行。"
+    cls: codeable
