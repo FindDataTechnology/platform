@@ -55,10 +55,11 @@ export const CARD_ASSERTION_PARAMS = Object.freeze({
   "llm-judged": ["rubric"],
 });
 
-// Acceptance vocabulary + evaluator moved to facet (facet/acceptance): tide is
-// built on facet and must not depend on the platform task-engine graph. Imported
-// for local use here and re-exported so platform-side importers keep working.
-import { CARD_ASSERTION_KINDS, normalizeCardAcceptance, evaluateAcceptance } from "../facet/acceptance/acceptance.js";
+// Acceptance vocabulary + evaluator moved to the facet-acceptance package
+// (packages/facet-acceptance): tide is built on facet and must not depend on
+// the platform task-engine graph. Imported for local use here and re-exported
+// so platform-side importers keep working.
+import { CARD_ASSERTION_KINDS, normalizeCardAcceptance, evaluateAcceptance } from "../packages/facet-acceptance/src/acceptance.js";
 export { CARD_ASSERTION_KINDS, normalizeCardAcceptance, evaluateAcceptance };
 
 

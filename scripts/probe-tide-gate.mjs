@@ -17,7 +17,7 @@
 //                 a circular "the whitelist is inside the whitelist" pass.
 //   workspace     the task's repo path — the root acceptance reads real files in.
 //   acceptance    the real evaluator (server/tide-acceptance-probe.js →
-//                 facet/acceptance), not a stub.
+//                 facet-acceptance package), not a stub.
 //   ci            the dispatch path resolves CI in three ordered layers:
 //                 (1) a verdict file (--ci-verdict / TIDE_CI_VERDICT_FILE),
 //                 (2) a github.com slug on the task, (3) the checkout's own
