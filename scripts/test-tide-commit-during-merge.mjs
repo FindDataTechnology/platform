@@ -19,15 +19,37 @@ import { commitDelivery } from "./tide-run-backlog.mjs";
 // CI runners carry NO global git identity — every commit here must name one
 // explicitly or the conflict path dies on "fatal: empty ident name" before the
 // code under test runs (measured: shard 7 red, local green 2026-12-14).
-const git = (cwd, args) =>
-  execFileSync("git", ["-C", cwd, "-c", "user.name=t", "-c", "user.email=t@t", ...args], { encoding: "utf8" }).trim();
+//
+// SCRUB GIT_* ENV (incident 2026-12-14): `-C cwd` only relocates the working
+// directory — GIT_DIR/GIT_WORK_TREE/GIT_INDEX_FILE in the environment override
+// it entirely, and this fixture's `git add -A` then writes into the REAL repo
+// (one manual probe with GIT_DIR set emptied main's tree to 3 files and the
+// emptied commits got pushed). Every fixture repo gets an env with all GIT_*
+// keys removed, and the env is passed to BOTH the fixture's git calls and
+// commitDelivery — the production code must run under the same isolation.
+function cleanGitEnv(extra = {}) {
+  const env = { ...process.env };
+  for (const k of Object.keys(env)) if (k.startsWith("GIT_")) delete env[k];
+  return { ...env, ...extra };
+}
+
+// commitDelivery (the code under test) reads process.env for its own git
+// spawns — scrub THIS process too, not just the fixture child env.
+for (const k of Object.keys(process.env)) if (k.startsWith("GIT_")) delete process.env[k];
+
+const git = (cwd, args, env = cleanGitEnv()) =>
+  execFileSync(
+    "git",
+    ["-C", cwd, "-c", "user.name=t", "-c", "user.email=t@t", ...args],
+    { encoding: "utf8", env },
+  ).trim();
 
 function mkRepo() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "tide-merge-commit-"));
   const work = path.join(root, "repo");
   fs.mkdirSync(path.join(work, "lib"), { recursive: true });
   fs.writeFileSync(path.join(work, "lib/allowed.js"), "// v0\n");
-  execFileSync("git", ["init", "-q", "-b", "main"], { cwd: work });
+  execFileSync("git", ["init", "-q", "-b", "main"], { cwd: work, env: cleanGitEnv() });
   git(work, ["add", "-A"]);
   git(work, ["commit", "-q", "-m", "base"]);
   return work;
