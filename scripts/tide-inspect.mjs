@@ -68,7 +68,7 @@ export function staleNodeLeases({ now = Date.now(), maxAgeMs = 40_000, getLeases
 }
 
 // ── pure planner (testable without a ledger) ────────────────────────────────
-export function planInspection({ runningCards = [], budgetRows = [], staleOffered = [], staleEvidence = [], now = Date.now(), graceMs = 120_000, liveSessions = 0, maxLive = Infinity } = {}) {
+export function planInspection({ runningCards = [], budgetRows = [], staleOffered = [], staleEvidence = [], staleMerge = [], now = Date.now(), graceMs = 120_000, liveSessions = 0, maxLive = Infinity } = {}) {
   const reclaim = [];
   for (const c of runningCards) {
     if (c.runnerAlive) continue;
@@ -110,7 +110,7 @@ export function planInspection({ runningCards = [], budgetRows = [], staleOffere
   // 越限探测（调度岗 12-12 首轮巡检缺口 6）：两项既有检查只找死会话；
   // live > maxLive 是活会话太多，同样要报。只报不治——杀活会话不是 inspect 的权。
   const overCeiling = liveSessions > maxLive ? { liveSessions, maxLive, over: liveSessions - maxLive } : null;
-  return { reclaim, closeBudget, reclaimStaleOffered, staleEvidence, overCeiling };
+  return { reclaim, closeBudget, reclaimStaleOffered, staleEvidence, staleMerge, overCeiling };
 }
 
 // ── scheduled reader for the human-board probe (add-human-tide-board 2.2) ───
@@ -202,8 +202,24 @@ function main() {
     return { taskId, missing: Array.isArray(d.missing) ? d.missing : [], checks: Array.isArray(d.checks) ? d.checks : [] };
   }).filter((e) => e.missing.length > 0);
 
+  // stale-blocked merge cards: blocked merge whose change admission NOW passes.
+  const staleMerge = [];
+  {
+    const rows = sql(
+      `SELECT task_id, change_id FROM task_ledger WHERE status IN ('blocked','queued') AND task_id LIKE '%--merge' AND change_id IS NOT NULL`,
+    );
+    for (const line of rows) {
+      const i = line.indexOf("|");
+      const taskId = line.slice(0, i);
+      const changeId = line.slice(i + 1);
+      try {
+        const out = execFileSync("node", [path.join(path.dirname(fileURLToPath(import.meta.url)), "tide.mjs"), "admit", "--change", changeId, "--db", DB], { encoding: "utf8", timeout: 60_000 });
+        if (out.includes("— 可合")) staleMerge.push({ taskId, changeId });
+      } catch { /* not passing: leave blocked */ }
+    }
+  }
   const maxLive = Number(process.env.TIDE_SESSION_MAX_LIVE || 10);
-  const plan = planInspection({ runningCards, budgetRows, staleOffered, staleEvidence, now, graceMs, liveSessions: budgetRows.length, maxLive });
+  const plan = planInspection({ runningCards, budgetRows, staleOffered, staleEvidence, staleMerge, now, graceMs, liveSessions: budgetRows.length, maxLive });
   // The probe is read-side only (a broken read face is what it detects), so it
   // runs on every inspection path, throttle permitting.
   const probe = runBoardProbe({ db: DB, now });
@@ -244,6 +260,19 @@ function main() {
         (b.taskId ? ` INSERT INTO task_events (task_id, kind, detail, at) VALUES ('${b.taskId.replace(/'/g, "''")}','task.budget_leak_closed','{"via":"tide inspect","sessionId":"${sid.replace(/"/g, '\\"')}","ageMs":${b.ageMs}}',${now});` : ""));
       healed += 1;
     } catch { /* leave visible */ }
+  }
+  for (const m of plan.staleMerge ?? []) {
+    // merge 卡 blocked **或 queued** ∧ admit 可合 = 状态没跟上事实。两个面：
+    // blocked 是旧准入摘要残留；queued 是 needs 已在别处满足但波次已关、没人
+    // offer 它（offerQueuedCards 只跑当前 dispatch 波）。steward 只收
+    // ready/offered，两类都会永远等。2026-12-14 二次普查：blocked 10 张 +
+    // queued 4 张同形态。转 ready 让下一拍 steward 确定性 regate 收口。
+    try {
+      const tid = m.taskId.replace(/'/g, "''");
+      sql(`UPDATE task_ledger SET status='ready', updated_at=${now} WHERE task_id='${tid}' AND status IN ('blocked','queued');
+           INSERT INTO task_events (task_id, kind, detail, at) VALUES ('${tid}','task.stale_merge_unblocked','{"via":"tide inspect","reason":"admit passing, stale blocked summary"}',${now});`);
+      healed += 1;
+    } catch { /* leave visible; next round retries */ }
   }
   for (const e of plan.staleEvidence ?? []) {
     // evidence_ref written by the pre-2026-12-14 refreshEvidenceGate lacked

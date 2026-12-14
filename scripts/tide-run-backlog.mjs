@@ -548,7 +548,15 @@ export function planDeliveryCommit({
     if (!file) continue;
     const orig = typeof rec.orig === "string" && rec.orig.trim() ? rec.orig.trim() : null;
     const skip = (why) => skipped.push({ file, why });
-    if (base.has(file)) { skip("pre_existing_dirt"); continue; }
+    // Dirty-before-this-turn files INSIDE the card's own declared scope are the
+    // card's earlier output, not someone else's: lanes run in a dedicated
+    // per-change worktree where this card is the only writer. Disqualifying
+    // them lost a real delivery for hours — the model file sat untracked in the
+    // lane worktree across re-runs, acceptance passed (probe runs in that
+    // worktree) while NOTHING shipped to any ref (`bl-tide-board-usable--1.1`
+    // 2026-12-14, "空壳上产" risk found by finddata-39). Shared-checkout
+    // contamination physics stays covered: out-of-scope files still skip here.
+    if (base.has(file) && !fileInWhitelist(file, scope)) { skip("pre_existing_dirt"); continue; }
     if (inCollectorScratch(file)) { skip("collector_scratch"); continue; }
     if (!fileInWhitelist(file, scope)) { skip("outside_whitelist"); continue; }
     // 改名的一半在范围外：整条不动。提交它等于把范围外的东西搬进范围里。

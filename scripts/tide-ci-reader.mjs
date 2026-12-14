@@ -165,7 +165,18 @@ function fileJudgeFixes(checks, snap) {
       entry.jobs = []; // job-level names no longer meaningful once the workflow is known
     } catch { /* fall back to the check-run name */ }
   }
-  const planned = planJudgeFixes([...byRun.values()], { existingChangeIds, archivedChangeIds });
+  // Each open twin's recorded runId (its proposal's "- run: <id>" line) lets
+  // the planner tell "same red, twin owns it" from "new red, twin is stale".
+  const openTwinRunIds = new Map();
+  for (const cid of existingChangeIds) {
+    if (!/^fix-ci-/.test(cid)) continue;
+    try {
+      const proposal = require("node:fs").readFileSync(path.join(changesDir, cid, "proposal.md"), "utf8");
+      const m = /^- run: (\d+)/m.exec(proposal);
+      if (m) openTwinRunIds.set(cid, m[1]);
+    } catch { /* no proposal: twin keeps blocking (fail-closed) */ }
+  }
+  const planned = planJudgeFixes([...byRun.values()], { existingChangeIds, archivedChangeIds, openTwinRunIds });
   const filed = [];
   for (const fix of planned) {
     if (dryRun) { filed.push({ ...fix, dryRun: true }); continue; }

@@ -55,3 +55,25 @@ test("verify acceptance names the workflow and demands green", () => {
   assert.match(files["proposal.md"], /run: 77/);
   assert.equal(files[".openspec.yaml"], "schema: spec-driven\nskip_specs: true\n");
 });
+
+test("open twin about an OLD run does not block a new-dated fix for today's red", () => {
+  // Measured 2026-12-14: fix-ci-ci-20261213 froze on a 12-13 runId (its
+  // acceptance could never fire against today's resources-page red), and its
+  // implementer kept opening empty turns. A different runId must file anew.
+  const failing = [{ workflow: "CI", runId: "999", path: "ci.yml", jobs: [] }];
+  const existing = ["fix-ci-ci-20261213"];
+  const oldOnly = planJudgeFixes(failing, {
+    existingChangeIds: existing,
+    date: "20261214",
+    openTwinRunIds: new Map([["fix-ci-ci-20261213", "111"]]),
+  });
+  assert.equal(oldOnly.length, 1, "different runId → new dated change");
+  assert.equal(oldOnly[0].changeId, "fix-ci-ci-20261214");
+
+  const sameRun = planJudgeFixes(failing, {
+    existingChangeIds: existing,
+    date: "20261214",
+    openTwinRunIds: new Map([["fix-ci-ci-20261213", "999"]]),
+  });
+  assert.equal(sameRun.length, 0, "same runId → twin owns it");
+});
