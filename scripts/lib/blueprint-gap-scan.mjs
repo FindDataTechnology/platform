@@ -209,6 +209,10 @@ export function blueprintGapScan({ domains, blueprints, claimedDomains, capabili
     claimed: [...claimedSet].sort(),
     storyGaps, // metric: per-blueprint stories without carriers
     unregisteredSurfaces, // metric: faces that exist but are not in domains.json
+    // Shallow-domain metric (user 2026-12-14 「按领域深度优化蓝图」): sorted by
+    // depthGap desc, only domains with a real gap — the proposer pump reads
+    // this to plan story-expansion changes, not just missing-domain ones.
+    depthGaps: depthByDomain(blueprints).filter((r) => r.depthGap > 0).sort((a, b) => b.depthGap - a.depthGap),
   };
 }
 
@@ -283,10 +287,23 @@ export function shouldEmitSuggestion({ gaps, prevGaps } = {}) {
   return gaps.some((g, i) => g !== prev[i]);
 }
 
-export function suggestionAction({ gaps, prevGaps, dryRun } = {}) {
-  if (!Array.isArray(gaps) || gaps.length === 0) return "silent";
+export function suggestionAction({ gaps, prevGaps, depthGaps = [], prevDepthGaps = [], dryRun } = {}) {
+  // TWO suggestion kinds share this gate: missing domains (`gaps`) and SHALLOW
+  // domains (`depthGaps`, user 2026-12-14 「按领域深度优化蓝图」). Gating only on
+  // `gaps` made every shallow domain invisible the moment all domains were
+  // covered — a judge whose domain is narrower than its name (the exact family
+  // this workspace keeps re-learning). Either kind non-empty = not silent.
+  const hasMissing = Array.isArray(gaps) && gaps.length > 0;
+  const hasShallow = Array.isArray(depthGaps) && depthGaps.length > 0;
+  if (!hasMissing && !hasShallow) return "silent";
   if (dryRun === true) return "print-only";
-  return shouldEmitSuggestion({ gaps, prevGaps }) ? "print-and-emit" : "silent";
+  if (hasMissing && shouldEmitSuggestion({ gaps, prevGaps })) return "print-and-emit";
+  if (hasShallow) {
+    const prev = (Array.isArray(prevDepthGaps) ? prevDepthGaps : []).map((d) => `${d.domain}:${d.depthGap}`).join(",");
+    const cur = depthGaps.map((d) => `${d.domain}:${d.depthGap}`).join(",");
+    if (prev !== cur) return "print-and-emit";
+  }
+  return "silent";
 }
 
 export function buildSuggestionEventInsert({ detail, now } = {}) {
@@ -305,6 +322,46 @@ export function buildSuggestionEventInsert({ detail, now } = {}) {
     "AND kind='drive.proposal_suggestions' ORDER BY id DESC LIMIT 1) " +
     `IS NOT '${escaped}';`
   );
+}
+
+/**
+ * Per-DOMAIN depth over raw blueprint docs (the pump's shallow-domain signal).
+ * Mirrors `tide-blueprint.mjs::computeDepth` but reads `bp.doc` directly so the
+ * drive loop can consume it without building 33 board documents each tick.
+ * entryFaces = outcomes + roles; target = entryFaces × 2; depthGap = target −
+ * stories (positive = under-served).
+ */
+export function depthByDomain(blueprints = []) {
+  const byDomain = new Map();
+  for (const bp of blueprints) {
+    // loadBlueprints spreads the parsed doc at TOP level (no `.doc` wrapper).
+    const doc = bp?.doc ?? bp;
+    if (!doc?.uses && !Array.isArray(doc?.user_stories)) continue;
+    const domainIds = Array.isArray(doc?.uses?.domains) ? doc.uses.domains.map(String) : [];
+    if (domainIds.length === 0) continue;
+    const faces = (Array.isArray(doc.outcomes) ? doc.outcomes.length : 0) + (Array.isArray(doc.roles) ? doc.roles.length : 0);
+    const counts = new Map();
+    for (const story of Array.isArray(doc.user_stories) ? doc.user_stories : []) {
+      for (const d of Array.isArray(story?.domains) ? story.domains.map(String) : []) {
+        if (!domainIds.includes(d)) continue;
+        const c = counts.get(d) ?? { stories: 0, scenarios: 0 };
+        c.stories += 1;
+        c.scenarios += Array.isArray(story?.acceptance) ? story.acceptance.length : 0;
+        counts.set(d, c);
+      }
+    }
+    for (const dom of domainIds) {
+      const c = counts.get(dom) ?? { stories: 0, scenarios: 0 };
+      const prev = byDomain.get(dom);
+      if (!prev) byDomain.set(dom, { domain: dom, stories: c.stories, scenarios: c.scenarios, entryFaces: faces });
+      else {
+        prev.stories += c.stories;
+        prev.scenarios += c.scenarios;
+        prev.entryFaces = Math.max(prev.entryFaces, faces);
+      }
+    }
+  }
+  return [...byDomain.values()].map((r) => ({ ...r, target: r.entryFaces * 2, depthGap: r.entryFaces * 2 - r.stories }));
 }
 
 /** Active plans' declared files, flattened: [{name, files}] (archive excluded). */
@@ -349,4 +406,5 @@ export default {
   loadCapabilitySurfaces,
   loadBlueprints,
   runGapScan,
+  depthByDomain,
 };

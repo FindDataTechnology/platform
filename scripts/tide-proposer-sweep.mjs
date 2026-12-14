@@ -1,0 +1,284 @@
+// ── tide-proposer-sweep: 提案岗回合脚本 ──────────────────────────────────────
+//
+// 常驻 change 载体（tide-proposer-proactive-round D1）：launcher 每 2h 拍起
+// `--role proposer` 回合，本脚本读台账 gaps、为每个领域创建 change 骨架。
+//
+// Pure functions (testable without DB):
+//   selectGapsFromEvents(events, batchSize) → string[]
+//   createChangeSkeleton({ domain, repoRoot }) → { path, files }
+//
+// CLI: node scripts/tide-proposer-sweep.mjs [--batch N] [--repo ROOT]
+// Batch cap also overridable via TIDE_PROPOSER_BATCH (design D2).
+// Exit 0 = no-op (no gaps) or proposals created, 1 = failure
+
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.resolve(__dirname, "..");
+
+// ── Pure: extract gaps from drive.proposal_suggestions events ───────────
+
+/**
+ * Select up to batchSize gap domains from the most recent usable event.
+ * Events are { kind, detail } objects; detail is JSON string with { gaps: string[] }.
+ * Returns gaps in stable order, capped at batchSize.
+ * @param {Array<{id?: number, kind: string, detail: string}>} events
+ * @param {number} batchSize - max gaps per round (default 2)
+ * @param {(domain: string) => boolean} [isTaken] - domains already having a change dir;
+ *   filtered before the cap so a batch slot goes to a new domain, not an overwrite
+ * @returns {string[]} gap domains
+ */
+export function selectGapsFromEvents(events, batchSize = 2, isTaken = () => false) {
+  if (!Array.isArray(events) || events.length === 0) return [];
+  // Take the most recent events
+  const sorted = [...events].sort((a, b) => (b.id ?? 0) - (a.id ?? 0));
+  for (const event of sorted) {
+    if (event.kind !== "drive.proposal_suggestions") continue;
+    try {
+      const detail = JSON.parse(event.detail);
+      const gaps = detail.gaps ?? [];
+      if (!Array.isArray(gaps)) continue;
+      // The NEWEST well-formed event defines the world — an empty list is a
+      // real answer ("no missing domains now"). Falling through to an older
+      // event with gaps resurrected domains covered since (measured
+      // 2026-12-14: re-proposed add-domain-video-creation/-wanxing although
+      // both had blueprints). Only a MALFORMED newest event falls back.
+      return gaps.filter((domain) => !isTaken(domain)).slice(0, batchSize);
+    } catch {
+      continue; // malformed event → skip
+    }
+  }
+  return [];
+}
+
+/**
+ * Select up to batchSize SHALLOW domains from the most recent usable event.
+ * User goal 2026-12-14 「按领域深度优化蓝图」: once every domain is covered,
+ * the missing-gap selector returns [] and the proposer round is a silent
+ * no-op while 15 domains sit at depthGap 12. Shallow selection is the depth
+ * half: an event carrying `depthGaps: [{domain, depthGap}]` yields the
+ * deepest domains first (stable tie-break by domain id).
+ * @param {Array<{id?: number, kind: string, detail: string}>} events
+ * @param {number} batchSize
+ * @param {(domain: string) => boolean} [isTaken] - a depth-expansion change
+ *   already exists for this domain
+ * @returns {Array<{domain: string, depthGap: number}>}
+ */
+export function selectShallowFromEvents(events, batchSize = 2, isTaken = () => false) {
+  if (!Array.isArray(events) || events.length === 0) return [];
+  const sorted = [...events].sort((a, b) => (b.id ?? 0) - (a.id ?? 0));
+  for (const event of sorted) {
+    if (event.kind !== "drive.proposal_suggestions") continue;
+    // NEWEST usable event only (same rule as the missing-gap selector): an old
+    // event's depth list may describe a state that has since changed.
+    try {
+      const detail = JSON.parse(event.detail);
+      const rows = Array.isArray(detail.depthGaps) ? detail.depthGaps : [];
+      return rows
+        .filter((r) => r && typeof r.domain === "string" && Number(r.depthGap) > 0 && !isTaken(r.domain))
+        .sort((a, b) => Number(b.depthGap) - Number(a.depthGap) || String(a.domain).localeCompare(String(b.domain)))
+        .slice(0, batchSize)
+        .map((r) => ({ domain: r.domain, depthGap: Number(r.depthGap) }));
+    } catch {
+      continue;
+    }
+  }
+  return [];
+}
+
+// ── Pure: create change skeleton for a domain ────────────────────────────
+
+/**
+ * Create a change skeleton directory for a domain.
+ * Never overwrites an existing change (a re-run must not reset an in-flight
+ * change's proposal/tasks checkboxes).
+ * @param {Object} opts
+ * @param {string} opts.domain - domain id (e.g. "investment-research")
+ * @param {string} opts.repoRoot - repository root
+ * @returns {{ path: string, files: string[], created: boolean }} created files
+ */
+export function createChangeSkeleton({ domain, repoRoot }) {
+  const changeId = `add-domain-${domain}`;
+  const changeDir = path.join(repoRoot, "openspec", "changes", changeId);
+
+  const files = [
+    path.join(changeDir, ".openspec.yaml"),
+    path.join(changeDir, "proposal.md"),
+    path.join(changeDir, "tasks.md"),
+    path.join(changeDir, "tasks.yaml"),
+  ];
+
+  if (existsSync(path.join(changeDir, "proposal.md"))) {
+    return { path: changeDir, files, created: false };
+  }
+
+  mkdirSync(changeDir, { recursive: true });
+
+  writeFileSync(
+    path.join(changeDir, ".openspec.yaml"),
+    `schema: spec-driven\nskip_specs: true\n`
+  );
+
+  writeFileSync(
+    path.join(changeDir, "proposal.md"),
+    `# Proposal: ${changeId}\n\n## Why\n\n领域 \`${domain}\` 的产品蓝图缺口（由 tide-proposer-sweep 自动发现）。\n\n## What Changes\n\n为 \`${domain}\` 领域创建产品蓝图（product-blueprints/${domain}.yaml）。\n\n## 判据\n\n- 蓝图 yaml 通过 \`node scripts/check-product-blueprint.mjs --strict\`\n`
+  );
+
+  writeFileSync(
+    path.join(changeDir, "tasks.md"),
+    `# 任务：${changeId}\n\n- [ ] 1.1 创建 ${domain} 领域产品蓝图\n`
+  );
+
+  writeFileSync(
+    path.join(changeDir, "tasks.yaml"),
+    `tasks:\n  - id: "1.1"\n    kind: implement\n    role: tide-proposer\n    change: "${changeId}"\n    files:\n      - product-blueprints/${domain}.yaml\n    acceptance:\n      - id: blueprint-strict-green\n        kind: command-succeeds\n        command: node scripts/check-product-blueprint.mjs --strict product-blueprints/${domain}.yaml\n    cls: codeable\n`
+  );
+
+  return { path: changeDir, files, created: true };
+}
+
+/**
+ * Create a depth-expansion change skeleton: deepen `<domain>`'s blueprint with
+ * new user stories up to its depth target. Idempotent like the missing-domain
+ * skeleton (never resets an in-flight change).
+ */
+export function createShallowSkeleton({ domain, depthGap, repoRoot }) {
+  const changeId = `deepen-${domain}`;
+  const changeDir = path.join(repoRoot, "openspec", "changes", changeId);
+  const files = [
+    path.join(changeDir, ".openspec.yaml"),
+    path.join(changeDir, "proposal.md"),
+    path.join(changeDir, "tasks.md"),
+    path.join(changeDir, "tasks.yaml"),
+  ];
+  if (existsSync(path.join(changeDir, "proposal.md"))) {
+    return { path: changeDir, files, created: false };
+  }
+  mkdirSync(changeDir, { recursive: true });
+  writeFileSync(path.join(changeDir, ".openspec.yaml"), "schema: spec-driven\nskip_specs: true\n");
+  writeFileSync(
+    path.join(changeDir, "proposal.md"),
+    `# Proposal: ${changeId}\n\n## Why\n\n领域 \`${domain}\` 的蓝图深度缺口 ${depthGap} 条（目标 = 入口面 × 2；由 tide-proposer-sweep 按 drive 的 depthGaps 读数自动立案）。\n覆盖已全清，缺的不是领域而是**故事深度**（用户 2026-12-14「按领域深度优化蓝图」）。\n\n## What Changes\n\n为 \`${domain}\` 增补用户故事（含给定/当/则验收场景，证据锚真实来源），使该域 depthGaps 读数下降。\n\n## 判据\n\n- 蓝图 yaml 通过 strict；\n- \`node scripts/tide-blueprint.mjs depth --json\` 中该域 depthGap 严格小于立案时的 ${depthGap}。\n`
+  );
+  writeFileSync(path.join(changeDir, "tasks.md"), `# 任务：${changeId}\n\n- [ ] 1.1 为 ${domain} 增补 ${depthGap >= 4 ? 4 : depthGap} 条用户故事\n`);
+  writeFileSync(
+    path.join(changeDir, "tasks.yaml"),
+    `tasks:\n  - id: "1.1"\n    kind: implement\n    role: tide-implementer\n    change: "${changeId}"\n    files:\n      - product-blueprints/${domain}.yaml\n    acceptance:\n      - id: depth-gap-shrinks\n        kind: command-succeeds\n        command: node scripts/probe-blueprint-depth-gap.mjs ${domain} ${depthGap}\n        note: "探针判对象：该域 depthGap 严格小于立案时的 ${depthGap}（command-succeeds 只看 exit code，不比读数就是假判据）"\n    cls: codeable\n`
+  );
+  return { path: changeDir, files, created: true };
+}
+
+// ── Pure: resolve the round's WIP cap ──────────────────────────────────────
+
+/**
+ * Resolve the batch size for this round: default 2, `--batch N` flag, and
+ * `TIDE_PROPOSER_BATCH` env (launcher-facing override, wins over the flag —
+ * design D2). Clamped to [1, 10]; invalid values fall through.
+ * @param {string[]} args - CLI args (only --batch is consulted)
+ * @param {Object} env - env map, defaults to process.env
+ * @returns {number} batch size in [1, 10]
+ */
+export function resolveBatchSize(args, env = process.env) {
+  let batchSize = 2;
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === "--batch" && args[i + 1]) {
+      const n = Number.parseInt(args[i + 1], 10);
+      if (Number.isFinite(n)) batchSize = n;
+      i++;
+    }
+  }
+  if (env.TIDE_PROPOSER_BATCH) {
+    const n = Number.parseInt(env.TIDE_PROPOSER_BATCH, 10);
+    if (Number.isFinite(n)) batchSize = n;
+  }
+  if (batchSize < 1) batchSize = 1;
+  if (batchSize > 10) batchSize = 10;
+  return batchSize;
+}
+
+// ── CLI entry ────────────────────────────────────────────────────────────
+
+async function main() {
+  const args = process.argv.slice(2);
+  const batchSize = resolveBatchSize(args);
+  let root = repoRoot;
+
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === "--repo" && args[i + 1]) {
+      root = args[i + 1];
+      i++;
+    }
+  }
+
+  // Read gaps from ledger (wave_events table)
+  let events = [];
+  try {
+    const Database = (await import("better-sqlite3")).default;
+    const dbPath = process.env.TIDE_DB || path.join(process.env.HOME, ".facet", "tide.db");
+    if (existsSync(dbPath)) {
+      const db = new Database(dbPath, { readonly: true });
+      try {
+        events = db
+          .prepare(
+            "SELECT id, kind, detail FROM wave_events WHERE kind='drive.proposal_suggestions' ORDER BY id DESC LIMIT 20"
+          )
+          .all();
+      } finally {
+        db.close();
+      }
+    }
+  } catch {
+    // No ledger → no-op, don't block
+  }
+
+  const gaps = selectGapsFromEvents(events, batchSize, (domain) =>
+    existsSync(path.join(root, "openspec", "changes", `add-domain-${domain}`))
+  );
+  if (gaps.length === 0) {
+    // Depth half (user goal 2026-12-14): with every domain covered, aim the
+    // round at the deepest domains instead of exiting silently.
+    const shallow = selectShallowFromEvents(events, batchSize, (domain) =>
+      existsSync(path.join(root, "openspec", "changes", `deepen-${domain}`))
+    );
+    if (shallow.length === 0) {
+      console.log("proposer-sweep: no pending gaps or shallow domains to process");
+      process.exit(0);
+    }
+    const made = [];
+    for (const { domain, depthGap } of shallow) {
+      const skeleton = createShallowSkeleton({ domain, depthGap, repoRoot: root });
+      if (!skeleton.created) {
+        console.log(`proposer-sweep: deepen change for '${domain}' already exists, skipped`);
+        continue;
+      }
+      made.push({ domain, depthGap, path: skeleton.path });
+      console.log(`proposer-sweep: created deepen-${domain} (depthGap=${depthGap}) at ${skeleton.path}`);
+    }
+    console.log(`proposer-sweep: ${made.length} deepen change(s) created from ${shallow.length} shallow domain(s)`);
+    process.exit(0);
+  }
+
+  const created = [];
+  for (const domain of gaps) {
+    const skeleton = createChangeSkeleton({ domain, repoRoot: root });
+    if (!skeleton.created) {
+      console.log(`proposer-sweep: change for domain '${domain}' already exists, skipped`);
+      continue;
+    }
+    created.push({ domain, path: skeleton.path });
+    console.log(`proposer-sweep: created change for domain '${domain}' at ${skeleton.path}`);
+  }
+
+  console.log(`proposer-sweep: ${created.length} change(s) created from ${gaps.length} gap(s)`);
+}
+
+export { main };
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  main().catch((err) => {
+    console.error(`proposer-sweep: ${err?.message ?? err}`);
+    process.exit(1);
+  });
+}
