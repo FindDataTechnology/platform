@@ -1,0 +1,49 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-card-context-priming
+    harness: claude
+    files:
+      - lib/context-priming.js
+      - lib/context-priming.test.mjs
+      - scripts/tide-run-backlog.mjs
+    acceptance:
+      - id: priming-pure-retrieval
+        kind: command-succeeds
+        command: node --test lib/context-priming.test.mjs
+        note: "纯函数判据（fixture 事实树目录，不 mock）：primeContext 对 changeId/files/acceptance 检索出 ≤N 条、slug 命中优先、每条带来源相对路径；负例：无任何命中返回 []（不产空块）；库根不存在返回 {missing:true}（不炸）。"
+      - id: prompt-carries-evidence
+        kind: command-succeeds
+        command: node --test lib/context-priming.test.mjs
+        note: "prompt 接线判据：buildPrimedPrompt(primeContext(...), basePrompt) 在有条目时含「先验知识（来自事实树/文档）」块且每行带来源；无条目时与 basePrompt 字节相同（负例）。TIDE_CONTEXT_PRIMING=0 时恒等。"
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: tide-card-context-priming
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: strict
+        kind: command-succeeds
+        command: npx openspec validate tide-card-context-priming --strict
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-card-context-priming
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: real-library-hit
+        kind: command-succeeds
+        command: >-
+          bash -c 'PLATFORM_DATA_DIR=$HOME/.facet/data node --input-type=module -e "
+          import { primeContext } from \"./lib/context-priming.js\";
+          const r = primeContext({ changeId: \"tide-card-context-priming\", files: [\"lib/context-priming.js\"], acceptance: [\"判据\"] });
+          if (!r.items || r.items.length === 0) process.exit(1);
+          console.log(r.items[0].source);
+          " | grep -qE "facts/|docs/"'
+        note: "真库判据：对真实 facts/ 库检索本 change 相关条目能命中 >=1 条（来源在 facts/ 或 docs/ 下）；库缺位时由 A3 的日志行为兜底。"
+    cls: codeable
