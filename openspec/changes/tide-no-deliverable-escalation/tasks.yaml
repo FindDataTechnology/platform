@@ -3,6 +3,10 @@ tasks:
     kind: implement
     role: tide-implementer
     change: tide-no-deliverable-escalation
+    # 卡片声明 claude：doubao 20min 死线已实锤做不完（2026-12-14 20:02 turn_timeout，
+    # 0 文件）。这正是本 change 要实现的行为（连续不出活→换人），机制未上线前
+    # 由计划层先做一次——与 judge-right-tree 1.1 的 declared harness 同形态。
+    harness: claude
     files:
       - scripts/tide-run-backlog.mjs
       - lib/no-deliverable-escalation.js
@@ -11,11 +15,11 @@ tasks:
       - id: escalation-unit
         kind: command-succeeds
         command: node --test lib/no-deliverable-escalation.test.js
-        note: "纯函数 shouldEscalateHarness：最近事件序列 [opening_only, opening_only] → true；[opening_only, deliverable] → false；[空] → false；阈值可配。resolveCardHarness 接线后 declared/tiering/rolePref 都被替换为 claude，via=no-deliverable-escalation"
+        note: "纯函数 shouldEscalateHarness：rounds 序列 [opening_only, opening_only] → true；[turn_timeout, turn_timeout] → true（1.1 自己的死法，finddata-39 21:40）；[opening_only, turn_timeout] 混合 → true；[opening_only, deliverable_observed] → false；[deliverable_unobservable, deliverable_unobservable] → false（第二批复核）；[空] → false；阈值可配。resolveCardHarness 接线后 declared/tiering/rolePref 都被替换为 claude，via=no-deliverable-escalation"
       - id: escalation-event
         kind: command-succeeds
         command: node --test lib/no-deliverable-escalation.test.js
-        note: "换人时写 task.harness_escalated 事件的接线断言（事件构造纯函数 escalateEvent(taskId, from, streak)，detail 含 to=claude）"
+        note: "换人时写 task.harness_escalated 事件的接线断言（事件构造纯函数 escalateEvent(taskId, from, reasons)，detail 含 to=claude）；双读面断言：turn_timeout 只出现在 settle.evidenceRef.rounds 时同样计入（convergence 事件面无记录，故读两处）"
   - id: "2.1"
     kind: verify
     role: tide-verifier
@@ -24,7 +28,7 @@ tasks:
     files:
       - scripts/probe-harness-escalation.mjs
     acceptance:
-      - id: real-card-escalates
+      - id: escalation-rehearsal
         kind: command-succeeds
         command: node scripts/probe-harness-escalation.mjs
-        note: "探针直接求值对象（不借 tide-inspect —— 它与换人无关，干净台账下 exit 0 是假绿）：查台账 kind='task.harness_escalated' 且 detail.to='claude' 的行数；>0 exit 0，=0 exit 2 并打印「机制尚未在真实空转卡上触发」——UNKNOWN 不得折算 pass。1.1 落地后按 45% 空转率应在数小时内自然产生首条事件"
+        note: "判据在夹具台账上演练（不是等真实事故——exit>0 会被 gate 读成 fail 而非 unknown，finddata-39 21:00 核实 acceptance.js:192-207；等真实事件 = 时序自指缺陷）：探针自建临时台账写 2 条 turn_timeout settle 记录 + 1 张 ready 卡，调 resolveCardHarness 断言 harness=claude 且 via=no-deliverable-escalation，并断言 task.harness_escalated 事件被写入（to=claude）→ exit 0；任一断言不成立 exit 1。真实事件的存在性由 reader 侧监视（finddata-39 的 monitor），不进 gate"

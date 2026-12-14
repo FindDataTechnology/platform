@@ -1,0 +1,29 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-queued-ci-wait-blackhole
+    files:
+      - scripts/tide-ci-reader.mjs
+      - scripts/test-tide-ci-reader-blocked-heal.mjs
+      - scripts/tide-run-backlog.mjs
+      - lib/wave-ledger.js
+    acceptance:
+      - id: reader-sees-queued-ci-wait
+        kind: command-succeeds
+        command: node --test scripts/test-tide-ci-reader-blocked-heal.mjs
+        note: "（主体已随立案落地，本卡收尾）判据=导出真查询 judgeableTaskIds 返回三类且负例排除；若 1.1 发现已落地部分有缺，补齐后同判据转绿"
+      - id: wave-migration
+        kind: command-succeeds
+        command: node --test lib/wave-ledger.test.js
+        note: "治根半步：skip_ci_pending 路径把行迁入本轮波（UPDATE wave_id）或波关闭钩子迁行；单测断言迁行后该卡在当轮 listTaskLedger(waveId) 可见。若迁行不可行，退为 wave close 时把 queued+skip_ci_pending 行一并改判 ready（reader 面已兜底），并在 notes 记录选择理由"
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: tide-queued-ci-wait-blackhole
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: strict
+        kind: command-succeeds
+        command: npx openspec validate tide-queued-ci-wait-blackhole --strict
