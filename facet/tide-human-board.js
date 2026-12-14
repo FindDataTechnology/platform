@@ -24,6 +24,7 @@
 
 import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
+import path from "node:path";
 
 const require = createRequire(import.meta.url);
 
@@ -81,6 +82,88 @@ export function postureFromIdentity(user = null) {
   if (user == null) return { localMode: false, reason: "posture_unknown" };
   if (user.via === "local") return { localMode: true, reason: "loopback_no_login" };
   return { localMode: false, reason: "authenticated_non_local" };
+}
+
+/** The fleet visibility rule the board's write face uses (one implementation). */
+export function canSeeFleet(user, fleet, adminGroups = []) {
+  return Boolean(
+    fleet && user &&
+      ((fleet.ownerEmail ?? fleet.owner_email) === user.email ||
+        adminGroups.some((g) => (user.groups ?? []).includes(g))),
+  );
+}
+
+/**
+ * Who may see which ledger rows (tide-board-per-operator 1.1). Local mode is
+ * the historical single-operator board: no filtering, zero configuration.
+ * A hosted identity sees ONLY its own fleets' waves/tasks; admins see all.
+ * An explicit fleet=/change= naming a foreign id is a REFUSAL (403), not an
+ * empty 200 — an empty answer would hide a cross-tenant probe.
+ */
+export function resolveBoardScope({
+  user = null,
+  posture = null,
+  adminGroups = [],
+  fleets = [],
+  waves = [],
+  tasks = [],
+  query = {},
+} = {}) {
+  const p = posture ?? postureFromIdentity(user);
+  const localMode = p?.localMode === true;
+  const admin = !localMode && adminGroups.some((g) => (user?.groups ?? []).includes(g));
+  const base = {
+    localMode,
+    admin,
+    scoped: !localMode && !admin,
+    reason: localMode ? (p?.reason ?? "local_mode") : admin ? "admin" : "operator",
+  };
+  if (!base.scoped) {
+    return { ...base, ownedFleetIds: null, ownedWaveIds: null, ownedChangeIds: null, denial: null };
+  }
+  const ownedFleetIds = new Set(
+    fleets.filter((f) => f && (f.ownerEmail ?? f.owner_email) === user?.email).map((f) => f.id),
+  );
+  const ownedWaveIds = new Set(
+    waves.filter((w) => w && ownedFleetIds.has(w.fleet_id)).map((w) => w.wave_id),
+  );
+  const ownedChangeIds = new Set(
+    tasks.filter((t) => t && ownedWaveIds.has(t.wave_id) && t.change_id).map((t) => t.change_id),
+  );
+  const fleetId = typeof query?.fleet === "string" ? query.fleet.trim() : null;
+  const changeId = typeof query?.change === "string" ? query.change.trim() : null;
+  let denial = null;
+  if (fleetId && !ownedFleetIds.has(fleetId)) denial = { reason: "fleet_forbidden", fleetId };
+  else if (changeId && !ownedChangeIds.has(changeId)) denial = { reason: "change_forbidden", changeId };
+  return { ...base, ownedFleetIds, ownedWaveIds, ownedChangeIds, denial };
+}
+
+/** One row's visibility: wave ownership first, change as the fallback. */
+export function rowInScope(scope, row = {}) {
+  if (!scope?.scoped) return true;
+  const waveId = row.wave_id ?? row.waveId;
+  if (waveId != null) return scope.ownedWaveIds.has(waveId);
+  const changeId = row.change_id ?? row.changeId;
+  return changeId != null && scope.ownedChangeIds.has(changeId);
+}
+
+/** Only the caller's changes' stories survive; no verdict is recomputed. */
+export function scopeBoardStories(board, scope) {
+  if (!scope?.scoped || !board) return board;
+  const allowed = (s) => (Array.isArray(s?.changes) ? s.changes : []).some((c) =>
+    scope.ownedChangeIds.has(c?.changeId ?? c),
+  );
+  const boards = (Array.isArray(board.boards) ? board.boards : [board]).map((b) => ({
+    ...b,
+    stories: (Array.isArray(b?.stories) ? b.stories : []).filter(allowed),
+  }));
+  return { ...board, boards };
+}
+
+export function scopeDescriptor(scope) {
+  if (!scope) return { mode: "unknown" };
+  if (scope.localMode) return { mode: "local", reason: scope.reason ?? "local_mode" };
+  return { mode: scope.admin ? "admin" : "operator" };
 }
 
 /** Activity page size: default 100, hard ceiling 200, never 0/NaN. */
@@ -241,11 +324,12 @@ export function buildAttentionQueue({
   dbFile = null,
   posture = null,
   sources = ["task_ledger"],
+  scope = null,
   empty = null,
   error = null,
 } = {}) {
   const intervention = interventionFor(posture);
-  const base = { db: dbFile, sampledAt: now, sources: [...sources], intervention };
+  const base = { db: dbFile, sampledAt: now, sources: [...sources], intervention, ...(scope ? { scope } : {}) };
 
   if (error) {
     return {
@@ -331,11 +415,12 @@ export function buildActivityFeed({
   since = null,
   dbFile = null,
   sources = ["task_events", "task_ledger"],
+  scope = null,
   empty = null,
   error = null,
 } = {}) {
   const limitApplied = normalizeActivityLimit(limit);
-  const base = { db: dbFile, sampledAt: now, sources: [...sources], limit: limitApplied };
+  const base = { db: dbFile, sampledAt: now, sources: [...sources], limit: limitApplied, ...(scope ? { scope } : {}) };
 
   if (error) {
     return {
@@ -378,10 +463,11 @@ function scenarioStats(story) {
  * merely INDEXED by their declared domains. A story with no domain lands in
  * the `null` group — "如实为空分组", never dropped and never invented.
  */
-export function buildStoryPanorama({ board = null, now = Date.now(), root = null, error = null } = {}) {
+export function buildStoryPanorama({ board = null, now = Date.now(), root = null, error = null, scope = null } = {}) {
   const gateSource = board?.gateSource ?? null;
   const sources = ["product-blueprints", "openspec/changes"];
   if (gateSource === "ledger") sources.push("task_ledger", "wave_reviews");
+  const scopeField = scope ? { scope } : {};
 
   if (error) {
     return {
@@ -389,6 +475,7 @@ export function buildStoryPanorama({ board = null, now = Date.now(), root = null
       root: root ?? board?.root ?? null,
       sampledAt: now,
       sources,
+      ...scopeField,
       error: { reason: error.reason ?? "stories_read_failed", ...(error.detail ? { detail: error.detail } : {}) },
     };
   }
@@ -472,6 +559,7 @@ export function buildStoryPanorama({ board = null, now = Date.now(), root = null
     sources,
     gateSource,
     verdictSource,
+    ...scopeField,
     unresolvedRepos: board?.unresolvedRepos ?? [],
     totals: { ...totals, domains: groups.length },
     groups,
@@ -510,6 +598,70 @@ function openLedger(file, { openDatabase = null } = {}) {
   }
 }
 
+/**
+ * Resolve a hosted caller's scope from the real fleet registry + tide ledger.
+ * `listFleetsFn` is the test seam; production reads DATA_ROOT/fleets.db READ-ONLY
+ * (the same file index.js hands to registerFleetRoutes). A read failure returns
+ * UNSCOPED on purpose: the readers then surface their honest 503, not a fake
+ * empty board.
+ */
+export function readBoardScope({
+  dbFile,
+  user = null,
+  posture = null,
+  adminGroups = [],
+  query = {},
+  fleetDbFile = null,
+  listFleetsFn = null,
+  openDatabase = null,
+} = {}) {
+  const p = posture ?? postureFromIdentity(user);
+  const unscoped = (reason) => ({
+    ...resolveBoardScope({ user, posture: p, adminGroups, query }),
+    scoped: false,
+    denial: null,
+    reason,
+  });
+  if (p?.localMode === true) return resolveBoardScope({ user, posture: p, adminGroups, query });
+  let db = null;
+  try {
+    let fleets = [];
+    if (typeof listFleetsFn === "function") {
+      fleets = listFleetsFn() ?? [];
+    } else {
+      const root = process.env.FACET_DATA_ROOT || process.env.DATA_ROOT || path.resolve("data");
+      const file = fleetDbFile ?? path.join(root, "fleets.db");
+      if (existsSync(file)) {
+        const Database = openDatabase ?? require("better-sqlite3");
+        const fleetDb = new Database(file, { readonly: true, fileMustExist: true });
+        try {
+          fleets = fleetDb.prepare("SELECT id, owner_email FROM fleets").all();
+        } finally {
+          fleetDb.close();
+        }
+      }
+    }
+    if (!dbFile || !existsSync(dbFile)) {
+      return resolveBoardScope({ user, posture: p, adminGroups, query, fleets });
+    }
+    const opened = openLedger(dbFile, { openDatabase });
+    if (opened.error) return unscoped("scope_ledger_unreadable");
+    db = opened.db;
+    const waves = db.prepare("SELECT wave_id, fleet_id FROM wave_ledger").all();
+    const tasks = db.prepare("SELECT task_id, wave_id, change_id FROM task_ledger").all();
+    return resolveBoardScope({ user, posture: p, adminGroups, query, fleets, waves, tasks });
+  } catch {
+    return unscoped("scope_unavailable");
+  } finally {
+    try { db?.close(); } catch { /* read-only */ }
+  }
+}
+
+/** SQL filter for the activity adapter; empty owned set means no visible rows. */
+export function scopeWaveParams(scope) {
+  if (!scope?.scoped) return null;
+  return [...scope.ownedWaveIds];
+}
 const ATTENTION_SQL = `SELECT task_id, wave_id, change_id, repo, kind, status, attempt, priority,
        evidence_ref, updated_at, created_at
   FROM task_ledger
@@ -559,27 +711,30 @@ export function harvestEvidenceByTask(db, taskIds) {
   return out;
 }
 
-export function readAttentionQueue({ dbFile, posture = null, now = Date.now(), openDatabase = null } = {}) {
+export function readAttentionQueue({ dbFile, posture = null, now = Date.now(), openDatabase = null, scope = null } = {}) {
   const sources = ["task_ledger", "task_claims"];
-  if (!dbFile) return buildAttentionQueue({ now, posture, sources, error: { reason: "tide_db_path_required" } });
+  const scopeInfo = scope ? scopeDescriptor(scope) : null;
+  if (!dbFile) return buildAttentionQueue({ now, posture, sources, scope: scopeInfo, error: { reason: "tide_db_path_required" } });
   if (!existsSync(dbFile)) {
     return buildAttentionQueue({
       now,
       dbFile,
       posture,
       sources,
+      scope: scopeInfo,
       empty: { reason: "tide_db_missing", path: dbFile },
     });
   }
   const { db, error } = openLedger(dbFile, { openDatabase });
-  if (error) return buildAttentionQueue({ now, dbFile, posture, sources, error });
+  if (error) return buildAttentionQueue({ now, dbFile, posture, sources, scope: scopeInfo, error });
   try {
-    const tasks = db.prepare(ATTENTION_SQL).all();
-    const claims = db.prepare(ACTIVE_CLAIMS_SQL).all();
+    const tasks = db.prepare(ATTENTION_SQL).all().filter((t) => rowInScope(scope, t));
+    const taskIds = new Set(tasks.map((t) => t.task_id));
+    const claims = db.prepare(ACTIVE_CLAIMS_SQL).all().filter((c) => !scope?.scoped || taskIds.has(c.task_id));
     const evidence = harvestEvidenceByTask(db, tasks.map((t) => t.task_id));
-    return buildAttentionQueue({ tasks, claims, evidence, now, dbFile, posture, sources });
+    return buildAttentionQueue({ tasks, claims, evidence, now, dbFile, posture, sources, scope: scopeInfo });
   } catch (err) {
-    return buildAttentionQueue({ now, dbFile, posture, sources, error: { reason: "tide_db_unreadable", detail: shortError(err) } });
+    return buildAttentionQueue({ now, dbFile, posture, sources, scope: scopeInfo, error: { reason: "tide_db_unreadable", detail: shortError(err) } });
   } finally {
     try { db.close(); } catch { /* read-only */ }
   }
@@ -592,13 +747,16 @@ export function readActivityFeed({
   change = null,
   since = null,
   openDatabase = null,
+  scope = null,
 } = {}) {
   const sources = ["task_events", "task_ledger"];
   const limitApplied = normalizeActivityLimit(limit);
   const changeId = change == null ? null : String(change).trim() || null;
   const sinceMs = parseSince(since);
+  const scopeInfo = scope ? scopeDescriptor(scope) : null;
+  const scopeWaves = scopeWaveParams(scope);
   if (!dbFile) {
-    return buildActivityFeed({ now, limit: limitApplied, change: changeId, since: sinceMs, sources, error: { reason: "tide_db_path_required" } });
+    return buildActivityFeed({ now, limit: limitApplied, change: changeId, since: sinceMs, sources, scope: scopeInfo, error: { reason: "tide_db_path_required" } });
   }
   if (!existsSync(dbFile)) {
     return buildActivityFeed({
@@ -608,16 +766,21 @@ export function readActivityFeed({
       change: changeId,
       since: sinceMs,
       sources,
+      scope: scopeInfo,
       empty: { reason: "tide_db_missing", path: dbFile },
     });
   }
   const { db, error } = openLedger(dbFile, { openDatabase });
-  if (error) return buildActivityFeed({ now, dbFile, limit: limitApplied, change: changeId, since: sinceMs, sources, error });
+  if (error) return buildActivityFeed({ now, dbFile, limit: limitApplied, change: changeId, since: sinceMs, sources, scope: scopeInfo, error });
   try {
     const where = [];
     const params = [];
     if (changeId) { where.push("t.change_id = ?"); params.push(changeId); }
     if (sinceMs != null) { where.push("e.at > ?"); params.push(sinceMs); }
+    if (scopeWaves) {
+      where.push(scopeWaves.length ? `t.wave_id IN (${scopeWaves.map(() => "?").join(",")})` : "1 = 0");
+      params.push(...scopeWaves);
+    }
     const clause = where.length ? `WHERE ${where.join(" AND ")}` : "";
     const total = db
       .prepare(`SELECT COUNT(*) AS c FROM task_events e LEFT JOIN task_ledger t ON t.task_id = e.task_id ${clause}`)
@@ -639,6 +802,7 @@ export function readActivityFeed({
       change: changeId,
       since: sinceMs,
       sources,
+      scope: scopeInfo,
     });
   } catch (err) {
     return buildActivityFeed({
@@ -648,6 +812,7 @@ export function readActivityFeed({
       change: changeId,
       since: sinceMs,
       sources,
+      scope: scopeInfo,
       error: { reason: "tide_db_unreadable", detail: shortError(err) },
     });
   } finally {

@@ -48,6 +48,7 @@ import {
 } from "../lib/wave-ledger.js";
 import { registerTideCard, dispatchOffered } from "../server/tide-dispatch.js";
 import { tideDbPath } from "./tide-overview-routes.js";
+import { canSeeFleet } from "./tide-human-board.js";
 import { buildTideTaskCard } from "../server/tide-task-card.js";
 import { localAcpSpawnSpec, availableLocalHarnesses } from "../server/acp-local-harnesses.js";
 import { buildTaskPanel } from "../server/workbench/index.js";
@@ -532,10 +533,9 @@ export function registerBoardRoutes(
   ledger.configureWaveLedgerDb(tideDbPath());
   const router = Router();
 
-  const isAdmin = (user) => adminGroups.some((g) => (user?.groups ?? []).includes(g));
-  // The SAME visibility rule as facet/fleets-routes.js::canSee. A local board's
-  // owner is owner@local, so one identity is simultaneously the fleet owner.
-  const canSee = (user, fleet) => Boolean(fleet && user && (fleet.ownerEmail === user.email || isAdmin(user)));
+  // The SAME visibility rule as facet/fleets-routes.js::canSee and the board's
+  // read faces (tide-human-board.js). A local board's owner is owner@local.
+  const canSee = (user, fleet) => canSeeFleet(user, fleet, adminGroups);
 
   const ownFleet = (req, res) => {
     const user = resolveUser(req);
