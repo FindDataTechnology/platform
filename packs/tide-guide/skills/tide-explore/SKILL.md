@@ -8,6 +8,8 @@ metadata:
   version: "1.8.1"
 ---
 
+> **入口梯度**：`tide` → `facet tide` → `npx --yes @finddatatechnology/facet tide`（逐级降级，语义等价）；档位与自检见 `tide-onboard`。
+
 # 调研与蓝图管理（tide-explore）
 
 > **stance 型 skill**：探索态，不写代码、不实现。每写一个蓝图文件前 MUST 向用户复述拟改内容并获确认——蓝图定稿永远在人在环。
