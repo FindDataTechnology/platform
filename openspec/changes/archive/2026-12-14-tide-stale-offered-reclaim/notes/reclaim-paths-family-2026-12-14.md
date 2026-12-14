@@ -64,3 +64,24 @@ ERR_CONNECTION_REFUSED（实测 board-usable 3.1 预验）。而把本地板子�
 云端面等价验收走公网 URL（cloud-facet-assert-1797208373203 已实证）。
 写明**判据形态选择规则**：验收目标在公网 → 任何 steel；目标在本机 loopback →
 只有同机 steel。
+
+## 终稿：与 finddata-39 共建的判据类型学（2026-12-14 通夜，双面入账）
+
+纵切（缺陷家族）：①blocked 同因重跑 ②ci-only 四态 ③CASCADE 判词蒸发
+④存量坏投影 ⑤legacy 幽灵卡 ⑥plan 来源漂移 ⑦判词不落状态 ⑧卡面三要素冻结
+⑨pre_existing_dirt 误拒本卡产出（空壳上产）⑩merge 状态双面残留（blocked/queued）。
+
+横切律：
+1. **静默失效律**：任何判不出必须产生可见错误态（not_configured / probe red /
+   渲染「无判词记录(灰)」），MUST NOT 落成空白。错的时候看着像「没数据」而不是
+   「坏了」是本工作区缺陷的最高频形态。
+2. **等待/跳过判据的反例律**：每个 skip 类判据都要回答「什么条件下它 MUST NOT
+   跳过」——真红不得当等待（ci status=fail ≠ unknown）。
+3. **修了没用 = 时间面 × 数据面**：三时间戳（修复 commit / lane 启动 / 快照基座）
+   × 源权威性（消费的源是否权威——plan 来源漂移）。两层都过才是真复发。
+4. **保护必须是名单而不是文档**：注释里的「不要删 X」不算防线
+   （check-run 名、CASCADE 判词、snap-wt 三次实证）。名单 + 自愈双保险。
+5. **基线判据按 scope 分，不按时间一刀切**：本写者的未提交产出不是「别人的脏」。
+6. **slug 类判据的输入用 API 字段**：workflow 字段，不用 check-run 显示名。
+7. **清扫不得把基础设施当残留**：worktree 卫生的 SAFE 形状与泵锚点重叠——
+   防御机制把自己的工作部件当垃圾（与空壳上产同族）。
