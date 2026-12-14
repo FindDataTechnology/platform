@@ -309,6 +309,30 @@ test("evaluateAcceptance: command-succeeds via facts.runCommand=true, command sp
   assert.equal(r.outcome, "pass");
 });
 
+test("evaluateAcceptance: command-succeeds with both spellings → target wins (acceptance.js:189-191)", () => {
+  const r = evaluateAcceptance(
+    [{ id: "c", kind: "command-succeeds", target: "true", command: "false" }],
+    { facts: { runCommand: true, workspace: process.cwd() } }
+  );
+  assert.equal(r.outcome, "pass");
+});
+
+test("evaluateAcceptance: command-succeeds with blank target and command → falls back to ev.success", () => {
+  const r = evaluateAcceptance(
+    [{ id: "c", kind: "command-succeeds", target: "  ", command: "" }],
+    { success: true }
+  );
+  assert.equal(r.outcome, "pass");
+});
+
+test("evaluateAcceptance: command-succeeds honors timeoutMs (timed-out command is fail, not pass)", () => {
+  const r = evaluateAcceptance(
+    [{ id: "c", kind: "command-succeeds", target: "sleep 0.05", timeoutMs: 1 }],
+    { facts: { runCommand: true, workspace: process.cwd() } }
+  );
+  assert.equal(r.outcome, "fail");
+});
+
 test("evaluateAcceptance: command-succeeds via facts.runCommand=true, failing command", () => {
   const r = evaluateAcceptance(
     [{ id: "c", kind: "command-succeeds", command: "false" }],
