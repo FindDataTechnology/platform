@@ -2702,6 +2702,7 @@ function reviewerPromptFor(change, openspecRoot, { note = null, row = null, dbPa
     `- Do NOT edit feature code and do NOT tick checkboxes; a notes/ file is the only thing you may add.`,
     `- Do NOT git commit; tide settles the turn.`,
     `- A block without reasons is refused by the ledger (\`recordReview\`) — say why, with the pointer.`,
+    `- If you need a scratch copy of the ledger for a destructive experiment, create it under \`$TMPDIR\` with \`mktemp\` and DELETE it in the same turn (measured 2026-12-14: review rounds left 20+ × 176MB copies of tide.db in /tmp — 4GB/day of disk churn).`,
   ].join("\n");
 }
 
