@@ -1,0 +1,13 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: "deepen-data-ontology"
+    files:
+      - product-blueprints/data-ontology.yaml
+    acceptance:
+      - id: depth-gap-shrinks
+        kind: command-succeeds
+        command: node scripts/probe-blueprint-depth-gap.mjs data-ontology 11
+        note: "探针判对象：该域 depthGap 严格小于立案时的 11（command-succeeds 只看 exit code，不比读数就是假判据）"
+    cls: codeable
