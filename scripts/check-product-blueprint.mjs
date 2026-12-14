@@ -52,7 +52,24 @@ import {
 } from "../lib/blueprint-rules.js";
 
 const SELF_DIR = path.dirname(fileURLToPath(import.meta.url));
-export const DEFAULT_ROOT = path.resolve(SELF_DIR, "..");
+
+// Same bundling-safe resolution as scripts/tide-blueprint.mjs (see its comment:
+// a bundled facet CLI put SELF_DIR inside facet/cli/dist and every blueprint
+// command died with NO_BLUEPRINT). Keep the two in step.
+function resolveWorkspaceRoot() {
+  const envRoot = process.env.FACET_WORKSPACE_ROOT || process.env.TIDE_WORKSPACE_ROOT;
+  if (envRoot && existsSync(envRoot)) return envRoot;
+  let dir = SELF_DIR;
+  for (let i = 0; i < 8; i++) {
+    if (existsSync(path.join(dir, "product-blueprints"))) return dir;
+    const parent = path.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  if (existsSync(path.join(process.cwd(), "product-blueprints"))) return process.cwd();
+  return path.resolve(SELF_DIR, "..");
+}
+export const DEFAULT_ROOT = resolveWorkspaceRoot();
 export const BLUEPRINT_DIR = "product-blueprints";
 
 function readJson(file) {

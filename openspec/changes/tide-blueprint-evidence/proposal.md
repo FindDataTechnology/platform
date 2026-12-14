@@ -32,10 +32,13 @@ acceptance 声明（`openspec/changes/<id>/acceptance.yaml`），所以聚合器
 
 ## What Changes
 
-1. 新增本 change 的 `acceptance.yaml`：把 5 条新故事的场景（A1/A2）绑到
-   12-14 落地的回归测试与可机检命令上。
-2. 其余 2 条新故事（浏览器证据 / 舰队可读）的判据依赖 live 服务（steel+board），
-   由 env-round 通道承接，不在本 change 内声明。
+1. 新增本 change 的 `acceptance.yaml`：把 14 条故事（本轮全部新故事 + 已实现待声明的旧故事）
+   的场景绑到 12-14 已绿的回归测试与可机检命令上——v1 曾写「浏览器证据/舰队可读两条不在本
+   change 声明」，后续扩声明时改了 acceptance.yaml 却没回改本节，导致 proposal 与声明自相
+   矛盾（review MUST-1 判红成立，2026-12-14）。现状以 `acceptance.yaml` 的 19 条场景为准。
+2. 浏览器证据（fleet-observable / browser-evidence-local-and-cloud）的判据用仓内 board 与
+   evidence-route 测试（facet/tide-human-board.test.mjs、facet/evidence-route.test.mjs、
+   facet/evidence-chain-e2e.test.mjs）机检——不需要 live steel，本 change 内声明。
 3. 验证岗在本 change 上跑一轮 `--role verifier`，gate acceptance 产出
    `<storyId>.<scenarioId>` 证据条目，聚合器据此把故事结转。
 

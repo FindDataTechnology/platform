@@ -1132,7 +1132,8 @@ async function main() {
   try {
     const scan = await runGapScan({ repoRoot: REPO });
     if (scan.gaps.length > 0) {
-      const human = `tide drive: blueprint gaps → ${scan.gaps.join(", ")} (covered: ${scan.covered.length}, claimed: ${scan.claimed.length})`;
+      const storyGapTotal = (scan.storyGaps ?? []).reduce((n, g) => n + g.unlinked, 0);
+      const human = `tide drive: blueprint gaps → ${scan.gaps.join(", ")} (covered: ${scan.covered.length}, claimed: ${scan.claimed.length}; stories-without-carrier: ${storyGapTotal})`;
       if (!dryRun) {
         // Idempotent write: compare with latest drive.proposal_suggestions event
         const prevRows = sql(

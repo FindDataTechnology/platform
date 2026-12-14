@@ -96,3 +96,18 @@ scenarios:
     kind: command-succeeds
     target: node --test test/tide-admit.test.mjs
     expect: "pass"
+  - story: us-tide-blueprint-drives-itself
+    scenario: A2
+    kind: command-succeeds
+    target: node --test scripts/check-product-blueprint.test.mjs
+    expect: "pass 8"
+  - story: us-tide-blueprint-drives-itself
+    scenario: A3
+    kind: command-succeeds
+    target: node --test scripts/tide-blueprint.test.mjs
+    expect: "pass 6"
+  - story: us-tide-wave-close-recoverable
+    scenario: A1
+    kind: command-succeeds
+    target: node --test lib/wave-ledger.test.js
+    expect: "pass 30"
