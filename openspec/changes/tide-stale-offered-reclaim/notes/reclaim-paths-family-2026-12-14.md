@@ -19,6 +19,14 @@
 4. CASCADE 删判词 → dual-read（事件 ∪ evidence_ref）
 5. 行内 card 快照冻结 → refreshTaskCard（四路径覆盖）
 
+## 设计边界：refresh 只在「碰行」时发生
+
+卡快照对齐发生在 runner 触碰台账行的四拍（register/reclaim/skip/needs-offer）。
+**组合门（ci+acceptance 双缺）的 blocked 卡不落任何 skip 面**——它的碰行时机
+只剩两处：rework 腿的 45min staleBlockedImplement（force-redo→入口 refresh），
+或操作员 requeue（立即触发入口 refresh）。这是设计边界不是缺陷，但值班时要
+知道：这类卡的 yaml 改动生效最慢要等 45 分钟，急就别等。
+
 ## 责任钢要（写测试时背）
 
 - 任何「等待/跳过」类判据：问清 **MUST NOT 跳过的条件**（真红不得当等待）。
