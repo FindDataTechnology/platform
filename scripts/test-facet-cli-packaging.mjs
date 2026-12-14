@@ -39,8 +39,19 @@ let tgzPath;
 before(() => {
   // npm pack (not `npm pack --dry-run`) — prepack builds the bundle, exactly as
   // `npm publish` will. The tarball lands in the temp dir, never in the repo.
-  const pack = spawnSync("npm", ["pack", "--pack-destination", work], { cwd: pkgDir, encoding: "utf8" });
-  assert.equal(pack.status, 0, `npm pack failed\nstdout:${pack.stdout}\nstderr:${pack.stderr}`);
+  const pack = spawnSync("npm", ["pack", "--pack-destination", work, "--loglevel=verbose"], { cwd: pkgDir, encoding: "utf8" });
+  // 失败时把 npm 的 debug log 尾部也带上——stderr 只有一行摘要，真错在
+  // ~/.npm/_logs/*-debug-0.log（2026-12-15 snapshot a09c7264 shard7 实证：
+  // libc 只留 "npm error command sh -c node ../../scripts/build-facet-cli.mjs"，
+  // build 自身 stderr 无处可寻）。
+  const debugLogOf = () => {
+    try {
+      const dir = path.join(os.homedir(), ".npm", "_logs");
+      const f = fs.readdirSync(dir).filter((n) => n.endsWith("debug-0.log")).sort().pop();
+      return f ? fs.readFileSync(path.join(dir, f), "utf8").split("\n").slice(-40).join("\n") : "(no debug log)";
+    } catch { return "(debug log unreadable)"; }
+  };
+  assert.equal(pack.status, 0, `npm pack failed\nstdout:${pack.stdout}\nstderr:${pack.stderr}\nnpm-debug-tail:\n${debugLogOf()}`);
 
   const tgzName = pack.stdout
     .trim()
