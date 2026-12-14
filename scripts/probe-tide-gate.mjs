@@ -66,10 +66,24 @@ export function exitCodeFor(distribution = {}) {
 }
 
 /**
+ * Pure: is this source line a real module import of the pre-split acceptance
+ * path? Plain string mentions (build-manifest entry, shim-agreement reader) are
+ * NOT imports — the card-1.2 scenario excludes the shim. Composed so this
+ * helper's own source never matches the detector's needle.
+ */
+export function isLegacyAcceptanceImport(text) {
+  const line = String(text ?? "");
+  const p = "facet" + "/acceptance";
+  if (!line.includes(p)) return false;
+  return new RegExp(`\\b(?:from|import|require)\\s*\\(?\\s*["'][^"']*${p}[^"']*["']`).test(line);
+}
+
+/**
  * Card-1.2's grep made executable: every reference to the pre-split acceptance
  * path left in server/ scripts/ lib/ (the shim under facet/ is intentionally
- * out of scope). Pure — same tree, same list. A consumer that drifts back to
- * the old path shows up here instead of silently keeping the gate green.
+ * out of scope). Pure — same tree, same list. `isImport` separates a consumer
+ * that drifted back to the old path (a boundary violation) from a mention of
+ * the shim kept for one-version compatibility (excluded by the spec).
  */
 export function legacyAcceptanceRefs(root = path.resolve(path.dirname(SELF), "..")) {
   const hits = [];
@@ -84,7 +98,7 @@ export function legacyAcceptanceRefs(root = path.resolve(path.dirname(SELF), "..
       if (entry.isDirectory()) scan(abs, name);
       else if (entry.isFile() && /\.(?:js|mjs|cjs)$/.test(entry.name)) {
         readFileSync(abs, "utf8").split("\n").forEach((line, i) => {
-          if (line.includes(needle)) hits.push({ file: name, line: i + 1, text: line.trim() });
+          if (line.includes(needle)) hits.push({ file: name, line: i + 1, text: line.trim(), isImport: isLegacyAcceptanceImport(line) });
         });
       }
     }
@@ -215,11 +229,12 @@ async function main(args = process.argv.slice(2)) {
   }
 
   if (waves.length === 0) {
+    const legacyRefs = legacyAcceptanceRefs();
     const report = {
       waves: 0,
       tasks: 0,
       distribution: { pass: 0, fail: 0, unknown: 0, envGatedPending: 0 },
-      acceptanceBoundary: { legacyRefs: legacyAcceptanceRefs() },
+      acceptanceBoundary: { legacyRefs, legacyImports: legacyRefs.filter((h) => h.isImport) },
     };
     if (JSON_OUT) console.log(JSON.stringify(report, null, 2));
     else console.log("No open waves — nothing to probe");
@@ -321,12 +336,13 @@ async function main(args = process.argv.slice(2)) {
   }
 
   const legacyRefs = legacyAcceptanceRefs();
+  const legacyImports = legacyRefs.filter((h) => h.isImport);
   const report = {
     waves: waves.length,
     tasks: results.length,
     distribution,
     exitCode: exitCodeFor(distribution),
-    acceptanceBoundary: { legacyRefs },
+    acceptanceBoundary: { legacyRefs, legacyImports },
     results: JSON_OUT ? results : undefined,
   };
 
@@ -336,8 +352,8 @@ async function main(args = process.argv.slice(2)) {
     console.log(`Waves probed: ${report.waves}`);
     console.log(`Tasks evaluated: ${report.tasks}`);
     console.log(`Distribution: pass=${distribution.pass} fail=${distribution.fail} unknown=${distribution.unknown} env_gated_pending=${distribution.envGatedPending}`);
-    console.log(`Acceptance import boundary: ${legacyRefs.length} legacy acceptance-path ref(s)`);
-    for (const h of legacyRefs) console.log(`  ! ${h.file}:${h.line}  ${h.text}`);
+    console.log(`Acceptance import boundary: ${legacyImports.length} import(s) to ${legacyRefs.length - legacyImports.length} shim mention(s) (shim excluded by spec)`);
+    for (const h of legacyImports) console.log(`  ! ${h.file}:${h.line}  ${h.text}`);
     for (const r of results) {
       const icon = r.verdict === "pass" ? "✓" : r.verdict === "block" ? "✗" : "?";
       console.log(`  ${icon} ${r.waveId}/${r.taskId} (${r.changeId ?? "no-change"}) [${r.status}] → ${r.verdict}`);
