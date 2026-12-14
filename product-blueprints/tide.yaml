@@ -13,7 +13,7 @@
 # 只含本文件；单侧挂链接会让 `check-product-blueprint changes --strict` 判红。
 # 故事↔change 的接线留给后续卡（补各 change proposal 的 stories: 后在此登记）。
 schema: product-blueprint/v1
-version: 9
+version: 10
 updated: 2026-12-14
 
 vision: >-
@@ -467,7 +467,31 @@ user_stories:
         when: 读看板或 tide list --status queued
         then: "fix-ci-<workflow>-<date> 的卡在列且能追到 run 链接——判官红不漏成空白"
 
+  - id: us-tide-env-gated-has-exit
+    title: 环境门卡有确定的出口——真机轮来临时按登记清单兑现，而不是各自挂空
+    as_a: 操作者
+    i_want: 只剩环境门尾巴的卡（真机/集群/线上判据）要么由 env-round 通道承接，要么在登记清单里具名等待；每个 env-gated change 都能答出「谁在等它、等到什么就放行」
+    so_that: 8 个全 env-gated 的在途 change 不再是治理盲区（它们连台账行都没有），也不会被误当成普通卡反复派发空转
+    status: ready
+    roles: [r-operator, r-verifier]
+    links:
+      changes:
+        - tide-reader-env-gated-coverage
+        - tide-needs-gate-env-gated
+    acceptance:
+      - id: A1
+        given: 一个 change 的开放任务全部是环境门（如 facet-mobile-dispatch）
+        when: 运行 tide drive --first-dispatch 与 tide env-round <taskId>
+        then: "ignition 以具名 skip（legacy change with only env-gated open tasks）出现而非静默消失；env-round 对已登记卡的尾巴可执行并留下 gate 证据"
+      - id: A2
+        given: 一张 env_gated_pending 的 verify 卡
+        when: 真机/集群证据补入后重跑 tide-regate --role verifier
+        then: "卡从 env_gated_pending 转 pass 或明确的 block（不滞留）；对照负例：证据缺位时必须保持 env_gated_pending，不得折算 pass"
+
 history:
+  - version: 10
+    date: 2026-12-14
+    note: 新增 us-tide-env-gated-has-exit（finddata-39 建议）——8 个全 env-gated 的在途 change 共有一条出口故事，判据=ignition 具名 skip + env-round 可执行 + gate 终态可结转；挂 tide-reader-env-gated-coverage / tide-needs-gate-env-gated 双侧。
   - version: 9
     date: 2026-12-14
     note: 新故事挂上承载 change tide-blueprint-evidence（acceptance.yaml 场景声明把 5 条新故事的判据绑到本夜已绿的回归测试，真判官岗跑一轮后故事结转 verified）——用户定调「实现 tide 的蓝图」的第一步。

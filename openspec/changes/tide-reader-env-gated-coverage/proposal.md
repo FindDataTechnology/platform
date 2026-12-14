@@ -1,10 +1,11 @@
 ---
-stories: [us-tide-verify-evidence-not-verdict]
+stories: [us-tide-verify-evidence-not-verdict, us-tide-env-gated-has-exit]
 ---
 
 ## Stories
 
-- us-tide-verify-evidence-not-verdict
+- us-tide-verify-evidence-not-verdict — 验证岗产证据，verdict 由确定性 gate 给
+- us-tide-env-gated-has-exit — 环境门卡有确定的出口——真机轮来临时按登记清单兑现，而不是各自挂空
 
 # Proposal: tide-reader-env-gated-coverage
 

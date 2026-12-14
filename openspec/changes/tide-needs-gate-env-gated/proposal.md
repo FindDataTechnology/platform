@@ -1,7 +1,10 @@
 ---
-story: none
-story_exempt_reason: "needs 门放行 env-gated 前置（F17）——机制面"
+stories: [us-tide-env-gated-has-exit]
 ---
+## Stories
+
+- us-tide-env-gated-has-exit — 环境门卡有确定的出口——真机轮来临时按登记清单兑现，而不是各自挂空
+
 # Proposal: tide-needs-gate-env-gated
 
 ## Why（F17，2026-12-12 04:45 全面板实证）
