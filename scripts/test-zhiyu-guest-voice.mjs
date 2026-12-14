@@ -85,6 +85,9 @@ test("the refusal leaks no credential and no upstream address", async () => {
     assert.ok(r.status === 502 || r.status === 503, `expected 502/503, got ${r.status}`);
     assert.doesNotMatch(raw, /sk-secret-should-never-appear/, "the key never appears");
     assert.doesNotMatch(raw, /token\.finddatatech\.cloud/, "the upstream address never appears");
+    // The CONSTRUCTED base must be equally invisible: the sanitizer scrubs the
+    // address it actually used, not just the default one.
+    assert.doesNotMatch(raw, /127\.0\.0\.1/, "the constructed upstream base never appears either");
   } finally {
     close();
   }
