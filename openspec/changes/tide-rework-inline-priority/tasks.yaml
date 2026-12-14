@@ -20,7 +20,7 @@ tasks:
       - id: dry-run-shows-rework-row
         kind: command-succeeds
         # 同一修的第二个判据：断言写进命令本体，不藏在 note。
-        command: "bash -c 'PLATFORM_DATA_DIR=$HOME/.facet/data node scripts/tide.mjs drive --dry-run --json 2>/dev/null | grep -q \"mode.*rework\"'"
+        command: "bash -c 'PLATFORM_DATA_DIR=$HOME/.facet/data TIDE_SESSION_MAX_LIVE=100 node scripts/tide.mjs drive --dry-run --json 2>/dev/null | grep -q \"mode.*rework\"'"
         note: "真台账探针：当前台账 40+ 张 blocked 判词卡，主轮 dry-run 的 planned 里必须出现 mode=rework 项；grep 无命中即 exit 1 判红。"
     cls: codeable
   - id: "2.1"
