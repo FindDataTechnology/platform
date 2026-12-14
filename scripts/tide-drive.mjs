@@ -261,12 +261,32 @@ function latestReviewVerdictOf(changeId) {
 }
 
 // ── verdict-idempotency (Memo B3 / 12-13 实测 13× block streak) ─────────────
+// A "wait row" is a wave_reviews block whose reasons say the ONLY thing wrong
+// is an unjudged ci (tide-regate files gate-unknown as block by design:
+// `missing: ci` + `ci: unknown — ...`). These are waits, not verdicts — two
+// identical ci-waits on an unchanged tree escalated a healthy card that was
+// merely between snapshots (measured 2026-12-14, add-progress-digest--3.1:
+// 5-row streak where 2 rows were pure ci-waits). Mirror of the skip family's
+// "wait treated as judgement" on the escalation face.
+export function isWaitRow(reasons) {
+  if (!Array.isArray(reasons) || reasons.length === 0) return false;
+  for (const r of reasons) {
+    const s = String(r);
+    if (/^missing:\s*ci$/.test(s)) continue; // exactly ci, no other gap
+    if (/^ci: unknown\b/.test(s)) continue; // ci probe could not judge yet
+    return false; // any other line = a real verdict row
+  }
+  return true;
+}
+
 // Tail run of identical non-pass verdicts for one task. `reviews` is the
-// id-ascending wave_reviews array [{taskId, verdict, at}] (at = epoch ms or ISO).
+// id-ascending wave_reviews array [{taskId, verdict, reasons, at}] (at = epoch
+// ms or ISO). Wait rows are skipped entirely: they neither extend nor
+// interrupt a streak.
 export function verdictStreak({ reviews = [], taskId } = {}) {
   const empty = { verdict: null, streak: 0, firstAt: null, lastAt: null };
   if (!taskId) return empty;
-  const mine = reviews.filter((r) => r.taskId === taskId);
+  const mine = reviews.filter((r) => r.taskId === taskId && !isWaitRow(r.reasons));
   if (!mine.length) return empty;
   const last = mine[mine.length - 1];
   if (last.verdict === "pass" || last.verdict == null) return empty;
@@ -292,11 +312,14 @@ export function shouldWriteEscalation({ latest, streak, reason = "verdict-idempo
 
 function reviewsOf(changeId) {
   try {
+    // char(31) separator: reasons are JSON and may contain any printable char.
     return sql(
-      `SELECT task_id, verdict, at FROM wave_reviews WHERE change_id='${changeId.replace(/'/g, "''")}' ORDER BY id ASC`,
+      `SELECT COALESCE(task_id,'') || char(31) || verdict || char(31) || COALESCE(at,0) || char(31) || COALESCE(reasons,'[]') FROM wave_reviews WHERE change_id='${changeId.replace(/'/g, "''")}' ORDER BY id ASC`,
     ).map((row) => {
-      const [taskId, verdict, at] = row.split("|");
-      return { taskId, verdict, at: Number(at) || at };
+      const [taskId, verdict, at, reasons] = row.split(String.fromCharCode(31));
+      let parsed = [];
+      try { parsed = JSON.parse(reasons ?? "[]"); } catch { /* legacy row */ }
+      return { taskId, verdict, at: Number(at) || at, reasons: parsed };
     });
   } catch {
     return [];
