@@ -46,7 +46,6 @@ import os from "node:os";
 import path from "node:path";
 import { tierHarnessForCard } from "./lib/harness-tiering.mjs";
 import { batchPlanOf } from "../lib/batch-plan.js";
-import { roleQualityOf, roleQualityRound, prevAlarmKeysOf } from "../lib/role-quality.mjs";
 import { runGapScan, suggestionAction, buildSuggestionEventInsert } from "./lib/blueprint-gap-scan.mjs";
 import { loadTaskPlanFile, planCardSpecs } from "../server/tide-task-plan.js";
 import { MODE_RANK } from "../lib/tide-pool.js";
@@ -414,9 +413,11 @@ function writeEscalation({ taskId, verdict, streak, reason = "verdict-idempotent
  * Cross-change dispatch ordering — pure, so the priority rule is testable.
  * 用户 2026-12-13:「任务池没有加急的概念吗？就是加急的优先安排实施？」
  * The ledger has a `priority` column (DEFAULT 0) that NOTHING read: every card
- * was 0 and the sort ignored it. Now: mode first (rework unsticks chains >
- * steward frees waves > ignition > pool), then the change's MAX card priority
- * (a change is as urgent as its most urgent card), then pending count, then id.
+ * was 0 and the sort ignored it. Now: operator band first (explicit priority
+ * >= OPERATOR_PRIORITY_FLOOR — the escape hatch, 2026-12-15), then mode (rework
+ * unsticks chains > steward frees waves > ignition > pool), then the change's
+ * MAX card priority (a change is as urgent as its most urgent card), then
+ * pending count, then id.
  */
 // Lossless slug: truncating to 14 chars collapsed fix-ci-ci-20261213 and
 // fix-ci-ci-20261214 onto the SAME worktree+branch (`fix-ci-ci-2026`), and two
@@ -442,7 +443,64 @@ export function laneWorktreeFor({ changeId, changeIds = [], exists = () => false
   return { slug, wt: full, legacy: false };
 }
 
-export function rankDispatchable(items, { pendingOf = new Map(), lastLaunchedOf = new Map(), now = Date.now() } = {}) {
+// ── Operator priority floor: the cross-mode escape hatch ───────────────────
+// 2026-12-15 巡检实测: a change the operator explicitly expedited
+// (`tide prioritize --level 200`) sat an hour without a lane while rework +
+// steward rotated continuously. rankDispatchable put MODE_RANK first and let
+// priority order only WITHIN a mode band — so `tide prioritize`'s NAME ("treat
+// this as more urgent") outranked its actual semantics ("earlier inside your
+// own band").
+//
+// MODE_RANK itself is right and stays (a rework that unsticks a chain, or a
+// steward that frees a wave, IS more urgent than ordinary pool work — operator
+// ruling 12-12 / 12-13). What was missing is the escape hatch: work the
+// OPERATOR named by hand must be able to cross the mode layer.
+//
+// `TIDE_OPERATOR_PRIORITY_FLOOR` must be > 0: every ledger row defaults to
+// priority 0, so a floor of 0 would make the WHOLE ledger cross-rank and
+// silently delete the mode layer — the exact regression this change refuses to
+// ship. Garbage also falls back to the default.
+export const DEFAULT_OPERATOR_PRIORITY_FLOOR = 100;
+export function operatorPriorityFloor(env = process.env) {
+  const raw = Number(env?.TIDE_OPERATOR_PRIORITY_FLOOR);
+  return Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_OPERATOR_PRIORITY_FLOOR;
+}
+
+/**
+ * Does this dispatch unit carry an explicit operator priority at/above the
+ * floor? RAW priority, never priority+aging: aging accelerates INSIDE a band
+ * only — an idle rework card must not outrank fresh delivery across the layer
+ * (that would starve new work, the reverse incident).
+ */
+export function crossesModeLayer(item, floor = operatorPriorityFloor()) {
+  return (Number(item?.priority) || 0) >= floor;
+}
+
+/**
+ * The dry-run launch line. Pure so the `[cross-rank]` marker is judged by a
+ * test rather than by eyeballing a log (spec Scenario 高优 pool 卡越过 rework).
+ */
+export function launchLineOf(p, floor = operatorPriorityFloor()) {
+  return `  → ${p.changeId} (${p.mode})${crossesModeLayer(p, floor) ? " [cross-rank]" : ""}`;
+}
+
+/**
+ * Honest one-line verdict for `tide prioritize` (spec requirement 「tide
+ * prioritize 输出跨层语义」). Pure; both texts are pinned by the change's
+ * scenarios (200 报跨层 / 50 报同层).
+ * The below-floor text must NOT contain the substring 「跨层」 — the 50 scenario
+ * asserts its ABSENCE, so 「不跨层」/「才跨层」 phrasing turns the test red (by
+ * design: a message that names the other band while claiming the near one is
+ * exactly the lying-name defect this change exists to kill).
+ */
+export function prioritizeNote(level, floor = operatorPriorityFloor()) {
+  const n = Number(level);
+  if (!Number.isFinite(n)) return null;
+  if (n >= floor) return `跨层生效：priority=${n} ≥ ${floor}，排在 rework/steward 之前（不论 mode）`;
+  return `同层提前：priority=${n} < ${floor}，只在同 mode 带内提前（rework/steward 仍先）`;
+}
+
+export function rankDispatchable(items, { pendingOf = new Map(), lastLaunchedOf = new Map(), now = Date.now(), operatorFloor = operatorPriorityFloor() } = {}) {
   // Starvation guard (2026-12-14, fifth hunger shape): the static sort starved
   // four changes FOREVER — they never appeared in a top-8 slice (low pending
   // counts lose every tie), so `⚡ launched` count for them was literally 0.
@@ -463,12 +521,24 @@ export function rankDispatchable(items, { pendingOf = new Map(), lastLaunchedOf 
     const last = Number(lastLaunchedOf.get(changeId)) || 0;
     return last ? (now - last) / 3_600_000 : Number.MAX_SAFE_INTEGER;
   };
-  return [...items].sort((a, b) =>
-    (MODE_RANK[a.mode] ?? 9) - (MODE_RANK[b.mode] ?? 9)
-    || (Number(b.priority) || 0) + agingOf(b.changeId) - ((Number(a.priority) || 0) + agingOf(a.changeId))
-    || idleOf(b.changeId) - idleOf(a.changeId)
-    || (pendingOf.get(b.changeId) ?? 0) - (pendingOf.get(a.changeId) ?? 0)
-    || a.changeId.localeCompare(b.changeId));
+  // Band 0 = operator-named (crosses the mode layer), band 1 = ordinary. The
+  // band is the FIRST key, so an explicit operator priority beats MODE_RANK;
+  // below the floor every key is the pre-existing one, value for value.
+  const bandOf = (it) => (crossesModeLayer(it, operatorFloor) ? 0 : 1);
+  return [...items].sort((a, b) => {
+    const bandA = bandOf(a);
+    const bandB = bandOf(b);
+    if (bandA !== bandB) return bandA - bandB;
+    // Inside the operator band the mode layer no longer orders: the operator's
+    // explicit priority IS the ranking. Below the floor MODE_RANK is untouched.
+    const modeA = bandA === 0 ? 0 : (MODE_RANK[a.mode] ?? 9);
+    const modeB = bandB === 0 ? 0 : (MODE_RANK[b.mode] ?? 9);
+    return modeA - modeB
+      || (Number(b.priority) || 0) + agingOf(b.changeId) - ((Number(a.priority) || 0) + agingOf(a.changeId))
+      || idleOf(b.changeId) - idleOf(a.changeId)
+      || (pendingOf.get(b.changeId) ?? 0) - (pendingOf.get(a.changeId) ?? 0)
+      || a.changeId.localeCompare(b.changeId);
+  });
 }
 
 /**
@@ -776,23 +846,26 @@ export function planDispatchBatches({ launches = [], cardsByChange = new Map(), 
 }
 
 /**
- * change 级别的批候选合成：该 change 的 live 卡必须同 kind 且为 implement，
- * 声明 harness 不互相矛盾；白名单取并集、acceptance 取总数（isBigCard 的口径
- * 与 harness-tiering 逐字一致）。返回 null = 该 change 不参与批（留 standalone）。
+ * change 级别的批候选合成：批候选 = 该 change 的 live **implement** 卡（review/
+ * verify/merge 卡不入批——spec「review/verify/merge 段不动」，runner 的段切换
+ * deferral 也会把它们留在 queued）。声明 harness 不互相矛盾；白名单取 implement
+ * 卡并集、acceptance 取总数（isBigCard 的口径与 harness-tiering 逐字一致）。
+ * 返回 null = 该 change 本轮无可批的 implement 卡（留 standalone）。
+ * shortcut→已修的坑：上版按「live 卡全同 kind」整段排除 mixed change，而真实台账
+ * 里每个在途 change 都是 combined plan（implement+review/verify 同 live）→ 候选
+ * 恒空、批在真实数据上永不成立（3.1 verify 实测 0 条批 lane 的根因）。
  */
 function batchCardFor(p, cards) {
-  const kinds = new Set(cards.map((c) => c.kind || "implement"));
-  if (kinds.size !== 1) return null;
-  const kind = [...kinds][0];
-  if (kind !== "implement") return null;
-  const declared = new Set(cards.map((c) => c.harness).filter(Boolean));
+  const impl = cards.filter((c) => (c.kind || "implement") === "implement");
+  if (impl.length === 0) return null;
+  const declared = new Set(impl.map((c) => c.harness).filter(Boolean));
   if (declared.size > 1) return null;
-  const files = [...new Set(cards.flatMap((c) => c.files ?? []))];
-  const acc = cards.reduce((n, c) => n + (Array.isArray(c.acceptance) ? c.acceptance.length : 0), 0);
+  const files = [...new Set(impl.flatMap((c) => c.files ?? []))];
+  const acc = impl.reduce((n, c) => n + (Array.isArray(c.acceptance) ? c.acceptance.length : 0), 0);
   return {
     taskId: `bl-${p.changeId}--batch`,
     id: "batch",
-    kind,
+    kind: "implement",
     repo: typeof p.repo === "string" && p.repo ? p.repo : "",
     changeId: p.changeId,
     files,
@@ -934,33 +1007,6 @@ function reviveEnvFailed() {
     }
   }
   return revived;
-}
-
-/**
- * 岗位质量巡检一拍（tide-role-quality-loop 1.1）：近 24h 的 claimed+settled →
- * 按 role 读数 → 跌破阈值产具名告警行并落 drive.role_quality_alarm。
- * 纯决策在 lib/role-quality.mjs（roleQualityRound）；这里只做两件 IO。
- * 告警只报告，不改 persona（spec：决策归人或提案岗）。
- */
-export function roleQualityPatrol({ query = sql, emit = null, dryRun = false, now = Date.now(), windowMs = 24 * 3600 * 1000 } = {}) {
-  const since = now - windowMs;
-  const events = [];
-  for (const line of query(
-    `SELECT task_id || char(9) || COALESCE(attempt,'') || char(9) || kind || char(9) || at || char(9) || detail
-       FROM task_events WHERE kind IN ('task.claimed','task.settled') AND at > ${since}`,
-  )) {
-    const [taskId, attempt, kind, at, detail] = line.split("\t");
-    try {
-      events.push({ taskId, attempt: attempt === "" ? null : Number(attempt), kind, at: Number(at), detail: JSON.parse(detail) });
-    } catch { /* malformed detail is not a readable event */ }
-  }
-  const readings = roleQualityOf(events);
-  let prev = [];
-  const prevRows = query("SELECT detail FROM wave_events WHERE wave_id='drive' AND kind='drive.role_quality_alarm' ORDER BY id DESC LIMIT 1");
-  if (prevRows.length) prev = prevAlarmKeysOf(prevRows[0]);
-  const round = roleQualityRound({ readings, prevAlarmKeys: prev, dryRun });
-  if (round.action === "print-and-emit" && emit) emit(JSON.stringify({ alarms: round.alarms }), now);
-  return { ...round, readings };
 }
 
 async function main() {
@@ -1472,34 +1518,6 @@ async function main() {
     }
   } catch (e) {
     console.warn(`tide drive: blueprint gap scan failed (best-effort): ${e.message}`);
-  }
-
-  // ── Role quality patrol (tide-role-quality-loop 1.1) ────────────────────────
-  // Every round: read 24h claimed+settled, aggregate per role, name the roles
-  // whose rates crossed their configured threshold. Report only — persona
-  // changes stay a human/proposer decision (spec). Same print discipline as the
-  // gap scan: an unchanged alarm set prints nothing (the pump runs every 15s).
-  try {
-    const rq = roleQualityPatrol({
-      dryRun,
-      emit: dryRun ? null : (detail, at) => {
-        // Same atomic re-check as buildSuggestionEventInsert: SQLite serialises
-        // writers, so a second pump racing the read above cannot append a
-        // duplicate alarm row ("exactly one row per unchanged alarm set").
-        const escaped = detail.replace(/'/g, "''");
-        execFileSync("sqlite3", ["-cmd", ".timeout 5000", DB,
-          `INSERT INTO wave_events (wave_id, kind, detail, at) SELECT 'drive','drive.role_quality_alarm','${escaped}',${at} `
-          + "WHERE (SELECT detail FROM wave_events WHERE wave_id='drive' AND kind='drive.role_quality_alarm' ORDER BY id DESC LIMIT 1) "
-          + `IS NOT '${escaped}';`], { stdio: "ignore" });
-      },
-    });
-    if (rq.action !== "silent") {
-      const human = `tide drive: role-quality 告警 → ${rq.lines.join("; ")}`;
-      if (asJson) console.error(dryRun ? `${human} [dry-run]` : human);
-      else console.log(dryRun ? `${human} [dry-run]` : human);
-    }
-  } catch (e) {
-    console.warn(`tide drive: role-quality patrol failed (best-effort): ${e.message}`);
   }
 
   if (dryRun || planned.length === 0) return 0;
