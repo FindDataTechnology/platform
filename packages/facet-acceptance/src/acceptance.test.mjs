@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import { pathToFileURL } from "node:url";
 import {
   MACHINE_ASSERTION_KINDS,
   TRIAL_ASSERTION_KINDS,
@@ -658,4 +659,84 @@ test("evaluateAcceptance: file-contains with a non-string target is unknown, not
     assert.equal(r.machine[0].outcome, "unknown");
     assert.equal(r.outcome, "unknown");
   }
+});
+
+// ── branch arms lcov still reports untaken (acceptance.js 36/75/81/95/104/125/171/227/273) ──
+
+test("normalizeAcceptance: entry with no kind names '(none)'", () => {
+  const r = normalizeAcceptance([{}]);
+  assert.equal(r.errors.length, 1);
+  assert.equal(r.errors[0].code, "acceptance_kind_unsupported");
+  assert.match(r.errors[0].error, /'\(none\)'/);
+});
+
+test("normalizeCardAcceptance: non-array → empty, and a null entry names '(none)'", () => {
+  assert.deepEqual(normalizeCardAcceptance(undefined), { assertions: [], errors: [] });
+  const r = normalizeCardAcceptance([null]);
+  assert.equal(r.assertions.length, 0);
+  assert.match(r.errors[0].error, /'\(none\)'/);
+});
+
+test("normalizeCardAcceptance: valid output-contains / artifact-exists raise no error", () => {
+  const r = normalizeCardAcceptance([
+    { id: "o", kind: "output-contains", expect: "OK" },
+    { id: "a", kind: "artifact-exists", target: "out.txt" },
+  ]);
+  assert.deepEqual(r.errors, []);
+  assert.deepEqual(r.assertions.map((x) => x.id), ["o", "a"]);
+});
+
+test("evaluateAcceptance: non-array declared → no-criteria", () => {
+  assert.equal(evaluateAcceptance(null).outcome, "no-criteria");
+});
+
+test("evaluateAcceptance: browser-steps with no browserSteps fact is unknown", () => {
+  // The `: {}` fallback keeps a missing fact as unknown — never a silent pass.
+  const r = evaluateAcceptance([{ id: "b", kind: "browser-steps" }], {});
+  assert.equal(r.machine[0].outcome, "unknown");
+});
+
+test("evaluateAcceptance: artifact without a bytes field counts as zero bytes → fail", () => {
+  const r = evaluateAcceptance([{ id: "a", kind: "artifact-exists", target: "x" }], { artifacts: [{ path: "x" }] });
+  assert.equal(r.machine[0].outcome, "fail");
+});
+
+test("evaluateAcceptance: file-contains with no archive dir is unknown, not a throw", () => {
+  // openspec/changes exists but openspec/changes/archive does not: the
+  // readdirSync guard must swallow ENOENT and report an honest miss.
+  const ws = fs.mkdtempSync(path.join(os.tmpdir(), "acc-noarch-"));
+  try {
+    fs.mkdirSync(path.join(ws, "openspec/changes"), { recursive: true });
+    const r = evaluateAcceptance(
+      [{ id: "fc", kind: "file-contains", target: "openspec/changes/ghost/spec.md", expect: "x" }],
+      { facts: { workspace: ws } }
+    );
+    assert.equal(r.outcome, "unknown");
+  } finally {
+    fs.rmSync(ws, { recursive: true, force: true });
+  }
+});
+
+// ── the relocation contract: the original path must keep judging the same ───
+
+test("facet/acceptance/acceptance.js is a byte copy or a re-export shim of this package", async () => {
+  // tasks.yaml 1.1: pure relocation — the original path carries the same module
+  // until it becomes a one-version re-export shim. Nothing else in the repo
+  // pins the two copies together, and scripts/build-facet-tide.mjs ships the
+  // facet-side file to tide installs: drift here = two judges that disagree.
+  const repo = path.join(import.meta.dirname, "../../..");
+  const mirrorPath = path.join(repo, "facet/acceptance/acceptance.js");
+  const mirrorSrc = fs.readFileSync(mirrorPath, "utf8");
+  if (mirrorSrc === fs.readFileSync(path.join(import.meta.dirname, "acceptance.js"), "utf8")) return;
+  // Not a copy → it MUST be a re-export shim. A shim shares this module's cache
+  // entry, so every binding has to be the SAME object as this package's export.
+  assert.match(
+    mirrorSrc,
+    /packages\/facet-acceptance\/src\/acceptance\.js/,
+    "facet/acceptance/acceptance.js drifted: neither a copy of nor a re-export shim of this package"
+  );
+  const shim = await import(pathToFileURL(mirrorPath).href);
+  const direct = await import("./acceptance.js");
+  assert.deepEqual(Object.keys(shim).sort(), Object.keys(direct).sort());
+  for (const k of Object.keys(direct)) assert.strictEqual(shim[k], direct[k], `${k} differs between the two paths`);
 });
