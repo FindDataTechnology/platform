@@ -1,5 +1,5 @@
 ---
-stories: [us-tide-aging-no-starvation, us-tide-supersede-retires-ghosts, us-tide-judge-file-reachable, us-tide-worktree-per-change, us-tide-reader-judges-what-matters, us-tide-fleet-observable, us-tide-browser-evidence-local-and-cloud, us-tide-half-landed-recoverable, us-tide-dispatch-opens-wave, us-tide-wave-close-recoverable, us-tide-card-lifecycle-intervention, us-tide-dispatch-log-truthful]
+stories: [us-tide-aging-no-starvation, us-tide-supersede-retires-ghosts, us-tide-judge-file-reachable, us-tide-worktree-per-change, us-tide-reader-judges-what-matters, us-tide-fleet-observable, us-tide-browser-evidence-local-and-cloud, us-tide-half-landed-recoverable, us-tide-dispatch-opens-wave, us-tide-wave-close-recoverable, us-tide-card-lifecycle-intervention, us-tide-dispatch-log-truthful, us-tide-blueprint-drives-itself, us-tide-evidence-per-change]
 ---
 
 ## Stories
@@ -16,6 +16,8 @@ stories: [us-tide-aging-no-starvation, us-tide-supersede-retires-ghosts, us-tide
 - us-tide-wave-close-recoverable
 - us-tide-card-lifecycle-intervention
 - us-tide-dispatch-log-truthful
+- us-tide-blueprint-drives-itself
+- us-tide-evidence-per-change
 
 # Proposal: tide-blueprint-evidence
 
