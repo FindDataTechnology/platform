@@ -48,6 +48,7 @@ import { runGapScan } from "./lib/blueprint-gap-scan.mjs";
 import { loadTaskPlanFile, planCardSpecs } from "../server/tide-task-plan.js";
 import { MODE_RANK } from "../lib/tide-pool.js";
 import { planRevives } from "./lib/revive-failed.mjs";
+import { classifyOpenTasks } from "./tide-task-classify.mjs";
 
 const REPO = process.env.TIDE_DRIVE_REPO || process.cwd();
 const DB = process.env.TIDE_DB || path.join(os.homedir(), ".facet", "tide.db");
@@ -652,6 +653,7 @@ async function main() {
   const statusFilter = reworkMode
     ? "'blocked','done','ready'"
     : "'ready','queued','offered'";
+  const ignitionSkips = [];
   let changeIds = [...new Set(sql(
     `SELECT DISTINCT change_id FROM task_ledger WHERE status IN (${statusFilter}) AND change_id IS NOT NULL`,
   ))];
@@ -689,16 +691,40 @@ async function main() {
     // A change with a plan file but ZERO ledger rows can never be seen by the
     // pool round (it reads the ledger). Without ignition, proposer-filed
     // changes sit unregistered forever (b7 18:12, add-domain-blueprints-lex).
+    // Legacy md-only changes (tasks.md, no tasks.yaml) count too: the runner
+    // already dispatches them (whole change = one card, tick acceptance), but
+    // this inventory used to scan tasks.yaml alone — 14 in-flight legacy
+    // changes with zero rows were invisible to EVERY round (measured 2026-12-14).
+    // A legacy change whose open tasks are ALL environment-gated is a NAMED
+    // SKIP: the runner `continue`s before registering rows, so launching it
+    // would be a spawn-and-exit every round (the 1643-crash family).
     const ledgerChanges = new Set(sql("SELECT DISTINCT change_id FROM task_ledger WHERE change_id IS NOT NULL"));
     const dir = path.join(REPO, "openspec", "changes");
+    const legacyRunnable = (name) => {
+      try {
+        const md = readFileSync(path.join(dir, name, "tasks.md"), "utf8");
+        const cls = classifyOpenTasks(md);
+        return cls.codeable.length + cls.unclassified.length > 0;
+      } catch { return false; }
+    };
     const planChanges = existsSync(dir)
       ? readdirSync(dir, { withFileTypes: true })
           .filter((d) => d.isDirectory())
           .map((d) => d.name)
-          .filter((name) => existsSync(path.join(dir, name, "tasks.yaml")))
+          .filter((name) => existsSync(path.join(dir, name, "tasks.yaml"))
+            || (existsSync(path.join(dir, name, "tasks.md")) && !archivedOf(name) && legacyRunnable(name)))
           .filter((name) => !ledgerChanges.has(name))
       : [];
     changeIds = planChanges;
+    // 静默失效律：被排除的 env-gated-only 不能无声消失，落成具名 skip 行。
+    if (existsSync(dir)) {
+      for (const d of readdirSync(dir, { withFileTypes: true })) {
+        if (!d.isDirectory() || d.name === "archive" || ledgerChanges.has(d.name)) continue;
+        if (existsSync(path.join(dir, d.name, "tasks.yaml")) || !existsSync(path.join(dir, d.name, "tasks.md"))) continue;
+        if (archivedOf(d.name)) continue;
+        if (!legacyRunnable(d.name)) ignitionSkips.push({ changeId: d.name, reason: "legacy change with only env-gated open tasks (真机/集群/线上判据 — 不归 ignition)" });
+      }
+    }
   }
   const changes = changeIds.map((changeId) => {
     // rework inventories blocked+done+ready: a filed block verdict leaves the
@@ -965,11 +991,11 @@ async function main() {
   const harness = await harnessForRound();
 
   if (asJson) {
-    console.log(JSON.stringify({ db: DB, stewardMode, harness, free, planned, skipped: [...skip, ...heldBack], dryRun }, null, 2));
+    console.log(JSON.stringify({ db: DB, stewardMode, harness, free, planned, skipped: [...skip, ...heldBack, ...ignitionSkips], dryRun }, null, 2));
   } else {
-    console.log(`tide drive${stewardMode ? " (steward)" : ""}${reworkMode ? " (rework)" : ""}${firstDispatchMode ? " (first-dispatch)" : ""}: ${planned.length} launch(es), ${skip.length + heldBack.length} skip(s), free=${free}, harness=${harness} (per-card tiering in lane)${dryRun ? " [dry-run]" : ""}`);
+    console.log(`tide drive${stewardMode ? " (steward)" : ""}${reworkMode ? " (rework)" : ""}${firstDispatchMode ? " (first-dispatch)" : ""}: ${planned.length} launch(es), ${skip.length + heldBack.length + ignitionSkips.length} skip(s), free=${free}, harness=${harness} (per-card tiering in lane)${dryRun ? " [dry-run]" : ""}`);
     for (const p of planned) console.log(`  → ${p.changeId} (${p.mode})`);
-    for (const s of [...skip, ...heldBack]) console.log(`  ⊘ ${s.changeId}: ${s.reason}`);
+    for (const s of [...skip, ...heldBack, ...ignitionSkips]) console.log(`  ⊘ ${s.changeId}: ${s.reason}`);
   }
 
   // ── Blueprint gap scan (add-blueprint-gap-scan) ─────────────────────────────
