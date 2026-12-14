@@ -88,6 +88,37 @@ export function selectShallowFromEvents(events, batchSize = 2, isTaken = () => f
   return [];
 }
 
+/**
+ * Select up to batchSize products whose stories have NO carrier change (the
+ * third discovery axis, 2026-12-15). A story with an empty links.changes can
+ * never climb to verified — the aggregator needs a carrier's gate evidence —
+ * so an unlinked story is invisible work that the pump must name.
+ * @param {Array<{id?: number, kind: string, detail: string}>} events
+ * @param {number} batchSize
+ * @param {(product: string) => boolean} [isTaken] - carrier change already filed
+ * @returns {Array<{product: string, unlinked: number, stories: string[]}>}
+ */
+export function selectCarrierFromEvents(events, batchSize = 2, isTaken = () => false) {
+  if (!Array.isArray(events) || events.length === 0) return [];
+  const sorted = [...events].sort((a, b) => (b.id ?? 0) - (a.id ?? 0));
+  for (const event of sorted) {
+    if (event.kind !== "drive.proposal_suggestions") continue;
+    // Newest well-formed event defines the world (same rule as the other
+    // selectors); rows arrive pre-sorted by unlinked count.
+    try {
+      const detail = JSON.parse(event.detail);
+      const rows = Array.isArray(detail.storyGaps) ? detail.storyGaps : [];
+      return rows
+        .filter((r) => r && typeof r.product === "string" && Number(r.unlinked) > 0 && !isTaken(r.product))
+        .slice(0, batchSize)
+        .map((r) => ({ product: r.product, unlinked: Number(r.unlinked), stories: Array.isArray(r.stories) ? r.stories : [] }));
+    } catch {
+      continue;
+    }
+  }
+  return [];
+}
+
 // ── Pure: create change skeleton for a domain ────────────────────────────
 
 /**
@@ -170,6 +201,39 @@ export function createShallowSkeleton({ domain, depthGap, repoRoot }) {
   return { path: changeDir, files, created: true };
 }
 
+/**
+ * Create a carrier change skeleton: attach listed stories of one product to a
+ * change that can carry their evidence (each story gains this change id in
+ * links.changes; the implement card judges the blueprint still passes strict).
+ * Idempotent; never resets an in-flight change.
+ */
+export function createCarrierSkeleton({ product, stories, repoRoot }) {
+  const changeId = `carry-${product}-stories`;
+  const changeDir = path.join(repoRoot, "openspec", "changes", changeId);
+  const files = [
+    path.join(changeDir, ".openspec.yaml"),
+    path.join(changeDir, "proposal.md"),
+    path.join(changeDir, "tasks.md"),
+    path.join(changeDir, "tasks.yaml"),
+  ];
+  if (existsSync(path.join(changeDir, "proposal.md"))) {
+    return { path: changeDir, files, created: false };
+  }
+  mkdirSync(changeDir, { recursive: true });
+  const storyList = stories.slice(0, 10);
+  writeFileSync(path.join(changeDir, ".openspec.yaml"), "schema: spec-driven\nskip_specs: true\n");
+  writeFileSync(
+    path.join(changeDir, "proposal.md"),
+    `# Proposal: ${changeId}\n\n## Why\n\n蓝图 \`${product}\` 有 ${stories.length} 条故事没有任何承载 change（stories-without-carrier 轴，用户 2026-12-15 点题「发现和管理机制」）——没有载体就没有 gate 证据，故事永远到不了 verified。\n\n## What Changes\n\n为下列故事各挂一个可判的承载 change：${storyList.map((x) => `\`${x}\``).join("、")}${stories.length > 10 ? " 等" : ""}；本 change 在蓝图侧为它们补 links.changes，实施卡落一条可判的验收场景。\n\n## 判据\n\n- 蓝图 strict 通过；\n- \`node scripts/tide-blueprint.mjs list\` 中该产品 stories-without-carrier 计数下降。\n`
+  );
+  writeFileSync(path.join(changeDir, "tasks.md"), `# 任务：${changeId}\n\n- [ ] 1.1 为 ${product} 的 ${storyList.length} 条故事挂载体并落可判场景\n`);
+  writeFileSync(
+    path.join(changeDir, "tasks.yaml"),
+    `tasks:\n  - id: "1.1"\n    kind: implement\n    role: tide-implementer\n    change: "${changeId}"\n    files:\n      - product-blueprints/${product}.yaml\n    acceptance:\n      - id: carriers-attached\n        kind: command-succeeds\n        command: node scripts/check-product-blueprint.mjs --strict product-blueprints/${product}.yaml\n        note: "为 storyGaps 里的故事补 links.changes 与可判场景后 strict 仍绿；计数下降由下一轮 drive 的 storyGaps 读数证明"\n    cls: codeable\n`
+  );
+  return { path: changeDir, files, created: true };
+}
+
 // ── Pure: resolve the round's WIP cap ──────────────────────────────────────
 
 /**
@@ -243,7 +307,22 @@ async function main() {
       existsSync(path.join(root, "openspec", "changes", `deepen-${domain}`))
     );
     if (shallow.length === 0) {
-      console.log("proposer-sweep: no pending gaps or shallow domains to process");
+      // Third axis (2026-12-15): stories with no carrier change.
+      const carriers = selectCarrierFromEvents(events, batchSize, (product) =>
+        existsSync(path.join(root, "openspec", "changes", `carry-${product}-stories`))
+      );
+      if (carriers.length === 0) {
+        console.log("proposer-sweep: no pending gaps, shallow domains, or carrier-less stories to process");
+        process.exit(0);
+      }
+      const made2 = [];
+      for (const { product, unlinked, stories } of carriers) {
+        const skeleton = createCarrierSkeleton({ product, stories, repoRoot: root });
+        if (!skeleton.created) { console.log(`proposer-sweep: carrier change for '${product}' already exists, skipped`); continue; }
+        made2.push(product);
+        console.log(`proposer-sweep: created carry-${product}-stories (unlinked=${unlinked}) at ${skeleton.path}`);
+      }
+      console.log(`proposer-sweep: ${made2.length} carrier change(s) created from ${carriers.length} product(s)`);
       process.exit(0);
     }
     const made = [];
