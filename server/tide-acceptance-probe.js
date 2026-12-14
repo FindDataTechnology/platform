@@ -12,7 +12,7 @@
 // a judge criterion stays `unknown` because the gate lane supplies no judge
 // (tide-gate.js header: machine checks, never an LLM judgement).
 
-import { evaluateAcceptance } from "../facet/acceptance/acceptance.js";
+import { evaluateAcceptance } from "../packages/facet-acceptance/src/acceptance.js";
 // The exit-code normalization is the gate's own (tide-gate.js 3.2): the
 // collector that fills evidence.exitCode and the reader below must agree on
 // what "not captured" means, so there is exactly one definition.
@@ -98,7 +98,7 @@ function evaluatorEvidence(evidence) {
   // tide cards are the surface where `command-succeeds.target` is a REAL shell
   // command (story scenario declarations). Mark it here so the evaluator runs
   // it instead of reading the turn flag (task-flow keeps its action-name
-  // meaning — see facet/acceptance/acceptance.js's runCommand gate).
+  // meaning — see the facet-acceptance package's runCommand gate).
   const facts = { runCommand: true, ...nestedFacts };
   if (typeof ev.workspace === "string" && ev.workspace) facts.workspace = ev.workspace;
   const exitCode = exitCodeOf(ev.exitCode);

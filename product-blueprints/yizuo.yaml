@@ -8,8 +8,8 @@
 # 文件（`node scripts/check-product-blueprint.mjs --strict` 兜底）；agent 提议进
 # 提案箱，人确认后才写进来。人确认是唯一写门。
 schema: product-blueprint/v1
-version: 2
-updated: 2026-12-14
+version: 4
+updated: 2026-12-15
 
 vision: >-
   让「人只描述价值、AI 负责执行与验证」成为日常：产品蓝图与用户故事是唯一的意图来源，开发、验收、合并、面板都从它推导，人随时可介入。
@@ -192,7 +192,142 @@ user_stories:
         when: 查看运行记录
         then: 显示空态而不是伪造的统计数字
 
+  - id: us-yz-invite-gated-entry
+    title: 内部试用按邀请进入，未授权者被明确挡住
+    as_a: 智能体团队负责人
+    i_want: 只有被邀请的账号能进 workspace，未授权访问得到明确拒绝
+    so_that: 内部试用期边界清晰，不靠口头约定
+    status: draft
+    roles: [R-owner, R-steward]
+    domains: [yizuo-platform]
+    acceptance:
+      - id: A1
+        given: boundaries：内部试用需邀请，没有公开 demo（domains.json yizuo-platform）
+        when: 未获邀请的账号尝试进入 workspace
+        then: 明确拒绝并指向邀请流程，不渲染半截工作台
+      - id: A2
+        given: 已登录但无该 workspace 权限的账号
+        when: 直接访问 workspace 路径
+        then: 返回 401/403 之一，不泄露 workspace 内容
+
+  - id: us-yz-fleet-cadence-visible
+    title: 团队值守节奏与最近回合一眼可查
+    as_a: 智能体团队负责人
+    i_want: 看到每个值守团队的下次触发时间与最近回合结果
+    so_that: 「队在不在岗」有读数可看，不用等出了问题才发现它停了
+    status: draft
+    roles: [R-owner, R-steward]
+    domains: [yizuo-platform]
+    acceptance:
+      - id: A1
+        given: 某团队已按模板 cadence 值守（us-yz-fleet-from-template 的下游）
+        when: 查看团队列表
+        then: 每队显示下次触发时间与最近回合的结果（成功/失败/进行中）
+      - id: A2
+        given: 某队连续多个回合失败
+        when: 查看团队列表
+        then: 该队被明确标红并给出最近一次失败原因，不显示为正常
+
+  - id: us-yz-usage-settleable
+    title: 用量按角色与周期可结算出账单读数
+    as_a: 智能体团队负责人
+    i_want: 按角色与时间周期汇总 usage，得到可直接对账的结算读数
+    so_that: 内部结算不靠手工翻日志加总
+    status: draft
+    roles: [R-steward, R-owner]
+    domains: [yizuo-platform]
+    acceptance:
+      - id: A1
+        given: 团队已产生若干回合（us-yz-runs-and-usage-visible 的上游数据）
+        when: 按角色+周期请求用量汇总
+        then: 返回该角色在该周期内的 usage 合计与明细入口，合计等于明细之和
+      - id: A2
+        given: 周期内无任何回合
+        when: 请求用量汇总
+        then: 返回零值并注明「无记录」，不报错也不给出非零数
+
+  - id: us-yz-workspace-export
+    title: 团队编制可整体导出再导入
+    as_a: 智能体团队负责人
+    i_want: 把一支已配好的团队（角色、编制、cadence）整体导出，在另一 workspace 导入复现
+    so_that: 好用的队形可以复制给别的团队，不重新手工搭
+    status: draft
+    roles: [R-owner]
+    domains: [yizuo-platform]
+    acceptance:
+      - id: A1
+        given: 某 workspace 有一支按模板实例化的团队
+        when: 导出该团队
+        then: 产物含成员、角色引用与 cadence，可被模板解析器（server/fleet-template.js）接受
+      - id: A2
+        given: 导出的团队产物
+        when: 在另一 workspace 导入
+        then: 成立同构团队；若目标环境缺成员的依赖（pack/模型），导入被拒并逐项指出缺什么
+
+  - id: us-yz-workspace-lifecycle
+    title: workspace 归档与恢复——数据不丢、成员可见
+    as_a: 智能体团队负责人
+    i_want: 把不再使用的 workspace 归档，需要时恢复且数据完整
+    so_that: 团队更替不靠删库，历史可回溯
+    status: draft
+    roles: [R-owner, R-steward]
+    domains: [yizuo-platform]
+    acceptance:
+      - id: A1
+        given: 某 workspace 有团队与运行记录
+        when: 归档该 workspace
+        then: 从默认列表消失；成员访问得到「已归档」明确提示而非 404
+      - id: A2
+        given: 已归档 workspace
+        when: 恢复
+        then: 团队、编制与历史运行记录（us-yz-runs-and-usage-visible 的面）完整回来，无缺项
+
+  - id: us-yz-member-roles
+    title: workspace 成员按角色分权——查看者不能触发运行
+    as_a: 智能体团队负责人
+    i_want: 给成员分配查看者/操作者角色，查看者只能看不能跑
+    so_that: 团队协作有最小权限，不被误操作
+    status: draft
+    roles: [R-owner, R-steward]
+    domains: [yizuo-platform]
+    acceptance:
+      - id: A1
+        given: 某成员为查看者角色
+        when: 尝试触发团队运行或改编制
+        then: 明确拒绝（403），团队状态无变化
+      - id: A2
+        given: 同一 workspace 的操作者角色成员
+        when: 执行同样操作
+        then: 成功，权限差异可复现
+
+  - id: us-yz-audit-trail
+    title: 团队动作有审计轨迹——谁在何时改了什么
+    as_a: 主理人
+    i_want: 对团队编制、角色与 cadence 的每次变更都有带操作者的记录
+    so_that: 出问题能追到人和时间，不只看到当前状态
+    status: draft
+    roles: [R-steward, R-owner]
+    domains: [yizuo-platform]
+    acceptance:
+      - id: A1
+        given: 团队 cadence 被修改两次（不同操作者）
+        when: 查看审计轨迹
+        then: 两条记录含操作者、时间与前后值，顺序正确
+      - id: A2
+        given: 任一审计记录
+        when: 核对当前团队状态
+        then: 最新一条审计的前后值与当前状态吻合，无账实不符
+
+
 history:
+  - version: 4
+    date: 2026-12-15
+    note: >-
+      补 3 条 workspace 治理故事（归档恢复 / 成员分权 / 审计轨迹），与平台本体三件套（建队/值守/查账）互补。depthGap 5→3。
+  - version: 3
+    date: 2026-12-15
+    note: >-
+      补 4 条平台本体故事（邀请门 / 值守节奏可见 / 用量结算 / 编制导出），锚 domains.json yizuo-platform boundaries（内部试用需邀请）与 fleet-template.js 解析器。depthGap 9→5。
   - version: 2
     date: 2026-12-14
     note: >-

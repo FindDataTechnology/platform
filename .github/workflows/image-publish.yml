@@ -23,6 +23,12 @@ name: image
 on:
   push:
     branches: [main]
+    # facet 与 paas 是两条产品线（tide-facet-paas-separation / us-facet-paas-line-boundary）：
+    # 只改 facet/** 不再冻结 paas 镜像；facet 服务镜像走 facet-image.yml。
+    # 保留 workflow_dispatch 供运维手动发 paas 镜像。
+    paths-ignore:
+      - "facet/**"
+      - ".github/workflows/facet-image.yml"
   workflow_dispatch:
 
 # QUEUED, not cancelling (openspec: queue-release-ci-runs). A cancelled image

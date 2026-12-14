@@ -70,8 +70,8 @@
 # 首版落库 version 1；落库后对解析字段的实质修订仍按版本纪律抬 version + 追加 history
 #（contentFingerprint 见 lib/blueprint-rules.js:481）。
 schema: product-blueprint/v1
-version: 1
-updated: 2026-12-13
+version: 3
+updated: 2026-12-15
 
 vision: >-
   评测与研究团队在一张表里看到法律、政务、数据本体三域的评测批次与覆盖，按域下钻到领域单元；
@@ -226,7 +226,88 @@ user_stories:
         when: 渲染对比视图
         then: 目标行为——该域显示「暂无批次」而非报错或空白，不阻塞其余两域的展示；今天无回执，本场景不可判过
 
+  - id: us-bench-batch-compare
+    title: 两批评测结果可对照
+    as_a: 评测负责人
+    i_want: 指定两个批次，对照其 rubric 版本、得分分布与逐单元变化
+    so_that: 模型或 rubric 变更的效果是比出来的
+    status: draft
+    roles: [r-eval-team]
+    domains: [bench]
+    acceptance:
+      - id: acc-bench-cmp-1
+        given: 同一领域两个时间点的批次
+        when: 发起对照
+        then: 返回两批的 rubric 版本与得分分布对照；rubric 版本不同则明确标注「跨版本，分数不可直接比」
+      - id: acc-bench-cmp-2
+        given: 两批的 rubric 版本相同
+        when: 对照逐单元得分
+        then: 列出每单元的分数差与变化方向，不用单一总分掩盖结构差异
+
+  - id: us-bench-batch-quarantine
+    title: 异常批次可隔离，不污染领域统计
+    as_a: 评测负责人
+    i_want: 把一次明显离群（如 rubric 配错、样例集错版）的批次标记为隔离，领域汇总自动把它排除并注明
+    so_that: 一次坏批次不会长期抬歪整域指标
+    status: draft
+    roles: [r-eval-team]
+    domains: [bench]
+    acceptance:
+      - id: acc-bench-q-1
+        given: 一次离群批次
+        when: 标记隔离并附理由
+        then: 该域汇总数字不再含它；批次本身与隔离理由保持可查
+      - id: acc-bench-q-2
+        given: 被隔离的批次
+        when: 对原批次发起复核撤销隔离
+        then: 撤销有记录，汇总数字恢复含该批；撤销非静默
+
+  # ── 评测批次治理（2026-12-15 第二轮）────────────────────────────────
+
+  - id: us-bench-batch-provenance
+    title: 每个批次带模型版本与提示词指纹
+    as_a: 评测团队
+    i_want: 每批评测记录所用的模型版本与提示词指纹，结果可比对
+    so_that: 跨批次比较时知道变了什么（us-bench-batch-compare 的上游）
+    status: draft
+    roles: [r-eval-team, r-agent]
+    domains: [bench]
+    acceptance:
+      - id: acc-bench-pv-1
+        given: 一个已完成的评测批次
+        when: 读取批次元信息
+        then: 含模型版本与提示词指纹，两批指纹相同时结果差异必来自被测对象
+      - id: acc-bench-pv-2
+        given: 两个指纹不同的批次
+        when: 请求直接对比
+        then: 对比结果前置提示「口径已变」并要求显式确认，不静默出差异数
+
+  - id: us-bench-verdict-export
+    title: 批次判定可导出为结构化结论
+    as_a: 评测团队
+    i_want: 把一个批次的逐条判定与总判定导出成机读文件
+    so_that: 结论进 CI 门与报告，不靠截图
+    status: draft
+    roles: [r-eval-team, r-steward]
+    domains: [bench]
+    acceptance:
+      - id: acc-bench-ve-1
+        given: 已完成批次（含逐条判定）
+        when: 导出
+        then: 产物含逐条判定与总判定，总判定与逐条聚合规则一致
+      - id: acc-bench-ve-2
+        given: 含隔离条目的批次（us-bench-batch-quarantine 的上游）
+        when: 导出
+        then: 隔离条目单独成节并注明原因，不混入通过率分母
+
 history:
+  - version: 3
+    date: 2026-12-15
+    note: >-
+      第二轮深度补 2 条（消费面与治理负例），锚 upstream 故事与 dossier 证据；纯增补。
+  - version: 2
+    date: 2026-12-15
+    note: 深度增补 2 条故事（批次对照/异常隔离——gap 6→4），draft 态待证据，deepen 链承接。
   - version: 1
     date: 2026-12-13
     note: 首版（add-domain-blueprints-lex 卡 1.4）：按 domains.json bench 条目（:895-1145）与 law-bench 注解（market-annotations.json:16227/16389/16524）起草 6 条故事、12 个验收场景；MCP 批量读批次/单元有注解支撑标 ready，列出批次/按域下钻/按域配置/三域对比只有注解无回执标 draft；market-catalog 描述的合同工具面与注解的评测工具语义不一致记入注释，不写 links.changes（白名单只含本文件，接线归规划岗回合）

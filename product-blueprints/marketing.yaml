@@ -58,7 +58,7 @@
 # 卡 1.1 的 9 缺口领域之一；tasks.yaml 1.1 / proposal.md gap=marketing）。进入通道、人确认是唯一
 # 写门见 product-blueprints/README.md；agent 不直写正式产品，本稿待人对口采用。
 schema: product-blueprint/v1
-version: 2
+version: 3
 updated: 2026-12-15
 
 vision: >-
@@ -256,7 +256,87 @@ user_stories:
         when: 对名录内某公司取该垂类序列，或对名录外实体取该垂类序列
         then: '目标行为——名录内公司返回其序列；名录外实体被明确拒绝并提示改用通用 read / read_series，不返回空序列冒充「该实体无数据」。本仓无序列回执，本场景不可判过'
 
+  # ── 信号链与失败面（2026-12-15 补：dossier boundaries 的出口层失败、
+  #    quickstart 的信号检索与战役回查此前缺可判故事）──────────────────────
+
+  - id: us-mkt-quickstart-signal-search
+    title: quickstart 一句话找最近的境外采购信号
+    as_a: 营销运营
+    i_want: 说一句「找最近的境外采购信号，列出来源与时间」就得到信号清单
+    so_that: 第一次使用不用学查询语法
+    status: ready
+    roles: [r-marketing-ops, r-agent]
+    domains: [marketing]
+    acceptance:
+      - id: acc-mkt-qs-1
+        given: dossier.quickstart 的 demo 语句（domains.json marketing）
+        when: 按 demo 提问
+        then: 返回信号清单，每条带来源与时间（与 us-mkt-overseas-signals 的取数面一致）
+      - id: acc-mkt-qs-2
+        given: 出口层当前不可用
+        when: 按同一语句提问
+        then: 明确说出口层失败及其影响范围，不返回空清单冒充「没有信号」
+
+  - id: us-mkt-egress-failure-visible
+    title: 出口层失败可见，不静默吞成空结果
+    as_a: 营销运营
+    i_want: 境外信号取回失败时看到明确的失败态与重试时机
+    so_that: 「没有信号」和「取不到」永远分得清（boundaries 第一条：可能延迟或失败）
+    status: draft
+    roles: [r-marketing-ops, r-agent]
+    domains: [marketing]
+    acceptance:
+      - id: acc-mkt-eg-1
+        given: 出口层超时
+        when: 请求境外信号
+        then: 返回明确失败态（含哪一跳失败），区别于「查询成功但无结果」
+      - id: acc-mkt-eg-2
+        given: 一次出口失败后的重试
+        when: 出口层恢复后重跑同一查询
+        then: 拿到信号，且失败期间的查询不产生半截线索
+
+  - id: us-mkt-campaign-review
+    title: 战役可回查——线索按战役归组，复盘有读数
+    as_a: 营销运营
+    i_want: 按战役回查它从信号带来的线索与跟进状态
+    so_that: 复盘「这条链路值不值」有一屏读数（outcomes 第一条）
+    status: draft
+    roles: [r-marketing-ops]
+    domains: [marketing]
+    acceptance:
+      - id: acc-mkt-rev-1
+        given: 信号已转成线索并关联战役（us-mkt-signal-to-lead-campaign 的上游）
+        when: 打开某战役
+        then: 列出该战役的线索数与各自状态（新/跟进中/关闭）
+      - id: acc-mkt-rev-2
+        given: 某线索从一个战役改归另一个
+        when: 回查两个战役
+        then: 归组随之更新且历史归属可查，不丢失原始关联记录
+
+  - id: us-mkt-inquiry-handoff
+    title: 访客咨询从落地页客服台进队列，不落空
+    as_a: 访客
+    i_want: 在落地页点客服台说出需求后，确认它进了对接队列
+    so_that: 咨询不会只留在聊天窗口里没人接（outcomes 第三条）
+    status: draft
+    roles: [r-inquirer, r-marketing-ops]
+    domains: [marketing]
+    acceptance:
+      - id: acc-mkt-inq-1
+        given: 公开落地页与其客服台入口（us-mkt-landing-page 的上游）
+        when: 访客提交一条咨询
+        then: 返回可核的受理编号，营销侧队列出现该条（含来源页）
+      - id: acc-mkt-inq-2
+        given: 咨询提交后的对接队列
+        when: 运营处理后
+        then: 状态可回写（已联系/已转线索），访客侧凭编号可查状态
+
+
 history:
+  - version: 3
+    date: 2026-12-15
+    note: >-
+      补 4 条信号链与失败面故事（quickstart 信号检索 / 出口层失败可见 / 战役回查 / 咨询交接），锚 dossier quickstart、boundaries 与 outcomes 三条。depthGap 6→2。
   - version: 2
     date: 2026-12-15
     note: 深度增补 4 条故事（覆盖自述 / 名字→实体 / 已核验概念读数 / 三垂类名录与序列），落 depthGap 10→6；四条全 draft，证据锚 market-annotations.json 逐工具注解、无带日期回执故不写 ready；由 deepen-marketing 卡 1.1 承接（用户 goal：按领域深度优化蓝图）

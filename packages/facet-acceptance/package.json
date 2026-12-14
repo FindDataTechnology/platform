@@ -1,0 +1,21 @@
+{
+  "name": "@finddatatechnology/facet-acceptance",
+  "version": "1.0.0",
+  "description": "Acceptance vocabulary + evaluator: card criteria kinds, normalizers, and deterministic judge — split from facet so paas/task-flow can depend on it without pulling facet's market surface.",
+  "type": "module",
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
+  "main": "./src/acceptance.js",
+  "exports": {
+    ".": "./src/acceptance.js"
+  },
+  "files": [
+    "src",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=22.5.0"
+  }
+}

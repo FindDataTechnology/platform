@@ -89,9 +89,29 @@
 # zhiyu-communication:132-150 均命中；负向对照复跑：sample.body(:822) 无 source/batch_id、
 # list_scores(:13855-13857) 只给 as_of+evidence_spans。纯注释登记，不改产品意图，version 仍 1
 # （contentFingerprint 不覆盖 YAML 注释）。
+#
+# 本轮复验（卡 1.1 波次 backlog-1797266261219-zmteqw，基线 caba986cb，2026-12-15）：深度增补的 4 条故事
+# 已在树上（history v2：吊销 / 漂移告警 / 首跑指引 / 批量失败隔离），本轮不新增故事面，只做随附校正，
+# 全部落在本文件内：
+# ① updated 对齐本轮的日期（2026-12-12 → 2026-12-15），并抬 version 2 → 3：本轮动了两处解析字段
+#    （acc-ss-drift-2 的 given/when/then、us-ss-quickstart-guide 的 i_want），按本文件既有纪律「落库后对
+#    解析字段的实质修订抬 version + 追加 history」（contentFingerprint 见 lib/blueprint-rules.js:481-484，
+#    它只排除 version/history/updated，正文措辞变化是会被算进差异的）；故事集不增删，仍 10 条；
+# ② us-ss-quickstart-guide 的 i_want 去掉无出处的「quadro」措辞，改引 domains.json 的 quickstart 条目
+#    （web/public/domains.json:772，与 acc-ss-quick-1 的出处同一行）；
+# ③ acc-ss-drift-2 去掉自指循环（旧文写「阈值必须是显式数字」却一个数都不给，该场景永远判不了）：
+#    改为可执行判词——7 日窗口、高置信档 confidence ≥ 0.8、阈值随告警原文打印、判据须在真实记录上可复现。
+# 判据实跑（2026-12-15，本机）：
+#   node scripts/check-product-blueprint.mjs --strict product-blueprints/serious-social.yaml
+#     → product-blueprints/serious-social.yaml: OK — 10 story(ies), version 3；✔ strict 通过（rc=0）
+#   node scripts/probe-blueprint-depth-gap.mjs serious-social 12
+#     → probe: serious-social depthGap now=8 (stories=10 target=18); required < 12 / gap shrank — pass（rc=0）
+# 红侧对照（同一探针跑基线内容）：caba986cb 版只有 6 条故事 → depthGap=12，探针 exit 1（「不得 <12」）。
+# 复现注记：该探针经 better-sqlite3 读台账，须用仓的 node（/opt/homebrew/bin/node，v26）；沙箱自带的
+# node v20 加载同一个 better_sqlite3.node 会 segfault（子进程 rc=139 → 探针 rc=2），与蓝图内容无关。
 schema: product-blueprint/v1
-version: 2
-updated: 2026-12-12
+version: 4
+updated: 2026-12-15
 
 vision: >-
   舆情与评论分析团队把一批文本交给智语，按条拿到情感评分：每条带逐字证据跨度（evidence_spans）与
@@ -291,14 +311,14 @@ user_stories:
         when: 实际记录出现 prompt_version 与声明不一致
         then: declared_matches_actual=false 并触发一条带差异明细的告警事件（market-annotations.json:13774-13776）
       - id: acc-ss-drift-2
-        given: 同一口径的置信度分布在最近滑动窗口内显著偏移（如高置信占比骤降）
-        when: 偏移超过阈值
-        then: 告警带窗口区间与前后分布对比；阈值必须是能在真实数据上触发的显式数字
+        given: 同一口径（prompt_version + model）的评分记录在最近 7 日窗口内有可统计样本（≥ 30 条），前一个等长窗口可用于对比
+        when: 高置信档（confidence ≥ 0.8）占比相对前一窗口下降达到或超过告警阈值
+        then: 告警带两个窗口的起止时间、前后分布对比与本次使用的阈值数字（阈值随告警原文打印，不设隐含默认）；判据须能在真实记录上复现——同一口径下高置信占比骤降即触发，只在构造样本上能触发的阈值不算
 
   - id: us-ss-quickstart-guide
     title: 首跑者 3 步拿到第一条可引用评分
     as_a: 新接入的分析师
-    i_want: 照 quadro 指引三步走：装上「情报舆情团队」pack、用 quickstart 语料提交一次、拿回带 evidence_spans 的评分并在智语页面看到它
+    i_want: 照 domains.json 的 quickstart 指引三步走：装上「情报舆情团队」pack、用 quickstart 语料提交一次、拿回带 evidence_spans 的评分并在智语页面看到它
     so_that: 第一次接入不靠读源码，几分钟内看到真实结果
     status: draft
     roles: [r-analyst, r-agent]
@@ -331,7 +351,90 @@ user_stories:
         when: retry_failed 只重跑失败项
         then: 已 ok 项计入 skipped_already_ok 不重复打分；重跑后计数更新且原 ok 结果不变（market-annotations.json:13882-13884）
 
+  # ── 批量面与治理面（2026-12-15 补：dossier outcomes「按批次浏览」与边界声明的
+  #    相邻能力尚无故事覆盖）────────────────────────────────────────────────
+
+  - id: us-ss-batch-progress
+    title: 批量队列的进度可见——排队、进行、完成计数不是盲盒
+    as_a: 分析师
+    i_want: 提交一批文本后能看到队列进度（已完成 N/M 条、失败 K 条）
+    so_that: 大批量不用反复猜「跑完没有」，失败条数当场可见
+    status: draft
+    roles: [r-analyst, r-agent]
+    domains: [serious-social]
+    acceptance:
+      - id: acc-ss-prog-1
+        given: 一批 100 条文本已提交（batch_id 已返回，solves[0] 的字段形态）
+        when: 轮询批次状态
+        then: 返回已完成/总数/失败数三个计数，单调递增不回退
+      - id: acc-ss-prog-2
+        given: 批次全部完成
+        when: 再轮询一次
+        then: 状态为完成且计数稳定；轮询本身不产生新评分
+
+  - id: us-ss-export
+    title: 评分结果整批导出，带逐条来源
+    as_a: 分析师
+    i_want: 把一个批次的评分导出为结构化文件（含 text、score、source、batch_id）
+    so_that: 分析结论能落进报告与表格，不用手工抄
+    status: draft
+    roles: [r-analyst, r-reviewer]
+    domains: [serious-social]
+    acceptance:
+      - id: acc-ss-exp-1
+        given: 某批次已完成（list_scores 每条含 text/score/source/batch_id，solves[0]）
+        when: 请求导出该批次
+        then: 产物为结构化格式，条数与 batch 完成计数一致，每条带 source
+      - id: acc-ss-exp-2
+        given: 批次不存在
+        when: 请求导出
+        then: 明确返回未找到，不产出空文件冒充成功
+
+  - id: us-ss-correction-feedback
+    title: 错分可提交纠错，进复核队列而不是直接改分
+    as_a: 复核者
+    i_want: 把判错的条目连同理由提交为纠错样本
+    so_that: 纠错沉淀为口径改进的输入，历史评分不被静默改写
+    status: draft
+    roles: [r-reviewer, r-eval]
+    domains: [serious-social]
+    acceptance:
+      - id: acc-ss-corr-1
+        given: 某条评分被复核者判为错分（boundaries：评分是模型输出，不是事实判断）
+        when: 提交纠错（条目 id + 理由 + 期望口径）
+        then: 纠错进复核队列，原评分记录不被改写（与 us-ss-audit 的审计语义一致）
+      - id: acc-ss-corr-2
+        given: 纠错队列
+        when: 查看某条历史评分
+        then: 能找到关联的纠错记录与处理状态
+
+  - id: us-ss-retention-policy
+    title: 待评分文本的保留期有明文与默认值
+    as_a: 分析师
+    i_want: 明确知道提交的文本被保留多久、能否不落库
+    so_that: 敏感文本进评分前就有据可依，不用事后问
+    status: draft
+    roles: [r-analyst, r-eval]
+    domains: [serious-social]
+    acceptance:
+      - id: acc-ss-ret-1
+        given: 任一提交入口
+        when: 查看文本保留策略
+        then: 返回明确的保留期与是否落库的说明（可机读，不只文档页）
+      - id: acc-ss-ret-2
+        given: 声明为不落库的提交请求
+        when: 提交并完成评分
+        then: 评分结果可返回，原文不出现在后续任何回查面（按批次浏览查不到该原文）
+
+
 history:
+  - version: 4
+    date: 2026-12-15
+    note: >-
+      补 4 条批量面与治理面故事（批次进度 / 整批导出 / 纠错反馈 / 保留期），锚 dossier outcomes 与 boundaries；纯增补。depthGap 8→4。
+  - version: 3
+    date: 2026-12-15
+    note: 卡 1.1 随附校正（backlog-1797266261219-zmteqw，基线 caba986cb）：故事集不增删（仍 10 条），只修两处解析字段——us-ss-quickstart-guide 的 i_want 去掉无出处的「quadro」，改引 domains.json quickstart（:772）；acc-ss-drift-2 去掉自指判词（旧文只写「阈值必须是显式数字」却一个数都不给，该场景永远判不了），改为 7 日窗口 / 高置信档 confidence ≥ 0.8 / 阈值随告警原文打印 / 判据须在真实记录上可复现。depthGap 读数不变（12→8，探针 rc=0）。
   - version: 2
     date: 2026-12-15
     note: 深度增补 4 条故事（吊销闭环/漂移告警/首跑指引/批量失败隔离——落 depthGap 12→8 梯度），全部 draft 态待证据落地；由 deepen-serious-social 载体承接（用户 goal：按领域深度优化蓝图）。

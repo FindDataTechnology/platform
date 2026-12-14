@@ -22,5 +22,9 @@
   {
     "code": "dashboard_escape",
     "reason": "Defense-in-depth path assertion (lib/pack-dashboard-spec.js:421): refuses to write a dashboard asset outside its root. Unreachable when plan validation passed (which rejects traversal); if it ever fires it is a server bug surfaced in logs, not a client-facing error (facet dashboard lane, 2026-12-11)."
+  },
+  {
+    "code": "TURN_TIMEOUT",
+    "reason": "Test fixture only (server/tide-dispatch.burn.test.js): simulates a runner-side deadline rejection to exercise the burn classifier. The production runner throws 'facet chat timed out' text, not this code; never reaches an HTTP response."
   }
 ]

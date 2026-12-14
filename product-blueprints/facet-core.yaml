@@ -4,7 +4,7 @@
 # 三条进入通道：AI 共创产草稿 → 人采用；人直接改本文件（strict 机检兜底）；
 # agent 提议进提案箱，人确认后才写入。人确认是唯一写门。
 schema: product-blueprint/v1
-version: 19
+version: 21
 updated: 2026-12-15
 
 vision: >-
@@ -172,6 +172,56 @@ user_stories:
 # ac-oct-2 判据的存量命中分类清单（机器读：test/facet-plugin-host.test.mjs 的
 # blueprintAllowlist() 解析本块）。词面 grep 会命中同形异义（hosted session 功能名、
 # self-hosted 文案），每一条都须在此逐行分类；新增命中未分类即 CI 红。
+  - id: us-facet-acp-conversation
+    title: facet 有 ACP 会话与富对话渲染——参照 Orca/Hermes 的 agent 运行时形态
+    as_a: 单机用户
+    i_want: facet 自己的对话面直接跑 ACP 会话（claude/codex/doubao/hermes 等任意已装 agent），渲染不止纯文本：思考轨迹、工具调用树（含子代理嵌套）、流式 markdown、会话切换，形态参照 Orca/Hermes 的 TUI 而非照搬 Zed 编辑器
+    so_that: 用户的 agent 会话不再散落在各家 CLI 里；facet 是统一入口（ACP 是通路，Orca/Hermes 是形态参照——两者都有 ACP 能力且目标是 agent 运行时，不是编辑器）
+    status: ready
+    roles: [r-solo]
+    domains: [facet]
+    links:
+      changes:
+        - facet-acp-conversation-surface
+    acceptance:
+      - id: A1
+        given: 本机装了至少一个 ACP agent（catalog 可发现）
+        when: 在 facet 对话面选择该 agent 发一轮消息
+        then: "会话经 ACP 协议跑通；回复流式渲染（程序化验证：首字节到末尾至少 2 次增量更新），不是一次性整段"
+      - id: A2
+        given: 一轮回复里 agent 调用了 ≥1 个工具（含嵌套子任务）
+        when: 渲染该轮
+        then: "工具调用渲染为可折叠轨迹（名称/参数摘要/结果状态/耗时），思考内容与正文分区显示；负例：无工具轮次不渲染空轨迹块"
+      - id: A3
+        given: 两个不同 cwd 的会话历史
+        when: 在会话切换器里切换
+        then: "每个会话的完整轮次（含工具轨迹）按 cwd 分组恢复；切换不丢未完成回合的状态"
+
+  - id: us-facet-task-dashboard
+    title: facet 的 packs 与 lane/任务面可交互——看板不只是读数，能干活
+    as_a: 操作者
+    i_want: facet 看板的任务/lane 面能直接操作：查看卡详情与事件流、追问续会话（tide ask 等价物）、取消/复活卡、按 change 聚合视图、CLI 同一能力（facet task/lane 子命令）；数据面与 tide 台账同源
+    so_that: 人在看板上看到异常卡时不用切回终端敲 tide 命令；CLI 与看板是同一能力的两个面（用户 12-15：「packs 和 lane 等任务处理机制的 dashboard 和 cli 交互要增强」）
+    status: ready
+    roles: [r-solo]
+    domains: [facet]
+    links:
+      changes:
+        - facet-task-dashboard-interaction
+    acceptance:
+      - id: A1
+        given: 一张 running 或 blocked 的卡
+        when: 在看板点击该卡
+        then: "显示卡详情（acceptance、白名单、runCwd、事件时间线）；能执行至少两个动作（追问续会话 / 取消），动作落台账留审计事件"
+      - id: A2
+        given: 同一台机器
+        when: 在 CLI 跑 facet task 子命令（list/show/ask/cancel 等价物）
+        then: "与看板显示同一数据源（tide 台账）；同一动作经 CLI 执行在看板可见（事件流一致）"
+      - id: A3
+        given: lane 面
+        when: 查看 lane 状态
+        then: "按 change 聚合显示（每 lane：卡态分布、最近事件、存活状态）；负例：无 lane 的 change 不显示空分组"
+
   - id: us-facet-paas-line-boundary
     title: facet 与 paas 是两个产品，耦合有边界账、可以分开出片
     as_a: 产品拥有者
@@ -317,7 +367,27 @@ allowlist:
     class: "doc-comment"
 
 
+  - file: "facet/tide-human-board.js"
+    text: "* Resolve a hosted caller's scope from the real fleet registry + tide ledger."
+    class: "doc-comment"
+  - file: "facet/tide-overview-routes.js"
+    text: "// tide-board-per-operator 1.1: hosted callers see only their own fleets."
+    class: "doc-comment"
+  - file: "facet/tide-overview-routes.js"
+    text: "// A hosted identity's ledger scope. An explicit fleet/change that is not the"
+    class: "doc-comment"
+
+  - file: "facet/tide-human-board.js"
+    text: "* A hosted identity sees ONLY its own fleets' waves/tasks; admins see all."
+    class: "doc-comment"
+
 history:
+  - version: 21
+    date: 2026-12-15
+    note: 新增 us-facet-acp-conversation（ACP 会话+富渲染，参照 Orca/Hermes 非 Zed）+ us-facet-task-dashboard（packs/lane 看板与 CLI 可交互）——用户 goal 四条线之二。
+  - version: 20
+    date: 2026-12-15
+    note: allowlist 补 tide-board-per-operator 1.1 交付的三处 hosted 注释（ac-oct-2 新宿主词分类）。
   - version: 19
     date: 2026-12-15
     note: 新增 us-slot-policy-shared-plane（用户判断：槽位机制应是 facet 与 pack 的共有机制——facet 配比例数量、pack 在其下排准入顺序）+ 反向登记 facet-slot-policy-by-pack。

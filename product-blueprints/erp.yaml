@@ -17,7 +17,7 @@
 # - status.kind=available / last_verified=2026-11-30；evidence public_ok=true 2026-12-06
 
 schema: product-blueprint/v1
-version: 2
+version: 3
 updated: 2026-12-15
 
 vision: >-
@@ -190,7 +190,87 @@ user_stories:
         when: 尝试过账或修改分录（写操作）
         then: 目标行为——写操作被明确拒绝（权限错误/403）且账簿数据不变；仓内无只读拒绝回执，拿到前本场景不可判过
 
+  # ── 账本边界与模板面（2026-12-15 补：dossier boundaries 的资金边界负例、
+  #    行业模板可用性与开票边界此前无故事）────────────────────────────────
+
+  - id: us-erp-no-funds-negative
+    title: 资金池/代收代付类请求被明确拒绝
+    as_a: 财务
+    i_want: 有人试图让系统执行资金归集或分账时，得到明确拒绝并指向持牌通道
+    so_that: 「资金走持牌通道」的边界（boundaries 第一条）有可判负例
+    status: draft
+    roles: [r-finance, r-operator]
+    domains: [erp]
+    acceptance:
+      - id: acc-erp-nf-1
+        given: 任一租户的账本环境（boundaries：不提供资金池、代收代付或分账执行）
+        when: 请求资金归集/代收代付/分账执行
+        then: 明确拒绝并说明资金须走持牌通道，账本不产生对应分录
+      - id: acc-erp-nf-2
+        given: 同一账本
+        when: 回查被拒请求前后的科目余额
+        then: 余额与分录均无变化，拒绝无副作用
+
+  - id: us-erp-template-switch
+    title: 行业模板切换后科目与规则成套生效
+    as_a: 运营
+    i_want: 把演示租户从跨境模板换成餐饮模板，科目表与过账规则成套切换
+    so_that: 换行业不是逐条改科目（outcomes 第二条）
+    status: draft
+    roles: [r-operator, r-finance]
+    domains: [erp]
+    acceptance:
+      - id: acc-erp-ts-1
+        given: 演示租户当前为跨境模板（dossier boundaries：模板覆盖跨境/餐饮/仓配）
+        when: 切换到餐饮模板
+        then: 科目表与过账规则成套变化，旧模板专有科目被明确处置（保留余额或迁移，二选一写清）
+      - id: acc-erp-ts-2
+        given: 切换前已有历史分录
+        when: 切换后回查历史科目余额
+        then: 历史分录不被改写；新模板只影响切换后的过账
+
+  - id: us-erp-invoicing-out-of-scope
+    title: 开票/税务申报请求被明确指向域外
+    as_a: 财务
+    i_want: 请求开票或税务申报时被明确告知不在本域
+    so_that: 「开票/税务申报不自研、当前不提供」（boundaries 第二条）不靠文档口头说
+    status: draft
+    roles: [r-finance, r-agent]
+    domains: [erp]
+    acceptance:
+      - id: acc-erp-inv-1
+        given: 账本任一环境
+        when: 请求开票或税务申报动作
+        then: 明确拒绝并说明不属本域，不生成开票单据或申报草稿
+      - id: acc-erp-inv-2
+        given: 一篇引用 ERP 能力的外部说明
+        when: 对照实际工具面
+        then: 说明与工具面无冲突（不宣称开票能力）；冲突时以工具面为准并有责任人修正
+
+  - id: us-erp-demo-tenant-replay
+    title: 演示租户从空账本重放初始化
+    as_a: 运营
+    i_want: 把演示租户重置为初始状态并重放初始化脚本，结果每次一致
+    so_that: 对外演示与验收有可重复的起点（quickstart 的演示租户形态）
+    status: draft
+    roles: [r-operator, r-agent]
+    domains: [erp]
+    acceptance:
+      - id: acc-erp-rp-1
+        given: 演示租户已有若干流水（quickstart demo 的上游）
+        when: 重置并重放初始化
+        then: 科目余额回到初始值，重放两次的余额读数逐项一致
+      - id: acc-erp-rp-2
+        given: 非演示租户
+        when: 发起同样重置
+        then: 被拒绝（重置只作用于演示租户），真实租户账本无变化
+
+
 history:
+  - version: 3
+    date: 2026-12-15
+    note: >-
+      补 4 条边界与模板面故事（资金边界负例 / 模板成套切换 / 开票域外指向 / 演示租户可重放），锚 dossier boundaries 三条与 quickstart。depthGap 5→1。
   - version: 2
     date: 2026-12-15
     note: >-
