@@ -12,6 +12,7 @@
 
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import path from "node:path";
+import { load as loadYaml } from "js-yaml";
 
 /**
  * Extract domains covered by product-blueprints' uses.domains sections.
@@ -87,9 +88,19 @@ export function claimedDomainsFromPlans({ repoRoot }) {
  */
 export function blueprintGapScan({ domains, blueprints, claimedDomains }) {
   const covered = new Set();
+  const storyGaps = []; // stories with no backing change, per blueprint
   for (const bp of blueprints) {
     const bpDomains = bp?.uses?.domains ?? [];
     for (const d of bpDomains) covered.add(d);
+    // A story with an empty links.changes can never climb to verified — the
+    // aggregator needs a carrier change's gate evidence. Surfaced as a METRIC
+    // (not a gate): the proposer pump consumes it to plan carrier changes,
+    // one blueprint at a time (2026-12-14, user「以后要依靠 tide 进行优化迭代」).
+    const stories = Array.isArray(bp?.user_stories) ? bp.user_stories : [];
+    const unlinked = stories.filter((st) => !(Array.isArray(st?.links?.changes) && st.links.changes.length > 0));
+    if (unlinked.length > 0) {
+      storyGaps.push({ product: bp?.product ?? bp?.file ?? "?", total: stories.length, unlinked: unlinked.length, stories: unlinked.map((st) => st?.id).filter(Boolean) });
+    }
   }
 
   const claimedSet = new Set(claimedDomains);
@@ -104,6 +115,7 @@ export function blueprintGapScan({ domains, blueprints, claimedDomains }) {
     gaps, // preserves domains.json order
     covered: [...covered].sort(),
     claimed: [...claimedSet].sort(),
+    storyGaps, // metric: per-blueprint stories without carriers
   };
 }
 
@@ -133,25 +145,14 @@ export function loadBlueprints({ repoRoot }) {
   const blueprints = [];
   for (const f of files) {
     try {
-      const content = readFileSync(path.join(bpDir, f), "utf8");
-      // Parse uses: block
-      const usesMatch = content.match(/^uses:\n(?:[ \t]+.*\n)*/m);
-      if (!usesMatch) {
-        blueprints.push({});
-        continue;
-      }
-      const usesBlock = usesMatch[0];
-      const domainsMatch = usesBlock.match(/domains:\n((?:[ \t]+-[ \t]+\S+\n)+)/);
-      if (!domainsMatch) {
-        blueprints.push({ uses: {} });
-        continue;
-      }
-      const domainLines = domainsMatch[1].trim().split("\n");
-      const domains = domainLines.map((l) => l.replace(/^[ \t]*-\s*/, "").trim()).filter(Boolean);
-      blueprints.push({ uses: { domains } });
+      // Real YAML parse (was a text regex on the uses: block): the story-carrier
+      // metric needs user_stories[].links, which a regex cannot carry reliably.
+      // js-yaml is a dev-tree dep of this repo (inlined in bundles elsewhere).
+      const doc = loadYaml(readFileSync(path.join(bpDir, f), "utf8"));
+      blueprints.push({ ...doc, file: f, product: doc?.product ?? f.replace(/\.ya?ml$/, "") });
     } catch (e) {
       console.warn(`[blueprint-gap-scan] Failed to parse ${f}: ${e.message}`);
-      blueprints.push({});
+      blueprints.push({ file: f });
     }
   }
   return blueprints;
