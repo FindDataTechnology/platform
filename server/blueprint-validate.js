@@ -283,10 +283,10 @@ export function memberClosureFindings(content) {
 
 // ── Manifest 组装与全链校验 ────────────────────────────────────────────────
 
-// Acceptance vocabulary + normalizer now live in facet (facet/acceptance) — the
-// single source of truth that tide (built on facet) also imports. Re-exported so
-// blueprint-side importers keep working.
-import { MACHINE_ASSERTION_KINDS, TRIAL_ASSERTION_KINDS, JUDGE_ASSERTION_CAP, normalizeAcceptance } from "../facet/acceptance/acceptance.js";
+// Acceptance vocabulary + normalizer now live in the facet-acceptance package
+// (packages/facet-acceptance) — the single source of truth that tide (built on
+// facet) also imports. Re-exported so blueprint-side importers keep working.
+import { MACHINE_ASSERTION_KINDS, TRIAL_ASSERTION_KINDS, JUDGE_ASSERTION_CAP, normalizeAcceptance } from "../packages/facet-acceptance/src/acceptance.js";
 export { MACHINE_ASSERTION_KINDS, TRIAL_ASSERTION_KINDS, JUDGE_ASSERTION_CAP, normalizeAcceptance };
 
 // 铸造时喂给既有校验器的 manifest：名字取场景中文主名（类型由「集群模板」

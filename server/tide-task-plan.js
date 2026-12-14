@@ -45,7 +45,7 @@
 import { readFileSync, existsSync } from "node:fs";
 import path from "node:path";
 import yaml from "js-yaml";
-import { CARD_ASSERTION_KINDS } from "../facet/acceptance/acceptance.js";
+import { CARD_ASSERTION_KINDS } from "../packages/facet-acceptance/src/acceptance.js";
 import { TIDE_GATE_CHECKS } from "./tide-task-fields.js";
 import { KNOWN_HARNESSES, KNOWN_HARNESS_MODELS, harnessKnowsModel, canonicalHarness } from "../scripts/lib/harness-models.mjs";
 // One definition of "this check satisfies its slot" — the same predicate the
@@ -185,7 +185,7 @@ export function formatTaskPlanErrors(errors = []) {
  * because tasks.md names the command. But the transport into a card keeps
  * exactly `{id, kind, target, expect, rubric}` (server/run-card-bridge.js
  * criterionOf) and the evaluator runs `assertion.target`
- * (facet/acceptance/acceptance.js machineAssertionPasses) — so an entry that
+ * (the facet-acceptance package's machineAssertionPasses) — so an entry that
  * only spells `command:` loses it at registration and command-succeeds then
  * silently judges the WORKER TURN's exit code instead of running anything
  * (measured 2026-12-12: tpo 1.1 failed two gate rounds on three command cards

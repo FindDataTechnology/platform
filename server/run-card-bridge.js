@@ -10,7 +10,7 @@
 // attribution ride along so the round trip is lossless. A session id is an
 // executor address, not task identity, so it is deliberately not exported.
 
-import { CARD_ASSERTION_KINDS, normalizeCardAcceptance } from "../facet/acceptance/acceptance.js";
+import { CARD_ASSERTION_KINDS, normalizeCardAcceptance } from "../packages/facet-acceptance/src/acceptance.js";
 
 function criterionOf(item) {
   const out = { id: item.id, kind: item.kind };
