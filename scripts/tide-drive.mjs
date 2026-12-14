@@ -689,13 +689,18 @@ async function main() {
     // A change with a plan file but ZERO ledger rows can never be seen by the
     // pool round (it reads the ledger). Without ignition, proposer-filed
     // changes sit unregistered forever (b7 18:12, add-domain-blueprints-lex).
+    // Legacy md-only changes (tasks.md, no tasks.yaml) count too: the runner
+    // already dispatches them (whole change = one card, tick acceptance), but
+    // this inventory used to scan tasks.yaml alone — 14 in-flight legacy
+    // changes with zero rows were invisible to EVERY round (measured 2026-12-14).
     const ledgerChanges = new Set(sql("SELECT DISTINCT change_id FROM task_ledger WHERE change_id IS NOT NULL"));
     const dir = path.join(REPO, "openspec", "changes");
     const planChanges = existsSync(dir)
       ? readdirSync(dir, { withFileTypes: true })
           .filter((d) => d.isDirectory())
           .map((d) => d.name)
-          .filter((name) => existsSync(path.join(dir, name, "tasks.yaml")))
+          .filter((name) => existsSync(path.join(dir, name, "tasks.yaml"))
+            || (existsSync(path.join(dir, name, "tasks.md")) && !archivedOf(name)))
           .filter((name) => !ledgerChanges.has(name))
       : [];
     changeIds = planChanges;
