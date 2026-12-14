@@ -602,10 +602,38 @@ export function commitDelivery({
   const base = { skipped: plan.skipped, subject: plan.subject, gateVerdict };
   if (plan.files.length === 0) return { committed: false, reason: "nothing_whitelisted", ...base };
   try {
+    // A worktree left mid-merge (spawn-time merge stopped on a conflict) makes
+    // every pathspec commit illegal: "fatal: cannot do a partial commit during
+    // a merge". The lane's own delivery would fail forever (measured
+    // 2026-12-14: tide-legacy-card-supersede --1.1). Conclude the merge first
+    // when the index has no conflicts left; a still-conflicted index is an
+    // honest refusal. The concluded merge commit may itself carry the staged
+    // delivery files — then there is nothing further to commit.
+    let mergeSha = null;
+    try {
+      exec("git", ["-C", cwd, "rev-parse", "-q", "--verify", "MERGE_HEAD"], { stdio: "ignore" });
+      let conflicted = "";
+      try {
+        conflicted = String(exec("git", ["-C", cwd, "diff", "--name-only", "--diff-filter=U"], { encoding: "utf8" }) ?? "").trim();
+      } catch { conflicted = "?"; }
+      if (conflicted) return { committed: false, reason: "merge_conflicts_unresolved", files: [], ...base };
+      exec("git", [
+        "-C", cwd,
+        "-c", `user.name=${DELIVERY_IDENTITY.name}`,
+        "-c", `user.email=${DELIVERY_IDENTITY.email}`,
+        "-c", "commit.gpgsign=false",
+        "commit", "-q", "--no-verify", "--no-edit",
+      ], { encoding: "utf8" });
+      mergeSha = String(exec("git", ["-C", cwd, "rev-parse", "--short", "HEAD"], { encoding: "utf8" }) ?? "").trim();
+    } catch { /* not merging (or conclude failed) — the normal path below runs */ }
     exec("git", ["-C", cwd, "add", "-A", "--", ...plan.pathspec], { encoding: "utf8" });
     const staged = String(exec("git", ["-C", cwd, "diff", "--cached", "--name-only", "-z", "--", ...plan.pathspec], { encoding: "utf8" }) ?? "")
       .split("\0").map((s) => s.trim()).filter(Boolean);
-    if (staged.length === 0) return { committed: false, reason: "nothing_staged", ...base };
+    if (staged.length === 0) {
+      // The delivery files were carried by the merge-conclude commit itself.
+      if (mergeSha) return { committed: true, sha: mergeSha, files: plan.files, skipped: plan.skipped, subject: plan.subject, gateVerdict, via: "merge-conclude" };
+      return { committed: false, reason: "nothing_staged", ...base };
+    }
     const body = [
       `worker 未提交（tide-worker-commit-discipline / 裁决 A）`,
       `gate: ${gateVerdict}${gate?.codeableVerified === true ? "（codeable 已验）" : ""}${ciPending ? "（ci-only pending：env_gated_pending 同源放行）" : ""}`,
