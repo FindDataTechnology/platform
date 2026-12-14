@@ -13,7 +13,7 @@
 # 只含本文件；单侧挂链接会让 `check-product-blueprint changes --strict` 判红。
 # 故事↔change 的接线留给后续卡（补各 change proposal 的 stories: 后在此登记）。
 schema: product-blueprint/v1
-version: 25
+version: 26
 updated: 2026-12-15
 
 vision: >-
@@ -391,6 +391,30 @@ user_stories:
         when: 读台账
         then: "卡的可审计面（created/claimed/gate/settled 事件）与全流程卡完全一致；不存在只有全流程卡才有的审计字段缺位"
 
+  - id: us-tide-timeout-means-burn-not-clock
+    title: 回合超时是干烧探测，不是钟表处决——有进度就续跑
+    as_a: 操作者
+    i_want: 实施/评审/验证卡的回合超时前先看进度（白名单文件变化/新提交）；无进度 = 干烧或系统问题，判 turn_timeout；有进度 = 正常慢活，SIGTERM 收尾当前回合后用续跑提示（含上轮末尾输出）自动续一轮，有界（总轮数上限），进度不丢
+    so_that: 中等体量的卡不再因 20 分钟死线整轮白跑（实测 12-15：slot-policy 1.1 两轮超时各丢弃大半进度，lane 树里 10.9K 测试文件+两处源码修改全废）；干烧仍被抓住——判据是「无进度」而非「到点」
+    status: ready
+    roles: [r-operator]
+    links:
+      changes:
+        - tide-timeout-burn-detection
+    acceptance:
+      - id: A1
+        given: 一张实施卡的回合在死线时刻已产生白名单文件变化或新提交
+        when: 死线到达
+        then: "当前回合被 SIGTERM 收尾，续跑一轮（prompt 含上轮末尾输出与已改文件），台账记 turn.continued 事件；总轮数未超上限前不结算 incomplete"
+      - id: A2
+        given: 一张实施卡的回合在死线时刻零文件变化零提交
+        when: 死线到达
+        then: "结算 turn_timeout（干烧/系统问题），不续跑；evidence 含进度采样（窗口内文件/提交数=0）"
+      - id: A3
+        given: 有进度续跑累计达到轮数上限
+        when: 最后一轮仍超时
+        then: "如实结算 incomplete，evidence 列出每轮进度（哪轮改了什么），不伪造完成"
+
   - id: us-tide-supersede-retires-ghosts
     title: 被分卡取代的旧形态卡自动退役，且不得误伤活卡
     as_a: 操作者
@@ -664,6 +688,9 @@ user_stories:
         then: "逐条列出 archived→done 的修正与 elsewhere/superseded/orphaned 分类；--apply 只改台账不改仓库，且每处改动有事件"
 
 history:
+  - version: 26
+    date: 2026-12-15
+    note: 新增 us-tide-timeout-means-burn-not-clock（用户判断：超时该是干烧判断而非时间处决，有进度直接续跑）+ 反向登记 tide-timeout-burn-detection。
   - version: 25
     date: 2026-12-15
     note: 新增 us-tide-flow-weight-tiers（用户判断：不是所有 change 都该走完整流程——小改走简易机制，对齐 openspec explore 的「简单需求直接做」）+ 反向登记 tide-flow-weight-tiers。
