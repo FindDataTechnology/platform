@@ -1,0 +1,75 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-facet-paas-separation
+    harness: claude
+    files:
+      - packages/facet-acceptance/package.json
+      - packages/facet-acceptance/src/acceptance.js
+      - packages/facet-acceptance/src/acceptance.test.mjs
+    acceptance:
+      - id: package-tests-green
+        kind: command-succeeds
+        command: node --test packages/facet-acceptance/src/acceptance.test.mjs
+        note: "纯搬迁：facet/acceptance/acceptance.js 原样进新包（保留全部导出的语义与测试），不得夹带行为改动。原文件保留 re-export shim 一个版本过渡。"
+    cls: codeable
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: tide-facet-paas-separation
+    needs: ["1.1"]
+    harness: claude
+    files:
+      - server/tide-acceptance-probe.js
+      - server/run-card-bridge.js
+      - server/task-flow.js
+      - server/tide-task-plan.js
+      - server/blueprint-validate.js
+      - scripts/probe-tide-gate.mjs
+    acceptance:
+      - id: import-repoint-green
+        kind: command-succeeds
+        command: node --test server/tide-task-plan.test.js
+        note: "全部消费方改 import 到 facet-acceptance 包；grep 'facet/acceptance' 在 server/ scripts/ lib/ 归零（shim 除外）。既有测试不回归。"
+    cls: codeable
+  - id: "1.3"
+    kind: implement
+    role: tide-implementer
+    change: tide-facet-paas-separation
+    needs: ["1.1"]
+    harness: claude
+    files:
+      - .github/workflows/facet-image.yml
+      - .github/workflows/image-publish.yml
+    acceptance:
+      - id: workflow-path-filter
+        kind: command-succeeds
+        command: node --test scripts/test-facet-image-workflow.mjs
+        note: "facet-image.yml 存在且 paths 过滤 facet/**；paas image-publish 不再被 facet/** 变更触发（workflow YAML 断言）。"
+      - id: existing-ci-tests-not-regressed
+        kind: command-succeeds
+        command: node --test scripts/test-unit-shard-coverage.mjs
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: tide-facet-paas-separation
+    needs: ["1.1", "1.2", "1.3"]
+    files: []
+    acceptance:
+      - id: strict
+        kind: command-succeeds
+        command: npx openspec validate tide-facet-paas-separation --strict
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-facet-paas-separation
+    needs: ["2.1"]
+    files: []
+    acceptance:
+      - id: boundary-report
+        kind: command-succeeds
+        command: node --test packages/facet-acceptance/src/acceptance.test.mjs
+        note: "另出 notes/boundary-report.md：gateway 四件套逐模块的消费者清单+建议归属（待主人裁决 B 步）；负例自证：改 facet/web 文件不触发 paas image workflow。"
+    cls: codeable
