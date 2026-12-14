@@ -505,8 +505,6 @@ user_stories:
     status: ready
     roles: [r-operator]
     links:
-      changes: []
-    links:
       changes:
         - tide-subscribe-archive-notes-tests
     acceptance:
@@ -563,8 +561,6 @@ user_stories:
     status: ready
     roles: [r-operator]
     links:
-      changes: []
-    links:
       changes:
         - tide-subscribe-archive-notes-tests
     acceptance:
@@ -596,8 +592,6 @@ user_stories:
     so_that: 证据可追溯但不膨胀——工作树卫生与证据完整两者兼得
     status: ready
     roles: [r-verifier, r-operator]
-    links:
-      changes: []
     links:
       changes:
         - tide-subscribe-archive-notes-tests
