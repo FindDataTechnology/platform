@@ -4,8 +4,12 @@ tasks:
   role: tide-implementer
   change: fix-ci-ci-20261213
   harness: claude
+  # 白名单随修复面漂移（2026-12-14）：旧值 app/src/ 是 12-13 的修复范围；当前
+  # 红在 e2e flake 预算闸（resources-page.spec.js），修复面 = e2e/ 与 flake 台账。
+  # 实测反证：旧白名单把实施岗每回合的 63 个交付全部判 outside_whitelist，回合
+  # 空转 opening_only_no_deliverable 三次。
   files:
-  - app/src/
+  - e2e/
   note: "产品验收口径（b7 02:25，两条都必须照办）：\n① unit shard 2 的 `[acp] mapping: session/cancel\
     \ converges the parked turn`\n   （120s 超时）——判据形态是「cancel round-trip 赛跑 park 定时器」，纯负载敏感。\n\
     \   **不许加 KNOWN_FLAKY**（那是假绿）。正确修法：改成信号驱动的确定性测试——\n   fake agent 收到 cancel 后主动\
