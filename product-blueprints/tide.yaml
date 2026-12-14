@@ -13,7 +13,7 @@
 # 只含本文件；单侧挂链接会让 `check-product-blueprint changes --strict` 判红。
 # 故事↔change 的接线留给后续卡（补各 change proposal 的 stories: 后在此登记）。
 schema: product-blueprint/v1
-version: 21
+version: 22
 updated: 2026-12-14
 
 vision: >-
@@ -326,6 +326,7 @@ user_stories:
     roles: [r-operator]
     links:
       changes:
+        - tide-snapshot-pump-not-starving
         - tide-delivery-pushes-lane-branch
         - tide-ci-snapshot-tiering
         - fix-ci-ci-20261214
@@ -633,6 +634,9 @@ user_stories:
         then: "逐条列出 archived→done 的修正与 elsewhere/superseded/orphaned 分类；--apply 只改台账不改仓库，且每处改动有事件"
 
 history:
+  - version: 22
+    date: 2026-12-14
+    note: us-tide-ci-verdict-per-delivery 反向登记 tide-snapshot-pump-not-starving（泵存活≠泵有效：谱系判不出连拒 + busy guard 恒真）。
   - version: 21
     date: 2026-12-14
     note: fix-ci-ci-20261214 链接随同名复活缺陷改到 fix-ci-ci-20261214-b（reader 日 slug 撞归档）。

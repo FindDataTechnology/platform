@@ -105,22 +105,35 @@ function ledgerRow(changeId, statuses = "'ready','queued','offered','running'") 
 }
 
 function archivedOf(changeId) {
-  // An ACTIVE dir with the same id wins over any archived namesake: the reader
-  // minted fix-ci-ci-<date> again after the earlier same-day fix was archived
-  // (finddata-39 2026-12-14 02:00), and this probe reported the change archived
-  // every round — ignition never lit the new repair while CI stayed red. The
-  // active dir IS the present change; the archived one is history that happens
-  // to share the id.
+  // An active dir sharing an archived id is ONE of two things, and content
+  // identity tells them apart (finddata-39 2026-12-14, resolving the conflict
+  // between c2772e3a9's "active wins" rule and the resurrection-artifact
+  // incident the first-dispatch test pins):
+  //   · a RESURRECTION ARTIFACT — a subagent/checkout re-created the dir with
+  //     the same bytes; ignite it and the archived change runs twice. Filter.
+  //   · a NEW change that happens to share the id — the reader re-filed
+  //     fix-ci-ci-<date> for a NEW red with new evidence while the earlier
+  //     same-day fix sat in archive; this is real work. Ignite.
+  // Same proposal.md content ⇒ residue. Different (or missing on either side)
+  // ⇒ a distinct change; fail OPEN so a new repair is never silently starved.
+  const activeDir = path.join(REPO, "openspec", "changes", changeId);
+  const archiveRoot = path.join(REPO, "openspec", "changes", "archive");
+  if (!existsSync(archiveRoot)) return null;
+  let hit = null;
   try {
-    if (existsSync(path.join(REPO, "openspec", "changes", changeId, "proposal.md"))) return null;
-  } catch { /* fall through to archive probe */ }
-  const dir = path.join(REPO, "openspec", "changes", "archive");
-  if (!existsSync(dir)) return null;
-  try {
-    const hit = readdirSync(dir).find((d) => d.endsWith(`-${changeId}`));
-    return hit || null;
+    hit = readdirSync(archiveRoot).find((d) => d.endsWith(`-${changeId}`)) || null;
   } catch {
     return null;
+  }
+  if (!hit) return null;
+  const activeProposal = path.join(activeDir, "proposal.md");
+  if (!existsSync(activeProposal)) return hit; // no active copy at all: plain archived
+  try {
+    const a = readFileSync(activeProposal, "utf8");
+    const b = readFileSync(path.join(archiveRoot, hit, "proposal.md"), "utf8");
+    return a === b ? hit : null; // identical bytes = residue; differing = new change
+  } catch {
+    return null; // unreadable comparison: fail open (ignite), never starve new work
   }
 }
 

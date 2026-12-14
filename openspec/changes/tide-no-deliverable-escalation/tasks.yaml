@@ -31,4 +31,4 @@ tasks:
       - id: escalation-rehearsal
         kind: command-succeeds
         command: node scripts/probe-harness-escalation.mjs
-        note: "判据在夹具台账上演练（不是等真实事故——exit>0 会被 gate 读成 fail 而非 unknown，finddata-39 21:00 核实 acceptance.js:192-207；等真实事件 = 时序自指缺陷）：探针自建临时台账写 2 条 turn_timeout settle 记录 + 1 张 ready 卡，调 resolveCardHarness 断言 harness=claude 且 via=no-deliverable-escalation，并断言 task.harness_escalated 事件被写入（to=claude）→ exit 0；任一断言不成立 exit 1。真实事件的存在性由 reader 侧监视（finddata-39 的 monitor），不进 gate"
+        note: "判据在夹具台账上演练（不是等真实事故——exit>0 会被 gate 读成 fail 而非 unknown，finddata-39 21:00 核实 acceptance.js:192-207；等真实事件 = 时序自指缺陷）：探针自建临时台账写 2 条 turn_timeout settle 记录 + 1 张 ready 卡，调 resolveCardHarness 断言 harness=claude 且 via=no-deliverable-escalation，并断言 task.harness_escalated 事件被写入（to=claude）→ exit 0；任一断言不成立 exit 1。真实事件的存在性由 reader 侧监视（finddata-39 的 monitor），不进 gate。判据边界（finddata-39 04:30）：本卡只证「换人轨迹发生」；「换人后的卡真的交付」需要时间样本，是独立观察项，不并入本判据"

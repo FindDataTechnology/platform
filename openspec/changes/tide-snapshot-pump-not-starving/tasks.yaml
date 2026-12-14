@@ -1,0 +1,29 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-snapshot-pump-not-starving
+    files:
+      - scripts/paas_ci_mirror_sync.sh
+      - scripts/check-snapshot-base-lineage.mjs
+      - scripts/lib/snapshot-pump-policy.mjs
+      - scripts/lib/snapshot-pump-policy.test.mjs
+    acceptance:
+      - id: lineage-unreadable-bounded
+        kind: command-succeeds
+        command: node --test scripts/lib/snapshot-pump-policy.test.mjs
+        note: "纯函数 decidePump({lineage, busy, consecutiveUnreadable, queueAgeMs}) → skip / cut / cut-with-skip-flag；正例：判不出连续 3 拍 → cut-with-skip-flag 且消息带 [lineage-unreadable]；负例：谱系真断 → skip(reason=lineage-regression)；队列 age>T → cut 不等。接线断言：paas_ci_mirror_sync.sh 调该函数（shell 里调 node -e 或独立 CLI）"
+      - id: pump-age-visible
+        kind: command-succeeds
+        command: node --test scripts/lib/snapshot-pump-policy.test.mjs
+        note: "每拍日志行格式断言：pump: skipped(<reason>) since <ts> (age <n>m)；age>阈值时行内带 WARN 前缀——饿着自己要喊"
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: tide-snapshot-pump-not-starving
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: strict
+        kind: command-succeeds
+        command: npx openspec validate tide-snapshot-pump-not-starving --strict

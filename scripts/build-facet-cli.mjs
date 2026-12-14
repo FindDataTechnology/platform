@@ -113,6 +113,69 @@ export function assertBundleSelfSufficient(bundleText) {
   }
 }
 
+// ── First-party guide snapshot (tide-portable-onboarding 2.2) ──────────────
+// The published CLI resolves guides from `dist/guides/` (firstPartyPacksRoot
+// looks there first) and installs each skill as a WHOLE TREE — SKILL.md plus
+// `references/**` (facet/cli/facet.js::copySkillAux). A snapshot that copies
+// only SKILL.md ships skills whose own bodies point at reference files that
+// never left the repo. Keep this list in step with
+// facet/cli/facet.js::FIRST_PARTY_GUIDES.
+export const FIRST_PARTY_GUIDE_IDS = Object.freeze(["facet-guide", "tide-guide"]);
+
+/** Relative paths of every regular file under `dir` (recursive, sorted). */
+export function listFilesRel(dir, prefix = "") {
+  const out = [];
+  for (const entry of readdirSync(path.join(dir, prefix), { withFileTypes: true })) {
+    const rel = path.join(prefix, entry.name);
+    if (entry.isDirectory()) out.push(...listFilesRel(dir, rel));
+    else if (entry.isFile()) out.push(rel);
+  }
+  return out.sort();
+}
+
+/**
+ * Throw unless every file under `fromDir` exists under `toDir` at the same
+ * relative path. This is the red-able half of the snapshot: a copy that
+ * regresses to SKILL.md-only leaves `references/*.md` missing and fails HERE,
+ * instead of shipping a skill whose body points at nothing.
+ */
+export function assertTreeSnapshotted(fromDir, toDir, label = "") {
+  const missing = listFilesRel(fromDir).filter((rel) => !existsSync(path.join(toDir, rel)));
+  if (missing.length) {
+    throw new Error(
+      `build-facet-cli: guide snapshot${label ? ` (${label})` : ""} dropped ${missing.join(", ")} — ` +
+        "copy the whole skill tree, references included",
+    );
+  }
+}
+
+/**
+ * Snapshot each first-party guide pack into `<guidesRoot>/<id>/`: manifest.json
+ * plus every `skills/<name>/` directory recursively (`references/**` included),
+ * verified file-by-file. Returns `{ <packId>: [skillName, …] }`.
+ */
+export function snapshotGuidePacks({ packsRoot, guidesRoot, ids = FIRST_PARTY_GUIDE_IDS } = {}) {
+  const copied = {};
+  for (const id of ids) {
+    const from = path.join(packsRoot, id);
+    if (!existsSync(path.join(from, "manifest.json"))) continue;
+    const to = path.join(guidesRoot, id);
+    mkdirSync(to, { recursive: true });
+    copyFileSync(path.join(from, "manifest.json"), path.join(to, "manifest.json"));
+    const skills = [];
+    for (const entry of readdirSync(path.join(from, "skills"), { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const skillFrom = path.join(from, "skills", entry.name);
+      const skillTo = path.join(to, "skills", entry.name);
+      cpSync(skillFrom, skillTo, { recursive: true });
+      assertTreeSnapshotted(skillFrom, skillTo, `${id}/skills/${entry.name}`);
+      skills.push(entry.name);
+    }
+    copied[id] = skills;
+  }
+  return copied;
+}
+
 export function buildCli() {
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const pkgDir = path.join(repoRoot, "facet", "cli");
@@ -329,23 +392,12 @@ if (existsSync(profileSrc)) {
 
 // First-party capability guides (facet-capability-skills): the published CLI
 // resolves packs from `dist/guides/` (firstPartyPacksRoot looks there first).
-// Each guide is a manifest.json + skills/<name>/ — copy the WHOLE skill dir,
-// not just SKILL.md (tide-portable-onboarding D6): the agent-only flag tables
-// live in `skills/<name>/references/**`, and a snapshot that drops them ships
-// half a manual that the installed skill body still points at.
-const guidesSrc = path.join(repoRoot, "packs");
-const guidesDst = path.join(distDir, "guides");
-for (const id of ["facet-guide", "tide-guide"]) {
-  const from = path.join(guidesSrc, id);
-  if (!existsSync(path.join(from, "manifest.json"))) continue;
-  const to = path.join(guidesDst, id);
-  mkdirSync(to, { recursive: true });
-  copyFileSync(path.join(from, "manifest.json"), path.join(to, "manifest.json"));
-  for (const s of readdirSync(path.join(from, "skills"), { withFileTypes: true })) {
-    if (!s.isDirectory()) continue;
-    cpSync(path.join(from, "skills", s.name), path.join(to, "skills", s.name), { recursive: true });
-  }
-}
+// Snapshot each guide's manifest + skills/<name>/** whole; snapshotGuidePacks
+// verifies every source file (SKILL.md, references/**) landed.
+const guideSnapshot = snapshotGuidePacks({
+  packsRoot: path.join(repoRoot, "packs"),
+  guidesRoot: path.join(distDir, "guides"),
+});
 
 const version = JSON.parse(readFileSync(path.join(pkgDir, "package.json"), "utf8")).version;
 
@@ -410,7 +462,7 @@ const boardSmoke = spawnSync(
       }
       console.log = origLog;
       // Parse the bound port by STRING ops: a regex literal here is inside the
-      // outer template string, where a slash escape unescapes to / and truncates it
+      // outer template string, where / unescapes to / and truncates it
       // (SyntaxError: Unexpected identifier; measured 2026-12-11).
       const marker = "listening on http://";
       const at = (listeningLine ?? "").indexOf(marker);
@@ -472,10 +524,12 @@ if (execFailures.length) {
   process.exit(1);
 }
 
+const guideSkillCount = Object.values(guideSnapshot).reduce((n, skills) => n + skills.length, 0);
 console.log(
   `facet cli bundle → facet/cli/dist/facet.js (${(statSync(bundle).size / 1024).toFixed(1)} KiB) ` +
     `v${version}; + harness-catalog.json, runtime-profiles.json, ` +
-    `${schemaFiles.length} schema(s), package.json; smoke: facet tide status + ` +
+    `${schemaFiles.length} schema(s), package.json, ` +
+    `${guideSkillCount} guide skill(s) (whole tree incl. references/); smoke: facet tide status + ` +
     `${TIDE_EXEC_SMOKES.length} exec subcommands OK`,
 );
 }
