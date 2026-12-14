@@ -3,6 +3,9 @@ tasks:
     kind: implement
     role: tide-implementer
     change: tide-rework-inline-priority
+    # 2026-12-15 09:20（operator）：1.1 连续 3 轮死于 doubao 执行面（20min 超时×2 +
+    # 假 done×1）——而换人机制尚未落地。卡级声明 claude，绕过 rolePref 的 doubao 路由。
+    harness: claude
     files:
       - scripts/tide-drive.mjs
       - scripts/test-tide-drive.mjs
