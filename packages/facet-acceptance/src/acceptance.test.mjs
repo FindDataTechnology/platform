@@ -622,3 +622,40 @@ test("normalizeCardAcceptance: browser-steps keeps the optional provider", () =>
   assert.equal(r.errors.length, 0);
   assert.equal(r.assertions[0].provider, "ego");
 });
+
+test("evaluateAcceptance: command-succeeds with a nonexistent workspace is unknown, never fail", () => {
+  // execFileSync spawning with a missing cwd throws ENOENT without a status —
+  // "could not run at all" must stay unknown; a mutation dropping the ENOENT
+  // guard turns it into a judged fail against an innocent command.
+  const missing = path.join(os.tmpdir(), `acc-no-cwd-${process.pid}-${Date.now()}`);
+  const r = evaluateAcceptance([{ id: "c", kind: "command-succeeds", target: "true" }], {
+    facts: { runCommand: true, workspace: missing },
+  });
+  assert.equal(r.machine[0].outcome, "unknown");
+  assert.equal(r.outcome, "unknown");
+});
+
+test("evaluateAcceptance: a null assertion entry is unknown (unnamed), never pass", () => {
+  const r = evaluateAcceptance([null], {});
+  assert.equal(r.machine[0].id, "(unnamed)");
+  assert.equal(r.machine[0].kind, "unknown");
+  assert.equal(r.machine[0].outcome, "unknown");
+  assert.equal(r.outcome, "unknown");
+});
+
+test("normalizeAcceptance: non-string target on a shared kind → error", () => {
+  // The shared tier has its own target guard ("post title"), distinct from the
+  // card tier's "must be a string" — both must stay checked.
+  const r = normalizeAcceptance([{ id: "p", kind: "post-materialized", target: 42 }]);
+  assert.ok(r.errors.some((e) => /target must be a post title/.test(e.error)));
+});
+
+test("evaluateAcceptance: file-contains with a non-string target is unknown, not a throw", () => {
+  // A truthy non-string reaches path.resolve and throws unless the typeof
+  // guard holds; null is caught by the same guard's `!rel` leg.
+  for (const target of [42, null]) {
+    const r = evaluateAcceptance([{ id: "fc", kind: "file-contains", target, expect: "x" }]);
+    assert.equal(r.machine[0].outcome, "unknown");
+    assert.equal(r.outcome, "unknown");
+  }
+});
