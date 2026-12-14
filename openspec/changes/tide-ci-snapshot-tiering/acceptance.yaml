@@ -1,0 +1,13 @@
+# 快照分级 → us-tide-reader-judges-what-matters 的场景证据声明（openspec: story-evidence-binding）。
+# 两条 target 是 3 张实现卡已交付且已绿的回归测试；判官岗重跑即产出 <story>.<scenario> 证据。
+scenarios:
+  - story: us-tide-reader-judges-what-matters
+    scenario: A1
+    kind: command-succeeds
+    target: node --test lib/ci-tiering.test.mjs
+    expect: "pass 28"
+  - story: us-tide-reader-judges-what-matters
+    scenario: A2
+    kind: command-succeeds
+    target: node --test scripts/test-tide-ci-reader-tiering.mjs
+    expect: "pass 11"
