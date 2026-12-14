@@ -68,7 +68,16 @@ test("no credential ⇒ 503 voice_not_configured, and nothing is faked", async (
 });
 
 test("the refusal leaks no credential and no upstream address", async () => {
-  const { base, token, cookie, REF, close } = await boot({ VOICE_API_KEY: "sk-secret-should-never-appear" });
+  // Upstream base is CONSTRUCTED-unreachable, never borrowed from the public
+  // internet: DEFAULT_API_BASE points at token.finddatatech.cloud, and on a CI
+  // runner that request HANGS instead of failing fast — the only escape was the
+  // 60s TTS_TIMEOUT_MS, so the case timed out at exactly 60000ms (measured
+  // 2026-12-14, GitHub runner; local green was "the internet failed fast for me").
+  // 127.0.0.1:1 refuses in microseconds on every host.
+  const { base, token, cookie, REF, close } = await boot({
+    VOICE_API_KEY: "sk-secret-should-never-appear",
+    VOICE_API_BASE: "http://127.0.0.1:1",
+  });
   try {
     // With a key but an unreachable base, the failure must still be a sanitized 502.
     const r = await fetch(`${base}/api/zhiyu/widget/${token}/transcriptions`, { method: "POST", body: audioForm(), headers: { ...REF, cookie } });
@@ -76,6 +85,9 @@ test("the refusal leaks no credential and no upstream address", async () => {
     assert.ok(r.status === 502 || r.status === 503, `expected 502/503, got ${r.status}`);
     assert.doesNotMatch(raw, /sk-secret-should-never-appear/, "the key never appears");
     assert.doesNotMatch(raw, /token\.finddatatech\.cloud/, "the upstream address never appears");
+    // The CONSTRUCTED base must be equally invisible: the sanitizer scrubs the
+    // address it actually used, not just the default one.
+    assert.doesNotMatch(raw, /127\.0\.0\.1/, "the constructed upstream base never appears either");
   } finally {
     close();
   }

@@ -1,0 +1,37 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: blueprint-change-protocol
+    files:
+      - lib/blueprint-triage.js
+      - lib/blueprint-triage.test.js
+    acceptance:
+      - id: triage-unit
+        kind: command-succeeds
+        command: node --test lib/blueprint-triage.test.js
+        note: "纯函数 blueprintTriage(impactReport) → {grade: A|B|C, requiresChange: bool, dispositions: [{changeId, action: recheck|reattach|exempt|retire, storyIds}]}。正例三档各一（career v1→v4 形态=C 且 requiresChange、只增故事=A 且空 dispositions、改一条 scenario=B 且 action=recheck）；负例：rename 候选不被算作 removed（防误判 C）"
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: blueprint-change-protocol
+    needs: ["1.1"]
+    files:
+      - scripts/tide-blueprint.mjs
+      - scripts/tide.mjs
+      - scripts/tide-blueprint-triage.test.mjs
+    acceptance:
+      - id: triage-cli
+        kind: command-succeeds
+        command: node --test scripts/tide-blueprint-triage.test.mjs
+        note: "tide blueprint triage --from <ref> --to <ref> [--json]：读两版 product-blueprints（git show），跑 impactReport + blueprintTriage；exit 0=A 免处置或空 delta，exit 2=B/C 有待裁决项并逐 change 点名动作；--json 可解析；台账缺失不影响（纯 git 读面）"
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: blueprint-change-protocol
+    needs: ["1.2"]
+    files: []
+    acceptance:
+      - id: strict
+        kind: command-succeeds
+        command: npx openspec validate blueprint-change-protocol --strict

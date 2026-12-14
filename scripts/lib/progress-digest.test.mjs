@@ -170,14 +170,14 @@ test("summarizeProduct 只汇总 buildBoard 的 kpis，不重算 story verdict",
 test("parseDecisions 只把未勾选行算 open，勾选行留作历史", () => {
   const text = [
     "# 决断",
-    "- [ ] cheap-7 六次事故→加盘否 · 需主理人 · 2026-12-13 · https://example.com/a",
+    "- [ ] node-x 六次事故→加盘否 · 需主理人 · 2026-12-13 · https://example.com/a",
     "- [x] 商汤余额充值否 · 需财务 · 2026-12-12",
     "随便一句话",
   ].join("\n");
   const parsed = parseDecisions(text);
   assert.equal(parsed.open.length, 1);
   assert.deepEqual(parsed.open[0], {
-    text: "cheap-7 六次事故→加盘否",
+    text: "node-x 六次事故→加盘否",
     need: "主理人",
     date: "2026-12-13",
     evidence: "https://example.com/a",
