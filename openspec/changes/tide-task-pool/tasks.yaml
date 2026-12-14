@@ -74,6 +74,24 @@ tasks:
     kind: command-succeeds
     command: node --test scripts/tide.test.mjs
   cls: codeable
+- id: '1.5'
+  kind: implement
+  role: tide-implementer
+  change: tide-task-pool
+  needs:
+  - '1.1'
+  - '1.4'
+  harness: claude
+  files:
+  - scripts/tide-pool-shadow-compare.mjs
+  - scripts/tide-pool-shadow-compare.test.mjs
+  acceptance:
+  - id: shadow-compare-script-green
+    kind: command-succeeds
+    command: node --test scripts/tide-pool-shadow-compare.test.mjs
+    note: 影子对照脚本本体：输入台账 24h 切片，用池模型重放派发决策，输出每槽任务真可派率 + 与旧派发的逐拍对比；--hours N 参数。负例：构造全
+      needs-blocked change，池路径不产生任务。（3.1 verify 的 shadow-compare 判据消费此脚本。）
+  cls: codeable
 - id: '2.1'
   kind: review
   role: tide-reviewer
@@ -95,6 +113,7 @@ tasks:
   needs:
   - '2.1'
   - '1.4'
+  - '1.5'
   files: []
   acceptance:
   - id: shadow-compare
