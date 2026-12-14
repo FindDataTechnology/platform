@@ -1,7 +1,10 @@
 ---
-story: none
-story_exempt_reason: "结构解耦的蓝图修订提案（先证边界、后立施工 change）；本 change 只做边界取证与提案，行为由 facet-core 蓝图的新故事（待本 change 附带的蓝图修订）承载"
+stories: [us-facet-paas-line-boundary]
 ---
+
+## Stories
+
+- us-facet-paas-line-boundary — facet 与 paas 是两个产品，耦合有边界账、可以分开出片
 
 # Proposal: tide-facet-paas-separation — facet 与 paas 的边界账与拆分提案
 
