@@ -80,13 +80,30 @@ function assertIsolation(facetPaths, paasIgnore) {
   assert.ok(!paasIgnore.includes("server/**"), "image-publish.yml must NOT ignore server/** — 改 server/ 仍须触发 paas 镜像（对照）");
 }
 
-console.log("Facet paths:", facet.paths);
-console.log("Paas paths-ignore:", paas.pathsIgnore);
+// 两条车道必须推不同镜像名：若 IMAGE_NAME 撞车（都用 platform），facet 构建会覆盖
+// paas 的 :main tag——路径隔离再对也冻结 paas 发版（spec「facet 的发布失败不冻结 paas」）。
+function assertDistinctImageNames(facetName, paasName) {
+  assert.ok(facetName && paasName, "both workflows must declare env IMAGE_NAME");
+  assert.notEqual(facetName, paasName, "facet lane must NOT publish to the paas image name — 同 tag 通道 = facet 构建仍能冻结 paas 发版");
+}
+
+// shortcut: 只取第一个 IMAGE_NAME 声明（env 块内唯一）；若一文件多处声明需升级为结构化解析。
+function loadImageName(path) {
+  const m = readFileSync(path, "utf8").match(/^\s+IMAGE_NAME:\s*(\S+)/m);
+  return m ? m[1] : "";
+}
+
+const facetImageName = loadImageName(FACET_IMAGE);
+const paasImageName = loadImageName(IMAGE_PUBLISH);
+
+console.log("Facet paths:", facet.paths, "| IMAGE_NAME:", facetImageName);
+console.log("Paas paths-ignore:", paas.pathsIgnore, "| IMAGE_NAME:", paasImageName);
 
 // Test 1: both workflows parse and the isolation predicate holds on the real files.
 assert.ok(facet.paths.length > 0, "facet-image.yml must be parsed successfully");
 assert.ok(paas.pathsIgnore.length > 0, "image-publish.yml must be parsed successfully");
 assertIsolation(facet.paths, paas.pathsIgnore);
+assertDistinctImageNames(facetImageName, paasImageName);
 
 // Test 2: negative control — the predicate must fire on mutated (regressed) samples,
 // so a real regression in either workflow cannot slip through as a false green.
@@ -94,6 +111,8 @@ assert.throws(() => assertIsolation([], []), "facet paths 丢掉 facet/** 必须
 assert.throws(() => assertIsolation(["facet/**"], ["facet/**", ".github/workflows/facet-image.yml"]), "facet paths 丢掉自监视键必须判红");
 assert.throws(() => assertIsolation(["facet/**", "server/**"], ["facet/**", ".github/workflows/facet-image.yml"]), "facet 车道看 server/** 必须判红");
 assert.throws(() => assertIsolation(["facet/**", ".github/workflows/facet-image.yml"], ["server/**", ".github/workflows/facet-image.yml"]), "paas paths-ignore 丢掉 facet/** 必须判红");
+assert.throws(() => assertIsolation(["facet/**", ".github/workflows/facet-image.yml"], ["facet/**"]), "paas paths-ignore 丢掉自监视键必须判红");
 assert.throws(() => assertIsolation(["facet/**", ".github/workflows/facet-image.yml"], ["**"]), "paas paths-ignore 放宽成 ** 必须判红（对照半失效）");
+assert.throws(() => assertDistinctImageNames("platform", "platform"), "两条车道 IMAGE_NAME 撞车必须判红（facet 撞回 paas name = tag 通道仍被冻结）");
 
 console.log("All workflow path filter assertions passed.");
