@@ -13,7 +13,7 @@
 # 只含本文件；单侧挂链接会让 `check-product-blueprint changes --strict` 判红。
 # 故事↔change 的接线留给后续卡（补各 change proposal 的 stories: 后在此登记）。
 schema: product-blueprint/v1
-version: 11
+version: 12
 updated: 2026-12-14
 
 vision: >-
@@ -589,6 +589,9 @@ user_stories:
         then: "每份 verify-<ts>.md 有对应的 gate 事件（或明确标注为历史存档）；同卡同轮不出现内容相同的两份"
 
 history:
+  - version: 12
+    date: 2026-12-14
+    note: fleet-observable 与浏览器证据两条故事的 links 挂 tide-blueprint-evidence（场景声明扩到 12 条/7 故事——board 21 例与 evidence-route 8 例作为判据对象）。
   - version: 11
     date: 2026-12-14
     note: 覆盖补全第二批（用户「让 tide 覆盖系统的所有领域」）——六个此前无故事的领域面：订阅不轮询（watch/定时读者）/ 半落地 pair-repair / 波次收口与异常回收 / 完成即归档 / 派发日志如实 / 笔记证据卫生。全部有仓内实现可指（watch、pair-repair、wave close、archive-sweep、drive 日志三面、notes 收敛），判据均为可跑命令。

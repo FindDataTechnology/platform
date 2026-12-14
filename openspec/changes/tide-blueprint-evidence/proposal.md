@@ -1,14 +1,16 @@
 ---
-stories: [us-tide-aging-no-starvation, us-tide-supersede-retires-ghosts, us-tide-judge-file-reachable, us-tide-worktree-per-change, us-tide-reader-judges-what-matters]
+stories: [us-tide-aging-no-starvation, us-tide-supersede-retires-ghosts, us-tide-judge-file-reachable, us-tide-worktree-per-change, us-tide-reader-judges-what-matters, us-tide-fleet-observable, us-tide-browser-evidence-local-and-cloud]
 ---
 
 ## Stories
 
-- us-tide-aging-no-starvation — 久未派发的 change 不会被永远挤在容量之外
-- us-tide-supersede-retires-ghosts — 被分卡取代的旧形态卡自动退役，且不得误伤活卡
-- us-tide-judge-file-reachable — 判官卡引用的仓内文件必须有实施卡能造出来
-- us-tide-worktree-per-change — 每条 lane 一棵独立树，slug 不截断、merge 中的树先收尾再交付
-- us-tide-reader-judges-what-matters — CI 判官按交付面与触发面判——等待不是红，无关面不挡卡
+- us-tide-aging-no-starvation — us-tide-aging-no-starvation
+- us-tide-supersede-retires-ghosts — us-tide-supersede-retires-ghosts
+- us-tide-judge-file-reachable — us-tide-judge-file-reachable
+- us-tide-worktree-per-change — us-tide-worktree-per-change
+- us-tide-reader-judges-what-matters — us-tide-reader-judges-what-matters
+- us-tide-fleet-observable — 舰队健康一屏可读——派发、闸、证据、磁盘都在看板上有读数
+- us-tide-browser-evidence-local-and-cloud — 浏览器验收在本地与云端各跑一遍，截图视频按 owner/run 组织且看板可见
 
 # Proposal: tide-blueprint-evidence
 
