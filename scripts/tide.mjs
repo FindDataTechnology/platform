@@ -442,7 +442,16 @@ export function waveHumanLine(row) {
 export function latestGateEvent(events = []) {
   for (let i = (events?.length ?? 0) - 1; i >= 0; i -= 1) {
     const e = events[i];
-    if ((e?.kind ?? e?.type) === "task.gate" && e?.detail && typeof e.detail === "object") return e.detail;
+    // A `task.requeue` AFTER the gate invalidates it: requeue is the operator
+    // (or the board) saying "judge THIS anew" — the pre-requeue verdict must
+    // not keep suppressing dispatch (measured 2026-12-15: deepen 1.1 was
+    // requeued with a fixed acceptance but the pool kept skipping it as
+    // "ci-only waiting" off its stale gate; the fix survives only if the
+    // stale verdict stops counting). Walk backwards and stop at the first of
+    // gate/requeue.
+    const kind = e?.kind ?? e?.type;
+    if (kind === "task.requeue") return null;
+    if (kind === "task.gate" && e?.detail && typeof e.detail === "object") return e.detail;
   }
   return null;
 }
