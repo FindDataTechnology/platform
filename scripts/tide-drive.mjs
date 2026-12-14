@@ -48,6 +48,7 @@ import { runGapScan } from "./lib/blueprint-gap-scan.mjs";
 import { loadTaskPlanFile, planCardSpecs } from "../server/tide-task-plan.js";
 import { MODE_RANK } from "../lib/tide-pool.js";
 import { planRevives } from "./lib/revive-failed.mjs";
+import { planLegacySupersede } from "./tide-inspect.mjs";
 import { classifyOpenTasks } from "./tide-task-classify.mjs";
 
 const REPO = process.env.TIDE_DRIVE_REPO || process.cwd();
@@ -396,6 +397,26 @@ export function rankDispatchable(items, { pendingOf = new Map() } = {}) {
     || (Number(b.priority) || 0) - (Number(a.priority) || 0)
     || (pendingOf.get(b.changeId) ?? 0) - (pendingOf.get(a.changeId) ?? 0)
     || a.changeId.localeCompare(b.changeId));
+}
+
+/**
+ * tide-legacy-card-supersede 1.1: remove superseded legacy whole-change cards
+ * from a change's live card set and implement-redo targets. Pure: `c` is
+ * mutated in place, `ledgerIds` are ALL task ids of the change in the ledger
+ * (so done split rows count as evidence). Returns the superseded records.
+ */
+export function applyLegacySupersedeFilter(c, ledgerIds = null) {
+  const rows = [
+    ...(c.cards ?? []).map((t) => ({ taskId: t.taskId, changeId: c.changeId, status: t.status })),
+    ...(c.implementIds ?? []).map((taskId) => ({ taskId, changeId: c.changeId, status: "ready" })),
+    ...(ledgerIds ?? []).map((taskId) => ({ taskId, changeId: c.changeId })),
+  ];
+  const superseded = planLegacySupersede({ rows });
+  if (superseded.length === 0) return [];
+  const ids = new Set(superseded.map((s) => s.taskId));
+  c.cards = (c.cards ?? []).filter((t) => !ids.has(t.taskId));
+  c.implementIds = (c.implementIds ?? []).filter((taskId) => !ids.has(taskId));
+  return superseded;
 }
 
 // blocked whose latest gate verdict is unknown with missing == [ci] — waiting
@@ -937,6 +958,20 @@ async function main() {
       c.judgementPending = true;
       break;
     }
+  }
+  // tide-legacy-card-supersede 1.1: inspect --apply heals superseded legacy
+  // cards to cancelled (D1/D2). Until that heal lands, drive must not treat
+  // such a card as live work — 15 stock cards were pinning their changes
+  // "busy" forever (needs=[] ⇒ guard 1.2 never fires, lane dies in seconds).
+  // Same predicate as the heal, reused verbatim. Sibling evidence is read
+  // from the FULL ledger: done split rows don't appear in the pending filter,
+  // yet the spec says they still supersede the old delivery shape.
+  for (const c of changes) {
+    const legacyId = `bl-${c.changeId}`;
+    const legacyShaped = (c.cards ?? []).some((t) => t.taskId === legacyId) || (c.implementIds ?? []).includes(legacyId);
+    if (!legacyShaped) continue;
+    const ledgerIds = sql(`SELECT task_id FROM task_ledger WHERE change_id='${c.changeId.replace(/'/g, "''")}'`).map((l) => l.split("|")[0]);
+    applyLegacySupersedeFilter(c, ledgerIds);
   }
   const { launch, skip } = planRound({ changes, rework: reworkMode, firstDispatch: firstDispatchMode, steward: stewardMode });
   // Escalations are side effects (event + human line), never lane launches.
