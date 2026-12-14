@@ -1,0 +1,55 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-ci-snapshot-tiering
+    harness: claude
+    files:
+      - lib/ci-tiering.mjs
+      - lib/ci-tiering.test.mjs
+    acceptance:
+      - id: tiering-unit-tests-green
+        kind: command-succeeds
+        command: node --test lib/ci-tiering.test.mjs
+        note: "纯函数：classifySnapshot(runs) → {gateTier, productTier}；cardRelevance(changedFiles, productTierMap) → 相关套集合；cardVerdict(snapshot, card) → green|red|pending。负例必含：门槛套红必须全卡 blocked；changed_files 缺失时 fail-open 全绿 + relevance_unknown 计数；app-build 红不挡 lib 卡。"
+    cls: codeable
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: tide-ci-snapshot-tiering
+    needs: ["1.1"]
+    harness: claude
+    files:
+      - scripts/tide-ci-reader.mjs
+      - scripts/test-tide-ci-reader-tiering.mjs
+    acceptance:
+      - id: reader-tiering-tests-green
+        kind: command-succeeds
+        command: node --test scripts/test-tide-ci-reader-tiering.mjs
+        note: "reader 判定改分级：quickGreenOf 用「门槛套+相关产品套」；快照级红事件保留；per-card regate 走 cardVerdict。改动的 changed_files 从 commit diff 取（git show --name-only）。既有 test-tide-ci-reader-blocked-heal.mjs 必须不回归。"
+      - id: existing-reader-tests-not-regressed
+        kind: command-succeeds
+        command: node --test scripts/test-tide-ci-reader-blocked-heal.mjs
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: tide-ci-snapshot-tiering
+    needs: ["1.1", "1.2"]
+    files: []
+    acceptance:
+      - id: strict
+        kind: command-succeeds
+        command: npx openspec validate tide-ci-snapshot-tiering --strict
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-ci-snapshot-tiering
+    needs: ["1.1", "1.2"]
+    files: []
+    acceptance:
+      - id: live-negative-holds
+        kind: command-succeeds
+        command: node --test lib/ci-tiering.test.mjs
+        note: "live 验证：用 51439b6f8 快照的真实 run 数据（门槛套绿、app-build 红）跑 classifySnapshot，验证：lib 交付面的卡被判 pass、app 交付面的卡 blocked。负例自证：门槛套任一红时全卡 blocked。"
+    cls: codeable
