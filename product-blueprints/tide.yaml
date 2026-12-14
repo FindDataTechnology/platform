@@ -13,7 +13,7 @@
 # 只含本文件；单侧挂链接会让 `check-product-blueprint changes --strict` 判红。
 # 故事↔change 的接线留给后续卡（补各 change proposal 的 stories: 后在此登记）。
 schema: product-blueprint/v1
-version: 10
+version: 11
 updated: 2026-12-14
 
 vision: >-
@@ -488,7 +488,108 @@ user_stories:
         when: 真机/集群证据补入后重跑 tide-regate --role verifier
         then: "卡从 env_gated_pending 转 pass 或明确的 block（不滞留）；对照负例：证据缺位时必须保持 env_gated_pending，不得折算 pass"
 
+  - id: us-tide-subscribe-not-poll
+    title: 值守是订阅事件——watch --follow 与定时读者，而不是 sleep 后查一次
+    as_a: 操作者 / 值守岗
+    i_want: 等一件事发生时用 tide watch --follow / tail -F / kubectl rollout status 挂事件流；每个「定时读者」（reader/inspect/archive-sweep）都有探针证明它真被定时唤醒
+    so_that: 流水线没有心跳时能被立刻发现（「有闸无读者」是今晚反复出现的缺陷形态），而不是靠某个会话定时巡检
+    status: ready
+    roles: [r-operator]
+    links:
+      changes: []
+    acceptance:
+      - id: A1
+        given: 一个正在推进的波次
+        when: 运行 tide watch --follow --json
+        then: "事件按 at 递增逐条流出（GD listTaskEventsSince 语义）；断开重连后从游标续上，不丢不重"
+      - id: A2
+        given: 任一「定时读者」（tide-ci-reader / tide-inspect / tide-archive-sweep）
+        when: 检查其调度（launchd/launcher 拍数）与健康落点
+        then: "调度间隔可读、最近一次运行时间可查、失败会出现在看板或告警面——读者缺席时判据变红而不是静默"
+
+  - id: us-tide-half-landed-recoverable
+    title: 半落地的交付有确定的修复路径——pair-repair 把对面仓的缺口补齐或明确拒绝
+    as_a: 主理人 / 操作者
+    i_want: 跨仓 change 只落地一半时（本仓合了、对面仓没合），tide pair-repair 能列出对面缺口、生成可执行修复清单，或在不可修复时明确拒绝并点名人工动作
+    so_that: half-landed 不再靠人拍脑袋判断「还差什么」，也不会被误当成已完成静默放行
+    status: ready
+    roles: [r-steward, r-operator]
+    links:
+      changes: []
+    acceptance:
+      - id: A1
+        given: 一个声明了跨仓交付的 change，本仓已合、对面仓无对应提交
+        when: 运行 tide pair-repair <changeId> --json
+        then: "输出对面仓的缺口清单（repo / 需要补的 commit 或文件），exit 非零；负例：两侧齐全时 exit 0 且零缺口"
+
+  - id: us-tide-wave-close-recoverable
+    title: 波次收口与异常波次可回收——wave close 有活性判定，孤儿波次可被 inspect 清理
+    as_a: 操作者
+    i_want: 关闭波次前检查 runner 是否真的停了（不得关掉活波次）；异常残留的波次（幽灵 running / 泄漏 claim）由 inspect --apply 回收并留事件
+    so_that: 波次台账不会越积越脏（今晚修了 orphan session、stale offered、budget leak 三种），关闭动作也不会误伤在跑的 lane
+    status: ready
+    roles: [r-operator]
+    links:
+      changes: []
+    acceptance:
+      - id: A1
+        given: 一个仍有活跃 runner 的波次
+        when: 运行 tide wave close <waveId>
+        then: "拒绝关闭并点名仍在跑的 change（WAVE_CLOSE_RUNNER_ALIVE）；runner 全停后同一命令成功"
+      - id: A2
+        given: 一个含 orphan running 卡 / 泄漏 budget 行 / stale offered 卡的旧波次
+        when: 运行 tide inspect --apply
+        then: "三类残留各自被回收并写具名事件（task.orphan_reclaimed / task.budget_leak_closed / task.stale_offered_reclaimed），计数在输出里"
+
+  - id: us-tide-archive-when-done
+    title: 完成的 change 自动归档，不靠人记得——archive-sweep 按「卡全终态 + strict 过」判定
+    as_a: 操作者
+    i_want: 一个 change 的所有卡都到终态且 openspec strict 过时，归档泵自动备份并把目录移入 archive/，在途数随之下降
+    so_that: 「完成」不止于卡 done——归档是最后一公里（实测一天 20 个目录卡全终态却挂在在途，吞掉在途数的可读性）
+    status: ready
+    roles: [r-operator]
+    links:
+      changes: []
+    acceptance:
+      - id: A1
+        given: 一个卡全 done/cancelled 且 openspec validate --strict 通过的 change
+        when: 跑 tide-archive-sweep --apply
+        then: "openspec/changes/archive/<date>-<changeId>/ 出现（备份先于移动）；同 change 的台账露出「已归档」读数；负例：仍有非终态卡时拒归档并给 reason"
+
+  - id: us-tide-dispatch-log-truthful
+    title: 派发日志说的就是真发生的——launched/planned/skipped 三面一致且可对账
+    as_a: 操作者 / 值守岗
+    i_want: drive 每拍的输出（launch 几条、skip 为什么、free 槽几位）能与台账（新卡 created、session_budget 开启）逐条对上；写「launched」的行必须真有进程
+    so_that: 排查「为什么没派」时信日志而不是猜（今晚第五饥饿形态就是 slice 静默丢弃让日志说谎）
+    status: ready
+    roles: [r-operator]
+    links:
+      changes: []
+    acceptance:
+      - id: A1
+        given: 一轮 drive 输出「N launch(es)」
+        when: 对照该轮时段的 session_budget 开启行与 task.created 事件
+        then: "N 与两者一致（容差：并发拍重叠按时间窗口裁）；不存在输出 launched 但无进程的条目"
+
+  - id: us-tide-notes-evidence-hygiene
+    title: 证据笔记不无限增殖——lane 的 verify 笔记按卡收敛，归档时留在 change 目录
+    as_a: 操作者
+    i_want: 每张卡的 verify 笔记落在这个 change 的 notes/ 下、按时间戳命名；重复轮次产生的过期笔记在归档时保留在归档副本里，不阻塞工作树（实测单 lane 282 个 verify-*.md 撑大磁盘）
+    so_that: 证据可追溯但不膨胀——工作树卫生与证据完整两者兼得
+    status: ready
+    roles: [r-verifier, r-operator]
+    links:
+      changes: []
+    acceptance:
+      - id: A1
+        given: 一个跑过多轮的 change
+        when: 列其 notes/ 与台账 task.gate 事件
+        then: "每份 verify-<ts>.md 有对应的 gate 事件（或明确标注为历史存档）；同卡同轮不出现内容相同的两份"
+
 history:
+  - version: 11
+    date: 2026-12-14
+    note: 覆盖补全第二批（用户「让 tide 覆盖系统的所有领域」）——六个此前无故事的领域面：订阅不轮询（watch/定时读者）/ 半落地 pair-repair / 波次收口与异常回收 / 完成即归档 / 派发日志如实 / 笔记证据卫生。全部有仓内实现可指（watch、pair-repair、wave close、archive-sweep、drive 日志三面、notes 收敛），判据均为可跑命令。
   - version: 10
     date: 2026-12-14
     note: 新增 us-tide-env-gated-has-exit（finddata-39 建议）——8 个全 env-gated 的在途 change 共有一条出口故事，判据=ignition 具名 skip + env-round 可执行 + gate 终态可结转；挂 tide-reader-env-gated-coverage / tide-needs-gate-env-gated 双侧。
