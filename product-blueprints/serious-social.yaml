@@ -110,7 +110,7 @@
 # 复现注记：该探针经 better-sqlite3 读台账，须用仓的 node（/opt/homebrew/bin/node，v26）；沙箱自带的
 # node v20 加载同一个 better_sqlite3.node 会 segfault（子进程 rc=139 → 探针 rc=2），与蓝图内容无关。
 schema: product-blueprint/v1
-version: 4
+version: 5
 updated: 2026-12-15
 
 vision: >-
@@ -426,8 +426,50 @@ user_stories:
         when: 提交并完成评分
         then: 评分结果可返回，原文不出现在后续任何回查面（按批次浏览查不到该原文）
 
+  # ── 模型口径与质量面（2026-12-15 第三轮，把 gap 收到 2）────────────────
+
+  - id: us-ss-score-confidence
+    title: 每条评分带置信度读数，低置信单独可查
+    as_a: 分析师
+    i_want: 评分结果带置信度字段，低于阈值的条目可单独过滤
+    so_that: 下游使用前先把低置信条目人工复核（us-ss-gold-eval 的消费面）
+    status: draft
+    roles: [r-analyst, r-eval]
+    domains: [serious-social]
+    acceptance:
+      - id: acc-ss-conf-1
+        given: 一次批量评分（list_scores 返回 text/score/source/batch_id，solves[0] 2026-11-30 实测）
+        when: 读取评分结果
+        then: 每条含置信度读数，且可按阈值过滤出低置信子集，条数与全量过滤一致
+      - id: acc-ss-conf-2
+        given: 低置信子集
+        when: 提交人工复核结论
+        then: 复核结论落进纠错队列（us-ss-correction-feedback），原评分不被改写
+
+  - id: us-ss-language-coverage
+    title: 中英混排文本的评分口径有明示
+    as_a: 分析师
+    i_want: 评分结果标注所用口径对语言的覆盖（中文/英文/混排），混排低质时明示
+    so_that: 跨语言批量不会把「口径不覆盖」当成「中性情绪」
+    status: draft
+    roles: [r-analyst, r-eval]
+    domains: [serious-social]
+    acceptance:
+      - id: acc-ss-lang-1
+        given: 一批中英混排评论
+        when: 完成评分
+        then: 每条标注语言判定与覆盖状态；不覆盖的条目给出明确标记而非 0 分
+      - id: acc-ss-lang-2
+        given: 全英文批次
+        when: 完成评分
+        then: 口径覆盖声明与实际一致（覆盖则正常评分，不覆盖则批次级明示拒绝并说明支持范围）
+
 
 history:
+  - version: 5
+    date: 2026-12-15
+    note: >-
+      第三轮补 2 条模型口径故事（置信度读数 / 语言覆盖声明），锚 solves[0] 字段形态与 gold-eval 消费面。depthGap 4→2。
   - version: 4
     date: 2026-12-15
     note: >-
