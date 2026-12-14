@@ -38,17 +38,28 @@ VECTOR_KEYS = ("existing_vector", "vector", "embedding")
 
 
 def cosine(a: Sequence[float], b: Sequence[float]) -> Optional[float]:
-    """余弦相似度。维度不一致或任一侧零向量返回 None（不返回 -1/0 冒充数值）。"""
+    """余弦相似度。维度不一致 / 零向量 / 非有限值返回 None（不返回 -1/0/NaN 冒充数值）。
+
+    先按最大绝对值缩放再求和：1e200 级向量直接平方会溢出成 inf，inf/inf 得 NaN，
+    两个相同向量被判 FAIL（实测）。
+    """
     if len(a) != len(b) or not a:
+        return None
+    fa = [float(x) for x in a]
+    fb = [float(y) for y in b]
+    if not all(math.isfinite(v) for v in fa) or not all(math.isfinite(v) for v in fb):
+        return None
+    scale = max(max(abs(v) for v in fa), max(abs(v) for v in fb))
+    if scale <= 0.0:
         return None
     dot = 0.0
     norm_a = 0.0
     norm_b = 0.0
-    for x, y in zip(a, b):
-        fx, fy = float(x), float(y)
-        dot += fx * fy
-        norm_a += fx * fx
-        norm_b += fy * fy
+    for x, y in zip(fa, fb):
+        sx, sy = x / scale, y / scale
+        dot += sx * sy
+        norm_a += sx * sx
+        norm_b += sy * sy
     if norm_a <= 0.0 or norm_b <= 0.0:
         return None
     return dot / (math.sqrt(norm_a) * math.sqrt(norm_b))
@@ -231,12 +242,20 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     if args.report_out:
         out = Path(args.report_out)
-        out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        try:
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        except OSError as exc:
+            print(f"[consistency][FAIL] 报告写入失败: {exc}", file=sys.stderr)
+            return 2
         print(f"[consistency] 报告写入 {out}")
 
     if summary["ok"]:
         return 0
+    # --allow-partial 允许「部分样本不过」，不允许「零证据」：空样本是失败，
+    # 不是 0/0 的通过（实测 --allow-partial + [] 旧口径 exit 0）。
+    if summary["total_samples"] == 0:
+        return 1
     return 0 if args.allow_partial else 1
 
 

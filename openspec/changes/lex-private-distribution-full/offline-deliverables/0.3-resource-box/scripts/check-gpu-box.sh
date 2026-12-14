@@ -35,7 +35,17 @@ record() { # id|name|status|detail
 "
 }
 count_status() {
-    printf '%s' "${ROWS}" | awk -F'|' -v want="$1" '$3==want{c++} END{print c+0}'
+    # 纯 bash 计数（不用 awk/cut）：旧口径用 awk，最小 PATH（无 awk）下返回空串，
+    # 四个 -gt 分支全不命中，最终盖出 READY——缺工具被当成全绿。
+    local c=0 line rest status
+    while IFS= read -r line; do
+        [[ -z "${line}" ]] && continue
+        rest="${line#*|}"          # 去掉 id：name|status|detail
+        rest="${rest#*|}"          # 去掉 name：status|detail
+        status="${rest%%|*}"
+        [[ "${status}" == "$1" ]] && c=$((c+1))
+    done <<< "${ROWS}"
+    echo "${c}"
 }
 
 # ---------- GPU ----------
@@ -70,10 +80,12 @@ if command -v nvcc >/dev/null 2>&1; then
 fi
 if [[ -z "${CUDA_VER}" ]]; then
     record "GPU-03" "CUDA ≥ 12.1" "BLOCKED" "nvcc 不可用"
-elif [[ "${CUDA_VER%%.*}" -ge 12 ]]; then
+elif [[ "${CUDA_VER%%.*}" -gt 12 || ( "${CUDA_VER%%.*}" -eq 12 && "${CUDA_VER#*.}" -ge 1 ) ]]; then
+    # 比到次版本号：旧口径只看主版本，12.0 被记成 PASS（要求 ≥ 12.1）
+    # 纯 bash：最小 PATH 无 awk 时旧口径把 12.1 判 FAIL（实测）。
     record "GPU-03" "CUDA ≥ 12.1" "PASS" "${CUDA_VER}"
 else
-    record "GPU-03" "CUDA ≥ 12.1" "FAIL" "${CUDA_VER}"
+    record "GPU-03" "CUDA ≥ 12.1" "FAIL" "${CUDA_VER} < 12.1"
 fi
 
 TORCH_OUT=""
@@ -96,8 +108,15 @@ fi
 if [[ ! -d "${DISK_PATH}" ]]; then
     DISK_PATH="/"
 fi
-AVAIL_KB="$(df -Pk "${DISK_PATH}" 2>/dev/null | awk 'NR==2{print $4}')"
-if [[ -z "${AVAIL_KB}" ]]; then
+# 纯 bash 取 df 第二行第四列：旧口径 awk 在最小 PATH 下缺失 →
+# 磁盘 600GB 被误记 BLOCKED（实测）；缺 df 本身仍走 BLOCKED 分支。
+DF_OUT="$(df -Pk "${DISK_PATH}" 2>/dev/null)"
+AVAIL_KB=""
+if [[ -n "${DF_OUT}" ]]; then
+    DF_LINE="$(printf '%s\n' "${DF_OUT}" | sed -n '2p')"
+    read -r _fs _blocks _used AVAIL_KB _cap _mnt <<< "${DF_LINE}"
+fi
+if [[ -z "${AVAIL_KB}" || ! "${AVAIL_KB}" =~ ^[0-9]+$ ]]; then
     record "GPU-05" "磁盘 ≥ 500GB" "BLOCKED" "df 读不到 ${DISK_PATH}"
 elif [[ "${AVAIL_KB}" -ge 524288000 ]]; then
     record "GPU-05" "磁盘 ≥ 500GB" "PASS" "$((AVAIL_KB / 1024 / 1024)) GiB @ ${DISK_PATH}"
@@ -125,7 +144,10 @@ else
         record "BOX-02" "SSH 认证" "FAIL" "BatchMode 登录失败"
     fi
 
-    if ssh -o BatchMode=yes -o ConnectTimeout=10 -p "${BOX_PORT}" "${BOX_USER}@${BOX_HOST}" \
+    if ! command -v ssh >/dev/null 2>&1; then
+        # 缺工具是环境问题（BLOCKED），不是目标失败；与 BOX-02 同一口径。
+        record "BOX-03" "目标目录可写" "BLOCKED" "ssh 不可用"
+    elif ssh -o BatchMode=yes -o ConnectTimeout=10 -p "${BOX_PORT}" "${BOX_USER}@${BOX_HOST}" \
         "test -w /data/models && echo WRITABLE" 2>/dev/null | grep -q WRITABLE; then
         record "BOX-03" "目标目录可写" "PASS" "/data/models"
     else
@@ -137,6 +159,14 @@ PASS_N="$(count_status PASS)"
 FAIL_N="$(count_status FAIL)"
 BLOCKED_N="$(count_status BLOCKED)"
 SKIP_N="$(count_status SKIP)"
+# 计数拿不到（awk/sed 缺失等）时不能把空串当 0：空串在 `-gt` 里恒假，
+# 四个分支全不命中就会盖出 READY。缺工具是 BLOCKED，不是通过。
+for n in PASS_N FAIL_N BLOCKED_N SKIP_N; do
+    if [[ ! "${!n}" =~ ^[0-9]+$ ]]; then
+        echo "[check-gpu-box][BLOCKED_ENV] 行计数失败（${n}='${!n}'），无法判定" >&2
+        exit 2
+    fi
+done
 if [[ "${FAIL_N}" -gt 0 ]]; then
     VERDICT="FAIL"; EXIT_CODE=1
 elif [[ "${BLOCKED_N}" -gt 0 || "${SKIP_N}" -gt 0 ]]; then

@@ -7,6 +7,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SUITES=(
   "0.3-resource-box/tests/test_check_gpu_box.sh"
   "3.1-fullstack-bundle/tests/test_prepare_secrets.sh"
+  "3.2-upgrade-drill/tests/test_upgrade_drill.sh"
   "5.1-offline-smoke/tests/test_offline_package.sh"
 )
 

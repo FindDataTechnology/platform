@@ -19,8 +19,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 
 PRECONDITIONS = (
@@ -138,7 +139,9 @@ def check_provenance(
             errors.append({"index": index, "code": "AS_OF_EMPTY", "detail": as_of})
         elif parsed is None:
             errors.append({"index": index, "code": "AS_OF_UNPARSABLE", "detail": as_of})
-        elif parsed > now + timedelta(days=1):
+        elif parsed > now:
+            # 口径（checklist「口径」节）：as_of 晚于当前时间即 FAIL，不给 1 天宽限
+            # （旧口径 now+1d 内放行，实测 +12h 判 ok）。
             errors.append({"index": index, "code": "AS_OF_FUTURE", "detail": as_of})
 
     if not samples:
@@ -214,21 +217,37 @@ def evaluate_gate(record: dict, provenance: dict | None, now: datetime | None = 
         elif not _evidence(item):
             blockers.append({"id": key, "code": "EVIDENCE_MISSING", "detail": key})
 
-    # V3 不能只凭记录自称：必须有 provenance 报告且 ok=true
+    # V3 不能只凭记录自称：必须有 provenance 报告且 ok=true。
+    # 报告自称 ok 时形状也要真判：`{"ok": true}` 这种缺 sample_count/errors 的单键对象，
+    # 不是 check_provenance 的产物，不能当证据（实测旧口径直接 GO）。
     if provenance is None:
         blockers.append({"id": "V3", "code": "PROVENANCE_REPORT_MISSING", "detail": "未提供 --provenance 报告"})
+    elif not isinstance(provenance, dict):
+        blockers.append({"id": "V3", "code": "PROVENANCE_REPORT_INVALID", "detail": type(provenance).__name__})
     elif provenance.get("ok") is not True:
         blockers.append({
             "id": "V3",
             "code": "PROVENANCE_MISMATCH",
             "detail": f"{len(provenance.get('errors') or [])} 条抽样错误",
         })
+    elif (
+        not isinstance(provenance.get("sample_count"), int)
+        or isinstance(provenance["sample_count"], bool)
+        or provenance["sample_count"] <= 0
+        or not isinstance(provenance.get("errors"), list)
+        or bool(provenance["errors"])
+    ):
+        blockers.append({
+            "id": "V3",
+            "code": "PROVENANCE_REPORT_INVALID",
+            "detail": "报告不是 check_provenance 产物（sample_count 须为正整数，ok=true 时 errors 须为空）",
+        })
 
     # V4 迁移率按数值判定，不认字符串；只在 V4 自称通过时才查率
     v4 = acceptance.get("V4") if isinstance(acceptance, dict) else None
     if isinstance(v4, dict) and v4.get("passed") is True:
         rate = v4.get("migration_rate")
-        if not isinstance(rate, (int, float)) or isinstance(rate, bool):
+        if not isinstance(rate, (int, float)) or isinstance(rate, bool) or not math.isfinite(rate):
             blockers.append({"id": "V4", "code": "MIGRATION_RATE_MISSING", "detail": rate})
         elif rate < MIN_MIGRATION_RATE:
             blockers.append({"id": "V4", "code": "MIGRATION_RATE_LOW", "detail": rate})
@@ -297,6 +316,8 @@ def main(argv: list[str] | None = None) -> int:
             return 0 if report["ok"] else 1
 
         record = _load_json(args.record)
+        if not isinstance(record, dict):
+            raise ValueError(f"record 顶层必须是 object，实际 {type(record).__name__}")
         provenance = _load_json(args.provenance) if args.provenance else None
         result = evaluate_gate(record, provenance)
         text = json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True)

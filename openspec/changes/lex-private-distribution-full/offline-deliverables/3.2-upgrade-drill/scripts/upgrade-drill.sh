@@ -35,14 +35,19 @@ mkdir -p "${REPORT_DIR}"
 echo "[upgrade-drill] 报告目录: ${REPORT_DIR}  dry-run=${DRY_RUN}"
 
 run_step() {
-    local name="$1" cmd="$2"
+    local name="$1" cmd="$2" ok_codes="${3:-0}"
     echo "[STEP] ${name}"
     if [[ "${DRY_RUN}" == true ]]; then echo "  [DRY-RUN] ${cmd}"; return 0; fi
-    if ! eval "${cmd}"; then
-        echo "[upgrade-drill][FAIL] 步骤失败，演练中止: ${name}" >&2
+    eval "${cmd}"
+    local rc=$?
+    # compare-audit 的 exit 1 是「有差异」的合法判定，不是脚本错误：演练必须继续
+    # 走回退验证并渲染报告（旧口径把它当失败中止，真差异永远出不了报告）。
+    if [[ ",${ok_codes}," != *",${rc},"* ]]; then
+        echo "[upgrade-drill][FAIL] 步骤失败(exit ${rc})，演练中止: ${name}" >&2
         echo "[upgrade-drill] 已执行步骤的产物保留在 ${REPORT_DIR}；不得据此判定升级成功。" >&2
         exit 1
     fi
+    return 0
 }
 
 # 1. N 版基线
@@ -62,9 +67,9 @@ run_step "运行 DB 迁移" "scripts/run-migrations.sh"
 run_step "语料升级后对账"  "bash scripts/audit-corpus.sh > ${REPORT_DIR}/corpus_N1_post.json"
 run_step "生成物升级后对账" "bash scripts/audit-generated.sh > ${REPORT_DIR}/generated_N1_post.json"
 run_step "配置升级后对账"   "bash scripts/audit-config.sh > ${REPORT_DIR}/config_N1_post.json"
-run_step "语料对比"  "python3 scripts/compare-audit.py corpus ${REPORT_DIR}/corpus_N_baseline.json ${REPORT_DIR}/corpus_N1_post.json > ${REPORT_DIR}/corpus_diff.json"
-run_step "生成物对比" "python3 scripts/compare-audit.py generated ${REPORT_DIR}/generated_N_baseline.json ${REPORT_DIR}/generated_N1_post.json > ${REPORT_DIR}/generated_diff.json"
-run_step "配置对比"  "python3 scripts/compare-audit.py config ${REPORT_DIR}/config_N_baseline.json ${REPORT_DIR}/config_N1_post.json > ${REPORT_DIR}/config_diff.json"
+run_step "语料对比"  "python3 scripts/compare-audit.py corpus ${REPORT_DIR}/corpus_N_baseline.json ${REPORT_DIR}/corpus_N1_post.json > ${REPORT_DIR}/corpus_diff.json" "0,1"
+run_step "生成物对比" "python3 scripts/compare-audit.py generated ${REPORT_DIR}/generated_N_baseline.json ${REPORT_DIR}/generated_N1_post.json > ${REPORT_DIR}/generated_diff.json" "0,1"
+run_step "配置对比"  "python3 scripts/compare-audit.py config ${REPORT_DIR}/config_N_baseline.json ${REPORT_DIR}/config_N1_post.json > ${REPORT_DIR}/config_diff.json" "0,1"
 
 # 4. 回退验证 N+1 → N
 run_step "停止 N+1" "docker compose -f '${N1_BUNDLE}/docker-compose.yaml' down --remove-orphans"
@@ -74,8 +79,8 @@ run_step "回退后生成物对账" "bash scripts/audit-generated.sh > ${REPORT_
 run_step "回退后配置对账"   "bash scripts/audit-config.sh > ${REPORT_DIR}/config_rollback.json"
 
 # 5. 回退后对比（回退可用性的判据：与 N 基线逐字段一致）
-run_step "回退语料对比"  "python3 scripts/compare-audit.py corpus ${REPORT_DIR}/corpus_N_baseline.json ${REPORT_DIR}/corpus_rollback.json > ${REPORT_DIR}/corpus_rollback_diff.json"
-run_step "回退生成物对比" "python3 scripts/compare-audit.py generated ${REPORT_DIR}/generated_N_baseline.json ${REPORT_DIR}/generated_rollback.json > ${REPORT_DIR}/generated_rollback_diff.json"
-run_step "回退配置对比"   "python3 scripts/compare-audit.py config ${REPORT_DIR}/config_N_baseline.json ${REPORT_DIR}/config_rollback.json > ${REPORT_DIR}/config_rollback_diff.json"
+run_step "回退语料对比"  "python3 scripts/compare-audit.py corpus ${REPORT_DIR}/corpus_N_baseline.json ${REPORT_DIR}/corpus_rollback.json > ${REPORT_DIR}/corpus_rollback_diff.json" "0,1"
+run_step "回退生成物对比" "python3 scripts/compare-audit.py generated ${REPORT_DIR}/generated_N_baseline.json ${REPORT_DIR}/generated_rollback.json > ${REPORT_DIR}/generated_rollback_diff.json" "0,1"
+run_step "回退配置对比"   "python3 scripts/compare-audit.py config ${REPORT_DIR}/config_N_baseline.json ${REPORT_DIR}/config_rollback.json > ${REPORT_DIR}/config_rollback_diff.json" "0,1"
 
 echo "[upgrade-drill] 完成；渲染报告: python3 scripts/render-report.py ${REPORT_DIR} reports/3.2-upgrade-drill.md"

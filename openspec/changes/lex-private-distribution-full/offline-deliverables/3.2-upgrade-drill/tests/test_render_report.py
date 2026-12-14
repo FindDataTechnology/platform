@@ -112,6 +112,49 @@ class RenderTest(unittest.TestCase):
         self.assertEqual(code, 3)
         self.assertEqual(block["rollback_viability"], "invalid")
 
+    def test_empty_rollback_audit_is_blocked_not_fake_green(self) -> None:
+        # 对账脚本退化成什么都没抓时输出 []：旧口径 10→0 行仍判 PASS（实测 exit 0）
+        write_full_set(self.root)
+        for kind in KINDS:
+            (self.root / f"{kind}_rollback.json").write_text("[]")
+        code, markdown, block = self.run_render()
+        self.assertEqual(code, 2)
+        self.assertEqual(block["rollback_viability"], "blocked")
+        self.assertIn("corpus_rollback.json", block["missing"])
+        self.assertIn("| 语料 | 10 | BLOCKED | BLOCKED |", markdown)
+
+    def test_wrong_shape_audit_is_blocked_not_traceback(self) -> None:
+        # 把 diff 对象塞进对账槽：旧口径 AttributeError 栈（实测）
+        write_full_set(self.root)
+        for kind in KINDS:
+            (self.root / f"{kind}_rollback.json").write_text(json.dumps(diff("PASS")))
+        code, _markdown, block = self.run_render()
+        self.assertEqual(code, 2)
+        self.assertEqual(block["rollback_viability"], "blocked")
+
+    def test_error_string_in_audit_is_blocked_not_silently_dropped(self) -> None:
+        # 审计脚本把 "ERROR: audit aborted" 追加进对账数组：旧口径过滤掉字符串后
+        # 剩下合法行仍判 PASS（实测 exit 0），错误吞掉等于假绿。
+        write_full_set(self.root)
+        payload = audit({"corpus_table": 10})
+        payload.append("ERROR: audit aborted")
+        for name in ("corpus_N_baseline.json", "corpus_N1_post.json", "corpus_rollback.json"):
+            (self.root / name).write_text(json.dumps(payload))
+        code, _markdown, block = self.run_render()
+        self.assertEqual(code, 2)
+        self.assertEqual(block["upgrade_integrity"], "blocked")
+        self.assertIn("corpus_N_baseline.json", block["missing"])
+
+    def test_missing_row_count_is_blocked_not_counted_as_zero(self) -> None:
+        # schema 变化导致 row_count 消失：旧口径默认 0，10→0 仍渲染 PASS
+        write_full_set(self.root)
+        payload = [{"table_name": "corpus_table"}]
+        for name in ("corpus_N_baseline.json", "corpus_N1_post.json", "corpus_rollback.json"):
+            (self.root / name).write_text(json.dumps(payload))
+        code, _markdown, block = self.run_render()
+        self.assertEqual(code, 2)
+        self.assertEqual(block["upgrade_integrity"], "blocked")
+
     def test_zero_rows_is_real_zero(self) -> None:
         write_full_set(self.root)
         for name in ("corpus_N_baseline.json", "corpus_N1_post.json", "corpus_rollback.json"):

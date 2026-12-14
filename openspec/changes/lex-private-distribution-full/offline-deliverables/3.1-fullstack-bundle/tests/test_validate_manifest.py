@@ -86,6 +86,13 @@ class TestSamples(unittest.TestCase):
 class TestTypeHoles(unittest.TestCase):
     """原实现 `isinstance` 守卫会静默放行这些情况。"""
 
+    def test_non_ascii_digits_are_not_a_version(self) -> None:
+        # 仓内 schema 用 [0-9]；旧口径 \d 认阿拉伯-印度数字（实测 pass）
+        manifest = minimal_manifest()
+        manifest["bundle_version"] = "١.٢.٣"
+        result = vm.validate(manifest)
+        self.assertFalse(result["ok"], result)
+
     def test_non_string_digest_is_an_error(self) -> None:
         manifest = minimal_manifest()
         manifest["components"][0]["digest"] = 12345

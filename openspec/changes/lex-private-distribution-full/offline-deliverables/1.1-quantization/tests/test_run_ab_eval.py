@@ -110,6 +110,17 @@ class TestJudge(unittest.TestCase):
         self.assertEqual(ab.judge("provenance_completeness", 1.0, 1.0)["verdict"], "PASS")
         self.assertEqual(ab.judge("provenance_completeness", 1.0, 0.99)["verdict"], "FAIL")
 
+    def test_provenance_requires_full_coverage_not_parity(self) -> None:
+        # 模板门槛是「= 100%」：基线本身 0.9 时 0.9 也不达标（旧口径判 PASS）
+        self.assertEqual(ab.judge("provenance_completeness", 0.9, 0.9)["verdict"], "FAIL")
+        self.assertEqual(ab.judge("provenance_completeness", 0.0, 1.0)["verdict"], "PASS")
+
+    def test_non_finite_measurement_is_not_measured(self) -> None:
+        # JSON 1e999 → inf：旧口径 inf>=inf 判 PASS
+        self.assertEqual(ab.judge("recall@1", math.inf, math.inf)["verdict"], "NOT_MEASURED")
+        self.assertEqual(ab.judge("recall@1", -math.inf, -math.inf)["verdict"], "NOT_MEASURED")
+        self.assertEqual(ab.judge("recall@1", math.nan, 1.0)["verdict"], "NOT_MEASURED")
+
     def test_unknown_metric_is_record_only(self) -> None:
         self.assertEqual(ab.judge("tokens_per_sec", 10, 12)["verdict"], "RECORD_ONLY")
 
@@ -177,6 +188,62 @@ class TestSummarize(unittest.TestCase):
             scores, iterations=100, required_metrics=("recall@1",)
         )
         self.assertEqual(summary["metrics"]["recall@1"]["paired_n"], 2)
+
+    def test_one_sided_records_are_not_paired_across_samples(self) -> None:
+        # 旧口径把样本 0 的 baseline 与样本 1 的 candidate 配成一对并判 PASS
+        predictions = [
+            {"gold_ids": ["g1"], "baseline_ranked": ["g1"]},
+            {"gold_ids": ["g2"], "candidate_ranked": ["g2"]},
+        ]
+        self.assertEqual(ab.compute_from_predictions(predictions), {})
+
+
+class TestCliInputHardening(unittest.TestCase):
+    def test_non_finite_scores_cannot_reach_pass(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "inf.json"
+            metrics = [
+                "recall@1", "recall@5", "mrr", "ndcg@10", "case_recall@1", "bleu",
+                "rouge_l", "citation_accuracy", "hallucination_rate",
+                "review_accuracy", "review_recall", "provenance_completeness",
+            ]
+            path.write_text(
+                json.dumps({m: {"baseline": [1e999], "candidate": [1e999]} for m in metrics}),
+                encoding="utf-8",
+            )
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                code = ab.main(["--scores", str(path)])
+        self.assertEqual(code, 3)  # not_measured，不是 0
+
+    def test_malformed_scores_exit_2_not_traceback(self) -> None:
+        for payload in ('[]', '{"recall@1": {"baseline": 1.0, "candidate": 1.0}}'):
+            with tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "bad.json"
+                path.write_text(payload, encoding="utf-8")
+                err = io.StringIO()
+                with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+                    code = ab.main(["--scores", str(path)])
+            self.assertEqual(code, 2, payload)
+            self.assertIn("输入无效", err.getvalue())
+
+    def test_deeply_nested_scores_exit_2_not_traceback(self) -> None:
+        # json.loads 对超深嵌套抛 RecursionError；旧口径未捕获 → 裸栈 exit 1
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "deep.json"
+            path.write_text("[" * 200000 + "]" * 200000, encoding="utf-8")
+            err = io.StringIO()
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+                code = ab.main(["--scores", str(path)])
+        self.assertEqual(code, 2)
+        self.assertIn("输入无效", err.getvalue())
+        self.assertNotIn("Traceback", err.getvalue())
+
+    def test_zero_iterations_rejected(self) -> None:
+        err = io.StringIO()
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+            code = ab.main(["--scores", "x.json", "--iterations", "0"])
+        self.assertEqual(code, 2)
+        self.assertIn("iterations", err.getvalue())
 
 
 class TestRender(unittest.TestCase):

@@ -98,10 +98,18 @@ def parse_gate_verdict(text: str) -> Tuple[Optional[Dict[str, Any]], Optional[st
     块里只需出现本报告自己那个字段（lineage 报告给 `lineage_verdict`，
     A/B 报告给 `ab_eval_verdict`），另一个字段可省；给了就一并校验。
     """
-    matches = VERDICT_BLOCK_RE.findall(text or "")
+    matches = list(VERDICT_BLOCK_RE.finditer(text or ""))
     if not matches:
+        # 台账追加纪律是 append-only：末尾若出现一个开了头却没收尾的 gate-verdict
+        # 块（漏写 `-->`），旧口径直接跳过它、取到上一条 pass——一次敲错的撤销
+        # 追加会静默恢复上一版判定。这里把它当解析失败（fail-closed）。
+        if re.search(r"<!--\s*gate-verdict:", text or ""):
+            return None, "gate-verdict 块未闭合（缺 `-->`），无法判定（fail-closed）"
         return None, "未找到 `<!-- gate-verdict: {...} -->` 块（fail-closed）"
-    raw = matches[-1]
+    tail = (text or "")[matches[-1].end():]
+    if re.search(r"<!--\s*gate-verdict:", tail):
+        return None, "gate-verdict 块未闭合（缺 `-->`），无法判定（fail-closed）"
+    raw = matches[-1].group(1)
     try:
         parsed = json.loads(raw)
     except json.JSONDecodeError as exc:
@@ -127,10 +135,27 @@ def get_nested(obj: Any, dotted: str) -> Any:
 
 
 def _first_existing(change_root: Path, rel_paths: Sequence[str]) -> Optional[Path]:
-    """按优先级返回第一个存在的文件；都不存在返回 None。"""
+    """按优先级返回第一个存在的文件；都不存在返回 None。
+
+    stat 失败（权限 / ELOOP）的候选视为「存在但不可读」并返回它——交由调用方报
+    `*_REPORT_UNREADABLE`。旧口径用 `is_file()`（吞 OSError）会把它当不存在，
+    再回落到可能是旧 pass 块的 reports/ 报告。
+    """
     for rel_path in rel_paths:
         candidate = change_root / rel_path
-        if candidate.is_file():
+        try:
+            if candidate.is_file():
+                return candidate
+        except OSError:
+            return candidate
+        try:
+            candidate.stat()
+        except FileNotFoundError:
+            continue
+        except OSError:
+            return candidate  # 存在但 stat 不可读（如 ELOOP）
+        # 存在但不是普通文件（如误 mkdir）：也不能回落旧报告，交给读文件处报 UNREADABLE
+        if not candidate.is_file():
             return candidate
     return None
 
@@ -152,7 +177,17 @@ def _check_verdict(
             item(f"{code_prefix}_REPORT_MISSING", "不存在: " + " 或 ".join(rel_paths))
         ], None
     rel_path = path.relative_to(change_root).as_posix()
-    verdict, problem = parse_gate_verdict(path.read_text(encoding="utf-8", errors="replace"))
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError as exc:
+        # 权限 / ELOOP / 设备错误：旧口径抛栈，没有稳定 code（实测 PermissionError）。
+        return [
+            item(
+                f"{code_prefix}_REPORT_UNREADABLE",
+                f"{rel_path}: {type(exc).__name__}: {exc}",
+            )
+        ], None
+    verdict, problem = parse_gate_verdict(text)
     if verdict is None:
         return [item(f"{code_prefix}_VERDICT_MISSING", f"{rel_path}: {problem}")], None
     if verdict_key not in verdict:

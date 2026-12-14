@@ -9,6 +9,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -196,12 +197,110 @@ class TestRed(FixtureCase):
             self.assertIn("768", err.getvalue())
             self.assertFalse((Path(tmp) / "out.json").exists())
 
+    def test_unreadable_weight_file_is_named_not_traceback(self) -> None:
+        # 只读命名空间下 model.scan_dir 的 open 抛 PermissionError：
+        # 旧口径只捕 NotADirectoryError → 裸栈，不指名是哪个文件。
+        if hasattr(os, "geteuid") and os.geteuid() == 0:
+            self.skipTest("root 可读任意文件，权限负例不适用")
+        (self.weights_dir / "model.safetensors").chmod(0o000)
+        try:
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                code = weights.main(
+                    ["--verify-only", str(self.weights_dir), "--ignore-size-check"]
+                )
+            self.assertEqual(code, 1)
+            self.assertIn("目录扫描失败", err.getvalue())
+            self.assertIn("model.safetensors", err.getvalue())
+        finally:
+            (self.weights_dir / "model.safetensors").chmod(0o644)
+
     def test_missing_dir_is_red(self) -> None:
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
             code = weights.main(["--verify-only", str(self.tmp / "nope")])
         self.assertEqual(code, 1)
         self.assertIn("不是目录", err.getvalue())
+
+
+class TestManifestMustBeJudged(FixtureCase):
+    """传了 manifest 就必须能真比对：空/缺键 manifest 不得静默放行（fail-open 回归）。"""
+
+    def test_blank_manifest_cannot_certify_tampered_dir(self) -> None:
+        # 篡改一个文件的内容，再拿空 manifest 来「校验」——旧口径 [verify] OK / exit 0
+        (self.weights_dir / "config.json").write_text(
+            json.dumps({"hidden_size": 1024}) + "\n", encoding="utf-8"
+        )
+        manifest = self.tmp / "blank.json"
+        manifest.write_text("{}", encoding="utf-8")
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code = weights.main(
+                ["--verify-only", str(self.weights_dir), "--manifest", str(manifest)]
+            )
+        self.assertEqual(code, 1)
+        self.assertIn("清单无效", err.getvalue())
+
+    def test_manifest_without_directory_digest_is_red(self) -> None:
+        manifest = weights.build_manifest(weights.scan_dir(self.weights_dir))
+        manifest.pop("directory_sha256")
+        report = weights.verify(
+            weights.scan_dir(self.weights_dir),
+            expected_sizes={},
+            expected_manifest=manifest,
+        )
+        self.assertFalse(report["ok"])
+        self.assertEqual(len(report["manifest_invalid"]), 1)
+
+    def test_wrong_typed_files_is_named_not_traceback(self) -> None:
+        manifest = self.tmp / "bad.json"
+        manifest.write_text('{"files": "oops"}', encoding="utf-8")
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code = weights.main(
+                ["--verify-only", str(self.weights_dir), "--manifest", str(manifest)]
+            )
+        self.assertEqual(code, 1)
+        self.assertIn("清单无效", err.getvalue())
+
+    def test_malformed_manifest_json_is_named_not_traceback(self) -> None:
+        manifest = self.tmp / "broken.json"
+        manifest.write_text("{not json", encoding="utf-8")
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code = weights.main(
+                ["--verify-only", str(self.weights_dir), "--manifest", str(manifest)]
+            )
+        self.assertEqual(code, 1)
+        self.assertIn("JSON 解析失败", err.getvalue())
+
+    def test_missing_manifest_path_is_named_not_traceback(self) -> None:
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code = weights.main(
+                ["--verify-only", str(self.weights_dir), "--manifest", str(self.tmp / "nope.json")]
+            )
+        self.assertEqual(code, 1)
+        self.assertIn("不存在", err.getvalue())
+
+    def test_non_object_manifest_is_red(self) -> None:
+        manifest = self.tmp / "list.json"
+        manifest.write_text("[]", encoding="utf-8")
+        report = weights.verify(
+            weights.scan_dir(self.weights_dir),
+            expected_sizes={},
+            expected_manifest=json.loads(manifest.read_text(encoding="utf-8")),
+        )
+        self.assertFalse(report["ok"])
+        self.assertTrue(report["manifest_invalid"])
+
+    def test_non_object_config_is_named_not_traceback(self) -> None:
+        (self.weights_dir / "config.json").write_text("[]", encoding="utf-8")
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code = weights.main(["--verify-only", str(self.weights_dir), "--ignore-size-check"])
+        self.assertEqual(code, 1)
+        self.assertIn("维度不符", err.getvalue())
 
 
 class TestDigestIdentity(unittest.TestCase):

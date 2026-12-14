@@ -111,6 +111,52 @@ rc=$?
 [[ ${rc} -eq 2 ]] && grep -q '| BOX-00 | Box 可达性 | SKIP |' "${TMP}/r5.md"
 check "missing box args is SKIP/BLOCKED exit 2" $?
 
+# 6) CUDA 12.0 < 12.1：FAIL（旧口径只看主版本，记成 PASS）
+STUB6="${TMP}/stub6"; cp -R "${STUB}" "${STUB6}"
+cat > "${STUB6}/nvcc" <<'EOF'
+#!/usr/bin/env bash
+echo "Cuda compilation tools, release 12.0, V12.0.140"
+EOF
+chmod +x "${STUB6}/nvcc"
+PATH="${STUB6}:/usr/bin:/bin:/usr/sbin:/sbin" PYTHON="${STUB6}/python3" \
+    FAKE_VRAM=81920 FAKE_TORCH=ok \
+    bash "${SCRIPT}" --output "${TMP}/r6.md" >/dev/null 2>&1
+rc=$?
+[[ ${rc} -eq 1 ]] && grep -q '| GPU-03 | CUDA ≥ 12.1 | FAIL |' "${TMP}/r6.md"
+check "CUDA 12.0 is FAIL (needs >= 12.1)" $?
+
+# 7) Box 可达但本机无 ssh：BOX-03 是 BLOCKED(环境)，不是 FAIL(目标)
+STUB7="${TMP}/stub7"; cp -R "${STUB}" "${STUB7}"; rm -f "${STUB7}/ssh"
+PATH="${STUB7}:/bin" PYTHON="${STUB7}/python3" \
+    FAKE_VRAM=81920 FAKE_TORCH=ok FAKE_NC=0 \
+    /bin/bash "${SCRIPT}" --box-host 10.0.0.9 --output "${TMP}/r7.md" >/dev/null 2>&1
+rc=$?
+[[ ${rc} -eq 2 ]] && grep -q '| BOX-03 | 目标目录可写 | BLOCKED |' "${TMP}/r7.md"
+check "missing ssh is BLOCKED (env), not FAIL" $?
+
+# 8) 最小 PATH 无 awk：CUDA/disk 不得凭缺工具给出错误判定
+# count_status 已修；CUDA-03 与磁盘-05 旧口径仍用 awk，无 awk 时
+# 12.1 被判 FAIL、磁盘被判 BLOCKED（实测）。
+NOAWK="${TMP}/noawk"; mkdir -p "${NOAWK}"
+for tool in sed head cut sort tr wc cat grep date df bash mkdir dirname; do
+    src="$(command -v "${tool}" 2>/dev/null || true)"
+    [[ -n "${src}" && -x "${src}" ]] && ln -sf "${src}" "${NOAWK}/${tool}"
+done
+cp "${STUB}"/nvidia-smi "${STUB}"/nvcc "${STUB}"/python3 "${STUB}"/nc "${STUB}"/ssh "${NOAWK}/"
+# 用 stub df（600GB）替换系统 df 符号链接：直接 cp 到符号链接会试图改写 /bin/df
+rm -f "${NOAWK}/df"
+cp "${STUB}/df" "${NOAWK}/df"
+ln -sf /bin/bash "${NOAWK}/bash"
+chmod +x "${NOAWK}"/*
+PATH="${NOAWK}" PYTHON="${NOAWK}/python3" \
+    FAKE_VRAM=81920 FAKE_TORCH=ok FAKE_NC=0 \
+    bash "${SCRIPT}" --box-host 10.0.0.9 --output "${TMP}/r8.md" >/dev/null 2>&1
+rc=$?
+[[ ${rc} -eq 0 ]] \
+    && grep -q '| GPU-03 | CUDA ≥ 12.1 | PASS |' "${TMP}/r8.md" \
+    && grep -q '| GPU-05 | 磁盘 ≥ 500GB | PASS |' "${TMP}/r8.md"
+check "no awk still judges CUDA/disk correctly" $?
+
 echo "----"
 echo "shell_assertions=$((pass + fail)) failed=${fail}"
 [[ ${fail} -eq 0 ]]

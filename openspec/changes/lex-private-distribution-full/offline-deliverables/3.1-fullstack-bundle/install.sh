@@ -60,6 +60,9 @@ fi
 bash "bundle-${VERSION}/scripts/prepare-secrets.sh" ".env" "bundle-${VERSION}/secrets" || exit 1
 
 cd "bundle-${VERSION}"
-docker compose up -d || docker-compose up -d
+docker compose up -d || docker-compose up -d || {
+    echo "[install][FAIL] docker compose up 失败；未安装成功，后续健康检查入口不得打印。" >&2
+    exit 1
+}
 echo "[install] 等待服务健康检查通过（轮询逻辑待隔离环境实测补全）。"
 echo "[install] 入口: MCP :8080 / lawbench-api :8081 / gateway :8082 / supervisor :8083 / registry :8084"

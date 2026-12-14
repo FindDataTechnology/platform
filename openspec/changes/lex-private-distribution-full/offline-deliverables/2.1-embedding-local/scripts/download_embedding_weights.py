@@ -109,6 +109,8 @@ def manifest_digest(files: Dict[str, Dict[str, Any]]) -> str:
 
 def declared_dimension(config: Dict[str, Any]) -> Optional[int]:
     """从 config.json 里取声明的向量维度（Qwen3 用 hidden_size）。"""
+    if not isinstance(config, dict):
+        return None
     for key in ("hidden_size", "embedding_dim", "dim"):
         value = config.get(key)
         if isinstance(value, int):
@@ -156,15 +158,29 @@ def verify(
 
     expected_files: Dict[str, Any] = {}
     manifest_missing: List[str] = []
-    if expected_manifest:
-        expected_files = expected_manifest.get("files") or {}
+    manifest_invalid: List[str] = []
+    if expected_manifest is not None:
+        # 传了 manifest 就必须能真判：`{}` / 缺 files / 缺目录指纹都是「无法比对」，
+        # 不能等同「没传 manifest」静默放行（实测空 manifest 可给篡改目录盖绿章）。
+        if not isinstance(expected_manifest, dict):
+            manifest_invalid.append(f"manifest 顶层必须是 object，实际 {type(expected_manifest).__name__}")
+        else:
+            expected_files = expected_manifest.get("files")
+            if not isinstance(expected_files, dict) or not expected_files:
+                manifest_invalid.append("manifest 缺非空 files 映射（无法逐文件比对）")
+                expected_files = {}
+            if not expected_manifest.get("directory_sha256"):
+                manifest_invalid.append("manifest 缺 directory_sha256（无法校验目录指纹）")
         for rel, expected in expected_files.items():
+            if not isinstance(expected, dict) or not isinstance(expected.get("sha256"), str):
+                manifest_invalid.append(f"manifest.files[{rel}] 缺 sha256 字符串")
+                continue
             actual = files.get(rel)
             if actual is None:
                 if rel not in required:
                     manifest_missing.append(rel)
                 continue
-            if isinstance(expected, dict) and expected.get("sha256") != actual["sha256"]:
+            if expected.get("sha256") != actual["sha256"]:
                 sha_mismatch.append(
                     {
                         "path": rel,
@@ -176,9 +192,17 @@ def verify(
     unexpected = sorted(set(files) - set(required)) if forbid_extra else []
 
     report: Dict[str, Any] = {
-        "ok": not (missing or size_mismatch or sha_mismatch or unexpected or manifest_missing),
+        "ok": not (
+            missing
+            or size_mismatch
+            or sha_mismatch
+            or unexpected
+            or manifest_missing
+            or manifest_invalid
+        ),
         "missing": missing,
         "manifest_missing": manifest_missing,
+        "manifest_invalid": manifest_invalid,
         "size_mismatch": size_mismatch,
         "sha_mismatch": sha_mismatch,
         "unexpected": unexpected,
@@ -186,7 +210,7 @@ def verify(
         "total_bytes": sum(item["size"] for item in files.values()),
         "directory_sha256": manifest_digest(files),
     }
-    if expected_manifest and expected_manifest.get("directory_sha256"):
+    if isinstance(expected_manifest, dict) and expected_manifest.get("directory_sha256"):
         report["expected_directory_sha256"] = expected_manifest["directory_sha256"]
         if report["directory_sha256"] != expected_manifest["directory_sha256"]:
             report["ok"] = False
@@ -210,8 +234,20 @@ def check_dimension(config: Dict[str, Any], expected: int = EXPECTED_DIMENSIONS)
 # IO / CLI
 # --------------------------------------------------------------------------- #
 
-def _read_json(path: Path) -> Dict[str, Any]:
+def _read_json(path: Path) -> Any:
     return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+def _read_json_or_problem(path: Path, label: str) -> Tuple[Any, Optional[str]]:
+    """读 JSON；任何读/解析错误折叠为一句可判的失败原因（不抛栈）。"""
+    try:
+        return _read_json(path), None
+    except FileNotFoundError:
+        return None, f"{label} 不存在: {path}"
+    except (OSError, UnicodeDecodeError) as exc:
+        return None, f"{label} 读取失败: {type(exc).__name__}: {exc}"
+    except json.JSONDecodeError as exc:
+        return None, f"{label} JSON 解析失败: {exc}"
 
 
 def _fail(lines: List[str]) -> None:
@@ -227,11 +263,17 @@ def cmd_verify_only(
 ) -> int:
     try:
         files = scan_dir(target)
-    except NotADirectoryError as exc:
-        _fail([f"[verify][FAIL] {exc}"])
+    except (NotADirectoryError, OSError) as exc:
+        _fail([f"[verify][FAIL] 目录扫描失败: {exc}"])
         return 1
 
-    expected_manifest = _read_json(manifest_path) if manifest_path else None
+    if manifest_path:
+        expected_manifest, manifest_problem = _read_json_or_problem(Path(manifest_path), "manifest")
+        if manifest_problem:
+            _fail([f"[verify][FAIL] {manifest_problem}"])
+            return 1
+    else:
+        expected_manifest = None
     expected_sizes = {} if ignore_size_check else EXPECTED_SIZES
     report = verify(
         files, REQUIRED_FILES, expected_sizes, expected_manifest, forbid_extra
@@ -240,6 +282,7 @@ def cmd_verify_only(
     problems: List[str] = []
     problems += [f"缺文件: {rel}" for rel in report["missing"]]
     problems += [f"清单内缺文件: {rel}" for rel in report.get("manifest_missing", [])]
+    problems += [f"清单无效: {msg}" for msg in report.get("manifest_invalid", [])]
     problems += [
         f"尺寸不符: {item['path']} 期望 {item['expected']} B 实际 {item['actual']} B"
         for item in report["size_mismatch"]
@@ -257,11 +300,15 @@ def cmd_verify_only(
 
     config_path = Path(target) / "config.json"
     if config_path.is_file():
-        dim = check_dimension(_read_json(config_path))
-        if not dim["ok"]:
-            problems.append(
-                f"维度不符: {dim['reason']}，期望 {dim['expected']}（现役 law_chunks_v2 口径）"
-            )
+        raw_config, config_problem = _read_json_or_problem(config_path, "config.json")
+        if config_problem:
+            problems.append(config_problem)
+        else:
+            dim = check_dimension(raw_config)
+            if not dim["ok"]:
+                problems.append(
+                    f"维度不符: {dim['reason']}，期望 {dim['expected']}（现役 law_chunks_v2 口径）"
+                )
 
     if problems:
         _fail([f"[verify][FAIL] {len(problems)} 项:"] + [f"  - {p}" for p in problems])
@@ -278,8 +325,8 @@ def cmd_verify_only(
 def cmd_write_manifest(target: Path, out: Path) -> int:
     try:
         files = scan_dir(target)
-    except NotADirectoryError as exc:
-        _fail([f"[manifest][FAIL] {exc}"])
+    except (NotADirectoryError, OSError) as exc:
+        _fail([f"[manifest][FAIL] 目录扫描失败: {exc}"])
         return 1
     report = verify(files, REQUIRED_FILES, EXPECTED_SIZES)
     if report["missing"]:
@@ -290,7 +337,11 @@ def cmd_write_manifest(target: Path, out: Path) -> int:
         return 1
     config_path = Path(target) / "config.json"
     if config_path.is_file():
-        dimension = check_dimension(_read_json(config_path))
+        raw_config, config_problem = _read_json_or_problem(config_path, "config.json")
+        if config_problem:
+            _fail([f"[manifest][FAIL] {config_problem}"])
+            return 1
+        dimension = check_dimension(raw_config)
         if not dimension["ok"]:
             # 不能给一份声明 1024 的 manifest 配上非 1024 的权重
             _fail(

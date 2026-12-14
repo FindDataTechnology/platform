@@ -19,6 +19,7 @@
 """
 from __future__ import annotations
 
+import math
 import os
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence
@@ -74,12 +75,21 @@ class ZeroVectorError(EmbeddingError):
 
 
 def l2_normalize(vector: Sequence[float], where: str = "vector") -> List[float]:
-    """L2 归一化；零向量直接抛错（不进库、不参与 cosine）。"""
-    norm_sq = sum(float(x) * float(x) for x in vector)
-    if norm_sq <= 0.0:
+    """L2 归一化；零向量直接抛错（不进库、不参与 cosine）。
+
+    按最大绝对值缩放后再求和：1e200 级分量直接平方会溢出成 inf，`x/inf` 全成 0，
+    零向量保护被绕过（实测静默产出全零向量）；1e-200 级则下溢成 0 误杀非零向量。
+    非有限输入同样拒绝——不进库。
+    """
+    values = [float(x) for x in vector]
+    if not all(math.isfinite(v) for v in values):
+        raise ZeroVectorError(f"{where} 含非有限值（inf/NaN），拒绝归一化", where=where)
+    scale = max((abs(v) for v in values), default=0.0)
+    if scale <= 0.0:
         raise ZeroVectorError(f"{where} 是零向量（norm=0），拒绝归一化", where=where)
-    norm = norm_sq ** 0.5
-    return [float(x) / norm for x in vector]
+    scaled = [v / scale for v in values]
+    norm = math.sqrt(sum(v * v for v in scaled))
+    return [v / norm for v in scaled]
 
 
 def format_query(text: str, instruction: str = DEFAULT_INSTRUCTION) -> str:

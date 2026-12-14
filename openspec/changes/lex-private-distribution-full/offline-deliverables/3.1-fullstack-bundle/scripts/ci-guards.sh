@@ -19,7 +19,8 @@ fi
 echo "[guard] 检查 ${COMPOSE_FILE}"
 
 # 1. 云端专属 / 外部托管端点（离线 bundle 不允许出现）
-#    命中即 FAIL，并指名命中的行。
+#    命中即 FAIL，并指名命中的行。匹配一律不区分大小写：实测 RDS.AMAZONAWS.COM
+#    这类大写写法从 grep -F 下漏过，整个 bundle 带着云数据库地址被判 PASS。
 CLOUD_ENDPOINTS=(
     "rds.amazonaws.com"
     "cloudsql.googleapis.com"
@@ -27,14 +28,16 @@ CLOUD_ENDPOINTS=(
     "api.openai.com"
     "api.deepseek.com"
     "api.anthropic.com"
+    "logto.io"
+    "logto.app"
     "finddatatech.cloud"
     "file.finddatatech.cloud"
     "auth.finddatatech.cloud"
 )
 for ep in "${CLOUD_ENDPOINTS[@]}"; do
-    if grep -nF "${ep}" "${COMPOSE_FILE}" >/dev/null 2>&1; then
+    if grep -niF "${ep}" "${COMPOSE_FILE}" >/dev/null 2>&1; then
         echo "[guard][FAIL] 命中云端专属/外部托管端点 '${ep}':" >&2
-        grep -nF "${ep}" "${COMPOSE_FILE}" | sed 's/^/      /' >&2
+        grep -niF "${ep}" "${COMPOSE_FILE}" | sed 's/^/      /' >&2
         FAILURES=$((FAILURES+1))
     fi
 done
@@ -89,11 +92,14 @@ for sec in "${REQUIRED_SECRETS[@]}"; do
 done
 
 # 5. 明文密钥硬编码检查（值不得是字面量口令，须走 _FILE / secret；兼容 = 与 YAML : 写法）
-if grep -nE "(PASSWORD|SECRET|API_KEY|TOKEN)[=:][[:space:]]*['\"]?[A-Za-z0-9/._+-]{8,}" "${COMPOSE_FILE}" \
-    | grep -vE "_FILE|secretKeyRef|valueFrom|\{\{" >/dev/null 2>&1; then
+# 旧口径要求 8 个连续无空格字符，`"my secret pass 2026"` 这类含空格口令被放行；
+# 现在只判「冒号后有非空字面量」，再用排除表剔除 _FILE / secret / 模板占位。
+SECRET_RE='(PASSWORD|SECRET|API_KEY|TOKEN)[=:][[:space:]]*["'"'"']?[^[:space:]"'"'"'#]'
+SECRET_SKIP='_FILE|secretKeyRef|valueFrom|\{\{|\$\{'
+if grep -nE "${SECRET_RE}" "${COMPOSE_FILE}" | grep -vE "${SECRET_SKIP}" >/dev/null 2>&1; then
     echo "[guard][FAIL] 发现疑似明文密钥硬编码:" >&2
-    grep -nE "(PASSWORD|SECRET|API_KEY|TOKEN)[=:][[:space:]]*['\"]?[A-Za-z0-9/._+-]{8,}" "${COMPOSE_FILE}" \
-        | grep -vE "_FILE|secretKeyRef|valueFrom|\{\{" | sed 's/^/      /' >&2
+    grep -nE "${SECRET_RE}" "${COMPOSE_FILE}" \
+        | grep -vE "${SECRET_SKIP}" | sed 's/^/      /' >&2
     FAILURES=$((FAILURES+1))
 fi
 

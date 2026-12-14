@@ -60,7 +60,9 @@ METRIC_RULES: Dict[str, Dict[str, Any]] = {
     "hallucination_rate": {"direction": "max", "tolerance": 0.02},
     "review_accuracy": {"direction": "min", "tolerance": 0.03},
     "review_recall": {"direction": "min", "tolerance": 0.03},
-    "provenance_completeness": {"direction": "min_abs", "tolerance": 0.0},
+    # 模板门槛是「= 100%」（model-ab-eval.md.template:43），不是「基线 - tolerance」：
+    # 旧口径 0.9 vs 0.9 判 PASS，与模板相悖（实测）。
+    "provenance_completeness": {"direction": "min", "target": 1.0, "tolerance": 0.0},
 }
 
 RETRIEVAL_METRICS = ("recall@1", "recall@5", "mrr", "ndcg@10")
@@ -169,9 +171,25 @@ def judge(metric: str, baseline: Optional[float], candidate: Optional[float]) ->
             "baseline": baseline,
             "candidate": candidate,
         }
+    # 非有限测量值（JSON 1e999 解析为 inf）不可判：inf/inf 的阈值比较恒真，
+    # 旧口径给全 inf 的 12 指标判 pass（实测 exit 0）。
+    if not (math.isfinite(baseline) and math.isfinite(candidate)):
+        return {
+            "metric": metric,
+            "verdict": "NOT_MEASURED",
+            "rule": rule,
+            "baseline": baseline,
+            "candidate": candidate,
+            "reason": "非有限测量值，不可判定",
+        }
     direction = rule["direction"]
     tolerance = rule["tolerance"]
-    if direction == "min":
+    if direction == "min" and rule.get("target") is not None:
+        # provenance 类：模板写「= 100%」，不是「基线 - tolerance」
+        threshold = float(rule["target"])
+        passed = candidate >= threshold
+        description = f"candidate >= {threshold}（目标值）"
+    elif direction == "min":
         threshold = baseline * (1 - tolerance) if baseline > 0 else baseline - tolerance
         passed = candidate >= threshold
         description = f"candidate >= baseline*(1-{tolerance}) = {threshold:.6f}"
@@ -260,12 +278,16 @@ def compute_from_predictions(predictions: List[Dict[str, Any]]) -> Dict[str, Any
         metric: {"baseline": [], "candidate": []} for metric in RETRIEVAL_METRICS
     }
     for index, record in enumerate(predictions):
+        if not isinstance(record, dict):
+            raise ValueError(f"predictions[{index}] 必须是 object")
         if "gold_ids" not in record:
             raise ValueError(f"predictions[{index}] 缺 gold_ids")
+        # 配对必须是同一条样本的两侧：只出现一侧的记录不进分数（旧口径把样本 0 的
+        # baseline 与样本 1 的 candidate 凑成一对，paired_n=1 且判 PASS）。
+        if record.get("baseline_ranked") is None or record.get("candidate_ranked") is None:
+            continue
         for side in ("baseline", "candidate"):
-            ranked = record.get(f"{side}_ranked")
-            if ranked is None:
-                continue
+            ranked = record[f"{side}_ranked"]
             per_metric = score_retrieval(ranked, record["gold_ids"])
             for metric, value in per_metric.items():
                 scores[metric][side].append(value)
@@ -347,6 +369,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--iterations", type=int, default=2000)
     args = parser.parse_args(argv)
 
+    if args.iterations < 1:
+        # 0 次重采样 = 空 means → IndexError 栈（实测）
+        print("[eval][FAIL] --iterations 必须 >= 1", file=sys.stderr)
+        return 2
+
     if args.check_artifacts:
         root = Path(args.check_artifacts)
         if not root.is_dir():
@@ -368,8 +395,13 @@ def main(argv: Optional[List[str]] = None) -> int:
         else:
             scores = json.loads(Path(args.scores).read_text(encoding="utf-8"))
         summary = summarize_scores(scores, iterations=args.iterations)
-    except (OSError, ValueError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError, json.JSONDecodeError, RecursionError) as exc:
         print(f"[eval][FAIL] 输入无效: {exc}", file=sys.stderr)
+        return 2
+    except (AttributeError, TypeError, OverflowError) as exc:
+        # JSON 形状错误（顶层数组 / 分数是 float / gold_ids 是字符串 / 超大整数）
+        # 旧口径直接抛栈；折叠为可判的输入错误，exit 2。
+        print(f"[eval][FAIL] 输入无效（形状）: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 2
 
     for metric, entry in summary["metrics"].items():

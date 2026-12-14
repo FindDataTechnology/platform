@@ -44,8 +44,20 @@ def normalize_verdict(diff) -> str:
 
 
 def row_count(rows, table=None) -> int | None:
-    """返回行数；数据缺失时返回 None 而不是 0（0 是真实的空表）。"""
-    if rows is None:
+    """返回行数；数据缺失/形状不对时返回 None 而不是 0（0 是真实的空表）。
+
+    空对账（`[]`）也不当 0：对账脚本退化成什么都没抓时正是这个输出，
+    「10 → 0 行 PASS」是假绿；正确结论是这份对账没有证据（BLOCKED）。
+    行形状不对（字符串/列表/非 int row_count）同样返回 None，不抛栈。
+    """
+    if rows is None or rows == []:
+        return None
+    if not isinstance(rows, list):
+        return None
+    # 审计错误会以字符串形式追加进对账数组；过滤掉它们会把「审计中止」渲染成 PASS
+    if any(not isinstance(item, dict) for item in rows):
+        return None
+    if not rows or any(not isinstance(item.get("row_count"), int) or isinstance(item.get("row_count"), bool) for item in rows):
         return None
     if table is not None:
         for item in rows:
@@ -104,17 +116,26 @@ def render(docs: dict, rdir_label: str) -> tuple[list[str], dict]:
         rb = docs.get(rb_name)
         rb_diff = docs.get(rb_diff_name)
 
-        if post is None:
+        # 空对账（[]）不是「0 行」而是「没抓到证据」：沿用「缺文件→BLOCKED」的纪律。
+        # 形状不是 list 的对账（把 diff 对象塞进对账槽）同样不是证据。
+        def no_evidence(doc) -> bool:
+            # 行形状不对（错误字符串 / 缺 row_count）也是没有证据，不是 0 行 PASS
+            return (
+                doc is None or doc == [] or not isinstance(doc, list)
+                or row_count(doc, table) is None
+            )
+
+        if no_evidence(post):
             missing.append(post_name)
             core_missing = True
-        if base is None:
+        if no_evidence(base):
             missing.append(base_name)
             core_missing = True
 
         upgrade_verdict = "INVALID" if invalid(diff_name) else normalize_verdict(diff)
         if upgrade_verdict == "BLOCKED" and diff is None:
             missing.append(diff_name)
-        if base is None or post is None:
+        if no_evidence(base) or no_evidence(post):
             upgrade_verdict = "BLOCKED"
         upgrade_verdicts.append(upgrade_verdict)
 
@@ -129,12 +150,12 @@ def render(docs: dict, rdir_label: str) -> tuple[list[str], dict]:
             )
         )
 
-        if rb is None:
+        if no_evidence(rb):
             missing.append(rb_name)
         rollback_verdict = "INVALID" if invalid(rb_diff_name) else normalize_verdict(rb_diff)
         if rollback_verdict == "BLOCKED" and rb_diff is None:
             missing.append(rb_diff_name)
-        if base is None or rb is None:
+        if no_evidence(base) or no_evidence(rb):
             rollback_verdict = "BLOCKED"
         rollback_verdicts.append(rollback_verdict)
 

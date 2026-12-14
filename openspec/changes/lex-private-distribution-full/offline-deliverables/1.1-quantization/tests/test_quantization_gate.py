@@ -362,6 +362,46 @@ class TestVersionedLedger(GateFixture):
         failure = next(f for f in result["failures"] if f["code"] == "LINEAGE_VERDICT_MISSING")
         self.assertIn("notes/0.1-lineage-gate-verdict.md", failure["detail"])
 
+    def test_unterminated_trailing_block_cannot_restore_old_pass(self) -> None:
+        """append-only 台账里漏写 `-->` 的撤销追加不得让上一版 pass 复活（实测旧口径放行）。"""
+        self.write_ledger(
+            "0.1-lineage-gate-verdict.md",
+            PASS_BLOCK + "\n" + '<!-- gate-verdict: {"lineage_verdict": "fail", "reviewed_at": "2026-12-08"}\n',
+        )
+        result = self.run_gate()
+        self.assertFalse(result["passed"])
+        failure = next(f for f in result["failures"] if f["code"] == "LINEAGE_VERDICT_MISSING")
+        self.assertIn("未闭合", failure["detail"])
+
+    def test_unreadable_ledger_is_named_not_traceback(self) -> None:
+        """台账不可读（权限/ELOOP）⇒ 稳定 code，不抛栈、不回落到 reports/ 旧 pass。"""
+        ledger = self.root / "notes" / "0.1-lineage-gate-verdict.md"
+        ledger.parent.mkdir(exist_ok=True)
+        ledger.write_text(PASS_BLOCK, encoding="utf-8")
+        original = Path.read_text
+
+        def deny(self_path, *args, **kwargs):
+            if self_path == ledger:
+                raise PermissionError(13, "Permission denied", str(self_path))
+            return original(self_path, *args, **kwargs)
+
+        Path.read_text = deny
+        try:
+            result = self.run_gate()
+        finally:
+            Path.read_text = original
+        self.assertFalse(result["passed"])
+        self.assertIn("LINEAGE_REPORT_UNREADABLE", self.codes(result))
+
+    def test_directory_at_ledger_path_does_not_fall_back_to_report(self) -> None:
+        # 台账路径被误建成目录：旧口径 is_file() 为假 → 回落 reports/ 旧 pass → 放行
+        ledger = self.root / "notes" / "0.1-lineage-gate-verdict.md"
+        ledger.parent.mkdir(exist_ok=True)
+        ledger.mkdir()
+        result = self.run_gate()
+        self.assertFalse(result["passed"])
+        self.assertIn("LINEAGE_REPORT_UNREADABLE", self.codes(result))
+
 
 def resolve_versioned_verdict(change_root: Path, rel_paths):
     """按**闸的取源口径**读真实台账/报告，返回 (rel_path, verdict)。

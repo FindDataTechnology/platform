@@ -108,6 +108,15 @@ class GateTest(unittest.TestCase):
         result = cg.evaluate_gate(record, good_provenance(), NOW)
         self.assertIn("MIGRATION_RATE_MISSING", [b["code"] for b in result["blockers"]])
 
+    def test_non_finite_migration_rate_is_missing(self) -> None:
+        # Python json.loads 接受非标准 NaN/Infinity；NaN < 0.9 为 False，旧口径直接 GO
+        for rate in (float("nan"), float("inf"), float("-inf")):
+            record = good_record()
+            record["acceptance"]["V4"]["migration_rate"] = rate
+            result = cg.evaluate_gate(record, good_provenance(), NOW)
+            self.assertEqual(result["verdict"], "NO-GO")
+            self.assertIn("MIGRATION_RATE_MISSING", [b["code"] for b in result["blockers"]])
+
     def test_provenance_report_missing_blocks_v3(self) -> None:
         result = cg.evaluate_gate(good_record(), None, NOW)
         self.assertIn("PROVENANCE_REPORT_MISSING", [b["code"] for b in result["blockers"]])
@@ -115,6 +124,41 @@ class GateTest(unittest.TestCase):
     def test_provenance_mismatch_blocks_v3(self) -> None:
         result = cg.evaluate_gate(good_record(), {"ok": False, "errors": [{"code": "AS_OF_EMPTY"}]}, NOW)
         self.assertIn("PROVENANCE_MISMATCH", [b["code"] for b in result["blockers"]])
+
+    def test_one_key_provenance_report_is_not_evidence(self) -> None:
+        # 实测旧口径：{"ok": true} 单键对象直接给 GO
+        result = cg.evaluate_gate(good_record(), {"ok": True}, NOW)
+        self.assertEqual(result["verdict"], "NO-GO")
+        self.assertIn("PROVENANCE_REPORT_INVALID", [b["code"] for b in result["blockers"]])
+
+    def test_ok_true_with_zero_samples_is_not_evidence(self) -> None:
+        # check_provenance 在 0 样本时必带 NO_SAMPLES 且 ok=false；自称 ok 的 0 样本是篡改件
+        result = cg.evaluate_gate(
+            good_record(), {"ok": True, "sample_count": 0, "errors": []}, NOW
+        )
+        self.assertEqual(result["verdict"], "NO-GO")
+        self.assertIn("PROVENANCE_REPORT_INVALID", [b["code"] for b in result["blockers"]])
+
+    def test_ok_true_with_errors_is_not_evidence(self) -> None:
+        # ok 与 errors 自相矛盾的报告不可能出自 check_provenance（ok = not errors）
+        report = {"ok": True, "sample_count": 100, "errors": [{"code": "SOURCE_MISMATCH"}]}
+        result = cg.evaluate_gate(good_record(), report, NOW)
+        self.assertEqual(result["verdict"], "NO-GO")
+        self.assertIn("PROVENANCE_REPORT_INVALID", [b["code"] for b in result["blockers"]])
+
+    def test_boolean_sample_count_is_not_evidence(self) -> None:
+        # bool 是 int 子类，旧形状检查放过 sample_count=True
+        report = {"ok": True, "sample_count": True, "errors": []}
+        result = cg.evaluate_gate(good_record(), report, NOW)
+        self.assertEqual(result["verdict"], "NO-GO")
+        self.assertIn("PROVENANCE_REPORT_INVALID", [b["code"] for b in result["blockers"]])
+
+    def test_future_as_of_within_a_day_still_fails(self) -> None:
+        # 口径是「as_of 晚于当前时间即 FAIL」；旧口径给了 24h 宽限（实测 +12h 放行）
+        report = cg.check_provenance(
+            [sample(as_of="2026-12-10T12:00:00Z")], min_samples=1, now=NOW
+        )
+        self.assertIn("AS_OF_FUTURE", [e["code"] for e in report["errors"]])
 
     def test_missing_section(self) -> None:
         record = good_record()
@@ -235,6 +279,12 @@ class CliTest(unittest.TestCase):
 
     def test_cli_unreadable_exits_2(self) -> None:
         code, _ = self.run_cli(["gate", "--record", str(self.root / "nope.json")])
+        self.assertEqual(code, 2)
+
+    def test_cli_non_object_record_exits_2_not_traceback(self) -> None:
+        path = self.root / "list.json"
+        path.write_text("[]", encoding="utf-8")
+        code, _ = self.run_cli(["gate", "--record", str(path)])
         self.assertEqual(code, 2)
 
 

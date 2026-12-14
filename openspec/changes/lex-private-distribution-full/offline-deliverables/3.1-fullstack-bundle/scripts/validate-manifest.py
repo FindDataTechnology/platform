@@ -31,7 +31,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 DIGEST_RE = re.compile(r"^sha256:[a-f0-9]{64}$")
-VERSION_RE = re.compile(r"^\d+\.\d+\.\d+(-[a-z0-9]+(\.[a-z0-9]+)*)?$")
+VERSION_RE = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9]+(\.[a-z0-9]+)*)?$")
 ROLES = {"infra", "core", "app", "fleet", "ops"}
 
 TOP_REQUIRED = [

@@ -57,6 +57,18 @@ out="$(bash "${SCRIPT}" "${TMP}/placeholder.env" "${TMP}/sec3" 2>&1)"; rc=$?
 [[ ${rc} -eq 1 ]] && echo "${out}" | grep -q "PG_PASSWORD"
 check "changeme placeholder is rejected" $?
 
+# 3b) 带尾随空白的 changeme 同样是占位 → exit 1（旧口径原样留下，绕过检查写成真密码）
+sed 's/^PG_PASSWORD=.*/PG_PASSWORD=changeme /' "${TMP}/good.env" > "${TMP}/placeholder-ws.env"
+out="$(bash "${SCRIPT}" "${TMP}/placeholder-ws.env" "${TMP}/sec3b" 2>&1)"; rc=$?
+[[ ${rc} -eq 1 ]] && echo "${out}" | grep -q "PG_PASSWORD" && [[ ! -e "${TMP}/sec3b/pg_password.txt" ]]
+check "changeme with trailing whitespace is rejected" $?
+
+# 3c) changeme 带内联注释同样是占位 → exit 1（旧口径值变 `changeme # ...` 绕过检查）
+sed 's/^PG_PASSWORD=.*/PG_PASSWORD=changeme # fill me later/' "${TMP}/good.env" > "${TMP}/placeholder-comment.env"
+out="$(bash "${SCRIPT}" "${TMP}/placeholder-comment.env" "${TMP}/sec3c" 2>&1)"; rc=$?
+[[ ${rc} -eq 1 ]] && echo "${out}" | grep -q "PG_PASSWORD" && [[ ! -e "${TMP}/sec3c/pg_password.txt" ]]
+check "changeme with inline comment is rejected" $?
+
 # 4) 引号包裹的值去掉引号、保留空格
 cat > "${TMP}/quoted.env" <<'EOF'
 export PG_PASSWORD="quoted pass phrase"
@@ -81,6 +93,19 @@ bash "${SCRIPT}" >/dev/null 2>&1; rc1=$?
 bash "${SCRIPT}" "${TMP}/nope.env" "${TMP}/sec6" >/dev/null 2>&1; rc2=$?
 [[ ${rc1} -eq 2 && ${rc2} -eq 2 ]]
 check "usage and missing env file exit 2" $?
+
+# 9) install.sh：docker compose up 失败必须 exit 1（旧口径无 set -e，报「已安装」exit 0）
+mkdir -p "${TMP}/fakebin" "${TMP}/inst/bundle-9.9/scripts"
+cp "${SCRIPT}" "${TMP}/inst/bundle-9.9/scripts/prepare-secrets.sh"
+printf '#!/bin/bash\n[[ "$1" == "info" ]] && exit 0\nexit 1\n' > "${TMP}/fakebin/docker"
+chmod +x "${TMP}/fakebin/docker"
+cp "${TMP}/good.env" "${TMP}/inst/.env"
+(
+  cd "${TMP}/inst"
+  out="$(PATH="${TMP}/fakebin:${PATH}" bash "${BUNDLE_DIR}/install.sh" --version 9.9 2>&1)"; rc=$?
+  [[ ${rc} -eq 1 ]] && ! grep -q "入口: MCP" <<<"${out}"
+)
+check "failed docker compose up is not reported as installed" $?
 
 echo "----"
 echo "shell_assertions=$((pass + fail)) failed=${fail}"

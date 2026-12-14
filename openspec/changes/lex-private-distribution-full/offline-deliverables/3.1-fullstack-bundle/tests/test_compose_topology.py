@@ -19,6 +19,7 @@ from __future__ import annotations
 import importlib.util
 import re
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -302,6 +303,31 @@ class TopologyTest(unittest.TestCase):
     def test_clean_sample_still_passes_guard(self) -> None:
         ok = subprocess.run(["bash", str(GUARD), str(CLEAN_SAMPLE)], capture_output=True, text=True, timeout=60)
         self.assertEqual(ok.returncode, 0, ok.stderr)
+
+    def test_guard_catches_host_case_and_logto(self) -> None:
+        """注入云端端点必须红：大写主机名与 Logto 托管端点从旧口径漏过（实测 PASS）。"""
+        clean = CLEAN_SAMPLE.read_text()
+        for injected in (
+            '      DATABASE_URL: postgresql://u@RDS.AMAZONAWS.COM:5432/fd\n',
+            '      LOGTO_ENDPOINT: "https://tenant.logto.io/v1"\n',
+        ):
+            with self.subTest(injected=injected.split(":")[0].strip()):
+                with tempfile.TemporaryDirectory() as tmp:
+                    path = Path(tmp) / "compose.yaml"
+                    path.write_text(clean + injected, encoding="utf-8")
+                    r = subprocess.run(["bash", str(GUARD), str(path)], capture_output=True, text=True, timeout=60)
+                self.assertEqual(r.returncode, 1, f"注入未被守卫拒绝: {injected.strip()}")
+                self.assertIn("云端专属", r.stderr)
+
+    def test_guard_catches_literal_secret_with_spaces(self) -> None:
+        clean = CLEAN_SAMPLE.read_text()
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "compose.yaml"
+            path.write_text(
+                clean + '      POSTGRES_PASSWORD: "my secret pass 2026"\n', encoding="utf-8"
+            )
+            r = subprocess.run(["bash", str(GUARD), str(path)], capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 1, "含空格的明文口令未被守卫拒绝")
 
     def test_mini_parser_agrees_with_pyyaml_if_available(self) -> None:
         """本文件不依赖 PyYAML；若环境里有，用它交叉校验迷你解析器。"""

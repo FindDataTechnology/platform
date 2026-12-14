@@ -26,11 +26,13 @@ if [[ ! -f "${ENV_FILE}" ]]; then
 fi
 
 # 取 KEY=VALUE 的最后一次出现（后者覆盖前者），支持 export 前缀与引号包裹。
+# 去掉值两侧空白：`PG_PASSWORD=changeme `（尾随空格）旧口径原样留下，占位值绕过
+# `case changeme` 检查被写成真密码（实测）。
 get_env() {
     local key="$1"
     sed -n -E "s/^[[:space:]]*(export[[:space:]]+)?${key}[[:space:]]*=[[:space:]]*//p" "${ENV_FILE}" \
         | tail -n 1 \
-        | sed -E 's/^"(.*)"$/\1/; s/^'"'"'(.*)'"'"'$/\1/'
+        | sed -E 's/^"(.*)"$/\1/; s/^'"'"'(.*)'"'"'$/\1/; s/[[:space:]]+$//; s/[[:space:]]+#.*$//'
 }
 
 random_hex() {

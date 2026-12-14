@@ -135,6 +135,21 @@ class TestAdapterRed(AdapterCase):
         with self.assertRaises(ZeroVectorError):
             adapter.encode_documents(["x"])
 
+    def test_huge_vector_is_not_silently_zeroed(self) -> None:
+        # 旧口径 norm 平方溢出 inf → x/inf 全 0，零向量保护被绕过
+        normalized = adapter_mod.l2_normalize([1e200, 0.0])
+        self.assertAlmostEqual(normalized[0], 1.0, places=12)
+        self.assertEqual(normalized[1], 0.0)
+
+    def test_tiny_vector_is_not_killed_by_underflow(self) -> None:
+        normalized = adapter_mod.l2_normalize([1e-200, 0.0])
+        self.assertAlmostEqual(normalized[0], 1.0, places=12)
+
+    def test_non_finite_vector_is_rejected(self) -> None:
+        for bad in ([float("inf"), 0.0], [float("nan"), 0.0]):
+            with self.assertRaises(ZeroVectorError):
+                adapter_mod.l2_normalize(bad)
+
     def test_runtime_missing_is_named_not_raw_import_error(self) -> None:
         real_import = __builtins__["__import__"] if isinstance(__builtins__, dict) else __builtins__.__import__
 
@@ -207,6 +222,19 @@ class TestCosine(unittest.TestCase):
 
     def test_zero_vector_is_none_not_crash(self) -> None:
         self.assertIsNone(consistency.cosine([0, 0], [1, 0]))
+
+    def test_huge_components_do_not_overflow(self) -> None:
+        # 旧口径平方溢出 inf → inf/inf=NaN，相同向量被判不等
+        self.assertAlmostEqual(
+            consistency.cosine([1e200, 0.0], [1e200, 0.0]), 1.0, places=12
+        )
+        self.assertAlmostEqual(
+            consistency.cosine([1e200, 1e200], [1e200, 1e200]), 1.0, places=12
+        )
+
+    def test_non_finite_is_none_not_nan(self) -> None:
+        self.assertIsNone(consistency.cosine([float("inf"), 0.0], [1.0, 0.0]))
+        self.assertIsNone(consistency.cosine([float("nan"), 0.0], [1.0, 0.0]))
 
 
 class TestCompare(unittest.TestCase):
@@ -317,6 +345,27 @@ class TestCli(unittest.TestCase):
         self.assertTrue(report["summary"]["ok"])
         self.assertIn("generated_at", report)
 
+    def test_bad_report_path_is_named_not_traceback(self) -> None:
+        # --report-out 的父路径是普通文件（如 /dev/null/x）：mkdir 抛 FileExistsError，
+        # 旧口径裸栈；应折叠为具名 [consistency][FAIL] + exit 2。
+        self.candidates.write_text(
+            json.dumps({1: [1.0, 0.0], 2: [0.0, 1.0]}), encoding="utf-8"
+        )
+        err = io.StringIO()
+        (Path(self.tmp) / "not-a-dir").write_text("plain file", encoding="utf-8")
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+            code = consistency.main(
+                [
+                    "--samples", str(self.samples),
+                    "--candidates", str(self.candidates),
+                    "--dim", "2",
+                    "--report-out", str(Path(self.tmp) / "not-a-dir" / "report.json"),
+                ]
+            )
+        self.assertEqual(code, 2)
+        self.assertIn("报告写入失败", err.getvalue())
+        self.assertNotIn("Traceback", err.getvalue())
+
     def test_red_names_failed_id(self) -> None:
         self.candidates.write_text(
             json.dumps({1: [1.0, 0.0], 2: [1.0, 0.0]}), encoding="utf-8"
@@ -344,6 +393,17 @@ class TestCli(unittest.TestCase):
                 ]
             )
         self.assertEqual(code, 0)
+
+    def test_allow_partial_does_not_green_empty_samples(self) -> None:
+        # --allow-partial 允许部分样本不过，不允许零证据（旧口径 exit 0）
+        empty = self.tmp / "empty.json"
+        empty.write_text("[]", encoding="utf-8")
+        self.candidates.write_text("{}", encoding="utf-8")
+        with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
+            code = consistency.main(
+                ["--samples", str(empty), "--candidates", str(self.candidates), "--allow-partial"]
+            )
+        self.assertEqual(code, 1)
 
     def test_bad_samples_input_exit_2(self) -> None:
         self.candidates.write_text(json.dumps({"1": [1.0, 0.0]}), encoding="utf-8")

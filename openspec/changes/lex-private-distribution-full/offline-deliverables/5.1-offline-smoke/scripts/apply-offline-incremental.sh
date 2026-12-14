@@ -40,6 +40,24 @@ fi
 hash_one() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1"; else shasum -a 256 "$1"; fi; }
 hash_stream() { if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi; }
 
+# 空包不得通过：只有 manifest.json 的包，聚合哈希是「空输入」的哈希，
+# 任何人手写 sha256=e3b0c442… 都能盖绿章（实测旧口径 exit 0）。
+PAYLOAD_COUNT="$(find "${PKG_DIR}" -type f \( -name '*.sql' -o -name '*.json' -o -name '*.parquet' \) \
+    ! -name manifest.json | wc -l | tr -d ' ')"
+if [[ "${PAYLOAD_COUNT}" -eq 0 ]]; then
+    echo "[incremental][ERROR] 包内无数据文件（只有 manifest.json），不是有效增量包"
+    echo "校验失败"
+    exit 1
+fi
+
+# parquet 导入器不在本脚本能力内：无论 --check-only 与否都先判，缺即 BLOCKED。
+# （旧口径把这项放在 check-only 早退之后，--check-only 对含 parquet 的包报「校验通过」exit 0。）
+if compgen -G "${PKG_DIR}/data/*.parquet" >/dev/null || compgen -G "${PKG_DIR}/*.parquet" >/dev/null; then
+    echo "[incremental][BLOCKED_ENV] 包内含 parquet，但本脚本没有 parquet 导入器；拒绝只做 echo 的假导入。" >&2
+    echo "[incremental] 解除条件: 提供 parquet→COPY 导入器（或把数据改为 CSV）后重跑；本次未写入任何数据。" >&2
+    exit 2
+fi
+
 # 聚合校验和: 包内数据文件排序后逐个取哈希，再对哈希清单二次哈希
 ACTUAL_SHA="$(find "${PKG_DIR}" -type f \( -name '*.sql' -o -name '*.json' -o -name '*.parquet' \) \
     ! -name manifest.json | sort | while read -r f; do hash_one "$f"; done \
@@ -67,13 +85,15 @@ if ! command -v psql >/dev/null 2>&1 || [[ -z "${FD_OPEN_DATA_MCP_DATABASE_URL:-
     echo "[incremental] 解除条件: 隔离环境内 PG 可达且 psql 可用后重跑；坏包拒绝逻辑已在本脚本验证。" >&2
     exit 2
 fi
-if compgen -G "${PKG_DIR}/data/*.parquet" >/dev/null; then
-    echo "[incremental][BLOCKED_ENV] 包内含 parquet，但本脚本没有 parquet 导入器；拒绝只做 echo 的假导入。" >&2
-    echo "[incremental] 解除条件: 提供 parquet→COPY 导入器（或把数据改为 CSV）后重跑；本次未写入任何数据。" >&2
-    exit 2
-fi
 
 # ---- 应用（失败即停，不记录版本）----
+# 没有 migrations/*.sql 就没有可应用的数据：旧口径跳过循环直接写版本行，
+# 把「sql/ 放错目录」的包报成「已应用」（实测 exit 0，psql 只收到版本 INSERT）。
+if ! compgen -G "${PKG_DIR}/migrations/*.sql" >/dev/null; then
+    echo "[incremental][ERROR] 包内无 migrations/*.sql，无可应用数据；未记录版本 ${VERSION}" >&2
+    echo "应用失败"
+    exit 1
+fi
 for sql in "${PKG_DIR}"/migrations/*.sql; do
     [[ -f "${sql}" ]] || continue
     echo "[incremental] 应用迁移: $(basename "${sql}")"

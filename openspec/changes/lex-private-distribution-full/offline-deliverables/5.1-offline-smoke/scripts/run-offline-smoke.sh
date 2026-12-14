@@ -30,13 +30,17 @@ SUP_URL="${SUP_URL:-http://localhost:8083}"
 RESULTS=()   # id|name|status|note
 add() { RESULTS+=("$1|$2|$3|$4"); }
 
+# provenance 三件套必须是**非空字符串**：jq 把空串当真值，`.source and ...` 对
+# {"source":"","stable_id":"","as_of":""} 照样 exit 0（实测记 PASS）。
+PROV_JQ='(.source | type == "string" and length > 0) and (.stable_id | type == "string" and length > 0) and (.as_of | type == "string" and length > 0)'
+
 # 探测一个 MCP 工具；$1=tool $2=json payload
 probe_tool() {
     local tool="$1" payload="$2" body
     body="$(curl -s -X POST "${MCP_URL}/tools/${tool}" -H 'Content-Type: application/json' \
         -d "${payload}" --max-time 5 2>/dev/null)" || { echo "BLOCKED"; return; }
     if [[ -z "${body}" ]]; then echo "BLOCKED"; return; fi
-    if echo "${body}" | jq -e '.source and .stable_id and .as_of' >/dev/null 2>&1; then
+    if echo "${body}" | jq -e "${PROV_JQ}" >/dev/null 2>&1; then
         echo "PASS"
     else
         echo "FAIL"
@@ -79,17 +83,28 @@ note_probe "SMK-06" "语义检索(本地embedding)" "law_semantic_search" '{"que
 gen_body="$(curl -s -X POST "${API_URL}/api/contract/generate" -H 'Content-Type: application/json' \
     -d '{"template":"employment","params":{"employer":"测试","employee":"张三"}}' --max-time 5 2>/dev/null)"
 if [[ -z "${gen_body}" ]]; then add "SMK-07" "合同生成" "BLOCKED" "lawbench-api 不可达";
-elif echo "${gen_body}" | jq -e '.source and .stable_id and .as_of' >/dev/null 2>&1; then add "SMK-07" "合同生成" "PASS" "";
+elif echo "${gen_body}" | jq -e "${PROV_JQ}" >/dev/null 2>&1; then add "SMK-07" "合同生成" "PASS" "";
 else add "SMK-07" "合同生成" "FAIL" "缺 provenance"; fi
 
 rev_body="$(curl -s -X POST "${API_URL}/api/contract/review" -H 'Content-Type: application/json' \
     -d '{"contract_text":"甲乙双方约定","focus":["违约责任"]}' --max-time 5 2>/dev/null)"
 if [[ -z "${rev_body}" ]]; then add "SMK-08" "合同评审" "BLOCKED" "lawbench-api 不可达";
-elif echo "${rev_body}" | jq -e '.source and .stable_id and .as_of' >/dev/null 2>&1; then add "SMK-08" "合同评审" "PASS" "";
+elif echo "${rev_body}" | jq -e "${PROV_JQ}" >/dev/null 2>&1; then add "SMK-08" "合同评审" "PASS" "";
 else add "SMK-08" "合同评审" "FAIL" "缺 provenance"; fi
 
-rub="$(curl -s -X POST "${SUP_URL}/tools/rubric_manage" -H 'Content-Type: application/json' -d '{"action":"list"}' --max-time 5 2>/dev/null)"
-[[ -z "${rub}" ]] && add "SMK-09" "LawBench 私有面工具" "BLOCKED" "supervisor 不可达" || add "SMK-09" "LawBench 私有面工具" "PASS" ""
+# 非空 body 不等于工具可用：404/错误页也是非空。要求 2xx 且 body 是 JSON object
+# （旧口径任何非空 body 都记 PASS，实测 file:// 的 "not found" 页面判 PASS）。
+rub_raw="$(curl -s -X POST "${SUP_URL}/tools/rubric_manage" -H 'Content-Type: application/json' \
+    -d '{"action":"list"}' --max-time 5 -w '\n%{http_code}' 2>/dev/null)"
+rub_code="${rub_raw##*$'\n'}"
+rub="${rub_raw%$'\n'*}"
+if [[ -z "${rub_raw}" ]]; then
+    add "SMK-09" "LawBench 私有面工具" "BLOCKED" "supervisor 不可达"
+elif [[ "${rub_code}" =~ ^2 ]] && printf '%s' "${rub}" | jq -e 'type == "object"' >/dev/null 2>&1; then
+    add "SMK-09" "LawBench 私有面工具" "PASS" "HTTP ${rub_code}"
+else
+    add "SMK-09" "LawBench 私有面工具" "FAIL" "HTTP ${rub_code} 或非 JSON 响应: $(printf '%s' "${rub}" | head -c 80)"
+fi
 
 # ---- 数据通道 ----
 if [[ -n "${BUNDLE_DIR}" && -d "${BUNDLE_DIR}" ]]; then
@@ -139,11 +154,16 @@ fi
 COMPOSE_FILE="${BUNDLE_DIR:-}/docker-compose.yaml"
 if [[ -f "${COMPOSE_FILE}" ]]; then
     # 先把命中行抓出来再过滤豁免项：grep -q 不产生输出，接 grep -v 会永远判「无明文」。
-    secret_hits="$(grep -nE "(PASSWORD|SECRET|API_KEY|TOKEN)[=:][[:space:]]*['\"]?[A-Za-z0-9/._+-]{8,}" "${COMPOSE_FILE}" \
+    # 口径是 compose + .env（design §安全与隔离验证 SMK-20）：只扫 compose 时
+    # .env 里的明文密钥漏判（实测）。
+    # 只取正则命中的片段（-o），不要 grep -v 整行：同一行既有明文密钥又有
+    # OTHER_PASSWORD_FILE 引用时，旧口径整行被豁免过滤掉，真密钥盖绿（实测）。
+    secret_hits="$(grep -hoE "(PASSWORD|SECRET|API_KEY|TOKEN)[=:][[:space:]]*['\"]?[A-Za-z0-9/._+-]{8,}" \
+        "${COMPOSE_FILE}" "${BUNDLE_DIR}/.env" "${BUNDLE_DIR}/compose/.env" 2>/dev/null \
         | grep -vE "_FILE|secretKeyRef|valueFrom" || true)"
     if [[ -n "${secret_hits}" ]]; then
-        add "SMK-20" "密钥不硬编码" "FAIL" "compose 存在明文密钥: $(echo "${secret_hits}" | head -3 | tr '\n' ';')"
-    else add "SMK-20" "密钥不硬编码" "PASS" "compose 无明文密钥"; fi
+        add "SMK-20" "密钥不硬编码" "FAIL" "compose/.env 存在明文密钥: $(echo "${secret_hits}" | head -3 | tr '\n' ';')"
+    else add "SMK-20" "密钥不硬编码" "PASS" "compose/.env 无明文密钥"; fi
     N_DIGEST="$(grep -c '@sha256:' "${COMPOSE_FILE}")"
     [[ "${N_DIGEST}" -ge 10 ]] && add "SMK-21" "镜像 digest 锁定" "PASS" "${N_DIGEST} 个 digest" \
         || add "SMK-21" "镜像 digest 锁定" "FAIL" "digest 数量 ${N_DIGEST} < 10"
