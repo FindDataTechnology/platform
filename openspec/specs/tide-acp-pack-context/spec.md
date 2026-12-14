@@ -7,7 +7,7 @@ tide 经 ACP 派发任务时，把任务所属 pack 的 persona（systemPrompt �
 
 ### Requirement: 派发 worker 携带所属 pack 的 persona 与 MCP
 
-当 tide（`--runner acp` 或 `--runner facet`）派发一个绑定了 pack 的任务时，系统 SHALL 把该 pack 的 persona/技能提示作为 ACP `session/new` 的 `_meta.systemPrompt.append` 注入，并把该 pack 声明的 MCP 服务器作为 `session/new` 的 `mcpServers` 接入；未绑定 pack 的任务不注入（与既有裸派发一致）。
+当 tide（`--runner acp` 或 `--runner facet`）派发一个绑定了 pack 的任务时，系统 SHALL 把该 pack 的 persona/技能提示作为 ACP `session/new` 的 `_meta.systemPrompt.append` 注入，并把该 pack 声明的 MCP 服务器作为 `session/new` 的 `mcpServers` 接入；未绑定 pack 的任务不注入（与既有裸派发一致）。接入形态 SHALL 按目标 harness 的传输能力选择：http-capable harness（`claude`/`acp`）发 `type:"http"` 行；只接受 stdio 的 harness（`doubao`）SHALL 把 `acpPackMcpServers` 的**同一批已拼装行**改写成 `type:"stdio"` 行（经 supergateway 转接）而不是丢弃，MUST NOT 另写第二份端点解析。当且仅当确有需要桥接的行而桥不可用时，系统 SHALL 在 `session/new` 前失败并点名原因；声明了但无可解析端点（缺 endpoint 或 `builtin-local`）的条目 SHALL 被跳过并在 banner/prompt 如实说明，MUST NOT 因此拒绝开会话，MUST NOT 猜 URL；令牌缺失 MUST NOT 成为失败条件（沿用既有"401 如实暴露"）。MUST NOT 让 worker 在"prompt 声称已接入、工具面却缺席"的状态下开跑。
 
 #### Scenario: 绑定 pack 的任务带上 persona 和 MCP
 - **WHEN** 派发一个 `packId` 指向某 pack、该 pack 声明了 persona 与两个 MCP 的任务
@@ -16,6 +16,18 @@ tide 经 ACP 派发任务时，把任务所属 pack 的 persona（systemPrompt �
 #### Scenario: 未绑定 pack 不注入
 - **WHEN** 派发的任务没有 `packId`
 - **THEN** spawnSpec 不带 `acpSystemPrompt`/`acpMcpServers`，会话按裸 harness 起（与今日一致，零回归）
+
+#### Scenario: stdio-only harness 经 stdio 桥拿到同一批 MCP
+- **WHEN** `--harness doubao` 的 pack 声明了两个带解析端点的 MCP，且宿主有可执行的 `npx`
+- **THEN** `session/new` 的 `mcpServers` 含两条 `type:"stdio"` 行；每条 `name` 与 `url` 与 `acpPackMcpServers` 对同一批声明产出的 http 行**逐条相同**，`command` 是绝对路径、`args` 经 `supergateway --streamableHttp <同一 url>` 转接；worker 能调用这两个 MCP 的 allowTools
+
+#### Scenario: 桥不可用时开跑前失败（负向对照）
+- **WHEN** `--harness doubao` 的 pack 声明了至少一个可解析端点的 MCP，但宿主没有可用的 `npx`/supergateway
+- **THEN** 会话 MUST NOT 以"无 MCP"静默开跑；系统 SHALL 在 `session/new` 前报出 `ACP_STDIO_MCP_UNAVAILABLE` 与建议（改用 `--harness claude` 或安装桥），且 MUST NOT 在 prompt 或 banner 里声称 MCP 已接入
+
+#### Scenario: 端点不可解析不硬失败、如实说未接入（负向对照）
+- **WHEN** `--harness doubao` 的 pack 只声明了没有 resolvedEndpoint 或 `builtin-local` 的 MCP（`acpPackMcpServers` 产出 0 行）
+- **THEN** 会话照常开出（`session/new` 的 `mcpServers` 为空）；banner 与 system prompt SHALL 说明"声明了 N 个但无可解析端点、已跳过"，MUST NOT 猜 URL、MUST NOT 声称已接入、MUST NOT 以 `ACP_STDIO_MCP_UNAVAILABLE` 失败
 
 ### Requirement: 复用同一物化与拼装、令牌不进 pack
 
@@ -31,8 +43,52 @@ tide 经 ACP 派发任务时，把任务所属 pack 的 persona（systemPrompt �
 
 ### Requirement: facet chat 的 ACP 会话真注入已物化的上下文
 
-`facet chat --harness acp --pack` SHALL 把已物化到磁盘的 system prompt 与 pack 声明的 MCP 作为 ACP 会话的注入（`systemPrompt.append` + `mcpServers`），而不是只落盘不接入；pack 声明 MCP 时不得再给出"本次本地会话未接入 MCP"的提示。
+`facet chat --harness acp --pack` SHALL 把已物化到磁盘的 system prompt 与 pack 声明的 MCP 作为 ACP 会话的注入（`systemPrompt.append` + `mcpServers`），而不是只落盘不接入；pack 声明 MCP 时不得再给出"本次本地会话未接入 MCP"的提示。该注入 SHALL 按 harness 的传输能力选择 http 行或 stdio 桥行；banner 与 system prompt 的接线陈述 MUST 与实际发送的 `mcpServers` 行一致。`{mode,rows}` 计划 SHALL 在 banner 打印与 `session/new` 之前一次性算出，两者 MUST 读同一份计划，MUST NOT 各自推断。
 
 #### Scenario: chat 带 pack 真接到 MCP
 - **WHEN** 用户 `facet chat --harness acp --pack <ref>` 且该 pack 声明了 MCP
 - **THEN** ACP 会话的 `session/new` 携带该 pack 的 persona 追加与 MCP 行，session 内可使用这些 MCP 工具
+
+#### Scenario: banner 不再把 ACP 的缺席说成 dsh 的缺席
+- **WHEN** `facet chat --harness doubao --pack <ref>` 且 pack 声明了 MCP，stdio 桥可用
+- **THEN** banner SHALL 说明 MCP 已按 stdio 桥接入（不是"内建 dsh profile 无 MCP 行"），system prompt SHALL 与 `session/new` 的实际行一致
+
+#### Scenario: 无可用端点时会话仍起、陈述如实（负向对照）
+- **WHEN** `facet chat --harness doubao --pack <ref>` 且声明的 MCP 全部不可解析（0 行）
+- **THEN** ACP 会话照常开出；banner 与 system prompt 写"未接入：声明的 MCP 无可用端点"，MUST NOT 出现"会真接入"字样，MUST NOT 出现 dsh 的原因文案
+
+### Requirement: harness → MCP 传输选择是可判红的纯函数
+
+`facet/cli/acp-mcp-rows.mjs` SHALL 提供纯函数 `mcpRowsForHarness({harness, rows, bridge, declared})`，把 `acpPackMcpServers` 已拼装的 http 行映射为 `{mode:"http"|"stdio"|"none"|"unavailable", rows, unresolved, reason}`。它 MUST NOT 读原始 server 声明或自行解析端点（现场规格「复用同一拼装、不写第二份」），MUST NOT 做文件/网络/进程 IO 或读环境变量（桥的可用性与绝对路径由调用方注入），可被 `node --test` 零副作用覆盖。各 mode 的行形状与失败边界由下列 Scenario 钉死。
+
+#### Scenario: http harness 的 rows 与同一拼装逐字节一致（负向对照）
+- **WHEN** harness=`claude`，rows 取 `acpPackMcpServers` 对两个带 resolvedEndpoint 的 server 与 key=`wgk-x` 的输出
+- **THEN** 返回 `mode:"http"` 且 rows 与输入深度相等（`type:"http"`、`headers` 为 `Authorization: Bearer wgk-x`），MUST NOT 出现 `type:"stdio"` 或 `command`/`args` 字段
+
+#### Scenario: stdio 行指向同一端点与同一令牌
+- **WHEN** harness=`doubao`，rows 含 `{name:"legal", url:"https://mcp.example/x", headers:[{name:"Authorization",value:"Bearer wgk-x"}]}`，bridge 可用且 command 为绝对路径
+- **THEN** 返回 `mode:"stdio"` 与一条 `type:"stdio"` 行：`name` 相同，`args` 含 `--streamableHttp`、`https://mcp.example/x`、`--oauth2Bearer`、`wgk-x`，`command` 为注入的绝对路径
+
+#### Scenario: 令牌缺失不硬失败（负向对照）
+- **WHEN** harness=`doubao`，rows 的 `headers` 为 `[]`（key 缺失，沿用"agent 看到 server、401 如实暴露"），bridge 可用
+- **THEN** 返回 `mode:"stdio"`，行内 MUST NOT 出现 `--oauth2Bearer`，MUST NOT 返回 `unavailable`
+
+#### Scenario: 桥不可用 → unavailable（负向对照）
+- **WHEN** harness=`doubao`，rows 非空，bridge 为 `{available:false}`
+- **THEN** 返回 `mode:"unavailable"`、`reason:"no-bridge-command"`、`rows:[]`
+
+#### Scenario: 桥命令非绝对路径不降级裸 npx（负向对照）
+- **WHEN** harness=`doubao`，rows 非空，bridge 为 `{available:true, command:"npx"}`
+- **THEN** 返回 `mode:"unavailable"`、`reason:"bridge-not-absolute"`；MUST NOT 把裸 `npx` 写进 `command`（ACP SDK 的 `zAbsolutePath` 会拒）
+
+#### Scenario: 未知 harness 不猜传输、不静默丢行（负向对照）
+- **WHEN** harness 不在 transport 表（既非 `claude`/`acp` 也非 `doubao`），rows 非空
+- **THEN** 返回 `mode:"unavailable"`、`reason:"unknown-harness"`；MUST NOT 把未改写的 http 行当默认发出（不猜它接受哪种传输）
+
+#### Scenario: 零行不产生 row、不抛错
+- **WHEN** rows 为 `[]`，declared 为 `0` 或未传
+- **THEN** 返回 `mode:"none"`、`rows:[]`、`unresolved:0`、不抛错
+
+#### Scenario: 全部不可解析 → none 且点明未接入原因
+- **WHEN** rows 为 `[]`，declared=2（两个 server 均因缺 endpoint / `builtin-local` 被 `acpPackMcpServers` 跳过）
+- **THEN** 返回 `mode:"none"`、`reason:"no-endpoints"`、`unresolved:2`；MUST NOT 猜出任何 URL 或命令
