@@ -1,6 +1,5 @@
 ---
-story: none
-story_exempt_reason: "steward 收口路径的规格补记（代码已实现并经通夜实证），产品故事由 tide 蓝图另行承接"
+stories: [us-tide-steward-three-rows]
 ---
 
 # Proposal: tide-steward-two-tier-close

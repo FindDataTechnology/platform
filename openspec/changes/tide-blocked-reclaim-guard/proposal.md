@@ -1,6 +1,5 @@
 ---
-story: none
-story_exempt_reason: "调度机制的重复劳动守卫，产品故事由 tide 蓝图另行承接"
+stories: [us-tide-implement-gate-not-ticks]
 ---
 
 # Proposal: tide-blocked-reclaim-guard

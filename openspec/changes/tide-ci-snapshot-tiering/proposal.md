@@ -1,6 +1,5 @@
 ---
-story: none
-story_exempt_reason: "CI 判据架构（快照分级），机制面 change，产品故事由 tide-dashboard 承接"
+stories: [us-tide-ci-verdict-per-delivery]
 ---
 
 # Proposal: tide-ci-snapshot-tiering — 快照按门槛套/产品套分级判绿
