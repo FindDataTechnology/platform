@@ -77,3 +77,14 @@ test("open twin about an OLD run does not block a new-dated fix for today's red"
   });
   assert.equal(sameRun.length, 0, "same runId → twin owns it");
 });
+
+test("implement whitelist names real repair faces, not a bare basename", () => {
+  // 病历（2026-12-14）：reader 把 workflow path 剥成 "ci.yml"，implement 卡的
+  // files 白名单只有它——交付永远 outside_whitelist（fix-ci-ci-20261214 实测）。
+  const [fix] = planJudgeFixes([{ workflow: "CI", path: ".github/workflows/ci.yml", runId: "99" }], { date: "20261214" });
+  const files = renderJudgeFixFiles(fix);
+  const line = files["tasks.yaml"].split("\n").find((l) => l.trim().startsWith("files:"));
+  assert.ok(line.includes('".github/workflows/"'), "workflow 目录面在");
+  assert.ok(line.includes('"e2e/"'), "e2e 修复面在");
+  assert.ok(line.includes('"scripts/"') && line.includes('"test/"'), "单测修复面在");
+});
