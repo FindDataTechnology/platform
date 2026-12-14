@@ -92,6 +92,9 @@ export const UNIT_DIRS = [
   // this list, so a test beside the CLI is born orphaned — the same shape the
   // comment above describes for lib/, test/ and server/.
   { dir: "facet/cli", test: (f) => f.endsWith(".test.mjs") },
+  // `packs/tide-guide/` 的 test-skills.test.mjs 随 skill-suite 落地（2026-12-15），
+  // 同形孤儿：写在包旁、无 lane 认领——coverage 闸在 4cd5cd9c shard 7 实证。
+  { dir: "packs/tide-guide", test: (f) => f.endsWith(".test.mjs") },
   // (bare { dir: "facet" } 在文件上部已声明——50a611d75 加 facet/*.test.mjs
   //  纳管时重复加了一次，分片把顶层测试算两遍；2026-12-14 删重复)
   // `fd-payments/` (openspec: add-payment-ledger-infrastructure) is a
