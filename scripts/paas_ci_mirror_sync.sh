@@ -1,5 +1,5 @@
 #!/bin/bash
-# 正本：fd-infra-deploy/tools/paas_ci_mirror_sync.sh（改动请改正本，然后跑 scripts/sync_root_copies.py --from-canonical paas_ci_mirror_sync.sh）
+# 本文件是测试取样副本（接线断言读它）；运行版正本在工作区私有仓，公开快照不带此栈。
 # Keep FindDataTechnology/platform (the public CI repo) on the current真源 commit.
 #
 # WHY
