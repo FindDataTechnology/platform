@@ -499,3 +499,43 @@ test("evaluateAcceptance: file-contains reads the live path before an archived c
     fs.rmSync(ws, { recursive: true, force: true });
   }
 });
+
+test("evaluateAcceptance: archive fallback accepts ./ prefix", () => {
+  const ws = fs.mkdtempSync(path.join(os.tmpdir(), "acc-dot-"));
+  try {
+    const dir = path.join(ws, "openspec/changes/archive/2026-01-01-my-change/specs");
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "spec.md"), "# archived OK\n", "utf8");
+    const r = evaluateAcceptance(
+      [{ id: "fc", kind: "file-contains", target: "./openspec/changes/my-change/specs/spec.md", expect: "archived OK" }],
+      { facts: { workspace: ws } }
+    );
+    assert.equal(r.outcome, "pass");
+  } finally {
+    fs.rmSync(ws, { recursive: true, force: true });
+  }
+});
+
+test("evaluateAcceptance: archive fallback does not borrow another change's file", () => {
+  const ws = fs.mkdtempSync(path.join(os.tmpdir(), "acc-other-"));
+  try {
+    const dir = path.join(ws, "openspec/changes/archive/2026-01-01-other-change/specs");
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "spec.md"), "# archived OK\n", "utf8");
+    const r = evaluateAcceptance(
+      [{ id: "fc", kind: "file-contains", target: "openspec/changes/my-change/specs/spec.md", expect: "archived OK" }],
+      { facts: { workspace: ws } }
+    );
+    assert.equal(r.outcome, "unknown");
+  } finally {
+    fs.rmSync(ws, { recursive: true, force: true });
+  }
+});
+
+test("evaluateAcceptance: missing machine flags fail (first-round-fired, report-landed)", () => {
+  for (const kind of ["first-round-fired", "report-landed"]) {
+    const r = evaluateAcceptance([{ id: kind, kind }], { facts: {} });
+    assert.equal(r.outcome, "fail", kind);
+    assert.equal(r.machine[0].outcome, "fail", kind);
+  }
+});
