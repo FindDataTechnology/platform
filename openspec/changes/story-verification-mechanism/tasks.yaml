@@ -1,0 +1,25 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: story-verification-mechanism
+    files:
+      - scripts/tide-run-backlog.mjs
+      - scripts/lib/story-evidence-decl.js
+      - lib/story-verdict.js
+      - scripts/tide-inspect.mjs
+    acceptance:
+      - id: decl-coverage-gate
+        kind: command-succeeds
+        command: node --test scripts/lib/story-evidence-coverage.test.mjs
+        note: "新测试文件（implementer 创建）：正例 coverage 不足时具名 warning；负例全场景覆盖零 warning；叙述漂移（proposal stories ≠ decl stories）判 warning"
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: story-verification-mechanism
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: rechecked
+        kind: command-succeeds
+        command: npx openspec validate story-verification-mechanism --strict

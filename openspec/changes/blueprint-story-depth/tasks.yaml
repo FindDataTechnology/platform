@@ -1,0 +1,23 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: blueprint-story-depth
+    files:
+      - scripts/tide-blueprint.mjs
+      - scripts/tide-blueprint.test.mjs
+    acceptance:
+      - id: depth-readout
+        kind: command-succeeds
+        command: node --test scripts/tide-blueprint.test.mjs
+        note: "新子命令 tide blueprint depth --json：每域 stories/scenarios/entryFaces/target 与 depthGap；测试钉住计算与排序（缺口大的域排前）"
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: blueprint-story-depth
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: reviewed
+        kind: command-succeeds
+        command: npx openspec validate blueprint-story-depth --strict
