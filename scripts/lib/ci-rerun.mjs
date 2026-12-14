@@ -5,6 +5,19 @@
 
 const FAILURE_CONCLUSIONS = new Set(["failure", "timed_out", "action_required", "stale"]);
 
+// Which trigger events judge a SNAPSHOT. A commit carries check-runs from every
+// workflow that touched it — including nightly crons (app-build's iOS lane).
+// A nightly red says nothing about the snapshot's code and must not freeze the
+// ci-wait queue (measured 2026-12-14: 52 cards frozen all evening while the
+// push-triggered suite was green). Unknown event => INCLUDE (fail-closed: a
+// judge must never silently narrow).
+const SNAPSHOT_EVENTS = new Set(["push", "workflow_dispatch"]);
+
+/** Pure: check-runs (+ resolved `event` per run, null = unknown) → the judged subset. */
+export function filterSnapshotRuns(runs = []) {
+  return runs.filter((r) => r?.event == null || SNAPSHOT_EVENTS.has(r.event));
+}
+
 export function decideRerun({ runs, seen }) {
   /**
    * Decide which workflow runs should be rerun (failed jobs only, once per run).

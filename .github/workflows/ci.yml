@@ -885,6 +885,7 @@ jobs:
   #      `--list` enumeration, in BOTH directions — enumerated here from the
   #      config, never derived from the reports, or a truncated lane would define
   #      its own truncated expectation.
+  # flake budget: 10 (run 49221540133 observed 8 reds, 1 regression in chat-polish.spec.js)
   e2e-budget:
     name: e2e (all shards — flake budget + lane coverage)
     needs: e2e

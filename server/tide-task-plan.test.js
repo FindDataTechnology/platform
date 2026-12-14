@@ -37,6 +37,7 @@ import {
   TIDE_CARD_PACK_FIELD,
   TIDE_CARD_AGENT_FIELD,
   TASK_PLAN_KINDS,
+  validateTaskPlan,
 } from "./tide-task-plan.js";
 import {
   configureWaveLedgerDb,
@@ -1143,4 +1144,48 @@ test("docs-only plan with NO judge rows does not synthesize an empty combined ca
   const specs = planCardSpecs({ plan, changeId: "d" });
   assert.equal(specs.length, 1);
   for (const s of specs) assert.ok(Array.isArray(s.acceptance) && s.acceptance.length > 0, `${s.id} acceptance empty — buildTideTaskCard would throw`);
+});
+
+// ── plan 自洽性：判官卡引用的仓内文件必须有 implement 卡能造出来 ──────────
+// 2026-12-14 夜两发实证（1.4/3.1）：verify 卡的 command-succeeds 指向没人被
+// 允许创建的脚本——判官只会红，烧两轮才发现。
+test("judge file undeclared: verify 卡跑一个不存在的仓内脚本且无 implement 声明 → 拒", () => {
+  const plan = {
+    tasks: [
+      { id: "1.1", kind: "implement", files: ["lib/real.mjs"], acceptance: [{ id: "a", kind: "command-succeeds", command: "node --test lib/real.test.mjs" }] },
+      { id: "2.1", kind: "verify", needs: ["1.1"], acceptance: [{ id: "b", kind: "command-succeeds", command: "node scripts/shadow-compare.mjs" }] },
+    ],
+  };
+  const v = validateTaskPlan(plan, { changeId: "demo", repoFileExists: () => false });
+  // warn 级：不阻塞派发（在途 change 不能因补卡差一拍被墙死），但必须可见
+  assert.equal(v.ok, true, "warn 不应拒绝 plan");
+  assert.ok(v.warnings.some((e) => e.code === "judge_file_undeclared" && e.taskId === "2.1"), JSON.stringify(v.warnings));
+});
+
+test("judge file undeclared 负例：文件已存在（或 directories 声明覆盖）→ 不误报", () => {
+  const plan = {
+    tasks: [
+      { id: "1.1", kind: "implement", files: ["lib/real.mjs"], acceptance: [{ id: "a", kind: "command-succeeds", command: "node --test lib/real.test.mjs" }] },
+      { id: "2.1", kind: "verify", needs: ["1.1"], acceptance: [{ id: "b", kind: "command-succeeds", command: "node scripts/existing-thing.mjs" }] },
+    ],
+  };
+  const withExisting = validateTaskPlan(plan, { changeId: "demo", repoFileExists: (p) => p === "scripts/existing-thing.mjs" });
+  assert.equal(withExisting.warnings.length, 0, JSON.stringify(withExisting.warnings));
+  const covered = validateTaskPlan({ tasks: [
+    { id: "1.1", kind: "implement", files: ["scripts/"], acceptance: [{ id: "a", kind: "command-succeeds", command: "node --test lib/x.mjs" }] },
+    { id: "2.1", kind: "verify", needs: ["1.1"], acceptance: [{ id: "b", kind: "command-succeeds", command: "node scripts/new-thing.mjs" }] },
+  ] }, { changeId: "demo", repoFileExists: () => false });
+  assert.equal(covered.warnings.length, 0, JSON.stringify(covered.warnings));
+});
+
+test("merge 占位卡不落入 review 段（不得等自己的判词——循环依赖）", () => {
+  const tasks = [
+    { taskId: "bl-x--1.1", changeId: "x", kind: "implement", status: "done", evidenceRef: { gateVerdict: "pass" } },
+    { taskId: "bl-x--merge", changeId: "x", kind: "review", status: "ready" },
+  ];
+  const r = mergeGateFor({ changeId: "x", tasks, reviews: [], gateDetailOf: () => null });
+  // review 段应判「无行」→ missing 含 review（因为真没有 review 卡），
+  // 但绝不能出现 "bl-x--merge:review"（那是循环：merge 卡等自己判词）。
+  assert.ok(!r.missing.includes("bl-x--merge:review"), JSON.stringify(r.missing));
+  assert.ok(!r.evidence.review.some((e) => e.taskId === "bl-x--merge"), JSON.stringify(r.evidence));
 });

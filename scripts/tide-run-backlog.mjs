@@ -2488,6 +2488,11 @@ for (const change of changeList) {
   }
   try {
     planByChange.set(change, loadTaskPlanFile(planPath, { changeId: change }));
+    // judge_file_undeclared etc.: visible at dispatch, never blocking (a fix
+    // card one tick away must not wall the change).
+    for (const w of planByChange.get(change)?.warnings ?? []) {
+      console.warn(`tide-run-backlog: ${change}: ⚠ plan warn [${w.code}] ${w.message}`);
+    }
   } catch (e) {
     if (!(e instanceof TaskPlanError)) throw e;
     console.error(`tide-run-backlog: ${change}: 任务计划被拒，未派发任何任务 — ${e.message}`);
@@ -2702,6 +2707,7 @@ function reviewerPromptFor(change, openspecRoot, { note = null, row = null, dbPa
     `- Do NOT edit feature code and do NOT tick checkboxes; a notes/ file is the only thing you may add.`,
     `- Do NOT git commit; tide settles the turn.`,
     `- A block without reasons is refused by the ledger (\`recordReview\`) — say why, with the pointer.`,
+    `- If you need a scratch copy of the ledger for a destructive experiment, create it under \`$TMPDIR\` with \`mktemp\` and DELETE it in the same turn (measured 2026-12-14: review rounds left 20+ × 176MB copies of tide.db in /tmp — 4GB/day of disk churn).`,
   ].join("\n");
 }
 

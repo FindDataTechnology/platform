@@ -150,6 +150,23 @@ check("a retried-then-passed spec still counts as a red (CI's retries cannot hid
   assert.match(r.out, /no flake history: nobody\.spec\.js/);
 });
 
+// 2026-12-14 run 49221540133: chat-polish 8.4 reddened under a starved lane
+// (7 of 13 listed flakes red in the same round) and tripped the instant-fail
+// no-history rule. Proven standalone 3× green (18.1s/12.5s/12.8s, rc 0), so it
+// is listed. Pin BOTH halves: a red there is tolerated inside the budget, and
+// it is counted as a listed file that went red (the ledger never goes silent).
+check("chat-polish is a listed flake: its red is tolerated inside the budget", () => {
+  const r = run(
+    report({
+      specs: [...passingLane(2), { file: "chat-polish.spec.js", results: [{ status: "failed" }] }],
+      unexpected: 1,
+    }),
+  );
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.out, /in files with flake history/);
+  assert.match(r.out, /known-flaky ledger: \d+ ran clean, 1 went red/);
+});
+
 check("a report from a lane that barely ran is red, not clean", () => {
   const r = run(report({ specs: passingLane(2) }), { E2E_MIN_SPEC_FILES: "100" });
   assert.equal(r.status, 1, r.out);

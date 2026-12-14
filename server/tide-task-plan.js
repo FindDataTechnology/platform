@@ -42,7 +42,8 @@
 // Pure by construction: no database, no process state. File reading is the one
 // IO seam (`loadTaskPlanFile`) so a caller can feed a fixture string to the
 // same validator a real dispatch uses.
-import { readFileSync } from "node:fs";
+import { readFileSync, existsSync } from "node:fs";
+import path from "node:path";
 import yaml from "js-yaml";
 import { CARD_ASSERTION_KINDS } from "../facet/acceptance/acceptance.js";
 import { TIDE_GATE_CHECKS } from "./tide-task-fields.js";
@@ -551,8 +552,9 @@ export function findNeedsCycle(tasks = []) {
  * RESOLVED needs so the caller (dispatcher) writes exactly the graph that was
  * validated. Every failure names the task id and the offending field.
  */
-export function validateTaskPlan(parsed, { changeId = null } = {}) {
+export function validateTaskPlan(parsed, { changeId = null, repoFileExists = null } = {}) {
   const { tasks: candidates, errors, reviewVerify, combined, explicit, reason } = normalizeTaskPlan(parsed, { changeId });
+  const warnings = [];
   const ids = new Set();
   for (const task of candidates) {
     if (!task.id) continue;
@@ -577,11 +579,51 @@ export function validateTaskPlan(parsed, { changeId = null } = {}) {
   if (cycle) {
     errors.push(error("needs_cycle", cycle[0], "needs", `dependency cycle: ${cycle.join(" → ")}`));
   }
-  return { ok: errors.length === 0, changeId, tasks: resolved, errors, reviewVerify, combined, explicit, combineReason: reason };
+  // Cross-reference self-consistency (2026-12-14, two real burns in one night:
+  // a verify card's command-succeeds pointed at a scripts/ file that NO
+  // implement card was ever allowed to create — the judge card could only ever
+  // go red; same for a fixture file). A judge card's acceptance command that
+  // names a repo-relative path must have that path (or a directory covering
+  // it) declared in some implement card's `files`. Only REPO files are
+  // checked: `node --test test/x` style commands and absolute/temp paths are
+  // out of scope, and a plan with no implement card at all is left alone
+  // (nothing to cross-reference).
+  try {
+    const repoProbe = typeof repoFileExists === "function" ? repoFileExists : null;
+    const implementFiles = [];
+    for (const t of resolved) {
+      if (t.kind !== "implement") continue;
+      for (const f of Array.isArray(t.files) ? t.files : []) {
+        if (typeof f === "string" && f.trim()) implementFiles.push(f.trim());
+      }
+    }
+    const coveredBy = (p) => implementFiles.some((f) => p === f || p.startsWith(f.endsWith("/") ? f : `${f}/`));
+    if (implementFiles.length > 0) {
+      for (const t of resolved) {
+        if (t.kind !== "verify" && t.kind !== "review") continue;
+        for (const a of Array.isArray(t.acceptance) ? t.acceptance : []) {
+          const cmd = typeof a?.command === "string" ? a.command : (typeof a?.target === "string" ? a.target : "");
+          for (const m of cmd.matchAll(/(?:^|\s)((?:scripts|lib|server|packages|web|facet|e2e|test)\/[A-Za-z0-9_./-]+\.(?:mjs|js|cjs|ts|tsx|py))/g)) {
+            const p = m[1];
+            if (coveredBy(p)) continue;
+            // A file that already exists in the repo needs no implement card
+            // to create it (e.g. an older suite the verifier runs).
+            if (repoProbe && repoProbe(p)) continue;
+            // WARN, not error: refusing the plan would wall every in-flight
+            // change whose 1.5-style fix card is one tick away (measured the
+            // same night). The defect must be VISIBLE (plan report + dispatch
+            // log) without blocking registration.
+            warnings.push(error("judge_file_undeclared", t.id, "acceptance", `judge card ${t.id} runs '${p}' but no implement card declares it (and it does not exist in the repo) — the card can only ever go red until one does`));
+          }
+        }
+      }
+    }
+  } catch { /* malformed plans fall through to their own errors */ }
+  return { ok: errors.length === 0, changeId, tasks: resolved, errors, warnings, reviewVerify, combined, explicit, combineReason: reason };
 }
 
 /** Parse + validate YAML text. Throws TaskPlanError naming every violation. */
-export function loadTaskPlan(text, { changeId = null } = {}) {
+export function loadTaskPlan(text, { changeId = null, repoFileExists = null } = {}) {
   const source = String(text ?? "");
   // Refuse BEFORE parsing: the parser deletes the evidence (see the helper).
   // The error shape is a NAMED registration refusal, not a gate-time `unknown`:
@@ -603,7 +645,7 @@ export function loadTaskPlan(text, { changeId = null } = {}) {
       error("yaml_invalid", null, "tasks", String(err?.message ?? err)),
     ]);
   }
-  const result = validateTaskPlan(raw, { changeId });
+  const result = validateTaskPlan(raw, { changeId, repoFileExists });
   if (!result.ok) {
     throw new TaskPlanError(`tasks.yaml refused: ${formatTaskPlanErrors(result.errors)}`, result.errors);
   }
@@ -620,7 +662,12 @@ export function loadTaskPlanFile(filePath, { changeId = null } = {}) {
       error("plan_unreadable", null, "tasks", String(err?.message ?? err)),
     ]);
   }
-  return loadTaskPlan(text, { changeId });
+  // A plan file lives at <repo>/openspec/changes/<change>/tasks.yaml — the repo
+  // root is three levels up. The existence probe lets the cross-reference check
+  // distinguish "judge runs a file that already exists" from "judge runs a file
+  // nobody was allowed to create".
+  const repoRoot = path.resolve(path.dirname(filePath), "..", "..", "..");
+  return loadTaskPlan(text, { changeId, repoFileExists: (rel) => existsSync(path.join(repoRoot, rel)) });
 }
 
 /**
@@ -940,8 +987,14 @@ export function mergeGateFor({ changeId, tasks = [], reviews = [], recordEvent =
   // out of every segment instead of holding the gate hostage.
   const scoped = tasks.filter((t) => (!t?.changeId || t.changeId === changeId) && t?.status !== "cancelled");
   const implement = scoped.filter((t) => (t.kind ?? "implement") === "implement");
-  const review = scoped.filter((t) => t.kind === "review");
-  const verify = scoped.filter((t) => t.kind === "verify");
+  // The MERGE placeholder is kind=review but it is the closing card, not a
+  // judgement row: counting it in the review segment made admit wait for the
+  // merge card's OWN verdict — a circular dependency that only changes with no
+  // review/verify rows ever hit (measured 2026-12-14: three changes stuck at
+  // `missing: [review]` forever while their implement gates were fully pass).
+  const isMergePlaceholder = (t) => typeof t?.taskId === "string" && t.taskId.endsWith("--merge");
+  const review = scoped.filter((t) => t.kind === "review" && !isMergePlaceholder(t));
+  const verify = scoped.filter((t) => t.kind === "verify" && !isMergePlaceholder(t));
   const missing = [];
   const evidence = { implement: [], review: [], verify: [] };
   const envGatedPending = [];
@@ -974,7 +1027,15 @@ export function mergeGateFor({ changeId, tasks = [], reviews = [], recordEvent =
   for (const t of review) {
     const row = latestReviewFor(reviews, t.taskId);
     const verdict = row?.verdict ?? null;
-    evidence.review.push({ taskId: t.taskId, verdict, reasons: row?.reasons ?? [] });
+    // reasons 截断到审计摘要（每条 ≤160 字符）：全文已在 wave_reviews 行里，
+    // 而 drive 每拍对每个 change 跑 admit——不裁就是 65MB/天的事件膨胀
+    // （2026-12-14 实测 66k 条、单条最大 5.7KB）。spec 要求事件「含 missing
+    // 与 evidence」，taskId+verdict+摘要满足留痕；全文不丢，去 wave_reviews 读。
+    evidence.review.push({
+      taskId: t.taskId,
+      verdict,
+      reasons: (row?.reasons ?? []).map((r) => (typeof r === "string" && r.length > 160 ? `${r.slice(0, 160)}…` : r)),
+    });
     if (verdict !== "pass") missing.push(`${t.taskId}:review`);
   }
 
