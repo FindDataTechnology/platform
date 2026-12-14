@@ -1,6 +1,5 @@
 ---
-story: none
-story_exempt_reason: "CI 判官修复——机制面，skip_specs"
+stories: [us-tide-reader-judges-what-matters, us-tide-ci-verdict-per-delivery]
 ---
 
 # Proposal: fix-ci-ci-20261214
@@ -18,7 +17,7 @@ rerun 未能转绿。CI 是全部 tide 卡片 `ci` 判据的唯一来源——�
 - snapshot commit: `07e934d944e9a26d696f66043d8a0eae75c7f8c1`
 - failed jobs:
   - (job list unavailable)
-- filed at: 2026-12-14T14:05:54.344Z (tide-ci-reader, automatic)
+- filed at: 2026-12-14T14:05:54.767Z (tide-ci-reader, automatic)
 
 ## What Changes
 
