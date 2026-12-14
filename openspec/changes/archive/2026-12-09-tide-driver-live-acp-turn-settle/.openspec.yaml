@@ -1,4 +1,0 @@
-schema: spec-driven
-skip_specs: true
-created: 2026-12-09
-goal: 让 tide-run-backlog 驱动在 doubao live ACP turn 上真能结算（而非挂住），补真机验收，与 claude 路径对齐

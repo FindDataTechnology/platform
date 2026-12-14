@@ -1,6 +1,0 @@
-Change 'tide-budget-enforcement' is valid
-
-# post-archive re-run (2026-12-11, 归档后)
-$ openspec validate tide-budget-parity --type spec --strict
-Specification 'tide-budget-parity' is valid
-exit 0

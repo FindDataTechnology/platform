@@ -1,4 +1,0 @@
-schema: spec-driven
-created: 2026-11-11
-skip_specs: true  # 2026-11-21 订正：delta（3 条，含 MODIFIED Composer 语音路径）已于本日
-# 直接合入主 spec voice-lane，delta 目录不再保留；归档时必须 skip_specs，否则会重复追加。
