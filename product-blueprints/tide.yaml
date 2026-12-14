@@ -394,7 +394,8 @@ user_stories:
     status: ready
     roles: [r-verifier, r-operator]
     links:
-      changes: []
+      changes:
+        - tide-blueprint-evidence
     acceptance:
       - id: A1
         given: 一张带 browser-steps 判据的卡（goto/assertText/screenshot 三步）
@@ -456,7 +457,8 @@ user_stories:
     status: ready
     roles: [r-operator]
     links:
-      changes: []
+      changes:
+        - tide-blueprint-evidence
     acceptance:
       - id: A1
         given: 本机台账有 ≥1 个波次

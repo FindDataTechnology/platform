@@ -46,3 +46,18 @@ scenarios:
     kind: command-succeeds
     target: node --test scripts/test-tide-ci-rerun.mjs
     expect: "pass 21"
+  - story: us-tide-fleet-observable
+    scenario: A1
+    kind: command-succeeds
+    target: node --test facet/tide-human-board.test.mjs
+    expect: "pass 21"
+  - story: us-tide-browser-evidence-local-and-cloud
+    scenario: A1
+    kind: command-succeeds
+    target: node --test facet/evidence-route.test.mjs facet/evidence-chain-e2e.test.mjs
+    expect: "pass 8"
+  - story: us-tide-browser-evidence-local-and-cloud
+    scenario: A2
+    kind: command-succeeds
+    target: node --test facet/evidence-chain-e2e.test.mjs
+    expect: "pass 2"
