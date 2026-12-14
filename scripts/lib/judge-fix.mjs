@@ -41,7 +41,13 @@ export function workflowSlug(name) {
 export function planJudgeFixes(failing, { existingChangeIds = [], archivedChangeIds = [], date = null, openTwinRunIds = new Map() } = {}) {
   const day = date ?? new Date().toISOString().slice(0, 10).replace(/-/g, "");
   const existing = new Set(existingChangeIds);
-  const archived = new Set(archivedChangeIds);
+  // Archive dirs are named `<date>-<changeId>`; the collision probe compares
+  // bare ids, so the date prefix must be stripped here or the -2/-3 suffix
+  // branch never fires (measured 2026-12-14: the reader re-minted the bare
+  // fix-ci-ci-20261214 id despite its archived namesake).
+  const archived = new Set(
+    (archivedChangeIds ?? []).map((id) => String(id).replace(/^\d{4}-\d{2}-\d{2}-/, "")),
+  );
   const out = [];
   const seen = new Set();
   for (const f of Array.isArray(failing) ? failing : []) {

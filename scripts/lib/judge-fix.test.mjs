@@ -107,3 +107,13 @@ test("active 同名已存在时仍跳过（同 red 由 open twin 语义管，不
   );
   assert.equal(out.length, 0);
 });
+
+test("归档 id 带日期前缀（reader 实传形状）同样触发序号后缀——形状归一化回归", async () => {
+  const { planJudgeFixes } = await import("./judge-fix.mjs");
+  const out = planJudgeFixes(
+    [{ workflow: "CI", path: ".github/workflows/ci.yml", runId: "123", jobs: [] }],
+    { existingChangeIds: [], archivedChangeIds: ["2026-12-14-fix-ci-ci-20261214"], date: "20261214" },
+  );
+  assert.equal(out.length, 1);
+  assert.equal(out[0].changeId, "fix-ci-ci-20261214-2");
+});

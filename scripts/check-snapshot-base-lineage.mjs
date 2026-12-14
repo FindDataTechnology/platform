@@ -34,6 +34,9 @@
 // --candidate-mirror  从 mirror 仓的现 HEAD 读 BUILD-INFO.json 的 baseCommit
 //                     （需要本地有 mirror remote；离线时用 --candidate <ref>）
 // --deployed-sha <tag> 把镜像 tag 当本地提交解析（本仓的镜像 tag 就是私仓短 sha）
+// --json              stdout 只出一行 {"code":0|1|2,"why":…,"losses":[…]}，
+//                     人读的渲染走 stderr——快照泵靠它区分「判不出」与「真断」，
+//                     并把 why 当 [lineage-unreadable: …] 的摘要（tide-snapshot-pump-not-starving）。
 //
 // 退出码：0 安全 / 1 会回退 / 2 判不出
 
@@ -44,6 +47,7 @@ import { fileURLToPath } from "node:url";
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
 const flag = (n) => args.includes(n);
+const JSON_OUT = flag("--json");
 const val = (n, d = null) => {
   const i = args.indexOf(n);
   return i >= 0 && args[i + 1] && !args[i + 1].startsWith("--") ? args[i + 1] : d;
@@ -172,10 +176,13 @@ if (!deployed && flag("--deployed-from-pod")) {
     context: val("--context", "cheap"),
   });
   if (!deployed) {
-    console.error("judge   ⊘ 从 pod 读不到 /app/BUILD-INFO.json 的 baseCommit（pod 名/命名空间/上下文写错，或没有 exec 权限）\n         判不出不是通过。");
+    const why = "从 pod 读不到 /app/BUILD-INFO.json 的 baseCommit（pod 名/命名空间/上下文写错，或没有 exec 权限）";
+    if (JSON_OUT) console.log(JSON.stringify({ code: 2, why }));
+    else console.error(`judge   ⊘ ${why}\n         判不出不是通过。`);
     process.exit(2);
   }
-  console.log(`  在役基线 ${deployed.slice(0, 9)}   ← deploy/${val("--deployed-from-pod")} 的 /app/BUILD-INFO.json`);
+  if (JSON_OUT) console.error(`  在役基线 ${deployed.slice(0, 9)}   ← deploy/${val("--deployed-from-pod")} 的 /app/BUILD-INFO.json`);
+  else console.log(`  在役基线 ${deployed.slice(0, 9)}   ← deploy/${val("--deployed-from-pod")} 的 /app/BUILD-INFO.json`);
 }
 if (!deployed) {
   const tagSha = val("--deployed-sha");
@@ -191,7 +198,9 @@ if (!candidate && flag("--candidate-mirror")) {
 if (candidate) candidate = resolve(candidate) ?? candidate;
 
 const r = check(deployed, candidate);
-if (r.code === 0) {
+if (JSON_OUT) {
+  console.log(JSON.stringify(r));
+} else if (r.code === 0) {
   console.log(`lineage  ✓ ${r.why}`);
 } else if (r.code === 1) {
   console.error(`✗ ${r.why}\n`);
