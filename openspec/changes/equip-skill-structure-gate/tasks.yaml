@@ -11,7 +11,7 @@ tasks:
       - id: gate-tests-green
         kind: command-succeeds
         command: node --test scripts/check-skill-structure.test.mjs
-        note: "六条规则各带正负例 fixture；三态退出码；BASELINE_GREW 负例；REFERENCE_UNDERFIT 判定。真实负例：对当期 packs/tide-guide/skills/tide-status/SKILL.md 必须报出 INPUT_CONTRACT/HANDLE_STATES/OUTPUT_CONTRACT/GUARDRAILS 四条。"
+        note: "六条规则各带正负例 fixture；三态退出码；BASELINE_GREW 负例；REFERENCE_UNDERFIT 判定。真实负例：对当期 packs/tide-guide/skills/tide-status/SKILL.md 必须报出 INPUT_CONTRACT/HANDLE_STATES/OUTPUT_CONTRACT/GUARDRAILS 四条。规则判定形态必读 notes/rule-calibration-2026-12-15.md：OUTPUT_CONTRACT 接受验证回环形态（openspec-apply 本身没有显式 Output 块）、散文式「失败怎么办」不算 HANDLE_STATES、判定正则须先对 openspec-* 五份校准到 ≥4/5。"
       - id: ratchet-honest
         kind: command-succeeds
         command: node scripts/check-skill-structure.mjs --pack packs/tide-guide --json
