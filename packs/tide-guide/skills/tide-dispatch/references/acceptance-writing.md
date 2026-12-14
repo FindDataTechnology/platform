@@ -18,8 +18,12 @@
    （实测：同一命令本地带 env 绿、gate 里红——「环境输入吞判据」。）
 4. **判据自造触发条件。** 不要依赖「当时运行时恰好满足」的状态。槽位满会让
    `planned` 恒空——判据自己放开槽位（`TIDE_SESSION_MAX_LIVE=100`）再断言。
-5. **禁绝对路径。** 测试/fixture/注释里的本机绝对路径会被 `check-no-workspace-absolute`
-   闸拦 push（2026-12-15 一晚咬了四次）。用 `process.cwd()`、`$HOME`、相对路径。
+5. **禁绝对路径、禁依赖仓外同级目录。** 本机绝对路径会被 `check-no-workspace-absolute`
+   闸拦 push（2026-12-15 一晚咬了四次）。更隐蔽的一族：`path.resolve(SELF_DIR,
+   "../../fleet-packs/...")` 这类「仓外同级目录」在本机存在、在 CI 公开快照（裁剪树）
+   不存在 → 同一函数返回不同退出码（2026-12-15 tide-role 负例 exit 2≠1 实证；git
+   fixture 的默认分支名 `git init -b main` 同理，CI=master）。凡测试走到这类路径，
+   必须显式传参把环境变量化。
 6. **交付前原文跑一遍。** 在目标 worktree 里逐条执行你自己写的 command，红绿对照；
    不得用「等价命令」代跑（路径/环境/树不同就是不同的判据）。
 
@@ -46,3 +50,11 @@
 判据本身写错（锚点/环境/路径）属快速修复：直接改 plan 里的 command / 台账行的
 acceptance 快照（`UPDATE task_ledger SET acceptance=...`），留审计即可，不必等 lane。
 行为语义变更（判据该判什么）仍走 change。
+
+## 五、交付完整性（collector 观察，2026-12-15）
+
+lane 交付后自查 `git status`：**untracked 的实现文件 = 交付不完整**。实测
+facet-task-dashboard 1.1 的 `facet/tide-task-routes.js`（13.7K 实现）曾处于
+untracked——collector 在 worker 写入之前落的提交，之后文件被留下但无提交，
+卡因此 blocked 在验收面。worker 结束前 MUST 自查：白名单内每个文件
+`git ls-files --error-unmatch <f>` 能命中（或已含在交付提交里）。

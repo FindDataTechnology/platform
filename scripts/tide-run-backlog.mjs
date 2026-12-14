@@ -149,6 +149,10 @@ import {
   segmentResidentEnabled,
   segmentWorkerExitActions,
 } from "../lib/segment-worker.js";
+// 先验注入（tide-card-context-priming 1.1）：检索逻辑在 lib 里（纯函数可 node --test），
+// 这里只做「构造卡 prompt → 拼先验块」；TIDE_CONTEXT_PRIMING=0 字节等价回滚，
+// 库缺位具名日志 context_primer_library_missing 不阻断派发。
+import { primeContext, buildPrimedPrompt } from "../lib/context-priming.js";
 // 交付即推（tide-delivery-pushes-lane-branch 1.1）：交付提交落盘后把 lane 分支
 // 推到 origin 并用 ls-remote 复核；失败只记事件、不阻断（ci 面保持 unknown）。
 import { pushDeliveredBranch } from "../lib/delivery-push.js";
@@ -3466,8 +3470,9 @@ for (const change of changeList) {
     // is the merge round (and, in a steward run, carries the real admit output).
     const promptForSpec = (spec) => {
       const note = arg("note", null);
+      let prompt;
       if (spec.merge) {
-        return stewardPromptFor(change, openspecRoot, {
+        prompt = stewardPromptFor(change, openspecRoot, {
           note,
           row: spec,
           branch,
@@ -3477,11 +3482,28 @@ for (const change of changeList) {
           oneShot: stewardKnobs.oneShot,
           dbPath,
         });
+      } else if (spec.combined) {
+        prompt = combinedJudgePromptOf(change, openspecRoot, { note, row: spec, dbPath });
+      } else if (spec.kind === "review") {
+        prompt = reviewerPromptFor(change, openspecRoot, { note, row: spec, dbPath });
+      } else if (spec.kind === "verify") {
+        prompt = verifierPromptFor(change, openspecRoot, { note, row: spec, dbPath });
+      } else {
+        prompt = promptFor(change, openspecRoot, { envGated: envGatedRows, note, subagents: harnessConfig?.subagents ?? "prefer", row: spec });
       }
-      if (spec.combined) return combinedJudgePromptOf(change, openspecRoot, { note, row: spec, dbPath });
-      if (spec.kind === "review") return reviewerPromptFor(change, openspecRoot, { note, row: spec, dbPath });
-      if (spec.kind === "verify") return verifierPromptFor(change, openspecRoot, { note, row: spec, dbPath });
-      return promptFor(change, openspecRoot, { envGated: envGatedRows, note, subagents: harnessConfig?.subagents ?? "prefer", row: spec });
+      // 先验注入（tide-card-context-priming）：从事实树/文档库检索相关条目拼进 prompt；
+      // 库缺位时具名日志并跳过（不阻断派发）；TIDE_CONTEXT_PRIMING=0 时字节等价回滚。
+      const primed = primeContext({
+        changeId: change,
+        files: spec.files ?? [],
+        acceptance: (spec.acceptance ?? [])
+          .map((a) => (typeof a?.id === "string" && a.id.trim() ? a.id : String(a?.kind ?? "")).trim())
+          .filter(Boolean),
+      });
+      if (primed.missing) {
+        console.error(`[tide-run-backlog] ${change}: context_primer_library_missing — 事实树/文档库不可用，跳过先验注入（不阻断派发）`);
+      }
+      return buildPrimedPrompt(primed, prompt);
     };
     // cls → the gate's taskClass. An env-gated task is the device tail: its
     // acceptance still gets judged, and the verdict is downgraded to
@@ -3636,26 +3658,38 @@ for (const change of changeList) {
   const whitelist = derivedScope.length > 0 ? derivedScope : ["./"];
   // Build the card for one repo. `taskClass` is the classifier's output, so the
   // card (and the gate) know which tasks are codeable and which are tails.
-  const cardFor = (taskId, repoPath, repoBranch, repoBase, extra = {}) => buildTideTaskCard({
-    taskId,
-    title: change,
-    prompt: ROLE === "verifier"
+  const cardFor = (taskId, repoPath, repoBranch, repoBase, extra = {}) => {
+    const rawPrompt = ROLE === "verifier"
       ? verifierPromptFor(change, openspecRoot, { note: arg("note", null), repo: repoRoot, dbPath, taskId })
       : ROLE === "steward"
         ? stewardPromptFor(change, openspecRoot, { note: arg("note", null), branch: branch ?? null, worktree: runCwd, oneShot: stewardKnobs.oneShot, dbPath })
-        : promptFor(change, openspecRoot, { envGated: cls.envGated, note: arg("note", null), subagents: harnessConfig?.subagents ?? "prefer" }),
-    waveId: wave.waveId,
-    changeId: change,
-    repo: repoPath,
-    baseSha: repoBase,
-    branch: repoBranch,
-    fileWhitelist: whitelist,
-    acceptance,
-    deliverable: "required",
-    deadlineSeconds: 1800,
-    taskClass: cls,
-    ...extra,
-  });
+        : promptFor(change, openspecRoot, { envGated: cls.envGated, note: arg("note", null), subagents: harnessConfig?.subagents ?? "prefer" });
+    // 先验注入（tide-card-context-priming）：与 plan 卡同一把尺子；库缺位具名日志不阻断。
+    const primed = primeContext({
+      changeId: change,
+      files: derivedScope,
+      acceptance: acceptance.map((a) => (typeof a?.id === "string" && a.id.trim() ? a.id : String(a?.kind ?? "")).trim()).filter(Boolean),
+    });
+    if (primed.missing) {
+      console.error(`[tide-run-backlog] ${change}: context_primer_library_missing — 事实树/文档库不可用，跳过先验注入（不阻断派发）`);
+    }
+    return buildTideTaskCard({
+      taskId,
+      title: change,
+      prompt: buildPrimedPrompt(primed, rawPrompt),
+      waveId: wave.waveId,
+      changeId: change,
+      repo: repoPath,
+      baseSha: repoBase,
+      branch: repoBranch,
+      fileWhitelist: whitelist,
+      acceptance,
+      deliverable: "required",
+      deadlineSeconds: 1800,
+      taskClass: cls,
+      ...extra,
+    });
+  };
 
   if (!crossRepo) {
     const taskId = `bl-${change}`;
