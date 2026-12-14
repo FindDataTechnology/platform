@@ -1,0 +1,58 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-lane-delivery-lands-on-main
+    harness: claude
+    files:
+      - lib/delivery-land.js
+      - lib/delivery-land.test.js
+      - scripts/tide-run-backlog.mjs
+    acceptance:
+      - id: land-plan-and-result-pure
+        kind: command-succeeds
+        command: node --test lib/delivery-land.test.js
+        note: "纯函数判据（真 git 本地 bare repo fixture，不 mock 台账）：planLanding({delivery, mainRef}) 对「main 可 fast-forward → ff」「交付提交在 lane 分支且改动不相交 → cherry-pick」「改动相交 → conflict(点名文件)」三态判定；landDelivery 成功后返回 main 上的新 sha 且只含白名单文件。负例：交付含白名单外文件 → refuse。"
+      - id: land-event-and-bounds
+        kind: command-succeeds
+        command: node --test lib/delivery-land.test.js
+        note: "事件与有界判据：成功写 task.delivery_landed（detail 含 {laneSha, mainSha}）；冲突写 task.delivery_land_conflict（含 files）；同一交付 land 尝试 ≤2 次（第三次直接 conflict，不再尝试）。回滚开关 TIDE_LAND_ON_MAIN=0 → planLanding 返回 disabled 且不写任何事件（负例：与现状字节等价）。"
+    cls: codeable
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: tide-lane-delivery-lands-on-main
+    needs: ["1.1"]
+    harness: claude
+    files:
+      - scripts/tide-run-backlog.mjs
+      - lib/delivery-land-wire.test.mjs
+    acceptance:
+      - id: pump-wires-landing
+        kind: command-succeeds
+        command: node --test lib/delivery-land-wire.test.mjs
+        note: "接线判据：collector 落成交付后 pump 调 landDelivery（测试用注入的 exec 记录调用序列：commitDelivery → pushDeliveredBranch → landDelivery 顺序）；TIDE_LAND_ON_MAIN=0 时不调。"
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: tide-lane-delivery-lands-on-main
+    needs: ["1.1", "1.2"]
+    files: []
+    acceptance:
+      - id: strict
+        kind: command-succeeds
+        command: npx openspec validate tide-lane-delivery-lands-on-main --strict
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-lane-delivery-lands-on-main
+    needs: ["1.1", "1.2"]
+    files: []
+    acceptance:
+      - id: real-landing-evidence
+        kind: command-succeeds
+        command: bash -c 'sqlite3 ~/.facet/tide.db "SELECT COUNT(*) FROM task_events WHERE kind=\"task.delivery_landed\" AND at > strftime(\"%s\",\"now\",\"-24 hours\")*1000" | grep -qv "^0$"'
+        note: "真跑判据：上线 24h 内台账存在 task.delivery_landed 事件（真交付被真前滚）；事件 detail 的 mainSha 在 main 谱系上（执行时内联校验 git merge-base --is-ancestor）。"
+    cls: codeable
