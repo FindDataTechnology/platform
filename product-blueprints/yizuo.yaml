@@ -8,8 +8,8 @@
 # 文件（`node scripts/check-product-blueprint.mjs --strict` 兜底）；agent 提议进
 # 提案箱，人确认后才写进来。人确认是唯一写门。
 schema: product-blueprint/v1
-version: 1
-updated: 2026-12-11
+version: 2
+updated: 2026-12-14
 
 vision: >-
   让「人只描述价值、AI 负责执行与验证」成为日常：产品蓝图与用户故事是唯一的意图来源，开发、验收、合并、面板都从它推导，人随时可介入。
@@ -134,7 +134,72 @@ user_stories:
         when: 提议写入
         then: 内容只落提案箱（可审阅），未确认前蓝图文件不变
 
+  # ── 壹座产品本体（2026-12-14 补：此前本文件只有蓝图元系统故事，平台自己的
+  #    「建队→值守→查账」三件套没有任何故事；依据 domains.json yizuo-platform
+  #    dossier.outcomes 与 solves 的 2026 实测，及 paas 仓证据）─────────────
+
+  - id: us-yz-role-assembled-workspace
+    title: 按角色开 workspace，首配装好套装、专家与首屏
+    as_a: 智能体团队负责人
+    i_want: 选一个角色（如「法律」）开 workspace，首配就装好该角色的套装、专家与首屏
+    so_that: 不用从空面板开始拼装，第一个回合就在正确的工作面上
+    status: ready
+    roles: [R-owner]
+    domains: [yizuo-platform]
+    acceptance:
+      - id: A1
+        given: 平台内已有角色定义（domains.json yizuo-platform dossier.quickstart「用『法律』角色开一个 workspace」）
+        when: 以某角色开 workspace
+        then: 首配产出该角色的套装（pack）、专家与首屏三件，打开即在工作面上
+      - id: A2
+        given: 某角色没有任何已发布套装
+        when: 以该角色开 workspace
+        then: 明确报告角色配置缺失，不开出半装配的空 workspace
+
+  - id: us-yz-fleet-from-template
+    title: 智能体团队按模板实例化并值守
+    as_a: 智能体团队负责人
+    i_want: 从舰队模板一键实例化一支有角色、有编制、有节奏的智能体团队并让它持续值守
+    so_that: 团队像可复用的组织件，开一支新队不是从零搭
+    status: ready
+    roles: [R-owner]
+    domains: [yizuo-platform]
+    acceptance:
+      - id: A1
+        given: 某 pack 带 fleet 模板段（server/fleet-template.js 单一解析器校验 members/ref 树/cadence/orchestration）
+        when: 实例化该模板
+        then: 团队按模板成员与编排成立并进入值守（cron 节奏按模板 cadence）
+      - id: A2
+        given: 模板的 ref 树存在环或 cron 不可解析
+        when: 预校验该模板
+        then: 实例化被拒并指出是哪条边/哪个 cron；不成立半支团队
+
+  - id: us-yz-runs-and-usage-visible
+    title: 工作面与运行记录可查，用量可结算
+    as_a: 智能体团队负责人
+    i_want: 团队的 cells、turns 与 usage 在一处可查，按角色记录可结算
+    so_that: 「这支队干了什么、花了多少」有账可对，不靠翻日志
+    status: ready
+    roles: [R-owner, R-steward]
+    domains: [yizuo-platform]
+    acceptance:
+      - id: A1
+        given: 团队已值守并产生若干回合
+        when: 查看运行记录
+        then: cells、turns、usage 三项均可查且带时间顺序（domains.json solves 实测「运行记录含 cells、turns、usage 可结算」）
+      - id: A2
+        given: 某 workspace 尚无任何回合
+        when: 查看运行记录
+        then: 显示空态而不是伪造的统计数字
+
 history:
+  - version: 2
+    date: 2026-12-14
+    note: >-
+      补三条壹座产品本体故事（角色装配 workspace / 模板实例化值守 / 运行记录与
+      结算可查），证据锚 domains.json yizuo-platform dossier 与 paas 仓
+      server/fleet-template.js + docs/fleet-templates/ 九个 seed 模板。此前 4 条
+      全是蓝图元系统故事，平台自身产品面零覆盖。
   - version: 1
     date: 2026-12-11
     note: 首版：把「故事级验收」这件事本身写成三条故事，用 story-driven-blueprint 落地
