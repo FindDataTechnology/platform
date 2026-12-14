@@ -45,7 +45,29 @@ import { boardDocument, evidenceFromGate } from "../lib/story-verdict.js";
 import { loadChanges, loadRepoChanges, loadSources } from "./check-product-blueprint.mjs";
 
 const SELF_DIR = path.dirname(fileURLToPath(import.meta.url));
-export const DEFAULT_ROOT = path.resolve(SELF_DIR, "..");
+
+// Root of the workspace this code runs against. In the source tree that is the
+// repo root (SELF_DIR/..). In a BUNDLED install (facet dashboard from npm
+// 0.5.5) this module is inlined into facet/cli/dist/board/index.js — SELF_DIR
+// then points at the dist dir, which has no product-blueprints/, and every
+// blueprint-reading command died with NO_BLUEPRINT (measured 2026-12-14, user
+// report「本地 facet dashboard 和 tide 命令都不行」). Resolution order:
+// explicit env override → nearest ancestor of SELF_DIR that HAS
+// product-blueprints/ → cwd → SELF_DIR/.. (old behaviour, honest fallback).
+function resolveWorkspaceRoot() {
+  const envRoot = process.env.FACET_WORKSPACE_ROOT || process.env.TIDE_WORKSPACE_ROOT;
+  if (envRoot && existsSync(envRoot)) return envRoot;
+  let dir = SELF_DIR;
+  for (let i = 0; i < 8; i++) {
+    if (existsSync(path.join(dir, "product-blueprints"))) return dir;
+    const parent = path.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  if (existsSync(path.join(process.cwd(), "product-blueprints"))) return process.cwd();
+  return path.resolve(SELF_DIR, "..");
+}
+export const DEFAULT_ROOT = resolveWorkspaceRoot();
 
 // ── cross-repo gate keys (openspec: tide-cross-repo-story-links D5) ────────
 //

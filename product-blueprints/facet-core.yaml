@@ -4,7 +4,7 @@
 # 三条进入通道：AI 共创产草稿 → 人采用；人直接改本文件（strict 机检兜底）；
 # agent 提议进提案箱，人确认后才写入。人确认是唯一写门。
 schema: product-blueprint/v1
-version: 14
+version: 15
 updated: 2026-12-11
 
 vision: >-
@@ -161,6 +161,30 @@ user_stories:
 # ac-oct-2 判据的存量命中分类清单（机器读：test/facet-plugin-host.test.mjs 的
 # blueprintAllowlist() 解析本块）。词面 grep 会命中同形异义（hosted session 功能名、
 # self-hosted 文案），每一条都须在此逐行分类；新增命中未分类即 CI 红。
+  - id: us-facet-paas-line-boundary
+    title: facet 与 paas 是两个产品，耦合有边界账、可以分开出片
+    as_a: 产品拥有者
+    i_want: "facet 的判据引擎以独立包（@finddatatechnology/facet-acceptance）发布；facet 服务对 paas gateway 的依赖每模块有消费者清单与建议归属账；facet 有自己的 image workflow（paths 过滤 facet/**），发布失败域与 paas 隔离"
+    so_that: facet 的缺陷不再冻结 paas 发版（实测 12-14 image-build-check 因 facet i18n key 卡红），两个产品各自演进、各自的失败只挡住自己
+    status: ready
+    roles: [r-solo, r-team]
+    links:
+      changes:
+        - tide-facet-paas-separation
+    acceptance:
+      - id: A1
+        given: facet/acceptance 引擎的 6 个消费方（task-flow / run-card-bridge / tide-acceptance-probe / tide-task-plan / blueprint-validate 等）
+        when: 运行 npm 安装 @finddatatechnology/facet-acceptance 后替换 import
+        then: "6 处消费方单测全绿；仓内不再有 `from \"facet/acceptance` 的相对 import（grep 零命中）"
+      - id: A2
+        given: facet/index.js 对 gateway 四件套（packs / supply-store / vendors / market）的依赖
+        when: 读边界账（每模块：消费者清单、建议归属、拆分代价）
+        then: "边界账在位后任何搬迁 change 才能立项（账缺位时 review 必须 block）；负例：无账搬迁被拒"
+      - id: A3
+        given: facet 目录的一次改动
+        when: 推送后观察 CI
+        then: "facet image workflow 因 paths 过滤而运行、paas image-build-check 不因 facet 面红而失败——两产品失败域隔离（对照：12-14 的事故形态不再出现）"
+
 allowlist:
   # ── add-human-tide-board 2.1（12-12）：人介面仅 local，hosted 即 404 —— 安全红线本身
   - file: "facet/index.js"
@@ -255,7 +279,11 @@ allowlist:
     text: "// dashboards): the pack's own UI code, carried as static assets and hosted by"
     class: "doc-comment"
 
+
 history:
+  - version: 15
+    date: 2026-12-14
+    note: 新增 us-facet-paas-line-boundary（用户裁决「facet 和 paas 不是一个东西、耦合是错的」+finddata-39 实测：facet 服务→paas 重耦合 ~6200 行、paas 调度→facet 判据反向耦合 5 处、12-14 image-build-check 因 facet i18n key 冻结 paas 发版）。挂 tide-facet-paas-separation 双侧。
   - version: 13
     date: 2026-12-12
     note: ac-oct-2 allowlist 补 7 处 add-human-tide-board 2.1 宿主词（人介面仅 local 的 security-red-line ×2 + doc-comment ×5），判据本身未动

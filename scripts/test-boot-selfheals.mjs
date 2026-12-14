@@ -99,18 +99,26 @@ test("runBootSelfHeals 生产接缝：interrupted 记录经真实 recorder 落�
   const member = fixtureMember(fleet.id);
 
   // 造一条载入时 running→interrupted 的记录（模拟重启打断）
+  // CLOCK-ANCHORED fixture (2026-12-14): a fixed wall-clock cron ("30 9 * * 1-5")
+  // made this test flip red the moment the runner's clock passed the window —
+  // 08:24Z green, 09:51Z red on IDENTICAL code, because the driver's first tick
+  // caught up the just-passed window and ran the job to done. The test judges
+  // the LOAD-time rewrite (running→interrupted), not catch-up firing, so the
+  // fixture must guarantee its next window is in the FUTURE: an annual cron
+  // (Jan 1 00:00) is never within the test's runtime, whatever the wall clock.
+  const nowMs = Date.now();
   const record = {
     id: "job_sh_1",
     type: "recurring",
-    cron: "30 9 * * 1-5",
+    cron: "0 0 1 1 *",
     prompt: "日报",
     preset: "daily-report",
     state: "running",
     status: "running",
     paused: false,
-    lastRun: new Date(Date.now() - 3_600_000).toISOString(),
-    nextRun: new Date(Date.now() + 3_600_000).toISOString(),
-    createdAt: Date.now() - 86_400_000,
+    lastRun: new Date(nowMs - 120_000).toISOString(),
+    nextRun: new Date(nowMs + 3_600_000).toISOString(),
+    createdAt: nowMs - 86_400_000,
     history: [],
     sourceTag: { fleetId: fleet.id, memberId: member.id },
   };

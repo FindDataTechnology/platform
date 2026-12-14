@@ -1,0 +1,123 @@
+# 产品蓝图：wanxing（萬星，Constellation 线 · Agent 服务目录）
+#
+# 依据（2026-12-14 复核）：
+# - web/public/domains.json:3393-3700  wanxing 条目：line=constellation、
+#   entry=wanxing.finddatatech.cloud、access=login、state=surface-only、
+#   dossier.problem（"把 agent 变成可调用的服务，要自己处理部署、驻留、门面、鉴权与计费；
+#   没有一个目录能看清有哪些服务可用"）、3 条 outcomes（服务目录可见 / 服务可部署驻留计量 /
+#   控制台按角色展示用量与结算）、included.packs=["萬星机群运营团队"]、mcp=["vaas-wanxing"]、
+#   boundaries（控制台需登录；可用性取决于上游账号与配额 / 边界以实际返回与凭据为准）
+# - solves[0] 实证：vaas-wanxing models_voices 返回可用语音模型列表（model_id、voice_id、
+#   pricing），2026-11-27 实测
+# - faces：gateway mcp vaas-wanxing（2026-11-30）、wanxing.finddatatech.cloud（2026-11-30）
+# - status.kind=available / last_verified=2026-11-30；evidence public_ok=true 2026-12-06
+#
+# 与 video-creation 的边界：剧创消费 vaas-wanxing 做生成（它的蓝图里引用）；
+# 萬星本身是「目录 + 计量 + 驻留」——服务市场，不绑任何单一生成场景。
+
+schema: product-blueprint/v1
+version: 1
+updated: 2026-12-14
+
+vision: >-
+  agent 能力的服务市场：模型、语音与生成服务可查、可调、可按调用计量，
+  不必自己搭部署、门面、鉴权与计费。
+
+problem: >-
+  把 agent 变成可调用的服务，要自己处理部署、驻留、门面、鉴权与计费；没有一个目录
+  能看清有哪些服务可用（web/public/domains.json:3400-3440 dossier.problem）。萬星已登记
+  （:3393-3700，line=constellation，entry wanxing.finddatatech.cloud），2026-11-27 实测
+  models_voices 已返回可用语音模型（model_id/voice_id/pricing），但仓内没有产品蓝图回答
+  「为什么造、给谁、做成什么样、明确不做什么」——本蓝图补这个缺口。
+
+outcomes:
+  - id: O1
+    text: 服务目录可见——模型、语音与生成服务在一处列出，含定价字段（solves[0] 实测 2026-11-27）。
+  - id: O2
+    text: 服务可部署、驻留并按调用计量（dossier.outcomes 第二、三条）。
+  - id: O3
+    text: 控制台按角色展示用量与结算——谁用了多少、应付多少，看板可读。
+
+roles:
+  - id: r-provider
+    name: 服务提供者
+    wants: 把自己的 agent 能力发布成服务，部署一次即常驻，按调用收计量数据
+  - id: r-consumer
+    name: 调用方（人 / agent）
+    wants: 在目录里查到服务、看清定价与调用方式，直接调
+  - id: r-operator
+    name: 平台运营
+    wants: 用量与结算按角色可见，上游账号与配额状态可查
+
+out_of_scope:
+  - 不保证所有服务常开：boundaries 明示「可用性取决于上游账号与配额」（domains.json:3470 区段）
+  - 不做通用聊天：只服务「目录 + 调用 + 计量」这条链（audience.not_fit）
+  - 不做上游模型的训练或托管：萬星是目录与门面，模型能力来自上游 provider
+  - 不在本仓实现萬星本体：产品在 wanxing.finddatatech.cloud，本仓只登记领域与目录入口
+
+uses:
+  domains:
+    - wanxing
+  components:
+    - DataTable
+    - FilterBar
+    - KPIRow
+
+user_stories:
+  - id: us-wx-catalog-browse
+    title: 目录里查得到服务，含定价与调用方式
+    as_a: 调用方
+    i_want: 在萬星目录里列出可用服务，每条带 model_id / voice_id / pricing 与调用方式
+    so_that: 选服务时当场知道能力、价格与怎么调，不用问人
+    status: ready
+    roles: [r-consumer]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-1
+        given: vaas-wanxing MCP（faces gateway_mcp 2026-11-30）
+        when: 调 models_voices 查可用语音模型
+        then: >-
+          返回模型列表含 model_id、voice_id、pricing 三字段（solves[0] 2026-11-27 实测）
+      - id: acc-wx-2
+        given: 目录面 wanxing.finddatatech.cloud（faces 2026-11-30，access=login）
+        when: 打开目录浏览服务
+        then: 服务按类别可筛（模型/语音/生成），每条可展开看调用方式
+
+  - id: us-wx-metering-console
+    title: 控制台按角色展示用量与结算
+    as_a: 服务提供者 / 平台运营
+    i_want: 登录控制台后看到自己服务的调用量、计量单价与结算汇总
+    so_that: 收多少、欠多少是台账事实，不是口头对账
+    status: ready
+    roles: [r-provider, r-operator]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-3
+        given: 控制台需登录（boundaries），dossier.outcomes 第三条承诺「按角色展示用量与结算」
+        when: 以服务提供者身份登录控制台
+        then: 看到本服务调用量与结算汇总；不同角色看到的范围不同（负例：未登录不可见）
+      - id: acc-wx-4
+        given: 一个已部署驻留的服务
+        when: 有调用发生
+        then: 计量行随调用产生（时间、调用方、单价）；对照负例：只读目录浏览不产生计量
+
+  - id: us-wx-deploy-serve
+    title: 服务部署一次即驻留，凭据即门面
+    as_a: 服务提供者
+    i_want: 把一个 agent 能力发布成常驻服务，调用方凭凭据经统一门面访问
+    so_that: 不用每次调用都重搭鉴权与转发
+    status: draft
+    roles: [r-provider]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-5
+        given: 部署面与驻留形态（dossier.outcomes 第二条）
+        when: 发布一个服务并等待驻留
+        then: 目标行为——服务在目录可见、经统一门面可调、调用带鉴权；仓内无带日期的部署-驻留回执，拿到前本场景不可判过
+
+history:
+  - version: 1
+    date: 2026-12-14
+    note: >-
+      首版：按 domains.json wanxing（:3393-3700）与 solves[0] 2026-11-27 实测起草
+      3 故事 5 场景；目录与计量面有回执标 ready，部署驻留无带日期回执标 draft。
