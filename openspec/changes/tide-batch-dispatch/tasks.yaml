@@ -31,7 +31,7 @@ tasks:
       - id: drive-dispatches-batches
         kind: command-succeeds
         command: node --test lib/batch-dispatch.test.mjs
-        note: "派发接线判据：drive 规划输出按批（每批一次 lane 调用，--changes 含批内全部 change；批的 harness 来自 batchHarnessOf）；负例：切批开关关闭（TIDE_BATCH_DISPATCH=0）时与现状字节等价。"
+        note: "派发接线判据：drive 规划输出按批（每批一次 lane 调用，--changes 含批内全部 change；批的 harness 来自 batchHarnessOf）；负例：切批开关关闭（TIDE_BATCH_DISPATCH=0）时与现状字段级等价——plan 输出的 planned[] 数组逐项 {changeId, mode, priority} 与切批前逐值相等（测试用固定台账 fixture 做 A/B 两跑比对）。"
     cls: codeable
   - id: "2.1"
     kind: review
