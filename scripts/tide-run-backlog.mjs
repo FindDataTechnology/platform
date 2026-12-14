@@ -4083,7 +4083,14 @@ function facetChatRunner() {
           continue;
         }
         if (turn.killed?.reason === "timeout") {
-          throw new Error(`facet chat timed out after ${turnDeadlineMs}ms`);
+          // tide-timeout-burn-detection 1.1: the deadline no longer executes on
+          // the clock alone — dispatchTask's burn classifier (classifyTurnDeadline)
+          // decides. Code the rejection so it routes into that SAME classifier
+          // (progress → continue, zero progress → turn_timeout) instead of the
+          // generic `failed` settle.
+          const err = new Error(`facet chat timed out after ${turnDeadlineMs}ms`);
+          err.code = "TURN_TIMEOUT";
+          throw err;
         }
         if (turn.error) throw new Error(`facet chat spawn failed: ${turn.error}`);
         if (turn.code !== 0) {

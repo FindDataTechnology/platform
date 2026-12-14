@@ -45,6 +45,7 @@ import { existsSync, readdirSync, openSync, readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { tierHarnessForCard } from "./lib/harness-tiering.mjs";
+import { batchPlanOf } from "../lib/batch-plan.js";
 import { runGapScan, suggestionAction, buildSuggestionEventInsert } from "./lib/blueprint-gap-scan.mjs";
 import { loadTaskPlanFile, planCardSpecs } from "../server/tide-task-plan.js";
 import { MODE_RANK } from "../lib/tide-pool.js";
@@ -505,9 +506,77 @@ function ciOnlyBlocked(taskId) {
   } catch { return false; }
 }
 
-export function planRound({ changes, rework = false, firstDispatch = false, steward = false } = {}) {
+/**
+ * Rework candidacy — ONE predicate, TWO legs (tide-rework-inline-priority).
+ * The dedicated `--rework` round and the main round's inline leg MUST agree on
+ * who counts as rework work: a second hand-rolled copy of these filters is how
+ * the two rounds would drift apart (one force-redoing what the other skips).
+ * Pure: `now` and `ciOnlyOf` are injected (the ci-only probe reads the ledger).
+ * Returns { eligible, redo, reason } — reason is the NAMED skip the caller emits.
+ */
+export function reworkDecisionOf(c, { now = Date.now(), ciOnlyOf = ciOnlyBlocked } = {}) {
+  const isMerge = (t) => t.taskId.endsWith("--merge");
+  const isJudgement = (t) => t.kind === "review" || t.kind === "verify";
+  // A blocked REVIEW/VERIFY card is the rework trigger: its verdict is the spec
+  // for the next implementer round. The merge placeholder never triggers rework:
+  // its block is the admission gate (missing review/verify SEGMENTS), which
+  // re-running the implementer cannot create (b7 22:05 — the remaining hole).
+  const blockedRows = (c.cards ?? []).filter((t) => t.status === "blocked" && isJudgement(t) && !isMerge(t));
+  // main() strips ready/offered judgement rows whose LATEST verdict is block out
+  // of c.cards into c.blockedJudgement (see the ci-only filter). They are the
+  // same trigger in a different card state — a filed block verdict leaves the
+  // judgement card ready (measured 23:48).
+  const stripped = (c.blockedJudgement ?? []).filter((t) => isJudgement(t) && !isMerge(t));
+  const blockedJudgement = [...new Map([...blockedRows, ...stripped].map((t) => [t.taskId, t])).values()];
+  // Blocked IMPLEMENT cards (b7 19:25 2026-12-13): a second orphan shape — pool
+  // skips blocked, and the judgement filters above only cover review/verify, so
+  // an implement card blocked on a STALE ci verdict deadlocks its whole change
+  // (measured on add-worktree-lifecycle). Rework-able only when the block is old
+  // enough to pre-date today's fixes (>45min).
+  const staleBlockedImplement = (c.cards ?? []).filter((t) =>
+    t.status === "blocked"
+    && (t.kind === "implement" || !t.kind)
+    && !isMerge(t)
+    && t.updatedAt > 0
+    // A blocked card whose ONLY missing check is ci is WAITING for an external
+    // fact — the rework leg's --force-redo bypasses every skip guard by design,
+    // so it must apply the same predicate first (measured 2026-12-14, finddata-39:
+    // 36 rework launches force-redoing cards already regressed to ready+ci-only).
+    && !ciOnlyOf(t.taskId)
+    && now - t.updatedAt > 45 * 60 * 1000);
+  // A filed BLOCK verdict row is a rework signal when judgement work is still
+  // pending on it. When every judgement card is DONE, the block was superseded
+  // by the final pass — a STALE row (measured 23:54: an 19:26 block force-redid
+  // six done cards on two healthy changes).
+  const judgementPending = [...(c.cards ?? []), ...(c.blockedJudgement ?? [])]
+    .some((t) => isJudgement(t) && t.status !== "done" && !isMerge(t));
+  const verdictBlocked = blockedJudgement.length === 0 && c.reviewVerdict === "block" && judgementPending;
+  if (blockedJudgement.length === 0 && !verdictBlocked && staleBlockedImplement.length === 0) {
+    return { eligible: false, redo: [], reason: "no blocked review/verify card in rework round" };
+  }
+  // Stale-blocked implement cards join the redo set: old rows are reclaimed in
+  // place by reclaimDecision ("reclaim" for any non-done status).
+  const staleIds = staleBlockedImplement.map((t) => t.taskId);
+  const redo = [...new Set([...(c.implementIds ?? []), ...staleIds])];
+  // Empty redo + blocked judgement + unchanged tree: the lane's ONLY work would
+  // be judging cards the runner immediately skip_blocked — a spawn-and-exit tick
+  // (add-acp-turn-watchdog measured in 19 of 20 rounds 2026-12-14). A tree change
+  // reopens it. NOTE: do NOT skip a NON-empty redo just because its targets are
+  // blocked — rework dispatches them with --force-redo on purpose (measured:
+  // add-collector-repo-gates--1.1 starved 5.7h under an over-broad guard).
+  if (redo.length === 0 && blockedJudgement.length > 0 && c.treeChangedSince === false) {
+    return { eligible: false, redo: [], reason: "blocked judgement with no redo targets, tree unchanged (judge would re-block)" };
+  }
+  return { eligible: true, redo, reason: "blocked review/verify judgement" };
+}
+
+export function planRound({ changes, rework = false, inlineRework = false, firstDispatch = false, steward = false, now = Date.now(), ciOnlyOf = ciOnlyBlocked } = {}) {
   // Pure planner: changes = [{changeId, cards:[{taskId,status,kind}|…], archived, admitOk}]
   // Returns {launch:[…], skip:[{changeId, reason}]}.
+  // inlineRework=true: the MAIN round (no --rework) also plans rework candidates
+  // into the same launch list, so they enter the single rankDispatchable pass and
+  // MODE_RANK.rework = 0 finally bites in a tight round (tide-rework-inline-priority).
+  // Default false keeps every pre-existing caller byte-identical; main() opts in.
   // rework=true: a BLOCKED change is work, not a dead end — the review verdict
   // is the spec for the next round, and the implementer lane reclaims the
   // blocked rows in place (reclaimDecision: blocked → reclaim). This is the
@@ -544,65 +613,13 @@ export function planRound({ changes, rework = false, firstDispatch = false, stew
     }
     if (rework) {
       // A blocked REVIEW/VERIFY card is the rework trigger: its verdict is the
-      // spec for the next implementer round. The redo targets are the
-      // change's implement cards (done ones included — force-redo is the
-      // audited way to re-run them; the implementer's prompt names the review
-      // findings file).
-      // The merge placeholder never triggers rework: its block is the admission
-      // gate (missing review/verify SEGMENTS), which re-running the implementer
-      // cannot create (b7 22:05 — this second filter was the remaining hole).
-      const blockedJudgement = (c.cards ?? []).filter((t) =>
-        t.status === "blocked"
-        && (t.kind === "review" || t.kind === "verify")
-        && !t.taskId.endsWith("--merge"));
-      // Blocked IMPLEMENT cards (b7 19:25 2026-12-13): a second orphan shape —
-      // pool skips blocked, and the judgement filters above only cover review/
-      // verify rows, so an implement card blocked on a STALE ci verdict (the
-      // red run was a test fixed hours earlier in main; its own delivery commit
-      // can never turn green) deadlocks its whole change: measured on
-      // add-worktree-lifecycle (2.1 blocked on 1.1's stale red). Rework-able
-      // only when the block is old enough to pre-date today's fixes (>) and
-      // the change has NO done implement card to lose — a redo re-runs the
-      // implementer, which is exactly what the audit trail expects.
-      const staleBlockedImplement = (c.cards ?? []).filter((t) =>
-        t.status === "blocked"
-        && (t.kind === "implement" || !t.kind)
-        && !t.taskId.endsWith("--merge")
-        && t.updatedAt > 0
-        // A blocked card whose ONLY missing check is ci is WAITING for an
-        // external fact — the rework leg's --force-redo bypasses every skip
-        // guard by design, so it must apply the same predicate first
-        // (measured 2026-12-14, finddata-39: 36 rework launches force-redoing
-        // cards that had already regressed to ready+ci-only).
-        && !ciOnlyBlocked(t.taskId)
-        && Date.now() - t.updatedAt > 45 * 60 * 1000);
-      // A filed BLOCK verdict row is a rework signal when judgement work is
-      // still pending on it. When every judgement card is DONE, the block was
-      // superseded by the final pass — a STALE row (measured 23:54: an 19:26
-      // block force-redid six done cards on two healthy changes).
-      const judgementPending = (c.cards ?? []).some((t) => (t.kind === "review" || t.kind === "verify") && t.status !== "done" && !t.taskId.endsWith("--merge"));
-      const verdictBlocked = blockedJudgement.length === 0 && c.reviewVerdict === "block" && judgementPending;
-      if (blockedJudgement.length === 0 && !verdictBlocked && staleBlockedImplement.length === 0) { skip.push({ changeId: c.changeId, reason: "no blocked review/verify card in rework round" }); continue; }
-      // Stale-blocked implement cards join the redo set: old rows are reclaimed
-      // in place by reclaimDecision ("reclaim" for any non-done status).
-      const staleIds = staleBlockedImplement.map((t) => t.taskId);
-      const redo = [...new Set([...(c.implementIds ?? []), ...staleIds])];
-      // Empty redo + blocked judgement + unchanged tree: the lane's ONLY work
-      // would be judging cards the runner immediately skip_blocked — a
-      // spawn-and-exit tick (add-acp-turn-watchdog measured in 19 of 20
-      // rounds 2026-12-14; its redo list was a CANCELLED legacy ghost, now
-      // excluded by implementIds, plus nothing else). A tree change reopens it.
-      // NOTE: do NOT skip when redo is NON-empty just because its targets are
-      // blocked — rework dispatches them with --force-redo, which bypasses the
-      // runner's tree-unchanged guard on purpose: a blocked implement card
-      // whose acceptance never passed needs the implementer to run again
-      // (measured: add-collector-repo-gates--1.1 starved 5.7h when an
-      // over-broad version of this guard skipped it).
-      if (redo.length === 0 && blockedJudgement.length > 0 && c.treeChangedSince === false) {
-        skip.push({ changeId: c.changeId, reason: "blocked judgement with no redo targets, tree unchanged (judge would re-block)" });
-        continue;
-      }
-      launch.push({ changeId: c.changeId, mode: "rework", redo, priority: c.priority ?? 0 });
+      // spec for the next implementer round. The redo targets are the change's
+      // implement cards (done ones included — force-redo is the audited way to
+      // re-run them; the implementer's prompt names the review findings file).
+      // The predicate is shared with the main round's inline leg (reworkDecisionOf).
+      const d = reworkDecisionOf(c, { now, ciOnlyOf });
+      if (!d.eligible) { skip.push({ changeId: c.changeId, reason: d.reason }); continue; }
+      launch.push({ changeId: c.changeId, mode: "rework", redo: d.redo, priority: c.priority ?? 0 });
       continue;
     }
     const live = (c.cards ?? []).filter((t) => ["ready", "queued", "offered"].includes(t.status));
@@ -624,6 +641,25 @@ export function planRound({ changes, rework = false, firstDispatch = false, stew
       continue;
     }
     if (c.admitOk && mergeDue) { launch.push({ changeId: c.changeId, mode: "steward", priority: c.priority ?? 0 }); continue; }
+    // INLINE REWORK (tide-rework-inline-priority; user 12-15 06:15:「修打回的情况，
+    // 应该 priority 的优先级更高才对吧」). MODE_RANK says rework is rank 0, but that
+    // rank only ever acted inside the dedicated --rework round (3min beat, limit 10)
+    // while this round fires every 15s — the repair of a blocked change queued 12×
+    // slower than new work, the exact inverse of the rank. So the main round plans
+    // rework candidates into the SAME launch list, behind the one rankDispatchable
+    // pass below. Predicate is the dedicated leg's own (reworkDecisionOf), plus one
+    // inline-only requirement: a redo TARGET. With none, a "rework" launch is just a
+    // judge re-run — pool work, owned by the nonMerge===0 branch right below (b7 23:58)
+    // and it must keep its pool rank instead of jumping ahead of the queue.
+    // Steward merge is checked first on purpose: an admissible change is finished
+    // work (23:54: a stale block row force-redid six accepted deliveries).
+    if (inlineRework) {
+      const d = reworkDecisionOf(c, { now, ciOnlyOf });
+      if (d.eligible && d.redo.length > 0) {
+        launch.push({ changeId: c.changeId, mode: "rework", redo: d.redo, priority: c.priority ?? 0, inline: true });
+        continue;
+      }
+    }
     if (nonMerge.length === 0) {
       if ((c.blockedJudgement ?? []).length > 0) {
         // The only live work is a blocked judgement. Rework the implementer
@@ -662,6 +698,155 @@ export function planRound({ changes, rework = false, firstDispatch = false, stew
   return { launch, skip };
 }
 
+/**
+ * Round slice — the launcher's own truncation, pure so the "rework first"
+ * contract is judged on the slice that ACTUALLY launches (a ranked list that
+ * never reached a slot proves nothing). Rescue launches (plan-gap) are exempt
+ * from the cap, exactly as the launcher honours them; every ordinary launch
+ * beyond the cap becomes a NAMED skip — silent slicing hid starved changes for
+ * a day (measured 2026-12-14, four changes with `⚡ launched` = 0).
+ */
+export function sliceRound({ ranked, limit, free = limit }) {
+  const rescues = ranked.filter((p) => (p.planGaps ?? []).length > 0);
+  const ordinary = ranked.filter((p) => (p.planGaps ?? []).length === 0);
+  const sliceCap = Math.max(0, Math.min(limit, free) - rescues.length);
+  const planned = [...rescues, ...ordinary.slice(0, sliceCap)];
+  const capacityDeferred = ordinary.slice(sliceCap).map((p) => ({
+    changeId: p.changeId,
+    reason: `no free slot this round (ranked beyond top ${sliceCap}; prioritise or wait)`,
+  }));
+  return { planned, capacityDeferred };
+}
+
+// ── Batch dispatch (tide-batch-dispatch 1.2 派发接线) ────────────────────────
+// 病（proposal）：单 lane 冷启动 10-30s、单卡回合 5-20min，逐卡一 lane 让积压
+// 28 倍于执行。batchPlanOf（lib/batch-plan.js）已把「同 kind ∧ 同仓 ∧ 白名单
+// 互不冲突 ∧ needs 已满足」聚批与批级 harness 决策做成纯函数；这里的接线层把
+// drive 的 planned[]（每 change 一 launch）转成批：每批一次 lane 调用，
+// `--changes` 带批内全部 change，批 harness 来自 batchHarnessOf。审计逐卡不变
+// （批不是审计单位，见 spec Scenario: batch failure does not chain）。
+
+/** 切批开关：缺省开；TIDE_BATCH_DISPATCH=0|off|false|no → 现状逐卡派发。 */
+export function batchDispatchEnabled(env = process.env) {
+  return !FEATURE_OFF.test(String(env?.TIDE_BATCH_DISPATCH ?? "").trim());
+}
+
+/**
+ * 把一轮的 planned[] 转成「逐卡 launch + 批 launch」。
+ * - enabled=false（TIDE_BATCH_DISPATCH=0）：launches 原样、batches=[] ——
+ *   负例判据锚在逐项 {changeId, mode, priority} 与切批前逐值相等。
+ * - enabled=true：pool 模式的 launch 按 change 的 live 卡合成候选，交给
+ *   batchPlanOf 聚批；批内 ≥2 个 change 才成批（单张卡留 standalone，
+ *   语义同现状——不因批而改变可派性）。只有 kind=implement 的 pool 卡参与
+ *   （proposal Out of Scope：review/verify/merge 段不动）；声明 harness
+ *   不一致的 change 不批；launch 对象原样复用（mode/priority 不被改写）。
+ */
+export function planDispatchBatches({ launches = [], cardsByChange = new Map(), enabled = true, maxBatchSize = 5 } = {}) {
+  if (!enabled) return { launches: [...launches], batches: [] };
+  const cap = Number.isFinite(maxBatchSize) && maxBatchSize > 1 ? Math.floor(maxBatchSize) : 5;
+  const standalone = [];
+  const candidates = [];
+  for (const p of launches) {
+    if (p.mode !== "pool") { standalone.push(p); continue; }
+    const cards = (cardsByChange instanceof Map ? cardsByChange.get(p.changeId) : cardsByChange?.[p.changeId]) ?? [];
+    if (cards.length === 0) { standalone.push(p); continue; }
+    const syn = batchCardFor(p, cards);
+    if (!syn) { standalone.push(p); continue; }
+    candidates.push(syn);
+  }
+  const { batches } = batchPlanOf(candidates, { maxBatchSize: cap });
+  const out = [];
+  for (const b of batches) {
+    if (b.cards.length === 1) {
+      const original = launches.find((p) => p.changeId === b.cards[0].changeId);
+      if (original) standalone.push(original);
+      continue;
+    }
+    out.push({
+      kind: b.kind,
+      repo: b.repo,
+      harness: b.harness,
+      via: b.via,
+      changes: [...new Set(b.cards.map((c) => c.changeId).filter(Boolean))],
+      cards: b.cards,
+    });
+  }
+  return { launches: standalone, batches: out };
+}
+
+/**
+ * change 级别的批候选合成：该 change 的 live 卡必须同 kind 且为 implement，
+ * 声明 harness 不互相矛盾；白名单取并集、acceptance 取总数（isBigCard 的口径
+ * 与 harness-tiering 逐字一致）。返回 null = 该 change 不参与批（留 standalone）。
+ */
+function batchCardFor(p, cards) {
+  const kinds = new Set(cards.map((c) => c.kind || "implement"));
+  if (kinds.size !== 1) return null;
+  const kind = [...kinds][0];
+  if (kind !== "implement") return null;
+  const declared = new Set(cards.map((c) => c.harness).filter(Boolean));
+  if (declared.size > 1) return null;
+  const files = [...new Set(cards.flatMap((c) => c.files ?? []))];
+  const acc = cards.reduce((n, c) => n + (Array.isArray(c.acceptance) ? c.acceptance.length : 0), 0);
+  return {
+    taskId: `bl-${p.changeId}--batch`,
+    id: "batch",
+    kind,
+    repo: typeof p.repo === "string" && p.repo ? p.repo : "",
+    changeId: p.changeId,
+    files,
+    acceptance: Array(acc).fill("a"),
+    needs: [], // pool 已判定可派：needs 已满足，不因批重判
+    harness: [...declared][0] ?? null,
+  };
+}
+
+/** 批的 `--changes` 参数值：批内全部 change 逗号连接（runner 已支持 a,b,c）。 */
+export function batchChangesArg(batch) {
+  return (batch?.changes ?? []).join(",");
+}
+
+/**
+ * 判活 pgrep 模式：兼容单卡 `tide-run-backlog.mjs --changes ${changeId}`（历史
+ * 形态，scripts/test-tide-drive.mjs 的源匹配钉住此字面量）与批 lane
+ * `--changes a,b,c` —— change id 必须是 `--changes ` 后的逗号分隔 token，
+ * 绝不子串匹配（ab 不误命 abx）。
+ */
+function laneAlivePattern(changeId) {
+  return `tide-run-backlog.mjs --changes ([^ ]*,)?${changeId}(,| |$)`;
+}
+
+/**
+ * 该 change 本轮可派的 live 卡（ready/queued/offered、非 merge），带计划
+ * 元数据（files/acceptance/harness）——聚批条件按卡判。读不到计划 = 空元数据，
+ * 白名单视为无声明（batchPlanOf 对空白名单不判冲突）。
+ */
+function batchableCardsOf(changeId) {
+  const live = ledgerRow(changeId).filter(
+    (t) => ["ready", "queued", "offered"].includes(t.status)
+      && !(t.kind === "review" && t.taskId.endsWith("--merge")),
+  );
+  let specs = [];
+  try {
+    const planFile = path.join(REPO, "openspec", "changes", changeId, "tasks.yaml");
+    if (existsSync(planFile) && !archivedOf(changeId)) {
+      specs = planCardSpecs({ plan: loadTaskPlanFile(planFile, { changeId }), changeId, taskIdPrefix: "bl" });
+    }
+  } catch { specs = []; }
+  const byId = new Map(specs.map((s) => [s.taskId, s]));
+  return live.map((t) => {
+    const s = byId.get(t.taskId) ?? {};
+    return {
+      taskId: t.taskId,
+      kind: t.kind || "implement",
+      files: Array.isArray(s.files) ? s.files : [],
+      acceptance: Array.isArray(s.acceptance) ? s.acceptance : [],
+      harness: typeof s.harness === "string" && s.harness.trim() ? s.harness.trim() : null,
+      needs: [],
+    };
+  });
+}
+
 // ── Orphan reclaim (12-12 21:50 用户：槽泄漏没人收 = 满载幻觉) ─────────────
 // A runner killed between settle and its exit hooks leaves BOTH a running card
 // row and an open session_budget row; maxLive then reports "full" while the
@@ -682,7 +867,7 @@ function reclaimOrphans({ maxAgeMs = 45 * 60 * 1000 } = {}) {
     // row, not in any argv — checking argv for it can never match).
     let alive = false;
     try {
-      execFileSync("pgrep", ["-f", `tide-run-backlog.mjs --changes ${changeId}( |$)`], { stdio: "ignore" });
+      execFileSync("pgrep", ["-f", laneAlivePattern(changeId)], { stdio: "ignore" });
       alive = true;
     } catch { alive = false; }
     if (alive) continue;
@@ -788,9 +973,16 @@ async function main() {
   // because task_id is the ledger's primary key.
   // rework inventories blocked+done PLUS ready: a filed block verdict leaves the
   // judgement card ready (measured 23:48), and the verdict row is the trigger.
+  // The main round now ALSO reads blocked rows (tide-rework-inline-priority): its
+  // inline leg must see the same rework candidates the --rework round sees, and a
+  // change whose only rows are blocked judgement cards is invisible to a
+  // ready/queued/offered filter (4 such changes in the 12-15 ledger). Its card
+  // query stays narrower than rework's (no `done`: done rows are not work and
+  // would inflate the pending-count tiebreak).
+  const inlineRework = !reworkMode && !stewardMode && !firstDispatchMode;
   const statusFilter = reworkMode
     ? "'blocked','done','ready'"
-    : "'ready','queued','offered'";
+    : "'ready','queued','offered','blocked'";
   const ignitionSkips = [];
   let changeIds = [...new Set(sql(
     `SELECT DISTINCT change_id FROM task_ledger WHERE status IN (${statusFilter}) AND change_id IS NOT NULL`,
@@ -867,8 +1059,11 @@ async function main() {
   const changes = changeIds.map((changeId) => {
     // rework inventories blocked+done+ready: a filed block verdict leaves the
     // judgement card ready (the verdict row is the trigger, the card is where
-    // the pending state lives).
-    const cards = ledgerRow(changeId, reworkMode ? "'blocked','done','ready','offered'" : undefined);
+    // the pending state lives). The main round reads blocked too — its inline
+    // rework leg judges the same cards (see statusFilter above).
+    const cards = ledgerRow(changeId, reworkMode
+      ? "'blocked','done','ready','offered'"
+      : "'ready','queued','offered','running','blocked'");
     // PLAN GAP (b7 19:05 2026-12-13): the plan file declares cards the ledger
     // has no row for. Nothing used to heal this — first-dispatch only fires on
     // changes with ZERO rows, rework only on BLOCKED review/verify rows, and
@@ -1043,7 +1238,7 @@ async function main() {
     const ledgerIds = sql(`SELECT task_id FROM task_ledger WHERE change_id='${c.changeId.replace(/'/g, "''")}'`).map((l) => l.split("|")[0]);
     applyLegacySupersedeFilter(c, ledgerIds);
   }
-  const { launch, skip } = planRound({ changes, rework: reworkMode, firstDispatch: firstDispatchMode, steward: stewardMode });
+  const { launch, skip } = planRound({ changes, rework: reworkMode, inlineRework, firstDispatch: firstDispatchMode, steward: stewardMode });
   // Escalations are side effects (event + human line), never lane launches.
   const escalations = launch.filter((p) => p.mode === "escalate");
   const dispatchable = launch.filter((p) => p.mode !== "escalate");
@@ -1097,7 +1292,7 @@ async function main() {
       // is literally node running tide-run-backlog.
       let pids = "";
       try {
-        pids = execFileSync("pgrep", ["-f", `tide-run-backlog.mjs --changes ${changeId}( |$)`], { encoding: "utf8" });
+        pids = execFileSync("pgrep", ["-f", laneAlivePattern(changeId)], { encoding: "utf8" });
       } catch { return false; }
       for (const pid of pids.split("\n").map((s) => s.trim()).filter(Boolean)) {
         try {
@@ -1157,27 +1352,42 @@ async function main() {
   // Steward/rework ignore the pool target — a reserve slot freed up is theirs to take.
   const want = stewardMode || reworkMode || firstDispatchMode ? ceiling : laneTarget != null ? Math.max(0, laneTarget - live) : ceiling;
   // Rescue launches bypass the pool ceiling (see hasRescue above); normal
-  // pool work is still capped by free slots.
-  const rescues = filtered.filter((p) => (p.planGaps ?? []).length > 0);
-  const ordinary = filtered.filter((p) => (p.planGaps ?? []).length === 0);
+  // pool work is still capped by free slots. The slice itself is the pure
+  // sliceRound so the "rework ranks first" contract is judged on what launches.
   const free = Math.min(ceiling, want);
-  const sliceCap = Math.max(0, Math.min(limit, free) - rescues.length);
-  const planned = [...rescues, ...ordinary.slice(0, sliceCap)];
-  // Silent-slice observability (2026-12-14): launches ranked beyond the free
-  // slots vanished from BOTH planned and skipped output — a change could wait
-  // forever with no trace of why (four changes had `⚡ launched` count 0 over a
-  // day). Every unscheduled launch is now a named skip.
-  const capacityDeferred = ordinary.slice(sliceCap).map((p) => ({
-    changeId: p.changeId,
-    reason: `no free slot this round (ranked beyond top ${sliceCap}; prioritise or wait)`,
-  }));
+  const { planned, capacityDeferred } = sliceRound({ ranked: filtered, limit, free });
   const harness = await harnessForRound();
 
+  // ── Batch dispatch (tide-batch-dispatch 1.2 派发接线) ─────────────────────
+  // planned[] 保持逐 change 形状（负例：TIDE_BATCH_DISPATCH=0 时与切批前逐项
+  // {changeId,mode,priority} 逐值相等，由 planDispatchBatches 原样返回保证）；
+  // batches 是批 lane 的派发计划——每批一次 lane 调用，--changes 带批内全部
+  // change，批 harness 来自 batchHarnessOf（卡级 declared 优先）。
+  const batchEnabled = batchDispatchEnabled(process.env);
+  const batchMax = (() => {
+    const n = Number(process.env.TIDE_BATCH_MAX);
+    return Number.isFinite(n) && n > 1 ? Math.floor(n) : 5;
+  })();
+  const cardsByChange = new Map();
+  if (batchEnabled) {
+    for (const p of planned) {
+      if (p.mode !== "pool") continue;
+      cardsByChange.set(p.changeId, batchableCardsOf(p.changeId));
+    }
+  }
+  const { launches: laneLaunches, batches } = planDispatchBatches({
+    launches: planned,
+    cardsByChange,
+    enabled: batchEnabled,
+    maxBatchSize: batchMax,
+  });
+
   if (asJson) {
-    console.log(JSON.stringify({ db: DB, stewardMode, harness, free, planned, skipped: [...skip, ...heldBack, ...ignitionSkips, ...capacityDeferred], dryRun }, null, 2));
+    console.log(JSON.stringify({ db: DB, stewardMode, harness, batchEnabled, free, planned, batches, skipped: [...skip, ...heldBack, ...ignitionSkips, ...capacityDeferred], dryRun }, null, 2));
   } else {
-    console.log(`tide drive${stewardMode ? " (steward)" : ""}${reworkMode ? " (rework)" : ""}${firstDispatchMode ? " (first-dispatch)" : ""}: ${planned.length} launch(es), ${skip.length + heldBack.length + ignitionSkips.length} skip(s), free=${free}, harness=${harness} (per-card tiering in lane)${dryRun ? " [dry-run]" : ""}`);
+    console.log(`tide drive${stewardMode ? " (steward)" : ""}${reworkMode ? " (rework)" : ""}${firstDispatchMode ? " (first-dispatch)" : ""}: ${planned.length} launch(es), ${skip.length + heldBack.length + ignitionSkips.length} skip(s), free=${free}, harness=${harness} (per-card tiering in lane)${batchEnabled ? `, batch=${batches.length}` : ", batch=off"}${dryRun ? " [dry-run]" : ""}`);
     for (const p of planned) console.log(`  → ${p.changeId} (${p.mode})`);
+    for (const b of batches) console.log(`  ⇉ batch ${b.changes.join(",")} (${b.harness} via ${b.via})`);
     for (const s of [...skip, ...heldBack, ...ignitionSkips, ...capacityDeferred]) console.log(`  ⊘ ${s.changeId}: ${s.reason}`);
   }
 
@@ -1238,14 +1448,11 @@ async function main() {
 
   if (dryRun || planned.length === 0) return 0;
 
-  for (const p of planned) {
+  const allChangeIds = changes.map((c) => c.changeId);
+  for (const p of laneLaunches) {
     // Lossless slug (see laneWorktreeFor): date-suffixed changes must not share
     // a worktree; an unambiguous legacy dir with in-flight WIP is still reused.
-    const { slug, wt } = laneWorktreeFor({
-      changeId: p.changeId,
-      changeIds: changes.map((c) => c.changeId),
-      exists: existsSync,
-    });
+    const { slug, wt } = laneWorktreeFor({ changeId: p.changeId, changeIds: allChangeIds, exists: existsSync });
     const baseArgs = ["scripts/tide-run-backlog.mjs", "--changes", p.changeId];
     if (p.mode === "steward") baseArgs.push("--role", "steward");
     // rework: force-redo every implement card so the completed rounds re-run
@@ -1262,75 +1469,100 @@ async function main() {
       // the lane, so every lane takes the round harness.
       "--harness", harness,
       "--fleet", `drive-${p.mode}-${slug}-${fleetTag}`, "--repo", wt, "--cwd", wt, "--allow-in-flight"];
-    if (!existsSync(wt)) {
-      try {
-        execFileSync("git", ["-C", REPO, "worktree", "add", wt, "-b", `drive/${slug}`], { stdio: "ignore" });
-        execFileSync("ln", ["-sfn", path.join(REPO, "node_modules"), path.join(wt, "node_modules")], { stdio: "ignore" });
-      } catch { /* exists or failed — the lane reports honestly */ }
-    } else {
-      // G12 family (12-12 19:05): a worktree pinned at an old commit runs OLD
-      // code — the F36 initialize fix was in main while every relauched lane
-      // still died on the 30s timeout. Fast-forward to the current branch
-      // before spawning; a diverged worktree (own delivery commits) keeps its
-      // history and the lane reports honestly.
-      try {
-        execFileSync("git", ["-C", wt, "fetch", "origin", "integrate/tide", "-q"], { stdio: "ignore", timeout: 60_000 });
-        // Real merge, not ff-only (12-13 21:05): a lane branch carrying its own
-        // delivery commits DIVERGES by design, so ff-only always failed and the
-        // lane kept running the worktree's OLD tide-run-backlog.mjs — the model
-        // fix was in main while every relaunched lane still died on it.
-        const mergeOnce = () => execFileSync("git", ["-C", wt, "merge", "origin/integrate/tide", "--no-edit", "-q"], { stdio: "ignore", timeout: 120_000 });
-        try {
-          mergeOnce();
-        } catch {
-          // Untracked-collision form (12-13 23:08): the collector already put
-          // this change's dir in main, so the worktree's untracked copy blocks
-          // the merge ("would be overwritten"). Remove ONLY the untracked files
-          // that main already has (identical role) — files main does NOT have
-          // are the lane's uncollected products and must survive (a blanket
-          // clean -fd of the dir would delete notes no one collected).
-          const dir = `openspec/changes/${p.changeId}/`;
-          const untracked = execFileSync("git", ["-C", wt, "status", "--porcelain", "--", dir], { encoding: "utf8", timeout: 30_000 })
-            .split("\n").filter((l) => l.startsWith("?? ")).map((l) => l.slice(3).trim()).filter(Boolean);
-          for (const f of untracked) {
-            let inMain = false;
-            try { execFileSync("git", ["-C", wt, "cat-file", "-e", `origin/integrate/tide:${f}`], { stdio: "ignore", timeout: 10_000 }); inMain = true; } catch { /* not in main */ }
-            if (inMain) { try { execFileSync("git", ["-C", wt, "clean", "-fdq", "--", f], { stdio: "ignore", timeout: 10_000 }); } catch { /* best effort */ } }
-          }
-          mergeOnce();
-        }
-      } catch {
-        // LOUD (12-13 01:10): a dirty/diverged worktree silently pinned every
-        // lane to its old commit for hours — the tiering fix was in main while
-        // 3.1 kept running pinned doubao code (G12 family, second visit).
-        // The lane still runs (its delivery commits may matter), but the
-        // staleness must be visible in the drive log and the plan output.
-        const behind = (() => {
-          try { return execFileSync("git", ["-C", wt, "rev-list", "--count", "HEAD..origin/integrate/tide"], { encoding: "utf8", timeout: 30_000 }).trim(); } catch { return "?"; }
-        })();
-        console.error(`tide drive: ⚠ worktree ${wt} NOT fast-forwarded (behind ${behind} commit(s)) — the lane runs PINNED OLD CODE. Fix: preserve its dirty files on a branch and reset --hard origin/integrate/tide.`);
-      }
-    }
-    const log = openSync(`/tmp/drive-${slug}.log`, "a");
-    // Budget env must ride the CHILD explicitly: the runner reads
-    // sessionBudgetLimits() from its own process env, and a launcher missing
-    // TIDE_SESSION_MAX_LIVE silently falls back to 7 (measured 12-12: pilot
-    // refused at max-live-sessions while the plane allowed 10).
-    const childEnv = {
-      ...process.env,
-      TIDE_SESSION_MAX_LIVE: process.env.TIDE_SESSION_MAX_LIVE || "10",
-      TIDE_SESSION_MAX_PER_HOUR: process.env.TIDE_SESSION_MAX_PER_HOUR || "40",
-    };
-    // Lane code comes from the MAIN tree, the worktree is only the workspace:
-    // a diverged/dirty worktree copy of the runner silently runs old code
-    // (G12 family). argv[0] is rewritten to the absolute main-tree script.
-    const mainScript = path.join(REPO, "scripts", "tide-run-backlog.mjs");
-    const spawnArgs = laneArgs[0].endsWith("tide-run-backlog.mjs") ? [mainScript, ...laneArgs.slice(1)] : laneArgs;
-    const child = spawn("node", spawnArgs, { cwd: wt, detached: true, stdio: ["ignore", log, log], env: childEnv });
-    child.unref();
-    console.log(`  ⚡ launched ${p.changeId} pid=${child.pid} log=/tmp/drive-${slug}.log`);
+    ensureLaneWorktree({ changeId: p.changeId, wt });
+    spawnLane({ laneArgs, wt, slug, label: p.changeId });
+  }
+  for (const b of batches) {
+    // 批的工作树按批内第一个 change 命名；slug 只是工作树目录名，批的
+    // --changes 由 batchChangesArg 带全（runner 已支持 a,b,c）。
+    const { slug, wt } = laneWorktreeFor({ changeId: b.changes[0], changeIds: allChangeIds, exists: existsSync });
+    const laneArgs = [
+      "scripts/tide-run-backlog.mjs",
+      "--changes", batchChangesArg(b),
+      "--harness", b.harness ?? harness,
+      "--fleet", `drive-batch-${slug}-${Date.now().toString(36).slice(-5)}`,
+      "--repo", wt, "--cwd", wt, "--allow-in-flight",
+    ];
+    ensureLaneWorktree({ changeId: b.changes[0], wt });
+    spawnLane({ laneArgs, wt, slug, label: `batch ${b.changes.join(",")} (${b.harness})` });
   }
   return 0;
+}
+
+// Worktree 准备：给 lane 用的独立工作树（缺则从当前分支新建；在则 fetch+merge
+// 到最新，分叉工作树保留自身交付历史）。整段搬自原派发循环（G12 家族三连修），
+// 普通 lane 与批 lane 共用。
+function ensureLaneWorktree({ changeId, wt }) {
+  if (!existsSync(wt)) {
+    try {
+      execFileSync("git", ["-C", REPO, "worktree", "add", wt, "-b", `drive/${laneSlug(changeId)}`], { stdio: "ignore" });
+      execFileSync("ln", ["-sfn", path.join(REPO, "node_modules"), path.join(wt, "node_modules")], { stdio: "ignore" });
+    } catch { /* exists or failed — the lane reports honestly */ }
+    return;
+  }
+  // G12 family (12-12 19:05): a worktree pinned at an old commit runs OLD
+  // code — the F36 initialize fix was in main while every relauched lane
+  // still died on the 30s timeout. Fast-forward to the current branch
+  // before spawning; a diverged worktree (own delivery commits) keeps its
+  // history and the lane reports honestly.
+  try {
+    execFileSync("git", ["-C", wt, "fetch", "origin", "integrate/tide", "-q"], { stdio: "ignore", timeout: 60_000 });
+    // Real merge, not ff-only (12-13 21:05): a lane branch carrying its own
+    // delivery commits DIVERGES by design, so ff-only always failed and the
+    // lane kept running the worktree's OLD tide-run-backlog.mjs — the model
+    // fix was in main while every relaunched lane still died on it.
+    const mergeOnce = () => execFileSync("git", ["-C", wt, "merge", "origin/integrate/tide", "--no-edit", "-q"], { stdio: "ignore", timeout: 120_000 });
+    try {
+      mergeOnce();
+    } catch {
+      // Untracked-collision form (12-13 23:08): the collector already put
+      // this change's dir in main, so the worktree's untracked copy blocks
+      // the merge ("would be overwritten"). Remove ONLY the untracked files
+      // that main already has (identical role) — files main does NOT have
+      // are the lane's uncollected products and must survive (a blanket
+      // clean -fd of the dir would delete notes no one collected).
+      const dir = `openspec/changes/${changeId}/`;
+      const untracked = execFileSync("git", ["-C", wt, "status", "--porcelain", "--", dir], { encoding: "utf8", timeout: 30_000 })
+        .split("\n").filter((l) => l.startsWith("?? ")).map((l) => l.slice(3).trim()).filter(Boolean);
+      for (const f of untracked) {
+        let inMain = false;
+        try { execFileSync("git", ["-C", wt, "cat-file", "-e", `origin/integrate/tide:${f}`], { stdio: "ignore", timeout: 10_000 }); inMain = true; } catch { /* not in main */ }
+        if (inMain) { try { execFileSync("git", ["-C", wt, "clean", "-fdq", "--", f], { stdio: "ignore", timeout: 10_000 }); } catch { /* best effort */ } }
+      }
+      mergeOnce();
+    }
+  } catch {
+    // LOUD (12-13 01:10): a dirty/diverged worktree silently pinned every
+    // lane to its old commit for hours — the tiering fix was in main while
+    // 3.1 kept running pinned doubao code (G12 family, second visit).
+    // The lane still runs (its delivery commits may matter), but the
+    // staleness must be visible in the drive log and the plan output.
+    const behind = (() => {
+      try { return execFileSync("git", ["-C", wt, "rev-list", "--count", "HEAD..origin/integrate/tide"], { encoding: "utf8", timeout: 30_000 }).trim(); } catch { return "?"; }
+    })();
+    console.error(`tide drive: ⚠ worktree ${wt} NOT fast-forwarded (behind ${behind} commit(s)) — the lane runs PINNED OLD CODE. Fix: preserve its dirty files on a branch and reset --hard origin/integrate/tide.`);
+  }
+}
+
+function spawnLane({ laneArgs, wt, slug, label }) {
+  const log = openSync(`/tmp/drive-${slug}.log`, "a");
+  // Budget env must ride the CHILD explicitly: the runner reads
+  // sessionBudgetLimits() from its own process env, and a launcher missing
+  // TIDE_SESSION_MAX_LIVE silently falls back to 7 (measured 12-12: pilot
+  // refused at max-live-sessions while the plane allowed 10).
+  const childEnv = {
+    ...process.env,
+    TIDE_SESSION_MAX_LIVE: process.env.TIDE_SESSION_MAX_LIVE || "10",
+    TIDE_SESSION_MAX_PER_HOUR: process.env.TIDE_SESSION_MAX_PER_HOUR || "40",
+  };
+  // Lane code comes from the MAIN tree, the worktree is only the workspace:
+  // a diverged/dirty worktree copy of the runner silently runs old code
+  // (G12 family). argv[0] is rewritten to the absolute main-tree script.
+  const mainScript = path.join(REPO, "scripts", "tide-run-backlog.mjs");
+  const spawnArgs = laneArgs[0].endsWith("tide-run-backlog.mjs") ? [mainScript, ...laneArgs.slice(1)] : laneArgs;
+  const child = spawn("node", spawnArgs, { cwd: wt, detached: true, stdio: ["ignore", log, log], env: childEnv });
+  child.unref();
+  console.log(`  ⚡ launched ${label} pid=${child.pid} log=/tmp/drive-${slug}.log`);
 }
 
 // ── card-flow-pipeline rollback switches (design.md §Migration step 4 / task 4.1) ──

@@ -16,7 +16,7 @@ import path from "node:path";
 // Human-board read faces (openspec: add-human-tide-board 1.1). The projections
 // live in tide-human-board.js (pure + thin adapters); this module keeps the
 // CORS/auth seams so the three faces cannot drift from the two existing ones.
-import { readAttentionQueue, readActivityFeed, buildStoryPanorama, postureFromIdentity } from "./tide-human-board.js";
+import { readAttentionQueue, readActivityFeed, buildStoryPanorama, postureFromIdentity, readBoardScope, scopeBoardStories, scopeDescriptor } from "./tide-human-board.js";
 // D2: the story verdict has ONE implementation. The route re-exports what
 // buildBoard judged; it never recomputes verdicts from the ledger.
 import { buildBoard } from "../scripts/tide-blueprint.mjs";
@@ -236,6 +236,12 @@ export function registerTideOverviewRoutes(app, {
   buildBoardFn = buildBoard,
   // Test seam only: the stories TTL window (see createStoriesCache).
   storiesTtlMs = STORIES_TTL_MS,
+  // tide-board-per-operator 1.1: hosted callers see only their own fleets.
+  // Production index.js already creates fleets.db at DATA_ROOT; this module
+  // reads that same file read-only. Both seams are for isolated route tests.
+  adminGroups = [],
+  fleetDbFile = null,
+  listFleetsFn = null,
 } = {}) {
   if (typeof resolveUser !== "function") throw new TypeError("registerTideOverviewRoutes requires resolveUser(req)");
   const file = dbFile || tideDbPath();
@@ -340,35 +346,62 @@ export function registerTideOverviewRoutes(app, {
     return user;
   };
 
-  app.get("/api/tide/attention", (req, res) => {
+  // A hosted identity's ledger scope. An explicit fleet/change that is not the
+  // caller's is a 403 + reason — never a 200 empty set (silence would hide a
+  // cross-tenant probe). Local mode cannot fail this check.
+  const scopedRead = (req, res) => {
     const user = authFail(req, res);
-    if (!user) return;
+    if (!user) return null;
+    const postureNow = posture ?? postureFromIdentity(user);
+    const scope = readBoardScope({
+      dbFile: file,
+      user,
+      posture: postureNow,
+      adminGroups,
+      query: req.query,
+      fleetDbFile,
+      listFleetsFn,
+    });
+    if (scope.denial) {
+      res.status(403).json({ ok: false, error: { reason: scope.denial.reason, ...(scope.denial.fleetId ? { fleetId: scope.denial.fleetId } : { changeId: scope.denial.changeId }) } });
+      return null;
+    }
+    return { postureNow, scope };
+  };
+
+  app.get("/api/tide/attention", (req, res) => {
+    const read = scopedRead(req, res);
+    if (!read) return;
     // An injected posture wins; otherwise derive it from the identity this route
     // already resolved (index.js mounts without one — see postureFromIdentity).
     const payload = readAttentionQueue({
       dbFile: file,
-      posture: posture ?? postureFromIdentity(user),
+      posture: read.postureNow,
       now: Date.now(),
+      scope: read.scope,
     });
     res.setHeader("Cache-Control", "no-store");
     res.status(payload.ok ? 200 : 503).json(payload);
   });
 
   app.get("/api/tide/activity", (req, res) => {
-    if (!authFail(req, res)) return;
+    const read = scopedRead(req, res);
+    if (!read) return;
     const payload = readActivityFeed({
       dbFile: file,
       now: Date.now(),
       limit: typeof req.query?.limit === "string" ? req.query.limit : null,
       change: typeof req.query?.change === "string" ? req.query.change : null,
       since: typeof req.query?.since === "string" ? req.query.since : null,
+      scope: read.scope,
     });
     res.setHeader("Cache-Control", "no-store");
     res.status(payload.ok ? 200 : 503).json(payload);
   });
 
   app.get("/api/tide/stories", async (req, res) => {
-    if (!authFail(req, res)) return;
+    const read = scopedRead(req, res);
+    if (!read) return;
     const product = typeof req.query?.product === "string" ? req.query.product.trim() || null : null;
     try {
       // buildBoard is the ONLY verdict source (D2). A ledger it cannot read is
@@ -379,7 +412,12 @@ export function registerTideOverviewRoutes(app, {
       // file on first use, and a read face must not write. Zero gates is the
       // honest answer for a machine with no ledger yet.
       const ledgerExists = existsSync(file);
-      const key = `${file}\u0000${product ?? ""}\u0000${ledgerExists ? "ledger" : "noledger"}`;
+      // The TTL cache is shared by every caller: the owner's change set MUST be
+      // part of the key, or B gets A's cached stories for free.
+      const scopeKey = read.scope.scoped
+        ? [...read.scope.ownedChangeIds].sort().join(",")
+        : read.scope.admin ? "*" : "local";
+      const key = `${file}\u0000${product ?? ""}\u0000${ledgerExists ? "ledger" : "noledger"}\u0000${scopeKey}`;
       const { at, board, cached } = await storiesCache.load(key, () =>
         buildBoardFn({
           product,
@@ -390,7 +428,10 @@ export function registerTideOverviewRoutes(app, {
       );
       // sampledAt is the CACHE time — a hit is honestly older than the request,
       // and the response says so (`cached: true`).
-      const payload = { ...buildStoryPanorama({ board, now: at, root: board.root ?? null }), cached };
+      const payload = {
+        ...buildStoryPanorama({ board: scopeBoardStories(board, read.scope), now: at, root: board?.root ?? null, scope: scopeDescriptor(read.scope) }),
+        cached,
+      };
       res.setHeader("Cache-Control", "no-store");
       res.status(payload.ok ? 200 : 503).json(payload);
     } catch (err) {

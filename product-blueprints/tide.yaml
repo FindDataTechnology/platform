@@ -13,7 +13,7 @@
 # 只含本文件；单侧挂链接会让 `check-product-blueprint changes --strict` 判红。
 # 故事↔change 的接线留给后续卡（补各 change proposal 的 stories: 后在此登记）。
 schema: product-blueprint/v1
-version: 27
+version: 28
 updated: 2026-12-15
 
 vision: >-
@@ -439,6 +439,30 @@ user_stories:
         when: 读台账
         then: "每张卡仍有独立的 claimed/settled/gate 事件（批不合并审计面）；一张失败不连坐批内其余卡（settle 逐卡）"
 
+  - id: us-tide-delivery-lands-without-human
+    title: lane 交付自动落在 main 上——合并不再是交付成为事实的前提
+    as_a: 操作者
+    i_want: collector 落成交付提交后立即自动前滚到 main（或等价地让 gate.ci 在 lane 交付提交上求值），使 gate/admit/merge 不再互锁成环；landing 失败时有具名状态与下一轮重试，不静默
+    so_that: 单卡从 settle 到 done 的中位等待不再被「等人手动 cherry-pick」主导（实测 2026-12-15：settle→done 中位 45min、p90 172min；当晚 11 个交付全部困在 lane 分支，手动收编 6 个只需 5 分钟——流水线本身没有这一步）
+    status: ready
+    roles: [r-operator]
+    links:
+      changes:
+        - tide-lane-delivery-lands-on-main
+    acceptance:
+      - id: A1
+        given: 一张卡 settle 为 deliverable_observed，其交付提交只在 lane 分支上
+        when: 下一拍 pump 运行
+        then: "交付提交被前滚到 main（fast-forward 或 cherry-pick）并写入 task.delivery_landed 事件；卡在下一刀绿快照后 gate.ci 转 pass，无需人工介入"
+      - id: A2
+        given: 前滚因冲突失败（main 已前进且改动相交）
+        when: collector 尝试 landing
+        then: "卡落 task.delivery_land_conflict 事件（点名冲突文件），保持 blocked/ready 可读状态；同一交付不无限重试（有界），冲突交 rework 或人工"
+      - id: A3
+        given: 前滚成功
+        when: 读 main 历史
+        then: "交付提交（或等价 cherry-pick 提交）以 taskId 可追溯（subject 含 tide(<taskId>)）；无孤儿内容——前滚只含白名单文件"
+
   - id: us-tide-supersede-retires-ghosts
     title: 被分卡取代的旧形态卡自动退役，且不得误伤活卡
     as_a: 操作者
@@ -712,6 +736,9 @@ user_stories:
         then: "逐条列出 archived→done 的修正与 elsewhere/superseded/orphaned 分类；--apply 只改台账不改仓库，且每处改动有事件"
 
 history:
+  - version: 28
+    date: 2026-12-15
+    note: 新增 us-tide-delivery-lands-without-human（用户点破：机制 change 迟迟上不了线——交付交付提交困在 lane 分支→ci 永 unknown→admit 永不过=环；当晚人工收编 6 个只花 5 分钟，机械步骤应有机制）+ 反向登记 tide-lane-delivery-lands-on-main。
   - version: 27
     date: 2026-12-15
     note: 新增 us-tide-batch-dispatch（用户判断：同类卡合并执行 + 批级 harness 决策，加快 change 消化优先迭代）+ 反向登记 tide-batch-dispatch。

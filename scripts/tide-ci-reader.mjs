@@ -21,19 +21,174 @@
 // 2 = could not judge (no snapshot, gh failure) — never a silent green.
 
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, writeFileSync, mkdirSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { decideRerun, filterSnapshotRuns } from "./lib/ci-rerun.mjs";
 import { planJudgeFixes, renderJudgeFixFiles } from "./lib/judge-fix.mjs";
+import { configureWaveLedgerDb, getTask, listTaskEvents, recordTaskEvent } from "../lib/wave-ledger.js";
 
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const REPO_SLUG = "FindDataTechnology/platform";
 const STATE = path.join(os.homedir(), ".facet", "ci-reader-state.json");
 const DB = process.env.TIDE_DB || path.join(os.homedir(), ".facet", "tide.db");
+
+/**
+ * judgeTreeOf — pick the right tree for batch re-judge (tide-reader-judge-right-tree)
+ *
+ * Three mutually exclusive scenarios (per spec):
+ * 1. Lane worktree reachable & delivery commit in lane HEAD ancestry → "worktree" mode
+ * 2. Lane gone but delivery commit in main HEAD ancestry → "merged" mode (mergedSha = card's delivery commit)
+ * 3. Both unreachable → "unknown" (MUST NOT block)
+ *
+ * Pure read-only: no writes, no process.exit. `repoRoot` is injectable for tests.
+ */
+export function lanePathOf(task) {
+  // NOT task.repo: runCwd is a dispatch record (server/tide-task-card.js), and
+  // env-round child cards record `runCwd: child.repo` — the BASE checkout. A
+  // base checkout judged as "lane" runs acceptance on the shared tree (real
+  // shape on 54 live cards, 2026-12-14). Lane = recorded runCwd only.
+  return task?.runCwd ?? task?.card?.runCwd ?? task?.card?.source?.tide?.runCwd ?? null;
+}
+
+function sameDir(a, b) {
+  if (!a || !b) return false;
+  try { return realpathSync(a) === realpathSync(b); } catch { return false; }
+}
+
+/** The lane worktree for a card, or null when the recorded cwd is the card's
+ * own base checkout (task.repo) — that is never a lane. */
+function laneFor(task) {
+  const p = lanePathOf(task);
+  if (!p || !existsSync(p)) return null;
+  if (sameDir(p, task?.repo)) return null;
+  return p;
+}
+
+export function judgeTreeOf(task, deliverySha, { repoRoot = REPO } = {}) {
+  if (!deliverySha) {
+    return { mode: "unknown", reason: "no_delivery_sha" };
+  }
+
+  // 1. Check lane worktree
+  const wtPath = laneFor(task);
+  if (wtPath) {
+    try {
+      const wtHead = execFileSync("git", ["-C", wtPath, "rev-parse", "HEAD"], { encoding: "utf8", timeout: 10_000 }).trim();
+      // Check if deliverySha is ancestor of worktree HEAD
+      try {
+        execFileSync("git", ["-C", wtPath, "merge-base", "--is-ancestor", deliverySha, wtHead], { stdio: "ignore", timeout: 10_000 });
+        return { mode: "worktree", worktreePath: wtPath, reason: "delivery_in_lane_head" };
+      } catch {
+        // deliverySha not in worktree history, fall through
+      }
+    } catch {
+      // worktree not accessible, fall through
+    }
+  }
+
+  // 2. Check main tree (repoRoot)
+  try {
+    execFileSync("git", ["-C", repoRoot, "merge-base", "--is-ancestor", deliverySha, "HEAD"], { stdio: "ignore", timeout: 10_000 });
+    return { mode: "merged", mergedSha: deliverySha, reason: "delivery_in_main_head" };
+  } catch {
+    // deliverySha not in main history
+  }
+
+  // 3. Neither reachable
+  return { mode: "unknown", reason: "judge_tree_unreachable" };
+}
+
+/**
+ * verdictFromOutput — parse regate's `→ verdict <word>` line (Scenario 3: 真欠账照常红).
+ *
+ * The batch reader judges the verdict from regate's stdout; a red lane on the
+ * right tree must surface as `block` with the failing assertion text intact —
+ * never degrade to unknown because the verdict line was missed.
+ */
+export function verdictFromOutput(out, fallback = "?") {
+  return /→ verdict (\w+)/.exec(out)?.[1] ?? fallback;
+}
+
+/**
+ * resolveDeliverySha — the delivery commit for a ready card.
+ *
+ * The ledger has no producer for card.source.tide.deliverySha (checked 2026-12-14
+ * across lib/ and scripts/), but lib/delivery-push.js records every pushed
+ * deliverable as a `task.delivery_pushed` event ({branch, sha, remote} — 35 live
+ * rows on 2026-12-15). Consume that record: without it, a lane-reclaimed card
+ * that DID merge resolves to null and Scenario 2 (merged mode) can never fire
+ * on real data. A live lane HEAD still wins — that is the tree to judge on.
+ */
+export function resolveDeliverySha(task, { readEvents = listTaskEvents } = {}) {
+  const explicit = task?.card?.source?.tide?.deliverySha;
+  if (explicit) return explicit;
+  const wtPath = laneFor(task);
+  if (wtPath) {
+    try {
+      const head = execFileSync("git", ["-C", wtPath, "rev-parse", "HEAD"], { encoding: "utf8", timeout: 10_000 }).trim();
+      if (head) return head;
+    } catch {
+      // lane unreadable → fall through to the ledger record
+    }
+  }
+  const id = task?.taskId ?? task?.task_id;
+  if (!id) return null;
+  try {
+    const pushed = readEvents(id).filter((e) => e.kind === "task.delivery_pushed" && e.detail?.sha);
+    return pushed.length ? pushed[pushed.length - 1].detail.sha : null;
+  } catch {
+    return null; // ledger unreadable → unknown, never block
+  }
+}
+
+/**
+ * noteUnknown — spec: unknown MUST leave a `task.ci_reader_unknown` ledger event
+ * (audit trail) and MUST NOT block. Best effort: an unreadable ledger must never
+ * kill the reader.
+ */
+export function noteUnknown(taskId, tree, snapshot, { record = recordTaskEvent } = {}) {
+  try {
+    record(taskId, "task.ci_reader_unknown", { detail: { reason: tree.reason, snapshot }, now: Date.now() });
+  } catch { /* best effort */ }
+}
+
+function defaultRegate(args) {
+  return execFileSync(process.execPath, args, { encoding: "utf8", timeout: 180_000 });
+}
+
+/**
+ * handleReadyCard — one re-judge step: pick the tree, then run regate on it.
+ * Worktree mode: no --merged/--ci-snapshot (regate judges the lane's own HEAD;
+ * --ci-snapshot without --merged is a hard error in tide-regate). Merged mode:
+ * anchor acceptance at the card's delivery commit + the snapshot. A red run's
+ * verdict line is surfaced verbatim (Scenario 3). I/O injectable for tests.
+ */
+export function handleReadyCard(task, snapshot, {
+  db = DB,
+  repoRoot = REPO,
+  runRegate = defaultRegate,
+  note = noteUnknown,
+} = {}) {
+  const id = task?.taskId ?? task?.task_id;
+  const tree = judgeTreeOf(task, resolveDeliverySha(task), { repoRoot });
+  if (tree.mode === "unknown") {
+    note(id, tree, snapshot);
+    return { tree, verdict: null, failed: false };
+  }
+  const regate = path.join(REPO, "scripts", "tide-regate.mjs");
+  const args = tree.mode === "worktree"
+    ? [regate, id, "--role", "verifier", "--db", db]
+    : [regate, id, "--merged", tree.mergedSha, "--ci-snapshot", snapshot, "--role", "verifier", "--db", db];
+  try {
+    return { tree, verdict: verdictFromOutput(runRegate(args)), failed: false };
+  } catch (err) {
+    return { tree, verdict: verdictFromOutput(`${err?.stdout ?? ""}${err?.stderr ?? ""}`, `exit ${err?.status}`), failed: true };
+  }
+}
 
 const has = (n) => process.argv.includes(`--${n}`);
 const dryRun = has("dry-run");
@@ -335,34 +490,29 @@ function main() {
     console.log(`(dry-run) would re-judge ${ready.length} ready card(s) with --ci-snapshot ${snap.sha.slice(0, 9)}`);
     return 0;
   }
+  // Configure wave ledger DB to use getTask
+  configureWaveLedgerDb(DB);
   let pass = 0; let other = 0;
   for (const t of ready) {
-    // --ci-snapshot only exists in merged mode (the flag refuses elsewhere —
-    // 2026-12-11). A ready card's work was collected at the last commit that
-    // touched its change dir; judge THAT against the green snapshot.
-    let mergedSha = null;
-    if (t.change_id) {
-      try {
-        mergedSha = execFileSync("git", ["-C", REPO, "log", "--format=%H", "-1", "HEAD", "--", `openspec/changes/${t.change_id}/`], { encoding: "utf8", timeout: 20_000 }).trim();
-      } catch { /* no collection path: judge in worktree mode */ }
-      if (!/^[0-9a-f]{40}$/.test(mergedSha ?? "")) mergedSha = null;
-    }
-    if (!mergedSha) {
-      if (!has("json")) console.log(`  · ${t.task_id}: skip (no collection commit for ${t.change_id ?? "?"})`);
+    // Get full task with card to access deliverySha and worktree info
+    const task = getTask(t.task_id);
+    if (!task) {
+      if (!has("json")) console.log(`  · ${t.task_id}: skip (task not found)`);
       other += 1;
       continue;
     }
-    try {
-      const out = execFileSync(process.execPath, [path.join(REPO, "scripts", "tide-regate.mjs"), t.task_id, "--merged", mergedSha, "--ci-snapshot", snap.sha, "--role", "verifier", "--db", DB], { encoding: "utf8", timeout: 180_000 });
-      const v = /→ verdict (\w+)/.exec(out)?.[1] ?? "?";
-      if (!has("json")) console.log(`  · ${t.task_id}: ${v}`);
-      if (v === "pass") pass += 1; else other += 1;
-    } catch (err) {
-      const out = `${err?.stdout ?? ""}${err?.stderr ?? ""}`;
-      const v = /→ verdict (\w+)/.exec(out)?.[1] ?? `exit ${err?.status}`;
-      if (!has("json")) console.log(`  · ${t.task_id}: ${v}`);
+    // Tree choice + regate dispatch (tide-reader-judge-right-tree): delivery
+    // commit via card field / live lane HEAD / task.delivery_pushed ledger event.
+    const { tree, verdict: v, failed } = handleReadyCard(task, snap.sha);
+    if (!has("json")) console.log(`  · ${t.task_id}: tree=${tree.mode} (${tree.reason})`);
+    if (v === null) {
+      // Per spec: MUST NOT block when judge tree unreachable
+      if (!has("json")) console.log(`  · ${t.task_id}: unknown(${tree.reason}) — not blocking`);
       other += 1;
+      continue;
     }
+    if (!has("json")) console.log(`  · ${t.task_id}: ${v}`);
+    if (v === "pass" && !failed) pass += 1; else other += 1;
   }
   state.processed.push(snap.sha);
   state.processed = state.processed.slice(-50); // bounded

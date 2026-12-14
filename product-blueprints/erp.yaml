@@ -17,8 +17,8 @@
 # - status.kind=available / last_verified=2026-11-30；evidence public_ok=true 2026-12-06
 
 schema: product-blueprint/v1
-version: 1
-updated: 2026-12-14
+version: 2
+updated: 2026-12-15
 
 vision: >-
   一张行业无关的复式账本内核：订单、收款、库存按同一口径入账，
@@ -118,7 +118,86 @@ user_stories:
         when: 用模板初始化一个新租户
         then: 目标行为——科目表与映射按模板生成，首笔过账按模板规则落科目；仓内无带日期的新租户模板初始化回执，拿到前本场景不可判过
 
+  - id: us-erp-posting-gap-queue
+    title: 缺过账规则的事件挂「待补」，不硬过账
+    as_a: 业务运营
+    i_want: 下单与出入库事件进入账本时，缺过账规则就挂进待补清单等我确认，而不是被随手挑个科目记上
+    so_that: 每笔分录的科目都是确认过的，月底对不上时不用回头猜哪一笔记错了
+    status: draft
+    roles: [r-operator, r-finance]
+    domains: [erp]
+    acceptance:
+      - id: acc-erp-6
+        given: 一条事件没有匹配的过账规则（dossier.how_it_works 第一条「缺过账规则就挂待补」）
+        when: 该事件进入账本事件流
+        then: 事件出现在待补清单且不生成任何分录；待补条数等于未匹配事件数，不静默丢弃也不默认硬过账
+      - id: acc-erp-7
+        given: 待补清单上的一条事件与一条候选过账规则
+        when: 操作者确认该规则
+        then: 事件按确认规则生成复式分录并离开待补清单；分录借贷相等由数据库约束强制（dossier.how_it_works 第二条）
+
+  - id: us-erp-credit-exposure
+    title: 客户额度、AR 与可用额度一眼看清
+    as_a: 财务与对账人员
+    i_want: 查一个租户的额度、应收、占用与可用，判断下一单还能不能赊
+    so_that: 赊销判断直接用账本读数，不用另建一张应收表
+    status: draft
+    roles: [r-finance, r-operator]
+    domains: [erp]
+    acceptance:
+      - id: acc-erp-8
+        given: fd-erp-ledger-mcp 的演示租户 acme（dossier.example_exchange，2026-11-30 回执）
+        when: 调 query_balance 读额度口径
+        then: 一次返回额度 100,000 / AR 0 / 占用 7.50 / 可用 99,992.50，且可用 = 额度 − AR − 占用 自洽（回执见 example_exchange）
+      - id: acc-erp-9
+        given: 新单金额使该租户「AR + 占用 + 新单」超过额度
+        when: 对该租户下一张赊销单
+        then: 目标行为——明确报「超额度」并给出缺口额，不静默放行；仓内无超额度拒绝回执，拿到前本场景不可判过
+
+  - id: us-erp-balance-drilldown
+    title: 余额能下钻到组成它的每一笔分录
+    as_a: 财务与对账人员
+    i_want: 从任一科目余额下钻到逐笔分录（日期/摘要/借贷/金额），而不是只看到一个汇总数
+    so_that: 被问「这个余额怎么来的」时能逐笔兑现，审计不靠翻另存的流水表
+    status: draft
+    roles: [r-finance, r-agent]
+    domains: [erp]
+    acceptance:
+      - id: acc-erp-10
+        given: 1300 科目的余额读数自带「（2 笔）」（example_exchange 2026-11-30）
+        when: 对 1300 查询分录明细
+        then: 返回逐笔分录且笔数 = 2；逐笔借贷金额求和 = 科目余额（借 50 / 贷 50 / 余额 0）
+      - id: acc-erp-11
+        given: 余额快照与按分录重算的结果不一致
+        when: 触发重算
+        then: 以分录重算为准并报差异，不以快照余额冒充（dossier.how_it_works 第三条「余额由分录重算」）
+
+  - id: us-erp-readonly-agent-access
+    title: 只读凭据接上账本，agent 全链可脚本化
+    as_a: AI agent
+    i_want: 用只读凭据接 fd-erp-ledger-mcp，不改账簿数据就能查余额与对账口径
+    so_that: 给 agent 挂账本能力时不必担心它写坏账，整条查询链可脚本化
+    status: draft
+    roles: [r-agent]
+    domains: [erp]
+    acceptance:
+      - id: acc-erp-12
+        given: 演示账号已配只读凭据（dossier.faq 第一条）
+        when: agent 用该凭据调 query_balance
+        then: 返回余额读数而不要求写权限（example_exchange 2026-11-30 可核）
+      - id: acc-erp-13
+        given: 同一只读凭据
+        when: 尝试过账或修改分录（写操作）
+        then: 目标行为——写操作被明确拒绝（权限错误/403）且账簿数据不变；仓内无只读拒绝回执，拿到前本场景不可判过
+
 history:
+  - version: 2
+    date: 2026-12-15
+    note: >-
+      深度增补：故事集 3 条 → 7 条，按闸B 的 id 集合口径 Jaccard 0.43 已过重写阈值，此处声明「重写」；
+      原有 3 条原样保留，只追加不改写。新增待补清单/额度敞口/余额下钻/只读接入四条——落 depthGap 9→5 梯度。
+      额度读数与 1300「2 笔」直接引自 dossier.example_exchange 2026-11-30 回执；超额度拒绝、
+      分录明细接口、只读写拒绝三处无回执，标 draft 待证据。由 deepen-erp 载体承接。
   - version: 1
     date: 2026-12-14
     note: >-
