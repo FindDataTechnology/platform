@@ -313,11 +313,13 @@ export function shouldWriteEscalation({ latest, streak, reason = "verdict-idempo
 
 function reviewsOf(changeId) {
   try {
-    // char(31) separator: reasons are JSON and may contain any printable char.
+    // TAB separator: reasons are JSON (raw tabs always escaped, so a tab can
+    // never appear inside a field). NOT char(31): the sqlite3 CLI renders
+    // control chars as caret notation ("^_"), so that split never matched.
     return sql(
-      `SELECT COALESCE(task_id,'') || char(31) || verdict || char(31) || COALESCE(at,0) || char(31) || COALESCE(reasons,'[]') FROM wave_reviews WHERE change_id='${changeId.replace(/'/g, "''")}' ORDER BY id ASC`,
+      `SELECT COALESCE(task_id,'') || char(9) || verdict || char(9) || COALESCE(at,0) || char(9) || COALESCE(reasons,'[]') FROM wave_reviews WHERE change_id='${changeId.replace(/'/g, "''")}' ORDER BY id ASC`,
     ).map((row) => {
-      const [taskId, verdict, at, reasons] = row.split(String.fromCharCode(31));
+      const [taskId, verdict, at, reasons] = row.split("\t");
       let parsed = [];
       try { parsed = JSON.parse(reasons ?? "[]"); } catch { /* legacy row */ }
       return { taskId, verdict, at: Number(at) || at, reasons: parsed };
@@ -1013,11 +1015,18 @@ async function main() {
   const lastLaunchedOf = new Map();
   try {
     for (const line of sql(
-      `SELECT change_id || char(31) || MAX(at) FROM task_events e
+      `SELECT change_id || char(9) || MAX(at) FROM task_events e
          JOIN task_ledger t ON t.task_id = e.task_id
         WHERE e.kind IN ('task.transition','task.claimed','task.settled') AND t.change_id IS NOT NULL GROUP BY t.change_id`,
     )) {
-      const [cid, at] = line.split(String.fromCharCode(31));
+      // TAB separator, not char(31): the sqlite3 CLI renders control chars as
+      // their caret notation (char(31) arrives as the two bytes "^_"), so a
+      // char(31) split NEVER matched and every change read as "never launched"
+      // — aging became a constant and the pending-count tiebreak gave the top
+      // slice to the MOST-blocked changes (inverted incentive; measured
+      // 2026-12-14: three 9-37h-starved cards lost every round). Change ids
+      // cannot contain a tab; verified through the CLI, not a library.
+      const [cid, at] = line.split("\t");
       lastLaunchedOf.set(cid, Number(at) || 0);
     }
   } catch { /* probe failure = pre-aging order */ }

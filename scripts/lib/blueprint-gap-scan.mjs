@@ -8,7 +8,7 @@
 //
 // USAGE:
 //   import { blueprintGapScan, claimedDomainsFromPlans } from "./lib/blueprint-gap-scan.mjs";
-//   const { gaps, covered, claimed } = blueprintGapScan({ domains, blueprints, claimedDomains });
+//   const { gaps, covered, claimed, unregisteredSurfaces } = blueprintGapScan({ domains, blueprints, claimedDomains, capabilitySurfaces });
 
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import path from "node:path";
@@ -79,14 +79,68 @@ export function claimedDomainsFromPlans({ repoRoot }) {
 }
 
 /**
+ * Surface id of a blueprint file: its basename minus the .yaml/.yml extension.
+ * `ops.yaml` → `ops`. Returns null when the caller passed a bare object with no
+ * file (pure unit calls do this).
+ * @param {Object} bp
+ * @returns {string|null}
+ */
+function blueprintSurfaceId(bp) {
+  const file = bp?.file;
+  if (typeof file !== "string" || file.length === 0) return null;
+  const base = path.basename(file);
+  const id = base.replace(/\.ya?ml$/i, "");
+  return id && id !== base ? id : null;
+}
+
+/**
+ * Surface ids a set of blueprints proves to EXIST, independent of the registry:
+ *  1. `uses.capabilities` — the capability map slugs a blueprint cites;
+ *  2. `uses.domains` — the domains the blueprint names (its registry identity);
+ *  3. the blueprint file itself, when it declares no `uses.domains`.
+ *
+ * (2) is what keeps the registry from being the gate on visibility: a domain id
+ * is a face's identity, so a blueprint naming `pending-face` proves that face
+ * exists. Registered ids are subtracted by the caller, so a face covered by both
+ * the blueprint and domains.json is reported once, as a domain — never twice.
+ * Before this, a blueprint that declared an unregistered domain was invisible on
+ * BOTH paths: `gaps` only iterates registered domains, and the filename was
+ * skipped because the blueprint named a domain (2026-12-14 probe: declaring
+ * `pending-face` gave unregisteredSurfaces=[] and gaps without it).
+ *
+ * (3) is the third union source named in the change proposal ("已存在蓝图文件名"):
+ * a blueprint that names no domain has no registry identity at all — ops / tide /
+ * facet-core / wire-platform were exactly that on 2026-12-14. Its filename is
+ * only surfaced when it names no domain, so one product face is never reported
+ * twice under two ids (`career.yaml` covers `commitment-market`; `career` must
+ * not also show up as an unregistered surface).
+ *
+ * @param {Object[]} blueprints
+ * @returns {string[]} surface ids, deduplicated, in input order
+ */
+export function blueprintSurfaces(blueprints) {
+  const ids = new Set();
+  for (const bp of blueprints ?? []) {
+    for (const c of bp?.uses?.capabilities ?? []) ids.add(c);
+    const domainLinks = Array.isArray(bp?.uses?.domains) ? bp.uses.domains : [];
+    for (const d of domainLinks) if (d) ids.add(d);
+    if (domainLinks.length > 0) continue;
+    const id = blueprintSurfaceId(bp);
+    if (id) ids.add(id);
+  }
+  return [...ids];
+}
+
+/**
  * Main gap scan function.
  * @param {Object} opts
  * @param {string[]} opts.domains - list of domain ids from domains.json
- * @param {Object[]} opts.blueprints - array of { uses?: { domains?: string[] } }
+ * @param {Object[]} opts.blueprints - array of { file?: string, uses?: { domains?: string[], capabilities?: string[] } }
  * @param {string[]} opts.claimedDomains - domains already claimed by in-flight plans
- * @returns {{ gaps: string[], covered: string[], claimed: string[] }}
+ * @param {string[]} [opts.capabilitySurfaces] - slugs from site-plaza/capability-domains.json
+ * @returns {{ gaps: string[], covered: string[], claimed: string[], storyGaps: Object[], unregisteredSurfaces: string[] }}
  */
-export function blueprintGapScan({ domains, blueprints, claimedDomains }) {
+export function blueprintGapScan({ domains, blueprints, claimedDomains, capabilitySurfaces = [] }) {
   const covered = new Set();
   const storyGaps = []; // stories with no backing change, per blueprint
   for (const bp of blueprints) {
@@ -103,6 +157,23 @@ export function blueprintGapScan({ domains, blueprints, claimedDomains }) {
     }
   }
 
+  // unregisteredSurfaces (blueprint-discovery-beyond-registry 1.1): the gap
+  // scan used to see ONLY domains.json, so a product face that exists in the
+  // capability map — or only as a blueprint (a declared domain or a filename) —
+  // but was never hand-registered stayed invisible forever (12 capability faces
+  // + 4 blueprint-only faces on 2026-12-14). Discovery = union of the capability
+  // map and every surface the blueprints prove; registered domains are
+  // subtracted so a face covered by both maps is reported once, as a domain.
+  // Sorted: this array is logged by drive, and readdir order is not stable
+  // across filesystems.
+  // METRIC, not gate: promoting a surface into domains.json is a human call.
+  // shortcut: in-repo sources only — sibling product repos' README clues are
+  // not visible from a single-repo CI checkout; add a path list if mounted.
+  const registered = new Set(domains);
+  const surfaced = new Set(capabilitySurfaces);
+  for (const s of blueprintSurfaces(blueprints)) surfaced.add(s);
+  const unregisteredSurfaces = [...surfaced].filter((s) => !registered.has(s)).sort();
+
   const claimedSet = new Set(claimedDomains);
   const gaps = [];
   for (const d of domains) {
@@ -116,6 +187,7 @@ export function blueprintGapScan({ domains, blueprints, claimedDomains }) {
     covered: [...covered].sort(),
     claimed: [...claimedSet].sort(),
     storyGaps, // metric: per-blueprint stories without carriers
+    unregisteredSurfaces, // metric: faces that exist but are not in domains.json
   };
 }
 
@@ -130,6 +202,26 @@ export function loadDomainsJson({ repoRoot }) {
   const data = JSON.parse(content);
   const arr = Array.isArray(data) ? data : data.domains;
   return arr.map((d) => d.id);
+}
+
+/**
+ * Convenience: read site-plaza/capability-domains.json and return the slugs.
+ * This is the plaza's capability map — the second product-face source that the
+ * registered-domains-only scan used to miss. Absent file → [] (snapshot crops).
+ * @param {string} repoRoot
+ * @returns {string[]}
+ */
+export function loadCapabilitySurfaces({ repoRoot }) {
+  const mapPath = path.join(repoRoot, "site-plaza", "capability-domains.json");
+  if (!existsSync(mapPath)) return [];
+  try {
+    const doc = JSON.parse(readFileSync(mapPath, "utf8"));
+    const arr = Array.isArray(doc) ? doc : doc?.domains;
+    return (Array.isArray(arr) ? arr : []).map((d) => d?.slug).filter(Boolean);
+  } catch (e) {
+    console.warn(`[blueprint-gap-scan] Failed to parse ${mapPath}: ${e.message}`);
+    return [];
+  }
 }
 
 /**
@@ -167,14 +259,17 @@ export async function runGapScan({ repoRoot }) {
   const domains = loadDomainsJson({ repoRoot });
   const blueprints = loadBlueprints({ repoRoot });
   const claimedDomains = claimedDomainsFromPlans({ repoRoot });
-  return blueprintGapScan({ domains, blueprints, claimedDomains });
+  const capabilitySurfaces = loadCapabilitySurfaces({ repoRoot });
+  return blueprintGapScan({ domains, blueprints, claimedDomains, capabilitySurfaces });
 }
 
 export default {
   blueprintGapScan,
+  blueprintSurfaces,
   claimedDomainsFromPlans,
   extractCoveredDomains,
   loadDomainsJson,
+  loadCapabilitySurfaces,
   loadBlueprints,
   runGapScan,
 };

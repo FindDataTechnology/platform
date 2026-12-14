@@ -14,7 +14,7 @@
 #   承诺市场机制本身的健全性写在 outcomes（领域能力），不伪装成用户故事。
 # 写门 = 人确认：AI 可代写本文件，用户确认即生效；改动抬 version + updated；check-product-blueprint --strict 兜底。
 schema: product-blueprint/v1
-version: 6
+version: 7
 updated: 2026-12-12
 
 vision: >-
@@ -90,6 +90,9 @@ uses:
     - FilterBar
 
 history:
+  - version: 7
+    date: 2026-12-14
+    note: "23 条故事全部补 domains: [commitment-market]（tide blueprint depth 真板读数：域深度按 story.domains 统计，此前全缺口读 0）。"
   - version: 6
     date: 2026-12-12
     note: 三条入口故事补跨仓登记 links.repos=[fd-recruitment-mcp]（change 在 fd-recruitment-mcp 仓，F18 前跨仓关系对校验器与看板不可见）；us-a-fetch-truth 同时登记 career-wave1-compat-entry 与 career-compat-paste-fixes（远端 main 两个 change 都声明了这条故事）
@@ -118,6 +121,7 @@ user_stories:
     so_that: 不用理解整套新市场规则，也能选对能用、够用的玩法
     status: ready
     roles: [r-seeker-platform, r-seeker-commitment]
+    domains: [commitment-market]
     links:
       changes: [career-wave1-compat-entry]
       repos: [fd-recruitment-mcp]
@@ -138,6 +142,7 @@ user_stories:
     so_that: 筛选是机器做的，取舍是人做的，不会在不知情的情况下被代投
     status: ready
     roles: [r-seeker-platform]
+    domains: [commitment-market]
     acceptance:
       - id: acc-h-shortlist-1
         given: 副驾完成一轮带条件筛岗
@@ -155,6 +160,7 @@ user_stories:
     so_that: 发出去的话带着我的真实经历，不是机器自说自话
     status: ready
     roles: [r-seeker-platform]
+    domains: [commitment-market]
     acceptance:
       - id: acc-h-outreach-1
         given: 短名单已标注「聊」
@@ -172,6 +178,7 @@ user_stories:
     so_that: 简历和试作答辩的内容 100% 可追溯回我的原话，不怕背调
     status: ready
     roles: [r-seeker-platform, r-seeker-commitment]
+    domains: [commitment-market]
     acceptance:
       - id: acc-h-resume-1
         given: 求职者给出模糊描述
@@ -189,6 +196,7 @@ user_stories:
     so_that: 试作不会滑向白工，也不会被「先做整个系统我看看」拖进无偿范围
     status: ready
     roles: [r-seeker-commitment]
+    domains: [commitment-market]
     acceptance:
       - id: acc-h-trial-1
         given: 对方发起或要求一次试作
@@ -206,6 +214,7 @@ user_stories:
     so_that: offer 决策有据可依，决定权在我手里
     status: ready
     roles: [r-seeker-platform, r-seeker-commitment]
+    domains: [commitment-market]
     acceptance:
       - id: acc-h-offer-1
         given: 拿到 offer 的公司名或统一社会信用代码
@@ -229,6 +238,7 @@ user_stories:
     so_that: 不被迫换玩法，也能看到更可核的选项有什么好处
     status: ready
     roles: [r-recruiter-platform, r-recruiter-commitment]
+    domains: [commitment-market]
     acceptance:
       - id: acc-h-rpath-1
         given: 招聘方只是想把岗位发出去收简历
@@ -246,6 +256,7 @@ user_stories:
     so_that: 发出去的承诺代表真实意图，判据能红、经得起复核
     status: ready
     roles: [r-recruiter-commitment]
+    domains: [commitment-market]
     acceptance:
       - id: acc-h-commit-1
         given: 招聘方要招人或外包一件事
@@ -263,6 +274,7 @@ user_stories:
     so_that: 拍板留痕、可复跑，口头「行吧」不算数
     status: ready
     roles: [r-recruiter-commitment]
+    domains: [commitment-market]
     acceptance:
       - id: acc-h-bid-1
         given: 候选方提交竞价（含试作结果）
@@ -280,6 +292,7 @@ user_stories:
     so_that: 组织的招聘效率和可核性两边都拿到，不二选一
     status: ready
     roles: [r-org-internal]
+    domains: [commitment-market]
     acceptance:
       - id: acc-h-org-1
         given: 内部有一个岗位要招
@@ -297,6 +310,7 @@ user_stories:
     so_that: 履约凭证可信，过期凭证不能拿来议价
     status: ready
     roles: [r-arbiter]
+    domains: [commitment-market]
     acceptance:
       - id: acc-h-arbiter-1
         given: 一份带判据版本与证据的裁决
@@ -316,6 +330,7 @@ user_stories:
     so_that: 数据可直接给人看，筛选编码与平台网页同源，不喂错岗位
     status: ready
     roles: [r-seeker-platform]
+    domains: [commitment-market]
     links:
       changes: [career-wave1-compat-entry]
       repos: [fd-recruitment-mcp]
@@ -336,6 +351,7 @@ user_stories:
     so_that: 发送可追溯、失败可诊断，不踩风控
     status: ready
     roles: [r-seeker-platform]
+    domains: [commitment-market]
     acceptance:
       - id: acc-a-outreach-1
         given: 名单与话术已经人确认
@@ -353,6 +369,7 @@ user_stories:
     so_that: 看板与建议动作从同一份数据推导
     status: ready
     roles: [r-seeker-platform]
+    domains: [commitment-market]
     acceptance:
       - id: acc-a-followup-1
         given: 登录态有效
@@ -370,6 +387,7 @@ user_stories:
     so_that: 核雇主、立承诺、记投递从同一份记录出发
     status: ready
     roles: [r-seeker-platform, r-recruiter-platform]
+    domains: [commitment-market]
     acceptance:
       - id: acc-a-import-1
         given: 粘贴文本或导出 JSON
@@ -387,6 +405,7 @@ user_stories:
     so_that: 简历与凭据不出本机，投递可追溯、不可被静默代发
     status: draft
     roles: [r-seeker-platform]
+    domains: [commitment-market]
     acceptance:
       - id: acc-a-apply-1
         given: 一条已确认的投递意图
@@ -404,6 +423,7 @@ user_stories:
     so_that: 账号安全不受损，自动化不因风控无声腐烂
     status: ready
     roles: [r-seeker-platform, r-recruiter-platform]
+    domains: [commitment-market]
     links:
       # fd-recruitment-mcp@origin/main 的 career-wave1-compat-entry 与 career-compat-paste-fixes 都声明了
       # 这条故事；只登 career-wave1，联邦扫描在 change 侧就报 RELATION_ONE_SIDED。
@@ -429,6 +449,7 @@ user_stories:
     so_that: 履约履历跨会话可引用，第三方可复核
     status: ready
     roles: [r-recruiter-commitment]
+    domains: [commitment-market]
     acceptance:
       - id: acc-a-ledger-1
         given: 新承诺或新裁决
@@ -446,6 +467,7 @@ user_stories:
     so_that: 裁决不靠自评，执行者与裁决者分离
     status: ready
     roles: [r-recruiter-commitment]
+    domains: [commitment-market]
     acceptance:
       - id: acc-a-verdict-1
         given: 承诺到期或候选方声明完成
@@ -463,6 +485,7 @@ user_stories:
     so_that: 试作出成果有凭证，边界外的追加不自动开工
     status: ready
     roles: [r-seeker-commitment]
+    domains: [commitment-market]
     acceptance:
       - id: acc-a-trial-1
         given: 三件套已确认
@@ -480,6 +503,7 @@ user_stories:
     so_that: 人做 offer/承诺决策时有据可依
     status: ready
     roles: [r-seeker-platform, r-recruiter-commitment]
+    domains: [commitment-market]
     acceptance:
       - id: acc-a-attest-1
         given: 合法主体标识
@@ -497,6 +521,7 @@ user_stories:
     so_that: 可批量出针对不同 JD 的版本，但每句都有出处
     status: ready
     roles: [r-seeker-platform]
+    domains: [commitment-market]
     acceptance:
       - id: acc-a-resume-1
         given: 素材库有已确认经历与目标 JD
@@ -514,6 +539,7 @@ user_stories:
     so_that: 用户在一个视图里看到两条路的全部进展
     status: ready
     roles: [r-seeker-platform, r-seeker-commitment]
+    domains: [commitment-market]
     acceptance:
       - id: acc-a-board-1
         given: 本地有搜索/会话/投递/承诺数据

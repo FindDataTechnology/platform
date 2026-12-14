@@ -472,3 +472,20 @@ test("escalate 正例：返工过且判词依旧重复 → escalate（原语义�
   });
   assert.ok(launch.some((l) => l.mode === "escalate"), `repeated verdict AFTER rework must escalate (got ${JSON.stringify(launch)})`);
 });
+
+// ── sqlite3-CLI field separators (2026-12-14 实际缺陷：aging 恒为 0) ──────────
+// The lastLaunchedOf probe once joined two fields with char(31). The sqlite3
+// CLI renders control characters as caret notation, so char(31) arrives as the
+// TWO bytes "^_" and `split("\x1f")` never matched: every change read as
+// "never launched", aging was a constant, and the pending-count tiebreak gave
+// the top slice to the MOST-blocked changes — the three oldest starved cards
+// lost every rework round for 9-37h. This test goes through the REAL CLI (a
+// better-sqlite3 test would keep passing while production stayed broken).
+test("CLI 探针分隔符可切：tab 保留、char(31) 变成 ^_（缺陷复现 + 修复判据）", async () => {
+  const { execFileSync } = await import("node:child_process");
+  const run = (sep) => execFileSync("sqlite3", [":memory:", `SELECT 'a' || char(${sep}) || 'b'`], { encoding: "utf8" }).trimEnd();
+  assert.equal(run(9), "a\tb", "tab must survive the CLI verbatim");
+  const ctl = run(31);
+  assert.notEqual(ctl, "a\x1fb", "char(31) must NOT survive — this is why the old split never matched");
+  assert.equal(ctl, "a^_b", "the CLI renders it as caret notation (documenting the trap)");
+});
