@@ -350,6 +350,22 @@ export function rankDispatchable(items, { pendingOf = new Map() } = {}) {
     || a.changeId.localeCompare(b.changeId));
 }
 
+// blocked whose latest gate verdict is unknown with missing == [ci] — waiting
+// on an external fact; the rework leg must not force-redo it.
+function ciOnlyBlocked(taskId) {
+  try {
+    const d = sql(
+      `SELECT detail FROM task_events WHERE task_id='${String(taskId).replace(/'/g, "''")}'
+        AND kind='task.gate' ORDER BY id DESC LIMIT 1`,
+    );
+    if (!d.length) return false;
+    const g = JSON.parse(d[0]);
+    const missing = Array.isArray(g?.missing) ? g.missing : [];
+    const ci = (Array.isArray(g?.checks) ? g.checks : []).find((c) => c?.id === "ci");
+    return missing.length === 1 && missing[0] === "ci" && (ci?.status ?? "unknown") === "unknown";
+  } catch { return false; }
+}
+
 export function planRound({ changes, rework = false, firstDispatch = false, steward = false } = {}) {
   // Pure planner: changes = [{changeId, cards:[{taskId,status,kind}|…], archived, admitOk}]
   // Returns {launch:[…], skip:[{changeId, reason}]}.
@@ -414,6 +430,12 @@ export function planRound({ changes, rework = false, firstDispatch = false, stew
         && (t.kind === "implement" || !t.kind)
         && !t.taskId.endsWith("--merge")
         && t.updatedAt > 0
+        // A blocked card whose ONLY missing check is ci is WAITING for an
+        // external fact — the rework leg's --force-redo bypasses every skip
+        // guard by design, so it must apply the same predicate first
+        // (measured 2026-12-14, finddata-39: 36 rework launches force-redoing
+        // cards that had already regressed to ready+ci-only).
+        && !ciOnlyBlocked(t.taskId)
         && Date.now() - t.updatedAt > 45 * 60 * 1000);
       // A filed BLOCK verdict row is a rework signal when judgement work is
       // still pending on it. When every judgement card is DONE, the block was

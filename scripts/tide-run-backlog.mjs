@@ -783,6 +783,15 @@ export function reclaimAndRegister(
   const out = { registered: [], reclaimed: [], skipped: [], skipBlocked: [], forced: [], error: null };
   for (const b of built) {
     const existing = getTask(b.taskId);
+    // Snapshot alignment FIRST, for every existing row, before any decision:
+    // the row's embedded card is what the gate judges, and a keeper path
+    // (skip/blocked) never re-registers — measured twice (finddata-39): a skip
+    // kept the row froze the snapshot, and after the fix a row judged BLOCK by
+    // its OLD acceptance never reached the skip path at all, freezing again.
+    // Only the card column moves; status/trail/claims are untouched.
+    if (existing && typeof refreshCardSnapshot === "function") {
+      try { refreshCardSnapshot(b.taskId, b.card); } catch { /* best-effort */ }
+    }
     const forced = forceRedo instanceof Set ? forceRedo.has(b.taskId) : (forceRedo ?? []).includes(b.taskId);
     // tide-blocked-reclaim-guard: the tree probe is per-card (the change dir vs
     // the card's latest block event); a caller without a probe passes null and
@@ -818,13 +827,6 @@ export function reclaimAndRegister(
     if (action === "skip_ci_pending") {
       out.skipCiPending = (out.skipCiPending ?? []);
       out.skipCiPending.push(b.taskId);
-      // A skip keeps the ROW, so the row's embedded card snapshot would freeze
-      // at its last (re)registration forever — a later tasks.yaml edit then
-      // never reaches the gate (measured 2026-12-14, finddata-39: accounting
-      // 1.2 judged against a stale no-idle-spin acceptance after its yaml was
-      // fixed). Refresh the card face in place; everything else about the row
-      // (status, trail, claims) is untouched.
-      try { refreshCardSnapshot?.(b.taskId, b.card); } catch { /* best-effort */ }
       log(`${b.change}: ${b.taskId} 等 CI 判词（gate 唯一缺项 ci）——跳过重跑（快照覆盖或合并后由 reader/steward 接）`);
       recordEvent?.(b.taskId, "task.skip_ci_pending", { detail: { change: b.change, reason: "gate_missing_ci_only", status: existing?.status ?? null } });
       continue;
@@ -2387,6 +2389,13 @@ const { facetChatArgs, latestGateEvent } = await import("./tide.mjs");
 // Where the change documents live inside the dispatched repo. Named once here
 // because the plan preflight (below) needs it before any wave row exists.
 const openspecRoot = existsSync(path.join(repoRoot, "openspec")) ? "openspec" : "openspec";
+// The PLAN (tasks.yaml) is authored in the MAIN tree, not the lane worktree:
+// lanes are spun from stale snapshots of the repo (measured 2026-12-14: a lane
+// 23 commits behind built a card from the OLD yaml — every refresh faithfully
+// re-pinned the stale acceptance, judging a criterion the main tree had already
+// deleted). Plan path prefers the tree that OWNS this script (the orchestrator
+// tree); the lane worktree stays the cargo (cwd/code under test).
+const planRootRepo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 // ── Task-plan preflight (tide-task-plan-and-role-stages 1.2) ────────────────
 // A change that carries `tasks.yaml` is dispatched FROM that plan. The plan is
@@ -2404,7 +2413,11 @@ const planByChange = new Map();
 // below, before the ledger is opened, when no such wave can exist.
 const stewardPlanChanges = [];
 for (const change of changeList) {
-  const planPath = path.join(repoRoot, openspecRoot, "changes", change, "tasks.yaml");
+  const planPath = (() => {
+    const inPlanRoot = path.join(planRootRepo, openspecRoot, "changes", change, "tasks.yaml");
+    if (existsSync(inPlanRoot)) return inPlanRoot;
+    return path.join(repoRoot, openspecRoot, "changes", change, "tasks.yaml");
+  })();
   if (!existsSync(planPath)) {
     planByChange.set(change, null);
     continue;
@@ -4210,6 +4223,14 @@ for (const task of toDispatch) {
       // settle inside dispatchTask), so a needs edge may have just become
       // satisfied. This is the ONE place a queued card is retried: done
       // prerequisites pass the gate, blocked/ready ones keep `needs_pending`.
+      // Same snapshot alignment as reclaimAndRegister's entry, for the OTHER
+      // path that touches existing rows: a needs-chain promotion offers and
+      // claims the row WITHOUT passing reclaimAndRegister (measured 2026-12-14,
+      // finddata-39: accounting 1.2 was promoted by the needs chain and its
+      // stale acceptance judged a criterion the yaml had already removed).
+      for (const b of built) {
+        try { refreshTaskCard(b.taskId, b.card); } catch { /* best-effort */ }
+      }
       const promoted = offerQueuedCards({ waveId: dispatchWaveId, listTaskLedger, offerTask, needsSatisfied });
       if (promoted.offered.length > 0) {
         console.log(`[tide-run-backlog] round ${round}: needs 链推进 ${promoted.offered.length} 张卡转 offered: ${promoted.offered.join(", ")}`);
