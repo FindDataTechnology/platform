@@ -2,7 +2,7 @@
 stories: [us-tide-reader-judges-what-matters, us-tide-ci-verdict-per-delivery]
 ---
 
-# Proposal: fix-ci-ci-20261214
+# Proposal: fix-ci-ci-20261214-b
 
 ## Why
 

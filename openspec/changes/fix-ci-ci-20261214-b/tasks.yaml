@@ -2,7 +2,7 @@ tasks:
   - id: "1.1"
     kind: implement
     role: tide-implementer
-    change: fix-ci-ci-20261214
+    change: fix-ci-ci-20261214-b
     # An implement card MUST name its files (12-13: the plan gate refuses an
     # empty whitelist — no judgeable scope, and the harness tiering cannot see
     # the card's size). The workflow file alone starved a whole card before:
@@ -20,7 +20,7 @@ tasks:
   - id: "2.1"
     kind: review
     role: tide-reviewer
-    change: fix-ci-ci-20261214
+    change: fix-ci-ci-20261214-b
     needs: ["1.1"]
     files: []
     acceptance:
@@ -31,7 +31,7 @@ tasks:
   - id: "3.1"
     kind: verify
     role: tide-verifier
-    change: fix-ci-ci-20261214
+    change: fix-ci-ci-20261214-b
     needs: ["2.1"]
     files: []
     acceptance:
