@@ -105,6 +105,15 @@ function ledgerRow(changeId, statuses = "'ready','queued','offered','running'") 
 }
 
 function archivedOf(changeId) {
+  // An ACTIVE dir with the same id wins over any archived namesake: the reader
+  // minted fix-ci-ci-<date> again after the earlier same-day fix was archived
+  // (finddata-39 2026-12-14 02:00), and this probe reported the change archived
+  // every round — ignition never lit the new repair while CI stayed red. The
+  // active dir IS the present change; the archived one is history that happens
+  // to share the id.
+  try {
+    if (existsSync(path.join(REPO, "openspec", "changes", changeId, "proposal.md"))) return null;
+  } catch { /* fall through to archive probe */ }
   const dir = path.join(REPO, "openspec", "changes", "archive");
   if (!existsSync(dir)) return null;
   try {

@@ -1,6 +1,5 @@
 ---
-story: none
-story_exempt_reason: "CI 判官修复——机制面，skip_specs"
+stories: [us-tide-reader-judges-what-matters, us-tide-ci-verdict-per-delivery]
 ---
 
 # Proposal: fix-ci-ci-20261214
