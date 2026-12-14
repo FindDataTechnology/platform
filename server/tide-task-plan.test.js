@@ -1177,3 +1177,15 @@ test("judge file undeclared 负例：文件已存在（或 directories 声明覆
   ] }, { changeId: "demo", repoFileExists: () => false });
   assert.equal(covered.warnings.length, 0, JSON.stringify(covered.warnings));
 });
+
+test("merge 占位卡不落入 review 段（不得等自己的判词——循环依赖）", () => {
+  const tasks = [
+    { taskId: "bl-x--1.1", changeId: "x", kind: "implement", status: "done", evidenceRef: { gateVerdict: "pass" } },
+    { taskId: "bl-x--merge", changeId: "x", kind: "review", status: "ready" },
+  ];
+  const r = mergeGateFor({ changeId: "x", tasks, reviews: [], gateDetailOf: () => null });
+  // review 段应判「无行」→ missing 含 review（因为真没有 review 卡），
+  // 但绝不能出现 "bl-x--merge:review"（那是循环：merge 卡等自己判词）。
+  assert.ok(!r.missing.includes("bl-x--merge:review"), JSON.stringify(r.missing));
+  assert.ok(!r.evidence.review.some((e) => e.taskId === "bl-x--merge"), JSON.stringify(r.evidence));
+});

@@ -26,3 +26,14 @@ tasks:
         kind: command-succeeds
         command: node scripts/check-ledger-no-wt-repos.mjs
     cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: ledger-repo-repoint
+    needs: ["1.1", "1.2"]
+    files: []
+    acceptance:
+      - id: reviewed
+        kind: command-succeeds
+        command: npx openspec validate ledger-repo-repoint --strict
+    cls: codeable
