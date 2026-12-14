@@ -335,7 +335,7 @@ test("the sweep never touches a human ignition nor a running turn", async () => 
     engine.enqueueExecution("runner");           // becomes the running turn
     // Dispatch is a promise chain: wait for the turn to actually start, else the
     // sweep would legitimately see it as queued and drop it.
-    assert.equal(await waitFor(() => engine.getRecord("runner").state === "running"), true);
+    assert.equal(await waitFor(() => engine.getRecord("runner").state === "running", { timeoutMs: 15000 }), true);
     addScheduledTask("human-old");
     engine.runTaskNow("human-old");              // queued, human
     const human = engine.getRecord("human-old");

@@ -11,3 +11,14 @@ tasks:
         command: node scripts/probe-blueprint-depth-gap.mjs serious-text 12
         note: "该域 depthGap 严格小于 12"
     cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: "deepen-serious-text"
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: strict
+        kind: command-succeeds
+        command: npx openspec validate deepen-serious-text --strict
+    cls: codeable

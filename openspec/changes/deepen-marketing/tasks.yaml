@@ -11,3 +11,14 @@ tasks:
         command: node scripts/probe-blueprint-depth-gap.mjs marketing 10
         note: "探针判对象：该域 depthGap 严格小于立案时的 10（command-succeeds 只看 exit code，不比读数就是假判据）"
     cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: "deepen-marketing"
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: strict
+        kind: command-succeeds
+        command: npx openspec validate deepen-marketing --strict
+    cls: codeable
