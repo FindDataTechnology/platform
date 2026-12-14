@@ -14,13 +14,17 @@
 //   2. budget-leak: an open session_budget row whose task is not running
 //      (terminal/settled), or which is a SUPERSEDED older row for a task that
 //      has a newer live session → close it, event `task.budget_leak_closed`.
+//   3. legacy-card-supersede: a legacy whole-change card (task_id ==
+//      `bl-<changeId>`, no `--N` suffix) whose change already has split-card
+//      rows (`bl-<changeId>--*`) in the ledger → card → cancelled, event
+//      `task.legacy_card_superseded` (payload names the sibling split cards).
 //
 // USAGE
 //   tide inspect [--apply] [--json] [--grace-ms N] [--db path]
 // Exit: 0 = clean or healed; 1 = issues found in report-only mode; 2 = usage.
 
 import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync, readdirSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import os from "node:os";
 import path from "node:path";
@@ -113,6 +117,64 @@ export function planInspection({ runningCards = [], budgetRows = [], staleOffere
   return { reclaim, closeBudget, reclaimStaleOffered, staleEvidence, staleMerge, overCeiling };
 }
 
+// ── tide-legacy-card-supersede 1.1: legacy whole-change card retirement ─────
+// tasks.yaml 分卡机制之前注册的「整 change 单卡」在 change 获得分卡后永不退役：
+// 对每轮 pool 它永远「有活干」（change 永不 idle），guard 1.2 的 needs 过滤对它
+// 也不触发（legacy 卡 needs=[]，实测 15 张卡把 change 钉死在 busy）。
+// 判据取「台账存在兄弟分卡行」而不是「plan 文件存在」（design D2）：兄弟行在
+// 台账出现才是分卡已生效的证据——plan 声明了卡但 first-dispatch 还没跑时，
+// supersede 会让 change 在导入期意外失去唯一卡。`--merge` 占位卡不是分卡证据：
+// 它是旧整 change 流程自己的卡，把它当兄弟会把唯一 implement 卡误退役。
+// 兄弟行全部 done 之后 legacy 卡同样退役——它追的是旧交付形态，不是新事实。
+// 终态卡不动：done 是历史，cancel 会伪造审计；running 有活 lane，由
+// orphan-runner 链自然回收成 ready 后下一轮再退役。
+const LEGACY_PENDING = new Set(["ready", "queued", "offered", "blocked"]);
+
+export function planLegacySupersede({ rows = [], planChanges = null } = {}) {
+  // rows: [{taskId, changeId, status?}] — status 只对 legacy 卡本身有意义
+  // （待定状态才退役）；兄弟行任意状态都算证据。
+  // planChanges (2026-12-14 second shape): Set of changeIds that HAVE a
+  // tasks.yaml. The `--review`/`--verify` placeholder cards on such a change
+  // are ghosts too — the plan's own judge rows carry those segments, and the
+  // placeholders can never be dispatched (nothing references them), but nothing
+  // retired them: 6 such cards sat queued for a day+ (measured: card-flow /
+  // fix-ci-ci-20261213 / edge-entry). The whole-change card AND its pair of
+  // placeholders retire together; `--merge` stays (it is the closing card).
+  const hasPlan = planChanges instanceof Set ? planChanges : null;
+  const byChange = new Map();
+  for (const r of rows) {
+    if (!r.changeId) continue;
+    const legacyId = `bl-${r.changeId}`;
+    if (!byChange.has(r.changeId)) byChange.set(r.changeId, { legacy: [], placeholders: [], siblingIds: new Set() });
+    const g = byChange.get(r.changeId);
+    const isPlaceholder = r.taskId === `${legacyId}--review` || r.taskId === `${legacyId}--verify`;
+    if (r.taskId === legacyId) g.legacy.push(r);
+    else if (isPlaceholder && hasPlan?.has(r.changeId)) g.placeholders.push(r);
+    else if (r.taskId.startsWith(`${legacyId}--`) && r.taskId !== `${legacyId}--merge`
+      && !isPlaceholder) {
+      // Sibling evidence = PLAN-shaped ids (`--1.1`, `--2.1`…) only. The
+      // legacy flow's OWN `--review`/`--verify` placeholders are not evidence
+      // that split cards took over — counting them retired the real implement
+      // card of every legacy change (dry-run 2026-12-14 caught all five
+      // ignition-launched changes about to lose their only work card).
+      g.siblingIds.add(r.taskId);
+    }
+  }
+  const out = [];
+  const seen = new Set();
+  for (const [changeId, g] of byChange) {
+    if (g.siblingIds.size === 0) continue;
+    for (const r of [...g.legacy, ...g.placeholders]) {
+      // callers may pass the same card from several views (cards + implementIds
+      // + full ledger) — one card retires once, one audit event.
+      if (seen.has(r.taskId) || !LEGACY_PENDING.has(r.status ?? "")) continue;
+      seen.add(r.taskId);
+      out.push({ taskId: r.taskId, changeId, status: r.status ?? "", siblings: [...g.siblingIds].sort() });
+    }
+  }
+  return out;
+}
+
 // ── scheduled reader for the human-board probe (add-human-tide-board 2.2) ───
 // Review BLOCK 4: scripts/probe-human-board.mjs was a probe nobody read on a
 // timer — a broken read face (DB moved, driver missing, posture flipped) would
@@ -187,6 +249,45 @@ function main() {
     return { taskId, waveId, createdAt: Number(createdAt) };
   });
 
+  // tide-legacy-card-supersede: sibling evidence comes from ALL rows of the
+  // candidate changes (done siblings still count), so one query per candidate
+  // change is the exact, LIKE-wildcard-free read.
+  const legacyChangeIds = [...new Set(sql(
+    `SELECT DISTINCT change_id FROM task_ledger
+      WHERE status IN ('ready','queued','offered','blocked')
+        AND change_id IS NOT NULL AND task_id = 'bl-' || change_id`,
+  ))];
+  // Placeholder ghosts live on changes whose WHOLE-change card may already be
+  // terminal (done/cancelled) — the legacyChangeIds scan above only finds live
+  // whole cards, so widen the candidate set to every change carrying a
+  // `--review`/`--verify` placeholder in a pending state.
+  const placeholderChangeIds = [...new Set(sql(
+    `SELECT DISTINCT change_id FROM task_ledger
+      WHERE status IN ('ready','queued','offered','blocked') AND change_id IS NOT NULL
+        AND (task_id = 'bl-' || change_id || '--review' OR task_id = 'bl-' || change_id || '--verify')`,
+  ))];
+  const scanIds = [...new Set([...legacyChangeIds, ...placeholderChangeIds])];
+  let legacySupersede = [];
+  if (scanIds.length > 0) {
+    const planChanges = new Set((() => {
+      try {
+        const dir = path.join(path.dirname(path.dirname(fileURLToPath(import.meta.url))), "openspec", "changes");
+        return readdirSync(dir, { withFileTypes: true })
+          .filter((d) => d.isDirectory() && d.name !== "archive")
+          .filter((d) => existsSync(path.join(dir, d.name, "tasks.yaml")))
+          .map((d) => d.name);
+      } catch { return []; }
+    })());
+    const rows = [];
+    for (const cid of scanIds) {
+      for (const line of sql(`SELECT task_id, status FROM task_ledger WHERE change_id='${cid.replace(/'/g, "''")}'`)) {
+        const [taskId, status] = line.split("|");
+        rows.push({ taskId, changeId: cid, status });
+      }
+    }
+    legacySupersede = planLegacySupersede({ rows, planChanges });
+  }
+
   const staleEvidence = sql(
     `SELECT t.task_id, e.detail FROM task_ledger t
        JOIN task_events e ON e.id = (SELECT MAX(e2.id) FROM task_events e2
@@ -227,18 +328,19 @@ function main() {
 
   if (!apply) {
     if (asJson) {
-      console.log(JSON.stringify({ db: DB, graceMs, apply, runningCards: runningCards.length, openSessions: budgetRows.length, ...plan, boardProbe: probe, nodeLeases }, null, 2));
+      console.log(JSON.stringify({ db: DB, graceMs, apply, runningCards: runningCards.length, openSessions: budgetRows.length, ...plan, legacySupersede, boardProbe: probe, nodeLeases }, null, 2));
     } else {
-      console.log(`tide inspect${plan.reclaim.length || plan.closeBudget.length || plan.overCeiling ? "" : " (clean)"}: running=${runningCards.length} sessions=${budgetRows.length} reclaim=${plan.reclaim.length} budget-leak=${plan.closeBudget.length} over-ceiling=${plan.overCeiling ? plan.overCeiling.over : 0}${plan.reclaim.length || plan.closeBudget.length ? " [report-only; --apply to heal]" : ""}`);
+      console.log(`tide inspect${plan.reclaim.length || plan.closeBudget.length || plan.reclaimStaleOffered.length || legacySupersede.length || plan.overCeiling ? "" : " (clean)"}: running=${runningCards.length} sessions=${budgetRows.length} reclaim=${plan.reclaim.length} budget-leak=${plan.closeBudget.length} legacy-supersede=${legacySupersede.length} over-ceiling=${plan.overCeiling ? plan.overCeiling.over : 0}${plan.reclaim.length || plan.closeBudget.length || plan.reclaimStaleOffered.length || legacySupersede.length || plan.overCeiling ? " [report-only; --apply to heal]" : ""}`);
       for (const r of plan.reclaim) console.log(`  ✗ orphan-runner ${r.taskId}（${Math.round(r.ageMs / 1000)}s 无 runner）`);
       for (const b of plan.closeBudget) console.log(`  ✗ budget-leak ${b.sessionId}（task=${b.taskId || "?"} status=${b.taskStatus || "?"}）`);
+      for (const s of legacySupersede) console.log(`  ✗ legacy-card ${s.taskId}（change 已有分卡 ${s.siblings.length} 张：${s.siblings.join(",")}）`);
       for (const s of plan.reclaimStaleOffered) console.log(`  ✗ stale-offered ${s.taskId}（波次 ${s.waveId} 已关闭，悬空 ${Math.round(s.ageMs / 1000)}s）`);
       for (const e of plan.staleEvidence ?? []) console.log(`  ✗ evidence_ref 缺 missing：${e.taskId}（将从最新 gate 事件回填）`);
       if (plan.overCeiling) console.log(`  ✗ over-ceiling live=${plan.overCeiling.liveSessions} > maxLive=${plan.overCeiling.maxLive}（活会话越限，只报不治）`);
       for (const n of nodeLeases.stale) console.log(`  ✗ node-lease ${n.name} 心跳龄期 ${Math.round(n.ageMs / 1000)}s（kubelet 可能已死而 Ready 仍 True）`);
       if (probe && !probe.ok) console.log(`  ✗ board-probe rc=${probe.rc}${probe.failedFaces.length ? ` faces=${probe.failedFaces.join(",")}` : ""}${probe.error ? ` — ${probe.error}` : ""}（人看板读面探针失败）`);
     }
-    return plan.reclaim.length || plan.closeBudget.length || plan.reclaimStaleOffered.length || (plan.staleEvidence ?? []).length || plan.overCeiling || nodeLeases.stale.length || (probe && !probe.ok) ? 1 : 0;
+    return plan.reclaim.length || plan.closeBudget.length || plan.reclaimStaleOffered.length || (plan.staleEvidence ?? []).length || legacySupersede.length || plan.overCeiling || nodeLeases.stale.length || (probe && !probe.ok) ? 1 : 0;
   }
 
   let healed = 0;
@@ -297,14 +399,27 @@ function main() {
       healed += 1;
     } catch { /* leave visible; next round retries */ }
   }
+  for (const s of legacySupersede) {
+    try {
+      const tid = s.taskId.replace(/'/g, "''");
+      // Audit trail, not a delete (design D1): the event names the split cards
+      // that took over, so the next investigation does not start from scratch.
+      const detail = JSON.stringify({ via: "tide inspect", changeId: s.changeId, siblings: s.siblings }).replace(/'/g, "''");
+      sql(`UPDATE task_ledger SET status='cancelled', lease_owner=NULL, lease_expires_at=NULL, updated_at=${now}
+             WHERE task_id='${tid}' AND status IN ('ready','queued','offered','blocked');
+           INSERT INTO task_events (task_id, kind, detail, at) VALUES ('${tid}','task.legacy_card_superseded','${detail}',${now});`);
+      healed += 1;
+    } catch { /* leave visible; next round retries */ }
+  }
 
   if (asJson) {
-    console.log(JSON.stringify({ db: DB, graceMs, apply, healed, ...plan, boardProbe: probe, nodeLeases }, null, 2));
+    console.log(JSON.stringify({ db: DB, graceMs, apply, healed, ...plan, legacySupersede, boardProbe: probe, nodeLeases }, null, 2));
   } else {
-    console.log(`tide inspect --apply: healed=${healed} reclaim=${plan.reclaim.length} budget-leak=${plan.closeBudget.length}${healed === 0 ? " (clean)" : ""}`);
+    console.log(`tide inspect --apply: healed=${healed} reclaim=${plan.reclaim.length} budget-leak=${plan.closeBudget.length} legacy-supersede=${legacySupersede.length}${healed === 0 ? " (clean)" : ""}`);
     for (const r of plan.reclaim) console.log(`  ✓ reclaimed ${r.taskId}`);
     for (const b of plan.closeBudget) console.log(`  ✓ closed session ${b.sessionId}`);
     for (const s of plan.reclaimStaleOffered) console.log(`  ✓ reclaimed stale-offered ${s.taskId}（波次 ${s.waveId}）`);
+    for (const s of legacySupersede) console.log(`  ✓ superseded legacy-card ${s.taskId}（分卡 ${s.siblings.length} 张）`);
     if (probe && !probe.ok) console.log(`  ✗ board-probe rc=${probe.rc}${probe.failedFaces.length ? ` faces=${probe.failedFaces.join(",")}` : ""}${probe.error ? ` — ${probe.error}` : ""}（人看板读面探针失败）`);
   }
   return probe && !probe.ok ? 1 : 0;
