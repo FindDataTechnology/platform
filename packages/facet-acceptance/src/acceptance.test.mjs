@@ -539,3 +539,62 @@ test("evaluateAcceptance: missing machine flags fail (first-round-fired, report-
     assert.equal(r.machine[0].outcome, "fail", kind);
   }
 });
+
+// ── branches the relocation rounds still left unpinned ──────────────────────
+
+test("normalizeAcceptance: array entry is rejected as a non-object", () => {
+  // The guard is `Array.isArray(item)`, not just a null check: an array entry
+  // would otherwise slip through and be reported as an unsupported kind.
+  const r = normalizeAcceptance([["post-materialized"]]);
+  assert.equal(r.errors.length, 1);
+  assert.equal(r.errors[0].code, "acceptance_entry_invalid");
+});
+
+test("normalizeCardAcceptance: file-contains with a target but no expect → error", () => {
+  const r = normalizeCardAcceptance([{ id: "f", kind: "file-contains", target: "a.txt" }]);
+  assert.equal(r.errors.length, 1);
+  assert.match(r.errors[0].error, /\(file-contains\) needs an expect string/);
+});
+
+test("normalizeCardAcceptance: non-string target on an extension kind → error", () => {
+  const r = normalizeCardAcceptance([{ id: "x", kind: "exit-code", target: 42, expect: 0 }]);
+  assert.equal(r.errors.length, 1);
+  assert.match(r.errors[0].error, /target must be a string when present/);
+});
+
+test("normalizeCardAcceptance: shared kinds precede extension kinds in output order", () => {
+  // The tier split is deliberate: shared assertions are normalized first and
+  // extension kinds are appended after them, regardless of declaration order.
+  const r = normalizeCardAcceptance([{ kind: "exit-code", expect: 0 }, { kind: "post-materialized" }]);
+  assert.deepEqual(r.assertions.map((a) => a.kind), ["post-materialized", "exit-code"]);
+  assert.deepEqual(r.assertions.map((a) => a.id), ["a1", "a2"]);
+});
+
+test("evaluateAcceptance: escalate-bounded with no escalations fact is fail, not unknown", () => {
+  // `Number.isFinite(...) && ...` makes a missing fact a FAIL — unknown is NOT
+  // the verdict for a machine flag the evidence simply never carried.
+  const r = evaluateAcceptance([{ id: "e", kind: "escalate-bounded", expect: 3 }], { facts: {} });
+  assert.equal(r.outcome, "fail");
+  assert.equal(r.machine[0].outcome, "fail");
+  assert.equal(r.unknown.length, 0);
+});
+
+test("evaluateAcceptance: judge must return literal true — truthy is fail", () => {
+  const r = evaluateAcceptance([{ id: "j", kind: "llm-judged", rubric: "r" }], {}, { judge: () => 1 });
+  assert.equal(r.outcome, "fail");
+  assert.equal(r.judged[0].outcome, "fail");
+});
+
+test("evaluateAcceptance: exit-code coerces a numeric-string fact", () => {
+  // Facts can arrive JSON-shaped; `Number(...)` on the fact is load-bearing.
+  const r = evaluateAcceptance([{ id: "x", kind: "exit-code", expect: 0 }], { facts: { exitCode: "0" } });
+  assert.equal(r.outcome, "pass");
+});
+
+test("normalizeCardAcceptance: browser-steps keeps the optional provider", () => {
+  const r = normalizeCardAcceptance([
+    { id: "b", kind: "browser-steps", steps: [{ name: "click" }], provider: "ego" },
+  ]);
+  assert.equal(r.errors.length, 0);
+  assert.equal(r.assertions[0].provider, "ego");
+});
