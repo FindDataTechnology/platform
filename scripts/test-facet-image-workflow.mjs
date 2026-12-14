@@ -67,19 +67,33 @@ const IMAGE_PUBLISH = resolve(REPO, ".github/workflows/image-publish.yml");
 const facet = loadYaml(FACET_IMAGE);
 const paas = loadYaml(IMAGE_PUBLISH);
 
-// Test 1: facet-image.yml exists and triggers on facet/**
+// The isolation predicate, extracted so the negative control below can feed it
+// mutated samples and prove the assertions actually fire on regressed data.
+function assertIsolation(facetPaths, paasIgnore) {
+  assert.ok(facetPaths.includes("facet/**"), "facet-image.yml must have paths: ['facet/**', ...]");
+  assert.ok(facetPaths.includes(".github/workflows/facet-image.yml"), "facet-image.yml must also watch its own workflow file");
+  assert.ok(!facetPaths.includes("server/**"), "facet-image.yml must NOT trigger on server/** (server/ 是 paas 面)");
+
+  assert.ok(paasIgnore.includes("facet/**"), "image-publish.yml must have paths-ignore: ['facet/**', ...]");
+  assert.ok(paasIgnore.includes(".github/workflows/facet-image.yml"), "image-publish.yml must also ignore the facet workflow file");
+  // 对照（spec「路径隔离（负例先行）」AND 半）：改 server/ 仍须照常触发 paas image。
+  assert.ok(!paasIgnore.includes("server/**"), "image-publish.yml must NOT ignore server/** — 改 server/ 仍须触发 paas 镜像（对照）");
+}
+
 console.log("Facet paths:", facet.paths);
 console.log("Paas paths-ignore:", paas.pathsIgnore);
 
-assert.ok(facet.paths.includes("facet/**"), "facet-image.yml must have paths: ['facet/**', ...]");
-assert.ok(facet.paths.includes(".github/workflows/facet-image.yml"), "facet-image.yml must also watch its own workflow file");
-
-// Test 2: image-publish.yml ignores facet/**
-assert.ok(paas.pathsIgnore.includes("facet/**"), "image-publish.yml must have paths-ignore: ['facet/**', ...]");
-assert.ok(paas.pathsIgnore.includes(".github/workflows/facet-image.yml"), "image-publish.yml must also ignore the facet workflow file");
-
-// Test 3: Verify both workflows exist
+// Test 1: both workflows parse and the isolation predicate holds on the real files.
 assert.ok(facet.paths.length > 0, "facet-image.yml must be parsed successfully");
 assert.ok(paas.pathsIgnore.length > 0, "image-publish.yml must be parsed successfully");
+assertIsolation(facet.paths, paas.pathsIgnore);
+
+// Test 2: negative control — the predicate must fire on mutated (regressed) samples,
+// so a real regression in either workflow cannot slip through as a false green.
+assert.throws(() => assertIsolation([], []), "facet paths 丢掉 facet/** 必须判红");
+assert.throws(() => assertIsolation(["facet/**"], ["facet/**", ".github/workflows/facet-image.yml"]), "facet paths 丢掉自监视键必须判红");
+assert.throws(() => assertIsolation(["facet/**", "server/**"], ["facet/**", ".github/workflows/facet-image.yml"]), "facet 车道看 server/** 必须判红");
+assert.throws(() => assertIsolation(["facet/**", ".github/workflows/facet-image.yml"], ["server/**", ".github/workflows/facet-image.yml"]), "paas paths-ignore 丢掉 facet/** 必须判红");
+assert.throws(() => assertIsolation(["facet/**", ".github/workflows/facet-image.yml"], ["**"]), "paas paths-ignore 放宽成 ** 必须判红（对照半失效）");
 
 console.log("All workflow path filter assertions passed.");
