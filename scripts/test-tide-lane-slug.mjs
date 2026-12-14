@@ -46,3 +46,34 @@ test("正例：新目录已存在时优先新目录（legacy 只做迁移桥）"
   assert.equal(res.wt, full);
   assert.equal(res.legacy, false);
 });
+
+// ── dispatch aging：久未派发的 change 追上高 pending 的 change ─────────────
+import { rankDispatchable } from "./tide-drive.mjs";
+
+test("aging：45h 未派的低 pending change 排在 1h 前派过的高 pending change 之前", () => {
+  const now = 1_800_000_000_000;
+  const items = [
+    { changeId: "busy-recent", mode: "pool", priority: 0 },
+    { changeId: "starved-old", mode: "pool", priority: 0 },
+  ];
+  const ranked = rankDispatchable(items, {
+    pendingOf: new Map([["busy-recent", 9], ["starved-old", 2]]),
+    lastLaunchedOf: new Map([["busy-recent", now - 3_600_000], ["starved-old", now - 45 * 3_600_000]]),
+    now,
+  });
+  assert.equal(ranked[0].changeId, "starved-old");
+});
+
+test("aging 负例：显式 priority 仍压过 aging（aging 只破平局与适度加急）", () => {
+  const now = 1_800_000_000_000;
+  const items = [
+    { changeId: "urgent", mode: "pool", priority: 15 },
+    { changeId: "starved", mode: "pool", priority: 0 },
+  ];
+  const ranked = rankDispatchable(items, {
+    pendingOf: new Map(),
+    lastLaunchedOf: new Map([["starved", 0]]), // never launched → max aging 10
+    now,
+  });
+  assert.equal(ranked[0].changeId, "urgent", "priority 15 > aging 上限 10");
+});

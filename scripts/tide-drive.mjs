@@ -391,10 +391,31 @@ export function laneWorktreeFor({ changeId, changeIds = [], exists = () => false
   return { slug, wt: full, legacy: false };
 }
 
-export function rankDispatchable(items, { pendingOf = new Map() } = {}) {
+export function rankDispatchable(items, { pendingOf = new Map(), lastLaunchedOf = new Map(), now = Date.now() } = {}) {
+  // Starvation guard (2026-12-14, fifth hunger shape): the static sort starved
+  // four changes FOREVER — they never appeared in a top-8 slice (low pending
+  // counts lose every tie), so `⚡ launched` count for them was literally 0.
+  // A change idle for >2h ranks as if it had +1 priority per idle hour (capped
+  // at +10: aging must beat ordinary ties, not override explicit priorities
+  // above 10). Deterministic: injected `now`.
+  const agingOf = (changeId) => {
+    const last = Number(lastLaunchedOf.get(changeId)) || 0;
+    if (!last) return 10; // never launched = maximally starved
+    const idleH = (now - last) / 3_600_000;
+    return idleH > 2 ? Math.min(10, Math.floor(idleH - 2)) : 0;
+  };
+  // After score ties, compare RAW idle time before pending count: with every
+  // old change saturating the +10 cap, falling through to pending-count
+  // re-created the original starvation (bigger changes always win). Idle
+  // hours as the first tiebreak keeps the oldest-waiting change first.
+  const idleOf = (changeId) => {
+    const last = Number(lastLaunchedOf.get(changeId)) || 0;
+    return last ? (now - last) / 3_600_000 : Number.MAX_SAFE_INTEGER;
+  };
   return [...items].sort((a, b) =>
     (MODE_RANK[a.mode] ?? 9) - (MODE_RANK[b.mode] ?? 9)
-    || (Number(b.priority) || 0) - (Number(a.priority) || 0)
+    || (Number(b.priority) || 0) + agingOf(b.changeId) - ((Number(a.priority) || 0) + agingOf(a.changeId))
+    || idleOf(b.changeId) - idleOf(a.changeId)
     || (pendingOf.get(b.changeId) ?? 0) - (pendingOf.get(a.changeId) ?? 0)
     || a.changeId.localeCompare(b.changeId));
 }
@@ -985,7 +1006,22 @@ async function main() {
   // Cross-change ordering: mode first, then the change's expedite priority
   // (tide prioritize), then pending count — see rankDispatchable.
   const pendingOf = new Map(changes.map((c) => [c.changeId, (c.cards ?? []).length]));
-  const ranked = rankDispatchable(dispatchable, { pendingOf });
+  // Last-launched per change: newest transition/claim/settle event on its
+  // cards. NOT task.created — registration fires once, so every old change
+  // would look equally starved and aging would sort nothing (first version's
+  // bug, caught on a dry-run). Missing = never launched = maximally starved.
+  const lastLaunchedOf = new Map();
+  try {
+    for (const line of sql(
+      `SELECT change_id || char(31) || MAX(at) FROM task_events e
+         JOIN task_ledger t ON t.task_id = e.task_id
+        WHERE e.kind IN ('task.transition','task.claimed','task.settled') AND t.change_id IS NOT NULL GROUP BY t.change_id`,
+    )) {
+      const [cid, at] = line.split(String.fromCharCode(31));
+      lastLaunchedOf.set(cid, Number(at) || 0);
+    }
+  } catch { /* probe failure = pre-aging order */ }
+  const ranked = rankDispatchable(dispatchable, { pendingOf, lastLaunchedOf });
   dispatchable.length = 0;
   dispatchable.push(...ranked);
 
@@ -1069,15 +1105,24 @@ async function main() {
   const rescues = filtered.filter((p) => (p.planGaps ?? []).length > 0);
   const ordinary = filtered.filter((p) => (p.planGaps ?? []).length === 0);
   const free = Math.min(ceiling, want);
-  const planned = [...rescues, ...ordinary.slice(0, Math.max(0, Math.min(limit, free) - rescues.length))];
+  const sliceCap = Math.max(0, Math.min(limit, free) - rescues.length);
+  const planned = [...rescues, ...ordinary.slice(0, sliceCap)];
+  // Silent-slice observability (2026-12-14): launches ranked beyond the free
+  // slots vanished from BOTH planned and skipped output — a change could wait
+  // forever with no trace of why (four changes had `⚡ launched` count 0 over a
+  // day). Every unscheduled launch is now a named skip.
+  const capacityDeferred = ordinary.slice(sliceCap).map((p) => ({
+    changeId: p.changeId,
+    reason: `no free slot this round (ranked beyond top ${sliceCap}; prioritise or wait)`,
+  }));
   const harness = await harnessForRound();
 
   if (asJson) {
-    console.log(JSON.stringify({ db: DB, stewardMode, harness, free, planned, skipped: [...skip, ...heldBack, ...ignitionSkips], dryRun }, null, 2));
+    console.log(JSON.stringify({ db: DB, stewardMode, harness, free, planned, skipped: [...skip, ...heldBack, ...ignitionSkips, ...capacityDeferred], dryRun }, null, 2));
   } else {
     console.log(`tide drive${stewardMode ? " (steward)" : ""}${reworkMode ? " (rework)" : ""}${firstDispatchMode ? " (first-dispatch)" : ""}: ${planned.length} launch(es), ${skip.length + heldBack.length + ignitionSkips.length} skip(s), free=${free}, harness=${harness} (per-card tiering in lane)${dryRun ? " [dry-run]" : ""}`);
     for (const p of planned) console.log(`  → ${p.changeId} (${p.mode})`);
-    for (const s of [...skip, ...heldBack, ...ignitionSkips]) console.log(`  ⊘ ${s.changeId}: ${s.reason}`);
+    for (const s of [...skip, ...heldBack, ...ignitionSkips, ...capacityDeferred]) console.log(`  ⊘ ${s.changeId}: ${s.reason}`);
   }
 
   // ── Blueprint gap scan (add-blueprint-gap-scan) ─────────────────────────────

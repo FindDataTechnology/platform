@@ -2994,6 +2994,25 @@ for (const change of changeList) {
     // cls → the gate's taskClass. An env-gated task is the device tail: its
     // acceptance still gets judged, and the verdict is downgraded to
     // env_gated_pending naming this task id (never a silent pass).
+    // Story-scenario evidence (openspec: story-evidence-binding) MUST reach
+    // PLAN cards too: the merge below used to live only on the legacy path, so
+    // a tasks.yaml change's declaration never reached the gate — every plan
+    // change stayed un-verified while its tests were green (measured
+    // 2026-12-14, tide-blueprint-evidence: 19 declared scenarios, card had 1).
+    let storyScenarios = [];
+    try {
+      const { readAcceptanceDecl, validateAcceptanceDecl } = await import("../lib/story-evidence-decl.js");
+      const decl = readAcceptanceDecl(changeDir);
+      if (decl.ok && decl.scenarios.length > 0) {
+        const { loadBlueprints } = await import("../scripts/check-product-blueprint.mjs");
+        const blueprints = loadBlueprints(repoRoot).map((b) => ({ product: b.product ?? b.rel, doc: b.doc }));
+        const v = validateAcceptanceDecl({ changeId: change, scenarios: decl.scenarios, blueprints });
+        if (v.ok) storyScenarios = decl.scenarios.map(({ story: _s, scenario: _c, ...rest }) => rest);
+        else console.error(`[tide-run-backlog] ${change}: acceptance.yaml 引用无效（plan 路径）——不并入场景判据`);
+      }
+    } catch (err) {
+      console.error(`[tide-run-backlog] ${change}: acceptance 声明读取失败（plan 路径）——按无声明继续（${err?.message ?? err}）`);
+    }
     const classForSpec = (spec) => {
       const ids = spec.acceptance.map((a, i) => (typeof a?.id === "string" && a.id.trim() ? a.id.trim() : `${spec.id}.${i}`));
       return spec.cls === "env-gated"
@@ -3017,7 +3036,9 @@ for (const change of changeList) {
         baseSha,
         branch,
         fileWhitelist: whitelist,
-        acceptance: spec.acceptance,
+        acceptance: spec.kind === "implement" && storyScenarios.length > 0
+          ? [...spec.acceptance, ...storyScenarios]
+          : spec.acceptance,
         deliverable: spec.deliverable,
         deadlineSeconds: 1800,
         taskClass: classForSpec(spec),

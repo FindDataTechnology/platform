@@ -13,8 +13,8 @@
 # 只含本文件；单侧挂链接会让 `check-product-blueprint changes --strict` 判红。
 # 故事↔change 的接线留给后续卡（补各 change proposal 的 stories: 后在此登记）。
 schema: product-blueprint/v1
-version: 7
-updated: 2026-12-12
+version: 15
+updated: 2026-12-14
 
 vision: >-
   tide 是「人给意图、机器给证据」的开发舰队：目标写成产品蓝图与用户故事，故事拆成
@@ -86,6 +86,9 @@ user_stories:
     so_that: 我不用手写每张卡，派发结果立刻能在台账里核对
     status: ready
     roles: [r-operator, r-proposer]
+    links:
+      changes:
+        - tide-blueprint-evidence
     acceptance:
       - id: A1
         given: 台账里已有任意一个波次（tide status --json 的 waves[].waveId）
@@ -201,6 +204,9 @@ user_stories:
     i_want: 证据（verify 笔记、gate 事件）落在这个 change 自己的目录与台账里，tide admit 直接读
     so_that: 审阅一个 change 时证据是同一条链上的文件与行，不用翻聊天记录或临时目录
     status: ready
+    links:
+      changes:
+        - tide-blueprint-evidence
     roles: [r-verifier, r-steward]
     acceptance:
       - id: A1
@@ -241,6 +247,7 @@ user_stories:
     roles: [r-operator, r-proposer]
     links:
       changes:
+        - tide-blueprint-evidence
     acceptance:
       - id: A1
         given: 仓内 product-blueprints/*.yaml（含本文件）
@@ -323,7 +330,328 @@ user_stories:
         given: 快照门槛套任一红
         when: 跑 reader 判词
         then: "全部等 ci 卡 blocked（门槛套不可绕过）；schedule 触发红的排除仅限非门槛套"
+
+  - id: us-tide-aging-no-starvation
+    title: 久未派发的 change 不会被永远挤在容量之外
+    as_a: 操作者
+    i_want: 每个在途 change 都有确定的排队位置与可见状态——久未派发会被排序老化追上，本轮发不出的名字也要出现
+    so_that: 不存在「一天零派发还无人知晓」的 change（实测 2026-12-14：四个 change 的 launched 计数为 0，且 slice 静默丢弃让它们不出现在任何输出）
+    status: ready
+    roles: [r-operator]
+    links:
+      changes: 
+        - tide-blueprint-evidence
+    acceptance:
+      - id: A1
+        given: 两个同 mode 的 change，A 的最近卡片活动在 45 小时前、B 在 1 小时前
+        when: 运行 rankDispatchable（drive 的排序纯函数）
+        then: "A 排在 B 之前；negative：显式 priority 15 的 change 仍压过 aging 上限 10"
+      - id: A2
+        given: 某轮 free 槽少于候选 launch 数
+        when: 读该轮 drive 输出的 skip 列表
+        then: "每个未发车的 changeId 都以「no free slot this round」具名出现，不存在只在 planned/skipped 之外消失的 launch"
+
+  - id: us-tide-supersede-retires-ghosts
+    title: 被分卡取代的旧形态卡自动退役，且不得误伤活卡
+    as_a: 操作者
+    i_want: change 有了 tasks.yaml 分卡后，旧的整 change 卡与 review/verify 占位卡自动 cancelled 并留审计事件；退役判据只认 plan 编号行
+    so_that: 幽灵卡不再永久排在队列里等一个永远不来的派发（实测积压 12 张），也不会把还在等派发的唯一实施卡误退役
+    status: ready
+    roles: [r-operator]
+    links:
+      changes:
+        - tide-legacy-card-supersede
+        - tide-blueprint-evidence
+    acceptance:
+      - id: A1
+        given: 一个 change 同时有 plan 编号卡（--1.1 等）与 legacy 占位卡（--review/--verify）在 queued
+        when: 运行 tide inspect --apply
+        then: "占位卡转 cancelled 且写 task.legacy_card_superseded 事件（载荷含兄弟分卡 id）；同 change 的 plan 卡状态不变"
+      - id: A2
+        given: 一个没有 tasks.yaml 的 legacy change（分卡只有它自己的 --review/--verify 占位）
+        when: 运行 tide inspect --apply
+        then: "该 change 的任何卡都不退役（dry-run 实测：第一版规则会把 ignition 五张 change 的唯一实施卡误退役——此负例 MUST 保持绿）"
+
+  - id: us-tide-judge-file-reachable
+    title: 判官卡引用的仓内文件必须有实施卡能造出来
+    as_a: 提案岗 / 审核岗
+    i_want: plan 校验时，verify/review 卡 acceptance 里点名的仓内路径必须被某张 implement 卡声明覆盖，或文件已存在；缺失以具名 warning 出现在派发日志
+    so_that: 判据永远不会落在没人被允许创建的文件上（实测一晚两发：3.1 verify 跑无主脚本，白烧两轮判官）
+    status: ready
+    roles: [r-proposer, r-reviewer]
+    links:
+      changes: 
+        - tide-blueprint-evidence
+        - tide-blueprint-evidence
+    acceptance:
+      - id: A1
+        given: 一个 plan 的 verify 卡 acceptance 引用 scripts/foo.mjs，而所有 implement 卡的 files 都不覆盖它、该文件也不存在
+        when: 加载该 plan
+        then: "warnings 含 judge_file_undeclared 且 taskId 指向那张 verify 卡；plan 本身不被拒绝（warn 级，不墙死在途 change）"
+      - id: A2
+        given: 同一形态但某张 implement 卡声明了 scripts/ 目录（或文件已存在）
+        when: 加载该 plan
+        then: "warnings 为空——判据有区分度，不是恒绿也不是恒红"
+
+  - id: us-tide-browser-evidence-local-and-cloud
+    title: 浏览器验收在本地与云端各跑一遍，截图视频按 owner/run 组织且看板可见
+    as_a: 验证岗 / 操作者
+    i_want: browser-steps 判据可指定本地 steel（127.0.0.1:9223）或云端浏览器；证据文件按 <owner>/<runId>/step-N.png 存储，Tide Board 的证据列能直接看到缩略图
+    so_that: 前端类 change 的验收不是一句「我看过了」，而是可点开、可复核、可归档的像素证据
+    status: ready
+    roles: [r-verifier, r-operator]
+    links:
+      changes:
+        - tide-blueprint-evidence
+    acceptance:
+      - id: A1
+        given: 一张带 browser-steps 判据的卡（goto/assertText/screenshot 三步）
+        when: 用本地 steel 跑验收
+        then: "FACET_EVIDENCE_DIR 下出现 <owner>/<runId>/step-N.png（>100KB），task.gate checks[].evidence 指向同一路径，且 GET /api/tide/evidence?path=<rel> 返回 200 与该字节数"
+      - id: A2
+        given: 同一张卡的云端浏览器通道
+        when: 通过 broker /api/browser/run 跑一次
+        then: "证据同样落盘、同样在看板证据列可见——两条通道的证据形态一致（本地优先，云端作对照）"
+
+  - id: us-tide-reader-judges-what-matters
+    title: CI 判官按交付面与触发面判——等待不是红，无关面不挡卡
+    as_a: 操作者
+    i_want: 快照绿判据只认 push/workflow_dispatch 触发的套件；ci-wait 行不计入 escalate streak；merge 占位卡不参与自身判词
+    so_that: 全仓判词不被 nightly 的无关红冻结（实测 52 卡冻结整晚），健卡的等待不会被 escalate 冻死，admit 也不会等一张自己判自己的卡
+    status: ready
+    roles: [r-operator]
+    links:
+      changes:
+        - fix-ci-ci-20261214
+        - tide-ci-snapshot-tiering
+        - tide-blueprint-evidence
+    acceptance:
+      - id: A1
+        given: 一个 commit 的 check-runs 同时含 push 触发的全绿套件与 schedule 触发的红 workflow
+        when: reader 计算快照绿状态（filterSnapshotRuns）
+        then: "该快照判绿、ci-wait 卡重判；schedule 红不进判据；unknown 事件保守包含（不得静默收窄）"
+      - id: A2
+        given: 一张卡的 wave_reviews 尾部是若干「仅缺 ci」的 block 行
+        when: 计算 verdict streak
+        then: "这些等待行既不延长也不打断 streak——纯 ci-wait 的 streak 为 0"
+
+  - id: us-tide-worktree-per-change
+    title: 每条 lane 一棵独立树，slug 不截断、merge 中的树先收尾再交付
+    as_a: 实施岗 / 主理人
+    i_want: lane 工作树按 change 全名隔离；提交交付时若树停在 merge 态先收尾 merge；GIT_* 环境不污染真实仓
+    so_that: 两条 lane 不会在同一棵树上互写对方文件，交付提交不会因 partial-commit 非法而永远失败，测试 fixture 不会把真实仓清空
+    status: ready
+    roles: [r-worker, r-steward]
+    links:
+      changes: 
+        - tide-blueprint-evidence
+        - tide-blueprint-evidence
+    acceptance:
+      - id: A1
+        given: 两个日期后缀 change（fix-ci-ci-20261213 / -20261214）
+        when: 各自起 lane
+        then: "worktree 路径与分支互不相同（slug 不截断）；负例：旧 14 字符截断让两者同树互污（实测）"
+      - id: A2
+        given: lane 树停在 merge 态（MERGE_HEAD 存在、冲突已解）
+        when: collector 提交交付
+        then: "先收尾 merge 再提交；冲突未解时返回 merge_conflicts_unresolved 而非 git_failed；GIT_DIR 注入下测试不得写真实仓（实测事故的负例）"
+
+  - id: us-tide-fleet-observable
+    title: 舰队健康一屏可读——派发、闸、证据、磁盘都在看板上有读数
+    as_a: 操作者
+    i_want: 打开 Tide Board 就能看到 done 流速、队列分布、快照状态、lane 占用、证据缩略图与最近的闸红，不用进终端
+    so_that: 无人值守时「有没有卡住」由看板回答，而不是靠某个会话的巡检报告
+    status: ready
+    roles: [r-operator]
+    links:
+      changes:
+        - tide-blueprint-evidence
+    acceptance:
+      - id: A1
+        given: 本机台账有 ≥1 个波次
+        when: GET /api/tide/tasks 与 /api/tide/evidence（任意已存在证据路径）
+        then: "tasks 返回逐卡 changeId/status/gateVerdict/gateMissing；证据路径返回 200 与文件字节；看板页面渲染出「我的团队」标题与 >500 行卡列表"
+      - id: A2
+        given: 快照红且已由 reader 立 fix-ci 卡
+        when: 读看板或 tide list --status queued
+        then: "fix-ci-<workflow>-<date> 的卡在列且能追到 run 链接——判官红不漏成空白"
+
+  - id: us-tide-env-gated-has-exit
+    title: 环境门卡有确定的出口——真机轮来临时按登记清单兑现，而不是各自挂空
+    as_a: 操作者
+    i_want: 只剩环境门尾巴的卡（真机/集群/线上判据）要么由 env-round 通道承接，要么在登记清单里具名等待；每个 env-gated change 都能答出「谁在等它、等到什么就放行」
+    so_that: 8 个全 env-gated 的在途 change 不再是治理盲区（它们连台账行都没有），也不会被误当成普通卡反复派发空转
+    status: ready
+    roles: [r-operator, r-verifier]
+    links:
+      changes:
+        - tide-reader-env-gated-coverage
+        - tide-needs-gate-env-gated
+    acceptance:
+      - id: A1
+        given: 一个 change 的开放任务全部是环境门（如 facet-mobile-dispatch）
+        when: 运行 tide drive --first-dispatch 与 tide env-round <taskId>
+        then: "ignition 以具名 skip（legacy change with only env-gated open tasks）出现而非静默消失；env-round 对已登记卡的尾巴可执行并留下 gate 证据"
+      - id: A2
+        given: 一张 env_gated_pending 的 verify 卡
+        when: 真机/集群证据补入后重跑 tide-regate --role verifier
+        then: "卡从 env_gated_pending 转 pass 或明确的 block（不滞留）；对照负例：证据缺位时必须保持 env_gated_pending，不得折算 pass"
+
+  - id: us-tide-subscribe-not-poll
+    title: 值守是订阅事件——watch --follow 与定时读者，而不是 sleep 后查一次
+    as_a: 操作者 / 值守岗
+    i_want: 等一件事发生时用 tide watch --follow / tail -F / kubectl rollout status 挂事件流；每个「定时读者」（reader/inspect/archive-sweep）都有探针证明它真被定时唤醒
+    so_that: 流水线没有心跳时能被立刻发现（「有闸无读者」是今晚反复出现的缺陷形态），而不是靠某个会话定时巡检
+    status: ready
+    roles: [r-operator]
+    links:
+      changes: []
+    links:
+      changes:
+        - tide-subscribe-archive-notes-tests
+    acceptance:
+      - id: A1
+        given: 一个正在推进的波次
+        when: 运行 tide watch --follow --json
+        then: "事件按 at 递增逐条流出（GD listTaskEventsSince 语义）；断开重连后从游标续上，不丢不重"
+      - id: A2
+        given: 任一「定时读者」（tide-ci-reader / tide-inspect / tide-archive-sweep）
+        when: 检查其调度（launchd/launcher 拍数）与健康落点
+        then: "调度间隔可读、最近一次运行时间可查、失败会出现在看板或告警面——读者缺席时判据变红而不是静默"
+
+  - id: us-tide-half-landed-recoverable
+    title: 半落地的交付有确定的修复路径——pair-repair 把对面仓的缺口补齐或明确拒绝
+    as_a: 主理人 / 操作者
+    i_want: 跨仓 change 只落地一半时（本仓合了、对面仓没合），tide pair-repair 能列出对面缺口、生成可执行修复清单，或在不可修复时明确拒绝并点名人工动作
+    so_that: half-landed 不再靠人拍脑袋判断「还差什么」，也不会被误当成已完成静默放行
+    status: ready
+    roles: [r-steward, r-operator]
+    links:
+      changes:
+        - tide-blueprint-evidence
+    acceptance:
+      - id: A1
+        given: 一个声明了跨仓交付的 change，本仓已合、对面仓无对应提交
+        when: 运行 tide pair-repair <changeId> --json
+        then: "输出对面仓的缺口清单（repo / 需要补的 commit 或文件），exit 非零；负例：两侧齐全时 exit 0 且零缺口"
+
+  - id: us-tide-wave-close-recoverable
+    title: 波次收口与异常波次可回收——wave close 有活性判定，孤儿波次可被 inspect 清理
+    as_a: 操作者
+    i_want: 关闭波次前检查 runner 是否真的停了（不得关掉活波次）；异常残留的波次（幽灵 running / 泄漏 claim）由 inspect --apply 回收并留事件
+    so_that: 波次台账不会越积越脏（今晚修了 orphan session、stale offered、budget leak 三种），关闭动作也不会误伤在跑的 lane
+    status: ready
+    roles: [r-operator]
+    links:
+      changes:
+        - tide-blueprint-evidence
+    acceptance:
+      - id: A1
+        given: 一个仍有活跃 runner 的波次
+        when: 运行 tide wave close <waveId>
+        then: "拒绝关闭并点名仍在跑的 change（WAVE_CLOSE_RUNNER_ALIVE）；runner 全停后同一命令成功"
+      - id: A2
+        given: 一个含 orphan running 卡 / 泄漏 budget 行 / stale offered 卡的旧波次
+        when: 运行 tide inspect --apply
+        then: "三类残留各自被回收并写具名事件（task.orphan_reclaimed / task.budget_leak_closed / task.stale_offered_reclaimed），计数在输出里"
+
+  - id: us-tide-archive-when-done
+    title: 完成的 change 自动归档，不靠人记得——archive-sweep 按「卡全终态 + strict 过」判定
+    as_a: 操作者
+    i_want: 一个 change 的所有卡都到终态且 openspec strict 过时，归档泵自动备份并把目录移入 archive/，在途数随之下降
+    so_that: 「完成」不止于卡 done——归档是最后一公里（实测一天 20 个目录卡全终态却挂在在途，吞掉在途数的可读性）
+    status: ready
+    roles: [r-operator]
+    links:
+      changes: []
+    links:
+      changes:
+        - tide-subscribe-archive-notes-tests
+    acceptance:
+      - id: A1
+        given: 一个卡全 done/cancelled 且 openspec validate --strict 通过的 change
+        when: 跑 tide-archive-sweep --apply
+        then: "openspec/changes/archive/<date>-<changeId>/ 出现（备份先于移动）；同 change 的台账露出「已归档」读数；负例：仍有非终态卡时拒归档并给 reason"
+
+  - id: us-tide-dispatch-log-truthful
+    title: 派发日志说的就是真发生的——launched/planned/skipped 三面一致且可对账
+    as_a: 操作者 / 值守岗
+    i_want: drive 每拍的输出（launch 几条、skip 为什么、free 槽几位）能与台账（新卡 created、session_budget 开启）逐条对上；写「launched」的行必须真有进程
+    so_that: 排查「为什么没派」时信日志而不是猜（今晚第五饥饿形态就是 slice 静默丢弃让日志说谎）
+    status: ready
+    roles: [r-operator]
+    links:
+      changes:
+        - tide-blueprint-evidence
+    acceptance:
+      - id: A1
+        given: 一轮 drive 输出「N launch(es)」
+        when: 对照该轮时段的 session_budget 开启行与 task.created 事件
+        then: "N 与两者一致（容差：并发拍重叠按时间窗口裁）；不存在输出 launched 但无进程的条目"
+
+  - id: us-tide-notes-evidence-hygiene
+    title: 证据笔记不无限增殖——lane 的 verify 笔记按卡收敛，归档时留在 change 目录
+    as_a: 操作者
+    i_want: 每张卡的 verify 笔记落在这个 change 的 notes/ 下、按时间戳命名；重复轮次产生的过期笔记在归档时保留在归档副本里，不阻塞工作树（实测单 lane 282 个 verify-*.md 撑大磁盘）
+    so_that: 证据可追溯但不膨胀——工作树卫生与证据完整两者兼得
+    status: ready
+    roles: [r-verifier, r-operator]
+    links:
+      changes: []
+    links:
+      changes:
+        - tide-subscribe-archive-notes-tests
+    acceptance:
+      - id: A1
+        given: 一个跑过多轮的 change
+        when: 列其 notes/ 与台账 task.gate 事件
+        then: "每份 verify-<ts>.md 有对应的 gate 事件（或明确标注为历史存档）；同卡同轮不出现内容相同的两份"
+
+  - id: us-tide-card-lifecycle-intervention
+    title: 卡的生命周期可人工干预——取消留审计、复活原位、追问续会话、落点可对账
+    as_a: 操作者
+    i_want: 对任意卡 tide cancel（写明理由入台账）/ tide requeue（原位复活并清残留 claim）/ tide ask（对跑过的 worker 续问一句）/ tide reconcile（台账与仓库落点对账：archived→done，elsewhere/superseded/orphaned 逐条列出）
+    so_that: 卡不是只能等流水线自己走——出问题时人有确定的四个动词，每个动作都有台账痕迹且不伪造结论
+    status: ready
+    roles: [r-operator]
+    links:
+      changes:
+        - tide-blueprint-evidence
+    acceptance:
+      - id: A1
+        given: 一张 queued/blocked 的卡
+        when: 运行 tide cancel <taskId> --reason "..." 然后 tide requeue <taskId>
+        then: "cancel 后状态 cancelled 且 task.cancelled 事件携带理由；requeue 后回 queued 且原 claim 被清理（不残留 active claim）"
+      - id: A2
+        given: 台账里存在已归档 change 的行与仓库实际目录不一致的场景
+        when: 运行 tide reconcile --json
+        then: "逐条列出 archived→done 的修正与 elsewhere/superseded/orphaned 分类；--apply 只改台账不改仓库，且每处改动有事件"
+
 history:
+  - version: 15
+    date: 2026-12-14
+    note: blueprint-drives-itself 与 evidence-per-change 挂 tide-blueprint-evidence（场景 19 条/14 故事）。无承载故事剩 3 条（watch 订阅 / archive-sweep / notes 卫生——机制在但尚无测试，需实施岗补测试后才能绑）。
+  - version: 14
+    date: 2026-12-14
+    note: 再挂 5 条已实现的故事到 tide-blueprint-evidence（pair-repair 22 例 / tide CLI 32 例 / inspect 6 例 / drive 日志面）——场景声明扩到 17 条/12 故事。无承载故事的从 10 降到 5。
+  - version: 13
+    date: 2026-12-14
+    note: 最后一条领域故事 us-tide-card-lifecycle-intervention——cancel/requeue/ask/reconcile 四个干预动词收进蓝图；至此全部 CLI 动词（status/budget/list/show/events/watch/admit/review-state/dispatch/ask/cancel/requeue/wave/pair-repair/env-round/reconcile/blueprint/drive/inspect/pool/prioritize）在 26 条故事中均有覆盖。
+  - version: 12
+    date: 2026-12-14
+    note: fleet-observable 与浏览器证据两条故事的 links 挂 tide-blueprint-evidence（场景声明扩到 12 条/7 故事——board 21 例与 evidence-route 8 例作为判据对象）。
+  - version: 11
+    date: 2026-12-14
+    note: 覆盖补全第二批（用户「让 tide 覆盖系统的所有领域」）——六个此前无故事的领域面：订阅不轮询（watch/定时读者）/ 半落地 pair-repair / 波次收口与异常回收 / 完成即归档 / 派发日志如实 / 笔记证据卫生。全部有仓内实现可指（watch、pair-repair、wave close、archive-sweep、drive 日志三面、notes 收敛），判据均为可跑命令。
+  - version: 10
+    date: 2026-12-14
+    note: 新增 us-tide-env-gated-has-exit（finddata-39 建议）——8 个全 env-gated 的在途 change 共有一条出口故事，判据=ignition 具名 skip + env-round 可执行 + gate 终态可结转；挂 tide-reader-env-gated-coverage / tide-needs-gate-env-gated 双侧。
+  - version: 9
+    date: 2026-12-14
+    note: 新故事挂上承载 change tide-blueprint-evidence（acceptance.yaml 场景声明把 5 条新故事的判据绑到本夜已绿的回归测试，真判官岗跑一轮后故事结转 verified）——用户定调「实现 tide 的蓝图」的第一步。
+  - version: 8
+    date: 2026-12-14
+    note: 覆盖补全（用户 12-14 定调「让 tide 覆盖系统所有领域」）+ 修复 v7 遗留的空 links.changes；新增七条故事：排序老化反饥饿 / 幽灵卡退役不误伤 / 判官文件可达 / 本地+云端浏览器证据 / 判官按交付面与触发面判 / lane 独立树与 merge 收尾 / 舰队一屏可读——全部来自 12-14 通夜实证的机制面
   - version: 1
     date: 2026-12-12
     note: 首版：把 tide 的派发/实施/验证/合并准入/台账/证据/预算/蓝图自驱八组承诺写成用户故事，判据全部指向现存命令与台账查询
