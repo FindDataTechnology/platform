@@ -45,6 +45,15 @@ no-idle-spin-rounds，四路径全覆盖后仍复现）。修：planPath 优先*
 
 两层都过还红，才是真复发。此即「修了没用先算三时间戳」的完整版。
 
+## 对偶结构：四抽屉（正向：刷新面）× 四守卫面（反向：跳过面）
+
+- 四抽屉 = register / reclaim / skip / needs-offer——每条碰既有行的路径都挂
+  refresh（行内 card 对齐 yaml）。
+- 四守卫面 = pool / skip / needs-offer / rework——每条会派 lane 的路径都先过
+  「树未变 ∧ 目标 blocked/等待」的跳过判据（rework 面 2026-12-14 补齐：
+  implementIds 排除 cancelled + 空 redo skip，20 拍 19 次零工作 lane 实证）。
+- 新增任何「碰行」或「派 lane」路径时，两面对称补齐，缺一即漏。
+
 ## 责任钢要（写测试时背）
 
 - 任何「等待/跳过」类判据：问清 **MUST NOT 跳过的条件**（真红不得当等待）。
