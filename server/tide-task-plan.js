@@ -974,7 +974,15 @@ export function mergeGateFor({ changeId, tasks = [], reviews = [], recordEvent =
   for (const t of review) {
     const row = latestReviewFor(reviews, t.taskId);
     const verdict = row?.verdict ?? null;
-    evidence.review.push({ taskId: t.taskId, verdict, reasons: row?.reasons ?? [] });
+    // reasons 截断到审计摘要（每条 ≤160 字符）：全文已在 wave_reviews 行里，
+    // 而 drive 每拍对每个 change 跑 admit——不裁就是 65MB/天的事件膨胀
+    // （2026-12-14 实测 66k 条、单条最大 5.7KB）。spec 要求事件「含 missing
+    // 与 evidence」，taskId+verdict+摘要满足留痕；全文不丢，去 wave_reviews 读。
+    evidence.review.push({
+      taskId: t.taskId,
+      verdict,
+      reasons: (row?.reasons ?? []).map((r) => (typeof r === "string" && r.length > 160 ? `${r.slice(0, 160)}…` : r)),
+    });
     if (verdict !== "pass") missing.push(`${t.taskId}:review`);
   }
 
