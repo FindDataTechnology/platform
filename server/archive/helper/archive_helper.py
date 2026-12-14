@@ -101,9 +101,22 @@ def rsa_decrypt_random_key(encrypt_random_key: str, key_path: str = "") -> str:
     # 解出来的是密钥文本（base64 的 ASCII）。不做二次 base64 解码：
     # SDK 的 DecryptData 期望的就是这串文本。
     try:
-        return proc.stdout.decode("utf-8").strip()
+        key_text = proc.stdout.decode("utf-8", "strict").strip()
     except UnicodeDecodeError as exc:
         raise RsaDecryptError(f"RSA 解密结果不是文本：{exc}") from exc
+
+    # OpenSSL ≥3.2 默认 implicit rejection：错配的私钥不报错（rc=0），而是
+    # 返回与模长同长的伪随机字节——不校验就会把垃圾当 AES 密钥交出去，现场
+    # 表现为「每条消息都解密失败」（正是本函数开头的警告形态）。密钥的合法
+    # 形态是 base64 文本（最多 32 字节）；长度长期望也兜住「错钥恰好可打印」
+    # 的小概率。CI 实测（2026-12-14）：本机 openssl 错钥 rc=1、runner 上
+    # rc=0 返回垃圾，同一测试两个世界。
+    import re as _re
+    if not key_text or not _re.fullmatch(r"[A-Za-z0-9+/=_-]{8,64}", key_text):
+        raise RsaDecryptError(
+            "RSA 解密结果不像密钥文本（公钥/私钥不配对，或 openssl 隐式拒绝返回了随机字节）"
+        )
+    return key_text
 
 
 class Slice(Structure):

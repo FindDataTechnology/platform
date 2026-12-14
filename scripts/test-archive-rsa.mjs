@@ -198,3 +198,39 @@ test("Node 侧把 9005/9006 翻成具名异常（不是通用协议错误）", a
   // 其余错误仍然是通用协议错误，不猜含义
   assert.equal(classify(1099, "其他").name, "SdkProtocolError");
 });
+
+// CI 实测（2026-12-14，1b2dec483/afad14570 shard6）：OpenSSL ≥3.2 的
+// implicit rejection 让错配私钥返回 rc=0 + 伪随机字节——本机 openssl 4.1
+// 错钥会 rc=1，同一测试在本地绿、runner 红。判据必须自己造出「rc=0 返回
+// 垃圾」的世界：假 openssl 输出 256 字节随机二进制。
+test("openssl 隐式拒绝（rc=0 返回垃圾）→ 具名 RSA 失败，不得把垃圾当密钥", () => {
+  const fakeBin = mkdtempSync(path.join(tmpdir(), "fake-openssl-"));
+  const fake = path.join(fakeBin, "openssl");
+  // 256 字节随机二进制（含非 UTF-8），模拟 implicit rejection 的伪随机输出。
+  writeFileSync(fake, "#!/bin/sh\nexec python3 -c 'import sys,os; sys.stdout.buffer.write(os.urandom(256))'\n", { mode: 0o755 });
+  withKey((keyPath) => {
+    const r = py(
+      `import archive_helper as h
+try:
+    print(h.rsa_decrypt_random_key(${JSON.stringify(TEST_CIPHER_B64)}, ${JSON.stringify(keyPath)}))
+except h.RsaDecryptError as e:
+    print("RSA_FAILED:", e)
+`,
+      [],
+      { PATH: `${fakeBin}:${process.env.PATH}` },
+    );
+    assert.equal(r.code, 0, r.err);
+    assert.ok(r.out.includes("RSA_FAILED"), `隐式拒绝必须判 RSA 失败：${r.out} ${r.err}`);
+    // 正例对照：同样的假 openssl 若输出合法密钥文本，必须照常解出。
+    writeFileSync(fake, `#!/bin/sh\nprintf '%s' '${TEST_AES_KEY}'\n`, { mode: 0o755 });
+    const ok = py(
+      `import archive_helper as h
+print(h.rsa_decrypt_random_key(${JSON.stringify(TEST_CIPHER_B64)}, ${JSON.stringify(keyPath)}))`,
+      [],
+      { PATH: `${fakeBin}:${process.env.PATH}` },
+    );
+    assert.equal(ok.code, 0, ok.err);
+    assert.equal(ok.out.trim(), TEST_AES_KEY);
+  });
+  rmSync(fakeBin, { recursive: true, force: true });
+});
