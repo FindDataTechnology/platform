@@ -106,7 +106,7 @@ import {
   taskCardPackOf,
 } from "../server/tide-task-plan.js";
 import { isEntrypoint } from "./lib/entrypoint.mjs";
-import { tierHarnessForCard } from "./lib/harness-tiering.mjs";
+import { tierHarnessForCard, turnDeadlineMsFor, cardTierInputOf } from "./lib/harness-tiering.mjs";
 import { rolePreferenceFor } from "./lib/role-preference.mjs";
 // The wave's env-gated tail list outlives the wave: exported at close time into
 // the ledger face so `tide env-round --tails` can answer "what is still owed?"
@@ -3461,18 +3461,14 @@ function isStewardTask(task) {
  */
 function resolveCardHarness(task) {
   const tide = task?.card?.source?.tide ?? {};
-  const declared = typeof tide.harness === "string" && tide.harness.trim() ? tide.harness : null;
+  const { acceptance, files, declared } = cardTierInputOf(task);
   const rolePref = rolePreferenceFor({
     role: tide.role ?? ROLE_AGENTS[ROLE] ?? null,
     declaredHarness: declared,
     declaredModel: tide.model ?? null,
     config: harnessConfig,
   });
-  const tiered = tierHarnessForCard({
-    acceptance: Array.isArray(tide.acceptance) ? tide.acceptance : (task?.card?.acceptance ?? []),
-    files: Array.isArray(tide.files) ? tide.files : (task?.[TASK_FIELDS.fileWhitelist] ?? []),
-    declared,
-  });
+  const tiered = tierHarnessForCard({ acceptance, files, declared });
   const final = tiered.via === "declared" || tiered.harness === "claude"
     ? tiered
     : rolePref.harness
@@ -4121,11 +4117,10 @@ for (const task of toDispatch) {
           workbenchRef: task.repo,
           workbenchHolder: dispatchAgent,
           heartbeatMs: 5000,
-          turnDeadlineMs: (() => {
-            const fallback = ({ claude: 40, doubao: 20 })[resolvedHarnessName] ?? 20;
-            const n = Number(arg("turn-deadline-ms", String(fallback * 60 * 1000)));
-            return Number.isFinite(n) && n > 0 ? n : fallback * 60 * 1000;
-          })(),
+          // 死线跟生效 harness（add-harness-tiering Requirement 2）：这里原先读
+          // 轮级 resolvedHarnessName——同一轮里记账已经按卡（cardExec.harness），
+          // 死线还跟轮走，分层判成 claude 的卡会按 doubao 的 20min 钟被砍死。
+          turnDeadlineMs: turnDeadlineMsFor(resolveCardHarness(task).harness, arg("turn-deadline-ms", null)),
           openspecRoot: path.join(repoRoot, openspecRoot),
           probe: scopedProbe,
           // The lane that produced the evidence. A plan card's kind names it;
