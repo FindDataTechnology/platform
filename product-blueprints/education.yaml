@@ -51,7 +51,7 @@
 #   node scripts/check-product-blueprint.mjs --strict product-blueprints/education.yaml
 
 schema: product-blueprint/v1
-version: 2
+version: 3
 updated: 2026-12-15
 
 vision: >-
@@ -261,7 +261,87 @@ user_stories:
         when: 智能体按 license=cc0_pd 检索同一方向
         then: 目标行为——结果全部为 cc0_pd、每条带 source_url/ingested_at，空集返回明确的空结果 reason 而非静默成功；无回执，本场景不可判过
 
+  # ── 检索与来源面（2026-12-15 补：dossier quickstart 的按学科检索、来源回访
+  #    形态与许可层先判后用的负例此前无故事）────────────────────────────
+
+  - id: us-edu-quickstart-subject-search
+    title: quickstart 一句话按学科检索许可素材
+    as_a: 教师
+    i_want: 说一句「检索初中物理的许可素材」就拿到素材与许可层
+    so_that: 第一次使用不用学检索语法
+    status: ready
+    roles: [r-teacher, r-agent]
+    domains: [education]
+    acceptance:
+      - id: acc-edu-qs-1
+        given: dossier.quickstart 的 demo 语句（domains.json education）
+        when: 按 demo 提问
+        then: 返回初中物理相关素材，每条带来源与许可层（outcomes 第一条三字段形态）
+      - id: acc-edu-qs-2
+        given: 检索某学科无命中素材
+        when: 按同一入口检索
+        then: 明确说无命中并给出相邻学科或放宽建议，不返回不相关素材充数
+
+  - id: us-edu-source-recheck
+    title: 每条素材的来源可回访，采集时间与当前可区分
+    as_a: 教师
+    i_want: 从素材详情里直接回访原站，并看到采集时间
+    so_that: 引用前能核实现状，不用把编目时的快照当现状
+    status: draft
+    roles: [r-teacher, r-steward]
+    domains: [education]
+    acceptance:
+      - id: acc-edu-src-1
+        given: 任一条素材详情（three-fields 故事的上游数据）
+        when: 点来源链接
+        then: 到达原站该素材页，且详情同时显示采集时间
+      - id: acc-edu-src-2
+        given: 原站已下架该素材
+        when: 回访
+        then: 编目记录明确标注不可回访（保留采集时间与当时元数据），不伪装仍在架
+
+  - id: us-edu-license-deny-negative
+    title: 非公版素材被请求正文时明确拒绝
+    as_a: 主理人
+    i_want: 有人对商业平台素材请求全文时，系统明确拒绝并给外链
+    so_that: 「只存元数据与外链不取正文」的边界（boundaries 第一条）有可判负例
+    status: draft
+    roles: [r-steward, r-agent]
+    domains: [education]
+    acceptance:
+      - id: acc-edu-den-1
+        given: 某素材属商业平台且只编目了元数据（us-edu-commercial-metadata-only）
+        when: 请求该素材正文/全文
+        then: 明确拒绝并返回原平台外链，不返回任何正文片段
+      - id: acc-edu-den-2
+        given: 任一商业平台素材
+        when: 检查编目存储
+        then: 只有元数据与外链字段，正文/全文列为空或不存在
+
+  - id: us-edu-agent-anonymous-readonly
+    title: 匿名 MCP 只读——写入与订阅类调用被拒
+    as_a: AI agent
+    i_want: 经匿名只读 MCP 只能读；尝试写入或改订阅时收到明确拒绝
+    so_that: 无凭据的 agent 也能安全接上同一份记录（outcomes 第二条）
+    status: draft
+    roles: [r-agent, r-steward]
+    domains: [education]
+    acceptance:
+      - id: acc-edu-aro-1
+        given: 匿名只读 MCP 端点
+        when: 调用检索与详情工具
+        then: 返回与网页同一份素材记录（与 us-edu-agent-mcp-same-records 一致）
+      - id: acc-edu-aro-2
+        given: 同一端点
+        when: 调用任何写入/订阅/删除类工具
+        then: 明确拒绝（工具不存在或 403），数据无变化
+
+
 history:
+  - version: 3
+    date: 2026-12-15
+    note: >-
+      补 4 条检索与来源面故事（quickstart 学科检索 / 来源回访 / 正文拒绝负例 / 匿名只读负例），锚 dossier quickstart 与 boundaries 第一条。depthGap 6→2。
   - version: 2
     date: 2026-12-15
     note: 深度增补 4 条故事（deepen-education 载体，depthGap 10→6）；lane 交付未提交，coordinator 收编。
