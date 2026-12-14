@@ -517,9 +517,24 @@ export async function dispatchTask({
   let timedOut = false;
   try {
     if (heartbeatMs > 0) {
+      let heartbeatErrors = 0;
       heartbeatTimer = setInterval(() => {
-        const beat = heartbeatTask(taskId, { agent, claimId: claimed.claim.claimId, now: Date.now() });
-        if (beat.ok) heartbeatCount += 1;
+        // A heartbeat is best-effort by nature. An uncaught throw inside a timer
+        // callback takes the WHOLE process down — measured 2026-12-15: a
+        // transient `SqliteError: database is locked` (busy_timeout exhausted
+        // under concurrent writers) killed the lane ~2ms after admit, three
+        // times, tripping the immediate-death cap and freezing the card. Log
+        // the first few failures, keep the turn alive; a real lease expiry
+        // surfaces through the gate, not through a crashed timer.
+        try {
+          const beat = heartbeatTask(taskId, { agent, claimId: claimed.claim.claimId, now: Date.now() });
+          if (beat.ok) heartbeatCount += 1;
+        } catch (err) {
+          heartbeatErrors += 1;
+          if (heartbeatErrors <= 3) {
+            console.error(`[tide-dispatch] ${taskId}: heartbeat failed (${err?.code ?? err?.message ?? err}) — continuing; lease expiry will surface at the gate`);
+          }
+        }
       }, heartbeatMs);
       heartbeatTimer.unref?.();
     }

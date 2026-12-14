@@ -492,3 +492,17 @@ test("CLI 探针分隔符可切：tab 保留、char(31) 随平台变形（缺陷
   const ctl = run(31);
   assert.ok(ctl === "a^_b" || ctl === "a\x1fb", `char(31) renders platform-dependently (got ${JSON.stringify(ctl)}) — never use it as a separator`);
 });
+
+// ── gate epoch: requeue invalidates the stale verdict (2026-12-15 实测 deepen) ──
+test("latestGateEvent: requeue 之后的旧 gate 不再算数（负例：无 requeue 时照常返回）", async () => {
+  const { latestGateEvent } = await import("./tide.mjs");
+  const gate = { kind: "task.gate", detail: { verdict: "unknown", missing: ["ci"], checks: [] } };
+  const requeue = { kind: "task.requeue", detail: { from: "ready", to: "ready", reason: "fix" } };
+  // no requeue → gate returned
+  assert.deepEqual(latestGateEvent([gate])?.missing, ["ci"]);
+  // requeue AFTER gate → null (stale verdict must not suppress dispatch)
+  assert.equal(latestGateEvent([gate, requeue]), null);
+  // gate AFTER requeue (fresh judgement) → returned
+  const gate2 = { kind: "task.gate", detail: { verdict: "pass", missing: [], checks: [] } };
+  assert.deepEqual(latestGateEvent([gate, requeue, gate2])?.missing, []);
+});

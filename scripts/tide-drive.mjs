@@ -253,7 +253,16 @@ async function harnessForRound() {
 
 function latestGateOf(taskId) {
   // ci-only-pending check: latest task.gate event's missing == ["ci"].
+  // A LATER task.requeue invalidates it (2026-12-15: deepen 1.1 was requeued
+  // with a fixed acceptance, but this probe kept reading the pre-requeue
+  // "missing:[ci]" gate and the pool skipped the card as ci-waiting forever).
   try {
+    const newerRequeue = sql(
+      `SELECT 1 FROM task_events WHERE task_id='${taskId.replace(/'/g, "''")}'
+        AND kind='task.requeue' AND id > COALESCE((SELECT MAX(id) FROM task_events
+        WHERE task_id='${taskId.replace(/'/g, "''")}' AND kind='task.gate'), 0) LIMIT 1`,
+    );
+    if (newerRequeue.length > 0) return null;
     const d = sql(
       `SELECT detail FROM task_events WHERE task_id='${taskId.replace(/'/g, "''")}'
         AND kind='task.gate' ORDER BY id DESC LIMIT 1`,

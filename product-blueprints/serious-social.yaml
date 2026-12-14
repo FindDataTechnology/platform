@@ -90,7 +90,7 @@
 # list_scores(:13855-13857) 只给 as_of+evidence_spans。纯注释登记，不改产品意图，version 仍 1
 # （contentFingerprint 不覆盖 YAML 注释）。
 schema: product-blueprint/v1
-version: 1
+version: 2
 updated: 2026-12-12
 
 vision: >-
@@ -259,7 +259,82 @@ user_stories:
         when: 对比两次运行
         then: 目标行为——并排返回两次运行的版本、模型、样本量与命中率，并标出零样本运行；今天没有运行回执，本场景不可判过
 
+  - id: us-ss-economy-online-revoke
+    title: 在线吊销一条评分记录：复核后结论可撤回
+    as_a: 复核者
+    i_want: 对已经落库的某条评分，在我确认它判错了之后能在线撤回（附理由），下游回查立刻看到撤回态而不是旧分
+    so_that: 错了能纠，纠了立即生效，下游不会拿着已撤回的分数做引用
+    status: draft
+    roles: [r-reviewer, r-analyst]
+    domains: [serious-social]
+    acceptance:
+      - id: acc-ss-revoke-1
+        given: 一条已有 as_of 与 evidence_spans 的评分记录（market-annotations.json:13963-13965）
+        when: 复核者以该 doc_id 提交撤回并附理由
+        then: 该记录进入撤回态并保留原始分与撤回理由两条历史；list_scores 默认不返回撤回记录，显式 include_revoked 时可回查
+      - id: acc-ss-revoke-2
+        given: 一条已被撤回的记录
+        when: 下游再次按 doc_id 取回
+        then: 明示撤销态与撤回时间，不回退成「查无此记录」，也不把旧分当现行分返回
+
+  - id: us-ss-calibration-drift-alert
+    title: 口径漂移与置信度漂移的告警
+    as_a: 口径维护者
+    i_want: 当线上实际使用的 prompt_version/model 与声明不一致，或同一口径下的置信度分布在滑动窗口内显著偏移时，收到一条告警
+    so_that: 口径漂移不会在无人注意时悄悄改变下游看到的分数
+    status: draft
+    roles: [r-eval, r-reviewer]
+    domains: [serious-social]
+    acceptance:
+      - id: acc-ss-drift-1
+        given: 声明 prompt_version=v7/model=deepseek-v4.1-flash（web/public/domains.json:822）
+        when: 实际记录出现 prompt_version 与声明不一致
+        then: declared_matches_actual=false 并触发一条带差异明细的告警事件（market-annotations.json:13774-13776）
+      - id: acc-ss-drift-2
+        given: 同一口径的置信度分布在最近滑动窗口内显著偏移（如高置信占比骤降）
+        when: 偏移超过阈值
+        then: 告警带窗口区间与前后分布对比；阈值必须是能在真实数据上触发的显式数字
+
+  - id: us-ss-quickstart-guide
+    title: 首跑者 3 步拿到第一条可引用评分
+    as_a: 新接入的分析师
+    i_want: 照 quadro 指引三步走：装上「情报舆情团队」pack、用 quickstart 语料提交一次、拿回带 evidence_spans 的评分并在智语页面看到它
+    so_that: 第一次接入不靠读源码，几分钟内看到真实结果
+    status: draft
+    roles: [r-analyst, r-agent]
+    domains: [serious-social]
+    acceptance:
+      - id: acc-ss-quick-1
+        given: 全新环境，按 domains.json quickstart 指引（web/public/domains.json:772）
+        when: 走完三步
+        then: 拿到至少一条带 evidence_spans 的评分；页面能按 doc_id 回查该条
+      - id: acc-ss-quick-2
+        given: 缺凭据或通道未开
+        when: 执行 quickstart
+        then: 在第一步就明确报缺什么，而不是在三步走完才失败
+
+  - id: us-ss-batch-failure-isolation
+    title: 批量评分里单条失败不拖垮整批
+    as_a: 舆情分析团队
+    i_want: 提交 100 条文本时，少数条失败只让那几条进 failed，其余仍出分并能单独重跑失败项
+    so_that: 一批长文本不会因为几条脏数据全部白跑
+    status: draft
+    roles: [r-analyst, r-agent]
+    domains: [serious-social]
+    acceptance:
+      - id: acc-ss-isolation-1
+        given: 一批含 3 条超长文本与 97 条正常文本
+        when: 提交 score_batch
+        then: 97 条出分，3 条进 failed 并带各自失败原因；total/ok/failed 计数与实际一致（market-annotations.json:13936-13938）
+      - id: acc-ss-isolation-2
+        given: 上一步 task_id
+        when: retry_failed 只重跑失败项
+        then: 已 ok 项计入 skipped_already_ok 不重复打分；重跑后计数更新且原 ok 结果不变（market-annotations.json:13882-13884）
+
 history:
+  - version: 2
+    date: 2026-12-15
+    note: 深度增补 4 条故事（吊销闭环/漂移告警/首跑指引/批量失败隔离——落 depthGap 12→8 梯度），全部 draft 态待证据落地；由 deepen-serious-social 载体承接（用户 goal：按领域深度优化蓝图）。
   - version: 1
     date: 2026-12-12
     note: 首版（add-domain-blueprints-lex 卡 1.3）：按 domains.json serious-social 条目（:622-893）与 fd-sentiment 注解（market-annotations.json:13683-13989）起草 6 条故事、12 个验收场景；批量打分/逐字证据/口径版本/非指数聚合有真实记录与注解支撑标 ready，按批次回查（无 batch_id）与金标评测（无运行回执）标 draft；登记文案的 source/batch_id 口径与实现漂移记入注释与 problem，不写 links.changes（白名单只含本文件，接线归规划岗回合）

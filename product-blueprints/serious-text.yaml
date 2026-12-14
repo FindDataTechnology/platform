@@ -59,7 +59,7 @@
 # 本文件由提案岗按 tide-product-blueprint 契约起草（2026-12-12 b7 试点），b7 第 2 轮按实现事实与
 # 愿景分界（ready vs draft）修订；采用权仍在人。
 schema: product-blueprint/v1
-version: 2
+version: 3
 updated: 2026-12-12
 
 vision: >-
@@ -255,7 +255,82 @@ user_stories:
         when: 用旧凭据调 fd-legal-search-mcp
         then: 返回 401，且账户视图的 usage 不再新增该凭据的计量
 
+  - id: us-st-citation-export
+    title: 检索结果可整批导出为可引用的引证清单
+    as_a: 写材料的法律从业者
+    i_want: 把一次检索命中的若干条结果整批导出成引证清单（每条带出处与原文摘录），直接贴进文书
+    so_that: 写材料时不用逐条手动复制出处
+    status: draft
+    roles: [r-lawyer, r-agent]
+    domains: [serious-text]
+    acceptance:
+      - id: acc-st-export-1
+        given: 一次检索返回多条带出处的结果（domains.json serious-text outcomes[1]）
+        when: 对该结果集发起导出
+        then: 得到逐条含「出处 + 原文摘录 + 检索口径」的清单；条数与命中数一致，不静默丢条
+      - id: acc-st-export-2
+        given: 某条结果的出处不可达
+        when: 导出
+        then: 该条明示「出处不可达」并保留在清单内，不被静默剔除冒充完整清单
+
+  - id: us-st-time-validity
+    title: 按时间效力筛选——只取现行有效的条文
+    as_a: 法律从业者
+    i_want: 检索时可限定「仅现行有效」，把已废止或已修订的条文排除，并在结果上标出效力状态
+    so_that: 引用时不会把失效条文当现行条文使用
+    status: draft
+    roles: [r-lawyer]
+    domains: [serious-text]
+    acceptance:
+      - id: acc-st-validity-1
+        given: 语料含同一法条的多历史版本
+        when: 以「仅现行有效」检索
+        then: 只返回现行版本；结果显式带效力状态字段；历史版本可显式 include_historical 取回并标注版本生效区间
+      - id: acc-st-validity-2
+        given: 语料未标注某条的效力状态
+        when: 检索
+        then: 该条标为「效力未知」，不默认当作现行有效
+
+  - id: us-st-similar-case
+    title: 类案检索——按事实要点找相似判决
+    as_a: 诉讼律师
+    i_want: 输入一段事实描述，检索与之相似的裁判文书（带相似度依据与出处）
+    so_that: 准备诉讼时能快速找到可参照的类案
+    status: draft
+    roles: [r-lawyer, r-agent]
+    domains: [serious-text]
+    acceptance:
+      - id: acc-st-similar-1
+        given: 语料含裁判文书
+        when: 以一段事实描述做类案检索
+        then: 返回相似文书列表，每条带相似度依据（命中的事实段）与出处；不相似的结果不应混入凑数
+      - id: acc-st-similar-2
+        given: 语料中无相似文书
+        when: 检索
+        then: 明确返回空并说明依据，不放宽标准硬凑
+
+  - id: us-st-cite-graph
+    title: 条文之间的引证关系可追溯
+    as_a: 复核者
+    i_want: 从一条条文出发，看到它引用了哪些条文、又被哪些条文引用
+    so_that: 理解一条规则的适用边界时，能顺着引证链核清上下文
+    status: draft
+    roles: [r-researcher, r-lawyer]
+    domains: [serious-text]
+    acceptance:
+      - id: acc-st-graph-1
+        given: 一条引用了其他条文的法条
+        when: 查询其引证关系
+        then: 返回被引条文列表，每条带出处；反向查询能列出引用它的条文
+      - id: acc-st-graph-2
+        given: 某条被引条文不在语料中
+        when: 查询引证关系
+        then: 该引用标为「目标不在语料」，不回退成「无引用」冒充完整图
+
 history:
+  - version: 3
+    date: 2026-12-15
+    note: 深度增补 4 条故事（引证导出/时间效力/类案检索/条文引证图——落 depthGap 12→8 梯度），全部 draft 态待证据落地；由 deepen-serious-text 载体承接（用户 goal：按领域深度优化蓝图）。
   - version: 1
     date: 2026-12-12
     note: 首版（b7 试点）：按 domains.json 领域条目与 market-catalog 的三个 MCP 面起草 6 条故事、12 个验收场景；不改既有蓝图与任何 change 的 stories 登记
