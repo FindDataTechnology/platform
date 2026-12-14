@@ -93,6 +93,8 @@ test("ignition 清单含 legacy md-only change；已归档/已有行/stale 目�
   assert.ok(planned.includes("legacy-a"), "legacy md-only change 必须进 ignition 清单");
   assert.ok(!planned.includes("legacy-b"), "已有台账行的 change 不归 ignition（零行才点）");
   assert.ok(!planned.includes("legacy-env-only"), "全 env-gated 的 legacy change 不点火（runner 会跳过、形成每轮起停循环）");
+  const skipIds = json.skipped.map((s) => s.changeId);
+  assert.ok(skipIds.includes("legacy-env-only"), "被排除的 env-gated-only change 必须落具名 skip 行（静默失效律）");
   assert.ok(!planned.includes("stale-dir"), "开放目录残留（archive 已有副本）不得点火");
   assert.ok(!planned.includes("old-archived"), "archive 内目录不得点火");
   for (const p of json.planned) assert.equal(p.mode, "first_dispatch", "清单里的 launch 全部是 first_dispatch");
