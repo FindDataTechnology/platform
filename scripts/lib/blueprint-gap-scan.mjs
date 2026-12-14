@@ -50,7 +50,28 @@ export function extractCoveredDomains(blueprintPaths) {
  * @param {string} repoRoot - repository root path
  * @returns {Set<string>} set of domain ids claimed by in-flight plans
  */
-export function claimedDomainsFromPlans({ repoRoot }) {
+export function claimedDomainsFromPlans({ repoRoot, plans } = {}) {
+  // Pure face (tide-card-flow-pipeline-era tests): plans[].files[] → claimed ids.
+  // No repoRoot at all = pure no-op, never a disk walk with undefined paths.
+  if (Array.isArray(plans) || repoRoot == null) {
+    const claimed = [];
+    const seen = new Set();
+    for (const plan of plans ?? []) {
+      const files = Array.isArray(plan?.files) ? plan.files : [];
+      for (const file of files) {
+        if (typeof file !== "string") continue;
+        const m = /^\.?\/?product-blueprints\/([^/]+)\.yaml$/.exec(file.trim());
+        if (!m) continue;
+        // `..`/backslash segments are not blueprint ids (path traversal cannot claim
+        // a domain — the match group must be a single plain segment).
+        if (m[1].includes("..") || m[1].includes("\\")) continue;
+        if (seen.has(m[1])) continue;
+        seen.add(m[1]);
+        claimed.push(m[1]);
+      }
+    }
+    return claimed;
+  }
   const claimed = new Set();
   const changesDir = path.join(repoRoot, "openspec", "changes");
   if (!existsSync(changesDir)) return claimed;
@@ -140,10 +161,10 @@ export function blueprintSurfaces(blueprints) {
  * @param {string[]} [opts.capabilitySurfaces] - slugs from site-plaza/capability-domains.json
  * @returns {{ gaps: string[], covered: string[], claimed: string[], storyGaps: Object[], unregisteredSurfaces: string[] }}
  */
-export function blueprintGapScan({ domains, blueprints, claimedDomains, capabilitySurfaces = [] }) {
+export function blueprintGapScan({ domains, blueprints, claimedDomains, capabilitySurfaces = [] } = {}) {
   const covered = new Set();
   const storyGaps = []; // stories with no backing change, per blueprint
-  for (const bp of blueprints) {
+  for (const bp of blueprints ?? []) {
     const bpDomains = bp?.uses?.domains ?? [];
     for (const d of bpDomains) covered.add(d);
     // A story with an empty links.changes can never climb to verified — the
@@ -176,7 +197,7 @@ export function blueprintGapScan({ domains, blueprints, claimedDomains, capabili
 
   const claimedSet = new Set(claimedDomains);
   const gaps = [];
-  for (const d of domains) {
+  for (const d of domains ?? []) {
     if (!covered.has(d) && !claimedSet.has(d)) {
       gaps.push(d);
     }
@@ -255,7 +276,63 @@ export function loadBlueprints({ repoRoot }) {
  * @param {string} repoRoot
  * @returns {Promise<{ gaps: string[], covered: string[], claimed: string[] }>}
  */
-export async function runGapScan({ repoRoot }) {
+export function shouldEmitSuggestion({ gaps, prevGaps } = {}) {
+  if (!Array.isArray(gaps) || gaps.length === 0) return false; // nothing to suggest
+  const prev = Array.isArray(prevGaps) ? prevGaps : [];
+  if (gaps.length !== prev.length) return true;
+  return gaps.some((g, i) => g !== prev[i]);
+}
+
+export function suggestionAction({ gaps, prevGaps, dryRun } = {}) {
+  if (!Array.isArray(gaps) || gaps.length === 0) return "silent";
+  if (dryRun === true) return "print-only";
+  return shouldEmitSuggestion({ gaps, prevGaps }) ? "print-and-emit" : "silent";
+}
+
+export function buildSuggestionEventInsert({ detail, now } = {}) {
+  if (typeof detail !== "string" || detail.length === 0) {
+    throw new TypeError("buildSuggestionEventInsert: detail must be a non-empty string");
+  }
+  const ts = Number(now);
+  if (!Number.isFinite(ts)) {
+    throw new TypeError("buildSuggestionEventInsert: now must be a finite epoch-ms number");
+  }
+  const escaped = detail.replace(/'/g, "''");
+  return (
+    "INSERT INTO wave_events (wave_id, kind, detail, at) " +
+    `SELECT 'drive','drive.proposal_suggestions','${escaped}',${ts} ` +
+    "WHERE (SELECT detail FROM wave_events WHERE wave_id='drive' " +
+    "AND kind='drive.proposal_suggestions' ORDER BY id DESC LIMIT 1) " +
+    `IS NOT '${escaped}';`
+  );
+}
+
+/** Active plans' declared files, flattened: [{name, files}] (archive excluded). */
+export function loadPlans({ repoRoot }) {
+  const changesDir = path.join(repoRoot, "openspec", "changes");
+  if (!existsSync(changesDir)) return [];
+  const plans = [];
+  for (const entry of readdirSync(changesDir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+    if (!entry.isDirectory() || entry.name === "archive") continue;
+    const tasksPath = path.join(changesDir, entry.name, "tasks.yaml");
+    if (!existsSync(tasksPath)) continue;
+    try {
+      const doc = loadYaml(readFileSync(tasksPath, "utf8"));
+      const tasks = Array.isArray(doc?.tasks) ? doc.tasks : [];
+      const files = [];
+      for (const task of tasks) {
+        if (!Array.isArray(task?.files)) continue;
+        for (const f of task.files) if (typeof f === "string") files.push(f);
+      }
+      plans.push({ name: entry.name, files });
+    } catch (e) {
+      console.warn(`[blueprint-gap-scan] skipping unparseable plan ${tasksPath}: ${e.message}`);
+    }
+  }
+  return plans;
+}
+
+export function runGapScan({ repoRoot }) {
   const domains = loadDomainsJson({ repoRoot });
   const blueprints = loadBlueprints({ repoRoot });
   const claimedDomains = claimedDomainsFromPlans({ repoRoot });
