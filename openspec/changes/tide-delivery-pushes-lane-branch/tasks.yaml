@@ -16,13 +16,19 @@ tasks:
         kind: command-succeeds
         command: node --test lib/delivery-push.test.js
         note: "argv 断言：任何调用都不含 --force/-f（写入口纪律）"
+      - id: push-target-visible-to-ci
+        kind: command-succeeds
+        command: node --test lib/delivery-push.test.js
+        note: "推送目标必须能被 CI 看见（finddata-39 2026-12-14 实证：默认 origin=gitee 私有仓，公开仓 0 check-runs，推送自报 ls-remote 通过但 ci 面纹丝不动——环未解）。判据：planDeliveryPush 的目标选面可注入断言——fixture 里选「公开仓 remote」时 argv 用该 remote；选默认 origin 时事件 detail 必须带 target_ci_visible:false 且 log 明说「该远端不接 CI，判据走快照链（方向 b）」"
   - id: "2.1"
-    kind: review
-    role: tide-reviewer
+    kind: verify
+    role: tide-verifier
     change: tide-delivery-pushes-lane-branch
     needs: ["1.1"]
-    files: []
+    files:
+      - scripts/probe-delivery-push-loop.mjs
     acceptance:
-      - id: strict
+      - id: loop-visible-within-window
         kind: command-succeeds
-        command: npx openspec validate tide-delivery-pushes-lane-branch --strict
+        command: node scripts/probe-delivery-push-loop.mjs
+        note: "环是否解开的真判据（方向 b：交付进快照 base 后由 reader 判）：探针查台账最近 N 条 task.delivery_pushed，逐条求值「pushed 之后 T 分钟内该卡 ci 面是否变化（gate ci 从 unknown 变 pass/fail，或 reader 判词落账）」。全部有变化 exit 0；任一条 48h 内无变化 exit 2 打 UNKNOWN 并点名（不折算 pass）。当前形态（推 gitee 私有远端）下必 UNKNOWN——这正是机制「上线但环未解」该说的话；方向 b 落地后自然转绿"
