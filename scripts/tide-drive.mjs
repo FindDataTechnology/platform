@@ -448,25 +448,17 @@ export function planRound({ changes, rework = false, firstDispatch = false, stew
       // in place by reclaimDecision ("reclaim" for any non-done status).
       const staleIds = staleBlockedImplement.map((t) => t.taskId);
       const redo = [...new Set([...(c.implementIds ?? []), ...staleIds])];
-      // Fourth surface of the tree-unchanged guard: every redo target that is
-      // BLOCKED while the tree has not moved will be skipped inside the lane
-      // (reclaimDecision → skip_blocked), so the launch can only spawn-and-exit
-      // — measured 2026-12-14: add-acp-turn-watchdog picked in 19 of the last
-      // 20 rework rounds (one zero-work lane every ~3 min; its 4.2/--review
-      // stuck blocked with an unchanged tree). Launch only when at least one
-      // redo target can actually run.
-      const blockedNow = new Set(c.blockedTaskIds ?? []);
-      const actionableRedo = c.treeChangedSince === false
-        ? redo.filter((id) => !blockedNow.has(id))
-        : redo;
-      if (redo.length > 0 && actionableRedo.length === 0) {
-        skip.push({ changeId: c.changeId, reason: "rework targets all blocked with unchanged tree (lane would no-op)" });
-        continue;
-      }
       // Empty redo + blocked judgement + unchanged tree: the lane's ONLY work
       // would be judging cards the runner immediately skip_blocked — a
       // spawn-and-exit tick (add-acp-turn-watchdog measured in 19 of 20
-      // rounds 2026-12-14). A tree change reopens it (rejudge on new code).
+      // rounds 2026-12-14; its redo list was a CANCELLED legacy ghost, now
+      // excluded by implementIds, plus nothing else). A tree change reopens it.
+      // NOTE: do NOT skip when redo is NON-empty just because its targets are
+      // blocked — rework dispatches them with --force-redo, which bypasses the
+      // runner's tree-unchanged guard on purpose: a blocked implement card
+      // whose acceptance never passed needs the implementer to run again
+      // (measured: add-collector-repo-gates--1.1 starved 5.7h when an
+      // over-broad version of this guard skipped it).
       if (redo.length === 0 && blockedJudgement.length > 0 && c.treeChangedSince === false) {
         skip.push({ changeId: c.changeId, reason: "blocked judgement with no redo targets, tree unchanged (judge would re-block)" });
         continue;
