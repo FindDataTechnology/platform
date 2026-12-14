@@ -100,8 +100,15 @@ jobs:
           npm --prefix app install --no-audit --no-fund
       - name: Link core's runtime deps (repo convention)
         run: |
+          # @platform/core resolves its runtime deps through
+          # packages/core/node_modules (the consumer provides them). CI only
+          # installs app/, so link app's copies into core's lookup path. The
+          # finddatatechnology packages are listed from core's own imports —
+          # a missing link surfaces as Metro "Unable to resolve module" inside
+          # gradle's bundling step (measured 2026-12-14: fd-conversation-kit).
           mkdir -p packages/core/node_modules
           ln -sfn ../../../app/node_modules/zustand packages/core/node_modules/zustand
+          ln -sfn ../../../app/node_modules/@finddatatechnology packages/core/node_modules/@finddatatechnology
 
       - name: Lint (Biome, repo-pinned; covers shared core)
         run: npx --yes @biomejs/biome@2.5.11 check app/ packages/core/
@@ -136,11 +143,12 @@ jobs:
           npm --prefix app install --no-audit --no-fund
       - name: Link core's runtime deps (repo convention)
         run: |
-          # @platform/core resolves zustand through packages/core/node_modules
-          # (the consumer provides it). CI only installs app/, so link app's
-          # copy into core's lookup path.
+          # @platform/core resolves its runtime deps through
+          # packages/core/node_modules (the consumer provides them). CI only
+          # installs app/, so link app's copies into core's lookup path.
           mkdir -p packages/core/node_modules
           ln -sfn ../../../app/node_modules/zustand packages/core/node_modules/zustand
+          ln -sfn ../../../app/node_modules/@finddatatechnology packages/core/node_modules/@finddatatechnology
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -406,8 +414,15 @@ jobs:
           npm --prefix app install --no-audit --no-fund
       - name: Link core's runtime deps (repo convention)
         run: |
+          # @platform/core resolves its runtime deps through
+          # packages/core/node_modules (the consumer provides them). CI only
+          # installs app/, so link app's copies into core's lookup path. The
+          # finddatatechnology packages are listed from core's own imports —
+          # a missing link surfaces as Metro "Unable to resolve module" inside
+          # gradle's bundling step (measured 2026-12-14: fd-conversation-kit).
           mkdir -p packages/core/node_modules
           ln -sfn ../../../app/node_modules/zustand packages/core/node_modules/zustand
+          ln -sfn ../../../app/node_modules/@finddatatechnology packages/core/node_modules/@finddatatechnology
       - name: Install Maestro
         run: |
           curl -fsSL "https://get.maestro.mobile.dev" | bash

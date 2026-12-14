@@ -366,6 +366,30 @@ function writeEscalation({ taskId, verdict, streak, reason = "verdict-idempotent
  * steward frees waves > ignition > pool), then the change's MAX card priority
  * (a change is as urgent as its most urgent card), then pending count, then id.
  */
+// Lossless slug: truncating to 14 chars collapsed fix-ci-ci-20261213 and
+// fix-ci-ci-20261214 onto the SAME worktree+branch (`fix-ci-ci-2026`), and two
+// lanes then fought over one tree (measured 2026-12-14: mixed logs, one lane's
+// uncommitted files surfacing in the other's delivery scan). Date-suffixed
+// change families differ only in the tail — the tail is exactly what must
+// survive. Kept pure so the collision rule has a test.
+export function laneSlug(changeId) {
+  return String(changeId ?? "").replace(/^tide-/, "").replace(/[^a-z0-9]/g, "-");
+}
+
+/** Which worktree a lane for `changeId` runs in. Pure: `exists` injected. */
+export function laneWorktreeFor({ changeId, changeIds = [], exists = () => false, home = os.homedir() }) {
+  const slug = laneSlug(changeId);
+  const full = path.join(home, "finddata", `paas-tide-drive-${slug}-wt`);
+  // In-flight legacy worktrees (14-char slug) may hold uncollected WIP; keep
+  // using one when it exists and no OTHER change maps to the same truncated
+  // slug (that ambiguity is exactly the collision).
+  const legacySlug = slug.slice(0, 14);
+  const legacy = path.join(home, "finddata", `paas-tide-drive-${legacySlug}-wt`);
+  const legacyAmbiguous = changeIds.some((id) => id !== changeId && laneSlug(id).slice(0, 14) === legacySlug);
+  if (!exists(full) && exists(legacy) && !legacyAmbiguous) return { slug: legacySlug, wt: legacy, legacy: true };
+  return { slug, wt: full, legacy: false };
+}
+
 export function rankDispatchable(items, { pendingOf = new Map() } = {}) {
   return [...items].sort((a, b) =>
     (MODE_RANK[a.mode] ?? 9) - (MODE_RANK[b.mode] ?? 9)
@@ -1075,8 +1099,13 @@ async function main() {
   if (dryRun || planned.length === 0) return 0;
 
   for (const p of planned) {
-    const slug = p.changeId.replace(/^tide-/, "").replace(/[^a-z0-9]/g, "-").slice(0, 14);
-    const wt = path.join(os.homedir(), "finddata", `paas-tide-drive-${slug}-wt`);
+    // Lossless slug (see laneWorktreeFor): date-suffixed changes must not share
+    // a worktree; an unambiguous legacy dir with in-flight WIP is still reused.
+    const { slug, wt } = laneWorktreeFor({
+      changeId: p.changeId,
+      changeIds: changes.map((c) => c.changeId),
+      exists: existsSync,
+    });
     const baseArgs = ["scripts/tide-run-backlog.mjs", "--changes", p.changeId];
     if (p.mode === "steward") baseArgs.push("--role", "steward");
     // rework: force-redo every implement card so the completed rounds re-run

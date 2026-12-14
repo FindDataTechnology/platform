@@ -582,13 +582,23 @@ export function commitDelivery({
   ciPending = false,
   exec = execFileSync,
 } = {}) {
+  // GIT_* env poisoning defense (incident 2026-12-14: a manual probe with
+  // GIT_DIR set made a TEST fixture's `git add -A` write into the real repo
+  // and the emptied tree got pushed). `-C cwd` loses to GIT_DIR/GIT_WORK_TREE/
+  // GIT_INDEX_FILE, so every git call here runs under scrubbed env.
+  const gitEnv = (() => {
+    const e = { ...process.env };
+    for (const k of Object.keys(e)) if (k.startsWith("GIT_")) delete e[k];
+    return e;
+  })();
+  const gexec = (cmd, args, opts = {}) => exec(cmd, args, { ...opts, env: opts.env ?? gitEnv });
   const gateVerdict = gate?.verdict ?? null;
   if (!shouldCommitDelivery(gate, { ciPending })) return { committed: false, reason: "gate_not_passed", gateVerdict };
   if (typeof cwd !== "string" || !cwd) return { committed: false, reason: "no_cwd", gateVerdict };
   // detached HEAD：commit 会挂在一个不属于任何分支的提交上，收编者拿不到分支，
   // 等于交付又丢了一次（只是丢得更隐蔽）。宁可大声「不提交」。
   try {
-    exec("git", ["-C", cwd, "symbolic-ref", "-q", "HEAD"], { encoding: "utf8" });
+    gexec("git", ["-C", cwd, "symbolic-ref", "-q", "HEAD"], { encoding: "utf8" });
   } catch {
     return { committed: false, reason: "detached_head", gateVerdict };
   }
@@ -611,23 +621,23 @@ export function commitDelivery({
     // delivery files — then there is nothing further to commit.
     let mergeSha = null;
     try {
-      exec("git", ["-C", cwd, "rev-parse", "-q", "--verify", "MERGE_HEAD"], { stdio: "ignore" });
+      gexec("git", ["-C", cwd, "rev-parse", "-q", "--verify", "MERGE_HEAD"], { stdio: "ignore" });
       let conflicted = "";
       try {
-        conflicted = String(exec("git", ["-C", cwd, "diff", "--name-only", "--diff-filter=U"], { encoding: "utf8" }) ?? "").trim();
+        conflicted = String(gexec("git", ["-C", cwd, "diff", "--name-only", "--diff-filter=U"], { encoding: "utf8" }) ?? "").trim();
       } catch { conflicted = "?"; }
       if (conflicted) return { committed: false, reason: "merge_conflicts_unresolved", files: [], ...base };
-      exec("git", [
+      gexec("git", [
         "-C", cwd,
         "-c", `user.name=${DELIVERY_IDENTITY.name}`,
         "-c", `user.email=${DELIVERY_IDENTITY.email}`,
         "-c", "commit.gpgsign=false",
         "commit", "-q", "--no-verify", "--no-edit",
       ], { encoding: "utf8" });
-      mergeSha = String(exec("git", ["-C", cwd, "rev-parse", "--short", "HEAD"], { encoding: "utf8" }) ?? "").trim();
+      mergeSha = String(gexec("git", ["-C", cwd, "rev-parse", "--short", "HEAD"], { encoding: "utf8" }) ?? "").trim();
     } catch { /* not merging (or conclude failed) — the normal path below runs */ }
-    exec("git", ["-C", cwd, "add", "-A", "--", ...plan.pathspec], { encoding: "utf8" });
-    const staged = String(exec("git", ["-C", cwd, "diff", "--cached", "--name-only", "-z", "--", ...plan.pathspec], { encoding: "utf8" }) ?? "")
+    gexec("git", ["-C", cwd, "add", "-A", "--", ...plan.pathspec], { encoding: "utf8" });
+    const staged = String(gexec("git", ["-C", cwd, "diff", "--cached", "--name-only", "-z", "--", ...plan.pathspec], { encoding: "utf8" }) ?? "")
       .split("\0").map((s) => s.trim()).filter(Boolean);
     if (staged.length === 0) {
       // The delivery files were carried by the merge-conclude commit itself.
@@ -642,7 +652,7 @@ export function commitDelivery({
         ? [`skipped（未补进本 commit）: ${plan.skipped.map((s) => `${s.file}(${s.why})`).join(", ")}`]
         : []),
     ].join("\n");
-    exec("git", [
+    gexec("git", [
       "-C", cwd,
       "-c", `user.name=${DELIVERY_IDENTITY.name}`,
       "-c", `user.email=${DELIVERY_IDENTITY.email}`,
@@ -651,7 +661,7 @@ export function commitDelivery({
       // hook 会改文件或直接拒绝：collector 的提交只对已判过的快照负责。
       "commit", "-q", "--no-verify", "-m", plan.subject, "-m", body, "--", ...plan.pathspec,
     ], { encoding: "utf8" });
-    const sha = String(exec("git", ["-C", cwd, "rev-parse", "--short", "HEAD"], { encoding: "utf8" }) ?? "").trim();
+    const sha = String(gexec("git", ["-C", cwd, "rev-parse", "--short", "HEAD"], { encoding: "utf8" }) ?? "").trim();
     return { committed: true, sha, files: plan.files, skipped: plan.skipped, subject: plan.subject, gateVerdict };
   } catch (err) {
     return { committed: false, reason: "git_failed", error: String(err?.message ?? err), ...base };
