@@ -27,6 +27,15 @@ import os from "node:os";
 import fs from "node:fs";
 
 // Storage env must land BEFORE the cron.js import (module-load-time constant).
+// CLOCK-ANCHORED (2026-12-14): a wall-clock cron ("30 9 * * 1-5") makes this
+// fixture fire its own first window whenever the runner clock sits in the 60
+// minutes AFTER that occurrence — importAnchorMs arms nextAt at the first
+// occurrence after lastRun(=now-1h), and a past nextAt is fired immediately by
+// the driver as a normal due trigger (PLATFORM_CRON_CATCHUP=0 governs only the
+// make-up policy, NOT the initial arming — measured: probe with CATCHUP=0 still
+// ticked triggers=1). CI ran 08:24Z green / 09:51Z and 10:26Z red on identical
+// code; local CST is outside the window so it always passed. An annual window
+// (Jan 1 00:00) can never fall inside the test's runtime.
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "cron-beat-order-"));
 process.env.CRON_STORAGE_PATH = tmpRoot;
 process.env.DB_PATH = path.join(tmpRoot, "app.db");
@@ -50,7 +59,7 @@ const MEMBER = "m_boot";
 const dailyRecord = (over = {}) => ({
   id: "job_boot_daily",
   type: "recurring",
-  cron: "30 9 * * 1-5",
+  cron: "0 0 1 1 *",
   prompt: "日报",
   state: "interrupted",
   status: "scheduled",
