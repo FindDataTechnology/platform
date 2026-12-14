@@ -2488,6 +2488,11 @@ for (const change of changeList) {
   }
   try {
     planByChange.set(change, loadTaskPlanFile(planPath, { changeId: change }));
+    // judge_file_undeclared etc.: visible at dispatch, never blocking (a fix
+    // card one tick away must not wall the change).
+    for (const w of planByChange.get(change)?.warnings ?? []) {
+      console.warn(`tide-run-backlog: ${change}: ⚠ plan warn [${w.code}] ${w.message}`);
+    }
   } catch (e) {
     if (!(e instanceof TaskPlanError)) throw e;
     console.error(`tide-run-backlog: ${change}: 任务计划被拒，未派发任何任务 — ${e.message}`);
