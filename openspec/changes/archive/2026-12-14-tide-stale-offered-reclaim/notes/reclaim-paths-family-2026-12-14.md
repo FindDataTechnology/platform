@@ -119,3 +119,26 @@ spawn-and-exit 循环（1643 崩溃族同形）。
 「30 9 * * 1-5」UTC；08:24Z 跑（窗口在未来，载入改写 interrupted ✔）、09:51Z 跑（窗口已过，
 driver 首拍 catch-up 把 fixture 跑成 done）。「修了没用先算时间戳」的另一面：**判据红了先算
 环境输入**。修法模式：fixture 的时间锚必须恒在未来（年度窗口）或显式注入时钟，不得依赖跑测时刻。
+
+## 判据域对称律（2026-12-14 深夜，与 finddata-39 对账后的补记）
+
+判据域可以错在两个方向，且两种都表现为「闸在跑、闸是绿的」：
+
+- **域过宽**：快照绿判据读 commit 上全部 check-run（含 schedule 面）→ nightly 红冻结
+  52 张无关卡。修：域收窄到 push/workflow_dispatch（filterSnapshotRuns）。
+- **域过窄**：蓝图发现闸只读 `domains.json` 注册表（16 条手维护记录），而
+  `site-plaza/capability-domains.json` 另有 12 个产品面与它零交集——那 12 个面
+  既无蓝图也永远不报缺口。gap=0 不是「全覆盖」而是「只看得见一半系统」。
+  这是「闸的取样面窄化」的教科书案例，与状态型静默（坏数据长得像没数据）互补。
+
+**检查法**：给任何闸问一句「它的输入清单是谁维护的、有没有第二个权威清单」。
+输入是手工注册表的闸，必须同时量「注册表外还有什么」（capability map、仓内目录、
+入口清单），否则假绿无法与真绿区分。
+
+## 测试时钟锚定的复核要求（2026-12-14，finddata-39 机理确认）
+
+「fixture 的 cron 锚到恒未来窗口」还不够——必须复核被测代码的**载入期副作用**：
+`PLATFORM_CRON_CATCHUP=0` 只关 make-up 策略，不禁 `importAnchorMs` 在载入时把
+nextAt 锚到 lastRun 之后的首个窗口；窗已过则 driver 首拍按普通到期跑掉 fixture。
+锚定形状也不是一刀切：`test-fleet-runs` 的 outside-tolerance 用例依赖 2×period
+的日频语义，年度窗会破坏它——负例自证驱动形状选择（改为「当前+12h」的日频锚）。
