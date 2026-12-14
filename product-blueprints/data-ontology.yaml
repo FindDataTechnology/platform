@@ -63,10 +63,21 @@
 # market-annotations.json:15461/15497/16227/16335/16362/16389、docs/mcp-annotation-repo-source-receipt.md:81-82、
 # site-plaza/capability-domains.json:13-51）；负向对照计数按本轮复跑更新为 20 行 / 6 文件；
 # 同样未改解析内容；两条机检 rc=0。
+#
+# 本卡 f4ec202bd 增补轮（bl-deepen-data-ontology--1.1，= 本轮派发基线）：增补 4 条故事
+# （domain_context 域状态 / 按执行者拆账 / 商业面与内部面 / 声明读数自带 source+as_of），全部 draft——
+# 四组新证据都只有注解或登记面，无带日期的调用回执。增补前复跑两条机检：本文件 strict rc=0
+# （OK — 7 story(ies), version 4）、changes --strict 0 ERROR rc=0；增补后同两条 rc=0
+# （OK — 11 story(ies), version 5）。探针 `node scripts/probe-blueprint-depth-gap.mjs data-ontology 11`
+# 由 rc=1（depthGap 11）转 rc=0（depthGap 7）。锚点逐条复验：market-annotations.json:15464 /
+# :15493-15495 / :15498 起 66 条工具（JSON 解析复算=66）/ :15579-15581 / :15606-15608 / :16200-16202；
+# web/public/domains.json:457-466 / :546-550 / :562-567 / :569-573 / :574-581。
+# 法律图谱共列负向对照（检索词同 v3 条目，此处不重现）：本轮复跑 22 行 / 7 文件（d4f902a 时
+# 20 行 / 6 文件；差额为 product-blueprints/bench.yaml:1——外部新增文件，非本域来源）；本文件命中 10 行未变。
 # 进入通道见 product-blueprints/README.md。
 schema: product-blueprint/v1
-version: 4
-updated: 2026-12-12
+version: 5
+updated: 2026-12-15
 
 vision: >-
   知识图谱团队与数据工程用一套机读本体声明说清「有哪些域、哪些实体、每个实体的主键与显示列」，
@@ -246,6 +257,78 @@ user_stories:
         when: 调 domain_proposal_confirm 确认该提案
         then: 目标行为——提案被确认并入本体、产出 silver 单位，确认动作留在事件轨迹上可回查；gold 仍须人签（边界同 domain_unit_promote，market-annotations.json:16362-16388）。今天未见调用回执，本场景不可判过
 
+  - id: us-ont-domain-context
+    title: 开工前先看本域此刻的状态、待办与最近一次发布
+    as_a: 数据本体维护者
+    i_want: 用一个只读调用拿到 data-ontology 的 state、待人决策的待办与最近一次发布，而不是逐个工具试探
+    so_that: 每天开工先知道域是否可用、有什么在等人拍板，不用翻控制台页面或猜最近改了什么
+    status: draft
+    roles: [r-steward, r-kg-team]
+    domains: [data-ontology]
+    acceptance:
+      - id: acc-ont-ctx-1
+        given: law-bench 注解登记 domain_context =「本域控制台此刻会告诉你的：state、待办、最近发布」（market-annotations.json:16200-16202）
+        when: 以 data-ontology 调 domain_context
+        then: 目标行为——一次返回三块：state、待人决策的待办、最近一次发布；今天只有注解（provenance updatedAt 2026-11-02，market-annotations.json:15493-15495），无带日期的调用回执，本场景在拿到回执前不可判过
+      - id: acc-ont-ctx-2
+        given: 登记面记该域 status.last_verified=2026-11-30（web/public/domains.json:569-573），活调用另给「最近一次发布」
+        when: 两处时点不一致
+        then: 目标行为——以活调用的 state 与最近发布为准、登记面按快照标注 as_of，两套时点不得混用；今天仓内没有这条对账声明，本场景不可判过
+
+  - id: us-ont-actor-spend
+    title: 本域用量按执行者拆账，失败于回答前的回合照实留行
+    as_a: 数据本体维护者
+    i_want: 按天数看本域用量总额与按执行者的拆分，并确认失败于回答前的回合也留了行（计数为空而不是省略）
+    so_that: 能回答「谁花的」而不只是「花了多少」，也不会把失败回合当零成本静默丢掉
+    status: draft
+    roles: [r-steward, r-agent]
+    domains: [data-ontology]
+    acceptance:
+      - id: acc-ont-spend-1
+        given: law-bench 注解登记 assistant_usage_summary =「本域最近 N 天用量：总额 + 按执行者拆分，因为该问的是谁花的」（market-annotations.json:15606-15608）
+        when: 以 data-ontology 调 assistant_usage_summary
+        then: 目标行为——返回总额与 per-actor 拆分，且拆分之和与总额闭合；今天只有注解（provenance updatedAt 2026-11-02，market-annotations.json:15493-15495），无带日期的调用回执，本场景在拿到回执前不可判过
+      - id: acc-ont-spend-2
+        given: assistant_usage_record 注解写明「失败的回合各计数可空，如实记录优于省略」（market-annotations.json:15579-15581）
+        when: 某回合在回答前失败
+        then: 目标行为——该回合仍留一条用量行、各计数为 NULL 而非 0 或缺行；汇总把 NULL 与 0 分开，失败回合不算零成本。今天无调用回执，本场景不可判过
+
+  - id: us-ont-surface-split
+    title: 对外承诺只落在商业面工具上，内部评测与语料工具不算承诺
+    as_a: AI agent
+    i_want: 分清 law-bench 哪些工具属对外商业面、哪些是内部评测与语料工具，只把商业面写进依赖
+    so_that: 自动化不会把内部工具当稳定契约，对外话术也不会引用随时会变的内网面
+    status: draft
+    roles: [r-agent, r-kg-team]
+    domains: [data-ontology]
+    acceptance:
+      - id: acc-ont-surface-1
+        given: law-bench 注解顶层声明「装配、条款读评审、法条引证核验；内部评测与语料工具不属于商业面」（market-annotations.json:15464），其工具条目共 66 条（:15498 起，JSON 解析复算=66）
+        when: 为 data-ontology 写对外依赖清单
+        then: 目标行为——清单里每个工具名都能核到机器可读的商业面标记；今天 66 条条目只有顶层一句 brief 划界、无逐条「商业面/内部面」标记，清单无法逐条核，本场景不可判过
+      - id: acc-ont-surface-2
+        given: 对外演示或话术要用到只在内部面存在的工具（评测/语料类）
+        when: 把该工具写进对外承诺
+        then: 目标行为——拒绝并把话术改引商业面工具；边界以「实际返回与凭据为准」（web/public/domains.json:462-465）。今天无机器可读清单可判，本场景不可判过
+
+  - id: us-ont-declaration-freshness
+    title: 实体声明的读数自带来源与时点，消费者能自己判过没过期
+    as_a: 数据工程
+    i_want: 拿到实体声明时同时读到读数取自哪条通道、时点是什么（source + as_of），而不只在登记页看到样例的日期
+    so_that: 能把声明直接接进建图流水线，并在读数过期时自己重取，不靠猜
+    status: draft
+    roles: [r-data-engineer, r-kg-team]
+    domains: [data-ontology]
+    acceptance:
+      - id: acc-ont-fresh-1
+        given: 登记面样例带 source=law-bench MCP · domain_units(data-ontology) 与 as_of=2026-11-29（web/public/domains.json:546-550），通道证据记 2026-11-30「domain_units 经 MCP 真取」（:562-567）
+        when: 消费方调 domain_units 取同一份声明
+        then: 目标行为——响应自带 source 与 as_of，与登记页样例同口径；今天只有登记页样例块带这两个字段，MCP 响应字段无回执，本场景在拿到回执前不可判过
+      - id: acc-ont-fresh-2
+        given: 登记面另有两套时点：status.last_verified=2026-11-30（web/public/domains.json:569-573）与 evidence.checked_at=2026-12-06T10:23:30 / fresh=true（:574-581）
+        when: 判断一份实体声明是否过期
+        then: 目标行为——按声明自带 as_of 判，不按页面 fresh 判，且两套时点的关系要写明；今天声明的 as_of（2026-11-29）与登记面复核时点（2026-11-30 / 2026-12-06）在仓内并列而未声明关系，本场景不可判过
+
 history:
   - version: 1
     date: 2026-12-12
@@ -259,3 +342,6 @@ history:
   - version: 4
     date: 2026-12-12
     note: 审计补缺（同卡 1.2，基线 5cec4b1 轮）：注解工具面实读 66 个工具（JSON 解析复算=66，market-annotations.json:15497 起），其中提案三件套 domain_proposals（:16308，brief :16310「drafts awaiting a human decision」）/ domain_proposal_get（:16281，brief :16283「in full plus its event trail」）/ domain_proposal_confirm（:16254，brief :16256「produces silver」）此前无故事覆盖；增补 us-ont-proposal-intake（draft，两个场景均写「目标行为 + 今天不可判过」，gold 边界仍引 :16362-16388）。锚点全量逐条复验成立，负向对比 legal-kg 复跑仍 20 行/6 文件，其余故事未改
+  - version: 5
+    date: 2026-12-15
+    note: 深度增补 4 条故事（bl-deepen-data-ontology--1.1）：domain_context 域状态/待办/最近发布、按执行者拆账（失败回合留 NULL 行）、商业面与内部面分开、声明读数自带 source+as_of。四组证据都只有注解（provenance updatedAt 2026-11-02）或登记面样例，无带日期调用回执，故全 draft 且两个场景均写「目标行为 + 今天不可判过」。depthGap 11→7（stories 7→11，entryFaces 9 不变——未新增 outcome/role）；既有 7 条故事与锚点未改，负向对照复跑见文件头

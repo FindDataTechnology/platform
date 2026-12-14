@@ -13,7 +13,7 @@
 # 只含本文件；单侧挂链接会让 `check-product-blueprint changes --strict` 判红。
 # 故事↔change 的接线留给后续卡（补各 change proposal 的 stories: 后在此登记）。
 schema: product-blueprint/v1
-version: 24
+version: 27
 updated: 2026-12-15
 
 vision: >-
@@ -367,6 +367,78 @@ user_stories:
         when: 该轮 rankDispatchable 混排后截断
         then: "slice 内的 rework 候选全部先于 pool 候选（MODE_RANK.rework=0 在混排下真实生效）；negative：无判词的 change 不产生 rework 候选"
 
+  - id: us-tide-flow-weight-tiers
+    title: 流程重量分档——小改走快捷卡，模式变更才走全流程
+    as_a: 产品拥有者
+    i_want: change 的流程重量按风险面分档：小改（可逆 ∧ ≤3 文件 ∧ 非模式变更）走 quick 卡（implement + gate 一判即 settle，无 review/verify/merge 三段），大改（调度/吞吐/可靠性/判据行为）走全流程；分档判据机器可读（proposal 头部 tier 声明 + 白名单/文件数/模式面校验），quick 卡照旧落台账留审计
+    so_that: 修 typo、调判据锚点、改配置值这类改动不再占用 4 次 lane 派发与数小时等待（实测 12-15：直接提交的 3 个修复若走全流程各需 2-4h）；同时 quick 路径仍保留薄闸——今晚 facet-core.yaml 手改插错位（无闸）正是轻路径也需要最小验证的实证
+    status: ready
+    roles: [r-operator]
+    links:
+      changes:
+        - tide-flow-weight-tiers
+    acceptance:
+      - id: A1
+        given: 一个 proposal 声明 tier quick，白名单 2 个文件，不触碰调度/判据行为面
+        when: tide 派发该 change
+        then: "只注册一张 implement 卡（无 review/verify/merge 三段），gate 四检通过即 settle；台账/事件审计与全流程卡同构"
+      - id: A2
+        given: 一个 change 白名单超 3 文件，或改动命中模式面（scripts/tide-*.mjs 调度面 / 判据文件）
+        when: proposal 声明 tier quick
+        then: "派发被拒并具名报错（如 quick_scope_exceeded / quick_pattern_change），必须升级为全流程；负例：tier 缺省时行为与现状字节等价"
+      - id: A3
+        given: 一张 quick 卡已 settle
+        when: 读台账
+        then: "卡的可审计面（created/claimed/gate/settled 事件）与全流程卡完全一致；不存在只有全流程卡才有的审计字段缺位"
+
+  - id: us-tide-timeout-means-burn-not-clock
+    title: 回合超时是干烧探测，不是钟表处决——有进度就续跑
+    as_a: 操作者
+    i_want: 实施/评审/验证卡的回合超时前先看进度（白名单文件变化/新提交）；无进度 = 干烧或系统问题，判 turn_timeout；有进度 = 正常慢活，SIGTERM 收尾当前回合后用续跑提示（含上轮末尾输出）自动续一轮，有界（总轮数上限），进度不丢
+    so_that: 中等体量的卡不再因 20 分钟死线整轮白跑（实测 12-15：slot-policy 1.1 两轮超时各丢弃大半进度，lane 树里 10.9K 测试文件+两处源码修改全废）；干烧仍被抓住——判据是「无进度」而非「到点」
+    status: ready
+    roles: [r-operator]
+    links:
+      changes:
+        - tide-timeout-burn-detection
+    acceptance:
+      - id: A1
+        given: 一张实施卡的回合在死线时刻已产生白名单文件变化或新提交
+        when: 死线到达
+        then: "当前回合被 SIGTERM 收尾，续跑一轮（prompt 含上轮末尾输出与已改文件），台账记 turn.continued 事件；总轮数未超上限前不结算 incomplete"
+      - id: A2
+        given: 一张实施卡的回合在死线时刻零文件变化零提交
+        when: 死线到达
+        then: "结算 turn_timeout（干烧/系统问题），不续跑；evidence 含进度采样（窗口内文件/提交数=0）"
+      - id: A3
+        given: 有进度续跑累计达到轮数上限
+        when: 最后一轮仍超时
+        then: "如实结算 incomplete，evidence 列出每轮进度（哪轮改了什么），不伪造完成"
+
+  - id: us-tide-batch-dispatch
+    title: 同类卡合批进 lane——批的聚合与 harness 选择按批决策
+    as_a: 操作者
+    i_want: 派发前把同类卡（同 kind、同仓、白名单重叠或同 change 家族）聚成批，一个 lane 一次领整批（复用段常驻 worker）；批的 harness 按批内容决策（大卡占比高→claude，小卡→doubao），不是逐卡零散派发
+    so_that: 253 张在途积压的消化速度不再被「每 change 一 lane、每次冷启动」的结构性开销拖住（实测 lane 冷启动 10-30s、单卡平均回合 5-20min——批内复用一个会话摊薄开销；同类卡共享上下文，返工率下降）
+    status: ready
+    roles: [r-operator]
+    links:
+      changes:
+        - tide-batch-dispatch
+    acceptance:
+      - id: A1
+        given: 候选池里有 5 张同 kind=implement、同仓、白名单互不冲突的卡（可跨 change）
+        when: drive 规划本轮派发
+        then: "batchPlanOf 纯函数把它们聚成 1 批（lane 一次跑整批，段 worker 复用）；负例：白名单冲突或不同仓的卡不合并（跨批隔离）"
+      - id: A2
+        given: 一批含 3 张大卡（acc≥3）+2 张小卡
+        when: 决策该批的 harness
+        then: "按批聚合决策（大卡占比过半→claude），整批单 harness 执行；批内不混 harness（冷启动与凭证复用代价）"
+      - id: A3
+        given: 一批执行完毕
+        when: 读台账
+        then: "每张卡仍有独立的 claimed/settled/gate 事件（批不合并审计面）；一张失败不连坐批内其余卡（settle 逐卡）"
+
   - id: us-tide-supersede-retires-ghosts
     title: 被分卡取代的旧形态卡自动退役，且不得误伤活卡
     as_a: 操作者
@@ -640,6 +712,15 @@ user_stories:
         then: "逐条列出 archived→done 的修正与 elsewhere/superseded/orphaned 分类；--apply 只改台账不改仓库，且每处改动有事件"
 
 history:
+  - version: 27
+    date: 2026-12-15
+    note: 新增 us-tide-batch-dispatch（用户判断：同类卡合并执行 + 批级 harness 决策，加快 change 消化优先迭代）+ 反向登记 tide-batch-dispatch。
+  - version: 26
+    date: 2026-12-15
+    note: 新增 us-tide-timeout-means-burn-not-clock（用户判断：超时该是干烧判断而非时间处决，有进度直接续跑）+ 反向登记 tide-timeout-burn-detection。
+  - version: 25
+    date: 2026-12-15
+    note: 新增 us-tide-flow-weight-tiers（用户判断：不是所有 change 都该走完整流程——小改走简易机制，对齐 openspec explore 的「简单需求直接做」）+ 反向登记 tide-flow-weight-tiers。
   - version: 24
     date: 2026-12-15
     note: us-tide-aging-no-starvation 反向登记 tide-rework-inline-priority + 新增 A3（混排下 rework 先于 pool——用户点破：MODE_RANK.rework=0 被独立轮次架空的接线错位）。

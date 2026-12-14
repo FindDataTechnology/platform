@@ -1189,6 +1189,7 @@ async function main() {
     const scan = await runGapScan({ repoRoot: REPO });
     let prevGaps = [];
     let prevDepthGaps = [];
+    let prevStoryGaps = [];
     if (!dryRun && (scan.gaps.length > 0 || (scan.depthGaps ?? []).length > 0)) {
       const prevRows = sql(
         `SELECT detail FROM wave_events WHERE wave_id='drive' AND kind='drive.proposal_suggestions' ORDER BY id DESC LIMIT 1`
@@ -1198,6 +1199,7 @@ async function main() {
           const prev = JSON.parse(prevRows[0]);
           prevGaps = prev.gaps ?? [];
           prevDepthGaps = prev.depthGaps ?? [];
+          prevStoryGaps = prev.storyGaps ?? [];
         } catch { /* legacy row without depthGaps: treated as [] */ }
       }
     }
@@ -1205,7 +1207,8 @@ async function main() {
     // launcher pumps every 15s, so an unchanged list must print nothing at all —
     // an unconditional human line was ~1MB/day of the same sentence (review 2.1
     // should-fix 1). Dry-run prints every time, and never touches the ledger.
-    const action = suggestionAction({ gaps: scan.gaps, prevGaps, depthGaps: scan.depthGaps ?? [], prevDepthGaps, dryRun });
+    const carrierTopNow = [...(scan.storyGaps ?? [])].sort((a, b) => b.unlinked - a.unlinked).slice(0, 10);
+    const action = suggestionAction({ gaps: scan.gaps, prevGaps, depthGaps: scan.depthGaps ?? [], prevDepthGaps, storyGaps: carrierTopNow, prevStoryGaps, dryRun });
     if (action !== "silent") {
       const storyGapTotal = (scan.storyGaps ?? []).reduce((n, g) => n + g.unlinked, 0);
       // Shallow-domain signal (user 2026-12-14 「按领域深度优化蓝图」): the pump
@@ -1213,7 +1216,7 @@ async function main() {
       // with 6 stories against an 18 target stayed 6 forever. Name the worst
       // three every round so the proposer has a concrete expansion target.
       const depthTop = (scan.depthGaps ?? []).slice(0, 3).map((d) => `${d.domain}(+${d.depthGap})`).join(" ");
-      const human = `tide drive: blueprint gaps → ${scan.gaps.join(", ") || "(none)"} (covered: ${scan.covered.length}, claimed: ${scan.claimed.length}; stories-without-carrier: ${storyGapTotal}; shallow: ${depthTop || "none"})`;
+      const human = `tide drive: blueprint gaps → ${scan.gaps.join(", ") || "(none)"} (covered: ${scan.covered.length}, claimed: ${scan.claimed.length}; stories-without-carrier: ${storyGapTotal}; shallow: ${depthTop || "none"}; no-carrier: ${carrierTopNow[0] ? `${carrierTopNow[0].product}(x${carrierTopNow[0].unlinked})` : "none"})`;
       // --json means stdout is ONE machine-read document; the human line rides
       // stderr in json mode so JSON.parse(stdout) keeps working (review 2.1
       // round 5, nice-to-have 1).
@@ -1224,7 +1227,8 @@ async function main() {
       // The INSERT re-checks the newest detail atomically (SQLite serialises
       // writers): a probe racing the 15s pump past the read above cannot append
       // a duplicate row — spec 「写入恰好一条」 holds at the write itself.
-      const detail = JSON.stringify({ gaps: scan.gaps, covered: scan.covered, claimed: scan.claimed, depthGaps: scan.depthGaps ?? [] });
+      const carrierTop = [...(scan.storyGaps ?? [])].sort((a, b) => b.unlinked - a.unlinked).slice(0, 10);
+      const detail = JSON.stringify({ gaps: scan.gaps, covered: scan.covered, claimed: scan.claimed, depthGaps: scan.depthGaps ?? [], storyGaps: carrierTop });
       const insert = buildSuggestionEventInsert({ detail, now: Date.now() });
       execFileSync("sqlite3", ["-cmd", ".timeout 5000", DB, insert], { stdio: "ignore" });
     }

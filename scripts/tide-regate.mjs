@@ -51,6 +51,7 @@ import { gateProbesOf, githubSlugOfRemote, giteeBaseOf } from "../server/tide-di
 import { buildGithubCiProbe } from "../server/tide-gate-probes.js";
 import { runTideGate } from "../server/tide-gate.js";
 import { configureWaveLedgerDb, getTask, listReviews, recordReview, recordTaskEvent, refreshEvidenceGate, completeTask, taskTransitionById } from "../lib/wave-ledger.js";
+import { runCwdOf } from "../server/tide-task-card.js";
 
 function arg(flags, name) {
   const i = flags.indexOf(`--${name}`);
@@ -70,7 +71,11 @@ function gitFiles(cwd, baseSha) {
 }
 
 function evidenceOf(task) {
-  const cwd = task.runCwd ?? task.card?.runCwd ?? task.repo ?? null;
+  // runCwd 的真值在 card.source.tide.runCwd（buildTideTaskCard 写入处）；
+  // 旧读法 task.runCwd ?? task.card?.runCwd 落在 plan 卡上恒 null —— regate 便
+  // 以主树为工作树判 lane 交付（acceptance 全红→重派→再超时的死循环，实测
+  // 2026-12-15 facet-slot-policy-by-pack 1.1）。runCwdOf 是仓内唯一读取器。
+  const cwd = runCwdOf(task) ?? task.repo ?? null;
   const baseSha = task.baseSha ?? task.base_sha ?? task.card?.baseSha ?? null;
   const changedFiles = gitFiles(cwd, baseSha);
   return {

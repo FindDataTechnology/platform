@@ -287,7 +287,7 @@ export function shouldEmitSuggestion({ gaps, prevGaps } = {}) {
   return gaps.some((g, i) => g !== prev[i]);
 }
 
-export function suggestionAction({ gaps, prevGaps, depthGaps = [], prevDepthGaps = [], dryRun } = {}) {
+export function suggestionAction({ gaps, prevGaps, depthGaps = [], prevDepthGaps = [], storyGaps = [], prevStoryGaps = [], dryRun } = {}) {
   // TWO suggestion kinds share this gate: missing domains (`gaps`) and SHALLOW
   // domains (`depthGaps`, user 2026-12-14 「按领域深度优化蓝图」). Gating only on
   // `gaps` made every shallow domain invisible the moment all domains were
@@ -295,12 +295,22 @@ export function suggestionAction({ gaps, prevGaps, depthGaps = [], prevDepthGaps
   // this workspace keeps re-learning). Either kind non-empty = not silent.
   const hasMissing = Array.isArray(gaps) && gaps.length > 0;
   const hasShallow = Array.isArray(depthGaps) && depthGaps.length > 0;
-  if (!hasMissing && !hasShallow) return "silent";
+  // Third axis (2026-12-15): stories with no carrier change. Its count moving
+  // (a carrier landed, or a new story arrived) must refresh the event or the
+  // proposal pump reads a stale world — the same gate-narrowing the depth axis
+  // had.
+  const hasCarrier = Array.isArray(storyGaps) && storyGaps.length > 0;
+  if (!hasMissing && !hasShallow && !hasCarrier) return "silent";
   if (dryRun === true) return "print-only";
   if (hasMissing && shouldEmitSuggestion({ gaps, prevGaps })) return "print-and-emit";
   if (hasShallow) {
     const prev = (Array.isArray(prevDepthGaps) ? prevDepthGaps : []).map((d) => `${d.domain}:${d.depthGap}`).join(",");
     const cur = depthGaps.map((d) => `${d.domain}:${d.depthGap}`).join(",");
+    if (prev !== cur) return "print-and-emit";
+  }
+  if (hasCarrier) {
+    const prev = (Array.isArray(prevStoryGaps) ? prevStoryGaps : []).map((g) => `${g.product}:${g.unlinked}`).join(",");
+    const cur = storyGaps.map((g) => `${g.product}:${g.unlinked}`).join(",");
     if (prev !== cur) return "print-and-emit";
   }
   return "silent";

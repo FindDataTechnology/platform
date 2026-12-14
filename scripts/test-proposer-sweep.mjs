@@ -257,3 +257,35 @@ describe("deepen 骨架判据必须判对象（command-succeeds 恒 0 ≠ 深度
     } finally { rmSync(root, { recursive: true, force: true }); }
   });
 });
+
+describe("carrier 轴（stories-without-carrier，2026-12-15 用户点题）", () => {
+  it("selectCarrierFromEvents：最新事件按 unlinked 排、isTaken 过滤", async () => {
+    const { selectCarrierFromEvents } = await import("./tide-proposer-sweep.mjs");
+    const ev = [{ id: 2, kind: "drive.proposal_suggestions", detail: JSON.stringify({ storyGaps: [
+      { product: "career", unlinked: 20, stories: ["a"] },
+      { product: "bench", unlinked: 6, stories: ["b"] },
+      { product: "zero", unlinked: 0, stories: [] },
+    ]})}];
+    const picked = selectCarrierFromEvents(ev, 3, (p) => p === "career");
+    assert.deepStrictEqual(picked.map((r) => r.product), ["bench"]);
+  });
+  it("无 storyGaps 的旧事件不复活", async () => {
+    const { selectCarrierFromEvents } = await import("./tide-proposer-sweep.mjs");
+    const ev = [
+      { id: 3, kind: "drive.proposal_suggestions", detail: JSON.stringify({ gaps: [] }) },
+      { id: 1, kind: "drive.proposal_suggestions", detail: JSON.stringify({ storyGaps: [{ product: "x", unlinked: 9 }] }) },
+    ];
+    assert.deepStrictEqual(selectCarrierFromEvents(ev, 2), []);
+  });
+  it("createCarrierSkeleton 幂等 + 四个文件齐", async () => {
+    const { createCarrierSkeleton } = await import("./tide-proposer-sweep.mjs");
+    const root = mkdtempSync(path.join(tmpdir(), "car-skel-"));
+    try {
+      const a = createCarrierSkeleton({ product: "demo", stories: ["s1"], repoRoot: root });
+      assert.equal(a.created, true);
+      assert.equal(a.files.filter((f) => existsSync(f)).length, 4);
+      const b = createCarrierSkeleton({ product: "demo", stories: ["s1"], repoRoot: root });
+      assert.equal(b.created, false);
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
+});
