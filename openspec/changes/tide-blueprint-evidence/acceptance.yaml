@@ -61,3 +61,28 @@ scenarios:
     kind: command-succeeds
     target: node --test facet/evidence-chain-e2e.test.mjs
     expect: "pass 2"
+  - story: us-tide-half-landed-recoverable
+    scenario: A1
+    kind: command-succeeds
+    target: node --test test/tide-pair-repair.test.mjs
+    expect: "pass 22"
+  - story: us-tide-dispatch-opens-wave
+    scenario: A1
+    kind: command-succeeds
+    target: node --test scripts/test-tide.mjs
+    expect: "pass 32"
+  - story: us-tide-wave-close-recoverable
+    scenario: A2
+    kind: command-succeeds
+    target: node --test scripts/test-tide-inspect.mjs
+    expect: "pass 6"
+  - story: us-tide-card-lifecycle-intervention
+    scenario: A1
+    kind: command-succeeds
+    target: node --test scripts/test-tide.mjs
+    expect: "pass 32"
+  - story: us-tide-dispatch-log-truthful
+    scenario: A1
+    kind: command-succeeds
+    target: node --test scripts/test-tide-drive.mjs
+    expect: "pass"

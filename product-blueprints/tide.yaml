@@ -13,7 +13,7 @@
 # 只含本文件；单侧挂链接会让 `check-product-blueprint changes --strict` 判红。
 # 故事↔change 的接线留给后续卡（补各 change proposal 的 stories: 后在此登记）。
 schema: product-blueprint/v1
-version: 13
+version: 14
 updated: 2026-12-14
 
 vision: >-
@@ -86,6 +86,9 @@ user_stories:
     so_that: 我不用手写每张卡，派发结果立刻能在台账里核对
     status: ready
     roles: [r-operator, r-proposer]
+    links:
+      changes:
+        - tide-blueprint-evidence
     acceptance:
       - id: A1
         given: 台账里已有任意一个波次（tide status --json 的 waves[].waveId）
@@ -517,7 +520,8 @@ user_stories:
     status: ready
     roles: [r-steward, r-operator]
     links:
-      changes: []
+      changes:
+        - tide-blueprint-evidence
     acceptance:
       - id: A1
         given: 一个声明了跨仓交付的 change，本仓已合、对面仓无对应提交
@@ -532,7 +536,8 @@ user_stories:
     status: ready
     roles: [r-operator]
     links:
-      changes: []
+      changes:
+        - tide-blueprint-evidence
     acceptance:
       - id: A1
         given: 一个仍有活跃 runner 的波次
@@ -566,7 +571,8 @@ user_stories:
     status: ready
     roles: [r-operator]
     links:
-      changes: []
+      changes:
+        - tide-blueprint-evidence
     acceptance:
       - id: A1
         given: 一轮 drive 输出「N launch(es)」
@@ -596,7 +602,8 @@ user_stories:
     status: ready
     roles: [r-operator]
     links:
-      changes: []
+      changes:
+        - tide-blueprint-evidence
     acceptance:
       - id: A1
         given: 一张 queued/blocked 的卡
@@ -608,6 +615,9 @@ user_stories:
         then: "逐条列出 archived→done 的修正与 elsewhere/superseded/orphaned 分类；--apply 只改台账不改仓库，且每处改动有事件"
 
 history:
+  - version: 14
+    date: 2026-12-14
+    note: 再挂 5 条已实现的故事到 tide-blueprint-evidence（pair-repair 22 例 / tide CLI 32 例 / inspect 6 例 / drive 日志面）——场景声明扩到 17 条/12 故事。无承载故事的从 10 降到 5。
   - version: 13
     date: 2026-12-14
     note: 最后一条领域故事 us-tide-card-lifecycle-intervention——cancel/requeue/ask/reconcile 四个干预动词收进蓝图；至此全部 CLI 动词（status/budget/list/show/events/watch/admit/review-state/dispatch/ask/cancel/requeue/wave/pair-repair/env-round/reconcile/blueprint/drive/inspect/pool/prioritize）在 26 条故事中均有覆盖。

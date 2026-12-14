@@ -1,16 +1,21 @@
 ---
-stories: [us-tide-aging-no-starvation, us-tide-supersede-retires-ghosts, us-tide-judge-file-reachable, us-tide-worktree-per-change, us-tide-reader-judges-what-matters, us-tide-fleet-observable, us-tide-browser-evidence-local-and-cloud]
+stories: [us-tide-aging-no-starvation, us-tide-supersede-retires-ghosts, us-tide-judge-file-reachable, us-tide-worktree-per-change, us-tide-reader-judges-what-matters, us-tide-fleet-observable, us-tide-browser-evidence-local-and-cloud, us-tide-half-landed-recoverable, us-tide-dispatch-opens-wave, us-tide-wave-close-recoverable, us-tide-card-lifecycle-intervention, us-tide-dispatch-log-truthful]
 ---
 
 ## Stories
 
-- us-tide-aging-no-starvation — us-tide-aging-no-starvation
-- us-tide-supersede-retires-ghosts — us-tide-supersede-retires-ghosts
-- us-tide-judge-file-reachable — us-tide-judge-file-reachable
-- us-tide-worktree-per-change — us-tide-worktree-per-change
-- us-tide-reader-judges-what-matters — us-tide-reader-judges-what-matters
-- us-tide-fleet-observable — 舰队健康一屏可读——派发、闸、证据、磁盘都在看板上有读数
-- us-tide-browser-evidence-local-and-cloud — 浏览器验收在本地与云端各跑一遍，截图视频按 owner/run 组织且看板可见
+- us-tide-aging-no-starvation
+- us-tide-supersede-retires-ghosts
+- us-tide-judge-file-reachable
+- us-tide-worktree-per-change
+- us-tide-reader-judges-what-matters
+- us-tide-fleet-observable
+- us-tide-browser-evidence-local-and-cloud
+- us-tide-half-landed-recoverable
+- us-tide-dispatch-opens-wave
+- us-tide-wave-close-recoverable
+- us-tide-card-lifecycle-intervention
+- us-tide-dispatch-log-truthful
 
 # Proposal: tide-blueprint-evidence
 
