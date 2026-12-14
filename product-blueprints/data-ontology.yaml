@@ -76,7 +76,7 @@
 # 20 行 / 6 文件；差额为 product-blueprints/bench.yaml:1——外部新增文件，非本域来源）；本文件命中 10 行未变。
 # 进入通道见 product-blueprints/README.md。
 schema: product-blueprint/v1
-version: 6
+version: 7
 updated: 2026-12-15
 
 vision: >-
@@ -404,8 +404,30 @@ user_stories:
         when: 查询对齐
         then: 冲突被明确列出（哪个字段在哪域取值不同），不静默取其一
 
+  - id: us-ont-declaration-diff
+    title: 两版本体声明可 diff——实体与字段增删改名一眼可查
+    as_a: 数据工程师
+    i_want: 指定两个版本的域声明，拿到实体/字段级增删改清单
+    so_that: 下游建图消费新版本前先看清变了什么
+    status: draft
+    roles: [r-data-engineer, r-kg-team]
+    domains: [data-ontology]
+    acceptance:
+      - id: acc-ont-diff-1
+        given: 某域 v1 与 v2 两版声明（external_key/keys/display_columns 形态，solves[0] 2026-11-29 实测）
+        when: 请求 diff
+        then: 返回新增/删除/字段变更三类清单，逐实体点名
+      - id: acc-ont-diff-2
+        given: 无变化的两次导出
+        when: 请求 diff
+        then: 明确返回「无差异」，不产出噪声条目
+
 
 history:
+  - version: 7
+    date: 2026-12-15
+    note: >-
+      第三轮补 1 条声明 diff 故事，锚 solves[0] 字段形态。depthGap 3→2。
   - version: 6
     date: 2026-12-15
     note: >-

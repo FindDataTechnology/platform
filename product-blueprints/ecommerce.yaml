@@ -14,7 +14,7 @@
 # - status.kind=available / last_verified=2026-11-30；evidence public_ok=true 2026-12-06
 
 schema: product-blueprint/v1
-version: 3
+version: 4
 updated: 2026-12-15
 
 vision: >-
@@ -228,7 +228,30 @@ user_stories:
         when: 查询
         then: 返回空集且带明确「无命中」，不报 500
 
+  - id: us-ec-tenant-onboarding
+    title: 新租户开通店面路径，目录立即可读
+    as_a: 店面经营者
+    i_want: 开通新租户后 /shop/<tenant>/products 立即可匿名读
+    so_that: 开店不是改代码，是配置动作
+    status: draft
+    roles: [r-merchant, r-agent]
+    domains: [ecommerce]
+    acceptance:
+      - id: acc-ec-to-1
+        given: 演示店面 acme 的既有形态（solves[0] 实测匿名 200 返回 SKU）
+        when: 开通一个带初始商品的租户
+        then: 新租户路径匿名读返回其商品；未开通的租户路径回 401/404 不串数据
+      - id: acc-ec-to-2
+        given: 新租户尚无商品
+        when: 匿名读目录
+        then: 返回空集并明示「目录为空」，不报 500 也不回他租户商品
+
+
 history:
+  - version: 4
+    date: 2026-12-15
+    note: >-
+      第三轮补 1 条租户开通故事，锚 solves[0] 匿名 200 实测与租户隔离 solves[1]。depthGap 3→2。
   - version: 3
     date: 2026-12-15
     note: >-

@@ -13,7 +13,7 @@
 # 只含本文件；单侧挂链接会让 `check-product-blueprint changes --strict` 判红。
 # 故事↔change 的接线留给后续卡（补各 change proposal 的 stories: 后在此登记）。
 schema: product-blueprint/v1
-version: 28
+version: 31
 updated: 2026-12-15
 
 vision: >-
@@ -282,6 +282,7 @@ user_stories:
       changes:
         - add-tide-harness-usage-skill
         - tide-skill-suite
+        - equip-skill-structure-gate
     acceptance:
       - id: A1
         given: 安装含本技能的 tide 引导包
@@ -462,6 +463,74 @@ user_stories:
         given: 前滚成功
         when: 读 main 历史
         then: "交付提交（或等价 cherry-pick 提交）以 taskId 可追溯（subject 含 tide(<taskId>)）；无孤儿内容——前滚只含白名单文件"
+
+  - id: us-tide-roles-measure-themselves
+    title: 每个岗位有可量的质量读数——返工/空转/首轮通过率按岗位算，缺口驱动 persona 迭代
+    as_a: 操作者
+    i_want: 台账按 role 聚合质量读数（首轮通过率、返工率、空转/超时率、判据假绿次数），drive/board 可见；读数跌破阈值时岗位 persona/skill 的迭代有明确输入（哪个岗位在哪个环节弱）
+    so_that: 岗位能力提升从「我觉得」变成「数据指」——lane 慢在哪一环、哪个岗位该加什么沉淀，有据可依（实测 12-15：implementer 24h 内 incomplete 30/70 ≈43%，reviewer 4/65 ≈6%，差距明确但无人消费）
+    status: ready
+    roles: [r-operator]
+    links:
+      changes:
+        - tide-role-quality-loop
+    acceptance:
+      - id: A1
+        given: 近 7 天台账事件
+        when: 运行岗位质量读数（drive 或 tide 子命令）
+        then: "按 role 输出首轮通过率/返工率/空转超时率，各率的分母（总回合数）同时给出；负例：回合数 <N 的岗位标注样本不足，不出结论"
+      - id: A2
+        given: 某岗位读数跌破配置阈值（如 implementer 空转率 >30%）
+        when: 下一轮 drive 巡检
+        then: "产出具名告警行（role + 指标 + 值 + 阈值），可进简报；不自动改 persona（人/提案岗决策）"
+
+  - id: us-tide-coordinator-schedules
+    title: 有专门岗位协调卡怎么安排——排期决策可读、可回放、先影子模式
+    as_a: 操作者
+    i_want: 协调岗（dispatcher）职责从巡检扩为排期：消费候选池+预算+批次计划，产出每拍派发决策（哪批先发、给哪个 harness、为什么），先影子模式输出轮到与机械排期对照，一致率达标后才接管
+    so_that: 排期不再是纯机械排序（僵化、无上下文），也不立刻相信 LLM 决策（风险）；影子期数据（一致/分歧/分歧后效果）就是接管与否的判据
+    status: ready
+    roles: [r-operator]
+    links:
+      changes:
+        - tide-coordinator-scheduling
+    acceptance:
+      - id: A1
+        given: 影子模式开启
+        when: 每拍 drive
+        then: "协调岗回合产出版次计划 JSON（plans[]：批次/change 集合/harness/理由），与机械 rank 的 top-slice 做一致率统计；不一致项进 wave_events 可回放"
+      - id: A2
+        given: 影子期累计 ≥1 周且一致率与分歧效果达标（分歧批次的实际结算不差于机械排期）
+        when: 人确认接管
+        then: "drive 的 launch 顺序来自协调岗计划；任何时刻可用开关回滚到机械排期（字节等价）"
+      - id: A3
+        given: 协调岗不消费 proposer 的「发现」语义（缺 story 立案）——两岗边界
+        when: 读计划文件与 Out of Scope
+        then: "计划只含排期决策（何时发/发什么批/harness），不含新 change 立案（那是 proposer 的 2h 批）"
+
+  - id: us-tide-cards-carry-prior-knowledge
+    title: 卡带着先验知识出发——前置上下文从 facts/ 记忆库与文档库检索注入
+    as_a: 实施岗
+    i_want: 领取卡时 prompt 里自动带上从工作区事实树（facts/）与文档库（docs/、各包 README/CONTEXT.md、runbooks）检索到的相关先验——同 change 家族的历史教训、涉及模块的约束与 runbook、本仓的判据纪律，而不是只从 proposal 的几十行冷启动
+    so_that: lane 不再重新踩已知的坑（实测 12-15：判据/环境的同类教训当晚重犯 7 次，每次都是不同 lane 从零发现）；岗位=模型+先验知识，先验从权威事实树来而不是凭模型记忆
+    status: ready
+    roles: [r-worker, r-operator]
+    links:
+      changes:
+        - tide-card-context-priming
+    acceptance:
+      - id: A1
+        given: 一张卡的 changeId、白名单文件与 acceptance 文本
+        when: runner 构造该卡的 prompt
+        then: "prompt 含一段「先验知识」块，其条目全部来自事实树/文档库的检索结果（每条带来源文件路径）；负例：检索无命中时不注入空块（不留占位噪音）"
+      - id: A2
+        given: 事实树检索面
+        when: 运行检索函数（纯函数，输入 query 与库根）
+        then: "返回 ≤N 条按相关度排序的条目（文件名/slug 匹配优先于正文）；只读，不写库"
+      - id: A3
+        given: 环境缺事实树（干净机器）
+        when: 构造 prompt
+        then: "跳过注入且日志具名一行（context_primer_library_missing），不阻断派发"
 
   - id: us-tide-supersede-retires-ghosts
     title: 被分卡取代的旧形态卡自动退役，且不得误伤活卡
@@ -736,6 +805,17 @@ user_stories:
         then: "逐条列出 archived→done 的修正与 elsewhere/superseded/orphaned 分类；--apply 只改台账不改仓库，且每处改动有事件"
 
 history:
+  - version: 31
+    date: 2026-12-15
+    note: 用户指示「前置事项的内容应该是和 fd-memory 和文档库之类的机制问题」——新增 us-tide-cards-carry-prior-knowledge（先验知识从 facts/ 与 docs/ 检索注入卡 prompt）+ 反向登记 tide-card-context-priming。
+  - version: 31
+    date: 2026-12-15
+    note: >-
+      us-tide-harness-usage-skill 挂 equip-skill-structure-gate（tide/facet skill 结构闸，
+      目标线=openspec 级骨架）；纯 links 增补。
+  - version: 29
+    date: 2026-12-15
+    note: 用户 goal 两条 tide 线——us-tide-roles-measure-themselves（岗位质量读数驱动 persona 迭代）+ us-tide-coordinator-schedules（排期岗影子模式）；反向登记 tide-role-quality-loop / tide-coordinator-scheduling。
   - version: 28
     date: 2026-12-15
     note: 新增 us-tide-delivery-lands-without-human（用户点破：机制 change 迟迟上不了线——交付交付提交困在 lane 分支→ci 永 unknown→admit 永不过=环；当晚人工收编 6 个只花 5 分钟，机械步骤应有机制）+ 反向登记 tide-lane-delivery-lands-on-main。

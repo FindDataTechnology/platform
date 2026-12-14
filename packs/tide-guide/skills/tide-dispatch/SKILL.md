@@ -5,12 +5,14 @@ allowed-tools: Bash(tide:*), Bash(facet:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.7.0"
+  version: "1.8.1"
 ---
 
 # 派发一个 backlog 波次（tide-dispatch）
 > **第 0 步：入口自检**：`tide` → `facet tide` → `npx --yes @finddatatechnology/facet tide` 逐级试（后两级与第一级语义等价）；档位与降级见 `tide-onboard`。
 tide 把 OpenSpec change 变成任务卡，交给 ACP worker 真跑，收敛后过 gate。一次派发 = 一个 backlog 波次，台账默认 `~/.facet/tide.db`（`--db` 可换）。
+
+写 acceptance 判据前必读 `references/acceptance-writing.md`（gate 只执行 command 读退出码；七例假绿事故淬出的六条规则）。
 
 ## 派前确认四件
 1. **隔离 worktree**：`--cwd` 指到独立 worktree。别在共享主树派——多会话并发写同仓会互相踩。

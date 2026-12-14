@@ -1,0 +1,48 @@
+# 判据写作守则（acceptance 的 gate 真实语义）
+
+本页是实施岗/审核岗写卡时 acceptance 判据的权威指针，来自 2026-12-15 通夜值守的
+真实事故（七例假绿 + 三轮判据重写）。tide 的 gate 执行 `command` 并**只读退出码**——
+你的判据就是那段命令，其它都是注释。
+
+## 一、六条硬规则
+
+1. **断言写进 command 本体。** note 里的文字永远不会被执行。
+   - 坏：`command: node scripts/tide.mjs drive --dry-run --json`，note「必须出现 rework 行」
+   - 好：`command: bash -c '... drive --dry-run --json 2>/dev/null | grep -q "mode.*rework"'`
+2. **测试锚到你的新用例。** `node --test <file>` 在用例不存在时也会绿（跑的是既有测试）。
+   - 好：`node --test --test-name-pattern="mixed-rank" scripts/test-tide-drive.mjs`
+   - 注意：`--test-name-pattern` 无匹配时 exit 非零（0 tests 不算绿）。
+3. **命令自带环境。** launcher 的 `export`（`PLATFORM_DATA_DIR`、`TIDE_SESSION_MAX_LIVE`…）
+   不会被 gate 子进程或 regate 继承。判据需要的环境写进命令：
+   `PLATFORM_DATA_DIR=$HOME/.facet/data TIDE_SESSION_MAX_LIVE=100 ...`
+   （实测：同一命令本地带 env 绿、gate 里红——「环境输入吞判据」。）
+4. **判据自造触发条件。** 不要依赖「当时运行时恰好满足」的状态。槽位满会让
+   `planned` 恒空——判据自己放开槽位（`TIDE_SESSION_MAX_LIVE=100`）再断言。
+5. **禁绝对路径。** 测试/fixture/注释里的本机绝对路径会被 `check-no-workspace-absolute`
+   闸拦 push（2026-12-15 一晚咬了四次）。用 `process.cwd()`、`$HOME`、相对路径。
+6. **交付前原文跑一遍。** 在目标 worktree 里逐条执行你自己写的 command，红绿对照；
+   不得用「等价命令」代跑（路径/环境/树不同就是不同的判据）。
+
+## 二、判据必须判对象
+
+每条 acceptance 回答「它断言的是这个 change 的真实行为吗」：
+- 域过宽：快照全域全绿才算卡绿 → 无关模块的红冻结全池（应分级）。
+- 域过窄：蓝图的域注册表与能力域零交集 → 缺口扫描永远报零。
+- 错树求值：在主树判 lane 交付 → acceptance 必红、重派、再红（runCwd 的真值在
+  `card.source.tide.runCwd`，regale 用 `runCwdOf()`）。
+- 错字段：`target` vs legacy `command`；`|` 分隔被列名拆开；CASCADE 删掉的判词。
+- 时序自指：判据依赖「未来事件」（等真实事故发生）→ 用夹具演练，不用等待。
+- 冻结面：判据读结算时的快照而真相在后来（用 `refreshEvidenceGate` 移动投影）。
+- 环境吞：时钟敏感 fixture（cron 无 tz）、本机工具输出格式（sqlite char(31) 渲染
+  平台相关）、外网可达性（「不可达」必须构造，如 `http://127.0.0.1:1`）。
+
+## 三、负例自证（criterion-must-fire-on-real-data）
+
+每条判据要能回答「它在真实数据上会不会触发」：阈值要有区分度（真坏必红、真好必绿）、
+判据要有负例（坏输入上确实红）。绿测试不是证据——只有「在真实对象上红过」才是。
+
+## 四、快速处置（用户 2026-12-15 授权）
+
+判据本身写错（锚点/环境/路径）属快速修复：直接改 plan 里的 command / 台账行的
+acceptance 快照（`UPDATE task_ledger SET acceptance=...`），留审计即可，不必等 lane。
+行为语义变更（判据该判什么）仍走 change。

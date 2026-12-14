@@ -59,7 +59,7 @@
 # 本文件由提案岗按 tide-product-blueprint 契约起草（2026-12-12 b7 试点），b7 第 2 轮按实现事实与
 # 愿景分界（ready vs draft）修订；采用权仍在人。
 schema: product-blueprint/v1
-version: 4
+version: 5
 updated: 2026-12-15
 
 vision: >-
@@ -404,8 +404,50 @@ user_stories:
         when: 无权限账号调用
         then: 明确拒绝，不返回结果也不泄露检索条件全文
 
+  # ── 引用与凭据治理（2026-12-15 第三轮，把 gap 收到 2）────────────────
+
+  - id: us-st-citation-validity
+    title: 引证清单每条可单独验真到源
+    as_a: 律师
+    i_want: 引证清单里每条带 stable_id 与出处，链接可回访原文
+    so_that: 提交给法院前逐条核验有据（us-st-citation-export 的强化）
+    status: draft
+    roles: [r-lawyer, r-researcher]
+    domains: [serious-text]
+    acceptance:
+      - id: acc-st-cv-1
+        given: 一份导出的引证清单（stable_id/authority/publish_date 形态，solves[0] 2026-09-09 实测）
+        when: 逐条回访
+        then: 每条到达原文页且正文与清单摘要一致；不可回访的条目明确标注
+      - id: acc-st-cv-2
+        given: 源站已撤下的条文
+        when: 回访
+        then: 清单标注「已撤下」并保留撤下前采集时点，不静默丢失
+
+  - id: us-st-credential-scope
+    title: 检索凭据按面分权——吊销即时生效
+    as_a: 运维
+    i_want: 给每个面（网页/agent/预设）签发独立凭据，吊销一张不影响其他面
+    so_that: 凭据泄漏时最小化影响面（us-st-credential-lifecycle 的强化）
+    status: draft
+    roles: [r-ops, r-agent]
+    domains: [serious-text]
+    acceptance:
+      - id: acc-st-cs-1
+        given: 三个面各自的凭据（us-st-three-faces 的上游）
+        when: 吊销 agent 面的凭据
+        then: agent 调用立即 401；网页与预设面不受影响
+      - id: acc-st-cs-2
+        given: 一张已吊销凭据
+        when: 尝试复用
+        then: 明确拒绝且拒绝事件可查（谁在何时用了吊销凭据）
+
 
 history:
+  - version: 5
+    date: 2026-12-15
+    note: >-
+      第三轮补 2 条引用与凭据治理故事（引证逐条验真 / 凭据按面分权），锚 solves[0] 字段形态与 three-faces/credential-lifecycle 上游。depthGap 4→2。
   - version: 4
     date: 2026-12-15
     note: >-

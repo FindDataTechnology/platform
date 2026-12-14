@@ -1,8 +1,8 @@
 {
   "id": "tide-guide",
   "name": "潮汐使用指南",
-  "version": "1.7.0",
-  "description": "在任何 AI harness 里驱动 tide（潮汐）backlog 波次：装完先自检（onboard：入口三级探测 + 档位判定）→ 派发（dispatch，含并行 lane 与跨仓成对派发）→ 看收敛与 gate 判定（status/ask）→ 合并准入 admit → gate pass 后收尾合并（merge）；改 tide 编制本身也有说明书（pack-change）；配置与使用具体 AI harness（tide-harness-usage）。装完即得可调用的七段技能，不必打开 dashboard。",
+  "version": "1.8.1",
+  "description": "在任何 AI harness 里驱动 tide（潮汐）backlog 波次：装完先自检（onboard：入口三级探测 + 档位判定）→ 派发（dispatch，含并行 lane 与跨仓成对派发）→ 看收敛与 gate 判定（status/ask）→ 合并准入 admit → gate pass 后收尾合并（merge）；改 tide 编制本身也有说明书（pack-change）；配置与使用具体 AI harness（tide-harness-usage）；与特定岗位对话（tide-role：role list/open/chat，--change 注入计划与 gate 上下文）；调研与蓝图管理（tide-explore：探索态，对话式共创蓝图，落盘前必须确认，check-product-blueprint 机检闸闭环）；全流程管控（tide-flow：澄清→explore→蓝图→propose→dispatch→验收合并→归档，七步编排，人拍板节点，中断可续）。装完即得可调用的十段技能，不必打开 dashboard。",
   "tags": [
     "潮汐",
     "tide",
@@ -39,12 +39,24 @@
     {
       "name": "tide-harness-usage",
       "description": "配置与使用特定 AI harness（豆包/claude/qwen…）：注册、凭据验证、--harness 语义区分、常见报错排查。当用户说配置 harness/注册 harness/哪个 harness/--harness 怎么用/harness 报错/凭据域时使用。"
+    },
+    {
+      "name": "tide-role",
+      "description": "与特定岗位对话：列岗位（harness/model/工具面）、开带岗位 persona 的会话（--change 注入计划与 gate 上下文）、续聊最近会话。当用户说找某个岗位聊、拿实施岗视角看拆法、和 proposer 讨论变更、追问岗位意见时使用。"
+    },
+    {
+      "name": "tide-explore",
+      "description": "调研与蓝图管理（探索态）：对一个领域做事实调研（读台账/数据源/已有 change 与蓝图做核对），与 AI 共创蓝图（对话式把「该领域要什么能力/怎么验收」聊清），落盘 product-blueprints/<domain>.yaml，改既有蓝图走同一 skill 产出 diff 给人看。当用户说调研一下这个领域、帮我想清楚该建什么、写一个蓝图、或改某个领域的蓝图时使用。不写代码、不实现——写蓝图前必须逐次确认。"
+    },
+    {
+      "name": "tide-flow",
+      "description": "全流程管控：从需求澄清到归档对账的七步编排（澄清→explore→蓝图→propose→dispatch→验收合并→归档），每步给可复制的命令、关键节点必须人拍板，中断可续跑。当用户说从头走一个需求、帮我走全流程、把这个想法从调研到上线走一遍时使用。"
     }
   ],
   "i18n": {
     "en": {
       "name": "Tide user guide",
-      "description": "Drive tide (潮汐) backlog waves from any AI harness: self-check first (onboard: three-level entry probe + capability tier) → dispatch (incl. parallel lanes and cross-repo pairs) → watch convergence and gate verdicts (status/ask) → merge admission (admit) → merge after gate pass; changing the tide establishment itself has its own guide (pack-change); configure and use specific AI harnesses (tide-harness-usage). Seven skills install and are callable immediately — no dashboard needed.",
+      "description": "Drive tide (潮汐) backlog waves from any AI harness: self-check first (onboard: three-level entry probe + capability tier) → dispatch (incl. parallel lanes and cross-repo pairs) → watch convergence and gate verdicts (status/ask) → merge admission (admit) → merge after gate pass; changing the tide establishment itself has its own guide (pack-change); configure and use specific AI harnesses (tide-harness-usage); talk to a specific role (tide-role: role list/open/chat, --change injects plan + gate context); research and blueprint management (tide-explore: exploration stance, dialogical blueprint co-creation, confirm before write, audit closure); full-flow orchestration (tide-flow: seven-step from clarification to archive, human-in-the-loop gates, resumable). Ten skills install and are callable immediately — no dashboard needed.",
       "skills": {
         "tide-onboard": {
           "description": "First self-check after installing tide: decide which tier the current harness is in (command/Bash, MCP tools, chat-only) and give the actionable next command. Use when the tide command is not found, after switching harnesses, or when unsure where to start."
@@ -66,6 +78,15 @@
         },
         "tide-harness-usage": {
           "description": "Configure and use specific AI harnesses (doubao/claude/qwen…): registration, credential verification, --harness semantics, common error troubleshooting. Use when asked to configure a harness, register a harness, understand --harness, or troubleshoot harness errors."
+        },
+        "tide-role": {
+          "description": "Talk to a specific role: list roles (harness/model/tool face), open a session with the role's persona (--change injects plan + gate context), continue the latest session. Use when asked to chat with a role, get implementer's view on a design, discuss a change with proposer, or ask for role opinions."
+        },
+        "tide-explore": {
+          "description": "Research and blueprint management (exploration stance): fact-check a domain (read ledger/data sources/existing changes and blueprints), co-create a blueprint dialogically (what capabilities this area needs / how to verify), write product-blueprints/<domain>.yaml, modify existing blueprints through the same skill with diff for human review. Use when asked to research a domain, figure out what to build, write a blueprint, or modify a domain's blueprint. Does not write code; confirm before writing."
+        },
+        "tide-flow": {
+          "description": "Full-flow orchestration: seven steps from requirement clarification to archive reconciliation (clarify → explore → blueprint → propose → dispatch → accept/merge → archive), each step with copyable commands, human-in-the-loop gates at key nodes, resumable on interruption. Use when asked to walk a requirement end-to-end, take an idea from research to production, or run a full tidal flow."
         }
       }
     }
