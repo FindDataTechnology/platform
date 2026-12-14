@@ -371,7 +371,9 @@ test("负例：--change 不存在 → 退出 1 并点名目录", async () => {
   mkdirSync(packDir, { recursive: true });
   writeFileSync(path.join(packDir, "manifest.json"), JSON.stringify({ agents: PACK_AGENTS }));
   const c = capture();
-  const code = await roleMain(["open", "proposer", "--change", "ghost"], { root, env: { ...process.env }, dbPath: path.join(root, "x.db"), config: CFG, out: c.out, err: c.err });
+  // --pack 必须显式传：defaultRolePackDir() 解析到仓外同级 fleet-packs，
+  // CI 公开快照树里没有它 → pack 探测先于 change 检查返回 2（环境吞判据）。
+  const code = await roleMain(["open", "proposer", "--pack", packDir, "--change", "ghost"], { root, env: { ...process.env }, dbPath: path.join(root, "x.db"), config: CFG, out: c.out, err: c.err });
   assert.equal(code, 1);
   assert.match(c.lines.join("\n"), /change「ghost」不存在/);
 });
