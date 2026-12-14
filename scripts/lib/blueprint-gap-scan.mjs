@@ -287,10 +287,23 @@ export function shouldEmitSuggestion({ gaps, prevGaps } = {}) {
   return gaps.some((g, i) => g !== prev[i]);
 }
 
-export function suggestionAction({ gaps, prevGaps, dryRun } = {}) {
-  if (!Array.isArray(gaps) || gaps.length === 0) return "silent";
+export function suggestionAction({ gaps, prevGaps, depthGaps = [], prevDepthGaps = [], dryRun } = {}) {
+  // TWO suggestion kinds share this gate: missing domains (`gaps`) and SHALLOW
+  // domains (`depthGaps`, user 2026-12-14 「按领域深度优化蓝图」). Gating only on
+  // `gaps` made every shallow domain invisible the moment all domains were
+  // covered — a judge whose domain is narrower than its name (the exact family
+  // this workspace keeps re-learning). Either kind non-empty = not silent.
+  const hasMissing = Array.isArray(gaps) && gaps.length > 0;
+  const hasShallow = Array.isArray(depthGaps) && depthGaps.length > 0;
+  if (!hasMissing && !hasShallow) return "silent";
   if (dryRun === true) return "print-only";
-  return shouldEmitSuggestion({ gaps, prevGaps }) ? "print-and-emit" : "silent";
+  if (hasMissing && shouldEmitSuggestion({ gaps, prevGaps })) return "print-and-emit";
+  if (hasShallow) {
+    const prev = (Array.isArray(prevDepthGaps) ? prevDepthGaps : []).map((d) => `${d.domain}:${d.depthGap}`).join(",");
+    const cur = depthGaps.map((d) => `${d.domain}:${d.depthGap}`).join(",");
+    if (prev !== cur) return "print-and-emit";
+  }
+  return "silent";
 }
 
 export function buildSuggestionEventInsert({ detail, now } = {}) {

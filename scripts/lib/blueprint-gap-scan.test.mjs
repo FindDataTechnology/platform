@@ -191,3 +191,15 @@ test("depthByDomain: 按域合计故事数、gap 排序、多板同域求和", a
   // 负例：无 uses.domains 的蓝图不产生行
   assert.deepEqual(depthByDomain([{ uses: { components: ["X"] }, user_stories: [{ id: "S", domains: ["a"] }] }]), []);
 });
+
+test("suggestionAction: 浅域信号不被「无缺失域」吞掉（判据域对称性回归）", async () => {
+  const { suggestionAction } = await import("./blueprint-gap-scan.mjs");
+  const depth = [{ domain: "a", depthGap: 5 }];
+  // 16 域全覆盖 + 有浅域 → 必须发声（旧实现 gaps=[] 即 silent）
+  assert.equal(suggestionAction({ gaps: [], depthGaps: depth, dryRun: true }), "print-only");
+  assert.equal(suggestionAction({ gaps: [], depthGaps: depth, prevDepthGaps: [] }), "print-and-emit");
+  // 浅域读数未变 → 寂静（15s 泵不刷屏）
+  assert.equal(suggestionAction({ gaps: [], depthGaps: depth, prevDepthGaps: depth }), "silent");
+  // 两类都空 → 寂静
+  assert.equal(suggestionAction({ gaps: [], depthGaps: [] }), "silent");
+});

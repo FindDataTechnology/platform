@@ -1179,19 +1179,24 @@ async function main() {
   try {
     const scan = await runGapScan({ repoRoot: REPO });
     let prevGaps = [];
-    if (!dryRun && scan.gaps.length > 0) {
+    let prevDepthGaps = [];
+    if (!dryRun && (scan.gaps.length > 0 || (scan.depthGaps ?? []).length > 0)) {
       const prevRows = sql(
         `SELECT detail FROM wave_events WHERE wave_id='drive' AND kind='drive.proposal_suggestions' ORDER BY id DESC LIMIT 1`
       );
       if (prevRows.length) {
-        try { prevGaps = JSON.parse(prevRows[0]).gaps ?? []; } catch { prevGaps = []; }
+        try {
+          const prev = JSON.parse(prevRows[0]);
+          prevGaps = prev.gaps ?? [];
+          prevDepthGaps = prev.depthGaps ?? [];
+        } catch { /* legacy row without depthGaps: treated as [] */ }
       }
     }
     // Print AND write ride one tested pure decision (spec Scenarios 1/3/4): the
     // launcher pumps every 15s, so an unchanged list must print nothing at all —
     // an unconditional human line was ~1MB/day of the same sentence (review 2.1
     // should-fix 1). Dry-run prints every time, and never touches the ledger.
-    const action = suggestionAction({ gaps: scan.gaps, prevGaps, dryRun });
+    const action = suggestionAction({ gaps: scan.gaps, prevGaps, depthGaps: scan.depthGaps ?? [], prevDepthGaps, dryRun });
     if (action !== "silent") {
       const storyGapTotal = (scan.storyGaps ?? []).reduce((n, g) => n + g.unlinked, 0);
       // Shallow-domain signal (user 2026-12-14 「按领域深度优化蓝图」): the pump
