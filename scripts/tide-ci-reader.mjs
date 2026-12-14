@@ -137,12 +137,17 @@ export function judgeableTaskIds(db) {
     // closed wave is never run again — so a queued row with a ci-only wait is
     // a permanent black hole no reader ever visits. Their wait is the same
     // external fact a green snapshot supplies; re-judging settles them done.
+    // A queued row whose LATEST GATE says ci-only-unknown is a ci-wait no matter
+    // what other events followed: measured 2026-12-14 22:53 (escalation 1.1) —
+    // skip_ci_pending at 22:52 was followed by merge_admission writes, so
+    // "latest event = skip_ci_pending" missed it and the black hole reopened in
+    // a new shape. The gate is the judge; the trail order is noise.
     const ciWaitQueued = db.prepare(`
       SELECT t.task_id, t.change_id FROM task_ledger t
       JOIN task_events e ON e.id = (
-        SELECT MAX(e2.id) FROM task_events e2 WHERE e2.task_id = t.task_id
+        SELECT MAX(e2.id) FROM task_events e2 WHERE e2.task_id = t.task_id AND e2.kind IN ('task.gate', 'task.gate_unknown')
       )
-      WHERE t.status = 'queued' AND e.kind = 'task.skip_ci_pending'
+      WHERE t.status = 'queued' AND json_extract(e.detail, '$.missing') = '["ci"]'
     `).all();
     return [...db.prepare("SELECT task_id, change_id FROM task_ledger WHERE status = 'ready'").all(), ...ciOnlyBlocked, ...ciWaitQueued];
 }
