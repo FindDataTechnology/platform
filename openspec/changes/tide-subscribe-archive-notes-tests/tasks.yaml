@@ -1,0 +1,64 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-subscribe-archive-notes-tests
+    harness: claude
+    files:
+      - scripts/test-tide-watch-cursor.mjs
+    acceptance:
+      - id: watch-cursor-tests-green
+        kind: command-succeeds
+        command: node --test scripts/test-tide-watch-cursor.mjs
+        note: "游标语义测试：--since 边界不丢不重；事件按 at 递增；负例（游标落在事件之间）必须有一条断言在坏输入上真红。读 lib/wave-ledger.js 的 listTaskEventsSince 实现写 fixture，不 mock 台账。"
+    cls: codeable
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: tide-subscribe-archive-notes-tests
+    needs: ["1.1"]
+    harness: claude
+    files:
+      - scripts/test-archive-sweep-gate.mjs
+    acceptance:
+      - id: archive-gate-tests-green
+        kind: command-succeeds
+        command: node --test scripts/test-archive-sweep-gate.mjs
+        note: "归档判定测试：构造 change 目录+台账 fixture，全终态+strict 过→归档且备份先于移动；两条件各缺一项→拒归档并给 reason（负例断言真触发）。参照 scripts/tide-archive-sweep.mjs 的判定实现。"
+    cls: codeable
+  - id: "1.3"
+    kind: implement
+    role: tide-implementer
+    change: tide-subscribe-archive-notes-tests
+    needs: ["1.2"]
+    harness: claude
+    files:
+      - scripts/test-verify-notes-hygiene.mjs
+    acceptance:
+      - id: notes-hygiene-tests-green
+        kind: command-succeeds
+        command: node --test scripts/test-verify-notes-hygiene.mjs
+        note: "笔记卫生测试：同卡同轮同内容不重复落盘；每份 verify 笔记有对应 gate 事件；负例（重复笔记/无 gate 对应）断言真红。参照 tide-regate 的 note 落盘路径。"
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: tide-subscribe-archive-notes-tests
+    needs: ["1.1", "1.2", "1.3"]
+    files: []
+    acceptance:
+      - id: strict
+        kind: command-succeeds
+        command: npx openspec validate tide-subscribe-archive-notes-tests --strict
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-subscribe-archive-notes-tests
+    needs: ["2.1"]
+    files: []
+    acceptance:
+      - id: story-evidence-produced
+        kind: command-succeeds
+        command: node scripts/tide.mjs blueprint audit --json
+        note: "三故事各经 acceptance.yaml 场景声明产出 <story>.A1 证据（判官重跑三条测试）。负例：任一测试的预期 pass 数不符时故事不得结转。"
+    cls: codeable

@@ -1,0 +1,14 @@
+# 三条机制故事的回归证据声明（openspec: story-evidence-binding）。
+scenarios:
+  - story: us-tide-subscribe-not-poll
+    scenario: A1
+    kind: command-succeeds
+    target: node --test scripts/test-tide-watch-cursor.mjs
+  - story: us-tide-archive-when-done
+    scenario: A1
+    kind: command-succeeds
+    target: node --test scripts/test-archive-sweep-gate.mjs
+  - story: us-tide-notes-evidence-hygiene
+    scenario: A1
+    kind: command-succeeds
+    target: node --test scripts/test-verify-notes-hygiene.mjs

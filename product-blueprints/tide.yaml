@@ -506,6 +506,9 @@ user_stories:
     roles: [r-operator]
     links:
       changes: []
+    links:
+      changes:
+        - tide-subscribe-archive-notes-tests
     acceptance:
       - id: A1
         given: 一个正在推进的波次
@@ -561,6 +564,9 @@ user_stories:
     roles: [r-operator]
     links:
       changes: []
+    links:
+      changes:
+        - tide-subscribe-archive-notes-tests
     acceptance:
       - id: A1
         given: 一个卡全 done/cancelled 且 openspec validate --strict 通过的 change
@@ -592,6 +598,9 @@ user_stories:
     roles: [r-verifier, r-operator]
     links:
       changes: []
+    links:
+      changes:
+        - tide-subscribe-archive-notes-tests
     acceptance:
       - id: A1
         given: 一个跑过多轮的 change
