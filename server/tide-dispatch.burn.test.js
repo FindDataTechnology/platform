@@ -7,6 +7,11 @@
 //     文件、台账记 task.turn_continued；零进度 → 单轮即结算 turn_timeout。
 //   continue-is-bounded — 每轮都有进度但每轮都超时 → maxRounds 耗尽后结算
 //     incomplete，evidence.rounds 每项含该轮进度，不伪造完成。
+//
+// 生产路由钉测（后两条）：真实死线是 runner 侧（tide-run-backlog）杀子进程后
+// 以 err.code="TURN_TIMEOUT" 拒绝，由 dispatchTask 的 .catch 路由进同一分类器。
+// 只测 setTimeout race 路径的话，删掉那条 catch 现有测试仍全绿，而生产里每次
+// 真超时都会落进外层 catch 结算 failed——续跑逻辑成为死代码。
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -211,4 +216,75 @@ test("continue-is-bounded：每轮有进度但每轮超时 → maxRounds 耗尽�
   assert.equal(events.some((e) => e.kind === "task.gate"), false);
   const { getTask } = await import("../lib/wave-ledger.js");
   assert.notEqual(getTask("burn-bounded").status, "done");
+});
+
+test("TURN_TIMEOUT 拒绝（runner 侧真死线）走同一分类器：有进度 → 续跑，不落 failed", async () => {
+  freshDb();
+  const w = wave(4);
+  registerTideCard(card(w, "burn-reject"));
+  const { offerTask } = await import("../lib/wave-ledger.js");
+  offerTask("burn-reject");
+  const calls = [];
+  const runner = {
+    name: "burn-reject",
+    async runTask(task, { prompt }) {
+      calls.push({ taskId: task.taskId, prompt });
+      if (calls.length === 1) {
+        // 生产形态：tide-run-backlog 在同一死线 SIGTERM 子进程后 throw 这个 code。
+        throw Object.assign(new Error(`facet chat timed out`), { code: "TURN_TIMEOUT" });
+      }
+      return { text: "续跑后收敛", stopReason: "end_turn", usage: { totalTokens: 1 } };
+    },
+  };
+  const r = await dispatchTask({
+    taskId: "burn-reject",
+    agent: "w1",
+    runner,
+    heartbeatMs: 0,
+    turnDeadlineMs: 100,
+    convergenceRounds: 3,
+    gateWire: false,
+    probe: probeReturning({ files: ["server/tide-dispatch.js"], commits: 0 }),
+  });
+  // 拒绝被路由进 burn 分类器（不是外层 catch 的 failed 结算）：续跑发生且收敛
+  assert.equal(calls.length, 2, `TURN_TIMEOUT rejection must reach the burn classifier, got ${calls.length} call(s)`);
+  assert.equal(r.ok, true);
+  assert.equal(r.turnOutcome, undefined);
+  assert.equal(r.stage, undefined);
+  const continued = listTaskEvents("burn-reject").filter((e) => e.kind === "task.turn_continued");
+  assert.equal(continued.length, 1);
+  assert.equal(continued[0].detail.changedFiles, 1);
+});
+
+test("TURN_TIMEOUT 拒绝 + 零进度 → turn_timeout 而非 failed（不被外层 catch 吞）", async () => {
+  freshDb();
+  const w = wave(5);
+  registerTideCard(card(w, "burn-reject-dead"));
+  const { offerTask } = await import("../lib/wave-ledger.js");
+  offerTask("burn-reject-dead");
+  const calls = [];
+  const runner = {
+    name: "burn-reject-dead",
+    async runTask() {
+      calls.push({ taskId: 1 });
+      throw Object.assign(new Error(`facet chat timed out`), { code: "TURN_TIMEOUT" });
+    },
+  };
+  const r = await dispatchTask({
+    taskId: "burn-reject-dead",
+    agent: "w1",
+    runner,
+    heartbeatMs: 0,
+    turnDeadlineMs: 100,
+    convergenceRounds: 3,
+    gateWire: false,
+    probe: probeReturning({ files: [], commits: 0 }),
+  });
+  // 若 .catch(TURN_TIMEOUT) 被删，这个拒绝会落进外层 catch → 结算 failed
+  // （reason 来自 reasonOf(err)，turnOutcome 缺失）。钉住正确的分流。
+  assert.equal(calls.length, 1, "zero progress must not buy another round");
+  assert.equal(r.ok, false);
+  assert.equal(r.reason, "incomplete");
+  assert.equal(r.turnOutcome, "turn_timeout");
+  assert.equal(r.stage, "turn_timeout");
 });
