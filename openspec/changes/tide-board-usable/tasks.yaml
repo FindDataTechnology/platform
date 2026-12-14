@@ -35,4 +35,17 @@ tasks:
       - id: interactions-verified
         kind: command-succeeds
         command: node --test facet/web/src/human-board-model.test.mjs
+      # 真浏览器证据（用户目标：验证要有截图，作为 tide 的机制而非手工截图）：
+      # gate 经 broker 跑，截图自动落 FACET_EVIDENCE_DIR 并经 /api/tide/evidence
+      # 在看板可见。判的是本地看板（loopback 匿名 owner 面）——loopback 目标
+      # 只有同机浏览器能验（steel 在集群时永远 ECONNREFUSED，见
+      # reclaim-paths-family notes 的判据形态选择规则）。前置：本地 steel +
+      # local-board.sh 配方 + steel profile 持久化 platform.locale=zh-CN
+      # （en 渲染「My teams」≠ 断言文案）。2026-12-14 手工预验 pass（138KB 截图）。
+      - id: board-renders-in-browser
+        kind: browser-steps
+        steps:
+          - goto: "http://127.0.0.1:3210/#/fleets"
+          - assertText: "我的团队"
+          - screenshot: true
     cls: codeable
