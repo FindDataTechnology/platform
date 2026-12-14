@@ -162,6 +162,15 @@ test("evaluateAcceptance: post-materialized fail", () => {
   assert.equal(r.outcome, "fail");
 });
 
+test("evaluateAcceptance: post-materialized missing fact is fail, never pass", () => {
+  // `=== true` is the load-bearing guard: a missing signal must not be
+  // mistaken for a pass. Mutating it to `!== false` turns this red.
+  const r = evaluateAcceptance([{ id: "m", kind: "post-materialized" }], { facts: {} });
+  assert.equal(r.outcome, "fail");
+  assert.equal(r.machine[0].outcome, "fail");
+  assert.equal(r.unknown.length, 0);
+});
+
 test("evaluateAcceptance: output-contains pass", () => {
   const r = evaluateAcceptance([{ id: "o", kind: "output-contains", expect: "OK" }], { output: "it says OK" });
   assert.equal(r.outcome, "pass");
@@ -388,6 +397,22 @@ test("evaluateAcceptance: unknown kind is unknown, never pass", () => {
   const r = evaluateAcceptance([{ id: "u", kind: "vibes-are-good" }], {});
   assert.equal(r.outcome, "unknown");
   assert.equal(r.machine[0].kind, "vibes-are-good");
+});
+
+test("evaluateAcceptance: fail dominates unknown across machine + judged", () => {
+  // A failed machine assertion must not be buried under an unresolved judge
+  // or an unknown machine fact — `unknown` is not a softer form of `fail`.
+  const r = evaluateAcceptance(
+    [
+      { id: "m", kind: "post-materialized" },
+      { id: "x", kind: "exit-code", expect: 0 },
+      { id: "j", kind: "llm-judged", rubric: "r" },
+    ],
+    { facts: { postMaterialized: false } }
+  );
+  assert.equal(r.outcome, "fail");
+  assert.equal(r.failed.length, 1);
+  assert.equal(r.unknown.length, 2);
 });
 
 test("evaluateAcceptance: command-succeeds wants a workspace when asked to run → unknown", () => {
