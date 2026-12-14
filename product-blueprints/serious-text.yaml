@@ -59,8 +59,8 @@
 # 本文件由提案岗按 tide-product-blueprint 契约起草（2026-12-12 b7 试点），b7 第 2 轮按实现事实与
 # 愿景分界（ready vs draft）修订；采用权仍在人。
 schema: product-blueprint/v1
-version: 3
-updated: 2026-12-12
+version: 4
+updated: 2026-12-15
 
 vision: >-
   律师与研究人员用一句自然语言，拿到按文书口径（法条/决定书/公文）检索的结果，每条带可引用的
@@ -327,7 +327,89 @@ user_stories:
         when: 查询引证关系
         then: 该引用标为「目标不在语料」，不回退成「无引用」冒充完整图
 
+  # ── 检索面补全（2026-12-15 补：dossier quickstart 的罚款幅度检索、边界声明的
+  #    「不是法律意见」、大结果集与保存检索都还没有故事覆盖）──────────────
+
+  - id: us-st-quickstart-fine-range
+    title: quickstart 一句话检索罚款幅度段落
+    as_a: 律师
+    i_want: 说一句「检索行政处罚决定书里关于罚款幅度的段落」就得到结果与文书类型
+    so_that: 第一次使用不用学检索语法
+    status: ready
+    roles: [r-lawyer, r-agent]
+    domains: [serious-text]
+    acceptance:
+      - id: acc-st-qs-1
+        given: dossier.quickstart 的 demo 语句（domains.json serious-text）
+        when: 按 demo 提问
+        then: >-
+          返回含罚款幅度表述的条目，每条带 stable_id、authority、publish_date、
+          文书类型（law_search 实测字段形态，solves[0] 2026-09-09）
+      - id: acc-st-qs-2
+        given: 检索无命中
+        when: 按同一语句提问
+        then: 明确说明无命中并给出放宽建议，不返回不相关条目充数
+
+  - id: us-st-not-legal-advice
+    title: 结果自带「不是法律意见」边界声明
+    as_a: 律师
+    i_want: 每条检索结果的信封或页面带明确的非法律意见声明
+    so_that: 引用前的人工复核责任在产物上就说清（boundaries 第一条）
+    status: draft
+    roles: [r-lawyer, r-researcher]
+    domains: [serious-text]
+    acceptance:
+      - id: acc-st-nla-1
+        given: 任一次检索返回
+        when: 检查结果信封
+        then: 含可机读的边界声明字段（非法律意见/引用前需人工复核），不只写在文档页
+      - id: acc-st-nla-2
+        given: 导出为引证清单（us-st-citation-export）
+        when: 检查导出产物
+        then: 声明随产物同行，导出后不丢失
+
+  - id: us-st-large-result-paging
+    title: 大结果集分页可翻，总量可见
+    as_a: 研究员
+    i_want: 命中很多时分页取回，并知道总数
+    so_that: 全量复核可行，不因单页截断漏检
+    status: draft
+    roles: [r-researcher, r-agent]
+    domains: [serious-text]
+    acceptance:
+      - id: acc-st-pg-1
+        given: 某检索命中数超过单页上限
+        when: 分页逐页取回
+        then: 每页条目数稳定于上限、总量字段不变、页间无重复 stable_id
+      - id: acc-st-pg-2
+        given: 请求超出末页的页码
+        when: 取回
+        then: 返回空页且不报错、不改总量
+
+  - id: us-st-saved-search
+    title: 检索式可保存复用并分享给同事
+    as_a: 律师
+    i_want: 把调好的检索条件存下来命名，同事按名调用同一检索
+    so_that: 团队口径一致，不靠粘贴提示词
+    status: draft
+    roles: [r-lawyer, r-ops]
+    domains: [serious-text]
+    acceptance:
+      - id: acc-st-saved-1
+        given: 一次已调好的检索（条件含文书口径等）
+        when: 保存并命名
+        then: 以名字可重放完全相同的检索，结果与保存时同口径
+      - id: acc-st-saved-2
+        given: 他人保存的检索式
+        when: 无权限账号调用
+        then: 明确拒绝，不返回结果也不泄露检索条件全文
+
+
 history:
+  - version: 4
+    date: 2026-12-15
+    note: >-
+      补 4 条检索面故事（quickstart 罚款幅度检索 / 非法律意见声明 / 大结果分页 / 保存检索），锚 dossier quickstart、boundaries 与 solves[0] 2026-09-09 实测字段。depthGap 8→4。
   - version: 3
     date: 2026-12-15
     note: 深度增补 4 条故事（引证导出/时间效力/类案检索/条文引证图——落 depthGap 12→8 梯度），全部 draft 态待证据落地；由 deepen-serious-text 载体承接（用户 goal：按领域深度优化蓝图）。
