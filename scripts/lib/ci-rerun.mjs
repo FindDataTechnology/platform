@@ -3,7 +3,13 @@
 // Pure function, no side effects, no process.exit, no I/O.
 // Importable by tests and by tide-ci-reader without triggering any action.
 
-const FAILURE_CONCLUSIONS = new Set(["failure", "timed_out", "action_required", "stale"]);
+// The decision rule is the SPEC's exclusion list, not an allowlist of failure
+// conclusions: "conclusion 不属于 success/skipped/neutral/cancelled". That is
+// exactly how tide-ci-reader computes its `failed` set, so every run the
+// reader would call red is also eligible for the one-shot rerun guard — a
+// future/unknown failure conclusion (e.g. `startup_failure`) cannot slip past
+// the guard and be judged red on its first attempt.
+const NON_FAILURE_CONCLUSIONS = new Set(["success", "skipped", "neutral", "cancelled"]);
 
 // Which trigger events judge a SNAPSHOT. A commit carries check-runs from every
 // workflow that touched it — including nightly crons (app-build's iOS lane).
@@ -37,7 +43,7 @@ export function decideRerun({ runs, seen }) {
   const candidates = runs.filter((r) => {
     if (r.status !== "completed") return false;
     if (!r.conclusion) return false;
-    if (!FAILURE_CONCLUSIONS.has(r.conclusion)) return false;
+    if (NON_FAILURE_CONCLUSIONS.has(r.conclusion)) return false;
     if (!r.runId) return false;
     if (seenSet.has(`rerun:${r.runId}`)) return false;
     return true;
@@ -54,4 +60,4 @@ export function decideRerun({ runs, seen }) {
 }
 
 // Re-export for tests if needed
-export { FAILURE_CONCLUSIONS };
+export { NON_FAILURE_CONCLUSIONS };
