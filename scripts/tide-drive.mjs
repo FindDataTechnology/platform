@@ -48,6 +48,7 @@ import { runGapScan } from "./lib/blueprint-gap-scan.mjs";
 import { loadTaskPlanFile, planCardSpecs } from "../server/tide-task-plan.js";
 import { MODE_RANK } from "../lib/tide-pool.js";
 import { planRevives } from "./lib/revive-failed.mjs";
+import { classifyOpenTasks } from "./tide-task-classify.mjs";
 
 const REPO = process.env.TIDE_DRIVE_REPO || process.cwd();
 const DB = process.env.TIDE_DB || path.join(os.homedir(), ".facet", "tide.db");
@@ -693,14 +694,24 @@ async function main() {
     // already dispatches them (whole change = one card, tick acceptance), but
     // this inventory used to scan tasks.yaml alone — 14 in-flight legacy
     // changes with zero rows were invisible to EVERY round (measured 2026-12-14).
+    // A legacy change whose open tasks are ALL environment-gated is a NAMED
+    // SKIP: the runner `continue`s before registering rows, so launching it
+    // would be a spawn-and-exit every round (the 1643-crash family).
     const ledgerChanges = new Set(sql("SELECT DISTINCT change_id FROM task_ledger WHERE change_id IS NOT NULL"));
     const dir = path.join(REPO, "openspec", "changes");
+    const legacyRunnable = (name) => {
+      try {
+        const md = readFileSync(path.join(dir, name, "tasks.md"), "utf8");
+        const cls = classifyOpenTasks(md);
+        return cls.codeable.length + cls.unclassified.length > 0;
+      } catch { return false; }
+    };
     const planChanges = existsSync(dir)
       ? readdirSync(dir, { withFileTypes: true })
           .filter((d) => d.isDirectory())
           .map((d) => d.name)
           .filter((name) => existsSync(path.join(dir, name, "tasks.yaml"))
-            || (existsSync(path.join(dir, name, "tasks.md")) && !archivedOf(name)))
+            || (existsSync(path.join(dir, name, "tasks.md")) && !archivedOf(name) && legacyRunnable(name)))
           .filter((name) => !ledgerChanges.has(name))
       : [];
     changeIds = planChanges;
