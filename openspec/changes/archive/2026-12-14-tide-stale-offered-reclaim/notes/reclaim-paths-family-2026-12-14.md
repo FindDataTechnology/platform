@@ -87,7 +87,15 @@ ERR_CONNECTION_REFUSED（实测 board-usable 3.1 预验）。而把本地板子�
 
 纵切（缺陷家族）：①blocked 同因重跑 ②ci-only 四态 ③CASCADE 判词蒸发
 ④存量坏投影 ⑤legacy 幽灵卡 ⑥plan 来源漂移 ⑦判词不落状态 ⑧卡面三要素冻结
-⑨pre_existing_dirt 误拒本卡产出（空壳上产）⑩merge 状态双面残留（blocked/queued）。
+⑨pre_existing_dirt 误拒本卡产出（空壳上产）⑩merge 状态双面残留（blocked/queued）
+⑪崩溃型静默（finddata-39 12-14 实证：删了定义留了使用 → NameError，pod 每 15
+分钟 Error、CronJob history 有证据、无人读 history——执行面在跑、证据在写、读者
+缺席；与 ⑥/「有闸无读者」正交：那两族是判定没送达，这族是崩溃本身没送达）
+⑫上层失明（12-14 我实证：runner 支持 legacy 派发且有 placeholders 全链，ignition
+清单只扫 tasks.yaml —— 14 个 md-only 在途 change 对四轮全不可见。判据：下层已支持
+的能力，上层清单/索引面是否能看到它；同类：维护根的 entries 扫描、board 的 lane
+自报。修法在清单层补齐，且补了「全 env-gated 不点火」的守卫面——否则修完即
+spawn-and-exit 循环（1643 崩溃族同形）。
 
 横切律：
 1. **静默失效律**：任何判不出必须产生可见错误态（not_configured / probe red /
