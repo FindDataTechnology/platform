@@ -13,7 +13,7 @@
 # 只含本文件；单侧挂链接会让 `check-product-blueprint changes --strict` 判红。
 # 故事↔change 的接线留给后续卡（补各 change proposal 的 stories: 后在此登记）。
 schema: product-blueprint/v1
-version: 15
+version: 16
 updated: 2026-12-14
 
 vision: >-
@@ -132,6 +132,7 @@ user_stories:
         - tide-ci-ancestry-resolve
         - tide-reader-env-gated-coverage
         - tide-regate-block-transition
+        - story-verification-mechanism
     acceptance:
       - id: A1
         given: 一张已 settle 的实施卡
@@ -248,6 +249,9 @@ user_stories:
     links:
       changes:
         - tide-blueprint-evidence
+        - blueprint-discovery-beyond-registry
+        - blueprint-story-depth
+        - story-verification-mechanism
     acceptance:
       - id: A1
         given: 仓内 product-blueprints/*.yaml（含本文件）
@@ -622,6 +626,9 @@ user_stories:
         then: "逐条列出 archived→done 的修正与 elsewhere/superseded/orphaned 分类；--apply 只改台账不改仓库，且每处改动有事件"
 
 history:
+  - version: 16
+    date: 2026-12-14
+    note: us-tide-blueprint-drives-itself 挂三个机制 change（发现/深度/验证）——用户点破「缺这么多领域和故事，机制有问题」的三条对应修复。
   - version: 15
     date: 2026-12-14
     note: blueprint-drives-itself 与 evidence-per-change 挂 tide-blueprint-evidence（场景 19 条/14 故事）。无承载故事剩 3 条（watch 订阅 / archive-sweep / notes 卫生——机制在但尚无测试，需实施岗补测试后才能绑）。

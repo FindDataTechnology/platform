@@ -1,0 +1,23 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: blueprint-discovery-beyond-registry
+    files:
+      - scripts/lib/blueprint-gap-scan.mjs
+      - scripts/lib/blueprint-gap-scan.test.mjs
+    acceptance:
+      - id: union-sources-covered
+        kind: command-succeeds
+        command: node --test scripts/lib/blueprint-gap-scan.test.mjs
+        note: "正例：capability map 里未注册进 domains.json 的面必须出现在 unregisteredSurfaces；负例：两图都覆盖的面不得重复报告。真仓哨兵改为断言 unregisteredSurfaces 长度 >0（今天必须红——12 个面躺着没人看见）"
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: blueprint-discovery-beyond-registry
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: reviewed
+        kind: command-succeeds
+        command: npx openspec validate blueprint-discovery-beyond-registry --strict
