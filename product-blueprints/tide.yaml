@@ -13,8 +13,8 @@
 # 只含本文件；单侧挂链接会让 `check-product-blueprint changes --strict` 判红。
 # 故事↔change 的接线留给后续卡（补各 change proposal 的 stories: 后在此登记）。
 schema: product-blueprint/v1
-version: 23
-updated: 2026-12-14
+version: 24
+updated: 2026-12-15
 
 vision: >-
   tide 是「人给意图、机器给证据」的开发舰队：目标写成产品蓝图与用户故事，故事拆成
@@ -350,8 +350,9 @@ user_stories:
     status: ready
     roles: [r-operator]
     links:
-      changes: 
+      changes:
         - tide-blueprint-evidence
+        - tide-rework-inline-priority
     acceptance:
       - id: A1
         given: 两个同 mode 的 change，A 的最近卡片活动在 45 小时前、B 在 1 小时前
@@ -361,6 +362,10 @@ user_stories:
         given: 某轮 free 槽少于候选 launch 数
         when: 读该轮 drive 输出的 skip 列表
         then: "每个未发车的 changeId 都以「no free slot this round」具名出现，不存在只在 planned/skipped 之外消失的 launch"
+      - id: A3
+        given: 某轮同时有 rework 候选（blocked review/verify 判词）与 pool 候选，且两者总数超过本轮 limit
+        when: 该轮 rankDispatchable 混排后截断
+        then: "slice 内的 rework 候选全部先于 pool 候选（MODE_RANK.rework=0 在混排下真实生效）；negative：无判词的 change 不产生 rework 候选"
 
   - id: us-tide-supersede-retires-ghosts
     title: 被分卡取代的旧形态卡自动退役，且不得误伤活卡
@@ -635,6 +640,9 @@ user_stories:
         then: "逐条列出 archived→done 的修正与 elsewhere/superseded/orphaned 分类；--apply 只改台账不改仓库，且每处改动有事件"
 
 history:
+  - version: 24
+    date: 2026-12-15
+    note: us-tide-aging-no-starvation 反向登记 tide-rework-inline-priority + 新增 A3（混排下 rework 先于 pool——用户点破：MODE_RANK.rework=0 被独立轮次架空的接线错位）。
   - version: 23
     date: 2026-12-14
     note: us-tide-blueprint-drives-itself 反向登记 blueprint-change-protocol（用户点题：蓝图变更/大范围重写的处置协议）。

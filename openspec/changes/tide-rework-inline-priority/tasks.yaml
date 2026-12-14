@@ -1,0 +1,41 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-rework-inline-priority
+    files:
+      - scripts/tide-drive.mjs
+      - scripts/test-tide-drive.mjs
+    acceptance:
+      - id: mixed-rank-rework-first
+        kind: command-succeeds
+        command: node --test scripts/test-tide-drive.mjs
+        note: "混排判据：构造 rework×2 + pool×3 候选（总数 5 > limit 3），rankDispatchable 截断后 slice 内 rework 候选全部先于 pool；负例：无 blocked review/verify 的 change 不产生 rework 候选。推进 planRound 在非 --rework 轮也产出 rework 候选（谓词复用现有 blockedJudgement/verdictBlocked/staleBlockedImplement 逻辑，Delegate 或抽纯函数，不复制三分支）。"
+      - id: dry-run-shows-rework-row
+        kind: command-succeeds
+        command: node scripts/tide.mjs drive --dry-run --json
+        note: "真台账探针：当前台账 20+ 张 blocked 判词卡，主轮 dry-run 输出必须出现至少一行 mode=rework 的 planned 项（判据在真实数据上必然可触发）。"
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: tide-rework-inline-priority
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: strict
+        kind: command-succeeds
+        command: npx openspec validate tide-rework-inline-priority --strict
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-rework-inline-priority
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: live-tick-shows-inline-rework
+        kind: command-succeeds
+        command: grep -m1 "(rework)" /tmp/tide-drive.log && grep -B1 -m1 "→.*(rework)" /tmp/tide-drive.log
+        note: "真跑判据：实现交付一轮后，主轮（非 --rework 独立轮，日志行以 tide drive: 开头不带 (rework) 前缀）的输出里出现 → xxx (rework) 的 launch 行。"
+    cls: codeable
