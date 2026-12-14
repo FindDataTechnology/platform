@@ -93,17 +93,58 @@ function loadImageName(path) {
   return m ? m[1] : "";
 }
 
+// facet 车道必须是正向 paths（白名单触发），不是 paths-ignore（黑名单）。
+// 有人把 facet-image.yml 改成 paths-ignore 会把隔离反转成「除了 facet/** 全触发」，
+// 路径断言全绿也拦不住这种翻转——这条 pin 是防反转的。
+function assertFacetLaneIsPositiveFilter(facetPaths, facetPathsIgnore) {
+  assert.ok(facetPaths.length > 0, "facet-image.yml must filter with paths (positive), not paths-ignore");
+  assert.equal(facetPathsIgnore.length, 0, "facet-image.yml must NOT use paths-ignore — 负向过滤会把隔离反转成全触发");
+}
+
+// paas 车道必须只跑 main 分支：丢了 branches 过滤，任何分支推送都会铸 paas 镜像。
+function assertPaasTriggersOnlyMain(branches) {
+  assert.ok(branches.length > 0, "image-publish.yml must declare on.push.branches");
+  assert.deepEqual(branches, ["main"], "image-publish.yml must trigger on main ONLY — 任何额外分支会让 feature 分支推送铸 paas 镜像");
+}
+
+// shortcut: 同 loadImageName，只匹配 push 块下的 branches 行；若 branches 移到 workflow_dispatch 下需升级。
+function loadBranches(path) {
+  const lines = readFileSync(path, "utf8").split("\n");
+  let inPush = false;
+  const branches = [];
+  for (const line of lines) {
+    if (line.trim().startsWith("on:")) { inPush = false; continue; }
+    if (line.trim().startsWith("push:")) { inPush = true; continue; }
+    if (inPush && line.trim().startsWith("branches:")) {
+      for (const b of line.slice(line.indexOf("[") + 1, line.indexOf("]")).split(",")) {
+        const clean = b.trim().replace(/^["']|["']$/g, "");
+        if (clean) branches.push(clean);
+      }
+    }
+  }
+  return branches;
+}
+
 const facetImageName = loadImageName(FACET_IMAGE);
 const paasImageName = loadImageName(IMAGE_PUBLISH);
+const facetBranches = loadBranches(FACET_IMAGE);
+const paasBranches = loadBranches(IMAGE_PUBLISH);
 
 console.log("Facet paths:", facet.paths, "| IMAGE_NAME:", facetImageName);
 console.log("Paas paths-ignore:", paas.pathsIgnore, "| IMAGE_NAME:", paasImageName);
+console.log("Facet branches:", facetBranches, "| Paas branches:", paasBranches);
 
 // Test 1: both workflows parse and the isolation predicate holds on the real files.
 assert.ok(facet.paths.length > 0, "facet-image.yml must be parsed successfully");
 assert.ok(paas.pathsIgnore.length > 0, "image-publish.yml must be parsed successfully");
 assertIsolation(facet.paths, paas.pathsIgnore);
 assertDistinctImageNames(facetImageName, paasImageName);
+
+// Test 1b: facet lane uses positive paths filter, NOT paths-ignore (prevents silent inversion)
+assertFacetLaneIsPositiveFilter(facet.paths, facet.pathsIgnore);
+
+// Test 1c: paas lane declares branches: [main] — prevents feature-branch builds from publishing paas images
+assertPaasTriggersOnlyMain(paasBranches);
 
 // Test 2: negative control — the predicate must fire on mutated (regressed) samples,
 // so a real regression in either workflow cannot slip through as a false green.
@@ -114,5 +155,14 @@ assert.throws(() => assertIsolation(["facet/**", ".github/workflows/facet-image.
 assert.throws(() => assertIsolation(["facet/**", ".github/workflows/facet-image.yml"], ["facet/**"]), "paas paths-ignore 丢掉自监视键必须判红");
 assert.throws(() => assertIsolation(["facet/**", ".github/workflows/facet-image.yml"], ["**"]), "paas paths-ignore 放宽成 ** 必须判红（对照半失效）");
 assert.throws(() => assertDistinctImageNames("platform", "platform"), "两条车道 IMAGE_NAME 撞车必须判红（facet 撞回 paas name = tag 通道仍被冻结）");
+
+// Test 2b: negative controls for positive-filter assertion
+assert.throws(() => assertFacetLaneIsPositiveFilter([], ["facet/**"]), "facet 车道退化为 paths-ignore 必须判红");
+assert.throws(() => assertFacetLaneIsPositiveFilter(["facet/**"], ["facet/**"]), "facet 车道两边都有时（paths + paths-ignore）必须判红");
+
+// Test 2c: negative controls for paas branches assertion
+assert.throws(() => assertPaasTriggersOnlyMain([]), "image-publish.yml 丢掉 branches 必须判红");
+assert.throws(() => assertPaasTriggersOnlyMain(["feature/**"]), "image-publish.yml branches 不是 main 必须判红");
+assert.throws(() => assertPaasTriggersOnlyMain(["main", "develop"]), "image-publish.yml branches 多于 main 必须判红");
 
 console.log("All workflow path filter assertions passed.");
