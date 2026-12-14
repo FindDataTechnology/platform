@@ -61,15 +61,30 @@ let worstPrev = null;
 try {
   const db = new Database(dbPath, { readonly: true, fileMustExist: true });
   try {
-    const row = db
-      .prepare("SELECT detail FROM wave_events WHERE wave_id='drive' AND kind='drive.proposal_suggestions' ORDER BY id DESC LIMIT 1")
-      .get();
-    if (row?.detail) {
-      const d = JSON.parse(row.detail);
-      if (Array.isArray(d.depthGaps)) {
-        depthPrev = d.depthGaps.length;
-        worstPrev = d.depthGaps[0]?.depthGap ?? 0;
-      }
+    // BASELINE = the OLDEST event in the 24h window, not the newest (2026-12-15
+    // fix). The drive writes a new proposal_suggestions event whenever the
+    // depth readings change — so by the time this criterion runs, the NEWEST
+    // event already contains the improvement it is supposed to prove, and
+    // "now vs newest" could never shrink (structurally unfireable). The day's
+    // oldest event is the starting point the sweeps are measured against —
+    // which is exactly the user's 「依靠经验持续迭代」: today vs where today
+    // started. No event in the window → no baseline → coverage-only judgement.
+    const since = Date.now() - 24 * 3600 * 1000;
+    // Oldest event in the window THAT CARRIES depthGaps: events written before
+    // the field existed (pre-2026-12-15) have no depth face and cannot serve
+    // as a depth baseline.
+    const rows = db
+      .prepare("SELECT detail FROM wave_events WHERE wave_id='drive' AND kind='drive.proposal_suggestions' AND at >= ? ORDER BY id ASC")
+      .all(since);
+    for (const row of rows) {
+      try {
+        const d = JSON.parse(row.detail);
+        if (Array.isArray(d.depthGaps)) {
+          depthPrev = d.depthGaps.length;
+          worstPrev = d.depthGaps[0]?.depthGap ?? 0;
+          break;
+        }
+      } catch { /* malformed row → skip */ }
     }
   } finally {
     db.close();

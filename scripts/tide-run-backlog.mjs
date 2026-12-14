@@ -108,6 +108,15 @@ import {
 import { isEntrypoint } from "./lib/entrypoint.mjs";
 import { tierHarnessForCard, turnDeadlineMsFor, cardTierInputOf } from "./lib/harness-tiering.mjs";
 import { rolePreferenceFor } from "./lib/role-preference.mjs";
+// 空转换人（tide-no-deliverable-escalation 1.1）：判据/事件形状在 lib 里，纯函数
+// 可 node --test；本脚本只做「读本卡事件 → 换 --harness → 落 task.harness_escalated」。
+import {
+  DEFAULT_ESCALATION_THRESHOLD,
+  ESCALATE_VIA,
+  decideCardHarness,
+  escalationFor,
+  recordEscalationEvent,
+} from "../lib/no-deliverable-escalation.js";
 // The wave's env-gated tail list outlives the wave: exported at close time into
 // the ledger face so `tide env-round --tails` can answer "what is still owed?"
 // without reading a closed run's log (tide-env-gated-round 2.1).
@@ -2709,6 +2718,58 @@ export function settleTurnStalledTask({
   return { err, settled, stalled, detail, label };
 }
 
+/**
+ * 一张卡的最终执行 harness：换人 > 卡声明 > 大卡保护(claude) > 岗位偏好 > 档位兜底。
+ *
+ * admit 的记账 agent/per-harness 限额与 facet 回合的 --harness 必须共用这一处
+ * 解析（tide-harness-accounting-per-card D1/D2）：各写一份，记账就会排到与真实
+ * 执行不同的 harness 窗口上——声明 claude 的卡落在 doubao 拍时被 doubao 窗误杀
+ * （2026-12-14 04:40 病历）。
+ *
+ * 换人（tide-no-deliverable-escalation 1.1）：这张卡最近 N 轮「不出活」
+ * （`opening_only_no_deliverable` / `turn_timeout`，两个写面都读——task.convergence
+ * 事件 ∪ 最近 settle 的 evidenceRef.rounds，timeout 路径在收敛事件写入前就 break，
+ * 事实只留在 settle 证据里）时，事实压过意图——declared/tiering/rolePref 一律被
+ * 替换为 claude，并在返回值的 escalation 里带上要写的 `task.harness_escalated`
+ * 事件（调用方在真正派发处落事件，不是记账处）。
+ *
+ * I/O 只有一处（读本卡事件），以 `listEvents` 注入：null = 不读台账（raw-acp
+ * runner 不支持卡级 harness，换人只会让记账与执行答出不同 harness）。纯决策在
+ * `lib/no-deliverable-escalation.js`，node --test 直接覆盖。
+ */
+export function resolveCardHarness(task, {
+  harnessConfig: harnessCfg = null,
+  role = null,
+  listEvents = null,
+  escalationThreshold = DEFAULT_ESCALATION_THRESHOLD,
+} = {}) {
+  const tide = task?.card?.source?.tide ?? {};
+  const { acceptance, files, declared } = cardTierInputOf(task);
+  const rolePref = rolePreferenceFor({
+    role: tide.role ?? role ?? null,
+    declaredHarness: declared,
+    declaredModel: tide.model ?? null,
+    config: harnessCfg,
+  });
+  const tiered = tierHarnessForCard({ acceptance, files, declared });
+  // 不换人时这张卡会跑在哪：既是旧优先级链，也是换人事件里的 from。
+  const base = decideCardHarness({ tiered, rolePref });
+
+  let events = [];
+  if (typeof listEvents === "function" && task?.taskId) {
+    try { events = listEvents(task.taskId) ?? []; } catch { events = []; }
+  }
+  const escalation = escalationFor({
+    taskId: task?.taskId ?? null,
+    events,
+    threshold: escalationThreshold,
+    baseHarness: base.harness,
+  });
+
+  const final = escalation ? decideCardHarness({ tiered, rolePref, escalate: true }) : base;
+  return { ...final, rolePref, escalation };
+}
+
 export async function main(argv = process.argv.slice(2)) {
 function arg(name, fallback = null) {
   const i = argv.indexOf(`--${name}`);
@@ -3876,32 +3937,6 @@ function isStewardTask(task) {
   return ROLE === "steward";
 }
 
-/**
- * 一张卡的最终执行 harness：卡声明 > 大卡保护(claude) > 岗位偏好 > 档位兜底。
- *
- * admit 的记账 agent/per-harness 限额与 facet 回合的 --harness 必须共用这一处
- * 解析（tide-harness-accounting-per-card D1/D2）：各写一份，记账就会排到与真实
- * 执行不同的 harness 窗口上——声明 claude 的卡落在 doubao 拍时被 doubao 窗误杀
- * （2026-12-14 04:40 病历）。
- */
-function resolveCardHarness(task) {
-  const tide = task?.card?.source?.tide ?? {};
-  const { acceptance, files, declared } = cardTierInputOf(task);
-  const rolePref = rolePreferenceFor({
-    role: tide.role ?? ROLE_AGENTS[ROLE] ?? null,
-    declaredHarness: declared,
-    declaredModel: tide.model ?? null,
-    config: harnessConfig,
-  });
-  const tiered = tierHarnessForCard({ acceptance, files, declared });
-  const final = tiered.via === "declared" || tiered.harness === "claude"
-    ? tiered
-    : rolePref.harness
-      ? { harness: rolePref.harness, via: rolePref.via }
-      : tiered;
-  return { ...final, rolePref };
-}
-
 function facetChatRunner() {
   // F35 (user 12-12): 续跑——同卡同工作树的重派/续轮尽量接回原会话，不丢上下文。
   // 进程内 map 接同一 dispatch 的多轮；跨进程（lane 重启、换号、require 重建）
@@ -3944,7 +3979,29 @@ function facetChatRunner() {
       // says `harness: claude` instead of every operator remembering.
       // The SAME resolver the admit loop reads (resolveCardHarness) — accounting
       // and execution must never answer different harnesses for one card.
-      const { harness: taskHarnessName, via: taskHarnessVia, rolePref } = resolveCardHarness(task);
+      // 空转换人（tide-no-deliverable-escalation 1.1）：最近 2 轮不出活
+      // （opening_only / turn_timeout，两个写面都读）时，这里直接答
+      // claude(via=no-deliverable-escalation)；事件在**真正派发处**写一次，不在
+      // admit 记账处写（记账先于派发，写在那里会把「排上队但没跑」也记成换人）。
+      const { harness: taskHarnessName, via: taskHarnessVia, rolePref, escalation } = resolveCardHarness(task, {
+        harnessConfig,
+        role: ROLE_AGENTS[ROLE] ?? null,
+        listEvents: listTaskEvents,
+      });
+      if (escalation) {
+        // 写失败不拦这一轮：换人是事实，证据写不进去要响，但不能把工作卡死。
+        try {
+          if (recordEscalationEvent(recordTaskEvent, {
+            taskId: task.taskId,
+            attempt: task?.attempt ?? null,
+            escalation,
+          })) {
+            console.log(`[tide-run-backlog] ${task.taskId}: 连续 ${escalation.streak} 轮不出活（${escalation.event.detail.reason}）→ 换人 ${escalation.event.detail.from ?? "?"} → ${escalation.event.detail.to}（via=${ESCALATE_VIA}）`);
+          }
+        } catch (err) {
+          console.error(`[tide-run-backlog] ${task.taskId}: task.harness_escalated 事件写入失败：${err?.message ?? err}`);
+        }
+      }
       const taskHarness = { harness: taskHarnessName, via: taskHarnessVia };
       console.log(`[tide-run-backlog] ${task.taskId}: harness=${taskHarness.harness}(${taskHarness.via})${rolePref.model ? ` model=${rolePref.model}(${rolePref.via})` : ""}`);
       // Model must follow the CARD's final harness, not the lane's start-time
@@ -4523,9 +4580,17 @@ for (const task of toDispatch) {
     // 轮级 resolvedHarnessName 只是无卡级信息时的兜底（卡未声明且档位落到
     // 轮级默认时，tiering/rolePref 的兜底本身就等于它）。旧写法把轮级 harness
     // 写进 agent 列：声明 claude 的卡落在 doubao 拍时被 doubao 窗误杀（病历）。
+    // 空转换人（tide-no-deliverable-escalation 1.1）只在 facet runner 生效：
+    // raw-acp runner 的适配器是 run 级的，不认卡级 harness——在这里跟着换会让
+    // 记账（claude 窗）与执行（doubao）答出两个不同的 harness，正是上面那条
+    // 病历的复发形态。换人时这里只读结果（escalation 落事件在 facet 派发处）。
     if (!persistent) {
     sessionId = task.__preAdmitted ?? `${budgetParentId}:task:${task.taskId}:${Date.now()}`;
-    const cardExec = resolveCardHarness(task);
+    const cardExec = resolveCardHarness(task, {
+      harnessConfig,
+      role: ROLE_AGENTS[ROLE] ?? null,
+      listEvents: runnerKind === "facet" ? listTaskEvents : null,
+    });
     const cardCaps = harnessLimitFor({ name: cardExec.harness, config: harnessConfig });
     const admit = task.__preAdmitted ? { ok: true, live: 0, openedInWindow: 0 } : admitSession({
       sessionId,
@@ -4578,7 +4643,13 @@ for (const task of toDispatch) {
           // 死线跟生效 harness（add-harness-tiering Requirement 2）：这里原先读
           // 轮级 resolvedHarnessName——同一轮里记账已经按卡（cardExec.harness），
           // 死线还跟轮走，分层判成 claude 的卡会按 doubao 的 20min 钟被砍死。
-          turnDeadlineMs: turnDeadlineMsFor(resolveCardHarness(task).harness, arg("turn-deadline-ms", null)),
+          // 换人（no-deliverable-escalation）也在这条链上：escalated → claude 的
+          // 40min 钟。与记账共用同一张读面（runnerKind 决定是否读台账）。
+          turnDeadlineMs: turnDeadlineMsFor(resolveCardHarness(task, {
+            harnessConfig,
+            role: ROLE_AGENTS[ROLE] ?? null,
+            listEvents: runnerKind === "facet" ? listTaskEvents : null,
+          }).harness, arg("turn-deadline-ms", null)),
           openspecRoot: path.join(repoRoot, openspecRoot),
           probe: scopedProbe,
           // The lane that produced the evidence. A plan card's kind names it;
