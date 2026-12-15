@@ -824,6 +824,12 @@ export function planRound({ changes, rework = false, inlineRework = false, first
         continue;
       }
     }
+    // JUDGE-UNREACHABLE: every blocked judgement card's worktree is gone — no
+    // round can re-judge it (worth naming rather than re-launching forever).
+    if (c.judgeUnreachable === true && !steward) {
+      skip.push({ changeId: c.changeId, reason: "judge unreachable: blocked review/verify with no worktree — needs a human (dispatch_exhausted)" });
+      continue;
+    }
     if (nonMerge.length === 0) {
       if ((c.blockedJudgement ?? []).length > 0) {
         // The only live work is a blocked judgement. Rework the implementer
@@ -1437,6 +1443,32 @@ async function main() {
         orphanOnly = nonMerge.length > 0 && nonMerge.every((id) => !planIds2.has(id));
       }
     } catch { orphanOnly = undefined; }
+    // JUDGE-UNREACHABLE probe (2026-12-16, 20h-blocked verify 实测): a blocked
+    // judgement card whose lane worktree is GONE judges file-whitelist/openspec
+    // as unknown forever, and rework skips it ("tree unchanged, no redo") — a
+    // permanent block no round can move (steel-cells-cold-data-to-rustfs--verify
+    // sat 20h). That is the ladder's exhausted end: surface it as
+    // waiting_reason=dispatch_exhausted so attention sees it (never auto-revive:
+    // recreating the worktree would run an UNKNOWN tree).
+    let judgeUnreachable = false;
+    try {
+      const blockedJudges = sql(
+        `SELECT task_id FROM task_ledger WHERE change_id='${changeId.replace(/'/g, "''")}'
+           AND status='blocked' AND kind IN ('review','verify') AND task_id NOT LIKE '%--merge'`,
+      );
+      if (blockedJudges.length > 0) {
+        // 三种命名形态都要查（2026-12-16 实测各出现过一次）：完整 slug、
+        // 14 字符截短、带 tide- 前缀的原始 changeId。只查前两种会把
+        // blueprint-created-from-git（带前缀命名的活工作树）误判成 unreachable。
+        const { slug: jSlug } = laneWorktreeFor({ changeId, changeIds: [], exists: () => false });
+        const names = [
+          `paas-tide-drive-${jSlug}-wt`,
+          `paas-tide-drive-${laneSlug(changeId).slice(0, 14)}-wt`,
+          `paas-tide-drive-${String(changeId).replace(/[^a-zA-Z0-9]/g, "-")}-wt`,
+        ];
+        judgeUnreachable = names.every((d) => !existsSync(path.join(os.homedir(), "finddata", d)));
+      }
+    } catch { judgeUnreachable = false; }
     // Redo targets: NON-done implement cards only (b7 23:58). An accepted card
     // (done) is re-opened ONLY by an operator's explicit --force-redo — a
     // scheduled round redo of done cards silently threw away six accepted
@@ -1468,7 +1500,7 @@ async function main() {
       )[0] ?? 0) || 0;
       if (lastBlockAt > 0) treeMovedAfterBlock = treeChangedSince(changeId, lastBlockAt);
     } catch { /* probe failure = pre-guard behaviour */ }
-    return { changeId, cards, implementIds, planGaps, orphanOnly, priority, neverRegistered: firstDispatchMode, archived: archivedOf(changeId), approval: changeApprovalOf(changeId), reviewVerdict: latestReviewVerdictOf(changeId), blockedTaskIds, treeChangedSince: treeMovedAfterBlock };
+    return { changeId, cards, implementIds, planGaps, orphanOnly, judgeUnreachable, priority, neverRegistered: firstDispatchMode, archived: archivedOf(changeId), approval: changeApprovalOf(changeId), reviewVerdict: latestReviewVerdictOf(changeId), blockedTaskIds, treeChangedSince: treeMovedAfterBlock };
   });
   // ci-only-pending cards are "waiting", not "work" — drop them from the card
   // set so the POOL planner sees the honest shape. Steward mode must NOT drop
