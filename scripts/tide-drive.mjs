@@ -41,7 +41,7 @@
 // Exit: 0 = round completed (launches or none needed); 2 = usage/ledger error.
 
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, readdirSync, openSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, openSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { tierHarnessForCard } from "./lib/harness-tiering.mjs";
@@ -1717,6 +1717,28 @@ async function main() {
   // sliceRound so the "rework ranks first" contract is judged on what launches.
   const free = Math.min(ceiling, want);
   const { planned, capacityDeferred } = sliceRound({ ranked: filtered, limit, free });
+  // ── 领取制计划发布（2026-12-16, 用户：「槽位相当于是领取任务」）─────────────
+  // PULL 模式下槽位 worker 不靠本进程 spawn：本拍把「所有够格可领的」写进计划
+  // 文件（含被 sliceRound 切掉的 capacityDeferred——它们只是没赶上本拍名额，
+  // 不是没活），常驻槽位各自原子领取。计划文件在 drive 里合并（新压旧、TTL）。
+  try {
+    if (process.env.TIDE_PULL_MODE === "1") {
+      const { mergePlan } = await import("./lib/pull-plan.mjs");
+      const planPath = process.env.TIDE_PULL_PLAN || path.join(os.homedir(), ".facet", "dispatch", "pull-plan.json");
+      const nowMs = Date.now();
+      let prev = [];
+      try { prev = JSON.parse(readFileSync(planPath, "utf8")).entries ?? []; } catch { /* first beat */ }
+      const next = [
+        ...planned.map((p) => ({ changeId: p.changeId, mode: p.mode, priority: p.priority ?? 0, at: nowMs, ...(p.redo ? { redo: p.redo } : {}), ...(p.planGaps ? { planGaps: p.planGaps } : {}) })),
+        ...capacityDeferred.map((p) => ({ changeId: p.changeId, mode: p.mode ?? "pool", priority: p.priority ?? 0, at: nowMs })),
+      ];
+      const entries = mergePlan(prev, next, { now: nowMs });
+      mkdirSync(path.dirname(planPath), { recursive: true });
+      writeFileSync(planPath, JSON.stringify({ updatedAt: nowMs, entries }, null, 1));
+    }
+  } catch (e) {
+    console.error(`tide drive: pull-plan write failed (best-effort): ${e?.message ?? e}`);
+  }
   // 影子比较的机械基准 = 本拍 top-slice（见上方接线注释：全量 ranked 会让一致率
   // 结构性恒 0）。detail 不含时间，泵每 15s 一拍靠 detail 去重不刷屏。
   if (scheduleShadowOn) {

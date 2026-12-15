@@ -1,0 +1,122 @@
+#!/usr/bin/env node
+// ── 槽位 worker：领取制（pull）的常驻执行面（2026-12-16, tide-dispatch-resilience）──
+//
+// 用户原话：「派发的时候结合槽位进行操作……槽位相当于是领取任务，而不是等任务
+// 派发到槽位」。本进程就是一个槽位：循环「读计划 → 原子领取 → 跑一条 lane →
+// 回来领下一条」，直到计划空（空等下一拍）或 live 到顶。
+//
+// 与推制的关系：TIDE_PULL_MODE=1 时 drive 只发布计划、不再 spawnLane；本进程
+// 由 launcher 起 N 份（N = 槽位数）。TIDE_PULL_MODE 关（缺省）→ drive 行为与
+// 现在逐字节一致，本文件不参与。
+//
+// 原子性：领取 = 对 `claims` 目录建独占文件（O_EXCL）。槽位崩溃留下的 claim 由
+// 下一个槽位按 mtime TTL 回收（与 plan TTL 同量级），不依赖锁服务。
+import { readFileSync, writeFileSync, mkdirSync, openSync, closeSync, unlinkSync, statSync, readdirSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import os from "node:os";
+import path from "node:path";
+import { claimableEntry, planKey } from "./lib/pull-plan.mjs";
+
+const REPO = process.env.TIDE_DRIVE_REPO || process.cwd();
+const PLAN = process.env.TIDE_PULL_PLAN || path.join(os.homedir(), ".facet", "dispatch", "pull-plan.json");
+const CLAIMS = path.join(path.dirname(PLAN), "pull-claims");
+const DB = process.env.TIDE_DB || path.join(os.homedir(), ".facet", "tide.db");
+const SLOT_ID = process.env.TIDE_SLOT_ID || `slot-${process.pid}`;
+const MAX_LIVE = Number(process.env.TIDE_SESSION_MAX_LIVE || 24);
+const POLL_MS = Number(process.env.TIDE_PULL_POLL_MS || 5000);
+const CLAIM_TTL_MS = Number(process.env.TIDE_PULL_CLAIM_TTL_MS || 600_000);
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const sql = (q) => {
+  try { return execFileSync("sqlite3", ["-cmd", ".timeout 5000", DB, q], { encoding: "utf8", timeout: 20_000 }).trim(); } catch { return ""; }
+};
+const liveCount = () => Number(sql("SELECT COUNT(*) FROM session_budget WHERE closed_at IS NULL") || 0);
+
+function readPlan() {
+  try { return JSON.parse(readFileSync(PLAN, "utf8")).entries ?? []; } catch { return []; }
+}
+
+function claimedKeys() {
+  mkdirSync(CLAIMS, { recursive: true });
+  const now = Date.now();
+  const out = new Set();
+  for (const f of readdirSync(CLAIMS)) {
+    const p = path.join(CLAIMS, f);
+    try {
+      if (now - statSync(p).mtimeMs > CLAIM_TTL_MS) { unlinkSync(p); continue; } // 槽位崩溃回收
+      out.add(decodeURIComponent(f));
+    } catch { /* raced */ }
+  }
+  return out;
+}
+
+function inFlight(changeId) {
+  try {
+    const pids = execFileSync("pgrep", ["-f", `tide-run-backlog.mjs --changes ${changeId}`], { encoding: "utf8" }).trim();
+    return Boolean(pids);
+  } catch { return false; }
+}
+
+function tryClaim(key) {
+  mkdirSync(CLAIMS, { recursive: true });
+  const file = path.join(CLAIMS, encodeURIComponent(key));
+  try {
+    const fd = openSync(file, "wx"); // O_EXCL：两个槽位只有一个拿得到
+    writeFileSync(fd, JSON.stringify({ slot: SLOT_ID, at: Date.now(), pid: process.pid }));
+    closeSync(fd);
+    return true;
+  } catch { return false; }
+}
+
+function release(key) {
+  try { unlinkSync(path.join(CLAIMS, encodeURIComponent(key))); } catch { /* already gone */ }
+}
+
+/** 跑一条 lane 到退出。返回耗时（ms）。 */
+function runLane(entry) {
+  const t0 = Date.now();
+  const slug = String(entry.changeId).replace(/^tide-/, "").replace(/[^a-z0-9]/g, "-");
+  const wt = path.join(os.homedir(), "finddata", `paas-tide-drive-${slug}-wt`);
+  const args = [path.join(REPO, "scripts", "tide-run-backlog.mjs"), "--changes", entry.changeId];
+  // rework 用普通 lane 重跑（force-redo 列表带上）；steward 是唯一需要 --role 的轮。
+  if (entry.mode === "steward") args.push("--role", "steward");
+  for (const tid of entry.redo ?? []) args.push("--force-redo", tid);
+  args.push("--harness", process.env.FACET_HARNESS || "claude",
+    "--fleet", `pull-${entry.mode}-${slug}-${Date.now().toString(36).slice(-5)}`,
+    "--repo", wt, "--cwd", wt, "--allow-in-flight");
+  return new Promise((resolve) => {
+    const child = spawn("node", args, { cwd: existsDir(wt) ? wt : REPO, stdio: ["ignore", "inherit", "inherit"], env: process.env });
+    child.on("exit", () => resolve(Date.now() - t0));
+    child.on("error", () => resolve(Date.now() - t0));
+  });
+}
+
+function existsDir(p) { try { return statSync(p).isDirectory(); } catch { return false; } }
+
+async function main() {
+  console.log(`[slot ${SLOT_ID}] pull worker up — plan=${PLAN} maxLive=${MAX_LIVE} poll=${POLL_MS}ms`);
+  for (;;) {
+    if (liveCount() >= MAX_LIVE) { await sleep(POLL_MS); continue; }
+    const entries = readPlan();
+    if (entries.length === 0) { await sleep(POLL_MS); continue; }
+    const claimed = claimedKeys();
+    // 先选后领：claimableEntry 只读，真正的原子性在 tryClaim（O_EXCL）
+    for (;;) {
+      const pick = claimableEntry(entries, { isClaimed: (k) => claimed.has(k), isInFlight: (c) => inFlight(c) });
+      if (!pick) break;
+      const key = planKey(pick);
+      if (!tryClaim(key)) { claimed.add(key); continue; }
+      console.log(`[slot ${SLOT_ID}] 领到 ${key}（priority=${pick.priority ?? 0}）`);
+      try {
+        const ms = await runLane(pick);
+        console.log(`[slot ${SLOT_ID}] ${key} 跑完 ${Math.round(ms / 1000)}s — 回来领下一条`);
+      } finally {
+        release(key);
+      }
+      break; // 一轮只领一条：跑完回到顶部重新看 live/计划
+    }
+    await sleep(POLL_MS);
+  }
+}
+
+main().catch((e) => { console.error(`[slot ${SLOT_ID}] fatal: ${e?.message ?? e}`); process.exit(1); });
