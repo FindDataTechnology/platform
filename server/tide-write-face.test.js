@@ -503,6 +503,68 @@ test("脏文件已扣净但 HEAD 前后读不到 ⇒ unknown（不能当「没�
   assert.match(verdict.reason, /HEAD/);
 });
 
+test("判不了：轮开始快照读不到（baselineFiles=null）⇒ unknown，不把存量脏算成本轮污染", (t) => {
+  const repo = makeRepo(t);
+  const snap = round(repo, () => write(repo, "server/impl.py", "x = 1\n"));
+
+  // 收集器在轮开始读不到 git 时传 null（不是空数组）：结束快照里的脏无法归因于本轮。
+  const verdict = judgeWriteFacePollution({
+    role: "tide-reviewer", change: "f19-demo", pollutedFiles: snap.pollutedFiles,
+    baselineFiles: null, headMoved: false,
+  });
+
+  assert.equal(verdict.status, "unknown", "开始快照读不到是 spec 点名的 unknown 情形");
+  assert.equal(verdict.ok, null);
+  assert.equal(verdict.reasonCode, null);
+  assert.deepEqual(verdict.evidence.files, [], "算不出净值时不得点名任何文件");
+  assert.equal(verdict.evidence.baseline, null);
+  assert.equal(verdict.evidence.delta, null);
+  assert.match(verdict.reason, /轮开始快照读不到/);
+});
+
+test("轮开始快照的 []（读了、零脏）与 null（读不到）不共用语义：同一份结束快照 fail vs unknown", (t) => {
+  const repo = makeRepo(t);
+  const change = "f19-demo";
+  const snap = round(repo, () => write(repo, "server/impl.py", "x = 1\n"));
+
+  assert.deepEqual(snap.baselineFiles, [], "轮开始真读到零脏——不是读不到");
+
+  const readZero = judgeWriteFacePollution({ role: "tide-reviewer", change, ...snap, baselineFiles: [] });
+  assert.equal(readZero.status, "fail", "[] 是「读了、零脏」：轮内新脏必须逐个点名");
+  assert.deepEqual(readZero.evidence.files, ["server/impl.py"]);
+  assert.equal(readZero.evidence.baseline, 0);
+
+  const unreadable = judgeWriteFacePollution({ role: "tide-reviewer", change, ...snap, baselineFiles: null });
+  assert.equal(unreadable.status, "unknown", "null 是「读不到」：净值算不出来，不得点名文件");
+  assert.equal(unreadable.ok, null);
+  assert.deepEqual(unreadable.evidence.files, []);
+});
+
+test("轮开始快照读不到但 HEAD 动过 ⇒ 仍判 fail（HEAD 不依赖基线）", () => {
+  const verdict = judgeWriteFacePollution({
+    role: "tide-verifier", change: "f19-demo", pollutedFiles: [], baselineFiles: null,
+    headBefore: "1111111111111111111111111111111111111111",
+    headAfter: "2222222222222222222222222222222222222222",
+  });
+  assert.equal(verdict.status, "fail");
+  assert.equal(verdict.ok, false);
+  assert.equal(verdict.reasonCode, WRITE_FACE_POLLUTED_REASON);
+  assert.match(verdict.reason, /HEAD 动了/);
+});
+
+test("spec 场景原样：pollutedFiles=null+headMoved=false ⇒ unknown；[]+headMoved=false ⇒ pass", () => {
+  const unknown = judgeWriteFacePollution({
+    role: "reviewer", change: "f19-demo", pollutedFiles: null, headMoved: false,
+  });
+  const ok = judgeWriteFacePollution({
+    role: "reviewer", change: "f19-demo", pollutedFiles: [], headMoved: false,
+  });
+  assert.equal(unknown.status, "unknown");
+  assert.equal(unknown.ok, null);
+  assert.equal(ok.status, "pass");
+  assert.equal(ok.ok, true);
+});
+
 test("文件列表读不到但 HEAD 动过 ⇒ 仍判 fail（spec：与文件列表读不读得到无关）", () => {
   // 最凶的组合：回合内自己 commit 且 worktree 随后读不到（repo 被移走 / git 不可用）。
   // HEAD 是独立证据，不能因为拿不到文件列表就退化成 unknown 放行。
