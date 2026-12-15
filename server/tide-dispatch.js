@@ -668,6 +668,10 @@ export async function dispatchTask({
           detail: { round, ...progress, files: seen.files, timeoutMs: turnDeadlineMs },
           now: Date.now(),
         });
+        // A timed-out round produced no tail text. Stale priorText from an
+        // earlier converged round would be presented as "上一轮末尾输出" in the
+        // next prompt — text the just-timed-out round never wrote.
+        priorText = null;
         continue;
       }
 

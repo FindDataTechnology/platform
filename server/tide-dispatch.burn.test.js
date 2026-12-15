@@ -290,3 +290,44 @@ test("TURN_TIMEOUT 拒绝 + 零进度 → turn_timeout 而非 failed（不被外
   assert.equal(r.turnOutcome, "turn_timeout");
   assert.equal(r.stage, "turn_timeout");
 });
+
+test("timeout 续跑 prompt 诚实：不带更早轮次的末尾文本（上一轮超时=没有输出）", async () => {
+  freshDb();
+  const w = wave(6);
+  registerTideCard(card(w, "burn-stale-tail"));
+  const { offerTask } = await import("../lib/wave-ledger.js");
+  offerTask("burn-stale-tail");
+  const calls = [];
+  // 第 1 轮正常结束但未收敛（有文本、无白名单产出）→ priorText 记下它的末尾；
+  // 第 2 轮挂起到死线、有进度 → 续跑第 3 轮。第 3 轮的 prompt 说的是「上一轮
+  // （第 2 轮）末尾输出」——第 2 轮超时没有输出，第 1 轮的文本必须不出现。
+  const STALE = "第一轮的末尾输出文本";
+  const runner = {
+    name: "burn-stale-tail",
+    async runTask(task, { prompt }) {
+      calls.push({ taskId: task.taskId, prompt });
+      if (calls.length === 1) return { text: STALE, stopReason: "end_turn", usage: { totalTokens: 1 } };
+      if (calls.length === 2) return new Promise(() => {});
+      return { text: "续跑后收敛", stopReason: "end_turn", usage: { totalTokens: 1 } };
+    },
+  };
+  const r = await dispatchTask({
+    taskId: "burn-stale-tail",
+    agent: "w1",
+    runner,
+    heartbeatMs: 0,
+    turnDeadlineMs: 100,
+    convergenceRounds: 3,
+    gateWire: false,
+    // 前 1 轮采样零产出（→ not_converged、记 priorText）；第 2 轮起采样有进度
+    // （→ 死线判定 continue）。
+    probe: async () => (calls.length >= 2
+      ? probeReturning({ files: ["server/tide-dispatch.js"], commits: 0 })()
+      : probeReturning({ files: [], commits: 0 })()),
+  });
+  assert.equal(calls.length, 3, `expected a third round after the progress-bearing timeout, got ${calls.length}`);
+  assert.match(calls[2].prompt, /续跑第 3 轮/);
+  assert.match(calls[2].prompt, /上一轮没有文本输出/, "a timed-out round has no tail text — the prompt must say so honestly");
+  assert.ok(!calls[2].prompt.includes(STALE), "round-1 text must not be presented as round-2 tail output");
+  assert.equal(r.ok, true);
+});
