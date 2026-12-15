@@ -30,6 +30,7 @@ import os from "node:os";
 import path from "node:path";
 import { completeTask, configureWaveLedgerDb } from "../lib/wave-ledger.js";
 import { loadPolicy } from "../lib/dispatch-policy.js";
+import { loadTaskPlanFile, planCardSpecs } from "../server/tide-task-plan.js";
 import { ESCALATE_VIA } from "../lib/no-deliverable-escalation.js";
 
 // Story decl coverage imports (for the periodic scan of undeclared scenarios / drift)
@@ -138,7 +139,7 @@ export function planInspection({ runningCards = [], budgetRows = [], staleOffere
 // orphan-runner 链自然回收成 ready 后下一轮再退役。
 const LEGACY_PENDING = new Set(["ready", "queued", "offered", "blocked"]);
 
-export function planLegacySupersede({ rows = [], planChanges = null } = {}) {
+export function planLegacySupersede({ rows = [], planChanges = null, planIdsOf = null, rawPlanIdsOf = null } = {}) {
   // rows: [{taskId, changeId, status?}] — status 只对 legacy 卡本身有意义
   // （待定状态才退役）；兄弟行任意状态都算证据。
   // planChanges (2026-12-14 second shape): Set of changeIds that HAVE a
@@ -170,6 +171,36 @@ export function planLegacySupersede({ rows = [], planChanges = null } = {}) {
   }
   const out = [];
   const seen = new Set();
+  // ORPHAN RETIREMENT (2026-12-16, lane 7/24 诊断): a PLAN-SHAPED change (its
+  // tasks.yaml exists) whose ledger row's card id is not declared by that plan
+  // can never be dispatched — the runner only dispatches declared ids. Two
+  // measured shapes: old numbering after a plan rewrite (--2.2/--4.1/--2.1) and
+  // placeholder rows of archived changes (--review/--verify when the archive
+  // removed tasks.yaml). Caller passes `planIdsOf: Map<changeId, Set<taskId>>`
+  // (the plan's OWN full task ids); absent (old callers/tests) = no retirement.
+  if (planIdsOf instanceof Map) {
+    // Walk the RAW rows, not the legacy/placeholder buckets: a plan-型 orphan
+    // (`--2.2` after a rewrite) goes to `siblingIds` above and never enters
+    // those two buckets — reusing them made this face answer 0 on real data
+    // (dry-run 2026-12-16 caught it: 4 rows on tide-blueprint-change-impact).
+    for (const r of rows) {
+      const changeId = r.changeId;
+      if (!changeId) continue;
+      const declared = planIdsOf.get(changeId);
+      if (!(declared instanceof Set)) continue; // legacy md-only change: whole-change card IS its plan
+      if (seen.has(r.taskId) || !LEGACY_PENDING.has(r.status ?? "")) continue;
+      if (r.taskId === `bl-${changeId}`) continue; // legacy whole card: sibling face below owns it
+      if (declared.has(r.taskId) || r.taskId.endsWith("--merge")) continue; // merge stays (closing card)
+      if (!r.taskId.startsWith(`bl-${changeId}--`)) continue; // different change's row: not ours
+      // RAW plan ids are ALSO legal: planCardSpecs collapses review+verify into
+      // ONE --review-verify card, so `--2.1`(review)/`--3.1`(verify) never appear
+      // in its output while being real plan cards. Retiring them would kill live
+      // work (dry-run 2026-12-16 caught 12 such false positives).
+      if (rawPlanIdsOf?.get(changeId)?.has(r.taskId)) continue;
+      seen.add(r.taskId);
+      out.push({ taskId: r.taskId, changeId, status: r.status ?? "", siblings: [...declared].sort(), reason: "not_in_current_plan" });
+    }
+  }
   for (const [changeId, g] of byChange) {
     if (g.siblingIds.size === 0) continue;
     for (const r of [...g.legacy, ...g.placeholders]) {
@@ -363,7 +394,17 @@ async function main() {
       WHERE status IN ('ready','queued','offered','blocked') AND change_id IS NOT NULL
         AND (task_id = 'bl-' || change_id || '--review' OR task_id = 'bl-' || change_id || '--verify')`,
   ))];
-  const scanIds = [...new Set([...legacyChangeIds, ...placeholderChangeIds])];
+  // ORPHAN face (2026-12-16): every plan-shaped change with ANY live ledger row —
+  // the two scans above only find legacy-whole-card changes and placeholder
+  // pairs, so a plan-shaped change whose live rows are all OLD numbering
+  // (`--2.2` after a rewrite) never entered this scan at all (the judge's
+  // domain was narrower than its name). One DISTINCT query; the plan-id
+  // comparison happens in planLegacySupersede.
+  const orphanCandidateIds = [...new Set(sql(
+    `SELECT DISTINCT change_id FROM task_ledger
+      WHERE change_id IS NOT NULL AND status IN ('ready','queued','offered','blocked')`,
+  ))];
+  const scanIds = [...new Set([...legacyChangeIds, ...placeholderChangeIds, ...orphanCandidateIds])];
   let legacySupersede = [];
   if (scanIds.length > 0) {
     const planChanges = new Set((() => {
@@ -382,7 +423,19 @@ async function main() {
         rows.push({ taskId, changeId: cid, status });
       }
     }
-    legacySupersede = planLegacySupersede({ rows, planChanges });
+    // planIdsOf: the declared full task-id set of every plan-shaped change —
+    // the orphan-retirement face compares ledger rows against it.
+    const planIdsOf = new Map();
+    const rawPlanIdsOf = new Map();
+    for (const cid of planChanges) {
+      try {
+        const dir = path.join(path.dirname(path.dirname(fileURLToPath(import.meta.url))), "openspec", "changes");
+        const plan = loadTaskPlanFile(path.join(dir, cid, "tasks.yaml"), { changeId: cid });
+        planIdsOf.set(cid, new Set(planCardSpecs({ plan, changeId: cid, taskIdPrefix: "bl" }).map((sp) => sp.taskId)));
+        rawPlanIdsOf.set(cid, new Set((plan.tasks ?? []).map((t) => `bl-${cid}--${t.id}`)));
+      } catch { /* unreadable plan: no retirement for this change */ }
+    }
+    legacySupersede = planLegacySupersede({ rows, planChanges, planIdsOf, rawPlanIdsOf });
   }
 
   const staleEvidence = sql(

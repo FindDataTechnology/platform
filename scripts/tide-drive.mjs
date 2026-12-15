@@ -762,6 +762,18 @@ export function planRound({ changes, rework = false, inlineRework = false, first
       launch.push({ changeId: c.changeId, mode: "first_dispatch", priority: c.priority ?? 0, planGaps: c.planGaps });
       continue;
     }
+    // ORPHAN-ONLY GUARD (2026-12-16, lane 只起 7/24 的诊断): a plan-shaped
+    // change whose every live card is an id the CURRENT tasks.yaml no longer
+    // declares (old card numbers from a rewritten plan, or placeholder rows of
+    // an archived change) cannot be advanced by any lane: the runner only
+    // dispatches ids the plan declares, so launching it is spawn-and-exit
+    // churn that eats a slice slot every round (measured: 1327 launches).
+    // Named skip; `tide inspect` retires those rows (planLegacySupersede
+    // extension below). Fail-open: no plan/orphan probe = pre-guard behaviour.
+    if (!steward && (c.orphanOnly === true)) {
+      skip.push({ changeId: c.changeId, reason: "only orphan rows left (not in current plan) — inspect retires them" });
+      continue;
+    }
     if (steward) {
       // A steward round ONLY closes merge cards whose admission passes — it is
       // never a pool round (bug 19:17: admitted changes fell through to pool).
@@ -835,14 +847,30 @@ export function planRound({ changes, rework = false, inlineRework = false, first
  * beyond the cap becomes a NAMED skip — silent slicing hid starved changes for
  * a day (measured 2026-12-14, four changes with `⚡ launched` = 0).
  */
-export function sliceRound({ ranked, limit, free = limit }) {
+/**
+ * rework 名额上限（2026-12-16, lane 只起 7/24 诊断）：MODE_RANK 让 rework 排最前，
+ * 而 sliceRound 按 ranked 顺序切——一个积压的 rework 带就能把整拍名额吃光，
+ * 新派 pool 永远排不进（实测：`ranked beyond top 17` 满屏，同时 live 只有 5-8）。
+ * 修法：rework 拿不超过 span 的名额（缺省一半，TIDE_REWORK_SLICE_SHARE 可调），
+ * 余下名额里其余模式按原顺序补满。rework 自己超过篇幅的部分照旧具名 deferred
+ * （不静默丢），下一拍照样轮到它（aging 已保证它排前面）。
+ */
+export function sliceRound({ ranked, limit, free = limit, reworkShare = Number(process.env.TIDE_REWORK_SLICE_SHARE || 0.5) } = {}) {
   const rescues = ranked.filter((p) => (p.planGaps ?? []).length > 0);
-  const ordinary = ranked.filter((p) => (p.planGaps ?? []).length === 0);
-  const sliceCap = Math.max(0, Math.min(limit, free) - rescues.length);
-  const planned = [...rescues, ...ordinary.slice(0, sliceCap)];
-  const capacityDeferred = ordinary.slice(sliceCap).map((p) => ({
+  const rest = ranked.filter((p) => (p.planGaps ?? []).length === 0);
+  const span = Math.max(0, Math.min(limit, free));
+  const cap = Math.max(0, span - rescues.length);
+  const reworks = rest.filter((p) => p.mode === "rework");
+  const others = rest.filter((p) => p.mode !== "rework");
+  const share = Number.isFinite(reworkShare) && reworkShare >= 0 && reworkShare <= 1 ? reworkShare : 0.5;
+  const reworkCap = Math.min(reworks.length, Math.max(1, Math.floor(cap * share)), cap);
+  const chosenRework = reworks.slice(0, reworkCap);
+  const chosenOther = others.slice(0, Math.max(0, cap - chosenRework.length));
+  const planned = [...rescues, ...chosenRework, ...chosenOther];
+  const deferred = [...reworks.slice(chosenRework.length), ...others.slice(chosenOther.length)];
+  const capacityDeferred = deferred.map((p) => ({
     changeId: p.changeId,
-    reason: `no free slot this round (ranked beyond top ${sliceCap}; prioritise or wait)`,
+    reason: `no free slot this round (ranked beyond top ${cap}; prioritise or wait)`,
   }));
   return { planned, capacityDeferred };
 }
@@ -1360,6 +1388,26 @@ async function main() {
         planGaps = planIds.filter((id) => !haveIds.has(id));
       }
     } catch { /* unreadable plan is the dispatch round's own complaint, not ours */ }
+    // ORPHAN-ONLY probe (paired with the guard below): live set = cards the
+    // planning decision can act on; if the change is plan-shaped and none of
+    // its live cards' ids exist in the current plan (and none is the merge
+    // card), a lane cannot advance it. Computed here where the plan is already
+    // loaded; probe failure leaves `orphanOnly` undefined (guard fails open).
+    let orphanOnly;
+    try {
+      const planFile2 = path.join(REPO, "openspec", "changes", changeId, "tasks.yaml");
+      if (!existsSync(planFile2) || archivedOf(changeId)) orphanOnly = undefined;
+      else {
+        const plan2 = loadTaskPlanFile(planFile2, { changeId });
+        const planIds2 = new Set(planCardSpecs({ plan: plan2, changeId, taskIdPrefix: "bl" }).map((sp) => sp.taskId));
+        const liveIds = sql(
+          `SELECT task_id FROM task_ledger WHERE change_id='${changeId.replace(/'/g, "''")}'
+             AND status IN ('ready','queued','offered','running','blocked')`,
+        );
+        const nonMerge = liveIds.filter((id) => !id.endsWith("--merge"));
+        orphanOnly = nonMerge.length > 0 && nonMerge.every((id) => !planIds2.has(id));
+      }
+    } catch { orphanOnly = undefined; }
     // Redo targets: NON-done implement cards only (b7 23:58). An accepted card
     // (done) is re-opened ONLY by an operator's explicit --force-redo — a
     // scheduled round redo of done cards silently threw away six accepted
@@ -1391,7 +1439,7 @@ async function main() {
       )[0] ?? 0) || 0;
       if (lastBlockAt > 0) treeMovedAfterBlock = treeChangedSince(changeId, lastBlockAt);
     } catch { /* probe failure = pre-guard behaviour */ }
-    return { changeId, cards, implementIds, planGaps, priority, neverRegistered: firstDispatchMode, archived: archivedOf(changeId), approval: changeApprovalOf(changeId), reviewVerdict: latestReviewVerdictOf(changeId), blockedTaskIds, treeChangedSince: treeMovedAfterBlock };
+    return { changeId, cards, implementIds, planGaps, orphanOnly, priority, neverRegistered: firstDispatchMode, archived: archivedOf(changeId), approval: changeApprovalOf(changeId), reviewVerdict: latestReviewVerdictOf(changeId), blockedTaskIds, treeChangedSince: treeMovedAfterBlock };
   });
   // ci-only-pending cards are "waiting", not "work" — drop them from the card
   // set so the POOL planner sees the honest shape. Steward mode must NOT drop
