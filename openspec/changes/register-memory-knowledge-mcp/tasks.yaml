@@ -1,0 +1,41 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: register-memory-knowledge-mcp
+    files:
+      - market-catalog.json
+      - packs/memory/manifest.json
+      - packs/knowledge/manifest.json
+      - scripts/test-market-catalog-mcp.mjs
+    acceptance:
+      - id: catalog-has-both
+        kind: command-succeeds
+        command: node --test scripts/test-market-catalog-mcp.mjs
+        note: "market-catalog mcpServers 含 fd-memory/fd-knowledge 与既有条目字段同形；两 pack manifest mcpServers 引用对应 registryName。负例：删一条测试必红点名。"
+    cls: codeable
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: register-memory-knowledge-mcp
+    needs: ["1.1"]
+    files:
+      - facet/mcp-catalog-local.js
+      - facet/mcp-catalog-local.test.mjs
+    acceptance:
+      - id: local-source-includes-both
+        kind: command-succeeds
+        command: node --test facet/mcp-catalog-local.test.mjs
+        note: "snapshot 投影含两条（SOURCE_SNAPSHOT 计数增长）；既有投影键集不变。"
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: register-memory-knowledge-mcp
+    needs: ["1.1", "1.2"]
+    files: []
+    acceptance:
+      - id: strict
+        kind: command-succeeds
+        command: npx openspec validate register-memory-knowledge-mcp --strict
+    cls: codeable
