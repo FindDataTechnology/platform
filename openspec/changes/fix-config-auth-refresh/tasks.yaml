@@ -1,0 +1,25 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: fix-config-auth-refresh
+    files:
+      - web/src/App.tsx
+      - scripts/test-app-config-refresh.mjs
+    acceptance:
+      - id: refresh-on-identity
+        kind: command-succeeds
+        command: node --test scripts/test-app-config-refresh.mjs
+        note: "identityKey 变化触发 config 重取（计数断言）；既有 catalog_changed 用例不破。负例：删掉 refresh 行测试必红。"
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: fix-config-auth-refresh
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: strict
+        kind: command-succeeds
+        command: npx openspec validate fix-config-auth-refresh --strict
+    cls: codeable
