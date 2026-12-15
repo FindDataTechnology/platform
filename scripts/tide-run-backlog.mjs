@@ -3016,7 +3016,12 @@ export function timeoutBurnEscalationOf({ taskId = null, events = [], baseHarnes
  * 返回，这里逐值等价（负例判据）。
  */
 export function biasHarnessOnBusy(base, health, { busyTimeoutRate } = {}) {
-  if (!base || base.via !== "tiered" || base.harness !== BUSY_HARNESS) return base;
+  if (!base || base.harness !== BUSY_HARNESS) return base;
+  // rolePref 指定的 doubao 也吃偏置（2026-12-16 用户：「保持满载，不要被 doubao
+  // 的错误导致无法满载」）：人指定 doubao 是默认意图，不是「doubao 堵死也等它」
+  // 的承诺——正因角色偏好把它定成主档，它的峰时失败才会直接压垮满载率。
+  // declared（人的逐卡明示）仍不动；只有 tiered（档位回落）/role（岗位偏好）可偏。
+  if (base.via !== "tiered" && base.via !== "role") return base;
   const order = preferHarness([BUSY_HARNESS, FAST_HARNESS], health, { busyTimeoutRate });
   if (order[0] === BUSY_HARNESS) return base;
   return { harness: FAST_HARNESS, via: "busy-bias" };
