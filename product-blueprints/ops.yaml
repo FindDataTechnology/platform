@@ -12,7 +12,7 @@
 # 同时声明 `stories:`，而本卡白名单只含本文件；单侧挂链接会让
 # `check-product-blueprint changes --strict` 判红。故事↔change 的接线留给后续卡。
 schema: product-blueprint/v1
-version: 8
+version: 9
 updated: 2026-12-13
 
 vision: >-
@@ -136,6 +136,30 @@ user_stories:
         when: 读 /var/log/containerd-gc.log 最近一次运行
         then: 无 "command not found" 行，且回收结果不是假成功（`images 0 -> 0` 而 snapshots 持续高占用 = 红；出处 platform-single-node-unpin/tasks.md:23-25）
 
+  - id: us-cluster-object-hygiene
+    title: 集群对象卫生有人管——尸体 pod 与 Job 史不堆积
+    as_a: 平台拥有者
+    i_want: namespace 里没有长期堆积的 Error/Completed 尸体 pod 与无主 Job 史，调度不被垃圾挤偏
+    so_that: 容量按真实工作负载规划，「机器不够」有真凭据而不是卫生欠账的错觉
+    status: draft
+    roles: [r-owner, r-oncall]
+    links:
+      changes:
+        - equip-operator-kubectl-surface
+    acceptance:
+      - id: A1
+        given: fd-prod namespace
+        when: "`kubectl --context cheap get pods -n fd-prod --no-headers | awk '{print $3}' | sort | uniq -c`"
+        then: Error + Completed + Unknown 类 pod 数量低于 Running 的 20%；超线即判红（曾实测 206 pod 中 70+ 尸）
+      - id: A2
+        given: 所有 CronJob
+        when: 读 historyLimit 与现存 Job 计数
+        then: 每个 CronJob 显式设 historyLimit ≤ 3；无 historyLimit 的 CronJob 为红
+      - id: A3
+        given: 节点调度分布
+        when: "`kubectl --context cheap top nodes`"
+        then: 单节点内存使用不超平均值 1.5 倍（曾实测某节点 85% vs 集群平均 41%）
+
   - id: us-backup-restore-rehearsed
     title: 备份恢复演练有周期
     as_a: 主理人 / 值班岗
@@ -199,6 +223,12 @@ user_stories:
 
 
 history:
+  - version: 9
+    date: 2026-12-16
+    note: >-
+      补 us-cluster-object-hygiene——用户问「十几台服务器为什么不够用」实测：CPU 75%
+      闲置、70+ 尸体 pod、947 旧 Job、单节点 85% vs 41% 调度不均。容量不缺，卫生欠账。
+      本故事定对象卫生的三条判据（尸 pod 比例/CronJob historyLimit/调度离散度）。
   - version: 3
     date: 2026-12-12
     note: 公开快照 scrub 第二批——移除内部仓名与 mesh IP，判据语义不变
