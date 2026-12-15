@@ -13,7 +13,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-const { sessionsToAgentCards, TERMINAL_SESSION_STATUSES } = await import("./multi-agent-model.ts");
+const { sessionsToAgentCards, TERMINAL_SESSION_STATUSES, isTerminalSessionStatus } = await import("./multi-agent-model.ts");
 
 const T0 = 1797000000000;
 const ev = (type, seq, data, dt = 0) => ({ type, seq, time: T0 + dt, data });
@@ -159,6 +159,23 @@ test("终态会话不成卡；alive=false 也不成卡；非终态未知状态�
   assert.equal(odd.length, 1, "未知状态不静默消失（可见性优先）");
   const noId = sessionsToAgentCards([{ sessionId: "  ", taskId: "t", status: "running" }], {});
   assert.deepEqual(noId, [], "没有会话身份不成卡");
+});
+
+test("终态判定按语义认（trim + 大小写不敏感），大写活状态照常成卡", () => {
+  // 服务端 status 若带空白或首字母大写（"Done"/" FAILED "），按拼写比会漏掉终态，
+  // 把已结束会话混进网格当活会话——这是可见性方向的真 bug（明确的终态才排除）。
+  assert.ok(isTerminalSessionStatus(" Done "));
+  assert.ok(isTerminalSessionStatus("FAILED"));
+  assert.equal(
+    sessionsToAgentCards([{ sessionId: "fac-a", taskId: "t", status: " Done " }], {}).length,
+    0,
+    "带空白的终态不成卡",
+  );
+  assert.equal(
+    sessionsToAgentCards([{ sessionId: "fac-b", taskId: "t", status: " running " }], {}).length,
+    1,
+    "大写/带空白的活状态照常成卡（只排除明确的终态）",
+  );
 });
 
 test("负例：同一 task 两段会话 → 两张卡，不静默合并", () => {
