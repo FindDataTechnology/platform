@@ -83,7 +83,7 @@
 // not a failure, and emphatically not "all done" either.
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import os, { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { classifyOpenTasks } from "./tide-task-classify.mjs";
@@ -123,6 +123,8 @@ import {
   shouldEmitEscalation,
   trailingNoDeliverableStreak,
 } from "../lib/no-deliverable-escalation.js";
+// 派发失败七族阶梯（tide-dispatch-resilience 1.2）：阶梯走完 → blocked(dispatch_exhausted)。
+import { EXHAUSTED_REASON } from "../lib/dispatch-ladder.js";
 // harness 忙闲感知（tide-harness-busy-fallback A）：读数/偏置是纯函数（lib），
 // 本脚本只做「派发前吃一次健康读数 → 卡的 tiered 回落路径被偏置」。
 import { BUSY_HARNESS, FAST_HARNESS, harnessHealthOf, preferHarness, busyTimeoutRateFromEnv } from "../lib/harness-health.js";
@@ -3092,8 +3094,24 @@ export function resolveCardHarness(task, {
   const final = escalation
     ? decideCardHarness({ tiered, rolePref, escalate: true })
     : biasHarnessOnBusy(base, health, { busyTimeoutRate: busyTimeoutRateFromEnv() });
-  return { ...final, rolePref, escalation };
+  // dispatch-ladder 1.2（tide-dispatch-resilience）：换人阶梯走完 = 没有下一步
+  // 可迈时，卡落 blocked(dispatch_exhausted) 而不是无限重派。判据：base 已是
+  // 换人终点（claude）且仍触发换人 = 全部候选 harness 都失败过。开关
+  // TIDE_DISPATCH_LADDER=0 时 ladderExhausted 恒 false（字节等价回滚）。
+  let ladderExhausted = false;
+  if (escalation && String(base?.harness ?? "").trim() === ESCALATE_TO && dispatchLadderEnabled()) {
+    ladderExhausted = true;
+  }
+  return { ...final, rolePref, escalation, ladderExhausted };
 }
+
+/** dispatch-ladder 开关：默认开；TIDE_DISPATCH_LADDER=0 完整回滚（字节等价）。 */
+export function dispatchLadderEnabled(env = process.env) {
+  return String(env.TIDE_DISPATCH_LADDER ?? "1") !== "0";
+}
+
+/** 卡换人阶梯走完时落的 waiting_reason（值来自 lib/dispatch-ladder.js 的单一真源）。 */
+export const DISPATCH_EXHAUSTED_REASON = EXHAUSTED_REASON;
 
 // The prompt a DISPATCHER worker gets (--role dispatcher): tide-coordinator-
 // scheduling 1.2. The dispatcher's product is a SCHEDULE PLAN file the drive
@@ -3153,7 +3171,27 @@ const harness = arg("harness", "doubao");
 // done). So a change dispatch DEFAULTS to the six-role implementer pack; the
 // packless path is reserved for an explicit A/B (`--no-role`) and is refused
 // otherwise. This makes the correct path the default and the wrong path loud.
-const ROLE_PACK_DEFAULT = path.join(REPO_ROOT, "..", "fleet-packs", "tide", "tide-coding-roles");
+// 默认六岗包路径（2026-12-16 修 skill 派发失败）：全局 facet CLI 是 esbuild
+// bundle（facet/cli/dist/facet.js），import.meta.url 变了 → REPO_ROOT 解析到
+// facet/cli 而非仓根，`REPO_ROOT/../fleet-packs` 落到不存在的 paas-tide/facet/
+// fleet-packs，真派被拒（源码直跑却正常——只有走 tide→facet tide→bundle 才炸）。
+// 逐级向上找：兼容 源码(paas-tide/../fleet-packs)、bundle(facet/cli/../../..)、
+// 以及装到别处的 CLI（$HOME/finddata/fleet-packs）。
+const ROLE_PACK_DEFAULT = (() => {
+  const rel = path.join("fleet-packs", "tide", "tide-coding-roles");
+  const seeds = [REPO_ROOT, path.join(os.homedir(), "finddata")];
+  for (const seed of seeds) {
+    let dir = path.resolve(seed);
+    for (let i = 0; i < 5; i += 1) {
+      const cand = path.join(dir, rel);
+      if (existsSync(cand)) return cand;
+      const parent = path.dirname(dir);
+      if (parent === dir) break;
+      dir = parent;
+    }
+  }
+  return path.join(REPO_ROOT, "..", "fleet-packs", "tide", "tide-coding-roles"); // 报错文案用
+})();
 // ROLE_AGENTS 在模块层（role-product-probe 表旁）：--role 词与 pack agent 名是
 // 一张表，卡级 role 白名单与测试都读同一份，不各拼一套。
 const ROLE = (arg("role", "implementer") || "implementer").toLowerCase(); // implementer | verifier | reviewer | steward | dispatcher | proposer | planner
@@ -5071,6 +5109,16 @@ for (const task of toDispatch) {
       listEvents: runnerKind === "facet" ? listTaskEvents : null,
       health: runnerKind === "facet" ? harnessHealth : null,
     });
+    // dispatch-ladder 1.2：换人阶梯走完（base 已 claude 仍在失败）⇒ 具名 blocked，
+    // 不再烧一个注定失败的回合。事件 task.dispatch_exhausted 供 inspect 计数。
+    if (cardExec.ladderExhausted) {
+      recordTaskEvent(task.taskId, "task.dispatch_exhausted", {
+        detail: { family: "all_exhausted", waitingReason: DISPATCH_EXHAUSTED_REASON, harness: cardExec.harness ?? null },
+      });
+      settleTask(task.taskId, { status: "blocked", waitingReason: DISPATCH_EXHAUSTED_REASON, note: "dispatch ladder exhausted (all candidate harnesses failed)" });
+      console.log(`[tide-run-backlog] ${task.taskId}: 派发耗尽（阶梯走完）→ blocked(${DISPATCH_EXHAUSTED_REASON})，交人`);
+      continue;
+    }
     dispatchHarnessName = cardExec.harness ?? null;
     const cardCaps = harnessLimitFor({ name: cardExec.harness, config: harnessConfig });
     const admit = task.__preAdmitted ? { ok: true, live: 0, openedInWindow: 0 } : admitSession({
