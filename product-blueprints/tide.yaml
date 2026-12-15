@@ -13,7 +13,7 @@
 # 只含本文件；单侧挂链接会让 `check-product-blueprint changes --strict` 判红。
 # 故事↔change 的接线留给后续卡（补各 change proposal 的 stories: 后在此登记）。
 schema: product-blueprint/v1
-version: 32
+version: 33
 updated: 2026-12-15
 
 vision: >-
@@ -805,7 +805,35 @@ user_stories:
         when: 运行 tide reconcile --json
         then: "逐条列出 archived→done 的修正与 elsewhere/superseded/orphaned 分类；--apply 只改台账不改仓库，且每处改动有事件"
 
+  - id: us-tide-role-handoff-carries-context
+    title: 岗位交接带上下文——判词/交付/会话三层 handoff 进下游 prompt
+    as_a: 接手岗位（reviewer/verifier/rework 实施者/escalation 接任者）
+    i_want: 上一岗的判词（打回原因逐条 文件:行号）、交付摘要（changedFiles+gate 四检）、会话交接（做了什么/未决/下一步/动过文件）自动出现在我的 prompt 里，而不是靠我自己重新发现
+    so_that: 每个岗位第一分钟就知道情境；同一打回原因不会被重复踩；审核岗指出的问题面验证岗不用重新挖
+    status: ready
+    roles: [r-worker, r-reviewer, r-verifier]
+    domains: []
+    links:
+      changes:
+        - tide-role-handoff
+    acceptance:
+      - id: A1
+        given: 一张任务有 reviewer 的 BLOCK 判词（wave_reviews 行，reasons 含 文件:行号）
+        when: 该任务被 rework 重派
+        then: "新回合 prompt 含「上一轮打回原因」节（verdict+reasons 原文）；TIDE_HANDOFF=0 时 prompt 与现役字节等价"
+      - id: A2
+        given: 上游实施卡已 done 且同 change 的 review 卡被 offer
+        when: prompt 构造
+        then: "card.source.tide.inputs 自动含上游交付摘要（changedFiles 路径）；手写 inputs 追加不覆盖"
+      - id: A3
+        given: 任一 lane 回合结束（pass 或 BLOCKED）
+        when: 卡 settle
+        then: "changes/<change>/notes/handoff-<taskId>-<ts>.md 落盘含四节（做了什么/未决/下一步/动过文件），下一岗 prompt 的 READ THESE FIRST 引用该路径"
+
 history:
+  - version: 33
+    date: 2026-12-15
+    note: 新增 us-tide-role-handoff-carries-context（用户 goal「优化岗位间任务交接机制」：判词回流/交付摘要/会话 handoff 三层，挂 tide-role-handoff）。
   - version: 32
     date: 2026-12-15
     note: >-
