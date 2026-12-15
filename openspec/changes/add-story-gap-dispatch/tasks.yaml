@@ -1,0 +1,41 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: add-story-gap-dispatch
+    harness: claude
+    priority: 0
+    files:
+      - scripts/lib/story-gap-scan.mjs
+      - scripts/test-story-gap-scan.mjs
+      - scripts/tide-drive.mjs
+    acceptance:
+      # 只留无原生依赖的可跑判据：tide-drive.mjs 依赖 better-sqlite3，
+      # 在未装依赖的卡工作树里必红，不能当卡级验收（同 add-blueprint-gap-scan 先例）。
+      # drive 接线行为由 review 2.1 的 spec 对拍覆盖。
+      - id: story-gap-tests-green
+        kind: command-succeeds
+        command: node --test scripts/test-story-gap-scan.mjs
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: add-story-gap-dispatch
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: deliverable-reviewed
+        kind: command-succeeds
+        command: node --test scripts/test-story-gap-scan.mjs
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: add-story-gap-dispatch
+    needs: ["2.1"]
+    files: []
+    acceptance:
+      - id: strict-verified
+        kind: command-succeeds
+        command: npx openspec validate add-story-gap-dispatch --strict
+    cls: codeable
