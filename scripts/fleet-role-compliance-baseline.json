@@ -1,0 +1,8 @@
+{
+  "schema": "fleet-role-compliance-baseline/v1",
+  "purpose": "存量债白名单（只减不增）。每条记「为什么现在消不掉」；消债时删条目。",
+  "entries": {
+    "hotel/night-audit-fleet::-::NO_MANIFEST": "上游 hotel-night-audit-roles 只有 manifest+skills、无 template.json 真源，cast 拒绝派生；roles 上架并补真源后消账",
+    "restaurant/dailyclose-fleet::-::NO_MANIFEST": "上游 restaurant-dailyclose-roles 只有 manifest+skills、无 template.json 真源；同上"
+  }
+}
