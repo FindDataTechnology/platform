@@ -886,7 +886,13 @@ export function sliceRound({ ranked, limit, free = limit, reworkShare = Number(p
   const reworks = rest.filter((p) => p.mode === "rework");
   const others = rest.filter((p) => p.mode !== "rework");
   const share = Number.isFinite(reworkShare) && reworkShare >= 0 && reworkShare <= 1 ? reworkShare : 0.5;
-  const reworkCap = Math.min(reworks.length, Math.max(1, Math.floor(cap * share)), cap);
+  // 用户 2026-12-15「修打回的 priority 该更高」：rework 先吃到名额上限，只有
+  // 超出 cap 的部分才让 pool 进场。`reworkShare` 改为**下限保护**（pool 至少
+  // 拿到 (1-share) 的名额）而非 rework 的上限——两个方向都保留：
+  //   · rework 多于 cap → pool 至少 floor(cap*(1-share)) 个（原保护意图）
+  //   · rework 少于 cap → 全上，余量给 pool（原本就这样）
+  const poolFloor = Math.max(0, Math.floor(cap * (1 - share)));
+  const reworkCap = Math.min(reworks.length, Math.max(0, cap - poolFloor), cap);
   const chosenRework = reworks.slice(0, reworkCap);
   const chosenOther = others.slice(0, Math.max(0, cap - chosenRework.length));
   const planned = [...rescues, ...chosenRework, ...chosenOther];
@@ -1792,7 +1798,6 @@ async function main() {
   // 策略过滤：交给领取方的 mode 不在本进程 spawn（hybrid 下 push 仍管
   // first_dispatch/steward；pull 下本进程一个都不起）。
   const pushPlanned = planned.filter((p) => modeOwnedBy(dispatchStrategy.handles, p.mode));
-  if (dryRun || pushPlanned.length === 0) return 0;
   const { launches: laneLaunches, batches } = planDispatchBatches({
     // 策略过滤：交给领取方的 mode 不在这里 spawn（hybrid 下 push 仍管
     // first_dispatch/steward；pull 下本进程一个都不起）。push（缺省）下
@@ -1867,6 +1872,9 @@ async function main() {
     console.warn(`tide drive: blueprint gap scan failed (best-effort): ${e.message}`);
   }
 
+  // 早退在 gap scan 之后（2026-12-16 修回原位：我接策略时把它挪到 scan 前，
+  // `--limit 0` 的 fixture 轮永远到不了 gap scan，test-blueprint-gap-scan 全红）。
+  if (dryRun || pushPlanned.length === 0) return 0;
 
   const allChangeIds = changes.map((c) => c.changeId);
   // branch → worktree path, straight from git (see laneWorktreeFor's 2026-12-16 note).
