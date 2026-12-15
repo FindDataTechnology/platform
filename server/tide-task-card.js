@@ -384,6 +384,66 @@ export function buildTidePrompt(card) {
   return lines.join("\n");
 }
 
+// ── Corrective addendum for an opening-only round (F4) ──────────────────────
+//
+// Measured 2026-12-14: doubao answered the first round with a plan and no file
+// deliverable, and the plain continuation ("上一轮没有完成交付，请继续") did not
+// name the pattern, so the next round repeated it. When the classifier returns
+// `opening_only_no_deliverable`, the continuation prompt must say WHAT was
+// missing (an opening line, no file deliverable) and what the minimum
+// deliverable for this round is. Every other `not_converged` reason
+// (`ended_prematurely`) keeps the old prompt: those rounds produced output and
+// ran out of room, so the opening-only correction would misname them.
+export const OPENING_ONLY_REASON = "opening_only_no_deliverable";
+
+/**
+ * Is this verdict the opening-only one? Label first, facts second.
+ *
+ * The label lives in `server/tide-convergence.js` (`classifyConvergence`, the
+ * `stop === "end_turn"` branch) as a bare literal — this module cannot import it
+ * without editing that file, so a rename there would silently switch the
+ * corrective off while every test that hand-builds the label stayed green. The
+ * FACT half covers exactly one cell of that classifier's table (`end_turn` +
+ * `required` + `observed === false` ⇒ `not_converged/opening_only_no_deliverable`),
+ * so a renamed label cannot kill the mechanism; and no other verdict has those
+ * three facts (a timeout verdict carries `stopReason:"timeout"` with no
+ * `observed`/`required`, and a Q&A card is `required:false`).
+ */
+function isOpeningOnlyVerdict(verdict) {
+  if (!verdict || typeof verdict !== "object") return false;
+  if (verdict.reason === OPENING_ONLY_REASON) return true;
+  return verdict.stopReason === "end_turn"
+    && verdict.required === true
+    && verdict.observed === false;
+}
+
+function correctiveAddendumLines(t, { seen = null } = {}) {
+  const files = Array.isArray(seen?.files) ? seen.files : [];
+  const commits = Number.isFinite(seen?.commits) ? seen.commits : null;
+  const commitsText = commits == null ? "提交数未知" : `${commits} 个新提交`;
+  // Unknown is not zero. A verdict that carries the reason but not the probe's
+  // observation (a replay/rebuilt verdict) must not be rendered as "白名单命中
+  // 0 个文件" — that is the same lie this change exists to remove on the other
+  // line (2.1: the prompt announced no progress while the files sat on disk).
+  const observedText = seen
+    ? `白名单命中 ${files.length} 个文件，${commitsText}`
+    : `交付观察缺失：判定未携带 deliverable，${commitsText}`;
+  // A Q&A card (`deliverable:"none"`) has no whitelist and was never asked for a
+  // file; telling it "白名单命中 0 个文件" would name a deliverable the card
+  // itself declares does not exist. Its missing half is the conclusion, so the
+  // observation line is the only true fact to report.
+  if (t[TASK_FIELDS.deliverable] === "none") {
+    return [
+      `⚠ 上一轮只输出了开场白，没有给出结论与证据（${observedText}）。`,
+      "本轮要求：至少给出一个实质结论与证据（引用文件/行号/命令输出；「没有文件交付」不等于「没有结论」），或明确写 BLOCKED + 解除条件。",
+    ];
+  }
+  return [
+    `⚠ 上一轮只输出了开场白，没有文件交付（${observedText}）。`,
+    `本轮要求：至少修改一个白名单文件（${t[TASK_FIELDS.fileWhitelist].join(", ")}），把改动落到工作区；做不动就写 BLOCKED + 解除条件，不要只复述计划。`,
+  ];
+}
+
 /**
  * The continuation prompt for round N>1 of the SAME attempt (2.1).
  *
@@ -400,7 +460,13 @@ export function buildTideContinuePrompt(card, { round = 2, verdict = null, prior
   const tail = typeof priorText === "string" && priorText.trim()
     ? String(priorText).trim().slice(-1000)
     : "（上一轮没有文本输出）";
+  const corrective = isOpeningOnlyVerdict(verdict)
+    ? correctiveAddendumLines(t, { seen: obs })
+    : [];
   const lines = [
+    // Prepend, not append: the correction is the first thing the next round
+    // must read; the original task below stays byte-identical.
+    ...(corrective.length ? [...corrective, ""] : []),
     `续跑第 ${round} 轮：上一轮没有完成交付（进度不完整，请继续）。`,
     `上一轮结束状态: ${verdict?.stopReason ?? "unknown"}`,
     `交付观察: 白名单命中文件 ${files.length} 个${files.length ? `（${files.slice(0, 5).join(", ")}）` : ""}；分支相对基线 ${commits == null ? "未知" : `${commits} 个新提交`}。`,
