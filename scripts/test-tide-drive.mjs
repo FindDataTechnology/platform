@@ -199,7 +199,8 @@ test("预留槽制度：pool 让出 TIDE_RESERVED_SLOTS，steward/rework 不吃�
   assert.match(src, /TIDE_RESERVED_SLOTS/, "预留 env 在");
   assert.match(src, /— 可合/, "预留按可合张数计费（调度岗巡检缺口 3）");
   assert.match(src, /if \(stewardMode \|\| reworkMode \|\| firstDispatchMode\) return 0;/, "关键路径+点火模式不折减自己的槽");
-  assert.match(src, /TIDE_SESSION_MAX_LIVE \|\| 10\) - live - RESERVED/, "池子 ceiling 扣预留");
+  assert.match(src, /TIDE_SESSION_MAX_LIVE \|\| maxLiveDefault\) - live - RESERVED/, "池子 ceiling 扣预留（缺省与 SESSION_BUDGET_DEFAULTS 同源，2026-12-16）");
+  assert.match(src, /sessionBudgetLimits\(\)\.maxLive/, "缺省值单一真源");
   assert.match(src, /stewardMode \|\| reworkMode \|\| firstDispatchMode \? ceiling/, "steward/rework/first-dispatch 不受 lane target 约束");
 });
 

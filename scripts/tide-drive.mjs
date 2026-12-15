@@ -1761,7 +1761,12 @@ async function main() {
     }
     return Math.min(max, admissible);
   })();
-  const ceiling = Math.max(0, Number(process.env.TIDE_SESSION_MAX_LIVE || 10) - live - RESERVED);
+  // 缺省与 SESSION_BUDGET_DEFAULTS 同源（24）：手跑 drive 不带 env 时曾按 10 算
+  // ceiling → free=1、49 个 change 排队（2026-12-16 07:47 实测虚惊）；两处缺省
+  // 不一致 = 同一台机器两个并发观。
+  const { sessionBudgetLimits } = await import("../lib/wave-ledger.js");
+  const maxLiveDefault = sessionBudgetLimits().maxLive;
+  const ceiling = Math.max(0, Number(process.env.TIDE_SESSION_MAX_LIVE || maxLiveDefault) - live - RESERVED);
   // Target aims the pool back up; free-to-ceiling bounds it; --limit caps the round.
   // Steward/rework ignore the pool target — a reserve slot freed up is theirs to take.
   const want = stewardMode || reworkMode || firstDispatchMode ? ceiling : laneTarget != null ? Math.max(0, laneTarget - live) : ceiling;
