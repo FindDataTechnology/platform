@@ -227,6 +227,75 @@ test("负例：零进度超时回合单轮即结算 turn_timeout（干烧语义�
   assert.equal(continued.length, 0, "a burned turn must not record a continuation");
 });
 
+test("采样不可读（probe 抛错）→ 保守判 burn，不拿「没有观测」当进度", async () => {
+  freshDb();
+  const w = wave(10);
+  registerTideCard(card(w, "burn-probe-error"));
+  const { offerTask } = await import("../lib/wave-ledger.js");
+  offerTask("burn-probe-error");
+  const calls = [];
+  const runner = hangRunner(calls);
+  // observe() 吞 probe 错误并返回 reason:"probe_error" 的观测。烧探测的
+  // 采样若把「读不到」当成「还没产出」续跑，会拿一个根本不可观测的回合
+  // 反复续跑。必须与零进度同路结算 turn_timeout，evidence 带 probe_error。
+  const r = await dispatchTask({
+    taskId: "burn-probe-error",
+    agent: "w1",
+    runner,
+    heartbeatMs: 0,
+    turnDeadlineMs: 100,
+    convergenceRounds: 3,
+    gateWire: false,
+    probe: async () => { throw new Error("git unreadable"); },
+  });
+  assert.equal(calls.length, 1, "an unreadable sample must not buy another round");
+  assert.equal(r.ok, false);
+  assert.equal(r.reason, "incomplete");
+  assert.equal(r.turnOutcome, "turn_timeout");
+  assert.equal(r.stage, "turn_timeout");
+  assert.equal(r.rounds[0].progress.changedFiles, 0);
+  assert.equal(r.rounds[0].progress.commits, 0);
+  assert.equal(r.rounds[0].deliverable.reason, "probe_error");
+  assert.equal(listTaskEvents("burn-probe-error").filter((e) => e.kind === "task.turn_continued").length, 0);
+});
+
+test("burn 采样不按 kind 门控：review 卡有进度同样续跑（proposal What Changes #2）", async () => {
+  freshDb();
+  const w = wave(9);
+  // 计划卡把 kind 写在 source.tide。评审/验证卡超时零交付是这条 change 的现场
+  // 动因之一；若有人把死线采样重新按 kind 门控，只有这条测试会红。
+  const c = card(w, "burn-review-kind");
+  c.source.tide.kind = "review";
+  registerTideCard(c);
+  const { offerTask, getTask } = await import("../lib/wave-ledger.js");
+  offerTask("burn-review-kind");
+  assert.equal(getTask("burn-review-kind").kind, "review", "premise: the dispatched card really carries kind=review");
+  const calls = [];
+  const runner = {
+    name: "burn-review-kind",
+    async runTask(task, { prompt }) {
+      calls.push({ taskId: task.taskId, prompt });
+      if (calls.length === 1) return new Promise(() => {});
+      return { text: "续跑后收敛", stopReason: "end_turn", usage: { totalTokens: 1 } };
+    },
+  };
+  const r = await dispatchTask({
+    taskId: "burn-review-kind",
+    agent: "w1",
+    runner,
+    heartbeatMs: 0,
+    turnDeadlineMs: 100,
+    convergenceRounds: 3,
+    gateWire: false,
+    probe: probeReturning({ files: ["server/tide-dispatch.js"], commits: 0 }),
+  });
+  assert.equal(calls.length, 2, "a progress-bearing review turn must continue like an implement turn");
+  assert.equal(r.ok, true);
+  assert.equal(r.turnOutcome, undefined);
+  const continued = listTaskEvents("burn-review-kind").filter((e) => e.kind === "task.turn_continued");
+  assert.equal(continued.length, 1);
+});
+
 test("continue-is-bounded：每轮有进度但每轮超时 → maxRounds 耗尽结算 incomplete", async () => {
   freshDb();
   const w = wave(3);
