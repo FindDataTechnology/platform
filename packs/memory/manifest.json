@@ -8,16 +8,31 @@
       "description": "Bring the memory panel into Yizuo: this pack declares the entry point while the platform's memory read surface still provides the backend (nothing is moved, no data is copied). Install it → a “Memory” nav item appears and /memory opens; uninstall it → the entry and route disappear while the backend and data stay untouched (display-state contract)."
     }
   },
-  "tags": ["记忆", "永忆", "内置入口"],
+  "tags": [
+    "记忆",
+    "永忆",
+    "内置入口"
+  ],
   "visibility": "public",
   "category": "tool",
   "surfaces": [
-    { "container": "nav", "slug": "memory", "i18nKey": "nav.memory", "route": "/memory" }
+    {
+      "container": "nav",
+      "slug": "memory",
+      "i18nKey": "nav.memory",
+      "route": "/memory"
+    }
   ],
   "instructions": [
     {
       "title": "记忆入口",
       "content": "本 pack 只声明记忆面板的导航入口与 /memory 路由；记忆的读取面与数据由平台在启动时接线，卸载本 pack 不会停止其后端、不会删除记忆数据——这是显示态契约，不是生命周期契约。"
+    }
+  ],
+  "skills": [
+    {
+      "name": "memory-admin",
+      "description": "永忆管理：给特定智能体开专属记忆区、pack 共享、临时开放（带过期）、人/agent 两种入口。"
     }
   ]
 }
