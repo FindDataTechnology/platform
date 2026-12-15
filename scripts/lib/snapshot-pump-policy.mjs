@@ -45,9 +45,7 @@ export function decidePump({
   lineage,
   busy = false,
   consecutiveUnreadable = 0,
-  queueAgeMs = null,
   unreadableLimit = DEFAULT_UNREADABLE_LIMIT,
-  busyMaxAgeMs = DEFAULT_BUSY_MAX_AGE_MS,
 } = {}) {
   if (lineage === "regression") return { action: "skip", reason: "lineage-regression" };
   // 未知谱系态（探针输出坏了）当成判不出，不能当成 ok。
@@ -57,7 +55,6 @@ export function decidePump({
   const lineageBlocked = effective === "unreadable" && unreadableTurns < unreadableLimit;
   const busyUnknown = busy === "unknown" || busy === null || busy === undefined;
   const busyCount = busyUnknown ? 0 : Number(busy);
-  const busyAgedOut = Number.isFinite(queueAgeMs) && queueAgeMs > busyMaxAgeMs;
   if (lineageBlocked) return { action: "skip", reason: "lineage-unreadable", unreadableTurns };
   if (effective === "unreadable") {
     return { action: "cut-with-skip-flag", reason: "lineage-unreadable", unreadableTurns };
