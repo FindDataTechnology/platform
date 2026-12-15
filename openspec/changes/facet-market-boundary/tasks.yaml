@@ -1,0 +1,79 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-market-boundary
+    harness: claude
+    files:
+      - packages/facet-market/package.json
+      - packages/facet-market/src/packs.js
+      - packages/facet-market/src/packs.test.mjs
+      - packages/facet-market/src/market.js
+      - packages/facet-market/src/market.test.mjs
+      - gateway/packs.js
+      - gateway/market.js
+    acceptance:
+      - id: market-package-tests-green
+        kind: command-succeeds
+        command: node --test packages/facet-market/src/packs.test.mjs packages/facet-market/src/market.test.mjs
+        note: "搬迁判据：packs/market 原样进包（行为零改动；既有测试改造为包内测试并全绿）；gateway/packs.js 与 gateway/market.js 保留 re-export shim 一个版本过渡。负例：包测试对 shim 存在性做断言（import shim 必须与包导出逐名相等）。"
+    cls: codeable
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: facet-market-boundary
+    needs: ["1.1"]
+    harness: claude
+    files:
+      - server.js
+      - facet/index.js
+      - fd-payments/src/gateway-admin.js
+      - fd-payments/src/ledger-client.js
+    acceptance:
+      - id: import-repoint-green
+        kind: command-succeeds
+        command: bash -c '! grep -rn "from \"\./gateway/packs\.js\"\|from \"\.\./gateway/packs\.js\"\|from \"\.\./gateway/market\.js\"" server.js facet/index.js fd-payments/src/ 2>/dev/null | grep -v shim'
+        note: "消费方（paas server.js、facet/index.js、fd-payments）全部改指 packages/facet-market/src/*；旧相对 import 归零（shim 自身的实现 import 除外）。负例：故意留一处旧 import 时命令必红（grep -c 非零）。"
+      - id: consumer-tests-not-regressed
+        kind: command-succeeds
+        command: node --test scripts/test-packs-route-surface.mjs scripts/test-gateway-sessionless.mjs
+        note: "路由面与 sessionless 边界不回归。"
+    cls: codeable
+  - id: "1.3"
+    kind: implement
+    role: tide-implementer
+    change: facet-market-boundary
+    needs: ["1.1", "1.2"]
+    harness: claude
+    files:
+      - .github/workflows/facet-image.yml
+      - scripts/test-facet-image-workflow.mjs
+    acceptance:
+      - id: package-path-triggers-facet-image
+        kind: command-succeeds
+        command: node --test scripts/test-facet-image-workflow.mjs
+        note: "facet-image.yml 的 paths 增加 packages/facet-market/**；paas image-publish.yml 的 paths-ignore 同步增加该路径（市场面改动不触发 paas 出片）。测试断言两文件路径过滤逐字覆盖。"
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: facet-market-boundary
+    needs: ["1.1", "1.2", "1.3"]
+    files: []
+    acceptance:
+      - id: reviewed
+        kind: command-succeeds
+        command: npx openspec validate facet-market-boundary --strict
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: facet-market-boundary
+    needs: ["1.1", "1.2", "1.3"]
+    files: []
+    acceptance:
+      - id: boundary-holds
+        kind: command-succeeds
+        command: bash -c 'node --test packages/facet-market/src/packs.test.mjs packages/facet-market/src/market.test.mjs && node --test scripts/test-facet-image-workflow.mjs && node --test scripts/test-packs-route-surface.mjs'
+        note: "端到端边界：包测试 + workflow 路径过滤 + 路由面三面同绿才算拆分成立。"
+    cls: codeable
