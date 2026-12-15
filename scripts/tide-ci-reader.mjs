@@ -290,13 +290,19 @@ function checkRunsOf(sha) {
   };
   const triggered = runs.map((r) => ({ ...r, event: r.runId ? eventOf(r.runId) : null }));
   const judged = filterSnapshotRuns(triggered);
+  // No check-runs registered yet for this commit (snapshot too new).
+  // Wait for the next reader round instead of judging "not green" and
+  // writing empty task.ci_red events for all ready cards.
+  if (judged.length === 0) {
+    return { total: 0, runs: [], excluded: triggered, pending: [], failed: [], green: false, notReady: true };
+  }
   const pending = judged.filter((r) => r.status !== "completed");
   // cancelled = superseded snapshot (routine lifecycle, 2026-12-11 snapshots
   // 12/13). Counting it as red would write task.ci_red for a snapshot that was
   // simply replaced faster than CI could run it.
   const failed = judged.filter((r) => r.status === "completed" && r.conclusion && !["success", "skipped", "neutral", "cancelled"].includes(r.conclusion));
   const excluded = triggered.filter((r) => !judged.includes(r));
-  return { total: judged.length, runs: judged, excluded, pending, failed, green: judged.length > 0 && pending.length === 0 && failed.length === 0 };
+  return { total: judged.length, runs: judged, excluded, pending, failed, green: pending.length === 0 && failed.length === 0 };
 }
 
 function readState() {
@@ -482,6 +488,7 @@ function main() {
     console.log(`snapshot ${snap.sha.slice(0, 9)} (gitee ${snap.giteeBase?.slice(0, 9) ?? "?"}): ${checks.total} check-runs, ${checks.pending.length} pending, ${checks.failed.length} failed`);
   }
   if (checks.pending.length > 0) return 0; // still running: nothing to judge yet
+  if (checks.notReady) return 0; // no check-runs registered yet; wait for next round
   const state = readState();
   const ready = readyTasks();
   if (!checks.green) {
