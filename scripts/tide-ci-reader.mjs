@@ -79,11 +79,19 @@ export function judgeTreeOf(task, deliverySha, { repoRoot = REPO } = {}) {
   // every rejudge answered ci=unknown forever while the green snapshot covered
   // the same delivery in main). Main-first is strictly better whenever both
   // have it: acceptance anchors at the delivery sha (stable), CI is real.
-  try {
-    execFileSync("git", ["-C", repoRoot, "merge-base", "--is-ancestor", deliverySha, "HEAD"], { stdio: "ignore", timeout: 10_000 });
-    return { mode: "merged", mergedSha: deliverySha, reason: "delivery_in_main_head" };
-  } catch {
-    // deliverySha not in main history (uncollected lane-only delivery)
+  //
+  // Judge against gitee/main BEFORE local HEAD (2026-12-15 21:15 实测死锁):
+  // resolveDeliverySha 的基线锚来自 `git log gitee/main`，而 reader 所在的
+  // 检出 HEAD 是 integrate/tide（落后 gitee/main 数十提交）——对着 HEAD 判
+  // ancestor 永远 false，整条 change 的卡全部 judge_tree_unreachable，
+  // ci 面永远 unknown。快照由 gitee/main 生成，gitee/main 才是覆盖交付的那棵树。
+  for (const ref of ["gitee/main", "HEAD"]) {
+    try {
+      execFileSync("git", ["-C", repoRoot, "merge-base", "--is-ancestor", deliverySha, ref], { stdio: "ignore", timeout: 10_000 });
+      return { mode: "merged", mergedSha: deliverySha, reason: ref === "HEAD" ? "delivery_in_main_head" : "delivery_in_main_ref" };
+    } catch {
+      // deliverySha not in this ref's history — try the next one
+    }
   }
 
   // 2. Lane worktree fallback: delivery exists only on the lane branch (pool
