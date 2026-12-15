@@ -160,6 +160,21 @@ import { pushDeliveredBranch } from "../lib/delivery-push.js";
 // 交付前滚到 main（tide-lane-delivery-lands-on-main 1.1）：cherry-pick 交付
 // 提交到 main，让 CI 看见；冲突写事件，有界重试，禁 force。
 import { isLandingEnabled, landDelivery } from "../lib/delivery-land.js";
+// 审核/验证轮的写面污染探针（tide-role-write-face-lockdown 2.3）：判定本身是
+// 纯函数（server/tide-write-face.js，卡 2.1），台账改判在 lib/wave-ledger.js
+// （卡 2.2，main() 里动态 import）。本脚本只负责两件事：轮前/轮后各取一次真
+// 快照，以及把 fail 的判定翻成「这轮不提交 + 台账作废」。
+//
+// 边界写在 import 处防下一次误读（design D1/D4/D5）：它不是沙箱——同 UID 进程
+// 永远能写，只读副本也不是边界。它做的是让「写了」无法变成「通过」：F19 的伤害
+// 面是审核结论被写面污染，不是文件被写坏。
+import {
+  judgeWriteFacePollution,
+  writeFaceProbeEnabled,
+  writeFaceRoleKey,
+  WRITE_FACE_POLLUTED_REASON,
+  WRITE_FACE_PROBE_ENV,
+} from "../server/tide-write-face.js";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -222,6 +237,114 @@ export function readDirtyEntries(cwd, exec = execFileSync) {
     maxBuffer: 16 * 1024 * 1024,
   });
   return parsePorcelainZ(raw);
+}
+
+// ── 审核/验证轮写面探针的收集器侧（tide-role-write-face-lockdown 2.3）────────
+//
+// 判定是纯函数（server/tide-write-face.js::judgeWriteFacePollution，卡 2.1）；
+// 这里只做收集器必须做的两件事：**轮前/轮后各取一次真快照**，以及把 fail 的
+// 判定翻成台账上的作废（lib/wave-ledger.js::refuseTaskForWriteFacePollution，
+// 卡 2.2）并跳过本轮交付提交。
+//
+// 三条纪律（design D2/D3）：
+// - 轮开始快照紧贴 dispatchTask 之前取，**不复用** per-run baseline：同一 run
+//   里 implement 卡留下的、不在其白名单的残余会被错算到 review 头上。
+// - 读不到 git（没有 worktree / git 不可用）→ `files: null`，判成 unknown，
+//   卡留 ready 并打日志——判不了不是判过。
+// - 判据读的是这一轮的净值：agent 写了又还原 = 零，不追。
+
+/**
+ * 读 worktree 的 HEAD 与脏文件。**任一面读不到就是 `null`，不是空数组**——
+ * 混成一个空数组，等于让「读不到 git」静默变成「干净」（judge 的 unknown 态
+ * 就靠这个区别成立）。
+ */
+export function readWriteFaceSnapshot(cwd, exec = execFileSync) {
+  if (typeof cwd !== "string" || !cwd) return { head: null, files: null };
+  // GIT_DIR / GIT_WORK_TREE 污染（commitDelivery 那条病历）会让读面读到别的树：
+  // 判据读错树比读不到更坏——每一条 git 调用都走洗过的 env。
+  const env = (() => {
+    const e = { ...process.env };
+    for (const k of Object.keys(e)) if (k.startsWith("GIT_")) delete e[k];
+    return e;
+  })();
+  const run = (args) => exec("git", ["-C", cwd, ...args], {
+    encoding: "utf8",
+    maxBuffer: 16 * 1024 * 1024,
+    env,
+  });
+  let head = null;
+  try {
+    const out = String(run(["rev-parse", "HEAD"]) ?? "").trim();
+    head = out || null;
+  } catch { head = null; }
+  let files = null;
+  try {
+    // 与交付提交共用一个解析器（`-z`）：不带 `-z` 时非 ASCII 路径会被转义，
+    // 白名单与 notes 前缀比对就永不相等（本仓路径全是中文场景）。
+    files = parsePorcelainZ(run(["status", "--porcelain=v1", "-z", "--untracked-files=all"]))
+      .map((e) => e.file);
+  } catch { files = null; }
+  return { head, files };
+}
+
+/**
+ * 轮前/轮后快照 → 判定。快照缺席时按「读不到」传下去（`files: null`），
+ * 让 judge 自己答 unknown，而不是在这里替它编一个空列表。
+ */
+export function judgeRoundWriteFace({ role = null, change = null, start = null, end = null } = {}) {
+  const before = start && typeof start === "object" ? start : null;
+  const after = end && typeof end === "object" ? end : null;
+  return judgeWriteFacePollution({
+    role,
+    change,
+    pollutedFiles: Array.isArray(after?.files) ? after.files : null,
+    baselineFiles: Array.isArray(before?.files) ? before.files : null,
+    headBefore: before?.head ?? null,
+    headAfter: after?.head ?? null,
+  });
+}
+
+/**
+ * 一张卡的写面结论（main() 唯一入口）。
+ *
+ * - `enabled:false`（`TIDE_WRITE_FACE_PROBE=off`）→ 不判，零成本；
+ * - 岗位不是 review/verify（含 `tide-steward` 的 merge 占位卡）→ 不判：
+ *   它本来就要写 merge/push，不得被这把尺子打；
+ * - 其余判一次，`blocked` 就是「这一轮作废、不提交、不写 pass」的那一条。
+ */
+export function writeFaceRoundVerdict({
+  enabled = true,
+  role = null,
+  change = null,
+  start = null,
+  end = null,
+} = {}) {
+  if (enabled !== true) return { judged: false, probe: null, blocked: false, skipped: "disabled" };
+  if (writeFaceRoleKey(role) === null) return { judged: false, probe: null, blocked: false, skipped: "role" };
+  const probe = judgeRoundWriteFace({ role, change, start, end });
+  return { judged: true, probe, blocked: probe.status === "fail", skipped: null };
+}
+
+/** 控制台一行（design D6）：点名文件与 reason 码，人能一眼分辨误判。 */
+export function writeFaceReportLine({ taskId = "", probe = null } = {}) {
+  const id = String(taskId ?? "");
+  if (!probe || typeof probe !== "object") {
+    return `${id}: 写面探针未跑（${WRITE_FACE_PROBE_ENV}=off）`;
+  }
+  const role = probe.evidence?.role ?? "?";
+  const files = Array.isArray(probe.evidence?.files) ? probe.evidence.files : [];
+  if (probe.status === "fail") {
+    const head = probe.evidence?.headMoved === true ? "；HEAD 动了" : "";
+    const filePart = files.length > 0
+      ? `，${files.length} 文件：${files.slice(0, 3).join(", ")}${files.length > 3 ? " …" : ""}`
+      : "，轮内无脏文件";
+    return `${id}: ✗ 写面污染（role=${role}${filePart}${head}）→ failed(${probe.reasonCode ?? WRITE_FACE_POLLUTED_REASON})`;
+  }
+  if (probe.status === "pass") return `${id}: ✓ 写面探针 pass（role=${role}，轮内净值零）`;
+  if (probe.status === "unknown") {
+    return `${id}: ⚠ 写面探针判不了（role=${role}）：${probe.reason ?? "快照读不到"}`;
+  }
+  return null;
 }
 
 // ── steward 回合产出探针（tide-steward-agent-execution 1.1，F16）──────────────
@@ -1644,7 +1767,15 @@ export function bundleTouchedFiles(files = [], { closure = new Set(), repo } = {
 export function bundleCoherenceFilesOf(delivery, whitelist = []) {
   const d = delivery && typeof delivery === "object" ? delivery : {};
   if (Array.isArray(d.files) && d.files.length > 0) return d.files.filter((f) => typeof f === "string" && f.trim());
-  if (d.reason === "gate_not_passed" || d.reason === "no_cwd" || d.reason === "detached_head") return [];
+  // gate 没过 / 写面被污染 / 没有工作树：都没有「交付」可言。写面污染那一轮
+  // 的改动一个都不进 commit（design D3），拿白名单当交付面会让 bundle 闸替一张
+  // 已作废的审核卡烧一轮对拍。
+  if (
+    d.reason === "gate_not_passed"
+    || d.reason === "no_cwd"
+    || d.reason === "detached_head"
+    || d.reason === "write_face_polluted"
+  ) return [];
   return (Array.isArray(whitelist) ? whitelist : []).filter((f) => typeof f === "string" && f.trim());
 }
 
@@ -2960,6 +3091,10 @@ const {
   listTaskOffers, listTaskEvents, listWaves, admitSession, closeSession, sessionBudgetStatus, sessionBudgetLimits, settleTask, recordTaskEvent, getWaveDb, refreshTaskCard,
   // 岗位产物探针（tide-role-product-probe 1.1）：审核行的任务级读面 + 改判写面。
   listReviews, refuseTaskForMissingRoleProduct, ROLE_PRODUCT_MISSING,
+  // 写面污染的改判写面（tide-role-write-face-lockdown 2.2）：readiness 之外只
+  // 接受 probe.status=fail。与 server/tide-write-face.js 的常量同名（lib 不反
+  // 向 import server），漂移由 scripts/test-tide-write-face-wire.mjs 对拍。
+  refuseTaskForWriteFacePollution,
 } = await import("../lib/wave-ledger.js");
 // Runner lifecycle (harden-tide-runner-lifecycle 1.1): the process, not just
 // dispatchTask, must release the claims it holds. A SIGTERM'd turn used to leave
@@ -4768,6 +4903,18 @@ for (const task of toDispatch) {
     openBudgetSessions.add(sessionId);
     admittedWaiting.delete(task.taskId);
     }
+    // ── 写面探针的轮开始快照（tide-role-write-face-lockdown 2.3 / design D2）──
+    // 必须紧贴 dispatchTask 之前取，**不复用** per-run baseline（上面的
+    // baselineOf）：同一 run 里先跑的 implement 卡留下的残余会被错算到这张
+    // review 卡头上。岗位不是 review/verify 或开关关掉时不读——其余卡零成本。
+    const writeFaceRole = autoRegateRoleOf({ taskRole: taskRoleOf(task), laneRole: ROLE_AGENTS[ROLE] ?? null });
+    const writeFaceEnabled = writeFaceProbeEnabled();
+    const writeFaceIsSentry = writeFaceRoleKey(writeFaceRole) !== null;
+    const writeFaceOn = writeFaceEnabled && writeFaceIsSentry;
+    if (!writeFaceEnabled && writeFaceIsSentry) {
+      console.log(`[tide-run-backlog] ${task.taskId}: 写面探针关闭（${WRITE_FACE_PROBE_ENV}=off）——审核/验证轮不判写面`);
+    }
+    const writeFaceStart = writeFaceOn ? readWriteFaceSnapshot(taskCwd) : null;
     const deathClockStart = Date.now();
     dispatchedThisRound += 1;
     const outcome = await dispatchTask({
@@ -4809,6 +4956,41 @@ for (const task of toDispatch) {
                     : ROLE === "steward" ? "steward" : "implementer",
         });
         immediateDeaths.record(task.taskId, Date.now() - deathClockStart);
+        // ── 写面探针（tide-role-write-face-lockdown 2.3 / design D1③ D2 D3）──
+        // 轮结束快照 − 轮开始快照：review/verify 轮在 notes/ 之外留下改动、或
+        // 轮内 HEAD 动了，这一轮的结论作废。跑在 commitDelivery **之前**：fail
+        // 就不提交该轮、不写 pass，并把污染文件原样点名（一个都不进 commit）。
+        // 判定是纯函数（server/tide-write-face.js），这里只取快照与落台账。
+        const writeFaceChange = built.find((b) => b.taskId === task.taskId)?.change
+          ?? task[TASK_FIELDS.changeId] ?? null;
+        const writeFace = writeFaceOn
+          ? writeFaceRoundVerdict({
+            enabled: true,
+            role: writeFaceRole,
+            change: writeFaceChange,
+            start: writeFaceStart,
+            end: readWriteFaceSnapshot(taskCwd),
+          })
+          : { judged: false, probe: null, blocked: false };
+        const writeFaceBlocked = writeFace.blocked === true;
+        if (writeFaceBlocked) {
+          // 台账作废（事件 + 两跳 transition + 更晚的一条 block 审核行）先落：
+          // 没有那条 block 行，先落的 pass 仍会在下一次 `tide admit` 里被当成
+          // 结论（admit 按 taskId 只认最新 at 的一行）。
+          const refused = refuseTaskForWriteFacePollution(task.taskId, {
+            role: writeFaceRole,
+            probe: writeFace.probe,
+          });
+          console.error(`[tide-run-backlog] ${writeFaceReportLine({ taskId: task.taskId, probe: writeFace.probe })}`);
+          if (!refused.ok) {
+            console.error(`[tide-run-backlog] ${task.taskId}: 写面改判被拒（${refused.code}${refused.status ? `：${refused.status}` : ""}）——台账未变，但这一轮仍不提交`);
+          }
+        } else if (writeFace.judged) {
+          const line = writeFaceReportLine({ taskId: task.taskId, probe: writeFace.probe });
+          // 判不了要大声（不是判过）；pass 只留一行，正常 review 不新增噪音。
+          if (writeFace.probe?.status === "unknown") console.error(`[tide-run-backlog] ${line}`);
+          else if (line) console.log(`[tide-run-backlog] ${line}`);
+        }
         // 交付纪律（tide-worker-commit-discipline 1.2 / 裁决 A）：gate pass 而
         // worktree 仍有未提交变更，就是 b7 的形态——交付只活在 worktree 上，
         // gate 却已经是绿的。collector 在这里替 worker 落一个带 taskId 的
@@ -4829,15 +5011,19 @@ for (const task of toDispatch) {
         }
         const delivery = disabledDeliveryCommit
           ? { committed: false, reason: "disabled" }
-          : commitDelivery({
-            cwd: taskCwd,
-            taskId: task.taskId,
-            changeId: built.find((b) => b.taskId === task.taskId)?.change ?? task[TASK_FIELDS.changeId] ?? "",
-            whitelist: Array.isArray(task[TASK_FIELDS.fileWhitelist]) ? task[TASK_FIELDS.fileWhitelist] : [],
-            baseline: baselineOf(taskCwd),
-            gate: outcome?.gate ?? null,
-            ciPending: ciDeliveryPending,
-          });
+          : writeFaceBlocked
+            // 写面污染的那一轮不提交：把污染文件补进 commit 会把「谁改了不该改
+            // 的东西」洗成一条合法交付（design D3）。
+            ? { committed: false, reason: "write_face_polluted", files: [], skipped: [], gateVerdict: outcome?.gate?.verdict ?? null }
+            : commitDelivery({
+              cwd: taskCwd,
+              taskId: task.taskId,
+              changeId: writeFaceChange ?? "",
+              whitelist: Array.isArray(task[TASK_FIELDS.fileWhitelist]) ? task[TASK_FIELDS.fileWhitelist] : [],
+              baseline: baselineOf(taskCwd),
+              gate: outcome?.gate ?? null,
+              ciPending: ciDeliveryPending,
+            });
         if (delivery.committed) {
           console.log(`[tide-run-backlog] ${task.taskId}: ✓ 交付提交 ${delivery.sha}（${delivery.files.length} 文件，gate=${delivery.gateVerdict}${ciDeliveryPending ? "，ci-only pending 放行" : ""}）${delivery.subject}`);
         }
@@ -4955,7 +5141,12 @@ for (const task of toDispatch) {
         // 提交也已落盘。现在按这张卡 claim 的 role 再判一次，让卡级 verdict 不
         // 靠协调岗手跑就进台账。放在交付提交之后有两个理由：判据要读提交后的
         // 树；verifier 证据 note 不该被白名单提交顺手带进 commit。
-        if (outcome && typeof outcome === "object" && "settled" in outcome) {
+        //
+        // 写面被污染的轮**整段跳过**（tide-role-write-face-lockdown 2.3 /
+        // design D3）：regate 会写一条更晚的 pass 审核行，那正好压过上面刚落的
+        // block 行——作废就白做了。卡已 failed，产物探针也没有「这一岗该留下的
+        // 产物」可查。
+        if (!writeFaceBlocked && outcome && typeof outcome === "object" && "settled" in outcome) {
           const regateRole = autoRegateRoleOf({ taskRole: taskRoleOf(getTask(task.taskId) ?? task), laneRole: ROLE_AGENTS[ROLE] ?? null });
           // --db 先钉成绝对路径：子进程在 runCwd 里跑，相对的 --db 会在那里解析成
           // 另一个文件（"no such task" 的假失败），而父进程读的是 cwd 相对的那一个。
