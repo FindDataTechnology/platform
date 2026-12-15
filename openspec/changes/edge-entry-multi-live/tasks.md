@@ -39,7 +39,7 @@
 
 - 真源是兄弟仓 `fd-infra-deploy`。本机那棵树停在别的分簇分支且带冲突（`git status` 有
   13 个 `UU`），按 worktree 纪律**不碰它**：从 `gitee/main 43b411d3` 开了独立 worktree
-  `/Users/chengsishi/finddata/fd-infra-deploy-edge-entry-wt`，在那里改并验证。
+  `~/finddata/fd-infra-deploy-edge-entry-wt`（本机 worktree），在那里改并验证。
 - 本仓历史上 tide 提交会把 change 点名的 infra 路径暂存在仓内（`316d3319a`、`cfc88ffaa`），
   因此同一份文件按字节原样落到 `fd-infra-deploy/{edge,tools}/`，供 agent 采集后应用回真源仓。
 - 本机验证（不联网，用 PATH 上的 ssh/scp stub 模拟两台机）：
