@@ -5,7 +5,7 @@
 # ------------------------------
 # 全站域名只解析到一台入口机，那台机器上的 Caddy 一失联，lex/wire/mcp/wanxing/
 # craw/facet 全部消失。修法不是「再手搓一套配置」，而是第二台机跑**同一份**
-# edge/Caddyfile + edge/routes（真源仍是 fd-infra-deploy/edge/，写路径仍是
+# edge/Caddyfile + edge/routes（真源仍是部署仓的 edge/，写路径仍是
 # tools/edge_caddyfile.sh）。
 #
 # 本脚本只做「把现役那份装到新机器上」这一件事，且每一步都可以重跑：
