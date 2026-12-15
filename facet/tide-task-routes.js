@@ -170,7 +170,7 @@ export function buildSessionLanes({ sessions = [], claimedByTask = {}, startedAt
 export function readLiveSessions(db) {
   const sessions = db
     .prepare(
-      `SELECT sb.session_id, sb.task_id, sb.agent, sb.opened_at AS openedAt, t.change_id AS changeId
+      `SELECT sb.session_id AS sessionId, sb.task_id AS taskId, sb.agent, sb.opened_at AS openedAt, t.change_id AS changeId
          FROM session_budget sb LEFT JOIN task_ledger t ON t.task_id = sb.task_id
         WHERE sb.closed_at IS NULL`,
     )
