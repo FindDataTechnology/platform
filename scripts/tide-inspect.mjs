@@ -28,6 +28,7 @@ import { readFileSync, writeFileSync, readdirSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import os from "node:os";
 import path from "node:path";
+import { completeTask, configureWaveLedgerDb } from "../lib/wave-ledger.js";
 
 const DB = process.env.TIDE_DB || path.join(os.homedir(), ".facet", "tide.db");
 const argv = process.argv.slice(2);
@@ -72,7 +73,7 @@ export function staleNodeLeases({ now = Date.now(), maxAgeMs = 40_000, getLeases
 }
 
 // ── pure planner (testable without a ledger) ────────────────────────────────
-export function planInspection({ runningCards = [], budgetRows = [], staleOffered = [], staleEvidence = [], staleMerge = [], now = Date.now(), graceMs = 120_000, liveSessions = 0, maxLive = Infinity } = {}) {
+export function planInspection({ runningCards = [], budgetRows = [], staleOffered = [], staleEvidence = [], staleMerge = [], stalePass = [], now = Date.now(), graceMs = 120_000, liveSessions = 0, maxLive = Infinity } = {}) {
   const reclaim = [];
   for (const c of runningCards) {
     if (c.runnerAlive) continue;
@@ -114,7 +115,7 @@ export function planInspection({ runningCards = [], budgetRows = [], staleOffere
   // 越限探测（调度岗 12-12 首轮巡检缺口 6）：两项既有检查只找死会话；
   // live > maxLive 是活会话太多，同样要报。只报不治——杀活会话不是 inspect 的权。
   const overCeiling = liveSessions > maxLive ? { liveSessions, maxLive, over: liveSessions - maxLive } : null;
-  return { reclaim, closeBudget, reclaimStaleOffered, staleEvidence, staleMerge, overCeiling };
+  return { reclaim, closeBudget, reclaimStaleOffered, staleEvidence, staleMerge, stalePass, overCeiling };
 }
 
 // ── tide-legacy-card-supersede 1.1: legacy whole-change card retirement ─────
@@ -319,8 +320,27 @@ function main() {
       } catch { /* not passing: leave blocked */ }
     }
   }
+  // stale-pass blocked cards: the LATEST gate event verdict=pass with missing=[]
+  // proves the four checks passed; a later `unknown` event (e.g. a worktree-regate
+  // after the lane worktree was deleted) is not a judgement and MUST NOT retract
+  // a recorded pass. Measured 2026-12-15 (2 cards): pass filed twice, row stayed
+  // blocked, change never terminal → archive/admit blind. Heal: walk the legal
+  // blocked→ready edge, then completeTask with the recorded pass checks.
+  const stalePass = [];
+  {
+    for (const line of sql(
+      `SELECT t.task_id FROM task_ledger t
+        WHERE t.status='blocked' AND EXISTS (
+          SELECT 1 FROM task_events e WHERE e.task_id=t.task_id AND e.kind='task.gate'
+            AND json_extract(e.detail,'$.verdict')='pass' AND json_extract(e.detail,'$.missing')='[]')
+          AND (SELECT json_extract(e.detail,'$.verdict') FROM task_events e WHERE e.task_id=t.task_id AND e.kind='task.gate' ORDER BY e.id DESC LIMIT 1)='pass'`,
+    )) {
+      const taskId = String(line).trim();
+      if (taskId) stalePass.push({ taskId });
+    }
+  }
   const maxLive = Number(process.env.TIDE_SESSION_MAX_LIVE || 10);
-  const plan = planInspection({ runningCards, budgetRows, staleOffered, staleEvidence, staleMerge, now, graceMs, liveSessions: budgetRows.length, maxLive });
+  const plan = planInspection({ runningCards, budgetRows, staleOffered, staleEvidence, staleMerge, stalePass, now, graceMs, liveSessions: budgetRows.length, maxLive });
   // The probe is read-side only (a broken read face is what it detects), so it
   // runs on every inspection path, throttle permitting.
   const probe = runBoardProbe({ db: DB, now });
@@ -343,6 +363,7 @@ function main() {
     return plan.reclaim.length || plan.closeBudget.length || plan.reclaimStaleOffered.length || (plan.staleEvidence ?? []).length || legacySupersede.length || plan.overCeiling || nodeLeases.stale.length || (probe && !probe.ok) ? 1 : 0;
   }
 
+  configureWaveLedgerDb(DB);
   let healed = 0;
   for (const r of plan.reclaim) {
     try {
@@ -375,6 +396,23 @@ function main() {
            INSERT INTO task_events (task_id, kind, detail, at) VALUES ('${tid}','task.stale_merge_unblocked','{"via":"tide inspect","reason":"admit passing, stale blocked summary"}',${now});`);
       healed += 1;
     } catch { /* leave visible; next round retries */ }
+  }
+  for (const p of plan.stalePass ?? []) {
+    // 最新 gate 判词是 pass/missing=[] 的 blocked 卡：判词有效、状态没跟上。
+    // 之后出现的 unknown 事件（lane worktree 已删后的 worktree 面 regate）
+    // 不是判词，不能撤销已记录的 pass。走合法边 blocked→ready，再用**已记录
+    // 的 pass checks** 调 completeTask 收口（确定性，不重判、不再探测）。
+    try {
+      const tid = p.taskId.replace(/'/g, "''");
+      const raw = sql(`SELECT detail FROM task_events WHERE task_id='${tid}' AND kind='task.gate' AND json_extract(detail,'$.verdict')='pass' AND json_extract(detail,'$.missing')='[]' ORDER BY id DESC LIMIT 1`)[0];
+      const gate = raw ? JSON.parse(raw) : null;
+      if (!gate || !Array.isArray(gate.checks)) continue;
+      sql(`UPDATE task_ledger SET status='ready', updated_at=${now} WHERE task_id='${tid}' AND status='blocked';
+           INSERT INTO task_events (task_id, kind, detail, at) VALUES ('${tid}','task.stale_pass_unblocked','{"via":"tide inspect","reason":"latest gate verdict=pass, status lagging"}',${now});`);
+      const done = completeTask(p.taskId, { gate: { verdict: "pass", checks: gate.checks } });
+      if (done?.ok === false) console.error(`  ! stale-pass ${p.taskId}: completeTask ${done.code ?? "failed"}`);
+      healed += 1;
+    } catch (e) { console.error(`  ! stale-pass ${p.taskId}: ${e.message}`); }
   }
   for (const e of plan.staleEvidence ?? []) {
     // evidence_ref written by the pre-2026-12-14 refreshEvidenceGate lacked

@@ -48,6 +48,7 @@ import { registerSolutionRoutes } from "./solution-routes.js";
 import { registerSessionRoutes } from "./session-routes.js";
 import { localIdentityPosture, localIdentity, registerBoardRoutes } from "./board-dispatch.js";
 import { registerTideOverviewRoutes, registerTideConfigRoute, tideDbPath } from "./tide-overview-routes.js";
+import { registerTideTaskRoutes } from "./tide-task-routes.js";
 // Human-board intervention write face (openspec: add-human-tide-board 2.1).
 // Mounted ONLY in the localPosture.localMode block below — route-not-present
 // beats in-route gate (facet-board-hardening D1): a hosted facet must answer
@@ -333,6 +334,16 @@ if (localPosture.localMode) {
 // the honest mount reason. The write face above exists only in the localMode
 // block, so the read face and the write face agree by construction.
 registerTideOverviewRoutes(app, { resolveUser, posture: localPosture });
+
+// Task detail / lanes surface (facet-task-dashboard-interaction 1.1): the
+// board could READ cards but had no detail or action face. Same two-posture
+// contract as the overview face — reads mount in both, writes answer
+// write_face_hosted unless posture.localMode === true.
+registerTideTaskRoutes(app, {
+  resolveUser,
+  dbFile: tideDbPath(),
+  posture: localPosture,
+});
 
 // Same-origin discovery for the SPA (tide-portable-onboarding 3.3): GET
 // /api/config answers { tideBoardUrl } with THIS service's base, so a local

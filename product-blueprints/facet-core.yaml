@@ -4,7 +4,7 @@
 # 三条进入通道：AI 共创产草稿 → 人采用；人直接改本文件（strict 机检兜底）；
 # agent 提议进提案箱，人确认后才写入。人确认是唯一写门。
 schema: product-blueprint/v1
-version: 21
+version: 22
 updated: 2026-12-15
 
 vision: >-
@@ -380,8 +380,27 @@ allowlist:
   - file: "facet/tide-human-board.js"
     text: "* A hosted identity sees ONLY its own fleets' waves/tasks; admins see all."
     class: "doc-comment"
+  # ── facet-task-dashboard-interaction 1.1（12-15 b7 收编落主树时补）：任务写面沿 role-prefs 同一条安全红线
+  - file: "facet/tide-task-routes.js"
+    text: "fail(res, 403, \"write_face_hosted\", \"task 写动作只在 local 模式开放（本机回环、无登录配置）——托管看板只读\");"
+    class: "security-red-line"
+  - file: "facet/tide-task-routes.js"
+    text: "// write_face_hosted，与 role-prefs 写面同族）——托管面只读，本地面可写。"
+    class: "doc-comment"
+  - file: "facet/tide-task-routes.js"
+    text: "* Writes answer 403 write_face_hosted unless posture.localMode === true — the"
+    class: "doc-comment"
+  - file: "facet/tide-task-routes.js"
+    text: "* hosted deployment must refuse with a named code (spec), never pretend."
+    class: "doc-comment"
+  - file: "facet/index.js"
+    text: "// write_face_hosted unless posture.localMode === true."
+    class: "doc-comment"
 
 history:
+  - version: 22
+    date: 2026-12-15
+    note: ac-oct-2 allowlist 补 facet-task-dashboard-interaction 1.1 的 5 处宿主词（任务写面 write_face_hosted 403 是 role-prefs 同一条安全红线 ×1 + doc-comment ×4），判据本身未动。
   - version: 21
     date: 2026-12-15
     note: 新增 us-facet-acp-conversation（ACP 会话+富渲染，参照 Orca/Hermes 非 Zed）+ us-facet-task-dashboard（packs/lane 看板与 CLI 可交互）——用户 goal 四条线之二。

@@ -139,10 +139,35 @@ export function resolveDeliverySha(task, { readEvents = listTaskEvents } = {}) {
   if (!id) return null;
   try {
     const pushed = readEvents(id).filter((e) => e.kind === "task.delivery_pushed" && e.detail?.sha);
-    return pushed.length ? pushed[pushed.length - 1].detail.sha : null;
+    if (pushed.length) return pushed[pushed.length - 1].detail.sha;
   } catch {
-    return null; // ledger unreadable → unknown, never block
+    // ledger unreadable → fall through to git, never throw
   }
+  // Git-message fallback (2026-12-15, measured: dashboard 1.1 collect commit
+  // 4ca43e23 existed on main while both the delivery_pushed event and the lane
+  // were gone → no_delivery_sha forever). Collectors commit as `tide(<taskId>)`;
+  // ask git directly before giving up.
+  try {
+    const out = execFileSync("git", ["-C", scriptRepo(), "log", "gitee/main", "--format=%H", "--grep", `tide(${id})`, "-1"], { encoding: "utf8", timeout: 15_000 }).trim();
+    if (out) return out.split("\n")[0];
+  } catch { /* no git reading → next fallback */ }
+  // Change-level fallback for file-less verify/review cards (tasks.yaml files:
+  // []): their evidence is the change's implement deliveries, not a commit of
+  // their own. Anchor at any commit naming the change (collect commits carry
+  // `tide(bl-<changeId>--<n>)`).
+  const changeId = task?.changeId ?? task?.change_id ?? null;
+  if (changeId) {
+    try {
+      const out = execFileSync("git", ["-C", scriptRepo(), "log", "gitee/main", "--format=%H", "--grep", `tide(bl-${changeId}`, "-1"], { encoding: "utf8", timeout: 15_000 }).trim();
+      if (out) return out.split("\n")[0];
+    } catch { /* still unknown — the caller records ci_reader_unknown honestly */ }
+  }
+  return null; // unknown, never block
+}
+
+/** The public-snapshot repo this reader runs from (scripts/ lives at the root). */
+function scriptRepo() {
+  return new URL("..", import.meta.url).pathname;
 }
 
 /**
@@ -304,22 +329,7 @@ export function judgeableTaskIds(db) {
       )
       WHERE t.status = 'queued' AND json_extract(e.detail, '$.missing') = '["ci"]'
     `).all();
-    // BLOCKED rows whose LATEST gate already reads pass (missing=[]) join the
-    // scan (2026-12-15, measured 2 cards: tide-steward-agent-execution--2.1,
-    // add-harness-tiering--2.1): a regate filed verdict=pass but left the row
-    // blocked — regate only walked pass→done for ready/offered/queued, so the
-    // pass verdict never moved the status. Exact-match `["ci"]` below cannot
-    // see them; without this face they stay blocked forever while every gate
-    // event says pass.
-    const passedButBlocked = db.prepare(`
-      SELECT t.task_id, t.change_id FROM task_ledger t
-      JOIN task_events e ON e.id = (
-        SELECT MAX(e2.id) FROM task_events e2 WHERE e2.task_id = t.task_id AND e2.kind = 'task.gate'
-      )
-      WHERE t.status = 'blocked' AND json_extract(e.detail, '$.missing') = '[]'
-        AND json_extract(e.detail, '$.verdict') = 'pass'
-    `).all();
-    return [...db.prepare("SELECT task_id, change_id FROM task_ledger WHERE status = 'ready'").all(), ...ciOnlyBlocked, ...ciWaitQueued, ...passedButBlocked];
+    return [...db.prepare("SELECT task_id, change_id FROM task_ledger WHERE status = 'ready'").all(), ...ciOnlyBlocked, ...ciWaitQueued];
 }
 
 function readyTasks() {

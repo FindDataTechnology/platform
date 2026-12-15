@@ -1634,6 +1634,21 @@ function ensureLaneWorktree({ changeId, wt }) {
   // still died on the 30s timeout. Fast-forward to the current branch
   // before spawning; a diverged worktree (own delivery commits) keeps its
   // history and the lane reports honestly.
+  // Runtime-written tracked file: facet chat rewrites `.facet-acp-sessions.json`
+  // on EVERY lane run, so the worktree is permanently dirty and the merge below
+  // fails forever — the lane then runs PINNED OLD CODE (measured 2026-12-15
+  // 08:15: equip-skill-structure worktree 27 commits behind carried a stale
+  // tide-drive.mjs that reverted roleQualityPatrol). Stash it across the merge.
+  const RUNTIME_TRACKED = [".facet-acp-sessions.json"];
+  const dirtyRuntime = RUNTIME_TRACKED.filter((f) => {
+    try {
+      execFileSync("git", ["-C", wt, "diff", "--quiet", "--", f], { stdio: "ignore", timeout: 10_000 });
+      return false;
+    } catch { return true; }
+  });
+  if (dirtyRuntime.length) {
+    try { execFileSync("git", ["-C", wt, "stash", "push", "-q", "-m", "lane-runtime-files", "--", ...dirtyRuntime], { stdio: "ignore", timeout: 30_000 }); } catch { /* best effort */ }
+  }
   try {
     execFileSync("git", ["-C", wt, "fetch", "origin", "integrate/tide", "-q"], { stdio: "ignore", timeout: 60_000 });
     // Real merge, not ff-only (12-13 21:05): a lane branch carrying its own
