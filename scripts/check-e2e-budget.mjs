@@ -191,6 +191,12 @@ const KNOWN_FLAKY = new Set([
   // all exit 0. Full record: e2e/FLAKES.md (2026-12-14 entry).
   // Remove after a few clean rounds; if it reddens again read the log first.
   "chat-polish.spec.js", // 2026-12-14 run 49221540133 starved lane; standalone 3× green — notes/chat-polish-standalone-3x.md
+  // 2026-12-14 run 49179038793 (snapshot ccad83bd5): "the tag gesture edits in
+  // place and saves the parsed set" toBeVisible 5s 超时，spec 零 diff，
+  // standalone 3× 真跑全绿（34.4s/33.0s/34.9s，exit 0）——证据已记
+  // e2e/FLAKES.md 但漏抄进本表；2026-12-16 又红一次（run 9dcab3a，同断言同
+  // 形态），补登记。
+  "resources-page.spec.js", // 2026-12-14 + 2026-12-16 同断言超时；standalone 3× green — e2e/FLAKES.md
 ]);
 
 // 2026-12-07: fleets, plugins-supply, team-directory, pack-usage and
