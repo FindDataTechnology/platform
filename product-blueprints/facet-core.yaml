@@ -4,7 +4,7 @@
 # 三条进入通道：AI 共创产草稿 → 人采用；人直接改本文件（strict 机检兜底）；
 # agent 提议进提案箱，人确认后才写入。人确认是唯一写门。
 schema: product-blueprint/v1
-version: 23
+version: 24
 updated: 2026-12-15
 
 vision: >-
@@ -234,6 +234,7 @@ user_stories:
       changes:
         - tide-facet-paas-separation
         - facet-market-boundary
+        - facet-own-repo
     acceptance:
       - id: A1
         given: facet/acceptance 引擎的 6 个消费方（task-flow / run-card-bridge / tide-acceptance-probe / tide-task-plan / blueprint-validate 等）
@@ -399,6 +400,9 @@ allowlist:
     class: "doc-comment"
 
 history:
+  - version: 24
+    date: 2026-12-15
+    note: us-facet-paas-line-boundary 挂第三条施工 change facet-own-repo（用户判词「facet 才是本体，paas 是一个实现」；双向耦合实测 46↔47 处，三阶段：共享包下沉 → facet 独立仓+幂等镜像 → paas 转纯消费方）。
   - version: 23
     date: 2026-12-15
     note: us-facet-paas-line-boundary 挂第二条施工 change facet-market-boundary（用户裁决「拆市场面」；形态=域内 workspace 包 @finddatatechnology/facet-market，依据：边缘 /api/packs* 已全在 facet 域名）。
