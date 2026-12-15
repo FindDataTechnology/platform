@@ -2,7 +2,13 @@ story: none
 story_exempt_reason: "一次性事故修复：恢复既有故事所覆盖的判据——tide-reader-judge-right-tree 的「判官树可达」不变量。judgeTreeOf 对 lane-runCwd 记错的卡永久 unknown，ci 面永不结算。"
 ---
 
-# Proposal: fix-judge-tree-lane-runwud — 判官树兜底：runCwd 指向 base checkout 时按 branch 反查 lane
+# Proposal: fix-judge-tree-lane-runwud — 判官树兜底：runCwd 错记 + 对象库不全两形态
+
+> 12-16 凌晨扩面：除 runCwd 错记外，实证第二形态——reader 的 baseContains
+> 用 merge-base 判「快照 base 含交付」，但 reader 从不 fetch；新快照的
+> gitee base 对象本地缺失时 merge-base 报错→false→卡永久 `waiting —
+> delivery is newer than every green snapshot base`（9d014048f 的加速逻辑
+> 把它放大成全线等待）。同族：本地对象库不完整 → 判不出 → 不阻塞 → 死等。
 
 ## Why（2026-12-15 21:40 实测死锁）
 
@@ -22,9 +28,12 @@ lane HEAD 2142a0cc7 含它），但卡片 `card.source.tide.runCwd` 记的是
 
 ## What Changes
 
-`lanePathOf` 后补第三源：runCwd 为空/指向 repo 时，按卡片的 branch
-（`drive/role-memory`）反查 `git worktree list --porcelain` 里同分支的 worktree，
-真实存在则用它做 lane。找不到保持 unknown（不伪造树）。
+1. `lanePathOf` 后补第三源：runCwd 为空/指向 repo 时，按卡片的 branch
+   反查 `git worktree list --porcelain` 里同分支的 worktree，真实存在则用它做
+   lane。找不到保持 unknown（不伪造树）。
+2. reader 每轮开始前对 gitee/main 做 `git fetch --quiet gitee main`（单次、
+   超时 30s、失败降级为「用现有对象」并记告警行）——baseContains 的前提是
+   本地有那些对象。
 
 ## 判据（负例自证）
 
@@ -32,5 +41,6 @@ lane HEAD 2142a0cc7 含它），但卡片 `card.source.tide.runCwd` 记的是
    且 delivery 可达 → verdict 正常结算。负例：无对应 worktree → 仍 unknown（不猜）。
 2. 真数据：`bl-tide-role-memory-scope--1.2` 在修复后 regate 不再报
    `judge_tree_unreachable`（判 pass 或真实红，二选一都可，只要不是 unknown）。
-3. 既有 77 张 ci-wait 卡的 unknown 计数下降；不引入假 pass（unknown→pass 必须
-   经真 regate 判词）。
+3. 既有 ci-wait 卡的 unknown/waiting 计数下降；不引入假 pass（unknown→pass 必须
+   经真 regate 判词）。判据补一条：删掉某个快照 base 对象（模拟未 fetch）→
+   fetch 兜底后该卡从 waiting 转正常结算。
