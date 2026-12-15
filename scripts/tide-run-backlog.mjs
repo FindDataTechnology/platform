@@ -154,6 +154,9 @@ import {
 // 这里只做「构造卡 prompt → 拼先验块」；TIDE_CONTEXT_PRIMING=0 字节等价回滚，
 // 库缺位具名日志 context_primer_library_missing 不阻断派发。
 import { primeContext, buildPrimedPrompt, knowledgePathsForRole } from "../lib/context-priming.js";
+// 岗位独立记忆令牌（tide-role-memory-scope 1.3）：回滚开关与环境变量名与
+// memory-scope 同一份（第二真源会漂）。
+import { MEMORY_SCOPE_ENV_FLAG } from "../lib/memory-scope.js";
 // 交付即推（tide-delivery-pushes-lane-branch 1.1）：交付提交落盘后把 lane 分支
 // 推到 origin 并用 ls-remote 复核；失败只记事件、不阻断（ci 面保持 unknown）。
 import { pushDeliveredBranch } from "../lib/delivery-push.js";
@@ -2194,6 +2197,104 @@ export const PACK_AGENT_ROLES = Object.freeze(Object.values(ROLE_AGENTS));
 /** 规划岗交付的 change 骨架四件——缺一件就不算骨架（用户 12-12：「只出报告不出 skeleton 不算交付」）。 */
 export const PLANNER_SKELETON_FILES = Object.freeze(["proposal.md", "design.md", "tasks.md", "tasks.yaml"]);
 
+// ── 岗位独立记忆令牌（tide-role-memory-scope 1.3）────────────────────────────
+//
+// 七岗位共用一个共享令牌 = pack member 隔离形同虚设（任何岗位写入任何岗位可读）。
+// 解析链（优先 → 回落）：
+//   1. 环境变量 `TIDE_ROLE_TOKEN_<ROLE>`（短词与 pack agent id 两种拼写都认）；
+//   2. `~/.facet/role-tokens.json`（scripts/mint-role-tokens.mjs 的产物，不进仓）；
+//   3. 共享令牌 `YONGYI_TOKEN_CLAUDE_CODE` —— 此时 prompt 必须明示「共享身份」
+//      （不静默假装隔离）。
+// `TIDE_MEMORY_SCOPE=0` → null（全部回落现役行为，prompt 字节等价）。
+// 下游机制：harness 的 fd-memory 行按 `${YONGYI_TOKEN_CLAUDE_CODE}` 插值
+// （~/.claude.json 实测），子进程 env 换值即换身份；写死 header 的 harness 不在
+// 本接线内——真隔离断言归 3.1 真验。
+export const ROLE_TOKEN_ENV_PREFIX = "TIDE_ROLE_TOKEN_";
+export const SHARED_MEMORY_TOKEN_ENV = "YONGYI_TOKEN_CLAUDE_CODE";
+export const ROLE_TOKENS_FILE = "role-tokens.json";
+export const SHARED_IDENTITY_NOTICE = "共享身份：本岗位未配置独立记忆令牌，写入对其他岗位可见";
+
+/** 岗位令牌的两种合法 env 拼写（短词 → `IMPLEMENTER`，agent id → `TIDE_IMPLEMENTER`）。 */
+export function roleTokenEnvNames(role) {
+  const value = String(role ?? "").trim().toLowerCase();
+  if (!value) return [];
+  const short = value.startsWith("tide-") ? value.slice("tide-".length) : value;
+  const norm = (s) => `${ROLE_TOKEN_ENV_PREFIX}${s.toUpperCase().replace(/-/g, "_")}`;
+  return [...new Set([norm(short), norm(`tide-${short}`)])];
+}
+
+/** 岗位令牌文件路径（`TIDE_ROLE_TOKENS_PATH` 覆盖，测试与自建部署用）。 */
+export function roleTokensPath(env = process.env) {
+  const explicit = env?.TIDE_ROLE_TOKENS_PATH;
+  return explicit && String(explicit).trim() ? path.resolve(String(explicit).trim()) : path.join(homedir(), ".facet", ROLE_TOKENS_FILE);
+}
+
+/** 读令牌文件：缺位 → null（未铸造不等于炸）；坏 JSON / 缺 roles → 抛（坏文件不许静默当共享）。 */
+export function loadRoleTokens({ env = process.env } = {}) {
+  let raw;
+  try {
+    raw = readFileSync(roleTokensPath(env), "utf8");
+  } catch {
+    return null;
+  }
+  const doc = JSON.parse(raw);
+  if (!doc || typeof doc !== "object" || !doc.roles || typeof doc.roles !== "object") {
+    throw new Error(`${ROLE_TOKENS_FILE}: missing "roles" object`);
+  }
+  return doc;
+}
+
+function roleKeyOf(role) {
+  const value = String(role ?? "").trim().toLowerCase();
+  if (!value) return null;
+  return value.startsWith("tide-") ? value : `tide-${value}`;
+}
+
+/**
+ * 岗位 → 记忆身份。纯函数（env 与令牌表都可注入）。
+ *
+ * @returns {null | {role: string, token: string|null, source: "role-env"|"role-file"|"shared"|"none"}}
+ *   null = TIDE_MEMORY_SCOPE=0（回滚：调用侧零改动 = 现役字节等价）。
+ */
+export function resolveRoleToken(role, { env = process.env, tokens } = {}) {
+  if (env?.[MEMORY_SCOPE_ENV_FLAG] === "0") return null;
+  const key = roleKeyOf(role);
+  if (!key) return { role: null, token: null, source: "none" };
+  for (const name of roleTokenEnvNames(key)) {
+    const token = env?.[name];
+    if (typeof token === "string" && token.trim()) return { role: key, token: token.trim(), source: "role-env" };
+  }
+  const doc = tokens === undefined ? loadRoleTokens({ env }) : tokens;
+  const entry = doc?.roles?.[key];
+  if (entry && typeof entry.token === "string" && entry.token.trim()) {
+    return { role: key, token: entry.token.trim(), source: "role-file" };
+  }
+  const shared = env?.[SHARED_MEMORY_TOKEN_ENV];
+  if (typeof shared === "string" && shared.trim()) return { role: key, token: shared.trim(), source: "shared" };
+  return { role: key, token: null, source: "none" };
+}
+
+/** 共享身份明示行：只有回落共享令牌时出现（独立令牌 / 无令牌 / 回滚开关下均为 null）。 */
+export function roleIdentityNotice(resolved) {
+  if (!resolved || resolved.source !== "shared") return null;
+  return `${SHARED_IDENTITY_NOTICE}（设 ${roleTokenEnvNames(resolved.role)[0]} 或运行 node scripts/mint-role-tokens.mjs）`;
+}
+
+/** 把明示行拼进 prompt；notice 为 null 时返回原串（字节等价）。 */
+export function appendRoleIdentity(prompt, resolved) {
+  const notice = roleIdentityNotice(resolved);
+  return notice ? `${prompt}\n\n${notice}\n` : prompt;
+}
+
+/**
+ * 子进程 env 的令牌替换补丁：独立令牌（岗位环境变量 / 令牌文件）经共享 env 名
+ * 覆写；共享令牌 / 无令牌 / 回滚（null）→ 空补丁（env 不动 = 现役字节等价）。
+ */
+export function memoryTokenEnvFor(resolved) {
+  if (!resolved || resolved.source === "shared" || !resolved.token) return {};
+  return { [SHARED_MEMORY_TOKEN_ENV]: resolved.token };
+}
+
 /** role → 该回合结束时必须存在的产物。一个岗位一行，新增岗位只加一行。 */
 export const ROLE_PRODUCT_PROBES = Object.freeze({
   reviewer: Object.freeze({
@@ -3644,6 +3745,9 @@ for (const change of changeList) {
     // is the merge round (and, in a steward run, carries the real admit output).
     const promptForSpec = (spec) => {
       const note = arg("note", null);
+      // 岗位独立记忆令牌（tide-role-memory-scope 1.3）：回落共享令牌时 prompt 明示
+      // 「共享身份」；TIDE_MEMORY_SCOPE=0 → null → 不加行（现役字节等价）。
+      const roleIdentity = resolveRoleToken(spec.role ?? ROLE_AGENTS[ROLE]);
       let prompt;
       if (spec.merge) {
         prompt = stewardPromptFor(change, openspecRoot, {
@@ -3691,7 +3795,7 @@ for (const change of changeList) {
       if (primed.missing) {
         console.error(`[tide-run-backlog] ${change}: context_primer_library_missing — 事实树/文档库不可用，跳过先验注入（不阻断派发）`);
       }
-      return buildPrimedPrompt(primed, prompt);
+      return appendRoleIdentity(buildPrimedPrompt(primed, prompt), roleIdentity);
     };
     // cls → the gate's taskClass. An env-gated task is the device tail: its
     // acceptance still gets judged, and the verdict is downgraded to
@@ -3909,7 +4013,7 @@ for (const change of changeList) {
     return buildTideTaskCard({
       taskId,
       title: change,
-      prompt: buildPrimedPrompt(primed, rawPrompt),
+      prompt: appendRoleIdentity(buildPrimedPrompt(primed, rawPrompt), resolveRoleToken(ROLE_AGENTS[ROLE])),
       waveId: wave.waveId,
       changeId: change,
       repo: repoPath,
@@ -4314,6 +4418,11 @@ function facetChatRunner() {
         return Number.isFinite(n) && n > 0 ? n : fallback;
       })();
       const env = { ...process.env, FACET_HOME: path.join(work, ".facet-home") };
+      // 岗位独立记忆令牌（tide-role-memory-scope 1.3）：本职位的独立令牌经共享
+      // env 名注入子进程（harness 的 fd-memory 行按该名插值）；共享/无令牌/回滚
+      // 开关下 env 不动，与现役字节等价。卡的岗位以 agentForTask 为准（不读 lane 级）。
+      const cardRoleToken = resolveRoleToken(agentForTask(task));
+      Object.assign(env, memoryTokenEnvFor(cardRoleToken));
       // ── steward 回合产出探针（tide-steward-agent-execution 1.1 ①）───────────
       // F16：steward 回合零产出（无提交、无 notes、无文件），卡留 queued 直到
       // 20min 超时。基线在第一次 turn 之前取；零产出判死后**重派**（有界），
