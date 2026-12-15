@@ -41,7 +41,7 @@ function commitFile(dir, file, content, msg) {
 
 // ── Scenario 1: lane reachable, delivery in lane HEAD → worktree ──────────
 
-test("judgeTreeOf: lane reachable, delivery in lane HEAD → worktree mode", () => {
+test("judgeTreeOf: lane-only delivery (main lacks it) → worktree mode", () => {
   const dir = mkdtempSync(path.join(tmpdir(), "judge-tree-wt-"));
   try {
     initRepo(dir);
@@ -50,6 +50,9 @@ test("judgeTreeOf: lane reachable, delivery in lane HEAD → worktree mode", () 
     const wt = path.join(dir, "..", `${path.basename(dir)}-wt`);
     execFileSync("git", ["-C", dir, "worktree", "add", wt, delivery], { stdio: "ignore" });
     try {
+      // Main priority (2026-12-15): lane mode is the FALLBACK for deliveries
+      // main does not have. Make main lack it.
+      execFileSync("git", ["-C", dir, "reset", "-q", "--hard", "HEAD~1"], { stdio: "ignore" });
       const task = { runCwd: wt };
       const result = judgeTreeOf(task, delivery, { repoRoot: dir });
       assert.equal(result.mode, "worktree");
@@ -141,7 +144,7 @@ test("judgeTreeOf: pool 1.5 reproducer — delivery in lane, main lacks files �
 
 // ── Distinction: a real red in the lane stays worktree (caller judges block) ──
 
-test("judgeTreeOf: real red in lane → still worktree mode (tree choice is not the verdict)", () => {
+test("judgeTreeOf: real red in lane-only delivery → still worktree mode (tree choice is not the verdict)", () => {
   const dir = mkdtempSync(path.join(tmpdir(), "judge-tree-real-red-"));
   const wt = path.join(dir, "..", `${path.basename(dir)}-wt`);
   try {
@@ -149,6 +152,7 @@ test("judgeTreeOf: real red in lane → still worktree mode (tree choice is not 
     const delivery = commitFile(dir, "b.txt", "b", "delivery");
     execFileSync("git", ["-C", dir, "worktree", "add", wt, delivery], { stdio: "ignore" });
     try {
+      execFileSync("git", ["-C", dir, "reset", "-q", "--hard", "HEAD~1"], { stdio: "ignore" });
       const result = judgeTreeOf({ runCwd: wt }, delivery, { repoRoot: dir });
       // A red test in the lane is judged by the caller against THIS tree; the
       // tree selection itself must stay worktree so the caller can see the red.
@@ -170,14 +174,18 @@ test("resolveDeliverySha + judgeTreeOf: real card shape (no deliverySha field) r
   const dir = mkdtempSync(path.join(tmpdir(), "judge-tree-real-card-"));
   const wt = path.join(dir, "..", `${path.basename(dir)}-wt`);
   try {
-    initRepo(dir);
-    commitFile(dir, "b.txt", "b", "delivery");
+      initRepo(dir);
+    const deliverySha0 = commitFile(dir, "b.txt", "b", "delivery");
     execFileSync("git", ["-C", dir, "worktree", "add", wt, "HEAD"], { stdio: "ignore" });
     try {
+      // Lane-only: main must lack the delivery for worktree mode (main-first
+      // order 2026-12-15). The card's baseSha stays the pre-delivery commit.
+      const base = execFileSync("git", ["-C", dir, "rev-parse", "HEAD~1"], { encoding: "utf8" }).trim();
+      execFileSync("git", ["-C", dir, "reset", "-q", "--hard", "HEAD~1"], { stdio: "ignore" });
       // Shape copied from the real card: source.tide.runCwd, no deliverySha.
-      const task = { card: { source: { tide: { runCwd: wt, baseSha: head(dir) } } } };
+      const task = { card: { source: { tide: { runCwd: wt, baseSha: base } } } };
       const deliverySha = resolveDeliverySha(task);
-      assert.equal(deliverySha, head(dir));
+      assert.equal(deliverySha, deliverySha0);
       const tree = judgeTreeOf(task, deliverySha, { repoRoot: dir });
       assert.equal(tree.mode, "worktree");
       assert.equal(tree.worktreePath, wt);
@@ -403,6 +411,7 @@ test("judgeTreeOf: card.runCwd is the worktree path when flat runCwd is absent",
     const delivery = commitFile(dir, "b.txt", "b", "delivery");
     execFileSync("git", ["-C", dir, "worktree", "add", wt, delivery], { stdio: "ignore" });
     try {
+      execFileSync("git", ["-C", dir, "reset", "-q", "--hard", "HEAD~1"], { stdio: "ignore" });
       const result = judgeTreeOf({ card: { runCwd: wt } }, delivery, { repoRoot: dir });
       assert.equal(result.mode, "worktree");
       assert.equal(result.worktreePath, wt);
@@ -493,6 +502,7 @@ test("handleReadyCard: worktree mode omits --merged/--ci-snapshot (regate reject
     const delivery = commitFile(dir, "b.txt", "b", "delivery");
     execFileSync("git", ["-C", dir, "worktree", "add", wt, delivery], { stdio: "ignore" });
     try {
+      execFileSync("git", ["-C", dir, "reset", "-q", "--hard", "HEAD~1"], { stdio: "ignore" });
       const task = { task_id: "bl-x--1.1", runCwd: wt, card: { source: { tide: { deliverySha: delivery } } } };
       let args;
       const { tree, verdict, failed } = handleReadyCard(task, "snapabc", {
@@ -543,6 +553,7 @@ test("handleReadyCard: red regate on the right tree → block verdict intact (Sc
     const delivery = commitFile(dir, "b.txt", "b", "delivery");
     execFileSync("git", ["-C", dir, "worktree", "add", wt, delivery], { stdio: "ignore" });
     try {
+      execFileSync("git", ["-C", dir, "reset", "-q", "--hard", "HEAD~1"], { stdio: "ignore" });
       const task = { task_id: "bl-x--1.1", runCwd: wt, card: { source: { tide: { deliverySha: delivery } } } };
       const { tree, verdict, failed } = handleReadyCard(task, "snapabc", {
         repoRoot: dir,
@@ -556,6 +567,37 @@ test("handleReadyCard: red regate on the right tree → block verdict intact (Sc
       assert.equal(tree.mode, "worktree");
       assert.equal(failed, true);
       assert.equal(verdict, "block"); // failing assertion text surfaced, not degraded to unknown
+    } finally {
+      rmSync(wt, { recursive: true, force: true });
+      execFileSync("git", ["-C", dir, "worktree", "prune"], { stdio: "ignore" });
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+// ── Main-first order (2026-12-15): both trees have the delivery → main ─────
+//
+// Measured incident: 127 judgeable cards, 8 minutes after a green snapshot,
+// only 3 settled. Lane-first sent every collected card to its live lane
+// branch — no CI run exists for a lane HEAD, so every rejudge answered
+// ci=unknown forever while the green snapshot covered the same delivery in
+// main. Whenever BOTH trees carry the delivery, main is the strictly better
+// judging tree: acceptance anchors at the delivery sha (stable across lane
+// rewrites) and CI is a real fact.
+
+test("judgeTreeOf: delivery in BOTH main and lane → merged (main-first, CI exists)", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "judge-tree-both-"));
+  const wt = path.join(dir, "..", `${path.basename(dir)}-wt`);
+  try {
+    initRepo(dir);
+    const delivery = commitFile(dir, "b.txt", "b", "delivery");
+    // Lane cut AT the delivery — lane HEAD carries it AND main still has it.
+    execFileSync("git", ["-C", dir, "worktree", "add", wt, delivery], { stdio: "ignore" });
+    try {
+      const result = judgeTreeOf({ runCwd: wt }, delivery, { repoRoot: dir });
+      assert.equal(result.mode, "merged");
+      assert.equal(result.mergedSha, delivery);
+      assert.equal(result.reason, "delivery_in_main_head");
     } finally {
       rmSync(wt, { recursive: true, force: true });
       execFileSync("git", ["-C", dir, "worktree", "prune"], { stdio: "ignore" });

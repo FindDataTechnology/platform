@@ -73,12 +73,25 @@ export function judgeTreeOf(task, deliverySha, { repoRoot = REPO } = {}) {
     return { mode: "unknown", reason: "no_delivery_sha" };
   }
 
-  // 1. Check lane worktree
+  // 1. Main tree FIRST when it carries the delivery (2026-12-15, measured:
+  // 127 judgeable cards, 8 minutes, only 3 settled — the lane-first order sent
+  // every collected card to its live lane branch, whose HEAD has NO CI run, so
+  // every rejudge answered ci=unknown forever while the green snapshot covered
+  // the same delivery in main). Main-first is strictly better whenever both
+  // have it: acceptance anchors at the delivery sha (stable), CI is real.
+  try {
+    execFileSync("git", ["-C", repoRoot, "merge-base", "--is-ancestor", deliverySha, "HEAD"], { stdio: "ignore", timeout: 10_000 });
+    return { mode: "merged", mergedSha: deliverySha, reason: "delivery_in_main_head" };
+  } catch {
+    // deliverySha not in main history (uncollected lane-only delivery)
+  }
+
+  // 2. Lane worktree fallback: delivery exists only on the lane branch (pool
+  // 1.5 semantics — judge the tree the work lives in, never the plan commit).
   const wtPath = laneFor(task);
   if (wtPath) {
     try {
       const wtHead = execFileSync("git", ["-C", wtPath, "rev-parse", "HEAD"], { encoding: "utf8", timeout: 10_000 }).trim();
-      // Check if deliverySha is ancestor of worktree HEAD
       try {
         execFileSync("git", ["-C", wtPath, "merge-base", "--is-ancestor", deliverySha, wtHead], { stdio: "ignore", timeout: 10_000 });
         return { mode: "worktree", worktreePath: wtPath, reason: "delivery_in_lane_head" };
@@ -88,14 +101,6 @@ export function judgeTreeOf(task, deliverySha, { repoRoot = REPO } = {}) {
     } catch {
       // worktree not accessible, fall through
     }
-  }
-
-  // 2. Check main tree (repoRoot)
-  try {
-    execFileSync("git", ["-C", repoRoot, "merge-base", "--is-ancestor", deliverySha, "HEAD"], { stdio: "ignore", timeout: 10_000 });
-    return { mode: "merged", mergedSha: deliverySha, reason: "delivery_in_main_head" };
-  } catch {
-    // deliverySha not in main history
   }
 
   // 3. Neither reachable
