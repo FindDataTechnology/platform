@@ -169,4 +169,60 @@ assert.throws(() => assertTriggersOnlyMain("image-publish.yml", ["main", "develo
 assert.throws(() => assertTriggersOnlyMain("facet-image.yml", []), "facet-image.yml 丢掉 branches 必须判红");
 assert.throws(() => assertTriggersOnlyMain("facet-image.yml", ["main", "develop"]), "facet-image.yml branches 多于 main 必须判红");
 
+// Test 3: 事件级触发矩阵 —— 把 spec Scenario「路径隔离（负例先行）」的 WHEN/THEN
+// （「只改 facet/web 并推送 → paas 不触发、facet 触发」「改 server/ 仍触发 paas」）
+// 落成可执行断言。前面的断言只对拍配置字符串；配置全对也可能被 GitHub 语义误读，
+// 这一矩阵按 GitHub 的 paths / paths-ignore 语义直接算「这次推送会不会触发」。
+// shortcut: 只实现本仓可能用到的三种 pattern 形状（`**`、`dir/**` 与精确路径）；出现其他形状需升级。
+function pathMatches(file, pattern) {
+  if (pattern === "**") return true; // GitHub: `**` 匹配任意路径（误加的笼统 ignore 会冻结整条车道）
+  if (pattern.endsWith("/**")) {
+    const dir = pattern.slice(0, -3);
+    return file === dir || file.startsWith(dir + "/");
+  }
+  return file === pattern;
+}
+
+// GitHub semantics: with paths, runs iff ANY changed file matches; with
+// paths-ignore, runs iff ANY changed file is NOT ignored.
+function workflowTriggers(cfg, changedFiles) {
+  if (cfg.paths.length > 0) return changedFiles.some((f) => cfg.paths.some((p) => pathMatches(f, p)));
+  if (cfg.pathsIgnore.length > 0) return changedFiles.some((f) => !cfg.pathsIgnore.some((p) => pathMatches(f, p)));
+  return true;
+}
+
+function assertTriggerMatrix(facetCfg, paasCfg) {
+  const cases = [
+    { changed: ["facet/web/src/app.ts"], facet: true, paas: false, why: "只改 facet/web：facet 触发、paas 不触发（spec 负例先行）" },
+    { changed: ["server/task-flow.js"], facet: false, paas: true, why: "只改 server/：paas 照常触发、facet 不触发（spec 对照）" },
+    { changed: ["facet/web/src/app.ts", "server/task-flow.js"], facet: true, paas: true, why: "混改两面：两条车道都触发" },
+    { changed: [".github/workflows/facet-image.yml"], facet: true, paas: false, why: "只改 facet 车道自身 workflow：facet 触发、paas 不触发" },
+  ];
+  for (const c of cases) {
+    assert.equal(workflowTriggers(facetCfg, c.changed), c.facet, `facet lane: ${c.why}`);
+    assert.equal(workflowTriggers(paasCfg, c.changed), c.paas, `paas lane: ${c.why}`);
+  }
+}
+
+assertTriggerMatrix(facet, paas);
+
+// 负例：矩阵必须对真回归判红，否则上面四条只是一组恒真断言。
+assert.throws(
+  () => assertTriggerMatrix(facet, { paths: [], pathsIgnore: [] }),
+  "paas 去掉 paths-ignore 后 facet/web 变更会触发 paas 镜像，矩阵必须判红"
+);
+assert.throws(
+  () => assertTriggerMatrix({ paths: ["server/**"], pathsIgnore: [] }, paas),
+  "facet 车道误收 server/** 后 facet/web 不再触发 facet 镜像，矩阵必须判红"
+);
+assert.throws(
+  () => assertTriggerMatrix(facet, { paths: [], pathsIgnore: ["facet/**", ".github/workflows/facet-image.yml", "server/**"] }),
+  "paas 把 server/** 也 ignore 后改 server/ 不再触发 paas，矩阵必须判红（对照半失效）"
+);
+assert.throws(
+  () => assertTriggerMatrix({ paths: [], pathsIgnore: ["facet/**"] }, paas),
+  "facet 车道退化为 paths-ignore 后 facet/web 变更不再触发，矩阵必须判红"
+);
+
+console.log("Trigger matrix (spec Scenario 路径隔离负例先行) passed.");
 console.log("All workflow path filter assertions passed.");

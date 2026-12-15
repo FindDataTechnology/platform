@@ -131,31 +131,41 @@ export function verdictFromOutput(out, fallback = "?") {
 export function resolveDeliverySha(task, { readEvents = listTaskEvents } = {}) {
   const explicit = task?.card?.source?.tide?.deliverySha;
   if (explicit) return explicit;
+  const id = task?.taskId ?? task?.task_id;
+  // Ledger record first when it exists (a pushed-deliverable sha is the
+  // collector's own anchor).
+  if (id) {
+    try {
+      const pushed = readEvents(id).filter((e) => e.kind === "task.delivery_pushed" && e.detail?.sha);
+      if (pushed.length) return pushed[pushed.length - 1].detail.sha;
+    } catch {
+      // ledger unreadable → fall through to git, never throw
+    }
+  }
+  // Git-message anchor BEFORE the live lane HEAD (2026-12-15, measured: ACP
+  // 2.1/3.1 + dashboard 1.1 delivered and collected on main, yet the reader
+  // judged their LIVE lane branches — lane HEAD is usually AHEAD of the
+  // delivery commit, CI never ran on it, so every rejudge answered ci=unknown
+  // forever). Collectors commit as `tide(<taskId>)`; the commit it names is
+  // the CI-covered anchor.
+  if (id) {
+    try {
+      const out = execFileSync("git", ["-C", scriptRepo(), "log", "gitee/main", "--format=%H", "--grep", `tide(${id})`, "-1"], { encoding: "utf8", timeout: 15_000 }).trim();
+      if (out) return out.split("\n")[0];
+    } catch { /* no git reading → next fallback */ }
+  }
+  // Live lane HEAD: last resort for a working lane with no delivery record at
+  // all (pre-collect). CI on a lane HEAD is rarely available — callers treat
+  // that as unknown, honestly.
   const wtPath = laneFor(task);
   if (wtPath) {
     try {
       const head = execFileSync("git", ["-C", wtPath, "rev-parse", "HEAD"], { encoding: "utf8", timeout: 10_000 }).trim();
       if (head) return head;
     } catch {
-      // lane unreadable → fall through to the ledger record
+      // lane unreadable → fall through
     }
   }
-  const id = task?.taskId ?? task?.task_id;
-  if (!id) return null;
-  try {
-    const pushed = readEvents(id).filter((e) => e.kind === "task.delivery_pushed" && e.detail?.sha);
-    if (pushed.length) return pushed[pushed.length - 1].detail.sha;
-  } catch {
-    // ledger unreadable → fall through to git, never throw
-  }
-  // Git-message fallback (2026-12-15, measured: dashboard 1.1 collect commit
-  // 4ca43e23 existed on main while both the delivery_pushed event and the lane
-  // were gone → no_delivery_sha forever). Collectors commit as `tide(<taskId>)`;
-  // ask git directly before giving up.
-  try {
-    const out = execFileSync("git", ["-C", scriptRepo(), "log", "gitee/main", "--format=%H", "--grep", `tide(${id})`, "-1"], { encoding: "utf8", timeout: 15_000 }).trim();
-    if (out) return out.split("\n")[0];
-  } catch { /* no git reading → next fallback */ }
   // Change-level fallback for file-less verify/review cards (tasks.yaml files:
   // []): their evidence is the change's implement deliveries, not a commit of
   // their own. Anchor at any commit naming the change (collect commits carry
