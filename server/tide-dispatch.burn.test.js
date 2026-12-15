@@ -12,11 +12,17 @@
 // 以 err.code="TURN_TIMEOUT" 拒绝，由 dispatchTask 的 .catch 路由进同一分类器。
 // 只测 setTimeout race 路径的话，删掉那条 catch 现有测试仍全绿，而生产里每次
 // 真超时都会落进外层 catch 结算 failed——续跑逻辑成为死代码。
+//
+// 真 git 观测钉测（最后两条）：前几条注入假 probe，采样形状由测试自己声明，
+// 真实 probeDeliverable 的 ctx 接线（cwd/baseSha/fileWhitelist）坏了也照绿。
+// 这两条用真临时 git 仓库 + 默认 probe：假 runner 真改白名单文件后挂到死线，
+// 断言第二轮 prompt 里的文件名来自真 git 采样；负例真跑干净树 → burn。
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { execFileSync } from "node:child_process";
 import {
   configureWaveLedgerDb,
   createWave,
@@ -37,7 +43,7 @@ function wave(n = 1) {
 
 const WHITELIST = ["server/tide-dispatch.js"];
 
-function card(w, taskId) {
+function card(w, taskId, overrides = {}) {
   return buildTideTaskCard({
     taskId,
     title: "干烧探测切片",
@@ -50,7 +56,27 @@ function card(w, taskId) {
     fileWhitelist: WHITELIST,
     acceptance: [{ kind: "command-succeeds", target: "node --test server/tide-dispatch.burn.test.js" }],
     deadlineSeconds: 1800,
+    ...overrides,
   });
+}
+
+/** Real temp git repo: the default probeDeliverable samples THIS worktree. */
+function tempGitRepo(t) {
+  try {
+    execFileSync("git", ["--version"], { stdio: "ignore" });
+  } catch {
+    t.skip("git not available");
+    return null;
+  }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tide-burn-git-"));
+  const run = (...args) => execFileSync("git", ["-C", dir, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  run("init", "-q");
+  run("config", "user.email", "tide@example.com");
+  run("config", "user.name", "tide-test");
+  fs.writeFileSync(path.join(dir, "seed.txt"), "seed");
+  run("add", ".");
+  run("commit", "-qm", "base");
+  return { dir, baseSha: run("rev-parse", "HEAD").trim(), run };
 }
 
 /** Runner whose turn never resolves — the harness hangs past the deadline. */
@@ -330,4 +356,87 @@ test("timeout 续跑 prompt 诚实：不带更早轮次的末尾文本（上一�
   assert.match(calls[2].prompt, /上一轮没有文本输出/, "a timed-out round has no tail text — the prompt must say so honestly");
   assert.ok(!calls[2].prompt.includes(STALE), "round-1 text must not be presented as round-2 tail output");
   assert.equal(r.ok, true);
+});
+
+test("真 git 观测：runner 真改白名单文件后挂到死线 → 默认 probeDeliverable 采样命中并续跑", async (t) => {
+  const repo = tempGitRepo(t);
+  if (!repo) return;
+  try {
+    freshDb();
+    const w = wave(7);
+    // 不注入 probe：走 dispatchTask 默认的 probeDeliverable，ctx 由 dispatch 组。
+    registerTideCard(card(w, "burn-real-git", { repo: repo.dir, baseSha: repo.baseSha }));
+    const { offerTask } = await import("../lib/wave-ledger.js");
+    offerTask("burn-real-git");
+    const calls = [];
+    const runner = {
+      name: "burn-real-git",
+      async runTask(task, { prompt, cwd }) {
+        calls.push({ taskId: task.taskId, prompt });
+        if (calls.length === 1) {
+          // 假 runner 真改一个白名单文件，然后挂起到死线（tasks.yaml 1.1 的原始形态）。
+          fs.mkdirSync(path.join(cwd, "server"), { recursive: true });
+          fs.writeFileSync(path.join(cwd, "server/tide-dispatch.js"), "// progress\n");
+          return new Promise(() => {});
+        }
+        return { text: "续跑后收敛", stopReason: "end_turn", usage: { totalTokens: 1 } };
+      },
+    };
+    const r = await dispatchTask({
+      taskId: "burn-real-git",
+      agent: "w1",
+      runner,
+      cwd: repo.dir,
+      heartbeatMs: 0,
+      turnDeadlineMs: 100,
+      convergenceRounds: 2,
+      gateWire: false,
+    });
+    // 续跑发生，且 prompt 的文件名来自真 git status 采样（不是注入的假数据）。
+    assert.equal(calls.length, 2, `real-git progress must buy a continuation, got ${calls.length} call(s)`);
+    assert.match(calls[1].prompt, /白名单命中文件 1 个（server\/tide-dispatch\.js）/);
+    assert.equal(r.rounds[0].progress.changedFiles, 1);
+    assert.equal(r.rounds[0].progress.commits, 0);
+    assert.equal(r.rounds[0].continued, true);
+    const continued = listTaskEvents("burn-real-git").filter((e) => e.kind === "task.turn_continued");
+    assert.equal(continued.length, 1);
+    assert.deepEqual(continued[0].detail.files, ["server/tide-dispatch.js"]);
+    assert.equal(r.ok, true);
+  } finally {
+    fs.rmSync(repo.dir, { recursive: true, force: true });
+  }
+});
+
+test("真 git 观测负例：白名单零变化挂到死线 → 真实采样 reason=no_deliverable，单轮结算", async (t) => {
+  const repo = tempGitRepo(t);
+  if (!repo) return;
+  try {
+    freshDb();
+    const w = wave(8);
+    registerTideCard(card(w, "burn-real-clean", { repo: repo.dir, baseSha: repo.baseSha }));
+    const { offerTask } = await import("../lib/wave-ledger.js");
+    offerTask("burn-real-clean");
+    const calls = [];
+    const runner = hangRunner(calls);
+    const r = await dispatchTask({
+      taskId: "burn-real-clean",
+      agent: "w1",
+      runner,
+      cwd: repo.dir,
+      heartbeatMs: 0,
+      turnDeadlineMs: 100,
+      convergenceRounds: 3,
+      gateWire: false,
+    });
+    assert.equal(calls.length, 1, "a clean tree must not buy another round");
+    assert.equal(r.reason, "incomplete");
+    assert.equal(r.turnOutcome, "turn_timeout");
+    // evidence 的采样是真实 git 读：干净树 → observed:false / no_deliverable。
+    assert.equal(r.rounds[0].deliverable.reason, "no_deliverable");
+    assert.equal(r.rounds[0].progress.changedFiles, 0);
+    assert.equal(r.rounds[0].progress.commits, 0);
+    assert.equal(listTaskEvents("burn-real-clean").filter((e) => e.kind === "task.turn_continued").length, 0);
+  } finally {
+    fs.rmSync(repo.dir, { recursive: true, force: true });
+  }
 });

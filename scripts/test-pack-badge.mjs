@@ -108,7 +108,7 @@ import { readFileSync } from "node:fs";
 
 test("list query SQL projects has_fleet/has_cluster/has_serving flags correctly", async () => {
   const Database = (await import("better-sqlite3")).default;
-  const src = readFileSync(new URL("../gateway/packs.js", import.meta.url), "utf8");
+  const src = readFileSync(new URL("../packages/facet-market/src/packs.js", import.meta.url), "utf8");
   const m = src.match(/`SELECT p\.\*, v\.version[\s\S]*?ORDER BY v\.published_at DESC[^`]*`/);
   assert.ok(m, "list SELECT block found in gateway/packs.js");
   const sql = m[0]

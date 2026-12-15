@@ -311,7 +311,7 @@ test("订阅期条目：期窗幂等桶 + 到期失资格", async () => {
 });
 
 test("边界回归：市场钱路只走账本端点，不直调网关余额", async () => {
-  const src = await import("node:fs").then((fs) => fs.readFileSync(new URL("../gateway/market.js", import.meta.url), "utf8"));
+  const src = await import("node:fs").then((fs) => fs.readFileSync(new URL("../packages/facet-market/src/market.js", import.meta.url), "utf8"));
   assert.ok(!/\badjustBalance\s*\(/.test(src), "market 不得直调网关余额调整");
   assert.ok(!/usageId/.test(src), "market 不得触碰 usage 结算键轨");
   assert.ok(/settleMarket\(\{/.test(src), "成交必须经账本 /market/settle");

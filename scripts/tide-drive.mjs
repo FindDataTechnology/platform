@@ -54,6 +54,7 @@ import { planRevives } from "./lib/revive-failed.mjs";
 import { compareSchedule, launchOrderOf, validatePlan } from "../lib/schedule-shadow.mjs";
 import { planLegacySupersede } from "./tide-inspect.mjs";
 import { classifyOpenTasks } from "./tide-task-classify.mjs";
+import { readChangeApproval, approvalSkipReason } from "../lib/change-approval.js";
 
 const REPO = process.env.TIDE_DRIVE_REPO || process.cwd();
 const DB = process.env.TIDE_DB || path.join(os.homedir(), ".facet", "tide.db");
@@ -137,6 +138,24 @@ function archivedOf(changeId) {
     return a === b ? hit : null; // identical bytes = residue; differing = new change
   } catch {
     return null; // unreadable comparison: fail open (ignite), never starve new work
+  }
+}
+
+// The change's review-gate state, read from the plan dir's `.openspec.yaml`
+// (change-proposal-review-gate 1.2). planRound stays pure: the caller resolves
+// the file, the planner only consumes the result. A MISSING file is stock
+// (approved). An unreadable approval FAILS CLOSED (named skip), never open —
+// a garbled gate must not become a launch, and it must not abort the round for
+// every other change either.
+function changeApprovalOf(changeId) {
+  const file = path.join(REPO, "openspec", "changes", changeId, ".openspec.yaml");
+  if (!existsSync(file)) return { status: "approved" };
+  try {
+    return readChangeApproval(readFileSync(file, "utf8"));
+  } catch (e) {
+    // Keep the named code (status_invalid vs unreadable) — the skip line is the
+    // operator's only hint about what to fix.
+    return { status: "unreadable", code: e?.code ?? null, error: e?.message ?? String(e) };
   }
 }
 
@@ -658,6 +677,18 @@ export function planRound({ changes, rework = false, inlineRework = false, first
   const skip = [];
   for (const c of changes) {
     if (c.archived) { skip.push({ changeId: c.changeId, reason: `archived (${c.archived})` }); continue; }
+    // change-proposal-review-gate 1.2 (spec: unapproved changes never dispatch):
+    // a proposed / changes_requested change is NOT work — a human has to read
+    // the solution (tasks.yaml) first. The reason is NAMED per status, never
+    // silent. Absent approval key = approved (stock changes unchanged bytes).
+    // Placed before every mode so no round (pool/rework/steward/ignition) can
+    // route around it; caller reads the status (planRound stays pure).
+    // An UNREADABLE approval fails closed — a garbled gate is not a pass.
+    const approvalStatus = c.approval?.status ?? "approved";
+    const approvalReason = approvalStatus === "unreadable"
+      ? (c.approval?.code ?? "change_approval_unreadable")
+      : approvalSkipReason(approvalStatus);
+    if (approvalReason) { skip.push({ changeId: c.changeId, reason: approvalReason }); continue; }
     // verdict-idempotency: N=2+ identical non-pass verdict on an unchanged tree
     // with judge work pending → escalate event, NO judge lane, NO implement redo.
     // Requires an audited rework attempt first (b7 20:10): a verdict pair that
@@ -1335,7 +1366,7 @@ async function main() {
       )[0] ?? 0) || 0;
       if (lastBlockAt > 0) treeMovedAfterBlock = treeChangedSince(changeId, lastBlockAt);
     } catch { /* probe failure = pre-guard behaviour */ }
-    return { changeId, cards, implementIds, planGaps, priority, neverRegistered: firstDispatchMode, archived: archivedOf(changeId), reviewVerdict: latestReviewVerdictOf(changeId), blockedTaskIds, treeChangedSince: treeMovedAfterBlock };
+    return { changeId, cards, implementIds, planGaps, priority, neverRegistered: firstDispatchMode, archived: archivedOf(changeId), approval: changeApprovalOf(changeId), reviewVerdict: latestReviewVerdictOf(changeId), blockedTaskIds, treeChangedSince: treeMovedAfterBlock };
   });
   // ci-only-pending cards are "waiting", not "work" — drop them from the card
   // set so the POOL planner sees the honest shape. Steward mode must NOT drop

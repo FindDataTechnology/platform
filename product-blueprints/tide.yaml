@@ -13,7 +13,7 @@
 # 只含本文件；单侧挂链接会让 `check-product-blueprint changes --strict` 判红。
 # 故事↔change 的接线留给后续卡（补各 change proposal 的 stories: 后在此登记）。
 schema: product-blueprint/v1
-version: 35
+version: 36
 updated: 2026-12-15
 
 vision: >-
@@ -880,7 +880,35 @@ user_stories:
         when: inspect 巡检
         then: 输出含「等审 N」行（0 也显示）
 
+  - id: us-tide-harness-busy-adaptive
+    title: harness 忙时自适应——排队不再吃掉整卡
+    as_a: 操作者
+    i_want: 豆包峰时排队变长时，派发自动把快 harness 提到首选、超时一次的卡直接换手、台账写永不被库锁打断
+    so_that: 高峰期 lane 不再成片 turn_timeout（实测 6h 18 起），排队成本不转嫁到每张卡
+    status: ready
+    roles: [r-operator, r-worker]
+    domains: []
+    links:
+      changes:
+        - tide-harness-busy-fallback
+    acceptance:
+      - id: A1
+        given: doubao 近 30min n=8 timeoutRate 45%
+        when: 新一轮派发
+        then: claude 首选；数据不足 n<5 不偏置
+      - id: A2
+        given: burn 型 turn_timeout 的卡
+        when: 下一次重派
+        then: 台账出现 task.harness_escalated；TIDE_ESCALATE_ON_TIMEOUT=0 回滚二连
+      - id: A3
+        given: 两进程并发写台账 100 次
+        when: 统一 busy_timeout+重试生效
+        then: 零 SqliteError；占锁超时抛具名错误
+
 history:
+  - version: 36
+    date: 2026-12-15
+    note: 新增 us-tide-harness-busy-adaptive（用户点问豆包 ACP 高峰排队；实测 6h doubao incomplete 18 起、timeout 卡墙钟 25.9min、0 起 escalation、lane 日志 SqliteError database is locked——三件套 change tide-harness-busy-fallback；配置止血 2a90fea9d + launcher 死线 20→35min 已先行）。
   - version: 35
     date: 2026-12-15
     note: 新增 us-change-solution-review-gate（用户指令「蓝图与代码之间要有可视化人工审阅方案的门」；蓝图侧已有 approve 生命周期，change 侧此前无门，挂 change-proposal-review-gate）。

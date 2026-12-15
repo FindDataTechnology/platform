@@ -47,7 +47,14 @@ export function cardTierInputOf(task) {
  * run the card.
  */
 export function turnDeadlineMsFor(harness, explicitMs) {
-  const fallback = TURN_DEADLINE_MS[harness] ?? DEFAULT_TURN_MS;
+  // 12-15 用户点问（豆包 ACP 高峰排队）：峰时模型侧排队 10-15min 吃掉回合
+  // 预算 → 到点被砍 → burn → 换轮再排——实测 doubao turn_timeout 卡墙钟
+  // 平均 25.9min（死线 20min + 开销）。TIDE_TURN_DEADLINE_MS_DOUBAO /
+  // _CLAUDE 覆盖配置死线（正数才生效），忙时运维抬高一档即可。
+  const envOverride = Number(process.env[`TIDE_TURN_DEADLINE_MS_${String(harness ?? "").toUpperCase()}`]);
+  const fallback = Number.isFinite(envOverride) && envOverride > 0
+    ? envOverride
+    : (TURN_DEADLINE_MS[harness] ?? DEFAULT_TURN_MS);
   const n = Number(explicitMs);
   return Number.isFinite(n) && n > 0 ? n : fallback;
 }
