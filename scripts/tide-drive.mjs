@@ -476,7 +476,19 @@ export function laneSlug(changeId) {
 }
 
 /** Which worktree a lane for `changeId` runs in. Pure: `exists` injected. */
-export function laneWorktreeFor({ changeId, changeIds = [], exists = () => false, home = os.homedir() }) {
+export function laneWorktreeFor({ changeId, changeIds = [], exists = () => false, home = os.homedir(), branchPathOf = null }) {
+  // 2026-12-16 (307 次 pid=undefined 的根因): older laneSlug truncation rules left
+  // worktrees at names today's naming cannot reconstruct (`paas-tide-drive-facet-
+  // own-rep-wt` predates the 14-char rule), yet the BRANCH is still checked out
+  // there — `worktree add -b drive/<slug>` then fails forever and the spawn got
+  // a nonexistent cwd. Consult the live `git worktree list` first: whoever holds
+  // `drive/<slug>` IS the lane worktree, whatever it is called.
+  if (branchPathOf instanceof Map) {
+    const held = branchPathOf.get(`drive/${laneSlug(changeId)}`);
+    if (typeof held === "string" && held) {
+      return { slug: laneSlug(changeId), wt: held, legacy: true };
+    }
+  }
   const slug = laneSlug(changeId);
   const full = path.join(home, "finddata", `paas-tide-drive-${slug}-wt`);
   // In-flight legacy worktrees (14-char slug) may hold uncollected WIP; keep
@@ -1818,10 +1830,23 @@ async function main() {
   if (dryRun || planned.length === 0) return 0;
 
   const allChangeIds = changes.map((c) => c.changeId);
+  // branch → worktree path, straight from git (see laneWorktreeFor's 2026-12-16 note).
+  const branchPathOf = new Map();
+  try {
+    const porcelain = execFileSync("git", ["-C", REPO, "worktree", "list", "--porcelain"], { encoding: "utf8", timeout: 15_000 });
+    let wt = null;
+    for (const line of porcelain.split("\n")) {
+      if (line.startsWith("worktree ")) wt = line.slice("worktree ".length);
+      else if (line.startsWith("branch ") && wt) {
+        const br = line.slice("branch ".length).replace(/^refs\/heads\//, "");
+        if (br.startsWith("drive/") && !branchPathOf.has(br)) branchPathOf.set(br, wt);
+      }
+    }
+  } catch { /* git unreadable: fall back to name-derived paths */ }
   for (const p of laneLaunches) {
     // Lossless slug (see laneWorktreeFor): date-suffixed changes must not share
     // a worktree; an unambiguous legacy dir with in-flight WIP is still reused.
-    const { slug, wt } = laneWorktreeFor({ changeId: p.changeId, changeIds: allChangeIds, exists: existsSync });
+    const { slug, wt } = laneWorktreeFor({ changeId: p.changeId, changeIds: allChangeIds, exists: existsSync, branchPathOf });
     const baseArgs = ["scripts/tide-run-backlog.mjs", "--changes", p.changeId];
     if (p.mode === "steward") baseArgs.push("--role", "steward");
     // rework: force-redo every implement card so the completed rounds re-run
@@ -1844,7 +1869,7 @@ async function main() {
   for (const b of batches) {
     // 批的工作树按批内第一个 change 命名；slug 只是工作树目录名，批的
     // --changes 由 batchChangesArg 带全（runner 已支持 a,b,c）。
-    const { slug, wt } = laneWorktreeFor({ changeId: b.changes[0], changeIds: allChangeIds, exists: existsSync });
+    const { slug, wt } = laneWorktreeFor({ changeId: b.changes[0], changeIds: allChangeIds, exists: existsSync, branchPathOf });
     const laneArgs = batchLaneArgs(b, { harness, wt, slug, fleetTag: Date.now().toString(36).slice(-5) });
     ensureLaneWorktree({ changeId: b.changes[0], wt });
     spawnLane({ laneArgs, wt, slug, label: `batch ${b.changes.join(",")} (${b.harness})` });
@@ -1857,10 +1882,27 @@ async function main() {
 // 普通 lane 与批 lane 共用。
 function ensureLaneWorktree({ changeId, wt }) {
   if (!existsSync(wt)) {
+    // 2026-12-16 (lane 7/24 根因): `-b <branch>` fails when the branch already
+    // exists from a previous worktree that was removed — the catch then ate it
+    // and spawn() launched with a NONEXISTENT cwd (pid=undefined, 0-byte log,
+    // a slice slot burned). Measured: 307 such launches (subscribe-archive 110,
+    // facet-own-repo 107, role-handoff 48). Retry with the EXISTING branch;
+    // report loudly only when both shapes fail.
+    let ok = false;
     try {
       execFileSync("git", ["-C", REPO, "worktree", "add", wt, "-b", `drive/${laneSlug(changeId)}`], { stdio: "ignore" });
-      execFileSync("ln", ["-sfn", path.join(REPO, "node_modules"), path.join(wt, "node_modules")], { stdio: "ignore" });
-    } catch { /* exists or failed — the lane reports honestly */ }
+      ok = true;
+    } catch {
+      try {
+        execFileSync("git", ["-C", REPO, "worktree", "add", wt, `drive/${laneSlug(changeId)}`], { stdio: "ignore" });
+        ok = true;
+      } catch (e2) {
+        console.error(`tide drive: ✗ worktree for ${changeId} could not be created at ${wt} (branch drive/${laneSlug(changeId)} also refused): ${String(e2?.message ?? e2).split("\n")[0]}`);
+      }
+    }
+    if (ok) {
+      try { execFileSync("ln", ["-sfn", path.join(REPO, "node_modules"), path.join(wt, "node_modules")], { stdio: "ignore" }); } catch { /* best effort */ }
+    }
     return;
   }
   // G12 family (12-12 19:05): a worktree pinned at an old commit runs OLD
@@ -1938,9 +1980,17 @@ function spawnLane({ laneArgs, wt, slug, label }) {
   // (G12 family). argv[0] is rewritten to the absolute main-tree script.
   const mainScript = path.join(REPO, "scripts", "tide-run-backlog.mjs");
   const spawnArgs = laneArgs[0].endsWith("tide-run-backlog.mjs") ? [mainScript, ...laneArgs.slice(1)] : laneArgs;
+  // A missing cwd makes spawn fail ASYNC (pid undefined, 0-byte log) while the
+  // slice slot is already spent — check it first and report named (2026-12-16).
+  if (!existsSync(wt)) {
+    console.error(`tide drive: ✗ NOT launched ${label} — cwd ${wt} does not exist (worktree create refused; see the ✗ line above)`);
+    return false;
+  }
   const child = spawn("node", spawnArgs, { cwd: wt, detached: true, stdio: ["ignore", log, log], env: childEnv });
+  child.on("error", (e) => console.error(`tide drive: ✗ lane ${label} spawn failed: ${e?.message ?? e}`));
   child.unref();
   console.log(`  ⚡ launched ${label} pid=${child.pid} log=/tmp/drive-${slug}.log`);
+  return true;
 }
 
 // ── card-flow-pipeline rollback switches (design.md §Migration step 4 / task 4.1) ──
