@@ -329,7 +329,23 @@ export function judgeableTaskIds(db) {
       )
       WHERE t.status = 'queued' AND json_extract(e.detail, '$.missing') = '["ci"]'
     `).all();
-    return [...db.prepare("SELECT task_id, change_id FROM task_ledger WHERE status = 'ready'").all(), ...ciOnlyBlocked, ...ciWaitQueued];
+    // STALE-VERDICT blocked rows join with a cap (2026-12-15, measured: 2 of 3
+    // sampled blocked cards with "acceptance" in missing re-judged to PASS on
+    // the spot — their block verdicts were frozen old judgements, and the
+    // exact-match ci face never revisits them; downstream needs chains stay
+    // queued behind these zombies). Age past 30min + newest-first, capped at
+    // 10 per pass: a bounded self-heal, not a re-judge storm.
+    const staleBlocked = db.prepare(`
+      SELECT t.task_id, t.change_id FROM task_ledger t
+      JOIN task_events e ON e.id = (
+        SELECT MAX(e2.id) FROM task_events e2 WHERE e2.task_id = t.task_id AND e2.kind = 'task.gate'
+      )
+      WHERE t.status = 'blocked'
+        AND json_extract(e.detail, '$.missing') != '["ci"]'
+        AND e.at < ?
+      ORDER BY e.at ASC LIMIT 10
+    `).all(Date.now() - 30 * 60 * 1000);
+    return [...db.prepare("SELECT task_id, change_id FROM task_ledger WHERE status = 'ready'").all(), ...ciOnlyBlocked, ...ciWaitQueued, ...staleBlocked];
 }
 
 function readyTasks() {
