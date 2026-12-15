@@ -13,7 +13,7 @@
 # 只含本文件；单侧挂链接会让 `check-product-blueprint changes --strict` 判红。
 # 故事↔change 的接线留给后续卡（补各 change proposal 的 stories: 后在此登记）。
 schema: product-blueprint/v1
-version: 33
+version: 34
 updated: 2026-12-15
 
 vision: >-
@@ -830,7 +830,35 @@ user_stories:
         when: 卡 settle
         then: "changes/<change>/notes/handoff-<taskId>-<ts>.md 落盘含四节（做了什么/未决/下一步/动过文件），下一岗 prompt 的 READ THESE FIRST 引用该路径"
 
+  - id: us-tide-role-private-memory
+    title: 岗位各看各的——独立记忆分区与知识检索域，交接收放按岗位
+    as_a: 操作者
+    i_want: 每个岗位有独立记忆命名空间（永忆 member project）与知识检索白名单（facts/docs 路径域）；交接文件带 audience，只有对应岗位能看到；令牌未配时明示共享身份而不是假装隔离
+    so_that: 岗位只看到和检索自己需要的信息；兄弟岗位的私有写入互不可见；噪声不再稀释每个岗位的判断
+    status: ready
+    roles: [r-operator, r-worker, r-reviewer, r-verifier]
+    domains: []
+    links:
+      changes:
+        - tide-role-memory-scope
+    acceptance:
+      - id: A1
+        given: implementer 与 reviewer 各自的永忆岗位令牌（agent scope）
+        when: reviewer 令牌查询 implementer own 区条目
+        then: 查不到；未配令牌的 lane prompt 含「共享身份」明示行
+      - id: A2
+        given: 同一 change 的 implementer 与 reviewer 卡
+        when: 构造各自 prompt 的先验知识节
+        then: "条目集合不同且全部命中本域白名单路径；未知 role 回落全库"
+      - id: A3
+        given: audience 不含 verifier 的 handoff 文件
+        when: verifier 卡构造 prompt
+        then: 该文件不出现；TIDE_MEMORY_SCOPE=0 时全部恢复且字节等价
+
 history:
+  - version: 34
+    date: 2026-12-15
+    note: 新增 us-tide-role-private-memory（用户指令「每岗位配独立记忆和知识库+交接收放读取范围」，挂 tide-role-memory-scope）。
   - version: 33
     date: 2026-12-15
     note: 新增 us-tide-role-handoff-carries-context（用户 goal「优化岗位间任务交接机制」：判词回流/交付摘要/会话 handoff 三层，挂 tide-role-handoff）。

@@ -1,0 +1,83 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-role-memory-scope
+    harness: claude
+    files:
+      - fleet-packs/tide/tide-coding-roles/memory-scopes.json
+      - lib/memory-scope.js
+      - lib/memory-scope.test.mjs
+    acceptance:
+      - id: scope-map-pure
+        kind: command-succeeds
+        command: node --test lib/memory-scope.test.mjs
+        note: "纯函数判据：scopeForRole(role) 返回 {project, sharedGrants, knowledgePaths}；七岗位全部有映射；未知 role 回落全库（不回落空）；TIDE_MEMORY_SCOPE=0 返回 null（字节等价开关）。负例：白名单路径全部真实存在于 facts/ 或 docs/（防写死不存在的域）。"
+    cls: codeable
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: tide-role-memory-scope
+    needs: ["1.1"]
+    harness: claude
+    files:
+      - scripts/tide-run-backlog.mjs
+      - lib/context-priming.js
+    acceptance:
+      - id: priming-follows-role-scope
+        kind: command-succeeds
+        command: node --test lib/memory-scope.test.mjs
+        note: "接线判据：同 change 的 implementer vs reviewer prompt「先验知识」节条目集合不同且各自全命中本域白名单；未知 role 回落全库；TIDE_MEMORY_SCOPE=0 字节等价（快照对比）。"
+    cls: codeable
+  - id: "1.3"
+    kind: implement
+    role: tide-implementer
+    change: tide-role-memory-scope
+    needs: ["1.1"]
+    harness: claude
+    files:
+      - scripts/mint-role-tokens.mjs
+      - scripts/tide-run-backlog.mjs
+    acceptance:
+      - id: role-token-plumbing
+        kind: command-succeeds
+        command: node --test lib/memory-scope.test.mjs
+        note: "令牌判据：mint-role-tokens 幂等（二次运行不改已有令牌）；lane 启动时 TIDE_ROLE_TOKEN_<role> 优先、未设回落共享令牌且 prompt 含「共享身份」明示行（fixture 断言）。不连真 server（连接断言由 3.1 真验）。"
+    cls: codeable
+  - id: "1.4"
+    kind: implement
+    role: tide-implementer
+    change: tide-role-memory-scope
+    needs: ["1.2", "1.3"]
+    harness: claude
+    files:
+      - scripts/tide-run-backlog.mjs
+    acceptance:
+      - id: handoff-audience-gate
+        kind: command-succeeds
+        command: node --test lib/memory-scope.test.mjs
+        note: "收放判据：handoff 文件 audience 不含本岗位时该文件不出现在本岗位 prompt（fixture 构造两份 handoff）；audience 缺省=全部可见；sharedGrants 空时 settle 不写共享区。"
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: tide-role-memory-scope
+    needs: ["1.1", "1.2", "1.3", "1.4"]
+    files: []
+    acceptance:
+      - id: reviewed
+        kind: command-succeeds
+        command: npx openspec validate tide-role-memory-scope --strict
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-role-memory-scope
+    needs: ["1.1", "1.2", "1.3", "1.4"]
+    files: []
+    acceptance:
+      - id: isolation-real-tokens
+        kind: command-succeeds
+        command: bash -c 'node --test lib/memory-scope.test.mjs'
+        note: "端到端（真令牌真 server 的隔离断言在 3.1 尽力执行；server 不可达时判 BLOCKED(needs-environment) 并具名，不静默变 pass）：两岗位令牌各写 own 区后互查不可见。"
+    cls: codeable
