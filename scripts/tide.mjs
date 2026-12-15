@@ -39,11 +39,12 @@
 // facet — no hardcoded `facet/cli/facet.js` repo path, so a machine with facet
 // installed globally runs the same commands.
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { runCwdOf } from "../server/tide-task-card.js";
+import { readChangeApproval, writeChangeApproval } from "../lib/change-approval.js";
 
 // Two different roots, deliberately distinct (measured 2026-12-11):
 //   HOME_DIR — where THIS package's sibling scripts live (scripts/*.mjs next to
@@ -54,7 +55,7 @@ import { runCwdOf } from "../server/tide-task-card.js";
 //              and dispatched INTO the package.
 const HOME_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const REPO = process.cwd();
-const TIDE_COMMANDS = ["status", "budget", "list", "show", "events", "watch", "admit", "review-state", "dispatch", "ask", "cancel", "requeue", "wave", "pair-repair", "env-round", "reconcile", "blueprint", "role", "drive", "inspect", "pool", "prioritize", "digest"];
+const TIDE_COMMANDS = ["status", "budget", "list", "show", "events", "watch", "admit", "review-state", "dispatch", "ask", "cancel", "requeue", "wave", "pair-repair", "env-round", "reconcile", "blueprint", "role", "drive", "inspect", "pool", "prioritize", "change", "digest"];
 
 /**
  * The exec-type worker scripts this wrapper delegates to. They live in
@@ -273,6 +274,10 @@ export function usageText() {
     "                                 台账缺失=「判不出」exit 2，绝不输出全零的正常样子",
     "  pool [--wave <id>] [--db <path>] [--json]",
     "                                 工作池读面：当前池中任务（running/leased/offered/ready/queued）与槽位可用数",
+    "  change approve|request-changes <changeId> [--note \"...\"] [--by <名字>] [--json]",
+    "                                 方案审阅门：写 change 的 .openspec.yaml approval 键（approved|changes_requested）+",
+    "                                 台账 change.approval 审计事件；proposed/changes_requested 的 change",
+    "                                 drive 会具名跳过（change_awaiting_review / change_changes_requested）",
     "  help                           本用法",
     "",
     "读命令都支持 --json（结构化输出，供 AI/CI 消费）。",
@@ -1572,6 +1577,68 @@ async function main(argv) {
       return 0;
     }
     console.log(`tide: 已设置 priority=${Math.trunc(level)}（${reason}）于 ${targets.length} 张卡：${targets.slice(0, 6).join(", ")}${targets.length > 6 ? ", …" : ""}`);
+    return 0;
+  }
+  if (cmd === "change") {
+    // change-proposal-review-gate 1.2: the human review door between blueprint
+    // and code. `approve` opens a proposed change to dispatch; `request-changes`
+    // sends it back with a note. The write is `.openspec.yaml` only (pure
+    // writeChangeApproval — the plan file is NOT touched), and the audit row
+    // rides wave_events like every other operator decision. Dispatch reads the
+    // status back through lib/change-approval.js, so the CLI and the gate cannot
+    // drift apart.
+    const sub = argv[1] && !String(argv[1]).startsWith("--") ? String(argv[1]) : "";
+    const changeId = argv[2] && !String(argv[2]).startsWith("--") ? String(argv[2]).trim() : "";
+    const statusFor = { approve: "approved", "request-changes": "changes_requested" }[sub];
+    if (!statusFor || !changeId) {
+      console.error("tide change approve|request-changes <changeId> [--note \"...\"] [--by <名字>] [--json]");
+      console.error("  approve         放行：drive 的派发门对 status=proposed/changes_requested 的 change 会拒绝派发（具名理由）");
+      console.error("  request-changes 打回：带 --note 说明要改什么");
+      return 2;
+    }
+    const changeDir = path.join(REPO, "openspec", "changes", changeId);
+    if (!existsSync(changeDir)) {
+      console.error(`tide change: 没有 change 目录 ${changeDir}（tide change 只作用于 openspec/changes/<id>/）`);
+      return 1;
+    }
+    const file = path.join(changeDir, ".openspec.yaml");
+    const by = String(flagValue(argv, "by") ?? process.env.TIDE_OPERATOR ?? process.env.USER ?? "operator").trim() || "operator";
+    const note = flagValue(argv, "note");
+    const at = new Date().toISOString();
+    let text;
+    try {
+      text = existsSync(file) ? readFileSync(file, "utf8") : "";
+    } catch (e) {
+      console.error(`tide change: 读不到 ${file}：${e.message}`);
+      return 1;
+    }
+    const before = readChangeApproval(text);
+    let next;
+    try {
+      next = writeChangeApproval(text, { status: statusFor, by, at, note });
+    } catch (e) {
+      console.error(`tide change: 拒绝写入 — ${e.message}`);
+      return 1;
+    }
+    writeFileSync(file, next);
+    // Audit: same wave_events channel as every operator verb; driving
+    // `wave_id='drive'` keeps it on the pump's own timeline (no new table).
+    try {
+      const detail = JSON.stringify({ changeId, from: before.status, to: statusFor, by, note: note ?? null, at });
+      const escaped = detail.replace(/'/g, "''");
+      execFileSync("sqlite3", ["-cmd", ".timeout 5000", dbPathOf(argv),
+        `INSERT INTO wave_events (wave_id, kind, detail, at) VALUES ('drive','change.approval','${escaped}',${Date.now()});`], { stdio: "ignore" });
+    } catch (e) {
+      console.error(`tide change: 审批已写入，但审计事件落库失败（best-effort）：${e.message}`);
+    }
+    if (json) {
+      console.log(JSON.stringify({ ok: true, changeId, from: before.status, status: statusFor, by, at, note: note ?? null, file }, null, 2));
+      return 0;
+    }
+    console.log(`tide: ${changeId} approval ${before.status} → ${statusFor}（by ${by}${note ? `；note: ${note}` : ""}）`);
+    console.log(statusFor === "approved"
+      ? `  下一拍 drive 会把这个 change 放回派发计划`
+      : `  drive 派发时该 change 会被具名跳过（change_changes_requested）；改完再 tide change approve ${changeId}`);
     return 0;
   }
   if (cmd === "requeue") {
