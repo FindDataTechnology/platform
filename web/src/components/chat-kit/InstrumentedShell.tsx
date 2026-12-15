@@ -3,7 +3,8 @@
  * Renders children unchanged; telemetry events flow through context without blocking UI.
  */
 
-import { createContext, useContext, ReactNode, useMemo } from "react";
+import { createContext, useContext, useMemo } from "react";
+import type { ReactNode } from "react";
 import type { TelemetryEvent, TelemetrySink } from "./telemetry";
 import { createComponentTelemetry } from "./telemetry";
 
