@@ -26,5 +26,9 @@
   {
     "code": "TURN_TIMEOUT",
     "reason": "Test fixture only (server/tide-dispatch.burn.test.js): simulates a runner-side deadline rejection to exercise the burn classifier. The production runner throws 'facet chat timed out' text, not this code; never reaches an HTTP response."
+  },
+  {
+    "code": "LEDGER_LOCK_TIMEOUT",
+    "reason": "Internal ledger write-retry wrapper (lib/wave-ledger.js withLockRetry, tide-harness-busy-fallback 1.3): after 100/300/900ms retries on SQLITE_BUSY the last error is re-thrown with this named code so callers can distinguish 'could not write' from other bugs. Never reaches an HTTP response."
   }
 ]
