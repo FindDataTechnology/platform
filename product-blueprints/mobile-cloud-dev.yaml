@@ -17,7 +17,7 @@
 #   binder_linux + ashmem_linux 模块——在自有 k3s 节点上未实测，仅作备选
 # - 资产事实：paas/app 为 Expo/RN、app/.maestro/ 已有 7 份 flow、app-e2e.yml
 #   android 档在跑；paas/miniapp 为 Taro，CI 只到产物闸；mesh 在线 Windows 为
-#   windows-admin(100.64.0.5) / windows-laptop；chengsi 重装 winserver 待重新入网
+#   windows-admin(mesh IP) / windows-laptop；chengsi 重装 winserver 待重新入网
 #
 # 校验：node scripts/check-product-blueprint.mjs --strict product-blueprints/mobile-cloud-dev.yaml
 schema: product-blueprint/v1
@@ -114,7 +114,7 @@ user_stories:
     acceptance:
       - id: A1
         given: "windows-admin 上 devtools 以 cli --auto <project> --auto-port 9420 常驻且自动化会话可被保持（交互式桌面会话）"
-        when: "从 Mac 上 automator.connect({ wsEndpoint: 'ws://100.64.0.5:9420' }) 执行 reLaunch + waitFor + 读一个 testid"
+        when: "从 Mac 上 automator.connect({ wsEndpoint: 'ws://<windows-admin mesh IP>:9420' }) 执行 reLaunch + waitFor + 读一个 testid"
         then: 脚本成功返回元素值并落一张 PNG 截图；失败（连不上/会话掉）必须非零退出并点名环节
       - id: A2
         given: 脚本指向 app.config.ts 里不存在的页面路径
@@ -123,7 +123,7 @@ user_stories:
       - id: A3
         given: 该链宣称可用（对外可说「小程序云验证跑通」）
         when: 查链探针登记
-        then: fd-infra-deploy/tools/chain-probes.json 有这条链的探针（四态退出码、证据取 automator/devtools 原生返回）且有每日本地 reader；缺一则不得宣称跑通
+        then: 部署仓的 tools/chain-probes.json 有这条链的探针（四态退出码、证据取 automator/devtools 原生返回）且有每日本地 reader；缺一则不得宣称跑通
 
   - id: us-mcd-agent-device-layer
     title: agent 交互式设备层（开源 agent-device，Steel 同款形态）
