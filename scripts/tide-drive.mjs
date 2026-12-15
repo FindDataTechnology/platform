@@ -882,6 +882,21 @@ export function batchChangesArg(batch) {
 }
 
 /**
+ * 批 lane 的 argv（每批恰一次 spawnLane 的唯一构造点）：`--changes` 带全批、
+ * `--harness` 取批级决策（b.harness，卡级 declared 已并入），批 harness 缺省
+ * 才落轮级。抽成纯函数让「每批一次 lane 调用」在测试里可直接钉住。
+ */
+export function batchLaneArgs(batch, { harness, wt, slug, fleetTag }) {
+  return [
+    "scripts/tide-run-backlog.mjs",
+    "--changes", batchChangesArg(batch),
+    "--harness", batch.harness ?? harness,
+    "--fleet", `drive-batch-${slug}-${fleetTag}`,
+    "--repo", wt, "--cwd", wt, "--allow-in-flight",
+  ];
+}
+
+/**
  * 判活 pgrep 模式：兼容单卡 `tide-run-backlog.mjs --changes ${changeId}`（历史
  * 形态，scripts/test-tide-drive.mjs 的源匹配钉住此字面量）与批 lane
  * `--changes a,b,c` —— change id 必须是 `--changes ` 后的逗号分隔 token，
@@ -1605,13 +1620,7 @@ async function main() {
     // 批的工作树按批内第一个 change 命名；slug 只是工作树目录名，批的
     // --changes 由 batchChangesArg 带全（runner 已支持 a,b,c）。
     const { slug, wt } = laneWorktreeFor({ changeId: b.changes[0], changeIds: allChangeIds, exists: existsSync });
-    const laneArgs = [
-      "scripts/tide-run-backlog.mjs",
-      "--changes", batchChangesArg(b),
-      "--harness", b.harness ?? harness,
-      "--fleet", `drive-batch-${slug}-${Date.now().toString(36).slice(-5)}`,
-      "--repo", wt, "--cwd", wt, "--allow-in-flight",
-    ];
+    const laneArgs = batchLaneArgs(b, { harness, wt, slug, fleetTag: Date.now().toString(36).slice(-5) });
     ensureLaneWorktree({ changeId: b.changes[0], wt });
     spawnLane({ laneArgs, wt, slug, label: `batch ${b.changes.join(",")} (${b.harness})` });
   }
