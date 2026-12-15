@@ -13,7 +13,7 @@
 # 只含本文件；单侧挂链接会让 `check-product-blueprint changes --strict` 判红。
 # 故事↔change 的接线留给后续卡（补各 change proposal 的 stories: 后在此登记）。
 schema: product-blueprint/v1
-version: 36
+version: 37
 updated: 2026-12-15
 
 vision: >-
@@ -904,8 +904,35 @@ user_stories:
         given: 两进程并发写台账 100 次
         when: 统一 busy_timeout+重试生效
         then: 零 SqliteError；占锁超时抛具名错误
+  - id: us-tide-card-harness-routing
+    title: 卡级 harness/model 路由=数据不是代码——不同情况派不同实现者
+    as_a: 操作者
+    i_want: 用一张可改的规则表决定「什么卡/第几次/什么角色/忙不忙 → 哪个 harness 配哪个 model」，不用改代码发版
+    so_that: 返修卡换强模型、大卡走长死线、峰时自动偏置这些都只是改数据；每次派发都能说出命中了哪条规则
+    status: ready
+    roles: [r-operator]
+    domains: []
+    links:
+      changes:
+        - tide-card-harness-routing
+    acceptance:
+      - id: A1
+        given: 无 dispatch-policy.json
+        when: 任一卡解析 harness
+        then: 与旧 resolveCardHarness 对拍逐字节相等（解耦不改存量行为）
+      - id: A2
+        given: 规则表含 attempt.gte:1 → claude+opus
+        when: attempt=2 的卡重派
+        then: task.claimed 事件含 ruleId=rework/harness=claude/model=opus；首派不命中
+      - id: A3
+        given: 近 N 轮派发
+        when: tide inspect
+        then: 各规则命中计数行（含 0），计数和=派发卡数
 
 history:
+  - version: 37
+    date: 2026-12-15
+    note: 新增 us-tide-card-harness-routing（用户 19:40 点令「实现卡应该根据不同的情况配不同 harness，这块应该做到解耦」——现路由=四段硬编码 if-else，改阈值/顺序/模型要发版；挂 tide-card-harness-routing，规则表数据驱动 + model 联动 + inspect 命中计数）。
   - version: 36
     date: 2026-12-15
     note: 新增 us-tide-harness-busy-adaptive（用户点问豆包 ACP 高峰排队；实测 6h doubao incomplete 18 起、timeout 卡墙钟 25.9min、0 起 escalation、lane 日志 SqliteError database is locked——三件套 change tide-harness-busy-fallback；配置止血 2a90fea9d + launcher 死线 20→35min 已先行）。

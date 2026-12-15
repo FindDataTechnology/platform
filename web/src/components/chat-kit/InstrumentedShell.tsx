@@ -83,7 +83,7 @@ export function InstrumentedShell({
       recordTimedSync: <T,>(comp: string, action: string, fn: () => T): T =>
         timed(fn, comp, action, false) as T,
     };
-  }, [componentName, sink, enabled]);
+  }, [sink, enabled]);
 
   return (
     <InstrumentedShellContext.Provider value={telemetry}>
