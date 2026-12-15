@@ -27,11 +27,14 @@ change MUST 挂蓝图故事，`story: none` 仅限三类合法豁免，「机制
 1. **`tide.mjs blueprint audit` 增 `--strict`**：活跃 change（台账有 running/ready/offered/queued/
    blocked 卡）的豁免理由未按约束表格归类（非「纯工具/测试基建」「一次性事故修复」「规格补记」）
    时 rc=1 并点名；休眠 change 不计红（休眠不欠账，裁决原文）。默认仍 rc=0（不破现有读者）。
-2. **派发面 warn→refus**：`tide-run-backlog.mjs` 对「active 且 story:none 且理由未合法归类」的
+2. **豁免理由枚举化**：`story_exempt_reason` 必须以下列前缀之一开头（机器判真伪）：
+   `纯工具/测试基建：` / `一次性事故修复：` / `规格补记（承载 change：<id>）：`。
+   自由文本（如「机制面」）一律判非法——理由要能被审计器读到类别，不是给人看的散文。
+3. **派发面 warn→refus**：`tide-run-backlog.mjs` 对「active 且 story:none 且理由未合法归类」的
    新派发拒绝（`story_exemption_invalid`），已有在途卡不打断。`TIDE_STORY_GATE=0` 字节等价关。
-3. **回填 5 条零成本转正**：上述 5 条 proposal 头 `story: none` → `stories:`，对应 story 的
+4. **回填 5 条零成本转正**：上述 5 条 proposal 头 `story: none` → `stories:`，对应 story 的
    `links.changes` 补该 change id（双侧一致，crossCheckRelations 绿）。
-4. **不做**：~24 条需新故事的（judge-batching 等）归提案岗——本 change 不替它们编故事；
+5. **不做**：~24 条需新故事的（judge-batching 等）归提案岗——本 change 不替它们编故事；
    需单独立蓝图修订 change（out of scope，proposal 点名清单即可）。
 
 ## 判据（每条带负例）

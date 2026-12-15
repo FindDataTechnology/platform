@@ -11,7 +11,7 @@ tasks:
       - id: audit-strict-gates-active
         kind: command-succeeds
         command: node --test scripts/test-tide-blueprint-audit-strict.mjs
-        note: "活跃+非法理由→rc=1点名；活跃+合法类别→rc=0；休眠+任意理由→rc=0。默认（无--strict）行为不变。"
+        note: "活跃+非法理由→rc=1点名；活跃+合法枚举前缀（纯工具/测试基建：/一次性事故修复：/规格补记（承载 change：<id>）：）→rc=0；自由文本「机制面」→rc=1；休眠+任意理由→rc=0。默认（无--strict）行为不变。负例：枚举外但貌似合法的散文理由必须判红。"
     cls: codeable
   - id: "1.2"
     kind: implement
