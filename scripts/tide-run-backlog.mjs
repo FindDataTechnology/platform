@@ -116,6 +116,8 @@ import {
   ESCALATE_TO,
   ESCALATE_VIA,
   convergenceReasonsOf,
+  latestIsEnvDeath,
+  shouldEscalateHarness,
   decideCardHarness,
   escalateEvent,
   escalationFor,
@@ -3098,8 +3100,15 @@ export function resolveCardHarness(task, {
   // 可迈时，卡落 blocked(dispatch_exhausted) 而不是无限重派。判据：base 已是
   // 换人终点（claude）且仍触发换人 = 全部候选 harness 都失败过。开关
   // TIDE_DISPATCH_LADDER=0 时 ladderExhausted 恒 false（字节等价回滚）。
+  // 耗尽判据（独立于 escalation——换到 claude 后 escalationFor 返回 null 就是
+  // 「无人可换」）：base 已是终点 harness 且最近仍失败（env 秒死一次即算，能力级
+  // 用同一 threshold）。数据面与 escalationFor 同源（events），不重算。
   let ladderExhausted = false;
-  if (escalation && String(base?.harness ?? "").trim() === ESCALATE_TO && dispatchLadderEnabled()) {
+  if (
+    dispatchLadderEnabled()
+    && String(base?.harness ?? "").trim() === ESCALATE_TO
+    && (latestIsEnvDeath(events) || shouldEscalateHarness(convergenceReasonsOf(events), { threshold: escalationThreshold }))
+  ) {
     ladderExhausted = true;
   }
   return { ...final, rolePref, escalation, ladderExhausted };
@@ -3299,7 +3308,7 @@ try { mkdirSync(path.dirname(dbPath), { recursive: true }); } catch {}
 
 const {
   configureWaveLedgerDb, createWave, closeWave, deleteTask, offerTask, getTask, listTaskLedger,
-  listTaskOffers, listTaskEvents, listTaskEventsSince, listWaves, admitSession, closeSession, sessionBudgetStatus, sessionBudgetLimits, settleTask, recordTaskEvent, getWaveDb, refreshTaskCard,
+  listTaskOffers, listTaskEvents, listTaskEventsSince, listWaves, admitSession, closeSession, sessionBudgetStatus, sessionBudgetLimits, settleTask, recordTaskEvent, getWaveDb, refreshTaskCard, taskTransitionById,
   // 岗位产物探针（tide-role-product-probe 1.1）：审核行的任务级读面 + 改判写面。
   listReviews, refuseTaskForMissingRoleProduct, ROLE_PRODUCT_MISSING,
   // 写面污染的改判写面（tide-role-write-face-lockdown 2.2）：readiness 之外只
@@ -5115,7 +5124,9 @@ for (const task of toDispatch) {
       recordTaskEvent(task.taskId, "task.dispatch_exhausted", {
         detail: { family: "all_exhausted", waitingReason: DISPATCH_EXHAUSTED_REASON, harness: cardExec.harness ?? null },
       });
-      settleTask(task.taskId, { status: "blocked", waitingReason: DISPATCH_EXHAUSTED_REASON, note: "dispatch ladder exhausted (all candidate harnesses failed)" });
+      // waiting_reason 是台账列，blocked 是状态机边（running|leased|ready → blocked）。
+      try { taskTransitionById(task.taskId, "blocked", { reason: DISPATCH_EXHAUSTED_REASON, detail: { family: "all_exhausted" } }); } catch { /* 已在终态：事件仍留痕 */ }
+      try { getWaveDb().prepare("UPDATE task_ledger SET waiting_reason=?, waiting_since=? WHERE task_id=?").run(DISPATCH_EXHAUSTED_REASON, Date.now(), task.taskId); } catch { /* 列缺失：事件仍留痕 */ }
       console.log(`[tide-run-backlog] ${task.taskId}: 派发耗尽（阶梯走完）→ blocked(${DISPATCH_EXHAUSTED_REASON})，交人`);
       continue;
     }
