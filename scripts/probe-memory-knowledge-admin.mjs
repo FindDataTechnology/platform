@@ -13,7 +13,6 @@
 // 用法：node scripts/probe-memory-knowledge-admin.mjs [--json]
 import { readFileSync, existsSync } from "node:fs";
 import path from "node:path";
-import os from "node:os";
 
 const ROOT = path.resolve(new URL("..", import.meta.url).pathname);
 const MEMORY = process.env.FD_MEMORY_BASE || "http://127.0.0.1:49375";
