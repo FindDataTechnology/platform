@@ -30,9 +30,19 @@ export interface MultiAgentGridProps {
   now?: number;
   /** 卡点击：整张卡交给宿主（进全屏单会话面 / 动作，都由宿主决定）。 */
   onOpenSession?: (card: AgentCard) => void;
+  /** B 层控制面（Hermes agentControls 形态）：动作按钮只在宿主给了回调时渲染；
+   *  路由复用 /api/tide/tasks/:id/{ask,cancel}（spec: UI 不新造动作通道）。 */
+  onAsk?: (card: AgentCard) => void;
+  onCancel?: (card: AgentCard) => void;
+  /** 宿主禁用（如 hosted posture 403）：按钮渲染但 disabled，原因由 title 说明。 */
+  actionsDisabledReason?: string | null;
 }
 
 const GRID_CLASS = "grid gap-3 sm:grid-cols-2 lg:grid-cols-3";
+
+/** B 层动作文案（宿主可覆盖渲染，不入 locale——动作是机制词，沿用 CLI 同一套）。 */
+export const ASK_TEXT = "追问";
+export const CANCEL_TEXT = "取消";
 const CARD_CLASS =
   "flex flex-col gap-1 rounded-lg border border-border bg-card p-3 text-left hover:border-foreground/40";
 const FIELD_CLASS = "text-xs text-muted-foreground";
@@ -47,18 +57,44 @@ function field(name: string, value: string | number | null, className: string): 
   );
 }
 
-function cardOf(card: AgentCard, onOpenSession?: (card: AgentCard) => void): ReactElement {
+function cardOf(
+  card: AgentCard,
+  onOpenSession?: (card: AgentCard) => void,
+  opts: { onAsk?: (card: AgentCard) => void; onCancel?: (card: AgentCard) => void; disabledReason?: string | null } = {},
+): ReactElement {
   // 时长口径与 HumanBoardView 的 elapsed 一致：整秒。
   const elapsed = card.elapsedMs == null ? null : `${Math.round(card.elapsedMs / 1000)}s`;
+  const action = (label: string, actionName: "ask" | "cancel", fn?: (c: AgentCard) => void) =>
+    fn
+      ? createElement(
+          "button",
+          {
+            key: actionName,
+            type: "button",
+            "data-testid": `facet-multi-agent-${actionName}`,
+            disabled: Boolean(opts.disabledReason),
+            title: opts.disabledReason ?? undefined,
+            className: FIELD_CLASS,
+            onClick: (e: { stopPropagation?: () => void }) => {
+              e?.stopPropagation?.(); // the card's own click must not fire
+              fn(card);
+            },
+          },
+          label,
+        )
+      : null;
+  const actions = [action(ASK_TEXT, "ask", opts.onAsk), action(CANCEL_TEXT, "cancel", opts.onCancel)].filter(Boolean);
   return createElement(
-    "button",
+    "div",
     {
       key: card.sessionId,
-      type: "button",
+      role: "button",
+      tabIndex: 0,
       "data-testid": "facet-multi-agent-card",
       "data-session-id": card.sessionId,
       className: CARD_CLASS,
       onClick: () => onOpenSession?.(card),
+      onKeyDown: (e: { key?: string }) => { if (e?.key === "Enter" || e?.key === " ") onOpenSession?.(card); },
     },
     [
       field("agent", card.agent, LINE_CLASS),
@@ -68,7 +104,8 @@ function cardOf(card: AgentCard, onOpenSession?: (card: AgentCard) => void): Rea
       field("currentTool", card.currentTool, FIELD_CLASS),
       field("elapsed", elapsed, FIELD_CLASS),
       field("lastLine", card.lastLine, LINE_CLASS),
-    ],
+      actions.length ? createElement("span", { key: "actions", className: "flex gap-2 pt-1" }, actions) : null,
+    ].filter(Boolean),
   );
 }
 
@@ -83,6 +120,6 @@ export function MultiAgentGrid(props: MultiAgentGridProps): ReactElement {
           { "data-testid": "facet-multi-agent-empty", className: FIELD_CLASS },
           EMPTY_TEXT,
         )
-      : cards.map((card) => cardOf(card, props.onOpenSession)),
+      : cards.map((card) => cardOf(card, props.onOpenSession, { onAsk: props.onAsk, onCancel: props.onCancel, disabledReason: props.actionsDisabledReason ?? null })),
   );
 }
