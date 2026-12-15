@@ -372,13 +372,7 @@ async function main() {
     // its pass honored instead of burning another dispatch to re-judge.
     taskTransitionById(taskId, "ready", { reason: "pre_dispatch_regate" });
   }
-  // blocked→ready is a legal edge; measured 2026-12-15 (2 cards): pass verdicts
-  // filed on blocked rows never moved the status, so the change stayed
-  // non-terminal and archive/admit could never see it done.
-  if (!dryRun && gate.verdict === "pass" && task.status === "blocked") {
-    taskTransitionById(taskId, "ready", { reason: "regate_pass_unblock" });
-  }
-  if (!dryRun && gate.verdict === "pass" && (settledStatuses.has(task.status) || task.status === "blocked")) {
+  if (!dryRun && gate.verdict === "pass" && settledStatuses.has(task.status)) {
     settled = completeTask(taskId, { gate });
   }
 
