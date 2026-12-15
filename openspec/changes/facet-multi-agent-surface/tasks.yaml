@@ -1,0 +1,66 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-multi-agent-surface
+    harness: claude
+    files:
+      - facet/web/src/multi-agent-model.ts
+      - facet/web/src/multi-agent-model.test.mjs
+    acceptance:
+      - id: grid-model-pure
+        kind: command-succeeds
+        command: node --test facet/web/src/multi-agent-model.test.mjs
+        note: "纯函数判据：sessionsToAgentCards(lanes+sessionEvents) → 每活会话一卡 {agent, harness, role, taskId, currentTool, elapsedMs, lastLine}；空输入→[]；终态卡不成卡；负例：同一 task 两段会话产生两张卡（不静默合并——接力视图是另一层）。"
+    cls: codeable
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: facet-multi-agent-surface
+    harness: claude
+    files:
+      - facet/web/src/MultiAgentGrid.tsx
+      - facet/web/src/multi-agent-grid.test.mjs
+    acceptance:
+      - id: grid-renders-and-empty-state
+        kind: command-succeeds
+        command: node --test facet/web/src/multi-agent-grid.test.mjs
+        note: "组件判据（模型层测试，不跑浏览器）：3 个假会话 → 3 卡且字段齐；空输入 → '没有在跑的会话' 空态文案；卡点击进入全屏回调收到正确 taskId。"
+    cls: codeable
+  - id: "1.3"
+    kind: implement
+    role: tide-implementer
+    change: facet-multi-agent-surface
+    harness: claude
+    files:
+      - facet/web/src/session-timeline.ts
+      - facet/web/src/session-timeline.test.mjs
+    acceptance:
+      - id: timeline-segments-with-transition-markers
+        kind: command-succeeds
+        command: node --test facet/web/src/session-timeline.test.mjs
+        note: "接力时间线判据：同一 task 的两段会话 + 中间 task.harness_escalated 事件 → 两段 + 中间标注「换人」；rework 事件标注「回炉」；单段会话只出单段无标注；事件序即时间线序（乱序输入按 at 排序）。"
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: facet-multi-agent-surface
+    needs: ["1.1", "1.2", "1.3"]
+    files: []
+    acceptance:
+      - id: reviewed
+        kind: command-succeeds
+        command: npx openspec validate facet-multi-agent-surface --strict
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: facet-multi-agent-surface
+    needs: ["1.1", "1.2", "1.3"]
+    files: []
+    acceptance:
+      - id: three-layers-hold
+        kind: command-succeeds
+        command: bash -c 'node --test facet/web/src/multi-agent-model.test.mjs && node --test facet/web/src/multi-agent-grid.test.mjs && node --test facet/web/src/session-timeline.test.mjs'
+        note: "三层端到端：网格模型 + 空态 + 接力时间线三面同绿。"
+    cls: codeable
