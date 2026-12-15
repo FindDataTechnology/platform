@@ -2374,7 +2374,9 @@
       "configSmart": "（该 harness 的 smart 档）",
       "configSave": "保存",
       "configNotInstalled": "本机未装此 harness 入口——保存了也不会生效",
-      "evidence": "验证证据"
+      "evidence": "验证证据",
+      "tabAgents": "多智能体",
+      "agentsTitle": "在跑的会话（多智能体同屏）"
     },
     "board": {
       "waveTitle": "开波次（派发到 ACP worker）",

@@ -2374,7 +2374,9 @@
       "configSmart": "(this harness's smart tier)",
       "configSave": "Save",
       "configNotInstalled": "This harness has no entrypoint on this host — saving it will not take effect",
-      "evidence": "Evidence"
+      "evidence": "Evidence",
+      "tabAgents": "Agents",
+      "agentsTitle": "Live sessions (multi-agent grid)"
     },
     "board": {
       "waveTitle": "Open a wave (dispatch to ACP workers)",

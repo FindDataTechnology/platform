@@ -2374,7 +2374,9 @@
       "configSmart": "(nivel smart de este harness)",
       "configSave": "Guardar",
       "configNotInstalled": "Este harness no tiene entrada instalada en este host — guardar no tendrá efecto",
-      "evidence": "Evidencia"
+      "evidence": "Evidencia",
+      "tabAgents": "Agentes",
+      "agentsTitle": "Sesiones activas (rejilla multiagente)"
     },
     "board": {
       "waveTitle": "Abrir una ola (hacia workers ACP)",

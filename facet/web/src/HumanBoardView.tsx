@@ -25,9 +25,11 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState, ErrorState, SkeletonList } from "@/components/ui/states-kit";
+import { MultiAgentGrid } from "./MultiAgentGrid";
+import type { AgentSessionLane } from "./multi-agent-model.ts";
 import { StatusPill } from "@/components/ui/status-pill";
 
-export type FleetView = "attention" | "stories" | "activity" | "config";
+export type FleetView = "attention" | "agents" | "stories" | "activity" | "config";
 
 interface AttentionVerdict {
   verdict?: string | null;
@@ -256,6 +258,8 @@ function SourcesLine({ sources, sampledAt }: { sources?: string[]; sampledAt?: n
 export function HumanBoardView({ view = "attention" }: { view?: FleetView } = {}) {
   const { t } = useTranslation();
   const [attention, setAttention] = useState<AttentionResponse | null>(null);
+  const [sessions, setSessions] = useState<AgentSessionLane[] | null>(null);
+  const [sessionsErr, setSessionsErr] = useState<string | null>(null);
   const [attnLoading, setAttnLoading] = useState(false);
   const [attnErr, setAttnErr] = useState<string | null>(null);
   const [stories, setStories] = useState<StoriesResponse | null>(null);
@@ -327,6 +331,23 @@ export function HumanBoardView({ view = "attention" }: { view?: FleetView } = {}
     }
   }, []);
 
+  const loadSessions = useCallback(async () => {
+    setSessionsErr(null);
+    try {
+      const r = await fetch("/api/tide/sessions", { cache: "no-store" });
+      const body = (await r.json().catch(() => null)) as { ok?: boolean; sessions?: AgentSessionLane[] } | null;
+      if (!body) {
+        setSessions(null);
+        setSessionsErr(`HTTP ${r.status}`);
+        return;
+      }
+      setSessions(Array.isArray(body.sessions) ? body.sessions : []);
+    } catch {
+      setSessions(null);
+      setSessionsErr("network");
+    }
+  }, []);
+
   const loadStories = useCallback(async () => {
     setStoriesErr(null);
     try {
@@ -370,10 +391,11 @@ export function HumanBoardView({ view = "attention" }: { view?: FleetView } = {}
   // refetch on every render tick.
   useEffect(() => {
     if (view === "attention" && attention === null && !attnLoading && attnErr === null) void loadAttention();
+    if (view === "agents" && sessions === null && sessionsErr === null) void loadSessions();
     if (view === "stories" && stories === null && storiesErr === null) void loadStories();
     if (view === "activity" && activity === null && activityErr === null) void loadActivity(changeApplied);
     if (view === "config" && rolePrefs === null && rolePrefsErr === null) void loadRolePrefs();
-  }, [view, attention, attnLoading, attnErr, loadAttention, stories, storiesErr, loadStories, activity, activityErr, changeApplied, loadActivity, rolePrefs, rolePrefsErr, loadRolePrefs]);
+  }, [view, attention, attnLoading, attnErr, loadAttention, sessions, sessionsErr, loadSessions, stories, storiesErr, loadStories, activity, activityErr, changeApplied, loadActivity, rolePrefs, rolePrefsErr, loadRolePrefs]);
 
   const goto = (next: FleetView) => {
     window.location.hash = next === "attention" ? "#/fleets" : `#/fleets?view=${next}`;
@@ -404,6 +426,7 @@ export function HumanBoardView({ view = "attention" }: { view?: FleetView } = {}
 
   const tabs: Array<{ id: FleetView; label: string }> = [
     { id: "attention", label: t("facetFleets.humanBoard.tabAttention") },
+    { id: "agents", label: t("facetFleets.humanBoard.tabAgents") },
     { id: "stories", label: t("facetFleets.humanBoard.tabStories") },
     { id: "activity", label: t("facetFleets.humanBoard.tabActivity") },
     { id: "config", label: t("facetFleets.humanBoard.tabConfig") },
@@ -429,6 +452,29 @@ export function HumanBoardView({ view = "attention" }: { view?: FleetView } = {}
         ))}
       </div>
 
+      {view === "agents" ? (
+        <Card
+          title={t("facetFleets.humanBoard.agentsTitle")}
+          actions={
+            <Button size="xs" variant="outline" onClick={() => void loadSessions()} data-testid="facet-human-board-agents-refresh">
+              {t("facetFleets.humanBoard.refresh")}
+            </Button>
+          }
+          data-testid="facet-human-board-agents"
+        >
+          {sessionsErr ? (
+            <ErrorState
+              message={`${t("facetFleets.humanBoard.errorRead")}: ${sessionsErr}`}
+              onRetry={() => void loadSessions()}
+              retryLabel={t("common.retry")}
+            />
+          ) : sessions === null ? (
+            <SkeletonList rows={3} />
+          ) : (
+            <MultiAgentGrid lanes={sessions} now={Date.now()} />
+          )}
+        </Card>
+      ) : null}
       {view === "attention" ? (
         <Card
           title={t("facetFleets.humanBoard.attentionTitle")}

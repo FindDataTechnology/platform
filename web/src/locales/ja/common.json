@@ -2374,7 +2374,9 @@
       "configSmart": "（この harness の smart ティア）",
       "configSave": "保存",
       "configNotInstalled": "この harness の実行入口が本機にありません — 保存しても有効になりません",
-      "evidence": "検証エビデンス"
+      "evidence": "検証エビデンス",
+      "tabAgents": "マルチエージェント",
+      "agentsTitle": "実行中のセッション（マルチエージェント表示）"
     },
     "board": {
       "waveTitle": "ウェーブを開始（ACP ワーカーへ配信）",
