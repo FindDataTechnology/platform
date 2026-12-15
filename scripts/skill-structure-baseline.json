@@ -1,6 +1,6 @@
 {
   "schema": "tide-skill-structure-baseline/v1",
-  "purpose": "存量债白名单：entries 必须与当期真实红完全相等（file → codes）。只减不增：ratchet.maxEntries/maxCodes 是 genesis 上限，新债不得进白名单（BASELINE_GREW）。消债时删条目/删 code，别加。",
+  "purpose": "存量债白名单：entries 必须与当期真实红完全相等（file → codes）。只减不增：ratchet.maxEntries/maxCodes 是 genesis 上限，新债不得进白名单（BASELINE_GREW）。消债时删条目/删 code，别加。当期余债只有 skill-suite 三份新技能（tide-explore/tide-flow/tide-role），由 equip-skill-structure-gate 2.2 清零。CI 侧对应 .github/workflows/ci.yml 的「Skill structure gate (tide-guide + facet-guide, ratchet)」步，按 ratchet 判（白名单外即红）；entries 清零后该步与 --strict 判同一个集合，不必再改 ci.yml。",
   "createdAt": "2026-12-15",
   "ratchet": {
     "maxEntries": 3,

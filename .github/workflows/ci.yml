@@ -481,6 +481,23 @@ jobs:
             echo "::warning title=Skill pointer gate skipped::no pack checkout at $TIDE_PACK_DIR (fleet-packs is a separate repo); the gate's fixtures run in the unit lane"
           fi
 
+      # 技能结构骨架（equip-skill-structure-gate 2.1）：tide/facet 的 SKILL.md 是 agent
+      # **逐字读**的操作手册。缺「环境自检 / 输入契约 / 状态分支 / 输出契约 / guardrails
+      # / 入口分型」任一条时，模型只能即兴补，而且没有任何东西会红——这和上面那条
+      # 「Skill pointer validity」是两件事：那条判指针指向的章节还在不在，这条判骨架本身
+      # 有没有被写出来。规则真源 scripts/check-skill-structure.mjs，夹具
+      # scripts/check-skill-structure.test.mjs 随 unit 车道跑（含真实负例：拿当期
+      # tide-status 跑必须报出四条）；这里判真 pack，判不出（rc=2）不当作通过。
+      #
+      # 形态是 ratchet（默认模式），不是 --strict：白名单
+      # scripts/skill-structure-baseline.json 记存量债，白名单外的红（UNLISTED_DEBT）、
+      # 条目虚报（BASELINE_STALE）、超 genesis 上限（BASELINE_GREW）一律红，所以
+      # 「新债」这一步就挡住。2.2 把三份 skill-suite 新技能改写完后 entries 为空，
+      # 此时本步与 --strict 判同一个集合（baseline 为空 ⇒ 两者等价），无需再改这里。
+      # 两个 pack 都在本仓，不需要额外检出、不需要 TOKEN。
+      - name: Skill structure gate (tide-guide + facet-guide, ratchet)
+        run: node scripts/check-skill-structure.mjs --pack packs/tide-guide --pack packs/facet-guide
+
       # facets 的可选数组字段（lines/domains）读成必填 = 一个残缺响应白屏整个目录
       # （2026-11-25：unlinedCount 的 effect 直接 facets.lines.reduce，三条 e2e 因
       # mock 缺该字段整页崩）。规则窄、无依赖、读仓即判。

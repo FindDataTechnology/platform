@@ -78,14 +78,14 @@ tasks:
   - .github/workflows/ci.yml
   - scripts/skill-structure-baseline.json
   acceptance:
-  - id: baseline-zero-and-ci
+  - id: ci-wired-and-ratchet-green
     kind: command-succeeds
     command: node scripts/check-skill-structure.mjs --pack packs/tide-guide --pack
-      packs/facet-guide --strict
-    note: 白名单归零（两 pack 全绿 strict）；闸接入 CI guides 作业。接入点已勘定：ci.yml 的 lint 作业里「Skill
-      pointer validity」步骤旁（:470-485），加一个 step 调 `node scripts/check-skill-structure.mjs
-      --pack packs/tide-guide --pack packs/facet-guide --strict`；两 pack 都在公开快照内，无需
-      TOKEN 或检出条件。
+      packs/facet-guide
+    note: 闸接入 CI gates 作业且 ratchet 判绿（白名单外零红、不虚报 stale、未超 genesis）。【2026-12-15 修正】原判据写了
+      --strict——strict 要求 entries 为空，而清零是 2.2 的交付，2.1 无法先达成（顺序自指，lane 实测发现）。strict
+      归 2.2 的 baseline-zero。接入点：ci.yml 只有 unit/unit-coverage/gates/e2e/e2e-budget/dsh-contracts
+      六个作业，正确落点是 gates 作业的 Skill pointer validity 之后。
   cls: codeable
 - id: '2.2'
   kind: implement
