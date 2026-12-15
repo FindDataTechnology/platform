@@ -1,0 +1,46 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: add-agent-harness-layer
+    harness: claude
+    priority: 0
+    files:
+      - scripts/lib/agent-harness-layer.mjs
+      - scripts/test-agent-harness-layer.mjs
+      - lib/pack-manifest.js
+      - scripts/tide-run-backlog.mjs
+    acceptance:
+      - id: agent-harness-unit-tests-green
+        kind: command-succeeds
+        command: node --test scripts/test-agent-harness-layer.mjs
+      - id: pack-modules-not-regressed
+        kind: command-succeeds
+        command: node --test lib/pack-modules.test.js
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: add-agent-harness-layer
+    needs: ["1.1"]
+    harness: claude
+    priority: 0
+    files: []
+    acceptance:
+      - id: deliverable-reviewed
+        kind: command-succeeds
+        command: node --test scripts/test-agent-harness-layer.mjs
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: add-agent-harness-layer
+    needs: ["2.1"]
+    harness: claude
+    priority: 0
+    files: []
+    acceptance:
+      - id: strict-verified
+        kind: command-succeeds
+        command: npx openspec validate add-agent-harness-layer --strict
+    cls: codeable

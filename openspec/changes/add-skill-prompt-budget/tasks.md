@@ -1,0 +1,3 @@
+- [ ] 1.1 纯函数 budgetSkillPrompt + pack 字段校验 + 派发汇总 banner — **verify**: node --test scripts/test-skill-prompt-budget.mjs（骨架阶段未实施：该测试文件尚不存在，勾选留给实施批次）
+- [x] 2.1 review：判据与 pack 真实字符数对拍 — **verify**: notes/review.md 含「判据」（实测 skills 13656 + persona 2089 = 15745，逐技能一致；26044 字节一句为辅助佐证，差异因 WC 字节含 frontmatter，不进判据）
+- [x] 3.1 verify：openspec validate --strict — **验证**: `npx openspec validate add-skill-prompt-budget --strict` → Change 'add-skill-prompt-budget' is valid, exit 0

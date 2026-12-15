@@ -1,0 +1,3 @@
+- [ ] 1.1 纯函数 resolveAgentHarness + agent 字段校验 + dispatch 优先级接线 — **verify**: node --test scripts/test-agent-harness-layer.mjs（骨架阶段未实施：该测试文件尚不存在，勾选留给实施批次）
+- [x] 2.1 review：判据与 pack agent 实况对拍 — **verify**: notes/review.md 含「判据」（agent 块实测仅 {id,name}，harness 仅在 run 级/卡级，HEAD 字节双端核验一致）
+- [x] 3.1 verify：openspec validate --strict — **验证**: `npx openspec validate add-agent-harness-layer --strict` → Change 'add-agent-harness-layer' is valid, exit 0

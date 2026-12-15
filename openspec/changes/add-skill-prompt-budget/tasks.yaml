@@ -1,0 +1,46 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: add-skill-prompt-budget
+    harness: claude
+    priority: 0
+    files:
+      - scripts/lib/skill-prompt-budget.mjs
+      - scripts/test-skill-prompt-budget.mjs
+      - lib/pack-manifest.js
+      - scripts/tide-run-backlog.mjs
+    acceptance:
+      - id: budget-unit-tests-green
+        kind: command-succeeds
+        command: node --test scripts/test-skill-prompt-budget.mjs
+      - id: pack-modules-not-regressed
+        kind: command-succeeds
+        command: node --test lib/pack-modules.test.js
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: add-skill-prompt-budget
+    needs: ["1.1"]
+    harness: claude
+    priority: 0
+    files: []
+    acceptance:
+      - id: deliverable-reviewed
+        kind: command-succeeds
+        command: node --test scripts/test-skill-prompt-budget.mjs
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: add-skill-prompt-budget
+    needs: ["2.1"]
+    harness: claude
+    priority: 0
+    files: []
+    acceptance:
+      - id: strict-verified
+        kind: command-succeeds
+        command: npx openspec validate add-skill-prompt-budget --strict
+    cls: codeable
