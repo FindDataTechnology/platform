@@ -13,7 +13,7 @@
 # 只含本文件；单侧挂链接会让 `check-product-blueprint changes --strict` 判红。
 # 故事↔change 的接线留给后续卡（补各 change proposal 的 stories: 后在此登记）。
 schema: product-blueprint/v1
-version: 37
+version: 38
 updated: 2026-12-15
 
 vision: >-
@@ -929,7 +929,39 @@ user_stories:
         when: tide inspect
         then: 各规则命中计数行（含 0），计数和=派发卡数
 
+  - id: us-tide-dispatch-resilience
+    title: 派发是制度——每种失败都有具名退路，lane 不因单点失败空转
+    as_a: 操作者
+    i_want: 派发失败（风控/超时/空转/坏卡/worktree 滞后/预算拒绝）按族走有序阶梯，走完的卡具名交人而不是无限重派
+    so_that: 一个 harness 出事不再让 lane 空转在 4/24；「为什么换、为什么停」在台账一眼可查
+    status: ready
+    roles: [r-operator]
+    domains: []
+    links:
+      changes:
+        - tide-dispatch-resilience
+    acceptance:
+      - id: A1
+        given: 一张卡在候选 harness 上全部环境秒死
+        when: 阶梯走完
+        then: 卡 blocked/waiting_reason=dispatch_exhausted + 逐步 dispatch_step 事件 + inspect「派发耗尽」行
+      - id: A2
+        given: 无失败事件的正常派发
+        when: 阶梯代码在位
+        then: 输出与引入前逐字节一致
+      - id: A3
+        given: 落后 60+ commits 的脏 lane worktree
+        when: 派发前预检
+        then: 脏文件进 wip 分支、worktree 拉齐后派发；修不好则不派发且具名
+      - id: A4
+        given: 近 24h 台账
+        when: GET /api/tide/dispatch-health
+        then: 失败族计数/每 harness 率/阶梯步数/耗尽清单与台账真值一致
+
 history:
+  - version: 38
+    date: 2026-12-16
+    note: 新增 us-tide-dispatch-resilience（用户 02:40「真正好的机制，就是任务的派发制度要建好，现在支持的模式不够，意外处理不够」+ 02:36 实例「harness 失败了不知道换」——豆包风控后 5 卡冻 offered、lane 4/24；应急闭环 3cd2fe2 已落「环境秒死一次即换人」，制度面挂本 change：七族阶梯/耗尽具名交人/worktree 前置修复/派发健康读面）。
   - version: 37
     date: 2026-12-15
     note: 新增 us-tide-card-harness-routing（用户 19:40 点令「实现卡应该根据不同的情况配不同 harness，这块应该做到解耦」——现路由=四段硬编码 if-else，改阈值/顺序/模型要发版；挂 tide-card-harness-routing，规则表数据驱动 + model 联动 + inspect 命中计数）。

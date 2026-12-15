@@ -1,0 +1,82 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-dispatch-resilience
+    harness: claude
+    files:
+      - lib/dispatch-ladder.js
+      - lib/dispatch-ladder.test.mjs
+    acceptance:
+      - id: ladder-pure
+        kind: command-succeeds
+        command: node --test lib/dispatch-ladder.test.mjs
+        note: "纯函数判据：classifyFailure(reason|event) → {family, step}；七族（env_death/capability/model_loop/bad_card/stale_worktree/budget_refusal/all_exhausted）各有有序阶梯，末级交人；resolveStep(family, history) 不重复迈步、耗尽只写一次；负例：未知 reason → family=unknown 不吞（记事件但不动卡）；TIDE_DISPATCH_LADDER=0 时输出=现状字节等价。"
+    cls: codeable
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: tide-dispatch-resilience
+    needs: ["1.1"]
+    harness: claude
+    files:
+      - scripts/tide-run-backlog.mjs
+      - scripts/tide-drive.mjs
+    acceptance:
+      - id: ladder-wired-and-exhausted
+        kind: command-succeeds
+        command: node --test lib/dispatch-ladder.test.mjs
+        note: "接线判据（fixture 台账）：同一卡 env_death×3（doubao→claude→codex 不可用）→ 走完阶梯 → 卡 blocked + waiting_reason=dispatch_exhausted + 每步落 task.dispatch_step 事件；drive 规划处同函数决策（两处一份实现）。负例：无失败事件时派发字节等价。"
+    cls: codeable
+  - id: "1.3"
+    kind: implement
+    role: tide-implementer
+    change: tide-dispatch-resilience
+    needs: ["1.1"]
+    harness: claude
+    files:
+      - scripts/tide-run-backlog.mjs
+    acceptance:
+      - id: stale-worktree-precheck
+        kind: command-succeeds
+        command: node --test lib/dispatch-ladder.test.mjs
+        note: "worktree 预检：落后 main >50 commits 且无活 lane 的 worktree → preserve 脏文件到 wip/<taskId> → reset --hard origin/main → 派发；修复失败（只读/冲突）→ 该卡不派发 + dispatch_step(stale_worktree, to=human)。负例：落后 <50 不动；有活 lane 的 worktree 不动（实测 lex lane 那种）。"
+    cls: codeable
+  - id: "1.4"
+    kind: implement
+    role: tide-implementer
+    change: tide-dispatch-resilience
+    needs: ["1.2"]
+    harness: claude
+    files:
+      - facet/dispatch-health-routes.js
+      - facet/dispatch-health-routes.test.mjs
+      - facet/index.js
+    acceptance:
+      - id: dispatch-health-face
+        kind: command-succeeds
+        command: node --test facet/dispatch-health-routes.test.mjs
+        note: "读面判据：GET /api/tide/dispatch-health → {families: 近24h各族计数, harness: 每 harness env_death/timeout/opening 率, ladderSteps: 各步次数, exhausted: 清单}；与台账真值对拍；匿名 401；注册进 facet/index.js（路由装配闸绿）。"
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: tide-dispatch-resilience
+    needs: ["1.1", "1.2", "1.3", "1.4"]
+    files: []
+    acceptance:
+      - id: reviewed
+        kind: command-succeeds
+        command: npx openspec validate tide-dispatch-resilience --strict
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-dispatch-resilience
+    needs: ["1.1", "1.2", "1.3", "1.4"]
+    files: []
+    acceptance:
+      - id: end-to-end
+        kind: command-succeeds
+        command: bash -c 'node --test lib/dispatch-ladder.test.mjs && node --test facet/dispatch-health-routes.test.mjs'
+    cls: codeable
