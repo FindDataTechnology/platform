@@ -1,0 +1,53 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: memory-knowledge-admin-surface
+    files:
+      - packs/memory/skills/memory-admin/SKILL.md
+      - packs/memory/manifest.json
+    acceptance:
+      - id: memory-skill-present
+        kind: command-succeeds
+        command: node scripts/check-skill-structure.mjs --pack packs/memory
+        note: "技能结构闸 rc=0；正文含三层模型/临时开放(expires-at)/Portal 入口/负例四块；manifest skills 数组声明 memory-admin。负例（审岗核对）：不得出现 yongyi 不存在的子命令。"
+    cls: codeable
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: memory-knowledge-admin-surface
+    needs: ["1.1"]
+    files:
+      - packs/knowledge/skills/knowledge-admin/SKILL.md
+      - packs/knowledge/manifest.json
+    acceptance:
+      - id: knowledge-skill-present
+        kind: command-succeeds
+        command: node scripts/check-skill-structure.mjs --pack packs/knowledge
+        note: "技能结构闸 rc=0；正文含检索/写入审核/发布两态/feeds API 临时开放(curl 配方)/壹座 /knowledge 读面；明说 CLI 无 feed 子命令。"
+    cls: codeable
+  - id: "1.3"
+    kind: implement
+    role: tide-implementer
+    change: memory-knowledge-admin-surface
+    needs: ["1.1", "1.2"]
+    files:
+      - scripts/probe-memory-knowledge-admin.mjs
+      - scripts/test-memory-knowledge-admin-probe.mjs
+    acceptance:
+      - id: probe-three-state
+        kind: command-succeeds
+        command: node --test scripts/test-memory-knowledge-admin-probe.mjs
+        note: "纯逻辑注测三态；真跑 node scripts/probe-memory-knowledge-admin.mjs 本地 rc=0。负例：删 memory-scopes.json 岗位键 → rc=1 点名。"
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: memory-knowledge-admin-surface
+    needs: ["1.1", "1.2", "1.3"]
+    files: []
+    acceptance:
+      - id: strict-and-scenarios
+        kind: command-succeeds
+        command: npx openspec validate memory-knowledge-admin-surface --strict
+    cls: codeable
