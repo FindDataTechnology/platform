@@ -9,7 +9,6 @@
 import { readFileSync, writeFileSync, mkdirSync, chmodSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { validatePolicy, POLICY_SCHEMA } from "../lib/dispatch-policy.js";
 
 export const DISPATCH_POLICY_ROUTE = "/api/tide/dispatch-policy";

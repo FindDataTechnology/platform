@@ -612,7 +612,13 @@ export async function dispatchTask({
         // uses. Progress-bearing turns continue on the ordinary continuation
         // machinery (bounded by maxRounds — every round spent here counts);
         // zero progress is burn, the current turn_timeout settle.
-        const sample = roundsCap === 0 ? null : await observe({
+        //
+        // Sampling is UNCONDITIONAL, the roundsCap===0 rollback switch included:
+        // the spec MUST has no exemption, and writing {0,0} for a turn that did
+        // change files makes the ledger report burn for work that happened. The
+        // rollback switch still bounds the turn at one round — it stops the
+        // convergence judgement, not the observation.
+        const sample = await observe({
           cwd,
           attempt,
           round,

@@ -4,7 +4,7 @@
 # 三条进入通道：AI 共创产草稿 → 人采用；人直接改本文件（strict 机检兜底）；
 # agent 提议进提案箱，人确认后才写入。人确认是唯一写门。
 schema: product-blueprint/v1
-version: 26
+version: 27
 updated: 2026-12-15
 
 vision: >-
@@ -449,8 +449,15 @@ allowlist:
   - file: "facet/index.js"
     text: "// write_face_hosted unless posture.localMode === true."
     class: "doc-comment"
+  # ── tide-card-harness-routing 1.3（12-15）：规则表写面沿 role-prefs 同一条安全红线
+  - file: "facet/dispatch-policy-routes.js"
+    text: "res.status(403).json({ ok: false, code: \"write_face_hosted\", error: \"规则表写面只在 local 模式开放（本机回环、无登录配置）——托管看板只读\" });"
+    class: "security-red-line"
 
 history:
+  - version: 27
+    date: 2026-12-15
+    note: ac-oct-2 allowlist 补 tide-card-harness-routing 1.3 的 1 处宿主词（dispatch-policy 写面 write_face_hosted 403，与 role-prefs/task 写面同一条安全红线），判据本身未动。
   - version: 26
     date: 2026-12-16
     note: >-

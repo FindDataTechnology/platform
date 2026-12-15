@@ -296,6 +296,57 @@ test("burn 采样不按 kind 门控：review 卡有进度同样续跑（proposal
   assert.equal(continued.length, 1);
 });
 
+test("回滚开关（convergenceRounds=0）死线仍须先采样：evidence 不得伪造成零进度", async () => {
+  // spec MUST「死线到达时 MUST 先取进度采样」无豁免；TIDE_CONVERGENCE_ROUNDS=0 只是
+  // 「一轮、不判收敛」的回滚开关（server/tide-convergence.test.js 钉住 0 是合法值）。
+  // 若有人把死线采样重新挂回 roundsCap===0 的条件，有进度的回合会被写成
+  // {changedFiles:0, commits:0}——台账把「真干了活」谎报成干烧，本条即红。
+  freshDb();
+  const w = wave(12);
+  registerTideCard(card(w, "burn-rollback-progress"));
+  registerTideCard(card(w, "burn-rollback-burn"));
+  const { offerTask } = await import("../lib/wave-ledger.js");
+  offerTask("burn-rollback-progress");
+  offerTask("burn-rollback-burn");
+  const progressCalls = [];
+  const progressed = await dispatchTask({
+    taskId: "burn-rollback-progress",
+    agent: "w1",
+    runner: hangRunner(progressCalls),
+    heartbeatMs: 0,
+    turnDeadlineMs: 100,
+    convergenceRounds: 0,
+    gateWire: false,
+    probe: probeReturning({ files: ["server/tide-dispatch.js"], commits: 1 }),
+  });
+  // 回滚 = maxRounds 1：不续跑，但采样必须真的发生并原样进 evidence。
+  assert.equal(progressCalls.length, 1, "the rollback switch keeps maxRounds=1");
+  assert.equal(progressed.rounds[0].progress.changedFiles, 1);
+  assert.equal(progressed.rounds[0].progress.commits, 1);
+  assert.equal(progressed.rounds[0].continued, false);
+  assert.equal(progressed.ok, false);
+  assert.equal(progressed.reason, "incomplete");
+  assert.equal(listTaskEvents("burn-rollback-progress").filter((e) => e.kind === "task.turn_continued").length, 0);
+  // 负例：回滚下零进度仍按 burn 结算（回滚开关不放宽干烧语义）。
+  const burnCalls = [];
+  const burned = await dispatchTask({
+    taskId: "burn-rollback-burn",
+    agent: "w1",
+    runner: hangRunner(burnCalls),
+    heartbeatMs: 0,
+    turnDeadlineMs: 100,
+    convergenceRounds: 0,
+    gateWire: false,
+    probe: probeReturning({ files: [], commits: 0 }),
+  });
+  assert.equal(burnCalls.length, 1);
+  assert.equal(burned.ok, false);
+  assert.equal(burned.reason, "incomplete");
+  assert.equal(burned.turnOutcome, "turn_timeout");
+  assert.equal(burned.rounds[0].progress.changedFiles, 0);
+  assert.equal(burned.rounds[0].progress.commits, 0);
+});
+
 test("continue-is-bounded：每轮有进度但每轮超时 → maxRounds 耗尽结算 incomplete", async () => {
   freshDb();
   const w = wave(3);

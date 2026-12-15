@@ -29,6 +29,8 @@ import { fileURLToPath } from "node:url";
 import os from "node:os";
 import path from "node:path";
 import { completeTask, configureWaveLedgerDb } from "../lib/wave-ledger.js";
+import { loadPolicy } from "../lib/dispatch-policy.js";
+import { ESCALATE_VIA } from "../lib/no-deliverable-escalation.js";
 
 // Story decl coverage imports (for the periodic scan of undeclared scenarios / drift)
 import { checkScenarioCoverage, checkNarrativeDrift, readAcceptanceDecl } from "./lib/story-evidence-decl.js";
@@ -181,6 +183,95 @@ export function planLegacySupersede({ rows = [], planChanges = null } = {}) {
   return out;
 }
 
+// ── route hit counts (tide-card-harness-routing 1.4 read face) ──────────────
+// 「为什么这张卡跑在 X」变成一行计数：对最近 N 次 task.claimed 重放**同一个**
+// 解析器（resolveCardHarness，派发/记账共用的那一处），按 ruleId 汇总。
+// 规则表里一条都没命中的规则显示 ×0——永远不命中的规则是配置欠账，不是「没这回事」。
+export function tallyRouteHits({ claims = [], ruleIds = [] } = {}) {
+  const counts = new Map();
+  for (const id of [...ruleIds, ESCALATE_VIA]) if (!counts.has(id)) counts.set(id, 0);
+  let unrouted = 0;
+  for (const c of claims) {
+    if (typeof c?.ruleId === "string" && c.ruleId) counts.set(c.ruleId, (counts.get(c.ruleId) ?? 0) + 1);
+    else unrouted += 1;
+  }
+  const rows = [...counts].map(([ruleId, n]) => ({ ruleId, n }));
+  if (unrouted > 0) rows.push({ ruleId: "unrouted", n: unrouted });
+  return { counts: rows, total: claims.length };
+}
+
+const ROUTE_CLAIM_WINDOW = Math.max(1, Math.floor(Number(process.env.TIDE_INSPECT_ROUTE_CLAIMS || 100)));
+
+/** 近 N 次派发的命中计数。解析器不可用 / 单卡解析失败 → unrouted（可见，不静默丢）。 */
+async function routeHitsReport({ limit = ROUTE_CLAIM_WINDOW } = {}) {
+  const claims = sql(
+    `SELECT e.id, e.task_id, e.attempt, COALESCE(t.kind,'implement'), COALESCE(t.card,'{}')
+       FROM task_events e JOIN task_ledger t ON t.task_id = e.task_id
+      WHERE e.kind = 'task.claimed' ORDER BY e.id DESC LIMIT ${Math.floor(limit)}`,
+  ).map((line) => {
+    const i = line.indexOf("|");
+    const j = line.indexOf("|", i + 1);
+    const k = line.indexOf("|", j + 1);
+    const l = line.indexOf("|", k + 1);
+    return {
+      eventId: Number(line.slice(0, i)),
+      taskId: line.slice(i + 1, j),
+      attempt: Number(line.slice(j + 1, k)) || 0,
+      kind: line.slice(k + 1, l) || "implement",
+      cardJson: line.slice(l + 1),
+    };
+  });
+  // 换人判定读的是该卡当时已有的 convergence/settled 证据：按 claim 事件 id 截断，
+  // 不拿「后来才发生的空转」回头改写旧派的归因。
+  const eventsByTask = new Map();
+  const ids = [...new Set(claims.map((c) => c.taskId))];
+  if (ids.length > 0) {
+    for (const line of sql(
+      `SELECT id, task_id, COALESCE(attempt,0), kind, COALESCE(detail,'{}')
+         FROM task_events WHERE kind IN ('task.convergence','task.settled')
+          AND task_id IN (${ids.map((id) => `'${id.replace(/'/g, "''")}'`).join(",")}) ORDER BY id`,
+    )) {
+      const i = line.indexOf("|");
+      const j = line.indexOf("|", i + 1);
+      const k = line.indexOf("|", j + 1);
+      const l = line.indexOf("|", k + 1);
+      let detail = {};
+      try { detail = JSON.parse(line.slice(l + 1)); } catch { /* unreadable = no evidence */ }
+      const ev = { id: Number(line.slice(0, i)), attempt: Number(line.slice(j + 1, k)) || null, kind: line.slice(k + 1, l), detail };
+      const list = eventsByTask.get(line.slice(i + 1, j)) ?? [];
+      list.push(ev);
+      eventsByTask.set(line.slice(i + 1, j), list);
+    }
+  }
+  let resolveCardHarness = null;
+  let harnessConfig = null;
+  try {
+    ({ resolveCardHarness } = await import("./tide-run-backlog.mjs"));
+    const { loadHarnessConfig } = await import("../facet/cli/harness-config.mjs");
+    harnessConfig = loadHarnessConfig();
+  } catch { /* resolver unavailable → every claim counts as unrouted (visible) */ }
+  let ruleIds = [];
+  try {
+    const policyPath = process.env.TIDE_DISPATCH_POLICY || path.join(os.homedir(), ".facet", "dispatch-policy.json");
+    let raw = null;
+    try { raw = JSON.parse(readFileSync(policyPath, "utf8")); } catch { /* absent = builtin default */ }
+    ruleIds = loadPolicy(raw).rules.map((r) => r.id);
+  } catch { /* unreadable policy: buckets come only from what actually hit */ }
+  const routed = claims.map((c) => {
+    if (!resolveCardHarness) return { taskId: c.taskId, ruleId: null };
+    try {
+      // claimTask records the POST-claim attempt (next = attempt + 1); dispatch
+      // resolved with the pre-claim one.
+      const out = resolveCardHarness(
+        { taskId: c.taskId, card: JSON.parse(c.cardJson), kind: c.kind, attempt: Math.max(0, c.attempt - 1) },
+        { harnessConfig, listEvents: () => (eventsByTask.get(c.taskId) ?? []).filter((e) => e.id < c.eventId) },
+      );
+      return { taskId: c.taskId, ruleId: out?.ruleId ?? null };
+    } catch { return { taskId: c.taskId, ruleId: null }; }
+  });
+  return { window: claims.length, ...tallyRouteHits({ claims: routed, ruleIds }) };
+}
+
 // ── scheduled reader for the human-board probe (add-human-tide-board 2.2) ───
 // Review BLOCK 4: scripts/probe-human-board.mjs was a probe nobody read on a
 // timer — a broken read face (DB moved, driver missing, posture flipped) would
@@ -228,7 +319,7 @@ export function runBoardProbe({ db = DB, now = Date.now(), everyMs = PROBE_EVERY
   return next;
 }
 
-function main() {
+async function main() {
   const now = Date.now();
   const runningCards = sql(
     "SELECT task_id, COALESCE(change_id,''), updated_at FROM task_ledger WHERE status='running'",
@@ -350,6 +441,8 @@ function main() {
   // runs on every inspection path, throttle permitting.
   const probe = runBoardProbe({ db: DB, now });
   const nodeLeases = staleNodeLeases({ now });
+  let routeHits = null;
+  try { routeHits = await routeHitsReport(); } catch (err) { routeHits = { error: String(err?.message ?? err) }; }
 
   // ── story declaration coverage scan (warn-level, report-only) ────────────
   // Scans all non-archived openspec changes for: scenarios declared in blueprint
@@ -391,9 +484,14 @@ function main() {
 
   if (!apply) {
     if (asJson) {
-      console.log(JSON.stringify({ db: DB, graceMs, apply, runningCards: runningCards.length, openSessions: budgetRows.length, ...plan, legacySupersede, boardProbe: probe, nodeLeases, storyDeclCoverage }, null, 2));
+      console.log(JSON.stringify({ db: DB, graceMs, apply, runningCards: runningCards.length, openSessions: budgetRows.length, ...plan, legacySupersede, boardProbe: probe, nodeLeases, routeHits, storyDeclCoverage }, null, 2));
     } else {
       console.log(`tide inspect${plan.reclaim.length || plan.closeBudget.length || plan.reclaimStaleOffered.length || legacySupersede.length || plan.overCeiling ? "" : " (clean)"}: running=${runningCards.length} sessions=${budgetRows.length} reclaim=${plan.reclaim.length} budget-leak=${plan.closeBudget.length} legacy-supersede=${legacySupersede.length} over-ceiling=${plan.overCeiling ? plan.overCeiling.over : 0}${plan.reclaim.length || plan.closeBudget.length || plan.reclaimStaleOffered.length || legacySupersede.length || plan.overCeiling ? " [report-only; --apply to heal]" : ""}`);
+      if (routeHits) {
+        console.log(routeHits.error
+          ? `  路由命中: 读面失败 — ${routeHits.error}`
+          : `  路由命中（近 ${routeHits.total} 次派发）: ${routeHits.counts.map((c) => `${c.ruleId}×${c.n}`).join(" ")}`);
+      }
       for (const r of plan.reclaim) console.log(`  ✗ orphan-runner ${r.taskId}（${Math.round(r.ageMs / 1000)}s 无 runner）`);
       for (const b of plan.closeBudget) console.log(`  ✗ budget-leak ${b.sessionId}（task=${b.taskId || "?"} status=${b.taskStatus || "?"}）`);
       for (const s of legacySupersede) console.log(`  ✗ legacy-card ${s.taskId}（change 已有分卡 ${s.siblings.length} 张：${s.siblings.join(",")}）`);
@@ -499,7 +597,7 @@ function main() {
   }
 
   if (asJson) {
-    console.log(JSON.stringify({ db: DB, graceMs, apply, healed, ...plan, legacySupersede, boardProbe: probe, nodeLeases }, null, 2));
+    console.log(JSON.stringify({ db: DB, graceMs, apply, healed, ...plan, legacySupersede, boardProbe: probe, nodeLeases, routeHits }, null, 2));
   } else {
     console.log(`tide inspect --apply: healed=${healed} reclaim=${plan.reclaim.length} budget-leak=${plan.closeBudget.length} legacy-supersede=${legacySupersede.length}${healed === 0 ? " (clean)" : ""}`);
     for (const r of plan.reclaim) console.log(`  ✓ reclaimed ${r.taskId}`);
@@ -512,4 +610,9 @@ function main() {
 }
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname);
-if (isMain) process.exit(main());
+if (isMain) {
+  main().then((code) => process.exit(code)).catch((err) => {
+    console.error(`tide-inspect: ${err?.stack ?? err}`);
+    process.exit(2);
+  });
+}
