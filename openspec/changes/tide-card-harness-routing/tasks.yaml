@@ -1,0 +1,82 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-card-harness-routing
+    harness: claude
+    files:
+      - lib/dispatch-policy.js
+      - lib/dispatch-policy.test.mjs
+    acceptance:
+      - id: policy-engine-pure
+        kind: command-succeeds
+        command: node --test lib/dispatch-policy.test.mjs
+        note: "纯函数判据：routeCard(inputs, policy) → {harness, model, ruleId}，按序首个命中；when 组合（role/kind/attempt.gte/escalation/declared/minAcceptance/minFiles/busy）；**内置默认规则表对拍现行行为**：20 张真实卡快照（todayAcc=acceptance 条数/files 数/declared/escalation 三态）逐字节等于 resolveCardHarness 现输出；负例：when 键拼错 → 加载时具名拒收（不静默永不命中）；空规则表 → 走内置默认。"
+    cls: codeable
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: tide-card-harness-routing
+    needs: ["1.1"]
+    harness: claude
+    files:
+      - scripts/tide-run-backlog.mjs
+      - scripts/lib/role-preference.mjs
+    acceptance:
+      - id: resolver-uses-policy
+        kind: command-succeeds
+        command: node --test lib/dispatch-policy.test.mjs
+        note: "接线判据：resolveCardHarness 改走 routeCard（读 ~/.facet/dispatch-policy.json，缺文件=内置默认）；返回值多 ruleId；model 回落链 rule.model > rolePrefs(同家) > models[harness] > harness 默认；task.claimed 事件 detail 带 ruleId/harness/model；负例：跨家族 model（fable@doubao）在解析处回落而非 1 秒死。"
+    cls: codeable
+  - id: "1.3"
+    kind: implement
+    role: tide-implementer
+    change: tide-card-harness-routing
+    needs: ["1.1"]
+    harness: claude
+    files:
+      - facet/dispatch-policy-routes.js
+      - scripts/tide-policy.mjs
+      - facet/dispatch-policy-routes.test.mjs
+    acceptance:
+      - id: policy-write-read-faces
+        kind: command-succeeds
+        command: node --test facet/dispatch-policy-routes.test.mjs
+        note: "读写面判据：GET/PUT /api/tide/dispatch-policy（校验同 CLI：未知 harness、跨家族 model、when 键拼错 → 具名拒收且文件字节不变）；CLI tide policy show|set 存在（--help 含）；写入后 loadPolicy 真情读到新规则；匿名 401 与 overview 同规。"
+    cls: codeable
+  - id: "1.4"
+    kind: implement
+    role: tide-implementer
+    change: tide-card-harness-routing
+    needs: ["1.2"]
+    harness: claude
+    files:
+      - scripts/tide-inspect.mjs
+    acceptance:
+      - id: inspect-rule-hit-counts
+        kind: command-succeeds
+        command: node --test lib/dispatch-policy.test.mjs
+        note: "读面判据：inspect 输出「路由命中」行，形如 big-card×12 rework×4 fallback×31，计数之和 = 近 N 轮 task.claimed 卡数（fixture 台账对拍）；0 命中显示 0（没读者=欠账）。"
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: tide-card-harness-routing
+    needs: ["1.1", "1.2", "1.3", "1.4"]
+    files: []
+    acceptance:
+      - id: reviewed
+        kind: command-succeeds
+        command: npx openspec validate tide-card-harness-routing --strict
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-card-harness-routing
+    needs: ["1.1", "1.2", "1.3", "1.4"]
+    files: []
+    acceptance:
+      - id: end-to-end-holds
+        kind: command-succeeds
+        command: bash -c 'node --test lib/dispatch-policy.test.mjs && node --test facet/dispatch-policy-routes.test.mjs'
+    cls: codeable
