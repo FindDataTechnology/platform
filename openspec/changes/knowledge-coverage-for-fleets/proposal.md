@@ -26,8 +26,12 @@ stories: [us-facet-team-knowledge-surface]
    只查 library collections，**知识页检索从未进入成员回合的【记忆与知识】段**。
 
 结论：覆盖缺的不是容量，是**接线**。最短路径（零新基础设施）：
-把 knowledge 页检索接进 `fleetDocDigest`——成员标题即查询词，命中 2–3 条带
+把 knowledge 页检索接进 `fleetDocDigest`——**查询词 = 舰队名 + 成员标题**
+（实测：成员标题单独几乎零命中，1/91——标题是业务岗名「核对岗」而知识页是平台
+ADR；舰队名「萬星机群运营团队」「识律营销团队」才带得出主题词）。命中 2–3 条带
 `id/snippet` 的知识页进 fleetContext，与 memoryDigest/docDigest 同阶梯同预算。
+**覆盖诚实性**：业务域舰队（酒店/餐饮）搜不到平台 ADR 是正确行为（不是故障）；
+验收判据按「平台域舰队（facet/tide/marketing）必须命中 + 业务域允许 0 命中且不伪造」分档。
 
 ## What Changes
 
