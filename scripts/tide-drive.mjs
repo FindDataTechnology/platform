@@ -1263,7 +1263,11 @@ async function main() {
       // or a slow probe gets SIGTERM'd here first and the drive reports
       // "exit ?" with a truncated verdict instead of the probe's real answer
       // (measured 2026-12-14 03:12: one "exit ?" red with empty [inspect] body).
-      const probeBudgetMs = Number(process.env.TIDE_BOARD_PROBE_TIMEOUT_MS || 120_000);
+      // 2026-12-16 实测：inspect 空闲 58-67s，但负载下（9-14 lane 并发 + CI 轮询
+      // + 149 worktree 的 git 遍历）会翻倍；150s 外框每十几拍就 SIGTERM 一次
+      // （广大测 13 次），自愈面（reclaim/budget-leak/supersede）跟着停摆。
+      // 外框给到 300s：宁可一拍久一点，不要自愈半途而废。
+      const probeBudgetMs = Number(process.env.TIDE_BOARD_PROBE_TIMEOUT_MS || 300_000);
       const out = execFileSync("node", [path.join(REPO, "scripts", "tide-inspect.mjs"), "--apply"], { encoding: "utf8", timeout: probeBudgetMs + 30_000 });
       if (!/healed=0 /.test(out)) console.log(`tide drive: inspect — ${out.trim().split("\n")[0]}`);
     } catch (e) {

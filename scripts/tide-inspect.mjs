@@ -171,6 +171,12 @@ export function planLegacySupersede({ rows = [], planChanges = null, planIdsOf =
   }
   const out = [];
   const seen = new Set();
+  // MECHANISM CARDS (2026-12-16): the launcher force-redos these by name every
+  // N ticks (proposer sweep / dispatcher inspection). They are permanent agents,
+  // not work cards — the supersede faces below must never retire them
+  // (measured 04:02: proposer-sweep was retired as "legacy with plan siblings"
+  // and the blueprint carrier pipeline silently stopped for 1.5h).
+  const MECHANISM_CARD_IDS = new Set(["bl-tide-proposer-sweep", "bl-tide-dispatcher-inspection", "bl-tide-dispatcher-inspection--1.1"]);
   // ORPHAN RETIREMENT (2026-12-16, lane 7/24 诊断): a PLAN-SHAPED change (its
   // tasks.yaml exists) whose ledger row's card id is not declared by that plan
   // can never be dispatched — the runner only dispatches declared ids. Two
@@ -188,6 +194,7 @@ export function planLegacySupersede({ rows = [], planChanges = null, planIdsOf =
       if (!changeId) continue;
       const declared = planIdsOf.get(changeId);
       if (!(declared instanceof Set)) continue; // legacy md-only change: whole-change card IS its plan
+      if (MECHANISM_CARD_IDS.has(r.taskId)) continue;
       if (seen.has(r.taskId) || !LEGACY_PENDING.has(r.status ?? "")) continue;
       if (r.taskId === `bl-${changeId}`) continue; // legacy whole card: sibling face below owns it
       if (declared.has(r.taskId) || r.taskId.endsWith("--merge")) continue; // merge stays (closing card)
@@ -204,6 +211,7 @@ export function planLegacySupersede({ rows = [], planChanges = null, planIdsOf =
   for (const [changeId, g] of byChange) {
     if (g.siblingIds.size === 0) continue;
     for (const r of [...g.legacy, ...g.placeholders]) {
+      if (MECHANISM_CARD_IDS.has(r.taskId)) continue; // launcher-driven agent, never a legacy leftover
       // callers may pass the same card from several views (cards + implementIds
       // + full ledger) — one card retires once, one audit event.
       if (seen.has(r.taskId) || !LEGACY_PENDING.has(r.status ?? "")) continue;

@@ -1,0 +1,150 @@
+#!/usr/bin/env node
+// ── 本机磁盘闸 + 车道工作树 GC（2026-12-16，用户「磁盘满的时候会自动处理吗」）──
+//
+// 现状缺口：集群节点有磁盘闸（check_node_disk_headroom.py），本机什么都没有——
+// 145 个 drive worktree 只增不减，94% 会一路涨到 git/node ENOENT 才暴露，
+// 而那种故障在台账里长得像「工作失败」（今晚 12 张卡 failed 的同族）。
+//
+// 本脚本两件事，按顺序：
+//   1. 水位读数：df 本机数据卷 → used%。低于阈值（缺省 85）只报告不动手。
+//   2. 安全 GC（只在 used% ≥ 阈值时跑）：回收「change 已归档或目录不存在 +
+//      没有活 lane + 脏文件内容全部已在 gitee/main」的 drive worktree。
+//      任何一条不满足就跳过并具名——宁可留着，不可删掉未收集的产物。
+//
+// 用法：node scripts/tide-worktree-gc.mjs [--apply] [--threshold 85] [--json]
+// 退出码：0 已处理或无需处理｜1 超阈值但无可回收（该人工看）｜2 判不出
+
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, readdirSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+const argv = process.argv.slice(2);
+const has = (n) => argv.includes(`--${n}`);
+const apply = has("apply");
+const asJson = has("json");
+const threshold = (() => {
+  const i = argv.indexOf("--threshold");
+  const v = i >= 0 ? Number(argv[i + 1]) : Number(process.env.TIDE_DISK_GC_THRESHOLD || 85);
+  return Number.isFinite(v) && v > 0 && v <= 100 ? v : 85;
+})();
+
+const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+
+function sh(cmd, args, opts = {}) {
+  try {
+    return execFileSync(cmd, args, { encoding: "utf8", timeout: opts.timeout ?? 60_000, stdio: ["ignore", "pipe", "ignore"] }).trim();
+  } catch { return null; }
+}
+
+/** 本机数据卷 used%（数值；判不出 → null，调用方按 2 处理）。 */
+export function diskUsedPercent({ dfOut = null } = {}) {
+  const out = dfOut ?? sh("df", ["-P", os.homedir()]);
+  if (!out) return null;
+  const line = out.split("\n")[1];
+  if (!line) return null;
+  const m = line.match(/(\d+)%/);
+  return m ? Number(m[1]) : null;
+}
+
+/** 解析 git worktree list --porcelain → [{wt, branch}]。 */
+export function parseWorktrees(porcelain) {
+  const out = [];
+  let cur = null;
+  for (const line of String(porcelain ?? "").split("\n")) {
+    if (line.startsWith("worktree ")) cur = { wt: line.slice(9), branch: null };
+    else if (line.startsWith("branch ") && cur) {
+      cur.branch = line.slice(7).replace(/^refs\/heads\//, "");
+      out.push(cur); cur = null;
+    }
+  }
+  return out;
+}
+
+/** 回收判据（纯函数）：已归档或 change 目录不存在 + 无活 lane + 脏文件全在 main。 */
+export function reclaimDecision({ branch, archivedChanges = new Set(), activeChanges = new Set(), liveChanges = new Set(), dirtyPaths = [], inMain = () => false }) {
+  const b = String(branch ?? "").replace(/^drive\//, "");
+  if (!b) return { ok: false, why: "no drive branch" };
+  // 分支名是截短的：change 以分支名开头即命中。
+  const active = [...activeChanges].find((c) => c === b || c.startsWith(b));
+  if (active) return { ok: false, why: `change still active (${active})` };
+  if ([...liveChanges].some((c) => c === b || c.startsWith(b) || b.startsWith(c))) return { ok: false, why: "lane alive" };
+  const gone = ![...archivedChanges].some((c) => c === b || c.startsWith(b));
+  const dirty = dirtyPaths.filter(Boolean);
+  const notInMain = dirty.filter((p) => !inMain(p));
+  if (notInMain.length) return { ok: false, why: `uncollected files: ${notInMain.slice(0, 3).join(",")}` };
+  return { ok: true, why: gone ? "change gone + clean-or-collected" : "archived + clean-or-collected" };
+}
+
+function main() {
+  const used = diskUsedPercent();
+  if (used === null) {
+    console.error("tide-worktree-gc: df unreadable — 判不出（不是「有空间」）");
+    return 2;
+  }
+  const porcelain = sh("git", ["-C", REPO, "worktree", "list", "--porcelain"]);
+  if (porcelain === null) {
+    console.error("tide-worktree-gc: git worktree list unreadable — 判不出");
+    return 2;
+  }
+  const wts = parseWorktrees(porcelain).filter((e) => (e.branch ?? "").startsWith("drive/"));
+
+  const liveChanges = new Set();
+  const ps = sh("pgrep", ["-af", "tide-run-backlog.mjs"]) ?? "";
+  for (const line of ps.split("\n")) {
+    for (const m of line.matchAll(/--changes ([\w,-]+)/g)) for (const c of m[1].split(",")) liveChanges.add(c);
+  }
+  const archiveDir = path.join(REPO, "openspec", "changes", "archive");
+  const archivedChanges = new Set(
+    (existsSync(archiveDir) ? readdirSync(archiveDir) : []).map((a) => a.replace(/^\d{4}-\d{2}-\d{2}-/, "")),
+  );
+  const activeChanges = new Set(
+    (existsSync(path.join(REPO, "openspec", "changes")) ? readdirSync(path.join(REPO, "openspec", "changes")) : [])
+      .filter((d) => d !== "archive"),
+  );
+  const inMain = (p) => spawnSync("git", ["-C", REPO, "cat-file", "-e", `gitee/main:${p}`], { stdio: "ignore" }).status === 0;
+
+  const plan = [];
+  for (const e of wts) {
+    let dirtyPaths = [];
+    const st = sh("git", ["-C", e.wt, "status", "--porcelain"]);
+    if (st !== null) {
+      dirtyPaths = st.split("\n").map((l) => l.trim()).filter(Boolean)
+        .map((l) => (l.includes(" -> ") ? l.split(" -> ").pop() : l.slice(3).trim()))
+        .filter((p) => p && !/facet-acp-sessions|llm-guard-cache/.test(p));
+    }
+    const d = reclaimDecision({ branch: e.branch, archivedChanges, activeChanges, liveChanges, dirtyPaths, inMain });
+    if (d.ok) plan.push({ wt: e.wt, why: d.why });
+  }
+
+  const belowThreshold = used < threshold;
+  if (asJson) {
+    console.log(JSON.stringify({ usedPercent: used, threshold, belowThreshold, candidates: plan, applied: [] }, null, 1));
+    return belowThreshold ? 0 : (plan.length ? 0 : 1);
+  }
+  console.log(`tide-worktree-gc: 本机磁盘 ${used}%（阈值 ${threshold}%），drive worktree ${wts.length} 个，安全回收候选 ${plan.length} 个`);
+  if (belowThreshold) {
+    console.log("  水位低于阈值——只报告不动手（GC 只在 ≥ 阈值时执行）");
+    return 0;
+  }
+  const applied = [];
+  for (const p of plan) {
+    if (apply) {
+      const r = spawnSync("git", ["-C", REPO, "worktree", "remove", "--force", p.wt], { encoding: "utf8", timeout: 120_000 });
+      if (r.status === 0) { applied.push(p.wt); continue; }
+      console.error(`  ✗ ${path.basename(p.wt)}: remove failed — ${(r.stderr ?? "").trim().split("\n")[0]}`);
+    } else {
+      console.log(`  (dry) ${path.basename(p.wt)} — ${p.why}`);
+    }
+  }
+  if (apply) console.log(`  已回收 ${applied.length} 个`);
+  if (plan.length === 0) {
+    console.log("  超阈值但无可安全回收——需要人工看（未收集产物或全部活 change）");
+    return 1;
+  }
+  return 0;
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname)) {
+  process.exitCode = main();
+}
