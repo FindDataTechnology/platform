@@ -7,7 +7,7 @@
 ## 为什么有这份手册
 
 2026-12-14 00:58，全部 `*.finddatatech.cloud` 同时 **000**（不是 502）。根因不是后端：
-DNS 所有域名只解析到 `103.236.89.212`（china-cheap-1），而那台机器上跑着全站唯一的
+DNS 所有域名只解析到 （现役单个 A 记录）（china-cheap-1），而那台机器上跑着全站唯一的
 edge Caddy。它失联 = lex/wire/mcp/wanxing/craw/facet 一起消失，且当时没有任何远程杠杆
 （mesh、SSH、DERP 都不通）。
 
@@ -208,7 +208,7 @@ done
 | TLS 终止 + 证书 | `command -v caddy` → `no caddy`；无 `/var/lib/caddy/.local/share/caddy/certificates`；`:443` 无监听 |
 
 另：`ssh-mcp china-cheap-1` 连接 30s 超时（`SSH_CONNECTION_TIMEOUT`），`--certs-from cheap1`
-仍不可用。公网侧 `dig +short craw.finddatatech.cloud A` 仍只有 `103.236.89.212`；
+仍不可用。公网侧 `dig +short craw.finddatatech.cloud A` 仍只有 （现役单个 A 记录）；
 逐 IP `curl --resolve …:103.236.89.212` 与 `…:103.236.94.58` 均 `000`，验收判据
 `second-entry-answers` 未通过。本卡保持未勾（BLOCKED：needs-environment）。
 
@@ -218,7 +218,7 @@ done
 
 - 验收命令 `curl --resolve craw.finddatatech.cloud:443:103.236.94.58 …` → `000`（36 ms 拒连）；`nc -z 103.236.94.58 443` 失败、`:22` 可连；
 - 直连 `root` / `ubuntu` / `debian` / `admin@103.236.94.58` 均 `Permission denied (publickey,password)`；
-- `dig +short craw.finddatatech.cloud A` 仍只有 `103.236.89.212`。
+- `dig +short craw.finddatatech.cloud A` 仍只有 （现役单个 A 记录）。
 
 三项前置本轮无法在机上复测，也没有向 cheap-2 安装任何东西。解除条件：恢复一条授权 SSH
 通道（ssh-mcp 可用或本机公钥被授权）+ 上表三项齐备，再上机跑
@@ -237,7 +237,7 @@ done
 | TLS 终止 + 证书 | cheap-2 `:443` 无监听、`command -v caddy` 无输出、无 `nginx`、无证书目录；cheap-1 的 Caddy 为 `v2.11.4`、`:8080` 在听、`:443` 由前置终止，且 Caddy ACME 库**没有** `craw.finddatatech.cloud`（只有 bastion/mcp/token/file/file-console）—— `--certs-from cheap1` 拿不到 craw 的证书 |
 
 公网侧：验收命令 `curl --resolve craw.finddatatech.cloud:443:103.236.94.58 …` → `000`（exit 7）；
-同一命令指 `103.236.89.212` → `200`。`dig +short craw.finddatatech.cloud A` 仍只有一个地址。
+同一命令指 （现役单个 A 记录） → `200`。`dig +short craw.finddatatech.cloud A` 仍只有一个地址。
 所以 `second-entry-answers` 在真实数据上**判红**，1.1 / 1.1.5 保持未勾。
 
 剩余两项不是「再跑一次脚本」能解：占 `:8080` 的是安全蜜罐 hfish，腾端口或给 Caddy
@@ -254,10 +254,10 @@ done
 本轮 ssh-mcp MCP 通道连接超时，无机上通道，只有公网侧与本地证据：
 
 - 验收命令 `curl --resolve craw.finddatatech.cloud:443:103.236.94.58 …` → `000`；
-  对照组同命令指 `103.236.89.212` → `200`（现役入口活着）；
+  对照组同命令指 （现役单个 A 记录） → `200`（现役入口活着）；
 - `nc -z 103.236.94.58 443` 失败（`:443` 仍无监听）；`:22` 可连但
   `ssh -o BatchMode=yes root@103.236.94.58` → `Permission denied (publickey,password)`；
-- `dig +short craw.finddatatech.cloud A` 仍只有 `103.236.89.212`（1 个地址）；
+- `dig +short craw.finddatatech.cloud A` 仍只有 （现役单个 A 记录）（1 个地址）；
 - 本地：`node scripts/edge-entry-probe.mjs craw.finddatatech.cloud` → exit 1，
   点名「入口单点」；`node --test scripts/test-edge-entry-probe.mjs` → 12/12 绿。
 
@@ -276,8 +276,8 @@ done
   也 `Permission denied` —— cheap-1 侧 `~/.ssh` 只有自身 `id_ed25519`，无 cheap-2 凭证；
   本机 3 把常用公钥（id_ed25519 / fd_deploy_new / paas_deploy_key）逐把试均拒。
 - 公网侧：验收命令 `curl --resolve craw.finddatatech.cloud:443:103.236.94.58 …` →
-  `000`（exit 7 拒连）；对照组指 `103.236.89.212` → `200`（现役入口活着）；
-  `dig +short` 仍只有 `103.236.89.212`（1 个地址）；`node scripts/edge-entry-probe.mjs
+  `000`（exit 7 拒连）；对照组指 （现役单个 A 记录） → `200`（现役入口活着）；
+  `dig +short` 仍只有 （现役单个 A 记录）（1 个地址）；`node scripts/edge-entry-probe.mjs
   craw.finddatatech.cloud` → exit 1「入口单点」；`node --test scripts/test-edge-entry-probe.mjs`
   → 12/12 绿；`bash -n` edge-join.sh / edge_caddyfile.sh 均过。
 
@@ -291,11 +291,11 @@ done
 本轮 ssh-mcp MCP 通道 `CONNECT_TIMEOUT 30000ms`，无机上通道；公网侧与本地证据：
 
 - 验收命令 `curl --resolve craw.finddatatech.cloud:443:103.236.94.58 …` → `000`（exit 7 拒连）；
-  对照组同命令指 `103.236.89.212` → `200`（现役入口活着）；
+  对照组同命令指 （现役单个 A 记录） → `200`（现役入口活着）；
 - `nc -z 103.236.94.58 443` 失败（`:443` 无监听）；`:22` 可连，但 `root` 用本机
   `id_ed25519` / `fd_deploy_new` / `paas_deploy_key` 三把密钥分别对公网 IP 与
   tailnet `100.64.0.16` 尝试，均 `Permission denied (publickey,password)`；
-- `dig +short craw.finddatatech.cloud A` 仍只有 `103.236.89.212`（1 个地址）；
+- `dig +short craw.finddatatech.cloud A` 仍只有 （现役单个 A 记录）（1 个地址）；
   `node scripts/edge-entry-probe.mjs craw.finddatatech.cloud` → exit 1「入口单点」；
 - 本地：`node --test scripts/test-edge-entry-probe.mjs` → 12/12 绿；
   `bash -n` edge-join.sh / edge_caddyfile.sh 均过。
@@ -354,10 +354,10 @@ ssh-mcp MCP 通道 `china-cheap-2` 可通，三项前置在本轮逐条解除：
 
 ### 注意事项
 
-- **Caddyfile 不逐字节相同**：`bind` IP 不同（100.64.0.11 vs 100.64.0.16），两台配置
+- **Caddyfile 不逐字节相同**：`bind` IP 不同（入口机 A vs 入口机 B），两台配置
   语义相同但字节不同。多机 check 会对这一项报 DRIFTED——这是预期的，不是故障。
   建议：edge_caddyfile.sh 的 check 应跳过 `bind` 行或用变量替换。
 - **hfish 蜜罐容器已删**：镜像 `threatbook/hfish-server:3.3.6` 仍在，需要时可
   `docker run` 重建（容器内数据已丢失，如有持久化需求请补 volumes）。
-- **DNS 尚未改**：验收通过但 DNS 仍只有 `103.236.89.212` 一个 A 记录。§四 的
+- **DNS 尚未改**：验收通过但 DNS 仍只有 （现役单个 A 记录） 一个 A 记录。§四 的
   DNS 变更需注册商凭据，由后续卡执行。
