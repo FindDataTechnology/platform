@@ -9,7 +9,7 @@ tasks:
     acceptance:
       - id: refresh-on-identity
         kind: command-succeeds
-        command: bash -c 'grep -B4 "}, [identityKey]);" web/src/App.tsx | grep -q "refreshAppConfig()" && node --test scripts/test-app-config-refresh.mjs'
+        command: bash -c 'grep -B4 -F "}, [identityKey]);" web/src/App.tsx | grep -q "refreshAppConfig()" && node --test scripts/test-app-config-refresh.mjs'
         note: "双判据：①identityKey effect 体内必须有 refreshAppConfig() 调用（grep -B4 窗口查），未修树必红（实测 rc=1）；②扩展后的测试自身通过。单一 node --test 判据放过零交付（2026-12-16 实测：worker 未改 App.tsx、旧测试本来就过、gate 判 acceptance=pass 假绿）。"
     cls: codeable
   - id: "2.1"
