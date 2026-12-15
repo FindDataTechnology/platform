@@ -30,27 +30,21 @@ python3 tooling/check_en_coverage.py tide/<pack>/manifest.json  # 3. 新增技�
 ```
 
 ## 怎么判过
-- `--check` 输出 `CHECK OK`（没有 `drifted keys`）。
-- 真铸退出 0，前置的 `validateTideTopology` 不报 `TIDE_*` 错误。
-- `validate_manifest.py` 无 provenance / 枚举错误；`check_en_coverage.py` 报 en 全覆盖。
-- 改了两仓就两边都提交：只改单边，另一仓的闸会红。
+- `--check` 输出 `CHECK OK`（无 `drifted keys`）；真铸退出 0，`validateTideTopology` 不报 `TIDE_*`。
+- `validate_manifest.py` 无 provenance/枚举错；`check_en_coverage.py` 报 en 全覆盖；两仓都要提交。
 
 ## 人会犯的错
-- 手改 `manifest.json` 当发布源——下次铸造就丢；只改 template。
-- 只改 pack 的 `mcpTools`、不改 `TIDE_ROLE_TOOLS`（或反过来）——双处一致闸判红，错误码指回缺的那处。
-- vendor 技能忘写 `provenance`：`{kind, origin, revision, license}`，revision 要 40 位 commit。
-- 新增技能只建目录、没进 `skills[]` 和 `i18n.en`——装不上或 en 覆盖红。
+- 手改 `manifest.json` 当发布源（只改 template）；只改 `mcpTools` 不改 `TIDE_ROLE_TOOLS`（双处一致闸红）。
+- vendor 技能忘写 provenance；新增技能只建目录没进 `skills[]`/`i18n.en`——装不上或 en 覆盖红。
 
 ## 失败了怎么办
-- `drifted keys = [...]`：manifest 与 template 不一致——重铸，不要手补 manifest。
-- `TIDE_ROLE_MCP_TOOLS_WIDEN`：某岗工具超出 duty 上限——缩回，或改 `TIDE_ROLE_TOOLS` 并写清论证。
+- `drifted keys`：manifest 与 template 不一致——重铸，不要手补 manifest。`TIDE_ROLE_MCP_TOOLS_WIDEN`：某岗工具超 duty 上限——缩回或改 `TIDE_ROLE_TOOLS` 并写论证。
 - `TIDE_ROLE_MCP_TOOLS_REQUIRED`：某岗丢了 `memory_query` / `memory_read_page`——补回。
 - `official_en_coverage_incomplete`：补 `i18n.en.skills.<name>.description`。
 - 拓扑闸说无法验证：`PAAS_ROOT` 没指向含 `server/tide-topology.js` 的检出。
 
 ## Input
-- **参数缺省**：`<pack>` 缺省时推断最近提到的 pack 名（如 `tide`、`tide-guide`）；`--change` 缺省用当前 change。`fleet-packs/` 路径在当前工作区根下。
-- **歧义**：多个 pack 同时被改、或改哪层不清楚——按「先判改哪层」表让用户确认，不要猜。
+`<pack>` 缺省推断最近提到的 pack 名（`tide`、`tide-guide`）；`--change` 缺省用当前 change；`fleet-packs/` 在工作区根下。多 pack 被改或改哪层不清→按「先判改哪层」表让用户确认。
 
 ## Handle states
 - **If `--check` 输出 `CHECK OK`**: 无漂移，进真铸。

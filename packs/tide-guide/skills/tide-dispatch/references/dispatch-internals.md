@@ -93,3 +93,30 @@ tide dispatch --changes <id>[,<id2>] --repo <仓> --cwd <worktree> \
 - 派发失败可原样重派：驱动不会在半路留毒任务行（旧 `bl-<change>` 行会被回收；有 active claim 时拒绝，exit 3）。
 - `tide dispatch` 委托 `scripts/tide-run-backlog.mjs`，同一个 `--db`；`tide budget status` 看 session 预算与拒绝记录。
 - 本机跑 `scripts/tide.test.mjs` 这类碰台账的测试：node v20 载 `better-sqlite3` 会 SIGSEGV（表现为子进程 `status: null` / 5 条莫名红），换 node 22 且设 `PLATFORM_DATA_DIR` 即绿——先排环境，再怀疑产品。
+
+## 派发操作手册（正文骨架的完整版；SKILL.md 行预算收缩后迁入）
+
+### 派前确认四件
+1. **隔离 worktree**：`--cwd` 指到独立 worktree。别在共享主树派——多会话并发写同仓会互相踩。
+2. **change 存在且可编码**：`openspec/changes/<id>/` 里有 proposal/tasks；环境依赖型任务会被剥离并标 BLOCKED。
+3. **harness 有凭证**：`facet doctor` 一次看完 node / harness / provider / 两把键；`facet harness list` 看 worker 用谁。
+4. **零 worker / 无角色包也有退路**：没有可用 ACP worker → 先 `--dry-run` 验计划，真要跑用内建 `--harness dsh`；默认角色包不存在 → 给 `--pack <role-pack>`，或显式 `--no-role`（丢失实施岗约束，只用于 A/B，**不等于默认**）。
+
+### 按计划分卡（tasks.yaml）
+有 `tasks.yaml` 时派发器按任务分卡：一张卡 = 一条 task（`bl-<change>--<任务id>`），kind/role/acceptance/`needs` 全取计划；`needs` 里有卡没 done 的不会被 offer（悬空 id fail-loud 写事件，不静默等待）。计划校验不过（id 重、环、未知 kind、acceptance 空）整轮拒派 exit 2。无 `tasks.yaml` 退回整 change 单卡（标 legacy），交付判据仍是 tasks.md 的 `- [x]`。
+
+### 常用变体
+- **并行 lane**：`--fleet <lane>`；缺省单 lane。不同 lane 可并行，同一 lane 同时只跑一个波次。
+- **跨仓成对**：`--repos left:<路径>,right:<路径>[:分支]`；每仓一张子卡，任一仓没落地就是 blocked。
+- **换 worker**：`--harness doubao|claude`（不传按 resolveHarness，未配置时内建 `dsh`）；`--runner facet|acp` 选运行线；`--facet-harness` 是兼容位、不生效。
+- **带 pack**：`--pack <ref> [--agent <id>]`；绑了 pack 一定走 facet runner。
+- **操作员约束**：`--note "..."` 原文注入 worker 提示词。
+
+### 何时别用 tide
+tide 是**波次**机制：单 change 顺手改（一两个文件）、单轮问答、临时试 pack —— 直接 `facet chat`。要的是「留台账、过 gate、可合并的交付」才值得 `tide dispatch`。
+
+### 失败了怎么办
+- `REPO_IN_FLIGHT`（exit 3）：目标树有别人的在途改动——换 worktree，确认是自己的树才加 `--allow-in-flight`。
+- 派发失败可原样重派：驱动不留毒任务行，旧 `bl-<change>` 行会被回收。
+- 想确认派没派：`tide status --all` 看新波次，再 `tide list --wave <id>`。
+- **调豆包不要传 `--expect-json`**（豆包 CLI 原生 flag，facet 不认；facet 的对应物是 `--json`）。

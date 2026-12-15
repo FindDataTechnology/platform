@@ -43,3 +43,16 @@
 ## 续问之后
 
 worker 的回复照常影响它自己的树与台账。要它重新过 gate：等它继续跑，或按需重派；`tide ask` 本身不会重跑 gate，也不会改台账状态。
+
+## 追问操作手册（正文骨架的完整版）
+### 什么时候用
+- gate blocked / unknown：先弄清原因，再决定重派还是人工修。
+- worker 干到一半停住（回合超时、会话断开）：续上同一会话让它接着做。
+- 已完成产物要小修补：不值得重开波次。
+
+### 失败了怎么办
+- 「无记录 sessionId」：用 `--session <sid>` 显式指定，或到 runCwd 里 `facet chat --resume last`。
+- 「会话目录不存在」/ 任务无 runCwd：用 `--cwd <worker 的 worktree>` 指定实际目录。
+
+### 参数与歧义
+`<taskId>` 必填（缺省从最近 tide list/status 输出推断）；`--harness` 缺省 acp；`--cwd` 缺省取任务 runCwd。多任务同时跑且 taskId 不明确 → `tide list --all` 列候选让用户选，不要猜。
