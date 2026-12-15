@@ -126,6 +126,30 @@ test("classifyTurnDeadline 纯函数：有进度 → continue，零进度 → bu
   );
 });
 
+test("classifyTurnDeadline 畸形进度：负值与 NaN 被钳为 0，不泄进 evidence", () => {
+  // Probe 求差可能给出负数（时钟漂移/重置）；NaN 来自 undefined 参与运算。
+  // 钳制是契约：evidence.rounds 进台账 JSON 序列化，NaN 泄漏会变 null 破坏消费者。
+  assert.deepEqual(
+    classifyTurnDeadline({ progress: { changedFiles: -5, commits: 0 } }),
+    { verdict: "burn", changedFiles: 0, commits: 0 },
+  );
+  assert.deepEqual(
+    classifyTurnDeadline({ progress: { changedFiles: 0, commits: -1 } }),
+    { verdict: "burn", changedFiles: 0, commits: 0 },
+  );
+  assert.deepEqual(
+    classifyTurnDeadline({ progress: { changedFiles: Number.NaN, commits: 3 } }),
+    { verdict: "continue", changedFiles: 0, commits: 3 },
+  );
+  assert.deepEqual(
+    classifyTurnDeadline({ progress: { changedFiles: Number.POSITIVE_INFINITY, commits: 0 } }),
+    { verdict: "burn", changedFiles: 0, commits: 0 },
+  );
+  // 真值负数不得回显：删掉 Number.isFinite 钳制（回显原始值）即红。
+  const negative = classifyTurnDeadline({ progress: { changedFiles: -3, commits: -7 } });
+  assert.ok(negative.changedFiles >= 0 && negative.commits >= 0, "evidence counts are never negative");
+});
+
 test("timeout-with-progress-continues：有进度的超时回合续跑，不结算 incomplete", async () => {
   freshDb();
   const w = wave(1);
