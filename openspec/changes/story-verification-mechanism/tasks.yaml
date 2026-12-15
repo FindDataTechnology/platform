@@ -23,3 +23,14 @@ tasks:
       - id: rechecked
         kind: command-succeeds
         command: npx openspec validate story-verification-mechanism --strict
+
+  - id: "r1"
+    kind: review
+    role: tide-reviewer
+    change: story-verification-mechanism
+    files: []
+    acceptance:
+      - id: openspec-valid
+        kind: command-succeeds
+        command: npx openspec validate story-verification-mechanism --strict
+    cls: codeable

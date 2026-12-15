@@ -210,3 +210,14 @@ tasks:
         kind: command-succeeds
         command: npx openspec validate tide-card-flow-pipeline --strict
     cls: codeable
+
+  - id: "r1"
+    kind: review
+    role: tide-reviewer
+    change: tide-card-flow-pipeline
+    files: []
+    acceptance:
+      - id: openspec-valid
+        kind: command-succeeds
+        command: npx openspec validate tide-card-flow-pipeline --strict
+    cls: codeable
