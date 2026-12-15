@@ -411,6 +411,12 @@ export const OPENING_ONLY_REASON = "opening_only_no_deliverable";
  */
 function isOpeningOnlyVerdict(verdict) {
   if (!verdict || typeof verdict !== "object") return false;
+  // The spec names BOTH halves: `verdict === "not_converged"` AND reason
+  // `opening_only_no_deliverable`. A settled verdict that reuses the reason
+  // string (or a replayed record built from a converged round) must never get
+  // the opener correction prepended. Verdicts that omit the `verdict` field
+  // keep the label/fact checks below.
+  if (verdict.verdict && verdict.verdict !== "not_converged") return false;
   if (verdict.reason === OPENING_ONLY_REASON) return true;
   return verdict.stopReason === "end_turn"
     && verdict.required === true

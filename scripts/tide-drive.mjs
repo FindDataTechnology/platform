@@ -1100,6 +1100,109 @@ function laneAlivePattern(changeId) {
   return `tide-run-backlog.mjs --changes ([^ ]*,)?${changeId}(,| |$)`;
 }
 
+// ── Runner liveness recheck (2026-12-16: zombie runner held a change in-flight) ─
+// A matching runner process is only *alive* if it still has a live turn:
+// at least one live child (facet/ACP turn) OR its own CPU time advanced across
+// a short sample window. Process exists + no children + flat CPU = zombie.
+// Pure decision function so the negative case (live runner never judged
+// zombie) is unit-testable without real processes.
+const ZOMBIE_CPU_SAMPLE_MS = 2000;
+
+export function isZombieRunner({ pgrepHit = false, liveChildren = 0, cpuAdvanced = false } = {}) {
+  if (!pgrepHit) return false;
+  return !(Number(liveChildren) > 0) && !cpuAdvanced;
+}
+
+/** Parse `ps -o time=` ([[dd-]hh:]mm:ss[.cc]) into seconds; null if unparseable. */
+export function parseCpuTime(text) {
+  let rest = String(text ?? "").trim();
+  if (!rest) return null;
+  let days = 0;
+  const dash = rest.indexOf("-");
+  if (dash > 0) {
+    days = Number(rest.slice(0, dash));
+    rest = rest.slice(dash + 1);
+  }
+  const parts = rest.split(":").map((x) => Number(x));
+  if (parts.some((n) => !Number.isFinite(n))) return null;
+  let sec = 0;
+  for (const n of parts) sec = sec * 60 + n;
+  return days * 86400 + sec;
+}
+
+function liveChildCountOf(pid) {
+  try {
+    const out = execFileSync("pgrep", ["-P", String(pid)], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    return out.split("\n").map((s) => s.trim()).filter(Boolean).length;
+  } catch { return 0; }
+}
+
+function cpuSecondsOf(pid) {
+  try {
+    const out = execFileSync("ps", ["-o", "time=", "-p", String(pid)], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    return parseCpuTime(out);
+  } catch { return null; }
+}
+
+function sampleSleep(ms) {
+  if (ms > 0) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+/**
+ * Probe a matched runner pid: children first (cheap), then two CPU samples
+ * `sampleMs` apart only when there are no children. Vanished pid → zombie
+ * false (nothing to complain about; caller just ignores it).
+ */
+export function probeRunnerLiveness(pid, {
+  sampleMs = ZOMBIE_CPU_SAMPLE_MS,
+  liveChildrenOf = liveChildCountOf,
+  cpuSecondsOf: cpuOf = cpuSecondsOf,
+  sleep = sampleSleep,
+} = {}) {
+  const liveChildren = liveChildrenOf(pid);
+  if (liveChildren > 0) {
+    return { pgrepHit: true, liveChildren, cpuAdvanced: false, zombie: false, vanished: false };
+  }
+  const first = cpuOf(pid);
+  if (first == null) return { pgrepHit: false, liveChildren: 0, cpuAdvanced: false, zombie: false, vanished: true };
+  sleep(sampleMs);
+  const second = cpuOf(pid);
+  if (second == null) return { pgrepHit: false, liveChildren: 0, cpuAdvanced: false, zombie: false, vanished: true };
+  const cpuAdvanced = second > first;
+  const zombie = isZombieRunner({ pgrepHit: true, liveChildren, cpuAdvanced });
+  return { pgrepHit: true, liveChildren, cpuAdvanced, zombie, vanished: false };
+}
+
+/**
+ * Live-runner check for a change: find node tide-run-backlog pids whose argv
+ * names this change, then require liveness (child or CPU progress). Zombie
+ * pids are warned once and ignored. Exported so a real fake-runner process can
+ * prove the wiring (and the warning) end-to-end.
+ */
+export function runnerAliveForChange(changeId, { warn = console.warn } = {}) {
+  let pids = "";
+  try {
+    pids = execFileSync("pgrep", ["-f", laneAlivePattern(changeId)], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  } catch { return false; }
+  for (const pid of pids.split("\n").map((s) => s.trim()).filter(Boolean)) {
+    try {
+      const cmd = execFileSync("ps", ["-o", "command=", "-p", pid], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+      if (!/(^|\/)node .*tide-run-backlog\.mjs/.test(cmd.trim())) continue;
+      // Existence alone is not liveness (2026-12-16): a runner whose turns
+      // all exited stays as a node husk and pinned the change in-flight for
+      // 42 min. No live child AND flat CPU across the sample window →
+      // zombie: not in-flight, warn, do not kill (ops action).
+      const probe = probeRunnerLiveness(pid);
+      if (probe.zombie) {
+        warn(`tide drive: zombie runner ${pid} for ${changeId} — ignored`);
+        continue;
+      }
+      if (!probe.vanished) return true;
+    } catch { /* pid gone */ }
+  }
+  return false;
+}
+
 /**
  * 该 change 本轮可派的 live 卡（ready/queued/offered、非 merge），带计划
  * 元数据（files/acceptance/harness）——聚批条件按卡判。读不到计划 = 空元数据，
@@ -1699,23 +1802,7 @@ async function main() {
     "SELECT DISTINCT change_id FROM task_ledger WHERE status IN ('running','claimed') AND change_id IS NOT NULL",
   ));
   const inFlight = (changeId) => runningChanges.has(changeId)
-    || (() => {
-      // pgrep -f matches ANY process whose argv contains the pattern — including
-      // a caller shell that merely mentioned the change id (12-13: tide's own
-      // dry-run held itself back as "in flight"). Keep only pids whose command
-      // is literally node running tide-run-backlog.
-      let pids = "";
-      try {
-        pids = execFileSync("pgrep", ["-f", laneAlivePattern(changeId)], { encoding: "utf8" });
-      } catch { return false; }
-      for (const pid of pids.split("\n").map((s) => s.trim()).filter(Boolean)) {
-        try {
-          const cmd = execFileSync("ps", ["-o", "command=", "-p", pid], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
-          if (/(^|\/)node .*tide-run-backlog\.mjs/.test(cmd.trim())) return true;
-        } catch { /* pid gone */ }
-      }
-      return false;
-    })();
+    || runnerAliveForChange(changeId);
   const filtered = [];
   const heldBack = [];
   for (const p of dispatchable) {
@@ -1761,7 +1848,12 @@ async function main() {
     }
     return Math.min(max, admissible);
   })();
-  const ceiling = Math.max(0, Number(process.env.TIDE_SESSION_MAX_LIVE || 10) - live - RESERVED);
+  // 缺省与 SESSION_BUDGET_DEFAULTS 同源（24）：手跑 drive 不带 env 时曾按 10 算
+  // ceiling → free=1、49 个 change 排队（2026-12-16 07:47 实测虚惊）；两处缺省
+  // 不一致 = 同一台机器两个并发观。
+  const { sessionBudgetLimits } = await import("../lib/wave-ledger.js");
+  const maxLiveDefault = sessionBudgetLimits().maxLive;
+  const ceiling = Math.max(0, Number(process.env.TIDE_SESSION_MAX_LIVE || maxLiveDefault) - live - RESERVED);
   // Target aims the pool back up; free-to-ceiling bounds it; --limit caps the round.
   // Steward/rework ignore the pool target — a reserve slot freed up is theirs to take.
   const want = stewardMode || reworkMode || firstDispatchMode ? ceiling : laneTarget != null ? Math.max(0, laneTarget - live) : ceiling;

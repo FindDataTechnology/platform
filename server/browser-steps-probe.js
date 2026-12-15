@@ -39,6 +39,117 @@ export function normalizeBrowserSteps(steps) {
   });
 }
 
+// ── Remote steel preferred (verify-evidence-required 2.1) ───────────────────
+//
+// The judge's browser is the CLUSTER steel — not a laptop's temporary steel
+// process (user ruling 2026-12-16). fd-prod/steel runs steel-browser (amd64)
+// at ClusterIP 10.43.132.107:9223; it is reached through the cluster network
+// or a kubectl port-forward svc/steel 19223:9223. A local broker/steel on
+// 127.0.0.1:3155 is only a FALLBACK, and every fallback logs a warning line:
+// its evidence is not cluster-browser evidence.
+//
+// Resolution order (resolveBrowserBaseUrl):
+//   1. FACET_BROWSER_BASE_URL explicitly set → honoured verbatim (env override)
+//   2. cluster steel candidates — FACET_BROWSER_CLUSTER_URL if set, else
+//      ClusterIP:9223, svc DNS, port-forward 127.0.0.1:19223 — first reachable
+//      wins (source: "cluster-steel", remote: true)
+//   3. local fallback 127.0.0.1:3155 — logger.warn(...) is MANDATORY here
+//      (source: "local-fallback", remote: false)
+//   4. neither reachable → baseUrl null (source: "unreachable") and the
+//      browser-steps assertion answers unknown — never a fake pass.
+export const CLUSTER_STEEL = Object.freeze({
+  namespace: "fd-prod",
+  service: "steel",
+  port: 9223,
+  clusterIp: "10.43.132.107",
+  image: "steel-browser:amd64-20261210",
+});
+
+export const CLUSTER_STEEL_URLS = Object.freeze([
+  `http://${CLUSTER_STEEL.clusterIp}:${CLUSTER_STEEL.port}`,
+  `http://${CLUSTER_STEEL.service}.${CLUSTER_STEEL.namespace}.svc.cluster.local:${CLUSTER_STEEL.port}`,
+  "http://127.0.0.1:19223", // kubectl -n fd-prod port-forward svc/steel 19223:9223
+]);
+
+export const LOCAL_STEEL_FALLBACK_URL = "http://127.0.0.1:3155";
+
+function logWarning(logger, line) {
+  try {
+    if (logger && typeof logger.warn === "function") logger.warn(line);
+    else if (typeof logger === "function") logger(line);
+  } catch {
+    // logging must never break the gate
+  }
+}
+
+// Default reachability probe: any HTTP response proves something is listening
+// at that base URL (`/v1/health` answers 200 on steel; a broker answers 404,
+// which still means the socket is alive). Connection errors / timeouts = false.
+export function createHttpReachabilityProbe({
+  fetchImpl = globalThis.fetch,
+  timeoutMs = 500,
+  healthPath = "/v1/health",
+} = {}) {
+  return async function isReachable(baseUrl) {
+    const root = String(baseUrl ?? "").trim().replace(/\/+$/, "");
+    if (!root || typeof fetchImpl !== "function") return false;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      const res = await fetchImpl(`${root}${healthPath}`, { method: "GET", signal: ctrl.signal });
+      return Boolean(res) && typeof res.status === "number";
+    } catch {
+      return false;
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+}
+
+/**
+ * Resolve which browser base URL the acceptance probe should use. Pure-ish:
+ * every side effect (network probe, logger) is injectable, so the order and
+ * the fallback warning are directly testable with `node --test`.
+ */
+export async function resolveBrowserBaseUrl({
+  env = process.env,
+  logger = console,
+  isReachable = createHttpReachabilityProbe(),
+  clusterUrls = null,
+} = {}) {
+  const explicit = String(env?.FACET_BROWSER_BASE_URL ?? "").trim();
+  if (explicit) {
+    return { baseUrl: explicit, source: "env", remote: false, warning: null };
+  }
+
+  const candidates = [
+    ...new Set(
+      [
+        String(env?.FACET_BROWSER_CLUSTER_URL ?? "").trim() || null,
+        ...(Array.isArray(clusterUrls) ? clusterUrls : CLUSTER_STEEL_URLS),
+      ].filter(Boolean),
+    ),
+  ];
+  // Probe candidates in parallel, then pick in preference order so one dead
+  // ClusterIP does not serialise every regate on a timeout.
+  const checks = await Promise.all(candidates.map(async (url) => ({ url, ok: await isReachable(url) })));
+  const remoteHit = checks.find((c) => c.ok);
+  if (remoteHit) {
+    return { baseUrl: remoteHit.url, source: "cluster-steel", remote: true, warning: null };
+  }
+
+  const localUrl = String(env?.FACET_BROWSER_LOCAL_FALLBACK_URL ?? "").trim() || LOCAL_STEEL_FALLBACK_URL;
+  if (await isReachable(localUrl)) {
+    const warning = `[browser-steps] WARNING: cluster steel (fd-prod/steel ${CLUSTER_STEEL.clusterIp}:${CLUSTER_STEEL.port}) unreachable — falling back to LOCAL ${localUrl}; evidence is NOT from the cluster browser`;
+    logWarning(logger, warning);
+    return { baseUrl: localUrl, source: "local-fallback", remote: false, warning };
+  }
+
+  const warning = `[browser-steps] no browser base URL reachable: cluster steel (fd-prod/steel :${CLUSTER_STEEL.port}) and local fallback ${localUrl} both failed — browser-steps will answer unknown (never pass)`;
+  logWarning(logger, warning);
+  return { baseUrl: null, source: "unreachable", remote: false, warning };
+}
+
 // A runner: async (assertion) → { status: "pass"|"fail"|"unknown", evidence }.
 export function buildBrowserStepsRunner({ baseUrl, token = null, fetchImpl = globalThis.fetch, owner = null, timeoutMs = 120_000 } = {}) {
   if (!baseUrl) throw new Error("BROWSER_STEPS_RUNNER_BASE_URL_REQUIRED");

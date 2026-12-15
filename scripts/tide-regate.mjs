@@ -50,6 +50,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { gateProbesOf, githubSlugOfRemote, giteeBaseOf } from "../server/tide-dispatch.js";
 import { buildGithubCiProbe } from "../server/tide-gate-probes.js";
+import { resolveBrowserBaseUrl } from "../server/browser-steps-probe.js";
 import { runTideGate } from "../server/tide-gate.js";
 import { configureWaveLedgerDb, getTask, getWaveDb, listReviews, recordReview, recordTaskEvent, refreshEvidenceGate, completeTask, taskTransitionById } from "../lib/wave-ledger.js";
 import { runCwdOf } from "../server/tide-task-card.js";
@@ -176,6 +177,32 @@ function fileVerifyReviewRow(task, gate, { byRole, overrideReason = null } = {})
   return { filed: true, row };
 }
 
+// ── verify-evidence-required 2.1: remote steel is the preferred browser ─────
+//
+// tide-dispatch wires the browser-steps runner ONLY when FACET_BROWSER_BASE_URL
+// exists. When the caller leaves it unset, resolve it here before building the
+// probes: cluster steel (fd-prod/steel :9223) first, local 127.0.0.1:3155 only
+// as a logged fallback, and when neither answers leave the env unset so
+// browser-steps answer unknown — never a fake pass.
+export async function wireBrowserBaseUrl({ env = process.env, logger = console, isReachable } = {}) {
+  if (String(env?.FACET_BROWSER_BASE_URL ?? "").trim()) {
+    return { injected: false, reason: "env-set", baseUrl: env.FACET_BROWSER_BASE_URL, source: "env" };
+  }
+  const resolved = await resolveBrowserBaseUrl({ env, logger, ...(isReachable ? { isReachable } : {}) });
+  if (!resolved.baseUrl) {
+    return { injected: false, reason: "unreachable", baseUrl: null, source: resolved.source, warning: resolved.warning };
+  }
+  env.FACET_BROWSER_BASE_URL = resolved.baseUrl;
+  return {
+    injected: true,
+    reason: "resolved",
+    baseUrl: resolved.baseUrl,
+    source: resolved.source,
+    remote: resolved.remote,
+    warning: resolved.warning,
+  };
+}
+
 async function main() {
   const flags = process.argv.slice(2);
   if (flags.includes("--repoint-ledger")) {
@@ -222,6 +249,20 @@ async function main() {
     console.error("--ci-snapshot requires --merged <sha> (worktree mode judges the task's own commit)");
     process.exit(2);
   }
+  // verify-evidence-required 2.1: inject the resolved browser base URL (remote
+  // cluster steel preferred) into the process env before gateProbesOf reads it.
+  // Unreachable both → env stays unset ⇒ browser-steps stay unknown, not green.
+  try {
+    const browserWire = await wireBrowserBaseUrl();
+    if (browserWire.injected) {
+      console.error(`[tide-regate] browser base URL: ${browserWire.baseUrl} (${browserWire.source})`);
+    } else if (browserWire.reason === "unreachable") {
+      console.error("[tide-regate] browser-steps runner unwired: no browser base URL reachable — browser-steps stay unknown");
+    }
+  } catch (e) {
+    console.error(`[tide-regate] browser base resolution skipped: ${e?.message ?? e}`);
+  }
+
   let evidence;
   let probes;
   if (mergedSha) {
