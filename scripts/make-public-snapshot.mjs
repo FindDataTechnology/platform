@@ -667,7 +667,8 @@ const SCRUBS = [
   ],
   ["docs/pack-marketplace.md", "（DEPLOY\\.md §2）", "（运维手册）", 1],
   [
-    "gateway/packs.js",
+    // facet-market-boundary 1.1：实现已搬进包里（旧路径只剩 shim）。
+    "packages/facet-market/src/packs.js",
     "https://token\\.finddatatech\\.cloud",
     "https://your-billing-panel.example",
     // 3× since the vendor revenue-share lines (fcc4f020) added a third
