@@ -304,7 +304,22 @@ export function judgeableTaskIds(db) {
       )
       WHERE t.status = 'queued' AND json_extract(e.detail, '$.missing') = '["ci"]'
     `).all();
-    return [...db.prepare("SELECT task_id, change_id FROM task_ledger WHERE status = 'ready'").all(), ...ciOnlyBlocked, ...ciWaitQueued];
+    // BLOCKED rows whose LATEST gate already reads pass (missing=[]) join the
+    // scan (2026-12-15, measured 2 cards: tide-steward-agent-execution--2.1,
+    // add-harness-tiering--2.1): a regate filed verdict=pass but left the row
+    // blocked — regate only walked pass→done for ready/offered/queued, so the
+    // pass verdict never moved the status. Exact-match `["ci"]` below cannot
+    // see them; without this face they stay blocked forever while every gate
+    // event says pass.
+    const passedButBlocked = db.prepare(`
+      SELECT t.task_id, t.change_id FROM task_ledger t
+      JOIN task_events e ON e.id = (
+        SELECT MAX(e2.id) FROM task_events e2 WHERE e2.task_id = t.task_id AND e2.kind = 'task.gate'
+      )
+      WHERE t.status = 'blocked' AND json_extract(e.detail, '$.missing') = '[]'
+        AND json_extract(e.detail, '$.verdict') = 'pass'
+    `).all();
+    return [...db.prepare("SELECT task_id, change_id FROM task_ledger WHERE status = 'ready'").all(), ...ciOnlyBlocked, ...ciWaitQueued, ...passedButBlocked];
 }
 
 function readyTasks() {

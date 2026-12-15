@@ -1,0 +1,107 @@
+{
+  "schema": "tide-skill-structure-baseline/v1",
+  "purpose": "存量债白名单：entries 必须与当期真实红完全相等（file → codes）。只减不增：ratchet.maxEntries/maxCodes 是 genesis 上限，新债不得进白名单（BASELINE_GREW）。消债时删条目/删 code，别加。",
+  "createdAt": "2026-12-15",
+  "ratchet": {
+    "maxEntries": 14,
+    "maxCodes": 68
+  },
+  "entries": {
+    "packs/facet-guide/skills/facet-chat/SKILL.md": [
+      "INPUT_CONTRACT",
+      "HANDLE_STATES",
+      "OUTPUT_CONTRACT",
+      "ENTRY_TYPES"
+    ],
+    "packs/facet-guide/skills/facet-connect/SKILL.md": [
+      "INPUT_CONTRACT",
+      "HANDLE_STATES",
+      "OUTPUT_CONTRACT",
+      "GUARDRAILS",
+      "ENTRY_TYPES"
+    ],
+    "packs/facet-guide/skills/facet-harness/SKILL.md": [
+      "INPUT_CONTRACT",
+      "HANDLE_STATES",
+      "OUTPUT_CONTRACT",
+      "GUARDRAILS",
+      "ENTRY_TYPES"
+    ],
+    "packs/facet-guide/skills/facet-install/SKILL.md": [
+      "INPUT_CONTRACT",
+      "HANDLE_STATES",
+      "OUTPUT_CONTRACT",
+      "ENTRY_TYPES"
+    ],
+    "packs/tide-guide/skills/tide-ask/SKILL.md": [
+      "INPUT_CONTRACT",
+      "HANDLE_STATES",
+      "OUTPUT_CONTRACT",
+      "GUARDRAILS",
+      "ENTRY_TYPES"
+    ],
+    "packs/tide-guide/skills/tide-dispatch/SKILL.md": [
+      "INPUT_CONTRACT",
+      "HANDLE_STATES",
+      "OUTPUT_CONTRACT",
+      "GUARDRAILS",
+      "ENTRY_TYPES"
+    ],
+    "packs/tide-guide/skills/tide-explore/SKILL.md": [
+      "INPUT_CONTRACT",
+      "HANDLE_STATES",
+      "OUTPUT_CONTRACT",
+      "GUARDRAILS",
+      "ENTRY_TYPES"
+    ],
+    "packs/tide-guide/skills/tide-flow/SKILL.md": [
+      "INPUT_CONTRACT",
+      "HANDLE_STATES",
+      "OUTPUT_CONTRACT",
+      "GUARDRAILS",
+      "ENTRY_TYPES"
+    ],
+    "packs/tide-guide/skills/tide-harness-usage/SKILL.md": [
+      "INPUT_CONTRACT",
+      "HANDLE_STATES",
+      "OUTPUT_CONTRACT",
+      "GUARDRAILS",
+      "ENTRY_TYPES"
+    ],
+    "packs/tide-guide/skills/tide-merge/SKILL.md": [
+      "INPUT_CONTRACT",
+      "HANDLE_STATES",
+      "OUTPUT_CONTRACT",
+      "GUARDRAILS",
+      "ENTRY_TYPES"
+    ],
+    "packs/tide-guide/skills/tide-onboard/SKILL.md": [
+      "INPUT_CONTRACT",
+      "HANDLE_STATES",
+      "OUTPUT_CONTRACT",
+      "GUARDRAILS",
+      "ENTRY_TYPES"
+    ],
+    "packs/tide-guide/skills/tide-pack-change/SKILL.md": [
+      "INPUT_CONTRACT",
+      "HANDLE_STATES",
+      "OUTPUT_CONTRACT",
+      "GUARDRAILS",
+      "ENTRY_TYPES"
+    ],
+    "packs/tide-guide/skills/tide-role/SKILL.md": [
+      "INPUT_CONTRACT",
+      "HANDLE_STATES",
+      "OUTPUT_CONTRACT",
+      "GUARDRAILS",
+      "ENTRY_TYPES"
+    ],
+    "packs/tide-guide/skills/tide-status/SKILL.md": [
+      "INPUT_CONTRACT",
+      "HANDLE_STATES",
+      "OUTPUT_CONTRACT",
+      "GUARDRAILS",
+      "ENTRY_TYPES"
+    ]
+  }
+}
