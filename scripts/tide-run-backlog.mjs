@@ -2621,6 +2621,19 @@ export function findChangeWaveId({ changeId, listWaves, listTaskLedger } = {}) {
  * still finishing, which is exactly the state the attach exists for) and the
  * merge round must never re-dispatch the plan it was dispatched to close.
  */
+/**
+ * Orphaned queued cards to ADOPT into this run's wave (2026-12-15, measured 94
+ * rows): a queued row stranded in a CLOSED wave is invisible to offerQueuedCards
+ * (wave-scoped) and no later run ever visits that wave — the needs chain behind
+ * it can never advance. Adoption re-homes the row into the RUNNING wave so the
+ * existing offer lane can judge it; status is untouched (still queued), so the
+ * needs gate keeps its say. Pure over injected rows for tests.
+ */
+export function orphanQueuedOf({ rows = [], waveId = null } = {}) {
+  return (rows ?? []).filter((t) => t && t.status === "queued" && t.waveId !== waveId)
+    .map((t) => t.taskId);
+}
+
 export function ownOffersOf(offers = [], taskIds = []) {
   const own = taskIds instanceof Set ? taskIds : new Set(taskIds ?? []);
   return (offers ?? []).filter((t) => own.has(t?.taskId));
@@ -2776,6 +2789,31 @@ export function resolveCardHarness(task, {
 
   const final = escalation ? decideCardHarness({ tiered, rolePref, escalate: true }) : base;
   return { ...final, rolePref, escalation };
+}
+
+// The prompt a DISPATCHER worker gets (--role dispatcher): tide-coordinator-
+// scheduling 1.2. The dispatcher's product is a SCHEDULE PLAN file the drive
+// pump reads each tick — not source code, not a report. The creation boundary
+// (proposer's 立案 semantics) is enforced by drive's validatePlan, and the
+// prompt names it so the worker does not discover it by rejection.
+export function dispatcherPromptFor(change, openspecRoot, { note = null, planPath = null, dbPath = null } = {}) {
+  const target = planPath || process.env.TIDE_SCHEDULE_PLAN || path.join(homedir(), ".facet", "dispatch", "schedule-plan.json");
+  const dryRunCmd = `node ${path.join(REPO_ROOT, "scripts", "tide-drive.mjs")} --dry-run --json${dbPath ? ` --db ${shellQuoteWord(path.resolve(dbPath))}` : ""}`;
+  return [
+    `You are the tide DISPATCHER (调度岗) for change \`${change}\`. Your product is ONE schedule plan file — the drive pump reads it every tick and compares it against the mechanical ranking (shadow mode). Do NOT write source code, do NOT tick tasks.md, do NOT merge.`,
+    ``,
+    `1. Run \`${dryRunCmd}\` and read the planned[] change ids — that is the mechanical top-slice and the order you are compared against. Changes in skipped[] with reason "no free slot this round" are dispatchable too — pulling them forward is a legal scheduling decision, and the divergence is what the shadow statistics record.`,
+    `2. Write the plan to exactly this path (the drive pump reads the same file):`,
+    `   ${target}`,
+    `   JSON shape (${openspecRoot} is this repo's spec root):`,
+    `   {"batches": [{"changes": ["<change id>", ...], "harness": "<optional: declared batch harness>", "reason": "<why this batch, in one line>"}], "reason": "<why this order>"}`,
+    `   Batch order = launch order; every batch must be non-empty; a change may appear in only one batch.`,
+    `3. Boundary (proposer's, NOT yours): a plan carrying newChanges / newChange / createChange / newProposal is REJECTED by the drive's validatePlan — you only decide WHEN to launch, WHICH changes batch together, and the harness. Filing new changes is the proposer role's job.`,
+    `4. A change id not in the candidate set is rejected the same way — do not invent or resurrect ids.`,
+    ...(note ? [``, `Operator note (constraints for THIS run — obey it):`, note] : []),
+    ``,
+    `When done, report: the plan path, the batch order, and one line per divergence from the mechanical order (the divergence list is what the shadow statistics accumulate).`,
+  ].join("\n");
 }
 
 export async function main(argv = process.argv.slice(2)) {
@@ -3483,6 +3521,17 @@ for (const change of changeList) {
           oneShot: stewardKnobs.oneShot,
           dbPath,
         });
+      } else if (ROLE === "dispatcher") {
+        // 调度回合只替换【实施卡】的提示词（产物是计划文件，不是代码）；review/
+        // verify 卡仍按 kind 拿本岗判官提示词——与 verifier/steward 回合同形，
+        // 角色只改本岗那一面，不吞掉别的岗的判据。
+        prompt = spec.combined
+          ? combinedJudgePromptOf(change, openspecRoot, { note, row: spec, dbPath })
+          : spec.kind === "review"
+            ? reviewerPromptFor(change, openspecRoot, { note, row: spec, dbPath })
+            : spec.kind === "verify"
+              ? verifierPromptFor(change, openspecRoot, { note, row: spec, dbPath })
+              : dispatcherPromptFor(change, openspecRoot, { note, planPath: process.env.TIDE_SCHEDULE_PLAN ?? null, dbPath });
       } else if (spec.combined) {
         prompt = combinedJudgePromptOf(change, openspecRoot, { note, row: spec, dbPath });
       } else if (spec.kind === "review") {
@@ -3705,7 +3754,9 @@ for (const change of changeList) {
       ? verifierPromptFor(change, openspecRoot, { note: arg("note", null), repo: repoRoot, dbPath, taskId })
       : ROLE === "steward"
         ? stewardPromptFor(change, openspecRoot, { note: arg("note", null), branch: branch ?? null, worktree: runCwd, oneShot: stewardKnobs.oneShot, dbPath })
-        : promptFor(change, openspecRoot, { envGated: cls.envGated, note: arg("note", null), subagents: harnessConfig?.subagents ?? "prefer" });
+        : ROLE === "dispatcher"
+          ? dispatcherPromptFor(change, openspecRoot, { note: arg("note", null), planPath: process.env.TIDE_SCHEDULE_PLAN ?? null, dbPath })
+          : promptFor(change, openspecRoot, { envGated: cls.envGated, note: arg("note", null), subagents: harnessConfig?.subagents ?? "prefer" });
     // 先验注入（tide-card-context-priming）：与 plan 卡同一把尺子；库缺位具名日志不阻断。
     const primed = primeContext({
       changeId: change,
@@ -5019,6 +5070,26 @@ for (const task of toDispatch) {
       // `via=artifact` edges (R1) are judged here too: the reader resolves the
       // named file inside the card's change dir, and the ledger gets the
       // paired/pending event instead of a silent wait.
+      // Adopt orphaned queued cards of THIS change out of closed waves
+      // (2026-12-15: 94 rows stranded — offerQueuedCards is wave-scoped and a
+      // closed wave is never visited again, so a needs chain behind such a row
+      // can never advance). Re-home only; the offer gate below still judges.
+      for (const change of new Set(built.map((b) => b.change))) {
+        let orphans = [];
+        try {
+          orphans = orphanQueuedOf({
+            rows: getWaveDb().prepare("SELECT task_id, status, wave_id AS waveId FROM task_ledger WHERE change_id = ? AND status = 'queued'").all(change),
+            waveId: dispatchWaveId,
+          });
+        } catch { /* ledger unreadable: skip, never throw mid-round */ }
+        for (const tid of orphans) {
+          try {
+            getWaveDb().prepare("UPDATE task_ledger SET wave_id = ?, updated_at = ? WHERE task_id = ? AND status = 'queued'").run(dispatchWaveId, Date.now(), tid);
+            recordTaskEvent(tid, "task.adopted_from_closed_wave", { detail: { intoWave: dispatchWaveId, change } });
+          } catch { /* leave visible; next run retries */ }
+        }
+        if (orphans.length) console.log(`[tide-run-backlog] ${change}: 收养 ${orphans.length} 张关波 queued 卡进本波: ${orphans.join(", ")}`);
+      }
       const promoted = offerQueuedCards({
         waveId: dispatchWaveId,
         listTaskLedger,

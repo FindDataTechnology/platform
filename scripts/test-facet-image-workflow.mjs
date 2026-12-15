@@ -101,10 +101,11 @@ function assertFacetLaneIsPositiveFilter(facetPaths, facetPathsIgnore) {
   assert.equal(facetPathsIgnore.length, 0, "facet-image.yml must NOT use paths-ignore — 负向过滤会把隔离反转成全触发");
 }
 
-// paas 车道必须只跑 main 分支：丢了 branches 过滤，任何分支推送都会铸 paas 镜像。
-function assertPaasTriggersOnlyMain(branches) {
-  assert.ok(branches.length > 0, "image-publish.yml must declare on.push.branches");
-  assert.deepEqual(branches, ["main"], "image-publish.yml must trigger on main ONLY — 任何额外分支会让 feature 分支推送铸 paas 镜像");
+// 两条车道都必须只跑 main 分支：丢了 branches 过滤，任何分支推送都会铸对应镜像。
+// （image-publish 丢了 = 冻结 paas 发版；facet-image 丢了 = facet:main 被 feature 分支推送覆盖。）
+function assertTriggersOnlyMain(label, branches) {
+  assert.ok(branches.length > 0, `${label} must declare on.push.branches`);
+  assert.deepEqual(branches, ["main"], `${label} must trigger on main ONLY — 任何额外分支会让 feature 分支推送铸镜像并覆盖 :main tag`);
 }
 
 // shortcut: 同 loadImageName，只匹配 push 块下的 branches 行；若 branches 移到 workflow_dispatch 下需升级。
@@ -143,8 +144,9 @@ assertDistinctImageNames(facetImageName, paasImageName);
 // Test 1b: facet lane uses positive paths filter, NOT paths-ignore (prevents silent inversion)
 assertFacetLaneIsPositiveFilter(facet.paths, facet.pathsIgnore);
 
-// Test 1c: paas lane declares branches: [main] — prevents feature-branch builds from publishing paas images
-assertPaasTriggersOnlyMain(paasBranches);
+// Test 1c: 两条车道都声明 branches: [main] — 防止 feature 分支推送铸/覆盖镜像。
+assertTriggersOnlyMain("facet-image.yml", facetBranches);
+assertTriggersOnlyMain("image-publish.yml", paasBranches);
 
 // Test 2: negative control — the predicate must fire on mutated (regressed) samples,
 // so a real regression in either workflow cannot slip through as a false green.
@@ -160,9 +162,11 @@ assert.throws(() => assertDistinctImageNames("platform", "platform"), "两条车
 assert.throws(() => assertFacetLaneIsPositiveFilter([], ["facet/**"]), "facet 车道退化为 paths-ignore 必须判红");
 assert.throws(() => assertFacetLaneIsPositiveFilter(["facet/**"], ["facet/**"]), "facet 车道两边都有时（paths + paths-ignore）必须判红");
 
-// Test 2c: negative controls for paas branches assertion
-assert.throws(() => assertPaasTriggersOnlyMain([]), "image-publish.yml 丢掉 branches 必须判红");
-assert.throws(() => assertPaasTriggersOnlyMain(["feature/**"]), "image-publish.yml branches 不是 main 必须判红");
-assert.throws(() => assertPaasTriggersOnlyMain(["main", "develop"]), "image-publish.yml branches 多于 main 必须判红");
+// Test 2c: negative controls for branches assertions
+assert.throws(() => assertTriggersOnlyMain("image-publish.yml", []), "image-publish.yml 丢掉 branches 必须判红");
+assert.throws(() => assertTriggersOnlyMain("image-publish.yml", ["feature/**"]), "image-publish.yml branches 不是 main 必须判红");
+assert.throws(() => assertTriggersOnlyMain("image-publish.yml", ["main", "develop"]), "image-publish.yml branches 多于 main 必须判红");
+assert.throws(() => assertTriggersOnlyMain("facet-image.yml", []), "facet-image.yml 丢掉 branches 必须判红");
+assert.throws(() => assertTriggersOnlyMain("facet-image.yml", ["main", "develop"]), "facet-image.yml branches 多于 main 必须判红");
 
 console.log("All workflow path filter assertions passed.");

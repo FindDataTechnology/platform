@@ -51,6 +51,7 @@ import { runGapScan, suggestionAction, buildSuggestionEventInsert } from "./lib/
 import { loadTaskPlanFile, planCardSpecs } from "../server/tide-task-plan.js";
 import { MODE_RANK } from "../lib/tide-pool.js";
 import { planRevives } from "./lib/revive-failed.mjs";
+import { compareSchedule, launchOrderOf, validatePlan } from "../lib/schedule-shadow.mjs";
 import { planLegacySupersede } from "./tide-inspect.mjs";
 import { classifyOpenTasks } from "./tide-task-classify.mjs";
 
@@ -790,6 +791,80 @@ export function sliceRound({ ranked, limit, free = limit }) {
   return { planned, capacityDeferred };
 }
 
+// ── Coordinator scheduling (tide-coordinator-scheduling 1.2 接线) ────────────
+// 病（proposal）：排期是 rankDispatchable 的纯机械排序，协调岗没有可比较的产物。
+// 1.1 已交付纯函数（compareSchedule/validatePlan）；这里只做两件 IO + 一个开关面：
+//   · 影子模式（TIDE_SCHEDULE_SHADOW=1）：每拍把机械 ranked 与协调岗计划做
+//     compareSchedule，detail 落 schedule.shadow wave_event（含一致率与可回放
+//     分歧清单）；同 detail 不重复追加（泵每 15s 一拍）。
+//   · 接管（TIDE_SCHEDULE_AUTHORITY=coordinator）：launch 顺序来自计划；其余值
+//     （含缺省）一律机械——回滚就是把开关改回 mechanical，零代码差异。
+// 计划文件由协调岗回合（--role dispatcher）产出，drive 只读。
+
+/** 影子模式开关：显式开启词才开（缺省/任何关词 = 不读计划、不进新分支）。 */
+export function scheduleShadowEnabled(env = process.env) {
+  const v = String(env?.TIDE_SCHEDULE_SHADOW ?? "").trim().toLowerCase();
+  return v === "1" || v === "on" || v === "true" || v === "yes";
+}
+
+/** launch 顺序来源：只有精确的 coordinator 值接管；其余一律 mechanical（回滚面）。 */
+export function scheduleAuthorityOf(env = process.env) {
+  return String(env?.TIDE_SCHEDULE_AUTHORITY ?? "").trim().toLowerCase() === "coordinator" ? "coordinator" : "mechanical";
+}
+
+/** 计划文件路径：协调岗回合写它、drive 每拍读它，同一个 env 钉同一个文件。 */
+export function schedulePlanPathOf(env = process.env) {
+  return env?.TIDE_SCHEDULE_PLAN || path.join(os.homedir(), ".facet", "dispatch", "schedule-plan.json");
+}
+
+/** 读计划：不存在 = 安静缺席；存在但坏 JSON = 带原因的缺席（不静默当没有计划）。 */
+export function readSchedulePlan(planPath) {
+  if (!planPath || !existsSync(planPath)) return { present: false, proposed: null, error: null };
+  try {
+    return { present: true, proposed: JSON.parse(readFileSync(planPath, "utf8")), error: null };
+  } catch (e) {
+    return { present: false, proposed: null, error: `unreadable plan ${planPath}: ${e?.message ?? e}` };
+  }
+}
+
+/** 一拍影子的可回放事实。detail 不嵌时间：同拍重复写靠它去重，时间在 wave_events.at 上。 */
+export function scheduleShadowEventOf({ mechanical = [], proposed = null, planPresent = false, now = Date.now() } = {}) {
+  const comparison = compareSchedule({ mechanical, proposed });
+  const detail = JSON.stringify({
+    planPresent: !!planPresent,
+    mechanical,
+    plan: launchOrderOf(proposed),
+    agree: comparison.agree,
+    agreementRate: comparison.agreementRate,
+    disagree: comparison.disagree,
+  });
+  return { kind: "schedule.shadow", detail, comparison, at: now };
+}
+
+/** INSERT 与 role_quality_alarm 同一原子去重形态：最新同 kind detail 相同则不追加。 */
+export function buildScheduleShadowInsert({ detail, now = Date.now() }) {
+  const escaped = String(detail).replace(/'/g, "''");
+  return `INSERT INTO wave_events (wave_id, kind, detail, at) SELECT 'drive','schedule.shadow','${escaped}',${now} `
+    + "WHERE (SELECT detail FROM wave_events WHERE wave_id='drive' AND kind='schedule.shadow' ORDER BY id DESC LIMIT 1) "
+    + `IS NOT '${escaped}';`;
+}
+
+/**
+ * 接管：计划的 launch 顺序前置，计划外（如本拍新出现的可派项）保持机械序垫后。
+ * 计划先过 validatePlan（候选集 = 本拍机械 ranked）：引用非候选 changeId 或携带
+ * 立案字段 → 拒绝接管、保留机械序，并给出可见原因。未接管时返回同一个数组
+ * （identity），这就是「回滚字节等价」的机械面。
+ */
+export function applyScheduleAuthority({ ranked = [], plan = null } = {}) {
+  if (!plan) return { applied: false, ranked, reason: null };
+  const check = validatePlan(plan, { candidateChangeIds: ranked.map((p) => p.changeId) });
+  if (!check.ok) return { applied: false, ranked, reason: check.errors.join("; ") };
+  const planIndex = new Map(launchOrderOf(plan).map((id, i) => [id, i]));
+  const inPlan = ranked.filter((p) => planIndex.has(p.changeId)).sort((a, b) => planIndex.get(a.changeId) - planIndex.get(b.changeId));
+  const rest = ranked.filter((p) => !planIndex.has(p.changeId));
+  return { applied: true, ranked: [...inPlan, ...rest], reason: null };
+}
+
 // ── Batch dispatch (tide-batch-dispatch 1.2 派发接线) ────────────────────────
 // 病（proposal）：单 lane 冷启动 10-30s、单卡回合 5-20min，逐卡一 lane 让积压
 // 28 倍于执行。batchPlanOf（lib/batch-plan.js）已把「同 kind ∧ 同仓 ∧ 白名单
@@ -1420,6 +1495,32 @@ async function main() {
   dispatchable.length = 0;
   dispatchable.push(...ranked);
 
+  // ── Coordinator scheduling (tide-coordinator-scheduling 1.2 接线) ──────────
+  // 病：排期是 rankDispatchable 的纯机械排序。两开关都关时不读计划、不进任何
+  // 新分支——这就是「回滚字节等价」的负例面。接管只重排 ranked 链表（计划内项
+  // 按计划序前置、计划外垫后），后面的过滤/切片原样沿用；影子比较的基准是
+  // 「机械 top-slice」（sliceRound 切出的 planned），不是全量 ranked——计划只
+  // 排本拍能发的批，拿全量比一致率结构性恒 0，A2 的「一致率达标」永远触发不了。
+  const scheduleAuthority = scheduleAuthorityOf(process.env);
+  const scheduleShadowOn = scheduleShadowEnabled(process.env);
+  const schedulePlanRead = scheduleShadowOn || scheduleAuthority === "coordinator"
+    ? (() => {
+      const read = readSchedulePlan(schedulePlanPathOf(process.env));
+      if (read.error) console.error(`tide drive: schedule plan unreadable — ${read.error}`);
+      return read;
+    })()
+    : { present: false, proposed: null, error: null };
+  if (scheduleAuthority === "coordinator") {
+    const applied = applyScheduleAuthority({ ranked: dispatchable, plan: schedulePlanRead.present ? schedulePlanRead.proposed : null });
+    if (!applied.applied) {
+      console.warn(`tide drive: schedule authority=coordinator without an admissible plan — mechanical order kept${applied.reason ? ` (${applied.reason})` : ""}`);
+    } else {
+      dispatchable.length = 0;
+      dispatchable.push(...applied.ranked);
+      console.log(`tide drive: schedule authority=coordinator — launch order from plan ${schedulePlanPathOf(process.env)}`);
+    }
+  }
+
   // In-flight guard (12-12 19:00 user): the same change was re-launched every
   // 4-minute drive cycle while its lane still ran; the newborn lane died at
   // createWave ("fleet already has an open wave") — 8 collisions on one change,
@@ -1500,6 +1601,26 @@ async function main() {
   // sliceRound so the "rework ranks first" contract is judged on what launches.
   const free = Math.min(ceiling, want);
   const { planned, capacityDeferred } = sliceRound({ ranked: filtered, limit, free });
+  // 影子比较的机械基准 = 本拍 top-slice（见上方接线注释：全量 ranked 会让一致率
+  // 结构性恒 0）。detail 不含时间，泵每 15s 一拍靠 detail 去重不刷屏。
+  if (scheduleShadowOn) {
+    const ev = scheduleShadowEventOf({ mechanical: planned.map((p) => p.changeId), proposed: schedulePlanRead.proposed, planPresent: schedulePlanRead.present });
+    if (dryRun) {
+      console.log(`tide drive: schedule.shadow (dry-run, not written) — ${ev.detail}`);
+    } else {
+      try {
+        execFileSync("sqlite3", ["-cmd", ".timeout 5000", DB, buildScheduleShadowInsert({ detail: ev.detail })], { stdio: "ignore" });
+      } catch (e) {
+        console.warn(`tide drive: schedule.shadow write failed (best-effort): ${e.message}`);
+      }
+    }
+    if (schedulePlanRead.present) {
+      const line = `tide drive: schedule shadow — agreement ${(ev.comparison.agreementRate * 100).toFixed(0)}% (agree ${ev.comparison.agree}, disagree ${ev.comparison.disagree.length})`;
+      if (asJson) console.error(dryRun ? `${line} [dry-run]` : line);
+      else console.log(dryRun ? `${line} [dry-run]` : line);
+    }
+  }
+
   const harness = await harnessForRound();
 
   // ── Batch dispatch (tide-batch-dispatch 1.2 派发接线) ─────────────────────
