@@ -122,6 +122,7 @@ test("三个活会话 → 三张卡，字段齐（agent/harness/角色/卡 id/�
   assert.equal(first.harness, "claude");
   assert.equal(first.role, "implementer");
   assert.equal(first.taskId, "bl-chip--1.1");
+  assert.equal(first.changeId, "chip", "changeId 照 lane 透传（不是硬编码空值）");
   assert.equal(first.currentTool, "bash", "tool/call 未结算 → 当前工具是它");
   assert.equal(first.elapsedMs, 60_000);
   assert.equal(first.lastLine, "先跑测试。", "助手文本是最近一行");
@@ -196,12 +197,18 @@ test("负例：同一 task 两段会话 → 两张卡，不静默合并", () => 
 });
 
 test("时长与最近一行在未知时是 null，不拿 0/空串冒充事实", () => {
-  const cards = sessionsToAgentCards([{ sessionId: "fac-bare", taskId: "t", status: "running" }], {});
+  const cards = sessionsToAgentCards([{ sessionId: "fac-bare", status: "running" }], {});
   assert.equal(cards.length, 1);
   assert.equal(cards[0].elapsedMs, null, "起跑时间不可读 → null");
   assert.equal(cards[0].lastLine, null, "没有输出 → null，不是 ''");
   assert.equal(cards[0].currentTool, null);
+  // 每个可选字段的缺省都必须是 null，不能漏 undefined（卡接口签名是 string | null，
+  // 视图/序列化按 null 判断；deepEqual 的 undefined-vs-null 缺口在这几个字段上原先是敞的）。
   assert.equal(cards[0].agent, null);
+  assert.equal(cards[0].harness, null);
+  assert.equal(cards[0].role, null);
+  assert.equal(cards[0].taskId, null);
+  assert.equal(cards[0].changeId, null);
 });
 
 test("最近一行回落链：结算工具 → resultSummary；错误块 → 错误消息（无助手文本时）", () => {
