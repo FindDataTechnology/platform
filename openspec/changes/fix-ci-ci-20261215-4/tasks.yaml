@@ -1,0 +1,41 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: fix-ci-ci-20261215-4
+    # An implement card MUST name its files (12-13: the plan gate refuses an
+    # empty whitelist — no judgeable scope, and the harness tiering cannot see
+    # the card's size). The workflow file alone starved a whole card before:
+    # the real repair surface for a red is the failing TEST tree (e2e/ or the
+    # unit shard files), and 63 deliveries were judged outside_whitelist
+    # (fix-ci-ci-20261213's note, 12-14). Declare all three faces; the
+    # implementer narrows further in its delivery.
+    files: [".github/workflows/", "e2e/", "scripts/", "test/"]
+    priority: 10
+    acceptance:
+      - id: failure-evidence-read
+        kind: command-succeeds
+        command: gh run view 49508400227 -R FindDataTechnology/platform --log-failed >/dev/null
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: fix-ci-ci-20261215-4
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: reviewed
+        kind: command-succeeds
+        command: npx openspec validate fix-ci-ci-20261215-4 --strict
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: fix-ci-ci-20261215-4
+    needs: ["2.1"]
+    files: []
+    acceptance:
+      - id: workflow-green-on-public
+        kind: command-succeeds
+        command: gh run list -R FindDataTechnology/platform --workflow .github/workflows/ci.yml --limit 1 --json conclusion --jq '.[0].conclusion' | grep -qx success
+    cls: codeable
