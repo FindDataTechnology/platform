@@ -47,10 +47,11 @@ import { createRequire } from "node:module";
 // catch hid it).
 const requireNode = createRequire(import.meta.url);
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { gateProbesOf, githubSlugOfRemote, giteeBaseOf } from "../server/tide-dispatch.js";
 import { buildGithubCiProbe } from "../server/tide-gate-probes.js";
 import { runTideGate } from "../server/tide-gate.js";
-import { configureWaveLedgerDb, getTask, listReviews, recordReview, recordTaskEvent, refreshEvidenceGate, completeTask, taskTransitionById } from "../lib/wave-ledger.js";
+import { configureWaveLedgerDb, getTask, getWaveDb, listReviews, recordReview, recordTaskEvent, refreshEvidenceGate, completeTask, taskTransitionById } from "../lib/wave-ledger.js";
 import { runCwdOf } from "../server/tide-task-card.js";
 
 function arg(flags, name) {
@@ -85,6 +86,46 @@ function evidenceOf(task) {
     output: "",
     artifacts: [],
   };
+}
+
+// ── ledger-repo-repoint 1.2: park task_ledger.repo on the canonical tree ────
+//
+// A lane worktree is ephemeral (收编 = worktree remove), but repo was frozen at
+// dispatch and never fell back. Any row still ending in "-wt" makes regate and
+// the acceptance probe judge a directory that may no longer exist.
+export function canonicalRepoOf(repo, canonicalRepo) {
+  return typeof repo === "string" && repo.endsWith("-wt") ? canonicalRepo : repo;
+}
+
+// The canonical tree is the non-worktree repo already carrying most ledger
+// rows (the tide checkout). Data-derived so no machine-specific path is baked
+// into the script; ties resolve lexically.
+export function canonicalRepoFromRows(rows) {
+  const counts = new Map();
+  for (const row of rows ?? []) {
+    const repo = typeof row === "string" ? row : row?.repo;
+    if (typeof repo === "string" && repo && !repo.endsWith("-wt")) {
+      counts.set(repo, (counts.get(repo) ?? 0) + 1);
+    }
+  }
+  return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] ?? null;
+}
+
+export function repointLedgerRepos({ db = getWaveDb(), canonicalRepo = null, now = Date.now() } = {}) {
+  const rows = db.prepare("SELECT task_id, repo FROM task_ledger WHERE repo LIKE '%-wt'").all();
+  const target = canonicalRepo ?? canonicalRepoFromRows(
+    db.prepare("SELECT repo FROM task_ledger WHERE repo NOT LIKE '%-wt'").all()
+  );
+  if (!target) throw new Error("repoint-ledger: no canonical repo found in task_ledger");
+  const update = db.prepare("UPDATE task_ledger SET repo = ?, updated_at = ? WHERE task_id = ?");
+  const repointed = rows.map((row) => ({
+    task_id: row.task_id,
+    repo: canonicalRepoOf(row.repo, target),
+  })).filter((row, i) => row.repo !== rows[i].repo);
+  db.transaction(() => {
+    for (const row of repointed) update.run(row.repo, now, row.task_id);
+  })();
+  return { scanned: rows.length, updated: repointed.length, canonicalRepo: target };
 }
 
 // ── F21: a verify card's verdict is a wave_reviews ROW ──────────────────────
@@ -137,6 +178,12 @@ function fileVerifyReviewRow(task, gate, { byRole, overrideReason = null } = {})
 
 async function main() {
   const flags = process.argv.slice(2);
+  if (flags.includes("--repoint-ledger")) {
+    configureWaveLedgerDb(arg(flags, "db") ?? process.env.TIDE_DB ?? path.join(process.env.HOME ?? "", ".facet", "tide.db"));
+    const result = repointLedgerRepos({ canonicalRepo: arg(flags, "canonical-repo") });
+    console.log(`repoint-ledger: ${result.updated} row(s) → ${result.canonicalRepo}`);
+    process.exit(0);
+  }
   const taskId = flags.find((f) => !f.startsWith("--"));
   if (!taskId) {
     console.error("usage: tide-regate <taskId> [--json] [--dry-run] [--db path]");
@@ -389,7 +436,10 @@ async function main() {
   process.exit(gate.verdict === "pass" ? 0 : gate.verdict === "block" || gate.verdict === "fail" ? 1 : 2);
 }
 
-main().catch((err) => {
-  console.error(`tide-regate: ${err?.stack ?? err}`);
-  process.exit(3);
-});
+// Importable for node --test; only the CLI entrypoint runs main().
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((err) => {
+    console.error(`tide-regate: ${err?.stack ?? err}`);
+    process.exit(3);
+  });
+}

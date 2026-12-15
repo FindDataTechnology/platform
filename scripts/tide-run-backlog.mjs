@@ -3737,7 +3737,12 @@ for (const change of changeList) {
     const taskId = `bl-${change}`;
     // The worker runs IN `runCwd` (cwdForTask below returns it for a single-repo
     // card); record that on the card so `tide ask` can land there without --cwd.
-    const card = cardFor(taskId, repoRoot, branch, baseSha, { runCwd });
+    // Ledger `repo` parks on the CANONICAL tree, never the lane worktree
+  // (ledger-repo-repoint 1.2): worktrees are ephemeral (collected = removed),
+  // and rows frozen at "-wt" make every later regate/acceptance judge a dead
+  // directory. The lane still runs in runCwd; repo is the durable anchor.
+  const canonicalRepo = repoRoot.endsWith("-wt") ? REPO_ROOT : repoRoot;
+  const card = cardFor(taskId, canonicalRepo, branch, baseSha, { runCwd });
     // A lane role is a property of the CARD — `taskRoleOf` reads it back at
     // dispatch, and the claim row is written from it. Without this a legacy
     // `--role steward` round ran as tide-steward but claimed `worker`, so the
