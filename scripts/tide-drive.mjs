@@ -56,6 +56,7 @@ import { planLegacySupersede } from "./tide-inspect.mjs";
 import { classifyOpenTasks } from "./tide-task-classify.mjs";
 import { readChangeApproval, approvalSkipReason } from "../lib/change-approval.js";
 import { harnessHealthOf, preferHarness, busyTimeoutRateFromEnv } from "../lib/harness-health.js";
+import { strategyFor, modeOwnedBy, dispatchPlanPath } from "../facet/dispatch-plane.js";
 
 const REPO = process.env.TIDE_DRIVE_REPO || process.cwd();
 const DB = process.env.TIDE_DB || path.join(os.homedir(), ".facet", "tide.db");
@@ -81,6 +82,16 @@ const limit = Math.max(0, Number(val("limit", "6")));
 // planner may launch up to (target - live) lanes, bounded by --limit and the
 // budget gate. Default = maxLive (fill to the ceiling); operators can pin it
 // lower (a calm profile) without touching the ceiling.
+// 派发策略（facet 内置能力, 2026-12-16）：
+//   TIDE_DISPATCH_STRATEGY = push | pull | hybrid | manual
+// 缺省 push（= 引入之前的行为）。TIDE_PULL_MODE=1 是它的旧拼写，兼容一代。
+const dispatchStrategy = strategyFor(
+  process.env.TIDE_DISPATCH_STRATEGY
+  || (process.env.TIDE_PULL_MODE === "1" ? "pull" : null),
+);
+if (dispatchStrategy.unknown) {
+  console.error(`tide drive: unknown TIDE_DISPATCH_STRATEGY '${dispatchStrategy.unknown}' — falling back to push`);
+}
 const laneTarget = (() => {
   const n = Number(val("target", process.env.TIDE_LANE_TARGET || ""));
   return Number.isFinite(n) && n > 0 ? n : null; // null = use free slots
@@ -1722,9 +1733,9 @@ async function main() {
   // 文件（含被 sliceRound 切掉的 capacityDeferred——它们只是没赶上本拍名额，
   // 不是没活），常驻槽位各自原子领取。计划文件在 drive 里合并（新压旧、TTL）。
   try {
-    if (process.env.TIDE_PULL_MODE === "1") {
+    if (dispatchStrategy.publishesPlan) {
       const { mergePlan } = await import("./lib/pull-plan.mjs");
-      const planPath = process.env.TIDE_PULL_PLAN || path.join(os.homedir(), ".facet", "dispatch", "pull-plan.json");
+      const planPath = dispatchPlanPath();
       const nowMs = Date.now();
       let prev = [];
       try { prev = JSON.parse(readFileSync(planPath, "utf8")).entries ?? []; } catch { /* first beat */ }
@@ -1778,8 +1789,15 @@ async function main() {
       cardsByChange.set(p.changeId, batchableCardsOf(p.changeId));
     }
   }
+  // 策略过滤：交给领取方的 mode 不在本进程 spawn（hybrid 下 push 仍管
+  // first_dispatch/steward；pull 下本进程一个都不起）。
+  const pushPlanned = planned.filter((p) => modeOwnedBy(dispatchStrategy.handles, p.mode));
+  if (dryRun || pushPlanned.length === 0) return 0;
   const { launches: laneLaunches, batches } = planDispatchBatches({
-    launches: planned,
+    // 策略过滤：交给领取方的 mode 不在这里 spawn（hybrid 下 push 仍管
+    // first_dispatch/steward；pull 下本进程一个都不起）。push（缺省）下
+    // handles 含全部 mode，planned 原样——字节等价。
+    launches: pushPlanned,
     cardsByChange,
     enabled: batchEnabled,
     maxBatchSize: batchMax,
@@ -1849,7 +1867,6 @@ async function main() {
     console.warn(`tide drive: blueprint gap scan failed (best-effort): ${e.message}`);
   }
 
-  if (dryRun || planned.length === 0) return 0;
 
   const allChangeIds = changes.map((c) => c.changeId);
   // branch → worktree path, straight from git (see laneWorktreeFor's 2026-12-16 note).

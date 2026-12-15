@@ -250,6 +250,10 @@ export default function App() {
   // biome-ignore lint/correctness/useExhaustiveDependencies: identityKey is the trigger, not an input; the hook reads nothing else.
   useEffect(() => {
     listCacheClear();
+    // Identity switches invalidate the config too: the anonymous boot read comes
+    // from the gateway, which omits cell-only fields (memoryEnabled — see
+    // fix-config-auth-refresh); only the authenticated read carries them.
+    void refreshAppConfig();
   }, [identityKey]);
   // `catalog_changed` (cloud catalog edits, install/uninstall/import of packs)
   // invalidates the catalog read so live edits show up without a manual reload,

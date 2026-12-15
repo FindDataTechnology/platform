@@ -44,6 +44,13 @@ appendFileSync(${JSON.stringify(recordPath)}, JSON.stringify({ argv, pid: proces
 const portIdx = argv.indexOf("--port");
 const port = Number(argv[portIdx + 1]);
 const server = createServer((_req, res) => res.writeHead(200).end("ok"));
+// freePort() closes the probe socket before this child binds — a concurrent
+// shard can grab the port in that window (measured: CI EADDRINUSE on 44299).
+// Retry with backoff instead of crashing; the port is fixed by --upstream-port.
+server.on("error", (err) => {
+  if (err && err.code === "EADDRINUSE") { setTimeout(() => server.listen(port, "127.0.0.1"), 150); }
+  else { throw err; }
+});
 server.listen(port, "127.0.0.1");
 process.on("SIGTERM", () => { server.close(); process.exit(0); });
 `,
