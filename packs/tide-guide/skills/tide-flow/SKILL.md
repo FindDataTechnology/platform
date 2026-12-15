@@ -14,6 +14,27 @@ metadata:
 
 > **流程型 skill**：编排七个既有动词成一个连贯流程。它不重复实现任何一步——每步调已有 skill 的动词；它只负责**顺序、人拍板节点**、以及中断后的续跑。
 
+## 第 0 步：入口自检
+
+```bash
+tide status            # 只读探测：当前波次与 change 在途状态
+```
+
+`tide status` 无输出或异常 → 先 `tide-onboard` 恢复入口再走全流程。
+
+## Input
+
+- `--change <id>`：已有 change id（续跑），缺省时从用户话语推断；若用户明确要从头走则跳到第 1 步。
+- **歧义时让用户选**：多个 change 在途且用户未指明 → 列出让选，不猜。
+- **无 change 时**：从头走全流程，从第 1 步澄清需求开始。
+
+## Handle states
+
+- **If flow-state.md 已存在**：读它，从第一个 `pending`/`running` 步续跑，`done` 的步骤不重做。
+- **If 命中拍板节点且 decision\* 为空**：先补人拍板再推进，不跳过。
+- **If 没有 flow-state.md**：从头走，从第 1 步需求澄清开始。
+- **If 最后一步 done**：向用户报告全流程完成，建议归档或对账。
+
 ## flow state：中断可续
 
 唯一状态文件是 change 目录下的 `openspec/changes/<change-id>/flow-state.md`；每步状态变化立刻写它，不另立第二份格式。
@@ -66,22 +87,15 @@ tide blueprint show <domain>           # 有则读现状，逐条核对哪些能
 ## 第 3 步：蓝图落盘
 
 - explore 已落盘 `product-blueprints/<domain>.yaml`（含 acceptance 判据）。
-- 跑机检闸确认合法：
+- 跑机检闸确认合法：`node scripts/check-product-blueprint.mjs product-blueprints/<domain>.yaml`
 
-```bash
-node scripts/check-product-blueprint.mjs product-blueprints/<domain>.yaml
-# exit 0 = 合法；exit 1 = 逐条点名（条目缺 acceptance 报 STORY_ACCEPTANCE_MISSING）
-```
-
-- `tide blueprint audit` 不是蓝图校验器：它只列 change proposal 的 `story: none` 豁免理由，
-  条目缺判据不会让它判红——别拿它当这一步的闸。
-- **人拍板**：蓝图 acceptance 判据覆盖「怎么知道做成了」且判据在真实数据上能红一次；缺判据回 explore 修，确认结论写进 `decision3_blueprint`。
+- **人拍板**：蓝图 acceptance 判据覆盖「怎么知道做成了」且判据在真实数据上能红一次；缺判据回 explore 修。
 
 ## 第 4 步：change 提案（openspec-propose）
 
 调 `opsx:propose` 或 `openspec-propose` skill，把蓝图条目变成 change card：
 - proposal.md：从蓝图取 Why / What Change。
-- tasks.yaml：按蓝图条目拆 `implement` 卡，每条带 `acceptance`（判据直接引蓝图的）。
+- tasks.yaml：按蓝图条目拆 `implement` 卡，每条带 `acceptance`。
 - specs/<capability>/spec.md：蓝图的 acceptance 翻译成 Scenario。
 
 ```bash
@@ -90,7 +104,7 @@ openspec new change "<change-id>"
 openspec validate "<change-id>" --strict
 ```
 
-**人在此拍板**：提案范围——只做蓝图里有可触发 acceptance 判据的条目，不是蓝图全文照搬；结论写进 `decision4_scope`。
+**人拍板**：提案范围——只做蓝图里有可触发 acceptance 判据的条目，不是蓝图全文照搬。
 
 ## 第 5 步：派发（tide-dispatch）
 
@@ -110,44 +124,42 @@ tide status --wave <waveId>            # implement / review / verify 三段齐
 ```
 
 - implement done + gate pass + review pass + verify pass → admit exit 0。
-- 合并派给主理人回合，见 `tide-merge`：`tide dispatch --changes <change-id> --role steward --repo <repo> --cwd <worktree> --note "admit: <摘要>"`。
-  plan 卡（`tasks.yaml`）走 merge 占位卡；直接派 steward 可能被 exit 2 拒绝，别改派给协调者自己合。
-- **人拍板**：合并放行——admit 过了不等于合了，确认台账三段齐再派 steward；结论和 admit 摘要写进 `decision6_merge`。
+- 合并派给主理人回合：`tide dispatch --changes <change-id> --role steward --repo <repo> --cwd <worktree> --note "admit: <摘要>"`。
+- **人拍板**：合并放行——admit 过了不等于合了，确认台账三段齐再派 steward。
 
 ## 第 7 步：归档对账
 
 ```bash
 openspec validate <change-id> --strict
-# 归档前先备份（steward 回合内执行）：
+# 归档前先备份：
 cp -R openspec/changes/<change-id>/specs/ /tmp/规格备份-$(date +%Y%m%d-%H%M%S)/
 openspec archive <change-id>
 ```
 
 - 对账：change 的文件全在、分支已合、远端已推、台账 closed。
 - 蓝图里被消耗的条目标 done；新条目回流蓝图供下轮 sweep。
-- step7_archive: done 之前确认上面四项，别只凭 archive 命令退出码宣布完成。
 
 ## 人拍板节点汇总
 
-三个节点必须人拍板，拍板结论必须落 flow state；其余步骤按命令推进，不额外设拍板闸：
-1. **蓝图定稿**（第 3 步末）——写前确认，不得跳过。
-2. **提案范围**（第 4 步末）——只做有可触发 acceptance 判据的条目。
-3. **合并放行**（第 6 步末）——admit 三段齐 + 人确认才派 steward。
+三个节点必须人拍板，拍板结论必须落 flow state；其余步骤按命令推进：1. **蓝图定稿**（第 3 步末）；2. **提案范围**（第 4 步末）；3. **合并放行**（第 6 步末）。
 
-## 何时别用 tide-flow
+## Output
 
-- 单纯咨询/看状态：`tide status` / `tide-ask`。
-- 单条 change 顺手改（一两个文件）：`opsx:apply` 直接做，波次开销大于收益。
-- 只想调研不落地：`tide-explore` 单独用，不走全流程。
+全流程完成后向用户报告：
+- 各步最终状态 + 三个拍板结论（谁/何时/确认了什么）；
+- 归档命令执行结果 + 对账项（文件/分支/远端/台账四项）；
+- 若半途中断：报告 flow state 当前进度卡在哪步。
 
-## 失败了怎么办
+## Guardrails
 
-- explore 产出的蓝图 `check-product-blueprint` 红（如 `STORY_ACCEPTANCE_MISSING`）→ 回 explore 补 acceptance 判据再走；对应步记 `blocked` + 原因。
-- propose 的 tasks.yaml 校验不过 → 修 tasks.yaml（id 重/环/未知 kind/acceptance 空）。
-- 派发了但 worker blocked → `tide ask <taskId> "补证据"`，别重派同一卡。
-- admit 没过 → `tide ask` 补证据，补完再 admit。
-- steward 回复合并冲突 → 回 worktree 手解，不 `git reset --hard`。
+- 不重复实现——每步调已有 skill 的动词。
+- 不跳过人拍板节点。
+- 不替人拍板——decision\* 字段必须写具体结论。
+- 不 `git reset --hard` 解决合并冲突——回 worktree 手解。
+- 不重派同一张 blocked 卡——先 `tide ask` 补证据。
 
-## 与单步 skill 的关系
+## Entry types
 
-`tide-flow` 是编排面，不是新动词。你随时可以「中途下船」——跳到某一步单独用对应 skill（tide-explore / opsx:propose / tide-dispatch / tide-merge）。flow state 是你的续跑锚，不是锁链。
+- **模糊**（「从头走一个需求」）→ 从第 1 步澄清开始。
+- **点名**（「续跑 bl-xxx--1.2」）→ 读 flow-state.md，从第一个 pending/running 步续。
+- **半途下船**（只想调研/只想提案）→ 跳到对应单步 skill，`tide-flow` 是编排面不是锁链。
