@@ -29,5 +29,11 @@
       "title": "知识库入口",
       "content": "本 pack 只声明知识库的导航入口与 /knowledge 路由；知识库的 REST/MCP 后端由 fd-knowledge 包在平台启动时接线，卸载本 pack 不会停止其后端、不会删除数据——这是显示态契约，不是生命周期契约。"
     }
+  ],
+  "skills": [
+    {
+      "name": "knowledge-admin",
+      "description": "知库管理：检索、写入与审核、对外发布两态、临时开放（带过期）、人/agent 两种入口。"
+    }
   ]
 }
