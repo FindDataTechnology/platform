@@ -1,0 +1,38 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: equip-operator-kubectl-surface
+    files:
+      - fleet-packs/tide/tide-coding-roles/skills/kubectl-ops/SKILL.md
+    acceptance:
+      - id: skill-structure
+        kind: command-succeeds
+        command: node scripts/check-skill-structure.mjs --pack fleet-packs/tide/tide-coding-roles
+        note: "结构六判据全过；正文含卫生四件套/安全删纪律/证据契约。负例（审岗核对）：不得出现无点名选择器的批量删除命令。"
+    cls: codeable
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: equip-operator-kubectl-surface
+    needs: ["1.1"]
+    files:
+      - fleet-packs/tide/tide-coding-roles/manifest.json
+      - fleet-packs/tide/tide-coding-roles/template.json
+    acceptance:
+      - id: manifest-wired
+        kind: command-succeeds
+        command: node scripts/check-skill-pointer-validity.mjs
+        note: "operator.skills 含 kubectl-ops；template.json 同源同步（双侧一致）。"
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: equip-operator-kubectl-surface
+    needs: ["1.1", "1.2"]
+    files: []
+    acceptance:
+      - id: strict
+        kind: command-succeeds
+        command: npx openspec validate equip-operator-kubectl-surface --strict
+    cls: codeable
