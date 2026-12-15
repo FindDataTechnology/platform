@@ -62,7 +62,11 @@ export function ToolTrail({ block, children = [], depth = 0 }: ToolTrailProps) {
           )}
           {children.length > 0 && (
             <div className="mt-1 flex flex-col gap-1">
-              {children.map((child) => <ToolTrail key={child.block.id} block={child.block} children={child.children} depth={depth + 1} />)}
+              {children.map((child) => (
+                <ToolTrail key={child.block.id} block={child.block} depth={depth + 1}>
+                  {child.children}
+                </ToolTrail>
+              ))}
             </div>
           )}
         </div>
