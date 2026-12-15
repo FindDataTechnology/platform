@@ -1,0 +1,60 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-story-exemption-gate
+    files:
+      - scripts/tide.mjs
+      - scripts/tide-blueprint.mjs
+      - scripts/test-tide-blueprint-audit-strict.mjs
+    acceptance:
+      - id: audit-strict-gates-active
+        kind: command-succeeds
+        command: node --test scripts/test-tide-blueprint-audit-strict.mjs
+        note: "活跃+非法理由→rc=1点名；活跃+合法类别→rc=0；休眠+任意理由→rc=0。默认（无--strict）行为不变。"
+    cls: codeable
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: tide-story-exemption-gate
+    needs: ["1.1"]
+    files:
+      - scripts/tide-run-backlog.mjs
+      - scripts/test-story-exemption-refusal.mjs
+    acceptance:
+      - id: dispatch-refusal
+        kind: command-succeeds
+        command: node --test scripts/test-story-exemption-refusal.mjs
+        note: "非法豁免新派发被拒(码 story_exemption_invalid)；合法类别不拒；TIDE_STORY_GATE=0 字节等价恢复。已有在途卡不打断。"
+    cls: codeable
+  - id: "1.3"
+    kind: implement
+    role: tide-implementer
+    change: tide-story-exemption-gate
+    needs: ["1.1"]
+    files:
+      - openspec/changes/add-acp-turn-watchdog/proposal.md
+      - openspec/changes/add-facet-pack-dashboard-ia/proposal.md
+      - openspec/changes/tide-reader-judge-right-tree/proposal.md
+      - openspec/changes/wire-mattermost-notify/proposal.md
+      - openspec/changes/add-domain-blueprints-lex/proposal.md
+      - product-blueprints/tide-dashboard.yaml
+      - product-blueprints/ops.yaml
+      - product-blueprints/tide.yaml
+    acceptance:
+      - id: five-backfilled-both-sides
+        kind: command-succeeds
+        command: node scripts/check-product-blueprint.mjs
+        note: "5 条 proposal 头改 stories: 对应 id；故事 links.changes 补 change id（双侧）；蓝图校验绿；audit 活跃非法计数下降。us-text 实际 id 以其所在蓝图为准。"
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: tide-story-exemption-gate
+    needs: ["1.1", "1.2", "1.3"]
+    files: []
+    acceptance:
+      - id: strict
+        kind: command-succeeds
+        command: npx openspec validate tide-story-exemption-gate --strict
+    cls: codeable

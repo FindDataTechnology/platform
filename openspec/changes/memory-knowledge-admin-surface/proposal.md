@@ -1,5 +1,4 @@
-story: none
-story_exempt_reason: "记忆/知识管理 pack 升级（技能+探针）——机制面，skip_specs；产品故事由知识覆盖蓝图另行承接"
+stories: [us-ym-admin-surface, us-zk-admin-surface]
 ---
 
 # Proposal: memory-knowledge-admin-surface — 永忆/知库从「只挂导航」升级为「带管理技能的 pack」

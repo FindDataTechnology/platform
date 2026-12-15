@@ -13,7 +13,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { registerDispatchPolicyRoutes, dispatchPolicyFilePath } from "./dispatch-policy-routes.js";
+import { registerDispatchPolicyRoutes } from "./dispatch-policy-routes.js";
 import { validatePolicy } from "../lib/dispatch-policy.js";
 
 // ── fixtures ───────────────────────────────────────────────────────────────
