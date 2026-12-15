@@ -15,6 +15,12 @@ test("shim re-exports match the package's named exports exactly", () => {
   const pkgKeys = Object.keys(pkg).sort();
   const shimKeys = Object.keys(shim).sort();
   assert.deepEqual(shimKeys, pkgKeys, "gateway/market.js shim must re-export the package's exports name-for-name");
+  // Name equality alone admits a fake shim that redefines the same names with
+  // different bindings; the move promises zero behavior change, so every
+  // re-exported binding must be the package's own binding (===).
+  for (const name of pkgKeys) {
+    assert.equal(shim[name], pkg[name], `shim binding drifted from the package: ${name}`);
+  }
 });
 
 // mkdtempSync makes a DIRECTORY; sqlite needs a file path inside it.
