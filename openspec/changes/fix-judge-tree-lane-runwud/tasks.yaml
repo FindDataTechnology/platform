@@ -1,0 +1,25 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: fix-judge-tree-lane-runwud
+    files:
+      - scripts/tide-ci-reader.mjs
+      - scripts/test-tide-ci-reader-judge-tree.mjs
+    acceptance:
+      - id: lane-by-branch-fallback
+        kind: command-succeeds
+        command: node --test scripts/test-tide-ci-reader-judge-tree.mjs
+        note: "新用例：runCwd=repo + card.branch=drive/x + worktree list 有 drive/x 的树且含 delivery → mode=worktree。负例：无该分支 worktree → unknown 不变。既有用例不破。"
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: fix-judge-tree-lane-runwud
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: strict
+        kind: command-succeeds
+        command: npx openspec validate fix-judge-tree-lane-runwud --strict
+    cls: codeable
