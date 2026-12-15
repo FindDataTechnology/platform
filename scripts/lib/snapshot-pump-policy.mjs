@@ -15,8 +15,11 @@
 // 判据（与单测一一对应）
 //   · regression → 永远 skip：真断不是「判不出」，不许被有界降级放过去。
 //   · unreadable → 连续第 N 拍才 cut-with-skip-flag（默认 N=3）；不满 N 仍是 skip。
-//   · busy 且队列 age ≤ T（默认 45m）→ skip；> T → 不再等（cut），不 cancel 任何 run。
-//   · 两道门都挡时，任一未到期就继续 skip——每道门各有自己的界。
+//   · busy 不再阻塞切快照（2026-12-15 用户点破「CI 又不是串行的」）：busy 守卫
+//     防的是 cancel-in-progress 时代的事故（32 runs zero successes），而 CI 早已
+//     改成 per-commit 并发组 + cancel-in-progress:false——不同快照并行跑、互不
+//     取消，排队只晚几分钟出判词。busy 现在只进日志/告警，不挡切。
+//   · 谱系门仍是最长的 block 路径：regression 永远 skip；unreadable 有界降级。
 //
 // CLI（给 shell 用）：exit 0=cut / 10=cut-with-skip-flag / 11=skip / 12=输入坏
 //   node scripts/lib/snapshot-pump-policy.mjs decide \
@@ -55,14 +58,13 @@ export function decidePump({
   const busyUnknown = busy === "unknown" || busy === null || busy === undefined;
   const busyCount = busyUnknown ? 0 : Number(busy);
   const busyAgedOut = Number.isFinite(queueAgeMs) && queueAgeMs > busyMaxAgeMs;
-  const busyBlocked = busyUnknown || (busyCount > 0 && !busyAgedOut);
-
   if (lineageBlocked) return { action: "skip", reason: "lineage-unreadable", unreadableTurns };
-  if (busyBlocked) return { action: "skip", reason: busyUnknown ? "ci-busy-unknown" : "ci-busy", unreadableTurns };
   if (effective === "unreadable") {
     return { action: "cut-with-skip-flag", reason: "lineage-unreadable", unreadableTurns };
   }
-  return { action: "cut", reason: busyCount > 0 ? "ci-busy-aged-out" : "behind", unreadableTurns };
+  // busy 只影响 cut 的理由行（可观测），不再挡切（2026-12-15）。
+  const busyNote = busyUnknown ? "ci-busy-unknown" : busyCount > 0 ? "ci-busy-not-blocking" : "behind";
+  return { action: "cut", reason: busyNote, unreadableTurns };
 }
 
 // 跨拍状态：连续判不出第几拍、这一轮饿是从什么时候开始的。

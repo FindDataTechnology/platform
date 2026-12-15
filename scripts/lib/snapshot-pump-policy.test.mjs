@@ -53,24 +53,27 @@ test("负例对照：谱系 ok 且空闲时改切就切（证明 skip 不是恒�
   assert.deepEqual([d.action, d.reason], ["cut", "behind"]);
 });
 
-test("busy 有界等待：队列 age ≤ T 跳过，> T 不再等", () => {
+test("busy 不挡切（2026-12-15 反转）：CI 是 per-commit 并发组，排队不是阻塞", () => {
+  // 用户点破「CI 又不是串行的，单仓 20 并行 job」——守卫防的 cancel-in-progress
+  // 事故已不存在。busy 现在只进理由行，任何 busy 值都切。
   const young = decidePump({ lineage: "ok", busy: 3, queueAgeMs: 44 * 60_000 });
-  assert.deepEqual([young.action, young.reason], ["skip", "ci-busy"]);
+  assert.equal(young.action, "cut");
+  assert.equal(young.reason, "ci-busy-not-blocking");
   const old = decidePump({ lineage: "ok", busy: 3, queueAgeMs: 46 * 60_000 });
-  assert.deepEqual([old.action, old.reason], ["cut", "ci-busy-aged-out"]);
-  // 读不到 run 状态 = 判不出，不能当空闲
-  assert.deepEqual(decidePump({ lineage: "ok", busy: "unknown" }).reason, "ci-busy-unknown");
-  // 有 run 却没给 age（createdAt 缺）同样是等 —— 没有证据说它超时
-  assert.equal(decidePump({ lineage: "ok", busy: 2, queueAgeMs: null }).action, "skip");
+  assert.equal(old.action, "cut");
+  // 读不到 run 状态也不再挡——那只是 gh 抖动，不影响切
+  assert.deepEqual([decidePump({ lineage: "ok", busy: "unknown" }).action, decidePump({ lineage: "ok", busy: "unknown" }).reason], ["cut", "ci-busy-unknown"]);
+  // 满队列 + 无 age 信息：照样切
+  assert.equal(decidePump({ lineage: "ok", busy: 20, queueAgeMs: null }).action, "cut");
 });
 
-test("两道门各算各的界：任一未到期就继续跳", () => {
-  // 谱系已到期，但队列还年轻 → 队列仍挡
-  const a = decidePump({ lineage: "unreadable", consecutiveUnreadable: 2, busy: 1, queueAgeMs: 60_000 });
-  assert.deepEqual([a.action, a.reason], ["skip", "ci-busy"]);
-  // 队列已超时，但谱系才第 1 拍 → 谱系仍挡
-  const b = decidePump({ lineage: "unreadable", consecutiveUnreadable: 0, busy: 1, queueAgeMs: 9 * 3600_000 });
-  assert.deepEqual([b.action, b.reason], ["skip", "lineage-unreadable"]);
+test("只剩谱系门在挡：busy 再大也不能把 lineage-unreadable 变 cut", () => {
+  // 谱系第 2 拍（未到期）→ skip，理由是谱系而不是 busy
+  const a = decidePump({ lineage: "unreadable", consecutiveUnreadable: 1, busy: 1, queueAgeMs: 60_000 });
+  assert.deepEqual([a.action, a.reason], ["skip", "lineage-unreadable"]);
+  // 谱系到第 N 拍 → 有界降级切，busy 不参与
+  const b = decidePump({ lineage: "unreadable", consecutiveUnreadable: 2, busy: 9, queueAgeMs: 9 * 3600_000 });
+  assert.equal(b.action, "cut-with-skip-flag");
 });
 
 test("未知谱系态按判不出处理，绝不按 ok", () => {
@@ -150,7 +153,7 @@ test("CLI 契约：exit 0/10/11、状态文件与 marker 行（shell 接线的�
 
     const t5 = run("--lineage", "ok", "--busy", "2", "--queue-oldest", "2026-12-14T08:00:00.000Z", "--state", state, "--now", "2026-12-14T10:20:00.000Z");
     assert.equal(t5.status, 0, t5.stdout + t5.stderr);
-    assert.match(t5.stdout, /^pump: cut\(ci-busy-aged-out\)/);
+    assert.match(t5.stdout, /^pump: cut\(ci-busy-not-blocking\)/); // busy 不再挡切（2026-12-15）
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
