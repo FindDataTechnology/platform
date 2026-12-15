@@ -11,7 +11,7 @@ tasks:
       - id: lane-by-branch-fallback
         kind: command-succeeds
         command: node --test scripts/test-tide-ci-reader-judge-tree.mjs
-        note: "新用例：runCwd=repo + card.branch=drive/x + worktree list 有 drive/x 的树且含 delivery → mode=worktree。负例：无该分支 worktree → unknown 不变。fetch 兜底：mock fetch 失败不抛、记告警；fetch 后 baseContains 转 true 的用例。既有用例不破。"
+        note: "新用例：①runCwd=repo + card.branch=drive/x + worktree list 有该分支且含 delivery → worktree 模式；②delivery_pushed sha 不在 main 也不在任何 lane → 回落 main 上 tide(<taskId>) 的提交（1.2 形态）；③fetch 兜底：失败不抛记告警。负例：无分支 worktree 且 main 无该 task 提交 → unknown 不变。既有用例不破。"
     cls: codeable
   - id: "2.1"
     kind: review

@@ -4,6 +4,13 @@ story_exempt_reason: "一次性事故修复：恢复既有故事所覆盖的判�
 
 # Proposal: fix-judge-tree-lane-runwud — 判官树兜底：runCwd 错记 + 对象库不全两形态
 
+> 12-16 凌晨第三形态：`resolveDeliverySha` 优先取 events 的 delivery_pushed，
+> 而它记的可能是**从未合并的 lane 分支提交**（1.2 实测：a8227a844 在
+> drive/role-memory 上，main 里另有已合并的 d216edd2）——anchor 选错那笔，
+> baseContains 永远 false。修：delivery_pushed 的 sha 不可达 main/快照时，
+> 回落到 `git log gitee/main --grep 'tide(<taskId>)'`（代码已有此 fallback，
+> 被事件优先级挡住）。
+>
 > 12-16 凌晨扩面：除 runCwd 错记外，实证第二形态——reader 的 baseContains
 > 用 merge-base 判「快照 base 含交付」，但 reader 从不 fetch；新快照的
 > gitee base 对象本地缺失时 merge-base 报错→false→卡永久 `waiting —
@@ -34,6 +41,9 @@ lane HEAD 2142a0cc7 含它），但卡片 `card.source.tide.runCwd` 记的是
 2. reader 每轮开始前对 gitee/main 做 `git fetch --quiet gitee main`（单次、
    超时 30s、失败降级为「用现有对象」并记告警行）——baseContains 的前提是
    本地有那些对象。
+3. `resolveDeliverySha`：delivery_pushed 的 sha 不在 gitee/main 且不在任何
+   worktree lane 时，继续沿现有 fallback 链找 main 上 `tide(<taskId>)` 的
+   交付提交（未合并的 lane 提交不是 CI 覆盖的锚点）。
 
 ## 判据（负例自证）
 
