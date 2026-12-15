@@ -79,6 +79,18 @@ async function waitCellKnown(gw) {
 
 // Minimal OIDC discovery: createLogtoAuth fetches it once at boot and then
 // verifies session cookies locally, so this is all the gateway needs.
+/** 轮询 onboarding 读面直到 cell 的 DB 就绪（CI 冷启动竞态，2026-12-16）：
+ *  gateway 认识 cell ≠ cell 的 DB 已打开。慢机上 /api/onboarding/answers 会先撞
+ *  503 "Database unavailable"，本地快机从不复现（shard 5 红了而本地恒绿）。 */
+async function waitOnboardingReady(gw, cookie) {
+  for (let i = 0; i < 200; i++) {
+    const h = await gw.call("/api/onboarding/profile", { cookie });
+    if (h.status === 200) return;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  throw new Error("onboarding face never became ready");
+}
+
 async function startStubOidc() {
   const port = await freePort();
   const server = createServer((req, res) => {
@@ -377,6 +389,7 @@ test("hosted: a legacy shared master cannot name an actor, and the flag spares t
     assert.equal(before.status, 200, before.text.slice(0, 300));
     const baseline = before.json.roles.primary;
     await waitCellKnown(gw);
+    await waitOnboardingReady(gw, victim);
 
     // The flaw: the shared master names no actor, so taking the target from
     // body.email lets any holder of that one secret impersonate any user.
