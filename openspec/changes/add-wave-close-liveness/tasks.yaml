@@ -18,3 +18,25 @@ tasks:
         kind: command-succeeds
         command: node --test lib/wave-ledger.test.js
     cls: codeable
+
+  - id: "r1"
+    kind: review
+    role: tide-reviewer
+    change: add-wave-close-liveness
+    files: []
+    acceptance:
+      - id: openspec-valid
+        kind: command-succeeds
+        command: npx openspec validate add-wave-close-liveness --strict
+    cls: codeable
+
+  - id: "v1"
+    kind: verify
+    role: tide-verifier
+    change: add-wave-close-liveness
+    files: []
+    acceptance:
+      - id: tests-green
+        kind: command-succeeds
+        command: bash -c 'npx openspec validate add-wave-close-liveness --strict'
+    cls: codeable
