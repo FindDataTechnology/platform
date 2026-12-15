@@ -58,3 +58,10 @@ test("负例：TIDE_DISPATCH_LADDER=0 → 恒 false（回滚字节等价）", ()
 test("耗尽原因具名（inspect 可数）", () => {
   assert.equal(DISPATCH_EXHAUSTED_REASON, "dispatch_exhausted");
 });
+
+test("能力级：turn_timeout 二连在 claude 上 → 耗尽（不是无限重派）", () => {
+  // timeoutEvents 是三连 turn_timeout；已换到 claude 后仍空转 = 卡的问题，
+  // 阶梯末级是具名交人（tide-dispatch-resilience A 的 capability 族）。
+  const r = run(card("claude"), timeoutEvents(3));
+  assert.equal(r.ladderExhausted, true, "claude 上持续 timeout 必须耗尽交人");
+});

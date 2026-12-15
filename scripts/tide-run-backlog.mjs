@@ -3213,7 +3213,11 @@ const ROLE_PACK_DEFAULT = (() => {
     let dir = path.resolve(seed);
     for (let i = 0; i < 5; i += 1) {
       const cand = path.join(dir, rel);
-      if (existsSync(cand)) return cand;
+      // 真 pack 的判据是 manifest.json，不是「目录存在」：paas-tide 仓里也有
+      // fleet-packs/tide/tide-coding-roles/ 但只放了 memory-scopes.json
+      // （tide-role-memory-scope 交付物）——只判目录会把假 pack 喂给 facet chat，
+      // 12 张卡因此 failed（2026-12-16 04:31 实测）。
+      if (existsSync(path.join(cand, "manifest.json"))) return cand;
       const parent = path.dirname(dir);
       if (parent === dir) break;
       dir = parent;
