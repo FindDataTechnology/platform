@@ -1,0 +1,68 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-harness-busy-fallback
+    harness: claude
+    files:
+      - lib/harness-health.js
+      - lib/harness-health.test.mjs
+    acceptance:
+      - id: health-pure
+        kind: command-succeeds
+        command: node --test lib/harness-health.test.mjs
+        note: "纯函数判据：harnessHealthOf(settledEvents) → {harness: {timeoutRate, openingRate, n}} 只统计 evidenceRef.rounds[0].reason（turn_timeout/opening_only_no_deliverable）；preferHarness(order, health, {busyTimeoutRate, minN}) 在 doubao timeoutRate≥阈值且 n≥minN 时 claude 提前，否则原序；负例：n<minN 不偏置、数据空不偏置、TIDE_BUSY_TIMEOUT_RATE 覆盖生效。"
+    cls: codeable
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: tide-harness-busy-fallback
+    needs: ["1.1"]
+    harness: claude
+    files:
+      - scripts/tide-run-backlog.mjs
+      - scripts/tide-drive.mjs
+    acceptance:
+      - id: dispatch-uses-health-and-fast-escalate
+        kind: command-succeeds
+        command: node --test lib/harness-health.test.mjs
+        note: "接线判据（fixture）：(a) 忙时 doubao 优先序被 preferHarness 反转（resolveCardHarness 的回落路径吃 health）；(b) burn 的 turn_timeout 卡下一次重派台账出现 task.harness_escalated（TIDE_ESCALATE_ON_TIMEOUT=0 时不出现——回归二连语义）；(c) 无证据时派发字节等价。"
+    cls: codeable
+  - id: "1.3"
+    kind: implement
+    role: tide-implementer
+    change: tide-harness-busy-fallback
+    needs: ["1.1"]
+    harness: claude
+    files:
+      - lib/wave-ledger.js
+      - scripts/tide-run-backlog.mjs
+    acceptance:
+      - id: ledger-lock-resilience
+        kind: command-succeeds
+        command: node --test lib/wave-ledger-lock.test.mjs
+        note: "库锁判据：两进程并发写台账 fixture 100 次 UPDATE 零 SqliteError（busy_timeout 统一 10s + collector 写失败 100/300/900ms 三次重试）；负例：人为占锁 >10s 时抛具名错误而非静默吞。"
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: tide-harness-busy-fallback
+    needs: ["1.1", "1.2", "1.3"]
+    files: []
+    acceptance:
+      - id: reviewed
+        kind: command-succeeds
+        command: npx openspec validate tide-harness-busy-fallback --strict
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-harness-busy-fallback
+    needs: ["1.1", "1.2", "1.3"]
+    files: []
+    acceptance:
+      - id: three-parts-hold
+        kind: command-succeeds
+        command: bash -c 'node --test lib/harness-health.test.mjs && node --test lib/wave-ledger-lock.test.mjs && node --test scripts/test-harness-tiering.mjs'
+        note: "三件端到端：health 偏置 + 库锁韧性 + 既有 tiering 不回归。"
+    cls: codeable
