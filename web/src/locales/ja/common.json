@@ -2378,7 +2378,10 @@
       "tabAgents": "マルチエージェント",
       "agentsTitle": "実行中のセッション（マルチエージェント表示）",
       "timelineTitle": "セッション引き継ぎタイムライン",
-      "timelineEmpty": "このカードのセッション記録はまだありません"
+      "timelineEmpty": "このカードのセッション記録はまだありません",
+      "tabLanes": "レーン全景",
+      "lanesTitle": "レーン全景（チェンジごとに1行）",
+      "lanesEmpty": "進行中のチェンジはまだありません"
     },
     "board": {
       "waveTitle": "ウェーブを開始（ACP ワーカーへ配信）",

@@ -2378,7 +2378,10 @@
       "tabAgents": "Agents",
       "agentsTitle": "Sessions actives (grille multi-agents)",
       "timelineTitle": "Chronologie des sessions",
-      "timelineEmpty": "Aucune session enregistrée pour cette carte"
+      "timelineEmpty": "Aucune session enregistrée pour cette carte",
+      "tabLanes": "Couloirs",
+      "lanesTitle": "Vue des couloirs (un changement par ligne)",
+      "lanesEmpty": "Aucun changement en cours"
     },
     "board": {
       "waveTitle": "Ouvrir une vague (vers des workers ACP)",

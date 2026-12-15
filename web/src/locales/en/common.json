@@ -2378,7 +2378,10 @@
       "tabAgents": "Agents",
       "agentsTitle": "Live sessions (multi-agent grid)",
       "timelineTitle": "Session relay timeline",
-      "timelineEmpty": "No session records for this card yet"
+      "timelineEmpty": "No session records for this card yet",
+      "tabLanes": "Lanes",
+      "lanesTitle": "Lanes overview (one row per change)",
+      "lanesEmpty": "No changes in flight yet"
     },
     "board": {
       "waveTitle": "Open a wave (dispatch to ACP workers)",
