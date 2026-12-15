@@ -21,3 +21,10 @@
 
   > BLOCKED(needs-environment)：本工作树有 `node_modules`，单测能跑（2026-12-12 实测 `node --test test/fleet-workspace-on-run-domain.test.mjs` 6/6 pass），但那两条断言读的是**计算出的落点**（`spec.dataDir`），不是「运行时实际目录」——本机没有真 runner、没有 `/srv/shared` 这个盘、也没有 workspace 服务，量不到 materialized dataDir 与声明盘根的 diff。
   > 解除条件：一台装好依赖的真 runner / CI 仓（`node --test test/fleet-workspace-on-run-domain.test.mjs` 只是回归，不算收敛判据），在其上按 `fleet-workspace-convergence`「收敛必须可判」diff 声明盘根与运行时实际 materialized dataDir。
+
+## 3. 重派轮执行记录（2026-12-15，基线 8d11ce884）
+
+- [x] 3.1 交付在基线复核：`lib/agent-serving.js:446` `resolveSharedWorkspace()` 纯函数（`enabled` 唯一触发器）、`:650/:655` 组合记录以 `workspaceSource` 契约名发出、`:660` `sharedSource` 同值兼容别名。五文件受影响测试：`node --test test/fleet-workspace-on-run-domain.test.mjs` → 9/9 pass；`node --test test/fleet-workspace-roundtrip.test.mjs test/fleet-turn-shared-workspace.test.mjs test/hosted-workspace.test.mjs test/facet-fleet-from-cast.test.mjs agent-runner/test/shared-claim-lifecycle.test.mjs` → 72 pass / 1 skip / 0 fail。
+- [x] 3.2 纯函数四场景探针（`enabled` 契约，按真实形态传参）：fleet-only → `{"shared":{"root":"/srv/shared/fleet-A","tenant":"t1","unit":"f1"},"source":"fleet"}`；agent 覆盖（`enabled:true`）→ `source:"agent"` 且取 agent 值；agent 单独 → `source:"agent"`；未声明 → `null`（组合侧 `composeDescriptor` 未声明时 `descriptor.workspace === undefined`，不产空 `workspace.shared`）。第一轮探针曾传无 `enabled` 的裸 `{root}` 被正确丢弃——`enabled` 是唯一触发器，非缺陷。
+- [x] 3.3 delta 第一条场景对拍：`test/fleet-workspace-on-run-domain.test.mjs:31` 旧行读回 `null`（断言原文「旧行必须是 null，不是 {}」）；`:223` 缺 owner 时 tenant 为空、绝不凭空补；cross-domain cast 用例覆盖「未携带回落模板 / null 显式清空」。
+- 1.2 仍由归档轮执行 `openspec archive land-fleet-workspace-shared-agent-declaration --yes`（`openspec/specs/` 不在本变更写域）；2.2 仍 BLOCKED(needs-environment)，解除条件见上。
