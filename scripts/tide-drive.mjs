@@ -1541,7 +1541,16 @@ async function main() {
       if (!existsSync(planFile2) || archivedOf(changeId)) orphanOnly = undefined;
       else {
         const plan2 = loadTaskPlanFile(planFile2, { changeId });
-        const planIds2 = new Set(planCardSpecs({ plan: plan2, changeId, taskIdPrefix: "bl" }).map((sp) => sp.taskId));
+        // RAW ids too: planCardSpecs collapses review+verify into ONE
+        // --review-verify card, so `--3.1`(verify) never appears in its output
+        // while being a real plan card. Judging orphans on specs alone skipped
+        // add-judge-batching with its verify card still queued (2026-12-16
+        // 07:56 — the same trap planLegacySupersede hit; rawPlanIdsOf is the
+        // fix there too).
+        const planIds2 = new Set([
+          ...planCardSpecs({ plan: plan2, changeId, taskIdPrefix: "bl" }).map((sp) => sp.taskId),
+          ...(plan2.tasks ?? []).map((t) => `bl-${changeId}--${t.id}`),
+        ]);
         const liveIds = sql(
           `SELECT task_id FROM task_ledger WHERE change_id='${changeId.replace(/'/g, "''")}'
              AND status IN ('ready','queued','offered','running','blocked')`,
