@@ -12,7 +12,9 @@ import { join } from "node:path";
 import * as shim from "../../../gateway/packs.js";
 import * as pkg from "./packs.js";
 
-const tmpRoot = mkdtempSync(join(tmpdir(), "fd-facet-market-surface-"));
+// Lazy tmpdir: no I/O at module load (concurrent node --test runners share
+// this module; top-level side effects are a known failure family).
+let tmpRoot;
 process.on("exit", () => rmSync(tmpRoot, { recursive: true, force: true }));
 
 test("shim re-exports match the package's named exports exactly", () => {
@@ -22,6 +24,7 @@ test("shim re-exports match the package's named exports exactly", () => {
 });
 
 function buildApp() {
+  tmpRoot ??= mkdtempSync(join(tmpdir(), "fd-facet-market-surface-"));
   const registry = pkg.createPackRegistry({ file: join(tmpRoot, `packs-${Math.random().toString(36).slice(2)}.db`) });
   const app = express();
   pkg.registerPackRoutes(app, {
