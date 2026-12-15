@@ -262,6 +262,28 @@ test("超长最近一行：折掉空白并截断到 120（不把整段输出塞�
   assert.ok(!cards[0].lastLine.includes("\n"), "单行化折掉换行");
 });
 
+test("startedAt 为 0/负数/不可读字符串 → 按不可读处理，回落事件流时间（不冒充起跑时间）", () => {
+  // epochOf 的契约是「读不出来就是 null，不猜」：0 与负数不是合法 epoch ms，
+  // 字符串非数字也读不出来。守卫若被拆掉（0/负数被当真起跑点），卡会冒出
+  // 五十多年的假时长——这条负例就是为它钉的。
+  const fallback = (startedAt) =>
+    sessionsToAgentCards(
+      [{ sessionId: "fac-badts", taskId: "t", status: "running", startedAt }],
+      { "fac-badts": [ev("turn/start", 1, { turn: 1 }, 2000)] },
+      { now: T0 + 5000 },
+    )[0];
+  assert.equal(fallback(0).elapsedMs, 3000, "startedAt=0 不可读 → 回落事件流第一条 time");
+  assert.equal(fallback(-100).elapsedMs, 3000, "负数 startedAt 不可读 → 同样回落");
+  assert.equal(fallback("abc").elapsedMs, 3000, "非数字字符串 → 同样回落");
+
+  const none = sessionsToAgentCards(
+    [{ sessionId: "fac-nots", taskId: "t", status: "running", startedAt: "abc" }],
+    {},
+    { now: T0 + 5000 },
+  );
+  assert.equal(none[0].elapsedMs, null, "不可读且事件流无时间 → null，不是 0");
+});
+
 test("数字字符串 startedAt 照常折算；事件流里不存在的会话被忽略", () => {
   // lane.startedAt 可能是数字字符串（后端序列化），epochOf 应照常折算。
   const numStr = sessionsToAgentCards(
