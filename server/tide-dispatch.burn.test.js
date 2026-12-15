@@ -138,6 +138,8 @@ test("timeout-with-progress-continues：有进度的超时回合续跑，不结�
   assert.equal(continued.length, 1);
   assert.equal(continued[0].detail.round, 1);
   assert.equal(continued[0].detail.changedFiles, 1);
+  // proposal：事件 detail 含已改文件清单（不只计数）
+  assert.deepEqual(continued[0].detail.files, ["server/tide-dispatch.js"]);
   // 不结算 incomplete：第二轮正常收敛（probe 观测命中）
   assert.equal(r.ok, true);
   assert.equal(r.turnOutcome, undefined);
