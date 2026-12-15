@@ -276,7 +276,7 @@ async function harnessForRound() {
     const parsed = sql(
       `SELECT task_id || char(9) || COALESCE(attempt,'') || char(9) || kind || char(9) || at || char(9) || detail
          FROM task_events
-        WHERE kind IN ('task.claimed','task.settled')
+        WHERE kind IN ('task.claimed','task.settled','task.retry_capped')
           AND at > ${Date.now() - 30 * 60 * 1000}
         ORDER BY id ASC`,
     ).map((line) => {
@@ -1167,7 +1167,7 @@ export function roleQualityPatrol({ query = sql, emit = null, dryRun = false, no
   const events = [];
   for (const line of query(
     `SELECT task_id || char(9) || COALESCE(attempt,'') || char(9) || kind || char(9) || at || char(9) || detail
-       FROM task_events WHERE kind IN ('task.claimed','task.settled') AND at > ${since}`,
+       FROM task_events WHERE kind IN ('task.claimed','task.settled','task.retry_capped') AND at > ${since}`,
   )) {
     const [taskId, attempt, kind, at, detail] = line.split("\t");
     try {
