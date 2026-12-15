@@ -14,10 +14,7 @@
 import { readFileSync, writeFileSync, mkdirSync, chmodSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { validatePolicy, BUILTIN_DEFAULT_RULES, POLICY_SCHEMA } from "../lib/dispatch-policy.js";
-
-const SELF_DIR = path.dirname(fileURLToPath(import.meta.url));
 
 export function policyFilePath({ env = process.env } = {}) {
   if (env.TIDE_DISPATCH_POLICY) return env.TIDE_DISPATCH_POLICY;
@@ -43,7 +40,7 @@ function writePolicyFile(file, doc) {
  * CLI 主入口。argv[0] = 子命令（show|set|rule-add|rule-rm）。
  * 返回 exit code（0 成功，1 校验失败/IO 失败）。
  */
-export async function policyMain(argv = [], { root = SELF_DIR } = {}) {
+export async function policyMain(argv = []) {
   const cmd = argv[0] ?? null;
   const file = policyFilePath();
 

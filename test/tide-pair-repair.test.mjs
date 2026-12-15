@@ -161,7 +161,7 @@ describe("remergePairRepairGate logic", () => {
 
     const pairing = evaluateCrossRepoPairing({
       repos,
-      landed: landed.reduce((acc, id) => ({ ...acc, [id]: true }), {})
+      landed: landed.reduce((acc, id) => { acc[id] = true; return acc; }, {})
     });
 
     const upgraded = pairing.ok && pairing.verdict === "paired";
@@ -184,7 +184,7 @@ describe("remergePairRepairGate logic", () => {
 
     const pairing = evaluateCrossRepoPairing({
       repos,
-      landed: landed.reduce((acc, id) => ({ ...acc, [id]: true }), {})
+      landed: landed.reduce((acc, id) => { acc[id] = true; return acc; }, {})
     });
 
     const upgraded = pairing.ok && pairing.verdict === "paired";

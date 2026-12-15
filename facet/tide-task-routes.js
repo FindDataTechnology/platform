@@ -36,6 +36,8 @@ export const TASK_DETAIL_ROUTE = "/api/tide/tasks/:id";
 export const TASK_CANCEL_ROUTE = "/api/tide/tasks/:id/cancel";
 export const TASK_ASK_ROUTE = "/api/tide/tasks/:id/ask";
 export const TASK_LANES_ROUTE = "/api/tide/lanes";
+/** Session-level rows for the multi-agent grid (facet-multi-agent-surface). */
+export const TASK_SESSIONS_ROUTE = "/api/tide/sessions";
 
 /** A lane has no live work when every card is in one of these. */
 export const TERMINAL_TASK_STATES = Object.freeze(["done", "failed", "cancelled"]);
@@ -134,6 +136,70 @@ export function readLastEventAtByTask(db) {
 }
 
 /**
+ * Session-level lanes for the multi-agent grid (facet-multi-agent-surface A 层
+ * 接线): one row per LIVE segment session, shaped as multi-agent-model.ts's
+ * AgentSessionLane. Pure over injected rows; a closed session_budget row is
+ * not live and never appears.
+ *
+ * agent/role come from the latest task.claimed detail of the same task — the
+ * same provenance the board's task detail shows, so the grid and the detail
+ * never disagree about who is running.
+ */
+export function buildSessionLanes({ sessions = [], claimedByTask = {}, startedAtByTask = {}, now = Date.now() } = {}) {
+  const lanes = [];
+  for (const s of Array.isArray(sessions) ? sessions : []) {
+    const taskId = typeof s.taskId === "string" && s.taskId.trim() ? s.taskId.trim() : null;
+    if (!taskId || !s.sessionId) continue;
+    const claim = claimedByTask[taskId] ?? {};
+    lanes.push({
+      sessionId: s.sessionId,
+      taskId,
+      changeId: s.changeId ?? null,
+      agent: claim.agent ?? s.agent ?? null,
+      harness: claim.harness ?? null,
+      role: claim.role ?? null,
+      status: "running",
+      alive: true,
+      startedAt: startedAtByTask[taskId] ?? s.openedAt ?? null,
+    });
+  }
+  return { ok: true, sessions: lanes, sampledAt: now };
+}
+
+/** Live session rows + their tasks' latest claim/start evidence — one query each. */
+export function readLiveSessions(db) {
+  const sessions = db
+    .prepare(
+      `SELECT sb.session_id AS sessionId, sb.task_id AS taskId, sb.agent, sb.opened_at AS openedAt, t.change_id AS changeId
+         FROM session_budget sb LEFT JOIN task_ledger t ON t.task_id = sb.task_id
+        WHERE sb.closed_at IS NULL`,
+    )
+    .all();
+  const claimedByTask = {};
+  for (const r of db
+    .prepare(
+      `SELECT e.task_id, e.detail FROM task_events e
+         JOIN (SELECT task_id, MAX(id) AS mid FROM task_events WHERE kind='task.claimed' GROUP BY task_id) m
+           ON e.id = m.mid`,
+    )
+    .all()) {
+    try {
+      const d = JSON.parse(r.detail ?? "{}");
+      claimedByTask[r.task_id] = { agent: d.agent ?? null, role: d.role ?? null, harness: d.harness ?? null };
+    } catch { /* malformed detail is not a readable claim */ }
+  }
+  const startedAtByTask = {};
+  for (const r of db
+    .prepare(
+      `SELECT e.task_id, MIN(e.at) AS at FROM task_events e WHERE e.kind='task.claimed' GROUP BY e.task_id`,
+    )
+    .all()) {
+    if (typeof r.at === "number") startedAtByTask[r.task_id] = r.at;
+  }
+  return { sessions, claimedByTask, startedAtByTask };
+}
+
+/**
  * Mount the task detail/action/lane face.
  *
  * Reads mount in BOTH postures (anonymous → 401, like the overview face).
@@ -167,6 +233,28 @@ export function registerTideTaskRoutes(app, {
 
   app.options(TASK_DETAIL_ROUTE, (_req, res) => { corsRead(res); res.sendStatus(204); });
   app.options(TASK_LANES_ROUTE, (_req, res) => { corsRead(res); res.sendStatus(204); });
+  app.options(TASK_SESSIONS_ROUTE, (_req, res) => { corsRead(res); res.sendStatus(204); });
+
+  // ── GET /api/tide/sessions ─────────────────────────────────────────────────
+  // 会话级活行（多智能体网格的数据源）：一行 = 一段活会话；agent/role 取自同
+  // task 的最新 claim（与卡详情同源，不另造）。
+  app.get(TASK_SESSIONS_ROUTE, (req, res) => {
+    corsRead(res);
+    const user = resolveUser(req);
+    if (!user) { res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" }); return; }
+    if (dbFile && !existsSync(dbFile)) { ledgerMissing(res); return; }
+    let db = null;
+    try {
+      const Database = require("better-sqlite3");
+      db = new Database(dbFile, { readonly: true, fileMustExist: true });
+      res.json(buildSessionLanes({ ...readLiveSessions(db), now: Date.now() }));
+    } catch (err) {
+      console.error("[tide-sessions] read failed:", err?.message ?? err);
+      fail(res, 503, "tide_db_unreadable", "台账不可读", String(err?.message ?? err).slice(0, 200));
+    } finally {
+      try { db?.close(); } catch { /* read-only */ }
+    }
+  });
 
   // ── GET /api/tide/tasks/:id ────────────────────────────────────────────────
   app.get(TASK_DETAIL_ROUTE, (req, res) => {

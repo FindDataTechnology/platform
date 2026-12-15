@@ -2374,7 +2374,9 @@
       "configSmart": "(niveau smart de ce harness)",
       "configSave": "Enregistrer",
       "configNotInstalled": "Ce harness n'est pas installé sur cet hôte — l'enregistrement sans effet",
-      "evidence": "Preuves"
+      "evidence": "Preuves",
+      "tabAgents": "Agents",
+      "agentsTitle": "Sessions actives (grille multi-agents)"
     },
     "board": {
       "waveTitle": "Ouvrir une vague (vers des workers ACP)",
