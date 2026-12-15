@@ -616,7 +616,9 @@ const SCRUBS = [
   ["scripts/test-blueprint-judge.mjs", "cheap-1", "runner-a", 3],
   // Same change: the legacy single-runner seed's default id is a node name in
   // our fleet; a self-hosted install should see a neutral default.
-  ["gateway/packs.js", 'AGENT_SERVING_DEFAULT_RUNNER_ID \\|\\| "cheap-1"', 'AGENT_SERVING_DEFAULT_RUNNER_ID || "default-runner"', 1],
+  // facet-market-boundary 1.1 把实现搬进 packages/facet-market/（shim 化后
+  // gateway/packs.js 只剩 re-export 无此串）；scrub 目标随实现搬家。
+  ["packages/facet-market/src/packs.js", 'AGENT_SERVING_DEFAULT_RUNNER_ID \\|\\| "cheap-1"', 'AGENT_SERVING_DEFAULT_RUNNER_ID || "default-runner"', 1],
   [
     "Dockerfile",
     "is a 4GB machine that ALSO runs the production pod:",
