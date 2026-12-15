@@ -41,11 +41,42 @@ tasks:
         command: node --test facet/web/src/session-timeline.test.mjs
         note: "接力时间线判据：同一 task 的两段会话 + 中间 task.harness_escalated 事件 → 两段 + 中间标注「换人」；rework 事件标注「回炉」；单段会话只出单段无标注；事件序即时间线序（乱序输入按 at 排序）。"
     cls: codeable
+  - id: "1.4"
+    kind: implement
+    role: tide-implementer
+    change: facet-multi-agent-surface
+    needs: ["1.2"]
+    harness: claude
+    files:
+      - web/src/components/chat-kit/InstrumentedShell.tsx
+      - web/src/components/chat-kit/telemetry.ts
+      - web/src/components/chat-kit/telemetry.test.mjs
+    acceptance:
+      - id: telemetry-pure-and-shell
+        kind: command-succeeds
+        command: node --test web/src/components/chat-kit/telemetry.test.mjs
+        note: "组件库埋点判据（用户指示「给组件库加 verify 优化、埋点能力」；形态参照 gstack browse-audit.jsonl：每动作记 ts/cmd/args/durationMs/status）：createComponentTelemetry({sink, now}) 返回 record(event) 且事件形状固定 {component, action, durationMs, status, at}；InstrumentedShell 包裹子组件后渲染零差异（快照对比），事件随交互写入 sink；负例：sink 抛错不影响渲染（遥测永不阻断 UI）；TIDE_UI_TELEMETRY=off 时零事件（字节等价开关）。"
+    cls: codeable
+  - id: "1.5"
+    kind: implement
+    role: tide-implementer
+    change: facet-multi-agent-surface
+    needs: ["1.2", "1.4"]
+    harness: claude
+    files:
+      - facet/web/src/self-verify-panel.ts
+      - facet/web/src/self-verify-panel.test.mjs
+    acceptance:
+      - id: self-verify-panel-pure
+        kind: command-succeeds
+        command: node --test facet/web/src/self-verify-panel.test.mjs
+        note: "组件库自检面判据（用户指示「给组件库加 verify 优化」；参照 superpowers verification-before-completion：证据先于断言）：buildSelfVerifyReport(telemetryEvents + lanes) → 每组件读数的 {mounted, interactions, errors, emptyStatesShown, lastSeenAt}；零事件组件显式列『未观测』而非缺席（没读数=没读者，不是好）；Markdown/JSON 双渲染且字段一致。"
+    cls: codeable
   - id: "2.1"
     kind: review
     role: tide-reviewer
     change: facet-multi-agent-surface
-    needs: ["1.1", "1.2", "1.3"]
+    needs: ["1.1", "1.2", "1.3", "1.4", "1.5"]
     files: []
     acceptance:
       - id: reviewed
@@ -56,11 +87,11 @@ tasks:
     kind: verify
     role: tide-verifier
     change: facet-multi-agent-surface
-    needs: ["1.1", "1.2", "1.3"]
+    needs: ["1.1", "1.2", "1.3", "1.4", "1.5"]
     files: []
     acceptance:
       - id: three-layers-hold
         kind: command-succeeds
-        command: bash -c 'node --test facet/web/src/multi-agent-model.test.mjs && node --test facet/web/src/multi-agent-grid.test.mjs && node --test facet/web/src/session-timeline.test.mjs'
-        note: "三层端到端：网格模型 + 空态 + 接力时间线三面同绿。"
+        command: bash -c 'node --test facet/web/src/multi-agent-model.test.mjs && node --test facet/web/src/multi-agent-grid.test.mjs && node --test facet/web/src/session-timeline.test.mjs && node --test web/src/components/chat-kit/telemetry.test.mjs && node --test facet/web/src/self-verify-panel.test.mjs'
+        note: "五层端到端：网格模型 + 空态 + 接力时间线 + 组件埋点 + 自检面板同绿。"
     cls: codeable
