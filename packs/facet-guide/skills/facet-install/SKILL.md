@@ -73,3 +73,25 @@ pack manifest 可声明 `harnessCompat`：
 - 装是**版本快照**，不产生订阅、不推更新。
 - 不在协作分支上盲装后 commit；装只落 harness 技能目录，不进代码仓。
 - 要 MCP 真连接，还需 `facet connect`（见 facet-connect）。
+
+## Input
+
+- **参数缺省**：`<packRef>` 必给；`--target` 未提供时自动发现本机 harness（命中一个就用，多个列出让用户选，一个都没有回落 `claude-code`）。
+- **歧义**：用户说「装那个数据套件」没给 packRef——先 `facet list` / `facet search` 列候选让用户点名，多个候选不猜；装哪一版以市场 manifest 为准。
+
+## Handle states
+
+- **If doctor 报两把键没配好**：先 `facet provider` / `facet key provision` 备模型凭证、`facet connect` 铸工具面键，再装。
+- **If target 在 manifest `unsupported`**：拒绝安装且不写任何字节——把兼容目标列表报给用户，不硬绕。
+- **If 装完 MCP 工具静默不可见（qwen）**：审批门在 qwen 自己的存储——执行 `qwen mcp approve <server-name>`，文件侧改不了。
+- **If 装完 MCP 仍连不上**：铸键与写配置是两步——`facet connect` 铸键、`--write-mcp` 写配置，缺哪步补哪步。
+
+## Output
+
+- **完成后报告**：`facet install --json` 结构化结果要点（packId / version / target / written[] / skippedKinds[] / mcp[]），并给 `facet packs` 核对命令。
+- **失败时**：报拒绝或落位失败原因，给 `facet harness matrix` / `facet doctor --target` 的下一条命令。
+
+## Entry types
+
+- **Vague / 模糊进入**：用户说「给我装个 facet 包」没点名——`facet list --line` / `facet search` 列候选，等用户点名再装。
+- **Explicit / 明确点名**：用户说了 packRef 或「facet install <packRef>」——先 matrix / doctor 验兼容再执行。

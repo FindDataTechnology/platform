@@ -57,3 +57,30 @@ facet connect --clear    # 清本地键
 ## 装完即用
 
 MCP 配置写好后，本会话就有 `mcp__facet__*`（或 registry 暴露）的工具——按工具描述调即可，不必自己拼 HTTP。
+
+## Input
+
+- **参数缺省**：`--key` 省略时打开铸造页从 stdin 读键（TTY 交互）；`--registry` 未提供时用默认 registry 做 liveness 校验；`--no-open` 缺省关（无交互环境记得带上）。
+- **歧义**：用户说「连 facet」但没说铸新键还是用已有键——先 `facet connect --show` 看本地是否已有 wgk-，有则只验证活，没有再铸；多个 registry 候选时问用户，不猜。
+
+## Handle states
+
+- **If doctor 报 wgk- 键没铸**：跑 `facet connect`（或 `--key wgk-…` 无交互粘贴）铸键并验活。
+- **If 键已存但 MCP 工具调不到**：键只是存了、没写进 harness——走 `facet install/auth --write-mcp`（见上节），不是再铸一次键。
+- **If 拿 sk- 来连 MCP**：sk- 是模型键，与 wgk- 不同域不可互换；用 connect 重铸 wgk-。
+
+## Output
+
+- **完成后报告**：键已验活、落 `~/.facet/credentials.json`（0600），列出 `facet connect --show` 的掩码键与可见 server；MCP 是否已写进 harness 要单说（那是 install/auth 的动作）。
+- **失败时**：报 liveness 校验失败或键无效，给重跑 `facet connect --key` 或换 `--registry` 的路径。
+
+## Guardrails
+
+- 不把 wgk-（工具面键）与 sk-（模型键）混用互换。
+- 不把「键已铸」当成「MCP 已接」——写进 harness 是 install/auth 的 `--write-mcp` 动作。
+- 不在报告里贴键明文——`--show` 只给掩码。
+
+## Entry types
+
+- **Vague / 模糊进入**：用户说「帮我把 facet 工具接进来」没点名——先 doctor 分辨键没铸还是没写进 harness，再走对应那一步。
+- **Explicit / 明确点名**：用户说了 `facet connect` 或「铸调用键」——直接执行铸键与验活。

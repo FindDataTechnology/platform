@@ -45,3 +45,30 @@ facet harness unset --default                 # 清除某层
 - 这一层配的是**agent 名**；`facet chat --harness` 收的是运行线 `dsh|acp`——两者同名不同义，别把 `--harness doubao` 写进 chat（见 facet-chat）。
 - chat / tide 派发都走这条解析——设了 default=doubao，不带 `--harness` 就用豆包。
 - 配置落 `~/.facet/harness.json`（0600）。
+
+## Input
+
+- **参数缺省**：`set-default <name>` 动全局层；`--pack` / `--agent` 未提供时只改全局层；name 缺省时不猜，`facet harness list` 先列三层有效值与来源。
+- **歧义**：用户说「用豆包」但没说哪一层（全局 / 某 pack / 某 agent）——先 `facet harness list` 看现状，多个层候选时问用户要设哪层，不要替所有层都设。
+
+## Handle states
+
+- **If doctor 说未发现 harness**：先装 harness（见 facet-install）再回来配，本技能不改安装面。
+- **If set 的名字不在 catalog 已知集**：会被拒绝并列出可选项——从列表里选，不手拼名字。
+- **If 配完 chat 仍用错 agent**：核对解析序里更具体的层（显式 `--harness` > agent 级 > pack 级 > 全局），`facet harness list` 看每层来源。
+
+## Output
+
+- **完成后报告**：`facet harness list` 的三层有效值 + 来源（哪一层是谁设的），并说明「不带 `--harness` 跑 `facet chat` 即用新默认」。
+- **失败时**：报拒绝原因（未知名 / 目标不存在），给 `facet harness matrix` 或 catalog 可选集。
+
+## Guardrails
+
+- 这层配的是 agent 名；`facet chat --harness` 收的是运行线 `dsh|acp`——不把 `--harness doubao` 写进 chat。
+- 不绕过 `facet harness` 手改 `~/.facet/harness.json`（0600）。
+- 不在没跑 `facet harness list` 前断言当前生效值。
+
+## Entry types
+
+- **Vague / 模糊进入**：用户说「换豆包跑」没说哪层——从 `facet harness list` 现状推断，优先全局默认并报告影响的层。
+- **Explicit / 明确点名**：用户说了「给 pack X 配 qwen」「按 agent 指定」——按点名层执行 `facet harness set --pack/--agent`。

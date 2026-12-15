@@ -88,6 +88,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { classifyOpenTasks } from "./tide-task-classify.mjs";
 import { assertRepoDispatchable } from "./tide-repo-inflight.mjs";
+import { parseChangeStoryDeclaration } from "../lib/blueprint-rules.js";
 // The task plan (tasks.yaml) contract: one validator shared with the tests, plus
 // the card-spec mapping (plan task id → `bl-<change>--<id>`).
 import {
@@ -3514,15 +3515,37 @@ for (const change of changeList) {
     // change stayed un-verified while its tests were green (measured
     // 2026-12-14, tide-blueprint-evidence: 19 declared scenarios, card had 1).
     let storyScenarios = [];
+    let proposalStories = [];
+    let storyNone = false;
     try {
-      const { readAcceptanceDecl, validateAcceptanceDecl } = await import("../lib/story-evidence-decl.js");
+      const { readAcceptanceDecl, validateAcceptanceDecl, checkScenarioCoverage, checkNarrativeDrift } = await import("./lib/story-evidence-decl.js");
       const decl = readAcceptanceDecl(changeDir);
-      if (decl.ok && decl.scenarios.length > 0) {
+      // Coverage & drift checks run even with ZERO declared scenarios: a change
+      // that names a story in proposal.md but declares nothing in acceptance.yaml
+      // is exactly the debt this check exists to surface (all scenarios missing).
+      const proposalPath = path.join(changeDir, "proposal.md");
+      let proposalText = "";
+      try { proposalText = readFileSync(proposalPath, "utf8"); } catch { /* no proposal = no narrative */ }
+      const declParse = parseChangeStoryDeclaration(proposalText);
+      proposalStories = declParse.stories ?? [];
+      storyNone = declParse.storyNone ?? false;
+      let blueprints = [];
+      // Blueprints load whenever a story is named, not only when scenarios are
+      // declared — the zero-declaration case is exactly the debt to name.
+      if (decl.ok && (decl.scenarios.length > 0 || proposalStories.length > 0)) {
         const { loadBlueprints } = await import("../scripts/check-product-blueprint.mjs");
-        const blueprints = loadBlueprints(repoRoot).map((b) => ({ product: b.product ?? b.rel, doc: b.doc }));
+        blueprints = loadBlueprints(repoRoot).map((b) => ({ product: b.product ?? b.rel, doc: b.doc }));
         const v = validateAcceptanceDecl({ changeId: change, scenarios: decl.scenarios, blueprints });
         if (v.ok) storyScenarios = decl.scenarios.map(({ story: _s, scenario: _c, ...rest }) => rest);
         else console.error(`[tide-run-backlog] ${change}: acceptance.yaml 引用无效（plan 路径）——不并入场景判据`);
+      }
+      if (proposalStories.length > 0) {
+        // warn-level, never blocking the dispatch: same calibration as the
+        // gate's judge_file_undeclared note (proposal: warn 不阻塞).
+        const cov = checkScenarioCoverage({ changeId: change, proposalStories, acceptanceDecl: decl.ok ? decl : { ok: true, scenarios: [] }, blueprints });
+        for (const w of cov.warnings) console.warn(`[tide-run-backlog] ${change}: ${w.code} ${w.path}: ${w.message}`);
+        const drift = checkNarrativeDrift({ changeId: change, proposalStories, acceptanceDecl: decl.ok ? decl : { ok: true, scenarios: [] }, storyNone });
+        for (const w of drift.warnings) console.warn(`[tide-run-backlog] ${change}: ${w.code} ${w.path}: ${w.message}`);
       }
     } catch (err) {
       console.error(`[tide-run-backlog] ${change}: acceptance 声明读取失败（plan 路径）——按无声明继续（${err?.message ?? err}）`);
@@ -3628,17 +3651,30 @@ for (const change of changeList) {
   // declare which blueprint scenarios its acceptance covers. The dotted ids
   // (`<story>.<scenario>`) are the WHOLE contract with lib/story-verdict.js's
   // evidenceFromGate — without them every story stays ready forever.
+  let proposalStories = [];
+  let storyNone = false;
   try {
-    const { readAcceptanceDecl, validateAcceptanceDecl } = await import("../lib/story-evidence-decl.js");
+    const { readAcceptanceDecl, validateAcceptanceDecl, checkScenarioCoverage, checkNarrativeDrift } = await import("./lib/story-evidence-decl.js");
     const decl = readAcceptanceDecl(changeDir);
     if (!decl.ok) {
       console.error(`[tide-run-backlog] ${change}: acceptance.yaml 无效——不派发`);
       for (const e of decl.errors) console.error(`  ${e.code} ${e.path}: ${e.message}`);
       continue;
     }
-    if (decl.scenarios.length > 0) {
+    // Coverage & drift checks run even with ZERO declared scenarios (the
+    // "story named, nothing declared" debt is the point). warn-level only.
+    const proposalPath = path.join(changeDir, "proposal.md");
+    let proposalText = "";
+    try { proposalText = readFileSync(proposalPath, "utf8"); } catch { /* no proposal = no narrative */ }
+    const declParse = parseChangeStoryDeclaration(proposalText);
+    proposalStories = declParse.stories ?? [];
+    storyNone = declParse.storyNone ?? false;
+    let blueprints = [];
+    if (decl.scenarios.length > 0 || proposalStories.length > 0) {
       const { loadBlueprints } = await import("../scripts/check-product-blueprint.mjs");
-      const blueprints = loadBlueprints(repoRoot).map((b) => ({ product: b.product ?? b.rel, doc: b.doc }));
+      blueprints = loadBlueprints(repoRoot).map((b) => ({ product: b.product ?? b.rel, doc: b.doc }));
+    }
+    if (decl.scenarios.length > 0) {
       const v = validateAcceptanceDecl({ changeId: change, scenarios: decl.scenarios, blueprints });
       if (!v.ok) {
         console.error(`[tide-run-backlog] ${change}: acceptance.yaml 引用无效——不派发`);
@@ -3647,6 +3683,12 @@ for (const change of changeList) {
       }
       acceptance.push(...decl.scenarios.map(({ story: _s, scenario: _c, ...rest }) => rest));
       console.log(`[tide-run-backlog] ${change}: +${decl.scenarios.length} 条故事场景证据（${decl.scenarios.map((s) => s.id).join(", ")}）`);
+    }
+    if (proposalStories.length > 0) {
+      const cov = checkScenarioCoverage({ changeId: change, proposalStories, acceptanceDecl: decl, blueprints });
+      for (const w of cov.warnings) console.warn(`[tide-run-backlog] ${change}: ${w.code} ${w.path}: ${w.message}`);
+      const drift = checkNarrativeDrift({ changeId: change, proposalStories, acceptanceDecl: decl, storyNone });
+      for (const w of drift.warnings) console.warn(`[tide-run-backlog] ${change}: ${w.code} ${w.path}: ${w.message}`);
     }
   } catch (err) {
     console.error(`[tide-run-backlog] ${change}: acceptance 声明读取失败——按无声明继续（${err?.message ?? err}）`);
@@ -3695,7 +3737,12 @@ for (const change of changeList) {
     const taskId = `bl-${change}`;
     // The worker runs IN `runCwd` (cwdForTask below returns it for a single-repo
     // card); record that on the card so `tide ask` can land there without --cwd.
-    const card = cardFor(taskId, repoRoot, branch, baseSha, { runCwd });
+    // Ledger `repo` parks on the CANONICAL tree, never the lane worktree
+  // (ledger-repo-repoint 1.2): worktrees are ephemeral (collected = removed),
+  // and rows frozen at "-wt" make every later regate/acceptance judge a dead
+  // directory. The lane still runs in runCwd; repo is the durable anchor.
+  const canonicalRepo = repoRoot.endsWith("-wt") ? REPO_ROOT : repoRoot;
+  const card = cardFor(taskId, canonicalRepo, branch, baseSha, { runCwd });
     // A lane role is a property of the CARD — `taskRoleOf` reads it back at
     // dispatch, and the claim row is written from it. Without this a legacy
     // `--role steward` round ran as tide-steward but claimed `worker`, so the

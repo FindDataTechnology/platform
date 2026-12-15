@@ -47,8 +47,27 @@ runCwd: …/paas-facet-components-wt · 事件: 共 11 条（--all 看全量）
 - 看到 `ready` 以为能合——它只说明这一轮跑完了。
 - 拿 `--json` 当人读面——它给脚本；默认格式已经带 change 名与下一步。
 
-## 失败了怎么办
-- `no task <id>`：`tide list --all` 找真实 taskId（行尾括号那个）。
-- 什么都显示不出来：该波次没任务，或 `--wave` 写错；`tide status --all` 核对。
-- 台账不在默认位置：加 `--db <path>`（默认 `~/.facet/tide.db`）。
+## Input
+- **参数缺省**：`tide status` 默认只列最近 10 个波次；`--all` 看全部。`tide list` 需 `--wave <id>`——缺省时从 `tide status` 输出取最近一个波次。`tide show <taskId>` 的 taskId 可从 `tide list --wave <id>` 行尾括号取。
+- **歧义**：多个波次同时 active 且用户没指明——列出 active 波次让用户选，不要猜。
+
+## Handle states
+- **If gate pass**: 报告「可以合」，走 tide-merge。
+- **If gate unknown / block**: 报告「不能合」，`tide show` 下钻看证据；下一步是 `tide ask`。
+- **If 未判 (running/ready)**: 报告「还在跑」，建议 `tide status` 轮询，别催合并。
+- **If no task <id>**: `tide list --all` 找真实 taskId。
+
+## Output
+- **正常**: 报告波次状态（change 名 / 卡数 / 状态 / wave id），关键卡 gate 人话，「下一步：能合/不能合/未判」。
+- **数据不足**: 报告「判不出」，说明缺什么（缺 gate 证据 / 缺 file-whitelist / 缺 ci），给补证据路径。
+
+## Guardrails
+- 不把 `ready` 当 `pass`——只有 gate: pass 算数。
+- 不用 `--json` 当人读面——它给脚本。
+- 不把 worker 自述当交付——只在台账里看 gate。
+
+## Entry types
+- **Vague / 模糊**: 用户说「tide 跑到哪了」「这波收了没」——从最近波次推断。
+- **Explicit / 明确点名**: 用户说「show bl-facet-components」「list 波次 backlog-…」——直接执行。
+
 内部判定/flag 全表见 references/gate-verdicts.md（agent 用）。harness 选择与陷阱见同包 `tide-dispatch` 的 `harness-matrix.md`（agent 用）。

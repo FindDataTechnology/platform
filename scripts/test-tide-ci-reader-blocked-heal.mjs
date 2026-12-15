@@ -43,6 +43,9 @@ test("reader re-judge set: ready + ci-only-blocked + queued-skip_ci_pending（�
   const check = new Database(dbFile, { readonly: true });
   const ids = judgeableTaskIds(check).map((r) => r.task_id).sort();
   check.close();
-  assert.deepEqual(ids, ["bl-ci-only", "bl-queued-ci-wait", "bl-ready"]);
+  // bl-needs-rework (stale acceptance-only verdict, at=1 → age >> 30min) joins
+  // the stale-verdict face (2026-12-15): 2/3 sampled such blocks re-judged pass
+  // on the spot — frozen verdicts must not zombie a change's needs chain.
+  assert.deepEqual(ids, ["bl-ci-only", "bl-needs-rework", "bl-queued-ci-wait", "bl-ready"]);
   rmSync(dir, { recursive: true, force: true });
 });

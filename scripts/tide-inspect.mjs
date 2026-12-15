@@ -30,6 +30,11 @@ import os from "node:os";
 import path from "node:path";
 import { completeTask, configureWaveLedgerDb } from "../lib/wave-ledger.js";
 
+// Story decl coverage imports (for the periodic scan of undeclared scenarios / drift)
+import { checkScenarioCoverage, checkNarrativeDrift, readAcceptanceDecl } from "./lib/story-evidence-decl.js";
+import { parseChangeStoryDeclaration } from "../lib/blueprint-rules.js";
+import { loadBlueprints } from "./check-product-blueprint.mjs";
+
 const DB = process.env.TIDE_DB || path.join(os.homedir(), ".facet", "tide.db");
 const argv = process.argv.slice(2);
 const apply = argv.includes("--apply");
@@ -346,9 +351,47 @@ function main() {
   const probe = runBoardProbe({ db: DB, now });
   const nodeLeases = staleNodeLeases({ now });
 
+  // ── story declaration coverage scan (warn-level, report-only) ────────────
+  // Scans all non-archived openspec changes for: scenarios declared in blueprint
+  // but absent from acceptance.yaml (coverage gap), and proposal stories absent
+  // from acceptance.yaml (narrative drift). warn-level only — never blocks.
+  const repoRoot = path.resolve(path.dirname(path.dirname(fileURLToPath(import.meta.url))));
+  const openspecChangesDir = path.join(repoRoot, "openspec", "changes");
+  const storyDeclCoverage = [];
+  if (existsSync(openspecChangesDir)) {
+    try {
+      const blueprints = loadBlueprints(repoRoot).map((b) => ({ product: b.product ?? b.rel, doc: b.doc }));
+      for (const entry of readdirSync(openspecChangesDir, { withFileTypes: true })) {
+        if (!entry.isDirectory() || entry.name === "archive") continue;
+        const changeId = entry.name;
+        const changeDir = path.join(openspecChangesDir, changeId);
+        // Read proposal.md stories
+        let proposalText = "";
+        try { proposalText = readFileSync(path.join(changeDir, "proposal.md"), "utf8"); } catch { /* no proposal */ }
+        const declParse = parseChangeStoryDeclaration(proposalText);
+        const proposalStories = declParse.stories ?? [];
+        const storyNone = declParse.storyNone ?? false;
+        if (proposalStories.length === 0) continue;
+        // Read acceptance.yaml
+        const decl = readAcceptanceDecl(changeDir);
+        if (!decl.ok) continue;
+        // Coverage
+        const cov = checkScenarioCoverage({ changeId, proposalStories, acceptanceDecl: decl, blueprints });
+        // Drift
+        const drift = checkNarrativeDrift({ changeId, proposalStories, acceptanceDecl: decl, storyNone });
+        if (cov.warnings.length > 0 || drift.warnings.length > 0) {
+          storyDeclCoverage.push({ changeId, coverageWarnings: cov.warnings, driftWarnings: drift.warnings });
+        }
+      }
+    } catch (err) {
+      // Scan is report-only; a read failure is not an inspection failure.
+      storyDeclCoverage.push({ error: String(err?.message ?? err) });
+    }
+  }
+
   if (!apply) {
     if (asJson) {
-      console.log(JSON.stringify({ db: DB, graceMs, apply, runningCards: runningCards.length, openSessions: budgetRows.length, ...plan, legacySupersede, boardProbe: probe, nodeLeases }, null, 2));
+      console.log(JSON.stringify({ db: DB, graceMs, apply, runningCards: runningCards.length, openSessions: budgetRows.length, ...plan, legacySupersede, boardProbe: probe, nodeLeases, storyDeclCoverage }, null, 2));
     } else {
       console.log(`tide inspect${plan.reclaim.length || plan.closeBudget.length || plan.reclaimStaleOffered.length || legacySupersede.length || plan.overCeiling ? "" : " (clean)"}: running=${runningCards.length} sessions=${budgetRows.length} reclaim=${plan.reclaim.length} budget-leak=${plan.closeBudget.length} legacy-supersede=${legacySupersede.length} over-ceiling=${plan.overCeiling ? plan.overCeiling.over : 0}${plan.reclaim.length || plan.closeBudget.length || plan.reclaimStaleOffered.length || legacySupersede.length || plan.overCeiling ? " [report-only; --apply to heal]" : ""}`);
       for (const r of plan.reclaim) console.log(`  ✗ orphan-runner ${r.taskId}（${Math.round(r.ageMs / 1000)}s 无 runner）`);
@@ -359,6 +402,11 @@ function main() {
       if (plan.overCeiling) console.log(`  ✗ over-ceiling live=${plan.overCeiling.liveSessions} > maxLive=${plan.overCeiling.maxLive}（活会话越限，只报不治）`);
       for (const n of nodeLeases.stale) console.log(`  ✗ node-lease ${n.name} 心跳龄期 ${Math.round(n.ageMs / 1000)}s（kubelet 可能已死而 Ready 仍 True）`);
       if (probe && !probe.ok) console.log(`  ✗ board-probe rc=${probe.rc}${probe.failedFaces.length ? ` faces=${probe.failedFaces.join(",")}` : ""}${probe.error ? ` — ${probe.error}` : ""}（人看板读面探针失败）`);
+      for (const gap of storyDeclCoverage) {
+        if (gap.error) { console.log(`  ✗ story-decl-scan error: ${gap.error}`); continue; }
+        for (const w of gap.coverageWarnings) console.log(`  ✗ story-coverage ${gap.changeId}: ${w.message}`);
+        for (const w of gap.driftWarnings) console.log(`  ✗ story-drift ${gap.changeId}: ${w.message}`);
+      }
     }
     return plan.reclaim.length || plan.closeBudget.length || plan.reclaimStaleOffered.length || (plan.staleEvidence ?? []).length || legacySupersede.length || plan.overCeiling || nodeLeases.stale.length || (probe && !probe.ok) ? 1 : 0;
   }

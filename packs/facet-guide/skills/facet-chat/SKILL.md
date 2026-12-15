@@ -72,3 +72,24 @@ facet harness unset --default        # 还原成内建 dsh
 
 - 会话状态落 `~/.facet/chat`，不进代码仓。
 - 带 `--pack` 时 persona+技能+MCP 会物化并注入 ACP 会话；MCP 真接入取决于 harness（claude 收 HTTP MCP，doubao 只 stdio→跳过）。
+
+## Input
+
+- **参数缺省**：`--prompt` 省略时在 TTY 上进 REPL；`--harness` 未提供时按解析序推断（显式 > agent 级 > pack 级 > 全局默认 > 内建 dsh）；`--work` 缺省 `~/.facet/chat/workspace`。
+- **歧义**：用户没说用哪个 agent 且三层配置都空 → 用内建 dsh 并在报告里说明；多个 ACP agent 可选时问用户要点名哪个，不猜。
+
+## Handle states
+
+- **If doctor 报键没铸**：先走 facet-connect 铸 wgk-，或 `facet provider` / `facet key provision` 备好模型凭证，再回来跑 chat。
+- **If `--harness acp` 起不来**（exit 1 / No session started）：`facet harness list` 核对是否已设默认 agent，或改用内建 dsh 先跑通。
+- **If doctor 全 ✓**：直接 `facet chat --prompt "..."` 开跑。
+
+## Output
+
+- **完成后报告**：回合结果摘要（stopReason / harness / model / sessionId）；带 `--json` 时把结构化结果原样交给分发器。
+- **失败时**：报 doctor / harness / 凭证哪一环断了，给下一条该跑的命令（如 `facet harness set-default <name>`）。
+
+## Entry types
+
+- **Vague / 模糊进入**：用户说「用 facet 聊一句」「本地跑一轮」没点名——先 `facet doctor`，用解析出的默认 harness 跑 `--prompt` 单轮。
+- **Explicit / 明确点名**：用户说了 `facet chat` 或带 `--pack/--harness/--resume` 的具体形态——照点名执行。

@@ -882,6 +882,21 @@ export function batchChangesArg(batch) {
 }
 
 /**
+ * 批 lane 的 argv（每批恰一次 spawnLane 的唯一构造点）：`--changes` 带全批、
+ * `--harness` 取批级决策（b.harness，卡级 declared 已并入），批 harness 缺省
+ * 才落轮级。抽成纯函数让「每批一次 lane 调用」在测试里可直接钉住。
+ */
+export function batchLaneArgs(batch, { harness, wt, slug, fleetTag }) {
+  return [
+    "scripts/tide-run-backlog.mjs",
+    "--changes", batchChangesArg(batch),
+    "--harness", batch.harness ?? harness,
+    "--fleet", `drive-batch-${slug}-${fleetTag}`,
+    "--repo", wt, "--cwd", wt, "--allow-in-flight",
+  ];
+}
+
+/**
  * 判活 pgrep 模式：兼容单卡 `tide-run-backlog.mjs --changes ${changeId}`（历史
  * 形态，scripts/test-tide-drive.mjs 的源匹配钉住此字面量）与批 lane
  * `--changes a,b,c` —— change id 必须是 `--changes ` 后的逗号分隔 token，
@@ -1605,13 +1620,7 @@ async function main() {
     // 批的工作树按批内第一个 change 命名；slug 只是工作树目录名，批的
     // --changes 由 batchChangesArg 带全（runner 已支持 a,b,c）。
     const { slug, wt } = laneWorktreeFor({ changeId: b.changes[0], changeIds: allChangeIds, exists: existsSync });
-    const laneArgs = [
-      "scripts/tide-run-backlog.mjs",
-      "--changes", batchChangesArg(b),
-      "--harness", b.harness ?? harness,
-      "--fleet", `drive-batch-${slug}-${Date.now().toString(36).slice(-5)}`,
-      "--repo", wt, "--cwd", wt, "--allow-in-flight",
-    ];
+    const laneArgs = batchLaneArgs(b, { harness, wt, slug, fleetTag: Date.now().toString(36).slice(-5) });
     ensureLaneWorktree({ changeId: b.changes[0], wt });
     spawnLane({ laneArgs, wt, slug, label: `batch ${b.changes.join(",")} (${b.harness})` });
   }
@@ -1650,12 +1659,12 @@ function ensureLaneWorktree({ changeId, wt }) {
     try { execFileSync("git", ["-C", wt, "stash", "push", "-q", "-m", "lane-runtime-files", "--", ...dirtyRuntime], { stdio: "ignore", timeout: 30_000 }); } catch { /* best effort */ }
   }
   try {
-    execFileSync("git", ["-C", wt, "fetch", "origin", "integrate/tide", "-q"], { stdio: "ignore", timeout: 60_000 });
+    execFileSync("git", ["-C", wt, "fetch", "origin", "main", "-q"], { stdio: "ignore", timeout: 60_000 });
     // Real merge, not ff-only (12-13 21:05): a lane branch carrying its own
     // delivery commits DIVERGES by design, so ff-only always failed and the
     // lane kept running the worktree's OLD tide-run-backlog.mjs — the model
     // fix was in main while every relaunched lane still died on it.
-    const mergeOnce = () => execFileSync("git", ["-C", wt, "merge", "origin/integrate/tide", "--no-edit", "-q"], { stdio: "ignore", timeout: 120_000 });
+    const mergeOnce = () => execFileSync("git", ["-C", wt, "merge", "origin/main", "--no-edit", "-q"], { stdio: "ignore", timeout: 120_000 });
     try {
       mergeOnce();
     } catch {
@@ -1670,7 +1679,7 @@ function ensureLaneWorktree({ changeId, wt }) {
         .split("\n").filter((l) => l.startsWith("?? ")).map((l) => l.slice(3).trim()).filter(Boolean);
       for (const f of untracked) {
         let inMain = false;
-        try { execFileSync("git", ["-C", wt, "cat-file", "-e", `origin/integrate/tide:${f}`], { stdio: "ignore", timeout: 10_000 }); inMain = true; } catch { /* not in main */ }
+        try { execFileSync("git", ["-C", wt, "cat-file", "-e", `origin/main:${f}`], { stdio: "ignore", timeout: 10_000 }); inMain = true; } catch { /* not in main */ }
         if (inMain) { try { execFileSync("git", ["-C", wt, "clean", "-fdq", "--", f], { stdio: "ignore", timeout: 10_000 }); } catch { /* best effort */ } }
       }
       mergeOnce();
@@ -1682,9 +1691,9 @@ function ensureLaneWorktree({ changeId, wt }) {
     // The lane still runs (its delivery commits may matter), but the
     // staleness must be visible in the drive log and the plan output.
     const behind = (() => {
-      try { return execFileSync("git", ["-C", wt, "rev-list", "--count", "HEAD..origin/integrate/tide"], { encoding: "utf8", timeout: 30_000 }).trim(); } catch { return "?"; }
+      try { return execFileSync("git", ["-C", wt, "rev-list", "--count", "HEAD..origin/main"], { encoding: "utf8", timeout: 30_000 }).trim(); } catch { return "?"; }
     })();
-    console.error(`tide drive: ⚠ worktree ${wt} NOT fast-forwarded (behind ${behind} commit(s)) — the lane runs PINNED OLD CODE. Fix: preserve its dirty files on a branch and reset --hard origin/integrate/tide.`);
+    console.error(`tide drive: ⚠ worktree ${wt} NOT fast-forwarded (behind ${behind} commit(s)) — the lane runs PINNED OLD CODE. Fix: preserve its dirty files on a branch and reset --hard origin/main.`);
   }
 }
 
