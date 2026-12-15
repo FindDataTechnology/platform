@@ -246,23 +246,41 @@ function gh(args, timeout = 60_000) {
   return execFileSync("gh", args, { encoding: "utf8", timeout, maxBuffer: 32 << 20 }).trim();
 }
 
-function newestSnapshot() {
-  // Commit messages carry the gitee base: "snapshot: paas gitee/main <sha> — …"
+/** The snapshots, newest first, that this reader may judge with (cap 6). */
+function recentSnapshots(max = 6) {
   const out = gh(["api", `repos/${REPO_SLUG}/commits?per_page=20`, "--jq", '.[] | "\\(.sha)\\t\\(.commit.message | split("\\n")[0])"']);
+  const snaps = [];
   for (const line of out.split("\n")) {
     const [sha, msg] = line.split("\t");
     if (!sha) continue;
-    // Two message formats exist: the mirror's own "snapshot: paas gitee/main
-    // <sha> — …" and the release repo's "Platform v1.x.y — … (snapshot of
-    // gitee/main <sha>)". The second shipped without this reader noticing
-    // (2026-12-12: reader went blind, CI green never regated). Match either.
     const m = /^snapshot: paas gitee\/main ([0-9a-f]{7,40})/.exec(msg ?? "")
       ?? /\(snapshot of gitee\/main ([0-9a-f]{7,40})\)/.exec(msg ?? "");
     if (/^snapshot: paas gitee\/main /.test(msg ?? "") || m) {
-      return { sha, giteeBase: m?.[1] ?? null, message: msg };
+      snaps.push({ sha, giteeBase: m?.[1] ?? null, message: msg });
+      if (snaps.length >= max) break;
     }
   }
-  return null;
+  return snaps;
+}
+
+/**
+ * Pick the judge snapshot: the newest FULLY GREEN snapshot among the recent
+ * ones, else the newest snapshot (so red handling / rerun guard still runs on
+ * it). 2026-12-15 实测（用户「还是太慢了」）：只认最新快照时，一个 40 分钟
+ * 的 iOS 模拟器 lane（product-tier、与大多数交付文件面不相交）会把全部
+ * 判词冻结一整轮；而上一轮的绿快照在 gitee 基线里就覆盖了这些交付——
+ * 「它的 CI 绿」对基线以下的每个 collection sha 都成立（regate 的
+ * --ci-snapshot 语义原文）。取最近绿快照是同一判据的更早锚点，不是放松。
+ */
+export function chooseJudgeSnapshot(snaps) {
+  if (!snaps.length) return { snap: null, greenIdx: -1, probed: [] };
+  const probed = [];
+  for (let i = 0; i < snaps.length; i++) {
+    const checks = checkRunsOf(snaps[i].sha);
+    probed.push({ ...snaps[i], checks });
+    if (checks.green) return { snap: probed[i], greenIdx: i, probed };
+  }
+  return { snap: probed[0], greenIdx: -1, probed };
 }
 
 function checkRunsOf(sha) {
@@ -484,12 +502,20 @@ function fileJudgeFixes(checks, snap) {
 }
 
 function main() {
-  const snap = newestSnapshot();
-  if (!snap) {
+  const snaps = recentSnapshots();
+  if (!snaps.length) {
     console.error("tide-ci-reader: no snapshot commit found on the public mirror — cannot judge");
     return 2;
   }
-  const checks = checkRunsOf(snap.sha);
+  const picked = chooseJudgeSnapshot(snaps);
+  const snap = picked.snap;
+  const checks = picked.snap.checks;
+  if (picked.greenIdx > 0) {
+    // Visible on purpose: judging an older green snapshot while newer ones are
+    // red/pending is the acceleration — the green one still covers every
+    // delivery in its gitee base (regate --ci-snapshot semantics).
+    console.log(`judge snapshot ${snap.sha.slice(0, 9)} is ${picked.greenIdx} position(s) behind the newest — newer snapshots are red/pending, their verdicts don't cover these cards`);
+  }
   if (asJson) {
     process.stdout.write(JSON.stringify({ snapshot: snap, checks: { total: checks.total, pending: checks.pending.length, failed: checks.failed.length, green: checks.green } }, null, 2) + "\n");
   } else {
@@ -563,6 +589,29 @@ function main() {
   }
   // Configure wave ledger DB to use getTask
   configureWaveLedgerDb(DB);
+  // Snapshot per card: the newest green snapshot whose gitee base contains the
+  // card's delivery anchor. An older green snapshot does NOT cover a delivery
+  // made after its base — that card keeps waiting for a newer green (the
+  // honest side of the acceleration; only base-covered cards ride the older
+  // green). Fallback to the picked snapshot when the anchor is not a local
+  // commit (regate re-resolves and fails loudly, same as before).
+  const greenSnaps = picked.probed.slice(0, picked.greenIdx >= 0 ? picked.greenIdx + 1 : 0);
+  const baseContains = (snap, anchor) => {
+    if (!snap?.giteeBase || !anchor) return false;
+    try {
+      execFileSync("git", ["-C", scriptRepo(), "merge-base", "--is-ancestor", anchor, snap.giteeBase], { stdio: "ignore", timeout: 10_000 });
+      return true;
+    } catch { return false; }
+  };
+  const snapshotForCard = (task) => {
+    const anchor = resolveDeliverySha(task);
+    for (const s of greenSnaps) if (baseContains(s, anchor)) return s.sha;
+    // Not covered by any green snapshot's base: judging it with a snapshot
+    // that does not contain the delivery would be a false pass — leave it
+    // for a later round. When there is no green at all, keep the old path
+    // (newest snapshot; red/pending handling runs upstream).
+    return greenSnaps.length ? null : snap.sha;
+  };
   let pass = 0; let other = 0;
   for (const t of ready) {
     // Get full task with card to access deliverySha and worktree info
@@ -574,7 +623,13 @@ function main() {
     }
     // Tree choice + regate dispatch (tide-reader-judge-right-tree): delivery
     // commit via card field / live lane HEAD / task.delivery_pushed ledger event.
-    const { tree, verdict: v, failed } = handleReadyCard(task, snap.sha);
+    const cardSnap = snapshotForCard(task);
+    if (cardSnap === null) {
+      if (!has("json")) console.log(`  · ${t.task_id}: waiting — delivery is newer than every green snapshot base`);
+      other += 1;
+      continue;
+    }
+    const { tree, verdict: v, failed } = handleReadyCard(task, cardSnap);
     if (!has("json")) console.log(`  · ${t.task_id}: tree=${tree.mode} (${tree.reason})`);
     if (v === null) {
       // Per spec: MUST NOT block when judge tree unreachable
