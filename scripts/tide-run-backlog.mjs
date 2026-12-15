@@ -2621,6 +2621,19 @@ export function findChangeWaveId({ changeId, listWaves, listTaskLedger } = {}) {
  * still finishing, which is exactly the state the attach exists for) and the
  * merge round must never re-dispatch the plan it was dispatched to close.
  */
+/**
+ * Orphaned queued cards to ADOPT into this run's wave (2026-12-15, measured 94
+ * rows): a queued row stranded in a CLOSED wave is invisible to offerQueuedCards
+ * (wave-scoped) and no later run ever visits that wave — the needs chain behind
+ * it can never advance. Adoption re-homes the row into the RUNNING wave so the
+ * existing offer lane can judge it; status is untouched (still queued), so the
+ * needs gate keeps its say. Pure over injected rows for tests.
+ */
+export function orphanQueuedOf({ rows = [], waveId = null } = {}) {
+  return (rows ?? []).filter((t) => t && t.status === "queued" && t.waveId !== waveId)
+    .map((t) => t.taskId);
+}
+
 export function ownOffersOf(offers = [], taskIds = []) {
   const own = taskIds instanceof Set ? taskIds : new Set(taskIds ?? []);
   return (offers ?? []).filter((t) => own.has(t?.taskId));
@@ -5019,6 +5032,26 @@ for (const task of toDispatch) {
       // `via=artifact` edges (R1) are judged here too: the reader resolves the
       // named file inside the card's change dir, and the ledger gets the
       // paired/pending event instead of a silent wait.
+      // Adopt orphaned queued cards of THIS change out of closed waves
+      // (2026-12-15: 94 rows stranded — offerQueuedCards is wave-scoped and a
+      // closed wave is never visited again, so a needs chain behind such a row
+      // can never advance). Re-home only; the offer gate below still judges.
+      for (const change of new Set(built.map((b) => b.change))) {
+        let orphans = [];
+        try {
+          orphans = orphanQueuedOf({
+            rows: getWaveDb().prepare("SELECT task_id, status, wave_id AS waveId FROM task_ledger WHERE change_id = ? AND status = 'queued'").all(change),
+            waveId: dispatchWaveId,
+          });
+        } catch { /* ledger unreadable: skip, never throw mid-round */ }
+        for (const tid of orphans) {
+          try {
+            getWaveDb().prepare("UPDATE task_ledger SET wave_id = ?, updated_at = ? WHERE task_id = ? AND status = 'queued'").run(dispatchWaveId, Date.now(), tid);
+            recordTaskEvent(tid, "task.adopted_from_closed_wave", { detail: { intoWave: dispatchWaveId, change } });
+          } catch { /* leave visible; next run retries */ }
+        }
+        if (orphans.length) console.log(`[tide-run-backlog] ${change}: 收养 ${orphans.length} 张关波 queued 卡进本波: ${orphans.join(", ")}`);
+      }
       const promoted = offerQueuedCards({
         waveId: dispatchWaveId,
         listTaskLedger,
