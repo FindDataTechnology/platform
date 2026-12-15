@@ -158,7 +158,7 @@ user_stories:
       - id: A3
         given: 节点调度分布
         when: "`kubectl --context cheap top nodes`"
-        then: 单节点内存使用不超平均值 1.5 倍（曾实测 cheap-6 85% vs cheap-4 41%）
+        then: 单节点内存使用不超平均值 1.5 倍（曾实测某节点 85% vs 集群平均 41%）
 
   - id: us-backup-restore-rehearsed
     title: 备份恢复演练有周期
