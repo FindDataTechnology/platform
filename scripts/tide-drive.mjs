@@ -476,7 +476,19 @@ export function laneSlug(changeId) {
 }
 
 /** Which worktree a lane for `changeId` runs in. Pure: `exists` injected. */
-export function laneWorktreeFor({ changeId, changeIds = [], exists = () => false, home = os.homedir() }) {
+export function laneWorktreeFor({ changeId, changeIds = [], exists = () => false, home = os.homedir(), branchPathOf = null }) {
+  // 2026-12-16 (307 次 pid=undefined 的根因): older laneSlug truncation rules left
+  // worktrees at names today's naming cannot reconstruct (`paas-tide-drive-facet-
+  // own-rep-wt` predates the 14-char rule), yet the BRANCH is still checked out
+  // there — `worktree add -b drive/<slug>` then fails forever and the spawn got
+  // a nonexistent cwd. Consult the live `git worktree list` first: whoever holds
+  // `drive/<slug>` IS the lane worktree, whatever it is called.
+  if (branchPathOf instanceof Map) {
+    const held = branchPathOf.get(`drive/${laneSlug(changeId)}`);
+    if (typeof held === "string" && held) {
+      return { slug: laneSlug(changeId), wt: held, legacy: true };
+    }
+  }
   const slug = laneSlug(changeId);
   const full = path.join(home, "finddata", `paas-tide-drive-${slug}-wt`);
   // In-flight legacy worktrees (14-char slug) may hold uncollected WIP; keep
@@ -762,6 +774,18 @@ export function planRound({ changes, rework = false, inlineRework = false, first
       launch.push({ changeId: c.changeId, mode: "first_dispatch", priority: c.priority ?? 0, planGaps: c.planGaps });
       continue;
     }
+    // ORPHAN-ONLY GUARD (2026-12-16, lane 只起 7/24 的诊断): a plan-shaped
+    // change whose every live card is an id the CURRENT tasks.yaml no longer
+    // declares (old card numbers from a rewritten plan, or placeholder rows of
+    // an archived change) cannot be advanced by any lane: the runner only
+    // dispatches ids the plan declares, so launching it is spawn-and-exit
+    // churn that eats a slice slot every round (measured: 1327 launches).
+    // Named skip; `tide inspect` retires those rows (planLegacySupersede
+    // extension below). Fail-open: no plan/orphan probe = pre-guard behaviour.
+    if (!steward && (c.orphanOnly === true)) {
+      skip.push({ changeId: c.changeId, reason: "only orphan rows left (not in current plan) — inspect retires them" });
+      continue;
+    }
     if (steward) {
       // A steward round ONLY closes merge cards whose admission passes — it is
       // never a pool round (bug 19:17: admitted changes fell through to pool).
@@ -835,14 +859,30 @@ export function planRound({ changes, rework = false, inlineRework = false, first
  * beyond the cap becomes a NAMED skip — silent slicing hid starved changes for
  * a day (measured 2026-12-14, four changes with `⚡ launched` = 0).
  */
-export function sliceRound({ ranked, limit, free = limit }) {
+/**
+ * rework 名额上限（2026-12-16, lane 只起 7/24 诊断）：MODE_RANK 让 rework 排最前，
+ * 而 sliceRound 按 ranked 顺序切——一个积压的 rework 带就能把整拍名额吃光，
+ * 新派 pool 永远排不进（实测：`ranked beyond top 17` 满屏，同时 live 只有 5-8）。
+ * 修法：rework 拿不超过 span 的名额（缺省一半，TIDE_REWORK_SLICE_SHARE 可调），
+ * 余下名额里其余模式按原顺序补满。rework 自己超过篇幅的部分照旧具名 deferred
+ * （不静默丢），下一拍照样轮到它（aging 已保证它排前面）。
+ */
+export function sliceRound({ ranked, limit, free = limit, reworkShare = Number(process.env.TIDE_REWORK_SLICE_SHARE || 0.5) } = {}) {
   const rescues = ranked.filter((p) => (p.planGaps ?? []).length > 0);
-  const ordinary = ranked.filter((p) => (p.planGaps ?? []).length === 0);
-  const sliceCap = Math.max(0, Math.min(limit, free) - rescues.length);
-  const planned = [...rescues, ...ordinary.slice(0, sliceCap)];
-  const capacityDeferred = ordinary.slice(sliceCap).map((p) => ({
+  const rest = ranked.filter((p) => (p.planGaps ?? []).length === 0);
+  const span = Math.max(0, Math.min(limit, free));
+  const cap = Math.max(0, span - rescues.length);
+  const reworks = rest.filter((p) => p.mode === "rework");
+  const others = rest.filter((p) => p.mode !== "rework");
+  const share = Number.isFinite(reworkShare) && reworkShare >= 0 && reworkShare <= 1 ? reworkShare : 0.5;
+  const reworkCap = Math.min(reworks.length, Math.max(1, Math.floor(cap * share)), cap);
+  const chosenRework = reworks.slice(0, reworkCap);
+  const chosenOther = others.slice(0, Math.max(0, cap - chosenRework.length));
+  const planned = [...rescues, ...chosenRework, ...chosenOther];
+  const deferred = [...reworks.slice(chosenRework.length), ...others.slice(chosenOther.length)];
+  const capacityDeferred = deferred.map((p) => ({
     changeId: p.changeId,
-    reason: `no free slot this round (ranked beyond top ${sliceCap}; prioritise or wait)`,
+    reason: `no free slot this round (ranked beyond top ${cap}; prioritise or wait)`,
   }));
   return { planned, capacityDeferred };
 }
@@ -1360,6 +1400,26 @@ async function main() {
         planGaps = planIds.filter((id) => !haveIds.has(id));
       }
     } catch { /* unreadable plan is the dispatch round's own complaint, not ours */ }
+    // ORPHAN-ONLY probe (paired with the guard below): live set = cards the
+    // planning decision can act on; if the change is plan-shaped and none of
+    // its live cards' ids exist in the current plan (and none is the merge
+    // card), a lane cannot advance it. Computed here where the plan is already
+    // loaded; probe failure leaves `orphanOnly` undefined (guard fails open).
+    let orphanOnly;
+    try {
+      const planFile2 = path.join(REPO, "openspec", "changes", changeId, "tasks.yaml");
+      if (!existsSync(planFile2) || archivedOf(changeId)) orphanOnly = undefined;
+      else {
+        const plan2 = loadTaskPlanFile(planFile2, { changeId });
+        const planIds2 = new Set(planCardSpecs({ plan: plan2, changeId, taskIdPrefix: "bl" }).map((sp) => sp.taskId));
+        const liveIds = sql(
+          `SELECT task_id FROM task_ledger WHERE change_id='${changeId.replace(/'/g, "''")}'
+             AND status IN ('ready','queued','offered','running','blocked')`,
+        );
+        const nonMerge = liveIds.filter((id) => !id.endsWith("--merge"));
+        orphanOnly = nonMerge.length > 0 && nonMerge.every((id) => !planIds2.has(id));
+      }
+    } catch { orphanOnly = undefined; }
     // Redo targets: NON-done implement cards only (b7 23:58). An accepted card
     // (done) is re-opened ONLY by an operator's explicit --force-redo — a
     // scheduled round redo of done cards silently threw away six accepted
@@ -1391,7 +1451,7 @@ async function main() {
       )[0] ?? 0) || 0;
       if (lastBlockAt > 0) treeMovedAfterBlock = treeChangedSince(changeId, lastBlockAt);
     } catch { /* probe failure = pre-guard behaviour */ }
-    return { changeId, cards, implementIds, planGaps, priority, neverRegistered: firstDispatchMode, archived: archivedOf(changeId), approval: changeApprovalOf(changeId), reviewVerdict: latestReviewVerdictOf(changeId), blockedTaskIds, treeChangedSince: treeMovedAfterBlock };
+    return { changeId, cards, implementIds, planGaps, orphanOnly, priority, neverRegistered: firstDispatchMode, archived: archivedOf(changeId), approval: changeApprovalOf(changeId), reviewVerdict: latestReviewVerdictOf(changeId), blockedTaskIds, treeChangedSince: treeMovedAfterBlock };
   });
   // ci-only-pending cards are "waiting", not "work" — drop them from the card
   // set so the POOL planner sees the honest shape. Steward mode must NOT drop
@@ -1770,10 +1830,23 @@ async function main() {
   if (dryRun || planned.length === 0) return 0;
 
   const allChangeIds = changes.map((c) => c.changeId);
+  // branch → worktree path, straight from git (see laneWorktreeFor's 2026-12-16 note).
+  const branchPathOf = new Map();
+  try {
+    const porcelain = execFileSync("git", ["-C", REPO, "worktree", "list", "--porcelain"], { encoding: "utf8", timeout: 15_000 });
+    let wt = null;
+    for (const line of porcelain.split("\n")) {
+      if (line.startsWith("worktree ")) wt = line.slice("worktree ".length);
+      else if (line.startsWith("branch ") && wt) {
+        const br = line.slice("branch ".length).replace(/^refs\/heads\//, "");
+        if (br.startsWith("drive/") && !branchPathOf.has(br)) branchPathOf.set(br, wt);
+      }
+    }
+  } catch { /* git unreadable: fall back to name-derived paths */ }
   for (const p of laneLaunches) {
     // Lossless slug (see laneWorktreeFor): date-suffixed changes must not share
     // a worktree; an unambiguous legacy dir with in-flight WIP is still reused.
-    const { slug, wt } = laneWorktreeFor({ changeId: p.changeId, changeIds: allChangeIds, exists: existsSync });
+    const { slug, wt } = laneWorktreeFor({ changeId: p.changeId, changeIds: allChangeIds, exists: existsSync, branchPathOf });
     const baseArgs = ["scripts/tide-run-backlog.mjs", "--changes", p.changeId];
     if (p.mode === "steward") baseArgs.push("--role", "steward");
     // rework: force-redo every implement card so the completed rounds re-run
@@ -1796,7 +1869,7 @@ async function main() {
   for (const b of batches) {
     // 批的工作树按批内第一个 change 命名；slug 只是工作树目录名，批的
     // --changes 由 batchChangesArg 带全（runner 已支持 a,b,c）。
-    const { slug, wt } = laneWorktreeFor({ changeId: b.changes[0], changeIds: allChangeIds, exists: existsSync });
+    const { slug, wt } = laneWorktreeFor({ changeId: b.changes[0], changeIds: allChangeIds, exists: existsSync, branchPathOf });
     const laneArgs = batchLaneArgs(b, { harness, wt, slug, fleetTag: Date.now().toString(36).slice(-5) });
     ensureLaneWorktree({ changeId: b.changes[0], wt });
     spawnLane({ laneArgs, wt, slug, label: `batch ${b.changes.join(",")} (${b.harness})` });
@@ -1809,10 +1882,27 @@ async function main() {
 // 普通 lane 与批 lane 共用。
 function ensureLaneWorktree({ changeId, wt }) {
   if (!existsSync(wt)) {
+    // 2026-12-16 (lane 7/24 根因): `-b <branch>` fails when the branch already
+    // exists from a previous worktree that was removed — the catch then ate it
+    // and spawn() launched with a NONEXISTENT cwd (pid=undefined, 0-byte log,
+    // a slice slot burned). Measured: 307 such launches (subscribe-archive 110,
+    // facet-own-repo 107, role-handoff 48). Retry with the EXISTING branch;
+    // report loudly only when both shapes fail.
+    let ok = false;
     try {
       execFileSync("git", ["-C", REPO, "worktree", "add", wt, "-b", `drive/${laneSlug(changeId)}`], { stdio: "ignore" });
-      execFileSync("ln", ["-sfn", path.join(REPO, "node_modules"), path.join(wt, "node_modules")], { stdio: "ignore" });
-    } catch { /* exists or failed — the lane reports honestly */ }
+      ok = true;
+    } catch {
+      try {
+        execFileSync("git", ["-C", REPO, "worktree", "add", wt, `drive/${laneSlug(changeId)}`], { stdio: "ignore" });
+        ok = true;
+      } catch (e2) {
+        console.error(`tide drive: ✗ worktree for ${changeId} could not be created at ${wt} (branch drive/${laneSlug(changeId)} also refused): ${String(e2?.message ?? e2).split("\n")[0]}`);
+      }
+    }
+    if (ok) {
+      try { execFileSync("ln", ["-sfn", path.join(REPO, "node_modules"), path.join(wt, "node_modules")], { stdio: "ignore" }); } catch { /* best effort */ }
+    }
     return;
   }
   // G12 family (12-12 19:05): a worktree pinned at an old commit runs OLD
@@ -1890,9 +1980,17 @@ function spawnLane({ laneArgs, wt, slug, label }) {
   // (G12 family). argv[0] is rewritten to the absolute main-tree script.
   const mainScript = path.join(REPO, "scripts", "tide-run-backlog.mjs");
   const spawnArgs = laneArgs[0].endsWith("tide-run-backlog.mjs") ? [mainScript, ...laneArgs.slice(1)] : laneArgs;
+  // A missing cwd makes spawn fail ASYNC (pid undefined, 0-byte log) while the
+  // slice slot is already spent — check it first and report named (2026-12-16).
+  if (!existsSync(wt)) {
+    console.error(`tide drive: ✗ NOT launched ${label} — cwd ${wt} does not exist (worktree create refused; see the ✗ line above)`);
+    return false;
+  }
   const child = spawn("node", spawnArgs, { cwd: wt, detached: true, stdio: ["ignore", log, log], env: childEnv });
+  child.on("error", (e) => console.error(`tide drive: ✗ lane ${label} spawn failed: ${e?.message ?? e}`));
   child.unref();
   console.log(`  ⚡ launched ${label} pid=${child.pid} log=/tmp/drive-${slug}.log`);
+  return true;
 }
 
 // ── card-flow-pipeline rollback switches (design.md §Migration step 4 / task 4.1) ──
