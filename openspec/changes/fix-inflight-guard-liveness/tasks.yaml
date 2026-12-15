@@ -1,0 +1,25 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: fix-inflight-guard-liveness
+    files:
+      - scripts/tide-drive.mjs
+      - scripts/tide-drive-inflight.test.mjs
+    acceptance:
+      - id: zombie-not-inflight
+        kind: command-succeeds
+        command: bash -c 'grep -q "isZombieRunner" scripts/tide-drive.mjs && node --test scripts/tide-drive-inflight.test.mjs'
+        note: "isZombieRunner 纯函数注测：无子进程+CPU 不增长=true；有子进程或 CPU 增长=false（负例：活 runner 恒 false）。未修树必红（grep 无 isZombieRunner）。"
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: fix-inflight-guard-liveness
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: strict
+        kind: command-succeeds
+        command: npx openspec validate fix-inflight-guard-liveness --strict
+    cls: codeable
