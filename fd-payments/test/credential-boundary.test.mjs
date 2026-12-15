@@ -99,7 +99,9 @@ test("凭据边界：usage 读面（2.4）走 fd-payments 端口，不自己贴 
 });
 
 test("口径不变量：市场成交的钱路只对账本端点（不直调网关）", () => {
-  const source = readFileSync(path.join(ROOT, "gateway/market.js"), "utf8");
+  // facet-market-boundary 把实现搬进了 packages/facet-market/src/market.js，
+  // gateway/market.js 只剩 re-export shim —— 口径闸跟着读真身。
+  const source = readFileSync(path.join(ROOT, "packages/facet-market/src/market.js"), "utf8");
   const pins = [
     // 结算/拒付都经账本端点，同一成交记（settleId = 成交行 id）
     "settleMarket({",
