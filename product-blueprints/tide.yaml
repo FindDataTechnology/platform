@@ -13,7 +13,7 @@
 # 只含本文件；单侧挂链接会让 `check-product-blueprint changes --strict` 判红。
 # 故事↔change 的接线留给后续卡（补各 change proposal 的 stories: 后在此登记）。
 schema: product-blueprint/v1
-version: 34
+version: 35
 updated: 2026-12-15
 
 vision: >-
@@ -855,7 +855,35 @@ user_stories:
         when: verifier 卡构造 prompt
         then: 该文件不出现；TIDE_MEMORY_SCOPE=0 时全部恢复且字节等价
 
+  - id: us-change-solution-review-gate
+    title: 解决方案先被人审过再写码——蓝图与实现之间的人工方案门
+    as_a: 操作者
+    i_want: 提案岗立出的方案以 proposed 状态停住，看板能可视化看卡链/判据/文件面，我能就地改判据、approve 或打回；没批的方案不派发
+    so_that: 方案缺陷（判据不判对象、域过宽、卡拆分不合理）人在写码前拦下，而不是等 lane 跑完才发现
+    status: ready
+    roles: [r-operator, r-proposer]
+    domains: []
+    links:
+      changes:
+        - change-proposal-review-gate
+    acceptance:
+      - id: A1
+        given: 一个 approval.status=proposed 的 change
+        when: drive 规划
+        then: "无 launch 且 skip 理由具名（change_awaiting_review）；approve 后放行；无 approval 键的老 change 字节等价"
+      - id: A2
+        given: 任一 change 的 tasks.yaml
+        when: GET /api/tide/changes/:id/plan
+        then: 卡链/判据/文件面与文件真读逐字段一致
+      - id: A3
+        given: 提案岗回合收尾
+        when: inspect 巡检
+        then: 输出含「等审 N」行（0 也显示）
+
 history:
+  - version: 35
+    date: 2026-12-15
+    note: 新增 us-change-solution-review-gate（用户指令「蓝图与代码之间要有可视化人工审阅方案的门」；蓝图侧已有 approve 生命周期，change 侧此前无门，挂 change-proposal-review-gate）。
   - version: 34
     date: 2026-12-15
     note: 新增 us-tide-role-private-memory（用户指令「每岗位配独立记忆和知识库+交接收放读取范围」，挂 tide-role-memory-scope）。

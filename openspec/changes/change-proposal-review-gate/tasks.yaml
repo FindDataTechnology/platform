@@ -1,0 +1,83 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: change-proposal-review-gate
+    harness: claude
+    files:
+      - lib/change-approval.js
+      - lib/change-approval.test.mjs
+    acceptance:
+      - id: approval-pure
+        kind: command-succeeds
+        command: node --test lib/change-approval.test.mjs
+        note: "纯函数判据：readChangeApproval(yaml) → proposed|approved|changes_requested，缺 approval 键=approved（存量兼容）；writeChangeApproval 写回三态+by/at/note；负例：非法状态值拒绝写入并具名报错。"
+    cls: codeable
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: change-proposal-review-gate
+    needs: ["1.1"]
+    harness: claude
+    files:
+      - scripts/tide-drive.mjs
+      - scripts/tide.mjs
+    acceptance:
+      - id: gate-blocks-dispatch
+        kind: command-succeeds
+        command: node --test lib/change-approval.test.mjs
+        note: "门判据：proposed/changes_requested 的 change 在 drive 计划里被 skip 且 reason 具名（change_awaiting_review / change_changes_requested）；approve 后消失；无 approval 键的老 change 计划字节等价（fixture 对比）。另：tide change approve/request-changes CLI 动词存在（--help 含）。"
+    cls: codeable
+  - id: "1.3"
+    kind: implement
+    role: tide-implementer
+    change: change-proposal-review-gate
+    needs: ["1.1"]
+    harness: claude
+    files:
+      - facet/tide-plan-routes.js
+      - facet/tide-plan-routes.test.mjs
+    acceptance:
+      - id: plan-projection-route
+        kind: command-succeeds
+        command: node --test facet/tide-plan-routes.test.mjs
+        note: "读面判据：GET /api/tide/changes/:id/plan 返回 {cards:[{id,kind,needs,acceptance,fileWhitelist}], approvalStatus, flow}；与 tasks.yaml 真读逐字段一致；未知 change → 404 具名；匿名 401（与 overview 同规）。"
+    cls: codeable
+  - id: "1.4"
+    kind: implement
+    role: tide-implementer
+    change: change-proposal-review-gate
+    needs: ["1.1", "1.2"]
+    harness: claude
+    files:
+      - scripts/tide-run-backlog.mjs
+      - scripts/tide-inspect.mjs
+    acceptance:
+      - id: proposed-event-and-inspect-line
+        kind: command-succeeds
+        command: node --test lib/change-approval.test.mjs
+        note: "编排判据：提案岗回合收尾写 change.proposed 事件（含卡数/判据数摘要）；inspect 输出含「等审 N」一行（0 时显示 0，不省略——没读者=欠账）。"
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: change-proposal-review-gate
+    needs: ["1.1", "1.2", "1.3", "1.4"]
+    files: []
+    acceptance:
+      - id: reviewed
+        kind: command-succeeds
+        command: npx openspec validate change-proposal-review-gate --strict
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: change-proposal-review-gate
+    needs: ["1.1", "1.2", "1.3", "1.4"]
+    files: []
+    acceptance:
+      - id: gate-end-to-end
+        kind: command-succeeds
+        command: bash -c 'node --test lib/change-approval.test.mjs && node --test facet/tide-plan-routes.test.mjs'
+        note: "端到端：审批门（拒派→approve→放行）+ 读面路由双绿。"
+    cls: codeable
