@@ -34,6 +34,9 @@ export const ENV_FAILURE_SIGNATURES = Object.freeze([
   // transition whose reason IS `role_product_missing` (the steward probe fails
   // the card AFTER the turn — no settle error exists).
   Object.freeze({ id: "steward-probe-misattributed", pattern: /role_product_missing/i, note: "the steward probe judged a concurrent ref change, not this card's turn" }),
+  // 2026-12-16 04:31：默认 pack 路径解析错（逐级查找把只有 memory-scopes.json 的
+  // 假目录当真 pack）→ facet chat 直接「pack 未找到」退出 1，turn 从未开始。
+  Object.freeze({ id: "role-pack-not-found", pattern: /facet: pack 未找到/i, note: "the role pack path did not resolve — the turn never started" }),
 ]);
 
 /** Pure judge: is this failed card's evidence an ENVIRONMENT failure?
