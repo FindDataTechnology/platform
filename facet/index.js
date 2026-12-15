@@ -49,6 +49,7 @@ import { registerSessionRoutes } from "./session-routes.js";
 import { localIdentityPosture, localIdentity, registerBoardRoutes } from "./board-dispatch.js";
 import { registerTideOverviewRoutes, registerTideConfigRoute, tideDbPath } from "./tide-overview-routes.js";
 import { registerTideTaskRoutes } from "./tide-task-routes.js";
+import { registerTidePlanRoutes } from "./tide-plan-routes.js";
 // Human-board intervention write face (openspec: add-human-tide-board 2.1).
 // Mounted ONLY in the localPosture.localMode block below — route-not-present
 // beats in-route gate (facet-board-hardening D1): a hosted facet must answer
@@ -344,6 +345,11 @@ registerTideTaskRoutes(app, {
   dbFile: tideDbPath(),
   posture: localPosture,
 });
+
+// Plan review face (change-proposal-review-gate 1.3): GET
+// /api/tide/changes/:id/plan — the solution's card chain / acceptance /
+// file face for the human review gate. Pure read, same posture as above.
+registerTidePlanRoutes(app, { resolveUser });
 
 // Same-origin discovery for the SPA (tide-portable-onboarding 3.3): GET
 // /api/config answers { tideBoardUrl } with THIS service's base, so a local

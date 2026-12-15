@@ -62,7 +62,13 @@ export const TERMINAL_SESSION_STATUSES: readonly string[] = Object.freeze([
   "settled",
 ]);
 
-const TERMINAL = new Set<string>(TERMINAL_SESSION_STATUSES);
+const TERMINAL = new Set<string>(TERMINAL_SESSION_STATUSES.map((s) => s.toLowerCase()));
+
+/** 终态判定：trim + 大小写不敏感（服务端 status 可能带空白或首字母大写，
+ *  「明确的终态」按语义认，不按拼写）。 */
+export function isTerminalSessionStatus(status: unknown): boolean {
+  return TERMINAL.has(String(status ?? "").trim().toLowerCase());
+}
 
 const LINE_MAX = 120;
 
@@ -125,7 +131,7 @@ export function sessionsToAgentCards(
     // 没有会话身份不成卡：全屏单会话面没有入口，不编一个 id 出来。
     if (!sessionId) continue;
     if (lane.alive === false) continue;
-    if (TERMINAL.has(String(lane.status ?? ""))) continue;
+    if (isTerminalSessionStatus(lane.status)) continue;
 
     const events = Array.isArray(sessionEvents?.[sessionId]) ? sessionEvents[sessionId] : [];
     const blocks = sessionEventsToBlocks(events);
