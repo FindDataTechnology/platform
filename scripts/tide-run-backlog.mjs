@@ -5160,7 +5160,18 @@ for (const task of toDispatch) {
                   : ROLE === "reviewer" ? "reviewer"
                     : ROLE === "steward" ? "steward" : "implementer",
         });
-        immediateDeaths.record(task.taskId, Date.now() - deathClockStart, dispatchHarnessName);
+        // 只有**真进过 harness 回合**的短命才算秒死（2026-12-16 03:25 根因）：
+        // dispatchTask 在 stage=claim/start 的失败是台账锁竞争/抢卡失败
+        // （SqliteError database is locked 家族）——与 harness 无关，却因耗时
+        // <1s 被记成 immediate_death，三次就冻卡+换 harness；换到 claude 照样
+        // 被记死（实测 03:21 五张卡全 harness=claude 秒死，而手动 claude 回合
+        // 6s 正常）。stage 缺失（老形状）按「可能真死」计入，fail-closed。
+        const deathIsHarnessLevel = !(outcome && outcome.ok === false && (outcome.stage === "claim" || outcome.stage === "start"));
+        if (deathIsHarnessLevel) {
+          immediateDeaths.record(task.taskId, Date.now() - deathClockStart, dispatchHarnessName);
+        } else {
+          console.error(`[tide-run-backlog] ${task.taskId}: 台账层失败（stage=${outcome?.stage}）——不计入 harness 秒死，卡留待下一拍`);
+        }
         // ── 写面探针（tide-role-write-face-lockdown 2.3 / design D1③ D2 D3）──
         // 轮结束快照 − 轮开始快照：review/verify 轮在 notes/ 之外留下改动、或
         // 轮内 HEAD 动了，这一轮的结论作废。跑在 commitDelivery **之前**：fail
