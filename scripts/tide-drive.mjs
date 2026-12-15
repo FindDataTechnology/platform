@@ -1457,9 +1457,16 @@ async function main() {
            AND status='blocked' AND kind IN ('review','verify') AND task_id NOT LIKE '%--merge'`,
       );
       if (blockedJudges.length > 0) {
+        // 三种命名形态都要查（2026-12-16 实测各出现过一次）：完整 slug、
+        // 14 字符截短、带 tide- 前缀的原始 changeId。只查前两种会把
+        // blueprint-created-from-git（带前缀命名的活工作树）误判成 unreachable。
         const { slug: jSlug } = laneWorktreeFor({ changeId, changeIds: [], exists: () => false });
-        const wtCandidates = [`paas-tide-drive-${jSlug}-wt`, `paas-tide-drive-${laneSlug(changeId).slice(0, 14)}-wt`];
-        judgeUnreachable = wtCandidates.every((d) => !existsSync(path.join(os.homedir(), "finddata", d)));
+        const names = [
+          `paas-tide-drive-${jSlug}-wt`,
+          `paas-tide-drive-${laneSlug(changeId).slice(0, 14)}-wt`,
+          `paas-tide-drive-${String(changeId).replace(/[^a-zA-Z0-9]/g, "-")}-wt`,
+        ];
+        judgeUnreachable = names.every((d) => !existsSync(path.join(os.homedir(), "finddata", d)));
       }
     } catch { judgeUnreachable = false; }
     // Redo targets: NON-done implement cards only (b7 23:58). An accepted card
