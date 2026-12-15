@@ -80,6 +80,18 @@ opening 率、阶梯各步触发次数、耗尽卡清单。inspect 加一行摘�
 4. 读数路由：GET /api/tide/dispatch-health 匿名 401、认证后字段齐；与台账真值对拍。
 5. 回归：无失败事件时派发**字节等价**（阶梯不介入 = 现状）。
 
+### E. 领取制（pull）：槽位是主体，不是投递终点
+
+用户 2026-12-16 03:35：「槽位相当于是领取任务，而不是等任务派发到槽位」。
+推制的两个结构浪费：被 sliceRound 切掉的活只进 capacityDeferred 日志（实测
+33 次/拍「ranked beyond top 16」）；槽位在 lane 退出到下一拍之间空转。领取制：
+drive 发布「本拍全量可领」计划（含被切下的），常驻槽位进程原子领取、跑完即领
+下一条。`TIDE_PULL_MODE=1` 启用；缺省关（drive 的 spawnLane 行为逐字节不变）。
+原子性 = claim 目录 O_EXCL 文件 + mtime TTL 回收（无锁服务）。
+
+判据：mergePlan/claimableEntry 纯函数 4 例；真机验收 = 开启后 live 稳定在
+槽位上限附近且 sliceRound 的 capacityDeferred 不再造成空槽。
+
 ## 不做
 
 - 不做自动拆卡（拆卡需要人判「怎么拆」，只做到「交人 + 具名理由」）。
