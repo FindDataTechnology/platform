@@ -43,10 +43,14 @@ export function InstrumentedShell({
   enabled = true,
 }: InstrumentedShellProps) {
   const telemetry = useMemo(() => {
-    const recordEvent = createComponentTelemetry({
+    const recordRaw = createComponentTelemetry({
       sink: sink ?? (() => {}),
       enabled,
     });
+    // componentName is the shell's default subject: events from children that
+    // omit `component` are attributed to this shell.
+    const recordEvent = (event: Omit<TelemetryEvent, "at">) =>
+      recordRaw({ ...event, component: event.component || componentName });
 
     const timed = (fn: () => unknown, comp: string, action: string, isAsync: boolean) => {
       const start = Date.now();
@@ -83,7 +87,7 @@ export function InstrumentedShell({
       recordTimedSync: <T,>(comp: string, action: string, fn: () => T): T =>
         timed(fn, comp, action, false) as T,
     };
-  }, [sink, enabled]);
+  }, [componentName, sink, enabled]);
 
   return (
     <InstrumentedShellContext.Provider value={telemetry}>
