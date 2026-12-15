@@ -63,7 +63,9 @@ test("unlined is a boolean in the HTTP route, not a value", async () => {
   // The route coerces only "1"/"true"; this pins the shape so a later edit
   // cannot quietly turn the flag into a passthrough filter value.
   const { readFileSync } = await import("node:fs");
-  const src = readFileSync(new URL("../gateway/packs.js", import.meta.url), "utf8");
+  // facet-market-boundary 1.1：路由实现搬进 packages/facet-market/（旧路径只剩
+  // re-export shim）——判据读真身，不读 shim。
+  const src = readFileSync(new URL("../packages/facet-market/src/packs.js", import.meta.url), "utf8");
   assert.match(
     src,
     /unlined:\s*unlined === "1" \|\| unlined === "true"/,
