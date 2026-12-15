@@ -15,7 +15,7 @@ import * as pkg from "./packs.js";
 // Lazy tmpdir: no I/O at module load (concurrent node --test runners share
 // this module; top-level side effects are a known failure family).
 let tmpRoot;
-process.on("exit", () => rmSync(tmpRoot, { recursive: true, force: true }));
+process.on("exit", () => { if (tmpRoot) rmSync(tmpRoot, { recursive: true, force: true }); });
 
 test("shim re-exports match the package's named exports exactly", () => {
   const pkgKeys = Object.keys(pkg).sort();

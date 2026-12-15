@@ -203,3 +203,54 @@ test("时长与最近一行在未知时是 null，不拿 0/空串冒充事实", 
   assert.equal(cards[0].currentTool, null);
   assert.equal(cards[0].agent, null);
 });
+
+test("最近一行回落链：结算工具 → resultSummary；错误块 → 错误消息（无助手文本时）", () => {
+  // 助手文本缺位时卡片不能沉默：结算的工具给出结果摘要；会话死在错误上时
+  // 网格必须让人看见「它死于什么」，而不是一张空白卡。
+  const settled = sessionsToAgentCards(
+    [{ sessionId: "fac-settled", taskId: "t", status: "running" }],
+    { "fac-settled": sessionEvents({ settle: true }) },
+  );
+  assert.equal(settled[0].lastLine, "tests passed", "tool/result 的正文是最近一行回落");
+  assert.equal(settled[0].currentTool, null, "结算后无在飞工具");
+
+  const errored = sessionsToAgentCards(
+    [{ sessionId: "fac-errored", taskId: "t", status: "running" }],
+    {
+      "fac-errored": [
+        ev("turn/start", 1, { turn: 1 }),
+        ev("user/message", 2, { content: [{ type: "text", text: "干活" }], source: { kind: "user" }, role: "user", id: "u1" }, 10),
+        ev("turn/end", 3, { turn: 1, reason: { kind: "error", error: { message: "provider 502" } } }, 3000),
+      ],
+    },
+  );
+  assert.equal(errored.length, 1);
+  assert.equal(errored[0].lastLine, "provider 502", "错误块的消息是最近一行（可见性优先于沉默）");
+});
+
+test("startedAt 读 ISO 字符串；起跑时间在未来时 elapsedMs 钳到 0（时钟偏差不冒负时长）", () => {
+  const iso = sessionsToAgentCards(
+    [{ sessionId: "fac-iso", taskId: "t", status: "running", startedAt: new Date(T0).toISOString() }],
+    {},
+    { now: T0 + 5000 },
+  );
+  assert.equal(iso[0].elapsedMs, 5000, "ISO 字符串起跑时间照常折算");
+
+  const skewed = sessionsToAgentCards(
+    [{ sessionId: "fac-skew", taskId: "t", status: "running", startedAt: T0 + 9999 }],
+    {},
+    { now: T0 + 1000 },
+  );
+  assert.equal(skewed[0].elapsedMs, 0, "startedAt 在未来 → 0，不是负数");
+});
+
+test("超长最近一行：折掉空白并截断到 120（不把整段输出塞进卡）", () => {
+  const long = "第一步 " + "很长的输出".repeat(40); // 200+ 字符、夹空白
+  const cards = sessionsToAgentCards(
+    [{ sessionId: "fac-long", taskId: "t", status: "running" }],
+    { "fac-long": sessionEvents({ assistantText: long }) },
+  );
+  assert.equal(cards[0].lastLine.length, 120, "截到 LINE_MAX=120");
+  assert.ok(cards[0].lastLine.endsWith("…"), "截断以 … 收尾");
+  assert.ok(!cards[0].lastLine.includes("\n"), "单行化折掉换行");
+});
