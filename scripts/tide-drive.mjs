@@ -55,6 +55,7 @@ import { compareSchedule, launchOrderOf, validatePlan } from "../lib/schedule-sh
 import { planLegacySupersede } from "./tide-inspect.mjs";
 import { classifyOpenTasks } from "./tide-task-classify.mjs";
 import { readChangeApproval, approvalSkipReason } from "../lib/change-approval.js";
+import { harnessHealthOf, preferHarness, busyTimeoutRateFromEnv } from "../lib/harness-health.js";
 
 const REPO = process.env.TIDE_DRIVE_REPO || process.cwd();
 const DB = process.env.TIDE_DB || path.join(os.homedir(), ".facet", "tide.db");
@@ -265,8 +266,32 @@ async function harnessForRound() {
     const [agent, n] = row.split("|");
     openedInWindow[agent] = Number(n) || 0;
   }
+
+  // Harness health: read recent claimed+settled events to compute timeout/opening
+  // rates per harness (doubao/claude). This drives the dispatch bias (preferHarness).
+  // TAB separator: JSON escapes raw tabs, so a tab can never appear inside `detail`
+  // (the same split discipline roleQualityPatrol uses; `|` CAN appear in JSON).
+  let health = {};
+  try {
+    const parsed = sql(
+      `SELECT task_id || char(9) || COALESCE(attempt,'') || char(9) || kind || char(9) || at || char(9) || detail
+         FROM task_events
+        WHERE kind IN ('task.claimed','task.settled')
+          AND at > ${Date.now() - 30 * 60 * 1000}
+        ORDER BY id ASC`,
+    ).map((line) => {
+      const [taskId, attempt, kind, at, detail] = line.split("\t");
+      return { taskId, attempt: attempt === "" ? null : Number(attempt), kind, at: Number(at), detail: JSON.parse(detail) };
+    });
+    health = harnessHealthOf(parsed, { now: Date.now() });
+  } catch { /* best-effort: unreadable trail = empty health = no bias */ }
+
+  // Apply health bias to the priority list: if doubao is busy, prefer claude first
+  const basePriority = config?.priority ?? [];
+  const biasedPriority = preferHarness(basePriority, health, { busyTimeoutRate: busyTimeoutRateFromEnv() });
+
   return roundHarnessChoice({
-    priority: config?.priority ?? [],
+    priority: biasedPriority,
     perHourFor: config?.limits?.perHarnessPerHour ?? {},
     openedInWindow,
     creds: { claude: claudeCredentialsVisible() },
