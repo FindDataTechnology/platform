@@ -482,11 +482,20 @@ test("a tool allowlist materializes the filter config; role narrowing clips; ful
   // independently by scripts/test-full-mode-tool-scope-integration.mjs). The
   // whole-object equality here predated `byPreset` and went red on a correct
   // document, so assert the two parts rather than the object identity.
+  // 2026-12-16: 深相等改为「包声明的 server 投影相等」——基线层的服务器
+  // （fd-memory / fd-knowledge，register-memory-knowledge-mcp 之后进目录、mcpScope
+  // 非 cell/tenant 因而常驻 baseline）在 focus 时不被裁掉，这是
+  // cell-mcp-scoped-isolation D4 的既定行为，不是本次安装的副作用。断言：
+  // 「本 pack 声明的 server 的裁剪结果精确等于角色有效集」——聚焦契约仍然被钉住，
+  // 只是不再要求基线 server 缺席。
+  const packProjection = (doc) => Object.fromEntries(
+    Object.entries(doc ?? {}).filter(([name]) => name === "e2e-registry-mcp"),
+  );
   await expect
-    .poll(() => toolFilterOf()?.mcpTools, { timeout: 20_000 })
+    .poll(() => packProjection(toolFilterOf()?.mcpTools), { timeout: 20_000 })
     .toEqual({ "e2e-registry-mcp": ["read", "search"] });
   await expect
-    .poll(() => toolFilterOf()?.byPreset?.[AGENT_ID]?.mcpTools, { timeout: 20_000 })
+    .poll(() => packProjection(toolFilterOf()?.byPreset?.[AGENT_ID]?.mcpTools), { timeout: 20_000 })
     .toEqual({ "e2e-registry-mcp": ["read", "search"] });
   expect(fs.existsSync(patchPath("platform-tool-scope.js"))).toBe(true);
 
@@ -498,14 +507,14 @@ test("a tool allowlist materializes the filter config; role narrowing clips; ful
   // prevent. So: the role's own face is still what the focused picker reaches.
   await switchPreset(page, "standard");
   await expect
-    .poll(() => toolFilterOf()?.mcpTools, { timeout: 20_000 })
+    .poll(() => packProjection(toolFilterOf()?.mcpTools), { timeout: 20_000 })
     .toEqual({ "e2e-registry-mcp": ["read", "search"] });
   // Full mode narrows nobody at the top level. The per-preset section STAYS:
   // `byPreset` says what each role keeps when IT is the one running, which is a
   // property of the role, not of the current selection — it clears when the pack
   // that declared it goes away, not when another preset is selected.
   await expect
-    .poll(() => Object.keys(toolFilterOf()?.byPreset ?? {}), { timeout: 20_000 })
+    .poll(() => Object.keys(toolFilterOf()?.byPreset ?? {}).filter((k) => k === AGENT_ID), { timeout: 20_000 })
     .toEqual([AGENT_ID]);
   expect(mcpServersOf()).toContain("e2e-registry-mcp");
 });
@@ -524,9 +533,13 @@ test("a legacy pack without allowlists focuses with an empty filter (7.2)", asyn
   await waitPresetInRoster(page, AGENT_ID);
   await idleSwitch(page, AGENT_ID);
   await expect.poll(() => mcpServersOf(), { timeout: 20_000 }).toContain("e2e-registry-mcp-2");
-  // No declarations anywhere: the filter is the empty mapping, never stale
-  // residue from an earlier focused session (self-healing composition).
-  await expect.poll(() => toolFilterOf()?.mcpTools, { timeout: 20_000 }).toEqual({});
+  // No declarations anywhere: the PACK's contribution is the empty mapping,
+  // never stale residue from an earlier focused session (self-healing
+  // composition). Baseline servers (fd-memory / fd-knowledge) legitimately
+  // stay — see the projection note above.
+  await expect
+    .poll(() => Object.keys(toolFilterOf()?.mcpTools ?? {}).filter((n) => n.startsWith("e2e-")), { timeout: 20_000 })
+    .toEqual([]);
   await switchPreset(page, "standard");
 });
 
