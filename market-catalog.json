@@ -484,6 +484,38 @@
       "installInstructions": "Served through your MCP gateway. Fill in your gateway access token.",
       "origin": "facet-catalog",
       "groups": []
+    },
+    {
+      "name": "fd-memory",
+      "displayName": "永忆 · 记忆",
+      "description": "Long-term working memory for agents: query/recent/read_page/overview/handoff_list/write_page/handoff_begin — seven tools over streamable-http.",
+      "category": "Memory",
+      "icon": "brain",
+      "configTemplate": {
+        "url": "https://memory.finddatatech.cloud/mcp",
+        "headers": {
+          "Authorization": "Bearer <your_token>"
+        }
+      },
+      "installInstructions": "Self-host (default localhost:49375) or use the hosted endpoint. Mint a person/deployment token with `yongyi token mint` and put it in the Authorization header.",
+      "origin": "internal",
+      "groups": []
+    },
+    {
+      "name": "fd-knowledge",
+      "displayName": "知库 · 知识",
+      "description": "Knowledge base over MCP: search/get/list/review tools (read-only surface; writes go through the authenticated REST/portal face).",
+      "category": "Knowledge",
+      "icon": "book-open",
+      "configTemplate": {
+        "url": "https://platform.finddatatech.cloud/api/knowledge/mcp",
+        "headers": {
+          "Authorization": "Bearer <your_token>"
+        }
+      },
+      "installInstructions": "Self-host with `npx knowledge mcp` or connect against the hosted platform endpoint with your session token.",
+      "origin": "internal",
+      "groups": []
     }
   ]
 }
