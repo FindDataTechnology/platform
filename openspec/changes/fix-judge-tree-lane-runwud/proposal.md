@@ -8,7 +8,7 @@ story_exempt_reason: "一次性事故修复：恢复既有故事所覆盖的判�
 
 `bl-tide-role-memory-scope--1.2`：交付在 lane 分支（delivery a8227a844，
 lane HEAD 2142a0cc7 含它），但卡片 `card.source.tide.runCwd` 记的是
-`/Users/chengsishi/finddata/paas-tide`（基础 checkout，2026-12-15 22:54 实测）。
+基础 checkout 目录（2026-12-15 22:54 实测）。
 
 `judgeTreeOf` 三步全 miss：
 1. gitee/main / HEAD 不含交付（分支未合并）✓ 正确 miss
@@ -18,7 +18,7 @@ lane HEAD 2142a0cc7 含它），但卡片 `card.source.tide.runCwd` 记的是
 结果：runner 说「等 CI 判词、交 reader 接」（skip_ci_pending），reader 说「树不可达」——
 77 张 ci-wait 卡里有同类形态的全部永久 ready。卡片 runCwd 记错（我实测
 `json_extract(card,'$.source.tide.runCwd')` = 基础 checkout 而真实 lane 在
-`paas-tide-drive-role-memory--wt` 且含交付）是上游问题，本 change 只做判官侧兜底。
+`<workspace>/paas-tide-drive-role-memory--wt` 且含交付）是上游问题，本 change 只做判官侧兜底。
 
 ## What Changes
 
