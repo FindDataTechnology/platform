@@ -254,3 +254,25 @@ test("超长最近一行：折掉空白并截断到 120（不把整段输出塞�
   assert.ok(cards[0].lastLine.endsWith("…"), "截断以 … 收尾");
   assert.ok(!cards[0].lastLine.includes("\n"), "单行化折掉换行");
 });
+
+test("数字字符串 startedAt 照常折算；事件流里不存在的会话被忽略", () => {
+  // lane.startedAt 可能是数字字符串（后端序列化），epochOf 应照常折算。
+  const numStr = sessionsToAgentCards(
+    [{ sessionId: "fac-numstr", taskId: "t", status: "running", startedAt: String(T0) }],
+    {},
+    { now: T0 + 3000 },
+  );
+  assert.equal(numStr[0].elapsedMs, 3000, "数字字符串起跑时间照常折算");
+
+  // sessionEvents 里有多余的会话（不在 lanes 里），不应产生额外卡。
+  const withOrphanEvents = sessionsToAgentCards(
+    [{ sessionId: "fac-real", taskId: "t", status: "running", startedAt: T0 }],
+    {
+      "fac-real": sessionEvents({ assistantText: "在跑" }),
+      "fac-orphan": sessionEvents({ assistantText: "不该出现" }),
+    },
+    { now: T0 + 5000 },
+  );
+  assert.equal(withOrphanEvents.length, 1, "只在 lanes 里的会话才成卡");
+  assert.equal(withOrphanEvents[0].lastLine, "在跑");
+});
