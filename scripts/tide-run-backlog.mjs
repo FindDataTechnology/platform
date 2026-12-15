@@ -191,7 +191,27 @@ import {
   WRITE_FACE_PROBE_ENV,
 } from "../server/tide-write-face.js";
 
-const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+// REPO_ROOT 必须是「含 scripts/tide-run-backlog.mjs 的仓根」：
+//   · 源码直跑：脚本在 <root>/scripts/ → 上一级就是 root（原行为）
+//   · 全局 facet CLI（esbuild bundle）：这个模块被内联进 facet/cli/dist/facet.js，
+//     import.meta.url 变成 dist 文件 → 上一级是 facet/cli（无 scripts/）→
+//     所有 path.join(REPO_ROOT, "scripts", ...) 全部 ERR_MODULE_NOT_FOUND，
+//     崩溃栈被下游当判词打印（2026-12-16 用户「skill 派发失败」的第二处同族）。
+// 解析：逐级向上找到含 scripts/tide-run-backlog.mjs 的目录；找不到回退原值。
+const REPO_ROOT = (() => {
+  const seed = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  let dir = seed;
+  for (let i = 0; i < 5; i += 1) {
+    if (existsSync(path.join(dir, "scripts", "tide-run-backlog.mjs"))) return dir;
+    const parent = path.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  // bundle 场景再补一个候选：$HOME/finddata（本机的仓根常驻位置）
+  const home = path.join(os.homedir(), "finddata");
+  if (existsSync(path.join(home, "scripts", "tide-run-backlog.mjs"))) return home;
+  return seed;
+})();
 
 // ── 交付提交：worker 不 commit，collector 在 gate pass 后替它落盘 ───────────
 //
