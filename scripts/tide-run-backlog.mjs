@@ -113,11 +113,19 @@ import { rolePreferenceFor } from "./lib/role-preference.mjs";
 // 可 node --test；本脚本只做「读本卡事件 → 换 --harness → 落 task.harness_escalated」。
 import {
   DEFAULT_ESCALATION_THRESHOLD,
+  ESCALATE_TO,
   ESCALATE_VIA,
+  convergenceReasonsOf,
   decideCardHarness,
+  escalateEvent,
   escalationFor,
   recordEscalationEvent,
+  shouldEmitEscalation,
+  trailingNoDeliverableStreak,
 } from "../lib/no-deliverable-escalation.js";
+// harness 忙闲感知（tide-harness-busy-fallback A）：读数/偏置是纯函数（lib），
+// 本脚本只做「派发前吃一次健康读数 → 卡的 tiered 回落路径被偏置」。
+import { BUSY_HARNESS, FAST_HARNESS, harnessHealthOf, preferHarness, busyTimeoutRateFromEnv } from "../lib/harness-health.js";
 // The wave's env-gated tail list outlives the wave: exported at close time into
 // the ledger face so `tide env-round --tails` can answer "what is still owed?"
 // without reading a closed run's log (tide-env-gated-round 2.1).
@@ -2972,6 +2980,49 @@ export function settleTurnStalledTask({
 }
 
 /**
+ * 单次 burn 的快速换手开关（tide-harness-busy-fallback B）。缺省开；
+ * `TIDE_ESCALATE_ON_TIMEOUT=0|off|false|no` 回滚二连语义（旧 escalationFor 路径）。
+ */
+const ESCALATE_ON_TIMEOUT_OFF = /^(0|off|false|no)$/i;
+export function escalateOnTimeoutEnabled(env = process.env) {
+  return !ESCALATE_ON_TIMEOUT_OFF.test(String(env?.TIDE_ESCALATE_ON_TIMEOUT ?? "").trim());
+}
+
+/**
+ * 快速换手（tide-harness-busy-fallback B）：卡的最后一条轮次 reason 是
+ * `turn_timeout`（到死线被砍、零进度 = burn）时，下一次重派直接换 claude——
+ * 实测近 6h doubao turn_timeout 11 起、卡墙钟均值 25.9min，二连才换一张卡
+ * 40-80min 就没了。timeout 是环境面失败（峰时模型侧排队吃掉回合预算），不是
+ * 岗位能力面失败。形状与 escalationFor 一致（只报「该换」，落事件在真正派发
+ * 处）；已有交付/收敛轮结尾的卡末条不是 turn_timeout，不会误伤。
+ * baseHarness 已是 claude 时无事可换（返回 null，不造 from=claude 噪音）。
+ */
+export function timeoutBurnEscalationOf({ taskId = null, events = [], baseHarness = null } = {}) {
+  const reasons = convergenceReasonsOf(events);
+  if (reasons.length === 0 || reasons[reasons.length - 1] !== "turn_timeout") return null;
+  if (typeof baseHarness === "string" && baseHarness.trim() === ESCALATE_TO) return null;
+  const streak = trailingNoDeliverableStreak(reasons);
+  return {
+    streak,
+    emit: shouldEmitEscalation(events),
+    event: escalateEvent(taskId, baseHarness ?? null, streak, "turn_timeout"),
+  };
+}
+
+/**
+ * 忙闲偏置（tide-harness-busy-fallback A 接线）：只改卡的 **tiered 回落路径**——
+ * doubao 近窗 timeoutRate 过阈值且样本足时，回落目标换 claude（via=busy-bias）。
+ * declared / rolePref 是人的意图，不动；数据空/样本不足时 preferHarness 原序
+ * 返回，这里逐值等价（负例判据）。
+ */
+export function biasHarnessOnBusy(base, health, { busyTimeoutRate } = {}) {
+  if (!base || base.via !== "tiered" || base.harness !== BUSY_HARNESS) return base;
+  const order = preferHarness([BUSY_HARNESS, FAST_HARNESS], health, { busyTimeoutRate });
+  if (order[0] === BUSY_HARNESS) return base;
+  return { harness: FAST_HARNESS, via: "busy-bias" };
+}
+
+/**
  * 一张卡的最终执行 harness：换人 > 卡声明 > 大卡保护(claude) > 岗位偏好 > 档位兜底。
  *
  * admit 的记账 agent/per-harness 限额与 facet 回合的 --harness 必须共用这一处
@@ -2985,16 +3036,22 @@ export function settleTurnStalledTask({
  * 事实只留在 settle 证据里）时，事实压过意图——declared/tiering/rolePref 一律被
  * 替换为 claude，并在返回值的 escalation 里带上要写的 `task.harness_escalated`
  * 事件（调用方在真正派发处落事件，不是记账处）。
+ * 快速换手（tide-harness-busy-fallback B）先判：单次 burn 的 turn_timeout 即换
+ * （`TIDE_ESCALATE_ON_TIMEOUT=0` 回滚二连语义）。
+ *
+ * 忙闲偏置（A）：不换人时，tiered 回落路径吃注入的 `health` 读数（忙时停 doubao）。
+ * 换人事件的 from 仍取**未偏置**的旧优先级链（卡「本会跑在哪」），偏置只改去向。
  *
  * I/O 只有一处（读本卡事件），以 `listEvents` 注入：null = 不读台账（raw-acp
- * runner 不支持卡级 harness，换人只会让记账与执行答出不同 harness）。纯决策在
- * `lib/no-deliverable-escalation.js`，node --test 直接覆盖。
+ * runner 不支持卡级 harness，换人只会让记账与执行答出不同 harness）。health 由
+ * 调用方注入（本卡事件读不出来 harness 级读数）。纯决策在 lib，node --test 覆盖。
  */
 export function resolveCardHarness(task, {
   harnessConfig: harnessCfg = null,
   role = null,
   listEvents = null,
   escalationThreshold = DEFAULT_ESCALATION_THRESHOLD,
+  health = null,
 } = {}) {
   const tide = task?.card?.source?.tide ?? {};
   const { acceptance, files, declared } = cardTierInputOf(task);
@@ -3012,14 +3069,20 @@ export function resolveCardHarness(task, {
   if (typeof listEvents === "function" && task?.taskId) {
     try { events = listEvents(task.taskId) ?? []; } catch { events = []; }
   }
-  const escalation = escalationFor({
-    taskId: task?.taskId ?? null,
-    events,
-    threshold: escalationThreshold,
-    baseHarness: base.harness,
-  });
+  // B 先于二连：末轮 burn 的 turn_timeout 不等第二次超时。
+  const escalation = (escalateOnTimeoutEnabled()
+    ? timeoutBurnEscalationOf({ taskId: task?.taskId ?? null, events, baseHarness: base.harness })
+    : null)
+    ?? escalationFor({
+      taskId: task?.taskId ?? null,
+      events,
+      threshold: escalationThreshold,
+      baseHarness: base.harness,
+    });
 
-  const final = escalation ? decideCardHarness({ tiered, rolePref, escalate: true }) : base;
+  const final = escalation
+    ? decideCardHarness({ tiered, rolePref, escalate: true })
+    : biasHarnessOnBusy(base, health, { busyTimeoutRate: busyTimeoutRateFromEnv() });
   return { ...final, rolePref, escalation };
 }
 
@@ -3189,7 +3252,7 @@ try { mkdirSync(path.dirname(dbPath), { recursive: true }); } catch {}
 
 const {
   configureWaveLedgerDb, createWave, closeWave, deleteTask, offerTask, getTask, listTaskLedger,
-  listTaskOffers, listTaskEvents, listWaves, admitSession, closeSession, sessionBudgetStatus, sessionBudgetLimits, settleTask, recordTaskEvent, getWaveDb, refreshTaskCard,
+  listTaskOffers, listTaskEvents, listTaskEventsSince, listWaves, admitSession, closeSession, sessionBudgetStatus, sessionBudgetLimits, settleTask, recordTaskEvent, getWaveDb, refreshTaskCard,
   // 岗位产物探针（tide-role-product-probe 1.1）：审核行的任务级读面 + 改判写面。
   listReviews, refuseTaskForMissingRoleProduct, ROLE_PRODUCT_MISSING,
   // 写面污染的改判写面（tide-role-write-face-lockdown 2.2）：readiness 之外只
@@ -4275,6 +4338,18 @@ if (written.forced.length > 0) console.log(`[tide-run-backlog] --force-redo 覆�
 // turn. This is the "tide dispatches THROUGH facet" seam. `--runner acp` keeps
 // the raw-adapter path for A/B.
 const runnerKind = arg("runner", "facet");
+// ── Harness 健康读数（tide-harness-busy-fallback A 接线）────────────────────
+// 与 drive 的轮级偏置同一判据（lib/harness-health.js）：近 30min 全台账的
+// claimed+settled → 每 harness 的 timeoutRate/openingRate。resolveCardHarness
+// 的 tiered 回落路径吃这份读数（忙时停 doubao）。只在 facet runner 面读：
+// raw-acp 的适配器是 run 级的，卡级偏置会让记账与执行答出两个 harness。
+// 读不到 = null = 不偏置（判不了不瞎猜），run 内一次读足（lane 生命周期内）。
+let harnessHealth = null;
+if (runnerKind === "facet") {
+  try {
+    harnessHealth = harnessHealthOf(listTaskEventsSince(Date.now() - 30 * 60 * 1000), { now: Date.now() });
+  } catch { harnessHealth = null; }
+}
 let adapter = null;
 let runner;
 
@@ -4366,6 +4441,7 @@ function facetChatRunner() {
         harnessConfig,
         role: ROLE_AGENTS[ROLE] ?? null,
         listEvents: listTaskEvents,
+        health: harnessHealth,
       });
       if (escalation) {
         // 写失败不拦这一轮：换人是事实，证据写不进去要响，但不能把工作卡死。
@@ -4981,6 +5057,7 @@ for (const task of toDispatch) {
       harnessConfig,
       role: ROLE_AGENTS[ROLE] ?? null,
       listEvents: runnerKind === "facet" ? listTaskEvents : null,
+      health: runnerKind === "facet" ? harnessHealth : null,
     });
     const cardCaps = harnessLimitFor({ name: cardExec.harness, config: harnessConfig });
     const admit = task.__preAdmitted ? { ok: true, live: 0, openedInWindow: 0 } : admitSession({
@@ -5052,6 +5129,7 @@ for (const task of toDispatch) {
             harnessConfig,
             role: ROLE_AGENTS[ROLE] ?? null,
             listEvents: runnerKind === "facet" ? listTaskEvents : null,
+            health: runnerKind === "facet" ? harnessHealth : null,
           }).harness, arg("turn-deadline-ms", null)),
           openspecRoot: path.join(repoRoot, openspecRoot),
           probe: scopedProbe,
