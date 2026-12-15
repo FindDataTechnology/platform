@@ -170,7 +170,7 @@ import { registerOverlayRoutes } from "./server/routes/overlay.js";
 import { registerAgentRosterRoutes } from "./server/routes/agent-roster.js";
 import { registerCustomPresetRoutes } from "./server/routes/custom-presets.js";
 import { registerPluginSupplyRoutes } from "./server/routes/plugin-supply.js";
-import { createPackRegistry, registerPackRoutes as registerMarketPackRoutes } from "./gateway/packs.js";
+import { createPackRegistry, registerPackRoutes as registerMarketPackRoutes } from "./packages/facet-market/src/packs.js";
 import { attachDshEvents } from "./server/dsh-events.js";
 import { attachRuntimeBindings } from "./server/runtime-bindings.js";
 import { attachAgentSession, resolveBootWorkspace } from "./server/agent-session.js";
