@@ -27,6 +27,7 @@ import { Card } from "@/components/ui/card";
 import { EmptyState, ErrorState, SkeletonList } from "@/components/ui/states-kit";
 import { MultiAgentGrid } from "./MultiAgentGrid";
 import type { AgentSessionLane } from "./multi-agent-model.ts";
+import { sessionTimelineOf, type TimelineEntry, type TaskEventRow } from "./session-timeline.ts";
 import { StatusPill } from "@/components/ui/status-pill";
 
 export type FleetView = "attention" | "agents" | "stories" | "activity" | "config";
@@ -260,6 +261,9 @@ export function HumanBoardView({ view = "attention" }: { view?: FleetView } = {}
   const [attention, setAttention] = useState<AttentionResponse | null>(null);
   const [sessions, setSessions] = useState<AgentSessionLane[] | null>(null);
   const [sessionsErr, setSessionsErr] = useState<string | null>(null);
+  // 接力时间线（C 层）：点网格卡 → 拉该卡台账事件 → sessionTimelineOf 投影。
+  const [timeline, setTimeline] = useState<{ taskId: string; entries: TimelineEntry[] } | null>(null);
+  const [timelineErr, setTimelineErr] = useState<string | null>(null);
   const [attnLoading, setAttnLoading] = useState(false);
   const [attnErr, setAttnErr] = useState<string | null>(null);
   const [stories, setStories] = useState<StoriesResponse | null>(null);
@@ -345,6 +349,19 @@ export function HumanBoardView({ view = "attention" }: { view?: FleetView } = {}
     } catch {
       setSessions(null);
       setSessionsErr("network");
+    }
+  }, []);
+
+  const openTimeline = useCallback(async (taskId: string) => {
+    setTimelineErr(null);
+    try {
+      const r = await fetch(`/api/tide/tasks/${encodeURIComponent(taskId)}`, { cache: "no-store" });
+      const body = (await r.json().catch(() => null)) as { ok?: boolean; events?: TaskEventRow[] } | null;
+      if (!body) { setTimeline({ taskId, entries: [] }); setTimelineErr(`HTTP ${r.status}`); return; }
+      setTimeline({ taskId, entries: sessionTimelineOf(body.events ?? []) });
+    } catch {
+      setTimeline({ taskId, entries: [] });
+      setTimelineErr("network");
     }
   }, []);
 
@@ -471,8 +488,31 @@ export function HumanBoardView({ view = "attention" }: { view?: FleetView } = {}
           ) : sessions === null ? (
             <SkeletonList rows={3} />
           ) : (
-            <MultiAgentGrid lanes={sessions} now={Date.now()} />
+            <MultiAgentGrid lanes={sessions} now={Date.now()} onOpenSession={(card) => { if (card.taskId) void openTimeline(card.taskId); }} />
           )}
+          {timeline ? (
+            <div className="mt-3 space-y-1 border-t border-border pt-2" data-testid="facet-session-timeline">
+              <p className="text-xs text-muted-foreground">{t("facetFleets.humanBoard.timelineTitle")}: {timeline.taskId}</p>
+              {timelineErr ? (
+                <p className="text-xs text-destructive">{timelineErr}</p>
+              ) : timeline.entries.length === 0 ? (
+                <p className="text-xs text-muted-foreground">{t("facetFleets.humanBoard.timelineEmpty")}</p>
+              ) : (
+                <ol className="space-y-1">
+                  {timeline.entries.map((entry, i) => (
+                    <li key={i} className="flex items-center gap-2 text-xs" data-timeline-type={entry.type}>
+                      <span className="text-muted-foreground">{new Date(entry.at).toLocaleTimeString()}</span>
+                      {entry.type === "segment" ? (
+                        <span className="font-mono">{entry.sessionId}</span>
+                      ) : (
+                        <span className="rounded bg-muted px-1.5 py-0.5 font-medium">{entry.label}</span>
+                      )}
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </div>
+          ) : null}
         </Card>
       ) : null}
       {view === "attention" ? (
