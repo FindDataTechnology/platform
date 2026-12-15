@@ -13,26 +13,31 @@ story_exempt_reason: "一次性事故修复：恢复既有调度判据——crea
    ——本轮我自己撞了两次，派发被吞（命令 exit 非零，任务留 offered）。
 3. **无自愈**：createWave 只看 status 字符串，不看波次里是否还有活着的工作；
    没有「所有卡终态 → 自动关」的清扫。
-4. **非缺陷的边界（实测澄清）**：同 fleet 一支活性波（有 offered/running 卡）的互斥
-   是设计正确行为——协调岗与并行会话各自派发时后到者失败是**预期**（一 fleet 一波）。
-   本 change 只清僵尸波，不改「一 fleet 一波」语义。
+4. **活波互斥也锁死新 change（实测 12-16 00:0x）**：`backlog-1797345229594-hrf34x`
+   里的 fix-judge-tree 1.1 offered **70 分钟**没被派（预算 live 11>7 饿死），
+   而它占着互斥位让 `fix-wave-open-leak` / `memory-knowledge-admin-surface` 等
+   **完全不同的 change 连波都开不了**。三缺陷叠死锁：预算满→卡 offered 不派→
+   波不关→新 change 派不进。「一 fleet 一波」的本意是同 change 的卡在一个波里
+   串 needs，不是「全 fleet 只能有一个 change 在途」——互斥粒度应为
+   **(fleet, change)** 而非 fleet。
 
 ## What Changes
 
-1. **createWave 互斥判定加「活着的工作」条件**：同 fleet 的 open 波里，只有
-   **存在 running/offered 卡** 的才算占位者；全终态的僵尸波直接自动 close
-   （记 `wave.auto_closed_stale` 事件）后放行。语义：互斥保护的是「并发写同一波」，
-   不是「历史字符串」。
-2. **清扫脚本 `scripts/tide-wave-sweep.mjs`**：一次性清掉现存僵尸波（dry-run 默认，
+1. **互斥粒度改为 (fleet, change)**：createWave 带 change 范围；同 fleet 同
+   change 的 open 波存在才拒（串 needs 的语义面）；同 fleet 不同 change 各自开波。
+   createWave 的旧调用（不传 change）保持现行为（兼容）。
+2. **僵尸波自动关**：判定时不看历史字符串，同 fleet 同 change 且全终态卡的 open
+   波自动 close（`wave.auto_closed_stale` 事件）后放行。
+3. **清扫脚本 `scripts/tide-wave-sweep.mjs`**：一次性清掉现存僵尸波（dry-run 默认，
    --apply 才写），逐波点名卡状态作证据。
-3. **并发兜底**：派发器撞 `already has an open wave` 时，重试一次（200ms 退避，
-   覆盖僵尸波被自动关的时间窗）；仍失败则错误信息保留 open wave id 供人看
-   （活性波互斥是设计，不做跨波并入——那是更大改动，out of scope）。
+4. **并发兜底**：派发器撞 `already has an open wave` 时，重试一次（200ms 退避，
+   覆盖僵尸波被自动关的时间窗）；仍失败则错误信息保留 open wave id 供人看。
 
 ## 判据（每条带负例）
 
-1. 单测：造一个 open+全终态卡的僵尸波 → createWave 自动关它并成功开新波
-   （事件 wave.auto_closed_stale）；造 open+有 running 卡的波 → 仍拒（互斥不破）。
+1. 单测：①同 fleet 同 change 的 open+全终态卡僵尸波 → 自动关+成功开新波
+   （wave.auto_closed_stale 事件）；②同 fleet 同 change 的 open+running 卡波 → 仍拒；
+   ③同 fleet 不同 change → 各开各波不互斥（新用例，死锁形态的负例）。
 2. 真数据：`node scripts/tide-wave-sweep.mjs` dry-run 报出现存僵尸波清单（应 ~86 个）；
    --apply 后 open 波只剩有活卡的；`tide-run-backlog` 连续两次并发派发不再撞锁。
 3. 负例：running 卡的波绝不被清扫（互斥保护面不缩）。
