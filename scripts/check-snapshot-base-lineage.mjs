@@ -26,7 +26,7 @@
 //
 // 在役基线：三源按序回落（openspec: snapshot-lineage-second-source，F5，2026-12-14）
 // ------------------------------------------------------------------
-// 为什么（F5 实况）：2026-12-12 02:00 cheap-4 NotReady → platform 全组 Pending → pod 的
+// 为什么（F5 实况）：2026-12-12 02:00 某节点 NotReady → platform 全组 Pending → pod 的
 // BUILD-INFO 读不到 → 本闸判不出 → 快照阻塞。平台故障与快照是两个无关系统，不该耦合。
 //   ① pod 的 /app/BUILD-INFO.json（--deployed-from-pod）——「线上正在跑什么」的唯一直接读数；
 //   ② 快照仓最近快照提交的注释（`snapshot: paas gitee/main <sha>`，gh api；离线回落本地
