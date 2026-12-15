@@ -16,6 +16,9 @@ import { execFileSync, spawn } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
 import { claimableEntry, planKey } from "./lib/pull-plan.mjs";
+// 工作tree 规则只此一份（drive 导出的纯函数）；tide-drive 有 isMain 守卫，import 无副作用。
+import { laneSlug, laneWorktreeFor } from "./tide-drive.mjs";
+const laneWorktreeHelpers = { laneSlug, laneWorktreeFor };
 
 const REPO = process.env.TIDE_DRIVE_REPO || process.cwd();
 const PLAN = process.env.TIDE_PULL_PLAN || path.join(os.homedir(), ".facet", "dispatch", "pull-plan.json");
@@ -72,17 +75,46 @@ function release(key) {
   try { unlinkSync(path.join(CLAIMS, encodeURIComponent(key))); } catch { /* already gone */ }
 }
 
+/** branch → worktree path, from git (same lookup drive uses; see its 2026-12-16 note). */
+function branchPathOf() {
+  const map = new Map();
+  try {
+    const porcelain = execFileSync("git", ["-C", REPO, "worktree", "list", "--porcelain"], { encoding: "utf8", timeout: 15_000 });
+    let wt = null;
+    for (const line of porcelain.split("\n")) {
+      if (line.startsWith("worktree ")) wt = line.slice("worktree ".length);
+      else if (line.startsWith("branch ") && wt) {
+        const br = line.slice("branch ".length).replace(/^refs\/heads\//, "");
+        if (br.startsWith("drive/") && !map.has(br)) map.set(br, wt);
+      }
+    }
+  } catch { /* fall back to name-derived paths */ }
+  return map;
+}
+
 /** 跑一条 lane 到退出。返回耗时（ms）。 */
 function runLane(entry) {
   const t0 = Date.now();
-  const slug = String(entry.changeId).replace(/^tide-/, "").replace(/[^a-z0-9]/g, "-");
-  const wt = path.join(os.homedir(), "finddata", `paas-tide-drive-${slug}-wt`);
+  // worktree 复用 drive 的命名/反查规则（2026-12-16 实测：自行拼名会漏掉
+  // 旧截短命名的工作树，--cwd not found、0s 空跑）。
+  const { laneWorktreeFor, laneSlug } = laneWorktreeHelpers;
+  let wt = null;
+  try {
+    wt = laneWorktreeFor({ changeId: entry.changeId, changeIds: [], exists: existsDir, branchPathOf: branchPathOf() }).wt;
+  } catch { wt = null; }
+  if (!wt || !existsDir(wt)) {
+    wt = path.join(os.homedir(), "finddata", `paas-tide-drive-${laneSlug(entry.changeId)}-wt`);
+    try {
+      execFileSync("git", ["-C", REPO, "worktree", "add", wt, "-b", `drive/${laneSlug(entry.changeId)}`], { stdio: "ignore", timeout: 60_000 });
+      execFileSync("ln", ["-sfn", path.join(REPO, "node_modules"), path.join(wt, "node_modules")], { stdio: "ignore" });
+    } catch { /* 已存在或失败：下面按 REPO 兜底 */ }
+  }
   const args = [path.join(REPO, "scripts", "tide-run-backlog.mjs"), "--changes", entry.changeId];
   // rework 用普通 lane 重跑（force-redo 列表带上）；steward 是唯一需要 --role 的轮。
   if (entry.mode === "steward") args.push("--role", "steward");
   for (const tid of entry.redo ?? []) args.push("--force-redo", tid);
   args.push("--harness", process.env.FACET_HARNESS || "claude",
-    "--fleet", `pull-${entry.mode}-${slug}-${Date.now().toString(36).slice(-5)}`,
+    "--fleet", `pull-${entry.mode}-${laneWorktreeHelpers.laneSlug(entry.changeId)}-${Date.now().toString(36).slice(-5)}`,
     "--repo", wt, "--cwd", wt, "--allow-in-flight");
   return new Promise((resolve) => {
     const child = spawn("node", args, { cwd: existsDir(wt) ? wt : REPO, stdio: ["ignore", "inherit", "inherit"], env: process.env });
