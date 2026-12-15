@@ -1650,12 +1650,12 @@ function ensureLaneWorktree({ changeId, wt }) {
     try { execFileSync("git", ["-C", wt, "stash", "push", "-q", "-m", "lane-runtime-files", "--", ...dirtyRuntime], { stdio: "ignore", timeout: 30_000 }); } catch { /* best effort */ }
   }
   try {
-    execFileSync("git", ["-C", wt, "fetch", "origin", "integrate/tide", "-q"], { stdio: "ignore", timeout: 60_000 });
+    execFileSync("git", ["-C", wt, "fetch", "origin", "main", "-q"], { stdio: "ignore", timeout: 60_000 });
     // Real merge, not ff-only (12-13 21:05): a lane branch carrying its own
     // delivery commits DIVERGES by design, so ff-only always failed and the
     // lane kept running the worktree's OLD tide-run-backlog.mjs — the model
     // fix was in main while every relaunched lane still died on it.
-    const mergeOnce = () => execFileSync("git", ["-C", wt, "merge", "origin/integrate/tide", "--no-edit", "-q"], { stdio: "ignore", timeout: 120_000 });
+    const mergeOnce = () => execFileSync("git", ["-C", wt, "merge", "origin/main", "--no-edit", "-q"], { stdio: "ignore", timeout: 120_000 });
     try {
       mergeOnce();
     } catch {
@@ -1670,7 +1670,7 @@ function ensureLaneWorktree({ changeId, wt }) {
         .split("\n").filter((l) => l.startsWith("?? ")).map((l) => l.slice(3).trim()).filter(Boolean);
       for (const f of untracked) {
         let inMain = false;
-        try { execFileSync("git", ["-C", wt, "cat-file", "-e", `origin/integrate/tide:${f}`], { stdio: "ignore", timeout: 10_000 }); inMain = true; } catch { /* not in main */ }
+        try { execFileSync("git", ["-C", wt, "cat-file", "-e", `origin/main:${f}`], { stdio: "ignore", timeout: 10_000 }); inMain = true; } catch { /* not in main */ }
         if (inMain) { try { execFileSync("git", ["-C", wt, "clean", "-fdq", "--", f], { stdio: "ignore", timeout: 10_000 }); } catch { /* best effort */ } }
       }
       mergeOnce();
@@ -1682,9 +1682,9 @@ function ensureLaneWorktree({ changeId, wt }) {
     // The lane still runs (its delivery commits may matter), but the
     // staleness must be visible in the drive log and the plan output.
     const behind = (() => {
-      try { return execFileSync("git", ["-C", wt, "rev-list", "--count", "HEAD..origin/integrate/tide"], { encoding: "utf8", timeout: 30_000 }).trim(); } catch { return "?"; }
+      try { return execFileSync("git", ["-C", wt, "rev-list", "--count", "HEAD..origin/main"], { encoding: "utf8", timeout: 30_000 }).trim(); } catch { return "?"; }
     })();
-    console.error(`tide drive: ⚠ worktree ${wt} NOT fast-forwarded (behind ${behind} commit(s)) — the lane runs PINNED OLD CODE. Fix: preserve its dirty files on a branch and reset --hard origin/integrate/tide.`);
+    console.error(`tide drive: ⚠ worktree ${wt} NOT fast-forwarded (behind ${behind} commit(s)) — the lane runs PINNED OLD CODE. Fix: preserve its dirty files on a branch and reset --hard origin/main.`);
   }
 }
 
