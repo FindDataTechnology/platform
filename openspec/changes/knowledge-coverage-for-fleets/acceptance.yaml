@@ -1,0 +1,14 @@
+stories:
+  us-facet-team-knowledge-surface:
+    - scenario: acc-kc-1
+      probe: scripts/probe-knowledge-fleet-coverage.mjs
+      expect: rc=0（真 store 检索命中且条数/摘录在限内）
+      note: 真数据求值：/data/knowledge 139 页；查「知识库」必 ≥1 命中、id 形如 <type>/<slug>
+    - scenario: acc-kc-2
+      probe: node --test scripts/test-knowledge-fleet-coverage.mjs
+      expect: knowledge.enabled=false 用例绿（【知库】行缺席）
+      note: 开关负例由单测钉住
+    - scenario: acc-kc-3
+      probe: node --test scripts/test-knowledge-fleet-coverage.mjs
+      expect: 抛错/空库两用例绿（腿缺席+告警、不伪造）
+      note: degrade open 负例由单测钉住
