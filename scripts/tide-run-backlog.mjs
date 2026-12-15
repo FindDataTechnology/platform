@@ -4917,7 +4917,10 @@ for (const task of toDispatch) {
                   for (const k of Object.keys(e)) if (k.startsWith("GIT_")) delete e[k];
                   return e;
                 })();
-                execGit("git", ["-C", taskCwd, "worktree", "remove", "-q", landWorktree], {
+                // --force：前滚冲突会留下脏树（cherry-pick 中断态），无 force 的
+                // remove 拒绝删脏树 → catch 吞掉 → .land-* 残留永远占着 main
+                // 分支，堵死后续所有前滚（12-15 实测连咬 6 次）。
+                execGit("git", ["-C", taskCwd, "worktree", "remove", "--force", "-q", landWorktree], {
                   encoding: "utf8",
                   timeout: 10_000,
                   stdio: ["ignore", "pipe", "pipe"],
