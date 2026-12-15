@@ -174,6 +174,27 @@ test("卡点击 → onOpenSession 收到正确的 taskId", () => {
   assert.equal(opened[0].sessionId, "fac-bbb");
 });
 
+test("逐张点每张卡 → 各卡拿到自己的 taskId（闭包按卡绑定）", () => {
+  const opened = [];
+  const tree = MultiAgentGrid({ lanes, now: T0 + 9000, onOpenSession: (card) => opened.push(card) });
+  const cards = findAll(tree, "facet-multi-agent-card");
+  for (const cardEl of cards) cardEl.props.onClick();
+  assert.deepEqual(
+    opened.map((c) => c.taskId),
+    ["bl-chip--1.1", "bl-chip--1.2", "bl-chip--1.3"],
+    "点第 N 张卡必须收到第 N 张的 taskId，不串卡",
+  );
+});
+
+test("未传 onOpenSession → 渲染正常、点击不抛（可选回调契约）", () => {
+  const tree = MultiAgentGrid({ lanes, now: T0 });
+  assert.equal(findAll(tree, "facet-multi-agent-card").length, 3);
+  assert.doesNotMatch(JSON.stringify(tree), /没有在跑的会话/);
+  const cards = findAll(tree, "facet-multi-agent-card");
+  for (const cardEl of cards) cardEl.props.onClick();
+  // 无 onOpenSession 时点击不抛即可，无断言。
+});
+
 test("负例：全是终态会话 → 网格回落空态（终态不成卡）", () => {
   const tree = MultiAgentGrid({
     lanes: [
