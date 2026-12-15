@@ -923,13 +923,17 @@ export function isImmediateDeath({ elapsedMs = Infinity } = {}) {
 
 export function createImmediateDeathTracker({ cap = IMMEDIATE_DEATH_CAP } = {}) {
   const deaths = new Map();
+  const harness = new Map();
   return {
-    record(taskId, elapsedMs) {
+    record(taskId, elapsedMs, harnessName = null) {
       if (!isImmediateDeath({ elapsedMs })) return false;
       deaths.set(taskId, (deaths.get(taskId) ?? 0) + 1);
+      // 最后一次成功进入 tracker 的 harness：retry_capped 靠它归因（2026-12-16）。
+      if (typeof harnessName === "string" && harnessName.trim()) harness.set(taskId, harnessName.trim());
       return true;
     },
     count(taskId) { return deaths.get(taskId) ?? 0; },
+    harnessOf(taskId) { return harness.get(taskId) ?? null; },
     shouldStop(taskId) { return (deaths.get(taskId) ?? 0) >= cap; },
   };
 }
@@ -4951,7 +4955,7 @@ for (const task of offeredNow) {
   if (immediateDeaths.shouldStop(task.taskId)) {
     refusalReasonOf.set(task.taskId, "immediate_death_cap");
     refusedThisRun.add(task.taskId);
-    recordTaskEvent(task.taskId, "task.retry_capped", { detail: { reason: "immediate_death", deaths: immediateDeaths.count(task.taskId), capMs: IMMEDIATE_DEATH_MS } });
+    recordTaskEvent(task.taskId, "task.retry_capped", { detail: { reason: "immediate_death", deaths: immediateDeaths.count(task.taskId), capMs: IMMEDIATE_DEATH_MS, harness: immediateDeaths.harnessOf(task.taskId) ?? null, agent: `backlog-${immediateDeaths.harnessOf(task.taskId) ?? "unknown"}` } });
     console.error(`[tide-run-backlog] ${task.taskId}: 连续 ${immediateDeaths.count(task.taskId)} 次 admit 后秒死——停止本 run 重试，卡留 offered`);
     continue;
   }
@@ -5007,6 +5011,8 @@ for (const task of toDispatch) {
   // finally read it out of scope — biome noUndeclaredVariables).
   let sessionId = null;
   let persistent = false;
+  // 本轮实际执行的 harness 名（供秒死事件归因；cardExec 声明在分支里）
+  let dispatchHarnessName = null;
   try {
     // The worker edits (and the deliverable probe reads) the run worktree
     // — for a cross-repo child that is the child's own repo.
@@ -5065,6 +5071,7 @@ for (const task of toDispatch) {
       listEvents: runnerKind === "facet" ? listTaskEvents : null,
       health: runnerKind === "facet" ? harnessHealth : null,
     });
+    dispatchHarnessName = cardExec.harness ?? null;
     const cardCaps = harnessLimitFor({ name: cardExec.harness, config: harnessConfig });
     const admit = task.__preAdmitted ? { ok: true, live: 0, openedInWindow: 0 } : admitSession({
       sessionId,
@@ -5153,7 +5160,7 @@ for (const task of toDispatch) {
                   : ROLE === "reviewer" ? "reviewer"
                     : ROLE === "steward" ? "steward" : "implementer",
         });
-        immediateDeaths.record(task.taskId, Date.now() - deathClockStart);
+        immediateDeaths.record(task.taskId, Date.now() - deathClockStart, dispatchHarnessName);
         // ── 写面探针（tide-role-write-face-lockdown 2.3 / design D1③ D2 D3）──
         // 轮结束快照 − 轮开始快照：review/verify 轮在 notes/ 之外留下改动、或
         // 轮内 HEAD 动了，这一轮的结论作废。跑在 commitDelivery **之前**：fail
