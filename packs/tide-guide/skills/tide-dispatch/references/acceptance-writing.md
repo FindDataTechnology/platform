@@ -58,3 +58,18 @@ facet-task-dashboard 1.1 的 `facet/tide-task-routes.js`（13.7K 实现）曾处
 untracked——collector 在 worker 写入之前落的提交，之后文件被留下但无提交，
 卡因此 blocked 在验收面。worker 结束前 MUST 自查：白名单内每个文件
 `git ls-files --error-unmatch <f>` 能命中（或已含在交付提交里）。
+
+## 六、判据的不变量必须与调度器的写面共存（2026-12-15 实证）
+
+ledger-repo-repoint 1.2 的判据要求「台账全局零 -wt repo 行」，但调度器**设计上**
+就把 lane 的 --repo 写进台账（派发事实）——写-扫-写-扫永久对抗（实测 repoint
+329→0 后一轮泵内回到 13）。写判据前先问：**这个不变量会被生产系统的哪条写路径
+打破？** 会的话收窄到「真实危害面」（此例：活状态 ∧ 目录不存在 ∧ 无 runner 的
+死锚点；终态行是历史事实，改写即伪造审计）。
+
+## 七、gate 在卡的 runCwd 里执行判据命令（2026-12-15 实证）
+
+主树里修好判据脚本、卡的 lane 树还是旧版 → gate 仍然红。修完判据/脚本后，凡
+gate 面依赖它的卡，要么等 ensureLaneWorktree 拉新，要么手动刷卡的 lane 树；
+对 worktree 已删的卡**不要手跑 `tide-regate <id>`**（不带 --merged 会写
+unknown 事件覆盖已记录的 pass，比不动更糟——正道是 inspect 的 stalePass heal）。
