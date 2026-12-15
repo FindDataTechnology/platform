@@ -59,4 +59,29 @@ tide 是**波次**机制，不是调用会话的唯一入口。下面这些直�
 - 想确认到底派没派：`tide status --all` 看有没有新波次，再 `tide list --wave <id>`。
 - **调豆包不要传 `--expect-json`**：那是豆包 CLI 的原生 flag，facet 不认（facet 的对应物是 `--json`）。误传时 facet CLI 会警告并按 `--json` 语义执行（tide-acp-driver-reliability 4.1/4.5）；写脚本时一律用 `--json`。
 
+## Input
+- **参数缺省**：`--changes` 缺省时，从上下文推断用户最近提到的 change 名；推断不出来就问。`--repo` 缺省用当前目录。`--cwd` 缺省在 `--repo` 下开 worktree。
+- **歧义**：用户同时提到多个 change（`bl-x` 和 `bl-y`）、或波次与任务 id 混淆时，列出候选让用户选，不要猜。
+
+## Handle states
+- **If exit 0**: 全绿，报告波次 id 和卡数。
+- **If exit 1**: blocked/failed，读报告点名，去 `tide ask` 问清原因再决定重派还是人工修。
+- **If exit 2**: `tasks.yaml` 校验失败，点名 task 和字段——修好再派。
+- **If `--dry-run`**: 计划验证通过则退出，不留 open 波次；报告计划摘要。
+
+## Output
+- **真派成功**: 向用户报告「波次已开，id=backlog-<ts>，卡数 N」，列出每张卡 change 名与角色。
+- **dry-run**: 报告计划摘要（列、卡、needs），「无 open 波次，可放心改计划」。
+- **失败**: 报 exit code + 报告正文（点名哪张卡哪项没过），给出下一步建议。
+
+## Guardrails
+- 不在共享主树派 `--cwd` 指向共享工作树。
+- 不传 `--expect-json`（豆包 CLI 的原生 flag，facet 不认）。
+- `--no-role` 不是默认——丢失实施岗约束，只用于 A/B 对照。
+- 不猜 `tasks.yaml` 里悬空 needs 的卡——fail-loud，不静默等待。
+
+## Entry types
+- **Vague / 模糊**: 用户说「帮我派一下」「开个 backlog」——从上下文推断 change 缺省值。
+- **Explicit / 明确点名**: 用户说「dispatch bl-facet-components --dry-run」「开波次 facet-components」——直接执行。
+
 内部判定/flag 全表见 references/dispatch-internals.md（agent 用）。**选哪个 harness 跑 worker：必读同目录 `references/harness-matrix.md`**（启动宽窗、豆包模板、fable 红线）。

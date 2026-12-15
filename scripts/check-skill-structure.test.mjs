@@ -162,15 +162,17 @@ test("入口分型必须同时有模糊与明确两条", () => {
   assert.deepEqual(judgeSkillStructure(md).codes, ["ENTRY_TYPES"]);
 });
 
-// ── 真实负例：当期 tide-status ──────────────────────────────────────────────
-test("真实负例：tide-status 必须报出 INPUT/HANDLE/OUTPUT/GUARDRAILS 四条", () => {
-  const file = path.join(REPO_ROOT, "packs", "tide-guide", "skills", "tide-status", "SKILL.md");
+// ── 真实负例：当期 tide-explore ─────────────────────────────────────────────
+// 2026-12-15: 原 fixture 是 tide-status——1.2 把它改写绿后负例失效（正确的失效：
+// 判据对象变了）。换 tide-explore：它由 tide-skill-suite 在闸上线前交付，六条里
+// 缺五条（非 ENTRY_SELFCHECK），是当前真实的存量负例。
+test("真实负例：tide-explore 必须报出 INPUT/HANDLE/OUTPUT/GUARDRAILS/ENTRY_TYPES 五条", () => {
+  const file = path.join(REPO_ROOT, "packs", "tide-guide", "skills", "tide-explore", "SKILL.md");
   assert.ok(existsSync(file), `missing fixture ${file}`);
   const { codes } = judgeSkillStructure(readFileSync(file, "utf8"));
-  for (const code of ["INPUT_CONTRACT", "HANDLE_STATES", "OUTPUT_CONTRACT", "GUARDRAILS"]) {
-    assert.ok(codes.includes(code), `tide-status should report ${code}; got ${codes.join(",")}`);
+  for (const code of ["INPUT_CONTRACT", "HANDLE_STATES", "OUTPUT_CONTRACT", "GUARDRAILS", "ENTRY_TYPES"]) {
+    assert.ok(codes.includes(code), `tide-explore should report ${code}; got ${codes.join(",")}`);
   }
-  assert.ok(!codes.includes("ENTRY_SELFCHECK"), "tide-status 的「第 0 步：入口自检」应命中 ENTRY_SELFCHECK");
 });
 
 // ── 真实存量对账：白名单 == 真实红（不虚报不掩盖）──────────────────────────
