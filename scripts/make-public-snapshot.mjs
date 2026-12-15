@@ -295,6 +295,7 @@ const EXCLUDE_PATHS = new Set([
   "docs/facet-cutover-repair-handoff.md", // cross-session repair handoff: live host facts, paths, incident log
   "docs/spider-heal-fleet-egress-handoff.md", // spider-heal runner egress handoff: tailnet IPs, cluster names, PAT plumbing
   "docs/pack-source-lineage.md", // pack source-ownership matrix: private repo names (fd-craw-private), gitee wiring, packIds, ops accounts
+  "docs/runbooks/edge-failover.md", // edge failover ops runbook: cluster node names (cheap-1/2), tailnet + public IPs; same class as registry-maintenance.md
   "docs/handoff-last-four-steps.md", // cross-session handoff: cites the private repo name (fd-craw-private) and branch/PR plumbing; same class as the three handoffs above
   "docs/ux/main-flow-design-2026-12-04.md", // internal main-flow UX design: cites fd-infra-deploy manifest paths and cluster node names (cheap-6); same class as the handoffs above
   // 谱系闸（unify-supply-spine-lineage D1，2026-11-21）：判据本身就是「部署清单里的
