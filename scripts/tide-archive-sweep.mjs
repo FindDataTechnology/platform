@@ -10,6 +10,11 @@
 //   1. every ledger card terminal AND every non-cancelled card done
 //   2. `tide admit` passes（可合）
 //   3. `openspec validate <id> --strict` passes
+//   4. BEFORE archiving: capture the change's ledger findings (block review
+//      verdicts, failed task.gate checks, task.escalated events) into the
+//      improvement box as one `drive.improvement_findings` wave event
+//      (add-findings-capture-loop 1.2; idempotent, best-effort — a capture
+//      failure only warns and never blocks the archive)
 //   → backup specs, `openspec archive <id> --yes`, stage ONLY that change's
 //     dir pair, commit. Push is left to the caller (launcher pushes main).
 //
@@ -21,83 +26,262 @@ import { execFileSync } from "node:child_process";
 import { readdirSync, cpSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { isEntrypoint } from "./lib/entrypoint.mjs";
+import { captureFindings } from "./lib/findings-loop.mjs";
 
-const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
-const DB = process.env.TIDE_DB || path.join(os.homedir(), ".facet", "tide.db");
-const argv = process.argv.slice(2);
-const apply = argv.includes("--apply");
-const asJson = argv.includes("--json");
-const limitIdx = argv.indexOf("--limit");
-const limit = limitIdx >= 0 ? Number(argv[limitIdx + 1]) || Infinity : Infinity;
+const DEFAULT_REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-const sql = (q) => {
-  const out = execFileSync("sqlite3", ["-cmd", ".timeout 10000", DB, q], { encoding: "utf8", maxBuffer: 16 << 20 }).trim();
-  return out ? out.split("\n") : [];
-};
-const sh = (cmd, args, opts = {}) =>
-  execFileSync(cmd, args, { cwd: REPO, encoding: "utf8", timeout: 180_000, ...opts });
-
-const TERMINAL = new Set(["done", "failed", "cancelled"]);
-const dir = path.join(REPO, "openspec", "changes");
-const archived = new Set((() => {
-  try { return readdirSync(path.join(dir, "archive")); } catch { return []; }
-})());
-const candidates = readdirSync(dir, { withFileTypes: true })
-  .filter((d) => d.isDirectory() && d.name !== "archive")
-  .map((d) => d.name);
-
-const ready = [];
-const skipped = [];
-for (const cid of candidates) {
-  const rows = sql(`SELECT status FROM task_ledger WHERE change_id='${cid.replace(/'/g, "''")}'`);
-  if (rows.length === 0) { skipped.push({ changeId: cid, reason: "no ledger rows" }); continue; }
-  if (!rows.every((s) => TERMINAL.has(s))) { skipped.push({ changeId: cid, reason: "cards not terminal" }); continue; }
-  const nonCancelled = sql(`SELECT status FROM task_ledger WHERE change_id='${cid.replace(/'/g, "''")}' AND status != 'cancelled'`);
-  if (!nonCancelled.every((s) => s === "done")) { skipped.push({ changeId: cid, reason: "non-cancelled card not done" }); continue; }
-  // Archive bar = "every non-cancelled card done + strict green". The admit
-  // gate is a MERGE-time gate; re-judging finished history by it is anachronistic
-  // (23 dirs measured 03:55: legacy single-card completions and plans added
-  // after dispatch). Archiving completed work must not wait on a gate whose
-  // evidence contract postdates the work.
-  // Already archived under ANY date prefix (a steward round archived it on an
-  // earlier day; openspec would mint a duplicate dir — measured 03:57).
-  if ([...archived].some((n) => n.endsWith(`-${cid}`))) { skipped.push({ changeId: cid, reason: "already archived (open dir is stale)" }); continue; }
-  try {
-    sh("npx", ["openspec", "validate", cid, "--strict"], { stdio: "pipe" });
-  } catch { skipped.push({ changeId: cid, reason: "openspec strict red" }); continue; }
-  ready.push(cid);
+function decodeHex(hex) {
+  return Buffer.from(String(hex ?? ""), "hex").toString("utf8");
 }
 
-if (!asJson) {
-  console.log(`tide-archive-sweep: ${ready.length} ready, ${skipped.length} skipped${apply ? "" : " [report-only; --apply to archive]"}`);
-  for (const c of ready) console.log(`  ✓ ${c}`);
-}
+/**
+ * Read the three ledger evidence sources for one change and classify them into
+ * findings via the pure findings-loop module (design D3). Read-only: never
+ * writes to the ledger.
+ *
+ * - wave_reviews: verdict='block' rows, one finding per reasons[] entry.
+ * - task_events kind='task.gate': failed verdict (`fail` — and `block`, which
+ *   is what the real tide-gate emits on check failures) rows; every check whose
+ *   status != 'pass' becomes one gate finding. Malformed detail JSON is skipped
+ *   with a warning.
+ * - task_events kind='task.escalated': one finding per event.
+ *
+ * @param {{sql: (q: string) => string[], changeId: string, now?: number, warn?: (msg: string) => void}} opts
+ * @returns {Array<Object>} findings (classified, deduped by fingerprint, newest first, <= 20)
+ */
+export function collectChangeFindings({ sql, changeId, now = Date.now(), warn = () => {} } = {}) {
+  const esc = String(changeId).replace(/'/g, "''");
+  const reviews = [];
 
-if (!apply) {
-  if (asJson) console.log(JSON.stringify({ ready, skipped, apply }, null, 2));
-  process.exit(ready.length ? 1 : 0);
-}
-
-let archivedCount = 0;
-const failures = [];
-const stamp = new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14);
-for (const cid of ready.slice(0, limit)) {
-  try {
-    // Backup (workspace rule: archive 前必须备份 specs).
-    cpSync(path.join(REPO, "openspec", "specs"), `/tmp/openspec-backup-${stamp}-${cid}`, { recursive: true });
-    sh("npx", ["openspec", "archive", cid, "--yes"], { stdio: "pipe" });
-    // Stage only this change's dir pair and commit (never -A: other sessions share the tree).
-    const archName = readdirSync(path.join(dir, "archive")).find((n) => n.endsWith(`-${cid}`));
-    sh("git", ["add", `openspec/changes/${cid}`, `openspec/changes/archive/${archName}`]);
-    sh("git", ["commit", "-q", "-m", `chore(openspec): archive ${cid}（archive-sweep：卡全 done、admit 可合、strict 过）\n\nCo-Authored-By: Claude Fable 5 <noreply@anthropic.com>`]);
-    archivedCount += 1;
-    if (!asJson) console.log(`  ✓ archived ${cid} → ${archName}`);
-  } catch (e) {
-    failures.push({ changeId: cid, error: String(e?.message ?? e).slice(0, 300) });
-    if (!asJson) console.error(`  ✗ ${cid}: ${String(e?.message ?? e).slice(0, 200)}`);
+  const reviewRows = sql(
+    `SELECT verdict || char(9) || COALESCE(at,0) || char(9) || hex(COALESCE(reasons,'[]')) FROM wave_reviews WHERE change_id='${esc}' AND verdict='block' ORDER BY id ASC`,
+  );
+  for (const line of reviewRows) {
+    const [verdict, at, hex] = line.split("\t");
+    const rawReasons = decodeHex(hex);
+    let reasons;
+    try {
+      reasons = rawReasons.trim() ? JSON.parse(rawReasons) : [];
+    } catch {
+      warn(`tide-archive-sweep: wave_reviews reasons JSON 解析失败（${changeId}），跳过该行`);
+      continue;
+    }
+    if (!Array.isArray(reasons)) reasons = reasons == null ? [] : [String(reasons)];
+    reviews.push({ verdict: verdict || "block", at: Number(at) || 0, reasons });
   }
+
+  const gateFailures = [];
+  const escalations = [];
+  const taskEventRows = sql(
+    `SELECT e.task_id || char(9) || e.kind || char(9) || e.at || char(9) || hex(e.detail) FROM task_events e JOIN task_ledger t ON t.task_id = e.task_id WHERE t.change_id='${esc}' AND e.kind IN ('task.gate','task.escalated') ORDER BY e.id ASC`,
+  );
+  for (const line of taskEventRows) {
+    const [taskId, kind, atRaw, hex] = line.split("\t");
+    const at = Number(atRaw) || 0;
+    const rawDetail = decodeHex(hex);
+    let detail;
+    try {
+      detail = JSON.parse(rawDetail);
+    } catch {
+      warn(`tide-archive-sweep: ${kind} detail JSON 解析失败（${changeId}/${taskId}），跳过该行`);
+      continue;
+    }
+    if (!detail || typeof detail !== "object") {
+      warn(`tide-archive-sweep: ${kind} detail 不是对象（${changeId}/${taskId}），跳过该行`);
+      continue;
+    }
+
+    if (kind === "task.gate") {
+      // Real tide-gate emits verdict "block" on check failures; gate-settle
+      // fixtures use "fail" (lib/wave-ledger.js completeTask normalizes both).
+      const verdict = String(detail.verdict ?? "").toLowerCase();
+      if (verdict !== "fail" && verdict !== "block") continue;
+      const checks = Array.isArray(detail.checks) ? detail.checks : [];
+      for (const check of checks) {
+        if (!check || typeof check !== "object") continue;
+        const status = String(check.status ?? "").toLowerCase();
+        if (status === "pass") continue;
+        const name = check.id ?? check.name ?? check.check ?? "gate-check";
+        const reason = check.reason ?? check.detail ?? check.message ?? status;
+        gateFailures.push({ name, detail: reason, status: check.status ?? status, at });
+      }
+      continue;
+    }
+
+    // task.escalated: compose a stable, distinguishable text per event so each
+    // escalation lands as its own finding (spec: 每次一条).
+    const reason = detail.reason ?? detail.detail ?? detail.text ?? "";
+    const parts = [];
+    if (taskId) parts.push(`[${taskId}]`);
+    if (reason) parts.push(String(reason));
+    if (detail.verdict) parts.push(`verdict=${detail.verdict}`);
+    if (detail.streak !== undefined) parts.push(`streak=${detail.streak}`);
+    const text = parts.join(" ").trim();
+    if (text) escalations.push({ reason: text, at });
+  }
+
+  return captureFindings({ changeId, reviews, gateFailures, escalations, now });
 }
 
-if (asJson) console.log(JSON.stringify({ ready, skipped, archived: archivedCount, failures, apply }, null, 2));
-else console.log(`tide-archive-sweep --apply: archived=${archivedCount} failed=${failures.length}`);
-process.exitCode = failures.length ? 1 : 0;
+/** True when wave_events already holds a drive.improvement_findings row for this change. */
+export function hasCaptureForChange({ sql, changeId } = {}) {
+  const rows = sql(
+    "SELECT hex(COALESCE(detail,'{}')) FROM wave_events WHERE kind='drive.improvement_findings' ORDER BY id DESC",
+  );
+  for (const line of rows) {
+    try {
+      const detail = JSON.parse(decodeHex(line.trim()));
+      if (detail && detail.changeId === changeId) return true;
+    } catch {
+      // Malformed historical rows are ignored; they must not break idempotency checks.
+    }
+  }
+  return false;
+}
+
+/**
+ * Capture one change's findings into wave_events before archive (design D3/D4).
+ * Idempotent per changeId; empty findings write nothing.
+ * Throws on ledger errors — callers wrap it best-effort so archival proceeds.
+ *
+ * @returns {{written: boolean, count: number, skipped?: boolean}}
+ */
+export function captureFindingsBeforeArchive({ sql, changeId, now = Date.now(), warn = () => {} } = {}) {
+  if (hasCaptureForChange({ sql, changeId })) return { written: false, count: 0, skipped: true };
+  const findings = collectChangeFindings({ sql, changeId, now, warn });
+  if (findings.length === 0) return { written: false, count: 0 };
+  const detail = { changeId, findings, capturedAt: new Date(now).toISOString() };
+  const payload = JSON.stringify(detail).replace(/'/g, "''");
+  sql(
+    `INSERT INTO wave_events (wave_id, kind, detail, at) VALUES ('drive','drive.improvement_findings','${payload}',${Number(now) || Date.now()})`,
+  );
+  return { written: true, count: findings.length };
+}
+
+function main() {
+  const REPO = process.env.TIDE_ARCHIVE_REPO || DEFAULT_REPO;
+  const DB = process.env.TIDE_DB || path.join(os.homedir(), ".facet", "tide.db");
+  const argv = process.argv.slice(2);
+  const apply = argv.includes("--apply");
+  const asJson = argv.includes("--json");
+  const limitIdx = argv.indexOf("--limit");
+  const limit = limitIdx >= 0 ? Number(argv[limitIdx + 1]) || Infinity : Infinity;
+
+  const sql = (q) => {
+    const out = execFileSync("sqlite3", ["-cmd", ".timeout 10000", DB, q], { encoding: "utf8", maxBuffer: 16 << 20 }).trim();
+    return out ? out.split("\n") : [];
+  };
+  const sh = (cmd, args, opts = {}) =>
+    execFileSync(cmd, args, { cwd: REPO, encoding: "utf8", timeout: 180_000, ...opts });
+
+  const TERMINAL = new Set(["done", "failed", "cancelled"]);
+  const dir = path.join(REPO, "openspec", "changes");
+  const archived = new Set((() => {
+    try { return readdirSync(path.join(dir, "archive")); } catch { return []; }
+  })());
+  const candidates = readdirSync(dir, { withFileTypes: true })
+    .filter((d) => d.isDirectory() && d.name !== "archive")
+    .map((d) => d.name);
+
+  const ready = [];
+  const skipped = [];
+  for (const cid of candidates) {
+    const rows = sql(`SELECT status FROM task_ledger WHERE change_id='${cid.replace(/'/g, "''")}'`);
+    if (rows.length === 0) { skipped.push({ changeId: cid, reason: "no ledger rows" }); continue; }
+    if (!rows.every((s) => TERMINAL.has(s))) { skipped.push({ changeId: cid, reason: "cards not terminal" }); continue; }
+    const nonCancelled = sql(`SELECT status FROM task_ledger WHERE change_id='${cid.replace(/'/g, "''")}' AND status != 'cancelled'`);
+    if (!nonCancelled.every((s) => s === "done")) { skipped.push({ changeId: cid, reason: "non-cancelled card not done" }); continue; }
+    // Archive bar = "every non-cancelled card done + strict green". The admit
+    // gate is a MERGE-time gate; re-judging finished history by it is anachronistic
+    // (23 dirs measured 03:55: legacy single-card completions and plans added
+    // after dispatch). Archiving completed work must not wait on a gate whose
+    // evidence contract postdates the work.
+    // Already archived under ANY date prefix (a steward round archived it on an
+    // earlier day; openspec would mint a duplicate dir — measured 03:57).
+    if ([...archived].some((n) => n.endsWith(`-${cid}`))) { skipped.push({ changeId: cid, reason: "already archived (open dir is stale)" }); continue; }
+    try {
+      sh("npx", ["openspec", "validate", cid, "--strict"], { stdio: "pipe" });
+    } catch { skipped.push({ changeId: cid, reason: "openspec strict red" }); continue; }
+    ready.push(cid);
+  }
+
+  const findingCounts = {};
+  if (!apply) {
+    // Report-only: show what would be captured, write nothing (spec D4).
+    for (const cid of ready) {
+      let count = 0;
+      try {
+        if (!hasCaptureForChange({ sql, changeId: cid })) {
+          count = collectChangeFindings({
+            sql,
+            changeId: cid,
+            now: Date.now(),
+            warn: (msg) => console.warn(msg),
+          }).length;
+        }
+      } catch (e) {
+        console.warn(`tide-archive-sweep: 采集 findings 失败（${cid}）: ${String(e?.message ?? e).slice(0, 200)}`);
+      }
+      findingCounts[cid] = count;
+    }
+  }
+
+  if (!asJson) {
+    console.log(`tide-archive-sweep: ${ready.length} ready, ${skipped.length} skipped${apply ? "" : " [report-only; --apply to archive]"}`);
+    for (const c of ready) {
+      const count = findingCounts[c];
+      if (!apply && count > 0) console.log(`  ↳ findings ${c}: ${count} 将采集`);
+      console.log(`  ✓ ${c}`);
+    }
+  }
+
+  if (!apply) {
+    if (asJson) console.log(JSON.stringify({ ready, skipped, apply, findings: findingCounts }, null, 2));
+    process.exit(ready.length ? 1 : 0);
+  }
+
+  let archivedCount = 0;
+  const failures = [];
+  const stamp = new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14);
+  for (const cid of ready.slice(0, limit)) {
+    // Capture findings BEFORE archive (best-effort: warn only, never block).
+    try {
+      const captured = captureFindingsBeforeArchive({
+        sql,
+        changeId: cid,
+        now: Date.now(),
+        warn: (msg) => console.warn(msg),
+      });
+      if (!asJson) {
+        if (captured.written) console.log(`  ↳ findings ${cid}: captured ${captured.count}`);
+        else if (captured.skipped) console.log(`  ↳ findings ${cid}: already captured`);
+      }
+    } catch (e) {
+      console.warn(`tide-archive-sweep: 采集 findings 失败（${cid}）: ${String(e?.message ?? e).slice(0, 200)}`);
+    }
+    try {
+      // Backup (workspace rule: archive 前必须备份 specs).
+      cpSync(path.join(REPO, "openspec", "specs"), `/tmp/openspec-backup-${stamp}-${cid}`, { recursive: true });
+      sh("npx", ["openspec", "archive", cid, "--yes"], { stdio: "pipe" });
+      // Stage only this change's dir pair and commit (never -A: other sessions share the tree).
+      const archName = readdirSync(path.join(dir, "archive")).find((n) => n.endsWith(`-${cid}`));
+      sh("git", ["add", `openspec/changes/${cid}`, `openspec/changes/archive/${archName}`]);
+      sh("git", ["commit", "-q", "-m", `chore(openspec): archive ${cid}（archive-sweep：卡全 done、admit 可合、strict 过）\n\nCo-Authored-By: Claude Fable 5 <noreply@anthropic.com>`]);
+      archivedCount += 1;
+      if (!asJson) console.log(`  ✓ archived ${cid} → ${archName}`);
+    } catch (e) {
+      failures.push({ changeId: cid, error: String(e?.message ?? e).slice(0, 300) });
+      if (!asJson) console.error(`  ✗ ${cid}: ${String(e?.message ?? e).slice(0, 200)}`);
+    }
+  }
+
+  if (asJson) console.log(JSON.stringify({ ready, skipped, archived: archivedCount, failures, apply }, null, 2));
+  else console.log(`tide-archive-sweep --apply: archived=${archivedCount} failed=${failures.length}`);
+  process.exitCode = failures.length ? 1 : 0;
+}
+
+if (isEntrypoint(import.meta.url)) {
+  main();
+}
