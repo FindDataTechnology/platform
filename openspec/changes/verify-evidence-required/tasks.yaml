@@ -1,0 +1,67 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: verify-evidence-required
+    files:
+      - lib/verify-evidence.js
+      - lib/verify-evidence.test.mjs
+    acceptance:
+      - id: visual-required-pure
+        kind: command-succeeds
+        command: bash -c 'grep -q "requiresVisualEvidence" lib/verify-evidence.js && node --test lib/verify-evidence.test.mjs'
+        note: "纯函数：web/** 的 tsx/css → true；纯后端 → false；platforms 维度可扩展。负例：UI change 无 screenshot 判据 → 返回 {ok:false, reason 点名}。未修树必红（grep 无该符号）。"
+    cls: codeable
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: verify-evidence-required
+    needs: ["1.1"]
+    files:
+      - server/tide-gate-probes.js
+      - server/tide-acceptance-probe.js
+      - lib/verify-evidence.js
+    acceptance:
+      - id: gate-red-on-missing-evidence
+        kind: command-succeeds
+        command: node --test lib/verify-evidence.test.mjs
+        note: "gate 接线：UI change 的卡若无 browser-steps+screenshot 判据，acceptance 判红并点名；非 UI change 不误伤。负例：有 screenshot 判据的 UI 卡不红。"
+    cls: codeable
+  - id: "2.1"
+    kind: implement
+    role: tide-implementer
+    change: verify-evidence-required
+    needs: ["1.2"]
+    files:
+      - server/browser-steps-probe.js
+      - scripts/tide-regate.mjs
+    acceptance:
+      - id: remote-steel-preferred
+        kind: command-succeeds
+        command: bash -c 'grep -q "fd-prod/steel\|steel.*9223\|CLUSTER_STEEL" server/browser-steps-probe.js && node --test server/browser-steps-probe.test.mjs'
+        note: "远程优先：未设 env 时解析集群 steel（或 logger 明写 fallback 告警）；两者不可达 → unknown 不假绿。负例：本机 fallback 时日志有告警行。"
+    cls: codeable
+  - id: "3.1"
+    kind: implement
+    role: tide-implementer
+    change: verify-evidence-required
+    needs: ["1.2"]
+    files:
+      - scripts/tide-regate.mjs
+    acceptance:
+      - id: note-carries-evidence-marker
+        kind: command-succeeds
+        command: bash -c 'grep -q "不含界面实测" scripts/tide-regate.mjs'
+        note: "verify note：非 browser-steps 的 pass 必含「本判词不含界面实测」行；browser-steps 的 evidence 路径写进 note。负例：未改时 grep 必红。"
+    cls: codeable
+  - id: "4.1"
+    kind: review
+    role: tide-reviewer
+    change: verify-evidence-required
+    needs: ["1.1", "1.2", "2.1", "3.1"]
+    files: []
+    acceptance:
+      - id: strict
+        kind: command-succeeds
+        command: npx openspec validate verify-evidence-required --strict
+    cls: codeable
