@@ -1,0 +1,33 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: knowledge-coverage-for-fleets
+    files:
+      - server/routes/knowledge.js
+      - server.js
+      - server/knowledge-profile.js
+      - server/fleet-context.js
+      - scripts/probe-knowledge-fleet-coverage.mjs
+    acceptance:
+      - id: knowledge-leg-wired
+        kind: command-succeeds
+        command: node --test scripts/test-knowledge-fleet-coverage.mjs
+        note: "fleetDocDigest 抽出可测的纯腿：命中/零命中/抛错三态（零命中→缺席、抛错→缺席+告警）；knowledge.enabled=false 关闭；条数≤3、摘录≤120 字。真数据：对 /data/knowledge 的 139 页跑 searchConcepts——查「知识库」≥1 命中且 id 形如 <type>/<slug>，查随机串 0 命中。"
+      - id: probe-contract
+        kind: command-succeeds
+        command: node scripts/probe-knowledge-fleet-coverage.mjs
+        note: "三态探针：0=知库腿连通（真 store 检索有命中）/1=断（0 命中或抛错）/2=判不出（store 不可用）。"
+    cls: codeable
+
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: knowledge-coverage-for-fleets
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: strict
+        kind: command-succeeds
+        command: npx openspec validate knowledge-coverage-for-fleets --strict
+    cls: codeable
