@@ -1,91 +1,124 @@
 tasks:
-  - id: "1.1"
-    kind: implement
-    role: tide-implementer
-    change: equip-skill-structure-gate
-    files:
-      - scripts/check-skill-structure.mjs
-      - scripts/check-skill-structure.test.mjs
-      - scripts/skill-structure-baseline.json
-    acceptance:
-      - id: gate-tests-green
-        kind: command-succeeds
-        command: node --test scripts/check-skill-structure.test.mjs
-        note: "六条规则各带正负例 fixture；三态退出码；BASELINE_GREW 负例；REFERENCE_UNDERFIT 判定。真实负例：对当期 packs/tide-guide/skills/tide-status/SKILL.md 必须报出 INPUT_CONTRACT/HANDLE_STATES/OUTPUT_CONTRACT/GUARDRAILS 四条。规则判定形态必读 notes/rule-calibration-2026-12-15.md：OUTPUT_CONTRACT 接受验证回环形态（openspec-apply 本身没有显式 Output 块）、散文式「失败怎么办」不算 HANDLE_STATES、判定正则须先对 openspec-* 五份校准到 ≥4/5。"
-      - id: ratchet-honest
-        kind: command-succeeds
-        command: node scripts/check-skill-structure.mjs --pack packs/tide-guide --json
-        note: "存量红数 == baseline 条目数（不虚报不掩盖）；--json 输出可被脚本消费。"
-    cls: codeable
-
-  - id: "1.2"
-    kind: implement
-    role: tide-implementer
-    change: equip-skill-structure-gate
-    needs: ["1.1"]
-    files:
-      - packs/tide-guide/skills/tide-onboard/SKILL.md
-      - packs/tide-guide/skills/tide-dispatch/SKILL.md
-      - packs/tide-guide/skills/tide-status/SKILL.md
-      - packs/tide-guide/skills/tide-ask/SKILL.md
-      - packs/tide-guide/skills/tide-merge/SKILL.md
-      - packs/tide-guide/skills/tide-pack-change/SKILL.md
-      - packs/tide-guide/skills/tide-harness-usage/SKILL.md
-      - packs/tide-guide/manifest.json
-      - scripts/skill-structure-baseline.json
-    acceptance:
-      - id: tide-guide-structure-green
-        kind: command-succeeds
-        command: node scripts/check-skill-structure.mjs --pack packs/tide-guide
-        note: "七个技能全部六条齐备；现有事实性内容（入口三级探测、harness 矩阵、坑位清单、退出码表）必须保留并纳入新骨架（Input 契约 / Handle states / 输出契约 / guardrails / 入口分型 / 环境自检）。白名单中 tide-guide 条目全部移除。"
-      - id: manifest-bumped
-        kind: command-succeeds
-        command: node --test packs/tide-guide/test-skills.test.mjs
-        note: "manifest 版本 bump 且技能清单同步；既有断言（frontmatter 必填字段/描述长度/version 一致）全绿。"
-    cls: codeable
-
-  - id: "1.3"
-    kind: implement
-    role: tide-implementer
-    change: equip-skill-structure-gate
-    needs: ["1.1"]
-    files:
-      - packs/facet-guide/skills/facet-chat/SKILL.md
-      - packs/facet-guide/skills/facet-connect/SKILL.md
-      - packs/facet-guide/skills/facet-harness/SKILL.md
-      - packs/facet-guide/skills/facet-install/SKILL.md
-      - packs/facet-guide/manifest.json
-      - scripts/skill-structure-baseline.json
-    acceptance:
-      - id: facet-guide-structure-green
-        kind: command-succeeds
-        command: node scripts/check-skill-structure.mjs --pack packs/facet-guide
-        note: "四个技能全部六条齐备；白名单 facet-guide 条目移除。参照结构以 openspec-explore 的 stance 型技能为样板（facet 技能多为入口型）。"
-    cls: codeable
-
-  - id: "2.1"
-    kind: implement
-    role: tide-implementer
-    change: equip-skill-structure-gate
-    needs: ["1.2", "1.3"]
-    files:
-      - .github/workflows/ci.yml
-      - scripts/skill-structure-baseline.json
-    acceptance:
-      - id: baseline-zero-and-ci
-        kind: command-succeeds
-        command: node scripts/check-skill-structure.mjs --pack packs/tide-guide --pack packs/facet-guide --strict
-        note: "白名单归零（两 pack 全绿 strict）；闸接入 CI guides 作业。接入点已勘定：ci.yml 的 lint 作业里「Skill pointer validity」步骤旁（:470-485），加一个 step 调 `node scripts/check-skill-structure.mjs --pack packs/tide-guide --pack packs/facet-guide --strict`；两 pack 都在公开快照内，无需 TOKEN 或检出条件。"
-    cls: codeable
-
-  - id: "3.1"
-    kind: review
-    role: tide-reviewer
-    change: equip-skill-structure-gate
-    needs: ["1.1", "1.2", "1.3", "2.1"]
-    files: []
-    acceptance:
-      - id: strict
-        kind: command-succeeds
-        command: npx openspec validate equip-skill-structure-gate --strict
-    cls: codeable
+- id: '1.1'
+  kind: implement
+  role: tide-implementer
+  change: equip-skill-structure-gate
+  files:
+  - scripts/check-skill-structure.mjs
+  - scripts/check-skill-structure.test.mjs
+  - scripts/skill-structure-baseline.json
+  acceptance:
+  - id: gate-tests-green
+    kind: command-succeeds
+    command: node --test scripts/check-skill-structure.test.mjs
+    note: 六条规则各带正负例 fixture；三态退出码；BASELINE_GREW 负例；REFERENCE_UNDERFIT 判定。真实负例：对当期
+      packs/tide-guide/skills/tide-status/SKILL.md 必须报出 INPUT_CONTRACT/HANDLE_STATES/OUTPUT_CONTRACT/GUARDRAILS
+      四条。规则判定形态必读 notes/rule-calibration-2026-12-15.md：OUTPUT_CONTRACT 接受验证回环形态（openspec-apply
+      本身没有显式 Output 块）、散文式「失败怎么办」不算 HANDLE_STATES、判定正则须先对 openspec-* 五份校准到 ≥4/5。
+  - id: ratchet-honest
+    kind: command-succeeds
+    command: node scripts/check-skill-structure.mjs --pack packs/tide-guide --json
+    note: 存量红数 == baseline 条目数（不虚报不掩盖）；--json 输出可被脚本消费。
+  cls: codeable
+- id: '1.2'
+  kind: implement
+  role: tide-implementer
+  change: equip-skill-structure-gate
+  needs:
+  - '1.1'
+  files:
+  - packs/tide-guide/skills/tide-onboard/SKILL.md
+  - packs/tide-guide/skills/tide-dispatch/SKILL.md
+  - packs/tide-guide/skills/tide-status/SKILL.md
+  - packs/tide-guide/skills/tide-ask/SKILL.md
+  - packs/tide-guide/skills/tide-merge/SKILL.md
+  - packs/tide-guide/skills/tide-pack-change/SKILL.md
+  - packs/tide-guide/skills/tide-harness-usage/SKILL.md
+  - packs/tide-guide/manifest.json
+  - scripts/skill-structure-baseline.json
+  acceptance:
+  - id: tide-guide-structure-green
+    kind: command-succeeds
+    command: node scripts/check-skill-structure.mjs --pack packs/tide-guide
+    note: 七个技能全部六条齐备；现有事实性内容（入口三级探测、harness 矩阵、坑位清单、退出码表）必须保留并纳入新骨架（Input 契约 / Handle
+      states / 输出契约 / guardrails / 入口分型 / 环境自检）。白名单中 tide-guide 条目全部移除。
+  - id: manifest-bumped
+    kind: command-succeeds
+    command: node --test packs/tide-guide/test-skills.test.mjs
+    note: manifest 版本 bump 且技能清单同步；既有断言（frontmatter 必填字段/描述长度/version 一致）全绿。
+  cls: codeable
+- id: '1.3'
+  kind: implement
+  role: tide-implementer
+  change: equip-skill-structure-gate
+  needs:
+  - '1.1'
+  files:
+  - packs/facet-guide/skills/facet-chat/SKILL.md
+  - packs/facet-guide/skills/facet-connect/SKILL.md
+  - packs/facet-guide/skills/facet-harness/SKILL.md
+  - packs/facet-guide/skills/facet-install/SKILL.md
+  - packs/facet-guide/manifest.json
+  - scripts/skill-structure-baseline.json
+  acceptance:
+  - id: facet-guide-structure-green
+    kind: command-succeeds
+    command: node scripts/check-skill-structure.mjs --pack packs/facet-guide
+    note: 四个技能全部六条齐备；白名单 facet-guide 条目移除。参照结构以 openspec-explore 的 stance 型技能为样板（facet
+      技能多为入口型）。
+  cls: codeable
+- id: '2.1'
+  kind: implement
+  role: tide-implementer
+  change: equip-skill-structure-gate
+  needs:
+  - '1.2'
+  - '1.3'
+  files:
+  - .github/workflows/ci.yml
+  - scripts/skill-structure-baseline.json
+  acceptance:
+  - id: baseline-zero-and-ci
+    kind: command-succeeds
+    command: node scripts/check-skill-structure.mjs --pack packs/tide-guide --pack
+      packs/facet-guide --strict
+    note: 白名单归零（两 pack 全绿 strict）；闸接入 CI guides 作业。接入点已勘定：ci.yml 的 lint 作业里「Skill
+      pointer validity」步骤旁（:470-485），加一个 step 调 `node scripts/check-skill-structure.mjs
+      --pack packs/tide-guide --pack packs/facet-guide --strict`；两 pack 都在公开快照内，无需
+      TOKEN 或检出条件。
+  cls: codeable
+- id: '2.2'
+  kind: implement
+  role: tide-implementer
+  change: equip-skill-structure-gate
+  needs:
+  - '2.1'
+  files:
+  - packs/tide-guide/skills/tide-explore/SKILL.md
+  - packs/tide-guide/skills/tide-flow/SKILL.md
+  - packs/tide-guide/skills/tide-role/SKILL.md
+  - scripts/skill-structure-baseline.json
+  acceptance:
+  - id: baseline-zero
+    kind: command-succeeds
+    command: node scripts/check-skill-structure.mjs --pack packs/tide-guide --pack
+      packs/facet-guide --strict
+    note: 三个 skill-suite 新技能（explore/flow/role）按六条规则改写，白名单归零（baseline entries 为空）。行预算闸（tide.test.mjs
+      LIMITS）同样要绿：正文超 LIMIT 时内容下沉 references/，不放宽 LIMIT。
+  cls: codeable
+- id: '3.1'
+  kind: review
+  role: tide-reviewer
+  change: equip-skill-structure-gate
+  needs:
+  - '1.1'
+  - '1.2'
+  - '1.3'
+  - '2.1'
+  - '2.2'
+  files: []
+  acceptance:
+  - id: strict
+    kind: command-succeeds
+    command: npx openspec validate equip-skill-structure-gate --strict
+  cls: codeable
