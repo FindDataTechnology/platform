@@ -3259,7 +3259,7 @@ const {
   // 接受 probe.status=fail。与 server/tide-write-face.js 的常量同名（lib 不反
   // 向 import server），漂移由 scripts/test-tide-write-face-wire.mjs 对拍。
   refuseTaskForWriteFacePollution,
-  withLockRetry, writeTx,
+  writeTx,
 } = await import("../lib/wave-ledger.js");
 // Runner lifecycle (harden-tide-runner-lifecycle 1.1): the process, not just
 // dispatchTask, must release the claims it holds. A SIGTERM'd turn used to leave

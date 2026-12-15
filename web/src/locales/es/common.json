@@ -2376,7 +2376,12 @@
       "configNotInstalled": "Este harness no tiene entrada instalada en este host — guardar no tendrá efecto",
       "evidence": "Evidencia",
       "tabAgents": "Agentes",
-      "agentsTitle": "Sesiones activas (rejilla multiagente)"
+      "agentsTitle": "Sesiones activas (rejilla multiagente)",
+      "timelineTitle": "Cronología de sesiones",
+      "timelineEmpty": "Sin sesiones registradas para esta tarjeta",
+      "tabLanes": "Carriles",
+      "lanesTitle": "Vista de carriles (un cambio por fila)",
+      "lanesEmpty": "Aún no hay cambios en curso"
     },
     "board": {
       "waveTitle": "Abrir una ola (hacia workers ACP)",

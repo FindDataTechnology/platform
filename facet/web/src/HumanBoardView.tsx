@@ -27,9 +27,10 @@ import { Card } from "@/components/ui/card";
 import { EmptyState, ErrorState, SkeletonList } from "@/components/ui/states-kit";
 import { MultiAgentGrid } from "./MultiAgentGrid";
 import type { AgentSessionLane } from "./multi-agent-model.ts";
+import { sessionTimelineOf, type TimelineEntry, type TaskEventRow } from "./session-timeline.ts";
 import { StatusPill } from "@/components/ui/status-pill";
 
-export type FleetView = "attention" | "agents" | "stories" | "activity" | "config";
+export type FleetView = "attention" | "agents" | "lanes" | "stories" | "activity" | "config";
 
 interface AttentionVerdict {
   verdict?: string | null;
@@ -260,6 +261,12 @@ export function HumanBoardView({ view = "attention" }: { view?: FleetView } = {}
   const [attention, setAttention] = useState<AttentionResponse | null>(null);
   const [sessions, setSessions] = useState<AgentSessionLane[] | null>(null);
   const [sessionsErr, setSessionsErr] = useState<string | null>(null);
+  // 波次全景（D 层）：/api/tide/lanes 的 change 聚合行直接上屏。
+  const [lanes, setLanes] = useState<Array<{ changeId: string; cards: number; counts: Record<string, number>; alive: boolean; lastEventAt: number | null }> | null>(null);
+  const [lanesErr, setLanesErr] = useState<string | null>(null);
+  // 接力时间线（C 层）：点网格卡 → 拉该卡台账事件 → sessionTimelineOf 投影。
+  const [timeline, setTimeline] = useState<{ taskId: string; entries: TimelineEntry[] } | null>(null);
+  const [timelineErr, setTimelineErr] = useState<string | null>(null);
   const [attnLoading, setAttnLoading] = useState(false);
   const [attnErr, setAttnErr] = useState<string | null>(null);
   const [stories, setStories] = useState<StoriesResponse | null>(null);
@@ -348,6 +355,45 @@ export function HumanBoardView({ view = "attention" }: { view?: FleetView } = {}
     }
   }, []);
 
+  const openTimeline = useCallback(async (taskId: string) => {
+    setTimelineErr(null);
+    try {
+      const r = await fetch(`/api/tide/tasks/${encodeURIComponent(taskId)}`, { cache: "no-store" });
+      const body = (await r.json().catch(() => null)) as { ok?: boolean; events?: TaskEventRow[] } | null;
+      if (!body) { setTimeline({ taskId, entries: [] }); setTimelineErr(`HTTP ${r.status}`); return; }
+      setTimeline({ taskId, entries: sessionTimelineOf(body.events ?? []) });
+    } catch {
+      setTimeline({ taskId, entries: [] });
+      setTimelineErr("network");
+    }
+  }, []);
+
+  const loadLanes = useCallback(async () => {
+    setLanesErr(null);
+    try {
+      const r = await fetch("/api/tide/lanes", { cache: "no-store" });
+      const body = (await r.json().catch(() => null)) as { ok?: boolean; lanes?: Array<{ changeId: string; cards: number; counts: Record<string, number>; alive: boolean; lastEventAt: number | null }> } | null;
+      if (!body) { setLanes(null); setLanesErr(`HTTP ${r.status}`); return; }
+      setLanes(Array.isArray(body.lanes) ? body.lanes : []);
+    } catch { setLanes(null); setLanesErr("network"); }
+  }, []);
+
+  // B 层动作：复用既有路由（ask/cancel），不做本地状态机——结果只报给用户。
+  const [agentAction, setAgentAction] = useState<{ taskId: string; kind: "ask" | "cancel"; status: number; code: string | null } | null>(null);
+  const runAgentAction = useCallback(async (taskId: string, kind: "ask" | "cancel") => {
+    try {
+      const r = await fetch(`/api/tide/tasks/${encodeURIComponent(taskId)}/${kind}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: kind === "ask" ? JSON.stringify({ text: window.prompt("给这个任务追加一句话") ?? "" }) : "{}",
+      });
+      const body = (await r.json().catch(() => null)) as { code?: string } | null;
+      setAgentAction({ taskId, kind, status: r.status, code: body?.code ?? null });
+    } catch {
+      setAgentAction({ taskId, kind, status: 0, code: "network" });
+    }
+  }, []);
+
   const loadStories = useCallback(async () => {
     setStoriesErr(null);
     try {
@@ -392,10 +438,11 @@ export function HumanBoardView({ view = "attention" }: { view?: FleetView } = {}
   useEffect(() => {
     if (view === "attention" && attention === null && !attnLoading && attnErr === null) void loadAttention();
     if (view === "agents" && sessions === null && sessionsErr === null) void loadSessions();
+    if (view === "lanes" && lanes === null && lanesErr === null) void loadLanes();
     if (view === "stories" && stories === null && storiesErr === null) void loadStories();
     if (view === "activity" && activity === null && activityErr === null) void loadActivity(changeApplied);
     if (view === "config" && rolePrefs === null && rolePrefsErr === null) void loadRolePrefs();
-  }, [view, attention, attnLoading, attnErr, loadAttention, sessions, sessionsErr, loadSessions, stories, storiesErr, loadStories, activity, activityErr, changeApplied, loadActivity, rolePrefs, rolePrefsErr, loadRolePrefs]);
+  }, [view, attention, attnLoading, attnErr, loadAttention, sessions, sessionsErr, loadSessions, lanes, lanesErr, loadLanes, stories, storiesErr, loadStories, activity, activityErr, changeApplied, loadActivity, rolePrefs, rolePrefsErr, loadRolePrefs]);
 
   const goto = (next: FleetView) => {
     window.location.hash = next === "attention" ? "#/fleets" : `#/fleets?view=${next}`;
@@ -427,6 +474,7 @@ export function HumanBoardView({ view = "attention" }: { view?: FleetView } = {}
   const tabs: Array<{ id: FleetView; label: string }> = [
     { id: "attention", label: t("facetFleets.humanBoard.tabAttention") },
     { id: "agents", label: t("facetFleets.humanBoard.tabAgents") },
+    { id: "lanes", label: t("facetFleets.humanBoard.tabLanes") },
     { id: "stories", label: t("facetFleets.humanBoard.tabStories") },
     { id: "activity", label: t("facetFleets.humanBoard.tabActivity") },
     { id: "config", label: t("facetFleets.humanBoard.tabConfig") },
@@ -452,6 +500,43 @@ export function HumanBoardView({ view = "attention" }: { view?: FleetView } = {}
         ))}
       </div>
 
+      {view === "lanes" ? (
+        <Card
+          title={t("facetFleets.humanBoard.lanesTitle")}
+          actions={
+            <Button size="xs" variant="outline" onClick={() => void loadLanes()} data-testid="facet-human-board-lanes-refresh">
+              {t("facetFleets.humanBoard.refresh")}
+            </Button>
+          }
+          data-testid="facet-human-board-lanes"
+        >
+          {lanesErr ? (
+            <ErrorState
+              message={`${t("facetFleets.humanBoard.errorRead")}: ${lanesErr}`}
+              onRetry={() => void loadLanes()}
+              retryLabel={t("common.retry")}
+            />
+          ) : lanes === null ? (
+            <SkeletonList rows={4} />
+          ) : lanes.length === 0 ? (
+            <EmptyState title={t("facetFleets.humanBoard.lanesEmpty")} />
+          ) : (
+            <ul className="space-y-1" data-testid="facet-lanes-list">
+              {lanes.map((lane) => (
+                <li key={lane.changeId} className="flex flex-wrap items-center gap-2 rounded-md border border-border px-2 py-1 text-xs" data-alive={lane.alive ? "1" : "0"}>
+                  <span className={`inline-block h-2 w-2 rounded-full ${lane.alive ? "bg-emerald-500" : "bg-muted-foreground/40"}`} aria-hidden="true" />
+                  <span className="font-medium">{lane.changeId}</span>
+                  <span className="text-muted-foreground">
+                    {Object.entries(lane.counts).map(([k, v]) => `${k}×${v}`).join("  ")}
+                  </span>
+                  <span className="ml-auto text-muted-foreground">{lane.lastEventAt ? new Date(lane.lastEventAt).toLocaleTimeString() : "—"}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      ) : null}
+
       {view === "agents" ? (
         <Card
           title={t("facetFleets.humanBoard.agentsTitle")}
@@ -471,8 +556,45 @@ export function HumanBoardView({ view = "attention" }: { view?: FleetView } = {}
           ) : sessions === null ? (
             <SkeletonList rows={3} />
           ) : (
-            <MultiAgentGrid lanes={sessions} now={Date.now()} />
+            <>
+              <MultiAgentGrid
+                lanes={sessions}
+                now={Date.now()}
+                onOpenSession={(card) => { if (card.taskId) void openTimeline(card.taskId); }}
+                onAsk={(card) => { if (card.taskId) void runAgentAction(card.taskId, "ask"); }}
+                onCancel={(card) => { if (card.taskId) void runAgentAction(card.taskId, "cancel"); }}
+                actionsDisabledReason={attention?.intervention?.available === false ? (attention.intervention.reason ?? "hosted") : null}
+              />
+              {agentAction ? (
+                <p className="mt-2 text-xs" data-testid="facet-agent-action-result" data-status={agentAction.status}>
+                  {agentAction.kind} {agentAction.taskId}: {agentAction.status === 202 || agentAction.status === 200 ? t("facetFleets.humanBoard.actionDone") : `${t("facetFleets.humanBoard.actionFailed")} (${agentAction.code ?? agentAction.status})`}
+                </p>
+              ) : null}
+            </>
           )}
+          {timeline ? (
+            <div className="mt-3 space-y-1 border-t border-border pt-2" data-testid="facet-session-timeline">
+              <p className="text-xs text-muted-foreground">{t("facetFleets.humanBoard.timelineTitle")}: {timeline.taskId}</p>
+              {timelineErr ? (
+                <p className="text-xs text-destructive">{timelineErr}</p>
+              ) : timeline.entries.length === 0 ? (
+                <p className="text-xs text-muted-foreground">{t("facetFleets.humanBoard.timelineEmpty")}</p>
+              ) : (
+                <ol className="space-y-1">
+                  {timeline.entries.map((entry) => (
+                    <li key={`${entry.type}:${entry.at}:${entry.type === "segment" ? entry.sessionId : entry.event}`} className="flex items-center gap-2 text-xs" data-timeline-type={entry.type}>
+                      <span className="text-muted-foreground">{new Date(entry.at).toLocaleTimeString()}</span>
+                      {entry.type === "segment" ? (
+                        <span className="font-mono">{entry.sessionId}</span>
+                      ) : (
+                        <span className="rounded bg-muted px-1.5 py-0.5 font-medium">{entry.label}</span>
+                      )}
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </div>
+          ) : null}
         </Card>
       ) : null}
       {view === "attention" ? (
