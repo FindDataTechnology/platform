@@ -14,6 +14,25 @@ metadata:
 
 > **stance 型 skill**：探索态，不写代码、不实现。每写一个蓝图文件前 MUST 向用户复述拟改内容并获确认——蓝图定稿永远在人在环。
 
+## 第 0 步：入口自检
+
+```bash
+tide blueprint list        # 只读探测：该领域已有蓝图和是否在途 change
+```
+`root:null`（无 OpenSpec 根）是合法回答，不报错；只读探测不创建 root。
+
+## Input
+
+- `--domain <name>`：领域名，缺省时从用户话语中推断；**歧义时必须让用户选**（多个候选领域时列出让用户选，不替猜）。
+- 改既有蓝图：先 `cat product-blueprints/<domain>.yaml` 读当前内容，再对话式告知要改什么。
+
+## Handle states
+
+- **If 蓝图已存在**：读现状，逐条核对哪些能力已覆盖，避免重复调研。
+- **If domain 不明确**：列出候选让选，不替猜。
+- **If 蓝图校验红**（`check-product-blueprint` 报缺 acceptance）：回共创步补判据，未通过前不得宣称「蓝图完成」。
+- **If 用户要求写代码**：拒绝——explore 只产蓝图，不实现。
+
 ## 第 1 步：澄清领域
 
 问清楚：领域名（写入 yaml 的 key）、用户要解决什么问题、验收范围（哪些能力在范围内、哪些明确不做）。网络调研走 `web-access` 纪律；本地事实核对读台账与数据源。
@@ -33,14 +52,12 @@ metadata:
 ## 第 4 步：落盘前确认
 
 **写任何蓝图文件前**，向用户逐条复述：
-
 ```
 ## 拟写入 product-blueprints/<domain>.yaml
 - 条目 1：<能力名> — acceptance: <判据>
 - 条目 2：...
 确认写入？(yes / 逐条改)
 ```
-
 未获确认不得写盘。
 
 ## 第 5 步：落盘
@@ -53,37 +70,32 @@ metadata:
 node scripts/check-product-blueprint.mjs --strict product-blueprints/<domain>.yaml
 ```
 
-退出码 0 = 蓝图合法（schema `product-blueprint/v1`、必填字段、Given/When/Then、版本单调，规则在 `lib/blueprint-rules.js` 的 `validateBlueprint`；`--strict` 把警告——如版本未 bump——也升级为错误，这是 spec 点名的判红源）；退出码 1 = 违反逐条点名（条目缺 acceptance 报 `STORY_ACCEPTANCE_MISSING`，见 `lib/blueprint-rules.js` 对 `user_stories[].acceptance` 的校验）——回到第 3 步修判据，**未通过前不得宣称「蓝图完成」**。
+退出码 0 = 蓝图合法；退出码 1 = 违反逐条点名（`STORY_ACCEPTANCE_MISSING` 等）——回第 3 步修判据。
 
-坑：`check-product-blueprint` 有三个 mode，别接错判事那一环——默认（blueprints）模式才校验蓝图文件（不传路径时扫描 `product-blueprints/` 下全部 `.yaml/.yml`）；`changes` 模式查 change 的 story 声明；`audit` 模式只列 `story: none` 豁免清单。拿 `changes`/`audit` 的 0 当「蓝图合法」是把判据接到了不判该对象的那一环（verification-chain-must-reach-the-judge）。
-
-`tide blueprint audit` 走的是同一校验器的 audit 模式（`scripts/tide-blueprint.mjs` 的 `auditExemptions`）：它只列 change proposal 的 `story: none` 豁免清单，对「蓝图条目缺 acceptance」返回 0、不承担判红；拿它的 0 当「蓝图合法」同样是接错了判事那一环。
+坑：`check-product-blueprint` 有三个 mode——默认（blueprints）模式才校验蓝图文件；`changes` 模式查 change 的 story 声明；`audit` 模式只列 `story: none` 豁免清单。拿 `changes`/`audit` 的 0 当「蓝图合法」是接错了判事那一环。
 
 ## 改既有蓝图
 
-对已有 yaml 的增删改走同一 skill：
+对已有 yaml 的增删改走同一 skill：先 `cat product-blueprints/<domain>.yaml` 看当前内容 → 对话式告知要改什么 → 用户确认后写入 → `node scripts/check-product-blueprint.mjs --strict product-blueprints/<domain>.yaml` 验证。
 
-1. 先 `cat product-blueprints/<domain>.yaml` 看当前内容（或用 `tide blueprint list --product <domain>` 列出条目）。
-2. 对话式告知要改什么——AI 给出 diff。
-3. 用户确认后写入。
-4. `node scripts/check-product-blueprint.mjs --strict product-blueprints/<domain>.yaml` 验证（带上路径只核该文件；不带路径则核 `product-blueprints/` 全部蓝图）。
+## Output
 
-## 什么时候用
+完成后再跑一次 `node scripts/check-product-blueprint.mjs --strict product-blueprints/<domain>.yaml`，向用户报告：
+- 蓝图文件路径 + 条目数 + 校验结果（0 = 合法）；
+- 失败时逐条点名缺什么（含具体条目与缺失字段）。
 
-- 新领域启动：还没 change，先想清楚该领域要什么能力、怎么验收。
-- 已有蓝图要调整：改判据、加条目、删过期能力。
-- 人和 AI 一起想清楚一个领域的边界与验收标准。
+## Guardrails
 
-## 人不该期望什么
+- 不写代码——只产蓝图。
+- 不替人拍板——每一个写盘动作都要人在环确认。
+- 不用 `changes`/`audit` 模式的 0 冒充「蓝图合法」。
+- 不自动起 change——蓝图定稿后由用户（或 `tide-flow`）决定下一步。
 
-- explore 不写代码——它只产蓝图。
-- explore 不自动起 change——蓝图定稿后由用户（或 `tide-flow`）决定下一步。
-- explore 不替人拍板——每一个写盘动作都要人在环确认。
+## Entry types
 
-## 失败了怎么办
-
-- `check-product-blueprint` 红：按点名条目回去补 acceptance 判据——判据必须能在真实数据上触发，否则闸永远判「不合法」。
-- 蓝图 schema 字段不确定：读现有蓝图的 schema 参考，或用 `tide blueprint show <storyId>` 看合法条目形状。
+- **模糊**（「调研一下这个领域」）→ 从话语中推断 domain，歧义时让用户选。
+- **点名**（「改 product-blueprints/xxx.yaml 的条目 3」）→ 直接读文件，改前确认。
+- **续接**（旧会话上下文）→ 先 `cat` 看当前蓝图，再增量改。
 
 ## 与 proposer 的关系
 

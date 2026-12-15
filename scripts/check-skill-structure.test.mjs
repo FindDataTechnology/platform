@@ -166,12 +166,16 @@ test("入口分型必须同时有模糊与明确两条", () => {
 // 2026-12-15: 原 fixture 是 tide-status——1.2 把它改写绿后负例失效（正确的失效：
 // 判据对象变了）。换 tide-explore：它由 tide-skill-suite 在闸上线前交付，六条里
 // 缺五条（非 ENTRY_SELFCHECK），是当前真实的存量负例。
-test("真实负例：tide-explore 必须报出 INPUT/HANDLE/OUTPUT/GUARDRAILS/ENTRY_TYPES 五条", () => {
-  const file = path.join(REPO_ROOT, "packs", "tide-guide", "skills", "tide-explore", "SKILL.md");
+// ── 真实负例：冻结的历史样本 ────────────────────────────────────────────────
+// 2026-12-15: 负例两次轮换——tide-status 被 1.2 改绿、tide-explore 被 2.2 改绿，
+// 「当前真实存量」不再有红可当负例（这本身是 goal 达成的信号）。冻结 2.2 改写前
+// 的 explore 原件为 fixture：它是真实产出（非手写合成），形态与改写前完全一致。
+test("真实负例：pre-rewrite explore 样本必须报出五条", () => {
+  const file = path.join(REPO_ROOT, "scripts", "fixtures", "skill-structure", "pre-rewrite-explore.md");
   assert.ok(existsSync(file), `missing fixture ${file}`);
   const { codes } = judgeSkillStructure(readFileSync(file, "utf8"));
   for (const code of ["INPUT_CONTRACT", "HANDLE_STATES", "OUTPUT_CONTRACT", "GUARDRAILS", "ENTRY_TYPES"]) {
-    assert.ok(codes.includes(code), `tide-explore should report ${code}; got ${codes.join(",")}`);
+    assert.ok(codes.includes(code), `pre-rewrite explore should report ${code}; got ${codes.join(",")}`);
   }
 });
 
