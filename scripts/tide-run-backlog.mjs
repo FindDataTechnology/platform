@@ -153,7 +153,7 @@ import {
 // 先验注入（tide-card-context-priming 1.1）：检索逻辑在 lib 里（纯函数可 node --test），
 // 这里只做「构造卡 prompt → 拼先验块」；TIDE_CONTEXT_PRIMING=0 字节等价回滚，
 // 库缺位具名日志 context_primer_library_missing 不阻断派发。
-import { primeContext, buildPrimedPrompt } from "../lib/context-priming.js";
+import { primeContext, buildPrimedPrompt, knowledgePathsForRole } from "../lib/context-priming.js";
 // 交付即推（tide-delivery-pushes-lane-branch 1.1）：交付提交落盘后把 lane 分支
 // 推到 origin 并用 ls-remote 复核；失败只记事件、不阻断（ci 面保持 unknown）。
 import { pushDeliveredBranch } from "../lib/delivery-push.js";
@@ -3678,12 +3678,15 @@ for (const change of changeList) {
       }
       // 先验注入（tide-card-context-priming）：从事实树/文档库检索相关条目拼进 prompt；
       // 库缺位时具名日志并跳过（不阻断派发）；TIDE_CONTEXT_PRIMING=0 时字节等价回滚。
+      // 岗位知识域（tide-role-memory-scope 1.2）：按卡上岗位的 knowledgePaths 过滤；
+      // 未知岗位 / TIDE_MEMORY_SCOPE=0 → null → 全库，与现役字节等价。
       const primed = primeContext({
         changeId: change,
         files: spec.files ?? [],
         acceptance: (spec.acceptance ?? [])
           .map((a) => (typeof a?.id === "string" && a.id.trim() ? a.id : String(a?.kind ?? "")).trim())
           .filter(Boolean),
+        knowledgePaths: knowledgePathsForRole(spec.role ?? ROLE_AGENTS[ROLE]),
       });
       if (primed.missing) {
         console.error(`[tide-run-backlog] ${change}: context_primer_library_missing — 事实树/文档库不可用，跳过先验注入（不阻断派发）`);
@@ -3893,10 +3896,12 @@ for (const change of changeList) {
           ? dispatcherPromptFor(change, openspecRoot, { note: arg("note", null), planPath: process.env.TIDE_SCHEDULE_PLAN ?? null, dbPath })
           : promptFor(change, openspecRoot, { envGated: cls.envGated, note: arg("note", null), subagents: harnessConfig?.subagents ?? "prefer" });
     // 先验注入（tide-card-context-priming）：与 plan 卡同一把尺子；库缺位具名日志不阻断。
+    // 岗位知识域（tide-role-memory-scope 1.2）：legacy 卡的岗位就是 lane 的 --role。
     const primed = primeContext({
       changeId: change,
       files: derivedScope,
       acceptance: acceptance.map((a) => (typeof a?.id === "string" && a.id.trim() ? a.id : String(a?.kind ?? "")).trim()).filter(Boolean),
+      knowledgePaths: knowledgePathsForRole(ROLE_AGENTS[ROLE]),
     });
     if (primed.missing) {
       console.error(`[tide-run-backlog] ${change}: context_primer_library_missing — 事实树/文档库不可用，跳过先验注入（不阻断派发）`);
