@@ -1,0 +1,52 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: ci-path-tiered-gates
+    files:
+      - lib/ci-path-tier.js
+      - lib/ci-path-tier.test.mjs
+    acceptance:
+      - id: tier-pure
+        kind: command-succeeds
+        command: bash -c 'grep -q "tierOf" lib/ci-path-tier.js && node --test lib/ci-path-tier.test.mjs'
+        note: "纯函数：data/docs/code 三档；混合按最重；非白名单路径一律 code。负例：未知目录的 json → code 不缩面。"
+    cls: codeable
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: ci-path-tiered-gates
+    needs: ["1.1"]
+    files:
+      - scripts/ci-tiered-plan.mjs
+      - scripts/test-ci-tiered-plan.mjs
+    acceptance:
+      - id: plan-from-real-diff
+        kind: command-succeeds
+        command: node --test scripts/test-ci-tiered-plan.mjs
+        note: "真 diff：6e0d8b4e3（3 JSON）→ data；30852fe86（web）→ code。输出 JSON 含 run_unit/run_e2e。"
+    cls: codeable
+  - id: "1.3"
+    kind: implement
+    role: tide-implementer
+    change: ci-path-tiered-gates
+    needs: ["1.2"]
+    files:
+      - .github/workflows/ci.yml
+    acceptance:
+      - id: workflow-tiered
+        kind: command-succeeds
+        command: bash -c 'grep -q "ci-tiered-plan" .github/workflows/ci.yml && node scripts/ci-tiered-plan.mjs --self-check'
+        note: "unit/e2e job 的 if 由 plan 输出驱动；data 档 unit 只跑契约子集、e2e skip（不静默）；code 档逐 job 等价现状。"
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: ci-path-tiered-gates
+    needs: ["1.1", "1.2", "1.3"]
+    files: []
+    acceptance:
+      - id: strict
+        kind: command-succeeds
+        command: npx openspec validate ci-path-tiered-gates --strict
+    cls: codeable
