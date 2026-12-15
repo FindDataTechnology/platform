@@ -663,9 +663,15 @@ export async function dispatchTask({
         // records the continuation for `tide ask` and the verify lane.
         recordTaskEvent(taskId, "task.turn_continued", {
           attempt,
-          detail: { round, ...progress, timeoutMs: turnDeadlineMs },
+          // proposal「记录 turn.continued 事件（含已改文件清单）」：detail 带
+          // 清单本身，不只计数——`tide ask` 与 verify 卡从台账就能读到改了哪些文件。
+          detail: { round, ...progress, files: seen.files, timeoutMs: turnDeadlineMs },
           now: Date.now(),
         });
+        // A timed-out round produced no tail text. Stale priorText from an
+        // earlier converged round would be presented as "上一轮末尾输出" in the
+        // next prompt — text the just-timed-out round never wrote.
+        priorText = null;
         continue;
       }
 

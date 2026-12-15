@@ -22,11 +22,11 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import express from "express";
-import { createPackRegistry, registerPackRoutes } from "../gateway/packs.js";
+import { createPackRegistry, registerPackRoutes } from "../packages/facet-market/src/packs.js";
 import { createSupplyStore, registerSupplyStoreRoutes } from "../gateway/supply-store.js";
 import { registerVendorRoutes } from "../gateway/vendors.js";
 import { registerOnboardingRoutes } from "../gateway/vendor-onboarding.js";
-import { registerMarketRoutes } from "../gateway/market.js";
+import { registerMarketRoutes } from "../packages/facet-market/src/market.js";
 import { createLogtoAuth } from "../server/logto-auth.js";
 import { resolveSessionSecret } from "../server/session.js";
 import { createResolveUser } from "./identity.js";

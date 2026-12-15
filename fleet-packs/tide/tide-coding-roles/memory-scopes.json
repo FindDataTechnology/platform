@@ -1,0 +1,103 @@
+{
+  "pack": "tide-coding-roles",
+  "note": "岗位记忆与知识读取范围（openspec: tide-role-memory-scope 1.1）。roles 键是 pack agent id；short 是 runner --role 短词。project 是永忆 member project（d/<pack>/<agent>，member token 天然读不到兄弟私有区）。knowledgePaths 是 context-priming 库内相对路径前缀（与 item.source 同形，如 facts/memory/x.md）：条目命中任一前缀才进本岗位 prompt；空数组=不做域过滤（全库，未知岗位回落用，不回落空）。sharedGrants 空=只写 own 区，不写共享区；mode 取 fd-memory 的 r/rw。",
+  "roles": {
+    "tide-dispatch": {
+      "short": "dispatcher",
+      "project": "d/tide-coding-roles/tide-dispatch",
+      "sharedGrants": [{ "kind": "pack", "mode": "rw" }],
+      "knowledgePaths": [
+        "facts/memory/wave",
+        "facts/memory/must-use-existing-dispatch",
+        "facts/memory/fleet-packs-",
+        "facts/memory/fleet-infra-map",
+        "facts/memory/fleet-run-workbench",
+        "facts/memory/multi-session",
+        "facts/memory/parallel"
+      ]
+    },
+    "tide-proposer": {
+      "short": "proposer",
+      "project": "d/tide-coding-roles/tide-proposer",
+      "sharedGrants": [{ "kind": "pack", "mode": "r" }],
+      "knowledgePaths": [
+        "facts/memory/blueprint",
+        "facts/memory/pack-",
+        "facts/memory/openspec"
+      ]
+    },
+    "tide-implementer": {
+      "short": "implementer",
+      "project": "d/tide-coding-roles/tide-implementer",
+      "sharedGrants": [{ "kind": "pack", "mode": "r" }],
+      "knowledgePaths": [
+        "facts/memory/git-",
+        "facts/memory/repo-",
+        "facts/memory/worktree",
+        "facts/memory/commit",
+        "facts/memory/multi-session",
+        "facts/memory/parallel",
+        "docs/adr"
+      ]
+    },
+    "tide-reviewer": {
+      "short": "reviewer",
+      "project": "d/tide-coding-roles/tide-reviewer",
+      "sharedGrants": [{ "kind": "pack", "mode": "r" }],
+      "knowledgePaths": [
+        "facts/memory/criterion",
+        "facts/memory/rare-signal",
+        "facts/memory/abnormal-criterion",
+        "facts/memory/gate-",
+        "facts/memory/a-gate-never",
+        "facts/memory/judge-domain-must-not-narrow",
+        "facts/memory/openspec-archive",
+        "docs/audit-ponytail"
+      ]
+    },
+    "tide-verifier": {
+      "short": "verifier",
+      "project": "d/tide-coding-roles/tide-verifier",
+      "sharedGrants": [{ "kind": "pack", "mode": "r" }],
+      "knowledgePaths": [
+        "facts/memory/ci-",
+        "facts/memory/snapshot",
+        "facts/memory/probe",
+        "facts/memory/edge-probe",
+        "facts/memory/shard",
+        "facts/memory/local-evidence"
+      ]
+    },
+    "tide-steward": {
+      "short": "steward",
+      "project": "d/tide-coding-roles/tide-steward",
+      "sharedGrants": [{ "kind": "pack", "mode": "rw" }],
+      "knowledgePaths": [
+        "facts/memory/branch-merge",
+        "facts/memory/ship-branch",
+        "facts/memory/no-k8s-merge",
+        "facts/memory/L1-archive",
+        "facts/memory/archive",
+        "facts/memory/openspec-archive",
+        "facts/memory/agents-resurrect",
+        "facts/memory/evidence-set-merge",
+        "docs/runbooks/archive-debt-triage"
+      ]
+    },
+    "tide-operator": {
+      "short": "operator",
+      "project": "d/tide-coding-roles/tide-operator",
+      "sharedGrants": [{ "kind": "pack", "mode": "r" }],
+      "knowledgePaths": [
+        "docs/ops",
+        "docs/incidents",
+        "docs/runbooks",
+        "facts/memory/cheap",
+        "facts/memory/edge-",
+        "facts/memory/chengsi-ssh-tunnel",
+        "facts/memory/configmap-apply-probe",
+        "facts/memory/containerd-gc"
+      ]
+    }
+  }
+}

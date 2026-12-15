@@ -22,6 +22,8 @@
 //
 // 判不了与判过不共用返回形（spec）：`pollutedFiles=null` 是「快照读不到」，
 // `[]` 是「读了，没有脏文件」——混成一个空数组，等于让读不到 git 静默变成干净。
+// 轮开始快照读不到（`baselineFiles=null`）同理：净值算不出来 → unknown，
+// 不把轮前存量脏算到审核头上（「不传 baselineFiles」才是调用方已减过）。
 // 四态只取 pass / fail / unknown / not_applicable；`ok` 只在 pass/fail 上是布尔，
 // unknown 不是 false（不判过、不拦，卡留 ready）。
 //
@@ -180,8 +182,11 @@ function failReason(files, head, evidence) {
  * - `role`           台账岗位名（tide-reviewer / reviewer / review / tide-verifier …）
  * - `change`         卡上的 change id（用来扣 `openspec/changes/<change>/notes/`）
  * - `pollutedFiles`  **轮内净值**脏文件；`null` = 快照读不到（不是空数组！）
- * - `baselineFiles`  可选：轮开始快照。传数组时由本函数做 `end − start` 的减法；
- *                    不传 = 调用方已自行减去基线（design D2 的规范调用形）
+ * - `baselineFiles`  轮开始快照。**不传** = 调用方已自行减去基线（design D2 的规范
+ *                    调用形）；传数组 = 本函数做 `end − start` 减法，其中 `[]` 是
+ *                    「读了、零脏」；传 `null` = 轮开始快照读不到（git 不可用 / 没有
+ *                    worktree）——算不出净值，判 unknown，绝不把轮开始前就存在的脏
+ *                    算到审核轮头上。`[]` 与 `null` 同样不共用语义，不得互相顶替
  * - `headMoved` / `headBefore` / `headAfter`  轮内 HEAD 是否移动及其前后快照
  *
  * 返回 `{ status, ok, reason, reasonCode, evidence }`，status ∈
@@ -192,7 +197,7 @@ export function judgeWriteFacePollution({
   role = null,
   change = null,
   pollutedFiles = null,
-  baselineFiles = null,
+  baselineFiles = undefined,
   headMoved = null,
   headBefore = null,
   headAfter = null,
@@ -237,6 +242,24 @@ export function judgeWriteFacePollution({
   }
 
   const end = fileListOf(pollutedFiles);
+
+  // 轮开始快照读不到（收集器传 null，与「不传 = 调用方已减过」是两件事）：净值
+  // 算不出来，结束快照里的脏无法归因于本轮。spec 把它列为 unknown 情形之一——
+  // 把存量脏算到审核头上，正是 D2 要避免的「交叉归因」。
+  if (baselineFiles === null) {
+    evidence.baseline = null;
+    evidence.delta = null;
+    // HEAD 是独立证据：动过仍先判 fail，不因为基线读不到而退化成 unknown。
+    if (head.known && head.moved) {
+      return verdict("fail", failReason([], head, evidence), evidence);
+    }
+    return verdict(
+      "unknown",
+      "轮开始快照读不到（git 不可用 / 没有 worktree）——算不出轮内净值，判不了",
+      evidence,
+    );
+  }
+
   const baseline = Array.isArray(baselineFiles) ? new Set(fileListOf(baselineFiles)) : null;
   const candidates = baseline ? end.filter((f) => !baseline.has(f)) : end.slice();
   evidence.baseline = baseline ? end.length - candidates.length : 0;

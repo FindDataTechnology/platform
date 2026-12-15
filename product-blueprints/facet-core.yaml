@@ -4,7 +4,7 @@
 # 三条进入通道：AI 共创产草稿 → 人采用；人直接改本文件（strict 机检兜底）；
 # agent 提议进提案箱，人确认后才写入。人确认是唯一写门。
 schema: product-blueprint/v1
-version: 24
+version: 26
 updated: 2026-12-15
 
 vision: >-
@@ -197,6 +197,30 @@ user_stories:
         when: 在会话切换器里切换
         then: "每个会话的完整轮次（含工具轨迹）按 cwd 分组恢复；切换不丢未完成回合的状态"
 
+  - id: us-facet-multi-agent-experience
+    title: 多智能体交互体验——同屏看见所有 agent，Orca/Hermes 级别
+    as_a: 操作者
+    i_want: 一屏看见所有活会话（agent/角色/卡/当前工具/时长）、每张卡可追问/取消/看详情（复用既有路由不新造通道）、一张卡的多段会话（换人/回炉）在接力时间线上成段标注、change×卡×会话的波次全景一眼可读
+    so_that: 十几个 lane 并行时系统的状态肉眼可读；控制动作不用切终端；换人与回炉的历史不丢段
+    status: ready
+    roles: [r-solo]
+    domains: [facet]
+    links:
+      changes:
+        - facet-multi-agent-surface
+    acceptance:
+      - id: A1
+        given: 3 个活会话
+        when: 打开多 agent 网格
+        then: "3 卡字段齐（agent/角色/卡/工具/时长）；无活会话时显示空态文案而非空白"
+      - id: A2
+        given: 网格中一张 running 卡
+        when: 点追问/取消
+        then: "请求走既有 /api/tide/tasks/:id/{ask,cancel}；hosted 下禁用并显示 403 同规原因"
+      - id: A3
+        given: 同一 task 的两段会话（中间 harness_escalated）
+        when: 打开接力时间线
+        then: 两段+「换人」标注；rework 标「回炉」；按事件 at 排序
   - id: us-facet-task-dashboard
     title: facet 的 packs 与 lane/任务面可交互——看板不只是读数，能干活
     as_a: 操作者
@@ -273,6 +297,33 @@ user_stories:
         given: 一次 admit 经过 kernel 的 seam（不绕过）
         when: 读 session_budget 行
         then: "行上可回答「这个槽位属于哪个 pack」（pack 列或等价归属）；负例：pack 实现直接读写 facet 配置文件被 review 拒"
+
+  - id: us-facet-team-knowledge-surface
+    title: 团队成员的回合上下文带知库命中——知识页按岗可见
+    as_a: 智能体团队成员（评估/巡检/发文等岗位）
+    i_want: 每回合开头的【记忆与知识】段里有与自己岗位职责相关的知库页面命中（标题+id+摘录），且本岗不需要的页面不出现
+    so_that: 团队岗开工即握有平台沉淀的规范与决策记录，不靠人肉粘贴
+    status: draft
+    roles: [r-team, r-agent]
+    domains: [facet]
+    links:
+      changes:
+        - knowledge-coverage-for-fleets
+    acceptance:
+      - id: acc-kc-1
+        given: 平台进程内已有 fd-knowledge store（/data/knowledge 139 页，server/routes/knowledge.js 模块级单例）
+        when: fleet 成员回合构建 fleetContext 时
+        then: >-
+          【记忆与知识】段含 ≤3 条 `【知库】<标题>（<id>）：<摘录≤120字>` 行，
+          命中来自 searchConcepts(memberTitle)
+      - id: acc-kc-2
+        given: 舰队 knowledge_profile 显式声明 knowledge.enabled=false
+        when: 同一成员回合重建
+        then: 段内无【知库】行（其余 memory/doc 腿不变）
+      - id: acc-kc-3
+        given: 检索抛错或知识库为空
+        when: 回合构建
+        then: 知库腿缺席（段仍可含 memory/doc），有告警日志，不失败回合
 
 allowlist:
   # ── add-human-tide-board 2.1（12-12）：人介面仅 local，hosted 即 404 —— 安全红线本身
@@ -400,7 +451,11 @@ allowlist:
     class: "doc-comment"
 
 history:
-  - version: 24
+  - version: 26
+    date: 2026-12-16
+    note: >-
+      补 us-facet-team-knowledge-surface——用户 goal「知库对智能体团队的覆盖」：连线测试证明 docDigest 只查 library collections（0 个=空转），而 139 页 fd-knowledge 从未进入成员回合上下文。本故事定的是接线契约（≤3 条命中/按岗开关/失败降级）。
+  - version: 26
     date: 2026-12-15
     note: us-facet-paas-line-boundary 挂第三条施工 change facet-own-repo（用户判词「facet 才是本体，paas 是一个实现」；双向耦合实测 46↔47 处，三阶段：共享包下沉 → facet 独立仓+幂等镜像 → paas 转纯消费方）。
   - version: 23

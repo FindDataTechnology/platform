@@ -1,0 +1,25 @@
+{
+  "name": "@finddatatechnology/facet-market",
+  "version": "0.1.0",
+  "description": "Market surface (pack registry + market/ledger routes) for the 谦面 (facet) line — split from gateway so paas and fd-payments consume this package instead of the gateway source.",
+  "type": "module",
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
+  "main": "./src/packs.js",
+  "exports": {
+    ".": "./src/packs.js",
+    "./packs": "./src/packs.js",
+    "./market": "./src/market.js"
+  },
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "test": "node --test src/packs.test.mjs src/market.test.mjs"
+  },
+  "engines": {
+    "node": ">=22.5.0"
+  }
+}
