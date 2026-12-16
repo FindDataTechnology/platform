@@ -52,6 +52,12 @@ import { loadChanges, loadRepoChanges, loadSources } from "./check-product-bluep
 
 const SELF_DIR = path.dirname(fileURLToPath(import.meta.url));
 
+// 本机 PATH 里的 git 不保证在（沙箱/CI 都可能只给绝对路径，实测 2026-12-16：
+// `node --test scripts/tide-blueprint-triage.test.mjs` 在精简 PATH 下
+// `spawnSync git ENOENT` 全红）。triage 只读 git 对象，先认常见落点，全无才回落 PATH。
+const GIT_BIN = ["/usr/bin/git", "/opt/homebrew/bin/git", "/usr/local/bin/git", "/bin/git"]
+  .find((candidate) => existsSync(candidate)) ?? "git";
+
 // Root of the workspace this code runs against. In the source tree that is the
 // repo root (SELF_DIR/..). In a BUNDLED install (facet dashboard from npm
 // 0.5.5) this module is inlined into facet/cli/dist/board/index.js — SELF_DIR
@@ -955,7 +961,7 @@ function gitRead(root, args) {
   try {
     return {
       ok: true,
-      text: execFileSync("git", ["-C", root, ...args], {
+      text: execFileSync(GIT_BIN, ["-C", root, ...args], {
         encoding: "utf8",
         stdio: ["ignore", "pipe", "pipe"],
         maxBuffer: 64 * 1024 * 1024,
@@ -984,7 +990,7 @@ function readBlobsAt(root, sha, rels) {
   if (rels.length === 0) return { ok: true, blobs: new Map(), missing: new Set(), errors: [] };
   let buffer;
   try {
-    buffer = execFileSync("git", ["-C", root, "cat-file", "--batch"], {
+    buffer = execFileSync(GIT_BIN, ["-C", root, "cat-file", "--batch"], {
       input: `${rels.map((rel) => `${sha}:${rel}`).join("\n")}\n`,
       stdio: ["pipe", "pipe", "pipe"],
       maxBuffer: 256 * 1024 * 1024,
