@@ -374,30 +374,16 @@ export function readWriteFaceSnapshot(cwd, exec = execFileSync) {
  * 轮前/轮后快照 → 判定。快照缺席时按「读不到」传下去（`files: null`），
  * 让 judge 自己答 unknown，而不是在这里替它编一个空列表。
  */
-export function judgeRoundWriteFace({ role = null, change = null, start = null, end = null, cwd = null } = {}) {
+export function judgeRoundWriteFace({ role = null, change = null, start = null, end = null } = {}) {
   const before = start && typeof start === "object" ? start : null;
   const after = end && typeof end === "object" ? end : null;
-  // 2026-12-17：lane 同步 origin/main 的 merge 会让审核轮 HEAD 前移但无自有
-  // 提交（wire-platform 误判一次）。段内 --no-merges 提交为空 → 纯同步。
-  let headSyncOnly = null;
-  const hb = before?.head ?? null;
-  const ha = after?.head ?? null;
-  if (cwd && hb && ha && hb !== ha) {
-    try {
-      const env = { ...process.env };
-      for (const k of Object.keys(env)) if (k.startsWith("GIT_")) delete env[k];
-      const out = execFileSync("git", ["-C", cwd, "log", "--no-merges", "--format=%H", `${hb}..${ha}`], { encoding: "utf8", timeout: 20_000, env }).trim();
-      headSyncOnly = out === "";
-    } catch { headSyncOnly = null; }
-  }
   return judgeWriteFacePollution({
     role,
     change,
     pollutedFiles: Array.isArray(after?.files) ? after.files : null,
     baselineFiles: Array.isArray(before?.files) ? before.files : null,
-    headBefore: hb,
-    headAfter: ha,
-    headSyncOnly,
+    headBefore: before?.head ?? null,
+    headAfter: after?.head ?? null,
   });
 }
 
@@ -415,11 +401,10 @@ export function writeFaceRoundVerdict({
   change = null,
   start = null,
   end = null,
-  cwd = null,
 } = {}) {
   if (enabled !== true) return { judged: false, probe: null, blocked: false, skipped: "disabled" };
   if (writeFaceRoleKey(role) === null) return { judged: false, probe: null, blocked: false, skipped: "role" };
-  const probe = judgeRoundWriteFace({ role, change, start, end, cwd });
+  const probe = judgeRoundWriteFace({ role, change, start, end });
   return { judged: true, probe, blocked: probe.status === "fail", skipped: null };
 }
 
@@ -3972,12 +3957,7 @@ for (const change of changeList) {
     const cardWaveId = isMergeRound ? (stewardWaveByChange.get(change) ?? wave.waveId) : wave.waveId;
     const envGatedRows = taskPlan.tasks
       .filter((t) => t.cls === "env-gated")
-      .flatMap((t) => {
-        const spec = specs.find((s) => s.id === t.id);
-        if (!spec) return [];
-        const ids = spec.acceptance.map((a, i) => (typeof a?.id === "string" && a.id.trim() ? a.id.trim() : `${spec.id}.${i}`));
-        return ids.map((id) => ({ id, text: `acceptance ${id}（env-gated tail）` }));
-      });
+      .map((t) => ({ id: t.id, text: `plan task ${t.id}（cls=env-gated；真机/CI 轮才判）` }));
     console.log(`[tide-run-backlog] ${change}: tasks.yaml ${specs.length} 张卡 — ${specs.filter((s) => s.kind === "implement").length} implement / ${specs.filter((s) => s.kind === "review").length} review / ${specs.filter((s) => s.kind === "verify").length} verify（${envGatedRows.length} 条环境门，来自 cls）；+1 merge 占位卡（role=${MERGE_PLACEHOLDER_ROLE}，needs=全部 ${specs.length} 张：${mergeSpec.needs.join(",")}）`);
     if (taskPlan.combined) {
       console.log(`[tide-run-backlog] ${change}: review+verify 合批为一张卡 ${specs.find((s) => s.combined)?.taskId ?? "(none)"}（${taskPlan.combineReason}）`);
@@ -4090,7 +4070,7 @@ for (const change of changeList) {
     const classForSpec = (spec) => {
       const ids = spec.acceptance.map((a, i) => (typeof a?.id === "string" && a.id.trim() ? a.id.trim() : `${spec.id}.${i}`));
       return spec.cls === "env-gated"
-        ? { codeable: [], envGated: ids }
+        ? { codeable: [], envGated: [spec.id] }
         : { codeable: ids };
     };
     for (const spec of cardSpecs) {
@@ -5470,7 +5450,6 @@ for (const task of toDispatch) {
             change: writeFaceChange,
             start: writeFaceStart,
             end: readWriteFaceSnapshot(taskCwd),
-            cwd: taskCwd,
           })
           : { judged: false, probe: null, blocked: false };
         const writeFaceBlocked = writeFace.blocked === true;
@@ -5831,7 +5810,7 @@ for (const task of toDispatch) {
       // an attached plan wave the lane's foreign offers (leftover plan cards)
       // are not this run's remainder — counting them would report "no_output"
       // for a merge round that actually drained everything it owned.
-      const offersLeft = ownOffersOf(listTaskOffers(dispatchWaveId), ownTaskIds);
+      const offersLeft = ownOffers(dispatchWaveId);
       const dispatchableLeft = offersLeft.filter((t) => !refusedThisRun.has(t.taskId)).length;
       // `window_full` is this change's own round verdict: the promotion sweep
       // above already ran (the chain advanced as far as it could), and the
