@@ -27,7 +27,11 @@
 # host cannot reach registry-1.docker.io and pulls
 # a registry mirror instead — its CI passes that as
 # BASE_IMAGE. Declared before the first FROM so both stages can use it.
-ARG BASE_IMAGE=node:25-bookworm-slim
+# 默认走 Google 公共镜像（同一 image digest，免 Docker Hub 匿名认证）：
+# auth.docker.io 的匿名 token 在共享 runner IP 上被 429 限流时（2026-12-17
+# 连续五次实测），匿名拉 node:* 直接堵死整条出片链。本地/别的出片通道可
+# 用 --build-arg BASE_IMAGE=node:25-bookworm-slim 覆盖回 Docker Hub 原址。
+ARG BASE_IMAGE=mirror.gcr.io/library/node:25-bookworm-slim
 
 # ── Builder ──────────────────────────────────────────────────────────────────
 FROM ${BASE_IMAGE} AS builder
