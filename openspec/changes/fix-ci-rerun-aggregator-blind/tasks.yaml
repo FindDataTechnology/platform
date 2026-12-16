@@ -1,0 +1,41 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: fix-ci-rerun-aggregator-blind
+    harness: claude
+    files:
+      - scripts/lib/ci-rerun.mjs
+      - scripts/test-ci-rerun-aggregator.mjs
+    acceptance:
+      - id: aggregate-detected
+        kind: command-succeeds
+        command: bash -c 'grep -q "rerun_full_aggregator" scripts/lib/ci-rerun.mjs && node --test scripts/test-ci-rerun-aggregator.mjs'
+        note: "注测：runs 由 1 个聚合 job（名含 all shards）+ 3 个 success 组成 → 选择 full；仅 1 个普通 job 失败 → 保持 --failed（负例）。未修树必红（grep 无事件名）。"
+    cls: codeable
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: fix-ci-rerun-aggregator-blind
+    needs: ["1.1"]
+    harness: claude
+    files:
+      - scripts/tide-ci-reader.mjs
+      - scripts/test-ci-rerun-aggregator.mjs
+    acceptance:
+      - id: reader-wired
+        kind: command-succeeds
+        command: node --test scripts/test-ci-rerun-aggregator.mjs
+        note: "reader 按 decision.mode 选择 gh 参数（full 不带 --failed）；日志断言两形态各自具名。"
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: fix-ci-rerun-aggregator-blind
+    needs: ["1.1", "1.2"]
+    files: []
+    acceptance:
+      - id: strict
+        kind: command-succeeds
+        command: npx openspec validate fix-ci-rerun-aggregator-blind --strict
+    cls: codeable
