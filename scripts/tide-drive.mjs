@@ -106,6 +106,7 @@ const laneTarget = (() => {
 // 叠加 git 子进程后整轮被拖到分钟级，槽位空转。连接惰性建立、进程退出时关闭；
 // 打不开（库被锁/不存在）时回退到子进程方式，保持既有行为。
 let _sqlDb = null;
+const _sqlStmts = new Map();
 let _sqlBroken = false;
 function _db() {
   if (_sqlBroken) return null;
@@ -128,7 +129,11 @@ function sql(query) {
   const d = _db();
   if (d) {
     try {
-      const rows = d.prepare(query).all();
+      // 语句缓存（2026-12-16 实测）：单拍 676 次查询，每次重新 prepare 是主要
+      // 开销（prepare 比命中缓存贵 7 倍，且 native 侧要重新编译 SQL）。
+      let st = _sqlStmts.get(query);
+      if (!st) { st = d.prepare(query); _sqlStmts.set(query, st); }
+      const rows = st.all();
       // 与子进程模式同一输出契约：每行是 "|"-joined 的列值字符串。
       return rows.map((r) => Object.values(r).map((v) => (v === null ? "" : String(v))).join("|"));
     } catch {
@@ -480,7 +485,16 @@ async function harnessForRound() {
   });
 }
 
+// 单拍缓存（2026-12-16）：latestGateOf 在 planRound 里按卡调用（数百次），
+// 同一 taskId 常被多个谓词重复问；台账在单拍内不变，进程级 Map 足够。
+const _gateCache = new Map();
 function latestGateOf(taskId) {
+  if (_gateCache.has(taskId)) return _gateCache.get(taskId);
+  const v = _latestGateOfUncached(taskId);
+  _gateCache.set(taskId, v);
+  return v;
+}
+function _latestGateOfUncached(taskId) {
   // ci-only-pending check: latest task.gate event's missing == ["ci"].
   // A LATER task.requeue invalidates it (2026-12-15: deepen 1.1 was requeued
   // with a fixed acceptance, but this probe kept reading the pre-requeue
@@ -1724,7 +1738,12 @@ export async function main() {
       }
     }
   }
-  const changes = changeIds.map((changeId) => {
+  // 2026-12-16 性能修复：changeIds 来自台账全量（270 个，含已归档的 197 个），
+  // 而 map 回调里每个都要跑 5-10 次 SQL + 文件读（实测 200ms+/个）→ 单拍几十秒
+  // 全花在已归档 change 上。归档的一律不进本轮（它们的卡不该被派发/返修）。
+  const _archivedPre = new Set();
+  for (const id of changeIds) if (archivedOf(id)) _archivedPre.add(id);
+  const changes = changeIds.filter((id) => !_archivedPre.has(id)).map((changeId) => {
     const repo = repoOf(changeId);
     // rework inventories blocked+done+ready: a filed block verdict leaves the
     // judgement card ready (the verdict row is the trigger, the card is where
