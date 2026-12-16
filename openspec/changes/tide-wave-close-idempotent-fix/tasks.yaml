@@ -1,0 +1,40 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-wave-close-idempotent-fix
+    harness: claude
+    files:
+      - scripts/tide-run-backlog.mjs
+      - scripts/test-wave-close-safe.mjs
+    acceptance:
+      - id: close-failure-visible
+        kind: command-succeeds
+        command: bash -c 'grep -q "run.wave_close_failed" scripts/tide-run-backlog.mjs && node --test scripts/test-wave-close-safe.mjs'
+        note: "桩化 closeWave 抛错：finish 退出码不变、wave_event 带错误首行；未修树必红（grep 无事件名）。"
+    cls: codeable
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: tide-wave-close-idempotent-fix
+    needs: ["1.1"]
+    harness: claude
+    files:
+      - scripts/test-wave-close-safe.mjs
+    acceptance:
+      - id: concurrent-close-race
+        kind: command-succeeds
+        command: node --test scripts/test-wave-close-safe.mjs
+        note: "真子进程并发双关同 wave ×20 轮：0 未捕获异常；任一轮异常则测试输出含该错误首行（负例形态固定）。"
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: tide-wave-close-idempotent-fix
+    needs: ["1.1", "1.2"]
+    files: []
+    acceptance:
+      - id: strict
+        kind: command-succeeds
+        command: npx openspec validate tide-wave-close-idempotent-fix --strict
+    cls: codeable
