@@ -224,7 +224,8 @@ test("删故事 = C：exit 2、requiresChange、每个载体一行「reattach | 
   const human = triage(["--root", repo, "--from", from, "--to", to]);
   assert.equal(human.status, 2, human.stderr);
   assert.match(human.stdout, /C 重写/);
-  assert.match(human.stdout, /reattach \| exempt \| retire（三选一，待显式裁决）/);
+  assert.match(human.stdout, /chg-a {2}reattach \| exempt \| retire（三选一，待显式裁决）/);
+  assert.match(human.stdout, /chg-b {2}reattach \| exempt \| retire（三选一，待显式裁决）/);
 
   const json = triage(["--root", repo, "--from", from, "--to", to, "--json"]);
   assert.equal(json.status, 2, json.stderr);
