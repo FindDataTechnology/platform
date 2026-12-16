@@ -238,23 +238,23 @@ function requireBothSnapshotNames(entries) {
   return REQUIRED_LOCAL_SNAPSHOT_NAMES.map((name) => entries.find((e) => e.name === name));
 }
 
-test("1.2 真实快照投影含 fd-memory 与 fd-knowledge：SOURCE_SNAPSHOT 计数 30 → 32", () => {
+test("1.2 真实快照投影含 fd-memory 与 fd-knowledge：SOURCE_SNAPSHOT 计数 30 → 37（2026-12-17 刷新 +5）", () => {
   const doc = readRealMarketCatalog();
   const incumbentCount = doc.mcpServers.filter((s) => !REQUIRED_LOCAL_SNAPSHOT_NAMES.includes(s.name)).length;
-  assert.equal(incumbentCount, 30, `既有条目应为 30 条，实测 ${incumbentCount}`);
-  assert.equal(doc.mcpServers.length, 32);
+  assert.equal(incumbentCount, 35, `既有条目应为 35 条，实测 ${incumbentCount}`);
+  assert.equal(doc.mcpServers.length, 37);
 
   const { entries, sources } = projectLocalCatalog({ installedPacks: [], snapshot: doc });
   const [memory, knowledge] = requireBothSnapshotNames(entries);
   assert.equal(sources.snapshot.id, SOURCE_SNAPSHOT);
   assert.equal(sources.snapshot.state, "present");
-  assert.equal(sources.snapshot.count, 32);
-  assert.ok(sources.snapshot.count > incumbentCount, "SOURCE_SNAPSHOT 计数必须比既有 30 条增长");
+  assert.equal(sources.snapshot.count, 37);
+  assert.ok(sources.snapshot.count > incumbentCount, "SOURCE_SNAPSHOT 计数必须比既有 35 条增长");
   assert.equal(memory.origin, LOCAL_ORIGIN_SNAPSHOT);
   assert.equal(knowledge.origin, LOCAL_ORIGIN_SNAPSHOT);
 });
 
-test("1.2 既有投影键集不变：全部 32 条（含两条新增）都是同一套 18 键物种形状", () => {
+test("1.2 既有投影键集不变：全部 37 条都是同一套 18 键物种形状", () => {
   const doc = readRealMarketCatalog();
   const entries = projectSnapshotDoc(doc);
   assert.equal(entries.length, doc.mcpServers.length);
@@ -295,12 +295,12 @@ test("1.2 createLocalMcpCatalogSource 读真实快照：无已装 pack 也含两
   });
   const got = source.snapshot();
   requireBothSnapshotNames(got.entries);
-  assert.equal(got.sources.snapshot.count, 32);
+  assert.equal(got.sources.snapshot.count, 37);
   assert.equal(got.sources.registry.state, "skipped");
   assert.equal(remoteCalls, 0);
 });
 
-test("1.2 随包 pack 声明两条（local-installed 赢），快照计数仍为 32 且 shadowedByInstalled 点名", () => {
+test("1.2 随包 pack 声明两条（local-installed 赢），快照计数仍为 37 且 shadowedByInstalled 点名", () => {
   const source = createLocalMcpCatalogSource({
     installedPacksFn: () => [],
     bundledPacksDir: path.resolve(import.meta.dirname, "..", "packs"),
@@ -311,7 +311,7 @@ test("1.2 随包 pack 声明两条（local-installed 赢），快照计数仍为
   for (const name of REQUIRED_LOCAL_SNAPSHOT_NAMES) {
     assert.equal(byName.get(name)?.origin, LOCAL_ORIGIN_INSTALLED, `${name} 由随包 pack 声明（同 id 时 installed 赢）`);
   }
-  assert.equal(got.sources.snapshot.count, 32, "SOURCE_SNAPSHOT 计数是完整快照数，不因 shadowed 缩水");
+  assert.equal(got.sources.snapshot.count, 37, "SOURCE_SNAPSHOT 计数是完整快照数，不因 shadowed 缩水");
   assert.deepEqual(
     [...got.sources.snapshot.shadowedByInstalled].sort(),
     [...REQUIRED_LOCAL_SNAPSHOT_NAMES].sort(),
@@ -324,7 +324,7 @@ test("1.2 负例自证：从真实快照删任一条，投影必红并点名缺�
     const clone = structuredClone(doc);
     clone.mcpServers = clone.mcpServers.filter((s) => s?.name !== name);
     const entries = projectSnapshotDoc(clone);
-    assert.equal(entries.length, 31, `删掉 ${name} 后投影计数应回落 1`);
+    assert.equal(entries.length, 36, `删掉 ${name} 后投影计数应回落 1`);
     assert.throws(() => requireBothSnapshotNames(entries), new RegExp(name), `删掉 ${name} 必须红并点名`);
   }
 });
