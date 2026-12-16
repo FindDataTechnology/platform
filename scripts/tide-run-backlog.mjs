@@ -3366,7 +3366,7 @@ try { mkdirSync(path.dirname(dbPath), { recursive: true }); } catch {}
 
 const {
   configureWaveLedgerDb, createWave, closeWave, deleteTask, offerTask, getTask, listTaskLedger,
-  listTaskOffers, listTaskEvents, listTaskEventsSince, listWaves, admitSession, closeSession, sessionBudgetStatus, sessionBudgetLimits, settleTask, recordTaskEvent, getWaveDb, refreshTaskCard, taskTransitionById,
+  listTaskOffers, listTaskEvents, listTaskEventsSince, listWaves, admitSession, closeSession, sessionBudgetStatus, sessionBudgetLimits, settleTask, recordTaskEvent, recordWaveEvent, getWaveDb, refreshTaskCard, taskTransitionById,
   // 岗位产物探针（tide-role-product-probe 1.1）：审核行的任务级读面 + 改判写面。
   listReviews, refuseTaskForMissingRoleProduct, ROLE_PRODUCT_MISSING,
   // 写面污染的改判写面（tide-role-write-face-lockdown 2.2）：readiness 之外只
@@ -4087,7 +4087,7 @@ for (const change of changeList) {
     // 拒绝并打印全集。dry-run 也拒绝——计划里的拼写错误不该等到真派发才现形。
     const unroutable = unroutableCardRolesOf(built.filter((b) => b.change === change));
     if (unroutable.length > 0) {
-      if (ownsRunWave) closeWave(wave.waveId);
+      if (ownsRunWave) safeCloseWave(wave.waveId);
       console.error(
         `[tide-run-backlog] ${change}: 计划卡的岗位不在 pack agent 白名单里，拒绝派发（不退回默认 lane）: ` +
           unroutable.map((u) => `${u.taskId ?? "(no taskId)"} role=${u.role}`).join(", "),
@@ -4338,7 +4338,7 @@ if (legacyChanges.length > 0) {
 }
 
 if (dryRun) {
-  if (ownsRunWave) closeWave(wave.waveId); // no dispatch → no open wave left behind (never the attached plan wave)
+  if (ownsRunWave) safeCloseWave(wave.waveId); // no dispatch → no open wave left behind (never the attached plan wave)
   console.log(`[tide-run-backlog] --dry-run: ${built.length} card(s) planned, nothing dispatched.`);
   return 0;
 }
@@ -4354,7 +4354,7 @@ if (!has("allow-in-flight")) {
   try {
     for (const dir of guarded) assertRepoDispatchable(dir, { expectBranch });
   } catch (e) {
-    if (ownsRunWave) closeWave(wave.waveId); // refused run leaves no open wave behind (never the attached plan wave)
+    if (ownsRunWave) safeCloseWave(wave.waveId); // refused run leaves no open wave behind (never the attached plan wave)
     console.error(`[tide-run-backlog] ${e.message}`);
     return 3;
   }
@@ -4441,7 +4441,7 @@ const written = reclaimAndRegister(built, {
   log: (line) => console.log(`[tide-run-backlog] ${line}`),
 });
 if (written.error) {
-  if (ownsRunWave) closeWave(wave.waveId);
+  if (ownsRunWave) safeCloseWave(wave.waveId);
   console.error(`[tide-run-backlog] ${written.error.change}: 旧任务 ${written.error.taskId} 仍有 active claim (${written.error.code})，拒绝重派——先 settle 再派（单卡恢复: tide requeue ${written.error.taskId}）`);
   return 3;
 }
@@ -5927,13 +5927,28 @@ function exportTails() {
     console.error(`[tide-run-backlog] 尾巴清单落台账失败: ${e?.message ?? e}`);
   }
 }
+// safeCloseWave — single safe-close path (tide-wave-close-idempotent-fix 1.1).
+// Wraps closeWave: any thrown error is recorded as run.wave_close_failed (wave-scoped
+// event) and swallowed — the caller's exit code and flow are unaffected. This is
+// the ONLY place closeWave is called on exit paths; the signal-handler exit path
+// (line ~4905) keeps its own inline try/catch since it must never mask the signal.
+function safeCloseWave(waveId, opts = {}) {
+  try {
+    return closeWave(waveId, opts);
+  } catch (err) {
+    const firstLine = (err?.stack ?? err?.message ?? String(err)).split("\n")[0];
+    try { recordWaveEvent(waveId, "run.wave_close_failed", { error: firstLine }); } catch { /* best-effort: never mask */ }
+    console.error(`[tide-run-backlog] closeWave failed (recorded, continuing): ${firstLine}`);
+    return null;
+  }
+}
 const finish = (code, line) => {
   exportTails();
   // A steward round attaches to the plan wave instead of opening one (see the
   // stewardAttachWaveId block): `wave.waveId` IS that lane, so this close is the
   // same invariant — the wave this run drained ends closed — for both shapes.
-  closeWave(wave.waveId);
-  if (dispatchWaveId !== wave.waveId) { try { closeWave(dispatchWaveId); } catch { /* already gone */ } }
+  safeCloseWave(wave.waveId);
+  if (dispatchWaveId !== wave.waveId) safeCloseWave(dispatchWaveId);
   // Batch-collection compliance check (role-dispatch-by-default G3): before the
   // wave closes, say loudly whether the coordinator itself verified anything a
   // verifier role should own. Advisory only — it prints, never changes the exit
