@@ -14,6 +14,12 @@ import {
   IDLE_ROUND_CHURN_EVENT,
   idleRoundChurnOf,
 } from "./tide-run-backlog.mjs";
+import {
+  convergenceReasonsOf,
+  isNoDeliverableReason,
+  shouldEscalateHarness,
+  escalationFor,
+} from "../lib/no-deliverable-escalation.js";
 
 const card = (at, taskId = "t1") => ({
   kind: "segment_worker.card",
@@ -69,4 +75,65 @@ test("阈值与窗口可参数化（防误固化）", () => {
   assert.equal(idleRoundChurnOf(events, { threshold: 4 }), true);
   // 窗口收紧 5s：11000-1000=10s > 5s → 假
   assert.equal(idleRoundChurnOf(events, { windowMs: 5000 }), false);
+});
+
+// ── 1.2: 事件并入换人阶梯读面 ──────────────────────────────────
+
+const idleChurnEvent = (taskId = "t1") => ({
+  kind: "task.idle_round_churn",
+  detail: { change: "some-change", streakThresholds: IDLE_CHURN_THRESHOLD, windowMs: IDLE_CHURN_WINDOW_MS },
+});
+
+test("convergenceReasonsOf 读取 idle_round_churn 事件 → reason=idle_round_churn", () => {
+  const events = [idleChurnEvent()];
+  const reasons = convergenceReasonsOf(events);
+  assert.equal(reasons.length, 1);
+  assert.equal(reasons[0], "idle_round_churn");
+});
+
+test("isNoDeliverableReason('idle_round_churn') = true", () => {
+  assert.equal(isNoDeliverableReason("idle_round_churn"), true);
+});
+
+test("shouldEscalateHarness 收到 idle_round_churn → 触发（阈值 1）", () => {
+  const reasons = ["idle_round_churn"];
+  assert.equal(shouldEscalateHarness(reasons, { threshold: 1 }), true);
+});
+
+test("idle_round_churn + convergence 混合读面共存", () => {
+  const events = [
+    { kind: "task.convergence", detail: { attempt: 1, round: 1, reason: "opening_only_no_deliverable" } },
+    idleChurnEvent(),
+  ];
+  const reasons = convergenceReasonsOf(events);
+  assert.equal(reasons.length, 2);
+  assert.ok(reasons.includes("opening_only_no_deliverable"));
+  assert.ok(reasons.includes("idle_round_churn"));
+});
+
+test("escalationFor: base=doubao + idle 事件 → escalation 指向 claude", () => {
+  const events = [idleChurnEvent("t-churn")];
+  const result = escalationFor({ taskId: "t-churn", events, baseHarness: "doubao", threshold: 1 });
+  assert.ok(result, "应触发换人");
+  assert.equal(result.event.detail.from, "doubao");
+  assert.equal(result.event.detail.to, "claude");
+  assert.equal(result.event.detail.reason, "idle_round_churn");
+});
+
+test("escalationFor: base=claude + idle 事件 → null（已claude无可换）", () => {
+  const events = [idleChurnEvent("t-churn")];
+  const result = escalationFor({ taskId: "t-churn", events, baseHarness: "claude", threshold: 1 });
+  assert.equal(result, null, "claude 上无换人空间——但 reasons 已读出 idle_round_churn 供 ladderExhausted 判定");
+});
+
+test("escalationFor: base=claude + idle 事件 → convergenceReasonsOf 仍读出 no-deliverable", () => {
+  const events = [idleChurnEvent("t-churn")];
+  const reasons = convergenceReasonsOf(events);
+  // ladderExhausted 判据（tide-run-backlog:3209）用 shouldEscalateHarness(convergenceReasonsOf(events))
+  assert.ok(reasons.includes("idle_round_churn"));
+  assert.ok(shouldEscalateHarness(reasons, { threshold: 1 }));
+});
+
+test("事件名常量一致（验收 churn-feeds-ladder 判据）", () => {
+  assert.equal(IDLE_ROUND_CHURN_EVENT, "task.idle_round_churn");
 });
