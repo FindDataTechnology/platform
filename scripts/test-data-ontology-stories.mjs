@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// lane-skip: parameterized probe — requires --story/--scenario (bare run exits 2); invoked by change acceptance.yaml, not by unit shards
 // data-ontology 4 条 ready 故事的场景判据（openspec: data-ontology-story-evidence）。
 // 每个 --story/--scenario 对应蓝图中一条 acceptance；证据源是 web/public/domains.json
 // 与 market-catalog.json 的既有声明面，不引入新服务。
