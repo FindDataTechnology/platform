@@ -114,3 +114,39 @@ test("merge 中（冲突未解）→ merge_conflicts_unresolved，不提交", ()
   assert.equal(res.reason, "merge_conflicts_unresolved");
   assert.equal(git(work, ["log", "-1", "--pretty=%s"]), "lane change", "HEAD 不得前进");
 });
+
+test("merge 收尾时暂存区有白名单外文件 → merge_stage_outside_whitelist，不提交", () => {
+  // 2026-12-17 事故形状：lane 对 stale main 的 merge 把 620 个外部文件带进暂存区，
+  // 直接 `commit --no-edit` 会把整棵旧树倒灌进交付。收尾前必须按白名单拒收。
+  const work = mkRepo();
+  git(work, ["checkout", "-q", "-b", "lane"]);
+  fs.writeFileSync(path.join(work, "lib/allowed.js"), "// lane\n");
+  fs.writeFileSync(path.join(work, "lib/foreign.js"), "// foreign v0\n");
+  git(work, ["add", "-A"]);
+  git(work, ["commit", "-qm", "lane change"]);
+  git(work, ["checkout", "-q", "main"]);
+  fs.writeFileSync(path.join(work, "lib/allowed.js"), "// main\n");
+  git(work, ["commit", "-qam", "main change"]);
+  git(work, ["checkout", "-q", "lane"]);
+  try { git(work, ["merge", "main", "--no-edit"]); } catch { /* conflict expected */ }
+  fs.writeFileSync(path.join(work, "lib/allowed.js"), "// resolved\n");
+  git(work, ["add", "lib/allowed.js"]);
+  // 模拟 stale merge 把外部文件也塞进了暂存区
+  fs.writeFileSync(path.join(work, "lib/foreign.js"), "// stale tree clobber\n");
+  git(work, ["add", "lib/foreign.js"]);
+
+  const res = commitDelivery({
+    cwd: work,
+    taskId: "bl-demo",
+    changeId: "demo",
+    whitelist: ["lib/allowed.js"],
+    baseline: [],
+    gate: { verdict: "pass" },
+  });
+  assert.equal(res.committed, false, JSON.stringify(res));
+  assert.equal(res.reason, "merge_stage_outside_whitelist");
+  assert.deepEqual(res.stray, ["lib/foreign.js"]);
+  // 拒绝必须先于收尾：MERGE_HEAD 仍在，merge 未被 commit
+  git(work, ["rev-parse", "-q", "--verify", "MERGE_HEAD"]);
+  assert.equal(git(work, ["log", "-1", "--pretty=%s"]), "lane change", "HEAD 不得前进");
+});
