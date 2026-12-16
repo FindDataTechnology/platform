@@ -92,6 +92,12 @@ function logicalLines(lines) {
       if (!trimmed) continue;
       acc = trimmed;
     } else {
+      // BuildKit skips empty continuation lines (with a warning) rather than
+      // ending the instruction on a blank. Ending it split the source list:
+      // the fragment before the blank has no positional pair (dropped) and the
+      // lines after it are never COPY instructions — surface silently empty,
+      // the `--chown` trap in a whitespace costume.
+      if (!trimmed) continue;
       acc = `${acc} ${trimmed}`;
     }
     if (acc.endsWith("\\")) {
