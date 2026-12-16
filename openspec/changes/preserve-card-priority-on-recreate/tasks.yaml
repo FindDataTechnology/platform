@@ -1,0 +1,26 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: preserve-card-priority-on-recreate
+    files:
+      - lib/wave-ledger.js
+      - scripts/tide-run-backlog.mjs
+      - lib/wave-ledger.test.mjs
+    acceptance:
+      - id: priority-survives-recreate
+        kind: command-succeeds
+        command: bash -c 'grep -q "priority_inherited" lib/wave-ledger.js && node --test lib/wave-ledger.test.mjs'
+        note: "重建继承原 priority + 事件；负例：显式 priority/new change 行为不变。未修树 grep 必红。"
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: preserve-card-priority-on-recreate
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: strict
+        kind: command-succeeds
+        command: npx openspec validate preserve-card-priority-on-recreate --strict
+    cls: codeable
