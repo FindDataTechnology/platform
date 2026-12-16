@@ -702,6 +702,13 @@ const SCRUBS = [
   // （facet-mcp 免键 clientId 的脱敏条目已摘——测试改为形状+跨目标一致性断言，
   // 字面量不上板，gitleaks 不再命中；facet.js 的 DEFAULT_OAUTH_CLIENT_ID 是
   // 已随 facet 0.3.0 公开发布的 DCR 客户端标识，本身非机密。）
+  // Satellite-dispatch (2026-12-16): the engine-repo discovery names the
+  // internal deploy repo in a comment and a default manifest path. The public
+  // build resolves it from TIDE_MAINTENANCE_ROOTS or the same neutral default;
+  // the private name is not part of the mechanism.
+  ["lib/satellite-roots.js", "fd-infra-deploy/tools/maintenance-roots\\.txt", "the maintenance-roots manifest", 1],
+  ["scripts/tide-drive.mjs", '"fd-infra-deploy", "tools", "maintenance-roots\\.txt"', '"maintenance-roots", "tools", "maintenance-roots\\.txt"', 1],
+
 ];
 
 // Deliberate exceptions: content that matches a forbidden pattern but is
@@ -727,6 +734,11 @@ const ALLOWED = [
     label: "private repo name",
     paths: ["scripts/test-product-intro-seed.mjs"],
     why: "the file's own FORBIDDEN table spells out the very words it scans for (fd-craw-private / registry_token / corpSecret / session-secret), so the regex literals match themselves. The scanned *text* is clean; exempting the table keeps the gate honest instead of teaching people to bypass it.",
+  },
+  {
+    label: "private repo name",
+    paths: ["lib/satellite-roots.js", "scripts/tide-drive.mjs"],
+    why: "satellite-repo-dispatch (openspec) names the workspace maintenance-roots manifest by its containing directory: the pump needs that literal path to find tools/maintenance-roots.txt at runtime, and the module header documents the same contract. The directories referenced are workspace-local configuration paths, not credentials or reachable hosts; both files ship publicly otherwise (the module's own tests exercise them).",
   },
   {
     label: "tailnet IP",
