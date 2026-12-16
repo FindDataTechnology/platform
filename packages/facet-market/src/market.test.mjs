@@ -18,8 +18,11 @@ test("shim re-exports match the package's named exports exactly", () => {
   // Name equality alone admits a fake shim that redefines the same names with
   // different bindings; the move promises zero behavior change, so every
   // re-exported binding must be the package's own binding (===).
-  for (const name of pkgKeys) {
-    assert.equal(shim[name], pkg[name], `shim binding drifted from the package: ${name}`);
+  const shimMap = Object.entries(shim).sort(([a], [b]) => a.localeCompare(b));
+  const pkgMap = Object.entries(pkg).sort(([a], [b]) => a.localeCompare(b));
+  for (const [name, shimBinding] of shimMap) {
+    const pkgBinding = pkgMap.find(([n]) => n === name)?.[1];
+    assert.equal(shimBinding, pkgBinding, `shim binding drifted from the package: ${name}`);
   }
 });
 

@@ -17,7 +17,6 @@ import {
 } from "./tide-archive-sweep.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const ROOT = path.resolve(HERE, "..");
 const SWEEP = path.join(HERE, "tide-archive-sweep.mjs");
 
 const hasSqlite3 = spawnSync("sqlite3", ["-version"], { encoding: "utf8" }).status === 0;
@@ -49,7 +48,6 @@ CREATE TABLE wave_events (
 `;
 
 const lit = (value) => `'${String(value ?? "").replace(/'/g, "''")}'`;
-const jlit = (value) => lit(JSON.stringify(value));
 
 function runSql(dbPath, statement) {
   return execFileSync("sqlite3", ["-cmd", ".timeout 5000", dbPath, statement], {
