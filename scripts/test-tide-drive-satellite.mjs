@@ -251,6 +251,15 @@ const PLAN_YAML = (changeId) => `tasks:
 test("drive --first-dispatch --dry-run：卫星仓 change 进 planned 带 repo；同名冲突只派 paas-tide + 具名 skip", {
   skip: SQLITE3 ? false : "sqlite3 CLI unavailable — tide drive itself cannot run without it",
 }, () => {
+  // Fixture ids carry a nonce: the drive's in-flight guard probes REAL local
+  // processes by change name (runnerAliveForChange), so a developer machine
+  // running a lane whose change happens to share a fixture name turns this
+  // test red while CI stays green (measured 2026-12-16: `shared-change` and
+  // `memory-recall-bench` both matched live lanes locally).
+  const nonce = `${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`;
+  const FX_PAAS = `paas-only-${nonce}`;
+  const FX_SHARED = `shared-change-${nonce}`;
+  const FX_SAT = `satellite-only-${nonce}`;
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "tide-satellite-inv-"));
   const work = path.join(root, "paas-tide");
   const mem = path.join(root, "fd-memory");
@@ -272,12 +281,12 @@ test("drive --first-dispatch --dry-run：卫星仓 change 进 planned 带 repo�
 
   mkRepo(work);
   execFileSync("git", ["-C", work, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "base"]);
-  mkChange(work, "paas-only");
-  mkChange(work, "shared-change"); // 同名冲突的 paas-tide 侧
+  mkChange(work, FX_PAAS);
+  mkChange(work, FX_SHARED); // 同名冲突的 paas-tide 侧
   mkRepo(mem);
-  mkChange(mem, "memory-recall-bench"); // 卫星仓独有 change
+  mkChange(mem, FX_SAT); // 卫星仓独有 change
   mkRepo(know);
-  mkChange(know, "shared-change"); // 同名冲突的卫星仓侧 → 必须具名 skip
+  mkChange(know, FX_SHARED); // 同名冲突的卫星仓侧 → 必须具名 skip
 
   const q = (s) => execFileSync("sqlite3", [db, s], { encoding: "utf8" });
   q(`CREATE TABLE task_ledger (
@@ -312,16 +321,16 @@ test("drive --first-dispatch --dry-run：卫星仓 change 进 planned 带 repo�
   const json = JSON.parse(out.slice(out.indexOf("{")));
   const byId = new Map(json.planned.map((p) => [p.changeId, p]));
 
-  assert.deepEqual([...byId.keys()].sort(), ["memory-recall-bench", "paas-only", "shared-change"]);
+  assert.deepEqual([...byId.keys()].sort(), [FX_SAT, FX_PAAS, FX_SHARED].sort());
   assert.equal(
-    byId.get("memory-recall-bench").repo,
+    byId.get(FX_SAT).repo,
     mem,
     "卫星仓 tasks.yaml change 出现在候选且 repo = 卫星仓路径",
   );
-  assert.equal(byId.get("paas-only").repo, work, "paas-tide change 的 repo 仍是 paas-tide");
-  assert.equal(byId.get("shared-change").repo, work, "同名并存时只派 paas-tide 那个");
+  assert.equal(byId.get(FX_PAAS).repo, work, "paas-tide change 的 repo 仍是 paas-tide");
+  assert.equal(byId.get(FX_SHARED).repo, work, "同名并存时只派 paas-tide 那个");
 
-  const conflict = (json.skipped ?? []).find((s) => s.changeId === "shared-change" && s.repo === know);
+  const conflict = (json.skipped ?? []).find((s) => s.changeId === FX_SHARED && s.repo === know);
   assert.ok(conflict, "卫星仓同名条目必须落具名 skip（带卫星仓 repo）");
   assert.match(conflict.reason, /duplicate-of-paas-tide/);
 });
