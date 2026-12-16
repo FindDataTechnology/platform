@@ -32,9 +32,9 @@ export function buildMypacksPayload({ packs = [], now = Date.now(), store = null
 
 /**
  * Register GET /api/mypacks. resolveUser is the composed resolver from
- * facet/index.js (proxy/session + localIdentity fallback), so local mode's
- * anonymous request IS owner@local and hosted mode's anonymous is null → 401,
- * the same seam registerTideOverviewRoutes uses (D3).
+ * facet/index.js (proxy/session + localIdentity fallback), so本地模式下匿名请求
+ * 即 owner@local，托管模式下匿名解析为 null → 401，与
+ * registerTideOverviewRoutes 同一条接缝（D3）。
  *
  * Optional `db` parameter (test seam): production always passes the real
  * db module; tests pass a mock.

@@ -2385,7 +2385,24 @@
       "timelineEmpty": "这张卡还没有会话记录",
       "tabLanes": "波次全景",
       "lanesTitle": "波次全景（每个 change 一行）",
-      "lanesEmpty": "还在没有进行中的 change"
+      "lanesEmpty": "还在没有进行中的 change",
+      "detailCancelled": "已取消（{{status}}）",
+      "detailCancel": "取消任务",
+      "detailPostureUnknown": "写面姿态未读到（{{reason}}）：动作暂不可用，不是托管面禁止写",
+      "detailReadonly": "只读看板（{{reason}}）：托管面不提供写动作",
+      "detailCancelTitle": "取消这个任务？",
+      "detailCancelBody": "取消走 tide 的 cancel 路径：写 transition + 审计事件，worker 会被通知停止。",
+      "detailTitle": "任务详情",
+      "detailKind": "类型",
+      "detailRepo": "仓库",
+      "detailRunCwd": "工作目录",
+      "detailDeliverable": "交付物",
+      "detailUpdated": "最近更新",
+      "detailNeeds": "前置依赖",
+      "detailAcceptance": "验收判据",
+      "detailWhitelist": "文件白名单",
+      "detailTimeline": "事件时间线",
+      "detailTimelineTruncated": "仅显示最近 {{shown}} / {{total}} 条事件"
     },
     "board": {
       "waveTitle": "开波次（派发到 ACP worker）",
@@ -5068,6 +5085,19 @@
       "loading": "加载中…",
       "open": "在壹座打开",
       "stale": "数据已过期"
+    },
+    "mypacks": {
+      "title": "我的图表包",
+      "hint": "这些是你发布过的图表包；在图表页可预览。",
+      "loading": "读取中…",
+      "error": "读不出（{{reason}}）",
+      "retry": "重试",
+      "notReady": "尚未就绪（{{reason}}）",
+      "empty": "还没有发布过图表包",
+      "open": "打开",
+      "gotoCharts": "去图表页",
+      "sources": "来源：{{sources}}",
+      "sampledAt": "采样于 {{date}}"
     }
   },
   "zhiyu": {

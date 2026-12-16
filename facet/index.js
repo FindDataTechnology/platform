@@ -59,6 +59,7 @@ import { registerDispatchPolicyRoutes } from "./dispatch-policy-routes.js";
 // 404, never 403, for a path that can write.
 import { registerTideInterventionRoutes } from "./tide-intervention-routes.js";
 import { registerPackDashboardRoutes } from "./pack-dashboard-routes.js";
+import { registerMypacksRoutes } from "./mypacks-routes.js";
 import { createBrowserBroker, registerBrowserRoutes } from "./browser-domain/broker.js";
 import { createContextStore, createEnvelopeCrypto, createSqliteContextBackend } from "./browser-domain/context-store.js";
 import { createSteelProvider } from "./browser-domain/providers/steel.js";
@@ -374,6 +375,10 @@ registerTideConfigRoute(app, {
 // endpoints the dashboard reads keep their own auth/CORS. Unknown or
 // uninstalled pack ⇒ 404, which is what makes uninstall close the URL.
 registerPackDashboardRoutes(app, { getInstalledPack: (packId) => db.getInstalledPack(packId) });
+
+// My chart packs (add-facet-pack-dashboard-ia): the "我的" dashboard lists the
+// packs this owner published; read-only, owner-scoped through resolveUser.
+registerMypacksRoutes(app, { resolveUser });
 
 // Mobile work mode (openspec: facet-mobile-dispatch): the phone's dispatch,
 // AG-UI stream proxy, owner-only inbox and answer lane. Same app-token identity

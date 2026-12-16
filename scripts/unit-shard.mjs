@@ -64,6 +64,10 @@ export const UNIT_DIRS = [
   // Measured green before onboarding.
   { dir: "facet", test: (f) => f.endsWith(".test.mjs") },
   { dir: "agent-runner/test", test: (f) => f.endsWith(".test.mjs") },
+  // `tools/` gained split-facet-repo.test.mjs with facet-own-repo 1.3 (landed
+  // 2026-12-16 via the rescue census); it sat outside every lane — the exact
+  // "authored, committed, never run" shape this list exists to prevent.
+  { dir: "tools", test: (f) => f.endsWith(".test.mjs") },
   // `server/` was missing until 2026-11-25, so `grant-verify.test.js` and
   // `routes/erp-shop-proxy.test.js` were authored, committed and NEVER RUN by
   // CI — the coverage gate only failed because it scans for exactly this, and

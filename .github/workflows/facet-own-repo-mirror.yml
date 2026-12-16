@@ -71,10 +71,16 @@ jobs:
           git config user.name "facet-mirror-bot"
           git config user.email "facet-mirror@finddatatech.com"
           git remote add origin https://github.com/FindDataTechnology/facet.git
-          git fetch origin main --depth=1
-          git checkout -b mirror-${GITHUB_SHA::7} origin/main
-          # Copy all files from the mirrored tree
-          cp -r ./* . 2>/dev/null || true
+          # First push into an EMPTY facet repo has no origin/main to branch
+          # from (2026-12-16: `fatal: couldn't find remote ref main` failed this
+          # job on every snapshot since the repo was created). Branch fresh in
+          # that case; the force push below creates the ref.
+          if git fetch origin main --depth=1 2>/dev/null; then
+            git checkout -b mirror-${GITHUB_SHA::7} origin/main
+          else
+            echo "facet repo has no main yet — first mirror creates it"
+            git checkout -b mirror-${GITHUB_SHA::7}
+          fi
           git add -A
           if git diff --staged --quiet; then
             echo "No changes to push"
