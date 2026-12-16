@@ -1,0 +1,14 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: crawl-platform-story-evidence
+    files:
+      - product-blueprints/crawl-platform.yaml
+      - openspec/changes/crawl-platform-story-evidence/acceptance.yaml
+      - scripts/test-crawl-platform-stories.mjs
+    acceptance:
+      - id: links-and-decl
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs crawl-platform-story-evidence
+    cls: codeable
