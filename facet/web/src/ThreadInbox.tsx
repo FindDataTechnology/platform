@@ -10,6 +10,9 @@ import { useTranslation } from "react-i18next";
 import { EmptyState, SkeletonList } from "@/components/ui/states-kit";
 import { TaskThreadPanel } from "./TaskThreadPanel";
 
+/** Refresh cadence while the board stays open (new conversations appear). */
+const INBOX_POLL_MS = 30_000;
+
 interface InboxRow {
   taskId: string;
   messages: number;
@@ -42,6 +45,12 @@ export function ThreadInbox() {
 
   useEffect(() => {
     void load();
+    // The inbox is a LIVE surface: messages land from other tabs (and from the
+    // panel's own AI turns) while this card sits mounted. Without a refresh it
+    // kept showing the empty state captured at mount (measured in production
+    // acceptance: the endpoint had 1 thread, the card still said "none").
+    const timer = setInterval(() => void load(), INBOX_POLL_MS);
+    return () => clearInterval(timer);
   }, [load]);
 
   if (err) return <p className="text-[11px] text-destructive">{err}</p>;
