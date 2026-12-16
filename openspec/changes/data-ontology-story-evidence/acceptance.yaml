@@ -1,0 +1,43 @@
+# data-ontology 4 条 ready 故事的场景证据声明（story-evidence-binding 格式）。
+# 判据对象是 domains.json 与本仓的既有声明面——不引入新服务。
+scenarios:
+  - story: us-ont-domain-inventory
+    scenario: acc-ont-list-1
+    kind: command-succeeds
+    target: node scripts/test-data-ontology-stories.mjs --story us-ont-domain-inventory --scenario A1
+    expect: "pass"
+  - story: us-ont-domain-inventory
+    scenario: acc-ont-list-2
+    kind: command-succeeds
+    target: node scripts/test-data-ontology-stories.mjs --story us-ont-domain-inventory --scenario A2
+    expect: "pass"
+  - story: us-ont-entity-keys
+    scenario: acc-ont-keys-1
+    kind: command-succeeds
+    target: node scripts/test-data-ontology-stories.mjs --story us-ont-entity-keys --scenario A1
+    expect: "pass"
+  - story: us-ont-entity-keys
+    scenario: acc-ont-keys-2
+    kind: command-succeeds
+    target: node scripts/test-data-ontology-stories.mjs --story us-ont-entity-keys --scenario A2
+    expect: "pass"
+  - story: us-ont-agent-batch
+    scenario: acc-ont-mcp-1
+    kind: command-succeeds
+    target: node scripts/test-data-ontology-stories.mjs --story us-ont-agent-batch --scenario A1
+    expect: "pass"
+  - story: us-ont-agent-batch
+    scenario: acc-ont-mcp-2
+    kind: command-succeeds
+    target: node scripts/test-data-ontology-stories.mjs --story us-ont-agent-batch --scenario A2
+    expect: "pass"
+  - story: us-ont-quickstart-demo
+    scenario: acc-ont-qs-1
+    kind: command-succeeds
+    target: node scripts/test-data-ontology-stories.mjs --story us-ont-quickstart-demo --scenario A1
+    expect: "pass"
+  - story: us-ont-quickstart-demo
+    scenario: acc-ont-qs-2
+    kind: command-succeeds
+    target: node scripts/test-data-ontology-stories.mjs --story us-ont-quickstart-demo --scenario A2
+    expect: "pass"
