@@ -52,8 +52,8 @@ test("关键词归类覆盖六类，优先级按 ci → spec → gate → scope 
 });
 
 test("指纹对 sha/时间戳/绝对路径归一并可重复计算", () => {
-  const a = "MUST1 验证链未到真判定环: gh run list --commit 9429029965 at 1797138727859 /Users/alice/paas/x.mjs";
-  const b = "MUST1 验证链未到真判定环: gh run list --commit abcdef1234 at 1797138727000 /home/bob/paas/y.mjs";
+  const a = "MUST1 验证链未到真判定环: gh run list --commit 9429029965 at 1797138727859 /Users/alice/paas/x.mjs"; // absolute-ok: fixture exercising the path normalizer, never resolved
+  const b = "MUST1 验证链未到真判定环: gh run list --commit abcdef1234 at 1797138727000 /home/bob/paas/y.mjs"; // absolute-ok: fixture, second shape
   assert.equal(normalizeFindingText(a), normalizeFindingText(b));
   assert.equal(fingerprintFinding({ changeId: "c1", text: a }), fingerprintFinding({ changeId: "c1", text: b }));
   const fp = fingerprintFinding({ changeId: "c1", text: a });
