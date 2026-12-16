@@ -2402,7 +2402,17 @@
       "detailAcceptance": "受け入れ条件",
       "detailWhitelist": "ファイルホワイトリスト",
       "detailTimeline": "イベントタイムライン",
-      "detailTimelineTruncated": "最新 {{shown}} / {{total}} 件のイベントを表示中"
+      "detailTimelineTruncated": "最新 {{shown}} / {{total}} 件のイベントを表示中",
+      "threadTitle": "タスク会話",
+      "threadOwner": "担当",
+      "threadClaim": "引き継ぐ",
+      "threadRelease": "AI に戻す",
+      "threadRunning": "AI が返信中…",
+      "threadEmpty": "まだメッセージはありません。",
+      "threadPlaceholder": "このタスクにメッセージ…",
+      "threadHosted": "ホスト環境ではスレッドは読み取り専用です。",
+      "threadOpen": "会話",
+      "threadClose": "会話を閉じる"
     },
     "board": {
       "waveTitle": "ウェーブを開始（ACP ワーカーへ配信）",

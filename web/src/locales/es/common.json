@@ -2402,7 +2402,17 @@
       "detailAcceptance": "Criterios de aceptación",
       "detailWhitelist": "Lista blanca de archivos",
       "detailTimeline": "Línea de eventos",
-      "detailTimelineTruncated": "Mostrando los últimos {{shown}} de {{total}} eventos"
+      "detailTimelineTruncated": "Mostrando los últimos {{shown}} de {{total}} eventos",
+      "threadTitle": "Conversación de tarea",
+      "threadOwner": "Responsable",
+      "threadClaim": "Hacerse cargo",
+      "threadRelease": "Devolver a la IA",
+      "threadRunning": "La IA está respondiendo…",
+      "threadEmpty": "Aún no hay mensajes: escribe algo.",
+      "threadPlaceholder": "Escribe a esta tarea…",
+      "threadHosted": "Despliegue alojado: el hilo es de solo lectura.",
+      "threadOpen": "Conversación",
+      "threadClose": "Cerrar conversación"
     },
     "board": {
       "waveTitle": "Abrir una ola (hacia workers ACP)",

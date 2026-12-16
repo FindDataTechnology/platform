@@ -40,7 +40,7 @@ import { registerMarketplaceJson } from "./marketplace-json.js";
 import { createFacetPairing, registerPairingRoutes, withAppBearer } from "./pairing.js";
 import { registerSameNamePublishGate } from "./publish-gate.js";
 import { registerStudioRoutes } from "./studio.js";
-import { configureWaveLedgerDb } from "../lib/wave-ledger.js";
+import { configureWaveLedgerDb, getTask as ledgerGetTask, listTaskEvents as ledgerListTaskEvents } from "../lib/wave-ledger.js";
 import { createFleetDatabase } from "./fleets-db.js";
 import { registerFleetRoutes } from "./fleets-routes.js";
 import { registerMobileDispatchRoutes } from "./mobile-dispatch-routes.js";
@@ -49,6 +49,7 @@ import { registerSessionRoutes } from "./session-routes.js";
 import { localIdentityPosture, localIdentity, registerBoardRoutes } from "./board-dispatch.js";
 import { registerTideOverviewRoutes, registerTideConfigRoute, tideDbPath } from "./tide-overview-routes.js";
 import { registerTideTaskRoutes } from "./tide-task-routes.js";
+import { registerTaskThreadRoutes } from "./task-thread-routes.js";
 import { registerTidePlanRoutes } from "./tide-plan-routes.js";
 // Dispatch-policy read/write face (tide-card-harness-routing 1.3): GET/PUT
 // /api/tide/dispatch-policy — the card routing rule table, same posture.
@@ -348,6 +349,20 @@ registerTideTaskRoutes(app, {
   resolveUser,
   dbFile: tideDbPath(),
   posture: localPosture,
+});
+
+// Task conversation threads (openspec: facet-task-conversations): one message
+// thread per card, stored in facet's own threads.db (the tide ledger is a
+// snapshot-pushed read-only projection). Reads in both postures; writes are
+// local-only, same wall as the ask/cancel face. The AI reply turn resumes the
+// task's recorded worker session through `facet chat --json`.
+registerTaskThreadRoutes(app, {
+  resolveUser,
+  posture: localPosture,
+  dbFile: tideDbPath(),
+  dataRoot: DATA_ROOT,
+  getTask: (taskId) => ledgerGetTask(taskId),
+  listEvents: (taskId) => ledgerListTaskEvents(taskId),
 });
 
 // Plan review face (change-proposal-review-gate 1.3): GET
