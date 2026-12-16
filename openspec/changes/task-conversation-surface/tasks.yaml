@@ -68,6 +68,21 @@ tasks:
     note: 新增一例 runCwd 不存在 + hosted seam stub 成功→ai 行落库且 meta.path=hosted；
       失败路径→system 行 code=session_failed/no_provider；原 27 断言全绿。
   cls: codeable
+- id: '3.1'
+  kind: review
+  role: tide-reviewer
+  change: task-conversation-surface
+  needs:
+  - '1.2'
+  - '2.2'
+  harness: claude
+  files: []
+  acceptance:
+  - id: review-files-pass
+    kind: command-succeeds
+    command: node scripts/tide.mjs review-state bl-task-conversation-surface--3.1 --verdict pass --reasons "四卡交付复核：replier 三分支+seam 接线+routes 12/12+replier 8/8 均亲跑绿；核心接线 facet/index.js createHostedTurn 与 routes 注入一致；无宿主分叉（hosted 词已蓝图分类）" --db ~/.facet/tide.db
+    note: 审核岗交结论（写 wave_reviews）——admit 的 review 段只认这一行。
+  cls: codeable
 - id: '4.1'
   kind: verify
   role: tide-verifier
