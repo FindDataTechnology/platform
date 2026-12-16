@@ -11,19 +11,24 @@
 # 本脚本只做「把现役那份装到新机器上」这一件事，且每一步都可以重跑：
 #   1. 前置检查（ssh / sudo / 443 没被别人占）
 #   2. Caddy 二进制（已有就不动；缺了优先 --caddy-from 现役机拷同版本，否则走官方 apt 源）
-#   3. 装 edge/Caddyfile + edge/routes/*.caddy（先 validate，再备份旧文件）
+#   3. 装 edge/Caddyfile + edge/routes/*.caddy（先 validate，再备份旧文件；
+#      --bind-ip 重写机器特定的 bind 行，见步骤 3 内注释）
 #   4. systemctl enable --now caddy（已在跑就 reload）
 #   5. 可选 --certs-from：同步 ACME 数据目录，让新机立刻能用同一批域名应答 TLS
-#   6. 本机自检：curl --resolve 127.0.0.1 拿该域名状态码，并按 200/502/000 分诊
+#   6. :443 证书体检：经 SNI 取本机实际应答的证书，验域名匹配 + ≥21 天有效
+#      （续期链不覆盖这个证书时，探针会在到期那天自己变红——见 runbook §十一）
+#   7. 本机自检：curl --resolve 127.0.0.1 拿该域名状态码，并按 200/502/000 分诊
 #
 # USAGE
 #   edge/edge-join.sh <ssh-host> [--caddy-from <host>] [--certs-from <host>]
 #                                 [--check-domain <domain>] [--skip-install]
+#                                 [--bind-ip <ip>]
 #
 # 例：
 #   edge/edge-join.sh cheap2 --certs-from cheap1 --check-domain craw.finddatatech.cloud
+#   edge/edge-join.sh cheap2 --caddy-from cheap1 --bind-ip 100.64.0.16
 #
-# 退出码：0 已接上并在本机 200；1 接上了但本机自检不是 200（打印车道）；
+# 退出码：0 已接上并在本机 200 且证书体检过；1 接上了但本机自检/证书体检不过（打印车道）；
 #         2 前置不满足，什么都没改。
 set -euo pipefail
 
@@ -31,14 +36,15 @@ REPO="$(cd "$(dirname "$0")/.." && pwd)"
 COPY="$REPO/edge/Caddyfile"
 ROUTES="$REPO/edge/routes"
 
-HOST=""; CADDY_FROM=""; CERTS_FROM=""; CHECK_DOMAIN="craw.finddatatech.cloud"; SKIP_INSTALL=0
+HOST=""; CADDY_FROM=""; CERTS_FROM=""; CHECK_DOMAIN="craw.finddatatech.cloud"; SKIP_INSTALL=0; BIND_IP=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --caddy-from) CADDY_FROM="${2:?--caddy-from needs a host}"; shift 2 ;;
     --certs-from) CERTS_FROM="${2:?--certs-from needs a host}"; shift 2 ;;
     --check-domain) CHECK_DOMAIN="${2:?--check-domain needs a domain}"; shift 2 ;;
+    --bind-ip) BIND_IP="${2:?--bind-ip needs an IP}"; shift 2 ;;
     --skip-install) SKIP_INSTALL=1; shift ;;
-    -h|--help) sed -n '1,30p' "$0"; exit 0 ;;
+    -h|--help) sed -n '1,32p' "$0"; exit 0 ;;
     -*) echo "unknown flag: $1" >&2; exit 2 ;;
     *) HOST="$1"; shift ;;
   esac
@@ -103,7 +109,26 @@ fi
 
 # ── 3. 装同一份配置（先 validate，再备份替换）──────────────────────────
 if [ "$SKIP_INSTALL" -eq 0 ]; then
-  scp -q "$COPY" "$HOST:/tmp/Caddyfile.edge-join" || die "$HOST: scp Caddyfile 失败"
+  # bind 行是机器特定的（现役机绑自己的 tailnet IP，第二台必须绑自己的）：
+  # 仓内 Caddyfile 带的是现役机的地址，直接装上第二台会在 reload 时绑不到 IP
+  # 而把入口打掉。--bind-ip 重写裸 `bind <IPv4>` 行；不给且目标机没有该地址
+  # 时拒绝安装，而不是装完才发现 Caddy 起不来。
+  TMP_LOCAL="$(mktemp)"
+  trap 'rm -f "$TMP_LOCAL"' EXIT
+  if [ -n "$BIND_IP" ]; then
+    sed -E "s/^([[:space:]]*bind[[:space:]]+)[0-9.]+$/\1${BIND_IP}/" "$COPY" > "$TMP_LOCAL"
+    grep -Eq "^[[:space:]]*bind[[:space:]]+${BIND_IP//./\\.}$" "$TMP_LOCAL" \
+      || die "--bind-ip ${BIND_IP}：重写后 Caddyfile 里没有裸 bind <IP> 行——确认该 Caddyfile 的 bind 形态"
+    rsh "hostname -I 2>/dev/null | grep -qw '$BIND_IP'" \
+      || die "--bind-ip $BIND_IP 不在 $HOST 的 hostname -I 里——装上去 reload 必失败，先确认这台机的地址"
+  else
+    cp "$COPY" "$TMP_LOCAL"
+    for bip in $(grep -E '^[[:space:]]*bind[[:space:]]+[0-9.]+$' "$COPY" | awk '{print $2}' | sort -u); do
+      rsh "hostname -I 2>/dev/null | grep -qw '$bip'" \
+        || die "edge/Caddyfile 的 bind 是 ${bip}（现役机的地址），$HOST 没有它——对第二台机请传 --bind-ip <本机IP>（两台字节不同是预期的，语义相同）"
+    done
+  fi
+  scp -q "$TMP_LOCAL" "$HOST:/tmp/Caddyfile.edge-join" || die "$HOST: scp Caddyfile 失败"
   rsudo "caddy validate --config /tmp/Caddyfile.edge-join --adapter caddyfile >/dev/null" \
     || die "$HOST: 新 Caddyfile validate 失败——什么都没装"
   rsudo "mkdir -p /etc/caddy/edge"
@@ -140,7 +165,45 @@ if [ -n "$CERTS_FROM" ]; then
   say "证书已同步并 reload"
 fi
 
-# ── 6. 本机自检（不经过 DNS，127.0.0.1:443 验本机整链：前置 TLS/WAF → Caddy :8080）────
+# ── 6. :443 证书体检（在出口自检之前，否则到期那天会被 502/200 掩盖）────────
+# 2026-12-17 实测：第二入口的 craw 证书 notAfter=2027-01-01，而 cheap-1 的
+# renew-and-push cron 被注释、cheap-3 的 DOMAINS 名单不含 craw——两条续期路径
+# 都不覆盖它。证书到期的表现是 :443 握手失败；如果只在 :8080 上自检，这一点
+# 会被「Caddy 活着」掩盖到 DNS 加完 A 之后才炸。所以晚于装配置、先于自检。
+# 注意：openssl x509 -checkhost 在目标机实测「不匹配也 rc=0」（OpenSSL 4.1），
+# 判据只能读输出文本，不能读退出码。
+CERT_DAYS_MIN=21
+if rsh "ss -ltn 2>/dev/null | grep -q ':443 '"; then
+  CERT_TMP="$(mktemp)"
+  trap 'rm -f "${TMP_LOCAL:-}" "${CERT_TMP:-}"' EXIT
+  rsh "openssl s_client -connect 127.0.0.1:443 -servername '$CHECK_DOMAIN' </dev/null 2>/dev/null \
+       | openssl x509 -outform pem 2>/dev/null" > "$CERT_TMP" 2>/dev/null || true
+  if ! grep -q 'BEGIN CERTIFICATE' "$CERT_TMP"; then
+    say "✗ 证书体检：:443 在监听但拿不到 $CHECK_DOMAIN 的证书（SNI 无匹配/握手失败）——先查前置 TLS 终止层"
+    exit 1
+  fi
+  HOST_OUT="$(openssl x509 -in "$CERT_TMP" -noout -checkhost "$CHECK_DOMAIN" 2>&1 || true)"
+  case "$HOST_OUT" in
+    *"does match"*) : ;;
+    *) say "✗ 证书体检：$CHECK_DOMAIN 与 :443 证书不匹配（${HOST_OUT}）——这台机按 SNI 回的是别的证书"
+       say "  2026-12-16 事故形态：第二入口 :443 只有一个 server 块且靠证书 SAN 覆盖 SNI；SAN 缺名字时浏览器在握手阶段就失败"
+       exit 1 ;;
+  esac
+  END_OUT="$(openssl x509 -in "$CERT_TMP" -noout -enddate 2>&1 || true)"
+  if openssl x509 -in "$CERT_TMP" -noout -checkend $((CERT_DAYS_MIN*86400)) >/dev/null 2>&1; then
+    say "✓ 证书体检：$CHECK_DOMAIN 匹配，且 ≥${CERT_DAYS_MIN} 天有效（${END_OUT}）"
+  else
+    say "✗ 证书体检：$CHECK_DOMAIN 证书将在 ${CERT_DAYS_MIN} 天内到期（${END_OUT}）"
+    say "  续期链不覆盖它时，验收判据会在到期那天突然变红。先按 runbook §十一 确认这个证书由谁续，再上线"
+    exit 1
+  fi
+  rm -f "$CERT_TMP"
+else
+  say "✗ 证书体检：$HOST 的 :443 没有监听——edge-join.sh 只装 Caddy(:8080)，:443 TLS 终止层要单独装（runbook §九/§十一）"
+  exit 1
+fi
+
+# ── 7. 本机自检（不经过 DNS，127.0.0.1:443 验本机整链：前置 TLS/WAF → Caddy :8080）────
 CODE="$(rsh "curl -sk -o /dev/null -w '%{http_code}' --max-time 8 --resolve '$CHECK_DOMAIN:443:127.0.0.1' 'https://$CHECK_DOMAIN/'" 2>/dev/null || echo 000)"
 case "$CODE" in
   200)
@@ -150,7 +213,9 @@ case "$CODE" in
     exit 0
     ;;
   502|503|504)
-    say "✗ 本机自检 $CODE（backend）：Caddy 活着，但这台机到上游的链路没通——先查 reverse_proxy 上游"
+    say "✗ 本机自检 ${CODE}（backend）：Caddy 活着，但这台机到上游的链路没通——先查 reverse_proxy 上游"
+    # 2026-12-17 实测：上游端口「在听」不等于 workload 活着（kubelet 占端口，deployment 0/1 13 天）。
+    say "  上游端口能连不等于后端活着：按 deployment 的 Available 列判（runbook §三 3.1）"
     exit 1
     ;;
   000)
@@ -159,7 +224,7 @@ case "$CODE" in
     exit 1
     ;;
   *)
-    say "✗ 本机自检 $CODE（other）：既不是入口不可达也不是后端 502——查该域名的站点块/证书"
+    say "✗ 本机自检 ${CODE}（other）：既不是入口不可达也不是后端 502——查该域名的站点块/证书"
     exit 1
     ;;
 esac

@@ -5,7 +5,7 @@
   - [x] 1.1.2 第二入口机引导脚本 `fd-infra-deploy/edge/edge-join.sh`（幂等：前置检查 → caddy 同版本拷贝或官方源 → validate 后装同一份 Caddyfile+routes（旧文件留 .bak）→ enable/reload → 可选 `--certs-from` 同步 ACME → 本机 443 自检并按 200/502/000 分诊）
   - [x] 1.1.3 值班手册 `docs/runbooks/edge-failover.md`（000 vs 502 分诊表、§000/§502 处置、DNS 双 A 步骤、第二入口上线、回滚、监控现状）
   - [x] 1.1.4 入口判据探针 `scripts/edge-entry-probe.mjs` + 单测 `scripts/test-edge-entry-probe.mjs`（地址数 <2 判红「入口单点」；000=入口不可达 / 502=后端，动作分流）
-  - [ ] 1.1.5 在 103.236.94.58 实跑 `edge-join.sh` 并让该机 :443 回 200（BLOCKED：本机公钥未授权，`ssh root@103.236.94.58` → `Permission denied (publickey,password)`；需目标机授权或人工执行。**本项未完成前 1.1 不算完成**）
+  - [ ] 1.1.5 在 103.236.94.58 实跑 `edge-join.sh` 并让该机 :443 回 200（BLOCKED：needs-environment。SSH 通道已通（本地 `ssh cheap1`、ssh-mcp `china-cheap-2` 均可用），机侧配置也已核对等价，但验收命令仍是 502——真因是共用上游死亡：`platform` deployment `0/1` 13 天，容器启动即被 `LogtoRequestError: Logto HTTP 500` 打死（见手册 §3.3）。另有两条前置未解：证书续期缺口（2027-01-01 前）与 DNS 双 A（1.2.2）。**本项未完成前 1.1 不算完成**）
 - [ ] 1.2 DNS 加第二 A 记录（文档 + 实际变更步骤，需用户/注册商凭据）
   - [x] 1.2.1 步骤与验收写进 `docs/runbooks/edge-failover.md` §四（含「先让第二台能服务，再改 DNS」的顺序与逐 IP `curl --resolve` 验收）
   - [ ] 1.2.2 在注册商处实际加 A 记录（BLOCKED：需 DNS 控制台凭据；且前置 1.1.5 未完成，先改 DNS 会把故障从 000 变成 50% 000）
@@ -75,3 +75,52 @@
 - 验收命令实测：`curl --resolve craw.finddatatech.cloud:443:103.236.94.58 …` → `000`（exit 7）。
 - DNS 仍单 A：dig → 103.236.89.212。
 - 解除条件：给本机公钥授权目标机（或 ssh-mcp 凭证恢复），真机轮跑 `edge-join.sh` 并复 curl 200。
+
+### 复测（2026-12-17T05:4x–05:56+0800，implement 卡 1.1 第九轮）
+
+本轮 ssh-mcp `china-cheap-2` 与本地 `ssh cheap1` 都通，把三件此前只在公网侧推断的事在机上钉死了，
+并**更正了两条已入库的错误事实**。验收判据本身仍红，原因不在第二入口。
+
+**验收命令逐字复跑**（`second-entry-answers`）：
+
+| 探针 | 真实输出 |
+|---|---|
+| `curl --resolve craw…:443:103.236.94.58 … \| grep -qx 200` | `502`，`accept_rc=1` |
+| `curl --resolve craw…:443:103.236.89.212 …`（首入口对照） | `502` —— 两台同码 |
+| `curl --resolve craw…:443:103.236.94.59 …`（负控） | `000`（shell rc=28）—— 判据非恒绿 |
+| `dig +short craw… A` | `103.236.89.212`（仍 1 个地址） |
+
+**本轮新增事实（都已复跑，命令在下面）**：
+
+1. **502 的容器侧真因 = Logto 500 打死 platform**（§3.3）：
+   `kubectl logs platform-6994545557-twk7d -c platform --previous` →
+   `LogtoRequestError: Logto HTTP 500` at `createLogtoAuth (logto-auth.js:210)` → `identity.js:34`
+   → `gateway/index.js:117`，pod `CrashLoopBackOff`、`Restart Count 3`、20s 内 exit 1。
+   同刻公网 `curl https://auth.finddatatech.cloud/oidc/.well-known/openid-configuration` → **500**
+   （响应头 `Logto-Core-Request-Id:`）。所以「修 502」今天是修 Logto，不是解 nodeSelector、不是 DNS。
+2. **`kubectl` 在两台入口机上都跑不了**（§3.2）：cheap1 是 k3s **agent**，
+   `KUBECONFIG=/etc/rancher/k3s/k3s.yaml kubectl …` → `127.0.0.1:6443 connection refused`；
+   强行 `--server 100.64.0.13:6443` → 401 / x509 unknown authority（agent kubeconfig 无客户端证书）。
+   cheap2 无 kubectl、无 k3s.yaml。§3.1 那条 `kubectl` 命令只在有 `cheap` context 的机器上可执行。
+3. **`127.0.0.1:*` 上游是每台机自己的**（§四）：cheap1 上 3001/9101/9102/9103/9001/8898/8899 全 LISTEN，
+   **cheap2 一个都没有**。单变量证据 `facet`：cheap2 502 / cheap1 200，而两台 Caddyfile 归一化 diff 为空。
+4. **更正 §十二 的「cheap-1 :443 由 Caddy 直持、无 nginx」**：实测 cheap1 `:443` 属主是
+   **容器化 nginx**——`/proc/3114/cgroup` → `docker-42d92825…` → `safeline-tengine`（host 网络），
+   宿主机 `/usr/sbin/nginx` 不存在。已在 §十二 表内就地更正。
+
+**复跑命令与结果**：
+
+- `bash -n fd-infra-deploy/edge/edge-join.sh` → rc=0（本轮未改该文件）
+- `node --test scripts/test-edge-entry-probe.mjs` → tests 12 / pass 12 / fail 0（不在本卡白名单，未改）
+- `kubectl -n fd-prod get deploy platform` → `0/1 READY 0 AVAILABLE 13d`
+- `curl -s -o /dev/null -w '%{http_code}' https://auth.finddatatech.cloud/oidc/.well-known/openid-configuration` → `500`
+- cheap1/cheap2 端口对照（上文第 3 条）与 `erp`/`lago`/`file` cheap2 `curl` rc=**60**（SAN 门，非上游）
+
+**本轮改动（白名单内）**：`docs/runbooks/edge-failover.md` 新增 §3.2、§3.3、§四 的 loopback 前置门，
+并更正 §十二 服务态一行。`fd-infra-deploy/edge/edge-join.sh` 本轮未改。
+
+1.1.5 继续 **BLOCKED（needs-environment）**，解除条件按优先级：
+①Logto 恢复（`auth…oidc/…` 回 200），platform 才能在 cheap-7 起来 → 上游 `:3100` 才回 200；
+②证书续期（§11.2，2027-01-01 前；`checkend 21d` 目前 rc=1，两台同证书）；
+③DNS 加第二条 A（1.2.2，需注册商凭据）。
+①②③ 都过之后，`edge-join.sh 103.236.94.58` 与验收命令才会绿——真机轮去勾。
