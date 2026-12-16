@@ -6,7 +6,7 @@
 # serious-social 重写为智语真实定位。归属线待裁决（原登记在 lex/萬星 之间）。
 
 schema: product-blueprint/v1
-version: 6
+version: 7
 updated: '2026-12-16'
 vision: 舆情与评论分析团队把一批文本交给本服务，按条拿到情感评分：每条带逐字证据跨度（evidence_spans）与 打分时间（as_of），打分口径（prompt_version + model）随记录冻结可版本化回查；分数永远标注为模型分，
   不冒充公众情绪或事实判断。
@@ -48,6 +48,9 @@ user_stories:
     when: 用 get_task_status 查询该 task_id
     then: 返回状态、进度与按 item_status 过滤的逐条结果；进度由条目状态重算而非缓存自报（market-annotations.json:13828-13830）；failed/pending 条目可用 retry_failed
       只重跑失败项且已 ok 项计入 skipped_already_ok（:13882-13884）
+  links:
+    changes:
+    - sentiment-analysis-story-evidence
 - id: us-ss-audit
   title: 每条评分带可回查的逐字证据
   as_a: 复核者
@@ -69,6 +72,9 @@ user_stories:
     given: 已存储的一条评分
     when: 用 get_score 按 doc_id（可带 prompt_version 过滤）读取，或用 list_scores 按时间窗列出
     then: 记录携带 evidence_spans 与 as_of，全程不调用模型（market-annotations.json:13801-13803、:13855-13857）；记录不存在时返回 found=false，不拿邻近记录或重算分数冒充（:13801-13803）
+  links:
+    changes:
+    - sentiment-analysis-story-evidence
 - id: us-ss-batch-review
   title: 按批次回查历史评分
   as_a: 复核者
@@ -110,6 +116,9 @@ user_stories:
     given: 同一文档先用 prompt_version=v7、model=deepseek-v4.1-flash 打过一条分（样例见 web/public/domains.json:822）
     when: 换 prompt_version 再打一次
     then: 两条记录并存、互不覆盖（versions coexist without overwriting，market-annotations.json:13862）；list_scores 按 prompt_version 过滤时各自可单独取回
+  links:
+    changes:
+    - sentiment-analysis-story-evidence
 - id: us-ss-not-index
   title: 区间聚合是分布统计，不是情绪指数
   as_a: AI agent（情报集群岗位）
@@ -131,6 +140,9 @@ user_stories:
     when: 下游把该结果写进报数或简报
     then: 表述必须标注「模型分」并记下打分口径版本，不得写成「公众情绪」「民意」（docs/fleet-templates/staging/teams/intel-sentiment.json:6）；超阈值只报信号，不做因果解释（同文件
       :21-24 阈值卡纪律）
+  links:
+    changes:
+    - sentiment-analysis-story-evidence
 - id: us-ss-gold-eval
   title: 金标评测与置信度校准
   as_a: 评测与口径维护者
@@ -365,6 +377,9 @@ roles:
   name: 评测与口径维护者
   wants: 用金标集评测打分质量并跨版本对比，校准失效时能被机器标出
 history:
+- version: 7
+  date: '2026-12-17'
+  note: 四条 ready 故事挂 sentiment-analysis-story-evidence（双侧登记）；8 条场景判据全部通过。
 - version: 6
   date: 2026-12-16
   note: 从 serious-social 拆出为独立域 sentiment-analysis（用户裁决 2026-12-16：serious-social 被误建成批量情感评分，智语真实定位是人机同场交流）。全部 16 条故事与产物原样承接，版本号沿用原线
