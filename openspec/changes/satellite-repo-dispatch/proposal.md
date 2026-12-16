@@ -29,6 +29,21 @@
 5. **负例**：卫星仓 change 的卡绝不落在 paas-tide 台账 repo 上（同一 change 名
    在两仓并存时，两行台账 repo 各自正确）。
 
+## 现场证据（2026-12-17 14:4x，本 change 立项当天实测）
+
+手动 `tide-run-backlog --repo <引擎仓>` 派五条引擎 change，暴露两个缺口：
+
+1. **泵接管会绑错仓**：台账行在 pool 状态筛选里（`ready/queued/offered/blocked`），
+   泵重派时 `laneWorktreeFor`/`ensureLaneWorktree` 写死 `git -C REPO`（paas-tide）——
+   引擎仓的 change 会在 paas-tide 下建树。本轮只能对引擎卡逐张 `tide cancel`
+   收缩暴露面（cancel 行可被 reclaim 复活，不烧桥）。
+2. **引擎仓 lane 无 node_modules**：`git worktree add` 不带依赖，判据命令
+   `npm run build` 直接 ENOENT；paas-tide lane 靠手动软链，引擎仓 lane 需要
+   同等待遇（本 change 2.1 的 worktree 注备步骤要包含依赖链接，或判据改用
+   npx --no-install 明确失败）。
+3. doubao harness 在这两个 TS/大文件仓上连续零交付（5 lane 全部短命退出），
+   claude harness 重派后仍在观察——harness 选择按卡声明（tasks.yaml `harness:`）。
+
 ## Out of Scope
 
 - 不做卫星仓的 CI 判据接线（fd-memory/fd-knowledge 的 GitHub Actions 判据已在
