@@ -22,7 +22,7 @@
 # 插件面/蓝图机制），tide-dashboard 是看板面；本文件是**市场面**（浏览/筛选/
 # 安装入口）。三者同域不重叠。
 schema: product-blueprint/v1
-version: 3
+version: 4
 updated: 2026-12-16
 
 vision: >-
@@ -149,7 +149,56 @@ user_stories:
         when: 请求市场格式
         then: 白名单整体替代 curated 过滤（不是取交集），且该配置重启生效无缓存滞留（curatedPackIds 每调用读取）
 
+  - id: us-fm-account-scoped-install
+    title: 插件装给账号，不是装给 pod——每个账号有自己的已装集合，pod 无状态
+    as_a: 租户/账号用户
+    i_want: 我在市场里装的插件只进我自己的账号（或我的团队），别人看不到也不受我的影响；平台预置的 packs 作为公共层人人可见
+    so_that: 不同用户可以各自安装独特插件而互不干扰；换节点/重建 pod 不丢安装；不需要为每个插件组合重新打镜像
+    status: draft
+    roles: [r-installer]
+    domains: []
+    links:
+      changes:
+        - account-scoped-pack-install
+    acceptance:
+      - id: A1
+        given: 账号 A 安装了 pack X，账号 B 未安装
+        when: 两账号分别在其会话中列出可用 packs
+        then: A 看到 X，B 看不到；B 的 agent 会话无法调用 X 的工具（负例：不是全局可见）
+      - id: A2
+        given: 账号 A 的安装在 platform pod 重建（甚至调度到另一节点）之后
+        when: A 再次打开会话
+        then: X 仍在其已装集合中（安装状态与 pod/节点解耦）；预置公共 packs 不重复落行（负例：公共层不因重建复制）
+
+  - id: us-fm-install-without-repack
+    title: 新插件上线不需要重打镜像或滚 platform
+    as_a: 平台运营者
+    i_want: 市场里的 pack 版本更新/新 pack 上架后，用户安装/升级不需要出新的 platform 镜像
+    so_that: 插件生态的迭代频率不被平台镜像发布节奏绑架
+    status: draft
+    roles: [r-installer]
+    domains: []
+    links:
+      changes:
+        - account-scoped-pack-install
+    acceptance:
+      - id: A1
+        given: platform 镜像不变
+        when: 用户在市场中安装/升级一个 pack
+        then: 安装生效仅发生在该账号的已装集合与其会话装配面；platform pod 不重启、镜像 tag 不变
+      - id: A2
+        given: 预置 packs 随镜像（builtin 层）
+        when: 账号层安装了同 id 的不同版本
+        then: 账号版本优先且可回滚到公共层（负例：不允许静默覆盖公共层）
+
 history:
+  - version: 4
+    date: 2026-12-17
+    note: >-
+      用户点问架构：「platform 下载插件不应该和 pod 绑定，而是和账号绑定……很多用户需要独特的插件」。
+      核实：installed_packs 无 owner 列、物化落 hostPath /opt/platform（钉死单节点），购买记录按账号而安装不按。
+      补两故事：us-fm-account-scoped-install（账号级安装+无状态 pod+公共层）、
+      us-fm-install-without-repack（插件迭代不重打镜像），挂 account-scoped-pack-install。
   - version: 3
     date: 2026-12-16
     note: >-

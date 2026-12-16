@@ -50,10 +50,19 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { gateProbesOf, githubSlugOfRemote, giteeBaseOf } from "../server/tide-dispatch.js";
 import { buildGithubCiProbe } from "../server/tide-gate-probes.js";
-import { resolveBrowserBaseUrl } from "../server/browser-steps-probe.js";
 import { runTideGate } from "../server/tide-gate.js";
-import { configureWaveLedgerDb, getTask, getWaveDb, listReviews, recordReview, recordTaskEvent, refreshEvidenceGate, completeTask, taskTransitionById } from "../lib/wave-ledger.js";
+import { configureWaveLedgerDb, getTask, getWaveDb, listReviews, recordReview, recordTaskEvent, refreshEvidenceGate, completeTask, taskTransitionById, isMergeAdmissionCard } from "../lib/wave-ledger.js";
+import { isEntrypoint } from "./lib/entrypoint.mjs";
 import { runCwdOf } from "../server/tide-task-card.js";
+
+// 1.1 decision, extracted so the merge exemption is executable in tests:
+// the block→blocked edge is completeTask's fail branch, merge cards are the
+// steward's own admission signal, and only a ready card has the edge.
+export function blockTransitionEligible(task, gate) {
+  return (gate?.verdict === "block" || gate?.verdict === "fail")
+    && task?.status === "ready"
+    && !isMergeAdmissionCard(task);
+}
 
 function arg(flags, name) {
   const i = flags.indexOf(`--${name}`);
@@ -177,32 +186,6 @@ function fileVerifyReviewRow(task, gate, { byRole, overrideReason = null } = {})
   return { filed: true, row };
 }
 
-// ── verify-evidence-required 2.1: remote steel is the preferred browser ─────
-//
-// tide-dispatch wires the browser-steps runner ONLY when FACET_BROWSER_BASE_URL
-// exists. When the caller leaves it unset, resolve it here before building the
-// probes: cluster steel (fd-prod/steel :9223) first, local 127.0.0.1:3155 only
-// as a logged fallback, and when neither answers leave the env unset so
-// browser-steps answer unknown — never a fake pass.
-export async function wireBrowserBaseUrl({ env = process.env, logger = console, isReachable } = {}) {
-  if (String(env?.FACET_BROWSER_BASE_URL ?? "").trim()) {
-    return { injected: false, reason: "env-set", baseUrl: env.FACET_BROWSER_BASE_URL, source: "env" };
-  }
-  const resolved = await resolveBrowserBaseUrl({ env, logger, ...(isReachable ? { isReachable } : {}) });
-  if (!resolved.baseUrl) {
-    return { injected: false, reason: "unreachable", baseUrl: null, source: resolved.source, warning: resolved.warning };
-  }
-  env.FACET_BROWSER_BASE_URL = resolved.baseUrl;
-  return {
-    injected: true,
-    reason: "resolved",
-    baseUrl: resolved.baseUrl,
-    source: resolved.source,
-    remote: resolved.remote,
-    warning: resolved.warning,
-  };
-}
-
 async function main() {
   const flags = process.argv.slice(2);
   if (flags.includes("--repoint-ledger")) {
@@ -249,20 +232,6 @@ async function main() {
     console.error("--ci-snapshot requires --merged <sha> (worktree mode judges the task's own commit)");
     process.exit(2);
   }
-  // verify-evidence-required 2.1: inject the resolved browser base URL (remote
-  // cluster steel preferred) into the process env before gateProbesOf reads it.
-  // Unreachable both → env stays unset ⇒ browser-steps stay unknown, not green.
-  try {
-    const browserWire = await wireBrowserBaseUrl();
-    if (browserWire.injected) {
-      console.error(`[tide-regate] browser base URL: ${browserWire.baseUrl} (${browserWire.source})`);
-    } else if (browserWire.reason === "unreachable") {
-      console.error("[tide-regate] browser-steps runner unwired: no browser base URL reachable — browser-steps stay unknown");
-    }
-  } catch (e) {
-    console.error(`[tide-regate] browser base resolution skipped: ${e?.message ?? e}`);
-  }
-
   let evidence;
   let probes;
   if (mergedSha) {
@@ -275,13 +244,8 @@ async function main() {
     const gitOk = (args) => {
       try { execFileSync("git", ["-C", treeRoot, ...args], { encoding: "utf8", timeout: 10_000, stdio: ["ignore", "pipe", "ignore"] }); return true; } catch { return false; }
     };
-    // 祖先检查必须与 judgeTreeOf 同口径（2026-12-16 17:40 六域卡死实测）：
-    // judgeTreeOf 认「gitee/main 或 HEAD」任一含交付就判 merged，而这里原来只看
-    // HEAD——主树 HEAD 落后 gitee/main 时（协调岗提交/别的会话），reader 派来的
-    // 每个 --merged 都被拒（exit 2），六域 change 的 ci 面永远判不出。
-    const ancestorOf = (ref) => gitOk(["merge-base", "--is-ancestor", mergedSha, ref]);
-    if (!ancestorOf("gitee/main") && !ancestorOf("HEAD")) {
-      console.error(`--merged ${mergedSha}: not an ancestor of gitee/main or HEAD in ${treeRoot} — is the collection commit really on this branch?`);
+    if (!gitOk(["merge-base", "--is-ancestor", mergedSha, "HEAD"])) {
+      console.error(`--merged ${mergedSha}: not an ancestor of HEAD in ${treeRoot} — is the collection commit really on this branch?`);
       process.exit(2);
     }
     // The task's changed paths must exist in the merged tree (deleted-after
@@ -469,6 +433,16 @@ async function main() {
     settled = completeTask(taskId, { gate });
   }
 
+  // Block → ready→blocked transition (tide-regate-block-transition 1.1).
+  // Same state machine as completeTask's fail branch: writes task.gate_settled
+  // (verdict=fail) and updates evidence_ref. Merge cards are exempt — their
+  // block is an admission-gate signal (steward's own mechanism). Already-blocked
+  // cards: completeTask returns not_ready — idempotent, events already written
+  // by recordTaskEvent above.
+  if (!dryRun && blockTransitionEligible(task, gate)) {
+    completeTask(taskId, { gate });
+  }
+
   if (asJson) {
     process.stdout.write(JSON.stringify({ taskId, status: task.status, gate, review, settled, dryRun }, null, 2) + "\n");
   } else {
@@ -483,7 +457,7 @@ async function main() {
 }
 
 // Importable for node --test; only the CLI entrypoint runs main().
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isEntrypoint(import.meta.url)) {
   main().catch((err) => {
     console.error(`tide-regate: ${err?.stack ?? err}`);
     process.exit(3);

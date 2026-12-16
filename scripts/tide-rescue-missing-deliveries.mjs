@@ -20,7 +20,7 @@
 // 用法：node scripts/tide-rescue-missing-deliveries.mjs [--apply] [--json] [--limit N]
 //   缺省 dry-run。退出码：0=无需抢救或已写；1=有失败；2=判不出
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
@@ -32,7 +32,6 @@ const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..")
 const DB = process.env.TIDE_DB || path.join(os.homedir(), ".facet", "tide.db");
 
 const CODE_PREFIXES = ["scripts/", "lib/", "server/", "facet/", "e2e/", "test/", "web/", "packages/", "agent-runner/", "mcp/", "tools/"];
-const isTestFile = (f) => /\.(test|spec)\.(mjs|js|cjs)$/.test(f) || /^scripts\/test-/.test(f);
 
 function sh(cmd, args, opts = {}) {
   try {
@@ -45,10 +44,15 @@ function sh(cmd, args, opts = {}) {
 const sql = (q) => sh("sqlite3", ["-cmd", ".timeout 5000", DB, q]) ?? "";
 const inMain = (f) => sh("git", ["-C", REPO, "cat-file", "-e", `gitee/main:${f}`], { allowFail: true }) !== null;
 
-/** 候选分支：lane（drive/，含截短）+ 提案/抢救（tide/ lane-wip/ rescue/）。 */
+/** 候选分支：lane（drive/，含截短）+ 提案/抢救（tide/ lane-wip/ rescue/）。
+ *  本地与远端都算——2026-12-16 实测一个交付只躺在本地 rescue/ 分支上，
+ *  只枚举 -r 会让 source 退化成 any-branch，依赖追不回来。 */
 function candidateBranches(changeId) {
   const slug = String(changeId).replace(/^tide-/, "").replace(/[^a-z0-9]/g, "-");
-  const out = sh("git", ["-C", REPO, "branch", "-r", "--format=%(refname:short)"]) ?? "";
+  const out = [
+    sh("git", ["-C", REPO, "branch", "-r", "--format=%(refname:short)"]) ?? "",
+    sh("git", ["-C", REPO, "branch", "--format=%(refname:short)"]) ?? "",
+  ].join("\n");
   const names = [];
   for (const b of out.split("\n").map((x) => x.trim()).filter(Boolean)) {
     const bare = b.replace(/^[^/]+\//, "");
@@ -73,11 +77,16 @@ function findFile(file, changeId) {
 }
 
 // ── 1. 探测 ────────────────────────────────────────────────────────────────
+// 判据域收窄（2026-12-17）：归档 change 的交付在 admit/archive 时已判过，
+// 文件后来被合法重构改名不该回头算欠账；cancelled 卡的声明同理不算。
+const archivedDir = path.join(REPO, "openspec", "changes", "archive");
+const archivedSlugs = new Set((existsSync(archivedDir) ? readdirSync(archivedDir) : []).map((d) => d.replace(/^\d{4}-\d{2}-\d{2}-/, "")));
 const cards = sql("SELECT task_id || char(9) || change_id || char(9) || card FROM task_ledger WHERE status='done'")
   .split("\n").filter(Boolean).map((line) => {
     const [taskId, changeId, cardJson] = line.split("\t");
     let files = [];
     try { files = JSON.parse(cardJson || "{}")?.source?.tide?.files ?? []; } catch { /* ignore */ }
+    if (archivedSlugs.has(String(changeId ?? "").replace(/^tide-/, ""))) return { taskId, changeId, files: [] };
     return { taskId, changeId, files: (Array.isArray(files) ? files : []).filter((f) => typeof f === "string" && f.trim() && !f.endsWith("/")) };
   });
 
@@ -117,6 +126,7 @@ try {
   }
   for (const [changeId, items] of byChange) {
     const written = [];
+    const extraDeps = [];
     for (const it of items) {
       const dest = path.join(WT, it.file);
       if (existsSync(dest)) continue;
@@ -124,23 +134,67 @@ try {
       if (content === null) { skipped.push({ file: it.file, why: "content-unreadable" }); continue; }
       mkdirSync(path.dirname(dest), { recursive: true });
       writeFileSync(dest, content + "\n");
-      if (isTestFile(it.file)) {
-        try {
-          execFileSync("node", ["--test", it.file], { cwd: WT, timeout: 180_000, stdio: "ignore" });
-        } catch {
-          try { execFileSync("rm", ["-f", dest]); } catch { /* best effort */ }
-          skipped.push({ file: it.file, why: "test-failed" });
-          continue;
+      // CI 是真判据（2026-12-17 用户点破：本地跑 8 分钟测试没意义）。这里只做
+      // 静态导入闭包：测试 import 的相对模块若在 main 上缺文件或缺具名导出，就
+      // 从源分支把那个模块也收进来。毫秒级、不跑任何 test；红绿交快照链 CI。
+      const branchHead = it.source && !/^any-branch$/.test(it.source)
+        ? sh("git", ["-C", REPO, "rev-parse", it.source], { allowFail: true })
+        : null;
+      const queue = [it.file];
+      const seen = new Set();
+      while (queue.length) {
+        const f = queue.shift();
+        if (seen.has(f)) continue;
+        seen.add(f);
+        let src = existsSync(path.join(WT, f)) ? readFileSync(path.join(WT, f), "utf8") : null;
+        if (src === null) {
+          const c = sh("git", ["-C", REPO, "show", `${it.sha}:${f}`], { allowFail: true });
+          if (c === null) continue;
+          src = c;
+        }
+        for (const m of src.matchAll(/import\s*\{([^}]+)\}\s*from\s*["'](\.[^"']+)["']/g)) {
+          const names = m[1].split(",").map((x) => x.trim().split(/\s+as\s+/)[0]).filter(Boolean);
+          const base = path.posix.normalize(path.posix.join(path.posix.dirname(f), m[2]));
+          const wtHas = [base, base + ".mjs", base + ".js"].find((d) => existsSync(path.join(WT, d)));
+          const mainHas = [base, base + ".mjs", base + ".js"].find((d) => sh("git", ["-C", WT, "ls-files", "--error-unmatch", d], { allowFail: true }) !== null);
+          const target = wtHas ?? mainHas;
+          if (!target) {
+            // 模块在 main 上根本不存在——整份从源分支收
+            for (const cand of [base, base + ".mjs", base + ".js"]) {
+              const c = sh("git", ["-C", REPO, "show", `${branchHead ?? it.sha}:${cand}`], { allowFail: true });
+              if (c === null) continue;
+              const destDep = path.join(WT, cand);
+              mkdirSync(path.dirname(destDep), { recursive: true });
+              writeFileSync(destDep, c.endsWith("\n") ? c : c + "\n");
+              extraDeps.push({ dep: cand, from: `${it.source}@${String(branchHead ?? it.sha).slice(0, 8)}` });
+              queue.push(cand);
+              break;
+            }
+            continue;
+          }
+          // 模块在 main 上存在——核具名导出是否齐全；缺则从源分支换掉该文件
+          const mainText = readFileSync(path.join(WT, target), "utf8");
+          const missing = names.filter((n) => !new RegExp(`export\\s+(?:const|let|function|class|async\\s+function)\\s+${n}\\b|export\\s*\\{[^}]*\\b${n}\\b|export\\s+default\\s+${n}\\b`).test(mainText));
+          if (missing.length) {
+            const c = sh("git", ["-C", REPO, "show", `${branchHead ?? it.sha}:${target}`], { allowFail: true });
+            if (c !== null) {
+              writeFileSync(path.join(WT, target), c.endsWith("\n") ? c : c + "\n");
+              extraDeps.push({ dep: target, from: `${it.source}@${String(branchHead ?? it.sha).slice(0, 8)}`, missing });
+              queue.push(target);
+            }
+          }
         }
       }
       written.push(it);
     }
     if (written.length === 0) continue;
-    sh("git", ["-C", WT, "add", "--", ...written.map((w) => w.file)]);
+    // 原子收编补进来的依赖文件也要一起提交（含已跟踪文件的改动）。
+    const depFiles = [...new Set(extraDeps.map((d) => d.dep))];
+    sh("git", ["-C", WT, "add", "--", ...written.map((w) => w.file), ...depFiles]);
     sh("git", ["-C", WT, "-c", "user.name=tide-completeness", "-c", "user.email=completeness@local", "-c", "commit.gpgsign=false",
       "commit", "-q", "--no-verify", "-m",
-      `rescue(${changeId}): 收编缺失的交付文件（交付完整性闸）\n\n${written.map((w) => `${w.file} ← ${w.source}@${w.sha.slice(0, 8)}`).join("\n")}\n\n五例同族（norm-injection/findings-loop/image-gate/split-facet-repo/\nci-reader-tiering）后的机制化：探测→多来源→跑测试→按 change 提交。`]);
-    applied.push({ changeId, files: written.map((w) => w.file) });
+      `rescue(${changeId}): 收编缺失的交付文件（交付完整性闸）\n\n${written.map((w) => `${w.file} ← ${w.source}@${w.sha.slice(0, 8)}`).join("\n")}${extraDeps.length ? "\n\n原子收编依赖（测试报缺的导出所在文件）：\n" + extraDeps.map((d) => `${d.dep} ← ${d.from}`).join("\n") : ""}\n\n五例同族（norm-injection/findings-loop/image-gate/split-facet-repo/\nci-reader-tiering）后的机制化：探测→多来源→静态导入闭包→按 change 提交。`]);
+    applied.push({ changeId, files: [...written.map((w) => w.file), ...depFiles] });
   }
   if (applied.length) {
     const pushed = sh("git", ["-C", WT, "push", "-q", "gitee", "HEAD:main"], { allowFail: true, timeout: 180_000 });

@@ -29,8 +29,8 @@ import { fileURLToPath } from "node:url";
 import os from "node:os";
 import path from "node:path";
 import { completeTask, configureWaveLedgerDb } from "../lib/wave-ledger.js";
+import { TIDE_GATE_CHECKS } from "../server/tide-task-fields.js";
 import { loadPolicy } from "../lib/dispatch-policy.js";
-import { loadTaskPlanFile, planCardSpecs } from "../server/tide-task-plan.js";
 import { ESCALATE_VIA } from "../lib/no-deliverable-escalation.js";
 
 // Story decl coverage imports (for the periodic scan of undeclared scenarios / drift)
@@ -38,10 +38,26 @@ import { checkScenarioCoverage, checkNarrativeDrift, readAcceptanceDecl } from "
 import { parseChangeStoryDeclaration } from "../lib/blueprint-rules.js";
 import { loadBlueprints } from "./check-product-blueprint.mjs";
 
-const DB = process.env.TIDE_DB || path.join(os.homedir(), ".facet", "tide.db");
+// --db must actually be parsed: the verifier copies the ledger to /tmp and runs
+// --apply against the copy — a silently ignored flag made that copy a no-op and
+// healed the PRODUCTION ledger instead (verify 2026-12-14 06:32, measured).
+// Pure + exported so a test can pin the precedence without spawning the CLI.
+export function resolveInspectDb(argv = [], env = process.env) {
+  const eq = argv.find((a) => a.startsWith("--db="));
+  const i = argv.indexOf("--db");
+  const raw = eq ? eq.slice(5) : i >= 0 ? argv[i + 1] : null;
+  const v = String(raw ?? "").trim();
+  if (v) return path.resolve(v);
+  const fromEnv = String(env.TIDE_DB ?? "").trim();
+  if (fromEnv) return path.resolve(fromEnv);
+  return path.join(os.homedir(), ".facet", "tide.db");
+}
+
+const DB = resolveInspectDb(process.argv.slice(2));
 const argv = process.argv.slice(2);
 const apply = argv.includes("--apply");
 const asJson = argv.includes("--json");
+const noStoryScan = argv.includes("--no-story-scan");
 const graceArg = argv.find((a) => a.startsWith("--grace-ms="));
 const gi = argv.indexOf("--grace-ms");
 const graceMs = Number(graceArg ? graceArg.split("=")[1] : gi >= 0 ? argv[gi + 1] : "") || 120_000;
@@ -49,6 +65,11 @@ const graceMs = Number(graceArg ? graceArg.split("=")[1] : gi >= 0 ? argv[gi + 1
 function sql(query) {
   const out = execFileSync("sqlite3", ["-cmd", ".timeout 5000", DB, query], { encoding: "utf8", maxBuffer: 16 << 20 }).trim();
   return out ? out.split("\n") : [];
+}
+// detail JSON contains `|`, so the ready+gate snapshot reads as one JSON array.
+function sqlJson(query) {
+  const out = execFileSync("sqlite3", ["-cmd", ".timeout 5000", "-json", DB, query], { encoding: "utf8", maxBuffer: 16 << 20 }).trim();
+  return out ? JSON.parse(out) : [];
 }
 const runnerAliveFor = (changeId) => {
   if (!changeId) return true; // cannot judge → do not heal
@@ -139,7 +160,7 @@ export function planInspection({ runningCards = [], budgetRows = [], staleOffere
 // orphan-runner 链自然回收成 ready 后下一轮再退役。
 const LEGACY_PENDING = new Set(["ready", "queued", "offered", "blocked"]);
 
-export function planLegacySupersede({ rows = [], planChanges = null, planIdsOf = null, rawPlanIdsOf = null } = {}) {
+export function planLegacySupersede({ rows = [], planChanges = null } = {}) {
   // rows: [{taskId, changeId, status?}] — status 只对 legacy 卡本身有意义
   // （待定状态才退役）；兄弟行任意状态都算证据。
   // planChanges (2026-12-14 second shape): Set of changeIds that HAVE a
@@ -171,47 +192,9 @@ export function planLegacySupersede({ rows = [], planChanges = null, planIdsOf =
   }
   const out = [];
   const seen = new Set();
-  // MECHANISM CARDS (2026-12-16): the launcher force-redos these by name every
-  // N ticks (proposer sweep / dispatcher inspection). They are permanent agents,
-  // not work cards — the supersede faces below must never retire them
-  // (measured 04:02: proposer-sweep was retired as "legacy with plan siblings"
-  // and the blueprint carrier pipeline silently stopped for 1.5h).
-  const MECHANISM_CARD_IDS = new Set(["bl-tide-proposer-sweep", "bl-tide-dispatcher-inspection", "bl-tide-dispatcher-inspection--1.1"]);
-  // ORPHAN RETIREMENT (2026-12-16, lane 7/24 诊断): a PLAN-SHAPED change (its
-  // tasks.yaml exists) whose ledger row's card id is not declared by that plan
-  // can never be dispatched — the runner only dispatches declared ids. Two
-  // measured shapes: old numbering after a plan rewrite (--2.2/--4.1/--2.1) and
-  // placeholder rows of archived changes (--review/--verify when the archive
-  // removed tasks.yaml). Caller passes `planIdsOf: Map<changeId, Set<taskId>>`
-  // (the plan's OWN full task ids); absent (old callers/tests) = no retirement.
-  if (planIdsOf instanceof Map) {
-    // Walk the RAW rows, not the legacy/placeholder buckets: a plan-型 orphan
-    // (`--2.2` after a rewrite) goes to `siblingIds` above and never enters
-    // those two buckets — reusing them made this face answer 0 on real data
-    // (dry-run 2026-12-16 caught it: 4 rows on tide-blueprint-change-impact).
-    for (const r of rows) {
-      const changeId = r.changeId;
-      if (!changeId) continue;
-      const declared = planIdsOf.get(changeId);
-      if (!(declared instanceof Set)) continue; // legacy md-only change: whole-change card IS its plan
-      if (MECHANISM_CARD_IDS.has(r.taskId)) continue;
-      if (seen.has(r.taskId) || !LEGACY_PENDING.has(r.status ?? "")) continue;
-      if (r.taskId === `bl-${changeId}`) continue; // legacy whole card: sibling face below owns it
-      if (declared.has(r.taskId) || r.taskId.endsWith("--merge")) continue; // merge stays (closing card)
-      if (!r.taskId.startsWith(`bl-${changeId}--`)) continue; // different change's row: not ours
-      // RAW plan ids are ALSO legal: planCardSpecs collapses review+verify into
-      // ONE --review-verify card, so `--2.1`(review)/`--3.1`(verify) never appear
-      // in its output while being real plan cards. Retiring them would kill live
-      // work (dry-run 2026-12-16 caught 12 such false positives).
-      if (rawPlanIdsOf?.get(changeId)?.has(r.taskId)) continue;
-      seen.add(r.taskId);
-      out.push({ taskId: r.taskId, changeId, status: r.status ?? "", siblings: [...declared].sort(), reason: "not_in_current_plan" });
-    }
-  }
   for (const [changeId, g] of byChange) {
     if (g.siblingIds.size === 0) continue;
     for (const r of [...g.legacy, ...g.placeholders]) {
-      if (MECHANISM_CARD_IDS.has(r.taskId)) continue; // launcher-driven agent, never a legacy leftover
       // callers may pass the same card from several views (cards + implementIds
       // + full ledger) — one card retires once, one audit event.
       if (seen.has(r.taskId) || !LEGACY_PENDING.has(r.status ?? "")) continue;
@@ -220,6 +203,57 @@ export function planLegacySupersede({ rows = [], planChanges = null, planIdsOf =
     }
   }
   return out;
+}
+
+// ── tide-regate-block-transition 1.2: stock heal for stale block verdicts ────
+// tide-regate now transitions ready→blocked (1.1), but cards regated BEFORE the
+// fix are still `ready` with a latest `task.gate` verdict of block. The rework
+// round only collects `status=blocked`, so those cards loop forever (measured
+// 19x, 2026-12-14). Criterion is the same source as 1.1: verdict block/fail +
+// ready + non-merge; the executor re-checks the last two through the ledger
+// (isMergeAdmissionCard / completeTask) so ledger truth, not the SQL snapshot,
+// decides.
+export function planRegateBlockHeal({ readyCards = [] } = {}) {
+  return readyCards
+    .filter((c) => (c.latestGateVerdict === "block" || c.latestGateVerdict === "fail") && !c.isMerge)
+    .map((c) => ({
+      taskId: c.taskId,
+      verdict: c.latestGateVerdict,
+      ...(c.checks ? { checks: c.checks } : {}),
+      ...(c.missing ? { missing: c.missing } : {}),
+    }));
+}
+
+export async function healRegateBlockCards({ db = DB, candidates = [], dryRun = false } = {}) {
+  if (candidates.length === 0) return { healed: [], skipped: [] };
+  // Loaded lazily: the ledger pulls better-sqlite3, which report-only runs
+  // (most inspections) never need.
+  const ledger = await import("../lib/wave-ledger.js");
+  ledger.configureWaveLedgerDb(db);
+  const healed = [];
+  const skipped = [];
+  for (const c of candidates) {
+    const task = ledger.getTask(c.taskId);
+    if (!task || task.status !== "ready") { skipped.push({ taskId: c.taskId, why: "not_ready" }); continue; }
+    if (ledger.isMergeAdmissionCard(task)) { skipped.push({ taskId: c.taskId, why: "merge_admission" }); continue; }
+    // completeTask refuses checks that do not name every required check; the
+    // report-only run (default mode) must skip with the same code instead of
+    // promising a heal that apply then refuses.
+    const named = new Set((c.checks ?? []).map((x) => (typeof x?.id === "string" ? x.id : "")));
+    if ((c.checks ?? []).length === 0 || TIDE_GATE_CHECKS.some((id) => !named.has(id))) {
+      skipped.push({ taskId: c.taskId, why: "COMPLETE_TASK_EVIDENCE_INCOMPLETE" });
+      continue;
+    }
+    if (dryRun) { healed.push({ taskId: c.taskId, verdict: c.verdict, to: "blocked" }); continue; }
+    // Same transition as 1.1: completeTask's fail branch. Missing/incomplete
+    // gate evidence is refused by completeTask — skip and report, never fabricate.
+    const result = ledger.completeTask(c.taskId, {
+      gate: { verdict: c.verdict, checks: c.checks ?? [], missing: c.missing ?? [] },
+    });
+    if (!result.ok) { skipped.push({ taskId: c.taskId, why: result.code ?? "transition_failed" }); continue; }
+    healed.push({ taskId: c.taskId, verdict: c.verdict, to: result.target });
+  }
+  return { healed, skipped };
 }
 
 // ── route hit counts (tide-card-harness-routing 1.4 read face) ──────────────
@@ -384,6 +418,26 @@ async function main() {
     const [taskId, waveId, createdAt] = line.split("|");
     return { taskId, waveId, createdAt: Number(createdAt) };
   });
+  // Stock ready cards whose latest task.gate verdict is block/fail — the
+  // pre-1.1 regate wrote the verdict event without the ready→blocked transition.
+  const readyGateCards = sqlJson(
+    `SELECT t.task_id AS taskId, COALESCE(t.kind,'') AS kind,
+            (SELECT e.detail FROM task_events e
+              WHERE e.task_id = t.task_id AND e.kind = 'task.gate'
+              ORDER BY e.at DESC, e.id DESC LIMIT 1) AS latestGate
+       FROM task_ledger t WHERE t.status = 'ready'`,
+  ).map((row) => {
+    let gateDetail = {};
+    try { gateDetail = JSON.parse(row.latestGate ?? "{}"); } catch { gateDetail = {}; }
+    return {
+      taskId: row.taskId,
+      kind: row.kind,
+      isMerge: row.kind === "merge",
+      latestGateVerdict: gateDetail.verdict,
+      checks: Array.isArray(gateDetail.checks) ? gateDetail.checks : [],
+      missing: Array.isArray(gateDetail.missing) ? gateDetail.missing : [],
+    };
+  });
 
   // tide-legacy-card-supersede: sibling evidence comes from ALL rows of the
   // candidate changes (done siblings still count), so one query per candidate
@@ -402,17 +456,7 @@ async function main() {
       WHERE status IN ('ready','queued','offered','blocked') AND change_id IS NOT NULL
         AND (task_id = 'bl-' || change_id || '--review' OR task_id = 'bl-' || change_id || '--verify')`,
   ))];
-  // ORPHAN face (2026-12-16): every plan-shaped change with ANY live ledger row —
-  // the two scans above only find legacy-whole-card changes and placeholder
-  // pairs, so a plan-shaped change whose live rows are all OLD numbering
-  // (`--2.2` after a rewrite) never entered this scan at all (the judge's
-  // domain was narrower than its name). One DISTINCT query; the plan-id
-  // comparison happens in planLegacySupersede.
-  const orphanCandidateIds = [...new Set(sql(
-    `SELECT DISTINCT change_id FROM task_ledger
-      WHERE change_id IS NOT NULL AND status IN ('ready','queued','offered','blocked')`,
-  ))];
-  const scanIds = [...new Set([...legacyChangeIds, ...placeholderChangeIds, ...orphanCandidateIds])];
+  const scanIds = [...new Set([...legacyChangeIds, ...placeholderChangeIds])];
   let legacySupersede = [];
   if (scanIds.length > 0) {
     const planChanges = new Set((() => {
@@ -431,19 +475,7 @@ async function main() {
         rows.push({ taskId, changeId: cid, status });
       }
     }
-    // planIdsOf: the declared full task-id set of every plan-shaped change —
-    // the orphan-retirement face compares ledger rows against it.
-    const planIdsOf = new Map();
-    const rawPlanIdsOf = new Map();
-    for (const cid of planChanges) {
-      try {
-        const dir = path.join(path.dirname(path.dirname(fileURLToPath(import.meta.url))), "openspec", "changes");
-        const plan = loadTaskPlanFile(path.join(dir, cid, "tasks.yaml"), { changeId: cid });
-        planIdsOf.set(cid, new Set(planCardSpecs({ plan, changeId: cid, taskIdPrefix: "bl" }).map((sp) => sp.taskId)));
-        rawPlanIdsOf.set(cid, new Set((plan.tasks ?? []).map((t) => `bl-${cid}--${t.id}`)));
-      } catch { /* unreadable plan: no retirement for this change */ }
-    }
-    legacySupersede = planLegacySupersede({ rows, planChanges, planIdsOf, rawPlanIdsOf });
+    legacySupersede = planLegacySupersede({ rows, planChanges });
   }
 
   const staleEvidence = sql(
@@ -498,6 +530,13 @@ async function main() {
   }
   const maxLive = Number(process.env.TIDE_SESSION_MAX_LIVE || 10);
   const plan = planInspection({ runningCards, budgetRows, staleOffered, staleEvidence, staleMerge, stalePass, now, graceMs, liveSessions: budgetRows.length, maxLive });
+  const blockCandidates = planRegateBlockHeal({ readyCards: readyGateCards });
+  // Classified through the ledger (same source as 1.1) in BOTH modes — a merge
+  // card is recognised by isMergeAdmissionCard, not by its id spelling. Loads
+  // the ledger only when candidates exist; dryRun skips the write.
+  const blockHeal = blockCandidates.length > 0
+    ? await healRegateBlockCards({ db: DB, candidates: blockCandidates, dryRun: !apply })
+    : { healed: [], skipped: [] };
   // The probe is read-side only (a broken read face is what it detects), so it
   // runs on every inspection path, throttle permitting.
   const probe = runBoardProbe({ db: DB, now });
@@ -509,45 +548,48 @@ async function main() {
   // Scans all non-archived openspec changes for: scenarios declared in blueprint
   // but absent from acceptance.yaml (coverage gap), and proposal stories absent
   // from acceptance.yaml (narrative drift). warn-level only — never blocks.
-  const repoRoot = path.resolve(path.dirname(path.dirname(fileURLToPath(import.meta.url))));
-  const openspecChangesDir = path.join(repoRoot, "openspec", "changes");
+  // Skipped when --no-story-scan flag is passed (used by tests to avoid huge output).
   const storyDeclCoverage = [];
-  if (existsSync(openspecChangesDir)) {
-    try {
-      const blueprints = loadBlueprints(repoRoot).map((b) => ({ product: b.product ?? b.rel, doc: b.doc }));
-      for (const entry of readdirSync(openspecChangesDir, { withFileTypes: true })) {
-        if (!entry.isDirectory() || entry.name === "archive") continue;
-        const changeId = entry.name;
-        const changeDir = path.join(openspecChangesDir, changeId);
-        // Read proposal.md stories
-        let proposalText = "";
-        try { proposalText = readFileSync(path.join(changeDir, "proposal.md"), "utf8"); } catch { /* no proposal */ }
-        const declParse = parseChangeStoryDeclaration(proposalText);
-        const proposalStories = declParse.stories ?? [];
-        const storyNone = declParse.storyNone ?? false;
-        if (proposalStories.length === 0) continue;
-        // Read acceptance.yaml
-        const decl = readAcceptanceDecl(changeDir);
-        if (!decl.ok) continue;
-        // Coverage
-        const cov = checkScenarioCoverage({ changeId, proposalStories, acceptanceDecl: decl, blueprints });
-        // Drift
-        const drift = checkNarrativeDrift({ changeId, proposalStories, acceptanceDecl: decl, storyNone });
-        if (cov.warnings.length > 0 || drift.warnings.length > 0) {
-          storyDeclCoverage.push({ changeId, coverageWarnings: cov.warnings, driftWarnings: drift.warnings });
+  if (!noStoryScan) {
+    const repoRoot = path.resolve(path.dirname(path.dirname(fileURLToPath(import.meta.url))));
+    const openspecChangesDir = path.join(repoRoot, "openspec", "changes");
+    if (existsSync(openspecChangesDir)) {
+      try {
+        const blueprints = loadBlueprints(repoRoot).map((b) => ({ product: b.product ?? b.rel, doc: b.doc }));
+        for (const entry of readdirSync(openspecChangesDir, { withFileTypes: true })) {
+          if (!entry.isDirectory() || entry.name === "archive") continue;
+          const changeId = entry.name;
+          const changeDir = path.join(openspecChangesDir, changeId);
+          // Read proposal.md stories
+          let proposalText = "";
+          try { proposalText = readFileSync(path.join(changeDir, "proposal.md"), "utf8"); } catch { /* no proposal */ }
+          const declParse = parseChangeStoryDeclaration(proposalText);
+          const proposalStories = declParse.stories ?? [];
+          const storyNone = declParse.storyNone ?? false;
+          if (proposalStories.length === 0) continue;
+          // Read acceptance.yaml
+          const decl = readAcceptanceDecl(changeDir);
+          if (!decl.ok) continue;
+          // Coverage
+          const cov = checkScenarioCoverage({ changeId, proposalStories, acceptanceDecl: decl, blueprints });
+          // Drift
+          const drift = checkNarrativeDrift({ changeId, proposalStories, acceptanceDecl: decl, storyNone });
+          if (cov.warnings.length > 0 || drift.warnings.length > 0) {
+            storyDeclCoverage.push({ changeId, coverageWarnings: cov.warnings, driftWarnings: drift.warnings });
+          }
         }
+      } catch (err) {
+        // Scan is report-only; a read failure is not an inspection failure.
+        storyDeclCoverage.push({ error: String(err?.message ?? err) });
       }
-    } catch (err) {
-      // Scan is report-only; a read failure is not an inspection failure.
-      storyDeclCoverage.push({ error: String(err?.message ?? err) });
     }
   }
 
   if (!apply) {
     if (asJson) {
-      console.log(JSON.stringify({ db: DB, graceMs, apply, runningCards: runningCards.length, openSessions: budgetRows.length, ...plan, legacySupersede, boardProbe: probe, nodeLeases, routeHits, storyDeclCoverage }, null, 2));
+      console.log(JSON.stringify({ db: DB, graceMs, apply, runningCards: runningCards.length, openSessions: budgetRows.length, ...plan, legacySupersede, regateBlockHeal: blockHeal.healed, regateBlockSkipped: blockHeal.skipped, boardProbe: probe, nodeLeases, routeHits, storyDeclCoverage }, null, 2));
     } else {
-      console.log(`tide inspect${plan.reclaim.length || plan.closeBudget.length || plan.reclaimStaleOffered.length || legacySupersede.length || plan.overCeiling ? "" : " (clean)"}: running=${runningCards.length} sessions=${budgetRows.length} reclaim=${plan.reclaim.length} budget-leak=${plan.closeBudget.length} legacy-supersede=${legacySupersede.length} over-ceiling=${plan.overCeiling ? plan.overCeiling.over : 0}${plan.reclaim.length || plan.closeBudget.length || plan.reclaimStaleOffered.length || legacySupersede.length || plan.overCeiling ? " [report-only; --apply to heal]" : ""}`);
+      console.log(`tide inspect${plan.reclaim.length || plan.closeBudget.length || plan.reclaimStaleOffered.length || legacySupersede.length || plan.overCeiling || blockHeal.healed.length ? "" : " (clean)"}: running=${runningCards.length} sessions=${budgetRows.length} reclaim=${plan.reclaim.length} budget-leak=${plan.closeBudget.length} legacy-supersede=${legacySupersede.length} over-ceiling=${plan.overCeiling ? plan.overCeiling.over : 0} stale-block=${blockHeal.healed.length}${plan.reclaim.length || plan.closeBudget.length || plan.reclaimStaleOffered.length || legacySupersede.length || plan.overCeiling || blockHeal.healed.length ? " [report-only; --apply to heal]" : ""}`);
       if (routeHits) {
         console.log(routeHits.error
           ? `  路由命中: 读面失败 — ${routeHits.error}`
@@ -557,6 +599,8 @@ async function main() {
       for (const b of plan.closeBudget) console.log(`  ✗ budget-leak ${b.sessionId}（task=${b.taskId || "?"} status=${b.taskStatus || "?"}）`);
       for (const s of legacySupersede) console.log(`  ✗ legacy-card ${s.taskId}（change 已有分卡 ${s.siblings.length} 张：${s.siblings.join(",")}）`);
       for (const s of plan.reclaimStaleOffered) console.log(`  ✗ stale-offered ${s.taskId}（波次 ${s.waveId} 已关闭，悬空 ${Math.round(s.ageMs / 1000)}s）`);
+      for (const h of blockHeal.healed) console.log(`  ✗ stale-block ${h.taskId}（最新判词 ${h.verdict}，ready 未转 blocked）`);
+      for (const s of blockHeal.skipped) console.log(`  · stale-block ${s.taskId} 跳过（${s.why}）`);
       for (const e of plan.staleEvidence ?? []) console.log(`  ✗ evidence_ref 缺 missing：${e.taskId}（将从最新 gate 事件回填）`);
       if (plan.overCeiling) console.log(`  ✗ over-ceiling live=${plan.overCeiling.liveSessions} > maxLive=${plan.overCeiling.maxLive}（活会话越限，只报不治）`);
       for (const n of nodeLeases.stale) console.log(`  ✗ node-lease ${n.name} 心跳龄期 ${Math.round(n.ageMs / 1000)}s（kubelet 可能已死而 Ready 仍 True）`);
@@ -567,7 +611,7 @@ async function main() {
         for (const w of gap.driftWarnings) console.log(`  ✗ story-drift ${gap.changeId}: ${w.message}`);
       }
     }
-    return plan.reclaim.length || plan.closeBudget.length || plan.reclaimStaleOffered.length || (plan.staleEvidence ?? []).length || legacySupersede.length || plan.overCeiling || nodeLeases.stale.length || (probe && !probe.ok) ? 1 : 0;
+    return plan.reclaim.length || plan.closeBudget.length || plan.reclaimStaleOffered.length || (plan.staleEvidence ?? []).length || legacySupersede.length || plan.overCeiling || blockHeal.healed.length || nodeLeases.stale.length || (probe && !probe.ok) ? 1 : 0;
   }
 
   configureWaveLedgerDb(DB);
@@ -644,6 +688,10 @@ async function main() {
       healed += 1;
     } catch { /* leave visible; next round retries */ }
   }
+  // Stock heal for stale block verdicts (1.2) already ran above via blockHeal
+  // (dryRun=false in apply mode): same transition as 1.1 — completeTask's fail
+  // branch, ledger-authoritative merge/status re-check.
+  healed += blockHeal.healed.length;
   for (const s of legacySupersede) {
     try {
       const tid = s.taskId.replace(/'/g, "''");
@@ -658,12 +706,14 @@ async function main() {
   }
 
   if (asJson) {
-    console.log(JSON.stringify({ db: DB, graceMs, apply, healed, ...plan, legacySupersede, boardProbe: probe, nodeLeases, routeHits }, null, 2));
+    console.log(JSON.stringify({ db: DB, graceMs, apply, healed, ...plan, legacySupersede, regateBlockHeal: blockHeal.healed, regateBlockSkipped: blockHeal.skipped, boardProbe: probe, nodeLeases, routeHits }, null, 2));
   } else {
-    console.log(`tide inspect --apply: healed=${healed} reclaim=${plan.reclaim.length} budget-leak=${plan.closeBudget.length} legacy-supersede=${legacySupersede.length}${healed === 0 ? " (clean)" : ""}`);
+    console.log(`tide inspect --apply: healed=${healed} reclaim=${plan.reclaim.length} budget-leak=${plan.closeBudget.length} legacy-supersede=${legacySupersede.length} stale-block=${blockHeal.healed.length}${healed === 0 ? " (clean)" : ""}`);
     for (const r of plan.reclaim) console.log(`  ✓ reclaimed ${r.taskId}`);
     for (const b of plan.closeBudget) console.log(`  ✓ closed session ${b.sessionId}`);
     for (const s of plan.reclaimStaleOffered) console.log(`  ✓ reclaimed stale-offered ${s.taskId}（波次 ${s.waveId}）`);
+    for (const h of blockHeal.healed) console.log(`  ✓ stale-block ${h.taskId} → ${h.to}（判词 ${h.verdict}）`);
+    for (const s of blockHeal.skipped) console.log(`  · stale-block ${s.taskId} 跳过（${s.why}）`);
     for (const s of legacySupersede) console.log(`  ✓ superseded legacy-card ${s.taskId}（分卡 ${s.siblings.length} 张）`);
     if (probe && !probe.ok) console.log(`  ✗ board-probe rc=${probe.rc}${probe.failedFaces.length ? ` faces=${probe.failedFaces.join(",")}` : ""}${probe.error ? ` — ${probe.error}` : ""}（人看板读面探针失败）`);
   }
