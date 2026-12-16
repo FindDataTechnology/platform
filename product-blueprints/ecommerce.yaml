@@ -14,7 +14,7 @@
 # - status.kind=available / last_verified=2026-11-30；evidence public_ok=true 2026-12-06
 
 schema: product-blueprint/v1
-version: 4
+version: 5
 updated: 2026-12-15
 
 vision: >-
@@ -81,6 +81,9 @@ user_stories:
         when: 按 prompt 操作
         then: 能点名一个 SKU 并给出其价格与库存数值
 
+    links:
+      changes:
+        - ecommerce-story-evidence
   - id: us-ec-tenant-isolation
     title: 租户按精确路径隔离，读面不泄露他租户
     as_a: 店面经营者
@@ -99,6 +102,9 @@ user_stories:
         when: 不带租户上下文头访问 /shop/acme/
         then: 回 401（正确形态，不是 200 泄露；solves[1] 实测）
 
+    links:
+      changes:
+        - ecommerce-story-evidence
   - id: us-ec-stock-price-same-source
     title: 商品、价格与库存同源可被 agent 直接调
     as_a: AI agent
@@ -154,6 +160,9 @@ user_stories:
         when: 按同一 demo 提问
         then: 明确报错并指出是哪一跳失败，不返回编造的商品数据
 
+    links:
+      changes:
+        - ecommerce-story-evidence
   - id: us-ec-payment-guidance
     title: 下单后拿到付款指引，资金不出店面
     as_a: 购物者
@@ -248,6 +257,9 @@ user_stories:
 
 
 history:
+  - version: 5
+    date: '2026-12-17'
+    note: 三条 ready 故事挂 ecommerce-story-evidence；6 条场景判据（domains.json demo.expected + solves 真实实测）全部通过。
   - version: 4
     date: 2026-12-15
     note: >-

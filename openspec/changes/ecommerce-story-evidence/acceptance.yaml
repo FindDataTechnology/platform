@@ -1,0 +1,32 @@
+# ecommerce ready 故事场景证据声明（story-evidence-binding 格式）。
+scenarios:
+  - story: us-ec-anonymous-catalog
+    scenario: acc-ec-1
+    kind: command-succeeds
+    target: node scripts/test-ecommerce-stories.mjs --story us-ec-anonymous-catalog --scenario acc-ec-1
+    expect: "pass"
+  - story: us-ec-anonymous-catalog
+    scenario: acc-ec-2
+    kind: command-succeeds
+    target: node scripts/test-ecommerce-stories.mjs --story us-ec-anonymous-catalog --scenario acc-ec-2
+    expect: "pass"
+  - story: us-ec-tenant-isolation
+    scenario: acc-ec-3
+    kind: command-succeeds
+    target: node scripts/test-ecommerce-stories.mjs --story us-ec-tenant-isolation --scenario acc-ec-3
+    expect: "pass"
+  - story: us-ec-tenant-isolation
+    scenario: acc-ec-4
+    kind: command-succeeds
+    target: node scripts/test-ecommerce-stories.mjs --story us-ec-tenant-isolation --scenario acc-ec-4
+    expect: "pass"
+  - story: us-ec-quickstart-answerable
+    scenario: acc-ec-8
+    kind: command-succeeds
+    target: node scripts/test-ecommerce-stories.mjs --story us-ec-quickstart-answerable --scenario acc-ec-8
+    expect: "pass"
+  - story: us-ec-quickstart-answerable
+    scenario: acc-ec-9
+    kind: command-succeeds
+    target: node scripts/test-ecommerce-stories.mjs --story us-ec-quickstart-answerable --scenario acc-ec-9
+    expect: "pass"
