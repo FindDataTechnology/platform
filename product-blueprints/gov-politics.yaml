@@ -57,8 +57,8 @@
 # 进入通道见 product-blueprints/README.md——本文件在人确认前只是提案箱里的草稿。
 #
 schema: product-blueprint/v1
-version: 3
-updated: 2026-12-15
+version: 4
+updated: 2026-12-16
 
 vision: >-
   政务信息流不再靠人肉巡检：每个来源的水位与实时健康状态机器可查，
@@ -312,6 +312,50 @@ user_stories:
         when: 查看时间线
         then: 冲突被并排标注（两来源各自读数），不静默丢弃其一
 
+  # ── 水位回退护栏与政策文件出处（2026-12-16 第三轮）──────────────────
+
+  - id: us-gov-watermark-regression-guard
+    title: 水位回退不被当成正常推进吞掉
+    as_a: 内容链路运维/监测岗
+    i_want: 当某来源新一轮水位早于上一轮或条目 id 不回指上一轮时，明确标出回退并保留上次高水位
+    so_that: 停更、重置与抓取回退都会留下可查痕迹，而不是静默覆盖成「最新水位」
+    status: draft
+    roles: [r-ops-monitor, r-gov-analyst]
+    domains: [gov-politics]
+    acceptance:
+      - id: acc-gov-reg-1
+        given: 某来源上一轮有水位 watermark_published=T1 与 watermark_item_id=I1（字段形状见
+          demo.sample，web/public/domains.json:1924-1929）
+        when: 下一轮 stream_health 返回同一 source 且 watermark_published 早于 T1 或
+          watermark_item_id 不回指 I1
+        then: 返回该源的 regression 标记，并把上次水位（T1/I1）与当前读数并排保留，
+          不静默覆盖
+      - id: acc-gov-reg-2
+        given: 某来源当前 watermark_published=null（如 demo.sample 中的 govcn，:1924-1929）
+        when: 与上一轮非空水位对照
+        then: 判为异常候选并附 lag_p95_seconds 与 consecutive_failures，不把 null 当作 0 或正常水位
+
+  - id: us-gov-policy-scope-citation
+    title: 政策文件作用面解读逐条带原文出处
+    as_a: 需要该领域结果的研究者
+    i_want: 对一份政策文件询问作用对象与期限时，得到逐条锚到原文条款的解读，且判断附可推翻条件
+    so_that: 政策阅读结论有原文锚点、能被复核和推翻，而不是一段无出处的摘要
+    status: draft
+    roles: [r-domain-researcher, r-gov-analyst]
+    domains: [gov-politics]
+    acceptance:
+      - id: acc-gov-scope-1
+        given: virtual/zhengxin 的政心政策文件作用面解读工具（market-catalog.json:297-305）
+        when: 输入一份政策文件并询问作用对象与生效期限
+        then: 目标行为——逐条给出原文条款锚点（条/款/段）与解读，并附「我可能错在哪、
+          什么会推翻它」信封，判断不给出行动建议；今天只有合同描述无带日期调用回执，
+          本场景不可判过
+      - id: acc-gov-scope-2
+        given: 同一问题涉及两条口径冲突的条款
+        when: 生成解读
+        then: 目标行为——并排呈现两条原文与各自解读，不静默择一；无原文可引时显式返回
+          缺口与 reason，不编造条款出处
+
 
 uses:
   domains:
@@ -322,6 +366,11 @@ uses:
     - KPIRow
 
 history:
+  - version: 4
+    date: 2026-12-16
+    note: >-
+      第三轮深度补 2 条（水位回退护栏 / 政策文件作用面出处），锚 stream_health 样例与
+      fd-zhengxin 合同描述，draft 态待回执；gap 2→0。
   - version: 3
     date: 2026-12-15
     note: >-
