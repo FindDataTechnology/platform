@@ -467,7 +467,29 @@ allowlist:
     class: "doc-comment"
   - file: "facet/task-thread-routes.js"
     text: "fail(res, 403, \"write_face_hosted\", \"托管部署：线程写动作只对管理员开放（本机回环无登录时也开放）\");"
-    class: "security-red-line"
+    class: "security-red-line"  # ── task-conversation-surface 2.1（12-16）：线程 hosted 回退执行路径（pod 内无 worker 树时的接续 turn）
+  - file: "facet/index.js"
+    text: "// ── Task-thread hosted turn seam (task-conversation-surface 2.1) ────────────"
+    class: "doc-comment"
+  - file: "facet/index.js"
+    text: "// The replier's hosted fallback (D2/D4): a worker worktree only exists on the"
+    class: "doc-comment"
+  - file: "facet/task-thread-replier.js"
+    text: "// hosted turn starts fresh. Both paths return the same {ok,text,meta} shape."
+    class: "doc-comment"
+  - file: "facet/task-thread-replier.js"
+    text: "* The prompt a hosted turn starts from: a NEW session has none of the worker"
+    class: "doc-comment"
+  - file: "facet/task-thread-replier.js"
+    text: "* Run one reply turn. Pure-ish: every side-effect seam (exec, hosted) is"
+    class: "doc-comment"
+  - file: "facet/task-thread-replier.js"
+    text: "reason: `会话目录不存在：${work}；且无 hosted 回退（未注入 runHostedTurn / 进程无 provider）`,"
+    class: "doc-comment"
+  - file: "facet/task-thread-replier.js"
+    text: "meta: { path: \"hosted\", sessionId: r.sessionId ?? null, harness: r.harness ?? null, durationMs },"
+    class: "doc-comment"
+
 history:
   - version: 27
     date: 2026-12-15
