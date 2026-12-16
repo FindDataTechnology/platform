@@ -22,7 +22,7 @@
 # 插件面/蓝图机制），tide-dashboard 是看板面；本文件是**市场面**（浏览/筛选/
 # 安装入口）。三者同域不重叠。
 schema: product-blueprint/v1
-version: 1
+version: 2
 updated: 2026-12-14
 
 vision: >-
@@ -97,6 +97,8 @@ user_stories:
     i_want: 用物种（pack/skill/mcp/facade…）和分类线两组维度收窄目录
     so_that: 143 个条目里快速找到我要的那一类
     status: ready
+    links:
+      changes: [facet-market-story-evidence]
     roles: [r-visitor]
     domains: [facet]
     acceptance:
@@ -133,6 +135,8 @@ user_stories:
     i_want: Claude 插件市场端点与浏览面用同一条上架规则，浏览面看到的就是市场列出的
     so_that: 不会出现「浏览面有、市场没有」这种两面不一致
     status: ready
+    links:
+      changes: [facet-market-story-evidence]
     roles: [r-author, r-visitor]
     domains: [facet]
     acceptance:
@@ -146,6 +150,13 @@ user_stories:
         then: 白名单整体替代 curated 过滤（不是取交集），且该配置重启生效无缓存滞留（curatedPackIds 每调用读取）
 
 history:
+  - version: 2
+    date: 2026-12-16
+    note: >-
+      2 条 ready 故事挂链接 → facet-market-story-evidence（两轴筛选/单一准入）。
+      判据实跑绿：SUPPLY_SPECIES 10 项、loadListedPacks 全库唯一实现（1 处）、
+      repo 测试真调它做 direct 对照；两轴各自单一真源（supply-catalog +
+      pack-category-lines）且被目录面消费。
   - version: 1
     date: 2026-12-14
     note: >-
