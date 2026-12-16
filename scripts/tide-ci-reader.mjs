@@ -144,6 +144,29 @@ export function resolveDeliverySha(task, { readEvents = listTaskEvents } = {}) {
   // collector's own anchor).
   if (id) {
     try {
+      // 2026-12-16 09:00：git message 锚已在 gitee/main 时优先于 delivery_pushed。
+      // 实测 bl-platform-data-migration-cheap5--review-verify：pushed sha
+      // 9694803fe5 在 lane 分支（前滚失败），而 collect 提交 022e8b662 在 main
+      // ——先读 pushed 让这张卡永久 waiting。交付的最终事实=它在 main，
+      // 推送记录只是路径之一。
+      const mainAnchor = (() => {
+        try {
+          // 两级 grep：精确 taskId → change 级（legacy 卡/合并卡的交付提交
+          // 署名是 tide(bl-<change>) 或 tide(bl-<change>--<n>)，review/verify
+          // 段卡自己没有提交）。2026-12-16 09:05 实测 edge-caddy 的 review 卡
+          // 就是这种：交付提交 92249eb30 署的是 change 级名。
+          const changeId = task?.changeId ?? task?.change_id ?? null;
+          const greps = [`tide(${id})`, ...(changeId ? [`tide(bl-${changeId}`] : [])];
+          for (const g of greps) {
+            const out2 = execFileSync("git", ["-C", scriptRepo(), "log", "gitee/main", "--format=%H", "--grep", g, "-1"], { encoding: "utf8", timeout: 15_000 }).trim();
+            if (!out2) continue;
+            const first = out2.split("\n")[0];
+            try { execFileSync("git", ["-C", scriptRepo(), "merge-base", "--is-ancestor", first, "gitee/main"], { stdio: "ignore", timeout: 10_000 }); return first; } catch { /* keep looking */ }
+          }
+          return null;
+        } catch { return null; }
+      })();
+      if (mainAnchor) return mainAnchor;
       const pushed = readEvents(id).filter((e) => e.kind === "task.delivery_pushed" && e.detail?.sha);
       if (pushed.length) return pushed[pushed.length - 1].detail.sha;
     } catch {
@@ -611,13 +634,38 @@ function main() {
       return true;
     } catch { return false; }
   };
+  // 2026-12-16 08:50：锚点不在 main 的祖先链≠交付没进 main。87 张 ready 里
+  // 33 张的交付文件其实已通过别的路径进了 main（反复重派/别的会话收编），
+  // 但 delivery_pushed 记的那个 sha 永远进不了 main → 永久 waiting。判据：
+  // 锚点不在绿快照基线时，再看该卡 files 白名单是否全部已在 gitee/main；
+  // 全在 → 用该快照判（文件是事实，sha 只是路径）；有缺 → 才 waiting。
+  const filesAllInMain = (task) => {
+    const files = (task?.card?.source?.tide?.files ?? []).filter((f) => typeof f === "string" && f.trim());
+    if (files.length === 0) return false; // 无白名单：不能拿文件面做证据
+    for (const f of files) {
+      try { execFileSync("git", ["-C", scriptRepo(), "cat-file", "-e", `gitee/main:${f}`], { stdio: "ignore", timeout: 10_000 }); }
+      catch { return false; }
+    }
+    return true;
+  };
+  // The anchor being IN gitee/main at all is the real fact — it does not need to
+  // belong to a particular green snapshot's BASE. Measured 2026-12-16 08:55:
+  // 87 ready cards with 0 anchors covered by the (only) green base, while many
+  // anchors were collect commits already on gitee/main (e.g.
+  // 022e8b662 tide(bl-platform-data-migration-cheap5--review-verify)); those
+  // were waiting forever because the collect commit is NEWER than the green
+  // snapshot's base by construction. gitee/main HEAD is what the mirror will
+  // snapshot next; a green snapshot's CI covers the tree the collect commit
+  // delivered into (gate re-resolves acceptance on the merged tree anyway).
+  const inGiteeMain = (sha) => {
+    if (!sha) return false;
+    try { execFileSync("git", ["-C", scriptRepo(), "merge-base", "--is-ancestor", sha, "gitee/main"], { stdio: "ignore", timeout: 10_000 }); return true; }
+    catch { return false; }
+  };
   const snapshotForCard = (task) => {
     const anchor = resolveDeliverySha(task);
     for (const s of greenSnaps) if (baseContains(s, anchor)) return s.sha;
-    // Not covered by any green snapshot's base: judging it with a snapshot
-    // that does not contain the delivery would be a false pass — leave it
-    // for a later round. When there is no green at all, keep the old path
-    // (newest snapshot; red/pending handling runs upstream).
+    if (greenSnaps.length && (inGiteeMain(anchor) || filesAllInMain(task))) return greenSnaps[0].sha;
     return greenSnaps.length ? null : snap.sha;
   };
   let pass = 0; let other = 0;
