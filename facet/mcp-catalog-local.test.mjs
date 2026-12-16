@@ -500,3 +500,32 @@ test("3.1 探针 --offline：exit 0（全断网同一条链）", () => {
   assert.deepEqual(report.leaks, []);
   assert.equal(report.blueprint["ac-lzd-2"].pass, true);
 });
+
+// ── 双形态 + 可覆盖（用户 12-16：本地和云端都要能用；云端 URL 可指定）─────────
+test("双形态条目：真实快照两条同时声明 cloud 与 local，且声明 endpointOverridable", () => {
+  const entries = projectSnapshotDoc(readRealMarketCatalog());
+  const [memory, knowledge] = requireBothSnapshotNames(entries);
+  for (const [label, e] of [["fd-memory", memory], ["fd-knowledge", knowledge]]) {
+    assert.equal(e.configTemplate.form, "cloud", `${label} 缺省形态应为 cloud`);
+    assert.equal(e.configTemplate.endpointOverridable, true, `${label} 必须声明可覆盖（私有化部署 URL 才可用）`);
+    assert.ok(e.configTemplate.url, `${label} 云端形态必须有 url`);
+    assert.ok(e.configTemplate.localConfigTemplate?.command, `${label} 本地形态必须有 command`);
+  }
+});
+
+test("双形态投影：localConfigTemplate 递归归一，url 形态不混 command、形态元数据原样带过", () => {
+  const t = snapshotConfigTemplate({
+    form: "cloud",
+    endpointOverridable: true,
+    url: "https://cloud.example.test/mcp",
+    localConfigTemplate: { command: "npx", args: ["-y", "x"], env: { A: "1" } },
+  });
+  assert.equal(t.form, "cloud");
+  assert.equal(t.endpointOverridable, true);
+  assert.equal(t.url, "https://cloud.example.test/mcp");
+  assert.equal("command" in t, false);
+  assert.deepEqual(t.localConfigTemplate, { command: "npx", args: ["-y", "x"], env: { A: "1" } });
+  // 负例：不声明就不出现——旧条目形状零变化
+  const plain = snapshotConfigTemplate({ url: "https://old.example.test/mcp" });
+  assert.deepEqual(plain, { url: "https://old.example.test/mcp", headers: { Authorization: "Bearer <your_token>" } });
+});

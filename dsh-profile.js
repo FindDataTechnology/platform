@@ -1641,6 +1641,25 @@ async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = 
         }
         servers[row.name] = row.config;
       }
+      // Per-owner endpoint override (add-user-supplied-credentials L3) must
+      // reach the WIRE, not just the REST read: the PUT route saved the URL and
+      // rebuilt the patch, but this composition never consulted the override
+      // table, so a saved endpoint silently kept talking to the registered one.
+      // Rows opt in via `endpointOverridable` (the install path stamps it from
+      // the catalog entry); undeclared rows are never touched. Auth-off runs as
+      // the machine owner — the same key the REST route writes under.
+      try {
+        const { ownerKey } = await import("./registry-credentials.js");
+        const endpoints = await import("./lib/mcp-endpoints.js");
+        const owner = ownerKey(ownerEmail);
+        for (const [name, cfg] of Object.entries(servers)) {
+          if (!endpoints.isEndpointOverridable(cfg)) continue;
+          const override = await endpoints.getOwnerEndpoint({ owner, serverName: name });
+          if (override && cfg.url) servers[name] = { ...cfg, url: override };
+        }
+      } catch (e) {
+        console.warn(`[dsh-profile] MCP endpoint override resolution failed: ${e?.message || e}`);
+      }
     }
   } catch (e) {
     console.warn(`[dsh-profile] DB MCP read failed; mcp.json/OC only: ${e?.message || e}`);

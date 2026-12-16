@@ -798,7 +798,11 @@
       },
       "bundledWiringHint": "该工具的连接配置在 设置 → 连接 → 搜索服务 中管理。",
       "goConnect": "去连接对应服务 →",
-      "advanced": "高级"
+      "advanced": "高级",
+      "formLabel": "连接形态",
+      "formCloud": "云端",
+      "formLocal": "本地",
+      "formHint": "云端可指向你自己的部署地址（在设置里改端点）；本地在你这台机器上运行。"
     },
     "skills": {
       "title": "技能",

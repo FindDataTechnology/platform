@@ -25,6 +25,10 @@ export interface McpServer {
     // Registry-origin servers reference the user's stored market credential
     // instead of embedding a secret; the string is always "registry".
     credentialRef?: string;
+    // Install-time transport only, never persisted: a dual-form market entry's
+    // shape pick (cloud | local). The server consumes it and stamps the row
+    // with the chosen connection fields.
+    form?: "cloud" | "local";
   };
   enabled: boolean;
   source: "user" | "startup";
@@ -85,7 +89,15 @@ export interface MarketMcpServer {
   description: string;
   category: string;
   icon: string;
-  configTemplate: McpServer["config"];
+  // Connection-shape metadata rides inside the template (the species contract
+  // stays 18 keys): `form` names the default shape, `localConfigTemplate` the
+  // local (stdio/localhost) alternative, `endpointOverridable` that a customer
+  // may point the cloud form at their own deployment URL.
+  configTemplate: McpServer["config"] & {
+    form?: "cloud" | "local";
+    localConfigTemplate?: McpServer["config"];
+    endpointOverridable?: boolean;
+  };
   installInstructions: string;
   requiresConfig?: boolean;
   origin?: "bundled" | "registry";

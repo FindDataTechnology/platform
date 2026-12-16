@@ -182,11 +182,22 @@ export function projectPackDeclarations(packs = [], { operatorServers = {} } = {
 // stdio 服务器写成网关地址）。顶层字段集不变（仍走 speciesEntry 的 18 键）。
 export function snapshotConfigTemplate(template) {
   const t = template && typeof template === "object" && !Array.isArray(template) ? template : {};
+  // Connection-shape metadata rides INSIDE the template (the 18-key species
+  // contract stays untouched): `form` names the default shape, `localConfigTemplate`
+  // carries the local (stdio/localhost) alternative, `endpointOverridable`
+  // declares that a customer may point the cloud form at their own deployment
+  // (any URL, not only ours). All three pass through verbatim.
+  const meta = {};
+  if (typeof t.form === "string" && t.form) meta.form = t.form;
+  if (t.endpointOverridable === true) meta.endpointOverridable = true;
+  if (t.localConfigTemplate && typeof t.localConfigTemplate === "object" && !Array.isArray(t.localConfigTemplate)) {
+    meta.localConfigTemplate = snapshotConfigTemplate(t.localConfigTemplate);
+  }
   if (typeof t.command === "string" && t.command.trim()) {
     const out = { command: t.command };
     if (Array.isArray(t.args)) out.args = t.args.map((a) => String(a));
     if (t.env && typeof t.env === "object" && !Array.isArray(t.env)) out.env = { ...t.env };
-    return out;
+    return { ...out, ...meta };
   }
   return {
     url: typeof t.url === "string" ? t.url : "",
@@ -194,6 +205,7 @@ export function snapshotConfigTemplate(template) {
       t.headers && typeof t.headers === "object" && !Array.isArray(t.headers)
         ? t.headers
         : { Authorization: "Bearer <your_token>" },
+    ...meta,
   };
 }
 

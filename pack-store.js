@@ -25,7 +25,7 @@ import * as db from "./db.js";
 import * as skillMaterialize from "./skill-materialize.js";
 import * as extensionStore from "./extension-store.js";
 import * as credentialRefs from "./credential-refs.js";
-import { isMarketInstallableEntry } from "./registry-bridge.js";
+import { isMarketInstallableEntry, marketInstallConfig } from "./registry-bridge.js";
 import * as bots from "./server/bots.js";
 import { validatePackManifest, skillScriptFiles, PACK_MODULE_KINDS } from "./lib/pack-manifest.js";
 import { moduleSupport } from "./lib/harness-catalog.js";
@@ -328,8 +328,9 @@ async function installMcpRef(ref, { user }) {
     }
     // Registry-origin installs are credential-shaped: strip the template's
     // placeholder auth and reference the stored credential for that ref.
-    const { headers: _placeholderHeaders, ...rest } = entry.configTemplate ?? {};
-    const config = { ...rest, credentialRef: refName };
+    // Shape choice + endpointOverridable carry live in one shared function so
+    // this path and POST /api/extensions/mcp cannot drift apart.
+    const config = { ...marketInstallConfig(entry, { form: ref.form ?? null }), credentialRef: refName };
     extensionStore.addMcpServer({
       name,
       config,
