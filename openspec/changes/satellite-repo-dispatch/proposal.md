@@ -66,6 +66,16 @@
    一条通道；--merged 收编态判词对引擎仓不可用。本 change 的 3.1 验收要覆盖
    这条：regate 的 treeRoot 从卡的 repo/runCwd 解析，不绑脚本所在仓。
 
+
+7. **cleanup 类扫描件的同族假阳性（18:03 实锤）**：某个「ghost change 清理」在
+   18:03:05 把 freshness 四个行全部 cancel，理由「目录/归档/lane worktree 全不
+   存在」——而 change 目录在 fd-knowledge/openspec/changes/ 下、lane 树当时活着
+   （一个 claude reviewer 正持 claim 在跑，18:03:28 它的 budget session 被
+   budget_leak_closed 强关）。扫描件只查了 paas-tide 的 openspec 目录就判 ghost。
+   本 change 落地时必须把「哪些工具假设 change 在 REPO 下」逐个清点：ghost
+   cleanup、planBuildableOf、changeApprovalOf、planGaps、orphanOnly……否则引擎
+   change 会被定期清扫误杀。
+
 ## Out of Scope
 
 - 不做卫星仓的 CI 判据接线（fd-memory/fd-knowledge 的 GitHub Actions 判据已在
