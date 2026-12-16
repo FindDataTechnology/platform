@@ -24,7 +24,7 @@
   `packages/facet-kernel/src/session.js` 的 `createSession`（与 session-routes 同源），
   timeout 180s，stop 后关闭。
   验收：`node --test facet/task-thread-routes.test.mjs`（注入 seam 的用例）
-- [ ] 2.2 `facet/task-thread-routes.js`: `runHostedTurn` 参数透传到 replier 调用；
+- [x] 2.2 `facet/task-thread-routes.js`: `runHostedTurn` 参数透传到 replier 调用；
   hosted 回退失败时落 system 行（code=session_failed/no_provider），成功落 ai 行。
   验收：`node --test facet/task-thread-routes.test.mjs` 新增一例：runCwd 不存在 +
   hosted seam stub 成功 → ai 行落库且 meta.path=hosted

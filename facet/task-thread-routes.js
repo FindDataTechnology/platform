@@ -37,6 +37,10 @@ export function registerTaskThreadRoutes(app, {
   // Seams (tests inject; production gets the real store + real turn runner).
   openStore = null,
   runTurn = null,
+  // Hosted fallback (task-conversation-surface 2.1): injected by index.js via
+  // createHostedTurn; forwarded through to runThreadTurn so a missing worker
+  // runCwd (pod ≠ dispatch machine) runs an in-process turn instead.
+  runHostedTurn = null,
   turnGate = null,
   getTask = null,
   listEvents = null,
@@ -157,7 +161,7 @@ export function registerTaskThreadRoutes(app, {
       .then(async () => {
         const task = typeof getTask === "function" ? await getTask(taskId) : null;
         const events = typeof listEvents === "function" ? await listEvents(taskId) : [];
-        const r = await run({ task, events, text });
+        const r = await run({ task, events, text, runHostedTurn });
         if (r.ok && String(r.text ?? "").trim()) {
           store.appendMessage({ taskId, kind: "ai", author: r.meta?.harness ?? "ai", body: r.text, meta: r.meta ?? null });
         } else if (r.ok) {
