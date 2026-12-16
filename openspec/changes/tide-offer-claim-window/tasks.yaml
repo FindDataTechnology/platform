@@ -10,3 +10,17 @@ tasks:
       - id: claim-failure-named
         kind: command-succeeds
         command: "node --test scripts/test-tide-offer-claim-window.mjs"
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-offer-claim-window
+    needs: ["1.1"]
+    files:
+      - openspec/changes/tide-offer-claim-window/notes/real-ledger-evidence.md
+    acceptance:
+      - id: regression-green
+        kind: command-succeeds
+        command: node --test scripts/test-tide-offer-claim-window.mjs
+      - id: strict-valid
+        kind: command-succeeds
+        command: npx openspec validate tide-offer-claim-window --strict
