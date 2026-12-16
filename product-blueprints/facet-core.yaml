@@ -4,7 +4,7 @@
 # 三条进入通道：AI 共创产草稿 → 人采用；人直接改本文件（strict 机检兜底）；
 # agent 提议进提案箱，人确认后才写入。人确认是唯一写门。
 schema: product-blueprint/v1
-version: 27
+version: 28
 updated: 2026-12-15
 
 vision: >-
@@ -232,6 +232,7 @@ user_stories:
     links:
       changes:
         - facet-task-dashboard-interaction
+        - task-conversation-surface
     acceptance:
       - id: A1
         given: 一张 running 或 blocked 的卡

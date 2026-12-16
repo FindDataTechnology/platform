@@ -1,0 +1,97 @@
+tasks:
+- id: '1.1'
+  kind: implement
+  role: tide-implementer
+  change: task-conversation-surface
+  repo: /Users/chengsishi/finddata/paas-tide
+  harness: claude
+  files:
+  - facet/task-thread-replier.js
+  acceptance:
+  - id: replier-tests-green
+    kind: command-succeeds
+    command: node --test facet/task-thread-replier.test.mjs
+    note: 三分支判定（CLI/hosted/work_missing 双路径 reason）+ buildTaskContextPrompt 纯函数边界；
+      既有 CLI 分支断言字节不变。负例必含：无会话记录→no_worker_session 且零 spawn。
+  - id: prompt-shape
+    kind: output-contains
+    command: node -e "import('./facet/task-thread-replier.js').then(m=>console.log(m.buildTaskContextPrompt({task:{taskId:'t1',changeId:'c1',kind:'implement',status:'blocked',acceptance:[{id:'a1'}]},events:[],text:'hi'})))"
+    expect: '任务: t1'
+  cls: codeable
+- id: '1.2'
+  kind: implement
+  role: tide-implementer
+  change: task-conversation-surface
+  needs:
+  - '1.1'
+  repo: /Users/chengsishi/finddata/paas-tide
+  harness: claude
+  files:
+  - facet/task-thread-replier.test.mjs
+  acceptance:
+  - id: replier-test-cases
+    kind: command-succeeds
+    command: node --test facet/task-thread-replier.test.mjs
+    note: prompt 边界三例 + hosted 分支两例（成功→ok path=hosted；失败→session_failed）。
+  cls: codeable
+- id: '2.1'
+  kind: implement
+  role: tide-implementer
+  change: task-conversation-surface
+  needs:
+  - '1.1'
+  repo: /Users/chengsishi/finddata/paas-tide
+  harness: claude
+  files:
+  - facet/index.js
+  acceptance:
+  - id: route-tests-green
+    kind: command-succeeds
+    command: node --test facet/task-thread-routes.test.mjs
+    note: 挂载 createHostedTurn seam（缺 provider 恒 no_provider）；既有 27 断言不回归。
+  - id: image-modules-gate
+    kind: command-succeeds
+    command: node scripts/check-facet-image-modules.mjs
+    note: 无新模块则自然绿；若加了模块但漏 COPY 行此闸判红。
+  cls: codeable
+- id: '2.2'
+  kind: implement
+  role: tide-implementer
+  change: task-conversation-surface
+  needs:
+  - '2.1'
+  repo: /Users/chengsishi/finddata/paas-tide
+  harness: claude
+  files:
+  - facet/task-thread-routes.js
+  - facet/task-thread-routes.test.mjs
+  acceptance:
+  - id: hosted-fallback-test
+    kind: command-succeeds
+    command: node --test facet/task-thread-routes.test.mjs
+    note: 新增一例 runCwd 不存在 + hosted seam stub 成功→ai 行落库且 meta.path=hosted；
+      失败路径→system 行 code=session_failed/no_provider；原 27 断言全绿。
+  cls: codeable
+- id: '4.1'
+  kind: verify
+  role: tide-verifier
+  change: task-conversation-surface
+  needs:
+  - '1.2'
+  - '2.2'
+  repo: /Users/chengsishi/finddata/paas-tide
+  harness: claude
+  files:
+  - scripts/probe-thread-fallback.mjs
+  - openspec/changes/task-conversation-surface/notes/
+  acceptance:
+  - id: probe-script-shape
+    kind: command-succeeds
+    command: node --check scripts/probe-thread-fallback.mjs
+    note: 探针落地即可判定语法；真机运行（需起 broker）由 verify 卡报告实跑结果，
+      判不出 pass 时写 BLOCKED(needs-environment) 而非假过。
+  - id: verify-notes
+    kind: file-contains
+    target: openspec/changes/task-conversation-surface/notes/verify.md
+    expect: 'verdict:'
+  cls: env-gated
