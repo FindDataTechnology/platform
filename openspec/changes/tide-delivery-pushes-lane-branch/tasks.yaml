@@ -1,3 +1,5 @@
+  # 缺 review 段会使 admit 永缺 review（同 story-evidence x5 机制缺口）
+review_verify: combined
 tasks:
   - id: "1.1"
     kind: implement
