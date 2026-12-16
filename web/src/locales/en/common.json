@@ -2413,7 +2413,9 @@
       "threadHosted": "Hosted deployment: the thread is read-only here.",
       "threadOpen": "Conversation",
       "threadClose": "Close conversation",
-      "threadSend": "Send"
+      "threadSend": "Send",
+      "inboxTitle": "Task conversations",
+      "inboxEmpty": "No task conversations yet — open a card and say something."
     },
     "board": {
       "waveTitle": "Open a wave (dispatch to ACP workers)",

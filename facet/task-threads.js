@@ -128,6 +128,45 @@ export function createThreadStore({ file } = {}) {
       return rowToState(row) ?? { taskId: String(taskId ?? "").trim(), ownerKind: "ai", ownerRef: null, lastReadCursor: 0, updatedAt: null };
     },
 
+    /**
+     * The inbox: one row per thread that has messages — last message, unread
+     * count (messages past the thread's read cursor), ownership. Ordered by
+     * last activity desc. This is Slack's channel list / Chatwoot's inbox:
+     * a reader answers "which conversations changed" without opening each.
+     */
+    listThreads({ limit = 200 } = {}) {
+      const cap = Math.min(Math.max(Math.floor(Number(limit) || 200), 1), 500);
+      const rows = db
+        .prepare(
+          `SELECT m.task_id AS taskId,
+                  COUNT(*) AS messages,
+                  SUM(CASE WHEN m.id > COALESCE(s.last_read_cursor, 0) THEN 1 ELSE 0 END) AS unread,
+                  MAX(m.id) AS lastId,
+                  MAX(m.created_at) AS lastAt,
+                  COALESCE(s.owner_kind, 'ai') AS ownerKind,
+                  s.owner_ref AS ownerRef
+             FROM thread_messages m
+             LEFT JOIN thread_state s ON s.task_id = m.task_id
+            GROUP BY m.task_id
+            ORDER BY lastId DESC
+            LIMIT ?`,
+        )
+        .all(cap);
+      const lastStmt = db.prepare(`SELECT * FROM thread_messages WHERE id = ?`);
+      return {
+        ok: true,
+        threads: rows.map((r) => ({
+          taskId: r.taskId,
+          messages: r.messages,
+          unread: r.unread ?? 0,
+          ownerKind: r.ownerKind,
+          ownerRef: r.ownerRef,
+          lastAt: r.lastAt,
+          last: rowToMessage(lastStmt.get(r.lastId)),
+        })),
+      };
+    },
+
     /** Flip ownership. ownerKind must be in the closed set; ref optional. */
     setOwner(taskId, { ownerKind, ownerRef = null, now = Date.now() } = {}) {
       const id = String(taskId ?? "").trim();

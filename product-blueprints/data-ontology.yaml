@@ -76,7 +76,7 @@
 # 20 行 / 6 文件；差额为 product-blueprints/bench.yaml:1——外部新增文件，非本域来源）；本文件命中 10 行未变。
 # 进入通道见 product-blueprints/README.md。
 schema: product-blueprint/v1
-version: 7
+version: 8
 updated: 2026-12-15
 
 vision: >-
@@ -137,6 +137,8 @@ user_stories:
     i_want: 先列出数据本体域，再按域拿到实体清单与声明
     so_that: 建图前先知道有哪些域和实体，而不是靠口头约定或翻各系统文档
     status: ready
+    links:
+      changes: [data-ontology-story-evidence]
     roles: [r-kg-team, r-agent]
     domains: [data-ontology]
     acceptance:
@@ -155,6 +157,8 @@ user_stories:
     i_want: 在实体声明里直接读到 keys 与 display_columns
     so_that: 建图方不用逐系统对字段，主键与展示列一次拿全
     status: ready
+    links:
+      changes: [data-ontology-story-evidence]
     roles: [r-kg-team, r-data-engineer]
     domains: [data-ontology]
     acceptance:
@@ -209,6 +213,8 @@ user_stories:
     i_want: 用网关凭据经 MCP 调 domain_list / domain_units，批量读域与实体声明
     so_that: 自动化建图与校验不必依赖控制台 UI，也不用手工抄样例
     status: ready
+    links:
+      changes: [data-ontology-story-evidence]
     roles: [r-agent, r-data-engineer]
     domains: [data-ontology]
     acceptance:
@@ -338,6 +344,8 @@ user_stories:
     i_want: 按 demo 说一句「列出数据本体域，展示证券业线监控快照实体的主键与显示列」就得到答案
     so_that: 第一次接触本体的同事 3 分钟内拿到可建图的声明片段
     status: ready
+    links:
+      changes: [data-ontology-story-evidence]
     roles: [r-data-engineer, r-agent]
     domains: [data-ontology]
     acceptance:
@@ -424,6 +432,14 @@ user_stories:
 
 
 history:
+  - version: 8
+    date: 2026-12-16
+    note: >-
+      4 条 ready 故事挂 links.changes → data-ontology-story-evidence：域浏览/主键声明/
+      agent 批量读/quickstart 的验收对象（domains.json 条目 + law-bench MCP 在册）都已
+      存在，此前零挂接——本版把「意图→承载→场景判据」的链补上，场景声明见该 change 的
+      acceptance.yaml（8 场景，判据均已在真实文件上跑绿 + 篡改即红的负例自证）。
+      其余 12 条 draft 不动。
   - version: 7
     date: 2026-12-15
     note: >-
