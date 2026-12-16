@@ -739,6 +739,181 @@ export function planCardSpecs({ plan, changeId = null, taskIdPrefix = "bl" } = {
   return [...implement.map((t) => specOf(t)), card];
 }
 
+// ── Flow weight tiers (tide-flow-weight-tiers) ──────────────────────────────
+//
+// A change declares its flow weight in the proposal HEAD (`tier: quick|full`
+// frontmatter). Absent = full, byte-for-byte today's four-card flow. `quick`
+// is the thin path: ONE implement card whose passing four-check gate settles
+// it — no review/verify/merge rows. The trade is scope, machine-checked at
+// dispatch (2026-12-15: three direct-commit fixes were right, but a hand edit
+// with NO gate corrupted facet-core.yaml — light path still needs a minimum
+// gate; the problem was weight, not process).
+export const FLOW_TIERS = Object.freeze(["quick", "full"]);
+export const DEFAULT_FLOW_TIER = "full";
+export const QUICK_MAX_FILES = 3;
+export const QUICK_SCOPE_EXCEEDED = "quick_scope_exceeded";
+export const QUICK_PATTERN_CHANGE = "quick_pattern_change";
+export const QUICK_EXPORT_CHANGE = "quick_export_change";
+
+// The surface a quick change MUST NOT touch (spec: 调度面 / 判据与闸自身 /
+// 约束文件). Changing how changes are judged or dispatched can never itself be
+// a quick change — it would let the thin path rewrite its own gate.
+const QUICK_PATTERN_SURFACES = Object.freeze([
+  /^scripts\/tide(?:[.-][^/]*)?\.mjs$/, // dispatch plane, incl. the bare CLI `tide.mjs` and its suite
+  /^server\/tide-[^/]*\.(?:js|mjs)$/, // gate / plan / dispatch server face
+  /^scripts\/check-[^/]*\.mjs$/, // criteria & gate scripts (check-product-blueprint 等)
+  /^scripts\/(?:probe|verify)-[^/]*\.mjs$/, // gate probes & verifiers (probe-tide-gate.mjs 等)
+  /^scripts\/test-tide-[^/]*\.mjs$/, // the gate's own test suite (test-tide-gate-settle.mjs 等)
+  /^lib\/flow-policy\.(?:js|mjs)$/,
+  /^constraints\//,
+]);
+
+/** Named refusal so a dispatcher can print the code instead of a bare stack. */
+function tierError(code, message) {
+  const err = new Error(message);
+  err.code = code;
+  return err;
+}
+
+/**
+ * Read the flow tier off a proposal's YAML frontmatter (`---\ntier: quick\n---`).
+ * No frontmatter, or no `tier` key → `full` (today's behavior, byte-equal). A
+ * `tier` key with an empty value (`tier:`, `tier: ~`, `tier: null`) is a
+ * malformed declaration, REFUSED like an unknown value — it must not silently
+ * buy four lane rounds as if it had said `full`. An unknown value is REFUSED,
+ * never rounded down to full.
+ */
+export function parseTierOf(proposalText) {
+  const source = String(proposalText ?? "");
+  const front = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(source);
+  if (!front) return DEFAULT_FLOW_TIER;
+  let head;
+  try {
+    head = yaml.load(front[1]);
+  } catch (err) {
+    throw tierError("proposal_head_invalid", `proposal frontmatter 不是合法 YAML: ${err?.message ?? err}`);
+  }
+  const declared = head?.tier;
+  if (declared == null) {
+    if (head && typeof head === "object" && Object.hasOwn(head, "tier")) {
+      throw tierError("tier_invalid", `proposal tier 声明为空——写 ${FLOW_TIERS.join("|")} 或删掉该行（缺省即 full）`);
+    }
+    return DEFAULT_FLOW_TIER;
+  }
+  const tier = typeof declared === "string" ? declared.trim() : declared;
+  if (!FLOW_TIERS.includes(tier)) {
+    throw tierError("tier_invalid", `proposal tier '${String(declared)}' 不是 ${FLOW_TIERS.join("|")}（缺省即 full）`);
+  }
+  return tier;
+}
+
+/**
+ * Public export names of a module — the same extraction as
+ * scripts/check-export-surface.mjs, so a quick-change judge and the repo-wide
+ * export gate cannot disagree about what "an export" is.
+ */
+export function exportNamesOf(content) {
+  const names = new Set();
+  for (const line of String(content ?? "").split("\n")) {
+    const m = line.match(
+      /^export\s+(?:async\s+)?(?:abstract\s+)?(?:function|const|class|let|type|interface)\s+([A-Za-z_$][A-Za-z0-9_$]*)/,
+    );
+    if (m) names.add(m[1]);
+  }
+  return [...names].sort();
+}
+
+/**
+ * Judge a quick change's scope: unique paths ≤ QUICK_MAX_FILES and none on the
+ * pattern surface. `files` is the declared whitelist; `diffTargets` the real
+ * diff when a caller judges after the fact — the SAME predicate both times, so
+ * a gate-time judgment cannot disagree with the dispatch-time one.
+ *
+ * `exportSurface` — when the caller knows the real before/after export names
+ * per file (a dispatch that has seen the lane's work) — refuses any added or
+ * removed public export: quick changes must not grow or shrink the public
+ * interface the full flow's reviewer would otherwise audit.
+ */
+export function validateQuickScope({ files = [], diffTargets = [], exportSurface = null } = {}) {
+  // Judge the NORMALIZED path: the gate's whitelist matcher strips a leading
+  // `./` (entryPath, server/tide-convergence.js), so `./scripts/tide-x.mjs`
+  // matches the real dispatch-plane file at gate time while a raw regex on the
+  // entry would not — and a change-bound card's whitelist check is
+  // non-blocking, so this predicate is the only refusal. Case is no barrier
+  // either: lanes run on APFS (case-insensitive), so `Server/tide-x.js` opens
+  // the real dispatch file — match the lowercased path.
+  const paths = [...files, ...diffTargets]
+    .filter((p) => typeof p === "string" && p.trim())
+    .map((p) => path.posix.normalize(p.trim().replace(/\\/g, "/")).replace(/^\/+/, ""));
+  const scope = [...new Set(paths)];
+  const pattern = scope.filter((p) => QUICK_PATTERN_SURFACES.some((re) => re.test(p.toLowerCase())));
+  if (pattern.length > 0) {
+    return {
+      ok: false,
+      code: QUICK_PATTERN_CHANGE,
+      paths: pattern,
+      message: `quick 不能触碰调度/判据模式面: ${pattern.join(", ")} — 升级为 tier: full`,
+    };
+  }
+  if (scope.length > QUICK_MAX_FILES) {
+    return {
+      ok: false,
+      code: QUICK_SCOPE_EXCEEDED,
+      paths: scope,
+      message: `quick 白名单最多 ${QUICK_MAX_FILES} 个文件，实际 ${scope.length} 个: ${scope.join(", ")} — 升级为 tier: full`,
+    };
+  }
+  if (exportSurface && typeof exportSurface === "object") {
+    const changes = [];
+    for (const [file, surface] of Object.entries(exportSurface)) {
+      const before = new Set(surface?.before ?? []);
+      const after = new Set(surface?.after ?? []);
+      const added = [...after].filter((n) => !before.has(n));
+      const removed = [...before].filter((n) => !after.has(n));
+      if (added.length > 0 || removed.length > 0) changes.push({ file, added, removed });
+    }
+    if (changes.length > 0) {
+      return {
+        ok: false,
+        code: QUICK_EXPORT_CHANGE,
+        paths: changes.map((c) => c.file),
+        exportChanges: changes,
+        message: `quick 不能增删公开导出接口: ${changes
+          .map((c) => `${c.file} 增 [${c.added.join(", ")}] 删 [${c.removed.join(", ")}]`)
+          .join("; ")} — 升级为 tier: full`,
+      };
+    }
+  }
+  return { ok: true, code: null, paths: scope, message: null };
+}
+
+/**
+ * The cards a change registers, by flow tier (`planTasksFor(proposalText)`:
+ * pure, proposal text in → card list out).
+ *
+ *   full  → today's shape, untouched: the plan's cards + one merge placeholder
+ *           (four cards for the standard three-row plan);
+ *   quick → ONLY its single implement card. Review/verify rows are dropped and
+ *           the merge placeholder is not generated; a quick plan that does not
+ *           hold exactly one implement card is refused (registering one of two
+ *           would silently lose work, registering two breaks the thin path).
+ */
+export function planTasksFor(proposalText, { planSpecs = [], mergeSpec = null } = {}) {
+  const tier = parseTierOf(proposalText);
+  const specs = Array.isArray(planSpecs) ? planSpecs : [];
+  if (tier === "quick") {
+    const implement = specs.filter((s) => s?.kind === "implement");
+    if (implement.length !== 1) {
+      throw tierError(
+        "quick_plan_not_single",
+        `tier=quick 只允许一张 implement 卡，计划里是 ${implement.length} 张 — 升级为 tier: full`,
+      );
+    }
+    return { tier, specs: implement };
+  }
+  return { tier, specs: mergeSpec ? [...specs, mergeSpec] : [...specs] };
+}
+
 /** Read one `source.tide` field off a task row (`.card`) or a card itself. */
 function tideCardFieldOf(cardOrTask, field) {
   const tide = cardOrTask?.card?.source?.tide ?? cardOrTask?.source?.tide ?? null;
