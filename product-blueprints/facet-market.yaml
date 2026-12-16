@@ -196,7 +196,7 @@ history:
     date: 2026-12-17
     note: >-
       用户点问架构：「platform 下载插件不应该和 pod 绑定，而是和账号绑定……很多用户需要独特的插件」。
-      核实：installed_packs 无 owner 列、物化落 hostPath /opt/platform（钉死 cheap-7），购买记录按账号而安装不按。
+      核实：installed_packs 无 owner 列、物化落 hostPath /opt/platform（钉死单节点），购买记录按账号而安装不按。
       补两故事：us-fm-account-scoped-install（账号级安装+无状态 pod+公共层）、
       us-fm-install-without-repack（插件迭代不重打镜像），挂 account-scoped-pack-install。
   - version: 3
