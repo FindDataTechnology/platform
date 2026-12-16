@@ -878,6 +878,18 @@ export function commitDelivery({
         conflicted = String(gexec("git", ["-C", cwd, "diff", "--name-only", "--diff-filter=U"], { encoding: "utf8" }) ?? "").trim();
       } catch { conflicted = "?"; }
       if (conflicted) return { committed: false, reason: "merge_conflicts_unresolved", files: [], ...base };
+      // A concluded merge commits the WHOLE index — including whatever a stale
+      // merge base left staged. 2026-12-17: a lane mid-merge of a pre-revert
+      // main carried 620 staged foreign files (the reverted rescue tests); a
+      // plain `commit --no-edit` would have re-landed all of it. Only the
+      // merge's own changes may pass: refuse when anything outside the plan's
+      // whitelist is staged, and let a human/collector narrow the merge.
+      const stagedAll = String(gexec("git", ["-C", cwd, "diff", "--cached", "--name-only", "-z"], { encoding: "utf8" }) ?? "")
+        .split("\0").map((s) => s.trim()).filter(Boolean);
+      const stray = stagedAll.filter((f) => !fileInWhitelist(f, whitelist));
+      if (stray.length > 0) {
+        return { committed: false, reason: "merge_stage_outside_whitelist", stray: stray.slice(0, 20), files: [], ...base };
+      }
       gexec("git", [
         "-C", cwd,
         "-c", `user.name=${DELIVERY_IDENTITY.name}`,
