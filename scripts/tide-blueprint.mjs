@@ -8,6 +8,9 @@
 //   tide blueprint show <storyId> [--json] [--gates <file>]
 //   tide blueprint board [--out <file>] [--gates <file>]   # the JSON the panel eats
 //   tide blueprint audit [--json]                          # story: none exemptions
+//   tide blueprint triage --from <ref> --to <ref> [--json] # 蓝图变更分档 A/B/C
+//                        # + 每个受影响 change 的一条处置要求（openspec:
+//                        # blueprint-change-protocol 1.2；只读 git，不碰台账）
 //
 // Cross-repo flags (openspec: tide-cross-repo-story-links D3/D5):
 //   --repo <id>=<path>   repeatable; where a story-declared repo lives
@@ -33,6 +36,7 @@
 //   · otherwise "未判": every story stays ready and the reason is printed on
 //     stderr. An unreadable ledger is NEVER silently read as "all passed" —
 //     including an unreadable REVIEW face: half the answer is not an answer.
+import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
@@ -40,7 +44,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { load as loadYaml } from "js-yaml";
 
+import { impactReport } from "../lib/blueprint-impact.js";
 import { auditExemptions, parseChangeStoryDeclaration, REPO_ID_RE, validateBlueprint } from "../lib/blueprint-rules.js";
+import { blueprintTriage } from "../lib/blueprint-triage.js";
 import { boardDocument, evidenceFromGate } from "../lib/story-verdict.js";
 import { loadChanges, loadRepoChanges, loadSources } from "./check-product-blueprint.mjs";
 
@@ -903,6 +909,354 @@ function printDepth(rows) {
   console.log(JSON.stringify(rows, null, 2));
 }
 
+// ── blueprint triage: the change protocol's read face ──────────────────────
+//
+// (openspec: blueprint-change-protocol 1.2; proposal「tide blueprint triage」)
+//
+// `tide blueprint triage --from <ref> --to <ref>` answers ONE question: how much
+// of the blueprint moved between two COMMITTED revisions — and what must each
+// carrier change do about it. It reuses the two pure layers that already own
+// the judgement: `impactReport` says who moved (lib/blueprint-impact.js), and
+// `blueprintTriage` grades the delta A/B/C and emits one disposition per
+// affected change (lib/blueprint-triage.js). This module only does the git
+// reads and the render — it never writes a change or a blueprint.
+//
+// Exit codes are the machine contract, not decoration:
+//   0 = A (additive-only, including an empty delta): nothing to dispose;
+//   2 = B/C: a change owes a recheck (B) or an explicit three-way choice (C);
+//   1 = the read failed (bad ref, unreadable YAML) — never rendered as a grade.
+//
+// The ledger is deliberately out of scope: a missing DB, a missing native
+// sqlite module, or a stale `origin/main` fetch must not change the verdict, so
+// the whole command reads git objects (`ls-tree` + one `cat-file --batch` per
+// revision) from this checkout only — never the working tree.
+
+const TRIAGE_EXIT = Object.freeze({ clean: 0, readError: 1, needsDisposition: 2 });
+
+const PROPOSAL_PATH_RE = /^openspec\/changes\/(?:archive\/(\d{4}-\d{2}-\d{2})-(.+)|([^/]+))\/proposal\.md$/;
+const ACCEPTANCE_PATH_RE = /^openspec\/changes\/(?:archive\/(\d{4}-\d{2}-\d{2})-(.+)|([^/]+))\/acceptance\.yaml$/;
+
+/** Proposal path → `{changeId, archived}`; `null` for anything else. */
+export function changeIdFromProposalPath(rel) {
+  const m = String(rel ?? "").match(PROPOSAL_PATH_RE);
+  if (!m) return null;
+  return { changeId: m[2] ?? m[3], archived: Boolean(m[1]) };
+}
+
+/** `acceptance.yaml` path → `{changeId, archived}`, same id rule as proposals. */
+export function changeIdFromAcceptancePath(rel) {
+  const m = String(rel ?? "").match(ACCEPTANCE_PATH_RE);
+  if (!m) return null;
+  return { changeId: m[2] ?? m[3], archived: Boolean(m[1]) };
+}
+
+/** One git call; never throws — the caller decides whether failure is fatal. */
+function gitRead(root, args) {
+  try {
+    return {
+      ok: true,
+      text: execFileSync("git", ["-C", root, ...args], {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+        maxBuffer: 64 * 1024 * 1024,
+      }),
+    };
+  } catch (err) {
+    const stderr = typeof err?.stderr === "string" ? err.stderr.trim() : "";
+    return { ok: false, error: stderr || String(err?.message ?? err).trim() };
+  }
+}
+
+/**
+ * Read many blobs from ONE commit in a single `git cat-file --batch` process.
+ *
+ * The naive shape — one `git show` per file — was measured at 69s for one real
+ * `--from HEAD~1 --to HEAD` run on this workspace (226 spawns, ~300ms each on
+ * macOS). Same bytes from the same commit, but 2 git processes per revision.
+ *
+ * `--batch` does not echo the object name for present objects, so blocks are
+ * zipped back to the requested paths BY ORDER. Every requested path came from
+ * `ls-tree` on this same commit, so there is exactly one block per request; a
+ * `missing` line still consumes one block and is reported (never skipped
+ * silently — a missing file would otherwise read as "its stories vanished").
+ */
+function readBlobsAt(root, sha, rels) {
+  if (rels.length === 0) return { ok: true, blobs: new Map(), missing: new Set(), errors: [] };
+  let buffer;
+  try {
+    buffer = execFileSync("git", ["-C", root, "cat-file", "--batch"], {
+      input: `${rels.map((rel) => `${sha}:${rel}`).join("\n")}\n`,
+      stdio: ["pipe", "pipe", "pipe"],
+      maxBuffer: 256 * 1024 * 1024,
+    });
+  } catch (err) {
+    const stderr = typeof err?.stderr === "string" ? err.stderr.trim() : "";
+    return { ok: false, error: stderr || String(err?.message ?? err).trim() };
+  }
+
+  const blobs = new Map();
+  const missing = new Set();
+  const errors = [];
+  let pos = 0;
+  for (let index = 0; index < rels.length; index += 1) {
+    const nl = buffer.indexOf(0x0a, pos);
+    if (nl === -1) {
+      errors.push(`cat-file 输出在「${rels[index]}」处截断`);
+      break;
+    }
+    const header = buffer.subarray(pos, nl).toString("utf8");
+    pos = nl + 1;
+    const m = header.match(/^[0-9a-f]{40,64} \S+ (\d+)$/);
+    if (!m) {
+      // `<object> missing` — one block, one missing path.
+      missing.add(rels[index]);
+      continue;
+    }
+    const size = Number(m[1]);
+    blobs.set(rels[index], buffer.subarray(pos, pos + size).toString("utf8"));
+    pos += size + 1;
+  }
+  return { ok: true, blobs, missing, errors };
+}
+
+/**
+ * Everything `blueprintTriage` needs from ONE commit:
+ *   blueprints       `[{product, doc, rev}]` — product-blueprints/*.yaml, parsed;
+ *   carriers         `[{changeId, archived, storyIds}]` — proposal frontmatter;
+ *   acceptanceDecls  `[{changeId, archived, scenarios:[{id, story, scenario}]}]`;
+ *   errors           unreadable files — loud, never silently "no stories moved".
+ *
+ * Read order is the listing's (git sorts), and every byte comes from `sha`, so a
+ * dirty working tree or an unchecked-out branch cannot change the verdict.
+ *
+ * `declarations: false` reads blueprints only — the FROM side of a diff has no
+ * carriers to map (a disposition says what a change must do NOW), and a broken
+ * old acceptance.yaml must not block a comparison it takes no part in.
+ */
+export function readRevision(root, sha, { declarations = true } = {}) {
+  const listing = gitRead(root, ["ls-tree", "-r", "--name-only", sha, "--", "product-blueprints", "openspec/changes"]);
+  if (!listing.ok) return { ok: false, error: `ls-tree ${sha} 失败：${listing.error}` };
+
+  const wanted = listing.text
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((rel) => /^product-blueprints\/[^/]+\.ya?ml$/.test(rel)
+      || (declarations && (changeIdFromProposalPath(rel) || changeIdFromAcceptancePath(rel))));
+  const batch = readBlobsAt(root, sha, wanted);
+  if (!batch.ok) return { ok: false, error: `cat-file ${sha} 失败：${batch.error}` };
+
+  const blueprints = [];
+  const carriers = [];
+  const acceptanceDecls = [];
+  const errors = [...batch.errors];
+
+  for (const rel of wanted) {
+    if (batch.missing.has(rel)) {
+      errors.push(`${rel}: 在 ${sha} 里读不到内容（cat-file: missing）`);
+      continue;
+    }
+    const text = batch.blobs.get(rel);
+
+    if (/^product-blueprints\/[^/]+\.ya?ml$/.test(rel)) {
+      let doc = null;
+      try {
+        doc = loadYaml(text);
+      } catch (err) {
+        errors.push(`${rel}: YAML 解析失败：${String(err?.message ?? err)}`);
+      }
+      if (doc === null || doc === undefined) {
+        if (!errors.some((line) => line.startsWith(`${rel}:`))) errors.push(`${rel}: 空文件或 YAML 为空`);
+        continue;
+      }
+      blueprints.push({ product: path.basename(rel).replace(/\.ya?ml$/, ""), doc, rev: sha });
+      continue;
+    }
+
+    const proposal = changeIdFromProposalPath(rel);
+    if (proposal) {
+      const decl = parseChangeStoryDeclaration(text);
+      const storyIds = (Array.isArray(decl.stories) ? decl.stories : []).map((id) => String(id).trim()).filter(Boolean);
+      if (storyIds.length) carriers.push({ changeId: proposal.changeId, archived: proposal.archived, storyIds });
+      continue;
+    }
+
+    const acceptance = changeIdFromAcceptancePath(rel);
+    if (acceptance) {
+      let doc = null;
+      try {
+        doc = loadYaml(text);
+      } catch (err) {
+        errors.push(`${rel}: YAML 解析失败：${String(err?.message ?? err)}`);
+      }
+      if (doc === null || doc === undefined) {
+        if (!errors.some((line) => line.startsWith(`${rel}:`))) errors.push(`${rel}: 空文件或 YAML 为空`);
+        continue;
+      }
+      const scenarios = (Array.isArray(doc?.scenarios) ? doc.scenarios : [])
+        .map((entry) => ({
+          id: entry?.id ?? `${String(entry?.story ?? "")}.${String(entry?.scenario ?? "")}`,
+          story: String(entry?.story ?? "").trim(),
+          scenario: String(entry?.scenario ?? "").trim(),
+        }))
+        .filter((row) => row.story);
+      if (scenarios.length) acceptanceDecls.push({ changeId: acceptance.changeId, archived: acceptance.archived, scenarios });
+    }
+  }
+
+  blueprints.sort((a, b) => a.product.localeCompare(b.product));
+  return { ok: true, blueprints, carriers, acceptanceDecls, errors };
+}
+
+/** Total stories in one revision — the churn baseline the report does not carry. */
+function storyTotal(blueprints) {
+  return blueprints.reduce((sum, row) => sum + (Array.isArray(row.doc?.user_stories) ? row.doc.user_stories.length : 0), 0);
+}
+
+/**
+ * Grade the delta between two refs. Pure-ish: the only side effects are git
+ * reads. Returns `{ok:false, code, error}` when the read itself fails; a
+ * successful read always yields a grade (an empty delta is grade A by design).
+ */
+export function triageRange({ root, from, to }) {
+  const resolve = (ref) => {
+    const res = gitRead(root, ["rev-parse", "--verify", `${ref}^{commit}`]);
+    if (!res.ok) {
+      return { error: `ref「${ref}」解析不到（triage 不 fetch：先手动 fetch，或给显式 sha / HEAD~N）—— ${res.error}` };
+    }
+    return { sha: res.text.trim() };
+  };
+  const fromResolved = resolve(from);
+  if (fromResolved.error) return { ok: false, code: TRIAGE_EXIT.readError, error: fromResolved.error };
+  const toResolved = resolve(to);
+  if (toResolved.error) return { ok: false, code: TRIAGE_EXIT.readError, error: toResolved.error };
+
+  const fromRev = readRevision(root, fromResolved.sha, { declarations: false });
+  if (!fromRev.ok) return { ok: false, code: TRIAGE_EXIT.readError, error: fromRev.error };
+  const toRev = readRevision(root, toResolved.sha);
+  if (!toRev.ok) return { ok: false, code: TRIAGE_EXIT.readError, error: toRev.error };
+
+  // A single unreadable blueprint must not read as "that story was removed":
+  // an unparsed file would flood the diff with removals and could grade a typo
+  // as a rewrite (C). Refuse to judge instead.
+  const errors = [
+    ...fromRev.errors.map((line) => `${from}: ${line}`),
+    ...toRev.errors.map((line) => `${to}: ${line}`),
+  ];
+  if (errors.length) {
+    return { ok: false, code: TRIAGE_EXIT.readError, error: `读不全两版蓝图，拒判：\n  ${errors.join("\n  ")}` };
+  }
+  if (fromRev.blueprints.length === 0 && toRev.blueprints.length === 0) {
+    return { ok: false, code: TRIAGE_EXIT.readError, error: "两版都没有 product-blueprints/*.yaml —— 没有可比对的蓝图" };
+  }
+
+  const report = impactReport({
+    from: fromRev.blueprints,
+    to: toRev.blueprints,
+    acceptanceDecls: toRev.acceptanceDecls,
+    meta: { from, to },
+  });
+  const triage = blueprintTriage(report, {
+    carriers: toRev.carriers,
+    acceptanceDecls: toRev.acceptanceDecls,
+    // The report carries ids, not totals (triage D2): the FROM side is the
+    // baseline, and a brand-new product (no FROM file) cannot dilute it.
+    storyCount: { before: storyTotal(fromRev.blueprints), after: storyTotal(toRev.blueprints) },
+  });
+
+  const products = [...new Set([...fromRev.blueprints, ...toRev.blueprints].map((row) => row.product))].sort();
+  return {
+    ok: true,
+    code: triage.grade === "A" ? TRIAGE_EXIT.clean : TRIAGE_EXIT.needsDisposition,
+    from,
+    to,
+    fromSha: fromResolved.sha,
+    toSha: toResolved.sha,
+    products,
+    report,
+    triage,
+  };
+}
+
+const TRIAGE_GRADE_LABEL = { A: "A 增补", B: "B 修订", C: "C 重写" };
+
+/** One disposition line — a change id and the one thing it owes. */
+function dispositionLine(row) {
+  const action = row.action === "recheck"
+    ? "recheck（复判=重跑它的 verify）"
+    : row.decided
+      ? `${row.action}（已显式裁决）`
+      : "reattach | exempt | retire（三选一，待显式裁决）";
+  return `  ${row.changeId}  ${action}  故事: ${row.storyIds.join(", ") || "（未点名）"}`;
+}
+
+/** Human face: grade, the numbers behind it, one line per affected change. */
+function printTriage({ from, to, fromSha, toSha, triage }) {
+  const t = triage;
+  console.log(`blueprint triage  ${from} → ${to}  (${fromSha.slice(0, 7)}..${toSha.slice(0, 7)})`);
+  const requires = t.requiresChange
+    ? "YES——C 档蓝图改动必须由 openspec change 携带，proposal 附影响面报告"
+    : "no";
+  console.log(`  档位 ${TRIAGE_GRADE_LABEL[t.grade]} · requiresChange: ${requires}`);
+  console.log(`  理由 ${t.reasons.join(" ") || "（空）"}`);
+  const totals = t.totals;
+  const churn = totals.churn === null ? "n/a" : totals.churn.toFixed(2);
+  console.log(
+    `  故事 +${totals.added} ~${totals.changed} -${totals.removed}（rename 候选覆盖 ${totals.renameCovered}）`
+    + ` · 基线 ${totals.baseline ?? "n/a"} · 改动比例 ${churn}`,
+  );
+
+  if (t.dispositions.length === 0) {
+    console.log(t.grade === "A"
+      ? "  无需 change 级处置（新故事进 storyGaps 泵接手）。"
+      : "  本档没有任何载体 change 点名受影响故事——没有待处置项，但档位仍不是 A（判不出不是通过）。");
+  } else {
+    console.log(`载体 change 处置（${t.dispositions.length}${t.pending ? `，待显式裁决 ${t.pending}` : ""}）：`);
+    for (const row of t.dispositions) console.log(dispositionLine(row));
+  }
+
+  for (const note of t.notes) console.log(`  · ${note}`);
+  const residual = t.residual;
+  if (residual && (residual.dangling || residual.orphans || residual.acceptanceErrors || residual.unreadableRepos)) {
+    console.log(
+      `  · 本档之外的既有红：悬空 ${residual.dangling} / 孤儿 ${residual.orphans}`
+      + ` / 声明读不到 ${residual.acceptanceErrors} / 仓读不到 ${residual.unreadableRepos}（归 changes --strict，不冒充本档处置）`,
+    );
+  }
+}
+
+/** `--json` face: the pure triage document, plus the refs it was read from. */
+function triagePayload(surface) {
+  return {
+    schema: "blueprint-triage-cli/v1",
+    from: { ref: surface.from, sha: surface.fromSha },
+    to: { ref: surface.to, sha: surface.toSha },
+    products: surface.products,
+    triage: surface.triage,
+    impact: {
+      verdict: surface.report.verdict,
+      stories: surface.report.stories,
+    },
+  };
+}
+
+/** `tide blueprint triage` — exit 0 / 2 is the verdict, 1 the read failure. */
+function runTriage({ root, from, to, json }) {
+  if (!from || !to) {
+    console.error("tide blueprint triage --from <ref> --to <ref> [--json]");
+    console.error("  读两版 product-blueprints（ls-tree + cat-file，不碰工作树/台账），给每个受影响 change 一条处置要求；");
+    console.error("  exit 0 = A 增补（含空 delta）免处置；exit 2 = B/C 有待处置项；exit 1 = 读不到（不是判决）");
+    return 2;
+  }
+  const surface = triageRange({ root, from, to });
+  if (!surface.ok) {
+    console.error(`tide blueprint triage: ${surface.error}`);
+    return surface.code;
+  }
+  if (json) console.log(JSON.stringify(triagePayload(surface), null, 2));
+  else printTriage(surface);
+  return surface.code;
+}
+
 // ── command ────────────────────────────────────────────────────────────────
 
 export async function blueprintMain(argv = [], { root = DEFAULT_ROOT, dbPath = null } = {}) {
@@ -963,6 +1317,10 @@ export async function blueprintMain(argv = [], { root = DEFAULT_ROOT, dbPath = n
   const selfFlag = valueFlag("self");
   const self = selfFlag ?? "paas-tide";
   const ref = valueFlag("ref") ?? "origin/main";
+  // triage's two revisions. Read and consumed here so they never leak into
+  // `verb`/`subject` (a ref read as a verb is a silent no-op).
+  const fromRef = valueFlag("from");
+  const toRef = valueFlag("to");
   const json = args.includes("--json");
   const verb = args.find((a) => !a.startsWith("--")) ?? "list";
   const subject = args.filter((a) => !a.startsWith("--"))[1] ?? null;
@@ -984,6 +1342,12 @@ export async function blueprintMain(argv = [], { root = DEFAULT_ROOT, dbPath = n
     console.log(`story: none 豁免（${rows.length} 条）：`);
     for (const row of rows) console.log(`  ${row.changeId}${row.created ? ` (${row.created})` : ""}: ${row.reason ?? "（缺理由）"}`);
     return 0;
+  }
+
+  // Dispatch BEFORE the board build: triage is a pure git read face, and a
+  // missing ledger (or missing better-sqlite3) must not change its verdict.
+  if (verb === "triage") {
+    return runTriage({ root: rootDir, from: fromRef, to: toRef, json });
   }
 
   const gates = gatesFile ? normalizeGateFile(readJson(path.resolve(rootDir, gatesFile))) : null;
@@ -1086,7 +1450,7 @@ export async function blueprintMain(argv = [], { root = DEFAULT_ROOT, dbPath = n
   }
 
   if (verb !== "list") {
-    console.error(`tide blueprint: 未知子命令「${verb}」——list | show <story> | trace <story> | board | audit | depth`);
+    console.error(`tide blueprint: 未知子命令「${verb}」——list | show <story> | trace <story> | board | audit | depth | triage --from <ref> --to <ref>`);
     return 2;
   }
 
