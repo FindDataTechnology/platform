@@ -422,3 +422,21 @@ TLS `CN=craw.finddatatech.cloud`，`Connected to … (103.236.94.58)` 排除了�
 所以：**观察到 `502` 时不要按本手册 §二 查 DNS/入口机**，那是 §三 的后端车道——
 本轮两台入口同时在 502 而入口本身健康，就是这条判据的活样本。反过来，如果只有
 `.94.58` 000/502 而 `.89.212` 正常，才说明第二入口自己有问题。
+
+### 复测（2026-12-17，implement 卡 1.1 续轮）
+
+验收判据逐字复跑（同 §十 首段命令）→ `200`，grep exit 0；对照负例 `.94.59` → `000`、
+grep exit 1（判据仍在真实数据上可红）：
+
+```bash
+$ curl -s -o /dev/null -w '%{http_code}' --max-time 8 \
+    --resolve craw.finddatatech.cloud:443:103.236.94.58 https://craw.finddatatech.cloud/
+200
+```
+
+探针单文件测试 `node --test scripts/test-edge-entry-probe.mjs` → pass 12 / fail 0
+（探针文件不在本卡白名单，属既有产物，未改）。
+
+**证书倒计时推进**：§十 首段的 `notAfter=Jan 1 11:55:36 2027 GMT` 距今已从 **16 天**变为
+**15 天**（2026-12-17 复算）。续期仍排在 §四 之前的待办①，未动；过期后 `second-entry-answers`
+会自己红，续期完成的真机轮应回本段划掉这条。
