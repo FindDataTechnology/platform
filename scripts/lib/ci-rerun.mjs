@@ -24,6 +24,18 @@ export function filterSnapshotRuns(runs = []) {
   return runs.filter((r) => r?.event == null || SNAPSHOT_EVENTS.has(r.event));
 }
 
+// Aggregate-gate job names (measured 2026-12-16: platform's e2e aggregator is
+// `e2e (all shards — flake budget + lane coverage)`). `--failed` on such a job
+// re-runs ONLY the aggregator, which reads the same shard artifacts it just
+// judged — input unchanged, verdict necessarily identical. The one-shot rerun
+// budget is spent for nothing and the flake is judged a regression.
+const AGGREGATE_JOB_HINTS = ["all shards", "aggregator", "汇总"];
+
+function isAggregateJob(name) {
+  const n = String(name ?? "").toLowerCase();
+  return AGGREGATE_JOB_HINTS.some((hint) => n.includes(hint));
+}
+
 export function decideRerun({ runs, seen }) {
   /**
    * Decide which workflow runs should be rerun (failed jobs only, once per run).
@@ -32,8 +44,11 @@ export function decideRerun({ runs, seen }) {
    *   Check-runs from GitHub API, each with an extracted workflow runId.
    * @param {Set<string>|Array<string>} seen
    *   State's `processed` set, containing `rerun:<runId>` markers for already-rerun runs.
-   * @returns {{ rerun: string[], reason: string }}
+   * @returns {{ rerun: string[], reason: string, full?: string[] }}
    *   `rerun` = array of runIds to rerun (max once per runId).
+   *   `full` = subset of `rerun` that needs a FULL rerun (no `--failed`):
+   *   every failing check-run in that run is an aggregate job while successes
+   *   dominate. Present only when non-empty (shape stays {rerun, reason} else).
    *   `reason` = human-readable reason for the decision.
    */
   const seenSet = seen instanceof Set ? seen : new Set(seen ?? []);
@@ -56,7 +71,32 @@ export function decideRerun({ runs, seen }) {
     return { rerun: [], reason: "no-first-attempt-failures" };
   }
 
-  return { rerun: rerunIds, reason: `first-attempt-failure: ${rerunIds.join(",")}` };
+  // Per-run aggregate-gate shape (see AGGREGATE_JOB_HINTS). Judged over ALL
+  // completed job rows of the run, not just the failures: success rows must
+  // dominate the failing surface, else the run is a genuine multi-job failure
+  // and `--failed` (generic rerun of just those) is the right economy.
+  const full = rerunIds.filter((runId) => {
+    const rows = runs.filter((r) => r.runId === runId && r.status === "completed" && r.conclusion);
+    const failing = rows.filter((r) => !NON_FAILURE_CONCLUSIONS.has(r.conclusion));
+    const succeeding = rows.filter((r) => NON_FAILURE_CONCLUSIONS.has(r.conclusion));
+    return failing.length > 0
+      && failing.every((r) => isAggregateJob(r.name))
+      && succeeding.length >= failing.length;
+  });
+
+  if (full.length === rerunIds.length) {
+    return { rerun: rerunIds, reason: `rerun_full_aggregator: ${full.join(",")}`, full };
+  }
+  const reason = full.length > 0
+    ? `first-attempt-failure: ${rerunIds.join(",")}; rerun_full_aggregator: ${full.join(",")}`
+    : `first-attempt-failure: ${rerunIds.join(",")}`;
+  return full.length > 0 ? { rerun: rerunIds, reason, full } : { rerun: rerunIds, reason };
+}
+
+/** Pure: decideRerun result + one runId → the exact gh argv for that rerun. */
+export function rerunArgsFor(decision, runId, repoSlug) {
+  const full = decision?.full?.includes(String(runId));
+  return ["run", "rerun", runId, ...(full ? [] : ["--failed"]), "-R", repoSlug];
 }
 
 // Re-export for tests if needed
