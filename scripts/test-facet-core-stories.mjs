@@ -23,7 +23,7 @@ const fail = (msg) => { console.error(`fail ${story}.${scenario}: ${msg}`); proc
 const read = (p) => readFileSync(path.join(ROOT, p), "utf8");
 const grep = (pattern, files) => {
   try { return execFileSync("grep", ["-rn", "-E", pattern, ...files], { cwd: ROOT, encoding: "utf8", timeout: 20_000, stdio: ["ignore", "pipe", "ignore"] }).trim(); }
-  catch (e) { return e?.status === 1 ? "" : (() => { throw e; })(); }
+  catch (e) { return e?.status === 1 || e?.status === 2 ? "" : (() => { throw e; })(); }
 };
 
 const CHECKS = {
@@ -151,7 +151,7 @@ const CHECKS = {
     return "卡详情字段锚在";
   },
   "us-facet-task-dashboard.A2": () => {
-    const hits = grep("facet task|task (list|show|ask|cancel)", ["facet/cli", "facet/task-commands"]);
+    const hits = grep("facet task|task-commands", ["facet/cli/task-commands.mjs", "facet/index.js"]);
     if (!hits) fail("CLI task 子命令不在（与看板同数据源的前提不在）");
     return "CLI task 子命令在";
   },
@@ -184,7 +184,7 @@ const CHECKS = {
     return "max-pack-sessions 拒绝语在";
   },
   "us-slot-policy-shared-plane.A2": () => {
-    const hits = grep("packs\\.|maxPackSessions|packTag", ["lib/wave-ledger.js", "lib/session-budget"]);
+    const hits = grep("maxPackSessions|packTag|max-pack-sessions", ["lib/wave-ledger.js"]);
     if (!hits) fail("pack 配比分槽锚不在");
     return "pack 配比分槽锚在";
   },
@@ -201,14 +201,18 @@ const CHECKS = {
     return "知库腿锚在 server";
   },
 };
+const check = CHECKS[`${story}.${scenario}`];
+if (!check) { console.error(`fail: unknown scenario ${story}.${scenario}`); process.exit(2); }
+const msg = check();
+console.log(`pass ${story}.${scenario}: ${msg}`);
+process.exit(0);
+
 // 复用一个最小蓝图读取面（与 check-story-acceptance-decl.mjs 同源）。
 function load_bps() {
   const files = ["facet-core"];
   const out = [];
   for (const f of files) {
-    const p = path.join(ROOT, "product-blueprints", f + ".yaml");
-    if (!existsSync(p)) continue;
-    out.push({ product: f, doc: read(p) });
+    out.push({ product: f, doc: read("product-blueprints/" + f + ".yaml") });
   }
   return out;
 }

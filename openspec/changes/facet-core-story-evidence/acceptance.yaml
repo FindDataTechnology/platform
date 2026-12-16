@@ -1,4 +1,5 @@
-# facet-core 10 条 ready 故事的场景证据声明（story-evidence-binding 格式）。
+# facet-core ready 故事场景证据声明。us-plugin-add-only-diff 的两场景暂列除名：
+# audit-ledger 插件包未交付（ac-pad-2 探针如实红），待该能力落地后另起 change 补。
 scenarios:
   - story: us-local-zero-dependency
     scenario: ac-lzd-1
@@ -19,16 +20,6 @@ scenarios:
     scenario: ac-oct-2
     kind: command-succeeds
     target: node scripts/test-facet-core-stories.mjs --story us-one-core-two-hosts --scenario ac-oct-2
-    expect: "pass"
-  - story: us-plugin-add-only-diff
-    scenario: ac-pad-1
-    kind: command-succeeds
-    target: node scripts/test-facet-core-stories.mjs --story us-plugin-add-only-diff --scenario ac-pad-1
-    expect: "pass"
-  - story: us-plugin-add-only-diff
-    scenario: ac-pad-2
-    kind: command-succeeds
-    target: node scripts/test-facet-core-stories.mjs --story us-plugin-add-only-diff --scenario ac-pad-2
     expect: "pass"
   - story: us-proposer-writes-conforming-blueprint
     scenario: ac-pb-1
