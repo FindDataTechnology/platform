@@ -428,19 +428,20 @@ function correctiveAddendumLines(t, { seen = null } = {}) {
   const commits = Number.isFinite(seen?.commits) ? seen.commits : null;
   const commitsText = commits == null ? "提交数未知" : `${commits} 个新提交`;
   // Unknown is not zero. A verdict that carries the reason but not the probe's
-  // observation (a replay/rebuilt verdict) must not be rendered as "白名单命中
-  // 0 个文件" — that is the same lie this change exists to remove on the other
-  // line (2.1: the prompt announced no progress while the files sat on disk).
-  const observedText = seen
+  // observation (a replay/rebuilt verdict, or one whose `deliverable` lost its
+  // `files` list) must not be rendered as "白名单命中 0 个文件" — that is the
+  // same lie this change exists to remove on the other line (2.1: the prompt
+  // announced no progress while the files sat on disk).
+  const observedText = Array.isArray(seen?.files)
     ? `白名单命中 ${files.length} 个文件，${commitsText}`
-    : `交付观察缺失：判定未携带 deliverable，${commitsText}`;
+    : `交付观察缺失：判定未携带文件清单，${commitsText}`;
   // A Q&A card (`deliverable:"none"`) has no whitelist and was never asked for a
   // file; telling it "白名单命中 0 个文件" would name a deliverable the card
-  // itself declares does not exist. Its missing half is the conclusion, so the
-  // observation line is the only true fact to report.
+  // itself declares does not exist. Its missing half is the conclusion, so only
+  // the commit observation (which never mentions the whitelist) is reported.
   if (t[TASK_FIELDS.deliverable] === "none") {
     return [
-      `⚠ 上一轮只输出了开场白，没有给出结论与证据（${observedText}）。`,
+      `⚠ 上一轮只输出了开场白，没有给出结论与证据（分支相对基线 ${commitsText}）。`,
       "本轮要求：至少给出一个实质结论与证据（引用文件/行号/命令输出；「没有文件交付」不等于「没有结论」），或明确写 BLOCKED + 解除条件。",
     ];
   }
