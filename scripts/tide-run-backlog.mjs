@@ -274,6 +274,54 @@ export function readDirtyEntries(cwd, exec = execFileSync) {
   return parsePorcelainZ(raw);
 }
 
+// ── 秒退轮 churn（tide-idle-round-churn-escalation 1.1）──────────────────────
+//
+// 秒退轮在台账只落 segment_worker.card + task.gate，不落 task.convergence；
+// 换人阶梯只读 convergence/settle → 对 churn 全瞎。判据：同一 task 的
+// segment_worker.card 连发（默认 3 次、间隔 <30s）且**无 gate pass** ⇒ churn。
+// 40s+ 的正常长回合不触发；gate 有 pass 的不触发（有产出）。
+
+/** 默认连发次数（proposal：3 次）。 */
+export const IDLE_CHURN_THRESHOLD = 3;
+
+/** 默认窗口毫秒（proposal：间隔 <30s）。 */
+export const IDLE_CHURN_WINDOW_MS = 30_000;
+
+/** 台账事件名（proposal §What Changes：落 task.idle_round_churn）。 */
+export const IDLE_ROUND_CHURN_EVENT = "task.idle_round_churn";
+
+/**
+ * 事件序列 → 是否构成秒退 churn（纯函数，可 node --test）。
+ * 负例：card 间隔 >= 窗口（40s）→ false；最新 gate verdict 是 pass → false；
+ * card 事件不足 threshold 条 → false。
+ */
+export function idleRoundChurnOf(events = [], { threshold = IDLE_CHURN_THRESHOLD, windowMs = IDLE_CHURN_WINDOW_MS } = {}) {
+  const list = Array.isArray(events) ? events : [];
+  const n = Number.isFinite(threshold) && threshold >= 1 ? Math.floor(threshold) : IDLE_CHURN_THRESHOLD;
+  const wins = Number.isFinite(windowMs) && windowMs > 0 ? Math.floor(windowMs) : IDLE_CHURN_WINDOW_MS;
+  // gate pass 否决：有产出就不算 churn。
+  for (const e of list) {
+    if (e?.kind !== "task.gate") continue;
+    const detail = e?.detail;
+    const verdict = typeof detail === "string" ? detail : detail?.verdict;
+    if (verdict === "pass") return false;
+  }
+  const cards = [];
+  for (const e of list) {
+    if (e?.kind !== "segment_worker.card") continue;
+    const d = e?.detail ?? {};
+    const at = typeof d.at === "number" && Number.isFinite(d.at) ? d.at : Date.parse(d.at);
+    if (at === null || at === undefined || Number.isNaN(at)) continue;
+    cards.push(at);
+  }
+  if (cards.length < n) return false;
+  cards.sort((a, b) => a - b);
+  for (let i = cards.length - n + 1; i < cards.length; i += 1) {
+    if (cards[i] - cards[i - 1] >= wins) return false;
+  }
+  return true;
+}
+
 // ── 审核/验证轮写面探针的收集器侧（tide-role-write-face-lockdown 2.3）────────
 //
 // 判定是纯函数（server/tide-write-face.js::judgeWriteFacePollution，卡 2.1）；
@@ -5156,8 +5204,23 @@ for (const task of offeredNow) {
 // for the rest of THIS run (never persisted as a failure — the next run retries).
 const ledgerContention = new Map();
 const ledgerContendedSkip = new Set();
+// 秒退轮 churn（tide-idle-round-churn-escalation 1.1）：判到 churn 的卡本 run
+// 不再重派——事件已落 task.idle_round_churn，供下次 run 的换人阶梯（1.2）读。
+const idleChurnSkip = new Set();
 for (const task of toDispatch) {
   if (ledgerContendedSkip.has(task.taskId)) continue;
+  if (!idleChurnSkip.has(task.taskId)) {
+    let churnEvents = [];
+    try { churnEvents = listTaskEvents(task.taskId) ?? []; } catch { churnEvents = []; }
+    if (idleRoundChurnOf(churnEvents)) {
+      recordTaskEvent(task.taskId, IDLE_ROUND_CHURN_EVENT, {
+        detail: { change: built.find((b) => b.taskId === task.taskId)?.change ?? null, streakThresholds: IDLE_CHURN_THRESHOLD, windowMs: IDLE_CHURN_WINDOW_MS },
+      });
+      idleChurnSkip.add(task.taskId);
+      console.error(`[tide-run-backlog] ${task.taskId}: 秒退 churn（${IDLE_CHURN_THRESHOLD} 次 card 事件间隔 <${IDLE_CHURN_WINDOW_MS}ms）——本轮跳过重派（task.idle_round_churn）`);
+      continue;
+    }
+  }
   // Hoisted so the finally can close exactly the session this card took
   // (2026-12-14: the per-dispatch refactor declared it inside the try and the
   // finally read it out of scope — biome noUndeclaredVariables).
