@@ -28,8 +28,11 @@ on:
       - ".github/workflows/facet-image.yml"
   workflow_dispatch:
 
+# Fixed group, NOT per-SHA: the mirror force-pushes main, so with per-SHA
+# groups an older run finishing last reverts the facet repo to a stale tree.
+# One group serializes runs in push order (GitHub keeps only the newest pending).
 concurrency:
-  group: facet-mirror-${{ github.sha }}
+  group: facet-mirror
   cancel-in-progress: false
 
 permissions:
