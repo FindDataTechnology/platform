@@ -12,25 +12,22 @@
 //
 // Exit: 0 = graceful shutdown (SIGTERM); 1 = fatal error; runs until killed.
 
-import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
-  DEFAULT_BATCH_RULES,
   getBatchRules,
   projectCardPool,
   buildTasksFromPool,
   TaskQueue,
   SlotRunner,
-  createTaskPoolFromLedger,
 } from "../lib/task-pool.mjs";
 
 import {
   configureWaveLedgerDb,
-  getWaveDb,
   listWaves,
   getWaveLedger,
   listTaskLedger,
@@ -39,22 +36,18 @@ import {
   offerTask,
   admitSession,
   closeSession,
-  sessionBudgetStatus,
   recordTaskEvent,
   settleTask,
-  refreshTaskCard,
-  deleteTask,
 } from "../lib/wave-ledger.js";
 
 import { buildTideTaskCard } from "../server/tide-task-card.js";
-import { dispatchTask, registerTideCard } from "../server/tide-dispatch.js";
+import { registerTideCard } from "../server/tide-dispatch.js";
 import { facetChatArgs, latestGateEvent } from "./tide.mjs";
 import { makeNeedsSatisfied } from "./tide-run-backlog.mjs";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 const argv = process.argv.slice(2);
-const has = (n) => argv.includes(`--${n}`);
 const val = (n, d = null) => {
   const i = argv.indexOf(`--${n}`);
   if (i >= 0 && argv[i + 1] && !argv[i + 1].startsWith("--")) return argv[i + 1];
@@ -67,16 +60,8 @@ const slots = Math.max(1, Number(val("slots", process.env.TIDE_SESSION_MAX_LIVE 
 const harnessName = val("harness", "doubao");
 const fleetName = val("fleet", "tide-slot-runner");
 const repoRoot = val("repo", REPO_ROOT);
-const dryRun = has("dry-run");
 const shadowMode = val("shadow", process.env.TIDE_TASK_POOL || "off"); // off|shadow|on
 
-function sql(query) {
-  const out = execFileSync("sqlite3", ["-cmd", ".timeout 5000", dbPath, query], {
-    encoding: "utf8",
-    maxBuffer: 32 << 20,
-  }).trim();
-  return out ? out.split("\n") : [];
-}
 
 // ── LEDGER READERS (injected into pure pool functions) ──────────────────────────
 
@@ -359,7 +344,7 @@ async function main() {
     // fetchSlot already requeued the task, the next refresh retries it.
     try {
       const fills = await runner.fillAllFree();
-      (fills ?? []).forEach((r, i) => notePoolIdle(runner, r, { slotId: i + 1 }));
+      for (const [i, r] of (fills ?? []).entries()) notePoolIdle(runner, r, { slotId: i + 1 });
     } catch (e) {
       console.error(`tide-slot-runner: initial fill: ${e.message}`);
     }

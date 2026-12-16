@@ -20,7 +20,7 @@ export function budgetSkillPrompt({ persona, skills, budgetChars }) {
   if (!Array.isArray(skills)) {
     return { error: "skills must be an array", included: [], excluded: [], usedChars: 0, budgetChars, overflow: false };
   }
-  if (typeof budgetChars !== "number" || budgetChars < 0 || budgetChars !== budgetChars) {
+  if (typeof budgetChars !== "number" || Number.isNaN(budgetChars) || budgetChars < 0) {
     return { error: "budgetChars must be a non-negative finite number", included: [], excluded: [], usedChars: 0, budgetChars, overflow: false };
   }
 

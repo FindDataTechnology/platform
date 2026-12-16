@@ -1,0 +1,112 @@
+# 产品蓝图 —— 承诺市场本体（commitment-market · 可裁承诺的交易基础设施）
+#
+# 与 career.yaml 的分工（两者同用 commitment-market 领域，不重复）：
+#   career.yaml    = 用户层产品：求职者/招聘方的两通道玩法（兼容层 + 自建层入口、投递/跟进/简历）
+#   本文件          = 市场本体：承诺、竞价、在险额与裁决的市场规则（不含求职者工具）
+# 领域档案见 web/public/domains.json#commitment-market；登记账能力见 fd-commitment-registry。
+schema: product-blueprint/v1
+version: 1
+updated: 2026-12-15
+
+vision: >-
+  承诺市场是「可裁承诺」的交易基础设施：需求方把岗位立成承诺（交付/拒收、判据及版本、期限、在险额），
+  供给方带可复跑证据竞契，非执行者按冻结判据裁决；竞价有证据门槛、组合有风险预算、裁决有异议通道，
+  每一环都留下可复核的凭证，而不是口头自述和一次终局。
+
+problem: >-
+  承诺市场把招聘从「不可复核的判断」变成「可复跑的凭证」，但市场层还缺三块：
+  竞价没有证据门槛（简历自述可以冒充证据，需求方无法按同一判据横向比较）；
+  需求方没有组合层面的在险额预算（同时立多份承诺时，叠加的赔付风险不可见）；
+  裁决没有异议通道（一次裁决即终局，错误结论无法纠正）。
+  缺了这三块，凭证只能证明「有人这么判过」，撑不起真实交易。
+
+outcomes:
+  - id: O1
+    text: 承诺四件齐备（交付/拒收、判据及版本、期限、在险额），裁决由非执行者按冻结判据给出三态（pass/fail/undecidable），判据升版或到期即标陈旧
+  - id: O2
+    text: 竞价有证据门槛：竞价书与承诺 id、判据版本绑定，每条判据至少一条可复跑证据；引用陈旧裁决的证据不被计入
+  - id: O3
+    text: 需求方的承诺组合有在险额预算与期限视图，超预算发布必须显式追加授权并留痕；未裁决承诺不得抵扣预算
+  - id: O4
+    text: 对裁决的异议走二次裁决（未参与首次裁决的裁决者、同一冻结判据），结论不一致时进入三人合议，最终结论与分歧全部留痕
+
+roles:
+  - id: r-cm-buyer
+    name: 需求方（立契人：招聘方/发包方）
+    wants: 把岗位立成可裁承诺，在组合层面看清在险额与期限，按同一判据比较竞价并拍板
+  - id: r-cm-supplier
+    name: 供给方（竞契人：个人或团队）
+    wants: 用可复跑的证据竞一份承诺，让能力被按判据衡量，而不是被简历关键词筛掉
+  - id: r-cm-arbiter
+    name: 裁决者（非执行者）
+    wants: 按冻结判据裁决与复跑，遇到异议时由另一位裁决者复核，结论可追溯、可纠正
+
+out_of_scope:
+  - 不做岗位列表站、简历解析/匹配或 ATS 一体机——求职者工具（投递/跟进/简历）归 career.yaml 的用户层产品
+  - 不代赔、不做无限责任、不保证录用；在险额只做风险可见与凭证约束，不等于平台兜底
+  - 不替需求方定判据或在险额，不替供给方编造证据；拍板与举证都必须由人作答
+  - 试作必须写清范围、付费与同意三件套，缺一不开工
+
+uses:
+  domains:
+    - commitment-market
+
+history:
+  - version: 1
+    date: 2026-12-15
+    note: "首版：按 deepen-commitment-market 立案补 3 条市场本体故事（竞价证据门槛、组合在险额预算、裁决异议升级），与 career.yaml 的用户层产品分工。"
+
+user_stories:
+  - id: us-cm-supplier-bid-evidence
+    title: 供给方带可复跑证据竞承诺
+    as_a: 供给方（个人或团队）
+    i_want: 针对一份市场中的承诺提交竞价书，把每条判据的应对证据（可复跑命令/交付样例/历史裁决 id）逐条挂上
+    so_that: 需求方按同一份判据横向比较竞价，而不是比谁的自述更好听
+    status: ready
+    roles: [r-cm-supplier]
+    domains: [commitment-market]
+    acceptance:
+      - id: acc-cm-bid-1
+        given: 一份处于竞价期的承诺，判据版本为 v1，期限与在险额已冻结
+        when: 供给方提交竞价书
+        then: 竞价书必须逐条引用承诺 id、判据版本与每条判据至少一条可复跑证据（命令/路径/裁决 id）；缺任一项被拒并点名缺失项
+      - id: acc-cm-bid-2
+        given: 竞价书引用的历史裁决已标 stale
+        when: 提交竞价书
+        then: 该证据条目标「需重新举证」且不计入证据覆盖；不以自述替代，不静默降级
+
+  - id: us-cm-buyer-risk-budget
+    title: 需求方为承诺组合设风险预算
+    as_a: 需求方（同时立多份承诺的招聘方/发包方）
+    i_want: 发布新承诺前看到全部在途承诺的在险额合计、期限分布与预算占用，超预算时强制我显式追加授权
+    so_that: 我不会在多个承诺上叠加出看不见的赔付风险
+    status: ready
+    roles: [r-cm-buyer]
+    domains: [commitment-market]
+    acceptance:
+      - id: acc-cm-budget-1
+        given: 需求方已有两份在途承诺，在险额合计占预算 80%
+        when: 立第三份承诺并发布
+        then: 发布前展示组合总在险额与期限分布；若超预算则阻断发布，要求显式追加授权并留痕
+      - id: acc-cm-budget-2
+        given: 某份承诺到期仍未裁决
+        when: 查看组合视图
+        then: 该承诺标「悬置」并继续计入在险额；未裁决承诺不得用于抵扣预算
+
+  - id: us-cm-arbiter-dispute-escalation
+    title: 裁决异议走二次裁决与合议
+    as_a: 承诺双方（需求方或供给方）
+    i_want: 对裁决有异议时申请二次裁决，由未参与首次裁决的另一位裁决者按同一冻结判据复跑；两次结论不一致时进入三人合议
+    so_that: 一次错误裁决可以被纠正，且纠正过程本身可复核
+    status: ready
+    roles: [r-cm-buyer, r-cm-supplier, r-cm-arbiter]
+    domains: [commitment-market]
+    acceptance:
+      - id: acc-cm-dispute-1
+        given: 一份已出的裁决（pass/fail/undecidable）仍在异议期内
+        when: 需求方或供给方提交异议并附反证
+        then: 生成二次裁决工单并指派未参与首次裁决的裁决者；判据版本保持冻结不变，反证随工单入账
+      - id: acc-cm-dispute-2
+        given: 二次裁决与首次结论不一致
+        when: 触发合议
+        then: 进入三人合议并输出最终结论、分歧记录与两次裁决的链接；最终结论标裁决者集合与日期
