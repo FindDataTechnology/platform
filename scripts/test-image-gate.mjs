@@ -775,8 +775,8 @@ describe("imageSurfaceOf — fires on the real Dockerfile", () => {
     // root module. This recomputes the match with its own `* ⇒ [^/]*` regex, so
     // it does not inherit the module's glob code.
     const wildcardToRegExp = (pattern) => {
-      const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      return new RegExp(`^${pattern.split("*").map(escape).join("[^/]*")}$`);
+      const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      return new RegExp(`^${pattern.split("*").map(escapeRe).join("[^/]*")}$`);
     };
     let checked = 0;
     const globs = finalCopySources(REAL_DOCKERFILE).filter((src) => src.includes("*") && !src.includes("**"));
