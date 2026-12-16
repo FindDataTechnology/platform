@@ -1,0 +1,80 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: ai-native-language-kernel
+    harness: claude
+    files:
+      - research/ai-native-language/kernel-spec.md
+    acceptance:
+      - id: kernel-spec-exists
+        kind: file-contains
+        target: research/ai-native-language/kernel-spec.md
+        expect: "bound_inclusive"
+    cls: codeable
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: ai-native-language-kernel
+    needs: ["1.1"]
+    harness: claude
+    files:
+      - research/ai-native-language/parser.mjs
+      - research/ai-native-language/parser.test.mjs
+    acceptance:
+      - id: parser-tests
+        kind: command-succeeds
+        command: node --test research/ai-native-language/parser.test.mjs
+        note: "合法样本解析为 AST；含情态混用样本解析成功但留候选标记（交检查器判）；畸形样本报错带行号、不带猜测修正。"
+    cls: codeable
+  - id: "2.1"
+    kind: implement
+    role: tide-implementer
+    change: ai-native-language-kernel
+    needs: ["1.2"]
+    harness: claude
+    files:
+      - research/ai-native-language/diagnose.mjs
+      - research/ai-native-language/diagnose.test.mjs
+    acceptance:
+      - id: diag-tests
+        kind: command-succeeds
+        command: node --test research/ai-native-language/diagnose.test.mjs
+        note: "三条码 MODALITY_AMBIGUOUS/BOUND_UNSPECIFIED/DIALECT_LEAK 各一正例各一负例：正例红且 diagnostic 带 span+候选，负例（显式构造后）零诊断——负例证明检查器不恒红；DIALECT_LEAK 含 extension 合法注册的零诊断反例。"
+    cls: codeable
+  - id: "3.1"
+    kind: implement
+    role: tide-implementer
+    change: ai-native-language-kernel
+    needs: ["2.1"]
+    harness: claude
+    files:
+      - research/ai-native-language/samples/
+    acceptance:
+      - id: samples-real-law
+        kind: command-succeeds
+        command: bash -c 'node research/ai-native-language/diagnose.mjs --samples research/ai-native-language/samples/ && echo SAMPLES-OK'
+        note: "样本来自个税速算表与量刑档解释原文片段：未消歧版本每码至少红一次（输出 SAMPLES-OK 前逐条断言），消歧版本零诊断。"
+    cls: codeable
+  - id: "4.1"
+    kind: review
+    role: tide-reviewer
+    change: ai-native-language-kernel
+    needs: ["1.1", "1.2", "2.1", "3.1"]
+    files: []
+    acceptance:
+      - id: reviewed
+        kind: command-succeeds
+        command: npx openspec validate ai-native-language-kernel --strict
+    cls: codeable
+  - id: "4.2"
+    kind: verify
+    role: tide-verifier
+    change: ai-native-language-kernel
+    needs: ["1.1", "1.2", "2.1", "3.1"]
+    files: []
+    acceptance:
+      - id: end-to-end
+        kind: command-succeeds
+        command: bash -c 'node --test research/ai-native-language/parser.test.mjs && node --test research/ai-native-language/diagnose.test.mjs && node research/ai-native-language/diagnose.mjs --samples research/ai-native-language/samples/'
+    cls: codeable

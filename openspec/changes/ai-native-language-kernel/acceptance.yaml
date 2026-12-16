@@ -1,0 +1,28 @@
+# ai-native-language-kernel 的场景证据声明（openspec: story-evidence-binding）。
+# 判据对象是本 change 的检查器原型本身：跑 research/ai-native-language 的测试与样本诊断。
+scenarios:
+  - story: us-ainl-compile-time-disambiguation
+    scenario: A1
+    kind: command-succeeds
+    target: node --test --test-name-pattern="modality" research/ai-native-language/diagnose.test.mjs
+    expect: "pass"
+  - story: us-ainl-compile-time-disambiguation
+    scenario: A2
+    kind: command-succeeds
+    target: node --test --test-name-pattern="explicit-modality-zero-diag" research/ai-native-language/diagnose.test.mjs
+    expect: "pass"
+  - story: us-ainl-compile-time-disambiguation
+    scenario: A3
+    kind: command-succeeds
+    target: node --test --test-name-pattern="bound-unspecified" research/ai-native-language/diagnose.test.mjs
+    expect: "pass"
+  - story: us-ainl-kernel-dialect-seam
+    scenario: A1
+    kind: command-succeeds
+    target: node --test --test-name-pattern="dialect-extension-zero-kernel-diff" research/ai-native-language/diagnose.test.mjs
+    expect: "pass"
+  - story: us-ainl-kernel-dialect-seam
+    scenario: A2
+    kind: command-succeeds
+    target: node --test --test-name-pattern="dialect-leak" research/ai-native-language/diagnose.test.mjs
+    expect: "pass"

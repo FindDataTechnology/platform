@@ -1,0 +1,24 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: "deepen-commitment-market"
+    files:
+      - product-blueprints/commitment-market.yaml
+    acceptance:
+      - id: depth-gap-shrinks
+        kind: command-succeeds
+        command: node scripts/probe-blueprint-depth-gap.mjs commitment-market 3
+        note: "探针判对象：该域 depthGap 严格小于立案时的 3（command-succeeds 只看 exit code，不比读数就是假判据）"
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: "deepen-commitment-market"
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: strict
+        kind: command-succeeds
+        command: npx openspec validate deepen-commitment-market --strict
+    cls: codeable
