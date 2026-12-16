@@ -59,7 +59,7 @@
 # 本文件由提案岗按 tide-product-blueprint 契约起草（2026-12-12 b7 试点），b7 第 2 轮按实现事实与
 # 愿景分界（ready vs draft）修订；采用权仍在人。
 schema: product-blueprint/v1
-version: 5
+version: 6
 updated: 2026-12-15
 
 vision: >-
@@ -130,6 +130,7 @@ user_stories:
       # 检索实现的后续演化在兄弟仓 fd-legal-search-mcp，不在本仓归档。
       changes:
         - add-vertical-sample-packs
+        - serious-text-story-evidence
     acceptance:
       - id: acc-st-caliber-1
         given: MCP 网关已登记 fd-legal-search-mcp 且凭据有效（market-catalog.json:201-207）
@@ -152,6 +153,7 @@ user_stories:
       # 指针：provenance 三件套随 fd-legal-search-mcp 的诞生单一起立的契约。
       changes:
         - add-vertical-sample-packs
+        - serious-text-story-evidence
     acceptance:
       - id: acc-st-prov-1
         given: 任一检索结果
@@ -175,6 +177,7 @@ user_stories:
       # （fd-legal-search-mcp 零 preset 实现；fd-text-core 只有通用预设化查询，见 market-catalog.json:281-287）。
       changes:
         - add-vertical-sample-packs
+        - serious-text-story-evidence
     acceptance:
       - id: acc-st-preset-1
         given: fd-text-core 已提供通用预设化查询（market-catalog.json:281-287），但法律检索预设尚未登记
@@ -198,6 +201,7 @@ user_stories:
       # 登记只在 domains.json，本仓没有对应 change。
       changes:
         - add-vertical-sample-packs
+        - serious-text-story-evidence
     acceptance:
       - id: acc-st-suite-1
         given: web/public/domains.json:277-326 登记 8 个 packBindings，检索套件 required、其余 optional
@@ -222,6 +226,7 @@ user_stories:
       changes:
         - add-vertical-sample-packs
         - conversational-build-and-trial
+        - serious-text-story-evidence
     acceptance:
       - id: acc-st-face-1
         given: 三个面均已登记（gateway_mcp fd-legal-search-mcp / web lex / workspace，web/public/domains.json:328-346）
@@ -245,6 +250,7 @@ user_stories:
       changes:
         - add-line-credential-refs
         - add-lex-line-board
+        - serious-text-story-evidence
     acceptance:
       - id: acc-st-cred-1
         given: lex-ops-mcp 已登记（market-catalog.json:377-383），mint/revoke 由上游做 owner-only 判定
@@ -338,6 +344,9 @@ user_stories:
     status: ready
     roles: [r-lawyer, r-agent]
     domains: [serious-text]
+    links:
+      changes:
+        - serious-text-story-evidence
     acceptance:
       - id: acc-st-qs-1
         given: dossier.quickstart 的 demo 语句（domains.json serious-text）
@@ -461,3 +470,6 @@ history:
   - version: 2
     date: 2026-12-12
     note: b7 r2 按实现事实与愿景分界修订：①事实向——acc-st-caliber-2 改 chunk 级 stable_id 语义、acc-st-prov-1 改 fail-fast 整批拒绝、acc-st-caliber-1 改 results=[]+count=0（O1 同步）；②愿景向——us-st-presets 与 us-st-three-faces 降 draft 并改目标行为措辞（今天无法律预设、web/workspace 面无检索实现），跨面一致性判据从 acc-st-prov-2 移入 acc-st-face-1；③角色——r-ops 收为单 owner（lex-ops-mcp 只有 owner-only 上游判定，不写跨 owner 管理员场景），out_of_scope 补跨 owner 代管边界；④每条故事挂归档 change 指针（git 核实存在于 openspec/changes/archive）
+  - version: 6
+    date: '2026-12-17'
+    note: 五条 ready 故事挂 serious-text-story-evidence（双侧登记）；10 条场景判据全部通过。

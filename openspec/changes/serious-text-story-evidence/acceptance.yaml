@@ -1,0 +1,52 @@
+# serious-text ready 故事场景证据声明（story-evidence-binding 格式）。
+scenarios:
+  - story: us-st-doc-caliber
+    scenario: acc-st-caliber-1
+    kind: command-succeeds
+    target: node scripts/test-serious-text-stories.mjs --story us-st-doc-caliber --scenario acc-st-caliber-1
+    expect: "pass"
+  - story: us-st-doc-caliber
+    scenario: acc-st-caliber-2
+    kind: command-succeeds
+    target: node scripts/test-serious-text-stories.mjs --story us-st-doc-caliber --scenario acc-st-caliber-2
+    expect: "pass"
+  - story: us-st-provenance
+    scenario: acc-st-prov-1
+    kind: command-succeeds
+    target: node scripts/test-serious-text-stories.mjs --story us-st-provenance --scenario acc-st-prov-1
+    expect: "pass"
+  - story: us-st-provenance
+    scenario: acc-st-prov-2
+    kind: command-succeeds
+    target: node scripts/test-serious-text-stories.mjs --story us-st-provenance --scenario acc-st-prov-2
+    expect: "pass"
+  - story: us-st-role-suites
+    scenario: acc-st-suite-1
+    kind: command-succeeds
+    target: node scripts/test-serious-text-stories.mjs --story us-st-role-suites --scenario acc-st-suite-1
+    expect: "pass"
+  - story: us-st-role-suites
+    scenario: acc-st-suite-2
+    kind: command-succeeds
+    target: node scripts/test-serious-text-stories.mjs --story us-st-role-suites --scenario acc-st-suite-2
+    expect: "pass"
+  - story: us-st-credential-lifecycle
+    scenario: acc-st-cred-1
+    kind: command-succeeds
+    target: node scripts/test-serious-text-stories.mjs --story us-st-credential-lifecycle --scenario acc-st-cred-1
+    expect: "pass"
+  - story: us-st-credential-lifecycle
+    scenario: acc-st-cred-2
+    kind: command-succeeds
+    target: node scripts/test-serious-text-stories.mjs --story us-st-credential-lifecycle --scenario acc-st-cred-2
+    expect: "pass"
+  - story: us-st-quickstart-fine-range
+    scenario: acc-st-qs-1
+    kind: command-succeeds
+    target: node scripts/test-serious-text-stories.mjs --story us-st-quickstart-fine-range --scenario acc-st-qs-1
+    expect: "pass"
+  - story: us-st-quickstart-fine-range
+    scenario: acc-st-qs-2
+    kind: command-succeeds
+    target: node scripts/test-serious-text-stories.mjs --story us-st-quickstart-fine-range --scenario acc-st-qs-2
+    expect: "pass"

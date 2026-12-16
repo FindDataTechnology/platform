@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 31
+version: 32
 updated: 2026-12-15
 vision: 任何人用自己的机器、一条命令起 facet-core，拿到的能力面与线上是同一份核心代码； 本地与线上只差一份插件清单，重要凭据与台账始终留在用户自己的存储里。
 problem: 本地与线上长期是两套实现：facet/index.js 在核心路径上直接 import registry-bridge， 本地 MCP 目录在运行期远程读我们的 registry；能力目录同样有两份实现（本地 market-catalog.json 静态文件 / 线上 registry 的 Python + MongoDB）；安装链路也分叉。 想自管的客户因此必须自建 fd-mcp-registry
@@ -612,3 +612,6 @@ history:
 - version: 31
   date: '2026-12-17'
   note: facet-core.yaml 修回手工格式（此前整份 dump 损坏引号）；场景判据收敛 22 条（audit-ledger 两场景除名待能力落地）。
+- version: 32
+  date: '2026-12-17'
+  note: 内容有变（并行会话改动合入）抬版本；语义未改。
