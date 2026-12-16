@@ -1,0 +1,50 @@
+tasks:
+- id: '1.1'
+  kind: implement
+  role: tide-implementer
+  change: tide-env-gated-ids-coherent
+  harness: claude
+  files:
+  - scripts/tide-run-backlog.mjs
+  acceptance:
+  - id: class-ids-are-acceptance-ids
+    kind: command-succeeds
+    command: node --test scripts/test-tide-env-gated-ids.mjs
+    note: 新单测：classForSpec 对 cls=env-gated 的 spec 产出的 envGated 必须是该 spec 的 acceptance ids（不是 spec.id）；负例——acceptance 真 fail 时 gate 仍 block。
+  - id: existing-unit-green
+    kind: command-succeeds
+    command: node --test scripts/test-tide-run-backlog-plan.mjs
+    note: 既有 plan 相关单测不回归。
+  cls: codeable
+- id: '1.2'
+  kind: implement
+  role: tide-implementer
+  change: tide-env-gated-ids-coherent
+  needs: ['1.1']
+  harness: claude
+  files:
+  - lib/wave-ledger.js
+  acceptance:
+  - id: refresh-accepts-env-gated-pending
+    kind: command-succeeds
+    command: node --test lib/wave-ledger.test.js
+    note: refreshEvidenceGate 接受 env_gated_pending 并写入 evidenceRef.gateVerdict；既有 verdict_not_settled 行为对非四态仍拒。
+  cls: codeable
+- id: '2.1'
+  kind: verify
+  role: tide-verifier
+  change: tide-env-gated-ids-coherent
+  needs: ['1.2']
+  harness: claude
+  files:
+  - openspec/changes/tide-env-gated-ids-coherent/notes/
+  acceptance:
+  - id: end-to-end-on-real-plan
+    kind: command-succeeds
+    command: node scripts/tide-regate.mjs bl-task-conversation-surface--4.1 --role verifier --merged gitee/main --db ~/.facet/tide.db --dry-run
+    note: 对已归档 change 的 4.1 卡（当前 plan 为规避已改 codeable）只做对照；真正判据是 1.1 单测与 1.2 单测，本卡记录实跑输出。
+  - id: verify-notes
+    kind: file-contains
+    target: openspec/changes/tide-env-gated-ids-coherent/notes/verify.md
+    expect: 'verdict:'
+  cls: codeable

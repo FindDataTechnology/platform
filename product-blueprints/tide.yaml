@@ -129,6 +129,7 @@ user_stories:
     roles: [r-verifier]
     links:
       changes:
+        - tide-env-gated-ids-coherent
         - tide-delivery-pushes-lane-branch
         - tide-ci-ancestry-resolve
         - tide-reader-env-gated-coverage
