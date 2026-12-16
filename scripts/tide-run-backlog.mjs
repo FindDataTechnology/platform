@@ -3727,7 +3727,12 @@ for (const change of changeList) {
     const cardWaveId = isMergeRound ? (stewardWaveByChange.get(change) ?? wave.waveId) : wave.waveId;
     const envGatedRows = taskPlan.tasks
       .filter((t) => t.cls === "env-gated")
-      .map((t) => ({ id: t.id, text: `plan task ${t.id}（cls=env-gated；真机/CI 轮才判）` }));
+      .flatMap((t) => {
+        const spec = specs.find((s) => s.id === t.id);
+        if (!spec) return [];
+        const ids = spec.acceptance.map((a, i) => (typeof a?.id === "string" && a.id.trim() ? a.id.trim() : `${spec.id}.${i}`));
+        return ids.map((id) => ({ id, text: `acceptance ${id}（env-gated tail）` }));
+      });
     console.log(`[tide-run-backlog] ${change}: tasks.yaml ${specs.length} 张卡 — ${specs.filter((s) => s.kind === "implement").length} implement / ${specs.filter((s) => s.kind === "review").length} review / ${specs.filter((s) => s.kind === "verify").length} verify（${envGatedRows.length} 条环境门，来自 cls）；+1 merge 占位卡（role=${MERGE_PLACEHOLDER_ROLE}，needs=全部 ${specs.length} 张：${mergeSpec.needs.join(",")}）`);
     if (taskPlan.combined) {
       console.log(`[tide-run-backlog] ${change}: review+verify 合批为一张卡 ${specs.find((s) => s.combined)?.taskId ?? "(none)"}（${taskPlan.combineReason}）`);
@@ -3783,7 +3788,7 @@ for (const change of changeList) {
     const classForSpec = (spec) => {
       const ids = spec.acceptance.map((a, i) => (typeof a?.id === "string" && a.id.trim() ? a.id.trim() : `${spec.id}.${i}`));
       return spec.cls === "env-gated"
-        ? { codeable: [], envGated: [spec.id] }
+        ? { codeable: [], envGated: ids }
         : { codeable: ids };
     };
     for (const spec of cardSpecs) {
@@ -5249,7 +5254,7 @@ for (const task of toDispatch) {
       // an attached plan wave the lane's foreign offers (leftover plan cards)
       // are not this run's remainder — counting them would report "no_output"
       // for a merge round that actually drained everything it owned.
-      const offersLeft = ownOffers(dispatchWaveId);
+      const offersLeft = ownOffersOf(listTaskOffers(dispatchWaveId), ownTaskIds);
       const dispatchableLeft = offersLeft.filter((t) => !refusedThisRun.has(t.taskId)).length;
       // `window_full` is this change's own round verdict: the promotion sweep
       // above already ran (the chain advanced as far as it could), and the
