@@ -468,7 +468,7 @@ describe("imageSurfaceOf — final stage COPY sources", () => {
     // source is unknowable. Matching the literal text discovers nothing — the
     // same silent false negative as the `--chown` trap — so the surface widens
     // to the whole build context like `COPY . .`.
-    const braced = ["FROM node:22-slim", "COPY --from=builder /app/${SERVICE_DIR} ./src", ""].join("\n");
+    const braced = ["FROM node:22-slim", "COPY --from=builder /app/$" + "{SERVICE_DIR} ./src", ""].join("\n");
     assert.deepEqual(finalCopySources(braced), ["."]);
     assert.equal(
       imageSurfaceOf({ changedFiles: ["openspec/changes/x/proposal.md"], dockerfileText: braced }).relevant,
