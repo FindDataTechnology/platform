@@ -1,0 +1,26 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    harness: claude
+    change: fix-ac-oct2-allowlist-fragility
+    files:
+      - test/facet-plugin-host.test.mjs
+      - product-blueprints/facet-core.yaml
+    acceptance:
+      - id: robust-anchor
+        kind: command-succeeds
+        command: bash -c 'node --test test/facet-plugin-host.test.mjs 2>&1 | grep -q "pass 34"'
+        note: "把 allowlist 条目文本改成「规范化子串」形态后原判据仍全绿；负例：新增一行 hosted 词不分类 → 红且点名该行。"
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: fix-ac-oct2-allowlist-fragility
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: strict
+        kind: command-succeeds
+        command: npx openspec validate fix-ac-oct2-allowlist-fragility --strict
+    cls: codeable
