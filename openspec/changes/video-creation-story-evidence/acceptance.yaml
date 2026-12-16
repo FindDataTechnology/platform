@@ -1,0 +1,47 @@
+# video-creation ready 故事场景证据声明（story-evidence-binding 格式）。
+scenarios:
+  - story: us-jc-script-to-shots
+    scenario: acc-jc-1
+    kind: command-succeeds
+    target: node scripts/test-video-creation-stories.mjs --story us-jc-script-to-shots --scenario acc-jc-1
+    expect: "pass"
+  - story: us-jc-script-to-shots
+    scenario: acc-jc-2
+    kind: command-succeeds
+    target: node scripts/test-video-creation-stories.mjs --story us-jc-script-to-shots --scenario acc-jc-2
+    expect: "pass"
+  - story: us-jc-shot-to-video
+    scenario: acc-jc-3
+    kind: command-succeeds
+    target: node scripts/test-video-creation-stories.mjs --story us-jc-shot-to-video --scenario acc-jc-3
+    expect: "pass"
+  - story: us-jc-shot-to-video
+    scenario: acc-jc-4
+    kind: command-succeeds
+    target: node scripts/test-video-creation-stories.mjs --story us-jc-shot-to-video --scenario acc-jc-4
+    expect: "pass"
+  - story: us-jc-probe-before-burn
+    scenario: acc-jc-5
+    kind: command-succeeds
+    target: node scripts/test-video-creation-stories.mjs --story us-jc-probe-before-burn --scenario acc-jc-5
+    expect: "pass"
+  - story: us-jc-asset-verifiable
+    scenario: acc-jc-4
+    kind: command-succeeds
+    target: node scripts/test-video-creation-stories.mjs --story us-jc-asset-verifiable --scenario acc-jc-4
+    expect: "pass"
+  - story: us-jc-asset-verifiable
+    scenario: acc-jc-5
+    kind: command-succeeds
+    target: node scripts/test-video-creation-stories.mjs --story us-jc-asset-verifiable --scenario acc-jc-5
+    expect: "pass"
+  - story: us-jc-lane-preflight
+    scenario: acc-jc-8
+    kind: command-succeeds
+    target: node scripts/test-video-creation-stories.mjs --story us-jc-lane-preflight --scenario acc-jc-8
+    expect: "pass"
+  - story: us-jc-lane-preflight
+    scenario: acc-jc-9
+    kind: command-succeeds
+    target: node scripts/test-video-creation-stories.mjs --story us-jc-lane-preflight --scenario acc-jc-9
+    expect: "pass"

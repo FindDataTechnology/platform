@@ -17,7 +17,7 @@
 # 不写 links（白名单只含本文件；接线归规划岗回合）。
 
 schema: product-blueprint/v1
-version: 3
+version: 4
 updated: 2026-12-15
 
 vision: >-
@@ -87,6 +87,9 @@ user_stories:
           每镜出 1024×1024 真实 PNG（solves[0] 实测资产 fda63304/a6eabf44，2026-12-01）；
           返回带资产标识可回访，不是占位图
 
+    links:
+      changes:
+        - video-creation-story-evidence
   - id: us-jc-shot-to-video
     title: 真出片：分镜经 VAAS 图生视频渲染成 mp4
     as_a: 内容创作者
@@ -107,6 +110,9 @@ user_stories:
         when: 额度耗尽或车道未开时提交
         then: 明确报「额度/车道不可用」，不静默挂起、不返回假产物
 
+    links:
+      changes:
+        - video-creation-story-evidence
   - id: us-jc-probe-before-burn
     title: 能力探测只读，先验车道再烧额度
     as_a: 平台运营
@@ -124,6 +130,9 @@ user_stories:
   # ── 剧创生产链故事（2026-12-15 补：dossier solves 的 2026-12-01 实测出图出片、
   #    24 工具面、产物可核（asset_id/file_path）此前只有 3 条故事覆盖）────────
 
+    links:
+      changes:
+        - video-creation-story-evidence
   - id: us-jc-asset-verifiable
     title: 每步产物带 asset_id 与 file_path 可核
     as_a: 内容创作者
@@ -142,6 +151,9 @@ user_stories:
         when: 读取任务结果
         then: 明确报告失败原因，不返回带 asset_id 的占位产物
 
+    links:
+      changes:
+        - video-creation-story-evidence
   - id: us-jc-job-submit-poll
     title: 生成任务可提交、轮询、取回
     as_a: 内容创作者
@@ -178,6 +190,9 @@ user_stories:
         when: 随后尝试向该车道提交生成
         then: 明确报告车道不可用并拒绝提交，不产生半截任务
 
+    links:
+      changes:
+        - video-creation-story-evidence
   - id: us-jc-quota-honest
     title: 缺登录或缺额度时明确拒绝，不产出半成品
     as_a: 内容创作者
@@ -253,6 +268,9 @@ user_stories:
         then: 产出新 asset 且生成记录参数与原始一致；参数已不可用（车道下线）时明确说明
 
 history:
+  - version: 4
+    date: '2026-12-17'
+    note: 五条 ready 故事挂 video-creation-story-evidence（双侧登记）；9 条场景判据全部通过。
   - version: 3
     date: 2026-12-15
     note: >-
