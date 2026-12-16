@@ -706,7 +706,6 @@ const SCRUBS = [
   // internal deploy repo in a comment and a default manifest path. The public
   // build resolves it from TIDE_MAINTENANCE_ROOTS or the same neutral default;
   // the private name is not part of the mechanism.
-  ["lib/satellite-roots.js", "fd-infra-deploy/tools/maintenance-roots\\.txt", "the maintenance-roots manifest", 1],
   ["scripts/tide-drive.mjs", '"fd-infra-deploy", "tools", "maintenance-roots\\.txt"', '"maintenance-roots", "tools", "maintenance-roots\\.txt"', 1],
 
 ];
@@ -737,8 +736,8 @@ const ALLOWED = [
   },
   {
     label: "private repo name",
-    paths: ["lib/satellite-roots.js", "scripts/tide-drive.mjs"],
-    why: "satellite-repo-dispatch (openspec) names the workspace maintenance-roots manifest by its containing directory: the pump needs that literal path to find tools/maintenance-roots.txt at runtime, and the module header documents the same contract. The directories referenced are workspace-local configuration paths, not credentials or reachable hosts; both files ship publicly otherwise (the module's own tests exercise them).",
+    paths: ["scripts/tide-drive.mjs"],
+    why: "satellite-repo-dispatch: the pump resolves the workspace maintenance-roots manifest by literal path at runtime (TIDE_MAINTENANCE_ROOTS fallback). CRITICAL: lib/satellite-roots.js already SCRUBS its mention to 'the maintenance-roots manifest'; that one keeps its anti-rot count of 1. This allowance covers only tide-drive.mjs's runtime join, which cannot be scrubbed or the pump loses its default path.",
   },
   {
     label: "tailnet IP",
