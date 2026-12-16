@@ -624,8 +624,8 @@
       "visibility": "public",
       "label": "严肃社交（智语）",
       "label_en": "Serious social",
-      "tagline": "批量情感评分，结果带来源可核",
-      "tagline_en": "Batch sentiment scoring with traceable sources",
+      "tagline": "和你的智能体分身同场开会说话",
+      "tagline_en": "Co-attend with your own agent avatar",
       "line": "lex",
       "lineLabel": "识律 Lex",
       "lineLabel_en": "Lex",
@@ -636,29 +636,29 @@
         "url": "https://zhiyu.finddatatech.cloud/"
       },
       "access": "public",
-      "intro": "批量情感评分只给分数，复核时找不到依据。你会拿到：按条返回的评分、每条带来源、可按批次回看的页面。",
-      "intro_en": "Batch sentiment often returns a score with no way to audit it. You get per-item scores, a source on every result, and batch review.",
+      "intro": "智能体要么关在聊天框里，要么只能跑腿——「和我一起在场」没有产品形态。你会拿到：一场里人和分身同席对话、IM 群与网站嵌入都是同一场的入口、谁在场以谁的授权说话全程可判。",
+      "intro_en": "Agents are either boxed in a chat window or sent on errands — \"be here with me\" has no product shape. You get: humans and their avatars sharing one room, IM bridges and site embeds as entrances to the same conversation, and a single read on presence and authorization.",
       "state": "surface-only",
       "externalLinkAllowed": false,
       "dossier": {
-        "problem": "批量情感评分往往只给一个分数，不给来源与上下文；要复核某条判断时无从下手。",
-        "problem_en": "Batch sentiment scoring often returns a score without source or context; there is no way to audit an individual judgment.",
+        "problem": "智能体要么关在聊天框里，要么只能替人跑腿——「和我一起在场」没有产品形态：会议要它旁听、群聊要它接话、网站接待要它应门，各用一套系统，分身的话重复、丢失或串台。",
+        "problem_en": "Agents are either boxed in a chat window or sent on errands — \"be here with me\" has no product shape. Meetings want it listening, group chats want it replying, site reception wants it answering the door — each a separate system, where avatar speech duplicates, drops or crosses wires.",
         "outcomes": [
           {
-            "zh": "批量提交文本，按条返回情感评分",
-            "en": "Submit text in batches and get per-item sentiment scores"
+            "zh": "人和自己的智能体分身同处一个语音/会议空间，双方发言可分、可回溯",
+            "en": "Humans and their agent avatars share one voice/meeting space, with distinguishable, replayable speech"
           },
           {
-            "zh": "每条评分带来源，可回查依据",
-            "en": "Every score carries its source for later review"
+            "zh": "同一场对话可延伸到四平台 IM 群，消息去重不串台",
+            "en": "The same conversation extends into IM groups on four platforms, deduplicated and never crossed"
           },
           {
-            "zh": "结果可在智语页面按批次浏览",
-            "en": "Results are browsable by batch on the Zhiyu page"
+            "zh": "网站嵌入访客席位不登录也能进门，权限止于本场",
+            "en": "Embedded guest seats need no sign-in, with scope ending at that room"
           }
         ],
-        "quickstart": "对这三条评论做批量情感评分，并给每条标出来源。",
-        "quickstart_en": "Score these three comments in a batch and attach a source to each result.",
+        "quickstart": "在我的智语空间里，让我的分身一起参加这个讨论，并把这场的 IM 群也接进来。",
+        "quickstart_en": "In my Zhiyu room, have my avatar join this discussion and bridge the room’s IM group in as well.",
         "audience": {
           "fit": [
             {
@@ -696,13 +696,9 @@
           }
         ],
         "included": {
-          "packs": [
-            "情报舆情团队"
-          ],
+          "packs": [],
           "skills": [],
-          "mcp": [
-            "fd-sentiment"
-          ],
+          "mcp": [],
           "tools": null
         },
         "boundaries": [
@@ -729,47 +725,23 @@
             "a_en": "Depends on the channel; the entry is hidden without credentials"
           }
         ],
-        "distinct": "唯一批量情感评分把每条结果的来源与批次号原样透出、可在智语页面按批次回查的产品。",
-        "distinct_en": "The only batch sentiment product that passes through each result's source and batch ID verbatim, with batch review on the Zhiyu page.",
+        "distinct": "唯一把「人与自己的智能体分身同场」做成产品形态的空间：语音/会议、四平台 IM 桥、网站嵌入访客席位都是同一场对话的入口，在场与授权有单一读面。",
+        "distinct_en": "The only space that makes \"human and their own agent avatar sharing one room\" a product form: voice/meetings, IM bridges on four platforms and embedded guest seats are entrances to the same conversation, with a single read on presence and authorization.",
         "solves": [
           {
-            "step": {
-              "zh": "批量情感评分只给分数，复核时找不到依据",
-              "en": "Batch sentiment returns only scores; no way to audit individual judgment"
-            },
-            "evidence": {
-              "zh": "fd-sentiment list_scores 返回每条含 text、score、source、batch_id（2026-11-30 实测）",
-              "en": "fd-sentiment list_scores returns per-item text, score, source, batch_id (live 2026-11-30)"
-            }
-          },
-          {
-            "step": {
-              "zh": "无法按批次回查历史评分",
-              "en": "Cannot review historical scores by batch"
-            },
-            "evidence": {
-              "zh": "智语页面（zhiyu.finddatatech.cloud）按批次展示评分列表，可翻页回查（domain-catalog.json demo.screens 可核）",
-              "en": "Zhiyu page shows scores grouped by batch with pagination for review (verifiable in domain-catalog.json demo.screens)"
-            }
-          },
-          {
-            "step": {
-              "zh": "评分结果不带来源，无法判断可信度",
-              "en": "Scores lack source, cannot assess credibility"
-            },
-            "evidence": {
-              "zh": "每条结果强制含 source 字段（上游数据源标识），domain-demo-readiness.json credentials.kind=self_serve 证明机器可读",
-              "en": "Every result carries mandatory source field (upstream source identifier); domain-demo-readiness.json credentials.kind=self_serve proves machine-readability"
-            }
+            "problem_zh": "智能体只能替人跑腿，不能和人同场——会议、群聊、网站接待各一套系统，分身的话重复、丢失或串台",
+            "problem_en": "Agents run errands instead of co-attending; meetings, group chats and site reception are separate systems where avatar speech duplicates, drops or crosses wires",
+            "evidence_zh": "PRODUCT.md:15/34 multi-party rooms where humans and agent avatars share one table（含 WeCom/Feishu bridges 与 embed guest seats）；实现面 server/zhiyu-im-bridge.js、zhiyu-manager-mcp.js、capture-room-messages.js（2026-12-16 核）",
+            "evidence_en": "PRODUCT.md:15/34 multi-party rooms where humans and agent avatars share one table, with WeCom/Feishu bridges and embed guest seats; implemented by server/zhiyu-im-bridge.js, zhiyu-manager-mcp.js, capture-room-messages.js (checked 2026-12-16)"
           }
         ],
         "uses": [
-          "sentiment"
+          "wanxing"
         ]
       },
       "demo": {
         "kind": "web",
-        "prompt": "对这三条评论做批量情感评分，并给每条标出来源。",
+        "prompt": "在我的智语空间里，让我的分身一起参加这个讨论，并把这场的 IM 群也接进来。",
         "screens": [
           {
             "src": "/domain-demo/serious-social/page.webp",
@@ -782,53 +754,6 @@
           "kind": "product",
           "label": "打开智语",
           "url": "https://zhiyu.finddatatech.cloud/"
-        },
-        "agent": {
-          "name": "智语评分助手",
-          "name_en": "Zhiyu scoring assistant",
-          "blurb": "批量情感评分，每条结果带来源。",
-          "blurb_en": "Scores sentiment in batches, with a source on every result."
-        },
-        "prompt_en": "Score these three comments in a batch and attach a source to each result.",
-        "channels": [
-          "product"
-        ],
-        "expected": {
-          "zh": "你会看到「智语 Zhiyu 官网」这样的产品界面；登录后进入对应工作台。",
-          "en": "You should see the product surface shown here (\"Zhiyu homepage\"); sign in to reach its workspace.",
-          "source": "fd-sentiment/list_scores MCP",
-          "as_of": "2026-12-06"
-        },
-        "steps": [
-          {
-            "zh": "打开智语，按页面提示浏览或登录。",
-            "en": "Open Zhiyu and browse or sign in as the page explains."
-          },
-          {
-            "zh": "把上面的现场请求粘贴到输入框并发送。",
-            "en": "Paste the request above into the composer and send it."
-          },
-          {
-            "zh": "对照「你应该看到」的真实结果；字段一致就说明这条路通了。",
-            "en": "Compare with the real result under “What you should see”; matching fields mean the path works."
-          }
-        ],
-        "cold_start": {
-          "typical_sec": 120,
-          "message_zh": "正在准备工具与数据，约 1–3 分钟；可以先看下面的真实结果。",
-          "message_en": "Preparing tools and data, about 1–3 minutes; you can read the real result below while waiting."
-        },
-        "sample": {
-          "body": "{\"count\":200,\"items\":[{\"id\":1138,\"doc_id\":\"62065601\",\"content_hash\":\"1226339db2a900cb235e25bfcc49f8eff6d7e28a6323c0ef078c74a6cb3bbe07\",\"prompt_version\":\"v7\",\"model\":\"deepseek-v4.1-flash\",\"score\":0.65,\"band\":\"strong_bullish\",\"confidence\":0.85,\"as_of\":\"2013-01-24\",\"scored_at\":\"2026-10-22T01:09:47+00:00\",\"chunk_index\":null,\"chunk_total\":null,\"doc_type\":null,\"evidence_spans\":[{\"quote\":\"与上年同期相比增加50%左右。\",\"char_start\":253,\"char_end\":268},{\"quote\":\"公司业绩预增的主要原因是2012年度公司产品销量与价格同比上年度增长所致。\",\"char_start\":375,\"char_end\":412},{\"quote\":\"归属于上市公司股东的净利润:8,763,145,910.23元。\",\"char_start\":308,\"char_end\":340}],\"strong_tier_check\":{\"direction_clear\":true,\"quant_anchor_hit\":true,\"anchor_text\":\"与上年同期相比增加50%左右\",\"reason_operational\":true,\"summary\":\"业绩预告明确同比预增50%左右，命中增幅≥50%的量化锚点，理由为产品销量与价格同比增长，指向经营实质，三条件全部满足，进入强正面档。\"}},{\"id\":1137,\"doc_id\":\"62006522\",\"content_hash\":\"519d4229d7af7628ca8f73302b1e4451663dc5b4f2448ba75bfc9fdda47e09bf\",\"prompt_version\":\"v7\",\"model\":\"deepseek-v4.1-flash\",\"score\":0.65,\"band\":\"strong_bulli",
-          "body_en": "{\"count\":200,\"items\":[{\"id\":1138,\"doc_id\":\"62065601\",\"content_hash\":\"1226339db2a900cb235e25bfcc49f8eff6d7e28a6323c0ef078c74a6cb3bbe07\",\"prompt_version\":\"v7\",\"model\":\"deepseek-v4.1-flash\",\"score\":0.65,\"band\":\"strong_bullish\",\"confidence\":0.85,\"as_of\":\"2013-01-24\",\"scored_at\":\"2026-10-22T01:09:47+00:00\",\"chunk_index\":null,\"chunk_total\":null,\"doc_type\":null,\"evidence_spans\":[{\"quote\":\"与上年同期相比增加50%左右。\",\"char_start\":253,\"char_end\":268},{\"quote\":\"公司业绩预增的主要原因是2012年度公司产品销量与价格同比上年度增长所致。\",\"char_start\":375,\"char_end\":412},{\"quote\":\"归属于上市公司股东的净利润:8,763,145,910.23元。\",\"char_start\":308,\"char_end\":340}],\"strong_tier_check\":{\"direction_clear\":true,\"quant_anchor_hit\":true,\"anchor_text\":\"与上年同期相比增加50%左右\",\"reason_operational\":true,\"summary\":\"业绩预告明确同比预增50%左右，命中增幅≥50%的量化锚点，理由为产品销量与价格同比增长，指向经营实质，三条件全部满足，进入强正面档。\"}},{\"id\":1137,\"doc_id\":\"62006522\",\"content_hash\":\"519d4229d7af7628ca8f73302b1e4451663dc5b4f2448ba75bfc9fdda47e09bf\",\"prompt_version\":\"v7\",\"model\":\"deepseek-v4.1-flash\",\"score\":0.65,\"band\":\"strong_bulli",
-          "source": "fd-sentiment/list_scores MCP",
-          "as_of": "2026-12-06"
-        },
-        "channel_evidence": {
-          "product": {
-            "verified_at": "2026-11-30",
-            "evidence": "product: zhiyu.finddatatech.cloud 200"
-          }
         }
       },
       "status": {
@@ -853,38 +778,21 @@
       },
       "faces": [
         {
-          "kind": "gateway_mcp",
-          "url": "https://mcp.finddatatech.cloud/fd-sentiment/",
-          "verified_at": "2026-11-30"
-        },
-        {
           "kind": "web",
           "url": "https://zhiyu.finddatatech.cloud/",
           "verified_at": "2026-11-30"
         }
       ],
       "distinct": {
-        "zh": "唯一批量情感评分把每条结果的来源与批次号原样透出、可在智语页面按批次回查的产品。",
-        "en": "The only batch sentiment product that passes through each result's source and batch ID verbatim, with batch review on the Zhiyu page."
+        "zh": "唯一把「人与自己的智能体分身同场」做成产品形态的空间：语音会议、四平台 IM 桥、网站嵌入访客席位都是同一场对话的入口。",
+        "en": "The only space that makes \"human and their own agent avatar sharing one room\" a product form: voice meetings, IM bridges on four platforms and embedded guest seats are entrances to the same conversation."
       },
       "solves": [
         {
-          "problem_zh": "批量情感评分只给分数，复核时找不到依据",
-          "problem_en": "Batch sentiment returns only scores; no way to audit individual judgment",
-          "evidence_zh": "fd-sentiment list_scores 返回每条含 text、score、source、batch_id（2026-11-30 实测）",
-          "evidence_en": "fd-sentiment list_scores returns per-item text, score, source, batch_id (live 2026-11-30)"
-        },
-        {
-          "problem_zh": "无法按批次回查历史评分",
-          "problem_en": "Cannot review historical scores by batch",
-          "evidence_zh": "智语页面（zhiyu.finddatatech.cloud）按批次展示评分列表，可翻页回查（domain-catalog.json demo.screens 可核）",
-          "evidence_en": "Zhiyu page shows scores grouped by batch with pagination for review (verifiable in domain-catalog.json demo.screens)"
-        },
-        {
-          "problem_zh": "评分结果不带来源，无法判断可信度",
-          "problem_en": "Scores lack source, cannot assess credibility",
-          "evidence_zh": "每条结果强制含 source 字段（上游数据源标识），domain-demo-readiness.json credentials.kind=self_serve 证明机器可读",
-          "evidence_en": "Every result carries mandatory source field (upstream source identifier); domain-demo-readiness.json credentials.kind=self_serve proves machine-readability"
+          "problem_zh": "智能体只能替人跑腿，不能和人同场——会议、群聊、网站接待各一套系统，分身的话重复、丢失或串台",
+          "problem_en": "Agents run errands instead of co-attending; meetings, group chats and site reception are separate systems where avatar speech duplicates, drops or crosses wires",
+          "evidence_zh": "PRODUCT.md:15/34 记载 multi-party rooms where humans and agent avatars share one table，含 WeCom/Feishu bridges 与 embed guest seats；实现面 server/zhiyu-im-bridge.js、zhiyu-manager-mcp.js、capture-room-messages.js（2026-12-16 核）",
+          "evidence_en": "PRODUCT.md:15/34 documents multi-party rooms where humans and agent avatars share one table, with WeCom/Feishu bridges and embed guest seats; implemented by server/zhiyu-im-bridge.js, zhiyu-manager-mcp.js, capture-room-messages.js (checked 2026-12-16)"
         }
       ],
       "uses": [
@@ -4593,7 +4501,7 @@
         }
       ],
       "used_by": [
-        "serious-social"
+        "sentiment-analysis"
       ]
     },
     {
