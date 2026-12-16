@@ -79,7 +79,7 @@ test("阈值与窗口可参数化（防误固化）", () => {
 
 // ── 1.2: 事件并入换人阶梯读面 ──────────────────────────────────
 
-const idleChurnEvent = (taskId = "t1") => ({
+const idleChurnEvent = (_taskId = "t1") => ({
   kind: "task.idle_round_churn",
   detail: { change: "some-change", streakThresholds: IDLE_CHURN_THRESHOLD, windowMs: IDLE_CHURN_WINDOW_MS },
 });
