@@ -1,0 +1,38 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: fix-incomplete-rescue-orphan-tests
+    files:
+      - scripts/check-orphan-test-imports.mjs
+      - scripts/test-check-orphan-imports.mjs
+    acceptance:
+      - id: orphan-gate
+        kind: command-succeeds
+        command: bash -c 'node scripts/check-orphan-test-imports.mjs && node --test scripts/test-check-orphan-imports.mjs'
+        note: "真扫绿（当前 main 的 skip 后状态）；人为制造孤儿 → 红并点名。负例：export * re-export 不误报（97→真孤儿数）。"
+    cls: codeable
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: fix-incomplete-rescue-orphan-tests
+    needs: ["1.1"]
+    files:
+      - .github/workflows/ci.yml
+    acceptance:
+      - id: ci-wired
+        kind: command-succeeds
+        command: bash -c 'grep -q "check-orphan-test-imports" .github/workflows/ci.yml && python3 -c "import yaml;yaml.safe_load(open(\".github/workflows/ci.yml\"))"'
+        note: "gates job 里跑孤儿闸；YAML 有效。负例：未接线时 grep 必红。"
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: fix-incomplete-rescue-orphan-tests
+    needs: ["1.1", "1.2"]
+    files: []
+    acceptance:
+      - id: strict
+        kind: command-succeeds
+        command: npx openspec validate fix-incomplete-rescue-orphan-tests --strict
+    cls: codeable
