@@ -1,0 +1,36 @@
+# satellite-repo-dispatch — 卫星仓的 change 进泵
+
+（蓝图故事：product-blueprints/tide.yaml `us-tide-lane-any-repo`）
+
+## Why（2026-12-17 实测复核的机制缺口）
+
+泵（launchd `cloud.finddata.tide-dispatch` → `tide.mjs drive`）只读
+`REPO/openspec/changes`（`scripts/tide-drive.mjs` 发现循环与 `planBuildableOf`、
+`changeApprovalOf` 全部锚死 REPO）。引擎仓（fd-memory / fd-knowledge 等卫星仓）
+自带 openspec 根，但它们的 change 对泵完全不可见——其结果：
+
+1. 引擎类改造只能靠会话手动 `tide-run-backlog --repo <卫星仓>` 派（career 先例
+   验证过通道可行，但点火靠人）。
+2. 「走 tide 流程」对卫星仓不成立，与工作区规则「各仓 spec 就地治理」冲突。
+
+## What Changes
+
+1. 卫星仓清单：`fd-infra-deploy/tools/maintenance-roots.txt` 已是维护范围唯一真源；
+   新增 `tide` 标记方式采用旁路清单 `lib/satellite-roots.js`（读同文件、取
+   `satellite` 类型中带 `openspec/` 的根 + 显式白名单常数），**不改 maintenance-roots
+   格式**。白名单初始：fd-memory、fd-knowledge。
+2. drive 发现循环对每个卫星根跑同一套 inventory（tasks.yaml / legacy tasks.md /
+   审批态 / planBuildable），产出 `{changeId, repo}` 对；同名 change 冲突时
+   paas-tide 优先并具名跳过卫星仓那个。
+3. lane 创建用 change 所属仓：worktree 从卫星仓开（`<repo>-drive-<slug>-wt`），
+   台账 `repo` 记卫星仓，whitelist/acceptance 语义不变；`--repo` 在 spawn 参数
+   里逐 change 代入（laneWorktreeFor 与 spawnLane 接受 repoBase 参数）。
+4. 卫星仓不可用（路径不存在/非 git/无 openspec）→ 具名 skip 行，不崩泵。
+5. **负例**：卫星仓 change 的卡绝不落在 paas-tide 台账 repo 上（同一 change 名
+   在两仓并存时，两行台账 repo 各自正确）。
+
+## Out of Scope
+
+- 不做卫星仓的 CI 判据接线（fd-memory/fd-knowledge 的 GitHub Actions 判据已在
+  reader 的 judge 面上按 deliverySha 对仓判定；本轮不动 reader）。
+- 不改 maintenance-roots.txt 格式（旁路清单先跑通，格式合并另议）。

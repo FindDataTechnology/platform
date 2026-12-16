@@ -1,0 +1,65 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: satellite-repo-dispatch
+    files:
+      - lib/satellite-roots.js
+      - lib/satellite-roots.test.mjs
+    acceptance:
+      - id: roots-pure
+        kind: command-succeeds
+        command: bash -c 'node --test lib/satellite-roots.test.mjs'
+        note: "纯函数注测：白名单有效仓被列出；不存在的路径被具名跳过（负例）；无 openspec 的根不入列表（负例）。"
+    cls: codeable
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: satellite-repo-dispatch
+    needs: ["1.1"]
+    files:
+      - scripts/tide-drive.mjs
+      - scripts/test-tide-drive-satellite.mjs
+    acceptance:
+      - id: discover-satellite
+        kind: command-succeeds
+        command: bash -c 'grep -q "satelliteRoots" scripts/tide-drive.mjs && node --test scripts/test-tide-drive-satellite.mjs'
+        note: "inventory 纯函数：卫星仓 tasks.yaml change 出现在候选且带 repo 字段；同名并存时 paas-tide 优先、卫星仓条目具名 skip（负例齐）。"
+    cls: codeable
+  - id: "2.1"
+    kind: implement
+    role: tide-implementer
+    change: satellite-repo-dispatch
+    needs: ["1.2"]
+    files:
+      - scripts/tide-drive.mjs
+      - scripts/test-tide-drive-satellite.mjs
+    acceptance:
+      - id: lane-repo-bound
+        kind: command-succeeds
+        command: bash -c 'node --test scripts/test-tide-drive-satellite.mjs'
+        note: "laneWorktreeFor/spawn 参数构造注测：卫星仓 change → cwd 与 --repo 都是卫星仓路径、台账 repo 字段是卫星仓；paas-tide change 不变（负例）。"
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: satellite-repo-dispatch
+    needs: ["2.1"]
+    files: []
+    acceptance:
+      - id: e2e-satellite
+        kind: command-succeeds
+        command: bash -c 'node --test scripts/test-tide-drive-satellite.mjs && npx openspec validate satellite-repo-dispatch --strict'
+        note: "端到端由 verify 轮在真卫星仓上跑一轮 drive --dry-run 取证（输出含 change 与 repo 对）；纯单测不足以宣称通过，note 里附 dry-run 输出行。"
+    cls: codeable
+  - id: "4.1"
+    kind: review
+    role: tide-reviewer
+    change: satellite-repo-dispatch
+    needs: ["1.1", "1.2", "2.1"]
+    files: []
+    acceptance:
+      - id: strict
+        kind: command-succeeds
+        command: npx openspec validate satellite-repo-dispatch --strict
+    cls: codeable
