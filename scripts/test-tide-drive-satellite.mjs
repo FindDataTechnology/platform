@@ -21,6 +21,7 @@ import { fileURLToPath } from "node:url";
 
 import {
   SATELLITE_DUPLICATE_PREFIX,
+  laneWorktreeFor,
   satelliteChangeInventory,
 } from "./tide-drive.mjs";
 
@@ -247,6 +248,17 @@ const PLAN_YAML = (changeId) => `tasks:
         command: bash -c 'true'
     cls: codeable
 `;
+
+test("lane-repo-bound：卫星卡的工作树建在卫星仓名下，paas 卡不变（2.1 判据）", () => {
+  const paas = laneWorktreeFor({ changeId: "some-change", exists: () => false });
+  const sat = laneWorktreeFor({ changeId: "some-change", exists: () => false, repoBase: path.join(os.tmpdir(), "fd-memory") });
+  assert.equal(path.basename(paas.wt), "paas-tide-drive-some-change-wt", "paas 卡保持历史命名");
+  assert.equal(path.basename(sat.wt), "fd-memory-drive-some-change-wt", "卫星卡按仓名建树");
+  assert.notEqual(paas.wt, sat.wt, "同名 change 在两个仓的树不得相撞");
+  // 负例：显式传 paas-tide 自身与缺省逐字节一致（默认行为未被改动）。
+  const explicit = laneWorktreeFor({ changeId: "some-change", exists: () => false, repoBase: REPO });
+  assert.equal(explicit.wt, paas.wt);
+});
 
 test("drive --first-dispatch --dry-run：卫星仓 change 进 planned 带 repo；同名冲突只派 paas-tide + 具名 skip", {
   skip: SQLITE3 ? false : "sqlite3 CLI unavailable — tide drive itself cannot run without it",

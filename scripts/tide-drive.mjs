@@ -672,7 +672,7 @@ export function laneSlug(changeId) {
 }
 
 /** Which worktree a lane for `changeId` runs in. Pure: `exists` injected. */
-export function laneWorktreeFor({ changeId, changeIds = [], exists = () => false, home = os.homedir(), branchPathOf = null }) {
+export function laneWorktreeFor({ changeId, changeIds = [], exists = () => false, home = os.homedir(), branchPathOf = null, repoBase = null }) {
   // 2026-12-16 (307 次 pid=undefined 的根因): older laneSlug truncation rules left
   // worktrees at names today's naming cannot reconstruct (`paas-tide-drive-facet-
   // own-rep-wt` predates the 14-char rule), yet the BRANCH is still checked out
@@ -686,12 +686,17 @@ export function laneWorktreeFor({ changeId, changeIds = [], exists = () => false
     }
   }
   const slug = laneSlug(changeId);
-  const full = path.join(home, "finddata", `paas-tide-drive-${slug}-wt`);
+  // Satellite repos (satellite-repo-dispatch 2.1): a change owned by
+  // fd-memory/fd-knowledge gets its lane worktree inside ITS repo, named after
+  // the repo so two satellites with the same change id cannot collide. Default
+  // (null/paas-tide) keeps the historical path byte-identical.
+  const repoName = repoBase && path.resolve(repoBase) !== path.resolve(REPO) ? path.basename(repoBase) : "paas-tide";
+  const full = path.join(home, "finddata", `${repoName}-drive-${slug}-wt`);
   // In-flight legacy worktrees (14-char slug) may hold uncollected WIP; keep
   // using one when it exists and no OTHER change maps to the same truncated
   // slug (that ambiguity is exactly the collision).
   const legacySlug = slug.slice(0, 14);
-  const legacy = path.join(home, "finddata", `paas-tide-drive-${legacySlug}-wt`);
+  const legacy = path.join(home, "finddata", `${repoName}-drive-${legacySlug}-wt`);
   const legacyAmbiguous = changeIds.some((id) => id !== changeId && laneSlug(id).slice(0, 14) === legacySlug);
   if (!exists(full) && exists(legacy) && !legacyAmbiguous) return { slug: legacySlug, wt: legacy, legacy: true };
   return { slug, wt: full, legacy: false };
@@ -2273,7 +2278,10 @@ export async function main() {
   for (const p of laneLaunches) {
     // Lossless slug (see laneWorktreeFor): date-suffixed changes must not share
     // a worktree; an unambiguous legacy dir with in-flight WIP is still reused.
-    const { slug, wt } = laneWorktreeFor({ changeId: p.changeId, changeIds: allChangeIds, exists: existsSync, branchPathOf });
+    // A satellite change's lane is built INSIDE its owning repo (2.1): the
+    // worktree, the branch, and the node_modules link all follow repoOf().
+    const repoBase = repoOf(p.changeId);
+    const { slug, wt } = laneWorktreeFor({ changeId: p.changeId, changeIds: allChangeIds, exists: existsSync, branchPathOf, repoBase });
     const baseArgs = ["scripts/tide-run-backlog.mjs", "--changes", p.changeId];
     if (p.mode === "steward") baseArgs.push("--role", "steward");
     // rework: force-redo every implement card so the completed rounds re-run
@@ -2290,7 +2298,7 @@ export async function main() {
       // the lane, so every lane takes the round harness.
       "--harness", harness,
       "--fleet", `drive-${p.mode}-${slug}-${fleetTag}`, "--repo", wt, "--cwd", wt, "--allow-in-flight"];
-    ensureLaneWorktree({ changeId: p.changeId, wt });
+    ensureLaneWorktree({ changeId: p.changeId, wt, repoBase });
     spawnLane({ laneArgs, wt, slug, label: p.changeId });
   }
   for (const b of batches) {
@@ -2318,7 +2326,7 @@ function markOriginMainFresh() {
 // Worktree 准备：给 lane 用的独立工作树（缺则从当前分支新建；在则 fetch+merge
 // 到最新，分叉工作树保留自身交付历史）。整段搬自原派发循环（G12 家族三连修），
 // 普通 lane 与批 lane 共用。
-function ensureLaneWorktree({ changeId, wt }) {
+function ensureLaneWorktree({ changeId, wt, repoBase = REPO }) {
   if (!existsSync(wt)) {
     // 2026-12-16 (lane 7/24 根因): `-b <branch>` fails when the branch already
     // exists from a previous worktree that was removed — the catch then ate it
@@ -2328,18 +2336,18 @@ function ensureLaneWorktree({ changeId, wt }) {
     // report loudly only when both shapes fail.
     let ok = false;
     try {
-      execFileSync("git", ["-C", REPO, "worktree", "add", wt, "-b", `drive/${laneSlug(changeId)}`], { stdio: "ignore" });
+      execFileSync("git", ["-C", repoBase, "worktree", "add", wt, "-b", `drive/${laneSlug(changeId)}`], { stdio: "ignore" });
       ok = true;
     } catch {
       try {
-        execFileSync("git", ["-C", REPO, "worktree", "add", wt, `drive/${laneSlug(changeId)}`], { stdio: "ignore" });
+        execFileSync("git", ["-C", repoBase, "worktree", "add", wt, `drive/${laneSlug(changeId)}`], { stdio: "ignore" });
         ok = true;
       } catch (e2) {
         console.error(`tide drive: ✗ worktree for ${changeId} could not be created at ${wt} (branch drive/${laneSlug(changeId)} also refused): ${String(e2?.message ?? e2).split("\n")[0]}`);
       }
     }
     if (ok) {
-      try { execFileSync("ln", ["-sfn", path.join(REPO, "node_modules"), path.join(wt, "node_modules")], { stdio: "ignore" }); } catch { /* best effort */ }
+      try { execFileSync("ln", ["-sfn", path.join(repoBase, "node_modules"), path.join(wt, "node_modules")], { stdio: "ignore" }); } catch { /* best effort */ }
     }
     return;
   }
