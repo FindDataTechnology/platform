@@ -190,7 +190,7 @@ test("hosted fallback: runCwd missing + runHostedTurn seam → ai row with meta.
   const missing = path.join(os.tmpdir(), `no-such-run-cwd-${Date.now()}`);
   assert.equal(fs.existsSync(missing), false);
   let hostedCalls = 0;
-  const runHostedTurn = async ({ task, events, text, prompt }) => {
+  const runHostedTurn = async ({ prompt }) => {
     hostedCalls += 1;
     assert.ok(String(prompt ?? "").includes("任务: t1"), "prompt carries the card context");
     return { ok: true, text: "hosted says hi", sessionId: "hs-1", harness: "dsh" };
