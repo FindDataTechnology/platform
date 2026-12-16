@@ -185,6 +185,21 @@ export function resolveDeliverySha(task, { readEvents = listTaskEvents } = {}) {
       if (out) return out.split("\n")[0];
     } catch { /* no git reading → next fallback */ }
   }
+  // 白名单文件锚（2026-12-16 18:00 六域卡死实测）：交付可能由「change 之外」
+  // 的提交（人直接写的判据脚本/link/蓝图 bump，署名不带 tide(...)）落在 main，
+  // lane 回合因无事可做空转退出 → 无 delivery_pushed、无 tide(...) 提交 →
+  // 前四个锚全空、卡永久 no_delivery_sha。这类交付的事实是「main 上触及该
+  // change 白名单文件的最新提交」。白名单为空（review/verify 卡）不适用——
+  // 那类卡仍走 change 级锚。
+  const files = (task?.card?.source?.tide?.fileWhitelist ?? task?.card?.source?.tide?.files ?? [])
+    .filter((f) => typeof f === "string" && f.trim() && !f.endsWith("/"));
+  if (files.length) {
+    try {
+      const out = execFileSync("git", ["-C", scriptRepo(), "log", "gitee/main", "--format=%H", "-1", "--", ...files], { encoding: "utf8", timeout: 20_000 }).trim();
+      if (out) return out.split("\n")[0];
+    } catch { /* fall through to null */ }
+  }
+
   // Live lane HEAD: last resort for a working lane with no delivery record at
   // all (pre-collect). CI on a lane HEAD is rarely available — callers treat
   // that as unknown, honestly.

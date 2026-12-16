@@ -63,14 +63,20 @@ jobs:
 
       - name: Push to FindDataTechnology/facet
         env:
-          GH_TOKEN: ${{ secrets.FACET_REPO_PUSH_TOKEN }}
+          FACET_PUSH_TOKEN: ${{ secrets.FACET_REPO_PUSH_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           cd /tmp/facet-repo
           git init
           git config user.name "facet-mirror-bot"
           git config user.email "facet-mirror@finddatatech.com"
-          git remote add origin https://github.com/FindDataTechnology/facet.git
+          # 凭据：secret 优先，缺省回落到 GITHUB_TOKEN（同 org 仓 + contents:write
+          # 权限时足够）。裸 https URL 时 git 无凭据 → 2026-12-16 实测
+          # "could not read Username for 'https://github.com'"。
+          TOKEN="${FACET_PUSH_TOKEN:-$GITHUB_TOKEN}"
+          if [ -z "$TOKEN" ]; then echo "no push credential (FACET_REPO_PUSH_TOKEN or GITHUB_TOKEN)"; exit 1; fi
+          git remote add origin "https://x-access-token:${TOKEN}@github.com/FindDataTechnology/facet.git"
           # First push into an EMPTY facet repo has no origin/main to branch
           # from (2026-12-16: `fatal: couldn't find remote ref main` failed this
           # job on every snapshot since the repo was created). Branch fresh in
