@@ -1,0 +1,52 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-operator
+    change: knowledge-standalone-deploy
+    files:
+      - all-services/prod/fd-knowledge.yaml
+    acceptance:
+      - id: pod-ready
+        kind: command-succeeds
+        command: bash -c 'kubectl --context cheap -n fd-prod get pod -l app=fd-knowledge -o jsonpath="{.items[0].status.containerStatuses[0].ready}" | grep true'
+        note: "Deployment 就绪；Service 端点存在；PVC Bound。镜像 tag 取 fd-knowledge image 工作流的 sha-<7>（当日构建已绿）。"
+    cls: env-gated
+  - id: "1.2"
+    kind: implement
+    role: tide-operator
+    change: knowledge-standalone-deploy
+    needs: ["1.1"]
+    files:
+      - edge/routes/knowledge.caddy
+    acceptance:
+      - id: edge-route-live
+        kind: command-succeeds
+        command: bash -c 'curl -s -o /dev/null -w "%{http_code}" https://platform.finddatatech.cloud/api/knowledge/search?q=test | grep -E "200|401"'
+        note: "公网域名真实回 JSON/401（非 404/502）；回滚=删 edge/routes/knowledge.caddy 片段并 edge_caddyfile.sh apply。"
+    cls: env-gated
+  - id: "2.1"
+    kind: implement
+    role: tide-implementer
+    change: knowledge-standalone-deploy
+    needs: ["1.2"]
+    files:
+      - server/routes/knowledge.js
+      - server.js
+    acceptance:
+      - id: inproc-off-by-default
+        kind: command-succeeds
+        command: bash -c 'grep -q "PLATFORM_KNOWLEDGE_INPROC" server/routes/knowledge.js && node --test server/routes/knowledge.test.mjs'
+        note: "未设 PLATFORM_KNOWLEDGE_INPROC 时平台不注册 knowledge 路由；设 1 时注册（负例对照）。测试真起 express 断言路由表。"
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: knowledge-standalone-deploy
+    needs: ["2.1"]
+    files: []
+    acceptance:
+      - id: e2e-continuity
+        kind: command-succeeds
+        command: bash -c 'echo "verify notes must record: edge 三条 REST 实测 + platform 滚 tag 期间知识面连续性" && npx openspec validate knowledge-standalone-deploy --strict'
+        note: "verify 岗实测记录 task_id 与两份时间戳证据进 notes/。"
+    cls: env-gated
