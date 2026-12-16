@@ -26,6 +26,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState, ErrorState, SkeletonList } from "@/components/ui/states-kit";
 import { MultiAgentGrid } from "./MultiAgentGrid";
+import { TaskThreadPanel } from "./TaskThreadPanel";
 import type { AgentSessionLane } from "./multi-agent-model.ts";
 import { sessionTimelineOf, type TimelineEntry, type TaskEventRow } from "./session-timeline.ts";
 import { StatusPill } from "@/components/ui/status-pill";
@@ -276,6 +277,7 @@ export function HumanBoardView({ view = "attention" }: { view?: FleetView } = {}
   const [changeFilter, setChangeFilter] = useState("");
   const [changeApplied, setChangeApplied] = useState<string | null>(null);
   const [askFor, setAskFor] = useState<string | null>(null);
+  const [threadFor, setThreadFor] = useState<string | null>(null);
   const [askText, setAskText] = useState("");
   const [acting, setActing] = useState<string | null>(null);
   const [result, setResult] = useState<ActionResult | null>(null);
@@ -719,6 +721,25 @@ export function HumanBoardView({ view = "attention" }: { view?: FleetView } = {}
                                 {t("facetFleets.humanBoard.ask")}
                               </Button>
                             </div>
+                          ) : null}
+                          {/* Task conversation (facet-task-conversations): the
+                              READ face mounts in both postures, so the entry is
+                              always visible; the panel itself disables its
+                              composer when the server answers write_face_hosted. */}
+                          <div className="mt-2 flex flex-wrap items-center gap-2">
+                            <Button
+                              size="xs"
+                              variant="outline"
+                              onClick={() => setThreadFor(threadFor === item.taskId ? null : item.taskId)}
+                              data-testid={`facet-human-board-thread-${item.taskId}`}
+                            >
+                              {threadFor === item.taskId
+                                ? t("facetFleets.humanBoard.threadClose")
+                                : t("facetFleets.humanBoard.threadOpen")}
+                            </Button>
+                          </div>
+                          {threadFor === item.taskId ? (
+                            <TaskThreadPanel taskId={item.taskId} onClose={() => setThreadFor(null)} />
                           ) : null}
                           {askFor === item.taskId ? (
                             <div className="mt-2 space-y-1">
