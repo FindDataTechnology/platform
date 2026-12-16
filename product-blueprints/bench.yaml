@@ -70,7 +70,7 @@
 # 首版落库 version 1；落库后对解析字段的实质修订仍按版本纪律抬 version + 追加 history
 #（contentFingerprint 见 lib/blueprint-rules.js:481）。
 schema: product-blueprint/v1
-version: 3
+version: 4
 updated: 2026-12-15
 
 vision: >-
@@ -160,6 +160,8 @@ user_stories:
     i_want: 用网关凭据经 MCP 调 pipeline_list / domain_list / domain_units，批量读三域评测进度
     so_that: 自动化评测看板与告警不必依赖控制台 UI，也不用手工抄样例
     status: ready
+    links:
+      changes: [bench-story-evidence]
     roles: [r-agent, r-eval-team]
     domains: [bench]
     acceptance:
@@ -178,6 +180,8 @@ user_stories:
     i_want: 打开 lawbench 控制台看到评测批次，登录后直接可用，不跳转到别的地址
     so_that: 工作流不中断，结果与入口在一处
     status: ready
+    links:
+      changes: [bench-story-evidence]
     roles: [r-eval-team]
     domains: [bench]
     acceptance:
@@ -301,6 +305,14 @@ user_stories:
         then: 隔离条目单独成节并注明原因，不混入通过率分母
 
 history:
+  - version: 4
+    date: 2026-12-16
+    note: >-
+      2 条 ready 故事挂 links.changes → bench-story-evidence（agent 批量读评测批次/
+      评测入口同址）。验收对象既有：domains.json bench 条目（available、lawbench
+      web、demo 出处 law-bench MCP · pipeline_list、evidence.public_ok=false 的诚实
+      记录）与 market-catalog 的 law-bench 在册；4 场景判据在真实文件上跑绿且负例
+      自证。其余 8 条 draft 不动。
   - version: 3
     date: 2026-12-15
     note: >-
