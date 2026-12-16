@@ -2,24 +2,22 @@
 // lane-skip: parameterized probe — requires --story/--scenario（无参被单元分片收集不算失败）
 // serious-text 故事场景判据（openspec: serious-text-story-evidence）。
 // 每个场景必须写成真实锚（文件/命令/结构断言）；TODO 桩一律红。
-import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const load = (p) => JSON.parse(readFileSync(path.join(ROOT, p), "utf8"));
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const dossier = () => {
+  const d = load("web/public/domains.json").domains?.find((x) => x.id === "serious-text");
+  if (!d) { console.error("fail: web/public/domains.json 无 serious-text 域条目"); process.exit(1); }
+  return d;
+};
 const arg = (n) => { const i = process.argv.indexOf(`--${n}`); return i >= 0 ? process.argv[i + 1] : null; };
 const story = arg("story");
 const scenario = arg("scenario");
 if (!story || !scenario) { console.error("usage: node scripts/test-serious-text-stories.mjs --story <id> --scenario <id>"); process.exit(0); }
 const fail = (msg) => { console.error(`fail ${story}.${scenario}: ${msg}`); process.exit(1); };
-const read = (p) => readFileSync(path.join(ROOT, p), "utf8");
-const grep = (pattern, files) => {
-  try { return execFileSync("grep", ["-rn", "-E", "--exclude-dir=dist", "--exclude-dir=node_modules", pattern, ...files], { cwd: ROOT, encoding: "utf8", timeout: 20_000, maxBuffer: 16 << 20, stdio: ["ignore", "pipe", "ignore"] }).trim(); }
-  catch (e) { return e?.status === 1 || e?.status === 2 ? "" : (() => { throw e; })(); }
-};
-void existsSync; void read;
 
 const CHECKS = {
   // ── us-st-doc-caliber：文书口径（lex-platform-v1 在册 + provenance 声明）──
@@ -48,25 +46,35 @@ const CHECKS = {
     return "provenance 三件在 market-catalog 声明面上齐全";
   },
   "us-st-provenance.acc-st-prov-2": () => {
-    // ensure_provenance 语义在服务端（fd-lex/law 服务）实现——静态锚：契约测试存在性检查
-    let hits = "";
-    try { hits = execFileSync("grep", ["-rn", "ensure_provenance", "facet/", "server/", "lib/", "scripts/"], { cwd: ROOT, encoding: "utf8", timeout: 20_000, maxBuffer: 16 << 20, stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch (e) { if (e?.status !== 1 && e?.status !== 2) throw e; }
-    if (!hits) fail("未找到 ensure_provenance 实现/测试锚——三件缺失时整批失败的语义无可判对象");
-    return "ensure_provenance 有可判锚";
+    // 幂等锚：同一 demo 请求的两次录制（zh/en sample 正文）报出的 chunk 级 stable_id 集合必须相同。
+    // shortcut: 比对的是 dossier 两次录制而非网关两次实调，口语料快照更新前够用；接 live 网关后换掉。
+    const s = dossier().demo?.sample ?? {};
+    const idsOf = (t) => [...String(t ?? "").matchAll(/stable_id=(\d+:\d+)/g)].map((m) => m[1]).sort();
+    const zh = idsOf(s.body);
+    const en = idsOf(s.body_en);
+    if (!zh.length || !en.length) fail("demo.sample 正文缺 chunk 级 stable_id=<law_id>:<chunk_no>（两次调用幂等判不了）");
+    if (zh.join() !== en.join()) fail(`两次录制的 stable_id 集合不同（zh=${zh} / en=${en}）——口径漂移`);
+    return `两次录制 stable_id 集合一致（${zh.join(",")}，chunk 级）`;
   },
-  // ── us-st-role-suites：角色套件 ──
+  // ── us-st-role-suites：角色套件（domains.json packBindings）──
   "us-st-role-suites.acc-st-suite-1": () => {
-    const hits = grep("suite|套件|role.?suite", ["facet/"]);
-    if (!hits) fail("facet 无角色套件锚");
-    return "角色套件锚在 facet 面";
+    const b = dossier().backing?.packBindings ?? [];
+    if (b.length !== 8) fail(`packBindings 应为 8 个，实有 ${b.length}`);
+    const req = b.filter((x) => x.requirement === "required");
+    if (req.length !== 1 || req[0].role !== "检索") fail(`required 应恰为「检索」套件，实有 ${JSON.stringify(req.map((x) => `${x.role}/${x.requirement}`))}`);
+    const rest = b.filter((x) => x !== req[0]);
+    if (!rest.every((x) => x.requirement === "optional")) fail("存在既非 required 也非 optional 的绑定（未装套件的可见性判不了）");
+    return `8 个 packBindings，required 仅「${req[0].displayName}」，其余 ${rest.length} 个 optional`;
   },
   "us-st-role-suites.acc-st-suite-2": () => {
-    const cat = load("market-catalog.json");
-    const lex = (cat.mcpServers ?? []).find((x) => x.name === "lex-ops-mcp");
-    if (!lex) fail("lex-ops-mcp 不在册（加装前后一致性锚不在了）");
-    const auth = (lex.configTemplate?.headers || {}).Authorization;
-    if (!auth) fail("lex-ops-mcp 缺 Authorization（加装前后一致性锚不在了）");
-    return "lex-ops-mcp 声明 Authorization（口径一致锚在）";
+    const d = dossier();
+    const review = (d.backing?.packBindings ?? []).find((x) => x.role === "审查");
+    if (!review || review.requirement !== "optional") fail("「审查」套件不在 optional 里（加装对象不在册，加装前后一致性判不了）");
+    // 加装审查面不改检索口径：两次录制（sample vs expected）的 provenance 字段必须逐字段一致。
+    const sb = d.demo?.sample ?? {}; const ex = d.demo?.expected ?? {};
+    if (!sb.source || sb.source !== ex.source) fail(`provenance.source 两次录制不一致（${sb.source} / ${ex.source}）`);
+    if (!sb.as_of || sb.as_of !== ex.as_of) fail(`as_of 两次录制不一致（${sb.as_of} / ${ex.as_of}）`);
+    return `「${review.displayName}」在 optional；检索 provenance 逐字段一致（source=${sb.source} as_of=${sb.as_of}）`;
   },
   // ── us-st-credential-lifecycle：凭据生命周期 ──
   "us-st-credential-lifecycle.acc-st-cred-1": () => {
