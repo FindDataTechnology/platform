@@ -15,7 +15,7 @@ stories: [us-facet-task-dashboard]
 
 1. **生产上 AI 回合永远降级 `work_missing`**：线程写面已对管理员开放（变更 a20a858），
    但回合解析出的 `runCwd` 是派发那台机器的 worktree 路径
-   （例：`/Users/chengsishi/finddata/paas-tide-drive-…-wt`），facet pod 里不存在。
+   （派发机上的 worktree 路径，例如 `~/finddata/<repo>-drive-<slug>-wt`），facet pod 里不存在。
    实测（2026-12-16 生产验收）：trunk 里连发两条线程消息，第一条 human 落库正常，
    系统行如实报 `会话目录不存在`——**对话能留言，agent 永远接不上**。
 2. **现有执行面其实已经具备**：hosted 会话端点 `POST /api/session`（session-routes.js）
