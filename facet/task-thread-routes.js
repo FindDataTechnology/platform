@@ -25,6 +25,8 @@ export const THREAD_ROUTE = "/api/tide/tasks/:id/thread";
 export const THREAD_CLAIM_ROUTE = "/api/tide/tasks/:id/thread/claim";
 export const THREAD_RELEASE_ROUTE = "/api/tide/tasks/:id/thread/release";
 export const THREAD_READ_ROUTE = "/api/tide/tasks/:id/thread/read";
+/** The inbox: every thread with messages, last row + unread count. */
+export const THREADS_INBOX_ROUTE = "/api/tide/threads";
 
 export function registerTaskThreadRoutes(app, {
   resolveUser,
@@ -77,6 +79,15 @@ export function registerTaskThreadRoutes(app, {
   };
 
   app.options(THREAD_ROUTE, (_req, res) => { corsRead(res); res.sendStatus(204); });
+
+  // ── inbox: which conversations changed ────────────────────────────────────
+  app.get(THREADS_INBOX_ROUTE, (req, res) => {
+    corsRead(res);
+    if (!auth(req, res)) return;
+    const limit = Number(req.query?.limit ?? 200) || 200;
+    const inbox = store.listThreads({ limit });
+    res.json({ ...inbox, sampledAt: Date.now() });
+  });
 
   // ── read: messages window + thread state ──────────────────────────────────
   app.get(THREAD_ROUTE, (req, res) => {
@@ -222,7 +233,7 @@ export function registerTaskThreadRoutes(app, {
   return {
     mounted: true,
     store,
-    routes: [THREAD_ROUTE, THREAD_CLAIM_ROUTE, THREAD_RELEASE_ROUTE, THREAD_READ_ROUTE],
+    routes: [THREAD_ROUTE, THREADS_INBOX_ROUTE, THREAD_CLAIM_ROUTE, THREAD_RELEASE_ROUTE, THREAD_READ_ROUTE],
   };
 }
 

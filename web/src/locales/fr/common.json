@@ -2413,7 +2413,9 @@
       "threadHosted": "Déploiement hébergé : le fil est en lecture seule.",
       "threadOpen": "Conversation",
       "threadClose": "Fermer la conversation",
-      "threadSend": "Envoyer"
+      "threadSend": "Envoyer",
+      "inboxTitle": "Conversations de tâches",
+      "inboxEmpty": "Aucune conversation de tâche — ouvrez une carte."
     },
     "board": {
       "waveTitle": "Ouvrir une vague (vers des workers ACP)",
