@@ -137,7 +137,7 @@ test("taskList: lists tasks grouped by wave with board-consistent fields", async
 });
 
 test("taskList: unknown taskId not applicable (list doesn't take taskId); empty wave returns empty", async () => {
-  const { dbPath, waveId } = freshLedger();
+  const { dbPath } = freshLedger();
   // no tasks
   const result = await taskList({ dbPath, json: true });
   assert.equal(result.ok, true);
@@ -303,9 +303,9 @@ test("resolveDbPath: returns absolute path, creates parent dir", () => {
 });
 
 test("configureLedger: sets up ledger with given or default db", () => {
-  const { ledger: l1, dbPath: p1 } = configureLedger();
+  const { dbPath: p1 } = configureLedger();
   assert.ok(p1);
   const custom = path.join(os.tmpdir(), `custom-${process.pid}-${Date.now()}.db`);
-  const { ledger: l2, dbPath: p2 } = configureLedger(custom);
+  const { dbPath: p2 } = configureLedger(custom);
   assert.equal(p2, path.resolve(custom));
 });
