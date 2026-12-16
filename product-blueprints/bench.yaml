@@ -42,9 +42,10 @@
 #   无第二处带日期的 pipeline_list 真实调用回执（channel_evidence 只记 product 200 与「MCP 真取」文案，
 #   非结构化回执），故 us-bench-batch-list 与 us-bench-domain-units 标 draft，O1/O2 改「目标——」。
 #
-# 关系登记：v1 不写 links.changes（与 product-blueprints/data-ontology.yaml 同款处理）——本卡白名单只含本文件，
-# 单侧挂链接会让 changes --strict 判红；故事↔change 接线归规划岗回合
-# （openspec/changes/tide-blueprint-change-impact/design.md Migration §5）。
+# 关系登记：v1 不写 links.changes（与 data-ontology.yaml 同款处理）——v1 时本卡白名单只含本文件，
+# 单侧挂链接会让 changes --strict 判红。v4（bench-story-evidence 卡验收后）补写链接：
+# us-bench-mcp-batch / us-bench-same-address 两条 ready 故事挂 links.changes → bench-story-evidence；
+# 故事↔change 接线归规划岗回合（openspec/changes/tide-blueprint-change-impact/design.md Migration §5）。
 #
 # uses 只写 domains：site-plaza/capability-domains.json 的 12 个 slug 里没有 bench
 #（bench 领域在 capability-domains.json:4554-4573 以 used_by=[bench, data-ontology] 登记在 ontology 轴下），
