@@ -648,8 +648,10 @@ function main() {
   // honest side of the acceleration; only base-covered cards ride the older
   // green). Fallback to the picked snapshot when the anchor is not a local
   // commit (regate re-resolves and fails loudly, same as before).
-  const greenSnaps = picked.probed.slice(0, picked.greenIdx >= 0 ? picked.greenIdx + 1 : 0);
-  const baseContains = (snap, anchor) => {
+  // 判词钉在已验绿的 snap 上（pickJudgeSnapshot 从新到旧的第一把全绿）：
+  // 比它新的刀都是红/在跑，不能拿去判词（曾经的回退是拿「最新」当「绿」，
+  // 100+ 张卡被判 unknown("CI: queued")）。
+  const baseContains = (_snap, anchor) => {
     if (!snap?.giteeBase || !anchor) return false;
     try {
       execFileSync("git", ["-C", scriptRepo(), "merge-base", "--is-ancestor", anchor, snap.giteeBase], { stdio: "ignore", timeout: 10_000 });
@@ -686,9 +688,12 @@ function main() {
   };
   const snapshotForCard = (task) => {
     const anchor = resolveDeliverySha(task);
-    for (const s of greenSnaps) if (baseContains(s, anchor)) return s.sha;
-    if (greenSnaps.length && (inGiteeMain(anchor) || filesAllInMain(task))) return greenSnaps[0].sha;
-    return greenSnaps.length ? null : snap.sha;
+    // 2026-12-16 15:00 实测：原先回退用 greenSnaps[0]（= 最新快照），最新的刀
+    // 往往还在跑 CI，于是 100+ 张卡全判 unknown("CI: queued")。判词必须钉在
+    // 被验证过全绿的 snap 上。
+    if (baseContains(snap, anchor)) return snap.sha;
+    if (inGiteeMain(anchor) || filesAllInMain(task)) return snap.sha;
+    return null;
   };
   let pass = 0; let other = 0;
   const round = ready.slice(0, batchCap);

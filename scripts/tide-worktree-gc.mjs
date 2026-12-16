@@ -61,7 +61,8 @@ export function parseWorktrees(porcelain) {
   return out;
 }
 
-/** 回收判据（纯函数）：已归档或 change 目录不存在 + 无活 lane + 脏文件全在 main。 */
+/** 回收判据（纯函数）：已归档或 change 目录不存在 + 无活 lane。脏文件在 apply
+ *  时先存档到 wip 分支再删（产物不丢、worktree 可重建——drive 用分支复用重建）。 */
 export function reclaimDecision({ branch, archivedChanges = new Set(), activeChanges = new Set(), liveChanges = new Set(), dirtyPaths = [], inMain = () => false }) {
   const b = String(branch ?? "").replace(/^drive\//, "");
   if (!b) return { ok: false, why: "no drive branch" };
@@ -72,7 +73,10 @@ export function reclaimDecision({ branch, archivedChanges = new Set(), activeCha
   const gone = ![...archivedChanges].some((c) => c === b || c.startsWith(b));
   const dirty = dirtyPaths.filter(Boolean);
   const notInMain = dirty.filter((p) => !inMain(p));
-  if (notInMain.length) return { ok: false, why: `uncollected files: ${notInMain.slice(0, 3).join(",")}` };
+  // 2026-12-16 磁盘满事故：旧判据要求「脏文件全在 main」才回收 → 146 个
+  // worktree 里恒 0 个候选，磁盘 95%→100%。存档到 wip 分支后删除是安全的
+  // （内容进了分支，不在工作树里丢）；只是 uncollected 会多一步人工看。
+  if (notInMain.length) return { ok: true, why: `${notInMain.length} uncollected file(s) — archive to wip branch first`, archive: notInMain };
   return { ok: true, why: gone ? "change gone + clean-or-collected" : "archived + clean-or-collected" };
 }
 
@@ -130,6 +134,20 @@ function main() {
   const applied = [];
   for (const p of plan) {
     if (apply) {
+      // Uncollected files: commit them to a wip branch INSIDE the worktree
+      // first (never lose a delivery), then the removal below is safe.
+      if (Array.isArray(p.archive) && p.archive.length) {
+        const wip = `wip/gc-${path.basename(p.wt)}-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}`;
+        try {
+          execFileSync("git", ["-C", p.wt, "add", "-A"], { stdio: "ignore", timeout: 120_000 });
+          execFileSync("git", ["-C", p.wt, "-c", "user.name=tide-gc", "-c", "user.email=gc@local", "-c", "commit.gpgsign=false",
+            "commit", "-q", "--no-verify", "-m", `wip(gc): uncollected files before worktree reclaim (${p.archive.length} paths)`], { stdio: "ignore", timeout: 120_000 });
+          execFileSync("git", ["-C", p.wt, "branch", "-f", wip, "HEAD"], { stdio: "ignore", timeout: 30_000 });
+        } catch (e) {
+          console.error(`  ✗ ${path.basename(p.wt)}: wip 存档失败，跳过回收 — ${String(e?.message ?? e).split("\n")[0]}`);
+          continue;
+        }
+      }
       const r = spawnSync("git", ["-C", REPO, "worktree", "remove", "--force", p.wt], { encoding: "utf8", timeout: 120_000 });
       if (r.status === 0) { applied.push(p.wt); continue; }
       console.error(`  ✗ ${path.basename(p.wt)}: remove failed — ${(r.stderr ?? "").trim().split("\n")[0]}`);
