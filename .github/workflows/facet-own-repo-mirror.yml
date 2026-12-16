@@ -1,0 +1,82 @@
+# Facet repo mirror — one-way sync from paas to the standalone facet repo.
+#
+# Why this exists: facet is the product with its own repo (FindDataTechnology/facet);
+# paas is one implementation. During the transition (proposal §2), paas keeps the
+# facet/ tree and mirrors the facet face to the facet repo on every push that
+# touches it. The mirror is idempotent and scoped:
+#   - facet/**
+#   - packages/facet-*/**
+#   - .github/workflows/facet-image.yml
+# Everything else in paas (server/, gateway/, other packages) stays behind.
+#
+# Trigger: pushes that touch the facet face only fire THIS workflow (same paths
+# as facet-image.yml). A push that also touches server/, gateway/ etc still
+# fires the paas pipelines as before.
+#
+# The facet repo runs its own CI (facet-image.yml) which is included in the
+# mirrored files. The mirror workflow here does NOT build images — it only
+# syncs source files.
+
+name: facet-own-repo-mirror
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "facet/**"
+      - "packages/facet-*/**"
+      - ".github/workflows/facet-image.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: facet-mirror-${{ github.sha }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '25'
+          cache: 'npm'
+
+      - name: Install deps
+        run: npm ci --ignore-scripts
+
+      - name: Mirror facet face to temp dir
+        id: mirror
+        run: |
+          node tools/split-facet-repo.mjs --target /tmp/facet-repo --source .
+          echo "mirrored=/tmp/facet-repo" >> "$GITHUB_OUTPUT"
+
+      - name: Push to FindDataTechnology/facet
+        env:
+          GH_TOKEN: ${{ secrets.FACET_REPO_PUSH_TOKEN }}
+        run: |
+          set -euo pipefail
+          cd /tmp/facet-repo
+          git init
+          git config user.name "facet-mirror-bot"
+          git config user.email "facet-mirror@finddatatech.com"
+          git remote add origin https://github.com/FindDataTechnology/facet.git
+          git fetch origin main --depth=1
+          git checkout -b mirror-${GITHUB_SHA::7} origin/main
+          # Copy all files from the mirrored tree
+          cp -r ./* . 2>/dev/null || true
+          git add -A
+          if git diff --staged --quiet; then
+            echo "No changes to push"
+            exit 0
+          fi
+          git commit -m "mirror: sync facet face from paas@${GITHUB_SHA::7}"
+          git push origin HEAD:main --force
+          echo "Pushed mirror commit to FindDataTechnology/facet@main"

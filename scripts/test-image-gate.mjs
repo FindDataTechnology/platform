@@ -375,6 +375,26 @@ describe("imageSurfaceOf — final stage COPY sources", () => {
     assert.equal(ruleOf(result, "server/tide-gate.js"), "final-copy");
   });
 
+  test("a glob source that matches a directory covers that directory's descendants", () => {
+    // Docker's wildcard COPY includes matched directories recursively (BuildKit
+    // matches with patternmatcher.MatchesOrParentMatches, so `server/*` matches
+    // the directory `server/deep` and ships everything inside it). Testing only
+    // the full file path read "not image-relevant" for every descendant of a
+    // glob-matched directory — the `--chown` trap in a directory-glob costume.
+    const dockerfile = ["FROM node:22-slim", "COPY --from=builder /app/server/* ./server/", ""].join("\n");
+    assert.deepEqual(finalCopySources(dockerfile), ["server/*"]);
+    assert.equal(imageSurfaceOf({ changedFiles: ["server/tide-gate.js"], dockerfileText: dockerfile }).relevant, true);
+    const nested = imageSurfaceOf({ changedFiles: ["server/deep/x.js"], dockerfileText: dockerfile });
+    assert.equal(nested.relevant, true, "descendant of a glob-matched directory must fire");
+    assert.equal(ruleOf(nested, "server/deep/x.js"), "final-copy");
+    assert.equal(imageSurfaceOf({ changedFiles: ["other/x.js"], dockerfileText: dockerfile }).relevant, false);
+
+    // Negative control: the real Dockerfile's single-level `*.js` glob can never
+    // match a directory ancestor of a nested path, so this stay outside.
+    const rootGlob = ["FROM node:22-slim", "COPY --from=builder /app/*.js ./", ""].join("\n");
+    assert.equal(imageSurfaceOf({ changedFiles: ["server/db.js"], dockerfileText: rootGlob }).relevant, false);
+  });
+
   test("Dockerfile wildcards `?` and `[class]` match one non-separator character", () => {
     const dockerfile = [
       "FROM node:22-slim",

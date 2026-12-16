@@ -31,13 +31,21 @@ import { execFile, execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
+import { fileURLToPath } from "node:url";
 import { TASK_FIELDS } from "./tide-task-fields.js";
 
 const execFileAsync = promisify(execFile);
 
+// The ancestry check needs a checkout holding the gitee history. Derive it from
+// this module instead of the host's cwd: callers do not pass repoRoot, and a
+// service/regate process is not guaranteed to start in the repo.
+const DEFAULT_REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
 const OPENSPEC_TIMEOUT_MS = 30_000;
 const OPENSPEC_MAX_BUFFER = 8 * 1024 * 1024;
 const TAIL_CHARS = 400;
+const SNAPSHOT_LIMIT = 20;
+const SNAPSHOT_BASE_RE = /\bsnapshot:\s*paas\s+gitee\/main\s+([0-9a-f]{7,40})\b/i;
 
 /** Keep only the tail of a CLI blob: evidence is a sample, not a transcript. */
 function tail(value, n = TAIL_CHARS) {
@@ -47,6 +55,91 @@ function tail(value, n = TAIL_CHARS) {
 
 function errorText(err) {
   return String(err?.message ?? err ?? "unknown error");
+}
+
+/** The gitee base named by a public snapshot commit's first message line. */
+export function snapshotBaseOf(message) {
+  return String(message ?? "").split("\n")[0].match(SNAPSHOT_BASE_RE)?.[1] ?? null;
+}
+
+/** Parse the `gh api .../commits --jq` tab lines once, for mapping AND ancestry. */
+export function snapshotCommitsOf(stdout) {
+  return String(stdout ?? "")
+    .split("\n")
+    .map((line) => line.split("\t"))
+    .filter(([sha]) => /^[0-9a-f]{40}$/.test(sha ?? ""))
+    .map(([sha, message]) => ({ sha, baseSha: snapshotBaseOf(message), message: message ?? "" }));
+}
+
+/**
+ * Judge CI runs the same way for the card and for a candidate snapshot.
+ * Ancestry passes ALL of the snapshot's runs (no workflow filter): a snapshot's
+ * greenness is its full CI, so a workflow filter would silently shrink the
+ * evidence. The real shape is pinned in tide-gate-probes.ancestry.test.js.
+ */
+export function ciVerdictOfRuns({ runs = [], slug = null } = {}) {
+  const mine = Array.isArray(runs) ? runs : [];
+  if (mine.length === 0) return { status: "unknown", reason: "no CI runs to judge" };
+  const bad = mine.filter((r) => r?.conclusion && r.conclusion !== "success" && r.conclusion !== "skipped");
+  const pending = mine.filter((r) => !r?.conclusion || r?.status !== "completed");
+  const pick = (r) => ({
+    runId: r.databaseId ?? null,
+    url: r.databaseId ? `https://github.com/${slug}/actions/runs/${r.databaseId}` : null,
+    reason: `${r.workflowName ?? r.name ?? "CI"}: ${r.conclusion || r.status}`,
+  });
+  if (bad.length) return { status: "fail", ...pick(bad[0]), failures: bad.map((r) => `${r.workflowName ?? r.name}:${r.conclusion}`) };
+  if (pending.length) return { status: "unknown", reason: `CI still running (${pending.length})`, ...pick(pending[0]) };
+  return { status: "pass", ...pick(mine[0]), runs: mine.length };
+}
+
+/** 0/1 are git's answer; anything else (including a spawn error) is "cannot judge". */
+async function gitIsAncestorOf({ candidate, base, repoRoot, gitExec, git }) {
+  if (!candidate || !base || String(candidate).length < 7 || String(base).length < 7) return null;
+  if (typeof repoRoot !== "string" || repoRoot.trim() === "") return null;
+  try {
+    await gitExec(git, ["-C", repoRoot, "merge-base", "--is-ancestor", String(candidate), String(base)], {
+      timeout: 10_000,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    return true;
+  } catch (err) {
+    if (err?.status === 1 || err?.code === 1) return false;
+    return null;
+  }
+}
+
+/**
+ * After both run paths miss: scan green snapshots and judge pass only when the
+ * card commit is an ancestor of one of their bases. A newer snapshot that
+ * excludes the card is not evidence against an older one that included it —
+ * the spec says "any green baseline", so keep looking.
+ */
+async function ancestryVerdictOf({ candidate, snapshots, listMine, gitExec, git, repoRoot, slug }) {
+  if (!candidate || String(candidate).length < 7) return null;
+  for (const snap of snapshots.slice(0, SNAPSHOT_LIMIT)) {
+    if (!snap.baseSha) continue;
+    // Local git first: a base that does not contain the card can never judge
+    // it, so do not spend a remote run-list call on it (up to SNAPSHOT_LIMIT
+    // sequential gh calls when runs are fetched before ancestry is known).
+    const ancestor = await gitIsAncestorOf({ candidate, base: snap.baseSha, repoRoot, gitExec, git });
+    if (ancestor !== true) continue;
+    let runs;
+    try {
+      runs = await listMine(snap.sha);
+    } catch {
+      continue; // an unreadable CI verdict is not a green snapshot
+    }
+    const verdict = ciVerdictOfRuns({ runs, slug });
+    if (verdict.status !== "pass") continue;
+    if (!runs.some((r) => r?.conclusion === "success")) continue; // skipped-only is not green
+    return { ...verdict, reason: `${verdict.reason} (ancestry: ${String(candidate).slice(0, 9)} ⊆ ${snap.baseSha.slice(0, 9)})` };
+  }
+  return null;
+}
+
+function withResolvedVia(verdict, via) {
+  return { ...verdict, resolvedVia: via };
 }
 
 /**
@@ -375,36 +468,42 @@ export function buildCiNotApplicableProbe({
 // per workflow on its own).
 export const DEFAULT_CI_WORKFLOW = "CI";
 
-export function buildGithubCiProbe({ slug, sha, fallbackSha = null, workflow = DEFAULT_CI_WORKFLOW, gh = "gh", exec = null } = {}) {
+export function buildGithubCiProbe({ slug, sha, fallbackSha = null, workflow = DEFAULT_CI_WORKFLOW, gh = "gh", exec = null, repoRoot = DEFAULT_REPO_ROOT, git = "git", gitExec = execFileAsync } = {}) {
   return async function githubCiProbe() {
-    if (!slug || !sha) return { status: "unknown", reason: "repo slug or commit sha not provided for CI probe" };
+    if (!slug || !sha) return { status: "unknown", reason: "repo slug or commit sha not provided for CI probe", resolvedVia: null };
     const run = exec ?? promisify(execFile);
+    let resolvedVia = null;
+    let relation;
+    let base;
+    const judged = String(sha);
     // `gh run list --commit` matches the FULL 40-char sha only; a short sha (from
     // the task card) returns []. Resolve it first when we were handed a short one.
     let full = String(sha);
-    // A gitee-side baseSha does not exist in the public mirror at all — CI runs
-    // on the SNAPSHOT commit, whose message names its gitee base ("snapshot:
-    // paas gitee/main <sha>"). Map through that before giving up (measured
-    // 2026-12-11: ready tasks carry private-repo shas, so ci was unfetchable).
     // Map a gitee-side sha (a task baseSha, or a repo's gitee/main) to the
     // public SNAPSHOT commit that names it, via the commit message. Returns the
     // 40-char snapshot sha or null. Commit messages carry 7-char gitee shas; task
-    // cards carry 9-40 — match both prefixes.
-    const mapThroughSnapshot = async (candidate) => {
+    // cards carry 9-40 — match both prefixes. The SAME snapshot list also feeds
+    // the ancestry fallback below, so no second API shape is invented.
+    let snapshots = [];
+    try {
+      // jq needs ESCAPED \t and \n inside its string literal — a real tab or
+      // newline (what a plain JS "\t" becomes) makes jq reject the program,
+      // and the catch below would silently eat the whole mapping.
+      const jqProgram = '.[] | "\\(.sha)\\t\\(.commit.message | split("\\n")[0])"';
+      const { stdout: snapOut } = await run(gh, ["api", `repos/${slug}/commits?per_page=60`, "--jq", jqProgram], { timeout: 30_000, maxBuffer: 8 << 20 });
+      snapshots = snapshotCommitsOf(snapOut);
+    } catch { /* no snapshot list: mapping and ancestry both stay honest */ }
+    const mapThroughSnapshot = (candidate) => {
       if (String(candidate).length < 7) return null;
-      try {
-        // jq needs ESCAPED \t and \n inside its string literal — a real tab or
-        // newline (what a plain JS "\t" becomes) makes jq reject the program,
-        // and the catch below would silently eat the whole mapping.
-        const jqProgram = '.[] | "\\(.sha)\\t\\(.commit.message | split("\\n")[0])"';
-        const { stdout: snapOut } = await run(gh, ["api", `repos/${slug}/commits?per_page=60`, "--jq", jqProgram], { timeout: 30_000, maxBuffer: 8 << 20 });
-        const prefixes = [String(candidate).slice(0, 9), String(candidate).slice(0, 7)];
-        const hit = String(snapOut ?? "").split("\n").map((l) => l.split("\t")).find(([, msg]) => msg && prefixes.some((pfx) => msg.includes(pfx)));
-        return hit && /^[0-9a-f]{40}$/.test(hit[0]) ? hit[0] : null;
-      } catch { return null; }
+      const prefixes = [String(candidate).slice(0, 9), String(candidate).slice(0, 7)];
+      const hit = snapshots.find(({ message }) => message && prefixes.some((pfx) => message.includes(pfx)));
+      return hit?.sha ?? null;
     };
-    const mapped = await mapThroughSnapshot(full);
-    if (mapped) full = mapped;
+    const mapped = mapThroughSnapshot(full);
+    if (mapped) {
+      full = mapped;
+      resolvedVia = "snapshot-message";
+    }
     // Resolve a short sha to its full 40 onto the public mirror. A worktree HEAD
     // that was never pushed does NOT resolve here — that is the electrify 4.x
     // gap, and it must fall THROUGH to the pushed-base fallback below, not
@@ -420,20 +519,30 @@ export function buildGithubCiProbe({ slug, sha, fallbackSha = null, workflow = D
         resolveError = `cannot resolve commit ${String(sha).slice(0, 9)}: ${String(err?.message ?? err).slice(0, 120)}`;
       }
     }
-    if (resolveError && !fallbackSha) return { status: "unknown", reason: resolveError };
-    const listMine = async (commit) => {
+    // A resolve error used to return `unknown` here (before the ancestry
+    // fallback below), which skipped the very judge this change exists to add:
+    // an unpushed worktree's short sha cannot be resolved on the mirror, yet
+    // local git can still prove it is an ancestor of a green snapshot base.
+    // Keep the error for the final unknown; let ancestry judge first.
+    const listMine = async (commit, { allRuns = false } = {}) => {
       const args = ["run", "list", "--repo", slug, "--commit", commit, "--limit", "20", "--json", "name,status,conclusion,workflowName,databaseId,headSha"];
       const { stdout } = await run(gh, args, { timeout: 30_000, maxBuffer: 8 << 20 });
       let runs;
       try { runs = JSON.parse(stdout || "[]"); } catch { runs = []; }
-      return runs.filter((r) => !workflow || (r.workflowName === workflow || (r.name && r.name.includes(workflow))));
+      if (!Array.isArray(runs)) return [];
+      // Preserve the caller's workflow filter on the card path (spec: main path
+      // unchanged); ancestry asks for allRuns to judge the snapshot's full CI.
+      if (allRuns || !workflow) return runs;
+      return runs.filter((r) => r.workflowName === workflow || (r.name && r.name.includes(workflow)));
     };
     let mine = [];
     if (!resolveError) {
       try {
         mine = await listMine(full);
       } catch (err) {
-        if (!fallbackSha) return { status: "unknown", reason: `gh run list failed: ${String(err?.message ?? err).slice(0, 160)}` };
+        // A failed list on the card's own commit must NOT short-circuit the
+        // ancestry fallback: snapshot runs are fetched separately and may still
+        // prove this card green. Keep the error for the final unknown instead.
         resolveError = `gh run list failed: ${String(err?.message ?? err).slice(0, 160)}`;
       }
     }
@@ -445,26 +554,44 @@ export function buildGithubCiProbe({ slug, sha, fallbackSha = null, workflow = D
     // snapshot) instead — a green there means the code the task branched from
     // passed CI. Only a run we actually read becomes a verdict.
     if (mine.length === 0 && fallbackSha && String(fallbackSha) !== full) {
-      const mappedFallback = await mapThroughSnapshot(fallbackSha);
+      const mappedFallback = mapThroughSnapshot(fallbackSha);
       const fallbackFull = mappedFallback ?? String(fallbackSha);
       try {
         const fbMine = await listMine(fallbackFull);
         if (fbMine.length > 0) {
           mine = fbMine;
           full = fallbackFull;
+          base = String(fallbackSha);
+          relation = "branch_point";
+          resolvedVia = mappedFallback ? "snapshot-message" : null;
         }
       } catch { /* fallback is best-effort; stay unknown below */ }
     }
     if (mine.length === 0) {
-      if (resolveError) return { status: "unknown", reason: resolveError };
-      return { status: "unknown", reason: `no CI run for commit ${full.slice(0, 9)} yet${fallbackSha ? ` (nor for its pushed base ${String(fallbackSha).slice(0, 9)})` : ""}` };
+      const ancestry = await ancestryVerdictOf({
+        candidate: String(sha),
+        snapshots,
+        listMine: (commit) => listMine(commit, { allRuns: true }),
+        gitExec, git, repoRoot, slug,
+      });
+      if (ancestry) {
+        const a = withResolvedVia(ancestry, "ancestry");
+        return { ...a, relation, base, judged, snapshotPin: relation === "branch_point" ? { snapshotSha: full, snapshotBaseSha: base, judgedSha: judged, relation } : null };
+      }
+      if (resolveError) return { status: "unknown", reason: resolveError, resolvedVia, relation, base, judged, snapshotPin: null };
+      return {
+        status: "unknown",
+        reason: `no CI run for commit ${full.slice(0, 9)} yet${fallbackSha ? ` (nor for its pushed base ${String(fallbackSha).slice(0, 9)})` : ""}`,
+        resolvedVia,
+        relation,
+        base,
+        judged,
+        snapshotPin: null,
+      };
     }
-    const bad = mine.filter((r) => r.conclusion && r.conclusion !== "success" && r.conclusion !== "skipped");
-    const pending = mine.filter((r) => !r.conclusion || r.status !== "completed");
-    const pick = (r) => ({ runId: r.databaseId ?? null, url: r.databaseId ? `https://github.com/${slug}/actions/runs/${r.databaseId}` : null, reason: `${r.workflowName ?? r.name ?? "CI"}: ${r.conclusion || r.status}` });
-    if (bad.length) return { status: "fail", ...pick(bad[0]), failures: bad.map((r) => `${r.workflowName ?? r.name}:${r.conclusion}`) };
-    if (pending.length) return { status: "unknown", reason: `CI still running (${pending.length})`, ...pick(pending[0]) };
-    return { status: "pass", ...pick(mine[0]), runs: mine.length };
+    const verdict = withResolvedVia(ciVerdictOfRuns({ runs: mine, slug }), resolvedVia);
+    const snapshotPin = relation === "branch_point" ? { snapshotSha: full, snapshotBaseSha: base, judgedSha: judged, relation } : null;
+    return { ...verdict, relation, base, judged, snapshotPin };
   };
 }
 

@@ -304,7 +304,19 @@ function globToRegExp(pattern) {
 function matchesSource(file, source) {
   if (source === ".") return true; // whole build context — fail closed
   if (source.includes("*") || source.includes("?") || source.includes("[")) {
-    return globToRegExp(source).test(file);
+    const re = globToRegExp(source);
+    if (re.test(file)) return true;
+    // A glob can match a DIRECTORY (`COPY /app/server/* ./` matches `server/deep`),
+    // and Docker copies matched directories recursively (BuildKit matches with
+    // patternmatcher.MatchesOrParentMatches). Testing only the full file path
+    // missed every descendant of a glob-matched directory — the same silent false
+    // negative as the `--chown` trap in a directory-glob costume. Check ancestors.
+    let slash = file.lastIndexOf("/");
+    while (slash > 0) {
+      if (re.test(file.slice(0, slash))) return true;
+      slash = file.lastIndexOf("/", slash - 1);
+    }
+    return false;
   }
   return file === source || file.startsWith(`${source}/`);
 }
