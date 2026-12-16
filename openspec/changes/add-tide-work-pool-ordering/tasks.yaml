@@ -28,7 +28,7 @@ tasks:
     acceptance:
       - id: pool-tests-green
         kind: command-succeeds
-        command: node --test scripts/test-tide-pool.mjs
+        command: node --test lib/task-pool.test.mjs scripts/tide-pool-shadow-compare.test.mjs
       - id: shard-coverage-green
         kind: command-succeeds
         command: node --test scripts/test-unit-shard-coverage.mjs
@@ -123,13 +123,13 @@ tasks:
     acceptance:
       - id: pool-and-drive-suites-green
         kind: command-succeeds
-        command: node --test scripts/test-tide-pool.mjs
+        command: node --test lib/task-pool.test.mjs scripts/tide-pool-shadow-compare.test.mjs
       - id: spec-requirements-present
         kind: command-succeeds
         command: node -e "const s=require('fs').readFileSync('openspec/changes/add-tide-work-pool-ordering/specs/tide-work-pool/spec.md','utf8');const req=(s.match(/^### Requirement:/gm)||[]).length;const sc=(s.match(/^#### Scenario:/gm)||[]).length;if(req<6)throw new Error('expected >=6 requirements, got '+req);if(sc<req)throw new Error('every requirement needs >=1 scenario')"
       - id: both-negative-controls-present
         kind: command-succeeds
-        command: node -e "const t=require('fs').readFileSync('scripts/test-tide-pool.mjs','utf8');for(const k of ['list --wave','MODE_RANK'])if(!t.includes(k))throw new Error('missing negative control '+k)"
+        command: node -e "const fs=require('fs');const a=fs.readFileSync('scripts/test-tide-drive.mjs','utf8');const b=fs.readFileSync('scripts/tide.test.mjs','utf8');if(!a.includes('MODE_RANK'))throw new Error('missing negative control MODE_RANK (test-tide-drive)');if(!b.includes('list --wave'))throw new Error('missing negative control list --wave (tide.test)')"
     cls: codeable
 
   - id: "5.2"
