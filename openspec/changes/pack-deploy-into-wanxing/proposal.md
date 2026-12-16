@@ -1,49 +1,56 @@
 ---
 story: none
-story_exempt_reason: "机制面：pack 部署通道的能力归属与迁移（不产出用户可感知的产品故事；产品故事由各 pack 自身承接）"
+story_exempt_reason: "机制面：产品架构的层次划分（runtime 层 vs 业务层）与能力归属，不产出用户可感知的产品故事；各层产品故事由对应域蓝图承接"
 ---
 
-# Proposal: pack-deploy-into-wanxing — facet 的所有 pack 都能部署到萬星；通用部署能力迁入 facet
+# Proposal: pack-deploy-into-wanxing — 层次归位：萬星是 runtime 层，facet 是业务/通用能力层
 
-## Why（用户 2026-12-16 架构裁决）
+## Why（用户 2026-12-16 架构裁决，二次修正）
 
-「facet 的所有 packs 都能很好的部署在萬星，萬星的很多能力应该转移到 facet 了，
-按照现在的产品架构」
+原文：「我的意思是**萬星的定位应该是多 agent 协同的云端基础设施，比如 runtime 等。
+业务层的能力其实是 facet 的，通用能力层**」
 
-现状取证：
-- `openspec/specs/principal-facade/spec.md:6` 已写明目标架构：「以 pack 形态经谦面
-  发布、经萬星部署对外可达」；`packs/finddata-facade` 与 `packs/facade-builder` 已带
-  `facade` 块——**声明面在 facet，部署实现却整个在萬星**。
-- 萬星侧：`fd-wanxing/services/wanxing-facade/deploy-preflight.js`（部署前置校验：
-  harness 集合/model 解析/凭据车道协议）、`store.js`（80KB 部署记录与生命周期）、
-  `lifecycle.js`、`cluster.js`（驻留管理）——都是**通用部署能力**，按当前架构
-  应归 facet（谦面是「组件与运行时分发面」；萬星是「对外售卖与计量门面」）。
-- facet 侧已有 `lib/agent-serving.js`（工具面推导、技能令牌、端口分配、密钥边界）
-  与 `lib/adoption.js`——**接收面已就位，缺的是把部署通道搬过来的 spec 与实现**。
+这是对前一轮（把部署校验/部署记录划给 facet、驻留管理留萬星）的**层次化修正**：
+上一轮按「功能职责」分，用户指出应按**层次**分——
+
+| 层 | 归属 | 内容 |
+|---|---|---|
+| **runtime 层** | **萬星** | 多 agent 协同的云端基础设施：harness runtime（dsh/acp/…）、驻留与调度、工作槽、集群与节点、会话生命周期、计量计费与门面鉴权 |
+| **业务 / 通用能力层** | **facet** | pack（技能+persona+MCP 引用+服务契约）、MCP 服务目录与分发、业务能力域、蓝图层、各条产品线（识律/柏讯/智语/…）的领域逻辑 |
+
+CONTEXT.md 的权威定义与之吻合：
+- 萬星 = 「agents 的运行管理层：对常驻与短期的 agents 的监控与管理，底座不止 dsh、覆盖主流 harness」
+- 谦面 = 「功能集与 MCP 服务经它发布、流转到壹座与其他编辑器」（业务层）
+
+现状断层（取证）：萬星侧 `services/wanxing-facade/` 里混着两层的东西——
+`cluster.js`/`lifecycle.js`/`core.js` 是 runtime 层（对），但 `deploy-preflight.js`
+（harness/model/凭据校验的是 **pack 声明**）、`store.js` 的部署记录与 pack 版本
+管理、`curation-overrides.json`（业务策展）是业务层，按层次归 facet。
 
 ## What Changes
 
-1. **定义 pack→萬星 的部署契约**（本 change 的 spec delta）：facet 侧声明一个 pack
-   可被部署到哪些宿主（萬星门面 / 壹座 cell / 本地），每个宿主的必填参数与产物形状；
-   缺省宿主与回退。
-2. **通用部署能力的归属划分**（迁移清单，本 change 只立契约不搬代码）：
-   | 能力 | 现所在 | 目标 | 理由 |
-   |---|---|---|---|
-   | 部署前置校验（harness/model/凭据车道） | 萬星 deploy-preflight.js | facet | 校验的是 pack 声明，pack 归 facet |
-   | 部署记录与生命周期 | 萬星 store.js | facet | 记录的是 pack 部署，不是计费 |
-   | 驻留与集群管理 | 萬星 cluster.js | 萬星（保留） | 宿主机管理是萬星职责 |
-   | 计量/计费/门面鉴权 | 萬星 facade | 萬星（保留） | 售卖与结算是萬星职责 |
-3. **所有 pack 可部署**：验证 14 个在册 pack 都能声明可部署宿主；不可部署的要给出
-   具名理由（如纯显示态壳）。
+1. **确立两层的边界契约**：runtime 层（萬星）只认「agent 运行单元」这一个抽象；
+   业务层（facet）拥有 pack 的声明、校验、版本与策展。跨层接口 = facet 把「一个
+   已校验的部署单元」交给萬星，萬星只负责把它跑起来并计量。
+2. **归位清单**（本 change 只立契约，跨仓迁移每项后续一个 change）：
+   | 现位于萬星 | 层次 | 目标 |
+   |---|---|---|
+   | deploy-preflight.js（harness/model/凭据校验） | 业务（校验 pack 声明）| facet |
+   | store.js 的 pack 版本/部署记录 | 业务 | facet |
+   | curation-overrides.json（策展） | 业务 | facet |
+   | cluster.js / lifecycle.js / 驻留调度 | **runtime** | 萬星（保留） |
+   | 计量/计费/门面鉴权/调用键 | **runtime** | 萬星（保留） |
+3. **每个 pack 声明其 runtime 需求**：pack manifest 可声明 `runtime: { harness, model, resources }`，
+   由 facet 校验完备性后交萬星执行——这是两层之间唯一的数据契约。
 
 ## 判据（负例自证）
 
-- 部署契约校验器：给定一个 pack manifest，返回其可部署宿主清单；缺必填参数即拒并
-  点名（负例：缺 harness 声明 → 红）。
-- 迁移清单可机检：`grep` 确认上面「迁入 facet」的两项在 facet 侧有对应目标模块或
-  spec 条目（负例：目标模块不存在 → 红）。
+- 边界校验器：给定 facet 侧一个 pack 的 runtime 声明，缺必填（harness/model）即拒并
+  点名；给定萬星侧一个运行单元，其来源必须是「已由 facet 校验的部署单元」（负例：
+  直接塞一个未校验 pack → 红）。
+- 归位清单可机检：`grep` 确认「迁入 facet」三项在 facet 侧有目标模块/spec 条目。
 
 ## 不做
 
-- 本 change 不搬代码（跨仓迁移由后续实现卡按清单做，每项一个 change）
-- 不动萬星的计费/门面逻辑
+- 本 change 不搬代码（跨仓迁移每项一个 change）
+- 不动萬星的 runtime 层（cluster/lifecycle/计量）

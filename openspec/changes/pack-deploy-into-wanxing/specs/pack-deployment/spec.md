@@ -2,24 +2,27 @@
 
 ## ADDED Requirements
 
-### Requirement: 每个 pack 声明其可部署宿主
+### Requirement: 两层边界——萬星 owns runtime，facet owns business capability
 
-pack manifest SHALL 能声明可部署的宿主集合（`wanxing` / `yizuo-cell` / `local`）；
-未声明的 pack MUST 被部署契约校验器以具名理由拒绝，MUST NOT 静默当作可部署。
+萬星 SHALL 只承担 runtime 层职责（agent 运行、驻留调度、集群、会话生命周期、
+计量计费、门面鉴权）；facet SHALL 承担业务与通用能力层职责（pack 声明/校验/版本/
+策展、MCP 目录与分发、领域逻辑）。MUST NOT 出现「业务能力实现住在萬星」或
+「runtime 能力要求 facet 理解宿主细节」的跨层泄漏。
 
-#### Scenario: 声明的宿主可查
-- **WHEN** 校验器读取一个 pack manifest
-- **THEN** 返回其可部署宿主清单（空清单 + 具名理由也算合规回答）
+#### Scenario: pack 声明 runtime 需求而非宿主细节
+- **WHEN** 一个 pack 要部署到萬星
+- **THEN** 它声明 runtime 需求（harness/model/资源），facet 校验完备后交萬星执行；
+  pack MUST NOT 声明萬星的集群/节点/槽位细节
 
-#### Scenario: 缺必填参数即拒
-- **WHEN** 某 pack 声明部署到 wanxing 但未声明 harness 或 model
-- **THEN** 校验器拒绝并点名缺失字段
+#### Scenario: 萬星只跑已校验的部署单元
+- **WHEN** 萬星收到一个运行请求
+- **THEN** 其来源必须是 facet 已校验的部署单元（带校验戳）；未校验的请求被拒并具名
 
-### Requirement: 部署通用能力归 facet，售卖与宿主管理归萬星
+### Requirement: 业务层的 pack 资产归 facet
 
-部署前置校验与部署记录 SHALL 归 facet（pack 声明与部署记录是 pack 面的事实）；
-驻留集群管理与计量计费 SHALL 留在萬星（宿主与售卖是萬星面的事实）。划分 MUST 可机检。
+pack 的版本、部署记录与策展 SHALL 存在 facet 侧；萬星只持有「运行单元」与
+「计量记录」，MUST NOT 持有 pack 的策展与版本真相。
 
-#### Scenario: 划分有对应模块
-- **WHEN** 检查迁移清单中的「迁入 facet」项
-- **THEN** facet 侧存在对应目标模块或 spec 条目；缺失即判红
+#### Scenario: 部署记录归属可分辨
+- **WHEN** 查一个 pack 的历史部署
+- **THEN** 版本与策展事实来自 facet，运行状态与用量来自萬星，两边不各自为真相
