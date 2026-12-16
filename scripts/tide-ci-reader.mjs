@@ -21,7 +21,7 @@
 // 2 = could not judge (no snapshot, gh failure) — never a silent green.
 
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, realpathSync, writeFileSync, mkdirSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, writeFileSync, mkdirSync, rmSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
@@ -740,5 +740,31 @@ function main() {
 // CI 上 gh 无 GH_TOKEN 直接炸（snapshot 223d538a5 shard 7 实证），本地有登录态
 // 所以恒绿。同族第三例（前两例：configure/connect 惰性化）。
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
-  process.exitCode = main();
+  // 单实例锁（2026-12-16 实测 8 个 reader 叠跑）：launchd 每 180s 触发，而一轮
+  // 判 40 张卡要 5+ 分钟——上一轮没完下一轮又起，两轮同时 readState/writeState
+  // 会互相覆盖 processed（同批卡重复判、done 标记丢失）。用 mkdir 原子占锁；
+  // 持锁进程 pid 死了（崩溃）或龄期超 30 分钟视为陈旧，可抢占。
+  const LOCK = path.join(path.dirname(STATE), "ci-reader.lock");
+  const stale = (() => {
+    try {
+      const pid = Number(readFileSync(path.join(LOCK, "pid"), "utf8").trim());
+      if (!pid) return true;
+      process.kill(pid, 0); // throws when gone
+      const age = Date.now() - statSync(LOCK).mtimeMs;
+      return age > 30 * 60_000;
+    } catch { return true; }
+  })();
+  if (stale) { try { rmSync(LOCK, { recursive: true, force: true }); } catch { /* best effort */ } }
+  try {
+    mkdirSync(LOCK);
+    writeFileSync(path.join(LOCK, "pid"), String(process.pid));
+  } catch {
+    console.log("tide-ci-reader: another round is running — this tick skips");
+    process.exit(0);
+  }
+  try {
+    process.exitCode = main();
+  } finally {
+    try { rmSync(LOCK, { recursive: true, force: true }); } catch { /* best effort */ }
+  }
 }
