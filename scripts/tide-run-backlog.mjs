@@ -88,7 +88,6 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { classifyOpenTasks } from "./tide-task-classify.mjs";
 import { assertRepoDispatchable } from "./tide-repo-inflight.mjs";
-import { parseChangeStoryDeclaration } from "../lib/blueprint-rules.js";
 // The task plan (tasks.yaml) contract: one validator shared with the tests, plus
 // the card-spec mapping (plan task id → `bl-<change>--<id>`).
 import {
@@ -113,19 +112,11 @@ import { rolePreferenceFor } from "./lib/role-preference.mjs";
 // 可 node --test；本脚本只做「读本卡事件 → 换 --harness → 落 task.harness_escalated」。
 import {
   DEFAULT_ESCALATION_THRESHOLD,
-  ESCALATE_TO,
   ESCALATE_VIA,
-  convergenceReasonsOf,
   decideCardHarness,
-  escalateEvent,
   escalationFor,
   recordEscalationEvent,
-  shouldEmitEscalation,
-  trailingNoDeliverableStreak,
 } from "../lib/no-deliverable-escalation.js";
-// harness 忙闲感知（tide-harness-busy-fallback A）：读数/偏置是纯函数（lib），
-// 本脚本只做「派发前吃一次健康读数 → 卡的 tiered 回落路径被偏置」。
-import { BUSY_HARNESS, FAST_HARNESS, harnessHealthOf, preferHarness, busyTimeoutRateFromEnv } from "../lib/harness-health.js";
 // The wave's env-gated tail list outlives the wave: exported at close time into
 // the ledger face so `tide env-round --tails` can answer "what is still owed?"
 // without reading a closed run's log (tide-env-gated-round 2.1).
@@ -158,34 +149,9 @@ import {
   segmentResidentEnabled,
   segmentWorkerExitActions,
 } from "../lib/segment-worker.js";
-// 先验注入（tide-card-context-priming 1.1）：检索逻辑在 lib 里（纯函数可 node --test），
-// 这里只做「构造卡 prompt → 拼先验块」；TIDE_CONTEXT_PRIMING=0 字节等价回滚，
-// 库缺位具名日志 context_primer_library_missing 不阻断派发。
-import { primeContext, buildPrimedPrompt, knowledgePathsForRole } from "../lib/context-priming.js";
-// 岗位独立记忆令牌（tide-role-memory-scope 1.3）：回滚开关与环境变量名与
-// memory-scope 同一份（第二真源会漂）。
-import { MEMORY_SCOPE_ENV_FLAG } from "../lib/memory-scope.js";
 // 交付即推（tide-delivery-pushes-lane-branch 1.1）：交付提交落盘后把 lane 分支
 // 推到 origin 并用 ls-remote 复核；失败只记事件、不阻断（ci 面保持 unknown）。
 import { pushDeliveredBranch } from "../lib/delivery-push.js";
-// 交付前滚到 main（tide-lane-delivery-lands-on-main 1.1）：cherry-pick 交付
-// 提交到 main，让 CI 看见；冲突写事件，有界重试，禁 force。
-import { isLandingEnabled, landDelivery } from "../lib/delivery-land.js";
-// 审核/验证轮的写面污染探针（tide-role-write-face-lockdown 2.3）：判定本身是
-// 纯函数（server/tide-write-face.js，卡 2.1），台账改判在 lib/wave-ledger.js
-// （卡 2.2，main() 里动态 import）。本脚本只负责两件事：轮前/轮后各取一次真
-// 快照，以及把 fail 的判定翻成「这轮不提交 + 台账作废」。
-//
-// 边界写在 import 处防下一次误读（design D1/D4/D5）：它不是沙箱——同 UID 进程
-// 永远能写，只读副本也不是边界。它做的是让「写了」无法变成「通过」：F19 的伤害
-// 面是审核结论被写面污染，不是文件被写坏。
-import {
-  judgeWriteFacePollution,
-  writeFaceProbeEnabled,
-  writeFaceRoleKey,
-  WRITE_FACE_POLLUTED_REASON,
-  WRITE_FACE_PROBE_ENV,
-} from "../server/tide-write-face.js";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -250,112 +216,257 @@ export function readDirtyEntries(cwd, exec = execFileSync) {
   return parsePorcelainZ(raw);
 }
 
-// ── 审核/验证轮写面探针的收集器侧（tide-role-write-face-lockdown 2.3）────────
+// ── 交付可达性（tide-deliverable-must-be-reachable / spec: tide-deliverable-reachability）──
 //
-// 判定是纯函数（server/tide-write-face.js::judgeWriteFacePollution，卡 2.1）；
-// 这里只做收集器必须做的两件事：**轮前/轮后各取一次真快照**，以及把 fail 的
-// 判定翻成台账上的作废（lib/wave-ledger.js::refuseTaskForWriteFacePollution，
-// 卡 2.2）并跳过本轮交付提交。
-//
-// 三条纪律（design D2/D3）：
-// - 轮开始快照紧贴 dispatchTask 之前取，**不复用** per-run baseline：同一 run
-//   里 implement 卡留下的、不在其白名单的残余会被错算到 review 头上。
-// - 读不到 git（没有 worktree / git 不可用）→ `files: null`，判成 unknown，
-//   卡留 ready 并打日志——判不了不是判过。
-// - 判据读的是这一轮的净值：agent 写了又还原 = 零，不追。
+// 「有脏文件」≠「已交付」：临时/detached worktree 被回收后，只活在工作区的交付
+// 蒸发——collector 明确拒绝 detached HEAD 提交（见 commitDelivery 的 detached_head
+// 分支）。判 observed 之前必须证明交付落在**可达面**：worktree HEAD 挂在持久 ref
+// （lane drive/*、集成线、任一本地/远端跟踪 ref），collector 才能把脏文件收进去；
+// 或文件本身已在某个 ref 的 tree 里（`git cat-file -e <ref>:<path>` 命中）。
+// 两者都不成立 = 幽灵交付 → `deliverable_unreachable` 并点名文件。
 
-/**
- * 读 worktree 的 HEAD 与脏文件。**任一面读不到就是 `null`，不是空数组**——
- * 混成一个空数组，等于让「读不到 git」静默变成「干净」（judge 的 unknown 态
- * 就靠这个区别成立）。
- */
-export function readWriteFaceSnapshot(cwd, exec = execFileSync) {
-  if (typeof cwd !== "string" || !cwd) return { head: null, files: null };
-  // GIT_DIR / GIT_WORK_TREE 污染（commitDelivery 那条病历）会让读面读到别的树：
-  // 判据读错树比读不到更坏——每一条 git 调用都走洗过的 env。
-  const env = (() => {
-    const e = { ...process.env };
-    for (const k of Object.keys(e)) if (k.startsWith("GIT_")) delete e[k];
-    return e;
-  })();
-  const run = (args) => exec("git", ["-C", cwd, ...args], {
-    encoding: "utf8",
-    maxBuffer: 16 * 1024 * 1024,
-    env,
-  });
-  let head = null;
+/** 列举可达 ref 名。注入 exec 以便用真实形状的样本做红绿对拍。 */
+export function reachableRefNames({ cwd, baseSha = null, exec = execFileSync, timeoutMs = 20_000, onError = null } = {}) {
+  if (!cwd || typeof cwd !== "string") return [];
+  const git = (args) => String(exec("git", ["-C", cwd, ...args], {
+    encoding: "utf8", timeout: timeoutMs, stdio: ["ignore", "pipe", "ignore"],
+  }) ?? "");
+  const refs = new Set();
+  // 全部本地分支与远端跟踪分支：lane drive/*、集成线、baseSha 之后的 ref 都在这里。
   try {
-    const out = String(run(["rev-parse", "HEAD"]) ?? "").trim();
-    head = out || null;
-  } catch { head = null; }
-  let files = null;
+    for (const line of git(["for-each-ref", "--format=%(refname)", "refs/heads/", "refs/remotes/"]).split("\n")) {
+      const ref = line.trim();
+      if (ref) refs.add(ref);
+    }
+  } catch (e) { if (onError) onError(e); /* 读不到 ref 面 = 没有任何可达 ref */ }
+  return [...refs];
+}
+
+/**
+ * worktree HEAD 挂着的持久 ref 全名（`refs/heads/drive/...` 等）；detached HEAD
+ * （临时 worktree 的典型形态）返回 null——collector 无法从这里落交付提交。
+ * `symbolic-ref -q` 只在 detached 时以 1 退出；其余失败（锁/超时/非仓库）是
+ * 读失败，经 onError 上报——折叠成 detached 会把 lane 上的真交付判成幽灵。
+ */
+function readHeadRef({ cwd, exec, timeoutMs, onError = null }) {
+  if (!cwd || typeof cwd !== "string") return null;
   try {
-    // 与交付提交共用一个解析器（`-z`）：不带 `-z` 时非 ASCII 路径会被转义，
-    // 白名单与 notes 前缀比对就永不相等（本仓路径全是中文场景）。
-    files = parsePorcelainZ(run(["status", "--porcelain=v1", "-z", "--untracked-files=all"]))
-      .map((e) => e.file);
-  } catch { files = null; }
-  return { head, files };
+    const out = String(exec("git", ["-C", cwd, "symbolic-ref", "-q", "HEAD"], {
+      encoding: "utf8", timeout: timeoutMs, stdio: ["ignore", "pipe", "ignore"],
+    }) ?? "").trim();
+    return out || null;
+  } catch (e) {
+    if (e?.status !== 1 && onError) onError(e);
+    return null;
+  }
+}
+
+export function worktreeHeadRef({ cwd, exec = execFileSync, timeoutMs = 20_000 } = {}) {
+  return readHeadRef({ cwd, exec, timeoutMs });
 }
 
 /**
- * 轮前/轮后快照 → 判定。快照缺席时按「读不到」传下去（`files: null`），
- * 让 judge 自己答 unknown，而不是在这里替它编一个空列表。
+ * 判一组交付文件是否落在可达面（纯 git 读，不写）。
+ * 返回 { reachable, unreachable, refs, headRef, attached }：
+ *   - headRef：HEAD 指向的 ref；attached = headRef 是上面的持久 ref 之一
+ *   - reachable[]：attached（collector 可收脏文件）或文件已在任一 ref tree 里
+ *   - unreachable[]：两方面都不成立的文件（幽灵交付）
+ * `exec` 可注入：批量 `git cat-file --batch-check` 回答每个 `<ref>:<path>`。
  */
-export function judgeRoundWriteFace({ role = null, change = null, start = null, end = null } = {}) {
-  const before = start && typeof start === "object" ? start : null;
-  const after = end && typeof end === "object" ? end : null;
-  return judgeWriteFacePollution({
-    role,
-    change,
-    pollutedFiles: Array.isArray(after?.files) ? after.files : null,
-    baselineFiles: Array.isArray(before?.files) ? before.files : null,
-    headBefore: before?.head ?? null,
-    headAfter: after?.head ?? null,
-  });
+export function checkDeliverableReachability({ cwd, files = [], baseSha = null, commits = null, exec = execFileSync, timeoutMs = 20_000 } = {}) {
+  // 读失败与「真实不可达」必须分开：锁竞争/超时让 git 抛错时，refs 会是空集，
+  // 若据此判 unreachable=all，会把真交付误判成幽灵。标记 unknown 让上层降级开放。
+  let unknown = false;
+  const flagUnknown = () => { unknown = true; };
+  // 单文件 hash-object 读失败不能掩盖同批次里真正不可达的另一个文件。只有
+  // 全局读失败（ref 枚举 / 批量 cat-file / symbolic-ref / --contains）才让
+  // 整个可达面不可判，整体放行；单文件抖动只放行那一个文件。
+  let globalReadOk = true;
+  const unknownFiles = new Set();
+  const failGlobal = () => { unknown = true; globalReadOk = false; };
+  const refs = reachableRefNames({ cwd, baseSha, exec, timeoutMs, onError: failGlobal });
+  const headRef = readHeadRef({ cwd, exec, timeoutMs, onError: failGlobal });
+  const attached = typeof headRef === "string" && refs.includes(headRef);
+  // commit-only 幽灵：probeDeliverable 在 commits>0 时即便 files=[] 也判 observed
+  // （server/tide-convergence.js）。白名单外的提交不进 files，旧门只看 files →
+  // 空数组直接放行。worker 在 detached 临时树提交、HEAD 不挂任何 ref 时，字节
+  // 随临时树蒸发（collector 的 detached_head 分支拒收），必须同样拒绝。
+  // `git for-each-ref --contains HEAD` 回答 HEAD 提交是否落在任一持久 ref 上。
+  // attached 的 worktree 天然可达（collector 会把提交落进该 ref），无需再问。
+  let commitsUnreachable = false;
+  let reachableCommits = null;
+  if (!attached && Number.isFinite(commits) && commits > 0) {
+    try {
+      const containing = String(exec("git", ["-C", cwd, "for-each-ref", "--format=%(refname)", "--contains", "HEAD", "refs/heads/", "refs/remotes/"], {
+        encoding: "utf8", timeout: timeoutMs, stdio: ["ignore", "pipe", "ignore"],
+      }) ?? "").split("\n").map((s) => s.trim()).filter(Boolean);
+      reachableCommits = containing;
+      commitsUnreachable = containing.length === 0;
+    } catch { failGlobal(); /* contains 读失败 = unknown，不折叠成幽灵 */ }
+  }
+  const fileList = Array.isArray(files) ? files.filter((f) => typeof f === "string" && f.trim()) : [];
+  if (fileList.length === 0) return { reachable: [], unreachable: [], refs, headRef, attached, unknown, globalReadOk, unknownFiles: [...unknownFiles], commitsUnreachable, reachableCommits };
+  // An attached worktree IS reachable — the collector commits its dirty files
+  // into that lane ref after the gate. Only a detached worktree needs the
+  // file-level proof that the delivered BYTES already live on some ref: a path
+  // existing in an old ref only proves the OLD file was there (cat-file -e
+  // README.md hits the pre-edit blob), so existence is followed by content
+  // equality. Content is compared by blob hash, not `git diff --quiet <ref> --
+  // <path>`: for an UNTRACKED file (the normal shape of a fresh delivery in a
+  // temp worktree) diff always reports a difference even when the bytes equal
+  // the ref's blob — that false negative re-dispatches a delivered round forever.
+  const found = new Set();
+  if (!attached) {
+    const specs = [];
+    for (const file of fileList) for (const ref of refs) specs.push({ file, ref, spec: `${ref}:${file}` });
+    const refsWithPath = new Map(); // file -> [{ ref, oid }]
+    if (specs.length > 0) {
+      try {
+        const out = String(exec("git", ["-C", cwd, "cat-file", "--batch-check"], {
+          input: `${specs.map((s) => s.spec).join("\n")}\n`,
+          encoding: "utf8",
+          timeout: timeoutMs,
+          maxBuffer: 64 * 1024 * 1024,
+        }) ?? "");
+        const lines = out.split("\n");
+        for (let i = 0; i < specs.length && i < lines.length; i += 1) {
+          // `<oid> blob <size>`；missing / 目录（tree）都不算文件字节命中。
+          const m = /^([0-9a-f]{7,64}) blob \d+$/.exec(lines[i].trim());
+          if (!m) continue;
+          if (!refsWithPath.has(specs[i].file)) refsWithPath.set(specs[i].file, []);
+          refsWithPath.get(specs[i].file).push({ ref: specs[i].ref, oid: m[1] });
+        }
+      } catch { failGlobal(); /* cat-file 失败 = 整个可达面不可判，不是「全部不可达」 */ }
+    }
+    for (const [file, hits] of refsWithPath) {
+      let oid;
+      try {
+        oid = String(exec("git", ["-C", cwd, "hash-object", "--", file], {
+          encoding: "utf8", timeout: timeoutMs, stdio: ["ignore", "pipe", "ignore"],
+        }) ?? "").trim();
+      } catch {
+        // 工作区没有该文件的字节（删除）：删除本身不是可达交付。
+        // 文件明明在却读失败 = git 读失败，标 unknown 不判死。
+        if (existsSync(path.resolve(cwd, file))) {
+          flagUnknown();
+          unknownFiles.add(file); // 只有这一个文件的字节读不到，不能连坐其他文件
+        }
+        continue;
+      }
+      if (hits.some((h) => h.oid === oid)) found.add(file);
+    }
+  }
+  const reachable = fileList.filter((f) => attached || found.has(f));
+  const unreachable = fileList.filter((f) => !attached && !found.has(f));
+  return { reachable, unreachable, refs, headRef, attached, unknown, globalReadOk, unknownFiles: [...unknownFiles], commitsUnreachable, reachableCommits };
 }
 
 /**
- * 一张卡的写面结论（main() 唯一入口）。
- *
- * - `enabled:false`（`TIDE_WRITE_FACE_PROBE=off`）→ 不判，零成本；
- * - 岗位不是 review/verify（含 `tide-steward` 的 merge 占位卡）→ 不判：
- *   它本来就要写 merge/push，不得被这把尺子打；
- * - 其余判一次，`blocked` 就是「这一轮作废、不提交、不写 pass」的那一条。
+ * 把可达性核对结果折进 probe 观察：有幽灵文件时拒绝 observed，改判
+ * `deliverable_unreachable` 并点名文件。没有幽灵时逐字节保留原观察。
+ * 纯函数——不读磁盘、不读台账，便于负例/正例两条真实形状样本对拍。
  */
-export function writeFaceRoundVerdict({
-  enabled = true,
-  role = null,
-  change = null,
-  start = null,
-  end = null,
-} = {}) {
-  if (enabled !== true) return { judged: false, probe: null, blocked: false, skipped: "disabled" };
-  if (writeFaceRoleKey(role) === null) return { judged: false, probe: null, blocked: false, skipped: "role" };
-  const probe = judgeRoundWriteFace({ role, change, start, end });
-  return { judged: true, probe, blocked: probe.status === "fail", skipped: null };
+export function enforceDeliverableReachability(obs, reachability = null) {
+  if (!obs || typeof obs !== "object" || obs.observed !== true) return obs;
+  if (!reachability) return obs;
+  const uncertain = new Set(Array.isArray(reachability.unknownFiles) ? reachability.unknownFiles : []);
+  const fileGhosts = (Array.isArray(reachability.unreachable) ? reachability.unreachable : [])
+    .filter((f) => !uncertain.has(f));
+  const commitGhost = reachability.commitsUnreachable === true;
+  if (fileGhosts.length === 0 && !commitGhost) return obs;
+  // git 读失败（锁/超时）导致的 unknown 不是「真幽灵」——上层约定 read failure
+  // degrades open，原样保留观察，不让环境抖动把真交付判死。但只有**全局**读失败
+  // （ref 面 / cat-file / symbolic-ref / --contains）才整体放行；单个文件的
+  // hash-object 抖动只豁免该文件，同批次里明确不在任何 ref 上的仍是幽灵。
+  if (reachability.unknown === true && reachability.globalReadOk !== true) return obs;
+  const unreachableFiles = fileGhosts.slice();
+  if (commitGhost) {
+    // commit-only 幽灵没有 files 可点名；用固定标签占位，让现有 console.error 的
+    // unreachableFiles 日志能回答「哪一面的交付找不到」。
+    unreachableFiles.push("HEAD:commits-not-on-any-ref");
+  }
+  return {
+    ...obs,
+    observed: false,
+    reason: "deliverable_unreachable",
+    unreachableFiles,
+    ...(commitGhost ? { unreachableCommits: true } : {}),
+    reachableFiles: Array.isArray(reachability.reachable) ? reachability.reachable.slice() : [],
+  };
 }
 
-/** 控制台一行（design D6）：点名文件与 reason 码，人能一眼分辨误判。 */
-export function writeFaceReportLine({ taskId = "", probe = null } = {}) {
-  const id = String(taskId ?? "");
-  if (!probe || typeof probe !== "object") {
-    return `${id}: 写面探针未跑（${WRITE_FACE_PROBE_ENV}=off）`;
+/**
+ * 基线已含本卡交付提交时，probeDeliverable 的 `base..HEAD` 是零 diff——交付
+ * 真在可达 ref 上，却被报成「命中 0 文件 / 0 提交」，每拍重派。collector 的
+ * 交付 commit subject 是 `tide(<taskId>): ...`（见 deliverySubject），据此判定。
+ * 只读 git；注入 exec 便于用真仓库做红绿对拍。
+ */
+export function deliveryCommitInBase({ cwd, taskId, baseSha = null, exec = execFileSync, timeoutMs = 20_000 } = {}) {
+  if (!cwd || !taskId) return null;
+  const opts = { encoding: "utf8", timeout: timeoutMs, stdio: ["ignore", "pipe", "ignore"] };
+  try {
+    // 同一卡的交付可能分多笔提交（先落 runner、再补测试），只取 -1 会漏掉早前
+    // 那笔的白名单文件，把真交付报成「命中 0/1 个」继续重派。
+    const shas = String(exec("git", ["-C", cwd, "log", "--format=%H", "--fixed-strings", `--grep=tide(${taskId}):`, baseSha || "HEAD"], opts) ?? "")
+      .split("\n").map((s) => s.trim()).filter(Boolean);
+    if (shas.length === 0) return null;
+    const files = new Set();
+    for (const sha of shas) {
+      const out = String(exec("git", ["-C", cwd, "show", "--pretty=format:", "--name-only", sha], opts) ?? "");
+      for (const f of out.split("\n").map((f) => f.trim()).filter(Boolean)) files.add(f);
+    }
+    return { sha: shas[0], files: [...files].sort() };
+  } catch {
+    return null; // git 读失败 = 不可判，不把真交付判死也不制造假阳性
   }
-  const role = probe.evidence?.role ?? "?";
-  const files = Array.isArray(probe.evidence?.files) ? probe.evidence.files : [];
-  if (probe.status === "fail") {
-    const head = probe.evidence?.headMoved === true ? "；HEAD 动了" : "";
-    const filePart = files.length > 0
-      ? `，${files.length} 文件：${files.slice(0, 3).join(", ")}${files.length > 3 ? " …" : ""}`
-      : "，轮内无脏文件";
-    return `${id}: ✗ 写面污染（role=${role}${filePart}${head}）→ failed(${probe.reasonCode ?? WRITE_FACE_POLLUTED_REASON})`;
+}
+
+/**
+ * 交付提交混着前几轮的 verify notes（`openspec/.../notes/*.md`）。收敛提示里的
+ * 「白名单命中 N 个」和可达性门只应看本卡声明的文件：把 notes 算进去既让提示
+ * 虚高，也会在 detached 树上把未跟踪的 notes 判成幽灵、拖垮真落盘的代码交付。
+ */
+export function whitelistedDeliveryFiles(files = [], fileWhitelist = []) {
+  const all = Array.isArray(files) ? files.filter((f) => typeof f === "string" && f.trim()) : [];
+  if (!Array.isArray(fileWhitelist) || fileWhitelist.length === 0) return all;
+  return all.filter((f) => fileInWhitelist(f, fileWhitelist));
+}
+
+/**
+ * 调度面的孪生判定（tide-deliverable-must-be-reachable 1.1）：本卡交付提交已
+ * 在基线祖先链里、且白名单文件落在可达 ref 上 ⇒ 这张卡没有新字节可写。
+ * settle 面已用 deliveryCommitInBase 把零 diff 判成「已交付」；派发面若不看
+ * 同一事实，就会每拍起一个 worker 去重写已存在的东西——收敛判
+ * opening_only_no_deliverable，卡 offered→dispatched 永转（本 change 的 1.1
+ * 在 23:00 波实测两轮空转，正是这个形态）。
+ * 不拦的面：找不到交付提交 / 白名单零命中 / 文件不可达 / git 读失败——失败面
+ * 一律回到「照旧派发」，不把真活判死。交付提交之后计划又被改过（tasks.yaml /
+ * tasks.md / specs / proposal / design）＝新工作，同样照旧派发；notes/ 不在
+ * 计划面里（verify 记录每轮都在长，算进去这道门永远不响）。
+ */
+export function deliveryInBaseVerdict({ cwd, taskId, changeId = null, baseSha = null, fileWhitelist = [], exec = execFileSync, timeoutMs = 20_000 } = {}) {
+  const landed = deliveryCommitInBase({ cwd, taskId, baseSha, exec, timeoutMs });
+  if (!landed) return { delivered: false, sha: null, files: [] };
+  const files = whitelistedDeliveryFiles(landed.files, fileWhitelist);
+  if (files.length === 0) return { delivered: false, sha: landed.sha, files: [] };
+  if (changeId) {
+    // 计划面在交付提交之后动过 = 同一张卡有新工作，不是「无事可做」。用祖先
+    // 关系数（rev-list delivery..base -- <plan paths>），不比秒级时间戳——
+    // 同一秒内的两次提交会让时间比较永远判「没动」。
+    const dir = `openspec/changes/${changeId}`;
+    try {
+      const moved = Number(String(exec("git", ["-C", cwd, "rev-list", "--count", `${landed.sha}..${baseSha || "HEAD"}`, "--", `${dir}/tasks.yaml`, `${dir}/tasks.md`, `${dir}/specs`, `${dir}/proposal.md`, `${dir}/design.md`], {
+        encoding: "utf8", timeout: timeoutMs, stdio: ["ignore", "pipe", "ignore"],
+      }) ?? "").trim() || "0");
+      if (Number.isFinite(moved) && moved > 0) return { delivered: false, sha: landed.sha, files, reason: "change_plan_moved" };
+    } catch { return { delivered: false, sha: landed.sha, files }; }
   }
-  if (probe.status === "pass") return `${id}: ✓ 写面探针 pass（role=${role}，轮内净值零）`;
-  if (probe.status === "unknown") {
-    return `${id}: ⚠ 写面探针判不了（role=${role}）：${probe.reason ?? "快照读不到"}`;
-  }
-  return null;
+  const reach = checkDeliverableReachability({ cwd, files, baseSha, exec, timeoutMs });
+  // 全局读失败 → 不可判，放行派发；明确不可达 → 幽灵面，同样不拦（派发后由
+  // 收敛面的可达性门拒收，两道面各守各的）。
+  if (reach.unknown === true && reach.globalReadOk !== true) return { delivered: false, sha: landed.sha, files };
+  if (reach.unreachable.length > 0) return { delivered: false, sha: landed.sha, files };
+  return { delivered: true, sha: landed.sha, files };
 }
 
 // ── steward 回合产出探针（tide-steward-agent-execution 1.1，F16）──────────────
@@ -1778,15 +1889,7 @@ export function bundleTouchedFiles(files = [], { closure = new Set(), repo } = {
 export function bundleCoherenceFilesOf(delivery, whitelist = []) {
   const d = delivery && typeof delivery === "object" ? delivery : {};
   if (Array.isArray(d.files) && d.files.length > 0) return d.files.filter((f) => typeof f === "string" && f.trim());
-  // gate 没过 / 写面被污染 / 没有工作树：都没有「交付」可言。写面污染那一轮
-  // 的改动一个都不进 commit（design D3），拿白名单当交付面会让 bundle 闸替一张
-  // 已作废的审核卡烧一轮对拍。
-  if (
-    d.reason === "gate_not_passed"
-    || d.reason === "no_cwd"
-    || d.reason === "detached_head"
-    || d.reason === "write_face_polluted"
-  ) return [];
+  if (d.reason === "gate_not_passed" || d.reason === "no_cwd" || d.reason === "detached_head") return [];
   return (Array.isArray(whitelist) ? whitelist : []).filter((f) => typeof f === "string" && f.trim());
 }
 
@@ -2204,104 +2307,6 @@ export const PACK_AGENT_ROLES = Object.freeze(Object.values(ROLE_AGENTS));
 
 /** 规划岗交付的 change 骨架四件——缺一件就不算骨架（用户 12-12：「只出报告不出 skeleton 不算交付」）。 */
 export const PLANNER_SKELETON_FILES = Object.freeze(["proposal.md", "design.md", "tasks.md", "tasks.yaml"]);
-
-// ── 岗位独立记忆令牌（tide-role-memory-scope 1.3）────────────────────────────
-//
-// 七岗位共用一个共享令牌 = pack member 隔离形同虚设（任何岗位写入任何岗位可读）。
-// 解析链（优先 → 回落）：
-//   1. 环境变量 `TIDE_ROLE_TOKEN_<ROLE>`（短词与 pack agent id 两种拼写都认）；
-//   2. `~/.facet/role-tokens.json`（scripts/mint-role-tokens.mjs 的产物，不进仓）；
-//   3. 共享令牌 `YONGYI_TOKEN_CLAUDE_CODE` —— 此时 prompt 必须明示「共享身份」
-//      （不静默假装隔离）。
-// `TIDE_MEMORY_SCOPE=0` → null（全部回落现役行为，prompt 字节等价）。
-// 下游机制：harness 的 fd-memory 行按 `${YONGYI_TOKEN_CLAUDE_CODE}` 插值
-// （~/.claude.json 实测），子进程 env 换值即换身份；写死 header 的 harness 不在
-// 本接线内——真隔离断言归 3.1 真验。
-export const ROLE_TOKEN_ENV_PREFIX = "TIDE_ROLE_TOKEN_";
-export const SHARED_MEMORY_TOKEN_ENV = "YONGYI_TOKEN_CLAUDE_CODE";
-export const ROLE_TOKENS_FILE = "role-tokens.json";
-export const SHARED_IDENTITY_NOTICE = "共享身份：本岗位未配置独立记忆令牌，写入对其他岗位可见";
-
-/** 岗位令牌的两种合法 env 拼写（短词 → `IMPLEMENTER`，agent id → `TIDE_IMPLEMENTER`）。 */
-export function roleTokenEnvNames(role) {
-  const value = String(role ?? "").trim().toLowerCase();
-  if (!value) return [];
-  const short = value.startsWith("tide-") ? value.slice("tide-".length) : value;
-  const norm = (s) => `${ROLE_TOKEN_ENV_PREFIX}${s.toUpperCase().replace(/-/g, "_")}`;
-  return [...new Set([norm(short), norm(`tide-${short}`)])];
-}
-
-/** 岗位令牌文件路径（`TIDE_ROLE_TOKENS_PATH` 覆盖，测试与自建部署用）。 */
-export function roleTokensPath(env = process.env) {
-  const explicit = env?.TIDE_ROLE_TOKENS_PATH;
-  return explicit && String(explicit).trim() ? path.resolve(String(explicit).trim()) : path.join(homedir(), ".facet", ROLE_TOKENS_FILE);
-}
-
-/** 读令牌文件：缺位 → null（未铸造不等于炸）；坏 JSON / 缺 roles → 抛（坏文件不许静默当共享）。 */
-export function loadRoleTokens({ env = process.env } = {}) {
-  let raw;
-  try {
-    raw = readFileSync(roleTokensPath(env), "utf8");
-  } catch {
-    return null;
-  }
-  const doc = JSON.parse(raw);
-  if (!doc || typeof doc !== "object" || !doc.roles || typeof doc.roles !== "object") {
-    throw new Error(`${ROLE_TOKENS_FILE}: missing "roles" object`);
-  }
-  return doc;
-}
-
-function roleKeyOf(role) {
-  const value = String(role ?? "").trim().toLowerCase();
-  if (!value) return null;
-  return value.startsWith("tide-") ? value : `tide-${value}`;
-}
-
-/**
- * 岗位 → 记忆身份。纯函数（env 与令牌表都可注入）。
- *
- * @returns {null | {role: string, token: string|null, source: "role-env"|"role-file"|"shared"|"none"}}
- *   null = TIDE_MEMORY_SCOPE=0（回滚：调用侧零改动 = 现役字节等价）。
- */
-export function resolveRoleToken(role, { env = process.env, tokens } = {}) {
-  if (env?.[MEMORY_SCOPE_ENV_FLAG] === "0") return null;
-  const key = roleKeyOf(role);
-  if (!key) return { role: null, token: null, source: "none" };
-  for (const name of roleTokenEnvNames(key)) {
-    const token = env?.[name];
-    if (typeof token === "string" && token.trim()) return { role: key, token: token.trim(), source: "role-env" };
-  }
-  const doc = tokens === undefined ? loadRoleTokens({ env }) : tokens;
-  const entry = doc?.roles?.[key];
-  if (entry && typeof entry.token === "string" && entry.token.trim()) {
-    return { role: key, token: entry.token.trim(), source: "role-file" };
-  }
-  const shared = env?.[SHARED_MEMORY_TOKEN_ENV];
-  if (typeof shared === "string" && shared.trim()) return { role: key, token: shared.trim(), source: "shared" };
-  return { role: key, token: null, source: "none" };
-}
-
-/** 共享身份明示行：只有回落共享令牌时出现（独立令牌 / 无令牌 / 回滚开关下均为 null）。 */
-export function roleIdentityNotice(resolved) {
-  if (!resolved || resolved.source !== "shared") return null;
-  return `${SHARED_IDENTITY_NOTICE}（设 ${roleTokenEnvNames(resolved.role)[0]} 或运行 node scripts/mint-role-tokens.mjs）`;
-}
-
-/** 把明示行拼进 prompt；notice 为 null 时返回原串（字节等价）。 */
-export function appendRoleIdentity(prompt, resolved) {
-  const notice = roleIdentityNotice(resolved);
-  return notice ? `${prompt}\n\n${notice}\n` : prompt;
-}
-
-/**
- * 子进程 env 的令牌替换补丁：独立令牌（岗位环境变量 / 令牌文件）经共享 env 名
- * 覆写；共享令牌 / 无令牌 / 回滚（null）→ 空补丁（env 不动 = 现役字节等价）。
- */
-export function memoryTokenEnvFor(resolved) {
-  if (!resolved || resolved.source === "shared" || !resolved.token) return {};
-  return { [SHARED_MEMORY_TOKEN_ENV]: resolved.token };
-}
 
 /** role → 该回合结束时必须存在的产物。一个岗位一行，新增岗位只加一行。 */
 export const ROLE_PRODUCT_PROBES = Object.freeze({
@@ -2861,22 +2866,34 @@ export function findChangeWaveId({ changeId, listWaves, listTaskLedger } = {}) {
  * still finishing, which is exactly the state the attach exists for) and the
  * merge round must never re-dispatch the plan it was dispatched to close.
  */
-/**
- * Orphaned queued cards to ADOPT into this run's wave (2026-12-15, measured 94
- * rows): a queued row stranded in a CLOSED wave is invisible to offerQueuedCards
- * (wave-scoped) and no later run ever visits that wave — the needs chain behind
- * it can never advance. Adoption re-homes the row into the RUNNING wave so the
- * existing offer lane can judge it; status is untouched (still queued), so the
- * needs gate keeps its say. Pure over injected rows for tests.
- */
-export function orphanQueuedOf({ rows = [], waveId = null } = {}) {
-  return (rows ?? []).filter((t) => t && t.status === "queued" && t.waveId !== waveId)
-    .map((t) => t.taskId);
-}
-
 export function ownOffersOf(offers = [], taskIds = []) {
   const own = taskIds instanceof Set ? taskIds : new Set(taskIds ?? []);
   return (offers ?? []).filter((t) => own.has(t?.taskId));
+}
+
+/**
+ * legacy change（无 tasks.yaml）只 owns 三张卡：bl-<cid>、--review、--verify。
+ * 台账里残留的编号行（bl-<cid>--<N.N>）本 runner 永远建不出来，静默过滤会让它
+ * 每一拍重新 offered；点名 skip 理由才能看出泵送（ci-only-aging 61 波实测）。
+ * 纯函数：按 built 的 plan/legacy 归属分类，不读台账。
+ */
+export function findOrphanNumberedOffers({ offers = [], built = [], taskIdPrefix = "bl" } = {}) {
+  const cards = Array.isArray(built) ? built : [];
+  const plannedPrefixes = [...new Set(cards
+    .filter((b) => b && b.legacy !== true && typeof b.change === "string" && b.change)
+    .map((b) => `${taskIdPrefix}-${b.change}--`))];
+  const owned = new Set(cards.map((b) => b?.taskId).filter(Boolean));
+  const prefix = `${taskIdPrefix}-`;
+  const reason = "orphan: no tasks.yaml declares numbered cards";
+  const out = [];
+  for (const offer of Array.isArray(offers) ? offers : []) {
+    const taskId = typeof offer === "string" ? offer : offer?.taskId;
+    if (typeof taskId !== "string" || !taskId.startsWith(prefix) || !/--\d+\.\d+$/.test(taskId)) continue;
+    if (owned.has(taskId) || plannedPrefixes.some((p) => taskId.startsWith(p))) continue;
+    const change = taskId.slice(prefix.length).replace(/--\d+\.\d+$/, "");
+    out.push({ taskId, change, reason });
+  }
+  return out;
 }
 
 /**
@@ -2980,49 +2997,6 @@ export function settleTurnStalledTask({
 }
 
 /**
- * 单次 burn 的快速换手开关（tide-harness-busy-fallback B）。缺省开；
- * `TIDE_ESCALATE_ON_TIMEOUT=0|off|false|no` 回滚二连语义（旧 escalationFor 路径）。
- */
-const ESCALATE_ON_TIMEOUT_OFF = /^(0|off|false|no)$/i;
-export function escalateOnTimeoutEnabled(env = process.env) {
-  return !ESCALATE_ON_TIMEOUT_OFF.test(String(env?.TIDE_ESCALATE_ON_TIMEOUT ?? "").trim());
-}
-
-/**
- * 快速换手（tide-harness-busy-fallback B）：卡的最后一条轮次 reason 是
- * `turn_timeout`（到死线被砍、零进度 = burn）时，下一次重派直接换 claude——
- * 实测近 6h doubao turn_timeout 11 起、卡墙钟均值 25.9min，二连才换一张卡
- * 40-80min 就没了。timeout 是环境面失败（峰时模型侧排队吃掉回合预算），不是
- * 岗位能力面失败。形状与 escalationFor 一致（只报「该换」，落事件在真正派发
- * 处）；已有交付/收敛轮结尾的卡末条不是 turn_timeout，不会误伤。
- * baseHarness 已是 claude 时无事可换（返回 null，不造 from=claude 噪音）。
- */
-export function timeoutBurnEscalationOf({ taskId = null, events = [], baseHarness = null } = {}) {
-  const reasons = convergenceReasonsOf(events);
-  if (reasons.length === 0 || reasons[reasons.length - 1] !== "turn_timeout") return null;
-  if (typeof baseHarness === "string" && baseHarness.trim() === ESCALATE_TO) return null;
-  const streak = trailingNoDeliverableStreak(reasons);
-  return {
-    streak,
-    emit: shouldEmitEscalation(events),
-    event: escalateEvent(taskId, baseHarness ?? null, streak, "turn_timeout"),
-  };
-}
-
-/**
- * 忙闲偏置（tide-harness-busy-fallback A 接线）：只改卡的 **tiered 回落路径**——
- * doubao 近窗 timeoutRate 过阈值且样本足时，回落目标换 claude（via=busy-bias）。
- * declared / rolePref 是人的意图，不动；数据空/样本不足时 preferHarness 原序
- * 返回，这里逐值等价（负例判据）。
- */
-export function biasHarnessOnBusy(base, health, { busyTimeoutRate } = {}) {
-  if (!base || base.via !== "tiered" || base.harness !== BUSY_HARNESS) return base;
-  const order = preferHarness([BUSY_HARNESS, FAST_HARNESS], health, { busyTimeoutRate });
-  if (order[0] === BUSY_HARNESS) return base;
-  return { harness: FAST_HARNESS, via: "busy-bias" };
-}
-
-/**
  * 一张卡的最终执行 harness：换人 > 卡声明 > 大卡保护(claude) > 岗位偏好 > 档位兜底。
  *
  * admit 的记账 agent/per-harness 限额与 facet 回合的 --harness 必须共用这一处
@@ -3036,22 +3010,16 @@ export function biasHarnessOnBusy(base, health, { busyTimeoutRate } = {}) {
  * 事实只留在 settle 证据里）时，事实压过意图——declared/tiering/rolePref 一律被
  * 替换为 claude，并在返回值的 escalation 里带上要写的 `task.harness_escalated`
  * 事件（调用方在真正派发处落事件，不是记账处）。
- * 快速换手（tide-harness-busy-fallback B）先判：单次 burn 的 turn_timeout 即换
- * （`TIDE_ESCALATE_ON_TIMEOUT=0` 回滚二连语义）。
- *
- * 忙闲偏置（A）：不换人时，tiered 回落路径吃注入的 `health` 读数（忙时停 doubao）。
- * 换人事件的 from 仍取**未偏置**的旧优先级链（卡「本会跑在哪」），偏置只改去向。
  *
  * I/O 只有一处（读本卡事件），以 `listEvents` 注入：null = 不读台账（raw-acp
- * runner 不支持卡级 harness，换人只会让记账与执行答出不同 harness）。health 由
- * 调用方注入（本卡事件读不出来 harness 级读数）。纯决策在 lib，node --test 覆盖。
+ * runner 不支持卡级 harness，换人只会让记账与执行答出不同 harness）。纯决策在
+ * `lib/no-deliverable-escalation.js`，node --test 直接覆盖。
  */
 export function resolveCardHarness(task, {
   harnessConfig: harnessCfg = null,
   role = null,
   listEvents = null,
   escalationThreshold = DEFAULT_ESCALATION_THRESHOLD,
-  health = null,
 } = {}) {
   const tide = task?.card?.source?.tide ?? {};
   const { acceptance, files, declared } = cardTierInputOf(task);
@@ -3069,84 +3037,15 @@ export function resolveCardHarness(task, {
   if (typeof listEvents === "function" && task?.taskId) {
     try { events = listEvents(task.taskId) ?? []; } catch { events = []; }
   }
-  // B 先于二连：末轮 burn 的 turn_timeout 不等第二次超时。
-  const escalation = (escalateOnTimeoutEnabled()
-    ? timeoutBurnEscalationOf({ taskId: task?.taskId ?? null, events, baseHarness: base.harness })
-    : null)
-    ?? escalationFor({
-      taskId: task?.taskId ?? null,
-      events,
-      threshold: escalationThreshold,
-      baseHarness: base.harness,
-    });
+  const escalation = escalationFor({
+    taskId: task?.taskId ?? null,
+    events,
+    threshold: escalationThreshold,
+    baseHarness: base.harness,
+  });
 
-  const final = escalation
-    ? decideCardHarness({ tiered, rolePref, escalate: true })
-    : biasHarnessOnBusy(base, health, { busyTimeoutRate: busyTimeoutRateFromEnv() });
+  const final = escalation ? decideCardHarness({ tiered, rolePref, escalate: true }) : base;
   return { ...final, rolePref, escalation };
-}
-
-export function lastOutcomeOf(events = []) {
-  if (!Array.isArray(events)) return null;
-  for (let i = events.length - 1; i >= 0; i -= 1) {
-    const e = events[i];
-    const d = e?.detail && typeof e.detail === "object" ? e.detail : null;
-    if (!d) continue;
-    if (e.kind === "task.convergence") {
-      return { reason: d.reason ?? null, progress: d.progress ?? null, deliverable: d.deliverable ?? null };
-    }
-    if (e.kind === "task.settled") {
-      const ev = d.evidenceRef && typeof d.evidenceRef === "object" ? d.evidenceRef : null;
-      const rounds = Array.isArray(ev?.rounds) ? ev.rounds : [];
-      const last = rounds[rounds.length - 1];
-      if (last) return { reason: last.reason ?? null, progress: last.progress ?? null, deliverable: last.deliverable ?? null };
-      if (ev) return { reason: d.reason ?? null, progress: null, deliverable: ev.deliverable ?? null };
-    }
-  }
-  return null;
-}
-
-/**
- * resume 门控（tide-timeout-burn-detection 2.1）：上一轮有 sessionId **且** 有
- * 进度证据才接回原会话。零进度的会话（干烧超时 / opening_only 空转）resume 进去
- * 只会把半个上下文带回来（12-13 实测：死会话续跑 3 轮 opening_only_no_deliverable）；
- * 改过白名单文件或提交过的会话是真实上下文，该接回。
- *
- * progress 两族形状都收：超时轮的 {changedFiles, commits} 与收敛轮的
- * deliverable {files[], commits}。anyFiles 不算——那里混着会话文件等噪声。
- */
-export function shouldResume({ lastSessionId = null, lastOutcome = null } = {}) {
-  const sid = typeof lastSessionId === "string" ? lastSessionId.trim() : "";
-  if (!sid) return false;
-  const p = lastOutcome?.progress ?? lastOutcome?.deliverable ?? null;
-  const files = Array.isArray(p?.files) ? p.files.length : Number(p?.changedFiles);
-  const commits = Number(p?.commits);
-  return (Number.isFinite(files) && files > 0) || (Number.isFinite(commits) && commits > 0);
-}
-
-// The prompt a DISPATCHER worker gets (--role dispatcher): tide-coordinator-
-// scheduling 1.2. The dispatcher's product is a SCHEDULE PLAN file the drive
-// pump reads each tick — not source code, not a report. The creation boundary
-// (proposer's 立案 semantics) is enforced by drive's validatePlan, and the
-// prompt names it so the worker does not discover it by rejection.
-export function dispatcherPromptFor(change, openspecRoot, { note = null, planPath = null, dbPath = null } = {}) {
-  const target = planPath || process.env.TIDE_SCHEDULE_PLAN || path.join(homedir(), ".facet", "dispatch", "schedule-plan.json");
-  const dryRunCmd = `node ${path.join(REPO_ROOT, "scripts", "tide-drive.mjs")} --dry-run --json${dbPath ? ` --db ${shellQuoteWord(path.resolve(dbPath))}` : ""}`;
-  return [
-    `You are the tide DISPATCHER (调度岗) for change \`${change}\`. Your product is ONE schedule plan file — the drive pump reads it every tick and compares it against the mechanical ranking (shadow mode). Do NOT write source code, do NOT tick tasks.md, do NOT merge.`,
-    ``,
-    `1. Run \`${dryRunCmd}\` and read the planned[] change ids — that is the mechanical top-slice and the order you are compared against. Changes in skipped[] with reason "no free slot this round" are dispatchable too — pulling them forward is a legal scheduling decision, and the divergence is what the shadow statistics record.`,
-    `2. Write the plan to exactly this path (the drive pump reads the same file):`,
-    `   ${target}`,
-    `   JSON shape (${openspecRoot} is this repo's spec root):`,
-    `   {"batches": [{"changes": ["<change id>", ...], "harness": "<optional: declared batch harness>", "reason": "<why this batch, in one line>"}], "reason": "<why this order>"}`,
-    `   Batch order = launch order; every batch must be non-empty; a change may appear in only one batch.`,
-    `3. Boundary (proposer's, NOT yours): a plan carrying newChanges / newChange / createChange / newProposal is REJECTED by the drive's validatePlan — you only decide WHEN to launch, WHICH changes batch together, and the harness. Filing new changes is the proposer role's job.`,
-    `4. A change id not in the candidate set is rejected the same way — do not invent or resurrect ids.`,
-    ...(note ? [``, `Operator note (constraints for THIS run — obey it):`, note] : []),
-    ``,
-    `When done, report: the plan path, the batch order, and one line per divergence from the mechanical order (the divergence list is what the shadow statistics accumulate).`,
-  ].join("\n");
 }
 
 export async function main(argv = process.argv.slice(2)) {
@@ -3290,14 +3189,9 @@ try { mkdirSync(path.dirname(dbPath), { recursive: true }); } catch {}
 
 const {
   configureWaveLedgerDb, createWave, closeWave, deleteTask, offerTask, getTask, listTaskLedger,
-  listTaskOffers, listTaskEvents, listTaskEventsSince, listWaves, admitSession, closeSession, sessionBudgetStatus, sessionBudgetLimits, settleTask, recordTaskEvent, getWaveDb, refreshTaskCard,
+  listTaskOffers, listTaskEvents, listWaves, admitSession, closeSession, sessionBudgetStatus, sessionBudgetLimits, settleTask, recordTaskEvent, getWaveDb, refreshTaskCard,
   // 岗位产物探针（tide-role-product-probe 1.1）：审核行的任务级读面 + 改判写面。
   listReviews, refuseTaskForMissingRoleProduct, ROLE_PRODUCT_MISSING,
-  // 写面污染的改判写面（tide-role-write-face-lockdown 2.2）：readiness 之外只
-  // 接受 probe.status=fail。与 server/tide-write-face.js 的常量同名（lib 不反
-  // 向 import server），漂移由 scripts/test-tide-write-face-wire.mjs 对拍。
-  refuseTaskForWriteFacePollution,
-  withLockRetry,
 } = await import("../lib/wave-ledger.js");
 // Runner lifecycle (harden-tide-runner-lifecycle 1.1): the process, not just
 // dispatchTask, must release the claims it holds. A SIGTERM'd turn used to leave
@@ -3847,12 +3741,8 @@ for (const change of changeList) {
     // is the merge round (and, in a steward run, carries the real admit output).
     const promptForSpec = (spec) => {
       const note = arg("note", null);
-      // 岗位独立记忆令牌（tide-role-memory-scope 1.3）：回落共享令牌时 prompt 明示
-      // 「共享身份」；TIDE_MEMORY_SCOPE=0 → null → 不加行（现役字节等价）。
-      const roleIdentity = resolveRoleToken(spec.role ?? ROLE_AGENTS[ROLE]);
-      let prompt;
       if (spec.merge) {
-        prompt = stewardPromptFor(change, openspecRoot, {
+        return stewardPromptFor(change, openspecRoot, {
           note,
           row: spec,
           branch,
@@ -3862,42 +3752,11 @@ for (const change of changeList) {
           oneShot: stewardKnobs.oneShot,
           dbPath,
         });
-      } else if (ROLE === "dispatcher") {
-        // 调度回合只替换【实施卡】的提示词（产物是计划文件，不是代码）；review/
-        // verify 卡仍按 kind 拿本岗判官提示词——与 verifier/steward 回合同形，
-        // 角色只改本岗那一面，不吞掉别的岗的判据。
-        prompt = spec.combined
-          ? combinedJudgePromptOf(change, openspecRoot, { note, row: spec, dbPath })
-          : spec.kind === "review"
-            ? reviewerPromptFor(change, openspecRoot, { note, row: spec, dbPath })
-            : spec.kind === "verify"
-              ? verifierPromptFor(change, openspecRoot, { note, row: spec, dbPath })
-              : dispatcherPromptFor(change, openspecRoot, { note, planPath: process.env.TIDE_SCHEDULE_PLAN ?? null, dbPath });
-      } else if (spec.combined) {
-        prompt = combinedJudgePromptOf(change, openspecRoot, { note, row: spec, dbPath });
-      } else if (spec.kind === "review") {
-        prompt = reviewerPromptFor(change, openspecRoot, { note, row: spec, dbPath });
-      } else if (spec.kind === "verify") {
-        prompt = verifierPromptFor(change, openspecRoot, { note, row: spec, dbPath });
-      } else {
-        prompt = promptFor(change, openspecRoot, { envGated: envGatedRows, note, subagents: harnessConfig?.subagents ?? "prefer", row: spec });
       }
-      // 先验注入（tide-card-context-priming）：从事实树/文档库检索相关条目拼进 prompt；
-      // 库缺位时具名日志并跳过（不阻断派发）；TIDE_CONTEXT_PRIMING=0 时字节等价回滚。
-      // 岗位知识域（tide-role-memory-scope 1.2）：按卡上岗位的 knowledgePaths 过滤；
-      // 未知岗位 / TIDE_MEMORY_SCOPE=0 → null → 全库，与现役字节等价。
-      const primed = primeContext({
-        changeId: change,
-        files: spec.files ?? [],
-        acceptance: (spec.acceptance ?? [])
-          .map((a) => (typeof a?.id === "string" && a.id.trim() ? a.id : String(a?.kind ?? "")).trim())
-          .filter(Boolean),
-        knowledgePaths: knowledgePathsForRole(spec.role ?? ROLE_AGENTS[ROLE]),
-      });
-      if (primed.missing) {
-        console.error(`[tide-run-backlog] ${change}: context_primer_library_missing — 事实树/文档库不可用，跳过先验注入（不阻断派发）`);
-      }
-      return appendRoleIdentity(buildPrimedPrompt(primed, prompt), roleIdentity);
+      if (spec.combined) return combinedJudgePromptOf(change, openspecRoot, { note, row: spec, dbPath });
+      if (spec.kind === "review") return reviewerPromptFor(change, openspecRoot, { note, row: spec, dbPath });
+      if (spec.kind === "verify") return verifierPromptFor(change, openspecRoot, { note, row: spec, dbPath });
+      return promptFor(change, openspecRoot, { envGated: envGatedRows, note, subagents: harnessConfig?.subagents ?? "prefer", row: spec });
     };
     // cls → the gate's taskClass. An env-gated task is the device tail: its
     // acceptance still gets judged, and the verdict is downgraded to
@@ -3908,37 +3767,15 @@ for (const change of changeList) {
     // change stayed un-verified while its tests were green (measured
     // 2026-12-14, tide-blueprint-evidence: 19 declared scenarios, card had 1).
     let storyScenarios = [];
-    let proposalStories = [];
-    let storyNone = false;
     try {
-      const { readAcceptanceDecl, validateAcceptanceDecl, checkScenarioCoverage, checkNarrativeDrift } = await import("./lib/story-evidence-decl.js");
+      const { readAcceptanceDecl, validateAcceptanceDecl } = await import("../lib/story-evidence-decl.js");
       const decl = readAcceptanceDecl(changeDir);
-      // Coverage & drift checks run even with ZERO declared scenarios: a change
-      // that names a story in proposal.md but declares nothing in acceptance.yaml
-      // is exactly the debt this check exists to surface (all scenarios missing).
-      const proposalPath = path.join(changeDir, "proposal.md");
-      let proposalText = "";
-      try { proposalText = readFileSync(proposalPath, "utf8"); } catch { /* no proposal = no narrative */ }
-      const declParse = parseChangeStoryDeclaration(proposalText);
-      proposalStories = declParse.stories ?? [];
-      storyNone = declParse.storyNone ?? false;
-      let blueprints = [];
-      // Blueprints load whenever a story is named, not only when scenarios are
-      // declared — the zero-declaration case is exactly the debt to name.
-      if (decl.ok && (decl.scenarios.length > 0 || proposalStories.length > 0)) {
+      if (decl.ok && decl.scenarios.length > 0) {
         const { loadBlueprints } = await import("../scripts/check-product-blueprint.mjs");
-        blueprints = loadBlueprints(repoRoot).map((b) => ({ product: b.product ?? b.rel, doc: b.doc }));
+        const blueprints = loadBlueprints(repoRoot).map((b) => ({ product: b.product ?? b.rel, doc: b.doc }));
         const v = validateAcceptanceDecl({ changeId: change, scenarios: decl.scenarios, blueprints });
         if (v.ok) storyScenarios = decl.scenarios.map(({ story: _s, scenario: _c, ...rest }) => rest);
         else console.error(`[tide-run-backlog] ${change}: acceptance.yaml 引用无效（plan 路径）——不并入场景判据`);
-      }
-      if (proposalStories.length > 0) {
-        // warn-level, never blocking the dispatch: same calibration as the
-        // gate's judge_file_undeclared note (proposal: warn 不阻塞).
-        const cov = checkScenarioCoverage({ changeId: change, proposalStories, acceptanceDecl: decl.ok ? decl : { ok: true, scenarios: [] }, blueprints });
-        for (const w of cov.warnings) console.warn(`[tide-run-backlog] ${change}: ${w.code} ${w.path}: ${w.message}`);
-        const drift = checkNarrativeDrift({ changeId: change, proposalStories, acceptanceDecl: decl.ok ? decl : { ok: true, scenarios: [] }, storyNone });
-        for (const w of drift.warnings) console.warn(`[tide-run-backlog] ${change}: ${w.code} ${w.path}: ${w.message}`);
       }
     } catch (err) {
       console.error(`[tide-run-backlog] ${change}: acceptance 声明读取失败（plan 路径）——按无声明继续（${err?.message ?? err}）`);
@@ -4044,30 +3881,17 @@ for (const change of changeList) {
   // declare which blueprint scenarios its acceptance covers. The dotted ids
   // (`<story>.<scenario>`) are the WHOLE contract with lib/story-verdict.js's
   // evidenceFromGate — without them every story stays ready forever.
-  let proposalStories = [];
-  let storyNone = false;
   try {
-    const { readAcceptanceDecl, validateAcceptanceDecl, checkScenarioCoverage, checkNarrativeDrift } = await import("./lib/story-evidence-decl.js");
+    const { readAcceptanceDecl, validateAcceptanceDecl } = await import("../lib/story-evidence-decl.js");
     const decl = readAcceptanceDecl(changeDir);
     if (!decl.ok) {
       console.error(`[tide-run-backlog] ${change}: acceptance.yaml 无效——不派发`);
       for (const e of decl.errors) console.error(`  ${e.code} ${e.path}: ${e.message}`);
       continue;
     }
-    // Coverage & drift checks run even with ZERO declared scenarios (the
-    // "story named, nothing declared" debt is the point). warn-level only.
-    const proposalPath = path.join(changeDir, "proposal.md");
-    let proposalText = "";
-    try { proposalText = readFileSync(proposalPath, "utf8"); } catch { /* no proposal = no narrative */ }
-    const declParse = parseChangeStoryDeclaration(proposalText);
-    proposalStories = declParse.stories ?? [];
-    storyNone = declParse.storyNone ?? false;
-    let blueprints = [];
-    if (decl.scenarios.length > 0 || proposalStories.length > 0) {
-      const { loadBlueprints } = await import("../scripts/check-product-blueprint.mjs");
-      blueprints = loadBlueprints(repoRoot).map((b) => ({ product: b.product ?? b.rel, doc: b.doc }));
-    }
     if (decl.scenarios.length > 0) {
+      const { loadBlueprints } = await import("../scripts/check-product-blueprint.mjs");
+      const blueprints = loadBlueprints(repoRoot).map((b) => ({ product: b.product ?? b.rel, doc: b.doc }));
       const v = validateAcceptanceDecl({ changeId: change, scenarios: decl.scenarios, blueprints });
       if (!v.ok) {
         console.error(`[tide-run-backlog] ${change}: acceptance.yaml 引用无效——不派发`);
@@ -4076,12 +3900,6 @@ for (const change of changeList) {
       }
       acceptance.push(...decl.scenarios.map(({ story: _s, scenario: _c, ...rest }) => rest));
       console.log(`[tide-run-backlog] ${change}: +${decl.scenarios.length} 条故事场景证据（${decl.scenarios.map((s) => s.id).join(", ")}）`);
-    }
-    if (proposalStories.length > 0) {
-      const cov = checkScenarioCoverage({ changeId: change, proposalStories, acceptanceDecl: decl, blueprints });
-      for (const w of cov.warnings) console.warn(`[tide-run-backlog] ${change}: ${w.code} ${w.path}: ${w.message}`);
-      const drift = checkNarrativeDrift({ changeId: change, proposalStories, acceptanceDecl: decl, storyNone });
-      for (const w of drift.warnings) console.warn(`[tide-run-backlog] ${change}: ${w.code} ${w.path}: ${w.message}`);
     }
   } catch (err) {
     console.error(`[tide-run-backlog] ${change}: acceptance 声明读取失败——按无声明继续（${err?.message ?? err}）`);
@@ -4093,53 +3911,32 @@ for (const change of changeList) {
   const whitelist = derivedScope.length > 0 ? derivedScope : ["./"];
   // Build the card for one repo. `taskClass` is the classifier's output, so the
   // card (and the gate) know which tasks are codeable and which are tails.
-  const cardFor = (taskId, repoPath, repoBranch, repoBase, extra = {}) => {
-    const rawPrompt = ROLE === "verifier"
+  const cardFor = (taskId, repoPath, repoBranch, repoBase, extra = {}) => buildTideTaskCard({
+    taskId,
+    title: change,
+    prompt: ROLE === "verifier"
       ? verifierPromptFor(change, openspecRoot, { note: arg("note", null), repo: repoRoot, dbPath, taskId })
       : ROLE === "steward"
         ? stewardPromptFor(change, openspecRoot, { note: arg("note", null), branch: branch ?? null, worktree: runCwd, oneShot: stewardKnobs.oneShot, dbPath })
-        : ROLE === "dispatcher"
-          ? dispatcherPromptFor(change, openspecRoot, { note: arg("note", null), planPath: process.env.TIDE_SCHEDULE_PLAN ?? null, dbPath })
-          : promptFor(change, openspecRoot, { envGated: cls.envGated, note: arg("note", null), subagents: harnessConfig?.subagents ?? "prefer" });
-    // 先验注入（tide-card-context-priming）：与 plan 卡同一把尺子；库缺位具名日志不阻断。
-    // 岗位知识域（tide-role-memory-scope 1.2）：legacy 卡的岗位就是 lane 的 --role。
-    const primed = primeContext({
-      changeId: change,
-      files: derivedScope,
-      acceptance: acceptance.map((a) => (typeof a?.id === "string" && a.id.trim() ? a.id : String(a?.kind ?? "")).trim()).filter(Boolean),
-      knowledgePaths: knowledgePathsForRole(ROLE_AGENTS[ROLE]),
-    });
-    if (primed.missing) {
-      console.error(`[tide-run-backlog] ${change}: context_primer_library_missing — 事实树/文档库不可用，跳过先验注入（不阻断派发）`);
-    }
-    return buildTideTaskCard({
-      taskId,
-      title: change,
-      prompt: appendRoleIdentity(buildPrimedPrompt(primed, rawPrompt), resolveRoleToken(ROLE_AGENTS[ROLE])),
-      waveId: wave.waveId,
-      changeId: change,
-      repo: repoPath,
-      baseSha: repoBase,
-      branch: repoBranch,
-      fileWhitelist: whitelist,
-      acceptance,
-      deliverable: "required",
-      deadlineSeconds: 1800,
-      taskClass: cls,
-      ...extra,
-    });
-  };
+        : promptFor(change, openspecRoot, { envGated: cls.envGated, note: arg("note", null), subagents: harnessConfig?.subagents ?? "prefer" }),
+    waveId: wave.waveId,
+    changeId: change,
+    repo: repoPath,
+    baseSha: repoBase,
+    branch: repoBranch,
+    fileWhitelist: whitelist,
+    acceptance,
+    deliverable: "required",
+    deadlineSeconds: 1800,
+    taskClass: cls,
+    ...extra,
+  });
 
   if (!crossRepo) {
     const taskId = `bl-${change}`;
     // The worker runs IN `runCwd` (cwdForTask below returns it for a single-repo
     // card); record that on the card so `tide ask` can land there without --cwd.
-    // Ledger `repo` parks on the CANONICAL tree, never the lane worktree
-  // (ledger-repo-repoint 1.2): worktrees are ephemeral (collected = removed),
-  // and rows frozen at "-wt" make every later regate/acceptance judge a dead
-  // directory. The lane still runs in runCwd; repo is the durable anchor.
-  const canonicalRepo = repoRoot.endsWith("-wt") ? REPO_ROOT : repoRoot;
-  const card = cardFor(taskId, canonicalRepo, branch, baseSha, { runCwd });
+    const card = cardFor(taskId, repoRoot, branch, baseSha, { runCwd });
     // A lane role is a property of the CARD — `taskRoleOf` reads it back at
     // dispatch, and the claim row is written from it. Without this a legacy
     // `--role steward` round ran as tide-steward but claimed `worker`, so the
@@ -4377,18 +4174,6 @@ if (written.forced.length > 0) console.log(`[tide-run-backlog] --force-redo 覆�
 // turn. This is the "tide dispatches THROUGH facet" seam. `--runner acp` keeps
 // the raw-adapter path for A/B.
 const runnerKind = arg("runner", "facet");
-// ── Harness 健康读数（tide-harness-busy-fallback A 接线）────────────────────
-// 与 drive 的轮级偏置同一判据（lib/harness-health.js）：近 30min 全台账的
-// claimed+settled → 每 harness 的 timeoutRate/openingRate。resolveCardHarness
-// 的 tiered 回落路径吃这份读数（忙时停 doubao）。只在 facet runner 面读：
-// raw-acp 的适配器是 run 级的，卡级偏置会让记账与执行答出两个 harness。
-// 读不到 = null = 不偏置（判不了不瞎猜），run 内一次读足（lane 生命周期内）。
-let harnessHealth = null;
-if (runnerKind === "facet") {
-  try {
-    harnessHealth = harnessHealthOf(listTaskEventsSince(Date.now() - 30 * 60 * 1000), { now: Date.now() });
-  } catch { harnessHealth = null; }
-}
 let adapter = null;
 let runner;
 
@@ -4460,18 +4245,7 @@ function facetChatRunner() {
       // (provider-env death) resumes into a confused half-context and the
       // agent just answers without working (measured 01:23: steward merge
       // resumed a dead session, 3 rounds opening_only_no_deliverable).
-      // tide-timeout-burn-detection 2.1: the launcher no longer sets it — the
-      // default is progress-gated resume (shouldResume): a session is only
-      // worth resuming when its last round changed a whitelisted file or
-      // committed; a zero-progress session resumes into the same half-context
-      // and starts fresh instead. TIDE_NO_RESUME stays as the hard rollback.
-      const priorSession = sessionByTask.get(task.taskId) ?? lastSessionIdOf(task.taskId);
-      const priorOutcome = (() => {
-        try { return lastOutcomeOf(listTaskEvents(task.taskId) ?? []); } catch { return null; }
-      })();
-      const resume = process.env.TIDE_NO_RESUME === "1"
-        ? null
-        : (shouldResume({ lastSessionId: priorSession, lastOutcome: priorOutcome }) ? priorSession : null);
+      const resume = process.env.TIDE_NO_RESUME === "1" ? null : sessionByTask.get(task.taskId) ?? lastSessionIdOf(task.taskId);
       if (resume) {
         console.error(`[tide-run-backlog] ${task.taskId}: 续跑→resume ${String(resume).slice(0, 8)}…（接回上次会话）`);
       }
@@ -4491,7 +4265,6 @@ function facetChatRunner() {
         harnessConfig,
         role: ROLE_AGENTS[ROLE] ?? null,
         listEvents: listTaskEvents,
-        health: harnessHealth,
       });
       if (escalation) {
         // 写失败不拦这一轮：换人是事实，证据写不进去要响，但不能把工作卡死。
@@ -4544,11 +4317,6 @@ function facetChatRunner() {
         return Number.isFinite(n) && n > 0 ? n : fallback;
       })();
       const env = { ...process.env, FACET_HOME: path.join(work, ".facet-home") };
-      // 岗位独立记忆令牌（tide-role-memory-scope 1.3）：本职位的独立令牌经共享
-      // env 名注入子进程（harness 的 fd-memory 行按该名插值）；共享/无令牌/回滚
-      // 开关下 env 不动，与现役字节等价。卡的岗位以 agentForTask 为准（不读 lane 级）。
-      const cardRoleToken = resolveRoleToken(agentForTask(task));
-      Object.assign(env, memoryTokenEnvFor(cardRoleToken));
       // ── steward 回合产出探针（tide-steward-agent-execution 1.1 ①）───────────
       // F16：steward 回合零产出（无提交、无 notes、无文件），卡留 queued 直到
       // 20min 超时。基线在第一次 turn 之前取；零产出判死后**重派**（有界），
@@ -4593,14 +4361,7 @@ function facetChatRunner() {
           continue;
         }
         if (turn.killed?.reason === "timeout") {
-          // tide-timeout-burn-detection 1.1: the deadline no longer executes on
-          // the clock alone — dispatchTask's burn classifier (classifyTurnDeadline)
-          // decides. Code the rejection so it routes into that SAME classifier
-          // (progress → continue, zero progress → turn_timeout) instead of the
-          // generic `failed` settle.
-          const err = new Error(`facet chat timed out after ${turnDeadlineMs}ms`);
-          err.code = "TURN_TIMEOUT";
-          throw err;
+          throw new Error(`facet chat timed out after ${turnDeadlineMs}ms`);
         }
         if (turn.error) throw new Error(`facet chat spawn failed: ${turn.error}`);
         if (turn.code !== 0) {
@@ -4898,14 +4659,67 @@ try {
   };
   const { probeDeliverable } = await import("../server/tide-convergence.js");
   const scopedProbe = async (ctx) => {
-    const obs = await probeDeliverable(ctx);
+    let obs = await probeDeliverable(ctx);
+    // tide-deliverable-must-be-reachable 1.1: reaching `observed` on dirty files
+    // alone is a false convergence — the temp worktree is recycled and the
+    // "deliverable" vanishes. Gate every observed verdict on `cat-file -e
+    // <ref>:<path>` hitting at least one persistent ref. Unreachable files are
+    // named in `unreachableFiles`; the card is judged not delivered.
+    if (obs && obs.observed === true) {
+      const claimed = Array.isArray(obs.files) ? obs.files : [];
+      try {
+        const reach = checkDeliverableReachability({
+          cwd: ctx?.cwd,
+          baseSha: ctx?.baseSha,
+          files: claimed,
+          commits: obs.commits,
+        });
+        obs = enforceDeliverableReachability(obs, reach);
+      } catch { /* git read failure degrades open — keep the original observation */ }
+      if (obs.reason === "deliverable_unreachable") {
+        console.error(`[tide-run-backlog] ${ctx?.task?.taskId ?? "?"}: 幽灵交付被拒，任何 ref 上找不到: ${(obs.unreachableFiles ?? []).join(", ")}`);
+      }
+      if (obs.observed !== true) return obs;
+    }
     if (!obs || obs.observed === true) return obs;
+    // base==HEAD 且本卡交付提交已在基线祖先链里：零 diff 是「已交付」，不是
+    // 「没干活」。仍走同一道可达性门，过了才改判，避免把幽灵洗成 observed。
+    if (obs.observed === false && ctx?.task?.taskId) {
+      const landed = deliveryCommitInBase({ cwd: ctx.cwd, taskId: ctx.task.taskId, baseSha: ctx.baseSha });
+      if (landed) {
+        // 交付提交里夹着前几轮的 verify notes——它们不在本卡白名单里。只让
+        // 声明过的字节参与「命中 N 个」和可达性判定（放宽路径同样排除 openspec/）。
+        const declared = Array.isArray(ctx?.fileWhitelist) ? ctx.fileWhitelist : [];
+        const files = whitelistedDeliveryFiles(landed.files, declared);
+        const baseObs = { ...obs, observed: true, reason: "deliverable_observed", files, commits: 1 };
+        try {
+          const reach = checkDeliverableReachability({ cwd: ctx.cwd, baseSha: ctx.baseSha, files, commits: 1 });
+          const checked = enforceDeliverableReachability(baseObs, reach);
+          if (checked.observed === true) {
+            console.log(`[tide-run-backlog] ${ctx.task.taskId}: 交付已在基线 ${landed.sha.slice(0, 9)}（0 diff 不是未交付）`);
+            return { ...checked, reason: "deliverable_observed_in_base", baseDeliverySha: landed.sha };
+          }
+        } catch { /* git 读失败保持原观察 */ }
+      }
+    }
     // Broaden: a real source change since baseline (excluding openspec + the
     // pre-existing dirt + this script's own .facet-home) IS a deliverable.
     const anyFiles = Array.isArray(obs.anyFiles) ? obs.anyFiles : [];
     const baseline = baselineOf(ctx?.cwd);
     const fresh = anyFiles.filter((f) => !baseline.has(f) && !f.startsWith("openspec/") && !f.startsWith(".facet"));
-    if (fresh.length > 0 && WORKTREE_OK(obs.reason)) return { ...obs, observed: true, reason: "deliverable_observed", fresh };
+    if (fresh.length > 0 && WORKTREE_OK(obs.reason)) {
+      // Same reachability gate applies to the broaden path: fresh dirt in a
+      // throwaway worktree is not a delivery either.
+      try {
+        const reach = checkDeliverableReachability({ cwd: ctx?.cwd, baseSha: ctx?.baseSha, files: fresh });
+        const broadened = { ...obs, observed: true, reason: "deliverable_observed", fresh };
+        const checked = enforceDeliverableReachability(broadened, reach);
+        if (checked.reason === "deliverable_unreachable") {
+          console.error(`[tide-run-backlog] ${ctx?.task?.taskId ?? "?"}: 幽灵交付被拒（放宽路径），任何 ref 上找不到: ${(checked.unreachableFiles ?? []).join(", ")}`);
+        }
+        return checked;
+      } catch { return { ...obs, observed: true, reason: "deliverable_observed", fresh }; }
+    }
     return obs;
   };
   const WORKTREE_OK = (reason) => ["deliverable_observed", "no_deliverable", "base_unreadable"].includes(String(reason ?? ""));
@@ -4957,14 +4771,19 @@ try {
     // filter the merge round would dispatch those cards too (same wave = same
     // offer list), re-running the plan it is supposed to close. This is the
     // dispatch-side twin of the "steward 不能重派分卡" refusal above.
+    // tide-deliverable-reachability spec: legacy changes have no numbered cards;
+    // name the orphan rows when skipping so the pump is observable in the log.
     const ownTaskIds = new Set(built.map((b) => b.taskId));
-    const ownOffers = (waveId) => ownOffersOf(listTaskOffers(waveId), ownTaskIds);
     for (let round = 1; round <= maxRounds; round += 1) {
       // Pre-dispatch slot check (read-only) → dispatch with one admit each.
 // A refused task is never dispatched: it stays `offered` (the correct "still owed
 // state — not blocked, not failed), the refusal is recorded in session_budget_refusals
 // by admitSession itself, and the reason is printed with the report below.
-      const openOffers = ownOffers(dispatchWaveId);
+      const waveOffers = listTaskOffers(dispatchWaveId);
+      for (const row of findOrphanNumberedOffers({ offers: waveOffers, built })) {
+        console.log(`[tide-run-backlog] ${row.taskId}: skip — ${row.reason}`);
+      }
+      const openOffers = ownOffersOf(waveOffers, ownTaskIds).filter((t) => !refusedThisRun.has(t.taskId));
       const dispatchable = openOffers.filter((t) => !refusedThisRun.has(t.taskId));
       // Ordering, then the --limit cut: inherited rounds take the slots first.
       const offeredNow = prioritizeOffersForBudget({ offers: dispatchable, admittedThisRun, limit: limitPerRound });
@@ -5023,6 +4842,26 @@ for (const task of offeredNow) {
       console.log(`[tide-run-backlog] ${task.taskId}: gate 只缺 ci（等外部快照）——不派 worker，交 CI reader regate`);
       recordTaskEvent(task.taskId, "task.ci_only_deferred", { detail: { via: "pre-dispatch", at: Date.now() } });
       continue;
+    }
+    // 调度面孪生：交付提交已在基线祖先链里 = 本卡没有新字节可写。再派 worker
+    // 只会起来发现无事可做，收敛判 opening_only_no_deliverable，卡每拍空转
+    // （本 change 的 1.1 在 23:00 波实测两轮）。settle 面已能把它判成已交付；
+    // 派发前先看同一事实，命中就留 offered 记账，不烧回合。--force-redo 是
+    // 操作员的显式重跑，永远绕过。
+    if (!forceRedo.has(task.taskId)) {
+      const row = getTask(task.taskId);
+      const inBase = deliveryInBaseVerdict({
+        cwd: crossRepo && typeof task?.repo === "string" ? task.repo : runCwd,
+        taskId: task.taskId,
+        changeId: row?.[TASK_FIELDS.changeId],
+        baseSha: row?.[TASK_FIELDS.baseSha] ?? null,
+        fileWhitelist: row?.[TASK_FIELDS.fileWhitelist],
+      });
+      if (inBase.delivered) {
+        console.log(`[tide-run-backlog] ${task.taskId}: 交付已在基线 ${inBase.sha.slice(0, 9)}（${inBase.files.length} 个白名单文件）——不烧 worker 回合，卡留 offered`);
+        recordTaskEvent(task.taskId, "task.prechecked_in_base", { detail: { via: "deliveryCommitInBase", baseDeliverySha: inBase.sha, files: inBase.files, at: Date.now() } });
+        continue;
+      }
     }
   }
   // Pre-dispatch slot precheck (read-only): can this card take a live slot?
@@ -5107,7 +4946,6 @@ for (const task of toDispatch) {
       harnessConfig,
       role: ROLE_AGENTS[ROLE] ?? null,
       listEvents: runnerKind === "facet" ? listTaskEvents : null,
-      health: runnerKind === "facet" ? harnessHealth : null,
     });
     const cardCaps = harnessLimitFor({ name: cardExec.harness, config: harnessConfig });
     const admit = task.__preAdmitted ? { ok: true, live: 0, openedInWindow: 0 } : admitSession({
@@ -5144,18 +4982,6 @@ for (const task of toDispatch) {
     openBudgetSessions.add(sessionId);
     admittedWaiting.delete(task.taskId);
     }
-    // ── 写面探针的轮开始快照（tide-role-write-face-lockdown 2.3 / design D2）──
-    // 必须紧贴 dispatchTask 之前取，**不复用** per-run baseline（上面的
-    // baselineOf）：同一 run 里先跑的 implement 卡留下的残余会被错算到这张
-    // review 卡头上。岗位不是 review/verify 或开关关掉时不读——其余卡零成本。
-    const writeFaceRole = autoRegateRoleOf({ taskRole: taskRoleOf(task), laneRole: ROLE_AGENTS[ROLE] ?? null });
-    const writeFaceEnabled = writeFaceProbeEnabled();
-    const writeFaceIsSentry = writeFaceRoleKey(writeFaceRole) !== null;
-    const writeFaceOn = writeFaceEnabled && writeFaceIsSentry;
-    if (!writeFaceEnabled && writeFaceIsSentry) {
-      console.log(`[tide-run-backlog] ${task.taskId}: 写面探针关闭（${WRITE_FACE_PROBE_ENV}=off）——审核/验证轮不判写面`);
-    }
-    const writeFaceStart = writeFaceOn ? readWriteFaceSnapshot(taskCwd) : null;
     const deathClockStart = Date.now();
     dispatchedThisRound += 1;
     const outcome = await dispatchTask({
@@ -5179,7 +5005,6 @@ for (const task of toDispatch) {
             harnessConfig,
             role: ROLE_AGENTS[ROLE] ?? null,
             listEvents: runnerKind === "facet" ? listTaskEvents : null,
-            health: runnerKind === "facet" ? harnessHealth : null,
           }).harness, arg("turn-deadline-ms", null)),
           openspecRoot: path.join(repoRoot, openspecRoot),
           probe: scopedProbe,
@@ -5198,41 +5023,6 @@ for (const task of toDispatch) {
                     : ROLE === "steward" ? "steward" : "implementer",
         });
         immediateDeaths.record(task.taskId, Date.now() - deathClockStart);
-        // ── 写面探针（tide-role-write-face-lockdown 2.3 / design D1③ D2 D3）──
-        // 轮结束快照 − 轮开始快照：review/verify 轮在 notes/ 之外留下改动、或
-        // 轮内 HEAD 动了，这一轮的结论作废。跑在 commitDelivery **之前**：fail
-        // 就不提交该轮、不写 pass，并把污染文件原样点名（一个都不进 commit）。
-        // 判定是纯函数（server/tide-write-face.js），这里只取快照与落台账。
-        const writeFaceChange = built.find((b) => b.taskId === task.taskId)?.change
-          ?? task[TASK_FIELDS.changeId] ?? null;
-        const writeFace = writeFaceOn
-          ? writeFaceRoundVerdict({
-            enabled: true,
-            role: writeFaceRole,
-            change: writeFaceChange,
-            start: writeFaceStart,
-            end: readWriteFaceSnapshot(taskCwd),
-          })
-          : { judged: false, probe: null, blocked: false };
-        const writeFaceBlocked = writeFace.blocked === true;
-        if (writeFaceBlocked) {
-          // 台账作废（事件 + 两跳 transition + 更晚的一条 block 审核行）先落：
-          // 没有那条 block 行，先落的 pass 仍会在下一次 `tide admit` 里被当成
-          // 结论（admit 按 taskId 只认最新 at 的一行）。
-          const refused = refuseTaskForWriteFacePollution(task.taskId, {
-            role: writeFaceRole,
-            probe: writeFace.probe,
-          });
-          console.error(`[tide-run-backlog] ${writeFaceReportLine({ taskId: task.taskId, probe: writeFace.probe })}`);
-          if (!refused.ok) {
-            console.error(`[tide-run-backlog] ${task.taskId}: 写面改判被拒（${refused.code}${refused.status ? `：${refused.status}` : ""}）——台账未变，但这一轮仍不提交`);
-          }
-        } else if (writeFace.judged) {
-          const line = writeFaceReportLine({ taskId: task.taskId, probe: writeFace.probe });
-          // 判不了要大声（不是判过）；pass 只留一行，正常 review 不新增噪音。
-          if (writeFace.probe?.status === "unknown") console.error(`[tide-run-backlog] ${line}`);
-          else if (line) console.log(`[tide-run-backlog] ${line}`);
-        }
         // 交付纪律（tide-worker-commit-discipline 1.2 / 裁决 A）：gate pass 而
         // worktree 仍有未提交变更，就是 b7 的形态——交付只活在 worktree 上，
         // gate 却已经是绿的。collector 在这里替 worker 落一个带 taskId 的
@@ -5253,19 +5043,15 @@ for (const task of toDispatch) {
         }
         const delivery = disabledDeliveryCommit
           ? { committed: false, reason: "disabled" }
-          : writeFaceBlocked
-            // 写面污染的那一轮不提交：把污染文件补进 commit 会把「谁改了不该改
-            // 的东西」洗成一条合法交付（design D3）。
-            ? { committed: false, reason: "write_face_polluted", files: [], skipped: [], gateVerdict: outcome?.gate?.verdict ?? null }
-            : commitDelivery({
-              cwd: taskCwd,
-              taskId: task.taskId,
-              changeId: writeFaceChange ?? "",
-              whitelist: Array.isArray(task[TASK_FIELDS.fileWhitelist]) ? task[TASK_FIELDS.fileWhitelist] : [],
-              baseline: baselineOf(taskCwd),
-              gate: outcome?.gate ?? null,
-              ciPending: ciDeliveryPending,
-            });
+          : commitDelivery({
+            cwd: taskCwd,
+            taskId: task.taskId,
+            changeId: built.find((b) => b.taskId === task.taskId)?.change ?? task[TASK_FIELDS.changeId] ?? "",
+            whitelist: Array.isArray(task[TASK_FIELDS.fileWhitelist]) ? task[TASK_FIELDS.fileWhitelist] : [],
+            baseline: baselineOf(taskCwd),
+            gate: outcome?.gate ?? null,
+            ciPending: ciDeliveryPending,
+          });
         if (delivery.committed) {
           console.log(`[tide-run-backlog] ${task.taskId}: ✓ 交付提交 ${delivery.sha}（${delivery.files.length} 文件，gate=${delivery.gateVerdict}${ciDeliveryPending ? "，ci-only pending 放行" : ""}）${delivery.subject}`);
         }
@@ -5295,69 +5081,6 @@ for (const task of toDispatch) {
             console.error(`[tide-run-backlog] ${task.taskId}: ⚠ 交付推送步骤异常（不阻断）：${err?.message ?? err}`);
           }
         }
-        // ── 交付前滚到 main（tide-lane-delivery-lands-on-main 1.2）──────────
-        // 推 lane 分支让 CI 看见 lane 的 commit，但 CI 只跑 main/snapshot——
-        // 交付必须前滚到 main 才能被 gate.ci 判 pass。这里在 main 的临时 worktree
-        // 里 cherry-pick/ff 交付提交到 main（绝不 force），冲突写事件有界重试。
-        // 关键：运行在 lane worktree 会把 merge/cherry-pick 作用在 lane 自身（假 landed）；
-        // 必须在 main 检出里落实。TIDE_LAND_ON_MAIN=0 时完全跳过此步。
-        if (delivery.committed && isLandingEnabled()) {
-          let landWorktree = null;
-          try {
-            // 在 lane 的 repo 里把 main 检出到临时 worktree（main 未被别处检出则成功；
-            // 若被占用则工作树添加失败，记录警告并跳过——不阻断，交付仍在 lane 分支）。
-            landWorktree = `${path.dirname(taskCwd)}/.land-${task.taskId}-${Date.now()}`;
-            const { execFileSync: execGit } = await import("node:child_process");
-            const gitEnv = (() => {
-              const e = { ...process.env };
-              for (const k of Object.keys(e)) if (k.startsWith("GIT_")) delete e[k];
-              return e;
-            })();
-            const gexec = (args) =>
-              execGit("git", args, {
-                encoding: "utf8",
-                timeout: 30_000,
-                stdio: ["ignore", "pipe", "pipe"],
-                env: gitEnv,
-              });
-            gexec(["-C", taskCwd, "worktree", "add", "-q", landWorktree, "main"]);
-            const landed = landDelivery({
-              taskId: task.taskId,
-              cwd: landWorktree,
-              delivery,
-              mainRef: "main",
-              recordEvent: (id, kind, opts) => recordTaskEvent(id, kind, opts),
-            });
-            if (landed.action === "conflict") {
-              console.error(`[tide-run-backlog] ${task.taskId}: ⚠ 交付前滚冲突（${landed.reason ?? landed.event}）${landed.files?.length ? `: ${landed.files.join(", ")}` : ""}`);
-            } else if (landed.mainSha) {
-              console.log(`[tide-run-backlog] ${task.taskId}: ↗ 交付已前滚到 main ${landed.mainSha}（via ${landed.action}）`);
-            }
-          } catch (err) {
-            // landing 是「让 CI 看见」的一步，不是交付本身：异常也只报。
-            console.error(`[tide-run-backlog] ${task.taskId}: ⚠ 交付前滚步骤异常（不阻断）：${err?.message ?? err}`);
-          } finally {
-            if (landWorktree) {
-              try {
-                const { execFileSync: execGit } = await import("node:child_process");
-                const gitEnv = (() => {
-                  const e = { ...process.env };
-                  for (const k of Object.keys(e)) if (k.startsWith("GIT_")) delete e[k];
-                  return e;
-                })();
-                // --force：前滚冲突会留下脏树（cherry-pick 中断态），无 force 的
-                // remove 拒绝删脏树 → catch 吞掉 → .land-* 残留永远占着 main
-                // 分支，堵死后续所有前滚（12-15 实测连咬 6 次）。
-                execGit("git", ["-C", taskCwd, "worktree", "remove", "--force", "-q", landWorktree], {
-                  encoding: "utf8",
-                  timeout: 10_000,
-                  stdio: ["ignore", "pipe", "pipe"],
-                  env: gitEnv,
-                });
-              } catch { /* best effort cleanup */ }
-            }
-          }
-        }
         if ((delivery.skipped ?? []).length > 0) {
           // 越界/基线文件「没有」进 commit 这件事必须显式记下来：它是证据，
           // 不是静默丢弃——把越界文件补进 commit 才更坏。
@@ -5383,12 +5106,7 @@ for (const task of toDispatch) {
         // 提交也已落盘。现在按这张卡 claim 的 role 再判一次，让卡级 verdict 不
         // 靠协调岗手跑就进台账。放在交付提交之后有两个理由：判据要读提交后的
         // 树；verifier 证据 note 不该被白名单提交顺手带进 commit。
-        //
-        // 写面被污染的轮**整段跳过**（tide-role-write-face-lockdown 2.3 /
-        // design D3）：regate 会写一条更晚的 pass 审核行，那正好压过上面刚落的
-        // block 行——作废就白做了。卡已 failed，产物探针也没有「这一岗该留下的
-        // 产物」可查。
-        if (!writeFaceBlocked && outcome && typeof outcome === "object" && "settled" in outcome) {
+        if (outcome && typeof outcome === "object" && "settled" in outcome) {
           const regateRole = autoRegateRoleOf({ taskRole: taskRoleOf(getTask(task.taskId) ?? task), laneRole: ROLE_AGENTS[ROLE] ?? null });
           // --db 先钉成绝对路径：子进程在 runCwd 里跑，相对的 --db 会在那里解析成
           // 另一个文件（"no such task" 的假失败），而父进程读的是 cwd 相对的那一个。
@@ -5506,28 +5224,6 @@ for (const task of toDispatch) {
       // `via=artifact` edges (R1) are judged here too: the reader resolves the
       // named file inside the card's change dir, and the ledger gets the
       // paired/pending event instead of a silent wait.
-      // Adopt orphaned queued cards of THIS change out of closed waves
-      // (2026-12-15: 94 rows stranded — offerQueuedCards is wave-scoped and a
-      // closed wave is never visited again, so a needs chain behind such a row
-      // can never advance). Re-home only; the offer gate below still judges.
-      for (const change of new Set(built.map((b) => b.change))) {
-        let orphans = [];
-        try {
-          orphans = orphanQueuedOf({
-            rows: getWaveDb().prepare("SELECT task_id, status, wave_id AS waveId FROM task_ledger WHERE change_id = ? AND status = 'queued'").all(change),
-            waveId: dispatchWaveId,
-          });
-        } catch { /* ledger unreadable: skip, never throw mid-round */ }
-        for (const tid of orphans) {
-          try {
-            withLockRetry((conn, fn) => conn.transaction(fn).immediate())(getWaveDb(), () => {
-              getWaveDb().prepare("UPDATE task_ledger SET wave_id = ?, updated_at = ? WHERE task_id = ? AND status = 'queued'").run(dispatchWaveId, Date.now(), tid);
-            });
-            recordTaskEvent(tid, "task.adopted_from_closed_wave", { detail: { intoWave: dispatchWaveId, change } });
-          } catch { /* leave visible; next run retries */ }
-        }
-        if (orphans.length) console.log(`[tide-run-backlog] ${change}: 收养 ${orphans.length} 张关波 queued 卡进本波: ${orphans.join(", ")}`);
-      }
       const promoted = offerQueuedCards({
         waveId: dispatchWaveId,
         listTaskLedger,
