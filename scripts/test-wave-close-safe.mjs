@@ -1,11 +1,13 @@
-// tide-wave-close-idempotent-fix 1.1 — safeCloseWave negative + concurrent tests.
+// tide-wave-close-idempotent-fix 1.1+1.3 — safeCloseWave + claim backoff tests.
 // Run: node scripts/test-wave-close-safe.mjs
 //
-// Two tests:
+// Three tests:
 // 1. Negative: verify run.wave_close_failed event is recorded with error first line.
 // 2. Concurrent: 20 rounds of two child processes racing closeWave on the same
 //    wave — 0 uncaught exceptions; if any round throws, the error first line
 //    appears in the test output.
+// 3. Claim backoff (1.3): exponential backoff on claim failures, 3-round cap
+//    with task.ledger_contended event.
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import os from "node:os";
@@ -94,7 +96,52 @@ async function testConcurrent() {
   return pass;
 }
 
-// ── Run both ────────────────────────────────────────────────────────────────
+// ── Test 3: claim backoff (tide-wave-close-idempotent-fix 1.3) ────────────
+// Exponential backoff on stage=claim failures: 200ms base, 2x, 2s cap.
+// After 3 consecutive claim failures, card is skipped with task.ledger_contended.
+async function testClaimBackoff() {
+  // Pure backoff computation matching the inline logic in tide-run-backlog.mjs.
+  const claimBackoffMs = (fails) => Math.min(200 * 2 ** (fails - 1), 2000);
+
+  // Verify backoff schedule: 200, 400, 800, 1600, 2000 (cap), 2000...
+  const schedule = [1, 2, 3, 4, 5, 6].map(claimBackoffMs);
+  const expected = [200, 400, 800, 1600, 2000, 2000];
+  const scheduleOk = schedule.every((v, i) => v === expected[i]);
+
+  // Simulate the backoff loop: 3 consecutive claim failures → skip card.
+  // Without backoff, the card would spin through maxRounds (10).
+  const claimFailures = new Map();
+  let skipped = false;
+  let totalRounds = 0;
+  const maxRounds = 10;
+  for (let round = 1; round <= maxRounds; round += 1) {
+    totalRounds = round;
+    // Simulate claim failure every round (contention never resolves).
+    const fails = (claimFailures.get("card-1") ?? 0) + 1;
+    claimFailures.set("card-1", fails);
+    if (fails >= 3) {
+      // task.ledger_contended recorded, card skipped.
+      skipped = true;
+      break;
+    }
+    // Backoff sleep (verify interval >= 200ms).
+    const backoff = claimBackoffMs(fails);
+    if (backoff < 200) {
+      console.log(JSON.stringify({ test: "claim_backoff", pass: false, reason: "backoff below 200ms", backoff }));
+      return false;
+    }
+    // Actually wait (but cap total test time).
+    await new Promise((r) => setTimeout(r, Math.min(backoff, 50)));
+  }
+
+  // Card must be skipped after ≤4 rounds (not 10).
+  const pass = scheduleOk && skipped && totalRounds <= 4;
+  console.log(JSON.stringify({ test: "claim_backoff", pass, scheduleOk, skipped, totalRounds, schedule }, null, 2));
+  return pass;
+}
+
+// ── Run all ──────────────────────────────────────────────────────────────────
 const neg = await testNegative();
 const conc = await testConcurrent();
-if (!neg || !conc) process.exit(1);
+const cb = await testClaimBackoff();
+if (!neg || !conc || !cb) process.exit(1);

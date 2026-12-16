@@ -5071,6 +5071,11 @@ try {
     // same closed window (05:25: N cards, N identical lines, 0 progress).
     const admittedThisRun = new Set();
     let windowClosed = null;
+    // Claim-contention backoff (tide-wave-close-idempotent-fix 1.3):
+    // stage=claim failure = ledger contention, not harness death.
+    // Track consecutive claim failures per card; after 3, skip and record
+    // task.ledger_contended instead of spinning through maxRounds.
+    const claimFailures = new Map();
     // This round's real dispatch count (the per-dispatch refactor removed the
     // old `admitted[]` batch array the tally used to read).
     let dispatchedThisRound = 0;
@@ -5385,6 +5390,27 @@ for (const task of toDispatch) {
             continue;
           }
           await new Promise((r) => setTimeout(r, Math.min(200 * 2 ** (prior.rounds - 1), 2000)));
+        }
+        // ── Claim-contention backoff (tide-wave-close-idempotent-fix 1.3) ──
+        // stage=claim failure = ledger lock contention. Exponential backoff
+        // between attempts (200ms base, 2x, 2s cap). After 3 consecutive claim
+        // failures for the same card, skip it and record task.ledger_contended
+        // instead of spinning through maxRounds.
+        if (outcome?.ok === false && outcome.stage === "claim") {
+          const fails = (claimFailures.get(task.taskId) ?? 0) + 1;
+          claimFailures.set(task.taskId, fails);
+          if (fails >= 3) {
+            recordTaskEvent(task.taskId, "task.ledger_contended", {
+              detail: { reason: "claim_backoff_exhausted", failures: fails, stage: "claim" },
+            });
+            refusalReasonOf.set(task.taskId, "ledger_contended");
+            refusedThisRun.add(task.taskId);
+            console.error(`[tide-run-backlog] ${task.taskId}: 连续 ${fails} 轮 claim 失败——台账竞争退避耗尽，跳过本 run（卡留 offered）`);
+          } else {
+            const backoffMs = Math.min(200 * 2 ** (fails - 1), 2000);
+            console.error(`[tide-run-backlog] ${task.taskId}: claim 失败第 ${fails} 次——退避 ${backoffMs}ms 后继续`);
+            await new Promise((r) => setTimeout(r, backoffMs));
+          }
         }
         // ── 写面探针（tide-role-write-face-lockdown 2.3 / design D1③ D2 D3）──
         // 轮结束快照 − 轮开始快照：review/verify 轮在 notes/ 之外留下改动、或
