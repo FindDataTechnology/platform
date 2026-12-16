@@ -269,17 +269,17 @@ test("1.2 既有投影键集不变：全部 32 条（含两条新增）都是同
   );
 });
 
-test("1.2 两种 configTemplate 原样带过：fd-memory 保留托管 url；fd-knowledge 保留 stdio command", () => {
+test("1.2 两种 configTemplate 原样带过：fd-memory 与 fd-knowledge 都保留托管 url 形态", () => {
   const entries = projectSnapshotDoc(readRealMarketCatalog());
   const [memory, knowledge] = requireBothSnapshotNames(entries);
   assert.equal(memory.configTemplate.url, "https://memory.finddatatech.cloud/mcp");
   assert.equal(memory.configTemplate.headers?.Authorization, "Bearer <your_token>");
-  // fd-knowledge 0.1.3 只发 stdio：不编造 url/headers，command/args/env 原样带过。
-  assert.equal(knowledge.configTemplate.command, "npx");
-  assert.ok(knowledge.configTemplate.args.includes("mcp"));
-  assert.equal(knowledge.configTemplate.env?.KNOWLEDGE_DATA_DIR, "/path/to/knowledge-data");
-  assert.equal(knowledge.configTemplate.url, undefined, "stdio 条目不得带编造的 url");
-  assert.equal(knowledge.configTemplate.headers, undefined, "stdio 条目不得带伪造的 Authorization 头");
+  // fd-knowledge 以托管 streamable-http 端点注册（实测 401=活），本地形态在
+  // localConfigTemplate 里（双形态机制，2026-12-16 用户裁决）。stdio 形态由
+  // snapshotConfigTemplate 的合成 fixture 用例覆盖，快照条目原样带过。
+  assert.equal(knowledge.configTemplate.url, "https://platform.finddatatech.cloud/api/knowledge/mcp");
+  assert.equal(knowledge.configTemplate.headers?.Authorization, "Bearer <your_token>");
+  assert.equal(knowledge.configTemplate.command, undefined, "url 条目不得混入 command 键");
 });
 
 test("1.2 createLocalMcpCatalogSource 读真实快照：无已装 pack 也含两条（远程跳过、不发起请求）", () => {
