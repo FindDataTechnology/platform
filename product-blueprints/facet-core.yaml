@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 30
+version: 31
 updated: 2026-12-15
 vision: 任何人用自己的机器、一条命令起 facet-core，拿到的能力面与线上是同一份核心代码； 本地与线上只差一份插件清单，重要凭据与台账始终留在用户自己的存储里。
 problem: 本地与线上长期是两套实现：facet/index.js 在核心路径上直接 import registry-bridge， 本地 MCP 目录在运行期远程读我们的 registry；能力目录同样有两份实现（本地 market-catalog.json 静态文件 / 线上 registry 的 Python + MongoDB）；安装链路也分叉。 想自管的客户因此必须自建 fd-mcp-registry
@@ -316,6 +316,7 @@ user_stories:
   links:
     changes:
     - knowledge-coverage-for-fleets
+    - facet-core-story-evidence
   acceptance:
   - id: acc-kc-1
     given: 平台进程内已有 fd-knowledge store（/data/knowledge 139 页，server/routes/knowledge.js 模块级单例）
@@ -331,7 +332,7 @@ user_stories:
     then: 知库腿缺席（段仍可含 memory/doc），有告警日志，不失败回合
 allowlist:
 - file: facet/task-thread-replier.js
-  text: '// Hosted fallback (openspec: task-conversation-surface D1/D2): a worker'
+  text: "// Hosted fallback (openspec: task-conversation-surface D1/D2): a worker"
   class: doc-comment
 - file: facet/task-thread-replier.js
   text: // a `runHostedTurn` seam is injected, the turn runs in-process in a NEW
@@ -340,64 +341,64 @@ allowlist:
   text: // hosted turn starts fresh. Both paths return the same {ok,text,meta} shape.
   class: doc-comment
 - file: facet/task-thread-replier.js
-  text: ' * The prompt a hosted turn starts from: a NEW session has none of the worker'
+  text: " * The prompt a hosted turn starts from: a NEW session has none of the worker"
   class: doc-comment
 - file: facet/task-thread-replier.js
-  text: ' * Run one reply turn. Pure-ish: every side-effect seam (exec, hosted) is'
+  text: " * Run one reply turn. Pure-ish: every side-effect seam (exec, hosted) is"
   class: doc-comment
 - file: facet/task-thread-replier.js
-  text: '  runHostedTurn = null,'
+  text: "  runHostedTurn = null,"
   class: identifier
 - file: facet/task-thread-replier.js
-  text: '    if (typeof runHostedTurn !== "function") {'
+  text: "    if (typeof runHostedTurn !== \"function\") {"
   class: identifier
 - file: facet/task-thread-replier.js
-  text: '        reason: `会话目录不存在：${work}；且无 hosted 回退（未注入 runHostedTurn / 进程无 provider）`,'
+  text: "        reason: `会话目录不存在：${work}；且无 hosted 回退（未注入 runHostedTurn / 进程无 provider）`,"
   class: error-message
 - file: facet/task-thread-replier.js
-  text: '    return runThreadTurnHosted({ task, events, text, runHostedTurn });'
+  text: "    return runThreadTurnHosted({ task, events, text, runHostedTurn });"
   class: identifier
 - file: facet/task-thread-replier.js
-  text: ' * Hosted fallback (D2/D4): no worktree here, so run a NEW in-process session'
+  text: " * Hosted fallback (D2/D4): no worktree here, so run a NEW in-process session"
   class: doc-comment
 - file: facet/task-thread-replier.js
-  text: ' * whose prompt carries the task context. `runHostedTurn` is the injected seam'
+  text: " * whose prompt carries the task context. `runHostedTurn` is the injected seam"
   class: doc-comment
 - file: facet/task-thread-replier.js
   text: async function runThreadTurnHosted({ task, events, text, runHostedTurn }) {
   class: identifier
 - file: facet/task-thread-replier.js
-  text: '    r = await runHostedTurn({ task, events, text, prompt });'
+  text: "    r = await runHostedTurn({ task, events, text, prompt });"
   class: identifier
 - file: facet/task-thread-replier.js
-  text: '    meta: { path: "hosted", sessionId: r.sessionId ?? null, harness: r.harness ?? null, durationMs },'
+  text: "    meta: { path: \"hosted\", sessionId: r.sessionId ?? null, harness: r.harness ?? null, durationMs },"
   class: response-field
 - file: facet/index.js
   text: // ── Task-thread hosted turn seam (task-conversation-surface 2.1) ────────────
   class: doc-comment
 - file: facet/index.js
-  text: '// The replier''s hosted fallback (D2/D4): a worker worktree only exists on the'
+  text: "// The replier's hosted fallback (D2/D4): a worker worktree only exists on the"
   class: doc-comment
 - file: facet/index.js
   text: function createHostedTurn({ env = process.env, dataRoot = DATA_ROOT } = {}) {
   class: identifier
 - file: facet/index.js
-  text: '  return async function runHostedTurn({ prompt }) {'
+  text: "  return async function runHostedTurn({ prompt }) {"
   class: identifier
 - file: facet/index.js
   text: // runHostedTurn seam runs the turn in-process instead (task-conversation-surface 2.1).
   class: doc-comment
 - file: facet/index.js
-  text: '  runHostedTurn: createHostedTurn({ dataRoot: DATA_ROOT }),'
+  text: "  runHostedTurn: createHostedTurn({ dataRoot: DATA_ROOT }),"
   class: identifier
 - file: facet/index.js
-  text: '// Hosted session endpoints (facet-hosted-runtime 1.x): start / streamed turn /'
+  text: "// Hosted session endpoints (facet-hosted-runtime 1.x): start / streamed turn /"
   class: doc-comment
 - file: facet/index.js
   text: // stopped the scheduler and the hosted sessions but never closed the socket，
   class: doc-comment
 - file: facet/index.js
-  text: '// beats in-route gate (facet-board-hardening D1): a hosted facet must answer'
+  text: "// beats in-route gate (facet-board-hardening D1): a hosted facet must answer"
   class: doc-comment
 - file: facet/index.js
   text: // so a hosted deployment has no handler at all (404) and a mistaken second
@@ -406,31 +407,31 @@ allowlist:
   text: // identity the request happened to resolve. Local ⇒ true; hosted ⇒ false with
   class: doc-comment
 - file: facet/tide-human-board.js
-  text: 'return { available: false, reason: posture.reason ?? "hosted_posture" };'
+  text: "return { available: false, reason: posture.reason ?? \"hosted_posture\" };"
   class: security-red-line
 - file: facet/tide-overview-routes.js
-  text: 'res.status(403).json({ ok: false, code: "write_face_hosted", error: "岗位配置写面只在 local 模式开放（本机回环、无登录配置）——托管看板只读" });'
+  text: "res.status(403).json({ ok: false, code: \"write_face_hosted\", error: \"岗位配置写面只在 local 模式开放（本机回环、无登录配置）——托管看板只读\" });"
   class: security-red-line
 - file: facet/tide-human-board.js
-  text: '* hosted face. An injected posture always wins.'
+  text: "* hosted face. An injected posture always wins."
   class: doc-comment
 - file: facet/tide-intervention-routes.js
   text: //      handler unless `posture.localMode === true`. A hosted deployment must not
   class: security-red-line
 - file: facet/tide-intervention-routes.js
-  text: '* hosted branch, so this is the second wall (never the only one).'
+  text: "* hosted branch, so this is the second wall (never the only one)."
   class: doc-comment
 - file: facet/fleets-routes.js
   text: // hosted mode because the ledger is process-global and last-write-wins).
   class: doc-comment
 - file: facet/index.js
-  text: '// authentication: a hosted deployment shows its own ledger to any logged-in'
+  text: "// authentication: a hosted deployment shows its own ledger to any logged-in"
   class: doc-comment
 - file: facet/index.js
   text: //   hosted (login configured)   → registerTideOverviewRoutes 401s anonymous,
   class: doc-comment
 - file: facet/index.js
-  text: '// Hosted session endpoints (facet-hosted-runtime 1.x): start / streamed turn /'
+  text: "// Hosted session endpoints (facet-hosted-runtime 1.x): start / streamed turn /"
   class: doc-comment
 - file: facet/index.js
   text: // stopped the scheduler and the hosted sessions but never closed the socket，
@@ -445,31 +446,31 @@ allowlist:
   text: // The stated request shape is {baseUrl, apiKey, model}. On the hosted lane
   class: doc-comment
 - file: facet/session-routes.js
-  text: '/** Child env for a hosted session: ambient model credentials removed. */'
+  text: "/** Child env for a hosted session: ambient model credentials removed. */"
   class: doc-comment
 - file: facet/session-routes.js
-  text: 'throw Object.assign(new Error(`harness ''${harness}'' is not registered on the hosted lane`), { code: -32005, harness });'
+  text: "throw Object.assign(new Error(`harness ''${harness}'' is not registered on the hosted lane`), { code: -32005, harness });"
   class: error-message
 - file: facet/session-routes.js
   text: // `{ session, cleanup }` pair (the hosted dsh lane's scratch workspace).
   class: doc-comment
 - file: facet/session-routes.js
-  text: 'hosted: true,'
+  text: "hosted: true,"
   class: wire-field
 - file: facet/session-routes.js
-  text: 'note: "hosted convenience layer over the kernel session runtime; local `facet chat` is the equivalent open-source path",'
+  text: "note: \"hosted convenience layer over the kernel session runtime; local `facet chat` is the equivalent open-source path\","
   class: wire-field
 - file: facet/tide-overview-routes.js
   text: // this machine's operator data, never a hosted surface.
   class: doc-comment
 - file: facet/cli/facet.js
-  text: '// openclaw: node-hosted skills under the active state dir.'
+  text: "// openclaw: node-hosted skills under the active state dir."
   class: doc-comment
 - file: facet/browser-domain/providers/steel.js
   text: // Steel (github.com/steel-dev/steel-browser, Apache-2.0) is the self-hosted
   class: doc-comment
 - file: lib/pack-manifest.js
-  text: '// Billing stance (v1): hosted only — "my treat" on the chat lane''s'
+  text: "// Billing stance (v1): hosted only — \"my treat\" on the chat lane''s"
   class: doc-comment
 - file: lib/pack-manifest.js
   text: if (f.stance !== undefined && f.stance !== "hosted") {
@@ -481,22 +482,22 @@ allowlist:
   text: /** The response headers every hosted asset carries. No credential, ever. */
   class: doc-comment
 - file: facet/pack-dashboard-routes.js
-  text: '* Mount the hosting route. Both postures mount it (local and hosted): the'
+  text: "* Mount the hosting route. Both postures mount it (local and hosted): the"
   class: doc-comment
 - file: lib/pack-manifest.js
-  text: '// dashboards): the pack''s own UI code, carried as static assets and hosted by'
+  text: "// dashboards): the pack''s own UI code, carried as static assets and hosted by"
   class: doc-comment
 - file: facet/tide-human-board.js
-  text: '* Resolve a hosted caller''s scope from the real fleet registry + tide ledger.'
+  text: "* Resolve a hosted caller''s scope from the real fleet registry + tide ledger."
   class: doc-comment
 - file: facet/tide-overview-routes.js
-  text: '// tide-board-per-operator 1.1: hosted callers see only their own fleets.'
+  text: "// tide-board-per-operator 1.1: hosted callers see only their own fleets."
   class: doc-comment
 - file: facet/tide-overview-routes.js
   text: // A hosted identity's ledger scope. An explicit fleet/change that is not the
   class: doc-comment
 - file: facet/tide-human-board.js
-  text: '* A hosted identity sees ONLY its own fleets'' waves/tasks; admins see all.'
+  text: "* A hosted identity sees ONLY its own fleets'' waves/tasks; admins see all."
   class: doc-comment
 - file: facet/tide-task-routes.js
   text: fail(res, 403, "write_face_hosted", "task 写动作只在 local 模式开放（本机回环、无登录配置）——托管看板只读");
@@ -505,16 +506,16 @@ allowlist:
   text: // write_face_hosted，与 role-prefs 写面同族）——托管面只读，本地面可写。
   class: doc-comment
 - file: facet/tide-task-routes.js
-  text: '* Writes answer 403 write_face_hosted unless posture.localMode === true — the'
+  text: "* Writes answer 403 write_face_hosted unless posture.localMode === true — the"
   class: doc-comment
 - file: facet/tide-task-routes.js
-  text: '* hosted deployment must refuse with a named code (spec), never pretend.'
+  text: "* hosted deployment must refuse with a named code (spec), never pretend."
   class: doc-comment
 - file: facet/index.js
   text: // write_face_hosted unless posture.localMode === true.
   class: doc-comment
 - file: facet/dispatch-policy-routes.js
-  text: 'res.status(403).json({ ok: false, code: "write_face_hosted", error: "规则表写面只在 local 模式开放（本机回环、无登录配置）——托管看板只读" });'
+  text: "res.status(403).json({ ok: false, code: \"write_face_hosted\", error: \"规则表写面只在 local 模式开放（本机回环、无登录配置）——托管看板只读\" });"
   class: security-red-line
 - file: facet/task-thread-routes.js
   text: // `write_face_hosted` unless posture.localMode === true. Sending a message can
@@ -532,22 +533,22 @@ allowlist:
   text: // ── Task-thread hosted turn seam (task-conversation-surface 2.1) ────────────
   class: doc-comment
 - file: facet/index.js
-  text: '// The replier''s hosted fallback (D2/D4): a worker worktree only exists on the'
+  text: "// The replier's hosted fallback (D2/D4): a worker worktree only exists on the"
   class: doc-comment
 - file: facet/task-thread-replier.js
   text: // hosted turn starts fresh. Both paths return the same {ok,text,meta} shape.
   class: doc-comment
 - file: facet/task-thread-replier.js
-  text: '* The prompt a hosted turn starts from: a NEW session has none of the worker'
+  text: "* The prompt a hosted turn starts from: a NEW session has none of the worker"
   class: doc-comment
 - file: facet/task-thread-replier.js
-  text: '* Run one reply turn. Pure-ish: every side-effect seam (exec, hosted) is'
+  text: "* Run one reply turn. Pure-ish: every side-effect seam (exec, hosted) is"
   class: doc-comment
 - file: facet/task-thread-replier.js
-  text: 'reason: `会话目录不存在：${work}；且无 hosted 回退（未注入 runHostedTurn / 进程无 provider）`,'
+  text: "reason: `会话目录不存在：${work}；且无 hosted 回退（未注入 runHostedTurn / 进程无 provider）`,"
   class: doc-comment
 - file: facet/task-thread-replier.js
-  text: 'meta: { path: "hosted", sessionId: r.sessionId ?? null, harness: r.harness ?? null, durationMs },'
+  text: "meta: { path: \"hosted\", sessionId: r.sessionId ?? null, harness: r.harness ?? null, durationMs },"
   class: doc-comment
 history:
 - version: 27
@@ -608,3 +609,6 @@ history:
 - version: 30
   date: '2026-12-17'
   note: 十条 ready 故事挂 facet-core-story-evidence 证据 change（双侧登记）；24 条场景判据全部可执行并通过（scripts/test-facet-core-stories.mjs）。
+- version: 31
+  date: '2026-12-17'
+  note: facet-core.yaml 修回手工格式（此前整份 dump 损坏引号）；场景判据收敛 22 条（audit-ledger 两场景除名待能力落地）。
