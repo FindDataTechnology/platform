@@ -20,7 +20,7 @@
 // 用法：node scripts/tide-rescue-missing-deliveries.mjs [--apply] [--json] [--limit N]
 //   缺省 dry-run。退出码：0=无需抢救或已写；1=有失败；2=判不出
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
@@ -77,11 +77,16 @@ function findFile(file, changeId) {
 }
 
 // ── 1. 探测 ────────────────────────────────────────────────────────────────
+// 判据域收窄（2026-12-17）：归档 change 的交付在 admit/archive 时已判过，
+// 文件后来被合法重构改名不该回头算欠账；cancelled 卡的声明同理不算。
+const archivedDir = path.join(REPO, "openspec", "changes", "archive");
+const archivedSlugs = new Set((existsSync(archivedDir) ? readdirSync(archivedDir) : []).map((d) => d.replace(/^\d{4}-\d{2}-\d{2}-/, "")));
 const cards = sql("SELECT task_id || char(9) || change_id || char(9) || card FROM task_ledger WHERE status='done'")
   .split("\n").filter(Boolean).map((line) => {
     const [taskId, changeId, cardJson] = line.split("\t");
     let files = [];
     try { files = JSON.parse(cardJson || "{}")?.source?.tide?.files ?? []; } catch { /* ignore */ }
+    if (archivedSlugs.has(String(changeId ?? "").replace(/^tide-/, ""))) return { taskId, changeId, files: [] };
     return { taskId, changeId, files: (Array.isArray(files) ? files : []).filter((f) => typeof f === "string" && f.trim() && !f.endsWith("/")) };
   });
 
