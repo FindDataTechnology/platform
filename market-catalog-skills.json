@@ -1,6 +1,6 @@
 {
   "_meta": {
-    "as_of": "2026-11-26T14:19:35.556Z",
+    "as_of": "2026-12-16T19:09:20.901Z",
     "source": "supply-catalog",
     "base": "https://facet.finddatatech.cloud"
   },
@@ -13,14 +13,13 @@
       "icon": "file-text",
       "origin": "facet-catalog",
       "groups": [],
-      "repositoryUrl": "https://gitee.com/FindDataTechnology/finddata-skills/tree/master/research-methods/3-statement-model",
+      "repositoryUrl": "https://github.com/FindDataTechnology/finddata-skills/tree/main/research-methods/3-statement-model",
       "author": null,
       "version": null,
       "tags": [
         "finance",
         "research-methods",
-        "finddata",
-        "anthropics"
+        "finddata"
       ]
     },
     {
@@ -36,8 +35,7 @@
       "version": null,
       "tags": [
         "legal",
-        "chinese-law",
-        "pa1nrui1"
+        "chinese-law"
       ]
     },
     {
@@ -48,15 +46,14 @@
       "icon": "file-text",
       "origin": "facet-catalog",
       "groups": [],
-      "repositoryUrl": "https://gitee.com/FindDataTechnology/finddata-skills/tree/master/cn-market/akshare-stock",
+      "repositoryUrl": "https://github.com/FindDataTechnology/finddata-skills/tree/main/cn-market/akshare-stock",
       "author": null,
       "version": null,
       "tags": [
         "finance",
         "cn-market",
         "a-share",
-        "finddata",
-        "molezzz"
+        "finddata"
       ]
     },
     {
@@ -72,8 +69,7 @@
       "version": "1.0.0",
       "tags": [
         "legal",
-        "chinese-law",
-        "pa1nrui1"
+        "chinese-law"
       ]
     },
     {
@@ -89,8 +85,7 @@
       "version": "1.0.0",
       "tags": [
         "legal",
-        "chinese-law",
-        "pa1nrui1"
+        "chinese-law"
       ]
     },
     {
@@ -106,8 +101,7 @@
       "version": null,
       "tags": [
         "legal",
-        "chinese-law",
-        "pa1nrui1"
+        "chinese-law"
       ]
     },
     {
@@ -123,8 +117,7 @@
       "version": "1.0.0",
       "tags": [
         "legal",
-        "chinese-law",
-        "pa1nrui1"
+        "chinese-law"
       ]
     },
     {
@@ -140,8 +133,7 @@
       "version": null,
       "tags": [
         "legal",
-        "chinese-law",
-        "pa1nrui1"
+        "chinese-law"
       ]
     },
     {
@@ -157,8 +149,7 @@
       "version": "1.0.0",
       "tags": [
         "legal",
-        "chinese-law",
-        "pa1nrui1"
+        "chinese-law"
       ]
     },
     {
@@ -174,8 +165,7 @@
       "version": "1.0.0",
       "tags": [
         "legal",
-        "chinese-law",
-        "pa1nrui1"
+        "chinese-law"
       ]
     },
     {
@@ -191,8 +181,7 @@
       "version": null,
       "tags": [
         "legal",
-        "chinese-law",
-        "pa1nrui1"
+        "chinese-law"
       ]
     },
     {
@@ -208,8 +197,7 @@
       "version": "1.0.0",
       "tags": [
         "legal",
-        "chinese-law",
-        "pa1nrui1"
+        "chinese-law"
       ]
     },
     {
@@ -225,8 +213,7 @@
       "version": "1.0.0",
       "tags": [
         "legal",
-        "chinese-law",
-        "pa1nrui1"
+        "chinese-law"
       ]
     },
     {
@@ -242,8 +229,7 @@
       "version": "1.0.0",
       "tags": [
         "legal",
-        "chinese-law",
-        "pa1nrui1"
+        "chinese-law"
       ]
     },
     {
@@ -259,8 +245,7 @@
       "version": null,
       "tags": [
         "legal",
-        "chinese-law",
-        "pa1nrui1"
+        "chinese-law"
       ]
     },
     {
@@ -276,8 +261,24 @@
       "version": null,
       "tags": [
         "legal",
-        "chinese-law",
-        "pa1nrui1"
+        "chinese-law"
+      ]
+    },
+    {
+      "name": "/skills/china-macro-brief-workflow",
+      "displayName": "china-macro-brief-workflow",
+      "description": "中国宏观经济分析简报工作流（数据-中国经济包入口技能）：指标框架→数据拉取→行业对照→交叉验证→宏观简报",
+      "category": "Catalog",
+      "icon": "file-text",
+      "origin": "facet-catalog",
+      "groups": [],
+      "repositoryUrl": "https://github.com/FindDataTechnology/fd-vertical-packs",
+      "author": null,
+      "version": null,
+      "tags": [
+        "finance",
+        "macro",
+        "finddata"
       ]
     },
     {
@@ -293,8 +294,7 @@
       "version": null,
       "tags": [
         "legal",
-        "chinese-law",
-        "pa1nrui1"
+        "chinese-law"
       ]
     },
     {
@@ -310,8 +310,7 @@
       "version": null,
       "tags": [
         "legal",
-        "chinese-law",
-        "pa1nrui1"
+        "chinese-law"
       ]
     },
     {
@@ -327,8 +326,7 @@
       "version": null,
       "tags": [
         "legal",
-        "chinese-law",
-        "pa1nrui1"
+        "chinese-law"
       ]
     },
     {
@@ -339,14 +337,13 @@
       "icon": "file-text",
       "origin": "facet-catalog",
       "groups": [],
-      "repositoryUrl": "https://gitee.com/FindDataTechnology/finddata-skills/tree/master/market-analysis/company-valuation",
+      "repositoryUrl": "https://github.com/FindDataTechnology/finddata-skills/tree/main/market-analysis/company-valuation",
       "author": null,
       "version": null,
       "tags": [
         "finance",
-        "market-analysis",
-        "finddata",
-        "himself65"
+        "market",
+        "finddata"
       ]
     },
     {
@@ -357,14 +354,13 @@
       "icon": "file-text",
       "origin": "facet-catalog",
       "groups": [],
-      "repositoryUrl": "https://gitee.com/FindDataTechnology/finddata-skills/tree/master/research-methods/comps-analysis",
+      "repositoryUrl": "https://github.com/FindDataTechnology/finddata-skills/tree/main/research-methods/comps-analysis",
       "author": null,
       "version": null,
       "tags": [
         "finance",
         "research-methods",
-        "finddata",
-        "anthropics"
+        "finddata"
       ]
     },
     {
@@ -380,8 +376,7 @@
       "version": null,
       "tags": [
         "legal",
-        "chinese-law",
-        "pa1nrui1"
+        "chinese-law"
       ]
     },
     {
@@ -396,8 +391,8 @@
       "author": null,
       "version": "1.0.0",
       "tags": [
-        "法律",
-        "合同审查"
+        "legal",
+        "contract"
       ]
     },
     {
@@ -413,8 +408,7 @@
       "version": "1.5.1",
       "tags": [
         "legal",
-        "chinese-law",
-        "cat-xierluo"
+        "chinese-law"
       ]
     },
     {
@@ -430,8 +424,7 @@
       "version": null,
       "tags": [
         "legal",
-        "chinese-law",
-        "pa1nrui1"
+        "chinese-law"
       ]
     },
     {
@@ -447,8 +440,7 @@
       "version": "1.0.0",
       "tags": [
         "legal",
-        "chinese-law",
-        "pa1nrui1"
+        "chinese-law"
       ]
     },
     {
@@ -464,8 +456,7 @@
       "version": null,
       "tags": [
         "legal",
-        "chinese-law",
-        "pa1nrui1"
+        "chinese-law"
       ]
     },
     {
@@ -476,14 +467,13 @@
       "icon": "file-text",
       "origin": "facet-catalog",
       "groups": [],
-      "repositoryUrl": "https://gitee.com/FindDataTechnology/finddata-skills/tree/master/data-analysis/data-analysis",
+      "repositoryUrl": "https://github.com/FindDataTechnology/finddata-skills/tree/main/data-analysis/data-analysis",
       "author": null,
       "version": "1.0.0",
       "tags": [
         "data-analysis",
         "spreadsheet",
-        "finddata",
-        "claude-office-skills"
+        "finddata"
       ]
     },
     {
@@ -494,14 +484,13 @@
       "icon": "file-text",
       "origin": "facet-catalog",
       "groups": [],
-      "repositoryUrl": "https://gitee.com/FindDataTechnology/finddata-skills/tree/master/research-methods/dcf-model",
+      "repositoryUrl": "https://github.com/FindDataTechnology/finddata-skills/tree/main/research-methods/dcf-model",
       "author": null,
       "version": null,
       "tags": [
         "finance",
         "research-methods",
-        "finddata",
-        "anthropics"
+        "finddata"
       ]
     },
     {
@@ -517,8 +506,7 @@
       "version": null,
       "tags": [
         "legal",
-        "chinese-law",
-        "pa1nrui1"
+        "chinese-law"
       ]
     },
     {
@@ -529,14 +517,13 @@
       "icon": "file-text",
       "origin": "facet-catalog",
       "groups": [],
-      "repositoryUrl": "https://gitee.com/FindDataTechnology/finddata-skills/tree/master/research-methods/earnings-analysis",
+      "repositoryUrl": "https://github.com/FindDataTechnology/finddata-skills/tree/main/research-methods/earnings-analysis",
       "author": null,
       "version": null,
       "tags": [
         "finance",
         "research-methods",
-        "finddata",
-        "anthropics"
+        "finddata"
       ]
     },
     {
@@ -547,14 +534,13 @@
       "icon": "file-text",
       "origin": "facet-catalog",
       "groups": [],
-      "repositoryUrl": "https://gitee.com/FindDataTechnology/finddata-skills/tree/master/market-analysis/earnings-preview",
+      "repositoryUrl": "https://github.com/FindDataTechnology/finddata-skills/tree/main/market-analysis/earnings-preview",
       "author": null,
       "version": null,
       "tags": [
         "finance",
-        "market-analysis",
-        "finddata",
-        "himself65"
+        "market",
+        "finddata"
       ]
     },
     {
@@ -565,14 +551,13 @@
       "icon": "file-text",
       "origin": "facet-catalog",
       "groups": [],
-      "repositoryUrl": "https://gitee.com/FindDataTechnology/finddata-skills/tree/master/market-analysis/earnings-recap",
+      "repositoryUrl": "https://github.com/FindDataTechnology/finddata-skills/tree/main/market-analysis/earnings-recap",
       "author": null,
       "version": null,
       "tags": [
         "finance",
-        "market-analysis",
-        "finddata",
-        "himself65"
+        "market",
+        "finddata"
       ]
     },
     {
@@ -587,8 +572,7 @@
       "author": null,
       "version": "1.0.0",
       "tags": [
-        "ecosystem",
-        "anthropics"
+        "ecosystem"
       ]
     },
     {
@@ -603,8 +587,7 @@
       "author": null,
       "version": "1.0.0",
       "tags": [
-        "ecosystem",
-        "anthropics"
+        "ecosystem"
       ]
     },
     {
@@ -619,8 +602,7 @@
       "author": null,
       "version": "1.0.0",
       "tags": [
-        "ecosystem",
-        "anthropics"
+        "ecosystem"
       ]
     },
     {
@@ -635,8 +617,7 @@
       "author": null,
       "version": "1.0.0",
       "tags": [
-        "ecosystem",
-        "anthropics"
+        "ecosystem"
       ]
     },
     {
@@ -651,8 +632,7 @@
       "author": null,
       "version": "1.0.0",
       "tags": [
-        "ecosystem",
-        "anthropics"
+        "ecosystem"
       ]
     },
     {
@@ -667,8 +647,7 @@
       "author": null,
       "version": "1.0.0",
       "tags": [
-        "ecosystem",
-        "anthropics"
+        "ecosystem"
       ]
     },
     {
@@ -683,8 +662,7 @@
       "author": null,
       "version": "1.0.0",
       "tags": [
-        "ecosystem",
-        "anthropics"
+        "ecosystem"
       ]
     },
     {
@@ -699,8 +677,7 @@
       "author": null,
       "version": "1.0.0",
       "tags": [
-        "ecosystem",
-        "anthropics"
+        "ecosystem"
       ]
     },
     {
@@ -715,8 +692,7 @@
       "author": null,
       "version": "1.0.0",
       "tags": [
-        "ecosystem",
-        "anthropics"
+        "ecosystem"
       ]
     },
     {
@@ -731,8 +707,7 @@
       "author": null,
       "version": "1.0.0",
       "tags": [
-        "ecosystem",
-        "anthropics"
+        "ecosystem"
       ]
     },
     {
@@ -747,8 +722,7 @@
       "author": null,
       "version": "1.0.0",
       "tags": [
-        "ecosystem",
-        "anthropics"
+        "ecosystem"
       ]
     },
     {
@@ -763,8 +737,7 @@
       "author": null,
       "version": "1.0.0",
       "tags": [
-        "ecosystem",
-        "anthropics"
+        "ecosystem"
       ]
     },
     {
@@ -779,8 +752,7 @@
       "author": null,
       "version": "1.0.0",
       "tags": [
-        "ecosystem",
-        "anthropics"
+        "ecosystem"
       ]
     },
     {
@@ -796,8 +768,7 @@
       "version": "0.13.4",
       "tags": [
         "legal",
-        "chinese-law",
-        "cat-xierluo"
+        "chinese-law"
       ]
     },
     {
@@ -813,8 +784,7 @@
       "version": null,
       "tags": [
         "legal",
-        "chinese-law",
-        "pa1nrui1"
+        "chinese-law"
       ]
     },
     {
@@ -830,8 +800,7 @@
       "version": null,
       "tags": [
         "legal",
-        "chinese-law",
-        "pa1nrui1"
+        "chinese-law"
       ]
     },
     {
@@ -847,8 +816,7 @@
       "version": "1.0.0",
       "tags": [
         "legal",
-        "chinese-law",
-        "pa1nrui1"
+        "chinese-law"
       ]
     },
     {
@@ -859,14 +827,13 @@
       "icon": "file-text",
       "origin": "facet-catalog",
       "groups": [],
-      "repositoryUrl": "https://gitee.com/FindDataTechnology/finddata-skills/tree/master/data-analysis/exploratory-data-analysis",
+      "repositoryUrl": "https://github.com/FindDataTechnology/finddata-skills/tree/main/data-analysis/exploratory-data-analysis",
       "author": null,
       "version": null,
       "tags": [
         "data-analysis",
         "eda",
-        "finddata",
-        "k-dense"
+        "finddata"
       ]
     },
     {
@@ -896,6 +863,25 @@
       "tags": []
     },
     {
+      "name": "/skills/facet-install-anywhere",
+      "displayName": "facet-install-anywhere",
+      "description": "把一个谦面 pack 一键装进任意 AI harness（claude-code / codex / gemini-cli / qwen / opencode / qoder / trae / pi / openclaw / hermes / cursor / zcode / workbuddy），并自动处理每家客户端的认证、MCP 审批、编码等已知坑。Use when the user asks to install/deploy a 谦面 pack, \"把 XX 装到 YY 上\", \"一句话安装\", \"适配某个 harness\", or wants a pack usable in a specific AI client.",
+      "category": "Catalog",
+      "icon": "file-text",
+      "origin": "facet-catalog",
+      "groups": [],
+      "repositoryUrl": "https://github.com/FindDataTechnology/finddata-skills/tree/main/platform-ops/facet-install-anywhere",
+      "author": null,
+      "version": null,
+      "tags": [
+        "install",
+        "facet",
+        "harness",
+        "one-shot",
+        "finddata"
+      ]
+    },
+    {
       "name": "/skills/financial-statement-analysis",
       "displayName": "financial-statement-analysis",
       "description": "上市公司财报分析:三表联动+比率分析+财务粉饰红旗识别,输出买方视角研究报告",
@@ -907,8 +893,7 @@
       "author": null,
       "version": "1.0.0",
       "tags": [
-        "金融",
-        "财报分析"
+        "finance"
       ]
     },
     {
@@ -924,8 +909,7 @@
       "version": null,
       "tags": [
         "legal",
-        "chinese-law",
-        "pa1nrui1"
+        "chinese-law"
       ]
     },
     {
@@ -941,8 +925,7 @@
       "version": null,
       "tags": [
         "legal",
-        "chinese-law",
-        "pa1nrui1"
+        "chinese-law"
       ]
     },
     {
@@ -953,14 +936,13 @@
       "icon": "file-text",
       "origin": "facet-catalog",
       "groups": [],
-      "repositoryUrl": "https://gitee.com/FindDataTechnology/finddata-skills/tree/master/research-methods/ic-memo",
+      "repositoryUrl": "https://github.com/FindDataTechnology/finddata-skills/tree/main/research-methods/ic-memo",
       "author": null,
       "version": null,
       "tags": [
         "finance",
         "research-methods",
-        "finddata",
-        "anthropics"
+        "finddata"
       ]
     },
     {
@@ -976,8 +958,7 @@
       "version": "1.0.0",
       "tags": [
         "legal",
-        "chinese-law",
-        "pa1nrui1"
+        "chinese-law"
       ]
     },
     {
@@ -993,8 +974,7 @@
       "version": null,
       "tags": [
         "legal",
-        "chinese-law",
-        "pa1nrui1"
+        "chinese-law"
       ]
     },
     {
@@ -1010,8 +990,7 @@
       "version": null,
       "tags": [
         "legal",
-        "chinese-law",
-        "pa1nrui1"
+        "chinese-law"
       ]
     },
     {
@@ -1027,8 +1006,7 @@
       "version": "1.0.0",
       "tags": [
         "legal",
-        "chinese-law",
-        "pa1nrui1"
+        "chinese-law"
       ]
     },
     {
@@ -1044,8 +1022,7 @@
       "version": null,
       "tags": [
         "legal",
-        "chinese-law",
-        "pa1nrui1"
+        "chinese-law"
       ]
     },
     {
@@ -1061,8 +1038,7 @@
       "version": null,
       "tags": [
         "legal",
-        "chinese-law",
-        "pa1nrui1"
+        "chinese-law"
       ]
     },
     {
@@ -1073,14 +1049,13 @@
       "icon": "file-text",
       "origin": "facet-catalog",
       "groups": [],
-      "repositoryUrl": "https://gitee.com/FindDataTechnology/finddata-skills/tree/master/sentiment/last30days",
+      "repositoryUrl": "https://github.com/FindDataTechnology/finddata-skills/tree/main/sentiment/last30days",
       "author": null,
       "version": "3.24.0",
       "tags": [
         "sentiment",
         "research",
-        "finddata",
-        "mvanhorn"
+        "finddata"
       ]
     },
     {
@@ -1096,8 +1071,7 @@
       "version": null,
       "tags": [
         "legal",
-        "chinese-law",
-        "pa1nrui1"
+        "chinese-law"
       ]
     },
     {
@@ -1112,8 +1086,8 @@
       "author": null,
       "version": null,
       "tags": [
-        "法律",
-        "诉讼",
+        "legal",
+        "litigation",
         "finddata"
       ]
     },
@@ -1130,8 +1104,7 @@
       "version": null,
       "tags": [
         "legal",
-        "chinese-law",
-        "pa1nrui1"
+        "chinese-law"
       ]
     },
     {
@@ -1146,8 +1119,8 @@
       "author": null,
       "version": null,
       "tags": [
-        "法律",
-        "合同审查",
+        "legal",
+        "contract",
         "finddata"
       ]
     },
@@ -1164,8 +1137,7 @@
       "version": null,
       "tags": [
         "legal",
-        "chinese-law",
-        "pa1nrui1"
+        "chinese-law"
       ]
     },
     {
@@ -1181,8 +1153,7 @@
       "version": null,
       "tags": [
         "legal",
-        "chinese-law",
-        "pa1nrui1"
+        "chinese-law"
       ]
     },
     {
@@ -1198,8 +1169,7 @@
       "version": "0.5.2",
       "tags": [
         "legal",
-        "chinese-law",
-        "cat-xierluo"
+        "chinese-law"
       ]
     },
     {
@@ -1215,8 +1185,7 @@
       "version": "1.5.0",
       "tags": [
         "legal",
-        "chinese-law",
-        "cat-xierluo"
+        "chinese-law"
       ]
     },
     {
@@ -1231,7 +1200,7 @@
       "author": null,
       "version": "1.0.0",
       "tags": [
-        "法律",
+        "legal",
         "法律检索"
       ]
     },
@@ -1248,8 +1217,7 @@
       "version": null,
       "tags": [
         "legal",
-        "chinese-law",
-        "pa1nrui1"
+        "chinese-law"
       ]
     },
     {
@@ -1265,8 +1233,7 @@
       "version": null,
       "tags": [
         "legal",
-        "chinese-law",
-        "pa1nrui1"
+        "chinese-law"
       ]
     },
     {
@@ -1282,8 +1249,7 @@
       "version": null,
       "tags": [
         "legal",
-        "chinese-law",
-        "pa1nrui1"
+        "chinese-law"
       ]
     },
     {
@@ -1299,8 +1265,7 @@
       "version": null,
       "tags": [
         "legal",
-        "chinese-law",
-        "legalskill"
+        "chinese-law"
       ]
     },
     {
@@ -1368,8 +1333,7 @@
       "version": null,
       "tags": [
         "legal",
-        "chinese-law",
-        "pa1nrui1"
+        "chinese-law"
       ]
     },
     {
@@ -1385,8 +1349,7 @@
       "version": null,
       "tags": [
         "legal",
-        "chinese-law",
-        "pa1nrui1"
+        "chinese-law"
       ]
     },
     {
@@ -1402,8 +1365,7 @@
       "version": null,
       "tags": [
         "legal",
-        "chinese-law",
-        "pa1nrui1"
+        "chinese-law"
       ]
     },
     {
@@ -1414,14 +1376,13 @@
       "icon": "file-text",
       "origin": "facet-catalog",
       "groups": [],
-      "repositoryUrl": "https://gitee.com/FindDataTechnology/finddata-skills/tree/master/research-methods/macro-rates-monitor",
+      "repositoryUrl": "https://github.com/FindDataTechnology/finddata-skills/tree/main/research-methods/macro-rates-monitor",
       "author": null,
       "version": null,
       "tags": [
         "finance",
         "research-methods",
         "finddata",
-        "anthropics",
         "lseg"
       ]
     },
@@ -1438,8 +1399,7 @@
       "version": "1.0.0",
       "tags": [
         "legal",
-        "chinese-law",
-        "pa1nrui1"
+        "chinese-law"
       ]
     },
     {
@@ -1455,8 +1415,7 @@
       "version": null,
       "tags": [
         "legal",
-        "chinese-law",
-        "pa1nrui1"
+        "chinese-law"
       ]
     },
     {
@@ -1472,8 +1431,7 @@
       "version": "2.7.1",
       "tags": [
         "legal",
-        "chinese-law",
-        "cat-xierluo"
+        "chinese-law"
       ]
     },
     {
@@ -1489,8 +1447,7 @@
       "version": "0.5.0",
       "tags": [
         "legal",
-        "chinese-law",
-        "cat-xierluo"
+        "chinese-law"
       ]
     },
     {
@@ -1506,8 +1463,7 @@
       "version": null,
       "tags": [
         "legal",
-        "chinese-law",
-        "pa1nrui1"
+        "chinese-law"
       ]
     },
     {
@@ -1523,8 +1479,7 @@
       "version": null,
       "tags": [
         "legal",
-        "chinese-law",
-        "pa1nrui1"
+        "chinese-law"
       ]
     },
     {
@@ -1540,8 +1495,7 @@
       "version": null,
       "tags": [
         "legal",
-        "chinese-law",
-        "pa1nrui1"
+        "chinese-law"
       ]
     },
     {
@@ -1557,8 +1511,7 @@
       "version": null,
       "tags": [
         "legal",
-        "chinese-law",
-        "pa1nrui1"
+        "chinese-law"
       ]
     },
     {
@@ -1574,8 +1527,7 @@
       "version": null,
       "tags": [
         "legal",
-        "chinese-law",
-        "pa1nrui1"
+        "chinese-law"
       ]
     },
     {
@@ -1586,14 +1538,13 @@
       "icon": "file-text",
       "origin": "facet-catalog",
       "groups": [],
-      "repositoryUrl": "https://gitee.com/FindDataTechnology/finddata-skills/tree/master/research-methods/returns-analysis",
+      "repositoryUrl": "https://github.com/FindDataTechnology/finddata-skills/tree/main/research-methods/returns-analysis",
       "author": null,
       "version": null,
       "tags": [
         "finance",
         "research-methods",
-        "finddata",
-        "anthropics"
+        "finddata"
       ]
     },
     {
@@ -1609,8 +1560,7 @@
       "version": null,
       "tags": [
         "legal",
-        "chinese-law",
-        "pa1nrui1"
+        "chinese-law"
       ]
     },
     {
@@ -1621,14 +1571,13 @@
       "icon": "file-text",
       "origin": "facet-catalog",
       "groups": [],
-      "repositoryUrl": "https://gitee.com/FindDataTechnology/finddata-skills/tree/master/research-methods/sector-overview",
+      "repositoryUrl": "https://github.com/FindDataTechnology/finddata-skills/tree/main/research-methods/sector-overview",
       "author": null,
       "version": null,
       "tags": [
         "finance",
         "research-methods",
-        "finddata",
-        "anthropics"
+        "finddata"
       ]
     },
     {
@@ -1644,8 +1593,7 @@
       "version": null,
       "tags": [
         "legal",
-        "chinese-law",
-        "pa1nrui1"
+        "chinese-law"
       ]
     },
     {
@@ -1661,8 +1609,7 @@
       "version": null,
       "tags": [
         "legal",
-        "chinese-law",
-        "pa1nrui1"
+        "chinese-law"
       ]
     },
     {
@@ -1673,14 +1620,13 @@
       "icon": "file-text",
       "origin": "facet-catalog",
       "groups": [],
-      "repositoryUrl": "https://gitee.com/FindDataTechnology/finddata-skills/tree/master/data-analysis/statistical-analysis",
+      "repositoryUrl": "https://github.com/FindDataTechnology/finddata-skills/tree/main/data-analysis/statistical-analysis",
       "author": null,
       "version": null,
       "tags": [
         "data-analysis",
         "statistics",
-        "finddata",
-        "k-dense"
+        "finddata"
       ]
     },
     {
@@ -1691,14 +1637,13 @@
       "icon": "file-text",
       "origin": "facet-catalog",
       "groups": [],
-      "repositoryUrl": "https://gitee.com/FindDataTechnology/finddata-skills/tree/master/data-analysis/statsmodels",
+      "repositoryUrl": "https://github.com/FindDataTechnology/finddata-skills/tree/main/data-analysis/statsmodels",
       "author": null,
       "version": null,
       "tags": [
         "data-analysis",
         "econometrics",
-        "finddata",
-        "k-dense"
+        "finddata"
       ]
     },
     {
@@ -1714,8 +1659,7 @@
       "version": null,
       "tags": [
         "legal",
-        "chinese-law",
-        "pa1nrui1"
+        "chinese-law"
       ]
     },
     {
@@ -1726,14 +1670,13 @@
       "icon": "file-text",
       "origin": "facet-catalog",
       "groups": [],
-      "repositoryUrl": "https://gitee.com/FindDataTechnology/finddata-skills/tree/master/us-market/stock-analysis",
+      "repositoryUrl": "https://github.com/FindDataTechnology/finddata-skills/tree/main/us-market/stock-analysis",
       "author": null,
       "version": "1.0.0",
       "tags": [
         "finance",
         "us-market",
-        "finddata",
-        "claude-office-skills"
+        "finddata"
       ]
     },
     {
@@ -1744,14 +1687,30 @@
       "icon": "file-text",
       "origin": "facet-catalog",
       "groups": [],
-      "repositoryUrl": "https://gitee.com/FindDataTechnology/finddata-skills/tree/master/market-analysis/stock-correlation",
+      "repositoryUrl": "https://github.com/FindDataTechnology/finddata-skills/tree/main/market-analysis/stock-correlation",
       "author": null,
       "version": null,
       "tags": [
         "finance",
-        "market-analysis",
-        "finddata",
-        "himself65"
+        "market",
+        "finddata"
+      ]
+    },
+    {
+      "name": "/skills/stock-research-workflow",
+      "displayName": "stock-research-workflow",
+      "description": "个股研究全流程工作流（数据-股票包入口技能）：行情快照→基本面→估值→行业研报交叉→研究结论",
+      "category": "Catalog",
+      "icon": "file-text",
+      "origin": "facet-catalog",
+      "groups": [],
+      "repositoryUrl": "https://github.com/FindDataTechnology/fd-vertical-packs",
+      "author": null,
+      "version": null,
+      "tags": [
+        "finance",
+        "cn-market",
+        "finddata"
       ]
     },
     {
@@ -1767,8 +1726,7 @@
       "version": null,
       "tags": [
         "legal",
-        "chinese-law",
-        "legalskill"
+        "chinese-law"
       ]
     },
     {
@@ -1784,8 +1742,7 @@
       "version": "1.1.0",
       "tags": [
         "legal",
-        "chinese-law",
-        "pa1nrui1"
+        "chinese-law"
       ]
     },
     {
@@ -1801,8 +1758,26 @@
       "version": null,
       "tags": [
         "legal",
-        "chinese-law",
-        "pa1nrui1"
+        "chinese-law"
+      ]
+    },
+    {
+      "name": "/skills/yongyi-install-anywhere",
+      "displayName": "yongyi-install-anywhere",
+      "description": "把永忆（fd-memory，长期工作记忆）一键接进任意 AI harness（claude-code / codex / gemini-cli / qwen / opencode / qoder / trae / pi / openclaw / hermes），自动挂 MCP、接回合捕获、注入纪律。Use when the user asks to install/connect/deploy 永忆 or yongyi or \"长期记忆\" into an AI client, \"让 XX 记住\", \"把记忆接到 YY 上\", or wants an agent's conversations to persist across sessions.",
+      "category": "Catalog",
+      "icon": "file-text",
+      "origin": "facet-catalog",
+      "groups": [],
+      "repositoryUrl": "https://github.com/FindDataTechnology/finddata-skills/tree/main/platform-ops/yongyi-install-anywhere",
+      "author": null,
+      "version": null,
+      "tags": [
+        "install",
+        "memory",
+        "yongyi",
+        "harness",
+        "finddata"
       ]
     },
     {
@@ -1818,8 +1793,7 @@
       "version": "1.8.9",
       "tags": [
         "legal",
-        "chinese-law",
-        "cat-xierluo"
+        "chinese-law"
       ]
     }
   ]

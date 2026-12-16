@@ -5,7 +5,7 @@
 #   本文件          = 市场本体：承诺、竞价、在险额与裁决的市场规则（不含求职者工具）
 # 领域档案见 web/public/domains.json#commitment-market；登记账能力见 fd-commitment-registry。
 schema: product-blueprint/v1
-version: 1
+version: 2
 updated: 2026-12-15
 
 vision: >-
@@ -52,6 +52,9 @@ uses:
     - commitment-market
 
 history:
+  - version: 2
+    date: '2026-12-17'
+    note: 三条 ready 故事挂 commitment-market-story-evidence（双侧登记）；6 条场景判据（fd-commitment-registry 在册语义）全部通过。
   - version: 1
     date: 2026-12-15
     note: "首版：按 deepen-commitment-market 立案补 3 条市场本体故事（竞价证据门槛、组合在险额预算、裁决异议升级），与 career.yaml 的用户层产品分工。"
@@ -75,6 +78,9 @@ user_stories:
         when: 提交竞价书
         then: 该证据条目标「需重新举证」且不计入证据覆盖；不以自述替代，不静默降级
 
+    links:
+      changes:
+        - commitment-market-story-evidence
   - id: us-cm-buyer-risk-budget
     title: 需求方为承诺组合设风险预算
     as_a: 需求方（同时立多份承诺的招聘方/发包方）
@@ -93,6 +99,9 @@ user_stories:
         when: 查看组合视图
         then: 该承诺标「悬置」并继续计入在险额；未裁决承诺不得用于抵扣预算
 
+    links:
+      changes:
+        - commitment-market-story-evidence
   - id: us-cm-arbiter-dispute-escalation
     title: 裁决异议走二次裁决与合议
     as_a: 承诺双方（需求方或供给方）
@@ -110,3 +119,7 @@ user_stories:
         given: 二次裁决与首次结论不一致
         when: 触发合议
         then: 进入三人合议并输出最终结论、分歧记录与两次裁决的链接；最终结论标裁决者集合与日期
+
+    links:
+      changes:
+        - commitment-market-story-evidence

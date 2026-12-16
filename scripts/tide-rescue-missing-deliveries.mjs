@@ -20,8 +20,7 @@
 // 用法：node scripts/tide-rescue-missing-deliveries.mjs [--apply] [--json] [--limit N]
 //   缺省 dry-run。退出码：0=无需抢救或已写；1=有失败；2=判不出
 import { execFileSync } from "node:child_process";
-import { sourceIsNewer as sourceIsNewerOf } from "../lib/rescue-source-is-newer.mjs";
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
@@ -131,6 +130,10 @@ try {
     for (const it of items) {
       const dest = path.join(WT, it.file);
       if (existsSync(dest)) continue;
+      // 依赖缺失时拒绝收编（2026-12-17 审计）：下面的静态闭包若发现 main 上
+      // 缺具名导出，写进来的测试只会把 CI 打红（测的是死 lane 的 wip 特性）——
+      // 整条收编一起拒，具名跳过。
+      let dependencyRefused = null;
       const content = sh("git", ["-C", REPO, "show", `${it.sha}:${it.file}`], { allowFail: true });
       if (content === null) { skipped.push({ file: it.file, why: "content-unreadable" }); continue; }
       mkdirSync(path.dirname(dest), { recursive: true });
@@ -173,24 +176,23 @@ try {
             }
             continue;
           }
-          // 模块在 main 上存在——核具名导出是否齐全；缺则从源分支换掉该文件
+          // 模块在 main 上存在——核具名导出是否齐全。缺导出时**绝不整文件覆盖**
+          // （2026-12-17 事故：整文件倒灌把 main 上更新的导出成片抹掉——tide-drive
+          // 2540→670 行、ci-reader 785→349 行，57 个测试文件缺失导出，8/8 分片全红；
+          // 时间戳守卫 66329171e 只挡住「源更旧」，同一天 lane 快照仍可能盖掉并行
+          // 修复）。缺导出 = 交付未收编的具名信号，交人或 collector 按 lane 增量收编。
           const mainText = readFileSync(path.join(WT, target), "utf8");
           const missing = names.filter((n) => !new RegExp(`export\\s+(?:const|let|function|class|async\\s+function)\\s+${n}\\b|export\\s*\\{[^}]*\\b${n}\\b|export\\s+default\\s+${n}\\b`).test(mainText));
           if (missing.length) {
-            const src = branchHead ?? it.sha;
-            if (!sourceIsNewerOf(target, src, { timeOf: (ref) => { const out = sh("git", ["-C", REPO, "log", "-1", "--format=%ct", ref, "--", target], { allowFail: true }); return out ? Number(out) : 0; } })) {
-              // 旧版盖新版会把 main 上更新的内容整份回退（实测事故），跳过并具名。
-              skipped.push({ file: target, why: `stale-source: ${it.source} 对该文件的最后改动不晚于 main（缺 ${missing.join(",")} 但不覆盖）` });
-            } else {
-              const c = sh("git", ["-C", REPO, "show", `${src}:${target}`], { allowFail: true });
-              if (c !== null) {
-                writeFileSync(path.join(WT, target), c.endsWith("\n") ? c : c + "\n");
-                extraDeps.push({ dep: target, from: `${it.source}@${String(src).slice(0, 8)}`, missing });
-                queue.push(target);
-              }
-            }
+            dependencyRefused = `${target}: ${missing.join(",")}`;
+            skipped.push({ file: target, why: `export-missing-on-main: ${missing.join(",")}（需求方 ${f}；不整文件覆盖，按 lane 增量收编）` });
           }
         }
+      }
+      if (dependencyRefused) {
+        skipped.push({ file: it.file, why: `dependency-missing-on-main: ${dependencyRefused}——测试收编也会红，整条拒绝` });
+        try { rmSync(dest); } catch { /* not written */ }
+        continue;
       }
       written.push(it);
     }

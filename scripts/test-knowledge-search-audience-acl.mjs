@@ -19,6 +19,9 @@ process.env.PLATFORM_DATA_DIR = tmp;
 process.env.DB_PATH = path.join(tmp, "app.db");
 process.env.KNOWLEDGE_DIR = path.join(tmp, "knowledge");
 process.env.KNOWLEDGE_SHARED_DIR = path.join(tmp, "shared");
+// fd-knowledge 0.1.4 的 resolveInside 对 root 做 realpathSync——目录必须先存在，
+// 否则 ENOENT → "invalid shared path"（本地 0.1.3 无此校验，CI 装 0.1.4 才红）。
+fs.mkdirSync(process.env.KNOWLEDGE_SHARED_DIR, { recursive: true });
 delete process.env.KNOWLEDGE_DEFAULT_AUDIENCE;
 delete process.env.LIBRARY_GROUPS;
 

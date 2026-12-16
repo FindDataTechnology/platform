@@ -374,16 +374,30 @@ export function readWriteFaceSnapshot(cwd, exec = execFileSync) {
  * 轮前/轮后快照 → 判定。快照缺席时按「读不到」传下去（`files: null`），
  * 让 judge 自己答 unknown，而不是在这里替它编一个空列表。
  */
-export function judgeRoundWriteFace({ role = null, change = null, start = null, end = null } = {}) {
+export function judgeRoundWriteFace({ role = null, change = null, start = null, end = null, cwd = null } = {}) {
   const before = start && typeof start === "object" ? start : null;
   const after = end && typeof end === "object" ? end : null;
+  // 2026-12-17：lane 同步 origin/main 的 merge 会让审核轮 HEAD 前移但无自有
+  // 提交（wire-platform 误判一次）。段内 --no-merges 提交为空 → 纯同步。
+  let headSyncOnly = null;
+  const hb = before?.head ?? null;
+  const ha = after?.head ?? null;
+  if (cwd && hb && ha && hb !== ha) {
+    try {
+      const env = { ...process.env };
+      for (const k of Object.keys(env)) if (k.startsWith("GIT_")) delete env[k];
+      const out = execFileSync("git", ["-C", cwd, "log", "--no-merges", "--format=%H", `${hb}..${ha}`], { encoding: "utf8", timeout: 20_000, env }).trim();
+      headSyncOnly = out === "";
+    } catch { headSyncOnly = null; }
+  }
   return judgeWriteFacePollution({
     role,
     change,
     pollutedFiles: Array.isArray(after?.files) ? after.files : null,
     baselineFiles: Array.isArray(before?.files) ? before.files : null,
-    headBefore: before?.head ?? null,
-    headAfter: after?.head ?? null,
+    headBefore: hb,
+    headAfter: ha,
+    headSyncOnly,
   });
 }
 
@@ -401,10 +415,11 @@ export function writeFaceRoundVerdict({
   change = null,
   start = null,
   end = null,
+  cwd = null,
 } = {}) {
   if (enabled !== true) return { judged: false, probe: null, blocked: false, skipped: "disabled" };
   if (writeFaceRoleKey(role) === null) return { judged: false, probe: null, blocked: false, skipped: "role" };
-  const probe = judgeRoundWriteFace({ role, change, start, end });
+  const probe = judgeRoundWriteFace({ role, change, start, end, cwd });
   return { judged: true, probe, blocked: probe.status === "fail", skipped: null };
 }
 
@@ -5450,6 +5465,7 @@ for (const task of toDispatch) {
             change: writeFaceChange,
             start: writeFaceStart,
             end: readWriteFaceSnapshot(taskCwd),
+            cwd: taskCwd,
           })
           : { judged: false, probe: null, blocked: false };
         const writeFaceBlocked = writeFace.blocked === true;
