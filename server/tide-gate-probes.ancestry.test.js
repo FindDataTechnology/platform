@@ -38,7 +38,6 @@ import {
 } from "./tide-gate-probes.js";
 
 // Real shapes.
-const GH_SHA = "a".repeat(40);
 const GREEN_SNAP = "24cc1a6e028580f9ad450cce64ae57890c6ad8f0";
 const GREEN_BASE = "3d6350739";
 const NEWER_SNAP = "cd30dcc1b3fe43f10adbc6988ed5a919a5fe7a23";

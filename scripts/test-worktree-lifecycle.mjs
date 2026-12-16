@@ -5,7 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
 import path from "node:path";
-import { reclaimableWorktrees, parseWorktreeList, isWithinDriveRoot, driveWorktreePath, DRIVE_ROOT_BASE, DRIVE_ROOT_SUFFIX } from "./lib/worktree-lifecycle.mjs";
+import { reclaimableWorktrees, parseWorktreeList, isWithinDriveRoot, driveWorktreePath, DRIVE_ROOT_SUFFIX } from "./lib/worktree-lifecycle.mjs";
 
 // Helper to create a fake worktree entry with proper drive root path
 function wt(slug, branch) {
@@ -36,13 +36,13 @@ test("isWithinDriveRoot: false for nested non-drive path", () => {
 // ── parseWorktreeList ────────────────────────────────────────────────────────
 
 test("parseWorktreeList: parses porcelain output with multiple worktrees", () => {
-  const porcelain = `worktree /home/user/finddata/paas-tide-drive-a-wt
+  const porcelain = `worktree /home/user/finddata/paas-tide-drive-a-wt  // absolute-ok: fixture porcelain text, never resolved
 branch refs/heads/drive/a
 
-worktree /home/user/finddata/paas-tide-drive-b-wt
+worktree /home/user/finddata/paas-tide-drive-b-wt  // absolute-ok: fixture porcelain text, never resolved
 branch refs/heads/drive/b
 
-worktree /home/user/finddata/paas-tide-drive-c-wt
+worktree /home/user/finddata/paas-tide-drive-c-wt  // absolute-ok: fixture porcelain text, never resolved
 branch refs/heads/drive/c
 `;
   const result = parseWorktreeList(porcelain);
@@ -53,12 +53,12 @@ branch refs/heads/drive/c
 });
 
 test("parseWorktreeList: skips detached HEAD (no branch line)", () => {
-  const porcelain = `worktree /home/user/finddata/paas-tide-drive-a-wt
+  const porcelain = `worktree /home/user/finddata/paas-tide-drive-a-wt  // absolute-ok: fixture porcelain text, never resolved
 branch refs/heads/drive/a
 
-worktree /home/user/finddata/paas-tide-drive-detached-wt
+worktree /home/user/finddata/paas-tide-drive-detached-wt  // absolute-ok: fixture porcelain text, never resolved
 
-worktree /home/user/finddata/paas-tide-drive-b-wt
+worktree /home/user/finddata/paas-tide-drive-b-wt  // absolute-ok: fixture porcelain text, never resolved
 branch refs/heads/drive/b
 `;
   const result = parseWorktreeList(porcelain);
