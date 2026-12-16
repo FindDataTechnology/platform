@@ -18,6 +18,7 @@ import {
   MCP_SPECIES_FIELDS,
   LOCAL_ORIGIN_INSTALLED,
   LOCAL_ORIGIN_SNAPSHOT,
+  SOURCE_SNAPSHOT,
   speciesFieldSet,
   projectPackDeclarations,
   projectSnapshotDoc,
@@ -172,6 +173,116 @@ test("1.2 快照值原样带过：端点是快照声明的那个，不改写成�
   assert.equal(entry.origin, LOCAL_ORIGIN_SNAPSHOT);
 });
 
+// ── register-memory-knowledge-mcp 1.2：真实 market-catalog 快照含永忆/知库 ──
+// 判据（tasks.yaml 1.2 local-source-includes-both）：snapshot 投影含 fd-memory 与
+// fd-knowledge 两条（SOURCE_SNAPSHOT 计数从 30 增至 32）；既有 30 条的投影键集不变。
+// 负例：从真实快照克隆删任一条，投影断言必红并点名缺的那条。
+
+const REQUIRED_LOCAL_SNAPSHOT_NAMES = ["fd-memory", "fd-knowledge"];
+const readRealMarketCatalog = () =>
+  JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, "..", "market-catalog.json"), "utf8"));
+
+function requireBothSnapshotNames(entries) {
+  for (const name of REQUIRED_LOCAL_SNAPSHOT_NAMES) {
+    assert.ok(
+      entries.some((e) => e?.name === name),
+      `snapshot projection is missing '${name}'`,
+    );
+  }
+  return REQUIRED_LOCAL_SNAPSHOT_NAMES.map((name) => entries.find((e) => e.name === name));
+}
+
+test("1.2 真实快照投影含 fd-memory 与 fd-knowledge：SOURCE_SNAPSHOT 计数 30 → 32", () => {
+  const doc = readRealMarketCatalog();
+  const incumbentCount = doc.mcpServers.filter((s) => !REQUIRED_LOCAL_SNAPSHOT_NAMES.includes(s.name)).length;
+  assert.equal(incumbentCount, 30, `既有条目应为 30 条，实测 ${incumbentCount}`);
+  assert.equal(doc.mcpServers.length, 32);
+
+  const { entries, sources } = projectLocalCatalog({ installedPacks: [], snapshot: doc });
+  const [memory, knowledge] = requireBothSnapshotNames(entries);
+  assert.equal(sources.snapshot.id, SOURCE_SNAPSHOT);
+  assert.equal(sources.snapshot.state, "present");
+  assert.equal(sources.snapshot.count, 32);
+  assert.ok(sources.snapshot.count > incumbentCount, "SOURCE_SNAPSHOT 计数必须比既有 30 条增长");
+  assert.equal(memory.origin, LOCAL_ORIGIN_SNAPSHOT);
+  assert.equal(knowledge.origin, LOCAL_ORIGIN_SNAPSHOT);
+});
+
+test("1.2 既有投影键集不变：全部 32 条（含两条新增）都是同一套 18 键物种形状", () => {
+  const doc = readRealMarketCatalog();
+  const entries = projectSnapshotDoc(doc);
+  assert.equal(entries.length, doc.mcpServers.length);
+  const contract = [...MCP_SPECIES_FIELDS].sort();
+  for (const entry of entries) {
+    assert.deepEqual(speciesFieldSet(entry), contract, `${entry.name} 投影键集漂移`);
+  }
+  assert.deepEqual(
+    entries.map((e) => e.name),
+    doc.mcpServers.map((s) => s.name),
+    "投影顺序与快照一致",
+  );
+});
+
+test("1.2 两种 configTemplate 原样带过：fd-memory 保留托管 url；fd-knowledge 保留 stdio command", () => {
+  const entries = projectSnapshotDoc(readRealMarketCatalog());
+  const [memory, knowledge] = requireBothSnapshotNames(entries);
+  assert.equal(memory.configTemplate.url, "https://memory.finddatatech.cloud/mcp");
+  assert.equal(memory.configTemplate.headers?.Authorization, "Bearer <your_token>");
+  // fd-knowledge 0.1.3 只发 stdio：不编造 url/headers，command/args/env 原样带过。
+  assert.equal(knowledge.configTemplate.command, "npx");
+  assert.ok(knowledge.configTemplate.args.includes("mcp"));
+  assert.equal(knowledge.configTemplate.env?.KNOWLEDGE_DATA_DIR, "/path/to/knowledge-data");
+  assert.equal(knowledge.configTemplate.url, undefined, "stdio 条目不得带编造的 url");
+  assert.equal(knowledge.configTemplate.headers, undefined, "stdio 条目不得带伪造的 Authorization 头");
+});
+
+test("1.2 createLocalMcpCatalogSource 读真实快照：无已装 pack 也含两条（远程跳过、不发起请求）", () => {
+  let remoteCalls = 0;
+  const source = createLocalMcpCatalogSource({
+    installedPacksFn: () => [],
+    snapshotPaths: [path.resolve(import.meta.dirname, "..", "market-catalog.json")],
+    registryUrl: "",
+    remoteEntriesFn: () => {
+      remoteCalls += 1;
+      return { entries: [] };
+    },
+  });
+  const got = source.snapshot();
+  requireBothSnapshotNames(got.entries);
+  assert.equal(got.sources.snapshot.count, 32);
+  assert.equal(got.sources.registry.state, "skipped");
+  assert.equal(remoteCalls, 0);
+});
+
+test("1.2 随包 pack 声明两条（local-installed 赢），快照计数仍为 32 且 shadowedByInstalled 点名", () => {
+  const source = createLocalMcpCatalogSource({
+    installedPacksFn: () => [],
+    bundledPacksDir: path.resolve(import.meta.dirname, "..", "packs"),
+    snapshotPaths: [path.resolve(import.meta.dirname, "..", "market-catalog.json")],
+  });
+  const got = source.snapshot();
+  const byName = new Map(got.entries.map((e) => [e.name, e]));
+  for (const name of REQUIRED_LOCAL_SNAPSHOT_NAMES) {
+    assert.equal(byName.get(name)?.origin, LOCAL_ORIGIN_INSTALLED, `${name} 由随包 pack 声明（同 id 时 installed 赢）`);
+  }
+  assert.equal(got.sources.snapshot.count, 32, "SOURCE_SNAPSHOT 计数是完整快照数，不因 shadowed 缩水");
+  assert.deepEqual(
+    [...got.sources.snapshot.shadowedByInstalled].sort(),
+    [...REQUIRED_LOCAL_SNAPSHOT_NAMES].sort(),
+  );
+});
+
+test("1.2 负例自证：从真实快照删任一条，投影必红并点名缺的那条", () => {
+  const doc = readRealMarketCatalog();
+  for (const name of REQUIRED_LOCAL_SNAPSHOT_NAMES) {
+    const clone = structuredClone(doc);
+    clone.mcpServers = clone.mcpServers.filter((s) => s?.name !== name);
+    const entries = projectSnapshotDoc(clone);
+    assert.equal(entries.length, 31, `删掉 ${name} 后投影计数应回落 1`);
+    assert.throws(() => requireBothSnapshotNames(entries), new RegExp(name), `删掉 ${name} 必须红并点名`);
+  }
+});
+
 // ── 2.1 数据源切换三态 ──────────────────────────────────────────────────────
 
 test("2.1 无配置：registry 源标 skipped，目录完全由本地源供（不发起远程读取）", () => {
@@ -265,8 +376,17 @@ test("readBundledPacks：仓库 packs/ 目录里声明了 mcpServers 的 pack �
   const repoPacks = path.resolve(import.meta.dirname, "..", "packs");
   const packs = readBundledPacks(repoPacks);
   assert.ok(packs.length >= 10, `仓库自带 pack 至少 10 个，实测 ${packs.length}`);
+  const byRegistryName = new Map();
+  for (const p of packs) {
+    for (const m of p.manifest.mcpServers ?? []) {
+      if (m?.registryName) byRegistryName.set(m.registryName, p.packId);
+    }
+  }
+  // register-memory-knowledge-mcp 1.1 起 memory/knowledge 两个随包 pack 也声明了 mcpServers。
+  assert.equal(byRegistryName.get("chatwoot"), "crm-desk-suite");
+  assert.equal(byRegistryName.get("fd-memory"), "memory");
+  assert.equal(byRegistryName.get("fd-knowledge"), "knowledge");
   const crm = packs.find((p) => p.packId === "crm-desk-suite");
-  assert.ok(crm, "crm-desk-suite 是唯一声明了 mcpServers 的随包 pack");
   assert.deepEqual(
     crm.manifest.mcpServers.map((m) => m.registryName),
     ["chatwoot"],

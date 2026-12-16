@@ -7,8 +7,9 @@
 // 本模块把「目录从哪来」变成一个**本地优先**的组合：
 //
 //   ① installed —— 已装 pack 的 `mcpServers` 声明（最真实的「用户已经有的」）；
-//   ② snapshot  —— 本地快照（`market-catalog.json` 的 mcpServers，30 条；catalog.json
-//                  的 mcp 物种落地后同形接入，见 proposal「快照来源」）；
+//   ② snapshot  —— 本地快照（`market-catalog.json` 的 mcpServers，32 条，含永忆
+//                  `fd-memory` 与知库 `fd-knowledge`；catalog.json 的 mcp 物种落地后
+//                  同形接入，见 proposal「快照来源」）；
 //   ③ registry  —— 远程 registry，**可选增强**：只有配置了 REGISTRY_URL 才并入，
 //                  失败降级为 ①② 单独工作，并在来源报告里标 unavailable。
 //
@@ -71,6 +72,7 @@ function speciesEntry({
   icon = "box",
   endpoint = "",
   headers = { Authorization: "Bearer <your_token>" },
+  configTemplate = null,
   installInstructions = "",
   origin,
   groups = [],
@@ -90,7 +92,10 @@ function speciesEntry({
     description: description || "",
     category,
     icon,
-    configTemplate: { url: endpoint || "", headers },
+    configTemplate:
+      configTemplate && typeof configTemplate === "object" && !Array.isArray(configTemplate)
+        ? configTemplate
+        : { url: endpoint || "", headers },
     installInstructions,
     origin,
     groups: Array.isArray(groups) ? groups : [],
@@ -168,9 +173,36 @@ export function projectPackDeclarations(packs = [], { operatorServers = {} } = {
   return entries;
 }
 
+// 快照条目的 configTemplate 有两种形态（market-catalog.json 里并存）：
+//   · 网关型 `{url, headers}` —— 既有 30 条；
+//   · 本机 stdio 型 `{command, args, env}` —— fd-knowledge（0.1.3 只发 stdio，没有可填的
+//     托管 url；编一个 url 就是假地址）。
+// 投影对两种形态都**原样带过**：url 型仍是 `{url, headers}`，command 型保留
+// command/args/env（不塞空 url、不塞伪造的 Authorization 头——那会让安装链路把
+// stdio 服务器写成网关地址）。顶层字段集不变（仍走 speciesEntry 的 18 键）。
+export function snapshotConfigTemplate(template) {
+  const t = template && typeof template === "object" && !Array.isArray(template) ? template : {};
+  if (typeof t.command === "string" && t.command.trim()) {
+    const out = { command: t.command };
+    if (Array.isArray(t.args)) out.args = t.args.map((a) => String(a));
+    if (t.env && typeof t.env === "object" && !Array.isArray(t.env)) out.env = { ...t.env };
+    return out;
+  }
+  return {
+    url: typeof t.url === "string" ? t.url : "",
+    headers:
+      t.headers && typeof t.headers === "object" && !Array.isArray(t.headers)
+        ? t.headers
+        : { Authorization: "Bearer <your_token>" },
+  };
+}
+
 // ② 本地快照（market-catalog.json：{_meta:{as_of,source}, mcpServers:[market entry]}）。
 // 快照条目已经是 market entry 形状（registry-bridge 的 mapFacetServer 产物被导出），
-// 这里只做「物种形状归一」：补齐 19 键，端点/分组/标注原样带过，不改值。
+// 这里只做「物种形状归一」：补齐 18 键，端点/分组/标注原样带过，不改值。
+// register-memory-knowledge-mcp 1.2 起快照含 fd-memory / fd-knowledge 两条：
+// fd-memory 是网关 url 形态，fd-knowledge 是 stdio command 形态，两者都必须留在
+// 投影里且不丢 configTemplate 的连接信息。
 export function projectSnapshotDoc(doc = null) {
   const rows = Array.isArray(doc?.mcpServers) ? doc.mcpServers : [];
   const entries = [];
@@ -187,8 +219,7 @@ export function projectSnapshotDoc(doc = null) {
         description: s.description ?? "",
         category: s.category ?? "Catalog",
         icon: s.icon ?? "box",
-        endpoint: s.configTemplate?.url ?? "",
-        headers: s.configTemplate?.headers ?? { Authorization: "Bearer <your_token>" },
+        configTemplate: snapshotConfigTemplate(s.configTemplate),
         installInstructions: s.installInstructions ?? "Served through your MCP gateway. Fill in your gateway access token.",
         origin: LOCAL_ORIGIN_SNAPSHOT,
         groups: s.groups ?? [],
