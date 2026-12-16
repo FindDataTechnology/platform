@@ -35,7 +35,7 @@ import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { TASK_FIELDS } from "./tide-task-fields.js";
 import { imageSurfaceOf, imageTreeDigest, normalizeRepoPath } from "../scripts/lib/image-gate.mjs";
-import { branchPointProof, makeGitIsAncestor } from "./tide-snapshot-pin.js";
+import { branchPointProof } from "./tide-snapshot-pin.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -561,14 +561,30 @@ export function buildGithubCiProbe({ slug, sha, fallbackSha = null, workflow = D
     // snapshot) instead — a green there means the code the task branched from
     // passed CI. Only a run we actually read becomes a verdict.
     if (mine.length === 0 && fallbackSha && String(fallbackSha) !== full) {
+      let precomputedAncestor = null;
+      if (typeof isAncestor !== "function") {
+        // The gate asks exactly one question — is the pushed base an ancestor
+        // of the judged commit (B ≤ J)? Ask it with THIS probe's async git
+        // helper; makeGitIsAncestor's spawnSync `status` read never matches the
+        // promisified gitExec (every check would answer null → "unproven").
+        precomputedAncestor = await gitIsAncestorOf({ candidate: String(fallbackSha), base: sha, repoRoot, gitExec, git });
+      }
       // gate-snapshot-pin-discipline R2: adopting the pushed base's run is the
       // WEAK relation — PROVE base ≤ judged in the task repo first, then label
       // it `branch_point`, never `covers`. Unrelated/unreadable stays unknown
       // and names both shas (measured 2026-12-12: a green from an older tree).
+      // The oracle must be the ASYNC question this probe already asks
+      // (gitIsAncestorOf); makeGitIsAncestor reads spawnSync's `status`, which
+      // the promisified gitExec never returns — every check would answer null
+      // and the fallback path would dead-end at "unproven" (fail-safe, but the
+      // ancestry judge this feature exists for never fires).
+      const ancestorAnswer = typeof isAncestor === "function"
+        ? isAncestor
+        : (() => precomputedAncestor);
       const proof = branchPointProof({
         baseSha: fallbackSha,
         judgedSha: sha,
-        isAncestor: typeof isAncestor === "function" ? isAncestor : makeGitIsAncestor({ repo: repoRoot, git, exec: gitExec }),
+        isAncestor: ancestorAnswer,
       });
       if (proof.relation !== "branch_point") {
         return {

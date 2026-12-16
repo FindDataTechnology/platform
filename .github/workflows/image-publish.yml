@@ -62,7 +62,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # buildkit 镜像走 Google 公共镜像——auth.docker.io 的匿名 token 在共享
+      # runner IP 上被 429 限流时（2026-12-17 实测连续四次），buildx 启动拉
+      # moby/buildkit 直接失败，整条出片链堵死。mirror.gcr.io 同一镜像免 Docker
+      # Hub 认证；driver 与 type=gha 缓存都不变。
       - uses: docker/setup-buildx-action@v3
+        with:
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
 
       - uses: docker/login-action@v3
         with:
