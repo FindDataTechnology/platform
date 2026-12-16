@@ -2412,7 +2412,8 @@
       "threadPlaceholder": "Message this task…",
       "threadHosted": "Hosted deployment: the thread is read-only here.",
       "threadOpen": "Conversation",
-      "threadClose": "Close conversation"
+      "threadClose": "Close conversation",
+      "threadSend": "Send"
     },
     "board": {
       "waveTitle": "Open a wave (dispatch to ACP workers)",

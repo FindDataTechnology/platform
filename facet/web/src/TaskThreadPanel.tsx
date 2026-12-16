@@ -16,7 +16,11 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { MessageBubble, ComposerShell } from "@finddatatechnology/chat-kit";
+// Renderer components come from the web tree's chat-kit (the same imports the
+// sibling ConversationTranscript uses): the published package ships fd-* CSS
+// classes that neither host imports, so its bubbles would render unstyled here.
+import { MessageBubble } from "@/components/chat-kit/MessageBubble";
+import { ComposerShell } from "@/components/chat-kit/ComposerShell";
 import { Button } from "@/components/ui/button";
 
 interface ThreadMessage {
@@ -162,7 +166,7 @@ export function TaskThreadPanel({ taskId, onClose }: { taskId: string; onClose?:
   );
 
   const bubbleRole = (m: ThreadMessage) =>
-    m.kind === "human" ? "user" : m.kind === "system" ? "quiet" : "assistant";
+    m.kind === "human" ? "user" : "assistant";
 
   return (
     <div className="mt-2 space-y-2 rounded border border-border/60 bg-muted/20 p-2" data-testid={`facet-task-thread-${taskId}`}>
@@ -231,13 +235,32 @@ export function TaskThreadPanel({ taskId, onClose }: { taskId: string; onClose?:
       ) : null}
       <div data-testid="facet-task-thread-composer">
         <ComposerShell
-          value={draft}
-          onChange={setDraft}
-          onSend={() => void send()}
-          sending={sending}
-          disabled={hosted}
-          placeholder={hosted ? t("facetFleets.humanBoard.threadHosted") : t("facetFleets.humanBoard.threadPlaceholder")}
-        />
+          controls={
+            <Button
+              size="xs"
+              disabled={hosted || sending || !draft.trim()}
+              onClick={() => void send()}
+              data-testid="facet-task-thread-send"
+            >
+              {t("facetFleets.humanBoard.threadSend")}
+            </Button>
+          }
+        >
+          <textarea
+            className="w-full resize-none bg-transparent text-xs outline-none disabled:opacity-50"
+            rows={2}
+            value={draft}
+            disabled={hosted || sending}
+            placeholder={hosted ? t("facetFleets.humanBoard.threadHosted") : t("facetFleets.humanBoard.threadPlaceholder")}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+              e.preventDefault();
+              void send();
+            }}
+            data-testid="facet-task-thread-input"
+          />
+        </ComposerShell>
       </div>
     </div>
   );
