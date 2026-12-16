@@ -60,5 +60,4 @@
       `HOST=0.0.0.0` 起一次确认 403。
 - [x] 6.3a 收件箱读面 `GET /api/tide/threads`（每线程最后一条 + 未读 + 归属，
       按最后活动 id 降序）+ 看板列表（ThreadInbox）；真机验证 3 线程/未读正确。
-- [ ] 6.3 出片：快照 → CI → 镜像 → GitOps 滚 tag → 生产 pod curl 读面 +
-      真身份浏览器验收线程面板。
+- [x] 6.3 出片：快照 9081461 → image-publish ✅ → GitOps 滚 tag（infra 4e02ae78）→ 生产 pod `sha-9081461`：health 200 / 两端点 401 / threads.db 落 /data/facet；真身份（aloadtree 管理员）浏览器验收：收件箱渲染线程行、面板显示归属+消息+输入框、面板内发送真落库（1→3 条，含 work_missing 诚实降级行）。
