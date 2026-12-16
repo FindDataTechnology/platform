@@ -229,15 +229,16 @@ export function TaskThreadPanel({ taskId, onClose }: { taskId: string; onClose?:
           {t("facetFleets.humanBoard.threadHosted")}
         </p>
       ) : null}
-      <ComposerShell
-        value={draft}
-        onChange={setDraft}
-        onSend={() => void send()}
-        sending={sending}
-        disabled={hosted}
-        placeholder={hosted ? t("facetFleets.humanBoard.threadHosted") : t("facetFleets.humanBoard.threadPlaceholder")}
-        data-testid="facet-task-thread-composer"
-      />
+      <div data-testid="facet-task-thread-composer">
+        <ComposerShell
+          value={draft}
+          onChange={setDraft}
+          onSend={() => void send()}
+          sending={sending}
+          disabled={hosted}
+          placeholder={hosted ? t("facetFleets.humanBoard.threadHosted") : t("facetFleets.humanBoard.threadPlaceholder")}
+        />
+      </div>
     </div>
   );
 }

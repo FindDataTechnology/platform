@@ -15,7 +15,6 @@ import express from "express";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { createThreadStore } from "./task-threads.js";
 import { registerTaskThreadRoutes } from "./task-thread-routes.js";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -30,7 +29,7 @@ function freshHarness({ posture = { localMode: true }, runTurn = null, getTask =
     dataRoot: dir,
     runTurn:
       runTurn ??
-      (async ({ task }) => ({ ok: true, state: "done", text: "ai says hi", meta: { harness: "doux", sessionId: "sid-1" } })),
+      (async () => ({ ok: true, state: "done", text: "ai says hi", meta: { harness: "doux", sessionId: "sid-1" } })),
     getTask: getTask ?? (async (id) => ({ taskId: id, card: { source: { tide: { runCwd: dir } } } })),
     listEvents: listEvents ?? (async () => [{ kind: "task.session", detail: { facetSessionId: "sid-1" } }]),
   });
