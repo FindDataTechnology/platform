@@ -54,8 +54,8 @@
 #
 # 首版落库 version 1；对解析字段的实质修订按版本纪律抬 version + 追加 history。
 schema: product-blueprint/v1
-version: 3
-updated: 2026-12-15
+version: 4
+updated: 2026-12-16
 
 vision: >-
   投研团队一句话问到带来源标识与最新日期的真实数据行，按系列订阅告警，看板与取数同口径；
@@ -251,7 +251,50 @@ user_stories:
         when: 查日志
         then: 失败可见且含原因；重试成功后同一告警出现补投记录
 
+  # ── 首跑与只读边界（2026-12-16 深化）────────────────────────────────
+
+  - id: us-inv-demo-first-run
+    title: 登录演示工作区，三步跑通首个取数请求
+    as_a: 研究/投研分析师
+    i_want: 用本人账号登录后按演示步骤粘贴现场请求，并拿真实结果对照字段
+    so_that: 首次上手不用摸索入口配置，看到字段一致就知道这条路通了
+    status: ready
+    roles: [r-inv-analyst]
+    domains: [investment-research]
+    acceptance:
+      - id: acc-inv-first-1
+        given: 尚未登录（evidence.public_ok=false、click_ok=false，匿名不可达，web/public/domains.json:1367-1374，checked_at 2026-12-06）；演示入口为 workspace 登录链接（:1315-1319）
+        when: 用本人账号登录演示工作区，把 prompt「列出最近的投研数据系列，取其中三个说明指标、行数与最新日期。」粘贴发送（demo.steps 第二步，:1336-1349）
+        then: 首次准备工具约 1–3 分钟（cold_start.typical_sec=120，:1350-1354），返回结果字段与「你应该看到」一致——000001_close 8476 行（2026-11-18）、000001_ma10 8459 行（2026-11-06）、000300_close 5304 行（2026-11-06），source=astock；回执=demo.expected，source=fd-daas-mcp · alerts_list_series，as_of 2026-11-30（web/public/domains.json:1330-1335）与 channel_evidence.workspace（:1355-1360）
+      - id: acc-inv-first-2
+        given: 已按 acc-inv-first-1 拿到结果
+        when: 对照 demo.expected 逐字段核对 indicator、source、rows、latest
+        then: 三个示例系列的四个字段逐项一致即判通过；任一字段不一致即判未通（web/public/domains.json:1336-1349 第三步「字段一致就说明这条路通了」）
+
+  - id: us-inv-readonly-write-guard
+    title: 查询与告警读取只读，写入须单独授权
+    as_a: 接 agent 的分析师
+    i_want: agent 用默认只读权限调 fd-daas-mcp 查询系列与读告警，任何写入动作被挡下并要求单独授权
+    so_that: 自动化取数不会误改上游数据或订阅状态，接入前不必先申请写权限
+    status: draft
+    roles: [r-agent-builder, r-inv-analyst]
+    domains: [investment-research]
+    acceptance:
+      - id: acc-inv-ro-1
+        given: fd-daas-mcp 已接入且仅持只读权限（faq「查询与告警读取只读；写入需要单独授权」，web/public/domains.json:1254-1255）
+        when: agent 调 alerts_list_series 查询系列（:1355-1360 回执）并读订阅告警状态
+        then: 查询成功返回系列与告警状态，且全程无写入副作用（本蓝图 out_of_scope「本蓝图全部场景只依赖读面」）
+      - id: acc-inv-ro-2
+        given: 同上只读凭证
+        when: agent 发起任一写入（如新建/修改订阅）
+        then: 目标行为——被拒绝并明确提示「写入需要单独授权」；今天只有 faq 散文声明（:1254-1255），无带日期的拒绝回执（错误码 + 响应文本），拿到回执前本场景不可判过
+
 history:
+  - version: 4
+    date: 2026-12-16
+    note: >-
+      第三轮深度补 2 条（首跑演示链路 ready（锚 demo.expected + channel_evidence.workspace 回执，as_of 2026-11-30）；只读写入边界 draft），
+      纯增补；depthGap 2→0。
   - version: 3
     date: 2026-12-15
     note: >-
