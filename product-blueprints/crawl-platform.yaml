@@ -1,0 +1,103 @@
+# 产品蓝图：crawl-platform（爬虫平台 · 能力面）
+#
+# 依据（写文件前逐条复核，2026-12-14）：
+# - site-plaza/capability-domains.json `crawl-platform`：cluster=supply、entry=internal、
+#   summary「按源声明即可上线的抓取运行面：每源一个调度，结果流式落进统一库」、
+#   boundary「不对外提供数据问答；只负责采集与落库」
+# - 工作区 AGENTS.md 约束 crawl-through-platform-not-hand-rolled-jobs：
+#   fd-industry-data 每源 manifest.yaml + 适配器；industry-crawl-runner 胖 runner；
+#   industry-crawl-gitops 按 manifest.schedule 渲染 ArgoCD 每源 CronJob；不手搓 Job
+# - 实时抓取入口 scraw-fd-open-data-mcp crawl plan.json（落库 semantic_observations）
+#
+# 注册状态：不在 web/public/domains.json（12 个能力面之一），注册留人裁决。
+schema: product-blueprint/v1
+version: 2
+updated: 2026-12-14
+
+vision: >-
+  加一个数据源 = 写一份声明：manifest 落地，调度自动渲染，抓取流式落进统一库，
+  没有人为某个源手搓一次性 Job。
+
+problem: >-
+  抓取曾经是手工艺品：每个源一套脚本、一次全量 Job、攒内存再写库——一个源 OOM
+  白跑，调度形态各异。爬虫平台把「源」变成声明（manifest + 适配器），把执行收成
+  一个胖 runner，把调度收成 GitOps 逐源渲染 CronJob；但该能力面没有产品蓝图与
+  可判场景。
+
+outcomes:
+  - id: O1
+    text: 加源只需 manifest.yaml + 适配器，不改 runner 本体（AGENTS.md 约束）
+  - id: O2
+    text: 调度由 manifest.schedule 驱动，ArgoCD 每源渲染一个 CronJob
+  - id: O3
+    text: 适配器按条数上限流式写目标存储——全量攒内存 MUST NOT 发生（OOM=零入库）
+
+roles:
+  - id: r-source-author
+    name: 源作者
+    wants: 写声明就能上线，不用理解调度与执行面
+  - id: r-operator
+    name: 运维
+    wants: 每个源一个可观察的调度与运行记录
+
+out_of_scope:
+  - 不对外提供数据问答：只负责采集与落库（capability-domains boundary）
+  - 不以手搓 k8s Job 作为上线路径（工作区硬约束）
+  - 不做语义层与源排名（归 data-intelligence）
+
+uses:
+  components:
+    - DataTable
+
+user_stories:
+  - id: us-cp-manifest-goes-live
+    title: 一份 manifest 上线一个新源
+    as_a: 源作者
+    i_want: 写 spiders/<src>/manifest.yaml 与适配器，提交后调度自动出现
+    so_that: 加源不排队等平台改造
+    status: ready
+    links:
+      changes: [crawl-platform-story-evidence]
+    roles: [r-source-author]
+    domains: []
+    acceptance:
+      - id: A1
+        given: fd-industry-data 合入某新源的 manifest.yaml（含 schedule）
+        when: GitOps 同步
+        then: ArgoCD 渲染出该源专属 CronJob（名字带源标识），无需改动 runner 镜像
+      - id: A2
+        given: manifest 的 schedule 非法
+        when: 同步
+        then: 渲染被拒绝并指出非法字段，不产生半配 CronJob
+
+  - id: us-cp-streams-not-buffers
+    title: 抓取流式落库，条数上限封顶
+    as_a: 运维
+    i_want: 适配器按条数上限流式写目标存储，内存占用与源数据量解耦
+    so_that: 大源不会把 runner OOM 成零入库
+    status: ready
+    links:
+      changes: [crawl-platform-story-evidence]
+    roles: [r-operator]
+    domains: []
+    acceptance:
+      - id: A1
+        given: 一个返回海量行的源与一个条数上限配置
+        when: 运行该源抓取
+        then: 写入按上限截止；rusage 峰值内存不随源数据量线性增长（对照旧全量攒内存形态）
+      - id: A2
+        given: 写入中途目标存储不可达
+        when: 抓取运行
+        then: 明确报错并留下运行记录，不静默吞掉已抓数据
+
+history:
+  - version: 2
+    date: 2026-12-16
+    note: >-
+      2 条 ready 故事挂 links.changes → crawl-platform-story-evidence。验收对象
+      跨仓既有（fd-industry-data 的 validate_manifests 16 例绿含 4 条拒绝负例、
+      reconcile_render 的 --json/--content-dir 契约、manifest 的 limit_kind 声明）；
+      4 场景判据实跑绿且负例自证（空桩跨仓 → 拒）。manifest 带 schedule 的 135/172。
+  - version: 1
+    date: 2026-12-14
+    note: 首版：capability-domains crawl-platform 面首份蓝图（12 未注册面之一）。证据锚 capability-domains.json、AGENTS.md 抓取约束、scraw crawl plan.json。
