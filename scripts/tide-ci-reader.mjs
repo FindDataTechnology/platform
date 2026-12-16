@@ -26,7 +26,7 @@ import { fileURLToPath } from "node:url";
 import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
-import { decideRerun } from "./lib/ci-rerun.mjs";
+import { decideRerun, rerunArgsFor } from "./lib/ci-rerun.mjs";
 import { planJudgeFixes, renderJudgeFixFiles } from "./lib/judge-fix.mjs";
 import { ciOnlyGatePendingOf, normalizeGateDetail } from "../server/tide-task-plan.js";
 
@@ -247,14 +247,16 @@ function main() {
     if (rerunDecision.rerun.length > 0) {
       if (!has("json")) {
         console.log(`🔁 rerun guard triggered: ${rerunDecision.reason}`);
-        for (const runId of rerunDecision.rerun) console.log(`  · would rerun workflow run ${runId} (--failed)`);
+        for (const runId of rerunDecision.rerun) console.log(`  · would rerun workflow run ${runId} (${rerunDecision.full?.includes(String(runId)) ? "full" : "--failed"})`);
       }
       if (!dryRun) {
         for (const runId of rerunDecision.rerun) {
           // -R is mandatory: launchd runs this from $HOME, where gh cannot infer
           // the repo and the uncaught throw kills the reader before it records
           // state (12-13: 442 crash loops, red snapshots never judged).
-          gh(["run", "rerun", runId, "--failed", "-R", REPO_SLUG]);
+          // Aggregate-gate reds need a FULL rerun: --failed re-runs only the
+          // aggregator over the same shard artifacts (必同判, 12-16 实锤).
+          gh(rerunArgsFor(rerunDecision, runId, REPO_SLUG));
           state.processed.push(`rerun:${runId}`);
         }
         state.processed = state.processed.slice(-100);

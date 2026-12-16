@@ -11,7 +11,7 @@
 
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { decideRerun } from "./lib/ci-rerun.mjs";
+import { decideRerun, rerunArgsFor } from "./lib/ci-rerun.mjs";
 
 const AGGREGATOR = "e2e (all shards — flake budget + lane coverage)";
 
@@ -76,5 +76,22 @@ describe("decideRerun: negative — single plain job failure keeps --failed", ()
     const runs = [job("x", "success", "5"), job(AGGREGATOR, "failure", "5")];
     const r = decideRerun({ runs, seen: new Set(["rerun:5"]) });
     assert.deepEqual(r, { rerun: [], reason: "no-first-attempt-failures" });
+  });
+});
+
+describe("rerunArgsFor: the two decisions produce the two gh argv shapes", () => {
+  test("aggregate shape → FULL rerun argv (no --failed)", () => {
+    const runs = [job("unit (shard 1/8)", "success", "42"), job(AGGREGATOR, "failure", "42")];
+    const d = decideRerun({ runs, seen: new Set() });
+    assert.deepEqual(rerunArgsFor(d, "42", "FindDataTechnology/platform"),
+      ["run", "rerun", "42", "-R", "FindDataTechnology/platform"]);
+  });
+
+  test("single failing shard → --failed rerun argv (negative case)", () => {
+    const runs = [job("unit (shard 3/8)", "failure", "43"), job(AGGREGATOR, "success", "43")];
+    const d = decideRerun({ runs, seen: new Set() });
+    assert.equal(d.full, undefined);
+    assert.deepEqual(rerunArgsFor(d, "43", "FindDataTechnology/platform"),
+      ["run", "rerun", "43", "--failed", "-R", "FindDataTechnology/platform"]);
   });
 });
