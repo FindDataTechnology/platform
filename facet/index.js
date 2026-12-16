@@ -359,6 +359,7 @@ registerTideTaskRoutes(app, {
 registerTaskThreadRoutes(app, {
   resolveUser,
   posture: localPosture,
+  adminGroups,
   dbFile: tideDbPath(),
   dataRoot: DATA_ROOT,
   getTask: (taskId) => ledgerGetTask(taskId),

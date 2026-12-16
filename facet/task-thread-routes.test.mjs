@@ -19,13 +19,17 @@ import { registerTaskThreadRoutes } from "./task-thread-routes.js";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-function freshHarness({ posture = { localMode: true }, runTurn = null, getTask = null, listEvents = null } = {}) {
+function freshHarness({ posture = { localMode: true }, runTurn = null, getTask = null, listEvents = null, adminGroups = [] } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "thread-routes-"));
   const app = express();
   app.use(express.json());
   const handle = registerTaskThreadRoutes(app, {
-    resolveUser: (req) => (req.headers["x-user"] ? { email: req.headers["x-user"] } : null),
+    resolveUser: (req) =>
+      req.headers["x-user"]
+        ? { email: req.headers["x-user"], groups: String(req.headers["x-groups"] ?? "").split(",").filter(Boolean) }
+        : null,
     posture,
+    adminGroups,
     dataRoot: dir,
     runTurn:
       runTurn ??
@@ -90,8 +94,8 @@ test("clientMsgId replay does not double the row", async () => {
   }
 });
 
-test("hosted posture: every write is 403 write_face_hosted and lands zero rows", async () => {
-  const h = freshHarness({ posture: { localMode: false } });
+test("hosted posture: a non-admin writer is 403 write_face_hosted and lands zero rows", async () => {
+  const h = freshHarness({ posture: { localMode: false }, adminGroups: ["platform"] });
   try {
     for (const [p, body] of [
       ["/api/tide/tasks/t1/thread", { text: "x" }],
@@ -107,6 +111,22 @@ test("hosted posture: every write is 403 write_face_hosted and lands zero rows",
     assert.equal(read.messages.length, 0);
     // hosted can still READ history
     assert.equal(read.ok, true);
+  } finally {
+    await h.close();
+  }
+});
+
+test("hosted posture: an ADMIN writer works (the production operator lane)", async () => {
+  const h = freshHarness({ posture: { localMode: false }, adminGroups: ["platform"] });
+  try {
+    const r = await fetch(`${h.base}/api/tide/tasks/t1/thread`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-user": "aloadtree@gmail.com", "x-groups": "platform" },
+      body: JSON.stringify({ text: "admin speaking", reply: false }),
+    });
+    assert.equal(r.status, 202);
+    const read = await (await get(h.base, "/api/tide/tasks/t1/thread", "aloadtree@gmail.com")).json();
+    assert.equal(read.messages.length, 1);
   } finally {
     await h.close();
   }

@@ -29,6 +29,7 @@ export const THREAD_READ_ROUTE = "/api/tide/tasks/:id/thread/read";
 export function registerTaskThreadRoutes(app, {
   resolveUser,
   posture = null,
+  adminGroups = [],
   dbFile = null,
   dataRoot = null,
   // Seams (tests inject; production gets the real store + real turn runner).
@@ -52,8 +53,19 @@ export function registerTaskThreadRoutes(app, {
     res.setHeader("Access-Control-Allow-Credentials", "false");
   };
   const fail = (res, status, code, reason) => res.status(status).json({ ok: false, code, error: { reason } });
+  // Who may WRITE a thread: the local operator, or a deployment ADMIN. The
+  // wave-dispatch wall (local-only) exists because dispatching bends the whole
+  // board; a thread turn is the same lane as the hosted /api/session endpoint
+  // (any signed-in user runs agent turns there), just scoped to a card — so
+  // admins are the right floor: strictly narrower than /api/session, and the
+  // production operator (ADMIN_GROUPS=platform) can actually converse.
+  const mayWrite = (user) => {
+    if (posture?.localMode === true) return true;
+    const groups = Array.isArray(user?.groups) ? user.groups : [];
+    return (adminGroups ?? []).some((g) => groups.includes(g));
+  };
   const writeWall = (res) =>
-    fail(res, 403, "write_face_hosted", "线程写动作只在 local 模式开放（本机回环、无登录配置）——托管面只读");
+    fail(res, 403, "write_face_hosted", "托管部署：线程写动作只对管理员开放（本机回环无登录时也开放）");
 
   const auth = (req, res) => {
     const user = resolveUser(req);
@@ -88,8 +100,9 @@ export function registerTaskThreadRoutes(app, {
 
   // ── write: post a message (optionally trigger an AI turn) ─────────────────
   app.post(THREAD_ROUTE, (req, res) => {
-    if (!auth(req, res)) return;
-    if (!(posture?.localMode === true)) return writeWall(res);
+    const user0 = auth(req, res);
+    if (!user0) return;
+    if (!mayWrite(user0)) return writeWall(res);
     const taskId = String(req.params?.id ?? "").trim();
     if (!taskId) return fail(res, 400, "taskId_required", "需要 taskId");
     const text = String(req.body?.text ?? "");
@@ -172,8 +185,9 @@ export function registerTaskThreadRoutes(app, {
 
   // ── ownership ─────────────────────────────────────────────────────────────
   app.post(THREAD_CLAIM_ROUTE, (req, res) => {
-    if (!auth(req, res)) return;
-    if (!(posture?.localMode === true)) return writeWall(res);
+    const user0 = auth(req, res);
+    if (!user0) return;
+    if (!mayWrite(user0)) return writeWall(res);
     const taskId = String(req.params?.id ?? "").trim();
     if (!taskId) return fail(res, 400, "taskId_required", "需要 taskId");
     const r = store.setOwner(taskId, { ownerKind: "human", ownerRef: req.body?.ref ?? resolveUser(req)?.email ?? "local" });
@@ -182,8 +196,9 @@ export function registerTaskThreadRoutes(app, {
   });
 
   app.post(THREAD_RELEASE_ROUTE, (req, res) => {
-    if (!auth(req, res)) return;
-    if (!(posture?.localMode === true)) return writeWall(res);
+    const user0 = auth(req, res);
+    if (!user0) return;
+    if (!mayWrite(user0)) return writeWall(res);
     const taskId = String(req.params?.id ?? "").trim();
     if (!taskId) return fail(res, 400, "taskId_required", "需要 taskId");
     const r = store.setOwner(taskId, { ownerKind: "ai" });
@@ -192,8 +207,9 @@ export function registerTaskThreadRoutes(app, {
   });
 
   app.post(THREAD_READ_ROUTE, (req, res) => {
-    if (!auth(req, res)) return;
-    if (!(posture?.localMode === true)) return writeWall(res);
+    const user0 = auth(req, res);
+    if (!user0) return;
+    if (!mayWrite(user0)) return writeWall(res);
     const taskId = String(req.params?.id ?? "").trim();
     if (!taskId) return fail(res, 400, "taskId_required", "需要 taskId");
     const cursor = Number(req.body?.cursor ?? 0);

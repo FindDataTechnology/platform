@@ -23,16 +23,23 @@
 - **WHEN** 同一 `clientMsgId` 被提交两次
 - **THEN** 第二次不落新行，返回既有行并标 `duplicate:true`
 
-### Requirement: 写动作只在 local 姿态开放
+### Requirement: 写动作对 local 操作者或部署管理员开放
 
-线程的写动作（发消息、claim/release、已读推进）SHALL 仅在进程为 local 姿态
-（回环绑定且未配置登录）时执行；非 local 姿态 MUST 返回 403
-`write_face_hosted` 且零落行。读面 SHALL 在两姿态都挂载，匿名 401。
+线程的写动作（发消息、claim/release、已读推进）SHALL 仅在两种身份下执行：
+进程为 local 姿态（回环绑定且未配置登录），或请求身份属于部署管理员组
+（`ADMIN_GROUPS`，与既有托管会话端点同级、更窄——托管会话对任意登录用户开放）。
+其余身份 MUST 返回 403 `write_face_hosted` 且零落行。读面 SHALL 在两姿态都
+挂载，匿名 401。
 
-#### Scenario: hosted 发消息被拒
+#### Scenario: hosted 非管理员发消息被拒
 
-- **WHEN** hosted 部署收到 `POST …/thread`
+- **WHEN** hosted 部署的非管理员已登录用户 `POST …/thread`
 - **THEN** 返回 403 `write_face_hosted`，threads.db 零新行
+
+#### Scenario: hosted 管理员可对话
+
+- **WHEN** hosted 部署的管理员（组属于 ADMIN_GROUPS）`POST …/thread`
+- **THEN** 202 且消息落行（生产操作者这一条车道必须真能用，否则本能力在生产不存在）
 
 #### Scenario: hosted 可读历史
 
