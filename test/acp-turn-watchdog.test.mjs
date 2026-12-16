@@ -34,7 +34,6 @@ import { AcpTaskRunner } from "../agent-runner/acp-task-runner.js";
 const SILENT_LOG = { log() {}, warn() {}, error() {} };
 const FIXTURE = fileURLToPath(new URL("./fixtures/silent-acp-agent.mjs", import.meta.url));
 
-
 function withEnv(env) {
   const saved = new Map();
   for (const [k, v] of Object.entries(env)) {

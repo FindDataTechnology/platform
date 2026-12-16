@@ -28,11 +28,13 @@
 // that CAN be judged never loses its judge to this path.
 
 import { execFile, execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { TASK_FIELDS } from "./tide-task-fields.js";
+import { imageSurfaceOf, imageTreeDigest, normalizeRepoPath } from "../scripts/lib/image-gate.mjs";
 
 const execFileAsync = promisify(execFile);
 
@@ -619,5 +621,105 @@ export function buildHttpStatusProbe({ fetchImpl = globalThis.fetch, timeoutMs =
     } finally {
       clearTimeout(timer);
     }
+  };
+}
+
+/**
+ * Source digest of a worktree's IMAGE SURFACE (D2), including uncommitted and
+ * untracked files. The temporary index is the point: probing an in-flight
+ * worker worktree must not disturb its real staging area.
+ */
+export function worktreeImageDigestOf({
+  cwd = null,
+  dockerfileText = null,
+  readFile = readFileSync,
+  exec = execFileSync,
+  env = process.env,
+} = {}) {
+  if (!cwd || typeof cwd !== "string") return null;
+  let tmp = null;
+  try {
+    const text = dockerfileText ?? readFile(path.join(cwd, "Dockerfile"), "utf8");
+    tmp = mkdtempSync(path.join(os.tmpdir(), "tide-image-gate-"));
+    const gitEnv = { ...env, GIT_INDEX_FILE: path.join(tmp, "index") };
+    const git = (args, opts = {}) => exec("git", ["-C", cwd, ...args], {
+      encoding: "utf8", env: gitEnv, stdio: ["ignore", "pipe", "pipe"], timeout: 30_000, ...opts,
+    });
+    git(["add", "-A"]);
+    const tree = String(git(["write-tree"])).trim();
+    const listing = String(git(["ls-tree", "-r", "-z", tree], { maxBuffer: 64 << 20 }));
+    const entries = [];
+    for (const row of listing.split("\0")) {
+      if (!row) continue;
+      const [meta, file] = row.split("\t");
+      if (!meta || !file) continue;
+      entries.push({ path: normalizeRepoPath(file), blobSha: meta.trim().split(/\s+/)[2] });
+    }
+    const surface = imageSurfaceOf({ changedFiles: entries.map((e) => e.path), dockerfileText: text });
+    if (!surface.relevant) return null;
+    const keep = new Set(surface.matches.map((m) => m.file));
+    return imageTreeDigest(entries.filter((e) => keep.has(e.path)));
+  } catch {
+    return null;
+  } finally {
+    if (tmp) { try { rmSync(tmp, { recursive: true, force: true }); } catch { /* best effort */ } }
+  }
+}
+
+/**
+ * Fifth gate check. Never fabricates a verdict: an unread worktree, a missing
+ * Dockerfile or a doc-only diff returns `applicable:false` and the gate keeps
+ * its four checks. An image-relevant diff with no matching verdict returns
+ * `unknown` (fail-closed), naming the request command that produces one.
+ */
+export function buildImageGateProbe({
+  task = null,
+  evidence = null,
+  cwd = null,
+  digestOf = null,
+  readVerdict = null,
+  readFile = readFileSync,
+  env = process.env,
+} = {}) {
+  return async function imageGateProbe(currentTask = task) {
+    const skip = (reason) => ({ applicable: false, status: "not_applicable", reason, sourceDigest: null });
+    if (env.TIDE_IMAGE_GATE === "off") return skip("TIDE_IMAGE_GATE=off — image check disabled");
+    const changed = evidence?.changedFiles;
+    if (!Array.isArray(changed)) return skip("changedFiles not supplied — cannot judge image surface");
+    let dockerfileText;
+    try {
+      if (!cwd || typeof cwd !== "string") return skip("no worktree cwd — cannot read Dockerfile");
+      dockerfileText = readFile(path.join(cwd, "Dockerfile"), "utf8");
+    } catch (err) {
+      return skip(`Dockerfile unreadable: ${errorText(err)}`);
+    }
+    const surface = imageSurfaceOf({ changedFiles: changed, dockerfileText });
+    if (!surface.relevant) return skip("diff not image-relevant");
+    const computed = typeof digestOf === "function"
+      ? await digestOf({ cwd, changedFiles: changed, dockerfileText })
+      : worktreeImageDigestOf({ cwd, dockerfileText, env });
+    const sourceDigest = typeof computed === "string" ? computed : computed?.sourceDigest ?? null;
+    if (!sourceDigest) {
+      return { applicable: true, status: "unknown", reason: "sourceDigest unavailable — cannot judge the image verdict", sourceDigest: null, matches: surface.matches };
+    }
+    const changeId = currentTask?.[TASK_FIELDS.changeId] ?? task?.[TASK_FIELDS.changeId] ?? "<changeId>";
+    const requestCommand = `node scripts/tide-image-gate.mjs request --change ${changeId} --worktree .`;
+    if (typeof readVerdict !== "function") {
+      return { applicable: true, status: "unknown", reason: `image verdict reader not wired for ${sourceDigest}; run ${requestCommand}`, sourceDigest, matches: surface.matches };
+    }
+    const detail = await readVerdict(sourceDigest);
+    const conclusion = detail?.conclusion ?? detail?.status ?? null;
+    if (!conclusion) {
+      return { applicable: true, status: "unknown", reason: `no image verdict for sourceDigest ${sourceDigest}; run ${requestCommand}`, sourceDigest, matches: surface.matches };
+    }
+    const status = conclusion === "success" || conclusion === "pass" ? "pass" : "fail";
+    return {
+      applicable: true,
+      status,
+      reason: status === "pass" ? null : `image build ${conclusion} for sourceDigest ${sourceDigest}`,
+      sourceDigest,
+      verdict: detail,
+      matches: surface.matches,
+    };
   };
 }
