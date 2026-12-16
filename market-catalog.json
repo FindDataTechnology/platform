@@ -1,10 +1,42 @@
 {
   "_meta": {
-    "as_of": "2026-11-26T14:19:35.556Z",
+    "as_of": "2026-12-16T19:09:20.901Z",
     "source": "supply-catalog",
     "base": "https://facet.finddatatech.cloud"
   },
   "mcpServers": [
+    {
+      "name": "artx-lane-z70l4xna/",
+      "displayName": "artx-lane-z70l4xna",
+      "description": "vendor:artx-lane-z70l4xna · artx-lane-z70l4xna",
+      "category": "Catalog",
+      "icon": "box",
+      "configTemplate": {
+        "url": "https://mcp.finddatatech.cloud/artx-lane-z70l4xna//mcp",
+        "headers": {
+          "Authorization": "Bearer <your_token>"
+        }
+      },
+      "installInstructions": "Served through your MCP gateway. Fill in your gateway access token.",
+      "origin": "facet-catalog",
+      "groups": []
+    },
+    {
+      "name": "artx-ref-lb/",
+      "displayName": "artx-ref-lb",
+      "description": "vendor:artx-lane-z70l4xna · artx-ref-lb",
+      "category": "Catalog",
+      "icon": "box",
+      "configTemplate": {
+        "url": "https://mcp.finddatatech.cloud/artx-ref-lb//mcp",
+        "headers": {
+          "Authorization": "Bearer <your_token>"
+        }
+      },
+      "installInstructions": "Served through your MCP gateway. Fill in your gateway access token.",
+      "origin": "facet-catalog",
+      "groups": []
+    },
     {
       "name": "capability-catalog",
       "displayName": "capability-catalog",
@@ -70,6 +102,38 @@
       "groups": []
     },
     {
+      "name": "edu-classroom",
+      "displayName": "启材课堂",
+      "description": "启材课堂 MCP：三工具，封装 OpenMAIC 互动课堂生成。",
+      "category": "Catalog",
+      "icon": "box",
+      "configTemplate": {
+        "url": "https://mcp.finddatatech.cloud/edu-classroom/mcp",
+        "headers": {
+          "Authorization": "Bearer <your_token>"
+        }
+      },
+      "installInstructions": "Served through your MCP gateway. Fill in your gateway access token.",
+      "origin": "facet-catalog",
+      "groups": []
+    },
+    {
+      "name": "edu-learning",
+      "displayName": "启材学习",
+      "description": "启材学习 MCP：学习者模型（掌握度/错因/证据）+ 教学策略（僵局→动作、答案披露判定）+ 导出删除。",
+      "category": "Catalog",
+      "icon": "box",
+      "configTemplate": {
+        "url": "https://mcp.finddatatech.cloud/edu-learning/mcp",
+        "headers": {
+          "Authorization": "Bearer <your_token>"
+        }
+      },
+      "installInstructions": "Served through your MCP gateway. Fill in your gateway access token.",
+      "origin": "facet-catalog",
+      "groups": []
+    },
+    {
       "name": "facet-market-mcp",
       "displayName": "facet-market-mcp",
       "description": "谦面市场操作 MCP（C1.1-A）：发布/浏览/版本/可见性/策展，facet /api/packs* 六工具，用户委托鉴权（市场 app token）",
@@ -109,6 +173,22 @@
       "icon": "box",
       "configTemplate": {
         "url": "https://mcp.finddatatech.cloud/fd-cn-report/mcp",
+        "headers": {
+          "Authorization": "Bearer <your_token>"
+        }
+      },
+      "installInstructions": "Served through your MCP gateway. Fill in your gateway access token.",
+      "origin": "facet-catalog",
+      "groups": []
+    },
+    {
+      "name": "fd-commitment-registry",
+      "displayName": "fd-commitment-registry",
+      "description": "承诺市场的登记与裁决账：判据册版本化、承诺前置校验（边界正反两面/判据在册且钉版本/agent 类须有人类责任人）、裁决三态（执行者不得自证、无法判定须带缺失清单、证据须可复跑）、陈旧标定（过期/判据升版/上游变更）。",
+      "category": "Catalog",
+      "icon": "box",
+      "configTemplate": {
+        "url": "https://mcp.finddatatech.cloud/fd-commitment-registry/mcp",
         "headers": {
           "Authorization": "Bearer <your_token>"
         }
@@ -438,22 +518,6 @@
       "groups": []
     },
     {
-      "name": "wanxing-ops-mcp",
-      "displayName": "wanxing-ops-mcp",
-      "description": "萬星舰队操作 MCP（C2）：公开目录/AgentCard/允许清单/启停 7 调用型（平台令牌用户委托）+A2A 回合（caller key 计费门）；回执不冒充结果",
-      "category": "Catalog",
-      "icon": "box",
-      "configTemplate": {
-        "url": "https://mcp.finddatatech.cloud/wanxing-ops-mcp/mcp",
-        "headers": {
-          "Authorization": "Bearer <your_token>"
-        }
-      },
-      "installInstructions": "Served through your MCP gateway. Fill in your gateway access token.",
-      "origin": "facet-catalog",
-      "groups": []
-    },
-    {
       "name": "wire-build-mcp",
       "displayName": "wire-build-mcp",
       "description": "柏讯产物构建 MCP：form（录入表单）与 record-view（单记录扫码页）的创建/更新/发布，看板（dashboard）与正文文档（doc）创建，产物与版本读取，数据集列事实与按需建集。写入默认落草稿、发布必须独立显式调用；spec 引用不存在的列时错误文案带该数据集真实列名清单。",
@@ -483,65 +547,6 @@
       },
       "installInstructions": "Served through your MCP gateway. Fill in your gateway access token.",
       "origin": "facet-catalog",
-      "groups": []
-    },
-    {
-      "name": "fd-memory",
-      "displayName": "永忆 · 记忆",
-      "description": "Long-term working memory for agents: query/recent/read_page/overview/handoff_list/write_page/handoff_begin — seven tools over streamable-http.",
-      "category": "Memory",
-      "icon": "brain",
-      "configTemplate": {
-        "form": "cloud",
-        "endpointOverridable": true,
-        "url": "https://memory.finddatatech.cloud/mcp",
-        "headers": {
-          "Authorization": "Bearer <your_token>"
-        },
-        "localConfigTemplate": {
-          "command": "node",
-          "args": [
-            "mcp/fd-memory-mcp.mjs"
-          ],
-          "env": {
-            "FD_MEMORY_PORT": "49375"
-          }
-        }
-      },
-      "installInstructions": "Pick the shape at install: cloud (hosted endpoint, or your own deployment URL via `endpointOverridable`) or local (in-repo `node mcp/fd-memory-mcp.mjs`, or any self-hosted `yongyi serve` — default localhost:49375). Mint a token with `yongyi token mint` and set it in the Authorization header.",
-      "origin": "internal",
-      "groups": []
-    },
-    {
-      "name": "fd-knowledge",
-      "displayName": "知库 · 知识",
-      "description": "Knowledge base over MCP: search/get/list/review tools (read-only surface; writes go through the authenticated REST/portal face).",
-      "category": "Knowledge",
-      "icon": "book-open",
-      "configTemplate": {
-        "form": "cloud",
-        "endpointOverridable": true,
-        "url": "https://platform.finddatatech.cloud/api/knowledge/mcp",
-        "headers": {
-          "Authorization": "Bearer <your_token>"
-        },
-        "localConfigTemplate": {
-          "command": "npx",
-          "args": [
-            "-y",
-            "-p",
-            "@finddatatechnology/fd-knowledge",
-            "knowledge",
-            "mcp"
-          ],
-          "env": {
-            "KNOWLEDGE_DIR": "/path/to/knowledge",
-            "DB_PATH": "/path/to/knowledge.db"
-          }
-        }
-      },
-      "installInstructions": "Pick the shape at install: cloud (hosted platform endpoint, or your own private deployment URL via `endpointOverridable`) or local (`npx fd-knowledge mcp`, stdio).",
-      "origin": "internal",
       "groups": []
     }
   ]
