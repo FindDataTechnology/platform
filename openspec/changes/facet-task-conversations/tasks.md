@@ -58,5 +58,7 @@
 - [x] 6.2 本地真机：3156 broker 起 `node facet/index.js`，curl 三个端点 +
       对真卡（有 session 的）发一条消息，观察 ai 行落地；hosted 姿态用
       `HOST=0.0.0.0` 起一次确认 403。
+- [x] 6.3a 收件箱读面 `GET /api/tide/threads`（每线程最后一条 + 未读 + 归属，
+      按最后活动 id 降序）+ 看板列表（ThreadInbox）；真机验证 3 线程/未读正确。
 - [ ] 6.3 出片：快照 → CI → 镜像 → GitOps 滚 tag → 生产 pod curl 读面 +
       真身份浏览器验收线程面板。
