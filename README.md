@@ -119,6 +119,27 @@ The per-cell env matrix (`PLATFORM_DATA_DIR`, `DSH_HOME`, `MCP_CONFIG_PATH`, `PO
 - **`skills/`** — local skills (`SKILL.md`), invoked via `/skill:<name>`.
 - **`openspec/specs/`** — the ~90 capability specs that govern this codebase; the WS message contract there is binding.
 
+## Mechanisms
+
+Six operating mechanisms keep "done" tied to real evidence. Each name has a grep anchor in code or in its OpenSpec change under `openspec/changes/`.
+
+| Mechanism | What it does | Where it lives |
+|---|---|---|
+| `ci-tiered-plan` | Maps the real `git diff` to a CI tier plan — `docs` / `data` / `code` — so a data-only change does not trigger the full unit + e2e suites; any diff that cannot be computed fails closed to `code`. | `scripts/ci-tiered-plan.mjs`, `lib/ci-path-tier.js` |
+| `verify-evidence` | UI-surface changes (`web/**`, `facet/web/**`, `.caddy` routes) must carry a `browser-steps` acceptance with a `screenshot: true` or `record: true` step; otherwise the acceptance gate turns red and names the UI files. | `lib/verify-evidence.js` (`requiresVisualEvidence`) |
+| `dispatch-ladder` | Classifies dispatch failures into seven families (`env_death`, `capability`, `model_loop`, `bad_card`, `stale_worktree`, `budget_refusal`, `all_exhausted`) and walks a per-family ordered ladder whose terminal step names the change back to a human (`dispatch_exhausted`); `TIDE_DISPATCH_LADDER=0` restores the old path. | `lib/dispatch-ladder.js` |
+| `preserve-card-priority` | Recreating a card (requeue, `--force-redo`, re-registration) inherits the change's operator-set priority instead of resetting it to 0; `tide prioritize` stays the only write entry. | `openspec/changes/preserve-card-priority-on-recreate/`, `lib/wave-ledger.js` (`createTask`) |
+| `fix-inflight-guard` | The in-flight guard re-checks runner liveness: a matched runner with no live children and non-advancing CPU over the sample window is a zombie — warned and no longer treated as in-flight (the process itself is left for ops). | `scripts/tide-drive.mjs` (`isZombieRunner`) |
+| `orphan` | Rescue is atomic: a rescued test must land with the implementation it imports; `fix-incomplete-rescue-orphan-tests` adds a static import check that fails naming the missing export instead of letting an orphan test turn CI red forever. | `openspec/changes/fix-incomplete-rescue-orphan-tests/`, `scripts/tide-rescue-lane-files.mjs` |
+
+### Mechanism commands
+
+| Command | What it does |
+|---|---|
+| `tide drive [--dry-run] [--json] [--limit N] [--steward] [--min-ready N]` | One dispatch round over the ledger, with per-card harness tiering in lane. |
+| `tide prioritize <taskId\|--change changeId> [--level N] [--reason "..."]` | Set operator priority on cards or a whole change (`>0` expedite, `0` normal, `<0` defer). |
+| `node scripts/ci-tiered-plan.mjs --base <rev> --head <rev>` | Emit the CI tier plan JSON for a real diff (`--self-check` runs without git). |
+
 ## How to add an MCP server
 
 No code changes — edit `mcp.json` (copy `mcp.example.json` to create):
