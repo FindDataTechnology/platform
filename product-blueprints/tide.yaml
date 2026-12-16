@@ -13,7 +13,7 @@
 # 只含本文件；单侧挂链接会让 `check-product-blueprint changes --strict` 判红。
 # 故事↔change 的接线留给后续卡（补各 change proposal 的 stories: 后在此登记）。
 schema: product-blueprint/v1
-version: 39
+version: 40
 updated: 2026-12-17
 
 vision: >-
@@ -978,6 +978,26 @@ user_stories:
         given: capability-domains 的 12 个域清单
         when: 查 tide 的位置
         then: tide 有独立可识别的入口（自有 slug 或 yizuo-cluster 下明确子面），不与其他产品混为一谈
+
+  - id: us-tide-lane-any-repo
+    title: 工作区任何仓的 change 都能进泵——不止调度仓
+    as_a: 协调者
+    i_want: change 文档可以落在任一维护根仓的 openspec 根（引擎仓 fd-memory/fd-knowledge 等），泵按仓发现并派 lane，卡绑到对应仓
+    so_that: 引擎类改造不再靠会话手动起 lane；「走 tide 流程」对所有仓成立，而不是只对 paas-tide 成立
+    status: draft
+    roles: [r-operator]
+    links:
+      changes:
+        - satellite-repo-dispatch
+    acceptance:
+      - id: A1
+        given: fd-memory 仓自带 openspec/changes/<id> 与 tasks.yaml
+        when: 泵跑一轮
+        then: 发现该 change 并起 lane（worktree 从 fd-memory 开），台账 repo 记 fd-memory 不是 paas-tide
+      - id: A2
+        given: 同一轮里 paas-tide 与引擎仓各有可派 change
+        when: 泵并发派发
+        then: 两条 lane 的 cwd/repo/whitelist 各自正确，互不串仓；卫星仓不可用（缺失/非 git）时具名跳过不崩泵
 
 history:
   - version: 39
