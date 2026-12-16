@@ -175,6 +175,10 @@ reports/
 
 # facet CLI published bundle (built by prepack, never committed)
 facet/cli/dist/
+# build-facet-cli.mjs copies the kernel's dsh-profile beside the bundle — same
+# artifact class as dist/. Untracked dirt here made every reviewer write-face
+# judge answer review_face_polluted (measured 2026-12-17: crawl-platform card).
+facet/cli/dsh-profile/
 
 # Runtime materialization (pack personas carry internal workspace paths) — never commit/snapshot.
 .facet/
