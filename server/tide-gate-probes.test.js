@@ -42,7 +42,7 @@ const okRun = { name: "CI", workflowName: "CI", status: "completed", conclusion:
 
 test("fallback: primary commit has no run → judge the pushed base, read a real verdict", async () => {
   const exec = fakeExec({ runsByCommit: { [SNAP]: [okRun] } });
-  const probe = buildGithubCiProbe({ slug: "o/r", sha: GH_SHA, fallbackSha: GITEE, exec });
+  const probe = buildGithubCiProbe({ slug: "o/r", sha: GH_SHA, fallbackSha: GITEE, exec, isAncestor: () => true });
   const v = await probe();
   assert.equal(v.status, "pass", "a green on the pushed base is a real pass");
   assert.equal(v.runId, 1);
@@ -50,7 +50,7 @@ test("fallback: primary commit has no run → judge the pushed base, read a real
 
 test("fallback: no run on the primary AND none on the pushed base → unknown, never green", async () => {
   const exec = fakeExec({ runsByCommit: {} });
-  const probe = buildGithubCiProbe({ slug: "o/r", sha: GH_SHA, fallbackSha: GITEE, exec });
+  const probe = buildGithubCiProbe({ slug: "o/r", sha: GH_SHA, fallbackSha: GITEE, exec, isAncestor: () => true });
   const v = await probe();
   assert.equal(v.status, "unknown");
   assert.match(v.reason, /nor for its pushed base/);
@@ -59,7 +59,7 @@ test("fallback: no run on the primary AND none on the pushed base → unknown, n
 test("fallback: a FAIL on the pushed base is a fail — the bridge judges, not wishes", async () => {
   const failRun = { ...okRun, conclusion: "failure", databaseId: 2 };
   const exec = fakeExec({ runsByCommit: { [SNAP]: [failRun] } });
-  const probe = buildGithubCiProbe({ slug: "o/r", sha: GH_SHA, fallbackSha: GITEE, exec });
+  const probe = buildGithubCiProbe({ slug: "o/r", sha: GH_SHA, fallbackSha: GITEE, exec, isAncestor: () => true });
   const v = await probe();
   assert.equal(v.status, "fail");
 });
@@ -79,7 +79,7 @@ test("BUG-CLASS: the primary commit CANNOT RESOLVE on the mirror → still falls
     }
     return { stdout: "" };
   };
-  const probe = buildGithubCiProbe({ slug: "o/r", sha: "21055fdfd", fallbackSha: GITEE, exec });
+  const probe = buildGithubCiProbe({ slug: "o/r", sha: "21055fdfd", fallbackSha: GITEE, exec, isAncestor: () => true });
   const v = await probe();
   assert.equal(v.status, "pass", "unresolvable primary must not block the pushed-base verdict");
 });
@@ -118,14 +118,14 @@ const imageBad = { name: "image-build-check", workflowName: "image-build-check",
 
 test("another workflow's red does NOT fail the ci check (default = CI suite)", async () => {
   const exec = fakeExec({ runsByCommit: { [SNAP]: [okRun, imageBad] } });
-  const probe = buildGithubCiProbe({ slug: "o/r", sha: GH_SHA, fallbackSha: GITEE, exec });
+  const probe = buildGithubCiProbe({ slug: "o/r", sha: GH_SHA, fallbackSha: GITEE, exec, isAncestor: () => true });
   const v = await probe();
   assert.equal(v.status, "pass", JSON.stringify(v));
 });
 
 test("an explicit workflow still judges only that workflow", async () => {
   const exec = fakeExec({ runsByCommit: { [SNAP]: [okRun, imageBad] } });
-  const probe = buildGithubCiProbe({ slug: "o/r", sha: GH_SHA, fallbackSha: GITEE, workflow: "image-build-check", exec });
+  const probe = buildGithubCiProbe({ slug: "o/r", sha: GH_SHA, fallbackSha: GITEE, workflow: "image-build-check", exec, isAncestor: () => true });
   const v = await probe();
   assert.equal(v.status, "fail", JSON.stringify(v));
   assert.ok(String(v.failures ?? "").includes("image-build-check"));
@@ -134,7 +134,7 @@ test("an explicit workflow still judges only that workflow", async () => {
 test("a CI red still fails as before", async () => {
   const ciBad = { name: "CI", workflowName: "CI", status: "completed", conclusion: "failure", databaseId: 3, headSha: SNAP };
   const exec = fakeExec({ runsByCommit: { [SNAP]: [ciBad, imageBad] } });
-  const probe = buildGithubCiProbe({ slug: "o/r", sha: GH_SHA, fallbackSha: GITEE, exec });
+  const probe = buildGithubCiProbe({ slug: "o/r", sha: GH_SHA, fallbackSha: GITEE, exec, isAncestor: () => true });
   const v = await probe();
   assert.equal(v.status, "fail");
   assert.ok(String(v.failures?.[0] ?? "").startsWith("CI:"));

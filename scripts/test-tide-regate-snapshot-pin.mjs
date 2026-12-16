@@ -372,7 +372,7 @@ test("a snapshot absent from this repo still takes an explicit base (offline mir
 
 // ── 7. flag hygiene: the base flag cannot pretend to move the judge ─────────
 
-test("--ci-snapshot-base without --ci-snapshot is refused, not silently ignored", { skip: !REAL_DATA && "repo object store lacks the 2026-12-12 shas" }, async () => {
+test("--ci-snapshot-base without --ci-snapshot is refused, not silently ignored", async () => {
   const fx = await makeFixture({ taskId: "pin-orphan-base", baseSha: JUDGED_OLD });
   try {
     const r = runRegate(["pin-orphan-base", "--merged", JUDGED_OLD, "--ci-snapshot-base", SNAPSHOT_BASE], fx);

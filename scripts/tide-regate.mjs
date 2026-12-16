@@ -16,6 +16,7 @@
 // USAGE
 //   node scripts/tide-regate.mjs <taskId> [--json] [--dry-run] [--db path]
 //        [--role verifier] [--merged <sha>]
+//        [--ci-snapshot <sha>] [--ci-snapshot-base <sha>]
 //
 // --merged <sha>: the task's worktree was COLLECTED into main (merge/cherry-pick
 // commit <sha> exists in this repo's object store) and the worktree is gone.
@@ -49,8 +50,9 @@ const requireNode = createRequire(import.meta.url);
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { gateProbesOf, githubSlugOfRemote, giteeBaseOf } from "../server/tide-dispatch.js";
-import { buildGithubCiProbe } from "../server/tide-gate-probes.js";
+import { buildCiProbe, buildGithubCiProbe } from "../server/tide-gate-probes.js";
 import { resolveBrowserBaseUrl } from "../server/browser-steps-probe.js";
+import { snapshotRelation, parseSnapshotBaseFromMessage, ciVerdictForRelation, makeGitIsAncestor } from "../server/tide-snapshot-pin.js";
 import { runTideGate } from "../server/tide-gate.js";
 import { configureWaveLedgerDb, getTask, getWaveDb, listReviews, recordReview, recordTaskEvent, refreshEvidenceGate, completeTask, taskTransitionById } from "../lib/wave-ledger.js";
 import { runCwdOf } from "../server/tide-task-card.js";
@@ -58,6 +60,26 @@ import { runCwdOf } from "../server/tide-task-card.js";
 function arg(flags, name) {
   const i = flags.indexOf(`--${name}`);
   return i >= 0 ? flags[i + 1] : null;
+}
+
+/**
+ * Read a flag that MUST carry a value. `arg()` alone answers null for a missing
+ * value, and `null`/`""`/a following `--flag` would make the caller's
+ * `if (value)` block vanish: `--ci-snapshot "$SNAP"` with SNAP unset expands to
+ * a bare trailing flag, and the pin would be skipped while the CI judge silently
+ * fell back to the moving gitee/main — a green from another tree that still
+ * looks pinned. Refuse (exit 2) before any ledger work and name the flag.
+ */
+function requiredValue(flags, name) {
+  const i = flags.indexOf(`--${name}`);
+  if (i < 0) return null;
+  const value = flags[i + 1];
+  if (typeof value !== "string" || value.trim() === "" || value.startsWith("--")) {
+    console.error(`--${name}: missing value — expected a sha, got ${value === undefined ? "nothing" : JSON.stringify(value)}`);
+    console.error(`  remedy: pass --${name} <sha>; a bare or empty flag would otherwise leave the CI judge on the moving gitee/main, i.e. judgement of another tree`);
+    process.exit(2);
+  }
+  return value;
 }
 
 function gitFiles(cwd, baseSha) {
@@ -203,6 +225,218 @@ export async function wireBrowserBaseUrl({ env = process.env, logger = console, 
   };
 }
 
+// ── gate-snapshot-pin-discipline 2.2: prove the snapshot before pinning ─────
+//
+// `--ci-snapshot` replaces the moving gitee/main fallback with ONE public
+// snapshot so a peer push cannot strand half a settle batch. That pin is only
+// honest when the snapshot is PROVEN to contain the judged commit: the snapshot
+// subject `snapshot: paas <ref> <sha>` names its base B, and the snapshot may
+// judge J only when J ≤ B (`equal|covers`). The reverse — B ≤ J, measured
+// 2026-12-12: base 2440f93fa is an ANCESTOR of collection HEAD d764789bf — means
+// the green is about an OLDER tree and must never be filed as pass.
+
+function fullShaOrNull(value) {
+  const sha = String(value ?? "").trim().toLowerCase();
+  return /^[0-9a-f]{40}$/.test(sha) ? sha : null;
+}
+
+/**
+ * Resolve a sha spelling to ONE exact commit in this repository. A 7-40 hex
+ * token is the only accepted form — a ref (`HEAD`, `gitee/main`) is the moving
+ * target this pin exists to stop, and a short prefix can name a different
+ * commit in another clone. Returns the canonical 40-char sha, or null when git
+ * cannot read that object here.
+ */
+function canonicalCommitSha({ repo, value }) {
+  const token = String(value ?? "").trim().toLowerCase();
+  if (!/^[0-9a-f]{7,40}$/.test(token)) return null;
+  try {
+    const out = execFileSync("git", ["-C", repo, "rev-parse", "--verify", `${token}^{commit}`], {
+      encoding: "utf8", timeout: 10_000, stdio: ["ignore", "pipe", "ignore"],
+    });
+    return fullShaOrNull(out);
+  } catch { return null; }
+}
+
+/**
+ * A pin is a permanent audit handle: every sha it records must name one exact
+ * commit that the relation query could actually read. Refuse before the gate
+ * (exit 2 → no `task.gate` event, nothing settled) and say which value was
+ * rejected, instead of filing a truncated spelling or blaming coverage for an
+ * object that was never there.
+ */
+function refuseNotACommit({ flag, value, judged, snapshot }) {
+  console.error(`${flag} "${value}": not a commit — this worktree's git cannot read it as one exact commit object (refs move; a short prefix can name a different commit elsewhere)`);
+  console.error(`  judged ${judged} · snapshot ${snapshot}`);
+  console.error(`  remedy: pass the full 40-char sha of a commit present in this repository (the snapshot base must be readable here because the ancestor proof runs against this object store)`);
+  process.exit(2);
+}
+
+/**
+ * The base a snapshot commit NAMES IN ITS OWN SUBJECT, read from this
+ * repository's object store. `null` when the object is not here (a public
+ * snapshot normally lives in another repo) or its subject is not the
+ * documented `snapshot: paas <ref> <sha>` shape — an absent claim is not a
+ * contradiction, so callers must treat null as "nothing to check", never as a
+ * refusal. The returned value is canonicalised locally when it resolves; a
+ * subject token this repo cannot resolve comes back as the token itself, to be
+ * compared as a prefix.
+ */
+function localSnapshotSubjectBase({ repo, snapshotSha }) {
+  if (!fullShaOrNull(snapshotSha)) return null;
+  let message;
+  try {
+    message = execFileSync("git", ["-C", repo, "log", "-1", "--format=%B", snapshotSha], {
+      encoding: "utf8", timeout: 10_000, stdio: ["ignore", "pipe", "ignore"],
+    });
+  } catch { return null; }
+  const named = parseSnapshotBaseFromMessage(message);
+  if (!named) return null;
+  return canonicalCommitSha({ repo, value: named }) ?? named.toLowerCase();
+}
+
+/** Same commit spelled at two lengths: full shas compare equal, a short token matches by prefix. */
+function sameCommit(a, b) {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const [short, full] = a.length <= b.length ? [a, b] : [b, a];
+  return short.length >= 7 && /^[0-9a-f]+$/.test(short) && full.startsWith(short);
+}
+
+/**
+ * A caller-stated base is a CLAIM about which tree went green, and a batch
+ * settle forwards ONE base to every card — the exact shape where the snapshot
+ * moves on and the base stays behind. When the snapshot commit is readable
+ * here, its subject is the authority: a base that disagrees would file a green
+ * for a tree the snapshot never contained (an unreproducible audit handle),
+ * so refuse before the gate instead of recording the caller's tree.
+ */
+function refuseBaseDisagrees({ stated, declared, judged, snapshot }) {
+  console.error(`--ci-snapshot-base ${stated}: snapshot base disagrees — snapshot ${snapshot} names ${declared} in its subject`);
+  console.error(`  judged ${judged} · stated base ${stated} · snapshot subject base ${declared}`);
+  console.error(`  remedy: omit --ci-snapshot-base (this snapshot's subject already names its base), or pass ${declared}`);
+  console.error("  a pin must name the tree the snapshot REALLY contains, not the tree the caller hoped for");
+  process.exit(2);
+}
+
+/**
+ * Resolve the snapshot base and prove the pin, or exit 2 BEFORE the gate runs
+ * (a refused pin must leave no `task.gate` event and settle nothing).
+ *
+ * Base sources, in order: explicit `--ci-snapshot-base <sha>`, else the
+ * snapshot commit's subject read from GitHub (ONE `gh api commits/<sha>` call,
+ * also canonicalising a short snapshot sha). Unreadable/absent base = unproven:
+ * refuse with both shas named and a remedy, never guess a base.
+ *
+ * An explicit base is checked against the snapshot's OWN subject whenever that
+ * object is readable here — the caller may not relabel the tree under a pin.
+ *
+ * Every sha that reaches the returned pin is canonicalised against THIS
+ * repository's object store — the same store `makeGitIsAncestor` queries — so a
+ * short or symbolic spelling can never be filed as the audit handle.
+ *
+ * @returns {{snapshotSha: string, snapshotBaseSha: string, judgedSha: string, relation: string}}
+ */
+function proveSnapshotPin({ treeRoot, judgedSha, snapshot, snapshotBase = null }) {
+  let snapFull = String(snapshot).trim();
+  let base = snapshotBase ? String(snapshotBase).trim() : null;
+  const statedBase = base !== null;
+  let judged = canonicalCommitSha({ repo: treeRoot, value: judgedSha });
+  if (!judged) refuseNotACommit({ flag: "--merged", value: judgedSha, judged: judgedSha, snapshot: snapFull });
+
+  if (!fullShaOrNull(snapFull) || !base) {
+    const slug = githubSlugOfRemote(treeRoot);
+    let info = null;
+    let readError = null;
+    if (!slug) {
+      readError = "cannot resolve the repo's github remote (the snapshot subject is read from GitHub)";
+    } else {
+      try {
+        const raw = execFileSync("gh", ["api", `repos/${slug}/commits/${snapFull}`], { encoding: "utf8", timeout: 30_000 });
+        info = JSON.parse(raw);
+      } catch (err) {
+        readError = `gh api repos/${slug}/commits/${String(snapFull).slice(0, 9)} failed: ${String(err?.message ?? err).split("\n")[0].slice(0, 160)}`;
+      }
+    }
+    if (info) {
+      const canonical = fullShaOrNull(info.sha);
+      if (canonical) snapFull = canonical;
+      if (!base) base = parseSnapshotBaseFromMessage(info?.commit?.message);
+    }
+    if (!base) {
+      console.error(`--ci-snapshot ${snapshot}: snapshot base unproven — judged ${judged} vs snapshot ${snapFull}`);
+      console.error(`  ${readError ?? `subject is not "snapshot: paas <ref> <sha>"`}`);
+      console.error("  remedy: pass --ci-snapshot-base <sha> explicitly (offline / mirror unreachable), or re-cut a snapshot with the documented subject");
+      process.exit(2);
+    }
+  }
+  // The snapshot commit lives in the PUBLIC repo, so it may be unreadable here;
+  // what must never be filed is an inexact spelling of it. A full 40-char sha
+  // names one commit by construction; anything shorter has to resolve locally.
+  if (!fullShaOrNull(snapFull)) {
+    const snapCanonical = canonicalCommitSha({ repo: treeRoot, value: snapFull });
+    if (!snapCanonical) refuseNotACommit({ flag: "--ci-snapshot", value: snapFull, judged, snapshot: snapFull });
+    snapFull = snapCanonical;
+  }
+  // The base is the tree the relation is judged against, and that query runs on
+  // THIS object store — an unresolvable base is not a failed coverage proof, it
+  // is a missing object, and it must be named as such.
+  const baseCanonical = canonicalCommitSha({ repo: treeRoot, value: base });
+  if (!baseCanonical) refuseNotACommit({ flag: "--ci-snapshot-base", value: base, judged, snapshot: snapFull });
+  base = baseCanonical;
+
+  const relation = snapshotRelation({
+    judgedSha: judged,
+    snapshotBaseSha: base,
+    isAncestor: makeGitIsAncestor({ repo: treeRoot }),
+  });
+  if (!relation.ok) {
+    console.error(`--ci-snapshot ${snapFull}: snapshot does not cover the judged commit — refusing (relation=${relation.relation})`);
+    console.error(`  judged ${judged} · snapshot base ${base}`);
+    console.error(`  ${relation.reason}`);
+    console.error("  remedy: merge the collection into main first and cut a NEW snapshot (J ≤ B), or pass --ci-snapshot-base <sha> of a tree that contains the judged commit");
+    process.exit(2);
+  }
+  // A stated base that would be ADOPTED must agree with the snapshot's own
+  // subject when that subject is readable here. The relation proof above ran
+  // against `base`, so a base that is not the snapshot's proves coverage of a
+  // DIFFERENT tree and would still file a `pass` — the pin would name a tree
+  // the snapshot never carried. A non-covering relation already refuses above
+  // (and must keep naming its relation: base_of / unrelated are the honest
+  // answers to the caller's pair), so only the adoptable verdict is re-checked.
+  if (statedBase) {
+    const declared = localSnapshotSubjectBase({ repo: treeRoot, snapshotSha: snapFull });
+    if (declared && !sameCommit(declared, base)) {
+      refuseBaseDisagrees({ stated: base, declared, judged, snapshot: snapFull });
+    }
+  }
+  return { snapshotSha: snapFull, snapshotBaseSha: base, judgedSha: judged, relation: relation.relation };
+}
+
+/**
+ * Wrap a CI probe so its verdict only counts under a proven covering relation,
+ * and so every adopted verdict carries the four-field `snapshotPin`
+ * (snapshotSha / snapshotBaseSha / judgedSha / relation) into the gate event.
+ */
+function snapshotPinnedCiProbe({ upstream, pin }) {
+  return async function snapshotPinnedCi(task) {
+    const run = await upstream(task);
+    const decided = ciVerdictForRelation(pin.relation, {
+      status: run?.status,
+      reason: run?.reason,
+      snapshotSha: pin.snapshotSha,
+      snapshotBaseSha: pin.snapshotBaseSha,
+      judgedSha: pin.judgedSha,
+    });
+    return {
+      ...(run && typeof run === "object" ? run : {}),
+      status: decided.status,
+      reason: decided.reason ?? run?.reason ?? null,
+      snapshotPin: decided.snapshotPin,
+    };
+  };
+}
+
 async function main() {
   const flags = process.argv.slice(2);
   if (flags.includes("--repoint-ledger")) {
@@ -219,6 +453,10 @@ async function main() {
   const dbFile = arg(flags, "db") ?? process.env.TIDE_DB ?? path.join(process.env.HOME ?? "", ".facet", "tide.db");
   const dryRun = flags.includes("--dry-run");
   const asJson = flags.includes("--json");
+  // The two pin flags are hard arguments (see requiredValue): resolved before
+  // the ledger opens so a valueless flag cannot silently unpin the run.
+  const ciSnapshot = requiredValue(flags, "ci-snapshot");
+  const ciSnapshotBase = requiredValue(flags, "ci-snapshot-base");
   // tide-regate IS the deterministic verifier (gate + real CI probe +
   // acceptance) — the same checks an LLM verifier lane runs, for when that lane
   // cannot complete in the ACP env (measured 2026-12-11: 2/2 doubao verifier
@@ -263,6 +501,12 @@ async function main() {
     console.error(`[tide-regate] browser base resolution skipped: ${e?.message ?? e}`);
   }
 
+  // --ci-snapshot-base only qualifies a pin; alone it would look like it changed
+  // the judge while the moving fallback still answered. Refuse loudly.
+  if (!flags.includes("--ci-snapshot") && flags.includes("--ci-snapshot-base")) {
+    console.error("--ci-snapshot-base requires --ci-snapshot <sha> (it names the baseline of that snapshot)");
+    process.exit(2);
+  }
   let evidence;
   let probes;
   if (mergedSha) {
@@ -280,7 +524,12 @@ async function main() {
     // HEAD——主树 HEAD 落后 gitee/main 时（协调岗提交/别的会话），reader 派来的
     // 每个 --merged 都被拒（exit 2），六域 change 的 ci 面永远判不出。
     const ancestorOf = (ref) => gitOk(["merge-base", "--is-ancestor", mergedSha, ref]);
-    if (!ancestorOf("gitee/main") && !ancestorOf("HEAD")) {
+    // A pinned judgement (--ci-snapshot) judges the collection against the
+    // snapshot's own base, not the local branch heads — the pin proof below is
+    // the stronger, relation-naming judge and refuses (exit 2) when it cannot
+    // stand. Refusing here first would pre-empt that proof with a weaker
+    // message (gate-snapshot-pin-discipline 'unrelated' scenario).
+    if (!flags.includes("--ci-snapshot") && !ancestorOf("gitee/main") && !ancestorOf("HEAD")) {
       console.error(`--merged ${mergedSha}: not an ancestor of gitee/main or HEAD in ${treeRoot} — is the collection commit really on this branch?`);
       process.exit(2);
     }
@@ -342,30 +591,36 @@ async function main() {
     };
     probes = await gateProbesOf({ task: { ...task, repo: treeRoot }, evidence, cwd: treeRoot, acceptanceTreeDeclOf });
     // CI: judge the collection commit directly; a never-pushed sha falls through
-    // to the repo's pushed base, same as the dispatch path. --ci-snapshot pins
-    // the judge to ONE public snapshot sha instead of the moving gitee/main
-    // fallback: the snapshot is the public mirror of the whole tree at cut
-    // time, so "its CI is green" covers every collection sha below it — and
-    // peers pushing mid-settle can no longer strand half the batch on unknown.
-    const ciSnapshot = arg(flags, "ci-snapshot");
+    // to the repo's pushed base, same as the dispatch path.
+    //
+    // --ci-snapshot pins the judge to ONE public snapshot sha instead of the
+    // moving gitee/main fallback (peer pushes mid-settle can no longer strand
+    // half a batch on unknown). The pin is only adopted after proveSnapshotPin
+    // establishes J ≤ B; it is then wrapped by snapshotPinnedCiProbe so the
+    // gate event carries the four-field `snapshotPin` and a non-covering
+    // snapshot can never be read as pass. A refused pin exits 2 right here —
+    // before runTideGate, so no `task.gate` event is written and nothing settles.
     if (ciSnapshot) {
-      const slug = githubSlugOfRemote(treeRoot);
-      if (!slug) {
-        console.error("--ci-snapshot: cannot resolve the repo's github remote");
-        process.exit(2);
-      }
-      // `gh run list --commit` needs the full 40-char sha (see tide-gate-probes
-      // header); resolve short input via the API first.
-      let snapFull = String(ciSnapshot);
-      if (snapFull.length < 40) {
-        try {
-          snapFull = execFileSync("gh", ["api", `repos/${slug}/commits/${snapFull}`, "--jq", ".sha"], { encoding: "utf8", timeout: 30_000 }).trim();
-        } catch {
-          console.error(`--ci-snapshot ${ciSnapshot}: cannot resolve to a full sha`);
+      const verdictFile = process.env.TIDE_CI_VERDICT_FILE ?? null;
+      const pin = proveSnapshotPin({
+        treeRoot,
+        judgedSha: mergedSha,
+        snapshot: ciSnapshot,
+        snapshotBase: ciSnapshotBase,
+      });
+      let upstream;
+      if (verdictFile) {
+        upstream = buildCiProbe({ file: verdictFile });
+      } else {
+        const slug = githubSlugOfRemote(treeRoot);
+        if (!slug) {
+          console.error("--ci-snapshot: cannot resolve the repo's github remote");
           process.exit(2);
         }
+        upstream = buildGithubCiProbe({ slug, sha: pin.snapshotSha });
       }
-      probes.ci = buildGithubCiProbe({ slug, sha: snapFull });
+      probes.ci = snapshotPinnedCiProbe({ upstream, pin });
+      console.error(`  ci pin: judged ${pin.judgedSha.slice(0, 9)} vs snapshot base ${pin.snapshotBaseSha.slice(0, 9)} — relation=${pin.relation}`);
     } else {
       const slug = githubSlugOfRemote(treeRoot);
       if (slug) probes.ci = buildGithubCiProbe({ slug, sha: mergedSha, fallbackSha: giteeBaseOf(treeRoot) });

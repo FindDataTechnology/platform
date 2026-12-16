@@ -11,7 +11,16 @@
 // script — not asserted by the caller. A red/unfinished snapshot exits 2.
 //
 // USAGE
-//   node scripts/settle-collected.mjs --snapshot <public-sha> [--dry-run]
+//   node scripts/settle-collected.mjs --snapshot <public-sha> [--ci-snapshot-base <sha>] [--dry-run]
+//
+// --ci-snapshot-base: forwarded verbatim to every `tide-regate --ci-snapshot`.
+// tide-regate proves the snapshot base covers each task's collection commit
+// (J ≤ B) and exits 2 per task when it does not; this flag is how a batch settle
+// states its base explicitly (offline / mirror unreachable), instead of letting
+// each call re-read it from GitHub. Absent = tide-regate reads the snapshot
+// subject `snapshot: paas <ref> <sha>` itself. It must be a hex sha of a commit
+// present in THIS repository (a ref like `gitee/main` moves, and an
+// unresolvable sha leaves the proof unmakeable) — tide-regate refuses either.
 //
 // The change→commit map is derived, not hand-kept: for each ready task the
 // latest commit on HEAD that touched its openspec/changes/<id>/ directory is
@@ -33,7 +42,20 @@ const has = (n) => flags.includes(`--${n}`);
 
 const snapshot = arg("snapshot", null);
 if (!snapshot) {
-  console.error("usage: settle-collected.mjs --snapshot <public-sha> [--dry-run]");
+  console.error("usage: settle-collected.mjs --snapshot <public-sha> [--ci-snapshot-base <sha>] [--dry-run]");
+  process.exit(2);
+}
+// gate-snapshot-pin-discipline 2.2: the batch may state the snapshot's base
+// explicitly; tide-regate still proves J ≤ B per task and refuses (exit 2,
+// no event, no settle) for any task the snapshot does not cover.
+const ciSnapshotBase = arg("ci-snapshot-base", null);
+// A present-but-valueless flag (`--ci-snapshot-base "$BASE"` with BASE unset)
+// would read as "no base stated" and every regate would silently re-derive it
+// (or refuse per task) while the batch still claims to have stated one. Refuse
+// before any CI query / ledger read.
+if (has("ci-snapshot-base") && (typeof ciSnapshotBase !== "string" || ciSnapshotBase.trim() === "" || ciSnapshotBase.startsWith("--"))) {
+  console.error(`--ci-snapshot-base: missing value — expected a sha, got ${ciSnapshotBase === undefined || ciSnapshotBase === null ? "nothing" : JSON.stringify(ciSnapshotBase)}`);
+  console.error("  remedy: pass --ci-snapshot-base <sha>, or omit the flag and let each regate read the snapshot subject");
   process.exit(2);
 }
 const dryRun = has("dry-run");
@@ -93,6 +115,7 @@ for (const t of ready) {
   // reads the moving gitee/main, and a peer push mid-batch would strand half
   // the set on unknown (measured 2026-12-11: main moved 3× during one settle).
   const args = ["scripts/tide-regate.mjs", t.task_id, "--merged", sha, "--ci-snapshot", snapshotFull, "--role", "verifier", "--db", dbFile];
+  if (ciSnapshotBase) args.push("--ci-snapshot-base", ciSnapshotBase);
   if (dryRun) args.push("--dry-run");
   try {
     const out = execFileSync(process.execPath, args, { encoding: "utf8", timeout: 180_000, stdio: ["ignore", "pipe", "pipe"] });
