@@ -22,8 +22,8 @@
 # 插件面/蓝图机制），tide-dashboard 是看板面；本文件是**市场面**（浏览/筛选/
 # 安装入口）。三者同域不重叠。
 schema: product-blueprint/v1
-version: 2
-updated: 2026-12-14
+version: 3
+updated: 2026-12-16
 
 vision: >-
   装一个功能集之前先把它看透：全部 pack 免登可浏览、按物种与分类筛，
@@ -41,7 +41,7 @@ outcomes:
   - id: O1
     text: 免登浏览：匿名打开市场就能看全部在架 pack，是 pack 生态唯一免登窗口（domains.json facet outcomes[0]）
   - id: O2
-    text: 双轴筛选：按物种（pack/skill/mcp/facade/data-anchor/bench-asset/plugin）与分类线筛选，先看内容再决定装不装（outcomes[1]，supply-catalog.js:46）
+    text: 双轴筛选：按物种（pack/skill/mcp/facade/data-anchor/bench-asset/plugin/component/domain/capability）与分类线筛选，先看内容再决定装不装（outcomes[1]，supply-catalog.js SUPPLY_SPECIES v4）
   - id: O3
     text: 订阅安装：套装经 `facet install <packRef> --target …` 装进壹座或命令行 harness，安装后给出「下一步在哪用」（outcomes[2]，57be24152）
   - id: O4
@@ -150,6 +150,12 @@ user_stories:
         then: 白名单整体替代 curated 过滤（不是取交集），且该配置重启生效无缓存滞留（curatedPackIds 每调用读取）
 
 history:
+  - version: 3
+    date: 2026-12-16
+    note: >-
+      O2 物种清单补全为 SUPPLY_SPECIES v4 全部 10 项（补 component/domain/
+      capability），与 supply-catalog.js 常量逐项一致；故事 A1 判据改为读
+      模块常量与蓝图声明逐项比对（原脚本只校验含 pack/skill/mcp 三项）。
   - version: 2
     date: 2026-12-16
     note: >-

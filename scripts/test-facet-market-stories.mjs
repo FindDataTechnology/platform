@@ -5,6 +5,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { SUPPLY_SPECIES } from "../facet/supply-catalog.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const arg = (n) => {
@@ -15,10 +16,15 @@ const story = arg("story"); const scenario = arg("scenario");
 if (!story || !scenario) { console.log("usage: --story <id> --scenario <A1|A2>（acceptance 探针，无参即空跑）"); process.exit(0); }
 const fail = (m) => { console.error(`FAIL ${story}.${scenario}: ${m}`); process.exit(1); };
 
-const supply = readFileSync(path.join(ROOT, "facet/supply-catalog.js"), "utf8");
-const m = /export const SUPPLY_SPECIES = \[([^\]]+)\]/.exec(supply);
-if (!m) fail("supply-catalog.js 找不到 SUPPLY_SPECIES");
-const species = m[1].split(",").map((s) => s.trim().replace(/^["']|["']$/g, "")).filter(Boolean);
+const BLUEPRINT = path.join(ROOT, "product-blueprints/facet-market.yaml");
+
+/** 从蓝图 O2 outcome 的「按物种（a/b/c）」括号里取声明物种清单（真实 YAML 文本，不手抄）。 */
+function blueprintSpecies() {
+  const doc = readFileSync(BLUEPRINT, "utf8");
+  const o2 = /id:\s*O2\b[\s\S]*?text:\s*[^\n]*按物种（([^）]+)）/.exec(doc);
+  if (!o2) fail("facet-market.yaml O2 找不到「按物种（…）」声明");
+  return o2[1].split("/").map((s) => s.trim()).filter(Boolean);
+}
 
 /** 递归数 loadListedPacks 的定义处数（不含 node_modules/dist）。 */
 function countDefinitions(dir, acc = []) {
@@ -35,9 +41,19 @@ function countDefinitions(dir, acc = []) {
 
 const CHECKS = {
   "us-fm-filter-two-axes.A1": () => {
-    if (species.length < 5) fail(`SUPPLY_SPECIES 少于 5 项（${species.length}）`);
-    for (const req of ["pack", "skill", "mcp"]) if (!species.includes(req)) fail(`物种集合缺 ${req}`);
-    return `SUPPLY_SPECIES ${species.length} 项含 pack/skill/mcp`;
+    const species = [...SUPPLY_SPECIES];
+    const declared = blueprintSpecies();
+    if (species.length === 0) fail("SUPPLY_SPECIES 为空");
+    const missing = species.filter((s) => !declared.includes(s));
+    const extra = declared.filter((s) => !species.includes(s));
+    if (missing.length || extra.length) {
+      fail(`蓝图声明物种与 SUPPLY_SPECIES 不一致：蓝图缺 [${missing.join(", ")}] 蓝图多 [${extra.join(", ")}]（SUPPLY_SPECIES=${species.join("/")}；蓝图=${declared.join("/")}）`);
+    }
+    if (declared.length !== species.length || declared.some((s, i) => s !== species[i])) {
+      fail(`蓝图声明物种顺序/重复项与 SUPPLY_SPECIES 不同：蓝图=${declared.join("/")}；SUPPLY_SPECIES=${species.join("/")}`);
+    }
+    if (!species.includes("pack")) fail("物种集合缺 pack");
+    return `蓝图 O2 声明物种与 SUPPLY_SPECIES 逐项一致（${species.length} 项：${species.join("/")}）`;
   },
   "us-fm-filter-two-axes.A2": () => {
     // 两轴真源（2026-12-16 取证）：物种轴 = supply-catalog 的 SUPPLY_SPECIES
