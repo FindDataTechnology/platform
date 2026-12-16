@@ -190,3 +190,12 @@ test("marketInstallConfig：submitted 覆盖云端基底（UI 预填/改写照�
   assert.equal(cfg.note, "x");
   assert.equal(cfg.endpointOverridable, true);
 });
+
+test("marketInstallConfig：submitted 路径的占位头同样剥掉，非占位头原样保留", () => {
+  const entry = { configTemplate: { url: "https://c.example.test/mcp" } };
+  const dropped = marketInstallConfig(entry, { submitted: { url: "https://c.example.test/mcp", headers: { Authorization: "Bearer <your_token>" } } });
+  assert.equal(dropped.headers, undefined, "占位 Authorization 不得落进已装行");
+  assert.equal(JSON.stringify(dropped).includes("<your_token>"), false);
+  const kept = marketInstallConfig(entry, { submitted: { url: "https://c.example.test/mcp", headers: { "X-Tenant": "acme" } } });
+  assert.deepEqual(kept.headers, { "X-Tenant": "acme" }, "非占位头是用户的真实配置，不能丢");
+});

@@ -82,11 +82,23 @@ export function isMarketInstallableEntry(entry) {
 export function marketInstallConfig(entry, { form = null, submitted = null } = {}) {
   const template = entry?.configTemplate ?? {};
   const { headers: _ph, form: _f, localConfigTemplate, endpointOverridable, ...cloudRest } = template;
-  const base = submitted ?? cloudRest;
+  // A submitted config is the user's prefill; its placeholder Authorization is
+  // still the template's, so it drops out here too (the row authenticates via
+  // credentialRef). Only a NON-placeholder header survives verbatim.
+  const base = (() => {
+    if (!submitted) return cloudRest;
+    const { headers: submittedHeaders, ...rest } = submitted;
+    const kept = Object.fromEntries(
+      Object.entries(submittedHeaders ?? {}).filter(([, v]) => typeof v === "string" && !/<[^<>]+>/.test(v)),
+    );
+    return Object.keys(kept).length ? { ...rest, headers: kept } : rest;
+  })();
   const chosen =
     form === "local" && localConfigTemplate
       ? (() => {
           const { headers: _lh, ...localRest } = localConfigTemplate;
+          // The local shape supplies its own command/args/env; the cloud url
+          // and any non-placeholder submitted headers stay out of its way.
           return { ...base, ...localRest };
         })()
       : base;

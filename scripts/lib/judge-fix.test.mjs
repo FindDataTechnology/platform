@@ -117,3 +117,40 @@ test("归档 id 带日期前缀（reader 实传形状）同样触发序号后缀
   assert.equal(out.length, 1);
   assert.equal(out[0].changeId, "fix-ci-ci-20261214-2");
 });
+
+// ── failingFilesFromLog：把失败的测试文件从 job 日志提出来（12-16 用户问
+// 「CI 红是怎么处理的、有优化空间吗」——修复卡此前只见 workflow 名不见真凶）──
+import { failingFilesFromLog } from "./judge-fix.mjs";
+
+test("failingFilesFromLog：提取 · FAIL 与 ✖ 两种行、去重排序、忽略无路径行", () => {
+  const log = [
+    "2026-12-16T04:49:40.572Z ✖ scripts/tide-blueprint-triage.test.mjs (53.21755ms)",
+    "2026-12-16T04:48:53.601Z   · FAIL facet/mcp-catalog-local.test.mjs",
+    "2026-12-16T04:54:11.386Z   · FAIL scripts/test-tide-verdict-page-prompt.mjs",
+    "2026-12-16T04:54:11.386Z   · FAIL facet/mcp-catalog-local.test.mjs",
+    "× Do not shadow the global \"escape\" property.",
+    "✖ failing tests:",
+    "nothing here",
+  ].join("\n");
+  assert.deepEqual(failingFilesFromLog(log), [
+    "facet/mcp-catalog-local.test.mjs",
+    "scripts/test-tide-verdict-page-prompt.mjs",
+    "scripts/tide-blueprint-triage.test.mjs",
+  ]);
+});
+
+test("failingFilesFromLog：负例——空/垃圾输入不给假阳性", () => {
+  assert.deepEqual(failingFilesFromLog(""), []);
+  assert.deepEqual(failingFilesFromLog(null), []);
+  assert.deepEqual(failingFilesFromLog("· FAIL (no path)"), []);
+});
+
+test("renderJudgeFixFiles：有过失败清单时白名单锚具体文件+所在目录；没有时退回粗面", () => {
+  const fix = { changeId: "fix-ci-ci-20261216", workflow: "CI", path: ".github/workflows/ci.yml", runId: "1", jobs: [], failingFiles: ["lib/flow-weight.test.mjs"] };
+  const withFiles = renderJudgeFixFiles(fix);
+  assert.match(withFiles["tasks.yaml"], /"lib\/flow-weight\.test\.mjs"/);
+  assert.match(withFiles["tasks.yaml"], /"lib\/"/);
+  assert.match(withFiles["proposal.md"], /failing test files/);
+  const noFiles = renderJudgeFixFiles({ ...fix, failingFiles: [] });
+  assert.match(noFiles["tasks.yaml"], /"scripts\/"/, "无失败清单时粗面兜底仍在");
+});

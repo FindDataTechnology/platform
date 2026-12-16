@@ -88,16 +88,31 @@ export function planJudgeFixes(failing, { existingChangeIds = [], archivedChange
   return out;
 }
 
+// Extract the failing TEST FILES from a CI job log. GitHub's unit-shard runner
+// prints `· FAIL <path>` per failed file (and `✖ <path>` lines the same way);
+// the blanket scripts/test/e2e whitelist made the implementer hunt for the real
+// red for a whole opening round. Pure so the extraction is judged without gh.
+export function failingFilesFromLog(logText) {
+  const files = new Set();
+  for (const line of String(logText ?? "").split("\n")) {
+    const m = /(?:· FAIL|✖)\s+([\w./@-]+\.(?:mjs|cjs|js|ts|tsx|jsx|py))/.exec(line);
+    if (m) files.add(m[1]);
+  }
+  return [...files].sort();
+}
+
 /** Render the four skeleton files for one planned fix. */
 export function renderJudgeFixFiles(fix, { snapshotSha = null, createdAt = null } = {}) {
   const at = createdAt ?? new Date().toISOString();
   const jobs = fix.jobs.length ? fix.jobs.map((j) => `  - ${j}`).join("\n") : "  - (job list unavailable)";
+  const failingFiles = Array.isArray(fix.failingFiles) ? fix.failingFiles : [];
+  const failingBlock = failingFiles.length ? `\n- failing test files (from the job log):\n${failingFiles.map((f) => `  - \`${f}\``).join("\n")}` : "";
   const evidence = [
     `- workflow: \`${fix.workflow}\``,
     fix.runId ? `- run: ${fix.runId}` : null,
     fix.path ? `- workflow file: \`${fix.path}\`` : null,
     snapshotSha ? `- snapshot commit: \`${snapshotSha}\`` : null,
-    `- failed jobs:\n${jobs}`,
+    `- failed jobs:\n${jobs}${failingBlock}`,
     `- filed at: ${at} (tide-ci-reader, automatic)`,
   ].filter(Boolean).join("\n");
 
@@ -144,7 +159,16 @@ ${evidence}
     # unit shard files), and 63 deliveries were judged outside_whitelist
     # (fix-ci-ci-20261213's note, 12-14). Declare all three faces; the
     # implementer narrows further in its delivery.
-    files: [${[".github/workflows/", "e2e/", "scripts/", "test/", ...(fix.path && !fix.path.startsWith(".github/workflows/") ? [fix.path] : [])].map((v) => JSON.stringify(v)).join(", ")}]
+    files: [${[...new Set([
+      ...failingFiles,
+      // The failing file's own directory too: the repair often lands in the
+      // source module the test imports (lib/flow-weight.test.mjs judges
+      // lib/ + server/tide-task-plan.js), and a files-only whitelist starves
+      // exactly like the old workflow-file-only one did.
+      ...failingFiles.map((f) => f.replace(/[^/]+$/, "")).filter(Boolean),
+      ...(fix.path && !fix.path.startsWith(".github/workflows/") ? [fix.path] : []),
+      ...(failingFiles.length ? [] : [".github/workflows/", "e2e/", "scripts/", "test/"]),
+    ])].map((v) => JSON.stringify(v)).join(", ")}]
     priority: 10
     acceptance:
       - id: failure-evidence-read
