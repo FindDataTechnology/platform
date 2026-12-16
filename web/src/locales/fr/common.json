@@ -2402,7 +2402,17 @@
       "detailAcceptance": "Critères d'acceptation",
       "detailWhitelist": "Liste blanche de fichiers",
       "detailTimeline": "Chronologie des événements",
-      "detailTimelineTruncated": "Affichage des {{shown}} derniers événements sur {{total}}"
+      "detailTimelineTruncated": "Affichage des {{shown}} derniers événements sur {{total}}",
+      "threadTitle": "Conversation de tâche",
+      "threadOwner": "Responsable",
+      "threadClaim": "Prendre en charge",
+      "threadRelease": "Rendre à l'IA",
+      "threadRunning": "L'IA répond…",
+      "threadEmpty": "Pas encore de messages — écrivez quelque chose.",
+      "threadPlaceholder": "Écrire à cette tâche…",
+      "threadHosted": "Déploiement hébergé : le fil est en lecture seule.",
+      "threadOpen": "Conversation",
+      "threadClose": "Fermer la conversation"
     },
     "board": {
       "waveTitle": "Ouvrir une vague (vers des workers ACP)",

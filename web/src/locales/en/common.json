@@ -2402,7 +2402,17 @@
       "detailAcceptance": "Acceptance criteria",
       "detailWhitelist": "File whitelist",
       "detailTimeline": "Event timeline",
-      "detailTimelineTruncated": "Showing the latest {{shown}} of {{total}} events"
+      "detailTimelineTruncated": "Showing the latest {{shown}} of {{total}} events",
+      "threadTitle": "Task conversation",
+      "threadOwner": "Owner",
+      "threadClaim": "Take over",
+      "threadRelease": "Hand back to AI",
+      "threadRunning": "AI is replying…",
+      "threadEmpty": "No messages yet — say something.",
+      "threadPlaceholder": "Message this task…",
+      "threadHosted": "Hosted deployment: the thread is read-only here.",
+      "threadOpen": "Conversation",
+      "threadClose": "Close conversation"
     },
     "board": {
       "waveTitle": "Open a wave (dispatch to ACP workers)",

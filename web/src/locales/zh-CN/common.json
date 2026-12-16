@@ -2402,7 +2402,17 @@
       "detailAcceptance": "验收判据",
       "detailWhitelist": "文件白名单",
       "detailTimeline": "事件时间线",
-      "detailTimelineTruncated": "仅显示最近 {{shown}} / {{total}} 条事件"
+      "detailTimelineTruncated": "仅显示最近 {{shown}} / {{total}} 条事件",
+      "threadTitle": "任务对话",
+      "threadOwner": "归属",
+      "threadClaim": "接管",
+      "threadRelease": "交还 AI",
+      "threadRunning": "AI 正在回复…",
+      "threadEmpty": "还没有消息——说点什么吧。",
+      "threadPlaceholder": "给这个任务发消息…",
+      "threadHosted": "托管部署：这里只能读线程。",
+      "threadOpen": "对话",
+      "threadClose": "收起对话"
     },
     "board": {
       "waveTitle": "开波次（派发到 ACP worker）",
