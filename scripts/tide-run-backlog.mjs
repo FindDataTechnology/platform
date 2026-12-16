@@ -5377,7 +5377,26 @@ for (const task of toDispatch) {
                 stdio: ["ignore", "pipe", "pipe"],
                 env: gitEnv,
               });
-            gexec(["-C", taskCwd, "worktree", "add", "-q", landWorktree, "main"]);
+            // 2026-12-16 08:40：`worktree add main` 在另一个 lane 正前滚时失败
+            // （main 被它的临时 .land-* 占着）——实测 add-facet-pack 13 次、
+            // add-payment-le 7 次前滚失败，交付永远停在 lane 分支，卡永久
+            // waiting（reader 判 delivery newer than every green base）。
+            // 有界重试：最多等 60s（每 5s 一次），仍失败才放弃并具名。
+            {
+              let added = false;
+              let lastErr = null;
+              for (let attempt = 0; attempt < 12 && !added; attempt += 1) {
+                try {
+                  gexec(["-C", taskCwd, "worktree", "add", "-q", landWorktree, "main"]);
+                  added = true;
+                } catch (e) {
+                  lastErr = e;
+                  if (attempt === 0) console.error(`[tide-run-backlog] ${task.taskId}: main 被另一个前滚占用，等待重试（最多 60s）`);
+                  execFileSync("sleep", ["5"], { stdio: "ignore" });
+                }
+              }
+              if (!added) throw lastErr ?? new Error("worktree add main failed");
+            }
             const landed = landDelivery({
               taskId: task.taskId,
               cwd: landWorktree,
