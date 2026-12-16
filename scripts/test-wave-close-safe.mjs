@@ -7,8 +7,6 @@
 //    wave — 0 uncaught exceptions; if any round throws, the error first line
 //    appears in the test output.
 import fs from "node:fs";
-import { fileURLToPath } from "node:url";
-const REPO_ROOT = fileURLToPath(new URL("..", import.meta.url));
 import os from "node:os";
 import path from "node:path";
 import { execFile } from "node:child_process";
