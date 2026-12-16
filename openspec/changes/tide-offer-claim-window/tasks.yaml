@@ -4,6 +4,7 @@ tasks:
     kind: implement
     role: tide-implementer
     change: tide-offer-claim-window
+    harness: claude
     files: ["scripts/tide-run-backlog.mjs", "lib/wave-ledger.js", "scripts/test-tide-offer-claim-window.mjs"]
     priority: 150
     acceptance:
