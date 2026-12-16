@@ -90,7 +90,8 @@ function seedFixture(file) {
   addCard(w2.waveId, "t-cancelled");
   setStatus("t-cancelled", "cancelled");
 
-  const w3 = createWave({ customId: "wave-z-empty", fleetId: "fleet-c" });
+  // 一个只有空波的下标也要被清扫——创建即验证，句柄本身不再使用。
+  createWave({ customId: "wave-z-empty", fleetId: "fleet-c" });
 
   const w4 = createWave({ customId: "wave-live-run", fleetId: "fleet-d" });
   addCard(w4.waveId, "t-running");
