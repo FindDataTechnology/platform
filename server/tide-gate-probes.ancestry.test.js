@@ -324,8 +324,11 @@ test("ancestry with fallbackSha: unpushed card + pushed base without runs still 
   assert.equal(v.status, "pass", "card inside a green snapshot base is a real pass");
   assert.equal(v.resolvedVia, "ancestry");
   assert.equal(v.runId, 49123202948, "verdict comes from the green snapshot, not the pushed base");
-  assert.equal(gitCalls.length, 1, "only the green snapshot's base needs a git check");
-  assert.deepEqual(gitCalls[0].slice(0, 5), ["-C", "/repo", "merge-base", "--is-ancestor", CARD_ANCESTOR]);
+  // R2 (gate-snapshot-pin-discipline): before adopting the pushed base's
+  // green, the probe PROVES branch point (B ≤ J) — one extra git query — then
+  // judges the card against the green snapshot's own base.
+  assert.equal(gitCalls.length, 2, "proof query + the green snapshot's base query");
+  assert.deepEqual(gitCalls[1].slice(0, 5), ["-C", "/repo", "merge-base", "--is-ancestor", CARD_ANCESTOR]);
 });
 
 test("ancestry with fallbackSha: a non-ancestor card stays unknown, never rescued by the missing base", async () => {
@@ -357,8 +360,12 @@ test("ancestry with fallbackSha: a non-ancestor card stays unknown, never rescue
     exec,
   })();
   assert.equal(v.status, "unknown", "non-ancestor + no runs anywhere → cannot judge");
-  assert.equal(v.resolvedVia, null, "no verdict source was found");
-  assert.deepEqual(checkedBases, [GREEN_BASE, NEWER_BASE], "both snapshot bases were checked exhaustively");
+  assert.equal(v.resolvedVia ?? null, null, "no verdict source was found");
+  // R2: an UNRELATED pushed base is refused at the proof, so the snapshot
+  // scan never runs — the missing base must not "rescue" the card, and the
+  // probe answers unknown naming the failed relation instead of silently
+  // pretending the green baselines were considered.
+  assert.deepEqual(checkedBases, [CARD_NOT_ANCESTOR], "exactly one proof query (B ≤ J); no snapshot-base scan follows the refusal");
 });
 
 test("fallback pin: a failing fallback run list does not block the ancestry judge", async () => {
@@ -410,7 +417,9 @@ test("fallbackSha named in a snapshot message judges via that snapshot and stamp
   assert.equal(v.resolvedVia, "snapshot-message");
   assert.equal(v.runId, 49123202919, "the workflow filter picks the CI run on the snapshot");
   assert.equal(v.runs, 1);
-  assert.equal(gitCalls.length, 0, "a mapped fallback is judged by runs, not ancestry");
+  // R2: one branch-point proof query (B ≤ J); the verdict itself comes from
+  // runs, so no snapshot-base ancestry scan follows.
+  assert.equal(gitCalls.length, 1, "proof only — the mapped fallback is judged by runs");
 });
 
 test("ancestry fires when the card sha cannot be resolved on the mirror (no fallbackSha)", async () => {

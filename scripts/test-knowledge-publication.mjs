@@ -64,7 +64,10 @@ test("only explicitly published concepts appear in the public projection", () =>
 
 test("the public projection strips provenance and ACL internals", () => {
   const page = store.getPublicProjection("notes/open");
-  assert.deepEqual(Object.keys(page).sort(), ["body", "description", "id", "status", "title", "type"]);
+  // `artifacts` (2026-12-17 knowledge-artifacts): a bare reference list the
+  // anonymous artifact route admits — it carries sha256/name/mime/bytes only,
+  // never provenance. Every ACL field below must still be absent.
+  assert.deepEqual(Object.keys(page).sort(), ["artifacts", "body", "description", "id", "status", "title", "type"]);
   const raw = JSON.stringify(page);
   for (const field of ["sources", "generated", "verified", "audience", "visibility", "secret provenance"]) {
     assert.equal(raw.includes(field), false, `${field} leaked: ${raw}`);
