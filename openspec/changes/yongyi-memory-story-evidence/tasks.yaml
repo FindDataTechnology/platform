@@ -14,3 +14,14 @@ tasks:
         kind: command-succeeds
         command: node scripts/check-story-acceptance-decl.mjs yongyi-memory-story-evidence
     cls: codeable
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: yongyi-memory-story-evidence
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: first-scenario-runs
+        kind: command-succeeds
+        command: node scripts/test-yongyi-stories.mjs --story us-ym-cross-session --scenario A1
+    cls: codeable

@@ -14,3 +14,14 @@ tasks:
         kind: command-succeeds
         command: node scripts/check-story-acceptance-decl.mjs facet-market-story-evidence
     cls: codeable
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: facet-market-story-evidence
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: first-scenario-runs
+        kind: command-succeeds
+        command: node scripts/test-facet-market-stories.mjs --story us-fm-filter-two-axes --scenario A1
+    cls: codeable

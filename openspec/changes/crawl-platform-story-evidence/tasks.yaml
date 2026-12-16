@@ -14,3 +14,14 @@ tasks:
         kind: command-succeeds
         command: node scripts/check-story-acceptance-decl.mjs crawl-platform-story-evidence
     cls: codeable
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: crawl-platform-story-evidence
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: first-scenario-runs
+        kind: command-succeeds
+        command: node scripts/test-crawl-platform-stories.mjs --story us-cp-manifest-goes-live --scenario A1
+    cls: codeable
