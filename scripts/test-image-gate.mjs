@@ -80,6 +80,19 @@ describe("imageSurfaceOf — build entries", () => {
     assert.deepEqual(result.matches, []);
   });
 
+  test("Dockerfile* root variants without a dot (Dockerfile-prod) are dockerfile entries", () => {
+    // The spec names the build entry as `Dockerfile*`; `docker build -f Dockerfile-prod`
+    // is a legal root entry. Only matching `Dockerfile.<ext>` made those files read
+    // "not image-relevant" — the image check would silently never fire for a tree
+    // that actually changes the build. Nested paths stay ordinary files.
+    for (const file of ["Dockerfile-prod", "Dockerfile_legacy"]) {
+      const result = imageSurfaceOf({ changedFiles: [file], dockerfileText: CHOWN_FORM });
+      assert.equal(result.relevant, true, `${file} must be image-relevant`);
+      assert.equal(ruleOf(result, file), "dockerfile");
+    }
+    assert.equal(imageSurfaceOf({ changedFiles: ["app/Dockerfile-prod"], dockerfileText: CHOWN_FORM }).relevant, false);
+  });
+
   test("web and facet/web builder manifests are build inputs", () => {
     // The builder runs `npm --prefix web ci` / `npm --prefix facet/web ci`, then
     // builds web/dist and facet/web/dist — both copied by the final stage (:314,
@@ -340,6 +353,25 @@ describe("imageSurfaceOf — final stage COPY sources", () => {
       "   ",
       "  /app/server \\",
       "  ./server",
+      "",
+    ].join("\n");
+    assert.deepEqual(finalCopySources(dockerfile), ["server"]);
+    const result = imageSurfaceOf({ changedFiles: ["server/tide-gate.js"], dockerfileText: dockerfile });
+    assert.equal(result.relevant, true);
+    assert.equal(ruleOf(result, "server/tide-gate.js"), "final-copy");
+  });
+
+  test("a continuation line starting with `FROM` inside a RUN is not a new stage", () => {
+    // Stage boundaries must be read from logical instructions (continuations
+    // joined), not raw lines. Otherwise `RUN ... \` followed by `    FROM x`
+    // matches /^\s*FROM\s/ on the raw text, becomes the "last FROM", and leaves
+    // an empty tail — every real COPY above it is silently dropped and the
+    // surface empties out (the `--chown` trap in a continuation costume).
+    const dockerfile = [
+      "FROM node:22-slim AS runtime",
+      "COPY --chown=node:node --from=builder /app/server ./server",
+      "RUN echo deploying \\",
+      "    FROM not-a-stage",
       "",
     ].join("\n");
     assert.deepEqual(finalCopySources(dockerfile), ["server"]);

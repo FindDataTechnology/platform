@@ -23,7 +23,10 @@
 // `--xxx` flag in ANY order, then read the positional arguments.
 import { createHash } from "node:crypto";
 
-const ROOT_DOCKERFILE = /^Dockerfile(\..*)?$/;
+// Spec names the build entry as `Dockerfile*` (globs, not only dotted variants):
+// `Dockerfile-prod` / `Dockerfile_legacy` at the repo root are read by `docker build -f`.
+// Anchored with no `/` so a nested `app/Dockerfile` stays an ordinary file.
+const ROOT_DOCKERFILE = /^Dockerfile[^/]*$/;
 const ROOT_BUILD_INPUT = /^(package-lock\.json|npm-shrinkwrap\.json)$/;
 
 /**
@@ -64,16 +67,25 @@ export function normalizeRepoPath(p) {
 }
 
 /**
- * Text of the final build stage (after the last `FROM`). Everything before it is
- * builder scaffolding; only the last stage's COPY lines reach the image.
+ * Instructions of the final build stage (after the last `FROM`). Everything
+ * before it is builder scaffolding; only the last stage's COPY lines reach the
+ * image.
+ *
+ * Stage boundaries are detected on LOGICAL instructions, not raw lines: a
+ * continuation line inside a `RUN` after the final stage's COPY (e.g. `RUN ... \`
+ * followed by `    FROM x`) matches `/^\s*FROM\s/` on the raw text, becomes the
+ * "last FROM", and leaves an empty tail — every real COPY silently dropped
+ * (the `--chown` trap in a continuation costume). Joining continuations first
+ * keeps `FROM` buried inside a RUN attached to the RUN instruction, which does
+ * not start with `FROM`.
  */
-function finalStageLines(dockerfileText) {
-  const lines = String(dockerfileText ?? "").split(/\r?\n/);
+function finalStageInstructions(dockerfileText) {
+  const instructions = logicalLines(String(dockerfileText ?? "").split(/\r?\n/));
   let lastFrom = -1;
-  for (let i = 0; i < lines.length; i += 1) {
-    if (/^\s*FROM\s+\S/i.test(lines[i])) lastFrom = i;
+  for (let i = 0; i < instructions.length; i += 1) {
+    if (/^FROM\s+\S/i.test(instructions[i])) lastFrom = i;
   }
-  return lastFrom === -1 ? [] : lines.slice(lastFrom + 1);
+  return lastFrom === -1 ? [] : instructions.slice(lastFrom + 1);
 }
 
 /** Join `\`-continuations so one logical instruction is one string. */
@@ -206,7 +218,11 @@ export function finalCopySources(dockerfileText) {
     if (verb === "ADD" && isExternalAddSource(src)) return;
     pushCopySource(sources, src);
   };
-  for (const raw of logicalLines(finalStageLines(text))) {
+  // Instructions are already logical (continuations joined, comments stripped):
+  // do NOT feed them through `logicalLines` a second time — an instruction that
+  // literally ends with an escaped backslash would lose it and swallow the next
+  // instruction.
+  for (const raw of finalStageInstructions(text)) {
     // `ADD` is legal in the final stage and copies build-context sources the
     // same way COPY does; ignoring the verb would silently empty the surface
     // for anything it ships.
