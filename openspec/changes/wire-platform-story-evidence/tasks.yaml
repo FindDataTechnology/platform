@@ -1,0 +1,14 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: wire-platform-story-evidence
+    files:
+      - product-blueprints/wire-platform.yaml
+      - openspec/changes/wire-platform-story-evidence/acceptance.yaml
+      - scripts/test-wire-platform-stories.mjs
+    acceptance:
+      - id: links-and-decl
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs wire-platform-story-evidence
+    cls: codeable
