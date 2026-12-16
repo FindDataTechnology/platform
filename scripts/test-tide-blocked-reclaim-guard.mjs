@@ -333,3 +333,15 @@ test("ci status=fail is a judged red, NOT a wait (must not skip) — regression 
   const isWait = row.evidenceRef.missing.length === 1 && row.evidenceRef.missing[0] === "ci" && ciCheck.status === "unknown";
   assert.equal(isWait, false, "a judged red must fall through to rework, not skip");
 });
+
+// ── 死锁逃生（2026-12-16 用户「为什么累积这么多 blocked」）──────────────────
+// 病：blocked 卡的「树没变→不重试」在「上次 block 的原因是判据本身有问题」时
+// 变成永久死锁（变更目录永远不动）。两个逃生：白名单文件维度 + 超时有限重试。
+
+test("treeChangedSinceBlock：目录未动但白名单文件在 block 后有提交 → 应允许重试", () => {
+  const blockAt = 1_000_000; // ms
+  // 目录最后提交早于 block（旧）
+  assert.equal(treeChangedSinceBlock({ blockAtMs: blockAt, treeCommitSec: 900 }), false, "旧逻辑：不可重试");
+  // 白名单文件最后提交晚于 block（新）——调用方应对文件维度再判一次
+  assert.equal(treeChangedSinceBlock({ blockAtMs: blockAt, treeCommitSec: 1_100 }), true, "文件维度：可重试");
+});

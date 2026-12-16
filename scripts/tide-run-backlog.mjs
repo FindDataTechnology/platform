@@ -4373,8 +4373,32 @@ const changeTreeChangedSinceOf = (b) => {
   try {
     const blockAt = lastBlockEventAt(listTaskEvents(b.taskId) ?? []);
     if (!(blockAt > 0)) return true; // never blocked (or trail unreadable) → nothing to guard
-    const out = execFileSync("git", ["-C", repoRoot, "log", "-1", "--format=%ct", "--", path.join(openspecRoot, "changes", b.change ?? "")], { encoding: "utf8" }).trim();
-    return treeChangedSinceBlock({ blockAtMs: blockAt, treeCommitSec: Number(out) || 0 });
+    // 2026-12-16 死锁实测（用户「为什么累积这么多 blocked」）：只看 change 目录
+    // 会把辩护锁死——交付常只改代码（判据脚本/lib/蓝图），目录本身不动；
+    // 且若上次 block 的原因是判据本身有问题（如 verify.md 不存在），树永远
+    // 不会变，卡永远 skip。两个逃生：
+    //   a) change 目录 或 该卡白名单文件在 main 上于 block 后有提交 → reclaim；
+    //   b) block 已超 TREE_LOCK_ESCAPE_MS（默认 6h）→ 允许有限重试（有界：
+    //      每次逃生写 task.tree_lock_escape 事件，超过 3 次仍死锁则放弃并具名）。
+    const sinceDir = (() => {
+      const out = execFileSync("git", ["-C", repoRoot, "log", "-1", "--format=%ct", "--", path.join(openspecRoot, "changes", b.change ?? "")], { encoding: "utf8" }).trim();
+      return Number(out) || 0;
+    })();
+    if (treeChangedSinceBlock({ blockAtMs: blockAt, treeCommitSec: sinceDir })) return true;
+    // a) 白名单文件维度
+    const files = (b.card?.source?.tide?.files ?? []).filter((f) => typeof f === "string" && f.trim() && !f.endsWith("/"));
+    if (files.length) {
+      const sinceFile = Number(execFileSync("git", ["-C", repoRoot, "log", "-1", "--format=%ct", "--", ...files], { encoding: "utf8" }).trim() || 0);
+      if (treeChangedSinceBlock({ blockAtMs: blockAt, treeCommitSec: sinceFile })) return true;
+    }
+    // b) 时间逃生（有界）
+    const ESCAPE_MS = Number(process.env.TIDE_TREE_LOCK_ESCAPE_MS || 6 * 3600_000);
+    const escapes = (listTaskEvents(b.taskId) ?? []).filter((e) => e?.kind === "task.tree_lock_escape").length;
+    if (Date.now() - blockAt > ESCAPE_MS && escapes < 3) {
+      recordTaskEvent(b.taskId, "task.tree_lock_escape", { detail: { reason: "blocked longer than escape window; bounded retry", escapes: escapes + 1, blockAt } });
+      return true;
+    }
+    return false;
   } catch {
     return true;
   }
