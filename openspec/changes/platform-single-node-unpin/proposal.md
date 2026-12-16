@@ -27,3 +27,12 @@ platform pod → 新 pod 0/7 nodes available 永久 Pending → 公网面 502 + 
 
 - platform 在 cheap-7 taint 时仍能调度到其他节点（draIn 演练）
 - 公网面 502 → 200；快照谱系判据读 pod 成功
+
+## 追加活体证据（2026-12-17 01:4x）
+
+第四次发作，且与发版直接相撞：滚 platform `sha-1b0e074`（知识线上产）时，
+cheap-7 触发 ephemeral-storage eviction（available 2.3G < 阈值 2.5G），
+新 pod 被驱逐 → DiskPressure 污点挂上 → 新 RS 的替代 pod 永久 Pending
+（0/8 nodes：其余节点不匹配 nodeSelector 钉死的 cheap-7）。发版被磁盘卡住
+——印证第 2 条根治项（nodeSelector 两节点容忍 / hostPath 迁 PVC）不是可选优化。
+本次现场处置：k3s crictl rmi --prune（镜像 12G→腾出约 1G）+ 等 kubelet 复评。
