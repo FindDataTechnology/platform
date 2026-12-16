@@ -1,0 +1,12 @@
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-offer-claim-window
+    files: ["scripts/tide-run-backlog.mjs", "lib/wave-ledger.js", "scripts/test-tide-offer-claim-window.mjs"]
+    priority: 150
+    acceptance:
+      - id: claim-failure-named
+        kind: command-succeeds
+        command: "node --test scripts/test-tide-offer-claim-window.mjs"
