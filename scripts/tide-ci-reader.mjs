@@ -574,8 +574,16 @@ function main() {
     }
     return 1;
   }
-  if (state.processed.includes(snap.sha)) {
-    if (!has("json")) console.log("✓ snapshot green (already processed) — nothing to do");
+  // 2026-12-16 08:05 修：processed 曾是「快照 sha 已判」——一轮只轮到 17 张就把
+  // 整个快照标记完成，剩 74 张 ready 卡永久停在 ["ci"]（实测 08:03：最新绿快照
+  // 34bd7a6 已 processed，74 张 ready 全是纯 ci 缺项，再没有任何轮会判它们）。
+  // 判据改为「快照 sha 已完整判过」：只有当 processed 里带 `<sha>:done` 标记
+  // （那一轮把当时能看到的所有 ready 卡都判完了）才跳过；否则同一快照继续判
+  // 下一批。单轮上限 TIDE_READER_BATCH（缺省 40）防止一拍过载。
+  const batchCap = Math.max(1, Number(process.env.TIDE_READER_BATCH || 40));
+  const judgedAll = state.processed.includes(`${snap.sha}:done`);
+  if (judgedAll) {
+    if (!has("json")) console.log("✓ snapshot green (already fully judged) — nothing to do");
     return 0;
   }
   if (ready.length === 0) {
@@ -613,7 +621,8 @@ function main() {
     return greenSnaps.length ? null : snap.sha;
   };
   let pass = 0; let other = 0;
-  for (const t of ready) {
+  const round = ready.slice(0, batchCap);
+  for (const t of round) {
     // Get full task with card to access deliverySha and worktree info
     const task = getTask(t.task_id);
     if (!task) {
@@ -640,11 +649,14 @@ function main() {
     if (!has("json")) console.log(`  · ${t.task_id}: ${v}`);
     if (v === "pass" && !failed) pass += 1; else other += 1;
   }
-  state.processed.push(snap.sha);
-  state.processed = state.processed.slice(-50); // bounded
-  state.lastProcessed = { sha: snap.sha, at: Date.now(), conclusion: "green-settled", pass, other };
+  // 只有本轮把全部 ready 卡都过了一遍才打 :done；否则下一拍同一快照继续判。
+  const coveredAll = round.length >= ready.length;
+  if (coveredAll) state.processed.push(`${snap.sha}:done`);
+  state.processed.push(snap.sha); // 保留旧标记兼容（旧进程/旧 state 文件）
+  state.processed = state.processed.slice(-100); // bounded
+  state.lastProcessed = { sha: snap.sha, at: Date.now(), conclusion: "green-settled", pass, other, coveredAll, batch: round.length, total: ready.length };
   writeState(state);
-  if (!has("json")) console.log(`✓ re-judged ${ready.length} ready card(s): ${pass} pass, ${other} other`);
+  if (!has("json")) console.log(`✓ re-judged ${round.length}/${ready.length} ready card(s): ${pass} pass, ${other} other${coveredAll ? "" : ` — next round continues with the rest (batch cap ${batchCap})`}`);
   return 0;
 }
 
