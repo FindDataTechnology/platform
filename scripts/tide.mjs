@@ -115,6 +115,10 @@ const isModuleMissing = (e) =>
 // A computed specifier would silently leave the runtime import pointing at a
 // file that is not in the package — the exact defect this change fixes.
 const TIDE_SCRIPT_LOADERS = {
+  // tide-drive 也要在进程内跑（2026-12-16 性能实测）：走子进程时每一拍都要重新
+  // import 整棵依赖树（paths.js 的 storeDir 警告打了 51 次=51 个模块实例），
+  // 单拍烧 74s CPU 且零业务输出，15s 的派发节拍被彻底拖垮。
+  "tide-drive.mjs": () => import("./tide-drive.mjs"),
   "tide-run-backlog.mjs": () => import("./tide-run-backlog.mjs"),
   "tide-pair-repair.mjs": () => import("./tide-pair-repair.mjs"),
   "tide-env-round.mjs": () => import("./tide-env-round.mjs"),
