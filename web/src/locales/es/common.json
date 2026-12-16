@@ -798,7 +798,11 @@
       },
       "bundledWiringHint": "La conexión de esta herramienta se configura en Ajustes → Conexiones → Servicio de búsqueda.",
       "goConnect": "Abrir la tarjeta de conexión →",
-      "advanced": "Avanzado"
+      "advanced": "Avanzado",
+      "formLabel": "Conexión",
+      "formCloud": "Nube",
+      "formLocal": "Local",
+      "formHint": "La nube puede apuntar a tu propia URL de despliegue (cambia el endpoint en ajustes); local se ejecuta en esta máquina."
     },
     "skills": {
       "title": "Habilidades",

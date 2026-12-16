@@ -798,7 +798,11 @@
       },
       "bundledWiringHint": "La connexion de cet outil se gère dans Paramètres → Connexions → Service de recherche.",
       "goConnect": "Ouvrir la carte de connexion →",
-      "advanced": "Avancé"
+      "advanced": "Avancé",
+      "formLabel": "Connexion",
+      "formCloud": "Cloud",
+      "formLocal": "Local",
+      "formHint": "Le cloud peut pointer vers votre propre URL de déploiement (modifiez l'endpoint dans les réglages) ; le local s'exécute sur cette machine."
     },
     "skills": {
       "title": "Compétences",

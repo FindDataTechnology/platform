@@ -81,6 +81,8 @@ export function McpServerForm({ open, onOpenChange, server, initialConfig, setup
   const [url, setUrl] = useState("");
   const [headers, setHeaders] = useState("");
   const [enabled, setEnabled] = useState(true);
+  // Connection shape for dual-form market entries (cloud URL vs local stdio).
+  const [installForm, setInstallForm] = useState<"cloud" | "local">("cloud");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   // Set when the server refused an install with credential-required: the
@@ -185,7 +187,10 @@ export function McpServerForm({ open, onOpenChange, server, initialConfig, setup
     } else if (isMarketSetup) {
       // Registry install: the backend stamps credentialRef and resolves the
       // Authorization header per request, so no header travels from here.
-      config = { url: tmpl.url };
+      // The picked shape travels with the config (`form`); the server swaps in
+      // the entry's local template when "local" is chosen. Cloud may later be
+      // re-pointed at a customer's own deployment URL (endpointOverridable).
+      config = { url: tmpl.url, ...(installForm !== (tmpl.form ?? "cloud") ? { form: installForm } : {}) };
     } else {
       // http template: url is fixed; placeholder headers take the user's values.
       config = {
@@ -374,6 +379,28 @@ export function McpServerForm({ open, onOpenChange, server, initialConfig, setup
                   <div className="text-xs font-mono px-3 py-2 rounded-md bg-muted text-muted-foreground break-all">
                     {setupServer!.configTemplate.url}
                   </div>
+                </div>
+              )}
+
+              {/* Dual-form entries: pick cloud URL or local (stdio/localhost).
+                  Rendered only when the entry actually ships a local shape. */}
+              {isMarketSetup && setupServer!.configTemplate.localConfigTemplate && (
+                <div className="space-y-2">
+                  <Label>{t("extensions.mcp.formLabel")}</Label>
+                  <div className="flex gap-2">
+                    {(["cloud", "local"] as const).map((f) => (
+                      <Button
+                        key={f}
+                        type="button"
+                        size="sm"
+                        variant={installForm === f ? "default" : "outline"}
+                        onClick={() => setInstallForm(f)}
+                      >
+                        {f === "cloud" ? t("extensions.mcp.formCloud") : t("extensions.mcp.formLocal")}
+                      </Button>
+                    ))}
+                  </div>
+                  <p className="text-xs text-muted-foreground">{t("extensions.mcp.formHint")}</p>
                 </div>
               )}
 

@@ -798,7 +798,11 @@
       },
       "bundledWiringHint": "このツールの接続設定は 設定 → 接続 → 検索サービス で管理します。",
       "goConnect": "接続カードを開く →",
-      "advanced": "詳細"
+      "advanced": "詳細",
+      "formLabel": "接続形態",
+      "formCloud": "クラウド",
+      "formLocal": "ローカル",
+      "formHint": "クラウドは独自のデプロイ URL を指定できます（設定でエンドポイントを変更）。ローカルはこのマシンで実行されます。"
     },
     "skills": {
       "title": "スキル",

@@ -492,12 +492,23 @@
       "category": "Memory",
       "icon": "brain",
       "configTemplate": {
+        "form": "cloud",
+        "endpointOverridable": true,
         "url": "https://memory.finddatatech.cloud/mcp",
         "headers": {
           "Authorization": "Bearer <your_token>"
+        },
+        "localConfigTemplate": {
+          "command": "node",
+          "args": [
+            "mcp/fd-memory-mcp.mjs"
+          ],
+          "env": {
+            "FD_MEMORY_PORT": "49375"
+          }
         }
       },
-      "installInstructions": "Self-host (default localhost:49375) or use the hosted endpoint. Mint a person/deployment token with `yongyi token mint` and put it in the Authorization header.",
+      "installInstructions": "Pick the shape at install: cloud (hosted endpoint, or your own deployment URL via `endpointOverridable`) or local (in-repo `node mcp/fd-memory-mcp.mjs`, or any self-hosted `yongyi serve` — default localhost:49375). Mint a token with `yongyi token mint` and set it in the Authorization header.",
       "origin": "internal",
       "groups": []
     },
@@ -508,12 +519,28 @@
       "category": "Knowledge",
       "icon": "book-open",
       "configTemplate": {
+        "form": "cloud",
+        "endpointOverridable": true,
         "url": "https://platform.finddatatech.cloud/api/knowledge/mcp",
         "headers": {
           "Authorization": "Bearer <your_token>"
+        },
+        "localConfigTemplate": {
+          "command": "npx",
+          "args": [
+            "-y",
+            "-p",
+            "@finddatatechnology/fd-knowledge",
+            "knowledge",
+            "mcp"
+          ],
+          "env": {
+            "KNOWLEDGE_DIR": "/path/to/knowledge",
+            "DB_PATH": "/path/to/knowledge.db"
+          }
         }
       },
-      "installInstructions": "Self-host with `npx knowledge mcp` or connect against the hosted platform endpoint with your session token.",
+      "installInstructions": "Pick the shape at install: cloud (hosted platform endpoint, or your own private deployment URL via `endpointOverridable`) or local (`npx fd-knowledge mcp`, stdio).",
       "origin": "internal",
       "groups": []
     }

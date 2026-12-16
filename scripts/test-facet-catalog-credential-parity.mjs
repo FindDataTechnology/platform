@@ -60,8 +60,10 @@ test("extensions route refuses with credential-required instead of storing a pla
   const src = readFileSync(join(ROOT, "server/routes/extensions.js"), "utf8");
   // The refusal shape the UI already renders (same as the pack install path).
   assert.match(src, /code: "credential-required"/);
-  // And the template's placeholder headers must be dropped, not persisted.
-  assert.match(src, /headers: _placeholderHeaders/);
+  // The placeholder headers are dropped by the SHARED install-config function
+  // (marketInstallConfig — covered behaviourally above), which this route must
+  // go through, so both install paths strip identically.
+  assert.match(src, /marketInstallConfig\(entry/);
 });
 
 // ── 3. Read-face redaction ────────────────────────────────────────────────────
@@ -136,4 +138,55 @@ test("a row without config passes through unchanged", () => {
   const redact = loadRedactor();
   const row = { name: "weird" };
   assert.deepEqual(redact(row), row);
+});
+
+// ── marketInstallConfig：两条安装路径共用的「选形 + 携带」判据 ───────────────
+// （用户 12-16：本地和云端都可以用的 pack 是机制能力；云端 URL 可指定）
+const { marketInstallConfig } = await import("../registry-bridge.js");
+
+test("marketInstallConfig：缺省云端形态，剥掉占位头与模板元数据，不混 local 字段", () => {
+  const entry = {
+    configTemplate: {
+      form: "cloud",
+      endpointOverridable: true,
+      url: "https://cloud.example.test/mcp",
+      headers: { Authorization: "Bearer <your_token>" },
+      localConfigTemplate: { command: "npx", args: ["-y", "x"] },
+    },
+  };
+  const cfg = marketInstallConfig(entry);
+  assert.equal(cfg.url, "https://cloud.example.test/mcp");
+  assert.equal(cfg.headers, undefined, "占位 Authorization 不能进行配置");
+  assert.equal(cfg.form, undefined, "form 是模板元数据，不是连接配置");
+  assert.equal(cfg.localConfigTemplate, undefined);
+  assert.equal(cfg.endpointOverridable, true, "可覆盖声明必须落到行上——否则私有化 URL 永远用不上");
+});
+
+test("marketInstallConfig：form=local 选本地形态；无本地形态时保持云端", () => {
+  const dual = {
+    configTemplate: {
+      form: "cloud",
+      url: "https://cloud.example.test/mcp",
+      localConfigTemplate: { command: "npx", args: ["-y", "@x/y", "mcp"], env: { D: "/d" } },
+    },
+  };
+  const local = marketInstallConfig(dual, { form: "local" });
+  assert.equal(local.command, "npx");
+  assert.deepEqual(local.args, ["-y", "@x/y", "mcp"]);
+  assert.equal(local.env.D, "/d");
+  assert.equal(local.url, "https://cloud.example.test/mcp", "云端形态仍是基底（形态选择不改模板默认）");
+  // 负例：单形态条目请求 local → 不编造 command，保持云端
+  const cloudOnly = { configTemplate: { url: "https://only.example.test/mcp" } };
+  const cfg = marketInstallConfig(cloudOnly, { form: "local" });
+  assert.equal(cfg.command, undefined);
+  assert.equal(cfg.url, "https://only.example.test/mcp");
+  assert.equal(cfg.endpointOverridable, undefined, "未声明的旧条目零变化");
+});
+
+test("marketInstallConfig：submitted 覆盖云端基底（UI 预填/改写照旧生效）", () => {
+  const entry = { configTemplate: { url: "https://c.example.test/mcp", endpointOverridable: true } };
+  const cfg = marketInstallConfig(entry, { submitted: { url: "https://mine.example.test/mcp", note: "x" } });
+  assert.equal(cfg.url, "https://mine.example.test/mcp");
+  assert.equal(cfg.note, "x");
+  assert.equal(cfg.endpointOverridable, true);
 });

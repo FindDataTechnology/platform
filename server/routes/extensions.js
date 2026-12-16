@@ -1,7 +1,7 @@
 // Extensions management API (MCP servers + custom skills).
 
 import { getFileSkills } from "../skills.js";
-import { getMarketEntries, fetchMarketSkillContent, isMarketInstallableEntry } from "../../registry-bridge.js";
+import { getMarketEntries, fetchMarketSkillContent, isMarketInstallableEntry, marketInstallConfig } from "../../registry-bridge.js";
 import * as credentialRefs from "../../credential-refs.js";
 import { ownerKey } from "../../registry-credentials.js";
 import { getPreflightStatus } from "../../mcp-preflight.js";
@@ -306,8 +306,11 @@ export function registerExtensionRoutes(ctx) {
           connectPath: credentialRefs.connectPathForRef(refName),
         });
       }
-      const { headers: _placeholderHeaders, ...rest } = submitted;
-      config = { ...rest, credentialRef: refName };
+      // Shape choice + endpointOverridable carry: the SAME function the pack
+      // install path uses (registry-bridge.marketInstallConfig), so the two
+      // paths cannot disagree about what a market install stores.
+      const { form, ...submittedRest } = submitted;
+      config = { ...marketInstallConfig(entry, { form, submitted: submittedRest }), credentialRef: refName };
     }
     try {
       const server = extensionStore.addMcpServer({ name, config, enabled, requiredGroups });

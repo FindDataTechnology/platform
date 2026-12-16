@@ -72,6 +72,29 @@ export function isMarketInstallableEntry(entry) {
   return Boolean(entry) && isMarketOrigin(entry.origin);
 }
 
+// The installed-row config for a market entry, shared by BOTH install paths
+// (pack-store installMcpRef and the POST /api/extensions/mcp route) so the two
+// can never disagree — they already diverged once on the market predicate.
+// Picks the shape (cloud default, `form: "local"` swaps in the entry's
+// localConfigTemplate), drops template metadata and the placeholder auth, and
+// carries `endpointOverridable` onto the row so the per-owner endpoint override
+// (add-user-supplied-credentials L3) actually applies to market installs.
+export function marketInstallConfig(entry, { form = null, submitted = null } = {}) {
+  const template = entry?.configTemplate ?? {};
+  const { headers: _ph, form: _f, localConfigTemplate, endpointOverridable, ...cloudRest } = template;
+  const base = submitted ?? cloudRest;
+  const chosen =
+    form === "local" && localConfigTemplate
+      ? (() => {
+          const { headers: _lh, ...localRest } = localConfigTemplate;
+          return { ...base, ...localRest };
+        })()
+      : base;
+  const config = { ...chosen };
+  if (endpointOverridable === true) config.endpointOverridable = true;
+  return config;
+}
+
 // Optional visibility mapping: {servers:{<name>:[groups]}, skills:{...},
 // agents:{...}}. Absent file ⇒ every entry is group-less (visible to all).
 // Resolved at READ time — see catalog.js (cwd overlay may land after boot).

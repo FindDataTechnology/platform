@@ -50,7 +50,8 @@
         "get",
         "list",
         "review"
-      ]
+      ],
+      "form": "cloud"
     }
   ]
 }
