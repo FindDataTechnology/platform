@@ -1,0 +1,41 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-idle-round-churn-escalation
+    harness: claude
+    files:
+      - scripts/tide-run-backlog.mjs
+      - scripts/test-idle-round-churn.mjs
+    acceptance:
+      - id: churn-detected-and-skipped
+        kind: command-succeeds
+        command: bash -c 'grep -q "idle_round_churn" scripts/tide-run-backlog.mjs && node --test scripts/test-idle-round-churn.mjs'
+        note: "纯函数注测：同卡 3 次 <30s 间隔 card 事件 → 触发并跳过；40s 间隔或 gate pass 存在 → 不触发（负例齐）。未修树必红（grep 无事件名）。"
+    cls: codeable
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: tide-idle-round-churn-escalation
+    needs: ["1.1"]
+    harness: claude
+    files:
+      - lib/no-deliverable-escalation.js
+      - scripts/test-idle-round-churn.mjs
+    acceptance:
+      - id: churn-feeds-ladder
+        kind: command-succeeds
+        command: node --test scripts/test-idle-round-churn.mjs
+        note: "convergenceReasonsOf 读 idle_round_churn 事件；base=claude + idle 事件 → ladderExhausted；base=doubao → escalation 指向 claude（注测断言）。"
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: tide-idle-round-churn-escalation
+    needs: ["1.1", "1.2"]
+    files: []
+    acceptance:
+      - id: strict
+        kind: command-succeeds
+        command: npx openspec validate tide-idle-round-churn-escalation --strict
+    cls: codeable
