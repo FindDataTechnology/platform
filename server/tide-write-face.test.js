@@ -617,3 +617,44 @@ test("一键关闸：TIDE_WRITE_FACE_PROBE=off|0|false|no 关，其余（含缺�
   for (const value of ["", "on", "1", "true", undefined, null]) assert.equal(off(value), true, `value=${value}`);
   assert.equal(writeFaceProbeEnabled({}), true, "默认开");
 });
+
+test("headSyncOnly=true：纯 origin/main 同步 merge 的 HEAD 前移 → unknown 不判污染（2026-12-17 wire-platform 误判）", () => {
+  const verdict = judgeWriteFacePollution({
+    role: "tide-reviewer",
+    change: "wire-platform-story-evidence",
+    pollutedFiles: [],
+    baselineFiles: [],
+    headBefore: "0c477f1013fd22caccc2fffb94c027a56afaf46a",
+    headAfter: "2aaed34b291dbdfc7a7817f8f5c2d3ab386a22ae",
+    headSyncOnly: true,
+  });
+  // 写面本身干净（无脏文件、无自有提交）→ pass；HEAD 移动记为同步而非污染。
+  assert.equal(verdict.status, "pass", verdict.reason ?? "");
+  assert.equal(verdict.evidence.headSyncOnly, true);
+});
+
+test("headSyncOnly=false：段内有自有提交 → 仍 fail（负例自证）", () => {
+  const verdict = judgeWriteFacePollution({
+    role: "tide-reviewer",
+    change: "demo",
+    pollutedFiles: [],
+    baselineFiles: [],
+    headBefore: "0123456789abcdef0123456789abcdef01234567",
+    headAfter: "89abcdef0123456789abcdef0123456789abcdef",
+    headSyncOnly: false,
+  });
+  assert.equal(verdict.status, "fail", verdict.reason);
+});
+
+test("headSyncOnly=null：算不出 → 按原纪律 fail（不静默放过）", () => {
+  const verdict = judgeWriteFacePollution({
+    role: "tide-reviewer",
+    change: "demo",
+    pollutedFiles: [],
+    baselineFiles: [],
+    headBefore: "0123456789abcdef0123456789abcdef01234567",
+    headAfter: "89abcdef0123456789abcdef0123456789abcdef",
+    headSyncOnly: null,
+  });
+  assert.equal(verdict.status, "fail", verdict.reason);
+});

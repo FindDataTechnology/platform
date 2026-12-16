@@ -201,6 +201,10 @@ export function judgeWriteFacePollution({
   headMoved = null,
   headBefore = null,
   headAfter = null,
+  // 2026-12-17: lane 同步 origin/main 的 merge 撞进审核轮时 HEAD 会前移，
+  // 但提交内容全是远端已有的（--no-merges 为空）。收集器算出这一位传进来；
+  // null=判不了（按原纪律 fail），true=纯同步（记录但不算污染）。
+  headSyncOnly = null,
 } = {}) {
   const roleKey = writeFaceRoleKey(role);
   const changeDir = changeDirName(change);
@@ -232,6 +236,10 @@ export function judgeWriteFacePollution({
     // 快照读不到：与「读了、没有脏文件」严格分开。HEAD 动过仍然先判 fail
     // （spec：HEAD 移动与文件列表读不读得到无关）。
     if (head.known && head.moved) {
+      if (headSyncOnly === true) {
+        evidence.headSyncOnly = true;
+        return verdict("unknown", `${failReason([], head, evidence)}；但段内无自有提交（纯 origin/main 同步 merge），不判污染`, evidence);
+      }
       return verdict("fail", failReason([], head, evidence), evidence);
     }
     return verdict(
@@ -251,6 +259,10 @@ export function judgeWriteFacePollution({
     evidence.delta = null;
     // HEAD 是独立证据：动过仍先判 fail，不因为基线读不到而退化成 unknown。
     if (head.known && head.moved) {
+      if (headSyncOnly === true) {
+        evidence.headSyncOnly = true;
+        return verdict("unknown", `${failReason([], head, evidence)}；但段内无自有提交（纯 origin/main 同步 merge），不判污染`, evidence);
+      }
       return verdict("fail", failReason([], head, evidence), evidence);
     }
     return verdict(
@@ -297,9 +309,10 @@ export function judgeWriteFacePollution({
   evidence.notes = notes;
   evidence.files = files;
 
-  if (head.known && head.moved) {
-    return verdict("fail", failReason(files, head, evidence), evidence);
-  }
+    if (head.known && head.moved && headSyncOnly !== true) {
+      return verdict("fail", failReason(files, head, evidence), evidence);
+    }
+    if (head.known && head.moved) evidence.headSyncOnly = true;
   if (files.length > 0) {
     return verdict("fail", failReason(files, head, evidence), evidence);
   }
