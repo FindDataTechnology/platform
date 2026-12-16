@@ -739,6 +739,11 @@ const ALLOWED = [
     why: "satellite-repo-dispatch: the pump resolves the workspace maintenance-roots manifest by literal path at runtime (TIDE_MAINTENANCE_ROOTS fallback). CRITICAL: lib/satellite-roots.js already SCRUBS its mention to 'the maintenance-roots manifest'; that one keeps its anti-rot count of 1. This allowance covers only tide-drive.mjs's runtime join, which cannot be scrubbed or the pump loses its default path.",
   },
   {
+    label: "private repo name",
+    paths: ["scripts/test-mobile-cloud-dev-stories.mjs"],
+    why: "mobile-cloud-dev A3 scenario resolves the deploy repo's chain-probes.json by literal sibling path at runtime (workspace probe run with --story/--scenario; CI shards lane-skip it). Same class as tide-drive.mjs's maintenance-roots join: scrubbing breaks the probe, and this file is a parameterized out-of-shard probe, so the name is mechanism, not leakage.",
+  },
+  {
     label: "tailnet IP",
     paths: ["server/web-fetch.test.js"],
     why: "SSRF guard test fixture enumerates reserved IP literals (loopback, link-local, and the 100.64.0.1 mesh address) to assert the fetch layer refuses them. These are deny-list test inputs, not a host this code reaches; the module under test ships publicly.",
