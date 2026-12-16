@@ -1,3 +1,5 @@
+  # 判审段必须存在：docs+scripts 混合计划不会自动折叠，缺这一行 admit 永缺 review 段
+review_verify: combined
 tasks:
   - id: "1.1"
     kind: implement
