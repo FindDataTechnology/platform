@@ -548,6 +548,81 @@
       "installInstructions": "Served through your MCP gateway. Fill in your gateway access token.",
       "origin": "facet-catalog",
       "groups": []
+    },
+    {
+      "name": "wanxing-ops-mcp",
+      "displayName": "wanxing-ops-mcp",
+      "description": "萬星舰队操作 MCP（C2）：公开目录/AgentCard/允许清单/启停 7 调用型（平台令牌用户委托）+A2A 回合（caller key 计费门）；回执不冒充结果",
+      "category": "Catalog",
+      "icon": "box",
+      "configTemplate": {
+        "url": "https://mcp.finddatatech.cloud/wanxing-ops-mcp/mcp",
+        "headers": {
+          "Authorization": "Bearer <your_token>"
+        }
+      },
+      "installInstructions": "Served through your MCP gateway. Fill in your gateway access token.",
+      "origin": "facet-catalog",
+      "groups": []
+    },
+    {
+      "name": "fd-memory",
+      "displayName": "永忆 · 记忆",
+      "description": "Long-term working memory for agents: query/recent/read_page/overview/handoff_list/write_page/handoff_begin — seven tools over streamable-http.",
+      "category": "Memory",
+      "icon": "brain",
+      "configTemplate": {
+        "form": "cloud",
+        "endpointOverridable": true,
+        "url": "https://memory.finddatatech.cloud/mcp",
+        "headers": {
+          "Authorization": "Bearer <your_token>"
+        },
+        "localConfigTemplate": {
+          "command": "node",
+          "args": [
+            "mcp/fd-memory-mcp.mjs"
+          ],
+          "env": {
+            "FD_MEMORY_PORT": "49375"
+          }
+        }
+      },
+      "installInstructions": "Pick the shape at install: cloud (hosted endpoint, or your own deployment URL via `endpointOverridable`) or local (in-repo `node mcp/fd-memory-mcp.mjs`, or any self-hosted `yongyi serve` — default localhost:49375). Mint a token with `yongyi token mint` and set it in the Authorization header.",
+      "origin": "internal",
+      "groups": []
+    },
+    {
+      "name": "fd-knowledge",
+      "displayName": "知库 · 知识",
+      "description": "Knowledge base over MCP: search/get/list/review tools (read-only surface; writes go through the authenticated REST/portal face).",
+      "category": "Knowledge",
+      "icon": "book-open",
+      "configTemplate": {
+        "form": "cloud",
+        "endpointOverridable": true,
+        "url": "https://platform.finddatatech.cloud/api/knowledge/mcp",
+        "headers": {
+          "Authorization": "Bearer <your_token>"
+        },
+        "localConfigTemplate": {
+          "command": "npx",
+          "args": [
+            "-y",
+            "-p",
+            "@finddatatechnology/fd-knowledge",
+            "knowledge",
+            "mcp"
+          ],
+          "env": {
+            "KNOWLEDGE_DIR": "/path/to/knowledge",
+            "DB_PATH": "/path/to/knowledge.db"
+          }
+        }
+      },
+      "installInstructions": "Pick the shape at install: cloud (hosted platform endpoint, or your own private deployment URL via `endpointOverridable`) or local (`npx fd-knowledge mcp`, stdio).",
+      "origin": "internal",
+      "groups": []
     }
   ]
 }
