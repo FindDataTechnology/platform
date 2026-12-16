@@ -234,6 +234,27 @@ user_stories:
         when: 跑 bench
         then: 时效正确率下降并被点名该条，不许恒绿
 
+  - id: us-ym-handoff-closure
+    title: 交接有始有终——滞留的交接被点名，交接健康可度量
+    as_a: 协调者
+    i_want: 超过期限无人认领的交接在列表里标 stale 并在总览里计数；认领/取消/滞留三个数随时可查
+    so_that: 交接不是写完就烂的留言板，烂尾会被机制顶到脸上
+    status: draft
+    roles: [r-successor, r-operator]
+    domains: [yongyi-memory]
+    links:
+      changes:
+        - handoff-lifecycle-closure
+    acceptance:
+      - id: A1
+        given: 一份 open 交接超过 TTL（默认 72h）无人认领
+        when: memory_handoff_list / memory_overview 查询
+        then: 该条带「stale」标记与滞留时长；总览给出 open/stale/accepted 三数
+      - id: A2
+        given: 交接被 accept 或 cancel
+        when: 再查总览
+        then: open 计数下降、accepted/cancelled 上升——计数随状态迁移走，不是静态快照
+
 history:
   - version: 3
     date: 2026-12-17
