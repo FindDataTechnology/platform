@@ -13,9 +13,9 @@ tasks:
     note: 三分支判定（CLI/hosted/work_missing 双路径 reason）+ buildTaskContextPrompt 纯函数边界；
       既有 CLI 分支断言字节不变。负例必含：无会话记录→no_worker_session 且零 spawn。
   - id: prompt-shape
-    kind: output-contains
-    command: node -e "import('./facet/task-thread-replier.js').then(m=>console.log(m.buildTaskContextPrompt({task:{taskId:'t1',changeId:'c1',kind:'implement',status:'blocked',acceptance:[{id:'a1'}]},events:[],text:'hi'})))"
-    expect: '任务: t1'
+    kind: command-succeeds
+    command: 'node -e "import(''./facet/task-thread-replier.js'').then(m=>{const out=m.buildTaskContextPrompt({task:{taskId:''t1'',changeId:''c1'',kind:''implement'',status:''blocked'',acceptance:[{id:''a1''}]},events:[],text:''hi''});if(!out.includes(''任务: t1''))process.exit(1)})"'
+    note: output-contains 不执行命令（只读回合输出）——改成命令退出码判据：prompt 必含任务行，缺了非零退出。
   cls: codeable
 - id: '1.2'
   kind: implement

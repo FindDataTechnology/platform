@@ -2,13 +2,15 @@
 
 ## 1. 回退路径（replier）
 
-- [ ] 1.1 `facet/task-thread-replier.js`: 抽出 `runThreadTurnCli`（现有实现原样）+
+- [x] 1.1 `facet/task-thread-replier.js`: 抽出 `runThreadTurnCli`（现有实现原样）+
   新增 `buildTaskContextPrompt({task, events, text, maxEvents=10})`（纯函数：
    卡字段摘要 + 最近事件 ≤10 条截断 + 用户消息；空事件/无 acceptance 有确定输出）+
    `runThreadTurn` 改三分支判定（CLI → hosted → work_missing 双路径 reason）。
   hosted 分支调用注入的 `runHostedTurn({task, events, text, prompt})`，其结果形状
   归一为 `{ok,text,meta:{path:"hosted",sessionId}}`。
   验收：`node --test facet/task-thread-replier.test.mjs`
+  验证：8/8 绿；inline 负例——hosted 成功→meta.path=hosted、no_provider 透传、throw→session_failed、
+  无会话→no_worker_session 且 hosted 零调用、双不可用→work_missing 且 reason 双点名。
 - [ ] 1.2 `facet/task-thread-replier.test.mjs`: 加 prompt 构造边界三例（空事件、
   长事件截断、无 acceptance）+ hosted 分支两例（seam 成功→ok path=hosted；
   seam 返回错误→session_failed）。

@@ -1,7 +1,2 @@
 schema: spec-driven
 created: 2026-12-16
-approval:
-  status: approved
-  by: coordinator
-  at: 2026-12-16
-  note: 立项人（本会话协调岗）签署：范围=hosted 回退执行路径，判据见 tasks.yaml
