@@ -87,7 +87,18 @@ node scripts/edge-entry-probe.mjs craw.finddatatech.cloud
 
 1. 前置：第二台入口机已经能直接服务（§五 全绿）。**不要先改 DNS 再补机器**——
    那会把一半流量打到一台没配好的机器上，故障从 000 变成 50% 000。
-2. 在 DNS 服务商给每个公网域名加一条 A 记录，指向第二台入口机的公网 IP；
+2. **逐域名**加 A 记录，**不是一次给所有域名加**——先确认该域名在第二台上真的能应答
+   （2026-12-16 实测：第二台的 TLS 证书 SAN 只覆盖 craw/facet/platform 三个域名，
+   其余域名加进去会从「单点」变成「一半请求 TLS 失败」，比现状更坏）。
+
+   ```bash
+   # 加 A 之前，对**每个**域名先跑这一条；非 200 就不给它加第二条 A
+   curl -s -o /dev/null -w '%{http_code}\n' --max-time 8 \
+     --resolve <域名>:443:<第二台公网IP> https://<域名>/
+   # 000 且 curl 退出码 60 = 证书 SAN 不含该域名（入口侧 TLS 不认这个 SNI）→ 先扩 SAN
+   # 502 = 链路通了但上游不可达（A2 域）→ 先按 §三 修后端，别加 DNS
+   ```
+
    TTL 先保持默认，不要为了「快」调到 60s 以下（回滚时你会需要缓存帮你兜一层）。
 3. 改完立即验：
 
@@ -129,6 +140,12 @@ edge/edge-join.sh <第二台> --certs-from cheap1
 # 3) 两台一起对账（EDGE_HOSTS 多机 check）
 EDGE_HOSTS="cheap1 <第二台>" tools/edge_caddyfile.sh check
 ```
+
+**:443 TLS 终止层不在 `edge-join.sh` 能力内**（脚本只装 Caddy 与 Caddyfile，Caddy 听 :8080）。
+实际形态是 nginx 先终止 :443 再 `proxy_pass 127.0.0.1:8080`，配置见仓内
+`edge/tls-front-nginx.conf`（2026-12-16 从现役第二入口逐字节取回；此前全站只有机上那一份）。
+装法：把该文件放到 `/etc/nginx/sites-available/edge-proxy` 并软链到 `sites-enabled/`，
+证书放 `/etc/nginx/ssl/`，`nginx -t` 通过后 `systemctl reload nginx`。
 
 `apply` 是两阶段的：**先对每台 `caddy validate`，全部通过才开始逐台安装**。
 不许一台装成功、另一台 validate 失败——两台跑不同配置、DNS 还在分流，比不滚更糟。
@@ -359,5 +376,49 @@ ssh-mcp MCP 通道 `china-cheap-2` 可通，三项前置在本轮逐条解除：
   建议：edge_caddyfile.sh 的 check 应跳过 `bind` 行或用变量替换。
 - **hfish 蜜罐容器已删**：镜像 `threatbook/hfish-server:3.3.6` 仍在，需要时可
   `docker run` 重建（容器内数据已丢失，如有持久化需求请补 volumes）。
-- **DNS 尚未改**：验收通过但 DNS 仍只有 （现役单个 A 记录） 一个 A 记录。§四 的
+- **DNS 尚未改**：验收通过但 DNS 仍只有 103.236.89.212 一个 A 记录。§四 的
   DNS 变更需注册商凭据，由后续卡执行。
+
+## 十、第二入口现状实测（2026-12-16T23:29+08，implement 卡 1.1）
+
+`second-entry-answers` 逐字复跑 3/3 绿（`curl --resolve …:443:103.236.94.58` → `200`，
+TLS `CN=craw.finddatatech.cloud`，`Connected to … (103.236.94.58)` 排除了代理假绿）。
+负例 `.94.59` → `000`/grep exit 1，判据在真实数据上会红。本轮**经 ssh-mcp 登机核实**，
+下面是与 wip 分支记述不同的三处事实：
+
+| 项 | 实测（cheap-2 / 103.236.94.58） |
+|---|---|
+| :443 终止层 | **单个** `server` 块，`/etc/nginx/sites-available/edge-proxy`（443 B，md5 `33b1b4…`），只 `server_name craw.…`。facet/platform 能通不是因为有各自 server 块，而是靠证书 SAN 覆盖 SNI 后落到默认站点，再由 Caddy 按 Host 路由。已逐字节取回 `fd-infra-deploy/edge/tls-front-nginx.conf`（此前全站唯一一份在该机上）。 |
+| Caddy | `active` + `enabled`，v2.11.4，`/etc/caddy/Caddyfile` 43095 B、md5 `a57864…`，`bind 100.64.0.16`，routes 三片段在 `/etc/caddy/edge/` |
+| 证书到期 | `notAfter=Jan  1 11:55:36 2027 GMT`——**距今 16 天**。过期后第二入口 TLS 直接失败，`second-entry-answers` 会自己红。续期属 §四 之前的待办。 |
+
+逐域名（`--resolve …:443:103.236.94.58`）：
+
+| 域名 | 码 | 分诊 | 依据 |
+|---|---|---|---|
+| craw | 200 | 绿 | 与 89.212 同产物（body md5 相同） |
+| platform | 200 | 绿 | 与 89.212 同页 |
+| facet | 502 | 后端（§三） | 机上验：`curl -H 'Host: facet…' 127.0.0.1:8080` → 502，**Caddy 自己**回不了 facet，不是 nginx 或 DNS |
+| lex/wire/mcp/wanxing/agent/file | 000（curl exit 60） | 入口 TLS | 证书 SAN 只有 `craw/facet/platform`，SNI 不匹配 |
+
+**所以 §四 第 2 步已改成逐域名 gating**：只有先验到该域名在第二台回 200 才给它加
+第二条 A。按旧文案「给每个公网域名加」执行，今天会把 lex/wire/mcp/wanxing/agent/file
+从「能用」变成「一半请求 TLS 失败」——这是本轮量出来的，不是推测。
+
+全站多活的剩余缺口（按依赖顺序）：①证书扩容到 `*.finddatatech.cloud` 或增补 SAN；
+②facet 在 cheap-2 的上游（A2 域，§三）；③然后才轮到 §四 改 DNS（需注册商凭据，1.2.2）。
+
+### 同轮实测到一个真实 502 窗口（23:54–23:57），正好验证分流判据
+
+写本节的同一轮里，craw 与 platform 的上游（cheap7 `100.64.0.14:3100`）在 23:54 断了一下：
+
+- **两台入口同时 502**（`.94.58` 与 `.89.212` 都是 502）——因为坏的是共用上游，不是入口机；
+- 入口侧全程活着：cheap-2 上 `curl -H 'Host: craw…' 127.0.0.1:8080` 也 502，
+  nginx :443 本机 200/502 只随上游变，证明**入口没坏**；
+- `tailscale ping 100.64.0.14` → `no reply`（同刻其它节点多为 `direct connection not established`，
+  只有 cheap6 直连）；
+- 恢复后逐字验收 5/5 → 200，两台 craw body md5 仍相同（`0ec332…`）。
+
+所以：**观察到 `502` 时不要按本手册 §二 查 DNS/入口机**，那是 §三 的后端车道——
+本轮两台入口同时在 502 而入口本身健康，就是这条判据的活样本。反过来，如果只有
+`.94.58` 000/502 而 `.89.212` 正常，才说明第二入口自己有问题。
