@@ -29,8 +29,13 @@ const TIDE_CLI = path.join(REPO, "scripts", "tide.mjs");
 
 // ── fixture: a throwaway repo whose blueprints are real committed YAML ──────
 
+// 本机 PATH 里的 git 不保证在（沙箱/CI 都可能只给绝对路径）：判据必须能在
+// 精简 PATH 下照样真跑同一个二进制，否则 11 条真跑全红于 `spawnSync git ENOENT`。
+const GIT_BIN = ["/usr/bin/git", "/opt/homebrew/bin/git", "/usr/local/bin/git", "/bin/git"]
+  .find((candidate) => existsSync(candidate)) ?? "git";
+
 function git(cwd, ...args) {
-  return execFileSync("git", ["-C", cwd, ...args], {
+  return execFileSync(GIT_BIN, ["-C", cwd, ...args], {
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
   }).trim();

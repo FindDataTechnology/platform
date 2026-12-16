@@ -10,7 +10,7 @@
 #
 # 注册状态：不在 web/public/domains.json（12 个能力面之一），注册留人裁决。
 schema: product-blueprint/v1
-version: 3
+version: 4
 updated: 2026-12-17
 
 vision: >-
@@ -57,6 +57,8 @@ user_stories:
     i_want: 开新会话时能召回上次写下的结论并继续
     so_that: 不用每次从零解释上下文
     status: ready
+    links:
+      changes: [yongyi-memory-story-evidence]
     roles: [r-agent]
     domains: []
     acceptance:
@@ -75,6 +77,8 @@ user_stories:
     i_want: 上一位在收尾时留下交接（做了什么/未决/下一步/动过的文件）
     so_that: 接手第一分钟就知道情境
     status: ready
+    links:
+      changes: [yongyi-memory-story-evidence]
     roles: [r-successor]
     domains: []
     acceptance:
@@ -256,6 +260,13 @@ user_stories:
         then: open 计数下降、accepted/cancelled 上升——计数随状态迁移走，不是静态快照
 
 history:
+  - version: 4
+    date: 2026-12-16
+    note: >-
+      2 条 ready 故事挂 links.changes → yongyi-memory-story-evidence。实测取证：
+      本地 49375 与云端均 401（鉴权门在）；memory_query 真召回 L1 笔记并带来源
+      路径；中文查询返回 0（召回语言偏置，已作为负例锚记入该 change 的 spec，
+      修复另立 change）。其余 8 条 draft 不动。
   - version: 3
     date: 2026-12-17
     note: >-

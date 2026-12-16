@@ -1,0 +1,148 @@
+# 机器可读任务计划 —— 派发器唯一读取的任务来源；tasks.md 是本文件的人读投影。
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: add-tide-work-pool-ordering
+    files:
+      - lib/wave-ledger.js
+    acceptance:
+      - id: ledger-suite-green
+        kind: command-succeeds
+        command: node --test lib/task-ledger.test.js
+      - id: waiting-columns-and-verbs-present
+        kind: command-succeeds
+        command: node -e "const s=require('fs').readFileSync('lib/wave-ledger.js','utf8');for(const k of ['waiting_reason TEXT','waiting_since INTEGER','export function holdTask','export function releaseTask','export function setTaskPriority','TASK_HELD','task.priority'])if(!s.includes(k))throw new Error('missing '+k)"
+      - id: budget-refusal-stamps-waiting
+        kind: command-succeeds
+        command: node -e "const s=require('fs').readFileSync('lib/wave-ledger.js','utf8');const i=s.indexOf('function recordBudgetRefusal');const body=s.slice(i,i+1600);if(!body.includes('waiting_reason'))throw new Error('recordBudgetRefusal must stamp waiting_reason in the same tx')"
+    cls: codeable
+
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: add-tide-work-pool-ordering
+    needs: ["1.1"]
+    files:
+      - scripts/test-tide-pool.mjs
+    acceptance:
+      - id: pool-tests-green
+        kind: command-succeeds
+        command: node --test lib/task-pool.test.mjs scripts/tide-pool-shadow-compare.test.mjs
+      - id: shard-coverage-green
+        kind: command-succeeds
+        command: node --test scripts/test-unit-shard-coverage.mjs
+      - id: negative-controls-present
+        kind: file-contains
+        target: scripts/test-tide-pool.mjs
+        expect: "TASK_HELD"
+    cls: codeable
+
+  - id: "2.1"
+    kind: implement
+    role: tide-implementer
+    change: add-tide-work-pool-ordering
+    needs: ["1.2"]
+    files:
+      - lib/tide-pool.js
+      - scripts/tide-pool.mjs
+      - scripts/tide.mjs
+      - scripts/build-facet-tide.mjs
+    acceptance:
+      - id: pool-module-exports
+        kind: command-succeeds
+        command: node -e "import('./lib/tide-pool.js').then(m=>{for(const k of ['MODE_RANK','poolCeiling','reservedSlots','rankPoolRows'])if(m[k]===undefined)throw new Error('missing export '+k)})"
+      - id: verb-registered-four-places
+        kind: command-succeeds
+        command: node -e "const s=require('fs').readFileSync('scripts/tide.mjs','utf8');for(const k of ['\"pool\"','tide-pool.mjs'])if(!s.includes(k))throw new Error('tide.mjs missing '+k);const b=require('fs').readFileSync('scripts/build-facet-tide.mjs','utf8');if(!b.includes('scripts/tide-pool.mjs'))throw new Error('closure missing')"
+      - id: read-face-runs-on-temp-db
+        kind: command-succeeds
+        command: node -e "const {execFileSync}=require('child_process');const fs=require('fs');const os=require('os');const p=require('path');const d=fs.mkdtempSync(p.join(os.tmpdir(),'pool-card-'));const out=execFileSync(process.execPath,['scripts/tide-pool.mjs','--json','--db',p.join(d,'t.db')],{encoding:'utf8'});const j=JSON.parse(out);if(!Array.isArray(j.rows))throw new Error('rows missing');if(!j.slots||typeof j.slots.freeToPool!=='number')throw new Error('slots missing')"
+    cls: codeable
+
+  - id: "2.2"
+    kind: implement
+    role: tide-implementer
+    change: add-tide-work-pool-ordering
+    needs: ["2.1"]
+    files:
+      - scripts/tide-drive.mjs
+    acceptance:
+      - id: drive-suite-green
+        kind: command-succeeds
+        command: node --test scripts/test-tide-drive.mjs
+      - id: mode-rank-single-source
+        kind: command-succeeds
+        command: node -e "const s=require('fs').readFileSync('scripts/tide-drive.mjs','utf8');if(!s.includes('lib/tide-pool.js'))throw new Error('drive must import the shared MODE_RANK/ceiling');if(/const\s+MODE_RANK\s*=/.test(s))throw new Error('drive still defines its own MODE_RANK')"
+    cls: codeable
+
+  - id: "3.1"
+    kind: implement
+    role: tide-implementer
+    change: add-tide-work-pool-ordering
+    needs: ["2.1"]
+    files:
+      - server/tide-task-plan.js
+      - server/tide-dispatch.js
+      - scripts/tide-run-backlog.mjs
+    acceptance:
+      - id: plan-suite-green
+        kind: command-succeeds
+        command: node --test server/tide-task-plan.test.js
+      - id: dispatch-suite-green
+        kind: command-succeeds
+        command: node --test server/tide-dispatch.test.js
+      - id: priority-field-wired
+        kind: command-succeeds
+        command: node -e "const s=require('fs').readFileSync('server/tide-task-plan.js','utf8');if(!s.includes('priority'))throw new Error('plan validator does not read priority');const r=require('fs').readFileSync('scripts/tide-run-backlog.mjs','utf8');if(!/priority\s*:/.test(r))throw new Error('runner does not pass priority to the card')"
+    cls: codeable
+
+  - id: "4.1"
+    kind: implement
+    role: tide-implementer
+    change: add-tide-work-pool-ordering
+    files:
+      - packs/tide-guide/skills/tide-dispatch/SKILL.md
+      - packs/tide-guide/manifest.json
+    acceptance:
+      - id: skill-sync-green
+        kind: command-succeeds
+        command: node scripts/check-tide-skill-sync.mjs
+      - id: pool-section-present
+        kind: file-contains
+        target: packs/tide-guide/skills/tide-dispatch/SKILL.md
+        expect: "tide pool prioritize"
+    cls: codeable
+
+  - id: "5.1"
+    kind: review
+    role: tide-reviewer
+    change: add-tide-work-pool-ordering
+    needs: ["1.2", "2.2", "3.1", "4.1"]
+    files: []
+    acceptance:
+      - id: pool-and-drive-suites-green
+        kind: command-succeeds
+        command: node --test lib/task-pool.test.mjs scripts/tide-pool-shadow-compare.test.mjs
+      - id: spec-requirements-present
+        kind: command-succeeds
+        command: node -e "const s=require('fs').readFileSync('openspec/changes/add-tide-work-pool-ordering/specs/tide-work-pool/spec.md','utf8');const req=(s.match(/^### Requirement:/gm)||[]).length;const sc=(s.match(/^#### Scenario:/gm)||[]).length;if(req<6)throw new Error('expected >=6 requirements, got '+req);if(sc<req)throw new Error('every requirement needs >=1 scenario')"
+      - id: both-negative-controls-present
+        kind: command-succeeds
+        command: node -e "const fs=require('fs');const a=fs.readFileSync('scripts/test-tide-drive.mjs','utf8');const b=fs.readFileSync('scripts/tide.test.mjs','utf8');if(!a.includes('MODE_RANK'))throw new Error('missing negative control MODE_RANK (test-tide-drive)');if(!b.includes('list --wave'))throw new Error('missing negative control list --wave (tide.test)')"
+    cls: codeable
+
+  - id: "5.2"
+    kind: verify
+    role: tide-verifier
+    change: add-tide-work-pool-ordering
+    needs: ["5.1"]
+    files: []
+    acceptance:
+      - id: openspec-strict-zero
+        kind: command-succeeds
+        command: openspec validate add-tide-work-pool-ordering --strict
+      - id: read-face-reentrant
+        kind: command-succeeds
+        command: node -e "const {execFileSync}=require('child_process');const fs=require('fs');const os=require('os');const p=require('path');const d=fs.mkdtempSync(p.join(os.tmpdir(),'pool-verify-'));const db=p.join(d,'t.db');const run=()=>JSON.parse(execFileSync(process.execPath,['scripts/tide-pool.mjs','--json','--db',db],{encoding:'utf8'}));const a=run();const b=run();if(JSON.stringify(a.rows)!==JSON.stringify(b.rows))throw new Error('read face is not idempotent')"
+    cls: codeable

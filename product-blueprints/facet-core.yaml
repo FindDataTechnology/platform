@@ -4,7 +4,7 @@
 # 三条进入通道：AI 共创产草稿 → 人采用；人直接改本文件（strict 机检兜底）；
 # agent 提议进提案箱，人确认后才写入。人确认是唯一写门。
 schema: product-blueprint/v1
-version: 27
+version: 28
 updated: 2026-12-15
 
 vision: >-
@@ -232,6 +232,7 @@ user_stories:
     links:
       changes:
         - facet-task-dashboard-interaction
+        - task-conversation-surface
     acceptance:
       - id: A1
         given: 一张 running 或 blocked 的卡
@@ -454,6 +455,19 @@ allowlist:
     text: "res.status(403).json({ ok: false, code: \"write_face_hosted\", error: \"规则表写面只在 local 模式开放（本机回环、无登录配置）——托管看板只读\" });"
     class: "security-red-line"
 
+  # ── facet-task-conversations 1.1（12-16）：线程写面 403 是同一条安全红线的第六处
+  - file: "facet/task-thread-routes.js"
+    text: "// `write_face_hosted` unless posture.localMode === true. Sending a message can"
+    class: "doc-comment"
+  - file: "facet/task-thread-routes.js"
+    text: "// spawn an agent turn (spends money, touches a worktree) — a hosted deployment"
+    class: "doc-comment"
+  - file: "facet/task-thread-routes.js"
+    text: "// board; a thread turn is the same lane as the hosted /api/session endpoint"
+    class: "doc-comment"
+  - file: "facet/task-thread-routes.js"
+    text: "fail(res, 403, \"write_face_hosted\", \"托管部署：线程写动作只对管理员开放（本机回环无登录时也开放）\");"
+    class: "security-red-line"
 history:
   - version: 27
     date: 2026-12-15

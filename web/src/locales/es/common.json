@@ -2413,7 +2413,9 @@
       "threadHosted": "Despliegue alojado: el hilo es de solo lectura.",
       "threadOpen": "Conversación",
       "threadClose": "Cerrar conversación",
-      "threadSend": "Enviar"
+      "threadSend": "Enviar",
+      "inboxTitle": "Conversaciones de tareas",
+      "inboxEmpty": "Aún no hay conversaciones de tareas."
     },
     "board": {
       "waveTitle": "Abrir una ola (hacia workers ACP)",

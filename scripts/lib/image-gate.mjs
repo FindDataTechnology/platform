@@ -88,12 +88,51 @@ function finalStageInstructions(dockerfileText) {
   return lastFrom === -1 ? [] : instructions.slice(lastFrom + 1);
 }
 
+// Heredoc delimiter on an instruction line: `<<EOF`, `<<-EOF`, `<<'EOF'`,
+// `<<-"EOF"`. `<<<` (a shell here-string) does not match because the unquoted
+// word class excludes `<` and a quoted form must start with a quote.
+const HEREDOC_MARKER = /<<(-?)(?:"([^"]+)"|'([^']+)'|([A-Za-z0-9_.-]+))/g;
+const HEREDOC_TOKEN = /^<<-?(?:"[^"]*"|'[^']*'|[A-Za-z0-9_.-]+)$/;
+
+/** Heredoc delimiters declared on one logical instruction (RUN/COPY/ADD only). */
+function heredocMarkers(instruction) {
+  if (!/^(RUN|COPY|ADD)\s/i.test(instruction)) return [];
+  const markers = [];
+  for (const match of instruction.matchAll(HEREDOC_MARKER)) {
+    markers.push({ stripTabs: match[1] === "-", word: match[2] ?? match[3] ?? match[4] });
+  }
+  return markers;
+}
+
+/**
+ * Skip heredoc bodies starting at `start`. Returns the index of the last line
+ * consumed, or `start - 1` when any terminator is missing: an unmatched marker
+ * (e.g. `RUN grep '<<EOF' file` with no EOF line) must never swallow the rest
+ * of the Dockerfile and silently empty the surface.
+ */
+function heredocEnd(lines, start, markers) {
+  let index = start;
+  for (const { stripTabs, word } of markers) {
+    let end = -1;
+    for (let i = index; i < lines.length; i += 1) {
+      const candidate = stripTabs ? lines[i].replace(/^\t+/, "") : lines[i];
+      if (candidate === word) {
+        end = i;
+        break;
+      }
+    }
+    if (end === -1) return start - 1;
+    index = end + 1;
+  }
+  return index - 1;
+}
+
 /** Join `\`-continuations so one logical instruction is one string. */
 function logicalLines(lines) {
   const out = [];
   let acc = null;
-  for (const line of lines) {
-    const trimmed = line.trim();
+  for (let i = 0; i < lines.length; i += 1) {
+    const trimmed = lines[i].trim();
     // Docker removes full-line comments before continuation processing —
     // including a comment that sits between a trailing `\` and the rest of the
     // instruction. Concatenating the comment text ended the continuation early
@@ -117,6 +156,14 @@ function logicalLines(lines) {
       continue;
     }
     out.push(acc);
+    // Heredoc bodies are inline file content, not Dockerfile instructions. Left
+    // in the stream, a body line starting with `FROM` resets the "last FROM"
+    // and a body line starting with `COPY` invents a phantom repo source — the
+    // surface either empties (every change reads not-relevant) or matches files
+    // that are not in the image. BuildKit heredocs may also stack on one line
+    // (`<<A <<B`), so consume bodies for every marker in order.
+    const markers = heredocMarkers(acc);
+    if (markers.length > 0) i = heredocEnd(lines, i + 1, markers);
     acc = null;
   }
   if (acc !== null) out.push(acc);
@@ -257,6 +304,10 @@ export function finalCopySources(dockerfileText) {
         flagTokens.push(token); // --chown / --from / --link …
         continue;
       }
+      // `COPY <<EOF /app/x` writes the heredoc body inline; `<<EOF` is not a
+      // repo path. Keeping it as a source invents a phantom path and pushes the
+      // real destination into the source slice.
+      if (HEREDOC_TOKEN.test(token)) continue;
       positional.push(token);
     }
     // A relative source of `COPY --from=<external image>` comes from that

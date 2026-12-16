@@ -21,7 +21,7 @@
 // 2 = could not judge (no snapshot, gh failure) — never a silent green.
 
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, realpathSync, writeFileSync, mkdirSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, writeFileSync, mkdirSync, rmSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
@@ -185,6 +185,21 @@ export function resolveDeliverySha(task, { readEvents = listTaskEvents } = {}) {
       if (out) return out.split("\n")[0];
     } catch { /* no git reading → next fallback */ }
   }
+  // 白名单文件锚（2026-12-16 18:00 六域卡死实测）：交付可能由「change 之外」
+  // 的提交（人直接写的判据脚本/link/蓝图 bump，署名不带 tide(...)）落在 main，
+  // lane 回合因无事可做空转退出 → 无 delivery_pushed、无 tide(...) 提交 →
+  // 前四个锚全空、卡永久 no_delivery_sha。这类交付的事实是「main 上触及该
+  // change 白名单文件的最新提交」。白名单为空（review/verify 卡）不适用——
+  // 那类卡仍走 change 级锚。
+  const files = (task?.card?.source?.tide?.fileWhitelist ?? task?.card?.source?.tide?.files ?? [])
+    .filter((f) => typeof f === "string" && f.trim() && !f.endsWith("/"));
+  if (files.length) {
+    try {
+      const out = execFileSync("git", ["-C", scriptRepo(), "log", "gitee/main", "--format=%H", "-1", "--", ...files], { encoding: "utf8", timeout: 20_000 }).trim();
+      if (out) return out.split("\n")[0];
+    } catch { /* fall through to null */ }
+  }
+
   // Live lane HEAD: last resort for a working lane with no delivery record at
   // all (pre-collect). CI on a lane HEAD is rarely available — callers treat
   // that as unknown, honestly.
@@ -648,8 +663,10 @@ function main() {
   // honest side of the acceleration; only base-covered cards ride the older
   // green). Fallback to the picked snapshot when the anchor is not a local
   // commit (regate re-resolves and fails loudly, same as before).
-  const greenSnaps = picked.probed.slice(0, picked.greenIdx >= 0 ? picked.greenIdx + 1 : 0);
-  const baseContains = (snap, anchor) => {
+  // 判词钉在已验绿的 snap 上（pickJudgeSnapshot 从新到旧的第一把全绿）：
+  // 比它新的刀都是红/在跑，不能拿去判词（曾经的回退是拿「最新」当「绿」，
+  // 100+ 张卡被判 unknown("CI: queued")）。
+  const baseContains = (_snap, anchor) => {
     if (!snap?.giteeBase || !anchor) return false;
     try {
       execFileSync("git", ["-C", scriptRepo(), "merge-base", "--is-ancestor", anchor, snap.giteeBase], { stdio: "ignore", timeout: 10_000 });
@@ -686,9 +703,12 @@ function main() {
   };
   const snapshotForCard = (task) => {
     const anchor = resolveDeliverySha(task);
-    for (const s of greenSnaps) if (baseContains(s, anchor)) return s.sha;
-    if (greenSnaps.length && (inGiteeMain(anchor) || filesAllInMain(task))) return greenSnaps[0].sha;
-    return greenSnaps.length ? null : snap.sha;
+    // 2026-12-16 15:00 实测：原先回退用 greenSnaps[0]（= 最新快照），最新的刀
+    // 往往还在跑 CI，于是 100+ 张卡全判 unknown("CI: queued")。判词必须钉在
+    // 被验证过全绿的 snap 上。
+    if (baseContains(snap, anchor)) return snap.sha;
+    if (inGiteeMain(anchor) || filesAllInMain(task)) return snap.sha;
+    return null;
   };
   let pass = 0; let other = 0;
   const round = ready.slice(0, batchCap);
@@ -735,5 +755,31 @@ function main() {
 // CI 上 gh 无 GH_TOKEN 直接炸（snapshot 223d538a5 shard 7 实证），本地有登录态
 // 所以恒绿。同族第三例（前两例：configure/connect 惰性化）。
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
-  process.exitCode = main();
+  // 单实例锁（2026-12-16 实测 8 个 reader 叠跑）：launchd 每 180s 触发，而一轮
+  // 判 40 张卡要 5+ 分钟——上一轮没完下一轮又起，两轮同时 readState/writeState
+  // 会互相覆盖 processed（同批卡重复判、done 标记丢失）。用 mkdir 原子占锁；
+  // 持锁进程 pid 死了（崩溃）或龄期超 30 分钟视为陈旧，可抢占。
+  const LOCK = path.join(path.dirname(STATE), "ci-reader.lock");
+  const stale = (() => {
+    try {
+      const pid = Number(readFileSync(path.join(LOCK, "pid"), "utf8").trim());
+      if (!pid) return true;
+      process.kill(pid, 0); // throws when gone
+      const age = Date.now() - statSync(LOCK).mtimeMs;
+      return age > 30 * 60_000;
+    } catch { return true; }
+  })();
+  if (stale) { try { rmSync(LOCK, { recursive: true, force: true }); } catch { /* best effort */ } }
+  try {
+    mkdirSync(LOCK);
+    writeFileSync(path.join(LOCK, "pid"), String(process.pid));
+  } catch {
+    console.log("tide-ci-reader: another round is running — this tick skips");
+    process.exit(0);
+  }
+  try {
+    process.exitCode = main();
+  } finally {
+    try { rmSync(LOCK, { recursive: true, force: true }); } catch { /* best effort */ }
+  }
 }

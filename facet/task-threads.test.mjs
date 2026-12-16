@@ -92,3 +92,20 @@ test("setOwner keeps the read cursor", () => {
   store.setOwner("t1", { ownerKind: "human", ownerRef: "me" });
   assert.equal(store.readState("t1").lastReadCursor, m.message.id);
 });
+
+test("inbox: one row per thread, last message, unread past the read cursor", () => {
+  const { store } = freshStore();
+  store.appendMessage({ taskId: "t1", kind: "human", body: "a" });
+  const m2 = store.appendMessage({ taskId: "t1", kind: "ai", body: "b" });
+  store.appendMessage({ taskId: "t2", kind: "human", body: "c" });
+  store.advanceRead("t1", m2.message.id); // t1 fully read
+  const inbox = store.listThreads();
+  assert.equal(inbox.threads.length, 2);
+  const t2 = inbox.threads.find((r) => r.taskId === "t2");
+  const t1 = inbox.threads.find((r) => r.taskId === "t1");
+  assert.equal(t2.unread, 1);
+  assert.equal(t1.unread, 0);
+  assert.equal(t1.last.body, "b"); // last message per thread
+  // Ordered by last activity desc — t2 spoke later.
+  assert.deepEqual(inbox.threads.map((r) => r.taskId), ["t2", "t1"]);
+});

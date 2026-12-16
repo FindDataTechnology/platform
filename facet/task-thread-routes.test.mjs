@@ -7,6 +7,9 @@
 //   · hosted posture: writes 403 write_face_hosted and land ZERO rows;
 //   · no worker session + reply → no spawn, a system row code=no_worker_session;
 //   · with session → stubbed turn text lands as kind:ai with meta.sessionId;
+//   · runCwd gone (pod ≠ dispatch machine) + runHostedTurn seam → ai row
+//     meta.path=hosted; a failing seam lands a system row code=session_failed /
+//     no_provider (task-conversation-surface 2.2);
 //   · claim/release flips ownerKind and GET reads it back;
 //   · read cursor advances, and a stale cursor cannot unread.
 import test from "node:test";
@@ -19,17 +22,24 @@ import { registerTaskThreadRoutes } from "./task-thread-routes.js";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-function freshHarness({ posture = { localMode: true }, runTurn = null, getTask = null, listEvents = null } = {}) {
+const DEFAULT_RUN_TURN = async () => ({ ok: true, state: "done", text: "ai says hi", meta: { harness: "doux", sessionId: "sid-1" } });
+
+// runTurn: null → registerTaskThreadRoutes' own default runner (the production
+// chain route → defaultRunTurn → runThreadTurn), which the hosted cases pin.
+function freshHarness({ posture = { localMode: true }, runTurn = DEFAULT_RUN_TURN, runHostedTurn = null, getTask = null, listEvents = null, adminGroups = [] } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "thread-routes-"));
   const app = express();
   app.use(express.json());
   const handle = registerTaskThreadRoutes(app, {
-    resolveUser: (req) => (req.headers["x-user"] ? { email: req.headers["x-user"] } : null),
+    resolveUser: (req) =>
+      req.headers["x-user"]
+        ? { email: req.headers["x-user"], groups: String(req.headers["x-groups"] ?? "").split(",").filter(Boolean) }
+        : null,
     posture,
+    adminGroups,
     dataRoot: dir,
-    runTurn:
-      runTurn ??
-      (async () => ({ ok: true, state: "done", text: "ai says hi", meta: { harness: "doux", sessionId: "sid-1" } })),
+    runTurn,
+    runHostedTurn,
     getTask: getTask ?? (async (id) => ({ taskId: id, card: { source: { tide: { runCwd: dir } } } })),
     listEvents: listEvents ?? (async () => [{ kind: "task.session", detail: { facetSessionId: "sid-1" } }]),
   });
@@ -90,8 +100,8 @@ test("clientMsgId replay does not double the row", async () => {
   }
 });
 
-test("hosted posture: every write is 403 write_face_hosted and lands zero rows", async () => {
-  const h = freshHarness({ posture: { localMode: false } });
+test("hosted posture: a non-admin writer is 403 write_face_hosted and lands zero rows", async () => {
+  const h = freshHarness({ posture: { localMode: false }, adminGroups: ["platform"] });
   try {
     for (const [p, body] of [
       ["/api/tide/tasks/t1/thread", { text: "x" }],
@@ -107,6 +117,22 @@ test("hosted posture: every write is 403 write_face_hosted and lands zero rows",
     assert.equal(read.messages.length, 0);
     // hosted can still READ history
     assert.equal(read.ok, true);
+  } finally {
+    await h.close();
+  }
+});
+
+test("hosted posture: an ADMIN writer works (the production operator lane)", async () => {
+  const h = freshHarness({ posture: { localMode: false }, adminGroups: ["platform"] });
+  try {
+    const r = await fetch(`${h.base}/api/tide/tasks/t1/thread`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-user": "aloadtree@gmail.com", "x-groups": "platform" },
+      body: JSON.stringify({ text: "admin speaking", reply: false }),
+    });
+    assert.equal(r.status, 202);
+    const read = await (await get(h.base, "/api/tide/tasks/t1/thread", "aloadtree@gmail.com")).json();
+    assert.equal(read.messages.length, 1);
   } finally {
     await h.close();
   }
@@ -151,6 +177,80 @@ test("with session: stubbed turn lands kind:ai with meta.sessionId", async () =>
     assert.equal(ai.body, "ai says hi");
     assert.equal(ai.meta.sessionId, "sid-1");
     assert.equal(read.turnRunning, false);
+  } finally {
+    await h.close();
+  }
+});
+
+test("hosted fallback: runCwd missing + runHostedTurn seam → ai row with meta.path=hosted", async () => {
+  // Production chain, no runner injection: route → defaultRunTurn →
+  // runThreadTurn → hosted seam. The recorded worker session is missing its
+  // worktree (pod ≠ dispatch machine), so the turn runs hosted instead of
+  // refusing work_missing — the seam firing is the forwarding proof.
+  const missing = path.join(os.tmpdir(), `no-such-run-cwd-${Date.now()}`);
+  assert.equal(fs.existsSync(missing), false);
+  let hostedCalls = 0;
+  const runHostedTurn = async ({ task, events, text, prompt }) => {
+    hostedCalls += 1;
+    assert.ok(String(prompt ?? "").includes("任务: t1"), "prompt carries the card context");
+    return { ok: true, text: "hosted says hi", sessionId: "hs-1", harness: "dsh" };
+  };
+  const h = freshHarness({
+    runTurn: null, // module default runner (the production hop)
+    runHostedTurn,
+    getTask: async (id) => ({ taskId: id, card: { source: { tide: { runCwd: missing } } } }),
+  });
+  try {
+    await post(h.base, "/api/tide/tasks/t1/thread", { text: "status?" });
+    await sleep(80);
+    assert.equal(hostedCalls, 1, "the forwarded seam ran exactly once");
+    const read = await (await get(h.base, "/api/tide/tasks/t1/thread")).json();
+    const ai = read.messages.find((m) => m.kind === "ai");
+    assert.ok(ai, "an ai row landed");
+    assert.equal(ai.body, "hosted says hi");
+    assert.equal(ai.meta.path, "hosted");
+    assert.equal(ai.meta.sessionId, "hs-1");
+    assert.equal(read.messages.some((m) => m.kind === "system"), false);
+  } finally {
+    await h.close();
+  }
+});
+
+test("hosted fallback: seam no_provider lands a system row code=no_provider, never ai", async () => {
+  const missing = path.join(os.tmpdir(), `no-such-run-cwd-${Date.now()}`);
+  const h = freshHarness({
+    runTurn: null, // module default runner
+    runHostedTurn: async () => ({ ok: false, code: "no_provider", reason: "进程未配置模型 provider（缺 LLM_BASE_URL、LLM_API_KEY）" }),
+    getTask: async (id) => ({ taskId: id, card: { source: { tide: { runCwd: missing } } } }),
+  });
+  try {
+    await post(h.base, "/api/tide/tasks/t1/thread", { text: "status?" });
+    await sleep(80);
+    const read = await (await get(h.base, "/api/tide/tasks/t1/thread")).json();
+    assert.equal(read.messages.some((m) => m.kind === "ai"), false);
+    const sys = read.messages.find((m) => m.kind === "system");
+    assert.equal(sys.meta.code, "no_provider");
+  } finally {
+    await h.close();
+  }
+});
+
+test("hosted fallback: a throwing seam lands a system row code=session_failed, never ai", async () => {
+  const missing = path.join(os.tmpdir(), `no-such-run-cwd-${Date.now()}`);
+  const h = freshHarness({
+    runTurn: null, // module default runner
+    runHostedTurn: async () => {
+      throw new Error("harness client exploded");
+    },
+    getTask: async (id) => ({ taskId: id, card: { source: { tide: { runCwd: missing } } } }),
+  });
+  try {
+    await post(h.base, "/api/tide/tasks/t1/thread", { text: "status?" });
+    await sleep(80);
+    const read = await (await get(h.base, "/api/tide/tasks/t1/thread")).json();
+    assert.equal(read.messages.some((m) => m.kind === "ai"), false);
+    const sys = read.messages.find((m) => m.kind === "system");
+    assert.equal(sys.meta.code, "session_failed");
   } finally {
     await h.close();
   }

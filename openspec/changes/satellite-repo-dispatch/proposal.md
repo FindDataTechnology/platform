@@ -44,6 +44,38 @@
 3. doubao harness 在这两个 TS/大文件仓上连续零交付（5 lane 全部短命退出），
    claude harness 重派后仍在观察——harness 选择按卡声明（tasks.yaml `harness:`）。
 
+
+## 补充实测（2026-12-16 15:0x，立项当天第二轮）
+
+4. **泵的双重接管通道**：除 pool 轮外，orphan 回收（drive 把 runner 死掉的 running
+   行打回 ready）同样会把引擎行拉回可派态。手动派发的引擎 change 必须全程有
+   lane 活着的守护（实践：engine-lane-guard.sh 90s 一拍，lane 死即 cancel 行），
+   在卫星仓派发落地前这是唯一防线。判活不能只看 `--changes`：doubao lane 是
+   `facet chat --work <worktree>` 形态，argv 里没有 change 名——按 `--work` 指向
+   的 worktree 名判活才是全覆盖（第一版 guard 就栽在这）。
+5. **引擎仓没有 CI 判据通道**：fd-memory/fd-knowledge 的 GitHub Actions 存在但
+   tide-run-backlog 的 ci probe 走的是 platform 公开仓快照语义，引擎卡的 gate
+   恒 `ci unknown`——本 change 的验收允许「ci unknown + acceptance pass」放行
+   引擎卡（在 gate 面给 satellite repo 建同仓 ci probe 是后续 change）。
+
+
+6. **判定面对引擎仓的坑（17:1x 实测）**：`tide-regate --merged <sha>` 写死用
+   paas-tide 仓根解析祖先（`scripts/tide-regate.mjs:273`），引擎仓的交付锚在
+   自己的 main 上 → `--merged fc7dac004` 直接 exit 2（"not an ancestor of HEAD
+   in paas-tide"）。引擎卡的判词目前只有「派 verifier lane 在卡 runCwd 里跑」
+   一条通道；--merged 收编态判词对引擎仓不可用。本 change 的 3.1 验收要覆盖
+   这条：regate 的 treeRoot 从卡的 repo/runCwd 解析，不绑脚本所在仓。
+
+
+7. **cleanup 类扫描件的同族假阳性（18:03 实锤）**：某个「ghost change 清理」在
+   18:03:05 把 freshness 四个行全部 cancel，理由「目录/归档/lane worktree 全不
+   存在」——而 change 目录在 fd-knowledge/openspec/changes/ 下、lane 树当时活着
+   （一个 claude reviewer 正持 claim 在跑，18:03:28 它的 budget session 被
+   budget_leak_closed 强关）。扫描件只查了 paas-tide 的 openspec 目录就判 ghost。
+   本 change 落地时必须把「哪些工具假设 change 在 REPO 下」逐个清点：ghost
+   cleanup、planBuildableOf、changeApprovalOf、planGaps、orphanOnly……否则引擎
+   change 会被定期清扫误杀。
+
 ## Out of Scope
 
 - 不做卫星仓的 CI 判据接线（fd-memory/fd-knowledge 的 GitHub Actions 判据已在

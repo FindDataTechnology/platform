@@ -1261,9 +1261,31 @@ export function segmentSwitchDeferEnabled(env = process.env) {
  * Returns the row buckets the caller prints; `error` (with the ledger's code)
  * means the run must stop with exit 3 exactly as before.
  */
+
+/**
+ * 纯函数（tide-ci-pending-skip-blind 1.1）：lane 树里有没有未收编的本卡交付。
+ * ciWait 卡（gate 唯一缺 ci）在 skip 前必须查这一面——有未提交的白名单内改动
+ * 说明 collector 没收编，skip 会让交付永远锁死在 worktree。
+ * `dirty` 是 readDirtyEntries/parsePorcelainZ 的产物；`whitelist` 为卡片声明面
+ * （与 planDeliveryCommit 的 scope 推导同源）；`changeId` 把 change 自身目录
+ * （tasks.md 勾选面）纳入范围——那是交付的一部分。
+ */
+export function hasUncollectedDelivery({ dirty = [], whitelist = [], changeId = "" } = {}) {
+  if (!Array.isArray(dirty) || !Array.isArray(whitelist)) return false;
+  const scope = [...whitelist];
+  const change = String(changeId ?? "").trim();
+  const changeFace = change ? `openspec/changes/${change}/` : null;
+  if (changeFace && !scope.includes(changeFace)) scope.push(changeFace);
+  return dirty.some((entry) => {
+    const file = typeof entry === "string" ? entry : entry?.file;
+    if (!file || typeof file !== "string") return false;
+    return fileInWhitelist(file.trim(), scope);
+  });
+}
+
 export function reclaimAndRegister(
   built = [],
-  { getTask, deleteTask, registerTideCard, offerTask, recordEvent, forceRedo = new Set(), needsSatisfied, treeChangedSinceOf = null, ciOnlyPendingOf = null, ciWaitGateOf = null, refreshCardSnapshot = null, log = () => {} } = {},
+  { getTask, deleteTask, registerTideCard, offerTask, recordEvent, forceRedo = new Set(), needsSatisfied, treeChangedSinceOf = null, ciOnlyPendingOf = null, ciWaitGateOf = null, hasUncollectedDelivery = null, refreshCardSnapshot = null, log = () => {} } = {},
 ) {
   const out = { registered: [], reclaimed: [], skipped: [], skipBlocked: [], forced: [], error: null };
   for (const b of built) {
@@ -1299,7 +1321,19 @@ export function reclaimAndRegister(
       (typeof ciOnlyPendingOf === "function" && ciOnlyPendingOf(existing))
       || (typeof ciWaitGateOf === "function" && ciWaitGateOf(existing))
     );
-    const action = ciWait
+    // tide-ci-pending-skip-blind 1.1: ciWait 卡若 lane 树有未收编交付，不许 skip。
+    // skip = 交付永远不被提交——collector 没收编 + reader 等不到 CI + guard
+    // 反复重派仍被跳。落 delivery_uncollected 事件后走正常 reclaim 路径
+    // （重派或由协调岗收编），gate 原因由事件面具名。
+    const uncollectedDelivery = ciWait && existing && typeof hasUncollectedDelivery === "function"
+      ? hasUncollectedDelivery(existing, b)
+      : false;
+    if (uncollectedDelivery) {
+      recordEvent?.(b.taskId, "task.delivery_uncollected", {
+        detail: { change: b.change, reason: "ci_pending_with_uncollected_delivery", status: existing?.status ?? null },
+      });
+    }
+    const action = ciWait && !uncollectedDelivery
       ? "skip_ci_pending"
       : reclaimDecision({ status: existing?.status ?? null, forced, treeChangedSince });
     if (action === "skip_done") {
@@ -3332,7 +3366,7 @@ try { mkdirSync(path.dirname(dbPath), { recursive: true }); } catch {}
 
 const {
   configureWaveLedgerDb, createWave, closeWave, deleteTask, offerTask, getTask, listTaskLedger,
-  listTaskOffers, listTaskEvents, listTaskEventsSince, listWaves, admitSession, closeSession, sessionBudgetStatus, sessionBudgetLimits, settleTask, recordTaskEvent, getWaveDb, refreshTaskCard, taskTransitionById,
+  listTaskOffers, listTaskEvents, listTaskEventsSince, listWaves, admitSession, closeSession, sessionBudgetStatus, sessionBudgetLimits, settleTask, recordTaskEvent, recordWaveEvent, getWaveDb, refreshTaskCard, taskTransitionById,
   // 岗位产物探针（tide-role-product-probe 1.1）：审核行的任务级读面 + 改判写面。
   listReviews, refuseTaskForMissingRoleProduct, ROLE_PRODUCT_MISSING,
   // 写面污染的改判写面（tide-role-write-face-lockdown 2.2）：readiness 之外只
@@ -4053,7 +4087,7 @@ for (const change of changeList) {
     // 拒绝并打印全集。dry-run 也拒绝——计划里的拼写错误不该等到真派发才现形。
     const unroutable = unroutableCardRolesOf(built.filter((b) => b.change === change));
     if (unroutable.length > 0) {
-      if (ownsRunWave) closeWave(wave.waveId);
+      if (ownsRunWave) safeCloseWave(wave.waveId);
       console.error(
         `[tide-run-backlog] ${change}: 计划卡的岗位不在 pack agent 白名单里，拒绝派发（不退回默认 lane）: ` +
           unroutable.map((u) => `${u.taskId ?? "(no taskId)"} role=${u.role}`).join(", "),
@@ -4304,7 +4338,7 @@ if (legacyChanges.length > 0) {
 }
 
 if (dryRun) {
-  if (ownsRunWave) closeWave(wave.waveId); // no dispatch → no open wave left behind (never the attached plan wave)
+  if (ownsRunWave) safeCloseWave(wave.waveId); // no dispatch → no open wave left behind (never the attached plan wave)
   console.log(`[tide-run-backlog] --dry-run: ${built.length} card(s) planned, nothing dispatched.`);
   return 0;
 }
@@ -4320,7 +4354,7 @@ if (!has("allow-in-flight")) {
   try {
     for (const dir of guarded) assertRepoDispatchable(dir, { expectBranch });
   } catch (e) {
-    if (ownsRunWave) closeWave(wave.waveId); // refused run leaves no open wave behind (never the attached plan wave)
+    if (ownsRunWave) safeCloseWave(wave.waveId); // refused run leaves no open wave behind (never the attached plan wave)
     console.error(`[tide-run-backlog] ${e.message}`);
     return 3;
   }
@@ -4392,10 +4426,22 @@ const written = reclaimAndRegister(built, {
     // reader's green-snapshot re-judge.
     return normal && statusOk;
   },
+  hasUncollectedDelivery: (row, b) => {
+    const card = b?.card ?? row?.card;
+    const tide = card?.source?.tide ?? {};
+    const whitelist = Array.isArray(tide.fileWhitelist) ? tide.fileWhitelist : [];
+    const cwd = tide.runCwd ?? null;
+    const changeId = b?.change ?? tide.changeId ?? "";
+    if (!whitelist.length || !cwd) return false;
+    try {
+      const dirty = readDirtyEntries(cwd);
+      return hasUncollectedDelivery({ dirty, whitelist, changeId });
+    } catch { return false; }
+  },
   log: (line) => console.log(`[tide-run-backlog] ${line}`),
 });
 if (written.error) {
-  if (ownsRunWave) closeWave(wave.waveId);
+  if (ownsRunWave) safeCloseWave(wave.waveId);
   console.error(`[tide-run-backlog] ${written.error.change}: 旧任务 ${written.error.taskId} 仍有 active claim (${written.error.code})，拒绝重派——先 settle 再派（单卡恢复: tide requeue ${written.error.taskId}）`);
   return 3;
 }
@@ -4977,6 +5023,11 @@ try {
     // same closed window (05:25: N cards, N identical lines, 0 progress).
     const admittedThisRun = new Set();
     let windowClosed = null;
+    // Claim-contention backoff (tide-wave-close-idempotent-fix 1.3):
+    // stage=claim failure = ledger contention, not harness death.
+    // Track consecutive claim failures per card; after 3, skip and record
+    // task.ledger_contended instead of spinning through maxRounds.
+    const claimFailures = new Map();
     // This round's real dispatch count (the per-dispatch refactor removed the
     // old `admitted[]` batch array the tally used to read).
     let dispatchedThisRound = 0;
@@ -5076,7 +5127,13 @@ for (const task of offeredNow) {
   admittedWaiting.add(task.taskId);
   toDispatch.push(task);
 }
+// tide-wave-close-idempotent-fix 1.3: per-run ledger-contention state. A card
+// that loses claim/start three rounds to write contention is named and skipped
+// for the rest of THIS run (never persisted as a failure — the next run retries).
+const ledgerContention = new Map();
+const ledgerContendedSkip = new Set();
 for (const task of toDispatch) {
+  if (ledgerContendedSkip.has(task.taskId)) continue;
   // Hoisted so the finally can close exactly the session this card took
   // (2026-12-14: the per-dispatch refactor declared it inside the try and the
   // finally read it out of scope — biome noUndeclaredVariables).
@@ -5254,6 +5311,43 @@ for (const task of toDispatch) {
           immediateDeaths.record(task.taskId, Date.now() - deathClockStart, dispatchHarnessName);
         } else {
           console.error(`[tide-run-backlog] ${task.taskId}: 台账层失败（stage=${outcome?.stage}）——不计入 harness 秒死，卡留待下一拍`);
+          // tide-wave-close-idempotent-fix 1.3：台账写竞争（claim/start 阶段的
+          // SQLITE_BUSY 家族）不是卡的问题，但立刻重试只会撞更狠。指数退避
+          // 200ms 起 2s 封顶；同一卡连续 3 轮失败 → 具名跳过本 run 的剩余轮次
+          // 并落 task.ledger_contended（不空转满 10 轮）。计数按 run 内 taskId。
+          const prior = ledgerContention.get(task.taskId) ?? { rounds: 0 };
+          prior.rounds += 1;
+          ledgerContention.set(task.taskId, prior);
+          if (prior.rounds >= 3) {
+            recordTaskEvent(task.taskId, "task.ledger_contended", {
+              detail: { change: built.find((b) => b.taskId === task.taskId)?.change ?? null, rounds: prior.rounds, stage: outcome?.stage ?? null },
+            });
+            console.error(`[tide-run-backlog] ${task.taskId}: 台账竞争连续 ${prior.rounds} 轮——本 run 剩余轮次跳过该卡（task.ledger_contended）`);
+            ledgerContendedSkip.add(task.taskId);
+            continue;
+          }
+          await new Promise((r) => setTimeout(r, Math.min(200 * 2 ** (prior.rounds - 1), 2000)));
+        }
+        // ── Claim-contention backoff (tide-wave-close-idempotent-fix 1.3) ──
+        // stage=claim failure = ledger lock contention. Exponential backoff
+        // between attempts (200ms base, 2x, 2s cap). After 3 consecutive claim
+        // failures for the same card, skip it and record task.ledger_contended
+        // instead of spinning through maxRounds.
+        if (outcome?.ok === false && outcome.stage === "claim") {
+          const fails = (claimFailures.get(task.taskId) ?? 0) + 1;
+          claimFailures.set(task.taskId, fails);
+          if (fails >= 3) {
+            recordTaskEvent(task.taskId, "task.ledger_contended", {
+              detail: { reason: "claim_backoff_exhausted", failures: fails, stage: "claim" },
+            });
+            refusalReasonOf.set(task.taskId, "ledger_contended");
+            refusedThisRun.add(task.taskId);
+            console.error(`[tide-run-backlog] ${task.taskId}: 连续 ${fails} 轮 claim 失败——台账竞争退避耗尽，跳过本 run（卡留 offered）`);
+          } else {
+            const backoffMs = Math.min(200 * 2 ** (fails - 1), 2000);
+            console.error(`[tide-run-backlog] ${task.taskId}: claim 失败第 ${fails} 次——退避 ${backoffMs}ms 后继续`);
+            await new Promise((r) => setTimeout(r, backoffMs));
+          }
         }
         // ── 写面探针（tide-role-write-face-lockdown 2.3 / design D1③ D2 D3）──
         // 轮结束快照 − 轮开始快照：review/verify 轮在 notes/ 之外留下改动、或
@@ -5881,13 +5975,28 @@ function exportTails() {
     console.error(`[tide-run-backlog] 尾巴清单落台账失败: ${e?.message ?? e}`);
   }
 }
+// safeCloseWave — single safe-close path (tide-wave-close-idempotent-fix 1.1).
+// Wraps closeWave: any thrown error is recorded as run.wave_close_failed (wave-scoped
+// event) and swallowed — the caller's exit code and flow are unaffected. This is
+// the ONLY place closeWave is called on exit paths; the signal-handler exit path
+// (line ~4905) keeps its own inline try/catch since it must never mask the signal.
+function safeCloseWave(waveId, opts = {}) {
+  try {
+    return closeWave(waveId, opts);
+  } catch (err) {
+    const firstLine = (err?.stack ?? err?.message ?? String(err)).split("\n")[0];
+    try { recordWaveEvent(waveId, "run.wave_close_failed", { error: firstLine }); } catch { /* best-effort: never mask */ }
+    console.error(`[tide-run-backlog] closeWave failed (recorded, continuing): ${firstLine}`);
+    return null;
+  }
+}
 const finish = (code, line) => {
   exportTails();
   // A steward round attaches to the plan wave instead of opening one (see the
   // stewardAttachWaveId block): `wave.waveId` IS that lane, so this close is the
   // same invariant — the wave this run drained ends closed — for both shapes.
-  closeWave(wave.waveId);
-  if (dispatchWaveId !== wave.waveId) { try { closeWave(dispatchWaveId); } catch { /* already gone */ } }
+  safeCloseWave(wave.waveId);
+  if (dispatchWaveId !== wave.waveId) safeCloseWave(dispatchWaveId);
   // Batch-collection compliance check (role-dispatch-by-default G3): before the
   // wave closes, say loudly whether the coordinator itself verified anything a
   // verifier role should own. Advisory only — it prints, never changes the exit

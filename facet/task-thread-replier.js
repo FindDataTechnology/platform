@@ -15,6 +15,14 @@
 // Per-task single flight: two concurrent prompts against one ACP session
 // corrupt its transcript (the tide-dispatch risk note). The route checks the
 // running set and answers 409 turn_in_flight.
+//
+// Hosted fallback (openspec: task-conversation-surface D1/D2): a worker
+// worktree only exists on the machine that dispatched the card, so in the pod
+// the recorded runCwd never resolves. When it is recorded but missing here and
+// a `runHostedTurn` seam is injected, the turn runs in-process in a NEW
+// session whose prompt carries the task context (buildTaskContextPrompt).
+// CLI first is deliberate: a resumable worker session has the history; the
+// hosted turn starts fresh. Both paths return the same {ok,text,meta} shape.
 
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -70,9 +78,46 @@ export function parseTurnOutput(stdout) {
   return null;
 }
 
+const PROMPT_EVENT_CHARS = 120;
+const SESSION_FAILED_CHARS = 500;
+
+/** One event → "kind · time · summary"; the summary field is a convention, not a schema. */
+function summarizeEvent(e) {
+  const detail = e?.detail ?? {};
+  const summary = String(detail.reason ?? detail.summary ?? detail.code ?? detail.message ?? "").replace(/\s+/g, " ").trim();
+  const at = Number(e?.at);
+  const when = Number.isFinite(at) ? new Date(at).toISOString() : "-";
+  const kind = String(e?.kind ?? "?");
+  return summary ? `${kind} · ${when} · ${summary.slice(0, PROMPT_EVENT_CHARS)}` : `${kind} · ${when}`;
+}
+
 /**
- * Run one reply turn. Pure-ish: every side-effect seam (exec) is injectable so
- * tests never spawn a real agent.
+ * The prompt a hosted turn starts from: a NEW session has none of the worker
+ * session's history, so the card context must ride in the prompt (D3).
+ * Pure; empty events and no acceptance have fixed outputs.
+ */
+export function buildTaskContextPrompt({ task = null, events = [], text = "", maxEvents = 10 } = {}) {
+  const t = task ?? {};
+  const acceptance = (Array.isArray(t.acceptance) ? t.acceptance : Array.isArray(t.card?.acceptance) ? t.card.acceptance : [])
+    .map((a) => (typeof a === "string" ? a : a?.id))
+    .filter((id) => typeof id === "string" && id.trim());
+  const list = Array.isArray(events) ? events.filter(Boolean) : [];
+  const recent = list.slice(-Math.max(1, Math.floor(Number(maxEvents) || 10)));
+  const lines = [
+    "你是任务对话助手。下面是 tide 任务卡的上下文与最近事件。",
+    `任务: ${t.taskId ?? "?"}（${t.changeId ?? "?"}，状态 ${t.status ?? "?"}，角色 ${t.kind ?? "?"}）`,
+    `验收: ${acceptance.length ? acceptance.join(", ") : "（无）"}`,
+    `最近事件:`,
+    ...(recent.length ? recent.map((e) => `- ${summarizeEvent(e)}`) : ["- （无）"]),
+    `用户消息: ${String(text ?? "")}`,
+    "只回答用户的问题；需要改代码时说明建议，不要直接改。",
+  ];
+  return lines.join("\n");
+}
+
+/**
+ * Run one reply turn. Pure-ish: every side-effect seam (exec, hosted) is
+ * injectable so tests never spawn a real agent.
  */
 export async function runThreadTurn({
   task = null,
@@ -83,6 +128,7 @@ export async function runThreadTurn({
   execFileImpl = execFile,
   timeoutMs = TURN_TIMEOUT_MS,
   env = process.env,
+  runHostedTurn = null,
 } = {}) {
   const sessionId = sessionOfTask(task, events);
   const work = runCwdOf(task);
@@ -94,8 +140,20 @@ export async function runThreadTurn({
     };
   }
   if (!existsSync(work)) {
-    return { ok: false, code: "work_missing", reason: `会话目录不存在：${work}` };
+    if (typeof runHostedTurn !== "function") {
+      return {
+        ok: false,
+        code: "work_missing",
+        reason: `会话目录不存在：${work}；且无 hosted 回退（未注入 runHostedTurn / 进程无 provider）`,
+      };
+    }
+    return runThreadTurnHosted({ task, events, text, runHostedTurn });
   }
+  return runThreadTurnCli({ text, harness, bin, execFileImpl, timeoutMs, env, sessionId, work });
+}
+
+/** The original CLI path, unchanged: resume the worker session in its worktree. */
+async function runThreadTurnCli({ text, harness, bin, execFileImpl, timeoutMs, env, sessionId, work }) {
   const h = await resolveHarness({ explicit: harness, env });
   const command = facetBin({ bin, env });
   const args = ["chat", "--harness", h, "--json", "--work", String(work), "--resume", String(sessionId), "--prompt", String(text ?? "")];
@@ -141,6 +199,39 @@ export async function runThreadTurn({
       model: doc.model ?? null,
       durationMs,
     },
+  };
+}
+
+/**
+ * Hosted fallback (D2/D4): no worktree here, so run a NEW in-process session
+ * whose prompt carries the task context. `runHostedTurn` is the injected seam
+ * ({task,events,text,prompt,timeoutMs} → {ok,text,sessionId,harness} | {ok:false,code,reason}).
+ * Its failure codes pass through as `session_failed` unless it names its own
+ * (e.g. `no_provider`) — the route records the code on the system row.
+ */
+async function runThreadTurnHosted({ task, events, text, runHostedTurn }) {
+  const startedAt = Date.now();
+  const prompt = buildTaskContextPrompt({ task, events, text });
+  let r;
+  try {
+    r = await runHostedTurn({ task, events, text, prompt });
+  } catch (err) {
+    return { ok: false, code: "session_failed", reason: String(err?.message ?? err).slice(0, SESSION_FAILED_CHARS), durationMs: Date.now() - startedAt };
+  }
+  const durationMs = Date.now() - startedAt;
+  if (!r || r.ok !== true) {
+    return {
+      ok: false,
+      code: r?.code ?? "session_failed",
+      reason: String(r?.reason ?? "#").slice(0, SESSION_FAILED_CHARS),
+      durationMs,
+    };
+  }
+  return {
+    ok: true,
+    state: "done",
+    text: String(r.text ?? ""),
+    meta: { path: "hosted", sessionId: r.sessionId ?? null, harness: r.harness ?? null, durationMs },
   };
 }
 

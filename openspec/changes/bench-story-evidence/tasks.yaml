@@ -1,0 +1,25 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: bench-story-evidence
+    files:
+      - product-blueprints/bench.yaml
+      - openspec/changes/bench-story-evidence/acceptance.yaml
+      - scripts/test-bench-stories.mjs
+    acceptance:
+      - id: links-and-decl
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs bench-story-evidence
+    cls: codeable
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: bench-story-evidence
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: bench-entry-assertable
+        kind: command-succeeds
+        command: node -e "const d=require('./web/public/domains.json');const e=d.domains.find(x=>x.id==='bench');if(!e||e.status.kind!=='available')process.exit(1);console.log('ok')"
+    cls: codeable

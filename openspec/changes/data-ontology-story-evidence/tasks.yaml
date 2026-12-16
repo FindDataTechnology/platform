@@ -1,0 +1,24 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: data-ontology-story-evidence
+    files:
+      - product-blueprints/data-ontology.yaml
+      - openspec/changes/data-ontology-story-evidence/acceptance.yaml
+    acceptance:
+      - id: links-and-decl
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs data-ontology-story-evidence
+    cls: codeable
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: data-ontology-story-evidence
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: domain-entry-assertable
+        kind: command-succeeds
+        command: node -e "const d=require('./web/public/domains.json');const e=d.domains.find(x=>x.id==='data-ontology');if(!e||e.status.kind!=='available')process.exit(1);console.log('ok')"
+    cls: codeable

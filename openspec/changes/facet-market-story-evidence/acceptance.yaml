@@ -1,0 +1,21 @@
+scenarios:
+  - story: us-fm-filter-two-axes
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-facet-market-stories.mjs --story us-fm-filter-two-axes --scenario A1
+    expect: "pass"
+  - story: us-fm-filter-two-axes
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-facet-market-stories.mjs --story us-fm-filter-two-axes --scenario A2
+    expect: "pass"
+  - story: us-fm-one-listing-rule
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-facet-market-stories.mjs --story us-fm-one-listing-rule --scenario A1
+    expect: "pass"
+  - story: us-fm-one-listing-rule
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-facet-market-stories.mjs --story us-fm-one-listing-rule --scenario A2
+    expect: "pass"

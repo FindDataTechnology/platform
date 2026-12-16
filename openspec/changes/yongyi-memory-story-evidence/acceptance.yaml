@@ -1,0 +1,22 @@
+# 永忆 2 条 ready 故事的场景证据声明（story-evidence-binding 格式）。
+scenarios:
+  - story: us-ym-cross-session
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-yongyi-stories.mjs --story us-ym-cross-session --scenario A1
+    expect: "pass"
+  - story: us-ym-cross-session
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-yongyi-stories.mjs --story us-ym-cross-session --scenario A2
+    expect: "pass"
+  - story: us-ym-handoff
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-yongyi-stories.mjs --story us-ym-handoff --scenario A1
+    expect: "pass"
+  - story: us-ym-handoff
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-yongyi-stories.mjs --story us-ym-handoff --scenario A2
+    expect: "pass"

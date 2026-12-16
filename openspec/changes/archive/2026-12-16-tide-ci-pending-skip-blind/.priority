@@ -1,0 +1,1 @@
+{"level":100,"reason":"机制缺陷：验证绿的交付被 skip_ci_pending 锁死（12-16 实撞 promotion）","at":1797408706572}

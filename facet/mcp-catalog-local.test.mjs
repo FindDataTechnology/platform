@@ -274,8 +274,9 @@ test("1.2 两种 configTemplate 原样带过：fd-memory 与 fd-knowledge 都保
   const [memory, knowledge] = requireBothSnapshotNames(entries);
   assert.equal(memory.configTemplate.url, "https://memory.finddatatech.cloud/mcp");
   assert.equal(memory.configTemplate.headers?.Authorization, "Bearer <your_token>");
-  // fd-knowledge 也以托管 streamable-http 端点注册（两端实测 401=活）；stdio 形态
-  // 由 snapshotConfigTemplate 的 command 用例覆盖（合成 fixture），快照条目原样带过。
+  // fd-knowledge 以托管 streamable-http 端点注册（实测 401=活），本地形态在
+  // localConfigTemplate 里（双形态机制，2026-12-16 用户裁决）。stdio 形态由
+  // snapshotConfigTemplate 的合成 fixture 用例覆盖，快照条目原样带过。
   assert.equal(knowledge.configTemplate.url, "https://platform.finddatatech.cloud/api/knowledge/mcp");
   assert.equal(knowledge.configTemplate.headers?.Authorization, "Bearer <your_token>");
   assert.equal(knowledge.configTemplate.command, undefined, "url 条目不得混入 command 键");

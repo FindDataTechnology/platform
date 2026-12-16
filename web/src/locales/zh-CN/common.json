@@ -2413,7 +2413,9 @@
       "threadHosted": "托管部署：这里只能读线程。",
       "threadOpen": "对话",
       "threadClose": "收起对话",
-      "threadSend": "发送"
+      "threadSend": "发送",
+      "inboxTitle": "任务对话",
+      "inboxEmpty": "还没有任务对话——打开一张卡说点什么。"
     },
     "board": {
       "waveTitle": "开波次（派发到 ACP worker）",

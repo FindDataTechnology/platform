@@ -27,6 +27,7 @@ import { Card } from "@/components/ui/card";
 import { EmptyState, ErrorState, SkeletonList } from "@/components/ui/states-kit";
 import { MultiAgentGrid } from "./MultiAgentGrid";
 import { TaskThreadPanel } from "./TaskThreadPanel";
+import { ThreadInbox } from "./ThreadInbox";
 import type { AgentSessionLane } from "./multi-agent-model.ts";
 import { sessionTimelineOf, type TimelineEntry, type TaskEventRow } from "./session-timeline.ts";
 import { StatusPill } from "@/components/ui/status-pill";
@@ -597,6 +598,11 @@ export function HumanBoardView({ view = "attention" }: { view?: FleetView } = {}
               )}
             </div>
           ) : null}
+        </Card>
+      ) : null}
+      {view === "attention" ? (
+        <Card title={t("facetFleets.humanBoard.inboxTitle")} data-testid="facet-human-board-inbox">
+          <ThreadInbox />
         </Card>
       ) : null}
       {view === "attention" ? (

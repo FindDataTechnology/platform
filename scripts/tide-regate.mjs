@@ -275,8 +275,13 @@ async function main() {
     const gitOk = (args) => {
       try { execFileSync("git", ["-C", treeRoot, ...args], { encoding: "utf8", timeout: 10_000, stdio: ["ignore", "pipe", "ignore"] }); return true; } catch { return false; }
     };
-    if (!gitOk(["merge-base", "--is-ancestor", mergedSha, "HEAD"])) {
-      console.error(`--merged ${mergedSha}: not an ancestor of HEAD in ${treeRoot} — is the collection commit really on this branch?`);
+    // 祖先检查必须与 judgeTreeOf 同口径（2026-12-16 17:40 六域卡死实测）：
+    // judgeTreeOf 认「gitee/main 或 HEAD」任一含交付就判 merged，而这里原来只看
+    // HEAD——主树 HEAD 落后 gitee/main 时（协调岗提交/别的会话），reader 派来的
+    // 每个 --merged 都被拒（exit 2），六域 change 的 ci 面永远判不出。
+    const ancestorOf = (ref) => gitOk(["merge-base", "--is-ancestor", mergedSha, ref]);
+    if (!ancestorOf("gitee/main") && !ancestorOf("HEAD")) {
+      console.error(`--merged ${mergedSha}: not an ancestor of gitee/main or HEAD in ${treeRoot} — is the collection commit really on this branch?`);
       process.exit(2);
     }
     // The task's changed paths must exist in the merged tree (deleted-after

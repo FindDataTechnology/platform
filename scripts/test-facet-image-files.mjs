@@ -27,11 +27,17 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const ENTRY = "facet/index.js";
 const REL_IMPORT_RE = /(?:^|[\s;])(?:import|export)[^"'`]*?from\s*["'](\.\.?\/[^"']+\.js)["']/g;
 const SIDE_EFFECT_RE = /(?:^|[\s;])import\s*["'](\.\.?\/[^"']+\.js)["']/g;
+// `await import("./x.js")` 是运行期真依赖（按需加载的分支），与静态 import 同
+// 等级：少了它镜像里同样 ERR_MODULE_NOT_FOUND。2026-12-16 facet-task-conversations
+// 的 task-thread-replier.js 正是这种形态（routes 里 await import），旧闭包只认
+// 静态 import，把它判成「清单多列」。
+
+const DYNAMIC_IMPORT_RE = /import\s*\(\s*["'](\.\.?\/[^"']+\.js)["']\s*\)/g;
 
 function relImportsOf(absFile) {
   const src = readFileSync(absFile, "utf8");
   const out = new Set();
-  for (const re of [REL_IMPORT_RE, SIDE_EFFECT_RE]) {
+  for (const re of [REL_IMPORT_RE, SIDE_EFFECT_RE, DYNAMIC_IMPORT_RE]) {
     re.lastIndex = 0;
     for (let m = re.exec(src); m; m = re.exec(src)) {
       out.add(resolve(dirname(absFile), m[1]));

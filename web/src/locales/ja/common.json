@@ -2413,7 +2413,9 @@
       "threadHosted": "ホスト環境ではスレッドは読み取り専用です。",
       "threadOpen": "会話",
       "threadClose": "会話を閉じる",
-      "threadSend": "送信"
+      "threadSend": "送信",
+      "inboxTitle": "タスク会話",
+      "inboxEmpty": "まだタスク会話はありません。"
     },
     "board": {
       "waveTitle": "ウェーブを開始（ACP ワーカーへ配信）",
