@@ -1,3 +1,4 @@
+review_verify: combined
 tasks:
 - id: '1.1'
   kind: implement

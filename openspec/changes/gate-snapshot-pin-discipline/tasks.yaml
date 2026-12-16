@@ -1,4 +1,5 @@
 # 机器可读任务计划 —— 派发器唯一读取的任务来源；tasks.md 是本文件的人读投影。
+review_verify: combined
 tasks:
   - id: "1.1"
     kind: implement
