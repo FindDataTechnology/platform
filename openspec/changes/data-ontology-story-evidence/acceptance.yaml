@@ -4,40 +4,40 @@ scenarios:
   - story: us-ont-domain-inventory
     scenario: acc-ont-list-1
     kind: command-succeeds
-    target: node scripts/test-data-ontology-stories.mjs --story us-ont-domain-inventory --scenario A1
+    target: node scripts/test-data-ontology-stories.mjs --story us-ont-domain-inventory --scenario acc-ont-list-1
     expect: "pass"
   - story: us-ont-domain-inventory
     scenario: acc-ont-list-2
     kind: command-succeeds
-    target: node scripts/test-data-ontology-stories.mjs --story us-ont-domain-inventory --scenario A2
+    target: node scripts/test-data-ontology-stories.mjs --story us-ont-domain-inventory --scenario acc-ont-list-2
     expect: "pass"
   - story: us-ont-entity-keys
     scenario: acc-ont-keys-1
     kind: command-succeeds
-    target: node scripts/test-data-ontology-stories.mjs --story us-ont-entity-keys --scenario A1
+    target: node scripts/test-data-ontology-stories.mjs --story us-ont-entity-keys --scenario acc-ont-keys-1
     expect: "pass"
   - story: us-ont-entity-keys
     scenario: acc-ont-keys-2
     kind: command-succeeds
-    target: node scripts/test-data-ontology-stories.mjs --story us-ont-entity-keys --scenario A2
+    target: node scripts/test-data-ontology-stories.mjs --story us-ont-entity-keys --scenario acc-ont-keys-2
     expect: "pass"
   - story: us-ont-agent-batch
     scenario: acc-ont-mcp-1
     kind: command-succeeds
-    target: node scripts/test-data-ontology-stories.mjs --story us-ont-agent-batch --scenario A1
+    target: node scripts/test-data-ontology-stories.mjs --story us-ont-agent-batch --scenario acc-ont-mcp-1
     expect: "pass"
   - story: us-ont-agent-batch
     scenario: acc-ont-mcp-2
     kind: command-succeeds
-    target: node scripts/test-data-ontology-stories.mjs --story us-ont-agent-batch --scenario A2
+    target: node scripts/test-data-ontology-stories.mjs --story us-ont-agent-batch --scenario acc-ont-mcp-2
     expect: "pass"
   - story: us-ont-quickstart-demo
     scenario: acc-ont-qs-1
     kind: command-succeeds
-    target: node scripts/test-data-ontology-stories.mjs --story us-ont-quickstart-demo --scenario A1
+    target: node scripts/test-data-ontology-stories.mjs --story us-ont-quickstart-demo --scenario acc-ont-qs-1
     expect: "pass"
   - story: us-ont-quickstart-demo
     scenario: acc-ont-qs-2
     kind: command-succeeds
-    target: node scripts/test-data-ontology-stories.mjs --story us-ont-quickstart-demo --scenario A2
+    target: node scripts/test-data-ontology-stories.mjs --story us-ont-quickstart-demo --scenario acc-ont-qs-2
     expect: "pass"
