@@ -22,6 +22,7 @@ import {
   speciesFieldSet,
   projectPackDeclarations,
   projectSnapshotDoc,
+  snapshotConfigTemplate,
   projectLocalCatalog,
   composeCatalogSources,
   readBundledPacks,
@@ -171,6 +172,51 @@ test("1.2 快照值原样带过：端点是快照声明的那个，不改写成�
   assert.equal(entry.configTemplate.url, "https://mcp.finddatatech.cloud/capability-catalog/mcp");
   assert.deepEqual(entry.groups, []);
   assert.equal(entry.origin, LOCAL_ORIGIN_SNAPSHOT);
+});
+
+test("1.2 snapshotConfigTemplate：url 形态原样带过，缺 headers 补默认头，不混入 command 键", () => {
+  const url = snapshotConfigTemplate({
+    url: "https://mcp.example.test/x/mcp",
+    headers: { Authorization: "Bearer abc" },
+  });
+  assert.deepEqual(url, {
+    url: "https://mcp.example.test/x/mcp",
+    headers: { Authorization: "Bearer abc" },
+  });
+  assert.equal("command" in url, false);
+  const bare = snapshotConfigTemplate({ url: "https://mcp.example.test/y/mcp" });
+  assert.deepEqual(bare.headers, { Authorization: "Bearer <your_token>" });
+  // 非对象 / 数组 / 标量 ⇒ 诚实空 url + 默认头，不抛错、不编造命令
+  for (const bad of [null, undefined, "npx", [], 42]) {
+    const out = snapshotConfigTemplate(bad);
+    assert.equal(out.url, "");
+    assert.equal(out.command, undefined);
+  }
+});
+
+test("1.2 snapshotConfigTemplate：stdio 形态保留 command/args/env 且不伪造 url/headers", () => {
+  const src = {
+    command: "npx",
+    args: ["-y", "@finddatatechnology/fd-knowledge", "mcp"],
+    env: { KNOWLEDGE_DATA_DIR: "/data" },
+    url: "https://must-not-be-used.example.test/mcp",
+    headers: { Authorization: "Bearer should-not-leak" },
+  };
+  const out = snapshotConfigTemplate(src);
+  assert.deepEqual(out, {
+    command: "npx",
+    args: ["-y", "@finddatatechnology/fd-knowledge", "mcp"],
+    env: { KNOWLEDGE_DATA_DIR: "/data" },
+  });
+  assert.equal("url" in out, false, "stdio 条目不得带编造的 url");
+  assert.equal("headers" in out, false, "stdio 条目不得带伪造的 Authorization 头");
+  // env 是拷贝：改投影输出不污染快照源对象
+  out.env.KNOWLEDGE_DATA_DIR = "/mutated";
+  assert.equal(src.env.KNOWLEDGE_DATA_DIR, "/data");
+  // 空白 command 不算 stdio：退回 url 形态，不产出空命令条目
+  const blank = snapshotConfigTemplate({ command: "   ", url: "https://mcp.example.test/z/mcp" });
+  assert.equal(blank.command, undefined);
+  assert.equal(blank.url, "https://mcp.example.test/z/mcp");
 });
 
 // ── register-memory-knowledge-mcp 1.2：真实 market-catalog 快照含永忆/知库 ──
