@@ -2385,7 +2385,24 @@
       "timelineEmpty": "No session records for this card yet",
       "tabLanes": "Lanes",
       "lanesTitle": "Lanes overview (one row per change)",
-      "lanesEmpty": "No changes in flight yet"
+      "lanesEmpty": "No changes in flight yet",
+      "detailCancelled": "Cancelled ({{status}})",
+      "detailCancel": "Cancel task",
+      "detailPostureUnknown": "Write posture unread ({{reason}}): actions are unavailable for now — this is not the hosted face forbidding writes",
+      "detailReadonly": "Read-only board ({{reason}}): the hosted face offers no write actions",
+      "detailCancelTitle": "Cancel this task?",
+      "detailCancelBody": "Cancelling goes through tide's cancel path: a transition write plus an audit event; the worker is signalled to stop.",
+      "detailTitle": "Task detail",
+      "detailKind": "Kind",
+      "detailRepo": "Repo",
+      "detailRunCwd": "Working dir",
+      "detailDeliverable": "Deliverable",
+      "detailUpdated": "Last updated",
+      "detailNeeds": "Prerequisites",
+      "detailAcceptance": "Acceptance criteria",
+      "detailWhitelist": "File whitelist",
+      "detailTimeline": "Event timeline",
+      "detailTimelineTruncated": "Showing the latest {{shown}} of {{total}} events"
     },
     "board": {
       "waveTitle": "Open a wave (dispatch to ACP workers)",
@@ -5068,6 +5085,19 @@
       "loading": "Loading…",
       "open": "Open in 壹座",
       "stale": "stale"
+    },
+    "mypacks": {
+      "title": "My chart packs",
+      "hint": "Chart packs you have published; preview them on the charts page.",
+      "loading": "Loading…",
+      "error": "Could not load ({{reason}})",
+      "retry": "Retry",
+      "notReady": "Not ready yet ({{reason}})",
+      "empty": "No chart packs published yet",
+      "open": "Open",
+      "gotoCharts": "Go to charts",
+      "sources": "Sources: {{sources}}",
+      "sampledAt": "sampled {{date}}"
     }
   },
   "zhiyu": {

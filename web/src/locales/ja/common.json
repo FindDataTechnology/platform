@@ -2385,7 +2385,24 @@
       "timelineEmpty": "このカードのセッション記録はまだありません",
       "tabLanes": "レーン全景",
       "lanesTitle": "レーン全景（チェンジごとに1行）",
-      "lanesEmpty": "進行中のチェンジはまだありません"
+      "lanesEmpty": "進行中のチェンジはまだありません",
+      "detailCancelled": "キャンセル済み（{{status}}）",
+      "detailCancel": "タスクをキャンセル",
+      "detailPostureUnknown": "書き込みポスチャを読み取れません（{{reason}}）：現在アクションは利用できません。ホスト面が書き込みを禁止しているわけではありません",
+      "detailReadonly": "読み取り専用ボード（{{reason}}）：ホスト面は書き込みアクションを提供しません",
+      "detailCancelTitle": "このタスクをキャンセルしますか？",
+      "detailCancelBody": "キャンセルは tide の cancel 経路を通ります：transition の書き込みと監査イベント、worker には停止が通知されます。",
+      "detailTitle": "タスク詳細",
+      "detailKind": "種類",
+      "detailRepo": "リポジトリ",
+      "detailRunCwd": "作業ディレクトリ",
+      "detailDeliverable": "成果物",
+      "detailUpdated": "最終更新",
+      "detailNeeds": "前提条件",
+      "detailAcceptance": "受け入れ条件",
+      "detailWhitelist": "ファイルホワイトリスト",
+      "detailTimeline": "イベントタイムライン",
+      "detailTimelineTruncated": "最新 {{shown}} / {{total}} 件のイベントを表示中"
     },
     "board": {
       "waveTitle": "ウェーブを開始（ACP ワーカーへ配信）",
@@ -5068,6 +5085,19 @@
       "loading": "読み込み中…",
       "open": "壹座で開く",
       "stale": "データ期限切れ"
+    },
+    "mypacks": {
+      "title": "自分のチャートパック",
+      "hint": "公開したチャートパックです。チャートページでプレビューできます。",
+      "loading": "読み込み中…",
+      "error": "読み込めません（{{reason}}）",
+      "retry": "再試行",
+      "notReady": "まだ準備できていません（{{reason}}）",
+      "empty": "公開済みのチャートパックはまだありません",
+      "open": "開く",
+      "gotoCharts": "チャートへ",
+      "sources": "ソース：{{sources}}",
+      "sampledAt": "{{date}} にサンプリング"
     }
   },
   "zhiyu": {

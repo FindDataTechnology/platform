@@ -2385,7 +2385,24 @@
       "timelineEmpty": "Aucune session enregistrée pour cette carte",
       "tabLanes": "Couloirs",
       "lanesTitle": "Vue des couloirs (un changement par ligne)",
-      "lanesEmpty": "Aucun changement en cours"
+      "lanesEmpty": "Aucun changement en cours",
+      "detailCancelled": "Annulé ({{status}})",
+      "detailCancel": "Annuler la tâche",
+      "detailPostureUnknown": "Posture d'écriture illisible ({{reason}}) : les actions sont indisponibles pour l'instant — ce n'est pas la face hébergée qui interdit l'écriture",
+      "detailReadonly": "Tableau en lecture seule ({{reason}}) : la face hébergée ne propose pas d'actions d'écriture",
+      "detailCancelTitle": "Annuler cette tâche ?",
+      "detailCancelBody": "L'annulation passe par la voie cancel de tide : écriture d'une transition et d'un événement d'audit ; le worker est notifié pour s'arrêter.",
+      "detailTitle": "Détail de la tâche",
+      "detailKind": "Type",
+      "detailRepo": "Dépôt",
+      "detailRunCwd": "Répertoire de travail",
+      "detailDeliverable": "Livrable",
+      "detailUpdated": "Dernière mise à jour",
+      "detailNeeds": "Prérequis",
+      "detailAcceptance": "Critères d'acceptation",
+      "detailWhitelist": "Liste blanche de fichiers",
+      "detailTimeline": "Chronologie des événements",
+      "detailTimelineTruncated": "Affichage des {{shown}} derniers événements sur {{total}}"
     },
     "board": {
       "waveTitle": "Ouvrir une vague (vers des workers ACP)",
@@ -5068,6 +5085,19 @@
       "loading": "Chargement…",
       "open": "Ouvrir dans 壹座",
       "stale": "obsolète"
+    },
+    "mypacks": {
+      "title": "Mes packs de graphiques",
+      "hint": "Packs de graphiques que vous avez publiés ; prévisualisez-les sur la page des graphiques.",
+      "loading": "Chargement…",
+      "error": "Échec du chargement ({{reason}})",
+      "retry": "Réessayer",
+      "notReady": "Pas encore prêt ({{reason}})",
+      "empty": "Aucun pack de graphiques publié pour l'instant",
+      "open": "Ouvrir",
+      "gotoCharts": "Aller aux graphiques",
+      "sources": "Sources : {{sources}}",
+      "sampledAt": "échantillonné {{date}}"
     }
   },
   "zhiyu": {

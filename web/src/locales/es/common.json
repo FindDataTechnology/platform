@@ -2385,7 +2385,24 @@
       "timelineEmpty": "Sin sesiones registradas para esta tarjeta",
       "tabLanes": "Carriles",
       "lanesTitle": "Vista de carriles (un cambio por fila)",
-      "lanesEmpty": "Aún no hay cambios en curso"
+      "lanesEmpty": "Aún no hay cambios en curso",
+      "detailCancelled": "Cancelado ({{status}})",
+      "detailCancel": "Cancelar tarea",
+      "detailPostureUnknown": "No se pudo leer la postura de escritura ({{reason}}): las acciones no están disponibles por ahora; no es que la cara alojada prohíba escribir",
+      "detailReadonly": "Tablero de solo lectura ({{reason}}): la cara alojada no ofrece acciones de escritura",
+      "detailCancelTitle": "¿Cancelar esta tarea?",
+      "detailCancelBody": "Cancelar pasa por la ruta cancel de tide: escribe una transición y un evento de auditoría; se avisa al worker para que se detenga.",
+      "detailTitle": "Detalle de la tarea",
+      "detailKind": "Tipo",
+      "detailRepo": "Repositorio",
+      "detailRunCwd": "Directorio de trabajo",
+      "detailDeliverable": "Entregable",
+      "detailUpdated": "Última actualización",
+      "detailNeeds": "Requisitos previos",
+      "detailAcceptance": "Criterios de aceptación",
+      "detailWhitelist": "Lista blanca de archivos",
+      "detailTimeline": "Línea de eventos",
+      "detailTimelineTruncated": "Mostrando los últimos {{shown}} de {{total}} eventos"
     },
     "board": {
       "waveTitle": "Abrir una ola (hacia workers ACP)",
@@ -5068,6 +5085,19 @@
       "loading": "Cargando…",
       "open": "Abrir en 壹座",
       "stale": "obsoleto"
+    },
+    "mypacks": {
+      "title": "Mis paquetes de gráficos",
+      "hint": "Paquetes de gráficos que has publicado; previsualízalos en la página de gráficos.",
+      "loading": "Cargando…",
+      "error": "No se pudo cargar ({{reason}})",
+      "retry": "Reintentar",
+      "notReady": "Aún no está listo ({{reason}})",
+      "empty": "Aún no has publicado paquetes de gráficos",
+      "open": "Abrir",
+      "gotoCharts": "Ir a gráficos",
+      "sources": "Fuentes: {{sources}}",
+      "sampledAt": "muestreado {{date}}"
     }
   },
   "zhiyu": {
