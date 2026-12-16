@@ -1,0 +1,22 @@
+# bench 2 条 ready 故事的场景证据声明（story-evidence-binding 格式）。
+scenarios:
+  - story: us-bench-mcp-batch
+    scenario: acc-bench-mcp-1
+    kind: command-succeeds
+    target: node scripts/test-bench-stories.mjs --story us-bench-mcp-batch --scenario acc-bench-mcp-1
+    expect: "pass"
+  - story: us-bench-mcp-batch
+    scenario: acc-bench-mcp-2
+    kind: command-succeeds
+    target: node scripts/test-bench-stories.mjs --story us-bench-mcp-batch --scenario acc-bench-mcp-2
+    expect: "pass"
+  - story: us-bench-same-address
+    scenario: acc-bench-addr-1
+    kind: command-succeeds
+    target: node scripts/test-bench-stories.mjs --story us-bench-same-address --scenario acc-bench-addr-1
+    expect: "pass"
+  - story: us-bench-same-address
+    scenario: acc-bench-addr-2
+    kind: command-succeeds
+    target: node scripts/test-bench-stories.mjs --story us-bench-same-address --scenario acc-bench-addr-2
+    expect: "pass"
