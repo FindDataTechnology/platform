@@ -428,6 +428,87 @@ describe("imageSurfaceOf — final stage COPY sources", () => {
     assert.equal(ruleOf(result, "server/tide-gate.js"), "final-copy");
   });
 
+  test("a heredoc body is inline content — a body `FROM`/`COPY` line is not a stage or a source", () => {
+    // BuildKit heredocs put arbitrary file content inside a Dockerfile. Left in
+    // the instruction stream, a body line starting with `FROM` resets the "last
+    // FROM" (the surface empties → every change reads not-relevant: the
+    // `--chown` trap in a heredoc costume) and a body line starting with `COPY`
+    // invents a phantom repo source that is not in the image.
+    const dockerfile = [
+      "FROM node:22 AS builder",
+      "COPY . .",
+      "FROM node:22-slim AS runtime",
+      "COPY --chown=node:node --from=builder /app/server ./server",
+      "RUN <<'EOF'",
+      "cat > /etc/motd <<INNER",
+      "FROM not-a-stage",
+      "COPY /app/ghost ./ghost",
+      "INNER",
+      "EOF",
+      "",
+    ].join("\n");
+    assert.deepEqual(finalCopySources(dockerfile), ["server"]);
+    assert.equal(
+      imageSurfaceOf({ changedFiles: ["server/tide-gate.js"], dockerfileText: dockerfile }).relevant,
+      true,
+      "the real COPY before the heredoc must stay on the surface",
+    );
+    assert.equal(
+      imageSurfaceOf({ changedFiles: ["ghost/x.js"], dockerfileText: dockerfile }).relevant,
+      false,
+      "a COPY line inside the heredoc body is content, not a repo source",
+    );
+  });
+
+  test("`COPY <<EOF <dest>` writes inline content and contributes no repo source", () => {
+    const dockerfile = [
+      "FROM node:22-slim AS runtime",
+      "COPY <<'EOF' /app/note.txt",
+      "FROM ignored",
+      "COPY /app/ghost ./ghost",
+      "EOF",
+      "COPY --chown=node:node --from=builder /app/server ./server",
+      "",
+    ].join("\n");
+    // `<<'EOF'` must not become a phantom source and must not push the real
+    // destination into the source slice; the COPY after the terminator resolves.
+    assert.deepEqual(finalCopySources(dockerfile), ["server"]);
+    assert.equal(imageSurfaceOf({ changedFiles: ["ghost/x.js"], dockerfileText: dockerfile }).relevant, false);
+    const result = imageSurfaceOf({ changedFiles: ["server/tide-gate.js"], dockerfileText: dockerfile });
+    assert.equal(result.relevant, true);
+    assert.equal(ruleOf(result, "server/tide-gate.js"), "final-copy");
+  });
+
+  test("`<<-EOF` strips leading tabs from its terminator", () => {
+    const dockerfile = [
+      "FROM node:22-slim AS runtime",
+      "COPY --chown=node:node --from=builder /app/server ./server",
+      "RUN <<-EOF",
+      "\techo installed",
+      "\tEOF",
+      "COPY --chown=node:node --from=builder /app/lib ./lib",
+      "",
+    ].join("\n");
+    // The tab-indented terminator ends the body, so the trailing COPY is parsed
+    // instead of being swallowed as heredoc content.
+    assert.deepEqual(finalCopySources(dockerfile), ["server", "lib"]);
+    assert.equal(imageSurfaceOf({ changedFiles: ["lib/wave-ledger.js"], dockerfileText: dockerfile }).relevant, true);
+  });
+
+  test("a `<<` token with no terminator line never swallows later instructions", () => {
+    // Shell code can legitimately contain `<<` inside a string. With no matching
+    // terminator line this is not a heredoc; swallowing the rest of the file
+    // would silently empty the surface (the worst failure mode here).
+    const dockerfile = [
+      "FROM node:22-slim AS runtime",
+      "RUN echo '<<EOF'",
+      "COPY --chown=node:node --from=builder /app/server ./server",
+      "",
+    ].join("\n");
+    assert.deepEqual(finalCopySources(dockerfile), ["server"]);
+    assert.equal(imageSurfaceOf({ changedFiles: ["server/tide-gate.js"], dockerfileText: dockerfile }).relevant, true);
+  });
+
   test("a glob source that matches a directory covers that directory's descendants", () => {
     // Docker's wildcard COPY includes matched directories recursively (BuildKit
     // matches with patternmatcher.MatchesOrParentMatches, so `server/*` matches
