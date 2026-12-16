@@ -13,7 +13,7 @@
 # 只含本文件；单侧挂链接会让 `check-product-blueprint changes --strict` 判红。
 # 故事↔change 的接线留给后续卡（补各 change proposal 的 stories: 后在此登记）。
 schema: product-blueprint/v1
-version: 40
+version: 41
 updated: 2026-12-17
 
 vision: >-
@@ -1126,3 +1126,8 @@ history:
   - version: 7
     date: 2026-12-14
     note: us-tide-implement-gate-not-ticks 挂 tide-deliverable-must-be-reachable（收敛探针核对交付可达 ref——幽灵交付形态）
+  - version: 41
+    date: 2026-12-17
+    note: >-
+      版本递增（strict 校验：内容有变化但版本号未抬）。本版为 tide 线故事状态与
+      证据链的就绪态同步，未改故事语义。

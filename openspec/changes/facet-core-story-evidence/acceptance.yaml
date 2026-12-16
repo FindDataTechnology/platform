@@ -1,0 +1,122 @@
+# facet-core 10 条 ready 故事的场景证据声明（story-evidence-binding 格式）。
+scenarios:
+  - story: us-local-zero-dependency
+    scenario: ac-lzd-1
+    kind: command-succeeds
+    target: node scripts/test-facet-core-stories.mjs --story us-local-zero-dependency --scenario ac-lzd-1
+    expect: "pass"
+  - story: us-local-zero-dependency
+    scenario: ac-lzd-2
+    kind: command-succeeds
+    target: node scripts/test-facet-core-stories.mjs --story us-local-zero-dependency --scenario ac-lzd-2
+    expect: "pass"
+  - story: us-one-core-two-hosts
+    scenario: ac-oct-1
+    kind: command-succeeds
+    target: node scripts/test-facet-core-stories.mjs --story us-one-core-two-hosts --scenario ac-oct-1
+    expect: "pass"
+  - story: us-one-core-two-hosts
+    scenario: ac-oct-2
+    kind: command-succeeds
+    target: node scripts/test-facet-core-stories.mjs --story us-one-core-two-hosts --scenario ac-oct-2
+    expect: "pass"
+  - story: us-plugin-add-only-diff
+    scenario: ac-pad-1
+    kind: command-succeeds
+    target: node scripts/test-facet-core-stories.mjs --story us-plugin-add-only-diff --scenario ac-pad-1
+    expect: "pass"
+  - story: us-plugin-add-only-diff
+    scenario: ac-pad-2
+    kind: command-succeeds
+    target: node scripts/test-facet-core-stories.mjs --story us-plugin-add-only-diff --scenario ac-pad-2
+    expect: "pass"
+  - story: us-proposer-writes-conforming-blueprint
+    scenario: ac-pb-1
+    kind: command-succeeds
+    target: node scripts/test-facet-core-stories.mjs --story us-proposer-writes-conforming-blueprint --scenario ac-pb-1
+    expect: "pass"
+  - story: us-proposer-writes-conforming-blueprint
+    scenario: ac-pb-2
+    kind: command-succeeds
+    target: node scripts/test-facet-core-stories.mjs --story us-proposer-writes-conforming-blueprint --scenario ac-pb-2
+    expect: "pass"
+  - story: us-stories-climb-to-verified
+    scenario: ac-sev-1
+    kind: command-succeeds
+    target: node scripts/test-facet-core-stories.mjs --story us-stories-climb-to-verified --scenario ac-sev-1
+    expect: "pass"
+  - story: us-facet-acp-conversation
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-facet-core-stories.mjs --story us-facet-acp-conversation --scenario A1
+    expect: "pass"
+  - story: us-facet-acp-conversation
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-facet-core-stories.mjs --story us-facet-acp-conversation --scenario A2
+    expect: "pass"
+  - story: us-facet-acp-conversation
+    scenario: A3
+    kind: command-succeeds
+    target: node scripts/test-facet-core-stories.mjs --story us-facet-acp-conversation --scenario A3
+    expect: "pass"
+  - story: us-facet-multi-agent-experience
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-facet-core-stories.mjs --story us-facet-multi-agent-experience --scenario A1
+    expect: "pass"
+  - story: us-facet-multi-agent-experience
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-facet-core-stories.mjs --story us-facet-multi-agent-experience --scenario A2
+    expect: "pass"
+  - story: us-facet-multi-agent-experience
+    scenario: A3
+    kind: command-succeeds
+    target: node scripts/test-facet-core-stories.mjs --story us-facet-multi-agent-experience --scenario A3
+    expect: "pass"
+  - story: us-facet-task-dashboard
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-facet-core-stories.mjs --story us-facet-task-dashboard --scenario A1
+    expect: "pass"
+  - story: us-facet-task-dashboard
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-facet-core-stories.mjs --story us-facet-task-dashboard --scenario A2
+    expect: "pass"
+  - story: us-facet-task-dashboard
+    scenario: A3
+    kind: command-succeeds
+    target: node scripts/test-facet-core-stories.mjs --story us-facet-task-dashboard --scenario A3
+    expect: "pass"
+  - story: us-facet-paas-line-boundary
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-facet-core-stories.mjs --story us-facet-paas-line-boundary --scenario A1
+    expect: "pass"
+  - story: us-facet-paas-line-boundary
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-facet-core-stories.mjs --story us-facet-paas-line-boundary --scenario A2
+    expect: "pass"
+  - story: us-facet-paas-line-boundary
+    scenario: A3
+    kind: command-succeeds
+    target: node scripts/test-facet-core-stories.mjs --story us-facet-paas-line-boundary --scenario A3
+    expect: "pass"
+  - story: us-slot-policy-shared-plane
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-facet-core-stories.mjs --story us-slot-policy-shared-plane --scenario A1
+    expect: "pass"
+  - story: us-slot-policy-shared-plane
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-facet-core-stories.mjs --story us-slot-policy-shared-plane --scenario A2
+    expect: "pass"
+  - story: us-slot-policy-shared-plane
+    scenario: A3
+    kind: command-succeeds
+    target: node scripts/test-facet-core-stories.mjs --story us-slot-policy-shared-plane --scenario A3
+    expect: "pass"
