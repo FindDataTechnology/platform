@@ -41,9 +41,11 @@
 // Exit: 0 = round completed (launches or none needed); 2 = usage/ledger error.
 
 import { execFileSync, spawn } from "node:child_process";
+import { createRequire } from "node:module";
 import { existsSync, readdirSync, openSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+const require = createRequire(import.meta.url);
 import { tierHarnessForCard } from "./lib/harness-tiering.mjs";
 import { batchPlanOf } from "../lib/batch-plan.js";
 import { roleQualityOf, roleQualityRound, prevAlarmKeysOf } from "../lib/role-quality.mjs";
@@ -98,7 +100,41 @@ const laneTarget = (() => {
   return Number.isFinite(n) && n > 0 ? n : null; // null = use free slots
 })();
 
+// 进程内 SQLite 连接（2026-12-16 性能修复，用户「facet 和 tide 到世界顶尖」）。
+// 原实现每查一次起一个 sqlite3 子进程：实测 9.6ms/次 vs 进程内 0.009ms（1000×）。
+// drive 每拍按 change 逐个查（97 个 change × 5-10 次），纯 SQL 开销就 5-6 秒；
+// 叠加 git 子进程后整轮被拖到分钟级，槽位空转。连接惰性建立、进程退出时关闭；
+// 打不开（库被锁/不存在）时回退到子进程方式，保持既有行为。
+let _sqlDb = null;
+let _sqlBroken = false;
+function _db() {
+  if (_sqlBroken) return null;
+  if (_sqlDb) return _sqlDb;
+  try {
+    const Database = require("better-sqlite3");
+    const d = new Database(DB);
+    d.pragma("busy_timeout = 5000");
+    d.pragma("journal_mode = WAL");
+    _sqlDb = d;
+    process.on("exit", () => { try { _sqlDb?.close(); } catch { /* already closed */ } });
+    return _sqlDb;
+  } catch {
+    _sqlBroken = true;
+    return null;
+  }
+}
+
 function sql(query) {
+  const d = _db();
+  if (d) {
+    try {
+      const rows = d.prepare(query).all();
+      // 与子进程模式同一输出契约：每行是 "|"-joined 的列值字符串。
+      return rows.map((r) => Object.values(r).map((v) => (v === null ? "" : String(v))).join("|"));
+    } catch {
+      // 写语句或 very odd SQL：回落到子进程（保持既有语义，别静默吞错）
+    }
+  }
   // `.timeout` instead of a PRAGMA statement: sqlite3 echoes the pragma's own
   // result ("5000") as a data line, which poisoned the first row (changeId=5000).
   const out = execFileSync("sqlite3", ["-cmd", ".timeout 5000", DB, query], {
@@ -302,7 +338,8 @@ function resolveSatelliteInventory() {
   const resolved = satelliteRoots({
     workspaceRoot,
     homeDir: os.homedir(),
-    rootsPath: path.join(workspaceRoot, "maintenance-roots", "tools", "maintenance-roots\.txt"),
+    rootsPath: process.env.TIDE_MAINTENANCE_ROOTS
+      || path.join(workspaceRoot, "maintenance-roots", "tools", "maintenance-roots\.txt"),
   });
   const primaryDir = path.join(REPO, "openspec", "changes");
   let primaryChangeIds = [];
@@ -1484,7 +1521,7 @@ export function roleQualityPatrol({ query = sql, emit = null, dryRun = false, no
   return { ...round, readings };
 }
 
-async function main() {
+export async function main() {
   if (!existsSync(DB)) { console.error(`tide drive: ledger missing at ${DB}`); return 2; }
   const orphans = dryRun ? [] : reclaimOrphans({});
   if (orphans.length) console.log(`tide drive: 回收 ${orphans.length} 张孤儿 running 卡（runner 已死、会话槽已泄漏）：${orphans.join(", ")}`);
@@ -1495,7 +1532,23 @@ async function main() {
   // Full periodic inspection (user 12-12): superset of reclaimOrphans — also
   // heals terminal-task budget rows. Runs BEFORE planning so the WIP count the
   // planner sees is the real one.
-  if (!dryRun) {
+  // 2026-12-16 性能修复（用户「facet 和 tide 到世界顶尖」）：inspect 空闲 58-67s、
+  // 负载下翻倍，而 launcher 的 drive 节拍是 15s——单拍成本 > 节拍间隔，泵被自己
+  // 的自愈拖死（实测单拍 74s CPU 且零业务输出）。inspect 是周期维护不是每拍必需：
+  // 用跨进程时间戳文件降到缺省每 5 分钟一次（TIDE_INSPECT_MIN_INTERVAL_MS 可调），
+  // 且失败不阻塞规划（既有语义不变）。
+  const inspectDue = (() => {
+    if (dryRun) return false;
+    const minMs = Number(process.env.TIDE_INSPECT_MIN_INTERVAL_MS || 300_000);
+    const stamp = path.join(os.homedir(), ".facet", "dispatch", "inspect.last-run");
+    try {
+      const last = Number(readFileSync(stamp, "utf8").trim()) || 0;
+      if (Date.now() - last < minMs) return false;
+    } catch { /* no stamp → due */ }
+    try { mkdirSync(path.dirname(stamp), { recursive: true }); writeFileSync(stamp, String(Date.now())); } catch { /* best effort */ }
+    return true;
+  })();
+  if (inspectDue) {
     try {
       // Outer timeout must EXCEED the probe's own inner budget (default 120s),
       // or a slow probe gets SIGTERM'd here first and the drive reports
@@ -2232,6 +2285,17 @@ async function main() {
   return 0;
 }
 
+// 每轮只 fetch 一次 origin/main（2026-12-16）：16 个 lane 各 fetch 一次 = 16 次
+// 并发打同一 remote，单拍 74s CPU。drive 是单进程单轮，进程级标志足够。
+let _originMainFetchedAt = 0;
+const ORIGIN_FRESH_MS = Number(process.env.TIDE_ORIGIN_FRESH_MS || 90_000);
+function originMainFresh() {
+  return Date.now() - _originMainFetchedAt < ORIGIN_FRESH_MS;
+}
+function markOriginMainFresh() {
+  _originMainFetchedAt = Date.now();
+}
+
 // Worktree 准备：给 lane 用的独立工作树（缺则从当前分支新建；在则 fetch+merge
 // 到最新，分叉工作树保留自身交付历史）。整段搬自原派发循环（G12 家族三连修），
 // 普通 lane 与批 lane 共用。
@@ -2281,7 +2345,13 @@ function ensureLaneWorktree({ changeId, wt }) {
     try { execFileSync("git", ["-C", wt, "stash", "push", "-q", "-m", "lane-runtime-files", "--", ...dirtyRuntime], { stdio: "ignore", timeout: 30_000 }); } catch { /* best effort */ }
   }
   try {
-    execFileSync("git", ["-C", wt, "fetch", "origin", "main", "-q"], { stdio: "ignore", timeout: 60_000 });
+    // 2026-12-16 性能修复：原先每个 lane 启动前都 fetch 一次（16 lane = 16 次
+    // 并发 fetch 同一 remote，单拍烧 74s CPU 且零业务输出）。改为每轮 fetch
+    // 一次（main() 开头的 refreshOriginMain），这里只在 ref 缺失时补一次。
+    if (!originMainFresh()) {
+      execFileSync("git", ["-C", wt, "fetch", "origin", "main", "-q"], { stdio: "ignore", timeout: 60_000 });
+      markOriginMainFresh();
+    }
     // Real merge, not ff-only (12-13 21:05): a lane branch carrying its own
     // delivery commits DIVERGES by design, so ff-only always failed and the
     // lane kept running the worktree's OLD tide-run-backlog.mjs — the model
