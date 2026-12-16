@@ -20,6 +20,7 @@
 // 用法：node scripts/tide-rescue-missing-deliveries.mjs [--apply] [--json] [--limit N]
 //   缺省 dry-run。退出码：0=无需抢救或已写；1=有失败；2=判不出
 import { execFileSync } from "node:child_process";
+import { sourceIsNewer as sourceIsNewerOf } from "../lib/rescue-source-is-newer.mjs";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -176,11 +177,17 @@ try {
           const mainText = readFileSync(path.join(WT, target), "utf8");
           const missing = names.filter((n) => !new RegExp(`export\\s+(?:const|let|function|class|async\\s+function)\\s+${n}\\b|export\\s*\\{[^}]*\\b${n}\\b|export\\s+default\\s+${n}\\b`).test(mainText));
           if (missing.length) {
-            const c = sh("git", ["-C", REPO, "show", `${branchHead ?? it.sha}:${target}`], { allowFail: true });
-            if (c !== null) {
-              writeFileSync(path.join(WT, target), c.endsWith("\n") ? c : c + "\n");
-              extraDeps.push({ dep: target, from: `${it.source}@${String(branchHead ?? it.sha).slice(0, 8)}`, missing });
-              queue.push(target);
+            const src = branchHead ?? it.sha;
+            if (!sourceIsNewerOf(target, src, { timeOf: (ref) => { const out = sh("git", ["-C", REPO, "log", "-1", "--format=%ct", ref, "--", target], { allowFail: true }); return out ? Number(out) : 0; } })) {
+              // 旧版盖新版会把 main 上更新的内容整份回退（实测事故），跳过并具名。
+              skipped.push({ file: target, why: `stale-source: ${it.source} 对该文件的最后改动不晚于 main（缺 ${missing.join(",")} 但不覆盖）` });
+            } else {
+              const c = sh("git", ["-C", REPO, "show", `${src}:${target}`], { allowFail: true });
+              if (c !== null) {
+                writeFileSync(path.join(WT, target), c.endsWith("\n") ? c : c + "\n");
+                extraDeps.push({ dep: target, from: `${it.source}@${String(src).slice(0, 8)}`, missing });
+                queue.push(target);
+              }
             }
           }
         }

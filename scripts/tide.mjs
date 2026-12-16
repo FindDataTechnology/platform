@@ -44,7 +44,6 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { runCwdOf } from "../server/tide-task-card.js";
-import { loadTaskPlanFile, COMBINED_JUDGE_TASK_ID } from "../server/tide-task-plan.js";
 import { readChangeApproval, writeChangeApproval } from "../lib/change-approval.js";
 
 // Two different roots, deliberately distinct (measured 2026-12-11):
@@ -116,6 +115,10 @@ const isModuleMissing = (e) =>
 // A computed specifier would silently leave the runtime import pointing at a
 // file that is not in the package — the exact defect this change fixes.
 const TIDE_SCRIPT_LOADERS = {
+  // tide-drive 也要在进程内跑（2026-12-16 性能实测）：走子进程时每一拍都要重新
+  // import 整棵依赖树（paths.js 的 storeDir 警告打了 51 次=51 个模块实例），
+  // 单拍烧 74s CPU 且零业务输出，15s 的派发节拍被彻底拖垮。
+  "tide-drive.mjs": () => import("./tide-drive.mjs"),
   "tide-run-backlog.mjs": () => import("./tide-run-backlog.mjs"),
   "tide-pair-repair.mjs": () => import("./tide-pair-repair.mjs"),
   "tide-env-round.mjs": () => import("./tide-env-round.mjs"),
@@ -883,53 +886,6 @@ export function admitHumanLines(view, { waveId = null, waveCount = 1, verifySour
   return lines;
 }
 
-// tide-plan-judge-synthesis 1.2: when a missing review/verify segment is caused
-// by a synthesized judge card (not a plan short a card), the hint must say
-//「等合成卡」— not「先加卡」. Pure: takes the view + plan info + a haveCard
-// predicate, returns hint lines. The CLI handler wires the real plan file
-// reader and the real ledger query.
-//
-// Logic flow:
-// 1. Extract bare stage names (review/verify) from missing segments like
-//    "bl-x--review-verify:review" or bare "review".
-// 2. Partition into noCard (stage has no row in ledger) and cardNoVerdict
-//    (row exists but verdict not filed).
-// 3. For synthesized plans: noCard → "wait for synthesis card to appear/dispatch";
-//    cardNoVerdict → "card exists, wait for verdict or run tide regate".
-// 4. For explicit plans: noCard → "plan lacks review/verify cards, add them".
-export function admitHintLines(view, { synthesized = false, haveCard = () => false } = {}) {
-  // mergeGateFor names a debt by its owner: `<taskId>:review|verify` once the
-  // row exists, the bare stage only when no row of that kind does. Matching
-  // only the bare spelling went silent on the real case this hint exists for —
-  // the dispatched synthesized card with no verdict yet (missing:
-  // ["bl-x--review-verify:review"]) — because the unit probes feed bare tokens.
-  const segOf = (m) => {
-    if (m === "review" || m === "verify") return m;
-    const scoped = /^.+:(review|verify)$/.exec(String(m));
-    return scoped ? scoped[1] : null;
-  };
-  const segMissing = [...new Set((view?.missing ?? []).map(segOf).filter(Boolean))];
-  if (!segMissing.length) return [];
-  const changeId = String(view?.changeId ?? "");
-  const noCard = segMissing.filter((m) => !haveCard(m));
-  const cardNoVerdict = segMissing.filter((m) => haveCard(m));
-  const lines = [];
-  if (noCard.length) {
-    if (synthesized) {
-      // haveCard("review") is the right probe: the synthesized combined card
-      // always carries kind=review, so a dispatched card shows up here. A
-      // standalone author-written review card would also match, but that only
-      // happens when the plan already declared one — and then synthesized
-      // would be false (judgeSynthesisNeededOf rejects plans with any row).
-      lines.push(`  hint: 缺 ${noCard.join("/")} 行 = 合成判官卡 review-verify 未结算，不是"计划缺卡"（不用手加）——${haveCard("review") ? "该卡已在台账，等它跑完或 tide regate --role verifier 补判" : "先 tide dispatch 让该卡出现，再等它的判词落账"}`);
-    } else {
-      lines.push(`  hint: 计划缺 ${noCard.join("/")} 段——不是等证据，是 openspec/changes/${changeId || "<change>"}/tasks.yaml 没有对应卡；先加卡（kind: review / verify）再重派`);
-    }
-  }
-  if (cardNoVerdict.length) lines.push(`  hint: ${cardNoVerdict.join("/")} 卡存在但判词未落账——让该岗跑完或 tide regate 补判，不必补卡`);
-  return lines;
-}
-
 /** Read the in-cell task engine from a separate CLI process (no drain boot). */
 async function cliQueueHealth() {
   try {
@@ -1346,32 +1302,20 @@ async function main(argv) {
       for (const line of admitHumanLines(view, { waveId: found.waveId, waveCount: found.waveCount, verifySource: result.verifySource })) console.log(line);
       // 调度岗 12-12 巡检：缺 review/verify 有两种债——计划缺卡（补卡才解）
       // vs 卡在判词未落（等/补判即可）。读面分开，steward 不再对缺段计划干试。
-      // tide-plan-judge-synthesis 1.2: an implement-only plan gets the judge
-      // card synthesized at dispatch, so a missing review/verify row reads as
-      //「等合成卡」— not a plan short a card. Judgment is untouched (D4): the
-      // gate still refuses until that card files its verdict + verifier gate.
-      let planSynth = false;
-      let planSynthReason = null;
-      try {
-        const plan = loadTaskPlanFile(path.join(REPO, "openspec", "changes", String(view.changeId ?? "").trim(), "tasks.yaml"), { changeId: String(view.changeId ?? "").trim() });
-        planSynth = plan.synthesized === true;
-        planSynthReason = planSynth ? plan.combineReason ?? null : null;
-      } catch { /* no/unreadable plan → the add-a-card hint stays the answer */ }
-      // In-memory: the task ledger rows for this change are already loaded
-      // above (line 1248); spawning sqlite3 per segment is redundant I/O.
-      // Cancelled rows are NOT evidence — mergeGateFor drops them from every
-      // segment because they never settle. A probe that counted them answered
-      //「卡存在但判词未落账，让该岗跑完」for a card the judge had already read
-      // as no row at all (measured 2026-12-16: cancelled synthesized card,
-      // missing=[review,verify], hint said wait) — the wait-forever reading
-      // this hint exists to prevent. Same rule as the judge, one predicate.
-      const haveCard = (m) => tasks.some((t) => t.status !== "cancelled" && (t.kind === m || (typeof t.taskId === "string" && t.taskId.endsWith(`--${COMBINED_JUDGE_TASK_ID}`))));
-      for (const line of admitHintLines(view, { synthesized: planSynth, haveCard })) console.log(line);
-      // 提案 What-Changes 4「不静默」：合成 MUST 留一行可审计说明（change、
-      // 合成卡 id、来源理由）。落在这唯一的人读面而不是计划层：计划层每拍
-      // （15s）被 planBuildableOf 重建，打在那里就是刷屏不是审计；--json 键集
-      // 是契约（上面 admitView 注释），所以只进 human 分支。
-      if (planSynth) console.log(`  判官来源: 计划只声明实施卡 → 判官卡 ${COMBINED_JUDGE_TASK_ID} 由计划层合成（${planSynthReason ?? "auto-synthesized"}）——准入判定不变，等该卡结算`);
+      const segMissing = view.missing.filter((m) => m === "review" || m === "verify");
+      if (segMissing.length) {
+        const db = flagValue(argv, "db", process.env.TIDE_DB || path.join(homedir(), ".facet", "tide.db"));
+        const have = (m) => {
+          try {
+            const n = execFileSync("sqlite3", ["-cmd", ".timeout 5000", db, `SELECT COUNT(*) FROM task_ledger WHERE change_id='${String(view.changeId ?? "").replace(/'/g, "''")}' AND (kind='${m}' OR (task_id LIKE '%--review-verify'))`], { encoding: "utf8" }).trim();
+            return Number(n) > 0;
+          } catch { return false; }
+        };
+        const noCard = segMissing.filter((m) => !have(m));
+        const cardNoVerdict = segMissing.filter((m) => have(m));
+        if (noCard.length) console.log(`  hint: 计划缺 ${noCard.join("/")} 段——不是等证据，是 openspec/changes/${view.changeId ?? "<change>"}/tasks.yaml 没有对应卡；先加卡（kind: review / verify）再重派`);
+        if (cardNoVerdict.length) console.log(`  hint: ${cardNoVerdict.join("/")} 卡存在（可能是 docs-only 合并的 --review-verify 卡）但判词未落账——让该岗跑完或 tide regate 补判，不必补卡`);
+      }
     }
     return view.ok ? 0 : 1;
   }

@@ -99,59 +99,20 @@ export class TaskPlanError extends Error {
 export const COMBINED_REVIEW_VERIFY = "combined";
 export const COMBINED_JUDGE_TASK_ID = "review-verify";
 export const DOCS_ONLY_AUTO_COMBINED = "docs-only auto-combined";
-// tide-plan-judge-synthesis 1.1: the SAME combined card, produced for plans that
-// declare no judge rows at all. Measured 2026-12-14 03:40 — 5 in-flight plans
-// (add-wave-close-liveness, ledger-repo-repoint, tide-blueprint-change-impact,
-// tide-budget-aware-ordering, tide-bundle-coherence-gate) carry implement cards
-// and zero review/verify rows, so `tide admit` demanded evidence no card could
-// ever file and four merge cards died with the same verbatim refusal. The old
-// auto-combine only folded rows that already existed; this widens WHEN a
-// combined judge card appears, never WHAT it is.
-export const AUTO_SYNTHESIZED_JUDGE = "implement-only auto-synthesized";
-export const SYNTHESIZED_JUDGE_ACCEPT_ID = "judge-openspec-strict";
 
-/**
- * Does this plan need a judge card synthesized? True when it declares ≥1
- * implement card, every implement card is fully declared (non-empty file
- * whitelist — an incomplete card has nothing to judge, and synthesizing a
- * judge for it would invent evidence nobody owed), and it declares NO
- * review/verify row to batch.
- *
- * Deliberately does NOT require docs-only files: that whitelist was
- * add-judge-batching's narrow first step, and the dead merge cards above are
- * code plans. Docs-only plans with rows keep folding (DOCS_ONLY_AUTO_COMBINED).
- */
-export function judgeSynthesisNeededOf(tasks = []) {
-  const rows = Array.isArray(tasks) ? tasks : [];
-  const implement = rows.filter((t) => t?.kind === "implement");
+// Exactly the whitelist add-judge-batching allows for silent-ish (still reported)
+// auto-combining: no source code, no scripts, no infra.
+export function docsOnlyPlanOf(tasks = []) {
+  const implement = Array.isArray(tasks) ? tasks.filter((t) => t?.kind === "implement") : [];
   if (implement.length === 0) return false;
-  if (!implement.every((t) => Array.isArray(t.files) && t.files.length > 0)) return false;
-  return !rows.some((t) => t?.kind === "review" || t?.kind === "verify");
-}
-
-/**
- * The acceptance a synthesized judge card carries when the plan authored none.
- *
- * Never return `[]`: a judge card with an empty acceptance list made
- * `buildTideTaskCard` throw on every launch attempt and the pump relaunched it
- * each tick — measured 2026-12-13 20:00, 1,643 crash attempts and 126KB of
- * stack traces for one change. The fallback is the one judgement that is true
- * of every change regardless of its files: the spec artifacts must validate.
- * It fires red on real data (an unknown or malformed change exits 1), so it is
- * a criterion and not a checkbox.
- */
-export function synthesizedJudgeAcceptanceOf(change) {
-  return [{
-    id: SYNTHESIZED_JUDGE_ACCEPT_ID,
-    kind: "command-succeeds",
-    target: `npx openspec validate ${JSON.stringify(String(change ?? ""))} --strict`,
-  }];
+  return implement.every((t) => Array.isArray(t.files) && t.files.length > 0 && t.files.every((f) =>
+    /^openspec\/.*\.(?:md|yaml)$/.test(f) || /^product-blueprints\/[^/]+\.yaml$/.test(f)));
 }
 
 /** One source of truth for whether a plan batches its judge cards, and why. */
 export function combinedPlanInfoOf(plan) {
   if (plan?.reviewVerify === COMBINED_REVIEW_VERIFY) {
-    return { combined: true, explicit: true, synthesized: false, reason: "review_verify: combined" };
+    return { combined: true, explicit: true, reason: "review_verify: combined" };
   }
   if (docsOnlyPlanOf(plan?.tasks)) {
     // Folding N judge rows into one card needs rows TO fold. A docs-only plan
@@ -162,21 +123,9 @@ export function combinedPlanInfoOf(plan) {
     // 126KB of stack traces). No judges = nothing to combine.
     const hasJudges = Array.isArray(plan?.tasks)
       && plan.tasks.some((t) => t?.kind === "review" || t?.kind === "verify");
-    if (hasJudges) return { combined: true, explicit: false, synthesized: false, reason: DOCS_ONLY_AUTO_COMBINED };
+    if (hasJudges) return { combined: true, explicit: false, reason: DOCS_ONLY_AUTO_COMBINED };
   }
-  if (judgeSynthesisNeededOf(plan?.tasks)) {
-    return { combined: true, explicit: false, synthesized: true, reason: AUTO_SYNTHESIZED_JUDGE };
-  }
-  return { combined: false, explicit: false, synthesized: false, reason: null };
-}
-
-// Exactly the whitelist add-judge-batching allows for silent-ish (still reported)
-// auto-combining: no source code, no scripts, no infra.
-export function docsOnlyPlanOf(tasks = []) {
-  const implement = Array.isArray(tasks) ? tasks.filter((t) => t?.kind === "implement") : [];
-  if (implement.length === 0) return false;
-  return implement.every((t) => Array.isArray(t.files) && t.files.length > 0 && t.files.every((f) =>
-    /^openspec\/.*\.(?:md|yaml)$/.test(f) || /^product-blueprints\/[^/]+\.yaml$/.test(f)));
+  return { combined: false, explicit: false, reason: null };
 }
 
 /**
@@ -604,7 +553,7 @@ export function findNeedsCycle(tasks = []) {
  * validated. Every failure names the task id and the offending field.
  */
 export function validateTaskPlan(parsed, { changeId = null, repoFileExists = null } = {}) {
-  const { tasks: candidates, errors, reviewVerify, combined, explicit, synthesized, reason } = normalizeTaskPlan(parsed, { changeId });
+  const { tasks: candidates, errors, reviewVerify, combined, explicit, reason } = normalizeTaskPlan(parsed, { changeId });
   const warnings = [];
   const ids = new Set();
   for (const task of candidates) {
@@ -670,7 +619,15 @@ export function validateTaskPlan(parsed, { changeId = null, repoFileExists = nul
       }
     }
   } catch { /* malformed plans fall through to their own errors */ }
-  return { ok: errors.length === 0, changeId, tasks: resolved, errors, warnings, reviewVerify, combined, explicit, synthesized, combineReason: reason };
+  // A full-tier plan with implement cards but NO review segment can never pass
+  // admit: mergeGateFor demands a review row and the merge placeholder does not
+  // count (measured 2026-12-16: six story-evidence changes blocked 30+h on
+  // `missing: [review]`). WARN so the defect is visible at registration instead
+  // of surfacing as an unfixable blocked card later.
+  if (!combined && resolved.some((t) => t.kind === "implement") && !resolved.some((t) => t.kind === "review")) {
+    warnings.push(error("review_segment_absent", null, "tasks", "plan has implement cards but no review card and no `review_verify: combined` — admit will hold this change at `missing: [review]` forever; add a review card or declare review_verify: combined"));
+  }
+  return { ok: errors.length === 0, changeId, tasks: resolved, errors, warnings, reviewVerify, combined, explicit, combineReason: reason };
 }
 
 /** Parse + validate YAML text. Throws TaskPlanError naming every violation. */
@@ -772,14 +729,13 @@ export function planCardSpecs({ plan, changeId = null, taskIdPrefix = "bl" } = {
   const judges = plan.tasks.filter((t) => t.kind === "review" || t.kind === "verify");
   const review = judges.find((t) => t.kind === "review") ?? judges[0] ?? {};
   const verify = judges.find((t) => t.kind === "verify") ?? {};
-  const acceptance = [...(Array.isArray(review.acceptance) ? review.acceptance : []), ...(Array.isArray(verify.acceptance) ? verify.acceptance : [])];
   const card = specOf({
     ...review,
     kind: "review",
     role: "tide-reviewer",
     cls: review.cls ?? "codeable",
     files: [],
-    acceptance: acceptance.length > 0 ? acceptance : synthesizedJudgeAcceptanceOf(change),
+    acceptance: [...(Array.isArray(review.acceptance) ? review.acceptance : []), ...(Array.isArray(verify.acceptance) ? verify.acceptance : [])],
     inputs: [...(Array.isArray(review.inputs) ? review.inputs : []), ...(Array.isArray(verify.inputs) ? verify.inputs : [])],
     needs: Array.isArray(review.needs) && review.needs.length > 0
       ? review.needs
@@ -787,9 +743,183 @@ export function planCardSpecs({ plan, changeId = null, taskIdPrefix = "bl" } = {
   }, COMBINED_JUDGE_TASK_ID);
   card.combined = true;
   card.combineReason = info.reason;
-  if (info.synthesized) card.synthesized = true;
   card.deliverable = "none";
   return [...implement.map((t) => specOf(t)), card];
+}
+
+// ── Flow weight tiers (tide-flow-weight-tiers) ──────────────────────────────
+//
+// A change declares its flow weight in the proposal HEAD (`tier: quick|full`
+// frontmatter). Absent = full, byte-for-byte today's four-card flow. `quick`
+// is the thin path: ONE implement card whose passing four-check gate settles
+// it — no review/verify/merge rows. The trade is scope, machine-checked at
+// dispatch (2026-12-15: three direct-commit fixes were right, but a hand edit
+// with NO gate corrupted facet-core.yaml — light path still needs a minimum
+// gate; the problem was weight, not process).
+export const FLOW_TIERS = Object.freeze(["quick", "full"]);
+export const DEFAULT_FLOW_TIER = "full";
+export const QUICK_MAX_FILES = 3;
+export const QUICK_SCOPE_EXCEEDED = "quick_scope_exceeded";
+export const QUICK_PATTERN_CHANGE = "quick_pattern_change";
+export const QUICK_EXPORT_CHANGE = "quick_export_change";
+
+// The surface a quick change MUST NOT touch (spec: 调度面 / 判据与闸自身 /
+// 约束文件). Changing how changes are judged or dispatched can never itself be
+// a quick change — it would let the thin path rewrite its own gate.
+const QUICK_PATTERN_SURFACES = Object.freeze([
+  /^scripts\/tide(?:[.-][^/]*)?\.mjs$/, // dispatch plane, incl. the bare CLI `tide.mjs` and its suite
+  /^server\/tide-[^/]*\.(?:js|mjs)$/, // gate / plan / dispatch server face
+  /^scripts\/check-[^/]*\.mjs$/, // criteria & gate scripts (check-product-blueprint 等)
+  /^scripts\/(?:probe|verify)-[^/]*\.mjs$/, // gate probes & verifiers (probe-tide-gate.mjs 等)
+  /^scripts\/test-tide-[^/]*\.mjs$/, // the gate's own test suite (test-tide-gate-settle.mjs 等)
+  /^lib\/flow-policy\.(?:js|mjs)$/,
+  /^constraints\//,
+]);
+
+/** Named refusal so a dispatcher can print the code instead of a bare stack. */
+function tierError(code, message) {
+  const err = new Error(message);
+  err.code = code;
+  return err;
+}
+
+/**
+ * Read the flow tier off a proposal's YAML frontmatter (`---\ntier: quick\n---`).
+ * No frontmatter, or no `tier` key → `full` (today's behavior, byte-equal). A
+ * `tier` key with an empty value (`tier:`, `tier: ~`, `tier: null`) is a
+ * malformed declaration, REFUSED like an unknown value — it must not silently
+ * buy four lane rounds as if it had said `full`. An unknown value is REFUSED,
+ * never rounded down to full.
+ */
+export function parseTierOf(proposalText) {
+  const source = String(proposalText ?? "");
+  const front = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(source);
+  if (!front) return DEFAULT_FLOW_TIER;
+  let head;
+  try {
+    head = yaml.load(front[1]);
+  } catch (err) {
+    throw tierError("proposal_head_invalid", `proposal frontmatter 不是合法 YAML: ${err?.message ?? err}`);
+  }
+  const declared = head?.tier;
+  if (declared == null) {
+    if (head && typeof head === "object" && Object.hasOwn(head, "tier")) {
+      throw tierError("tier_invalid", `proposal tier 声明为空——写 ${FLOW_TIERS.join("|")} 或删掉该行（缺省即 full）`);
+    }
+    return DEFAULT_FLOW_TIER;
+  }
+  const tier = typeof declared === "string" ? declared.trim() : declared;
+  if (!FLOW_TIERS.includes(tier)) {
+    throw tierError("tier_invalid", `proposal tier '${String(declared)}' 不是 ${FLOW_TIERS.join("|")}（缺省即 full）`);
+  }
+  return tier;
+}
+
+/**
+ * Public export names of a module — the same extraction as
+ * scripts/check-export-surface.mjs, so a quick-change judge and the repo-wide
+ * export gate cannot disagree about what "an export" is.
+ */
+export function exportNamesOf(content) {
+  const names = new Set();
+  for (const line of String(content ?? "").split("\n")) {
+    const m = line.match(
+      /^export\s+(?:async\s+)?(?:abstract\s+)?(?:function|const|class|let|type|interface)\s+([A-Za-z_$][A-Za-z0-9_$]*)/,
+    );
+    if (m) names.add(m[1]);
+  }
+  return [...names].sort();
+}
+
+/**
+ * Judge a quick change's scope: unique paths ≤ QUICK_MAX_FILES and none on the
+ * pattern surface. `files` is the declared whitelist; `diffTargets` the real
+ * diff when a caller judges after the fact — the SAME predicate both times, so
+ * a gate-time judgment cannot disagree with the dispatch-time one.
+ *
+ * `exportSurface` — when the caller knows the real before/after export names
+ * per file (a dispatch that has seen the lane's work) — refuses any added or
+ * removed public export: quick changes must not grow or shrink the public
+ * interface the full flow's reviewer would otherwise audit.
+ */
+export function validateQuickScope({ files = [], diffTargets = [], exportSurface = null } = {}) {
+  // Judge the NORMALIZED path: the gate's whitelist matcher strips a leading
+  // `./` (entryPath, server/tide-convergence.js), so `./scripts/tide-x.mjs`
+  // matches the real dispatch-plane file at gate time while a raw regex on the
+  // entry would not — and a change-bound card's whitelist check is
+  // non-blocking, so this predicate is the only refusal. Case is no barrier
+  // either: lanes run on APFS (case-insensitive), so `Server/tide-x.js` opens
+  // the real dispatch file — match the lowercased path.
+  const paths = [...files, ...diffTargets]
+    .filter((p) => typeof p === "string" && p.trim())
+    .map((p) => path.posix.normalize(p.trim().replace(/\\/g, "/")).replace(/^\/+/, ""));
+  const scope = [...new Set(paths)];
+  const pattern = scope.filter((p) => QUICK_PATTERN_SURFACES.some((re) => re.test(p.toLowerCase())));
+  if (pattern.length > 0) {
+    return {
+      ok: false,
+      code: QUICK_PATTERN_CHANGE,
+      paths: pattern,
+      message: `quick 不能触碰调度/判据模式面: ${pattern.join(", ")} — 升级为 tier: full`,
+    };
+  }
+  if (scope.length > QUICK_MAX_FILES) {
+    return {
+      ok: false,
+      code: QUICK_SCOPE_EXCEEDED,
+      paths: scope,
+      message: `quick 白名单最多 ${QUICK_MAX_FILES} 个文件，实际 ${scope.length} 个: ${scope.join(", ")} — 升级为 tier: full`,
+    };
+  }
+  if (exportSurface && typeof exportSurface === "object") {
+    const changes = [];
+    for (const [file, surface] of Object.entries(exportSurface)) {
+      const before = new Set(surface?.before ?? []);
+      const after = new Set(surface?.after ?? []);
+      const added = [...after].filter((n) => !before.has(n));
+      const removed = [...before].filter((n) => !after.has(n));
+      if (added.length > 0 || removed.length > 0) changes.push({ file, added, removed });
+    }
+    if (changes.length > 0) {
+      return {
+        ok: false,
+        code: QUICK_EXPORT_CHANGE,
+        paths: changes.map((c) => c.file),
+        exportChanges: changes,
+        message: `quick 不能增删公开导出接口: ${changes
+          .map((c) => `${c.file} 增 [${c.added.join(", ")}] 删 [${c.removed.join(", ")}]`)
+          .join("; ")} — 升级为 tier: full`,
+      };
+    }
+  }
+  return { ok: true, code: null, paths: scope, message: null };
+}
+
+/**
+ * The cards a change registers, by flow tier (`planTasksFor(proposalText)`:
+ * pure, proposal text in → card list out).
+ *
+ *   full  → today's shape, untouched: the plan's cards + one merge placeholder
+ *           (four cards for the standard three-row plan);
+ *   quick → ONLY its single implement card. Review/verify rows are dropped and
+ *           the merge placeholder is not generated; a quick plan that does not
+ *           hold exactly one implement card is refused (registering one of two
+ *           would silently lose work, registering two breaks the thin path).
+ */
+export function planTasksFor(proposalText, { planSpecs = [], mergeSpec = null } = {}) {
+  const tier = parseTierOf(proposalText);
+  const specs = Array.isArray(planSpecs) ? planSpecs : [];
+  if (tier === "quick") {
+    const implement = specs.filter((s) => s?.kind === "implement");
+    if (implement.length !== 1) {
+      throw tierError(
+        "quick_plan_not_single",
+        `tier=quick 只允许一张 implement 卡，计划里是 ${implement.length} 张 — 升级为 tier: full`,
+      );
+    }
+    return { tier, specs: implement };
+  }
+  return { tier, specs: mergeSpec ? [...specs, mergeSpec] : [...specs] };
 }
 
 /** Read one `source.tide` field off a task row (`.card`) or a card itself. */
