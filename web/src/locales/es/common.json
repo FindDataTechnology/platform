@@ -2412,7 +2412,8 @@
       "threadPlaceholder": "Escribe a esta tarea…",
       "threadHosted": "Despliegue alojado: el hilo es de solo lectura.",
       "threadOpen": "Conversación",
-      "threadClose": "Cerrar conversación"
+      "threadClose": "Cerrar conversación",
+      "threadSend": "Enviar"
     },
     "board": {
       "waveTitle": "Abrir una ola (hacia workers ACP)",

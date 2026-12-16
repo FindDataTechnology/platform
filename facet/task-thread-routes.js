@@ -134,8 +134,18 @@ export function registerTaskThreadRoutes(app, {
         const task = typeof getTask === "function" ? await getTask(taskId) : null;
         const events = typeof listEvents === "function" ? await listEvents(taskId) : [];
         const r = await run({ task, events, text });
-        if (r.ok) {
+        if (r.ok && String(r.text ?? "").trim()) {
           store.appendMessage({ taskId, kind: "ai", author: r.meta?.harness ?? "ai", body: r.text, meta: r.meta ?? null });
+        } else if (r.ok) {
+          // A settled turn with no text still happened — say so instead of
+          // dropping it (an empty body would be refused by the store).
+          store.appendMessage({
+            taskId,
+            kind: "system",
+            author: "tide",
+            body: "回合结束但未产出文本",
+            meta: { code: "empty_reply", ...(r.meta ?? {}) },
+          });
         } else {
           store.appendMessage({
             taskId,

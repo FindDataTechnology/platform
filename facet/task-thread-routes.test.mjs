@@ -172,6 +172,21 @@ test("a failed turn lands a system row, never an ai row", async () => {
   }
 });
 
+test("a settled turn with empty text records empty_reply instead of dropping", async () => {
+  const h = freshHarness({
+    runTurn: async () => ({ ok: true, state: "done", text: "  ", meta: { sessionId: "sid-1" } }),
+  });
+  try {
+    await post(h.base, "/api/tide/tasks/t1/thread", { text: "hello" });
+    await sleep(80);
+    const read = await (await get(h.base, "/api/tide/tasks/t1/thread")).json();
+    assert.equal(read.messages.some((m) => m.kind === "ai"), false);
+    assert.equal(read.messages.find((m) => m.kind === "system").meta.code, "empty_reply");
+  } finally {
+    await h.close();
+  }
+});
+
 test("claim/release flips ownerKind; GET reads it back", async () => {
   const h = freshHarness();
   try {

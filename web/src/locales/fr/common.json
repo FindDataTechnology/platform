@@ -2412,7 +2412,8 @@
       "threadPlaceholder": "Écrire à cette tâche…",
       "threadHosted": "Déploiement hébergé : le fil est en lecture seule.",
       "threadOpen": "Conversation",
-      "threadClose": "Fermer la conversation"
+      "threadClose": "Fermer la conversation",
+      "threadSend": "Envoyer"
     },
     "board": {
       "waveTitle": "Ouvrir une vague (vers des workers ACP)",
