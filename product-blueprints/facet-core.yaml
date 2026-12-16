@@ -4,7 +4,7 @@
 # 三条进入通道：AI 共创产草稿 → 人采用；人直接改本文件（strict 机检兜底）；
 # agent 提议进提案箱，人确认后才写入。人确认是唯一写门。
 schema: product-blueprint/v1
-version: 28
+version: 29
 updated: 2026-12-15
 
 vision: >-
@@ -327,6 +327,75 @@ user_stories:
         then: 知库腿缺席（段仍可含 memory/doc），有告警日志，不失败回合
 
 allowlist:
+  # ── task-conversation-surface（12-16）：任务对话线程的 hosted 回退——「hosted」是
+  # 执行面词汇（进程内会话 vs 本机 CLI），两条路径同一份代码，选路由 runCwd 决定。
+  - file: "facet/task-thread-replier.js"
+    text: "// Hosted fallback (openspec: task-conversation-surface D1/D2): a worker"
+    class: "doc-comment"
+  - file: "facet/task-thread-replier.js"
+    text: "// a `runHostedTurn` seam is injected, the turn runs in-process in a NEW"
+    class: "doc-comment"
+  - file: "facet/task-thread-replier.js"
+    text: "// hosted turn starts fresh. Both paths return the same {ok,text,meta} shape."
+    class: "doc-comment"
+  - file: "facet/task-thread-replier.js"
+    text: " * The prompt a hosted turn starts from: a NEW session has none of the worker"
+    class: "doc-comment"
+  - file: "facet/task-thread-replier.js"
+    text: " * Run one reply turn. Pure-ish: every side-effect seam (exec, hosted) is"
+    class: "doc-comment"
+  - file: "facet/task-thread-replier.js"
+    text: "  runHostedTurn = null,"
+    class: "identifier"
+  - file: "facet/task-thread-replier.js"
+    text: "    if (typeof runHostedTurn !== \"function\") {"
+    class: "identifier"
+  - file: "facet/task-thread-replier.js"
+    text: "        reason: `会话目录不存在：${work}；且无 hosted 回退（未注入 runHostedTurn / 进程无 provider）`,"
+    class: "error-message"
+  - file: "facet/task-thread-replier.js"
+    text: "    return runThreadTurnHosted({ task, events, text, runHostedTurn });"
+    class: "identifier"
+  - file: "facet/task-thread-replier.js"
+    text: " * Hosted fallback (D2/D4): no worktree here, so run a NEW in-process session"
+    class: "doc-comment"
+  - file: "facet/task-thread-replier.js"
+    text: " * whose prompt carries the task context. `runHostedTurn` is the injected seam"
+    class: "doc-comment"
+  - file: "facet/task-thread-replier.js"
+    text: "async function runThreadTurnHosted({ task, events, text, runHostedTurn }) {"
+    class: "identifier"
+  - file: "facet/task-thread-replier.js"
+    text: "    r = await runHostedTurn({ task, events, text, prompt });"
+    class: "identifier"
+  - file: "facet/task-thread-replier.js"
+    text: "    meta: { path: \"hosted\", sessionId: r.sessionId ?? null, harness: r.harness ?? null, durationMs },"
+    class: "response-field"
+  - file: "facet/index.js"
+    text: "// ── Task-thread hosted turn seam (task-conversation-surface 2.1) ────────────"
+    class: "doc-comment"
+  - file: "facet/index.js"
+    text: "// The replier's hosted fallback (D2/D4): a worker worktree only exists on the"
+    class: "doc-comment"
+  - file: "facet/index.js"
+    text: "function createHostedTurn({ env = process.env, dataRoot = DATA_ROOT } = {}) {"
+    class: "identifier"
+  - file: "facet/index.js"
+    text: "  return async function runHostedTurn({ prompt }) {"
+    class: "identifier"
+  - file: "facet/index.js"
+    text: "// runHostedTurn seam runs the turn in-process instead (task-conversation-surface 2.1)."
+    class: "doc-comment"
+  - file: "facet/index.js"
+    text: "  runHostedTurn: createHostedTurn({ dataRoot: DATA_ROOT }),"
+    class: "identifier"
+  - file: "facet/index.js"
+    text: "// Hosted session endpoints (facet-hosted-runtime 1.x): start / streamed turn /"
+    class: "doc-comment"
+  - file: "facet/index.js"
+    text: "// stopped the scheduler and the hosted sessions but never closed the socket，"
+    class: "doc-comment"
+
   # ── add-human-tide-board 2.1（12-12）：人介面仅 local，hosted 即 404 —— 安全红线本身
   - file: "facet/index.js"
     text: "// beats in-route gate (facet-board-hardening D1): a hosted facet must answer"
