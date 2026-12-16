@@ -29,3 +29,17 @@ rescue 脚本 `scripts/tide-rescue-missing-deliveries.mjs` 的「原子收编依
 MUST 改为「按 hunk 收编」或「只收编新增文件、依赖缺失时拒绝收编」——否则它每次都会
 把 main 已前进的文件按 lane 老快照整文件倒灌。另：1900+ 行删除量级（-9283）本应被
 交付完整性闸/人审拦截，说明 rescue 通道现在没有量级闸。已并入下述跟进 change。
+
+## 后续（2026-12-17 03:2x，同一夜）
+5. 03:17 `tide-completeness` 又自动跑了一波（工具未修）：10 个 wip 测试文件被从死
+   lane 重灌回 main（facet-pack-dashboard-ia / mypacks-routes / pool-policy /
+   agent-harness-layer / collector-gates / skill-prompt-budget / tide-pool-cli /
+   tide-slot-runner / tide-snapshot-pin）。`edd65ba35` 撤掉这 10 个文件。
+6. 「根治」第 1 项已落地（`edd65ba35`）：静态导入闭包遇到 main 上缺具名导出的模块
+   **不再整文件替换**——导出缺失只具名跳过，需求方测试一并拒绝收编
+   （`dependency-missing-on-main`）。时间戳守卫（66329171e）挡不住同批 lane 快照，
+   这条才是「只收编新增文件、依赖缺失时拒绝收编」契约的落点。
+7. 自动通道降级：launchd 泵里 `deliveredrescue` 已从 `--apply` 改为 dry-run——
+   新语义未经人审前，自动通道只把待救项具名写进 /tmp/tide-delivered-rescue.log，
+   收编由 collector/人按 lane 增量做。恢复 `--apply` 前先看两轮日志的量级。
+8. 「量级闸」（单文件删除/替换超过阈值即拒绝）仍未做：属于跟进 change 的范围。
