@@ -1,0 +1,32 @@
+# commitment-market ready 故事场景证据声明（story-evidence-binding 格式）。
+scenarios:
+  - story: us-cm-supplier-bid-evidence
+    scenario: acc-cm-bid-1
+    kind: command-succeeds
+    target: node scripts/test-commitment-market-stories.mjs --story us-cm-supplier-bid-evidence --scenario acc-cm-bid-1
+    expect: "pass"
+  - story: us-cm-supplier-bid-evidence
+    scenario: acc-cm-bid-2
+    kind: command-succeeds
+    target: node scripts/test-commitment-market-stories.mjs --story us-cm-supplier-bid-evidence --scenario acc-cm-bid-2
+    expect: "pass"
+  - story: us-cm-buyer-risk-budget
+    scenario: acc-cm-budget-1
+    kind: command-succeeds
+    target: node scripts/test-commitment-market-stories.mjs --story us-cm-buyer-risk-budget --scenario acc-cm-budget-1
+    expect: "pass"
+  - story: us-cm-buyer-risk-budget
+    scenario: acc-cm-budget-2
+    kind: command-succeeds
+    target: node scripts/test-commitment-market-stories.mjs --story us-cm-buyer-risk-budget --scenario acc-cm-budget-2
+    expect: "pass"
+  - story: us-cm-arbiter-dispute-escalation
+    scenario: acc-cm-dispute-1
+    kind: command-succeeds
+    target: node scripts/test-commitment-market-stories.mjs --story us-cm-arbiter-dispute-escalation --scenario acc-cm-dispute-1
+    expect: "pass"
+  - story: us-cm-arbiter-dispute-escalation
+    scenario: acc-cm-dispute-2
+    kind: command-succeeds
+    target: node scripts/test-commitment-market-stories.mjs --story us-cm-arbiter-dispute-escalation --scenario acc-cm-dispute-2
+    expect: "pass"
