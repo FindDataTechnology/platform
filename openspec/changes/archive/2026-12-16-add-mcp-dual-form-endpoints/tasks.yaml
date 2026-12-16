@@ -1,0 +1,49 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: add-mcp-dual-form-endpoints
+    files:
+      - registry-bridge.js
+      - facet/mcp-catalog-local.js
+      - facet/mcp-catalog-local.test.mjs
+      - scripts/test-facet-catalog-credential-parity.mjs
+    acceptance:
+      - id: shared-install-config
+        kind: command-succeeds
+        command: node --test scripts/test-facet-catalog-credential-parity.mjs
+        note: "marketInstallConfig：缺省云端+携带覆盖声明；form=local 选本地形态、无本地形态保持云端（负例）；submitted 覆盖基底。"
+      - id: dual-form-projection
+        kind: command-succeeds
+        command: node --test facet/mcp-catalog-local.test.mjs
+    cls: codeable
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: add-mcp-dual-form-endpoints
+    needs: ["1.1"]
+    files:
+      - pack-store.js
+      - server/routes/extensions.js
+      - dsh-profile.js
+    acceptance:
+      - id: install-paths-share
+        kind: command-succeeds
+        command: node --test scripts/test-facet-catalog-credential-parity.mjs
+        note: "两条安装路径都走 marketInstallConfig（正则判据锚共享函数名）。"
+    cls: codeable
+  - id: "1.3"
+    kind: implement
+    role: tide-implementer
+    change: add-mcp-dual-form-endpoints
+    needs: ["1.1"]
+    files:
+      - market-catalog.json
+      - mcp/fd-memory-mcp.mjs
+      - packs/memory/manifest.json
+      - packs/knowledge/manifest.json
+    acceptance:
+      - id: two-entries-dual
+        kind: command-succeeds
+        command: node --test scripts/test-market-catalog-mcp.mjs
+    cls: codeable
