@@ -29,8 +29,11 @@ on:
       - ".github/workflows/facet-image.yml"
   workflow_dispatch:
 
+# Fixed group, NOT per-SHA: per-SHA groups let two pushes build concurrently,
+# and an older build finishing last pushes stale content over :main. One group
+# serializes runs in push order (GitHub keeps only the newest pending run).
 concurrency:
-  group: facet-image-${{ github.sha }}
+  group: facet-image
   cancel-in-progress: false
 
 permissions:
