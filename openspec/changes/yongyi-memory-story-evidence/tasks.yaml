@@ -1,0 +1,14 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: yongyi-memory-story-evidence
+    files:
+      - product-blueprints/yongyi-memory.yaml
+      - openspec/changes/yongyi-memory-story-evidence/acceptance.yaml
+      - scripts/test-yongyi-stories.mjs
+    acceptance:
+      - id: links-and-decl
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs yongyi-memory-story-evidence
+    cls: codeable
