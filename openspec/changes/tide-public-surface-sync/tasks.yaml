@@ -1,0 +1,39 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-public-surface-sync
+    files:
+      - README.md
+      - README.zh-CN.md
+    acceptance:
+      - id: readme-mechanisms
+        kind: command-succeeds
+        command: bash -c 'for m in ci-tiered-plan verify-evidence dispatch-ladder preserve-card-priority fix-inflight-guard orphan; do grep -q "$m" README.md && grep -q "$m" README.zh-CN.md || { echo "MISSING:$m"; exit 1; }; done'
+        note: "六项机制名双语都命中；负例：删任一 → 点名。另：每项的描述必须与代码真值一致（grep 锚点存在）。"
+    cls: codeable
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: tide-public-surface-sync
+    needs: ["1.1"]
+    files:
+      - site-plaza/capability-domains.json
+      - tools/domain-catalog.json
+    acceptance:
+      - id: domain-entry
+        kind: command-succeeds
+        command: bash -c 'python3 -c "import json;d=json.load(open(\"site-plaza/capability-domains.json\"));s=[x[\"slug\"] for x in d[\"domains\"]];assert \"tide-orchestration\" in s, s" && python3 -c "import json;d=json.load(open(\"tools/domain-catalog.json\"));assert \"tide-orchestration\" in json.dumps(d)"'
+        note: "领域条目五语 labels + catalog 刷新后出现该 slug。负例：只改一处不刷新 catalog → 第二条红。"
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: tide-public-surface-sync
+    needs: ["1.1", "1.2"]
+    files: []
+    acceptance:
+      - id: strict
+        kind: command-succeeds
+        command: npx openspec validate tide-public-surface-sync --strict
+    cls: codeable

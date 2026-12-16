@@ -13,8 +13,8 @@
 # 只含本文件；单侧挂链接会让 `check-product-blueprint changes --strict` 判红。
 # 故事↔change 的接线留给后续卡（补各 change proposal 的 stories: 后在此登记）。
 schema: product-blueprint/v1
-version: 38
-updated: 2026-12-15
+version: 39
+updated: 2026-12-17
 
 vision: >-
   tide 是「人给意图、机器给证据」的开发舰队：目标写成产品蓝图与用户故事，故事拆成
@@ -958,7 +958,34 @@ user_stories:
         when: GET /api/tide/dispatch-health
         then: 失败族计数/每 harness 率/阶梯步数/耗尽清单与台账真值一致
 
+  - id: us-tide-public-surface-fresh
+    title: 公开面（README/领域页）跟着机制演进走，不落后于代码
+    as_a: 产品拥有者
+    i_want: facet-tide 的公开 README 与 facet 能力域（capability-domains）反映当前真实机制——新闸、新策略、新失败族在文档里可查，且有独立的领域页位
+    so_that: 外部用户读到的 tide 不是一周前的样子；「这套机制现在长什么样」不依赖翻代码或问人
+    status: draft
+    roles: [r-operator]
+    domains: []
+    links:
+      changes:
+        - tide-public-surface-sync
+    acceptance:
+      - id: A1
+        given: 立 change 之日后新增的机制（CI 分层/证据闸/priority 保留/僵尸 runner/孤儿测试闸）
+        when: 读 facet-tide README
+        then: 每项在对应章节可查（机制名 + 一句话 + 在哪个命令/文件体现），不留「文档落后一周」的窗口
+      - id: A2
+        given: capability-domains 的 12 个域清单
+        when: 查 tide 的位置
+        then: tide 有独立可识别的入口（自有 slug 或 yizuo-cluster 下明确子面），不与其他产品混为一谈
+
 history:
+  - version: 39
+    date: 2026-12-17
+    note: >-
+      新增 us-tide-public-surface-fresh（用户 2026-12-17 点问「tide 现在的 github 文档和 facet
+      的领域页面等有吗」——实测 facet-tide README 质量好在但 pushedAt=12-10（落后一周，
+      今晚五个机制改进全不在）；capability-domains 12 域里 tide 无独立位置。挂 tide-public-surface-sync。）
   - version: 38
     date: 2026-12-16
     note: 新增 us-tide-dispatch-resilience（用户 02:40「真正好的机制，就是任务的派发制度要建好，现在支持的模式不够，意外处理不够」+ 02:36 实例「harness 失败了不知道换」——豆包风控后 5 卡冻 offered、lane 4/24；应急闭环 3cd2fe2 已落「环境秒死一次即换人」，制度面挂本 change：七族阶梯/耗尽具名交人/worktree 前置修复/派发健康读面）。

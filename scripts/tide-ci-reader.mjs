@@ -27,7 +27,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { decideRerun, filterSnapshotRuns } from "./lib/ci-rerun.mjs";
-import { planJudgeFixes, renderJudgeFixFiles } from "./lib/judge-fix.mjs";
+import { failingFilesFromLog, planJudgeFixes, renderJudgeFixFiles } from "./lib/judge-fix.mjs";
 import { configureWaveLedgerDb, getTask, listTaskEvents, recordTaskEvent } from "../lib/wave-ledger.js";
 
 const require = createRequire(import.meta.url);
@@ -493,6 +493,28 @@ function fileJudgeFixes(checks, snap) {
       const m = /^- run: (\d+)/m.exec(proposal);
       if (m) openTwinRunIds.set(cid, m[1]);
     } catch { /* no proposal: twin keeps blocking (fail-closed) */ }
+  }
+  // 12-16：立案证据从「哪个 workflow 红了」下钻到「哪些测试文件红了」。修复卡
+  // 此前只有粗面白名单，实施者第一回合全靠探索（实测一晚 4 个红文件、3 张
+  // fix-ci 卡 verify blocked 无一命中）。日志在 completed 的 job 上，best-effort：
+  // 拉不到就退回原行为，绝不让提取失败挡住立案。
+  for (const entry of byRun.values()) {
+    if (!entry.runId) continue;
+    const files = new Set();
+    let jobsMeta = [];
+    try {
+      jobsMeta = JSON.parse(gh(["api", `repos/${REPO_SLUG}/actions/runs/${entry.runId}/jobs?per_page=40`, "--jq",
+        '[.jobs[] | select(.conclusion=="failure") | {id: .databaseId, name: .name}]']));
+    } catch { /* jobs list unavailable — fall back to coarse */ }
+    for (const job of Array.isArray(jobsMeta) ? jobsMeta : []) {
+      try {
+        const log = execFileSync("gh", ["api", `repos/${REPO_SLUG}/actions/jobs/${job.id}/logs`], {
+          encoding: "utf8", timeout: 120_000, maxBuffer: 64 << 20,
+        });
+        for (const f of failingFilesFromLog(log)) files.add(f);
+      } catch { /* one job's log unavailable — keep what we have */ }
+    }
+    if (files.size) entry.failingFiles = [...files].sort();
   }
   const planned = planJudgeFixes([...byRun.values()], { existingChangeIds, archivedChangeIds, openTwinRunIds });
   const filed = [];
