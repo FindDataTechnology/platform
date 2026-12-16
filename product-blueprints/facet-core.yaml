@@ -380,7 +380,7 @@ allowlist:
   text: "// The replier's hosted fallback (D2/D4): a worker worktree only exists on the"
   class: doc-comment
 - file: facet/index.js
-  text: function createHostedTurn({ env = process.env, dataRoot = DATA_ROOT } = {}) {
+  text: function createHostedTurn({ env = process.env } = {}) {
   class: identifier
 - file: facet/index.js
   text: "  return async function runHostedTurn({ prompt }) {"
@@ -449,7 +449,7 @@ allowlist:
   text: "/** Child env for a hosted session: ambient model credentials removed. */"
   class: doc-comment
 - file: facet/session-routes.js
-  text: "throw Object.assign(new Error(`harness ''${harness}'' is not registered on the hosted lane`), { code: -32005, harness });"
+  text: "throw Object.assign(new Error(`harness '${harness}' is not registered on the hosted lane`), { code: -32005, harness });"
   class: error-message
 - file: facet/session-routes.js
   text: // `{ session, cleanup }` pair (the hosted dsh lane's scratch workspace).
@@ -470,7 +470,7 @@ allowlist:
   text: // Steel (github.com/steel-dev/steel-browser, Apache-2.0) is the self-hosted
   class: doc-comment
 - file: lib/pack-manifest.js
-  text: "// Billing stance (v1): hosted only — \"my treat\" on the chat lane''s"
+  text: "// Billing stance (v1): hosted only — \"my treat\" on the chat lane's"
   class: doc-comment
 - file: lib/pack-manifest.js
   text: if (f.stance !== undefined && f.stance !== "hosted") {
@@ -485,10 +485,10 @@ allowlist:
   text: "* Mount the hosting route. Both postures mount it (local and hosted): the"
   class: doc-comment
 - file: lib/pack-manifest.js
-  text: "// dashboards): the pack''s own UI code, carried as static assets and hosted by"
+  text: "// dashboards): the pack's own UI code, carried as static assets and hosted by"
   class: doc-comment
 - file: facet/tide-human-board.js
-  text: "* Resolve a hosted caller''s scope from the real fleet registry + tide ledger."
+  text: "* Resolve a hosted caller's scope from the real fleet registry + tide ledger."
   class: doc-comment
 - file: facet/tide-overview-routes.js
   text: "// tide-board-per-operator 1.1: hosted callers see only their own fleets."
@@ -497,7 +497,7 @@ allowlist:
   text: // A hosted identity's ledger scope. An explicit fleet/change that is not the
   class: doc-comment
 - file: facet/tide-human-board.js
-  text: "* A hosted identity sees ONLY its own fleets'' waves/tasks; admins see all."
+  text: "* A hosted identity sees ONLY its own fleets' waves/tasks; admins see all."
   class: doc-comment
 - file: facet/tide-task-routes.js
   text: fail(res, 403, "write_face_hosted", "task 写动作只在 local 模式开放（本机回环、无登录配置）——托管看板只读");
