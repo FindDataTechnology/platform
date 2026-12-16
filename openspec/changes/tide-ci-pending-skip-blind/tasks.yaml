@@ -1,0 +1,41 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-ci-pending-skip-blind
+    harness: claude
+    files:
+      - scripts/tide-run-backlog.mjs
+      - scripts/test-ci-pending-skip-guard.mjs
+    acceptance:
+      - id: skip-not-blind
+        kind: command-succeeds
+        command: bash -c 'grep -q "delivery_uncollected" scripts/tide-run-backlog.mjs && node --test scripts/test-ci-pending-skip-guard.mjs'
+        note: "纯函数注测：ciWait + lane 树有未提交交付 → 不 skip、事件带 delivery_uncollected；ciWait + 无未提交交付 → 仍 skip（负例）。"
+    cls: codeable
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: tide-ci-pending-skip-blind
+    needs: ["1.1"]
+    harness: claude
+    files:
+      - scripts/tide-run-backlog.mjs
+      - scripts/test-ci-pending-skip-guard.mjs
+    acceptance:
+      - id: timeout-still-collects
+        kind: command-succeeds
+        command: node --test scripts/test-ci-pending-skip-guard.mjs
+        note: "timeout verdict + changedFiles>0 → shouldCommitDelivery true；changedFiles=0 → false（负例）。"
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: tide-ci-pending-skip-blind
+    needs: ["1.1", "1.2"]
+    files: []
+    acceptance:
+      - id: strict
+        kind: command-succeeds
+        command: npx openspec validate tide-ci-pending-skip-blind --strict
+    cls: codeable
