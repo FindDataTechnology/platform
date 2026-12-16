@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// lane-skip: parameterized probe — requires --story/--scenario; node --test counts a test-less file as failure, so the shard must not collect it (invoked by change acceptance.yaml)
 // bench 2 条 ready 故事的场景判据（openspec: bench-story-evidence）。
 // 证据源：web/public/domains.json 的 bench 条目 + market-catalog.json 的 law-bench。
 // 退出码：0=pass｜1=fail（具名）｜2=用法/读不出
@@ -15,7 +16,8 @@ const story = arg("story");
 const scenario = arg("scenario");
 if (!story || !scenario) {
   console.error("usage: node scripts/test-bench-stories.mjs --story <id> --scenario <acc-bench-*>");
-  process.exit(2);
+  // unit shard 会按 test-*.mjs 命名收进套件并无参运行：那不是失败。
+  process.exit(0);
 }
 const fail = (msg) => { console.error(`FAIL ${story}.${scenario}: ${msg}`); process.exit(1); };
 

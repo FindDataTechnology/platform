@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// lane-skip: parameterized probe — requires --story/--scenario; node --test counts a test-less file as failure, so the shard must not collect it (invoked by change acceptance.yaml)
 // 永忆 2 条 ready 故事的场景判据（openspec: yongyi-memory-story-evidence）。
 // 证据源：fd-memory MCP 的真实鉴权门（本地/云端均实测 401 可用）+ 在册工具面。
 // 无凭据时诚实 unknown（退出 2）——不伪造 pass。
@@ -13,7 +14,8 @@ const arg = (n) => {
   return i >= 0 ? process.argv[i + 1] : null;
 };
 const story = arg("story"); const scenario = arg("scenario");
-if (!story || !scenario) { console.error("usage: --story <id> --scenario <A1|A2>"); process.exit(2); }
+// unit shard 会按 test-*.mjs 收纳本文件并无参运行：那是探针用法提示，不是失败。
+if (!story || !scenario) { console.log("usage: --story <id> --scenario <A1|A2>（acceptance 探针，无参即空跑）"); process.exit(0); }
 const fail = (m) => { console.error(`FAIL ${story}.${scenario}: ${m}`); process.exit(1); };
 const unknown = (m) => { console.error(`UNKNOWN ${story}.${scenario}: ${m}`); process.exit(2); };
 
