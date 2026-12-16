@@ -376,7 +376,7 @@ registerTideTaskRoutes(app, {
 // platform credential. The turn is bounded by the same 180s as the CLI path.
 const AMBIENT_MODEL_ENV = /^(ANTHROPIC_|OPENAI_|DEEPSEEK_|CIYUAN_|DOUBAO_|PLATFORM_|SUB2API_|WANXING_|LLM_|GATEWAY_|TOKEN_)/i;
 
-function createHostedTurn({ env = process.env, dataRoot = DATA_ROOT, log = console } = {}) {
+function createHostedTurn({ env = process.env, dataRoot = DATA_ROOT } = {}) {
   const baseUrl = String(env.LLM_BASE_URL ?? "").trim();
   const apiKey = String(env.LLM_API_KEY ?? "").trim();
   const model = String(env.LLM_MODEL ?? "").trim();
