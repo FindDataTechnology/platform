@@ -1170,12 +1170,14 @@ test("judge file undeclared 负例：文件已存在（或 directories 声明覆
     ],
   };
   const withExisting = validateTaskPlan(plan, { changeId: "demo", repoFileExists: (p) => p === "scripts/existing-thing.mjs" });
-  assert.equal(withExisting.warnings.length, 0, JSON.stringify(withExisting.warnings));
+  // 本测试判的是 judge_file_undeclared 不误报；review_segment_absent 是另一条
+  // 有意为之的 warning（本夹具正好是「有 implement 无 review」形态）。
+  assert.equal(withExisting.warnings.filter((w) => w.code === "judge_file_undeclared").length, 0, JSON.stringify(withExisting.warnings));
   const covered = validateTaskPlan({ tasks: [
     { id: "1.1", kind: "implement", files: ["scripts/"], acceptance: [{ id: "a", kind: "command-succeeds", command: "node --test lib/x.mjs" }] },
     { id: "2.1", kind: "verify", needs: ["1.1"], acceptance: [{ id: "b", kind: "command-succeeds", command: "node scripts/new-thing.mjs" }] },
   ] }, { changeId: "demo", repoFileExists: () => false });
-  assert.equal(covered.warnings.length, 0, JSON.stringify(covered.warnings));
+  assert.equal(covered.warnings.filter((w) => w.code === "judge_file_undeclared").length, 0, JSON.stringify(covered.warnings));
 });
 
 test("merge 占位卡不落入 review 段（不得等自己的判词——循环依赖）", () => {

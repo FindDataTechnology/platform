@@ -619,6 +619,14 @@ export function validateTaskPlan(parsed, { changeId = null, repoFileExists = nul
       }
     }
   } catch { /* malformed plans fall through to their own errors */ }
+  // A full-tier plan with implement cards but NO review segment can never pass
+  // admit: mergeGateFor demands a review row and the merge placeholder does not
+  // count (measured 2026-12-16: six story-evidence changes blocked 30+h on
+  // `missing: [review]`). WARN so the defect is visible at registration instead
+  // of surfacing as an unfixable blocked card later.
+  if (!combined && resolved.some((t) => t.kind === "implement") && !resolved.some((t) => t.kind === "review")) {
+    warnings.push(error("review_segment_absent", null, "tasks", "plan has implement cards but no review card and no `review_verify: combined` — admit will hold this change at `missing: [review]` forever; add a review card or declare review_verify: combined"));
+  }
   return { ok: errors.length === 0, changeId, tasks: resolved, errors, warnings, reviewVerify, combined, explicit, combineReason: reason };
 }
 

@@ -130,3 +130,18 @@ test("1.1 legacy implement-gate fallback is unchanged when no combined card exis
   assert.equal(result.ok, true);
   assert.equal(result.verifySource, "implement-gate-detail");
 });
+
+test("review_segment_absent warns when implement exists without review and without combined", () => {
+  const plan = loadTaskPlan(planText([
+    { id: "1.1", kind: "implement", files: ["server/tide-task-plan.js"] },
+    { id: "2.1", kind: "verify" },
+  ]), { changeId: "demo" });
+  assert.ok((plan.warnings || []).some((w) => w.code === "review_segment_absent"),
+    `expected review_segment_absent warning, got ${JSON.stringify((plan.warnings || []).map((w) => w.code))}`);
+  // negative: a review card suppresses the warning
+  const withReview = loadTaskPlan(planText([
+    { id: "1.1", kind: "implement", files: ["server/tide-task-plan.js"] },
+    { id: "2.1", kind: "review" },
+  ]), { changeId: "demo" });
+  assert.ok(!(withReview.warnings || []).some((w) => w.code === "review_segment_absent"));
+});
