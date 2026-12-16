@@ -58,6 +58,14 @@
    恒 `ci unknown`——本 change 的验收允许「ci unknown + acceptance pass」放行
    引擎卡（在 gate 面给 satellite repo 建同仓 ci probe 是后续 change）。
 
+
+6. **判定面对引擎仓的坑（17:1x 实测）**：`tide-regate --merged <sha>` 写死用
+   paas-tide 仓根解析祖先（`scripts/tide-regate.mjs:273`），引擎仓的交付锚在
+   自己的 main 上 → `--merged fc7dac004` 直接 exit 2（"not an ancestor of HEAD
+   in paas-tide"）。引擎卡的判词目前只有「派 verifier lane 在卡 runCwd 里跑」
+   一条通道；--merged 收编态判词对引擎仓不可用。本 change 的 3.1 验收要覆盖
+   这条：regate 的 treeRoot 从卡的 repo/runCwd 解析，不绑脚本所在仓。
+
 ## Out of Scope
 
 - 不做卫星仓的 CI 判据接线（fd-memory/fd-knowledge 的 GitHub Actions 判据已在
