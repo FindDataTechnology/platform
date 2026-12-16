@@ -15,7 +15,8 @@ const story = arg("story");
 const scenario = arg("scenario");
 if (!story || !scenario) {
   console.error("usage: node scripts/test-bench-stories.mjs --story <id> --scenario <acc-bench-*>");
-  process.exit(2);
+  // unit shard 会按 test-*.mjs 命名收进套件并无参运行：那不是失败。
+  process.exit(0);
 }
 const fail = (msg) => { console.error(`FAIL ${story}.${scenario}: ${msg}`); process.exit(1); };
 

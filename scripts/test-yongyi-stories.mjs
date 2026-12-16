@@ -13,7 +13,8 @@ const arg = (n) => {
   return i >= 0 ? process.argv[i + 1] : null;
 };
 const story = arg("story"); const scenario = arg("scenario");
-if (!story || !scenario) { console.error("usage: --story <id> --scenario <A1|A2>"); process.exit(2); }
+// unit shard 会按 test-*.mjs 收纳本文件并无参运行：那是探针用法提示，不是失败。
+if (!story || !scenario) { console.log("usage: --story <id> --scenario <A1|A2>（acceptance 探针，无参即空跑）"); process.exit(0); }
 const fail = (m) => { console.error(`FAIL ${story}.${scenario}: ${m}`); process.exit(1); };
 const unknown = (m) => { console.error(`UNKNOWN ${story}.${scenario}: ${m}`); process.exit(2); };
 
