@@ -47,6 +47,7 @@ tasks:
     acceptance:
       - id: e2e-continuity
         kind: command-succeeds
-        command: bash -c 'echo "verify notes must record: edge 三条 REST 实测 + platform 滚 tag 期间知识面连续性" && npx openspec validate knowledge-standalone-deploy --strict'
+        command: >-
+          bash -c 'echo "verify notes must record: edge 三条 REST 实测 + platform 滚 tag 期间知识面连续性" && npx openspec validate knowledge-standalone-deploy --strict'
         note: "verify 岗实测记录 task_id 与两份时间戳证据进 notes/。"
     cls: env-gated
