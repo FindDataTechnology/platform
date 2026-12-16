@@ -1,0 +1,22 @@
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: knowledge-public-artifact-face
+    files: ["gateway/routes.js", "gateway/spawner/", "server/routes/knowledge.js", "gateway/routes.test.mjs"]
+    priority: 125
+    acceptance:
+      - id: gateway-forward-tests
+        kind: command-succeeds
+        command: node --test gateway/routes.test.mjs
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: knowledge-public-artifact-face
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: anonymous-get-bytes
+        kind: command-succeeds
+        command: bash -c 'curl -sf -o /dev/null https://platform.finddatatech.cloud/public/health && echo ok'
