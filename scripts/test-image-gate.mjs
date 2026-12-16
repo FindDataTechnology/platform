@@ -327,6 +327,27 @@ describe("imageSurfaceOf — final stage COPY sources", () => {
     assert.equal(ruleOf(result, "server/tide-gate.js"), "final-copy");
   });
 
+  test("a blank line inside a `\\` continuation is skipped, not the end of the instruction", () => {
+    // BuildKit skips empty continuation lines (with a warning) rather than
+    // ending the instruction there. Ending it drops every source on the lines
+    // after the blank — the first fragment has no positional pair and the
+    // remaining lines are not COPY instructions at all, so the surface silently
+    // empties and the image check never fires (the `--chown` trap in a
+    // whitespace costume).
+    const dockerfile = [
+      "FROM node:22-slim AS runtime",
+      "COPY --chown=node:node --from=builder \\",
+      "   ",
+      "  /app/server \\",
+      "  ./server",
+      "",
+    ].join("\n");
+    assert.deepEqual(finalCopySources(dockerfile), ["server"]);
+    const result = imageSurfaceOf({ changedFiles: ["server/tide-gate.js"], dockerfileText: dockerfile });
+    assert.equal(result.relevant, true);
+    assert.equal(ruleOf(result, "server/tide-gate.js"), "final-copy");
+  });
+
   test("final-stage ADD copies build-context sources like COPY, remote URLs stay outside", () => {
     // `ADD` is legal in the final stage and copies from the build context the
     // same way COPY does. Ignoring the verb left its sources invisible: a change
