@@ -8,6 +8,9 @@
 //   · slot injection: an optional withSlot(label, fn) so the caller can run
 //     inside the worker pool's FIFO/watchdog instead of a second scheduler.
 import { execFileSync } from "node:child_process";
+import { createRequire } from "node:module";
+
+const requireNode = createRequire(import.meta.url);
 import {
   getWaveLedger,
   getTask,
@@ -306,6 +309,33 @@ function unjudgeableGate(task, err) {
  */
 export async function gateProbesOf({ task, evidence, cwd, openspecRoot = null, ciVerdictFile = null, given = {}, acceptanceTreeDeclOf = null }) {
   const probes = { ...given };
+  // DEFAULT tree-declaration reader (2026-12-16): only the regate path used to
+  // pass this, so a LANE judgment never saw acceptance.yaml and the story-level
+  // dotted evidence (<storyId>.<scenarioId>) could never be produced — the
+  // blueprint board stayed verified=1/317 no matter how much green accumulated.
+  // Both callers share this default now; an explicit hook still wins.
+  if (typeof acceptanceTreeDeclOf !== "function" && cwd) {
+    acceptanceTreeDeclOf = (t) => {
+      const changeId = String(t?.changeId ?? "").trim();
+      if (!changeId) return null;
+      const fs = requireNode("node:fs");
+      const path = requireNode("node:path");
+      const { readAcceptanceDecl } = requireNode("../lib/story-evidence-decl.js");
+      const roots = [path.join(cwd, "openspec", "changes", changeId)];
+      const archiveDir = path.join(cwd, "openspec", "changes", "archive");
+      if (fs.existsSync(archiveDir)) {
+        for (const d of fs.readdirSync(archiveDir)) {
+          if (d.endsWith(`-${changeId}`)) roots.push(path.join(archiveDir, d));
+        }
+      }
+      for (const dir of roots) {
+        if (!fs.existsSync(dir)) continue;
+        const decl = readAcceptanceDecl(dir);
+        if (decl?.ok && Array.isArray(decl.scenarios) && decl.scenarios.length > 0) return decl.scenarios;
+      }
+      return null;
+    };
+  }
   if (typeof probes.acceptance !== "function") {
     try {
       // Lazy so a host that trimmed the evaluator still boots; a missing
