@@ -1,0 +1,20 @@
+# mobile-cloud-dev 证据声明（诚实口径 2026-12-17）：
+# - ios-sim A1/A2 除名：ios-macos-lane.yml 自述「simulator only, build+launch」，
+#   无 mp4/png artifact、无 simctl flow——那能力不存在；仅 A3（注释一致）可证。
+# - miniapp remote-devtools 除名：miniapp-ci.yml 是构建门，无 devtools 自动化。
+scenarios:
+  - story: us-mcd-ios-sim-evidence
+    scenario: A3
+    kind: command-succeeds
+    target: node scripts/test-mobile-cloud-dev-stories.mjs --story us-mcd-ios-sim-evidence --scenario A3
+    expect: "pass"
+  - story: us-mcd-android-cloud
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-mobile-cloud-dev-stories.mjs --story us-mcd-android-cloud --scenario A1
+    expect: "pass"
+  - story: us-mcd-android-cloud
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-mobile-cloud-dev-stories.mjs --story us-mcd-android-cloud --scenario A2
+    expect: "pass"

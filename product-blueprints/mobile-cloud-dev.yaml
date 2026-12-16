@@ -21,7 +21,7 @@
 #
 # 校验：node scripts/check-product-blueprint.mjs --strict product-blueprints/mobile-cloud-dev.yaml
 schema: product-blueprint/v1
-version: 1
+version: 2
 updated: 2026-12-16
 
 vision: >-
@@ -87,6 +87,9 @@ user_stories:
         when: 按本故事接线后复查
         then: 该 lane 注释与实际能力一致（要么真跑 flow，要么保持明说只 build+boot），不得留过期注释
 
+    links:
+      changes:
+        - mobile-cloud-dev-story-evidence
   - id: us-mcd-android-cloud
     title: Android 云端模拟器回归（公开仓 ubuntu KVM，免费）
     as_a: 开发者
@@ -104,6 +107,9 @@ user_stories:
         when: dispatch
         then: 明确报「硬件加速不可用」并红，不得以慢速软渲染静默跑完冒充绿
 
+    links:
+      changes:
+        - mobile-cloud-dev-story-evidence
   - id: us-mcd-miniapp-remote-devtools
     title: 小程序云端 devtools 远控（自有 Windows 主机 + automator wsEndpoint）
     as_a: 开发者
@@ -147,6 +153,9 @@ user_stories:
         then: 有一条对云端设备主机（proxy 或 ssh -L 路径）的真调用记录可复现；未实测 Windows 原生 host 前不得写进宣称面
 
 history:
+  - version: 2
+    date: '2026-12-17'
+    note: 两条故事挂 mobile-cloud-dev-story-evidence；仅 3 个场景真实可证（ios A3 注释一致 + android KVM 两场景）；ios mp4/simctl flow 与 miniapp devtools 自动化能力不存在，如实除名。
   - version: 1
     date: 2026-12-16
     note: 首版：基于 2026-12-16 一手调研（GitHub billing/KVM/Maestro/automator/agent-device/redroid）立项四条链——iOS 模拟器、Android KVM、小程序远控、agent 设备层；付费云真机明确出界。
