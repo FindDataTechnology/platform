@@ -35,6 +35,7 @@ import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { TASK_FIELDS } from "./tide-task-fields.js";
 import { imageSurfaceOf, imageTreeDigest, normalizeRepoPath } from "../scripts/lib/image-gate.mjs";
+import { branchPointProof, makeGitIsAncestor } from "./tide-snapshot-pin.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -470,7 +471,7 @@ export function buildCiNotApplicableProbe({
 // per workflow on its own).
 export const DEFAULT_CI_WORKFLOW = "CI";
 
-export function buildGithubCiProbe({ slug, sha, fallbackSha = null, workflow = DEFAULT_CI_WORKFLOW, gh = "gh", exec = null, repoRoot = DEFAULT_REPO_ROOT, git = "git", gitExec = execFileAsync } = {}) {
+export function buildGithubCiProbe({ slug, sha, fallbackSha = null, workflow = DEFAULT_CI_WORKFLOW, gh = "gh", exec = null, repoRoot = DEFAULT_REPO_ROOT, git = "git", gitExec = execFileAsync, isAncestor = null } = {}) {
   return async function githubCiProbe() {
     if (!slug || !sha) return { status: "unknown", reason: "repo slug or commit sha not provided for CI probe", resolvedVia: null };
     const run = exec ?? promisify(execFile);
@@ -560,6 +561,24 @@ export function buildGithubCiProbe({ slug, sha, fallbackSha = null, workflow = D
     // snapshot) instead — a green there means the code the task branched from
     // passed CI. Only a run we actually read becomes a verdict.
     if (mine.length === 0 && fallbackSha && String(fallbackSha) !== full) {
+      // gate-snapshot-pin-discipline R2: adopting the pushed base's run is the
+      // WEAK relation — PROVE base ≤ judged in the task repo first, then label
+      // it `branch_point`, never `covers`. Unrelated/unreadable stays unknown
+      // and names both shas (measured 2026-12-12: a green from an older tree).
+      const proof = branchPointProof({
+        baseSha: fallbackSha,
+        judgedSha: sha,
+        isAncestor: typeof isAncestor === "function" ? isAncestor : makeGitIsAncestor({ repo: repoRoot, git, exec: gitExec }),
+      });
+      if (proof.relation !== "branch_point") {
+        return {
+          status: "unknown",
+          reason: `pushed base ${String(fallbackSha).slice(0, 9)} cannot stand for judged ${String(sha).slice(0, 9)}: ${proof.reason}`,
+          relation: proof.relation,
+          base: String(fallbackSha),
+          judged: String(sha),
+        };
+      }
       const mappedFallback = mapThroughSnapshot(fallbackSha);
       const fallbackFull = mappedFallback ?? String(fallbackSha);
       try {
