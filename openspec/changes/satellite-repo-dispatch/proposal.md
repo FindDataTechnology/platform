@@ -44,6 +44,20 @@
 3. doubao harness 在这两个 TS/大文件仓上连续零交付（5 lane 全部短命退出），
    claude harness 重派后仍在观察——harness 选择按卡声明（tasks.yaml `harness:`）。
 
+
+## 补充实测（2026-12-16 15:0x，立项当天第二轮）
+
+4. **泵的双重接管通道**：除 pool 轮外，orphan 回收（drive 把 runner 死掉的 running
+   行打回 ready）同样会把引擎行拉回可派态。手动派发的引擎 change 必须全程有
+   lane 活着的守护（实践：engine-lane-guard.sh 90s 一拍，lane 死即 cancel 行），
+   在卫星仓派发落地前这是唯一防线。判活不能只看 `--changes`：doubao lane 是
+   `facet chat --work <worktree>` 形态，argv 里没有 change 名——按 `--work` 指向
+   的 worktree 名判活才是全覆盖（第一版 guard 就栽在这）。
+5. **引擎仓没有 CI 判据通道**：fd-memory/fd-knowledge 的 GitHub Actions 存在但
+   tide-run-backlog 的 ci probe 走的是 platform 公开仓快照语义，引擎卡的 gate
+   恒 `ci unknown`——本 change 的验收允许「ci unknown + acceptance pass」放行
+   引擎卡（在 gate 面给 satellite repo 建同仓 ci probe 是后续 change）。
+
 ## Out of Scope
 
 - 不做卫星仓的 CI 判据接线（fd-memory/fd-knowledge 的 GitHub Actions 判据已在
