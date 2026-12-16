@@ -1,0 +1,75 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: account-scoped-pack-install
+    harness: claude
+    files:
+      - db.js
+      - pack-store.js
+    acceptance:
+      - id: owner-table-and-migration
+        kind: command-succeeds
+        command: bash -c 'grep -q "pack_installs" db.js && node --test test/account-pack-install.test.mjs'
+        note: "注测：迁移后 builtin 全可见（负例：不因新表空而丢）；按 owner 查询隔离；唯一键幂等。"
+    cls: codeable
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: account-scoped-pack-install
+    needs: ["1.1"]
+    harness: claude
+    files:
+      - pack-store.js
+      - lib/pack-dashboard-spec.js
+      - test/account-pack-install.test.mjs
+    acceptance:
+      - id: rematerialize-from-db
+        kind: command-succeeds
+        command: node --test test/account-pack-install.test.mjs
+        note: "清空物化目录后按库重放：装集合文件级恢复（hash 对照）；换根目录结果等价（负例齐）。"
+    cls: codeable
+  - id: "2.1"
+    kind: implement
+    role: tide-implementer
+    change: account-scoped-pack-install
+    needs: ["1.2"]
+    harness: claude
+    files:
+      - server/routes/extensions.js
+      - server/routes/admin.js
+      - test/account-pack-install.test.mjs
+    acceptance:
+      - id: identity-scoped-writes
+        kind: command-succeeds
+        command: node --test test/account-pack-install.test.mjs
+        note: "真起 express：A 装 B 不可见；无身份被拒；admin 代装审计事件落库（三向断言）。"
+    cls: codeable
+  - id: "2.2"
+    kind: implement
+    role: tide-implementer
+    change: account-scoped-pack-install
+    needs: ["2.1"]
+    harness: claude
+    files:
+      - server/agent-session.js
+      - lib/full-mode-tool-scope.js
+      - test/account-pack-install.test.mjs
+    acceptance:
+      - id: session-assembly-by-identity
+        kind: command-succeeds
+        command: node --test test/account-pack-install.test.mjs
+        note: "会话装配纯函数注测：A 的工具面含其 pack 工具、B 不含（负例双测）；升级后工具面换代。"
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: account-scoped-pack-install
+    needs: ["2.2"]
+    files: []
+    acceptance:
+      - id: e2e-norebuild
+        kind: command-succeeds
+        command: npx openspec validate account-scoped-pack-install --strict
+        note: "verify 岗实测：镜像 tag 不变下 A 装/升级/卸载 + pod 重建状态保持；时间戳与 curl 原文进 notes/。"
+    cls: env-gated
