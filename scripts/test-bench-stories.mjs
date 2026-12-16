@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// lane-skip: parameterized probe — requires --story/--scenario; node --test counts a test-less file as failure, so the shard must not collect it (invoked by change acceptance.yaml)
 // bench 2 条 ready 故事的场景判据（openspec: bench-story-evidence）。
 // 证据源：web/public/domains.json 的 bench 条目 + market-catalog.json 的 law-bench。
 // 退出码：0=pass｜1=fail（具名）｜2=用法/读不出
