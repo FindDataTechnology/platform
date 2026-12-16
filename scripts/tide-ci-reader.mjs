@@ -21,14 +21,14 @@
 // 2 = could not judge (no snapshot, gh failure) — never a silent green.
 
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, realpathSync, writeFileSync, mkdirSync, rmSync, statSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { decideRerun, filterSnapshotRuns } from "./lib/ci-rerun.mjs";
-import { failingFilesFromLog, planJudgeFixes, renderJudgeFixFiles } from "./lib/judge-fix.mjs";
-import { configureWaveLedgerDb, getTask, listTaskEvents, recordTaskEvent } from "../lib/wave-ledger.js";
+import { classifySnapshot, cardVerdict } from "../lib/ci-tiering.mjs";
+import { planJudgeFixes, renderJudgeFixFiles } from "./lib/judge-fix.mjs";
 
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
@@ -36,289 +36,113 @@ const REPO_SLUG = "FindDataTechnology/platform";
 const STATE = path.join(os.homedir(), ".facet", "ci-reader-state.json");
 const DB = process.env.TIDE_DB || path.join(os.homedir(), ".facet", "tide.db");
 
-/**
- * judgeTreeOf — pick the right tree for batch re-judge (tide-reader-judge-right-tree)
- *
- * Three mutually exclusive scenarios (per spec):
- * 1. Lane worktree reachable & delivery commit in lane HEAD ancestry → "worktree" mode
- * 2. Lane gone but delivery commit in main HEAD ancestry → "merged" mode (mergedSha = card's delivery commit)
- * 3. Both unreachable → "unknown" (MUST NOT block)
- *
- * Pure read-only: no writes, no process.exit. `repoRoot` is injectable for tests.
- */
-export function lanePathOf(task) {
-  // NOT task.repo: runCwd is a dispatch record (server/tide-task-card.js), and
-  // env-round child cards record `runCwd: child.repo` — the BASE checkout. A
-  // base checkout judged as "lane" runs acceptance on the shared tree (real
-  // shape on 54 live cards, 2026-12-14). Lane = recorded runCwd only.
-  return task?.runCwd ?? task?.card?.runCwd ?? task?.card?.source?.tide?.runCwd ?? null;
-}
-
-function sameDir(a, b) {
-  if (!a || !b) return false;
-  try { return realpathSync(a) === realpathSync(b); } catch { return false; }
-}
-
-/** The lane worktree for a card, or null when the recorded cwd is the card's
- * own base checkout (task.repo) — that is never a lane. */
-function laneFor(task) {
-  const p = lanePathOf(task);
-  if (!p || !existsSync(p)) return null;
-  if (sameDir(p, task?.repo)) return null;
-  return p;
-}
-
-export function judgeTreeOf(task, deliverySha, { repoRoot = REPO } = {}) {
-  if (!deliverySha) {
-    return { mode: "unknown", reason: "no_delivery_sha" };
-  }
-
-  // 1. Main tree FIRST when it carries the delivery (2026-12-15, measured:
-  // 127 judgeable cards, 8 minutes, only 3 settled — the lane-first order sent
-  // every collected card to its live lane branch, whose HEAD has NO CI run, so
-  // every rejudge answered ci=unknown forever while the green snapshot covered
-  // the same delivery in main). Main-first is strictly better whenever both
-  // have it: acceptance anchors at the delivery sha (stable), CI is real.
-  //
-  // Judge against gitee/main BEFORE local HEAD (2026-12-15 21:15 实测死锁):
-  // resolveDeliverySha 的基线锚来自 `git log gitee/main`，而 reader 所在的
-  // 检出 HEAD 是 integrate/tide（落后 gitee/main 数十提交）——对着 HEAD 判
-  // ancestor 永远 false，整条 change 的卡全部 judge_tree_unreachable，
-  // ci 面永远 unknown。快照由 gitee/main 生成，gitee/main 才是覆盖交付的那棵树。
-  for (const ref of ["gitee/main", "HEAD"]) {
-    try {
-      execFileSync("git", ["-C", repoRoot, "merge-base", "--is-ancestor", deliverySha, ref], { stdio: "ignore", timeout: 10_000 });
-      return { mode: "merged", mergedSha: deliverySha, reason: ref === "HEAD" ? "delivery_in_main_head" : "delivery_in_main_ref" };
-    } catch {
-      // deliverySha not in this ref's history — try the next one
-    }
-  }
-
-  // 2. Lane worktree fallback: delivery exists only on the lane branch (pool
-  // 1.5 semantics — judge the tree the work lives in, never the plan commit).
-  const wtPath = laneFor(task);
-  if (wtPath) {
-    try {
-      const wtHead = execFileSync("git", ["-C", wtPath, "rev-parse", "HEAD"], { encoding: "utf8", timeout: 10_000 }).trim();
-      try {
-        execFileSync("git", ["-C", wtPath, "merge-base", "--is-ancestor", deliverySha, wtHead], { stdio: "ignore", timeout: 10_000 });
-        return { mode: "worktree", worktreePath: wtPath, reason: "delivery_in_lane_head" };
-      } catch {
-        // deliverySha not in worktree history, fall through
-      }
-    } catch {
-      // worktree not accessible, fall through
-    }
-  }
-
-  // 3. Neither reachable
-  return { mode: "unknown", reason: "judge_tree_unreachable" };
-}
-
-/**
- * verdictFromOutput — parse regate's `→ verdict <word>` line (Scenario 3: 真欠账照常红).
- *
- * The batch reader judges the verdict from regate's stdout; a red lane on the
- * right tree must surface as `block` with the failing assertion text intact —
- * never degrade to unknown because the verdict line was missed.
- */
-export function verdictFromOutput(out, fallback = "?") {
-  return /→ verdict (\w+)/.exec(out)?.[1] ?? fallback;
-}
-
-/**
- * resolveDeliverySha — the delivery commit for a ready card.
- *
- * The ledger has no producer for card.source.tide.deliverySha (checked 2026-12-14
- * across lib/ and scripts/), but lib/delivery-push.js records every pushed
- * deliverable as a `task.delivery_pushed` event ({branch, sha, remote} — 35 live
- * rows on 2026-12-15). Consume that record: without it, a lane-reclaimed card
- * that DID merge resolves to null and Scenario 2 (merged mode) can never fire
- * on real data. A live lane HEAD still wins — that is the tree to judge on.
- */
-export function resolveDeliverySha(task, { readEvents = listTaskEvents } = {}) {
-  const explicit = task?.card?.source?.tide?.deliverySha;
-  if (explicit) return explicit;
-  const id = task?.taskId ?? task?.task_id;
-  // Ledger record first when it exists (a pushed-deliverable sha is the
-  // collector's own anchor).
-  if (id) {
-    try {
-      // 2026-12-16 09:00：git message 锚已在 gitee/main 时优先于 delivery_pushed。
-      // 实测 bl-platform-data-migration-cheap5--review-verify：pushed sha
-      // 9694803fe5 在 lane 分支（前滚失败），而 collect 提交 022e8b662 在 main
-      // ——先读 pushed 让这张卡永久 waiting。交付的最终事实=它在 main，
-      // 推送记录只是路径之一。
-      const mainAnchor = (() => {
-        try {
-          // 两级 grep：精确 taskId → change 级（legacy 卡/合并卡的交付提交
-          // 署名是 tide(bl-<change>) 或 tide(bl-<change>--<n>)，review/verify
-          // 段卡自己没有提交）。2026-12-16 09:05 实测 edge-caddy 的 review 卡
-          // 就是这种：交付提交 92249eb30 署的是 change 级名。
-          const changeId = task?.changeId ?? task?.change_id ?? null;
-          const greps = [`tide(${id})`, ...(changeId ? [`tide(bl-${changeId}`] : [])];
-          for (const g of greps) {
-            const out2 = execFileSync("git", ["-C", scriptRepo(), "log", "gitee/main", "--format=%H", "--grep", g, "-1"], { encoding: "utf8", timeout: 15_000 }).trim();
-            if (!out2) continue;
-            const first = out2.split("\n")[0];
-            try { execFileSync("git", ["-C", scriptRepo(), "merge-base", "--is-ancestor", first, "gitee/main"], { stdio: "ignore", timeout: 10_000 }); return first; } catch { /* keep looking */ }
-          }
-          return null;
-        } catch { return null; }
-      })();
-      if (mainAnchor) return mainAnchor;
-      const pushed = readEvents(id).filter((e) => e.kind === "task.delivery_pushed" && e.detail?.sha);
-      if (pushed.length) return pushed[pushed.length - 1].detail.sha;
-    } catch {
-      // ledger unreadable → fall through to git, never throw
-    }
-  }
-  // Git-message anchor BEFORE the live lane HEAD (2026-12-15, measured: ACP
-  // 2.1/3.1 + dashboard 1.1 delivered and collected on main, yet the reader
-  // judged their LIVE lane branches — lane HEAD is usually AHEAD of the
-  // delivery commit, CI never ran on it, so every rejudge answered ci=unknown
-  // forever). Collectors commit as `tide(<taskId>)`; the commit it names is
-  // the CI-covered anchor.
-  if (id) {
-    try {
-      const out = execFileSync("git", ["-C", scriptRepo(), "log", "gitee/main", "--format=%H", "--grep", `tide(${id})`, "-1"], { encoding: "utf8", timeout: 15_000 }).trim();
-      if (out) return out.split("\n")[0];
-    } catch { /* no git reading → next fallback */ }
-  }
-  // 白名单文件锚（2026-12-16 18:00 六域卡死实测）：交付可能由「change 之外」
-  // 的提交（人直接写的判据脚本/link/蓝图 bump，署名不带 tide(...)）落在 main，
-  // lane 回合因无事可做空转退出 → 无 delivery_pushed、无 tide(...) 提交 →
-  // 前四个锚全空、卡永久 no_delivery_sha。这类交付的事实是「main 上触及该
-  // change 白名单文件的最新提交」。白名单为空（review/verify 卡）不适用——
-  // 那类卡仍走 change 级锚。
-  const files = (task?.card?.source?.tide?.fileWhitelist ?? task?.card?.source?.tide?.files ?? [])
-    .filter((f) => typeof f === "string" && f.trim() && !f.endsWith("/"));
-  if (files.length) {
-    try {
-      const out = execFileSync("git", ["-C", scriptRepo(), "log", "gitee/main", "--format=%H", "-1", "--", ...files], { encoding: "utf8", timeout: 20_000 }).trim();
-      if (out) return out.split("\n")[0];
-    } catch { /* fall through to null */ }
-  }
-
-  // Live lane HEAD: last resort for a working lane with no delivery record at
-  // all (pre-collect). CI on a lane HEAD is rarely available — callers treat
-  // that as unknown, honestly.
-  const wtPath = laneFor(task);
-  if (wtPath) {
-    try {
-      const head = execFileSync("git", ["-C", wtPath, "rev-parse", "HEAD"], { encoding: "utf8", timeout: 10_000 }).trim();
-      if (head) return head;
-    } catch {
-      // lane unreadable → fall through
-    }
-  }
-  // Change-level fallback for file-less verify/review cards (tasks.yaml files:
-  // []): their evidence is the change's implement deliveries, not a commit of
-  // their own. Anchor at any commit naming the change (collect commits carry
-  // `tide(bl-<changeId>--<n>)`).
-  const changeId = task?.changeId ?? task?.change_id ?? null;
-  if (changeId) {
-    try {
-      const out = execFileSync("git", ["-C", scriptRepo(), "log", "gitee/main", "--format=%H", "--grep", `tide(bl-${changeId}`, "-1"], { encoding: "utf8", timeout: 15_000 }).trim();
-      if (out) return out.split("\n")[0];
-    } catch { /* still unknown — the caller records ci_reader_unknown honestly */ }
-  }
-  return null; // unknown, never block
-}
-
-/** The public-snapshot repo this reader runs from (scripts/ lives at the root). */
-function scriptRepo() {
-  return new URL("..", import.meta.url).pathname;
-}
-
-/**
- * noteUnknown — spec: unknown MUST leave a `task.ci_reader_unknown` ledger event
- * (audit trail) and MUST NOT block. Best effort: an unreadable ledger must never
- * kill the reader.
- */
-export function noteUnknown(taskId, tree, snapshot, { record = recordTaskEvent } = {}) {
-  try {
-    record(taskId, "task.ci_reader_unknown", { detail: { reason: tree.reason, snapshot }, now: Date.now() });
-  } catch { /* best effort */ }
-}
-
-function defaultRegate(args) {
-  return execFileSync(process.execPath, args, { encoding: "utf8", timeout: 180_000 });
-}
-
-/**
- * handleReadyCard — one re-judge step: pick the tree, then run regate on it.
- * Worktree mode: no --merged/--ci-snapshot (regate judges the lane's own HEAD;
- * --ci-snapshot without --merged is a hard error in tide-regate). Merged mode:
- * anchor acceptance at the card's delivery commit + the snapshot. A red run's
- * verdict line is surfaced verbatim (Scenario 3). I/O injectable for tests.
- */
-export function handleReadyCard(task, snapshot, {
-  db = DB,
-  repoRoot = REPO,
-  runRegate = defaultRegate,
-  note = noteUnknown,
-} = {}) {
-  const id = task?.taskId ?? task?.task_id;
-  const tree = judgeTreeOf(task, resolveDeliverySha(task), { repoRoot });
-  if (tree.mode === "unknown") {
-    note(id, tree, snapshot);
-    return { tree, verdict: null, failed: false };
-  }
-  const regate = path.join(REPO, "scripts", "tide-regate.mjs");
-  const args = tree.mode === "worktree"
-    ? [regate, id, "--role", "verifier", "--db", db]
-    : [regate, id, "--merged", tree.mergedSha, "--ci-snapshot", snapshot, "--role", "verifier", "--db", db];
-  try {
-    return { tree, verdict: verdictFromOutput(runRegate(args)), failed: false };
-  } catch (err) {
-    return { tree, verdict: verdictFromOutput(`${err?.stdout ?? ""}${err?.stderr ?? ""}`, `exit ${err?.status}`), failed: true };
-  }
-}
-
 const has = (n) => process.argv.includes(`--${n}`);
 const dryRun = has("dry-run");
 const asJson = has("json");
+
+// ── snapshot tiering (change tide-ci-snapshot-tiering) ──────────────────────
+// One product workflow's red must not freeze cards whose delivery never
+// touched that product's build surface. Pure so the judge can be tested
+// without gh / sqlite; main() feeds it the same check-runs the reader already
+// fetches.
+const statusOf = (run) => run.status !== "completed" ? "pending"
+  : ["success", "skipped", "neutral", "cancelled"].includes(run.conclusion) ? "green" : "red";
+
+export function workflowKeyOf(run) {
+  const fromPath = run.path ? path.posix.basename(run.path).replace(/\.ya?ml$/, "") : null;
+  const raw = (fromPath || run.workflowName || run.name || "").trim();
+  if (/^ci$/i.test(raw)) return "ci.yml";
+  return raw.toLowerCase() || "unknown";
+}
+
+export function snapshotTierOf(checks) {
+  const byWorkflow = new Map();
+  for (const run of checks?.runs ?? []) {
+    const key = workflowKeyOf(run);
+    const status = statusOf(run);
+    const prev = byWorkflow.get(key);
+    if (!prev || status === "red" || (status === "pending" && prev !== "red")) byWorkflow.set(key, status);
+  }
+  return classifySnapshot([...byWorkflow].map(([workflowName, status]) => ({
+    workflowName,
+    conclusion: status === "green" ? "success" : status === "red" ? "failure" : "pending",
+  })));
+}
+
+export function quickGreenOf(checks, changedFiles) {
+  const tier = snapshotTierOf(checks);
+  const { verdict, relevanceUnknown } = cardVerdict(tier, { changedFiles });
+  return { ...tier, verdict, green: verdict === "green", relevanceUnknown };
+}
+
+export function parseChangedFiles(output) {
+  return String(output ?? "").split("\n").map((l) => l.trim()).filter(Boolean);
+}
+
+// Delivery diff of the collected commit. `git show --name-only` is the same
+// source the plan's file-whitelist judge reads; empty output means relevance
+// is genuinely unknown (fail-open, counted in ci_red detail).
+export function changedFilesOf(sha) {
+  if (!sha) return [];
+  try {
+    return parseChangedFiles(execFileSync("git", ["-C", REPO, "show", "--name-only", "--format=", sha], { encoding: "utf8", timeout: 20_000 }));
+  } catch { return []; }
+}
+
+// The collected commit is only a proxy: when the newest change-dir commit is
+// a verifier-note/spec commit (measured 2026-12-14: 7/89 active changes) its
+// own diff is change-dir-only, and an app card would read as "delivery never
+// touched app/**" → cleared while app-build is red. Widen such a read to the
+// card's collected range (base_sha..mergedSha — the same range tide-regate's
+// file-whitelist probe reads); a normal delivery diff stays as-is so peers'
+// merged work never leaks into relevance. No base / no range → the narrow
+// read, i.e. fail-open and counted.
+export function deliveredFilesOf(task, mergedSha) {
+  if (!mergedSha) return [];
+  const own = changedFilesOf(mergedSha);
+  const changeDir = task?.change_id ? `openspec/changes/${task.change_id}/` : null;
+  if (own.length > 0 && !(changeDir && own.every((f) => f.startsWith(changeDir)))) return own;
+  const base = task?.base_sha ?? null;
+  if (base) {
+    try {
+      const range = parseChangedFiles(execFileSync("git", ["-C", REPO, "diff", "--name-only", base, mergedSha, "--"], { encoding: "utf8", timeout: 20_000, stdio: ["pipe", "pipe", "pipe"] }));
+      if (range.length > 0) return range;
+    } catch { /* base not in this clone: keep the narrow read */ }
+  }
+  return own;
+}
+
+export function ciRedDetailOf(snapshot, checks, tier, verdicts = []) {
+  return {
+    snapshot: snapshot.sha,
+    failed: (checks.failed ?? []).map((f) => `${f.name}:${f.conclusion}`),
+    gateTier: tier.gateTier,
+    productTier: tier.productTier,
+    relevance_unknown: verdicts.filter((v) => v.relevanceUnknown).length,
+  };
+}
 
 function gh(args, timeout = 60_000) {
   return execFileSync("gh", args, { encoding: "utf8", timeout, maxBuffer: 32 << 20 }).trim();
 }
 
-/** The snapshots, newest first, that this reader may judge with (cap 6). */
-function recentSnapshots(max = 6) {
+function newestSnapshot() {
+  // Commit messages carry the gitee base: "snapshot: paas gitee/main <sha> — …"
   const out = gh(["api", `repos/${REPO_SLUG}/commits?per_page=20`, "--jq", '.[] | "\\(.sha)\\t\\(.commit.message | split("\\n")[0])"']);
-  const snaps = [];
   for (const line of out.split("\n")) {
     const [sha, msg] = line.split("\t");
     if (!sha) continue;
+    // Two message formats exist: the mirror's own "snapshot: paas gitee/main
+    // <sha> — …" and the release repo's "Platform v1.x.y — … (snapshot of
+    // gitee/main <sha>)". The second shipped without this reader noticing
+    // (2026-12-12: reader went blind, CI green never regated). Match either.
     const m = /^snapshot: paas gitee\/main ([0-9a-f]{7,40})/.exec(msg ?? "")
       ?? /\(snapshot of gitee\/main ([0-9a-f]{7,40})\)/.exec(msg ?? "");
     if (/^snapshot: paas gitee\/main /.test(msg ?? "") || m) {
-      snaps.push({ sha, giteeBase: m?.[1] ?? null, message: msg });
-      if (snaps.length >= max) break;
+      return { sha, giteeBase: m?.[1] ?? null, message: msg };
     }
   }
-  return snaps;
-}
-
-/**
- * Pick the judge snapshot: the newest FULLY GREEN snapshot among the recent
- * ones, else the newest snapshot (so red handling / rerun guard still runs on
- * it). 2026-12-15 实测（用户「还是太慢了」）：只认最新快照时，一个 40 分钟
- * 的 iOS 模拟器 lane（product-tier、与大多数交付文件面不相交）会把全部
- * 判词冻结一整轮；而上一轮的绿快照在 gitee 基线里就覆盖了这些交付——
- * 「它的 CI 绿」对基线以下的每个 collection sha 都成立（regate 的
- * --ci-snapshot 语义原文）。取最近绿快照是同一判据的更早锚点，不是放松。
- */
-export function chooseJudgeSnapshot(snaps) {
-  if (!snaps.length) return { snap: null, greenIdx: -1, probed: [] };
-  const probed = [];
-  for (let i = 0; i < snaps.length; i++) {
-    const checks = checkRunsOf(snaps[i].sha);
-    probed.push({ ...snaps[i], checks });
-    if (checks.green) return { snap: probed[i], greenIdx: i, probed };
-  }
-  return { snap: probed[0], greenIdx: -1, probed };
+  return null;
 }
 
 function checkRunsOf(sha) {
@@ -343,16 +167,21 @@ function checkRunsOf(sha) {
   // (CI/lint/e2e/image) was green. Only runs whose workflow was triggered by
   // the snapshot PUSH itself judge the snapshot. Runs whose event we cannot
   // resolve default to included (fail-closed: never silently narrow the judge).
-  const eventByRun = new Map();
-  const eventOf = (runId) => {
-    if (eventByRun.has(runId)) return eventByRun.get(runId);
-    let ev = null;
-    try { ev = JSON.parse(gh(["api", `repos/${REPO_SLUG}/actions/runs/${runId}`, "--jq", '{event: .event}']))?.event ?? null; }
-    catch { ev = null; }
-    eventByRun.set(runId, ev);
-    return ev;
+  const metaByRun = new Map();
+  const metaOf = (runId) => {
+    if (metaByRun.has(runId)) return metaByRun.get(runId);
+    let meta = null;
+    try { meta = JSON.parse(gh(["api", `repos/${REPO_SLUG}/actions/runs/${runId}`, "--jq", '{event: .event, name: .name, path: .path}'])); }
+    catch { meta = null; }
+    metaByRun.set(runId, meta);
+    return meta;
   };
-  const triggered = runs.map((r) => ({ ...r, event: r.runId ? eventOf(r.runId) : null }));
+  const triggered = runs.map((r) => ({
+    ...r,
+    event: r.runId ? metaOf(r.runId)?.event ?? null : null,
+    workflowName: r.runId ? metaOf(r.runId)?.name ?? null : null,
+    path: r.runId ? metaOf(r.runId)?.path ?? null : null,
+  }));
   const judged = filterSnapshotRuns(triggered);
   // No check-runs registered yet for this commit (snapshot too new).
   // Wait for the next reader round instead of judging "not green" and
@@ -390,7 +219,7 @@ export function judgeableTaskIds(db) {
     // Cards missing anything besides ci stay out: those need rework, not a
     // re-judge.
     const ciOnlyBlocked = db.prepare(`
-      SELECT t.task_id, t.change_id FROM task_ledger t
+      SELECT t.* FROM task_ledger t
       JOIN task_events e ON e.id = (
         SELECT MAX(e2.id) FROM task_events e2 WHERE e2.task_id = t.task_id AND e2.kind = 'task.gate'
       )
@@ -402,35 +231,14 @@ export function judgeableTaskIds(db) {
     // closed wave is never run again — so a queued row with a ci-only wait is
     // a permanent black hole no reader ever visits. Their wait is the same
     // external fact a green snapshot supplies; re-judging settles them done.
-    // A queued row whose LATEST GATE says ci-only-unknown is a ci-wait no matter
-    // what other events followed: measured 2026-12-14 22:53 (escalation 1.1) —
-    // skip_ci_pending at 22:52 was followed by merge_admission writes, so
-    // "latest event = skip_ci_pending" missed it and the black hole reopened in
-    // a new shape. The gate is the judge; the trail order is noise.
     const ciWaitQueued = db.prepare(`
-      SELECT t.task_id, t.change_id FROM task_ledger t
+      SELECT t.* FROM task_ledger t
       JOIN task_events e ON e.id = (
-        SELECT MAX(e2.id) FROM task_events e2 WHERE e2.task_id = t.task_id AND e2.kind IN ('task.gate', 'task.gate_unknown')
+        SELECT MAX(e2.id) FROM task_events e2 WHERE e2.task_id = t.task_id
       )
-      WHERE t.status = 'queued' AND json_extract(e.detail, '$.missing') = '["ci"]'
+      WHERE t.status = 'queued' AND e.kind = 'task.skip_ci_pending'
     `).all();
-    // STALE-VERDICT blocked rows join with a cap (2026-12-15, measured: 2 of 3
-    // sampled blocked cards with "acceptance" in missing re-judged to PASS on
-    // the spot — their block verdicts were frozen old judgements, and the
-    // exact-match ci face never revisits them; downstream needs chains stay
-    // queued behind these zombies). Age past 30min + newest-first, capped at
-    // 10 per pass: a bounded self-heal, not a re-judge storm.
-    const staleBlocked = db.prepare(`
-      SELECT t.task_id, t.change_id FROM task_ledger t
-      JOIN task_events e ON e.id = (
-        SELECT MAX(e2.id) FROM task_events e2 WHERE e2.task_id = t.task_id AND e2.kind = 'task.gate'
-      )
-      WHERE t.status = 'blocked'
-        AND json_extract(e.detail, '$.missing') != '["ci"]'
-        AND e.at < ?
-      ORDER BY e.at ASC LIMIT 10
-    `).all(Date.now() - 30 * 60 * 1000);
-    return [...db.prepare("SELECT task_id, change_id FROM task_ledger WHERE status = 'ready'").all(), ...ciOnlyBlocked, ...ciWaitQueued, ...staleBlocked];
+    return [...db.prepare("SELECT * FROM task_ledger WHERE status = 'ready'").all(), ...ciOnlyBlocked, ...ciWaitQueued];
 }
 
 function readyTasks() {
@@ -442,16 +250,14 @@ function readyTasks() {
   } finally { db.close(); }
 }
 
-function recordCiRed(tasks, snapshot) {
+function recordCiRed(tasks, detail) {
   if (!existsSync(DB) || tasks.length === 0) return;
   const Database = require("better-sqlite3");
   const db = new Database(DB);
   try {
     const now = Date.now();
     const ins = db.prepare("INSERT INTO task_events(task_id, kind, detail, at) VALUES(?, 'task.ci_red', ?, ?)");
-    for (const t of tasks) {
-      ins.run(t.task_id, JSON.stringify({ snapshot: snapshot.sha, failed: snapshot.failed.map((f) => `${f.name}:${f.conclusion}`) }), now);
-    }
+    for (const t of tasks) ins.run(t.task_id, JSON.stringify(detail), now);
   } finally { db.close(); }
 }
 
@@ -509,28 +315,6 @@ function fileJudgeFixes(checks, snap) {
       if (m) openTwinRunIds.set(cid, m[1]);
     } catch { /* no proposal: twin keeps blocking (fail-closed) */ }
   }
-  // 12-16：立案证据从「哪个 workflow 红了」下钻到「哪些测试文件红了」。修复卡
-  // 此前只有粗面白名单，实施者第一回合全靠探索（实测一晚 4 个红文件、3 张
-  // fix-ci 卡 verify blocked 无一命中）。日志在 completed 的 job 上，best-effort：
-  // 拉不到就退回原行为，绝不让提取失败挡住立案。
-  for (const entry of byRun.values()) {
-    if (!entry.runId) continue;
-    const files = new Set();
-    let jobsMeta = [];
-    try {
-      jobsMeta = JSON.parse(gh(["api", `repos/${REPO_SLUG}/actions/runs/${entry.runId}/jobs?per_page=40`, "--jq",
-        '[.jobs[] | select(.conclusion=="failure") | {id: .databaseId, name: .name}]']));
-    } catch { /* jobs list unavailable — fall back to coarse */ }
-    for (const job of Array.isArray(jobsMeta) ? jobsMeta : []) {
-      try {
-        const log = execFileSync("gh", ["api", `repos/${REPO_SLUG}/actions/jobs/${job.id}/logs`], {
-          encoding: "utf8", timeout: 120_000, maxBuffer: 64 << 20,
-        });
-        for (const f of failingFilesFromLog(log)) files.add(f);
-      } catch { /* one job's log unavailable — keep what we have */ }
-    }
-    if (files.size) entry.failingFiles = [...files].sort();
-  }
   const planned = planJudgeFixes([...byRun.values()], { existingChangeIds, archivedChangeIds, openTwinRunIds });
   const filed = [];
   for (const fix of planned) {
@@ -561,21 +345,22 @@ function fileJudgeFixes(checks, snap) {
   return filed;
 }
 
+function mergedShaOf(t) {
+  if (!t.change_id) return null;
+  let mergedSha = null;
+  try {
+    mergedSha = execFileSync("git", ["-C", REPO, "log", "--format=%H", "-1", "HEAD", "--", `openspec/changes/${t.change_id}/`], { encoding: "utf8", timeout: 20_000 }).trim();
+  } catch { /* no collection path: judge in worktree mode */ }
+  return /^[0-9a-f]{40}$/.test(mergedSha ?? "") ? mergedSha : null;
+}
+
 function main() {
-  const snaps = recentSnapshots();
-  if (!snaps.length) {
+  const snap = newestSnapshot();
+  if (!snap) {
     console.error("tide-ci-reader: no snapshot commit found on the public mirror — cannot judge");
     return 2;
   }
-  const picked = chooseJudgeSnapshot(snaps);
-  const snap = picked.snap;
-  const checks = picked.snap.checks;
-  if (picked.greenIdx > 0) {
-    // Visible on purpose: judging an older green snapshot while newer ones are
-    // red/pending is the acceleration — the green one still covers every
-    // delivery in its gitee base (regate --ci-snapshot semantics).
-    console.log(`judge snapshot ${snap.sha.slice(0, 9)} is ${picked.greenIdx} position(s) behind the newest — newer snapshots are red/pending, their verdicts don't cover these cards`);
-  }
+  const checks = checkRunsOf(snap.sha);
   if (asJson) {
     process.stdout.write(JSON.stringify({ snapshot: snap, checks: { total: checks.total, pending: checks.pending.length, failed: checks.failed.length, green: checks.green } }, null, 2) + "\n");
   } else {
@@ -585,6 +370,12 @@ function main() {
   if (checks.notReady) return 0; // no check-runs registered yet; wait for next round
   const state = readState();
   const ready = readyTasks();
+  const tier = snapshotTierOf(checks);
+  const verdicts = ready.map((t) => {
+    const mergedSha = mergedShaOf(t);
+    return { task: t, mergedSha, ...quickGreenOf(checks, deliveredFilesOf(t, mergedSha)) };
+  });
+  const redDetail = ciRedDetailOf(snap, checks, tier, verdicts);
   if (!checks.green) {
     // Rerun guard: before judging red, check if any failing run qualifies for a first-attempt rerun.
     const rerunDecision = decideRerun({ runs: checks.runs, seen: state.processed });
@@ -608,42 +399,47 @@ function main() {
       return 0; // snapshot is waiting for rerun; do not judge red this round
     }
 
-    if (state.processed.includes(`red:${snap.sha}`)) {
-      if (!has("json")) console.log("✗ snapshot red (already reported) — not writing again");
+    // Gate tier is the common floor: its red blocks every card, unchanged.
+    if (tier.gateTier === "red") {
+      if (state.processed.includes(`red:${snap.sha}`)) {
+        if (!has("json")) console.log("✗ snapshot red (already reported) — not writing again");
+        return 1;
+      }
+      if (!has("json")) {
+        console.error(`✗ snapshot red — ${checks.failed.length} failing workflow(s):`);
+        for (const f of checks.failed) console.error(`  · ${f.name}: ${f.conclusion}`);
+        console.error("  (recorded as task.ci_red on every ready card; the next green snapshot will re-judge them)");
+      }
+      // The judge's own repair is a work item (12-13): rerun budget is spent and
+      // the snapshot still stands red → file fix-ci-<workflow>-<date> changes.
+      const filedFixes = fileJudgeFixes(checks, snap);
+      if (filedFixes.length && !has("json")) {
+        for (const fx of filedFixes) console.log(`  🛠 filed ${fx.changeId}${fx.dryRun ? " (dry-run)" : ""} — the pump will ignite it`);
+      }
+      if (!dryRun) {
+        // failed lives on CHECKS, not the snapshot object (12-13: passing `snap`
+        // made every red tick die here before writing any ci_red — 0 events ever).
+        recordCiRed(ready, redDetail);
+        state.processed.push(`red:${snap.sha}`);
+        state.processed = state.processed.slice(-100);
+        state.lastProcessed = { sha: snap.sha, at: Date.now(), conclusion: "red-reported" };
+        writeState(state);
+      }
       return 1;
     }
-    if (!has("json")) {
-      console.error(`✗ snapshot red — ${checks.failed.length} failing workflow(s):`);
-      for (const f of checks.failed) console.error(`  · ${f.name}: ${f.conclusion}`);
-      console.error("  (recorded as task.ci_red on every ready card; the next green snapshot will re-judge them)");
-    }
-    // The judge's own repair is a work item (12-13): rerun budget is spent and
-    // the snapshot still stands red → file fix-ci-<workflow>-<date> changes.
+
+    // Product-tier red: the snapshot stays visible (red workflows/jobs named in
+    // every ci_red detail, plus relevance_unknown count) but only cards whose
+    // delivery touches that product are held back. Others are judged below.
     const filedFixes = fileJudgeFixes(checks, snap);
     if (filedFixes.length && !has("json")) {
       for (const fx of filedFixes) console.log(`  🛠 filed ${fx.changeId}${fx.dryRun ? " (dry-run)" : ""} — the pump will ignite it`);
     }
-    if (!dryRun) {
-      // failed lives on CHECKS, not the snapshot object (12-13: passing `snap`
-      // made every red tick die here before writing any ci_red — 0 events ever).
-      recordCiRed(ready, { sha: snap.sha, failed: checks.failed });
-      state.processed.push(`red:${snap.sha}`);
-      state.processed = state.processed.slice(-100);
-      state.lastProcessed = { sha: snap.sha, at: Date.now(), conclusion: "red-reported" };
-      writeState(state);
-    }
-    return 1;
+    if (!dryRun) recordCiRed(ready, redDetail);
+    if (!has("json")) console.error(`✗ product tier red — ${checks.failed.length} failing workflow(s); tiered cards still re-judged`);
   }
-  // 2026-12-16 08:05 修：processed 曾是「快照 sha 已判」——一轮只轮到 17 张就把
-  // 整个快照标记完成，剩 74 张 ready 卡永久停在 ["ci"]（实测 08:03：最新绿快照
-  // 34bd7a6 已 processed，74 张 ready 全是纯 ci 缺项，再没有任何轮会判它们）。
-  // 判据改为「快照 sha 已完整判过」：只有当 processed 里带 `<sha>:done` 标记
-  // （那一轮把当时能看到的所有 ready 卡都判完了）才跳过；否则同一快照继续判
-  // 下一批。单轮上限 TIDE_READER_BATCH（缺省 40）防止一拍过载。
-  const batchCap = Math.max(1, Number(process.env.TIDE_READER_BATCH || 40));
-  const judgedAll = state.processed.includes(`${snap.sha}:done`);
-  if (judgedAll) {
-    if (!has("json")) console.log("✓ snapshot green (already fully judged) — nothing to do");
+  if (state.processed.includes(snap.sha)) {
+    if (!has("json")) console.log("✓ snapshot green (already processed) — nothing to do");
     return 0;
   }
   if (ready.length === 0) {
@@ -655,98 +451,45 @@ function main() {
     console.log(`(dry-run) would re-judge ${ready.length} ready card(s) with --ci-snapshot ${snap.sha.slice(0, 9)}`);
     return 0;
   }
-  // Configure wave ledger DB to use getTask
-  configureWaveLedgerDb(DB);
-  // Snapshot per card: the newest green snapshot whose gitee base contains the
-  // card's delivery anchor. An older green snapshot does NOT cover a delivery
-  // made after its base — that card keeps waiting for a newer green (the
-  // honest side of the acceleration; only base-covered cards ride the older
-  // green). Fallback to the picked snapshot when the anchor is not a local
-  // commit (regate re-resolves and fails loudly, same as before).
-  // 判词钉在已验绿的 snap 上（pickJudgeSnapshot 从新到旧的第一把全绿）：
-  // 比它新的刀都是红/在跑，不能拿去判词（曾经的回退是拿「最新」当「绿」，
-  // 100+ 张卡被判 unknown("CI: queued")）。
-  const baseContains = (_snap, anchor) => {
-    if (!snap?.giteeBase || !anchor) return false;
-    try {
-      execFileSync("git", ["-C", scriptRepo(), "merge-base", "--is-ancestor", anchor, snap.giteeBase], { stdio: "ignore", timeout: 10_000 });
-      return true;
-    } catch { return false; }
-  };
-  // 2026-12-16 08:50：锚点不在 main 的祖先链≠交付没进 main。87 张 ready 里
-  // 33 张的交付文件其实已通过别的路径进了 main（反复重派/别的会话收编），
-  // 但 delivery_pushed 记的那个 sha 永远进不了 main → 永久 waiting。判据：
-  // 锚点不在绿快照基线时，再看该卡 files 白名单是否全部已在 gitee/main；
-  // 全在 → 用该快照判（文件是事实，sha 只是路径）；有缺 → 才 waiting。
-  const filesAllInMain = (task) => {
-    const files = (task?.card?.source?.tide?.files ?? []).filter((f) => typeof f === "string" && f.trim());
-    if (files.length === 0) return false; // 无白名单：不能拿文件面做证据
-    for (const f of files) {
-      try { execFileSync("git", ["-C", scriptRepo(), "cat-file", "-e", `gitee/main:${f}`], { stdio: "ignore", timeout: 10_000 }); }
-      catch { return false; }
-    }
-    return true;
-  };
-  // The anchor being IN gitee/main at all is the real fact — it does not need to
-  // belong to a particular green snapshot's BASE. Measured 2026-12-16 08:55:
-  // 87 ready cards with 0 anchors covered by the (only) green base, while many
-  // anchors were collect commits already on gitee/main (e.g.
-  // 022e8b662 tide(bl-platform-data-migration-cheap5--review-verify)); those
-  // were waiting forever because the collect commit is NEWER than the green
-  // snapshot's base by construction. gitee/main HEAD is what the mirror will
-  // snapshot next; a green snapshot's CI covers the tree the collect commit
-  // delivered into (gate re-resolves acceptance on the merged tree anyway).
-  const inGiteeMain = (sha) => {
-    if (!sha) return false;
-    try { execFileSync("git", ["-C", scriptRepo(), "merge-base", "--is-ancestor", sha, "gitee/main"], { stdio: "ignore", timeout: 10_000 }); return true; }
-    catch { return false; }
-  };
-  const snapshotForCard = (task) => {
-    const anchor = resolveDeliverySha(task);
-    // 2026-12-16 15:00 实测：原先回退用 greenSnaps[0]（= 最新快照），最新的刀
-    // 往往还在跑 CI，于是 100+ 张卡全判 unknown("CI: queued")。判词必须钉在
-    // 被验证过全绿的 snap 上。
-    if (baseContains(snap, anchor)) return snap.sha;
-    if (inGiteeMain(anchor) || filesAllInMain(task)) return snap.sha;
-    return null;
-  };
   let pass = 0; let other = 0;
-  const round = ready.slice(0, batchCap);
-  for (const t of round) {
-    // Get full task with card to access deliverySha and worktree info
-    const task = getTask(t.task_id);
-    if (!task) {
-      if (!has("json")) console.log(`  · ${t.task_id}: skip (task not found)`);
+  for (const v of verdicts) {
+    const t = v.task;
+    const mergedSha = v.mergedSha;
+    if (!v.green) {
+      if (!has("json")) console.log(`  · ${t.task_id}: skip (ci ${v.verdict})`);
       other += 1;
       continue;
     }
-    // Tree choice + regate dispatch (tide-reader-judge-right-tree): delivery
-    // commit via card field / live lane HEAD / task.delivery_pushed ledger event.
-    const cardSnap = snapshotForCard(task);
-    if (cardSnap === null) {
-      if (!has("json")) console.log(`  · ${t.task_id}: waiting — delivery is newer than every green snapshot base`);
+    if (!mergedSha) {
+      if (!has("json")) console.log(`  · ${t.task_id}: skip (no collection commit for ${t.change_id ?? "?"})`);
       other += 1;
       continue;
     }
-    const { tree, verdict: v, failed } = handleReadyCard(task, cardSnap);
-    if (!has("json")) console.log(`  · ${t.task_id}: tree=${tree.mode} (${tree.reason})`);
-    if (v === null) {
-      // Per spec: MUST NOT block when judge tree unreachable
-      if (!has("json")) console.log(`  · ${t.task_id}: unknown(${tree.reason}) — not blocking`);
+    // --ci-snapshot only exists in merged mode (the flag refuses elsewhere —
+    // 2026-12-11). With an unrelated product red we judge the card's own
+    // collection commit instead: passing the snapshot would re-freeze it on a
+    // workflow its delivery never touched (tide-regate's CI probe is still
+    // snapshot-wide; the tiered verdict above is the card-level judge).
+    const args = [path.join(REPO, "scripts", "tide-regate.mjs"), t.task_id, "--merged", mergedSha];
+    if (checks.green) args.push("--ci-snapshot", snap.sha);
+    args.push("--role", "verifier", "--db", DB);
+    try {
+      const out = execFileSync(process.execPath, args, { encoding: "utf8", timeout: 180_000 });
+      const v = /→ verdict (\w+)/.exec(out)?.[1] ?? "?";
+      if (!has("json")) console.log(`  · ${t.task_id}: ${v}`);
+      if (v === "pass") pass += 1; else other += 1;
+    } catch (err) {
+      const out = `${err?.stdout ?? ""}${err?.stderr ?? ""}`;
+      const v = /→ verdict (\w+)/.exec(out)?.[1] ?? `exit ${err?.status}`;
+      if (!has("json")) console.log(`  · ${t.task_id}: ${v}`);
       other += 1;
-      continue;
     }
-    if (!has("json")) console.log(`  · ${t.task_id}: ${v}`);
-    if (v === "pass" && !failed) pass += 1; else other += 1;
   }
-  // 只有本轮把全部 ready 卡都过了一遍才打 :done；否则下一拍同一快照继续判。
-  const coveredAll = round.length >= ready.length;
-  if (coveredAll) state.processed.push(`${snap.sha}:done`);
-  state.processed.push(snap.sha); // 保留旧标记兼容（旧进程/旧 state 文件）
-  state.processed = state.processed.slice(-100); // bounded
-  state.lastProcessed = { sha: snap.sha, at: Date.now(), conclusion: "green-settled", pass, other, coveredAll, batch: round.length, total: ready.length };
+  state.processed.push(snap.sha);
+  state.processed = state.processed.slice(-50); // bounded
+  state.lastProcessed = { sha: snap.sha, at: Date.now(), conclusion: checks.green ? "green-settled" : "tiered-settled", pass, other };
   writeState(state);
-  if (!has("json")) console.log(`✓ re-judged ${round.length}/${ready.length} ready card(s): ${pass} pass, ${other} other${coveredAll ? "" : ` — next round continues with the rest (batch cap ${batchCap})`}`);
+  if (!has("json")) console.log(`✓ re-judged ${ready.length} ready card(s): ${pass} pass, ${other} other`);
   return 0;
 }
 
@@ -755,31 +498,5 @@ function main() {
 // CI 上 gh 无 GH_TOKEN 直接炸（snapshot 223d538a5 shard 7 实证），本地有登录态
 // 所以恒绿。同族第三例（前两例：configure/connect 惰性化）。
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
-  // 单实例锁（2026-12-16 实测 8 个 reader 叠跑）：launchd 每 180s 触发，而一轮
-  // 判 40 张卡要 5+ 分钟——上一轮没完下一轮又起，两轮同时 readState/writeState
-  // 会互相覆盖 processed（同批卡重复判、done 标记丢失）。用 mkdir 原子占锁；
-  // 持锁进程 pid 死了（崩溃）或龄期超 30 分钟视为陈旧，可抢占。
-  const LOCK = path.join(path.dirname(STATE), "ci-reader.lock");
-  const stale = (() => {
-    try {
-      const pid = Number(readFileSync(path.join(LOCK, "pid"), "utf8").trim());
-      if (!pid) return true;
-      process.kill(pid, 0); // throws when gone
-      const age = Date.now() - statSync(LOCK).mtimeMs;
-      return age > 30 * 60_000;
-    } catch { return true; }
-  })();
-  if (stale) { try { rmSync(LOCK, { recursive: true, force: true }); } catch { /* best effort */ } }
-  try {
-    mkdirSync(LOCK);
-    writeFileSync(path.join(LOCK, "pid"), String(process.pid));
-  } catch {
-    console.log("tide-ci-reader: another round is running — this tick skips");
-    process.exit(0);
-  }
-  try {
-    process.exitCode = main();
-  } finally {
-    try { rmSync(LOCK, { recursive: true, force: true }); } catch { /* best effort */ }
-  }
+  process.exitCode = main();
 }
