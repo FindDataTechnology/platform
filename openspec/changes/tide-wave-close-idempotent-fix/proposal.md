@@ -1,4 +1,4 @@
-# tide-wave-close-idempotent-fix — 引擎仓 lane 派发间歇崩在 closeWave
+# tide-wave-close-idempotent-fix — 泵并发写竞争：closeWave 崩 / claim 耗尽重试（同族）
 
 ## Why（2026-12-16 16:3x 实测）
 
@@ -30,7 +30,24 @@ at main (file:///.../scripts/tide-run-backlog.mjs:5919:10)
 4. **负例**：真实的 close 冲突（active claim 存在 + force:false）仍按原语义抛
    `WAVE_CLOSE_REFUSED`——safe 包装只作用于收尾路径。
 
+## 同族证据（16:45 r13 全量日志）
+
+同一 run 里 10 轮派发 55 次，`bl-handoff-lifecycle-closure--1.1` 卡在
+**台账层失败（stage=claim）**——`claimTask` 走同一个 writeTx/withLockRetry
+通道，失败=重试耗尽（SQLITE_BUSY 家族）。两处同根：
+
+- 泵 15s 一拍 × 多 lane × closeWave/claim/offer 全压同一 tide.db；
+- 失败虽已被正确归类（不计 harness 秒死），但**卡原地打转**——run 层没有
+  对台账竞争的退避或串行化，55 次里大量是无效重试。
+
+故本 change 扩一条：
+
+5. run 级台账竞争退避：`stage=claim` 失败时本轮 sleep 指数退避（200ms 起、
+   2s 封顶），同一卡连续 3 轮 claim 失败 → 具名跳过该卡并落
+   `task.ledger_contended` 事件（不空转满 10 轮）。
+   判据：并发压力注测下 claim 失败轮的间隔 ≥200ms 且卡总轮数 ≤4（负例：
+   无退避时实测 10 轮打满）。
+
 ## Out of Scope
 
-- 不追根因（泵并发下关哪把锁冲突，需现场 trace）；本 change 先让失败可见、不崩 run，
-  根因用事件里的错误行另立。
+- 不把 tide.db 拆库或换引擎（根因是写频率不是引擎）；先退避+可见，量级不够再拆。
