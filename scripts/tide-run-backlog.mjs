@@ -5122,7 +5122,13 @@ for (const task of offeredNow) {
   admittedWaiting.add(task.taskId);
   toDispatch.push(task);
 }
+// tide-wave-close-idempotent-fix 1.3: per-run ledger-contention state. A card
+// that loses claim/start three rounds to write contention is named and skipped
+// for the rest of THIS run (never persisted as a failure — the next run retries).
+const ledgerContention = new Map();
+const ledgerContendedSkip = new Set();
 for (const task of toDispatch) {
+  if (ledgerContendedSkip.has(task.taskId)) continue;
   // Hoisted so the finally can close exactly the session this card took
   // (2026-12-14: the per-dispatch refactor declared it inside the try and the
   // finally read it out of scope — biome noUndeclaredVariables).
@@ -5300,6 +5306,22 @@ for (const task of toDispatch) {
           immediateDeaths.record(task.taskId, Date.now() - deathClockStart, dispatchHarnessName);
         } else {
           console.error(`[tide-run-backlog] ${task.taskId}: 台账层失败（stage=${outcome?.stage}）——不计入 harness 秒死，卡留待下一拍`);
+          // tide-wave-close-idempotent-fix 1.3：台账写竞争（claim/start 阶段的
+          // SQLITE_BUSY 家族）不是卡的问题，但立刻重试只会撞更狠。指数退避
+          // 200ms 起 2s 封顶；同一卡连续 3 轮失败 → 具名跳过本 run 的剩余轮次
+          // 并落 task.ledger_contended（不空转满 10 轮）。计数按 run 内 taskId。
+          const prior = ledgerContention.get(task.taskId) ?? { rounds: 0 };
+          prior.rounds += 1;
+          ledgerContention.set(task.taskId, prior);
+          if (prior.rounds >= 3) {
+            recordTaskEvent(task.taskId, "task.ledger_contended", {
+              detail: { change: built.find((b) => b.taskId === task.taskId)?.change ?? null, rounds: prior.rounds, stage: outcome?.stage ?? null },
+            });
+            console.error(`[tide-run-backlog] ${task.taskId}: 台账竞争连续 ${prior.rounds} 轮——本 run 剩余轮次跳过该卡（task.ledger_contended）`);
+            ledgerContendedSkip.add(task.taskId);
+            continue;
+          }
+          await new Promise((r) => setTimeout(r, Math.min(200 * 2 ** (prior.rounds - 1), 2000)));
         }
         // ── 写面探针（tide-role-write-face-lockdown 2.3 / design D1③ D2 D3）──
         // 轮结束快照 − 轮开始快照：review/verify 轮在 notes/ 之外留下改动、或
