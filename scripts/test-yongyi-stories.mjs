@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// lane-skip: parameterized probe — requires --story/--scenario; node --test counts a test-less file as failure, so the shard must not collect it (invoked by change acceptance.yaml)
 // 永忆 2 条 ready 故事的场景判据（openspec: yongyi-memory-story-evidence）。
 // 证据源：fd-memory MCP 的真实鉴权门（本地/云端均实测 401 可用）+ 在册工具面。
 // 无凭据时诚实 unknown（退出 2）——不伪造 pass。
