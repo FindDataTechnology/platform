@@ -76,6 +76,14 @@
    cleanup、planBuildableOf、changeApprovalOf、planGaps、orphanOnly……否则引擎
    change 会被定期清扫误杀。
 
+
+8. **fixture 不密封：测试调真实 pgrep（21:5x 实测）**：`scripts/test-tide-drive-satellite.mjs`
+   的 first-dispatch fixture 起假 workspace，但 drive 的 in-flight guard 用真实
+   `pgrep` 扫本机进程——本机恰有同名 change 的 lane 在跑时，卫星候选被判
+   in-flight，测试假红（CI 无这些进程，同样的树 unit shard 全绿）。修法：drive
+   的 runnerAliveForChange 注入可替换的进程探测（测试传桩），或 fixture 起随机
+   change id。本卡的 acceptance 重判须等本机同名 lane 结束后再跑。
+
 ## Out of Scope
 
 - 不做卫星仓的 CI 判据接线（fd-memory/fd-knowledge 的 GitHub Actions 判据已在
