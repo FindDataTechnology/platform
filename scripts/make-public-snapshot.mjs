@@ -706,7 +706,6 @@ const SCRUBS = [
   // internal deploy repo in a comment and a default manifest path. The public
   // build resolves it from TIDE_MAINTENANCE_ROOTS or the same neutral default;
   // the private name is not part of the mechanism.
-  ["scripts/tide-drive.mjs", '"fd-infra-deploy", "tools", "maintenance-roots\\.txt"', '"maintenance-roots", "tools", "maintenance-roots\\.txt"', 1],
 
 ];
 
