@@ -12,8 +12,8 @@
 # 注册状态：与 yongyi-memory 不同，知库尚未在 capability-domains.json 注册
 # 能力面（12 域无 knowledge 条目）；注册留人裁决。
 schema: product-blueprint/v1
-version: 1
-updated: 2026-12-15
+version: 2
+updated: 2026-12-17
 
 vision: >-
   团队沉淀的知识（ADR、规范、决策记录）不散在仓库角落：可检索、可按岗可见、
@@ -134,7 +134,54 @@ user_stories:
         when: 探针运行
         then: 三态 rc 如实报，不记绿
 
+  - id: us-zk-freshness
+    title: 知识会过期——每条知识有复审周期，过期点名而不是静默腐烂
+    as_a: 团队
+    i_want: 每条知识页带复审周期与「最后核实时间」；过期页按清单被点名要求复核，复核才刷新
+    so_that: 知库里的答案永远有人对过，不是写完就烂在那里
+    status: draft
+    roles: [r-operator]
+    domains: []
+    links:
+      changes:
+        - knowledge-freshness-review
+    acceptance:
+      - id: A1
+        given: 一条知识页超过复审周期未复核
+        when: 查询过期清单
+        then: 该页按过期天数排序出现；复核操作（确认仍有效/标记失效）把它移出清单并刷新时间戳
+      - id: A2
+        given: 一条被标记失效的知识页
+        when: 检索
+        then: 默认不返回；显式带 include-stale 才返回并标注已失效（与记忆的双时态口径一致）
+
+  - id: us-zk-memory-promotion
+    title: 记忆升知识——经过验证的可复用结论从私人记忆晋升为团队知识
+    as_a: 智能体
+    i_want: 一条记忆页被多次召回验证后，可一条命令提名为知识页候选，走审核后升入知库
+    so_that: 好结论从「一个人的记忆」变成「全组织的知识」，不用人工重写
+    status: draft
+    roles: [r-agent, r-operator]
+    domains: []
+    links:
+      changes:
+        - memory-knowledge-promotion
+    acceptance:
+      - id: A1
+        given: 一条带来源的记忆页
+        when: 提名晋升
+        then: 生成知识页草稿（保留 sources 血统），进审核队列；未过审核前检索不可见
+      - id: A2
+        given: 同一条记忆页重复提名
+        when: 再次提名
+        then: 幂等——指向既有候选，不产生重复页
+
 history:
+  - version: 2
+    date: 2026-12-17
+    note: >-
+      用户 goal「记忆和知识库长期解决方案」：补 us-zk-freshness（复审周期/过期点名）与
+      us-zk-memory-promotion（记忆经审核晋升为知识）。
   - version: 1
     date: 2026-12-15
     note: >-

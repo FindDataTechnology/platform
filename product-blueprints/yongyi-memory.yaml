@@ -10,8 +10,8 @@
 #
 # 注册状态：不在 web/public/domains.json（12 个能力面之一），注册留人裁决。
 schema: product-blueprint/v1
-version: 2
-updated: 2026-12-15
+version: 3
+updated: 2026-12-17
 
 vision: >-
   会话结束不是记忆结束：任务跨会话接得上，成员共享同一份事实，交接有据可查。
@@ -171,7 +171,75 @@ user_stories:
         when: 探针运行
         then: 三态 rc 如实报（0 通 / 1 断点名 / 2 判不出），不记绿
 
+  - id: us-ym-temporal-truth
+    title: 记忆有双时态——「什么时候是真的」与「什么时候记下的」分开
+    as_a: 智能体
+    i_want: 召回时能区分「这条事实在当时有效」与「这条事实现在还有效」；被推翻的旧事实保留历史但不再作为现行答案
+    so_that: 半年后复盘「当时为什么这么决策」有据可查，而当前回答永远用最新结论
+    status: draft
+    roles: [r-agent]
+    domains: [yongyi-memory]
+    links:
+      changes:
+        - memory-bitemporal-links
+    acceptance:
+      - id: A1
+        given: 一条事实在 T1 写入、在 T2 被更正的页 supersede
+        when: 在 T3 召回该主题
+        then: 返回 T2 后的版本；查询「T1 时的结论」可按 as-of 参数返回旧版并标注已失效
+      - id: A2
+        given: 无 as-of 参数的历史查询
+        when: 召回
+        then: 只返回现行版本，不混入已失效的历史（避免噪音）
+
+  - id: us-ym-links-network
+    title: 记忆是网不是堆——页与页自动链接、按关系召回
+    as_a: 智能体
+    i_want: 新页写入时自动识别与既有页的关联（同一实体/同一主题/矛盾关系）并落双向链接
+    so_that: 召回能沿链接走到相关上下文，而不是只靠全文相似度
+    status: draft
+    roles: [r-agent]
+    domains: [yongyi-memory]
+    links:
+      changes:
+        - memory-bitemporal-links
+    acceptance:
+      - id: A1
+        given: 两页讨论同一实体（如同一 PR 号/同一 change 名）
+        when: 第二页写入
+        then: 两页间有 link 记录（类型 + 依据），召回任一页时可沿链取到另一页
+      - id: A2
+        given: 一页被 supersede
+        when: 沿链召回
+        then: 链接仍指向最新页（链接不断链）
+
+  - id: us-ym-recall-quality
+    title: 召回质量可度量——不是「感觉好用」
+    as_a: 产品拥有者
+    i_want: 一组固定的「记忆问答」基准（写—改—删—问四阶段），每次改动跑它出分
+    so_that: 「达到全球顶级」有分数而非自述；退化会红
+    status: draft
+    roles: [r-operator]
+    domains: [yongyi-memory]
+    links:
+      changes:
+        - memory-recall-bench
+    acceptance:
+      - id: A1
+        given: 基准语料（≥50 条记忆 + 20 问）
+        when: 跑 memory bench
+        then: 输出 recall@k / 时效正确率 / 噪音率三项分数，且与上次基线对比
+      - id: A2
+        given: 人为把一条已被 supersede 的旧结论混入现行召回
+        when: 跑 bench
+        then: 时效正确率下降并被点名该条，不许恒绿
+
 history:
+  - version: 3
+    date: 2026-12-17
+    note: >-
+      用户 goal「记忆和知识库长期解决方案」：对照 Zep/Graphiti 双时态、A-MEM 链接网络做差距
+      分析，补 us-ym-temporal-truth / us-ym-links-network / us-ym-recall-quality 三故事。
   - version: 2
     date: 2026-12-15
     note: >-
