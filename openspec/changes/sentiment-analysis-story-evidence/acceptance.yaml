@@ -1,0 +1,42 @@
+# sentiment-analysis ready 故事场景证据声明（story-evidence-binding 格式）。
+scenarios:
+  - story: us-ss-batch-score
+    scenario: acc-ss-batch-1
+    kind: command-succeeds
+    target: node scripts/test-sentiment-analysis-stories.mjs --story us-ss-batch-score --scenario acc-ss-batch-1
+    expect: "pass"
+  - story: us-ss-batch-score
+    scenario: acc-ss-batch-2
+    kind: command-succeeds
+    target: node scripts/test-sentiment-analysis-stories.mjs --story us-ss-batch-score --scenario acc-ss-batch-2
+    expect: "pass"
+  - story: us-ss-audit
+    scenario: acc-ss-audit-1
+    kind: command-succeeds
+    target: node scripts/test-sentiment-analysis-stories.mjs --story us-ss-audit --scenario acc-ss-audit-1
+    expect: "pass"
+  - story: us-ss-audit
+    scenario: acc-ss-audit-2
+    kind: command-succeeds
+    target: node scripts/test-sentiment-analysis-stories.mjs --story us-ss-audit --scenario acc-ss-audit-2
+    expect: "pass"
+  - story: us-ss-model-version
+    scenario: acc-ss-version-1
+    kind: command-succeeds
+    target: node scripts/test-sentiment-analysis-stories.mjs --story us-ss-model-version --scenario acc-ss-version-1
+    expect: "pass"
+  - story: us-ss-model-version
+    scenario: acc-ss-version-2
+    kind: command-succeeds
+    target: node scripts/test-sentiment-analysis-stories.mjs --story us-ss-model-version --scenario acc-ss-version-2
+    expect: "pass"
+  - story: us-ss-not-index
+    scenario: acc-ss-index-1
+    kind: command-succeeds
+    target: node scripts/test-sentiment-analysis-stories.mjs --story us-ss-not-index --scenario acc-ss-index-1
+    expect: "pass"
+  - story: us-ss-not-index
+    scenario: acc-ss-index-2
+    kind: command-succeeds
+    target: node scripts/test-sentiment-analysis-stories.mjs --story us-ss-not-index --scenario acc-ss-index-2
+    expect: "pass"

@@ -27,15 +27,22 @@ const bpPath = path.join(ROOT, "product-blueprints", domain + ".yaml");
 if (!existsSync(bpPath)) { console.error(`蓝图不在：product-blueprints/${domain}.yaml`); process.exit(2); }
 // 极简 YAML 读取：只抓 user_stories 的 id/status/acceptance id（不引 yaml 依赖）
 const text = readFileSync(bpPath, "utf8");
+// user_stories 列表的缩进深度各蓝图不同（0 或 2 空格）——探测首条 story 行。
 const stories = [];
+let depth = 2;
+const firstUs = text.indexOf("user_stories:");
+if (firstUs >= 0) {
+  const m = text.slice(firstUs).match(/\n( *)- id: us-/);
+  if (m) depth = m[1].length;
+}
 let cur = null;
 for (const line of text.split("\n")) {
-  const sm = line.match(/^  - id: (us-[\w-]+)/);
+  const sm = line.match(new RegExp(`^ {${depth}}- id: (us-[\\w-]+)`));
   if (sm) { cur = { id: sm[1], status: null, scenarios: [] }; stories.push(cur); continue; }
   if (!cur) continue;
-  const st = line.match(/^    status: (\w+)/);
+  const st = line.match(new RegExp(`^ {${depth + 2}}status: (\\w+)`));
   if (st) { cur.status = st[1]; continue; }
-  const am = line.match(/^\s+- id: ([\w-]+)/);
+  const am = line.match(new RegExp(`^ {${depth + 2}}- id: ([\\w-]+)`)) || line.match(/^\s+- id: ([\w-]+)/);
   if (am && cur.scenarios.length < 64) cur.scenarios.push(am[1]);
 }
 const ready = stories.filter((s) => s.status === "ready" && s.scenarios.length > 0);
@@ -85,6 +92,7 @@ const scenario = arg("scenario");
 if (!story || !scenario) { console.error("usage: node ${probeRel} --story <id> --scenario <id>"); process.exit(0); }
 const fail = (msg) => { console.error(\`fail \${story}.\${scenario}: \${msg}\`); process.exit(1); };
 const read = (p) => readFileSync(path.join(ROOT, p), "utf8");
+const load = (p) => JSON.parse(read(p));
 const grep = (pattern, files) => {
   try { return execFileSync("grep", ["-rn", "-E", pattern, ...files], { cwd: ROOT, encoding: "utf8", timeout: 20_000, stdio: ["ignore", "pipe", "ignore"] }).trim(); }
   catch (e) { return e?.status === 1 || e?.status === 2 ? "" : (() => { throw e; })(); }
