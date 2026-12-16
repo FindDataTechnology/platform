@@ -78,10 +78,19 @@ tasks:
   harness: claude
   files: []
   acceptance:
-  - id: review-files-pass
+  - id: tests-green
     kind: command-succeeds
-    command: node scripts/tide.mjs review-state bl-task-conversation-surface--3.1 --verdict pass --reasons "四卡交付复核：replier 三分支+seam 接线+routes 12/12+replier 8/8 均亲跑绿；核心接线 facet/index.js createHostedTurn 与 routes 注入一致；无宿主分叉（hosted 词已蓝图分类）" --db ~/.facet/tide.db
-    note: 审核岗交结论（写 wave_reviews）——admit 的 review 段只认这一行。
+    command: node --test facet/task-thread-replier.test.mjs facet/task-thread-routes.test.mjs
+    note: 审核岗先自证被审对象（两套件 31 断言）真绿，再给判词。
+  - id: image-modules
+    kind: command-succeeds
+    command: node scripts/check-facet-image-modules.mjs
+    note: 接线完整性（新模块全在镜像 COPY 面）。
+  - id: reviewed-verdict
+    kind: file-contains
+    target: openspec/changes/task-conversation-surface/notes/review.md
+    expect: 'verdict:'
+    note: '审核岗把结论落 notes/review.md（verdict: pass|block + 理由），随后自行 tide review-state 写 wave_reviews。不许空着交卷。'
   cls: codeable
 - id: '4.1'
   kind: verify
