@@ -345,7 +345,9 @@ function PrefsPane() {
         .map((l) => l.trim())
         .filter(Boolean)) {
         const i = line.indexOf(":");
-        if (i <= 0) throw new Error(`${what} 行格式应为「名称: 值」：${line}`);
+        // Locale-neutral: the format hint lives in the localized label above;
+        // this string must not carry prose in any single language (spec R1).
+        if (i <= 0) throw new Error(`${what}: "${line}"`);
         out[line.slice(0, i).trim().toLowerCase()] = line.slice(i + 1).trim();
       }
       return out;
@@ -383,6 +385,21 @@ function PrefsPane() {
       setPrefsErr(t("facetFleets.board.prefsFailed", { error: String((e as Error)?.message ?? e) }));
     }
   };
+
+  // DESIGN §4: never paint the editable form before the real values load —
+  // Save over an empty draft would POST blanks and wipe harness.json bounds.
+  if (!prefs) {
+    return prefsErr ? (
+      <ErrorState
+        message={t("facetFleets.board.prefsLoadFailed", { error: prefsErr })}
+        retryLabel={t("common.retry")}
+        onRetry={() => void loadPrefs()}
+        data-testid="facet-settings-prefs-error"
+      />
+    ) : (
+      <SkeletonList rows={2} />
+    );
+  }
 
   return (
     <Card title={t("facetShell.settings.panes.prefs")} data-testid="facet-fleet-prefs">

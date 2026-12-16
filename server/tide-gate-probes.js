@@ -535,7 +535,11 @@ export function buildGithubCiProbe({ slug, sha, fallbackSha = null, workflow = D
       // Preserve the caller's workflow filter on the card path (spec: main path
       // unchanged); ancestry asks for allRuns to judge the snapshot's full CI.
       if (allRuns || !workflow) return runs;
-      return runs.filter((r) => r.workflowName === workflow || (r.name && r.name.includes(workflow)));
+      // Case-insensitive: platform's workflow is "CI", the engine repos ship
+      // "ci" — an exact-match filter silently dropped every engine run and the
+      // gate answered "no CI run" forever (measured 2026-12-16, freshness 2.1).
+      const wf = String(workflow).toLowerCase();
+      return runs.filter((r) => String(r.workflowName ?? "").toLowerCase() === wf || String(r.name ?? "").toLowerCase().includes(wf));
     };
     let mine = [];
     if (!resolveError) {

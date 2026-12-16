@@ -19,9 +19,17 @@
 // app token — the CLI publish bridge's door. Same pairing modules as the
 // gateway (pairing.js), inert without MP_TOKEN_SECRET.
 
+import crypto from "node:crypto";
+import os from "node:os";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import express from "express";
+import { createSession as createKernelSession } from "../packages/facet-kernel/src/session.js";
+import { createDshAdapterFactory, materializeDshProfile, DSH_DEFAULT_PROVIDER } from "../packages/facet-kernel/src/dsh.js";
+import { dshClientRuntime } from "../lib/dsh-client-launch.js";
+import { HarnessClient } from "@deepseek-ai/dsh-sdk-client";
+import { TURN_TIMEOUT_MS } from "./task-thread-replier.js";
 import { createPackRegistry, registerPackRoutes } from "../packages/facet-market/src/packs.js";
 import { createSupplyStore, registerSupplyStoreRoutes } from "../gateway/supply-store.js";
 import { registerVendorRoutes } from "../gateway/vendors.js";
@@ -351,11 +359,124 @@ registerTideTaskRoutes(app, {
   posture: localPosture,
 });
 
+// ── Task-thread hosted turn seam (task-conversation-surface 2.1) ────────────
+//
+// The replier's hosted fallback (D2/D4): a worker worktree only exists on the
+// machine that dispatched the card, so in the pod the recorded runCwd never
+// resolves. When it is missing, runThreadTurn hands the turn to this seam,
+// which runs ONE turn through the SAME kernel session runtime /api/session
+// uses (createSession from packages/facet-kernel/src/session.js, the dsh
+// lane) — a NEW session whose prompt already carries the task context
+// (buildTaskContextPrompt in the replier).
+//
+// Provider comes from the PROCESS env (LLM_BASE_URL / LLM_API_KEY / LLM_MODEL,
+// the platform lane the image injects), never a per-request BYOK key: a task
+// turn has no request scope. Missing any part is a structured `no_provider` —
+// the route records it as a system row; honest degradation, never a silent
+// platform credential. The turn is bounded by the same 180s as the CLI path.
+const AMBIENT_MODEL_ENV = /^(ANTHROPIC_|OPENAI_|DEEPSEEK_|CIYUAN_|DOUBAO_|PLATFORM_|SUB2API_|WANXING_|LLM_|GATEWAY_|TOKEN_)/i;
+
+function createHostedTurn({ env = process.env, dataRoot = DATA_ROOT, log = console } = {}) {
+  const baseUrl = String(env.LLM_BASE_URL ?? "").trim();
+  const apiKey = String(env.LLM_API_KEY ?? "").trim();
+  const model = String(env.LLM_MODEL ?? "").trim();
+  const missing = [];
+  if (!baseUrl) missing.push("LLM_BASE_URL");
+  if (!apiKey) missing.push("LLM_API_KEY");
+  if (!model) missing.push("LLM_MODEL");
+  if (missing.length) {
+    // 缺 provider 时 seam 恒 no_provider（工厂闭包的一次性判定，挂载时构造）。
+    return async () => ({ ok: false, code: "no_provider", reason: `进程未配置模型 provider（缺 ${missing.join("、")}）` });
+  }
+  // api=deepseek 让 kernel 把 baseUrl/apiKey 投影成 DEEPSEEK_BASE_URL/
+  // DEEPSEEK_API_KEY —— 恰是 dsh Messages 适配器的读取面（dsh-profile README）。
+  const provider = { api: "deepseek", baseUrl, apiKey, model };
+  const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const runtime = (() => {
+    if (process.env.DSH_BIN) return { command: process.env.DSH_BIN, prefix: [] };
+    const bundled = path.join(repoRoot, "node_modules", "@deepseek-ai", "dsh", "lib", "bin.js");
+    return existsSync(bundled) ? { command: process.execPath, prefix: [bundled] } : { command: "dsh", prefix: [] };
+  })();
+  const childEnv = (home, workspace) => {
+    const out = {};
+    for (const [key, value] of Object.entries(process.env)) {
+      if (value === undefined || AMBIENT_MODEL_ENV.test(key)) continue;
+      out[key] = value;
+    }
+    return { ...out, DSH_HOME: home, HOME: workspace };
+  };
+  return async function runHostedTurn({ prompt }) {
+    const sessionId = crypto.randomUUID();
+    const home = process.env.DSH_HOME || path.join(dataRoot, "dsh-home");
+    const workspace = mkdtempSync(path.join(os.tmpdir(), "facet-thread-"));
+    let session = null;
+    try {
+      const { profile } = materializeDshProfile({ home, modulesDir: path.join(repoRoot, "node_modules") });
+      const clientFactory = ({ args, cwd, env: spawnEnv }) => {
+        const client = new HarnessClient(
+          {},
+          dshClientRuntime({
+            command: runtime.command,
+            args: [...runtime.prefix, ...args],
+            cwd,
+            env: spawnEnv,
+            requestTimeoutMs: TURN_TIMEOUT_MS,
+            shutdownTimeoutMs: 5_000,
+            initializeTimeoutMs: 60_000,
+          }),
+        );
+        return {
+          start: () => client.start(),
+          initialize: (params) => client.initialize(params),
+          subscribe: () => client.subscribe(),
+          prompt: (sid, blocks) => client.prompt(sid, blocks),
+          pid: () => client.child?.pid ?? null,
+          stop: async () => {
+            await client.close?.();
+          },
+        };
+      };
+      const registry = createHarnessRegistry({
+        adapters: { dsh: createDshAdapterFactory({ clientFactory, turnTimeoutMs: TURN_TIMEOUT_MS }) },
+      });
+      session = createKernelSession({
+        harness: registry,
+        key: "dsh",
+        spawnSpec: {
+          profile,
+          cwd: workspace,
+          provider: DSH_DEFAULT_PROVIDER,
+          env: childEnv(home, workspace),
+        },
+        provider,
+        sessionId,
+      });
+      const result = await session.turn(String(prompt ?? ""));
+      return { ok: true, text: String(result?.text ?? ""), sessionId, harness: "dsh" };
+    } catch (err) {
+      return { ok: false, code: "session_failed", reason: String(err?.message ?? err).slice(0, 500) };
+    } finally {
+      try {
+        await session?.stop?.();
+      } catch {
+        /* best-effort: an unstopable runtime must not mask the turn result */
+      }
+      try {
+        rmSync(workspace, { recursive: true, force: true, maxRetries: 4, retryDelay: 100 });
+      } catch {
+        /* best-effort scratch cleanup */
+      }
+    }
+  };
+}
+
 // Task conversation threads (openspec: facet-task-conversations): one message
 // thread per card, stored in facet's own threads.db (the tide ledger is a
 // snapshot-pushed read-only projection). Reads in both postures; writes are
 // local-only, same wall as the ask/cancel face. The AI reply turn resumes the
-// task's recorded worker session through `facet chat --json`.
+// task's recorded worker session through `facet chat --json`; when the
+// recorded runCwd is missing (pod ≠ dispatch machine), the injected
+// runHostedTurn seam runs the turn in-process instead (task-conversation-surface 2.1).
 registerTaskThreadRoutes(app, {
   resolveUser,
   posture: localPosture,
@@ -364,6 +485,7 @@ registerTaskThreadRoutes(app, {
   dataRoot: DATA_ROOT,
   getTask: (taskId) => ledgerGetTask(taskId),
   listEvents: (taskId) => ledgerListTaskEvents(taskId),
+  runHostedTurn: createHostedTurn({ dataRoot: DATA_ROOT }),
 });
 
 // Plan review face (change-proposal-review-gate 1.3): GET

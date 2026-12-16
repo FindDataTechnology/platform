@@ -4373,8 +4373,32 @@ const changeTreeChangedSinceOf = (b) => {
   try {
     const blockAt = lastBlockEventAt(listTaskEvents(b.taskId) ?? []);
     if (!(blockAt > 0)) return true; // never blocked (or trail unreadable) → nothing to guard
-    const out = execFileSync("git", ["-C", repoRoot, "log", "-1", "--format=%ct", "--", path.join(openspecRoot, "changes", b.change ?? "")], { encoding: "utf8" }).trim();
-    return treeChangedSinceBlock({ blockAtMs: blockAt, treeCommitSec: Number(out) || 0 });
+    // 2026-12-16 死锁实测（用户「为什么累积这么多 blocked」）：只看 change 目录
+    // 会把辩护锁死——交付常只改代码（判据脚本/lib/蓝图），目录本身不动；
+    // 且若上次 block 的原因是判据本身有问题（如 verify.md 不存在），树永远
+    // 不会变，卡永远 skip。两个逃生：
+    //   a) change 目录 或 该卡白名单文件在 main 上于 block 后有提交 → reclaim；
+    //   b) block 已超 TREE_LOCK_ESCAPE_MS（默认 6h）→ 允许有限重试（有界：
+    //      每次逃生写 task.tree_lock_escape 事件，超过 3 次仍死锁则放弃并具名）。
+    const sinceDir = (() => {
+      const out = execFileSync("git", ["-C", repoRoot, "log", "-1", "--format=%ct", "--", path.join(openspecRoot, "changes", b.change ?? "")], { encoding: "utf8" }).trim();
+      return Number(out) || 0;
+    })();
+    if (treeChangedSinceBlock({ blockAtMs: blockAt, treeCommitSec: sinceDir })) return true;
+    // a) 白名单文件维度
+    const files = (b.card?.source?.tide?.files ?? []).filter((f) => typeof f === "string" && f.trim() && !f.endsWith("/"));
+    if (files.length) {
+      const sinceFile = Number(execFileSync("git", ["-C", repoRoot, "log", "-1", "--format=%ct", "--", ...files], { encoding: "utf8" }).trim() || 0);
+      if (treeChangedSinceBlock({ blockAtMs: blockAt, treeCommitSec: sinceFile })) return true;
+    }
+    // b) 时间逃生（有界）
+    const ESCAPE_MS = Number(process.env.TIDE_TREE_LOCK_ESCAPE_MS || 6 * 3600_000);
+    const escapes = (listTaskEvents(b.taskId) ?? []).filter((e) => e?.kind === "task.tree_lock_escape").length;
+    if (Date.now() - blockAt > ESCAPE_MS && escapes < 3) {
+      recordTaskEvent(b.taskId, "task.tree_lock_escape", { detail: { reason: "blocked longer than escape window; bounded retry", escapes: escapes + 1, blockAt } });
+      return true;
+    }
+    return false;
   } catch {
     return true;
   }
@@ -5023,6 +5047,11 @@ try {
     // same closed window (05:25: N cards, N identical lines, 0 progress).
     const admittedThisRun = new Set();
     let windowClosed = null;
+    // Claim-contention backoff (tide-wave-close-idempotent-fix 1.3):
+    // stage=claim failure = ledger contention, not harness death.
+    // Track consecutive claim failures per card; after 3, skip and record
+    // task.ledger_contended instead of spinning through maxRounds.
+    const claimFailures = new Map();
     // This round's real dispatch count (the per-dispatch refactor removed the
     // old `admitted[]` batch array the tally used to read).
     let dispatchedThisRound = 0;
@@ -5322,6 +5351,27 @@ for (const task of toDispatch) {
             continue;
           }
           await new Promise((r) => setTimeout(r, Math.min(200 * 2 ** (prior.rounds - 1), 2000)));
+        }
+        // ── Claim-contention backoff (tide-wave-close-idempotent-fix 1.3) ──
+        // stage=claim failure = ledger lock contention. Exponential backoff
+        // between attempts (200ms base, 2x, 2s cap). After 3 consecutive claim
+        // failures for the same card, skip it and record task.ledger_contended
+        // instead of spinning through maxRounds.
+        if (outcome?.ok === false && outcome.stage === "claim") {
+          const fails = (claimFailures.get(task.taskId) ?? 0) + 1;
+          claimFailures.set(task.taskId, fails);
+          if (fails >= 3) {
+            recordTaskEvent(task.taskId, "task.ledger_contended", {
+              detail: { reason: "claim_backoff_exhausted", failures: fails, stage: "claim" },
+            });
+            refusalReasonOf.set(task.taskId, "ledger_contended");
+            refusedThisRun.add(task.taskId);
+            console.error(`[tide-run-backlog] ${task.taskId}: 连续 ${fails} 轮 claim 失败——台账竞争退避耗尽，跳过本 run（卡留 offered）`);
+          } else {
+            const backoffMs = Math.min(200 * 2 ** (fails - 1), 2000);
+            console.error(`[tide-run-backlog] ${task.taskId}: claim 失败第 ${fails} 次——退避 ${backoffMs}ms 后继续`);
+            await new Promise((r) => setTimeout(r, backoffMs));
+          }
         }
         // ── 写面探针（tide-role-write-face-lockdown 2.3 / design D1③ D2 D3）──
         // 轮结束快照 − 轮开始快照：review/verify 轮在 notes/ 之外留下改动、或

@@ -57,6 +57,7 @@ import { classifyOpenTasks } from "./tide-task-classify.mjs";
 import { readChangeApproval, approvalSkipReason } from "../lib/change-approval.js";
 import { harnessHealthOf, preferHarness, busyTimeoutRateFromEnv } from "../lib/harness-health.js";
 import { strategyFor, modeOwnedBy, dispatchPlanPath } from "../facet/dispatch-plane.js";
+import { satelliteRoots } from "../lib/satellite-roots.js";
 
 const REPO = process.env.TIDE_DRIVE_REPO || process.cwd();
 const DB = process.env.TIDE_DB || path.join(os.homedir(), ".facet", "tide.db");
@@ -120,7 +121,7 @@ function ledgerRow(changeId, statuses = "'ready','queued','offered','running'") 
   });
 }
 
-function archivedOf(changeId) {
+function archivedOf(changeId, { repo = REPO } = {}) {
   // An active dir sharing an archived id is ONE of two things, and content
   // identity tells them apart (finddata-39 2026-12-14, resolving the conflict
   // between c2772e3a9's "active wins" rule and the resurrection-artifact
@@ -132,8 +133,8 @@ function archivedOf(changeId) {
   //     same-day fix sat in archive; this is real work. Ignite.
   // Same proposal.md content ⇒ residue. Different (or missing on either side)
   // ⇒ a distinct change; fail OPEN so a new repair is never silently starved.
-  const activeDir = path.join(REPO, "openspec", "changes", changeId);
-  const archiveRoot = path.join(REPO, "openspec", "changes", "archive");
+  const activeDir = path.join(repo, "openspec", "changes", changeId);
+  const archiveRoot = path.join(repo, "openspec", "changes", "archive");
   if (!existsSync(archiveRoot)) return null;
   let hit = null;
   try {
@@ -159,8 +160,8 @@ function archivedOf(changeId) {
 // (approved). An unreadable approval FAILS CLOSED (named skip), never open —
 // a garbled gate must not become a launch, and it must not abort the round for
 // every other change either.
-function changeApprovalOf(changeId) {
-  const file = path.join(REPO, "openspec", "changes", changeId, ".openspec.yaml");
+function changeApprovalOf(changeId, { repo = REPO } = {}) {
+  const file = path.join(repo, "openspec", "changes", changeId, ".openspec.yaml");
   if (!existsSync(file)) return { status: "approved" };
   try {
     return readChangeApproval(readFileSync(file, "utf8"));
@@ -179,8 +180,8 @@ function changeApprovalOf(changeId) {
 // tick — 1,643 crash attempts in a day (the root cause is fixed in
 // tide-task-plan.js; this preflight is the second line, so ANY future
 // build-time refusal costs one skip line instead of a crash loop).
-function planBuildableOf(changeId) {
-  const planPath = path.join(REPO, "openspec", "changes", changeId, "tasks.yaml");
+function planBuildableOf(changeId, { repo = REPO } = {}) {
+  const planPath = path.join(repo, "openspec", "changes", changeId, "tasks.yaml");
   if (!existsSync(planPath)) return { ok: true };
   try {
     const plan = loadTaskPlanFile(planPath, { changeId });
@@ -191,6 +192,139 @@ function planBuildableOf(changeId) {
   } catch (e) {
     return { ok: false, reason: `plan refused: ${String(e?.message ?? e).slice(0, 160)}` };
   }
+}
+
+// ── Satellite repo inventory (openspec: satellite-repo-dispatch, task 1.2) ──
+// Engine repos (fd-memory / fd-knowledge …) carry their own openspec root, so
+// their changes were invisible to the pump. `satelliteRoots` (lib/satellite-
+// roots.js, task 1.1) resolves the whitelist + maintenance-roots satellites;
+// this function scans each root with the same change-inventory rules as the
+// primary repo and tags every candidate with the repo it lives in.
+//
+// Same-name conflict: paas-tide always wins. A satellite entry sharing a
+// primary change id is NOT returned as a candidate — it lands in `skipped`
+// with a named reason instead of disappearing silently.
+export const SATELLITE_DUPLICATE_PREFIX = "duplicate-of-";
+
+/**
+ * Pure satellite inventory. `roots` = resolved satellite list
+ * ([{name, path}]); `primaryChangeIds` = active change ids in paas-tide.
+ * fs/classifier are injected so tests run on an in-memory fixture.
+ *
+ * @returns {{ changes: Array<{changeId:string, repo:string, repoName:string, source:"satellite", hasPlan:boolean}>,
+ *            skipped: Array<{changeId:string|null, repo:string|null, repoName?:string, reason:string}> }}
+ */
+export function satelliteChangeInventory({
+  roots = [],
+  primaryChangeIds = [],
+  fs: fsLike = {},
+  classify = classifyOpenTasks,
+} = {}) {
+  const exists = typeof fsLike?.existsSync === "function" ? fsLike.existsSync : existsSync;
+  const readdir = typeof fsLike?.readdirSync === "function" ? fsLike.readdirSync : readdirSync;
+  const readFile = typeof fsLike?.readFileSync === "function" ? fsLike.readFileSync : readFileSync;
+  const ownerOf = new Map();
+  for (const id of primaryChangeIds ?? []) ownerOf.set(id, "paas-tide");
+  const changes = [];
+  const skipped = [];
+
+  for (const root of roots ?? []) {
+    const repoPath = root?.path;
+    if (!repoPath) continue;
+    const repoName = root?.name ?? path.basename(repoPath);
+    const dir = path.join(repoPath, "openspec", "changes");
+    if (!exists(dir)) {
+      skipped.push({
+        changeId: null,
+        repo: repoPath,
+        repoName,
+        reason: "satellite root has no openspec/changes directory",
+      });
+      continue;
+    }
+    let entries;
+    try {
+      entries = readdir(dir, { withFileTypes: true });
+    } catch (e) {
+      skipped.push({
+        changeId: null,
+        repo: repoPath,
+        repoName,
+        reason: `satellite root unreadable: ${String(e?.message ?? e).slice(0, 120)}`,
+      });
+      continue;
+    }
+    for (const d of entries) {
+      if (!d?.isDirectory?.() || d.name === "archive") continue;
+      const changeDir = path.join(dir, d.name);
+      const hasPlan = exists(path.join(changeDir, "tasks.yaml"));
+      const hasLegacy = !hasPlan && exists(path.join(changeDir, "tasks.md"));
+      if (!hasPlan && !hasLegacy) continue;
+      if (hasLegacy) {
+        let runnable = false;
+        try {
+          const md = readFile(path.join(changeDir, "tasks.md"), "utf8");
+          const cls = classify(String(md ?? ""));
+          runnable = (cls?.codeable?.length ?? 0) + (cls?.unclassified?.length ?? 0) > 0;
+        } catch { runnable = false; }
+        if (!runnable) {
+          skipped.push({
+            changeId: d.name,
+            repo: repoPath,
+            repoName,
+            reason: "legacy change with only env-gated open tasks (真机/集群/线上判据 — 不归卫星仓 inventory)",
+          });
+          continue;
+        }
+      }
+      const owner = ownerOf.get(d.name);
+      if (owner) {
+        skipped.push({
+          changeId: d.name,
+          repo: repoPath,
+          repoName,
+          reason: `${SATELLITE_DUPLICATE_PREFIX}${owner}: change id already claimed (${owner} wins)`,
+        });
+        continue;
+      }
+      ownerOf.set(d.name, repoName);
+      changes.push({ changeId: d.name, repo: repoPath, repoName, source: "satellite", hasPlan });
+    }
+  }
+  return { changes, skipped };
+}
+
+// Production wrapper: resolve satellites for this drive round. workspaceRoot is
+// the paas-tide repo's parent (~/finddata in production; a fixture tmp root in
+// tests), so fixture rounds never pull the real machine's satellite repos in.
+function resolveSatelliteInventory() {
+  const workspaceRoot = path.dirname(path.resolve(REPO));
+  const resolved = satelliteRoots({
+    workspaceRoot,
+    homeDir: os.homedir(),
+    rootsPath: path.join(workspaceRoot, "maintenance-roots", "tools", "maintenance-roots\.txt"),
+  });
+  const primaryDir = path.join(REPO, "openspec", "changes");
+  let primaryChangeIds = [];
+  if (existsSync(primaryDir)) {
+    try {
+      primaryChangeIds = readdirSync(primaryDir, { withFileTypes: true })
+        .filter((d) => d.isDirectory() && d.name !== "archive")
+        .map((d) => d.name);
+    } catch { /* unreadable primary changes dir: conflict list stays empty */ }
+  }
+  const inventory = satelliteChangeInventory({ roots: resolved.roots ?? [], primaryChangeIds });
+  const rootSkips = (resolved.skipped ?? []).map((s) => ({
+    changeId: s.name ? `${s.name}` : "(satellite root)",
+    repo: s.path ?? null,
+    reason: `satellite-root ${s.reason}${s.source ? ` (${s.source})` : ""}`,
+  }));
+  return {
+    changes: inventory.changes,
+    skipped: [...rootSkips, ...inventory.skipped],
+    roots: resolved.roots ?? [],
+    degraded: Boolean(resolved.degraded),
+  };
 }
 
 export function cardTierLinesOf(changeId, { repo = REPO } = {}) {
@@ -434,11 +568,11 @@ function reviewsOf(changeId) {
   }
 }
 
-function treeChangedSince(changeId, firstAt) {
+function treeChangedSince(changeId, firstAt, { repo = REPO } = {}) {
   // Caller-side git probe (planRound stays pure). Fail-open: no history / bad
   // timestamp → false → no escalation, existing behaviour preserved.
   try {
-    const out = execFileSync("git", ["-C", REPO, "log", "-1", "--format=%ct", "--", `openspec/changes/${changeId}/`], { encoding: "utf8" }).trim();
+    const out = execFileSync("git", ["-C", repo, "log", "-1", "--format=%ct", "--", `openspec/changes/${changeId}/`], { encoding: "utf8" }).trim();
     if (!out) return false;
     const ts = Number(out) * 1000;
     const firstMs = typeof firstAt === "number" ? firstAt : Date.parse(firstAt);
@@ -745,6 +879,7 @@ export function planRound({ changes, rework = false, inlineRework = false, first
     if (c.streak && c.streak.count >= 2 && !c.streak.treeChangedSince && c.judgementPending && c.streak.reworkAttempted === true) {
       launch.push({
         changeId: c.changeId,
+        ...(c.repo ? { repo: c.repo } : {}),
         mode: "escalate",
         escalate: {
           taskId: c.streak.taskId,
@@ -759,7 +894,7 @@ export function planRound({ changes, rework = false, inlineRework = false, first
       // A change with a plan file but ZERO ledger rows can never be seen by the
       // pool round (it reads the ledger). Without ignition, proposer-filed
       // changes sit unregistered forever (b7 18:12, add-domain-blueprints-lex).
-      if (c.neverRegistered && !c.archived) { launch.push({ changeId: c.changeId, mode: "first_dispatch", priority: c.priority ?? 0 }); continue; }
+      if (c.neverRegistered && !c.archived) { launch.push({ changeId: c.changeId, ...(c.repo ? { repo: c.repo } : {}), mode: "first_dispatch", priority: c.priority ?? 0 }); continue; }
       skip.push({ changeId: c.changeId, reason: "already has ledger rows (pool/steward rounds own it)" });
       continue;
     }
@@ -771,7 +906,7 @@ export function planRound({ changes, rework = false, inlineRework = false, first
       // The predicate is shared with the main round's inline leg (reworkDecisionOf).
       const d = reworkDecisionOf(c, { now, ciOnlyOf });
       if (!d.eligible) { skip.push({ changeId: c.changeId, reason: d.reason }); continue; }
-      launch.push({ changeId: c.changeId, mode: "rework", redo: d.redo, priority: c.priority ?? 0 });
+      launch.push({ changeId: c.changeId, ...(c.repo ? { repo: c.repo } : {}), mode: "rework", redo: d.redo, priority: c.priority ?? 0 });
       continue;
     }
     const live = (c.cards ?? []).filter((t) => ["ready", "queued", "offered"].includes(t.status));
@@ -782,7 +917,7 @@ export function planRound({ changes, rework = false, inlineRework = false, first
     // matter which round runs. Re-dispatch registers the missing rows (done
     // cards skip) — see planGaps at the inventory site.
     if ((c.planGaps ?? []).length > 0 && !steward) {
-      launch.push({ changeId: c.changeId, mode: "first_dispatch", priority: c.priority ?? 0, planGaps: c.planGaps });
+      launch.push({ changeId: c.changeId, ...(c.repo ? { repo: c.repo } : {}), mode: "first_dispatch", priority: c.priority ?? 0, planGaps: c.planGaps });
       continue;
     }
     // ORPHAN-ONLY GUARD (2026-12-16, lane 只起 7/24 的诊断): a plan-shaped
@@ -800,11 +935,11 @@ export function planRound({ changes, rework = false, inlineRework = false, first
     if (steward) {
       // A steward round ONLY closes merge cards whose admission passes — it is
       // never a pool round (bug 19:17: admitted changes fell through to pool).
-      if (c.admitOk && mergeDue) launch.push({ changeId: c.changeId, mode: "steward", priority: c.priority ?? 0 });
+      if (c.admitOk && mergeDue) launch.push({ changeId: c.changeId, ...(c.repo ? { repo: c.repo } : {}), mode: "steward", priority: c.priority ?? 0 });
       else skip.push({ changeId: c.changeId, reason: c.admitOk ? "no merge card due" : "admit not passing" });
       continue;
     }
-    if (c.admitOk && mergeDue) { launch.push({ changeId: c.changeId, mode: "steward", priority: c.priority ?? 0 }); continue; }
+    if (c.admitOk && mergeDue) { launch.push({ changeId: c.changeId, ...(c.repo ? { repo: c.repo } : {}), mode: "steward", priority: c.priority ?? 0 }); continue; }
     // INLINE REWORK (tide-rework-inline-priority; user 12-15 06:15:「修打回的情况，
     // 应该 priority 的优先级更高才对吧」). MODE_RANK says rework is rank 0, but that
     // rank only ever acted inside the dedicated --rework round (3min beat, limit 10)
@@ -820,7 +955,7 @@ export function planRound({ changes, rework = false, inlineRework = false, first
     if (inlineRework) {
       const d = reworkDecisionOf(c, { now, ciOnlyOf });
       if (d.eligible && d.redo.length > 0) {
-        launch.push({ changeId: c.changeId, mode: "rework", redo: d.redo, priority: c.priority ?? 0, inline: true });
+        launch.push({ changeId: c.changeId, ...(c.repo ? { repo: c.repo } : {}), mode: "rework", redo: d.redo, priority: c.priority ?? 0, inline: true });
         continue;
       }
     }
@@ -837,9 +972,9 @@ export function planRound({ changes, rework = false, inlineRework = false, first
         // accepted), the correct response is re-running the JUDGE on the
         // current tree — release it back to the pool, never force-redo done.
         if ((c.implementIds ?? []).length > 0) {
-          launch.push({ changeId: c.changeId, mode: "rework", redo: (c.implementIds ?? []), priority: c.priority ?? 0 });
+          launch.push({ changeId: c.changeId, ...(c.repo ? { repo: c.repo } : {}), mode: "rework", redo: (c.implementIds ?? []), priority: c.priority ?? 0 });
         } else {
-          launch.push({ changeId: c.changeId, mode: "pool", priority: c.priority ?? 0 });
+          launch.push({ changeId: c.changeId, ...(c.repo ? { repo: c.repo } : {}), mode: "pool", priority: c.priority ?? 0 });
         }
         continue;
       }
@@ -863,7 +998,7 @@ export function planRound({ changes, rework = false, inlineRework = false, first
       skip.push({ changeId: c.changeId, reason: "live work all blocked on blocked prerequisites (tree unchanged)" });
       continue;
     }
-    launch.push({ changeId: c.changeId, mode: "pool", priority: c.priority ?? 0 });
+    launch.push({ changeId: c.changeId, ...(c.repo ? { repo: c.repo } : {}), mode: "pool", priority: c.priority ?? 0 });
   }
   return { launch, skip };
 }
@@ -1429,6 +1564,24 @@ async function main() {
     ? "'blocked','done','ready'"
     : "'ready','queued','offered','blocked'";
   const ignitionSkips = [];
+  // ── Satellite repo inventory (openspec: satellite-repo-dispatch 1.2) ──────
+  // Satellite roots resolve once per round; their candidates join the same
+  // discovery list as paas-tide changes and carry `repo`. Same-name conflict:
+  // paas-tide wins; the satellite copy is already in `satelliteSkips` with a
+  // named reason. Unavailable roots are named there too, never crash the pump.
+  let satelliteInventory = { changes: [], skipped: [], roots: [], degraded: false };
+  try {
+    satelliteInventory = resolveSatelliteInventory();
+  } catch (e) {
+    satelliteInventory.skipped.push({
+      changeId: "(satellite root)",
+      repo: null,
+      reason: `satellite inventory failed: ${String(e?.message ?? e).slice(0, 120)}`,
+    });
+  }
+  const satelliteSkips = satelliteInventory.skipped;
+  const changeRepoOf = new Map((satelliteInventory.changes ?? []).map((c) => [c.changeId, c.repo]));
+  const repoOf = (changeId) => changeRepoOf.get(changeId) ?? REPO;
   let changeIds = [...new Set(sql(
     `SELECT DISTINCT change_id FROM task_ledger WHERE status IN (${statusFilter}) AND change_id IS NOT NULL`,
   ))];
@@ -1461,6 +1614,19 @@ async function main() {
       }
       changeIds = [...new Set(changeIds)];
     }
+    // Satellite repos run the SAME plan-gap sweep on their own openspec root;
+    // only non-conflicting satellite ids reach satelliteInventory.changes.
+    for (const sc of satelliteInventory.changes) {
+      const planPath = path.join(sc.repo, "openspec", "changes", sc.changeId, "tasks.yaml");
+      if (!existsSync(planPath)) continue;
+      try {
+        const plan = loadTaskPlanFile(planPath, { changeId: sc.changeId });
+        const declared = planCardSpecs({ plan, changeId: sc.changeId, taskIdPrefix: "bl" }).map((s) => s.taskId);
+        const have = ledgerByChange.get(sc.changeId) ?? new Set();
+        if (declared.some((id) => !have.has(id))) changeIds.push(sc.changeId);
+      } catch { /* unreadable plan = the dispatch round's complaint */ }
+    }
+    changeIds = [...new Set(changeIds)];
   }
   if (firstDispatchMode) {
     // A change with a plan file but ZERO ledger rows can never be seen by the
@@ -1490,7 +1656,11 @@ async function main() {
             || (existsSync(path.join(dir, name, "tasks.md")) && !archivedOf(name) && legacyRunnable(name)))
           .filter((name) => !ledgerChanges.has(name))
       : [];
-    changeIds = planChanges;
+    // Satellite candidates join ignition with the same zero-ledger-row rule.
+    const satellitePlanChanges = (satelliteInventory.changes ?? [])
+      .map((c) => c.changeId)
+      .filter((name) => !ledgerChanges.has(name));
+    changeIds = [...new Set([...planChanges, ...satellitePlanChanges])];
     // 静默失效律：被排除的 env-gated-only 不能无声消失，落成具名 skip 行。
     if (existsSync(dir)) {
       for (const d of readdirSync(dir, { withFileTypes: true })) {
@@ -1502,6 +1672,7 @@ async function main() {
     }
   }
   const changes = changeIds.map((changeId) => {
+    const repo = repoOf(changeId);
     // rework inventories blocked+done+ready: a filed block verdict leaves the
     // judgement card ready (the verdict row is the trigger, the card is where
     // the pending state lives). The main round reads blocked too — its inline
@@ -1520,8 +1691,8 @@ async function main() {
     // skips done cards and mints the missing ones (reclaimAndRegister).
     let planGaps = [];
     try {
-      const planFile = path.join(REPO, "openspec", "changes", changeId, "tasks.yaml");
-      if (existsSync(planFile) && !archivedOf(changeId)) {
+      const planFile = path.join(repo, "openspec", "changes", changeId, "tasks.yaml");
+      if (existsSync(planFile) && !archivedOf(changeId, { repo })) {
         const plan = loadTaskPlanFile(planFile, { changeId });
         const planIds = planCardSpecs({ plan, changeId, taskIdPrefix: "bl" }).map((s) => s.taskId);
         const haveIds = new Set(sql(
@@ -1537,8 +1708,8 @@ async function main() {
     // loaded; probe failure leaves `orphanOnly` undefined (guard fails open).
     let orphanOnly;
     try {
-      const planFile2 = path.join(REPO, "openspec", "changes", changeId, "tasks.yaml");
-      if (!existsSync(planFile2) || archivedOf(changeId)) orphanOnly = undefined;
+      const planFile2 = path.join(repo, "openspec", "changes", changeId, "tasks.yaml");
+      if (!existsSync(planFile2) || archivedOf(changeId, { repo })) orphanOnly = undefined;
       else {
         const plan2 = loadTaskPlanFile(planFile2, { changeId });
         // RAW ids too: planCardSpecs collapses review+verify into ONE
@@ -1614,9 +1785,9 @@ async function main() {
       const lastBlockAt = Number(sql(
         `SELECT MAX(at) FROM task_events WHERE kind='task.gate' AND json_extract(detail,'$.verdict')='block' AND task_id LIKE 'bl-${changeId.replace(/'/g, "''")}--%'`,
       )[0] ?? 0) || 0;
-      if (lastBlockAt > 0) treeMovedAfterBlock = treeChangedSince(changeId, lastBlockAt);
+      if (lastBlockAt > 0) treeMovedAfterBlock = treeChangedSince(changeId, lastBlockAt, { repo });
     } catch { /* probe failure = pre-guard behaviour */ }
-    return { changeId, cards, implementIds, planGaps, orphanOnly, judgeUnreachable, priority, neverRegistered: firstDispatchMode, archived: archivedOf(changeId), approval: changeApprovalOf(changeId), reviewVerdict: latestReviewVerdictOf(changeId), blockedTaskIds, treeChangedSince: treeMovedAfterBlock };
+    return { changeId, repo, cards, implementIds, planGaps, orphanOnly, judgeUnreachable, priority, neverRegistered: firstDispatchMode, archived: archivedOf(changeId, { repo }), approval: changeApprovalOf(changeId, { repo }), reviewVerdict: latestReviewVerdictOf(changeId), blockedTaskIds, treeChangedSince: treeMovedAfterBlock };
   });
   // ci-only-pending cards are "waiting", not "work" — drop them from the card
   // set so the POOL planner sees the honest shape. Steward mode must NOT drop
@@ -1702,7 +1873,7 @@ async function main() {
         count: s.streak,
         firstAt: s.firstAt,
         lastAt: s.lastAt,
-        treeChangedSince: treeChangedSince(c.changeId, s.firstAt),
+        treeChangedSince: treeChangedSince(c.changeId, s.firstAt, { repo: c.repo ?? REPO }),
         // b7 20:10 2026-12-13: the escalation contract is "N identical verdicts
         // on an UNCHANGED tree with judge work pending → stop burning lanes".
         // It must not fire before a rework has EVER been attempted: measured
@@ -1819,7 +1990,7 @@ async function main() {
     else {
       // Build-time preflight (see planBuildableOf): a refused plan is this
       // round's skip, never a lane that dies after createWave.
-      const buildable = planBuildableOf(p.changeId);
+      const buildable = planBuildableOf(p.changeId, { repo: p.repo ?? REPO });
       if (!buildable.ok) heldBack.push({ changeId: p.changeId, reason: `unbuildable: ${buildable.reason}` });
       else filtered.push(p);
     }
@@ -1946,12 +2117,12 @@ async function main() {
   });
 
   if (asJson) {
-    console.log(JSON.stringify({ db: DB, stewardMode, harness, batchEnabled, free, planned, batches, skipped: [...skip, ...heldBack, ...ignitionSkips, ...capacityDeferred], dryRun }, null, 2));
+    console.log(JSON.stringify({ db: DB, stewardMode, harness, batchEnabled, free, planned, batches, skipped: [...skip, ...heldBack, ...ignitionSkips, ...satelliteSkips, ...capacityDeferred], dryRun }, null, 2));
   } else {
-    console.log(`tide drive${stewardMode ? " (steward)" : ""}${reworkMode ? " (rework)" : ""}${firstDispatchMode ? " (first-dispatch)" : ""}: ${planned.length} launch(es), ${skip.length + heldBack.length + ignitionSkips.length} skip(s), free=${free}, harness=${harness} (per-card tiering in lane)${batchEnabled ? `, batch=${batches.length}` : ", batch=off"}${dryRun ? " [dry-run]" : ""}`);
-    for (const p of planned) console.log(`  → ${p.changeId} (${p.mode})`);
+    console.log(`tide drive${stewardMode ? " (steward)" : ""}${reworkMode ? " (rework)" : ""}${firstDispatchMode ? " (first-dispatch)" : ""}: ${planned.length} launch(es), ${skip.length + heldBack.length + ignitionSkips.length + satelliteSkips.length} skip(s), free=${free}, harness=${harness} (per-card tiering in lane)${batchEnabled ? `, batch=${batches.length}` : ", batch=off"}${dryRun ? " [dry-run]" : ""}`);
+    for (const p of planned) console.log(`  → ${p.changeId} (${p.mode})${p.repo && p.repo !== REPO ? ` [${p.repo}]` : ""}`);
     for (const b of batches) console.log(`  ⇉ batch ${b.changes.join(",")} (${b.harness} via ${b.via})`);
-    for (const s of [...skip, ...heldBack, ...ignitionSkips, ...capacityDeferred]) console.log(`  ⊘ ${s.changeId}: ${s.reason}`);
+    for (const s of [...skip, ...heldBack, ...ignitionSkips, ...satelliteSkips, ...capacityDeferred]) console.log(`  ⊘ ${s.changeId}: ${s.reason}`);
   }
 
   // ── Blueprint gap scan (add-blueprint-gap-scan) ─────────────────────────────

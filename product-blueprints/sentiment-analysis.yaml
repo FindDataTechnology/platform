@@ -1,0 +1,401 @@
+# 产品蓝图：sentiment-analysis（舆情 / 批量情感评分）
+#
+# 2026-12-16 从 serious-social 拆出（用户裁决）：serious-social 被误建成「批量情感
+# 评分」，而智语的真实定位是「严肃社交场合人与自己的智能体分身同场交流」。
+# 本域承接原 serious-social 的全部 16 条情感评分故事与产物，定位不变；
+# serious-social 重写为智语真实定位。归属线待裁决（原登记在 lex/萬星 之间）。
+
+schema: product-blueprint/v1
+version: 6
+updated: '2026-12-16'
+vision: 舆情与评论分析团队把一批文本交给本服务，按条拿到情感评分：每条带逐字证据跨度（evidence_spans）与 打分时间（as_of），打分口径（prompt_version + model）随记录冻结可版本化回查；分数永远标注为模型分，
+  不冒充公众情绪或事实判断。
+problem: 批量情感评分往往只给一个分数，不给来源与上下文，复核某条判断时无从下手 （web/public/domains.json:644-645）。本域今天已登记两个面：MCP 网关 fd-sentiment （market-catalog.json:264-273；faces
+  见 web/public/domains.json:854-865）与智语网页 zhiyu.finddatatech.cloud（:632-637、:862-863，product 通道 2026-11-30 实测 200，:827-832），
+  存储记录带逐字证据跨度与 as_of（demo.sample 即真实 list_scores 输出，:821-826）。 但这些登记只回答「有什么面」，没有一份产品蓝图回答「为什么造、给谁、做成什么样、明确不做什么」； 且登记文案与实现口径已经漂移——solves
+  说记录带 source、batch_id（:741、:761-762），真实记录里 两者都不存在（:822）。本蓝图钉住「可回查」的真实契约（evidence_spans + as_of + 口径版本）， 把未落地的那部分诚实降级。
+outcomes:
+- id: O1
+  text: 批量提交文本按条返回评分（score/band/confidence），单条失败不中断整批，可拿到 task_id 查进度（market-annotations.json:13936-13938、:13828-13830）
+- id: O2
+  text: 每条评分记录带非空 evidence_spans（quote 为原文逐字子串）与 as_of，可按 doc_id 或时间窗回查（market-annotations.json:13963-13965、:13855-13857）
+- id: O3
+  text: 打分口径版本化：记录冻结 prompt_version 与 model，可用 current_prompt_version 核对口径是否漂移（declared_matches_actual；market-annotations.json:13774-13776；样例记录
+    prompt_version=v7、model=deepseek-v4.1-flash，web/public/domains.json:822）
+- id: O4
+  text: 模型分不冒充舆情事实：聚合是区间分布统计而非情绪指数、不含市场数据（market-annotations.json:13720-13722），下游表述强制标「模型分」（docs/fleet-templates/staging/teams/intel-sentiment.json:6）
+- id: O5
+  text: 目标——「按批次回查」：今天记录没有 batch_id 字段，只能按 doc_id/prompt_version/时间窗筛选回查（web/public/domains.json:822、:745-754），批次维度落地前该口径不可判过
+user_stories:
+- id: us-ss-batch-score
+  title: 批量提交文本，按条返回情感评分
+  as_a: 舆情与评论分析团队
+  i_want: 一次提交一批文本（如三条评论），按条拿到 score/band/confidence，并凭 task_id 查整批进度
+  so_that: 一批评论一次评完，不用逐条喂聊天，也不用靠数条数猜哪条失败了
+  status: ready
+  roles:
+  - r-analyst
+  - r-agent
+  domains:
+  - serious-social
+  acceptance:
+  - id: acc-ss-batch-1
+    given: fd-sentiment 已在网关在册且凭据有效（market-catalog.json:264-273）
+    when: 用 score_batch 提交三条评论（同 web/public/domains.json:772 的 quickstart 语料）
+    then: 返回 total/ok/skipped/failed 计数与逐条结果、task_id、prompt_version、model；其中一条失败不中断整批，失败条计入 failed（market-annotations.json:13936-13938）
+  - id: acc-ss-batch-2
+    given: 上一步返回的 task_id（任务可能 queued/running/completed/failed/interrupted）
+    when: 用 get_task_status 查询该 task_id
+    then: 返回状态、进度与按 item_status 过滤的逐条结果；进度由条目状态重算而非缓存自报（market-annotations.json:13828-13830）；failed/pending 条目可用 retry_failed
+      只重跑失败项且已 ok 项计入 skipped_already_ok（:13882-13884）
+- id: us-ss-audit
+  title: 每条评分带可回查的逐字证据
+  as_a: 复核者
+  i_want: 对任一条评分读到 evidence_spans（原文逐字引用 + 字符区间）与 as_of，并能按 doc_id 再取回
+  so_that: 判断一条模型分能不能引用时，依据落在原文的那句话上，而不是我复述的概括
+  status: ready
+  roles:
+  - r-reviewer
+  - r-analyst
+  domains:
+  - serious-social
+  acceptance:
+  - id: acc-ss-audit-1
+    given: 一条公告或新闻文本，经 score_document 打分
+    when: 读取该条返回的 evidence_spans
+    then: evidence_spans 非空，每个 quote 是原文逐字子串并带 char_start/char_end（market-annotations.json:13963-13965）；返回同时含 score、band、confidence、model、prompt_version、as_of（样例结构见
+      web/public/domains.json:822）；同一 (doc_id, content_hash, prompt_version, model) 幂等，重复打分不产生第二条记录
+  - id: acc-ss-audit-2
+    given: 已存储的一条评分
+    when: 用 get_score 按 doc_id（可带 prompt_version 过滤）读取，或用 list_scores 按时间窗列出
+    then: 记录携带 evidence_spans 与 as_of，全程不调用模型（market-annotations.json:13801-13803、:13855-13857）；记录不存在时返回 found=false，不拿邻近记录或重算分数冒充（:13801-13803）
+- id: us-ss-batch-review
+  title: 按批次回查历史评分
+  as_a: 复核者
+  i_want: 在智语页面按批次浏览历史评分并翻页回查
+  so_that: 一周后复盘某批评论时，能整批复现当时的判断，而不是逐条猜 doc_id
+  status: draft
+  roles:
+  - r-reviewer
+  - r-analyst
+  domains:
+  - serious-social
+  acceptance:
+  - id: acc-ss-review-1
+    given: domains.json 登记「结果可在智语页面按批次浏览」并附页面截图（web/public/domains.json:656-659、:773-780），product 通道 2026-11-30 实测 200（:827-832）
+    when: 打开智语页面查看历史评分列表
+    then: 目标行为——列表按批次分组、可翻页，且每个批次的成员可用一个批次标识整批取回；今天评分记录没有 batch_id 字段（:822 的真实记录只有 doc_id/content_hash/prompt_version/model
+      等），也没有批次标识的登记口径，本场景在批次维度落库前不可判过
+  - id: acc-ss-review-2
+    given: 按批次维度尚不可用（见上一条）
+    when: 用 list_scores 按 doc_id、prompt_version、since/until 回查
+    then: 今天可判过的是筛选维度：返回 count 与 items，每条带 as_of 与 evidence_spans（market-annotations.json:13855-13857）；蓝图不把「按时间窗筛选」冒充「按批次回查」
+- id: us-ss-model-version
+  title: 打分口径版本化，跨版本可比不覆盖
+  as_a: 评测与口径维护者
+  i_want: 每条记录冻结 prompt_version 与 model，并能在调用前核对「声明口径」与「实际口径」是否一致
+  so_that: 换模型或改提示词后，新旧分数可解释地并存，不会在不知情时混成一条曲线
+  status: ready
+  roles:
+  - r-eval
+  - r-agent
+  domains:
+  - serious-social
+  acceptance:
+  - id: acc-ss-version-1
+    given: 打分面已有多个 prompt 版本（current_prompt_version 返回 prompt_version、artifact digest、可用版本、model 与 temperature；market-annotations.json:13774-13776）
+    when: 调用 current_prompt_version
+    then: 返回声明版本与实际打分所用版本；两者不一致时 declared_matches_actual 标出漂移，且该工具本身不产分数（:13774-13776）
+  - id: acc-ss-version-2
+    given: 同一文档先用 prompt_version=v7、model=deepseek-v4.1-flash 打过一条分（样例见 web/public/domains.json:822）
+    when: 换 prompt_version 再打一次
+    then: 两条记录并存、互不覆盖（versions coexist without overwriting，market-annotations.json:13862）；list_scores 按 prompt_version 过滤时各自可单独取回
+- id: us-ss-not-index
+  title: 区间聚合是分布统计，不是情绪指数
+  as_a: AI agent（情报集群岗位）
+  i_want: 按区间拿到各档位计数、平均分与平均置信度（可带覆盖度），并知道它不是指数、不含市场数据
+  so_that: 下游报数可以引用分布，而不会把聚合值写成「情绪指数」或「公众情绪」
+  status: ready
+  roles:
+  - r-agent
+  - r-analyst
+  domains:
+  - serious-social
+  acceptance:
+  - id: acc-ss-index-1
+    given: 区间内已有存储的评分记录
+    when: 用 aggregate_scores 在 since–until 区间聚合（可按 universe_total 给覆盖度）
+    then: 返回 per-band 计数、平均分与平均置信度、覆盖度；返回语义明确为分布统计而非情绪指数，且不含市场数据（market-annotations.json:13720-13722）
+  - id: acc-ss-index-2
+    given: 聚合结果与单条评分（web/public/domains.json:708-712 的边界：评分是模型输出，不是事实判断）
+    when: 下游把该结果写进报数或简报
+    then: 表述必须标注「模型分」并记下打分口径版本，不得写成「公众情绪」「民意」（docs/fleet-templates/staging/teams/intel-sentiment.json:6）；超阈值只报信号，不做因果解释（同文件
+      :21-24 阈值卡纪律）
+- id: us-ss-gold-eval
+  title: 金标评测与置信度校准
+  as_a: 评测与口径维护者
+  i_want: 用金标集跑评测，按置信度分桶看命中率，并跨评测运行对比模型/版本/样本量
+  so_that: 高分桶表现变差时机器能标出校准失效，而不是等下游引用错了才发现
+  status: draft
+  roles:
+  - r-eval
+  domains:
+  - serious-social
+  acceptance:
+  - id: acc-ss-eval-1
+    given: market-annotations 登记 run_evaluation：金标评测按置信度桶给命中率与准确率，高置信桶不达标时标 calibration failure（market-annotations.json:13909-13911）；market-catalog
+      描述称含置信度校准（market-catalog.json:267）
+    when: 用某个 set_version 跑一次金标评测
+    then: 目标行为——返回 run_id、prompt_version、set_version 与分桶命中率，校准失效时显式标出；今天仓内只有注解（updatedAt 2026-11-02，:13715-13717），没有评测运行回执，本场景在拿到回执前不可判过
+  - id: acc-ss-eval-2
+    given: 存在多次评测运行（compare_evaluations 按 prompt_version/model/set_version/samples/hit_rate/calibration_ok 并排对比，零样本运行列出而不是隐藏；market-annotations.json:13747-13749）
+    when: 对比两次运行
+    then: 目标行为——并排返回两次运行的版本、模型、样本量与命中率，并标出零样本运行；今天没有运行回执，本场景不可判过
+- id: us-ss-economy-online-revoke
+  title: 在线吊销一条评分记录：复核后结论可撤回
+  as_a: 复核者
+  i_want: 对已经落库的某条评分，在我确认它判错了之后能在线撤回（附理由），下游回查立刻看到撤回态而不是旧分
+  so_that: 错了能纠，纠了立即生效，下游不会拿着已撤回的分数做引用
+  status: draft
+  roles:
+  - r-reviewer
+  - r-analyst
+  domains:
+  - serious-social
+  acceptance:
+  - id: acc-ss-revoke-1
+    given: 一条已有 as_of 与 evidence_spans 的评分记录（market-annotations.json:13963-13965）
+    when: 复核者以该 doc_id 提交撤回并附理由
+    then: 该记录进入撤回态并保留原始分与撤回理由两条历史；list_scores 默认不返回撤回记录，显式 include_revoked 时可回查
+  - id: acc-ss-revoke-2
+    given: 一条已被撤回的记录
+    when: 下游再次按 doc_id 取回
+    then: 明示撤销态与撤回时间，不回退成「查无此记录」，也不把旧分当现行分返回
+- id: us-ss-calibration-drift-alert
+  title: 口径漂移与置信度漂移的告警
+  as_a: 口径维护者
+  i_want: 当线上实际使用的 prompt_version/model 与声明不一致，或同一口径下的置信度分布在滑动窗口内显著偏移时，收到一条告警
+  so_that: 口径漂移不会在无人注意时悄悄改变下游看到的分数
+  status: draft
+  roles:
+  - r-eval
+  - r-reviewer
+  domains:
+  - serious-social
+  acceptance:
+  - id: acc-ss-drift-1
+    given: 声明 prompt_version=v7/model=deepseek-v4.1-flash（web/public/domains.json:822）
+    when: 实际记录出现 prompt_version 与声明不一致
+    then: declared_matches_actual=false 并触发一条带差异明细的告警事件（market-annotations.json:13774-13776）
+  - id: acc-ss-drift-2
+    given: 同一口径（prompt_version + model）的评分记录在最近 7 日窗口内有可统计样本（≥ 30 条），前一个等长窗口可用于对比
+    when: 高置信档（confidence ≥ 0.8）占比相对前一窗口下降达到或超过告警阈值
+    then: 告警带两个窗口的起止时间、前后分布对比与本次使用的阈值数字（阈值随告警原文打印，不设隐含默认）；判据须能在真实记录上复现——同一口径下高置信占比骤降即触发，只在构造样本上能触发的阈值不算
+- id: us-ss-quickstart-guide
+  title: 首跑者 3 步拿到第一条可引用评分
+  as_a: 新接入的分析师
+  i_want: 照 domains.json 的 quickstart 指引三步走：装上「情报舆情团队」pack、用 quickstart 语料提交一次、拿回带 evidence_spans 的评分并在智语页面看到它
+  so_that: 第一次接入不靠读源码，几分钟内看到真实结果
+  status: draft
+  roles:
+  - r-analyst
+  - r-agent
+  domains:
+  - serious-social
+  acceptance:
+  - id: acc-ss-quick-1
+    given: 全新环境，按 domains.json quickstart 指引（web/public/domains.json:772）
+    when: 走完三步
+    then: 拿到至少一条带 evidence_spans 的评分；页面能按 doc_id 回查该条
+  - id: acc-ss-quick-2
+    given: 缺凭据或通道未开
+    when: 执行 quickstart
+    then: 在第一步就明确报缺什么，而不是在三步走完才失败
+- id: us-ss-batch-failure-isolation
+  title: 批量评分里单条失败不拖垮整批
+  as_a: 舆情分析团队
+  i_want: 提交 100 条文本时，少数条失败只让那几条进 failed，其余仍出分并能单独重跑失败项
+  so_that: 一批长文本不会因为几条脏数据全部白跑
+  status: draft
+  roles:
+  - r-analyst
+  - r-agent
+  domains:
+  - serious-social
+  acceptance:
+  - id: acc-ss-isolation-1
+    given: 一批含 3 条超长文本与 97 条正常文本
+    when: 提交 score_batch
+    then: 97 条出分，3 条进 failed 并带各自失败原因；total/ok/failed 计数与实际一致（market-annotations.json:13936-13938）
+  - id: acc-ss-isolation-2
+    given: 上一步 task_id
+    when: retry_failed 只重跑失败项
+    then: 已 ok 项计入 skipped_already_ok 不重复打分；重跑后计数更新且原 ok 结果不变（market-annotations.json:13882-13884）
+- id: us-ss-batch-progress
+  title: 批量队列的进度可见——排队、进行、完成计数不是盲盒
+  as_a: 分析师
+  i_want: 提交一批文本后能看到队列进度（已完成 N/M 条、失败 K 条）
+  so_that: 大批量不用反复猜「跑完没有」，失败条数当场可见
+  status: draft
+  roles:
+  - r-analyst
+  - r-agent
+  domains:
+  - serious-social
+  acceptance:
+  - id: acc-ss-prog-1
+    given: 一批 100 条文本已提交（batch_id 已返回，solves[0] 的字段形态）
+    when: 轮询批次状态
+    then: 返回已完成/总数/失败数三个计数，单调递增不回退
+  - id: acc-ss-prog-2
+    given: 批次全部完成
+    when: 再轮询一次
+    then: 状态为完成且计数稳定；轮询本身不产生新评分
+- id: us-ss-export
+  title: 评分结果整批导出，带逐条来源
+  as_a: 分析师
+  i_want: 把一个批次的评分导出为结构化文件（含 text、score、source、batch_id）
+  so_that: 分析结论能落进报告与表格，不用手工抄
+  status: draft
+  roles:
+  - r-analyst
+  - r-reviewer
+  domains:
+  - serious-social
+  acceptance:
+  - id: acc-ss-exp-1
+    given: 某批次已完成（list_scores 每条含 text/score/source/batch_id，solves[0]）
+    when: 请求导出该批次
+    then: 产物为结构化格式，条数与 batch 完成计数一致，每条带 source
+  - id: acc-ss-exp-2
+    given: 批次不存在
+    when: 请求导出
+    then: 明确返回未找到，不产出空文件冒充成功
+- id: us-ss-correction-feedback
+  title: 错分可提交纠错，进复核队列而不是直接改分
+  as_a: 复核者
+  i_want: 把判错的条目连同理由提交为纠错样本
+  so_that: 纠错沉淀为口径改进的输入，历史评分不被静默改写
+  status: draft
+  roles:
+  - r-reviewer
+  - r-eval
+  domains:
+  - serious-social
+  acceptance:
+  - id: acc-ss-corr-1
+    given: 某条评分被复核者判为错分（boundaries：评分是模型输出，不是事实判断）
+    when: 提交纠错（条目 id + 理由 + 期望口径）
+    then: 纠错进复核队列，原评分记录不被改写（与 us-ss-audit 的审计语义一致）
+  - id: acc-ss-corr-2
+    given: 纠错队列
+    when: 查看某条历史评分
+    then: 能找到关联的纠错记录与处理状态
+- id: us-ss-retention-policy
+  title: 待评分文本的保留期有明文与默认值
+  as_a: 分析师
+  i_want: 明确知道提交的文本被保留多久、能否不落库
+  so_that: 敏感文本进评分前就有据可依，不用事后问
+  status: draft
+  roles:
+  - r-analyst
+  - r-eval
+  domains:
+  - serious-social
+  acceptance:
+  - id: acc-ss-ret-1
+    given: 任一提交入口
+    when: 查看文本保留策略
+    then: 返回明确的保留期与是否落库的说明（可机读，不只文档页）
+  - id: acc-ss-ret-2
+    given: 声明为不落库的提交请求
+    when: 提交并完成评分
+    then: 评分结果可返回，原文不出现在后续任何回查面（按批次浏览查不到该原文）
+- id: us-ss-score-confidence
+  title: 每条评分带置信度读数，低置信单独可查
+  as_a: 分析师
+  i_want: 评分结果带置信度字段，低于阈值的条目可单独过滤
+  so_that: 下游使用前先把低置信条目人工复核（us-ss-gold-eval 的消费面）
+  status: draft
+  roles:
+  - r-analyst
+  - r-eval
+  domains:
+  - serious-social
+  acceptance:
+  - id: acc-ss-conf-1
+    given: 一次批量评分（list_scores 返回 text/score/source/batch_id，solves[0] 2026-11-30 实测）
+    when: 读取评分结果
+    then: 每条含置信度读数，且可按阈值过滤出低置信子集，条数与全量过滤一致
+  - id: acc-ss-conf-2
+    given: 低置信子集
+    when: 提交人工复核结论
+    then: 复核结论落进纠错队列（us-ss-correction-feedback），原评分不被改写
+- id: us-ss-language-coverage
+  title: 中英混排文本的评分口径有明示
+  as_a: 分析师
+  i_want: 评分结果标注所用口径对语言的覆盖（中文/英文/混排），混排低质时明示
+  so_that: 跨语言批量不会把「口径不覆盖」当成「中性情绪」
+  status: draft
+  roles:
+  - r-analyst
+  - r-eval
+  domains:
+  - serious-social
+  acceptance:
+  - id: acc-ss-lang-1
+    given: 一批中英混排评论
+    when: 完成评分
+    then: 每条标注语言判定与覆盖状态；不覆盖的条目给出明确标记而非 0 分
+  - id: acc-ss-lang-2
+    given: 全英文批次
+    when: 完成评分
+    then: 口径覆盖声明与实际一致（覆盖则正常评分，不覆盖则批次级明示拒绝并说明支持范围）
+roles:
+- id: r-analyst
+  name: 舆情与评论分析团队
+  wants: 把一批评论文本一次提交，按条拿到可比较的评分，而不是逐条手工喂给聊天
+- id: r-reviewer
+  name: 复核者
+  wants: 对某条评分回查逐字证据与原文档，判断这条模型分能不能引用
+- id: r-agent
+  name: AI agent（情报集群岗位）
+  wants: 经 MCP 工具面批量打分并记录口径版本，把「模型分」如实标注后交给下游
+- id: r-eval
+  name: 评测与口径维护者
+  wants: 用金标集评测打分质量并跨版本对比，校准失效时能被机器标出
+history:
+- version: 6
+  date: 2026-12-16
+  note: 从 serious-social 拆出为独立域 sentiment-analysis（用户裁决 2026-12-16：serious-social 被误建成批量情感评分，智语真实定位是人机同场交流）。全部 16 条故事与产物原样承接，版本号沿用原线
+    6。
+- version: 5
+  date: 2026-12-15
+  note: 第三轮补 2 条模型口径故事（置信度读数 / 语言覆盖声明），锚 solves[0] 字段形态与 gold-eval 消费面。depthGap 4→2。
+- version: 4
+  date: 2026-12-15
+  note: 补 4 条批量面与治理面故事（批次进度 / 整批导出 / 纠错反馈 / 保留期），锚 dossier outcomes 与 boundaries；纯增补。depthGap 8→4。
+- version: 3
+  date: 2026-12-15
+  note: 卡 1.1 随附校正（backlog-1797266261219-zmteqw，基线 caba986cb）：故事集不增删（仍 10 条），只修两处解析字段——us-ss-quickstart-guide 的 i_want 去掉无出处的「quadro」，改引
+    domains.json quickstart（:772）；acc-ss-drift-2 去掉自指判词（旧文只写「阈值必须是显式数字」却一个数都不给，该场景永远判不了），改为 7 日窗口 / 高置信档 confidence ≥ 0.8
+    / 阈值随告警原文打印 / 判据须在真实记录上可复现。depthGap 读数不变（12→8，探针 rc=0）。
+- version: 2
+  date: 2026-12-15
+  note: 深度增补 4 条故事（吊销闭环/漂移告警/首跑指引/批量失败隔离——落 depthGap 12→8 梯度），全部 draft 态待证据落地；由 deepen-serious-social 载体承接（用户 goal：按领域深度优化蓝图）。
+- version: 1
+  date: 2026-12-12
+  note: 首版（add-domain-blueprints-lex 卡 1.3）：按 domains.json serious-social 条目（:622-893）与 fd-sentiment 注解（market-annotations.json:13683-13989）起草
+    6 条故事、12 个验收场景；批量打分/逐字证据/口径版本/非指数聚合有真实记录与注解支撑标 ready，按批次回查（无 batch_id）与金标评测（无运行回执）标 draft；登记文案的 source/batch_id 口径与实现漂移记入注释与
+    problem，不写 links.changes（白名单只含本文件，接线归规划岗回合）
+out_of_scope:
+- 不把评分当事实判断或公众情绪：评分是模型输出（web/public/domains.json:708-712），下游必须标「模型分」（docs/fleet-templates/staging/teams/intel-sentiment.json:6），不得写成「民意」
+- 不产出情绪指数，也不掺市场数据：区间聚合是分布统计，明确不是 sentiment index 且 free of market data（market-annotations.json:13720-13722）
+- 不承诺「按批次号」回查：今天评分记录没有 batch_id 字段（web/public/domains.json:822 的真实记录；注解对 list_scores 的定义也只给 as_of 与 evidence_spans，:13855-13857），批次维度是目标不是现状
+- 不在本仓实现在线打分服务与智语前端：产品本体在 zhiyu.finddatatech.cloud，MCP 在网关 fd-sentiment（web/public/domains.json:632-637、:854-865；market-catalog.json:264-273），本仓只登记领域、能力轴与入口
+- 不静默改写历史评分的口径：记录冻结 prompt_version 与 model，不自动重打分覆盖旧记录（versions coexist without overwriting，market-annotations.json:13862）
+- 不要求公开无凭据调用：access=public 指页面可公开访问（web/public/domains.json:638、:842-846），MCP 面按网关 Bearer 凭据鉴权（market-catalog.json:271-273）
+- 不替代通用聊天或通用取数面：只需要通用聊天的人不在适配人群（web/public/domains.json:673-682）
+uses:
+  domains:
+  - serious-social
