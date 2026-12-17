@@ -1204,11 +1204,16 @@ export function planDispatchBatches({ launches = [], cardsByChange = new Map(), 
   const standalone = [];
   const candidates = [];
   for (const p of launches) {
-    if (p.mode !== "pool") { standalone.push(p); continue; }
+    // 2026-12-17 用户裁决：「让一个会话同时处理一个问题域的 rework」——rework
+    // 也参与聚批（原先 proposal Out of Scope 只批 pool）。rework 的红线是它
+    // 自带的 --force-redo 列表，聚批时逐 change 保留（见 redoByChange）。
+    if (p.mode !== "pool" && p.mode !== "rework") { standalone.push(p); continue; }
     const cards = (cardsByChange instanceof Map ? cardsByChange.get(p.changeId) : cardsByChange?.[p.changeId]) ?? [];
     if (cards.length === 0) { standalone.push(p); continue; }
     const syn = batchCardFor(p, cards);
     if (!syn) { standalone.push(p); continue; }
+    syn.mode = p.mode;
+    syn.redo = Array.isArray(p.redo) ? p.redo : [];
     candidates.push(syn);
   }
   const { batches } = batchPlanOf(candidates, { maxBatchSize: cap });
@@ -1219,13 +1224,20 @@ export function planDispatchBatches({ launches = [], cardsByChange = new Map(), 
       if (original) standalone.push(original);
       continue;
     }
+    const batchChanges = [...new Set(b.cards.map((c) => c.changeId).filter(Boolean))];
+    // rework 批：逐 change 的 force-redo 列表（批 lane 的 argv 逐条展开）。
+    const redoByChange = b.cards.some((c) => c.mode === "rework")
+      ? Object.fromEntries(b.cards.map((c) => [c.changeId, c.redo ?? []]).filter(([, r]) => r.length))
+      : null;
     out.push({
       kind: b.kind,
       repo: b.repo,
       harness: b.harness,
       via: b.via,
-      changes: [...new Set(b.cards.map((c) => c.changeId).filter(Boolean))],
+      mode: b.cards.some((c) => c.mode === "rework") ? "rework" : "pool",
+      changes: batchChanges,
       cards: b.cards,
+      ...(redoByChange ? { redoByChange } : {}),
     });
   }
   return { launches: standalone, batches: out };
@@ -1272,11 +1284,17 @@ export function batchChangesArg(batch) {
  * 才落轮级。抽成纯函数让「每批一次 lane 调用」在测试里可直接钉住。
  */
 export function batchLaneArgs(batch, { harness, wt, slug, fleetTag }) {
+  // rework 批：逐 change 展开它的 force-redo 卡（runner 的 --force-redo 可重复）。
+  const redoArgs = [];
+  for (const ids of Object.values(batch?.redoByChange ?? {})) {
+    for (const tid of ids) redoArgs.push("--force-redo", tid);
+  }
   return [
     "scripts/tide-run-backlog.mjs",
     "--changes", batchChangesArg(batch),
+    ...(redoArgs.length ? redoArgs : []),
     "--harness", batch.harness ?? harness,
-    "--fleet", `drive-batch-${slug}-${fleetTag}`,
+    "--fleet", `drive-batch-${batch?.mode === "rework" ? "rework-" : ""}${slug}-${fleetTag}`,
     "--repo", wt, "--cwd", wt, "--allow-in-flight",
   ];
 }
@@ -2176,7 +2194,8 @@ export async function main() {
   const cardsByChange = new Map();
   if (batchEnabled) {
     for (const p of planned) {
-      if (p.mode !== "pool") continue;
+      // 2026-12-17：rework 也聚批（用户裁决「一个会话处理一个问题域的 rework」）。
+      if (p.mode !== "pool" && p.mode !== "rework") continue;
       cardsByChange.set(p.changeId, batchableCardsOf(p.changeId));
     }
   }
