@@ -36,3 +36,13 @@ cheap-7 触发 ephemeral-storage eviction（available 2.3G < 阈值 2.5G），
 （0/8 nodes：其余节点不匹配 nodeSelector 钉死的 cheap-7）。发版被磁盘卡住
 ——印证第 2 条根治项（nodeSelector 两节点容忍 / hostPath 迁 PVC）不是可选优化。
 本次现场处置：k3s crictl rmi --prune（镜像 12G→腾出约 1G）+ 等 kubelet 复评。
+
+## 活体证据 #5（2026-12-17 晚，节点整机失联）
+
+cheap-7 18:21 整机 NotReady（kubelet 停止上报、SSH 不可达）。platform 与 agent-runner-c
+硬钉该节点 → 全站 0 pod。hotfix（17c5637a）把两份清单切到 cheap-8 后暴露**第二层耦合**：
+- cheap-8 的 hostPath `/opt/platform` 属主是 root（cheap-7 上是 1000:1000），pod 以 uid 1000
+  运行 → `mkdir /data/auth` EACCES → CrashLoop。**nodeSelector 是显式的一半，hostPath 的
+  属主/数据是隐式的一半**——单纯换节点起不来，单机钉死实际上是「节点 + 该节点的数据」两个钉子。
+- cheap-8 的 `/opt/platform` 是 12-05 的陈旧副本（非 cheap-7 的 6.5G 活数据）——即便跑起来
+  也是空库。即：**这个部署形态没有「漂移」选项，只有「原地」和「重建」。**
