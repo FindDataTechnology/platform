@@ -173,6 +173,11 @@ export default defineConfig({
           PLATFORM_MCP_HOTSWAP: process.env.PLATFORM_MCP_HOTSWAP || "0",
             PORT: String(E2E_PORT),
             HOST: "127.0.0.1",
+            // knowledge-standalone-deploy 2.1: the in-process knowledge mount is
+            // off by default; the e2e server IS the in-process topology, so the
+            // suite must open the migration-window switch (library-page's
+            // concept-search assertions exercise those routes).
+            PLATFORM_KNOWLEDGE_INPROC: process.env.PLATFORM_KNOWLEDGE_INPROC || "1",
             // Hermetic-mode defaults: only fill gaps — dotenv keeps real .env values.
             // LLM_BASE_URL points at the dead-llm stub (401 → AUTH → non-retryable):
             // turns fail in one roundtrip instead of burning the TRANSPORT retry
