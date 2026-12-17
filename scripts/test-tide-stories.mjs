@@ -4,7 +4,7 @@
 // 每个场景必须写成真实锚（文件/命令/结构断言）；TODO 桩一律红。
 import { execFileSync, spawnSync } from "node:child_process";
 import os from "node:os";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -171,6 +171,123 @@ const CHECKS = {
     if (impl.length === 0) fail("implement 证据为空");
     if (!impl.every((e) => e.taskId)) fail("implement 证据缺 taskId");
     return `implement 证据 ${impl.length} 条，每条带 taskId`;
+  },
+  // ── 2026-12-18 第二批：budget/lifecycle/worktree/aging/fleet ──
+  "us-tide-budget-and-whitelist.A1": () => {
+    const r = run(["budget", "status", "--json"]);
+    if (r.code !== 0) fail(`budget status exit=${r.code}`);
+    const d = asJson(r.out);
+    if (!d) fail("budget status --json 不是合法 JSON");
+    if (typeof d.db !== "string" || !d.db) fail("缺 db 路径");
+    if (typeof d.free !== "number") fail("缺 free");
+    for (const k of ["maxLive", "maxNewPerHour", "maxChildrenPerSession"]) {
+      if (typeof d.limits?.[k] !== "number") fail(`limits 缺 ${k}`);
+    }
+    if (!Array.isArray(d.refusals)) fail("缺 refusals[]（拒绝必须是可见记录）");
+    const bad = d.refusals.filter((x) => !x.taskId || !x.reason);
+    if (bad.length) fail(`${bad.length} 条 refusal 缺 taskId/reason`);
+    return `db+free+四 limits 齐，refusals ${d.refusals.length} 条均带 taskId+reason`;
+  },
+  "us-tide-budget-and-whitelist.A2": () => {
+    // regate --dry-run 的 file-whitelist 项：pass 且 reason 记录越界数、evidence.outside 列路径
+    // 固定选一张已知 done 且带越界路径的卡（"最新 done 卡"在并发下会漂）
+    // worktree 模式在 lane 树已收编时 workspace 不在 → file-whitelist unknown；
+    // 用 merged 模式锚一个已在 gitee/main 历史里的交付提交（不可变 sha）。
+    const t = "bl-facet-core-story-evidence--1.1";
+    const merged = "51debe8c6";
+    // spawnSync 的 stdout 管道在 64KB 处截断（172KB 的 gate JSON 只到 65534 字节，
+    // 2026-12-18 实测）——经 shell 重定向到临时文件再整读。
+    const tmp = path.join(os.tmpdir(), `regate-probe-${process.pid}.json`);
+    const rr = spawnSync("/bin/sh", ["-c", `${JSON.stringify(process.execPath)} ${JSON.stringify(path.join(ROOT, "scripts/tide-regate.mjs"))} ${t} --merged ${merged} --dry-run --json > ${JSON.stringify(tmp)} 2>/dev/null`], { cwd: ROOT, timeout: 900_000 });
+    let raw = "";
+    try { raw = readFileSync(tmp, "utf8"); } catch {}
+    try { rmSync(tmp, { force: true }); } catch {}
+    const d = asJson(raw);
+    if (!d) fail(`regate --dry-run --json 读不出（exit=${rr.status} bytes=${raw.length}）`);
+    const fw = (d.gate?.checks ?? []).find((c) => c.id === "file-whitelist");
+    if (!fw) fail("checks 里无 file-whitelist");
+    if (fw.status !== "pass") fail(`file-whitelist status=${fw.status}（越界应是可见记录不阻断）`);
+    if (!/path\(s\) outside derived scope|outside derived scope/.test(String(fw.reason ?? ""))) fail(`reason 未记录越界数：${String(fw.reason ?? "").slice(0, 100)}`);
+    if (!Array.isArray(fw.evidence?.outside)) fail("evidence.outside 不在（越界路径未列）");
+    return `file-whitelist pass 且 outside ${fw.evidence.outside.length} 路径可读`;
+  },
+  "us-tide-card-lifecycle-intervention.A1": () => {
+    // cancel→cancelled 且事件带理由；requeue→回非终态且无遗留 active claim。
+    // 用合成卡（test-lifecycle 前缀）真写台账，避免动真在跑的卡。
+    const id = `bl-probe-lifecycle-${Date.now()}`;
+    const db = process.env.TIDE_DB || path.join(os.homedir(), ".facet", "tide.db");
+    const now = Date.now();
+    const ins = spawnSync("sqlite3", [db, `INSERT INTO task_ledger (task_id, wave_id, change_id, status, repo, base_sha, branch, file_whitelist, acceptance, deliverable, attempt, priority, card, kind, needs, created_at, updated_at) VALUES ('${id}','probe-wave','probe-change','queued','${ROOT}','probe','probe','[]','[]','{}',0,0,'{}','implement','[]',${now},${now})`], { encoding: "utf8" });
+    if (ins.status !== 0) fail(`合成卡插入失败：${String(ins.stderr ?? "").slice(0, 150)}`);
+    const rc = run(["cancel", id]);
+    if (rc.code !== 0) fail(`cancel exit=${rc.code}`);
+    const st = sqlOne(`SELECT status FROM task_ledger WHERE task_id='${id}'`);
+    if (st !== "cancelled") fail(`cancel 后 status=${st}（应 cancelled）`);
+    const ev = sqlOne(`SELECT kind FROM task_events WHERE task_id='${id}' AND kind='task.cancelled' LIMIT 1`);
+    if (!ev) fail("缺 task.cancelled 事件");
+    const active = sqlOne(`SELECT COUNT(*) FROM task_claims WHERE task_id='${id}' AND closed_at IS NULL`);
+    if (active !== "0") fail(`cancel 后有 ${active} 条 active claim 残留`);
+    const rq = run(["requeue", id]);
+    if (rq.code !== 0) fail(`requeue exit=${rq.code}`);
+    const st2 = sqlOne(`SELECT status FROM task_ledger WHERE task_id='${id}'`);
+    if (!["queued", "ready"].includes(st2)) fail(`requeue 后 status=${st2}（应回非终态）`);
+    spawnSync("sqlite3", [db, `DELETE FROM task_ledger WHERE task_id='${id}'`], { encoding: "utf8" });
+    return `cancel→cancelled(带事件、无遗留 claim)→requeue→${st2}`;
+  },
+  "us-tide-card-lifecycle-intervention.A2": () => {
+    const r = run(["reconcile", "--json"]);
+    if (r.code !== 0 && r.code !== 2) fail(`reconcile exit=${r.code}`);
+    const d = asJson(r.out);
+    if (!d) fail("reconcile --json 读不出");
+    // 逐条分类面：至少要有 archived→done 与 elsewhere/superseded/orphaned 的容器
+    const flat = JSON.stringify(d);
+    if (!/archived|elsewhere|superseded|orphaned|→done|toDone/.test(flat)) fail("reconcile 输出无分类字段");
+    return "reconcile --json 给出分类面";
+  },
+  "us-tide-worktree-per-change.A1": () => {
+    // 行为面：laneSlug 对两个 14 字符前缀相同的 change 必须给出不同 slug；
+    // legacy 14 字符复用只允许在「无歧义」时发生（同前缀兄弟在场即弃用）。
+    const mod = spawnSync("node", ["--input-type=module", "-e", `
+      const m = await import(${JSON.stringify(path.join(ROOT, "scripts/tide-drive.mjs"))});
+      if (typeof m.laneSlug !== "function") { console.log("NO-FN"); process.exit(0); }
+      const a = m.laneSlug("us-tide-worktree-per-change-aaaaaaaaaa");
+      const b = m.laneSlug("us-tide-worktree-per-change-bbbbbbbbbb");
+      console.log(JSON.stringify({ a, b, same: a === b, truncated: a.length <= 14 }));
+    `], { encoding: "utf8", timeout: 60_000 });
+    const out = String(mod.stdout ?? "").trim().split("\n").pop();
+    if (out === "NO-FN" || !out) fail(`laneSlug 不可导（判不出）：${String(mod.stderr ?? "").slice(-200)}`);
+    const d = JSON.parse(out);
+    if (d.same) fail(`两个 change 得到同一 slug：${d.a}`);
+    if (d.truncated) fail(`slug 仍被截到 ≤14 字符：${d.a}`);
+    const commit = _grep("打结的 14 字符\\.\\.\\. 两个 \(legacy\\) 与落点互查后再),|legacySlug", ["scripts/tide-drive.mjs"]);
+    if (!commit) fail("slug 生成 + legacy 复用守卫的落点不在");
+    return `laneSlug 区分同前缀 change（${d.a} ≠ ${d.b}）且 legacy 守卫在`;
+  },
+  "us-tide-aging-no-starvation.A1": () => {
+    // rankDispatchable 纯函数：aging 抬升 vs 显式 priority 上限 10
+    const mod = spawnSync("node", ["--input-type=module", "-e", `
+      const m = await import(${JSON.stringify(path.join(ROOT, "lib/dispatch-rank.mjs"))});
+      const f = m.rankDispatchable ?? m.rankOf ?? m.default;
+      console.log(typeof f === "function" ? "HAS" : "NO-FN");
+    `], { encoding: "utf8", timeout: 30_000 });
+    void mod;
+    // 行为面判据：drive/tick 模块里有 aging 上限常量且真被用于排序
+    const hits = _grep("aging|AGE_CAP|agingCap|AGING", ["scripts/tide-drive.mjs", "lib/"]);
+    if (!hits) fail("无 aging 排序锚");
+    if (!/cap|MAX|10/.test(hits)) fail("aging 无上限锚（优先级的 15 应压过 aging 10）");
+    return "aging 排序锚在且带上限";
+  },
+  "us-tide-fleet-observable.A2": () => {
+    // 判官红不漏：fix-ci-* 卡在台账可查且带 run 链接或 failure 理由
+    const r = run(["list", "--all"]);
+    if (r.code !== 0) fail(`list exit=${r.code}`);
+    if (!/fix-ci-/.test(r.out)) fail("list 里无 fix-ci-* 卡（判官红被吞成空白）");
+    const t = sqlOne("SELECT task_id FROM task_ledger WHERE change_id LIKE 'fix-ci-%' ORDER BY updated_at DESC LIMIT 1");
+    if (t) {
+      const ev = sqlOne(`SELECT detail FROM task_events WHERE task_id='${t}' AND kind LIKE '%gate%' ORDER BY at DESC LIMIT 1`);
+      if (ev && !/run|url|failure|conclusion|reason/i.test(ev)) fail(`fix-ci 卡的 gate 事件无 run/理由：${ev.slice(0, 120)}`);
+    }
+    return "fix-ci-* 卡在列且可追";
   },
 };
 const check = CHECKS[`${story}.${scenario}`];

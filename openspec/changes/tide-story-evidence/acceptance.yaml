@@ -57,3 +57,39 @@ scenarios:
     kind: command-succeeds
     target: node scripts/test-tide-stories.mjs --story us-tide-evidence-per-change --scenario A2
     expect: "pass"
+  # ── 2026-12-18 第二批 8 场景（budget/lifecycle/worktree/aging/fleet）──
+  - story: us-tide-budget-and-whitelist
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-tide-stories.mjs --story us-tide-budget-and-whitelist --scenario A1
+    expect: "pass"
+  - story: us-tide-budget-and-whitelist
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-tide-stories.mjs --story us-tide-budget-and-whitelist --scenario A2
+    expect: "pass"
+  - story: us-tide-card-lifecycle-intervention
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-tide-stories.mjs --story us-tide-card-lifecycle-intervention --scenario A1
+    expect: "pass"
+  - story: us-tide-card-lifecycle-intervention
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-tide-stories.mjs --story us-tide-card-lifecycle-intervention --scenario A2
+    expect: "pass"
+  - story: us-tide-worktree-per-change
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-tide-stories.mjs --story us-tide-worktree-per-change --scenario A1
+    expect: "pass"
+  - story: us-tide-aging-no-starvation
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-tide-stories.mjs --story us-tide-aging-no-starvation --scenario A1
+    expect: "pass"
+  - story: us-tide-fleet-observable
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-tide-stories.mjs --story us-tide-fleet-observable --scenario A2
+    expect: "pass"
