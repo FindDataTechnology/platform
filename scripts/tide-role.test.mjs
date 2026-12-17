@@ -26,6 +26,7 @@ import {
   resolveRoleLaunch,
   resolveRoleTarget,
   ROLE_AGENT_IDS,
+  ROLE_PACK_REF,
   roleMain,
   roleTableRows,
   tasksPlanSummary,
@@ -363,6 +364,32 @@ test("负例：pack 不在本机 → 拒收（绝不起无 persona 裸会话）"
   const code = await roleMain(["open", "proposer", "--pack", path.join(root, "nope")], { root, env: { ...process.env }, dbPath: path.join(root, "x.db"), config: CFG, out: c.out, err: c.err });
   assert.equal(code, 2);
   assert.match(c.lines.join("\n"), /pack 不在本机/);
+});
+
+test("open 不带 --pack：默认绑 facet 市场包 ROLE_PACK_REF（能力属 facet，不是本机目录）", async () => {
+  const root = mkdtempSync(path.join(tmpdir(), "tide-role-marketpack-"));
+  const argsFile = path.join(root, "args.json");
+  // TIDE_PACK_PROBE=0：测试不打真网络（探活行为本身由 role-pack-source 纯函数单测钉住）。
+  const env = { ...process.env, TIDE_PACK_PROBE: "0", FACET_BIN: fakeFacet(), ARGS_FILE: argsFile };
+  const c = capture();
+  const code = await roleMain(["open", "verifier"], { root, env, dbPath: path.join(root, "t.db"), config: CFG, out: c.out, err: c.err });
+  assert.equal(code, 0, c.lines.join("\n"));
+  const call = JSON.parse(readFileSync(argsFile, "utf8"));
+  const pack = call.argv[call.argv.indexOf("--pack") + 1];
+  assert.equal(pack, ROLE_PACK_REF, "默认 pack 必须是市场 id，不能退回本机目录");
+  assert.doesNotMatch(pack, /[\\/]/, "市场 id 不是路径");
+  assert.ok(call.argv.includes("tide-verifier"));
+});
+
+test("pickRolePackSource：facet 可达→市场 id；不可达且有检出→本地+degraded；不可达且无检出→仍市场 id", async () => {
+  const { pickRolePackSource } = await import("./lib/role-pack-source.mjs");
+  const local = "/x/fleet-packs/tide/tide-coding-roles";
+  assert.deepEqual(pickRolePackSource({ remoteRef: "k-1", reachable: true, localDir: local, exists: () => true }), { packRef: "k-1", degraded: false, reason: null });
+  const fb = pickRolePackSource({ remoteRef: "k-1", reachable: false, localDir: local, exists: () => true });
+  assert.equal(fb.packRef, local);
+  assert.equal(fb.degraded, true);
+  assert.match(fb.reason, /facet 不可达/);
+  assert.equal(pickRolePackSource({ remoteRef: "k-1", reachable: false, localDir: local, exists: () => false }).packRef, "k-1", "无检出时保持市场引用，让回合显式失败而不是换源");
 });
 
 test("负例：--change 不存在 → 退出 1 并点名目录", async () => {

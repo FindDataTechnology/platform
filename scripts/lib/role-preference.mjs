@@ -37,6 +37,14 @@ export const ROLE_ALIASES = Object.freeze({
 /** 偏好表的岗位闭集（看板下拉与校验共用；与 ROLE_ALIASES 的值域一致）。 */
 export const PREF_ROLES = Object.freeze(["planner", "proposer", "implementer", "reviewer", "verifier", "steward", "dispatcher"]);
 
+/**
+ * 岗位包的默认来源 = facet 市场包 id（2026-12-17 用户裁决：岗位能力是 facet 的能力，
+ * tide 只是调用方）。tide 的两个发起点（tide-role / tide-run-backlog）都从这里取，
+ * 不许各自再拼本地目录。`--pack <本地目录>` 仍是显式覆盖（离线开发 / A-B 对照）。
+ * packId 台账在 fleet-packs/README.md；改版 = 先在 fleet-packs 铸好再发布，id 不变。
+ */
+export const ROLE_PACK_REF = "k-LyGsXsyG1dE313M967Lg";
+
 /** 规范化岗位名：pack agent id 或裸名都收，未知返回 null（调用方决定是否报错）。 */
 export function normalizeRoleName(role) {
   if (typeof role !== "string") return null;

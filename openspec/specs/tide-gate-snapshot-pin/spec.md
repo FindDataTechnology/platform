@@ -84,3 +84,15 @@ MUST NOT 被当作完整 gate 证据（`gateEvidenceComplete` 的四检语义不
 - **WHEN** 覆盖证明失败导致 regate 以退出码 2 结束
 - **THEN** 不写出带 `snapshotPin` 的 pass 事件；若事件存在，其 `relation` 为 `unproven` 或
   `unrelated` 并点名原因
+
+### Requirement: the branch point is recomputed when the recorded base drifted
+
+When a card's recorded baseSha is not an ancestor of its delivery commit, regate SHALL recompute the true branch point as merge-base(delivery, gitee/main) and use it as the fallback base, recording both values in the event; a delivery with no common ancestor still refuses.
+
+#### Scenario: recorded base drifted past the lane fork
+- **WHEN** baseSha is a main commit newer than the lane's fork
+- **THEN** the probe judges against merge-base(delivery, main), labels baseRecomputed:true with the original base in evidence
+
+#### Scenario: genuinely unrelated delivery
+- **WHEN** the delivery shares no ancestor with main
+- **THEN** the refusal stays (unrelated), never a fabricated pass

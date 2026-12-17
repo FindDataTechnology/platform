@@ -92,6 +92,12 @@ export function registerPublicArtifactFace(app, {
     res.setHeader("Content-Disposition", `inline; filename*=UTF-8''${encodeURIComponent(name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}`);
     res.send(bytes);
   });
+
+  // The face owns its namespace: an unknown /public/* path is a 404 here, never
+  // the SPA shell registered after this face. A 200 index.html is what made the
+  // 2.1 negative control (/public/definitely-not-a-route) read as green while
+  // the whole face was dead — machine paths must not answer the app shell.
+  app.use("/public", (_req, res) => res.status(404).json({ error: "Not found" }));
 }
 
 // ── 壹座's embedded-facet proxy (add-facet-platform 2.5) ────────────────────

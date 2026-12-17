@@ -29,7 +29,9 @@ import Database from "better-sqlite3";
 import { load as loadYaml } from "js-yaml";
 
 import { loadHarnessConfig, resolveHarness, resolveHarnessModel } from "../facet/cli/harness-config.mjs";
-import { PREF_ROLES, rolePreferenceFor } from "./lib/role-preference.mjs";
+import { PREF_ROLES, ROLE_PACK_REF, rolePreferenceFor } from "./lib/role-preference.mjs";
+
+export { ROLE_PACK_REF };
 import { facetChatArgs, flagValue, hasFlag } from "./tide.mjs";
 
 const SELF_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -50,9 +52,16 @@ export const ROLE_AGENT_IDS = Object.freeze({
   planner: "tide-planner",
 });
 
-/** 六岗 pack 的默认落点：paas-tide 检出的兄弟目录（与 dispatch 的默认一致）。 */
+/** 六岗 pack 的本地检出落点：只作 `--pack` 显式覆盖时的缺省候选与诊断提示；
+ * 默认来源是 facet 市场包 ROLE_PACK_REF（岗位能力属 facet，tide 只是调用方）。 */
 export function defaultRolePackDir() {
   return path.resolve(SELF_DIR, "..", "..", "fleet-packs", "tide", "tide-coding-roles");
+}
+
+/** `--pack` 值是否本机路径：路径要过 existsSync 闸，市场包 id 交给 facet 解析。 */
+export function isLocalPackRef(ref) {
+  const s = String(ref ?? "");
+  return path.isAbsolute(s) || s.startsWith("./") || s.startsWith("../") || s.includes(path.sep);
 }
 
 const isFlag = (a) => String(a ?? "").startsWith("--");
@@ -345,10 +354,13 @@ export async function roleMain(argv, { root = DEFAULT_ROOT, env = process.env, d
   const timeoutMs = Math.max(30_000, Number(flagValue(argv, "timeout", "")) || 180_000);
 
   if (verb === "list") {
-    const packDir = flagValue(argv, "pack", defaultRolePackDir());
-    const rows = roleTableRows({ config: cfg, packAgents: readPackAgents(packDir) });
+    // 默认来源是市场包（能力归 facet）。市场包的 authors 目录不在本机——
+    // 本机同时有检出时用它渲染工具面（诊断价值），否则如实 inPack=null。
+    const packRef = flagValue(argv, "pack", ROLE_PACK_REF);
+    const localDir = isLocalPackRef(packRef) ? packRef : defaultRolePackDir();
+    const rows = roleTableRows({ config: cfg, packAgents: existsSync(localDir) ? readPackAgents(localDir) : null });
     if (hasFlag(argv, "json")) {
-      out(JSON.stringify({ pack: packDir, roles: rows }, null, 2));
+      out(JSON.stringify({ pack: packRef, roles: rows }, null, 2));
       return 0;
     }
     printRoleTable(rows, out);
@@ -368,16 +380,29 @@ export async function roleMain(argv, { root = DEFAULT_ROOT, env = process.env, d
       err(`tide role open: ${target.message}`);
       return 2;
     }
-    const packDir = flagValue(argv, "pack", defaultRolePackDir());
-    if (!existsSync(packDir)) {
-      err(`tide role open: 岗位 pack 不在本机：${packDir}——用 --pack <dir> 指定 tide-coding-roles 包目录（不会起无 persona 的裸会话）`);
+    const packRef = flagValue(argv, "pack", ROLE_PACK_REF);
+    const local = isLocalPackRef(packRef);
+    if (local && !existsSync(packRef)) {
+      err(`tide role open: 岗位 pack 不在本机：${packRef}——给存在的 --pack <dir>，或不传 --pack 用市场包 ${ROLE_PACK_REF}（不会起无 persona 的裸会话）`);
       return 2;
     }
-    const packAgents = readPackAgents(packDir);
+    // 市场包探活：facet 不可达且本机恰有检出 → 回退本地并大声告警（degraded）；
+    // 无检出就保持市场引用，让回合在 facet 处显式失败——不静默换源。
+    let effectivePackRef = packRef;
+    let degraded = null;
+    if (!local && (env?.TIDE_PACK_PROBE ?? "1") !== "0") {
+      const { facetPackReachable, pickRolePackSource } = await import("./lib/role-pack-source.mjs");
+      const reachable = await facetPackReachable(packRef);
+      const picked = pickRolePackSource({ remoteRef: packRef, reachable, localDir: defaultRolePackDir() });
+      effectivePackRef = picked.packRef;
+      degraded = picked.reason;
+      if (degraded) err(`tide role open: ⚠ ${degraded}`);
+    }
+    const packAgents = isLocalPackRef(effectivePackRef) ? readPackAgents(effectivePackRef) : null;
     const launchPlan = resolveRoleLaunch({
       role: roleArg,
       config: cfg,
-      packDir,
+      packDir: effectivePackRef,
       packAgents,
       explicitHarness: flagValue(argv, "harness"),
       explicitModel: flagValue(argv, "model"),
@@ -486,7 +511,7 @@ export async function roleMain(argv, { root = DEFAULT_ROOT, env = process.env, d
     const pref = rolePreferenceFor({ role: target.role, config: cfg });
     const harness = flagValue(argv, "harness", latest.harness ?? pref.harness ?? loadHarnessConfigDefault(cfg));
     const model = flagValue(argv, "model", latest.model ?? (pref.model && pref.harness === harness ? pref.model : null));
-    const packDir = flagValue(argv, "pack", latest.pack ?? defaultRolePackDir());
+    const packDir = flagValue(argv, "pack", latest.pack ?? ROLE_PACK_REF);
     const launch = facetChatArgs({
       prompt: message,
       work,
