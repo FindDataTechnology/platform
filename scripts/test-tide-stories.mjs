@@ -61,7 +61,15 @@ const CHECKS = {
     if (!Array.isArray(waves) || waves.length === 0) fail("waves[] 为空（台账读面应至少一个波次）");
     const w = waves[0];
     for (const k of ["waveId", "status"]) if (w[k] === undefined) fail(`wave 缺 ${k}`);
-    return `waves[] ${waves.length} 个，首个含 waveId/status`;
+    // 第三批：list --wave 的逐卡字段面（取一张真有卡的波次，status 首波可能是空壳）
+    const wId = sqlOne("SELECT wave_id FROM task_ledger WHERE status='done' ORDER BY updated_at DESC LIMIT 1") || w.waveId;
+    const w2 = run(["list", "--wave", wId, "--json"]);
+    const d2 = asJson(w2.out);
+    const tasks = d2?.waves?.[0]?.tasks ?? [];
+    if (!tasks.length) fail(`wave ${wId} 的 list --wave 无卡`);
+    const bad = tasks.find((t) => ["taskId", "changeId", "status"].some((k) => t[k] === undefined));
+    if (bad) fail("list --wave 的卡缺 taskId/changeId/status");
+    return `status waves[] ${waves.length} + list --wave ${tasks.length} 卡字段齐`;
   },
   "us-tide-dispatch-opens-wave.A2": () => {
     // 新波次的 changes 只含请求集：已在现网验证过的机制——这里判「卡 status 枚举封闭」
@@ -290,18 +298,6 @@ const CHECKS = {
     return "fix-ci-* 卡在列且可追";
   },
   // ── 2026-12-18 第三批：24 条 ready 故事里可机检的 CLI/台账判据 ──
-  "us-tide-dispatch-opens-wave.A1": () => {
-    const w = sqlOne("SELECT wave_id FROM task_ledger WHERE status='done' ORDER BY updated_at DESC LIMIT 1");
-    if (!w) fail("无 done 波次（判不出）");
-    const r = run(["list", "--wave", w, "--json"]);
-    const d = asJson(r.out);
-    const tasks = d?.waves?.[0]?.tasks ?? [];
-    if (!tasks.length) fail(`wave ${w} 无卡`);
-    const need = ["taskId", "changeId", "status"];
-    const bad = tasks.find((t) => need.some((k) => t[k] === undefined));
-    if (bad) fail(`卡缺字段：${need.filter((k) => bad[k] === undefined).join(",")}`);
-    return `${tasks.length} 张卡带 taskId/changeId/status`;
-  },
   "us-tide-supersede-retires-ghosts.A1": () => {
     // inspect 的 legacySupersede 面在位；判事件 kind 常量在代码里且 dry-run 不误退役
     const r = spawnSync("node", [path.join(ROOT, "scripts/tide-inspect.mjs"), "--json"], { cwd: ROOT, encoding: "utf8", timeout: 120_000 });
