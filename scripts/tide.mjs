@@ -1110,8 +1110,17 @@ async function main(argv) {
   const ledger = await import("../lib/wave-ledger.js");
   ledger.configureWaveLedgerDb(dbPathOf(argv));
 
+  // 2026-12-18：台账已积累 1.8 万波次，status --json 全量序列化输出 64MB
+  // （消费者拿不住、计算 O(N) 且每波次都跑异步配对）。缺省只取最近 N 个，
+  // 全量须显式 --all。人的读面（非 json）不受影响（只看 open 波次）。
   const waves = () => {
-    try { return ledger.listWaves({}); } catch { return []; }
+    try {
+      const all = ledger.listWaves({});
+      if (hasFlag(argv, "all")) return all;
+      const i = argv.indexOf("--recent");
+      const n = i >= 0 ? Number(argv[i + 1]) : 50;
+      return Number.isFinite(n) && n > 0 ? all.slice(0, n) : all.slice(0, 50);
+    } catch { return []; }
   };
   const tasksOf = (waveId) => {
     try { return ledger.listTaskLedger(waveId); } catch { return []; }
