@@ -144,6 +144,13 @@
 .fd-tool[data-open="true"] .fd-tool-caret { transform: rotate(90deg); }
 .fd-tool-name { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fd-tool-status { margin-left: auto; font-size: 0.6875rem; font-style: italic; }
+
+.fd-tool-duration {
+  font-variant-numeric: tabular-nums;
+  font-size: 0.75em;
+  opacity: 0.65;
+  margin-left: 0.5em;
+}
 .fd-tool-status[data-state="running"] { color: var(--fd-chat-tool-running, #d97706); }
 .fd-tool-status[data-state="error"] { color: var(--fd-chat-tool-error, #dc2626); }
 .fd-tool-status[data-state="done"] { color: var(--fd-chat-tool-done, #16a34a); }

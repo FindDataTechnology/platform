@@ -1,0 +1,42 @@
+# ai-chat-facility ready 故事场景证据声明（story-evidence-binding 格式）。
+scenarios:
+  - story: us-chat-ai-native-turns
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-ai-chat-facility-stories.mjs --story us-chat-ai-native-turns --scenario A1
+    expect: "pass"
+  - story: us-chat-ai-native-turns
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-ai-chat-facility-stories.mjs --story us-chat-ai-native-turns --scenario A2
+    expect: "pass"
+  - story: us-chat-one-kit-many-hosts
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-ai-chat-facility-stories.mjs --story us-chat-one-kit-many-hosts --scenario A1
+    expect: "pass"
+  - story: us-chat-one-kit-many-hosts
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-ai-chat-facility-stories.mjs --story us-chat-one-kit-many-hosts --scenario A2
+    expect: "pass"
+  - story: us-chat-embeddable-anywhere
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-ai-chat-facility-stories.mjs --story us-chat-embeddable-anywhere --scenario A1
+    expect: "pass"
+  - story: us-chat-embeddable-anywhere
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-ai-chat-facility-stories.mjs --story us-chat-embeddable-anywhere --scenario A2
+    expect: "pass"
+  - story: us-chat-deploy-anywhere
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-ai-chat-facility-stories.mjs --story us-chat-deploy-anywhere --scenario A1
+    expect: "pass"
+  - story: us-chat-deploy-anywhere
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-ai-chat-facility-stories.mjs --story us-chat-deploy-anywhere --scenario A2
+    expect: "pass"

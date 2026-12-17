@@ -1,0 +1,159 @@
+# 产品蓝图：ai-chat-facility（AI-native 聊天设施 · 自建、可嵌、可私有化）
+#
+# 依据（写文件前逐条取证，2026-12-17）：
+# - 用户裁决（原话）：「我其实很倾向于基于开源的基础设施，自建一个聊天的组件，
+#   chatwoot 太重了，很多基础能力没有适配我们的需要，我们需要的是 ai native
+#   的聊天设施」
+# - 已存在的基础（不是从零）：
+#   · packages/chat-kit（@finddatatechnology/chat-kit v0.1.3，零依赖）：
+#     21 个组件 —— AssistantTurn / ToolBlock（工具轨迹可折叠）/ ForkableTurn
+#     （可分支回合）/ VersionToggle（版本切换）/ ActionCard / ControlStrip /
+#     SiteCopilot / ComposerShell
+#   · controller.ts：ConversationController 接缝——「host 注入传输与身份，
+#     kit 只渲染」，与 @finddatatechnology/fd-conversation-kit 结构兼容
+#   · window-session.ts：WindowSession 契约——placement(inline/embedded/
+#     launcher/page) / identityKind(anonymous/tenant/user/service) /
+#     quotaSource / theme(--fd-chat-* 语义 token)
+#   · facet/task-thread-*：线程存储 + inbox + claim/release（服务端会话面）
+#   · ConversationTranscript.tsx（630 行）：facet 已在自己窗口里挂载这套
+# - 反面证据（为什么不用 chatwoot）：chatwoot/chatwoot:v4.19.0 只在 docker.io，
+#   舰队节点无镜像源 → 每次重启必 ImagePullBackOff，desk 长期 503；且它的
+#   会话模型是「客服工单」，没有工具轨迹、分支、版本切换这些 AI-native 概念。
+#
+# 注册状态：能力面蓝图（与 facet-core / wanxing-runtime 同层），不进 domains.json。
+schema: product-blueprint/v1
+version: 2
+updated: 2026-12-17
+
+vision: >-
+  聊天不再是「一问一答的输入框」，而是把 agent 的工作过程直接摊开给人看：
+  它调了什么工具、为什么这么答、上一次的答案还能不能捡回来——所有这些在
+  同一条会话流里可看、可分支、可回退；同一套组件既能本地跑、也能嵌进任何
+  网站、也能私有化部署在客户自己的机器上。
+
+problem: >-
+  现在的选择只有两端：要么用 chatwoot 这类客服工单系统（重、要外部镜像、
+  会话模型里没有「工具调用」「分支」「版本」这些 AI 原生的东西）；要么
+  自己每个产品面各写一套聊天 UI（facet 的 ConversationTranscript、壹座的
+  会话窗、SiteCopilot 嵌入窗各写一遍，行为漂移）。中间那层——「一套 AI-native
+  会话组件 + 一个可注入的 host 接缝」——已经存在（chat-kit + controller seam），
+  但没有被当成产品：没有独立部署形态、没有嵌入 SDK 的公开契约、没有
+  「同一会话在本地/云上/私有化都能跑」的判据。
+
+outcomes:
+  - id: oc-chat-ai-native
+    text: 工具轨迹、分支回合、版本切换是组件的一等公民，不是事后加的装饰
+  - id: oc-chat-one-kit-many-hosts
+    text: 同一套组件在 facet 窗口、壹座、嵌入窗、私有化部署里行为逐一致
+  - id: oc-chat-embeddable
+    text: 任何网站一行脚本嵌入，身份/配额/主题由宿主声明，组件不猜
+  - id: oc-chat-no-external-image
+    text: 部署面零外部镜像依赖（chatwoot 的死因）
+
+roles:
+  - id: r-product
+    name: 产品面开发者（facet/壹座/嵌入窗）
+    wants: 一套组件，行为已定，我只需注入自己的传输层
+  - id: r-customer
+    name: 客户/私有化部署方
+    wants: 把聊天能力装进我自己的机器，不连你们的服务也能跑
+  - id: r-visitor
+    name: 终端用户（访客）
+    wants: 看得懂 agent 在做什么，能回到上一版答案
+
+user_stories:
+  - id: us-chat-ai-native-turns
+    title: 工具轨迹/分支/版本是会话流的一等公民
+    as_a: 终端用户
+    i_want: 在同一条会话里看到 agent 调了什么工具、把某一轮分叉出去重问、回到上一版答案
+    so_that: 不是盯着一个黑盒输入框猜它在想什么
+    status: ready
+    roles: [r-visitor]
+    acceptance:
+      - id: A1
+        given: 一轮里 agent 调用了 ≥1 个工具（含嵌套）
+        when: 渲染该轮
+        then: 工具调用渲染为可折叠轨迹（名称/参数摘要/结果状态/耗时），思考与正文分区；负例：无工具轮不渲染空轨迹块
+      - id: A2
+        given: 任一轮
+        when: 对它点「分支」
+        then: 从该轮开一条新分支（ForkableTurn），原分支保留可切回；版本切换（VersionToggle）在两个答案间来回不丢轮次
+
+    links:
+      changes:
+        - ai-chat-facility-story-evidence
+  - id: us-chat-one-kit-many-hosts
+    title: 一套组件，宿主注入传输与身份
+    as_a: 产品面开发者
+    i_want: facet 窗口、壹座、嵌入窗用同一套 chat-kit，我只实现 controller 接缝
+    so_that: 行为不漂移，修一处全好
+    status: ready
+    roles: [r-product]
+    acceptance:
+      - id: A1
+        given: 一个实现了 ConversationController 的 host（getSnapshot/subscribe/send/stop/retry）
+        when: 挂进 kit 的任意呈现组件
+        then: 组件只从 controller 读状态，不触达任何模块级单例；负例：组件里出现直接 import 存储层即红
+      - id: A2
+        given: 同一份 controller 快照
+        when: 在 facet 窗口与嵌入窗分别渲染
+        then: 轮次内容与工具轨迹逐字段一致（主题 token 除外）
+
+    links:
+      changes:
+        - ai-chat-facility-story-evidence
+  - id: us-chat-embeddable-anywhere
+    title: 一行脚本嵌进任何网站
+    as_a: 客户/私有化部署方
+    i_want: 在我自己的页面嵌一个聊天窗，身份/配额/主题由我声明
+    so_that: 不用把用户导到别的站点
+    status: ready
+    roles: [r-customer]
+    acceptance:
+      - id: A1
+        given: 宿主页提供 WindowSession（placement/identityKind/quotaSource/theme）
+        when: 挂载嵌入窗
+        then: 身份未知记 anonymous、配额不可用记 unavailable（不伪造 0）、主题只认 --fd-chat-* token
+      - id: A2
+        given: 宿主未声明 quotaSource
+        when: 访客发消息
+        then: 窗显式显示「配额不可用」而不是静默失败或假装成功
+
+    links:
+      changes:
+        - ai-chat-facility-story-evidence
+  - id: us-chat-deploy-anywhere
+    title: 本地 / 云上 / 私有化三形态同源
+    as_a: 私有化部署方
+    i_want: 同一套聊天设施跑在我自己的机器上，不依赖你们的外部镜像
+    so_that: 数据不出我的边界
+    status: ready
+    roles: [r-customer, r-product]
+    acceptance:
+      - id: A1
+        given: 聊天设施的部署声明
+        when: 检查其镜像来源
+        then: 全部来自自有 registry（ccr），零 docker.io 依赖——chatwoot 的死因不再复现
+      - id: A2
+        given: 本地单机部署
+        when: 走完一轮完整会话（发消息 → 工具轨迹 → 分支）
+        then: 行为与云上部署逐字段一致（除容量与冗余）
+
+    links:
+      changes:
+        - ai-chat-facility-story-evidence
+non_goals:
+  - 不做客服工单系统——没有工单分配、SLA、坐席排班；那些是 service-desk 域的事
+  - 不做模型网关——模型选择由 host 的 controller 决定，kit 不管
+  - 不做 IM 桥（企微/飞书/Telegram）——那是 zhiyu-communication 的桥接面
+
+out_of_scope:
+  - 团队协作的成员管理/权限（归 facet-core）
+  - 语音/视频会议（归 serious-social 的 voice meeting 故事）
+
+uses:
+  domains: []
+history:
+  - version: 2
+    date: '2026-12-17'
+    note: 四条故事挂 ai-chat-facility-story-evidence；8 场景全部可证（工具轨迹含耗时/分支/版本、controller 接缝、嵌入契约、零外部镜像+三形态同源）。

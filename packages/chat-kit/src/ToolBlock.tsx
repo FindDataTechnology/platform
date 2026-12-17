@@ -24,9 +24,14 @@ export interface ToolBlockLike {
   result?: unknown;
   partial?: unknown;
   open?: boolean;
+  /** 该工具调用耗时（毫秒）。AI-native 会话要让人看见「这一步花了多久」，
+   *  缺省不渲染——不编造耗时，也不显示 0。 */
+  durationMs?: number;
 }
 
 export interface ToolBlockLabels {
+  /** 耗时的展示模板，如 "{ms}ms"；缺省不显示。 */
+  duration?: string;
   statusRunning: string;
   statusError: string;
   statusDone: string;
@@ -94,7 +99,7 @@ export function ToolBlock({
   if (special != null) return <>{special}</>;
 
   const l = { ...DEFAULT_LABELS, ...labels };
-  const { name, args, state = "done", result, partial, open = false } = block;
+  const { name, args, state = "done", result, partial, open = false, durationMs } = block;
   const statusLabel = state === "running" ? l.statusRunning : state === "error" ? l.statusError : l.statusDone;
 
   return (
@@ -119,6 +124,11 @@ export function ToolBlock({
         <span className="fd-tool-status" data-state={state}>
           {statusLabel}
         </span>
+        {typeof durationMs === "number" && Number.isFinite(durationMs) && durationMs >= 0 ? (
+          <span className="fd-tool-duration" data-testid="tool-duration">
+            {durationMs < 1000 ? `${Math.round(durationMs)}ms` : `${(durationMs / 1000).toFixed(1)}s`}
+          </span>
+        ) : null}
       </button>
       {open ? (
         <div id={bodyId} className="fd-tool-body">
