@@ -1,0 +1,28 @@
+# yizuo 证据声明（首批 5 场景）：锚 tide blueprint list/board 的真实输出。
+# 后三条（role workspace / fleet template / runs-usage）锚壹座运行时，需真机会话，暂列除名。
+scenarios:
+  - story: S-story-status-one-screen
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-yizuo-stories.mjs --story S-story-status-one-screen --scenario A1
+    expect: "pass"
+  - story: S-story-status-one-screen
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-yizuo-stories.mjs --story S-story-status-one-screen --scenario A2
+    expect: "pass"
+  - story: S-story-traceable-to-change
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-yizuo-stories.mjs --story S-story-traceable-to-change --scenario A1
+    expect: "pass"
+  - story: S-story-traceable-to-change
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-yizuo-stories.mjs --story S-story-traceable-to-change --scenario A2
+    expect: "pass"
+  - story: S-blueprint-coauthor-draft
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-yizuo-stories.mjs --story S-blueprint-coauthor-draft --scenario A1
+    expect: "pass"
