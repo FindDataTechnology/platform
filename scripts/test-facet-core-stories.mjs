@@ -65,10 +65,14 @@ const CHECKS = {
     return "/audit/events 面或 audit-ledger 包在（增量面的锚）";
   },
   "us-plugin-add-only-diff.ac-pad-2": () => {
-    const src = existsSync(path.join(ROOT, "packs/audit-ledger/contributes.yaml")) ? read("packs/audit-ledger/contributes.yaml") : "";
-    if (!src) fail("audit-ledger 的 contributes 声明不在（卸载语义无可判对象）");
-    if (!/\[service\]|service/.test(src)) fail("contributes 未声明 [service]（应只贡献自身资产）");
-    return "audit-ledger contributes 声明面在且为 service 增量";
+    // 声明真锚是 manifest.json 的 facetPlugin.contributes（2026-12-18 核：
+    // contributes.yaml 从未存在过，旧断言瞄错对象恒红）。
+    const man = existsSync(path.join(ROOT, "packs/audit-ledger/manifest.json"))
+      ? JSON.parse(read("packs/audit-ledger/manifest.json")) : null;
+    const c = man?.facetPlugin?.contributes;
+    if (!Array.isArray(c)) fail("audit-ledger manifest 无 facetPlugin.contributes 声明（卸载语义无可判对象）");
+    if (!c.includes("service")) fail(`contributes 未含 service（现为 ${JSON.stringify(c)}，应只贡献自身资产）`);
+    return "manifest facetPlugin.contributes 含 service（增量面）";
   },
   // ── us-proposer-writes-conforming-blueprint：蓝图校验 ──
   "us-proposer-writes-conforming-blueprint.ac-pb-1": () => {
