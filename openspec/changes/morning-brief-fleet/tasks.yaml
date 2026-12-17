@@ -1,0 +1,30 @@
+# 机器可读任务计划 —— 派发器唯一读取的任务来源；tasks.md 是本文件的人读投影。
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: morning-brief-fleet
+    files:
+      - scripts/morning-brief-wire-build.js
+    acceptance:
+      - id: cadence-crons-present
+        kind: command-succeeds
+        command: node -e "const s=require('fs').readFileSync('scripts/morning-brief-wire-build.js','utf8');for(const k of ['07 40','brief-daily','anomaly-watch','contract-draft','chief-editor','Asia/Shanghai'])if(!s.includes(k))throw new Error('missing '+k)"
+    cls: codeable
+
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: morning-brief-fleet
+    needs: ["1.1"]
+    files:
+      - scripts/probe-morning-brief.mjs
+    acceptance:
+      - id: probe-fails-loud-on-missing
+        kind: command-succeeds
+        command: node scripts/probe-morning-brief.mjs --selftest
+      - id: four-state-exit-codes
+        kind: file-contains
+        target: scripts/probe-morning-brief.mjs
+        expect: "EXIT=2"
+    cls: codeable
