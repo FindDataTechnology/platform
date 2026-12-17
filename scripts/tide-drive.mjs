@@ -49,7 +49,8 @@ const require = createRequire(import.meta.url);
 import { tierHarnessForCard } from "./lib/harness-tiering.mjs";
 import { batchPlanOf } from "../lib/batch-plan.js";
 import { roleQualityOf, roleQualityRound, prevAlarmKeysOf } from "../lib/role-quality.mjs";
-import { runGapScan, suggestionAction, buildSuggestionEventInsert } from "./lib/blueprint-gap-scan.mjs";
+import { runGapScan, shouldEmitSuggestion, buildSuggestionEventInsert } from "./lib/blueprint-gap-scan.mjs";
+import { openFindings, MAX_FINDINGS } from "./lib/findings-loop.mjs";
 import { loadTaskPlanFile, planCardSpecs } from "../server/tide-task-plan.js";
 import { MODE_RANK } from "../lib/tide-pool.js";
 import { affinityOf } from "../lib/batch-affinity.mjs";
@@ -1571,6 +1572,312 @@ export function roleQualityPatrol({ query = sql, emit = null, dryRun = false, no
   return { ...round, readings };
 }
 
+// ── Findings → proposal suggestions (add-findings-capture-loop 1.3) ──────────
+// The archive sweep parks graded review findings in a wave-level inbox
+// (`drive.improvement_findings`), but the proposer only ever saw blueprint
+// gaps: `drive.proposal_suggestions` was written from the gap scan alone, so
+// review findings had NO downstream (proposal.md「findings 没有任何下游」).
+// Every drive round now merges the still-open findings into that same event
+// (design D5) — ONE writer, ONE event per round, so the gap scan and the
+// findings cannot overwrite each other. Comparison against the previous event
+// keeps re-runs idempotent; `tide findings consume` removes a fingerprint from
+// the next round's open set.
+export const IMPROVEMENT_FINDINGS_KIND = "drive.improvement_findings";
+export const FINDINGS_CONSUMED_KIND = "drive.findings_consumed";
+export const PROPOSAL_SUGGESTIONS_KIND = "drive.proposal_suggestions";
+export const SUGGESTIONS_LIMIT = MAX_FINDINGS;
+
+function parseJsonText(text) {
+  if (typeof text !== "string" || !text.trim()) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * `wave_events` rows (`{detail}`, id ASC) → latest capture per changeId.
+ * Older captures for the same change lose: design D5 step 1 reads "每个
+ * changeId 取最新一条". Rows must arrive ascending so a later row overwrites.
+ */
+export function latestCapturesByChange(rows = []) {
+  const byChange = new Map();
+  for (const row of Array.isArray(rows) ? rows : []) {
+    const detail = typeof row?.detail === "string" ? parseJsonText(row.detail) : row?.detail;
+    if (!detail || typeof detail !== "object" || Array.isArray(detail)) continue;
+    const changeId = typeof detail.changeId === "string" ? detail.changeId.trim() : "";
+    if (!changeId || !Array.isArray(detail.findings)) continue;
+    byChange.set(changeId, {
+      changeId,
+      findings: detail.findings,
+      capturedAt: detail.capturedAt ?? row?.at ?? null,
+    });
+  }
+  return byChange;
+}
+
+/** `drive.findings_consumed` rows → the consumed fingerprint set (design D5 step 2). */
+export function consumedFingerprints(rows = []) {
+  const set = new Set();
+  for (const row of Array.isArray(rows) ? rows : []) {
+    const detail = typeof row?.detail === "string" ? parseJsonText(row.detail) : row?.detail;
+    const fingerprint = typeof detail?.fingerprint === "string" ? detail.fingerprint.trim() : "";
+    if (fingerprint) set.add(fingerprint);
+  }
+  return set;
+}
+
+/**
+ * The proposer's open set: latest capture per change, minus consumed, graded
+ * blocker → should-fix → nit, newest first within a grade, capped at 20.
+ * Sorting/capping lives in the pure `openFindings` (findings-loop 1.1).
+ */
+export function collectOpenFindings({ inboxRows = [], consumedRows = [], limit = SUGGESTIONS_LIMIT } = {}) {
+  const captures = [...latestCapturesByChange(inboxRows).values()];
+  const consumed = [...consumedFingerprints(consumedRows)];
+  const open = openFindings({ inbox: captures, consumed });
+  const cap = Number.isFinite(limit) && limit >= 0 ? Math.min(limit, MAX_FINDINGS) : MAX_FINDINGS;
+  return open.slice(0, cap);
+}
+
+function sameStringList(a, b) {
+  const left = Array.isArray(a) ? a : [];
+  const right = Array.isArray(b) ? b : [];
+  return left.length === right.length && left.every((value, i) => value === right[i]);
+}
+
+function fingerprintSequence(findings) {
+  return (Array.isArray(findings) ? findings : [])
+    .map((finding) => (typeof finding?.fingerprint === "string" ? finding.fingerprint : null))
+    .filter(Boolean)
+    .sort();
+}
+
+function sameFingerprintSet(a, b) {
+  return sameStringList(fingerprintSequence(a), fingerprintSequence(b));
+}
+
+function depthSignature(list) {
+  return (Array.isArray(list) ? list : []).map((d) => `${d?.domain ?? ""}:${d?.depthGap ?? ""}`).join(",");
+}
+
+function storySignature(list) {
+  return (Array.isArray(list) ? list : []).map((g) => `${g?.product ?? ""}:${g?.unlinked ?? ""}`).join(",");
+}
+
+/**
+ * Pure merge decision (design D5 step 4): the detail that WOULD be written and
+ * what changed versus the previous suggestions event. Each axis keeps its
+ * existing "active non-empty change" gate (a cleared gap set stays silent —
+ * test-blueprint-gap-scan round 4); findings write whenever the fingerprint
+ * set differs (including the last finding being consumed, so the next event
+ * drops it).
+ */
+export function planSuggestionsMerge({
+  gaps = [],
+  covered = [],
+  claimed = [],
+  depthGaps = [],
+  storyGaps = [],
+  open = [],
+  prevDetail = null,
+} = {}) {
+  const prev = prevDetail && typeof prevDetail === "object" && !Array.isArray(prevDetail) ? prevDetail : {};
+  const gapList = Array.isArray(gaps) ? gaps : [];
+  const depthList = Array.isArray(depthGaps) ? depthGaps : [];
+  const storyList = Array.isArray(storyGaps) ? storyGaps : [];
+  const openList = Array.isArray(open) ? open : [];
+  const prevFindings = Array.isArray(prev.findings) ? prev.findings : [];
+
+  const gapsChanged = shouldEmitSuggestion({ gaps: gapList, prevGaps: prev.gaps });
+  const depthChanged = depthList.length > 0 && depthSignature(depthList) !== depthSignature(prev.depthGaps);
+  const storyChanged = storyList.length > 0 && storySignature(storyList) !== storySignature(prev.storyGaps);
+  const findingsChanged =
+    !sameFingerprintSet(openList, prevFindings) && (openList.length > 0 || prevFindings.length > 0);
+
+  return {
+    detail: { gaps: gapList, covered, claimed, depthGaps: depthList, storyGaps: storyList, findings: openList },
+    gapsChanged,
+    depthChanged,
+    storyChanged,
+    findingsChanged,
+    changed: gapsChanged || depthChanged || storyChanged || findingsChanged,
+  };
+}
+
+/** `sqlite3 -json` rows — the CLI path this file already uses for every read. */
+export function realSqlRows(db, statement) {
+  const out = execFileSync("sqlite3", ["-json", "-cmd", ".timeout 5000", db, statement], {
+    encoding: "utf8",
+    maxBuffer: 32 << 20,
+  }).trim();
+  if (!out) return [];
+  try {
+    return JSON.parse(out);
+  } catch {
+    throw new Error(`sqlite3 -json returned unparseable output: ${out.slice(0, 200)}`);
+  }
+}
+
+export function realSqlWrite(db, statement) {
+  execFileSync("sqlite3", ["-cmd", ".timeout 5000", db, statement], { stdio: "ignore" });
+}
+
+function severityTally(findings = []) {
+  const tally = { blocker: 0, "should-fix": 0, nit: 0 };
+  for (const finding of findings) {
+    if (finding?.severity in tally) tally[finding.severity] += 1;
+  }
+  return tally;
+}
+
+/**
+ * One round of the proposal channel: gap scan + open findings → at most ONE
+ * `drive.proposal_suggestions` event (design D5). Best-effort like the gap-only
+ * writer it replaces: a failed probe keeps the previous data and NEVER blocks
+ * dispatch. A degraded probe must not look like "nothing to suggest" — that
+ * would silently delete the proposer's input — so failures reuse the previous
+ * event's fields and an unreadable previous event suppresses the write.
+ *
+ * @returns {Promise<{gaps: string[], covered: string[], claimed: string[],
+ *                    depthGaps: object[], storyGaps: object[], findings: object[],
+ *                    changed: boolean, wrote: boolean, degraded: string[]}>}
+ */
+export async function emitProposalSuggestions({
+  repo = REPO,
+  db = DB,
+  dryRun = false,
+  limit = SUGGESTIONS_LIMIT,
+  gapScan = runGapScan,
+  sqlRows = realSqlRows,
+  sqlWrite = realSqlWrite,
+  log = console.log,
+  warn = console.warn,
+  now = Date.now,
+} = {}) {
+  const degraded = [];
+
+  let prevDetail = null;
+  let prevReadable = true;
+  try {
+    const prevRows = sqlRows(
+      db,
+      `SELECT detail FROM wave_events WHERE wave_id='drive' AND kind='${PROPOSAL_SUGGESTIONS_KIND}' ORDER BY id DESC LIMIT 1`,
+    );
+    const raw = prevRows[0]?.detail;
+    prevDetail = typeof raw === "string" ? parseJsonText(raw) : (raw ?? null);
+  } catch (e) {
+    prevReadable = false;
+    prevDetail = null;
+    degraded.push("previous-suggestions-unreadable");
+    warn(`tide drive: previous proposal suggestions unreadable (best-effort): ${e?.message ?? e}`);
+  }
+
+  let gaps = Array.isArray(prevDetail?.gaps) ? prevDetail.gaps : [];
+  let covered = Array.isArray(prevDetail?.covered) ? prevDetail.covered : [];
+  let claimed = Array.isArray(prevDetail?.claimed) ? prevDetail.claimed : [];
+  let depthGaps = Array.isArray(prevDetail?.depthGaps) ? prevDetail.depthGaps : [];
+  let storyGapsFull = Array.isArray(prevDetail?.storyGaps) ? prevDetail.storyGaps : [];
+  try {
+    const scan = await gapScan({ repoRoot: repo });
+    gaps = Array.isArray(scan?.gaps) ? scan.gaps : [];
+    covered = Array.isArray(scan?.covered) ? scan.covered : [];
+    claimed = Array.isArray(scan?.claimed) ? scan.claimed : [];
+    depthGaps = Array.isArray(scan?.depthGaps) ? scan.depthGaps : [];
+    storyGapsFull = Array.isArray(scan?.storyGaps) ? scan.storyGaps : [];
+  } catch (e) {
+    // Keep the previous gaps: a broken scan must neither clear the event nor
+    // fabricate "all domains covered".
+    degraded.push("gap-scan-failed");
+    warn(`tide drive: blueprint gap scan failed (best-effort, previous gaps kept): ${e?.message ?? e}`);
+  }
+  const carrierTop = [...storyGapsFull]
+    .sort((a, b) => (Number(b?.unlinked) || 0) - (Number(a?.unlinked) || 0))
+    .slice(0, 10);
+
+  let open = Array.isArray(prevDetail?.findings) ? prevDetail.findings : [];
+  try {
+    const inboxRows = sqlRows(
+      db,
+      `SELECT detail FROM wave_events WHERE wave_id='drive' AND kind='${IMPROVEMENT_FINDINGS_KIND}' ORDER BY id ASC`,
+    );
+    const consumedRows = sqlRows(
+      db,
+      `SELECT detail FROM wave_events WHERE wave_id='drive' AND kind='${FINDINGS_CONSUMED_KIND}' ORDER BY id ASC`,
+    );
+    open = collectOpenFindings({ inboxRows, consumedRows, limit });
+  } catch (e) {
+    // Unreadable inbox ≠ "no findings": a transient ledger error must not drop
+    // the previous list from the suggestion event.
+    degraded.push("findings-inbox-unreadable");
+    warn(`tide drive: findings inbox unreadable (best-effort, previous findings kept): ${e?.message ?? e}`);
+  }
+
+  const plan = planSuggestionsMerge({
+    gaps,
+    covered,
+    claimed,
+    depthGaps,
+    storyGaps: carrierTop,
+    open,
+    prevDetail,
+  });
+
+  let wrote = false;
+  if (!dryRun && plan.changed) {
+    if (!prevReadable) {
+      // Without the previous event "changed" is unproven — writing could add a
+      // duplicate suggestion row every round. Skip and say so.
+      warn("tide drive: previous suggestions event unreadable — skipping this round's write");
+    } else {
+      const detail = JSON.stringify(plan.detail);
+      // Write-time guard: a probe racing the 15s pump past the read above
+      // cannot append a duplicate row — spec「写入恰好一条」holds at the write.
+      const insert = buildSuggestionEventInsert({ detail, now: Number(now()) });
+      sqlWrite(db, insert);
+      wrote = true;
+    }
+  }
+
+  const gapAxisPresent = gaps.length > 0 || depthGaps.length > 0 || carrierTop.length > 0;
+  const depthTop = depthGaps.slice(0, 3).map((d) => `${d.domain}(+${d.depthGap})`).join(" ");
+  const storyGapTotal = storyGapsFull.reduce((n, g) => n + (Number(g?.unlinked) || 0), 0);
+  const carrierTopNow = [...storyGapsFull]
+    .sort((a, b) => (Number(b?.unlinked) || 0) - (Number(a?.unlinked) || 0))
+    .slice(0, 10);
+  const gapLine = `tide drive: blueprint gaps → ${gaps.join(", ") || "(none)"} (covered: ${covered.length}, claimed: ${claimed.length}; stories-without-carrier: ${storyGapTotal}; shallow: ${depthTop || "none"}; no-carrier: ${carrierTopNow[0] ? `${carrierTopNow[0].product}(x${carrierTopNow[0].unlinked})` : "none"})`;
+  const findingsLine = (suffix = "") => {
+    const tally = severityTally(open);
+    log(
+      `${open.length ? `tide drive: proposal findings → ${open.length} open (blocker=${tally.blocker}, should-fix=${tally["should-fix"]}, nit=${tally.nit})` : "tide drive: proposal findings → 0 open (all consumed)"}${suffix}`,
+    );
+    for (const finding of open.slice(0, 5)) {
+      log(`  · ${finding.fingerprint} [${finding.severity}] ${finding.changeId}: ${String(finding.text ?? "").replace(/\s+/g, " ").slice(0, 140)}${suffix}`);
+    }
+  };
+
+  if (dryRun) {
+    if (gapAxisPresent) log(`${gapLine} [dry-run]`);
+    if (open.length > 0 || plan.findingsChanged) findingsLine(" [dry-run]");
+  } else if (wrote) {
+    if (plan.gapsChanged || plan.depthChanged || plan.storyChanged) log(gapLine);
+    if (plan.findingsChanged) findingsLine();
+  }
+
+  return {
+    gaps,
+    covered,
+    claimed,
+    depthGaps,
+    storyGaps: carrierTop,
+    findings: open,
+    changed: plan.changed,
+    wrote,
+    degraded,
+  };
+}
+
 export async function main() {
   if (!existsSync(DB)) { console.error(`tide drive: ledger missing at ${DB}`); return 2; }
   const orphans = dryRun ? [] : reclaimOrphans({});
@@ -2225,68 +2532,34 @@ export async function main() {
     maxBatchSize: batchMax,
   });
 
+  // ── Proposal suggestions: blueprint gap scan + open findings ───────────────
+  // (add-blueprint-gap-scan + add-findings-capture-loop 1.3)
+  // Runs every drive round: merges unconsumed archive findings into the same
+  // drive.proposal_suggestions wave_event as the blueprint gaps (one writer,
+  // one event, design D5). Best-effort — failures don't block dispatch. The
+  // launcher pumps every 15s, so an unchanged list prints nothing (review 2.1
+  // should-fix 1) and writes nothing; --dry-run only prints.
+  let suggestions = { gaps: [], covered: [], claimed: [], depthGaps: [], storyGaps: [], findings: [], changed: false, wrote: false, degraded: [] };
+  try {
+    suggestions = await emitProposalSuggestions({
+      repo: REPO,
+      db: DB,
+      dryRun,
+      // --json means stdout is ONE machine-read document; human lines ride
+      // stderr in json mode so JSON.parse(stdout) keeps working.
+      log: asJson ? (...args) => console.error(...args) : (...args) => console.log(...args),
+    });
+  } catch (e) {
+    console.warn(`tide drive: proposal suggestions failed (best-effort): ${e?.message ?? e}`);
+  }
+
   if (asJson) {
-    console.log(JSON.stringify({ db: DB, stewardMode, harness, batchEnabled, free, planned, batches, skipped: [...skip, ...heldBack, ...ignitionSkips, ...satelliteSkips, ...capacityDeferred], dryRun }, null, 2));
+    console.log(JSON.stringify({ db: DB, stewardMode, harness, batchEnabled, free, planned, batches, skipped: [...skip, ...heldBack, ...ignitionSkips, ...satelliteSkips, ...capacityDeferred], dryRun, suggestions: { gaps: suggestions.gaps, findings: suggestions.findings } }, null, 2));
   } else {
     console.log(`tide drive${stewardMode ? " (steward)" : ""}${reworkMode ? " (rework)" : ""}${firstDispatchMode ? " (first-dispatch)" : ""}: ${planned.length} launch(es), ${skip.length + heldBack.length + ignitionSkips.length + satelliteSkips.length} skip(s), free=${free}, harness=${harness} (per-card tiering in lane)${batchEnabled ? `, batch=${batches.length}` : ", batch=off"}${dryRun ? " [dry-run]" : ""}`);
     for (const p of planned) console.log(`  → ${p.changeId} (${p.mode})${p.repo && p.repo !== REPO ? ` [${p.repo}]` : ""}`);
     for (const b of batches) console.log(`  ⇉ batch ${b.changes.join(",")} (${b.harness} via ${b.via})`);
     for (const s of [...skip, ...heldBack, ...ignitionSkips, ...satelliteSkips, ...capacityDeferred]) console.log(`  ⊘ ${s.changeId}: ${s.reason}`);
-  }
-
-  // ── Blueprint gap scan (add-blueprint-gap-scan) ─────────────────────────────
-  // Runs every drive round: emits drive.proposal_suggestions wave_event when
-  // the gaps list changes. Best-effort — failures don't block dispatch.
-  // --dry-run only prints, doesn't write events.
-  try {
-    const scan = await runGapScan({ repoRoot: REPO });
-    let prevGaps = [];
-    let prevDepthGaps = [];
-    let prevStoryGaps = [];
-    if (!dryRun && (scan.gaps.length > 0 || (scan.depthGaps ?? []).length > 0)) {
-      const prevRows = sql(
-        `SELECT detail FROM wave_events WHERE wave_id='drive' AND kind='drive.proposal_suggestions' ORDER BY id DESC LIMIT 1`
-      );
-      if (prevRows.length) {
-        try {
-          const prev = JSON.parse(prevRows[0]);
-          prevGaps = prev.gaps ?? [];
-          prevDepthGaps = prev.depthGaps ?? [];
-          prevStoryGaps = prev.storyGaps ?? [];
-        } catch { /* legacy row without depthGaps: treated as [] */ }
-      }
-    }
-    // Print AND write ride one tested pure decision (spec Scenarios 1/3/4): the
-    // launcher pumps every 15s, so an unchanged list must print nothing at all —
-    // an unconditional human line was ~1MB/day of the same sentence (review 2.1
-    // should-fix 1). Dry-run prints every time, and never touches the ledger.
-    const carrierTopNow = [...(scan.storyGaps ?? [])].sort((a, b) => b.unlinked - a.unlinked).slice(0, 10);
-    const action = suggestionAction({ gaps: scan.gaps, prevGaps, depthGaps: scan.depthGaps ?? [], prevDepthGaps, storyGaps: carrierTopNow, prevStoryGaps, dryRun });
-    if (action !== "silent") {
-      const storyGapTotal = (scan.storyGaps ?? []).reduce((n, g) => n + g.unlinked, 0);
-      // Shallow-domain signal (user 2026-12-14 「按领域深度优化蓝图」): the pump
-      // historically only chased MISSING domains, never SHALLOW ones — a domain
-      // with 6 stories against an 18 target stayed 6 forever. Name the worst
-      // three every round so the proposer has a concrete expansion target.
-      const depthTop = (scan.depthGaps ?? []).slice(0, 3).map((d) => `${d.domain}(+${d.depthGap})`).join(" ");
-      const human = `tide drive: blueprint gaps → ${scan.gaps.join(", ") || "(none)"} (covered: ${scan.covered.length}, claimed: ${scan.claimed.length}; stories-without-carrier: ${storyGapTotal}; shallow: ${depthTop || "none"}; no-carrier: ${carrierTopNow[0] ? `${carrierTopNow[0].product}(x${carrierTopNow[0].unlinked})` : "none"})`;
-      // --json means stdout is ONE machine-read document; the human line rides
-      // stderr in json mode so JSON.parse(stdout) keeps working (review 2.1
-      // round 5, nice-to-have 1).
-      if (asJson) console.error(dryRun ? `${human} [dry-run]` : human);
-      else console.log(dryRun ? `${human} [dry-run]` : human);
-    }
-    if (action === "print-and-emit") {
-      // The INSERT re-checks the newest detail atomically (SQLite serialises
-      // writers): a probe racing the 15s pump past the read above cannot append
-      // a duplicate row — spec 「写入恰好一条」 holds at the write itself.
-      const carrierTop = [...(scan.storyGaps ?? [])].sort((a, b) => b.unlinked - a.unlinked).slice(0, 10);
-      const detail = JSON.stringify({ gaps: scan.gaps, covered: scan.covered, claimed: scan.claimed, depthGaps: scan.depthGaps ?? [], storyGaps: carrierTop });
-      const insert = buildSuggestionEventInsert({ detail, now: Date.now() });
-      execFileSync("sqlite3", ["-cmd", ".timeout 5000", DB, insert], { stdio: "ignore" });
-    }
-  } catch (e) {
-    console.warn(`tide drive: blueprint gap scan failed (best-effort): ${e.message}`);
   }
 
   // 早退在 gap scan 之后（2026-12-16 修回原位：我接策略时把它挪到 scan 前，
