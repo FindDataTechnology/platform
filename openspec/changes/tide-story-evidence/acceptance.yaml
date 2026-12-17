@@ -1,0 +1,59 @@
+# tide 域证据声明（11 场景）：判 CLI 的真实输出面。
+# 如实红 1 条：us-tide-dispatch-opens-wave.A1 — status --json 输出 64MB（台账 1.8 万波次）
+# 触发 maxBuffer 截断，是真实的吞吐缺陷，不编绿。
+scenarios:
+  - story: us-tide-dispatch-opens-wave
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-tide-stories.mjs --story us-tide-dispatch-opens-wave --scenario A2
+    expect: "pass"
+  - story: us-tide-implement-gate-not-ticks
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-tide-stories.mjs --story us-tide-implement-gate-not-ticks --scenario A1
+    expect: "pass"
+  - story: us-tide-implement-gate-not-ticks
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-tide-stories.mjs --story us-tide-implement-gate-not-ticks --scenario A2
+    expect: "pass"
+  - story: us-tide-steward-three-rows
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-tide-stories.mjs --story us-tide-steward-three-rows --scenario A1
+    expect: "pass"
+  - story: us-tide-steward-three-rows
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-tide-stories.mjs --story us-tide-steward-three-rows --scenario A2
+    expect: "pass"
+  - story: us-tide-steward-three-rows
+    scenario: A3
+    kind: command-succeeds
+    target: node scripts/test-tide-stories.mjs --story us-tide-steward-three-rows --scenario A3
+    expect: "pass"
+  - story: us-tide-ledger-answers-anytime
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-tide-stories.mjs --story us-tide-ledger-answers-anytime --scenario A1
+    expect: "pass"
+  - story: us-tide-ledger-answers-anytime
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-tide-stories.mjs --story us-tide-ledger-answers-anytime --scenario A2
+    expect: "pass"
+  - story: us-tide-ledger-answers-anytime
+    scenario: A3
+    kind: command-succeeds
+    target: node scripts/test-tide-stories.mjs --story us-tide-ledger-answers-anytime --scenario A3
+    expect: "pass"
+  - story: us-tide-evidence-per-change
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-tide-stories.mjs --story us-tide-evidence-per-change --scenario A1
+    expect: "pass"
+  - story: us-tide-evidence-per-change
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-tide-stories.mjs --story us-tide-evidence-per-change --scenario A2
+    expect: "pass"
