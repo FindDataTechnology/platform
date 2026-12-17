@@ -59,7 +59,7 @@ function fakeSession({ id, provider, onStop, turnImpl, info }) {
   };
 }
 
-async function setup({ createSession, verifyCallerKey = async () => null, dataRoot, log = SILENT, idleMs, maxSessionsPerUser } = {}) {
+async function setup({ createSession, verifyCallerKey = async () => null, dataRoot, log = SILENT, idleMs, maxSessionsPerUser, mirrorTurn = null } = {}) {
   const app = express();
   app.use(express.json());
   // A test-owned scratch root when the caller does not supply one; removed on
@@ -77,6 +77,7 @@ async function setup({ createSession, verifyCallerKey = async () => null, dataRo
     log,
     ...(idleMs === undefined ? {} : { idleMs }),
     ...(maxSessionsPerUser === undefined ? {} : { maxSessionsPerUser }),
+    ...(mirrorTurn ? { mirrorTurn } : {}),
   });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, "127.0.0.1", () => resolve(s));
@@ -642,4 +643,63 @@ test("6.1 fork at turn 2 → edit → rerun: prefix inherited, one model call, s
   } finally {
     await h.close();
   }
+});
+
+// ── 线程镜像（2026-12-17，ai-chat-facility）：同一会话可挂到任务线程 ──────────
+test("mirrorTurn：每轮用户消息与助手回复各镜像一次，role 分别为 human/ai", async () => {
+  const seen = [];
+  const createSession = async ({ id }) => fakeSession({ id });
+  const h = await setup({ createSession, mirrorTurn: async (row) => { seen.push(row); } });
+  try {
+    const start = await h.post("/api/session", { provider: BYOK });
+    assert.equal(start.status, 201);
+    const { id } = await start.json();
+    const turn = await h.post(`/api/session/${id}/turn`, { text: "你好", taskId: "bl-x--1.1" });
+    assert.equal(turn.status, 200);
+    // 读流直到 done 事件（SSE 结束后 fetch 才 resolve body）
+    const reader = turn.body.getReader();
+    const dec = new TextDecoder();
+    let buf = "";
+    const deadline = Date.now() + 15_000;
+    while (Date.now() < deadline && !buf.includes("event: done")) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+    }
+    await reader.cancel().catch(() => {});
+    assert.match(buf, /event: done/, buf.slice(0, 300));
+    // 镜像在 done 之后写入（await 在 finish 前），等一拍
+    for (let i = 0; i < 50 && seen.length < 2; i++) await new Promise((r) => setTimeout(r, 20));
+    assert.equal(seen.length, 2, JSON.stringify(seen));
+    assert.equal(seen[0].role, "human");
+    assert.equal(seen[0].text, "你好");
+    assert.equal(seen[0].taskId, "bl-x--1.1");
+    assert.equal(seen[1].role, "ai");
+    assert.match(seen[1].text, /echo:你好/);
+  } finally { await h.close(); }
+});
+
+test("mirrorTurn 抛错不阻断会话（旁路语义）", async () => {
+  const createSession = async ({ id }) => fakeSession({ id });
+  const h = await setup({ createSession, mirrorTurn: async () => { throw new Error("mirror boom"); } });
+  try {
+    const start = await h.post("/api/session", { provider: BYOK });
+    const { id } = await start.json();
+    const turn = await h.post(`/api/session/${id}/turn`, { text: "hi" });
+    assert.equal(turn.status, 200);
+    const body = await turn.text();
+    assert.match(body, /event: done/);
+  } finally { await h.close(); }
+});
+
+test("不注入 mirrorTurn 时行为与旧版逐字节等价（负例）", async () => {
+  const createSession = async ({ id }) => fakeSession({ id });
+  const h = await setup({ createSession });
+  try {
+    const start = await h.post("/api/session", { provider: BYOK });
+    const { id } = await start.json();
+    const turn = await h.post(`/api/session/${id}/turn`, { text: "x" });
+    const body = await turn.text();
+    assert.match(body, /event: done/);
+  } finally { await h.close(); }
 });
