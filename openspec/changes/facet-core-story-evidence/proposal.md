@@ -1,3 +1,16 @@
+stories:
+  - us-local-zero-dependency
+  - us-one-core-two-hosts
+  - us-plugin-add-only-diff
+  - us-proposer-writes-conforming-blueprint
+  - us-stories-climb-to-verified
+  - us-facet-acp-conversation
+  - us-facet-multi-agent-experience
+  - us-facet-task-dashboard
+  - us-facet-paas-line-boundary
+  - us-slot-policy-shared-plane
+  - us-facet-team-knowledge-surface
+
 # facet-core 故事证据：10 条 ready 故事 · 24 条场景判据
 
 ## Why

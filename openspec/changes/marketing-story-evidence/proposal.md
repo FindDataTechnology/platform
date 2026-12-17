@@ -1,3 +1,8 @@
+stories:
+  - us-mkt-landing-page
+  - us-mkt-entity-directory
+  - us-mkt-quickstart-signal-search
+
 # marketing 故事证据：3 条 ready 故事 · 6 场景
 
 ## Why

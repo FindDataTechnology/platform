@@ -1,3 +1,10 @@
+stories:
+  - us-edge-multi-live
+  - us-disk-pressure-cycles
+  - us-backup-restore-rehearsed
+  - us-node-memory-budget
+  - us-workload-evacuable
+
 # ops 故事证据：7 条 ready 故事 · 16 场景
 
 ## Why

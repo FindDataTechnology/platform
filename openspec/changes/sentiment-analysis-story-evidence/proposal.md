@@ -1,3 +1,9 @@
+stories:
+  - us-ss-batch-score
+  - us-ss-audit
+  - us-ss-model-version
+  - us-ss-not-index
+
 # sentiment-analysis 故事证据：4 条 ready 故事 · 8 场景
 
 ## Why

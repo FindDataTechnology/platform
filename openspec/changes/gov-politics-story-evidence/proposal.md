@@ -1,3 +1,8 @@
+stories:
+  - us-gov-source-streams
+  - us-gov-source-health
+  - us-gov-anomaly-surface
+
 # gov-politics 故事证据：3 条 ready 故事 · 6 场景
 
 ## Why
