@@ -1199,7 +1199,7 @@ export function batchDispatchEnabled(env = process.env) {
  *   （proposal Out of Scope：review/verify/merge 段不动）；声明 harness
  *   不一致的 change 不批；launch 对象原样复用（mode/priority 不被改写）。
  */
-export function planDispatchBatches({ launches = [], cardsByChange = new Map(), enabled = true, maxBatchSize = 5 } = {}) {
+export function planDispatchBatches({ launches = [], cardsByChange = new Map(), enabled = true, maxBatchSize = 5, affinityPolicy } = {}) {
   if (!enabled) return { launches: [...launches], batches: [] };
   const cap = Number.isFinite(maxBatchSize) && maxBatchSize > 1 ? Math.floor(maxBatchSize) : 5;
   const standalone = [];
@@ -1217,7 +1217,13 @@ export function planDispatchBatches({ launches = [], cardsByChange = new Map(), 
     syn.redo = Array.isArray(p.redo) ? p.redo : [];
     candidates.push(syn);
   }
-  const { batches } = batchPlanOf(candidates, { maxBatchSize: cap, affinityOf: (c) => affinityOf(c.files ?? []) });
+  const { batches } = batchPlanOf(candidates, {
+    maxBatchSize: cap,
+    affinityOf: (c) => affinityOf(c.files ?? []),
+    // 两轴（2026-12-17 用户）：缺省 domain-first——业务视角优先、系统视角兜底。
+    // env TIDE_BATCH_AFFINITY=domain-only|project-only 可切。
+    affinityPolicy: affinityPolicy ?? process.env.TIDE_BATCH_AFFINITY ?? "domain-first",
+  });
   const out = [];
   for (const b of batches) {
     if (b.cards.length === 1) {
@@ -1236,6 +1242,7 @@ export function planDispatchBatches({ launches = [], cardsByChange = new Map(), 
       harness: b.harness,
       via: b.via,
       mode: b.cards.some((c) => c.mode === "rework") ? "rework" : "pool",
+      axis: b.axis ?? "domain",
       changes: batchChanges,
       cards: b.cards,
       ...(redoByChange ? { redoByChange } : {}),
