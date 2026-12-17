@@ -1297,11 +1297,16 @@ export function batchLaneArgs(batch, { harness, wt, slug, fleetTag }) {
   for (const ids of Object.values(batch?.redoByChange ?? {})) {
     for (const tid of ids) redoArgs.push("--force-redo", tid);
   }
+  // 批级轮数：单 change lane 缺省 10 轮够用；批内 N 个 change 各要自己的
+  // 轮次，10 轮会被前几个吃光（2026-12-17 实测批 lane 46 分钟停在 max_rounds）。
+  const batchSize = Math.max(1, Array.isArray(batch?.changes) ? batch.changes.length : 1);
+  const maxRounds = Math.min(40, 10 * batchSize);
   return [
     "scripts/tide-run-backlog.mjs",
     "--changes", batchChangesArg(batch),
     ...(redoArgs.length ? redoArgs : []),
     "--harness", batch.harness ?? harness,
+    "--max-rounds", String(maxRounds),
     "--fleet", `drive-batch-${batch?.mode === "rework" ? "rework-" : ""}${slug}-${fleetTag}`,
     "--repo", wt, "--cwd", wt, "--allow-in-flight",
   ];
