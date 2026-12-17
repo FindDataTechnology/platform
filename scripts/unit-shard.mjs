@@ -78,7 +78,9 @@ export const UNIT_DIRS = [
   // because nobody had published a snapshot since they landed. Both pass
   // (17/17 serial); they simply had no lane.
   { dir: "server", test: (f) => f.endsWith(".test.js") || f.endsWith(".test.mjs") },
-  { dir: "server/routes", test: (f) => f.endsWith(".test.js") },
+  // 2026-12-17: knowledge-standalone-deploy 2.1's route suite landed as .test.mjs
+  // and the .js-only predicate left it in no lane (coverage gate caught it).
+  { dir: "server/routes", test: (f) => f.endsWith(".test.js") || f.endsWith(".test.mjs") },
   // `packages/chat-kit/` shipped a `test/` dir that the old OTHER_LANES excuse
   // ("exercised through app/ and miniapp/ lanes") never actually ran — the
   // package is consumed by web/, not app/miniapp. Wire it in so a published
