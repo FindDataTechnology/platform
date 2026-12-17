@@ -386,11 +386,23 @@ export async function roleMain(argv, { root = DEFAULT_ROOT, env = process.env, d
       err(`tide role open: 岗位 pack 不在本机：${packRef}——给存在的 --pack <dir>，或不传 --pack 用市场包 ${ROLE_PACK_REF}（不会起无 persona 的裸会话）`);
       return 2;
     }
-    const packAgents = local ? readPackAgents(packRef) : null;
+    // 市场包探活：facet 不可达且本机恰有检出 → 回退本地并大声告警（degraded）；
+    // 无检出就保持市场引用，让回合在 facet 处显式失败——不静默换源。
+    let effectivePackRef = packRef;
+    let degraded = null;
+    if (!local && (env?.TIDE_PACK_PROBE ?? "1") !== "0") {
+      const { facetPackReachable, pickRolePackSource } = await import("./lib/role-pack-source.mjs");
+      const reachable = await facetPackReachable(packRef);
+      const picked = pickRolePackSource({ remoteRef: packRef, reachable, localDir: defaultRolePackDir() });
+      effectivePackRef = picked.packRef;
+      degraded = picked.reason;
+      if (degraded) err(`tide role open: ⚠ ${degraded}`);
+    }
+    const packAgents = isLocalPackRef(effectivePackRef) ? readPackAgents(effectivePackRef) : null;
     const launchPlan = resolveRoleLaunch({
       role: roleArg,
       config: cfg,
-      packDir: packRef,
+      packDir: effectivePackRef,
       packAgents,
       explicitHarness: flagValue(argv, "harness"),
       explicitModel: flagValue(argv, "model"),

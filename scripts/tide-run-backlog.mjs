@@ -3380,7 +3380,23 @@ const harness = arg("harness", "doubao");
 // done). So a change dispatch DEFAULTS to the six-role implementer pack; the
 // packless path is reserved for an explicit A/B (`--no-role`). 默认值现为 facet
 // 市场包 id（ROLE_PACK_REF）——本机不再需要 fleet-packs 检出；`--pack <dir>`
-// 覆盖为本地目录仍支持（离线开发 / A-B）。
+// 覆盖为本地目录仍支持（离线开发 / A-B）。facet 不可达时的本机回退候选（沿用
+// 旧的逐级向上找法，判据是 manifest.json 而不是「目录存在」——paas-tide 仓里
+// 同名目录只放了 memory-scopes.json，只判目录会把假 pack 喂给 facet chat）：
+const ROLE_PACK_LOCAL_FALLBACK = (() => {
+  const rel = path.join("fleet-packs", "tide", "tide-coding-roles");
+  for (const seed of [REPO_ROOT, path.join(os.homedir(), "finddata")]) {
+    let dir = path.resolve(seed);
+    for (let i = 0; i < 5; i += 1) {
+      const cand = path.join(dir, rel);
+      if (existsSync(path.join(cand, "manifest.json"))) return cand;
+      const parent = path.dirname(dir);
+      if (parent === dir) break;
+      dir = parent;
+    }
+  }
+  return null;
+})();
 const ROLE = (arg("role", "implementer") || "implementer").toLowerCase(); // implementer | verifier | reviewer | steward | dispatcher | proposer | planner
 if (!ROLE_AGENTS[ROLE]) {
   console.error(`tide-run-backlog: unknown --role '${ROLE}'（${Object.keys(ROLE_AGENTS).join("|")}）`);
@@ -3394,8 +3410,14 @@ let agentId = arg("agent", null);
 // 调用方）。市场 id 由 facet CLI 解析（技能正文按版本从 /api/packs 拉取，MCP 引用带
 // 服务端解析的端点），本机不再要求 fleet-packs 检出。`--pack <dir>` 仍是显式覆盖
 // （离线开发 / A-B 对照）；`--no-role` 是刻意的无包对照。
+// 降级口径：facet 不可达且本机恰有检出 → 回退本地并大声告警（degraded）；无检出
+// 就保持市场引用，让回合在 facet 处显式失败——不静默换源。
 if (!noRole && !packRef) {
-  packRef = ROLE_PACK_REF;
+  const { facetPackReachable, pickRolePackSource } = await import("./lib/role-pack-source.mjs");
+  const reachable = process.env.TIDE_PACK_PROBE === "0" ? true : await facetPackReachable(ROLE_PACK_REF);
+  const picked = pickRolePackSource({ remoteRef: ROLE_PACK_REF, reachable, localDir: ROLE_PACK_LOCAL_FALLBACK });
+  packRef = picked.packRef;
+  if (picked.degraded) console.error(`[tide-run-backlog] ⚠ ${picked.reason}`);
   if (!agentId) agentId = IMPLEMENTER;
 }
 if (noRole && !packRef) {
