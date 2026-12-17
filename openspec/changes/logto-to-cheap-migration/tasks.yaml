@@ -1,0 +1,25 @@
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: logto-to-cheap-migration
+    files: ["all-services/prod/logto.yaml", "all-services/prod/logto-pg.yaml"]
+    cls: env-gated
+    acceptance:
+      - id: manifests-exist
+        kind: file-contains
+        target: all-services/prod/logto.yaml
+        expect: "kind: Deployment"
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: logto-to-cheap-migration
+    needs: ["1.1"]
+    files: []
+    cls: env-gated
+    acceptance:
+      - id: discovery-200-through-edge
+        kind: command-succeeds
+        command: bash -c 'curl -sf https://auth.finddatatech.cloud/oidc/.well-known/openid-configuration >/dev/null'
+        note: "部署轮人工验收：域名 200 + platform 真登录走通 + 回滚演练。"
