@@ -267,7 +267,7 @@ const CHECKS = {
     const d = JSON.parse(out);
     if (d.same) fail(`两个 change 得到同一 slug：${d.a}`);
     if (d.truncated) fail(`slug 仍被截到 ≤14 字符：${d.a}`);
-    const commit = _grep("打结的 14 字符\\.\\.\\. 两个 \(legacy\\) 与落点互查后再),|legacySlug", ["scripts/tide-drive.mjs"]);
+    const commit = _grep("legacySlug|legacyAmbiguous", ["scripts/tide-drive.mjs"]);
     if (!commit) fail("slug 生成 + legacy 复用守卫的落点不在");
     return `laneSlug 区分同前缀 change（${d.a} ≠ ${d.b}）且 legacy 守卫在`;
   },
