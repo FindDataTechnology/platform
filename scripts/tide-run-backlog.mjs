@@ -3394,7 +3394,6 @@ let agentId = arg("agent", null);
 // 调用方）。市场 id 由 facet CLI 解析（技能正文按版本从 /api/packs 拉取，MCP 引用带
 // 服务端解析的端点），本机不再要求 fleet-packs 检出。`--pack <dir>` 仍是显式覆盖
 // （离线开发 / A-B 对照）；`--no-role` 是刻意的无包对照。
-const isDryRun = has("dry-run");
 if (!noRole && !packRef) {
   packRef = ROLE_PACK_REF;
   if (!agentId) agentId = IMPLEMENTER;
