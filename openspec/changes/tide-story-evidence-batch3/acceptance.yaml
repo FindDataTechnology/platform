@@ -1,0 +1,92 @@
+# tide 第三批证据声明（18 场景）：CLI 结构/退出码/事件口径/代码锚。
+scenarios:
+  - story: us-tide-fleet-observable
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-tide-stories.mjs --story us-tide-fleet-observable --scenario A2
+    expect: "pass"
+  - story: us-tide-supersede-retires-ghosts
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-tide-stories.mjs --story us-tide-supersede-retires-ghosts --scenario A1
+    expect: "pass"
+  - story: us-tide-wave-close-recoverable
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-tide-stories.mjs --story us-tide-wave-close-recoverable --scenario A1
+    expect: "pass"
+  - story: us-tide-half-landed-recoverable
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-tide-stories.mjs --story us-tide-half-landed-recoverable --scenario A1
+    expect: "pass"
+  - story: us-tide-roles-measure-themselves
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-tide-stories.mjs --story us-tide-roles-measure-themselves --scenario A1
+    expect: "pass"
+  - story: us-tide-env-gated-has-exit
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-tide-stories.mjs --story us-tide-env-gated-has-exit --scenario A1
+    expect: "pass"
+  - story: us-tide-card-harness-routing
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-tide-stories.mjs --story us-tide-card-harness-routing --scenario A1
+    expect: "pass"
+  - story: us-tide-dispatch-log-truthful
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-tide-stories.mjs --story us-tide-dispatch-log-truthful --scenario A1
+    expect: "pass"
+  - story: us-tide-aging-no-starvation
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-tide-stories.mjs --story us-tide-aging-no-starvation --scenario A2
+    expect: "pass"
+  - story: us-tide-timeout-means-burn-not-clock
+    scenario: A3
+    kind: command-succeeds
+    target: node scripts/test-tide-stories.mjs --story us-tide-timeout-means-burn-not-clock --scenario A3
+    expect: "pass"
+  - story: us-tide-role-handoff-carries-context
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-tide-stories.mjs --story us-tide-role-handoff-carries-context --scenario A1
+    expect: "pass"
+  - story: us-tide-role-handoff-carries-context
+    scenario: A3
+    kind: command-succeeds
+    target: node scripts/test-tide-stories.mjs --story us-tide-role-handoff-carries-context --scenario A3
+    expect: "pass"
+  - story: us-tide-role-private-memory
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-tide-stories.mjs --story us-tide-role-private-memory --scenario A1
+    expect: "pass"
+  - story: us-tide-cards-carry-prior-knowledge
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-tide-stories.mjs --story us-tide-cards-carry-prior-knowledge --scenario A1
+    expect: "pass"
+  - story: us-tide-card-harness-routing
+    scenario: A3
+    kind: command-succeeds
+    target: node scripts/test-tide-stories.mjs --story us-tide-card-harness-routing --scenario A3
+    expect: "pass"
+  - story: us-tide-dispatch-resilience
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-tide-stories.mjs --story us-tide-dispatch-resilience --scenario A1
+    expect: "pass"
+  - story: us-tide-harness-busy-adaptive
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-tide-stories.mjs --story us-tide-harness-busy-adaptive --scenario A2
+    expect: "pass"
+  - story: us-change-solution-review-gate
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-tide-stories.mjs --story us-change-solution-review-gate --scenario A1
+    expect: "pass"

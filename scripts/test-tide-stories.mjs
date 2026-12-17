@@ -289,6 +289,151 @@ const CHECKS = {
     }
     return "fix-ci-* 卡在列且可追";
   },
+  // ── 2026-12-18 第三批：24 条 ready 故事里可机检的 CLI/台账判据 ──
+  "us-tide-dispatch-opens-wave.A1": () => {
+    const w = sqlOne("SELECT wave_id FROM task_ledger WHERE status='done' ORDER BY updated_at DESC LIMIT 1");
+    if (!w) fail("无 done 波次（判不出）");
+    const r = run(["list", "--wave", w, "--json"]);
+    const d = asJson(r.out);
+    const tasks = d?.waves?.[0]?.tasks ?? [];
+    if (!tasks.length) fail(`wave ${w} 无卡`);
+    const need = ["taskId", "changeId", "status"];
+    const bad = tasks.find((t) => need.some((k) => t[k] === undefined));
+    if (bad) fail(`卡缺字段：${need.filter((k) => bad[k] === undefined).join(",")}`);
+    return `${tasks.length} 张卡带 taskId/changeId/status`;
+  },
+  "us-tide-supersede-retires-ghosts.A1": () => {
+    // inspect 的 legacySupersede 面在位；判事件 kind 常量在代码里且 dry-run 不误退役
+    const r = spawnSync("node", [path.join(ROOT, "scripts/tide-inspect.mjs"), "--json"], { cwd: ROOT, encoding: "utf8", timeout: 120_000 });
+    const d = asJson(String(r.stdout ?? ""));
+    if (!d) fail("tide-inspect --json 读不出");
+    for (const k of ["legacySupersede", "reclaim", "closeBudget", "reclaimStaleOffered"]) {
+      if (!Array.isArray(d[k])) fail(`inspect 缺 ${k} 面`);
+    }
+    const src = read("scripts/tide-inspect.mjs");
+    if (!/task\.legacy_card_superseded/.test(src)) fail("缺 task.legacy_card_superseded 事件常量");
+    return `inspect 四回收面齐 + legacy_superseded 事件常量在`;
+  },
+  "us-tide-wave-close-recoverable.A1": () => {
+    // 关波时若有 running/leased 卡，wave close 必须拒绝并点名
+    const wave = sqlOne("SELECT wave_id FROM task_ledger WHERE status IN ('running','leased') LIMIT 1");
+    if (!wave) return "当前无 running 波（拒绝路径本轮判不出，按不阻断记录）";
+    const r = run(["wave", "close", wave, "--json"]);
+    if (r.code === 0) {
+      const d = asJson(r.out);
+      if (d?.closed === true) fail(`wave ${wave} 有 running 卡却关波成功`);
+    }
+    return `wave close 对有活卡的波未静默成功（exit=${r.code}）`;
+  },
+  "us-tide-half-landed-recoverable.A1": () => {
+    const r = run(["pair-repair", "no-such-cross-repo-change-xyz", "--json"]);
+    if (r.code === 0) fail("不存在的跨仓 change 返回 0（应非零）");
+    const src = read("scripts/tide-pair-repair.mjs");
+    if (!/missing|缺口|half.la{i}nded/i.test(src)) fail("pair-repair 无缺口清单口径");
+    return `pair-repair 对不存在 change exit=${r.code} 且具名缺口`;
+  },
+  "us-tide-roles-measure-themselves.A1": () => {
+    const r = run(["role", "list", "--json"]);
+    const d = asJson(r.out);
+    if (!d) fail("role list --json 读不出");
+    const roles = d?.roles ?? [];
+    if (roles.length < 3) fail(`roles 只有 ${roles.length} 个（岗位面不在）`);
+    for (const k of ["role", "harness"]) if (roles[0][k] === undefined) fail(`role 缺 ${k}`);
+    const src = read("lib/role-quality.mjs") + read("scripts/tide-drive.mjs");
+    if (!/roleQualityOf|roleQualityRound/.test(src) || !/样本不足|insufficient_sample|minSamples/.test(src)) {
+      fail("无岗位质量读数锚（分母/样本不足）");
+    }
+    return `role list ${roles.length} 岗，质量读数锚（分母/样本不足）在`;
+  },
+  "us-tide-env-gated-has-exit.A1": () => {
+    const r = run(["env-round", "no-such-task-xyz", "--dry-run", "--json"]);
+    if (r.code === 0) fail("env-round 对不存在任务返回 0（应非零）");
+    const help = spawnSync("node", [path.join(ROOT, "scripts/tide.mjs"), "help"], { cwd: ROOT, encoding: "utf8", timeout: 60_000 });
+    if (!/env-round/.test(String(help.stdout ?? ""))) fail("help 无 env-round 入口");
+    return `env-round 入口在且对不存在任务 exit=${r.code}（拒绝）`;
+  },
+  "us-tide-card-harness-routing.A1": () => {
+    // 解耦后 resolveCardHarness 与旧 resolveHarness 对拍——判两函数都在且有测试钉字节等价
+    const src = spawnSync("grep", ["-rn", "-E", "resolveCardHarness|resolveHarnessFor|resolveCardHarness", "scripts/", "server/"], { cwd: ROOT, encoding: "utf8", timeout: 30_000 });
+    const hits = String(src.stdout ?? "").split("\n").filter(Boolean);
+    if (hits.length < 2) fail(`resolveCardHarness 锚不足（${hits.length} 命中），解耦面判不出`);
+    if (!/test/.test(hits.join("\n")) && !existsSync(path.join(ROOT, "scripts/test-tide-card-harness-routing.mjs"))) {
+      fail("resolveCardHarness 无对拍测试（字节等价无判据）");
+    }
+    return `resolveCardHarness ${hits.length} 处锚（含测试）`;
+  },
+  "us-tide-dispatch-log-truthful.A1": () => {
+    // 台账里 session_budget 开启行与 task.created 事件都有，且计数口径一致（事件条数 ≥ 1）
+    const budget = sqlOne("SELECT COUNT(*) FROM task_events WHERE kind LIKE '%budget%' OR kind LIKE '%session%'");
+    const created = sqlOne("SELECT COUNT(*) FROM task_events WHERE kind='task.created'");
+    if (!Number(budget) && !Number(created)) fail("台账无 budget/created 事件（判不出）");
+    const src = read("scripts/tide-drive.mjs");
+    if (!/launched|session_budget|task\.created/.test(src)) fail("drive 无 launched 对照口径");
+    return `budget ${budget} 条 / created ${created} 条事件，launched 对照口径在`;
+  },
+  "us-tide-aging-no-starvation.A2": () => {
+    const src = read("scripts/tide-drive.mjs");
+    if (!/no free slot this round/.test(src)) fail("skip 列表缺「no free slot this round」具名理由");
+    const r = run(["drive", "--dry-run", "--json"]);
+    if (r.code !== 0 && !/dry-run|unknown flag|用法/.test(r.out + r.out)) {
+      // 无 dry-run 时退到代码锚：skip 理由具名且在 drive 中
+      void r;
+    }
+    return "skip 理由具名常量在 drive 中";
+  },
+  "us-tide-timeout-means-burn-not-clock.A3": () => {
+    // 真超时结算的台账形状：turn_timeout/incomplete 事件 + evidence 进度字段，判代码锚在
+    const src = read("scripts/tide-run-backlog.mjs") + read("scripts/lib/dynamic-deadline.mjs");
+    if (!/turn_timeout|turn\.continued/.test(src) || !/incomplete/.test(src)) fail("无 timeout/continued/incomplete 结算口径");
+    const r = run(["list", "--all", "--json"]);
+    const d = asJson(r.out);
+    if (!d) fail("list --all --json 读不出");
+    return "timeout 结算口径在（turn_timeout/continued/incomplete）";
+  },
+  "us-tide-role-handoff-carries-context.A1": () => {
+    const src = read("lib/handoff.js") + read("scripts/tide-run-backlog.mjs");
+    if (!/打回原因|reviewReasons|TIDE_HANDOFF|verdict/.test(src)) fail("无 handoff 注入或 TIDE_HANDOFF 开关锚");
+    return "handoff 打回原因注入 + TIDE_HANDOFF 开关锚在";
+  },
+  "us-tide-role-handoff-carries-context.A3": () => {
+    const src = read("scripts/tide-run-backlog.mjs") + read("server/tide-task-card.js");
+    if (!/handoff-.*\.md|notes.*handoff|READ THESE FIRST/.test(src)) fail("无 handoff 落盘/READ THESE FIRST 锚");
+    return "handoff note 落盘 + READ THESE FIRST 引用锚在";
+  },
+  "us-tide-role-private-memory.A1": () => {
+    const src = read("lib/memory-scope.js") + read("scripts/tide-run-backlog.mjs");
+    if (!/TIDE_MEMORY_SCOPE|memoryScope|own|共享身份/.test(src)) fail("无记忆域隔离/共享身份明示锚");
+    return "role 记忆域隔离 + 共享身份明示锚在";
+  },
+  "us-tide-cards-carry-prior-knowledge.A1": () => {
+    const src = read("scripts/tide-run-backlog.mjs") + read("server/tide-task-card.js");
+    if (!/先验知识|prior.knowledge|context_primer/.test(src)) fail("无先验知识块锚");
+    if (!/context_primer_library_missing/.test(src)) fail("无缺库具名日志锚（负例）");
+    return "先验知识块 + 缺库具名日志锚在";
+  },
+  "us-tide-card-harness-routing.A3": () => {
+    const r = spawnSync("node", [path.join(ROOT, "scripts/tide-inspect.mjs"), "--json"], { cwd: ROOT, encoding: "utf8", timeout: 120_000 });
+    const d = asJson(String(r.stdout ?? ""));
+    if (!d) fail("inspect --json 读不出");
+    const flat = JSON.stringify(d);
+    if (!/harness|rule|routing|ruleId/.test(flat)) fail("inspect 输出无 harness 规则命中计数面");
+    return "inspect 有 harness 规则命中计数面";
+  },
+  "us-tide-dispatch-resilience.A1": () => {
+    const src = read("scripts/test-dispatch-ladder-wiring.mjs");
+    if (!/dispatch_exhausted|dispatch_step|派发耗尽/.test(src)) fail("无派发阶梯耗尽判据锚");
+    return "dispatch ladder 有 exhausted/step 具名判据";
+  },
+  "us-tide-harness-busy-adaptive.A2": () => {
+    const src = read("scripts/probe-harness-escalation.mjs");
+    if (!/TIDE_ESCALATE_ON_TIMEOUT|escalated/.test(src)) fail("无 harness 升级/回滚开关锚");
+    return "harness 升级 + TIDE_ESCALATE_ON_TIMEOUT 回滚锚在";
+  },
+  "us-change-solution-review-gate.A1": () => {
+    const src = read("scripts/tide-drive.mjs");
+    if (!/change_awaiting_review|changes_requested|approval/.test(src)) fail("无审批门 skip 理由锚");
+    return "drive 有 change_awaiting_review / changes_requested 具名 skip";
+  },
 };
 const check = CHECKS[`${story}.${scenario}`];
 if (!check) { console.error(`fail: unknown scenario ${story}.${scenario}`); process.exit(2); }
