@@ -725,6 +725,11 @@ const ALLOWED = [
   },
   {
     label: "internal CI",
+    paths: ["scripts/probe-public-faces.mjs"],
+    why: "the probe's expectation table names the retired Jenkins vhost ONLY to assert it answers 410 Gone — a decommissioned hostname in a deny-list, not a live endpoint or credential. Scrubbing it would make the probe assert the wrong thing.",
+  },
+  {
+    label: "internal CI",
     paths: [".github/workflows/image-publish.yml"],
     why: "the two Jenkins mentions describe it as the historical fallback channel ('Jenkins→Harbor remains the fallback') — no Jenkins host, URL or credential appears. Same reason as the registry entry: this file is the publish workflow now, and those sentences are its comments.",
   },
@@ -742,6 +747,11 @@ const ALLOWED = [
     label: "private repo name",
     paths: ["scripts/test-mobile-cloud-dev-stories.mjs", "scripts/test-ops-stories.mjs"],
     why: "mobile-cloud-dev and ops story probes resolve the deploy repo's chain-probes.json by literal sibling path; parameterized out-of-shard probes (CI shards lane-skip them). Scrubbing breaks the probe.",
+  },
+  {
+    label: "private repo name",
+    paths: ["scripts/probe-public-faces.mjs"],
+    why: "public-faces probe resolves the edge Caddyfile from the deploy repo by literal sibling path (FD_CADDYFILE override); parameterized probe, not a shard test. Scrubbing breaks the probe's default. Its jenkins.* entry is a lone-domain RETIRED (410) expectation string, not a live endpoint.",
   },
   {
     label: "private repo name",
