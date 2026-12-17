@@ -1,0 +1,54 @@
+# ops 证据声明（如实口径）：只声明当前可证的场景；判词明说「当前判红」的
+# 如实红场景（alert email 通道/28 服务单点钉死/无恢复演练/无 quota）不进本声明——
+# 它们的基础设施欠账由各自 infra change 修完后再补。2026-12-17 全跑 10 pass / 6 red。
+scenarios:
+  - story: us-edge-multi-live
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-ops-stories.mjs --story us-edge-multi-live --scenario A1
+    expect: "pass"
+  - story: us-edge-multi-live
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-ops-stories.mjs --story us-edge-multi-live --scenario A2
+    expect: "pass"
+  - story: us-edge-multi-live
+    scenario: A3
+    kind: command-succeeds
+    target: node scripts/test-ops-stories.mjs --story us-edge-multi-live --scenario A3
+    expect: "pass"
+  - story: us-disk-pressure-cycles
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-ops-stories.mjs --story us-disk-pressure-cycles --scenario A1
+    expect: "pass"
+  - story: us-disk-pressure-cycles
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-ops-stories.mjs --story us-disk-pressure-cycles --scenario A2
+    expect: "pass"
+  - story: us-backup-restore-rehearsed
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-ops-stories.mjs --story us-backup-restore-rehearsed --scenario A1
+    expect: "pass"
+  - story: us-node-memory-budget
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-ops-stories.mjs --story us-node-memory-budget --scenario A1
+    expect: "pass"
+  - story: us-node-memory-budget
+    scenario: A3
+    kind: command-succeeds
+    target: node scripts/test-ops-stories.mjs --story us-node-memory-budget --scenario A3
+    expect: "pass"
+  - story: us-workload-evacuable
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-ops-stories.mjs --story us-workload-evacuable --scenario A1
+    expect: "pass"
+  - story: us-workload-evacuable
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-ops-stories.mjs --story us-workload-evacuable --scenario A2
+    expect: "pass"
