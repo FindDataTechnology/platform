@@ -14,8 +14,8 @@ const scenario = arg("scenario");
 if (!story || !scenario) { console.error("usage: node scripts/test-career-stories.mjs --story <id> --scenario <id>"); process.exit(0); }
 const fail = (msg) => { console.error(`fail ${story}.${scenario}: ${msg}`); process.exit(1); };
 const read = (p) => readFileSync(path.join(ROOT, p), "utf8");
-const load = (p) => JSON.parse(read(p));
-const grep = (pattern, files) => {
+const _load = (p) => JSON.parse(read(p));
+const _grep = (pattern, files) => {
   try { return execFileSync("grep", ["-rn", "-E", pattern, ...files], { cwd: ROOT, encoding: "utf8", timeout: 20_000, stdio: ["ignore", "pipe", "ignore"] }).trim(); }
   catch (e) { return e?.status === 1 || e?.status === 2 ? "" : (() => { throw e; })(); }
 };
