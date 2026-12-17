@@ -1,3 +1,97 @@
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+
+// ── Anonymous public artifact face (knowledge-public-artifact-face 1.1) ─────
+//
+// GET /public/health + GET /public/artifacts/<sha256>: anonymous, read-only,
+// cacheable for a minute. The knowledge REST runs inside each user's cell (no
+// standalone knowledge HTTP service exists in the gateway topology), so
+// "forwarding" here means: resolve the sha against the pod-wide public
+// projection set (KNOWLEDGE_PUBLIC_DIR — the same snapshot the
+// /api/knowledge/public/* siblings read) and read the content-addressed blob
+// from the cell data roots on this pod's one filesystem. The projection list
+// IS the ACL: a sha nobody published is a 404, never a 200 with an empty body.
+// The bytes are re-hashed before serving — the reference is a judge, not an
+// assertion.
+export const PUBLIC_ARTIFACT_CACHE = "public, max-age=60";
+const SHA256_HEX = /^[0-9a-f]{64}$/;
+// Header-injection guard for the stored mime; anything else is opaque bytes.
+const WELL_FORMED_MIME = /^[a-z0-9][a-z0-9.+-]*\/[a-z0-9][a-z0-9.+-]*(;\s*charset=[\w-]+)?$/i;
+
+// The anonymous artifact ACL, projected from the public pages the gateway
+// already reads (listPublicProjections). sha256 → {name, mime}; first wins.
+export function publicArtifactRefs(pages) {
+  const out = new Map();
+  for (const page of Array.isArray(pages) ? pages : []) {
+    for (const a of Array.isArray(page?.artifacts) ? page.artifacts : []) {
+      if (a && typeof a.sha256 === "string" && SHA256_HEX.test(a.sha256) && !out.has(a.sha256)) {
+        out.set(a.sha256, a);
+      }
+    }
+  }
+  return out;
+}
+
+// One artifact root per cell: the spawner pins a cell's PLATFORM_DATA_DIR to
+// <CELL_DATA_ROOT>/<cellId>/data, and fd-knowledge stores blobs at
+// <PLATFORM_DATA_DIR>/artifacts (a sibling of knowledge/). An unreadable root
+// (nothing spawned yet) admits nothing — 404, not a crash.
+export function publicArtifactRoots(dataRoot, readdir = fs.readdirSync) {
+  let entries;
+  try {
+    entries = readdir(dataRoot, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  return entries
+    .filter((ent) => ent.isDirectory())
+    .map((ent) => path.join(dataRoot, ent.name, "data", "artifacts"));
+}
+
+export function registerPublicArtifactFace(app, {
+  health, // () => ({enabled, published})
+  refs, // () => Map<sha256, {name, mime}> — what the public projections admit
+  artifactRoots, // () => string[] — dirs that may hold <root>/<xx>/<sha256>
+  readFile = fs.readFileSync,
+  exists = fs.existsSync,
+}) {
+  app.get("/public/health", (_req, res) => {
+    const h = health?.() ?? {};
+    res.setHeader("Cache-Control", PUBLIC_ARTIFACT_CACHE);
+    res.json({ ok: true, enabled: Boolean(h.enabled), published: Number(h.published) || 0 });
+  });
+
+  app.get("/public/artifacts/:sha256", (req, res) => {
+    const sha = String(req.params.sha256 || "");
+    // Not-a-sha is "no such artifact" — and keeps garbage out of path.join.
+    if (!SHA256_HEX.test(sha)) return res.status(404).json({ error: "Not found" });
+    const ref = refs?.()?.get?.(sha);
+    if (!ref) return res.status(404).json({ error: "Not found" });
+    let bytes = null;
+    for (const root of artifactRoots?.() ?? []) {
+      const abs = path.join(root, sha.slice(0, 2), sha);
+      if (exists(abs)) {
+        bytes = readFile(abs);
+        break;
+      }
+    }
+    if (!bytes) return res.status(404).json({ error: "artifact_not_found" });
+    if (crypto.createHash("sha256").update(bytes).digest("hex") !== sha) {
+      return res.status(409).json({ error: "artifact_corrupt" });
+    }
+    const name = typeof ref.name === "string" && ref.name ? ref.name : sha.slice(0, 12);
+    res.setHeader("Cache-Control", PUBLIC_ARTIFACT_CACHE);
+    res.setHeader("Content-Type", WELL_FORMED_MIME.test(String(ref.mime)) ? ref.mime : "application/octet-stream");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    // This origin carries the app's session cookies: a published byte must
+    // never execute as a same-origin document (stored SVG/HTML script).
+    res.setHeader("Content-Security-Policy", "sandbox");
+    res.setHeader("Content-Disposition", `inline; filename*=UTF-8''${encodeURIComponent(name)}`);
+    res.send(bytes);
+  });
+}
+
 // ── 壹座's embedded-facet proxy (add-facet-platform 2.5) ────────────────────
 //
 // When FACET_BASE_URL is configured the gateway stops hosting the pack
