@@ -84,6 +84,8 @@ test("stdio: one row per input row, same name/url, bearer preserved via --oauth2
     name: "legal",
     command: "/opt/homebrew/bin/npx",
     args: ["-y", "supergateway", "--streamableHttp", "https://mcp.example/x", "--oauth2Bearer", "wgk-x"],
+    // doubao schema 必填（缺则 session/new 直接 -32602）——空数组 = 继承进程环境
+    env: [],
   });
   assert.equal(out.rows[1].name, "data");
   assert.ok(out.rows[1].args.includes("https://mcp.example/data"), "second row hits its own endpoint");

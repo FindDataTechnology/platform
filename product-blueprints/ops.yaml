@@ -1,266 +1,247 @@
-# 产品蓝图 —— ops（运维面）
-#
-# 这份文件回答「平台出故障时，我们对使用者承诺什么、判据是什么、明确不做什么」。
-# 它不是团队蓝图（`fleet-packs/blueprints/*.json` 描述一支队伍怎么组成）；
-# 两者同名不同物，物理上分开放（openspec change `story-driven-blueprint` 的 D1）。
-#
-# 三条进入通道（与 product-blueprints/README.md 一致）：AI 共创产草稿 → 人采用；
-# 人直接改本文件（strict 机检兜底）；agent 提议进提案箱，人确认后才写入。
-# 人确认是唯一写门。
-#
-# 关系登记说明：v1 暂不写 `links.changes`。双侧登记要求对应 change 的 proposal
-# 同时声明 `stories:`，而本卡白名单只含本文件；单侧挂链接会让
-# `check-product-blueprint changes --strict` 判红。故事↔change 的接线留给后续卡。
 schema: product-blueprint/v1
-version: 10
+version: 11
 updated: 2026-12-13
-
-vision: >-
-  平台的关键服务不因单点、盘满或通道故障静默消失：任何告警最终触达人，任何关键服务
-  能调度到第二个节点，入口有多个活跃上游，备份恢复被真演练过而不是只写在 runbook 里。
-
-problem: >-
-  2026-12-12 的事故链——节点 DiskPressure（30G 盘 84%）→ platform 因
-  nodeSelector 单节点钉死被 taint 驱逐、永久 Pending → edge Caddy 上游仍指向旧 IP →
-  公网 502 → 通知通道 502 落 dead_letter，告警与故障同命运——暴露出运维承诺没有任何
-  承载处：`product-blueprints/` 下六份蓝图都写「产品做成什么样」，没有一份写
-  「平台故障时向谁承诺什么、什么算恢复」。运维知识散落在 `docs/runbooks/`、
-  `openspec/changes/platform-single-node-unpin/` 与事故记忆里，没有故事级判据能红。
-
+vision: 平台的关键服务不因单点、盘满或通道故障静默消失：任何告警最终触达人，任何关键服务 能调度到第二个节点，入口有多个活跃上游，备份恢复被真演练过而不是只写在 runbook 里。
+problem: 2026-12-12 的事故链——节点 DiskPressure（30G 盘 84%）→ platform 因 nodeSelector 单节点钉死被 taint 驱逐、永久 Pending → edge Caddy 上游仍指向旧 IP → 公网 502 → 通知通道 502 落 dead_letter，告警与故障同命运——暴露出运维承诺没有任何 承载处：`product-blueprints/`
+  下六份蓝图都写「产品做成什么样」，没有一份写 「平台故障时向谁承诺什么、什么算恢复」。运维知识散落在 `docs/runbooks/`、 `openspec/changes/platform-single-node-unpin/` 与事故记忆里，没有故事级判据能红。
 outcomes:
-  - id: O1
-    text: 任何告警最终以 Mattermost 消息触达人，邮箱零投递
-  - id: O2
-    text: 任一节点被 taint/cordon 时，关键服务能调度到其他节点并保持公网 200
-  - id: O3
-    text: 公网入口有 ≥2 个活跃上游，单上游离线不导致 502
-  - id: O4
-    text: 节点磁盘压力有闸：kubelet 阈值之外还有会真回收的 GC 与 prune 纪律
-  - id: O5
-    text: 备份恢复有周期演练，演练记录带日期与结论，能按 runbook 复跑
-
+- id: O1
+  text: 任何告警最终以 Mattermost 消息触达人，邮箱零投递
+- id: O2
+  text: 任一节点被 taint/cordon 时，关键服务能调度到其他节点并保持公网 200
+- id: O3
+  text: 公网入口有 ≥2 个活跃上游，单上游离线不导致 502
+- id: O4
+  text: 节点磁盘压力有闸：kubelet 阈值之外还有会真回收的 GC 与 prune 纪律
+- id: O5
+  text: 备份恢复有周期演练，演练记录带日期与结论，能按 runbook 复跑
 roles:
-  - id: r-oncall
-    name: 值班/发布岗
-    wants: 故障时只看一个入口、告警一定到得了人，不用在多个面板之间猜
-  - id: r-owner
-    name: 平台拥有者
-    wants: 关键服务无单点、盘压有闸，同一类事故不会静默复发
-  - id: r-steward
-    name: 主理人（合并与发布）
-    wants: 每条运维承诺都有可复跑的判据，验收不靠口述「已经好了」
-
+- id: r-oncall
+  name: 值班/发布岗
+  wants: 故障时只看一个入口、告警一定到得了人，不用在多个面板之间猜
+- id: r-owner
+  name: 平台拥有者
+  wants: 关键服务无单点、盘压有闸，同一类事故不会静默复发
+- id: r-steward
+  name: 主理人（合并与发布）
+  wants: 每条运维承诺都有可复跑的判据，验收不靠口述「已经好了」
 out_of_scope:
-  - 不写具体执行命令：逐步处置留在 runbooks 与部署仓，本蓝图只承诺结果与判据
-  - 不自研监控/告警平台：沿用节点 kubelet 判据、Caddy、Mattermost webhook 现成能力
-  - 不覆盖业务告警规则：各产品自己的告警语义（什么时候该响）不在本蓝图定义
-  - 不承诺多集群/多云容灾：范围只到当前 cheap 集群 + edge 入口拓扑
-  - 不在本蓝图里承载五条故事的真实交付：实装分别在 wire-mattermost-notify / platform-single-node-unpin 等 change 与其仓，本蓝图只立承诺与判据
-
+- 不写具体执行命令：逐步处置留在 runbooks 与部署仓，本蓝图只承诺结果与判据
+- 不自研监控/告警平台：沿用节点 kubelet 判据、Caddy、Mattermost webhook 现成能力
+- 不覆盖业务告警规则：各产品自己的告警语义（什么时候该响）不在本蓝图定义
+- 不承诺多集群/多云容灾：范围只到当前 cheap 集群 + edge 入口拓扑
+- 不在本蓝图里承载五条故事的真实交付：实装分别在 wire-mattermost-notify / platform-single-node-unpin 等 change 与其仓，本蓝图只立承诺与判据
 user_stories:
-  - id: us-alert-reaches-human
-    title: 任何告警最终能触达人
-    as_a: 值班/发布岗
-    i_want: 告警经 Mattermost 主通道投递到配置频道，邮箱停投
-    so_that: 半夜故障叫得醒人，且不会再有消息落进没人看的邮箱
-    status: ready
-    roles: [r-oncall]
-    acceptance:
-      - id: A1
-        given: platform pod 已注入 Mattermost webhook（secret mattermost-alert-webhook-infra，出处 openspec/changes/wire-mattermost-notify/proposal.md）
-        when: 注入一条 synthetic 通知，走本仓 server.js 的通知通道投递路径
-        then: Mattermost 目标频道内 5 分钟内可见该消息（带消息 id 或截图），且 smtp 侧不出现这条消息（channels.email 零投递）
-      - id: A2
-        given: "本仓 server.js 的通知通道装配（当前 server.js:2814 为 `im: null`）"
-        when: "运行 `grep -n \"im: null\" server.js`"
-        then: 无匹配、exit 1（IM 通道已实装）；当前有匹配即本故事判红、未 verified
-
-  - id: us-single-point-freedom
-    title: 关键服务无单点
-    as_a: 平台拥有者
-    i_want: platform 部署不再钉死在单一 hostname 上，任一节点出局时能调度到其他节点
-    so_that: 一次 DiskPressure 不会再让整个公网面 502
-    status: ready
-    roles: [r-owner]
-    acceptance:
-      - id: A1
-        given: platform 部署清单已改为标签选择器 + 至少两节点可调度
-        when: 对原节点打 disk-pressure taint 或 cordon 后观察
-        then: platform pod 在另一 Ready 节点 Running，`curl -o /dev/null -w '%{http_code}' https://platform.finddatatech.cloud/api/config` = 200（出处 openspec/changes/platform-single-node-unpin/tasks.md:6）
-      - id: A2
-        given: 部署仓 platform 清单
-        when: 检查 nodeSelector
-        then: 不含单一 `kubernetes.io/hostname` 固定值；当前仍是单值钉死（unpin 1.2 未完成），本故事判红
-
-  - id: us-edge-multi-live
-    title: 公网入口多上游多活
-    as_a: 值班/发布岗
-    i_want: edge Caddy 的 platform 上游有 ≥2 个活跃节点，旧 IP 不被继续代理
-    so_that: 单节点离线不会让域名整体 502
-    status: ready
-    roles: [r-oncall, r-owner]
-    links:
-      changes:
-        - edge-entry-multi-live
-        - ops-story-evidence
-    acceptance:
-      - id: A1
-        given: edge 网关配置的 platform 块
-        when: 读 reverse_proxy 行
-        then: 上游 ≥2 个不同节点且不含已下线节点；当前单上游（已离线，出处 openspec/changes/platform-single-node-unpin/tasks.md:13），本故事判红
-      - id: A2
-        given: 多上游生效后任一上游节点离线
-        when: "`curl -o /dev/null -w '%{http_code}' https://platform.finddatatech.cloud/api/config`"
-        then: = 200；出现 502 即判红
-      - id: A3
-        given: 公网入口机（承载 edge Caddy 的那台）整体失联
-        when: 对任一 *.finddatatech.cloud 域名发请求并检查 DNS 解析目标数
-        then: 域名解析目标 MUST ≥2 台不同机器（多入口可切换）；单 A 记录 = 入口机是单点，本故事判红。2026-12-14 实测：两台跨岛入口机同时失联导致全部域名 000（非 502——是入口不可达，判据应区分这两种码）
-
-  - id: us-disk-pressure-cycles
-    title: 磁盘压力循环有闸
-    as_a: 平台拥有者
-    i_want: 节点镜像/快照 GC 会真回收，盘占用维持阈值以下，而不是打印假成功行
-    so_that: 两次节点 DiskPressure 事故不会第三次发生
-    status: ready
-    roles: [r-owner, r-oncall]
-    links:
-      changes:
-        - ops-break-glass-operator
-        - ops-story-evidence
-    acceptance:
-      - id: A1
-        given: cheap 集群任一节点
-        when: "`kubectl --context cheap describe node <node> | grep DiskPressure` 并查根盘使用率"
-        then: 全部节点 DiskPressure=False 且根盘使用 < 80%；曾实测某节点在 84% 触发驱逐（出处 openspec/changes/platform-single-node-unpin/tasks.md:4，具体节点名属内部运维细节不随公开快照外发），超阈值即判红
-      - id: A2
-        given: 节点 GC cron（/usr/local/bin/containerd-gc.sh）
-        when: 读 /var/log/containerd-gc.log 最近一次运行
-        then: 无 "command not found" 行，且回收结果不是假成功（`images 0 -> 0` 而 snapshots 持续高占用 = 红；出处 platform-single-node-unpin/tasks.md:23-25）
-
-  - id: us-cluster-object-hygiene
-    title: 集群对象卫生有人管——尸体 pod 与 Job 史不堆积
-    as_a: 平台拥有者
-    i_want: namespace 里没有长期堆积的 Error/Completed 尸体 pod 与无主 Job 史，调度不被垃圾挤偏
-    so_that: 容量按真实工作负载规划，「机器不够」有真凭据而不是卫生欠账的错觉
-    status: draft
-    roles: [r-owner, r-oncall]
-    links:
-      changes:
-        - equip-operator-kubectl-surface
-    acceptance:
-      - id: A1
-        given: fd-prod namespace
-        when: "`kubectl --context cheap get pods -n fd-prod --no-headers | awk '{print $3}' | sort | uniq -c`"
-        then: Error + Completed + Unknown 类 pod 数量低于 Running 的 20%；超线即判红（曾实测 206 pod 中 70+ 尸）
-      - id: A2
-        given: 所有 CronJob
-        when: 读 historyLimit 与现存 Job 计数
-        then: 每个 CronJob 显式设 historyLimit ≤ 3；无 historyLimit 的 CronJob 为红
-      - id: A3
-        given: 节点调度分布
-        when: "`kubectl --context cheap top nodes`"
-        then: 单节点内存使用不超平均值 1.5 倍（曾实测某节点 85% vs 集群平均 41%）
-
-  - id: us-backup-restore-rehearsed
-    title: 备份恢复演练有周期
-    as_a: 主理人 / 值班岗
-    i_want: 按 runbook 真恢复一个 cell，并把演练记录（日期 + 结论）落盘，节奏不超过 90 天
-    so_that: 备份「每晚在跑」不等于「恢复得了」，出事前就知道链断在哪一段
-    status: ready
-    roles: [r-steward, r-oncall]
-    acceptance:
-      - id: A1
-        given: platform-state-backup 的夜间 tgz（docs/runbooks/cell-data-restore.md）
-        when: 按该 runbook 把任一 cell 恢复到新目录并执行 `sqlite3 <db> "PRAGMA integrity_check;"`
-        then: 回 `ok`，且演练记录（日期 + 恢复耗时 + 结论）落在 docs/runbooks/ 或该 change 的 notes/
-      - id: A2
-        given: 演练记录目录
-        when: 查最近一次恢复演练记录的日期
-        then: 距今 ≤ 90 天；当前仓内无任何恢复演练记录（runbook 只有步骤，docs/runbooks/ 下无演练记录），本故事判红
-
-    links:
-      changes:
-        - ops-story-evidence
-  - id: us-node-memory-budget
-    title: 节点承载不超过物理内存预算
-    as_a: 平台拥有者
-    i_want: 任一节点上全部 workload 的 memory limits 总和不超该节点物理内存，超了就装不下新 pod 而不是等 OOM killer 掀翻系统服务
-    so_that: OOM 风暴不会再让 sshd/tailscaled/kubelet 被扫掉、整机失联、公网中断
-    status: ready
-    roles: [r-owner, r-oncall]
-    links:
-      changes:
-        - tide-node-memory-budget
-        - ops-story-evidence
-    acceptance:
-      - id: A1
-        given: 集群任一节点
-        when: 汇总该节点所有非终态 pod 的 `limits.memory` 之和，与 `.status.capacity.memory` 对照（脚本化判据；出处：2026-12-13 该节点 limits 合计 21792Mi / 281% 物理内存）
-        then: 比值 ≤ 100% 判绿；> 110% 判红并点名超额节点；100%~110% 黄（记录不阻断）
-      - id: A2
-        given: limits 总和已压回预算内的节点
-        when: 尝试起一个使总和超 110% 的 pod
-        then: 调度被如实拒绝（Insufficient memory / 预检判红），而不是接受后进 OOM 循环——负例自证
-      - id: A3
-        given: 任一节点 24h 窗口的 `journalctl -k`
-        when: "`grep -c 'invoked oom-killer\\|global_oom'`"
-        then: = 0 判绿；≥1 判红并附最后一条 OOM 行（真实数据样本：2026-12-13 17:45-18:01 livekit-server invoked oom-killer / global_oom，两小时内两次整机失联）
-
-  - id: us-workload-evacuable
-    title: 峰谷负载可迁移，小内存节点不硬扛大负载
-    as_a: 平台拥有者
-    i_want: 浏览器族（steel/chromium）、livekit 这类内存大户能迁到 8G 节点，小节点只承载与其内存相称的服务
-    so_that: 结构性超配从布局上消失，而不是靠 OOM 频率赌运气
-    status: ready
-    roles: [r-owner, r-steward]
-    links:
-      changes:
-        - tide-fleet-workload-evacuation
-        - ops-story-evidence
-    acceptance:
-      - id: A1
-        given: 承载浏览器族/livekit 的节点
-        when: 汇总这类 pod 的 limits.memory 总和与该节点物理内存对照
-        then: 大户占比与其内存规模相称（小节点 8G 类不承载 >4G 的大户）；迁移前后各记录一次对照表
-      - id: A2
-        given: 迁移完成后的 2h 观察窗（正式判据 24h，首版取 2h）
-        when: 检查 source 节点 `journalctl -k` 的 OOM 事件数与迁移前同窗对照
-        then: 迁移后 = 0 且迁移前 > 0 判绿（证明迁移真减少了 OOM）；两窗都为 0 判「无区分度」不记绿
-
-
+- id: us-alert-reaches-human
+  title: 任何告警最终能触达人
+  as_a: 值班/发布岗
+  i_want: 告警经 Mattermost 主通道投递到配置频道，邮箱停投
+  so_that: 半夜故障叫得醒人，且不会再有消息落进没人看的邮箱
+  status: ready
+  roles:
+  - r-oncall
+  acceptance:
+  - id: A1
+    given: platform pod 已注入 Mattermost webhook（secret mattermost-alert-webhook-infra，出处 openspec/changes/wire-mattermost-notify/proposal.md）
+    when: 注入一条 synthetic 通知，走本仓 server.js 的通知通道投递路径
+    then: Mattermost 目标频道内 5 分钟内可见该消息（带消息 id 或截图），且 smtp 侧不出现这条消息（channels.email 零投递）
+  - id: A2
+    given: '本仓 server.js 的通知通道装配（当前 server.js:2814 为 `im: null`）'
+    when: '运行 `grep -n "im: null" server.js`'
+    then: 无匹配、exit 1（IM 通道已实装）；当前有匹配即本故事判红、未 verified
+- id: us-single-point-freedom
+  title: 关键服务无单点
+  as_a: 平台拥有者
+  i_want: platform 部署不再钉死在单一 hostname 上，任一节点出局时能调度到其他节点
+  so_that: 一次 DiskPressure 不会再让整个公网面 502
+  status: ready
+  roles:
+  - r-owner
+  acceptance:
+  - id: A1
+    given: platform 部署清单已改为标签选择器 + 至少两节点可调度
+    when: 对原节点打 disk-pressure taint 或 cordon 后观察
+    then: platform pod 在另一 Ready 节点 Running，`curl -o /dev/null -w '%{http_code}' https://platform.finddatatech.cloud/api/config` = 200（出处 openspec/changes/platform-single-node-unpin/tasks.md:6）
+  - id: A2
+    given: 部署仓 platform 清单
+    when: 检查 nodeSelector
+    then: 不含单一 `kubernetes.io/hostname` 固定值；当前仍是单值钉死（unpin 1.2 未完成），本故事判红
+- id: us-edge-multi-live
+  title: 公网入口多上游多活
+  as_a: 值班/发布岗
+  i_want: edge Caddy 的 platform 上游有 ≥2 个活跃节点，旧 IP 不被继续代理
+  so_that: 单节点离线不会让域名整体 502
+  status: ready
+  roles:
+  - r-oncall
+  - r-owner
+  links:
+    changes:
+    - edge-entry-multi-live
+    - ops-story-evidence
+    - ops-cluster-evidence
+  acceptance:
+  - id: A1
+    given: edge 网关配置的 platform 块
+    when: 读 reverse_proxy 行
+    then: 上游 ≥2 个不同节点且不含已下线节点；当前单上游（已离线，出处 openspec/changes/platform-single-node-unpin/tasks.md:13），本故事判红
+  - id: A2
+    given: 多上游生效后任一上游节点离线
+    when: '`curl -o /dev/null -w ''%{http_code}'' https://platform.finddatatech.cloud/api/config`'
+    then: = 200；出现 502 即判红
+  - id: A3
+    given: 公网入口机（承载 edge Caddy 的那台）整体失联
+    when: 对任一 *.finddatatech.cloud 域名发请求并检查 DNS 解析目标数
+    then: 域名解析目标 MUST ≥2 台不同机器（多入口可切换）；单 A 记录 = 入口机是单点，本故事判红。2026-12-14 实测：两台跨岛入口机同时失联导致全部域名 000（非 502——是入口不可达，判据应区分这两种码）
+- id: us-disk-pressure-cycles
+  title: 磁盘压力循环有闸
+  as_a: 平台拥有者
+  i_want: 节点镜像/快照 GC 会真回收，盘占用维持阈值以下，而不是打印假成功行
+  so_that: 两次节点 DiskPressure 事故不会第三次发生
+  status: ready
+  roles:
+  - r-owner
+  - r-oncall
+  links:
+    changes:
+    - ops-break-glass-operator
+    - ops-story-evidence
+    - ops-cluster-evidence
+  acceptance:
+  - id: A1
+    given: cheap 集群任一节点
+    when: '`kubectl --context cheap describe node <node> | grep DiskPressure` 并查根盘使用率'
+    then: 全部节点 DiskPressure=False 且根盘使用 < 80%；曾实测某节点在 84% 触发驱逐（出处 openspec/changes/platform-single-node-unpin/tasks.md:4，具体节点名属内部运维细节不随公开快照外发），超阈值即判红
+  - id: A2
+    given: 节点 GC cron（/usr/local/bin/containerd-gc.sh）
+    when: 读 /var/log/containerd-gc.log 最近一次运行
+    then: 无 "command not found" 行，且回收结果不是假成功（`images 0 -> 0` 而 snapshots 持续高占用 = 红；出处 platform-single-node-unpin/tasks.md:23-25）
+- id: us-cluster-object-hygiene
+  title: 集群对象卫生有人管——尸体 pod 与 Job 史不堆积
+  as_a: 平台拥有者
+  i_want: namespace 里没有长期堆积的 Error/Completed 尸体 pod 与无主 Job 史，调度不被垃圾挤偏
+  so_that: 容量按真实工作负载规划，「机器不够」有真凭据而不是卫生欠账的错觉
+  status: draft
+  roles:
+  - r-owner
+  - r-oncall
+  links:
+    changes:
+    - equip-operator-kubectl-surface
+  acceptance:
+  - id: A1
+    given: fd-prod namespace
+    when: '`kubectl --context cheap get pods -n fd-prod --no-headers | awk ''{print $3}'' | sort | uniq -c`'
+    then: Error + Completed + Unknown 类 pod 数量低于 Running 的 20%；超线即判红（曾实测 206 pod 中 70+ 尸）
+  - id: A2
+    given: 所有 CronJob
+    when: 读 historyLimit 与现存 Job 计数
+    then: 每个 CronJob 显式设 historyLimit ≤ 3；无 historyLimit 的 CronJob 为红
+  - id: A3
+    given: 节点调度分布
+    when: '`kubectl --context cheap top nodes`'
+    then: 单节点内存使用不超平均值 1.5 倍（曾实测某节点 85% vs 集群平均 41%）
+- id: us-backup-restore-rehearsed
+  title: 备份恢复演练有周期
+  as_a: 主理人 / 值班岗
+  i_want: 按 runbook 真恢复一个 cell，并把演练记录（日期 + 结论）落盘，节奏不超过 90 天
+  so_that: 备份「每晚在跑」不等于「恢复得了」，出事前就知道链断在哪一段
+  status: ready
+  roles:
+  - r-steward
+  - r-oncall
+  acceptance:
+  - id: A1
+    given: platform-state-backup 的夜间 tgz（docs/runbooks/cell-data-restore.md）
+    when: 按该 runbook 把任一 cell 恢复到新目录并执行 `sqlite3 <db> "PRAGMA integrity_check;"`
+    then: 回 `ok`，且演练记录（日期 + 恢复耗时 + 结论）落在 docs/runbooks/ 或该 change 的 notes/
+  - id: A2
+    given: 演练记录目录
+    when: 查最近一次恢复演练记录的日期
+    then: 距今 ≤ 90 天；当前仓内无任何恢复演练记录（runbook 只有步骤，docs/runbooks/ 下无演练记录），本故事判红
+  links:
+    changes:
+    - ops-story-evidence
+- id: us-node-memory-budget
+  title: 节点承载不超过物理内存预算
+  as_a: 平台拥有者
+  i_want: 任一节点上全部 workload 的 memory limits 总和不超该节点物理内存，超了就装不下新 pod 而不是等 OOM killer 掀翻系统服务
+  so_that: OOM 风暴不会再让 sshd/tailscaled/kubelet 被扫掉、整机失联、公网中断
+  status: ready
+  roles:
+  - r-owner
+  - r-oncall
+  links:
+    changes:
+    - tide-node-memory-budget
+    - ops-story-evidence
+    - ops-cluster-evidence
+  acceptance:
+  - id: A1
+    given: 集群任一节点
+    when: 汇总该节点所有非终态 pod 的 `limits.memory` 之和，与 `.status.capacity.memory` 对照（脚本化判据；出处：2026-12-13 该节点 limits 合计 21792Mi / 281% 物理内存）
+    then: 比值 ≤ 100% 判绿；> 110% 判红并点名超额节点；100%~110% 黄（记录不阻断）
+  - id: A2
+    given: limits 总和已压回预算内的节点
+    when: 尝试起一个使总和超 110% 的 pod
+    then: 调度被如实拒绝（Insufficient memory / 预检判红），而不是接受后进 OOM 循环——负例自证
+  - id: A3
+    given: 任一节点 24h 窗口的 `journalctl -k`
+    when: '`grep -c ''invoked oom-killer\|global_oom''`'
+    then: = 0 判绿；≥1 判红并附最后一条 OOM 行（真实数据样本：2026-12-13 17:45-18:01 livekit-server invoked oom-killer / global_oom，两小时内两次整机失联）
+- id: us-workload-evacuable
+  title: 峰谷负载可迁移，小内存节点不硬扛大负载
+  as_a: 平台拥有者
+  i_want: 浏览器族（steel/chromium）、livekit 这类内存大户能迁到 8G 节点，小节点只承载与其内存相称的服务
+  so_that: 结构性超配从布局上消失，而不是靠 OOM 频率赌运气
+  status: ready
+  roles:
+  - r-owner
+  - r-steward
+  links:
+    changes:
+    - tide-fleet-workload-evacuation
+    - ops-story-evidence
+  acceptance:
+  - id: A1
+    given: 承载浏览器族/livekit 的节点
+    when: 汇总这类 pod 的 limits.memory 总和与该节点物理内存对照
+    then: 大户占比与其内存规模相称（小节点 8G 类不承载 >4G 的大户）；迁移前后各记录一次对照表
+  - id: A2
+    given: 迁移完成后的 2h 观察窗（正式判据 24h，首版取 2h）
+    when: 检查 source 节点 `journalctl -k` 的 OOM 事件数与迁移前同窗对照
+    then: 迁移后 = 0 且迁移前 > 0 判绿（证明迁移真减少了 OOM）；两窗都为 0 判「无区分度」不记绿
 history:
-  - version: 10
-    date: '2026-12-17'
-    note: 五条故事挂 ops-story-evidence（可证 10 场景）；6 个「当前判红」场景如实不进声明（28 服务单点钉死/email 通道/无演练记录/无 quota）。
-  - version: 9
-    date: 2026-12-16
-    note: >-
-      补 us-cluster-object-hygiene——用户问「十几台服务器为什么不够用」实测：CPU 75%
-      闲置、70+ 尸体 pod、947 旧 Job、单节点 85% vs 41% 调度不均。容量不缺，卫生欠账。
-      本故事定对象卫生的三条判据（尸 pod 比例/CronJob historyLimit/调度离散度）。
-  - version: 3
-    date: 2026-12-12
-    note: 公开快照 scrub 第二批——移除内部仓名与 mesh IP，判据语义不变
-  - version: 2
-    date: 2026-12-12
-    note: 公开快照 scrub——移除集群节点名（内部运维细节），判据语义不变
-  - version: 1
-    date: 2026-12-12
-    note: 首版：五条运维承诺（告警触达/无单点/入口多活/盘压有闸/备份演练）成文，判据全部指向仓内 change 实测与 runbook 路径；out_of_scope 声明故事实装不在本文件
-  - version: 4
-    date: 2026-12-13
-    note: 登记 us-node-memory-budget / us-workload-evacuable（用户 2026-12-13：24h 内两轮 OOM 风暴致整机失联与公网中断；判据带真实 OOM 样本 A3 与迁移前后对照负例）
-  - version: 5
-    date: 2026-12-13
-    note: "三条故事补 links.changes 双向登记（us-node-memory-budget / us-workload-evacuable / us-disk-pressure-cycles）——蓝图侧登记是 change 侧 stories 声明的配对端"
-  - version: 6
-    date: 2026-12-14
-    note: us-edge-multi-live 增 A3（入口机整体失联的判据：DNS 目标数 ≥2；000≠502 的区分）——2026-12-14 00:58 实测全站域名 000 因两台跨岛入口机双机失联，DNS 全指单 A 记录
-  - version: 7
-    date: 2026-12-14
-    note: us-edge-multi-live 挂 edge-entry-multi-live（入口机多活：DNS 双 A、双机同配置、000/502 分流告警）
-  - version: 8
-    date: 2026-12-14
-    note: A3 判据去集群节点名（公开快照 scrub 规则：内部部署细节不随公开快照外发），判据语义不变
-
+- version: 11
+  date: '2026-12-18'
+  note: 3 条故事挂 ops-cluster-evidence——集群探针 4 场景（磁盘压力/内存比/OOM/上游数）。
+- version: 10
+  date: '2026-12-17'
+  note: 五条故事挂 ops-story-evidence（可证 10 场景）；6 个「当前判红」场景如实不进声明（28 服务单点钉死/email 通道/无演练记录/无 quota）。
+- version: 9
+  date: 2026-12-16
+  note: 补 us-cluster-object-hygiene——用户问「十几台服务器为什么不够用」实测：CPU 75% 闲置、70+ 尸体 pod、947 旧 Job、单节点 85% vs 41% 调度不均。容量不缺，卫生欠账。 本故事定对象卫生的三条判据（尸 pod 比例/CronJob historyLimit/调度离散度）。
+- version: 3
+  date: 2026-12-12
+  note: 公开快照 scrub 第二批——移除内部仓名与 mesh IP，判据语义不变
+- version: 2
+  date: 2026-12-12
+  note: 公开快照 scrub——移除集群节点名（内部运维细节），判据语义不变
+- version: 1
+  date: 2026-12-12
+  note: 首版：五条运维承诺（告警触达/无单点/入口多活/盘压有闸/备份演练）成文，判据全部指向仓内 change 实测与 runbook 路径；out_of_scope 声明故事实装不在本文件
+- version: 4
+  date: 2026-12-13
+  note: 登记 us-node-memory-budget / us-workload-evacuable（用户 2026-12-13：24h 内两轮 OOM 风暴致整机失联与公网中断；判据带真实 OOM 样本 A3 与迁移前后对照负例）
+- version: 5
+  date: 2026-12-13
+  note: 三条故事补 links.changes 双向登记（us-node-memory-budget / us-workload-evacuable / us-disk-pressure-cycles）——蓝图侧登记是 change 侧 stories 声明的配对端
+- version: 6
+  date: 2026-12-14
+  note: us-edge-multi-live 增 A3（入口机整体失联的判据：DNS 目标数 ≥2；000≠502 的区分）——2026-12-14 00:58 实测全站域名 000 因两台跨岛入口机双机失联，DNS 全指单 A 记录
+- version: 7
+  date: 2026-12-14
+  note: us-edge-multi-live 挂 edge-entry-multi-live（入口机多活：DNS 双 A、双机同配置、000/502 分流告警）
+- version: 8
+  date: 2026-12-14
+  note: A3 判据去集群节点名（公开快照 scrub 规则：内部部署细节不随公开快照外发），判据语义不变
