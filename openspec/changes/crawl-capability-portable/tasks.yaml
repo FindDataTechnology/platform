@@ -9,6 +9,8 @@ tasks:
       - "product-blueprints/crawl-platform.yaml"
       - "openspec/specs/crawl-platform/spec.md"
       - "scripts/probe-crawl-render-parity.mjs"
+      - "scripts/test-crawl-render-parity.mjs"
+      - "docs/runbooks/crawl-local-runbook.md"
     priority: 160
     acceptance:
       - id: render-parity-probe-green
