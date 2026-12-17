@@ -1,0 +1,50 @@
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: crawl-capability-portable
+    harness: claude
+    files:
+      - "product-blueprints/crawl-platform.yaml"
+      - "openspec/specs/crawl-platform/spec.md"
+      - "scripts/probe-crawl-render-parity.mjs"
+    priority: 160
+    acceptance:
+      - id: render-parity-probe-green
+        kind: command-succeeds
+        command: node --test scripts/test-crawl-render-parity.mjs
+      - id: local-run-book-exists
+        kind: command-succeeds
+        command: bash -c 'test -f docs/runbooks/crawl-local-runbook.md && grep -q "三步" docs/runbooks/crawl-local-runbook.md'
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: crawl-capability-portable
+    needs: ["1.1"]
+    harness: claude
+    files:
+      - "docs/runbooks/crawl-local-runbook.md"
+      - "deploy/local/compose.yaml"
+      - "deploy/local/install.sh"
+      - ".env.local.example"
+    priority: 158
+    acceptance:
+      - id: bundle-shape-check
+        kind: command-succeeds
+        command: bash -c 'test -f deploy/local/compose.yaml && test -f deploy/local/install.sh && bash -n deploy/local/install.sh'
+      - id: runbook-no-k8s-dependency
+        kind: command-succeeds
+        command: bash -c 'test -f docs/runbooks/crawl-local-runbook.md && ! grep -qi "argocd\\|nodeport" docs/runbooks/crawl-local-runbook.md'
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: crawl-capability-portable
+    needs: ["1.1", "1.2"]
+    files: []
+    priority: 156
+    acceptance:
+      - id: mechanism-on-real-sources
+        kind: file-contains
+        target: "openspec/changes/crawl-capability-portable/notes/local-run-evidence.md"
+        expect: "rows>0"
