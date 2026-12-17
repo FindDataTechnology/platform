@@ -302,8 +302,14 @@ export function judgeWriteFacePollution({
 
   const notes = [];
   const files = [];
+  // Any change's notes/ is allowed, not just THIS card's: batch lanes run one
+  // reviewer over several changes, and the role contract says "a notes/ file is
+  // the only thing you may add" — writing change B's verify note while judging
+  // change A is legal and was judged review_face_polluted (measured 12-17:
+  // platform-idp-degraded-boot polluted by facet-own-repo/notes/verify-*.md).
+  const anyNotesDir = /^openspec\/changes\/[^/]+\/notes\//;
   for (const file of claims) {
-    if (notesPrefix && file.startsWith(notesPrefix)) notes.push(file);
+    if ((notesPrefix && file.startsWith(notesPrefix)) || anyNotesDir.test(file)) notes.push(file);
     else files.push(file);
   }
   evidence.notes = notes;

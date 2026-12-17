@@ -30,6 +30,9 @@ store.deleteConcept("notes/probe-legal"); // read as another cell: shared copy o
 store.rebuildIndex();
 
 const express = (await import("express")).default;
+// knowledge-standalone-deploy 2.1: in-process mount is off by default; this probe
+// mounts the in-process routes, so it MUST open the migration-window switch.
+process.env.PLATFORM_KNOWLEDGE_INPROC = "1";
 const { registerKnowledgeRoutes } = await import("../server/routes/knowledge.js");
 const app = express();
 app.use((req, _res, next) => {

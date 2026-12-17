@@ -949,3 +949,97 @@ export function uninstallPack({ packId, force = false, hooks = {} }) {
     ...(dashboardGone ? { removedDashboard: dashboardGone.removed } : {}),
   };
 }
+
+// ── Rematerialization (account-scoped-pack-install 1.2) ────────────────────
+//
+// The disk is a cache; the install rows are the durable fact. A rebuilt or
+// rescheduled pod comes back with an empty PLATFORM_DATA_DIR, so every
+// materialized byte (skill trees, dashboard assets) is gone while the DB —
+// which rides the same PVC, or a snapshot of it — still holds the install set.
+// This replays the rows: skills through the existing rebuildFromDb (which is
+// already the boot path for skills), dashboards through the same plan /
+// materialize pair the install used, then VERIFIES the bytes against the
+// hashes the install row recorded. Verification is the point: a replayer that
+// reports "restored" from its own plan cannot tell a faithful replay from a
+// version drift, and the whole claim of this card is "the install is still
+// what it was".
+//
+// `baseDir` picks the replay root for both trees (default: the live store
+// paths). Tests use it to prove two roots replay byte-equivalently; an ops
+// run can use it to pre-warm a fresh volume before the pod flips over.
+// `rows` defaults to the public layer (installed_packs); an owner-scoped
+// caller passes `db.listPackInstalls(ownerId)` — both hydrate to the same
+// { packId, manifest, report } shape, which is the only contract here.
+//
+// Skills: on the default path the live tree is rebuilt by rebuildFromDb (the
+// existing boot path — one stale sweep, not two). With `baseDir` the pack's
+// declared skill rows are written under <baseDir>/custom-skills/packs via
+// writeSkillTree, since rebuildFromDb's root is fixed at its own store dir.
+
+/** Replay one pack's dashboard and compare against the hashes the row recorded. */
+function replayDashboard({ row, root }) {
+  const manifest = row.manifest ?? {};
+  const plan = manifest.dashboard ? planDashboardAssets(manifest.dashboard) : null;
+  if (plan && !plan.ok) return { planError: plan.errors, drifted: [] };
+  const landed = materializeDashboardAssets({ root, plan });
+  if (!plan) return { hash: null, drifted: [] };
+  const recorded = row.report?.dashboard?.files;
+  if (!Array.isArray(recorded)) {
+    // No recorded reference (rows from before pack-native-dashboards, or a
+    // caller-built row): the replay landed, but "matches what was installed"
+    // is unproven — say so rather than pass it silently.
+    return { hash: landed.hash, drifted: [], unverified: true };
+  }
+  const onDisk = new Map(landed.written.map((p) => [p, plan.files.find((f) => f.path === p).sha256]));
+  const drifted = [];
+  for (const f of recorded) if (onDisk.get(f.path) !== f.sha256) drifted.push(f.path);
+  return { hash: landed.hash, recordedHash: row.report?.dashboard?.hash ?? null, drifted };
+}
+
+function replaySkillsAt(baseDir, rows) {
+  const failures = [];
+  const root = join(baseDir, "custom-skills", "packs");
+  for (const row of rows) {
+    for (const { name } of db.listCustomSkillsByPack(row.packId)) {
+      const skill = db.getCustomSkill(name); // decoded files/frontmatter
+      if (!skill) continue;
+      try {
+        skillMaterialize.writeSkillTree(join(root, skillMaterialize.skillDirName(row.packId), skillMaterialize.skillDirName(name)), skill);
+      } catch (e) {
+        console.warn(`[packs] replay of skill "${name}" failed: ${e.message}`);
+        failures.push(name);
+      }
+    }
+  }
+  return { dir: root, failures };
+}
+
+/**
+ * Replay every install row's materialized bytes and verify them.
+ *
+ * Returns { skills, replays, mismatched }:
+ *  - `skills` is { dir, failures } — the whole skill tree's rebuild outcome;
+ *  - `replays` is per-pack { packId, ok, hash, recordedHash, drifted,
+ *    unverified?, errors? };
+ *  - `mismatched` lists pack ids whose replayed bytes disagree with the row.
+ */
+export function rematerializeInstalledPacks({ baseDir = null, rows = null } = {}) {
+  const installRows = rows ?? db.listInstalledPacks();
+  const skills = baseDir
+    ? replaySkillsAt(baseDir, installRows)
+    : skillMaterialize.rebuildFromDb(extensionStore.listCustomSkills);
+  const dashboardBase = baseDir ? join(baseDir, DASHBOARD_STORE_SUBDIR) : storeDir(DASHBOARD_STORE_SUBDIR);
+  const replays = installRows.map((row) => {
+    const outcome = replayDashboard({ row, root: dashboardRootFor(dashboardBase, row.packId) });
+    return {
+      packId: row.packId,
+      ok: !outcome.planError && outcome.drifted.length === 0,
+      hash: outcome.hash ?? null,
+      recordedHash: outcome.recordedHash ?? null,
+      drifted: outcome.drifted,
+      ...(outcome.unverified ? { unverified: true } : {}),
+      ...(outcome.planError ? { errors: outcome.planError } : {}),
+    };
+  });
+  return { skills, replays, mismatched: replays.filter((r) => !r.ok).map((r) => r.packId) };
+}
