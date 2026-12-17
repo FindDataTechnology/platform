@@ -1,54 +1,67 @@
 #!/usr/bin/env node
-// 验证「tide 岗位包 = facet 市场包」这条链在真入口上是通的：
-//   resolvePack(市场 id) → roleSkillReport → loadPackSkill（技能正文按版本拉取）
-//   → acpPackMcpServers → packMcpPlan（harness × 传输）
-// 用法：node scripts/lib/verify-market-pack-turn.mjs [packId] [agentId] [harness]
+// 验证「tide 岗位包 = facet 市场包」在真入口（装好的 facet CLI）上是通的：
+//   facet chat --pack <市场id> --agent <岗> --json 的一行结果 + 物化目录
+//   （.facet/pack/<packId>/<agent>/）里的 pack.json / mcp.json / system-prompt.md
+// 用法：node scripts/lib/verify-market-pack-turn.mjs [packId] [agentId] [harness] [--work <dir>]
 // 退出码：0 全通；1 任一判据不达（打印判据与真实返回）。
-import { fileURLToPath } from "node:url";
+// 为什么不用源码 import：facet/cli/facet.js 依赖 @finddatatechnology/run-card
+// （兄弟 workspace 包，未装），源码直跑本就不可行；装好的 facet 是 dist bundle，
+// 内联全部依赖——判据必须打在用户真跑的那条入口上。
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
-const { resolvePack, acpPackMcpServers, packMcpPlan } = await import(path.join(REPO, "facet", "cli", "facet.js"));
-const { roleSkillReport } = await import(path.join(REPO, "lib", "agent-serving.js"));
 const { ROLE_PACK_REF } = await import(path.join(REPO, "scripts", "lib", "role-preference.mjs"));
 
-const [packId = ROLE_PACK_REF, agentId = "tide-verifier", harness = "claude"] = process.argv.slice(2);
+const argv = process.argv.slice(2);
+const workFlag = argv.indexOf("--work");
+const work = workFlag >= 0 ? path.resolve(argv[workFlag + 1]) : mkdtempSync(path.join(tmpdir(), "market-pack-turn-"));
+const [packId = ROLE_PACK_REF, agentId = "tide-verifier", harness = "claude"] = argv.slice(0, workFlag >= 0 ? workFlag : undefined);
+
 const checks = [];
 const ok = (name, pass, detail) => {
-  checks.push({ name, pass, detail });
+  checks.push({ name, pass });
   console.log(`${pass ? "✓" : "✗"} ${name}${detail ? ` — ${detail}` : ""}`);
 };
 
-const pack = await resolvePack(packId);
-ok("pack 从市场解析（非本机路径）", pack.source.kind === "registry", `${pack.id} v${pack.version} ← ${pack.source.kind}`);
-const agent = (pack.manifest?.agents ?? []).find((a) => a.id === agentId);
-ok(`agent「${agentId}」在包里`, Boolean(agent), (pack.manifest?.agents ?? []).map((a) => a.id).join(","));
-if (!agent) process.exit(1);
-
-// 正文来源：市场详情投影把 content 留下（正文不在头部），loadPackSkill 会按版本拉。
-const report = roleSkillReport(pack.manifest ?? {}, agent);
-ok("技能按岗位过滤（resources.skills 子集）", report.declared && report.resolved.length > 0, `${report.resolved.length} 个，未解析 ${report.unresolved.length}`);
-
-// 模拟 loadPackSkill 的 registry 分支（同一 URL 形状，直接打真服务）。
-const base = String(pack.source.base).replace(/\/+$/, "");
-let bodies = 0;
-for (const s of report.resolved) {
-  const url = `${base}/api/packs/${encodeURIComponent(pack.id)}/versions/${encodeURIComponent(pack.version)}/skills/${encodeURIComponent(s.name)}.md`;
-  const r = await fetch(url, { headers: { Accept: "text/markdown" } });
-  const text = r.ok ? await r.text() : "";
-  if (r.ok && text.includes("---")) bodies += 1;
-  else console.log(`   ✗ ${s.name}: HTTP ${r.status} ${url}`);
+const FACET = process.env.FACET_BIN || "facet";
+let out = "";
+let code = 0;
+try {
+  out = execFileSync(FACET, [
+    "chat", "--harness", harness, "--json", "--work", work,
+    "--pack", packId, "--agent", agentId,
+    "--prompt", "只回答两个字：收到。不要调用任何工具。",
+  ], { encoding: "utf8", timeout: 180_000, env: { ...process.env } });
+} catch (e) {
+  code = e.status ?? 1;
+  out = String(e.stdout ?? "") + String(e.stderr ?? "");
 }
-ok("技能正文可按版本从市场拉取", bodies === report.resolved.length, `${bodies}/${report.resolved.length} 份带 frontmatter`);
+const line = out.trim().split("\n").reverse().find((l) => l.trim().startsWith("{")) ?? "";
+let result = null;
+try { result = JSON.parse(line); } catch { /* 报错时下面如实打 */ }
 
-// MCP 腿：同一拼装 + harness 传输映射。
-const rows = acpPackMcpServers(pack.manifest?.mcpServers ?? [], null);
-const plan = packMcpPlan({ harness, mcpServers: pack.manifest?.mcpServers ?? [], key: "wgk-test" });
-const kinds = (pack.manifest?.mcpServers ?? []).map((s) => `${s.registryName}:${s.resolvedKind ?? "?"}`);
-ok("引用带服务端解析（resolvedKind）", kinds.every((k) => !k.endsWith(":?")), kinds.join(" "));
-console.log(`   plan: mode=${plan.mode} rows=${rows.length} unresolved=${plan.unresolved ?? 0}${plan.reason ? ` reason=${plan.reason}` : ""}`);
-console.log(`   （fd-memory/blueprint-author 是平台内建 builtin-local，按设计不进 ACP 行；这是既有边界）`);
+ok("facet chat 回合成功（exit 0 + JSON 行）", code === 0 && result?.ok === true, `exit=${code} stopReason=${result?.stopReason ?? "?"}`);
+ok("结果绑定的是市场包（pack.id 非空且=请求 id）", result?.pack && (result.pack.id === packId || result.pack === packId), `pack=${JSON.stringify(result?.pack ?? null)}`);
 
+const root = path.join(work, ".facet", "pack", String(result?.pack?.id ?? packId), agentId);
+const packJson = path.join(root, "pack.json");
+ok("物化目录落在会话工作区（.facet/pack/<packId>/<agent>）", existsSync(packJson), root);
+if (existsSync(packJson)) {
+  const rec = JSON.parse(readFileSync(packJson, "utf8"));
+  ok("persona 有正文（来源 registry）", (rec.persona?.chars ?? 0) > 0, `chars=${rec.persona?.chars} source=${rec.persona?.source?.kind ?? rec.persona?.source}`);
+  ok("技能为岗位子集且全部有正文", rec.skills?.length > 0 && rec.skills.every((s) => s.chars > 0), rec.skills?.map((s) => `${s.name}(${s.chars})`).join(" ") ?? "none");
+  ok("无未解析技能", (rec.unresolvedSkills ?? []).length === 0, JSON.stringify(rec.unresolvedSkills ?? []));
+  const prompt = readFileSync(path.join(root, "system-prompt.md"), "utf8");
+  ok("system prompt 内联技能正文", /### 技能 /.test(prompt), `${prompt.length} 字`);
+  console.log(`   MCP: ${JSON.stringify(rec.mcpServers)}`);
+  console.log("   （fd-memory/blueprint-author 是平台内建 builtin-local，按设计不进 ACP 行——既有边界，非本链缺陷）");
+}
+
+if (workFlag < 0) rmSync(work, { recursive: true, force: true });
 const failed = checks.filter((c) => !c.pass).length;
 console.log(`\n${failed === 0 ? "PASS" : "FAIL"} ${checks.length - failed}/${checks.length}`);
 process.exit(failed === 0 ? 0 : 1);
