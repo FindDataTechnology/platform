@@ -68,6 +68,10 @@ export const UNIT_DIRS = [
   // 2026-12-16 via the rescue census); it sat outside every lane — the exact
   // "authored, committed, never run" shape this list exists to prevent.
   { dir: "tools", test: (f) => f.endsWith(".test.mjs") },
+  // `gateway/` gained facet-proxy.test.mjs with knowledge-public-artifact-face
+  // 1.1 (2026-12-17): the proxy forwarder's own tests, authored beside the
+  // module and — by the exact shape this list prevents — run by no lane.
+  { dir: "gateway", test: (f) => f.endsWith(".test.mjs") },
   // `server/` was missing until 2026-11-25, so `grant-verify.test.js` and
   // `routes/erp-shop-proxy.test.js` were authored, committed and NEVER RUN by
   // CI — the coverage gate only failed because it scans for exactly this, and

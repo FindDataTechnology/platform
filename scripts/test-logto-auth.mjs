@@ -483,23 +483,43 @@ test("a semantic 4xx still fails fast (no retry, loud config error)", async () =
   assert.equal(calls, 1, "a 400 must not be retried");
 });
 
-test("a permanently unreachable discovery still fails, bounded", async () => {
+test("a permanently unreachable discovery degrades in-process, retries bounded per window", async () => {
+  // Contract change (platform-idp-degraded-boot): an unreachable IdP no longer
+  // exits the process — createLogtoAuth resolves DEGRADED (login routes 503,
+  // non-login routes served, background retry). The boundedness that still
+  // holds is per-attempt: exactly LOGTO_DISCOVERY_ATTEMPTS tries before the
+  // call settles into degraded mode.
   let calls = 0;
-  await assert.rejects(
-    createLogtoAuth(config({ LOGTO_DISCOVERY_ATTEMPTS: "3", LOGTO_DISCOVERY_BACKOFF_MS: "1" }), {
+  const auth = await createLogtoAuth(
+    config({ LOGTO_DISCOVERY_ATTEMPTS: "3", LOGTO_DISCOVERY_BACKOFF_MS: "1" }),
+    {
       fetchImpl: async (url) => {
         if (url.includes("openid-configuration")) {
           calls += 1;
-          // mirror what fetch actually throws (isRetryableFetchError reads
-          // TypeError "fetch failed" + cause.code), not a bare Error
           throw new TypeError("fetch failed", { cause: { code: "ECONNREFUSED" } });
         }
         return response(jwks);
       },
-    }),
-    /fetch failed/,
+    },
   );
   assert.equal(calls, 3, "exactly LOGTO_DISCOVERY_ATTEMPTS attempts");
+  // The degraded contract: a login route answers 503 with the named code. Capture
+  // the handlers register() mounts without express (same helper shape as
+  // server/logto-auth.test.js's mount()).
+  assert.equal(typeof auth.register, "function", "degraded auth still registers routes");
+  const routes = {};
+  auth.register({
+    get: (p, h) => { routes[`GET ${p}`] = h; },
+    post: (p, h) => { routes[`POST ${p}`] = h; },
+  });
+  const res = { statusCode: 200, body: null, headers: {},
+    status(c) { this.statusCode = c; return this; },
+    json(b) { this.body = b; return this; },
+    send(b) { this.body = b; return this; },
+    setHeader() {}, end() {}, redirect() {}, cookie() {}, clearCookie() {} };
+  await routes["GET /auth/login"]({ query: {}, headers: { cookie: "" } }, res);
+  assert.equal(res.statusCode, 503);
+  assert.equal(res.body?.error, "idp_unreachable");
 });
 
 // ── fix-oauth-state-nonce-bypass ────────────────────────────────────────────
