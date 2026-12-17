@@ -52,6 +52,7 @@ import { roleQualityOf, roleQualityRound, prevAlarmKeysOf } from "../lib/role-qu
 import { runGapScan, suggestionAction, buildSuggestionEventInsert } from "./lib/blueprint-gap-scan.mjs";
 import { loadTaskPlanFile, planCardSpecs } from "../server/tide-task-plan.js";
 import { MODE_RANK } from "../lib/tide-pool.js";
+import { affinityOf } from "../lib/batch-affinity.mjs";
 import { planRevives } from "./lib/revive-failed.mjs";
 import { compareSchedule, launchOrderOf, validatePlan } from "../lib/schedule-shadow.mjs";
 import { planLegacySupersede } from "./tide-inspect.mjs";
@@ -1216,7 +1217,7 @@ export function planDispatchBatches({ launches = [], cardsByChange = new Map(), 
     syn.redo = Array.isArray(p.redo) ? p.redo : [];
     candidates.push(syn);
   }
-  const { batches } = batchPlanOf(candidates, { maxBatchSize: cap });
+  const { batches } = batchPlanOf(candidates, { maxBatchSize: cap, affinityOf: (c) => affinityOf(c.files ?? []) });
   const out = [];
   for (const b of batches) {
     if (b.cards.length === 1) {
