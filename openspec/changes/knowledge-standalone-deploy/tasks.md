@@ -10,8 +10,9 @@
 
 ## 2. platform 退场
 
-- [ ] 2.1 内嵌挂载默认关闭（PLATFORM_KNOWLEDGE_INPROC 开关）+ 迁移 note。
+- [x] 2.1 内嵌挂载默认关闭（PLATFORM_KNOWLEDGE_INPROC 开关）+ 迁移 note。
   > 判据：未设开关时 platform 不再注册 knowledge 路由（grep 注册面/log 断言）；设 1 时行为与今日一致（负例对照）。
+  > 验证：`bash -c 'grep -q "PLATFORM_KNOWLEDGE_INPROC" server/routes/knowledge.js && node --test server/routes/knowledge.test.mjs'` → 3/3 pass。
 
 ## 3. 验收
 

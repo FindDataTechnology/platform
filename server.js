@@ -11,8 +11,6 @@ import multer from "multer";
 import compression from "compression";
 import * as chatHistory from "./chat-history.js";
 import * as documents from "./documents.js";
-import * as knowledge from "./knowledge-store.js";
-import { startKnowledgeDigestScheduler } from "./knowledge-digest-scheduler.js";
 import * as resources from "./resources.js";
 import * as db from "./db.js";
 import * as trace from "./server/trace.js";
@@ -45,7 +43,7 @@ import { configureWaveLedgerDb, linkClaimSession } from "./lib/wave-ledger.js";
 import { createClaimSessionObserver, flotillaIdentityBootNotice, createFlotilla, openFlotillaStore, createLeaseEventListener } from "./agent-runner/flotilla/index.mjs";
 import { resolveReadPolicy, applyReadPolicy } from "./lib/pack-memory.js";
 import { registerDocumentRoutes } from "./server/routes/documents.js";
-import { registerKnowledgeRoutes } from "./server/routes/knowledge.js";
+import { registerKnowledgeRoutes, isKnowledgeInprocEnabled, knowledgeMountLogLine } from "./server/routes/knowledge.js";
 import { registerOfficeDocRoutes } from "./server/routes/office-docs.js";
 import { registerMiscRoutes, registerStaticAndFallback } from "./server/routes/misc.js";
 import { registerLlmRoutes } from "./server/routes/llm.js";
@@ -384,7 +382,14 @@ registerAuth(ctx);
 // Route registration. Order is semantic: app /api routes first, then the
 // static SPA + deep-link fallback and /external/:appId.
 registerDocumentRoutes(ctx);
+// Knowledge in-process mount is OFF by default (openspec: knowledge-standalone-deploy
+// 2.1): knowledge is served by the standalone fd-knowledge deployment. Set
+// PLATFORM_KNOWLEDGE_INPROC=1 to re-enable this mount as a rollback switch
+// (never alongside the standalone pod writing the same store). The boot-log
+// line comes from the same switch helper (knowledgeMountLogLine) so the
+// registration face and the log assertion cannot drift apart.
 registerKnowledgeRoutes(ctx);
+console.log(knowledgeMountLogLine());
 registerOfficeDocRoutes(ctx);
 // ERP 代理必须早于静态 SPA 兜底（registerMiscRoutes 里挂 express.static +
 // 深链 fallback）：否则 GET /erp/... 会被前端 fallback 抢走返回 index.html。
@@ -2195,12 +2200,21 @@ if (db.isDbReady()) {
 const documentsInit = (async () => {
   if (!db.isDbReady()) return;
   await documents.initStore({ broadcast: ctx.broadcast });
-  try {
-    knowledge.rebuildIndex();
-  } catch (err) {
-    console.warn(`[knowledge] index rebuild skipped: ${err?.message || err}`);
+  // Knowledge in-process switch (openspec: knowledge-standalone-deploy 2.1):
+  // with PLATFORM_KNOWLEDGE_INPROC unset the standalone fd-knowledge
+  // deployment owns the store — platform must neither rebuild its index nor
+  // run the digest scheduler against the local copy (double-write risk).
+  // Lazy imports keep knowledge-package.js host wiring off the default path.
+  if (isKnowledgeInprocEnabled()) {
+    try {
+      const knowledge = await import("./knowledge-store.js");
+      knowledge.rebuildIndex();
+    } catch (err) {
+      console.warn(`[knowledge] index rebuild skipped: ${err?.message || err}`);
+    }
+    const { startKnowledgeDigestScheduler } = await import("./knowledge-digest-scheduler.js");
+    startKnowledgeDigestScheduler();
   }
-  startKnowledgeDigestScheduler();
 })();
 // Degrade, don't die: a failed agent init (e.g. the dsh binary missing in a
 // packaged install) must not take down the listen-first server — static,
