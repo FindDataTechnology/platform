@@ -26,7 +26,6 @@ import { fileURLToPath } from "node:url";
 delete process.env.TIDE_TASK_LEDGER_DISABLED;
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const repoRoot = path.resolve(here, "..");
 const scriptPath = path.join(here, "tide-session-reap.mjs");
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tide-session-reap-"));
 
