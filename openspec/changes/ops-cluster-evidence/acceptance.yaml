@@ -1,0 +1,25 @@
+# ops 集群证据（2026-12-18，独立于已归档的 ops-story-evidence）：
+# 判活集群实况——磁盘压力、内存请求比、OOM 计数、边缘上游数。
+# 如实红 2 条不进声明（真缺口）：us-single-point-freedom.A2（14 deploy 单点钉死）、
+# us-backup-restore-rehearsed.A2（无演练记录）。
+scenarios:
+  - story: us-disk-pressure-cycles
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/probe-ops-cluster.mjs --story us-disk-pressure-cycles --scenario A1
+    expect: "pass"
+  - story: us-node-memory-budget
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/probe-ops-cluster.mjs --story us-node-memory-budget --scenario A1
+    expect: "pass"
+  - story: us-node-memory-budget
+    scenario: A3
+    kind: command-succeeds
+    target: node scripts/probe-ops-cluster.mjs --story us-node-memory-budget --scenario A3
+    expect: "pass"
+  - story: us-edge-multi-live
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/probe-ops-cluster.mjs --story us-edge-multi-live --scenario A1
+    expect: "pass"
