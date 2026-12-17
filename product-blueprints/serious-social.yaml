@@ -1,191 +1,169 @@
-# 产品蓝图：serious-social（识律 · 严肃社交 / 智语）
-#
-# 2026-12-16 重写（用户裁决）：「智语根本不是解决情感评分的问题啊，是严肃社交
-# 场合人和自己的智能体同时出现交流啊，比如语音和会议场景」。
-# 原版本（v1-v5）把本域建成了「批量情感评分」——那是 fd-sentiment 这个 MCP
-# 工具的能力，被误当成了产品本体。情感评分面已拆出为独立域
-# product-blueprints/sentiment-analysis.yaml（16 条故事原样迁移）。
-#
-# 本版依据（权威口径）：
-# - PRODUCT.md:47 「萬星（智语 lives under 萬星）」——智语归萬星线（原写 lex 有误，
-#   但线归属以 PRODUCT.md 为准；域 id serious-social 是公开契约不改名）
-# - PRODUCT.md:15 「hosts 智语 multi-party rooms where humans and agent avatars
-#   share one table (with WeCom/Feishu bridges and embed widgets)」
-# - PRODUCT.md:34 「智语 spaces — multi-party rooms where humans and agent 分身
-#   co-attend, with WeCom/Feishu bot bridges, website-embed guest seats and join links」
-# - PRODUCT.md:26 路由：`/zhiyu`、`/zhiyu/:roomId`、`/zhiyu/embed/*`、`/zhiyu/join/*`
-# - 实现面：server/zhiyu-im-bridge.js（IM 桥绑定）、server/zhiyu-manager-mcp.js、
-#   server/capture-room-messages.js、server/routes/zhiyu-im-bridge.js
 schema: product-blueprint/v1
-version: 6
+version: 8
 updated: 2026-12-16
-
-vision: >-
-  严肃场合里，人和自己的智能体分身坐在同一张桌子边说话：语音会议、IM 群、网站
-  接待都是同一场对话的不同入口；分身带着你的授权与上下文在场，谁说的、对谁说的、
-  有没重复，全程可判。
-
-problem: >-
-  智能体要么在封闭的聊天框里，要么只能替人跑腿——「和我一起在场」这件事没有产品
-  形态。会议要它旁听记要、群聊要它替你接话、网站接待要它先应门，可这些场景各用
-  一套系统，分身的话在不同渠道重复、丢失或串台；更没有一处能判定「此刻它是否在
-  场、以谁的授权说话」。
-
+vision: 严肃场合里，人和自己的智能体分身坐在同一张桌子边说话：语音会议、IM 群、网站 接待都是同一场对话的不同入口；分身带着你的授权与上下文在场，谁说的、对谁说的、 有没重复，全程可判。
+problem: 智能体要么在封闭的聊天框里，要么只能替人跑腿——「和我一起在场」这件事没有产品 形态。会议要它旁听记要、群聊要它替你接话、网站接待要它先应门，可这些场景各用 一套系统，分身的话在不同渠道重复、丢失或串台；更没有一处能判定「此刻它是否在 场、以谁的授权说话」。
 outcomes:
-  - id: oc-zhiyu-coattend
-    text: 人和自己的智能体分身能同处一个语音/会议空间，双方发言可分、可回溯
-  - id: oc-zhiyu-im-bridge
-    text: 同一场对话可延伸到四平台 IM 群（WeCom/Feishu/Telegram/微信公众号），消息去重不串台
-  - id: oc-zhiyu-guest-lane
-    text: 网站嵌入的访客席位不登录也能进门，权限止于该场的声明范围
-  - id: oc-zhiyu-presence
-    text: 「分身此刻是否在场、以谁的授权说话」有单一读面可判
-
+- id: oc-zhiyu-coattend
+  text: 人和自己的智能体分身能同处一个语音/会议空间，双方发言可分、可回溯
+- id: oc-zhiyu-im-bridge
+  text: 同一场对话可延伸到四平台 IM 群（WeCom/Feishu/Telegram/微信公众号），消息去重不串台
+- id: oc-zhiyu-guest-lane
+  text: 网站嵌入的访客席位不登录也能进门，权限止于该场的声明范围
+- id: oc-zhiyu-presence
+  text: 「分身此刻是否在场、以谁的授权说话」有单一读面可判
 roles:
-  - id: r-host
-    name: 场主（发起人或组织者）
-    wants: 让我的分身和我一起在场做事，不用切来切去
-  - id: r-guest
-    name: 访客（经 embed/join 链接进门，无平台账号）
-    wants: 不注册就能先和对方的分身说上话
-  - id: r-avatar
-    name: 智能体分身（场主授权、以其身份在场）
-    wants: 我以场主的授权在场，说话有据、发言可溯
-
+- id: r-host
+  name: 场主（发起人或组织者）
+  wants: 让我的分身和我一起在场做事，不用切来切去
+- id: r-guest
+  name: 访客（经 embed/join 链接进门，无平台账号）
+  wants: 不注册就能先和对方的分身说上话
+- id: r-avatar
+  name: 智能体分身（场主授权、以其身份在场）
+  wants: 我以场主的授权在场，说话有据、发言可溯
 user_stories:
-  - id: us-zhiyu-coattend-room
-    title: 人和自己的智能体分身同处一室对话
-    as_a: 场主
-    i_want: 在我的空间里和我的分身一起开会/讨论，它听得到我、我也看得到它的发言
-    so_that: 分身不是「我切过去用一个工具」，而是坐在我旁边一起做事
-    status: ready
-    roles: [r-host, r-avatar]
-    links:
-      changes: [serious-social-copresence]
-    acceptance:
-      - id: acc-zhiyu-room-1
-        given: 场主已建一个智语空间（/zhiyu/:roomId 可达）
-        when: 场主与自己的分身同时进入该空间
-        then: 双方发言出现在同一会话流里且发言者可区分（人 / 分身各有标识）
-      - id: acc-zhiyu-room-2
-        given: 分身在场
-        when: 场主发言
-        then: 分身能收到该发言并按授权回应（在场 ≠ 只读旁观）
-
-  - id: us-zhiyu-voice-meeting
-    title: 语音/会议场景里分身旁听并接话
-    as_a: 场主
-    i_want: 开会时分身能旁听、记要点，被点名时能开口
-    so_that: 会议这种「不能一直看屏幕」的场合也用它
-    status: draft
-    roles: [r-host, r-avatar]
-    acceptance:
-      - id: acc-zhiyu-voice-1
-        given: 一场进行中的语音/会议
-        when: 场主点名分身
-        then: 分身在该场开口回应，且回应可回流到会话文字记录
-
-  - id: us-zhiyu-im-bridge-oneseat
-    title: 同一场对话延伸到 IM 群，不串台不重
-    as_a: 场主
-    i_want: 把智语空间接到我的 IM 群（企微/飞书/Telegram/公众号），同一个话题两个入口说话
-    so_that: 不在屏幕前的人也能参与，且不会看到分身的话重复两遍
-    status: ready
-    roles: [r-host]
-    links:
-      changes: [serious-social-im-bridge]
-    acceptance:
-      - id: acc-zhiyu-bridge-1
-        given: 某空间的 IM 桥已绑定（GET/PUT /api/zhiyu-im-bridge/bots/:botId/room）
-        when: 同一话题在 IM 群里被回复
-        then: 该消息进同一会话流，且不产生重复条目（去重可判）
-      - id: acc-zhiyu-bridge-2
-        given: 桥未绑定时
-        when: 群里有消息
-        then: 不进任何空间（绑定是唯一入口判据，不靠猜测）
-
-  - id: us-zhiyu-guest-embed
-    title: 网站嵌入访客席位，不登录也能进门
-    as_a: 场主
-    i_want: 在我网站上嵌一个接待窗口，访客不用注册就能和我的分身说话
-    so_that: 潜在客户先被接住，再谈注册
-    status: ready
-    roles: [r-host, r-guest]
-    links:
-      changes: [serious-social-guest-lane]
-    acceptance:
-      - id: acc-zhiyu-guest-1
-        given: 场主在其站点嵌入 /zhiyu/embed/* 窗口
-        when: 未登录访客打开
-        then: 能进入该场对话（访客道免鉴权），且仅看到该场声明范围内的内容
-      - id: acc-zhiyu-guest-2
-        given: 访客经 join 链接进门
-        when: 会话结束
-        then: 该访客不能访问其它场/其它空间（作用域止于本场）
-
-  - id: us-zhiyu-presence-truth
-    title: 分身在场状态与授权来源可判
-    as_a: 场主
-    i_want: 任何时刻都能答「我的分身此刻在不在场、以谁的授权说话」
-    so_that: 出问题时能定位是「分身没在」还是「授权不对」
-    status: ready
-    roles: [r-host, r-avatar]
-    links:
-      changes: [serious-social-copresence]
-    acceptance:
-      - id: acc-zhiyu-presence-1
-        given: 某空间有至少一个分身成员
-        when: 查询该空间的在场读面
-        then: 返回每个分身的在场状态与授权主体（不返回「未知」冒充在场）
-
-  - id: us-zhiyu-message-dedup
-    title: 多渠道消息去重——同一句话只出现一次
-    as_a: 场主
-    i_want: 同时接 IM 桥和网站嵌入时，同一条消息不要显示两遍
-    so_that: 多入口不是多份垃圾
-    status: draft
-    roles: [r-host]
-    acceptance:
-      - id: acc-zhiyu-dedup-1
-        given: 同一空间接了 IM 桥与嵌入窗
-        when: 同一条源消息经两路到达
-        then: 会话流里只出现一次，且标注其真实来源渠道
-
-  - id: us-zhiyu-room-scope
-    title: 一场一域——空间的内容与权限不越界
-    as_a: 场主
-    i_want: 我这场的对话、成员、嵌入席位不被别的场看到
-    so_that: 严肃场合的隐私是底线
-    status: draft
-    roles: [r-host]
-    acceptance:
-      - id: acc-zhiyu-scope-1
-        given: 两个独立空间 A 与 B
-        when: B 的成员查询
-        then: 看不到 A 的任何会话/成员/席位
-
+- id: us-zhiyu-coattend-room
+  title: 人和自己的智能体分身同处一室对话
+  as_a: 场主
+  i_want: 在我的空间里和我的分身一起开会/讨论，它听得到我、我也看得到它的发言
+  so_that: 分身不是「我切过去用一个工具」，而是坐在我旁边一起做事
+  status: ready
+  roles:
+  - r-host
+  - r-avatar
+  links:
+    changes:
+    - serious-social-story-evidence
+  acceptance:
+  - id: acc-zhiyu-room-1
+    given: 场主已建一个智语空间（/zhiyu/:roomId 可达）
+    when: 场主与自己的分身同时进入该空间
+    then: 双方发言出现在同一会话流里且发言者可区分（人 / 分身各有标识）
+  - id: acc-zhiyu-room-2
+    given: 分身在场
+    when: 场主发言
+    then: 分身能收到该发言并按授权回应（在场 ≠ 只读旁观）
+- id: us-zhiyu-voice-meeting
+  title: 语音/会议场景里分身旁听并接话
+  as_a: 场主
+  i_want: 开会时分身能旁听、记要点，被点名时能开口
+  so_that: 会议这种「不能一直看屏幕」的场合也用它
+  status: draft
+  roles:
+  - r-host
+  - r-avatar
+  acceptance:
+  - id: acc-zhiyu-voice-1
+    given: 一场进行中的语音/会议
+    when: 场主点名分身
+    then: 分身在该场开口回应，且回应可回流到会话文字记录
+- id: us-zhiyu-im-bridge-oneseat
+  title: 同一场对话延伸到 IM 群，不串台不重
+  as_a: 场主
+  i_want: 把智语空间接到我的 IM 群（企微/飞书/Telegram/公众号），同一个话题两个入口说话
+  so_that: 不在屏幕前的人也能参与，且不会看到分身的话重复两遍
+  status: ready
+  roles:
+  - r-host
+  links:
+    changes:
+    - serious-social-story-evidence
+  acceptance:
+  - id: acc-zhiyu-bridge-1
+    given: 某空间的 IM 桥已绑定（GET/PUT /api/zhiyu-im-bridge/bots/:botId/room）
+    when: 同一话题在 IM 群里被回复
+    then: 该消息进同一会话流，且不产生重复条目（去重可判）
+  - id: acc-zhiyu-bridge-2
+    given: 桥未绑定时
+    when: 群里有消息
+    then: 不进任何空间（绑定是唯一入口判据，不靠猜测）
+- id: us-zhiyu-guest-embed
+  title: 网站嵌入访客席位，不登录也能进门
+  as_a: 场主
+  i_want: 在我网站上嵌一个接待窗口，访客不用注册就能和我的分身说话
+  so_that: 潜在客户先被接住，再谈注册
+  status: ready
+  roles:
+  - r-host
+  - r-guest
+  links:
+    changes:
+    - serious-social-story-evidence
+  acceptance:
+  - id: acc-zhiyu-guest-1
+    given: 场主在其站点嵌入 /zhiyu/embed/* 窗口
+    when: 未登录访客打开
+    then: 能进入该场对话（访客道免鉴权），且仅看到该场声明范围内的内容
+  - id: acc-zhiyu-guest-2
+    given: 访客经 join 链接进门
+    when: 会话结束
+    then: 该访客不能访问其它场/其它空间（作用域止于本场）
+- id: us-zhiyu-presence-truth
+  title: 分身在场状态与授权来源可判
+  as_a: 场主
+  i_want: 任何时刻都能答「我的分身此刻在不在场、以谁的授权说话」
+  so_that: 出问题时能定位是「分身没在」还是「授权不对」
+  status: ready
+  roles:
+  - r-host
+  - r-avatar
+  links:
+    changes:
+    - serious-social-story-evidence
+  acceptance:
+  - id: acc-zhiyu-presence-1
+    given: 某空间有至少一个分身成员
+    when: 查询该空间的在场读面
+    then: 返回每个分身的在场状态与授权主体（不返回「未知」冒充在场）
+- id: us-zhiyu-message-dedup
+  title: 多渠道消息去重——同一句话只出现一次
+  as_a: 场主
+  i_want: 同时接 IM 桥和网站嵌入时，同一条消息不要显示两遍
+  so_that: 多入口不是多份垃圾
+  status: draft
+  roles:
+  - r-host
+  acceptance:
+  - id: acc-zhiyu-dedup-1
+    given: 同一空间接了 IM 桥与嵌入窗
+    when: 同一条源消息经两路到达
+    then: 会话流里只出现一次，且标注其真实来源渠道
+- id: us-zhiyu-room-scope
+  title: 一场一域——空间的内容与权限不越界
+  as_a: 场主
+  i_want: 我这场的对话、成员、嵌入席位不被别的场看到
+  so_that: 严肃场合的隐私是底线
+  status: draft
+  roles:
+  - r-host
+  acceptance:
+  - id: acc-zhiyu-scope-1
+    given: 两个独立空间 A 与 B
+    when: B 的成员查询
+    then: 看不到 A 的任何会话/成员/席位
 non_goals:
-  - 不做「批量情感评分」——那是 sentiment-analysis 域（fd-sentiment MCP），本域不承接
-  - 不做记忆持久化——归永忆（yongyi-memory）
-  - 不做通用 IM 机器人平台——桥只服务「把空间延伸到群」这一个目的
-
+- 不做「批量情感评分」——那是 sentiment-analysis 域（fd-sentiment MCP），本域不承接
+- 不做记忆持久化——归永忆（yongyi-memory）
+- 不做通用 IM 机器人平台——桥只服务「把空间延伸到群」这一个目的
 out_of_scope:
-  - 在线情感打分服务与评分页面（sentiment-analysis 域）
-  - 永忆的记忆持久化与检索（yongyi-memory 域）
-  - WhatsApp/Slack 等未实现渠道的桥（当前只有 WeCom/Feishu/Telegram/微信公众号）
-
+- 在线情感打分服务与评分页面（sentiment-analysis 域）
+- 永忆的记忆持久化与检索（yongyi-memory 域）
+- WhatsApp/Slack 等未实现渠道的桥（当前只有 WeCom/Feishu/Telegram/微信公众号）
 uses:
-  domains: [serious-social]
-
+  domains:
+  - serious-social
 history:
-  - version: 6
-    date: 2026-12-16
-    note: >-
-      用户裁决重写：智语的定位是「严肃社交场合人与自己的智能体分身同场交流
-      （语音/会议/IM 桥/网站嵌入）」，不是批量情感评分。原 16 条情感评分故事
-      全部迁至新域 sentiment-analysis（v6 承接其历史）。本版按 PRODUCT.md 的
-      权威描述重建 6 条故事（同场对话 / 语音会议 / IM 桥 / 访客嵌入 / 在场真相 /
-      去重 / 作用域），4 条 ready 挂到三个待建 change。
-  - version: 5
-    date: 2026-12-14
-    note: （历史归属已迁至 sentiment-analysis v6 —— 情感评分线的版本沿革见该文件）
+- version: 8
+  date: '2026-12-17'
+  note: 清 4 条死链 change（copresence/im-bridge/guest-lane 从未建目录）
+- version: 7
+  date: '2026-12-17'
+  note: 4 条故事挂 serious-social-story-evidence（7 场景：sender.kind/chatKey/绑路由/访客道/onBehalfOf）。原三个死链 change 保留待建。
+- version: 6
+  date: 2026-12-16
+  note: 用户裁决重写：智语的定位是「严肃社交场合人与自己的智能体分身同场交流 （语音/会议/IM 桥/网站嵌入）」，不是批量情感评分。原 16 条情感评分故事 全部迁至新域 sentiment-analysis（v6 承接其历史）。本版按 PRODUCT.md 的 权威描述重建 6 条故事（同场对话 / 语音会议 / IM 桥 / 访客嵌入 / 在场真相 / 去重 / 作用域），4 条 ready
+    挂到三个待建 change。
+- version: 5
+  date: 2026-12-14
+  note: （历史归属已迁至 sentiment-analysis v6 —— 情感评分线的版本沿革见该文件）

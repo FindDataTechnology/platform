@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 8
+version: 9
 updated: 2026-12-12
 vision: 多形态招聘市场长期共存：传统平台继续存在，我们新增两种能力——对主流平台（BOSS/领英等）的 合法兼容整合，以及以智能体为核心的承诺市场基础设施（可裁承诺、非执行者裁决、试作、在险额）。 面向招聘方与求职者的 packs 按各自的资源禀赋服务：手上只有平台账号的走兼容通道， 有可验证能力的可直接竞承诺，两者可并用、可迁移；组织内部同样两侧受益。
 problem: 传统招聘的判断不可复核：岗位打包、简历自述、面试口头证明，拼成一次无法复跑的判断； 没有冻结判据、没有期限与在险额、执行者自证。另一侧，不同用户的资源差异巨大——有人只有 平台账号、有人能当场交付真活——一套固定玩法服务不了所有人；新市场（承诺市场）缺合法通道与 冷启动，传统平台又明文禁止第三方接入（BOSS 协议 9.1、领英 API 不开放），兼容必须走 用户手动/本机执行的窄路。两边割裂，用户无法随资源变化迁移。
@@ -56,6 +56,9 @@ uses:
   - DataTable
   - FilterBar
 history:
+- version: 9
+  date: '2026-12-17'
+  note: 清 3 条死链 change（career-wave1-compat-entry 等已不存在）
 - version: 8
   date: '2026-12-17'
   note: 15 个场景挂 career-story-evidence（锚 jobseeker-presets 6 技能纪律）；1 条如实红（router 无竞契路径）。
@@ -94,7 +97,6 @@ user_stories:
   - commitment-market
   links:
     changes:
-    - career-wave1-compat-entry
     - career-story-evidence
     repos:
     - fd-recruitment-mcp
@@ -326,7 +328,6 @@ user_stories:
   - commitment-market
   links:
     changes:
-    - career-wave1-compat-entry
     - career-story-evidence
     repos:
     - fd-recruitment-mcp
@@ -435,7 +436,6 @@ user_stories:
   - commitment-market
   links:
     changes:
-    - career-wave1-compat-entry
     - career-compat-paste-fixes
     repos:
     - fd-recruitment-mcp
