@@ -1,0 +1,21 @@
+scenarios:
+  - story: us-wp-credential-discipline
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-wire-platform-stories.mjs --story us-wp-credential-discipline --scenario A1
+    expect: "pass"
+  - story: us-wp-credential-discipline
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-wire-platform-stories.mjs --story us-wp-credential-discipline --scenario A2
+    expect: "pass"
+  - story: us-wp-metering-follows-credential
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-wire-platform-stories.mjs --story us-wp-metering-follows-credential --scenario A1
+    expect: "pass"
+  - story: us-wp-metering-follows-credential
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-wire-platform-stories.mjs --story us-wp-metering-follows-credential --scenario A2
+    expect: "pass"

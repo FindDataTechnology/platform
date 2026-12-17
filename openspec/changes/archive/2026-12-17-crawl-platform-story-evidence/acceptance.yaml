@@ -1,0 +1,21 @@
+scenarios:
+  - story: us-cp-manifest-goes-live
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-crawl-platform-stories.mjs --story us-cp-manifest-goes-live --scenario A1
+    expect: "pass"
+  - story: us-cp-manifest-goes-live
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-crawl-platform-stories.mjs --story us-cp-manifest-goes-live --scenario A2
+    expect: "pass"
+  - story: us-cp-streams-not-buffers
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-crawl-platform-stories.mjs --story us-cp-streams-not-buffers --scenario A1
+    expect: "pass"
+  - story: us-cp-streams-not-buffers
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-crawl-platform-stories.mjs --story us-cp-streams-not-buffers --scenario A2
+    expect: "pass"

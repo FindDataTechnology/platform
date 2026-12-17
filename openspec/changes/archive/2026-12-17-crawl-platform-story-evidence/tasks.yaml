@@ -1,0 +1,27 @@
+  # 判审段必须存在：docs+scripts 混合计划不会自动折叠，缺这一行 admit 永缺 review 段
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: crawl-platform-story-evidence
+    files:
+      - product-blueprints/crawl-platform.yaml
+      - openspec/changes/crawl-platform-story-evidence/acceptance.yaml
+      - scripts/test-crawl-platform-stories.mjs
+    acceptance:
+      - id: links-and-decl
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs crawl-platform-story-evidence
+    cls: codeable
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: crawl-platform-story-evidence
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: first-scenario-runs
+        kind: command-succeeds
+        command: node scripts/test-crawl-platform-stories.mjs --story us-cp-manifest-goes-live --scenario A1
+    cls: codeable
