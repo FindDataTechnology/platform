@@ -34,8 +34,8 @@ systemctl daemon-reload && systemctl restart k3s
 
 ## 坑（我踩过）
 
-1. **别用 `node-name=cheap4`**：真实节点名是 `cheap-4`（带连字符）。写错会把
-   节点重注册成另一个对象，原对象永久 NotReady。
+1. **节点名必须逐字符与 kubelet 注册名一致**（本项目是「cheap-N」带连字符）：
+   漏/多一个字符会把节点重注册成另一个对象，原对象永久 NotReady。
 2. **别新建 reserved.conf**：已存在 eviction.conf 时会产生两个 `ExecStart=`，
    systemd 只执行最后一个，eviction 阈值静默丢失。
 3. 重启前先 `cp -a /etc/systemd/system/k3s.service.d /root/*.bak`。
