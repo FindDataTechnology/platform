@@ -740,6 +740,16 @@ const ALLOWED = [
   },
   {
     label: "private repo name",
+    paths: ["scripts/test-mobile-cloud-dev-stories.mjs", "scripts/test-ops-stories.mjs"],
+    why: "mobile-cloud-dev and ops story probes resolve the deploy repo's chain-probes.json by literal sibling path; parameterized out-of-shard probes (CI shards lane-skip them). Scrubbing breaks the probe.",
+  },
+  {
+    label: "private repo name",
+    paths: ["lib/batch-affinity.mjs"],
+    why: "batch-affinity's PROJECT-axis classifier matches deploy-repo path prefixes (fd-infra-deploy/, .github/workflows/, Dockerfile) to keep deploy changes out of domain batches — the literal is the match pattern; scrubbing would silently re-bucket deploy work into domain lanes.",
+  },
+  {
+    label: "private repo name",
     paths: ["scripts/test-mobile-cloud-dev-stories.mjs"],
     why: "mobile-cloud-dev A3 scenario resolves the deploy repo's chain-probes.json by literal sibling path at runtime (workspace probe run with --story/--scenario; CI shards lane-skip it). Same class as tide-drive.mjs's maintenance-roots join: scrubbing breaks the probe, and this file is a parameterized out-of-shard probe, so the name is mechanism, not leakage.",
   },
