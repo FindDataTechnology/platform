@@ -322,6 +322,11 @@ export function registerSessionRoutes(
     log = console,
     idleMs = DEFAULTS.idleMs,
     maxSessionsPerUser = DEFAULTS.maxSessionsPerUser,
+    // 线程镜像（2026-12-17，ai-chat-facility us-chat-one-kit-many-hosts）：
+    // AI-native 聊天设施要求「同一会话既能跑 agent 也能挂到任务卡上」。注入
+    // 一个镜像钩子，每轮的用户消息与助手回复可选地落进 task thread；缺省
+    // null = 不镜像（既有行为逐字节不变）。
+    mirrorTurn = null,
   },
 ) {
   if (typeof resolveUser !== "function") throw new TypeError("registerSessionRoutes requires resolveUser(req)");
@@ -526,6 +531,11 @@ export function registerSessionRoutes(
       }
 
       const secret = entry.provider?.apiKey ?? null; // captured for error scrubbing only
+      // 线程镜像：用户这一轮原样落 thread（失败不阻断会话——镜像是旁路）。
+      if (typeof mirrorTurn === "function") {
+        try { await mirrorTurn({ taskId: entry.taskId ?? req.body?.taskId ?? null, sessionId: req.params.id, role: "human", text }); }
+        catch (e) { log?.warn?.(`[session] mirror human failed: ${e?.message ?? e}`); }
+      }
       entry.busy = true;
       entry.lastUsedAt = Date.now();
       armIdle(entry); // an active session is not idle
@@ -572,6 +582,11 @@ export function registerSessionRoutes(
           usage: result?.usage ?? null,
           turnId: typeof result?.turnId === "string" ? result.turnId : null,
         });
+        // 线程镜像：助手回复原样落 thread（旁路，失败不阻断）。
+        if (typeof mirrorTurn === "function") {
+          try { await mirrorTurn({ taskId: entry.taskId ?? req.body?.taskId ?? null, sessionId: req.params.id, role: "ai", text: String(result?.text ?? ""), usage: result?.usage ?? null, turnId: result?.turnId ?? null }); }
+          catch (e) { log?.warn?.(`[session] mirror ai failed: ${e?.message ?? e}`); }
+        }
         finish();
       } catch (err) {
         write("error", {
