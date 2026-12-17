@@ -2086,6 +2086,43 @@ const MIGRATIONS = [
       }
     },
   },
+  {
+    // account-scoped-pack-install 1.1: installs become an ACCOUNT property, not
+    // a property of the process/pod. `installed_packs` stays as the public
+    // (image-shipped) layer — the rows every account sees — and is projected
+    // into pack_installs as owner_kind='builtin' rows so one read path serves
+    // both layers during the transition (account row wins on the same pack id).
+    //
+    // Backfill is a projection of existing rows, not a copy: readers of
+    // installed_packs are untouched (the old read path keeps answering), and
+    // the INSERT is OR IGNORE so a re-run is a no-op. The table may be absent
+    // on a compacted legacy ledger — execMigrationStatement only guards
+    // ADD COLUMNs, so the SELECT must be skipped explicitly.
+    version: 156,
+    statements: [
+      `CREATE TABLE IF NOT EXISTS pack_installs (
+        owner_kind TEXT NOT NULL,
+        owner_id TEXT NOT NULL DEFAULT '',
+        pack_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        version INTEGER NOT NULL,
+        manifest TEXT NOT NULL,
+        report TEXT NOT NULL DEFAULT '[]',
+        source TEXT NOT NULL DEFAULT 'market',
+        installed_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (owner_kind, owner_id, pack_id)
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_pack_installs_owner ON pack_installs(owner_kind, owner_id)`,
+    ],
+    apply(handle) {
+      if (!migrationTableExists(handle, "installed_packs")) return;
+      handle.exec(`INSERT OR IGNORE INTO pack_installs
+        (owner_kind, owner_id, pack_id, name, version, manifest, report, source, installed_at, updated_at)
+        SELECT 'builtin', '', pack_id, name, version, manifest, report, source, installed_at, updated_at
+          FROM installed_packs`);
+    },
+  },
 
 ];
 
@@ -4736,6 +4773,32 @@ export function upsertInstalledPack({ packId, name, version, manifest, report, s
     source: storedSource,
     now,
   });
+  // Also mirror into the owner-keyed layer as the builtin projection
+  // (account-scoped-pack-install 1.1): one read path (listEffectiveInstalledPacks)
+  // serves both layers, so the projection must follow every write. OR REPLACE
+  // because the PK is (owner_kind, owner_id, pack_id) and pack_id alone is the
+  // old table's PK — a row here is always the same public-layer row.
+  //
+  // Guarded like every post-compaction reader: a legacy ledger can record v156
+  // without the CREATE having run, and an install must degrade to the old
+  // single-layer behaviour rather than throw on a live cell.
+  if (migrationTableExists(db, "pack_installs")) {
+    stmt(
+      `INSERT INTO pack_installs (owner_kind, owner_id, pack_id, name, version, manifest, report, source, installed_at, updated_at)
+       VALUES ('builtin', '', @packId, @name, @version, @manifest, @report, @source, @now, @now)
+       ON CONFLICT (owner_kind, owner_id, pack_id) DO UPDATE SET
+         name = @name, version = @version, manifest = @manifest, report = @report,
+         source = @source, updated_at = @now`
+    ).run({
+      packId,
+      name,
+      version,
+      manifest: JSON.stringify(manifest ?? {}),
+      report: JSON.stringify(report ?? {}),
+      source: storedSource,
+      now,
+    });
+  }
   // Return what was actually stored: the old code returned the caller's `source`,
   // so a clamped `builtin` came back as `builtin` while the row said `market`.
   return { ...existing, packId, name, version, manifest, report, source: storedSource, updatedAt: now };
@@ -4743,7 +4806,133 @@ export function upsertInstalledPack({ packId, name, version, manifest, report, s
 
 export function deleteInstalledPack(packId) {
   if (!dbReady) return false;
+  if (migrationTableExists(db, "pack_installs")) {
+    stmt("DELETE FROM pack_installs WHERE owner_kind = 'builtin' AND owner_id = '' AND pack_id = ?").run(packId);
+  }
   return stmt("DELETE FROM installed_packs WHERE pack_id = ?").run(packId).changes > 0;
+}
+
+// ── Owner-scoped pack installs (account-scoped-pack-install) ────────────────
+//
+// The account layer: an install is a property of the OWNER, not of the process
+// or the pod it happens to run in. `owner_kind` is a closed set — `account`
+// (a real identity), `builtin` (the image-shipped public layer, owner_id ''),
+// and `team` reserved for the future group model (the proposal keeps the org
+// model out of scope; the column admits it without another migration).
+// Reads are two-layer: the public layer is visible to every owner, an account
+// row wins on the same pack id, and another account's rows are never listed.
+
+const PACK_INSTALL_COLS =
+  "pack_id AS packId, owner_kind AS ownerKind, owner_id AS ownerId, name, version, manifest, report, source, installed_at AS installedAt, updated_at";
+
+function hydratePackInstall(row) {
+  if (!row) return null;
+  return {
+    ...row,
+    manifest: JSON.parse(row.manifest || "{}"),
+    report: JSON.parse(row.report || "{}"),
+  };
+}
+
+function packInstallOwner(ownerId, ownerKind) {
+  const kind = ownerKind || "account";
+  if (kind === "builtin") return { kind, id: "" };
+  if (kind !== "account" && kind !== "team") throw new Error(`unknown pack install owner_kind '${kind}'`);
+  const id = normalizeIdentityEmail(ownerId);
+  if (!id) throw new Error("pack install owner id is required for a non-builtin owner");
+  return { kind, id };
+}
+
+export function listPackInstalls(ownerId, ownerKind = "account") {
+  if (!dbReady) return [];
+  let owner;
+  try {
+    owner = packInstallOwner(ownerId, ownerKind);
+  } catch {
+    return [];
+  }
+  return db
+    .prepare(`SELECT ${PACK_INSTALL_COLS} FROM pack_installs WHERE owner_kind = ? AND owner_id = ? ORDER BY installed_at DESC`)
+    .all(owner.kind, owner.id)
+    .map(hydratePackInstall);
+}
+
+export function getPackInstall(packId, ownerId, ownerKind = "account") {
+  if (!dbReady) return null;
+  let owner;
+  try {
+    owner = packInstallOwner(ownerId, ownerKind);
+  } catch {
+    return null;
+  }
+  return hydratePackInstall(
+    db
+      .prepare(`SELECT ${PACK_INSTALL_COLS} FROM pack_installs WHERE owner_kind = ? AND owner_id = ? AND pack_id = ?`)
+      .get(owner.kind, owner.id, packId),
+  );
+}
+
+export function upsertPackInstall({ packId, ownerId, ownerKind = "account", name, version, manifest, report, source = "market" }) {
+  if (!dbReady) return null;
+  const owner = packInstallOwner(ownerId, ownerKind); // throws on a blank owner — never a silent '' scope
+  if (!packId) throw new Error("pack install pack id is required");
+  const existing = getPackInstall(packId, owner.id, owner.kind);
+  const now = nowIso();
+  // Same closed provenance set as upsertInstalledPack — an unknown value must
+  // never read as "came from the image".
+  const storedSource = source === "bundle" || source === "builtin" ? source : "market";
+  stmt(
+    `INSERT INTO pack_installs (owner_kind, owner_id, pack_id, name, version, manifest, report, source, installed_at, updated_at)
+     VALUES (@ownerKind, @ownerId, @packId, @name, @version, @manifest, @report, @source, @now, @now)
+     ON CONFLICT (owner_kind, owner_id, pack_id) DO UPDATE SET
+       name = @name, version = @version, manifest = @manifest, report = @report,
+       source = @source, updated_at = @now`
+  ).run({
+    ownerKind: owner.kind,
+    ownerId: owner.id,
+    packId,
+    name,
+    version,
+    manifest: JSON.stringify(manifest ?? {}),
+    report: JSON.stringify(report ?? {}),
+    source: storedSource,
+    now,
+  });
+  return {
+    ...(existing ?? {}),
+    packId,
+    ownerKind: owner.kind,
+    ownerId: owner.id,
+    name,
+    version,
+    manifest,
+    report,
+    source: storedSource,
+    installedAt: existing?.installedAt ?? now,
+    updatedAt: now,
+  };
+}
+
+export function deletePackInstall(packId, ownerId, ownerKind = "account") {
+  if (!dbReady) return false;
+  const owner = packInstallOwner(ownerId, ownerKind);
+  return (
+    stmt("DELETE FROM pack_installs WHERE owner_kind = ? AND owner_id = ? AND pack_id = ?").run(owner.kind, owner.id, packId)
+      .changes > 0
+  );
+}
+
+// The session/assembly read: builtin public layer ∪ this owner's account rows,
+// account row winning on a shared pack id. A blank owner gets the public layer
+// only — never someone else's installs.
+export function listEffectiveInstalledPacks(ownerId) {
+  if (!dbReady) return [];
+  const accountId = normalizeIdentityEmail(ownerId);
+  const byPackId = new Map(listPackInstalls("", "builtin").map((row) => [row.packId, row]));
+  if (accountId) {
+    for (const row of listPackInstalls(accountId, "account")) byPackId.set(row.packId, row);
+  }
+  return [...byPackId.values()];
 }
 
 // Skills owned by a pack (pack install/uninstall bookkeeping).
