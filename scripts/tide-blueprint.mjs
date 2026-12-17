@@ -1270,6 +1270,15 @@ export async function blueprintMain(argv = [], { root = DEFAULT_ROOT, dbPath = n
   // `--flag value` pairs carry values, so they must leave argv before the verb
   // and subject are read (a repo path read as a verb is a silent no-op).
   const valueFlag = (name) => {
+    // 两种拼写都认：`--name value` 与 `--name=value`。2026-12-18 实测：
+    // 只认空格形式时 `--product=facet-core` 被静默忽略（返回全部 40 个 board，
+    // 消费者读 boards[0] 拿到的是 ai-chat-facility——假成功）。
+    const eq = args.findIndex((a) => a.startsWith(`--${name}=`));
+    if (eq !== -1) {
+      const value = args[eq].slice(name.length + 3) || null;
+      args.splice(eq, 1);
+      return value;
+    }
     const i = args.indexOf(`--${name}`);
     if (i === -1) return null;
     const value = args[i + 1] ?? null;

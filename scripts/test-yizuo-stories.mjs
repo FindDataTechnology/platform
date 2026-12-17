@@ -57,8 +57,10 @@ const CHECKS = {
       if (i < 0) return null;
       try { return JSON.parse(lines.slice(i).join("\n")); } catch { return null; }
     })();
-    if (!d?.boards?.length) fail("board --product yizuo 读不出");
-    const stories = d.boards[0].stories ?? [];
+    // 单 product 过滤后 board 返回单对象（不是 {boards:[...]}）——两种都认。
+    const board = d?.boards?.[0] ?? (d?.product ? d : null);
+    if (!board) fail("board --product=yizuo 读不出");
+    const stories = board.stories ?? [];
     const traced = stories.filter((s) => (s.changes ?? []).length > 0);
     if (traced.length === 0) fail("无任何故事挂 change（可溯源性不在）");
     const withGate = traced.filter((s) => (s.changes ?? []).some((c) => c.gateVerdict !== undefined));
