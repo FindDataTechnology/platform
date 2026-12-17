@@ -1,0 +1,37 @@
+# serious-social ready 故事场景证据声明（story-evidence-binding 格式）。
+scenarios:
+  - story: us-zhiyu-coattend-room
+    scenario: acc-zhiyu-room-1
+    kind: command-succeeds
+    target: node scripts/test-serious-social-stories.mjs --story us-zhiyu-coattend-room --scenario acc-zhiyu-room-1
+    expect: "pass"
+  - story: us-zhiyu-coattend-room
+    scenario: acc-zhiyu-room-2
+    kind: command-succeeds
+    target: node scripts/test-serious-social-stories.mjs --story us-zhiyu-coattend-room --scenario acc-zhiyu-room-2
+    expect: "pass"
+  - story: us-zhiyu-im-bridge-oneseat
+    scenario: acc-zhiyu-bridge-1
+    kind: command-succeeds
+    target: node scripts/test-serious-social-stories.mjs --story us-zhiyu-im-bridge-oneseat --scenario acc-zhiyu-bridge-1
+    expect: "pass"
+  - story: us-zhiyu-im-bridge-oneseat
+    scenario: acc-zhiyu-bridge-2
+    kind: command-succeeds
+    target: node scripts/test-serious-social-stories.mjs --story us-zhiyu-im-bridge-oneseat --scenario acc-zhiyu-bridge-2
+    expect: "pass"
+  - story: us-zhiyu-guest-embed
+    scenario: acc-zhiyu-guest-1
+    kind: command-succeeds
+    target: node scripts/test-serious-social-stories.mjs --story us-zhiyu-guest-embed --scenario acc-zhiyu-guest-1
+    expect: "pass"
+  - story: us-zhiyu-guest-embed
+    scenario: acc-zhiyu-guest-2
+    kind: command-succeeds
+    target: node scripts/test-serious-social-stories.mjs --story us-zhiyu-guest-embed --scenario acc-zhiyu-guest-2
+    expect: "pass"
+  - story: us-zhiyu-presence-truth
+    scenario: acc-zhiyu-presence-1
+    kind: command-succeeds
+    target: node scripts/test-serious-social-stories.mjs --story us-zhiyu-presence-truth --scenario acc-zhiyu-presence-1
+    expect: "pass"
