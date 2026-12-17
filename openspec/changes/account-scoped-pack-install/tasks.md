@@ -16,11 +16,23 @@
 
 ## 2. 身份面
 
-- [ ] 2.1 安装/卸载/升级端点按请求身份定 owner + admin 代装审计。
+- [x] 2.1 安装/卸载/升级端点按请求身份定 owner + admin 代装审计。
   > 判据：A 身份安装后 B 身份列出不可见（负例）；无身份请求被拒（builtin 除外）；admin 代装落审计事件。
+  > 验证：`node --test test/account-pack-install.test.mjs` rc=0，18/18（新增 4 条 2.1，真起 express + 真迁移库）。
+  > server/routes/extensions.js 加 `/api/extensions/packs`（GET 列出 = builtin ∪ 本人）、`POST /api/extensions/packs/install`（GET 与写共用同一身份源 ownerKey；无身份 401）、`DELETE /api/extensions/packs/:packId`（只删本人行）；写面只动 pack_installs 账号层，不碰全局 installed_packs。
+  > 共享安装规则导出为 `accountPackInstall`（manifest 校验 + 降级闸 + dashboard 披露），admin 代装同一规则不另写一份。
+  > server/routes/admin.js 加 `POST /api/admin/pack-installs`（isAdmin 门 + ownerEmail 规范化 + 写 action_audit：args_digest 只存摘要、executor_info 记操作者）。
+  > 五处变异各恰红 1：账号装也写全局层（B 会看见）/ 无身份放行 / 不写审计 / 卸载不按 owner 判 / admin 门移除。相邻面复跑：config-double-entry-parity 7/7、capability-route-fail-closed 1/1。
+  > 白名单外缺口（报回调度岗）：市场购买闸与 manifest 拉取走 ctx.localPackMarket / facet 通道，2.1 的安装面已同源复用；但「升级」在账号层是同一 POST 的 version 递增（无独立端点），如要页面按 UI 语义拆升级面需前端卡。
 
-- [ ] 2.2 会话装配（工具面/技能/persona）按「builtin ∪ 身份已装」。
+- [x] 2.2 会话装配（工具面/技能/persona）按「builtin ∪ 身份已装」。
   > 判据：A 装插件后其会话工具面出现新工具、B 的会话不出现（负例双测）；升级后工具面换代。
+  > 验证：`node --test test/account-pack-install.test.mjs` rc=0，23/23（新增 5 条 2.2：纯函数去重 / full-surface 阀 / 真 roster 双负例 / 升级卸载换代 / fail-open）。biome check 三文件 0 错。
+  > `lib/full-mode-tool-scope.js` 增 `assembleSessionPacks(packs, {fullSurfaceServers})`：按 pack id 去重（账号层胜）、产出 `{packs, packIds, toolFace}`，toolFace 复用 `deriveFullModeToolScope`（undeclared 引用抬 null 的阀不变）。
+  > `server/agent-session.js`：`switchableAgents(user)` 对带 packId 的 roster 条目按「该身份的 effective 集合」过滤（无身份 = 机器主人不过滤；读失败 fail-open 保持原 roster，配一条专门钉测）；新增 `sessionPackAssembly(email)` 走 `db.listEffectiveInstalledPacks(ownerKey(email))`，不缓存、每次装配重derive；以 `ctx.sessionPackAssembly` 暴露。
+  > 五处变异各恰红：工具面读全局层（2 红）/ roster 去 pack 闸（2 红）/ 去重优先级反转（1 红）/ 去无身份分支（1 红）/ 去 fail-open（先 0 红→补钉测后恰 1 红）。
+  > 生产接线：`server/ws.js:345,455,1061` 以 `ws.user` 调 `ctx.switchableAgents`，roster 一侧真实生效（`server/context.js:179` ctx.db 就绪）。
+  > 白名单外缺口（报回调度岗）：真正 spawn dsh 的 MCP 工具面在 `dsh-profile.js::fullModeToolInputs()`（读全局 `db.listInstalledPacks()`），本卡只把「会话装配纯函数 + roster」按身份接通；`dsh-profile.js` 不在任何卡的文件表里。技能轴同理（skill 树装配在 dsh-profile/skill-materialize 侧）。多账号共用一个进程的部署下，那两条轴仍是全局层。
 
 ## 3. 验收
 
