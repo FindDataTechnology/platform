@@ -339,12 +339,14 @@ async function bootRunner({ entries, skills = {}, config: cfgOverrides = {}, rep
   // test 2.1's rebound). Wait until the port actually accepts, THEN make the
   // one semantic request. This is a readiness wait, not a retry of the request,
   // so a real 5xx still fails.
-  // Budget 15s: at capacity (maxChildren:1) a queued request only spawns its
+  // Budget 45s: at capacity (maxChildren:1) a queued request only spawns its
   // child AFTER an earlier turn frees the slot, so readiness waits on queueing,
   // not just listen() — a 2s ceiling flaked on loaded CI runners (test 4.4
-  // "capacity queues", 2026-12-02). Readiness only gates WHEN we make the one
-  // semantic request; the queue-then-serve assertions still run unchanged.
-  const portOpen = (port, timeoutMs = 15000) =>
+  // "capacity queues", 2026-12-02) and 15s did again on 2026-12-17 (shard 8,
+  // "port … not listening after 15000ms" while 76/76 pass locally). Readiness
+  // only gates WHEN we make the one semantic request; the queue-then-serve
+  // assertions still run unchanged, and a genuinely dead listener still fails.
+  const portOpen = (port, timeoutMs = 45000) =>
     new Promise((resolve, reject) => {
       const deadline = Date.now() + timeoutMs;
       const tryOnce = () => {
