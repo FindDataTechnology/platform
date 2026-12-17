@@ -346,3 +346,19 @@ test("drive --first-dispatch --dry-run：卫星仓 change 进 planned 带 repo�
   assert.ok(conflict, "卫星仓同名条目必须落具名 skip（带卫星仓 repo）");
   assert.match(conflict.reason, /duplicate-of-paas-tide/);
 });
+test("batch-repo-bound：卫星 change 的批车道树也建在卫星仓名下（12-17 漏洞回归）", async () => {
+  // Bug: the single-change lane passed repoBase but the BATCH lane did not —
+  // a satellite batch's tree landed under the paas-tide prefix, the change
+  // dir was missing, and the runner degraded to legacy placeholder rows
+  // (measured on memory-bench-poison-baseline --review/--verify).
+  // The batch path now derives batchRepoBase = repoOf(b.changes[0]).
+  const mem = path.join(os.tmpdir(), "fd-memory-batch-fixture");
+  const paasWt = laneWorktreeFor({ changeId: "some-change", exists: () => false });
+  const satWt = laneWorktreeFor({ changeId: "some-change", exists: () => false, repoBase: mem });
+  assert.ok(
+    !satWt.wt.startsWith(path.join(path.dirname(REPO), "paas-tide-drive-")),
+    `卫星批的车道树不得落在 paas-tide 前缀下: ${satWt.wt}`,
+  );
+  assert.ok(satWt.wt.includes("fd-memory"), `卫星批树应含卫星仓名: ${satWt.wt}`);
+  assert.ok(paasWt.wt.includes("paas-tide"), "paas 批树保持原前缀");
+});

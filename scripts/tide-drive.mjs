@@ -2323,9 +2323,17 @@ export async function main() {
   for (const b of batches) {
     // 批的工作树按批内第一个 change 命名；slug 只是工作树目录名，批的
     // --changes 由 batchChangesArg 带全（runner 已支持 a,b,c）。
-    const { slug, wt } = laneWorktreeFor({ changeId: b.changes[0], changeIds: allChangeIds, exists: existsSync, branchPathOf });
+    // Satellite coverage (2026-12-17): the single-change lane above passes
+    // repoBase (satellite 2.1), but this batch path did not — a satellite
+    // batch built its tree under the paas-tide prefix, the change dir did not
+    // exist there, and the runner degraded to legacy placeholder rows
+    // (measured: memory-bench-poison-baseline --review/--verify). A batch is
+    // same-repo by construction (batchPlanOf groups by repo), so the first
+    // change's repo is the whole batch's repo.
+    const batchRepoBase = repoOf(b.changes[0]);
+    const { slug, wt } = laneWorktreeFor({ changeId: b.changes[0], changeIds: allChangeIds, exists: existsSync, branchPathOf, repoBase: batchRepoBase });
     const laneArgs = batchLaneArgs(b, { harness, wt, slug, fleetTag: Date.now().toString(36).slice(-5) });
-    ensureLaneWorktree({ changeId: b.changes[0], wt });
+    ensureLaneWorktree({ changeId: b.changes[0], wt, repoBase: batchRepoBase });
     spawnLane({ laneArgs, wt, slug, label: `batch ${b.changes.join(",")} (${b.harness})` });
   }
   return 0;
