@@ -1,0 +1,78 @@
+# career 域证据声明（15 场景）：锚 jobseeker-presets 6 技能的行为纪律。
+# 如实红 1 条：us-h-seeker-choose-path.acc-h-path-1（router 未提竞契路径——能力缺口）。
+scenarios:
+  - story: us-h-seeker-choose-path
+    scenario: acc-h-path-2
+    kind: command-succeeds
+    target: node scripts/test-career-stories.mjs --story us-h-seeker-choose-path --scenario acc-h-path-2
+    expect: "pass"
+  - story: us-h-seeker-confirm-shortlist
+    scenario: acc-h-shortlist-1
+    kind: command-succeeds
+    target: node scripts/test-career-stories.mjs --story us-h-seeker-confirm-shortlist --scenario acc-h-shortlist-1
+    expect: "pass"
+  - story: us-h-seeker-confirm-shortlist
+    scenario: acc-h-shortlist-2
+    kind: command-succeeds
+    target: node scripts/test-career-stories.mjs --story us-h-seeker-confirm-shortlist --scenario acc-h-shortlist-2
+    expect: "pass"
+  - story: us-h-seeker-approve-outreach
+    scenario: acc-h-outreach-1
+    kind: command-succeeds
+    target: node scripts/test-career-stories.mjs --story us-h-seeker-approve-outreach --scenario acc-h-outreach-1
+    expect: "pass"
+  - story: us-h-seeker-approve-outreach
+    scenario: acc-h-outreach-2
+    kind: command-succeeds
+    target: node scripts/test-career-stories.mjs --story us-h-seeker-approve-outreach --scenario acc-h-outreach-2
+    expect: "pass"
+  - story: us-h-seeker-narrate-experience
+    scenario: acc-h-resume-1
+    kind: command-succeeds
+    target: node scripts/test-career-stories.mjs --story us-h-seeker-narrate-experience --scenario acc-h-resume-1
+    expect: "pass"
+  - story: us-h-seeker-narrate-experience
+    scenario: acc-h-resume-2
+    kind: command-succeeds
+    target: node scripts/test-career-stories.mjs --story us-h-seeker-narrate-experience --scenario acc-h-resume-2
+    expect: "pass"
+  - story: us-h-seeker-decide-offer
+    scenario: acc-h-offer-1
+    kind: command-succeeds
+    target: node scripts/test-career-stories.mjs --story us-h-seeker-decide-offer --scenario acc-h-offer-1
+    expect: "pass"
+  - story: us-h-seeker-decide-offer
+    scenario: acc-h-offer-2
+    kind: command-succeeds
+    target: node scripts/test-career-stories.mjs --story us-h-seeker-decide-offer --scenario acc-h-offer-2
+    expect: "pass"
+  - story: us-a-seeker-search
+    scenario: acc-a-search-1
+    kind: command-succeeds
+    target: node scripts/test-career-stories.mjs --story us-a-seeker-search --scenario acc-a-search-1
+    expect: "pass"
+  - story: us-a-seeker-search
+    scenario: acc-a-search-2
+    kind: command-succeeds
+    target: node scripts/test-career-stories.mjs --story us-a-seeker-search --scenario acc-a-search-2
+    expect: "pass"
+  - story: us-a-seeker-outreach-execute
+    scenario: acc-a-outreach-1
+    kind: command-succeeds
+    target: node scripts/test-career-stories.mjs --story us-a-seeker-outreach-execute --scenario acc-a-outreach-1
+    expect: "pass"
+  - story: us-a-seeker-outreach-execute
+    scenario: acc-a-outreach-2
+    kind: command-succeeds
+    target: node scripts/test-career-stories.mjs --story us-a-seeker-outreach-execute --scenario acc-a-outreach-2
+    expect: "pass"
+  - story: us-a-seeker-followup-digest
+    scenario: acc-a-followup-1
+    kind: command-succeeds
+    target: node scripts/test-career-stories.mjs --story us-a-seeker-followup-digest --scenario acc-a-followup-1
+    expect: "pass"
+  - story: us-a-seeker-followup-digest
+    scenario: acc-a-followup-2
+    kind: command-succeeds
+    target: node scripts/test-career-stories.mjs --story us-a-seeker-followup-digest --scenario acc-a-followup-2
+    expect: "pass"
