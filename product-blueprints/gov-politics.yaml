@@ -49,8 +49,11 @@
 #   market-annotations 的工具注解（:14946、:15000、:15054 等）——全是描述性文案，
 #   无一处是带日期的字段级调用回执。
 #
-# 关系登记：v1 不写 `links.changes`（与 bench.yaml / ops.yaml 同款处理）——单侧挂链接会让
-# `check-product-blueprint changes --strict` 判红；故事↔change 接线归规划岗回合。
+# 关系登记：v5 起三条 ready 故事挂 `links.changes: [gov-politics-story-evidence]`。
+# 已知未闭合：`check-product-blueprint changes --strict` 仍报这三条 RELATION_ONE_SIDED——
+# 闸读 HEAD 里 change 的 proposal.md（git show，非工作树），而该文件缺 `stories: [...]`
+# 声明；proposal.md 不在 1.1 卡白名单内，故留作调度岗另开卡（同病见 marketing/ops
+# 两个同款 change，全仓 95 处同类红，属存量基线）。
 #
 # 采用权：本文件由提案岗按 tide-product-blueprint 契约起草（2026-12-14，
 # openspec/changes/tide-blueprint-sweep 卡 1.1 的缺口领域之一）；人采用是唯一写门，
