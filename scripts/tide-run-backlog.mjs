@@ -85,6 +85,7 @@ import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import os, { homedir, tmpdir } from "node:os";
 import path from "node:path";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { classifyOpenTasks } from "./tide-task-classify.mjs";
 import { assertRepoDispatchable } from "./tide-repo-inflight.mjs";
@@ -107,7 +108,8 @@ import {
   taskCardPackOf,
 } from "../server/tide-task-plan.js";
 import { isEntrypoint } from "./lib/entrypoint.mjs";
-import { tierHarnessForCard, turnDeadlineMsFor, cardTierInputOf } from "./lib/harness-tiering.mjs";
+import { tierHarnessForCard, cardTierInputOf } from "./lib/harness-tiering.mjs";
+import { dynamicDeadlineMsFor } from "./lib/dynamic-deadline.mjs";
 import { rolePreferenceFor } from "./lib/role-preference.mjs";
 // 空转换人（tide-no-deliverable-escalation 1.1）：判据/事件形状在 lib 里，纯函数
 // 可 node --test；本脚本只做「读本卡事件 → 换 --harness → 落 task.harness_escalated」。
@@ -337,10 +339,79 @@ export function idleRoundChurnOf(events = [], { threshold = IDLE_CHURN_THRESHOLD
 // - 判据读的是这一轮的净值：agent 写了又还原 = 零，不追。
 
 /**
- * 读 worktree 的 HEAD 与脏文件。**任一面读不到就是 `null`，不是空数组**——
- * 混成一个空数组，等于让「读不到 git」静默变成「干净」（judge 的 unknown 态
- * 就靠这个区别成立）。
+ * 动态死线的两个读者（2026-12-17：用户要求可调整的动态平衡）。
+ * 都读本台账、失败一律回退——死线机制不得因台账读不到就把卡杀掉。
+ *
+ * 2026-12-17 实证：台账里没有 `task.turn_timeout` 事件（那批 12-15 的历史）；
+ * 现存的只有 `task.turn_continued`（续跑）与 transition(done/blocked/failed)。
+ * 所以：
+ *   · 样本 = 同类卡 claimed → 首个终态 transition 的墙钟；
+ *   · 反馈 = 最近 20 张同类卡里，turn_continued 记为「紧」，直接终态记为「顺」。
+ * 样本 < MIN_SAMPLES 时 calibratedMsOf 会回退基线，不会用噪声定死线。
  */
+function _deadlineDb(db) {
+  if (db) return db;
+  // 懒连：动态死线的读者可能早于 configureWaveLedgerDb 被调到（import 期自检、
+  // 单测）。直接开 TIDE_DB（缺省 ~/.facet/tide.db）只读，失败回退 null。
+  // （不用 getWaveDb：那个解构在本模块 3000+ 行才绑定，本函数在其前。）
+  try {
+    const Database = requireBetterSqlite();
+    const file = process.env.TIDE_DB || path.join(os.homedir(), ".facet", "tide.db");
+    return new Database(file, { readonly: true, fileMustExist: true });
+  } catch { return null; }
+}
+function requireBetterSqlite() {
+  // better-sqlite3 是可选依赖（CI 的裸 shard 可能没装）；缺失时读者回退空样本。
+  return createRequire(import.meta.url)("better-sqlite3");
+}
+
+export function deadlineSamplesOf(task = null, { db = null, limit = 40 } = {}) {
+  try {
+    const conn = _deadlineDb(db);
+    if (!conn) return [];
+    const kind = String(task?.kind ?? task?.card?.kind ?? "implement");
+    // 纯 SQL 算墙钟：claimed → 首个终态 transition。不经 listTaskEvents——
+    // 那个绑定在模块加载期未配置（2026-12-17 实测返回空），SQL 无此问题。
+    const rows = conn.prepare(`
+      SELECT l.task_id,
+             (SELECT MIN(e.at) FROM task_events e WHERE e.task_id=l.task_id AND e.kind='task.claimed') AS claimed_at,
+             (SELECT MIN(e.at) FROM task_events e WHERE e.task_id=l.task_id AND e.kind='task.transition'
+                AND json_extract(e.detail,'$.to') IN ('done','blocked','failed')) AS ended_at
+      FROM task_ledger l
+      WHERE l.status='done' AND l.kind=?
+      ORDER BY l.updated_at DESC LIMIT ?
+    `).all(kind, limit) ?? [];
+    const samples = [];
+    for (const r of rows) {
+      const wall = Number(r.ended_at) - Number(r.claimed_at);
+      if (Number.isFinite(wall) && wall > 0 && wall < 4 * 3600 * 1000) samples.push(wall);
+    }
+    return samples;
+  } catch { return []; }
+}
+
+export function deadlineFeedbackOf(task = null, { db = null, limit = 20 } = {}) {
+  try {
+    const conn = _deadlineDb(db);
+    if (!conn) return { timeouts: 0, smooth: 0 };
+    const kind = String(task?.kind ?? task?.card?.kind ?? "implement");
+    // 最近 20 张同类卡：有 turn_continued（没一次跑完）记「紧」，直接到终态记「顺」。
+    const rows = conn.prepare(`
+      SELECT l.task_id,
+             (SELECT COUNT(*) FROM task_events e WHERE e.task_id=l.task_id AND e.kind='task.turn_continued') AS cont,
+             (SELECT COUNT(*) FROM task_events e WHERE e.task_id=l.task_id AND e.kind='task.transition'
+                AND json_extract(e.detail,'$.to') IN ('done','blocked','failed')) AS ended
+      FROM task_ledger l WHERE l.kind=? ORDER BY l.updated_at DESC LIMIT ?
+    `).all(kind, limit) ?? [];
+    let timeouts = 0; let smooth = 0;
+    for (const r of rows) {
+      if (Number(r.cont) > 0) { timeouts += 1; smooth = 0; }
+      else if (Number(r.ended) > 0) { smooth += 1; timeouts = 0; }
+    }
+    return { timeouts, smooth };
+  } catch { return { timeouts: 0, smooth: 0 }; }
+}
+
 export function readWriteFaceSnapshot(cwd, exec = execFileSync) {
   if (typeof cwd !== "string" || !cwd) return { head: null, files: null };
   // GIT_DIR / GIT_WORK_TREE 污染（commitDelivery 那条病历）会让读面读到别的树：
@@ -5392,12 +5463,22 @@ for (const task of toDispatch) {
           // 死线还跟轮走，分层判成 claude 的卡会按 doubao 的 20min 钟被砍死。
           // 换人（no-deliverable-escalation）也在这条链上：escalated → claude 的
           // 40min 钟。与记账共用同一张读面（runnerKind 决定是否读台账）。
-          turnDeadlineMs: turnDeadlineMsFor(resolveCardHarness(task, {
-            harnessConfig,
-            role: ROLE_AGENTS[ROLE] ?? null,
-            listEvents: runnerKind === "facet" ? listTaskEvents : null,
-            health: runnerKind === "facet" ? harnessHealth : null,
-          }).harness, arg("turn-deadline-ms", null)),
+          // 动态死线（2026-12-17 用户：不同任务所跑时间应不一样，要可调的
+          // 动态平衡）：卡型基线 × 历史校准 × 反馈调节，硬覆盖仍最高。
+          turnDeadlineMs: dynamicDeadlineMsFor({
+            card: task?.card ?? task,
+            harness: resolveCardHarness(task, {
+              harnessConfig,
+              role: ROLE_AGENTS[ROLE] ?? null,
+              listEvents: runnerKind === "facet" ? listTaskEvents : null,
+              health: runnerKind === "facet" ? harnessHealth : null,
+            }).harness,
+            hardOverrideMs: arg("turn-deadline-ms", null),
+            // 历史样本与反馈计数来自台账（同类卡的 done 墙钟 / 连续超时）。
+            samples: deadlineSamplesOf(task),
+            consecutiveTimeouts: deadlineFeedbackOf(task).timeouts,
+            smoothRuns: deadlineFeedbackOf(task).smooth,
+          }),
           openspecRoot: path.join(repoRoot, openspecRoot),
           probe: scopedProbe,
           // The lane that produced the evidence. A plan card's kind names it;
