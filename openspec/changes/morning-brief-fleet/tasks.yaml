@@ -23,8 +23,33 @@ tasks:
       - id: probe-fails-loud-on-missing
         kind: command-succeeds
         command: node scripts/probe-morning-brief.mjs --selftest
-      - id: four-state-exit-codes
-        kind: file-contains
-        target: scripts/probe-morning-brief.mjs
-        expect: "EXIT=2"
+      - id: undetermined-verdict-is-reachable
+        kind: command-succeeds
+        command: node -e "const s=require('fs').readFileSync('scripts/probe-morning-brief.mjs','utf8');if(!/EXIT=2/.test(s)||!/fetch\\(/.test(s))throw new Error('undetermined path absent')"
+    cls: codeable
+
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: morning-brief-fleet
+    needs: ["1.1", "1.2"]
+    files:
+      - scripts/probe-morning-brief.mjs
+    acceptance:
+      - id: selftest-green
+        kind: command-succeeds
+        command: node scripts/probe-morning-brief.mjs --selftest
+    cls: codeable
+
+  - id: "2.2"
+    kind: verify
+    role: tide-verifier
+    change: morning-brief-fleet
+    needs: ["2.1"]
+    files:
+      - scripts/probe-morning-brief.mjs
+    acceptance:
+      - id: strict-valid
+        kind: command-succeeds
+        command: npx --yes -p openspec openspec validate morning-brief-fleet --strict
     cls: codeable
