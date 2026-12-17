@@ -1,0 +1,32 @@
+# gov-politics ready 故事场景证据声明（story-evidence-binding 格式）。
+scenarios:
+  - story: us-gov-source-streams
+    scenario: acc-gov-1
+    kind: command-succeeds
+    target: node scripts/test-gov-politics-stories.mjs --story us-gov-source-streams --scenario acc-gov-1
+    expect: "pass"
+  - story: us-gov-source-streams
+    scenario: acc-gov-2
+    kind: command-succeeds
+    target: node scripts/test-gov-politics-stories.mjs --story us-gov-source-streams --scenario acc-gov-2
+    expect: "pass"
+  - story: us-gov-source-health
+    scenario: acc-gov-3
+    kind: command-succeeds
+    target: node scripts/test-gov-politics-stories.mjs --story us-gov-source-health --scenario acc-gov-3
+    expect: "pass"
+  - story: us-gov-source-health
+    scenario: acc-gov-4
+    kind: command-succeeds
+    target: node scripts/test-gov-politics-stories.mjs --story us-gov-source-health --scenario acc-gov-4
+    expect: "pass"
+  - story: us-gov-anomaly-surface
+    scenario: acc-gov-5
+    kind: command-succeeds
+    target: node scripts/test-gov-politics-stories.mjs --story us-gov-anomaly-surface --scenario acc-gov-5
+    expect: "pass"
+  - story: us-gov-anomaly-surface
+    scenario: acc-gov-6
+    kind: command-succeeds
+    target: node scripts/test-gov-politics-stories.mjs --story us-gov-anomaly-surface --scenario acc-gov-6
+    expect: "pass"

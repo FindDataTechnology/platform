@@ -1,0 +1,26 @@
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: gov-politics-story-evidence
+    files:
+      - product-blueprints/gov-politics.yaml
+      - scripts/test-gov-politics-stories.mjs
+      - openspec/changes/gov-politics-story-evidence/acceptance.yaml
+    acceptance:
+      - id: links-and-decl
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs gov-politics-story-evidence
+    cls: codeable
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: gov-politics-story-evidence
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: decl-valid
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs gov-politics-story-evidence
+    cls: codeable

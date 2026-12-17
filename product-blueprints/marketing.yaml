@@ -58,7 +58,7 @@
 # 卡 1.1 的 9 缺口领域之一；tasks.yaml 1.1 / proposal.md gap=marketing）。进入通道、人确认是唯一
 # 写门见 product-blueprints/README.md；agent 不直写正式产品，本稿待人对口采用。
 schema: product-blueprint/v1
-version: 3
+version: 4
 updated: 2026-12-15
 
 vision: >-
@@ -130,6 +130,9 @@ user_stories:
         when: 在落地页查找客服台入口
         then: 客服台入口出现在页面上且可点击；evidence.public_ok=true / click_ok=true / fresh=true（:2219-2226）
 
+    links:
+      changes:
+        - marketing-story-evidence
   - id: us-mkt-entity-directory
     title: agent 经 market-public 查询营销实体目录
     as_a: AI agent（营销情报助手）
@@ -148,6 +151,9 @@ user_stories:
         when: 以 offset=3 或显式提高 limit 请求下一页
         then: 返回后续国家实体行且 offset 前移，字段口径与首页一致（web/public/domains.json:2202）
 
+    links:
+      changes:
+        - marketing-story-evidence
   - id: us-mkt-overseas-signals
     title: 经出口层取回境外采购与招标信号
     as_a: 营销运营团队
@@ -277,6 +283,9 @@ user_stories:
         when: 按同一语句提问
         then: 明确说出口层失败及其影响范围，不返回空清单冒充「没有信号」
 
+    links:
+      changes:
+        - marketing-story-evidence
   - id: us-mkt-egress-failure-visible
     title: 出口层失败可见，不静默吞成空结果
     as_a: 营销运营
@@ -333,6 +342,9 @@ user_stories:
 
 
 history:
+  - version: 4
+    date: '2026-12-17'
+    note: 三条 ready 故事挂 marketing-story-evidence；6 条场景判据（domains.json 官网 200/实体目录/信号面）全部通过。
   - version: 3
     date: 2026-12-15
     note: >-

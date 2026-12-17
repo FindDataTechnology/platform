@@ -1,0 +1,26 @@
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: marketing-story-evidence
+    files:
+      - product-blueprints/marketing.yaml
+      - scripts/test-marketing-stories.mjs
+      - openspec/changes/marketing-story-evidence/acceptance.yaml
+    acceptance:
+      - id: links-and-decl
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs marketing-story-evidence
+    cls: codeable
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: marketing-story-evidence
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: decl-valid
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs marketing-story-evidence
+    cls: codeable

@@ -1,0 +1,32 @@
+# marketing ready 故事场景证据声明（story-evidence-binding 格式）。
+scenarios:
+  - story: us-mkt-landing-page
+    scenario: acc-mkt-landing-1
+    kind: command-succeeds
+    target: node scripts/test-marketing-stories.mjs --story us-mkt-landing-page --scenario acc-mkt-landing-1
+    expect: "pass"
+  - story: us-mkt-landing-page
+    scenario: acc-mkt-landing-2
+    kind: command-succeeds
+    target: node scripts/test-marketing-stories.mjs --story us-mkt-landing-page --scenario acc-mkt-landing-2
+    expect: "pass"
+  - story: us-mkt-entity-directory
+    scenario: acc-mkt-entity-1
+    kind: command-succeeds
+    target: node scripts/test-marketing-stories.mjs --story us-mkt-entity-directory --scenario acc-mkt-entity-1
+    expect: "pass"
+  - story: us-mkt-entity-directory
+    scenario: acc-mkt-entity-2
+    kind: command-succeeds
+    target: node scripts/test-marketing-stories.mjs --story us-mkt-entity-directory --scenario acc-mkt-entity-2
+    expect: "pass"
+  - story: us-mkt-quickstart-signal-search
+    scenario: acc-mkt-qs-1
+    kind: command-succeeds
+    target: node scripts/test-marketing-stories.mjs --story us-mkt-quickstart-signal-search --scenario acc-mkt-qs-1
+    expect: "pass"
+  - story: us-mkt-quickstart-signal-search
+    scenario: acc-mkt-qs-2
+    kind: command-succeeds
+    target: node scripts/test-marketing-stories.mjs --story us-mkt-quickstart-signal-search --scenario acc-mkt-qs-2
+    expect: "pass"
