@@ -1,0 +1,34 @@
+# deploy-substrate 证据声明（如实口径 2026-12-17）：
+# 两条场景如实红（formOverrides 机制未建 / chart 管理目录仍有裸 k8s 片段），
+# 不进声明——它们是本蓝图要修的目标，不是既有能力的证据。
+scenarios:
+  - story: us-sub-one-declaration-three-forms
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-deploy-substrate-stories.mjs --story us-sub-one-declaration-three-forms --scenario A1
+    expect: "pass"
+  - story: us-sub-shared-substrate
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-deploy-substrate-stories.mjs --story us-sub-shared-substrate --scenario A1
+    expect: "pass"
+  - story: us-sub-cost-honest
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-deploy-substrate-stories.mjs --story us-sub-cost-honest --scenario A1
+    expect: "pass"
+  - story: us-sub-cost-honest
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-deploy-substrate-stories.mjs --story us-sub-cost-honest --scenario A2
+    expect: "pass"
+  - story: us-sub-form-drift-visible
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-deploy-substrate-stories.mjs --story us-sub-form-drift-visible --scenario A1
+    expect: "pass"
+  - story: us-sub-form-drift-visible
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-deploy-substrate-stories.mjs --story us-sub-form-drift-visible --scenario A2
+    expect: "pass"
