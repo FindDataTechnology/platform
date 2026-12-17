@@ -52,7 +52,7 @@ import { mergeUsageRows } from "./usage-union.js";
 import { registerVendorRoutes } from "./vendors.js";
 import { registerOnboardingRoutes } from "./vendor-onboarding.js";
 import { registerMarketRoutes } from "./market.js";
-import { registerFacetProxy } from "./facet-proxy.js";
+import { registerFacetProxy, registerPublicArtifactFace, publicArtifactRefs, publicArtifactRoots } from "./facet-proxy.js";
 import { createRoleStore, makeIsAdminUser } from "./roles.js";
 import { createLayoutStore } from "./layout.js";
 import { GATEWAY_SECRET_HEADER } from "../server/auth.js";
@@ -427,6 +427,21 @@ app.post(
 // （1298 字节）。所以挂载点必须在网关，且必须早于静态资源/SPA 兜底那两行。
 // 身份：网关自己解出的会话由 resolveUser 落成 req.user；客户端自带的 X-ERP-* 一律剥离。
 registerErpProxyRoutes({ app, resolveUser });
+
+// ── Anonymous public artifact face (knowledge-public-artifact-face 1.1) ─────
+// /public/health + /public/artifacts/<sha256>, anonymous and read-only. Must be
+// registered before the static/SPA fallback below — `/public/*` matches its
+// negative lookahead, so a later registration would answer index.html.
+// The ACL is the pod-wide public snapshot under KNOWLEDGE_PUBLIC_DIR (the same
+// one /api/knowledge/public/* reads): only shas listed by a published
+// projection are reachable. Blobs are content-addressed beside each cell's
+// knowledge bundle (fd-knowledge artifactsDataDir) on this pod's one filesystem
+// — there is no standalone knowledge HTTP service to forward to.
+registerPublicArtifactFace(app, {
+  health: () => ({ enabled: publicationEnabled(), published: listPublicProjections().length }),
+  refs: () => publicArtifactRefs(listPublicProjections()),
+  artifactRoots: () => publicArtifactRoots(DATA_ROOT),
+});
 
 // ── Pre-login SPA shell (add-login-hero 6.2) ───────────────────────────────
 // Registered just before the identity catch-all (below), after every concrete

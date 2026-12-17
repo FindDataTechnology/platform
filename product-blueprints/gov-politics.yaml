@@ -49,15 +49,18 @@
 #   market-annotations 的工具注解（:14946、:15000、:15054 等）——全是描述性文案，
 #   无一处是带日期的字段级调用回执。
 #
-# 关系登记：v1 不写 `links.changes`（与 bench.yaml / ops.yaml 同款处理）——单侧挂链接会让
-# `check-product-blueprint changes --strict` 判红；故事↔change 接线归规划岗回合。
+# 关系登记：v5 起三条 ready 故事挂 `links.changes: [gov-politics-story-evidence]`。
+# 已知未闭合：`check-product-blueprint changes --strict` 仍报这三条 RELATION_ONE_SIDED——
+# 闸读 HEAD 里 change 的 proposal.md（git show，非工作树），而该文件缺 `stories: [...]`
+# 声明；proposal.md 不在 1.1 卡白名单内，故留作调度岗另开卡（同病见 marketing/ops
+# 两个同款 change，全仓 95 处同类红，属存量基线）。
 #
 # 采用权：本文件由提案岗按 tide-product-blueprint 契约起草（2026-12-14，
 # openspec/changes/tide-blueprint-sweep 卡 1.1 的缺口领域之一）；人采用是唯一写门，
 # 进入通道见 product-blueprints/README.md——本文件在人确认前只是提案箱里的草稿。
 #
 schema: product-blueprint/v1
-version: 4
+version: 5
 updated: 2026-12-16
 
 vision: >-
@@ -129,6 +132,9 @@ user_stories:
         when: 把 watermark_published 与该源 last_success_at 对照
         then: 水位滞后程度可用 lag_p95_seconds 定量表达（样例中 govcn 的
           watermark_published=null、lag_p95_seconds≈3.1e8 秒，:1924-1929），无字段缺失即判过
+    links:
+      changes:
+        - gov-politics-story-evidence
   - id: us-gov-source-health
     title: 实时查询来源健康状态
     as_a: 内容链路运维/监测岗
@@ -150,6 +156,9 @@ user_stories:
         then: 官网展示的来源水位与健康与 MCP 返回一致，MCP 即机器可读版本
           （solves 语义，:1863-1868）；channel_evidence product verified_at=2026-11-30
           「zhengxin.finddatatech.cloud 200」（:1930-1935）
+    links:
+      changes:
+        - gov-politics-story-evidence
   - id: us-gov-anomaly-surface
     title: 指出哪个来源当前水位异常
     as_a: 政务信息流分析师
@@ -173,6 +182,9 @@ user_stories:
         then: govcn 可被客观识别为异常候选（watermark_published=null、
           lag_p95_seconds≈3.1e8 秒，与其余源 3.9e3–3.1e5 秒差两个数量级以上），
           判据不依赖主观措辞
+    links:
+      changes:
+        - gov-politics-story-evidence
   - id: us-gov-regime-indicators
     title: 政体指标经同一工具面取用
     as_a: 需要该领域结果的研究者
@@ -366,6 +378,9 @@ uses:
     - KPIRow
 
 history:
+  - version: 5
+    date: '2026-12-17'
+    note: 三条 ready 故事挂 gov-politics-story-evidence；6 条场景判据（domains.json 水文样例 watermark/lag/stream_health）全部通过。
   - version: 4
     date: 2026-12-16
     note: >-

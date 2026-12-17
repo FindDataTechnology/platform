@@ -52,6 +52,7 @@ import { roleQualityOf, roleQualityRound, prevAlarmKeysOf } from "../lib/role-qu
 import { runGapScan, suggestionAction, buildSuggestionEventInsert } from "./lib/blueprint-gap-scan.mjs";
 import { loadTaskPlanFile, planCardSpecs } from "../server/tide-task-plan.js";
 import { MODE_RANK } from "../lib/tide-pool.js";
+import { affinityOf } from "../lib/batch-affinity.mjs";
 import { planRevives } from "./lib/revive-failed.mjs";
 import { compareSchedule, launchOrderOf, validatePlan } from "../lib/schedule-shadow.mjs";
 import { planLegacySupersede } from "./tide-inspect.mjs";
@@ -1198,20 +1199,31 @@ export function batchDispatchEnabled(env = process.env) {
  *   （proposal Out of Scope：review/verify/merge 段不动）；声明 harness
  *   不一致的 change 不批；launch 对象原样复用（mode/priority 不被改写）。
  */
-export function planDispatchBatches({ launches = [], cardsByChange = new Map(), enabled = true, maxBatchSize = 5 } = {}) {
+export function planDispatchBatches({ launches = [], cardsByChange = new Map(), enabled = true, maxBatchSize = 5, affinityPolicy } = {}) {
   if (!enabled) return { launches: [...launches], batches: [] };
   const cap = Number.isFinite(maxBatchSize) && maxBatchSize > 1 ? Math.floor(maxBatchSize) : 5;
   const standalone = [];
   const candidates = [];
   for (const p of launches) {
-    if (p.mode !== "pool") { standalone.push(p); continue; }
+    // 2026-12-17 用户裁决：「让一个会话同时处理一个问题域的 rework」——rework
+    // 也参与聚批（原先 proposal Out of Scope 只批 pool）。rework 的红线是它
+    // 自带的 --force-redo 列表，聚批时逐 change 保留（见 redoByChange）。
+    if (p.mode !== "pool" && p.mode !== "rework") { standalone.push(p); continue; }
     const cards = (cardsByChange instanceof Map ? cardsByChange.get(p.changeId) : cardsByChange?.[p.changeId]) ?? [];
     if (cards.length === 0) { standalone.push(p); continue; }
     const syn = batchCardFor(p, cards);
     if (!syn) { standalone.push(p); continue; }
+    syn.mode = p.mode;
+    syn.redo = Array.isArray(p.redo) ? p.redo : [];
     candidates.push(syn);
   }
-  const { batches } = batchPlanOf(candidates, { maxBatchSize: cap });
+  const { batches } = batchPlanOf(candidates, {
+    maxBatchSize: cap,
+    affinityOf: (c) => affinityOf(c.files ?? []),
+    // 两轴（2026-12-17 用户）：缺省 domain-first——业务视角优先、系统视角兜底。
+    // env TIDE_BATCH_AFFINITY=domain-only|project-only 可切。
+    affinityPolicy: affinityPolicy ?? process.env.TIDE_BATCH_AFFINITY ?? "domain-first",
+  });
   const out = [];
   for (const b of batches) {
     if (b.cards.length === 1) {
@@ -1219,13 +1231,21 @@ export function planDispatchBatches({ launches = [], cardsByChange = new Map(), 
       if (original) standalone.push(original);
       continue;
     }
+    const batchChanges = [...new Set(b.cards.map((c) => c.changeId).filter(Boolean))];
+    // rework 批：逐 change 的 force-redo 列表（批 lane 的 argv 逐条展开）。
+    const redoByChange = b.cards.some((c) => c.mode === "rework")
+      ? Object.fromEntries(b.cards.map((c) => [c.changeId, c.redo ?? []]).filter(([, r]) => r.length))
+      : null;
     out.push({
       kind: b.kind,
       repo: b.repo,
       harness: b.harness,
       via: b.via,
-      changes: [...new Set(b.cards.map((c) => c.changeId).filter(Boolean))],
+      mode: b.cards.some((c) => c.mode === "rework") ? "rework" : "pool",
+      axis: b.axis ?? "domain",
+      changes: batchChanges,
       cards: b.cards,
+      ...(redoByChange ? { redoByChange } : {}),
     });
   }
   return { launches: standalone, batches: out };
@@ -1272,11 +1292,17 @@ export function batchChangesArg(batch) {
  * 才落轮级。抽成纯函数让「每批一次 lane 调用」在测试里可直接钉住。
  */
 export function batchLaneArgs(batch, { harness, wt, slug, fleetTag }) {
+  // rework 批：逐 change 展开它的 force-redo 卡（runner 的 --force-redo 可重复）。
+  const redoArgs = [];
+  for (const ids of Object.values(batch?.redoByChange ?? {})) {
+    for (const tid of ids) redoArgs.push("--force-redo", tid);
+  }
   return [
     "scripts/tide-run-backlog.mjs",
     "--changes", batchChangesArg(batch),
+    ...(redoArgs.length ? redoArgs : []),
     "--harness", batch.harness ?? harness,
-    "--fleet", `drive-batch-${slug}-${fleetTag}`,
+    "--fleet", `drive-batch-${batch?.mode === "rework" ? "rework-" : ""}${slug}-${fleetTag}`,
     "--repo", wt, "--cwd", wt, "--allow-in-flight",
   ];
 }
@@ -2176,7 +2202,8 @@ export async function main() {
   const cardsByChange = new Map();
   if (batchEnabled) {
     for (const p of planned) {
-      if (p.mode !== "pool") continue;
+      // 2026-12-17：rework 也聚批（用户裁决「一个会话处理一个问题域的 rework」）。
+      if (p.mode !== "pool" && p.mode !== "rework") continue;
       cardsByChange.set(p.changeId, batchableCardsOf(p.changeId));
     }
   }
@@ -2304,9 +2331,17 @@ export async function main() {
   for (const b of batches) {
     // 批的工作树按批内第一个 change 命名；slug 只是工作树目录名，批的
     // --changes 由 batchChangesArg 带全（runner 已支持 a,b,c）。
-    const { slug, wt } = laneWorktreeFor({ changeId: b.changes[0], changeIds: allChangeIds, exists: existsSync, branchPathOf });
+    // Satellite coverage (2026-12-17): the single-change lane above passes
+    // repoBase (satellite 2.1), but this batch path did not — a satellite
+    // batch built its tree under the paas-tide prefix, the change dir did not
+    // exist there, and the runner degraded to legacy placeholder rows
+    // (measured: memory-bench-poison-baseline --review/--verify). A batch is
+    // same-repo by construction (batchPlanOf groups by repo), so the first
+    // change's repo is the whole batch's repo.
+    const batchRepoBase = repoOf(b.changes[0]);
+    const { slug, wt } = laneWorktreeFor({ changeId: b.changes[0], changeIds: allChangeIds, exists: existsSync, branchPathOf, repoBase: batchRepoBase });
     const laneArgs = batchLaneArgs(b, { harness, wt, slug, fleetTag: Date.now().toString(36).slice(-5) });
-    ensureLaneWorktree({ changeId: b.changes[0], wt });
+    ensureLaneWorktree({ changeId: b.changes[0], wt, repoBase: batchRepoBase });
     spawnLane({ laneArgs, wt, slug, label: `batch ${b.changes.join(",")} (${b.harness})` });
   }
   return 0;

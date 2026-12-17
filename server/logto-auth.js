@@ -207,11 +207,88 @@ export async function createLogtoAuth(config, { fetchImpl = fetch } = {}) {
   const attempts = Number(config.LOGTO_DISCOVERY_ATTEMPTS || 5);
   const backoffMs = Number(config.LOGTO_DISCOVERY_BACKOFF_MS || 1000);
   const retryOpts = { attempts: Number.isFinite(attempts) && attempts > 0 ? attempts : 5, backoffMs: Number.isFinite(backoffMs) && backoffMs >= 0 ? backoffMs : 1000 };
-  const discovery = await fetchJsonWithRetry(fetchImpl, discoveryUrl, undefined, retryOpts);
-  if (!discovery.authorization_endpoint || !discovery.token_endpoint || !discovery.jwks_uri) {
-    throw new Error("Logto OIDC discovery response is incomplete");
+  // Degraded boot (platform-idp-degraded-boot): a long IdP outage must not take
+  // the whole platform down. The OLD behaviour here was fatal by construction —
+  // fetchJsonWithRetry exhausted (≈31s) → throw → process exit → kubelet
+  // CrashLoop, and every NON-login face (projects, the tide board, knowledge,
+  // the MCP proxy) died with the login face (live 2026-12-17: a ~20min
+  // auth.finddatatech.cloud 500 502'd platform.finddatatech.cloud for the whole
+  // window). Now: a TRANSIENT discovery/jwks failure at boot flips the identity
+  // face to `degraded`, the server still listens, login routes answer 503 naming
+  // idp_unreachable, and discovery is retried in the background — recovering to
+  // ok in-process, no pod restart. A SEMANTIC failure (bad config, incomplete
+  // discovery, a non-retryable 4xx) still throws so a real misconfiguration
+  // stays loud instead of becoming a silent login-less deployment.
+  let discovery = null;
+  let jwks = null;
+  let degraded = false;
+  let degradedReason = null;
+  const rawRetryInterval = Number(config.LOGTO_RETRY_INTERVAL_MS);
+  const retryIntervalMs = Number.isFinite(rawRetryInterval) && rawRetryInterval > 0 ? rawRetryInterval : 60_000;
+
+  // One discovery+jwks round-trip. Never throws: it returns { ok }, or
+  // { ok:false, semantic:true, error } for a failure that will not self-heal,
+  // or { ok:false } (degraded=true) for a transient IdP failure.
+  async function attemptBootstrap() {
+    try {
+      const d = await fetchJsonWithRetry(fetchImpl, discoveryUrl, undefined, retryOpts);
+      if (!d.authorization_endpoint || !d.token_endpoint || !d.jwks_uri) {
+        throw new Error("Logto OIDC discovery response is incomplete");
+      }
+      const j = await fetchJsonWithRetry(fetchImpl, d.jwks_uri, undefined, retryOpts);
+      discovery = d;
+      jwks = j;
+      degraded = false;
+      degradedReason = null;
+      return { ok: true };
+    } catch (err) {
+      if (!retryable(err)) return { ok: false, semantic: true, error: err };
+      degraded = true;
+      degradedReason = err?.message || String(err);
+      return { ok: false };
+    }
   }
-  const jwks = await fetchJsonWithRetry(fetchImpl, discovery.jwks_uri, undefined, retryOpts);
+
+  // Background retry tick (platform-idp-degraded-boot item 2). Stops on success,
+  // stops on a semantic error (it will not self-heal and looping buries the log),
+  // keeps looping on a transient error. unref'd so it never blocks process exit.
+  let retryTimer = null;
+  function scheduleRetry() {
+    if (!degraded) return;
+    retryTimer = setTimeout(async () => {
+      if (!degraded) return;
+      const r = await attemptBootstrap();
+      if (r.ok) {
+        console.log("[auth] Logto discovery recovered; identity face is ok");
+        return;
+      }
+      if (r.semantic) {
+        console.error(`[auth] Logto discovery semantic error; identity stays degraded, retry stopped: ${r.error?.message || r.error}`);
+        return;
+      }
+      if (degraded) scheduleRetry();
+    }, retryIntervalMs);
+    retryTimer.unref?.();
+  }
+
+  // Public retry seam (tests + operator-triggered refresh): returns whether the
+  // identity face is ok after the attempt. Transient failures stay degraded; a
+  // semantic error is surfaced so a misconfig does not masquerade as an outage.
+  async function retryDiscovery() {
+    const r = await attemptBootstrap();
+    if (r.ok) console.log("[auth] Logto discovery recovered; identity face is ok");
+    if (r.semantic) throw r.error;
+    return r.ok;
+  }
+
+  const first = await attemptBootstrap();
+  if (!first.ok) {
+    if (first.semantic) throw first.error;
+    console.warn(
+      `[auth] Logto discovery unavailable at boot; starting in degraded identity mode (reason: ${degradedReason}); non-login routes served, login routes answer 503 idp_unreachable, discovery retried every ${retryIntervalMs}ms`,
+    );
+    scheduleRetry();
+  }
   const sessionSecret = await config.resolveSessionSecret();
   const ttlMs = Math.max(1, Number(config.SESSION_TTL_HRS || 24)) * 60 * 60 * 1000;
   // Absolute lifetime: sliding renewal may never take a session past this.
@@ -252,6 +329,10 @@ export async function createLogtoAuth(config, { fetchImpl = fetch } = {}) {
   }
 
   async function login(req, res) {
+    // Degraded boot: no discovery, so no authorization_endpoint to redirect to.
+    // Answer 503 naming the cause rather than throwing (the handler would crash
+    // on `new URL(undefined)`) or silently redirecting to a dead IdP.
+    if (degraded) return res.status(503).json({ error: "idp_unreachable", reason: "idp_unreachable" });
     const state = base64url(randomBytes(24));
     const nonce = base64url(randomBytes(24));
     const codeVerifier = publicClient ? base64url(randomBytes(32)) : null;
@@ -275,6 +356,10 @@ export async function createLogtoAuth(config, { fetchImpl = fetch } = {}) {
   }
 
   async function callback(req, res) {
+    // Degraded boot: token exchange and JWKS verification both need discovery,
+    // which is absent — answer 503 idp_unreachable instead of crashing on a
+    // null discovery or failing the JWKS check with an unhelpful token error.
+    if (degraded) return res.status(503).json({ error: "idp_unreachable", reason: "idp_unreachable" });
     const cookies = parseCookies(req.headers.cookie);
     const statePayload = cookies[STATE_COOKIE] ? verifySignedCookie(cookies[STATE_COOKIE], sessionSecret) : null;
     res.append("Set-Cookie", clearCookie(STATE_COOKIE, secureCookie(req)));
@@ -329,7 +414,10 @@ export async function createLogtoAuth(config, { fetchImpl = fetch } = {}) {
     const user = sessionFromCookie(req.headers.cookie);
     if (user?.email) revokedAt.set(user.email, Math.floor(Date.now() / 1000));
     res.append("Set-Cookie", clearCookie(SESSION_COOKIE, secureCookie(req)));
-    if (!endSessionEnabled || !discovery.end_session_endpoint) return res.redirect("/");
+    // Degraded boot (or end-session off / endpoint absent): the session cookie is
+    // already revoked above; skip the IdP end-session redirect (no discovery to
+    // build it from) and just return home.
+    if (degraded || !endSessionEnabled || !discovery?.end_session_endpoint) return res.redirect("/");
     const url = new URL(discovery.end_session_endpoint);
     // Logto honors post_logout_redirect_uri only when the request names the
     // client: without client_id the flow dead-ends on its sign-out success
@@ -354,8 +442,25 @@ export async function createLogtoAuth(config, { fetchImpl = fetch } = {}) {
       slideCookie(req, res, user);
       return user;
     },
-    discovery,
+    // Live view: after an in-process recovery the caller sees the new discovery,
+    // not the null captured at a degraded boot. Getter (not a value) so it tracks
+    // the closure reassignment made by attemptBootstrap.
+    get discovery() { return discovery; },
+    // Identity face state for /api/health (platform-idp-degraded-boot item 3).
+    identityState() { return degraded ? "degraded" : "ok"; },
+    identityReason() { return degradedReason; },
+    retryDiscovery,
   };
 }
 
-export { mapGroups, verifyIdToken };
+// /api/health identity slice (platform-idp-degraded-boot item 3 / spec scenario
+// "boot during an IdP outage": health.identity=degraded). Pure so the response
+// SHAPE the edge probes is pinned by tests, not by an inline literal in server.js.
+// `ok` when auth is off (no logtoAuth at all — no IdP dependency to degrade).
+function healthIdentity(auth) {
+  const identity = auth?.identityState?.() ?? "ok";
+  if (identity !== "degraded") return { identity };
+  return { identity, identityReason: auth?.identityReason?.() ?? "idp_unreachable" };
+}
+
+export { healthIdentity, mapGroups, verifyIdToken };

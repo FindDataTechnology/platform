@@ -33,7 +33,7 @@ import { initRegistryBridge, stopRegistryBridge, getMarketEntries, refreshRegist
 import { resolveBundleSafe } from "./bundle-manifest.js";
 import { createAppContext } from "./server/context.js";
 import { registerAuth, normalizeAuthPath, FLEET_BRIDGE_PATHS, internalBridgeEmail } from "./server/auth.js";
-import { createLogtoAuth } from "./server/logto-auth.js";
+import { createLogtoAuth, healthIdentity } from "./server/logto-auth.js";
 import { resolveSessionSecret } from "./server/session.js";
 import { createMpAuth } from "./gateway/mp-auth.js";
 import { createAppAuth } from "./gateway/app-auth.js";
@@ -274,6 +274,9 @@ const ctx = createAppContext({
   LOGTO_CLIENT_TYPE: process.env.LOGTO_CLIENT_TYPE || "confidential",
   LOGTO_END_SESSION: process.env.LOGTO_END_SESSION || "false",
   SESSION_TTL_HRS: process.env.SESSION_TTL_HRS || "24",
+  // Degraded-boot discovery retry cadence (platform-idp-degraded-boot item 2).
+  // Empty → the logto-auth default (60s); set it to retime the hot-switch poll.
+  LOGTO_RETRY_INTERVAL_MS: process.env.LOGTO_RETRY_INTERVAL_MS || "",
   resolveSessionSecret: () => resolveSessionSecret({ env: process.env }),
   LLM_API_KEY: process.env.LLM_API_KEY?.trim(),
   // Unset stays null: supervisor must not hand the child a third-party default
@@ -368,6 +371,14 @@ ctx.appAuth = createAppAuth({
 });
 ctx.logtoAuth = await createLogtoAuth(ctx);
 ctx.logtoAuth?.register(app);
+// Identity face health (platform-idp-degraded-boot item 3): a degraded boot no
+// longer 502s the whole site, so edge and monitors need to tell "platform dead"
+// from "login only down". Read-only, never a 503 itself — the process IS up in
+// both states; only `identity` distinguishes them. `ok` when auth is off (no
+// IdP dependency to degrade).
+app.get("/api/health", (_req, res) => {
+  res.status(200).json({ ok: true, ...healthIdentity(ctx.logtoAuth) });
+});
 registerAuth(ctx);
 
 // Route registration. Order is semantic: app /api routes first, then the

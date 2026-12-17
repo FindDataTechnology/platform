@@ -125,6 +125,29 @@ Logto 控制台需要注册两个应用，并启用 organizations / organization
 
 ---
 
+## 机制一览
+
+六项运行机制让「完成」始终绑在真实证据上；每个机制名都能在代码或 `openspec/changes/` 下的对应 change 中 grep 到锚点。
+
+| 机制 | 做什么 | 落在哪 |
+|---|---|---|
+| `ci-tiered-plan` | 把真实 `git diff` 映射成 CI 分档计划——`docs` / `data` / `code`：纯数据改动不再触发全量单测与 e2e；diff 算不出来时 fail-closed 到 `code`。 | `scripts/ci-tiered-plan.mjs`、`lib/ci-path-tier.js` |
+| `verify-evidence` | 命中 UI 面（`web/**`、`facet/web/**`、`.caddy` 路由）的 change 必须带一条 `browser-steps` 判据且 steps 含 `screenshot: true` 或 `record: true`，否则验收闸判红并点名 UI 文件。 | `lib/verify-evidence.js`（`requiresVisualEvidence`） |
+| `dispatch-ladder` | 把派发失败归成七族（`env_death`、`capability`、`model_loop`、`bad_card`、`stale_worktree`、`budget_refusal`、`all_exhausted`），每族一条有序阶梯，末级一律具名交人（`dispatch_exhausted`）；`TIDE_DISPATCH_LADDER=0` 回到旧路径。 | `lib/dispatch-ladder.js` |
+| `preserve-card-priority` | 卡重建（requeue、`--force-redo`、重新注册）时继承该 change 操作者设过的 priority，而不是静默清零；`tide prioritize` 仍是唯一写入口。 | `openspec/changes/preserve-card-priority-on-recreate/`、`lib/wave-ledger.js`（`createTask`） |
+| `fix-inflight-guard` | in-flight guard 对匹配到的 runner 进程复核活性：无活子进程且采样窗内 CPU 不增长即判僵尸——只告警、不再当 in-flight，也不由 drive 杀进程。 | `scripts/tide-drive.mjs`（`isZombieRunner`） |
+| `orphan` | rescue 必须原子：捞进来的测试要连同它 import 的实现一起落地；`fix-incomplete-rescue-orphan-tests` 加静态 import 检查，缺导出即红并点名，不让孤儿测试永久红 CI。 | `openspec/changes/fix-incomplete-rescue-orphan-tests/`、`scripts/tide-rescue-lane-files.mjs` |
+
+### 机制相关命令
+
+| 命令 | 作用 |
+|---|---|
+| `tide drive [--dry-run] [--json] [--limit N] [--steward] [--min-ready N]` | 读台账做一轮派发（lane 内按卡做 harness 分档）。 |
+| `tide prioritize <taskId\|--change changeId> [--level N] [--reason "..."]` | 给卡或整个 change 设操作者优先级（`>0` 加急、`0` 正常、`<0` 延后）。 |
+| `node scripts/ci-tiered-plan.mjs --base <rev> --head <rev>` | 对真实 diff 输出 CI 分档计划 JSON（`--self-check` 不依赖 git）。 |
+
+---
+
 ## 如何添加 MCP 服务器
 
 无需改代码，编辑 `mcp.json`（复制 `mcp.example.json` 创建）：

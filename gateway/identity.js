@@ -39,6 +39,11 @@ export async function createIdentity({ dataRoot, env = process.env } = {}) {
     LOGTO_CLIENT_TYPE: env.LOGTO_CLIENT_TYPE || "confidential",
     LOGTO_END_SESSION: env.LOGTO_END_SESSION || "false",
     SESSION_TTL_HRS: env.SESSION_TTL_HRS || "24",
+    // Degraded boot (platform-idp-degraded-boot): the gateway is the sole Logto
+    // client, so a long IdP outage that used to crash this process now degrades
+    // it — login routes 503, every other gateway route serves, and discovery is
+    // retried in-process. Cadence overridable via env.
+    LOGTO_RETRY_INTERVAL_MS: env.LOGTO_RETRY_INTERVAL_MS || "",
     PAAS_BASE_URL: env.PAAS_BASE_URL || "",
     resolveSessionSecret: () => resolveSessionSecret({ env }),
   });

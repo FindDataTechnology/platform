@@ -1,0 +1,122 @@
+# 产品蓝图：wanxing-runtime（萬星 · 运行时与连接器 · 能力面）
+#
+# 依据（写文件前逐条复核，2026-12-14）：
+# - site-plaza/capability-domains.json `wanxing-runtime`：cluster=run、
+#   entry=https://wanxing.finddatatech.cloud/、summary「把集群上线运行：驻留、门面、
+#   按量计费，连到外部工具与服务」、boundary「负责运行，不负责素材发布与市场分发」
+# - 与 domains.json 的 wanxing（萬星产品面：agent 变可调用服务的目录）分工：产品面
+#   是目录与发现；本能力面是运行时底座（驻留/门面/计费/连接器）
+# - 工作区证据：fd-wanxing 仓（standalone Constellation repo，README 记载同款跨线
+#   HTTP 契约纪律）
+#
+# 注册状态：不在 web/public/domains.json（12 个能力面之一），注册留人裁决。
+schema: product-blueprint/v1
+version: 2
+updated: 2026-12-14
+
+vision: >-
+  把集群上线：驻留不睡、门面可调、用量按次计，外部工具经连接器接进来。
+
+problem: >-
+  agent 服务上线要自己处理驻留（空闲不退出）、门面（对外一个稳定入口）、鉴权、
+  按量计费、以及连到外部工具与服务的连接器——这些是重复且易错的基础设施。
+
+outcomes:
+  - id: O1
+    text: 驻留：服务在线且空闲不下线（或按策略休眠可唤醒）
+  - id: O2
+    text: 门面：一个稳定入口，鉴权与路由由门面处理
+  - id: O3
+    text: 按量计费：调用量与计费归属可查
+  - id: O4
+    text: 连接器：外部工具与服务经稳定 HTTP 契约接入，可重指向
+
+roles:
+  - id: r-provider
+    name: 服务提供方
+    wants: 把 agent 服务上线，驻留/门面/计费不用自己搭
+  - id: r-caller
+    name: 调用方
+    wants: 一个稳定入口调用服务，按量付费
+  - id: r-operator
+    name: 运维
+    wants: 服务状态、用量、连接器健康可观察
+
+out_of_scope:
+  - 不负责素材发布与市场分发（capability boundary；那是 facet 市场面）
+  - 不做集群级的团队编排（归 yizuo-cluster）
+  - 不提供免费无限调用：按量计费是能力面的一部分
+
+uses:
+  components:
+    - DataTable
+    - KPIRow
+
+user_stories:
+  - id: us-wxr-serve-with-facade
+    title: 上线即驻留，一个稳定门面
+    as_a: 服务提供方
+    i_want: 部署后服务驻留在线，对外只有一个稳定入口
+    so_that: 调用方不用追后端实例地址
+    status: ready
+    roles: [r-provider, r-caller]
+    domains: []
+    acceptance:
+      - id: A1
+        given: 一个已部署的 agent 服务
+        when: 经门面地址调用
+        then: 请求被路由到实例并返回；门面地址在实例重调度后仍有效
+      - id: A2
+        given: 服务实例全部下线
+        when: 经门面调用
+        then: 明确返回不可用，不挂起或返回伪造成功
+
+    links:
+      changes:
+        - wanxing-runtime-story-evidence
+  - id: us-wxr-metered
+    title: 用量按次可查，归属跟凭据
+    as_a: 调用方
+    i_want: 每次调用有计量，账单可对
+    so_that: 付费按实际用量，不糊涂账
+    status: ready
+    roles: [r-caller, r-operator]
+    domains: []
+    acceptance:
+      - id: A1
+        given: N 次经门面的调用
+        when: 查用量
+        then: 计量数与调用次数一致，且归属到调用凭据
+      - id: A2
+        given: 一次被门面拒绝的调用（鉴权失败）
+        when: 查用量
+        then: 该调用不计费
+
+    links:
+      changes:
+        - wanxing-runtime-story-evidence
+  - id: us-wxr-connectors
+    title: 外部工具经连接器接入，可重指向
+    as_a: 运维
+    i_want: 外部工具与服务经 HTTP 契约接入，端点可换而不改调用方
+    so_that: 换上游不牵动服务本体
+    status: ready
+    roles: [r-operator]
+    domains: []
+    acceptance:
+      - id: A1
+        given: 一个连接外部工具的连接器
+        when: 把上游端点换到另一个实例（改配置）
+        then: 服务调用方无感，调用仍成功
+      - id: A2
+        given: 连接器上游不可达
+        when: 服务调用该工具
+        then: 返回明确的连接器错误并记录，不静默降级为空结果
+
+history:
+  - version: 2
+    date: '2026-12-17'
+    note: 两条故事挂 wanxing-runtime-story-evidence（4 场景：门面/计量/不计费语义）；connectors 除名（无连接器锚）。
+  - version: 1
+    date: 2026-12-14
+    note: 首版：capability-domains wanxing-runtime 面首份蓝图（12 未注册面之一）。证据锚 capability-domains.json、fd-wanxing 跨线 HTTP 契约纪律。
