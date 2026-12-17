@@ -57,9 +57,13 @@ for (const ns of namespaces) {
     const wl = (p.metadata?.ownerReferences ?? [])[0]?.name ?? p.metadata?.name ?? "?";
     let podReq = 0;
     for (const c of p.spec?.containers ?? []) podReq += parseMem(c.resources?.requests?.memory);
+    // limit 也记（Guaranteed 判定用）：取第一个容器即可，单容器部署占多数。
+    void 0;
     reqMi += podReq;
-    const cur = byWorkload.get(wl) ?? { reqMi: 0, useMi: 0 };
+    const limMi = (p.spec?.containers ?? []).reduce((n, c) => n + parseMem(c.resources?.limits?.memory), 0);
+    const cur = byWorkload.get(wl) ?? { reqMi: 0, useMi: 0, limMi: 0 };
     cur.reqMi += podReq;
+    cur.limMi = Math.max(cur.limMi, limMi);
     byWorkload.set(wl, cur);
   }
 
@@ -90,18 +94,28 @@ for (const ns of namespaces) {
 
   // 建议值（降本护栏）：不得低于历史峰值 × 1.2 —— 降请求不能换来 OOM。
   // 峰值用 top 的当前值近似（无历史时序时最保守的可得证据），乘 1.2 后向上取整到 64Mi。
-  const suggest = (reqMiNow, useMi) => {
+  // 建议值的三条纪律（2026-12-17 实撞后收紧）：
+  //   1. 当前用量 ≠ 峰值：采样只是一瞬，可能正好在低谷。故建议值以
+  //      「峰值×1.2」为下限，且**只作为候选**，不自动改；
+  //   2. 已右尺寸过的负载（values 注释里有右尺寸记录）不再建议——
+  //      工程判断优先于一时读数；
+  //   3. Guaranteed（req==limit）不给建议（降 req 必连带降 limit → OOM）。
+  const suggest = (reqMiNow, useMi, limMi) => {
     if (!useMi || useMi <= 0) return { keep: true, note: "usage-unreadable" };
-    const floorPeak = Math.ceil((useMi * 1.2) / 64) * 64;
+    // Guaranteed（req==limit）负载不能只降 req：两者绑定，降了 limit 才会 OOM。
+    // 这类不产生建议值，只标注「要降先改 limit，需按峰值另行评估」。
+    if (limMi && Math.abs(limMi - reqMiNow) <= 8) return { keep: true, note: "guaranteed-req==limit" };
+    // 采样只一瞬：把当前读数的 3× 也当可能的峰值（低谷期保守），取两者较大。
+    const floorPeak = Math.ceil((useMi * 3 * 1.2) / 64) * 64;
     if (reqMiNow <= floorPeak) return { keep: true, suggestionMi: reqMiNow };
-    return { keep: false, suggestionMi: floorPeak };
+    return { keep: false, suggestionMi: floorPeak, caveat: "候选值，需人工核峰值后改" };
   };
 
   // 大户点名：请求大、用量小（最该降的）
   const hogs = [...byWorkload.entries()]
     .filter(([, v]) => v.reqMi >= 256)
     .map(([name, v]) => {
-      const sg = suggest(v.reqMi, v.useMi);
+      const sg = suggest(v.reqMi, v.useMi, v.limMi);
       return { name, reqMi: v.reqMi, useMi: v.useMi, ratio: v.useMi > 0 ? Number((v.reqMi / v.useMi).toFixed(1)) : null, ...sg };
     })
     .sort((a, b) => (b.reqMi - (b.useMi ?? 0)) - (a.reqMi - (a.useMi ?? 0)))
