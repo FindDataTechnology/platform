@@ -9,6 +9,9 @@ import { createExternalSourceRegistry, requestedPageSize } from "../../external-
 import { createCuratedAdapters } from "../../lib/curated-sources.js";
 import { previewInstall, performInstall, previewUpdate, performUpdate } from "../../external-install.js";
 import { previewUpload, performUpload, seedUpload } from "../../skill-package-upload.js";
+import { fetchMarketManifest, fetchMarketDetail } from "../pack-manifest-source.js";
+import { validatePackManifest } from "../../lib/pack-manifest.js";
+import { planDashboardAssets, dashboardDisclosure } from "../../lib/pack-dashboard-spec.js";
 import { resolveLocale } from "../../lib/pack-locale.js";
 import { projectAnnotation } from "../../lib/supply-annotations.js";
 import { getRepoSkillAnnotation } from "../../lib/market-annotations.js";
@@ -48,6 +51,59 @@ function redactMcpCredential(server) {
     redacted[k] = AUTH_HEADER_KEYS.has(String(k).toLowerCase()) ? MASK : v;
   }
   return { ...row, config: { ...config, headers: redacted }, credentialShape };
+}
+
+// ── Account-scoped pack installs (account-scoped-pack-install 2.1) ─────────
+//
+// The install is a property of the ACCOUNT (pack_installs account layer), not
+// of the process: writing the owner row is the install — the materialized trees
+// are a cache replayed from these rows by rematerializeInstalledPacks (1.2).
+// The global `installed_packs` layer is the image-shipped builtin projection and
+// is never touched from here, so installing for A can never make the pack appear
+// for B. Exported because the admin surrogate face (server/routes/admin.js)
+// installs through the same rule instead of a second copy of it.
+
+export function accountPackReport(manifest) {
+  const report = {
+    skills: (manifest.skills ?? []).map((s) => ({ name: s.name, status: "declared" })),
+    mcpServers: (manifest.mcpServers ?? []).map((m) => ({ name: m.registryName, status: "declared" })),
+  };
+  if (manifest.dashboard) {
+    const plan = planDashboardAssets(manifest.dashboard);
+    if (!plan.ok) {
+      throw Object.assign(new Error("Invalid dashboard declaration"), { status: 400, code: "dashboard_plan_invalid", details: plan.errors });
+    }
+    report.dashboard = dashboardDisclosure(plan);
+  }
+  return report;
+}
+
+export function accountPackInstall({ db, packId, ownerId, version, manifest, force = false }) {
+  const errors = validatePackManifest(manifest);
+  if (errors.length > 0) {
+    throw Object.assign(new Error("Invalid manifest"), { status: 400, details: errors });
+  }
+  const ver = Number(version);
+  const existing = db.getPackInstall(packId, ownerId);
+  // Same downgrade rule as the global path (pack-store.installPack): an older
+  // version would drop rows only the newer one declared, so refuse without force.
+  if (existing && !force && ver < Number(existing.version)) {
+    throw Object.assign(
+      new Error(`Cannot downgrade pack '${packId}' from v${existing.version} to v${ver}; pass force to override`),
+      { status: 409, code: "pack-downgrade-refused" },
+    );
+  }
+  const report = accountPackReport(manifest);
+  const installed = db.upsertPackInstall({
+    packId,
+    ownerId,
+    name: manifest.name,
+    version: ver,
+    manifest,
+    report,
+    source: "market",
+  });
+  return { installed, report };
 }
 
 export function registerExtensionRoutes(ctx) {
@@ -841,5 +897,100 @@ export function registerExtensionRoutes(ctx) {
     } catch (err) {
       res.status(externalErrorStatus(err)).json({ error: `Update failed: ${err.message}`, code: err.code ?? null });
     }
+  });
+
+  // ── Account-scoped pack installs (account-scoped-pack-install 2.1) ────────
+  //
+  // The identity-scoped write face the change exists for: install / upgrade /
+  // uninstall an owner row in `pack_installs`. The owner comes from the SAME
+  // identity source the market purchase face uses (req.user; auth off = the
+  // machine owner, exactly like every credential route's `ownerKey`). The
+  // global `installed_packs` layer is the image-shipped builtin projection and
+  // is never written here — which is why an install for A can never appear in
+  // B's list. Materializing the bytes is rematerializeInstalledPacks' job
+  // (1.2): the row is the durable fact, the disk is its cache.
+  //
+  // No identity ⇒ 401 (the negative the change names: a process-level install
+  // without an identity is only the builtin path, which stays on
+  // /api/mypacks and never reaches this route).
+  const packOwner = (req, res) => {
+    const owner = ownerKey(req.user?.email ?? null);
+    if (ctx.authEnabled && !req.user?.email) {
+      res.status(401).json({ error: "Authentication required" });
+      return null;
+    }
+    return owner;
+  };
+
+  app.get("/api/extensions/packs", (req, res) => {
+    if (!db.isDbReady()) {
+      return res.status(503).json({ error: "Extensions management is disabled (database unavailable)" });
+    }
+    const owner = packOwner(req, res);
+    if (!owner) return;
+    res.json({ packs: db.listEffectiveInstalledPacks(owner) });
+  });
+
+  app.post("/api/extensions/packs/install", async (req, res) => {
+    if (!db.isDbReady()) {
+      return res.status(503).json({ error: "Extensions management is disabled (database unavailable)" });
+    }
+    const owner = packOwner(req, res);
+    if (!owner) return;
+    const { packId, version, manifest: bodyManifest, force } = req.body || {};
+    if (!packId || (bodyManifest === undefined && (version === undefined || version === null || !Number.isInteger(Number(version))))) {
+      return res.status(400).json({ error: "packId and version (or a manifest) are required" });
+    }
+    let manifest = bodyManifest ?? null;
+    const viewer = req.user ?? { email: ctx.cellUserEmail || "owner@local", groups: [] };
+    // Purchase gate, same semantics as /api/mypacks/install (market-purchase-
+    // gate-fail-open): paid content is not installable for an account that has
+    // not bought it, and an unreachable market must not be read as "bought".
+    // The code is the twin there; the two faces must move together.
+    try {
+      const detail = await fetchMarketDetail({ packId, viewer, localMarket: ctx.localPackMarket ?? null });
+      if (detail?.pricing && !detail.purchased) {
+        return res.status(402).json({
+          error: "This pack is not in your purchases — buy it on the market first",
+          code: "market-purchase-required",
+        });
+      }
+    } catch (e) {
+      if (e?.status === 404) {
+        if (!manifest) return res.status(404).json({ error: "Pack version not found" });
+      } else {
+        return res.status(e?.status || 502).json({
+          error: `pack marketplace unavailable — cannot verify purchase: ${e?.message || e}`,
+          code: "market-unavailable",
+        });
+      }
+    }
+    try {
+      if (!manifest) {
+        manifest = await fetchMarketManifest({ packId, version, viewer, localMarket: ctx.localPackMarket ?? null });
+      }
+      const { installed, report } = accountPackInstall({ db, packId, ownerId: owner, version, manifest, force: force === true });
+      broadcast({ type: "extensions_changed", resource: "pack", action: "installed", name: packId });
+      res.json({ installed, report });
+    } catch (err) {
+      res.status(err?.status || 500).json({
+        error: err.message || "install failed",
+        ...(err.code ? { code: err.code } : {}),
+        ...(err.details ? { details: err.details } : {}),
+      });
+    }
+  });
+
+  app.delete("/api/extensions/packs/:packId", (req, res) => {
+    if (!db.isDbReady()) {
+      return res.status(503).json({ error: "Extensions management is disabled (database unavailable)" });
+    }
+    const owner = packOwner(req, res);
+    if (!owner) return;
+    const removed = db.deletePackInstall(req.params.packId, owner);
+    if (removed) {
+      broadcast({ type: "extensions_changed", resource: "pack", action: "removed", name: req.params.packId });
+    }
+    res.status(removed ? 200 : 404).json({ removed });
   });
 }
