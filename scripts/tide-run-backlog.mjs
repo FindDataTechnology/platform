@@ -3582,7 +3582,10 @@ for (const change of changeList) {
     }
   }
   try {
-    planByChange.set(change, loadTaskPlanFile(planPath, { changeId: change }));
+    // Judge weak criteria against the run's BASE sha in the run repo (not the
+    // orchestrator tree's HEAD): the plan is authored in the main tree, while
+    // the target files' base contents live at `baseSha` in `runCwd`.
+    planByChange.set(change, loadTaskPlanFile(planPath, { changeId: change, repoDir: runCwd, baseRef: baseSha }));
     // judge_file_undeclared etc.: visible at dispatch, never blocking (a fix
     // card one tick away must not wall the change).
     for (const w of planByChange.get(change)?.warnings ?? []) {
