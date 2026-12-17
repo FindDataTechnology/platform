@@ -7,7 +7,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createLogtoAuth } from "./logto-auth.js";
+import { createLogtoAuth, healthIdentity } from "./logto-auth.js";
 import { signSession } from "./session.js";
 
 const SECRET = "test-secret-123456789012345678901234"; // 32+ chars
@@ -179,4 +179,22 @@ test("healthy boot: identityState=ok, discovery present from the start", async (
   const auth = await createLogtoAuth(cfg({ LOGTO_RETRY_INTERVAL_MS: 60000 }), { fetchImpl: makeFetch({ up: true }) });
   assert.equal(auth.identityState(), "ok");
   assert.ok(auth.discovery);
+});
+
+// /api/health slice (spec scenario "boot during an IdP outage": health.identity
+// =degraded). server.js serves `{ ok:true, ...healthIdentity(ctx.logtoAuth) }`.
+test("health slice: degraded boot reports identity=degraded + a named reason", async () => {
+  const auth = await createLogtoAuth(cfg({ LOGTO_RETRY_INTERVAL_MS: 60000 }), { fetchImpl: makeFetch({ up: false }) });
+  const slice = healthIdentity(auth);
+  assert.equal(slice.identity, "degraded");
+  assert.equal(slice.identityReason, "Logto HTTP 500", "reason names the real cause, not a placeholder");
+});
+
+test("health slice: healthy boot reports identity=ok and no reason key", async () => {
+  const auth = await createLogtoAuth(cfg({ LOGTO_RETRY_INTERVAL_MS: 60000 }), { fetchImpl: makeFetch({ up: true }) });
+  assert.deepEqual(healthIdentity(auth), { identity: "ok" });
+});
+
+test("health slice: auth off (no logtoAuth) is ok, not degraded", () => {
+  assert.deepEqual(healthIdentity(null), { identity: "ok" });
 });

@@ -453,4 +453,14 @@ export async function createLogtoAuth(config, { fetchImpl = fetch } = {}) {
   };
 }
 
-export { mapGroups, verifyIdToken };
+// /api/health identity slice (platform-idp-degraded-boot item 3 / spec scenario
+// "boot during an IdP outage": health.identity=degraded). Pure so the response
+// SHAPE the edge probes is pinned by tests, not by an inline literal in server.js.
+// `ok` when auth is off (no logtoAuth at all — no IdP dependency to degrade).
+function healthIdentity(auth) {
+  const identity = auth?.identityState?.() ?? "ok";
+  if (identity !== "degraded") return { identity };
+  return { identity, identityReason: auth?.identityReason?.() ?? "idp_unreachable" };
+}
+
+export { healthIdentity, mapGroups, verifyIdToken };

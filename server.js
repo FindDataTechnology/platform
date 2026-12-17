@@ -33,7 +33,7 @@ import { initRegistryBridge, stopRegistryBridge, getMarketEntries, refreshRegist
 import { resolveBundleSafe } from "./bundle-manifest.js";
 import { createAppContext } from "./server/context.js";
 import { registerAuth, normalizeAuthPath, FLEET_BRIDGE_PATHS, internalBridgeEmail } from "./server/auth.js";
-import { createLogtoAuth } from "./server/logto-auth.js";
+import { createLogtoAuth, healthIdentity } from "./server/logto-auth.js";
 import { resolveSessionSecret } from "./server/session.js";
 import { createMpAuth } from "./gateway/mp-auth.js";
 import { createAppAuth } from "./gateway/app-auth.js";
@@ -377,12 +377,7 @@ ctx.logtoAuth?.register(app);
 // both states; only `identity` distinguishes them. `ok` when auth is off (no
 // IdP dependency to degrade).
 app.get("/api/health", (_req, res) => {
-  const identity = ctx.logtoAuth?.identityState?.() ?? "ok";
-  res.status(200).json({
-    ok: true,
-    identity,
-    ...(identity === "degraded" ? { identityReason: ctx.logtoAuth?.identityReason?.() ?? "idp_unreachable" } : {}),
-  });
+  res.status(200).json({ ok: true, ...healthIdentity(ctx.logtoAuth) });
 });
 registerAuth(ctx);
 
