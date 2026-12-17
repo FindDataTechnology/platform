@@ -1,0 +1,151 @@
+{
+ "generatedAt": "2026-12-17",
+ "note": "判据命令指向的文件不存在——这些 change 的 acceptance 永远红，直到要么实现、要么改判据、要么放弃。",
+ "items": [
+  {
+   "change": "account-scoped-pack-install",
+   "missing": [
+    "test/account-pack-install.test.mjs"
+   ]
+  },
+  {
+   "change": "add-acp-turn-watchdog",
+   "missing": [
+    "test/acp-public-facing.test.mjs"
+   ]
+  },
+  {
+   "change": "add-agent-harness-layer",
+   "missing": [
+    "scripts/test-agent-harness-layer.mjs"
+   ]
+  },
+  {
+   "change": "add-collector-repo-gates",
+   "missing": [
+    "scripts/test-collector-gates.mjs"
+   ]
+  },
+  {
+   "change": "add-facet-pack-dashboard-ia",
+   "missing": [
+    "e2e/facet-pack-dashboard-ia.spec.js",
+    "facet/mypacks-routes.test.mjs",
+    "test/facet-pack-dashboard-ia.test.mjs"
+   ]
+  },
+  {
+   "change": "add-findings-capture-loop",
+   "missing": [
+    "scripts/test-findings-suggestions.mjs"
+   ]
+  },
+  {
+   "change": "add-skill-prompt-budget",
+   "missing": [
+    "scripts/test-skill-prompt-budget.mjs"
+   ]
+  },
+  {
+   "change": "add-tide-norm-injection",
+   "missing": [
+    "scripts/check-tide-norm-drift.mjs",
+    "scripts/test-check-tide-norm-drift.mjs"
+   ]
+  },
+  {
+   "change": "facet-own-repo",
+   "missing": [
+    "facet/contents/facet/index.js"
+   ]
+  },
+  {
+   "change": "fix-wave-open-leak",
+   "missing": [
+    "lib/wave-ledger.test.mjs"
+   ]
+  },
+  {
+   "change": "knowledge-standalone-deploy",
+   "missing": [
+    "server/routes/knowledge.test.mjs"
+   ]
+  },
+  {
+   "change": "preserve-card-priority-on-recreate",
+   "missing": [
+    "lib/wave-ledger.test.mjs"
+   ]
+  },
+  {
+   "change": "tide-blueprint-created-from-git",
+   "missing": [
+    "scripts/backfill-change-created.mjs"
+   ]
+  },
+  {
+   "change": "tide-ci-snapshot-tiering",
+   "missing": [
+    "scripts/test-tide-ci-reader-tiering.mjs"
+   ]
+  },
+  {
+   "change": "tide-convergence-corrective",
+   "missing": [
+    "server/tide-task-card.test.js"
+   ]
+  },
+  {
+   "change": "tide-dispatch-resilience",
+   "missing": [
+    "facet/dispatch-health-routes.test.mjs"
+   ]
+  },
+  {
+   "change": "tide-env-gated-ids-coherent",
+   "missing": [
+    "scripts/test-tide-run-backlog-plan.mjs"
+   ]
+  },
+  {
+   "change": "tide-offer-claim-window",
+   "missing": [
+    "scripts/test-tide-offer-claim-window.mjs"
+   ]
+  },
+  {
+   "change": "tide-plan-judge-synthesis",
+   "missing": [
+    "test/tide-plan-judge-synthesis.test.mjs"
+   ]
+  },
+  {
+   "change": "tide-regate-block-transition",
+   "missing": [
+    "scripts/test-tide-regate-block-transition.mjs"
+   ]
+  },
+  {
+   "change": "tide-session-budget-reap",
+   "missing": [
+    "scripts/test-tide-session-reap.mjs",
+    "scripts/tide-session-reap.mjs"
+   ]
+  },
+  {
+   "change": "tide-story-exemption-gate",
+   "missing": [
+    "scripts/test-story-exemption-refusal.mjs",
+    "scripts/test-tide-blueprint-audit-strict.mjs"
+   ]
+  },
+  {
+   "change": "tide-subscribe-archive-notes-tests",
+   "missing": [
+    "scripts/test-archive-sweep-gate.mjs",
+    "scripts/test-tide-watch-cursor.mjs",
+    "scripts/test-verify-notes-hygiene.mjs"
+   ]
+  }
+ ]
+}
