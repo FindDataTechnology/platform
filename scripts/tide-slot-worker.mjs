@@ -75,6 +75,15 @@ function release(key) {
   try { unlinkSync(path.join(CLAIMS, encodeURIComponent(key))); } catch { /* already gone */ }
 }
 
+// 快速失败冷却（2026-12-18 01:45 实证）：坏工作树会让 lane 在 0 秒退出，
+// 下一拍立即重领同一张卡——槽位 15s 一轮空烧，ready 卡永远排不进来
+// （budget-ledger-desync 连烧 40+ 分钟）。同一 key 在 COOLDOWN 内失败过就
+// 跳过并让出槽位；冷却后重试一次，仍未变好就等下一次。
+const FAIL_COOLDOWN_MS = Number(process.env.TIDE_SLOT_FAIL_COOLDOWN_MS || 600_000);
+const failures = new Map(); // key → last failedAt
+const cooling = (key) => Date.now() - (failures.get(key) ?? 0) < FAIL_COOLDOWN_MS;
+
+
 /** branch → worktree path, from git (same lookup drive uses; see its 2026-12-16 note). */
 function branchPathOf() {
   const map = new Map();
@@ -134,14 +143,21 @@ async function main() {
     const claimed = claimedKeys();
     // 先选后领：claimableEntry 只读，真正的原子性在 tryClaim（O_EXCL）
     for (;;) {
-      const pick = claimableEntry(entries, { isClaimed: (k) => claimed.has(k), isInFlight: (c) => inFlight(c) });
+      const pick = claimableEntry(entries, { isClaimed: (k) => claimed.has(k) || cooling(k), isInFlight: (c) => inFlight(c) });
       if (!pick) break;
       const key = planKey(pick);
       if (!tryClaim(key)) { claimed.add(key); continue; }
       console.log(`[slot ${SLOT_ID}] 领到 ${key}（priority=${pick.priority ?? 0}）`);
       try {
         const ms = await runLane(pick);
-        console.log(`[slot ${SLOT_ID}] ${key} 跑完 ${Math.round(ms / 1000)}s — 回来领下一条`);
+        if (ms < 30_000) {
+          // 30 秒内退出=未干成活（真回合 5-40min）。记冷却，避免空烧槽位。
+          failures.set(key, Date.now());
+          console.log(`[slot ${SLOT_ID}] ⚠ ${key} ${Math.round(ms / 1000)}s 快速退出——冷却 ${FAIL_COOLDOWN_MS / 60000}min 后再试`);
+        } else {
+          failures.delete(key);
+          console.log(`[slot ${SLOT_ID}] ${key} 跑完 ${Math.round(ms / 1000)}s — 回来领下一条`);
+        }
       } finally {
         release(key);
       }
