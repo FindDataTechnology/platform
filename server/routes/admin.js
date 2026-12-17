@@ -1,9 +1,11 @@
 // Admin dashboard for Agent Cluster Platform
 
 import { getClusterDatabase } from "./clusters-db.js";
+import { createHash } from "node:crypto";
 import * as db from "../../db.js";
 import { benchStoreView } from "../../lib/bench-store.js";
 import { publicError } from "../../lib/error-redaction.js";
+import { accountPackInstall } from "./extensions.js";
 
 const clusterDb = getClusterDatabase();
 
@@ -168,5 +170,48 @@ export function createAdminRoutes(app) {
     if (!req.user?.isAdmin) return res.status(403).json({ error: "Admin access required" });
     const removed = db.deleteBenchStore(req.params.id);
     res.status(removed ? 200 : 404).json({ removed });
+  });
+
+  // ── Surrogate pack install (account-scoped-pack-install 2.1) ──────────────
+  //
+  // An operator installing a pack FOR an account: the write lands in that
+  // account's owner layer through the same rule the self-serve face uses
+  // (accountPackInstall), and the surrogate act is audited — an install the
+  // user did not perform themselves must be attributable to who did. The
+  // audit row is the action ledger's shape: args digest only, never args.
+  app.post("/api/admin/pack-installs", (req, res) => {
+    if (!req.user?.isAdmin) return res.status(403).json({ error: "Admin access required" });
+    try {
+      const { ownerEmail, packId, version, manifest, force } = req.body ?? {};
+      const owner = db.normalizeIdentityEmail(ownerEmail);
+      if (!owner) return res.status(400).json({ error: "ownerEmail is required" });
+      if (!packId || !manifest || version === undefined || version === null) {
+        return res.status(400).json({ error: "packId, version and manifest are required" });
+      }
+      const { installed, report } = accountPackInstall({ db, packId, ownerId: owner, version, manifest, force: force === true });
+      const now = db.nowIso();
+      try {
+        db.getDb()
+          .prepare(
+            `INSERT INTO action_audit (line, action_id, args_digest, risk, target, impact_text, executor_info, result_summary, created_at)
+             VALUES ('platform', 'pack.install.surrogate', ?, 'write', ?, ?, ?, ?, ?)`,
+          )
+          .run(
+            createHash("sha256").update(JSON.stringify({ owner, packId, version: installed.version })).digest("hex"),
+            owner,
+            `surrogate pack install: ${packId} v${installed.version} for ${owner}`,
+            JSON.stringify({ operator: req.user.email ?? null }),
+            `installed ${packId} v${installed.version} for ${owner}`,
+            now,
+          );
+      } catch (err) {
+        // The audit write must not fake success: the install landed, so the
+        // response says so and names the missing audit rather than rolling it back.
+        return res.status(500).json({ error: `install landed but the audit write failed: ${err.message}`, installed });
+      }
+      res.json({ installed, report });
+    } catch (err) {
+      if (!res.headersSent) res.status(err?.status || 400).json({ error: err.message || "invalid pack install" });
+    }
   });
 }

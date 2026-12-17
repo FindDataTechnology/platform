@@ -270,6 +270,228 @@ test("1.2 an account-layer install row replays the same way (rows come from the 
   }
 });
 
+// ── 2.1 identity-scoped writes ───────────────────────────────────────────────
+// A real express app over the real migrated DB. The three assertions the card
+// names: A's install is invisible to B, a request with no identity is refused,
+// and an admin surrogate install lands an audit event. The durable fact is the
+// owner row; nothing here may write the global installed_packs layer.
+
+const express = (await import("express")).default;
+const { registerExtensionRoutes } = await import("../server/routes/extensions.js");
+const { createAdminRoutes } = await import("../server/routes/admin.js");
+
+const MARKET_VIEW = { getLatest: () => ({ pricing: null, version: 1, manifest: { name: "stub" } }) };
+const quiet = () => {};
+const app = express();
+app.use(express.json());
+app.use((req, _res, next) => {
+  const email = req.headers["x-test-user"];
+  if (email) req.user = { email, groups: [], isAdmin: req.headers["x-test-admin"] === "1" };
+  next();
+});
+const ctxStub = {
+  app,
+  db,
+  authEnabled: true,
+  bundle: { skills: [], permissions: {} },
+  extensionStore: {},
+  skillMaterialize: {},
+  broadcast: quiet,
+  requireMcpManage: () => true,
+  splitPolicy: () => ({ locked: false, permissions: null }),
+  externalSources: { enabled: [], searchAll: async () => [], getEntry: async () => null },
+  localPackMarket: MARKET_VIEW,
+};
+registerExtensionRoutes(ctxStub);
+createAdminRoutes(app);
+const server = app.listen(0);
+await new Promise((r) => server.once("listening", r));
+const base = `http://127.0.0.1:${server.address().port}`;
+test.after(() => server.close());
+
+const acctPack = {
+  name: "Acct-only pack",
+  version: 1,
+  skills: [{ name: "acct-only-skill", description: "owned by the pack", content: "# body\n" }],
+};
+const asA = { "x-test-user": A };
+const asB = { "x-test-user": B };
+
+test("2.1 an install is visible to its owner and to nobody else", async () => {
+  const res = await fetch(`${base}/api/extensions/packs/install`, {
+    method: "POST",
+    headers: { ...asA, "content-type": "application/json" },
+    body: JSON.stringify({ packId: "acct-pack", version: 1, manifest: acctPack }),
+  });
+  assert.equal(res.status, 200, JSON.stringify(await res.clone().json()));
+  const { installed } = await res.json();
+  assert.equal(installed.ownerId, A);
+  assert.equal(installed.ownerKind, "account");
+  // The global layer is NOT written by an account install.
+  assert.equal(db.getInstalledPack("acct-pack"), null, "no process-level row may appear");
+
+  const listA = await (await fetch(`${base}/api/extensions/packs`, { headers: asA })).json();
+  assert.ok(listA.packs.some((p) => p.packId === "acct-pack"), "A sees the pack they installed");
+
+  const listB = await (await fetch(`${base}/api/extensions/packs`, { headers: asB })).json();
+  assert.equal(listB.packs.some((p) => p.packId === "acct-pack"), false, "B must not see A's install");
+});
+
+test("2.1 a request with no identity is refused", async () => {
+  const res = await fetch(`${base}/api/extensions/packs/install`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ packId: "anon-pack", version: 1, manifest: acctPack }),
+  });
+  assert.equal(res.status, 401);
+  assert.equal(db.getPackInstall("anon-pack", "owner@local"), null, "nothing was written for anyone");
+  const list = await fetch(`${base}/api/extensions/packs`);
+  assert.equal(list.status, 401);
+});
+
+test("2.1 uninstall removes only the caller's row", async () => {
+  const byB = await fetch(`${base}/api/extensions/packs/acct-pack`, { method: "DELETE", headers: asB });
+  assert.equal(byB.status, 404, "B cannot uninstall what B does not own");
+  assert.ok(db.getPackInstall("acct-pack", A), "A's row survived B's attempt");
+  const byA = await fetch(`${base}/api/extensions/packs/acct-pack`, { method: "DELETE", headers: asA });
+  assert.equal(byA.status, 200);
+  assert.equal(db.getPackInstall("acct-pack", A), null);
+});
+
+test("2.1 admin surrogate install lands in the target account and writes an audit row", async () => {
+  const C = "carol@example.com";
+  const denied = await fetch(`${base}/api/admin/pack-installs`, {
+    method: "POST",
+    headers: { ...asB, "content-type": "application/json" },
+    body: JSON.stringify({ ownerEmail: C, packId: "surrogate-pack", version: 2, manifest: acctPack }),
+  });
+  assert.equal(denied.status, 403, "non-admin cannot install for someone else");
+
+  const res = await fetch(`${base}/api/admin/pack-installs`, {
+    method: "POST",
+    headers: { ...asB, "x-test-admin": "1", "content-type": "application/json" },
+    body: JSON.stringify({ ownerEmail: C, packId: "surrogate-pack", version: 2, manifest: acctPack }),
+  });
+  assert.equal(res.status, 200, JSON.stringify(await res.clone().json()));
+  assert.equal(db.getPackInstall("surrogate-pack", C).version, 2, "the install is C's property, not the operator's");
+  assert.equal(db.getPackInstall("surrogate-pack", B), null, "the operator's own account was not touched");
+
+  const audit = db
+    .getDb()
+    .prepare("SELECT * FROM action_audit WHERE action_id = 'pack.install.surrogate' AND target = ?")
+    .all(C);
+  assert.equal(audit.length, 1, "the surrogate act is attributable");
+  assert.equal(JSON.parse(audit[0].executor_info).operator, B, "the audit names who performed it");
+  assert.match(audit[0].result_summary, /surrogate-pack v2/);
+  // The audit ledger carries the digest, never a manifest body.
+  assert.equal(audit[0].args_digest.length, 64);
+  assert.equal(audit[0].args_json ?? null, null);
+});
+
+// ── 2.2 session assembly by identity ────────────────────────────────────────
+// The card's three facts: A's session face carries A's pack tools, B's does
+// not (the negative, tested twice — pure derivation and the live roster), and
+// an upgrade re-derives the face without any persisted allowlist.
+
+const { assembleSessionPacks } = await import("../lib/full-mode-tool-scope.js");
+const { attachAgentSession } = await import("../server/agent-session.js");
+
+const asPack = (packId, { tools = ["read"], extra = null, ownerKind = "account" } = {}) => ({
+  packId,
+  ownerKind,
+  manifest: {
+    name: packId,
+    mcpServers: tools ? [{ registryName: "srv-a", allowTools: tools }] : [],
+    ...extra,
+  },
+  report: {},
+});
+
+test("2.2 assembly dedupes by pack id with the account row winning the public layer's", () => {
+  const { packs, packIds, toolFace } = assembleSessionPacks([
+    asPack("shared", { tools: ["from-builtin"], ownerKind: "builtin" }),
+    asPack("shared", { tools: ["from-account"], ownerKind: "account" }),
+    asPack("only-builtin", { tools: ["b"], ownerKind: "builtin" }),
+    { packId: "", manifest: {} }, // no id ⇒ inert, never a scope
+  ]);
+  assert.deepEqual(packIds.sort(), ["only-builtin", "shared"]);
+  assert.equal(packs.find((p) => p.packId === "shared").ownerKind, "account");
+  // The same server declared by both packs unions the two faces — one derived
+  // map, account row's list included verbatim.
+  assert.deepEqual(toolFace["srv-a"].sort(), ["b", "from-account"]);
+});
+
+test("2.2 a full-surface override still lifts the assembly's filter (safety valve intact)", () => {
+  const { toolFace } = assembleSessionPacks([asPack("p1", { tools: ["read"] })], { fullSurfaceServers: ["srv-a"] });
+  assert.equal(toolFace, null, "the user's override must not be defeated by the new assembly read");
+});
+
+// The live seam: the real attachAgentSession roster, the real migrated DB, a
+// stubbed catalog that lists one pack persona — so the ONLY thing deciding
+// visibility is the identity-keyed assembly read.
+{
+  const sessionCtx = { db };
+  attachAgentSession(sessionCtx);
+  const persona = { id: "rp-persona", type: "agent-remote", mode: "chat", name: "RP", packId: "roster-pack" };
+  const fixedCatalog = (agents) => ({ getCatalogFor: () => ({ agents, apps: [] }) });
+  sessionCtx.catalog = fixedCatalog([
+    { id: "local", type: "agent-local", name: "Platform" },
+    persona,
+    { id: "op-remote", type: "agent-remote", mode: "chat", name: "Operator" }, // no packId ⇒ untouched
+  ]);
+
+  test("2.2 A's session face carries A's pack; B's roster and tool face do not (negative, both axes)", () => {
+    db.upsertPackInstall({
+      packId: "roster-pack",
+      ownerId: A,
+      name: "Roster",
+      version: 1,
+      manifest: asPack("roster-pack", { tools: ["read", "write"] }).manifest,
+      report: {},
+    });
+
+    // A: roster shows the pack persona; the assembled tool face names its tools.
+    assert.ok(sessionCtx.switchableAgents({ email: A }).some((a) => a.id === "rp-persona"));
+    const faceA = sessionCtx.sessionPackAssembly(A).toolFace;
+    assert.deepEqual(faceA, { "srv-a": ["read", "write"] }, "A's face is A's pack's declaration");
+
+    // B: same catalog, same process — neither the persona nor the tools appear.
+    assert.equal(sessionCtx.switchableAgents({ email: B }).some((a) => a.id === "rp-persona"), false);
+    assert.equal(sessionCtx.sessionPackAssembly(B).toolFace, null, "B sees no srv-a declaration at all");
+    // The pack-less remote entry passes the identity gate unchanged.
+    assert.ok(sessionCtx.switchableAgents({ email: B }).some((a) => a.id === "op-remote"));
+    // No viewer (auth-off machine owner) keeps the deployment's full roster.
+    assert.ok(sessionCtx.switchableAgents(null).some((a) => a.id === "rp-persona"));
+  });
+
+  test("2.2 an upgrade re-derives the face; an uninstall removes it", () => {
+    db.upsertPackInstall({
+      packId: "roster-pack",
+      ownerId: A,
+      name: "Roster",
+      version: 2,
+      manifest: asPack("roster-pack", { tools: ["read"] }).manifest,
+      report: {},
+    });
+    assert.deepEqual(sessionCtx.sessionPackAssembly(A).toolFace, { "srv-a": ["read"] }, "v2 narrows without a restart of anything stored");
+
+    assert.equal(db.deletePackInstall("roster-pack", A), true);
+    assert.equal(sessionCtx.sessionPackAssembly(A).toolFace, null, "uninstall leaves nothing behind");
+    assert.equal(sessionCtx.switchableAgents({ email: A }).some((a) => a.id === "rp-persona"), false);
+  });
+
+  test("2.2 an unreadable assembly fails OPEN — the picker keeps its pre-change roster", () => {
+    // The fail-open posture is the one branch a green-only suite never sees: a
+    // DB that throws must not empty the agent picker for an identified viewer.
+    const broken = { ...sessionCtx, db: { ...db, listEffectiveInstalledPacks: () => { throw new Error("ledger down"); } } };
+    const brokenCtx = { db: broken.db };
+    attachAgentSession(brokenCtx);
+    brokenCtx.catalog = sessionCtx.catalog;
+    assert.ok(brokenCtx.sessionPackAssembly(A) === null, "the read reports unavailability, not an empty set");
+    assert.ok(brokenCtx.switchableAgents({ email: B }).some((a) => a.id === "rp-persona"), "the roster stays whole on an error");
+  });
+}
+
 test("migration backfill projects pre-existing installed_packs rows (replayed at upgrade)", async () => {
   // A pre-migration cell: a row in installed_packs that never went through the
   // new write path. Rewind the ledger and re-run the migration to prove the

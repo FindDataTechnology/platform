@@ -15,6 +15,8 @@ import { createCatalogRestartRetry } from "../lib/catalog-restart-retry.js";
 import { composeArtifactContract } from "../lib/artifact-contract.js";
 import { redactDetail } from "../lib/error-redaction.js";
 import { decide, capabilitiesFor } from "../lib/config-apply.js";
+import { assembleSessionPacks } from "../lib/full-mode-tool-scope.js";
+import { ownerKey } from "../registry-credentials.js";
 import path from "node:path";
 import fs, { constants as fsConstants } from "node:fs/promises";
 
@@ -400,16 +402,48 @@ const A2A_HUMAN_TURN_MS = 300_000;
 
 // Agents the agent switcher offers: the local dsh session plus visible
 // chat-mode remote agents (link agents are external pages, not chat targets).
+//
+// Identity-scoped pack assembly (account-scoped-pack-install 2.2): pack-sourced
+// entries are kept only for packs in THIS viewer's effective set — the builtin
+// public layer ∪ their own account installs — so an install A made never shows
+// up in B's roster (proposal §4, the change's negative). Custom presets and
+// operator/cloud/registry entries pass through untouched: they are not pack
+// installs and have their own visibility rules. With no viewer the roster is
+// the deployment's own (auth-off single user) and every pack entry stays.
 function switchableAgents(user) {
-  return catalog
-    .getCatalogFor(user ?? null)
-    .agents.filter(
-      (a) =>
-        a.type === "agent-local" ||
-        // chat-mode remote agents (preset or fork) and deployed Agent Services
-        // (a2a — served over the registry gateway, task 5.3).
-        (a.type === "agent-remote" && (a.mode === "chat" || a.mode === "a2a")),
-    );
+  // `ctx.catalog` is the test seam (the same convention as `capByOperatorFace`'s
+  // faceFor): the identity gate below must be pinnable without a full catalog.
+  const cat = (ctx.catalog ?? catalog).getCatalogFor(user ?? null);
+  const shipping = (a) =>
+    a.type === "agent-local" ||
+    // chat-mode remote agents (preset or fork) and deployed Agent Services
+    // (a2a — served over the registry gateway, task 5.3).
+    (a.type === "agent-remote" && (a.mode === "chat" || a.mode === "a2a"));
+  if (!user) return cat.agents.filter(shipping);
+  // FAIL OPEN: an unreadable assembly must not empty the picker — the same
+  // posture the install list takes for a missing DB (public layer only).
+  const assembly = sessionPackAssembly(user.email ?? null);
+  if (!assembly) return cat.agents.filter(shipping);
+  const owned = new Set(assembly.packIds);
+  return cat.agents.filter((a) => shipping(a) && (!a.packId || owned.has(a.packId)));
+}
+
+// The session-assembly read for one identity (account-scoped-pack-install 2.2):
+// the packs a session assembled for `email` may draw personas, skills and MCP
+// tools from. Owner-keyed on purpose — the process-global installed_packs read
+// would leak every account's installs into every session. Returns null when the
+// read fails so the caller can keep its pre-change face instead of narrowing on
+// an error. An install/upgrade/uninstall re-derives at every call — nothing
+// here is cached.
+function sessionPackAssembly(email) {
+  try {
+    if (!ctx.db?.isDbReady?.()) return assembleSessionPacks([]);
+    const packs = ctx.db.listEffectiveInstalledPacks(ownerKey(email ?? null));
+    return assembleSessionPacks(packs, { fullSurfaceServers: ctx.db.getFullSurfaceServers() });
+  } catch (e) {
+    console.warn(`[agent-session] pack assembly unavailable for ${email ?? "(no identity)"}: ${e?.message || e}`);
+    return null;
+  }
 }
 
 // The remote chat fork applies to a chat-mode entry ONLY while the deployment
@@ -1546,6 +1580,7 @@ function listWorkspaces() {
   ctx.switchEffortTo = switchEffortTo;
   ctx.effortsForModel = effortsForModel;
   ctx.switchableAgents = switchableAgents;
+  ctx.sessionPackAssembly = sessionPackAssembly;
   ctx.switchAgentTo = switchAgentTo;
   ctx.remoteChatEntryFor = remoteChatEntryFor;
   ctx.catalogAgentForPreset = catalogAgentForPreset;
