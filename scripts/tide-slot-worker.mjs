@@ -122,12 +122,13 @@ function runLane(entry) {
   }
   if (!wt || !existsDir(wt) || !gitHealthy(wt)) {
     wt = path.join(os.homedir(), "finddata", `paas-tide-drive-${laneSlug(entry.changeId)}-wt`);
+    try { execFileSync("git", ["-C", REPO, "worktree", "prune"], { stdio: "ignore", timeout: 60_000 }); } catch { /* 非致命 */ }
+    // 分支已存在则直接挂，否则 -b 新建（三分支形态都实测过）
     for (const args of [
-      ["-C", REPO, "worktree", "prune"],
       ["-C", REPO, "worktree", "add", wt, `drive/${laneSlug(entry.changeId)}`],
       ["-C", REPO, "worktree", "add", wt, "-b", `drive/${laneSlug(entry.changeId)}`],
     ]) {
-      try { execFileSync("git", args, { stdio: "ignore", timeout: 60_000 }); break; } catch { /* 试下一种（分支已存在则用无 -b 形态）*/ }
+      try { execFileSync("git", args, { stdio: "ignore", timeout: 60_000 }); break; } catch { /* 试下一种 */ }
     }
     try { execFileSync("ln", ["-sfn", path.join(REPO, "node_modules"), path.join(wt, "node_modules")], { stdio: "ignore" }); } catch { /* 非致命 */ }
   }
