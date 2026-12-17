@@ -23,15 +23,20 @@ total=0
 for suite in "${SUITES[@]}"; do
   output="$("${PYTHON}" "${HERE}/${suite}" 2>&1)"
   code=$?
-  ran="$(printf '%s\n' "${output}" | grep -E '^Ran [0-9]+ tests' || true)"
+  ran="$(printf '%s\n' "${output}" | grep -E '^Ran [0-9]+ tests?' || true)"
   count="$(printf '%s' "${ran}" | grep -oE '[0-9]+' | head -1)"
   total=$((total + ${count:-0}))
-  if [[ ${code} -eq 0 ]]; then
-    printf 'PASS  %-64s %s\n' "${suite}" "${ran:-ran=unknown}"
-  else
+  if [[ ${code} -ne 0 ]]; then
     failed=$((failed + 1))
     printf 'FAIL  %-64s %s\n' "${suite}" "${ran:-ran=unknown}"
     printf '%s\n' "${output}" | tail -25
+  elif [[ -z "${count}" || ${count} -eq 0 ]]; then
+    # exit 0 with nothing collected is not evidence: a suite that lost all its
+    # tests (bad import path, renamed class) must red the rail, not pass it.
+    failed=$((failed + 1))
+    printf 'FAIL  %-64s zero tests collected (exit 0 is not evidence)\n' "${suite}"
+  else
+    printf 'PASS  %-64s %s\n' "${suite}" "${ran}"
   fi
 done
 

@@ -48,6 +48,15 @@
 
 **代码侧本轮（第 11 轮，复现轮）**：`git diff 0fc791efa -- . ':!openspec'` 为空——零 diff，不重写交付物。全 kit 复跑绿：单测 `suites=10 failed=0 tests=255`、shell `shell_suites=5 failed=0 assertions=49`；strict EXIT=0；仓根 compose 与模板 sha256 逐字节一致（`fab0f7eb5aa9…`）。`.github/workflows/lex-offline-kit-tests.yml` 本轮已入白名单（`.github/workflows/`），待 gate 收录；收录前 CI 判据仍结构性 no-run。证据：`notes/verify-20261215-r11-reenact.md`。环境门任务全部保持未勾，阻塞与解除条件不变。
 
+## 本轮复跑（2026-12-17，波次 backlog-1797484692751-yg9uht，基线 6c6813b05）
+
+**代码侧本轮（第 12 轮，两处结构缺口收口，非复跑）**：
+
+- **CI workflow 实体重建**：上轮记为「工作树 untracked、待收录」的 `.github/workflows/lex-offline-kit-tests.yml` 在本轮核查中**既不在工作树也不在历史**（`git log --all` 空、`ls` 无此文件）——工作树重建中丢失。已重建实体（4 step，`paths` 两处含自身路径，PyYAML OK）。CI 判据仍结构性 no-run（分支未推公开仓），解除=真机轮推送后首个覆盖 run。
+- **跑批器 fail-open 收口**：`run-offline-tests.sh` / `run-offline-shell-tests.sh` 旧口径在套件 exit 0 但没打出 `Ran N tests` / `shell_assertions=` 行时打 `PASS … unknown` 并以 0 计数——静默早退的套件整条盖绿。现 exit 0 且计数缺失/为 0 一律判红；另修 `Ran 1 test` 单数匹配。钉测 `offline-deliverables/tests/test_runner_fail_closed.sh`：对 HEAD 旧跑批器 `failed=3` EXIT=1，对新跑批器 `failed=0` EXIT=0（真红绿对照，钉测经 workflow 第 4 步进 CI）。
+- 读数：单测 `suites=10 failed=0 tests=255`；shell `shell_suites=5 failed=0 assertions=49`；跑批器钉测 `shell_assertions=4 failed=0`；strict EXIT=0；compose 双侧 `fab0f7eb5aa9…` 一致。见 `notes/12.1-runner-fail-closed-and-workflow-restore.md`。
+- 环境门任务（0.2/0.3/1.1/1.2/2.1/3.1/3.2/4.1/5.1/5.2）全部保持未勾，如实报 BLOCKED(needs-environment)，解除条件不变。
+
 ## 复核证据（0.1）
 
 复核记录：`reports/0.1-lineage-gate-review.md`（2026-12-06）。事实源 `law-bench-internal@9969d75`、

@@ -20,12 +20,17 @@ for suite in "${SUITES[@]}"; do
   summary="$(printf '%s\n' "${output}" | grep -E '^shell_assertions=' || true)"
   count="$(printf '%s' "${summary}" | sed -n 's/^shell_assertions=\([0-9]*\).*/\1/p')"
   total=$((total + ${count:-0}))
-  if [[ ${code} -eq 0 ]]; then
-    printf 'PASS  %-58s %s\n' "${suite}" "${summary:-assertions=unknown}"
-  else
+  if [[ ${code} -ne 0 ]]; then
     failed=$((failed + 1))
     printf 'FAIL  %-58s %s\n' "${suite}" "${summary:-assertions=unknown}"
     printf '%s\n' "${output}" | tail -20
+  elif [[ -z "${count}" || ${count} -eq 0 ]]; then
+    # exit 0 with no `shell_assertions=N` line is not evidence: a suite that
+    # stops emitting the summary (or asserts nothing) must red the rail.
+    failed=$((failed + 1))
+    printf 'FAIL  %-58s no shell_assertions= line (exit 0 is not evidence)\n' "${suite}"
+  else
+    printf 'PASS  %-58s %s\n' "${suite}" "${summary}"
   fi
 done
 
