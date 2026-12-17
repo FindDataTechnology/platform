@@ -1,0 +1,32 @@
+# data-intelligence ready 故事场景证据声明（story-evidence-binding 格式）。
+scenarios:
+  - story: us-di-concept-entity-fetch
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-data-intelligence-stories.mjs --story us-di-concept-entity-fetch --scenario A1
+    expect: "pass"
+  - story: us-di-concept-entity-fetch
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-data-intelligence-stories.mjs --story us-di-concept-entity-fetch --scenario A2
+    expect: "pass"
+  - story: us-di-source-failover
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-data-intelligence-stories.mjs --story us-di-source-failover --scenario A1
+    expect: "pass"
+  - story: us-di-source-failover
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-data-intelligence-stories.mjs --story us-di-source-failover --scenario A2
+    expect: "pass"
+  - story: us-di-schedule-per-concept
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-data-intelligence-stories.mjs --story us-di-schedule-per-concept --scenario A1
+    expect: "pass"
+  - story: us-di-schedule-per-concept
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-data-intelligence-stories.mjs --story us-di-schedule-per-concept --scenario A2
+    expect: "pass"
