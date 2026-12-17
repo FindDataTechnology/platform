@@ -15,6 +15,9 @@ process.env.PLATFORM_DATA_DIR = tmp;
 process.env.DB_PATH = path.join(tmp, "app.db");
 process.env.KNOWLEDGE_DIR = path.join(tmp, "knowledge");
 process.env.KNOWLEDGE_SHARED_DIR = path.join(tmp, "shared");
+// knowledge-standalone-deploy 2.1: in-process mount is off by default; this suite
+// tests the in-process routes, so it MUST open the migration-window switch.
+process.env.PLATFORM_KNOWLEDGE_INPROC = "1";
 
 const db = await import("../db.js");
 const store = await import("../knowledge-store.js");
