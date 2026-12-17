@@ -26,7 +26,6 @@ import { fileURLToPath } from "node:url";
 delete process.env.TIDE_TASK_LEDGER_DISABLED;
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const repoRoot = path.resolve(here, "..");
 const scriptPath = path.join(here, "tide-session-reap.mjs");
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tide-session-reap-"));
 
@@ -42,6 +41,7 @@ const {
   reapStaleBudgetSessions,
   planStaleBudgetSessions,
   sessionBudgetCloseReasonColumnPlan,
+  sessionReapWindowMs,
   SESSION_REAP_DEFAULT_WINDOW_MS,
   SESSION_REAP_TERMINAL_STATUSES,
 } = ledger;
@@ -92,6 +92,8 @@ test("纯判据 planStaleBudgetSessions：terminal 即刻 reap / 非 running 超
   assert.equal(stale.find((s) => s.sessionId === "s-done").why, "terminal_task");
   assert.equal(stale.find((s) => s.sessionId === "s-ready-old").why, "aged_non_running");
   assert.deepEqual([...SESSION_REAP_TERMINAL_STATUSES].sort(), ["cancelled", "done", "failed"]);
+  assert.equal(sessionReapWindowMs({ TIDE_SESSION_REAP_WINDOW_MS: "0" }), 0);
+  assert.equal(sessionReapWindowMs({}), SESSION_REAP_DEFAULT_WINDOW_MS);
   // 负例：running + 龄期极大 → 空（判据不是「够老就关」）
   const runningOnly = planStaleBudgetSessions({
     rows: [{ sessionId: "r", taskId: "t", openedAt: 0, taskStatus: "running" }],
@@ -273,7 +275,14 @@ test("CLI：--dry-run 只报不改且退出 0；--apply 落账；--json 可机�
   });
   assert.equal(parseReapArgs(["--apply", "--dry-run"]).apply, false, "--dry-run 优先于 --apply");
   assert.equal(parseReapArgs(["--apply"]).apply, true);
+  assert.equal(parseReapArgs(["--window-ms=0"]).windowMs, 0);
   assert.throws(() => parseReapArgs(["--bogus"]), /unknown argument/);
+  // 值参数失败即关门：缺值/空值/坏数字都抛，不静默回落到默认账本或默认窗。
+  assert.throws(() => parseReapArgs(["--db"]), /--db requires a value/);
+  assert.throws(() => parseReapArgs(["--db="]), /--db requires a value/);
+  assert.throws(() => parseReapArgs(["--window-ms"]), /--window-ms requires a value/);
+  assert.throws(() => parseReapArgs(["--window-ms", "abc"]), /--window-ms requires a non-negative number/);
+  assert.throws(() => parseReapArgs(["--window-ms=-1"]), /--window-ms requires a non-negative number/);
 });
 
 test.after(() => {

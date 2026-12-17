@@ -1,0 +1,152 @@
+# 产品蓝图：deploy-substrate（部署底座 · 领域层与能力层共享的基建面）
+#
+# 依据（写文件前逐条取证，2026-12-17）：
+# - 部署仓 all-services/：27 个服务目录，每个只有一份 values.yaml，
+#   统一由 charts/fd-service 通用 chart 渲染 —— 共享基建的骨架已在
+# - 部署仓 argocd/：20 个 Application；两套独立 ArgoCD（cheap 舰队 /
+#   tencent 单机），写入口 GitHub、读取面 Gitee
+# - k8s 实测：8 节点跑 185 pod / 66 deploy，请求内存 18.7Gi 而实际用量 ~10.5Gi
+#   （**请求超配 78%**）—— 单这一项就是可回收的服务器成本
+# - 同镜像多 deploy：platform 4 份、facet-ops-mcp 2 份、fd-erp-vertical-api 2 份
+# - tencent 单机的 API server 当前不可达（124.220.7.175:6443 connection refused）
+#   —— 三形态里有一形态在漂，正说明本蓝图要定义「形态同源」的判据
+#
+# 注册状态：能力面蓝图，不进 domains.json（产品面目录）；注册留人裁决。
+schema: product-blueprint/v1
+version: 2
+updated: 2026-12-17
+
+vision: >-
+  一份声明，三种形态：同一套服务定义在单机、云上集群、多机舰队上跑出同样的
+  行为与契约，只有容量与冗余不同；领域层与能力层共享同一个部署底座，
+  不再各自手抄 k8s 清单。
+
+problem: >-
+  部署面已经是「每服务一份 values.yaml + 一个通用 chart」的骨架，但缺三件事：
+  ① 形态只对 cheap 舰队调过，单机（tencent）与多机没有同源判据，一个形态漂了
+  （API server 不可达）也没人知道；② 请求与用量脱节——18.7Gi 请求撑 10.5Gi
+  用量，多付的节点钱买不到任何东西；③ 领域层（lex/wire/zhesi/zhengxin 等）
+  与能力层（facet/agent-runner/steel 等）共用集群却各有各的部署脚本惯例，
+  「共享基建」只是碰巧同集群，不是一条契约。
+
+outcomes:
+  - id: oc-sub-one-declaration
+    text: 同一份服务声明能渲染出单机 / 云上 / 多机三种形态，判据可机检
+  - id: oc-sub-shared-substrate
+    text: 领域层与能力层的服务只写自己的 values，集群面差异收敛在通用 chart
+  - id: oc-sub-cost-honest
+    text: 请求与用量偏差有上界（超配 > 40% 判红），节点钱与承载量对得上
+  - id: oc-sub-form-drift-visible
+    text: 任一形态漂移（不可达 / 副本掉零 / 配置与声明不符）当轮可见
+
+roles:
+  - id: r-ops
+    name: 运维/平台工程师
+    wants: 改一处声明就能上三种形态，不用记三套命令
+  - id: r-domain
+    name: 领域线开发者（lex/wire/zhesi…）
+    wants: 只写我的服务和依赖，集群面的事底座兜住
+  - id: r-cost
+    name: 成本责任人
+    wants: 知道每个节点为什么在、可以关掉哪个
+
+user_stories:
+  - id: us-sub-one-declaration-three-forms
+    title: 一份声明渲染三种形态
+    as_a: 运维
+    i_want: 同一份 all-services/<svc>/values.yaml 能渲染出单机 / 云上 / 多机三种形态
+    so_that: 新增一种形态不用复制粘贴一套清单
+    status: ready
+    roles: [r-ops]
+    acceptance:
+      - id: A1
+        given: 服务 values.yaml 声明了 name/image/port/processes，未声明形态差异
+        when: 用 charts/fd-service 以 form=single|cloud|fleet 三种参数渲染
+        then: 三份输出的容器、端口、探针字节相同；只有 replicas / 亲和 / 拓扑分布不同
+      - id: A2
+        given: 某服务需要形态差异（如单机不跑 sidecar）
+        when: 在 values 里声明 formOverrides
+        then: 差异只出现在声明的那个字段上，其余字段仍与另两形态逐字节相同
+
+    links:
+      changes:
+        - deploy-substrate-story-evidence
+  - id: us-sub-shared-substrate
+    title: 领域层与能力层只写自己的 values
+    as_a: 领域线开发者
+    i_want: 我的服务只声明镜像/端口/依赖，集群面（探针默认值、资源闸、网络策略）由通用 chart 兜
+    so_that: 各线不再各抄一套 k8s 清单
+    status: ready
+    roles: [r-domain]
+    acceptance:
+      - id: A1
+        given: 一个最小 values.yaml（name + image + port）
+        when: 渲染
+        then: 产出含 liveness/readiness、资源 requests/limits、非 root 安全上下文——全部有默认值
+      - id: A2
+        given: 某服务手写的 values 里有裸 k8s 片段（手抄清单）
+        when: 部署仓校验收口
+        then: 校验非零退出并点名该文件
+
+    links:
+      changes:
+        - deploy-substrate-story-evidence
+  - id: us-sub-cost-honest
+    title: 请求与用量对得上
+    as_a: 成本责任人
+    i_want: 每个命名空间的请求/实际用量比值可查，超配超阈值判红
+    so_that: 多付的节点钱有据可查
+    status: ready
+    roles: [r-cost, r-ops]
+    acceptance:
+      - id: A1
+        given: fd-prod 当前 18.7Gi 请求 / ~10.5Gi 用量
+        when: 跑成本探针
+        then: 输出超配比（>40% 判红）并点名请求最大且用量最小的前 N 个负载
+      - id: A2
+        given: 某负载长期低用量高请求
+        when: 探针给出建议值
+        then: 建议值不低于历史峰值 × 1.2（降请求不得换来 OOM）
+
+    links:
+      changes:
+        - deploy-substrate-story-evidence
+  - id: us-sub-form-drift-visible
+    title: 形态漂移当轮可见
+    as_a: 运维
+    i_want: 单机/云上/多机任一形态不可达、副本掉零、或实际配置与声明不符时，
+    so_that: 立刻知道（而不是等用户报错）
+    status: ready
+    roles: [r-ops]
+    acceptance:
+      - id: A1
+        given: 三种形态各有一个 apiserver 端点
+        when: 每轮探针
+        then: 不可达的形态被点名（四态退出码），不是静默跳过
+      - id: A2
+        given: 某服务声明 replicas=1 而实际 0
+        when: 探针比对声明与实况
+        then: 判红并指出服务名与两种值
+
+    links:
+      changes:
+        - deploy-substrate-story-evidence
+non_goals:
+  - 不做多集群调度器——形态差异只到「同一份声明渲染」，不做跨集群自愈搬迁
+  - 不做云厂商抽象层（不做 Terraform/Crossplane 那种）
+  - 不接管应用内部署（chart 只渲染 k8s 对象，不管应用怎么启动自己）
+
+out_of_scope:
+  - 具体节点的采购与退还（成本决策，本蓝图只给判据）
+  - 应用级灰度（按服务内的流量切分不在此）
+  - 数据库的高可用拓扑（各服务自己的 statefulset 自治）
+
+uses:
+  # 能力面蓝图不引用产品域（uses.domains 只收 domains.json 注册域）；
+  # 与 wanxing-runtime（运行时底座）/ facet-core（业务层核心）的关系在正文讲。
+  domains: []
+
+history:
+  - version: 2
+    date: '2026-12-17'
+    note: 四条故事挂 deploy-substrate-story-evidence；6 场景可证，2 如实红。

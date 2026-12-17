@@ -137,7 +137,7 @@ import { BUSY_HARNESS, FAST_HARNESS, harnessHealthOf, preferHarness, busyTimeout
 // without reading a closed run's log (tide-env-gated-round 2.1).
 import { exportEnvGatedTails, envTailsStorePath } from "./tide-env-round.mjs";
 import { parseReposSpec, planCrossRepoChildren } from "../server/tide-task-card.js";
-import { evaluateCrossRepoPairing } from "../server/tide-gate.js";
+import { buildLintProbe, evaluateCrossRepoPairing } from "../server/tide-gate.js";
 import { buildCiNotApplicableProbe, NO_CI_PREDICATE_REASON } from "../server/tide-gate-probes.js";
 // 交付提交（tide-worker-commit-discipline）：过滤用 gate 的同一把尺子，卡片
 // 字段名用 TASK_FIELDS 的唯一写法——手写 "fileWhitelist" 只能错一次，而错了
@@ -3582,7 +3582,10 @@ for (const change of changeList) {
     }
   }
   try {
-    planByChange.set(change, loadTaskPlanFile(planPath, { changeId: change }));
+    // Judge weak criteria against the run's BASE sha in the run repo (not the
+    // orchestrator tree's HEAD): the plan is authored in the main tree, while
+    // the target files' base contents live at `baseSha` in `runCwd`.
+    planByChange.set(change, loadTaskPlanFile(planPath, { changeId: change, repoDir: runCwd, baseRef: baseSha }));
     // judge_file_undeclared etc.: visible at dispatch, never blocking (a fix
     // card one tick away must not wall the change).
     for (const w of planByChange.get(change)?.warnings ?? []) {
@@ -5339,6 +5342,12 @@ for (const task of toDispatch) {
     if (ciNotApplicable) {
       console.log(`[tide-run-backlog] ${task.taskId}: ci=not_applicable（${NO_CI_PREDICATE_REASON}；仓 ${taskCwd}）`);
     }
+    // Lint 判据的探针（tide-gate-judgment-quality 1.1）：对本卡改动文件跑仓内
+    // lint 入口（tide 仓 = biome check），error 级 block 并点名 文件:行；无
+    // lint 入口的仓（python 等）显式记 not_applicable_lint_entry。这里总是注入
+    // ——探针对「无入口」也要给出显式判定，不能静默缺检。changedFiles/workspace
+    // 由 runTideGate 在判卡时传给探针（`(task, evidence)`）。
+    const lintProbe = buildLintProbe({ repoLoc: taskCwd });
     // 基线必须在 worker 动手「之前」取样——它就是「开跑前的脏」。lazy 取样
     // 只在 broaden 分支被触发过，等到交付提交那一步再问，worker 自己刚写的
     // 文件已经被算成「别人的在途改动」（实测：一整个 run 全部判 pre_existing_dirt，
@@ -5454,7 +5463,9 @@ for (const task of toDispatch) {
           // The not_applicable ci verdict is a REAL probe result the gate must
           // keep by name (never folded to pass/unknown by gateProbesOf's
           // default chain, which would answer unknown for these repos).
-          gateProbes: ciNotApplicable ? { ci: ciNotApplicable } : {},
+          // lint is always wired so an entry-less repo records its explicit
+          // not_applicable_lint_entry instead of losing the check.
+          gateProbes: { ...(ciNotApplicable ? { ci: ciNotApplicable } : {}), lint: lintProbe },
           workbenchRef: task.repo,
           workbenchHolder: dispatchAgent,
           heartbeatMs: 5000,

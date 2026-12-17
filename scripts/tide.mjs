@@ -17,6 +17,9 @@
 //   tide admit --change <id> [--json]            # merge admission: three evidences, exit 0|1|2
 //   tide review-state <taskId> --verdict pass|fail --reasons "r1;r2"
 //                                                # reviewer files a verdict into review_ledger
+//   tide findings list [--json]                  # open graded review findings (improvement inbox)
+//   tide findings consume <fingerprint> --change <changeId>
+//                                                # mark one finding consumed (idempotent; exit 1/2)
 //   tide dispatch --changes a,b --repo <r> --cwd <w>
 //                                    [--runner facet|acp] [--facet-harness dsh|acp]
 //                                    [--harness doubao|claude] [--model <m>]
@@ -55,7 +58,7 @@ import { readChangeApproval, writeChangeApproval } from "../lib/change-approval.
 //              and dispatched INTO the package.
 const HOME_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const REPO = process.cwd();
-const TIDE_COMMANDS = ["status", "budget", "list", "show", "events", "watch", "admit", "review-state", "dispatch", "ask", "cancel", "requeue", "wave", "pair-repair", "env-round", "reconcile", "blueprint", "role", "drive", "inspect", "pool", "prioritize", "change", "digest"];
+const TIDE_COMMANDS = ["status", "budget", "list", "show", "events", "watch", "admit", "review-state", "findings", "dispatch", "ask", "cancel", "requeue", "wave", "pair-repair", "env-round", "reconcile", "blueprint", "role", "drive", "inspect", "pool", "prioritize", "change", "digest"];
 
 /**
  * The exec-type worker scripts this wrapper delegates to. They live in
@@ -239,6 +242,11 @@ export function usageText() {
     "           [--as <审核岗>] [--json]",
     "                                 审核岗交结论：写 review_ledger（recordReview）；exit 0=pass 1=fail(已记 block) 2=用法/台账错",
     "                                 fail 必须带 --reasons；admit 随后读到这条结论",
+    "  findings list [--json]         开放 findings：归档采集的分级评审发现里未被消费的那些",
+    "                                 （按 blocker→should-fix→nit 排序；读 drive.improvement_findings 改进箱）",
+    "  findings consume <fingerprint> --change <changeId>",
+    "                                 标记某条 finding 已被某 change 消费（写 drive.findings_consumed，下一轮建议剔除）；",
+    "                                 exit 0=已记 1=该指纹已消费过（幂等，不重复写）2=未知指纹/用法错误",
     "  dispatch --changes a,b --repo <r> --cwd <w> [--runner facet|acp]",
     "           [--harness doubao|claude] [--model <m>] [--pack <ref> [--agent <id>]]",
     "           [--fleet <lane>] [--repos id:path[:branch],...]  # 不同 lane 可并行；--repos 开跨仓成对派发",
@@ -944,8 +952,132 @@ export async function computeWavePairing(ledger, waveId) {
   return pairing;
 }
 
+// ── findings: read/consume face over the archive findings inbox ──────────────
+// The archive sweep captures graded review findings into `wave_events`
+// (kind=`drive.improvement_findings`); `tide drive` merges the still-open ones
+// into `drive.proposal_suggestions`. The proposer lane, after filing a change,
+// marks each finding it acted on here so the next round drops it. Same ledger
+// tables and the same read collapse as `tide-drive.mjs::collectOpenFindings`
+// (imported lazily — this verb, like `blueprint`, must work without the
+// better-sqlite3 module the main ledger needs).
+export const FINDINGS_INBOX_KIND = "drive.improvement_findings";
+export const FINDINGS_CONSUMED_KIND = "drive.findings_consumed";
+
+function jsonRowsViaSqlite(db, statement) {
+  const out = execFileSync("sqlite3", ["-json", "-cmd", ".timeout 5000", db, statement], {
+    encoding: "utf8",
+    maxBuffer: 32 << 20,
+  }).trim();
+  if (!out) return [];
+  try {
+    return JSON.parse(out);
+  } catch {
+    throw new Error(`sqlite3 -json returned unparseable output: ${out.slice(0, 200)}`);
+  }
+}
+
+function sqlExecViaSqlite(db, statement) {
+  execFileSync("sqlite3", ["-cmd", ".timeout 5000", db, statement], { stdio: "ignore" });
+}
+
+/**
+ * `tide findings list [--json]` / `tide findings consume <fp> --change <id>`.
+ * Exit: 0 = ok / consumed; 1 = already consumed (idempotent, no write);
+ *       2 = usage error or unknown fingerprint (no write).
+ *
+ * IO is injectable so `node --test` drives the real code against a fixture
+ * ledger — the CLI path is what the proposer calls, so the test must not
+ * substitute a private copy of the collapse logic.
+ */
+export async function findingsMain(argv = [], {
+  db = dbPathOf(argv),
+  sqlRows = jsonRowsViaSqlite,
+  sqlWrite = sqlExecViaSqlite,
+  now = Date.now,
+  log = console.log,
+  error = console.error,
+} = {}) {
+  const sub = argv[0] ?? null;
+  const asJson = argv.includes("--json");
+  if (sub !== "list" && sub !== "consume") {
+    error("tide findings 只支持 list 与 consume：tide findings list [--json] | tide findings consume <fingerprint> --change <id>");
+    return 2;
+  }
+
+  const { collectOpenFindings, consumedFingerprints } = await import("./tide-drive.mjs");
+
+  const readState = () => {
+    const inboxRows = sqlRows(
+      db,
+      `SELECT detail FROM wave_events WHERE wave_id='drive' AND kind='${FINDINGS_INBOX_KIND}' ORDER BY id ASC`,
+    );
+    const consumedRows = sqlRows(
+      db,
+      `SELECT detail FROM wave_events WHERE wave_id='drive' AND kind='${FINDINGS_CONSUMED_KIND}' ORDER BY id ASC`,
+    );
+    return {
+      open: collectOpenFindings({ inboxRows, consumedRows }),
+      consumed: consumedFingerprints(consumedRows),
+    };
+  };
+
+  let state;
+  try {
+    state = readState();
+  } catch (e) {
+    error(`tide findings: 台账不可读（${db}）：${e?.message ?? e}`);
+    return 1;
+  }
+
+  if (sub === "list") {
+    const { open } = state;
+    if (asJson) {
+      log(JSON.stringify({ db, count: open.length, findings: open }, null, 2));
+      return 0;
+    }
+    for (const finding of open) {
+      const text = String(finding.text ?? "").replace(/\s+/g, " ").slice(0, 200);
+      log(`${finding.fingerprint}  ${String(finding.severity).padEnd(10)}  ${finding.changeId}  ${finding.category ?? "-"}  ${text}`);
+    }
+    log(`${open.length} open finding(s)`);
+    return 0;
+  }
+
+  // consume <fingerprint> --change <changeId>
+  const fingerprint = String(argv[1] ?? "").trim();
+  const changeId = String(flagValue(argv, "change", "") ?? "").trim();
+  if (!fingerprint || fingerprint.startsWith("--") || !changeId) {
+    error("tide findings consume 需要 <fingerprint> 与 --change <changeId>");
+    return 2;
+  }
+  if (state.consumed.has(fingerprint)) {
+    error(`tide findings: ${fingerprint} 已被消费过（幂等，未重复写）`);
+    return 1;
+  }
+  if (!state.open.some((finding) => finding.fingerprint === fingerprint)) {
+    error(`tide findings: 未知指纹 ${fingerprint}（不在开放清单，未写入）`);
+    return 2;
+  }
+  const at = Number(now());
+  const detail = JSON.stringify({ fingerprint, consumedBy: changeId, at });
+  sqlWrite(
+    db,
+    `INSERT INTO wave_events (wave_id, kind, detail, at) VALUES ('drive','${FINDINGS_CONSUMED_KIND}','${detail.replace(/'/g, "''")}',${at})`,
+  );
+  log(`tide findings: consumed ${fingerprint} → ${changeId}`);
+  return 0;
+}
+
 async function main(argv) {
   const cmd = argv[0] ?? null;
+
+  // `findings` is a ledger READ face plus one event write. It runs BEFORE the
+  // ledger import for the same reason `blueprint` does: the CLI talks sqlite3
+  // directly, so the proposer lane can list/consume findings on a machine
+  // where better-sqlite3 is unavailable.
+  if (cmd === "findings") {
+    return await findingsMain(argv.slice(1), { db: dbPathOf(argv) });
+  }
 
   // `blueprint` is a read face over blueprints + the story aggregator. It must
   // run BEFORE the ledger import: the ledger needs better-sqlite3 and opens (or

@@ -43,6 +43,7 @@
 // IO seam (`loadTaskPlanFile`) so a caller can feed a fixture string to the
 // same validator a real dispatch uses.
 import { readFileSync, existsSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import path from "node:path";
 import yaml from "js-yaml";
 import { CARD_ASSERTION_KINDS } from "../packages/facet-acceptance/src/acceptance.js";
@@ -548,11 +549,56 @@ export function findNeedsCycle(tasks = []) {
 }
 
 /**
+ * Weak-predicate lint (tide-gate-judgment-quality 2.1): a `file-contains`
+ * acceptance whose `expect` ALREADY exists in the base-sha copy of its target
+ * has no discriminating power — it was green before the fix, so "revert the
+ * fix" would not turn it red (dls 3.1 measured: `expect: "new Set(built.map"`
+ * matched 3 places in scripts/tide-run-backlog.mjs, 2 of them pre-existing).
+ *
+ * WARN, never block: some criteria are deliberately anti-regression guards and
+ * a WARN keeps the plan dispatchable. The message names the criterion and
+ * carries the 「回退修复它不会红」 hint so the card author / reviewer sees the
+ * weak criterion at validation time.
+ *
+ * Pure: base contents come from the injected `fileContentAtBase(target)`
+ * reader (string content, or null when there is no base copy / it cannot be
+ * read — "cannot judge" is never a warning).
+ */
+export function weakCriterionWarningsOf(tasks = [], { fileContentAtBase = null } = {}) {
+  const warnings = [];
+  if (typeof fileContentAtBase !== "function") return warnings;
+  for (const task of Array.isArray(tasks) ? tasks : []) {
+    const acceptance = Array.isArray(task?.acceptance) ? task.acceptance : [];
+    acceptance.forEach((item, i) => {
+      if (!isPlainObject(item) || item.kind !== "file-contains") return;
+      const target = typeof item.target === "string" ? item.target.trim() : "";
+      const expect = typeof item.expect === "string" ? item.expect : "";
+      if (!target || !expect.trim()) return;
+      let baseContent;
+      try {
+        baseContent = fileContentAtBase(target);
+      } catch {
+        return;
+      }
+      if (typeof baseContent !== "string" || !baseContent.includes(expect)) return;
+      const label = item.id ? `${item.id} (${item.kind})` : item.kind;
+      warnings.push(error(
+        "weak_criterion",
+        task.id ?? null,
+        `acceptance[${i}].expect`,
+        `acceptance '${label}' expect ${JSON.stringify(expect)} already exists in the base sha copy of ${target} — 回退修复它不会红（弱判据，无区分力）；改用修复前红、修复后绿的判据，或在卡里写明为何留弱判据`,
+      ));
+    });
+  }
+  return warnings;
+}
+
+/**
  * Validate a parsed plan. Returns `{ ok, tasks, errors }`; `tasks` carry the
  * RESOLVED needs so the caller (dispatcher) writes exactly the graph that was
  * validated. Every failure names the task id and the offending field.
  */
-export function validateTaskPlan(parsed, { changeId = null, repoFileExists = null } = {}) {
+export function validateTaskPlan(parsed, { changeId = null, repoFileExists = null, baseFileContentOf = null } = {}) {
   const { tasks: candidates, errors, reviewVerify, combined, explicit, reason } = normalizeTaskPlan(parsed, { changeId });
   const warnings = [];
   const ids = new Set();
@@ -619,6 +665,11 @@ export function validateTaskPlan(parsed, { changeId = null, repoFileExists = nul
       }
     }
   } catch { /* malformed plans fall through to their own errors */ }
+  // Acceptance-strength lint (tide-gate-judgment-quality 2.1): file-contains
+  // expect already present in the base sha copy of the target → WARN naming the
+  // criterion. Placed beside the other plan warnings: visible at validation,
+  // never blocking dispatch.
+  warnings.push(...weakCriterionWarningsOf(resolved, { fileContentAtBase: baseFileContentOf }));
   // A full-tier plan with implement cards but NO review segment can never pass
   // admit: mergeGateFor demands a review row and the merge placeholder does not
   // count (measured 2026-12-16: six story-evidence changes blocked 30+h on
@@ -631,7 +682,7 @@ export function validateTaskPlan(parsed, { changeId = null, repoFileExists = nul
 }
 
 /** Parse + validate YAML text. Throws TaskPlanError naming every violation. */
-export function loadTaskPlan(text, { changeId = null, repoFileExists = null } = {}) {
+export function loadTaskPlan(text, { changeId = null, repoFileExists = null, baseFileContentOf = null } = {}) {
   const source = String(text ?? "");
   // Refuse BEFORE parsing: the parser deletes the evidence (see the helper).
   // The error shape is a NAMED registration refusal, not a gate-time `unknown`:
@@ -653,7 +704,7 @@ export function loadTaskPlan(text, { changeId = null, repoFileExists = null } = 
       error("yaml_invalid", null, "tasks", String(err?.message ?? err)),
     ]);
   }
-  const result = validateTaskPlan(raw, { changeId, repoFileExists });
+  const result = validateTaskPlan(raw, { changeId, repoFileExists, baseFileContentOf });
   if (!result.ok) {
     throw new TaskPlanError(`tasks.yaml refused: ${formatTaskPlanErrors(result.errors)}`, result.errors);
   }
@@ -661,7 +712,7 @@ export function loadTaskPlan(text, { changeId = null, repoFileExists = null } = 
 }
 
 /** Read one plan file off disk and validate it against its change id. */
-export function loadTaskPlanFile(filePath, { changeId = null } = {}) {
+export function loadTaskPlanFile(filePath, { changeId = null, repoDir = null, baseRef = null } = {}) {
   let text;
   try {
     text = readFileSync(filePath, "utf8");
@@ -671,11 +722,43 @@ export function loadTaskPlanFile(filePath, { changeId = null } = {}) {
     ]);
   }
   // A plan file lives at <repo>/openspec/changes/<change>/tasks.yaml — the repo
-  // root is three levels up. The existence probe lets the cross-reference check
-  // distinguish "judge runs a file that already exists" from "judge runs a file
-  // nobody was allowed to create".
-  const repoRoot = path.resolve(path.dirname(filePath), "..", "..", "..");
-  return loadTaskPlan(text, { changeId, repoFileExists: (rel) => existsSync(path.join(repoRoot, rel)) });
+  // root is three levels up (the caller may name the worktree explicitly: the
+  // plan can be read from the orchestrator tree while the judged repo is a
+  // lane worktree, tide-run-backlog). The existence probe lets the
+  // cross-reference check distinguish "judge runs a file that already exists"
+  // from "judge runs a file nobody was allowed to create".
+  const repoRoot = typeof repoDir === "string" && repoDir.trim()
+    ? path.resolve(repoDir.trim())
+    : path.resolve(path.dirname(filePath), "..", "..", "..");
+  // Base-sha content reader for the weak-criterion lint (2.1). `git show
+  // <ref>:<path>` reads the COMMITTED base copy, so a dirty working tree cannot
+  // mask a pre-existing expect. Any failure (not a git repo, file new in the
+  // change, unknown ref) answers null = "cannot judge", never a warning or a
+  // refusal.
+  const ref = typeof baseRef === "string" && baseRef.trim() ? baseRef.trim() : "HEAD";
+  const baseCache = new Map();
+  const baseFileContentOf = (rel) => {
+    const normalized = String(rel ?? "").trim().replace(/\\/g, "/").replace(/^\.\//, "").replace(/^\/+/, "");
+    if (!normalized) return null;
+    if (baseCache.has(normalized)) return baseCache.get(normalized);
+    let content = null;
+    try {
+      content = execFileSync("git", ["-C", repoRoot, "show", `${ref}:${normalized}`], {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+        maxBuffer: 16 * 1024 * 1024,
+      });
+    } catch {
+      content = null;
+    }
+    baseCache.set(normalized, content);
+    return content;
+  };
+  return loadTaskPlan(text, {
+    changeId,
+    repoFileExists: (rel) => existsSync(path.join(repoRoot, rel)),
+    baseFileContentOf,
+  });
 }
 
 /**

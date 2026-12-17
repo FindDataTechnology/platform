@@ -188,6 +188,7 @@ test("防误报③：注释/字符串/动态 import 里的 import 文本不计",
 test("词法回归：模板插值里的正则与引号不吞掉后续 export（47 假阳性的根因）", () => {
   const src = [
     "export function csvCell(s) {",
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: the literal ${ is the lexer fixture's whole point
     '  return `"${String(s).replace(/"/g, \'""\')}"`;',
     "}",
     "export function afterTemplate() { return 1; }",
@@ -202,7 +203,8 @@ test("词法回归：end-to-end — 模板插值后仍有 export 的模块被测
   const dir = makeFixture(t, {
     "impl.mjs": [
       "export function csvCell(s) {",
-      '  return `"${String(s).replace(/"/g, \'""\')}"`;',
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: the literal ${ is the lexer fixture's whole point
+    '  return `"${String(s).replace(/"/g, \'""\')}"`;',
       "}",
       "export function afterTemplate() { return 1; }",
       "",
