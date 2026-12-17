@@ -261,16 +261,16 @@ test("残渣白名单按语义扣：node_modules 任一层的 / 根 .facet* / *.
     write(repo, ".nyc_output/out.json", "{}\n");
     // 深层同名文件不是仓根 .facet*：它是源码，必须点名。
     write(repo, "src/.facet-helper.js", "export const helper = 1;\n");
-    // 别的 change 的 notes 不在本卡豁免范围内。
+    // 别的 change 的 notes 也是 notes 面（批量 lane 契约，2026-12-17）。
     write(repo, "openspec/changes/other-change/notes/r.md", "# other\n");
   });
   const verdict = judgeWriteFacePollution({ role: "tide-reviewer", change, ...snap });
 
   assert.equal(verdict.status, "fail");
-  assert.deepEqual(verdict.evidence.files, [
-    "openspec/changes/other-change/notes/r.md",
-    "src/.facet-helper.js",
-  ]);
+  // 2026-12-17 contract change: another change's notes/ file IS a notes face
+  // (batch lanes) — only src/.facet-helper.js remains a real claim here.
+  assert.deepEqual(verdict.evidence.notes, ["openspec/changes/other-change/notes/r.md"]);
+  assert.deepEqual(verdict.evidence.files, ["src/.facet-helper.js"]);
   assert.deepEqual(verdict.evidence.residue, [
     ".DS_Store",
     ".facet-acp-sessions.json",
@@ -323,7 +323,7 @@ test("残渣白名单是导出常量：四条语义各自可判，且每条都�
   for (const file of notResidue) assert.equal(isWriteFaceResidue(file), false, `${String(file)} 不得被豁免`);
 });
 
-test("notes 前缀的尾斜杠是承重的：邻名文件 / 邻 change / notes 本身都算越界", (t) => {
+test("notes 前缀的尾斜杠是承重的：邻名文件 / notes 本身算越界；**任意 change 的 notes/ 放行**（批量 lane 契约，2026-12-17）", (t) => {
   const repo = makeRepo(t);
   const change = "f19-demo";
   const snap = round(repo, () => {
@@ -335,9 +335,11 @@ test("notes 前缀的尾斜杠是承重的：邻名文件 / 邻 change / notes �
   const verdict = judgeWriteFacePollution({ role: "tide-reviewer", change, ...snap });
 
   assert.equal(verdict.status, "fail");
-  assert.deepEqual(verdict.evidence.notes, [], "这三笔一笔都不在 notes/ 里");
+  // Batch lanes run ONE reviewer over several changes: mutation of another
+  // change's notes/ is the same legal "notes only" face (measured 12-17: a
+  // platform-idp verdict died on facet-own-repo/notes/verify-*.md).
+  assert.deepEqual(verdict.evidence.notes, [`openspec/changes/${change}-extra/notes/a.md`], "任意 change 的 notes/ 都是 notes 面");
   assert.deepEqual(verdict.evidence.files, [
-    `openspec/changes/${change}-extra/notes/a.md`,
     `openspec/changes/${change}/notes`,
     `openspec/changes/${change}/notesX.md`,
   ]);
