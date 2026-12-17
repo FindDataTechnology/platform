@@ -30,6 +30,9 @@
 // NOT fail (nothing judged failed), NOT unknown (it did judge — it knows exactly
 // what is left). The envelope stays open: codeable may advance, the tail stays
 // unticked for the device round.
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { TASK_FIELDS, TIDE_GATE_CHECKS } from "./tide-task-fields.js";
 import { fileInWhitelist } from "./tide-convergence.js";
@@ -124,6 +127,230 @@ export function collectGateEvidence({ result = null, deliverable = null, cwd = n
 
 function check(id, status, reason = null, evidence = null) {
   return { id, status, reason, evidence };
+}
+
+// ── Lint check (tide-gate-judgment-quality 1.1) ─────────────────────────────
+//
+// The gate's fifth judgement: a card's CHANGED code files must be error-clean
+// under the repo's own lint entry (the same `biome check` the push gate and the
+// CI Lint step run). Before this, lint debt only surfaced a full snapshot later
+// (`noAssignInExpressions` shipped on mig61-task-flow-reassign) because the
+// card's acceptance only judged tests/contracts. Error-level findings block and
+// are named `file:line` in the check evidence; warnings stay advisory.
+//
+// A repo with NO lint entry (python, docs-only…) is recorded as an explicit
+// `not_applicable_lint_entry` — never silently dropped and never folded to
+// `pass`: "nobody linted" and "lint is clean" are different facts. A declared
+// entry that cannot run (biome config without the binary) stays `unknown`,
+// which blocks completion instead of pretending to be green.
+//
+// The check is evaluated ONLY when a lint probe is supplied or the judged
+// worktree actually carries a lint entry, so callers that judged without a
+// worktree (unit fixtures, worktrees with no lint surface) keep their existing
+// check list byte for byte.
+
+export const LINT_CHECK_ID = "lint";
+/** The one reason a `not_applicable` lint check carries (acceptance literal). */
+export const LINT_NOT_APPLICABLE_REASON = "not_applicable_lint_entry";
+
+const LINTABLE_EXT = /\.(?:js|mjs|cjs|jsx|ts|tsx|mts|cts)$/;
+
+function lintRelPath(raw) {
+  const p = String(raw ?? "").trim().replace(/\\/g, "/").replace(/^\.\//, "");
+  if (!p || p.startsWith("/")) return null;
+  if (p.split("/").some((seg) => seg === "..")) return null;
+  return p;
+}
+
+/** Repo-relative changed paths the lint entry can judge, deduped. */
+export function lintableChangedFiles(changedFiles) {
+  const out = [];
+  for (const raw of Array.isArray(changedFiles) ? changedFiles : []) {
+    const p = lintRelPath(raw);
+    if (!p || !LINTABLE_EXT.test(p)) continue;
+    if (p.split("/").includes("node_modules")) continue;
+    if (!out.includes(p)) out.push(p);
+  }
+  return out;
+}
+
+/**
+ * Resolve the workspace's own lint entry.
+ *
+ *   biome     node_modules/.bin/biome exists → run it on the changed files
+ *   declared  a lint entry is configured but cannot be run file-scoped here
+ *             (biome declared without its binary, or an unsupported lint script)
+ *   none      no lint entry at all → `not_applicable_lint_entry`
+ *   error     the workspace cannot be read (missing dir, broken package.json)
+ */
+export function detectLintEntry(workspace, { exists = existsSync, readFile = readFileSync } = {}) {
+  if (typeof workspace !== "string" || !workspace.trim()) {
+    return { kind: "error", reason: "lint workspace not supplied — cannot judge lint" };
+  }
+  if (!exists(workspace)) {
+    return { kind: "error", reason: `lint workspace missing: ${workspace}` };
+  }
+  const join = (...rel) => path.join(workspace, ...rel);
+  const pkgPath = join("package.json");
+  let pkg = null;
+  if (exists(pkgPath)) {
+    try {
+      pkg = JSON.parse(String(readFile(pkgPath, "utf8")));
+    } catch {
+      return { kind: "error", reason: "lint entry unreadable: package.json is not valid JSON" };
+    }
+  }
+  const biomeJson = exists(join("biome.json")) ? join("biome.json") : exists(join("biome.jsonc")) ? join("biome.jsonc") : null;
+  const lintScript = typeof pkg?.scripts?.lint === "string" && pkg.scripts.lint.trim() ? pkg.scripts.lint.trim() : null;
+  const biomeBin = join("node_modules", ".bin", "biome");
+  if (exists(biomeBin)) return { kind: "biome", bin: biomeBin, configPath: biomeJson };
+  const declaresBiome = biomeJson !== null || (lintScript !== null && /\bbiome\b/.test(lintScript));
+  if (declaresBiome) {
+    return { kind: "declared", reason: "lint_binary_missing: biome is declared but node_modules/.bin/biome is absent" };
+  }
+  if (lintScript !== null) {
+    return { kind: "declared", reason: `lint_script_unrunnable: package.json scripts.lint='${lintScript}' is not a supported file-scoped runner` };
+  }
+  return { kind: "none", reason: LINT_NOT_APPLICABLE_REASON };
+}
+
+/** Parse biome's `--reporter=json` stdout into error-level findings. */
+export function parseBiomeReport(stdout) {
+  const text = String(stdout ?? "").trim();
+  if (!text) return null;
+  let doc = null;
+  try {
+    doc = JSON.parse(text);
+  } catch {
+    const start = text.indexOf("{");
+    const end = text.lastIndexOf("}");
+    if (start === -1 || end <= start) return null;
+    try {
+      doc = JSON.parse(text.slice(start, end + 1));
+    } catch {
+      return null;
+    }
+  }
+  const diagnostics = Array.isArray(doc?.diagnostics) ? doc.diagnostics : [];
+  const errors = diagnostics
+    .filter((d) => String(d?.severity ?? "").toLowerCase() === "error")
+    .map((d) => ({
+      file: String(d?.location?.path ?? "").replace(/\\/g, "/"),
+      line: Number(d?.location?.start?.line ?? 0),
+      column: Number(d?.location?.start?.column ?? 0),
+      rule: String(d?.category ?? ""),
+      message: String(d?.message ?? ""),
+    }));
+  const warnings = diagnostics.filter((d) => String(d?.severity ?? "").toLowerCase() === "warning").length;
+  return { errors, warnings };
+}
+
+function stripWorkspacePrefix(file, root) {
+  const f = String(file ?? "").replace(/\\/g, "/");
+  const r = String(root ?? "").replace(/\\/g, "/").replace(/\/+$/, "");
+  return r && f.startsWith(`${r}/`) ? f.slice(r.length + 1) : f;
+}
+
+/**
+ * Judge the changed files of one workspace by its lint entry. Pure enough to
+ * pin with an injected `exec` (tests); the real call spawns the workspace's
+ * biome synchronously with a bounded timeout.
+ */
+export function judgeLint({
+  workspace = null,
+  changedFiles = null,
+  exists = existsSync,
+  readFile = readFileSync,
+  exec = execFileSync,
+  timeout = 60_000,
+} = {}) {
+  const entry = detectLintEntry(workspace, { exists, readFile });
+  if (entry.kind === "none") {
+    return { status: "not_applicable", reason: LINT_NOT_APPLICABLE_REASON, evidence: { workspace, entry: null } };
+  }
+  if (entry.kind === "error" || entry.kind === "declared") {
+    return { status: "unknown", reason: entry.reason, evidence: { workspace } };
+  }
+  if (!Array.isArray(changedFiles)) {
+    return { status: "unknown", reason: "changedFiles not supplied — cannot judge lint", evidence: { workspace } };
+  }
+  const files = lintableChangedFiles(changedFiles).filter((f) => exists(path.join(workspace, f)));
+  if (files.length === 0) {
+    return { status: "pass", reason: null, evidence: { workspace, files: [], errors: [], warnings: 0 } };
+  }
+  const args = ["check", "--reporter=json", ...files];
+  let stdout = "";
+  let stderr = "";
+  let code = 0;
+  try {
+    stdout = String(exec(entry.bin, args, {
+      cwd: workspace,
+      encoding: "utf8",
+      timeout,
+      stdio: ["ignore", "pipe", "pipe"],
+      maxBuffer: 16 * 1024 * 1024,
+    }) ?? "");
+  } catch (err) {
+    code = typeof err?.status === "number" ? err.status : 1;
+    stdout = String(err?.stdout ?? "");
+    stderr = String(err?.stderr ?? "");
+    if (err?.code === "ENOENT" || err?.code === "ETIMEDOUT" || err?.signal) {
+      return {
+        status: "unknown",
+        reason: `lint runner failed to execute: ${String(err?.message ?? err)}`,
+        evidence: { workspace, files },
+      };
+    }
+  }
+  const report = parseBiomeReport(stdout);
+  if (!report) {
+    const tailText = (stdout || stderr || "").trim().slice(-300);
+    return {
+      status: "unknown",
+      reason: `lint output unparseable: ${tailText || "empty"}`,
+      evidence: { workspace, files },
+    };
+  }
+  const errors = report.errors.map((e) => ({ ...e, file: stripWorkspacePrefix(e.file, workspace) }));
+  if (errors.length > 0) {
+    const named = errors.slice(0, 5).map((e) => `${e.file}:${e.line}`).join(", ");
+    const more = errors.length > 5 ? ` (+${errors.length - 5} more)` : "";
+    return {
+      status: "fail",
+      reason: `lint error(s) in changed files: ${named}${more}`,
+      evidence: { workspace, files, errors, warnings: report.warnings },
+    };
+  }
+  if (code !== 0) {
+    if (/no files were processed/iu.test(stderr)) {
+      return {
+        status: "not_applicable",
+        reason: "lint_entry_ignores_changed_files",
+        evidence: { workspace, files },
+      };
+    }
+    return {
+      status: "unknown",
+      reason: `lint exited ${code} without error-level diagnostics`,
+      evidence: { workspace, files, warnings: report.warnings },
+    };
+  }
+  return { status: "pass", reason: null, evidence: { workspace, files, errors: [], warnings: report.warnings } };
+}
+
+/**
+ * Build the `probes.lint` hook for one card's repo. The probe always answers:
+ * a repo with no lint entry gets the explicit `not_applicable_lint_entry`
+ * verdict rather than the check silently disappearing. `evidence` is threaded
+ * by runTideGate so the probe judges the card's real changed-file list and the
+ * worktree that was actually observed.
+ */
+export function buildLintProbe({ repoLoc = null, ...deps } = {}) {
+  return async (task, evidence = {}) => judgeLint({
+    workspace: evidence?.workspace ?? repoLoc ?? task?.[TASK_FIELDS.repo] ?? null,
+    changedFiles: evidence?.changedFiles ?? null,
+    ...deps,
+  });
 }
 
 /**
@@ -246,6 +473,32 @@ export async function runTideGate({ task, evidence = {}, probes = {} } = {}) {
     const r = await probes.openspecValidate(task);
     const status = r?.status === "pass" || r?.status === "fail" ? r.status : "unknown";
     checks.push(check("openspec", status, status === "pass" ? null : (r?.reason ?? "strict verdict unavailable"), r ?? null));
+  }
+
+  // 5) Lint — the card's changed code files judged by the repo's lint entry
+  // (tide-gate-judgment-quality 1.1). Only evaluated when a lint probe is
+  // wired OR the observed worktree carries a lint entry: unit fixtures that
+  // pass no workspace keep the historical four-id check list untouched, while
+  // any real repo with a lint entry (and every backlog dispatch, which injects
+  // the probe so an entry-less repo is explicitly `not_applicable`) is judged.
+  const lintWorkspace = typeof evidence.workspace === "string" && evidence.workspace ? evidence.workspace : null;
+  const lintProbe = typeof probes.lint === "function"
+    ? probes.lint
+    : lintWorkspace && detectLintEntry(lintWorkspace).kind !== "none"
+      ? buildLintProbe({ repoLoc: lintWorkspace })
+      : null;
+  if (lintProbe) {
+    let r = null;
+    try {
+      r = await lintProbe(task, evidence);
+    } catch (err) {
+      r = { status: "unknown", reason: `lint probe failed: ${String(err?.message ?? err)}` };
+    }
+    const status = r?.status === "pass" || r?.status === "fail" || r?.status === "unknown" || r?.status === "not_applicable"
+      ? r.status
+      : "unknown";
+    const reason = status === "pass" ? (r?.reason ?? null) : (r?.reason ?? "lint verdict unavailable");
+    checks.push(check(LINT_CHECK_ID, status, reason, r ?? null));
   }
 
   const anyFail = checks.some((c) => c.status === "fail");
