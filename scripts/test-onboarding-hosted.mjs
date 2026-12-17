@@ -321,6 +321,11 @@ test("hosted: answers resolves recipe references and provision installs without 
 
     const me0 = await gw.call("/api/auth/me", { cookie: erin });
     assert.equal(me0.status, 200, "the cell must answer for the signed-in user");
+    // Same cold-start race the other cases already handle (see
+    // waitOnboardingReady's docstring): gateway knows the cell before the cell's
+    // DB is open, so answers can 503 "Database unavailable" on slow CI runners
+    // (measured 2026-12-17 shard 6, local 4/4 green).
+    await waitOnboardingReady(gw, erin);
 
     // ── answers: hosted role write + a plan whose reference RESOLVED
     const answers = await gw.call("/api/onboarding/answers", {
