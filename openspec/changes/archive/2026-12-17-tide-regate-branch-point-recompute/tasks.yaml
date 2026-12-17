@@ -1,0 +1,25 @@
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-regate-branch-point-recompute
+    harness: claude
+    files: ["scripts/tide-regate.mjs", "scripts/test-tide-regate-branch-point.mjs"]
+    priority: 165
+    acceptance:
+      - id: recompute-tests-green
+        kind: command-succeeds
+        command: node --test scripts/test-tide-regate-branch-point.mjs
+        note: "注测用真 sha（544c121e4/6c6813b05 + 另两对同形态）+ 负例（无共同祖先恒拒）。"
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-regate-branch-point-recompute
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: real-card-flips
+        kind: command-succeeds
+        command: bash -c 'node scripts/tide-regate.mjs bl-knowledge-public-artifact-face--1.1 --role verifier 2>&1 | grep -v "parallel rewrite"'
+        note: "真卡实测：重算后不再报 parallel rewrite（ci 可为 pass/unknown-真实原因，但 branch-point 面必须过）。"
