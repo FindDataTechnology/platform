@@ -437,6 +437,114 @@ function snapshotPinnedCiProbe({ upstream, pin }) {
   };
 }
 
+// ── branch-point recompute (tide-regate-branch-point-recompute 1.1) ─────────
+//
+// The base a card records (and the gitee/main tip the CI fallback reads) is a
+// main commit refreshed AFTER the lane forked (refreshCardSnapshot / re-offer).
+// It is therefore NOT an ancestor of the delivery, and branchPointProof refuses
+// it as "parallel rewrite" — ci stays unknown forever (29 ready cards measured
+// 2026-12-17). The true branch point is merge-base(delivery, gitee/main), and
+// it is ≤ delivery BY CONSTRUCTION, which is exactly the relation
+// `branch_point` accepts. Recompute ONLY when the recorded base is PROVEN not
+// an ancestor; when the recompute itself cannot be proven (no common ancestor,
+// object missing, no oracle) the existing refusal stands — never a relaxation.
+//
+// Audit: the adopted base never silently replaces the recorded one — the event
+// carries both (originalBaseSha + base) and `baseRecomputed: true`.
+
+const SHA_RE = /^[0-9a-f]{7,40}$/;
+
+function normShaOf(value) {
+  if (typeof value !== "string") return null;
+  const sha = value.trim().toLowerCase();
+  return SHA_RE.test(sha) ? sha : null;
+}
+
+/**
+ * Decide whether the recorded base must be replaced by the true fork point.
+ *
+ * @param {{baseSha: string|null, judgedSha: string|null, isAncestor?: Function, mergeBase?: Function}} opts
+ *   isAncestor(a, d) → true|false|null; mergeBase(judged) → fork sha|null (bound to gitee/main).
+ * @returns {{baseSha: string|null, originalBaseSha: string|null, baseRecomputed: boolean, reason: string|null}}
+ */
+export function recomputeBranchPoint({ baseSha, judgedSha, isAncestor, mergeBase } = {}) {
+  const base = normShaOf(baseSha);
+  const judged = normShaOf(judgedSha);
+  const keep = (reason = null) => ({ baseSha: base, originalBaseSha: base, baseRecomputed: false, reason });
+  if (!base || !judged || base === judged) return keep();
+  if (typeof isAncestor !== "function" || typeof mergeBase !== "function") return keep("no ancestor oracle or merge-base reader");
+  let drifted;
+  try { drifted = isAncestor(base, judged); } catch { drifted = null; }
+  // Still an ancestor (the healthy shape) or unprovable (missing object): leave
+  // the recorded base alone — unproven is a refusal, never a reason to rewrite.
+  if (drifted !== false) return keep();
+  let fork = null;
+  try { fork = normShaOf(mergeBase(judged)); } catch { fork = null; }
+  if (!fork) return keep("recorded base drifted but merge-base(judged, gitee/main) found no common ancestor — refusal stands");
+  let proven = null;
+  try { proven = isAncestor(fork, judged); } catch { proven = null; }
+  if (proven !== true) return keep(`recomputed branch point ${fork.slice(0, 9)} is not a proven ancestor of ${judged.slice(0, 9)} — refusal stands`);
+  return {
+    baseSha: fork,
+    originalBaseSha: base,
+    baseRecomputed: true,
+    reason: `recorded base ${base.slice(0, 9)} drifted past the lane fork (not an ancestor of ${judged.slice(0, 9)}); judging the true branch point ${fork.slice(0, 9)}`,
+  };
+}
+
+/** `git merge-base <judged> gitee/main` bound to one repo; null on rc!=0 (no common ancestor). */
+export function gitMergeBaseOf({ repo, ref = "gitee/main", timeoutMs = 20_000 } = {}) {
+  return function mergeBaseOf(judgedSha) {
+    try {
+      const out = execFileSync("git", ["-C", repo, "merge-base", judgedSha, ref], {
+        encoding: "utf8", timeout: timeoutMs, stdio: ["ignore", "pipe", "ignore"],
+      });
+      return normShaOf(out);
+    } catch { return null; }
+  };
+}
+
+/**
+ * Tag a CI probe's verdict with the recompute: the probe was built with the
+ * recomputed fallback, so its `base` already names the fork point — this adds
+ * the recorded value back so the gate event carries BOTH, never one silently
+ * substituted for the other.
+ */
+export function branchPointRecomputingCiProbe({ upstream, recompute }) {
+  return async function recomputedBranchPointCi(task) {
+    const run = await upstream(task);
+    if (!recompute?.baseRecomputed) return run;
+    const base = run && typeof run === "object" ? run : {};
+    const note = `[base recomputed: ${recompute.originalBaseSha.slice(0, 9)} → ${recompute.baseSha.slice(0, 9)}]`;
+    return {
+      ...base,
+      baseRecomputed: true,
+      originalBaseSha: recompute.originalBaseSha,
+      reason: base.reason ? `${base.reason} ${note}` : null,
+    };
+  };
+}
+
+/**
+ * Build the github CI probe with the branch point recomputed when the pushed
+ * base has drifted. Returns the probe plus the recompute decision (for the
+ * stderr line / event detail).
+ */
+function buildRecomputedCiProbe({ slug, judgedSha, repoLoc }) {
+  const isAncestor = makeGitIsAncestor({ repo: repoLoc });
+  const recompute = recomputeBranchPoint({
+    baseSha: giteeBaseOf(repoLoc),
+    judgedSha,
+    isAncestor,
+    mergeBase: gitMergeBaseOf({ repo: repoLoc }),
+  });
+  const upstream = buildGithubCiProbe({ slug, sha: judgedSha, fallbackSha: recompute.baseSha, isAncestor });
+  return {
+    probe: recompute.baseRecomputed ? branchPointRecomputingCiProbe({ upstream, recompute }) : upstream,
+    recompute,
+  };
+}
+
 async function main() {
   const flags = process.argv.slice(2);
   if (flags.includes("--repoint-ledger")) {
@@ -623,11 +731,28 @@ async function main() {
       console.error(`  ci pin: judged ${pin.judgedSha.slice(0, 9)} vs snapshot base ${pin.snapshotBaseSha.slice(0, 9)} — relation=${pin.relation}`);
     } else {
       const slug = githubSlugOfRemote(treeRoot);
-      if (slug) probes.ci = buildGithubCiProbe({ slug, sha: mergedSha, fallbackSha: giteeBaseOf(treeRoot) });
+      if (slug) {
+        const { probe, recompute } = buildRecomputedCiProbe({ slug, judgedSha: mergedSha, repoLoc: treeRoot });
+        probes.ci = probe;
+        if (recompute.baseRecomputed) console.error(`  ci branch point: ${recompute.reason}`);
+      }
     }
   } else {
     evidence = evidenceOf(task);
     probes = await gateProbesOf({ task, evidence, cwd: evidence.workspace });
+    // The dispatch-built CI probe uses the recorded gitee/main tip as fallback —
+    // the drifted base that refuses as "parallel rewrite". Rebuild it with the
+    // branch point recomputed against the lane's own object store. A verdict
+    // FILE is the caller's explicit CI source (no github lookup possible in that
+    // environment) — never silently swapped for a github probe.
+    const repoLoc = task.repo ?? evidence.workspace ?? null;
+    const slug = repoLoc ? (githubSlugOfRemote(repoLoc) ?? null) : null;
+    const verdictFile = process.env.TIDE_CI_VERDICT_FILE ?? null;
+    if (slug && task.baseSha && !verdictFile) {
+      const { probe, recompute } = buildRecomputedCiProbe({ slug, judgedSha: task.baseSha, repoLoc });
+      probes.ci = probe;
+      if (recompute.baseRecomputed) console.error(`  ci branch point: ${recompute.reason}`);
+    }
   }
   const gate = await runTideGate({ task, evidence, probes });
 
