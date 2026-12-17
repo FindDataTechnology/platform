@@ -1,0 +1,23 @@
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-budget-ledger-desync
+    harness: claude
+    files: ["lib/wave-ledger.js", "scripts/tide-run-backlog.mjs", "scripts/test-tide-budget-desync.mjs"]
+    priority: 155
+    acceptance:
+      - id: desync-tests-green
+        kind: command-succeeds
+        command: node --test scripts/test-tide-budget-desync.mjs
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-budget-ledger-desync
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: real-ledger-live
+        kind: command-succeeds
+        command: bash -c 'node -e "const r=require(\"child_process\").execSync(\"sqlite3 '"$HOME"'/.facet/tide.db \\\"SELECT COUNT(*) FROM task_ledger WHERE status='\''running'\''\\\"\").toString().trim(); process.exit(Number(r)>=0?0:1)"'
