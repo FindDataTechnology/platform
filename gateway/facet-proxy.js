@@ -87,7 +87,9 @@ export function registerPublicArtifactFace(app, {
     // This origin carries the app's session cookies: a published byte must
     // never execute as a same-origin document (stored SVG/HTML script).
     res.setHeader("Content-Security-Policy", "sandbox");
-    res.setHeader("Content-Disposition", `inline; filename*=UTF-8''${encodeURIComponent(name)}`);
+    // encodeURIComponent leaves '()* bare — not RFC 5987 attr-chars; a bare '
+    // breaks the charset'lang' delimiter.
+    res.setHeader("Content-Disposition", `inline; filename*=UTF-8''${encodeURIComponent(name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}`);
     res.send(bytes);
   });
 }

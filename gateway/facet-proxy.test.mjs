@@ -237,3 +237,23 @@ test("a malformed ref mime is served as opaque bytes, never echoed into the head
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test("a filename with RFC 5987 delimiter chars is percent-encoded, not shipped bare", async () => {
+  // encodeURIComponent leaves '()* bare; none of them are RFC 5987 attr-chars,
+  // and a bare ' breaks the charset'lang' delimiter (the header then mis-parses).
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "public-artifacts-"));
+  const bytes = Buffer.from("apostrophe name");
+  const { sha } = writeBlob(tmp, bytes);
+  const face = await bootFace({
+    pages: [{ id: "p", artifacts: [{ sha256: sha, name: "it's (final)*.txt", mime: "text/plain" }] }],
+    roots: [tmp],
+  });
+  try {
+    const res = await fetch(`${face.base}/public/artifacts/${sha}`);
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get("content-disposition"), "inline; filename*=UTF-8''it%27s%20%28final%29%2A.txt");
+  } finally {
+    await face.close();
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
