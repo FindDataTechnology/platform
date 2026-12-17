@@ -89,4 +89,7 @@ useDefault = true
   regexTarget = "line"
   regexes = [
     '''mcp-auth-server:logto-prev-\d{8}''',
+    # Login-IdP test fixture (platform-idp-degraded-boot delivery): a clearly
+    # fake 32-char constant whose only job is to satisfy the min-length guard.
+    '''test-secret-123456789012345678901234''',
   ]
