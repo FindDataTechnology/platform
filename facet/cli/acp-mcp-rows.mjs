@@ -82,7 +82,10 @@ function stdioRowFor(row, command) {
   const args = ["-y", "supergateway", "--streamableHttp", url];
   const token = bearerToken(row);
   if (token) args.push("--oauth2Bearer", token);
-  return { type: "stdio", name, command, args };
+  // env 是 doubao ACP schema 的必填字段（2026-12-18 实测：缺 env → session/new
+  // -32602 "Invalid params"，且 http 行被明确拒绝 "Only stdio MCP servers are
+  // supported"）。空数组 = 继承进程环境，正是我们要的。
+  return { type: "stdio", name, command, args, env: [] };
 }
 
 function noneResult(declared) {
