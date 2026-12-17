@@ -30,6 +30,8 @@ import { load as loadYaml } from "js-yaml";
 
 import { loadHarnessConfig, resolveHarness, resolveHarnessModel } from "../facet/cli/harness-config.mjs";
 import { PREF_ROLES, ROLE_PACK_REF, rolePreferenceFor } from "./lib/role-preference.mjs";
+
+export { ROLE_PACK_REF };
 import { facetChatArgs, flagValue, hasFlag } from "./tide.mjs";
 
 const SELF_DIR = path.dirname(fileURLToPath(import.meta.url));

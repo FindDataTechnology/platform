@@ -26,6 +26,7 @@ import {
   resolveRoleLaunch,
   resolveRoleTarget,
   ROLE_AGENT_IDS,
+  ROLE_PACK_REF,
   roleMain,
   roleTableRows,
   tasksPlanSummary,
@@ -363,6 +364,20 @@ test("负例：pack 不在本机 → 拒收（绝不起无 persona 裸会话）"
   const code = await roleMain(["open", "proposer", "--pack", path.join(root, "nope")], { root, env: { ...process.env }, dbPath: path.join(root, "x.db"), config: CFG, out: c.out, err: c.err });
   assert.equal(code, 2);
   assert.match(c.lines.join("\n"), /pack 不在本机/);
+});
+
+test("open 不带 --pack：默认绑 facet 市场包 ROLE_PACK_REF（能力属 facet，不是本机目录）", async () => {
+  const root = mkdtempSync(path.join(tmpdir(), "tide-role-marketpack-"));
+  const argsFile = path.join(root, "args.json");
+  const env = { ...process.env, FACET_BIN: fakeFacet(), ARGS_FILE: argsFile };
+  const c = capture();
+  const code = await roleMain(["open", "verifier"], { root, env, dbPath: path.join(root, "t.db"), config: CFG, out: c.out, err: c.err });
+  assert.equal(code, 0, c.lines.join("\n"));
+  const call = JSON.parse(readFileSync(argsFile, "utf8"));
+  const pack = call.argv[call.argv.indexOf("--pack") + 1];
+  assert.equal(pack, ROLE_PACK_REF, "默认 pack 必须是市场 id，不能退回本机目录");
+  assert.doesNotMatch(pack, /[\\/]/, "市场 id 不是路径");
+  assert.ok(call.argv.includes("tide-verifier"));
 });
 
 test("负例：--change 不存在 → 退出 1 并点名目录", async () => {
