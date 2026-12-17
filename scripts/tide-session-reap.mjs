@@ -30,23 +30,35 @@ import {
   sessionReapWindowMs,
 } from "../lib/wave-ledger.js";
 
-/** Pure: CLI args → options. --dry-run wins over --apply when both given. */
+/** Pure: CLI args → options. --dry-run wins over --apply when both given.
+ *  Value flags fail closed: a missing/empty --db or a non-numeric/negative
+ *  --window-ms throws instead of silently falling back to the live ledger. */
 export function parseReapArgs(argv = []) {
   let apply = false;
   let dryRun = false;
   let json = false;
   let db = null;
   let windowMs = null;
+  const valueFor = (flag, i, inline) => {
+    const v = inline !== undefined ? inline : argv[i];
+    if (v === undefined || String(v) === "") throw new Error(`${flag} requires a value`);
+    return String(v);
+  };
   for (let i = 0; i < argv.length; i++) {
     const a = String(argv[i]);
     if (a === "--apply") apply = true;
     else if (a === "--dry-run") dryRun = true;
     else if (a === "--json") json = true;
-    else if (a === "--db") db = argv[++i] ?? null;
-    else if (a.startsWith("--db=")) db = a.slice("--db=".length);
-    else if (a === "--window-ms") windowMs = Number(argv[++i]);
-    else if (a.startsWith("--window-ms=")) windowMs = Number(a.slice("--window-ms=".length));
-    else throw new Error(`unknown argument: ${a}`);
+    else if (a === "--db" || a.startsWith("--db=")) {
+      db = a === "--db" ? valueFor("--db", ++i) : valueFor("--db", i, a.slice("--db=".length));
+    } else if (a === "--window-ms" || a.startsWith("--window-ms=")) {
+      const raw = a === "--window-ms"
+        ? valueFor("--window-ms", ++i)
+        : valueFor("--window-ms", i, a.slice("--window-ms=".length));
+      const n = Number(raw);
+      if (!Number.isFinite(n) || n < 0) throw new Error(`--window-ms requires a non-negative number, got: ${raw}`);
+      windowMs = n;
+    } else throw new Error(`unknown argument: ${a}`);
   }
   if (dryRun) apply = false;
   return {
@@ -54,7 +66,7 @@ export function parseReapArgs(argv = []) {
     dryRun: !apply,
     json,
     db,
-    windowMs: Number.isFinite(windowMs) && windowMs >= 0 ? windowMs : null,
+    windowMs,
   };
 }
 
