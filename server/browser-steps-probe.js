@@ -87,7 +87,10 @@ function logWarning(logger, line) {
 // which still means the socket is alive). Connection errors / timeouts = false.
 export function createHttpReachabilityProbe({
   fetchImpl = globalThis.fetch,
-  timeoutMs = 500,
+  // 2026-12-17 实测：Mac 经 kubectl port-forward 连 steel 每包 ~1.1s，原
+  // 500ms 让三候选全判不可达（真因不是 steel 挂了，是首包跨了隧道）。
+  // 阈值放到 5000：still bounded，但不再把「隧道慢」误判成「服务不可达」。
+  timeoutMs = 5000,
   healthPath = "/v1/health",
 } = {}) {
   return async function isReachable(baseUrl) {
