@@ -221,3 +221,15 @@ cheap-5 解 cordon)。** 本轮只读取证，未 patch 任何集群对象、未
    - 第八轮判据自省已论证：验收是「三者齐备才算完成」，但止血动作缺位 + 稳定窗口不足 ⇒ 不勾。
 3. **为何不勾**：本卡 cls=env-gated。真解除需 ①发布岗在 cheap-7 执行 containerd-gc 清盘（含 crictl/ctr 绝对路径修复）②观测 ≥1h 无 DiskPressure 复发 ③真机/CI 轮复核后勾选。三件均不在本机可执行面 ⇒ 如实记 BLOCKED，不假勾、不写「已验证」。
 4. **文档面校验**：`openspec validate platform-single-node-unpin --strict` → `Change 'platform-single-node-unpin' is valid`，rc=0（本文件为唯一改动）。
+
+## 实施记录 · 2026-12-17 18:17 CST（第十一轮 · 卡 `bl-platform-single-node-unpin--1.1`，实施岗 · 波次 backlog-1797499878698-f25ite）
+
+**结论：1.1 保持 `[ ]`，BLOCKED(needs-environment: 真机/发布岗轮判定；止血动作不在本簇白名单)。** 本轮实跑卡面验收与三项实质条件，未做任何集群变更。
+
+1. **卡面验收原样命令**（tasks.yaml:11，pipefail 下）：`kubectl --context cheap describe node cheap-7 | grep -v 'disk-pressure'` → **rc=0**；describe 输出中 `disk-pressure` 计数 = 0；`Taints: <none>`（`.spec.taints` 空）。
+2. **节点活体**：`DiskPressure=False`，lastTransition `2026-12-17T06:47:00Z`（14:47 CST）→ 已稳定约 3.5h（≥1h 窗口）；`Ready=True`（since `2026-12-16T15:57:24Z`）；MemoryPressure=False、PIDPressure=False。
+3. **pod**（用真标签 `app.kubernetes.io/name=platform`，非空匹配）：`platform-7f58ccbd99-xdpld 2/2 Running 0 173m 100.64.0.14 cheap-7`。
+4. **公网**：`https://platform.finddatatech.cloud/` → **200**（0.21s）；`/api/config` → **200**（0.17s）。
+5. **未解项（1.2 面，非本卡）**：deploy `platform` nodeSelector 仍 `{"kubernetes.io/hostname":"cheap-7"}`、affinity 空；cheap-5/cheap-8 均 Ready 且带 `fd-role=platform-host`。
+6. **为何不勾**：1.1 的止血动作（containerd prune）属发布岗/集群变更面，本簇白名单仅 `tasks.md`；且本卡 cls=env-gated（真机/发布岗轮才判，卡面明确不得假勾）。三项 verify 条件当前齐备 + 3.5h 稳定窗口是事实，由真机轮复核止血动作（proposal 追加证据记录 01:4x 已做 `crictl rmi --prune`）后勾选。
+7. **文档面校验**：`openspec validate platform-single-node-unpin --strict` → `Change 'platform-single-node-unpin' is valid`，rc=0（本文件为唯一改动）。
