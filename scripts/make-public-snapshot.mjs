@@ -750,6 +750,11 @@ const ALLOWED = [
   },
   {
     label: "private repo name",
+    paths: ["scripts/test-ai-chat-facility-stories.mjs", "scripts/test-deploy-substrate-stories.mjs"],
+    why: "deploy-substrate and ai-chat story probes resolve the deploy repo at the workspace sibling path by literal (parameterized out-of-shard probes; CI shards lane-skip). Scrubbing the join breaks the probe, and the surrounding text already names it as an out-of-repo sibling.",
+  },
+  {
+    label: "private repo name",
     paths: ["scripts/probe-public-faces.mjs"],
     why: "public-faces probe resolves the edge Caddyfile from the deploy repo by literal sibling path (FD_CADDYFILE override); parameterized probe, not a shard test. Scrubbing breaks the probe's default. Its jenkins.* entry is a lone-domain RETIRED (410) expectation string, not a live endpoint.",
   },

@@ -1,9 +1,9 @@
 # 产品蓝图：deploy-substrate（部署底座 · 领域层与能力层共享的基建面）
 #
 # 依据（写文件前逐条取证，2026-12-17）：
-# - fd-infra-deploy/all-services/：27 个服务目录，每个只有一份 values.yaml，
+# - 部署仓 all-services/：27 个服务目录，每个只有一份 values.yaml，
 #   统一由 charts/fd-service 通用 chart 渲染 —— 共享基建的骨架已在
-# - fd-infra-deploy/argocd/：20 个 Application；两套独立 ArgoCD（cheap 舰队 /
+# - 部署仓 argocd/：20 个 Application；两套独立 ArgoCD（cheap 舰队 /
 #   tencent 单机），写入口 GitHub、读取面 Gitee
 # - k8s 实测：8 节点跑 185 pod / 66 deploy，请求内存 18.7Gi 而实际用量 ~10.5Gi
 #   （**请求超配 78%**）—— 单这一项就是可回收的服务器成本
