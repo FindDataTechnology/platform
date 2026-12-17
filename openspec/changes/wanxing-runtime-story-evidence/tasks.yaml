@@ -1,0 +1,26 @@
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: wanxing-runtime-story-evidence
+    files:
+      - product-blueprints/wanxing-runtime.yaml
+      - scripts/test-wanxing-runtime-stories.mjs
+      - openspec/changes/wanxing-runtime-story-evidence/acceptance.yaml
+    acceptance:
+      - id: links-and-decl
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs wanxing-runtime-story-evidence
+    cls: codeable
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: wanxing-runtime-story-evidence
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: decl-valid
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs wanxing-runtime-story-evidence
+    cls: codeable

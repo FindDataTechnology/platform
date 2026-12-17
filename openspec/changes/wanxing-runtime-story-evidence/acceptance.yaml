@@ -1,0 +1,23 @@
+# wanxing-runtime 证据声明：connectors 两场景除名——domains.json wanxing 无
+# connector/实例锚（连接器能力无可达证据对象）；其余 4 场景锚 vaas-wanxing+门面。
+scenarios:
+  - story: us-wxr-serve-with-facade
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-serve-with-facade --scenario A1
+    expect: "pass"
+  - story: us-wxr-serve-with-facade
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-serve-with-facade --scenario A2
+    expect: "pass"
+  - story: us-wxr-metered
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-metered --scenario A1
+    expect: "pass"
+  - story: us-wxr-metered
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-metered --scenario A2
+    expect: "pass"
