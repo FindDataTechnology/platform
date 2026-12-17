@@ -1,0 +1,175 @@
+# logto - prod (fd-prod) — IdP（auth.finddatatech.cloud）进 cheap k3s 集群
+#
+# 见 openspec/changes/logto-to-cheap-migration/。
+#
+# 为什么要有这个文件（2026-12-17 一昼夜两次全站故障）：
+#   Logto 原先跑在 guangzhou-xinru 的 docker 里（3GB 内存、40G 盘，同机还扛 k3s +
+#   docker + canonical PG）。上午盘 100% → PG recovery PANIC → Logto 500 → 全站 502；
+#   下午盘清了但只剩 91MB free，mesh 转发链（china-cheap-1 nginx → caddy:8444 →
+#   100.64.0.3:3001）超时——容器端无病、宿主端无病、组合起来有病。
+#
+# 本清单把 Logto 搬进 fd-prod（cheap 集群），对外只经集群内 Service
+# （logto.fd-prod.svc.cluster.local:3001）——edge 上游从 100.64.0.3:3001 改成它，
+# 删掉跨机 mesh 那段。数据面见同目录 logto-pg.yaml。
+#
+# 回滚（spec: rollback to the old container）：
+#   edge 上游切回 100.64.0.3:3001（xinru 容器保留一个版本周期），本清单不删；
+#   DB 以迁移前的 logto 库 dump 为准（logto-pg.yaml 的备份 CronJob 同款格式）。
+#
+# 依赖（部署轮前手工建，口令不入库）：
+#   - Secret logto-secrets: DB_URL
+#     postgres://logto:<pass>@logto-pg.fd-prod.svc.cluster.local:5432/logto
+#   - logto-pg.yaml 的 Secret logto-pg-env（superuser_password）
+#
+# 镜像：现网 xinru 容器是 2026-08-22 拉的 svhd/logto:latest，当时的 digest =
+#   sha256:aac94e24…（facts/memory/logto-deployed-xinru.md）。2026-12-18 经集群
+#   docker.io pull-through 镜像 100.64.0.17:5000 实读：1.42.0 / 1.42 仍指向该 digest
+#   （sha256:aac94e24ab7bef59be5d1809b1481b179495aaa75bb9dc2895ceae46e4117854），
+#   而 latest 已漂到 sha256:178f4382…（更新版本，未在本迁移验证）→ 显式钉 1.42.0@digest，
+#   与原容器逐字节同镜像、不受 latest 漂移影响。
+# 环境变量与原 xinru 容器 /home/ubuntu/logto.env 对齐：ENDPOINT / ADMIN_ENDPOINT /
+#   TRUST_PROXY_HEADER=1（在 edge 反代之后必须开，否则 Logto 按直连对端判 scheme/IP）/
+#   DATABASE_STATEMENT_TIMEOUT=DISABLE_TIMEOUT / DB_SEED=true。
+apiVersion: v1
+kind: Service
+metadata:
+  name: logto
+  namespace: fd-prod
+  labels:
+    app.kubernetes.io/name: logto
+    app.kubernetes.io/part-of: finddata
+    app.kubernetes.io/environment: production
+spec:
+  # 集群内唯一入口：edge → 本 Service（ClusterIP），不再跨机 mesh 到 xinru。
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: logto
+  ports:
+    - name: http
+      port: 3001
+      targetPort: http
+    # 管理控制台（旧容器 3002，edge 的 auth-admin.finddatatech.cloud 上游）。
+    - name: admin
+      port: 3002
+      targetPort: admin
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: logto
+  namespace: fd-prod
+  labels:
+    app.kubernetes.io/name: logto
+    app.kubernetes.io/part-of: finddata
+    app.kubernetes.io/environment: production
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: logto
+  # 不钉单节点：这正是迁移要治的病（单机内存/磁盘压力把 blast radius 放大到整站）。
+  # 滚动更新 maxUnavailable=0：新 pod Ready 后旧 pod 才退，auth 域不留空窗；
+  # Logto 单实例即可（会话/配置都在 PG，不在本地盘）。
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: logto
+        app.kubernetes.io/part-of: finddata
+        app.kubernetes.io/environment: production
+    spec:
+      # 落位 = 用户方向「cheap1 + cheap4-9」在集群里的实有节点（2026-12-18
+      # `kubectl get nodes` 实读）：cheap-4/5/6/7/8，以及 cheap-1——它在集群里的
+      # hostname 是 liuliangth1zdmvyyvr0（100.64.0.11）。cheap-9 目前不在 k8s
+      # 节点表内（并进来后把它的 hostname 追加进本列表）。
+      # 用 required 而不是 preferred：要腾空的是 cheap-2（liuliangdmh1xr0w9ryu,
+      # 100.64.0.16）与 cheap-3（liuliangjkiimypbdzxa, 100.64.0.12）；软约束在
+      # 资源/污点（如 cheap-8 当前 DiskPressure）变动时会把 pod 落回要腾空的机器。
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values:
+                      - cheap-4
+                      - cheap-5
+                      - cheap-6
+                      - cheap-7
+                      - cheap-8
+                      - liuliangth1zdmvyyvr0
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: logto
+          # 官方镜像 1.42.0（digest 与现网容器同，见头注；latest 已漂移）。docker.io 经集群
+          # pull-through 镜像（100.64.0.17:5000）取；digest 钉死避免标签漂移。
+          image: svhd/logto:1.42.0@sha256:aac94e24ab7bef59be5d1809b1481b179495aaa75bb9dc2895ceae46e4117854
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 3001
+            - name: admin
+              containerPort: 3002
+          env:
+            # 对外规范地址（Logto 用它拼 OIDC issuer / 回调），必须与旧容器一致。
+            - name: ENDPOINT
+              value: https://auth.finddatatech.cloud
+            - name: PORT
+              value: "3001"
+            - name: NODE_ENV
+              value: production
+            # 管理控制台与原 xinru 容器同款（独立端口 + 独立域名）。
+            - name: ADMIN_ENDPOINT
+              value: https://auth-admin.finddatatech.cloud
+            - name: ADMIN_PORT
+              value: "3002"
+            # edge 反代之后必须开：信任 X-Forwarded-*（否则回调/安全 cookie 按直连判）。
+            - name: TRUST_PROXY_HEADER
+              value: "1"
+            # 与原 /home/ubuntu/logto.env 对齐：不设语句超时；启动时幂等 seed。
+            - name: DATABASE_STATEMENT_TIMEOUT
+              value: DISABLE_TIMEOUT
+            - name: DB_SEED
+              value: "true"
+            - name: DB_URL
+              valueFrom:
+                secretKeyRef:
+                  name: logto-secrets
+                  key: DB_URL
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+          # startup 打 /api/status：首次连接 PG、跑迁移/RLS 检查（任何业务表缺 RLS
+          # 会崩循环——2026-10-19 实证），放宽到 5 分钟。
+          startupProbe:
+            httpGet:
+              path: /api/status
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 60
+          # readiness 直接打 OIDC discovery：它就是全站验收的那条判据
+          # （spec: discovery still answers 200 from the cluster）。
+          readinessProbe:
+            httpGet:
+              path: /oidc/.well-known/openid-configuration
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /api/status
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 6
