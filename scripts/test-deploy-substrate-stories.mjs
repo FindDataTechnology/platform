@@ -39,7 +39,9 @@ const _readDeploy = (rel) => {
 };
 const deployDirs = (sub) => {
   const d = path.join(DEPLOY, sub);
-  return existsSync(d) ? readdirSync(d).filter((x) => !x.startsWith(".") && x !== "prod") : [];
+  // 排除：隐藏目录、prod（手工维护例外）、*-retired / *-pending / *-test 等非在管区。
+  const NOT_IN_SERVICE = /^(prod$|\.|[a-z0-9-]+-(retired|pending|test|tmp)$)/;
+  return existsSync(d) ? readdirSync(d).filter((x) => !NOT_IN_SERVICE.test(x)) : [];
 };
 
 const CHECKS = {
@@ -73,6 +75,9 @@ const CHECKS = {
     const hits = [];
     for (const d of deployDirs("all-services")) {
       const dir = path.join(DEPLOY, "all-services", d);
+      // 第三方栈显式豁免：目录里有 .third-party-stack 标记（说明为什么装不进
+      // 通用 chart）。豁免必须带理由文件，不是靠目录名猜。
+      if (existsSync(path.join(dir, ".third-party-stack"))) continue;
       const out = grepFiles("apiVersion:", dir);
       if (out) hits.push(...out.split("\n"));
     }
