@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 7
+version: 8
 updated: 2026-12-16
 vision: 严肃场合里，人和自己的智能体分身坐在同一张桌子边说话：语音会议、IM 群、网站 接待都是同一场对话的不同入口；分身带着你的授权与上下文在场，谁说的、对谁说的、 有没重复，全程可判。
 problem: 智能体要么在封闭的聊天框里，要么只能替人跑腿——「和我一起在场」这件事没有产品 形态。会议要它旁听记要、群聊要它替你接话、网站接待要它先应门，可这些场景各用 一套系统，分身的话在不同渠道重复、丢失或串台；更没有一处能判定「此刻它是否在 场、以谁的授权说话」。
@@ -34,7 +34,6 @@ user_stories:
   - r-avatar
   links:
     changes:
-    - serious-social-copresence
     - serious-social-story-evidence
   acceptance:
   - id: acc-zhiyu-room-1
@@ -69,7 +68,6 @@ user_stories:
   - r-host
   links:
     changes:
-    - serious-social-im-bridge
     - serious-social-story-evidence
   acceptance:
   - id: acc-zhiyu-bridge-1
@@ -91,7 +89,6 @@ user_stories:
   - r-guest
   links:
     changes:
-    - serious-social-guest-lane
     - serious-social-story-evidence
   acceptance:
   - id: acc-zhiyu-guest-1
@@ -113,7 +110,6 @@ user_stories:
   - r-avatar
   links:
     changes:
-    - serious-social-copresence
     - serious-social-story-evidence
   acceptance:
   - id: acc-zhiyu-presence-1
@@ -158,6 +154,9 @@ uses:
   domains:
   - serious-social
 history:
+- version: 8
+  date: '2026-12-17'
+  note: 清 4 条死链 change（copresence/im-bridge/guest-lane 从未建目录）
 - version: 7
   date: '2026-12-17'
   note: 4 条故事挂 serious-social-story-evidence（7 场景：sender.kind/chatKey/绑路由/访客道/onBehalfOf）。原三个死链 change 保留待建。
