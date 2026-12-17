@@ -1,0 +1,32 @@
+# tide-dashboard 证据声明（首批）：锚 facet/pack-dashboard-routes.js 的 CSP 沙箱 + 共享产物规范。
+scenarios:
+  - story: us-pack-carries-dashboard
+    scenario: ac-pnd-1
+    kind: command-succeeds
+    target: node scripts/test-tide-dashboard-stories.mjs --story us-pack-carries-dashboard --scenario ac-pnd-1
+    expect: "pass"
+  - story: us-pack-carries-dashboard
+    scenario: ac-pnd-2
+    kind: command-succeeds
+    target: node scripts/test-tide-dashboard-stories.mjs --story us-pack-carries-dashboard --scenario ac-pnd-2
+    expect: "pass"
+  - story: us-dashboard-three-channels
+    scenario: ac-pnd-3
+    kind: command-succeeds
+    target: node scripts/test-tide-dashboard-stories.mjs --story us-dashboard-three-channels --scenario ac-pnd-3
+    expect: "pass"
+  - story: us-local-first-board
+    scenario: ac-lfb-1
+    kind: command-succeeds
+    target: node scripts/test-tide-dashboard-stories.mjs --story us-local-first-board --scenario ac-lfb-1
+    expect: "pass"
+  - story: us-human-attention-queue
+    scenario: ac-haq-1
+    kind: command-succeeds
+    target: node scripts/test-tide-dashboard-stories.mjs --story us-human-attention-queue --scenario ac-haq-1
+    expect: "pass"
+  - story: us-story-panorama
+    scenario: ac-sp-1
+    kind: command-succeeds
+    target: node scripts/test-tide-dashboard-stories.mjs --story us-story-panorama --scenario ac-sp-1
+    expect: "pass"
