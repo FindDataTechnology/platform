@@ -110,7 +110,7 @@ import {
 import { isEntrypoint } from "./lib/entrypoint.mjs";
 import { tierHarnessForCard, cardTierInputOf } from "./lib/harness-tiering.mjs";
 import { dynamicDeadlineMsFor } from "./lib/dynamic-deadline.mjs";
-import { rolePreferenceFor } from "./lib/role-preference.mjs";
+import { rolePreferenceFor, ROLE_PACK_REF } from "./lib/role-preference.mjs";
 // 空转换人（tide-no-deliverable-escalation 1.1）：判据/事件形状在 lib 里，纯函数
 // 可 node --test；本脚本只做「读本卡事件 → 换 --harness → 落 task.harness_escalated」。
 import {
@@ -3378,35 +3378,9 @@ const harness = arg("harness", "doubao");
 // mistake 2026-12-11: a raw `--harness doubao` lane wrote code with none of
 // the implementer's constraints — scope lock, per-change commit, test-before-
 // done). So a change dispatch DEFAULTS to the six-role implementer pack; the
-// packless path is reserved for an explicit A/B (`--no-role`) and is refused
-// otherwise. This makes the correct path the default and the wrong path loud.
-// 默认六岗包路径（2026-12-16 修 skill 派发失败）：全局 facet CLI 是 esbuild
-// bundle（facet/cli/dist/facet.js），import.meta.url 变了 → REPO_ROOT 解析到
-// facet/cli 而非仓根，`REPO_ROOT/../fleet-packs` 落到不存在的 paas-tide/facet/
-// fleet-packs，真派被拒（源码直跑却正常——只有走 tide→facet tide→bundle 才炸）。
-// 逐级向上找：兼容 源码(paas-tide/../fleet-packs)、bundle(facet/cli/../../..)、
-// 以及装到别处的 CLI（$HOME/finddata/fleet-packs）。
-const ROLE_PACK_DEFAULT = (() => {
-  const rel = path.join("fleet-packs", "tide", "tide-coding-roles");
-  const seeds = [REPO_ROOT, path.join(os.homedir(), "finddata")];
-  for (const seed of seeds) {
-    let dir = path.resolve(seed);
-    for (let i = 0; i < 5; i += 1) {
-      const cand = path.join(dir, rel);
-      // 真 pack 的判据是 manifest.json，不是「目录存在」：paas-tide 仓里也有
-      // fleet-packs/tide/tide-coding-roles/ 但只放了 memory-scopes.json
-      // （tide-role-memory-scope 交付物）——只判目录会把假 pack 喂给 facet chat，
-      // 12 张卡因此 failed（2026-12-16 04:31 实测）。
-      if (existsSync(path.join(cand, "manifest.json"))) return cand;
-      const parent = path.dirname(dir);
-      if (parent === dir) break;
-      dir = parent;
-    }
-  }
-  return path.join(REPO_ROOT, "..", "fleet-packs", "tide", "tide-coding-roles"); // 报错文案用
-})();
-// ROLE_AGENTS 在模块层（role-product-probe 表旁）：--role 词与 pack agent 名是
-// 一张表，卡级 role 白名单与测试都读同一份，不各拼一套。
+// packless path is reserved for an explicit A/B (`--no-role`). 默认值现为 facet
+// 市场包 id（ROLE_PACK_REF）——本机不再需要 fleet-packs 检出；`--pack <dir>`
+// 覆盖为本地目录仍支持（离线开发 / A-B）。
 const ROLE = (arg("role", "implementer") || "implementer").toLowerCase(); // implementer | verifier | reviewer | steward | dispatcher | proposer | planner
 if (!ROLE_AGENTS[ROLE]) {
   console.error(`tide-run-backlog: unknown --role '${ROLE}'（${Object.keys(ROLE_AGENTS).join("|")}）`);
@@ -3416,31 +3390,14 @@ const IMPLEMENTER = ROLE_AGENTS[ROLE];
 const noRole = has("no-role");
 let packRef = arg("pack", null);
 let agentId = arg("agent", null);
-// --dry-run composes a plan and dispatches nothing, so role binding is moot
-// there (a dry-run must never hard-fail on a missing role pack — that would
-// break every test/CI plan check that has no fleet-packs sibling). The gate
-// only refuses a REAL dispatch.
+// 岗位包默认来源 = facet 市场包（2026-12-17 用户裁决：岗位能力属 facet，tide 只是
+// 调用方）。市场 id 由 facet CLI 解析（技能正文按版本从 /api/packs 拉取，MCP 引用带
+// 服务端解析的端点），本机不再要求 fleet-packs 检出。`--pack <dir>` 仍是显式覆盖
+// （离线开发 / A-B 对照）；`--no-role` 是刻意的无包对照。
 const isDryRun = has("dry-run");
 if (!noRole && !packRef) {
-  if (existsSync(ROLE_PACK_DEFAULT)) {
-    packRef = ROLE_PACK_DEFAULT;
-    if (!agentId) agentId = IMPLEMENTER;
-  } else if (isDryRun) {
-    // plan-only: leave packRef null, the plan still prints; a real dispatch
-    // without a role pack (below, non-dry-run) is what gets refused.
-    if (!has("no-role")) {
-      console.error("[tide-run-backlog] --dry-run without a role pack on disk; plan composes packless (real dispatch would refuse).");
-    }
-  } else {
-    // No role pack on disk but a real change dispatch: refuse rather than
-    // silently run packless. Escape hatches are explicit and named.
-    console.error(
-      "tide-run-backlog: refusing to dispatch a change with NO role pack.\n" +
-        `  expected the six-role pack at: ${ROLE_PACK_DEFAULT}\n` +
-        "  pass --pack <role-pack> [--agent tide-implementer], or --no-role for a deliberate packless A/B run.",
-    );
-    return 2;
-  }
+  packRef = ROLE_PACK_REF;
+  if (!agentId) agentId = IMPLEMENTER;
 }
 if (noRole && !packRef) {
   console.error("tide-run-backlog: --no-role — running the DELIBERATE packless A/B path (no implementer persona/scope lock).");
