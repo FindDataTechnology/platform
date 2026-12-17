@@ -250,6 +250,16 @@ test("gateway/index.js registers the face before the SPA catch-all", async () =>
   assert.ok(face > 0, "registerPublicArtifactFace(app, {...}) is called in gateway/index.js");
   assert.ok(spa > 0, "the SPA catch-all is still where this pin expects it");
   assert.ok(face < spa, "the face must be registered before the SPA fallback or /public/* answers index.html");
+  // The call must carry the real wiring: a constant health, an empty ACL or
+  // [] roots serves nothing and reds no island test above, yet makes the whole
+  // anonymous face inert — the exact failure this change exists to fix.
+  const block = src.slice(face, src.indexOf("});", face));
+  assert.match(block, /publicationEnabled\(\)/, "health answers from the real publication switch");
+  assert.match(block, /published: listPublicProjections\(\)\.length/, "health counts the real projections, not a constant");
+  assert.match(block, /publicArtifactRefs\(listPublicProjections\(\)\)/, "the ACL is the projected public pages");
+  assert.match(block, /publicArtifactRoots\(DATA_ROOT\)/, "blobs are scanned from the pod's cell roots");
+  // Nested under a branch is dead wiring — the call must stay top-level.
+  assert.equal(face, src.lastIndexOf("\n", face) + 1, "the call is a top-level statement");
 });
 
 test("a filename with RFC 5987 delimiter chars is percent-encoded, not shipped bare", async () => {
