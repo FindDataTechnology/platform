@@ -238,6 +238,30 @@ test("a malformed ref mime is served as opaque bytes, never echoed into the head
   }
 });
 
+test("an unknown /public path is 404 JSON, never the SPA shell", async () => {
+  // The 2.1 negative control fetches a made-up /public path and expects it to
+  // FAIL; while the face fell through to the SPA catch-all it answered 200
+  // index.html, so that control was green even with the whole face dead
+  // (review r5, 2026-12-17). The face now ends its own namespace.
+  const app = express();
+  registerPublicArtifactFace(app, {
+    health: () => ({ enabled: true, published: 0 }),
+    refs: () => new Map(),
+    artifactRoots: () => [],
+  });
+  // Stand-in for the gateway's SPA fallback registered AFTER the face.
+  app.use((_req, res) => res.status(200).send("<!doctype html>app shell"));
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((r) => server.once("listening", r));
+  try {
+    const res = await fetch(`http://127.0.0.1:${server.address().port}/public/definitely-not-a-route`);
+    assert.equal(res.status, 404, "a path the face does not serve must not reach the SPA fallback");
+    assert.equal((await res.json()).error, "Not found");
+  } finally {
+    await new Promise((r) => server.close(r));
+  }
+});
+
 // The face above is an island: this pin is what makes it reachable in the
 // assembled gateway. Both failures it exists for are silent — deleting the
 // registration makes every /public/* request fall through to the SPA catch-all
