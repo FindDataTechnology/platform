@@ -510,3 +510,39 @@
 - 审核最新结论：review.md（2026-12-13）三维度 **PASS**；verify-20261213-030636 唯一 block = 公开仓 CI 无绿 run（本树 diff 未推公开仓），即 7.3。
 - **未勾任务（环境门，一条判据未被替代）**：
   - 6.3 进程级凭据隔离、7.2 真服务+真网关端到端、7.3 GitHub CI、8.1 真 Postgres（唯一索引/并发/事务）、8.2 网关联调、8.4 独立仓/独立部署——全部 **BLOCKED(needs-environment)**。解除条件见各条目原文（CI 需推公开仓出 run；Postgres 需带库机器/CI service container；独立部署需 §8.4 抽出后跑）。
+
+---
+
+## 21. 本轮复核记录（2026-12-18，基线 `7ef86f8ef`，macOS / node v26.13.0）
+
+**基线丢了两笔已交付但不在本分支祖先链上的资金安全闸**（`b2f15a6c8`、`d7ea6e72a`，
+`git merge-base --is-ancestor` 两条皆 OUT）。基线 `fd-payments/src/{topup,split,errors}.js`
+里 `assertIntentMatches` / `assertSettleMatches` 零命中——本轮把它们按原交付种回并复跑红绿。
+不改账务语义、不改状态机；余下全是环境门，无新增勾选。
+
+- **种回 1（收单）：`fd-payments/src/topup.js`** —— `assertIntentMatches`（:58）在两处调用
+  （:80 顺序重放、:112 并发 duplicate-order 回取）。没有它时，`createIntent` 只按键查单、不核对载荷：
+  换 owner 复用 `intentKey` ⇒ 调用方拿到**别人的订单与支付入口**（付款进别人钱包）；改金额/渠道 ⇒ 旧单静默返回。
+  钉测 `fd-payments/test/payment-callback.test.mjs:217` / `:227`。
+- **种回 2（拒付）：`fd-payments/src/split.js`** —— `assertSettleMatches`（:207）在 `refundMarket`
+  事务体内（:239）先证结算腿存在且归属/数额逐条相符，不符抛 `unknown-settlement` / `refund-mismatch`。
+  没有它时 `refundMarket({settleId:"GHOST", buyer:"mallory"})` 会凭空给任意账户记现金、再从平台真实余额扣走，
+  各 owner 恒等式**仍然平**、无一处报警。错误码映射 `fd-payments/src/errors.js:27-28`；
+  钉测 `fd-payments/test/split-conservation.test.mjs:212` / `:228`。
+- **红绿对照（变异各恰红，变异在 `tmp/` 备份+还原，不落工作树）**：
+  - M1 删 `topup.js` 两处 `assertIntentMatches` 调用 → payment-callback `tests 23 / pass 21 / fail 2`，两条恰红。
+  - M2 guard 只去 owner 比较 → `pass 22 / fail 1`，跨 owner 那条恰红。
+  - M3 删 `split.js` 的 `assertSettleMatches` 调用 → split-conservation `tests 14 / pass 12 / fail 2`。
+  - M4 guard 只去 amount 比较 → `pass 13 / fail 1`，改价那条恰红。
+  - 还原后复跑见下。
+- **复跑（本机真实输出）**：
+  - `node --test fd-payments/test/` → `tests 228 / pass 228 / fail 0`（本轮前 224，+4 钉测）。
+  - `node --test tmp/tide-verify-repro/probes.test.mjs` → `tests 15 / pass 15 / fail 0`。
+  - `node --test scripts/test-market-revenue-share.mjs scripts/test-platform-billing.mjs` → `tests 26 / pass 26 / fail 0`。
+  - `node --test --test-concurrency=1 --test-timeout=60000 tmp/tide-verify-repro/e2e-real-process.mjs` → `pass 1 / fail 0`（真进程）。
+  - `node scripts/test-unit-shard-coverage.mjs` → `tests 8 / pass 8 / fail 0`。
+  - `openspec validate add-payment-ledger-infrastructure --strict` → `is valid`。
+  - `node --check` 三个改动文件全部通过。
+- **未勾（环境门，一条判据未被替代）**：6.3 进程级凭据隔离、7.2 真服务+真网关端到端、
+  7.3 GitHub CI、8.1 真 Postgres、8.2 网关联调、8.4 独立仓/独立部署——全部 **BLOCKED(needs-environment)**，
+  解除条件见各条目原文。本机无 `node_modules`，`biome check` 仍判给 CI。

@@ -24,6 +24,8 @@ export const ERROR_STATUS = {
   "amount-mismatch": 409,
   "order-not-payable": 409,
   "unknown-ledger-entry": 404,
+  "unknown-settlement": 404,
+  "refund-mismatch": 409,
   // 额度桥
   "unknown-pending-quota": 404,
   "gateway-misconfigured": 503,

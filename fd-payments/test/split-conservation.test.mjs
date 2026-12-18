@@ -205,6 +205,53 @@ describe("市场抵扣（供应商应收当钱用）与拒付反向", () => {
     assert.equal(supplierPositionAfter - supplierPositionBefore, 30_00 - 28_00, "供应商 +抵扣应收 − 新成交分成");
     assert.equal((await store.getWallet("buyer")).balance, 200_00 - 100_00, "买家拿回第二单现金 10.00");
   });
+
+  // 拒付必须退「真实发生过的钱」：没有这道闸时，refundMarket({settleId:"GHOST",
+  // buyer:"mallory"}) 会给 mallory 凭空记一笔现金、再从平台真实余额里扣走，
+  // 而每个 owner 的对账恒等式仍然平——没有任何一处报警（实测于 2026-12-16）。
+  it("拒付从未结算过的成交记 ⇒ unknown-settlement，任何账户一分不动", async () => {
+    const { service, store } = createTestService({});
+    await fund(service, "buyer", 100_00);
+    await service.settleMarket({ settleId: "REAL", buyer: "buyer", price: 100_00, shareRate: 0.3, supplier: "acme" });
+    const platformBefore = (await store.getWallet("platform")).balance;
+    assert.equal(platformBefore, 30_00);
+
+    await assert.rejects(
+      service.refundMarket({ settleId: "GHOST", buyer: "mallory", price: 100_00, shareRate: 0.3, supplier: "acme" }),
+      (error) => error.code === "unknown-settlement",
+    );
+    assert.equal((await store.getWallet("mallory")) ?? null, null, "不得给未成交的账户凭空记现金");
+    assert.equal((await store.getWallet("platform")).balance, platformBefore, "平台真实余额不得被退走");
+    assert.equal((await store.getWallet("buyer")).balance, 0, "买家没多退");
+  });
+
+  it("拒付真实成交但数额/归属不符（改价 / 换买家）⇒ refund-mismatch，一分不动", async () => {
+    const { service, store } = createTestService({});
+    await fund(service, "buyer", 500_00);
+    await service.settleMarket({ settleId: "FIX", buyer: "buyer", price: 100_00, shareRate: 0.3, supplier: "acme" });
+    const snapshot = async (owner) => (await store.getWallet(owner))?.balance ?? 0;
+    const before = { buyer: await snapshot("buyer"), platform: await snapshot("platform"), acme: await snapshot("acme") };
+
+    // 改价：按 500.00 退这单 100.00 的成交 ⇒ 现金腿数额不符
+    await assert.rejects(
+      service.refundMarket({ settleId: "FIX", buyer: "buyer", price: 500_00, shareRate: 0.3, supplier: "acme" }),
+      (error) => error.code === "refund-mismatch",
+      "改价拒付必须拒",
+    );
+    // 换买家：把这单的现金退给另一个人 ⇒ 归属不符
+    await assert.rejects(
+      service.refundMarket({ settleId: "FIX", buyer: "mallory", price: 100_00, shareRate: 0.3, supplier: "acme" }),
+      (error) => error.code === "refund-mismatch",
+      "换买家拒付必须拒",
+    );
+
+    assert.equal((await store.getWallet("mallory")) ?? null, null, "没有凭空给第三人记现金");
+    assert.deepEqual(
+      { buyer: await snapshot("buyer"), platform: await snapshot("platform"), acme: await snapshot("acme") },
+      before,
+      "三方的余额一分未动",
+    );
+  });
 });
 
 describe("分账维度：同一本账，按归属各自可查", () => {

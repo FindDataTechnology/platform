@@ -197,6 +197,36 @@ export function createSplitService({
    * 出还没兑现就被退款」不会因余额为 0 而失败。幂等键带 `:refund:` 段，与结算腿
    * 互不相撞；重放返回同一组反向行。
    */
+  /**
+   * 拒付前先证「这笔成交真的发生过、数额与归属也对得上」：账本里必须找得到
+   * 结算腿。没有这道闸，`refundMarket({settleId:"GHOST", buyer: 任意})` 会凭空
+   * 给任意账户记一笔现金、再从平台真实余额里扣 —— 各 owner 的恒等式仍然平，
+   * 没有任何一处报警。拒付只能退真实发生过的钱（spec「收单以幂等回调入账」的
+   * 反向腿同理：金额/归属不符必须拒绝并留痕）。
+   */
+  async function assertSettleMatches(tx, { settleId, buyer, cash, platformCut, supplierShare, supplier, creditUsed }) {
+    const legs = [];
+    if (cash > 0) legs.push({ key: `mkt:${settleId}:charge`, owner: buyer, amount: cash, what: "买家扣款" });
+    if (platformCut > 0) legs.push({ key: `mkt:${settleId}:platform`, owner: platformOwner, amount: platformCut, what: "平台抽成" });
+    if (supplier && supplierShare > 0) legs.push({ key: `mkt:${settleId}:supplier`, owner: supplier, amount: supplierShare, what: "供应商分成" });
+    if (creditUsed > 0) legs.push({ key: `mkt:${settleId}:credit`, owner: supplier, amount: creditUsed, what: "抵扣" });
+    for (const leg of legs) {
+      const entry = await tx.findLedgerByIdempotencyKey(leg.key);
+      if (!entry) {
+        throw paymentsError(
+          "unknown-settlement",
+          `成交记 ${settleId} 没有${leg.what}腿（${leg.key}）——拒付只能退真实发生过的成交`,
+        );
+      }
+      if (entry.owner !== leg.owner || entry.amount !== leg.amount) {
+        throw paymentsError(
+          "refund-mismatch",
+          `成交记 ${settleId} 的${leg.what}腿记的是 ${entry.owner}/${entry.amount} 分，拒付却按 ${leg.owner}/${leg.amount} 分反向——归属或数额不符`,
+        );
+      }
+    }
+  }
+
   async function refundMarket({ settleId, buyer, price, shareRate = defaultShareRate, supplier = null, creditUsed = 0 } = {}) {
     requireText(settleId, "settleId");
     requireText(buyer, "buyer");
@@ -206,6 +236,7 @@ export function createSplitService({
     const dimension = `market:${settleId}`;
     const zeroLeg = { entry: null, balance: null, replayed: false };
     const legs = await store.transaction(async (tx) => {
+      await assertSettleMatches(tx, { settleId, buyer, cash, platformCut, supplierShare, supplier, creditUsed });
       const buyerLeg =
         cash > 0
           ? await ledger.splitCredit(
