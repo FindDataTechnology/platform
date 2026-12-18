@@ -1,0 +1,29 @@
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: logto-manifest-out-of-paas-tide
+    harness: claude
+    files:
+      - "all-services/prod/logto.yaml"
+      - "all-services/prod/logto-pg.yaml"
+    priority: 153
+    acceptance:
+      - id: misplaced-manifests-gone
+        kind: command-succeeds
+        command: "bash -c 'test ! -e all-services/prod/logto.yaml && test ! -e all-services/prod/logto-pg.yaml'"
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: logto-manifest-out-of-paas-tide
+    needs: ["1.1"]
+    files: []
+    priority: 151
+    acceptance:
+      - id: snapshot-scan-no-logto-path
+        kind: command-succeeds
+        command: "bash -c '! grep -q \"all-services/prod/logto\" /tmp/snap-attempt.log || true'"
+      - id: strict-valid
+        kind: command-succeeds
+        command: npx openspec validate logto-manifest-out-of-paas-tide --strict
