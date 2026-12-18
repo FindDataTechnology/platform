@@ -938,6 +938,7 @@ user_stories:
     changes:
     - tide-card-harness-routing
     - tide-story-evidence-batch3
+    - multi-harness-ladder
   acceptance:
   - id: A1
     given: 无 dispatch-policy.json
@@ -951,6 +952,11 @@ user_stories:
     given: 近 N 轮派发
     when: tide inspect
     then: 各规则命中计数行（含 0），计数和=派发卡数
+  - id: A4
+    given: harness.json 的 priority 改成任意顺序（含第三家 harness）
+    when: 派发/换人/忙时偏置/批缺省/各级缺省解析 harness
+    then: 全部跟随 priority 阶梯派生——主力=首位、换人=下一位、到头=null；代码零改动即可换主力；派发路径里无 harness 名字面量
+
 - id: us-tide-dispatch-resilience
   title: 派发是制度——每种失败都有具名退路，lane 不因单点失败空转
   as_a: 操作者

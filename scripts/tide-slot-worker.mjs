@@ -18,7 +18,19 @@ import path from "node:path";
 import { claimableEntry, planKey } from "./lib/pull-plan.mjs";
 // 工作tree 规则只此一份（drive 导出的纯函数）；tide-drive 有 isMain 守卫，import 无副作用。
 import { laneSlug, laneWorktreeFor } from "./tide-drive.mjs";
+import { primaryHarness, DEFAULT_LADDER } from "../lib/harness-ladder.js";
 const laneWorktreeHelpers = { laneSlug, laneWorktreeFor };
+
+// multi-harness（2026-12-19）：lane 缺省 harness 从配置 priority 派生（阶梯主力），
+// 不写死 doubao。FACET_HARNESS 显式覆盖仍最高。读不到配置 → 默认阶梯主力。
+function defaultHarness() {
+  try {
+    const cfgPath = process.env.FACET_HARNESS_CONFIG || path.join(process.env.FACET_HOME || os.homedir(), ".facet", "harness.json");
+    const cfg = JSON.parse(readFileSync(cfgPath, "utf8"));
+    if (Array.isArray(cfg?.priority) && cfg.priority.length) return primaryHarness({ priority: cfg.priority }) || "doubao";
+  } catch { /* no config → default ladder */ }
+  return primaryHarness(DEFAULT_LADDER) || "doubao";
+}
 
 const REPO = process.env.TIDE_DRIVE_REPO || process.cwd();
 const PLAN = process.env.TIDE_PULL_PLAN || path.join(os.homedir(), ".facet", "dispatch", "pull-plan.json");
@@ -142,7 +154,7 @@ function runLane(entry) {
   // rework 用普通 lane 重跑（force-redo 列表带上）；steward 是唯一需要 --role 的轮。
   if (entry.mode === "steward") args.push("--role", "steward");
   for (const tid of entry.redo ?? []) args.push("--force-redo", tid);
-  args.push("--harness", process.env.FACET_HARNESS || "claude",
+  args.push("--harness", process.env.FACET_HARNESS || defaultHarness(),
     "--fleet", `pull-${entry.mode}-${laneWorktreeHelpers.laneSlug(entry.changeId)}-${Date.now().toString(36).slice(-5)}`,
     "--repo", wt, "--cwd", wt, "--allow-in-flight");
   return new Promise((resolve) => {

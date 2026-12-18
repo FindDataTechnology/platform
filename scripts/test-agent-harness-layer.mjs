@@ -83,9 +83,9 @@ test("接线: agent 声明按 D1 顺序压过大卡 claude 保护（agent > tier
   assert.deepEqual({ harness: got.harness, via: got.via }, { harness: "doubao", via: "agent" });
 });
 
-test("接线: 无 agentDecl → 原链原样（小卡兜底 doubao(tiered)，零回归）", () => {
+test("接线: 无 agentDecl → 零依据走阶梯主力 doubao(ladder)", () => {
   const got = resolveCardHarness(cardTask(), {});
-  assert.deepEqual({ harness: got.harness, via: got.via }, { harness: "doubao", via: "tiered" });
+  assert.deepEqual({ harness: got.harness, via: got.via }, { harness: "doubao", via: "ladder" });
 });
 
 test("接线: 空转换人压过 agent 层（事实 > 声明）", () => {

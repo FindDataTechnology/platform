@@ -13,7 +13,7 @@
 // Exit: 0 = graceful shutdown (SIGTERM); 1 = fatal error; runs until killed.
 
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -43,6 +43,17 @@ import {
 import { buildTideTaskCard } from "../server/tide-task-card.js";
 import { registerTideCard } from "../server/tide-dispatch.js";
 import { facetChatArgs, latestGateEvent } from "./tide.mjs";
+import { primaryHarness, DEFAULT_LADDER } from "../lib/harness-ladder.js";
+
+// multi-harness（2026-12-19）：缺省 harness 从配置 priority 派生（阶梯主力），不写死 doubao。
+function defaultHarness() {
+  try {
+    const cfgPath = process.env.FACET_HARNESS_CONFIG || path.join(process.env.FACET_HOME || homedir(), ".facet", "harness.json");
+    const cfg = JSON.parse(readFileSync(cfgPath, "utf8"));
+    if (Array.isArray(cfg?.priority) && cfg.priority.length) return primaryHarness({ priority: cfg.priority }) || "doubao";
+  } catch { /* no config → default ladder */ }
+  return primaryHarness(DEFAULT_LADDER) || "doubao";
+}
 import { makeNeedsSatisfied } from "./tide-run-backlog.mjs";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -57,7 +68,7 @@ const val = (n, d = null) => {
 
 const dbPath = val("db", process.env.TIDE_DB || path.join(homedir(), ".facet", "tide.db"));
 const slots = Math.max(1, Number(val("slots", process.env.TIDE_SESSION_MAX_LIVE || "10")));
-const harnessName = val("harness", "doubao");
+const harnessName = val("harness", null) ?? defaultHarness();
 const fleetName = val("fleet", "tide-slot-runner");
 const repoRoot = val("repo", REPO_ROOT);
 const shadowMode = val("shadow", process.env.TIDE_TASK_POOL || "off"); // off|shadow|on

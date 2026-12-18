@@ -109,7 +109,7 @@ import {
 } from "../server/tide-task-plan.js";
 import { isEntrypoint } from "./lib/entrypoint.mjs";
 import { collectorGatePlan, runCollectorGates } from "./lib/collector-gates.mjs";
-import { tierHarnessForCard, cardTierInputOf } from "./lib/harness-tiering.mjs";
+import { cardTierInputOf } from "./lib/harness-tiering.mjs";
 import { dynamicDeadlineMsFor } from "./lib/dynamic-deadline.mjs";
 import { rolePreferenceFor, ROLE_PACK_REF } from "./lib/role-preference.mjs";
 // agent（pack 岗位）级 harness 层（add-agent-harness-layer D1）：纯决策，IO 由本
@@ -119,7 +119,7 @@ import { resolveAgentHarness } from "./lib/agent-harness-layer.mjs";
 // 可 node --test；本脚本只做「读本卡事件 → 换 --harness → 落 task.harness_escalated」。
 import {
   DEFAULT_ESCALATION_THRESHOLD,
-  ESCALATE_TO,
+  DEFAULT_LADDER,
   ESCALATE_VIA,
   convergenceReasonsOf,
   latestIsEnvDeath,
@@ -131,11 +131,13 @@ import {
   shouldEmitEscalation,
   trailingNoDeliverableStreak,
 } from "../lib/no-deliverable-escalation.js";
+// multi-harness：换人/忙时/批默认/各级缺省一律从 priority 阶梯派生，不写死 harness 名。
+import { escalationTarget, harnessOrder, isLadderEnd, primaryHarness } from "../lib/harness-ladder.js";
 // 派发失败七族阶梯（tide-dispatch-resilience 1.2）：阶梯走完 → blocked(dispatch_exhausted)。
 import { EXHAUSTED_REASON } from "../lib/dispatch-ladder.js";
 // harness 忙闲感知（tide-harness-busy-fallback A）：读数/偏置是纯函数（lib），
 // 本脚本只做「派发前吃一次健康读数 → 卡的 tiered 回落路径被偏置」。
-import { BUSY_HARNESS, FAST_HARNESS, harnessHealthOf, preferHarness, busyTimeoutRateFromEnv } from "../lib/harness-health.js";
+import { DEFAULT_MIN_N, harnessHealthOf, busyTimeoutRateFromEnv } from "../lib/harness-health.js";
 // The wave's env-gated tail list outlives the wave: exported at close time into
 // the ledger face so `tide env-round --tails` can answer "what is still owed?"
 // without reading a closed run's log (tide-env-gated-round 2.1).
@@ -1891,11 +1893,19 @@ export function budgetWindowHint({ refusals = [], harness = null, suggestion = n
 }
 
 /**
- * 另一个 harness 的建议：只按配置声明说事实（doubao 满 → claude，反之亦然），
+ * 另一个 harness 的建议：按**配置阶梯**说事实（当前档满 → 阶梯下一位），
  * 不假设它此刻有余额——`why` 就是这句话的依据。
+ *
+ * multi-harness（2026-12-19）：不再写死 doubao↔claude 二元表，改用 `ladder`
+ * （默认取内置阶梯）。`harness` 在阶梯里时，候选 = 它之后的全部；不在阶梯里
+ * 时 = 除它以外的全部阶梯成员。
  */
-export function budgetWindowSuggestion({ harness = null, perHourFor = () => null } = {}) {
-  const alts = ({ doubao: ["claude"], claude: ["doubao"] })[String(harness ?? "").toLowerCase()] ?? [];
+export function budgetWindowSuggestion({ harness = null, perHourFor = () => null, ladder = null } = {}) {
+  const order = harnessOrder(ladder && Array.isArray(ladder.priority) && ladder.priority.length ? ladder : DEFAULT_LADDER);
+  const cur = typeof harness === "string" ? harness.trim().toLowerCase() : "";
+  const idx = order.findIndex((h) => h.toLowerCase() === cur);
+  // 已在阶梯某位 → 候选是它之后的；不在/未给 → 全部阶梯（除自己）。
+  const alts = (idx >= 0 ? order.slice(idx + 1) : order).filter((h) => h.toLowerCase() !== cur);
   for (const name of alts) {
     const perHour = perHourFor(name);
     if (perHour === Infinity) return { name, perHour, why: "declared_unlimited" };
@@ -3348,34 +3358,45 @@ export function escalateOnTimeoutEnabled(env = process.env) {
  * 处）；已有交付/收敛轮结尾的卡末条不是 turn_timeout，不会误伤。
  * baseHarness 已是 claude 时无事可换（返回 null，不造 from=claude 噪音）。
  */
-export function timeoutBurnEscalationOf({ taskId = null, events = [], baseHarness = null } = {}) {
+export function timeoutBurnEscalationOf({ taskId = null, events = [], baseHarness = null, ladder = null } = {}) {
   const reasons = convergenceReasonsOf(events);
   if (reasons.length === 0 || reasons[reasons.length - 1] !== "turn_timeout") return null;
-  if (typeof baseHarness === "string" && baseHarness.trim() === ESCALATE_TO) return null;
+  // 换人目标从阶梯派生；已在终点 = 无人可换（旧写法写死 claude）。
+  const to = escalationTarget(baseHarness ?? null, ladder && Array.isArray(ladder.priority) && ladder.priority.length ? ladder : DEFAULT_LADDER);
+  if (!to) return null;
   const streak = trailingNoDeliverableStreak(reasons);
   return {
     streak,
     emit: shouldEmitEscalation(events),
-    event: escalateEvent(taskId, baseHarness ?? null, streak, "turn_timeout"),
+    event: escalateEvent(taskId, baseHarness ?? null, streak, "turn_timeout", { to }),
   };
 }
 
 /**
- * 忙闲偏置（tide-harness-busy-fallback A 接线）：只改卡的 **tiered 回落路径**——
- * doubao 近窗 timeoutRate 过阈值且样本足时，回落目标换 claude（via=busy-bias）。
- * declared / rolePref 是人的意图，不动；数据空/样本不足时 preferHarness 原序
- * 返回，这里逐值等价（负例判据）。
+ * 忙闲偏置（tide-harness-busy-fallback A 接线）：只改卡的 **回落路径（tiered/role）**——
+ * 主力 harness 近窗 timeoutRate 过阈值且样本足时，改动目标换成阶梯里的下一家
+ * （via=busy-bias）。declared（人的逐卡明示）不动；数据空/样本不足时不动。
+ *
+ * multi-harness（2026-12-19）：不再写死 doubao→claude。主力/备胎都从 ladder 派生：
+ *   · 只有 base.harness 是阶梯**首位**时才是「主力忙了」，才偏到下一档；
+ *   · 已在非首位 / 已在终点 → 不动（没有更好的候选）。
+ * 缺 ladder 时退回内置默认阶梯（向后兼容）。
  */
-export function biasHarnessOnBusy(base, health, { busyTimeoutRate } = {}) {
-  if (!base || base.harness !== BUSY_HARNESS) return base;
-  // rolePref 指定的 doubao 也吃偏置（2026-12-16 用户：「保持满载，不要被 doubao
-  // 的错误导致无法满载」）：人指定 doubao 是默认意图，不是「doubao 堵死也等它」
-  // 的承诺——正因角色偏好把它定成主档，它的峰时失败才会直接压垮满载率。
-  // declared（人的逐卡明示）仍不动；只有 tiered（档位回落）/role（岗位偏好）可偏。
+export function biasHarnessOnBusy(base, health, { busyTimeoutRate, ladder = null } = {}) {
+  if (!base || typeof base.harness !== "string") return base;
+  // declared 是人的逐卡明示，不动；只有 tiered（档位）/role（岗位偏好）可偏。
   if (base.via !== "tiered" && base.via !== "role") return base;
-  const order = preferHarness([BUSY_HARNESS, FAST_HARNESS], health, { busyTimeoutRate });
-  if (order[0] === BUSY_HARNESS) return base;
-  return { harness: FAST_HARNESS, via: "busy-bias" };
+  const order = ladder && Array.isArray(ladder.priority) && ladder.priority.length ? ladder : DEFAULT_LADDER;
+  const primary = primaryHarness(order);
+  if (!primary || base.harness !== primary) return base; // 只有主力忙才偏置
+  const alt = escalationTarget(primary, order);
+  if (!alt) return base; // 阶梯到头，没有更好的
+  // 主力 harness 的近窗超时率过阈值且样本足 → 偏到下一档。
+  const now = health?.[primary];
+  const threshold = Number.isFinite(busyTimeoutRate) ? busyTimeoutRate : busyTimeoutRateFromEnv();
+  if (!now || !Number.isFinite(now.n) || now.n < DEFAULT_MIN_N) return base;
+  if (!Number.isFinite(now.timeoutRate) || !(now.timeoutRate >= threshold)) return base;
+  return { harness: alt, via: "busy-bias" };
 }
 
 /**
@@ -3411,21 +3432,32 @@ export function resolveCardHarness(task, {
   agentDecl = null, // pack agent 块 {harness, model_family?}——调用方注入，IO 不在本函数
 } = {}) {
   const tide = task?.card?.source?.tide ?? {};
-  const { acceptance, files, declared } = cardTierInputOf(task);
+  const { declared } = cardTierInputOf(task);
   const rolePref = rolePreferenceFor({
     role: tide.role ?? role ?? null,
     declaredHarness: declared,
     declaredModel: tide.model ?? null,
     config: harnessCfg,
   });
-  const tiered = tierHarnessForCard({ acceptance, files, declared });
-  // agent 层（add-agent-harness-layer D1）：只填「卡未声明」的空档——card 传入
-  // declared 后，纯函数在卡已声明时答 via=card（chain 的 via=declared 原样保留），
-  // 只有 via=agent 才压过 tiered/岗位偏好链；大卡 claude 保护与岗位偏好零回归。
+  // multi-harness（2026-12-19）：阶梯从配置的 priority 派生，缺省 DEFAULT_LADDER。
+  // 换人目标、忙时偏置、阶梯耗尽判定、零依据兜底都读这一份——不再有 harness 字面量。
+  const ladder = (() => {
+    const p = harnessCfg?.priority;
+    return Array.isArray(p) && p.length > 0 ? { priority: p, fallback: harnessCfg?.fallback ?? null } : DEFAULT_LADDER;
+  })();
+  // agent 层（add-agent-harness-layer D1）：pack agent 块的 harness 声明——压过岗位偏好，
+  // 与 rolePref 共用同一份 ladder（其名字也应是阶梯成员）。
   const agentLayer = resolveAgentHarness({ card: { harness: declared }, agent: agentDecl });
-  const chain = decideCardHarness({ tiered, rolePref });
-  // 不换人时这张卡会跑在哪：既是旧优先级链，也是换人事件里的 from。
-  const base = agentLayer.via === "agent" ? { harness: agentLayer.harness, via: "agent" } : chain;
+  // 最终链：声明 > agent > 岗位偏好 > 阶梯主力。体量（tiered）不再决定 harness，
+  // 只由 dynamicDeadlineMsFor 决定死线——这里不把 tiered 传进 harness 决策。
+  const chain = decideCardHarness({
+    declared,
+    agent: agentLayer.via === "agent" ? agentLayer.harness : null,
+    rolePref,
+    ladder,
+  });
+  // 不换人时这张卡会跑在哪：既是优先级链，也是换人事件里的 from。
+  const base = chain;
 
   let events = [];
   if (typeof listEvents === "function" && task?.taskId) {
@@ -3433,29 +3465,28 @@ export function resolveCardHarness(task, {
   }
   // B 先于二连：末轮 burn 的 turn_timeout 不等第二次超时。
   const escalation = (escalateOnTimeoutEnabled()
-    ? timeoutBurnEscalationOf({ taskId: task?.taskId ?? null, events, baseHarness: base.harness })
+    ? timeoutBurnEscalationOf({ taskId: task?.taskId ?? null, events, baseHarness: base.harness, ladder })
     : null)
     ?? escalationFor({
       taskId: task?.taskId ?? null,
       events,
       threshold: escalationThreshold,
       baseHarness: base.harness,
+      ladder,
     });
 
+  const escalateTo = escalation ? (escalation.event?.detail?.to ?? null) : null;
   const final = escalation
-    ? decideCardHarness({ tiered, rolePref, escalate: true })
-    : biasHarnessOnBusy(base, health, { busyTimeoutRate: busyTimeoutRateFromEnv() });
+    ? decideCardHarness({ declared, rolePref, ladder, escalate: true, escalateTo })
+    : biasHarnessOnBusy(base, health, { busyTimeoutRate: busyTimeoutRateFromEnv(), ladder });
   // dispatch-ladder 1.2（tide-dispatch-resilience）：换人阶梯走完 = 没有下一步
   // 可迈时，卡落 blocked(dispatch_exhausted) 而不是无限重派。判据：base 已是
-  // 换人终点（claude）且仍触发换人 = 全部候选 harness 都失败过。开关
+  // 换人终点（阶梯末尾）且仍触发换人 = 全部候选 harness 都失败过。开关
   // TIDE_DISPATCH_LADDER=0 时 ladderExhausted 恒 false（字节等价回滚）。
-  // 耗尽判据（独立于 escalation——换到 claude 后 escalationFor 返回 null 就是
-  // 「无人可换」）：base 已是终点 harness 且最近仍失败（env 秒死一次即算，能力级
-  // 用同一 threshold）。数据面与 escalationFor 同源（events），不重算。
   let ladderExhausted = false;
   if (
     dispatchLadderEnabled()
-    && String(base?.harness ?? "").trim() === ESCALATE_TO
+    && isLadderEnd(base?.harness, ladder)
     && (latestIsEnvDeath(events) || shouldEscalateHarness(convergenceReasonsOf(events), { threshold: escalationThreshold }))
   ) {
     ladderExhausted = true;
