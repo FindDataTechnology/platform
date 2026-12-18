@@ -15,6 +15,22 @@ tasks:
     note: 未设 PLATFORM_KNOWLEDGE_INPROC 时平台不注册 knowledge 路由；设 1 时注册（负例对照）。测试真起 express
       断言路由表。
   cls: codeable
+- id: '2.2'
+  kind: review
+  role: tide-reviewer
+  change: knowledge-standalone-deploy
+  needs:
+  - '2.1'
+  files: []
+  acceptance:
+  - id: design-vs-impl
+    kind: command-succeeds
+    command: bash -c 'grep -q "PLATFORM_KNOWLEDGE_INPROC" server/routes/knowledge.js
+      && grep -q "PLATFORM_KNOWLEDGE_INPROC" server.js'
+    note: 审查卡（2026-12-18 补：plan 有 implement+verify 无 review，admit 永远缺 review——
+      plan 校验器 review_segment_absent 点名同因）。判据=开关在两处接线（路由注册 + 启动装配），
+      与 design.md 的「内嵌默认关」一致。
+  cls: codeable
 - id: '3.1'
   kind: verify
   role: tide-verifier
