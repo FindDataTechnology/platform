@@ -14,7 +14,7 @@
 
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
@@ -122,13 +122,32 @@ function verifyEnvGated(waveId, taskId, tails = ["device-tail-1"]) {
   assert.equal(settled.ok, true, `settleTask(${taskId}): ${settled.code ?? settled.error ?? ""}`);
 }
 
-/** The real wrapper, against the throwaway ledger. */
-function runAdmit(args, dbFile) {
+/** The real wrapper, against the throwaway ledger.
+ *
+ *  `env` carries the archive fixture root when a case needs one: the public
+ *  snapshot prunes `openspec/changes/` wholesale (see resolveOpenspecRoots'
+ *  seam note), so an admit case whose PREDICATE is "an archived change answers
+ *  ｜已归档" must own its archive directory instead of leaning on this repo's —
+ *  leaning on it is green locally and red on the only tree CI sees
+ *  (measured 2026-12-19, unit shard 3). */
+function runAdmit(args, dbFile, env = {}) {
   return spawnSync(process.execPath, [TIDE, "admit", ...args, "--db", dbFile], {
     cwd: REPO,
     encoding: "utf8",
     timeout: 60_000,
+    env: { ...process.env, ...env },
   });
+}
+
+/** A throwaway repo root that DOES carry an archived change, named exactly like
+ *  the real one (`archive/YYYY-MM-DD-<id>`) so `findArchivePath` matches it. */
+function archivedChangeFixture(changeId) {
+  const root = mkdtempSync(path.join(tmpdir(), "tide-admit-root-"));
+  tmpDirs.push(root);
+  const archived = path.join(root, "openspec", "changes", "archive", `2026-12-11-${changeId}`);
+  mkdirSync(archived, { recursive: true });
+  writeFileSync(path.join(archived, "proposal.md"), `# ${changeId}\n`);
+  return root;
 }
 
 let tideModule = null;
@@ -164,7 +183,12 @@ test("三证据齐 → exit 0，--json 输出 {ok,changeId,missing,evidence,envG
   reviewVerdict(w.waveId, "bl-x--2.1", "pass");
   verifyPass(w.waveId, "bl-x--3.1");
 
-  const r = runAdmit(["--change", CHANGE, "--json"], db);
+  // The archived fact is judged against an OWNED fixture, not this repo: the
+  // public snapshot prunes openspec/changes/ (see runAdmit's note), so leaning
+  // on this repo's archive is green locally and red on CI's only tree.
+  const r = runAdmit(["--change", CHANGE, "--json"], db, {
+    TIDE_OPENSPEC_LOCAL_ROOT: archivedChangeFixture(CHANGE),
+  });
   assert.equal(r.status, 0, `exit 应为 0，实得 ${r.status}；stderr=${r.stderr}`);
   const out = JSON.parse(r.stdout);
   assert.deepEqual(
@@ -174,7 +198,7 @@ test("三证据齐 → exit 0，--json 输出 {ok,changeId,missing,evidence,envG
   );
   assert.equal(out.ok, true);
   assert.equal(out.changeId, CHANGE);
-  // CHANGE is archived in this repo: the verdict still runs (evidence stays
+  // CHANGE is archived in the fixture: the verdict still runs (evidence stays
   // auditable) and `archived` names the landing spot alongside it.
   assert.ok(out.archived && out.archived.path.includes(CHANGE), `archived 应指向归档落点，实得 ${JSON.stringify(out.archived)}`);
   assert.deepEqual(out.missing, []);
@@ -301,9 +325,11 @@ test("已归档且无任务行 → exit 0 报已归档（不是用法错误）",
   const w = ledger.createWave({ customId: "wave-admit-archived-empty" });
   newTask(w.waveId, { taskId: "bl-z--1.1", changeId: "other-change" });
 
-  // CHANGE is archived in this repo; with no rows the only honest answer is the
-  // archive fact, and that is not a usage error.
-  const r = runAdmit(["--change", CHANGE, "--json"], db);
+  // CHANGE is archived in the OWNED fixture; with no rows the only honest
+  // answer is the archive fact, and that is not a usage error.
+  const r = runAdmit(["--change", CHANGE, "--json"], db, {
+    TIDE_OPENSPEC_LOCAL_ROOT: archivedChangeFixture(CHANGE),
+  });
   assert.equal(r.status, 0, `已归档应 exit 0，实得 ${r.status}；stderr=${r.stderr}`);
   const out = JSON.parse(r.stdout);
   assert.equal(out.ok, true);

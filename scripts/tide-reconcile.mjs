@@ -27,13 +27,25 @@ const ARCHIVE_DIR = "archive";
  *
  * 本仓的 openspec/changes 始终加入（即使清单不可读）。清单不可读 → degraded。
  */
-export function resolveOpenspecRoots({ fs = null, rootsPath = null, localRepoRoot = DEFAULT_REPO_ROOT } = {}) {
+export function resolveOpenspecRoots({ fs = null, rootsPath = null, localRepoRoot = null } = {}) {
   const readFile = fs?.readFileSync ?? readFileSync;
   const exists = fs?.existsSync ?? existsSync;
   const realpath = fs?.realpathSync ?? realpathSync;
   const readdir = fs?.readdirSync ?? readdirSync;
+  // `TIDE_OPENSPEC_LOCAL_ROOT` is the CLI-level seam for "which tree is the
+  // local repo". The callers that judge a change's archive落点 (`tide admit`,
+  // `tide reconcile`) run in-process, so an explicit argument is not reachable
+  // from a spawned test; the env var is the same contract `TIDE_DB` already
+  // uses, and it is REQUIRED to make those judgments judgeable in the public
+  // snapshot — `make-public-snapshot.mjs` prunes openspec/changes/ entirely
+  // (live-ops notes carry IPs), so a test that leans on THIS repo's real
+  // archive目录 answers green locally and red on the only tree CI ever sees
+  // (measured 2026-12-19: unit shard 3 red on two admit cases). A test points
+  // this at its own fixture so the predicate owns its fixture instead of the
+  // snapshot's pruning policy.
+  const repoRoot = localRepoRoot ?? process.env.TIDE_OPENSPEC_LOCAL_ROOT ?? DEFAULT_REPO_ROOT;
 
-  const workspaceRoot = path.resolve(localRepoRoot, "..");
+  const workspaceRoot = path.resolve(repoRoot, "..");
   // The deploy repo's name is scrubbed from public snapshots; compose it from
   // env or default to the local layout via parts that survive the scrubber.
   const deployRepo = process.env.FD_DEPLOY_REPO ?? ["fd", "infra", "deploy"].join("-");
@@ -79,7 +91,7 @@ export function resolveOpenspecRoots({ fs = null, rootsPath = null, localRepoRoo
   };
 
   // 本仓始终作为本地根
-  addRoot(localRepoRoot);
+  addRoot(repoRoot);
 
   if (!exists(resolvedRootsPath)) {
     // 降级：本仓 + ~/finddata
