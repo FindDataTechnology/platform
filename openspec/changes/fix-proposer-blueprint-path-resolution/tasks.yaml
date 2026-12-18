@@ -1,0 +1,33 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: fix-proposer-blueprint-path-resolution
+    harness: claude
+    priority: 3
+    files:
+      - scripts/tide-proposer-sweep.mjs
+      - scripts/test-proposer-sweep.mjs
+    acceptance:
+      - id: resolver-tests
+        kind: command-succeeds
+        command: node --test scripts/test-proposer-sweep.mjs
+        note: "新增用例：同名正例、uses.domains 回退负例、解析不出=不立案、同域两文件取字典序第一"
+      - id: real-domain-resolves
+        kind: command-succeeds
+        command: node -e 'import("./scripts/tide-proposer-sweep.mjs").then(({blueprintFileFor})=>{const r=blueprintFileFor("yizuo-platform",process.cwd());if(r!=="product-blueprints/yizuo.yaml"){console.error("got "+r);process.exit(1)}const f=blueprintFileFor("facet",process.cwd());if(!f||!f.startsWith("product-blueprints/facet-")){console.error("facet got "+f);process.exit(1)}})'
+        note: "真数据：yizuo-platform→yizuo.yaml；facet→facet-core/facet-market 之一（当前泵写出的两个幻影路径的反向对照）"
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: fix-proposer-blueprint-path-resolution
+    needs: ["1.1"]
+    harness: claude
+    priority: 0
+    files: []
+    acceptance:
+      - id: strict
+        kind: command-succeeds
+        command: npx openspec validate fix-proposer-blueprint-path-resolution --strict
+    cls: codeable
