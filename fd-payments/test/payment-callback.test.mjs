@@ -211,6 +211,32 @@ describe("下单意图", () => {
     assert.equal((await store.getOrder("ord_test_2")) ?? null, null, "没有第二单");
   });
 
+  // intentKey 复用但载荷不同：「重放」认的是同一个意图，不是同一个键。否则
+  //   · 换 owner 复用键 ⇒ 调用方拿到别人的订单与支付入口（付款进别人钱包）；
+  //   · 改金额/渠道复用键 ⇒ 旧单静默返回，调用方以为按新金额下单了。
+  it("intentKey 被别的 owner 复用 ⇒ idempotency-conflict，不交出他人订单", async () => {
+    const { service } = createTestService({ idFactory: counterIds() });
+    const alice = await service.createTopupIntent({ owner: "alice", amount: 1_00, channel: "epay", intentKey: "shared" });
+    assert.equal(alice.ok, true);
+    await assert.rejects(
+      () => service.createTopupIntent({ owner: "bob", amount: 1_00, channel: "epay", intentKey: "shared" }),
+      (error) => error.code === "idempotency-conflict",
+    );
+  });
+
+  it("intentKey 复用但金额/渠道不同 ⇒ idempotency-conflict，不静默返回旧单", async () => {
+    const { service } = createTestService({ idFactory: counterIds() });
+    await service.createTopupIntent({ owner: "alice", amount: 1_00, channel: "epay", intentKey: "k3" });
+    await assert.rejects(
+      () => service.createTopupIntent({ owner: "alice", amount: 9_00, channel: "epay", intentKey: "k3" }),
+      (error) => error.code === "idempotency-conflict",
+    );
+    await assert.rejects(
+      () => service.createTopupIntent({ owner: "alice", amount: 1_00, channel: "stripe", intentKey: "k3" }),
+      (error) => error.code === "idempotency-conflict",
+    );
+  });
+
   it("渠道不可用 ⇒ 不建单、不入账、给原因", async () => {
     const { service, store } = createTestService({ epay: {}, idFactory: counterIds() });
     const result = await service.createTopupIntent({ owner: "alice", amount: 1_00, channel: "epay", intentKey: "i2" });

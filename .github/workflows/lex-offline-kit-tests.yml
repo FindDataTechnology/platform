@@ -1,0 +1,37 @@
+# lex 离线交付包回归（lex-private-distribution-full）
+#
+# 触发面：本 change 目录、仓根 compose 副本（该 change 的产物）、本 workflow 自身
+# （自身路径必须在内——否则引入本文件的提交自己触发不了它，首个 run 要等下一条提交）。
+# 跑法与本机复跑逐字一致：run-offline-tests.sh（纯标准库单测，无网络/GPU/docker）
+# + run-offline-shell-tests.sh（shell 断言）。
+# 环境门任务（0.2/0.3/1.1/2.1/3.1/3.2/5.1 的实测项）不在本 workflow 判据内。
+
+name: lex-offline-kit-tests
+
+on:
+  push:
+    paths:
+      - "openspec/changes/lex-private-distribution-full/**"
+      - "docker-compose.lex-full.yaml"
+      - ".github/workflows/lex-offline-kit-tests.yml"
+  pull_request:
+    paths:
+      - "openspec/changes/lex-private-distribution-full/**"
+      - "docker-compose.lex-full.yaml"
+      - ".github/workflows/lex-offline-kit-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  kit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: unit suites
+        run: bash openspec/changes/lex-private-distribution-full/offline-deliverables/run-offline-tests.sh
+      - name: shell suites
+        run: bash openspec/changes/lex-private-distribution-full/offline-deliverables/run-offline-shell-tests.sh
+      # 跑批器自身的 fail-closed 钉测：不进 SUITES（会被两个跑批器递归调用）。
+      - name: runner fail-closed pin
+        run: bash openspec/changes/lex-private-distribution-full/offline-deliverables/tests/test_runner_fail_closed.sh
