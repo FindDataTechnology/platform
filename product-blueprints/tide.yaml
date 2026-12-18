@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 44
+version: 45
 updated: 2026-12-17
 vision: tide 是「人给意图、机器给证据」的开发舰队：目标写成产品蓝图与用户故事，故事拆成 change 与卡，卡在隔离树里并行实施，完成由确定性 gate 判，合并只在 implement/review/verify 三行证据齐备时放行；任何时刻的进度与证据都能从台账读出。
 problem: 直到今天，tide 的机制全部长在代码与台账里，没有故事级的承诺载体：派发、实施、验证、 合并准入、预算各自有命令，却没有任何一处回答「tide 向使用者承诺了什么、哪条已验证、 缺口在哪」。后果是所有自修只有机制面登记，蓝图看板永远不覆盖 tide 自身；机制退化 （例如 gate 长期 0 次 pass、unknown 被折算成 pass）也没有故事级判据能红。
@@ -243,6 +243,7 @@ user_stories:
     - blueprint-story-depth
     - story-verification-mechanism
     - tide-blueprint-created-from-git
+    - proposer-scenario-evidence-axis
   acceptance:
   - id: A1
     given: 仓内 product-blueprints/*.yaml（含本文件）
@@ -1155,3 +1156,6 @@ history:
 - version: 44
   date: '2026-12-18'
   note: 第三批 18 场景补挂 tide-story-evidence-batch3（18 就绪故事）。
+- version: 45
+  date: '2026-12-18'
+  note: us-tide-blueprint-drives-itself 反向登记 proposer-scenario-evidence-axis（提案岗第四发现轴：场景证据缺口自动续立 batch change）。
