@@ -4,8 +4,8 @@
 # 旧版每 180s 扫一轮补一批 = 批量脉冲，回合结束后槽位空转最多 3 分钟。
 # 现版 15s 一拍连续拉取：池子每拍补满全部空槽（回合时长 5-40min，15s 近似无感），
 # 各专业轮（steward/rework/ignition/巡检）按拍数降频。
-REPO=/Users/chengsishi/finddata/paas-tide
-D=/Users/chengsishi/.facet/dispatch
+REPO=/Users/chengsishi/finddata/paas-tide  # // absolute-ok: machine-local launchd daemon; these paths ARE the deployment fact
+D=/Users/chengsishi/.facet/dispatch  # // absolute-ok: machine-local launchd daemon; these paths ARE the deployment fact
 # 12-14 02:50 user：槽位提到 14，多用 claude——doubao 额度即将耗尽。
 # 12-14 03:15 小时闸 60→120：实测 lane 每个回合内会开子代理会话（占 live 口径
 # 10/14），真实吞吐被双重计数卡住——机制修复走 tide（live 口径只算顶层会话），
@@ -25,7 +25,7 @@ export TIDE_SESSION_MAX_PER_HOUR=400
 export TIDE_SESSION_MAX_CHILDREN=12
 export FACET_BROWSER_BASE_URL=http://127.0.0.1:3155
 export FACET_BROWSER_OWNER=owner@local
-export FACET_EVIDENCE_DIR=/Users/chengsishi/.facet/evidence
+export FACET_EVIDENCE_DIR=/Users/chengsishi/.facet/evidence  # // absolute-ok: machine-local launchd daemon; these paths ARE the deployment fact
 export TIDE_DRIVE_REPO=$REPO
 # 环境总开关（b7 02:08 根因）：storeDir() 在 PLATFORM_DATA_DIR 未设时把全部
 # store 钉到 homebrew 安装目录；设了它全部落用户目录。
@@ -110,7 +110,7 @@ while true; do
   # 槽位面：每拍补齐 slot worker（死一个补一个，15s 内回来）
   [ "$((TICK % 4))" = "0" ] && slot_up
   # 维护段本体（节流值：镜像 20min / land-sweep 5min / 归档 12min / 看板 20min / 证据 60min）
-  maint_run mirror  "bash /Users/chengsishi/finddata/scripts/paas_ci_mirror_sync.sh" 1200
+  maint_run mirror  "bash /Users/chengsishi/finddata/scripts/paas_ci_mirror_sync.sh" 1200  # // absolute-ok: machine-local launchd daemon; these paths ARE the deployment fact
   maint_run landscape "bash \"$D/land-sweep.sh\"" 300
   maint_run archive "node scripts/tide-archive-sweep.mjs --apply; timeout 60 git push gitee HEAD:integrate/tide -q 2>/dev/null; timeout 60 git push gitee integrate/tide:main -q 2>/dev/null" 720
   maint_run boardsync "bash \"$D/tide-board-sync.sh\"" 1200
@@ -123,11 +123,11 @@ while true; do
   # .land-* 残留 worktree 清理（13:15 b7 实捕：steward 前滚用 `worktree add <path> main`，
   # 任一残留在场就堵住后续所有前滚——merge 卡静默留 ready）。残留即 828c27a04
   # detached、无进程占用的孤儿；先 prune 再强删。
-  maint_run landleaks "cd /Users/chengsishi/finddata/paas-tide && git worktree prune; for w in \$(git worktree list | grep -oE '^/Users/chengsishi/finddata/\\.land-[^ ]+'); do git worktree remove \"\$w\" --force 2>/dev/null; done" 600
+  maint_run landleaks "cd /Users/chengsishi/finddata/paas-tide && git worktree prune; for w in \$(git worktree list | grep -oE '^/Users/chengsishi/finddata/\\.land-[^ ]+'); do git worktree remove \"\$w\" --force 2>/dev/null; done" 600  # // absolute-ok: machine-local launchd daemon; these paths ARE the deployment fact
   # 本机磁盘闸 + 车道工作树 GC（2026-12-16，用户「磁盘满的时候会自动处理吗」）：
   # 水位 ≥85% 才动手，只回收「已归档/已消失 + 无活 lane + 产物全在 main」的
   # worktree —— 宁可留着，不可删未收集产物。低于阈值只报告。
-  maint_run worktreegc "cd /Users/chengsishi/finddata/paas-tide && node scripts/tide-worktree-gc.mjs --apply >> /tmp/tide-worktree-gc.log 2>&1" 3600
+  maint_run worktreegc "cd /Users/chengsishi/finddata/paas-tide && node scripts/tide-worktree-gc.mjs --apply >> /tmp/tide-worktree-gc.log 2>&1" 3600  # // absolute-ok: machine-local launchd daemon; these paths ARE the deployment fact
   # 交付完整性闸（2026-12-16 普查）：done 卡白名单代码文件必须最终在 main——
   # collector 漏搬/交付没提交曾积累到 34 个 change；每日一次具名列出待救项。
   # 交付完整性闸（2026-12-16 用户「经常发生就该机制化」）：探测 → 多来源抢救
@@ -137,11 +137,11 @@ while true; do
   # 的 wip 测试/整文件倒灌进 main（778bc6a5e 回滚一波、03:17 又重灌 10 个测试，
   # edd65ba35 撤掉并根修工具）。新语义（只点名/依赖缺失整条拒）未经人审前，
   # 自动通道只探测：待救项具名进日志，收编由 collector/人按 lane 增量做。
-  maint_run deliveredrescue "cd /Users/chengsishi/finddata/paas-tide && node scripts/tide-rescue-missing-deliveries.mjs >> /tmp/tide-delivered-rescue.log 2>&1" 21600
+  maint_run deliveredrescue "cd /Users/chengsishi/finddata/paas-tide && node scripts/tide-rescue-missing-deliveries.mjs >> /tmp/tide-delivered-rescue.log 2>&1" 21600  # // absolute-ok: machine-local launchd daemon; these paths ARE the deployment fact
   # 公网面探针（2026-12-16 机制化）：paper 5xx 39 小时、cms 容器未启动、
   # ops-console ImagePullBackOff 16h 都没被发现——缺「公网域名 5xx」与
   # 「pod 重启次数」这两个面的读者。每小时一次。
-  maint_run publicfaces "cd /Users/chengsishi/finddata/paas-tide && node scripts/probe-public-faces.mjs >> /tmp/tide-public-faces.log 2>&1" 3600
+  maint_run publicfaces "cd /Users/chengsishi/finddata/paas-tide && node scripts/probe-public-faces.mjs >> /tmp/tide-public-faces.log 2>&1" 3600  # // absolute-ok: machine-local launchd daemon; these paths ARE the deployment fact
   # 主树代码就是执行面本身：main 有修复而主树没跟上时，整个泵跑旧码
   # （12-13 两例：模型修复/自己 drive 修复都曾「在 main 不在跑」）。
   # 每 50 拍（~12min）ff-only 一次；有本地脏改动或分叉就安静跳过。
