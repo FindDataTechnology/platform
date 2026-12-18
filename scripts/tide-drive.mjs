@@ -48,6 +48,7 @@ import path from "node:path";
 const require = createRequire(import.meta.url);
 import { tierHarnessForCard } from "./lib/harness-tiering.mjs";
 import { batchPlanOf } from "../lib/batch-plan.js";
+import { primaryHarness, DEFAULT_LADDER } from "../lib/harness-ladder.js";
 import { roleQualityOf, roleQualityRound, prevAlarmKeysOf } from "../lib/role-quality.mjs";
 import { runGapScan, shouldEmitSuggestion, buildSuggestionEventInsert, evidenceGapsFromBoards } from "./lib/blueprint-gap-scan.mjs";
 import { openFindings, MAX_FINDINGS } from "./lib/findings-loop.mjs";
@@ -429,7 +430,9 @@ function claudeCredentialsVisible() {
  * window refused those lanes — oscillation, not routing. Claude's concurrency
  * is admit's perHarness cap; deciding it here decided nothing.
  */
-export function roundHarnessChoice({ priority = [], perHourFor = {}, openedInWindow = {}, creds = {}, primary = "doubao" } = {}) {
+export function roundHarnessChoice({ priority = [], perHourFor = {}, openedInWindow = {}, creds = {}, primary = null } = {}) {
+  // multi-harness（2026-12-19）：主力不写死，取阶梯首位（priority[0]，无则默认阶梯）。
+  if (!primary) primary = primaryHarness({ priority: priority.length ? priority : DEFAULT_LADDER.priority }) ?? "doubao";
   const capOf = (name) => {
     const n = perHourFor?.[name];
     return typeof n === "number" && Number.isFinite(n) && n > 0 ? n : Infinity;
@@ -1209,8 +1212,10 @@ export function batchDispatchEnabled(env = process.env) {
  *   （proposal Out of Scope：review/verify/merge 段不动）；声明 harness
  *   不一致的 change 不批；launch 对象原样复用（mode/priority 不被改写）。
  */
-export function planDispatchBatches({ launches = [], cardsByChange = new Map(), enabled = true, maxBatchSize = 5, affinityPolicy } = {}) {
+export function planDispatchBatches({ launches = [], cardsByChange = new Map(), enabled = true, maxBatchSize = 5, affinityPolicy, defaultBatchHarness = null } = {}) {
   if (!enabled) return { launches: [...launches], batches: [] };
+  // multi-harness（2026-12-19）：批缺省取阶梯主力（调用方注入优先，否则默认阶梯首位）。
+  const batchDefault = defaultBatchHarness ?? primaryHarness(DEFAULT_LADDER) ?? "doubao";
   const cap = Number.isFinite(maxBatchSize) && maxBatchSize > 1 ? Math.floor(maxBatchSize) : 5;
   const standalone = [];
   const candidates = [];
@@ -1233,6 +1238,8 @@ export function planDispatchBatches({ launches = [], cardsByChange = new Map(), 
     // 两轴（2026-12-17 用户）：缺省 domain-first——业务视角优先、系统视角兜底。
     // env TIDE_BATCH_AFFINITY=domain-only|project-only 可切。
     affinityPolicy: affinityPolicy ?? process.env.TIDE_BATCH_AFFINITY ?? "domain-first",
+    // 2026-12-19：批缺省 harness 走配置优先序（不再按大卡占比硬切 claude）。
+    defaultHarness: batchDefault,
   });
   const out = [];
   for (const b of batches) {
@@ -2748,6 +2755,8 @@ export async function main() {
     cardsByChange,
     enabled: batchEnabled,
     maxBatchSize: batchMax,
+    // 2026-12-19：批缺省 harness = 配置优先序首位（默认 doubao）。
+    defaultBatchHarness: harness,
   });
 
   // ── Proposal suggestions: blueprint gap scan + open findings ───────────────

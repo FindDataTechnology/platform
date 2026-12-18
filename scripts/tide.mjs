@@ -48,6 +48,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { runCwdOf } from "../server/tide-task-card.js";
 import { readChangeApproval, writeChangeApproval } from "../lib/change-approval.js";
+import { primaryHarness as ladderPrimary, DEFAULT_LADDER } from "../lib/harness-ladder.js";
 
 // Two different roots, deliberately distinct (measured 2026-12-11):
 //   HOME_DIR — where THIS package's sibling scripts live (scripts/*.mjs next to
@@ -1664,9 +1665,9 @@ async function main(argv) {
         const { loadHarnessConfig, resolvePreferredHarness } = await import("../facet/cli/harness-config.mjs");
         const { availableLocalHarnesses } = await import("../server/acp-local-harnesses.js");
         const cfg = loadHarnessConfig();
-        harness = resolvePreferredHarness({ priority: cfg.priority, available: availableLocalHarnesses() }) || "doubao";
+        harness = resolvePreferredHarness({ priority: cfg.priority, available: availableLocalHarnesses() }) || ladderPrimary(DEFAULT_LADDER) || "doubao";
       } catch {
-        harness = "doubao"; // the fleet default; losing config must not resurrect the old alias
+        harness = ladderPrimary(DEFAULT_LADDER) || "doubao"; // 默认阶梯主力；丢配置不复活旧别名
       }
     }
     const launch = facetChatArgs({ prompt: text, work, harness, model: flagValue(argv, "model"), resume: sid });

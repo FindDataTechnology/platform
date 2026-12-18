@@ -1,0 +1,100 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: multi-harness-ladder
+    priority: 120
+    files:
+      - lib/harness-ladder.js
+      - lib/harness-ladder.test.js
+    acceptance:
+      - id: ladder-pure
+        kind: command-succeeds
+        command: node --test lib/harness-ladder.test.js
+        note: "阶梯纯函数：harnessOrder 去重保序+fallback 补位；primaryHarness 取首个可用；nextHarness/escalationTarget 不 wrap、到头 null；ladderEnd/isLadderEnd 终点判定；alternateHarness 忙时偏置。判据含「换 priority 一行就到另一家」（priority 反转 → 主力/换人全反转，代码零改动）。"
+    cls: codeable
+
+  - id: "2.1"
+    kind: implement
+    role: tide-implementer
+    change: multi-harness-ladder
+    needs: ["1.1"]
+    priority: 120
+    files:
+      - lib/no-deliverable-escalation.js
+      - lib/harness-health.js
+      - lib/batch-plan.js
+      - lib/dispatch-policy.js
+    acceptance:
+      - id: literals-gone
+        kind: command-succeeds
+        command: node --test lib/no-deliverable-escalation.test.js lib/harness-health.test.mjs lib/batch-plan.test.js lib/dispatch-policy.test.mjs
+        note: "lib 层换人/忙时/批默认/内置规则一律从 ladder 派生；ESCALATE_TO/BUSY_HARNESS/FAST_HARNESS 保留 deprecated 导出但新逻辑不再读；内置规则表用变量引用（$ladderPrimary/$ladderEnd），缺配置回流默认阶梯，行为逐值等价。"
+    cls: codeable
+
+  - id: "3.1"
+    kind: implement
+    role: tide-implementer
+    change: multi-harness-ladder
+    needs: ["2.1"]
+    priority: 120
+    files:
+      - scripts/tide-run-backlog.mjs
+      - scripts/tide-drive.mjs
+      - scripts/tide-slot-worker.mjs
+      - scripts/tide-slot-runner.mjs
+      - scripts/tide.mjs
+    acceptance:
+      - id: dispatch-defaults-from-ladder
+        kind: command-succeeds
+        command: node --test scripts/test-agent-harness-layer.mjs lib/no-deliverable-escalation.test.js
+        note: "派发路径各级缺省（run 级 arg、轮级 roundHarnessChoice、批级 planDispatchBatches、pull 槽位、slot runner、CLI）一律取 primaryHarness(ladder)，换人表走 alternateHarnessesOf；不再出现 doubao/claude 字面量。"
+    cls: codeable
+
+  - id: "3.2"
+    kind: implement
+    role: tide-implementer
+    change: multi-harness-ladder
+    needs: ["3.1"]
+    priority: 120
+    files:
+      - scripts/tide-run-backlog.mjs
+      - scripts/lib/harness-tiering.mjs
+    acceptance:
+      - id: tiered-no-longer-picks-harness
+        kind: command-succeeds
+        command: node --test scripts/test-harness-tiering.mjs scripts/test-agent-harness-layer.mjs
+        note: "tiered 只决定回合死线（big/small → 长/短钟），不再决定 harness：一张大卡在 rolePref=doubao 时跑 doubao（via=role），死线仍是 big 长钟。判据：resolveCardHarness 对 body 大卡的 harness == rolePref，dynamicDeadlineMsFor 对它 == big 基线。"
+    cls: codeable
+
+  - id: "3.3"
+    kind: implement
+    role: tide-implementer
+    change: multi-harness-ladder
+    needs: ["3.2"]
+    priority: 120
+    files:
+      - scripts/lib/agent-harness-layer.mjs
+      - scripts/tide-run-backlog.mjs
+    acceptance:
+      - id: agent-shares-ladder
+        kind: command-succeeds
+        command: node --test scripts/test-agent-harness-layer.mjs
+        note: "multi-agent：agent 声明 > rolePref > 阶梯主力，同一份 ladder 派生；agent 声明名必须在阶梯里（不在则由调用方拒绝/回落，不静默）。判据：pack agent harness=doubao + rolePref=claude → 跑 doubao(via=agent)。"
+    cls: codeable
+
+  - id: "4.1"
+    kind: verify
+    role: tide-verifier
+    change: multi-harness-ladder
+    needs: ["3.1", "3.2", "3.3"]
+    priority: 80
+    files:
+      - openspec/changes/multi-harness-ladder/notes/ladder-evidence.md
+    acceptance:
+      - id: regression-green
+        kind: command-succeeds
+        command: node --test lib/harness-ladder.test.js lib/no-deliverable-escalation.test.js lib/harness-health.test.mjs lib/batch-plan.test.js lib/batch-dispatch.test.mjs lib/dispatch-policy.test.mjs scripts/test-agent-harness-layer.mjs scripts/test-harness-tiering.mjs
+      - id: strict-valid
+        kind: command-succeeds
+        command: npx openspec validate multi-harness-ladder --strict
