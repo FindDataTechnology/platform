@@ -14,8 +14,11 @@ tasks:
     note: 新单测：classForSpec 对 cls=env-gated 的 spec 产出的 envGated 必须是该 spec 的 acceptance ids（不是 spec.id）；负例——acceptance 真 fail 时 gate 仍 block。
   - id: existing-unit-green
     kind: command-succeeds
-    command: node --test scripts/test-tide-run-backlog-plan.mjs
-    note: 既有 plan 相关单测不回归。
+    command: node --test server/tide-task-plan.test.js
+    note: 既有 plan 相关单测不回归。2026-12-18 修：原判据点名
+      scripts/test-tide-run-backlog-plan.mjs——该文件不存在（node --test 对不存在
+      文件记 fail，判据恒红、对仓库状态零区分力）。真身是
+      server/tide-task-plan.test.js，真数据 54/54 绿。
   cls: codeable
 - id: '1.2'
   kind: implement

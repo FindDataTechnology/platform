@@ -246,6 +246,7 @@ function inCollectorScratch(file) {
   return DELIVERY_SCRATCH_PREFIXES.some((p) => file === p || file.startsWith(`${p}/`) || file.startsWith(`${p}-`));
 }
 
+
 // ── 故事豁免派发闸（tide-story-exemption-gate 1.2）───────────────────────────
 // 约束 pattern-change-needs-blueprint-story：`story: none` 是例外不是默认，且
 // `story_exempt_reason` MUST 以下列机器可读前缀之一开头（审计器要读到类别，
@@ -324,7 +325,6 @@ export function storyGateRefusalsOf({ changes = [], repoRoot = "", fallbackRoot 
   }
   return refusals;
 }
-
 
 /**
  * 解析 `git status --porcelain=v1 -z`。`-z` 是必需的：不带它时 git 会把非 ASCII
@@ -3510,6 +3510,25 @@ if (changeList.length === 0) {
 }
 const repoRoot = path.resolve(arg("repo", REPO_ROOT));
 const runCwd = path.resolve(arg("cwd", repoRoot));
+// ── 故事豁免派发闸（tide-story-exemption-gate 1.2）───────────────────────────
+// 在 wave/台账被打开（createWave / reclaimAndRegister）之前判：拒绝即 exit 2，
+// 不建 wave、不碰台账任何已有行（已有在途卡不打断）。TIDE_STORY_GATE=0 整段跳过
+// （字节等价回滚：不读 proposal、不打印、不改变后续流程）。
+if (storyGateEnabled(process.env)) {
+  const gatePlanRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const storyRefusals = storyGateRefusalsOf({
+    changes: changeList,
+    repoRoot,
+    fallbackRoot: gatePlanRoot,
+    env: process.env,
+  });
+  if (storyRefusals.length > 0) {
+    for (const gate of storyRefusals) {
+      console.error(`tide-run-backlog: ${gate.changeId}: 拒绝派发 [${gate.code}] — ${gate.message}`);
+    }
+    return 2;
+  }
+}
 // Cross-repo declaration (D3/4.1). Absent = the old single-repo dispatch, byte
 // for byte: no fan-out, no pairId, no pairing verdict.
 let repoSpecs = null;
