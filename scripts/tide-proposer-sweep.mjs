@@ -349,12 +349,12 @@ export function createCarrierSkeleton({ product, stories, repoRoot, dryRun = fal
   writeFileSync(path.join(changeDir, "tasks.md"), `# 任务：${changeId}\n\n- [ ] 1.1 为 ${product} 的 ${storyList.length} 条故事挂载体并落可判场景\n`);
   writeFileSync(
     path.join(changeDir, "tasks.yaml"),
-    `tasks:\n  - id: "1.1"\n    kind: implement\n    role: tide-implementer\n    change: "${changeId}"\n    files:\n      - product-blueprints/${product}.yaml\n    acceptance:\n      - id: carriers-attached\n        kind: command-succeeds\n        command: node scripts/check-product-blueprint.mjs --strict product-blueprints/${product}.yaml\n        note: "为 storyGaps 里的故事补 links.changes 与可判场景后 strict 仍绿；计数下降由下一轮 drive 的 storyGaps 读数证明"\n    cls: codeable\n`
+    `tasks:\n  - id: "1.1"\n    kind: implement\n    role: tide-implementer\n    change: "${changeId}"\n    files:\n      - ${blueprint}\n    acceptance:\n      - id: carriers-attached\n        kind: command-succeeds\n        command: node scripts/check-product-blueprint.mjs --strict ${blueprint}\n        note: "为 storyGaps 里的故事补 links.changes 与可判场景后 strict 仍绿；计数下降由下一轮 drive 的 storyGaps 读数证明"\n    cls: codeable\n`
   );
   return { path: changeDir, files, created: true };
 }
 
-export function createEvidenceSkeleton({ product, details, repoRoot }) {
+export function createEvidenceSkeleton({ product, details, repoRoot, dryRun = false }) {
   const stories = (Array.isArray(details) ? details : [])
     .filter((d) => d && typeof d.storyId === "string" && Array.isArray(d.missingScenarios) && d.missingScenarios.length > 0)
     // Deepest stories first; the per-batch scenario cap then spends the batch on
@@ -373,6 +373,18 @@ export function createEvidenceSkeleton({ product, details, repoRoot }) {
   }
   if (picked.length === 0) return { path: null, files: [], created: false, changeId: null };
 
+  // Same rule the deepen/carrier skeletons already follow, and the one evidence
+  // lacked (defect B2, measured 2026-12-19): a card whitelisting a blueprint file
+  // that does not exist is undeliverable from the moment it is filed. The ledger's
+  // evidenceGaps names products (`ai-native-language`) that no
+  // product-blueprints/*.yaml declares — its stories live in an archived change —
+  // so the hard-coded `product-blueprints/<product>.yaml` whitelist was a phantom.
+  // Resolve it the way they do; unresolvable → not filed.
+  const blueprint = blueprintFileFor(product, repoRoot);
+  if (!blueprint) {
+    return { path: null, files: [], created: false, changeId: null, blueprint: null, skipped: "no-blueprint-file" };
+  }
+
   // Batch discipline: while one batch is IN FLIGHT for this product the round
   // must not stack another (the proposal's idempotency rule); once every batch
   // is archived the NEXT number is the continuation the proposal asks for.
@@ -390,6 +402,11 @@ export function createEvidenceSkeleton({ product, details, repoRoot }) {
     if (m) maxBatch = Math.max(maxBatch, Number(m[1]));
   }
   const changeId = `${product}-story-evidence-batch${maxBatch + 1}`;
+  // Defect B1 (measured 2026-12-19): the --dry-run acceptance command really
+  // created the batch dirs and probe file, because this skeleton never took
+  // `dryRun` while deepen/carrier did. Report `created` without writing, before
+  // any mkdirSync below.
+  if (dryRun) return { path: path.join(changesDir, changeId), files: [], created: true, changeId, blueprint };
 
   const changeDir = path.join(changesDir, changeId);
   const probeRel = `scripts/test-${product}-stories.mjs`;
@@ -419,7 +436,7 @@ export function createEvidenceSkeleton({ product, details, repoRoot }) {
 
   writeFileSync(
     path.join(changeDir, "tasks.yaml"),
-    `review_verify: combined\ntasks:\n  - id: "1.1"\n    kind: implement\n    role: tide-implementer\n    change: ${changeId}\n    files:\n      - product-blueprints/${product}.yaml\n      - ${probeRel}\n      - openspec/changes/${changeId}/acceptance.yaml\n    acceptance:\n      - id: links-and-decl\n        kind: command-succeeds\n        command: node scripts/check-story-acceptance-decl.mjs ${changeId}\n    cls: codeable\n  - id: "2.1"\n    kind: verify\n    role: tide-verifier\n    change: ${changeId}\n    needs: ["1.1"]\n    files: []\n    acceptance:\n      - id: decl-valid\n        kind: command-succeeds\n        command: node scripts/check-story-acceptance-decl.mjs ${changeId}\n    cls: codeable\n`
+    `review_verify: combined\ntasks:\n  - id: "1.1"\n    kind: implement\n    role: tide-implementer\n    change: ${changeId}\n    files:\n      - ${blueprint}\n      - ${probeRel}\n      - openspec/changes/${changeId}/acceptance.yaml\n    acceptance:\n      - id: links-and-decl\n        kind: command-succeeds\n        command: node scripts/check-story-acceptance-decl.mjs ${changeId}\n    cls: codeable\n  - id: "2.1"\n    kind: verify\n    role: tide-verifier\n    change: ${changeId}\n    needs: ["1.1"]\n    files: []\n    acceptance:\n      - id: decl-valid\n        kind: command-succeeds\n        command: node scripts/check-story-acceptance-decl.mjs ${changeId}\n    cls: codeable\n`
   );
 
   const decl = picked
@@ -615,7 +632,19 @@ async function main() {
     const made3 = [];
     for (const { product, totalMissingScenarios, details } of plan.evidence) {
       const skeleton = createEvidenceSkeleton({ product, details, repoRoot: root, dryRun });
-      if (!skeleton.created) { console.log(`proposer-sweep: evidence batch for '${product}' already in flight (${skeleton.changeId}), skipped`); continue; }
+      if (!skeleton.created) {
+        // Two different reasons land on `created:false` and they must not read
+        // the same: "already in flight" is idempotence; "no blueprint declares
+        // this product" is a phantom gap the ledger still reports
+        // (ai-native-language) and naming it is what lets the next round decide
+        // where those scenarios belong instead of re-filing forever.
+        if (skeleton.skipped === "no-blueprint-file") {
+          console.log(`proposer-sweep: evidence batch for '${product}' skipped — no product-blueprints/*.yaml declares it (phantom gap)`);
+          continue;
+        }
+        console.log(`proposer-sweep: evidence batch for '${product}' already in flight (${skeleton.changeId}), skipped`);
+        continue;
+      }
       made3.push(product);
       console.log(`proposer-sweep: created ${skeleton.changeId} (missing=${totalMissingScenarios}) at ${skeleton.path}`);
     }
