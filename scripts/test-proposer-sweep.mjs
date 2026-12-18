@@ -6,7 +6,7 @@
 
 import { describe, it, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, rmSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, rmSync, existsSync, readFileSync, writeFileSync, renameSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,6 +15,8 @@ import {
   selectGapsFromEvents,
   createChangeSkeleton,
   resolveBatchSize,
+  selectEvidenceFromEvents,
+  createEvidenceSkeleton,
 } from "./tide-proposer-sweep.mjs";
 
 const realRepoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -286,6 +288,91 @@ describe("carrier 轴（stories-without-carrier，2026-12-15 用户点题）", (
       assert.equal(a.files.filter((f) => existsSync(f)).length, 4);
       const b = createCarrierSkeleton({ product: "demo", stories: ["s1"], repoRoot: root });
       assert.equal(b.created, false);
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
+});
+
+describe("evidence 轴（第四发现轴：已挂 change 却缺场景证据，2026-12-18）", () => {
+  const event = (rows) => [{ id: 2, kind: "drive.proposal_suggestions", detail: JSON.stringify({ evidenceGaps: rows }) }];
+
+  it("selectEvidenceFromEvents：最新事件按缺失场景数降序、totalMissingScenarios=0 与 isTaken 过滤", () => {
+    const picked = selectEvidenceFromEvents(
+      event([
+        { product: "tide-dashboard", totalMissingScenarios: 32, storiesWithGaps: 12, details: [{ storyId: "us-a", missingScenarios: ["A1"] }] },
+        { product: "bench", totalMissingScenarios: 4, storiesWithGaps: 2 },
+        { product: "clean", totalMissingScenarios: 0, storiesWithGaps: 0 },
+      ]),
+      3,
+      (p) => p === "tide-dashboard",
+    );
+    assert.deepStrictEqual(picked.map((r) => r.product), ["bench"]);
+    assert.strictEqual(picked[0].totalMissingScenarios, 4);
+  });
+
+  it("selectEvidenceFromEvents：无 evidenceGaps 的旧事件不复活", () => {
+    const ev = [
+      { id: 3, kind: "drive.proposal_suggestions", detail: JSON.stringify({ gaps: [], storyGaps: [] }) },
+      { id: 1, kind: "drive.proposal_suggestions", detail: JSON.stringify({ evidenceGaps: [{ product: "x", totalMissingScenarios: 9 }] }) },
+    ];
+    assert.deepStrictEqual(selectEvidenceFromEvents(ev, 2), []);
+  });
+
+  it("createEvidenceSkeleton：四件套 + acceptance.yaml dotted 声明 + 探针 TODO 桩先红", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "ev-skel-"));
+    try {
+      const r = createEvidenceSkeleton({
+        product: "demo",
+        details: [
+          { storyId: "us-a", missingScenarios: ["A1", "A2"] },
+          { storyId: "us-b", missingScenarios: ["ac-1"] },
+        ],
+        repoRoot: root,
+      });
+      assert.equal(r.created, true);
+      assert.equal(r.changeId, "demo-story-evidence-batch1");
+      const dir = path.join(root, "openspec", "changes", r.changeId);
+      for (const f of ["proposal.md", "tasks.md", "tasks.yaml", "acceptance.yaml", ".openspec.yaml"]) {
+        assert.ok(existsSync(path.join(dir, f)), `${f} missing`);
+      }
+      const decl = readFileSync(path.join(dir, "acceptance.yaml"), "utf8");
+      assert.match(decl, /story: us-a\n\s+scenario: A1/);
+      assert.match(decl, /story: us-b\n\s+scenario: ac-1/);
+      assert.match(decl, /target: node scripts\/test-demo-stories\.mjs --story us-a --scenario A1/);
+      // The probe ships TODO stubs that FAIL — unfilled evidence must not read green.
+      const probe = readFileSync(path.join(root, "scripts", "test-demo-stories.mjs"), "utf8");
+      assert.match(probe, /"us-a\.A1"/);
+      assert.match(probe, /TODO：这个场景的判据还没有写成断言/);
+      // tasks.yaml judges the declaration (the real producer contract).
+      const tasksYaml = readFileSync(path.join(dir, "tasks.yaml"), "utf8");
+      assert.match(tasksYaml, /node scripts\/check-story-acceptance-decl\.mjs demo-story-evidence-batch1/);
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
+
+  it("createEvidenceSkeleton：在批即跳过（幂等），全归档后起 next batch", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "ev-idem-"));
+    try {
+      const details = [{ storyId: "us-a", missingScenarios: ["A1"] }];
+      const a = createEvidenceSkeleton({ product: "demo", details, repoRoot: root });
+      assert.equal(a.created, true);
+      const b = createEvidenceSkeleton({ product: "demo", details, repoRoot: root });
+      assert.equal(b.created, false, "a batch in flight must not stack another");
+      // Archive batch1 → the next round continues at batch2.
+      const changes = path.join(root, "openspec", "changes");
+      mkdirSync(path.join(changes, "archive"), { recursive: true });
+      renameSync(path.join(changes, a.changeId), path.join(changes, "archive", `2026-12-18-${a.changeId}`));
+      const c = createEvidenceSkeleton({ product: "demo", details, repoRoot: root });
+      assert.equal(c.created, true);
+      assert.equal(c.changeId, "demo-story-evidence-batch2");
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
+
+  it("createEvidenceSkeleton：已有探针不被覆盖（上一批的真实锚保留）", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "ev-probe-"));
+    try {
+      mkdirSync(path.join(root, "scripts"), { recursive: true });
+      writeFileSync(path.join(root, "scripts", "test-demo-stories.mjs"), "// real anchors from batch1\n");
+      createEvidenceSkeleton({ product: "demo", details: [{ storyId: "us-a", missingScenarios: ["A1"] }], repoRoot: root });
+      assert.match(readFileSync(path.join(root, "scripts", "test-demo-stories.mjs"), "utf8"), /real anchors from batch1/);
     } finally { rmSync(root, { recursive: true, force: true }); }
   });
 });
