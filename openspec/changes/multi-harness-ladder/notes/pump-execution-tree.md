@@ -108,3 +108,26 @@ mv 回 `LaunchAgents` 再 bootstrap（命令见「回滚」）。
    （一条命令的事）；**是否切回由人拍板**，不自动切换——避免两套执行面来回抢。
 4. 任何时刻只允许**一个**泵服务在跑：切换前后都看
    `launchctl list | grep tide-dispatch`，出现两条即双泵事故。
+
+## 判据口径：复用段 worker 的卡以回填行为准
+
+一张卡走 `segment_worker.card`（复用已有段 worker）时**不会**产生独立的新 session
+行，而是在 `startTask` 里回填一行：
+
+- `session_budget` 新行 `agent` = 卡级 harness（2026-12-19 修复前写死 NULL）；
+- `task_events(kind='session.budget_backfill').detail.agent` 同步记同一个名字。
+
+所以对账时**不能**用「claim 时刻最近的 session 行」——那会取到空值或别的卡。
+正确口径（两条任取其一，二者应当一致）：
+
+```sql
+-- (a) 新起 worker 的卡
+SELECT e.task_id, json_extract(e.detail,'$.agent') AS claim_agent, b.agent AS session_agent
+FROM task_events e JOIN session_budget b
+  ON b.task_id = e.task_id AND b.closed_at IS NULL
+WHERE e.kind='task.claimed';
+
+-- (b) 复用段 worker 的卡：读回填事件
+SELECT task_id, json_extract(detail,'$.agent') AS backfill_agent
+FROM task_events WHERE kind='session.budget_backfill';
+```
