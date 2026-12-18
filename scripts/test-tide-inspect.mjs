@@ -70,3 +70,28 @@ test("node lease 龄期：>40s 判 stale，Ready condition 不算数", async () 
   assert.equal(r.ok, false);
   assert.deepEqual(r.stale.map((s) => s.name), ["dead-node"]);
 });
+
+// ── staleMerge 性能判据（2026-12-19 实测事故的钉子）──────────────────────────
+//
+// 事故形状：staleMerge 对每张 merge 卡 spawn 一个 `node tide.mjs admit`，55 张
+// × 1.75-4.44s = inspect 跑 120-148s，超过故事探针的 120s 预算，于是判据读到
+// 「inspect --json 读不出」——一个超时穿着产品故障的外衣。
+//
+// 这条钉的是**形状**而不是耗时（耗时会随机器漂，形状不会）：staleMerge 段
+// 不许再起子进程。它要能红：把批量改回逐卡 execFileSync 时立刻红。
+test("staleMerge 走进程内批量：不再逐卡 spawn admit 子进程", async () => {
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("./tide-inspect.mjs", import.meta.url), "utf8");
+  const start = src.indexOf("// stale-blocked merge cards");
+  assert.ok(start > 0, "找不到 staleMerge 段（改名了？请同步这条判据）");
+  const end = src.indexOf("// stale-pass blocked cards", start);
+  assert.ok(end > start, "找不到 staleMerge 段的结尾标记");
+  const block = src.slice(start, end);
+  assert.doesNotMatch(
+    block,
+    /execFileSync\("node"/,
+    "staleMerge 段又起 node 子进程了：55 张 merge 卡会把它拖成分钟级，探针 120s 会超时",
+  );
+  assert.match(block, /mergeGateFor/, "staleMerge 应该复用进程内的 mergeGateFor 判定");
+  assert.match(block, /recordEvent:\s*null/, "巡检是只读报告：mergeGateFor 不许拿到写事件的 sink");
+});

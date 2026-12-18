@@ -121,9 +121,111 @@ export function readHeartbeat(file = DEFAULT_HEARTBEAT, { readFile = readFileSyn
 
 const EXIT = { alive: 0, stale: 1, dead: 1, unreadable: 2 };
 
+// ── drift：泵活着，但跑的是旧代码 ───────────────────────────────────────────
+// 判活（上面四态）只回答「泵在拍吗」，不回答「拍的是哪份代码」。2026-12-19 实测
+// 的形态：机制（harness-ladder 等）已入 gitee/main，但执行树停在旧 HEAD、关键文件
+// 还没到——泵健康地跑着旧代码，探针报 alive，机制却从未生效。这面没人看=静默失效。
+// 这里补一个独立维度：比较执行树 HEAD 与 reference（缺省 gitee/main）的距离，并检查
+// 一组 marker 文件是否存在。in-sync / behind / unknown 三态，behind 必须具名。
+//
+// 纯函数：由调用方注入 head/ref 与 marker 清单，零 IO，可直接 node --test。
+export const DEFAULT_MARKERS = Object.freeze([
+  "lib/harness-ladder.js", // multi-harness 阶梯单一真源（2026-12-19）
+]);
+
+/**
+ * 纯判定：执行树相对 reference 的漂移。
+ * @param {{head?: string|null, ref?: string|null, ahead?: number|null, behind?: number|null,
+ *          missingMarkers?: string[], refKnown?: boolean}} o
+ *   ahead/behind 由调用方用 rev-list --left-right --count 算好；refKnown=false 表示 ref 读不到。
+ * @returns {{state: "in-sync"|"behind"|"unknown", behind: number|null, ahead: number|null,
+ *            missingMarkers: string[], reason: string}}
+ */
+export function classifyDrift({
+  head = null,
+  ref = null,
+  ahead = null,
+  behind = null,
+  missingMarkers = [],
+  refKnown = true,
+} = {}) {
+  const missing = Array.isArray(missingMarkers) ? missingMarkers.filter((m) => typeof m === "string" && m.trim()) : [];
+  if (!refKnown) {
+    return {
+      state: "unknown", behind: null, ahead: null, missingMarkers: missing,
+      reason: `读不到 reference（${ref ?? "?"}）——判不出执行树是否落后，绝不当作 in-sync`,
+    };
+  }
+  const b = Number.isFinite(behind) ? behind : null;
+  const a = Number.isFinite(ahead) ? ahead : null;
+  const diverged = a != null && a > 0;
+  if ((b != null && b > 0) || missing.length > 0) {
+    const bits = [];
+    if (b != null && b > 0) bits.push(`落后 ${b} 个提交`);
+    if (diverged) bits.push(`本地另有 ${a} 个提交（分叉）`);
+    if (missing.length > 0) bits.push(`缺关键文件 ${missing.join(", ")}`);
+    return {
+      state: "behind", behind: b, ahead: a, missingMarkers: missing,
+      reason: `执行树 ${head ?? "?"} 与 ${ref ?? "?"} 不同步：${bits.join("；")}——泵活着但在跑旧代码`,
+    };
+  }
+  return {
+    state: "in-sync", behind: b ?? 0, ahead: a ?? 0, missingMarkers: [],
+    reason: `执行树与 ${ref ?? "?"} 同步`,
+  };
+}
+
+/** 读执行树的 HEAD / 与 reference 的距离 / marker 是否存在（IO 只在这里）。 */
+export function driftInfo({ repo = null, ref = "gitee/main", markers = DEFAULT_MARKERS, cwd = process.cwd(), run = defaultGit } = {}) {
+  const root = repo || cwd;
+  const git = (args) => {
+    try { return String(run(args, root)).trim(); } catch { return null; }
+  };
+  const head = git(["rev-parse", "HEAD"]);
+  const refSha = git(["rev-parse", "--verify", `${ref}^{commit}`]);
+  let ahead = null;
+  let behind = null;
+  if (refSha) {
+    const counts = git(["rev-list", "--left-right", "--count", `HEAD...${ref}`]);
+    if (counts) {
+      const [a, b] = counts.split(/\s+/).map(Number);
+      if (Number.isFinite(a) && Number.isFinite(b)) { ahead = a; behind = b; }
+    }
+  }
+  const missingMarkers = markers.filter((m) => !existsSync(path.join(root, m)));
+  return classifyDrift({ head, ref: refSha ? `${ref}@${refSha.slice(0, 9)}` : ref, ahead, behind, missingMarkers, refKnown: Boolean(refSha) });
+}
+
+function defaultGit(args, cwd) {
+  return execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8", timeout: 15_000, stdio: ["ignore", "pipe", "ignore"] });
+}
+
+/** 泵的执行树：优先 TIDE_DRIVE_REPO，其次从启动器的 REPO= 行读，皆无 → null。 */
+export function resolvePumpRepo(env = process.env, { readFile = readFileSync, exists = existsSync } = {}) {
+  for (const f of [path.join(os.homedir(), ".facet", "dispatch", "launcher.sh"), path.join(env.TIDE_DRIVE_REPO || "", "scripts", "tide-launch.sh")]) {
+    try {
+      if (!f || !exists(f)) continue;
+      const m = String(readFile(f, "utf8")).match(/^REPO=(\S+)/m);
+      if (m) return m[1];
+    } catch { /* next source */ }
+  }
+  return null;
+}
+
+
 /** 命令行入口。--json 给机器读者，--now 让测试能钉时间。 */
 export function main(argv = process.argv.slice(2), { env = process.env } = {}) {
   const json = argv.includes("--json");
+  // ── drift 分支（独立维度）：只判「执行树是否落后」，不碰心跳四态。
+  // 与判活正交：泵可以 alive 但 behind（跑旧代码）。--drift 让调用方单问这一面。
+  if (argv.includes("--drift")) {
+    const repo = env.TIDE_DRIVE_REPO || resolvePumpRepo(env) || process.cwd();
+    const drift = driftInfo({ repo, ref: env.TIDE_PUMP_REF || "gitee/main", run: env.TIDE_PUMP_GIT ? undefined : defaultGit });
+    if (json) console.log(JSON.stringify({ ...drift, repo }, null, 2));
+    else if (drift.state === "in-sync") console.log(`pump-drift: in-sync（${repo}）`);
+    else console.error(`pump-drift: ${drift.state.toUpperCase()} — ${drift.reason}；执行树 ${repo}`);
+    return drift.state === "behind" ? 1 : drift.state === "unknown" ? 2 : 0;
+  }
   const nowArg = argv.find((a) => a.startsWith("--now="));
   const now = nowArg ? Number(nowArg.split("=")[1]) : Date.now();
   const file = env.TIDE_PUMP_HEARTBEAT || DEFAULT_HEARTBEAT;

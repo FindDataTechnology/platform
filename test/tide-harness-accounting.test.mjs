@@ -198,7 +198,12 @@ test("doubao 窗有余：无声明卡解析到 doubao 时照常按 doubao 闸派
 // harness 不选。旧实现在这里还读 claude 的 live 数——本测试的入参形状里没有
 // 那个量，翻转的病根是从形状上删掉的，不是断言它「恰好没翻」。
 const ROUTE_CFG = {
-  priority: ["claude", "doubao"],
+  // multi-harness（ffa9ecd92）后 primary = priority[0]；harness.json 的
+  // priority 是 ["doubao","claude"]。本组用例判的是「doubao 窗满 → 退到
+  // claude」，所以主力必须显式声明 doubao，priority 只表达备胎顺序——
+  // 否则 priority[0] 会成为主力，断言判的就不是它写的那件事了。
+  primary: "doubao",
+  priority: ["doubao", "claude"],
   perHourFor: { doubao: 30, claude: "unlimited" },
   creds: { claude: true },
 };

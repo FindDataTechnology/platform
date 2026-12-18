@@ -462,19 +462,50 @@ async function main() {
   }).filter((e) => e.missing.length > 0);
 
   // stale-blocked merge cards: blocked merge whose change admission NOW passes.
+  //
+  // PERFORMANCE (measured 2026-12-19): this used to spawn `node tide.mjs admit`
+  // once per merge card — 55 cards × 1.75-4.44s = the whole inspect run ran
+  // 120-148s, over the story probe's 120s budget, so the anchor read "inspect
+  // --json 读不出" (a timeout wearing a product-failure mask). The judgment
+  // itself is a pure function over rows we already have in this process, so one
+  // read pass answers all 55: no child processes, and no per-card gate-detail
+  // read (gateVerdictOf only needs `evidence_ref`, and a `can-merge` answer here
+  // is `missing.length === 0`, which does not consult the ciOnly downgrade).
+  //
+  // recordEvent is null ON PURPOSE: inspect is a read-only report unless
+  // --apply, and `mergeGateFor` writes `task.merge_admission` when it is given a
+  // sink. Writing 55 admission events from a dry inspection would be a silent
+  // state change.
   const staleMerge = [];
   {
-    const rows = sql(
+    const cards = sql(
       `SELECT task_id, change_id FROM task_ledger WHERE status IN ('blocked','queued') AND task_id LIKE '%--merge' AND change_id IS NOT NULL`,
-    );
-    for (const line of rows) {
+    ).map((line) => {
       const i = line.indexOf("|");
-      const taskId = line.slice(0, i);
-      const changeId = line.slice(i + 1);
-      try {
-        const out = execFileSync("node", [path.join(path.dirname(fileURLToPath(import.meta.url)), "tide.mjs"), "admit", "--change", changeId, "--db", DB], { encoding: "utf8", timeout: 60_000 });
-        if (out.includes("— 可合")) staleMerge.push({ taskId, changeId });
-      } catch { /* not passing: leave blocked */ }
+      return { taskId: line.slice(0, i), changeId: line.slice(i + 1) };
+    });
+    if (cards.length) {
+      const { collectAcrossWaves } = await import("./tide.mjs");
+      const { mergeGateFor } = await import("../server/tide-task-plan.js");
+      const ledger = await import("../lib/wave-ledger.js");
+      const judged = new Set();
+      for (const { changeId } of cards) {
+        // One change may own several merge-looking rows; judging it once is the
+        // whole point of the batch.
+        if (judged.has(changeId)) continue;
+        judged.add(changeId);
+        let ok = false;
+        try {
+          const found = collectAcrossWaves(ledger, changeId);
+          if (!found) continue;
+          const tasks = found.tasks.filter((t) => t?.changeId === changeId);
+          const reviews = ledger.listReviewsAcrossWaves(changeId);
+          const result = mergeGateFor({ changeId, tasks, reviews, recordEvent: null });
+          ok = result?.ok === true && Array.isArray(result?.missing) && result.missing.length === 0;
+        } catch { /* cannot judge this change → leave the card as it is */ continue; }
+        if (!ok) continue;
+        for (const c of cards) if (c.changeId === changeId) staleMerge.push({ taskId: c.taskId, changeId });
+      }
     }
   }
   // stale-pass blocked cards: the LATEST gate event verdict=pass with missing=[]
@@ -672,8 +703,24 @@ async function main() {
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname);
 if (isMain) {
-  main().then((code) => process.exit(code)).catch((err) => {
+  // process.exit() DISCARDS buffered stdout. The --json plan is ~89 KB, and
+  // piped to a consumer (a probe's spawnSync) only ~52 KB arrived before the
+  // process died, so the reader parsed a truncated object and reported
+  // "tide-inspect --json 读不出" — a stdout-flush bug wearing a product-failure
+  // mask. Measured 2026-12-19: `--json > file` = 88909 bytes, valid JSON; the
+  // same command through spawnSync = 51956 bytes, "Unterminated string".
+  // Exit only after the write flushes; the timer is a bounded escape from a
+  // reader that holds the pipe open (never let a stuck pipe hang the probe).
+  const finish = (code) => {
+    const bail = setTimeout(() => process.exit(code), 5000);
+    bail.unref?.();
+    process.stdout.write("", () => {
+      clearTimeout(bail);
+      process.exit(code);
+    });
+  };
+  main().then(finish).catch((err) => {
     console.error(`tide-inspect: ${err?.stack ?? err}`);
-    process.exit(2);
+    finish(2);
   });
 }
