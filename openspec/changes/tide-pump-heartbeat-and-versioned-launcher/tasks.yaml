@@ -1,0 +1,39 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-pump-heartbeat-and-versioned-launcher
+    files:
+      - scripts/tide-launch.sh
+      - scripts/probe-pump-heartbeat.mjs
+      - scripts/test-pump-heartbeat.mjs
+    acceptance:
+      - id: heartbeat-tests
+        kind: command-succeeds
+        command: node --test scripts/test-pump-heartbeat.mjs
+        note: "四态（alive/stale/dead/unreadable）+ 阈值边界 + 负例自证（fresh heartbeat 不报警、stale 必报且具名）。"
+    cls: codeable
+  - id: "2.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-pump-heartbeat-and-versioned-launcher
+    needs: ["1.1"]
+    files:
+      - scripts/tide-launch.sh
+    acceptance:
+      - id: local-deploy-probe
+        kind: command-succeeds
+        command: node scripts/probe-pump-heartbeat.mjs --json
+        note: "本机部署判据：plist 指向仓内脚本、谋面 diff 空、探针在本机返回 alive。"
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-pump-heartbeat-and-versioned-launcher
+    needs: ["2.1"]
+    files: []
+    acceptance:
+      - id: strict
+        kind: command-succeeds
+        command: npx openspec validate tide-pump-heartbeat-and-versioned-launcher --strict
+    cls: codeable
