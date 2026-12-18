@@ -51,6 +51,10 @@ const ZH_ENTRIES = {
   domains: "领域方案",
   // 2026-12-07: CO/EJ added recruitment entry for 谦面招聘投递页; all five locales in sync.
   recruitment: "招聘投递",
+  // 2026-12-19: add-facet-pack-dashboard-ia 的 mine 子视图标题（#/packs?view=mine）
+  // 需要一个 entries 键；五语已就位（My charts / マイチャート / Mis gráficos /
+  // Mes graphiques）。同前几格：这里补的是断言，不是文案。
+  mypacks: "我的图表",
 };
 const ZH_ACCOUNT = {
   menuLabel: "账号",
@@ -58,6 +62,8 @@ const ZH_ACCOUNT = {
   curate: "内容运营",
   // facet-settings-surface (D): the account menu gains the settings doorway.
   settings: "设置",
+  // 2026-12-19: 账号菜单的「我的功能集」入口（与 entries.mypacks 同文案）。
+  mypacks: "我的图表",
 };
 
 const load = (locale) =>
