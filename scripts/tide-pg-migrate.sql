@@ -154,7 +154,7 @@ CREATE INDEX IF NOT EXISTS idx_task_events_task ON task_events(task_id, id);
 
 -- 9. session_budget
 CREATE TABLE IF NOT EXISTS session_budget (
-    session_id     VARCHAR(128) PRIMARY KEY,
+    session_id     TEXT PRIMARY KEY,  -- TEXT, not VARCHAR(128): real rows reach 130 chars
     task_id        VARCHAR(128),
     parent_id      VARCHAR(128),
     agent          VARCHAR(128),
@@ -171,7 +171,7 @@ CREATE INDEX IF NOT EXISTS idx_session_budget_pack ON session_budget(pack, close
 CREATE TABLE IF NOT EXISTS session_budget_refusals (
     id                 BIGSERIAL PRIMARY KEY,
     wave_id            VARCHAR(128),
-    session_id         VARCHAR(128),
+    session_id         TEXT,  -- TEXT, not VARCHAR(128): real rows reach 130 chars
     task_id            VARCHAR(128),
     parent_id          VARCHAR(128),
     reason             TEXT NOT NULL,
