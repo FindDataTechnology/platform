@@ -27,11 +27,20 @@ facet/tide 系列服务目前持久化分裂：tide 波次台账在 `~/.facet/ti
 
 ## 现状与直接后果
 
-- `lib/tide-pg.js`（PG 连接池）、`lib/tide-db.js`（统一入口，PG 优先但当前 SQLite 回退）、
+- `lib/tide-pg.js`（PG 连接池）、`lib/tide-db.js`（统一入口，PG 优先但保留 SQLite 回退）、
   `scripts/tide-pg-migrate.sql`（19 表结构）已落地。
-- **但 `lib/wave-ledger.js` 有 160 处同步 `.prepare()` 调用**，PG 客户端是异步的——
-  已拆掉「环境变量一设就切 PG」的假开关（那会让 160 处同步调用崩），当前仍走 SQLite。
-- canonical PG（guangzhou-xinru:30432）当前 mesh offline，迁移未执行。
+- `lib/pg-sync.js` + `lib/pg-sync-worker.js` 是已接通的真同步桥：worker_threads +
+  SharedArrayBuffer + Atomics.wait 把异步 `pg` 客户端桥成 better-sqlite3 风格
+  `.prepare().get/all/run()` / `.transaction(fn).immediate()`，`lib/wave-ledger.js`
+  检测到 `DAAS_DATABASE_URL` / `FD_OPEN_DATA_MCP_DATABASE_URL` / `PG_DATABASE_URL`
+  即走 PG，无需改写 160 处同步调用。PG 的 JSONB 回填成 TEXT JSON、BIGINT 回填成
+  JS number，保持与 SQLite 读取语义一致；显式 id 导入后须跑迁移 SQL 末尾的序列修复。
+- 验证（本地 PG17，2026-12-18）：导入 20376 波 / 1234 卡 / 86051 事件后，
+  `tide-blueprint board --json` 与 SQLite 逐故事零差异（345 条：82 verified / 91 ready /
+  21 blocked / 151 draft）；`tide status --json`、`tide admit --json`、6 条代表性故事探针
+  全绿；`npm run test:tide` 32/32 通过。
+- canonical PG（guangzhou-xinru:30432）当前 mesh offline，生产迁移未执行。生产切换必须
+  先恢复该 PG、跑迁移与数据对账，再让服务带 PG URL 重启。
 
 ## 迁移路径（按依赖顺序）
 

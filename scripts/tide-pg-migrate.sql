@@ -280,3 +280,23 @@ CREATE TABLE IF NOT EXISTS role_sessions (
     created_at      BIGINT NOT NULL,
     updated_at      BIGINT NOT NULL
 );
+
+-- SQLite 兼容视图：存量代码用 `SELECT name FROM sqlite_master WHERE type='table'`
+CREATE OR REPLACE VIEW sqlite_master AS
+  SELECT table_name AS name, 'table'::text AS type, 'main'::text AS tbl_name
+  FROM information_schema.tables WHERE table_schema = 'public';
+
+-- 显式 id 导入（SQLite COPY）后必须把序列推到 max(id)+1，否则第一条新写入撞 pkey。
+DO $$
+DECLARE t text;
+BEGIN
+  FOR t IN SELECT unnest(ARRAY[
+    'wave_clusters','wave_claims','wave_escalations','wave_reviews',
+    'task_claims','task_events','session_budget_refusals','wave_events','task_queue'
+  ]) LOOP
+    EXECUTE format(
+      'SELECT setval(pg_get_serial_sequence(%L, %L), COALESCE((SELECT MAX(id) FROM %I), 0) + 1, false)',
+      t, 'id', t
+    );
+  END LOOP;
+END $$;
