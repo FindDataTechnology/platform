@@ -170,7 +170,7 @@ import {
 import { primeContext, buildPrimedPrompt, knowledgePathsForRole } from "../lib/context-priming.js";
 // 岗位独立记忆令牌（tide-role-memory-scope 1.3）：回滚开关与环境变量名与
 // memory-scope 同一份（第二真源会漂）。
-import { MEMORY_SCOPE_ENV_FLAG } from "../lib/memory-scope.js";
+import { MEMORY_SCOPE_ENV_FLAG, memoryModeEnvForRole } from "../lib/memory-scope.js";
 // 交付即推（tide-delivery-pushes-lane-branch 1.1）：交付提交落盘后把 lane 分支
 // 推到 origin 并用 ls-remote 复核；失败只记事件、不阻断（ci 面保持 unknown）。
 import { pushDeliveredBranch } from "../lib/delivery-push.js";
@@ -4907,6 +4907,10 @@ function facetChatRunner() {
       // 开关下 env 不动，与现役字节等价。卡的岗位以 agentForTask 为准（不读 lane 级）。
       const cardRoleToken = resolveRoleToken(agentForTask(task));
       Object.assign(env, memoryTokenEnvFor(cardRoleToken));
+      // 岗位记忆模式（memory-plugin-system）：与令牌同一注入点。卡的岗位决定
+      // 子进程的 FD_MEMORY_MODE / FD_NOTIFICATION_PROFILE / FD_KNOWLEDGE_PROFILE /
+      // FD_MONITORING_ENABLED；未知岗位/回滚开关下为空 → 行为与现役字节等价。
+      Object.assign(env, memoryModeEnvForRole(agentForTask(task)));
       // ── steward 回合产出探针（tide-steward-agent-execution 1.1 ①）───────────
       // F16：steward 回合零产出（无提交、无 notes、无文件），卡留 queued 直到
       // 20min 超时。基线在第一次 turn 之前取；零产出判死后**重派**（有界），
@@ -5088,9 +5092,14 @@ if (runnerKind === "facet" || packRef || anyCardPack) {
   runner = facetChatRunner();
 } else {
   const spec = localAcpSpawnSpec(resolvedHarnessName, { cwd: runCwd });
+  // memory-plugin-system: the rotation's declared memory preset / notification
+  // profile / knowledge profile ride the worker env, so the child's memory
+  // stack and notification routing follow the role instead of the global
+  // default. Unknown role / TIDE_MEMORY_SCOPE=0 → {} (byte-identical dispatch).
+  const memoryEnv = memoryModeEnvForRole(ROLE_AGENTS[ROLE]);
   adapter = new AcpHarnessAdapter({
     key: `tide-backlog-${harness}`,
-    spawnSpec: { command: spec.command, args: spec.args, cwd: runCwd, env: spec.env },
+    spawnSpec: { command: spec.command, args: spec.args, cwd: runCwd, env: { ...spec.env, ...memoryEnv } },
     log: { warn: () => {}, info: () => {}, debug: () => {} },
   });
   await adapter.start();

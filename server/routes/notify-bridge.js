@@ -20,11 +20,56 @@
 import * as dbModule from "../../db.js";
 import { shapeNotification } from "../../lib/broadcast-store.js";
 import { runNotificationAction } from "../../lib/notification-action.js";
+import { createAgentEventBus } from "../../lib/agent-event-bus/index.js";
+import { createWorkReportSink } from "../../lib/work-report-sink.js";
+import { handleNotify } from "../../lib/notify-mcp-tool.js";
+
+// One bus + one sink per cell process. Reports live in memory for the cell's
+// lifetime; the inbox row (with its action) is the durable copy.
+const bus = createAgentEventBus();
+const sink = createWorkReportSink();
+
+export function getNotifyBus() { return bus; }
+export function getWorkReportSink() { return sink; }
 
 export function registerNotifyBridgeRoutes(app, ctx = {}) {
   const dbHandle = () => (dbModule.isDbReady() ? dbModule.getDb() : null);
 
   const ownerOf = (req) => String(req.params.owner ?? "").trim().toLowerCase();
+
+  // Active notify (memory-plugin-system): the runtime half of the
+  // `memory_notify` tool. Only the cell's own stdio child reaches this
+  // (INTERNAL_BRIDGES), so the owner in the URL is the injected identity.
+  app.post("/api/notify/send/:owner", async (req, res) => {
+    const owner = ownerOf(req);
+    if (!owner) return res.status(400).json({ error: "owner is required" });
+    const body = req.body ?? {};
+    try {
+      const out = await handleNotify({
+        event: body.event,
+        payload: {...(body.payload ?? {}), recipient: body.recipient ?? owner},
+        priority: body.priority,
+        dedupKey: body.dedupKey,
+        recipient: body.recipient ?? owner,
+      }, {
+        bus,
+        sink,
+        presetId: process.env.FD_MEMORY_MODE ?? "agent-work",
+        roleProfile: process.env.FD_NOTIFICATION_PROFILE || undefined,
+        recipientChannels: undefined,
+        source: {kind: "agent", id: owner},
+      });
+      res.json(out);
+    } catch (err) {
+      res.status(400).json({ error: err?.message ?? String(err) });
+    }
+  });
+
+  app.get("/api/notify/reports", async (req, res) => {
+    const reporter = typeof req.query.reporter === "string" ? req.query.reporter : undefined;
+    const rows = await sink.query(reporter ? {reporter} : {});
+    res.json({ reports: rows });
+  });
 
   app.get("/api/notify/inbox/:owner", (req, res) => {
     const owner = ownerOf(req);

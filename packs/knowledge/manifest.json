@@ -53,5 +53,50 @@
       ],
       "form": "cloud"
     }
-  ]
+  ],
+  "notification": {
+    "defaultProfile": "curator",
+    "channels": [
+      "inbox",
+      "email",
+      "mattermost"
+    ]
+  },
+  "knowledge": {
+    "defaultProfile": "curator",
+    "types": [
+      "Decision",
+      "Howto",
+      "Tutorial",
+      "Reference",
+      "Explanation",
+      "Note",
+      "MOC",
+      "Runbook",
+      "Index",
+      "Attested Computation",
+      "Source"
+    ],
+    "feed": {
+      "enabled": true,
+      "curated": true,
+      "maxSlices": 50
+    },
+    "reviewQueue": {
+      "enabled": true,
+      "autoPropose": true
+    },
+    "freshness": {
+      "enabled": true,
+      "staleAfterDays": 90
+    }
+  },
+  "memoryPreset": {
+    "defaultMode": "knowledge-curation",
+    "allowedModes": [
+      "agent-work",
+      "knowledge-curation"
+    ],
+    "plugins": []
+  }
 }

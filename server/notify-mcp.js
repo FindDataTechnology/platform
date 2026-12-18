@@ -56,6 +56,30 @@ async function call(origin, method, path, body, { timeoutMs = 20_000 } = {}) {
 
 export const TOOLS = [
   {
+    name: "memory_notify",
+    description:
+      "Actively send a notification or report work results. The event type decides " +
+      "routing and templates (task.completed / task.failed / agent.error / agent.stalled / " +
+      "memory.page_written / memory.handoff_created / knowledge.published / knowledge.stale_detected / custom). " +
+      "Payload fields memoryPagesCreated / knowledgeConceptsPublished / handoffsCreated are also " +
+      "recorded as a WorkReport. Use it when you finish work the owner should hear about, or when " +
+      "you hit a failure the owner must see. Returns { deliveryId, eventId, routed, delivery }.",
+    inputSchema: {
+      type: "object",
+      required: ["event", "payload"],
+      properties: {
+        event: {
+          type: "string",
+          enum: ["task.completed", "task.failed", "agent.error", "agent.stalled", "memory.page_written", "memory.handoff_created", "knowledge.published", "knowledge.stale_detected", "custom"],
+        },
+        payload: { type: "object", description: "Event payload; required fields depend on the event." },
+        priority: { type: "string", enum: ["low", "normal", "high", "critical"] },
+        dedupKey: { type: "string" },
+        recipient: { type: "string", description: "Explicit recipient email; overrides default routing." },
+      },
+    },
+  },
+  {
     name: "notify_inbox_list",
     description:
       "List the notifications waiting in YOUR inbox. Each notice carries a `ref` " +
@@ -118,6 +142,17 @@ export function httpDriver({ ownerEmail, origin }) {
         {},
       );
     },
+    async notify(args = {}) {
+      // The bridge route runs the real handler (event bus + channels + report).
+      // Identity is the injected owner; the model cannot name someone else.
+      return call(origin, "POST", `/api/notify/send/${encodeURIComponent(ownerEmail)}`, {
+        event: args.event,
+        payload: args.payload ?? {},
+        priority: args.priority,
+        dedupKey: args.dedupKey,
+        recipient: args.recipient,
+      });
+    },
   };
 }
 
@@ -166,6 +201,10 @@ export async function runTool({ name, args, identity, driverFactory = httpDriver
     }
     if (name === "notify_inbox_act") {
       const out = await driver.act(args ?? {});
+      return { content: [{ type: "text", text: JSON.stringify(out) }] };
+    }
+    if (name === "memory_notify") {
+      const out = await driver.notify(args ?? {});
       return { content: [{ type: "text", text: JSON.stringify(out) }] };
     }
     return { content: [{ type: "text", text: `unknown tool: ${name}` }], isError: true };
