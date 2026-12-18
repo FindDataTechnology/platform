@@ -6,6 +6,7 @@ tasks:
     change: logto-to-cheap-migration
     files: ["all-services/prod/logto.yaml", "all-services/prod/logto-pg.yaml"]
     cls: env-gated
+    priority: 300
     acceptance:
       - id: manifests-exist
         kind: file-contains
@@ -18,6 +19,7 @@ tasks:
     needs: ["1.1"]
     files: []
     cls: env-gated
+    priority: 300
     acceptance:
       - id: discovery-200-through-edge
         kind: command-succeeds
