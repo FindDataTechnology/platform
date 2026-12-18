@@ -1,0 +1,42 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: fix-proposer-white-account-refile
+    files:
+      - scripts/tide-proposer-sweep.mjs
+      - scripts/test-proposer-sweep.mjs
+    harness: claude
+    priority: 3
+    acceptance:
+      - id: archived-namesake-blocks-refile
+        kind: command-succeeds
+        command: node --test scripts/test-proposer-sweep.mjs
+        note: "新增用例必须含归档同名正例（created:false、selectShallowFromEvents 过滤）与无归档负例（created:true）"
+      - id: live-pump-skips-archived
+        kind: command-succeeds
+        command: out=$(node scripts/tide-proposer-sweep.mjs --repo . --dry-run) && ! printf '%s' "$out" | grep -Eq 'deepen-(data-ontology|ecommerce)'
+        note: "真数据负向对照：这两个域当前 depthGap=2 且归档里有同名（2026-12-15/12-16），修前 dry-run 必报 would-create（已实测红）；修后必须静默。--dry-run 是 1.1 一并加的，判据不得在建树命令上跑。"
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: fix-proposer-white-account-refile
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: strict
+        kind: command-succeeds
+        command: npx openspec validate fix-proposer-white-account-refile --strict
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: fix-proposer-white-account-refile
+    needs: ["2.1"]
+    files: []
+    acceptance:
+      - id: refile-tests
+        kind: command-succeeds
+        command: node --test scripts/test-proposer-sweep.mjs
+    cls: codeable
