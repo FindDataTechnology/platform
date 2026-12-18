@@ -1,0 +1,85 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: sqlite-to-postgres-migration
+    files:
+      - db.js
+      - lib/tide-db.js
+      - scripts/test-db-pg-select.mjs
+    acceptance:
+      - id: db-prefers-pg
+        kind: command-succeeds
+        command: node --test scripts/test-db-pg-select.mjs
+        note: "PG URL 设置时 open 走 PgSyncDatabase；未设置时回退 SQLite 且日志具名"
+    cls: codeable
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: sqlite-to-postgres-migration
+    needs: ["1.1"]
+    files:
+      - lib/wave-ledger.js
+      - server/task-flow-db.js
+      - facet/index.js
+    acceptance:
+      - id: fleets-open-single
+        kind: command-succeeds
+        command: "! grep -rln 'new Database(.*fleets\\.db' --include='*.js' server facet lib | grep -v test"
+        note: "fleets.db 直接 new Database 的点收敛为零（全部走共享 open）"
+    cls: codeable
+  - id: "1.3"
+    kind: implement
+    role: tide-implementer
+    change: sqlite-to-postgres-migration
+    needs: ["1.1"]
+    files:
+      - scripts/tide-pg-migrate.sql
+    acceptance:
+      - id: migrate-idempotent
+        kind: command-succeeds
+        command: node scripts/test-pg-migrate-sql.mjs
+        note: "迁移 SQL 在空库连跑两次无错（IF NOT EXISTS 全覆盖）"
+    cls: codeable
+  - id: "1.4"
+    kind: implement
+    role: tide-implementer
+    change: sqlite-to-postgres-migration
+    needs: ["1.3"]
+    files:
+      - scripts/sqlite-to-pg-import.mjs
+      - scripts/test-sqlite-to-pg-import.mjs
+    acceptance:
+      - id: import-parity
+        kind: command-succeeds
+        command: node --test scripts/test-sqlite-to-pg-import.mjs
+        note: "临时 SQLite → PG 导入后行数与抽样字段一致"
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: sqlite-to-postgres-migration
+    needs: ["1.1","1.2","1.3","1.4"]
+    files: []
+    acceptance:
+      - id: strict
+        kind: command-succeeds
+        command: npx openspec validate sqlite-to-postgres-migration --strict
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: sqlite-to-postgres-migration
+    needs: ["2.1"]
+    files: []
+    acceptance:
+      - id: evidence-a1
+        kind: command-succeeds
+        command: node scripts/probe-single-database.mjs A1
+      - id: evidence-a2
+        kind: command-succeeds
+        command: node scripts/probe-single-database.mjs A2
+      - id: evidence-a3
+        kind: command-succeeds
+        command: node scripts/probe-single-database.mjs A3
+    cls: codeable
