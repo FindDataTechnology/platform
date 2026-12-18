@@ -49,3 +49,18 @@ tasks:
         kind: command-succeeds
         command: npx --yes -p openspec openspec validate promise-continuous-work-fleets --strict
     cls: codeable
+
+  - id: "2.3"
+    kind: review
+    role: tide-reviewer
+    change: promise-continuous-work-fleets
+    needs: ["1.1", "2.1"]
+    files:
+      - scripts/continuous-work-catalog.mjs
+      - scripts/probe-continuous-work.mjs
+    acceptance:
+      - id: catalog-check-green
+        kind: command-succeeds
+        command: node scripts/continuous-work-catalog.mjs --check
+    cls: codeable
+
