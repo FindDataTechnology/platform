@@ -592,3 +592,50 @@
 - **未勾（环境门，判据一条未被替代）**：6.3 进程级凭据隔离、7.2 真服务+真网关端到端、
   7.3 GitHub CI、8.1 真 Postgres、8.2 网关联调、8.4 独立仓/独立部署——全部
   **BLOCKED(needs-environment)**，解除条件见各条目原文。本轮不改账务语义、不勾任何环境门。
+
+---
+
+## 23. 本轮复核记录（2026-12-18 第三轮，基线 `957e53f65`，macOS / node v26.13.0）
+
+**真缺口：§21「种回并复跑红绿」的两条断言里，有一条钉错了调用点。** 跨 owner 的
+`assertIntentMatches` 有 **两处** 调用（`topup.js:80` 顺序重放、`topup.js:112` 并发
+`duplicate-order` 取回分支），§21 的钉测只打到 `:80`。实测把 `:112` 那行删掉，
+`fd-payments/test/` **243/243 仍全绿** —— 并发下 bob 与 alice 抢同一个 `intentKey` 时，
+bob 会走进 catch 分支拿到 alice 的订单与支付入口（付款进 alice 钱包），而测试树无一处报警。
+这是 `criterion-must-fire-on-real-data` 的原形：判据写了，但举不出一个会让它红的样本。
+
+- **补钉 1（并发跨 owner）**：`fd-payments/test/payment-callback.test.mjs` 新增
+  「同键并发、不同 owner 抢同一 intentKey ⇒ 只有赢家拿单，输家 idempotency-conflict」。
+  `Promise.allSettled` 两路并发，断言恰好 1 fulfilled / 1 rejected(`idempotency-conflict`)、
+  赢家拿到的订单 `owner` 是它自己、赢家重放仍幂等。**红绿**：删 `topup.js:112` 那行 →
+  `tests 24 / pass 23 / fail 1`（恰 1 条红）；还原后 26/26。
+- **补钉 2（终态不可复活）**：同文件新增 `failed` / `closed` 两个终态各一条——迟到成功回调
+  必须 `order-not-payable` + `acknowledge:true`、钱包零变化、状态不前进。`topup.js:178-181`
+  此前零覆盖。**红绿**：同时删 `:178` 的快路径与 `:190` 的 CAS 兜底 → 两条各恰红 1
+  （`pass 24 / fail 2`）；只删 `:178` 仍全绿（`:190` 的 CAS 兜同一不变式）——如实记录，两条
+  闸是同一不变式的两道门，不是冗余可删。
+- **补钉 3（比率不 clamp）**：`fd-payments/test/split-conservation.test.mjs` 新增
+  「分成比率越界（<0 / >1 / NaN）⇒ invalid-argument，不入账」。`money.js:58-60` 此前零覆盖。
+  clamp 成 1 会让供应商分成归零、clamp 成 0 会让平台不抽成，两种「静默纠正」都错账且守恒式
+  仍平。**红绿**：把 `shareOf` 的拒绝改成 clamp → `pass 14 / fail 1`（恰 1 条红）。
+
+- **复跑（本机真实输出）**
+  - `node --test fd-payments/test/` → `tests 247 / pass 247 / fail 0`（本轮前 243，+4）。
+  - `node --test fd-payments/test/payment-callback.test.mjs` → `tests 26 / pass 26 / fail 0`。
+  - `node --test fd-payments/test/split-conservation.test.mjs` → `tests 15 / pass 15 / fail 0`。
+  - `node scripts/test-unit-shard-coverage.mjs` → `tests 8 / pass 8 / fail 0`。
+  - `openspec validate add-payment-ledger-infrastructure --strict` → `is valid`。
+  - `node_modules/.bin/biome check`（2 个改动文件）→ `Checked 2 files ... No fixes applied`；`node --check` 两文件通过。
+  - 覆盖变化（`node --test --experimental-test-coverage fd-payments/test/`）：
+    `topup.js` 行 88.62% → **93.90%**、分支 81.54% → **85.51%**；`money.js` 84.06% → **86.96%**；
+    全目录行 90.66% → **91.02%**。
+- **仍未勾（环境门，判据一条未被替代）**：6.3 / 7.2 / 7.3 / 8.1 / 8.2 / 8.4——全部
+  **BLOCKED(needs-environment)**，解除条件见各条目原文。不改账务语义、不勾任何环境门。
+- **如实记的残余（不假做）**：
+  - `topup.js:153-156` `order-channel-mismatch` 当前**不可达**：`createChannels` 只注册
+    `epay`，没有第二个渠道就造不出「订单渠道 ≠ 回调渠道」的真样本。等 §8.2/新渠道接入时
+    再补，不写一条靠伪造 registry 的假绿。
+  - `tmp/tide-verify-repro/e2e-real-process.mjs`（真进程 e2e 探针）仍不在 `unitFiles()` 里
+    （车道表把 `tmp/` 当 scratch）。它需要独立 spawn 进程壳、跑 11 秒，进 CI 分片会拖慢且与
+    分片并发抢端口；现在只由人工/验证岗跑。要让它成为 CI 常跑判据需单独登记一条 e2e 车道
+    （属车道表改动，跨本簇白名单），记在这里不自行拍板。

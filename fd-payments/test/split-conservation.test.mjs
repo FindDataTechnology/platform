@@ -252,6 +252,22 @@ describe("市场抵扣（供应商应收当钱用）与拒付反向", () => {
       "三方的余额一分未动",
     );
   });
+
+  // 比率非法必须响亮拒绝，不 clamp：clamp 成 1 会让供应商分成为 0（平台拿走100%），
+  // clamp 成 0 会让平台一分不抽——两种「静默纠正」都是错账，且守恒式仍然平。
+  it("分成比率越界（<0 / >1 / NaN）⇒ invalid-argument，不入账", async () => {
+    const { service, store } = createTestService({});
+    await fund(service, "buyer", 300_00);
+    for (const badRate of [-0.1, 1.5, Number.NaN]) {
+      await assert.rejects(
+        service.settleMarket({ settleId: `BAD:${badRate}`, buyer: "buyer", price: 100_00, shareRate: badRate, supplier: "acme" }),
+        (error) => error.code === "invalid-argument",
+        `shareRate=${badRate} 必须被拒，不得 clamp`,
+      );
+    }
+    assert.equal((await store.getWallet("buyer")).balance, 300_00, "被拒的成交一分不动");
+    assert.equal((await store.listLedger("buyer")).length, 1, "只有当初那笔 fund");
+  });
 });
 
 describe("分账维度：同一本账，按归属各自可查", () => {

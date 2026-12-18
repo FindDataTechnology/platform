@@ -237,6 +237,32 @@ describe("下单意图", () => {
     );
   });
 
+  // 并发同键：两个 request 都过了「按键查单」那一读（都读到 null），第二个在
+  // createOrder 的唯一约束上撞 duplicate-order，走进 topup.js 的 catch 分支取回
+  // 赢家。这条分支上的 assertIntentMatches 是独立于顺序重放那次调用的第二道口：
+  // 没有它时，bob 与 alice 并发抢同一个 intentKey，bob 会拿到 alice 的订单和
+  // 支付入口（付款进 alice 钱包）。删掉它整棵测试树仍全绿——所以必须显式钉。
+  it("同键并发、不同 owner 抢同一 intentKey ⇒ 只有赢家拿单，输家 idempotency-conflict", async () => {
+    const { service, store } = createTestService({ idFactory: counterIds() });
+    const results = await Promise.allSettled([
+      service.createTopupIntent({ owner: "alice", amount: 1_00, channel: "epay", intentKey: "race" }),
+      service.createTopupIntent({ owner: "bob", amount: 1_00, channel: "epay", intentKey: "race" }),
+    ]);
+    const owners = ["alice", "bob"];
+    const fulfilled = results.flatMap((result, index) => (result.status === "fulfilled" ? [{ index, value: result.value }] : []));
+    const rejected = results.flatMap((result, index) => (result.status === "rejected" ? [{ index, code: result.reason?.code }] : []));
+
+    assert.equal(fulfilled.length, 1, "并发同键只能有一个赢家拿单，输家不许拿到同一单的副本");
+    assert.equal(rejected.length, 1, "输家必须响亮失败，而不是静默返回赢家的订单");
+    assert.equal(rejected[0].code, "idempotency-conflict");
+    const winner = fulfilled[0];
+    assert.equal(winner.value.order.owner, owners[winner.index], "赢家拿到的必须是自己的订单，不是别人的");
+    const second = await service.createTopupIntent({ owner: owners[winner.index], amount: 1_00, channel: "epay", intentKey: "race" });
+    assert.equal(second.replayed, true, "赢家自己的重放仍是幂等重放");
+    assert.equal(second.order.id, winner.value.order.id);
+    assert.notEqual(await store.getOrder(winner.value.order.id), null, "账本里只有这一单（没有第二单）");
+  });
+
   it("渠道不可用 ⇒ 不建单、不入账、给原因", async () => {
     const { service, store } = createTestService({ epay: {}, idFactory: counterIds() });
     const result = await service.createTopupIntent({ owner: "alice", amount: 1_00, channel: "epay", intentKey: "i2" });
@@ -281,6 +307,26 @@ describe("订单状态不可逆", () => {
     assert.equal(result.code, "invalid-amount");
     assert.equal(await store.getWallet("alice"), null);
   });
+
+  // failed / closed 是终态：迟到的成功回调 MUST NOT 把它「复活」成入账。
+  // 没有这条闸时，一张已关闭的单（例如渠道侧超时被我们关掉）收到回调仍会打钱。
+  for (const terminal of ["failed", "closed"]) {
+    it(`订单已是 ${terminal} ⇒ order-not-payable，迟到回调不入账`, async () => {
+      const { service, store } = createTestService({ idFactory: counterIds() });
+      const created = await intent(service);
+      await store.transitionOrder(created.order.id, "pending", terminal);
+      const result = await service.handlePaymentCallback({
+        channel: "epay",
+        params: epayNotify({ outTradeNo: created.order.id }),
+      });
+      assert.equal(result.ok, false);
+      assert.equal(result.code, "order-not-payable");
+      assert.equal(result.acknowledge, true, "告诉渠道「收到了、别重试」，但不入账");
+      assert.equal(await store.getWallet("alice"), null);
+      assert.equal((await store.listLedger("alice")).length, 0);
+      assert.equal((await store.getOrder(created.order.id)).status, terminal, "终态不可再前进");
+    });
+  }
 });
 
 it("配置里的商户密钥真的参与验签（换 key 即失效）", async () => {
