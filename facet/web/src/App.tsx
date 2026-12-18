@@ -29,6 +29,8 @@ import { EntryView } from "./EntryView";
 import { CatalogView } from "./CatalogView";
 import { PackDetailPage } from "@/components/packs/PackDetailPage";
 import { MineView } from "./MineView";
+import { MyPacksPanel } from "./MyPacksPanel";
+import { packsViewOf, MYPACKS_VIEW_HASH, PACKS_MARKET_VIEW_HASH, type PacksView } from "./my-packs-model";
 import { StudioView } from "./StudioView";
 import { SettingsView, type SettingsPane } from "./SettingsView";
 import { TeamConsoleView, slugFromPath } from "./TeamConsoleView";
@@ -231,6 +233,10 @@ function accountMenuLeft(chip: { left: number; right: number }, viewportWidth: n
   return Math.max(gutter, viewportWidth - ACCOUNT_MENU_WIDTH - gutter);
 }
 
+/** Account-menu entries are view ids plus the mypacks deep link, which lives
+ *  inside #/packs (not a top-level route). */
+type AccountItemId = View | "mypacks";
+
 function AccountMenu({
   email,
   label,
@@ -242,8 +248,8 @@ function AccountMenu({
   email: string;
   label: string;
   loggedInAs: string;
-  items: [View, string][];
-  onSelect: (v: View) => void;
+  items: [AccountItemId, string][];
+  onSelect: (v: AccountItemId) => void;
   logoutLabel: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -370,6 +376,9 @@ export function App() {
   // `viewFromHash` takes the SETTLED identity; during the probe it must not
   // grant gated views, so it reads `null` until the answer is in.
   const [view, setView] = useState<View>(() => viewFromHash(window.location.hash, null));
+  // 「我的功能集」是 #/packs 的子视图（add-facet-pack-dashboard-ia 1.2）：
+  // 与 fleetView 同纪律——hash 决定子态，刷新/深链同一处派生，未知值回落 market。
+  const [packsView, setPacksView] = useState<PacksView>(() => packsViewOf(window.location.hash));
   // The fleet a cast lands (facet-fleet-from-cast): passed from StudioView so
   // the fleets view opens ON the newly-landed team, not the first in the list.
   const [pendingFleetId, setPendingFleetId] = useState<string | null>(null);
@@ -417,6 +426,7 @@ export function App() {
   useEffect(() => {
     setView(viewFromHash(window.location.hash, user));
     setFleetView(hashFleetView(window.location.hash));
+    setPacksView(packsViewOf(window.location.hash));
   }, [user]);
 
   useEffect(() => {
@@ -434,6 +444,7 @@ export function App() {
       setDomainDetailId(hashDomainId(window.location.hash));
       setSettingsPane(hashSettingsPane(window.location.hash));
       setFleetView(hashFleetView(window.location.hash));
+      setPacksView(packsViewOf(hash));
       // A hash navigation is a new page in disguise: the conversation window
       // belongs to the pack it was opened from, so navigating closes it.
       setChatTarget(null);
@@ -481,13 +492,15 @@ export function App() {
     // 详情页没有自己的入口名（它不是导航项，而是市场里的一张卡打开的面），
     // 沿用市场的名字，否则会拼出不存在的 key 并显示成裸串。
     const ns = view === "mine" || view === "curate" || view === "settings" ? "account" : "entries";
-    const label = view === "packDetail"
+    const label = view === "packs" && packsView === "mine"
+      ? t("facetShell.entries.mypacks")
+      : view === "packDetail"
       ? t("facetShell.entries.packs")
       // 领域详情与 packDetail 同理：它不是导航项，没有 entries.domainDetail 这个 key。
       // 落回「领域方案」的入口名，随后由 DomainDetailView 用领域标题覆盖。
       : view === "domainDetail" ? t("facetShell.entries.domains") : t(`facetShell.${ns}.${view}`);
     document.title = `${label} · 谦面 Facet`;
-  }, [view, t]);
+  }, [view, packsView, t]);
 
   // Signed-out viewers subscribing from the detail dialog land on the login
   /** A login the viewer asked for, as opposed to one an action forced.
@@ -521,12 +534,25 @@ export function App() {
   // (overhaul-facet-shell-ia-and-space): they serve a viewer in a few minutes
   // of their month and used to take primary-row width from every visitor. The
   // hashes stay resolvable, so deep links and bookmarks keep working.
-  const accountItems: [View, string][] = [
+  const accountItems: [AccountItemId, string][] = [
+    // 我的功能集（add-facet-pack-dashboard-ia 1.2）：已登录访客（local 的
+    // owner@local 也算）的入口，深链 #/packs?view=mine，刷新同一子视图。
+    ["mypacks", t("facetShell.account.mypacks")],
     ["mine", t("facetShell.account.mine")],
     // 设置面（facet-settings-surface）：账号控件里的常驻入口，深链 #/settings 同样可达。
     ["settings", t("facetShell.account.settings")],
-    ...((user?.admin ? [["curate", t("facetShell.account.curate")]] : []) as [View, string][]),
+    ...((user?.admin ? [["curate", t("facetShell.account.curate")]] : []) as [AccountItemId, string][]),
   ];
+
+  // mypacks 是 #/packs 内的子视图，不是独立路由：直接写 hash，由 hashchange
+  // 统一派生 view + packsView（与 fleet 的三视图同纪律）。
+  const onAccountSelect = useCallback((id: AccountItemId) => {
+    if (id === "mypacks") {
+      window.location.hash = MYPACKS_VIEW_HASH;
+      return;
+    }
+    go(id);
+  }, [go]);
 
   return (
     <div className="flex flex-col h-full min-h-screen bg-background text-foreground">
@@ -565,7 +591,7 @@ export function App() {
               label={t("facetShell.account.menuLabel")}
               loggedInAs={t("facetShell.loggedInAs", { email: user.email })}
               items={accountItems}
-              onSelect={go}
+              onSelect={onAccountSelect}
               logoutLabel={t("auth.logout")}
             />
           ) : loginEnabled ? (
@@ -612,32 +638,85 @@ export function App() {
           {view === "packs" && (
             <Container className="space-y-4">
               {/* One page-level h1 per view (the module's task name), the way
-                  intro and the guide already do it. The market and MCP were the
-                  only surfaces with NO heading at all, so a screen reader got a
-                  page with no title and the document outline had no root. */}
-              <h1 className="text-2xl font-semibold tracking-tight">{t("facetShell.entries.packs")}</h1>
-              {/* The wave dashboard is not a market-page section: a pack that
-                  declares `wave` renders it in its own console (ConsoleBody). */}
-              {/* The install next-step now lands in this page's own chat
-                  window (facet-market-conversation-surface 2.2); 壹座 remains
-                  the secondary "more" link, not the only way to talk. */}
-              {/* Fork deep link (add-agent-fork-lineage D5): cross-domain to
-                  壹座 — facet renders the affordance, the write lands in the
-                  user's 壹座 cell after SSO. */}
-              <PackMarketView
-                studioOrigin="https://platform.finddatatech.cloud"
-                // A wide viewport gets tiles and a filter rail
-                // (overhaul-facet-shell-ia-and-space D2/D5); 壹座 keeps the
-                // row-card defaults it has always rendered.
-                layout="tile"
-                filters="rail"
-                // 详情是独立地址（pack-detail-as-page 5.3）：市场只列表，
-                // 打开详情 = 写 hash，与目录页指向同一个地址、无来源参数。
-                onOpenDetail={(id) => { window.location.hash = `#/packs/${encodeURIComponent(id)}`; }}
-              />
-              <p className="text-xs text-muted-foreground">
-                {t("facetShell.packsFootnote")} <code className="font-mono">{FACET_HELP_COMMAND}</code>
-              </p>
+                  intro and the guide already do it. 两种看板不同名：市场保持
+                  「智能体市场」，mine 子视图用「我的功能集」。 */}
+              <h1 className="text-2xl font-semibold tracking-tight">
+                {t(packsView === "mine" ? "facetShell.entries.mypacks" : "facetShell.entries.packs")}
+              </h1>
+              {/* 视图切换器（#/packs 内子视图，不新增顶层路由）：写 hash，
+                  hashchange 是唯一改 state 的地方——刷新/深链同屏。 */}
+              <div
+                className="flex gap-2 border-b border-border"
+                data-testid="facet-packs-view-switcher"
+              >
+                <button
+                  type="button"
+                  onClick={() => { window.location.hash = PACKS_MARKET_VIEW_HASH; }}
+                  aria-current={packsView === "market" ? "page" : undefined}
+                  className={`px-3 py-1.5 text-sm font-medium border-b-2 transition-colors ${
+                    packsView === "market"
+                      ? "border-primary text-primary"
+                      : "border-transparent text-muted-foreground hover:text-foreground"
+                  }`}
+                  data-testid="facet-packs-view-market"
+                >
+                  {t("facetShell.entries.packs")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { window.location.hash = MYPACKS_VIEW_HASH; }}
+                  aria-current={packsView === "mine" ? "page" : undefined}
+                  className={`px-3 py-1.5 text-sm font-medium border-b-2 transition-colors ${
+                    packsView === "mine"
+                      ? "border-primary text-primary"
+                      : "border-transparent text-muted-foreground hover:text-foreground"
+                  }`}
+                  data-testid="facet-packs-view-mine"
+                >
+                  {t("facetShell.entries.mypacks")}
+                </button>
+              </div>
+
+              {packsView === "mine" ? (
+                user ? (
+                  <MyPacksPanel />
+                ) : (
+                  // 托管面匿名深链不空白：子视图渲染登录引导，壳层其余部分正常。
+                  <section
+                    className="border border-border rounded-lg p-4 space-y-2"
+                    data-testid="facet-mypacks-login"
+                  >
+                    <h2 className="text-lg font-semibold">{t("facetShell.entries.mypacks")}</h2>
+                    <p className="text-sm text-muted-foreground">{t("facetMine.mypacks.needLogin")}</p>
+                    <Button size="sm" onClick={goLoginToWork}>{t("auth.login")}</Button>
+                  </section>
+                )
+              ) : (
+                <>
+                  {/* The wave dashboard is not a market-page section: a pack that
+                      declares `wave` renders it in its own console (ConsoleBody). */}
+                  {/* The install next-step now lands in this page's own chat
+                      window (facet-market-conversation-surface 2.2); 壹座 remains
+                      the secondary "more" link, not the only way to talk. */}
+                  {/* Fork deep link (add-agent-fork-lineage D5): cross-domain to
+                      壹座 — facet renders the affordance, the write lands in the
+                      user's 壹座 cell after SSO. */}
+                  <PackMarketView
+                    studioOrigin="https://platform.finddatatech.cloud"
+                    // A wide viewport gets tiles and a filter rail
+                    // (overhaul-facet-shell-ia-and-space D2/D5); 壹座 keeps the
+                    // row-card defaults it has always rendered.
+                    layout="tile"
+                    filters="rail"
+                    // 详情是独立地址（pack-detail-as-page 5.3）：市场只列表，
+                    // 打开详情 = 写 hash，与目录页指向同一个地址、无来源参数。
+                    onOpenDetail={(id) => { window.location.hash = `#/packs/${encodeURIComponent(id)}`; }}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    {t("facetShell.packsFootnote")} <code className="font-mono">{FACET_HELP_COMMAND}</code>
+                  </p>
+                </>
+              )}
             </Container>
           )}
           {/* Every view sits on the same container grid (facet-platform: "one
