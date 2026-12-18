@@ -2320,9 +2320,16 @@ export async function initDb() {
   if (backend.backend === "sqlite") {
     // Named, not silent. This is the line an operator greps when asking
     // "why is prod still on SQLite".
-    console.info(`[db] ${backend.reason}`);
+    //
+    // **stderr, not stdout** (measured 2026-12-19, CI unit shard 7/8 red):
+    // `console.info` writes to stdout, and this module is loaded by processes
+    // whose stdout IS a wire protocol — `scripts/test-knowledge-mcp.mjs` speaks
+    // JSON-RPC over the child's stdout, so the first line `[db] 回退 SQLite…`
+    // became `SyntaxError: Unexpected token 'd'`. A diagnostic that corrupts
+    // the data channel is not a diagnostic. Every backend line goes to stderr.
+    console.error(`[db] ${backend.reason}`);
   } else {
-    console.info(
+    console.error(
       `[db] PG 已配置（${backend.url.replace(/:[^:@/]*@/, ":***@")}）——` +
         "迁移 SQL 尚未覆盖全部 100+ 条（1.3），本版仍以 SQLite 落盘，切换在 1.4 导入器落地后进行",
     );

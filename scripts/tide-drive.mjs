@@ -49,6 +49,9 @@ const require = createRequire(import.meta.url);
 import { tierHarnessForCard } from "./lib/harness-tiering.mjs";
 import { batchPlanOf } from "../lib/batch-plan.js";
 import { primaryHarness, DEFAULT_LADDER } from "../lib/harness-ladder.js";
+
+/** 历史缺省主力（roundHarnessChoice 未显式传 primary 时的回滚面）。 */
+export const DOUBAO_LEGACY_PRIMARY = "doubao";
 import { roleQualityOf, roleQualityRound, prevAlarmKeysOf } from "../lib/role-quality.mjs";
 import { runGapScan, shouldEmitSuggestion, buildSuggestionEventInsert, evidenceGapsFromBoards } from "./lib/blueprint-gap-scan.mjs";
 import { openFindings, MAX_FINDINGS } from "./lib/findings-loop.mjs";
@@ -431,8 +434,9 @@ function claudeCredentialsVisible() {
  * is admit's perHarness cap; deciding it here decided nothing.
  */
 export function roundHarnessChoice({ priority = [], perHourFor = {}, openedInWindow = {}, creds = {}, primary = null } = {}) {
-  // multi-harness（2026-12-19）：主力不写死，取阶梯首位（priority[0]，无则默认阶梯）。
-  if (!primary) primary = primaryHarness({ priority: priority.length ? priority : DEFAULT_LADDER.priority }) ?? "doubao";
+  // multi-harness（2026-12-19）：主力由调用方从配置阶梯派生并显式传入（harnessForRound）。
+  // 未传时按「DOUBAO_LEGACY_PRIMARY」（历史缺省）→ 保持既有单测语义与回滚面。
+  if (!primary) primary = DOUBAO_LEGACY_PRIMARY;
   const capOf = (name) => {
     const n = perHourFor?.[name];
     return typeof n === "number" && Number.isFinite(n) && n > 0 ? n : Infinity;
@@ -491,11 +495,15 @@ async function harnessForRound() {
   const basePriority = config?.priority ?? [];
   const biasedPriority = preferHarness(basePriority, health, { busyTimeoutRate: busyTimeoutRateFromEnv() });
 
+  // multi-harness（2026-12-19）：轮级主力 = 配置阶梯首位（不写死 doubao）。
+  // 显式传入后，roundHarnessChoice 不再套历史缺省；无配置 → DEFAULT_LADDER 首位。
+  const roundPrimary = primaryHarness({ priority: biasedPriority.length ? biasedPriority : DEFAULT_LADDER.priority }) ?? DOUBAO_LEGACY_PRIMARY;
   return roundHarnessChoice({
     priority: biasedPriority,
     perHourFor: config?.limits?.perHarnessPerHour ?? {},
     openedInWindow,
     creds: { claude: claudeCredentialsVisible() },
+    primary: roundPrimary,
   });
 }
 
