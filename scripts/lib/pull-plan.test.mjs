@@ -44,3 +44,14 @@ test("空计划不炸（第一拍还没有活）", () => {
   assert.deepEqual(mergePlan([], [], { now: NOW }), []);
   assert.equal(claimableEntry(null, {}), null);
 });
+
+test("repo 字段随条目穿过 mergePlan（槽位建树要归属仓；缺字段保持缺）", () => {
+  // satellite-repo-dispatch 2.1 第三站点（2026-12-18）：计划条目不带 repo 时
+  // 槽位 worker 把卫星 change 的树建进 paas-tide、change dir 不存在。
+  const out = mergePlan([], [
+    { changeId: "sat", mode: "pool", at: NOW, repo: "/w/fd-infra-deploy" },
+    { changeId: "primary", mode: "pool", at: NOW },
+  ], { now: NOW });
+  assert.equal(out.find((e) => e.changeId === "sat").repo, "/w/fd-infra-deploy");
+  assert.equal(out.find((e) => e.changeId === "primary").repo, undefined, "缺 repo 的历史条目逐字节不变");
+});

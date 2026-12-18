@@ -107,9 +107,15 @@ function runLane(entry) {
   // worktree 复用 drive 的命名/反查规则（2026-12-16 实测：自行拼名会漏掉
   // 旧截短命名的工作树，--cwd not found、0s 空跑）。
   const { laneWorktreeFor, laneSlug } = laneWorktreeHelpers;
+  // 卫星仓（satellite-repo-dispatch 2.1）：计划条目带 repo 时，树建在归属仓里。
+  // 此前这里硬编码 paas-tide，部署仓的 change 每拍都拿到一棵 change dir 不存在的
+  // 错树、退化成 legacy 占位三行（2026-12-18 logto-manifest-in-infra 连生 3 轮）。
+  // 缺 repo 字段的旧计划条目保持历史行为（repoBase=null → paas-tide 前缀不变）。
+  const repoBase = typeof entry.repo === "string" && entry.repo ? entry.repo : null;
+  const repoOfLane = repoBase ?? REPO;
   let wt = null;
   try {
-    wt = laneWorktreeFor({ changeId: entry.changeId, changeIds: [], exists: existsDir, branchPathOf: branchPathOf() }).wt;
+    wt = laneWorktreeFor({ changeId: entry.changeId, changeIds: [], exists: existsDir, branchPathOf: branchPathOf(), repoBase }).wt;
   } catch { wt = null; }
   // 坏树自愈（2026-12-18 03:30 实测：77 棵 drive 树 32 棵 git 元数据死亡——
   // 目录还在但 rev-parse 失败，lane 起不了、秒退空烧槽位）。用前验 git；
@@ -121,12 +127,12 @@ function runLane(entry) {
     wt = null;
   }
   if (!wt || !existsDir(wt) || !gitHealthy(wt)) {
-    wt = path.join(os.homedir(), "finddata", `paas-tide-drive-${laneSlug(entry.changeId)}-wt`);
-    try { execFileSync("git", ["-C", REPO, "worktree", "prune"], { stdio: "ignore", timeout: 60_000 }); } catch { /* 非致命 */ }
+    wt = path.join(os.homedir(), "finddata", `${repoBase ? path.basename(repoBase) : "paas-tide"}-drive-${laneSlug(entry.changeId)}-wt`);
+    try { execFileSync("git", ["-C", repoOfLane, "worktree", "prune"], { stdio: "ignore", timeout: 60_000 }); } catch { /* 非致命 */ }
     // 分支已存在则直接挂，否则 -b 新建（三分支形态都实测过）
     for (const args of [
-      ["-C", REPO, "worktree", "add", wt, `drive/${laneSlug(entry.changeId)}`],
-      ["-C", REPO, "worktree", "add", wt, "-b", `drive/${laneSlug(entry.changeId)}`],
+      ["-C", repoOfLane, "worktree", "add", wt, `drive/${laneSlug(entry.changeId)}`],
+      ["-C", repoOfLane, "worktree", "add", wt, "-b", `drive/${laneSlug(entry.changeId)}`],
     ]) {
       try { execFileSync("git", args, { stdio: "ignore", timeout: 60_000 }); break; } catch { /* 试下一种 */ }
     }
