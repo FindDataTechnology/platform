@@ -3,7 +3,7 @@ step1_clarify: done
 step2_explore: done
 step3_blueprint: done
 step4_propose: done
-step5_dispatch: pending
+step5_dispatch: running
 step6_accept: pending
 step7_archive: pending
 
@@ -18,9 +18,17 @@ decision6_merge:
 问题：壹座 /chat 是单 active agent/preset 的文本对话，AssistantTurn 只有逐轮 in/out token 脚注、ControlStrip 有上下文水位；没有 @ 角色（无法直接 @ 一个/多个角色让他们回答）、没有多 agent/多 harness 的对话展示（谁在答、用的什么模型/harness）、没有 token 消耗与分布的对话详情页；facet 只有 pack 详情/团队页的 ConversationWindow（facet chat CLI 支持 dsh/ACP harness，但 web 无完整对话入口），且 conversation-model.ts:472 把 usage 事件丢弃；两份 chat-kit 并存（packages/chat-kit/src 20 文件 + web/src/components/chat-kit 30 文件，facet 同时从两边 import）。要做：一套 facets 共享的对话交互——多 agent/多 harness 对话展示（参考 Marvis 团队/日志形态、Orca 并行多 harness 形态）、composer 内 @ 单/多角色直接回答（并行 fan-out）、对话框与对话细节优化、参考 opencode 对话详情页的 token 消耗与分布。
 不做：不建第三套 chat-kit（以既有 chat-kit / 壹座 chat-kit 为唯一真源收敛）；不改 dsh「会话固定 preset、已有回合不重组」的契约；不重做对话后端与 BYOK 链路；不做计费、工单、IM 桥、语音视频；不把 tide 七岗位当 @ 角色（用户选 preset + 团队成员，不含 tide 岗位）。
 
+# 第 5 步派发（2026-12-19）
+# - worktree/branch: ~/finddata/paas-tide-drive-conversation-multi-agent-ux-wt @ drive/conversation-multi-agent-ux（base=9814acef7，提案已在该分支提交）
+# - 有效波次 wave=backlog-1797631071151-shkqg3，fleet/lane=lane-conv-ux（默认 tide-backlog 通道被并发会话 acp-sandbox 的 open 波次占用）
+# - 派发必须带 tide-launch.sh 的 env（否则 runner 把 FACET_HOME 指到 <wt>/.facet-home 后 provider 找不到）：FACET_LLM_KEY_PATH=$HOME/.facet/llm-key.json、PLATFORM_DATA_DIR=$HOME/.facet/data、LLM_PROVIDERS_STORE、LLM_DEFAULT_STORE、FACET_BIN=/opt/homebrew/bin/facet、ACP_STARTUP_TIMEOUT_MS=90000、TIDE_SESSION_MAX_LIVE=24、TIDE_SESSION_MAX_PER_HOUR=400、TIDE_SESSION_MAX_CHILDREN=12、TIDE_NO_RESUME=1
+# - 还必须 --pack ~/finddata/fleet-packs/tide/tide-coding-roles（安装版 bundle 的本地回退判据陈旧，会把 paas-tide 仓里只含 memory-scopes.json 的同名目录当 pack）；--allow-in-flight（本树自用，失败 run 会在 openspec/changes/<id>/notes/ 留 verify note 变脏）
+# - harness=doubao model=DeepSeek V4.1 Flash（tasks.yaml 各卡声明 harness: claude）；12 张计划卡 + 1 merge 占位卡
+# - dispatch 警告（不阻塞）：5 条 story 的 17 个场景未在 acceptance.yaml 声明（SCENARIO_NOT_DECLARED / NARRATIVE_DRIFT）→ 后续补 story-evidence 声明
+
 # 入口自检（2026-12-19）
 # - tide status: OK（入口可用；最近 10 波次 closed）
 # - tide role list: 7 岗可用；proposer role chat 第 1 次 ACP initialize 超时，第 2 次成功（就边界给了 4 点建议，事实已逐条核验）
-# - openspec context: root=/Users/chengsishi/finddata/paas-tide
+# - openspec context: root=~/finddata/paas-tide
 # - 在途 change 查重：无对话交互/mention/token 详情相关在途 change（既有 conversation-* 均已 archive）
 # - paas-tide 主树有其它会话未提交改动（harness-catalog、scripts 等），勿动；只写本 change 目录与蓝图文件
