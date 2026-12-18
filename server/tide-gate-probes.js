@@ -387,6 +387,49 @@ export function buildCiProbe({ file = null, read = readFileSync } = {}) {
 /** The one reason a `not_applicable` ci check carries (tasks.md 1.1 wording). */
 export const NO_CI_PREDICATE_REASON = "no CI predicate source for a remote-less repo";
 
+/** Why a repo with a remote but no CI-shaped workflow reads `not_applicable`. */
+export const NO_CI_WORKFLOW_REASON = "no CI-shaped workflow exists in this repo";
+
+/**
+ * The `not_applicable` verdict for a repo whose workflow inventory contains NO
+ * workflow the ci filter could ever match, or null when one can.
+ *
+ * 2026-12-18 (logto-manifest-in-infra): fd-infra-deploy has a github remote but
+ * its workflows are mirror-to-gitee / substrate-kernel-health — nothing named
+ * "CI" or containing "ci", so `gh run list --commit` filtered to [] forever and
+ * every deploy-repo card answered ci=unknown permanently (a check that can
+ * never become pass). Same shape as the remote-less case above: the judge does
+ * not exist. null when the inventory is unreadable — never launder "could not
+ * read" into "not applicable".
+ */
+export function ciWorkflowAbsentOf({ workflowNames = null, workflow = DEFAULT_CI_WORKFLOW } = {}) {
+  if (!Array.isArray(workflowNames)) return null;
+  const wf = String(workflow ?? "").toLowerCase();
+  if (!wf) return null;
+  const hit = workflowNames.some((n) => {
+    const s = String(n ?? "").toLowerCase();
+    return s === wf || s.includes(wf);
+  });
+  if (hit) return null;
+  return { status: "not_applicable", reason: NO_CI_WORKFLOW_REASON };
+}
+
+/** A repo's workflow names via gh, or null when the query fails (unreadable). */
+export function githubWorkflowNamesOf(slug, { gh = "gh", exec = null } = {}) {
+  if (!slug) return null;
+  try {
+    const run = exec ?? execFileSync;
+    const out = run(gh, ["workflow", "list", "--repo", slug, "--json", "name", "--jq", ".[].name"], {
+      encoding: "utf8",
+      timeout: 20_000,
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    return String(out ?? "").split("\n").map((l) => l.trim()).filter(Boolean);
+  } catch {
+    return null;
+  }
+}
+
 /**
  * A repo's git remote names, or null when they cannot be read (no path, not a
  * repo, git missing). null is "cannot tell" and must never be read as [].
@@ -471,7 +514,7 @@ export function buildCiNotApplicableProbe({
 // per workflow on its own).
 export const DEFAULT_CI_WORKFLOW = "CI";
 
-export function buildGithubCiProbe({ slug, sha, fallbackSha = null, workflow = DEFAULT_CI_WORKFLOW, gh = "gh", exec = null, repoRoot = DEFAULT_REPO_ROOT, git = "git", gitExec = execFileAsync, isAncestor = null } = {}) {
+export function buildGithubCiProbe({ slug, sha, fallbackSha = null, workflow = DEFAULT_CI_WORKFLOW, gh = "gh", exec = null, repoRoot = DEFAULT_REPO_ROOT, git = "git", gitExec = execFileAsync, isAncestor = null, workflowNamesOf = null } = {}) {
   return async function githubCiProbe() {
     if (!slug || !sha) return { status: "unknown", reason: "repo slug or commit sha not provided for CI probe", resolvedVia: null };
     const run = exec ?? promisify(execFile);
@@ -620,6 +663,15 @@ export function buildGithubCiProbe({ slug, sha, fallbackSha = null, workflow = D
         return { ...a, relation, base, judged, snapshotPin: relation === "branch_point" ? { snapshotSha: full, snapshotBaseSha: base, judgedSha: judged, relation } : null };
       }
       if (resolveError) return { status: "unknown", reason: resolveError, resolvedVia, relation, base, judged, snapshotPin: null };
+      // A repo with a remote but NO CI-shaped workflow can never produce a run
+      // the filter matches — that is the judge not existing, not evidence
+      // pending (2026-12-18 fd-infra-deploy). The ancestry path above still
+      // runs first: a green snapshot covering the tree remains a real verdict.
+      const absent = ciWorkflowAbsentOf({
+        workflowNames: typeof workflowNamesOf === "function" ? await workflowNamesOf() : null,
+        workflow,
+      });
+      if (absent) return { ...absent, resolvedVia, relation, base, judged, snapshotPin: null };
       return {
         status: "unknown",
         reason: `no CI run for commit ${full.slice(0, 9)} yet${fallbackSha ? ` (nor for its pushed base ${String(fallbackSha).slice(0, 9)})` : ""}`,

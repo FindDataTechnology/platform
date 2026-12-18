@@ -33,7 +33,7 @@ import { buildTidePrompt, buildTideContinuePrompt, readTideTaskCard } from "./ti
 import { TASK_FIELDS, TASK_ID_FIELD } from "./tide-task-fields.js";
 import { TIDE_CARD_KIND_FIELD, TIDE_CARD_NEEDS_FIELD, TIDE_CARD_ROLE_FIELD } from "./tide-task-plan.js";
 import { runTideGate, TIDE_GATE_CHECKS, ENV_GATED_PENDING, UNPAIRED_CROSS_REPO, evaluateCrossRepoPairing, collectGateEvidence, gateEventDetail, codeOriginOf } from "./tide-gate.js";
-import { buildCiProbe, buildGithubCiProbe, buildOpenSpecProbe } from "./tide-gate-probes.js";
+import { buildCiProbe, buildGithubCiProbe, buildOpenSpecProbe, githubWorkflowNamesOf } from "./tide-gate-probes.js";
 import {
   classifyConvergence,
   probeDeliverable,
@@ -403,7 +403,13 @@ export async function gateProbesOf({ task, evidence, cwd, openspecRoot = null, c
       const slug = githubSlugOf(repoLoc) ?? githubSlugOfRemote(repoLoc);
       if (slug && sha) {
         const fallbackSha = giteeBaseOf(repoLoc);
-        probes.ci = buildGithubCiProbe({ slug, sha, fallbackSha });
+        probes.ci = buildGithubCiProbe({
+          slug, sha, fallbackSha,
+          // Lazily observed (only consulted when no run matches): a repo whose
+          // workflows are none of them CI-shaped cannot ever produce a run the
+          // filter matches — judge `not_applicable`, not unknown forever.
+          workflowNamesOf: () => githubWorkflowNamesOf(slug),
+        });
       } else {
         probes.ci = async () => ({
           status: "unknown",

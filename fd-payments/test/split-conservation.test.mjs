@@ -268,6 +268,32 @@ describe("市场抵扣（供应商应收当钱用）与拒付反向", () => {
     assert.equal((await store.getWallet("buyer")).balance, 300_00, "被拒的成交一分不动");
     assert.equal((await store.listLedger("buyer")).length, 1, "只有当初那笔 fund");
   });
+
+  // creditUsed 是「买家拿供应商应收抵掉的金额」，必须是 [0, price] 内的整数分。
+  // 没有这道闸时负抵扣不报错：cash = price − (−X) = price + X，买家多付 X，
+  // 账上却没有对应的 credit 腿，X 直接蒸发——而 conserved 仍为 true（它按同一组
+  // 数字算），对账三owner各平。实测（2026-12-18）：price 40.00、creditUsed −10.00
+  // ⇒ 买家被扣 50.00、平台 12.00 + 供应商挂 28.00 = 40.00，10.00 凭空消失。
+  it("抵扣额越界（负数 / 非整数）⇒ invalid-argument，不入账也不蒸发", async () => {
+    const { service, store } = createTestService({});
+    await fund(service, "buyer", 100_00);
+    for (const badCredit of [-10_00, 10.5]) {
+      await assert.rejects(
+        service.settleMarket({ settleId: `BAD-CREDIT:${badCredit}`, buyer: "buyer", price: 40_00, shareRate: 0.3, supplier: "acme", creditUsed: badCredit }),
+        (error) => error.code === "invalid-argument",
+        `creditUsed=${badCredit} 必须被拒`,
+      );
+    }
+    // 拒付同一条腿：负抵扣会让买家收到的现金多于它付过的
+    await service.settleMarket({ settleId: "OK-CREDIT", buyer: "buyer", price: 40_00, shareRate: 0.3, supplier: "acme" });
+    await assert.rejects(
+      service.refundMarket({ settleId: "OK-CREDIT", buyer: "buyer", price: 40_00, shareRate: 0.3, supplier: "acme", creditUsed: -10_00 }),
+      (error) => error.code === "invalid-argument",
+      "拒付的 creditUsed 同样要有界",
+    );
+    assert.equal((await store.getWallet("buyer")).balance, 100_00 - 40_00, "只有那笔正常成交扣了钱");
+    assert.equal(await store.getWallet("acme")?.balance ?? 0, 0, "供应商应收仍挂着，未被越界抵扣兑现");
+  });
 });
 
 describe("分账维度：同一本账，按归属各自可查", () => {

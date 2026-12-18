@@ -24,6 +24,7 @@ import {
   claimedDomainsFromPlans,
   shouldEmitSuggestion,
   suggestionAction,
+  evidenceGapsFromBoards,
   buildSuggestionEventInsert,
   loadDomainsJson,
   loadBlueprints,
@@ -329,6 +330,65 @@ describe("loaders (fixture repo)", () => {
 });
 
 // ── real repo: the scan must partition every registered domain ─────────────
+
+// ── fourth axis: evidence gaps (stories WITH carriers, scenarios without) ──
+
+describe("evidenceGapsFromBoards (pure, fourth axis)", () => {
+  const board = (product, stories) => ({ product: { id: product }, stories });
+
+  it("positive control: a carried story missing evidence is a gap", () => {
+    const gaps = evidenceGapsFromBoards([
+      board("p1", [{ id: "us-a", changes: [{ changeId: "c1" }], missingEvidence: ["A1", "A2"] }]),
+    ]);
+    assert.strictEqual(gaps.length, 1);
+    assert.deepStrictEqual(
+      { product: gaps[0].product, storiesWithGaps: gaps[0].storiesWithGaps, totalMissingScenarios: gaps[0].totalMissingScenarios },
+      { product: "p1", storiesWithGaps: 1, totalMissingScenarios: 2 },
+    );
+    assert.deepStrictEqual(gaps[0].details[0].missingScenarios, ["A1", "A2"]);
+    assert.deepStrictEqual(gaps[0].details[0].linkedChanges, ["c1"]);
+  });
+
+  it("negative control: fully evidenced, carrier-less, and draft stories are not gaps", () => {
+    const gaps = evidenceGapsFromBoards([
+      board("p1", [
+        { id: "us-done", changes: [{ changeId: "c1" }], missingEvidence: [] },       // covered
+        { id: "us-bare", changes: [], missingEvidence: ["A1"] },                    // no carrier → carrier axis
+      ]),
+    ]);
+    assert.deepStrictEqual(gaps, []);
+  });
+
+  it("sorts products by missing-scenario count descending", () => {
+    const gaps = evidenceGapsFromBoards([
+      board("small", [{ id: "s", changes: [{ changeId: "c" }], missingEvidence: ["A1"] }]),
+      board("big", [{ id: "b", changes: [{ changeId: "c" }], missingEvidence: ["A1", "A2", "A3"] }]),
+    ]);
+    assert.deepStrictEqual(gaps.map((g) => g.product), ["big", "small"]);
+  });
+
+  it("tolerates empty/malformed boards", () => {
+    assert.deepStrictEqual(evidenceGapsFromBoards([]), []);
+    assert.deepStrictEqual(evidenceGapsFromBoards([{}, { stories: null }, null]), []);
+  });
+
+  it("real repo: the axis fires on shipped data and stays a partition", () => {
+    const boardJson = JSON.parse(
+      execFileSync(process.execPath, [path.join(REAL_REPO, "scripts", "tide-blueprint.mjs"), "board", "--json"], {
+        encoding: "utf8",
+        maxBuffer: 64 << 20,
+      }),
+    );
+    const gaps = evidenceGapsFromBoards(boardJson.boards);
+    // Measured 2026-12-18: 11 products / 169 scenarios. A zero here means the
+    // criterion cannot fire on production data (constraint ①), not that the
+    // repo is clean.
+    assert(gaps.length > 0, "evidence axis printed nothing on the real board — criterion is dead");
+    assert(gaps.reduce((n, g) => n + g.totalMissingScenarios, 0) > 0);
+    // Every reported story must genuinely carry a change (the axis's premise).
+    for (const g of gaps) for (const d of g.details) assert(d.linkedChanges.length > 0, `${g.product}/${d.storyId} has no carrier`);
+  });
+});
 
 describe("real repo scan (criterion fires on shipped data)", () => {
   it("gaps + covered + claimed accounts for every registered domain", () => {

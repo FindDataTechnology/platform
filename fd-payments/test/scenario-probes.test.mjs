@@ -90,8 +90,10 @@ test("R2S1 一本账可核平：真 socket 混合流后 GET /reconcile 通过", 
 });
 
 test("R2S2 无平行账：市场成交的数字必须来自 fd-payments 账本（生产路径判点）", async () => {
-  const earnRead = grepRepoSrc("FROM market_purchases", ["gateway/"]);
-  const settleCall = grepRepoSrc("settleMarket", ["gateway/", "server/", "agent-runner/", "lib/"]);
+  const earnRead = grepRepoSrc("FROM market_purchases", ["gateway/", "packages/"]);
+  // 2026-12-18: 市场结算实现随 facet-market-boundary 搬进 packages/facet-market/src/，
+  // 扫描面必须跟着走，否则「生产代码零 settleMarket」是扫描面窄化造出来的假红。
+  const settleCall = grepRepoSrc("settleMarket", ["gateway/", "server/", "agent-runner/", "lib/", "packages/"]);
   console.log("[R2S2] gateway 从 market_purchases 读收益:", earnRead.split("\n").length, "处");
   console.log("[R2S2] 生产代码 settleMarket 调用点:", settleCall || "(无)");
   assert.notEqual(settleCall, "", "生产代码里应有 settleMarket 调用点（同一本账）");
@@ -203,7 +205,7 @@ test("R5S2 市场分成守恒且同一账本：账本内核守恒成立，但生
   assert.equal(rec.body.ok, true);
   // Scenario 还要求「都记在同一账本」：生产结算路径 gateway/market.js 只写 market_purchases，
   // 全仓生产代码零 settleMarket 调用 → 实际成交不进 fd-payments 账本。
-  const prodSettle = grepRepoSrc("settleMarket", ["gateway/", "server/", "agent-runner/", "lib/"]);
+  const prodSettle = grepRepoSrc("settleMarket", ["gateway/", "server/", "agent-runner/", "lib/", "packages/"]);
   assert.notEqual(prodSettle, "", `生产结算未调用 settleMarket（成交记仍只在 market_purchases），故「同一账本」不成立`);
 });
 

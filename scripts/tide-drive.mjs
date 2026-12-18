@@ -49,7 +49,7 @@ const require = createRequire(import.meta.url);
 import { tierHarnessForCard } from "./lib/harness-tiering.mjs";
 import { batchPlanOf } from "../lib/batch-plan.js";
 import { roleQualityOf, roleQualityRound, prevAlarmKeysOf } from "../lib/role-quality.mjs";
-import { runGapScan, shouldEmitSuggestion, buildSuggestionEventInsert } from "./lib/blueprint-gap-scan.mjs";
+import { runGapScan, shouldEmitSuggestion, buildSuggestionEventInsert, evidenceGapsFromBoards } from "./lib/blueprint-gap-scan.mjs";
 import { openFindings, MAX_FINDINGS } from "./lib/findings-loop.mjs";
 import { loadTaskPlanFile, planCardSpecs } from "../server/tide-task-plan.js";
 import { MODE_RANK } from "../lib/tide-pool.js";
@@ -58,6 +58,7 @@ import { planRevives } from "./lib/revive-failed.mjs";
 import { compareSchedule, launchOrderOf, validatePlan } from "../lib/schedule-shadow.mjs";
 import { planLegacySupersede } from "./tide-inspect.mjs";
 import { classifyOpenTasks } from "./tide-task-classify.mjs";
+import { buildBoard } from "./tide-blueprint.mjs";
 import { readChangeApproval, approvalSkipReason } from "../lib/change-approval.js";
 import { harnessHealthOf, preferHarness, busyTimeoutRateFromEnv } from "../lib/harness-health.js";
 import { strategyFor, modeOwnedBy, dispatchPlanPath } from "../facet/dispatch-plane.js";
@@ -1666,6 +1667,12 @@ function storySignature(list) {
   return (Array.isArray(list) ? list : []).map((g) => `${g?.product ?? ""}:${g?.unlinked ?? ""}`).join(",");
 }
 
+// Fourth axis signature: product + missing-scenario total. A story gaining its
+// evidence (count drops) or a new gap arriving must both refresh the event.
+function evidenceSignature(list) {
+  return (Array.isArray(list) ? list : []).map((g) => `${g?.product ?? ""}:${g?.totalMissingScenarios ?? ""}`).join(",");
+}
+
 /**
  * Pure merge decision (design D5 step 4): the detail that WOULD be written and
  * what changed versus the previous suggestions event. Each axis keeps its
@@ -1680,6 +1687,7 @@ export function planSuggestionsMerge({
   claimed = [],
   depthGaps = [],
   storyGaps = [],
+  evidenceGaps = [],
   open = [],
   prevDetail = null,
 } = {}) {
@@ -1687,22 +1695,25 @@ export function planSuggestionsMerge({
   const gapList = Array.isArray(gaps) ? gaps : [];
   const depthList = Array.isArray(depthGaps) ? depthGaps : [];
   const storyList = Array.isArray(storyGaps) ? storyGaps : [];
+  const evidenceList = Array.isArray(evidenceGaps) ? evidenceGaps : [];
   const openList = Array.isArray(open) ? open : [];
   const prevFindings = Array.isArray(prev.findings) ? prev.findings : [];
 
   const gapsChanged = shouldEmitSuggestion({ gaps: gapList, prevGaps: prev.gaps });
   const depthChanged = depthList.length > 0 && depthSignature(depthList) !== depthSignature(prev.depthGaps);
   const storyChanged = storyList.length > 0 && storySignature(storyList) !== storySignature(prev.storyGaps);
+  const evidenceChanged = evidenceList.length > 0 && evidenceSignature(evidenceList) !== evidenceSignature(prev.evidenceGaps);
   const findingsChanged =
     !sameFingerprintSet(openList, prevFindings) && (openList.length > 0 || prevFindings.length > 0);
 
   return {
-    detail: { gaps: gapList, covered, claimed, depthGaps: depthList, storyGaps: storyList, findings: openList },
+    detail: { gaps: gapList, covered, claimed, depthGaps: depthList, storyGaps: storyList, evidenceGaps: evidenceList, findings: openList },
     gapsChanged,
     depthChanged,
     storyChanged,
+    evidenceChanged,
     findingsChanged,
-    changed: gapsChanged || depthChanged || storyChanged || findingsChanged,
+    changed: gapsChanged || depthChanged || storyChanged || evidenceChanged || findingsChanged,
   };
 }
 
@@ -1750,6 +1761,7 @@ export async function emitProposalSuggestions({
   dryRun = false,
   limit = SUGGESTIONS_LIMIT,
   gapScan = runGapScan,
+  boardScan = null,
   sqlRows = realSqlRows,
   sqlWrite = realSqlWrite,
   log = console.log,
@@ -1792,6 +1804,23 @@ export async function emitProposalSuggestions({
     degraded.push("gap-scan-failed");
     warn(`tide drive: blueprint gap scan failed (best-effort, previous gaps kept): ${e?.message ?? e}`);
   }
+
+  // Fourth axis (2026-12-18 proposer-scenario-evidence-axis): evidence gaps —
+  // stories that HAVE linked changes but those changes lack scenario evidence.
+  // Injected (`boardScan`), not built here: the board read pulls the ledger's
+  // native sqlite addon, and unit lanes import this function directly (the
+  // ABI hazard test-blueprint-gap-scan names). main() passes the real scan on
+  // its interval gate; an absent scan keeps the previous event's list.
+  let evidenceGaps = Array.isArray(prevDetail?.evidenceGaps) ? prevDetail.evidenceGaps : [];
+  if (typeof boardScan === "function") {
+    try {
+      evidenceGaps = evidenceGapsFromBoards(await boardScan({ repo }));
+    } catch (e) {
+      degraded.push("evidence-gap-scan-failed");
+      warn(`tide drive: evidence gap scan failed (best-effort, previous evidenceGaps kept): ${e?.message ?? e}`);
+    }
+  }
+
   const carrierTop = [...storyGapsFull]
     .sort((a, b) => (Number(b?.unlinked) || 0) - (Number(a?.unlinked) || 0))
     .slice(0, 10);
@@ -1820,6 +1849,7 @@ export async function emitProposalSuggestions({
     claimed,
     depthGaps,
     storyGaps: carrierTop,
+    evidenceGaps,
     open,
     prevDetail,
   });
@@ -1840,13 +1870,14 @@ export async function emitProposalSuggestions({
     }
   }
 
-  const gapAxisPresent = gaps.length > 0 || depthGaps.length > 0 || carrierTop.length > 0;
+  const gapAxisPresent = gaps.length > 0 || depthGaps.length > 0 || carrierTop.length > 0 || evidenceGaps.length > 0;
   const depthTop = depthGaps.slice(0, 3).map((d) => `${d.domain}(+${d.depthGap})`).join(" ");
   const storyGapTotal = storyGapsFull.reduce((n, g) => n + (Number(g?.unlinked) || 0), 0);
   const carrierTopNow = [...storyGapsFull]
     .sort((a, b) => (Number(b?.unlinked) || 0) - (Number(a?.unlinked) || 0))
     .slice(0, 10);
-  const gapLine = `tide drive: blueprint gaps → ${gaps.join(", ") || "(none)"} (covered: ${covered.length}, claimed: ${claimed.length}; stories-without-carrier: ${storyGapTotal}; shallow: ${depthTop || "none"}; no-carrier: ${carrierTopNow[0] ? `${carrierTopNow[0].product}(x${carrierTopNow[0].unlinked})` : "none"})`;
+  const evidenceTop = evidenceGaps[0];
+  const gapLine = `tide drive: blueprint gaps → ${gaps.join(", ") || "(none)"} (covered: ${covered.length}, claimed: ${claimed.length}; stories-without-carrier: ${storyGapTotal}; shallow: ${depthTop || "none"}; no-carrier: ${carrierTopNow[0] ? `${carrierTopNow[0].product}(x${carrierTopNow[0].unlinked})` : "none"}; evidence-gap: ${evidenceTop ? `${evidenceTop.product}(x${evidenceTop.totalMissingScenarios})` : "none"})`;
   const findingsLine = (suffix = "") => {
     const tally = severityTally(open);
     log(
@@ -1861,7 +1892,7 @@ export async function emitProposalSuggestions({
     if (gapAxisPresent) log(`${gapLine} [dry-run]`);
     if (open.length > 0 || plan.findingsChanged) findingsLine(" [dry-run]");
   } else if (wrote) {
-    if (plan.gapsChanged || plan.depthChanged || plan.storyChanged) log(gapLine);
+    if (plan.gapsChanged || plan.depthChanged || plan.storyChanged || plan.evidenceChanged) log(gapLine);
     if (plan.findingsChanged) findingsLine();
   }
 
@@ -1871,6 +1902,7 @@ export async function emitProposalSuggestions({
     claimed,
     depthGaps,
     storyGaps: carrierTop,
+    evidenceGaps,
     findings: open,
     changed: plan.changed,
     wrote,
@@ -1905,6 +1937,25 @@ export async function main() {
     try { mkdirSync(path.dirname(stamp), { recursive: true }); writeFileSync(stamp, String(Date.now())); } catch { /* best effort */ }
     return true;
   })();
+
+  // Evidence gap scan — same interval discipline as inspect: a period check so
+  // the 15s pump doesn't rebuild 32 boards every tick. Default 10min (600s),
+  // TIDE_EVIDENCE_GAP_MIN_INTERVAL_MS overrides. Between scans the previous
+  // event's evidenceGaps list is reused (emitProposalSuggestions keeps it).
+  const evidenceGapScanDue = (() => {
+    if (dryRun) return true; // dry-run reads the live board but writes nothing
+    const minMs = Number(process.env.TIDE_EVIDENCE_GAP_MIN_INTERVAL_MS ?? 600_000);
+    const stamp = path.join(os.homedir(), ".facet", "dispatch", "evidence-gap-scan.last-run");
+    try {
+      const last = Number(readFileSync(stamp, "utf8").trim()) || 0;
+      if (Date.now() - last < minMs) return false;
+    } catch { /* no stamp → due */ }
+    try { mkdirSync(path.dirname(stamp), { recursive: true }); writeFileSync(stamp, String(Date.now())); } catch { /* best effort */ }
+    return true;
+  })();
+  const boardScan = evidenceGapScanDue
+    ? async ({ repo: root }) => (await buildBoard({ root })).boards
+    : null;
   if (inspectDue) {
     try {
       // Outer timeout must EXCEED the probe's own inner budget (default 120s),
@@ -2469,8 +2520,14 @@ export async function main() {
       let prev = [];
       try { prev = JSON.parse(readFileSync(planPath, "utf8")).entries ?? []; } catch { /* first beat */ }
       const next = [
-        ...planned.map((p) => ({ changeId: p.changeId, mode: p.mode, priority: p.priority ?? 0, at: nowMs, ...(p.redo ? { redo: p.redo } : {}), ...(p.planGaps ? { planGaps: p.planGaps } : {}) })),
-        ...capacityDeferred.map((p) => ({ changeId: p.changeId, mode: p.mode ?? "pool", priority: p.priority ?? 0, at: nowMs })),
+        // `repo` rides the entry so the slot worker can build the lane INSIDE
+        // the change's owning repo (satellite-repo-dispatch 2.1). Without it the
+        // worker assumed every change lives in paas-tide and a deploy-repo
+        // change got a `paas-tide-drive-*` tree whose change dir does not exist
+        // — the runner degraded to the legacy placeholder triple every tick
+        // (measured 2026-12-18: logto-manifest-in-infra regenerated 3×).
+        ...planned.map((p) => ({ changeId: p.changeId, mode: p.mode, priority: p.priority ?? 0, at: nowMs, repo: repoOf(p.changeId), ...(p.redo ? { redo: p.redo } : {}), ...(p.planGaps ? { planGaps: p.planGaps } : {}) })),
+        ...capacityDeferred.map((p) => ({ changeId: p.changeId, mode: p.mode ?? "pool", priority: p.priority ?? 0, at: nowMs, repo: repoOf(p.changeId) })),
       ];
       const entries = mergePlan(prev, next, { now: nowMs });
       mkdirSync(path.dirname(planPath), { recursive: true });
@@ -2545,6 +2602,9 @@ export async function main() {
       repo: REPO,
       db: DB,
       dryRun,
+      // Fourth axis needs the board read; injected so the pure emit path stays
+      // offline (the board pulls the ledger's native sqlite addon).
+      boardScan,
       // --json means stdout is ONE machine-read document; human lines ride
       // stderr in json mode so JSON.parse(stdout) keeps working.
       log: asJson ? (...args) => console.error(...args) : (...args) => console.log(...args),
