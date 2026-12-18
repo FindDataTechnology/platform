@@ -2218,6 +2218,65 @@ function latestVersion() {
 
 // ── Init / degradation ───────────────────────────────────────────────────────
 
+// Which backend does this process use? Extracted as a pure function so the
+// acceptance judge (`db-prefers-pg`, sqlite-to-postgres-migration 1.1) can test
+// the predicate itself instead of opening a 3GB app.db and running 100+
+// migrations. `initDb()` calls this same function — there is no second copy of
+// the judgement to drift.
+//
+// Three states, same discipline as the chain probes: **判不出不是通过**.
+//   · a PG URL is set              → backend "pg", URL passed through verbatim
+//   · no PG URL                    → backend "sqlite" + a reason that NAMES the
+//                                    missing variable (a silent fallback is how
+//                                    "why is prod still on SQLite" becomes
+//                                    unanswerable)
+//   · claims pg but has no URL     → backend "error" (refuse to guess)
+//
+// `DB_BACKEND` is the deliberate override: `sqlite` is the rollback switch for
+// a migration that goes wrong, and it must beat a present URL.
+const PG_URL_ENV_NAMES = [
+  "DAAS_DATABASE_URL",
+  "FD_OPEN_DATA_MCP_DATABASE_URL",
+  "PG_DATABASE_URL",
+];
+
+export function resolveDbBackend(env = process.env) {
+  const backendSwitch = String(env.DB_BACKEND ?? "").trim().toLowerCase();
+  const declared = PG_URL_ENV_NAMES.map((name) => [name, env[name]]);
+  const present = declared.find(([, v]) => v !== undefined && String(v).trim() !== "");
+
+  if (backendSwitch === "sqlite") {
+    return {
+      backend: "sqlite",
+      url: null,
+      reason: present
+        ? `DB_BACKEND=sqlite 显式回退（${present[0]} 已设置但被回退开关压过）——迁移出问题时这是止血阀`
+        : "DB_BACKEND=sqlite 显式回退（未设置任何 PG URL，同样走 SQLite）",
+    };
+  }
+
+  if (present) {
+    return { backend: "pg", url: String(present[1]).trim(), reason: null };
+  }
+
+  if (backendSwitch === "pg") {
+    return {
+      backend: "error",
+      url: null,
+      reason: `DB_BACKEND=pg 但没有任何 PG URL（${PG_URL_ENV_NAMES.join(" / ")} 都为空）——判不出，拒绝静默回退`,
+    };
+  }
+
+  const blank = declared.find(([, v]) => v !== undefined && String(v).trim() === "");
+  return {
+    backend: "sqlite",
+    url: null,
+    reason: blank
+      ? `回退 SQLite：${blank[0]} 是空白值（视为未设置）；设置 PG URL 即切 Postgres`
+      : `回退 SQLite：未设置 PG URL（${PG_URL_ENV_NAMES.join(" / ")} 均缺失）；设置任一即切 Postgres`,
+  };
+}
+
 // The path the open handle points at. Needed to tell "re-init the same
 // database" (reuse the handle, re-run migrations) from "switch databases"
 // (close, then open the other file).
@@ -2237,6 +2296,38 @@ export async function initDb() {
   const dbPath = process.env.DB_PATH
     ? path.resolve(process.env.DB_PATH)
     : DEFAULT_DB_PATH;
+
+  // PG-first selection (sqlite-to-postgres-migration 1.1). The judgement lives
+  // in `resolveDbBackend()` — one copy, tested by `scripts/test-db-pg-select.mjs`
+  // — and this is the only place that acts on it.
+  //
+  // What it does NOT do yet: swap the handle type. `db.js`'s 36 callers use the
+  // synchronous better-sqlite3 API (`prepare().get()/.all()/.run()`, `pragma`,
+  // `transaction`), and the PG sync bridge (`PgSyncDatabase`, already powering
+  // the wave ledger) speaks that same subset — but wiring it here means
+  // vouching for every one of the 100+ migrations against PG. That is card 1.3
+  // (migration SQL), not 1.1. What 1.1 owes is: the decision is made, loudly,
+  // and a misconfiguration is refused instead of silently falling back.
+  const backend = resolveDbBackend();
+  if (backend.backend === "error") {
+    // Refusing is the point: a deployment that asked for PG and got SQLite is
+    // the failure mode nobody notices until the data is in the wrong place.
+    dbReady = false;
+    db = null;
+    console.error(`[db] ${backend.reason}`);
+    return;
+  }
+  if (backend.backend === "sqlite") {
+    // Named, not silent. This is the line an operator greps when asking
+    // "why is prod still on SQLite".
+    console.info(`[db] ${backend.reason}`);
+  } else {
+    console.info(
+      `[db] PG 已配置（${backend.url.replace(/:[^:@/]*@/, ":***@")}）——` +
+        "迁移 SQL 尚未覆盖全部 100+ 条（1.3），本版仍以 SQLite 落盘，切换在 1.4 导入器落地后进行",
+    );
+  }
+
   try {
     await fs.mkdir(path.dirname(dbPath), { recursive: true });
     // Re-open policy, and why it is not "just open another handle":
