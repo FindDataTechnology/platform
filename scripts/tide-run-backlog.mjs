@@ -292,6 +292,37 @@ export const IDLE_CHURN_WINDOW_MS = 30_000;
 /** 台账事件名（proposal §What Changes：落 task.idle_round_churn）。 */
 export const IDLE_ROUND_CHURN_EVENT = "task.idle_round_churn";
 
+// ── claim 失败具名（tide-workbench-ref-lane-bound 1.2）──────────────────────────
+//
+// stage=claim 的失败曾被一律记成 task.ledger_contended，把「workbench 被另一张
+// 卡占着 / 卡不在 offered / 指派给了别人」误诊成 SQLite 写锁打架。只有真写锁
+// 超时才叫竞争；其余各按 claimTask 自己的 code 写具名事件，holder 原样带上。
+const CLAIM_FAILURE_EVENTS = Object.freeze({
+  not_offered: "task.claim_not_offered",
+  assigned_elsewhere: "task.claim_assigned_elsewhere",
+  workbench_busy: "task.claim_workbench_busy",
+  cluster_conflict: "task.claim_cluster_conflict",
+  busy: "task.claim_busy",
+});
+const LEDGER_LOCK_CODES = Object.freeze(["LEDGER_LOCK_TIMEOUT", "SQLITE_BUSY", "SQLITE_LOCKED"]);
+
+/**
+ * claim 失败 → 具名事件（纯函数，可 node --test）。
+ * 返回 null 表示不是 claim 阶段的失败（不归这里判）；code 缺失按 fail-closed
+ * 归入竞争记录，与旧行为一致。
+ */
+export function claimFailureEventOf(outcome = null) {
+  if (!outcome || outcome.ok !== false || outcome.stage !== "claim") return null;
+  const code = typeof outcome.code === "string" && outcome.code.trim() ? outcome.code.trim() : null;
+  if (code && CLAIM_FAILURE_EVENTS[code]) {
+    return { event: CLAIM_FAILURE_EVENTS[code], code, contention: false, holder: outcome.holder ?? null };
+  }
+  if (code && LEDGER_LOCK_CODES.includes(code)) {
+    return { event: "task.ledger_contended", code, contention: true, holder: outcome.holder ?? null };
+  }
+  return { event: code ? `task.claim_${code}` : "task.ledger_contended", code, contention: !code, holder: outcome.holder ?? null };
+}
+
 /**
  * 事件序列 → 是否构成秒退 churn（纯函数，可 node --test）。
  * 负例：card 间隔 >= 窗口（40s）→ false；最新 gate verdict 是 pass → false；
@@ -5444,7 +5475,10 @@ for (const task of toDispatch) {
           // lint is always wired so an entry-less repo records its explicit
           // not_applicable_lint_entry instead of losing the check.
           gateProbes: { ...(ciNotApplicable ? { ci: ciNotApplicable } : {}), lint: lintProbe },
-          workbenchRef: task.repo,
+          // workbenchRef is derived from taskCwd inside dispatchTask: several
+          // lanes run the same --repo out of different worktrees, and the claim
+          // must occupy the EXECUTION tree, not the repo root
+          // (tide-workbench-ref-lane-bound).
           workbenchHolder: dispatchAgent,
           heartbeatMs: 5000,
           // 死线跟生效 harness（add-harness-tiering Requirement 2）：这里原先读
@@ -5485,51 +5519,63 @@ for (const task of toDispatch) {
                     : ROLE === "steward" ? "steward" : "implementer",
         });
         // 只有**真进过 harness 回合**的短命才算秒死（2026-12-16 03:25 根因）：
-        // dispatchTask 在 stage=claim/start 的失败是台账锁竞争/抢卡失败
-        // （SqliteError database is locked 家族）——与 harness 无关，却因耗时
-        // <1s 被记成 immediate_death，三次就冻卡+换 harness；换到 claude 照样
-        // 被记死（实测 03:21 五张卡全 harness=claude 秒死，而手动 claude 回合
-        // 6s 正常）。stage 缺失（老形状）按「可能真死」计入，fail-closed。
+        // dispatchTask 在 stage=claim/start 的失败是台账层失败——与 harness
+        // 无关，却因耗时 <1s 被记成 immediate_death，三次就冻卡+换 harness；
+        // 换到 claude 照样被记死（实测 03:21 五张卡全 harness=claude 秒死，
+        // 而手动 claude 回合 6s 正常）。stage 缺失（老形状）按「可能真死」计入，
+        // fail-closed。
         const deathIsHarnessLevel = !(outcome && outcome.ok === false && (outcome.stage === "claim" || outcome.stage === "start"));
         if (deathIsHarnessLevel) {
           immediateDeaths.record(task.taskId, Date.now() - deathClockStart, dispatchHarnessName);
         } else {
           console.error(`[tide-run-backlog] ${task.taskId}: 台账层失败（stage=${outcome?.stage}）——不计入 harness 秒死，卡留待下一拍`);
-          // tide-wave-close-idempotent-fix 1.3：台账写竞争（claim/start 阶段的
-          // SQLITE_BUSY 家族）不是卡的问题，但立刻重试只会撞更狠。指数退避
-          // 200ms 起 2s 封顶；同一卡连续 3 轮失败 → 具名跳过本 run 的剩余轮次
-          // 并落 task.ledger_contended（不空转满 10 轮）。计数按 run 内 taskId。
-          const prior = ledgerContention.get(task.taskId) ?? { rounds: 0 };
-          prior.rounds += 1;
-          ledgerContention.set(task.taskId, prior);
-          if (prior.rounds >= 3) {
-            recordTaskEvent(task.taskId, "task.ledger_contended", {
-              detail: { change: built.find((b) => b.taskId === task.taskId)?.change ?? null, rounds: prior.rounds, stage: outcome?.stage ?? null },
-            });
-            console.error(`[tide-run-backlog] ${task.taskId}: 台账竞争连续 ${prior.rounds} 轮——本 run 剩余轮次跳过该卡（task.ledger_contended）`);
-            ledgerContendedSkip.add(task.taskId);
-            continue;
+          // tide-wave-close-idempotent-fix 1.3：claim/start 阶段的台账失败不立刻
+          // 重试——撞更狠。claim 失败（含无 code 的老形状）统一归下面的具名分类
+          // 器（1.2）管；这里只兜 start 阶段。
+          const claimFail = claimFailureEventOf(outcome);
+          if (!claimFail) {
+            const prior = ledgerContention.get(task.taskId) ?? { rounds: 0 };
+            prior.rounds += 1;
+            ledgerContention.set(task.taskId, prior);
+            if (prior.rounds >= 3) {
+              recordTaskEvent(task.taskId, "task.ledger_contended", {
+                detail: { change: built.find((b) => b.taskId === task.taskId)?.change ?? null, rounds: prior.rounds, stage: outcome?.stage ?? null },
+              });
+              console.error(`[tide-run-backlog] ${task.taskId}: 台账竞争连续 ${prior.rounds} 轮——本 run 剩余轮次跳过该卡（task.ledger_contended）`);
+              ledgerContendedSkip.add(task.taskId);
+              continue;
+            }
+            await new Promise((r) => setTimeout(r, Math.min(200 * 2 ** (prior.rounds - 1), 2000)));
           }
-          await new Promise((r) => setTimeout(r, Math.min(200 * 2 ** (prior.rounds - 1), 2000)));
         }
-        // ── Claim-contention backoff (tide-wave-close-idempotent-fix 1.3) ──
-        // stage=claim failure = ledger lock contention. Exponential backoff
-        // between attempts (200ms base, 2x, 2s cap). After 3 consecutive claim
-        // failures for the same card, skip it and record task.ledger_contended
-        // instead of spinning through maxRounds.
+        // ── claim 失败：按真实 code 具名（tide-workbench-ref-lane-bound 1.2）──
+        // 具名 code（workbench_busy / busy / not_offered / assigned_elsewhere /
+        // cluster_conflict）写具名事件并带 holder，不再折叠成 ledger_contended；
+        // 只有真写锁（LEDGER_LOCK_TIMEOUT / SQLITE_BUSY）才记竞争。同一卡连续
+        // 3 次仍具名跳过本 run（卡留 offered），避免空转满 maxRounds。
         if (outcome?.ok === false && outcome.stage === "claim") {
+          const claimFail = claimFailureEventOf(outcome);
+          if (claimFail && !claimFail.contention) {
+            recordTaskEvent(task.taskId, claimFail.event, {
+              detail: { change: built.find((b) => b.taskId === task.taskId)?.change ?? null, code: claimFail.code, holder: claimFail.holder },
+            });
+          }
           const fails = (claimFailures.get(task.taskId) ?? 0) + 1;
           claimFailures.set(task.taskId, fails);
           if (fails >= 3) {
-            recordTaskEvent(task.taskId, "task.ledger_contended", {
-              detail: { reason: "claim_backoff_exhausted", failures: fails, stage: "claim" },
-            });
-            refusalReasonOf.set(task.taskId, "ledger_contended");
+            if (claimFail?.contention) {
+              recordTaskEvent(task.taskId, "task.ledger_contended", {
+                detail: { reason: "claim_backoff_exhausted", failures: fails, stage: "claim", code: claimFail.code ?? null },
+              });
+              refusalReasonOf.set(task.taskId, "ledger_contended");
+            } else {
+              refusalReasonOf.set(task.taskId, claimFail?.code ?? "claim_failed");
+            }
             refusedThisRun.add(task.taskId);
-            console.error(`[tide-run-backlog] ${task.taskId}: 连续 ${fails} 轮 claim 失败——台账竞争退避耗尽，跳过本 run（卡留 offered）`);
+            console.error(`[tide-run-backlog] ${task.taskId}: 连续 ${fails} 轮 claim 失败（${claimFail?.code ?? "unknown"}）——跳过本 run（卡留 offered）`);
           } else {
             const backoffMs = Math.min(200 * 2 ** (fails - 1), 2000);
-            console.error(`[tide-run-backlog] ${task.taskId}: claim 失败第 ${fails} 次——退避 ${backoffMs}ms 后继续`);
+            console.error(`[tide-run-backlog] ${task.taskId}: claim 失败第 ${fails} 次（${claimFail?.code ?? "unknown"}）——退避 ${backoffMs}ms 后继续`);
             await new Promise((r) => setTimeout(r, backoffMs));
           }
         }

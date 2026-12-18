@@ -9,6 +9,7 @@
 //     inside the worker pool's FIFO/watchdog instead of a second scheduler.
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
+import path from "node:path";
 
 const requireNode = createRequire(import.meta.url);
 import {
@@ -234,6 +235,25 @@ function normalizeRounds(value) {
   const n = Number(value);
   if (!Number.isFinite(n) || n < 0) return DEFAULT_CONVERGENCE_ROUNDS;
   return Math.min(MAX_CONVERGENCE_ROUNDS, Math.floor(n));
+}
+
+/**
+ * The workbench a claim occupies is the EXECUTION TREE (the lane's worktree),
+ * never the git repo root (tide-workbench-ref-lane-bound): several lanes run
+ * the same `--repo` out of different `--cwd` worktrees, and
+ * `uniq_task_claims_active_workbench` must only refuse two cards in the SAME
+ * tree. An explicit `workbenchRef` argument still wins; without a cwd the old
+ * repo-root value is kept but NAMED as a degradation, never silent.
+ */
+export function workbenchOf({ workbenchRef = null, cwd = null, repo = null } = {}) {
+  if (typeof workbenchRef === "string" && workbenchRef.trim()) {
+    return { workbenchRef: workbenchRef.trim(), degraded: null };
+  }
+  if (typeof cwd === "string" && cwd.trim()) {
+    return { workbenchRef: path.resolve(cwd.trim()), degraded: null };
+  }
+  const fallback = typeof repo === "string" && repo.trim() ? path.resolve(repo.trim()) : null;
+  return { workbenchRef: fallback, degraded: fallback ? "no_cwd_repo_fallback" : "no_workbench" };
 }
 
 /** A probe failure is an observation we do not have — never a task failure. */
@@ -532,10 +552,20 @@ export async function dispatchTask({
   // role keeps the ledger's historical "worker" default (the field is omitted,
   // not overwritten). A role is NEVER a dispatch argument — see
   // TIDE_DISPATCH_TAKES_TASKS_ONLY above.
-  const claimRole = taskRoleOf(getTask(taskId));
+  const taskRow = getTask(taskId);
+  const claimRole = taskRoleOf(taskRow);
+  // tide-workbench-ref-lane-bound: the claim's workbench is the execution tree.
+  const wb = workbenchOf({ workbenchRef, cwd, repo: taskRow?.[TASK_FIELDS.repo] ?? null });
+  if (wb.degraded) {
+    recordTaskEvent(taskId, "task.workbench_degraded", {
+      attempt: null,
+      detail: { degraded: wb.degraded, workbenchRef: wb.workbenchRef, cwd: cwd ?? null, repo: taskRow?.[TASK_FIELDS.repo] ?? null },
+      now: Date.now(),
+    });
+  }
   const claimed = claimTask(taskId, {
     agent,
-    workbenchRef,
+    workbenchRef: wb.workbenchRef,
     workbenchHolder,
     turnRef,
     now,
@@ -1012,7 +1042,7 @@ export async function dispatchOffered({
       agent,
       runner,
       cwd,
-      workbenchRef: task.repo,
+      workbenchRef: null, // derived from cwd inside dispatchTask (lane worktree, not repo root)
       workbenchHolder: agent,
       withSlot,
       heartbeatMs,
