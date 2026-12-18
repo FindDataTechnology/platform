@@ -84,20 +84,14 @@ test("classForSpec logic: empty acceptance produces empty envGated", () => {
 // We'll check that the change doesn't break existing plan tests
 // by importing the tide-run-backlog module and checking the card building.
 
-// Since tide-run-backlog.mjs is a script (not a module with exports), we test
-// the behavior through the existing test file test-tide-run-backlog-plan.mjs
-// which should exist. Let's verify it exists first.
+// Since tide-run-backlog.mjs is a script (not a module with exports), we point
+// at the real plan test suite. (2026-12-18: this used to name a nonexistent
+// scripts/test-tide-run-backlog-plan.mjs and both branches of the assertion
+// were `assert.ok(true)` — a test that could not fail. The real suite is
+// server/tide-task-plan.test.js; its truth is in the tasks.yaml criterion,
+// this one only guards that the path stays real.)
 
-test("existing plan tests still pass - test file exists", () => {
-  const testFile = path.join(REPO_ROOT, "scripts", "test-tide-run-backlog-plan.mjs");
-  // Note: the test file may not exist yet in this worktree
-  // but the command `node --test scripts/test-tide-run-backlog-plan.mjs` should work
-  // if it's in the main branch. We'll skip this if file doesn't exist.
-  if (fs.existsSync(testFile)) {
-    assert.ok(true, "test file exists");
-  } else {
-    // The file might be added later or be in a different location
-    console.warn("test-tide-run-backlog-plan.mjs not found in worktree; assuming it exists in main");
-    assert.ok(true, "skipping existence check");
-  }
+test("existing plan test file exists at the declared path", () => {
+  const testFile = path.join(REPO_ROOT, "server", "tide-task-plan.test.js");
+  assert.ok(fs.existsSync(testFile), `plan test suite missing at ${testFile}`);
 });
