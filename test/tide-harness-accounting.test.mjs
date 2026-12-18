@@ -253,3 +253,33 @@ test("steward 不再硬编码 doubao，lane 统一取轮级 harness", () => {
   assert.ok(!/p\.mode === "steward" \? "doubao"/.test(src), "steward 的 doubao 三目必须已删除");
   assert.ok(/"--harness", harness\b/.test(src), "lane 的 harness 统一取轮级解析结果");
 });
+
+test("记账一致性：task.claimed 的 agent 必须等于卡级 harness（轮级 doubao + 卡级 claude → 两账都是 claude）", () => {
+  // 病历（2026-12-19 实测）：轮级 --harness doubao，卡声明 claude，
+  // session_budget.agent=claude 但 task.claimed.detail.agent=backlog-doubao。
+  // 判据：两张账面必须答出同一个 harness（tide-harness-accounting：预算按卡的
+  // 最终 harness 记账；claim 面同理，否则「谁在跑这张卡」有两个答案）。
+  const fx = fixture(["declared"]);
+  const cfg = writeHarnessConfig(fx);
+  fs.writeFileSync(
+    path.join(fx.work, "openspec", "changes", "declared", "tasks.yaml"),
+    planYaml("declared", { harness: "claude" }),
+  );
+  const r = runBacklog(fx, { changes: ["declared"], limit: 1, harnessConfigFile: cfg });
+  const db = openDb(fx.db);
+  try {
+    const session = db.prepare("SELECT agent FROM session_budget WHERE task_id = ?").get("bl-declared--1.1");
+    assert.equal(session?.agent, "claude", `session_budget 记为卡级 claude — ${r.stdout}\n${r.stderr}`);
+
+    const claimEvent = db.prepare(
+      "SELECT detail FROM task_events WHERE task_id = ? AND kind = 'task.claimed' ORDER BY at DESC LIMIT 1"
+    ).get("bl-declared--1.1");
+    assert.ok(claimEvent, "task.claimed 事件存在");
+    const claimAgent = JSON.parse(claimEvent.detail).agent;
+    // 负例自证：修复前这里是 backlog-doubao（轮级），与 session 的 claude 分叉。
+    assert.equal(claimAgent, "backlog-claude",
+      `claim 的 agent 必须跟卡级 harness：期望 backlog-claude，实得 ${claimAgent}`);
+  } finally {
+    db.close();
+  }
+});

@@ -5410,7 +5410,7 @@ try {
     // done card is a fact and 1.1's skip_done already left its row alone, so an
     // offer-only read cannot resurface it. (`pending()` above reads `built` for
     // the heartbeat display only.)
-    const dispatchAgent = `backlog-${resolvedHarnessName}`;
+    // 卡的记账/执行 harness 在卡循环内按卡解析（见下 cardDispatchAgent）。
     // 回滚开关：A 的失败面（自动提交带错文件 / 提交本身出错）要能一句话关掉，
     // 而不是回滚整条 wave。默认开。
     const disabledDeliveryCommit = /^(off|0|false|no)$/i.test(String(arg("auto-commit", process.env.TIDE_AUTOCOMMIT ?? "on")).trim());
@@ -5587,8 +5587,33 @@ for (const task of toDispatch) {
     // 文件已经被算成「别人的在途改动」（实测：一整个 run 全部判 pre_existing_dirt，
     // 一个 commit 都建不出来）。同一个 baseline 也是 scopedProbe 放宽时的对照面。
     baselineOf(taskCwd);
+    // 卡级 harness 解析必须在 claims.hold 之前（tide-harness-accounting-per-card）：
+    // claim 的 agent 也必须答卡级 harness，否则同一张卡在两张账面上答出两个 harness
+    // （2026-12-19 实测：task.claimed=backlog-doubao，session_budget=claude）。
+    // 纯计算 + 只读台账，提前无副作用；轮级 resolvedHarnessName 仅作兜底。
+    const cardExec = resolveCardHarness(task, {
+      harnessConfig,
+      role: ROLE_AGENTS[ROLE] ?? null,
+      listEvents: runnerKind === "facet" ? listTaskEvents : null,
+      health: runnerKind === "facet" ? harnessHealth : null,
+    });
+    // dispatch-ladder 1.2：换人阶梯走完（base 已 claude 仍在失败）⇒ 具名 blocked，
+    // 不再烧一个注定失败的回合。事件 task.dispatch_exhausted 供 inspect 计数。
+    if (cardExec.ladderExhausted) {
+      recordTaskEvent(task.taskId, "task.dispatch_exhausted", {
+        detail: { family: "all_exhausted", waitingReason: DISPATCH_EXHAUSTED_REASON, harness: cardExec.harness ?? null },
+      });
+      try { taskTransitionById(task.taskId, "blocked", { reason: DISPATCH_EXHAUSTED_REASON, detail: { family: "all_exhausted" } }); } catch { /* 已在终态：事件仍留痕 */ }
+      try { getWaveDb().prepare("UPDATE task_ledger SET waiting_reason=?, waiting_since=? WHERE task_id=?").run(DISPATCH_EXHAUSTED_REASON, Date.now(), task.taskId); } catch { /* 列缺失：事件仍留痕 */ }
+      console.log(`[tide-run-backlog] ${task.taskId}: 派发耗尽（阶梯走完）→ blocked(${DISPATCH_EXHAUSTED_REASON})，交人`);
+      continue;
+    }
+    // 卡的记账/执行 harness：卡级解析优先，轮级只兜底（D1）。claim、admit、
+    // dispatchTask 三处共用这一个名字——它们答出两个 harness 就是一条病历。
+    const cardHarness = cardExec.harness ?? resolvedHarnessName;
+    const cardDispatchAgent = `backlog-${cardHarness}`;
     // Hold before the claim exists is harmless; drop-by-absence is a no-op.
-    claims.hold(task.taskId, dispatchAgent);
+    claims.hold(task.taskId, cardDispatchAgent);
     // 段常驻 worker（3.4）：先问「这张卡是新起一个段 worker，还是复用本段
     // 活着的那个」。lease 同时结算本段已超时空置的旧 worker（先退出再起新的，
     // 否则新会话会被旧 worker 的退出动作误关）。
@@ -5621,24 +5646,6 @@ for (const task of toDispatch) {
     // 病历的复发形态。换人时这里只读结果（escalation 落事件在 facet 派发处）。
     if (!persistent) {
     sessionId = task.__preAdmitted ?? `${budgetParentId}:task:${task.taskId}:${Date.now()}`;
-    const cardExec = resolveCardHarness(task, {
-      harnessConfig,
-      role: ROLE_AGENTS[ROLE] ?? null,
-      listEvents: runnerKind === "facet" ? listTaskEvents : null,
-      health: runnerKind === "facet" ? harnessHealth : null,
-    });
-    // dispatch-ladder 1.2：换人阶梯走完（base 已 claude 仍在失败）⇒ 具名 blocked，
-    // 不再烧一个注定失败的回合。事件 task.dispatch_exhausted 供 inspect 计数。
-    if (cardExec.ladderExhausted) {
-      recordTaskEvent(task.taskId, "task.dispatch_exhausted", {
-        detail: { family: "all_exhausted", waitingReason: DISPATCH_EXHAUSTED_REASON, harness: cardExec.harness ?? null },
-      });
-      // waiting_reason 是台账列，blocked 是状态机边（running|leased|ready → blocked）。
-      try { taskTransitionById(task.taskId, "blocked", { reason: DISPATCH_EXHAUSTED_REASON, detail: { family: "all_exhausted" } }); } catch { /* 已在终态：事件仍留痕 */ }
-      try { getWaveDb().prepare("UPDATE task_ledger SET waiting_reason=?, waiting_since=? WHERE task_id=?").run(DISPATCH_EXHAUSTED_REASON, Date.now(), task.taskId); } catch { /* 列缺失：事件仍留痕 */ }
-      console.log(`[tide-run-backlog] ${task.taskId}: 派发耗尽（阶梯走完）→ blocked(${DISPATCH_EXHAUSTED_REASON})，交人`);
-      continue;
-    }
     dispatchHarnessName = cardExec.harness ?? null;
     const cardCaps = harnessLimitFor({ name: cardExec.harness, config: harnessConfig });
     const admit = task.__preAdmitted ? { ok: true, live: 0, openedInWindow: 0 } : admitSession({
@@ -5691,7 +5698,7 @@ for (const task of toDispatch) {
     dispatchedThisRound += 1;
     const outcome = await dispatchTask({
           taskId: task.taskId,
-          agent: dispatchAgent,
+          agent: cardDispatchAgent,
           runner,
           cwd: taskCwd,
           // The not_applicable ci verdict is a REAL probe result the gate must
@@ -5704,7 +5711,7 @@ for (const task of toDispatch) {
           // lanes run the same --repo out of different worktrees, and the claim
           // must occupy the EXECUTION tree, not the repo root
           // (tide-workbench-ref-lane-bound).
-          workbenchHolder: dispatchAgent,
+          workbenchHolder: cardDispatchAgent,
           heartbeatMs: 5000,
           // 死线跟生效 harness（add-harness-tiering Requirement 2）：这里原先读
           // 轮级 resolvedHarnessName——同一轮里记账已经按卡（cardExec.harness），
