@@ -10,6 +10,7 @@ tasks:
         kind: command-succeeds
         command: node scripts/continuous-work-catalog.mjs --check
     cls: codeable
+    priority: 200
 
   - id: "1.2"
     kind: implement
@@ -26,6 +27,7 @@ tasks:
         kind: command-succeeds
         command: node scripts/continuous-work-catalog.mjs --selftest
     cls: codeable
+    priority: 200
 
   - id: "2.1"
     kind: implement
@@ -39,6 +41,7 @@ tasks:
         kind: command-succeeds
         command: node scripts/probe-continuous-work.mjs --selftest
     cls: codeable
+    priority: 200
 
   - id: "2.2"
     kind: verify
@@ -52,6 +55,7 @@ tasks:
         kind: command-succeeds
         command: npx --yes -p openspec openspec validate promise-continuous-work-fleets --strict
     cls: codeable
+    priority: 200
 
   - id: "2.3"
     kind: review
@@ -66,4 +70,5 @@ tasks:
         kind: command-succeeds
         command: node scripts/continuous-work-catalog.mjs --check
     cls: codeable
+    priority: 200
 
