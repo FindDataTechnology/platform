@@ -639,3 +639,41 @@ bob 会走进 catch 分支拿到 alice 的订单与支付入口（付款进 alic
     （车道表把 `tmp/` 当 scratch）。它需要独立 spawn 进程壳、跑 11 秒，进 CI 分片会拖慢且与
     分片并发抢端口；现在只由人工/验证岗跑。要让它成为 CI 常跑判据需单独登记一条 e2e 车道
     （属车道表改动，跨本簇白名单），记在这里不自行拍板。
+
+---
+
+## 24. 本轮复核记录（2026-12-18 第四轮，基线 `916cf4508`，macOS / node v26.13.0）
+
+**真缺口：`creditUsed` 的取值域校验有代码、无用例——负抵扣会把买家的钱蒸发掉。**
+`fd-payments/src/split.js:57-59`（`marketLegs`）写着 `creditUsed` 必须是 `[0, price]` 内的
+整数「分」，但 `fd-payments/test/` **248 条里没有一条能让它红**（变异实测：把条件放宽成
+`creditUsed > price`，全套 248/248 仍绿）。
+
+- **后果（实测，非推演）**：`settleMarket({price: 40.00, creditUsed: -10.00})` 在无闸时
+  `cash = price − creditUsed = 50.00` —— 买家被扣 50.00，账上却只有平台 12.00 + 供应商挂
+  28.00，「蒸发」的 10.00 没有任何一条腿。更坏的是 `conserved` 仍为 `true`（它按同一组被污染的
+  数字算），三个 owner 的对账恒等式也各平——所有自检都看不见这笔钱。
+- **补钉**：`fd-payments/test/split-conservation.test.mjs` 新增「抵扣额越界（负数 / 非整数）⇒
+  invalid-argument，不入账也不蒸发」——负数与 `10.5` 两条在 `settleMarket` 与 `refundMarket`
+  上都必须 `invalid-argument`，且钱包/流水/供应商应收逐项不变。
+- **红绿对照（变异在 `/tmp` 副本上，不碰工作树；基线 16/16 绿）**：
+  - M2 条件整体放宽为 `creditUsed > price` → `tests 16 / pass 15 / fail 1`，恰红新用例。
+  - M2b 只去掉「负数」半（保留 `Number.isSafeInteger`）→ 恰红 1。
+  - M2c 只去掉「整数」半（保留 `< 0`）→ 恰红 1。三条变异各判红，说明新用例对两半都有区分度。
+- **顺带核对、但没补钉的既有闸（如实记，不假做）**：
+  - `marketLegs` 的「creditUsed>0 但无 supplier」与 `drawFromReceivables` 的
+    `insufficient-balance`：删掉它们后 248 条仍绿，但**不会丢钱**——`requireOwner(null)` 与
+    store 层的余额谓词各自兜住（实测各剩一条 `invalid-argument` / `insufficient-balance`）。
+    属纵深防御，不是资金缺口；未为它们伪造样本。
+  - `drawFromReceivables` 的 `preferRef`（拒付只兑现自家成交的应收）：删掉后 248 条仍绿，
+    但影响只是「兑现哪一笔应收」，balance+pending 净头寸不变，不丢钱、不多钱。未补钉。
+- **复跑（本机真实输出）**：
+  - `node --test fd-payments/test/` → `tests 248 / pass 248 / fail 0`（本轮前 247，+1）。
+  - `node --test fd-payments/test/split-conservation.test.mjs` → `tests 16 / pass 16 / fail 0`。
+  - `node --test fd-payments/test/scenario-probes.test.mjs` → `tests 15 / pass 15 / fail 0`。
+  - `node scripts/test-unit-shard-coverage.mjs` → `tests 8 / pass 8 / fail 0`。
+  - `openspec validate add-payment-ledger-infrastructure --strict` → `is valid`。
+  - `node_modules/.bin/biome check fd-payments/test/split-conservation.test.mjs` → `Checked 1 file ... No fixes applied`。
+- **未勾（环境门，判据一条未被替代）**：6.3 进程级凭据隔离、7.2 真服务+真网关端到端、
+  7.3 GitHub CI、8.1 真 Postgres、8.2 网关联调、8.4 独立仓/独立部署——全部
+  **BLOCKED(needs-environment)**，解除条件见各条目原文。本轮不改账务语义、不勾任何环境门。
