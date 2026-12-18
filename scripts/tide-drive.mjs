@@ -2520,8 +2520,14 @@ export async function main() {
       let prev = [];
       try { prev = JSON.parse(readFileSync(planPath, "utf8")).entries ?? []; } catch { /* first beat */ }
       const next = [
-        ...planned.map((p) => ({ changeId: p.changeId, mode: p.mode, priority: p.priority ?? 0, at: nowMs, ...(p.redo ? { redo: p.redo } : {}), ...(p.planGaps ? { planGaps: p.planGaps } : {}) })),
-        ...capacityDeferred.map((p) => ({ changeId: p.changeId, mode: p.mode ?? "pool", priority: p.priority ?? 0, at: nowMs })),
+        // `repo` rides the entry so the slot worker can build the lane INSIDE
+        // the change's owning repo (satellite-repo-dispatch 2.1). Without it the
+        // worker assumed every change lives in paas-tide and a deploy-repo
+        // change got a `paas-tide-drive-*` tree whose change dir does not exist
+        // — the runner degraded to the legacy placeholder triple every tick
+        // (measured 2026-12-18: logto-manifest-in-infra regenerated 3×).
+        ...planned.map((p) => ({ changeId: p.changeId, mode: p.mode, priority: p.priority ?? 0, at: nowMs, repo: repoOf(p.changeId), ...(p.redo ? { redo: p.redo } : {}), ...(p.planGaps ? { planGaps: p.planGaps } : {}) })),
+        ...capacityDeferred.map((p) => ({ changeId: p.changeId, mode: p.mode ?? "pool", priority: p.priority ?? 0, at: nowMs, repo: repoOf(p.changeId) })),
       ];
       const entries = mergePlan(prev, next, { now: nowMs });
       mkdirSync(path.dirname(planPath), { recursive: true });
