@@ -502,3 +502,27 @@ test("2.1 续跑提示：verdict 携带真实交付观察，提示行不再是�
   assert.match(emptyPrompt, /白名单命中文件 0 个；分支相对基线 0 个新提交/);
   assert.match(emptyPrompt, /（上一轮没有文本输出）/, "an empty reply is named as such, not echoed as blank");
 });
+
+test("2.1 Q&A 卡续跑提示不再要求把交付物落到工作区（判词才是交付）", () => {
+  const card = buildTideTaskCard({
+    taskId: "conv-qa-prompt",
+    prompt: "review 裁决",
+    waveId: "w-prompt",
+    repo: "/tmp/repo",
+    baseSha: "a".repeat(40),
+    branch: "main",
+    fileWhitelist: [],
+    acceptance: [{ kind: "llm-judged", rubric: "verdict filed" }],
+    deliverable: "none",
+    deadlineSeconds: 600,
+  });
+  const verdict = classifyConvergence({
+    stopReason: "timeout",
+    deliverable: { observed: false, reason: "no_deliverable", files: [], anyFiles: [], commits: 0 },
+    declaration: { [TASK_FIELDS.deliverable]: "none" },
+  });
+  const prompt = buildTideContinuePrompt(card, { round: 3, verdict, priorText: "" });
+  assert.doesNotMatch(prompt, /直接动手把交付物落到工作区/, "Q&A 卡不得再把文件交付当收敛条件");
+  assert.match(prompt, /先落台账判词/, "判词必须排第一");
+  assert.match(prompt, /再写 notes\//, "证据文件仍要写，但不是唯一交付");
+});
