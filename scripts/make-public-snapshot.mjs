@@ -778,6 +778,16 @@ const ALLOWED = [
     paths: ["server/web-fetch.test.js"],
     why: "SSRF guard test fixture enumerates reserved IP literals (loopback, link-local, and the 100.64.0.1 mesh address) to assert the fetch layer refuses them. These are deny-list test inputs, not a host this code reaches; the module under test ships publicly.",
   },
+  {
+    label: "private repo name",
+    paths: [
+      "openspec/specs/deploy-substrate/spec.md",
+      "scripts/lib/pull-plan.test.mjs",
+      "server/tide-gate-ci-not-applicable.test.js",
+      "server/tide-gate-probes.js",
+    ],
+    why: "2026-12-18: 部署仓的兄弟目录法是这几处的机制本身——spec 说「清单真源是部署仓」，pull-plan 测试用部署仓路径做夹具，tide-gate 的 CI 判定要按该仓的 remote 形状分叉（它的 workflows 是镜像到 gitee 的，没有可跑的 CI）。抹掉名字这些判据会静默失效；公开快照里既没有那个仓也没有那份清单，名字本身不泄漏凭据或地址。同 lib/batch-affinity.mjs 与 scripts/tide-drive.mjs 那两条的先例。",
+  },
 ];
 
 // Any match in any snapshot text file fails the build. Patterns are
