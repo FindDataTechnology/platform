@@ -1,6 +1,6 @@
 ---
 story: none
-story_exempt_reason: "tide 机制 change（规范注入）——机制面，服务的是所有故事的书写与命名纪律；tide.yaml 现有故事无一承诺「worker 默认携带词汇/技术规范」，新增故事须主人先批蓝图修订（本轮 out_of_scope）"
+story_exempt_reason: "纯工具/测试基建：tide 机制 change（规范注入）——机制面，服务的是所有故事的书写与命名纪律；tide.yaml 现有故事无一承诺「worker 默认携带词汇/技术规范」，新增故事须主人先批蓝图修订（本轮 out_of_scope）"
 ---
 # Proposal: add-tide-norm-injection
 

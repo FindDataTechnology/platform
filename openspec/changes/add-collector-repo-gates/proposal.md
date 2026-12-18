@@ -1,6 +1,6 @@
 ---
 story: none
-story_exempt_reason: "collector 提交前仓库门（lint/locales）——交付回路机制面，产品故事由 tide 蓝图另行承接"
+story_exempt_reason: "纯工具/测试基建：collector 提交前仓库门（lint/locales）——交付回路机制面，产品故事由 tide 蓝图另行承接"
 ---
 # Proposal: add-collector-repo-gates
 

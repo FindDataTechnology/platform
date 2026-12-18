@@ -1,6 +1,6 @@
 ---
 story: none
-story_exempt_reason: "机制面：tide 会话预算台账自身的泄漏（用户 goal：反过来优化 tide）"
+story_exempt_reason: "纯工具/测试基建：机制面：tide 会话预算台账自身的泄漏（用户 goal：反过来优化 tide）"
 ---
 
 # Proposal: tide-session-budget-reap

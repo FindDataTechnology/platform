@@ -1,6 +1,6 @@
 ---
 story: none
-story_exempt_reason: "tide.yaml v3 现有九条故事里没有「回合内无进展怎么办」这一条——最接近的 us-tide-ledger-answers-anytime 说的是台账读面能答「卡在哪」，不是「回合卡住时谁去取消它」。补故事须主人先批蓝图修订，本轮 out_of_scope（蓝图已定稿，只有提案岗能提修订且须单独立 change）"
+story_exempt_reason: "纯工具/测试基建：tide.yaml v3 现有九条故事里没有「回合内无进展怎么办」这一条——最接近的 us-tide-ledger-answers-anytime 说的是台账读面能答「卡在哪」，不是「回合卡住时谁去取消它」。补故事须主人先批蓝图修订，本轮 out_of_scope（蓝图已定稿，只有提案岗能提修订且须单独立 change）"
 ---
 # Proposal: add-acp-turn-watchdog
 

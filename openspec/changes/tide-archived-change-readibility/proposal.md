@@ -1,5 +1,6 @@
 ---
 story: none
+story_exempt_reason: "纯工具/测试基建：机制面变更（详见 proposal）；不改变用户可感知行为"
 ---
 
 # Proposal: tide-archived-change-readibility — 归档后的两个读面都不认归档

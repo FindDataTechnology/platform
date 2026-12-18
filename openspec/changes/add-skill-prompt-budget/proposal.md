@@ -1,6 +1,6 @@
 ---
 story: none
-story_exempt_reason: "pack 提示词预算=平台注入机制面（不直接交付产品故事），产品故事由 pack 自身的用户场景承接"
+story_exempt_reason: "纯工具/测试基建：pack 提示词预算=平台注入机制面（不直接交付产品故事），产品故事由 pack 自身的用户场景承接"
 ---
 # Proposal: add-skill-prompt-budget
 

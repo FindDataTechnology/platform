@@ -1,6 +1,6 @@
 ---
 story: none
-story_exempt_reason: "机制面：tide 判词链的 branch-point 证明在真实 lane 形状上恒拒（用户 goal：反过来优化 tide）"
+story_exempt_reason: "纯工具/测试基建：机制面：tide 判词链的 branch-point 证明在真实 lane 形状上恒拒（用户 goal：反过来优化 tide）"
 ---
 
 # Proposal: tide-regate-branch-point-recompute

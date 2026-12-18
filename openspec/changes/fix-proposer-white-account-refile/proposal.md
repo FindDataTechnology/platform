@@ -1,6 +1,6 @@
 ---
 story: none
-story_exempt_reason: "提案产线机制面（提案泵的立案幂等判据）；产品故事由 tide.yaml/us-tide-blueprint-drives-itself 另行承接"
+story_exempt_reason: "纯工具/测试基建：提案产线机制面（提案泵的立案幂等判据）；产品故事由 tide.yaml/us-tide-blueprint-drives-itself 另行承接"
 ---
 
 # Proposal: fix-proposer-white-account-refile

@@ -1,6 +1,6 @@
 ---
 story: none
-story_exempt_reason: "谦面壳的 pack 看板 IA（宿主读面 / 入口 / 显示规则）——机制面；产品故事由 product-blueprints/tide-dashboard.yaml 的 us-local-pack-dashboards 承接"
+story_exempt_reason: "纯工具/测试基建：谦面壳的 pack 看板 IA（宿主读面 / 入口 / 显示规则）——机制面；产品故事由 product-blueprints/tide-dashboard.yaml 的 us-local-pack-dashboards 承接"
 ---
 # Proposal: add-facet-pack-dashboard-ia
 

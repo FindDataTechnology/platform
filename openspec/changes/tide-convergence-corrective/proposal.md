@@ -1,6 +1,6 @@
 ---
 story: none
-story_exempt_reason: "convergence 续轮 corrective（F4）——机制面"
+story_exempt_reason: "纯工具/测试基建：convergence 续轮 corrective（F4）——机制面"
 ---
 
 # Proposal: tide-convergence-corrective

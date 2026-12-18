@@ -1,6 +1,6 @@
 ---
 story: none
-story_exempt_reason: "机制面：给已有岗位（tide-operator）开派发通道与技能，不改产品界面、不改用户可见能力"
+story_exempt_reason: "纯工具/测试基建：机制面：给已有岗位（tide-operator）开派发通道与技能，不改产品界面、不改用户可见能力"
 ---
 
 # Proposal

@@ -1,6 +1,6 @@
 ---
 story: none
-story_exempt_reason: "交付面=舰队模板 + 验收探针（机制面），用户故事归属 fleet-packs 供给面，非产品界面"
+story_exempt_reason: "纯工具/测试基建：交付面=舰队模板 + 验收探针（机制面），用户故事归属 fleet-packs 供给面，非产品界面"
 ---
 
 # Proposal: morning-brief-fleet

@@ -1,6 +1,6 @@
 ---
 story: none
-story_exempt_reason: "tide 判官阶段合批——调度机制面，产品故事由 tide 蓝图另行承接"
+story_exempt_reason: "纯工具/测试基建：tide 判官阶段合批——调度机制面，产品故事由 tide 蓝图另行承接"
 ---
 # Proposal: add-judge-batching
 

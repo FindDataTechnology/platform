@@ -1,6 +1,6 @@
 ---
 story: none
-story_exempt_reason: "agent 级 harness 声明=编制/调度机制面（岗位能力与执行器匹配），产品故事由 tide 蓝图另行承接"
+story_exempt_reason: "纯工具/测试基建：agent 级 harness 声明=编制/调度机制面（岗位能力与执行器匹配），产品故事由 tide 蓝图另行承接"
 ---
 # Proposal: add-agent-harness-layer
 

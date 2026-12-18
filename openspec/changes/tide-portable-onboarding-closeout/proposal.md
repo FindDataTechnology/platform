@@ -1,6 +1,6 @@
 ---
 story: none
-story_exempt_reason: "tpo 收口（已完成的卡 batch regate 入账 + 解除跨卡阻塞 scripts/tide.test.mjs 版本钉）——机制面"
+story_exempt_reason: "纯工具/测试基建：tpo 收口（已完成的卡 batch regate 入账 + 解除跨卡阻塞 scripts/tide.test.mjs 版本钉）——机制面"
 ---
 # Proposal: tide-portable-onboarding-closeout
 

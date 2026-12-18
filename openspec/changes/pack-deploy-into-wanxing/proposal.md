@@ -1,6 +1,6 @@
 ---
 story: none
-story_exempt_reason: "机制面：产品架构的层次划分（runtime 层 vs 业务层）与能力归属，不产出用户可感知的产品故事；各层产品故事由对应域蓝图承接"
+story_exempt_reason: "纯工具/测试基建：机制面：产品架构的层次划分（runtime 层 vs 业务层）与能力归属，不产出用户可感知的产品故事；各层产品故事由对应域蓝图承接"
 ---
 
 # Proposal: pack-deploy-into-wanxing — 层次归位：萬星是 runtime 层，facet 是业务/通用能力层

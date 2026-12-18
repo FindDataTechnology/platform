@@ -1,6 +1,6 @@
 ---
 story: none
-story_exempt_reason: "tide 记忆 dev 域声明与判词页按 change 索引的机制修复——平台能力已在（change 键、编译、落盘），缺的是 tide pack 的 schema.key_by=change 声明与判词页的 change 元数据；产品故事由 tide 岗位包蓝图另行承接"
+story_exempt_reason: "纯工具/测试基建：tide 记忆 dev 域声明与判词页按 change 索引的机制修复——平台能力已在（change 键、编译、落盘），缺的是 tide pack 的 schema.key_by=change 声明与判词页的 change 元数据；产品故事由 tide 岗位包蓝图另行承接"
 ---
 # Proposal: add-tide-memory-domains
 

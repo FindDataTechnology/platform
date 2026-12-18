@@ -1,6 +1,6 @@
 ---
 story: none
-story_exempt_reason: "识律线领域蓝图产线载体——产出 product-blueprints/<domain>.yaml 的产品意图文本，不交付任何产品故事；serious-text 的 6 条故事在试点蓝图里已挂真实交付单（add-vertical-sample-packs 等），本 change 不冒充交付"
+story_exempt_reason: "纯工具/测试基建：识律线领域蓝图产线载体——产出 product-blueprints/<domain>.yaml 的产品意图文本，不交付任何产品故事；serious-text 的 6 条故事在试点蓝图里已挂真实交付单（add-vertical-sample-packs 等），本 change 不冒充交付"
 ---
 # Proposal: add-domain-blueprints-lex
 

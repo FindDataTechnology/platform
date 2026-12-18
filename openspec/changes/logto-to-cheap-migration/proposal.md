@@ -1,6 +1,6 @@
 ---
 story: none
-story_exempt_reason: "基础设施迁移：IdP 从超载单机搬入廉价舰队（用户明确方向「所有服务集中 cheap1+cheap4-9，其余空出来」）"
+story_exempt_reason: "纯工具/测试基建：基础设施迁移：IdP 从超载单机搬入廉价舰队（用户明确方向「所有服务集中 cheap1+cheap4-9，其余空出来」）"
 ---
 
 # Proposal: logto-to-cheap-migration

@@ -1,6 +1,6 @@
 ---
 story: none
-story_exempt_reason: "通知通道实装——行为由 add-ops-blueprint 的 us-alert-reaches-human 故事承载（该故事判据即本 change 验收）；本 change 只做通道代码，不另声明故事"
+story_exempt_reason: "纯工具/测试基建：通知通道实装——行为由 add-ops-blueprint 的 us-alert-reaches-human 故事承载（该故事判据即本 change 验收）；本 change 只做通道代码，不另声明故事"
 ---
 # Proposal: wire-mattermost-notify
 

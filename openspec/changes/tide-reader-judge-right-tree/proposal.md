@@ -1,6 +1,6 @@
 ---
 story: none
-story_exempt_reason: "判官树选择缺陷修复——恢复既有故事 us-tide-verify-evidence-not-verdict 已覆盖的判词正确性；测试基建类（不改调度可感知行为，只改一次判官轮的时机选择）"
+story_exempt_reason: "纯工具/测试基建：判官树选择缺陷修复——恢复既有故事 us-tide-verify-evidence-not-verdict 已覆盖的判词正确性；测试基建类（不改调度可感知行为，只改一次判官轮的时机选择）"
 ---
 
 # Proposal: tide-reader-judge-right-tree — 批量重判必须在「交付可达的树」上跑判据

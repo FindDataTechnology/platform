@@ -1,6 +1,6 @@
 ---
 story: none
-story_exempt_reason: "platform hostPath 数据迁移（unpin 的真正前置，04:00-06:45 四轮 lane 全部漏掉这一步）——部署面"
+story_exempt_reason: "纯工具/测试基建：platform hostPath 数据迁移（unpin 的真正前置，04:00-06:45 四轮 lane 全部漏掉这一步）——部署面"
 ---
 # Proposal: platform-data-migration-cheap5
 

@@ -1,6 +1,6 @@
 ---
 story: none
-story_exempt_reason: "计划规范化机制，产品故事由 tide 蓝图另行承接"
+story_exempt_reason: "纯工具/测试基建：计划规范化机制，产品故事由 tide 蓝图另行承接"
 ---
 
 # Proposal: tide-plan-judge-synthesis
