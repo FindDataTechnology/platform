@@ -287,7 +287,7 @@ export function shouldEmitSuggestion({ gaps, prevGaps } = {}) {
   return gaps.some((g, i) => g !== prev[i]);
 }
 
-export function suggestionAction({ gaps, prevGaps, depthGaps = [], prevDepthGaps = [], storyGaps = [], prevStoryGaps = [], dryRun } = {}) {
+export function suggestionAction({ gaps, prevGaps, depthGaps = [], prevDepthGaps = [], storyGaps = [], prevStoryGaps = [], evidenceGaps = [], prevEvidenceGaps = [], dryRun } = {}) {
   // TWO suggestion kinds share this gate: missing domains (`gaps`) and SHALLOW
   // domains (`depthGaps`, user 2026-12-14 「按领域深度优化蓝图」). Gating only on
   // `gaps` made every shallow domain invisible the moment all domains were
@@ -300,7 +300,11 @@ export function suggestionAction({ gaps, prevGaps, depthGaps = [], prevDepthGaps
   // proposal pump reads a stale world — the same gate-narrowing the depth axis
   // had.
   const hasCarrier = Array.isArray(storyGaps) && storyGaps.length > 0;
-  if (!hasMissing && !hasShallow && !hasCarrier) return "silent";
+  // Fourth axis (2026-12-18): evidence gaps — stories with changes but missing
+  // scenario evidence. Same gate discipline: an empty list is a real answer
+  // (no evidence gaps now) and must suppress the event.
+  const hasEvidence = Array.isArray(evidenceGaps) && evidenceGaps.length > 0;
+  if (!hasMissing && !hasShallow && !hasCarrier && !hasEvidence) return "silent";
   if (dryRun === true) return "print-only";
   if (hasMissing && shouldEmitSuggestion({ gaps, prevGaps })) return "print-and-emit";
   if (hasShallow) {
@@ -311,6 +315,11 @@ export function suggestionAction({ gaps, prevGaps, depthGaps = [], prevDepthGaps
   if (hasCarrier) {
     const prev = (Array.isArray(prevStoryGaps) ? prevStoryGaps : []).map((g) => `${g.product}:${g.unlinked}`).join(",");
     const cur = storyGaps.map((g) => `${g.product}:${g.unlinked}`).join(",");
+    if (prev !== cur) return "print-and-emit";
+  }
+  if (hasEvidence) {
+    const prev = (Array.isArray(prevEvidenceGaps) ? prevEvidenceGaps : []).map((g) => `${g.product}:${g.totalMissingScenarios}`).join(",");
+    const cur = evidenceGaps.map((g) => `${g.product}:${g.totalMissingScenarios}`).join(",");
     if (prev !== cur) return "print-and-emit";
   }
   return "silent";
@@ -332,6 +341,47 @@ export function buildSuggestionEventInsert({ detail, now } = {}) {
     "AND kind='drive.proposal_suggestions' ORDER BY id DESC LIMIT 1) " +
     `IS NOT '${escaped}';`
   );
+}
+
+/**
+ * Evidence gaps: products that have stories with linked changes but those stories
+ * have scenarios without evidence coverage (missingEvidence is non-empty).
+ * This is the FOURTH discovery axis: "已挂 change 却缺场景证据" — stories that
+ * have carriers but their evidence chain is broken.
+ *
+ * @param {Object[]} boards - array of board documents from `tide-blueprint.mjs board --json`
+ * @returns {Object[]} per-product evidence gaps, sorted by missing scenario count desc
+ */
+export function evidenceGapsFromBoards(boards = []) {
+  const gaps = [];
+  for (const board of boards) {
+    const product = board?.product?.id ?? board?.sourceFile ?? "?";
+    const stories = Array.isArray(board?.stories) ? board.stories : [];
+    // Filter stories that have linked changes AND missing evidence
+    const withEvidenceGaps = stories.filter((s) =>
+      (s.changes ?? []).length > 0 &&
+      (s.missingEvidence ?? []).length > 0
+    );
+    if (withEvidenceGaps.length > 0) {
+      const totalMissing = withEvidenceGaps.reduce((n, s) => n + (s.missingEvidence?.length ?? 0), 0);
+      const storyIds = withEvidenceGaps.map((s) => s.id).filter(Boolean);
+      gaps.push({
+        product,
+        storiesWithGaps: withEvidenceGaps.length,
+        totalMissingScenarios: totalMissing,
+        stories: storyIds,
+        // Per-story detail for the proposer to build skeletons
+        details: withEvidenceGaps.map((s) => ({
+          storyId: s.id,
+          verdict: s.verdict,
+          missingScenarios: s.missingEvidence,
+          linkedChanges: (s.changes ?? []).map((c) => c.changeId),
+        })),
+      });
+    }
+  }
+  // Sort by total missing scenarios desc so the deepest gaps are proposed first
+  return gaps.sort((a, b) => b.totalMissingScenarios - a.totalMissingScenarios);
 }
 
 /**
@@ -417,4 +467,5 @@ export default {
   loadBlueprints,
   runGapScan,
   depthByDomain,
+  evidenceGapsFromBoards,
 };
