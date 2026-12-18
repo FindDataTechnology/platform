@@ -42,7 +42,7 @@
 
 import { execFileSync, spawn } from "node:child_process";
 import { createRequire } from "node:module";
-import { existsSync, readdirSync, openSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { existsSync, readdirSync, openSync, readFileSync, writeFileSync, mkdirSync, statSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 const require = createRequire(import.meta.url);
@@ -2090,30 +2090,40 @@ export async function main() {
     ? async ({ repo: root }) => (await buildBoard({ root })).boards
     : null;
   if (inspectDue) {
+    // 2026-12-19 泵停摆根因（第四层）：inspect 仍是**同步**的。2026-12-16 的
+    // 节流把它降到 5 分钟一次，但没改它的**时长**——空闲单跑 112s，12 槽并发
+    // 负载下 260-330s。叠加规划段 ~161s，一旦这拍撞上 inspect 就 > DRIVE_CAP=420，
+    // 整轮被 timeout SIGTERM 打断在写 pull-plan 之前（实测：inspect 判红的两拍
+    // 之后 log 就没有 "launch(es)" 行，pull-plan 冻住两小时）。inspect 是**周期
+    // 自愈**（回收孤儿/budget-leak/supersede），不是本拍的业务输入；它的产物由
+    // 下一拍读到就够（5 分钟节流本身已经承认了这个延迟）。所以改成**后台点火**：
+    // 子进程自己写 /tmp/tide-inspect.log，父进程立刻继续规划。
+    // 重入锁：同一时刻只有一个 inspect 在跑。锁**由子进程 wrapper 释放**——
+    // 父进程 unref 之后无法回收它（2026-12-19 实测：inspect 已 healed=5 收工，
+    // 锁却留到 15 分钟陈旧线才被下一拍清掉，等于每 15min 才真跑一次自愈）。
     try {
-      // Outer timeout must EXCEED the probe's own inner budget (default 120s),
-      // or a slow probe gets SIGTERM'd here first and the drive reports
-      // "exit ?" with a truncated verdict instead of the probe's real answer
-      // (measured 2026-12-14 03:12: one "exit ?" red with empty [inspect] body).
-      // 2026-12-16 实测：inspect 空闲 58-67s，但负载下（9-14 lane 并发 + CI 轮询
-      // + 149 worktree 的 git 遍历）会翻倍；150s 外框每十几拍就 SIGTERM 一次
-      // （广大测 13 次），自愈面（reclaim/budget-leak/supersede）跟着停摆。
-      // 外框给到 300s：宁可一拍久一点，不要自愈半途而废。
-      const probeBudgetMs = Number(process.env.TIDE_BOARD_PROBE_TIMEOUT_MS || 300_000);
-      const out = execFileSync("node", [path.join(REPO, "scripts", "tide-inspect.mjs"), "--apply"], { encoding: "utf8", timeout: probeBudgetMs + 30_000 });
-      if (!/healed=0 /.test(out)) console.log(`tide drive: inspect — ${out.trim().split("\n")[0]}`);
+      const lockDir = path.join(os.homedir(), ".facet", "dispatch", "locks");
+      const lock = path.join(lockDir, "inspect.lock");
+      mkdirSync(lockDir, { recursive: true });
+      const stale = (() => {
+        try { return (Date.now() - statSync(lock).mtimeMs) > 3_600_000; } catch { return false; }
+      })();
+      if (stale) { try { rmSync(lock, { recursive: true, force: true }); } catch { /* race */ } }
+      let started = false;
+      try { mkdirSync(lock); started = true; } catch { /* another inspect is in flight */ }
+      if (started) {
+        const logFd = openSync("/tmp/tide-inspect.log", "a");
+        // 用 /bin/sh 包一层：inspect 退出（任何码）后删锁，父进程只管点火。
+        const cmd = `node ${JSON.stringify(path.join(REPO, "scripts", "tide-inspect.mjs"))} --apply; rc=$?; rm -rf ${JSON.stringify(lock)}; exit $rc`;
+        const child = spawn("/bin/sh", ["-c", cmd], {
+          detached: true,
+          stdio: ["ignore", logFd, logFd],
+        });
+        child.unref();
+        console.log(`tide drive: inspect 已后台点火 pid=${child.pid} → /tmp/tide-inspect.log（不阻塞本拍规划）`);
+      }
     } catch (e) {
-      // A NON-ZERO inspect exit is its VERDICT (issues found / probe failed),
-      // not an infra hiccup: 12-13 review BLOCK caught this catch swallowing
-      // the board-probe verdict whole (probe rc!=0 → exit 1 → stderr/stdout
-      // dropped). Surface the verdict on stdout AND keep planning alive —
-      // best-effort healing, never-silent reporting.
-      const out = `${e?.stdout ?? ""}${e?.stderr ?? ""}`.trim();
-      // A signal kill has status=null — name the signal, or "exit ?" is all an
-      // operator ever sees about why inspect produced no verdict.
-      const how = e?.status != null ? `exit ${e.status}` : (e?.signal ? `signal ${e.signal}` : "unknown failure");
-      console.error(`tide drive: inspect 判红（${how}）——照常规划，如实上报：`);
-      for (const line of out.split("\n").slice(0, 8)) console.error(`  [inspect] ${line}`);
+      console.warn(`tide drive: inspect 点火失败（best-effort）：${e?.message ?? e}`);
     }
   }
   // ── Role quality patrol (tide-role-quality-loop 1.1) ────────────────────────

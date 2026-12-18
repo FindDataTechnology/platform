@@ -833,6 +833,14 @@ export function admitView(result = {}) {
   return {
     ok: result?.ok === true,
     changeId: result?.changeId ?? null,
+    // 2026-12-19 (tide-archived-change-readibility): archiving is a fact a
+    // reader needs, not a substitute for the verdict — an archived change's
+    // evidence is exactly what a later audit re-reads, so the judgment still
+    // runs and this field only says where the change landed. `null` while the
+    // change is active; `{path}` once archived.
+    archived: result?.archived && typeof result.archived === "object" && result.archived.path
+      ? { path: String(result.archived.path) }
+      : null,
     missing: Array.isArray(result?.missing) ? [...result.missing] : [],
     evidence: {
       implement: Array.isArray(evidence.implement) ? [...evidence.implement] : [],
@@ -866,6 +874,11 @@ export function admitHumanLines(view, { waveId = null, waveCount = 1, verifySour
       : `（波次 ${waveId}）`
     : "";
   const lines = [`tide admit: ${v.changeId ?? "(unknown)"} — ${v.ok ? "可合" : "不可合"}${scope}`];
+  // Archiving is a NOTE on the verdict, not a replacement for it: an archived
+  // change's evidence stays readable, and the verdict word (可合/不可合) is what
+  // a reader searches for. Only the no-rows case (below) answers 已归档 alone,
+  // because there is no verdict to state.
+  if (v.archived) lines.push(`  归档: 已归档于 ${v.archived.path}（判词仅供历史留证）`);
   const stages = [
     ["implement", v.evidence.implement, (e) => `status=${e?.status ?? "?"} gate=${e?.gate ?? "未判"}`],
     ["review", v.evidence.review, (e) => `verdict=${e?.verdict ?? "未表态"}`],
@@ -1346,7 +1359,48 @@ async function main(argv) {
       console.error(`tide admit: ${err?.message ?? err}`);
       return 2;
     }
+
+    // 2026-12-19: an archived change still has its task rows, so without this
+    // the reader keeps answering 「可合」for work already archived (the handoff
+    // for memory-longmemeval-retrieval expected 「已归档」and got 「可合」). But
+    // archiving must not switch OFF the judgment: an archived change's evidence
+    // is exactly what a later audit re-reads. So `archived` is answered in
+    // ADDITION to the verdict — the human line keeps 可合/不可合 as the headline
+    // and adds a 「归档: …」note, `--json` carries `archived: {path}` (null while
+    // active).
+    let archivedPath = null;
+    try {
+      const { resolveOpenspecRoots, findArchivePath } = await import("./tide-reconcile.mjs");
+      const roots = resolveOpenspecRoots();
+      archivedPath = findArchivePath(changeId, roots.archive) ?? null;
+    } catch {
+      // A root scan failure is not evidence of "not archived"; leave null and
+      // let the normal judgment answer (it must not block a real verdict).
+      archivedPath = null;
+    }
+
     if (!found) {
+      // An old change archived before the plan existed has no rows at all.
+      // That is 已归档, not a usage error — but with no rows there is nothing
+      // to judge, so the only honest answer is the archive fact.
+      if (archivedPath) {
+        if (json) {
+          console.log(JSON.stringify({
+            ok: true,
+            changeId,
+            archived: { path: archivedPath },
+            missing: [],
+            evidence: { implement: [], review: [], verify: [] },
+            envGatedPending: [],
+            verifySource: null,
+            nextActions: [],
+          }, null, 2));
+        } else {
+          console.log(`tide admit: ${changeId} — 已归档（台账无任务行，不评估）`);
+          console.log(`  归档落点: ${archivedPath}`);
+        }
+        return 0;
+      }
       console.error(`tide admit: change ${changeId} 在台账里没有任何任务行（先 dispatch，或 tide list 看已有任务）`);
       return 2;
     }
@@ -1438,6 +1492,11 @@ async function main(argv) {
       }
     };
     const result = mergeGateFor({ changeId, tasks, reviews, recordEvent, gateDetailOf });
+    // Archiving is reported alongside the verdict, never instead of it
+    // (2026-12-19): an archived change keeps its evidence, and a later audit
+    // must still be able to read the judgment. `archivedPath` is null while the
+    // change is active; `admitView`/`admitHumanLines` surface it as `archived`.
+    if (archivedPath) result.archived = { path: archivedPath };
     if (eventError) {
       console.error(`tide admit: 判定无法留痕（task.merge_admission 写入失败）：${eventError?.message ?? eventError}`);
       console.error("tide admit: 本次求值不作准入依据（先修台账写入，再重跑）");

@@ -169,11 +169,14 @@ test("三证据齐 → exit 0，--json 输出 {ok,changeId,missing,evidence,envG
   const out = JSON.parse(r.stdout);
   assert.deepEqual(
     Object.keys(out).sort(),
-    ["changeId", "envGatedPending", "evidence", "missing", "nextActions", "ok", "verifySource"],
-    "--json 的键集就是 spec 承诺的七个（1.2 verifySource / 5.2 nextActions）",
+    ["archived", "changeId", "envGatedPending", "evidence", "missing", "nextActions", "ok", "verifySource"],
+    "--json 的键集就是 spec 承诺的八个（1.2 verifySource / 5.2 nextActions / tide-archived-change-readibility archived）",
   );
   assert.equal(out.ok, true);
   assert.equal(out.changeId, CHANGE);
+  // CHANGE is archived in this repo: the verdict still runs (evidence stays
+  // auditable) and `archived` names the landing spot alongside it.
+  assert.ok(out.archived && out.archived.path.includes(CHANGE), `archived 应指向归档落点，实得 ${JSON.stringify(out.archived)}`);
   assert.deepEqual(out.missing, []);
   assert.deepEqual(out.envGatedPending, []);
   // 有 verify 行 → 来源就是那一行，回退通道不参与（design 决策 3）
@@ -285,9 +288,27 @@ test("change 在台账里没有任何任务行 → exit 2", () => {
   const w = ledger.createWave({ customId: "wave-admit-empty" });
   newTask(w.waveId, { taskId: "bl-y--1.1", changeId: "other-change" });
 
-  const r = runAdmit(["--change", CHANGE], db);
+  // A change with no rows AND no archive dir must be a usage error (exit 2).
+  // Deliberately not CHANGE: that name is archived in this repo, and an archived
+  // change with no rows is honestly 「已归档」 (exit 0), not a usage error.
+  const r = runAdmit(["--change", "no-such-change-anywhere-20261219"], db);
   assert.equal(r.status, 2, `无任务行是用法之外的「无从判定」，按 spec exit 2，实得 ${r.status}`);
   assert.match(r.stderr, /没有任何任务行/);
+});
+
+test("已归档且无任务行 → exit 0 报已归档（不是用法错误）", () => {
+  const { db } = freshLedger();
+  const w = ledger.createWave({ customId: "wave-admit-archived-empty" });
+  newTask(w.waveId, { taskId: "bl-z--1.1", changeId: "other-change" });
+
+  // CHANGE is archived in this repo; with no rows the only honest answer is the
+  // archive fact, and that is not a usage error.
+  const r = runAdmit(["--change", CHANGE, "--json"], db);
+  assert.equal(r.status, 0, `已归档应 exit 0，实得 ${r.status}；stderr=${r.stderr}`);
+  const out = JSON.parse(r.stdout);
+  assert.equal(out.ok, true);
+  assert.ok(out.archived && typeof out.archived.path === "string" && out.archived.path.includes(CHANGE));
+  assert.deepEqual(out.missing, []);
 });
 
 test("缺 --change → exit 2，stderr 给用法", () => {
