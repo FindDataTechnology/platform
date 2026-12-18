@@ -18,9 +18,15 @@
       工具闭合回窄阈值 / 硬顶 / `off` 回滚，六臂各一条。
       验证：`node --test test/acp-turn-watchdog.test.mjs` 绿。
 
-- [ ] 1.3 `agent-runner/acp-task-runner.js`：`adapterSupervisor` 门面转调时传 `stallMs: 0, hardCapMs: 0`；
+- [x] 1.3 `agent-runner/acp-task-runner.js`：`adapterSupervisor` 门面转调时传 `stallMs: 0, hardCapMs: 0`；
       测试断言该次调用参数（用桩 adapter 记录）。
       验证：`node --test agent-runner/test/acp-public-facing.test.mjs` 绿 + 新用例断言 0/0。
+      **实施**：`:33` 的 `turn()` 透传参数补 `stallMs: 0, hardCapMs: 0`（D3：supervisor 拥有该回合的钟，
+      关掉 adapter 的钟避免两个判事者重复结算）；`test/acp-turn-watchdog.test.mjs` 第 7 臂以桩 adapter 断言 0/0。
+      **验证**：`node --test test/acp-turn-watchdog.test.mjs` → tests 12 / pass 12 / fail 0（含 7 臂
+      “facade passes stallMs=0 / hardCapMs=0 to the adapter”）；`node --test agent-runner/test/acp-public-facing.test.mjs`
+      → 11 passed, 0 failed；facade 子串门（`adapterSupervisor` 后 1800 字符含 `stallMs` 与 `hardCapMs`）rc=0。
+      **注意**：本卡交付时该 3 行改动仅在 worktree（`git diff` +3/-1），未进 HEAD——由 gate 后的交付提交带走。
 
 ## 2. facet chat 的结构化失败面
 
