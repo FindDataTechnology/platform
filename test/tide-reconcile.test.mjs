@@ -28,8 +28,14 @@ function setupFixtures() {
     "external/openspec/changes/external-active-change",
     "external/openspec/changes/archive/2026-12-10-external-archived-change",
     "worktrees/superseded-wt",
+    // 卫星仓：<root>/<repo>/openspec/changes，仓根 .git 是目录（真实克隆）
+    "local/satellite-repo/openspec/changes/archive/2026-12-19-satellite-archived-change",
+    "local/satellite-repo/.git",
+    // worktree：_同形目录_ 但 .git 是文件——它的归档不能算交付
+    "local/lane-wt/openspec/changes/archive/2026-12-19-lane-only-archived-change",
   ];
   for (const d of dirs) mkdirSync(join(TEST_ROOT, d), { recursive: true });
+  writeFileSync(join(TEST_ROOT, "local/lane-wt/.git"), "gitdir: /elsewhere/.git/worktrees/lane-wt\n");
 
   const rootsContent = [
     `root ${join(TEST_ROOT, "local")}`,
@@ -41,6 +47,8 @@ function setupFixtures() {
   return {
     localChanges: join(TEST_ROOT, "local/openspec/changes"),
     localArchive: join(TEST_ROOT, "local/openspec/changes/archive"),
+    satelliteArchive: join(TEST_ROOT, "local/satellite-repo/openspec/changes/archive"),
+    laneArchive: join(TEST_ROOT, "local/lane-wt/openspec/changes/archive"),
     externalChanges: join(TEST_ROOT, "external/openspec/changes"),
     externalArchive: join(TEST_ROOT, "external/openspec/changes/archive"),
     worktreeSuperseded: join(TEST_ROOT, "worktrees/superseded-wt"),
@@ -133,6 +141,25 @@ describe("tide-reconcile 分类逻辑", () => {
     const p = findArchivePath("local-archived-change", [fixtures.localArchive], { fs: fsMock });
     ok(p && p.includes("local-archived-change"));
     strictEqual(findArchivePath("nonexistent", [fixtures.localArchive], { fs: fsMock }), null);
+  });
+
+  it("卫星仓自己的 openspec 根进入扫描面（归档才认得出）", () => {
+    const roots = resolveOpenspecRoots({ fs: fsMock, rootsPath: fixtures.rootsFile, localRepoRoot: fixtures.localRepoRoot });
+    const want = realpathSync(fixtures.satelliteArchive);
+    ok(
+      roots.archive.includes(want),
+      `卫星仓 ${want} 应在 archive 根里；实际 ${JSON.stringify(roots.archive)}`,
+    );
+    ok(findArchivePath("satellite-archived-change", roots.archive, { fs: fsMock }));
+  });
+
+  it("worktree 的归档不进扫描面（.git 是文件 ⇒ 未合入，不算交付）", () => {
+    const roots = resolveOpenspecRoots({ fs: fsMock, rootsPath: fixtures.rootsFile, localRepoRoot: fixtures.localRepoRoot });
+    strictEqual(
+      roots.archive.includes(realpathSync(fixtures.laneArchive)), false,
+      "worktree 的归档目录绝不能进 archive 根——那会把未合入分支的本地归档判成 done",
+    );
+    strictEqual(findArchivePath("lane-only-archived-change", roots.archive, { fs: fsMock }), null);
   });
 
   it("findActivePath 在 active 根中查找 change（排除 archive）", () => {

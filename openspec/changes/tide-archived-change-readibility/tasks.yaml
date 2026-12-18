@@ -1,0 +1,48 @@
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-archived-change-readibility
+    harness: claude
+    files:
+      - scripts/tide-reconcile.mjs
+      - test/tide-reconcile.test.mjs
+    acceptance:
+      - id: satellite-openspec-roots-scanned
+        kind: command-succeeds
+        command: node --test test/tide-reconcile.test.mjs
+        note: |
+          卫星仓自己的 <repo>/openspec 进扫描面：satellite 的归档能被 findArchivePath 认出；
+          worktree（.git 是文件，未合入分支）的归档绝不进扫描面（否则把未合入的本地归档判成 done）。
+          突变自证：去掉 addSatelliteRootsOf 调用 → 13/14（卫星仓那条红）；
+          去掉 isRealClone 守卫 → 13/14（worktree 那条红）；还原 14/14。
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: tide-archived-change-readibility
+    needs: ["1.1"]
+    harness: claude
+    files:
+      - scripts/tide.mjs
+      - test/tide-admit.test.mjs
+    acceptance:
+      - id: admit-reports-archived-alongside-verdict
+        kind: command-succeeds
+        command: node --test test/tide-admit.test.mjs
+        note: |
+          已归档的 change：判词仍打印（证据可审计），并附「归档: 已归档于 …」；
+          --json 键集从七个扩到八个（+ archived，active 时为 null）；无任务行且已归档 → exit 0 报已归档，
+          无任务行且未归档 → 仍 exit 2。真数据：memory-longmemeval-retrieval（已归档）报可合+归档落点。
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-archived-change-readibility
+    needs: ["1.2"]
+    files: []
+    cls: codeable
+    acceptance:
+      - id: delta-valid-and-both-faces-green
+        kind: command-succeeds
+        command: bash -c 'openspec validate tide-archived-change-readibility --strict && node --test test/tide-admit.test.mjs && node --test test/tide-reconcile.test.mjs'
+        note: spec delta 的四个 Scenario 各有真证据（卫星仓归档、worktree 排除、已归档 admit、未归档不受影响）。

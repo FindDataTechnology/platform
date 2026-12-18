@@ -10,7 +10,7 @@
 // 关键：本仓 active 优先于外根历史归档（实测 harness-skill-router 在本仓 active、
 // 外根有 12-05 旧归档）。默认只报告（零写入）；--apply 显式才写。
 
-import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -31,6 +31,7 @@ export function resolveOpenspecRoots({ fs = null, rootsPath = null, localRepoRoo
   const readFile = fs?.readFileSync ?? readFileSync;
   const exists = fs?.existsSync ?? existsSync;
   const realpath = fs?.realpathSync ?? realpathSync;
+  const readdir = fs?.readdirSync ?? readdirSync;
 
   const workspaceRoot = path.resolve(localRepoRoot, "..");
   // The deploy repo's name is scrubbed from public snapshots; compose it from
@@ -47,12 +48,43 @@ export function resolveOpenspecRoots({ fs = null, rootsPath = null, localRepoRoo
     if (exists(archiveDir)) archiveRoots.push(archiveDir);
   };
 
+  // 2026-12-19: a satellite repo's openspec root sits one level BELOW the
+  // maintenance root (`~/finddata` → `~/finddata/fd-memory/openspec`). Only
+  // `<root>/openspec` was ever scanned, so a satellite change archived in its
+  // own repo stayed invisible: `reconcile` reported `archived: 0` forever and
+  // the card never turned done. Enumerate the one-level satellite roots too —
+  // the same "one level deep" scope `maintenance-roots.txt` already documents.
+  //
+  // Worktrees are EXCLUDED on purpose: a worktree's `.git` is a FILE, a real
+  // clone's `.git` is a DIRECTORY. A worktree carries its lane's unmerged
+  // branch, including any change the lane already archived locally — treating
+  // that archive as "delivered" would turn a card done for work that never
+  // landed. Same rule worktree-GC uses: an archive only counts from the main
+  // clone of a repo.
+  const isRealClone = (dir) => {
+    try { return existsSync(path.join(dir, ".git")) && !statSync(path.join(dir, ".git")).isFile(); }
+    catch { return false; }
+  };
+  const addSatelliteRootsOf = (root) => {
+    let entries = [];
+    try { entries = readdir(root, { withFileTypes: true }); } catch { return; }
+    for (const entry of entries) {
+      if (!entry?.isDirectory?.()) continue;
+      if (entry.name.startsWith(".") || entry.name === "node_modules") continue;
+      const candidate = path.join(root, entry.name);
+      if (!existsSync(path.join(candidate, "openspec", "changes"))) continue;
+      if (!isRealClone(candidate)) continue;
+      addRoot(candidate);
+    }
+  };
+
   // 本仓始终作为本地根
   addRoot(localRepoRoot);
 
   if (!exists(resolvedRootsPath)) {
     // 降级：本仓 + ~/finddata
     addRoot(path.join(homedir(), "finddata"));
+    addSatelliteRootsOf(homedir() + "/finddata");
     return {
       active: dedup(activeRoots, realpath),
       archive: dedup(archiveRoots, realpath),
@@ -70,6 +102,7 @@ export function resolveOpenspecRoots({ fs = null, rootsPath = null, localRepoRoo
     let resolved = rawPath.startsWith("~") ? path.join(homedir(), rawPath.slice(1)) : rawPath;
     try { resolved = realpath(resolved); } catch { /* keep as-is */ }
     addRoot(resolved);
+    if (type === "root") addSatelliteRootsOf(resolved);
   }
 
   return {
