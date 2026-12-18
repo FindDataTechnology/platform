@@ -2098,19 +2098,24 @@ export async function main() {
     // 自愈**（回收孤儿/budget-leak/supersede），不是本拍的业务输入；它的产物由
     // 下一拍读到就够（5 分钟节流本身已经承认了这个延迟）。所以改成**后台点火**：
     // 子进程自己写 /tmp/tide-inspect.log，父进程立刻继续规划。
-    // 重入锁沿用 launcher maint_run 的形状：同一时刻只有一个 inspect 在跑。
+    // 重入锁：同一时刻只有一个 inspect 在跑。锁**由子进程 wrapper 释放**——
+    // 父进程 unref 之后无法回收它（2026-12-19 实测：inspect 已 healed=5 收工，
+    // 锁却留到 15 分钟陈旧线才被下一拍清掉，等于每 15min 才真跑一次自愈）。
     try {
-      const lock = path.join(os.homedir(), ".facet", "dispatch", "locks", "inspect.lock");
-      mkdirSync(path.dirname(lock), { recursive: true });
+      const lockDir = path.join(os.homedir(), ".facet", "dispatch", "locks");
+      const lock = path.join(lockDir, "inspect.lock");
+      mkdirSync(lockDir, { recursive: true });
       const stale = (() => {
-        try { return (Date.now() - statSync(lock).mtimeMs) > 900_000; } catch { return false; }
+        try { return (Date.now() - statSync(lock).mtimeMs) > 3_600_000; } catch { return false; }
       })();
       if (stale) { try { rmSync(lock, { recursive: true, force: true }); } catch { /* race */ } }
       let started = false;
       try { mkdirSync(lock); started = true; } catch { /* another inspect is in flight */ }
       if (started) {
         const logFd = openSync("/tmp/tide-inspect.log", "a");
-        const child = spawn(process.execPath, [path.join(REPO, "scripts", "tide-inspect.mjs"), "--apply"], {
+        // 用 /bin/sh 包一层：inspect 退出（任何码）后删锁，父进程只管点火。
+        const cmd = `node ${JSON.stringify(path.join(REPO, "scripts", "tide-inspect.mjs"))} --apply; rc=$?; rm -rf ${JSON.stringify(lock)}; exit $rc`;
+        const child = spawn("/bin/sh", ["-c", cmd], {
           detached: true,
           stdio: ["ignore", logFd, logFd],
         });
