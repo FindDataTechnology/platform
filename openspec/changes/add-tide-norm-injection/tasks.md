@@ -4,7 +4,7 @@
 
 ## 1. 闸、pack 与 CI
 
-- [ ] 1.1 写 `scripts/check-tide-norm-drift.mjs`（四组一致性：ROLE_AGENTS↔pack agents / 「N 条硬约束」↔constraints 实有数 / 承载技能岗位集 / 词汇对↔CONTEXT Language 节）+ `scripts/test-check-tide-norm-drift.mjs`（四组各一条负向夹具；`--self-test` 跑同一组夹具） — **verify**: `node scripts/check-tide-norm-drift.mjs --self-test` rc=0；`node --test scripts/test-check-tide-norm-drift.mjs` 全绿
+- [x] 1.1 写 `scripts/check-tide-norm-drift.mjs`（四组一致性：ROLE_AGENTS↔pack agents / 「N 条硬约束」↔constraints 实有数 / 承载技能岗位集 / 词汇对↔CONTEXT Language 节）+ `scripts/test-check-tide-norm-drift.mjs`（四组各一条负向夹具；`--self-test` 跑同一组夹具） — **verify**: `node scripts/check-tide-norm-drift.mjs --self-test` rc=0；`node --test scripts/test-check-tide-norm-drift.mjs` 全绿
 - [ ] 1.2 pack 侧（跨仓，fleet-packs sibling 检出）：①`tide/tide-coding-roles/template.json` `skills[]` 加 `tide-norm-carrier`（≤2500 字符，词汇节内联两份 CONTEXT Language 对，技术节指针+判据命令）②四岗 `resources.skills` 加它，dispatcher/steward 不加 ③reviewer persona「四条硬约束」→「五条」并点名 subproject-task ④`tide/tide-coding-fleet/template.json` reviewer `promptTemplate` 同改 ⑤`cast_fleet_template.py` 真铸两包 + `--check` 绿 ⑥提交 sha 与两次 `--check` 输出抄进 `notes/norm-injection-pack.md` — **verify**: 卡的四条 command 判据全绿
 - [ ] 1.3 CI gates job 加 `Norm drift (pack when checked out)` step：先 `--self-test`，真 pack 在则判四组，不在则 `::warning` 跳过 — **verify**: YAML 可解析；grep 到新 step
 
