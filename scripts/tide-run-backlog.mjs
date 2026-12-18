@@ -109,7 +109,7 @@ import {
 } from "../server/tide-task-plan.js";
 import { isEntrypoint } from "./lib/entrypoint.mjs";
 import { collectorGatePlan, runCollectorGates } from "./lib/collector-gates.mjs";
-import { tierHarnessForCard, cardTierInputOf } from "./lib/harness-tiering.mjs";
+import { cardTierInputOf } from "./lib/harness-tiering.mjs";
 import { dynamicDeadlineMsFor } from "./lib/dynamic-deadline.mjs";
 import { rolePreferenceFor, ROLE_PACK_REF } from "./lib/role-preference.mjs";
 // agent（pack 岗位）级 harness 层（add-agent-harness-layer D1）：纯决策，IO 由本
@@ -120,7 +120,6 @@ import { resolveAgentHarness } from "./lib/agent-harness-layer.mjs";
 import {
   DEFAULT_ESCALATION_THRESHOLD,
   DEFAULT_LADDER,
-  ESCALATE_TO,
   ESCALATE_VIA,
   convergenceReasonsOf,
   latestIsEnvDeath,
@@ -3433,7 +3432,7 @@ export function resolveCardHarness(task, {
   agentDecl = null, // pack agent 块 {harness, model_family?}——调用方注入，IO 不在本函数
 } = {}) {
   const tide = task?.card?.source?.tide ?? {};
-  const { acceptance, files, declared } = cardTierInputOf(task);
+  const { declared } = cardTierInputOf(task);
   const rolePref = rolePreferenceFor({
     role: tide.role ?? role ?? null,
     declaredHarness: declared,
