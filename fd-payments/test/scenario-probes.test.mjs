@@ -1,13 +1,15 @@
-// 验证岗探针：15 条 Scenario 逐条打真实判点。
+// 15 条 Scenario 逐条打真实判点（原 tmp/tide-verify-repro/probes.test.mjs，
+// 2026-12-18 搬进 fd-payments/test/ 才进得了单测车道——放在 tmp/ 下没人跑，
+// 「写了、提交了、从没跑过」）。
 // 内核部分走真 node:http 壳 + 真 loopback socket（不是 api.handle 直调）；
 // 生产接入部分用真实代码检索判（真实仓里有没有那个调用点）。
 //
-// Run: node --test tmp/tide-verify-repro/probes.test.mjs
+// Run: node --test fd-payments/test/scenario-probes.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { createServer } from "../../fd-payments/src/server.js";
-import { createTestService, createGateway, epayNotify, fund } from "../../fd-payments/test/support.mjs";
+import { createServer } from "../src/server.js";
+import { createTestService, createGateway, epayNotify, fund } from "./support.mjs";
 
 const root = new URL("../..", import.meta.url).pathname;
 
@@ -45,7 +47,7 @@ const grepRepoSrc = (pattern, dirs) => {
 };
 
 // 一次完整充值：下单意图 → 渠道回调。返回 { orderId, gatewayCalls }
-const topup = async (base, gw, { owner = "alice", intentKey, gatewayUserId = null, money = "10.00", amount = 1000 } = {}) => {
+const topup = async (base, { owner = "alice", intentKey, gatewayUserId = null, money = "10.00", amount = 1000 } = {}) => {
   const intent = await call(base, "POST", "/topup/intent", { owner, amount, channel: "epay", intentKey, gatewayUserId });
   assert.equal(intent.status, 201, `intent failed: ${JSON.stringify(intent.body)}`);
   const orderId = intent.body.order.id;
@@ -54,7 +56,7 @@ const topup = async (base, gw, { owner = "alice", intentKey, gatewayUserId = nul
 };
 
 test("R1S1 收单不落在网关：网关契约只有一个动作 adjustBalance", async () => {
-  const { assertGatewayShape } = await import("../../fd-payments/src/gateway-contract.js");
+  const { assertGatewayShape } = await import("../src/gateway-contract.js");
   const gw = createGateway();
   assertGatewayShape(gw); // 契约即断言：网关只有 adjustBalance
   assert.deepEqual(Object.keys(gw).filter((k) => typeof gw[k] === "function").sort(), ["adjustBalance", "failWith", "recover"]);
@@ -67,7 +69,7 @@ test("R1S2 网关只认额度：回调推给网关的载荷只有 userId/amountU
   const gw = createGateway();
   const { service } = createTestService({ gateway: gw });
   const base = await openServer(service, t);
-  const { cb } = await topup(base, gw, { intentKey: "i1", gatewayUserId: 42 });
+  const { cb } = await topup(base, { intentKey: "i1", gatewayUserId: 42 });
   assert.equal(cb.status, 200, JSON.stringify(cb.body));
   assert.equal(gw.calls.length, 1);
   const push = gw.calls[0];
@@ -133,7 +135,7 @@ test("R4S1 充入账后加额度：真 socket 充值 → 网关 add 等额 → �
   const gw = createGateway();
   const { service } = createTestService({ gateway: gw });
   const base = await openServer(service, t);
-  await topup(base, gw, { intentKey: "i4", gatewayUserId: 42 });
+  await topup(base, { intentKey: "i4", gatewayUserId: 42 });
   const w = await call(base, "GET", "/wallet/alice");
   assert.equal(w.body.balance, 1000);
   assert.equal(w.body.available, 1000, "可用额度已同步");
@@ -159,7 +161,7 @@ test("R4S3 桥失败挂账不丢：网关失败 → pending 可见、对账仍�
   const gw = createGateway({ fail: new Error("gateway down") });
   const { service } = createTestService({ gateway: gw });
   const base = await openServer(service, t);
-  await topup(base, gw, { intentKey: "i5", gatewayUserId: 42 });
+  await topup(base, { intentKey: "i5", gatewayUserId: 42 });
   const w1 = await call(base, "GET", "/wallet/alice");
   assert.equal(w1.body.balance, 1000, "钱包已入账");
   assert.equal(w1.body.quota.pending, 1, "额度挂账如实呈现");
