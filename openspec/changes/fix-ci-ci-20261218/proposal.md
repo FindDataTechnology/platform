@@ -1,6 +1,6 @@
 ---
 story: none
-story_exempt_reason: "纯工具/测试基建：CI 判官修复——机制面，skip_specs"
+story_exempt_reason: "纯工具/测试基建：CI 判官修复（e2e harness 缺 db.initDb）——不改变任何用户或调度可感知行为。"
 ---
 
 # Proposal: fix-ci-ci-20261218

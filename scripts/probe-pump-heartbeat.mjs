@@ -45,12 +45,12 @@ export function launcherRunning({ pgrep = defaultPgrep } = {}) {
 }
 
 function defaultPgrep() {
-  // 两个面都要看：launchd 的 ProgramArguments 可能是薄壳 launcher.sh（机器面），
-  // 也可能是入仓后的 scripts/tide-launch.sh（真源）。别只匹配一个名字。
-  // 2026-12-19 实测教训：Thin shell `launcher.sh` exec 到仓内脚本后，进程命令行
-  // 只剩 `tide-launch.sh`——只匹配 `dispatch/` 前缀会把活泵报成 dead。
+  // 泵的进程名会变：机器面薄壳 launcher.sh、仓内真源 tide-launch.sh、以及并行
+  // 会话起的变体 tide-launch-clean.sh。2026-12-19 实测：只匹配前两个会把正在跑的
+  // `tide-launch-clean.sh` 报成 DEAD——误报比不报更糟（会触发假告警）。
+  // 所以按「tide-launch*.sh 或 launcher*.sh」匹配，覆盖已知全部形态。
   try {
-    return execFileSync("pgrep", ["-f", "(launcher|tide-launch)\\.sh"], { encoding: "utf8" });
+    return execFileSync("pgrep", ["-f", "tide-launch[^ ]*\\.sh|/[a-z-]*launcher[^ ]*\\.sh"], { encoding: "utf8" });
   } catch (e) {
     // pgrep 无匹配时退出码 1（不是错误）；把 stdout 原样交回，空串即「没在跑」。
     if (e?.status === 1) return "";
