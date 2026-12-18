@@ -12,8 +12,8 @@
 # 注册状态：与 yongyi-memory 不同，知库尚未在 capability-domains.json 注册
 # 能力面（12 域无 knowledge 条目）；注册留人裁决。
 schema: product-blueprint/v1
-version: 2
-updated: 2026-12-17
+version: 3
+updated: 2026-12-19
 
 vision: >-
   团队沉淀的知识（ADR、规范、决策记录）不散在仓库角落：可检索、可按岗可见、
@@ -176,7 +176,39 @@ user_stories:
         when: 再次提名
         then: 幂等——指向既有候选，不产生重复页
 
+  - id: us-zk-agent-draft-write
+    title: 舰队产物落知库——agent 以草稿+来源写入，走审核
+    as_a: 智能体（舰队成员）
+    i_want: 用 MCP 工具把本回合产物（日报/异常清单/合同初稿）写成知库草稿页，带来源标识与 status=draft
+    so_that: 产物落在原生文档库（可检索、可审核、可发布），不必依赖外部数据源凭据
+    status: draft
+    roles: [r-agent]
+    domains: []
+    links:
+      changes: []
+    acceptance:
+      - id: A1
+        given: 装了 knowledge MCP 写工具的 harness（工具名 create_knowledge_page）
+        when: "agent 写入一页 {title, body, sourceRef, status: draft}"
+        then: 返回页 id；GET /api/knowledge/pages 可见且 status=draft；未审核前检索默认不返回
+      - id: A2
+        given: 同一来源标识（sourceRef）的页已存在
+        when: 再次写入
+        then: 幂等——更新既有页或返回既有 id，不产生重复页
+      - id: A3
+        given: 写入请求缺 sourceRef
+        when: 调用
+        then: 拒绝并点名缺 source_ref（负例自证：缺来源的产物不许进知库）
+
 history:
+  - version: 3
+    date: 2026-12-19
+    note: >-
+      晨报舰队真机点火暴露的缺口：产物写不出去。舰队 manifest 只能声明
+      wire-build-mcp（数据表写面），而日报/异常/合同初稿是文档物种；且 wire 需
+      Logto 凭据（IdP 502 时不可用），知库写面是平台本地零外部依赖。补
+      us-zk-agent-draft-write：给 knowledge MCP 加 create_knowledge_page
+      （草稿+sourceRef+幂等），舰队改引知库而不是 wire。
   - version: 2
     date: 2026-12-17
     note: >-
