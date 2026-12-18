@@ -97,9 +97,10 @@ test("a *.test.* file outside the lane and outside another lane's directory is a
     // live units — running them per-commit would gate on archived intent.
     ["openspec/", "openspec (change docs + archived fixtures, never unit-run)"],
     // `tmp/` is scratch: verification sessions drop one-off probes and repro
-    // scripts there (e.g. tmp/tide-verify-repro/probes.test.mjs) and they are
-    // never committed as units. Judging them made the gate red on files that no
-    // lane should ever run; a permanent test belongs in a UNIT_DIRS directory.
+    // scripts there and they are never committed as units. Judging them made
+    // the gate red on files that no lane should ever run; a permanent test
+    // belongs in a UNIT_DIRS directory (2026-12-18: the payment-ledger Scenario
+    // probes had been sitting there and were moved into `fd-payments/test/`).
     ["tmp/", "scratch probes / repro scripts (never unit-run, not committed as tests)"],
   ];
   const inSuite = new Set(unitFiles(REPO));
