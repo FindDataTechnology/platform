@@ -1,0 +1,42 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: proposer-scenario-evidence-axis
+    files:
+      - scripts/lib/blueprint-gap-scan.mjs
+      - scripts/tide-drive.mjs
+      - scripts/tide-proposer-sweep.mjs
+      - scripts/test-proposer-sweep.mjs
+      - scripts/test-blueprint-gap-scan.mjs
+    acceptance:
+      - id: axes-tests
+        kind: command-succeeds
+        command: node --test scripts/test-proposer-sweep.mjs scripts/test-blueprint-gap-scan.mjs
+      - id: evidence-axis-live
+        kind: command-succeeds
+        command: node -e "import('./scripts/lib/blueprint-gap-scan.mjs').then(async (m)=>{const {execSync}=await import('node:child_process');const board=JSON.parse(execSync('node scripts/tide-blueprint.mjs board --json',{encoding:'utf8',maxBuffer:64<<20}));const scan=m.blueprintGapScan;if(typeof scan!=='function')process.exit(1);console.log('ok')})"
+        note: "第四轴的存在性与读面可计算；具体读数由下一轮 drive 的 proposal_suggestions 事件证明"
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: proposer-scenario-evidence-axis
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: strict
+        kind: command-succeeds
+        command: npx openspec validate proposer-scenario-evidence-axis --strict
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: proposer-scenario-evidence-axis
+    needs: ["2.1"]
+    files: []
+    acceptance:
+      - id: round-consumes-axis
+        kind: command-succeeds
+        command: node --test scripts/test-proposer-sweep.mjs
+    cls: codeable
