@@ -1441,7 +1441,10 @@ async function main(argv) {
     let gateReadError = null;
     for (const t of tasks.filter((x) => (x.kind ?? "implement") === "implement")) {
       try {
-        gateDetails.set(t.taskId, latestGateEvent(ledger.listTaskEvents(t.taskId)));
+        // 只读 gate/requeue 两类（`latestGateEvent` 的语义边界，见其注释：走到
+        // requeue 即止）。2026-12-19 实测：SELECT * 全读一个 merge 卡的轨迹是
+        // 31MB / 80 行（gate 每行 ~450KB），inspect 逐个 admit 把它拖成每轮分钟级。
+        gateDetails.set(t.taskId, latestGateEvent(ledger.listTaskEvents(t.taskId, { kinds: ["task.gate", "task.requeue"] })));
       } catch (err) {
         gateReadError = err;
         break;
@@ -1472,7 +1475,9 @@ async function main(argv) {
     // unchanged verdict for the same target collapses onto the newest row.
     const newestAdmission = (taskId) => {
       try {
-        const rows = ledger.listTaskEvents(taskId) ?? [];
+        // 只读 task.merge_admission（下方只找这一类，见循环）。同上：全读的代价是
+        // 把整条轨迹（最多 31MB）搬进内存只为看最后几行。
+        const rows = ledger.listTaskEvents(taskId, { kinds: ["task.merge_admission"] }) ?? [];
         for (let i = rows.length - 1; i >= 0; i -= 1) {
           if (rows[i]?.kind === "task.merge_admission") return rows[i].detail ?? null;
         }

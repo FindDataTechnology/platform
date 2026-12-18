@@ -422,7 +422,22 @@ export async function runTideGate({ task, evidence = {}, probes = {} } = {}) {
     if (outside.length === 0) {
       checks.push(check("file-whitelist", "pass", null, { changed }));
     } else if (changeBound) {
-      checks.push(check("file-whitelist", "pass", `${outside.length} path(s) outside derived scope — recorded, not blocking`, { outside }));
+      // 2026-12-19 泵停摆根因（第五层 / 台账膨胀）：这里曾把**全部**越界路径塞进
+      // evidence.outside。实测一个 merge 卡单行 detail 445KB / 5661 条路径，而这条
+      // 检查的判词是「recorded, not blocking」——它不是判据，是备注。后果：该
+      // task 的 80 行事件 = 31MB；`tide admit` 在 inspect 里按 change 逐个读轨迹，
+      // 主线程 100% 停在 sqlite 溢出页读（vdbecolumnFromOverflow → pread）。
+      // 现在 outside 只保留前 20 条具名样本 + outsideTotal 记真实总数：诊断信息
+      // 足够（能看出是哪些目录），体积恒定在 KB 级，且**键名不变**——既有读者
+      // 与测试（test-tide-stories / test-tide-task-fields / tide-gate.test）里
+      // `Array.isArray(evidence.outside)` 与单条样本的 deepEqual 都继续成立。
+      const SAMPLE = 20;
+      checks.push(check(
+        "file-whitelist",
+        "pass",
+        `${outside.length} path(s) outside derived scope — recorded, not blocking`,
+        { outside: outside.slice(0, SAMPLE), outsideTotal: outside.length, outsideTruncated: outside.length > SAMPLE },
+      ));
     } else {
       checks.push(check("file-whitelist", "fail", `files outside whitelist: ${outside.join(", ")}`, { outside }));
     }
