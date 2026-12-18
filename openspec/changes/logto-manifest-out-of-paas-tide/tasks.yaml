@@ -21,10 +21,13 @@ tasks:
     files: []
     priority: 151
     acceptance:
+      # 2026-12-18：原 file-contains 判据对真扫描输出零区分力——真输出是
+      # `scan     ✓ …`（列对齐多空格），expect 归一成单空格必 fail；手写一行
+      # 单空格则恒 pass（在删除前的 d622d602f 上同样 pass）。改判扫描本身：
+      # 真数据对拍 rc=0（本树）/ rc=1 d622d602f（32 条命中，负例自证）。
       - id: snapshot-scan-no-logto-path
-        kind: file-contains
-        target: "openspec/changes/logto-manifest-out-of-paas-tide/notes/snapshot-scan.md"
-        expect: "scan ✓ no forbidden patterns"
+        kind: command-succeeds
+        command: "bash -c 'SNAPSHOT_ALLOW_BRANCH_HEAD=1 SNAPSHOT_SKIP_LINE_CHECK=1 SNAPSHOT_SKIP_LINEAGE_CHECK=1 SNAPSHOT_SKIP_FRESHNESS_CHECK=1 node scripts/make-public-snapshot.mjs --ref HEAD --out dist-opensource/review-check --skip-gitleaks'"
       - id: strict-valid
         kind: command-succeeds
         command: npx openspec validate logto-manifest-out-of-paas-tide --strict
