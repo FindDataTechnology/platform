@@ -671,10 +671,7 @@ export function listTestFiles(root) {
     }
     for (const e of entries) {
       if (e.isDirectory()) {
-        // Prefix form for build outputs: dist-opensource/ is a local snapshot
-        // artifact (untracked, never in CI), same convention as the coverage
-        // gate's startsWith("dist") skip.
-        if (SKIP_DIRS.has(e.name) || e.name.startsWith("dist")) continue;
+        if (SKIP_DIRS.has(e.name)) continue;
         walk(path.join(dir, e.name));
       } else if (e.isFile() && isTestFile(e.name)) {
         out.push(path.join(dir, e.name));
@@ -701,10 +698,6 @@ export function scanRepo({ root = DEFAULT_ROOT, testFiles = null, cache = new Ma
     } catch {
       continue;
     }
-    // workspace-only suites resolve sibling repos that a single-repo checkout
-    // does not carry (same marker unit-shard.mjs reads); their imports are not
-    // orphans, the workspace is just absent.
-    if (/^\s*\/\/\s*workspace-only:/m.test(src.slice(0, 4000))) continue;
     const imports = parseImports(src);
     for (const imp of imports) {
       if (!isRelativeSpec(imp.spec)) continue;

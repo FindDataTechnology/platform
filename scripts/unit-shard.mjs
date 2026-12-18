@@ -86,12 +86,6 @@ export const UNIT_DIRS = [
   // package is consumed by web/, not app/miniapp. Wire it in so a published
   // chat-kit change is gated by its own controller/consumer tests.
   { dir: "packages/chat-kit/test", test: (f) => f.endsWith(".test.mjs") },
-  // notify (memory_notify) landed agent-event-bus/ and notification-channels/
-  // tests beside their modules; nested lib dirs are not matched by the
-  // top-level `lib` predicate, so they sat outside every lane (coverage gate
-  // 2026-12-19). Both measured green before onboarding.
-  { dir: "lib/agent-event-bus", test: (f) => f.endsWith(".test.js") || f.endsWith(".test.mjs") },
-  { dir: "lib/notification-channels", test: (f) => f.endsWith(".test.js") || f.endsWith(".test.mjs") },
   // `server/workbench/` landed with the tide wave workbench (2026-12-06) and
   // sat outside every lane, so the coverage gate flagged index.test.mjs as a
   // file no shard would ever run. Wire the subdirectory in rather than moving

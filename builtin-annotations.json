@@ -1054,18 +1054,6 @@
         "summary": "看有哪些通知在等我处理时用；每条带 ref。"
        }
       }
-     },
-     "memory_notify": {
-      "human": {
-       "en": {
-        "name": "Send a notification or work report",
-        "summary": "Send the owner a typed notice (task.completed/failed, agent.error, knowledge.published, custom); payload work counts also land as a WorkReport."
-       },
-       "zh": {
-        "name": "主动通知 / 上报工作成果",
-        "summary": "向主人发送具名通知（task.completed/failed、agent.error、knowledge.published、custom）；payload 中的工作计数同时记成 WorkReport。"
-       }
-      }
      }
     }
    }
