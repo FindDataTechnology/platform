@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 
 import {
   selectGapsFromEvents,
+  blueprintFileFor,
   createChangeSkeleton,
   createShallowSkeleton,
   createCarrierSkeleton,
@@ -36,6 +37,14 @@ function setupTestRepo() {
 function teardownTestRepo() {
   if (testRepo) rmSync(testRepo, { recursive: true, force: true });
   testRepo = "";
+}
+
+/** Write a minimal blueprint declaring `domains` (the resolver reads uses.domains). */
+function seedBlueprint(root, name, domains = []) {
+  const dir = path.join(root, "product-blueprints");
+  mkdirSync(dir, { recursive: true });
+  const uses = domains.length ? `uses:\n  domains:\n${domains.map((d) => `  - ${d}\n`).join("")}` : "";
+  writeFileSync(path.join(dir, `${name}.yaml`), `schema: product-blueprint/v1\nproduct: ${name}\n${uses}`);
 }
 
 describe("selectGapsFromEvents", () => {
@@ -246,6 +255,7 @@ describe("dryRun：不落盘但报 created（--dry-run 验收读的就是这行�
     const { createShallowSkeleton } = await import("./tide-proposer-sweep.mjs");
     const root = mkdtempSync(path.join(tmpdir(), "dry-"));
     try {
+      seedBlueprint(root, "demo");
       const dry = createShallowSkeleton({ domain: "demo", depthGap: 3, repoRoot: root, dryRun: true });
       assert.strictEqual(dry.created, true);
       assert.strictEqual(existsSync(path.join(root, "openspec", "changes", "deepen-demo")), false, "dry run 不应落盘");
@@ -259,6 +269,9 @@ describe("dryRun：不落盘但报 created（--dry-run 验收读的就是这行�
     const { createCarrierSkeleton } = await import("./tide-proposer-sweep.mjs");
     const root = mkdtempSync(path.join(tmpdir(), "dry2-"));
     try {
+      // blueprintFileFor：carrier 骨架的白名单来自真蓝图文件；空根里没蓝图
+      // 就按新语义不立案（created:false），这里要先种一份 career.yaml。
+      seedBlueprint(root, "career");
       const d = createChangeSkeleton({ domain: "education", repoRoot: root, dryRun: true });
       assert.strictEqual(d.created, true);
       assert.strictEqual(existsSync(d.path), false);
@@ -273,6 +286,7 @@ describe("骨架幂等守卫也认归档同名（proposal 第 2 条：三道骨�
   it("三个 createX 在有归档同名时均 created:false 且不建目录", () => {
     const root = mkdtempSync(path.join(tmpdir(), "guard-"));
     try {
+      seedBlueprint(root, "fresh");
       const arch = (id) => mkdirSync(path.join(root, "openspec", "changes", "archive", `2026-01-01-${id}`), { recursive: true });
       arch("deepen-demo"); arch("add-domain-demo2"); arch("carry-demo3-stories");
       assert.strictEqual(createShallowSkeleton({ domain: "demo", depthGap: 2, repoRoot: root }).created, false);
@@ -385,6 +399,7 @@ describe("selectShallowFromEvents / createShallowSkeleton (depth 路径)", () =>
     const { createShallowSkeleton } = await import("./tide-proposer-sweep.mjs");
     const root = mkdtempSync(path.join(tmpdir(), "deep-"));
     try {
+      seedBlueprint(root, "demo");
       const a = createShallowSkeleton({ domain: "demo", depthGap: 7, repoRoot: root });
       assert.equal(a.created, true);
       const b = createShallowSkeleton({ domain: "demo", depthGap: 7, repoRoot: root });
@@ -400,6 +415,7 @@ describe("deepen 骨架判据必须判对象（command-succeeds 恒 0 ≠ 深度
     const { createShallowSkeleton } = await import("./tide-proposer-sweep.mjs");
     const root = mkdtempSync(path.join(tmpdir(), "deep-crit-"));
     try {
+      seedBlueprint(root, "demo");
       createShallowSkeleton({ domain: "demo", depthGap: 9, repoRoot: root });
       const yamlText = readFileSync(path.join(root, "openspec", "changes", "deepen-demo", "tasks.yaml"), "utf8");
       assert.match(yamlText, /node scripts\/probe-blueprint-depth-gap\.mjs demo 9/);
@@ -431,6 +447,7 @@ describe("carrier 轴（stories-without-carrier，2026-12-15 用户点题）", (
     const { createCarrierSkeleton } = await import("./tide-proposer-sweep.mjs");
     const root = mkdtempSync(path.join(tmpdir(), "car-skel-"));
     try {
+      seedBlueprint(root, "demo"); // carrier 白名单解析需要真蓝图文件
       const a = createCarrierSkeleton({ product: "demo", stories: ["s1"], repoRoot: root });
       assert.equal(a.created, true);
       assert.equal(a.files.filter((f) => existsSync(f)).length, 4);
@@ -521,6 +538,98 @@ describe("evidence 轴（第四发现轴：已挂 change 却缺场景证据，20
       writeFileSync(path.join(root, "scripts", "test-demo-stories.mjs"), "// real anchors from batch1\n");
       createEvidenceSkeleton({ product: "demo", details: [{ storyId: "us-a", missingScenarios: ["A1"] }], repoRoot: root });
       assert.match(readFileSync(path.join(root, "scripts", "test-demo-stories.mjs"), "utf8"), /real anchors from batch1/);
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
+});
+
+// ── fix-proposer-blueprint-path-resolution 1.1 ──────────────────────────────
+// 领域 id ≠ 蓝图文件名：泵把 id 拼成 product-blueprints/<domain>.yaml，白名单里
+// 就是个不存在的文件（实测 deepen-yizuo-platform）。解析优先同名，回退
+// uses.domains 声明者（字典序第一），两者皆无 = 不立案。
+describe("blueprintFileFor：领域 id → 真正声明它的蓝图文件", () => {
+  it("同名文件存在 → 直接用它（正例）", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "bp-same-"));
+    try {
+      seedBlueprint(root, "career", ["commitment-market"]);
+      assert.strictEqual(blueprintFileFor("career", root), "product-blueprints/career.yaml");
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
+
+  it("无同名 → 回退 uses.domains 声明者（bug 形状：yizuo-platform 住在 yizuo.yaml）", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "bp-fallback-"));
+    try {
+      seedBlueprint(root, "yizuo", ["yizuo-platform"]);
+      assert.strictEqual(blueprintFileFor("yizuo-platform", root), "product-blueprints/yizuo.yaml");
+      assert.ok(existsSync(path.join(root, "product-blueprints", "yizuo-platform.yaml")) === false,
+        "前提：同名文件确实不存在，才叫回退");
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
+
+  it("同域两个声明者 → 取文件名字典序第一（稳定，不随 readdir 顺序漂）", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "bp-order-"));
+    try {
+      seedBlueprint(root, "zeta", ["facet"]);
+      seedBlueprint(root, "alpha", ["facet"]);
+      seedBlueprint(root, "mid", ["facet"]);
+      assert.strictEqual(blueprintFileFor("facet", root), "product-blueprints/alpha.yaml");
+      // 负向对照：字典序真的在起作用，不是「碰巧只有一个」
+      assert.strictEqual(blueprintFileFor("zeta", root), "product-blueprints/zeta.yaml");
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
+
+  it("谁都没声明这个域 → null（不立案的判据源）", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "bp-none-"));
+    try {
+      seedBlueprint(root, "ops", []);
+      writeFileSync(path.join(root, "product-blueprints", "broken.yaml"), "uses: [this is: not valid");
+      assert.strictEqual(blueprintFileFor("nowhere", root), null);
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
+
+  it("没有 product-blueprints 目录也不炸 → null", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "bp-nodir-"));
+    try {
+      assert.strictEqual(blueprintFileFor("anything", root), null);
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
+
+  it("真数据钉：泵当前写错的正是这两行", () => {
+    assert.strictEqual(blueprintFileFor("yizuo-platform", realRepoRoot), "product-blueprints/yizuo.yaml");
+    const facet = blueprintFileFor("facet", realRepoRoot);
+    assert.match(facet, /^product-blueprints\/facet-/);
+    assert.ok(existsSync(path.join(realRepoRoot, facet)));
+    assert.strictEqual(existsSync(path.join(realRepoRoot, "product-blueprints", "yizuo-platform.yaml")), false,
+      "前提仍成立：yizuo-platform.yaml 不存在，拼名字的旧写法必然写出幻影白名单");
+  });
+});
+
+describe("deepen 骨架用解析结果作白名单，解析不出就不立案", () => {
+  it("tasks.yaml 的 files 是真文件，不是 product-blueprints/<domain>.yaml", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "bp-skel-"));
+    try {
+      seedBlueprint(root, "yizuo", ["yizuo-platform"]);
+      const r = createShallowSkeleton({ domain: "yizuo-platform", depthGap: 5, repoRoot: root });
+      assert.strictEqual(r.created, true);
+      assert.strictEqual(r.blueprint, "product-blueprints/yizuo.yaml");
+      const text = readFileSync(path.join(root, "openspec", "changes", "deepen-yizuo-platform", "tasks.yaml"), "utf8");
+      assert.match(text, /files:\n      - product-blueprints\/yizuo\.yaml/);
+      assert.doesNotMatch(text, /product-blueprints\/yizuo-platform\.yaml/);
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
+
+  it("解析不出 → created:false 且不落盘（诚实跳过，不造幻影卡）", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "bp-skip-"));
+    try {
+      mkdirSync(path.join(root, "openspec", "changes"), { recursive: true });
+      seedBlueprint(root, "ops", []);
+      const r = createShallowSkeleton({ domain: "ghost-domain", depthGap: 4, repoRoot: root });
+      assert.strictEqual(r.created, false);
+      assert.strictEqual(r.skipped, "no-blueprint-file");
+      assert.strictEqual(r.blueprint, null);
+      assert.strictEqual(existsSync(path.join(root, "openspec", "changes", "deepen-ghost-domain")), false);
+      // 负向对照：同一棵树里能解析出的域照常立案
+      seedBlueprint(root, "real", ["real-domain"]);
+      assert.strictEqual(createShallowSkeleton({ domain: "real-domain", depthGap: 4, repoRoot: root }).created, true);
     } finally { rmSync(root, { recursive: true, force: true }); }
   });
 });

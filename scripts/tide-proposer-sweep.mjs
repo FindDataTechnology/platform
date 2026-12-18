@@ -15,9 +15,10 @@
 // Batch cap also overridable via TIDE_PROPOSER_BATCH (design D2).
 // Exit 0 = no-op (no gaps) or proposals created, 1 = failure
 
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { load as loadYaml } from "js-yaml";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..");
@@ -161,6 +162,57 @@ export function selectEvidenceFromEvents(events, batchSize = 2, isTaken = () => 
   return [];
 }
 
+// ── Pure: domain id → the blueprint file that actually declares it ──────────
+
+/**
+ * Resolve the blueprint file that owns a domain. A domain id is NOT a product
+ * file name: `yizuo-platform` is declared by `yizuo.yaml`, and `facet` by
+ * facet-core/facet-market/tide-dashboard's `uses.domains`. Blindly writing
+ * `product-blueprints/<domain>.yaml` put a nonexistent file on the card's
+ * whitelist (measured 2026-12-18: deepen-yizuo-platform), so the pump resolves
+ * first. Order: same-name file → a `uses.domains` declarer whose FILE NAME is
+ * a prefix of the domain or vice versa (`yizuo` ⊂ `yizuo-platform`; measured
+ * 2026-12-18: agent-rbac.yaml also lists yizuo-platform, but the stories live
+ * in yizuo.yaml — alphabetical-first alone picks the wrong owner) → doc's own
+ * `product:` field match → first declarer in filename order (stable) →
+ * nothing matches → null, and the caller skips.
+ * @param {string} domain - domain or product id (e.g. "yizuo-platform")
+ * @param {string} repoRoot - repository root
+ * @returns {string|null} repo-relative path (e.g. "product-blueprints/yizuo.yaml")
+ */
+export function blueprintFileFor(domain, repoRoot) {
+  const dir = path.join(repoRoot, "product-blueprints");
+  const sameName = `${domain}.yaml`;
+  if (existsSync(path.join(dir, sameName))) return `product-blueprints/${sameName}`;
+  let names;
+  try {
+    names = readdirSync(dir).filter((n) => n.endsWith(".yaml") || n.endsWith(".yml")).sort();
+  } catch {
+    return null; // no product-blueprints dir → nothing declares it
+  }
+  const declarers = [];
+  for (const name of names) {
+    let doc;
+    try {
+      doc = loadYaml(readFileSync(path.join(dir, name), "utf8"));
+    } catch {
+      continue; // unparseable blueprint is not a declarer
+    }
+    const domains = doc?.uses?.domains;
+    const declaresDomain = Array.isArray(domains) && domains.map(String).includes(domain);
+    const ownsProduct = doc?.product != null && String(doc.product) === domain;
+    if (!declaresDomain && !ownsProduct) continue;
+    const stem = name.replace(/\.ya?ml$/, "");
+    // Name affinity: the file whose stem and the domain prefix each other owns
+    // the domain (yizuo ↔ yizuo-platform), ahead of mere declarers like
+    // agent-rbac.yaml whose domains list mentions everything downstream.
+    const affinity = stem.startsWith(domain) || domain.startsWith(stem);
+    declarers.push({ name, affinity, ownsProduct });
+  }
+  const pick = declarers.find((d) => d.affinity) ?? declarers.find((d) => d.ownsProduct) ?? declarers[0];
+  return pick ? `product-blueprints/${pick.name}` : null;
+}
+
 // ── Pure: create change skeleton for a domain ────────────────────────────
 
 /**
@@ -219,11 +271,25 @@ export function createChangeSkeleton({ domain, repoRoot, dryRun = false }) {
 /**
  * Create a depth-expansion change skeleton: deepen `<domain>`'s blueprint with
  * new user stories up to its depth target. Idempotent like the missing-domain
- * skeleton (never resets an in-flight change).
+ * skeleton (never resets an in-flight change). The blueprint is RESOLVED, not
+ * guessed: a domain id is not a file name (`yizuo-platform` lives in
+ * `yizuo.yaml`), and a card whitelisting a nonexistent file is undeliverable
+ * from the moment it is filed. Unresolvable domain → not filed.
+ * @param {Object} opts
+ * @param {string} opts.domain
+ * @param {number} opts.depthGap
+ * @param {string} opts.repoRoot
+ * @param {boolean} [opts.dryRun]
+ * @returns {{path: string, files: string[], created: boolean, blueprint?: string|null, skipped?: string}}
  */
 export function createShallowSkeleton({ domain, depthGap, repoRoot, dryRun = false }) {
   const changeId = `deepen-${domain}`;
   const changeDir = path.join(repoRoot, "openspec", "changes", changeId);
+  const blueprint = blueprintFileFor(domain, repoRoot);
+  if (!blueprint) {
+    // No file declares this domain → filing a card would name a phantom path.
+    return { path: changeDir, files: [], created: false, blueprint: null, skipped: "no-blueprint-file" };
+  }
   const files = [
     path.join(changeDir, ".openspec.yaml"),
     path.join(changeDir, "proposal.md"),
@@ -231,9 +297,9 @@ export function createShallowSkeleton({ domain, depthGap, repoRoot, dryRun = fal
     path.join(changeDir, "tasks.yaml"),
   ];
   if (changeAlreadyFiled(repoRoot, changeId)) {
-    return { path: changeDir, files, created: false };
+    return { path: changeDir, files, created: false, blueprint };
   }
-  if (dryRun) return { path: changeDir, files, created: true };
+  if (dryRun) return { path: changeDir, files, created: true, blueprint };
   mkdirSync(changeDir, { recursive: true });
   writeFileSync(path.join(changeDir, ".openspec.yaml"), "schema: spec-driven\nskip_specs: true\n");
   writeFileSync(
@@ -243,9 +309,9 @@ export function createShallowSkeleton({ domain, depthGap, repoRoot, dryRun = fal
   writeFileSync(path.join(changeDir, "tasks.md"), `# 任务：${changeId}\n\n- [ ] 1.1 为 ${domain} 增补 ${depthGap >= 4 ? 4 : depthGap} 条用户故事\n`);
   writeFileSync(
     path.join(changeDir, "tasks.yaml"),
-    `tasks:\n  - id: "1.1"\n    kind: implement\n    role: tide-implementer\n    change: "${changeId}"\n    files:\n      - product-blueprints/${domain}.yaml\n    acceptance:\n      - id: depth-gap-shrinks\n        kind: command-succeeds\n        command: node scripts/probe-blueprint-depth-gap.mjs ${domain} ${depthGap}\n        note: "探针判对象：该域 depthGap 严格小于立案时的 ${depthGap}（command-succeeds 只看 exit code，不比读数就是假判据）"\n    cls: codeable\n  - id: "2.1"\n    kind: review\n    role: tide-reviewer\n    change: "${changeId}"\n    needs: ["1.1"]\n    files: []\n    acceptance:\n      - id: strict\n        kind: command-succeeds\n        command: npx openspec validate ${changeId} --strict\n    cls: codeable\n`
+    `tasks:\n  - id: "1.1"\n    kind: implement\n    role: tide-implementer\n    change: "${changeId}"\n    files:\n      - ${blueprint}\n    acceptance:\n      - id: depth-gap-shrinks\n        kind: command-succeeds\n        command: node scripts/probe-blueprint-depth-gap.mjs ${domain} ${depthGap}\n        note: "探针判对象：该域 depthGap 严格小于立案时的 ${depthGap}（command-succeeds 只看 exit code，不比读数就是假判据）"\n    cls: codeable\n  - id: "2.1"\n    kind: review\n    role: tide-reviewer\n    change: "${changeId}"\n    needs: ["1.1"]\n    files: []\n    acceptance:\n      - id: strict\n        kind: command-succeeds\n        command: npx openspec validate ${changeId} --strict\n    cls: codeable\n`
   );
-  return { path: changeDir, files, created: true };
+  return { path: changeDir, files, created: true, blueprint };
 }
 
 /**
@@ -257,6 +323,12 @@ export function createShallowSkeleton({ domain, depthGap, repoRoot, dryRun = fal
 export function createCarrierSkeleton({ product, stories, repoRoot, dryRun = false }) {
   const changeId = `carry-${product}-stories`;
   const changeDir = path.join(repoRoot, "openspec", "changes", changeId);
+  // `product` is the doc's own `product:` field, which may differ from the file
+  // name — resolve it so the card never whitelists a phantom path.
+  const blueprint = blueprintFileFor(product, repoRoot);
+  if (!blueprint) {
+    return { path: changeDir, files: [], created: false, blueprint: null, skipped: "no-blueprint-file" };
+  }
   const files = [
     path.join(changeDir, ".openspec.yaml"),
     path.join(changeDir, "proposal.md"),
@@ -447,18 +519,24 @@ export function changeAlreadyFiled(repoRoot, changeId) {
  */
 export function roundPlan(repoRoot, events, batchSize = 2) {
   const filed = (id) => changeAlreadyFiled(repoRoot, id);
+  // Axis priority (2026-12-19): evidence gaps FIRST. The user goal is story
+  // evidence chains (verified 82/359); with depthGaps permanently non-empty
+  // (12 domains), a depth-first order starves the evidence axis forever
+  // (2h/round ⇒ never reaches it). Missing domains stay first (a domain with
+  // no blueprint at all is the largest gap), then evidence, then depth,
+  // then carriers.
   const gaps = selectGapsFromEvents(events, batchSize, (d) => filed(`add-domain-${d}`));
   if (gaps.length > 0) return { axis: "gaps", gaps };
+  // Evidence axis: a product's NEXT evidence batch is a numbered id (evidence
+  // batch 1, 2, …). "Filed" must not block batch N+1 because batch N exists —
+  // only an in-flight change for the SAME number counts, and
+  // createEvidenceSkeleton picks the next free number.
+  const evidence = selectEvidenceFromEvents(events, batchSize, () => false);
+  if (evidence.length > 0) return { axis: "evidence", evidence };
   const shallow = selectShallowFromEvents(events, batchSize, (d) => filed(`deepen-${d}`));
   if (shallow.length > 0) return { axis: "shallow", shallow };
   const carriers = selectCarrierFromEvents(events, batchSize, (p) => filed(`carry-${p}-stories`));
   if (carriers.length > 0) return { axis: "carriers", carriers };
-  // Fourth axis (proposer-scenario-evidence-axis): a product's NEXT evidence
-  // batch is a numbered id (evidence batch 1, 2, …). "Filed" must not block
-  // batch N+1 because batch N exists — only an in-flight change for the SAME
-  // number counts, and createEvidenceSkeleton picks the next free number.
-  const evidence = selectEvidenceFromEvents(events, batchSize, () => false);
-  if (evidence.length > 0) return { axis: "evidence", evidence };
   return { axis: "none" };
 }
 
@@ -562,6 +640,10 @@ async function main() {
     for (const { domain, depthGap } of plan.shallow) {
       const skeleton = createShallowSkeleton({ domain, depthGap, repoRoot: root, dryRun });
       if (!skeleton.created) {
+        if (skeleton.skipped === "no-blueprint-file") {
+          console.log(`proposer-sweep: domain '${domain}' has no blueprint file — skipped`);
+          continue;
+        }
         console.log(`proposer-sweep: deepen change for '${domain}' already exists, skipped`);
         continue;
       }

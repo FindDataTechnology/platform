@@ -2224,13 +2224,15 @@
       "fleets": "Mis equipos",
       "catalog": "Catálogo",
       "domains": "Dominios",
-      "recruitment": "Reclutamiento"
+      "recruitment": "Reclutamiento",
+      "mypacks": "Mis gráficos"
     },
     "account": {
       "menuLabel": "Cuenta",
       "mine": "Mis publicaciones",
       "curate": "Operación de contenido",
-      "settings": "Ajustes"
+      "settings": "Ajustes",
+      "mypacks": "Mis gráficos"
     },
     "langLabel": "Idioma",
     "conversation": {
@@ -5097,7 +5099,9 @@
       "empty": "Aún no hay paneles — pide un gráfico al agente en 壹座 y vincúlalo a una fuente de datos; aparecerá aquí.",
       "loading": "Cargando…",
       "open": "Abrir en 壹座",
-      "stale": "obsoleto"
+      "stale": "obsoleto",
+      "gotoMypacksHint": "Publica paquetes de gráficos en la página de gráficos y gestiónalos aquí",
+      "gotoMypacks": "Ir a mis gráficos"
     },
     "mypacks": {
       "title": "Mis paquetes de gráficos",
@@ -5110,7 +5114,8 @@
       "open": "Abrir",
       "gotoCharts": "Ir a gráficos",
       "sources": "Fuentes: {{sources}}",
-      "sampledAt": "muestreado {{date}}"
+      "sampledAt": "muestreado {{date}}",
+      "needLogin": "Inicia sesión para ver tus paquetes de gráficos"
     }
   },
   "zhiyu": {

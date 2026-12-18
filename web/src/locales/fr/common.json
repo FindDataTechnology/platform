@@ -2224,13 +2224,15 @@
       "fleets": "Mes équipes",
       "catalog": "Catalogue",
       "domains": "Domaines",
-      "recruitment": "Recrutement"
+      "recruitment": "Recrutement",
+      "mypacks": "Mes graphiques"
     },
     "account": {
       "menuLabel": "Compte",
       "mine": "Mes publications",
       "curate": "Gestion de contenu",
-      "settings": "Paramètres"
+      "settings": "Paramètres",
+      "mypacks": "Mes graphiques"
     },
     "langLabel": "Langue",
     "conversation": {
@@ -5097,7 +5099,9 @@
       "empty": "Aucun tableau de bord pour l'instant — demandez un graphique à l'agent dans 壹座 et liez-le à une source de données ; il apparaîtra ici.",
       "loading": "Chargement…",
       "open": "Ouvrir dans 壹座",
-      "stale": "obsolète"
+      "stale": "obsolète",
+      "gotoMypacksHint": "Publiez des packs de graphiques sur la page graphiques, puis gérez-les ici",
+      "gotoMypacks": "Aller à mes graphiques"
     },
     "mypacks": {
       "title": "Mes packs de graphiques",
@@ -5110,7 +5114,8 @@
       "open": "Ouvrir",
       "gotoCharts": "Aller aux graphiques",
       "sources": "Sources : {{sources}}",
-      "sampledAt": "échantillonné {{date}}"
+      "sampledAt": "échantillonné {{date}}",
+      "needLogin": "Connectez-vous pour voir vos packs de graphiques"
     }
   },
   "zhiyu": {

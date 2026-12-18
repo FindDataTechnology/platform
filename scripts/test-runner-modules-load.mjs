@@ -14,7 +14,7 @@
 //   node --test scripts/test-runner-modules-load.mjs
 
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -62,9 +62,15 @@ const hasDeps = existsSync(path.join(REPO_ROOT, "node_modules"));
 
 // Module scope on purpose (see the note above): the imports — and any suites they
 // register — are the runner's root-level work, not this file's test body.
+// workspace-only suites resolve sibling repos a single-repo checkout does not
+// carry (same marker unit-shard.mjs reads); importing them here would fail on
+// the absent sibling, not on our code.
+const WORKSPACE_MARK = /^\s*\/\/\s*workspace-only:/m;
 const linkFailures = [];
 for (const file of files) {
   try {
+    const head = readFileSync(file, "utf8").slice(0, 4000);
+    if (WORKSPACE_MARK.test(head)) continue;
     await import(pathToFileURL(file).href);
   } catch (e) {
     linkFailures.push(`${path.relative(REPO_ROOT, file)}: ${e.message}`);
