@@ -963,6 +963,7 @@ user_stories:
     changes:
     - tide-dispatch-resilience
     - tide-story-evidence-batch3
+    - tide-workbench-ref-lane-bound
   acceptance:
   - id: A1
     given: 一张卡在候选 harness 上全部环境秒死
