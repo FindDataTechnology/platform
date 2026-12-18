@@ -282,6 +282,132 @@ export function createCarrierSkeleton({ product, stories, repoRoot, dryRun = fal
   return { path: changeDir, files, created: true };
 }
 
+export function createEvidenceSkeleton({ product, details, repoRoot }) {
+  const stories = (Array.isArray(details) ? details : [])
+    .filter((d) => d && typeof d.storyId === "string" && Array.isArray(d.missingScenarios) && d.missingScenarios.length > 0)
+    // Deepest stories first; the per-batch scenario cap then spends the batch on
+    // the stories that close the most of the gap.
+    .sort((a, b) => b.missingScenarios.length - a.missingScenarios.length);
+  // One batch stays reviewable: cap scenarios per change, the NEXT batch picks
+  // up the rest on a later proposer round.
+  const MAX_SCENARIOS = 24;
+  const picked = [];
+  let total = 0;
+  for (const d of stories) {
+    if (total >= MAX_SCENARIOS) break;
+    const ids = d.missingScenarios.slice(0, MAX_SCENARIOS - total);
+    picked.push({ storyId: d.storyId, scenarios: ids });
+    total += ids.length;
+  }
+  if (picked.length === 0) return { path: null, files: [], created: false, changeId: null };
+
+  // Batch discipline: while one batch is IN FLIGHT for this product the round
+  // must not stack another (the proposal's idempotency rule); once every batch
+  // is archived the NEXT number is the continuation the proposal asks for.
+  const changesDir = path.join(repoRoot, "openspec", "changes");
+  const archiveDir = path.join(changesDir, "archive");
+  const batchRe = new RegExp(`^${product.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}-story-evidence-batch(\\d+)$`);
+  const readNames = (dir) => { try { return readdirSync(dir); } catch { return []; } };
+  for (const name of readNames(changesDir)) {
+    if (batchRe.test(name)) return { path: null, files: [], created: false, changeId: name }; // in flight → skip
+  }
+  let maxBatch = 0;
+  for (const name of readNames(archiveDir)) {
+    // Archived dirs carry a date prefix (`2026-12-18-<changeId>`).
+    const m = name.replace(/^\d{4}-\d{2}-\d{2}-/, "").match(batchRe);
+    if (m) maxBatch = Math.max(maxBatch, Number(m[1]));
+  }
+  const changeId = `${product}-story-evidence-batch${maxBatch + 1}`;
+
+  const changeDir = path.join(changesDir, changeId);
+  const probeRel = `scripts/test-${product}-stories.mjs`;
+  const probePath = path.join(repoRoot, probeRel);
+  const files = [
+    path.join(changeDir, ".openspec.yaml"),
+    path.join(changeDir, "proposal.md"),
+    path.join(changeDir, "tasks.md"),
+    path.join(changeDir, "tasks.yaml"),
+    path.join(changeDir, "acceptance.yaml"),
+    probePath,
+  ];
+  mkdirSync(changeDir, { recursive: true });
+
+  writeFileSync(path.join(changeDir, ".openspec.yaml"), "schema: spec-driven\nskip_specs: true\n");
+
+  const scenarioCount = total;
+  writeFileSync(
+    path.join(changeDir, "proposal.md"),
+    `# Proposal: ${changeId}\n\n## Why\n\n蓝图 \`${product}\` 有 ${stories.length} 条已挂 change 的故事场景没有证据（第四发现轴 evidenceGaps，2026-12-18）——上一批证据 change 只声明了一部分就归档，剩下的场景永远停在 covered=false。本批接 ${scenarioCount} 个场景：\n\n${picked.map((p) => `- \`${p.storyId}\`：${p.scenarios.join(", ")}`).join("\n")}\n\n## What Changes\n\n1. \`${probeRel}\`：${scenarioCount} 条场景判据（TODO 桩先红，逐条换成真实锚）。\n2. \`openspec/changes/${changeId}/acceptance.yaml\`：${scenarioCount} 条 dotted 声明。\n3. 蓝图 \`${product}\` 的故事双侧登记（links.changes 挂本 change）。\n\n## 判据\n\n- \`node scripts/check-story-acceptance-decl.mjs ${changeId}\` 通过（故事/场景存在且双侧登记）；\n- 下一轮 \`tide-blueprint board\` 中该产品 evidenceGaps 读数下降。\n`
+  );
+
+  writeFileSync(
+    path.join(changeDir, "tasks.md"),
+    `# 任务：${changeId}\n\n- [ ] 1.1 ${product} 的 ${scenarioCount} 个场景探针锚换成真实断言并双侧登记\n`
+  );
+
+  writeFileSync(
+    path.join(changeDir, "tasks.yaml"),
+    `review_verify: combined\ntasks:\n  - id: "1.1"\n    kind: implement\n    role: tide-implementer\n    change: ${changeId}\n    files:\n      - product-blueprints/${product}.yaml\n      - ${probeRel}\n      - openspec/changes/${changeId}/acceptance.yaml\n    acceptance:\n      - id: links-and-decl\n        kind: command-succeeds\n        command: node scripts/check-story-acceptance-decl.mjs ${changeId}\n    cls: codeable\n  - id: "2.1"\n    kind: verify\n    role: tide-verifier\n    change: ${changeId}\n    needs: ["1.1"]\n    files: []\n    acceptance:\n      - id: decl-valid\n        kind: command-succeeds\n        command: node scripts/check-story-acceptance-decl.mjs ${changeId}\n    cls: codeable\n`
+  );
+
+  const decl = picked
+    .flatMap((p) =>
+      p.scenarios.map(
+        (sc) => `  - story: ${p.storyId}\n    scenario: ${sc}\n    kind: command-succeeds\n    target: node ${probeRel} --story ${p.storyId} --scenario ${sc}\n    expect: "pass"`
+      )
+    )
+    .join("\n");
+  writeFileSync(
+    path.join(changeDir, "acceptance.yaml"),
+    `# ${product} 场景证据声明（story-evidence-binding 格式，${scenarioCount} 场景）。\nscenarios:\n${decl}\n`
+  );
+
+  // Probe: append-only. An existing probe (a previous batch's) keeps its real
+  // anchors; the new scenarios simply have no anchor yet, which the probe
+  // reports as `unknown scenario` exit 2 — an honest red, not a fake pass.
+  if (!existsSync(probePath)) {
+    mkdirSync(path.dirname(probePath), { recursive: true });
+    const checks = picked
+      .flatMap((p) =>
+        p.scenarios.map(
+          (sc) => `  "${p.storyId}.${sc}": () => {
+    fail("TODO：这个场景的判据还没有写成断言（证据未成立，不得放绿）");
+  },`
+        )
+      )
+      .join("\n");
+    writeFileSync(
+      probePath,
+      `#!/usr/bin/env node
+// lane-skip: parameterized probe — requires --story/--scenario (bare run is not a unit test)
+// ${product} 故事场景判据（openspec: ${changeId} 起手，后续批次续写）。
+// 每个场景必须是真实锚（文件/命令/结构断言）；TODO 桩一律红。
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const arg = (n) => { const i = process.argv.indexOf(\`--\${n}\`); return i >= 0 ? process.argv[i + 1] : null; };
+const story = arg("story");
+const scenario = arg("scenario");
+if (!story || !scenario) { console.error("usage: node ${probeRel} --story <id> --scenario <id>"); process.exit(0); }
+const fail = (msg) => { console.error(\`fail \${story}.\${scenario}: \${msg}\`); process.exit(1); };
+const read = (p) => readFileSync(path.join(ROOT, p), "utf8");
+void read;
+
+const CHECKS = {
+${checks}
+};
+const check = CHECKS[\`\${story}.\${scenario}\`];
+if (!check) { console.error(\`fail: unknown scenario \${story}.\${scenario}\`); process.exit(2); }
+console.log(\`pass \${story}.\${scenario}: \${check()}\`);
+`
+    );
+  }
+
+  return { path: changeDir, files, created: true, changeId };
+}
+
 // ── Pure: is a change id already filed (live or archived)? ─────────────────
 
 /**
@@ -308,16 +434,16 @@ export function changeAlreadyFiled(repoRoot, changeId) {
 // ── Pure: what does this round act on? (axis + items) ──────────────────────
 
 /**
- * Pick the round's axis and items. Three axes in priority order — missing
- * domains, shallow domains, carrier-less stories — each filtered by
- * changeAlreadyFiled (live OR archived) BEFORE the batch cap, so an archived
+ * Pick the round's axis and items. FOUR axes in priority order — missing
+ * domains, shallow domains, carrier-less stories, evidence gaps — each filtered
+ * by changeAlreadyFiled (live OR archived) BEFORE the batch cap, so an archived
  * namesake can't eat a slot. This wiring is the bug's actual surface: a
  * selector unit test with an injected isTaken stays green even if main() calls
  * the wrong predicate; this function is what main() must call.
  * @param {string} repoRoot
  * @param {Array<{id?: number, kind: string, detail: string}>} events
  * @param {number} batchSize
- * @returns {{axis: "none"|"gaps"|"shallow"|"carriers", gaps?: string[], shallow?: Array<{domain: string, depthGap: number}>, carriers?: Array<{product: string, unlinked: number, stories: string[]}>}}
+ * @returns {{axis: "none"|"gaps"|"shallow"|"carriers"|"evidence", gaps?: string[], shallow?: Array<{domain: string, depthGap: number}>, carriers?: Array<{product: string, unlinked: number, stories: string[]}>, evidence?: Array<{product: string, totalMissingScenarios: number, details: Object[]}>}}
  */
 export function roundPlan(repoRoot, events, batchSize = 2) {
   const filed = (id) => changeAlreadyFiled(repoRoot, id);
@@ -327,6 +453,12 @@ export function roundPlan(repoRoot, events, batchSize = 2) {
   if (shallow.length > 0) return { axis: "shallow", shallow };
   const carriers = selectCarrierFromEvents(events, batchSize, (p) => filed(`carry-${p}-stories`));
   if (carriers.length > 0) return { axis: "carriers", carriers };
+  // Fourth axis (proposer-scenario-evidence-axis): a product's NEXT evidence
+  // batch is a numbered id (evidence batch 1, 2, …). "Filed" must not block
+  // batch N+1 because batch N exists — only an in-flight change for the SAME
+  // number counts, and createEvidenceSkeleton picks the next free number.
+  const evidence = selectEvidenceFromEvents(events, batchSize, () => false);
+  if (evidence.length > 0) return { axis: "evidence", evidence };
   return { axis: "none" };
 }
 
@@ -397,7 +529,19 @@ async function main() {
   const plan = roundPlan(root, events, batchSize);
 
   if (plan.axis === "none") {
-    console.log("proposer-sweep: no pending gaps, shallow domains, or carrier-less stories to process");
+    console.log("proposer-sweep: no pending gaps, shallow domains, carrier-less stories, or evidence gaps to process");
+    process.exit(0);
+  }
+
+  if (plan.axis === "evidence") {
+    const made3 = [];
+    for (const { product, totalMissingScenarios, details } of plan.evidence) {
+      const skeleton = createEvidenceSkeleton({ product, details, repoRoot: root, dryRun });
+      if (!skeleton.created) { console.log(`proposer-sweep: evidence batch for '${product}' already in flight (${skeleton.changeId}), skipped`); continue; }
+      made3.push(product);
+      console.log(`proposer-sweep: created ${skeleton.changeId} (missing=${totalMissingScenarios}) at ${skeleton.path}`);
+    }
+    console.log(`proposer-sweep: ${made3.length} evidence batch(es) created from ${plan.evidence.length} product(s)`);
     process.exit(0);
   }
 
