@@ -10,6 +10,7 @@ SUITES=(
   "3.1-fullstack-bundle/tests/test_prepare_secrets.sh"
   "3.2-upgrade-drill/tests/test_upgrade_drill.sh"
   "5.1-offline-smoke/tests/test_offline_package.sh"
+  "tests/test_suite_coverage.sh"
 )
 
 failed=0

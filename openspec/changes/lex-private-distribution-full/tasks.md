@@ -57,6 +57,15 @@
 - 读数：单测 `suites=10 failed=0 tests=255`；shell `shell_suites=5 failed=0 assertions=49`；跑批器钉测 `shell_assertions=4 failed=0`；strict EXIT=0；compose 双侧 `fab0f7eb5aa9…` 一致。见 `notes/12.1-runner-fail-closed-and-workflow-restore.md`。
 - 环境门任务（0.2/0.3/1.1/1.2/2.1/3.1/3.2/4.1/5.1/5.2）全部保持未勾，如实报 BLOCKED(needs-environment)，解除条件不变。
 
+## 本轮复跑（2026-12-18，波次 backlog-1797570698176-byrxw9，基线 144276ecb）
+
+**代码侧本轮（第 13 轮，套件车道覆盖缺口收口）**：
+
+- **新测试落进车道**：上轮清了跑批器「零收集仍记绿」，但反过来「测试文件不在 SUITES 数组里」仍是盲区——新写的 `tests/test_*.py|sh` 落地即静默不跑，两个跑批器照打绿（与仓级 `scripts/test-unit-shard-coverage.mjs` 盯的是同一类缺口，但本 kit 的 Python/shell 套件不在那条车道）。新增钉测 `tests/test_suite_coverage.sh`：kit 下每个 `test_*.py` / `test_*.sh` 必须出现在对应跑批器的 SUITES，或具名 EXEMPT（仅跑批器自身钉测）；含假 kit 自检两断言（插未登记套件必红、全登记必绿）。钉测自身已进 `run-offline-shell-tests.sh` 的 SUITES，经既有 CI workflow 的 shell suites 步骤自动进车道，无需改 workflow。
+- **红绿对照（真跑）**：对 HEAD 旧 `run-offline-shell-tests.sh`（无本钉测条目）跑新钉测 → `shell_assertions=4 failed=2` EXIT=1（真红，点名 `tests/test_suite_coverage.sh` 缺道）；对新跑批器 → `failed=0` EXIT=0。
+- 读数：单测 `suites=10 failed=0 tests=255`；shell `shell_suites=6 failed=0 assertions=53`（+1 套件 +4 断言）；跑批器钉测 `shell_assertions=4 failed=0`；strict EXIT=0；仓根 compose 与模板 sha256 `fab0f7eb5aa9…` 仍逐字节一致。
+- 环境门任务（0.2/0.3/1.1/1.2/2.1/3.1/3.2/4.1/5.1/5.2）全部保持未勾，如实报 BLOCKED(needs-environment)，阻塞项与解除条件不变。CI 判据仍结构性 no-run（分支未推公开仓）。
+
 ## 复核证据（0.1）
 
 复核记录：`reports/0.1-lineage-gate-review.md`（2026-12-06）。事实源 `law-bench-internal@9969d75`、
