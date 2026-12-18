@@ -519,18 +519,24 @@ export function changeAlreadyFiled(repoRoot, changeId) {
  */
 export function roundPlan(repoRoot, events, batchSize = 2) {
   const filed = (id) => changeAlreadyFiled(repoRoot, id);
+  // Axis priority (2026-12-19): evidence gaps FIRST. The user goal is story
+  // evidence chains (verified 82/359); with depthGaps permanently non-empty
+  // (12 domains), a depth-first order starves the evidence axis forever
+  // (2h/round ⇒ never reaches it). Missing domains stay first (a domain with
+  // no blueprint at all is the largest gap), then evidence, then depth,
+  // then carriers.
   const gaps = selectGapsFromEvents(events, batchSize, (d) => filed(`add-domain-${d}`));
   if (gaps.length > 0) return { axis: "gaps", gaps };
+  // Evidence axis: a product's NEXT evidence batch is a numbered id (evidence
+  // batch 1, 2, …). "Filed" must not block batch N+1 because batch N exists —
+  // only an in-flight change for the SAME number counts, and
+  // createEvidenceSkeleton picks the next free number.
+  const evidence = selectEvidenceFromEvents(events, batchSize, () => false);
+  if (evidence.length > 0) return { axis: "evidence", evidence };
   const shallow = selectShallowFromEvents(events, batchSize, (d) => filed(`deepen-${d}`));
   if (shallow.length > 0) return { axis: "shallow", shallow };
   const carriers = selectCarrierFromEvents(events, batchSize, (p) => filed(`carry-${p}-stories`));
   if (carriers.length > 0) return { axis: "carriers", carriers };
-  // Fourth axis (proposer-scenario-evidence-axis): a product's NEXT evidence
-  // batch is a numbered id (evidence batch 1, 2, …). "Filed" must not block
-  // batch N+1 because batch N exists — only an in-flight change for the SAME
-  // number counts, and createEvidenceSkeleton picks the next free number.
-  const evidence = selectEvidenceFromEvents(events, batchSize, () => false);
-  if (evidence.length > 0) return { axis: "evidence", evidence };
   return { axis: "none" };
 }
 
