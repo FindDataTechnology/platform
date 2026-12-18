@@ -67,9 +67,15 @@ for (const f of SCAN_FILES) {
   if (fs.existsSync(p)) files.push(p);
 }
 
+const WORKSPACE_MARK = /^\s*\/\/\s*workspace-only:/m;
+
 const broken = [];
 for (const file of files) {
   const src = fs.readFileSync(file, "utf8");
+  // Same marker unit-shard.mjs and check-orphan-test-imports.mjs read: a
+  // workspace-only suite resolves sibling repos a single-repo checkout does
+  // not carry, so its imports are absent-by-design, not broken.
+  if (WORKSPACE_MARK.test(src.slice(0, 4000))) continue;
   for (const m of src.matchAll(IMPORT_RE)) {
     const spec = m[1];
     if (!resolves(path.resolve(path.dirname(file), spec))) {
