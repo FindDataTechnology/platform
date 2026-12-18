@@ -15,8 +15,8 @@ tasks:
         note: "新增用例：同名正例、uses.domains 回退负例、解析不出=不立案、同域两文件取字典序第一"
       - id: real-domain-resolves
         kind: command-succeeds
-        command: node -e 'import("./scripts/tide-proposer-sweep.mjs").then(({blueprintFileFor})=>{const r=blueprintFileFor("yizuo-platform",process.cwd());if(r!=="product-blueprints/yizuo.yaml"){console.error("got "+r);process.exit(1)}const f=blueprintFileFor("facet",process.cwd());if(!f||!f.startsWith("product-blueprints/facet-")){console.error("facet got "+f);process.exit(1)}})'
-        note: "真数据：yizuo-platform→yizuo.yaml；facet→facet-core/facet-market 之一（当前泵写出的两个幻影路径的反向对照）"
+        command: node -e 'import("./scripts/tide-proposer-sweep.mjs").then(({blueprintFileFor})=>{const fs=require("node:fs");const r=blueprintFileFor("yizuo-platform",process.cwd());if(r!=="product-blueprints/yizuo.yaml"){console.error("got "+r);process.exit(1)}const f=blueprintFileFor("facet",process.cwd());if(!f||!fs.existsSync(f)){console.error("facet got phantom "+f);process.exit(1)}})'
+        note: "真数据：yizuo-platform→yizuo.yaml（唯一声明者）；facet→解析出的文件必须真实存在（agent-rbac/facet-core/facet-market 都声明了 facet，字典序第一是 agent-rbac——判据判「不是幻影路径」，不是判某个固定文件名）"
     cls: codeable
   - id: "2.1"
     kind: review

@@ -170,10 +170,12 @@ export function selectEvidenceFromEvents(events, batchSize = 2, isTaken = () => 
  * facet-core/facet-market/tide-dashboard's `uses.domains`. Blindly writing
  * `product-blueprints/<domain>.yaml` put a nonexistent file on the card's
  * whitelist (measured 2026-12-18: deepen-yizuo-platform), so the pump resolves
- * first. Same-name file wins; else the first `uses.domains` declarer in
- * filename order (stable); a file whose own `product:` field is the id also
- * counts (that is how carrier/evidence ids arrive — from the doc, not the
- * file name); nothing matches → null, and the caller skips.
+ * first. Order: same-name file → a `uses.domains` declarer whose FILE NAME is
+ * a prefix of the domain or vice versa (`yizuo` ⊂ `yizuo-platform`; measured
+ * 2026-12-18: agent-rbac.yaml also lists yizuo-platform, but the stories live
+ * in yizuo.yaml — alphabetical-first alone picks the wrong owner) → doc's own
+ * `product:` field match → first declarer in filename order (stable) →
+ * nothing matches → null, and the caller skips.
  * @param {string} domain - domain or product id (e.g. "yizuo-platform")
  * @param {string} repoRoot - repository root
  * @returns {string|null} repo-relative path (e.g. "product-blueprints/yizuo.yaml")
@@ -188,6 +190,7 @@ export function blueprintFileFor(domain, repoRoot) {
   } catch {
     return null; // no product-blueprints dir → nothing declares it
   }
+  const declarers = [];
   for (const name of names) {
     let doc;
     try {
@@ -196,14 +199,18 @@ export function blueprintFileFor(domain, repoRoot) {
       continue; // unparseable blueprint is not a declarer
     }
     const domains = doc?.uses?.domains;
-    if (Array.isArray(domains) && domains.map(String).includes(domain)) {
-      return `product-blueprints/${name}`;
-    }
-    if (doc?.product != null && String(doc.product) === domain) {
-      return `product-blueprints/${name}`;
-    }
+    const declaresDomain = Array.isArray(domains) && domains.map(String).includes(domain);
+    const ownsProduct = doc?.product != null && String(doc.product) === domain;
+    if (!declaresDomain && !ownsProduct) continue;
+    const stem = name.replace(/\.ya?ml$/, "");
+    // Name affinity: the file whose stem and the domain prefix each other owns
+    // the domain (yizuo ↔ yizuo-platform), ahead of mere declarers like
+    // agent-rbac.yaml whose domains list mentions everything downstream.
+    const affinity = stem.startsWith(domain) || domain.startsWith(stem);
+    declarers.push({ name, affinity, ownsProduct });
   }
-  return null;
+  const pick = declarers.find((d) => d.affinity) ?? declarers.find((d) => d.ownsProduct) ?? declarers[0];
+  return pick ? `product-blueprints/${pick.name}` : null;
 }
 
 // ── Pure: create change skeleton for a domain ────────────────────────────
