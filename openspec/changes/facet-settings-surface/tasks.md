@@ -23,7 +23,7 @@
 
 ## 5. 收口
 
-- [ ] 5.1 DESIGN.md §8 容器律（split 内容型）+ §4 三态自查 — 验证：窄屏无横向滚动、骨架同形（结构已按 split+Rail/Measure 与 SkeletonList/EmptyState/ErrorState 落地；浏览器窄屏证据待补）。本轮补：PrefsPane 原先无加载态——GET 回来前就渲染可保存空表单，早存会把 priority/models/limits 空值 POST 覆写掉 harness.json 实值（`facet/board-dispatch.js:588` POST 的 body 恒带四字段）；已加 `!prefs` 门：错误态 ErrorState+重试、否则 SkeletonList(2)，biome/design-lint rc=0。浏览器窄屏证据仍待补，故不勾
+- [ ] 5.1 DESIGN.md §8 容器律（split 内容型）+ §4 三态自查 — 验证：窄屏无横向滚动、骨架同形（结构已按 split+Rail/Measure 与 SkeletonList/EmptyState/ErrorState 落地；浏览器窄屏证据待补）。本轮补：PrefsPane 原先无加载态——GET 回来前就渲染可保存空表单，早存会把 priority/models/limits 空值 POST 覆写掉 harness.json 实值（`facet/board-dispatch.js:588` POST 的 body 恒带四字段）；已加 `!prefs` 门：错误态 ErrorState+重试、否则 SkeletonList(2)，biome/design-lint rc=0。另补：ProviderPane 在 whoami 探针未回（`user === undefined`）时把 undefined 折成 false，已登录者会先看到「登录后才能保存」并禁用保存——违背 spec「no pane SHALL claim configured/connected status before identity is known」；已改为 `signedIn: boolean | undefined` + 探针期 SkeletonList(3)，与 pairing/prefs 同门槛。浏览器窄屏证据仍待补，故不勾
 - [x] 5.2 `openspec validate facet-settings-surface --strict` — 验证：通过
 - [ ] 5.3 CI 全绿（facet web build + check-locales + 相关单测）— 验证：公开仓 CI run 绿（本地仅跑受影响的单文件）
 - [x] 5.4 壹座侧断链核查：`FacetMarketConnectPanel` 注释所指 settings page 已存在 — 验证：注释与实现一致（注释「bind code minted on the facet market's settings page」现由 `#/settings/pairing` 兑现；该面板本身不改）
