@@ -242,6 +242,86 @@ function inCollectorScratch(file) {
   return DELIVERY_SCRATCH_PREFIXES.some((p) => file === p || file.startsWith(`${p}/`) || file.startsWith(`${p}-`));
 }
 
+
+// ── 故事豁免派发闸（tide-story-exemption-gate 1.2）───────────────────────────
+// 约束 pattern-change-needs-blueprint-story：`story: none` 是例外不是默认，且
+// `story_exempt_reason` MUST 以下列机器可读前缀之一开头（审计器要读到类别，
+// 不是散文）。派发面此前只是 warn-level，这里改成对「story: none 且理由未合法
+// 归类」的新派发直接拒绝，理由码 `story_exemption_invalid`。
+//
+// 已有在途卡不打断：闸在 wave/台账打开之前判（见 main 里的调用点），拒绝不建
+// wave、不回收、不重注册、不结算任何已有行——在跑/在途的卡原样继续。
+// TIDE_STORY_GATE=0 字节等价关掉本闸：不读 proposal、不打印、流程与原行为一致。
+export const STORY_EXEMPTION_INVALID = "story_exemption_invalid";
+
+export const STORY_EXEMPT_REASON_PREFIXES = Object.freeze([
+  "纯工具/测试基建：",
+  "一次性事故修复：",
+]);
+
+// 规格补记（承载 change：<id>）：... —— 承载 change id 必填，缺 id 只是带前缀的散文。
+const STORY_EXEMPT_SPEC_BACKFILL_RE = /^规格补记（承载 change：[^\s）]+）：/;
+
+/** 豁免理由是否落在约束表格的三类合法枚举里（必须用全角冒号/括号）。 */
+export function isLegalStoryExemptReason(reason) {
+  const text = String(reason ?? "").trim();
+  if (!text) return false;
+  if (STORY_EXEMPT_REASON_PREFIXES.some((prefix) => text.startsWith(prefix))) return true;
+  return STORY_EXEMPT_SPEC_BACKFILL_RE.test(text);
+}
+
+/** 派发面故事闸开关：默认开；TIDE_STORY_GATE=0 回滚（字节等价）。 */
+export function storyGateEnabled(env = process.env) {
+  return !/^(off|0|false|no)$/i.test(String(env?.TIDE_STORY_GATE ?? "").trim());
+}
+
+/**
+ * 纯判定：给定 change 的 proposal 文本（或已解析的 decl）与环境，返回是否允许派发。
+ * 只判「story: none + 理由未合法归类」这一类：声明了故事、或根本没有故事声明的
+ * change 不归本闸管（缺声明是审计的事，不是派发拒绝）。开关关闭时直接放行且不解析。
+ */
+export function storyExemptionDispatchGate({ changeId = null, proposalText = "", decl = null, env = process.env } = {}) {
+  if (!storyGateEnabled(env)) return { ok: true, refused: false, code: null };
+  const parsed = decl ?? parseChangeStoryDeclaration(proposalText);
+  if (!parsed?.storyNone) return { ok: true, refused: false, code: null };
+  const reason = parsed.storyExemptReason ?? null;
+  if (isLegalStoryExemptReason(reason)) return { ok: true, refused: false, code: null };
+  return {
+    ok: false,
+    refused: true,
+    code: STORY_EXEMPTION_INVALID,
+    changeId,
+    reason,
+    message:
+      "story: none 的豁免理由未按约束枚举归类（必须以下列前缀之一开头："
+      + "纯工具/测试基建： / 一次性事故修复： / 规格补记（承载 change：<id>）：）"
+      + `；收到：${reason ? `「${reason}」` : "（缺理由）"}`,
+  };
+}
+
+/**
+ * 对一批 change 读 proposal 并应用派发闸；返回被拒的 gate 结果数组（空 = 放行）。
+ * 只读：不碰台账/工作树。开关关闭时连文件都不读（字节等价回滚）。
+ */
+export function storyGateRefusalsOf({ changes = [], repoRoot = "", fallbackRoot = null, env = process.env } = {}) {
+  if (!storyGateEnabled(env)) return [];
+  const refusals = [];
+  for (const change of changes) {
+    const candidates = [
+      path.join(repoRoot, "openspec", "changes", change, "proposal.md"),
+      ...(fallbackRoot ? [path.join(fallbackRoot, "openspec", "changes", change, "proposal.md")] : []),
+    ];
+    let proposalText = "";
+    for (const file of candidates) {
+      if (!existsSync(file)) continue;
+      try { proposalText = readFileSync(file, "utf8"); break; } catch { /* unreadable: try next */ }
+    }
+    const gate = storyExemptionDispatchGate({ changeId: change, proposalText, env });
+    if (!gate.ok) refusals.push(gate);
+  }
+  return refusals;
+}
+
 /**
  * 解析 `git status --porcelain=v1 -z`。`-z` 是必需的：不带它时 git 会把非 ASCII
  * 路径转义成 `"\346\226\207"` 这类八进制串，白名单比对必然失败（本仓的路径全是
@@ -3392,6 +3472,25 @@ if (changeList.length === 0) {
 }
 const repoRoot = path.resolve(arg("repo", REPO_ROOT));
 const runCwd = path.resolve(arg("cwd", repoRoot));
+// ── 故事豁免派发闸（tide-story-exemption-gate 1.2）───────────────────────────
+// 在 wave/台账被打开（createWave / reclaimAndRegister）之前判：拒绝即 exit 2，
+// 不建 wave、不碰台账任何已有行（已有在途卡不打断）。TIDE_STORY_GATE=0 整段跳过
+// （字节等价回滚：不读 proposal、不打印、不改变后续流程）。
+if (storyGateEnabled(process.env)) {
+  const gatePlanRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const storyRefusals = storyGateRefusalsOf({
+    changes: changeList,
+    repoRoot,
+    fallbackRoot: gatePlanRoot,
+    env: process.env,
+  });
+  if (storyRefusals.length > 0) {
+    for (const gate of storyRefusals) {
+      console.error(`tide-run-backlog: ${gate.changeId}: 拒绝派发 [${gate.code}] — ${gate.message}`);
+    }
+    return 2;
+  }
+}
 // Cross-repo declaration (D3/4.1). Absent = the old single-repo dispatch, byte
 // for byte: no fan-out, no pairId, no pairing verdict.
 let repoSpecs = null;
