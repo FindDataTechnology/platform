@@ -8,6 +8,7 @@
 //   selectShallowFromEvents(events, batchSize, isTaken) → {domain, depthGap}[]
 //   selectCarrierFromEvents(events, batchSize, isTaken) → {product, unlinked, stories}[]
 //   changeAlreadyFiled(repoRoot, changeId) → boolean   (live OR archived namesake)
+//   roundPlan(repoRoot, events, batchSize) → { axis, gaps?|shallow?|carriers? }
 //   createChangeSkeleton({ domain, repoRoot, dryRun }) → { path, files, created }
 //
 // CLI: node scripts/tide-proposer-sweep.mjs [--batch N] [--repo ROOT] [--dry-run]
@@ -304,6 +305,31 @@ export function changeAlreadyFiled(repoRoot, changeId) {
   );
 }
 
+// ── Pure: what does this round act on? (axis + items) ──────────────────────
+
+/**
+ * Pick the round's axis and items. Three axes in priority order — missing
+ * domains, shallow domains, carrier-less stories — each filtered by
+ * changeAlreadyFiled (live OR archived) BEFORE the batch cap, so an archived
+ * namesake can't eat a slot. This wiring is the bug's actual surface: a
+ * selector unit test with an injected isTaken stays green even if main() calls
+ * the wrong predicate; this function is what main() must call.
+ * @param {string} repoRoot
+ * @param {Array<{id?: number, kind: string, detail: string}>} events
+ * @param {number} batchSize
+ * @returns {{axis: "none"|"gaps"|"shallow"|"carriers", gaps?: string[], shallow?: Array<{domain: string, depthGap: number}>, carriers?: Array<{product: string, unlinked: number, stories: string[]}>}}
+ */
+export function roundPlan(repoRoot, events, batchSize = 2) {
+  const filed = (id) => changeAlreadyFiled(repoRoot, id);
+  const gaps = selectGapsFromEvents(events, batchSize, (d) => filed(`add-domain-${d}`));
+  if (gaps.length > 0) return { axis: "gaps", gaps };
+  const shallow = selectShallowFromEvents(events, batchSize, (d) => filed(`deepen-${d}`));
+  if (shallow.length > 0) return { axis: "shallow", shallow };
+  const carriers = selectCarrierFromEvents(events, batchSize, (p) => filed(`carry-${p}-stories`));
+  if (carriers.length > 0) return { axis: "carriers", carriers };
+  return { axis: "none" };
+}
+
 // ── Pure: resolve the round's WIP cap ──────────────────────────────────────
 
 /**
@@ -368,57 +394,28 @@ async function main() {
     // No ledger → no-op, don't block
   }
 
-  const gaps = selectGapsFromEvents(events, batchSize, (domain) =>
-    changeAlreadyFiled(root, `add-domain-${domain}`)
-  );
-  if (gaps.length === 0) {
-    // Depth half (user goal 2026-12-14): with every domain covered, aim the
-    // round at the deepest domains instead of exiting silently.
-    const shallow = selectShallowFromEvents(events, batchSize, (domain) =>
-      changeAlreadyFiled(root, `deepen-${domain}`)
-    );
-    if (shallow.length === 0) {
-      // Third axis (2026-12-15): stories with no carrier change.
-      const carriers = selectCarrierFromEvents(events, batchSize, (product) =>
-        changeAlreadyFiled(root, `carry-${product}-stories`)
-      );
-      if (carriers.length === 0) {
-        // Fourth axis (2026-12-18 proposal): stories that HAVE carriers but
-        // whose scenarios carry no evidence — the previous evidence change
-        // archived after declaring only part of them.
-        const evidence = selectEvidenceFromEvents(events, batchSize, (product) => {
-          try {
-            return readdirSync(path.join(root, "openspec", "changes")).some((d) => d.startsWith(`${product}-story-evidence-batch`));
-          } catch {
-            return false; // no changes dir yet → nothing in flight
-          }
-        });
-        if (evidence.length === 0) {
-          console.log("proposer-sweep: no pending gaps, shallow domains, carrier-less stories, or evidence gaps to process");
-          process.exit(0);
-        }
-        const made3 = [];
-        for (const { product, totalMissingScenarios, details } of evidence) {
-          const skeleton = createEvidenceSkeleton({ product, details, repoRoot: root });
-          if (!skeleton.created) { console.log(`proposer-sweep: evidence batch for '${product}' already in flight (${skeleton.changeId}), skipped`); continue; }
-          made3.push(product);
-          console.log(`proposer-sweep: created ${skeleton.changeId} (missing=${totalMissingScenarios}) at ${skeleton.path}`);
-        }
-        console.log(`proposer-sweep: ${made3.length} evidence batch(es) created from ${evidence.length} product(s)`);
-        process.exit(0);
-      }
-      const made2 = [];
-      for (const { product, unlinked, stories } of carriers) {
-        const skeleton = createCarrierSkeleton({ product, stories, repoRoot: root, dryRun });
-        if (!skeleton.created) { console.log(`proposer-sweep: carrier change for '${product}' already exists, skipped`); continue; }
-        made2.push(product);
-        console.log(`proposer-sweep: created carry-${product}-stories (unlinked=${unlinked}) at ${skeleton.path}`);
-      }
-      console.log(`proposer-sweep: ${made2.length} carrier change(s) created from ${carriers.length} product(s)`);
-      process.exit(0);
+  const plan = roundPlan(root, events, batchSize);
+
+  if (plan.axis === "none") {
+    console.log("proposer-sweep: no pending gaps, shallow domains, or carrier-less stories to process");
+    process.exit(0);
+  }
+
+  if (plan.axis === "carriers") {
+    const made2 = [];
+    for (const { product, unlinked, stories } of plan.carriers) {
+      const skeleton = createCarrierSkeleton({ product, stories, repoRoot: root, dryRun });
+      if (!skeleton.created) { console.log(`proposer-sweep: carrier change for '${product}' already exists, skipped`); continue; }
+      made2.push(product);
+      console.log(`proposer-sweep: created carry-${product}-stories (unlinked=${unlinked}) at ${skeleton.path}`);
     }
+    console.log(`proposer-sweep: ${made2.length} carrier change(s) created from ${plan.carriers.length} product(s)`);
+    process.exit(0);
+  }
+
+  if (plan.axis === "shallow") {
     const made = [];
-    for (const { domain, depthGap } of shallow) {
+    for (const { domain, depthGap } of plan.shallow) {
       const skeleton = createShallowSkeleton({ domain, depthGap, repoRoot: root, dryRun });
       if (!skeleton.created) {
         console.log(`proposer-sweep: deepen change for '${domain}' already exists, skipped`);
@@ -427,12 +424,12 @@ async function main() {
       made.push({ domain, depthGap, path: skeleton.path });
       console.log(`proposer-sweep: created deepen-${domain} (depthGap=${depthGap}) at ${skeleton.path}`);
     }
-    console.log(`proposer-sweep: ${made.length} deepen change(s) created from ${shallow.length} shallow domain(s)`);
+    console.log(`proposer-sweep: ${made.length} deepen change(s) created from ${plan.shallow.length} shallow domain(s)`);
     process.exit(0);
   }
 
   const created = [];
-  for (const domain of gaps) {
+  for (const domain of plan.gaps) {
     const skeleton = createChangeSkeleton({ domain, repoRoot: root, dryRun });
     if (!skeleton.created) {
       console.log(`proposer-sweep: change for domain '${domain}' already exists, skipped`);
@@ -442,7 +439,7 @@ async function main() {
     console.log(`proposer-sweep: created change for domain '${domain}' at ${skeleton.path}`);
   }
 
-  console.log(`proposer-sweep: ${created.length} change(s) created from ${gaps.length} gap(s)`);
+  console.log(`proposer-sweep: ${created.length} change(s) created from ${plan.gaps.length} gap(s)`);
 }
 
 export { main };

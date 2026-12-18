@@ -18,6 +18,7 @@ import {
   createCarrierSkeleton,
   resolveBatchSize,
   changeAlreadyFiled,
+  roundPlan,
 } from "./tide-proposer-sweep.mjs";
 
 const realRepoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -280,6 +281,48 @@ describe("骨架幂等守卫也认归档同名（proposal 第 2 条：三道骨�
       }
       // 负向对照：没有归档同名的域照常立案
       assert.strictEqual(createShallowSkeleton({ domain: "fresh", depthGap: 2, repoRoot: root }).created, true);
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
+});
+
+describe("roundPlan：main() 的轴选择把归档同名挡在批次上限之前（线上那根线）", () => {
+  // The bug's real surface is the wiring in main(), not the selectors: a
+  // selector test with an injected isTaken passes even when main() filters
+  // nothing. roundPlan is what main() calls, so pin it.
+  const ev = (detail) => [{ id: 1, kind: "drive.proposal_suggestions", detail: JSON.stringify(detail) }];
+
+  it("gap 轴：归档同名不吃槽位，批次给到真缺口", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "rp-gap-"));
+    try {
+      mkdirSync(path.join(root, "openspec", "changes", "archive", "2026-12-15-add-domain-old"), { recursive: true });
+      const plan = roundPlan(root, ev({ gaps: ["old", "fresh1", "fresh2"] }), 2);
+      assert.strictEqual(plan.axis, "gaps");
+      assert.deepStrictEqual(plan.gaps, ["fresh1", "fresh2"]);
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
+
+  it("depth 轴：归档里已有的深域被跳过，不会把两个槽位都占满导致空转", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "rp-shallow-"));
+    try {
+      const arch = (id) => mkdirSync(path.join(root, "openspec", "changes", "archive", `2026-12-16-${id}`), { recursive: true });
+      arch("deepen-data-ontology"); arch("deepen-ecommerce");
+      const plan = roundPlan(root, ev({ gaps: [], depthGaps: [
+        { domain: "data-ontology", depthGap: 2 }, { domain: "ecommerce", depthGap: 2 }, { domain: "education", depthGap: 2 },
+      ]}), 2);
+      assert.strictEqual(plan.axis, "shallow");
+      assert.deepStrictEqual(plan.shallow.map((r) => r.domain), ["education"]);
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
+
+  it("三轴全被归档同名覆盖 → axis none（不重建白账）", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "rp-none-"));
+    try {
+      const arch = (id) => mkdirSync(path.join(root, "openspec", "changes", "archive", `2026-01-01-${id}`), { recursive: true });
+      arch("add-domain-a"); arch("deepen-b"); arch("carry-c-stories");
+      const plan = roundPlan(root, ev({
+        gaps: ["a"], depthGaps: [{ domain: "b", depthGap: 5 }], storyGaps: [{ product: "c", unlinked: 3 }],
+      }), 2);
+      assert.strictEqual(plan.axis, "none");
     } finally { rmSync(root, { recursive: true, force: true }); }
   });
 });
