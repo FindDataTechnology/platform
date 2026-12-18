@@ -15,8 +15,8 @@
 - **THEN** manifest 与铸造结果逐字段一致，`validate_manifest.py` 0 错误，en 显示面全覆盖
 
 #### Scenario: 岗位工具面收窄
-- **WHEN** 读 manifest 的 `agents[].resources.mcpTools`
-- **THEN** 三产出岗都声明 wire-build 的草稿写面与读面工具（不含 publish），主编岗声明 reports/decisions 读面与 escalate
+- **WHEN** 读 manifest 的包级 `mcpServers[].allowTools`（平台 pack-projection 按包级引用收窄工具面，`agents[].resources` 只承载人格资源子集，不是工具白名单位）
+- **THEN** wire-build 引用只含草稿写面与读面工具（`wire_artifact_form_create`/`wire_artifact_record_view_create`/`wire_artifact_update`/`wire_artifact_get`/`wire_dataset_schema`），不含 publish；主编的拍板上报走舰队 MCP 的 `decision_escalate_to_owner` 桥（fleet 运行时自带），不要求 wire-build 侧 escalate 工具
 
 ### Requirement: 验收探针 SHALL 对真跑过的舰队打四类真判据
 
