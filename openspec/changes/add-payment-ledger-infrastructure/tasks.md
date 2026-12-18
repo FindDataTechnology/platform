@@ -546,3 +546,49 @@
 - **未勾（环境门，一条判据未被替代）**：6.3 进程级凭据隔离、7.2 真服务+真网关端到端、
   7.3 GitHub CI、8.1 真 Postgres、8.2 网关联调、8.4 独立仓/独立部署——全部 **BLOCKED(needs-environment)**，
   解除条件见各条目原文。本机无 `node_modules`，`biome check` 仍判给 CI。
+
+---
+
+## 22. 本轮复核记录（2026-12-18 第二轮，基线 `791c3e8f6`，macOS / node v26.13.0）
+
+**真缺口：15 条 Scenario 探针在车道外。** `tmp/tide-verify-repro/probes.test.mjs`
+承载 spec 全部 15 条 Scenario 的判点（R1S1…R7S2），却被 `scripts/unit-shard.mjs`
+的 `tmp/` 豁免排除在 `unitFiles()` 之外——本机实测 `unitFiles()` 里 `tmp/` 文件数
+**0**。写了吧、跑过吧、CI 永远不会跑它；下一次改账务语义时这批判据会静默烂掉
+（`tide-repo-discipline` ①「新测试没进车道」的原形）。
+
+- **改动**：`tmp/tide-verify-repro/probes.test.mjs` → `fd-payments/test/scenario-probes.test.mjs`
+  （`fd-payments/test` 已是 `UNIT_DIRS` 项，落进去即自动纳管，无需改车道表）。
+  内容不重写：只改首行注释里的旧路径 + 注明搬家原因。`scripts/test-unit-shard-coverage.mjs`
+  的 `tmp/` 豁免注释里那句「(e.g. tmp/tide-verify-repro/probes.test.mjs)」随之改成过去时，
+  否则白名单注释指着一条已经不存在的文件。
+- **落地判据（机械）**：`unitFiles()` 结果含 `fd-payments/test/scenario-probes.test.mjs`；
+  `declaresLaneSkip` / `declaresWorkspaceOnly` 皆 false；`runnableFiles().files` 含之、
+  `.skipped` 不含——四项本机实测全真。
+- **红绿对照（变异在 `/tmp` 备份+还原，不落工作树）**：
+  - M1 `service.js` 退款腿 `operation:"subtract"` → `"add"` ⇒ `R4S2` 恰红 1 条
+    （`tests 15 / pass 14 / fail 1`）。
+  - M2 `topup.js` 的 `assertIntentMatches` 条件改 `if (false)` ⇒ 支付回调两钉测恰红
+    （`tests 38 / pass 36 / fail 2`，含 scenario-probes 同批）。
+  - 还原后 `diff` 两个源文件与备份逐字节相同（"BOTH IDENTICAL"）。
+- **复跑（本机真实输出）**：
+  - `node --test fd-payments/test/` → `tests 243 / pass 243 / fail 0`（本轮前 228，+15 搬家探针）。
+  - `node --test fd-payments/test/scenario-probes.test.mjs` → `tests 15 / pass 15 / fail 0`。
+  - `node scripts/test-unit-shard-coverage.mjs` → `tests 8 / pass 8 / fail 0`。
+  - `node --test scripts/test-market-revenue-share.mjs scripts/test-platform-billing.mjs` → `26/26`。
+  - `node --test --test-concurrency=1 --test-timeout=60000 tmp/tide-verify-repro/e2e-real-process.mjs`
+    → `pass 1 / fail 0`（真进程；该探针需独立进程壳，仍留 tmp/，不进车道）。
+  - `openspec validate add-payment-ledger-infrastructure --strict` → `is valid`。
+  - `node_modules/.bin/biome check fd-payments/test/scenario-probes.test.mjs scripts/test-unit-shard-coverage.mjs`
+    → `Checked 2 files ... No fixes applied`（`node_modules` 是指向主检出的软链，本机可用；
+    搬家后的探针原本报一条 `noUnusedFunctionParameters`（`topup` 的 `gw` 形参），已删形参而非加下划线遮掩）。
+- **一个与本 change 无关的既有红（如实记，不改它）**：`node scripts/test-public-snapshot-test-parity.mjs`
+  → `6 pass / 1 fail`，失败点是 `scripts/test-yongyi-stories.mjs:55/69` 读 `../fd-memory/README.md`
+  （仓外兄弟）。`git archive HEAD` 的**纯净基线导出**上复跑同红，证明确非本轮引入；
+  按 `subproject-task` / 「不越界」纪律，不在本 change 里改别人的测试。
+- **快照可达性**：`make-public-snapshot.mjs` 的 `EXCLUDE_PATHS` / `EXCLUDE_PREFIXES` /
+  `EXCLUDE_GLOBS` 均无 `fd-payments` 条目，新测试随快照出货，镜像仓分片会真跑它。
+  旧 `tmp/` 探针路径本就不在快照里（车道表把 `tmp/` 当 scratch），搬家不改变快照形状。
+- **未勾（环境门，判据一条未被替代）**：6.3 进程级凭据隔离、7.2 真服务+真网关端到端、
+  7.3 GitHub CI、8.1 真 Postgres、8.2 网关联调、8.4 独立仓/独立部署——全部
+  **BLOCKED(needs-environment)**，解除条件见各条目原文。本轮不改账务语义、不勾任何环境门。

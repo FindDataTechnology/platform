@@ -20,6 +20,7 @@
 ## 4. 偏好 pane
 
 - [x] 4.1 harness.json 偏好卡从 `FleetsView.tsx` 挪入 `SettingsPrefsPane`（同一 `GET/POST /api/harness-prefs`），FleetsView 改深链 — 验证：双向一致（设置面改 ↔ `facet harness` 读）
+- [x] 4.2 偏好保存不再吞掉 UI 未展示的 limits 键（`perHarnessPerHour`/`perPack`，`harnessLimitFor` 读取它们；服务端按 `{...cfg, ...value}` 整块替换 limits，旧 body 只重建 total/perHarness 会静默删除它们）— 验证：`node --test facet/web/src/lib/harnessPrefs.test.mjs` 5/5 通过；同一测试对旧构造（只重建两键）3 红，负例成立
 
 ## 5. 收口
 
