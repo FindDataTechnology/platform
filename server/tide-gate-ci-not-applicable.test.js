@@ -26,9 +26,13 @@ import {
 } from "./tide-gate.js";
 import {
   buildCiNotApplicableProbe,
+  buildGithubCiProbe,
   ciNotApplicableOf,
+  ciWorkflowAbsentOf,
   gitRemoteNamesOf,
+  githubWorkflowNamesOf,
   NO_CI_PREDICATE_REASON,
+  NO_CI_WORKFLOW_REASON,
 } from "./tide-gate-probes.js";
 import { verifierGateEvidenceOf } from "./tide-task-plan.js";
 
@@ -67,6 +71,68 @@ test("gitRemoteNamesOf: a failed git read returns null, never []", () => {
   assert.equal(gitRemoteNamesOf("", { exec: () => "origin\n" }), null);
   assert.deepEqual(gitRemoteNamesOf("/repo", { exec: () => "" }), []);
   assert.deepEqual(gitRemoteNamesOf("/repo", { exec: () => "origin\nupstream\n" }), ["origin", "upstream"]);
+});
+
+// ── the workflow-inventory rule (2026-12-18, logto-manifest-in-infra) ───────
+//
+// fd-infra-deploy has a github remote but its workflows are mirror-to-gitee /
+// substrate-kernel-health — nothing the "CI" filter can ever match, so every
+// deploy-repo card answered ci=unknown forever. The judge does not exist.
+
+test("ciWorkflowAbsentOf: no CI-shaped workflow -> not_applicable with its own reason", () => {
+  assert.deepEqual(
+    ciWorkflowAbsentOf({ workflowNames: ["mirror-to-gitee", "substrate-kernel-health"] }),
+    { status: "not_applicable", reason: NO_CI_WORKFLOW_REASON },
+  );
+});
+
+test("ciWorkflowAbsentOf: a matching workflow (exact or containing) keeps the old path (null)", () => {
+  assert.equal(ciWorkflowAbsentOf({ workflowNames: ["CI", "image-publish"] }), null);
+  assert.equal(ciWorkflowAbsentOf({ workflowNames: ["ci"] }), null); // engine repos ship lowercase
+  assert.equal(ciWorkflowAbsentOf({ workflowNames: ["unit-and-lint-ci"] }), null);
+});
+
+test("ciWorkflowAbsentOf: unreadable inventory (null/not array) is NOT 'no workflow'", () => {
+  assert.equal(ciWorkflowAbsentOf({ workflowNames: null }), null);
+  assert.equal(ciWorkflowAbsentOf({}), null);
+  // An EMPTY list is readable and means no workflows at all — that IS the case.
+  assert.deepEqual(ciWorkflowAbsentOf({ workflowNames: [] }), { status: "not_applicable", reason: NO_CI_WORKFLOW_REASON });
+});
+
+test("githubWorkflowNamesOf: a failed gh read returns null, never []", () => {
+  assert.equal(githubWorkflowNamesOf("o/r", { exec: () => { throw new Error("gh down"); } }), null);
+  assert.equal(githubWorkflowNamesOf(null), null);
+  assert.deepEqual(githubWorkflowNamesOf("o/r", { exec: () => "CI\nimage\n" }), ["CI", "image"]);
+});
+
+test("githubCiProbe: no run + no CI-shaped workflow -> not_applicable, not unknown", async () => {
+  // gh `run list` answers [] and `workflow list` says none are CI-shaped:
+  // the permanent-unknown card becomes a judged not_applicable.
+  const exec = (cmd, args) => {
+    if (cmd !== "gh") throw new Error("unexpected cmd");
+    const a = args.join(" ");
+    if (a.includes("workflow list")) return { stdout: "mirror-to-gitee\nsubstrate-kernel-health\n" };
+    if (a.includes("run list")) return { stdout: "[]" };
+    if (a.includes("commits/")) return { stdout: `${"a".repeat(40)}\n` };
+    throw new Error(`unexpected gh call: ${a}`);
+  };
+  const probe = buildGithubCiProbe({ slug: "o/r", sha: "a".repeat(40), gh: "gh", exec, workflowNamesOf: () => githubWorkflowNamesOf("o/r", { exec }) });
+  const v = await probe();
+  assert.equal(v.status, "not_applicable");
+  assert.equal(v.reason, NO_CI_WORKFLOW_REASON);
+});
+
+test("githubCiProbe: no run but a CI-shaped workflow exists stays unknown (the old path)", async () => {
+  const exec = (cmd, args) => {
+    if (cmd !== "gh") throw new Error("unexpected cmd");
+    const a = args.join(" ");
+    if (a.includes("run list")) return { stdout: "[]" };
+    if (a.includes("commits/")) return { stdout: `${"a".repeat(40)}\n` };
+    throw new Error(`unexpected gh call: ${a}`);
+  };
+  const probe = buildGithubCiProbe({ slug: "o/r", sha: "a".repeat(40), gh: "gh", exec, workflowNamesOf: () => ["CI"] });
+  const v = await probe();
+  assert.equal(v.status, "unknown");
 });
 
 test("buildCiNotApplicableProbe: remote-less -> a real not_applicable probe", async () => {
@@ -212,10 +278,11 @@ test("gateCheckSatisfied: pass | not_applicable satisfy, everything else does no
 // ── 1.2: codeOrigin — the tree that judged ─────────────────────────────────
 
 test("codeOriginOf: source-tree module URLs are source; the bundle is bundle", () => {
-  assert.equal(codeOriginOf("file:///Users/x/repo/server/tide-gate.js"), "source");
-  assert.equal(codeOriginOf("file:///Users/x/repo/server/tide-dispatch.js"), "source");
-  assert.equal(codeOriginOf("file:///Users/x/repo/scripts/tide-run-backlog.mjs"), "source");
-  assert.equal(codeOriginOf("file:///Users/x/pkg/dist/facet.js"), "bundle");
+  // URL literals fed to a PURE classifier — never resolved on this machine.
+  assert.equal(codeOriginOf("file:///Users/x/repo/server/tide-gate.js"), "source"); // absolute-ok: pure classifier fixture
+  assert.equal(codeOriginOf("file:///Users/x/repo/server/tide-dispatch.js"), "source"); // absolute-ok: pure classifier fixture
+  assert.equal(codeOriginOf("file:///Users/x/repo/scripts/tide-run-backlog.mjs"), "source"); // absolute-ok: pure classifier fixture
+  assert.equal(codeOriginOf("file:///Users/x/pkg/dist/facet.js"), "bundle"); // absolute-ok: pure classifier fixture
   assert.equal(codeOriginOf("data:text/javascript;base64,AAAA"), "bundle");
   assert.equal(codeOriginOf(null), "bundle");
   assert.equal(codeOriginOf(""), "bundle");

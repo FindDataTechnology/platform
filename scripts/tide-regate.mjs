@@ -50,7 +50,7 @@ const requireNode = createRequire(import.meta.url);
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { gateProbesOf, githubSlugOfRemote, giteeBaseOf } from "../server/tide-dispatch.js";
-import { buildCiProbe, buildGithubCiProbe } from "../server/tide-gate-probes.js";
+import { buildCiProbe, buildGithubCiProbe, githubWorkflowNamesOf } from "../server/tide-gate-probes.js";
 import { resolveBrowserBaseUrl } from "../server/browser-steps-probe.js";
 import { snapshotRelation, parseSnapshotBaseFromMessage, ciVerdictForRelation, makeGitIsAncestor } from "../server/tide-snapshot-pin.js";
 import { runTideGate } from "../server/tide-gate.js";
@@ -538,7 +538,12 @@ function buildRecomputedCiProbe({ slug, judgedSha, repoLoc }) {
     isAncestor,
     mergeBase: gitMergeBaseOf({ repo: repoLoc }),
   });
-  const upstream = buildGithubCiProbe({ slug, sha: judgedSha, fallbackSha: recompute.baseSha, isAncestor });
+  const upstream = buildGithubCiProbe({
+    slug, sha: judgedSha, fallbackSha: recompute.baseSha, isAncestor,
+    // Same lazy observation as the dispatch path: a repo with no CI-shaped
+    // workflow judges `not_applicable` instead of unknown forever.
+    workflowNamesOf: () => githubWorkflowNamesOf(slug),
+  });
   return {
     probe: recompute.baseRecomputed ? branchPointRecomputingCiProbe({ upstream, recompute }) : upstream,
     recompute,
