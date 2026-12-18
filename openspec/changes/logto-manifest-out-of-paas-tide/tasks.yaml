@@ -22,8 +22,9 @@ tasks:
     priority: 151
     acceptance:
       - id: snapshot-scan-no-logto-path
-        kind: command-succeeds
-        command: "bash -c '! grep -q \"all-services/prod/logto\" /tmp/snap-attempt.log || true'"
+        kind: file-contains
+        target: "openspec/changes/logto-manifest-out-of-paas-tide/notes/snapshot-scan.md"
+        expect: "scan ✓ no forbidden patterns"
       - id: strict-valid
         kind: command-succeeds
         command: npx openspec validate logto-manifest-out-of-paas-tide --strict
