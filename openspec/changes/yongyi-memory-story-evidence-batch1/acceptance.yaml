@@ -1,0 +1,102 @@
+# yongyi-memory 场景证据声明（story-evidence-binding 格式，20 场景）。
+scenarios:
+  - story: us-ym-cross-session
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-yongyi-memory-stories.mjs --story us-ym-cross-session --scenario A1
+    expect: "pass"
+  - story: us-ym-cross-session
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-yongyi-memory-stories.mjs --story us-ym-cross-session --scenario A2
+    expect: "pass"
+  - story: us-ym-handoff
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-yongyi-memory-stories.mjs --story us-ym-handoff --scenario A1
+    expect: "pass"
+  - story: us-ym-handoff
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-yongyi-memory-stories.mjs --story us-ym-handoff --scenario A2
+    expect: "pass"
+  - story: us-ym-agent-private
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-yongyi-memory-stories.mjs --story us-ym-agent-private --scenario A1
+    expect: "pass"
+  - story: us-ym-agent-private
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-yongyi-memory-stories.mjs --story us-ym-agent-private --scenario A2
+    expect: "pass"
+  - story: us-ym-pack-shared
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-yongyi-memory-stories.mjs --story us-ym-pack-shared --scenario A1
+    expect: "pass"
+  - story: us-ym-pack-shared
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-yongyi-memory-stories.mjs --story us-ym-pack-shared --scenario A2
+    expect: "pass"
+  - story: us-ym-temp-share
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-yongyi-memory-stories.mjs --story us-ym-temp-share --scenario A1
+    expect: "pass"
+  - story: us-ym-temp-share
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-yongyi-memory-stories.mjs --story us-ym-temp-share --scenario A2
+    expect: "pass"
+  - story: us-ym-admin-surface
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-yongyi-memory-stories.mjs --story us-ym-admin-surface --scenario A1
+    expect: "pass"
+  - story: us-ym-admin-surface
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-yongyi-memory-stories.mjs --story us-ym-admin-surface --scenario A2
+    expect: "pass"
+  - story: us-ym-temporal-truth
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-yongyi-memory-stories.mjs --story us-ym-temporal-truth --scenario A1
+    expect: "pass"
+  - story: us-ym-temporal-truth
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-yongyi-memory-stories.mjs --story us-ym-temporal-truth --scenario A2
+    expect: "pass"
+  - story: us-ym-links-network
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-yongyi-memory-stories.mjs --story us-ym-links-network --scenario A1
+    expect: "pass"
+  - story: us-ym-links-network
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-yongyi-memory-stories.mjs --story us-ym-links-network --scenario A2
+    expect: "pass"
+  - story: us-ym-recall-quality
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-yongyi-memory-stories.mjs --story us-ym-recall-quality --scenario A1
+    expect: "pass"
+  - story: us-ym-recall-quality
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-yongyi-memory-stories.mjs --story us-ym-recall-quality --scenario A2
+    expect: "pass"
+  - story: us-ym-handoff-closure
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-yongyi-memory-stories.mjs --story us-ym-handoff-closure --scenario A1
+    expect: "pass"
+  - story: us-ym-handoff-closure
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-yongyi-memory-stories.mjs --story us-ym-handoff-closure --scenario A2
+    expect: "pass"

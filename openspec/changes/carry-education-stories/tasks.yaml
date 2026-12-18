@@ -1,0 +1,28 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: "carry-education-stories"
+    harness: claude
+    priority: 2
+    files:
+      - product-blueprints/education.yaml
+    acceptance:
+      - id: carriers-attached
+        kind: command-succeeds
+        command: node scripts/probe-blueprint-carrier-gap.mjs education 12
+        note: "探针判对象：该产品无载体故事数严格小于立案时的 12（蓝图 strict 今天就是绿的，不是判词）"
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: "carry-education-stories"
+    needs: ["1.1"]
+    harness: claude
+    priority: 0
+    files: []
+    acceptance:
+      - id: strict
+        kind: command-succeeds
+        command: npx openspec validate carry-education-stories --strict
+    cls: codeable

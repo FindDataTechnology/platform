@@ -1,0 +1,122 @@
+# tide-dashboard 场景证据声明（story-evidence-binding 格式，24 场景）。
+scenarios:
+  - story: us-local-pack-dashboards
+    scenario: ac-lpd-1
+    kind: command-succeeds
+    target: node scripts/test-tide-dashboard-stories.mjs --story us-local-pack-dashboards --scenario ac-lpd-1
+    expect: "pass"
+  - story: us-local-pack-dashboards
+    scenario: ac-lpd-2
+    kind: command-succeeds
+    target: node scripts/test-tide-dashboard-stories.mjs --story us-local-pack-dashboards --scenario ac-lpd-2
+    expect: "pass"
+  - story: us-local-pack-dashboards
+    scenario: ac-lpd-3
+    kind: command-succeeds
+    target: node scripts/test-tide-dashboard-stories.mjs --story us-local-pack-dashboards --scenario ac-lpd-3
+    expect: "pass"
+  - story: us-local-pack-dashboards
+    scenario: ac-lpd-4
+    kind: command-succeeds
+    target: node scripts/test-tide-dashboard-stories.mjs --story us-local-pack-dashboards --scenario ac-lpd-4
+    expect: "pass"
+  - story: us-agent-activity-timeline
+    scenario: ac-aat-1
+    kind: command-succeeds
+    target: node scripts/test-tide-dashboard-stories.mjs --story us-agent-activity-timeline --scenario ac-aat-1
+    expect: "pass"
+  - story: us-agent-activity-timeline
+    scenario: ac-aat-2
+    kind: command-succeeds
+    target: node scripts/test-tide-dashboard-stories.mjs --story us-agent-activity-timeline --scenario ac-aat-2
+    expect: "pass"
+  - story: us-agent-activity-timeline
+    scenario: ac-aat-3
+    kind: command-succeeds
+    target: node scripts/test-tide-dashboard-stories.mjs --story us-agent-activity-timeline --scenario ac-aat-3
+    expect: "pass"
+  - story: us-human-intervention
+    scenario: ac-hi-1
+    kind: command-succeeds
+    target: node scripts/test-tide-dashboard-stories.mjs --story us-human-intervention --scenario ac-hi-1
+    expect: "pass"
+  - story: us-human-intervention
+    scenario: ac-hi-2
+    kind: command-succeeds
+    target: node scripts/test-tide-dashboard-stories.mjs --story us-human-intervention --scenario ac-hi-2
+    expect: "pass"
+  - story: us-human-intervention
+    scenario: ac-hi-3
+    kind: command-succeeds
+    target: node scripts/test-tide-dashboard-stories.mjs --story us-human-intervention --scenario ac-hi-3
+    expect: "pass"
+  - story: us-board-reads-are-honest
+    scenario: ac-hbr-1
+    kind: command-succeeds
+    target: node scripts/test-tide-dashboard-stories.mjs --story us-board-reads-are-honest --scenario ac-hbr-1
+    expect: "pass"
+  - story: us-board-reads-are-honest
+    scenario: ac-hbr-2
+    kind: command-succeeds
+    target: node scripts/test-tide-dashboard-stories.mjs --story us-board-reads-are-honest --scenario ac-hbr-2
+    expect: "pass"
+  - story: us-board-reads-are-honest
+    scenario: ac-hbr-3
+    kind: command-succeeds
+    target: node scripts/test-tide-dashboard-stories.mjs --story us-board-reads-are-honest --scenario ac-hbr-3
+    expect: "pass"
+  - story: us-board-per-personal-ledger
+    scenario: ac-bpp-1
+    kind: command-succeeds
+    target: node scripts/test-tide-dashboard-stories.mjs --story us-board-per-personal-ledger --scenario ac-bpp-1
+    expect: "pass"
+  - story: us-board-per-personal-ledger
+    scenario: ac-bpp-2
+    kind: command-succeeds
+    target: node scripts/test-tide-dashboard-stories.mjs --story us-board-per-personal-ledger --scenario ac-bpp-2
+    expect: "pass"
+  - story: us-board-per-personal-ledger
+    scenario: ac-bpp-3
+    kind: command-succeeds
+    target: node scripts/test-tide-dashboard-stories.mjs --story us-board-per-personal-ledger --scenario ac-bpp-3
+    expect: "pass"
+  - story: us-many-pack-dashboards
+    scenario: ac-mpd-1
+    kind: command-succeeds
+    target: node scripts/test-tide-dashboard-stories.mjs --story us-many-pack-dashboards --scenario ac-mpd-1
+    expect: "pass"
+  - story: us-many-pack-dashboards
+    scenario: ac-mpd-2
+    kind: command-succeeds
+    target: node scripts/test-tide-dashboard-stories.mjs --story us-many-pack-dashboards --scenario ac-mpd-2
+    expect: "pass"
+  - story: us-many-pack-dashboards
+    scenario: ac-mpd-3
+    kind: command-succeeds
+    target: node scripts/test-tide-dashboard-stories.mjs --story us-many-pack-dashboards --scenario ac-mpd-3
+    expect: "pass"
+  - story: us-board-is-usable
+    scenario: ac-biu-1
+    kind: command-succeeds
+    target: node scripts/test-tide-dashboard-stories.mjs --story us-board-is-usable --scenario ac-biu-1
+    expect: "pass"
+  - story: us-board-is-usable
+    scenario: ac-biu-2
+    kind: command-succeeds
+    target: node scripts/test-tide-dashboard-stories.mjs --story us-board-is-usable --scenario ac-biu-2
+    expect: "pass"
+  - story: us-board-is-usable
+    scenario: ac-biu-3
+    kind: command-succeeds
+    target: node scripts/test-tide-dashboard-stories.mjs --story us-board-is-usable --scenario ac-biu-3
+    expect: "pass"
+  - story: us-human-attention-queue
+    scenario: ac-haq-2
+    kind: command-succeeds
+    target: node scripts/test-tide-dashboard-stories.mjs --story us-human-attention-queue --scenario ac-haq-2
+    expect: "pass"
+  - story: us-human-attention-queue
+    scenario: ac-haq-3
+    kind: command-succeeds
+    target: node scripts/test-tide-dashboard-stories.mjs --story us-human-attention-queue --scenario ac-haq-3
+    expect: "pass"
