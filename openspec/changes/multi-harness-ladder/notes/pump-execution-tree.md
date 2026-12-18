@@ -78,3 +78,33 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/cloud.finddata.tide-disp
   （已入仓的 `scripts/tide-launch.sh` 仍是唯一真源）。
 - 这条接线本身**未入仓**（在 `~/.facet` 与 launchd 里），所以本文档是它的
   唯一记录；改动时同步改这里。
+
+## 2026-12-19 07:08 补记：旧泵被 KeepAlive 复活，已彻底移出
+
+实况：`launchctl bootout` 之后旧服务被 KeepAlive 重新拉起过（实测 pid 19068，
+06:56:29 启动、跑主树旧代码），与 clean 泵 50751 并存 → 双泵派发、旧代码重新接管。
+`bootout` 只是卸载当前会话，plist 还在 `~/Library/LaunchAgents/` 就会在下次
+登录/重启被重新加载。
+
+处置（可恢复）：
+
+```bash
+mkdir -p ~/.facet/dispatch/disabled-plists
+mv ~/Library/LaunchAgents/cloud.finddata.tide-dispatch.plist \
+   ~/.facet/dispatch/disabled-plists/cloud.finddata.tide-dispatch.plist.$(date +%Y%m%d-%H%M%S)
+```
+
+现状：`LaunchAgents` 只剩 `cloud.finddata.tide-dispatch-clean.plist`；
+`launchctl list | grep tide-dispatch` 只有 clean 一条。恢复旧泵时把备份 plist
+mv 回 `LaunchAgents` 再 bootstrap（命令见「回滚」）。
+
+## 长期执行树裁决（2026-12-19，记录在仓）
+
+1. **主树 `~/finddata/paas-tide` 由并行会话自行收敛**：不 reset、不 stash 别人的
+   在途工作；它落后/分叉期间不承担泵的执行面。
+2. **收敛前，`tide-pump-clean` worktree 是泵的唯一执行树**（`REPO=` 指它的
+   `tide-launch-clean.sh` + clean plist）。它跟踪 `gitee/main`，机制面永远最新。
+3. 主树收敛后，把 clean 服务 bootout、备份 plist 放回并 bootstrap 即回到主树
+   （一条命令的事）；**是否切回由人拍板**，不自动切换——避免两套执行面来回抢。
+4. 任何时刻只允许**一个**泵服务在跑：切换前后都看
+   `launchctl list | grep tide-dispatch`，出现两条即双泵事故。
