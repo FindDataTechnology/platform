@@ -371,8 +371,13 @@ export const INTERNAL_BRIDGES = [
     email: "notify-bridge@internal",
     match: (req) =>
       (req.method === "GET" && /^\/api\/notify\/inbox\/[^/]+$/.test(req.path)) ||
-      (req.method === "POST" && /^\/api\/notify\/inbox\/[^/]+\/[^/]+\/act$/.test(req.path)),
-    note: "reads and action-proposals only; owner comes from the child's profile env",
+      (req.method === "POST" && /^\/api\/notify\/inbox\/[^/]+\/[^/]+\/act$/.test(req.path)) ||
+      // memory_notify (memory-plugin-system): the child's own active-send face.
+      // The owner is the same injected identity; the route routes by the
+      // preset and delivers through the wired channels.
+      (req.method === "POST" && /^\/api\/notify\/send\/[^/]+$/.test(req.path)) ||
+      (req.method === "GET" && req.path === "/api/notify/reports"),
+    note: "reads, action-proposals, active send and work-report reads; owner comes from the child's profile env",
   },
   {
     // The handoff MCP child (chatwoot-ai-handoff 4.1): the agent's own出口 for
