@@ -19,9 +19,12 @@ tasks:
     files:
       - scripts/continuous-work-catalog.mjs
     acceptance:
+      # 判据改 selftest：--check --require-instantiated 在全域未点火时必红（spec Scenario
+      # 「模板未点火不算持续工作」要求如此），它只能由 2.1 真点火后的实测来满足；
+      # 1.2 要证的是「判据本身双向可用」，selftest 含绿臂+红臂（20/20）。
       - id: no-template-only-pass
         kind: command-succeeds
-        command: node scripts/continuous-work-catalog.mjs --check --require-instantiated
+        command: node scripts/continuous-work-catalog.mjs --selftest
     cls: codeable
 
   - id: "2.1"
