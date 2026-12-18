@@ -478,7 +478,9 @@ export function buildTideContinuePrompt(card, { round = 2, verdict = null, prior
     `上一轮结束状态: ${verdict?.stopReason ?? "unknown"}`,
     `交付观察: 白名单命中文件 ${files.length} 个${files.length ? `（${files.slice(0, 5).join(", ")}）` : ""}；分支相对基线 ${commits == null ? "未知" : `${commits} 个新提交`}。`,
     deliverableLine(t),
-    "不要重述计划，直接动手把交付物落到工作区；若确实做不动，写 BLOCKED + 解除条件。",
+    t[TASK_FIELDS.deliverable] === "none"
+      ? "不要重述计划，直接落台账判词 + 写 notes/ 证据；若确实做不动，写 BLOCKED + 解除条件。"
+      : "不要重述计划，直接动手把交付物落到工作区；若确实做不动，写 BLOCKED + 解除条件。",
     "",
     "上一轮末尾输出（供接续）:",
     tail,
@@ -491,6 +493,6 @@ export function buildTideContinuePrompt(card, { round = 2, verdict = null, prior
 
 function deliverableLine(t) {
   return t[TASK_FIELDS.deliverable] === "none"
-    ? "本任务不需要文件交付（问答类）：把上一轮没有给出的结论与证据补齐。"
+    ? "本任务不需要文件交付（问答类）：把上一轮没有给出的结论与证据补齐；交付=先落台账判词（review-state / tide-regate），再写 notes/。"
     : `只允许改这些文件: ${t[TASK_FIELDS.fileWhitelist].join(", ")}`;
 }

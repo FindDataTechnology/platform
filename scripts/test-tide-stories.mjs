@@ -7,6 +7,7 @@ import os from "node:os";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { PgSyncDatabase } from "../lib/pg-sync.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const arg = (n) => { const i = process.argv.indexOf(`--${n}`); return i >= 0 ? process.argv[i + 1] : null; };
@@ -33,7 +34,23 @@ const run = (args, opts = {}) => {
   });
   return { code: r.status ?? 1, out: String(r.stdout ?? "") };
 };
+const PG_URL = process.env.DAAS_DATABASE_URL || process.env.FD_OPEN_DATA_MCP_DATABASE_URL || process.env.PG_DATABASE_URL || null;
+let probePg = null;
+const probeDb = () => {
+  if (!probePg) probePg = new PgSyncDatabase(PG_URL);
+  return probePg;
+};
+const sqlExec = (q) => {
+  if (PG_URL) { probeDb().prepare(q).run(); return { status: 0 }; }
+  return spawnSync("sqlite3", [process.env.TIDE_DB || path.join(os.homedir(), ".facet", "tide.db"), q], { encoding: "utf8" });
+};
 const sqlOne = (q) => {
+  if (PG_URL) {
+    const row = probeDb().prepare(q).get();
+    if (!row) return "";
+    const value = Object.values(row)[0];
+    return value == null ? "" : String(value);
+  }
   try {
     return execFileSync("sqlite3", ["-cmd", ".timeout 5000", process.env.TIDE_DB || path.join(os.homedir(), ".facet", "tide.db"), q], { encoding: "utf8", timeout: 20_000 }).trim();
   } catch { return ""; }
@@ -223,9 +240,9 @@ const CHECKS = {
     // cancel→cancelled 且事件带理由；requeue→回非终态且无遗留 active claim。
     // 用合成卡（test-lifecycle 前缀）真写台账，避免动真在跑的卡。
     const id = `bl-probe-lifecycle-${Date.now()}`;
-    const db = process.env.TIDE_DB || path.join(os.homedir(), ".facet", "tide.db");
     const now = Date.now();
-    const ins = spawnSync("sqlite3", [db, `INSERT INTO task_ledger (task_id, wave_id, change_id, status, repo, base_sha, branch, file_whitelist, acceptance, deliverable, attempt, priority, card, kind, needs, created_at, updated_at) VALUES ('${id}','probe-wave','probe-change','queued','${ROOT}','probe','probe','[]','[]','{}',0,0,'{}','implement','[]',${now},${now})`], { encoding: "utf8" });
+    const waveId = sqlOne("SELECT wave_id FROM wave_ledger LIMIT 1") || "probe-wave";
+    const ins = sqlExec(`INSERT INTO task_ledger (task_id, wave_id, change_id, status, repo, base_sha, branch, file_whitelist, acceptance, deliverable, attempt, priority, card, kind, needs, created_at, updated_at) VALUES ('${id}','${waveId}','probe-change','queued','${ROOT}','probe','probe','[]','[]','{}',0,0,'{}','implement','[]',${now},${now})`);
     if (ins.status !== 0) fail(`合成卡插入失败：${String(ins.stderr ?? "").slice(0, 150)}`);
     const rc = run(["cancel", id]);
     if (rc.code !== 0) fail(`cancel exit=${rc.code}`);
@@ -239,7 +256,7 @@ const CHECKS = {
     if (rq.code !== 0) fail(`requeue exit=${rq.code}`);
     const st2 = sqlOne(`SELECT status FROM task_ledger WHERE task_id='${id}'`);
     if (!["queued", "ready"].includes(st2)) fail(`requeue 后 status=${st2}（应回非终态）`);
-    spawnSync("sqlite3", [db, `DELETE FROM task_ledger WHERE task_id='${id}'`], { encoding: "utf8" });
+    sqlExec(`DELETE FROM task_ledger WHERE task_id='${id}'`);
     return `cancel→cancelled(带事件、无遗留 claim)→requeue→${st2}`;
   },
   "us-tide-card-lifecycle-intervention.A2": () => {
@@ -267,7 +284,7 @@ const CHECKS = {
     const d = JSON.parse(out);
     if (d.same) fail(`两个 change 得到同一 slug：${d.a}`);
     if (d.truncated) fail(`slug 仍被截到 ≤14 字符：${d.a}`);
-    const commit = _grep("打结的 14 字符\\.\\.\\. 两个 \(legacy\\) 与落点互查后再),|legacySlug", ["scripts/tide-drive.mjs"]);
+    const commit = _grep("legacySlug|legacyAmbiguous", ["scripts/tide-drive.mjs"]);
     if (!commit) fail("slug 生成 + legacy 复用守卫的落点不在");
     return `laneSlug 区分同前缀 change（${d.a} ≠ ${d.b}）且 legacy 守卫在`;
   },

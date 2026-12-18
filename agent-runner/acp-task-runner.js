@@ -28,7 +28,9 @@ import { createSessionSupervisor } from "../packages/facet-kernel/src/session-su
 function adapterSupervisor(adapter, { seed = null } = {}) {
   const caps = adapter.capabilities?.() ?? {};
   const facade = {
-    async turn(text, opts = {}) { return adapter.turn(opts.sessionId, text, { cwd: opts.cwd, onDelta: opts.onDelta, onPulse: opts.onPulse, onEvent: opts.onEvent }); },
+    // D3: the supervisor below owns this turn's clocks — disable the adapter's
+    // so a stall could not be settled twice by two different judges.
+    async turn(text, opts = {}) { return adapter.turn(opts.sessionId, text, { cwd: opts.cwd, onDelta: opts.onDelta, onPulse: opts.onPulse, onEvent: opts.onEvent, stallMs: 0, hardCapMs: 0 }); },
     async cancel(id) { return adapter.cancelTurn ? adapter.cancelTurn(id) : adapter.request?.("session/cancel", { sessionId: id }); },
     status: () => ({ started: adapter.ready !== false, ready: adapter.ready !== false, pid: adapter.pid?.() ?? null, activeTurns: 0 }),
     capabilities: () => ({ name: adapter.name, caps, control: { cancel: Boolean(adapter.cancelTurn) || caps.cancel === true, resume: caps.resume === true, reset: caps.reset === true } }),
