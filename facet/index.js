@@ -244,6 +244,14 @@ app.get("/api/auth/me", (req, res) => {
   });
 });
 
+// MyPacks read face (openspec: add-facet-pack-dashboard-ia 1.1): GET
+// /api/mypacks is mounted BEFORE the 501 stubs below so authenticated reads
+// get the read-only projection; non-GET still falls through to the stub.
+// HEAD is claimed by the stub FIRST (R1 in mypacks-routes.js): HEAD is not a
+// 200 read and must not hit the read face.
+app.head("/api/mypacks", rejectUnauthenticatedSoft);
+registerMypacksRoutes(app, { resolveUser });
+
 // Cell-side install surface: subscribing records at the market (works here),
 // but materializing into a cell is a 壹座 surface by design (browser-mediated
 // install, D8). The SPA dialog surfaces this message verbatim.
@@ -467,7 +475,6 @@ registerPackDashboardRoutes(app, { getInstalledPack: (packId) => db.getInstalled
 
 // My chart packs (add-facet-pack-dashboard-ia): the "我的" dashboard lists the
 // packs this owner published; read-only, owner-scoped through resolveUser.
-registerMypacksRoutes(app, { resolveUser });
 
 // Mobile work mode (openspec: facet-mobile-dispatch): the phone's dispatch,
 // AG-UI stream proxy, owner-only inbox and answer lane. Same app-token identity

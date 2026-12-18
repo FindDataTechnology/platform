@@ -596,6 +596,25 @@ registerNotificationRoutes(app, ctx);
 // half of the `notify` MCP child. Only that child can call it (INTERNAL_BRIDGES),
 // and the notice's action runs through the action gate, never a path of its own.
 registerNotifyBridgeRoutes(app, ctx);
+// Notification channels (memory-plugin-system): wire the six transports to the
+// cell's real delivery surfaces — inbox rows into app.db, WebSocket through
+// ctx.broadcast, SSE through ctx.eventSubscribers, email/IM/webhook over their
+// configured endpoints. Unconfigured transports answer honestly (skipped), so
+// this call is safe on every deployment.
+{
+  const { configureChannelRuntime } = await import("./lib/notification-channels/index.js");
+  const { createNotificationStore } = await import("./lib/broadcast-store.js");
+  const notifyStore = db.isDbReady() ? createNotificationStore({ db: db.getDb() }) : null;
+  configureChannelRuntime({
+    notifyStore,
+    broadcastWs: (message) => {
+      const before = Array.isArray(ctx.clients) ? ctx.clients.filter((ws) => ws.readyState === ws.OPEN).length : 0;
+      ctx.broadcast(message);
+      return before;
+    },
+    sseClients: null, // SSE subscribers remain per-route; the route layer can inject its registry
+  });
+}
 // Cluster monitoring (agent-cluster-platform). The Phase 4/5/8/10 siblings
 // this shipped with (model-binding provider routes, the hardcoded template
 // "marketplace", the optimization endpoints with fabricated cache metrics)

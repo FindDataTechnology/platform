@@ -58,6 +58,12 @@ import { planRevives } from "./lib/revive-failed.mjs";
 import { compareSchedule, launchOrderOf, validatePlan } from "../lib/schedule-shadow.mjs";
 import { planLegacySupersede } from "./tide-inspect.mjs";
 import { classifyOpenTasks } from "./tide-task-classify.mjs";
+import {
+  configureWaveLedgerDb, getWaveLedger, listWaves, listTaskLedger,
+} from "../lib/wave-ledger.js";
+import {
+  projectCardPool, buildTasksFromPool, getBatchRules,
+} from "../lib/task-pool.mjs";
 import { buildBoard } from "./tide-blueprint.mjs";
 import { readChangeApproval, approvalSkipReason } from "../lib/change-approval.js";
 import { harnessHealthOf, preferHarness, busyTimeoutRateFromEnv } from "../lib/harness-health.js";
@@ -80,6 +86,8 @@ const asJson = has("json");
 const stewardMode = has("steward");
 const reworkMode = has("rework");
 const firstDispatchMode = has("first-dispatch");
+const poolSyncMode = has("pool-sync");
+const shadowMode = has("shadow") || (process.env.TIDE_TASK_POOL === "shadow");
 const limit = Math.max(0, Number(val("limit", "6")));
 // ── Lane-count institution (user 12-12 22:20: 「有设置 lane 数量的制度吗」) ──
 // Until now the plane had a CEILING (maxLive) and a per-round cap but no
@@ -1910,7 +1918,132 @@ export async function emitProposalSuggestions({
   };
 }
 
+
+// ── Pool sync (tide-task-pool 1.2): project ledger cards → task_queue ────────
+// `readOnly` (shadow mode): no writes — projection only, for the dual-run
+// compare. Uses sqlite3 CLI like the rest of drive's write face.
+async function syncTaskPool({ readOnly = null, quiet = false } = {}) {
+  const write = readOnly === null ? !dryRun : !readOnly;
+
+  configureWaveLedgerDb(DB);
+
+  const waves = listWaves({});
+  let targetWaveId = null;
+  for (const wid of waves) {
+    const w = getWaveLedger(wid);
+    if (w && w.status === "open") { targetWaveId = wid; break; }
+  }
+  if (!targetWaveId && waves.length > 0) targetWaveId = waves[0];
+  if (!targetWaveId) {
+    if (!quiet) {
+      if (asJson) console.log(JSON.stringify({ wave: null, tasks: [], blocked: [], slots: { ceiling: 0, reserved: 0, active: 0, freeToPool: 0, freeToOffer: 0 } }, null, 2));
+      else console.log("tide drive (pool-sync): no open wave");
+    }
+    return { wave: null, rows: [], blocked: [], slots: { ceiling: 0, reserved: 0, active: 0, freeToPool: 0, freeToOffer: 0 } };
+  }
+
+  const wave = getWaveLedger(targetWaveId);
+  const tasks = listTaskLedger(targetWaveId);
+
+  const needsStatus = {};
+  for (const t of tasks) {
+    if (t.status === "done") needsStatus[t.taskId] = "done";
+  }
+
+  const cardPool = projectCardPool(tasks, { needsStatus });
+  const builtTasks = buildTasksFromPool(cardPool, { batchRules: getBatchRules() });
+
+  if (write) {
+    const now = Date.now();
+    // The queue table lives in the same ledger DB; ensure it exists before the
+    // first upsert — a missing table would otherwise fail silently (stdio ignore).
+    execFileSync("sqlite3", ["-cmd", ".timeout 5000", DB, `
+      CREATE TABLE IF NOT EXISTS task_queue (
+        task_id TEXT PRIMARY KEY,
+        batch_task_id TEXT,
+        card_ids TEXT NOT NULL,
+        role_family TEXT NOT NULL,
+        change_id TEXT NOT NULL,
+        priority INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        status TEXT NOT NULL DEFAULT 'queued',
+        updated_at INTEGER NOT NULL
+      );
+    `], { stdio: ["ignore", "ignore", "inherit"] });
+    for (const task of builtTasks) {
+      const cardIdsJson = JSON.stringify(task.cardIds);
+      execFileSync("sqlite3", ["-cmd", ".timeout 5000", DB, `
+        INSERT OR REPLACE INTO task_queue (task_id, batch_task_id, card_ids, role_family, change_id, priority, created_at, status, updated_at)
+        VALUES ('${task.taskId}', '${task.taskId}', '${cardIdsJson.replace(/'/g, "''")}', '${task.roleFamily}', '${task.changeId}', ${task.priority}, ${task.createdAt}, 'queued', ${now});
+      `], { stdio: "ignore" });
+    }
+    // Mark stale queue entries as done. An EMPTY pool must drain every 'queued'
+    // row too — `NOT IN ('')` matches all rows (task ids are never ''), and
+    // skipping here leaves dead 'queued' rows the slot runner would pick up as
+    // zero-work tasks (spec 空转负例; pinned red→green by test ⑬).
+    const currentTaskIds = builtTasks.map((t) => t.taskId).join("','");
+    execFileSync("sqlite3", ["-cmd", ".timeout 5000", DB, `
+      UPDATE task_queue SET status='done', updated_at=${now} WHERE status='queued' AND task_id NOT IN ('${currentTaskIds}');
+    `], { stdio: "ignore" });
+  }
+
+  const rows = builtTasks.sort((a, b) => {
+    const pa = a.priority ?? 0;
+    const pb = b.priority ?? 0;
+    if (pb !== pa) return pb - pa;
+    const ca = a.createdAt ?? 0;
+    const cb = b.createdAt ?? 0;
+    if (ca !== cb) return ca - cb;
+    return String(a.taskId ?? "").localeCompare(String(b.taskId ?? ""));
+  });
+
+  const ceiling = wave.wipLimit ? Number(wave.wipLimit) : (wave.capacity ?? 0) * 2;
+  const reserved = rows.filter((t) => t.status === "running" || t.status === "leased").length;
+  const freeToPool = Math.max(0, ceiling - rows.length);
+  const freeToOffer = Math.max(0, (wave.capacity ?? 0) - reserved);
+
+  const poolFace = {
+    wave: { waveId: wave.waveId, capacity: wave.capacity, wipLimit: wave.wipLimit, status: wave.status },
+    rows: rows.map((r) => ({
+      taskId: r.taskId,
+      changeId: r.changeId,
+      status: r.status,
+      priority: r.priority,
+      kind: r.kind,
+      role: r.roleFamily,
+      createdAt: r.createdAt,
+    })),
+    blocked: [],
+    slots: { ceiling, reserved, active: rows.length, freeToPool, freeToOffer },
+  };
+
+  if (!quiet) {
+    if (asJson) {
+      console.log(JSON.stringify(poolFace, null, 2));
+    } else {
+      console.log(`tide drive (pool-sync): wave=${wave.waveId} queue=${rows.length} blocked=0 freeToPool=${freeToPool} freeToOffer=${freeToOffer}`);
+    }
+  }
+
+  return poolFace;
+}
+
 export async function main() {
+  // Pool sync mode is independent and runs first (tide-task-pool 1.2).
+  if (poolSyncMode) {
+    if (!existsSync(DB)) { console.error(`tide drive: ledger missing at ${DB}`); return 2; }
+    await syncTaskPool();
+    return 0;
+  }
+  // TIDE_TASK_POOL=on: the plan round degrades to pool sync (drive's plan round
+  // replaced by the pool projection). Applies to normal (non-steward/rework/
+  // first-dispatch) rounds.
+  const poolModeOn = process.env.TIDE_TASK_POOL === "on";
+  if (poolModeOn && !stewardMode && !reworkMode && !firstDispatchMode) {
+    if (!existsSync(DB)) { console.error(`tide drive: ledger missing at ${DB}`); return 2; }
+    await syncTaskPool();
+    return 0;
+  }
   if (!existsSync(DB)) { console.error(`tide drive: ledger missing at ${DB}`); return 2; }
   const orphans = dryRun ? [] : reclaimOrphans({});
   if (orphans.length) console.log(`tide drive: 回收 ${orphans.length} 张孤儿 running 卡（runner 已死、会话槽已泄漏）：${orphans.join(", ")}`);
@@ -2553,6 +2686,24 @@ export async function main() {
       const line = `tide drive: schedule shadow — agreement ${(ev.comparison.agreementRate * 100).toFixed(0)}% (agree ${ev.comparison.agree}, disagree ${ev.comparison.disagree.length})`;
       if (asJson) console.error(dryRun ? `${line} [dry-run]` : line);
       else console.log(dryRun ? `${line} [dry-run]` : line);
+    }
+  }
+
+  // ── Shadow mode compare (tide-task-pool 1.2): dual-run ──────────────────
+  // The legacy plan is compared against the pool projection READ-ONLY. The
+  // pool side never writes; this is the 24h dual-run switch (design §D5).
+  if (shadowMode && !stewardMode && !reworkMode && !firstDispatchMode) {
+    try {
+      const poolFace = await syncTaskPool({ readOnly: true, quiet: true });
+      const legacyChanges = new Set(planned.map((p) => p.changeId));
+      const poolChanges = new Set((poolFace?.rows ?? []).map((r) => r.changeId));
+      const newPoolOnly = [...poolChanges].filter((c) => !legacyChanges.has(c));
+      (asJson ? console.error : console.log)(
+        `tide drive (shadow): legacy=${planned.length} lane(s) across ${legacyChanges.size} change(s) | pool=${poolFace?.rows?.length ?? 0} task(s) across ${poolChanges.size} change(s)`
+        + (newPoolOnly.length ? ` | pool-only: ${newPoolOnly.join(", ")}` : ""),
+      );
+    } catch (e) {
+      console.error(`tide drive (shadow): pool projection failed (legacy still ran): ${e.message}`);
     }
   }
 

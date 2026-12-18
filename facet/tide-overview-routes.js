@@ -23,6 +23,8 @@ import { buildBoard } from "../scripts/tide-blueprint.mjs";
 // Role-preference plane (user 2026-12-13:「tide 的系统配置其实就是 pack 的配置，
 // 也应该能让人看到和管理」): the same writable face the dispatcher reads.
 import { readRolePrefs, applyRolePrefUpdate } from "./role-prefs.js";
+// Pool policy plane (tide-task-pool 1.4): the same config the pool builder hot-reads.
+import { readPoolPolicy, applyPoolPolicyUpdate } from "../lib/task-pool.mjs";
 
 const require = createRequire(import.meta.url);
 
@@ -544,6 +546,38 @@ export function registerTideOverviewRoutes(app, {
       model: req.body?.model ?? null,
       file: rolePrefsFile,
       available: availableHarnesses,
+    });
+    res.status(out.ok ? 200 : 400).json(out);
+  });
+
+  // ── 任务池配置：批化规则 + 槽位策略（tide-task-pool 1.4）─────────────────────
+  // GET = 当前 pool-policy（缺文件=内置默认，不 5xx）；PUT = 改一项，写时校验。
+  // 与 role-prefs 同一安全线：写面只在 local 模式开放，托管看板只读。
+  const poolPolicyFile = process.env.FACET_POOL_POLICY || null;
+  app.options("/api/tide/pool-policy", (_req, res) => { corsRead(res); res.sendStatus(204); });
+  app.get("/api/tide/pool-policy", (req, res) => {
+    if (!authFail(req, res)) return;
+    res.setHeader("Cache-Control", "no-store");
+    res.status(200).json(readPoolPolicy({ file: poolPolicyFile, env: process.env }));
+  });
+  app.put("/api/tide/pool-policy", (req, res) => {
+    if (!req.body || typeof req.body !== "object") {
+      res.status(400).json({ ok: false, code: "body_required", error: "PUT 需要 JSON body：{role, rule} 或 {slots}" });
+      return;
+    }
+    const user = authFail(req, res);
+    if (!user) return;
+    const postureNow = posture ?? postureFromIdentity(user);
+    if (!postureNow.localMode) {
+      res.status(403).json({ ok: false, code: "write_face_hosted", error: "任务池配置写面只在 local 模式开放（本机回环、无登录配置）——托管看板只读" });
+      return;
+    }
+    const out = applyPoolPolicyUpdate({
+      role: req.body.role ?? null,
+      rule: req.body.rule ?? null,
+      slots: req.body.slots ?? null,
+      file: poolPolicyFile,
+      env: process.env,
     });
     res.status(out.ok ? 200 : 400).json(out);
   });

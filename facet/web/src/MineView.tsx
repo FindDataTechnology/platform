@@ -80,7 +80,11 @@ export function MineView() {
       </header>
 
       <ChannelBindingSection />
-      <DashboardSection />
+      {/* 两种看板不同名（add-facet-pack-dashboard-ia D6）：本节是壹座图表，
+          pack 自带看板在「我的功能集」；互链在 DashboardSection 内。 */}
+      <div data-testid="facet-mine-charts-boundary">
+        <DashboardSection />
+      </div>
 
       {/* 我的订阅 (fix-facet-subscription-ui-honest 2.1): 谦面只记录订阅,
           不执行安装，所以需要独立的读面让用户看到已订阅的包。 */}

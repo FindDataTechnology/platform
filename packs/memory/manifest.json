@@ -55,5 +55,32 @@
       ],
       "form": "cloud"
     }
-  ]
+  ],
+  "notification": {
+    "defaultProfile": "standard",
+    "channels": [
+      "inbox",
+      "websocket"
+    ]
+  },
+  "knowledge": {
+    "defaultProfile": "standard",
+    "types": [
+      "Decision",
+      "Howto",
+      "Reference",
+      "Note"
+    ]
+  },
+  "memoryPreset": {
+    "defaultMode": "agent-work",
+    "allowedModes": [
+      "agent-work",
+      "knowledge-curation",
+      "episodic-trace",
+      "graph-rag",
+      "vector-only"
+    ],
+    "plugins": []
+  }
 }

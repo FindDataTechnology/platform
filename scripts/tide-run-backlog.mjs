@@ -108,9 +108,13 @@ import {
   taskCardPackOf,
 } from "../server/tide-task-plan.js";
 import { isEntrypoint } from "./lib/entrypoint.mjs";
+import { collectorGatePlan, runCollectorGates } from "./lib/collector-gates.mjs";
 import { tierHarnessForCard, cardTierInputOf } from "./lib/harness-tiering.mjs";
 import { dynamicDeadlineMsFor } from "./lib/dynamic-deadline.mjs";
 import { rolePreferenceFor, ROLE_PACK_REF } from "./lib/role-preference.mjs";
+// agent（pack 岗位）级 harness 层（add-agent-harness-layer D1）：纯决策，IO 由本
+// 脚本注入（agentDeclForTask 读 pack manifest 的 agent.harness/model_family）。
+import { resolveAgentHarness } from "./lib/agent-harness-layer.mjs";
 // 空转换人（tide-no-deliverable-escalation 1.1）：判据/事件形状在 lib 里，纯函数
 // 可 node --test；本脚本只做「读本卡事件 → 换 --harness → 落 task.harness_escalated」。
 import {
@@ -170,7 +174,7 @@ import {
 import { primeContext, buildPrimedPrompt, knowledgePathsForRole } from "../lib/context-priming.js";
 // 岗位独立记忆令牌（tide-role-memory-scope 1.3）：回滚开关与环境变量名与
 // memory-scope 同一份（第二真源会漂）。
-import { MEMORY_SCOPE_ENV_FLAG } from "../lib/memory-scope.js";
+import { MEMORY_SCOPE_ENV_FLAG, memoryModeEnvForRole } from "../lib/memory-scope.js";
 // 交付即推（tide-delivery-pushes-lane-branch 1.1）：交付提交落盘后把 lane 分支
 // 推到 origin 并用 ls-remote 复核；失败只记事件、不阻断（ci 面保持 unknown）。
 import { pushDeliveredBranch } from "../lib/delivery-push.js";
@@ -240,6 +244,86 @@ const DELIVERY_IDENTITY = Object.freeze({ name: "tide-collector", email: "tide-c
  */
 function inCollectorScratch(file) {
   return DELIVERY_SCRATCH_PREFIXES.some((p) => file === p || file.startsWith(`${p}/`) || file.startsWith(`${p}-`));
+}
+
+
+// ── 故事豁免派发闸（tide-story-exemption-gate 1.2）───────────────────────────
+// 约束 pattern-change-needs-blueprint-story：`story: none` 是例外不是默认，且
+// `story_exempt_reason` MUST 以下列机器可读前缀之一开头（审计器要读到类别，
+// 不是散文）。派发面此前只是 warn-level，这里改成对「story: none 且理由未合法
+// 归类」的新派发直接拒绝，理由码 `story_exemption_invalid`。
+//
+// 已有在途卡不打断：闸在 wave/台账打开之前判（见 main 里的调用点），拒绝不建
+// wave、不回收、不重注册、不结算任何已有行——在跑/在途的卡原样继续。
+// TIDE_STORY_GATE=0 字节等价关掉本闸：不读 proposal、不打印、流程与原行为一致。
+export const STORY_EXEMPTION_INVALID = "story_exemption_invalid";
+
+export const STORY_EXEMPT_REASON_PREFIXES = Object.freeze([
+  "纯工具/测试基建：",
+  "一次性事故修复：",
+]);
+
+// 规格补记（承载 change：<id>）：... —— 承载 change id 必填，缺 id 只是带前缀的散文。
+const STORY_EXEMPT_SPEC_BACKFILL_RE = /^规格补记（承载 change：[^\s）]+）：/;
+
+/** 豁免理由是否落在约束表格的三类合法枚举里（必须用全角冒号/括号）。 */
+export function isLegalStoryExemptReason(reason) {
+  const text = String(reason ?? "").trim();
+  if (!text) return false;
+  if (STORY_EXEMPT_REASON_PREFIXES.some((prefix) => text.startsWith(prefix))) return true;
+  return STORY_EXEMPT_SPEC_BACKFILL_RE.test(text);
+}
+
+/** 派发面故事闸开关：默认开；TIDE_STORY_GATE=0 回滚（字节等价）。 */
+export function storyGateEnabled(env = process.env) {
+  return !/^(off|0|false|no)$/i.test(String(env?.TIDE_STORY_GATE ?? "").trim());
+}
+
+/**
+ * 纯判定：给定 change 的 proposal 文本（或已解析的 decl）与环境，返回是否允许派发。
+ * 只判「story: none + 理由未合法归类」这一类：声明了故事、或根本没有故事声明的
+ * change 不归本闸管（缺声明是审计的事，不是派发拒绝）。开关关闭时直接放行且不解析。
+ */
+export function storyExemptionDispatchGate({ changeId = null, proposalText = "", decl = null, env = process.env } = {}) {
+  if (!storyGateEnabled(env)) return { ok: true, refused: false, code: null };
+  const parsed = decl ?? parseChangeStoryDeclaration(proposalText);
+  if (!parsed?.storyNone) return { ok: true, refused: false, code: null };
+  const reason = parsed.storyExemptReason ?? null;
+  if (isLegalStoryExemptReason(reason)) return { ok: true, refused: false, code: null };
+  return {
+    ok: false,
+    refused: true,
+    code: STORY_EXEMPTION_INVALID,
+    changeId,
+    reason,
+    message:
+      "story: none 的豁免理由未按约束枚举归类（必须以下列前缀之一开头："
+      + "纯工具/测试基建： / 一次性事故修复： / 规格补记（承载 change：<id>）：）"
+      + `；收到：${reason ? `「${reason}」` : "（缺理由）"}`,
+  };
+}
+
+/**
+ * 对一批 change 读 proposal 并应用派发闸；返回被拒的 gate 结果数组（空 = 放行）。
+ * 只读：不碰台账/工作树。开关关闭时连文件都不读（字节等价回滚）。
+ */
+export function storyGateRefusalsOf({ changes = [], repoRoot = "", fallbackRoot = null, env = process.env } = {}) {
+  if (!storyGateEnabled(env)) return [];
+  const refusals = [];
+  for (const change of changes) {
+    const candidates = [
+      path.join(repoRoot, "openspec", "changes", change, "proposal.md"),
+      ...(fallbackRoot ? [path.join(fallbackRoot, "openspec", "changes", change, "proposal.md")] : []),
+    ];
+    let proposalText = "";
+    for (const file of candidates) {
+      if (!existsSync(file)) continue;
+      try { proposalText = readFileSync(file, "utf8"); break; } catch { /* unreadable: try next */ }
+    }
+    const gate = storyExemptionDispatchGate({ changeId: change, proposalText, env });
+    if (!gate.ok) refusals.push(gate);
+  }
+  return refusals;
 }
 
 /**
@@ -1001,6 +1085,34 @@ export function commitDelivery({
       ], { encoding: "utf8" });
       mergeSha = String(gexec("git", ["-C", cwd, "rev-parse", "--short", "HEAD"], { encoding: "utf8" }) ?? "").trim();
     } catch { /* not merging (or conclude failed) — the normal path below runs */ }
+    // The merge-conclude commit may itself carry the delivery bytes. Then
+    // there is nothing left to add and the repo gates have nothing to judge —
+    // return before running them (a fixture repo without lint-changed.mjs
+    // would otherwise go red on a delivery that already landed).
+    if (mergeSha) {
+      const stillDirty = String(gexec("git", ["-C", cwd, "status", "--porcelain", "-z", "--", ...plan.pathspec], { encoding: "utf8" }) ?? "");
+      if (!stillDirty.trim()) {
+        return { committed: true, sha: mergeSha, files: plan.files, skipped: plan.skipped, subject: plan.subject, gateVerdict, via: "merge-conclude" };
+      }
+    }
+    // 仓库门（add-collector-repo-gates）：`git commit --no-verify` 跳过全部 hook，
+    // lint/locales 必须由 collector 自己在 add 之前显式跑。任一红 → 不 add 不 commit，
+    // worktree 保持脏（人可 biome check --write 后重跑），卡状态不回退。
+    //
+    // 位置：merge 态处理之后、`git add` 之前。两件事必须排在门前面——
+    //   · 冲突未解的 index 里任何 add/partial commit 都不合法，唯一诚实答复是
+    //     `merge_conflicts_unresolved`（test-tide-commit-during-merge.mjs:94 判它）；
+    //   · merge 收尾提交可能已经carry了交付字节（下面 staged 为空即 via=merge-conclude），
+    //     那时 collector 不再 add，门也就无从判「将要提交的字节」。
+    // 门判的始终是「紧接着要 add 的那批文件」，不是计划文件。
+    const planGates = collectorGatePlan({
+      files: plan.files,
+      hasBiome: existsSync(path.join(cwd, "node_modules", ".bin", "biome")),
+    });
+    const gateRun = runCollectorGates({ cwd, biomeFiles: planGates.biomeFiles, locales: planGates.locales, exec });
+    if (!gateRun.ok) {
+      return { committed: false, reason: "repo_gate_failed", gateCommand: gateRun.failedCommand, gateOutput: gateRun.output, ...base };
+    }
     gexec("git", ["-C", cwd, "add", "-A", "--", ...plan.pathspec], { encoding: "utf8" });
     const staged = String(gexec("git", ["-C", cwd, "diff", "--cached", "--name-only", "-z", "--", ...plan.pathspec], { encoding: "utf8" }) ?? "")
       .split("\0").map((s) => s.trim()).filter(Boolean);
@@ -3296,6 +3408,7 @@ export function resolveCardHarness(task, {
   listEvents = null,
   escalationThreshold = DEFAULT_ESCALATION_THRESHOLD,
   health = null,
+  agentDecl = null, // pack agent 块 {harness, model_family?}——调用方注入，IO 不在本函数
 } = {}) {
   const tide = task?.card?.source?.tide ?? {};
   const { acceptance, files, declared } = cardTierInputOf(task);
@@ -3306,8 +3419,13 @@ export function resolveCardHarness(task, {
     config: harnessCfg,
   });
   const tiered = tierHarnessForCard({ acceptance, files, declared });
+  // agent 层（add-agent-harness-layer D1）：只填「卡未声明」的空档——card 传入
+  // declared 后，纯函数在卡已声明时答 via=card（chain 的 via=declared 原样保留），
+  // 只有 via=agent 才压过 tiered/岗位偏好链；大卡 claude 保护与岗位偏好零回归。
+  const agentLayer = resolveAgentHarness({ card: { harness: declared }, agent: agentDecl });
+  const chain = decideCardHarness({ tiered, rolePref });
   // 不换人时这张卡会跑在哪：既是旧优先级链，也是换人事件里的 from。
-  const base = decideCardHarness({ tiered, rolePref });
+  const base = agentLayer.via === "agent" ? { harness: agentLayer.harness, via: "agent" } : chain;
 
   let events = [];
   if (typeof listEvents === "function" && task?.taskId) {
@@ -3392,6 +3510,25 @@ if (changeList.length === 0) {
 }
 const repoRoot = path.resolve(arg("repo", REPO_ROOT));
 const runCwd = path.resolve(arg("cwd", repoRoot));
+// ── 故事豁免派发闸（tide-story-exemption-gate 1.2）───────────────────────────
+// 在 wave/台账被打开（createWave / reclaimAndRegister）之前判：拒绝即 exit 2，
+// 不建 wave、不碰台账任何已有行（已有在途卡不打断）。TIDE_STORY_GATE=0 整段跳过
+// （字节等价回滚：不读 proposal、不打印、不改变后续流程）。
+if (storyGateEnabled(process.env)) {
+  const gatePlanRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const storyRefusals = storyGateRefusalsOf({
+    changes: changeList,
+    repoRoot,
+    fallbackRoot: gatePlanRoot,
+    env: process.env,
+  });
+  if (storyRefusals.length > 0) {
+    for (const gate of storyRefusals) {
+      console.error(`tide-run-backlog: ${gate.changeId}: 拒绝派发 [${gate.code}] — ${gate.message}`);
+    }
+    return 2;
+  }
+}
 // Cross-repo declaration (D3/4.1). Absent = the old single-repo dispatch, byte
 // for byte: no fan-out, no pairId, no pairing verdict.
 let repoSpecs = null;
@@ -3513,6 +3650,26 @@ try {
 } catch {
   console.error(`tide-run-backlog: ${runCwd} is not a git worktree`);
   return 2;
+}
+
+// ── 故事豁免派发闸（tide-story-exemption-gate 1.2）───────────────────────────
+// 在 wave/台账被打开（createWave / reclaimAndRegister）之前判：拒绝即 exit 2，
+// 不建 wave、不碰台账任何已有行（已有在途卡不打断）。TIDE_STORY_GATE=0 整段跳过
+// （字节等价回滚：不读 proposal、不打印、不改变后续流程）。
+if (storyGateEnabled(process.env)) {
+  const gatePlanRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const storyRefusals = storyGateRefusalsOf({
+    changes: changeList,
+    repoRoot,
+    fallbackRoot: gatePlanRoot,
+    env: process.env,
+  });
+  if (storyRefusals.length > 0) {
+    for (const gate of storyRefusals) {
+      console.error(`tide-run-backlog: ${gate.changeId}: 拒绝派发 [${gate.code}] — ${gate.message}`);
+    }
+    return 2;
+  }
 }
 
 const DEFAULT_DB = process.env.TIDE_DB || path.join(homedir(), ".facet", "tide.db");
@@ -4689,6 +4846,33 @@ const agentForTask = (task) => {
   return agentId;
 };
 
+// agent 层声明（add-agent-harness-layer D1/D3）：packRef 是本地目录（fleet pack
+// 布局，带 manifest.json）时读 agents[] 里本卡 agent 的 {harness, model_family}；
+// 市场 ref / 读不到 / 该 agent 未声明 = null——agent 层不参与，行为与今天完全
+// 一致（迁移零变化）。一包只读一次：按 pack 路径缓存 agents[] 映射。
+const packAgentsCache = new Map();
+const agentDeclForTask = (task) => {
+  const pack = packForTask(task);
+  if (typeof pack !== "string" || !pack.trim() || !existsSync(pack)) return null;
+  if (!packAgentsCache.has(pack)) {
+    const agents = new Map();
+    try {
+      const manifest = JSON.parse(readFileSync(path.join(pack, "manifest.json"), "utf8"));
+      for (const a of Array.isArray(manifest?.agents) ? manifest.agents : []) {
+        if (a && typeof a.id === "string") agents.set(a.id, a);
+      }
+    } catch { /* unreadable manifest = no declaration, agent layer inert */ }
+    packAgentsCache.set(pack, agents);
+  }
+  let agentIdForDecl;
+  try { agentIdForDecl = agentForTask(task); } catch { return null; } // 非法 role 的拒绝留给既有派发点
+  const agent = packAgentsCache.get(pack).get(agentIdForDecl);
+  // 只取决策需要的两个字段；未声明 harness 的 agent 块对 harness 决策无影响。
+  return agent?.harness || agent?.model_family
+    ? { harness: agent.harness, model_family: agent.model_family }
+    : null;
+};
+
 /**
  * 这张卡是不是一个 steward（合并）回合。两种来源：plan 的 merge 占位卡
  * （role=tide-steward）与 legacy `--role steward` 运行。判在这里而不是 prompt 里，
@@ -4751,6 +4935,7 @@ function facetChatRunner() {
         role: ROLE_AGENTS[ROLE] ?? null,
         listEvents: listTaskEvents,
         health: harnessHealth,
+        agentDecl: agentDeclForTask(task),
       });
       if (escalation) {
         // 写失败不拦这一轮：换人是事实，证据写不进去要响，但不能把工作卡死。
@@ -4808,6 +4993,10 @@ function facetChatRunner() {
       // 开关下 env 不动，与现役字节等价。卡的岗位以 agentForTask 为准（不读 lane 级）。
       const cardRoleToken = resolveRoleToken(agentForTask(task));
       Object.assign(env, memoryTokenEnvFor(cardRoleToken));
+      // 岗位记忆模式（memory-plugin-system）：与令牌同一注入点。卡的岗位决定
+      // 子进程的 FD_MEMORY_MODE / FD_NOTIFICATION_PROFILE / FD_KNOWLEDGE_PROFILE /
+      // FD_MONITORING_ENABLED；未知岗位/回滚开关下为空 → 行为与现役字节等价。
+      Object.assign(env, memoryModeEnvForRole(agentForTask(task)));
       // ── steward 回合产出探针（tide-steward-agent-execution 1.1 ①）───────────
       // F16：steward 回合零产出（无提交、无 notes、无文件），卡留 queued 直到
       // 20min 超时。基线在第一次 turn 之前取；零产出判死后**重派**（有界），
@@ -4989,9 +5178,14 @@ if (runnerKind === "facet" || packRef || anyCardPack) {
   runner = facetChatRunner();
 } else {
   const spec = localAcpSpawnSpec(resolvedHarnessName, { cwd: runCwd });
+  // memory-plugin-system: the rotation's declared memory preset / notification
+  // profile / knowledge profile ride the worker env, so the child's memory
+  // stack and notification routing follow the role instead of the global
+  // default. Unknown role / TIDE_MEMORY_SCOPE=0 → {} (byte-identical dispatch).
+  const memoryEnv = memoryModeEnvForRole(ROLE_AGENTS[ROLE]);
   adapter = new AcpHarnessAdapter({
     key: `tide-backlog-${harness}`,
-    spawnSpec: { command: spec.command, args: spec.args, cwd: runCwd, env: spec.env },
+    spawnSpec: { command: spec.command, args: spec.args, cwd: runCwd, env: { ...spec.env, ...memoryEnv } },
     log: { warn: () => {}, info: () => {}, debug: () => {} },
   });
   await adapter.start();
@@ -5495,6 +5689,7 @@ for (const task of toDispatch) {
               role: ROLE_AGENTS[ROLE] ?? null,
               listEvents: runnerKind === "facet" ? listTaskEvents : null,
               health: runnerKind === "facet" ? harnessHealth : null,
+              agentDecl: agentDeclForTask(task),
             }).harness,
             hardOverrideMs: arg("turn-deadline-ms", null),
             // 历史样本与反馈计数来自台账（同类卡的 done 墙钟 / 连续超时）。

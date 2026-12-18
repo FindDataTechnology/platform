@@ -134,7 +134,7 @@
       "args": [
         "server/notify-mcp.js"
       ],
-      "_comment": "通知收件箱面(add-broadcast-and-notification-inbox 3.1):notify_inbox_list / notify_inbox_act 两工具;owner 由 NOTIFY_OWNER_EMAIL 按 per-user profile 注入,与 input-request 同一条纪律;act 走动作闸(registry+preflight+mandate+risk),通知不额外授予任何权限"
+      "_comment": "通知收件箱面(add-broadcast-and-notification-inbox 3.1)+主动通知面(memory-plugin-system):notify_inbox_list / notify_inbox_act / memory_notify 三工具;owner 由 NOTIFY_OWNER_EMAIL 按 per-user profile 注入,与 input-request 同一条纪律;act 走动作闸(registry+preflight+mandate+risk),通知不额外授予任何权限;memory_notify 经 /api/notify/send 走事件总线+通道路由+成果上报"
     },
     "flow": {
       "command": "node",

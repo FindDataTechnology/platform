@@ -13,6 +13,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { listResources, type Resource } from "@platform/core";
 import { resolveDashboardResourcesUrl } from "./dashboard-resources";
+import { MYPACKS_VIEW_HASH } from "./my-packs-model";
 
 const PLATFORM_RESOURCES_URL = "https://platform.finddatatech.cloud/resources";
 
@@ -69,6 +70,17 @@ export function DashboardSection() {
     >
       <h2 className="font-medium text-foreground">{t("facetMine.dashboards.title")}</h2>
       <p className="text-xs text-muted-foreground">{t("facetMine.dashboards.hint")}</p>
+      {/* 两种看板不同名且互链（add-facet-pack-dashboard-ia D6）：这里是
+          壹座图表；pack 自带看板在「我的功能集」。 */}
+      <p className="text-xs text-muted-foreground" data-testid="facet-dashboards-goto-mypacks">
+        {t("facetMine.dashboards.gotoMypacksHint")}{" "}
+        <a
+          className="underline underline-offset-2 hover:text-foreground"
+          href={MYPACKS_VIEW_HASH}
+        >
+          {t("facetMine.dashboards.gotoMypacks")}
+        </a>
+      </p>
       {state === "unavailable" ? (
         <p className="text-xs text-muted-foreground" data-testid="facet-dashboards-unavailable">
           {t("facetMine.dashboards.unavailable")} {platformLink("facet-dashboards-goto-platform")}

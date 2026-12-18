@@ -284,8 +284,15 @@ export function usageText() {
     "                                 一条命令回答「进展如何」：产品面 / 在做什么 / 卡在哪 / 需拍板；",
     "                                 人读版 ≤30 行（--full 看明细），--json 给 AI；",
     "                                 台账缺失=「判不出」exit 2，绝不输出全零的正常样子",
-    "  pool [--wave <id>] [--db <path>] [--json]",
+    "  pool list [--wave <id>] [--db <path>] [--json]",
     "                                 工作池读面：当前池中任务（running/leased/offered/ready/queued）与槽位可用数",
+    "  pool promote <taskId> [--json]   提权：将任务移至队列前端",
+    "  pool pause <changeId> [--json]   暂停：该 change 的卡不再进任务队列",
+    "  pool resume <changeId> [--json]  恢复：撤销 pause",
+    "  pool pin <taskId> --slot <n> [--json]  指定槽位：任务只在指定槽位启动",
+    "  pool unpin <taskId> [--json]     取消指定槽位",
+    "  pool reprioritize <taskId> --level <n> [--json]  重设优先级（队列重排）",
+    "  pool drain <changeId> [--json]   排空：该 change 的卡从队列移除",
     "  change approve|request-changes <changeId> [--note \"...\"] [--by <名字>] [--json]",
     "                                 方案审阅门：写 change 的 .openspec.yaml approval 键（approved|changes_requested）+",
     "                                 台账 change.approval 审计事件；proposed/changes_requested 的 change",
@@ -1959,9 +1966,9 @@ async function main(argv) {
   }
 
   if (cmd === "pool") {
-    // Worker pool read face: shows current tasks in the pool and slot availability.
-    // Pure read — no side effects. Delegates to tide-pool.mjs (inlined when bundled).
-    return await runTideScript("tide-pool.mjs", argv.slice(1));
+    // Worker pool control face: list|promote|pause|pin|reprioritize|drain
+    // Only mutates queue control state (paused/pinned/promoted/priority), never card status.
+    return await poolMain(argv.slice(1), { ledger });
   }
 
   if (cmd === "drive") {
@@ -1985,6 +1992,311 @@ const realOrSelf = (p) => { try { return realpathSync(p); } catch { return p; } 
 // main whose own file is literally tide.mjs (or the `tide` bin) self-executes.
 const selfEntry = fileURLToPath(import.meta.url);
 const isTideEntry = /[\\/]tide(\.mjs)?$/.test(selfEntry);
+async function poolMain(argv, { ledger }) {
+  const sub = argv[0] ?? "list";
+  const json = hasFlag(argv, "json");
+
+  // Ensure pool control tables exist
+  const db = ledger.getWaveDb?.() ?? (await import("../lib/wave-ledger.js")).getWaveDb();
+  if (db) {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS pool_paused_changes (
+        change_id TEXT PRIMARY KEY,
+        paused_at INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS pool_pinned_tasks (
+        task_id TEXT PRIMARY KEY,
+        slot_id INTEGER NOT NULL,
+        pinned_at INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS pool_promoted_tasks (
+        task_id TEXT PRIMARY KEY,
+        promoted_at INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS pool_task_priority (
+        task_id TEXT PRIMARY KEY,
+        priority INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS pool_drained_changes (
+        change_id TEXT PRIMARY KEY,
+        drained_at INTEGER NOT NULL
+      );
+    `);
+  }
+
+  // Load pool control state
+  function loadPoolControl() {
+    if (!db) return { pausedChanges: new Set(), pinnedTasks: new Map(), promotedTasks: new Set(), priorityOverrides: new Map(), drainedChanges: new Set() };
+    const paused = db.prepare("SELECT change_id FROM pool_paused_changes").all().map(r => r.change_id);
+    const pinned = db.prepare("SELECT task_id, slot_id FROM pool_pinned_tasks").all();
+    const promoted = db.prepare("SELECT task_id FROM pool_promoted_tasks").all().map(r => r.task_id);
+    const priority = db.prepare("SELECT task_id, priority FROM pool_task_priority").all();
+    const drained = db.prepare("SELECT change_id FROM pool_drained_changes").all().map(r => r.change_id);
+    return {
+      pausedChanges: new Set(paused),
+      pinnedTasks: new Map(pinned.map(r => [r.task_id, r.slot_id])),
+      promotedTasks: new Set(promoted),
+      priorityOverrides: new Map(priority.map(r => [r.task_id, r.priority])),
+      drainedChanges: new Set(drained),
+    };
+  }
+
+  // Persist pool control state
+  function savePoolControl({ pausedChanges, pinnedTasks, promotedTasks, priorityOverrides, drainedChanges }) {
+    if (!db) return;
+    const tx = db.transaction(() => {
+      // Paused changes
+      db.prepare("DELETE FROM pool_paused_changes").run();
+      for (const cid of pausedChanges) {
+        db.prepare("INSERT INTO pool_paused_changes (change_id, paused_at) VALUES (?, ?)").run(cid, Date.now());
+      }
+      // Pinned tasks
+      db.prepare("DELETE FROM pool_pinned_tasks").run();
+      for (const [taskId, slotId] of pinnedTasks) {
+        db.prepare("INSERT INTO pool_pinned_tasks (task_id, slot_id, pinned_at) VALUES (?, ?, ?)").run(taskId, slotId, Date.now());
+      }
+      // Promoted tasks
+      db.prepare("DELETE FROM pool_promoted_tasks").run();
+      for (const taskId of promotedTasks) {
+        db.prepare("INSERT INTO pool_promoted_tasks (task_id, promoted_at) VALUES (?, ?)").run(taskId, Date.now());
+      }
+      // Priority overrides
+      db.prepare("DELETE FROM pool_task_priority").run();
+      for (const [taskId, priority] of priorityOverrides) {
+        db.prepare("INSERT INTO pool_task_priority (task_id, priority, updated_at) VALUES (?, ?, ?)").run(taskId, priority, Date.now());
+      }
+      // Drained changes
+      db.prepare("DELETE FROM pool_drained_changes").run();
+      for (const cid of drainedChanges) {
+        db.prepare("INSERT INTO pool_drained_changes (change_id, drained_at) VALUES (?, ?)").run(cid, Date.now());
+      }
+    });
+    tx();
+  }
+
+  // Load tasks from ledger for the requested wave (--wave <id>) or the first open one.
+  function loadTasks() {
+    const waves = ledger.listWaves({}) ?? [];
+    const wi = argv.indexOf("--wave");
+    const requested = wi === -1 ? null : argv[wi + 1];
+    if (requested) {
+      if (!waves.includes(requested)) return { waveId: null, tasks: [], unknownWave: requested };
+      return { waveId: requested, tasks: ledger.listTaskLedger(requested) ?? [] };
+    }
+    let targetWaveId = null;
+    for (const wid of waves) {
+      const w = ledger.getWaveLedger(wid);
+      if (w && w.status === "open") {
+        targetWaveId = wid;
+        break;
+      }
+    }
+    if (!targetWaveId && waves.length > 0) targetWaveId = waves[0];
+    if (!targetWaveId) return { waveId: null, tasks: [] };
+    const tasks = ledger.listTaskLedger(targetWaveId) ?? [];
+    return { waveId: targetWaveId, tasks };
+  }
+
+    // pool list - show current pool state with queue ordering
+  if (sub === "list") {
+    const { waveId, tasks, unknownWave } = loadTasks();
+    if (unknownWave) {
+      console.error(`tide pool: unknown wave「${unknownWave}」——不静默展示别的波次`);
+      return 2;
+    }
+    const control = loadPoolControl();
+    const { rows: poolRows, blocked: poolBlocked } = (await import("../lib/tide-pool.js")).splitPoolRows(tasks);
+    const view = (await import("../lib/tide-pool.js")).poolFaceView({
+      wave: waveId ? { waveId, capacity: ledger.getWaveLedger(waveId)?.capacity ?? 0, wipLimit: ledger.getWaveLedger(waveId)?.wipLimit ?? null, status: ledger.getWaveLedger(waveId)?.status ?? null } : null,
+      rows: poolRows,
+      blocked: poolBlocked,
+      slots: (await import("../lib/tide-pool.js")).poolSlots(ledger.getWaveLedger(waveId), tasks),
+    });
+
+    // Apply queue control to the view
+    const queueTasks = [...poolRows];
+    // Apply priority overrides
+    for (const task of queueTasks) {
+      if (control.priorityOverrides.has(task.taskId)) {
+        task.priority = control.priorityOverrides.get(task.taskId);
+      }
+    }
+    // Re-sort with overrides; promoted tasks outrank any finite priority.
+    const promoRank = (t) => (control.promotedTasks.has(t.taskId) ? 1 : 0);
+    queueTasks.sort((a, b) => {
+      const ra = promoRank(a);
+      const rb = promoRank(b);
+      if (rb !== ra) return rb - ra;
+      const pa = a.priority ?? 0;
+      const pb = b.priority ?? 0;
+      if (pb !== pa) return pb - pa;
+      const ca = a.createdAt ?? 0;
+      const cb = b.createdAt ?? 0;
+      if (ca !== cb) return ca - cb;
+      return String(a.taskId ?? "").localeCompare(String(b.taskId ?? ""));
+    });
+
+    // Filter out paused and drained
+    const activeTasks = queueTasks.filter(t => !control.pausedChanges.has(t.changeId) && !control.drainedChanges.has(t.changeId));
+
+    if (json) {
+      console.log(JSON.stringify({
+        wave: view.wave,
+        slots: view.slots,
+        queue: activeTasks.map(t => ({
+          taskId: t.taskId,
+          changeId: t.changeId ?? null,
+          status: t.status,
+          priority: t.priority ?? 0,
+          kind: t.kind ?? "implement",
+          role: t.card?.source?.tide?.role ?? null,
+          createdAt: t.createdAt ?? null,
+          promoted: control.promotedTasks.has(t.taskId),
+          pinned: control.pinnedTasks.get(t.taskId) ?? null,
+        })),
+        pausedChanges: [...control.pausedChanges],
+        pinnedTasks: Object.fromEntries(control.pinnedTasks),
+        promotedTasks: [...control.promotedTasks],
+        drainedChanges: [...control.drainedChanges],
+      }, null, 2));
+      return 0;
+    }
+
+    if (!view.wave) {
+      console.log("tide pool: 无可用波次（先 dispatch 起一个）");
+      return 0;
+    }
+
+    const { wave, slots: viewSlots } = view;
+    console.log(`tide pool: ${wave.waveId}  [${wave.status}]  capacity=${wave.capacity}  wipLimit=${wave.wipLimit}`);
+    console.log(`slots: ceiling=${viewSlots.ceiling}  reserved=${viewSlots.reserved}  active=${viewSlots.active}  freeToPool=${viewSlots.freeToPool}  freeToOffer=${viewSlots.freeToOffer}`);
+    console.log("");
+
+    if (activeTasks.length === 0) {
+      console.log("（队列为空）");
+    } else {
+      const STATUS_MARK = { running: "⟳", leased: "◑", offered: "○", ready: "·", queued: "·" };
+      for (const r of activeTasks) {
+        const mark = STATUS_MARK[r.status] || "?";
+        const promo = control.promotedTasks.has(r.taskId) ? " ↑" : "";
+        const pin = control.pinnedTasks.has(r.taskId) ? ` 📌${control.pinnedTasks.get(r.taskId)}` : "";
+        console.log(`  ${mark}  ${r.taskId}  [${r.status}]  pri=${r.priority}${promo}${pin}  role=${r.role ?? "—"}  change=${r.changeId ?? "—"}`);
+      }
+    }
+
+    if (poolBlocked.length > 0) {
+      console.log("");
+      console.log(`blocked（不占池槽）: ${poolBlocked.length}`);
+      for (const b of poolBlocked) console.log(`  ⊘  ${b.taskId}  pri=${b.priority}  change=${b.changeId ?? "—"}`);
+    }
+
+    if (control.pausedChanges.size > 0) {
+      console.log("");
+      console.log(`paused changes: ${[...control.pausedChanges].join(", ")}`);
+    }
+    if (control.promotedTasks.size > 0) {
+      console.log(`promoted tasks: ${[...control.promotedTasks].join(", ")}`);
+    }
+    if (control.pinnedTasks.size > 0) {
+      console.log(`pinned tasks: ${[...control.pinnedTasks.entries()].map(([t, s]) => `${t}→slot${s}`).join(", ")}`);
+    }
+    if (control.drainedChanges.size > 0) {
+      console.log(`drained changes: ${[...control.drainedChanges].join(", ")}`);
+    }
+    return 0;
+  }
+
+  // pool promote <taskId>
+  if (sub === "promote") {
+    const taskId = argv[1];
+    if (!taskId) { console.error("tide pool promote <taskId>"); return 2; }
+    const control = loadPoolControl();
+    control.promotedTasks.add(taskId);
+    savePoolControl(control);
+    if (json) console.log(JSON.stringify({ ok: true, taskId, action: "promoted" }));
+    else console.log(`tide pool: promoted ${taskId}`);
+    return 0;
+  }
+
+  // pool pause <changeId>
+  if (sub === "pause") {
+    const changeId = argv[1];
+    if (!changeId) { console.error("tide pool pause <changeId>"); return 2; }
+    const control = loadPoolControl();
+    control.pausedChanges.add(changeId);
+    savePoolControl(control);
+    if (json) console.log(JSON.stringify({ ok: true, changeId, action: "paused" }));
+    else console.log(`tide pool: paused change ${changeId}`);
+    return 0;
+  }
+
+  // pool resume <changeId>
+  if (sub === "resume") {
+    const changeId = argv[1];
+    if (!changeId) { console.error("tide pool resume <changeId>"); return 2; }
+    const control = loadPoolControl();
+    control.pausedChanges.delete(changeId);
+    savePoolControl(control);
+    if (json) console.log(JSON.stringify({ ok: true, changeId, action: "resumed" }));
+    else console.log(`tide pool: resumed change ${changeId}`);
+    return 0;
+  }
+
+  // pool pin <taskId> --slot <n>
+  if (sub === "pin") {
+    const taskId = argv[1];
+    const slotId = Number(flagValue(argv, "slot"));
+    if (!taskId || !hasFlag(argv, "slot") || !Number.isFinite(slotId)) { console.error("tide pool pin <taskId> --slot <n>"); return 2; }
+    const control = loadPoolControl();
+    control.pinnedTasks.set(taskId, slotId);
+    savePoolControl(control);
+    if (json) console.log(JSON.stringify({ ok: true, taskId, slotId, action: "pinned" }));
+    else console.log(`tide pool: pinned ${taskId} to slot ${slotId}`);
+    return 0;
+  }
+
+  // pool unpin <taskId>
+  if (sub === "unpin") {
+    const taskId = argv[1];
+    if (!taskId) { console.error("tide pool unpin <taskId>"); return 2; }
+    const control = loadPoolControl();
+    control.pinnedTasks.delete(taskId);
+    savePoolControl(control);
+    if (json) console.log(JSON.stringify({ ok: true, taskId, action: "unpinned" }));
+    else console.log(`tide pool: unpinned ${taskId}`);
+    return 0;
+  }
+
+  // pool reprioritize <taskId> --level <n>
+  if (sub === "reprioritize") {
+    const taskId = argv[1];
+    const level = Number(flagValue(argv, "level"));
+    if (!taskId || !hasFlag(argv, "level") || !Number.isFinite(level)) { console.error("tide pool reprioritize <taskId> --level <n>"); return 2; }
+    const control = loadPoolControl();
+    control.priorityOverrides.set(taskId, level);
+    savePoolControl(control);
+    if (json) console.log(JSON.stringify({ ok: true, taskId, priority: level, action: "reprioritized" }));
+    else console.log(`tide pool: reprioritized ${taskId} to priority ${level}`);
+    return 0;
+  }
+
+  // pool drain <changeId>
+  if (sub === "drain") {
+    const changeId = argv[1];
+    if (!changeId) { console.error("tide pool drain <changeId>"); return 2; }
+    const control = loadPoolControl();
+    control.drainedChanges.add(changeId);
+    savePoolControl(control);
+    if (json) console.log(JSON.stringify({ ok: true, changeId, action: "drained" }));
+    else console.log(`tide pool: drained change ${changeId}`);
+    return 0;
+  }
+
+  console.error(`tide pool: 未知子命令「${sub}」——tide pool list|promote|pause|resume|pin|unpin|reprioritize|drain`);
+  return 2;
+}
+
 const isMain = isTideEntry && process.argv[1] && realOrSelf(path.resolve(process.argv[1])) === realOrSelf(selfEntry);
 if (isMain) {
   // Explicit catch (G12b, 2026-12-12): a rejection here used to surface only
