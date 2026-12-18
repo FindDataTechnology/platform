@@ -2224,13 +2224,15 @@
       "fleets": "My teams",
       "catalog": "Catalog",
       "domains": "Domains",
-      "recruitment": "Recruitment"
+      "recruitment": "Recruitment",
+      "mypacks": "My charts"
     },
     "account": {
       "menuLabel": "Account",
       "mine": "My packs",
       "curate": "Content ops",
-      "settings": "Settings"
+      "settings": "Settings",
+      "mypacks": "My charts"
     },
     "langLabel": "Language",
     "conversation": {
@@ -5097,7 +5099,9 @@
       "empty": "No dashboards yet — ask the agent for a chart in 壹座 and bind it to a data source; it appears here.",
       "loading": "Loading…",
       "open": "Open in 壹座",
-      "stale": "stale"
+      "stale": "stale",
+      "gotoMypacksHint": "Publish chart packs on the charts page, then manage them here",
+      "gotoMypacks": "Go to my charts"
     },
     "mypacks": {
       "title": "My chart packs",
@@ -5110,7 +5114,8 @@
       "open": "Open",
       "gotoCharts": "Go to charts",
       "sources": "Sources: {{sources}}",
-      "sampledAt": "sampled {{date}}"
+      "sampledAt": "sampled {{date}}",
+      "needLogin": "Sign in to see your chart packs"
     }
   },
   "zhiyu": {

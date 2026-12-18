@@ -2224,13 +2224,15 @@
       "fleets": "我的团队",
       "catalog": "素材目录",
       "domains": "领域方案",
-      "recruitment": "招聘投递"
+      "recruitment": "招聘投递",
+      "mypacks": "我的图表"
     },
     "account": {
       "menuLabel": "账号",
       "mine": "我的发布",
       "curate": "内容运营",
-      "settings": "设置"
+      "settings": "设置",
+      "mypacks": "我的图表"
     },
     "langLabel": "语言",
     "conversation": {
@@ -5097,7 +5099,9 @@
       "empty": "还没有看板——在壹座对话里让智能体画一张图表并绑定数据源，它会出现在这里。",
       "loading": "加载中…",
       "open": "在壹座打开",
-      "stale": "数据已过期"
+      "stale": "数据已过期",
+      "gotoMypacksHint": "在图表页发布图表包后，到这里管理",
+      "gotoMypacks": "去我的图表"
     },
     "mypacks": {
       "title": "我的图表包",
@@ -5110,7 +5114,8 @@
       "open": "打开",
       "gotoCharts": "去图表页",
       "sources": "来源：{{sources}}",
-      "sampledAt": "采样于 {{date}}"
+      "sampledAt": "采样于 {{date}}",
+      "needLogin": "登录后查看你的图表包"
     }
   },
   "zhiyu": {
