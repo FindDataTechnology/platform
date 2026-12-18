@@ -51,8 +51,23 @@ export function createTopupService({
   }
 
   /**
+   * 重放认的是「同一个下单意图」，不只是同一个键：owner/amount/channel 任一不同，
+   * 把别人的订单（连同支付入口）交给调用方就是「付款进别人钱包」。
+   * 与账本 idempotency-conflict 同一纪律：键复用而载荷不同 ⇒ 拒绝，不静默按旧值返回。
+   */
+  function assertIntentMatches(order, { owner, amount, channelName }) {
+    if (order.owner !== owner || order.amount !== amount || order.channel !== channelName) {
+      throw paymentsError(
+        "idempotency-conflict",
+        `intentKey ${order.intent_key} 已用于另一笔下单意图（${order.owner}/${order.amount} 分/${order.channel}），本次是 ${owner}/${amount} 分/${channelName}`,
+        { intentKey: order.intent_key, existing: { owner: order.owner, amount: order.amount, channel: order.channel } },
+      );
+    }
+  }
+
+  /**
    * 下单意图。渠道不可用 ⇒ 不建单、不入账、返回可读原因（绝不假「待支付/已支付」）。
-   * 同一 intentKey 重放 ⇒ 同一个订单、同一个支付入口。
+   * 同一 intentKey 重放 ⇒ 同一个订单、同一个支付入口（载荷须逐字段相同）。
    */
   async function createIntent({ owner, amount, channel, intentKey, gatewayUserId = null, payType = null, name = null } = {}) {
     requireText(owner, "owner");
@@ -62,6 +77,7 @@ export function createTopupService({
 
     const existing = await store.findOrderByIntent(intentKey);
     if (existing) {
+      assertIntentMatches(existing, { owner, amount, channelName });
       const state = channels.availability(channelName);
       const payUrl = state.available ? channels.get(channelName).buildPayUrl(existing) : null;
       return { ok: true, order: existing, payUrl, replayed: true, available: state.available, reason: state.available ? null : state.reason };
@@ -92,7 +108,10 @@ export function createTopupService({
       // 并发同键：唯一索引先到先得，后到者取回赢家那一单（幂等，不报 500）。
       if (error?.code === "duplicate-order") {
         const winner = await store.findOrderByIntent(intentKey);
-        if (winner) return { ok: true, order: winner, payUrl: channels.get(channelName).buildPayUrl(winner), replayed: true, available: true, reason: null };
+        if (winner) {
+          assertIntentMatches(winner, { owner, amount, channelName });
+          return { ok: true, order: winner, payUrl: channels.get(channelName).buildPayUrl(winner), replayed: true, available: true, reason: null };
+        }
       }
       throw error;
     }

@@ -222,6 +222,9 @@ test("claimFailureEventOf: real codes are named; only lock timeouts are contenti
   assert.equal(wb.event, "task.claim_workbench_busy");
   assert.equal(wb.contention, false);
   assert.equal(wb.code, "workbench_busy");
+  // The spec requires the event detail to NAME the holder — the classifier
+  // must carry it through, not just emit the event.
+  assert.deepEqual(wb.holder, { agent: "h", taskId: "t9" }, "holder must survive classification");
   for (const code of ["not_offered", "assigned_elsewhere", "busy", "cluster_conflict"]) {
     const named = claimFailureEventOf({ stage: "claim", ok: false, code });
     assert.equal(named.event, `task.claim_${code}`, code);

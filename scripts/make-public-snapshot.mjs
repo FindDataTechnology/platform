@@ -745,6 +745,11 @@ const ALLOWED = [
   },
   {
     label: "private repo name",
+    paths: ["scripts/continuous-work-catalog.mjs"],
+    why: "promise-continuous-work-fleets: the continuous-work catalog resolves the deploy repo's chain-probes.json by literal sibling path at runtime (same class as tide-drive.mjs's maintenance-roots join). Scrubbing the join breaks the probe's default; the name is mechanism, not leakage.",
+  },
+  {
+    label: "private repo name",
     paths: ["scripts/test-mobile-cloud-dev-stories.mjs", "scripts/test-ops-stories.mjs"],
     why: "mobile-cloud-dev and ops story probes resolve the deploy repo's chain-probes.json by literal sibling path; parameterized out-of-shard probes (CI shards lane-skip them). Scrubbing breaks the probe.",
   },
