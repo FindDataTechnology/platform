@@ -485,6 +485,10 @@ describe("evidence 轴（第四发现轴：已挂 change 却缺场景证据，20
   it("createEvidenceSkeleton：四件套 + acceptance.yaml dotted 声明 + 探针 TODO 桩先红", () => {
     const root = mkdtempSync(path.join(tmpdir(), "ev-skel-"));
     try {
+      // The evidence skeleton whitelists the real blueprint file (defect B2,
+      // 2026-12-19): a product with no declaring blueprint is refused, so this
+      // case must seed one — the same precondition deepen/carrier cases carry.
+      seedBlueprint(root, "demo");
       const r = createEvidenceSkeleton({
         product: "demo",
         details: [
@@ -516,6 +520,7 @@ describe("evidence 轴（第四发现轴：已挂 change 却缺场景证据，20
   it("createEvidenceSkeleton：在批即跳过（幂等），全归档后起 next batch", () => {
     const root = mkdtempSync(path.join(tmpdir(), "ev-idem-"));
     try {
+      seedBlueprint(root, "demo"); // the batch only files when its blueprint resolves
       const details = [{ storyId: "us-a", missingScenarios: ["A1"] }];
       const a = createEvidenceSkeleton({ product: "demo", details, repoRoot: root });
       assert.equal(a.created, true);
@@ -528,6 +533,91 @@ describe("evidence 轴（第四发现轴：已挂 change 却缺场景证据，20
       const c = createEvidenceSkeleton({ product: "demo", details, repoRoot: root });
       assert.equal(c.created, true);
       assert.equal(c.changeId, "demo-story-evidence-batch2");
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
+
+  // ── 缺陷 B（2026-12-19 提案岗回合实测）──────────────────────────────────
+  // 两条都是「判据不判对象」的同族：
+  //   1. --dry-run 写穿真实树：createEvidenceSkeleton 从没接 dryRun，泵的
+  //      --dry-run（验收读的那条命令）会真建目录、真写探针。负控实测：一次
+  //      dry-run 建了 tide-dashboard/yongyi-memory 两个 batch1 目录。
+  //   2. evidenceGaps 里的 product 可能没有任何 product-blueprints/*.yaml 声明
+  //      它（实测 ai-native-language），硬拼的 `product-blueprints/<product>.yaml`
+  //      白名单是幻影——立案即不可交付。deepen/carrier 骨架已有 blueprintFileFor
+  //      守卫，evidence 轴漏了。
+  it("createCarrierSkeleton：白名单点名真蓝图文件，不是硬拼的 <product>.yaml（同族幻影）", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "ca-bp-"));
+    try {
+      // product 字段 ≠ 文件名（yizuo-platform 住在 yizuo.yaml）。carrier 骨架
+      // 早就解析出了 blueprint，却仍把 `product-blueprints/<product>.yaml`
+      // 写进白名单——解析结果没被用，白名单就是幻影路径，卡片立案即不可交付。
+      mkdirSync(path.join(root, "product-blueprints"), { recursive: true });
+      writeFileSync(
+        path.join(root, "product-blueprints", "yizuo.yaml"),
+        "schema: product-blueprint/v1\nproduct: yizuo-platform\n",
+      );
+      const r = createCarrierSkeleton({ product: "yizuo-platform", stories: ["us-z"], repoRoot: root });
+      assert.equal(r.created, true);
+      const tasksYaml = readFileSync(path.join(r.path, "tasks.yaml"), "utf8");
+      assert.match(tasksYaml, /product-blueprints\/yizuo\.yaml/, "白名单应点名真蓝图文件");
+      assert.doesNotMatch(tasksYaml, /product-blueprints\/yizuo-platform\.yaml/, "不该是幻影路径");
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
+
+  it("createEvidenceSkeleton dryRun 不落盘（缺陷 B1：--dry-run 写穿真实树）", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "ev-dry-"));
+    try {
+      seedBlueprint(root, "demo");
+      const dry = createEvidenceSkeleton({
+        product: "demo",
+        details: [{ storyId: "us-a", missingScenarios: ["A1"] }],
+        repoRoot: root,
+        dryRun: true,
+      });
+      assert.equal(dry.created, true);
+      assert.equal(dry.changeId, "demo-story-evidence-batch1");
+      assert.equal(existsSync(path.join(root, "openspec", "changes", dry.changeId)), false, "dry run 不应建 change 目录");
+      assert.equal(existsSync(path.join(root, "scripts", "test-demo-stories.mjs")), false, "dry run 不应写探针");
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
+
+  it("createEvidenceSkeleton：无蓝图声明的 product 不立案（缺陷 B2：幻影白名单路径）", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "ev-phantom-"));
+    try {
+      // 没有任何 product-blueprints/*.yaml 声明 ghost（ai-native-language 形状）
+      mkdirSync(path.join(root, "product-blueprints"), { recursive: true });
+      const r = createEvidenceSkeleton({
+        product: "ghost",
+        details: [{ storyId: "us-g", missingScenarios: ["A1"] }],
+        repoRoot: root,
+      });
+      assert.equal(r.created, false, "幻影白名单路径不该立案");
+      assert.equal(r.skipped, "no-blueprint-file");
+      assert.equal(existsSync(path.join(root, "openspec", "changes", "ghost-story-evidence-batch1")), false);
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
+
+  it("createEvidenceSkeleton：白名单点名真正声明它的蓝图文件（不是硬拼的 <product>.yaml）", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "ev-bp-"));
+    try {
+      // product 是文档里的 product 字段，文件名可以不同（yizuo-platform → yizuo.yaml）
+      mkdirSync(path.join(root, "product-blueprints"), { recursive: true });
+      writeFileSync(
+        path.join(root, "product-blueprints", "yizuo.yaml"),
+        "schema: product-blueprint/v1\nproduct: yizuo-platform\n",
+      );
+      const r = createEvidenceSkeleton({
+        product: "yizuo-platform",
+        details: [{ storyId: "us-z", missingScenarios: ["A1"] }],
+        repoRoot: root,
+      });
+      assert.equal(r.created, true);
+      const tasksYaml = readFileSync(
+        path.join(root, "openspec", "changes", r.changeId, "tasks.yaml"),
+        "utf8",
+      );
+      assert.match(tasksYaml, /product-blueprints\/yizuo\.yaml/, "白名单应点名真蓝图文件");
+      assert.doesNotMatch(tasksYaml, /product-blueprints\/yizuo-platform\.yaml/, "不该是幻影路径");
     } finally { rmSync(root, { recursive: true, force: true }); }
   });
 
