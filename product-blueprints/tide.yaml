@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 42
+version: 44
 updated: 2026-12-17
 vision: tide 是「人给意图、机器给证据」的开发舰队：目标写成产品蓝图与用户故事，故事拆成 change 与卡，卡在隔离树里并行实施，完成由确定性 gate 判，合并只在 implement/review/verify 三行证据齐备时放行；任何时刻的进度与证据都能从台账读出。
 problem: 直到今天，tide 的机制全部长在代码与台账里，没有故事级的承诺载体：派发、实施、验证、 合并准入、预算各自有命令，却没有任何一处回答「tide 向使用者承诺了什么、哪条已验证、 缺口在哪」。后果是所有自修只有机制面登记，蓝图看板永远不覆盖 tide 自身；机制退化 （例如 gate 长期 0 次 pass、unknown 被折算成 pass）也没有故事级判据能红。
@@ -216,6 +216,7 @@ user_stories:
     changes:
     - tide-priority-crosses-rank
     - tide-budget-slot-discipline
+    - tide-story-evidence
   acceptance:
   - id: A1
     given: 已有派发被预算拒绝的记录（实例：bl-tide-portable-onboarding--2.1，reason=max-new-per-hour）
@@ -342,6 +343,8 @@ user_stories:
     changes:
     - tide-blueprint-evidence
     - tide-rework-inline-priority
+    - tide-story-evidence
+    - tide-story-evidence-batch3
   acceptance:
   - id: A1
     given: 两个同 mode 的 change，A 的最近卡片活动在 45 小时前、B 在 1 小时前
@@ -390,6 +393,7 @@ user_stories:
   links:
     changes:
     - tide-timeout-burn-detection
+    - tide-story-evidence-batch3
   acceptance:
   - id: A1
     given: 一张实施卡的回合在死线时刻已产生白名单文件变化或新提交
@@ -462,6 +466,7 @@ user_stories:
   links:
     changes:
     - tide-role-quality-loop
+    - tide-story-evidence-batch3
   acceptance:
   - id: A1
     given: 近 7 天台账事件
@@ -507,6 +512,7 @@ user_stories:
   links:
     changes:
     - tide-card-context-priming
+    - tide-story-evidence-batch3
   acceptance:
   - id: A1
     given: 一张卡的 changeId、白名单文件与 acceptance 文本
@@ -532,6 +538,7 @@ user_stories:
     changes:
     - tide-legacy-card-supersede
     - tide-blueprint-evidence
+    - tide-story-evidence-batch3
   acceptance:
   - id: A1
     given: 一个 change 同时有 plan 编号卡（--1.1 等）与 legacy 占位卡（--review/--verify）在 queued
@@ -620,6 +627,7 @@ user_stories:
     changes:
     - tide-blueprint-evidence
     - tide-blueprint-evidence
+    - tide-story-evidence
   acceptance:
   - id: A1
     given: 两个日期后缀 change（fix-ci-ci-20261213 / -20261214）
@@ -640,6 +648,8 @@ user_stories:
   links:
     changes:
     - tide-blueprint-evidence
+    - tide-story-evidence
+    - tide-story-evidence-batch3
   acceptance:
   - id: A1
     given: 本机台账有 ≥1 个波次
@@ -662,6 +672,7 @@ user_stories:
     changes:
     - tide-reader-env-gated-coverage
     - tide-needs-gate-env-gated
+    - tide-story-evidence-batch3
   acceptance:
   - id: A1
     given: 一个 change 的开放任务全部是环境门（如 facet-mobile-dispatch）
@@ -704,6 +715,7 @@ user_stories:
   links:
     changes:
     - tide-blueprint-evidence
+    - tide-story-evidence-batch3
   acceptance:
   - id: A1
     given: 一个声明了跨仓交付的 change，本仓已合、对面仓无对应提交
@@ -720,6 +732,7 @@ user_stories:
   links:
     changes:
     - tide-blueprint-evidence
+    - tide-story-evidence-batch3
   acceptance:
   - id: A1
     given: 一个仍有活跃 runner 的波次
@@ -756,6 +769,7 @@ user_stories:
   links:
     changes:
     - tide-blueprint-evidence
+    - tide-story-evidence-batch3
   acceptance:
   - id: A1
     given: 一轮 drive 输出「N launch(es)」
@@ -789,6 +803,7 @@ user_stories:
   links:
     changes:
     - tide-blueprint-evidence
+    - tide-story-evidence
   acceptance:
   - id: A1
     given: 一张 queued/blocked 的卡
@@ -812,6 +827,7 @@ user_stories:
   links:
     changes:
     - tide-role-handoff
+    - tide-story-evidence-batch3
   acceptance:
   - id: A1
     given: 一张任务有 reviewer 的 BLOCK 判词（wave_reviews 行，reasons 含 文件:行号）
@@ -840,6 +856,7 @@ user_stories:
   links:
     changes:
     - tide-role-memory-scope
+    - tide-story-evidence-batch3
   acceptance:
   - id: A1
     given: implementer 与 reviewer 各自的永忆岗位令牌（agent scope）
@@ -866,6 +883,7 @@ user_stories:
   links:
     changes:
     - change-proposal-review-gate
+    - tide-story-evidence-batch3
   acceptance:
   - id: A1
     given: 一个 approval.status=proposed 的 change
@@ -892,6 +910,7 @@ user_stories:
   links:
     changes:
     - tide-harness-busy-fallback
+    - tide-story-evidence-batch3
   acceptance:
   - id: A1
     given: doubao 近 30min n=8 timeoutRate 45%
@@ -917,6 +936,7 @@ user_stories:
   links:
     changes:
     - tide-card-harness-routing
+    - tide-story-evidence-batch3
   acceptance:
   - id: A1
     given: 无 dispatch-policy.json
@@ -942,6 +962,8 @@ user_stories:
   links:
     changes:
     - tide-dispatch-resilience
+    - tide-story-evidence-batch3
+    - tide-workbench-ref-lane-bound
   acceptance:
   - id: A1
     given: 一张卡在候选 harness 上全部环境秒死
@@ -1127,3 +1149,9 @@ history:
 - version: 41
   date: 2026-12-17
   note: 版本递增（strict 校验：内容有变化但版本号未抬）。本版为 tide 线故事状态与 证据链的就绪态同步，未改故事语义。
+- version: 43
+  date: '2026-12-18'
+  note: 五条故事补挂 tide-story-evidence（budget/lifecycle/worktree/aging/fleet 第二批 7 场景）。
+- version: 44
+  date: '2026-12-18'
+  note: 第三批 18 场景补挂 tide-story-evidence-batch3（18 就绪故事）。

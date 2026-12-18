@@ -145,8 +145,11 @@ const CAP = 200; // evidence is a sample, not a transcript
 // under `openspec/changes/tide-turn-convergence/` reported "命中文件 0 个").
 const WHOLE_TREE = Object.freeze([".", "./", "*", "**", "**/*"]);
 
-/** Normalize one entry: git never emits a leading `./`, so neither should we. */
-const entryPath = (entry) => String(entry ?? "").trim().replace(/^(?:\.\/)+/, "");
+/** Normalize one entry: git never emits a leading `./`, so neither should we.
+ *  Also strip a single leading `.` for dot-directories (e.g., `.github/` → `github/`)
+ *  because whitelist entries from cards often omit the leading dot while git status
+ *  includes it for dot-directories. Dot-files (e.g., `.env`) are NOT stripped. */
+const entryPath = (entry) => String(entry ?? "").trim().replace(/^(?:\.\/)+/, "").replace(/^\.(?=[^\/]+\/)/, "");
 
 /**
  * The scope prefix an entry declares, or null when it names one file.
@@ -166,7 +169,7 @@ export function whitelistScopeOf(entry) {
 
 /** Does `file` fall inside `entry`? Exact for a file entry, subtree for a scope. */
 export function whitelistMatches(entry, file) {
-  const f = String(file ?? "");
+  const f = entryPath(String(file ?? ""));
   if (!f) return false;
   const scope = whitelistScopeOf(entry);
   if (scope === null) return entryPath(entry) === f;

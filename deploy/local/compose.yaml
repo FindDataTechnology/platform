@@ -1,0 +1,50 @@
+# 本地单机运行面（crawl-capability-portable 1.2）
+# 与集群形态同源：同一份 spiders/<src>/manifest.yaml + 适配器 + 胖 runner。
+# 唯一差异是调度宿主——集群用 CronJob，本地用宿主 systemd timer / 手动触发；
+# 不依赖任何集群编排、集群端口暴露或额外调度面。
+name: crawl-local
+
+services:
+  # 目标库：canonical schema（semantic_observations / crawl_items / crawl_runs）
+  # 与集群形态同一套。连接串由 FD_CRAWL_DB_URL 注入。
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${LOCAL_DB_NAME:-crawl}
+      POSTGRES_USER: ${LOCAL_DB_USER:-crawl}
+      POSTGRES_PASSWORD: ${LOCAL_DB_PASSWORD:-crawl}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${LOCAL_DB_USER:-crawl} -d ${LOCAL_DB_NAME:-crawl}"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  # 可选缓存：仅当本地源适配器需要时启用（docker compose --profile cache up）。
+  redis:
+    image: redis:7-alpine
+    profiles: ["cache"]
+
+  # 胖 runner：一次调用抓一个源。源名与 --limit 来自该源的 manifest.yaml，
+  # 由宿主 systemd timer 按 manifest.schedule 触发（见 runbook），
+  # 因此「加源」只写 manifest + 适配器，runner 本体与 compose 均零改动。
+  runner:
+    image: ${RUNNER_IMAGE:-}
+    depends_on:
+      db:
+        condition: service_healthy
+    working_dir: /content
+    environment:
+      FD_CONTENT_DIR: /content/spiders
+      FD_UNIVERSE_DIR: /content/universes
+      FD_SCHEMA_MANAGED: "1"
+      FD_CRAWL_DB_URL: ${FD_CRAWL_DB_URL:-postgres://crawl:crawl@db:5432/crawl}
+      # 快照类源（manifest.limit >= 1000）由调用方同时设 FD_WRITER_MAX_ITEMS，
+      # 口径与集群 chart 完全一致；小额增量源不设，行为不变。
+    volumes:
+      # 本地源目录：放 spiders/<src>/manifest.yaml + 适配器 + fd_industry_data + universes。
+      - ${SOURCES_DIR:-./sources}:/content:ro
+
+volumes:
+  pgdata:

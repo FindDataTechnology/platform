@@ -111,12 +111,26 @@ function runLane(entry) {
   try {
     wt = laneWorktreeFor({ changeId: entry.changeId, changeIds: [], exists: existsDir, branchPathOf: branchPathOf() }).wt;
   } catch { wt = null; }
-  if (!wt || !existsDir(wt)) {
+  // 坏树自愈（2026-12-18 03:30 实测：77 棵 drive 树 32 棵 git 元数据死亡——
+  // 目录还在但 rev-parse 失败，lane 起不了、秒退空烧槽位）。用前验 git；
+  // 坏了就把树挪去 /tmp 隔离（保留未提交产物），再用正规 worktree add 重建。
+  if (wt && existsDir(wt) && !gitHealthy(wt)) {
+    const quarantine = `/tmp/zombie-wt-${laneSlug(entry.changeId)}-${Date.now().toString(36)}`;
+    try { execFileSync("mv", [wt, quarantine], { stdio: "ignore", timeout: 30_000 }); } catch { try { execFileSync("rm", ["-rf", wt], { stdio: "ignore", timeout: 60_000 }); } catch { /* 下面重建会失败、按 REPO 兜底 */ } }
+    console.log(`[slot ${SLOT_ID}] ⚠ 树 ${wt} git 元数据已死——隔离到 ${quarantine}，重建`);
+    wt = null;
+  }
+  if (!wt || !existsDir(wt) || !gitHealthy(wt)) {
     wt = path.join(os.homedir(), "finddata", `paas-tide-drive-${laneSlug(entry.changeId)}-wt`);
-    try {
-      execFileSync("git", ["-C", REPO, "worktree", "add", wt, "-b", `drive/${laneSlug(entry.changeId)}`], { stdio: "ignore", timeout: 60_000 });
-      execFileSync("ln", ["-sfn", path.join(REPO, "node_modules"), path.join(wt, "node_modules")], { stdio: "ignore" });
-    } catch { /* 已存在或失败：下面按 REPO 兜底 */ }
+    try { execFileSync("git", ["-C", REPO, "worktree", "prune"], { stdio: "ignore", timeout: 60_000 }); } catch { /* 非致命 */ }
+    // 分支已存在则直接挂，否则 -b 新建（三分支形态都实测过）
+    for (const args of [
+      ["-C", REPO, "worktree", "add", wt, `drive/${laneSlug(entry.changeId)}`],
+      ["-C", REPO, "worktree", "add", wt, "-b", `drive/${laneSlug(entry.changeId)}`],
+    ]) {
+      try { execFileSync("git", args, { stdio: "ignore", timeout: 60_000 }); break; } catch { /* 试下一种 */ }
+    }
+    try { execFileSync("ln", ["-sfn", path.join(REPO, "node_modules"), path.join(wt, "node_modules")], { stdio: "ignore" }); } catch { /* 非致命 */ }
   }
   const args = [path.join(REPO, "scripts", "tide-run-backlog.mjs"), "--changes", entry.changeId];
   // rework 用普通 lane 重跑（force-redo 列表带上）；steward 是唯一需要 --role 的轮。
@@ -133,6 +147,11 @@ function runLane(entry) {
 }
 
 function existsDir(p) { try { return statSync(p).isDirectory(); } catch { return false; } }
+
+/** 树目录还在、但 git 元数据死了（.git 文件指向不存在的 gitdir / worktree 被 prune）的判据。 */
+function gitHealthy(p) {
+  try { execFileSync("git", ["-C", p, "rev-parse", "--short", "HEAD"], { stdio: "ignore", timeout: 15_000 }); return true; } catch { return false; }
+}
 
 async function main() {
   console.log(`[slot ${SLOT_ID}] pull worker up — plan=${PLAN} maxLive=${MAX_LIVE} poll=${POLL_MS}ms`);

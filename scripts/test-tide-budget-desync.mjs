@@ -140,7 +140,48 @@ test("正例：running 卡已有 open session ⇒ 只计一次，且不落 missi
   assert.equal(eventsOf(db, "t-once", "session.budget_row_missing").length, 0);
 });
 
-// ── ② 写侧兜底：startTask 成功后恰有一条 open session ──────────────────────
+// ── ② 写闸：admitSession 按真负载判满（review must-fix）──────────────────
+//
+// 复现（wave_reviews 2267）：10 条 open 行 + 1 张 running 无行卡、maxLive=11，
+// 读面 live 已算 11，admitSession 却只数 open 行（10<11）仍放行第 11 行——
+// 真负载 12>11，proposal 后果 1「并发闸放行超过真实负载」原样复现。
+
+test("写闸：running 卡无行计入 admitSession——满额拒新卡，自愈卡不因自己缺行被卡死", () => {
+  freshDb("admit-gate");
+  const db = getWaveDb();
+  const waveId = "wave-admit-gate";
+  const now = Date.now();
+  const LIMITS = { maxLive: 11, maxNewPerHour: 999, maxChildrenPerSession: 99, windowMs: 60 * 60 * 1000 };
+
+  for (let i = 0; i < 10; i += 1) {
+    seedTask(db, { taskId: `row-${i}`, waveId, status: "running" });
+    openSessionRow(db, { sessionId: `s-${i}`, taskId: `row-${i}`, openedAt: now - 60_000 });
+  }
+  seedTask(db, { taskId: "run-norow", waveId, status: "running" });
+
+  // 读面口径：真负载 11
+  assert.equal(sessionBudgetStatus({ now, limits: LIMITS }).live, 11);
+
+  // 写闸必须同样判满：再开一条真负载到 12 > 11
+  const refused = admitSession({ sessionId: "s-new", taskId: "new-card", limits: LIMITS, now });
+  assert.equal(refused.ok, false);
+  assert.equal(refused.reason, "max-live-sessions");
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM session_budget WHERE session_id = 's-new'").get().n, 0, "拒了就不许落行");
+
+  // 自愈路径不被自己卡死：给缺行卡本人 admit 时，这一行本就归它——不计入自己的 missing
+  const heal = admitSession({ sessionId: "s-heal", taskId: "run-norow", limits: LIMITS, now });
+  assert.equal(heal.ok, true);
+  // 自愈后真负载 = 11 条行，再开新卡仍拒
+  const refusedAfterHeal = admitSession({ sessionId: "s-new-2", taskId: "new-card", limits: LIMITS, now });
+  assert.equal(refusedAfterHeal.ok, false);
+  assert.equal(refusedAfterHeal.reason, "max-live-sessions");
+
+  // 负控：额度放宽到 12 时同形态放行，证明拒绝来自负载而不是恒拒
+  const underCap = admitSession({ sessionId: "s-new-3", taskId: "new-card", limits: { ...LIMITS, maxLive: 12 }, now });
+  assert.equal(underCap.ok, true);
+});
+
+// ── ③ 写侧兜底：startTask 成功后恰有一条 open session ──────────────────────
 
 function readyToRun(taskId, waveId) {
   createTask({
