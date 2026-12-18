@@ -1,0 +1,28 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: "deepen-yizuo-platform"
+    harness: claude
+    priority: 2
+    files:
+      - product-blueprints/yizuo.yaml
+    acceptance:
+      - id: depth-gap-shrinks
+        kind: command-succeeds
+        command: node scripts/probe-blueprint-depth-gap.mjs yizuo-platform 2
+        note: "探针判对象：该域 depthGap 严格小于立案时的 2（command-succeeds 只看 exit code，不比读数就是假判据）"
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: "deepen-yizuo-platform"
+    needs: ["1.1"]
+    harness: claude
+    priority: 0
+    files: []
+    acceptance:
+      - id: strict
+        kind: command-succeeds
+        command: npx openspec validate deepen-yizuo-platform --strict
+    cls: codeable

@@ -4,12 +4,14 @@
 // `--role proposer` 回合，本脚本读台账 gaps、为每个领域创建 change 骨架。
 //
 // Pure functions (testable without DB):
-//   selectGapsFromEvents(events, batchSize) → string[]
-//   selectEvidenceFromEvents(events, batchSize) → evidence-gap products
-//   createEvidenceSkeleton({ product, details, repoRoot }) → change dir
-//   createChangeSkeleton({ domain, repoRoot }) → { path, files }
+//   selectGapsFromEvents(events, batchSize, isTaken) → string[]
+//   selectShallowFromEvents(events, batchSize, isTaken) → {domain, depthGap}[]
+//   selectCarrierFromEvents(events, batchSize, isTaken) → {product, unlinked, stories}[]
+//   changeAlreadyFiled(repoRoot, changeId) → boolean   (live OR archived namesake)
+//   roundPlan(repoRoot, events, batchSize) → { axis, gaps?|shallow?|carriers? }
+//   createChangeSkeleton({ domain, repoRoot, dryRun }) → { path, files, created }
 //
-// CLI: node scripts/tide-proposer-sweep.mjs [--batch N] [--repo ROOT]
+// CLI: node scripts/tide-proposer-sweep.mjs [--batch N] [--repo ROOT] [--dry-run]
 // Batch cap also overridable via TIDE_PROPOSER_BATCH (design D2).
 // Exit 0 = no-op (no gaps) or proposals created, 1 = failure
 
@@ -164,13 +166,16 @@ export function selectEvidenceFromEvents(events, batchSize = 2, isTaken = () => 
 /**
  * Create a change skeleton directory for a domain.
  * Never overwrites an existing change (a re-run must not reset an in-flight
- * change's proposal/tasks checkboxes).
+ * change's proposal/tasks checkboxes). With dryRun, reports `created` without
+ * touching disk — the round prints what it would file, which is what
+ * `--dry-run` acceptance reads (writes on a dry run polluted a live tree).
  * @param {Object} opts
  * @param {string} opts.domain - domain id (e.g. "investment-research")
  * @param {string} opts.repoRoot - repository root
+ * @param {boolean} [opts.dryRun] - don't write; report created/not
  * @returns {{ path: string, files: string[], created: boolean }} created files
  */
-export function createChangeSkeleton({ domain, repoRoot }) {
+export function createChangeSkeleton({ domain, repoRoot, dryRun = false }) {
   const changeId = `add-domain-${domain}`;
   const changeDir = path.join(repoRoot, "openspec", "changes", changeId);
 
@@ -181,9 +186,10 @@ export function createChangeSkeleton({ domain, repoRoot }) {
     path.join(changeDir, "tasks.yaml"),
   ];
 
-  if (existsSync(path.join(changeDir, "proposal.md"))) {
+  if (changeAlreadyFiled(repoRoot, changeId)) {
     return { path: changeDir, files, created: false };
   }
+  if (dryRun) return { path: changeDir, files, created: true };
 
   mkdirSync(changeDir, { recursive: true });
 
@@ -215,7 +221,7 @@ export function createChangeSkeleton({ domain, repoRoot }) {
  * new user stories up to its depth target. Idempotent like the missing-domain
  * skeleton (never resets an in-flight change).
  */
-export function createShallowSkeleton({ domain, depthGap, repoRoot }) {
+export function createShallowSkeleton({ domain, depthGap, repoRoot, dryRun = false }) {
   const changeId = `deepen-${domain}`;
   const changeDir = path.join(repoRoot, "openspec", "changes", changeId);
   const files = [
@@ -224,9 +230,10 @@ export function createShallowSkeleton({ domain, depthGap, repoRoot }) {
     path.join(changeDir, "tasks.md"),
     path.join(changeDir, "tasks.yaml"),
   ];
-  if (existsSync(path.join(changeDir, "proposal.md"))) {
+  if (changeAlreadyFiled(repoRoot, changeId)) {
     return { path: changeDir, files, created: false };
   }
+  if (dryRun) return { path: changeDir, files, created: true };
   mkdirSync(changeDir, { recursive: true });
   writeFileSync(path.join(changeDir, ".openspec.yaml"), "schema: spec-driven\nskip_specs: true\n");
   writeFileSync(
@@ -247,7 +254,7 @@ export function createShallowSkeleton({ domain, depthGap, repoRoot }) {
  * links.changes; the implement card judges the blueprint still passes strict).
  * Idempotent; never resets an in-flight change.
  */
-export function createCarrierSkeleton({ product, stories, repoRoot }) {
+export function createCarrierSkeleton({ product, stories, repoRoot, dryRun = false }) {
   const changeId = `carry-${product}-stories`;
   const changeDir = path.join(repoRoot, "openspec", "changes", changeId);
   const files = [
@@ -256,9 +263,10 @@ export function createCarrierSkeleton({ product, stories, repoRoot }) {
     path.join(changeDir, "tasks.md"),
     path.join(changeDir, "tasks.yaml"),
   ];
-  if (existsSync(path.join(changeDir, "proposal.md"))) {
+  if (changeAlreadyFiled(repoRoot, changeId)) {
     return { path: changeDir, files, created: false };
   }
+  if (dryRun) return { path: changeDir, files, created: true };
   mkdirSync(changeDir, { recursive: true });
   const storyList = stories.slice(0, 10);
   writeFileSync(path.join(changeDir, ".openspec.yaml"), "schema: spec-driven\nskip_specs: true\n");
@@ -274,24 +282,6 @@ export function createCarrierSkeleton({ product, stories, repoRoot }) {
   return { path: changeDir, files, created: true };
 }
 
-/**
- * Create an evidence-batch change skeleton: `<product>-story-evidence-batch<N>`
- * (fourth axis, 2026-12-18). The product's stories already HAVE carriers but
- * their scenarios carry no evidence; a previous evidence change archived after
- * declaring only part of them (measured 2026-12-18: tide-dashboard 32 scenarios
- * left by `tide-dashboard-story-evidence`). This files the next batch.
- *
- * Generates the story-evidence-binding quartet: acceptance.yaml with one dotted
- * `<story>.<scenario>` declaration per missing scenario, a probe whose anchors
- * are TODO stubs (they FAIL — unfilled evidence must not read green), tasks.yaml
- * judging the declaration, and the proposal naming the exact scenarios.
- * Idempotent across batch numbers AND archives; never resets an in-flight change.
- * @param {Object} opts
- * @param {string} opts.product - blueprint product id (e.g. "tide-dashboard")
- * @param {Array<{storyId: string, missingScenarios: string[]}>} opts.details
- * @param {string} opts.repoRoot
- * @returns {{ path: string, files: string[], created: boolean, changeId: string }}
- */
 export function createEvidenceSkeleton({ product, details, repoRoot }) {
   const stories = (Array.isArray(details) ? details : [])
     .filter((d) => d && typeof d.storyId === "string" && Array.isArray(d.missingScenarios) && d.missingScenarios.length > 0)
@@ -418,6 +408,60 @@ console.log(\`pass \${story}.\${scenario}: \${check()}\`);
   return { path: changeDir, files, created: true, changeId };
 }
 
+// ── Pure: is a change id already filed (live or archived)? ─────────────────
+
+/**
+ * A change id is "taken" when a change of that name exists, whether in flight
+ * (`openspec/changes/<id>`) or archived (`openspec/changes/archive/<date>-<id>`).
+ * Checking only the live dir let an archived namesake re-propose every round:
+ * archived changes carry a `YYYY-MM-DD-` prefix, so a bare `existsSync` misses
+ * them and the pump refiles the white account (measured 2026-12-18: deepen-data-ontology
+ * / deepen-ecommerce re-filed though both archived 2026-12-15/16).
+ * @param {string} repoRoot
+ * @param {string} changeId
+ * @returns {boolean}
+ */
+export function changeAlreadyFiled(repoRoot, changeId) {
+  const changesDir = path.join(repoRoot, "openspec", "changes");
+  if (existsSync(path.join(changesDir, changeId))) return true;
+  const archiveDir = path.join(changesDir, "archive");
+  if (!existsSync(archiveDir)) return false;
+  return readdirSync(archiveDir).some(
+    (name) => name === changeId || name.replace(/^\d{4}-\d{2}-\d{2}-/, "") === changeId
+  );
+}
+
+// ── Pure: what does this round act on? (axis + items) ──────────────────────
+
+/**
+ * Pick the round's axis and items. FOUR axes in priority order — missing
+ * domains, shallow domains, carrier-less stories, evidence gaps — each filtered
+ * by changeAlreadyFiled (live OR archived) BEFORE the batch cap, so an archived
+ * namesake can't eat a slot. This wiring is the bug's actual surface: a
+ * selector unit test with an injected isTaken stays green even if main() calls
+ * the wrong predicate; this function is what main() must call.
+ * @param {string} repoRoot
+ * @param {Array<{id?: number, kind: string, detail: string}>} events
+ * @param {number} batchSize
+ * @returns {{axis: "none"|"gaps"|"shallow"|"carriers"|"evidence", gaps?: string[], shallow?: Array<{domain: string, depthGap: number}>, carriers?: Array<{product: string, unlinked: number, stories: string[]}>, evidence?: Array<{product: string, totalMissingScenarios: number, details: Object[]}>}}
+ */
+export function roundPlan(repoRoot, events, batchSize = 2) {
+  const filed = (id) => changeAlreadyFiled(repoRoot, id);
+  const gaps = selectGapsFromEvents(events, batchSize, (d) => filed(`add-domain-${d}`));
+  if (gaps.length > 0) return { axis: "gaps", gaps };
+  const shallow = selectShallowFromEvents(events, batchSize, (d) => filed(`deepen-${d}`));
+  if (shallow.length > 0) return { axis: "shallow", shallow };
+  const carriers = selectCarrierFromEvents(events, batchSize, (p) => filed(`carry-${p}-stories`));
+  if (carriers.length > 0) return { axis: "carriers", carriers };
+  // Fourth axis (proposer-scenario-evidence-axis): a product's NEXT evidence
+  // batch is a numbered id (evidence batch 1, 2, …). "Filed" must not block
+  // batch N+1 because batch N exists — only an in-flight change for the SAME
+  // number counts, and createEvidenceSkeleton picks the next free number.
+  const evidence = selectEvidenceFromEvents(events, batchSize, () => false);
+  if (evidence.length > 0) return { axis: "evidence", evidence };
+  return { axis: "none" };
+}
+
 // ── Pure: resolve the round's WIP cap ──────────────────────────────────────
 
 /**
@@ -451,6 +495,7 @@ export function resolveBatchSize(args, env = process.env) {
 async function main() {
   const args = process.argv.slice(2);
   const batchSize = resolveBatchSize(args);
+  const dryRun = args.includes("--dry-run");
   let root = repoRoot;
 
   for (let i = 0; i < args.length; i++) {
@@ -481,58 +526,41 @@ async function main() {
     // No ledger → no-op, don't block
   }
 
-  const gaps = selectGapsFromEvents(events, batchSize, (domain) =>
-    existsSync(path.join(root, "openspec", "changes", `add-domain-${domain}`))
-  );
-  if (gaps.length === 0) {
-    // Depth half (user goal 2026-12-14): with every domain covered, aim the
-    // round at the deepest domains instead of exiting silently.
-    const shallow = selectShallowFromEvents(events, batchSize, (domain) =>
-      existsSync(path.join(root, "openspec", "changes", `deepen-${domain}`))
-    );
-    if (shallow.length === 0) {
-      // Third axis (2026-12-15): stories with no carrier change.
-      const carriers = selectCarrierFromEvents(events, batchSize, (product) =>
-        existsSync(path.join(root, "openspec", "changes", `carry-${product}-stories`))
-      );
-      if (carriers.length === 0) {
-        // Fourth axis (2026-12-18 proposal): stories that HAVE carriers but
-        // whose scenarios carry no evidence — the previous evidence change
-        // archived after declaring only part of them.
-        const evidence = selectEvidenceFromEvents(events, batchSize, (product) => {
-          try {
-            return readdirSync(path.join(root, "openspec", "changes")).some((d) => d.startsWith(`${product}-story-evidence-batch`));
-          } catch {
-            return false; // no changes dir yet → nothing in flight
-          }
-        });
-        if (evidence.length === 0) {
-          console.log("proposer-sweep: no pending gaps, shallow domains, carrier-less stories, or evidence gaps to process");
-          process.exit(0);
-        }
-        const made3 = [];
-        for (const { product, totalMissingScenarios, details } of evidence) {
-          const skeleton = createEvidenceSkeleton({ product, details, repoRoot: root });
-          if (!skeleton.created) { console.log(`proposer-sweep: evidence batch for '${product}' already in flight (${skeleton.changeId}), skipped`); continue; }
-          made3.push(product);
-          console.log(`proposer-sweep: created ${skeleton.changeId} (missing=${totalMissingScenarios}) at ${skeleton.path}`);
-        }
-        console.log(`proposer-sweep: ${made3.length} evidence batch(es) created from ${evidence.length} product(s)`);
-        process.exit(0);
-      }
-      const made2 = [];
-      for (const { product, unlinked, stories } of carriers) {
-        const skeleton = createCarrierSkeleton({ product, stories, repoRoot: root });
-        if (!skeleton.created) { console.log(`proposer-sweep: carrier change for '${product}' already exists, skipped`); continue; }
-        made2.push(product);
-        console.log(`proposer-sweep: created carry-${product}-stories (unlinked=${unlinked}) at ${skeleton.path}`);
-      }
-      console.log(`proposer-sweep: ${made2.length} carrier change(s) created from ${carriers.length} product(s)`);
-      process.exit(0);
+  const plan = roundPlan(root, events, batchSize);
+
+  if (plan.axis === "none") {
+    console.log("proposer-sweep: no pending gaps, shallow domains, carrier-less stories, or evidence gaps to process");
+    process.exit(0);
+  }
+
+  if (plan.axis === "evidence") {
+    const made3 = [];
+    for (const { product, totalMissingScenarios, details } of plan.evidence) {
+      const skeleton = createEvidenceSkeleton({ product, details, repoRoot: root, dryRun });
+      if (!skeleton.created) { console.log(`proposer-sweep: evidence batch for '${product}' already in flight (${skeleton.changeId}), skipped`); continue; }
+      made3.push(product);
+      console.log(`proposer-sweep: created ${skeleton.changeId} (missing=${totalMissingScenarios}) at ${skeleton.path}`);
     }
+    console.log(`proposer-sweep: ${made3.length} evidence batch(es) created from ${plan.evidence.length} product(s)`);
+    process.exit(0);
+  }
+
+  if (plan.axis === "carriers") {
+    const made2 = [];
+    for (const { product, unlinked, stories } of plan.carriers) {
+      const skeleton = createCarrierSkeleton({ product, stories, repoRoot: root, dryRun });
+      if (!skeleton.created) { console.log(`proposer-sweep: carrier change for '${product}' already exists, skipped`); continue; }
+      made2.push(product);
+      console.log(`proposer-sweep: created carry-${product}-stories (unlinked=${unlinked}) at ${skeleton.path}`);
+    }
+    console.log(`proposer-sweep: ${made2.length} carrier change(s) created from ${plan.carriers.length} product(s)`);
+    process.exit(0);
+  }
+
+  if (plan.axis === "shallow") {
     const made = [];
-    for (const { domain, depthGap } of shallow) {
-      const skeleton = createShallowSkeleton({ domain, depthGap, repoRoot: root });
+    for (const { domain, depthGap } of plan.shallow) {
+      const skeleton = createShallowSkeleton({ domain, depthGap, repoRoot: root, dryRun });
       if (!skeleton.created) {
         console.log(`proposer-sweep: deepen change for '${domain}' already exists, skipped`);
         continue;
@@ -540,13 +568,13 @@ async function main() {
       made.push({ domain, depthGap, path: skeleton.path });
       console.log(`proposer-sweep: created deepen-${domain} (depthGap=${depthGap}) at ${skeleton.path}`);
     }
-    console.log(`proposer-sweep: ${made.length} deepen change(s) created from ${shallow.length} shallow domain(s)`);
+    console.log(`proposer-sweep: ${made.length} deepen change(s) created from ${plan.shallow.length} shallow domain(s)`);
     process.exit(0);
   }
 
   const created = [];
-  for (const domain of gaps) {
-    const skeleton = createChangeSkeleton({ domain, repoRoot: root });
+  for (const domain of plan.gaps) {
+    const skeleton = createChangeSkeleton({ domain, repoRoot: root, dryRun });
     if (!skeleton.created) {
       console.log(`proposer-sweep: change for domain '${domain}' already exists, skipped`);
       continue;
@@ -555,7 +583,7 @@ async function main() {
     console.log(`proposer-sweep: created change for domain '${domain}' at ${skeleton.path}`);
   }
 
-  console.log(`proposer-sweep: ${created.length} change(s) created from ${gaps.length} gap(s)`);
+  console.log(`proposer-sweep: ${created.length} change(s) created from ${plan.gaps.length} gap(s)`);
 }
 
 export { main };
