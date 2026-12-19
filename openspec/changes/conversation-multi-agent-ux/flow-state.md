@@ -3,8 +3,8 @@ step1_clarify: done
 step2_explore: done
 step3_blueprint: done
 step4_propose: done
-step5_dispatch: running
-step6_accept: pending
+step5_dispatch: done
+step6_accept: running
 step7_archive: pending
 
 # 人拍板记录（写具体结论，不写「已确认」）
@@ -32,3 +32,9 @@ decision6_merge:
 # - openspec context: root=~/finddata/paas-tide
 # - 在途 change 查重：无对话交互/mention/token 详情相关在途 change（既有 conversation-* 均已 archive）
 # - paas-tide 主树有其它会话未提交改动（harness-catalog、scripts 等），勿动；只写本 change 目录与蓝图文件
+# 第 6 步验收合并（2026-12-19）
+# - step5 收尾：第5次续派（wave backlog-1797650012058-2e75jv）13/13 卡 done gate=pass（1.1–1.6、2.1–2.4 十张 implement 卡；3.1 review、3.2 verify、merge 占位卡）。
+# - 手工补交：2.2 的 lint 修补（重复 fmtTokens/未用 import/noArrayIndexKey/补 Chat.tsx onRegenerate 闭合）+ 2.2 交付 a0bce7311、2.1 locale 9f4c0b88d、2.3 闸自测 test/chat-kit-single-source.test.mjs d0a3662bb。
+# - 3.2 verify 复跑：check-chat-kit-single-source.mjs ok；11 个测试文件 222 tests / 26 suites 全绿。
+# - tide admit --change conversation-multi-agent-ux：exit 0「可合」（implement ×10 done gate=pass、review 3.1 verdict=pass、verify 3.2 verdict=pass gate=pass、缺失无）。
+# - 待办：decision6_merge 人拍板 → 派 steward 合并。
