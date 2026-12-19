@@ -98,9 +98,9 @@ test("mergePlan 多轮：旧条目过期后同 key 新条目按新 priority 入�
 // ── 4) 附加字段随 priority 穿过 mergePlan ───────────────────────────────────
 test("mergePlan：repo 字段随条目穿过", () => {
   const out = mergePlan([], [
-    { changeId: "sat", mode: "pool", at: NOW, priority: 10, repo: "/w/fd-infra-deploy" },
+    { changeId: "sat", mode: "pool", at: NOW, priority: 10, repo: "/w/sample-repo" },
   ], { now: NOW });
-  assert.equal(out[0].repo, "/w/fd-infra-deploy");
+  assert.equal(out[0].repo, "/w/sample-repo");
 });
 
 test("mergePlan：redo 数组随条目穿过", () => {
