@@ -3,7 +3,7 @@ tasks:
     kind: implement
     role: tide-implementer
     change: add-skill-prompt-budget
-    harness: claude
+    harness: doubao
     priority: 0
     files:
       - scripts/lib/skill-prompt-budget.mjs
@@ -23,7 +23,7 @@ tasks:
     role: tide-reviewer
     change: add-skill-prompt-budget
     needs: ["1.1"]
-    harness: claude
+    harness: doubao
     priority: 0
     files: []
     acceptance:
@@ -36,7 +36,7 @@ tasks:
     role: tide-verifier
     change: add-skill-prompt-budget
     needs: ["2.1"]
-    harness: claude
+    harness: doubao
     priority: 0
     files: []
     acceptance:
