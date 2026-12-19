@@ -721,3 +721,26 @@ R2S2 与「市场成交口径」在本轮之前已改读真身，但凭据类闸
   7.3 GitHub CI、8.1 真 Postgres、8.2 网关联调、8.4 独立仓/独立部署——全部
   **BLOCKED(needs-environment)**，解除条件见各条目原文。本轮不动账务语义、不勾任何环境门，
   §24 的残余说明（`order-channel-mismatch` 不可达、`e2e-real-process.mjs` 未进车道）继续成立。
+
+---
+
+## 26. 本轮复核记录（2026-12-19 第六轮，基线 `3abbbbf0f`，macOS / node v26.13.0）
+
+**续跑复核（上一轮 timeout，0 新提交）：无代码改动，复跑全套判据并刷新真进程 e2e 证据。**
+不改账务语义、不勾任何环境门。
+
+- **复跑（本机真实输出）**：
+  - `node --test --test-concurrency=1 --test-timeout=60000 fd-payments/test/` → `tests 248 / pass 248 / fail 0`
+    （覆盖：行 91.02% / 分支 83.59% / 函数 93.24%）。
+  - `node --test fd-payments/test/scenario-probes.test.mjs` → `tests 15 / pass 15 / fail 0`（15 条 Scenario 全命中）。
+  - `node --test --test-concurrency=1 --test-timeout=60000 tmp/tide-verify-repro/e2e-real-process.mjs`
+    → `tests 1 / pass 1 / fail 0`，`ALL E2E STEPS PASSED (real process + real TCP)`，
+    `tmp/tide-verify-repro/.e2e/evidence.json` 刷新为 16 步（新订单 `ord_mxu49nxi_7c59dae9b9`）；
+    `gateway-pushes.jsonl` 同步刷新。
+  - `node scripts/test-unit-shard-coverage.mjs` → `tests 8 / pass 8 / fail 0`。
+  - `node --test scripts/test-market-revenue-share.mjs scripts/test-platform-billing.mjs` → `tests 26 / pass 26 / fail 0`。
+  - `openspec validate add-payment-ledger-infrastructure --strict` → `Change 'add-payment-ledger-infrastructure' is valid`。
+  - `./node_modules/.bin/biome check fd-payments` → `Checked 42 files in 62ms. No fixes applied.`
+- **未勾（环境门，判据一条未被替代）**：6.3 进程级凭据隔离、7.2 真服务+真网关端到端、
+  7.3 GitHub CI、8.1 真 Postgres、8.2 网关联调、8.4 独立仓/独立部署——全部
+  **BLOCKED(needs-environment)**，解除条件见各条目原文。
