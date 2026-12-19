@@ -27,7 +27,7 @@ const ARCHIVE_DIR = "archive";
  *
  * 本仓的 openspec/changes 始终加入（即使清单不可读）。清单不可读 → degraded。
  */
-export function resolveOpenspecRoots({ fs = null, rootsPath = null, localRepoRoot = null } = {}) {
+export function resolveOpenspecRoots({ fs = null, rootsPath = null, localRepoRoot = null, homeDir = null } = {}) {
   const readFile = fs?.readFileSync ?? readFileSync;
   const exists = fs?.existsSync ?? existsSync;
   const realpath = fs?.realpathSync ?? realpathSync;
@@ -44,6 +44,11 @@ export function resolveOpenspecRoots({ fs = null, rootsPath = null, localRepoRoo
   // this at its own fixture so the predicate owns its fixture instead of the
   // snapshot's pruning policy.
   const repoRoot = localRepoRoot ?? process.env.TIDE_OPENSPEC_LOCAL_ROOT ?? DEFAULT_REPO_ROOT;
+  // `homeDir` is the seam for `~` expansion and the degraded fallback; without
+  // it the degraded satellite scan is pinned to the process HOME and cannot be
+  // exercised by a fixture (the only branch where satellite scanning went
+  // untested — and it also string-concatenated `home + "/finddata"`).
+  const home = homeDir ?? homedir();
 
   const workspaceRoot = path.resolve(repoRoot, "..");
   // The deploy repo's name is scrubbed from public snapshots; compose it from
@@ -115,9 +120,10 @@ export function resolveOpenspecRoots({ fs = null, rootsPath = null, localRepoRoo
   addRoot(repoRoot, { gateArchive: true });
 
   if (!exists(resolvedRootsPath)) {
-    // 降级：本仓 + ~/finddata
-    addRoot(path.join(homedir(), "finddata"));
-    addSatelliteRootsOf(homedir() + "/finddata");
+    // 降级：本仓 + ~/finddata（同样枚举一层卫星仓根，否则降级态卫星仓归档重新失明）
+    const finddataHome = path.join(home, "finddata");
+    addRoot(finddataHome);
+    addSatelliteRootsOf(finddataHome);
     return {
       active: dedup(activeRoots, realpath),
       archive: dedup(archiveRoots, realpath),
@@ -132,7 +138,7 @@ export function resolveOpenspecRoots({ fs = null, rootsPath = null, localRepoRoo
     if (!trimmed || trimmed.startsWith("#")) continue;
     const [type, rawPath] = trimmed.split(/\s+/);
     if (!type || !rawPath || !["root", "satellite"].includes(type)) continue;
-    let resolved = rawPath.startsWith("~") ? path.join(homedir(), rawPath.slice(1)) : rawPath;
+    let resolved = rawPath.startsWith("~") ? path.join(home, rawPath.slice(1)) : rawPath;
     try { resolved = realpath(resolved); } catch { /* keep as-is */ }
     addRoot(resolved, { gateArchive: true });
     if (type === "root") addSatelliteRootsOf(resolved);

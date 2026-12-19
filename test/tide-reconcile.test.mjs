@@ -145,6 +145,48 @@ describe("tide-reconcile 分类逻辑", () => {
     ok(roots.note && roots.note.includes("降级"));
   });
 
+  it("降级态也枚举 home/finddata 下一层卫星仓根（lane 克隆仍排除）", () => {
+    const home = join(TEST_ROOT, "home-degraded");
+    mkdirSync(join(home, "finddata/openspec/changes/archive/2026-12-19-home-local-archived-change"), { recursive: true });
+    const satArchive = join(home, "finddata/degraded-sat/openspec/changes/archive");
+    mkdirSync(join(satArchive, "2026-12-19-degraded-sat-archived-change"), { recursive: true });
+    mkdirSync(join(home, "finddata/degraded-sat/.git"), { recursive: true });
+    writeFileSync(join(home, "finddata/degraded-sat/.git/HEAD"), "ref: refs/heads/main\n");
+    const laneArchive = join(home, "finddata/degraded-lane/openspec/changes/archive/2026-12-19-degraded-lane-archived-change");
+    mkdirSync(laneArchive, { recursive: true });
+    mkdirSync(join(home, "finddata/degraded-lane/.git"), { recursive: true });
+    writeFileSync(join(home, "finddata/degraded-lane/.git/HEAD"), "ref: refs/heads/drive/lane\n");
+
+    const roots = resolveOpenspecRoots({
+      fs: fsMock, rootsPath: join(TEST_ROOT, "missing-maintenance-roots.txt"),
+      localRepoRoot: fixtures.localRepoRoot, homeDir: home,
+    });
+    strictEqual(roots.degraded, true);
+    ok(roots.archive.some(p => realpathSync(p) === realpathSync(satArchive)),
+      `降级态也应扫到 home/finddata 下卫星仓归档；实际 ${JSON.stringify(roots.archive)}`);
+    ok(findArchivePath("degraded-sat-archived-change", roots.archive, { fs: fsMock }));
+    strictEqual(findArchivePath("degraded-lane-archived-change", roots.archive, { fs: fsMock }), null,
+      "降级态的未合入 lane 克隆归档仍不得进扫描面");
+  });
+
+  it("maintenance-roots.txt 的 ~ 路径按 homeDir 展开（不依赖进程 HOME）", () => {
+    const home = join(TEST_ROOT, "home-tilde");
+    const wsArchive = join(home, "ws/openspec/changes/archive");
+    mkdirSync(join(wsArchive, "2026-12-19-tilde-archived-change"), { recursive: true });
+    mkdirSync(join(home, "ws/.git"), { recursive: true });
+    writeFileSync(join(home, "ws/.git/HEAD"), "ref: refs/heads/main\n");
+    const rootsFile = join(TEST_ROOT, "tilde-roots.txt");
+    writeFileSync(rootsFile, "root ~/ws\n");
+
+    const roots = resolveOpenspecRoots({
+      fs: fsMock, rootsPath: rootsFile, localRepoRoot: fixtures.localRepoRoot, homeDir: home,
+    });
+    strictEqual(roots.degraded, false);
+    ok(roots.archive.includes(realpathSync(wsArchive)),
+      `~ 应按 homeDir 展开；实际 ${JSON.stringify(roots.archive)}`);
+    ok(findArchivePath("tilde-archived-change", roots.archive, { fs: fsMock }));
+  });
+
   it("findArchivePath 在归档根中查找 change", () => {
     const p = findArchivePath("local-archived-change", [fixtures.localArchive], { fs: fsMock });
     ok(p && p.includes("local-archived-change"));
