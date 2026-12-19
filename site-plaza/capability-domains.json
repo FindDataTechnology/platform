@@ -1,6 +1,6 @@
 {
   "schema": "plaza-capability-domains/v1",
-  "generatedAt": "2026-12-01",
+  "generatedAt": "2026-12-19",
   "note": "Curated capability-domain map (整体解决方案). Single source for the plaza's #capabilities chapter and both machine faces. Orthogonal to pack-domain-taxonomy (marketplace subject axis). es/fr/ja carry zh-CN source text per the platform's no-machine-translation rule; human translations are a follow-up.",
   "clusters": [
     { "id": "supply", "labels": { "zh-CN": "供给", "en": "Supply", "es": "供给", "fr": "供给", "ja": "供给" } },
@@ -248,6 +248,31 @@
         "ja": "只产与改产物，不负责取数（归数据面）；产物结构由服务端 spec 校验。"
       },
       "entry": { "kind": "web", "url": "https://wire.finddatatech.cloud" }
+    },
+    {
+      "slug": "tide-orchestration",
+      "cluster": "collaborate",
+      "labels": { "zh-CN": "潮汐·开发舰队编排", "en": "Tide orchestration", "es": "潮汐·开发舰队编排", "fr": "潮汐·开发舰队编排", "ja": "潮汐·开发舰队编排" },
+      "summary": {
+        "zh-CN": "把一条需求拆成有边界的任务卡，交给一组开发岗位按波次派发、验证、合并——开源 CLI 与编排引擎。",
+        "en": "Turn a request into bounded task cards and run them through a team of development posts by wave — dispatch, verify, merge — as an open-source CLI and orchestration engine.",
+        "es": "把一条需求拆成有边界的任务卡，交给一组开发岗位按波次派发、验证、合并——开源 CLI 与编排引擎。",
+        "fr": "把一条需求拆成有边界的任务卡，交给一组开发岗位按波次派发、验证、合并——开源 CLI 与编排引擎。",
+        "ja": "把一条需求拆成有边界的任务卡，交给一组开发岗位按波次派发、验证、合并——开源 CLI 与编排引擎。"
+      },
+      "boundary": {
+        "zh-CN": "只做开发任务的编排与派发，不负责集群驻留与计费（归萬星），也不替代壹座的集群运行面。",
+        "en": "Orchestrates and dispatches development tasks only; it does not host cluster residency or billing (that is Wanxing), nor replace Yizuo's cluster runtime.",
+        "es": "只做开发任务的编排与派发，不负责集群驻留与计费（归萬星），也不替代壹座的集群运行面。",
+        "fr": "只做开发任务的编排与派发，不负责集群驻留与计费（归萬星），也不替代壹座的集群运行面。",
+        "ja": "只做开发任务的编排与派发，不负责集群驻留与计费（归萬星），也不替代壹座的集群运行面。"
+      },
+      "entry": {
+        "kind": "web",
+        "url": "https://github.com/FindDataTechnology/facet-tide",
+        "repo": "https://github.com/FindDataTechnology/facet-tide",
+        "npm": "https://www.npmjs.com/package/@finddatatechnology/facet-tide"
+      }
     }
   ]
 }
