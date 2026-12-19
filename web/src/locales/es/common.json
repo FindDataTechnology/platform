@@ -293,6 +293,13 @@
       "sectionSkills": "Habilidades",
       "noMatches": "Ningún comando coincide"
     },
+    "roleMention": {
+      "sectionPresets": "Predefinidos",
+      "sectionMembers": "Miembros del equipo",
+      "noMatches": "Ningún rol coincide",
+      "fromFleet": "desde {{fleet}}",
+      "current": "actual"
+    },
     "cmd": {
       "model": "cambiar o mostrar el modelo activo",
       "new": "iniciar una nueva sesión de chat",
