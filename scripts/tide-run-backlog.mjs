@@ -2567,6 +2567,7 @@ export const ROLE_AGENTS = Object.freeze({
   dispatcher: "tide-dispatch",
   proposer: "tide-proposer",
   planner: "tide-planner",
+  operator: "tide-operator",
 });
 
 /** pack agent 名全集（ROLE_AGENTS 的值集合）：卡级 role 白名单只有这一把尺子。 */
