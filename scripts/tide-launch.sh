@@ -232,14 +232,14 @@ while true; do
       if [ ! -d \"\$PROP_WT\" ]; then git -C \"$REPO\" worktree add \"\$PROP_WT\" --detach gitee/main -q 2>/dev/null || true; fi; \
       if [ -d \"\$PROP_WT\" ]; then \
         timeout 60 git -C \"\$PROP_WT\" fetch gitee main -q 2>/dev/null && timeout 60 git -C \"\$PROP_WT\" reset --hard gitee/main -q 2>/dev/null; \
-        TIDE_PROPOSER_BATCH=3 timeout \"\${TIDE_PROPOSER_CAP:-3600}\" node scripts/tide-run-backlog.mjs --changes tide-proposer-sweep --role proposer --harness claude --fleet blueprint-sweep-\$(date +%m%d%H) --repo \"\$PROP_WT\" --cwd \"\$PROP_WT\" --allow-in-flight --force-redo bl-tide-proposer-sweep; \
+        TIDE_PROPOSER_BATCH=3 timeout \"\${TIDE_PROPOSER_CAP:-3600}\" node scripts/tide-run-backlog.mjs --changes tide-proposer-sweep --role proposer --harness doubao --fleet blueprint-sweep-\$(date +%m%d%H) --repo \"\$PROP_WT\" --cwd \"\$PROP_WT\" --allow-in-flight --force-redo bl-tide-proposer-sweep; \
       else echo 'tide launcher: ⚠ proposer worktree add failed — proposer round skipped (不跑主树)'; fi" 7200
   fi
   # 调度岗巡检（~1h 一拍）：判断层巡检是岗位的活，脚本只按点唤醒
   # 同上（2026-12-19 第三层根因）：也曾是同步 + TICK%240==0（TICK=0 必真）⇒
   # 重启后第一拍就阻塞。改后台 + timeout；throttle 3600s。
   if [ "$(sqlite3 ~/.facet/tide.db "SELECT COUNT(*) FROM task_ledger WHERE task_id='bl-tide-dispatcher-inspection--1.1'" 2>/dev/null)" = "1" ]; then
-    maint_run dispatchinspect "timeout \"\${TIDE_DISPATCH_INSPECT_CAP:-1800}\" node scripts/tide-run-backlog.mjs --changes tide-dispatcher-inspection --role dispatcher --harness claude --fleet inspect-\$(date +%m%d%H) --repo \"$REPO\" --cwd \"$REPO\" --allow-in-flight --force-redo bl-tide-dispatcher-inspection--1.1" 3600
+    maint_run dispatchinspect "timeout \"\${TIDE_DISPATCH_INSPECT_CAP:-1800}\" node scripts/tide-run-backlog.mjs --changes tide-dispatcher-inspection --role dispatcher --harness doubao --fleet inspect-\$(date +%m%d%H) --repo \"$REPO\" --cwd \"$REPO\" --allow-in-flight --force-redo bl-tide-dispatcher-inspection--1.1" 3600
   fi
   TICK=$((TICK + 1))
   sleep 15

@@ -174,6 +174,86 @@ test("findChangeWave 取含该 change 任务行的最近波次，无行返回 nu
   assert.equal(findChangeWave(ledger, "change-with-no-rows"), null, "台账没有的 change 必须是 null，不是空 verdict");
 });
 
+// ── 1b. PG N+1：按 change 的索引读代替遍历全部波次 ──────────────────────────
+// 2026-12-19 实测：一轮 PG drive 打 21,415 次 SQL，其中 21,404 次是
+// `SELECT * FROM task_ledger WHERE wave_id = ?`——findChangeWave /
+// collectAcrossWaves 先 listWaves()（21,951 波）再逐波 listTaskLedger。
+
+test("PG N+1：findChangeWave / collectAcrossWaves 走 listTaskLedgerByChange（不再列全部波次）", async () => {
+  const { db } = freshLedger();
+  const older = ledger.createWave({ customId: "wave-index-a" });
+  newTask(older.waveId, { taskId: "bl-x--1.0" });
+  newTask(older.waveId, { taskId: "bl-z--1.0", changeId: "change-z" });
+  await sleep(5);
+  const newer = ledger.createWave({ customId: "wave-index-b" });
+  newTask(newer.waveId, { taskId: "bl-x--1.1" });
+  await sleep(5);
+  ledger.createWave({ customId: "wave-index-empty" });
+  ledger.configureWaveLedgerDb(db);
+
+  const calls = { listWaves: 0, listTaskLedger: 0, listTaskLedgerByChange: 0 };
+  const spy = {
+    ...ledger,
+    listWaves: (...a) => { calls.listWaves += 1; return ledger.listWaves(...a); },
+    listTaskLedger: (...a) => { calls.listTaskLedger += 1; return ledger.listTaskLedger(...a); },
+    listTaskLedgerByChange: (...a) => { calls.listTaskLedgerByChange += 1; return ledger.listTaskLedgerByChange(...a); },
+  };
+  const { findChangeWave, collectAcrossWaves } = await tide();
+
+  const hit = findChangeWave(spy, CHANGE);
+  assert.equal(hit?.waveId, "wave-index-b", "最近波次仍是赢家");
+  assert.ok(hit.tasks.some((t) => t.taskId === "bl-x--1.1"));
+  assert.equal(calls.listWaves, 0, "走索引读后不得再 listWaves 全表");
+  assert.equal(calls.listTaskLedgerByChange, 1, "findChangeWave 只查一次 change 行");
+
+  const all = collectAcrossWaves(spy, CHANGE);
+  assert.equal(all?.waveId, "wave-index-b");
+  assert.equal(all?.waveCount, 2, "跨两波聚合");
+  assert.deepEqual(all.tasks.map((t) => t.taskId).sort(), ["bl-x--1.0", "bl-x--1.1"]);
+  assert.ok(all.tasks.every((t) => t.changeId === CHANGE), "不得把别的 change 的行卷进来");
+  assert.equal(calls.listWaves, 0, "collectAcrossWaves 也不再逐波扫全表");
+  assert.equal(calls.listTaskLedgerByChange, 2);
+});
+
+test("listTaskLedgerByChange：跨波只返回该 change、created_at DESC（先见即最新）", async () => {
+  const { db } = freshLedger();
+  const older = ledger.createWave({ customId: "wave-idx-a" });
+  newTask(older.waveId, { taskId: "bl-x--1.0" });
+  await sleep(5);
+  const newer = ledger.createWave({ customId: "wave-idx-b" });
+  newTask(newer.waveId, { taskId: "bl-x--1.1" });
+  newTask(newer.waveId, { taskId: "bl-other--1.1", changeId: "change-other" });
+  ledger.configureWaveLedgerDb(db);
+
+  const rows = ledger.listTaskLedgerByChange(CHANGE);
+  assert.deepEqual(rows.map((r) => r.taskId), ["bl-x--1.1", "bl-x--1.0"], "新→旧，且不含别的 change");
+  assert.equal(rows[0].changeId, CHANGE);
+  assert.equal(rows[0].waveId, "wave-idx-b");
+  assert.deepEqual(ledger.listTaskLedgerByChange("change-with-no-rows"), [], "没有行 = 空数组（不是 throw）");
+});
+
+test("回退路：没有 listTaskLedgerByChange 的旧 ledger 对象仍逐波可读", async () => {
+  const { db } = freshLedger();
+  const older = ledger.createWave({ customId: "wave-fb-a" });
+  newTask(older.waveId, { taskId: "bl-x--1.0" });
+  await sleep(5);
+  const newer = ledger.createWave({ customId: "wave-fb-b" });
+  newTask(newer.waveId, { taskId: "bl-x--1.1" });
+  ledger.configureWaveLedgerDb(db);
+
+  const legacy = {
+    listWaves: ledger.listWaves,
+    listTaskLedger: ledger.listTaskLedger,
+    isMergeAdmissionCard: ledger.isMergeAdmissionCard,
+  };
+  const { findChangeWave, collectAcrossWaves } = await tide();
+  const hit = findChangeWave(legacy, CHANGE);
+  assert.equal(hit?.waveId, "wave-fb-b");
+  const all = collectAcrossWaves(legacy, CHANGE);
+  assert.equal(all?.waveCount, 2);
+  assert.deepEqual(all.tasks.map((t) => t.taskId).sort(), ["bl-x--1.0", "bl-x--1.1"]);
+});
+
 // ── 2. 三证据齐：exit 0，--json 契约形状 ───────────────────────────────────
 
 test("三证据齐 → exit 0，--json 输出 {ok,changeId,missing,evidence,envGatedPending,verifySource,nextActions}", () => {

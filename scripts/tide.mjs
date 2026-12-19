@@ -714,9 +714,29 @@ export function budgetStatusView(status = {}, refusals = []) {
 export function findChangeWave(ledger, changeId) {
   const id = String(changeId ?? "").trim();
   if (!id) return null;
-  if (!ledger || typeof ledger.listWaves !== "function") {
+  const hasByChange = !!ledger && typeof ledger.listTaskLedgerByChange === "function";
+  if (!ledger || (typeof ledger.listWaves !== "function" && !hasByChange)) {
     // A caller without a ledger is a wiring bug, not a statement about the change.
     throw admitLedgerReadError("缺少 listWaves", "调用方没有接台账");
+  }
+  if (hasByChange) {
+    // 2026-12-19 PG N+1：一次 `WHERE change_id = ?`（idx_task_ledger_change）代替
+    // 遍历全部波次——旧路一轮 drive 打 21,404 次 `WHERE wave_id = ?`（见
+    // lib/wave-ledger.js listTaskLedgerByChange 注释）。行序 created_at DESC =
+    // listWaves 的新→旧，第一行的 waveId 就是「最近波次」。
+    let all = [];
+    try { all = ledger.listTaskLedgerByChange(id) ?? []; }
+    catch (err) { throw admitLedgerReadError(`change ${id}`, err); }
+    const mine = all.filter((t) => t?.changeId === id);
+    if (mine.length === 0) return null;
+    const waveId = mine[0]?.waveId ?? null;
+    if (waveId == null) return null;
+    // 原语义：返回该波次的**完整**任务表（不只本 change 的行）。
+    let tasks = [];
+    try { tasks = ledger.listTaskLedger(waveId) ?? []; }
+    catch (err) { throw admitLedgerReadError(`wave ${waveId}`, err); }
+    if (!tasks.some((t) => t?.changeId === id)) tasks = mine.filter((t) => t?.waveId === waveId);
+    return { waveId, tasks };
   }
   let waveIds = [];
   try { waveIds = ledger.listWaves({}) ?? []; }
@@ -763,28 +783,39 @@ function admitLedgerReadError(what, cause) {
 export function collectAcrossWaves(ledger, changeId) {
   const id = String(changeId ?? "").trim();
   if (!id) return null;
-  if (!ledger || typeof ledger.listWaves !== "function") {
+  const hasByChange = !!ledger && typeof ledger.listTaskLedgerByChange === "function";
+  if (!ledger || (typeof ledger.listWaves !== "function" && !hasByChange)) {
     throw admitLedgerReadError("缺少 listWaves", "调用方没有接台账");
   }
-  let waveIds = [];
-  try { waveIds = ledger.listWaves({}) ?? []; }
-  catch (err) { throw admitLedgerReadError("listWaves", err); }
   const byTask = new Map();
   const carrying = new Set();
   let newestWave = null;
-  for (const waveId of waveIds) {
+  const see = (t, waveId) => {
+    if (t?.changeId !== id) return;
+    if (newestWave == null) newestWave = waveId;
+    carrying.add(waveId);
+    const taskId = String(t?.taskId ?? "");
+    // Newest-first: the first row for a taskId is its latest (a taskId is the
+    // ledger's primary key; the guard also keeps duplicate-shape callers sane).
+    if (!taskId || byTask.has(taskId)) return;
+    byTask.set(taskId, t);
+  };
+  if (hasByChange) {
+    // 2026-12-19 PG N+1：一次 `WHERE change_id = ?` 索引查询（created_at DESC）
+    // 代替「listWaves 全表 → 逐波 listTaskLedger」的 21,951 次循环。
     let rows = [];
-    try { rows = ledger.listTaskLedger(waveId) ?? []; }
-    catch (err) { throw admitLedgerReadError(`wave ${waveId}`, err); }
-    for (const t of rows) {
-      if (t?.changeId !== id) continue;
-      if (newestWave == null) newestWave = waveId;
-      carrying.add(waveId);
-      const taskId = String(t?.taskId ?? "");
-      // Newest-first: the first row for a taskId is its latest (a taskId is the
-      // ledger's primary key; the guard also keeps duplicate-shape callers sane).
-      if (!taskId || byTask.has(taskId)) continue;
-      byTask.set(taskId, t);
+    try { rows = ledger.listTaskLedgerByChange(id) ?? []; }
+    catch (err) { throw admitLedgerReadError(`change ${id}`, err); }
+    for (const t of rows) see(t, t?.waveId ?? null);
+  } else {
+    let waveIds = [];
+    try { waveIds = ledger.listWaves({}) ?? []; }
+    catch (err) { throw admitLedgerReadError("listWaves", err); }
+    for (const waveId of waveIds) {
+      let rows = [];
+      try { rows = ledger.listTaskLedger(waveId) ?? []; }
+      catch (err) { throw admitLedgerReadError(`wave ${waveId}`, err); }
+      for (const t of rows) see(t, waveId);
     }
   }
   if (byTask.size === 0) return null;
