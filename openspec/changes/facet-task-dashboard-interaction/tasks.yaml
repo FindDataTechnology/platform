@@ -3,7 +3,7 @@ tasks:
     kind: implement
     role: tide-implementer
     change: facet-task-dashboard-interaction
-    harness: doubao
+    harness: claude
     files:
       - facet/tide-task-routes.js
       - facet/tide-task-routes.test.mjs
@@ -22,7 +22,7 @@ tasks:
     role: tide-implementer
     change: facet-task-dashboard-interaction
     needs: ["1.1"]
-    harness: doubao
+    harness: claude
     files:
       - facet/cli/task-commands.mjs
       - facet/cli/task-commands.test.mjs
@@ -37,7 +37,7 @@ tasks:
     role: tide-implementer
     change: facet-task-dashboard-interaction
     needs: ["1.1"]
-    harness: doubao
+    harness: claude
     files:
       - facet/web/src/TaskDetailDrawer.tsx
       - facet/web/src/HumanBoardView.tsx

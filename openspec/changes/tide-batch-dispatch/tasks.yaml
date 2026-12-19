@@ -3,7 +3,7 @@ tasks:
     kind: implement
     role: tide-implementer
     change: tide-batch-dispatch
-    harness: doubao
+    harness: claude
     files:
       - lib/batch-plan.js
       - lib/batch-plan.test.js
@@ -23,7 +23,7 @@ tasks:
     role: tide-implementer
     change: tide-batch-dispatch
     needs: ["1.1"]
-    harness: doubao
+    harness: claude
     files:
       - scripts/tide-drive.mjs
       - lib/batch-dispatch.test.mjs

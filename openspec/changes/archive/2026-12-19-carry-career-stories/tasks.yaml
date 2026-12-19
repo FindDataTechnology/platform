@@ -3,7 +3,7 @@ tasks:
     kind: implement
     role: tide-implementer
     change: "carry-career-stories"
-    harness: doubao
+    harness: claude
     priority: 2
     files:
       - product-blueprints/career.yaml
@@ -18,7 +18,7 @@ tasks:
     role: tide-reviewer
     change: "carry-career-stories"
     needs: ["1.1"]
-    harness: doubao
+    harness: claude
     priority: 0
     files: []
     acceptance:

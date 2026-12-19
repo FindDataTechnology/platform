@@ -3,7 +3,7 @@ tasks:
     kind: implement
     role: tide-implementer
     change: tide-regate-block-transition
-    harness: doubao
+    harness: claude
     files:
       - scripts/tide-regate.mjs
       - lib/wave-ledger.js
@@ -21,7 +21,7 @@ tasks:
     role: tide-implementer
     change: tide-regate-block-transition
     needs: ["1.1"]
-    harness: doubao
+    harness: claude
     files:
       - scripts/tide-inspect.mjs
       - scripts/test-tide-regate-block-transition.mjs

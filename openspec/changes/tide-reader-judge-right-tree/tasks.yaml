@@ -3,7 +3,7 @@ tasks:
     kind: implement
     role: tide-implementer
     change: tide-reader-judge-right-tree
-    harness: doubao
+    harness: claude
     files:
       - scripts/tide-ci-reader.mjs
       - scripts/test-tide-ci-reader-judge-tree.mjs

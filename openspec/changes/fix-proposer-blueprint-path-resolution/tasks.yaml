@@ -3,7 +3,7 @@ tasks:
     kind: implement
     role: tide-implementer
     change: fix-proposer-blueprint-path-resolution
-    harness: doubao
+    harness: claude
     priority: 3
     files:
       - scripts/tide-proposer-sweep.mjs
@@ -23,7 +23,7 @@ tasks:
     role: tide-reviewer
     change: fix-proposer-blueprint-path-resolution
     needs: ["1.1"]
-    harness: doubao
+    harness: claude
     priority: 0
     files: []
     acceptance:

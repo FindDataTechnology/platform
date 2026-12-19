@@ -2,7 +2,7 @@ tasks:
   - id: "1.1"
     kind: implement
     role: tide-implementer
-    harness: doubao
+    harness: claude
     change: fix-ac-oct2-allowlist-fragility
     files:
       - test/facet-plugin-host.test.mjs
