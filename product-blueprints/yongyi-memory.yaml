@@ -10,7 +10,7 @@
 #
 # 注册状态：不在 web/public/domains.json（12 个能力面之一），注册留人裁决。
 schema: product-blueprint/v1
-version: 4
+version: 5
 updated: 2026-12-17
 
 vision: >-
@@ -58,7 +58,7 @@ user_stories:
     so_that: 不用每次从零解释上下文
     status: ready
     links:
-      changes: [yongyi-memory-story-evidence]
+      changes: [yongyi-memory-story-evidence, yongyi-memory-story-evidence-batch1]
     roles: [r-agent]
     domains: []
     acceptance:
@@ -78,7 +78,7 @@ user_stories:
     so_that: 接手第一分钟就知道情境
     status: ready
     links:
-      changes: [yongyi-memory-story-evidence]
+      changes: [yongyi-memory-story-evidence, yongyi-memory-story-evidence-batch1]
     roles: [r-successor]
     domains: []
     acceptance:
@@ -102,6 +102,7 @@ user_stories:
     links:
       changes:
         - tide-role-memory-scope
+        - yongyi-memory-story-evidence-batch1
     acceptance:
       - id: A1
         given: 两个岗位各持自己的 member token（d/<pack>/<agent> 命名空间）
@@ -123,6 +124,7 @@ user_stories:
     links:
       changes:
         - tide-role-memory-scope
+        - yongyi-memory-story-evidence-batch1
     acceptance:
       - id: A1
         given: 岗位在 memory-scopes.json 的 sharedGrants 为 [{kind:pack, mode:r}]
@@ -144,6 +146,7 @@ user_stories:
     links:
       changes:
         - memory-knowledge-admin-surface
+        - yongyi-memory-story-evidence-batch1
     acceptance:
       - id: A1
         given: 管理员创建 feed（yongyi feed create --expires-at <iso>）
@@ -165,6 +168,7 @@ user_stories:
     links:
       changes:
         - memory-knowledge-admin-surface
+        - yongyi-memory-story-evidence-batch1
     acceptance:
       - id: A1
         given: 装了 packs/memory 的 harness
@@ -186,6 +190,7 @@ user_stories:
     links:
       changes:
         - memory-bitemporal-links
+        - yongyi-memory-story-evidence-batch1
     acceptance:
       - id: A1
         given: 一条事实在 T1 写入、在 T2 被更正的页 supersede
@@ -207,6 +212,7 @@ user_stories:
     links:
       changes:
         - memory-bitemporal-links
+        - yongyi-memory-story-evidence-batch1
     acceptance:
       - id: A1
         given: 两页讨论同一实体（如同一 PR 号/同一 change 名）
@@ -228,6 +234,7 @@ user_stories:
     links:
       changes:
         - memory-recall-bench
+        - yongyi-memory-story-evidence-batch1
     acceptance:
       - id: A1
         given: 基准语料（≥50 条记忆 + 20 问）
@@ -249,6 +256,7 @@ user_stories:
     links:
       changes:
         - handoff-lifecycle-closure
+        - yongyi-memory-story-evidence-batch1
     acceptance:
       - id: A1
         given: 一份 open 交接超过 TTL（默认 72h）无人认领
@@ -260,6 +268,12 @@ user_stories:
         then: open 计数下降、accepted/cancelled 上升——计数随状态迁移走，不是静态快照
 
 history:
+  - version: 5
+    date: 2026-12-19
+    note: >-
+      yongyi-memory-story-evidence-batch1 的双侧登记：10 条故事补 links.changes →
+      该 change（提案岗骨架只生成了 change 目录与 acceptance.yaml，蓝图侧未登记，
+      于是 20 个场景声明全部 ACCEPTANCE_RELATION_UNREGISTERED、派发被挡）。
   - version: 4
     date: 2026-12-16
     note: >-
