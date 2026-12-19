@@ -677,3 +677,47 @@ bob 会走进 catch 分支拿到 alice 的订单与支付入口（付款进 alic
 - **未勾（环境门，判据一条未被替代）**：6.3 进程级凭据隔离、7.2 真服务+真网关端到端、
   7.3 GitHub CI、8.1 真 Postgres、8.2 网关联调、8.4 独立仓/独立部署——全部
   **BLOCKED(needs-environment)**，解除条件见各条目原文。本轮不改账务语义、不勾任何环境门。
+
+---
+
+## 25. 本轮复核记录（2026-12-19 第五轮，基线 `e1472ed7d`，macOS / node v26.13.0）
+
+**真缺口：凭据边界静态闸跟着 shim 走，对 facet-market 真身失明。**
+`facet-market-boundary` 已把市场/功能集实现搬进 `packages/facet-market/src/{market,packs}.js`，
+`gateway/market.js` 与 `gateway/packs.js` 只剩 re-export shim；但
+`fd-payments/test/credential-boundary.test.mjs` 的 `MIGRATED_MODULES` 仍只列 shim 路径，
+`walk()` 目录表（`server/gateway/agent-runner/lib/fd-payments`）不含 `packages/`；
+`fd-payments/test/scenario-probes.test.mjs` 的 R6S1/R6S2 grep 目录同样不含 `packages/`。
+R2S2 与「市场成交口径」在本轮之前已改读真身，但凭据类闸没有。
+
+- **变异实测（在 `/tmp/tide-gate-gap` 副本上，不碰工作树）**：往
+  `packages/facet-market/src/packs.js` 末尾追加
+  `import { createSub2apiClient } from "../../../lib/sub2api-admin.js"` +
+  `process.env.SUB2API_ADMIN_KEY` + `createSub2apiClient().adjustBalance(...)`：
+  - 改前 `node --test fd-payments/test/credential-boundary.test.mjs` → **8/8 全绿**；
+    `scenario-probes.test.mjs` → **15/15 全绿**。真身直连网关、持 admin 凭据，四道凭据闸一条不响
+    （仅 `market.js` 因口径反向断言里 banned 含 `adjustBalance` 被部分兜住，`packs.js` 完全裸奔）。
+- **补钉**：
+  - `fd-payments/test/credential-boundary.test.mjs:32-33` — `MIGRATED_MODULES` 加入
+    `packages/facet-market/src/{market,packs}.js`（shim 保留也扫）。
+  - `fd-payments/test/credential-boundary.test.mjs:75` — importer 普查 `walk()` 加 `packages`。
+  - `fd-payments/test/credential-boundary.test.mjs:151-154` — 「零 adjustBalance」普查加 `packages`。
+  - `fd-payments/test/scenario-probes.test.mjs:215,223` — R6S1 / R6S2 grep 目录加 `packages/`。
+- **红绿对照（同一变异副本，换上新闸）**：
+  - `credential-boundary.test.mjs` → `tests 8 / pass 5 / fail 3`：迁移模块凭据闸、
+    importer 普查、零 adjustBalance 三条同时判红并点名 `packages/facet-market/src/packs.js`。
+  - `scenario-probes.test.mjs` → `tests 15 / pass 14 / fail 1`：R6S1 判红并打印命中行。
+  - 干净工作树（本仓）→ `credential-boundary` 8/8 绿、`scenario-probes` 15/15 绿（无既有误报）。
+- **复跑（本机真实输出）**：
+  - `node --test fd-payments/test/` → `tests 248 / pass 248 / fail 0`（本轮未加新用例，只收紧既有闸）。
+  - `node --test fd-payments/test/credential-boundary.test.mjs` → `tests 8 / pass 8 / fail 0`。
+  - `node --test fd-payments/test/scenario-probes.test.mjs` → `tests 15 / pass 15 / fail 0`。
+  - `node --test scripts/test-market-revenue-share.mjs scripts/test-platform-billing.mjs` → `tests 26 / pass 26 / fail 0`。
+  - `node scripts/test-unit-shard-coverage.mjs` → `tests 8 / pass 8 / fail 0`。
+  - `openspec validate add-payment-ledger-infrastructure --strict` → `Change 'add-payment-ledger-infrastructure' is valid`。
+  - `node_modules/.bin/biome check fd-payments/test/credential-boundary.test.mjs fd-payments/test/scenario-probes.test.mjs`
+    → `Checked 2 files ... No fixes applied`。
+- **未勾（环境门，判据一条未被替代）**：6.3 进程级凭据隔离、7.2 真服务+真网关端到端、
+  7.3 GitHub CI、8.1 真 Postgres、8.2 网关联调、8.4 独立仓/独立部署——全部
+  **BLOCKED(needs-environment)**，解除条件见各条目原文。本轮不动账务语义、不勾任何环境门，
+  §24 的残余说明（`order-channel-mismatch` 不可达、`e2e-real-process.mjs` 未进车道）继续成立。

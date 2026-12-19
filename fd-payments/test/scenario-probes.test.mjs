@@ -210,7 +210,9 @@ test("R5S2 市场分成守恒且同一账本：账本内核守恒成立，但生
 });
 
 test("R6S1 模块只见账本：生产模块不得直接调用网关余额调整", async () => {
-  const directCalls = grepRepoSrc("adjustBalance", ["gateway/", "server/", "agent-runner/", "lib/"]);
+  // packages/ 是生产模块真身所在（facet-market-boundary 把市场/功能集搬进
+  // packages/facet-market/src/）；只扫 gateway/ 等 shim 目录，闸会被真身绕过。
+  const directCalls = grepRepoSrc("adjustBalance", ["gateway/", "server/", "agent-runner/", "lib/", "packages/"]);
   console.log("[R6S1] 模块内 adjustBalance 调用点:\n" + (directCalls || "(无)"));
   // 判点：除 lib/sub2api-admin.js（网关客户端本体）外，任何模块直接 adjustBalance 都是「直连网关」
   const moduleHits = directCalls.split("\n").filter((l) => l && !l.startsWith("lib/sub2api-admin.js"));
@@ -218,7 +220,7 @@ test("R6S1 模块只见账本：生产模块不得直接调用网关余额调整
 });
 
 test("R6S2 渠道可替换不动下游：业务模块不 import 渠道实现", async () => {
-  const hits = grepRepoSrc("channels/", ["gateway/", "server/", "agent-runner/", "lib/"])
+  const hits = grepRepoSrc("channels/", ["gateway/", "server/", "agent-runner/", "lib/", "packages/"])
     .split("\n")
     .filter((l) => l && /from\s+["'][^"']*fd-payments\/src\/channels/.test(l));
   assert.deepEqual(hits, [], hits.join("\n"));
