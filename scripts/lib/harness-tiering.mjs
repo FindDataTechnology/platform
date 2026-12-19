@@ -45,13 +45,18 @@ export function cardTierInputOf(task) {
  * explicitMs (the operator's --turn-deadline-ms) wins when it is a positive
  * finite number; otherwise the fallback follows the harness that will really
  * run the card.
+ *
+ * Pure: env overrides (`TIDE_TURN_DEADLINE_MS_<HARNESS>`) live in
+ * dynamicDeadlineMsFor — the real dispatch clock. Reading process.env here made
+ * the unit tests depend on whatever the launch shell exported (tide-launch.sh
+ * exports TIDE_TURN_DEADLINE_MS_DOUBAO=2100000), so "doubao gets the 20-minute
+ * clock" failed under the runner while passing in a bare shell. The optional
+ * `env` argument keeps the override testable without hidden process state.
  */
-export function turnDeadlineMsFor(harness, explicitMs) {
-  // 12-15 用户点问（豆包 ACP 高峰排队）：峰时模型侧排队 10-15min 吃掉回合
-  // 预算 → 到点被砍 → burn → 换轮再排——实测 doubao turn_timeout 卡墙钟
-  // 平均 25.9min（死线 20min + 开销）。TIDE_TURN_DEADLINE_MS_DOUBAO /
-  // _CLAUDE 覆盖配置死线（正数才生效），忙时运维抬高一档即可。
-  const envOverride = Number(process.env[`TIDE_TURN_DEADLINE_MS_${String(harness ?? "").toUpperCase()}`]);
+export function turnDeadlineMsFor(harness, explicitMs, env = null) {
+  const envOverride = env && typeof env === "object"
+    ? Number(env[`TIDE_TURN_DEADLINE_MS_${String(harness ?? "").toUpperCase()}`])
+    : NaN;
   const fallback = Number.isFinite(envOverride) && envOverride > 0
     ? envOverride
     : (TURN_DEADLINE_MS[harness] ?? DEFAULT_TURN_MS);
