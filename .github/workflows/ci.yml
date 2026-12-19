@@ -477,6 +477,22 @@ jobs:
           # Empty range (stacked PR, or identical trees) is not a verdict — the
           # gate returns rc=2 for it by design ("cannot judge ≠ passes").
           # Skip explicitly so a no-op push does not paint CI red.
+          #
+          # A BASE that is not a commit the clone holds, or not an ancestor of
+          # HEAD, makes `git diff "$BASE" HEAD` die with "Invalid revision
+          # range" (exit 128) and paints the whole gate red — measured
+          # 2026-12-19 on the public SNAPSHOT repo: `event.before` is the
+          # previously published snapshot commit, and snapshots are pushed
+          # STACKED, so before/HEAD need not be comparable. That is "cannot
+          # judge", not a code defect: say so and skip, never fail.
+          if ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            echo "base $BASE is not in this clone; skipping error-code diff (cannot judge)"
+            exit 0
+          fi
+          if ! git merge-base --is-ancestor "$BASE" HEAD 2>/dev/null; then
+            echo "base $BASE is not an ancestor of HEAD (stacked snapshot history); skipping error-code diff (cannot judge)"
+            exit 0
+          fi
           if git diff --quiet "$BASE" HEAD; then
             echo "empty range $BASE..HEAD; no code changes to check"
           else
