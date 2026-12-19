@@ -11,7 +11,7 @@
 # 注册状态：不在 web/public/domains.json（12 个能力面之一），注册留人裁决。
 schema: product-blueprint/v1
 version: 5
-updated: 2026-12-17
+updated: 2026-12-19
 
 vision: >-
   会话结束不是记忆结束：任务跨会话接得上，成员共享同一份事实，交接有据可查。
