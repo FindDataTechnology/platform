@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 9
+version: 10
 updated: 2026-12-13
 vision: pack 携带的看板是 pack 的一部分：装上就能看，卸掉就消失，宿主只提供托管与发现， 不替 pack 写页面；同一份看板产物在 standalone / facet 嵌入 / 壹座 三处行为一致。
 problem: 今天的看板绑死在宿主里：tide 看板是壹座的一个页面（web/src/pages/TideBoardPage.tsx）， facet 的看板要宿主手写，pack 无法自带走板。于是每个新产品面都要宿主改动， 这正是「新增能力=新增插件、核心零改动」要拆掉的形态。
@@ -114,6 +114,7 @@ user_stories:
   links:
     changes:
     - tide-portable-onboarding
+    - tide-dashboard-story-evidence-batch1
   acceptance:
   - id: ac-lpd-1
     given: 本机装了一个真声明 dashboard 段的 pack，facet dashboard 在跑
@@ -145,6 +146,7 @@ user_stories:
     changes:
     - add-human-tide-board
     - tide-dashboard-story-evidence
+    - tide-dashboard-story-evidence-batch1
   acceptance:
   - id: ac-haq-1
     given: 台账同时存在 failed、blocked、待裁决（review/verify 卡未判）与在跑（running/leased）四类行（`tide status` 可复现同一集合）
@@ -198,6 +200,7 @@ user_stories:
   links:
     changes:
     - add-human-tide-board
+    - tide-dashboard-story-evidence-batch1
   acceptance:
   - id: ac-aat-1
     given: 台账 task_events 至少有一条 task.claimed / task.gate / task.ask
@@ -224,6 +227,7 @@ user_stories:
   links:
     changes:
     - add-human-tide-board
+    - tide-dashboard-story-evidence-batch1
   acceptance:
   - id: ac-hi-1
     given: local 模式下看板有一条 blocked/failed 卡片
@@ -250,6 +254,7 @@ user_stories:
   links:
     changes:
     - add-human-tide-board
+    - tide-dashboard-story-evidence-batch1
   acceptance:
   - id: ac-hbr-1
     given: 任一读面响应成功
@@ -277,6 +282,7 @@ user_stories:
   links:
     changes:
     - tide-board-per-operator
+    - tide-dashboard-story-evidence-batch1
   acceptance:
   - id: ac-bpp-1
     given: 本机两份互不相关的台账（不同 operator 各自 `TIDE_DB`；或同库内按 fleet 归属区分），各自有 failed/blocked/running 行
@@ -303,6 +309,7 @@ user_stories:
   links:
     changes:
     - tide-board-multi-pack-hub
+    - tide-dashboard-story-evidence-batch1
   acceptance:
   - id: ac-mpd-1
     given: 本机装了 3 个各自声明 dashboard 段的 pack
@@ -330,6 +337,7 @@ user_stories:
     changes:
     - tide-board-usable
     - add-progress-digest
+    - tide-dashboard-story-evidence-batch1
   acceptance:
   - id: ac-biu-1
     given: 台账有失败/受阻/在跑多类行
@@ -410,6 +418,9 @@ user_stories:
     when: 打开卡片
     then: 管理动作入口如实禁用并说明原因（取服务端 reason），而不是隐藏成「不存在」
 history:
+- version: 10
+  date: 2026-12-19
+  note: tide-dashboard-story-evidence-batch1 的双侧登记：8 条故事补 links.changes → 该 change（24 场景声明此前全部 ACCEPTANCE_RELATION_UNREGISTERED）。
 - version: 9
   date: '2026-12-17'
   note: 5 条故事挂 tide-dashboard-story-evidence（6 场景：CSP 沙箱/共享产物/本机台账/attention/panorama）。
