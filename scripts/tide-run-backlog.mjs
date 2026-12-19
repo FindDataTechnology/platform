@@ -5627,7 +5627,7 @@ for (const task of toDispatch) {
       // 走 segment_worker.card 后没有 session 行，`session.budget_row_missing` 报缺、
       // 且 claim/session 对账永远 PENDING）。回填一行并记卡级 harness。
       try {
-        const backfilled = ensureBudgetRowOn(getWaveDb(), task, Date.now(), cardHarness);
+        const backfilled = ensureBudgetRowOn(getWaveDb(), { ...task, task_id: task.taskId }, Date.now(), cardHarness);
         if (backfilled) console.log(`[tide-run-backlog] ${task.taskId}: 复用段 worker 回填账面 ${backfilled}（agent=${cardHarness}）`);
       } catch (err) { console.error(`[tide-run-backlog] ${task.taskId}: 回填账面失败 ${err?.message ?? err}`); }
       console.log(`[tide-run-backlog] ${task.taskId}: 复用 ${lease.segment} 段 worker ${lease.worker}（${SEGMENT_WORKER_EVENT.card}）`);
