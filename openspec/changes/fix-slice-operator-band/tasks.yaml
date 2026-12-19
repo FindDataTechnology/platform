@@ -1,0 +1,31 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: fix-slice-operator-band
+    priority: 4
+    files:
+      - scripts/tide-drive.mjs
+      - scripts/test-tide-drive.mjs
+      - openspec/changes/fix-slice-operator-band/tasks.md
+    acceptance:
+      - id: operator-band-slot-test
+        kind: command-succeeds
+        command: "grep -q \"operator band 名额\" scripts/test-tide-drive.mjs && node --test scripts/test-tide-drive.mjs"
+      - id: drive-tests-green
+        kind: command-succeeds
+        command: "node --test scripts/test-tide-drive.mjs"
+    cls: codeable
+
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: fix-slice-operator-band
+    needs: ["1.1"]
+    priority: 4
+    files: []
+    acceptance:
+      - id: drive-tests-green-review
+        kind: command-succeeds
+        command: "node --test scripts/test-tide-drive.mjs"
+    cls: codeable

@@ -1,0 +1,31 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: fix-drive-plan-priority
+    priority: 5
+    files:
+      - scripts/tide-drive.mjs
+      - scripts/test-tide-drive.mjs
+      - openspec/changes/fix-drive-plan-priority/tasks.md
+    acceptance:
+      - id: first-dispatch-priority-test
+        kind: command-succeeds
+        command: "grep -q \"首派 priority\" scripts/test-tide-drive.mjs && node --test scripts/test-tide-drive.mjs"
+      - id: drive-tests-green
+        kind: command-succeeds
+        command: "node --test scripts/test-tide-drive.mjs"
+    cls: codeable
+
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: fix-drive-plan-priority
+    needs: ["1.1"]
+    priority: 5
+    files: []
+    acceptance:
+      - id: drive-tests-green-review
+        kind: command-succeeds
+        command: "node --test scripts/test-tide-drive.mjs"
+    cls: codeable
