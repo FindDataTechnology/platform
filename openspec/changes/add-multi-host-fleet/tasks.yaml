@@ -1,0 +1,47 @@
+tasks:
+  # 单卡起步：1.1 落地后再加 1.2 起的卡。review/verify 显式成卡（combined 会把无验收的
+  # 合成卡塞给卡片构建器，报 TIDE_CARD_ACCEPTANCE_REQUIRED）。
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: add-multi-host-fleet
+    priority: 200
+    files:
+      - lib/wave-ledger.js
+      - lib/wave-ledger.test.js
+      - scripts/lib/tide-sync-db.js
+      - openspec/changes/add-multi-host-fleet/tasks.md
+    acceptance:
+      - id: pull-plan-ddl
+        kind: file-contains
+        target: lib/wave-ledger.js
+        expect: "CREATE TABLE IF NOT EXISTS pull_plan"
+      - id: pull-claim-ddl
+        kind: file-contains
+        target: lib/wave-ledger.js
+        expect: "CREATE TABLE IF NOT EXISTS pull_claim"
+      - id: claim-ownership-columns
+        kind: file-contains
+        target: lib/wave-ledger.js
+        expect: "slot_id"
+      - id: ledger-tests-green
+        kind: command-succeeds
+        command: "node --test lib/wave-ledger.test.js"
+    cls: codeable
+
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: add-multi-host-fleet
+    priority: 200
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: ddl-reviewed-with-tests
+        kind: command-succeeds
+        command: "node --test lib/wave-ledger.test.js"
+      - id: claim-table-created
+        kind: file-contains
+        target: lib/wave-ledger.js
+        expect: "CREATE TABLE IF NOT EXISTS pull_claim"
+    cls: codeable
