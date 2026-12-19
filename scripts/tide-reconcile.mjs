@@ -53,11 +53,15 @@ export function resolveOpenspecRoots({ fs = null, rootsPath = null, localRepoRoo
 
   const activeRoots = [];
   const archiveRoots = [];
-  const addRoot = (root) => {
+  const addRoot = (root, { gateArchive = false } = {}) => {
     const changesDir = path.join(root, "openspec", "changes");
     const archiveDir = path.join(changesDir, ARCHIVE_DIR);
     if (exists(changesDir)) activeRoots.push(changesDir);
-    if (exists(archiveDir)) archiveRoots.push(archiveDir);
+    // A lane's archive is unmerged work — its active changes still count (they
+    // are how a lane sees its own change), only the archive is withheld.
+    if (exists(archiveDir) && (!gateArchive || !isUnmergedLane(root))) {
+      archiveRoots.push(archiveDir);
+    }
   };
 
   // 2026-12-19: a satellite repo's openspec root sits one level BELOW the
@@ -67,16 +71,33 @@ export function resolveOpenspecRoots({ fs = null, rootsPath = null, localRepoRoo
   // the card never turned done. Enumerate the one-level satellite roots too —
   // the same "one level deep" scope `maintenance-roots.txt` already documents.
   //
-  // Worktrees are EXCLUDED on purpose: a worktree's `.git` is a FILE, a real
-  // clone's `.git` is a DIRECTORY. A worktree carries its lane's unmerged
-  // branch, including any change the lane already archived locally — treating
-  // that archive as "delivered" would turn a card done for work that never
-  // landed. Same rule worktree-GC uses: an archive only counts from the main
-  // clone of a repo.
-  const isRealClone = (dir) => {
-    try { return existsSync(path.join(dir, ".git")) && !statSync(path.join(dir, ".git")).isFile(); }
-    catch { return false; }
+  // An archive only counts from a tree that speaks for what landed. Judging by
+  // `.git` shape (FILE = worktree ⇒ exclude) gets real machines wrong BOTH ways
+  // (measured 2026-12-19): `~/finddata/paas-tide` is a `.git`-FILE worktree
+  // parked on main with 1358 merged archives — excluding it made trunk-archived
+  // changes (`acp-sandbox`, …) invisible to every reader; meanwhile THIS lane
+  // (HEAD = drive/…) was trusted as the local root and its 1355 unmerged
+  // archives would have turned cards done for work that never landed. So judge
+  // by HEAD: a `.git`-FILE worktree off the trunk is a lane. A real clone (.git
+  // DIR) counts even on a working branch — 7 such trees measured, and excluding
+  // them strands their archived cards forever. No `.git` at all = GC residue.
+  const isTrunkRef = (ref) => ref === "refs/heads/main" || ref === "refs/heads/master";
+  // `.git` FILE = worktree; its HEAD says which line it stands on. `.git` DIR or
+  // no `.git` at all (the tree we were pointed at) is not a lane by shape.
+  const isUnmergedLane = (dir) => {
+    const dotGit = path.join(dir, ".git");
+    try {
+      if (!existsSync(dotGit) || !statSync(dotGit).isFile()) return false;
+      const gitdir = readFileSync(dotGit, "utf8").replace(/^gitdir:\s*/, "").trim();
+      const head = readFileSync(path.join(gitdir, "HEAD"), "utf8").trim();
+      return !isTrunkRef(head.replace(/^ref:\s*/, ""));
+    } catch {
+      return true; // unreadable HEAD: conservative — don't trust it
+    }
   };
+  // Satellite candidates must be a real tree: no `.git` means GC residue (one
+  // such directory carries 1041 archives), and an off-trunk worktree is a lane.
+  const isSatelliteTree = (dir) => existsSync(path.join(dir, ".git")) && !isUnmergedLane(dir);
   const addSatelliteRootsOf = (root) => {
     let entries = [];
     try { entries = readdir(root, { withFileTypes: true }); } catch { return; }
@@ -85,13 +106,13 @@ export function resolveOpenspecRoots({ fs = null, rootsPath = null, localRepoRoo
       if (entry.name.startsWith(".") || entry.name === "node_modules") continue;
       const candidate = path.join(root, entry.name);
       if (!existsSync(path.join(candidate, "openspec", "changes"))) continue;
-      if (!isRealClone(candidate)) continue;
+      if (!isSatelliteTree(candidate)) continue;
       addRoot(candidate);
     }
   };
 
-  // 本仓始终作为本地根
-  addRoot(repoRoot);
+  // 本仓始终作为本地根（本仓若是未合入 lane，只砍它的 archive，active 照看）
+  addRoot(repoRoot, { gateArchive: true });
 
   if (!exists(resolvedRootsPath)) {
     // 降级：本仓 + ~/finddata
@@ -113,7 +134,7 @@ export function resolveOpenspecRoots({ fs = null, rootsPath = null, localRepoRoo
     if (!type || !rawPath || !["root", "satellite"].includes(type)) continue;
     let resolved = rawPath.startsWith("~") ? path.join(homedir(), rawPath.slice(1)) : rawPath;
     try { resolved = realpath(resolved); } catch { /* keep as-is */ }
-    addRoot(resolved);
+    addRoot(resolved, { gateArchive: true });
     if (type === "root") addSatelliteRootsOf(resolved);
   }
 
