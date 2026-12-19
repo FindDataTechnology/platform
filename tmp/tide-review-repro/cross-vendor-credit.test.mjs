@@ -17,7 +17,7 @@ import http from "node:http";
 import express from "express";
 import { test, after } from "node:test";
 
-import { createPackRegistry } from "../../gateway/packs.js";
+import { createPackRegistry, registerPackRoutes } from "../../gateway/packs.js";
 import { registerVendorRoutes } from "../../gateway/vendors.js";
 import { registerMarketRoutes } from "../../gateway/market.js";
 import { createServer as createPaymentsServer } from "../../fd-payments/src/server.js";
@@ -64,6 +64,18 @@ const app = express();
 app.use(express.json({ limit: "1mb" }));
 const ADMIN = ["admins"];
 registerVendorRoutes(app, { vendors: registry.vendors, resolveUser, rejectUnauthenticated, adminGroups: ADMIN });
+// 2026-12-19：旧复现漏挂 registerPackRoutes（POST /api/packs 404，布置就走不下去）。
+// 补上真实发布路由，复现才会走到跨供应商抵扣那一步。
+registerPackRoutes(app, {
+  registry,
+  resolveUser,
+  rejectUnauthenticated,
+  creatorGroups: ["creators"],
+  adminGroups: ADMIN,
+  anonymousRead: true,
+  vendors: registry.vendors,
+  market: registry.market,
+});
 registerMarketRoutes(app, {
   registry,
   vendors: registry.vendors,
@@ -97,8 +109,10 @@ const betaOwner = "owner@beta.test";
 const crossBuyer = "cross@test.dev";
 
 test("布置：两家 vendor + 买家是 alpha 成员（beta 无应收）", async () => {
-  assert.equal((await post("/api/vendors", alphaOwner, { slug: ALPHA, displayName: "Alpha", contact: "a@a.test" })).status, 200);
-  assert.equal((await post("/api/vendors", betaOwner, { slug: BETA, displayName: "Beta", contact: "b@b.test" })).status, 200);
+  // 2026-12-19：/api/vendors 现在回 201（本仓后来改的），旧复现写的 200 会让布置
+  // 在第一步就失败、测不到真判点——照现状改 201，否则这条复现是「假红」。
+  assert.equal((await post("/api/vendors", alphaOwner, { slug: ALPHA, displayName: "Alpha", contact: "a@a.test" })).status, 201);
+  assert.equal((await post("/api/vendors", betaOwner, { slug: BETA, displayName: "Beta", contact: "b@b.test" })).status, 201);
   const add = await post(`/api/vendors/${ALPHA}/members`, alphaOwner, { email: crossBuyer });
   assert.equal(add.status, 200);
   assert.equal(registry.vendors.memberRole(registry.vendors.profileBySlug(ALPHA).id, crossBuyer), "member");
@@ -122,8 +136,7 @@ test("跨供应商抵扣：beta 的包、买家的池在 alpha —— 现金 0�
   assert.equal(betaPack.status, 200);
   betaPackId = (await betaPack.json()).id;
 
-  // 买家钱包 0：全靠抵扣（池 14 ≥ 10）
-  seedWallet(crossBuyer, 0).catch(() => {});
+  // 买家钱包 0：全靠抵扣（池 14 ≥ 10）——没备过款，本来就是 0，无需再 seed（0 不是合法入账额）
   const r = await post(`/api/packs/${betaPackId}/purchase`, crossBuyer, {});
   const body = await r.json();
   assert.equal(r.status, 201, `期望 201（抵扣够付），实际 ${r.status} ${JSON.stringify(body)}`);

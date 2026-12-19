@@ -744,3 +744,38 @@ R2S2 与「市场成交口径」在本轮之前已改读真身，但凭据类闸
 - **未勾（环境门，判据一条未被替代）**：6.3 进程级凭据隔离、7.2 真服务+真网关端到端、
   7.3 GitHub CI、8.1 真 Postgres、8.2 网关联调、8.4 独立仓/独立部署——全部
   **BLOCKED(needs-environment)**，解除条件见各条目原文。
+
+---
+
+## 27. 本轮复核记录（2026-12-19 第七轮，基线 `66323342c`，macOS / node v26.13.0）
+
+**复核死 lane 留下来的复现 `tmp/tide-review-repro/cross-vendor-credit.test.mjs`：它是真的，且 `8.3` 的市场钱路迁移把「跨供应商抵扣」从可用变成失败。** 修复面越出本簇文件白名单（要动 `packages/facet-market/src/market.js`），按 persona 硬约束① / `tide-constraint-reflex` ⑤（subproject-task）停手报回调度岗。**生产代码零改动**；只修复现到能真跑、补一个变体复现、记录事实。
+
+- **事实 1（跨供应商抵扣 → 402）**：
+  - `packages/facet-market/src/market.js:269-278` `bestCreditPool(email)` 从买家绑定的**全部** vendor 中挑池最大的一池（注释原文「跨绑定 vendor 取可用最大的一池」），与 pack 的 vendor 无关；`market.js:288-298`（`attemptSettle`）只传 `supplier: row.vendorSlug ? vendor:<pack 厂家> : null` + `creditUsed: toMinor(row.creditUsd)`，**没传 `creditVendorSlug`**。
+  - `fd-payments/src/split.js:163-173` 的 `creditLeg` 把抵扣记在 `owner: supplier`（= pack 厂家）头上并 `drawFromReceivables(supplier)`；`fd-payments/src/ledger-client.js:108` 的 `settleMarket` 也没有 credit 属主字段。
+  - 结果：alpha 成员（alpha 有 14 美元可用池）买 beta 的 10 美元 pack → 账本去兑现 `vendor:beta` 应收 → 本单刚挂 700 分 < 需 1000 分 → `insufficient-balance` → 市场 **402**（成交行 `failed`）。旧实现（`fcc4f020a:gateway/market.js` `attemptSettle` 只对 `chargeUsd>0` 调 `adjustBalance`，抵扣只是成交记投影）同一单能成交（charge=0、credit=10）。
+  - 复跑：`node --test tmp/tide-review-repro/cross-vendor-credit.test.mjs`（本轮修了死 lane 版过期布置：`/api/vendors` 现回 201；补挂原来漏掉的 `registerPackRoutes`——旧文件连布置都 404 跑不完）→ `tests 2 / pass 1 / fail 1`，失败行实值：`402 {"code":"insufficient-balance","purchase":{...,"creditVendorSlug":"alpha","vendorSlug":"beta","status":"failed"},"note 含":"账户 vendor:beta 可动用应收不足：需 1000 分，可用 700 分"}`。
+- **事实 2（beta 恰有别的应收 → 不报错，静默扣错厂家，账本与投影对不上）**：`tmp/tide-review-repro/cross-vendor-drain.test.mjs` 先让 seed 买家买一单 beta（beta 挂账 1400），再走事实 1 的跨供应商抵扣 → 成交 201 settled，但打印实测：
+  - `CREDIT-LEG-OWNER: vendor:beta amount: 1000`（应为 `vendor:alpha`）
+  - `PROJECTION alpha.availableCreditUsd: 4 beta.availableCreditUsd: 14`
+  - `LEDGER    alpha: 14 beta: 4`
+  - 即 `scripts/test-market-revenue-share.mjs` 钉的恒等式「供应商账本头寸 == 投影抵扣池」在跨供应商时对两家都破：钱从 beta 的应收里扣，投影扣的却是 alpha 的池（同一成交记派生出的两本账分叉，spec「市场分成守恒」/「同源于该成交记一份计算」不成立）。
+- **事实 3（无 vendor 的付费 pack + 有池买家 → 502）**：`packages/facet-market/src/packs.js:1785` 允许 creator 组发布无 vendor 署名的付费 pack（`pricing` 校验不要求 vendor，`packs.js:1861-1864`）；`market.js:269-278` 的选池不看 pack vendor → 走到 `fd-payments/src/split.js:60-62` `creditUsed > 0 && !supplier` → `invalid-argument` → 市场 **502**。`cross-vendor-drain.test.mjs` 变体三实跑：`NOVENDOR-STATUS: 502 CODE: invalid-argument NOTE: settlement failed: creditUsed > 0 但没有供应商：抵扣只能落在有收益池的成交上`。
+- **为什么本轮不修 / 请调度岗裁决**：两条修法都要动不在白名单里的 `packages/facet-market/src/market.js`——
+  - **A（改契约，贴合归档 spec「收益可用于平台内消费」）**：`fd-payments/src/{split,ledger-client,service,http-api}.js` 给 settle/refund 增 `creditSupplier`（缺省 = `supplier`，抵扣腿 owner/断言用 `creditSupplier`），`market.js` 传 `creditSupplier: row.creditVendorSlug ? "vendor:"+row.creditVendorSlug : null`（settle 298 行 / refund 461 行两处）。
+  - **B（收窄选池）**：`market.js:269` `bestCreditPool(email, packVendorSlug)` 只认同 pack vendor 的池——只动 `market.js`，但与「可用于平台内消费」的既有措辞冲突。
+  - 两条都由调度岗拍板并扩白名单；本轮不越界。
+- **本轮改动（全部在白名单内 / tmp scratch）**：
+  - `tmp/tide-review-repro/cross-vendor-credit.test.mjs`：修过期布置（vendor 创建 201、补 `registerPackRoutes`、删非法 `seedWallet(..., 0)`）。
+  - `tmp/tide-review-repro/cross-vendor-drain.test.mjs`：新增事实 2 / 事实 3 的变体复现（真 express 路由 + 真 fd-payments 服务 + 真 ledger client）。
+  - `tasks.md`：只增本节。生产代码、测试车道零改动（无新用例进 `fd-payments/test/`，248 条维持绿）。
+- **复跑（本机真实输出）**：
+  - `node --test --test-concurrency=1 --test-timeout=60000 fd-payments/test/` → `tests 248 / pass 248 / fail 0`
+  - `node --test fd-payments/test/scenario-probes.test.mjs` → `tests 15 / pass 15 / fail 0`
+  - `node --test scripts/test-market-revenue-share.mjs scripts/test-platform-billing.mjs` → `tests 26 / pass 26 / fail 0`
+  - `node --test scripts/test-unit-shard-coverage.mjs` → `tests 8 / pass 8 / fail 0`
+  - `./node_modules/.bin/biome check fd-payments` → `Checked 42 files ... No fixes applied.`
+  - `openspec validate add-payment-ledger-infrastructure --strict` → `Change 'add-payment-ledger-infrastructure' is valid`
+- **未勾（环境门，判据一条未被替代）**：6.3 进程级凭据隔离、7.2 真服务+真网关端到端、7.3 GitHub CI、8.1 真 Postgres、8.2 网关联调、8.4 独立仓/独立部署——全部 **BLOCKED(needs-environment)**，解除条件见各条目原文。
+- **阻塞信号（报回调度岗）**：跨供应商抵扣口径（事实 1/2/3）——不修则「市场分成守恒 + 账本/投影同源」只在「买家抵扣池属主 == pack 的 vendor」时成立；修它必须扩白名单收 `packages/facet-market/src/market.js`（若走 A 还要收 `fd-payments/src/{split,ledger-client,service,http-api}.js`，它们本就在白名单）。
