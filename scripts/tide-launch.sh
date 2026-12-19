@@ -30,6 +30,23 @@ export TIDE_DRIVE_REPO=$REPO
 # 环境总开关（b7 02:08 根因）：storeDir() 在 PLATFORM_DATA_DIR 未设时把全部
 # store 钉到 homebrew 安装目录；设了它全部落用户目录。
 export PLATFORM_DATA_DIR=$HOME/.facet/data
+# 台账后端默认 SQLite；PG 需**显式开启**（2026-12-19 A/B 实测结论）。
+#
+# 历史：根 .env 只有离散 PG_* 变量、没有 URL，而 pgUrl() 曾只认 URL ⇒ 泵静默走了
+# 367MB 的 SQLite（8.7 万事件、20+ 并发写者 = 长时间停摆的土壤）。这条已修（pgUrl
+# 支持离散变量 + configureWaveLedgerDb 不再钉死 .db）。
+#
+# 但**不能因此默认切 PG**：同参数整轮 drive 的 A/B 实测是
+#   SQLite 130.2s  vs  PG 607.2s（4.7×）
+# 根因是 lib/pg-sync.js 的同步桥（worker 往返 + JSON 序列化，稳态 6.6-20ms/查询，
+# 而 SQLite ~0.009ms），一轮 drive 要跑 ~676 次查询。把已知更慢的实现设成默认
+# 等于用回归换迁移——所以默认 SQLite，要试 PG 时显式：
+#   TIDE_PG_HOST=127.0.0.1 TIDE_PG_DATABASE=tide TIDE_PG_USER=... <启动泵>
+# 桥改成批量协议（一次往返跑 N 条）之前，PG 不适合做泵的热路径。
+if [ -n "${TIDE_PG_HOST:-}" ] && [ -n "${TIDE_PG_DATABASE:-}" ]; then
+  export TIDE_PG_PORT=${TIDE_PG_PORT:-5432}
+  export TIDE_PG_USER=${TIDE_PG_USER:-$(id -un)}
+fi
 # 凭证链（02:12）：runner 给 lane 设 FACET_HOME=<worktree>/.facet-home，
 # provider/llm-key 解析跟着它走；显式钉 key 路径绕过隔离。
 export FACET_LLM_KEY_PATH=$HOME/.facet/llm-key.json
@@ -105,6 +122,13 @@ maint_run() { # $1=名字 $2=命令——带时间戳与重入锁，绝不并发
 }
 while true; do
   cd "$REPO" || exit 1
+  # 启动后端自证（2026-12-19）：泵走 SQLite 还是 PG 必须能从日志读出来，不能靠猜。
+  # 第一拍打印一次。macOS 的 `ps eww` 读不到别的进程环境，所以只能由进程自己说。
+  if [ "$TICK" = "0" ]; then
+    _bk=sqlite
+    [ -n "${TIDE_PG_HOST:-}" ] && [ -n "${TIDE_PG_DATABASE:-}" ] && _bk=postgres
+    echo "tide launcher: backend=$_bk TIDE_PG_HOST=${TIDE_PG_HOST:-<unset>} TIDE_PG_PORT=${TIDE_PG_PORT:-<unset>} TIDE_PG_DATABASE=${TIDE_PG_DATABASE:-<unset>} TIDE_PG_USER=${TIDE_PG_USER:-<unset>}" >> /tmp/tide-drive.log
+  fi
   # 心跳（tide-pump-heartbeat-and-versioned-launcher 1.1）：拍首也写一次。
   hb_beat
   # 槽位面：每拍补齐 slot worker（死一个补一个，15s 内回来）

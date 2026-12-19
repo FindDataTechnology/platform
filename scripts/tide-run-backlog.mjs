@@ -3709,7 +3709,7 @@ try { mkdirSync(path.dirname(dbPath), { recursive: true }); } catch {}
 
 const {
   configureWaveLedgerDb, createWave, closeWave, deleteTask, offerTask, getTask, listTaskLedger,
-  listTaskOffers, listTaskEvents, listTaskEventsSince, listWaves, admitSession, closeSession, sessionBudgetStatus, sessionBudgetLimits, settleTask, recordTaskEvent, recordWaveEvent, getWaveDb, refreshTaskCard, taskTransitionById,
+  listTaskOffers, listTaskEvents, listTaskEventsSince, listWaves, admitSession, closeSession, ensureBudgetRowOn, sessionBudgetStatus, sessionBudgetLimits, settleTask, recordTaskEvent, recordWaveEvent, getWaveDb, refreshTaskCard, taskTransitionById,
   // 岗位产物探针（tide-role-product-probe 1.1）：审核行的任务级读面 + 改判写面。
   listReviews, refuseTaskForMissingRoleProduct, ROLE_PRODUCT_MISSING,
   // 写面污染的改判写面（tide-role-write-face-lockdown 2.2）：readiness 之外只
@@ -5623,6 +5623,13 @@ for (const task of toDispatch) {
       // 复用：会话早已 admit 且开着，这里不再走预算 admit——这正是「会话数 =
       // 段数而不是卡数」省下来的那一次。会话由 worker 持有，卡结束时也不关。
       for (const ev of lease.events) recordTaskEvent(task.taskId, ev.kind, { detail: ev.detail });
+      // 复用段 worker 的卡也该有自己的账面（2026-12-19 实测：bl-acp-sandbox--1.6 等
+      // 走 segment_worker.card 后没有 session 行，`session.budget_row_missing` 报缺、
+      // 且 claim/session 对账永远 PENDING）。回填一行并记卡级 harness。
+      try {
+        const backfilled = ensureBudgetRowOn(getWaveDb(), task, Date.now(), cardHarness);
+        if (backfilled) console.log(`[tide-run-backlog] ${task.taskId}: 复用段 worker 回填账面 ${backfilled}（agent=${cardHarness}）`);
+      } catch (err) { console.error(`[tide-run-backlog] ${task.taskId}: 回填账面失败 ${err?.message ?? err}`); }
       console.log(`[tide-run-backlog] ${task.taskId}: 复用 ${lease.segment} 段 worker ${lease.worker}（${SEGMENT_WORKER_EVENT.card}）`);
       admittedThisRun.add(task.taskId);
       admittedWaiting.delete(task.taskId);

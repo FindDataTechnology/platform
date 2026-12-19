@@ -387,11 +387,12 @@ const CHECKS = {
   "us-tide-aging-no-starvation.A2": () => {
     const src = read("scripts/tide-drive.mjs");
     if (!/no free slot this round/.test(src)) fail("skip 列表缺「no free slot this round」具名理由");
-    const r = run(["drive", "--dry-run", "--json"]);
-    if (r.code !== 0 && !/dry-run|unknown flag|用法/.test(r.out + r.out)) {
-      // 无 dry-run 时退到代码锚：skip 理由具名且在 drive 中
-      void r;
-    }
+    // No drive spawn here ON PURPOSE (measured 2026-12-19): the anchor used to
+    // run `drive --dry-run --json` and then discard the result (`void r`), but
+    // that call costs ~199s on this box — over the acceptance evaluator's 120s
+    // default — so the anchor was judged FAIL inside the gate while passing
+    // standalone (a dead call paying a timeout). The claim is a text one: the
+    // skip reason is named in drive. Judge that, nothing else.
     return "skip 理由具名常量在 drive 中";
   },
   "us-tide-timeout-means-burn-not-clock.A3": () => {
