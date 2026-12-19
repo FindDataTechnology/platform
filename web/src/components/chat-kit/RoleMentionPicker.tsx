@@ -54,7 +54,7 @@ export function RoleMentionPicker({
     if (text[caret - 1] !== "@") return null;
     // Word start: caret === 1 (start of string) or preceded by whitespace
     if (caret === 1) return text.slice(0, caret);
-    const prev = text[caret - 2];
+    const prev = text[caret - 2] ?? "";
     if (!/\s/.test(prev)) return null;
     // Extract from the @ to caret
     const start = caret - 1;

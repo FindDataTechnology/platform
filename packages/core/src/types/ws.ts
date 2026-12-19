@@ -739,3 +739,23 @@ export interface CronJob {
   // Opaque to the engine — read surfaces filter on it, same as sourceTag.
   projectId?: string | null;
 }
+
+// ── Multi-role conversation (conversation-multi-agent-ux, hotfix rescue) ─────
+// The role-mention picker and chat-ux helpers were harvested into main before
+// their contract types landed; these definitions mirror the lane branch.
+
+/** One structured @ mention (D4): the client sends these instead of parsing bare text. */
+export interface MentionRef {
+  kind: "preset" | "member";
+  id: string;
+  /** Display title at selection time (preset name / member title). */
+  title: string;
+}
+
+/** One selectable mention target (GET /api/chat/mention-candidates). */
+export interface MentionCandidate extends MentionRef {
+  /** For `kind: "member"`: the preset the member's turn runs under. */
+  presetId?: string;
+  /** Disambiguator when two members share a title (the fleet name). */
+  fleetTitle?: string;
+}
