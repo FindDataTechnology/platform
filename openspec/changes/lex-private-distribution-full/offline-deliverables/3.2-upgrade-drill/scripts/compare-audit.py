@@ -122,6 +122,14 @@ def _load(path: str) -> List[Dict[str, Any]]:
         raise AuditInputError(f"文件不存在: {path}") from exc
     except json.JSONDecodeError as exc:
         raise AuditInputError(f"JSON 解析失败 {path}: {exc}") from exc
+    except IsADirectoryError as exc:
+        raise AuditInputError(f"路径是目录不是文件: {path}") from exc
+    except UnicodeDecodeError as exc:
+        raise AuditInputError(f"不是合法 UTF-8: {path}: {exc}") from exc
+    except OSError as exc:
+        # 权限/IO 错误：不能抛栈退出 1——exit 1 在本脚本与演练链路里是「有差异」的
+        # 合法判定（upgrade-drill 把 0/1 都当 compare 正常完成），读不了文件不是差异。
+        raise AuditInputError(f"无法读取 {path}: {exc}") from exc
     if not isinstance(payload, list):
         raise AuditInputError(f"{path} 顶层必须是 array（审计脚本输出 json_agg 数组）")
     return payload

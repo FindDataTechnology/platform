@@ -144,6 +144,22 @@ class TestCli(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("JSON 解析失败", err)
 
+    def test_directory_input_exit_two_not_diff(self) -> None:
+        """目录当输入：旧口径 IsADirectoryError 抛栈退出 1，被演练当「有差异」合法判定。"""
+        code, _, err = self._run(
+            "corpus", self._write("b.json", BASE), str(self.tmp)
+        )
+        self.assertEqual(code, 2)
+        self.assertIn("目录不是文件", err)
+
+    def test_non_utf8_input_exit_two_not_diff(self) -> None:
+        """非 UTF-8 文件：旧口径 UnicodeDecodeError 抛栈退出 1，同样冒充「有差异」。"""
+        bad = self.tmp / "latin1.json"
+        bad.write_bytes(b"\xff\xfe{}")
+        code, _, err = self._run("corpus", self._write("b.json", BASE), str(bad))
+        self.assertEqual(code, 2)
+        self.assertIn("不是合法 UTF-8", err)
+
     def test_empty_baseline_is_input_error_not_pass(self) -> None:
         """空对账 = 没有证据（渲染器 no_evidence 同口径），旧口径 [] vs [] 判 PASS 即假绿。"""
         code, _, err = self._run(

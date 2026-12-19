@@ -29,10 +29,20 @@ VALID_VERDICTS = ("PASS", "FAIL")
 
 
 def load(path: Path):
-    """读 JSON；不存在返回 None（= BLOCKED，不是 0）。坏 JSON 由调用方记 INVALID。"""
+    """读 JSON；不存在返回 None（= BLOCKED，不是 0）。坏 JSON 由调用方记 INVALID。
+
+    目录 / 非 UTF-8 / 无权限同样返回 INVALID 标记：旧口径在这里抛栈退出 1，
+    而 exit 1 在渲染器里是「任一项 FAIL」的判定，坏输入会被渲染成升级失败、
+    连报告都写不出来。
+    """
     if not path.exists():
         return None
-    return json.loads(path.read_text())
+    if path.is_dir():
+        return {"__invalid__": f"路径是目录不是文件: {path}"}
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError) as exc:
+        return {"__invalid__": f"无法读取 {path}: {exc}"}
 
 
 def normalize_verdict(diff) -> str:

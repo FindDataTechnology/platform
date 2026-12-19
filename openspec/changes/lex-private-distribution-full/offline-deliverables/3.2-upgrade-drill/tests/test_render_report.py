@@ -98,6 +98,34 @@ class RenderTest(unittest.TestCase):
         self.assertIn("- 回退可用性: BLOCKED", markdown)
         self.assertIn("corpus_rollback.json", block["missing"])
 
+    def test_directory_in_diff_slot_is_invalid_and_report_still_rendered(self) -> None:
+        # 目录塞进 diff 槽：旧口径 IsADirectoryError 抛栈退出 1（=FAIL 的判定码），报告没产出
+        write_full_set(self.root)
+        target = self.root / "corpus_diff.json"
+        target.unlink()
+        target.mkdir()
+        code, markdown, block = self.run_render()
+        self.assertEqual(code, 3)
+        self.assertEqual(block["upgrade_integrity"], "invalid")
+
+    def test_non_utf8_diff_is_invalid_not_crash(self) -> None:
+        # 非 UTF-8：旧口径 UnicodeDecodeError 抛栈退出 1，报告写不出
+        write_full_set(self.root)
+        (self.root / "config_rollback_diff.json").write_bytes(b"\xff\xfe{}")
+        code, markdown, block = self.run_render()
+        self.assertEqual(code, 3)
+        self.assertEqual(block["rollback_viability"], "invalid")
+
+    def test_directory_in_audit_slot_is_blocked_not_crash(self) -> None:
+        write_full_set(self.root)
+        target = self.root / "corpus_N_baseline.json"
+        target.unlink()
+        target.mkdir()
+        code, markdown, block = self.run_render()
+        self.assertEqual(code, 2)
+        self.assertEqual(block["upgrade_integrity"], "blocked")
+        self.assertIn("corpus_N_baseline.json", block["missing"])
+
     def test_lowercase_pass_is_invalid_not_pass(self) -> None:
         write_full_set(self.root)
         (self.root / "corpus_diff.json").write_text(json.dumps({"verdict": "pass"}))
