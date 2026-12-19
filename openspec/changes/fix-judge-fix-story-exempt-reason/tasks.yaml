@@ -1,0 +1,46 @@
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: fix-judge-fix-story-exempt-reason
+    harness: doubao
+    files:
+      - scripts/lib/judge-fix.mjs
+      - scripts/lib/judge-fix.test.mjs
+      - openspec/changes/fix-ci-ci-20261219/proposal.md
+      - openspec/changes/fix-ci-image-20261219/proposal.md
+      - openspec/changes/fix-ci-image-build-check-20261219/proposal.md
+      - openspec/changes/fix-judge-fix-package-test-faces/proposal.md
+    acceptance:
+      - id: judge-fix-exempt-legal-and-tests-green
+        kind: command-succeeds
+        command: bash -c 'node --test scripts/lib/judge-fix.test.mjs && node --test scripts/test-story-exemption-refusal.mjs && ! grep -rn "机制面" scripts/lib/judge-fix.mjs openspec/changes/fix-ci-ci-20261219/proposal.md openspec/changes/fix-ci-image-20261219/proposal.md openspec/changes/fix-ci-image-build-check-20261219/proposal.md openspec/changes/fix-judge-fix-package-test-faces/proposal.md'
+        note: |
+          改前必红：上面 5 个文件里都能 grep 到自由文本「机制面」。
+          改后必须全过：
+          (A1) judge-fix.test.mjs 新断言：renderJudgeFixFiles 产出的 proposal.md 里
+               story_exempt_reason 过 isLegalStoryExemptReason（从 ../tide-run-backlog.mjs import 真函数，
+               不抄正则）为 true；
+          (A2) 4 个现存 fix-ci/判官派生 change 的 proposal.md 的 story_exempt_reason 也过该函数为 true；
+          (A3) storyExemptionDispatchGate({ proposalText: render 出的 proposal.md, env: {} }) 返回
+               ok:true / refused:false（放行）——改前旧文本是 refused:true, code story_exemption_invalid；
+          (A4) node --test scripts/lib/judge-fix.test.mjs 与 scripts/test-story-exemption-refusal.mjs 全绿。
+          只改 6 个白名单文件：judge-fix.mjs 模板一行 + 4 份 proposal 的 story_exempt_reason 一行 +
+          judge-fix.test.mjs 断言。不要改 tide-run-backlog.mjs 的闸或前缀表，不动别的文件。
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: fix-judge-fix-story-exempt-reason
+    needs: ["1.1"]
+    files: []
+    cls: codeable
+    acceptance:
+      - id: delta-valid-and-fix-ci-unblocked
+        kind: command-succeeds
+        command: bash -c 'openspec validate fix-judge-fix-story-exempt-reason --strict && ! grep -n "机制面" openspec/changes/fix-ci-ci-20261219/proposal.md openspec/changes/fix-ci-image-20261219/proposal.md openspec/changes/fix-ci-image-build-check-20261219/proposal.md openspec/changes/fix-judge-fix-package-test-faces/proposal.md scripts/lib/judge-fix.mjs && node --test scripts/lib/judge-fix.test.mjs'
+        note: |
+          strict 过 + 5 份文件无自由文本「机制面」+ judge-fix 单测全绿（含 A1–A3 新断言）。
+          合并后的观测判据：下一轮 /tmp/tide-drive.log 的 ⚡ launched fix-ci-ci-20261219 之后
+          /tmp/drive-fix-ci-ci-20261219.log 不再新增 story_exemption_invalid 行；task_ledger 出现
+          fix-ci-ci-20261219 的 task 行（tide list --all 能看到）。把 evidence 贴进验证证据。

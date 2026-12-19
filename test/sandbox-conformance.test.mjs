@@ -463,7 +463,10 @@ test("control group: outside write succeeds unsandboxed (proves discrimination)"
   try { rmSync(base, { recursive: true, force: true }); } catch {}
 });
 
-test("control group: credential dir (~/.ssh) readable unsandboxed (proves discrimination)", async () => {
+const HAS_SSH_DIR = Boolean(process.env.HOME) && require("node:fs").existsSync(join(process.env.HOME, ".ssh"));
+test("control group: credential dir (~/.ssh) readable unsandboxed (proves discrimination)",
+  HAS_SSH_DIR ? {} : { skip: "no ~/.ssh directory in this environment" },
+  async () => {
   const { base, ws } = makeWorkspace();
   const script = `
     const fs = require("fs");

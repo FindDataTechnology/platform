@@ -12,6 +12,12 @@
       "symbol": "registerBotEventRoutes",
       "reason": "Untracked work-in-progress in the working tree (adopt-fd-bot-transport 6.1). Not a regression: no tracked revision ever mounted it. Remove this exemption once the change lands and the file is committed with its mount.",
       "date": "2026-11-20"
+    },
+    {
+      "path": "server/routes/chat-mentions.js",
+      "symbol": "registerChatMentionRoutes",
+      "reason": "tide-completeness rescue (2026-12-19 10:05) 收编的 conversation-multi-agent-ux 半成品：路由文件已落 main，生产入口的挂载还没随该 change 合入。Remove this exemption once conversation-multi-agent-ux lands with its mount in server.js.",
+      "date": "2026-12-20"
     }
   ]
 }

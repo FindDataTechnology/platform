@@ -476,7 +476,7 @@ test("2.1 an OLD ledger row reads back kind=implement / needs=[] after migration
 
 test("2.1 ledger kind vocabulary is the plan's plus merge", () => {
   assert.deepEqual(TASK_PLAN_KINDS, ["implement", "review", "verify"]);
-  assert.deepEqual([...TASK_LEDGER_KINDS], ["implement", "review", "verify", "merge"]);
+  assert.deepEqual([...TASK_LEDGER_KINDS], ["implement", "review", "verify", "operate", "merge"]);
 });
 
 // ── 2.2 needs gate + WIP by kind ───────────────────────────────────────────
