@@ -4,9 +4,12 @@
 //
 //   1. **凭据边界**：5 个迁移模块的代码行里不得出现 sub2api admin 客户端，
 //      也不得出现 admin/mint 凭据 env。全仓（server/ gateway/ agent-runner/
-//      lib/ fd-payments/）import `lib/sub2api-admin.js` 的**只允许**一个文件：
-//      fd-payments/src/gateway-admin.js（credential boundary）。
+//      lib/ fd-payments/ packages/）import `lib/sub2api-admin.js` 的**只允许**
+//      一个文件：fd-payments/src/gateway-admin.js（credential boundary）。
 //      scripts/ 与 facet/ 不在本批改动面（scripts 是运维/探针工具），故意不扫。
+//      facet-market-boundary 把市场/功能集实现搬进 packages/facet-market/src/
+//      （gateway/market.js、gateway/packs.js 只剩 re-export shim）——闸必须跟
+//      真身走，只扫 shim 等于闸对着空壳，真身怎么改都绿（2026-12-19 实测）。
 //
 //   2. **口径不变量**：迁移只换工厂，钱的口径一行不动 —— 市场成交仍是
 //      `mkt_<rowId>` 扣 / `mkt_ref_<rowId>` 补、仍是 subtract/add、仍按
@@ -25,6 +28,9 @@ const ROOT = path.resolve(import.meta.dirname, "../..");
 
 const MIGRATED_MODULES = [
   "server/turn-pricing.js",
+  // 真身（facet-market-boundary 之后的实现所在）；shim 也留着扫，防止 shim 被回填凭据。
+  "packages/facet-market/src/market.js",
+  "packages/facet-market/src/packs.js",
   "gateway/market.js",
   "gateway/packs.js",
   "gateway/packs-internal-routes.js",
@@ -66,7 +72,7 @@ test("凭据边界：5 个迁移模块不 import admin 客户端、不读 admin/
 });
 
 test("凭据边界：全仓只有 fd-payments/src/gateway-admin.js import admin 客户端", () => {
-  const files = ["server", "gateway", "agent-runner", "lib", "fd-payments"].flatMap((dir) => walk(dir));
+  const files = ["server", "gateway", "agent-runner", "lib", "fd-payments", "packages"].flatMap((dir) => walk(dir));
   // 测试目录豁免：parity 用例必须直接驱动基线客户端才能证明「换工厂没换协议」。
   const importers = files
     .filter((file) => !file.startsWith("fd-payments/test/"))
@@ -142,8 +148,10 @@ test("口径不变量：外部回合结算（host-settle）的金额与幂等键
   }
 });
 
-test("模块只见账本：server/ gateway/ lib/ 零 adjustBalance（除网关客户端本体）", () => {
-  const files = ["server", "gateway", "lib"].flatMap((dir) => walk(dir));
+test("模块只见账本：server/ gateway/ lib/ packages/ 零 adjustBalance（除网关客户端本体）", () => {
+  // packages/ 同样是生产模块（facet-market 真身在 packages/facet-market/src/）；
+  // 只扫 gateway/ 会把 shim 当被测件，真身直调网关时闸不响。
+  const files = ["server", "gateway", "lib", "packages"].flatMap((dir) => walk(dir));
   const offenders = [];
   for (const file of files) {
     if (file === "lib/sub2api-admin.js") continue; // 网关客户端本体，凭据边界内
