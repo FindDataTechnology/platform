@@ -1,6 +1,6 @@
 {
   "schema": "plaza-capability-domains/v1",
-  "generatedAt": "2026-12-19",
+  "generatedAt": "2026-12-20",
   "note": "Curated capability-domain map (整体解决方案). Single source for the plaza's #capabilities chapter and both machine faces. Orthogonal to pack-domain-taxonomy (marketplace subject axis). es/fr/ja carry zh-CN source text per the platform's no-machine-translation rule; human translations are a follow-up.",
   "clusters": [
     { "id": "supply", "labels": { "zh-CN": "供给", "en": "Supply", "es": "供给", "fr": "供给", "ja": "供给" } },

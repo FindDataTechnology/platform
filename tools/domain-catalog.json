@@ -2,7 +2,7 @@
   "schema": "domain-catalog/v1",
   "source": "site-plaza/capability-domains.json",
   "note": "Derived projection of site-plaza/capability-domains.json (the single source of truth): clusters and domains are carried verbatim; refresh by re-projecting, do not hand-edit entries.",
-  "generatedAt": "2026-12-19",
+  "generatedAt": "2026-12-20",
   "clusters": [
     {
       "id": "supply",
