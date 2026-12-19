@@ -325,7 +325,7 @@ export function suggestionAction({ gaps, prevGaps, depthGaps = [], prevDepthGaps
   return "silent";
 }
 
-export function buildSuggestionEventInsert({ detail, now } = {}) {
+export function buildSuggestionEventInsert({ detail, now, pg = false } = {}) {
   if (typeof detail !== "string" || detail.length === 0) {
     throw new TypeError("buildSuggestionEventInsert: detail must be a non-empty string");
   }
@@ -334,12 +334,15 @@ export function buildSuggestionEventInsert({ detail, now } = {}) {
     throw new TypeError("buildSuggestionEventInsert: now must be a finite epoch-ms number");
   }
   const escaped = detail.replace(/'/g, "''");
+  // PG：detail 是 JSONB，结构化等值比较用 IS DISTINCT FROM ...::jsonb；
+  // SQLite 保持原来的文本 IS NOT 比较。
+  const compare = pg ? `IS DISTINCT FROM '${escaped}'::jsonb` : `IS NOT '${escaped}'`;
   return (
     "INSERT INTO wave_events (wave_id, kind, detail, at) " +
     `SELECT 'drive','drive.proposal_suggestions','${escaped}',${ts} ` +
     "WHERE (SELECT detail FROM wave_events WHERE wave_id='drive' " +
     "AND kind='drive.proposal_suggestions' ORDER BY id DESC LIMIT 1) " +
-    `IS NOT '${escaped}';`
+    `${compare};`
   );
 }
 

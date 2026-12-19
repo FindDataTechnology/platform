@@ -18,6 +18,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import Database from "better-sqlite3";
 import { TASK_ACTIVE_STATES, TASK_STATES } from "../lib/wave-ledger.js";
+import { isPgBackend, pgSyncDb } from "../lib/tide-sync-db.js";
 
 const ACTIVE_SET = new Set(TASK_ACTIVE_STATES);
 // 只有明确属于「非活跃终态」的卡才算死；未知状态一律当活卡保守处理。
@@ -143,13 +144,16 @@ export async function main(argv = process.argv.slice(2)) {
     console.log(usage());
     return 0;
   }
-  if (!fs.existsSync(opts.db)) {
+  if (!isPgBackend() && !fs.existsSync(opts.db)) {
     console.error(`tide-wave-sweep: db not found: ${opts.db}`);
     return 2;
   }
 
   // Dry-run 只读打开：宁可读失败，也不写台账一格。
-  const db = new Database(opts.db, { readonly: !opts.apply, fileMustExist: true });
+  // PG 优先（2026-12-19 直连面迁移）：PgSyncDatabase 与 better-sqlite3 同接口。
+  const db = isPgBackend()
+    ? pgSyncDb()
+    : new Database(opts.db, { readonly: !opts.apply, fileMustExist: true });
   let plan;
   try {
     db.pragma("busy_timeout = 10000");

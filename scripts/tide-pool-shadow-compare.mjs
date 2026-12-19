@@ -23,6 +23,7 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { buildTasksFromPool, projectCardPool, SlotRunner, TaskQueue } from "../lib/task-pool.mjs";
+import { isPgBackend, syncSqlLines } from "../lib/tide-sync-db.js";
 
 // Exported for tests; not a public API.
 export { selfProveScenario, needsOf, ledgerRowToCard };
@@ -194,6 +195,8 @@ async function runSelfProve(beats) {
 
 // ── Real-ledger mode (TIDE_DB given): one shadow beat over the live ledger ──
 function sql(db, query) {
+  // PG 优先（2026-12-19 直连面迁移）：PgSyncDatabase（行值 "|"-joined，与 sqlite3 CLI 同形）。
+  if (isPgBackend()) return syncSqlLines(query).join("\n");
   return execFileSync("sqlite3", ["-cmd", ".timeout 5000", db, query], { encoding: "utf8", maxBuffer: 32 << 20 }).trim();
 }
 
@@ -241,7 +244,7 @@ async function main() {
   const db = val("db", process.env.TIDE_DB || join(homedir(), ".facet", "tide.db"));
 
   let summary;
-  if (!has("self-prove") && existsSync(db)) {
+  if (!has("self-prove") && (isPgBackend() || existsSync(db))) {
     summary = { ...await runOnLedger(db, hours), beats: 1 };
     printHuman(`real ledger ${db} (last ${hours}h)`, summary);
   } else {

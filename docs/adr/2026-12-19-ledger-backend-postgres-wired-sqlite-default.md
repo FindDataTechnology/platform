@@ -85,3 +85,17 @@ N+1 的位置：`scripts/tide.mjs` 的 `findChangeWave` / `collectAcrossWaves` �
    `sqlite3 ~/.facet/tide.db 'SELECT MAX(at) FROM task_events'` 与文件 mtime **冻结**；
    所有 lane worktree 的 runner 已同步到含 `pgUrl()`/`configureWaveLedgerDb()` 的代码，
    否则旧进程仍会写 SQLite（实测 `lsof ~/.facet/tide.db` 曾看到 20+ 个旧 worktree 进程）。
+## 2026-12-19 傍晚补记：直连 SQLite 读写面已迁到 PG 优先（分支 `drive/pg-sqlite-readwrite`）
+
+上面「把 PG 设为默认前还剩的事」之外，还有一层：`scripts/tide-drive.mjs`、`tide.mjs`、`tide-inspect.mjs`、
+`tide-run-backlog.mjs`、`tide-archive-sweep.mjs`、`tide-slot-worker.mjs`、`tide-role.mjs`、`tide-ci-reader.mjs` 等
+20 个脚本绕过 wave-ledger 直连 `~/.facet/tide.db`（better-sqlite3 与 `sqlite3` CLI 两种），翻默认后这些入口会继续读冻结的
+SQLite。本次已加 `lib/tide-pg-url.js` + `lib/tide-sync-db.js`（`isPgBackend()` / `pgSyncDb()` / `pgSql()` 方言改写 /
+`syncSqlExec()`），全部脚本在 `TIDE_PG_*` 存在时走 PG、否则原样走 SQLite；SQLite 路径既有 18 套测试全过，
+PG 写入路径在 `tide_wt_probe`（真库 pg_dump 克隆）逐条验证过（inspect --apply、pool-sync、findings consume、
+prioritize、deadline、ci-reader、role、schedule.shadow/blueprint 去重写入、archive findings capture、wave-sweep --apply）。
+细节与翻默认 runbook：`openspec/changes/sqlite-to-postgres-migration/notes/2026-12-19-direct-sqlite-readwrite-pg.md`。
+
+翻默认时别漏：**`~/Library/LaunchAgents/cloud.finddata.tide-ci-reader.plist` 也要加 `TIDE_PG_*`**（独立 launchd 任务，
+不继承 dispatch 环境）；`~/.facet/dispatch/` 里仍有 `archived-recover.sh`、`land-sweep.sh`、`tide-board-sync.sh`
+直接 `sqlite3 ~/.facet/tide.db`（机器本地、不在 git，需 psql 化或接受退化）。

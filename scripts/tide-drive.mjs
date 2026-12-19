@@ -65,6 +65,7 @@ import { classifyOpenTasks } from "./tide-task-classify.mjs";
 import {
   configureWaveLedgerDb, getWaveLedger, listWaves, listTaskLedger,
 } from "../lib/wave-ledger.js";
+import { isPgBackend, syncSqlLines, syncSqlRows, syncSqlExec } from "../lib/tide-sync-db.js";
 import {
   projectCardPool, buildTasksFromPool, getBatchRules,
 } from "../lib/task-pool.mjs";
@@ -141,6 +142,9 @@ function _db() {
 }
 
 function sql(query) {
+  // PG 优先（2026-12-19 直连面迁移）：PG 是台账后端时这条直连查询也走 PG——
+  // 再去读 SQLite 文件只会答出冻结的旧快照。
+  if (isPgBackend()) return syncSqlLines(query);
   const d = _db();
   if (d) {
     try {
@@ -162,6 +166,16 @@ function sql(query) {
     maxBuffer: 32 << 20,
   }).trim();
   return out ? out.split("\n") : [];
+}
+
+/** 写语句（单条，或多条 `;` 分隔）：PG 优先；SQLite 走进程内连接，失败回落 CLI。 */
+function sqlExec(query) {
+  if (isPgBackend()) { syncSqlExec(query); return; }
+  const d = _db();
+  if (d) {
+    try { d.exec(query); return; } catch { /* odd SQL → CLI */ }
+  }
+  execFileSync("sqlite3", ["-cmd", ".timeout 5000", DB, query], { stdio: "ignore" });
 }
 
 function ledgerRow(changeId, statuses = "'ready','queued','offered','running'") {
@@ -479,7 +493,7 @@ async function harnessForRound() {
   let health = {};
   try {
     const parsed = sql(
-      `SELECT task_id || char(9) || COALESCE(attempt,'') || char(9) || kind || char(9) || at || char(9) || detail
+      `SELECT task_id || char(9) || COALESCE(CAST(attempt AS TEXT),'') || char(9) || kind || char(9) || CAST(at AS TEXT) || char(9) || CAST(detail AS TEXT)
          FROM task_events
         WHERE kind IN ('task.claimed','task.settled','task.retry_capped')
           AND at > ${Date.now() - 30 * 60 * 1000}
@@ -629,7 +643,7 @@ function reviewsOf(changeId) {
     // never appear inside a field). NOT char(31): the sqlite3 CLI renders
     // control chars as caret notation ("^_"), so that split never matched.
     return sql(
-      `SELECT COALESCE(task_id,'') || char(9) || verdict || char(9) || COALESCE(at,0) || char(9) || COALESCE(reasons,'[]') FROM wave_reviews WHERE change_id='${changeId.replace(/'/g, "''")}' ORDER BY id ASC`,
+      `SELECT COALESCE(task_id,'') || char(9) || verdict || char(9) || COALESCE(at,0) || char(9) || CAST(COALESCE(reasons,'[]') AS TEXT) FROM wave_reviews WHERE change_id='${changeId.replace(/'/g, "''")}' ORDER BY id ASC`,
     ).map((row) => {
       const [taskId, verdict, at, reasons] = row.split("\t");
       let parsed = [];
@@ -664,9 +678,7 @@ function writeEscalation({ taskId, verdict, streak, reason = "verdict-idempotent
   if (!shouldWriteEscalation({ latest: latest[0] ?? null, streak, reason })) return false;
   const payload = JSON.stringify({ reason, taskId, verdict, streak });
   try {
-    execFileSync("sqlite3", ["-cmd", ".timeout 5000", DB,
-      `INSERT INTO task_events (task_id, kind, detail, at) VALUES ('${escaped}','task.escalated','${payload.replace(/'/g, "''")}',${Date.now()});`,
-    ], { stdio: "ignore" });
+    sqlExec(`INSERT INTO task_events (task_id, kind, detail, at) VALUES ('${escaped}','task.escalated','${payload.replace(/'/g, "''")}',${Date.now()});`);
     return true;
   } catch {
     return false;
@@ -1173,9 +1185,16 @@ export function scheduleShadowEventOf({ mechanical = [], proposed = null, planPr
   return { kind: "schedule.shadow", detail, comparison, at: now };
 }
 
-/** INSERT 与 role_quality_alarm 同一原子去重形态：最新同 kind detail 相同则不追加。 */
-export function buildScheduleShadowInsert({ detail, now = Date.now() }) {
+/** INSERT 与 role_quality_alarm 同一原子去重形态：最新同 kind detail 相同则不追加。
+ *  PG 侧 detail 是 JSONB：拿结构化等值比较（IS DISTINCT FROM ...::jsonb），
+ *  SQLite 侧保持原文 IS NOT 文本比较。 */
+export function buildScheduleShadowInsert({ detail, now = Date.now(), pg = false }) {
   const escaped = String(detail).replace(/'/g, "''");
+  if (pg) {
+    return `INSERT INTO wave_events (wave_id, kind, detail, at) SELECT 'drive','schedule.shadow','${escaped}',${now} `
+      + "WHERE (SELECT detail FROM wave_events WHERE wave_id='drive' AND kind='schedule.shadow' ORDER BY id DESC LIMIT 1) "
+      + `IS DISTINCT FROM '${escaped}'::jsonb;`;
+  }
   return `INSERT INTO wave_events (wave_id, kind, detail, at) SELECT 'drive','schedule.shadow','${escaped}',${now} `
     + "WHERE (SELECT detail FROM wave_events WHERE wave_id='drive' AND kind='schedule.shadow' ORDER BY id DESC LIMIT 1) "
     + `IS NOT '${escaped}';`;
@@ -1506,12 +1525,12 @@ function reclaimOrphans({ maxAgeMs = 45 * 60 * 1000 } = {}) {
     } catch { alive = false; }
     if (alive) continue;
     try {
-      execFileSync("sqlite3", ["-cmd", ".timeout 5000", DB,
+      sqlExec(
         `UPDATE task_claims SET status='closed', closed_at=${now}, close_reason='orphaned_runner' WHERE task_id='${taskId.replace(/'/g, "''")}' AND status='active';` +
         `UPDATE session_budget SET closed_at=${now} WHERE task_id='${taskId.replace(/'/g, "''")}' AND closed_at IS NULL;` +
         `UPDATE task_ledger SET status='ready', lease_owner=NULL, lease_expires_at=NULL, updated_at=${now} WHERE task_id='${taskId.replace(/'/g, "''")}' AND status='running';` +
         `INSERT INTO task_events (task_id, kind, detail, at) VALUES ('${taskId.replace(/'/g, "''")}','task.orphan_reclaimed','{"via":"drive orphan reclaim","maxAgeMs":${maxAgeMs}}',${now});`,
-      ], { stdio: "ignore" });
+      );
       reclaimed.push(taskId);
     } catch { /* best-effort; the ledger row remains visible */ }
   }
@@ -1579,7 +1598,7 @@ export function roleQualityPatrol({ query = sql, emit = null, dryRun = false, no
   const since = now - windowMs;
   const events = [];
   for (const line of query(
-    `SELECT task_id || char(9) || COALESCE(attempt,'') || char(9) || kind || char(9) || at || char(9) || detail
+    `SELECT task_id || char(9) || COALESCE(CAST(attempt AS TEXT),'') || char(9) || kind || char(9) || CAST(at AS TEXT) || char(9) || CAST(detail AS TEXT)
        FROM task_events WHERE kind IN ('task.claimed','task.settled','task.retry_capped') AND at > ${since}`,
   )) {
     const [taskId, attempt, kind, at, detail] = line.split("\t");
@@ -1742,6 +1761,8 @@ export function planSuggestionsMerge({
 
 /** `sqlite3 -json` rows — the CLI path this file already uses for every read. */
 export function realSqlRows(db, statement) {
+  // PG 优先：PG 是台账后端时走 PgSyncDatabase（返回同形状的行对象）。
+  if (isPgBackend()) return syncSqlRows(statement);
   const out = execFileSync("sqlite3", ["-json", "-cmd", ".timeout 5000", db, statement], {
     encoding: "utf8",
     maxBuffer: 32 << 20,
@@ -1755,6 +1776,7 @@ export function realSqlRows(db, statement) {
 }
 
 export function realSqlWrite(db, statement) {
+  if (isPgBackend()) { syncSqlExec(statement); return; }
   execFileSync("sqlite3", ["-cmd", ".timeout 5000", db, statement], { stdio: "ignore" });
 }
 
@@ -1887,7 +1909,7 @@ export async function emitProposalSuggestions({
       const detail = JSON.stringify(plan.detail);
       // Write-time guard: a probe racing the 15s pump past the read above
       // cannot append a duplicate row — spec「写入恰好一条」holds at the write.
-      const insert = buildSuggestionEventInsert({ detail, now: Number(now()) });
+      const insert = buildSuggestionEventInsert({ detail, now: Number(now()), pg: isPgBackend() });
       sqlWrite(db, insert);
       wrote = true;
     }
@@ -1972,7 +1994,7 @@ async function syncTaskPool({ readOnly = null, quiet = false } = {}) {
     const now = Date.now();
     // The queue table lives in the same ledger DB; ensure it exists before the
     // first upsert — a missing table would otherwise fail silently (stdio ignore).
-    execFileSync("sqlite3", ["-cmd", ".timeout 5000", DB, `
+    sqlExec(`
       CREATE TABLE IF NOT EXISTS task_queue (
         task_id TEXT PRIMARY KEY,
         batch_task_id TEXT,
@@ -1984,22 +2006,28 @@ async function syncTaskPool({ readOnly = null, quiet = false } = {}) {
         status TEXT NOT NULL DEFAULT 'queued',
         updated_at INTEGER NOT NULL
       );
-    `], { stdio: ["ignore", "ignore", "inherit"] });
+    `);
     for (const task of builtTasks) {
       const cardIdsJson = JSON.stringify(task.cardIds);
-      execFileSync("sqlite3", ["-cmd", ".timeout 5000", DB, `
-        INSERT OR REPLACE INTO task_queue (task_id, batch_task_id, card_ids, role_family, change_id, priority, created_at, status, updated_at)
-        VALUES ('${task.taskId}', '${task.taskId}', '${cardIdsJson.replace(/'/g, "''")}', '${task.roleFamily}', '${task.changeId}', ${task.priority}, ${task.createdAt}, 'queued', ${now});
-      `], { stdio: "ignore" });
+      // 可移植 upsert：SQLite 3.24+ 与 Postgres 都认 ON CONFLICT ... DO UPDATE
+      // （原文的 INSERT OR REPLACE 是 SQLite 专有，PG 会直接语法错）。
+      sqlExec(`
+        INSERT INTO task_queue (task_id, batch_task_id, card_ids, role_family, change_id, priority, created_at, status, updated_at)
+        VALUES ('${task.taskId}', '${task.taskId}', '${cardIdsJson.replace(/'/g, "''")}', '${task.roleFamily}', '${task.changeId}', ${task.priority}, ${task.createdAt}, 'queued', ${now})
+        ON CONFLICT(task_id) DO UPDATE SET
+          batch_task_id=excluded.batch_task_id, card_ids=excluded.card_ids, role_family=excluded.role_family,
+          change_id=excluded.change_id, priority=excluded.priority, created_at=excluded.created_at,
+          status=excluded.status, updated_at=excluded.updated_at;
+      `);
     }
     // Mark stale queue entries as done. An EMPTY pool must drain every 'queued'
     // row too — `NOT IN ('')` matches all rows (task ids are never ''), and
     // skipping here leaves dead 'queued' rows the slot runner would pick up as
     // zero-work tasks (spec 空转负例; pinned red→green by test ⑬).
     const currentTaskIds = builtTasks.map((t) => t.taskId).join("','");
-    execFileSync("sqlite3", ["-cmd", ".timeout 5000", DB, `
+    sqlExec(`
       UPDATE task_queue SET status='done', updated_at=${now} WHERE status='queued' AND task_id NOT IN ('${currentTaskIds}');
-    `], { stdio: "ignore" });
+    `);
   }
 
   const rows = builtTasks.sort((a, b) => {
@@ -2046,7 +2074,7 @@ async function syncTaskPool({ readOnly = null, quiet = false } = {}) {
 export async function main() {
   // Pool sync mode is independent and runs first (tide-task-pool 1.2).
   if (poolSyncMode) {
-    if (!existsSync(DB)) { console.error(`tide drive: ledger missing at ${DB}`); return 2; }
+    if (!isPgBackend() && !existsSync(DB)) { console.error(`tide drive: ledger missing at ${DB}`); return 2; }
     await syncTaskPool();
     return 0;
   }
@@ -2055,11 +2083,11 @@ export async function main() {
   // first-dispatch) rounds.
   const poolModeOn = process.env.TIDE_TASK_POOL === "on";
   if (poolModeOn && !stewardMode && !reworkMode && !firstDispatchMode) {
-    if (!existsSync(DB)) { console.error(`tide drive: ledger missing at ${DB}`); return 2; }
+    if (!isPgBackend() && !existsSync(DB)) { console.error(`tide drive: ledger missing at ${DB}`); return 2; }
     await syncTaskPool();
     return 0;
   }
-  if (!existsSync(DB)) { console.error(`tide drive: ledger missing at ${DB}`); return 2; }
+  if (!isPgBackend() && !existsSync(DB)) { console.error(`tide drive: ledger missing at ${DB}`); return 2; }
   const orphans = dryRun ? [] : reclaimOrphans({});
   if (orphans.length) console.log(`tide drive: 回收 ${orphans.length} 张孤儿 running 卡（runner 已死、会话槽已泄漏）：${orphans.join(", ")}`);
   if (!dryRun) {
@@ -2154,10 +2182,11 @@ export async function main() {
         // writers, so a second pump racing the read above cannot append a
         // duplicate alarm row ("exactly one row per unchanged alarm set").
         const escaped = detail.replace(/'/g, "''");
-        execFileSync("sqlite3", ["-cmd", ".timeout 5000", DB,
+        const dedupe = isPgBackend() ? `IS DISTINCT FROM '${escaped}'::jsonb` : `IS NOT '${escaped}'`;
+        sqlExec(
           `INSERT INTO wave_events (wave_id, kind, detail, at) SELECT 'drive','drive.role_quality_alarm','${escaped}',${at} `
           + "WHERE (SELECT detail FROM wave_events WHERE wave_id='drive' AND kind='drive.role_quality_alarm' ORDER BY id DESC LIMIT 1) "
-          + `IS NOT '${escaped}';`], { stdio: "ignore" });
+          + `${dedupe};`);
       },
     });
     if (rq.action !== "silent") {
@@ -2702,7 +2731,7 @@ export async function main() {
       console.log(`tide drive: schedule.shadow (dry-run, not written) — ${ev.detail}`);
     } else {
       try {
-        execFileSync("sqlite3", ["-cmd", ".timeout 5000", DB, buildScheduleShadowInsert({ detail: ev.detail })], { stdio: "ignore" });
+        sqlExec(buildScheduleShadowInsert({ detail: ev.detail, pg: isPgBackend() }));
       } catch (e) {
         console.warn(`tide drive: schedule.shadow write failed (best-effort): ${e.message}`);
       }

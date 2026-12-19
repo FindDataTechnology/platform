@@ -29,6 +29,7 @@ import { fileURLToPath } from "node:url";
 import os from "node:os";
 import path from "node:path";
 import { completeTask, configureWaveLedgerDb } from "../lib/wave-ledger.js";
+import { isPgBackend, syncSqlLines, syncSqlExec } from "../lib/tide-sync-db.js";
 import { loadPolicy } from "../lib/dispatch-policy.js";
 import { loadTaskPlanFile, planCardSpecs } from "../server/tide-task-plan.js";
 import { ESCALATE_VIA } from "../lib/no-deliverable-escalation.js";
@@ -47,8 +48,15 @@ const gi = argv.indexOf("--grace-ms");
 const graceMs = Number(graceArg ? graceArg.split("=")[1] : gi >= 0 ? argv[gi + 1] : "") || 120_000;
 
 function sql(query) {
+  // PG 优先（2026-12-19 直连面迁移）：PG 是台账后端时直连查询也走 PG。
+  if (isPgBackend()) return syncSqlLines(query);
   const out = execFileSync("sqlite3", ["-cmd", ".timeout 5000", DB, query], { encoding: "utf8", maxBuffer: 16 << 20 }).trim();
   return out ? out.split("\n") : [];
+}
+/** 写语句（单条或多条 `;` 分隔）：PG 优先；SQLite 走 sqlite3 CLI。 */
+function sqlExec(query) {
+  if (isPgBackend()) { syncSqlExec(query); return; }
+  execFileSync("sqlite3", ["-cmd", ".timeout 5000", DB, query], { encoding: "utf8", maxBuffer: 16 << 20, stdio: ["ignore", "pipe", "pipe"] });
 }
 const runnerAliveFor = (changeId) => {
   if (!changeId) return true; // cannot judge → do not heal
@@ -607,7 +615,7 @@ async function main() {
     try {
       const tid = r.taskId.replace(/'/g, "''");
       const cid = (r.changeId ?? "").replace(/'/g, "''");
-      sql(`UPDATE task_claims SET status='closed', closed_at=${now}, close_reason='orphaned_runner' WHERE task_id='${tid}' AND status='active';
+      sqlExec(`UPDATE task_claims SET status='closed', closed_at=${now}, close_reason='orphaned_runner' WHERE task_id='${tid}' AND status='active';
            UPDATE session_budget SET closed_at=${now} WHERE task_id='${tid}' AND closed_at IS NULL;
            UPDATE task_ledger SET status='ready', lease_owner=NULL, lease_expires_at=NULL, updated_at=${now} WHERE task_id='${tid}' AND status='running';
            INSERT INTO task_events (task_id, kind, detail, at) VALUES ('${tid}','task.orphan_reclaimed','{"via":"tide inspect","changeId":"${cid}","ageMs":${r.ageMs}}',${now});`);
@@ -617,7 +625,7 @@ async function main() {
   for (const b of plan.closeBudget) {
     try {
       const sid = b.sessionId.replace(/'/g, "''");
-      sql(`UPDATE session_budget SET closed_at=${now} WHERE session_id='${sid}' AND closed_at IS NULL;` +
+      sqlExec(`UPDATE session_budget SET closed_at=${now} WHERE session_id='${sid}' AND closed_at IS NULL;` +
         (b.taskId ? ` INSERT INTO task_events (task_id, kind, detail, at) VALUES ('${b.taskId.replace(/'/g, "''")}','task.budget_leak_closed','{"via":"tide inspect","sessionId":"${sid.replace(/"/g, '\\"')}","ageMs":${b.ageMs}}',${now});` : ""));
       healed += 1;
     } catch { /* leave visible */ }
@@ -630,7 +638,7 @@ async function main() {
     // queued 4 张同形态。转 ready 让下一拍 steward 确定性 regate 收口。
     try {
       const tid = m.taskId.replace(/'/g, "''");
-      sql(`UPDATE task_ledger SET status='ready', updated_at=${now} WHERE task_id='${tid}' AND status IN ('blocked','queued');
+      sqlExec(`UPDATE task_ledger SET status='ready', updated_at=${now} WHERE task_id='${tid}' AND status IN ('blocked','queued');
            INSERT INTO task_events (task_id, kind, detail, at) VALUES ('${tid}','task.stale_merge_unblocked','{"via":"tide inspect","reason":"admit passing, stale blocked summary"}',${now});`);
       healed += 1;
     } catch { /* leave visible; next round retries */ }
@@ -645,7 +653,7 @@ async function main() {
       const raw = sql(`SELECT detail FROM task_events WHERE task_id='${tid}' AND kind='task.gate' AND json_extract(detail,'$.verdict')='pass' AND json_extract(detail,'$.missing')='[]' ORDER BY id DESC LIMIT 1`)[0];
       const gate = raw ? JSON.parse(raw) : null;
       if (!gate || !Array.isArray(gate.checks)) continue;
-      sql(`UPDATE task_ledger SET status='ready', updated_at=${now} WHERE task_id='${tid}' AND status='blocked';
+      sqlExec(`UPDATE task_ledger SET status='ready', updated_at=${now} WHERE task_id='${tid}' AND status='blocked';
            INSERT INTO task_events (task_id, kind, detail, at) VALUES ('${tid}','task.stale_pass_unblocked','{"via":"tide inspect","reason":"latest gate verdict=pass, status lagging"}',${now});`);
       const done = completeTask(p.taskId, { gate: { verdict: "pass", checks: gate.checks } });
       if (done?.ok === false) console.error(`  ! stale-pass ${p.taskId}: completeTask ${done.code ?? "failed"}`);
@@ -659,18 +667,26 @@ async function main() {
     // the latest gate event (the authoritative trail).
     try {
       const tid = e.taskId.replace(/'/g, "''");
-      sql(`UPDATE task_ledger SET evidence_ref = json_set(evidence_ref,
-             '$.missing', json('${JSON.stringify(e.missing).replace(/'/g, "''")}'),
-             '$.checks', json('${JSON.stringify(e.checks).replace(/'/g, "''")}'))
+      const missingJson = JSON.stringify(e.missing).replace(/'/g, "''");
+      const checksJson = JSON.stringify(e.checks).replace(/'/g, "''");
+      // PG 侧 evidence_ref 是 JSONB：jsonb_set 两次；SQLite 保持 json_set/json()。
+      const backfillSql = isPgBackend()
+        ? `UPDATE task_ledger SET evidence_ref = jsonb_set(jsonb_set(COALESCE(evidence_ref, '{}'::jsonb), '{missing}', '${missingJson}'::jsonb), '{checks}', '${checksJson}'::jsonb)
+             WHERE task_id='${tid}' AND (evidence_ref ->> 'missing') IS NULL;
+           INSERT INTO task_events (task_id, kind, detail, at) VALUES ('${tid}','task.evidence_ref_backfilled','{"via":"tide inspect"}',${now});`
+        : `UPDATE task_ledger SET evidence_ref = json_set(evidence_ref,
+             '$.missing', json('${missingJson}'),
+             '$.checks', json('${checksJson}'))
            WHERE task_id='${tid}' AND json_extract(evidence_ref,'$.missing') IS NULL;
-           INSERT INTO task_events (task_id, kind, detail, at) VALUES ('${tid}','task.evidence_ref_backfilled','{"via":"tide inspect"}',${now});`);
+           INSERT INTO task_events (task_id, kind, detail, at) VALUES ('${tid}','task.evidence_ref_backfilled','{"via":"tide inspect"}',${now});`;
+      sqlExec(backfillSql);
       healed += 1;
     } catch { /* leave visible; next round retries */ }
   }
   for (const s of plan.reclaimStaleOffered) {
     try {
       const tid = s.taskId.replace(/'/g, "''");
-      sql(`UPDATE task_ledger SET status='queued', updated_at=${now} WHERE task_id='${tid}' AND status='offered';
+      sqlExec(`UPDATE task_ledger SET status='queued', updated_at=${now} WHERE task_id='${tid}' AND status='offered';
            INSERT INTO task_events (task_id, kind, detail, at) VALUES ('${tid}','task.stale_offered_reclaimed','{"via":"tide inspect","waveId":"${s.waveId}","ageMs":${s.ageMs}}',${now});`);
       healed += 1;
     } catch { /* leave visible; next round retries */ }
@@ -681,7 +697,7 @@ async function main() {
       // Audit trail, not a delete (design D1): the event names the split cards
       // that took over, so the next investigation does not start from scratch.
       const detail = JSON.stringify({ via: "tide inspect", changeId: s.changeId, siblings: s.siblings }).replace(/'/g, "''");
-      sql(`UPDATE task_ledger SET status='cancelled', lease_owner=NULL, lease_expires_at=NULL, updated_at=${now}
+      sqlExec(`UPDATE task_ledger SET status='cancelled', lease_owner=NULL, lease_expires_at=NULL, updated_at=${now}
              WHERE task_id='${tid}' AND status IN ('ready','queued','offered','blocked');
            INSERT INTO task_events (task_id, kind, detail, at) VALUES ('${tid}','task.legacy_card_superseded','${detail}',${now});`);
       healed += 1;

@@ -38,6 +38,7 @@ import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
 import * as ledgerLib from "../lib/wave-ledger.js";
+import { isPgBackend, pgSyncDb } from "../lib/tide-sync-db.js";
 
 const require = createRequire(import.meta.url);
 const Database = require("better-sqlite3");
@@ -78,11 +79,12 @@ function main() {
   const apply = has("apply");
   const asJson = has("json");
   const dbPath = arg("db", process.env.TIDE_DB || path.join(os.homedir(), ".facet", "tide.db"));
-  if (!existsSync(dbPath)) {
+  if (!isPgBackend() && !existsSync(dbPath)) {
     console.error(`ledger not found: ${dbPath}`);
     process.exit(2);
   }
-  const db = new Database(dbPath, { readonly: !apply });
+  // PG 优先（2026-12-19 直连面迁移）：PgSyncDatabase 与 better-sqlite3 同接口。
+  const db = isPgBackend() ? pgSyncDb() : new Database(dbPath, { readonly: !apply });
   const blocked = db.prepare("SELECT task_id, change_id FROM task_ledger WHERE status = 'blocked'").all();
   const rows = [];
   for (const t of blocked) {

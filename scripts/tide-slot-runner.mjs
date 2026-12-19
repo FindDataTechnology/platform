@@ -15,6 +15,7 @@
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
+import { isPgBackend } from "../lib/tide-sync-db.js";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -336,7 +337,7 @@ export async function endTask(task, { success, reason }, wave) {
 // ── MAIN LOOP ───────────────────────────────────────────────────────────────────
 
 async function main() {
-  if (!existsSync(dbPath)) {
+  if (!isPgBackend() && !existsSync(dbPath)) {
     console.error(`tide-slot-runner: ledger not found at ${dbPath}`);
     return 1;
   }

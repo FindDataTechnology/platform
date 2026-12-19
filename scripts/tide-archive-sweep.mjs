@@ -29,6 +29,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { isEntrypoint } from "./lib/entrypoint.mjs";
 import { captureFindings } from "./lib/findings-loop.mjs";
+import { isPgBackend, syncSqlLines } from "../lib/tide-sync-db.js";
 
 const DEFAULT_REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -170,6 +171,9 @@ function main() {
   const limit = limitIdx >= 0 ? Number(argv[limitIdx + 1]) || Infinity : Infinity;
 
   const sql = (q) => {
+    // PG 优先（2026-12-19 直连面迁移）：PG 是台账后端时走 PgSyncDatabase；
+    // 同样的 SQLite SQL 经 lib/tide-sync-db.js 的方言改写（hex/char(9)）后执行。
+    if (isPgBackend()) return syncSqlLines(q);
     const out = execFileSync("sqlite3", ["-cmd", ".timeout 10000", DB, q], { encoding: "utf8", maxBuffer: 16 << 20 }).trim();
     return out ? out.split("\n") : [];
   };

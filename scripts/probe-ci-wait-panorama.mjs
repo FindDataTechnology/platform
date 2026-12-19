@@ -12,6 +12,7 @@
 import { execFileSync } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
+import { isPgBackend, syncSqlRows } from "../lib/tide-sync-db.js";
 
 const DB = process.env.TIDE_DB || path.join(os.homedir(), ".facet", "tide.db");
 const json = process.argv.includes("--json");
@@ -22,9 +23,16 @@ function sh(cmd, args, opts = {}) {
 }
 
 // 每张未完成卡的最新 gate missing
-const rowsRaw = sh("sqlite3", ["-cmd", ".timeout 5000", "-json", DB, `SELECT t.task_id, t.change_id, t.status, (SELECT detail FROM task_events e WHERE e.task_id=t.task_id AND e.kind='task.gate' ORDER BY e.id DESC LIMIT 1) AS gate FROM task_ledger t WHERE t.status IN ('ready','blocked') AND t.task_id NOT LIKE '%--merge'`]);
-if (rowsRaw === null) { console.error("probe: 台账读不出"); process.exit(2); }
-const rows = JSON.parse(rowsRaw || "[]");
+const gateQuery = `SELECT t.task_id, t.change_id, t.status, (SELECT detail FROM task_events e WHERE e.task_id=t.task_id AND e.kind='task.gate' ORDER BY e.id DESC LIMIT 1) AS gate FROM task_ledger t WHERE t.status IN ('ready','blocked') AND t.task_id NOT LIKE '%--merge'`;
+let rows;
+if (isPgBackend()) {
+  // PG 优先（2026-12-19 直连面迁移）：PgSyncDatabase；detail(jsonb) 经桥归一为 JSON 串。
+  try { rows = syncSqlRows(gateQuery); } catch { console.error("probe: 台账读不出"); process.exit(2); }
+} else {
+  const rowsRaw = sh("sqlite3", ["-cmd", ".timeout 5000", "-json", DB, gateQuery]);
+  if (rowsRaw === null) { console.error("probe: 台账读不出"); process.exit(2); }
+  rows = JSON.parse(rowsRaw || "[]");
+}
 
 const waiting = [];
 const realGap = [];

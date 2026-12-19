@@ -27,6 +27,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildBoard } from "./tide-blueprint.mjs";
+import { isPgBackend } from "../lib/tide-sync-db.js";
 import {
   assembleDigest,
   countDelivered,
@@ -116,7 +117,8 @@ export async function digestMain(argv = [], {
   const sinceMs = nowMs - DAY_MS;
 
   // 负例（spec）：台账不存在 = 判不出 + exit 2，绝不输出全零的正常样子。
-  if (!fs.existsSync(dbFile)) {
+  // PG 后端下没有本地 SQLite 文件也是正常态——跳过文件检查，读失败走下面的 LEDGER_UNREADABLE。
+  if (!isPgBackend() && !fs.existsSync(dbFile)) {
     if (json) {
       out(JSON.stringify({ ok: false, code: "LEDGER_MISSING", path: dbFile, message: `判不出：台账缺失 ${dbFile}` }, null, 2));
     } else {

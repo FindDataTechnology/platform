@@ -30,6 +30,7 @@ import { load as loadYaml } from "js-yaml";
 
 import { loadHarnessConfig, resolveHarness, resolveHarnessModel } from "../facet/cli/harness-config.mjs";
 import { PREF_ROLES, ROLE_PACK_REF, rolePreferenceFor } from "./lib/role-preference.mjs";
+import { isPgBackend, pgSyncDb } from "../lib/tide-sync-db.js";
 
 export { ROLE_PACK_REF };
 import { facetChatArgs, flagValue, hasFlag } from "./tide.mjs";
@@ -229,7 +230,7 @@ export function recordRoleSession(db, { sessionId, role, changeId = null, pack =
   db.prepare(
     `INSERT INTO role_sessions (session_id, role, change_id, pack, harness, model, cwd, turns, created_at, updated_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
-     ON CONFLICT(session_id) DO UPDATE SET turns = turns + 1, updated_at = excluded.updated_at,
+     ON CONFLICT(session_id) DO UPDATE SET turns = role_sessions.turns + 1, updated_at = excluded.updated_at,
        change_id = COALESCE(excluded.change_id, role_sessions.change_id)`,
   ).run(sessionId, role, changeId, pack, harness, model, cwd, now, now);
   return db.prepare("SELECT * FROM role_sessions WHERE session_id = ?").get(sessionId);
@@ -238,7 +239,7 @@ export function recordRoleSession(db, { sessionId, role, changeId = null, pack =
 /** 该岗位最近一次会话（chat 的 resume 目标）。 */
 export function latestRoleSession(db, role) {
   ensureRoleSessions(db);
-  return db.prepare("SELECT * FROM role_sessions WHERE role = ? ORDER BY updated_at DESC, rowid DESC LIMIT 1").get(role) ?? null;
+  return db.prepare("SELECT * FROM role_sessions WHERE role = ? ORDER BY updated_at DESC, session_id DESC LIMIT 1").get(role) ?? null;
 }
 
 export function bumpRoleTurns(db, sessionId, now = Date.now()) {
@@ -255,6 +256,11 @@ function roleDbPath(argv, env) {
 
 /** 打开台账；读面用 fileMustExist，写面才建文件与目录。打不开返回 null，由调用方如实说。 */
 function openRoleDb(dbPath, { create = false } = {}) {
+  // PG 优先（2026-12-19 直连面迁移）：PG 是台账后端时 role_sessions 也走 PG
+  // （PgSyncDatabase 与 better-sqlite3 同接口，prepare().get/all/run 不变）。
+  if (isPgBackend()) {
+    try { return ensureRoleSessions(pgSyncDb()); } catch { return null; }
+  }
   try {
     if (!create && !existsSync(dbPath)) return null;
     if (create) mkdirSync(path.dirname(dbPath), { recursive: true });

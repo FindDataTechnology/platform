@@ -18,6 +18,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, writeFileSync, mkdirSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { isPgBackend, syncSqlLines } from "../lib/tide-sync-db.js";
 
 const argv = process.argv.slice(2);
 const apply = argv.includes("--apply");
@@ -34,6 +35,8 @@ function sh(cmd, args, opts = {}) {
   }
 }
 function sql(q) {
+  // PG 优先（2026-12-19 直连面迁移）：PG 是台账后端时走 PgSyncDatabase。
+  if (isPgBackend()) return syncSqlLines(q).join("\n");
   return sh("sqlite3", ["-cmd", ".timeout 5000", DB, q]) ?? "";
 }
 
@@ -63,7 +66,7 @@ function fileInMain(file) {
 }
 
 const cards = sql(
-  "SELECT task_id || char(9) || change_id || char(9) || card FROM task_ledger WHERE status='ready'",
+  "SELECT task_id || char(9) || change_id || char(9) || CAST(card AS TEXT) FROM task_ledger WHERE status='ready'",
 ).split("\n").filter(Boolean).map((line) => {
   const [taskId, changeId, card] = line.split("\t");
   let files = [];

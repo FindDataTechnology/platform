@@ -18,6 +18,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { isPgBackend, pgSyncDb } from "../lib/tide-sync-db.js";
 import { load as loadYaml } from "js-yaml";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -603,18 +604,20 @@ async function main() {
   // Read gaps from ledger (wave_events table)
   let events = [];
   try {
-    const Database = (await import("better-sqlite3")).default;
-    const dbPath = process.env.TIDE_DB || path.join(process.env.HOME, ".facet", "tide.db");
-    if (existsSync(dbPath)) {
-      const db = new Database(dbPath, { readonly: true });
-      try {
-        events = db
-          .prepare(
-            "SELECT id, kind, detail FROM wave_events WHERE kind='drive.proposal_suggestions' ORDER BY id DESC LIMIT 20"
-          )
-          .all();
-      } finally {
-        db.close();
+    const q = "SELECT id, kind, detail FROM wave_events WHERE kind='drive.proposal_suggestions' ORDER BY id DESC LIMIT 20";
+    if (isPgBackend()) {
+      // PG 优先（2026-12-19 直连面迁移）：PgSyncDatabase 同接口（detail 经桥归一为 JSON 串）。
+      events = pgSyncDb().prepare(q).all();
+    } else {
+      const Database = (await import("better-sqlite3")).default;
+      const dbPath = process.env.TIDE_DB || path.join(process.env.HOME, ".facet", "tide.db");
+      if (existsSync(dbPath)) {
+        const db = new Database(dbPath, { readonly: true });
+        try {
+          events = db.prepare(q).all();
+        } finally {
+          db.close();
+        }
       }
     }
   } catch {

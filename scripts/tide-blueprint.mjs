@@ -43,6 +43,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { load as loadYaml } from "js-yaml";
+import { isPgBackend, pgSyncDb } from "../lib/tide-sync-db.js";
 
 import { impactReport } from "../lib/blueprint-impact.js";
 import { auditExemptions, parseChangeStoryDeclaration, REPO_ID_RE, validateBlueprint } from "../lib/blueprint-rules.js";
@@ -791,14 +792,20 @@ export function traceStory(story, { dbPath = null } = {}) {
   };
   if (changeIds.length === 0) return out;
   let db;
-  try {
-    const Database = createRequire(import.meta.url)("better-sqlite3");
-    const file = dbPath ?? process.env.TIDE_DB ?? path.join(homedir(), ".facet", "tide.db");
-    if (!existsSync(file)) return out;
-    db = new Database(file, { readonly: true });
-    out.ledger = "read";
-  } catch {
-    return out;
+  let ownDb = true;
+  if (isPgBackend()) {
+    // PG 优先（2026-12-19 直连面迁移）：PgSyncDatabase 同接口（prepare().all(?)）。
+    try { db = pgSyncDb(); out.ledger = "read"; ownDb = false; } catch { return out; }
+  } else {
+    try {
+      const Database = createRequire(import.meta.url)("better-sqlite3");
+      const file = dbPath ?? process.env.TIDE_DB ?? path.join(homedir(), ".facet", "tide.db");
+      if (!existsSync(file)) return out;
+      db = new Database(file, { readonly: true });
+      out.ledger = "read";
+    } catch {
+      return out;
+    }
   }
   try {
     for (const gate of story.changes ?? []) {
@@ -835,7 +842,7 @@ export function traceStory(story, { dbPath = null } = {}) {
       out.changes.push(row);
     }
   } finally {
-    db.close();
+    if (ownDb) db.close();
   }
   return out;
 }

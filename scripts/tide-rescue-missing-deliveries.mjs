@@ -23,6 +23,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { isPgBackend, syncSqlLines } from "../lib/tide-sync-db.js";
 
 const argv = process.argv.slice(2);
 const apply = argv.includes("--apply");
@@ -41,7 +42,7 @@ function sh(cmd, args, opts = {}) {
     throw e;
   }
 }
-const sql = (q) => sh("sqlite3", ["-cmd", ".timeout 5000", DB, q]) ?? "";
+const sql = (q) => (isPgBackend() ? syncSqlLines(q).join("\n") : (sh("sqlite3", ["-cmd", ".timeout 5000", DB, q]) ?? ""));
 const inMain = (f) => sh("git", ["-C", REPO, "cat-file", "-e", `gitee/main:${f}`], { allowFail: true }) !== null;
 
 /** 候选分支：lane（drive/，含截短）+ 提案/抢救（tide/ lane-wip/ rescue/）。
@@ -81,7 +82,7 @@ function findFile(file, changeId) {
 // 文件后来被合法重构改名不该回头算欠账；cancelled 卡的声明同理不算。
 const archivedDir = path.join(REPO, "openspec", "changes", "archive");
 const archivedSlugs = new Set((existsSync(archivedDir) ? readdirSync(archivedDir) : []).map((d) => d.replace(/^\d{4}-\d{2}-\d{2}-/, "")));
-const cards = sql("SELECT task_id || char(9) || change_id || char(9) || card FROM task_ledger WHERE status='done'")
+const cards = sql("SELECT task_id || char(9) || change_id || char(9) || CAST(card AS TEXT) FROM task_ledger WHERE status='done'")
   .split("\n").filter(Boolean).map((line) => {
     const [taskId, changeId, cardJson] = line.split("\t");
     let files = [];

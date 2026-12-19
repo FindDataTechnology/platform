@@ -49,6 +49,7 @@ import { fileURLToPath } from "node:url";
 import { runCwdOf } from "../server/tide-task-card.js";
 import { readChangeApproval, writeChangeApproval } from "../lib/change-approval.js";
 import { primaryHarness as ladderPrimary, DEFAULT_LADDER } from "../lib/harness-ladder.js";
+import { isPgBackend, syncSqlRows, syncSqlLines, syncSqlExec } from "../lib/tide-sync-db.js";
 
 // Two different roots, deliberately distinct (measured 2026-12-11):
 //   HOME_DIR — where THIS package's sibling scripts live (scripts/*.mjs next to
@@ -1016,6 +1017,8 @@ export const FINDINGS_INBOX_KIND = "drive.improvement_findings";
 export const FINDINGS_CONSUMED_KIND = "drive.findings_consumed";
 
 function jsonRowsViaSqlite(db, statement) {
+  // PG 优先（2026-12-19 直连面迁移）：PG 是台账后端时走 PgSyncDatabase。
+  if (isPgBackend()) return syncSqlRows(statement);
   const out = execFileSync("sqlite3", ["-json", "-cmd", ".timeout 5000", db, statement], {
     encoding: "utf8",
     maxBuffer: 32 << 20,
@@ -1029,6 +1032,7 @@ function jsonRowsViaSqlite(db, statement) {
 }
 
 function sqlExecViaSqlite(db, statement) {
+  if (isPgBackend()) { syncSqlExec(statement); return; }
   execFileSync("sqlite3", ["-cmd", ".timeout 5000", db, statement], { stdio: "ignore" });
 }
 
@@ -1551,7 +1555,10 @@ async function main(argv) {
         const db = flagValue(argv, "db", process.env.TIDE_DB || path.join(homedir(), ".facet", "tide.db"));
         const have = (m) => {
           try {
-            const n = execFileSync("sqlite3", ["-cmd", ".timeout 5000", db, `SELECT COUNT(*) FROM task_ledger WHERE change_id='${String(view.changeId ?? "").replace(/'/g, "''")}' AND (kind='${m}' OR (task_id LIKE '%--review-verify'))`], { encoding: "utf8" }).trim();
+            const q = `SELECT COUNT(*) FROM task_ledger WHERE change_id='${String(view.changeId ?? "").replace(/'/g, "''")}' AND (kind='${m}' OR (task_id LIKE '%--review-verify'))`;
+            const n = isPgBackend()
+              ? (syncSqlLines(q)[0] ?? "0").trim()
+              : execFileSync("sqlite3", ["-cmd", ".timeout 5000", db, q], { encoding: "utf8" }).trim();
             return Number(n) > 0;
           } catch { return false; }
         };
@@ -1795,8 +1802,10 @@ async function main(argv) {
     const reason = String(flagValue(argv, "reason") ?? "operator_prioritize").trim() || "operator_prioritize";
     const now = Date.now();
     const where = changeId ? `change_id='${String(changeId).replace(/'/g, "''")}'` : `task_id='${positional.replace(/'/g, "''")}'`;
-    const targets = execFileSync("sqlite3", ["-cmd", ".timeout 10000", dbPathOf(argv),
-      `SELECT task_id FROM task_ledger WHERE ${where} AND status IN ('ready','queued','offered','blocked')`], { encoding: "utf8" })
+    const targetQuery = `SELECT task_id FROM task_ledger WHERE ${where} AND status IN ('ready','queued','offered','blocked')`;
+    const targets = (isPgBackend()
+      ? syncSqlLines(targetQuery).join("\n")
+      : execFileSync("sqlite3", ["-cmd", ".timeout 10000", dbPathOf(argv), targetQuery], { encoding: "utf8" }))
       .split("\n").map((s) => s.trim()).filter(Boolean);
     if (targets.length === 0) {
       // A change not yet ignited has no ledger rows. Its urgency still matters:
@@ -1818,8 +1827,9 @@ async function main(argv) {
     for (const tid of targets) {
       ledger.recordTaskEvent(tid, "task.prioritized", { level, reason, at: now });
     }
-    execFileSync("sqlite3", ["-cmd", ".timeout 10000", dbPathOf(argv),
-      `UPDATE task_ledger SET priority=${Math.trunc(level)}, updated_at=${now} WHERE ${where} AND status IN ('ready','queued','offered','blocked')`], { encoding: "utf8" });
+    const updQuery = `UPDATE task_ledger SET priority=${Math.trunc(level)}, updated_at=${now} WHERE ${where} AND status IN ('ready','queued','offered','blocked')`;
+    if (isPgBackend()) syncSqlExec(updQuery);
+    else execFileSync("sqlite3", ["-cmd", ".timeout 10000", dbPathOf(argv), updQuery], { encoding: "utf8" });
     if (json) {
       console.log(JSON.stringify({ ok: true, level, reason, updated: targets, where }, null, 2));
       return 0;
@@ -1874,8 +1884,9 @@ async function main(argv) {
     try {
       const detail = JSON.stringify({ changeId, from: before.status, to: statusFor, by, note: note ?? null, at });
       const escaped = detail.replace(/'/g, "''");
-      execFileSync("sqlite3", ["-cmd", ".timeout 5000", dbPathOf(argv),
-        `INSERT INTO wave_events (wave_id, kind, detail, at) VALUES ('drive','change.approval','${escaped}',${Date.now()});`], { stdio: "ignore" });
+      const auditInsert = `INSERT INTO wave_events (wave_id, kind, detail, at) VALUES ('drive','change.approval','${escaped}',${Date.now()});`;
+      if (isPgBackend()) syncSqlExec(auditInsert);
+      else execFileSync("sqlite3", ["-cmd", ".timeout 5000", dbPathOf(argv), auditInsert], { stdio: "ignore" });
     } catch (e) {
       console.error(`tide change: 审批已写入，但审计事件落库失败（best-effort）：${e.message}`);
     }

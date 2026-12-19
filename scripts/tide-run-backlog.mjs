@@ -87,6 +87,7 @@ import os, { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+import { isPgBackend, pgSyncDb } from "../lib/tide-sync-db.js";
 import { classifyOpenTasks } from "./tide-task-classify.mjs";
 import { assertRepoDispatchable } from "./tide-repo-inflight.mjs";
 import { parseChangeStoryDeclaration } from "../lib/blueprint-rules.js";
@@ -468,6 +469,11 @@ export function idleRoundChurnOf(events = [], { threshold = IDLE_CHURN_THRESHOLD
  */
 function _deadlineDb(db) {
   if (db) return db;
+  // PG 优先（2026-12-19 直连面迁移）：PgSyncDatabase 与 better-sqlite3 同接口
+  // （prepare().all(?, ...)），读的必须是当期台账而不是冻结的 SQLite 快照。
+  if (isPgBackend()) {
+    try { return pgSyncDb(); } catch { return null; }
+  }
   // 懒连：动态死线的读者可能早于 configureWaveLedgerDb 被调到（import 期自检、
   // 单测）。直接开 TIDE_DB（缺省 ~/.facet/tide.db）只读，失败回退 null。
   // （不用 getWaveDb：那个解构在本模块 3000+ 行才绑定，本函数在其前。）
@@ -489,11 +495,13 @@ export function deadlineSamplesOf(task = null, { db = null, limit = 40 } = {}) {
     const kind = String(task?.kind ?? task?.card?.kind ?? "implement");
     // 纯 SQL 算墙钟：claimed → 首个终态 transition。不经 listTaskEvents——
     // 那个绑定在模块加载期未配置（2026-12-17 实测返回空），SQL 无此问题。
+    // PG 侧 detail 是 JSONB（->> 取值）；SQLite 侧是 JSON 文本（json_extract）。
+    const toExpr = isPgBackend() ? "(e.detail->>'to')" : "json_extract(e.detail,'$.to')";
     const rows = conn.prepare(`
       SELECT l.task_id,
              (SELECT MIN(e.at) FROM task_events e WHERE e.task_id=l.task_id AND e.kind='task.claimed') AS claimed_at,
              (SELECT MIN(e.at) FROM task_events e WHERE e.task_id=l.task_id AND e.kind='task.transition'
-                AND json_extract(e.detail,'$.to') IN ('done','blocked','failed')) AS ended_at
+                AND ${toExpr} IN ('done','blocked','failed')) AS ended_at
       FROM task_ledger l
       WHERE l.status='done' AND l.kind=?
       ORDER BY l.updated_at DESC LIMIT ?
@@ -513,11 +521,12 @@ export function deadlineFeedbackOf(task = null, { db = null, limit = 20 } = {}) 
     if (!conn) return { timeouts: 0, smooth: 0 };
     const kind = String(task?.kind ?? task?.card?.kind ?? "implement");
     // 最近 20 张同类卡：有 turn_continued（没一次跑完）记「紧」，直接到终态记「顺」。
+    const toExpr = isPgBackend() ? "(e.detail->>'to')" : "json_extract(e.detail,'$.to')";
     const rows = conn.prepare(`
       SELECT l.task_id,
              (SELECT COUNT(*) FROM task_events e WHERE e.task_id=l.task_id AND e.kind='task.turn_continued') AS cont,
              (SELECT COUNT(*) FROM task_events e WHERE e.task_id=l.task_id AND e.kind='task.transition'
-                AND json_extract(e.detail,'$.to') IN ('done','blocked','failed')) AS ended
+                AND ${toExpr} IN ('done','blocked','failed')) AS ended
       FROM task_ledger l WHERE l.kind=? ORDER BY l.updated_at DESC LIMIT ?
     `).all(kind, limit) ?? [];
     let timeouts = 0; let smooth = 0;
@@ -3771,7 +3780,7 @@ for (const change of changeList) {
   if (ROLE === "steward") {
     stewardPlanChanges.push(change);
     const ledgerFile = path.resolve(arg("db", process.env.TIDE_DB || path.join(homedir(), ".facet", "tide.db")));
-    if (!existsSync(ledgerFile)) {
+    if (!isPgBackend() && !existsSync(ledgerFile)) {
       // Refusal BEFORE configureWaveLedgerDb: no ledger file means no wave can
       // carry this change, so there is nothing to merge and nothing to open.
       console.error(`tide-run-backlog: ${change}: --role steward 不能重派 tasks.yaml 的分卡（会重置已 done 的实现卡并重跑）；台账里没有这个 change 的波次，先跑 implementer 波生成 merge 占位卡（bl-${change}--${MERGE_PLACEHOLDER_SUFFIX}）。`);

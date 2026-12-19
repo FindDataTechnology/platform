@@ -19,6 +19,7 @@ import { claimableEntry, planKey } from "./lib/pull-plan.mjs";
 // 工作tree 规则只此一份（drive 导出的纯函数）；tide-drive 有 isMain 守卫，import 无副作用。
 import { laneSlug, laneWorktreeFor } from "./tide-drive.mjs";
 import { primaryHarness, DEFAULT_LADDER } from "../lib/harness-ladder.js";
+import { isPgBackend, syncSqlLines } from "../lib/tide-sync-db.js";
 const laneWorktreeHelpers = { laneSlug, laneWorktreeFor };
 
 // multi-harness（2026-12-19）：lane 缺省 harness 从配置 priority 派生（阶梯主力），
@@ -43,6 +44,8 @@ const CLAIM_TTL_MS = Number(process.env.TIDE_PULL_CLAIM_TTL_MS || 600_000);
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const sql = (q) => {
+  // PG 优先（2026-12-19 直连面迁移）：liveCount 读的是当期台账，不是冻结的 SQLite。
+  if (isPgBackend()) { try { return (syncSqlLines(q)[0] ?? "").trim(); } catch { return ""; } }
   try { return execFileSync("sqlite3", ["-cmd", ".timeout 5000", DB, q], { encoding: "utf8", timeout: 20_000 }).trim(); } catch { return ""; }
 };
 const liveCount = () => Number(sql("SELECT COUNT(*) FROM session_budget WHERE closed_at IS NULL") || 0);

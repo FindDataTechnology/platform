@@ -29,6 +29,7 @@ import { fileURLToPath } from "node:url";
 import { decideRerun, filterSnapshotRuns, rerunArgsFor } from "./lib/ci-rerun.mjs";
 import { failingFilesFromLog, planJudgeFixes, renderJudgeFixFiles } from "./lib/judge-fix.mjs";
 import { configureWaveLedgerDb, getTask, listTaskEvents, recordTaskEvent } from "../lib/wave-ledger.js";
+import { isPgBackend, pgSyncDb } from "../lib/tide-sync-db.js";
 
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
@@ -389,12 +390,16 @@ export function judgeableTaskIds(db) {
     // an operator's requeue to lift (the self-heal gap finddata-39 flagged).
     // Cards missing anything besides ci stay out: those need rework, not a
     // re-judge.
+    // PG 侧 detail 是 JSONB（->> 取值）；SQLite 侧是 JSON 文本（json_extract）。
+    const missingOf = isPgBackend()
+      ? "(e.detail ->> 'missing')"
+      : "json_extract(e.detail, '$.missing')";
     const ciOnlyBlocked = db.prepare(`
       SELECT t.task_id, t.change_id FROM task_ledger t
       JOIN task_events e ON e.id = (
         SELECT MAX(e2.id) FROM task_events e2 WHERE e2.task_id = t.task_id AND e2.kind = 'task.gate'
       )
-      WHERE t.status = 'blocked' AND json_extract(e.detail, '$.missing') = '["ci"]'
+      WHERE t.status = 'blocked' AND ${missingOf} = '["ci"]'
     `).all();
     // QUEUED rows whose latest trail is task.skip_ci_pending join the scan
     // (2026-12-14, finddata-39 22:05 实证 6 张): a lane skip leaves the row in
@@ -412,7 +417,7 @@ export function judgeableTaskIds(db) {
       JOIN task_events e ON e.id = (
         SELECT MAX(e2.id) FROM task_events e2 WHERE e2.task_id = t.task_id AND e2.kind IN ('task.gate', 'task.gate_unknown')
       )
-      WHERE t.status = 'queued' AND json_extract(e.detail, '$.missing') = '["ci"]'
+      WHERE t.status = 'queued' AND ${missingOf} = '["ci"]'
     `).all();
     // STALE-VERDICT blocked rows join with a cap (2026-12-15, measured: 2 of 3
     // sampled blocked cards with "acceptance" in missing re-judged to PASS on
@@ -426,7 +431,7 @@ export function judgeableTaskIds(db) {
         SELECT MAX(e2.id) FROM task_events e2 WHERE e2.task_id = t.task_id AND e2.kind = 'task.gate'
       )
       WHERE t.status = 'blocked'
-        AND json_extract(e.detail, '$.missing') != '["ci"]'
+        AND ${missingOf} != '["ci"]'
         AND e.at < ?
       ORDER BY e.at ASC LIMIT 10
     `).all(Date.now() - 30 * 60 * 1000);
@@ -434,6 +439,8 @@ export function judgeableTaskIds(db) {
 }
 
 function readyTasks() {
+  // PG 优先（2026-12-19 直连面迁移）：PgSyncDatabase 与 better-sqlite3 同接口。
+  if (isPgBackend()) return judgeableTaskIds(pgSyncDb());
   if (!existsSync(DB)) return [];
   const Database = require("better-sqlite3");
   const db = new Database(DB, { readonly: true });
@@ -443,16 +450,18 @@ function readyTasks() {
 }
 
 function recordCiRed(tasks, snapshot) {
-  if (!existsSync(DB) || tasks.length === 0) return;
-  const Database = require("better-sqlite3");
-  const db = new Database(DB);
+  if (tasks.length === 0) return;
+  const pg = isPgBackend();
+  if (!pg && !existsSync(DB)) return;
+  const Database = pg ? null : require("better-sqlite3");
+  const db = pg ? pgSyncDb() : new Database(DB);
   try {
     const now = Date.now();
     const ins = db.prepare("INSERT INTO task_events(task_id, kind, detail, at) VALUES(?, 'task.ci_red', ?, ?)");
     for (const t of tasks) {
       ins.run(t.task_id, JSON.stringify({ snapshot: snapshot.sha, failed: snapshot.failed.map((f) => `${f.name}:${f.conclusion}`) }), now);
     }
-  } finally { db.close(); }
+  } finally { if (!pg) db.close(); }
 }
 
 // The judge must not be an orphan work item (user 2026-12-13: 「CI/CD 可见，所以
