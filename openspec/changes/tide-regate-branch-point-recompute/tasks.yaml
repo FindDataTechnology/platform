@@ -4,7 +4,7 @@ tasks:
     kind: implement
     role: tide-implementer
     change: tide-regate-branch-point-recompute
-    harness: claude
+    harness: doubao
     files: ["scripts/tide-regate.mjs", "scripts/test-tide-regate-branch-point.mjs"]
     priority: 165
     acceptance:

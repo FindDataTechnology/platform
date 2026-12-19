@@ -3,7 +3,7 @@ tasks:
     kind: implement
     role: tide-implementer
     change: account-scoped-pack-install
-    harness: claude
+    harness: doubao
     files:
       - db.js
       - pack-store.js
@@ -18,7 +18,7 @@ tasks:
     role: tide-implementer
     change: account-scoped-pack-install
     needs: ["1.1"]
-    harness: claude
+    harness: doubao
     files:
       - pack-store.js
       - lib/pack-dashboard-spec.js
@@ -34,7 +34,7 @@ tasks:
     role: tide-implementer
     change: account-scoped-pack-install
     needs: ["1.2"]
-    harness: claude
+    harness: doubao
     files:
       - server/routes/extensions.js
       - server/routes/admin.js
@@ -50,7 +50,7 @@ tasks:
     role: tide-implementer
     change: account-scoped-pack-install
     needs: ["2.1"]
-    harness: claude
+    harness: doubao
     files:
       - server/agent-session.js
       - lib/full-mode-tool-scope.js

@@ -3,7 +3,7 @@ tasks:
     kind: implement
     role: tide-implementer
     change: edge-entry-multi-live
-    harness: claude
+    harness: doubao
     files:
       - fd-infra-deploy/edge/
       - docs/runbooks/edge-failover.md

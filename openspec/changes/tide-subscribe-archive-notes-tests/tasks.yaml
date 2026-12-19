@@ -3,7 +3,7 @@ tasks:
     kind: implement
     role: tide-implementer
     change: tide-subscribe-archive-notes-tests
-    harness: claude
+    harness: doubao
     files:
       - scripts/test-tide-watch-cursor.mjs
     acceptance:
@@ -17,7 +17,7 @@ tasks:
     role: tide-implementer
     change: tide-subscribe-archive-notes-tests
     needs: ["1.1"]
-    harness: claude
+    harness: doubao
     files:
       - scripts/test-archive-sweep-gate.mjs
     acceptance:
@@ -31,7 +31,7 @@ tasks:
     role: tide-implementer
     change: tide-subscribe-archive-notes-tests
     needs: ["1.2"]
-    harness: claude
+    harness: doubao
     files:
       - scripts/test-verify-notes-hygiene.mjs
     acceptance:

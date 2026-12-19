@@ -3,7 +3,7 @@ tasks:
     kind: implement
     role: tide-implementer
     change: tide-ci-snapshot-tiering
-    harness: claude
+    harness: doubao
     files:
       - lib/ci-tiering.mjs
       - lib/ci-tiering.test.mjs
@@ -18,7 +18,7 @@ tasks:
     role: tide-implementer
     change: tide-ci-snapshot-tiering
     needs: ["1.1"]
-    harness: claude
+    harness: doubao
     files:
       - scripts/tide-ci-reader.mjs
       - scripts/test-tide-ci-reader-tiering.mjs

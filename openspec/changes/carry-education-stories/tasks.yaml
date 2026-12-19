@@ -3,7 +3,7 @@ tasks:
     kind: implement
     role: tide-implementer
     change: "carry-education-stories"
-    harness: claude
+    harness: doubao
     priority: 2
     files:
       - product-blueprints/education.yaml
@@ -18,7 +18,7 @@ tasks:
     role: tide-reviewer
     change: "carry-education-stories"
     needs: ["1.1"]
-    harness: claude
+    harness: doubao
     priority: 0
     files: []
     acceptance:

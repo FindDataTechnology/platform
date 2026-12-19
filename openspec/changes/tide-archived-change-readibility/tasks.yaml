@@ -4,7 +4,7 @@ tasks:
     kind: implement
     role: tide-implementer
     change: tide-archived-change-readibility
-    harness: claude
+    harness: doubao
     files:
       - scripts/tide-reconcile.mjs
       - test/tide-reconcile.test.mjs
@@ -22,7 +22,7 @@ tasks:
     role: tide-implementer
     change: tide-archived-change-readibility
     needs: ["1.1"]
-    harness: claude
+    harness: doubao
     files:
       - scripts/tide.mjs
       - test/tide-admit.test.mjs
