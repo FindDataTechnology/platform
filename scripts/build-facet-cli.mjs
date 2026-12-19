@@ -347,7 +347,18 @@ for (const name of ["harness-catalog.json", "runtime-profiles.json", "builtin-ca
   const webDistSrc = path.join(repoRoot, "web", "dist");
   const webShellIndex = path.join(webDistSrc, "index.html");
   if (existsSync(webShellIndex)) {
-    cpSync(webDistSrc, path.join(path.dirname(boardOut), "web"), { recursive: true });
+    // 2026-12-20 巡检 #24 例外热补（facet 包瘦身）：平台 SPA 的 domain-demo 素材
+    // （5.7M，其中 video-creation/clip-i2v.mp4 演示视频 5.0M）不是 facet 核心组件，
+    // 不进 facet npm 包——原样 cpSync 会把整份 web/dist 14M 塞进 dist/board/web。
+    // 页面壳与 /assets 照旧（facet board 本地看板仍可开）；domain-demo 缺图时
+    // 只影响域方案演示页的插图。
+    cpSync(webDistSrc, path.join(path.dirname(boardOut), "web"), {
+      recursive: true,
+      filter: (src) => {
+        const rel = path.relative(webDistSrc, src).split(path.sep).join("/");
+        return !(rel === "domain-demo" || rel.startsWith("domain-demo/"));
+      },
+    });
   } else {
     console.warn("[build-facet-cli] web/dist absent — the published board will serve the API without the page shell (run the web build first; local-first dashboard needs it)");
   }
