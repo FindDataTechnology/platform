@@ -11,7 +11,7 @@
 
 ## 2. 对话呈现层（单一真源 `web/src/components/chat-kit`）与 facet
 
-- [ ] 2.1 `RoleMentionPicker.tsx` + `Composer.tsx` @ 触发（词首 `@`、排除 `a@b`、与 `/` 互斥）、原子 chip、发送带 `mentions`；`web/src/components/chat-kit/role-mention.test.mjs`（验证：`node --test web/src/components/chat-kit/role-mention.test.mjs`）
+- [x] 2.1 `RoleMentionPicker.tsx` + `Composer.tsx` @ 触发（词首 `@`、排除 `a@b`、与 `/` 互斥）、原子 chip、发送带 `mentions`；`web/src/components/chat-kit/role-mention.test.mjs`（验证：`node --test web/src/components/chat-kit/role-mention.test.mjs`）
 - [ ] 2.2 署名与多角色卡 + 对话详情：`AssistantTurn.tsx` 署名行/时间/状态/usage 脚注、`TurnAttribution.tsx`、`Chat.tsx` 同轮多角色分组、`ConversationUsageDetails.tsx`（总计=Σ各轮、按角色/模型/harness 分布、未上报桶、带价目版本戳的估算）、`web/src/pages/ChatPage.tsx` 入口；`web/src/components/chat-kit/chat-ux.test.mjs`（验证：`node --test web/src/components/chat-kit/chat-ux.test.mjs`）
 - [ ] 2.3 单一真源闸 + facet 消费修复：`scripts/check-chat-kit-single-source.mjs`、`test/chat-kit-single-source.test.mjs`、`web/src/components/chat-kit/index.ts` 转出口 `ForkableTurn`/`VersionToggle`、`facet/web/src/ConversationTranscript.tsx` 只从 `@/components/chat-kit` 引入、`facet/web/src/conversation-model.ts` 不再丢弃 `usage`（并映射进 `conversation-client.ts`）、更新 `facet/web/src/conversation-model.test.mjs`（验证：`node scripts/check-chat-kit-single-source.mjs && node --test test/chat-kit-single-source.test.mjs facet/web/src/conversation-model.test.mjs`）
 - [ ] 2.4 facet 对话入口：`facet/web/src/ChatEntryView.tsx` 经 `@` alias 挂载 `@/pages/ChatPage`、`facet/web/src/App.tsx` 加 `#/chat` 路由与入口、失败态与壹座同口径；`facet/web/src/chat-entry.test.mjs`（验证：`node --test facet/web/src/chat-entry.test.mjs`）
