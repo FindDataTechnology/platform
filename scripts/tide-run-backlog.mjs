@@ -5727,8 +5727,12 @@ for (const task of toDispatch) {
           // 40min 钟。与记账共用同一张读面（runnerKind 决定是否读台账）。
           // 动态死线（2026-12-17 用户：不同任务所跑时间应不一样，要可调的
           // 动态平衡）：卡型基线 × 历史校准 × 反馈调节，硬覆盖仍最高。
+          // multi-harness（2026-12-19）：卡型（big/small）只决定死线，不再
+          // 决定 harness；喂给 sizeOf 的卡形状必须走 cardTierInputOf——计划卡
+          // 的 files 落在 card.source.tide.files（不在 card.files），否则
+          // files≥4 的大卡会被误判成小卡拿 20min 短钟。
           turnDeadlineMs: dynamicDeadlineMsFor({
-            card: task?.card ?? task,
+            card: cardTierInputOf(task),
             harness: resolveCardHarness(task, {
               harnessConfig,
               role: ROLE_AGENTS[ROLE] ?? null,
