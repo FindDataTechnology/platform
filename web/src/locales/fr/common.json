@@ -361,6 +361,13 @@
       "permissionDenied": "Accès au microphone refusé",
       "failed": "Échec de la transcription",
       "dismiss": "Fermer"
+    },
+    "roleMention": {
+      "sectionPresets": "Préréglages",
+      "sectionMembers": "Membres de l'équipe",
+      "fromFleet": "de {{fleet}}",
+      "current": "actuel",
+      "noMatches": "Aucun rôle correspondant"
     }
   },
   "chat": {

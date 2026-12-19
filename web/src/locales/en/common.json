@@ -361,6 +361,13 @@
       "permissionDenied": "Microphone permission denied",
       "failed": "Transcription failed",
       "dismiss": "Dismiss"
+    },
+    "roleMention": {
+      "sectionPresets": "Presets",
+      "sectionMembers": "Team members",
+      "fromFleet": "from {{fleet}}",
+      "current": "current",
+      "noMatches": "No matching roles"
     }
   },
   "chat": {

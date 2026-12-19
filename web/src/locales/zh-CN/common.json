@@ -361,6 +361,13 @@
       "permissionDenied": "麦克风权限被拒绝",
       "failed": "转写失败",
       "dismiss": "关闭"
+    },
+    "roleMention": {
+      "sectionPresets": "预设",
+      "sectionMembers": "团队成员",
+      "fromFleet": "来自 {{fleet}}",
+      "current": "当前",
+      "noMatches": "没有匹配的角色"
     }
   },
   "chat": {

@@ -361,6 +361,13 @@
       "permissionDenied": "Permiso de micrófono denegado",
       "failed": "La transcripción falló",
       "dismiss": "Cerrar"
+    },
+    "roleMention": {
+      "sectionPresets": "Preajustes",
+      "sectionMembers": "Miembros del equipo",
+      "fromFleet": "de {{fleet}}",
+      "current": "actual",
+      "noMatches": "No hay roles que coincidan"
     }
   },
   "chat": {

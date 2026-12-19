@@ -361,6 +361,13 @@
       "permissionDenied": "マイクの権限が拒否されました",
       "failed": "文字起こしに失敗しました",
       "dismiss": "閉じる"
+    },
+    "roleMention": {
+      "sectionPresets": "プリセット",
+      "sectionMembers": "チームメンバー",
+      "fromFleet": "{{fleet}} から",
+      "current": "現在",
+      "noMatches": "一致するロールがありません"
     }
   },
   "chat": {
