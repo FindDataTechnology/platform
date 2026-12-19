@@ -322,17 +322,29 @@ def cmd_verify_only(
     return 0
 
 
-def cmd_write_manifest(target: Path, out: Path) -> int:
+def cmd_write_manifest(target: Path, out: Path, ignore_size_check: bool = False) -> int:
     try:
         files = scan_dir(target)
     except (NotADirectoryError, OSError) as exc:
         _fail([f"[manifest][FAIL] 目录扫描失败: {exc}"])
         return 1
-    report = verify(files, REQUIRED_FILES, EXPECTED_SIZES)
+    expected_sizes = {} if ignore_size_check else EXPECTED_SIZES
+    report = verify(files, REQUIRED_FILES, expected_sizes)
     if report["missing"]:
         _fail(
             [f"[manifest][FAIL] 权重目录不完整，拒绝生成 manifest（缺 {len(report['missing'])} 项）:"]
             + [f"  - {rel}" for rel in report["missing"]]
+        )
+        return 1
+    # 截断下载的 model.safetensors 也是「目录不完整」：旧口径只看 missing，128 B 的
+    # 截断权重也照样生成 manifest（实测 exit 0）。字节数是便宜的第一道闸，必须先挡。
+    if report["size_mismatch"]:
+        _fail(
+            [f"[manifest][FAIL] 权重目录不完整，拒绝生成 manifest（尺寸不符 {len(report['size_mismatch'])} 项）:"]
+            + [
+                f"  - {item['path']} 期望 {item['expected']} B 实际 {item['actual']} B"
+                for item in report["size_mismatch"]
+            ]
         )
         return 1
     config_path = Path(target) / "config.json"
@@ -408,7 +420,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument(
         "--ignore-size-check",
         action="store_true",
-        help="跳过内置字节数校验（合成夹具/无实测尺寸时用；正式验收不得使用）",
+        help="跳过内置字节数校验（--verify-only 与 --write-manifest 均生效；合成夹具/无实测尺寸时用，正式验收不得使用）",
     )
     parser.add_argument("--revision", default=DEFAULT_REVISION)
     parser.add_argument("--token", default=os.environ.get("HF_TOKEN"))
@@ -422,7 +434,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.write_manifest:
         if not args.manifest_out:
             parser.error("--write-manifest 需要 --manifest-out")
-        return cmd_write_manifest(Path(args.write_manifest), Path(args.manifest_out))
+        return cmd_write_manifest(
+            Path(args.write_manifest), Path(args.manifest_out), args.ignore_size_check
+        )
     return cmd_download(Path(args.download), args.revision, args.token)
 
 

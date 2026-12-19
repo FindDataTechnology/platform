@@ -87,3 +87,27 @@
 
 **待裁决（A/B/C 三选一，本次均未执行）**：A=box 持有人登录核实并取回实物补审计；
 B=生产 pod 重建数据集（生产库只读 + LLM 预算 + 86GB 级 GPU，drafter_a 需按母版分组切分重训）；C=维持「未审不出货」。
+
+## 本轮复跑（2026-12-19，波次 backlog-1797672969762-vhqkv0，基线 a513c58b7）
+
+**代码侧本轮（第 20 轮，四处入口坏输入 / 截断权重收口）**：
+
+- **2.1 `--write-manifest` 截断权重照发 manifest（fail-open）**：旧口径只查 `missing`，128 B 的
+  截断 `model.safetensors`（期望 1,191,586,416 B）实测 **exit 0** 并写目录指纹；现查
+  `size_mismatch` 逐项指名 `尺寸不符` exit 1 且不落文件；`--ignore-size-check` 对
+  `--write-manifest` 同样生效（合成夹具显式豁免，正式验收不带）。
+- **1.1 `run-ab-eval.py` 坏模板/写失败抛栈落成 exit 1（= quality fail 判定）**：实测目录/缺模板/
+  非 UTF-8 模板、`--output` 是目录、`--summary-out` 是目录全部 `Traceback` exit 1——而 exit 1
+  在本脚本是 `overall_verdict=fail` 的质量判定；现具名 `模板读取失败/报告写入失败/摘要写入失败`
+  exit 2，不落半成品。
+- **3.1 `validate-manifest.py` 目录/非 UTF-8 manifest 裸栈 exit 1** → 具名 `无法读取` exit 2
+  （与文档 `2=输入错误` 对齐）。
+- **3.1 `render-compose.py` 非 UTF-8 模板/env 文件裸栈 exit 1**（该码是「写输出失败 IO」）→
+  具名 `模板读取失败` / `env 文件读取失败` exit 2。
+- 新增钉测 9 条（2.1 +1、1.1 +4、3.1 校验 +2、3.1 渲染 +2），对 HEAD 旧脚本真红
+  （1F / 4E / 2E / 2F），新码全绿。读数：单测 `suites=11 failed=0 tests=291`（上轮 282）；
+  shell `shell_suites=9 failed=0 assertions=86`；strict EXIT=0。见
+  `notes/20.0-bad-input-and-truncated-weights-fail-closed.md`。
+- 环境门任务（0.2/0.3/1.1/1.2/2.1/3.1/3.2/4.1/5.1/5.2）全部保持未勾，如实报
+  BLOCKED(needs-environment)，阻塞项与解除条件不变；本轮未动权重/实例/推理路径。
+  CI 判据仍结构性 no-run（分支未推公开仓）。

@@ -218,6 +218,21 @@ class TestCli(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("文件不存在", err)
 
+    def test_directory_path_exits_two_not_traceback(self) -> None:
+        """目录当 manifest 传：旧口径 IsADirectoryError 裸栈 exit 1（冒充校验失败）。"""
+        code, _, err = self._run(str(self.tmp))
+        self.assertEqual(code, 2)
+        self.assertIn("无法读取", err)
+        self.assertNotIn("Traceback", err)
+
+    def test_non_utf8_manifest_exits_two_not_traceback(self) -> None:
+        bad = self.tmp / "bad.json"
+        bad.write_bytes(b"\xff\xfe")
+        code, _, err = self._run(str(bad))
+        self.assertEqual(code, 2)
+        self.assertIn("无法读取", err)
+        self.assertNotIn("Traceback", err)
+
     def test_no_args_usage_exit_two(self) -> None:
         self.assertEqual(self._run()[0], 2)
 

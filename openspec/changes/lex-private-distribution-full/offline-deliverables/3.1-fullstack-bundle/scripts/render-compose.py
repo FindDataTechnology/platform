@@ -131,10 +131,19 @@ def main(argv=None):
         except RenderError as exc:
             print("[render][FAIL] %s" % exc, file=sys.stderr)
             return exc.code
+        except (OSError, UnicodeDecodeError) as exc:
+            # 非 UTF-8 / 读不了：输入非法（exit 2），不抛裸栈落成 exit 1（那在
+            # 本脚本是「写输出失败」的 IO 码）。
+            print("[render][FAIL] env 文件读取失败: %s: %s" % (type(exc).__name__, exc), file=sys.stderr)
+            return 2
     # 进程环境优先于 env 文件（CI 注入覆盖构建机残留）
     env.update({k: v for k, v in os.environ.items()})
 
-    text = template_path.read_text(encoding="utf-8")
+    try:
+        text = template_path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        print("[render][FAIL] 模板读取失败: %s: %s" % (type(exc).__name__, exc), file=sys.stderr)
+        return 2
     try:
         rendered = render(text, env, allow_empty=args.allow_empty)
     except RenderError as exc:

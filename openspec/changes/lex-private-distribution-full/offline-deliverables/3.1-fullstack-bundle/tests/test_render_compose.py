@@ -142,6 +142,26 @@ class CliTest(unittest.TestCase):
         self.assertEqual(res.returncode, 2)
         self.assertIn("模板不存在", res.stderr)
 
+    def test_cli_non_utf8_template_exits_two_not_traceback(self) -> None:
+        bad_template = self.root / "bad.template"
+        bad_template.write_bytes(b"\xff\xfe")
+        out = self.root / "out.yaml"
+        res = self._run(bad_template, out, "--env-file", self._env_file())
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("模板读取失败", res.stderr)
+        self.assertNotIn("Traceback", res.stderr)
+        self.assertFalse(out.exists())
+
+    def test_cli_non_utf8_env_file_exits_two_not_traceback(self) -> None:
+        bad_env = self.root / "bad.env"
+        bad_env.write_bytes(b"\xff\xfe")
+        out = self.root / "out.yaml"
+        res = self._run(self.template, out, "--env-file", bad_env)
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("env 文件读取失败", res.stderr)
+        self.assertNotIn("Traceback", res.stderr)
+        self.assertFalse(out.exists())
+
     def test_process_env_overrides_env_file(self) -> None:
         out = self.root / "out.yaml"
         res = self._run(self.template, out, "--env-file", self._env_file(),

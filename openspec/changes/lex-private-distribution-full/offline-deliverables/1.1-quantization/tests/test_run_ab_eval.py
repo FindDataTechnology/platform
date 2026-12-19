@@ -334,6 +334,102 @@ class TestCli(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("BLOCKED_ENV", err.getvalue())
 
+    def _call(self, argv):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = ab.main(argv)
+        return code, out.getvalue(), err.getvalue()
+
+    def _scores_file(self, scores: dict) -> Path:
+        path = self.tmp / "scores.json"
+        path.write_text(json.dumps(scores), encoding="utf-8")
+        return path
+
+    def test_bad_template_is_input_error_exit_two_not_quality_fail(self) -> None:
+        """坏模板不得冒充 quality=fail（exit 1）；目录/缺文件都必须具名 exit 2。"""
+        scores = self._scores_file(all_pass_scores())
+        report = self.tmp / "report.md"
+        for bad in (self.tmp, self.tmp / "nope.md"):
+            code, _, err = self._call(
+                [
+                    "--scores",
+                    str(scores),
+                    "--template",
+                    str(bad),
+                    "--output",
+                    str(report),
+                    "--iterations",
+                    "100",
+                ]
+            )
+            self.assertEqual(code, 2, err)
+            self.assertIn("模板读取失败", err)
+            self.assertNotIn("Traceback", err)
+            self.assertFalse(report.exists())
+
+    def test_non_utf8_template_exits_two_not_traceback(self) -> None:
+        scores = self._scores_file(all_pass_scores())
+        bad = self.tmp / "bad.md"
+        bad.write_bytes(b"\xff\xfe")
+        report = self.tmp / "report.md"
+        code, _, err = self._call(
+            [
+                "--scores",
+                str(scores),
+                "--template",
+                str(bad),
+                "--output",
+                str(report),
+                "--iterations",
+                "100",
+            ]
+        )
+        self.assertEqual(code, 2, err)
+        self.assertIn("模板读取失败", err)
+        self.assertNotIn("Traceback", err)
+        self.assertFalse(report.exists())
+
+    def test_output_write_failure_exits_two_not_quality_fail(self) -> None:
+        scores = self._scores_file(all_pass_scores())
+        blocker = self.tmp / "blocked"
+        blocker.write_text("file not dir", encoding="utf-8")
+        code, _, err = self._call(
+            [
+                "--scores",
+                str(scores),
+                "--template",
+                str(TEMPLATE),
+                "--output",
+                str(blocker / "report.md"),
+                "--iterations",
+                "100",
+            ]
+        )
+        self.assertEqual(code, 2, err)
+        self.assertIn("报告写入失败", err)
+        self.assertNotIn("Traceback", err)
+
+    def test_summary_out_write_failure_exits_two_not_traceback(self) -> None:
+        scores = self._scores_file(all_pass_scores())
+        report = self.tmp / "report.md"
+        code, _, err = self._call(
+            [
+                "--scores",
+                str(scores),
+                "--template",
+                str(TEMPLATE),
+                "--output",
+                str(report),
+                "--summary-out",
+                str(self.tmp),  # 目录：写摘要必失败
+                "--iterations",
+                "100",
+            ]
+        )
+        self.assertEqual(code, 2, err)
+        self.assertIn("摘要写入失败", err)
+        self.assertNotIn("Traceback", err)
+
 
 if __name__ == "__main__":
     unittest.main()

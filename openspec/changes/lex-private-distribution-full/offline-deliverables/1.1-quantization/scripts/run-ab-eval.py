@@ -415,12 +415,29 @@ def main(argv: Optional[List[str]] = None) -> int:
         if not args.template:
             print("[eval][FAIL] --output 需要 --template", file=sys.stderr)
             return 2
-        template = Path(args.template).read_text(encoding="utf-8")
+        # 模板读不到不是「评测不达标」：exit 1 在本脚本是 overall_verdict=fail 的
+        # 质量判定，坏模板抛栈落成 exit 1 会被读成模型退化（与 compare-audit 的
+        # exit 1=有差异 同类）。输入/IO 错误一律具名 exit 2，且不落半成品报告。
+        try:
+            template = Path(args.template).read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            print(
+                f"[eval][FAIL] 模板读取失败: {type(exc).__name__}: {exc}",
+                file=sys.stderr,
+            )
+            return 2
         rendered = render_report(template, build_values(summary))
         text = rendered["text"] + gate_block(summary["overall_verdict"])
         output = Path(args.output)
-        output.parent.mkdir(parents=True, exist_ok=True)
-        output.write_text(text, encoding="utf-8")
+        try:
+            output.parent.mkdir(parents=True, exist_ok=True)
+            output.write_text(text, encoding="utf-8")
+        except OSError as exc:
+            print(
+                f"[eval][FAIL] 报告写入失败: {type(exc).__name__}: {exc}",
+                file=sys.stderr,
+            )
+            return 2
         print(f"[eval] 报告写入 {output}")
         if rendered["missing"]:
             print(
@@ -432,9 +449,16 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.summary_out:
         payload = dict(summary)
         payload["generated_at"] = _now()
-        Path(args.summary_out).write_text(
-            json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-        )
+        try:
+            Path(args.summary_out).write_text(
+                json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+            )
+        except OSError as exc:
+            print(
+                f"[eval][FAIL] 摘要写入失败: {type(exc).__name__}: {exc}",
+                file=sys.stderr,
+            )
+            return 2
         print(f"[eval] 摘要写入 {args.summary_out}")
 
     # 退出码：pass=0；fail=1；not_measured=3（未跑，不许当通过）

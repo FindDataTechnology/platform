@@ -235,6 +235,13 @@ def main(argv: Optional[List[str]] = None) -> int:
     except FileNotFoundError:
         print(f"[manifest][FAIL] 文件不存在: {manifest_path}", file=sys.stderr)
         return 2
+    except (OSError, UnicodeDecodeError) as exc:
+        # 目录 / 无权限 / 非 UTF-8：输入错误（exit 2），不抛裸栈冒充「校验失败」。
+        print(
+            f"[manifest][FAIL] 无法读取 {manifest_path}: {type(exc).__name__}: {exc}",
+            file=sys.stderr,
+        )
+        return 2
     except json.JSONDecodeError as exc:
         print(f"[manifest][FAIL] JSON 解析失败: {exc}", file=sys.stderr)
         return 2

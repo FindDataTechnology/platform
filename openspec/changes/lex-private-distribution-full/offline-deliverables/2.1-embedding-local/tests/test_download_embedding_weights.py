@@ -73,6 +73,9 @@ class TestGreen(FixtureCase):
                     str(self.weights_dir),
                     "--manifest-out",
                     str(manifest_path),
+                    # 合成夹具的 model.safetensors 只有 128 B，走显式豁免；
+                    # 正式权重目录不带该 flag 时由尺寸闸拦截（见 TestRed）。
+                    "--ignore-size-check",
                 ]
             ),
             0,
@@ -143,6 +146,7 @@ class TestRed(FixtureCase):
                     str(self.weights_dir),
                     "--manifest-out",
                     str(manifest_path),
+                    "--ignore-size-check",
                 ]
             ),
             0,
@@ -179,6 +183,25 @@ class TestRed(FixtureCase):
         self.assertIn("modules.json", err.getvalue())
         self.assertFalse((self.tmp / "out.json").exists())
 
+    def test_write_manifest_refuses_truncated_model(self) -> None:
+        """截断下载的 model.safetensors 也是坏目录：不得生成 manifest（旧口径 exit 0）。"""
+        out = self.tmp / "truncated.json"
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code = weights.main(
+                [
+                    "--write-manifest",
+                    str(self.weights_dir),
+                    "--manifest-out",
+                    str(out),
+                ]
+            )
+        self.assertEqual(code, 1)
+        self.assertIn("尺寸不符", err.getvalue())
+        self.assertIn("model.safetensors", err.getvalue())
+        self.assertIn("1191586416", err.getvalue())
+        self.assertFalse(out.exists())
+
     def test_write_manifest_refuses_wrong_dimension(self) -> None:
         """不能给一份声明 1024 维的 manifest 配上非 1024 的权重。"""
         with tempfile.TemporaryDirectory() as tmp:
@@ -191,6 +214,7 @@ class TestRed(FixtureCase):
                         str(root),
                         "--manifest-out",
                         str(Path(tmp) / "out.json"),
+                        "--ignore-size-check",
                     ]
                 )
             self.assertEqual(code, 1)
