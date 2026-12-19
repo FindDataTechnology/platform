@@ -82,7 +82,7 @@
 // Exit 4 means "codeable done, environment-gated tails pending" (env_gated_pending):
 // not a failure, and emphatically not "all done" either.
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os, { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
@@ -3382,6 +3382,45 @@ export function timeoutBurnEscalationOf({ taskId = null, events = [], baseHarnes
   };
 }
 
+// ── 2026-12-20 巡检 #24 例外热补：ACP 429 冷却 + 降档 ─────────────────────────
+// 豆包 ACP 05:00 起持续返回 429「Too many requests (710022004)」，且每次重试
+// 都是 admitSession 之后秒败：既占满 140/h 小时窗（失败尝试也开行），又让 18
+// 个槽在同一条死路上空转。粗粒度冷却闸：命中 429 → 该 harness 冷却 30min
+//（~/.facet/dispatch/harness-429.json）；冷却期内卡改走 priority 阶梯下一家
+//（claude），无别家可走就留 offered 等冷却结束，不再开新 session 空烧。
+const HARNESS_429_FILE = path.join(homedir(), ".facet", "dispatch", "harness-429.json");
+const HARNESS_429_COOLDOWN_MS = Number(process.env.TIDE_HARNESS_429_COOLDOWN_MS ?? 30 * 60 * 1000);
+export function harness429CooldownMs(harness, now = Date.now()) {
+  if (!harness) return 0;
+  try {
+    const st = JSON.parse(readFileSync(HARNESS_429_FILE, "utf8"));
+    const until = Number(st?.[harness]?.until ?? 0);
+    return until > now ? until - now : 0;
+  } catch { return 0; }
+}
+export function noteHarness429(harness, taskId, cooldownMs = HARNESS_429_COOLDOWN_MS) {
+  if (!harness) return;
+  try {
+    let st = {};
+    try { st = JSON.parse(readFileSync(HARNESS_429_FILE, "utf8")) ?? {}; } catch { st = {}; }
+    st[harness] = { until: Date.now() + cooldownMs, at: Date.now(), taskId: taskId ?? null };
+    mkdirSync(path.dirname(HARNESS_429_FILE), { recursive: true });
+    writeFileSync(HARNESS_429_FILE, JSON.stringify(st, null, 2));
+  } catch { /* 冷却落盘失败不阻塞本轮 */ }
+}
+/** resolveCardHarness 的结果过 429 冷却闸：冷却中 → priority 阶梯下一家（未冷却），
+ *  没有下一家 → 原样返回（外层 admit 前的冷却闸会拒派）。记账/执行/死线共用这一处。 */
+export function applyHarness429Fallback(resolved, harnessCfg, now = Date.now()) {
+  const cur = resolved?.harness ?? null;
+  if (!cur) return resolved;
+  const cdLeft = harness429CooldownMs(cur, now);
+  if (cdLeft <= 0) return resolved;
+  const ladderNames = Array.isArray(harnessCfg?.priority) ? harnessCfg.priority : [];
+  const alt = ladderNames.find((h) => typeof h === "string" && h && h !== cur && harness429CooldownMs(h, now) === 0);
+  if (!alt) return resolved;
+  return { ...resolved, harness: alt, rateLimitFallbackFrom: cur, rateLimitCooldownLeftMs: cdLeft };
+}
+
 /**
  * 忙闲偏置（tide-harness-busy-fallback A 接线）：只改卡的 **回落路径（tiered/role）**——
  * 主力 harness 近窗 timeoutRate 过阈值且样本足时，改动目标换成阶梯里的下一家
@@ -3720,6 +3759,7 @@ try { mkdirSync(path.dirname(dbPath), { recursive: true }); } catch {}
 const {
   configureWaveLedgerDb, createWave, closeWave, deleteTask, offerTask, getTask, listTaskLedger,
   listTaskOffers, listTaskEvents, listTaskEventsSince, listWaves, admitSession, closeSession, ensureBudgetRowOn, sessionBudgetStatus, sessionBudgetLimits, settleTask, recordTaskEvent, recordWaveEvent, getWaveDb, refreshTaskCard, taskTransitionById,
+  reapStaleTasks,
   // 岗位产物探针（tide-role-product-probe 1.1）：审核行的任务级读面 + 改判写面。
   listReviews, refuseTaskForMissingRoleProduct, ROLE_PRODUCT_MISSING,
   // 写面污染的改判写面（tide-role-write-face-lockdown 2.2）：readiness 之外只
@@ -4673,6 +4713,18 @@ for (const change of changeList) {
 
 const plan = built.map((b) => `  · ${b.taskId}${b.kind ? ` [${b.kind}]` : ""}  (${b.change})${b.legacy ? "  [legacy]" : ""}${b.repoId ? `  [${b.repoId}]` : ""}${b.hasSpec ? "" : "  (⚠ change dir missing)"}`).join("\n");
 console.log(`[tide-run-backlog] wave=${wave.waveId} db=${dbPath}`);
+// 2026-12-20 巡检 #24 例外热补：过期 active claim 回收。reapStaleTasks 此前只在
+// scripts/verify-tide-real-runner.mjs 里被调用过（生产从不调用）→ 8 个 workbench
+// 被过期 claim 永久占住（如 paas-tide-drive-multi-harness-ladder-wt 的 08:09 claim），
+// claimTask 撞 uniq_task_claims_active_workbench 在 admitSession 之后抛错：会话窗额
+// 已扣、run 掀翻、卡留 offered，下一拍重演 → 一小时烧空 140/h 豆包窗。每 run 开头
+// 回收一次（只动 lease_expires_at 已过期者，活着的 lane 每 5s 续租不受影响）。
+try {
+  const reapedClaims = reapStaleTasks({ now: Date.now() });
+  if (reapedClaims?.count) console.log(`[tide-run-backlog] 回收过期 claim ${reapedClaims.count} 条（lease_expired）`);
+} catch (err) {
+  console.error(`[tide-run-backlog] 回收过期 claim 失败（不阻断）: ${err?.message ?? err}`);
+}
 const roleLabel = packRef ? `${path.basename(packRef)}${agentId ? `/${agentId}` : ""}` : "NONE (packless A/B)";
 console.log(`[tide-run-backlog] repo=${repoRoot} cwd=${runCwd} branch=${branch} base=${baseSha.slice(0, 9)} harness=${resolvedHarnessName} model=${facetModel ?? "harness-default"} role=${roleLabel}`);
 // Which code tree is dispatching (G12): run via `node scripts/tide.mjs` for
@@ -4971,13 +5023,17 @@ function facetChatRunner() {
       // （opening_only / turn_timeout，两个写面都读）时，这里直接答
       // claude(via=no-deliverable-escalation)；事件在**真正派发处**写一次，不在
       // admit 记账处写（记账先于派发，写在那里会把「排上队但没跑」也记成换人）。
-      const { harness: taskHarnessName, via: taskHarnessVia, rolePref, escalation } = resolveCardHarness(task, {
+      const resolvedCardHarness = applyHarness429Fallback(resolveCardHarness(task, {
         harnessConfig,
         role: ROLE_AGENTS[ROLE] ?? null,
         listEvents: listTaskEvents,
         health: harnessHealth,
         agentDecl: agentDeclForTask(task),
-      });
+      }), harnessConfig);
+      const { harness: taskHarnessName, via: taskHarnessVia, rolePref, escalation } = resolvedCardHarness;
+      if (resolvedCardHarness.rateLimitFallbackFrom) {
+        console.log(`[tide-run-backlog] ${task.taskId}: ${resolvedCardHarness.rateLimitFallbackFrom} 429 冷却中——执行 harness 降档为 ${taskHarnessName}`);
+      }
       if (escalation) {
         // 写失败不拦这一轮：换人是事实，证据写不进去要响，但不能把工作卡死。
         try {
@@ -5139,7 +5195,11 @@ function facetChatRunner() {
   // turn that produced NO turn evidence at all (no files, no commits, nothing
   // in the worktree delta) never did work — classify it env-level regardless
   // of the error text. The regex stays as a fast path for labelled failures.
-  const envKillByText = /ACP agent error|ACP agent exited|ACP initialize|ACP Internal error|ACP (Internal|Transport) error|initialize (failed|timed out)|ECONNRESET|EPIPE|spawn failed|SIGTERM|SIGKILL|exited SIG|未配置 provider|provider.*not configured/i.test(detail);
+  // 2026-12-20 巡检 #24 例外热补：ACP 429（Too many requests / 710022004）是
+  // provider 限流，属环境级——走同会话重试路径（不再新开 session 窗额），
+  // 重试耗尽落 interrupted→ready，而不是把卡打成 failed 终态（原症状：
+  // 05:00–05:48 全部 429 落 failed，再靠下一拍重建任务行重来 → 空燃窗额）。
+  const envKillByText = /ACP agent error|ACP agent exited|ACP initialize|ACP Internal error|ACP (Internal|Transport) error|initialize (failed|timed out)|ECONNRESET|EPIPE|spawn failed|SIGTERM|SIGKILL|exited SIG|未配置 provider|provider.*not configured|Too many requests|710022004|HTTP 429/i.test(detail);
   const envKillByStructure = (() => {
     // The turn died before doing anything: stdout carried no JSON result line
     // AND the worktree delta is empty (the collection happens below for the
@@ -5440,6 +5500,10 @@ try {
     // same closed window (05:25: N cards, N identical lines, 0 progress).
     const admittedThisRun = new Set();
     let windowClosed = null;
+    // 2026-12-20 巡检 #24 例外热补：本 run 撞到 ACP 429（Too many requests /
+    // 710022004）后停止继续派发（余卡留 offered）。一次 429 只烧一格窗口额，
+    // 不再让 4-5 张卡串行各撞一次（05:42 component-library 一 run 烧 4 格）。
+    let rateLimitedStop = null;
     // Claim-contention backoff (tide-wave-close-idempotent-fix 1.3):
     // stage=claim failure = ledger contention, not harness death.
     // Track consecutive claim failures per card; after 3, skip and record
@@ -5601,12 +5665,19 @@ for (const task of toDispatch) {
     // claim 的 agent 也必须答卡级 harness，否则同一张卡在两张账面上答出两个 harness
     // （2026-12-19 实测：task.claimed=backlog-doubao，session_budget=claude）。
     // 纯计算 + 只读台账，提前无副作用；轮级 resolvedHarnessName 仅作兜底。
-    const cardExec = resolveCardHarness(task, {
+    let cardExec = applyHarness429Fallback(resolveCardHarness(task, {
       harnessConfig,
       role: ROLE_AGENTS[ROLE] ?? null,
       listEvents: runnerKind === "facet" ? listTaskEvents : null,
       health: runnerKind === "facet" ? harnessHealth : null,
-    });
+    }), harnessConfig);
+    // 2026-12-20 巡检 #24 例外热补：解析出的 harness 正在 429 冷却 → 改走 priority
+    // 阶梯下一家（claude）。记 task.harness_rate_limit_fallback 留痕；runner 里同名
+    // 包装（applyHarness429Fallback）保证 claim/admit/执行三处答同一个 harness。
+    if (cardExec.rateLimitFallbackFrom) {
+      console.error(`[tide-run-backlog] ${task.taskId}: harness=${cardExec.rateLimitFallbackFrom} 429 冷却中（剩 ${Math.ceil(cardExec.rateLimitCooldownLeftMs / 1000)}s）→ 改走 ${cardExec.harness}`);
+      try { recordTaskEvent(task.taskId, "task.harness_rate_limit_fallback", { detail: { from: cardExec.rateLimitFallbackFrom, to: cardExec.harness, cooldownLeftMs: cardExec.rateLimitCooldownLeftMs } }); } catch { /* 事件失败不阻塞 */ }
+    }
     // dispatch-ladder 1.2：换人阶梯走完（base 已 claude 仍在失败）⇒ 具名 blocked，
     // 不再烧一个注定失败的回合。事件 task.dispatch_exhausted 供 inspect 计数。
     if (cardExec.ladderExhausted) {
@@ -5662,6 +5733,19 @@ for (const task of toDispatch) {
     // 记账（claude 窗）与执行（doubao）答出两个不同的 harness，正是上面那条
     // 病历的复发形态。换人时这里只读结果（escalation 落事件在 facet 派发处）。
     if (!persistent) {
+    // 2026-12-20 巡检 #24 例外热补：429 冷却闸——该 harness 仍在冷却（且没有可
+    // 降档的别家）就不 admit：不开新 session 行、不烧小时窗，卡留 offered。
+    const cdLeftMs = harness429CooldownMs(cardExec.harness ?? null);
+    if (cdLeftMs > 0) {
+      segmentWorkers.abandon(lease);
+      budgetRefusals.push({ taskId: task.taskId, reason: "rate_limited_cooldown", live: 0, openedInWindow: 0 });
+      refusalReasonOf.set(task.taskId, "rate_limited_cooldown");
+      refusedThisRun.add(task.taskId);
+      admittedWaiting.delete(task.taskId);
+      windowClosed = { reason: "rate_limited_cooldown", openedInWindow: 0, taskId: task.taskId };
+      console.error(`[tide-run-backlog] ${task.taskId}: harness=${cardExec.harness ?? "?"} 429 冷却中（剩 ${Math.ceil(cdLeftMs / 1000)}s）——本 run 不派发，卡留 offered`);
+      continue;
+    }
     sessionId = task.__preAdmitted ?? `${budgetParentId}:task:${task.taskId}:${Date.now()}`;
     dispatchHarnessName = cardExec.harness ?? null;
     const cardCaps = harnessLimitFor({ name: cardExec.harness, config: harnessConfig });
@@ -5743,13 +5827,13 @@ for (const task of toDispatch) {
           // files≥4 的大卡会被误判成小卡拿 20min 短钟。
           turnDeadlineMs: dynamicDeadlineMsFor({
             card: cardTierInputOf(task),
-            harness: resolveCardHarness(task, {
+            harness: applyHarness429Fallback(resolveCardHarness(task, {
               harnessConfig,
               role: ROLE_AGENTS[ROLE] ?? null,
               listEvents: runnerKind === "facet" ? listTaskEvents : null,
               health: runnerKind === "facet" ? harnessHealth : null,
               agentDecl: agentDeclForTask(task),
-            }).harness,
+            }), harnessConfig).harness,
             hardOverrideMs: arg("turn-deadline-ms", null),
             // 历史样本与反馈计数来自台账（同类卡的 done 墙钟 / 连续超时）。
             samples: deadlineSamplesOf(task),
@@ -5781,6 +5865,15 @@ for (const task of toDispatch) {
         const deathIsHarnessLevel = !(outcome && outcome.ok === false && (outcome.stage === "claim" || outcome.stage === "start"));
         if (deathIsHarnessLevel) {
           immediateDeaths.record(task.taskId, Date.now() - deathClockStart, dispatchHarnessName);
+          // 2026-12-20 巡检 #24 例外热补：ACP 429 限流（Too many requests /
+          // 710022004 / HTTP 429）不是卡的错，但每次重试都新开一格小时窗 +
+          // 再派下一张卡又撞一次。命中一次就停本 run 剩余派发，卡留 offered。
+          if (outcome && outcome.ok === false && /Too many requests|710022004|HTTP 429/i.test(String(outcome.error ?? ""))) {
+            noteHarness429(dispatchHarnessName, task.taskId);
+            rateLimitedStop = { taskId: task.taskId, harness: dispatchHarnessName };
+            console.error(`[tide-run-backlog] ${task.taskId}: ACP 限流 429（harness=${dispatchHarnessName ?? "?"}）——该 harness 冷却 ${Math.round(HARNESS_429_COOLDOWN_MS / 60000)}min，本 run 停止继续派发，余卡留 offered`);
+            break;
+          }
         } else {
           console.error(`[tide-run-backlog] ${task.taskId}: 台账层失败（stage=${outcome?.stage}）——不计入 harness 秒死，卡留待下一拍`);
           // tide-wave-close-idempotent-fix 1.3：claim/start 阶段的台账失败不立刻
@@ -6213,9 +6306,9 @@ for (const task of toDispatch) {
       // `window_full` is this change's own round verdict: the promotion sweep
       // above already ran (the chain advanced as far as it could), and the
       // hourly window is closed — another round could only repeat the refusal.
-      const decision = windowClosed ? "window_full" : nextBacklogRound({ round, maxRounds, dispatched: dispatchedThisRound, offers: dispatchableLeft });
-      roundTally.push({ round, dispatched: dispatchedThisRound, promoted: promoted.offered.length, offersLeft: offersLeft.length, decision, windowFull: Boolean(windowClosed) });
-      if (windowClosed) break;
+      const decision = windowClosed ? (windowClosed.reason === "rate_limited_cooldown" ? "rate_limited_cooldown" : "window_full") : rateLimitedStop ? "rate_limited" : nextBacklogRound({ round, maxRounds, dispatched: dispatchedThisRound, offers: dispatchableLeft });
+      roundTally.push({ round, dispatched: dispatchedThisRound, promoted: promoted.offered.length, offersLeft: offersLeft.length, decision, windowFull: Boolean(windowClosed), rateLimited: Boolean(rateLimitedStop) });
+      if (windowClosed || rateLimitedStop) break;
       if (decision !== "continue") break;
     }
     if (roundTally.length > 0) {
