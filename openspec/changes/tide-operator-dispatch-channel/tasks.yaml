@@ -6,6 +6,8 @@ tasks:
     files:
       - scripts/tide-run-backlog.mjs
       - lib/wave-ledger.js
+      - server/tide-task-plan.js
+      - server/tide-task-plan.test.js
     acceptance:
       - id: operator-role-accepted
         kind: command-succeeds
