@@ -347,7 +347,7 @@ export class AcpHarnessAdapter {
     // prints one `Unexpected case: {…"type":"system"…}` per `thinking_tokens` message,
     // so a single turn can flood thousands of identical lines. Piped + filtered
     // keeps real errors visible and counts the known-benign class instead.
-    const proc = spawn(command, args, { cwd, env: { ...env }, stdio: ["pipe", "pipe", "pipe"] });
+    const proc = spawn(command, args, { cwd, env: { ...env }, stdio: ["pipe", "pipe", "pipe"], detached: process.platform !== "win32" });
     this.#proc = proc;
     this.#rl = createInterface({ input: proc.stdout });
     this.#rl.on("line", (line) => this.#onLine(line));
@@ -1009,14 +1009,16 @@ export class AcpHarnessAdapter {
       proc.stdin.end();
     } catch { /* already closed */ }
     await new Promise((resolve) => {
-      const timer = setTimeout(() => {
+      const killTree = (signal) => {
         try {
-          proc.kill("SIGTERM");
+          if (process.platform !== "win32" && proc.pid) process.kill(-proc.pid, signal);
+          else proc.kill(signal);
         } catch { /* gone */ }
+      };
+      const timer = setTimeout(() => {
+        killTree("SIGTERM");
         setTimeout(() => {
-          try {
-            proc.kill("SIGKILL");
-          } catch { /* gone */ }
+          killTree("SIGKILL");
           resolve();
         }, STOP_GRACE_MS).unref?.();
       }, STOP_GRACE_MS);
