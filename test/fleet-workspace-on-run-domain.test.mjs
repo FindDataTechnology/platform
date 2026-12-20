@@ -19,7 +19,7 @@ import { createFleetRoutes } from "../server/routes/fleets.js";
 import { parseFleetTemplate, normalizeFleetWorkspace } from "../server/fleet-template.js";
 import { provisionFleetFromTemplate } from "../server/fleet-provisioner.js";
 import { composeDescriptor, normalizeWorkspaceTenant, deriveSharedWorkspaceUnit } from "../lib/agent-serving.js";
-import { materializeAgentHome, sharedClaimPlan, workspaceChildEnv } from "../agent-runner/compose.js";
+import { materializeAgentHome, materializePackHome, podKeyFor, sharedClaimPlan, workspaceChildEnv } from "../agent-runner/compose.js";
 import { resolveTurnFleetWorkspace } from "../server/fleet-shared-workspace.js";
 
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-ws-"));
@@ -698,4 +698,73 @@ test("租约键（tenant）：旧条目/手写描述符的 tenant 也必须走�
   const childEnv = workspaceChildEnv(spec, { WORKSPACE_SERVICE_URL: "http://ws" });
   assert.equal(childEnv.FD_WORKSPACE_TENANT, plan.tenant, "child 的 FD_WORKSPACE_TENANT 必须与认领同一把锁");
   assert.equal(childEnv.FD_WORKSPACE_UNIT, plan.unit, "child 的 FD_WORKSPACE_UNIT 必须与认领同一把锁");
+});
+
+// ── 旧 registry 条目绕过 composeDescriptor：runner 自己的消费点必须同一判据 ──
+// runner 消费的不是组合期的输出，而是 registry 条目本体（`entry.metadata`）——
+// `agent-runner/compose.js` 的注释自己点了两种来源：「an older registry entry,
+// a hand-written one」。这类描述符不经过 `composeDescriptor` 的 trim/判空，
+// 因此 runner 的消费点必须自己守住同一条契约，否则：
+//   · `{root:"   "}` 通过裸真值判断，dataDir 落成一块名为三个空格的盘；
+//   · `{root:42}` 被 String() 变成目录名 "42"（一个没人声明过的盘）；
+//   · `{unit:"   "}` 成为认领键（`/v1/tenants/<tenant>/claim/<三个空格>`），
+//     谁也复现不了这把锁。
+// 覆盖 solo（materializeAgentHome）与 pod（materializePackHome）两个入口。
+test("旧条目直传 runner：空白/非字符串 root 不开盘，空白 unit 不成认领键", async () => {
+  const homeOf = (name) => path.join(ROOT, `legacy-${name}`);
+  const materialize = async (name, descriptor) => {
+    const homeRoot = homeOf(name);
+    const spec = await materializeAgentHome({
+      homeRoot,
+      agentKey: `key-${name}`,
+      entry: { metadata: descriptor },
+      skillContents: {},
+      mcpServers: [],
+    });
+    return { spec, privateData: path.join(homeRoot, `key-${name}`, "data") };
+  };
+  const legacy = (shared) => ({ packId: "p", agentId: "analyst", version: 1, workspace: { enabled: true, shared } });
+
+  for (const shared of [{ root: "   ", tenant: "o@x" }, { root: 42, tenant: "o@x" }, { root: "", tenant: "o@x" }, { root: null, tenant: "o@x" }]) {
+    const { spec, privateData } = await materialize(`bad-${String(shared.root).replace(/\W+/g, "_")}`, legacy(shared));
+    assert.equal(spec.sharedWorkspace, null, `坏 root ${JSON.stringify(shared.root)} 不得开盘`);
+    assert.equal(spec.dataDir, privateData, `坏 root ${JSON.stringify(shared.root)} 必须回落私有 data 目录`);
+  }
+
+  // 合法盘根夹空白：去空白后照旧生效（同一判据，不是把好盘判死）。
+  const kept = await materialize("trimmed", legacy({ root: "  /srv/legacy-disk  ", tenant: "o@x" }));
+  assert.equal(kept.spec.sharedWorkspace?.root, "/srv/legacy-disk", "合法盘根去空白后照旧生效");
+  assert.equal(kept.spec.dataDir, "/srv/legacy-disk");
+
+  // 空白 unit 不得成为认领键：同一块盘的队友必须得到派生键。
+  const blankUnit = await materialize("blank-unit", legacy({ root: "/srv/legacy-disk", tenant: "o@x", unit: "   " }));
+  assert.equal(
+    blankUnit.spec.sharedWorkspace?.unit,
+    deriveSharedWorkspaceUnit("/srv/legacy-disk"),
+    "空白 unit 不得成为认领键（否则同盘两把锁）",
+  );
+  const plan = sharedClaimPlan(blankUnit.spec.sharedWorkspace, { WORKSPACE_SERVICE_URL: "http://ws" });
+  assert.equal(plan.unit, deriveSharedWorkspaceUnit("/srv/legacy-disk"), "真实认领计划必须收到派生键");
+
+  // pod 入口：同一份坏声明不得打开一块没人命名的盘。
+  const podRoot = path.join(ROOT, "legacy-pod");
+  const podSpec = await materializePackHome({
+    homeRoot: podRoot,
+    packId: "p",
+    memberSpecs: [{ entry: { metadata: { packId: "p", agentId: "m1", ...legacy({ root: "   ", tenant: "o@x" }) } } }],
+    mcpServers: [],
+    seedHome: null,
+  });
+  assert.equal(podSpec.sharedWorkspace, null, "pod 入口的坏 root 不得开盘");
+  assert.equal(podSpec.dataDir, path.join(podRoot, podKeyFor("p"), "data"), "pod 坏 root 必须回落私有 data 目录");
+
+  // pod 入口的空白 unit 同样不得成为认领键。
+  const podBlank = await materializePackHome({
+    homeRoot: path.join(ROOT, "legacy-pod-blank"),
+    packId: "p",
+    memberSpecs: [{ entry: { metadata: { packId: "p", agentId: "m1", ...legacy({ root: "/srv/pod-disk", tenant: "o@x", unit: "   " }) } } }],
+    mcpServers: [],
+    seedHome: null,
+  });
+  assert.equal(podBlank.sharedWorkspace?.unit, deriveSharedWorkspaceUnit("/srv/pod-disk"), "pod 空白 unit 必须派生");
 });
