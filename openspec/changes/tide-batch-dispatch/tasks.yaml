@@ -8,6 +8,7 @@ tasks:
       - lib/batch-plan.js
       - lib/batch-plan.test.js
       - scripts/tide-drive.mjs
+      - scripts/probe-batch-claim-evidence.mjs
     acceptance:
       - id: batch-plan-pure
         kind: command-succeeds
@@ -53,6 +54,6 @@ tasks:
     acceptance:
       - id: real-ledger-batch-evidence
         kind: command-succeeds
-        command: bash -c 'sqlite3 ~/.facet/tide.db "SELECT COUNT(DISTINCT wave_id) FROM task_events WHERE kind=\"task.claimed\" AND at > strftime(\"%s\",\"now\",\"-1 hour\")*1000" | grep -qv "^0$" && node --test lib/batch-dispatch.test.mjs'
+        command: bash -c 'node scripts/probe-batch-claim-evidence.mjs && node --test lib/batch-dispatch.test.mjs'
         note: "真跑判据：批派发上线后 1 小时内存在「单 lane 领多卡」的台账证据（同 wave 的 claimed 事件>1 distinct task 且同 agent 会话）；测试同时绿。"
     cls: codeable
