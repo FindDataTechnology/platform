@@ -20,7 +20,8 @@
 
 ## 实测发现（2026-12-21，本机）
 
-- codex 车道（`facet chat --harness codex --pack ~/finddata/fleet-packs/tide/tide-coding-roles --agent tide-operator`）真 turn 成功：`session/new` 带 1 条包行 + 2 条义务行（fd-memory http Bearer 岗位令牌 + library 原生 stdio）；模型逐项确认工具面有 `memory_query` 与 `search_library`，并真实调用 `memory_query` 一次（turn ok，8.4s，exit 0）。
+- codex 车道（全局 `facet` 构建产物，`facet chat --harness codex --pack ~/finddata/fleet-packs/tide/tide-coding-roles --agent tide-operator`）真 turn 成功（exit 0）：`session/new` 行经义务挂载为 fd-memory http Bearer 岗位令牌 + library 原生 stdio；codex-acp 实测两服务器都 Ready；用本地录制代理抓 codex-acp 实际发给模型供应商的请求体，`tools` 含命名空间 `mcp__fd_memory`（10 子工具，含 memory_query 等）与 `mcp__library`（10 子工具，含 search_library 等）。注：codex 0.137 用命名空间形态暴露 MCP 工具，本机 deepseek-flash 网关模型不认平铺名（口述“没有工具”不作证据，抓包为准）。
+- 全局 dist 真机暴露并修的两处：`import.meta.dirname` 为 `facet/cli/dist` 时定位 `<repo>/server/library-mcp.js` 需上三级候选（否则 `library-script-not-found`）；岗位包声明的 fd-memory 与义务行同名会让 session/new 出现重复行 → 同名包行让位义务行并扣减 declared。
 - 豆包侧（超出本 change 可修范围，作为证据记录）：本机 doubao CLI 2.39.2（macOS）`acp serve` 的 `session/new` 只接受 stdio MCP 行（http 行 → `-32602 Only stdio MCP servers are supported.`），而带任何 stdio 行都报 `-32603 mcp_server_start_failed / HELPER_UNAVAILABLE`；native 日志（`logs/native/doubao-*.log`）显示 helper 实际错误是 `STDIO MCP initialize failed: discover and legacy initialize both failed`（stage=MCP_INITIALIZE category=MCP_PROTOCOL），且同机内置 `jianying-mcp` 连接器（npx）也同错 → 豆包 CLI 自身 MCP helper/初始化故障，与行形状无关；`doubao mcp register …` 也 `START_FAILED`。因此 doubao-acp 真机 turn 目前无法挂任何 MCP —— 本 change 让失败可读且给出三条出路（`--harness codex` / `--harness claude`、`FACET_MCP_OBLIGATIONS=0`、修豆包 helper），不静默；claude / codex 车道不依赖豆包 helper。
 
 ## Capabilities
