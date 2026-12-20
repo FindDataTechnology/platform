@@ -1,0 +1,86 @@
+# 机器可读任务计划 —— 派发器唯一读取的任务来源；tasks.md 是本文件的人读投影。
+# 判据来自 product-blueprints/team-builder.yaml v2 的 us-tb-ontology-event-aware（acc-tb-ev-1 / acc-tb-ev-2）。
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: add-bench-ontology-event-awareness
+    harness: doubao
+    files:
+      - docs/bench-ontology-guide.md
+      - lib/bench-ontology-event-contract.js
+      - scripts/test-bench-ontology-guide.mjs
+    acceptance:
+      - id: ontology-event-contract-tests
+        kind: command-succeeds
+        command: node --test scripts/test-bench-ontology-guide.mjs
+        note: |
+          知验台本体说明（docs/bench-ontology-guide.md）+ 机读契约（lib/bench-ontology-event-contract.js）：
+          BENCH_EVENT_CONTRACT 四要素齐全（event_kind="event"、event_types 闭集非空数组、write_gate 非空、
+          participant_relation_kinds 含 actor_of 与 affects）；validateOntologyEventContract 正例空错误、
+          负例（缺 event_types / 缺 write_gate / participant_relation_kinds 缺 affects）各返回结构化错误
+          （code=bench_ontology_event_layer_missing，path 指名 bench.ontology.<字段>，文本含「缺事件层」）。
+          文档与常量一致由同一测试钉住。
+
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: add-bench-ontology-event-awareness
+    harness: doubao
+    needs: ["1.1"]
+    files:
+      - lib/pack-bench.js
+      - scripts/test-pack-bench.mjs
+    acceptance:
+      - id: bench-ontology-subblock-tests
+        kind: command-succeeds
+        command: node --test scripts/test-pack-bench.mjs
+        note: |
+          lib/pack-bench.js::validateBench 增 ontology 子块校验（调 validateOntologyEventContract，
+          单一校验真源）。bench 块带 ontology 时缺 event_types / write_gate / participant_relation_kinds
+          （或其中缺 actor_of、affects）→ bench_ontology_event_layer_missing，path=bench.ontology.<字段>；
+          只写实体与关系不提事件层被拒；既有不含 ontology 的 bench 声明逐字段不回归。
+
+  - id: "1.3"
+    kind: implement
+    role: tide-implementer
+    change: add-bench-ontology-event-awareness
+    harness: doubao
+    needs: ["1.2"]
+    files:
+      - docs/fleet-templates/team-builder-fleet.seed.json
+      - docs/fleet-architect.seed.json
+      - docs/blueprint-architect.seed.json
+      - server/fleet-template.js
+      - server/blueprint-author.js
+      - scripts/test-bench-ontology-guide.mjs
+      - scripts/test-builder-structure-convergence.mjs
+      - scripts/test-official-starter-teams.mjs
+    acceptance:
+      - id: builder-awareness-tests
+        kind: command-succeeds
+        command: bash -c 'node --test scripts/test-bench-ontology-guide.mjs scripts/test-builder-structure-convergence.mjs scripts/test-official-starter-teams.mjs'
+        note: |
+          Builder 认知面接线：team-builder-fleet.seed.json 的团队架构师 / 蓝图构造师岗 persona 引用
+          docs/bench-ontology-guide.md 并写明事件层要求（i18n 副轨同步）；fleet-architect.seed.json、
+          blueprint-architect.seed.json 同步引用。团队规格校验（server/fleet-template.js）与蓝图校验
+          （server/blueprint-author.js 的 blueprint_validate）复用同一 validateBench（禁第二套）：
+          蓝图草稿 bench 声明缺事件层 → blueprint_validate 返回结构化错误并指名缺失字段。
+
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: add-bench-ontology-event-awareness
+    harness: doubao
+    needs: ["1.3"]
+    files: []
+    cls: codeable
+    acceptance:
+      - id: delta-valid-and-tests-green
+        kind: command-succeeds
+        command: bash -c 'export PATH="/opt/homebrew/bin:$PATH"; openspec validate add-bench-ontology-event-awareness --strict && node --test scripts/test-bench-ontology-guide.mjs scripts/test-pack-bench.mjs scripts/test-builder-structure-convergence.mjs scripts/test-official-starter-teams.mjs'
+        note: |
+          核对 specs/bench-ontology-event-awareness/spec.md 每条 Scenario 有真证据（测试名/断言可指认）：
+          契约四要素、种子引用、缺字段被拒并指名、只写实体与关系被拒、既有声明不回归、蓝图校验透传。
+          openspec strict 过、节点测试全绿。负例自证须在结论里点名。
