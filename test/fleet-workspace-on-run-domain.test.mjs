@@ -19,7 +19,7 @@ import { createFleetRoutes } from "../server/routes/fleets.js";
 import { parseFleetTemplate, normalizeFleetWorkspace } from "../server/fleet-template.js";
 import { provisionFleetFromTemplate } from "../server/fleet-provisioner.js";
 import { composeDescriptor, normalizeWorkspaceTenant, deriveSharedWorkspaceUnit } from "../lib/agent-serving.js";
-import { materializeAgentHome, materializePackHome, podKeyFor, sharedClaimPlan, workspaceChildEnv } from "../agent-runner/compose.js";
+import { materializeAgentHome, materializePackHome, podKeyFor, sharedClaimPlan, claimUnitFromDescriptor, workspaceChildEnv } from "../agent-runner/compose.js";
 import { resolveTurnFleetWorkspace } from "../server/fleet-shared-workspace.js";
 
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-ws-"));
@@ -811,4 +811,65 @@ test("旧条目直传 runner：空白/非字符串 root 不开盘，空白 unit 
     seedHome: null,
   });
   assert.equal(podBlank.sharedWorkspace?.unit, deriveSharedWorkspaceUnit("/srv/pod-disk"), "pod 空白 unit 必须派生");
+});
+
+// ── 第十一条：旧 registry 条目手写的 unit 不得拆锁 ───────────────────────
+// §8/§9/§10/§14 已经把舰队级与 agent 级的 unit 收口到盘根派生，但 runner 消费
+// 的是 registry 条目本体（`entry.metadata`），且 materializeAgentHome 的兜底
+// 仍采信描述符里手写的 unit（早期写面/手写条目真实可达的形状）。同一块盘：
+//   · 队友 A（现行声明）→ unit = ws-<hash>（盘根派生）
+//   · 队友 B（旧条目，unit: "hand-written-unit"）→ unit = hand-written-unit
+// 两人 tenant/root 都相同、unit 不同 ⇒ 各自持一把别人看不见的锁，同一目录
+// 并发写无互斥。unit 是内部租约键，必须从盘根派生；手写值不得进入认领。
+test("租约键（unit）：旧条目手写 unit 不得把 runner 与 turn 拆成两把锁", async () => {
+  const diskRoot = "/srv/legacy-unit-disk";
+  const legacyDescriptor = {
+    packId: "p",
+    agentId: "analyst",
+    version: 1,
+    workspace: {
+      enabled: true,
+      shared: { root: diskRoot, tenant: " Owner@Example.COM ", unit: "hand-written-unit" },
+    },
+  };
+  const spec = await materializeAgentHome({
+    homeRoot: path.join(ROOT, "home-legacy-unit"),
+    agentKey: "key-legacy-unit",
+    entry: { metadata: legacyDescriptor },
+    skillContents: {},
+    mcpServers: [],
+  });
+  assert.equal(spec.dataDir, diskRoot, "前提：这条旧条目确实驱动了共享盘");
+
+  const env = { WORKSPACE_SERVICE_URL: "http://ws" };
+  const plan = claimUnitFromDescriptor(spec.sharedWorkspace, env);
+  assert.equal(plan.mode, "claim", "前提：有 tenant 就该认领");
+  const expectedUnit = deriveSharedWorkspaceUnit(diskRoot);
+  const turnSpec = resolveTurnFleetWorkspace(
+    { sourceTag: { fleetId: "fleet_L", memberId: "m1" } },
+    {
+      db: {
+        getFleet: (id) =>
+          id === "fleet_L"
+            ? { id: "fleet_L", ownerEmail: "Owner@Example.COM", workspace: { root: diskRoot, members: [] } }
+            : null,
+      },
+      env: {},
+    },
+  );
+  assert.equal(turnSpec.error, undefined, `turn 路径必须认得这份声明，实际 ${JSON.stringify(turnSpec)}`);
+
+  assert.equal(
+    plan.unit,
+    turnSpec.unit,
+    "旧条目手写 unit 不得把 runner 与 turn 拆成两把锁",
+  );
+  assert.equal(plan.unit, expectedUnit, "unit 是盘的函数，不是旧条目手写的标签");
+  assert.notEqual(plan.unit, "hand-written-unit", "手写 unit 不得成为认领键");
+
+  // child 侧写盘也走同一个决策点：它拿到的键必须与 runner 认领的同一把锁。
+  const childEnv = workspaceChildEnv(spec, { WORKSPACE_SERVICE_URL: "http://ws" });
+  assert.equal(childEnv.FD_WORKSPACE_TENANT, plan.tenant, "child tenant 与认领同一命名空间");
+  assert.equal(childEnv.FD_WORKSPACE_UNIT, "hand-written-unit", "child env 既有契约不变（unit 原样透传）");
+  assert.equal(sharedClaimPlan(spec.sharedWorkspace, env).unit, "hand-written-unit", "共享 plan 契约不变");
 });

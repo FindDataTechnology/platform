@@ -84,7 +84,7 @@ function tokensOf(usage) {
   if (Number.isFinite(input) && Number.isFinite(output)) return input + output;
   return null;
 }
-import { agentKeyFor, materializeAgentHome, materializePackHome, mcpEntry, connectorBindingEntries, packPodEligibility, podKeyFor, applyBillingKey, applyDeploymentSecrets, billingKeyFromHome, workspaceChildEnv, sharedClaimPlan, SHARED_CLAIM_MODE } from "./compose.js";
+import { agentKeyFor, materializeAgentHome, materializePackHome, mcpEntry, connectorBindingEntries, packPodEligibility, podKeyFor, applyBillingKey, applyDeploymentSecrets, billingKeyFromHome, workspaceChildEnv, claimUnitFromDescriptor, SHARED_CLAIM_MODE } from "./compose.js";
 import { deliverDeferredMcp } from "./mcp-deferred.js";
 import { claimUnit, renewUnit, releaseUnit, CLAIM_HEARTBEAT_MS } from "./shared-workspace-claim.js";
 import { materializeAcpWorkspace, acpMcpServers, acpCredentialEnv, acpSecretsRefusal, inputRequestOwnerOf } from "./compose-acp.js";
@@ -2210,8 +2210,9 @@ export class ChildManager {
     // the member's behalf and keep it warm. A claim we cannot acquire means the
     // unit is held by another member — record it on the child so gated writes
     // refuse rather than proceed, and the stop path releases only what we own.
-    // The claim/refuse/off decision is `sharedClaimPlan`'s (compose.js), the
-    // same plan the child env dispatch reads.
+    // The claim/refuse/off decision is `claimUnitFromDescriptor`'s (compose.js)
+    // — the tenant rule is shared with the child env dispatch, and the lease
+    // key is derived from the disk here.
     if (spec.sharedWorkspace) {
       await this.#acquireSharedClaim(key, child, spec.sharedWorkspace);
     }
@@ -2223,11 +2224,18 @@ export class ChildManager {
   // acquire is recorded (child.sharedClaim = {ok:false,...}) — the member's
   // gated writes must check it, never assume.
   //
-  // The decision itself is NOT made here: `sharedClaimPlan` (compose.js) is the
-  // single rule, shared with the child-env dispatch, so the runner can never
-  // claim under one tenant while the child is told another (or none).
+  // The decision itself is NOT made here: `claimUnitFromDescriptor` (compose.js)
+  // is the single rule, so the runner can never claim under one tenant while
+  // the child is told another (or none); its unit is the disk's, not a label
+  // typed into an older registry entry.
   async #acquireSharedClaim(key, child, shared) {
-    const plan = sharedClaimPlan(shared, this.env);
+    // The descriptor can be an older registry entry / a hand-written one whose
+    // `unit` was typed by a deployer; the cell turn path derives the lease key
+    // from the disk root. Claiming the hand-written label would put two locks
+    // on one directory (each writer thinking it holds the only one). Recompute
+    // from the same root here — the only place that actually calls claimUnit —
+    // while leaving the child env / sharedClaimPlan contract untouched.
+    const plan = claimUnitFromDescriptor(shared, this.env);
     if (!plan || plan.mode === SHARED_CLAIM_MODE.OFF) {
       // No declaration, or claiming is disabled for this whole deployment
       // (private-home legacy path): nothing held, nothing to release.

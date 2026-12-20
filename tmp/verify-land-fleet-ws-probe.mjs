@@ -27,7 +27,7 @@ const { createFleetRoutes } = await import(path.join(REPO, "server/routes/fleets
 const express = (await import("express")).default;
 const { provisionFleetFromTemplate } = await import(path.join(REPO, "server/fleet-provisioner.js"));
 const { composeDescriptor, deriveSharedWorkspaceUnit } = await import(path.join(REPO, "lib/agent-serving.js"));
-const { materializeAgentHome, materializePackHome, sharedClaimPlan, SHARED_CLAIM_MODE, workspaceChildEnv } = await import(path.join(REPO, "agent-runner/compose.js"));
+const { materializeAgentHome, materializePackHome, sharedClaimPlan, claimUnitFromDescriptor, SHARED_CLAIM_MODE, workspaceChildEnv } = await import(path.join(REPO, "agent-runner/compose.js"));
 const { resolveTurnFleetWorkspace } = await import(path.join(REPO, "server/fleet-shared-workspace.js"));
 
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), "verify-fleet-ws-"));
@@ -540,7 +540,8 @@ await judgeAsync("S13 旧条目/手写描述符的 tenant 也走同一归一：r
   });
   assert.equal(spec.dataDir, diskRoot, "前提：这条描述符确实驱动了共享盘");
 
-  const plan = sharedClaimPlan(spec.sharedWorkspace, { WORKSPACE_SERVICE_URL: "http://ws" });
+  const env = { WORKSPACE_SERVICE_URL: "http://ws" };
+  const plan = claimUnitFromDescriptor(spec.sharedWorkspace, env);
   assert.equal(plan.mode, "claim", "前提：有 tenant 就该认领");
 
   const turn = resolveTurnFleetWorkspace(
@@ -679,6 +680,59 @@ await judgeAsync("S15 旧舰队行手写 unit 也不得拆锁：runner 与 turn 
   });
   assert.equal(clean.workspace.shared.unit, plan.unit, "旧行与现行声明必须得到同一个租约键");
   return { runnerUnit: plan.unit, turnUnit: turn.unit, childUnit: childEnv.FD_WORKSPACE_UNIT, legacyLabel: row.workspace.unit };
+});
+
+await judgeAsync("S16 旧 registry 条目手写 unit 不得拆锁：runner 认领决策点也按盘定键", async () => {
+  const diskRoot = path.join(ROOT, "s16-legacy-entry-disk");
+  const descriptor = {
+    packId: "p",
+    agentId: "analyst",
+    version: 1,
+    workspace: {
+      enabled: true,
+      shared: { root: diskRoot, tenant: " Owner@Example.COM ", unit: "hand-written-unit" },
+    },
+  };
+  const spec = await materializeAgentHome({
+    homeRoot: path.join(ROOT, "s16-legacy-entry"),
+    agentKey: "s16-key",
+    entry: { metadata: descriptor },
+    skillContents: {},
+    mcpServers: [],
+  });
+  assert.equal(spec.dataDir, diskRoot, "前提：旧条目确实驱动了共享盘");
+
+  const env = { WORKSPACE_SERVICE_URL: "http://ws" };
+  const plan = claimUnitFromDescriptor(spec.sharedWorkspace, env);
+  assert.equal(plan.mode, "claim", "前提：有 tenant 就该认领");
+  const turn = resolveTurnFleetWorkspace(
+    { sourceTag: { fleetId: "fleet_L", memberId: "m1" } },
+    {
+      db: {
+        getFleet: (id) =>
+          id === "fleet_L"
+            ? { id: "fleet_L", ownerEmail: "Owner@Example.COM", workspace: { root: diskRoot, members: [] } }
+            : null,
+      },
+      env: {},
+    },
+  );
+  assert.equal(turn?.error, undefined, `turn 路径必须认得这份声明，实际 ${JSON.stringify(turn)}`);
+  assert.equal(plan.unit, turn.unit, "runner 与 turn 必须同一把锁（旧条目的手写 unit 不得拆锁）");
+  assert.equal(plan.unit, deriveSharedWorkspaceUnit(diskRoot), "unit 是盘的函数，不是旧条目手写的标签");
+  assert.notEqual(plan.unit, "hand-written-unit", "手写 unit 不得成为认领键");
+  const childEnv = workspaceChildEnv(spec, env);
+  assert.equal(childEnv.FD_WORKSPACE_TENANT, plan.tenant, "child tenant 与认领同一命名空间");
+  assert.equal(childEnv.FD_WORKSPACE_UNIT, "hand-written-unit", "child env 既有契约不变（unit 原样透传）");
+  assert.equal(sharedClaimPlan(spec.sharedWorkspace, env).unit, "hand-written-unit", "共享 plan 契约不变");
+
+  // 对照面：没有手写 unit 的同一块盘拿到完全相同的键（旧条目与现行声明同键）。
+  assert.equal(
+    deriveSharedWorkspaceUnit(diskRoot),
+    plan.unit,
+    "同一块盘的现行声明与旧条目必须同键",
+  );
+  return { runnerUnit: plan.unit, turnUnit: turn.unit, childUnit: childEnv.FD_WORKSPACE_UNIT, handwritten: descriptor.workspace.shared.unit };
 });
 
 const failed = results.filter((r) => r.status !== "PASS");

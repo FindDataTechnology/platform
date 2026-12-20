@@ -532,6 +532,18 @@ export function writeDeferredMcpPatch({ patchPath, entries }) {
 // null = no shared workspace declared — every caller stays inert.
 export const SHARED_CLAIM_MODE = Object.freeze({ CLAIM: "claim", REFUSE: "refuse", OFF: "off" });
 
+// The runner's claim loop takes this plan, never the raw descriptor's unit:
+// an older registry entry / hand-written one can carry a unit typed by a
+// deployer while the cell turn path derives the same disk's key from the root.
+// Claiming the hand-written label would put two locks on one directory; this
+// is the single decision point the claim loop reads. Child env keeps its
+// existing contract (it only reads the plan and is unaffected by this helper).
+export function claimUnitFromDescriptor(sharedWorkspace, env = {}) {
+  const plan = sharedClaimPlan(sharedWorkspace, env);
+  if (!plan || !sharedWorkspace?.root) return plan;
+  return { ...plan, unit: deriveSharedWorkspaceUnit(sharedWorkspace.root) };
+}
+
 export function sharedClaimPlan(sharedWorkspace, env = {}) {
   if (!sharedWorkspace || typeof sharedWorkspace !== "object") return null;
   const unit = String(sharedWorkspace.unit || "");
