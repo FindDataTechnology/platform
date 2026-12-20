@@ -50,7 +50,7 @@
 import * as catalog from "../catalog.js";
 import { DELEGATION_DEPTH_BOUND, resolveGatewayCredential, runA2aTurn, outboundDelegationDepth } from "./a2a-client.js";
 import { recordTurnEvent } from "./fleet-events.js";
-import { getFleetDatabase } from "./routes/fleets-db.js";
+import { getFleetDatabase, isPersonaBackedTargetKind } from "./routes/fleets-db.js";
 import { redactDetail } from "../lib/error-redaction.js";
 
 /** A refusal the caller can act on, distinguished from a transport failure. */
@@ -97,7 +97,7 @@ export function createTeamDispatch({
     if (!post) {
       throw namedError("no_reception", "this team publishes a reception post that does not exist any more");
     }
-    const isLocal = post.targetKind === "persona";
+    const isLocal = isPersonaBackedTargetKind(post.targetKind); // persona 族（含 auditor）都跑本地回合
     if (post.targetKind !== "a2a" && !isLocal) {
       throw namedError(
         "reception_not_remote",
