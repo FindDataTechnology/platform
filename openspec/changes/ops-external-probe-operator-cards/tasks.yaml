@@ -1,0 +1,85 @@
+# 机器可读任务计划 —— 派发器唯一读取的任务来源；tasks.md 是本文件的人读投影。
+# 判据来自 product-blueprints/ops.yaml v12 的 us-external-probe-operator-card（A1/A2/A3）。
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: ops-external-probe-operator-cards
+    harness: doubao
+    files:
+      - lib/ops-probe.js
+      - lib/ops-probe-targets.json
+      - scripts/test-tide-ops-probe.mjs
+    acceptance:
+      - id: ops-probe-rules-tests
+        kind: command-succeeds
+        command: node --test scripts/test-tide-ops-probe.mjs
+        note: |
+          lib/ops-probe.js 纯函数：classifyProbeRound 对「节点连续 2 轮不可达」「≥3 端点连续 2 轮 5xx/000」
+          判 incident=true 并点名 reasons；单轮失败不误报（负例）；全绿 incident=false；12-19 事故 fixture
+          （6443 超时 + 9 域 502 + 5 域 503）回放 → reasons 含「cheap-6:6443 不可达」与「5xx 域数=14」。
+          nextProbeState：open → 持续 → recovered，去重键稳定，同 key 不重复 open。
+          lib/ops-probe-targets.json 形状合法（critical nodes + public endpoints）。
+    cls: codeable
+    priority: 200
+
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: ops-external-probe-operator-cards
+    harness: doubao
+    needs: ["1.1"]
+    files:
+      - scripts/tide-ops-probe.mjs
+      - scripts/test-tide-ops-probe.mjs
+    acceptance:
+      - id: probe-cli-emits-operate-card
+        kind: command-succeeds
+        command: node --test scripts/test-tide-ops-probe.mjs
+        note: |
+          CLI 壳（可 --dry-run --fixture --state --changes-dir）：incident 时在 changes-dir 落
+          ops-incident-<ts>-<slug>/{proposal.md,tasks.yaml,tasks.md,notes/probe-<ts>.md}；
+          tasks.yaml 的卡为 kind=operate、role=tide-operator 且 acceptance 指向 notes/op-*.md；
+          第二次同 fixture 不产生第二个目录（去重）；全绿 fixture 不产生目录（负例）；恢复 fixture 追加
+          notes/recovered-<ts>.md 且不删目录。测试内用临时目录，不写真实仓库。
+    cls: codeable
+    priority: 200
+
+  - id: "1.3"
+    kind: implement
+    role: tide-implementer
+    change: ops-external-probe-operator-cards
+    harness: doubao
+    needs: ["1.2"]
+    files:
+      - scripts/install-tide-ops-probe-launchd.sh
+      - scripts/test-tide-ops-probe.mjs
+    acceptance:
+      - id: launchd-installer-checks
+        kind: command-succeeds
+        command: bash -c 'bash -n scripts/install-tide-ops-probe-launchd.sh && grep -q "tide-ops-probe" scripts/install-tide-ops-probe-launchd.sh && grep -q "StartInterval" scripts/install-tide-ops-probe-launchd.sh && node --test scripts/test-tide-ops-probe.mjs'
+        note: |
+          安装脚本生成 ~/Library/LaunchAgents/cloud.finddata.tide-ops-probe.plist（StartInterval 120，
+          日志 ~/.finddata/logs/tide-ops-probe.log），支持 --uninstall；支持 --print 只打印 plist。
+          脚本不做任何集群内动作。
+    cls: codeable
+    priority: 180
+
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: ops-external-probe-operator-cards
+    harness: doubao
+    needs: ["1.3"]
+    files: []
+    cls: codeable
+    priority: 180
+    acceptance:
+      - id: delta-valid-and-tests-green
+        kind: command-succeeds
+        command: bash -c 'export PATH="/opt/homebrew/bin:$PATH"; openspec validate ops-external-probe-operator-cards --strict && node --test scripts/test-tide-ops-probe.mjs'
+        note: |
+          核对 specs/ops-external-probe/spec.md 每条 Scenario 有真证据（测试名/断言可指认）：
+          控制面不可达判红、全绿不产卡、一次故障一张卡、恢复留痕不删卡、事故回放 reasons 点名。
+          真机演练（在 Mac 上装 LaunchAgent 跑一轮或 --dry-run --fixture）输出附 notes/op-*.md。

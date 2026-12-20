@@ -1,6 +1,6 @@
 schema: product-blueprint/v1
-version: 11
-updated: 2026-12-13
+version: 12
+updated: 2026-12-20
 vision: 平台的关键服务不因单点、盘满或通道故障静默消失：任何告警最终触达人，任何关键服务 能调度到第二个节点，入口有多个活跃上游，备份恢复被真演练过而不是只写在 runbook 里。
 problem: 2026-12-12 的事故链——节点 DiskPressure（30G 盘 84%）→ platform 因 nodeSelector 单节点钉死被 taint 驱逐、永久 Pending → edge Caddy 上游仍指向旧 IP → 公网 502 → 通知通道 502 落 dead_letter，告警与故障同命运——暴露出运维承诺没有任何 承载处：`product-blueprints/`
   下六份蓝图都写「产品做成什么样」，没有一份写 「平台故障时向谁承诺什么、什么算恢复」。运维知识散落在 `docs/runbooks/`、 `openspec/changes/platform-single-node-unpin/` 与事故记忆里，没有故事级判据能红。
@@ -211,7 +211,109 @@ user_stories:
     given: 迁移完成后的 2h 观察窗（正式判据 24h，首版取 2h）
     when: 检查 source 节点 `journalctl -k` 的 OOM 事件数与迁移前同窗对照
     then: 迁移后 = 0 且迁移前 > 0 判绿（证明迁移真减少了 OOM）；两窗都为 0 判「无区分度」不记绿
+- id: us-external-probe-operator-card
+  title: 外部探针把集群故障直接变成运维岗的卡
+  as_a: 平台拥有者
+  i_want: 控制面节点离线或公网入口成片 5xx 时，由集群之外的探针自动开出一张带证据的运维岗卡（kind=operate），不依赖集群内 CronJob
+  so_that: 控制面自己挂掉的那天，仍然有岗位被叫醒并按 playbook 处置，而不是等主人偶然发现
+  status: ready
+  roles:
+  - r-owner
+  - r-oncall
+  links:
+    changes:
+    - ops-external-probe-operator-cards
+  acceptance:
+  - id: A1
+    given: 集群外的探针（Mac LaunchAgent，不调用 k8s API）与目标清单 lib/ops-probe-targets.json
+    when: 目标节点 6443 连续 2 轮不可达，或 ≥3 个公网端点连续 2 轮返回 5xx/000
+    then: openspec/changes/ops-incident-<ts>-<slug>/ 出现，含 tasks.yaml（1 张 kind=operate、role=tide-operator 的卡）与 notes/probe-<ts>.md（逐目标判据命令+真实输出）；随后 tide-drive 在 task_ledger 登记该 operate 卡
+  - id: A2
+    given: 同一故障持续，或所有目标全绿
+    when: 再跑 3 轮探针
+    then: 同一故障不重复开第二张卡；全绿时不产生任何 change 目录（负例）
+  - id: A3
+    given: 2026-12-19 cheap-6 离线的真实输入（6443 超时 + 9 域 502 + 5 域 503）
+    when: 用该 fixture 跑 classifyProbeRound
+    then: incident=true，reasons 点名「cheap-6:6443 不可达」与「5xx 域数=14」；探针进程不依赖集群内组件（不调 k8s API）
+- id: us-sentinel-sustained-red
+  title: 外部哨兵持续红不会静默
+  as_a: 值班/发布岗
+  i_want: 水位哨兵连续判不出/越线时按慢节奏重发告警并写明已持续时长，恢复时必发一封恢复，发送失败不推进状态
+  so_that: 「状态未变，不发信」不会再把一条红状态静默五天
+  status: ready
+  roles:
+  - r-oncall
+  - r-owner
+  links:
+    changes:
+    - ops-sentinel-sustained-red
+  acceptance:
+  - id: A1
+    given: 状态文件 ok=false、last_notified_at 距今超过重发间隔（默认 12h）且本轮仍红
+    when: 运行 disk_headroom_sentinel.py（注入假闸与假时钟）
+    then: 再发一封，subject 带「持续」与已持续时长；未到间隔不发（负例）
+  - id: A2
+    given: '真实事故样本 state={"ok": false, "at": "2026-12-15T00:37Z"} 与 12-15→12-20 每 2h 一轮的回放'
+    when: 用回放测试跑完 5 天窗口
+    then: 至少重发 10 封（每 12h 一封）；旧实现同窗口 0 封
+  - id: A3
+    given: 红→绿翻转，或 send() 返回失败
+    when: 运行哨兵
+    then: 翻转必发恢复信并把 ok 写回 true；发送失败不推进状态（下轮仍重试）且退出码非 0 留痕
+- id: us-control-plane-outage-playbook
+  title: 运维岗有控制面/节点整机离线的处置手册
+  as_a: 值班/发布岗
+  i_want: operator 拿到「节点从 tailnet 掉线 / 6443 不可达 / API 超时」事故卡时，按 playbook 先跑外部判据、再升级到带外动作清单与升级对象，留下可复核证据
+  so_that: 2026-12-19 事故里「没人判、没人被叫、没人敢动」的三重空白不再出现
+  status: ready
+  roles:
+  - r-oncall
+  - r-steward
+  links:
+    changes:
+    - tide-operator-outage-playbook
+  acceptance:
+  - id: A1
+    given: fleet-packs/tide/tide-coding-roles 的 template 与重铸后的 manifest
+    when: 读 tide-operator 的 skills 列表
+    then: 含 tide-control-plane-outage-playbook；playbook 至少五段——判据命令（tailscale status --json / nc -z <ip> 6443 / kubectl 超时）、分级与升级对象、带外动作清单、恢复后验证、证据格式，每段给可复制命令
+  - id: A2
+    given: 控制面整机离线的真实样本（tailscale cheap6 offline、6443 timeout、k3s agent 日志 dial tcp 100.64.0.13:6443 timed out）
+    when: 按 playbook 第一段逐条执行判据命令
+    then: 每条命令有可判读输出与判定；playbook 明写「控制面不在集群内，不能只靠 kubectl 判它自己」
+  - id: A3
+    given: operator 收到的 operate 卡（notes/probe-*.md 是外部探针证据）
+    when: 读 playbook 的「先验收据再复跑」条目
+    then: 要求先复跑至少一条判据命令并记录真实输出，不直接采信 notes 里的话
+- id: us-control-plane-not-single-point
+  title: 控制面与 MCP registry 不再单点
+  as_a: 平台拥有者
+  i_want: k3s 控制面（server+etcd）从 1 节点扩到 ≥3 节点法定人数，且 MCP registry 栈不钉死在控制面节点上（多副本或多上游 + 健康检查）
+  so_that: 单节点整机离线不再让集群 API 与 registry 一起消失 37 小时
+  status: ready
+  roles:
+  - r-owner
+  links:
+    changes:
+    - ops-controlplane-not-single-point
+  acceptance:
+  - id: A1
+    given: cheap 集群
+    when: '`kubectl get nodes -l node-role.kubernetes.io/control-plane=true` 与 etcdctl member list'
+    then: 控制面节点 ≥3 且分布在不同宿主机；etcd 成员数 = 3
+  - id: A2
+    given: 3 节点控制面就绪
+    when: 停掉其中一台（维护演练，带走 etcd leader）后 5 分钟内执行 `kubectl get nodes` 与 `kubectl get ns`
+    then: 集群 API 可用（≤ 1 次短抖动），故障节点被标 NotReady；演练记录含时间与输出
+  - id: A3
+    given: MCP registry 栈（registry/auth/mcpgw，见 fd-infra-deploy/mcp-registry/prod）
+    when: 检查 Deployment 的 nodeSelector 与 replicas，及 edge Caddy 的 mcp 上游
+    then: 不再「replicas=1 + 单节点 nodeSelector(cheap-6) + 单上游」三件套；至少无状态组件 ≥2 副本跨节点，或上游 ≥2 且 Caddy 配主动健康检查（health_uri）不随机打到死上游
 history:
+- version: 12
+  date: '2026-12-20'
+  note: 新增 4 条故事——外部探针→运维岗卡 / 哨兵持续红重发 / 控制面离线 playbook / 控制面与 registry 非单点（2026-12-19 cheap-6 离线 37.7h 事故：14 域 502/503、MCP registry 随控制面消失、disk-sentinel 12-15 起静默）。
 - version: 11
   date: '2026-12-18'
   note: 3 条故事挂 ops-cluster-evidence——集群探针 4 场景（磁盘压力/内存比/OOM/上游数）。

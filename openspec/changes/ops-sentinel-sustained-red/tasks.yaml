@@ -1,0 +1,66 @@
+# 机器可读任务计划 —— 派发器唯一读取的任务来源；tasks.md 是本文件的人读投影。
+# 判据来自 product-blueprints/ops.yaml v12 的 us-sentinel-sustained-red（A1/A2/A3）。
+# 跨仓说明：脚本改动（1.1 / 1.2）在 fd-infra-deploy 仓（sibling 检出 ../fd-infra-deploy）与
+# ~/finddata/scripts 镜像；本卡跑在 paas worktree，交付的可观测面 = 本 change 的 notes/ 文件
+# （含 fd-infra-deploy 提交 sha）+ 卡的命令判据。沿用 add-tide-norm-injection 的跨仓先例。
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: ops-sentinel-sustained-red
+    harness: doubao
+    files:
+      - openspec/changes/ops-sentinel-sustained-red/notes/
+    acceptance:
+      - id: sentinel-repeat-tests
+        kind: command-succeeds
+        command: bash -c 'python3 ../fd-infra-deploy/tools/test_disk_headroom_sentinel.py'
+        note: |
+          fd-infra-deploy/tools/disk_headroom_sentinel.py：state 增 since / last_notified_at /
+          consecutive_rounds / last_rc（兼容旧 {ok, at}）；REPEAT_INTERVAL_HOURS=12（env 可覆盖）；
+          持续红超间隔 → 再发一封（subject 带「持续」+ 时长）；未到间隔不发；红→绿必发恢复；
+          send 失败不推进状态。测试：假 gate / 假 send / 假时钟；A1 正负例、A2 回放 12-15→12-20
+          60 轮 ≥10 封（对照旧实现 0）、A3 翻转/失败。
+      - id: note-records-infra-sha
+        kind: command-succeeds
+        command: bash -c 'grep -rq "fd-infra-deploy" openspec/changes/ops-sentinel-sustained-red/notes/'
+    cls: codeable
+    priority: 200
+
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: ops-sentinel-sustained-red
+    harness: doubao
+    needs: ["1.1"]
+    files:
+      - openspec/changes/ops-sentinel-sustained-red/notes/
+    acceptance:
+      - id: mirror-synced
+        kind: command-succeeds
+        command: bash -c 'diff <(tail -n +2 ../scripts/disk_headroom_sentinel.py) ../fd-infra-deploy/tools/disk_headroom_sentinel.py'
+        note: |
+          跑 python3 scripts/sync_root_copies.py --from-canonical disk_headroom_sentinel.py（cwd ~/finddata），
+          使镜像与 canonical 除首行（「正本：…」注释）外逐字节一致；diff 无输出即通过（负例：改 canonical
+          不跑 sync → diff 非空判红）。
+    cls: codeable
+    priority: 180
+
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: ops-sentinel-sustained-red
+    harness: doubao
+    needs: ["1.2"]
+    files: []
+    cls: codeable
+    priority: 180
+    acceptance:
+      - id: delta-valid-and-tests-green
+        kind: command-succeeds
+        command: bash -c 'export PATH="/opt/homebrew/bin:$PATH"; openspec validate ops-sentinel-sustained-red --strict && python3 ../fd-infra-deploy/tools/test_disk_headroom_sentinel.py && diff <(tail -n +2 ../scripts/disk_headroom_sentinel.py) ../fd-infra-deploy/tools/disk_headroom_sentinel.py'
+        note: |
+          核对 specs/ops-sentinel-sustained-red/spec.md 每条 Scenario 有真证据（测试名/断言可指认）：
+          超间隔重发、未到不重发、五天回放 ≥10 封、翻转恢复、失败不推进。负例自证在结论里点名。
+          真机证据：--print 一轮输出（或 state 文件）附 notes/。

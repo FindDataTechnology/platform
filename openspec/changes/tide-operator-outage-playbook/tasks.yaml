@@ -1,0 +1,67 @@
+# 机器可读任务计划 —— 派发器唯一读取的任务来源；tasks.md 是本文件的人读投影。
+# 判据来自 product-blueprints/ops.yaml v12 的 us-control-plane-outage-playbook（A1/A2/A3）。
+# 跨仓说明：pack 改动（1.1 / 1.2）在 fleet-packs 仓（sibling 检出 ../fleet-packs），本卡跑在
+# paas worktree；交付的可观测面 = 本 change 的 notes/ 文件（含 fleet-packs 提交 sha）+
+# 卡的命令判据（沿用 add-tide-norm-injection 先例）。
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-operator-outage-playbook
+    harness: doubao
+    files:
+      - scripts/check-operator-outage-playbook.mjs
+      - openspec/changes/tide-operator-outage-playbook/notes/
+    acceptance:
+      - id: playbook-skill-present
+        kind: command-succeeds
+        command: node scripts/check-operator-outage-playbook.mjs
+        note: |
+          fleet-packs/tide/tide-coding-roles/template.json 新增 skills[] 条目 tide-control-plane-outage-playbook
+          并挂到 tide-operator.resources.skills；正文五段齐（何时用 / 判据命令 / 分级与升级对象 / 带外动作清单 /
+          恢复后验证 + 证据格式），含「不能只靠 kubectl 判它自己」「只由人执行」「先验收据再复跑」；不含
+          「视情况而定」。tide-node-incident-playbook 加交叉引用句；tide-operator persona 加一句。cast.json
+          的 i18n.{en,ja,es,fr}.skills 描述补齐。该判据脚本必须在未改 template 时先红（负例自证）。
+    cls: codeable
+    priority: 200
+
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: tide-operator-outage-playbook
+    harness: doubao
+    needs: ["1.1"]
+    files:
+      - openspec/changes/tide-operator-outage-playbook/notes/
+    acceptance:
+      - id: pack-recast-and-validated
+        kind: command-succeeds
+        command: bash -c 'cd ../fleet-packs && python3 tooling/cast_fleet_template.py tide/tide-coding-roles --check --no-registry-check && python3 tooling/validate_manifest.py tide/tide-coding-roles/manifest.json && python3 tooling/check_en_coverage.py tide/tide-coding-roles/manifest.json'
+        note: |
+          真铸：python3 tooling/cast_fleet_template.py tide/tide-coding-roles --no-registry-check（先 --check
+          应红 = manifest 未重铸的负例）；之后 --check 绿、validate_manifest 过、check_en_coverage 全覆盖。
+          notes/ 记录 fleet-packs 提交 sha 与命令输出。
+      - id: note-records-fleet-packs-sha
+        kind: command-succeeds
+        command: bash -c 'grep -rq "fleet-packs" openspec/changes/tide-operator-outage-playbook/notes/'
+    cls: codeable
+    priority: 200
+
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-operator-outage-playbook
+    harness: doubao
+    needs: ["1.2"]
+    files: []
+    cls: codeable
+    priority: 180
+    acceptance:
+      - id: delta-valid-and-tests-green
+        kind: command-succeeds
+        command: bash -c 'export PATH="/opt/homebrew/bin:$PATH"; openspec validate tide-operator-outage-playbook --strict && node scripts/check-operator-outage-playbook.mjs && cd ../fleet-packs && python3 tooling/cast_fleet_template.py tide/tide-coding-roles --check --no-registry-check'
+        note: |
+          核对 specs/operator-outage-playbook/spec.md 每条 Scenario 有真证据：manifest 里有这本 playbook、
+          判据从集群外成立、先验收据再复跑、L2 升级与带外动作只给人。负例自证（未改 template 时脚本红）
+          在结论里点名。

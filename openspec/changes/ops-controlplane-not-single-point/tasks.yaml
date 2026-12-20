@@ -1,0 +1,112 @@
+# 机器可读任务计划 —— 派发器唯一读取的任务来源；tasks.md 是本文件的人读投影。
+# 判据来自 product-blueprints/ops.yaml v12 的 us-control-plane-not-single-point（A1/A2/A3）。
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: ops-controlplane-not-single-point
+    harness: doubao
+    files:
+      - scripts/check-control-plane-ha.mjs
+      - scripts/test-check-control-plane-ha.mjs
+    acceptance:
+      - id: controlplane-ha-checker-tests
+        kind: command-succeeds
+        command: node --test scripts/test-check-control-plane-ha.mjs
+        note: |
+          scripts/check-control-plane-ha.mjs 三种模式：
+          (1) --nodes <json> --etcd <txt>（或 fixture）：数 node-role.kubernetes.io/control-plane=true 节点数
+              与 etcd 成员行数；不足 3 输出命名缺口（control-plane-nodes=1 < 3 / etcd-members=1 < 3）exit 1；
+              3/3 exit 0。现状 fixture（1/1）必须红。
+          (2) --live [--kubeconfig ~/.kube/config --context cheap]：读 kubeconfig client 证书，curl -k
+              /api/v1/nodes 数 control-plane 与 etcd 标签节点数，≥3 才 exit 0（不依赖本机 kubectl）。
+          (3) --manifests <dir> --caddy <file>：校验 mcp-registry 无状态组件（registry/auth/mcpgw）不再
+              replicas=1 + hostNetwork + 单节点 nodeSelector，且 Caddy mcp 块上游 ≥2 且带 health_uri；
+              旧清单必须 exit 1 并点名，改后 exit 0。
+          测试用临时目录/fixture，不碰真实集群与真实仓库文件。
+    cls: codeable
+    priority: 200
+
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: ops-controlplane-not-single-point
+    harness: doubao
+    needs: ["1.1"]
+    files:
+      - docs/runbooks/control-plane-ha.md
+    acceptance:
+      - id: runbook-covers-migration-and-rollback
+        kind: command-succeeds
+        command: bash -c 'export PATH="/opt/homebrew/bin:$PATH"; test -f docs/runbooks/control-plane-ha.md && grep -q -- "--cluster-init" docs/runbooks/control-plane-ha.md && grep -q "etcd-snapshot" docs/runbooks/control-plane-ha.md && grep -q "etcdctl member list" docs/runbooks/control-plane-ha.md && grep -q "health_uri" docs/runbooks/control-plane-ha.md && openspec validate ops-controlplane-not-single-point --strict'
+        note: |
+          剧本含：候选节点与前置检查（free -m / df / k3s 版本 v1.36.3+k3s1）；单节点→3 server 的两条分支
+          （已有 embedded etcd → 直接 --server 加入；sqlite → 先 --cluster-init 迁 embedded etcd）；
+          取 etcd 快照（k3s etcd-snapshot save）；一次只加一台 + quorum 确认；停 1 台演练步骤与验收命令；
+          etcdctl member list 完整命令（cacert/cert/key 路径）；回滚（member remove / 快照恢复）；
+          权限前置（cheap-6 无本机 ssh 公钥，需 owner 执行或先补授权）；控制面-业务分离容量对照表（明确后续 change）。
+    cls: codeable
+    priority: 190
+
+  - id: "1.3"
+    kind: implement
+    role: tide-implementer
+    change: ops-controlplane-not-single-point
+    harness: doubao
+    needs: ["1.1"]
+    files:
+      - fd-infra-deploy/mcp-registry/prod/
+      - fd-infra-deploy/edge/Caddyfile
+    acceptance:
+      - id: registry-manifests-not-single-point
+        kind: command-succeeds
+        command: node scripts/check-control-plane-ha.mjs --manifests "$HOME/finddata/fd-infra-deploy/mcp-registry/prod" --caddy "$HOME/finddata/fd-infra-deploy/edge/Caddyfile"
+        note: |
+          真源在兄弟仓 ~/finddata/fd-infra-deploy（改完提交该仓并推 origin）：
+          registry/auth-server/mcpgw 去 hostNetwork、去单节点 nodeSelector、Service + replicas≥2 + podAntiAffinity；
+          mongodb 用 Service 暴露给三者（单实例可保留但不再与 cheap-6 绑定）；
+          Caddy 的 mcp 块上游 ≥2（NodePort 或节点 IP:端口）+ health_uri（照 lawbench-mcp 块写法），
+          注释同步更新（旧注释说「不要加第二上游」是因为没配 health_uri）。
+          并在 notes 记：变更清单 + 部署前旧清单跑同命令 exit 1 的输出。
+    cls: env-gated
+    priority: 190
+
+  - id: "1.4"
+    kind: implement
+    role: tide-implementer
+    change: ops-controlplane-not-single-point
+    harness: doubao
+    needs: ["1.2"]
+    files:
+      - openspec/changes/ops-controlplane-not-single-point/notes/
+    acceptance:
+      - id: control-plane-3-nodes-live
+        kind: command-succeeds
+        command: node scripts/check-control-plane-ha.mjs --live
+        note: |
+          env-gated：真机扩容（需 owner 窗口/授权；cheap-6 ssh root 被拒，先在 notes 写 BLOCKED 或由 owner 执行）。
+          步骤：etcd 快照 → cheap-4 提升 k3s server（--server https://100.64.0.13:6443）→ quorum 确认 →
+          cheap-7 提升 → etcd 成员=3 → 停 1 台（优先含 leader）演练：5 分钟内 kubectl get nodes/ns 仍返回，
+          故障节点 NotReady，输出落 notes/drill-<ts>.md。
+          若改选其他节点，把命令里的目标与 notes 同步，仍以 --live exit 0 为准（≥3 control-plane + ≥3 etcd 标签）。
+          未完成前标 BLOCKED，不勾。
+    cls: env-gated
+    priority: 180
+
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: ops-controlplane-not-single-point
+    harness: doubao
+    needs: ["1.3", "1.4"]
+    files: []
+    cls: codeable
+    priority: 170
+    acceptance:
+      - id: delta-valid-and-evidence-green
+        kind: command-succeeds
+        command: bash -c 'export PATH="/opt/homebrew/bin:$PATH"; openspec validate ops-controlplane-not-single-point --strict && node --test scripts/test-check-control-plane-ha.mjs'
+        note: |
+          逐条核对 specs/ops-controlplane-ha/spec.md A1/A2/A3 有真证据：现状 1/1 判红输出、扩容后 --live 绿输出、
+          停 1 台演练记录（notes/drill-*.md）、旧/新 manifest 判据输出。任一为口述即不绿。
