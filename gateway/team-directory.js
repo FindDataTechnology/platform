@@ -22,7 +22,25 @@
 // than an if-chain spread over handlers.
 
 import http from "node:http";
+import { timingSafeEqual } from "node:crypto";
 import { armUpstreamTimeout, forwardedHeaders, redactAddress, TIMEOUT_RETRY_AFTER } from "./proxy.js";
+
+// Machine door for the a2a call (facet-steward-team cross-machine dispatch).
+// A `facet` on another machine has no browser session; the operator-issued
+// `TEAM_A2A_TOKEN` is its credential, checked here in constant time before the
+// hop and never trusted from a client-supplied identity header. Exported so a
+// unit test can pin the comparison without standing up a cell.
+export function machineTokenMatches(rawHeader, token) {
+  const secret = String(token ?? "");
+  if (!secret) return false;
+  const presented = String(rawHeader ?? "").replace(/^Bearer\s+/i, "").trim();
+  if (!presented || presented.length !== secret.length) return false;
+  try {
+    return timingSafeEqual(Buffer.from(presented, "utf8"), Buffer.from(secret, "utf8"));
+  } catch {
+    return false;
+  }
+}
 
 export const DIRECTORY_TTL_MS = 60_000;
 export const DIRECTORY_CARD_LIMIT = 200;
@@ -183,7 +201,24 @@ export function visibleCards(snapshot, { viewer, limit = DIRECTORY_CARD_LIMIT } 
 
 export function registerTeamDirectoryRoutes(
   app,
-  { directory, resolveUser, rejectUnauthenticated, findCell = null, secret = "", forwardedFor = forwardedHeaders },
+  {
+    directory,
+    resolveUser,
+    rejectUnauthenticated,
+    findCell = null,
+    secret = "",
+    forwardedFor = forwardedHeaders,
+    // Machine door (facet-steward-team cross-machine dispatch): when set, a
+    // `POST /api/teams/:cellId/:handle/a2a` carrying this bearer is admitted
+    // without a browser session, and the hop stamps `machineOwner` as the
+    // caller so the cell's team door resolves an owner-scoped identity.
+    machineToken = "",
+    machineOwner = "",
+    // Boot-on-call for the machine door: an idle-reaped cell is woken instead
+    // of answering not_found, because a `facet` on another host has no way to
+    // warm it first.
+    ensureCell = null,
+  },
 ) {
   // `resolveUser` only ever yields a browser cookie session or a session-
   // eligible Bearer — guest seats, widget tokens and anonymous callers all
@@ -236,11 +271,32 @@ export function registerTeamDirectoryRoutes(
   // catch-all first and the route became dead code (the fleet-room-bridge
   // lesson).
   if (typeof findCell === "function") {
-    const forward = (suffix) => (req, res) => {
+    const forward = (suffix) => async (req, res) => {
       const user = resolveUser(req);
-      if (!user?.email) return rejectUnauthenticated(req, res);
-      const cell = findCell(String(req.params.cellId || ""));
+      // The a2a door also admits a machine caller (`facet` on another host).
+      // It is only admitted when the deployment configured a token AND the
+      // presented bearer matches it; the cell then re-checks the same bearer on
+      // its own side (AUTH_EXEMPT_SERVICE + resolveCallerIdentity), so this is
+      // an additional door, never a replacement for the team's own decision.
+      const machine = !user?.email && suffix === "/a2a" && machineTokenMatches(req.headers.authorization, machineToken);
+      if (!user?.email && !machine) return rejectUnauthenticated(req, res);
+      const asked = String(req.params.cellId || "");
+      let cell = findCell(asked);
+      if (!cell && machine && typeof ensureCell === "function") {
+        try {
+          cell = await ensureCell(asked);
+        } catch (err) {
+          console.error(`[team-directory] a2a machine wake failed: ${err?.message || err}`);
+        }
+      }
       if (!cell) return res.status(404).json(NOT_FOUND);
+      // A machine caller is stamped as the target cell's own owner: the cell
+      // resolves its gateway-stamped identity, and the team door still re-checks
+      // the bearer on its side. `machineOwner` overrides when an operator wants
+      // a distinct subject in the cell's turn log.
+      const identity = user?.email
+        ? user
+        : { email: String(machineOwner || cell.email || "owner@local"), groups: [], machine: true };
       const handle = String(req.params.handle || "").trim().toLowerCase();
       // Rebuild the path: the cell serves /api/teams/<handle>/a2a and has no
       // idea what its own public cell id is. proxyHttp would replay the
@@ -252,8 +308,10 @@ export function registerTeamDirectoryRoutes(
           method: req.method,
           path: `/api/teams/${encodeURIComponent(handle)}${suffix}`,
           // forwardedFor stamps the verified identity AND the gateway secret;
-          // any client-supplied identity header was dropped inside it.
-          headers: forwardedFor(req, user, typeof secret === "function" ? secret(user.email) : secret),
+          // any client-supplied identity header was dropped inside it. The
+          // Authorization header survives the hop on purpose, so the cell's own
+          // team door can re-check the machine bearer.
+          headers: forwardedFor(req, identity, typeof secret === "function" ? secret(identity.email) : secret),
         },
         (up) => {
           disarm();
@@ -292,7 +350,15 @@ export function registerTeamDirectoryRoutes(
       });
       req.pipe(upstream);
     };
-    app.post("/api/teams/:cellId/:handle/a2a", forward("/a2a"));
+    // The door is async (it may wake a reaped cell), so a rejection is caught
+    // here: express 4 would otherwise turn it into an unhandled rejection that
+    // takes the gateway down on the first machine call that goes wrong.
+    app.post("/api/teams/:cellId/:handle/a2a", (req, res) => {
+      forward("/a2a")(req, res).catch((err) => {
+        console.error(`[team-directory] a2a door failed: ${err?.message || err}`);
+        if (!res.headersSent) res.status(502).json({ error: { code: "internal_error", message: "a2a door failed" } });
+      });
+    });
     // The `listed` request door and the caller's own standing (7.1).
     app.post("/api/teams/:cellId/:handle/request", forward("/request"));
     app.get("/api/teams/:cellId/:handle/request", forward("/request"));
