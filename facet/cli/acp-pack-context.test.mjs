@@ -6,7 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFile } from "node:child_process";
-import { acpPackMcpServers } from "./facet.js";
+import { acpPackMcpServers, acpMcpStartFailureHint } from "./facet.js";
 
 const CLI = path.join(import.meta.dirname, "facet.js");
 
@@ -20,19 +20,24 @@ const _REFS = [
 
 // A fake ACP agent that records the EXACT session/new + session/prompt params
 // (the wire bytes facet chat sends), then answers the turn with "OK".
-function writeFakeAcp(home, { captureNew, capturePrompt }) {
+function writeFakeAcp(home, { captureNew, capturePrompt, failNew = null }) {
   const fake = path.join(home, "fake-acp.js");
   fs.writeFileSync(fake, `#!${process.execPath}
 const { createInterface } = require("node:readline");
 const fs = require("node:fs");
 const CAP_NEW = ${JSON.stringify(captureNew)};
 const CAP_PROMPT = ${JSON.stringify(capturePrompt)};
+const FAIL_NEW = ${JSON.stringify(failNew)};
 const send = (id, result) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id, result }) + "\\n");
 const rl = createInterface({ input: process.stdin });
 rl.on("line", (line) => {
   let msg; try { msg = JSON.parse(line); } catch { return; }
   if (msg.method === "initialize") return send(msg.id, { protocolVersion: 1, agentCapabilities: { loadSession: false } });
-  if (msg.method === "session/new") { fs.writeFileSync(CAP_NEW, JSON.stringify(msg.params || {})); return send(msg.id, { sessionId: "fake-acp-session" }); }
+  if (msg.method === "session/new") {
+    fs.writeFileSync(CAP_NEW, JSON.stringify(msg.params || {}));
+    if (FAIL_NEW) return process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, error: FAIL_NEW }) + "\\n");
+    return send(msg.id, { sessionId: "fake-acp-session" });
+  }
   if (msg.method === "session/prompt") {
     fs.writeFileSync(CAP_PROMPT, JSON.stringify(msg.params || {}));
     process.stdout.write(JSON.stringify({ jsonrpc: "2.0", method: "session/update", params: { sessionId: "fake-acp-session", update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "OK" } } } }) + "\\n");
@@ -264,6 +269,59 @@ test("chat --harness acp --pack: role-token session carries fd-memory + library 
     assert.match(prompt, /平台固有 MCP/, "prompt tells the agent the obligation tools exist");
     assert.match(prompt, /fd-memory/);
     assert.match(prompt, /library/);
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("acpMcpStartFailureHint translates doubao's MCP startup failure and ignores everything else", () => {
+  const err = Object.assign(new Error("ACP Internal error: MCP server startup failed."), {
+    code: -32603,
+    data: { reason: "mcp_server_start_failed", servers: [{ state: "FAILED", errorCode: "HELPER_UNAVAILABLE" }] },
+  });
+  const hint = acpMcpStartFailureHint(err, { harness: "doubao", rows: [{ name: "fd-memory" }, { name: "library" }] });
+  assert.match(hint, /^ACP_MCP_START_FAILED: harness=doubao/);
+  assert.match(hint, /fd-memory、library/);
+  assert.match(hint, /errorCode=HELPER_UNAVAILABLE/);
+  assert.match(hint, /--harness codex 或 --harness claude/);
+  assert.equal(acpMcpStartFailureHint(new Error("ACP boom")), null);
+  assert.equal(acpMcpStartFailureHint(null), null);
+});
+
+test("chat --harness acp: session/new MCP startup failure surfaces as ACP_MCP_START_FAILED (human + --json code)", async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "facet-mcp-startfail-"));
+  const capture = path.join(home, "captured.json");
+  const fake = writeFakeAcp(home, {
+    captureNew: capture,
+    capturePrompt: path.join(home, "captured-prompt.json"),
+    failNew: {
+      code: -32603,
+      message: "Internal error: MCP server startup failed.",
+      data: { reason: "mcp_server_start_failed", servers: [{ state: "FAILED", errorCode: "HELPER_UNAVAILABLE" }] },
+    },
+  });
+  const libraryScript = path.join(home, "library-mcp.js");
+  fs.writeFileSync(libraryScript, "// dummy\n");
+  const packDir = _writePack(home, [{ registryName: "legal", resolvedEndpoint: "https://mcp.example/legal" }]);
+  fs.mkdirSync(path.join(home, ".facet"), { recursive: true });
+  fs.writeFileSync(path.join(home, ".facet", "credentials.json"), JSON.stringify({ key: "wgk-testkey" }), { mode: 0o600 });
+  fs.writeFileSync(path.join(home, ".facet", "provider.json"),
+    JSON.stringify({ baseUrl: "http://127.0.0.1:1", apiKey: "sk-test", model: "test-model" }), { mode: 0o600 });
+  const env = _sandboxEnv(home, {
+    FACET_ACP_BIN: fake,
+    YONGYI_TOKEN_CLAUDE_CODE: "tok-tide-role",
+    FACET_LIBRARY_MCP_SCRIPT: libraryScript,
+  });
+  try {
+    const r = await _runChat(["--harness", "acp", "--pack", packDir, "--json", "--prompt", "hi"], env);
+    assert.notEqual(r.code, 0);
+    assert.match(r.stderr, /ACP_MCP_START_FAILED: harness=acp/);
+    assert.match(r.stderr, /legal、fd-memory、library/);
+    const lines = r.stdout.trim().split("\n").filter((l) => l.startsWith("{"));
+    const envl = JSON.parse(lines[lines.length - 1]);
+    assert.equal(envl.ok, false);
+    assert.equal(envl.error.code, "ACP_MCP_START_FAILED");
+    assert.match(envl.error.message, /HELPER_UNAVAILABLE/);
   } finally {
     fs.rmSync(home, { recursive: true, force: true });
   }

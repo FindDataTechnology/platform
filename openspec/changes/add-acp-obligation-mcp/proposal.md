@@ -16,11 +16,12 @@
   - `library`：原生 stdio 行 `{type:"stdio", name:"library", command:<node>, args:[<repo>/server/library-mcp.js], env:[PLATFORM_DATA_DIR, LIBRARY_*]}`；脚本路径按 显式 env → 平台根 env → CLI 相对仓库根 → cwd/server 解析，找不到跳过并记 `library-script-not-found`（不猜）。
   - 门：无令牌 / `FACET_MCP_OBLIGATIONS=0` → 不出行，与改动前字节等价。
 - `facet/cli/acp-mcp-rows.mjs`：`HTTP_MCP_HARNESSES` 加 `codex`；`mcpRowsForHarness` 新增 `stdioRows` 参数，原生 stdio 行对 http/stdio harness 都原样直通（doubao 只有 http 行过 supergateway 桥），且不占 `declared` 分母。
-- `facet/cli/facet.js`：`packMcpPlan` 合并义务行（无 `--pack` 的 ACP 会话也计算 plan）；`buildPackSystemPrompt` 追加「平台固有 MCP」段（只列真进 rows 的名字 + 工具名）；chat 打印 `MCP·义务` 真话行；`doubao-cdp` 桥（`FACET_ACP_BIN=*acp-cdp-bridge*`）不承载 `session/new.mcpServers` → 义务行不装并明说；`session/new` 报 `MCP server startup failed` 时翻译成 `ACP_MCP_START_FAILED` 可读报错（含出路）。
+- `facet/cli/facet.js`：`packMcpPlan` 合并义务行（无 `--pack` 的 ACP 会话也计算 plan）；`buildPackSystemPrompt` 追加「平台固有 MCP」段（只列真进 rows 的名字 + 工具名）；chat 打印 `MCP·义务` 真话行；`doubao-cdp` 桥（`FACET_ACP_BIN=*acp-cdp-bridge*`）不承载 `session/new.mcpServers` → 义务行不装并明说；`session/new` 报 `MCP server startup failed` 时翻译成 `ACP_MCP_START_FAILED` 可读报错（含行名、errorCode、三条出路；握手在首次 turn 的惰性会话里发生，所以初始化与 turn 两处都翻译，`--json` 信封同样带 code）。
 
-## 实测发现（豆包侧，超出本 change 可修范围，作为证据记录）
+## 实测发现（2026-12-21，本机）
 
-本机 doubao CLI 2.39.2（macOS）的 MCP helper 不可用：`doubao mcp register …` → `START_FAILED`；`doubao acp serve` 的 `session/new` 带任何 schema 合法的 stdio 行 → `-32603 mcp_server_start_failed / HELPER_UNAVAILABLE`（空行数被 schema 拒；`doubao_mcp_helper` 二进制存在且可执行）。因此 doubao-acp 真机 turn 目前无法挂任何 MCP —— 本 change 让失败在开会话前就大声且可读，不静默；claude / codex 车道不依赖豆包 helper。
+- codex 车道（`facet chat --harness codex --pack ~/finddata/fleet-packs/tide/tide-coding-roles --agent tide-operator`）真 turn 成功：`session/new` 带 1 条包行 + 2 条义务行（fd-memory http Bearer 岗位令牌 + library 原生 stdio）；模型逐项确认工具面有 `memory_query` 与 `search_library`，并真实调用 `memory_query` 一次（turn ok，8.4s，exit 0）。
+- 豆包侧（超出本 change 可修范围，作为证据记录）：本机 doubao CLI 2.39.2（macOS）`acp serve` 的 `session/new` 只接受 stdio MCP 行（http 行 → `-32602 Only stdio MCP servers are supported.`），而带任何 stdio 行都报 `-32603 mcp_server_start_failed / HELPER_UNAVAILABLE`；native 日志（`logs/native/doubao-*.log`）显示 helper 实际错误是 `STDIO MCP initialize failed: discover and legacy initialize both failed`（stage=MCP_INITIALIZE category=MCP_PROTOCOL），且同机内置 `jianying-mcp` 连接器（npx）也同错 → 豆包 CLI 自身 MCP helper/初始化故障，与行形状无关；`doubao mcp register …` 也 `START_FAILED`。因此 doubao-acp 真机 turn 目前无法挂任何 MCP —— 本 change 让失败可读且给出三条出路（`--harness codex` / `--harness claude`、`FACET_MCP_OBLIGATIONS=0`、修豆包 helper），不静默；claude / codex 车道不依赖豆包 helper。
 
 ## Capabilities
 

@@ -6783,6 +6783,24 @@ async function openAcpSession({ work, credential, model: requestedModel = null, 
   return { session, agent, sessionId: usedSessionId };
 }
 
+// doubao 2.39.2 macOS 实测（2026-12-21）：acp serve 的 session/new 带任何 stdio
+// MCP 行 → -32603 "MCP server startup failed"（data.reason=
+// mcp_server_start_failed / servers[].errorCode=HELPER_UNAVAILABLE）；同一台机
+// `doubao mcp register` 也回 START_FAILED。这是豆包侧 MCP helper 故障，不是行
+// 形状。createSession 是惰性的，握手发生在第一次 session.turn 里，所以失败点
+// 有两处（openAcpSession 之后 / turn 期间）——都用这一个翻译器吐人话 + 三条出路。
+export function acpMcpStartFailureHint(err, { harness = "?", rows = [] } = {}) {
+  const msg = String(err?.message ?? "");
+  if (!/MCP server startup failed/i.test(msg)) return null;
+  const names = (Array.isArray(rows) ? rows : []).map((r) => r?.name).filter(Boolean).join("、") || "(无)";
+  const servers = Array.isArray(err?.data?.servers) ? err.data.servers : [];
+  const codes = [...new Set(servers.map((s) => s?.errorCode).filter(Boolean))].join(",");
+  return tmsgT(
+    "ACP_MCP_START_FAILED: harness={0} 的 ACP agent 起不来随 session/new 附带的 MCP 服务器（{1}）——{2}{3}。豆包侧 MCP helper 不可用（本机 `doubao mcp register` 同为 START_FAILED）时，任何 stdio 行都会让 session/new 整单失败。出路：改用 --harness codex 或 --harness claude（不依赖豆包 helper）；或设置 FACET_MCP_OBLIGATIONS=0 关掉平台义务 MCP 行；或修好豆包 CLI 的 MCP helper 后重试。",
+    [harness, names, msg, codes ? `（errorCode=${codes}）` : ""],
+  );
+}
+
 // Structured failure envelope for `facet chat --json` (acp-turn-watchdog 2.1).
 // A dispatcher (tide's runner shells out to `facet chat --json`) settles a card
 // from this line, so the failure code has to survive as data: before this, a
@@ -6996,12 +7014,13 @@ async function chatRun(opts) {
   let session;
   let acpAgent = null;
   let acpSessionId = null; // the id usable for --resume (acp path only)
+  let packMcpRows = []; // hoisted: the turn-time ACP_MCP_START_FAILED hint names these rows
   if (acp) {
     const wantSession = resolveChatSessionId(work, opts.resume);
     // Pack MCP rows come from the ONE plan computed above: verbatim
     // `acpPackMcpServers` rows for http harnesses, supergateway-bridged stdio
     // rows for doubao, [] when nothing resolved upstream (D3: never guess).
-    const packMcpRows = mcpPlan?.rows ?? [];
+    packMcpRows = mcpPlan?.rows ?? [];
     if (mcpPlan && mcpPlan.mode !== "http" && mcpPlan.mode !== "stdio" && capability?.mcpServers?.length) {
       console.log(tmsgT("  · MCP 未接入（{0}）：声明的 {1} 个里没有可发送的行——persona/技能仍生效", [mcpPlan.mode === "none" ? `已跳过 ${mcpPlan.unresolved} 个无端点条目` : mcpPlan.reason ?? mcpPlan.mode, String(capability.mcpServers.length)]));
     }
@@ -7012,20 +7031,8 @@ async function chatRun(opts) {
     try {
       opened = await openAcpSession({ work, credential: acpCredential, model: acpModel, systemPrompt: capability?.systemPrompt ?? null, mcpServers: packMcpRows, sessionId: wantSession, harness: acpHarness });
     } catch (err) {
-      // doubao 2.39.2 macOS 实测（2026-12-21）：acp serve 的 session/new 带任何
-      // stdio MCP 行 → -32603 "MCP server startup failed"（data.reason=
-      // mcp_server_start_failed / HELPER_UNAVAILABLE）；同一台机 `doubao mcp
-      // register` 也回 START_FAILED。这是豆包侧 MCP helper 故障，不是行形状；
-      // 失败发生在会话就绪前，用户什么也看不到——把它翻译成人话 + 三条出路。
-      const msg = String(err?.message ?? "");
-      if (/MCP server startup failed/i.test(msg)) {
-        const names = packMcpRows.map((r) => r?.name).filter(Boolean).join("、") || "(无)";
-        const hint = tmsgT(
-          "ACP_MCP_START_FAILED: harness={0} 的 ACP agent 起不来随 session/new 附带的 MCP 服务器（{1}）——{2}。豆包侧 MCP helper 不可用（本机 `doubao mcp register` 同为 START_FAILED）时，任何 stdio 行都会让 session/new 整单失败。出路：改用 --harness claude / --harness codex-acp（不依赖豆包 helper）；或设置 FACET_MCP_OBLIGATIONS=0 关掉平台义务 MCP 行；或修好豆包 CLI 的 MCP helper 后重试。",
-          [acpHarness, names, msg],
-        );
-        throw Object.assign(new Error(hint), { code: "ACP_MCP_START_FAILED", cause: err });
-      }
+      const hint = acpMcpStartFailureHint(err, { harness: acpHarness, rows: packMcpRows });
+      if (hint) throw Object.assign(new Error(hint), { code: "ACP_MCP_START_FAILED", cause: err });
       throw err;
     }
     if (!opened) throw new Error(acpAgentMissingMessage(acpHarness));
@@ -7056,11 +7063,17 @@ async function chatRun(opts) {
       try {
         result = await session.turn(acp ? promptForHarness(String(opts.prompt), capability?.systemPrompt, acpHarness) : String(opts.prompt));
       } catch (err) {
+        // ACP handshake (session/new) is lazy — it happens inside the first
+        // turn, so the doubao MCP-helper failure lands HERE, not in
+        // openAcpSession. Translate before the envelope so --json carries
+        // error.code=ACP_MCP_START_FAILED too.
+        const acpHint = acp ? acpMcpStartFailureHint(err, { harness: acpHarness, rows: packMcpRows }) : null;
+        const finalErr = acpHint ? Object.assign(new Error(acpHint), { code: "ACP_MCP_START_FAILED", cause: err }) : err;
         // `--json` contract: still exactly one machine-readable line when the
         // turn fails, then the exception propagates unchanged so the exit code
         // stays non-zero. Success shape below is untouched.
-        if (opts.json) console.log(JSON.stringify(turnFailureEnvelope(err)));
-        throw err;
+        if (opts.json) console.log(JSON.stringify(turnFailureEnvelope(finalErr)));
+        throw finalErr;
       }
       const elapsed = Date.now() - started;
       const packTag = capability ? ` · pack ${capability.pack.id}/${capability.agent.id}` : "";
@@ -7102,7 +7115,13 @@ async function chatRun(opts) {
         }
         if (!line) continue;
         if (line === "/exit" || line === "/quit") break;
-        const result = await session.turn(acp ? promptForHarness(line, capability?.systemPrompt, acpHarness) : line);
+        let result;
+        try {
+          result = await session.turn(acp ? promptForHarness(line, capability?.systemPrompt, acpHarness) : line);
+        } catch (err) {
+          const acpHint = acp ? acpMcpStartFailureHint(err, { harness: acpHarness, rows: packMcpRows }) : null;
+          throw acpHint ? Object.assign(new Error(acpHint), { code: "ACP_MCP_START_FAILED", cause: err }) : err;
+        }
         say.log(`facet › ${result.text}\n`);
       }
     } finally {
