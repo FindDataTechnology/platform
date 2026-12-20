@@ -1,0 +1,1 @@
+{"level":50,"reason":"巡检#32 立项：上游 504/ENV_INFRA_ERROR 时卡 settle interrupted→ready 立刻被重领，18 槽每 ~10min 空烧一轮（12:16–13:43 已 30 次 interrupted、0 交付）→ 补 env-infra 冷却闸","at":1797745595300}

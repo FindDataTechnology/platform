@@ -1,0 +1,41 @@
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-env-infra-cooldown
+    harness: doubao
+    files:
+      - scripts/tide-run-backlog.mjs
+      - scripts/test-env-infra-cooldown.mjs
+    acceptance:
+      - id: env-infra-cooldown-unit
+        kind: command-succeeds
+        command: env -u TIDE_PG_HOST -u TIDE_PG_PORT -u TIDE_PG_DATABASE -u TIDE_PG_USER bash -c 'node --test scripts/test-env-infra-cooldown.mjs'
+        note: |
+          改前必红（tide-run-backlog.mjs 尚无 envInfraCooldownMs / noteEnvInfraCooldown / clearEnvInfraCooldown 导出）。
+          改后绿：临时 TIDE_ENV_INFRA_COOLDOWN_FILE 下断言
+          (a) 无文件 → envInfraCooldownMs()===0；
+          (b) 连续 note 5 次（注入固定 now）→ 冷却 60000/120000/240000/480000/480000 ms，envInfraCooldownMs(now+1) 为 59999/…；
+          (c) envInfraCooldownMs(until+1)===0（到期失效）；
+          (d) clearEnvInfraCooldown() 后 streak 归零，下一次 note 回 60000 ms。
+      - id: backlog-script-syntax
+        kind: command-succeeds
+        command: env -u TIDE_PG_HOST -u TIDE_PG_PORT -u TIDE_PG_DATABASE -u TIDE_PG_USER bash -c 'node --check scripts/tide-run-backlog.mjs'
+        note: "run-backlog 语法可解析。"
+      - id: env-infra-gate-wired
+        kind: command-succeeds
+        command: env -u TIDE_PG_HOST -u TIDE_PG_PORT -u TIDE_PG_DATABASE -u TIDE_PG_USER bash -c 'grep -q "env_infra_cooldown" scripts/tide-run-backlog.mjs && node -e "import(\"./scripts/tide-run-backlog.mjs\").then(m=>{for(const k of [\"envInfraCooldownMs\",\"noteEnvInfraCooldown\",\"clearEnvInfraCooldown\"]) if(typeof m[k]!==\"function\"){console.error(\"missing\",k);process.exit(1)} console.log(\"ok\")})"'
+        note: "admit 前冷却闸以 env_infra_cooldown 具名拒绝（grep 可见），且三个导出函数存在、import 可加载。"
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-env-infra-cooldown
+    needs: ["1.1"]
+    files: []
+    cls: codeable
+    acceptance:
+      - id: strict-and-fixture-test
+        kind: command-succeeds
+        command: env -u TIDE_PG_HOST -u TIDE_PG_PORT -u TIDE_PG_DATABASE -u TIDE_PG_USER bash -c 'openspec validate tide-env-infra-cooldown --strict && node --test scripts/test-env-infra-cooldown.mjs && node --check scripts/tide-run-backlog.mjs'
+        note: "strict 过 + 回归测试全绿 + 语法通过；把 pass/fail 计数贴进证据。"

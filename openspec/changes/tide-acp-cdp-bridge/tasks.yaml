@@ -1,0 +1,42 @@
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-acp-cdp-bridge
+    harness: doubao
+    files:
+      - scripts/acp-cdp-bridge.mjs
+      - scripts/test-acp-cdp-bridge.mjs
+    acceptance:
+      - id: acp-cdp-bridge-unit
+        kind: command-succeeds
+        command: env -u TIDE_PG_HOST -u TIDE_PG_PORT -u TIDE_PG_DATABASE -u TIDE_PG_USER bash -c 'TIDE_ACP_CDP_TRANSPORT=fake node --test scripts/test-acp-cdp-bridge.mjs'
+        note: |
+          改前必红（scripts/acp-cdp-bridge.mjs、scripts/test-acp-cdp-bridge.mjs 尚不存在）。
+          改后绿：TIDE_ACP_CDP_TRANSPORT=fake 起桥子进程，逐行 JSON-RPC 断言
+          (a) initialize 回 protocolVersion=1 且 agentCapabilities.loadSession===false；
+          (b) session/new 回非空 sessionId；
+          (c) session/prompt 收到 ≥1 条 session/update{update.sessionUpdate:"agent_message_chunk", update.content.text} 拼接等于 TIDE_ACP_CDP_FAKE_REPLY，且 stopReason==="end_turn"；
+          (d) 未知方法回 error.code===-32601；
+          (e) session/cancel 后该 prompt 回 stopReason==="cancelled"。
+      - id: acp-cdp-bridge-syntax
+        kind: command-succeeds
+        command: env -u TIDE_PG_HOST -u TIDE_PG_PORT -u TIDE_PG_DATABASE -u TIDE_PG_USER bash -c 'node --check scripts/acp-cdp-bridge.mjs && node --check scripts/test-acp-cdp-bridge.mjs'
+        note: "两个脚本语法可解析。"
+      - id: acp-cdp-bridge-declares
+        kind: command-succeeds
+        command: env -u TIDE_PG_HOST -u TIDE_PG_PORT -u TIDE_PG_DATABASE -u TIDE_PG_USER bash -c 'grep -q "loadSession" scripts/acp-cdp-bridge.mjs && grep -q "agent_message_chunk" scripts/acp-cdp-bridge.mjs && grep -q "session/set_config_option" scripts/acp-cdp-bridge.mjs && grep -q "session/cancel" scripts/acp-cdp-bridge.mjs && grep -q "TIDE_ACP_CDP_TRANSPORT" scripts/acp-cdp-bridge.mjs'
+        note: "ACP 方法面（initialize/loadSession、agent_message_chunk、set_config_option、cancel）与 fake transport 旋钮都在实现里。"
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-acp-cdp-bridge
+    needs: ["1.1"]
+    files: []
+    cls: codeable
+    acceptance:
+      - id: strict-and-fixture-test
+        kind: command-succeeds
+        command: env -u TIDE_PG_HOST -u TIDE_PG_PORT -u TIDE_PG_DATABASE -u TIDE_PG_USER bash -c 'openspec validate tide-acp-cdp-bridge --strict && TIDE_ACP_CDP_TRANSPORT=fake node --test scripts/test-acp-cdp-bridge.mjs && node --check scripts/acp-cdp-bridge.mjs'
+        note: "strict 过 + fake transport 单测全绿 + 语法通过；把 pass/fail 计数贴进证据。"
