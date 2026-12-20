@@ -1578,7 +1578,10 @@ async function main(rawArgv) {
     // verify" that only means "could not read".
     const gateDetails = new Map();
     let gateReadError = null;
-    for (const t of tasks.filter((x) => (x.kind ?? "implement") === "implement")) {
+    // combined 判官卡（--review-verify，kind=review）也是 verify 段的证据源
+    // （mergeGateFor 的 combined-judge-card 通道）——2026-12-21 实测只预读
+    // implement 卡导致该通道永远落空，所有 combined change 的 verify 段永远缺。
+    for (const t of tasks.filter((x) => (x.kind ?? "implement") === "implement" || String(x.taskId ?? "").endsWith("--review-verify"))) {
       try {
         // 只读 gate/requeue 两类（`latestGateEvent` 的语义边界，见其注释：走到
         // requeue 即止）。2026-12-19 实测：SELECT * 全读一个 merge 卡的轨迹是
