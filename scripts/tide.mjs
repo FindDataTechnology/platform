@@ -853,6 +853,30 @@ export function collectAcrossWaves(ledger, changeId) {
 }
 
 /**
+ * Stable JSON for admission-detail comparison (2026-12-20): the ledger moved to
+ * PostgreSQL, whose `jsonb` reorders object keys on read (length/lexical), so
+ * the write-on-change guard's raw JSON.stringify compared differently ordered
+ * keys and appended an identical `task.merge_admission` on every drive tick
+ * (measured 34,900 rows / 48h). Sort keys recursively; ignore `waveId` because
+ * provenance is not part of the judgment.
+ */
+export function canonicalAdmissionJson(value) {
+  if (Array.isArray(value)) return `[${value.map(canonicalAdmissionJson).join(",")}]`;
+  if (value && typeof value === "object") {
+    const keys = Object.keys(value).filter((k) => value[k] !== undefined).sort();
+    return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalAdmissionJson(value[k])}`).join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
+
+export function sameAdmissionDetail(prev, detail) {
+  if (!prev || !detail) return false;
+  const { waveId: _prevWave, ...p } = prev;
+  const { waveId: _nextWave, ...d } = detail;
+  return canonicalAdmissionJson(p) === canonicalAdmissionJson(d);
+}
+
+/**
  * `mergeGateFor`'s answer, narrowed to the contract `--json` promises:
  * `{ok, changeId, missing[], evidence, envGatedPending[]}` — and nothing else,
  * so a consumer can rely on the key set (spec tide-merge-admission-cli).
@@ -1553,7 +1577,7 @@ async function main(rawArgv) {
         const detail = { ...(payload?.detail ?? {}), waveId: found.waveId };
         if (kind === "task.merge_admission") {
           const prev = newestAdmission(taskId);
-          if (prev && JSON.stringify({ ...prev, waveId: undefined }) === JSON.stringify({ ...detail, waveId: undefined })) return;
+          if (sameAdmissionDetail(prev, detail)) return;
         }
         ledger.recordTaskEvent(taskId, kind, { ...payload, detail });
       } catch (err) {
