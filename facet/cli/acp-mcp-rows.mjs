@@ -8,10 +8,13 @@
 // assembled rows and decides *how* a given harness can receive them.
 //
 //   http   claude / acp      — the adapter accepts `type:"http"` rows; unchanged.
-//   stdio  doubao            — stdio-only ACP: each row is bridged through
-//                              `npx -y supergateway --streamableHttp <url>`
-//                              ([--oauth2Bearer <token>]), same name/url as the
-//                              http row it came from.
+//   stdio  doubao            — stdio-only ACP: each http row is bridged to stdio
+//                              by our own `http-mcp-stdio-bridge.mjs` run with an
+//                              absolute node path + absolute script path (same
+//                              name/url/headers as the http row it came from).
+//                              (2026-12-21 真机：doubao 的 ACP helper 清空子进程
+//                              env —— 旧 `npx -y supergateway` 桥 28ms 挂、补
+//                              PATH/HOME 又冷下载超时；本地脚本桥 0.3s 起。)
 //   none                     — zero rows reached us (nothing declared, or every
 //                              declaration was skipped upstream).
 //   unavailable              — rows exist but cannot be sent faithfully: no
@@ -56,40 +59,46 @@ export function harnessMcpTransport(harness) {
   return "unknown";
 }
 
-// The bridge must be an executable the caller found AND an absolute path: the
-// ACP SDK's row schema requires `command` to be absolute (`zAbsolutePath`), so
-// a bare "npx" is refused here rather than sent and rejected on the wire.
+// The bridge must be an executable the caller found AND absolute paths for both
+// the runtime (`command`, absolute node) and the bridge script (`script`): the
+// ACP SDK's row schema requires `command` to be absolute (`zAbsolutePath`) and
+// doubao's stdio helper spawns with EXACTLY the row env, so a bare `npx` or a
+// relative script path would be refused on the wire.
 function bridgeCommand(bridge) {
   if (!bridge || bridge.available !== true) return { ok: false, reason: "no-bridge-command" };
   const command = typeof bridge.command === "string" ? bridge.command.trim() : "";
   if (!command) return { ok: false, reason: "no-bridge-command" };
   if (!path.isAbsolute(command)) return { ok: false, reason: "bridge-not-absolute" };
-  return { ok: true, command };
+  const script = typeof bridge.script === "string" ? bridge.script.trim() : "";
+  if (!script || !path.isAbsolute(script)) return { ok: false, reason: "no-bridge-script" };
+  return { ok: true, command, script };
 }
 
-// Pull the bearer token back out of the row's own headers. Absent (or a
-// non-Bearer scheme) yields "" — the row is still bridged, just unauthenticated.
-function bearerToken(row) {
+// Row headers as `--header "Name: Value"` argv pairs. Forwarding every header
+// (not just Bearer Authorization) keeps parity with the http row: whatever the
+// upstream assembler put on the row is what the bridge sends on the wire.
+function headerArgs(row) {
   const headers = Array.isArray(row?.headers) ? row.headers : [];
+  const args = [];
   for (const header of headers) {
-    if (!header || String(header.name ?? "").toLowerCase() !== "authorization") continue;
-    const match = /^Bearer\s+(\S+)\s*$/i.exec(String(header.value ?? ""));
-    if (match) return match[1];
+    if (!header || !trimmedName(header.name)) continue;
+    if (typeof header.value !== "string") continue;
+    args.push("--header", `${trimmedName(header.name)}: ${header.value}`);
   }
-  return "";
+  return args;
 }
 
-function stdioRowFor(row, command) {
+function stdioRowFor(row, bridge) {
   const name = String(row?.name ?? "").trim();
   const url = typeof row?.url === "string" ? row.url.trim() : "";
   if (!name || !url) return null; // never emit a row we cannot point somewhere
-  const args = ["-y", "supergateway", "--streamableHttp", url];
-  const token = bearerToken(row);
-  if (token) args.push("--oauth2Bearer", token);
+  const args = [bridge.script, "--url", url, ...headerArgs(row)];
   // env 是 doubao ACP schema 的必填字段（2026-12-18 实测：缺 env → session/new
   // -32602 "Invalid params"，且 http 行被明确拒绝 "Only stdio MCP servers are
-  // supported"）。空数组 = 继承进程环境，正是我们要的。
-  return { type: "stdio", name, command, args, env: [] };
+  // supported"）。空数组即可：node 与脚本都是绝对路径，桥本身不需要环境变量
+  // （头走 argv）。doubao helper 会把子进程 env 置为这里声明的列表，所以千万别
+  // 改回依赖继承 PATH 的命令（如裸 npx）。
+  return { type: "stdio", name, command: bridge.command, args, env: [] };
 }
 
 function noneResult(declared) {
@@ -147,7 +156,7 @@ export function mcpRowsForHarness({ harness, rows, stdioRows, bridge, declared }
     if (!resolved.ok) return { mode: "unavailable", rows: [], unresolved: 0, reason: resolved.reason };
     const bridged = [];
     for (const row of list) {
-      const mapped = stdioRowFor(row, resolved.command);
+      const mapped = stdioRowFor(row, resolved);
       if (mapped) bridged.push(mapped);
     }
     // A row that cannot yield a valid stdio row (no name, no url) is dropped

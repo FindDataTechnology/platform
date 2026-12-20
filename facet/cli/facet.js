@@ -6209,7 +6209,7 @@ async function materializePackTurn({ work, pack, agent, persona, skills, mcpServ
 // surface cannot back up.
 function packMcpWiringStatement({ mcpMode, mcpUnresolved = 0, mcpReason = null, declared = 0 }) {
   if (mcpMode === "http") return "已接入本次 ACP 会话（http；见 session/new mcpServers）";
-  if (mcpMode === "stdio") return "已接入本次 ACP 会话（stdio 桥：supergateway；见 session/new mcpServers）";
+  if (mcpMode === "stdio") return "已接入本次 ACP 会话（stdio 桥：http-mcp-stdio-bridge；见 session/new mcpServers）";
   if (mcpMode === "none") {
     return `未接入：声明的 MCP 无可用端点（已跳过 ${mcpUnresolved || declared} 个，不猜 URL）`;
   }
@@ -6410,7 +6410,7 @@ function printPackBanner(capability, { command, identity = true, log = console.l
     const where = mcpMode === "http"
       ? "——已接入本次 ACP 会话（http；session/new mcpServers）"
       : mcpMode === "stdio"
-        ? "——已接入本次 ACP 会话（stdio 桥：supergateway）"
+        ? "——已接入本次 ACP 会话（stdio 桥：http-mcp-stdio-bridge）"
         : mcpMode === "none"
           ? `——未接入：声明了 ${mcpServers.length} 个，无可解析端点（已跳过 ${mcpUnresolved || mcpServers.length} 个，不猜 URL）`
           : mcpMode === "unavailable"
@@ -6639,21 +6639,27 @@ export function acpPackMcpServers(mcpServers, key) {
   return rows;
 }
 
-// D2 (add-doubao-mcp-parity): the stdio bridge is `npx -y supergateway
-// --streamableHttp <url>`. Availability is only "is there an ABSOLUTE npx to
-// spawn" — never a network probe: the first `npx -y` pulls the package at run
-// time, and a failure there is an honest connection error / 401, not a claim
-// that MCP works. `FACET_NPX_BIN` overrides the lookup (offline hosts, tests);
-// the ACP SDK requires `command` to be absolute (`zAbsolutePath`), so a bare
-// name would be rejected on the wire — better to refuse before session/new.
+// D2 (add-doubao-mcp-parity，2026-12-21 真机修正): the stdio bridge is OUR local
+// script — `node <abs http-mcp-stdio-bridge.mjs> --url <url> --header …` — not
+// `npx -y supergateway`: doubao 2.39.2's ACP stdio helper spawns children with
+// EXACTLY the row's env (env:[] → no PATH → npx died in 28ms; adding PATH/HOME
+// got past that but cold-downloaded supergateway and hit mcp_start_timeout).
+// Availability = absolute node (`process.execPath`) + the script exists beside
+// the CLI source or its dist bundle; `FACET_MCP_BRIDGE_SCRIPT` overrides the
+// lookup (tests / non-standard layouts). Never a network probe.
 export function probeMcpBridge(env = process.env) {
-  const explicit = nonEmpty(env?.FACET_NPX_BIN);
+  const command = process.execPath;
+  if (!command || !path.isAbsolute(command)) return { available: false, command: null };
+  const explicit = nonEmpty(env?.FACET_MCP_BRIDGE_SCRIPT);
   if (explicit) {
     const abs = path.resolve(explicit);
-    return existsSync(abs) ? { available: true, command: abs } : { available: false, command: null };
+    return existsSync(abs) ? { available: true, command, script: abs } : { available: false, command: null };
   }
-  const hit = findOnPath("npx");
-  return hit ? { available: true, command: hit } : { available: false, command: null };
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  for (const candidate of [path.join(here, "http-mcp-stdio-bridge.mjs"), path.resolve(here, "..", "http-mcp-stdio-bridge.mjs")]) {
+    if (existsSync(candidate)) return { available: true, command, script: candidate };
+  }
+  return { available: false, command: null };
 }
 
 // The ONE MCP plan per turn (D3b): `acpPackMcpServers` stays the only endpoint
@@ -6700,7 +6706,7 @@ const ACP_HONORS_META_SYSTEM_PROMPT = new Set(["claude", "acp"]);
 // (`HTTP_MCP_HARNESSES` / `STDIO_MCP_HARNESSES`): claude's adapter takes
 // type:"http" rows (Claude Code >= 2.1.328; verified 2.1.337), doubao's ACP is
 // stdio-only (rejects type:"http", verified 2026-12-10) and is bridged through
-// supergateway instead of being skipped (add-doubao-mcp-parity D1).
+// supergateway → 本地 http-mcp-stdio-bridge script instead of being skipped (add-doubao-mcp-parity D1).
 function promptForHarness(prompt, systemPrompt, harness) {
   if (!systemPrompt || ACP_HONORS_META_SYSTEM_PROMPT.has(harness)) return prompt;
   return `${systemPrompt}\n\n---\n\n${prompt}`;
@@ -7013,7 +7019,7 @@ async function chatRun(opts) {
   // token are NOT failures: the session opens and 401s honestly.
   if (mcpPlan?.mode === "unavailable") {
     throw new Error(tmsgT(
-      "ACP_STDIO_MCP_UNAVAILABLE: harness={0} declared={1} reason={2}——会话未起。建议：改用 --harness claude（同一批 MCP 走 http 行）；或装好 npx/supergateway（npx -y supergateway）后重试，FACET_NPX_BIN 可指定 npx 的绝对路径。",
+      "ACP_STDIO_MCP_UNAVAILABLE: harness={0} declared={1} reason={2}——会话未起。建议：改用 --harness claude（同一批 MCP 走 http 行）；或确认 http-mcp-stdio-bridge.mjs 在 facet 包目录下（FACET_MCP_BRIDGE_SCRIPT 可指定绝对路径）后重试。",
       [acpHarness, String(mcpPlan.declared ?? 0), String(mcpPlan.reason ?? "unavailable")],
     ));
   }
@@ -7025,8 +7031,8 @@ async function chatRun(opts) {
   if (acp) {
     const wantSession = resolveChatSessionId(work, opts.resume);
     // Pack MCP rows come from the ONE plan computed above: verbatim
-    // `acpPackMcpServers` rows for http harnesses, supergateway-bridged stdio
-    // rows for doubao, [] when nothing resolved upstream (D3: never guess).
+    // `acpPackMcpServers` rows for http harnesses, http-mcp-stdio-bridge rows
+    // for doubao, [] when nothing resolved upstream (D3: never guess).
     packMcpRows = mcpPlan?.rows ?? [];
     if (mcpPlan && mcpPlan.mode !== "http" && mcpPlan.mode !== "stdio" && capability?.mcpServers?.length) {
       console.log(tmsgT("  · MCP 未接入（{0}）：声明的 {1} 个里没有可发送的行——persona/技能仍生效", [mcpPlan.mode === "none" ? `已跳过 ${mcpPlan.unresolved} 个无端点条目` : mcpPlan.reason ?? mcpPlan.mode, String(capability.mcpServers.length)]));
