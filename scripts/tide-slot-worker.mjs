@@ -153,6 +153,34 @@ function runLane(entry) {
     }
     try { execFileSync("ln", ["-sfn", path.join(REPO, "node_modules"), path.join(wt, "node_modules")], { stdio: "ignore" }); } catch { /* 非致命 */ }
   }
+  // PULL 模式此前从不更新已存在的 worktree：树落后 origin/main 几百提交，
+  // lane 一直跑旧代码（旧测试写生产库、旧调度死循环永远修不掉）。每次起 lane
+  // 前把 origin/main 合进树；runtime 文件先 stash，非 runtime 脏树不冒险 merge。
+  try {
+    const RUNTIME_TRACKED = [".facet-acp-sessions.json"];
+    const dirtyRuntime = RUNTIME_TRACKED.filter((f) => {
+      try { execFileSync("git", ["-C", wt, "diff", "--quiet", "--", f], { stdio: "ignore", timeout: 10_000 }); return false; } catch { return true; }
+    });
+    if (dirtyRuntime.length) {
+      try { execFileSync("git", ["-C", wt, "stash", "push", "-q", "-m", "lane-runtime-files", "--", ...dirtyRuntime], { stdio: "ignore", timeout: 30_000 }); } catch { /* best effort */ }
+    }
+    let dirty = "";
+    try { dirty = execFileSync("git", ["-C", wt, "status", "--porcelain", "--untracked-files=no"], { encoding: "utf8", timeout: 15_000 }).trim(); } catch { /* ignore */ }
+    if (dirty) {
+      console.log(`[slot ${SLOT_ID}] ⚠ 树 ${wt} 有未提交改动，跳过合并 origin/main（可能跑旧代码）`);
+    } else {
+      try {
+        execFileSync("git", ["-C", wt, "merge", "origin/main", "--no-edit", "-q"], { stdio: "ignore", timeout: 120_000 });
+      } catch {
+        try { execFileSync("git", ["-C", wt, "merge", "--abort"], { stdio: "ignore", timeout: 30_000 }); } catch { /* not in merge */ }
+        let behind = "?";
+        try { behind = execFileSync("git", ["-C", wt, "rev-list", "--count", "HEAD..origin/main"], { encoding: "utf8", timeout: 30_000 }).trim(); } catch { /* ignore */ }
+        console.log(`[slot ${SLOT_ID}] ⚠ 树 ${wt} 未能合并 origin/main（behind ${behind}）——本轮可能跑旧代码`);
+      }
+    }
+  } catch (e) {
+    console.log(`[slot ${SLOT_ID}] ⚠ worktree sync failed: ${String(e?.message ?? e).slice(0, 140)}`);
+  }
   const args = [path.join(REPO, "scripts", "tide-run-backlog.mjs"), "--changes", entry.changeId];
   // rework 用普通 lane 重跑（force-redo 列表带上）；steward 是唯一需要 --role 的轮。
   if (entry.mode === "steward") args.push("--role", "steward");

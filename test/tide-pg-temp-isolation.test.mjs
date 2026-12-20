@@ -11,7 +11,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import Database from "better-sqlite3";
-import { isProductionDefaultLedgerFile, isTemporaryLedgerPath } from "../lib/tide-pg-url.js";
+import { isProductionDefaultLedgerFile, isTemporaryLedgerPath, pgUrl } from "../lib/tide-pg-url.js";
 import { dispatchPlanPath } from "../facet/dispatch-plane.js";
 
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
@@ -90,4 +90,10 @@ test("dispatchPlanPath: TIDE_DB=temp 的测试不得写生产 pull-plan.json", (
   } finally {
     cleanup();
   }
+});
+
+test("pgUrl: node --test 子进程默认不连生产 PG（除非显式 TIDE_ALLOW_PG_IN_TESTS=1）", () => {
+  const env = { NODE_TEST_CONTEXT: "child-v8", TIDE_PG_HOST: "127.0.0.1", TIDE_PG_PORT: "1", TIDE_PG_DATABASE: "tide" };
+  assert.equal(pgUrl(env), null);
+  assert.match(pgUrl({ ...env, TIDE_ALLOW_PG_IN_TESTS: "1" }), /^postgresql:\/\/127\.0\.0\.1:1\/tide$/);
 });

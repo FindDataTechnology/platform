@@ -2,6 +2,7 @@
 // 对拍 planRound 的每条 skip/launch 规则，正负例各一。
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 const { planRound } = await import("./tide-drive.mjs");
 
 test("已归档 change 绝不出现在计划里（正例：bel 形态）", () => {
@@ -655,4 +656,10 @@ test("planBuildableOf: 没有 openspec/changes/<id> 目录的幽灵 change 被�
   } finally {
     fs.rmSync(repo, { recursive: true, force: true });
   }
+});
+
+test("pull slot worker 起 lane 前必须合并 origin/main（不得跑钉死旧代码的 worktree）", () => {
+  const slot = fs.readFileSync(new URL("./tide-slot-worker.mjs", import.meta.url), "utf8");
+  assert.match(slot, /"merge", "origin\/main", "--no-edit", "-q"/, "复用 worktree 前必须 merge origin/main");
+  assert.match(slot, /RUNTIME_TRACKED = \["\.facet-acp-sessions\.json"\]/, "运行时脏文件需先 stash");
 });
