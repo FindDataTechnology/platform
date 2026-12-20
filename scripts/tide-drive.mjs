@@ -2535,6 +2535,19 @@ export async function main() {
       }
     }
   }
+  // 2026-12-20 #42：task_events 只有 (task_id,id) btree 且库默认 collation 下
+  // LIKE 前缀用不上索引；循环里每个候选 change 都做一次 LIKE 会全表扫 196MB
+  // task_events（实测单条 10s+，跑满 420s 也写不出 pull-plan → 18 槽空转）。
+  // forced_redo 审计行很少，整表按 kind 取一次到内存，再按前缀判断。
+  let forcedRedoTaskIds = null;
+  const forcedRedoTaskIdsOf = () => {
+    if (forcedRedoTaskIds == null) {
+      try {
+        forcedRedoTaskIds = sql("SELECT task_id FROM task_events WHERE task_id >= 'bl-' AND task_id < 'bm' AND kind='task.forced_redo'").map((r) => String(r).split("|")[0]);
+      } catch { forcedRedoTaskIds = []; }
+    }
+    return forcedRedoTaskIds;
+  };
   for (const c of changes) {
     if (c.mergeSettledByRegate) c.admitOk = false; // merge card gone → planRound skips naturally
   }
@@ -2568,10 +2581,8 @@ export async function main() {
         // A change with zero audited force_redo rows gets one rework first.
         reworkAttempted: (() => {
           try {
-            const n = sql(
-              `SELECT COUNT(*) FROM task_events WHERE kind='task.forced_redo' AND task_id LIKE 'bl-${c.changeId.replace(/'/g, "''")}--%'`,
-            )[0];
-            return Number(n) > 0;
+            const prefix = `bl-${c.changeId}--`;
+            return forcedRedoTaskIdsOf().some((t) => t.startsWith(prefix));
           } catch { return false; }
         })(),
       };
