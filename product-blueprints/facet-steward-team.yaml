@@ -35,8 +35,8 @@
 # 注册状态：domain 名 facet-steward-team 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 只引用既有 id）。
 schema: product-blueprint/v1
-version: 1
-updated: 2026-12-19
+version: 2
+updated: 2026-12-21
 
 vision: >-
   facet 给每位用户自带一支「主理人团队」：用户的管家团、秘书团与智囊团，也是系统里
@@ -279,7 +279,34 @@ user_stories:
         when: 主理人团队面对该域请求
         then: 未配置域回落 advise（只给建议、无执行额度）；act-notify 在授权范围内执行并即时通报；越权动作被拒并记审计
 
+  - id: us-steward-cross-machine-dispatch
+    title: 别台机器上的 facet 能直接调度本机的主理人团队
+    as_a: r-owner
+    i_want: 在另一台机器上用 facet 把这个团队的任务派给跑在本机的主理人岗位，拿到真答案
+    so_that: 团队不是只能在同一台机器里自娱自乐——本机就是它的运行地，facet 是它的调度方
+    status: ready
+    roles: [r-owner, r-steward-team]
+    domains: [yizuo-platform]
+    links:
+      changes: [facet-steward-team]
+    acceptance:
+      - id: A1
+        given: 本机以 HOST=0.0.0.0 跑着平台，主理人团队已实化并发布团队卡（接收岗=主理人）
+        when: 另一台机器上的 facet 执行 `facet run --pack <包> --role steward --endpoint http://<本机IP>:<port>/api/teams/<handle>/a2a --a2a-token <团队密钥>`
+        then: facet 走 a2a 路径并拿到主理人岗位的真实回答（实测：本机 192.168.1.2:4899，返回 200 + 真文本），不静默改跑本地会话
+      - id: A2
+        given: 接收岗是本机的 persona 岗位（不是 a2a 远端岗）
+        when: 团队门收到调用
+        then: 由本机运行时跑这一轮（persona 组合在独立会话上，不动主人的当前会话），结果回流给调用方并记一行 turn；无凭据仍 401、未声明接收岗仍 409，且这类拒绝只回错误、不打挂进程
+      - id: A3
+        given: 调用方与团队不在同一台机器
+        when: 平台只监听 localhost 或未配置团队密钥
+        then: 如实失败（连接不通 / 401），不假装成功；部署清单须写明 HOST 与 TEAM_A2A_TOKEN 两项前提
+
 history:
   - version: 1
     date: 2026-12-19
     note: 首版：用户 2026-12-19 需求（facet 新智能体团队「主理人团队」——用户自带的第一个团队 / 管家团 / 秘书团 / 智囊团：发现并安装已有智能体团队、了解团队信息、统筹工作计划、给建议、告知系统任务、作为个人数字分身大脑；三层交互全包；官方 starter 种子）；7 条故事全部挂 change facet-steward-team。
+  - version: 2
+    date: 2026-12-21
+    note: 增 us-steward-cross-machine-dispatch（facet 跨机器调度本机岗位）：团队门的接收岗从「必须是 a2a 远端岗」扩到「a2a 或本机 persona 岗」，persona 接收由本机运行时跑真一轮（抽 server/fleet-post-turn.js，复用 gateway/sync-turn 那条已有能力）；补调用方身份（TEAM_A2A_TOKEN 共享密钥适配器）与「派发拒绝不再打死进程」两处硬化；实测 facet --endpoint 走 a2a 拿到真答案。

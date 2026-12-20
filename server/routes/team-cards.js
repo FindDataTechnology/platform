@@ -141,6 +141,13 @@ export function registerTeamCardRoutes(ctx) {
   if (typeof ctx.teamDispatch === "function") {
     const identityFor = () =>
       createPlatformCallerIdentity({
+        // Cross-machine calls (another machine's `facet`, a scheduler) carry the
+        // owner-issued `TEAM_A2A_TOKEN` as a Bearer. Registered only when that
+        // secret is configured; unset = session-only, as before. The subject is
+        // the cell owner because the secret IS the owner's own credential — the
+        // `shared-secret` adapter never claims a request that does not carry it.
+        sharedSecret: ctx.TEAM_A2A_TOKEN || "",
+        subject: ctx.cellUserEmail || "owner@local",
         resolveSession: ({ headers }) => {
           const auth = headers?.authorization;
           if (typeof auth === "string" && auth.startsWith("Bearer ") && typeof ctx.appAuth?.sessionEligibleToken === "function") {

@@ -1,0 +1,54 @@
+// 跨机器调用团队 a2a 面的身份：owner 发的共享密钥（TEAM_A2A_TOKEN）。
+//
+// 红绿对照：把 sharedSecret 传空（等价改前的 session-only），第 1 例立刻红——
+// 带正确 Bearer 的远程调用会被判 unauthorized，这正是「另一台机器的 facet 调不动
+// 本机岗位」的原始症状。第 3 例守的是红线：没有凭据时**不得**回落到团队主人。
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { createPlatformCallerIdentity, sharedSecretAdapter } from "../server/caller-identity.js";
+
+// 明文不是密钥：只用来验证「同一个串认成主人、不同串不认领」。
+const SECRET = "not-a-real-secret-just-a-test-string"; // gitleaks:allow
+
+function identity({ secret = SECRET, session = null } = {}) {
+  return createPlatformCallerIdentity({
+    sharedSecret: secret,
+    subject: "owner@local",
+    resolveSession: () => session,
+  });
+}
+
+test("带正确共享密钥的远程调用被认成 owner", async () => {
+  const out = await identity().resolve({ headers: { authorization: `Bearer ${SECRET}` } });
+  assert.equal(out.ok, true);
+  assert.equal(out.caller.subject, "owner@local");
+  assert.equal(out.adapter, "shared-secret");
+});
+
+test("密钥不对则不被认领，最终仍诚实 unauthorized", async () => {
+  const out = await identity().resolve({ headers: { authorization: "Bearer wrong-secret" } });
+  assert.equal(out.ok, false);
+  assert.equal(out.code, "unauthorized");
+});
+
+test("没有任何凭据时不回落成团队主人（红线）", async () => {
+  const out = await identity().resolve({ headers: {} });
+  assert.equal(out.ok, false);
+  assert.equal(out.code, "unauthorized");
+});
+
+test("未配置共享密钥时不注册该适配器（行为与改前一致）", async () => {
+  const reg = identity({ secret: "" });
+  assert.deepEqual(reg.ids, ["platform-session"]);
+  assert.equal(sharedSecretAdapter({ secret: "  ", subject: "owner@local" }), null);
+});
+
+test("真会话 Bearer 仍走会话适配器，不被共享密钥挡掉", async () => {
+  const out = await identity({ session: { email: "bruce@finddata.tech", groups: ["ops"] } }).resolve({
+    headers: { authorization: "Bearer session-token-abc" },
+  });
+  assert.equal(out.ok, true);
+  assert.equal(out.adapter, "platform-session");
+  assert.equal(out.caller.subject, "bruce@finddata.tech");
+});

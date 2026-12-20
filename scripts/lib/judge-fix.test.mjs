@@ -203,7 +203,14 @@ test("renderJudgeFixFiles：产出的 story_exempt_reason 过 isLegalStoryExempt
   assert.equal(legacyGate.code, "story_exemption_invalid");
 });
 
-test("A2：现存判官派生 change 的 proposal 豁免理由都过派发闸（在途件；已归档只查存在）", async () => {
+test("A2：现存判官派生 change 的 proposal 豁免理由都过派发闸（在途件；已归档只查存在）", async (t) => {
+  // workspace-only: needs openspec/changes/ —— make-public-snapshot 整树剪掉
+  // openspec/changes/（携带 live-ops 证据：IP、构建号），公开仓 CI 里这条验收
+  // 结构性不可满足；无该目录 = 不在工作区，跳过而不是判红。
+  if (!fs.existsSync(path.join(REPO_ROOT, "openspec/changes"))) {
+    t.skip("no openspec/changes/ (public snapshot) — workspace-only acceptance");
+    return;
+  }
   const { isLegalStoryExemptReason, storyExemptionDispatchGate } = await import("../tide-run-backlog.mjs");
   const ids = [
     "fix-ci-ci-20261219",

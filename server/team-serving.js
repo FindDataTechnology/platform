@@ -277,7 +277,23 @@ export function createTeamServing({
       // because hanging the connection until a proxy times out is the failure
       // the spec forbids.
       const task = runDispatch(null);
-      const first = await Promise.race([task, afterMs(syncWindowMs)]);
+      // A dispatcher that REFUSES inside the sync window must answer the caller,
+      // not reject out of the handler: `await Promise.race` used to sit outside
+      // any try, so a named refusal (`no_reception`, `reception_not_remote`,
+      // a local turn's `not_found`) became an unhandled rejection and took the
+      // whole cell down (measured 2026-12-21, the first cross-machine call from
+      // facet). The error code is the dispatcher's, mapped to its status.
+      let first;
+      try {
+        first = await Promise.race([task, afterMs(syncWindowMs)]);
+      } catch (err) {
+        const code = String(err?.code || "internal_error");
+        finishCall(db, { callId, status: "failed", errorCode: code, now: now() });
+        log.error(`[team-serving] ${handle} dispatch refused (${code}): ${err?.message || err}`);
+        return res
+          .status(SERVING_HTTP_STATUS[code] ?? 500)
+          .json(rpcError(id, RPC.refusal, "Team call refused", errorBody(code, { detail: { message: String(err?.message || err) } })));
+      }
       if (first === ASYNC) {
         res.json({
           jsonrpc: JSON_RPC_VERSION,
