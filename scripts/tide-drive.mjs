@@ -1159,6 +1159,24 @@ export function sliceRound({ ranked, limit, free = limit, reworkShare = Number(p
 // 计划文件由协调岗回合（--role dispatcher）产出，drive 只读。
 
 /** 影子模式开关：显式开启词才开（缺省/任何关词 = 不读计划、不进新分支）。 */
+/**
+ * 本拍由 drive 进程（push 侧）直接 spawn 的 entries。
+ * 2026-12-20 #41 根因：原实现只做 modeOwnedBy(handles, mode) 正过滤，而
+ * pull.handles 含全部 mode，于是 PULL 模式 drive 每拍仍直接 spawn lane，
+ * 与 slot-worker 重复派发，并绕过 slot-worker 的 worktree fail-closed 同步
+ * （drive 自身只打 NOT fast-forwarded 告警后照跑旧码）——夹具污染复发源。
+ * - push: 全由 drive 起；
+ * - hybrid: 只起 pull 没接管的 mode（first_dispatch/steward）；
+ * - pull/manual: 一个都不起（pull 全交 slot worker；manual 只出计划）。
+ */
+export function pushPlannedOf(strategy, planned) {
+  if (!Array.isArray(planned) || planned.length === 0) return [];
+  const name = strategy?.name;
+  if (name === "push") return [...planned];
+  if (name === "hybrid") return planned.filter((p) => !modeOwnedBy(strategy.handles, p.mode));
+  return [];
+}
+
 export function scheduleShadowEnabled(env = process.env) {
   const v = String(env?.TIDE_SCHEDULE_SHADOW ?? "").trim().toLowerCase();
   return v === "1" || v === "on" || v === "true" || v === "yes";
@@ -2831,7 +2849,7 @@ export async function main() {
   }
   // 策略过滤：交给领取方的 mode 不在本进程 spawn（hybrid 下 push 仍管
   // first_dispatch/steward；pull 下本进程一个都不起）。
-  const pushPlanned = planned.filter((p) => modeOwnedBy(dispatchStrategy.handles, p.mode));
+  const pushPlanned = pushPlannedOf(dispatchStrategy, planned);
   const { launches: laneLaunches, batches } = planDispatchBatches({
     // 策略过滤：交给领取方的 mode 不在这里 spawn（hybrid 下 push 仍管
     // first_dispatch/steward；pull 下本进程一个都不起）。push（缺省）下
