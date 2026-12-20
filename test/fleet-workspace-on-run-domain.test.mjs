@@ -16,7 +16,7 @@ import path from "node:path";
 import express from "express";
 import { createFleetDatabase, setFleetDatabase } from "../server/routes/fleets-db.js";
 import { createFleetRoutes } from "../server/routes/fleets.js";
-import { parseFleetTemplate, normalizeFleetWorkspace } from "../server/fleet-template.js";
+import { parseFleetTemplate, normalizeFleetWorkspace, workspaceError } from "../server/fleet-template.js";
 import { provisionFleetFromTemplate } from "../server/fleet-provisioner.js";
 import { composeDescriptor, normalizeWorkspaceTenant, deriveSharedWorkspaceUnit } from "../lib/agent-serving.js";
 import { materializeAgentHome, materializePackHome, podKeyFor, sharedClaimPlan, claimUnitFromDescriptor, workspaceChildEnv } from "../agent-runner/compose.js";
@@ -62,6 +62,34 @@ test("template accepts fleet.workspace; malformed is refused, absent is byte-ide
 
   assert.equal(normalizeFleetWorkspace({ root: 42 }), undefined);
   assert.equal(normalizeFleetWorkspace(null), null);
+});
+
+test("模板坏声明必须报出具体原因（不是放之四海皆准的形状提示）", () => {
+  const template = (workspace) =>
+    parseFleetTemplate({
+      fleet: {
+        name: "T",
+        members: [{ ref: "a", title: "A", target: { kind: "existing-persona", id: "p1" } }],
+        workspace,
+      },
+    });
+  const overRoot = `/srv/${"a".repeat(500)}`;
+  const overMembers = Array.from({ length: 51 }, (_, i) => `m${i}`);
+  for (const [workspace, reason] of [
+    [{ root: "   " }, "workspace.root must be a non-empty string"],
+    [{ root: overRoot }, "workspace.root exceeds 500 characters"],
+    [{ root: "/srv/x", members: "m1" }, "workspace.members must be an array"],
+    [{ root: "/srv/x", members: overMembers }, "workspace.members exceeds 50 entries"],
+  ]) {
+    // 每个坏形状都先证明它真的被归一器拒收（判据在真实数据上触发），
+    // 再证明模板解析把拒收原因带到调用者，而不是一句通用形状提示。
+    assert.equal(normalizeFleetWorkspace(workspace), undefined, `前提：${reason} 必须被拒收`);
+    assert.equal(workspaceError(workspace), reason);
+    const out = template(workspace);
+    assert.equal(out.ok, false, `前提：模板必须拒收 ${reason}`);
+    assert.equal(out.code, "fleet_workspace_invalid");
+    assert.equal(out.error, `fleet.workspace: ${reason}`);
+  }
 });
 
 test("provisioning lands the template's workspace on the fleet row", async () => {

@@ -68,6 +68,25 @@ export const TEMPLATE_MEMBER_LIMIT = 50;
 export const FLEET_WORKSPACE_ROOT_MAX = 500;
 export const FLEET_WORKSPACE_MEMBERS_MAX = TEMPLATE_MEMBER_LIMIT;
 
+// Rejection reason for a bad `{root, members?}` declaration. The normalizer
+// intentionally answers `undefined` for every bad shape (all write faces gate
+// on that single value); this helper exists ONLY for the rejection message, so
+// a deployer hears why their declaration was refused. Never used to accept a
+// shape the normalizer refused.
+export function workspaceError(value) {
+  if (value === null) return "workspace must be {root: string, members?: string[]}";
+  if (!value || typeof value !== "object" || Array.isArray(value)) return "workspace must be an object {root, members?}";
+  const root = typeof value.root === "string" ? value.root.trim() : "";
+  if (!root) return "workspace.root must be a non-empty string";
+  if (root.length > FLEET_WORKSPACE_ROOT_MAX) return `workspace.root exceeds ${FLEET_WORKSPACE_ROOT_MAX} characters`;
+  if (value.members !== undefined && value.members !== null && !Array.isArray(value.members)) return "workspace.members must be an array";
+  if (Array.isArray(value.members)) {
+    const valid = value.members.filter((m) => typeof m === "string" && m.trim()).map((m) => m.trim());
+    if (valid.length > FLEET_WORKSPACE_MEMBERS_MAX) return `workspace.members exceeds ${FLEET_WORKSPACE_MEMBERS_MAX} entries`;
+  }
+  return "workspace must be {root: string, members?: string[]}";
+}
+
 // Fleet-level shared workspace (land-fleet-workspace-on-run-domain): the SAME
 // `{root, members?}` shape the facet stores (`facet/fleets-db.js`), so one
 // declaration crosses both hosts without a second format. Returns null when
@@ -693,7 +712,15 @@ export function parseFleetTemplate(manifest) {
   if (section.workspace !== undefined && section.workspace !== null) {
     workspace = normalizeFleetWorkspace(section.workspace);
     if (workspace === undefined) {
-      return { ok: false, error: "fleet.workspace must be {root: string, members?: string[]}", code: "fleet_workspace_invalid" };
+      return {
+        ok: false,
+        // The normalizer already rejected a SPECIFIC bad shape (blank root,
+        // over-limit root/members, non-array members). Keep its reason — the
+        // write faces do — so the deployer hears what to fix instead of a
+        // generic shape hint that also fits a valid declaration.
+        error: `fleet.workspace: ${workspaceError(section.workspace)}`,
+        code: "fleet_workspace_invalid",
+      };
     }
   }
 

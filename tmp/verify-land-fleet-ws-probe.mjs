@@ -26,6 +26,7 @@ const { createFleetDatabase, setFleetDatabase } = await import(path.join(REPO, "
 const { createFleetRoutes } = await import(path.join(REPO, "server/routes/fleets.js"));
 const express = (await import("express")).default;
 const { provisionFleetFromTemplate } = await import(path.join(REPO, "server/fleet-provisioner.js"));
+const { parseFleetTemplate, normalizeFleetWorkspace, workspaceError } = await import(path.join(REPO, "server/fleet-template.js"));
 const { composeDescriptor, deriveSharedWorkspaceUnit } = await import(path.join(REPO, "lib/agent-serving.js"));
 const { materializeAgentHome, materializePackHome, sharedClaimPlan, claimUnitFromDescriptor, SHARED_CLAIM_MODE, workspaceChildEnv } = await import(path.join(REPO, "agent-runner/compose.js"));
 const { resolveTurnFleetWorkspace } = await import(path.join(REPO, "server/fleet-shared-workspace.js"));
@@ -841,6 +842,35 @@ await judgeAsync("S18 非数组 members 必须拒收：不得把受限盘 fail-o
   } finally {
     await new Promise((r) => server.close(r));
   }
+});
+
+// ── Scenario 19: 模板拒收必须报具体原因（不是通用形状提示）────────────────────
+// 供给域写面与运行域写面都走同一个 normalizeFleetWorkspace；模板解析也走它，
+// 但此前丢弃了具体理由，只回一句「must be {root,...}」——对 blank root / 超长
+// root / 非数组 members / members 超上限四种真实坏形状是同一句话，部署者改不
+// 对。本场逐形状先证真被拒，再核理由到达 parseFleetTemplate 的调用者。
+judge("S19 模板拒收报具体原因：四种坏形状各有可行动错误", () => {
+  const base = {
+    name: "T",
+    members: [{ ref: "a", title: "A", target: { kind: "existing-persona", id: "p1" } }],
+  };
+  const overRoot = `/srv/${"a".repeat(500)}`;
+  const overMembers = Array.from({ length: 51 }, (_, i) => `m${i}`);
+  const cases = [
+    [{ root: "   " }, "workspace.root must be a non-empty string"],
+    [{ root: overRoot }, "workspace.root exceeds 500 characters"],
+    [{ root: "/srv/x", members: "m1" }, "workspace.members must be an array"],
+    [{ root: "/srv/x", members: overMembers }, "workspace.members exceeds 50 entries"],
+  ];
+  for (const [workspace, reason] of cases) {
+    assert.equal(normalizeFleetWorkspace(workspace), undefined, `前提：${reason} 必须先被拒收`);
+    assert.equal(workspaceError(workspace), reason);
+    const out = parseFleetTemplate({ fleet: { ...base, workspace } });
+    assert.equal(out.ok, false);
+    assert.equal(out.code, "fleet_workspace_invalid");
+    assert.equal(out.error, `fleet.workspace: ${reason}`, `模板必须带出具体原因，实际 ${out.error}`);
+  }
+  return { refused: cases.length, reasons: cases.map(([, reason]) => reason) };
 });
 
 const failed = results.filter((r) => r.status !== "PASS");
