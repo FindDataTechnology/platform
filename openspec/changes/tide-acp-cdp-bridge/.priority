@@ -1,1 +1,1 @@
-{"level": 50, "reason": "2026-12-20 14:2x 用户拍板立项：ACP CLI 通道 429 打穿（当日 32 次降档、14:13 新登录账号首回合 57s 又 429），把桌面端豆包（同账号独立 chat 通道，CDP 9225）桥成 ACP stdio agent 供 facet chat FACET_ACP_BIN 入口", "at": 1797747896022}
+{"level":200,"reason":"goal: finish all tide-* changes","at":1797790380559}
