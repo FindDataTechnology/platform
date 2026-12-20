@@ -8,7 +8,8 @@ import test from "node:test";
 
 import { createPlatformCallerIdentity, sharedSecretAdapter } from "../server/caller-identity.js";
 
-const SECRET = "t2a-0123456789abcdef";
+// 明文不是密钥：只用来验证「同一个串认成主人、不同串不认领」。
+const SECRET = "not-a-real-secret-just-a-test-string"; // gitleaks:allow
 
 function identity({ secret = SECRET, session = null } = {}) {
   return createPlatformCallerIdentity({
