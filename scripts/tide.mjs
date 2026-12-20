@@ -1938,7 +1938,8 @@ async function main(rawArgv) {
       console.log(JSON.stringify({ ok: true, level, reason, updated: targets, where }, null, 2));
       return 0;
     }
-    console.log(`tide: 已设置 priority=${Math.trunc(level)}（${reason}）于 ${targets.length} 张卡：${targets.slice(0, 6).join(", ")}${targets.length > 6 ? ", …" : ""}`);
+    const note = (await import("./tide-drive.mjs")).prioritizeNote(level);
+    console.log(`tide: 已设置 priority=${Math.trunc(level)}（${reason}）于 ${targets.length} 张卡：${targets.slice(0, 6).join(", ")}${targets.length > 6 ? ", …" : ""}${note ? ` — ${note}` : ""}`);
     return 0;
   }
   if (cmd === "change") {

@@ -21,8 +21,8 @@ tasks:
     acceptance:
       - id: deliverable-reviewed
         kind: file-contains
-        target: scripts/tide.mjs
-        expect: "portable"
+        target: scripts/tide.test.mjs
+        expect: "tide-onboard"
       - id: suite-green
         kind: command-succeeds
         command: node --test scripts/tide.test.mjs

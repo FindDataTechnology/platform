@@ -20,6 +20,7 @@
 // 退出码：0 齐全 / 1 有缺 / 2 判不出（Dockerfile 或源文件读不到）。
 import fs from "node:fs";
 import { isEntrypoint } from "./lib/entrypoint.mjs";
+import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -64,12 +65,42 @@ export function facetModuleClosure(entry, { repo = REPO, seen = new Set() } = {}
 /**
  * 整目录 COPY：`COPY --from=builder /app/facet ./facet`。
  * Dockerfile.facet（2026-12-21，facet 独立瘦身片）就是这么装的 —— 它装的是
- * **整棵 facet 树**（构建期已裁掉 cli/web/src），所以「逐文件白名单」的判据在
- * 这里不适用：没有清单可漏，目录里有什么就发什么。
+ * **整棵 facet 树**（构建期只裁掉构建输入：web/src、web/node_modules、web/public），
+ * 所以「逐文件白名单」的判据在这里不适用：没有清单可漏，目录里有什么就发什么。
+ * 但整目录 COPY 并不等于「闭包一定在」：builder 里 `rm -rf` 掉的子目录同样不在片里，
+ * 所以下面还要扣掉 `prunedPaths()` 覆盖到的模块。
  */
 export function shipsFacetWholesale(dockerfile) {
   const src = fs.readFileSync(dockerfile, "utf8");
   return src.split("\n").some((l) => /^COPY\s.*\/app\/facet\s+\.\/facet\/?\s*$/.test(l.trim()));
+}
+
+/**
+ * Build-stage deletions that can remove facet modules from the image.
+ *
+ * 2026-12-21 首片实测的缺陷形状：Dockerfile.facet 把 `facet/cli` 当「npm 包源码」
+ * `rm -rf` 掉了，而 `facet/board-dispatch.js` 静态 import `./cli/harness-config.mjs`
+ * —— 构建成功、整目录 COPY 判据也绿，直到冒烟才 ERR_MODULE_NOT_FOUND。GHA 那一步
+ * 要 20 分钟才跑到，所以这条规则在本地闸里补上。
+ *
+ * 返回 repo 相对路径（`facet/cli` 这类）；不做 glob，只认 rm -rf 的裸参数。
+ */
+export function prunedPaths(dockerfile) {
+  const src = fs.readFileSync(dockerfile, "utf8");
+  const joined = src.replace(/\\\r?\n/g, " ");
+  const out = new Set();
+  for (const line of joined.split("\n")) {
+    const body = line.trim();
+    if (!body.startsWith("RUN ") && !body.startsWith("RUN\t")) continue;
+    for (const m of body.matchAll(/\brm\s+-[a-zA-Z]*r[a-zA-Z]*f\s+([^&|;]+)/g)) {
+      for (const tok of m[1].trim().split(/\s+/)) {
+        if (!tok || tok.startsWith("-")) continue;
+        const rel = tok.replace(/^\.\//, "").replace(/^\/app\//, "").replace(/\/+$/, "");
+        if (rel && rel !== ".") out.add(rel);
+      }
+    }
+  }
+  return out;
 }
 
 /** Modules named on the Dockerfile's facet COPY line. */
@@ -91,7 +122,14 @@ const missingFrom = (repo = REPO, dockerfile = path.join(repo, "Dockerfile")) =>
   // 模块只在 facet role crashloop」这一类缺陷。仍然返回 closure 数字，好让
   // 日志说清楚这次判的是什么。
   if (shipsFacetWholesale(dockerfile)) {
-    return { missing: [], shipped: closure.size, closure: closure.size, wholesale: true };
+    // 整目录 COPY 只是「不在 COPY 行漏」，builder 里 rm -rf 掉的目录同样不在片里。
+    const pruned = [...prunedPaths(dockerfile)];
+    const missing = [];
+    for (const abs of closure) {
+      const rel = path.relative(repo, abs).split(path.sep).join("/");
+      if (pruned.some((p) => rel === p || rel.startsWith(`${p}/`))) missing.push(rel);
+    }
+    return { missing, shipped: closure.size - missing.length, closure: closure.size, wholesale: true };
   }
   const shipped = dockerfileFacetModules(dockerfile);
   if (!shipped) return null;
@@ -114,7 +152,9 @@ const missingFrom = (repo = REPO, dockerfile = path.join(repo, "Dockerfile")) =>
   return { missing, shipped: shipped.size, closure: closure.size };
 };
 
-if (isEntrypoint(import.meta.url)) {
+// node --test 也把本文件当入口（argv[1] 指向它），若不排除，CLI 分支会先 process.exit，
+// 下面 5 条自测永远不跑（2026-12-21 实测：`node --test` 只报 1 个 pass）。
+if (isEntrypoint(import.meta.url) && !process.env.NODE_TEST_CONTEXT) {
   const repo = (() => {
     const i = process.argv.indexOf("--repo");
     return i > 0 ? path.resolve(process.argv[i + 1]) : REPO;
@@ -148,7 +188,7 @@ if (isEntrypoint(import.meta.url)) {
 
 // ── self-tests (fixtures, no repo state) ────────────────────────────────────
 test("relativeImports finds only relative specifiers", () => {
-  const dir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "facetchk-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "facetchk-"));
   const f = path.join(dir, "a.js");
   fs.writeFileSync(f, 'import x from "./b.js";\nimport y from "node:fs";\nimport {z} from "../gateway/z.js";\n');
   const got = relativeImports(f);
@@ -156,7 +196,7 @@ test("relativeImports finds only relative specifiers", () => {
 });
 
 test("dockerfileFacetModules parses the facet COPY line", () => {
-  const dir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "facetchk-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "facetchk-"));
   const df = path.join(dir, "Dockerfile");
   fs.writeFileSync(df, "COPY --from=builder /app/facet/index.js /app/facet/a.js ./facet/\n");
   const got = dockerfileFacetModules(df);
@@ -164,9 +204,9 @@ test("dockerfileFacetModules parses the facet COPY line", () => {
 });
 
 test("a module missing from the COPY line is reported", () => {
-  const repo = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "facetrepo-"));
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), "facetrepo-"));
   fs.mkdirSync(path.join(repo, "facet"));
-  fs.writeFileSync(path.join(repo, "facet", "index.js"), 'import "./a.js";\nimport "./forgotten.js";\n');
+  fs.writeFileSync(path.join(repo, "facet", "index.js"), 'import a from "./a.js";\nimport f from "./forgotten.js";\n');
   fs.writeFileSync(path.join(repo, "facet", "a.js"), "\n");
   fs.writeFileSync(path.join(repo, "facet", "forgotten.js"), "\n");
   fs.writeFileSync(
@@ -178,9 +218,9 @@ test("a module missing from the COPY line is reported", () => {
 });
 
 test("a whole-directory COPY ships every module (Dockerfile.facet)", () => {
-  const repo = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "facetrepo-"));
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), "facetrepo-"));
   fs.mkdirSync(path.join(repo, "facet"));
-  fs.writeFileSync(path.join(repo, "facet", "index.js"), 'import "./a.js";\nimport "./nested/b.js";\n');
+  fs.writeFileSync(path.join(repo, "facet", "index.js"), 'import a from "./a.js";\nimport b from "./nested/b.js";\n');
   fs.writeFileSync(path.join(repo, "facet", "a.js"), "\n");
   fs.mkdirSync(path.join(repo, "facet", "nested"));
   fs.writeFileSync(path.join(repo, "facet", "nested", "b.js"), "\n");
@@ -193,4 +233,23 @@ test("a whole-directory COPY ships every module (Dockerfile.facet)", () => {
   const r = missingFrom(repo, df);
   assert.deepEqual(r.missing, []);
   assert.equal(r.wholesale, true);
+});
+
+test("wholesale COPY still loses modules that the builder rm -rf's", () => {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), "facetrepo-"));
+  fs.mkdirSync(path.join(repo, "facet", "cli"), { recursive: true });
+  fs.writeFileSync(path.join(repo, "facet", "index.js"), 'import hc from "./cli/harness-config.mjs";\n');
+  fs.writeFileSync(path.join(repo, "facet", "cli", "harness-config.mjs"), "\n");
+  const df = path.join(repo, "Dockerfile.facet");
+  fs.writeFileSync(
+    df,
+    [
+      "COPY --chown=node:node --from=builder /app/facet ./facet",
+      "RUN rm -rf facet/cli facet/web/src \\",
+      "           web .git",
+    ].join("\n"),
+  );
+  assert.deepEqual([...prunedPaths(df)].sort(), [".git", "facet/cli", "facet/web/src", "web"]);
+  const r = missingFrom(repo, df);
+  assert.deepEqual(r.missing, ["facet/cli/harness-config.mjs"]);
 });

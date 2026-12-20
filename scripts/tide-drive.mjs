@@ -2920,7 +2920,7 @@ export async function main() {
     console.log(JSON.stringify({ db: DB, stewardMode, harness, batchEnabled, free, planned, batches, skipped: [...skip, ...heldBack, ...ignitionSkips, ...satelliteSkips, ...capacityDeferred], dryRun, suggestions: { gaps: suggestions.gaps, findings: suggestions.findings } }, null, 2));
   } else {
     console.log(`tide drive${stewardMode ? " (steward)" : ""}${reworkMode ? " (rework)" : ""}${firstDispatchMode ? " (first-dispatch)" : ""}: ${planned.length} launch(es), ${skip.length + heldBack.length + ignitionSkips.length + satelliteSkips.length} skip(s), free=${free}, harness=${harness} (per-card tiering in lane)${batchEnabled ? `, batch=${batches.length}` : ", batch=off"}${dryRun ? " [dry-run]" : ""}`);
-    for (const p of planned) console.log(`  → ${p.changeId} (${p.mode})${p.repo && p.repo !== REPO ? ` [${p.repo}]` : ""}`);
+    for (const p of planned) console.log(launchLineOf(p) + (p.repo && p.repo !== REPO ? ` [${p.repo}]` : ""));
     for (const b of batches) console.log(`  ⇉ batch ${b.changes.join(",")} (${b.harness} via ${b.via})`);
     for (const s of [...skip, ...heldBack, ...ignitionSkips, ...satelliteSkips, ...capacityDeferred]) console.log(`  ⊘ ${s.changeId}: ${s.reason}`);
   }
