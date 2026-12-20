@@ -1257,7 +1257,7 @@ function latestReviewFor(reviews, taskId) {
  * `verifySource` names which channel was accepted: `verify-row` |
  * `combined-judge-card` | `implement-gate-detail` | `missing`.
  */
-export function mergeGateFor({ changeId, tasks = [], reviews = [], recordEvent = null, gateDetailOf = null, now = Date.now() } = {}) {
+export function mergeGateFor({ changeId, tasks = [], reviews = [], recordEvent = null, gateDetailOf = null, verifyOnlyPlan = false, now = Date.now() } = {}) {
   if (!changeId || typeof changeId !== "string") throw new Error("MERGE_GATE_CHANGE_ID_REQUIRED");
   // Cancelled cards are not evidence: a superseded/duplicate segment card
   // (measured 12-13 03:05: two legacy umbrella review/verify cards queued
@@ -1278,7 +1278,13 @@ export function mergeGateFor({ changeId, tasks = [], reviews = [], recordEvent =
   const envGatedPending = [];
   let verifySource = "missing";
 
-  if (implement.length === 0) missing.push("implement");
+  // 2026-12-21: verify-only plans are legitimate (tide-harness-doubao-cdp /
+  // tide-harness-three-lane-routing — the implementation predates the plan and
+  // the plan declares only its verifier card). Demanding an implement row on
+  // such a change makes admit unsatisfiable forever. The caller decides: a
+  // `verifyOnlyPlan: true` option opts out; everything else keeps the old
+  // answer byte for byte.
+  if (implement.length === 0 && verifyOnlyPlan !== true) missing.push("implement");
   const ciPending = [];
   for (const t of implement) {
     const gate = gateVerdictOf(t);
