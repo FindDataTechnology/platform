@@ -155,6 +155,16 @@ const tide = async () => (tideModule ??= await import("../scripts/tide.mjs"));
 
 // ── 1. 找波次：最近优先 ────────────────────────────────────────────────────
 
+test("sameAdmissionDetail ignores key order and waveId (PG jsonb read order)", async () => {
+  const { sameAdmissionDetail } = await tide();
+  const prev = { waveId: "wave-old", ok: false, missing: ["x:gate"], evidence: { implement: [{ taskId: "x", gate: "block" }] } };
+  // PG jsonb returns keys in a different order than JS insertion order.
+  const next = { evidence: { implement: [{ gate: "block", taskId: "x" }] }, missing: ["x:gate"], ok: false, waveId: "wave-new" };
+  assert.equal(sameAdmissionDetail(prev, next), true, "unchanged verdict must collapse even when jsonb reorders keys");
+  assert.equal(sameAdmissionDetail(prev, { ...next, ok: true }), false, "a changed verdict still writes a new row");
+  assert.equal(sameAdmissionDetail(null, next), false);
+});
+
 test("findChangeWave 取含该 change 任务行的最近波次，无行返回 null", async () => {
   const { db } = freshLedger();
   const older = ledger.createWave({ customId: "wave-older" });

@@ -2673,12 +2673,34 @@ export async function main() {
     const mergeChanges = sql(
       "SELECT DISTINCT change_id FROM task_ledger WHERE task_id LIKE '%--merge' AND status IN ('ready','offered','queued') AND change_id IS NOT NULL",
     );
-    let admissible = 0;
-    for (const cid of mergeChanges) {
-      try {
-        const out = execFileSync("node", [path.join(REPO, "scripts", "tide.mjs"), "admit", "--change", cid.trim(), "--db", DB], { encoding: "utf8" });
-        if (out.includes("— 可合")) admissible += 1;
-      } catch { /* not admissible */ }
+    // 2026-12-20 measured: this loop spawns one `tide admit` subprocess per
+    // pending merge change EVERY 15s drive tick (1.75-4.44s each, 50+ changes →
+    // 90-230s/tick), single-handedly outliving the pump beat and starving the
+    // planner. The count only decides whether to hold back at most 2 slots, so
+    // cache it briefly; keyed by the merge-change set so a new merge card
+    // recomputes immediately. Dry-run stays uncached (tests/fixture probes).
+    const mergeKey = mergeChanges.map((c) => c.trim()).sort().join(",");
+    const stamp = path.join(os.homedir(), ".facet", "dispatch", "reserved-admissible.json");
+    const ttlMs = Number(process.env.TIDE_RESERVED_RECOMPUTE_MS || 120_000);
+    let admissible = null;
+    try {
+      const c = JSON.parse(readFileSync(stamp, "utf8"));
+      if (c && c.key === mergeKey && Number.isFinite(c.count) && Date.now() - Number(c.at) < ttlMs) admissible = Number(c.count);
+    } catch { /* no cache yet */ }
+    if (admissible == null) {
+      admissible = 0;
+      for (const cid of mergeChanges) {
+        try {
+          const out = execFileSync("node", [path.join(REPO, "scripts", "tide.mjs"), "admit", "--change", cid.trim(), "--db", DB], { encoding: "utf8" });
+          if (out.includes("— 可合")) admissible += 1;
+        } catch { /* not admissible */ }
+      }
+      if (!dryRun) {
+        try {
+          mkdirSync(path.dirname(stamp), { recursive: true });
+          writeFileSync(stamp, JSON.stringify({ at: Date.now(), key: mergeKey, count: admissible }));
+        } catch { /* cache is best-effort */ }
+      }
     }
     return Math.min(max, admissible);
   })();
