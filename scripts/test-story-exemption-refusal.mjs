@@ -17,6 +17,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync, spawnSync } from "node:child_process";
+import { cleanLedgerEnv } from "../lib/test-ledger-env.js";
 
 const SCRIPT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "tide-run-backlog.mjs");
 const {
@@ -69,7 +70,7 @@ function runCli(repo, changes, { dbPath, env = {} } = {}) {
     "--dry-run", "--no-role", "--allow-in-flight",
   ], {
     encoding: "utf8",
-    env: { ...process.env, TIDE_STORY_GATE: "", ...env },
+    env: { ...cleanLedgerEnv(process.env), TIDE_STORY_GATE: "", ...env },
     timeout: 60_000,
   });
 }
@@ -224,7 +225,7 @@ test("真实 CLI：非法豁免新派发被拒（rc=2, story_exemption_invalid�
 test("真实 CLI：真实 sqlite 台账里的 running 在途卡在拒绝后仍在、无新波次", () => {
   const repo = fixtureRepo({ "bad-exempt": proposalWith("机制面") });
   const dbPath = path.join(repo, "real-ledger.db");
-  configureWaveLedgerDb(dbPath);
+  configureWaveLedgerDb(dbPath, { explicit: true });
   const wave = createWave({ customId: "sentinel-wave", fleetId: "sentinel-fleet", capacity: 1 });
   createTask({
     taskId: "bl-bad-exempt--1.1",
@@ -252,7 +253,7 @@ test("真实 CLI：真实 sqlite 台账里的 running 在途卡在拒绝后仍�
   assert.equal(fs.statSync(dbPath).mtimeMs, beforeStat.mtimeMs);
 
   // 在途行原样：status 仍是 running，波次仍是原来那一个。
-  configureWaveLedgerDb(dbPath);
+  configureWaveLedgerDb(dbPath, { explicit: true });
   const row = getWaveDb().prepare("SELECT status, change_id FROM task_ledger WHERE task_id = ?").get("bl-bad-exempt--1.1");
   assert.equal(row.status, "running");
   assert.equal(row.change_id, "bad-exempt");

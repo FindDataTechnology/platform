@@ -50,7 +50,8 @@ import { runCwdOf } from "../server/tide-task-card.js";
 import { readChangeApproval, writeChangeApproval } from "../lib/change-approval.js";
 import { primaryHarness as ladderPrimary, DEFAULT_LADDER } from "../lib/harness-ladder.js";
 import { canonicalHarnessName, facetHarnessName } from "../lib/harness-alias.js";
-import { isPgBackend, syncSqlRows, syncSqlLines, syncSqlExec } from "../lib/tide-sync-db.js";
+import { syncSqlRows, syncSqlLines, syncSqlExec } from "../lib/tide-sync-db.js";
+import { pgUrlForLedgerFile } from "../lib/tide-pg-url.js";
 
 // Two different roots, deliberately distinct (measured 2026-12-11):
 //   HOME_DIR — where THIS package's sibling scripts live (scripts/*.mjs next to
@@ -213,14 +214,28 @@ export function buildPairRepairArgv(argv, changeId, dbPath) {
   return out;
 }
 
-/** Value of `--name`, or `fallback` when absent. Pure over argv. */
+/** Value of `--name` / `--name=value`, or `fallback` when absent/dangling. Pure over argv. */
 export function flagValue(argv, name, fallback = null) {
-  const i = argv.indexOf(`--${name}`);
-  return i === -1 ? fallback : argv[i + 1];
+  const flag = `--${name}`;
+  const i = argv.indexOf(flag);
+  if (i !== -1) {
+    const v = argv[i + 1];
+    // Dangling flag (`--db` at the end / followed by another `--flag` / empty)
+    // must fall back instead of eating the next option as the value:
+    // `tide list --db --json` used to resolve `--json` as a sqlite path.
+    if (v === undefined || v === "" || (typeof v === "string" && v.startsWith("--"))) return fallback;
+    return v;
+  }
+  const pref = `${flag}=`;
+  const hit = argv.find((a) => typeof a === "string" && a.startsWith(pref));
+  if (hit === undefined) return fallback;
+  const value = hit.slice(pref.length);
+  return value === "" ? fallback : value;
 }
 
 export function hasFlag(argv, name) {
-  return argv.includes(`--${name}`);
+  const flag = `--${name}`;
+  return argv.some((a) => a === flag || (typeof a === "string" && a.startsWith(`${flag}=`)));
 }
 
 export function usageText() {
@@ -373,7 +388,9 @@ export function resolveAskWork({ task = null, explicitCwd = null } = {}) {
 
 /** One stable ledger unless the caller points elsewhere. */
 function dbPathOf(argv, { create = true } = {}) {
-  const p = flagValue(argv, "db", process.env.TIDE_DB || path.join(homedir(), ".facet", "tide.db"));
+  const fallback = process.env.TIDE_DB || path.join(homedir(), ".facet", "tide.db");
+  // `--db <path>` / `--db=<path>`; empty or dangling flag falls back to the default.
+  const p = flagValue(argv, "db", fallback) || fallback;
   if (create) mkdirSync(path.dirname(p), { recursive: true });
   return path.resolve(p);
 }
@@ -1019,7 +1036,9 @@ export const FINDINGS_CONSUMED_KIND = "drive.findings_consumed";
 
 function jsonRowsViaSqlite(db, statement) {
   // PG 优先（2026-12-19 直连面迁移）：PG 是台账后端时走 PgSyncDatabase。
-  if (isPgBackend()) return syncSqlRows(statement);
+  // 显式非默认 sqlite 路径（--db <tmp>）压过继承来的 TIDE_PG_* —— 否则测试子进程
+  // 的 findings 读面仍会打到生产库（与 ledger 分支同一隔离口径）。
+  if (pgUrlForLedgerFile(db)) return syncSqlRows(statement);
   const out = execFileSync("sqlite3", ["-json", "-cmd", ".timeout 5000", db, statement], {
     encoding: "utf8",
     maxBuffer: 32 << 20,
@@ -1033,7 +1052,7 @@ function jsonRowsViaSqlite(db, statement) {
 }
 
 function sqlExecViaSqlite(db, statement) {
-  if (isPgBackend()) { syncSqlExec(statement); return; }
+  if (pgUrlForLedgerFile(db)) { syncSqlExec(statement); return; }
   execFileSync("sqlite3", ["-cmd", ".timeout 5000", db, statement], { stdio: "ignore" });
 }
 
@@ -1125,7 +1144,15 @@ export async function findingsMain(argv = [], {
   return 0;
 }
 
-async function main(argv) {
+async function main(rawArgv) {
+  let argv = rawArgv;
+  // Allow the global `--db <path>` flag before the subcommand (both spellings):
+  // `tide --db <tmp>/x.db list --all --json` / `tide --db=<tmp>/x.db list ...`
+  if (argv[0] === "--db" && argv[1] && !argv[1].startsWith("--") && argv[2] && !argv[2].startsWith("--")) {
+    argv = [argv[2], ...argv.slice(3), "--db", argv[1]];
+  } else if (typeof argv[0] === "string" && argv[0].startsWith("--db=") && argv[0].length > "--db=".length && argv[1] && !argv[1].startsWith("--")) {
+    argv = [argv[1], ...argv.slice(2), argv[0]];
+  }
   const cmd = argv[0] ?? null;
 
   // `findings` is a ledger READ face plus one event write. It runs BEFORE the
@@ -1165,7 +1192,7 @@ async function main(argv) {
   }
 
   const ledger = await import("../lib/wave-ledger.js");
-  ledger.configureWaveLedgerDb(dbPathOf(argv));
+  ledger.configureWaveLedgerDb(dbPathOf(argv), { explicit: hasFlag(argv, "db") });
 
   // 2026-12-18：台账已积累 1.8 万波次，status --json 全量序列化输出 64MB
   // （消费者拿不住、计算 O(N) 且每波次都跑异步配对）。缺省只取最近 N 个，
@@ -1553,11 +1580,11 @@ async function main(argv) {
       // vs 卡在判词未落（等/补判即可）。读面分开，steward 不再对缺段计划干试。
       const segMissing = view.missing.filter((m) => m === "review" || m === "verify");
       if (segMissing.length) {
-        const db = flagValue(argv, "db", process.env.TIDE_DB || path.join(homedir(), ".facet", "tide.db"));
+        const db = dbPathOf(argv, { create: false });
         const have = (m) => {
           try {
             const q = `SELECT COUNT(*) FROM task_ledger WHERE change_id='${String(view.changeId ?? "").replace(/'/g, "''")}' AND (kind='${m}' OR (task_id LIKE '%--review-verify'))`;
-            const n = isPgBackend()
+            const n = pgUrlForLedgerFile(db)
               ? (syncSqlLines(q)[0] ?? "0").trim()
               : execFileSync("sqlite3", ["-cmd", ".timeout 5000", db, q], { encoding: "utf8" }).trim();
             return Number(n) > 0;
@@ -1753,7 +1780,7 @@ async function main(argv) {
       return 2;
     }
     const ledger = await import("../lib/wave-ledger.js");
-    ledger.configureWaveLedgerDb(dbPathOf(argv));
+    ledger.configureWaveLedgerDb(dbPathOf(argv), { explicit: hasFlag(argv, "db") });
 
     // The adapter lives in the DISPATCH process; the CLI can only settle the
     // ledger. Best-effort stop is a no-op with its reason recorded (D5).
@@ -1805,7 +1832,7 @@ async function main(argv) {
     const now = Date.now();
     const where = changeId ? `change_id='${String(changeId).replace(/'/g, "''")}'` : `task_id='${positional.replace(/'/g, "''")}'`;
     const targetQuery = `SELECT task_id FROM task_ledger WHERE ${where} AND status IN ('ready','queued','offered','blocked')`;
-    const targets = (isPgBackend()
+    const targets = (ledger.ledgerUsesPg()
       ? syncSqlLines(targetQuery).join("\n")
       : execFileSync("sqlite3", ["-cmd", ".timeout 10000", dbPathOf(argv), targetQuery], { encoding: "utf8" }))
       .split("\n").map((s) => s.trim()).filter(Boolean);
@@ -1830,7 +1857,7 @@ async function main(argv) {
       ledger.recordTaskEvent(tid, "task.prioritized", { level, reason, at: now });
     }
     const updQuery = `UPDATE task_ledger SET priority=${Math.trunc(level)}, updated_at=${now} WHERE ${where} AND status IN ('ready','queued','offered','blocked')`;
-    if (isPgBackend()) syncSqlExec(updQuery);
+    if (ledger.ledgerUsesPg()) syncSqlExec(updQuery);
     else execFileSync("sqlite3", ["-cmd", ".timeout 10000", dbPathOf(argv), updQuery], { encoding: "utf8" });
     if (json) {
       console.log(JSON.stringify({ ok: true, level, reason, updated: targets, where }, null, 2));
@@ -1887,7 +1914,7 @@ async function main(argv) {
       const detail = JSON.stringify({ changeId, from: before.status, to: statusFor, by, note: note ?? null, at });
       const escaped = detail.replace(/'/g, "''");
       const auditInsert = `INSERT INTO wave_events (wave_id, kind, detail, at) VALUES ('drive','change.approval','${escaped}',${Date.now()});`;
-      if (isPgBackend()) syncSqlExec(auditInsert);
+      if (ledger.ledgerUsesPg()) syncSqlExec(auditInsert);
       else execFileSync("sqlite3", ["-cmd", ".timeout 5000", dbPathOf(argv), auditInsert], { stdio: "ignore" });
     } catch (e) {
       console.error(`tide change: 审批已写入，但审计事件落库失败（best-effort）：${e.message}`);

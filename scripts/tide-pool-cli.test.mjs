@@ -10,12 +10,16 @@ import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mkdirSync, rmSync } from "node:fs";
+import { cleanLedgerEnv } from "../lib/test-ledger-env.js";
 
 const TIDE = "scripts/tide.mjs";
 const REPO = process.cwd();
 
 function runTide(argv, { dbPath, cwd = REPO } = {}) {
-  const env = { ...process.env };
+  // Never inherit launchd's TIDE_PG_*: this suite's ledger is the temp sqlite
+  // passed via TIDE_DB. cleanLedgerEnv removes PG vars; TIDE_DB re-added below.
+  const env = cleanLedgerEnv(process.env);
+  if (dbPath) env.TIDE_DB = dbPath;
   if (dbPath) env.TIDE_DB = dbPath;
   const args = [TIDE, ...argv];
   return execFileSync(process.execPath, args, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
@@ -30,7 +34,7 @@ async function setupTestDb() {
   mkdirSync(dir, { recursive: true });
   const dbPath = join(dir, "tide.db");
   const { configureWaveLedgerDb, getWaveDb } = await import("../lib/wave-ledger.js");
-  configureWaveLedgerDb(dbPath);
+  configureWaveLedgerDb(dbPath, { explicit: true });
   const db = getWaveDb();
   const waveId = `test-wave-${Date.now()}`;
   const now = Date.now();
@@ -180,7 +184,7 @@ describe("tide pool CLI", () => {
   test("pool list respects --wave flag", async () => {
     // Two waves: --wave must select the requested one, not "the first open wave".
     const { configureWaveLedgerDb, getWaveDb } = await import("../lib/wave-ledger.js");
-    configureWaveLedgerDb(testDb.dbPath);
+    configureWaveLedgerDb(testDb.dbPath, { explicit: true });
     const now = Date.now();
     const otherWave = `test-wave-other-${now}`;
     getWaveDb().prepare(`
@@ -255,7 +259,7 @@ describe("tide pool CLI", () => {
   test("pool control verbs never touch the card state machine", async () => {
     const { configureWaveLedgerDb, getWaveDb } = await import("../lib/wave-ledger.js");
     const snapshot = () => {
-      configureWaveLedgerDb(testDb.dbPath);
+      configureWaveLedgerDb(testDb.dbPath, { explicit: true });
       return getWaveDb()
         .prepare("SELECT task_id, status, priority FROM task_ledger ORDER BY task_id")
         .all()

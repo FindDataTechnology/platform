@@ -347,7 +347,18 @@ for (const name of ["harness-catalog.json", "runtime-profiles.json", "builtin-ca
   const webDistSrc = path.join(repoRoot, "web", "dist");
   const webShellIndex = path.join(webDistSrc, "index.html");
   if (existsSync(webShellIndex)) {
-    cpSync(webDistSrc, path.join(path.dirname(boardOut), "web"), { recursive: true });
+    // 2026-12-20 巡检 #24 例外热补（facet 包瘦身）：平台 SPA 的 domain-demo 素材
+    // （5.7M，其中 video-creation/clip-i2v.mp4 演示视频 5.0M）不是 facet 核心组件，
+    // 不进 facet npm 包——原样 cpSync 会把整份 web/dist 14M 塞进 dist/board/web。
+    // 页面壳与 /assets 照旧（facet board 本地看板仍可开）；domain-demo 缺图时
+    // 只影响域方案演示页的插图。
+    cpSync(webDistSrc, path.join(path.dirname(boardOut), "web"), {
+      recursive: true,
+      filter: (src) => {
+        const rel = path.relative(webDistSrc, src).split(path.sep).join("/");
+        return !(rel === "domain-demo" || rel.startsWith("domain-demo/"));
+      },
+    });
   } else {
     console.warn("[build-facet-cli] web/dist absent — the published board will serve the API without the page shell (run the web build first; local-first dashboard needs it)");
   }
@@ -358,6 +369,21 @@ for (const name of ["harness-catalog.json", "runtime-profiles.json", "builtin-ca
 // original lib/ source that the bundle no longer has.
 for (const name of ["harness-catalog.json", "runtime-profiles.json", "builtin-capabilities.json"]) {
   copyFileSync(path.join(repoRoot, "lib", name), path.join(distDir, name));
+}
+
+// pg-sync 的 worker 是 `new Worker(path.join(HERE, "pg-sync-worker.js"))` ——
+// 按 import.meta.url 的同目录文件起线程；bundle 里 HERE=dist → 必须把
+// lib/pg-sync-worker.js 拷到 dist/ 与 dist/board/（两棵 bundle 都内联了 pg-sync.js）。
+// 2026-12-20 巡检 #29 实证：缺它时 PG 后端下 bundle 的每个查询等 120s 超时后回空
+// （facet tide blueprint list 全 0、budget status 卡死）。构建冒烟只跑 SQLite
+// （TIDE_DB）所以永远抓不到，故在构建期直接断言 worker 已落盘。
+for (const dest of [distDir, path.dirname(boardOut)]) {
+  // worker imports ./pg-sync-result.js (shapeResult for multi-statement PG
+  // results) — copy both or the worker dies at import time in dist.
+  for (const name of ["pg-sync-worker.js", "pg-sync-result.js"]) {
+    const src = path.join(repoRoot, "lib", name);
+    if (existsSync(src)) copyFileSync(src, path.join(dest, name));
+  }
 }
 
 // run-card's validator resolves its schemas from import.meta.url; after bundling

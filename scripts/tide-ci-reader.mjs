@@ -21,7 +21,7 @@
 // 2 = could not judge (no snapshot, gh failure) — never a silent green.
 
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, realpathSync, writeFileSync, mkdirSync, rmSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync, mkdirSync, rmSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
@@ -438,6 +438,46 @@ export function judgeableTaskIds(db) {
     return [...db.prepare("SELECT task_id, change_id FROM task_ledger WHERE status = 'ready'").all(), ...ciOnlyBlocked, ...ciWaitQueued, ...staleBlocked];
 }
 
+/**
+ * Known change ids from openspec/changes (+ archive `<date>-<id>` suffix form).
+ * Ghost/fixture ready cards (e.g. change_id=demo / op-claim rows whose change
+ * dir does not exist) must never eat the reader's batch budget: measured
+ * 2026-12-20, 111 of 177 ready cards were `demo` fixtures.
+ */
+export function knownChangeIds(changesDir = path.join(REPO, "openspec", "changes")) {
+  const known = new Set();
+  try {
+    for (const d of readdirSync(changesDir, { withFileTypes: true })) {
+      if (d.isDirectory() && d.name !== "archive") known.add(d.name);
+    }
+  } catch { return known; }
+  try {
+    for (const d of readdirSync(path.join(changesDir, "archive"), { withFileTypes: true })) {
+      if (!d.isDirectory()) continue;
+      known.add(d.name.replace(/^\d{4}-\d{2}-\d{2}-/, ""));
+      known.add(d.name);
+    }
+  } catch { /* no archive yet */ }
+  return known;
+}
+
+export function filterKnownChanges(tasks, known = knownChangeIds()) {
+  return (tasks ?? []).filter((t) => known.has(t.change_id));
+}
+
+/**
+ * Pick the next unjudged batch for this snapshot. Previously `ready.slice(0,
+ * batchCap)` re-judged the SAME first 40 every 180s tick whenever ready.length
+ * > batchCap (measured 2026-12-20: two ticks both 40/177, 1 pass 39 other), so
+ * the rest never got judged and the snapshot could never reach `:done`.
+ */
+export function selectReaderBatch(ready, progress, batchCap = 40) {
+  const judged = new Set(progress?.judged ?? []);
+  const unjudged = (ready ?? []).filter((t) => !judged.has(t.task_id));
+  const cap = Math.max(1, Number(batchCap) || 40);
+  return { round: unjudged.slice(0, cap), remaining: unjudged.length };
+}
+
 function readyTasks() {
   // PG 优先（2026-12-19 直连面迁移）：PgSyncDatabase 与 better-sqlite3 同接口。
   if (isPgBackend()) return judgeableTaskIds(pgSyncDb());
@@ -593,7 +633,11 @@ function main() {
   if (checks.pending.length > 0) return 0; // still running: nothing to judge yet
   if (checks.notReady) return 0; // no check-runs registered yet; wait for next round
   const state = readState();
-  const ready = readyTasks();
+  const allReady = readyTasks();
+  const ready = filterKnownChanges(allReady);
+  if (!has("json") && ready.length < allReady.length) {
+    console.log(`  · skip ${allReady.length - ready.length} ghost/fixture ready card(s) (change dir missing)`);
+  }
   if (!checks.green) {
     // Rerun guard: before judging red, check if any failing run qualifies for a first-attempt rerun.
     const rerunDecision = decideRerun({ runs: checks.runs, seen: state.processed });
@@ -644,24 +688,35 @@ function main() {
     return 1;
   }
   // 2026-12-16 08:05 修：processed 曾是「快照 sha 已判」——一轮只轮到 17 张就把
-  // 整个快照标记完成，剩 74 张 ready 卡永久停在 ["ci"]（实测 08:03：最新绿快照
-  // 34bd7a6 已 processed，74 张 ready 全是纯 ci 缺项，再没有任何轮会判它们）。
-  // 判据改为「快照 sha 已完整判过」：只有当 processed 里带 `<sha>:done` 标记
-  // （那一轮把当时能看到的所有 ready 卡都判完了）才跳过；否则同一快照继续判
-  // 下一批。单轮上限 TIDE_READER_BATCH（缺省 40）防止一拍过载。
+  // 整个快照标记完成，剩 74 张 ready 卡永久停在 ["ci"]。判据改为「快照 sha 已
+  // 完整判过」：只有当 processed 里带 `<sha>:done` 才跳过。
+  // 2026-12-20：仅靠 coveredAll 不够——`ready.slice(0, batchCap)` 在 ready > cap
+  // 时每拍都回头重判同一批前 40 张（实测两拍均 40/177、同卡重复 block，后 137
+  // 张永不到达、快照永不到 done）。现在按快照记录已判 task_id 集合，游标式续判。
   const batchCap = Math.max(1, Number(process.env.TIDE_READER_BATCH || 40));
   const judgedAll = state.processed.includes(`${snap.sha}:done`);
   if (judgedAll) {
     if (!has("json")) console.log("✓ snapshot green (already fully judged) — nothing to do");
     return 0;
   }
+  const progress = state.progress && state.progress.sha === snap.sha
+    ? { sha: snap.sha, judged: [...new Set(Array.isArray(state.progress.judged) ? state.progress.judged : [])] }
+    : { sha: snap.sha, judged: [] };
   if (ready.length === 0) {
-    if (!dryRun) { state.processed.push(snap.sha); state.lastProcessed = { sha: snap.sha, at: Date.now(), conclusion: "green-noready" }; writeState(state); }
+    if (!dryRun) {
+      state.processed.push(`${snap.sha}:done`);
+      state.processed.push(snap.sha);
+      state.processed = state.processed.slice(-100);
+      state.progress = null;
+      state.lastProcessed = { sha: snap.sha, at: Date.now(), conclusion: "green-noready" };
+      writeState(state);
+    }
     if (!has("json")) console.log("✓ snapshot green; no ready cards — marked processed");
     return 0;
   }
+  const batch = selectReaderBatch(ready, progress, batchCap);
   if (dryRun) {
-    console.log(`(dry-run) would re-judge ${ready.length} ready card(s) with --ci-snapshot ${snap.sha.slice(0, 9)}`);
+    console.log(`(dry-run) would re-judge ${batch.round.length}/${ready.length} ready card(s) (remaining ${batch.remaining}) with --ci-snapshot ${snap.sha.slice(0, 9)}`);
     return 0;
   }
   // Configure wave ledger DB to use getTask
@@ -720,42 +775,57 @@ function main() {
     return null;
   };
   let pass = 0; let other = 0;
-  const round = ready.slice(0, batchCap);
+  const round = batch.round;
   for (const t of round) {
-    // Get full task with card to access deliverySha and worktree info
-    const task = getTask(t.task_id);
-    if (!task) {
-      if (!has("json")) console.log(`  · ${t.task_id}: skip (task not found)`);
-      other += 1;
-      continue;
+    try {
+      // Get full task with card to access deliverySha and worktree info
+      const task = getTask(t.task_id);
+      if (!task) {
+        if (!has("json")) console.log(`  · ${t.task_id}: skip (task not found)`);
+        other += 1;
+        continue;
+      }
+      // Tree choice + regate dispatch (tide-reader-judge-right-tree): delivery
+      // commit via card field / live lane HEAD / task.delivery_pushed ledger event.
+      const cardSnap = snapshotForCard(task);
+      if (cardSnap === null) {
+        if (!has("json")) console.log(`  · ${t.task_id}: waiting — delivery is newer than every green snapshot base`);
+        other += 1;
+        continue;
+      }
+      const { tree, verdict: v, failed } = handleReadyCard(task, cardSnap);
+      if (!has("json")) console.log(`  · ${t.task_id}: tree=${tree.mode} (${tree.reason})`);
+      if (v === null) {
+        // Per spec: MUST NOT block when judge tree unreachable
+        if (!has("json")) console.log(`  · ${t.task_id}: unknown(${tree.reason}) — not blocking`);
+        other += 1;
+        continue;
+      }
+      if (!has("json")) console.log(`  · ${t.task_id}: ${v}`);
+      if (v === "pass" && !failed) pass += 1; else other += 1;
+    } finally {
+      // 本轮尝试过的卡都记账（含 waiting/unknown）→ 下一拍不会回头重判同一张。
+      // 每张卡后立即落盘：一批 40 卡在慢机上要跑十几分钟，进程中途被重启
+      // （launchd 重排 / 手工 kill）时已判的不用重来。
+      progress.judged.push(t.task_id);
+      state.progress = { sha: snap.sha, judged: [...new Set(progress.judged)] };
+      try { writeState(state); } catch { /* best effort */ }
     }
-    // Tree choice + regate dispatch (tide-reader-judge-right-tree): delivery
-    // commit via card field / live lane HEAD / task.delivery_pushed ledger event.
-    const cardSnap = snapshotForCard(task);
-    if (cardSnap === null) {
-      if (!has("json")) console.log(`  · ${t.task_id}: waiting — delivery is newer than every green snapshot base`);
-      other += 1;
-      continue;
-    }
-    const { tree, verdict: v, failed } = handleReadyCard(task, cardSnap);
-    if (!has("json")) console.log(`  · ${t.task_id}: tree=${tree.mode} (${tree.reason})`);
-    if (v === null) {
-      // Per spec: MUST NOT block when judge tree unreachable
-      if (!has("json")) console.log(`  · ${t.task_id}: unknown(${tree.reason}) — not blocking`);
-      other += 1;
-      continue;
-    }
-    if (!has("json")) console.log(`  · ${t.task_id}: ${v}`);
-    if (v === "pass" && !failed) pass += 1; else other += 1;
   }
-  // 只有本轮把全部 ready 卡都过了一遍才打 :done；否则下一拍同一快照继续判。
-  const coveredAll = round.length >= ready.length;
-  if (coveredAll) state.processed.push(`${snap.sha}:done`);
+  // 已判集合覆盖当前 ready 全部才打 :done；否则保存游标，下一拍续判剩余。
+  const judgedSet = new Set(progress.judged);
+  const coveredAll = ready.every((t) => judgedSet.has(t.task_id));
+  if (coveredAll) {
+    state.processed.push(`${snap.sha}:done`);
+    state.progress = null;
+  } else {
+    state.progress = { sha: snap.sha, judged: [...judgedSet] };
+  }
   state.processed.push(snap.sha); // 保留旧标记兼容（旧进程/旧 state 文件）
   state.processed = state.processed.slice(-100); // bounded
-  state.lastProcessed = { sha: snap.sha, at: Date.now(), conclusion: "green-settled", pass, other, coveredAll, batch: round.length, total: ready.length };
+  state.lastProcessed = { sha: snap.sha, at: Date.now(), conclusion: "green-settled", pass, other, coveredAll, batch: round.length, total: ready.length, judged: judgedSet.size };
   writeState(state);
-  if (!has("json")) console.log(`✓ re-judged ${round.length}/${ready.length} ready card(s): ${pass} pass, ${other} other${coveredAll ? "" : ` — next round continues with the rest (batch cap ${batchCap})`}`);
+  if (!has("json")) console.log(`✓ re-judged ${round.length}/${ready.length} ready card(s): ${pass} pass, ${other} other${coveredAll ? "" : ` — next round continues with the rest (batch cap ${batchCap}, ${ready.length - judgedSet.size} left)`}`);
   return 0;
 }
 

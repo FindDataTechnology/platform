@@ -21,6 +21,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { cleanLedgerEnv, tempLedgerDb } from "../lib/test-ledger-env.js";
 
 import {
   loadTaskPlan,
@@ -70,9 +71,8 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "tide-task-plan-"));
 
 function freshDb(name = "plan") {
-  const dir = fs.mkdtempSync(path.join(tmpRoot, `${name}-`));
-  const file = path.join(dir, "fleets.db");
-  configureWaveLedgerDb(file);
+  const { file } = tempLedgerDb({ prefix: `${name}-`, filename: "fleets.db", root: tmpRoot });
+  configureWaveLedgerDb(file, { explicit: true });
   return file;
 }
 
@@ -476,7 +476,7 @@ test("2.1 an OLD ledger row reads back kind=implement / needs=[] after migration
 
 test("2.1 ledger kind vocabulary is the plan's plus merge", () => {
   assert.deepEqual(TASK_PLAN_KINDS, ["implement", "review", "verify"]);
-  assert.deepEqual([...TASK_LEDGER_KINDS], ["implement", "review", "verify", "merge"]);
+  assert.deepEqual([...TASK_LEDGER_KINDS], ["implement", "review", "verify", "operate", "merge"]);
 });
 
 // ── 2.2 needs gate + WIP by kind ───────────────────────────────────────────
@@ -635,7 +635,7 @@ function runBacklog(args, env = {}) {
     cwd: REPO,
     encoding: "utf8",
     timeout: 120_000,
-    env: { ...process.env, ...env },
+    env: { ...cleanLedgerEnv(process.env), ...env },
   });
 }
 
