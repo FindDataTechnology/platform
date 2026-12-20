@@ -10,7 +10,7 @@ story_exempt_reason: "纯工具/测试基建：机制面：tide pool list 等池
 - `tide pool list` 在 PG 台账后端 rc=1：
   ```
   tide: Error: Cannot read properties of undefined (reading '0')
-      at syncCall (file:///Users/chengsishi/finddata/paas-tide/lib/pg-sync.js:82:23)
+      at syncCall (file://~/finddata/paas-tide/lib/pg-sync.js:82:23)
       at PgSyncStatement.run (lib/pg-sync.js:125:27)
       at PgSyncDatabase.exec (lib/pg-sync.js:93:40)
       at poolMain (scripts/tide.mjs:2109:8)

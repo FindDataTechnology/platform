@@ -23,5 +23,5 @@ decision6_merge:
 # - RBAC：product-blueprints/agent-rbac.yaml 7 条 ready 故事 0 change。
 # - 自迭代：openspec/specs/agent-self-iteration / skill-self-evolution / persona-self-evolution / fleet-owner-iteration；docs/team-steward.seed.json（只提案不落地）。
 # - 交互留存：无既有 spec/change（真缺口）。
-# - proposer role chat（tide role open proposer + chat，pack 本地路径 /Users/chengsishi/finddata/fleet-packs/tide/tide-coding-roles）建议：新域 team-builder 私有 key；切 6 个 change（bench-pack → 建队接 bench → 逐岗声明 → 运行时消费 → 自迭代 → 交互留存）；先立 bench-pack。
-# 入口自检：tide status OK；openspec context --json root=/Users/chengsishi/finddata/paas-tide；蓝图 strict OK；工作台主树有其它会话未提交改动（勿动）。
+# - proposer role chat（tide role open proposer + chat，pack 本地路径 ~/finddata/fleet-packs/tide/tide-coding-roles）建议：新域 team-builder 私有 key；切 6 个 change（bench-pack → 建队接 bench → 逐岗声明 → 运行时消费 → 自迭代 → 交互留存）；先立 bench-pack。
+# 入口自检：tide status OK；openspec context --json root=~/finddata/paas-tide；蓝图 strict OK；工作台主树有其它会话未提交改动（勿动）。

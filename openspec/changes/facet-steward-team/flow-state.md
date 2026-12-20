@@ -14,14 +14,14 @@ decision4_scope: 用户 2026-12-19 拍板「全量进（推荐）」：change fa
 decision6_merge:
 
 # 第 1 步澄清（三句）
-领域：facet-steward-team —— facet 下新建的独立能力域蓝图（product-blueprints/facet-steward-team.yaml；openspec 根 = /Users/chengsishi/finddata/paas-tide）。
+领域：facet-steward-team —— facet 下新建的独立能力域蓝图（product-blueprints/facet-steward-team.yaml；openspec 根 = ~/finddata/paas-tide）。
 问题：facet 缺一支用户自带的第一个智能体团队——「主理人团队」（用户的管家团 / 秘书团 / 智囊团）：帮用户发现并安装系统已有的智能体团队、了解各团队信息、统筹安排工作计划、给建议、告知系统任务，并作为个人数字分身的大脑（本期目标：全景记忆 + 偏好 + 委托基础，不做训练/微调）；交互三层全包：对其他智能体团队（接活 / 派活 / 收结果，a2a 或团队级端点）、对主用户（澄清 / 拍板 / 汇报 / 升级）、其他协调事项。
 不做：不新建 IM/对话后端（复用既有通知与对话）、不碰计费、不替人拍板、不改 tide 调度台账与七岗契约；不做模型训练/微调。
 
 # 入口自检记录（2026-12-19）
 # - tide status: OK（入口可用；最近 10 波次，acp-sandbox / ai-native-language-kernel / tide-subscribe-archive-notes-tests 等 LIVE）
-# - tide role list: 7 岗可用；tide role open proposer 报「岗位 pack 不在本机：/Users/chengsishi/finddata/paas-tide/facet/fleet-packs/tide/tide-coding-roles」→ 第 1 步澄清由主线直接完成
-# - openspec context --json: root=/Users/chengsishi/finddata/paas-tide
+# - tide role list: 7 岗可用；tide role open proposer 报「岗位 pack 不在本机：~/finddata/paas-tide/facet/fleet-packs/tide/tide-coding-roles」→ 第 1 步澄清由主线直接完成
+# - openspec context --json: root=~/finddata/paas-tide
 # - tide blueprint list: 已有蓝图含 acp-sandbox / agent-rbac / ai-chat-facility / ai-native-language 等，无 facet-steward-team
 # - 在途 change 查重：92 个在途 change 无 facet-steward-team / 主理人团队 相关；邻近已有：team-steward（壹座常驻主理人）、personal-staff-fleet（个人幕僚团）、team-builder-fleet（Builder 建队队）
 
@@ -51,10 +51,10 @@ decision6_merge:
 # - 落盘：proposal.md（front-matter stories 7 条）/ design.md（D1–D4）/ specs/facet-steward-team/spec.md（ADDED 7 Requirement / 22 Scenario）/ tasks.md / tasks.yaml
 # - 机检：openspec validate facet-steward-team --strict → valid；tide-task-plan → ok（8 卡 0 错 0 警告）
 # 第 5 步派发记录（2026-12-19）
-# - 隔离 worktree：/Users/chengsishi/finddata/paas-tide-drive-facet-steward-team-wt（branch drive/facet-steward-team；提案提交 119aec31a；base=main dc90690c9）
+# - 隔离 worktree：~/finddata/paas-tide-drive-facet-steward-team-wt（branch drive/facet-steward-team；提案提交 119aec31a；base=main dc90690c9）
 # - dry-run：exit 0（9 卡：6 implement + 1 review + 1 verify + merge 占位）；22 SCENARIO_NOT_DECLARED + 7 NARRATIVE_DRIFT（acceptance.yaml 未声明，warn 不阻塞；按前例留到实现全绿后 step6 补）
 # - 默认 tide-backlog 通道被并发会话占用 → 独立 lane：--fleet lane-steward-team
-# - 真派命令：tide dispatch --changes facet-steward-team --repo <wt> --cwd <wt> --fleet lane-steward-team --pack /Users/chengsishi/finddata/fleet-packs/tide/tide-coding-roles --allow-in-flight（带 launcher env：FACET_LLM_KEY_PATH / PLATFORM_DATA_DIR / LLM_PROVIDERS_STORE / LLM_DEFAULT_STORE / FACET_BIN / ACP_STARTUP_TIMEOUT_MS=90000 / TIDE_SESSION_MAX_LIVE=24 / TIDE_SESSION_MAX_PER_HOUR=400 / TIDE_SESSION_MAX_CHILDREN=12 / TIDE_NO_RESUME=1 / TIDE_TURN_DEADLINE_MS_DOUBAO=2100000 / FACET_EVIDENCE_DIR / FACET_BROWSER_BASE_URL / FACET_BROWSER_OWNER）
+# - 真派命令：tide dispatch --changes facet-steward-team --repo <wt> --cwd <wt> --fleet lane-steward-team --pack ~/finddata/fleet-packs/tide/tide-coding-roles --allow-in-flight（带 launcher env：FACET_LLM_KEY_PATH / PLATFORM_DATA_DIR / LLM_PROVIDERS_STORE / LLM_DEFAULT_STORE / FACET_BIN / ACP_STARTUP_TIMEOUT_MS=90000 / TIDE_SESSION_MAX_LIVE=24 / TIDE_SESSION_MAX_PER_HOUR=400 / TIDE_SESSION_MAX_CHILDREN=12 / TIDE_NO_RESUME=1 / TIDE_TURN_DEADLINE_MS_DOUBAO=2100000 / FACET_EVIDENCE_DIR / FACET_BROWSER_BASE_URL / FACET_BROWSER_OWNER）
 # - 波次：wave=backlog-1797632218571-3ympsf（lane-steward-team）；日志 /tmp/facet-steward-team-dispatch.log
 # - 派发后状态（≈40s）：1.1 running（harness=claude(declared)）；1.2–1.6 offered；2.1 / 3.1 / merge queued
 # - 下一步：等波次收敛 → step6 tide admit --change facet-steward-team（implement done + gate pass + review pass + verify pass）→ 人拍板 decision6_merge → 派 steward 合并 → step7 归档对账

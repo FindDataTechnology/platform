@@ -11,11 +11,11 @@ stories: [us-tide-worktree-gc-change-match]
 ## Why（2026-12-19 16:37 巡检 #10 实测）
 
 - **现场**：15:54:04 `bl-tide-pull-plan-priority-fidelity--1.1` 第二次被槽位领走（claimId 9060，
-  `workbenchRef=/Users/chengsishi/finddata/paas-tide-drive-pull-plan-priority-fidelity-wt`，
+  `workbenchRef=~/finddata/paas-tide-drive-pull-plan-priority-fidelity-wt`，
   `branch=drive/pull-plan-priority-fidelity`，`base=4fe821e73`）；16:03:36 settle 时
   `task.convergence` = `deliverable_unobservable / reason: cwd_missing`，
   `/tmp/pull-slots.log:25894` 两行 `fatal: cannot change to
-  '/Users/chengsishi/finddata/paas-tide-drive-pull-plan-priority-fidelity-wt': No such file or directory`
+  '~/finddata/paas-tide-drive-pull-plan-priority-fidelity-wt': No such file or directory`
   —— worktree 在车道运行中被删；同轮该 lane 写的 `scripts/test-pull-plan-priority-fidelity.mjs`
   出现在**主树 index**（`git status` = `A  scripts/test-pull-plan-priority-fidelity.mjs`，mtime 16:02）。
 - **同时刻 GC 在跑**：`df -P ~`（/System/Volumes/Data）= **90%** ≥ 阈值 85%；
