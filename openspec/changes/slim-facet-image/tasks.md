@@ -10,7 +10,7 @@
 ## 2. 发布面
 
 - [x] 2.1 `fd-infra-deploy/tools/relay/repos.conf` 登记 `law-bench/facet`
-- [ ] 2.2 `tools/deploy-relay.sh` 派生到 cheap9 节点并核对 `/etc/tcr-relay/repos.conf`
+- [x] 2.2 `tools/deploy-relay.sh` 派生到 cheap9 节点并核对 `/etc/tcr-relay/repos.conf`（2026-12-21 已派生，sha 两侧一致）
 - [ ] 2.3 首片出片：GHA `facet-image` 绿（记录体积与 digest）
 - [ ] 2.4 ccr 硬门：`skopeo inspect ccr.../law-bench/facet:facet-<sha>` 通过
 

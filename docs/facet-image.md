@@ -127,6 +127,14 @@ push + ArgoCD refresh。数据面（`/data/facet`、`/srv/facet-site`）两侧�
 回填本表。因此**线上此刻仍是 `law-bench/platform:sha-db66aff`**，facet 体积仍是平台片的
 1.25GB —— 这一栏不改成实测数字就说明还没上线。
 
+### 一个必须知道的坑：ccr 上已有的 `facet-*` 不是瘦身片
+
+2026-12-21 把 `law-bench/facet` 登记进 relay 后，ccr 侧的 `law-bench/facet` 仓是**新开的**，
+relay 正在把 hkccr 上的 43 个历史 `facet-*` / `main` 标签逐个回灌（每个约 1.25GB、30–45 秒）。
+这批标签是当时 `facet-image.yml` 还用 `Dockerfile`（平台同片）时铸的，**内容就是 platform 片**，
+只证明回灌通道通了，**不能拿去部署**。要认瘦身片，看两条：tag 时间晚于本变更合入，
+且 `skopeo inspect` 的体积明显小于 1000MB。
+
 ## 8. 后续（不在本变更内）
 
 - 平台片里的 facet 角色（那 40 项 COPY + 16MB SPA）可以再减一版——平台 deployment
