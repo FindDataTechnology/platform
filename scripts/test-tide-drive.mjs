@@ -595,6 +595,7 @@ test("mixed-rank 接线：main() 主轮开 inline 腿、plan-gap 救援仍压过
   assert.match(src, /const inlineRework = !reworkMode && !stewardMode && !firstDispatchMode/, "主轮（非 --rework/--steward/--first-dispatch）必须开 inline 腿");
   assert.match(src, /planRound\(\{ changes, rework: reworkMode, inlineRework,/, "inline 腿必须真接进 planRound");
   assert.match(src, /sliceRound\(\{ ranked: filtered, limit, free \}\)/, "截断必须走 sliceRound（判据与 launch 同一条路径）");
+  assert.match(src, /if \(dispatchStrategy\.publishesPlan && !dryRun\)/, "dry-run 不应写 pull-plan（测试不得污染生产计划文件）");
   assert.match(src, /'ready','queued','offered','blocked'/, "主轮台账清单要能看见只有 blocked 行的 change");
   // plan-gap 救援压过 rework：声明了却没台账行的卡不修永远 admit 不过。
   const { launch } = planRound({

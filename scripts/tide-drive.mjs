@@ -2735,7 +2735,7 @@ export async function main() {
   // 文件（含被 sliceRound 切掉的 capacityDeferred——它们只是没赶上本拍名额，
   // 不是没活），常驻槽位各自原子领取。计划文件在 drive 里合并（新压旧、TTL）。
   try {
-    if (dispatchStrategy.publishesPlan) {
+    if (dispatchStrategy.publishesPlan && !dryRun) {
       const { mergePlan } = await import("./lib/pull-plan.mjs");
       const planPath = dispatchPlanPath();
       const nowMs = Date.now();

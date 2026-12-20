@@ -12,6 +12,7 @@ import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import Database from "better-sqlite3";
 import { isProductionDefaultLedgerFile, isTemporaryLedgerPath } from "../lib/tide-pg-url.js";
+import { dispatchPlanPath } from "../facet/dispatch-plane.js";
 
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 
@@ -78,3 +79,15 @@ function mkdtempLedger() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tide-pg-temp-isolation-"));
   return { dir, file: path.join(dir, "tide.db"), cleanup: () => fs.rmSync(dir, { recursive: true, force: true }) };
 }
+
+test("dispatchPlanPath: TIDE_DB=temp 的测试不得写生产 pull-plan.json", () => {
+  const { dir, file, cleanup } = mkdtempLedger();
+  try {
+    const p = dispatchPlanPath({ env: { TIDE_DB: file } });
+    assert.equal(p, path.join(dir, "dispatch", "pull-plan.json"));
+    assert.equal(dispatchPlanPath({ env: { TIDE_DB: file, TIDE_PULL_PLAN: "/x/y.json" } }), "/x/y.json");
+    assert.equal(dispatchPlanPath({ env: {} }), path.join(os.homedir(), ".facet", "dispatch", "pull-plan.json"));
+  } finally {
+    cleanup();
+  }
+});
