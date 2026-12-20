@@ -20,7 +20,13 @@ export function planKey(entry) {
  * 合并新旧计划：旧条目保留未过期者，新条目覆盖同 key；按 mode 等级 + 到达顺序
  * 排序输出（rework 最前，与 MODE_RANK 一致；未知 mode 排最后）。
  */
-export function mergePlan(prev = [], next = [], { now = Date.now(), ttlMs = 120_000 } = {}) {
+// 2026-12-20 #41：TTL 120s 短于 launcher 单拍（drive 段每个可跑满 420s，
+// 还有 first_dispatch/steward/rework 专用拍只写各自 mode 子集）。结果：主拍
+// 发布的 pool 条目 2 分钟就过期，下一次专用拍 merge 时 prev 已空 → 写回
+// entries=0 → 18 个 slot worker 全部空等。放到 30min 覆盖最坏一拍（4×420s）
+// 且条目仍由 in-flight/claim 守卫去重；要更快过期可显式传 ttlMs 或 env。
+const PULL_PLAN_TTL_MS = 30 * 60 * 1000;
+export function mergePlan(prev = [], next = [], { now = Date.now(), ttlMs = PULL_PLAN_TTL_MS } = {}) {
   const MODE_ORDER = { rework: 0, steward: 1, first_dispatch: 2, pool: 3 };
   const byKey = new Map();
   for (const e of Array.isArray(prev) ? prev : []) {
