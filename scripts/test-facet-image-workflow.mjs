@@ -72,7 +72,10 @@ const paas = loadYaml(IMAGE_PUBLISH);
 function assertIsolation(facetPaths, paasIgnore) {
   assert.ok(facetPaths.includes("facet/**"), "facet-image.yml must have paths: ['facet/**', ...]");
   assert.ok(facetPaths.includes(".github/workflows/facet-image.yml"), "facet-image.yml must also watch its own workflow file");
-  assert.ok(!facetPaths.includes("server/**"), "facet-image.yml must NOT trigger on server/** (server/ 是 paas 面)");
+  // 2026-12-21 superseded（facet 独立瘦身镜像 4594274226）：Dockerfile.facet 复制并
+  // import server/（facet/cli/facet.js 多处 ../../server/ 依赖）——facet 镜像内嵌
+  // server 代码，改 server/ 不重铸 = 市场面停在旧 server 码。监听是 REQUIRED。
+  assert.ok(facetPaths.includes("server/**"), "facet-image.yml MUST watch server/** — facet 镜像内嵌并 import server/ 代码");
 
   assert.ok(paasIgnore.includes("facet/**"), "image-publish.yml must have paths-ignore: ['facet/**', ...]");
   assert.ok(paasIgnore.includes(".github/workflows/facet-image.yml"), "image-publish.yml must also ignore the facet workflow file");
@@ -152,7 +155,7 @@ assertTriggersOnlyMain("image-publish.yml", paasBranches);
 // so a real regression in either workflow cannot slip through as a false green.
 assert.throws(() => assertIsolation([], []), "facet paths 丢掉 facet/** 必须判红");
 assert.throws(() => assertIsolation(["facet/**"], ["facet/**", ".github/workflows/facet-image.yml"]), "facet paths 丢掉自监视键必须判红");
-assert.throws(() => assertIsolation(["facet/**", "server/**"], ["facet/**", ".github/workflows/facet-image.yml"]), "facet 车道看 server/** 必须判红");
+assert.throws(() => assertIsolation(["facet/**", ".github/workflows/facet-image.yml"], ["facet/**", ".github/workflows/facet-image.yml"]), "facet 车道丢掉 server/** 必须判红（镜像内嵌 server 代码）");
 assert.throws(() => assertIsolation(["facet/**", ".github/workflows/facet-image.yml"], ["server/**", ".github/workflows/facet-image.yml"]), "paas paths-ignore 丢掉 facet/** 必须判红");
 assert.throws(() => assertIsolation(["facet/**", ".github/workflows/facet-image.yml"], ["facet/**"]), "paas paths-ignore 丢掉自监视键必须判红");
 assert.throws(() => assertIsolation(["facet/**", ".github/workflows/facet-image.yml"], ["**"]), "paas paths-ignore 放宽成 ** 必须判红（对照半失效）");
@@ -194,7 +197,7 @@ function workflowTriggers(cfg, changedFiles) {
 function assertTriggerMatrix(facetCfg, paasCfg) {
   const cases = [
     { changed: ["facet/web/src/app.ts"], facet: true, paas: false, why: "只改 facet/web：facet 触发、paas 不触发（spec 负例先行）" },
-    { changed: ["server/task-flow.js"], facet: false, paas: true, why: "只改 server/：paas 照常触发、facet 不触发（spec 对照）" },
+    { changed: ["server/task-flow.js"], facet: true, paas: true, why: "只改 server/：两条车道都触发（facet 镜像内嵌 server 代码，2026-12-21 瘦身镜像）" },
     { changed: ["facet/web/src/app.ts", "server/task-flow.js"], facet: true, paas: true, why: "混改两面：两条车道都触发" },
     { changed: [".github/workflows/facet-image.yml"], facet: true, paas: false, why: "只改 facet 车道自身 workflow：facet 触发、paas 不触发" },
   ];
@@ -212,8 +215,8 @@ assert.throws(
   "paas 去掉 paths-ignore 后 facet/web 变更会触发 paas 镜像，矩阵必须判红"
 );
 assert.throws(
-  () => assertTriggerMatrix({ paths: ["server/**"], pathsIgnore: [] }, paas),
-  "facet 车道误收 server/** 后 facet/web 不再触发 facet 镜像，矩阵必须判红"
+  () => assertTriggerMatrix({ paths: ["facet/**"], pathsIgnore: [] }, paas),
+  "facet 车道丢掉 server/** 后改 server/ 不再重铸 facet 镜像，矩阵必须判红"
 );
 assert.throws(
   () => assertTriggerMatrix(facet, { paths: [], pathsIgnore: ["facet/**", ".github/workflows/facet-image.yml", "server/**"] }),
