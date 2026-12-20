@@ -22,6 +22,20 @@ import {
   workflowKeyOf,
 } from "./tide-ci-reader.mjs";
 
+// workspace-only: 两个 git-history 形状测试依赖私有仓历史（commit 只动 change
+// 目录的 verifier-notes 提交）。公开快照仓是 snapshot 提交堆叠，历史里不存在
+// 这种形状——make-public-snapshot 剪枝后这两个测试结构性不可满足。
+const HAS_PRIVATE_HISTORY = (() => {
+  try {
+    const trail = execFileSync("git", ["log", "--format=%H", "-40", "--", "openspec/changes/"], { encoding: "utf8" })
+      .trim().split("\n").filter(Boolean);
+    return trail.some((sha) => {
+      const files = changedFilesOf(sha);
+      return files.length > 0 && files.every((f) => f.startsWith("openspec/changes/"));
+    });
+  } catch { return false; }
+})();
+
 const run = (name, conclusion, path, status = "completed") => ({ name, conclusion, path, status, runId: `r-${name}` });
 const snapshot = (runs) => ({
   runs,
@@ -149,7 +163,8 @@ test("changedFilesOf: a real commit's diff feeds relevance (git show --name-only
   assert.deepEqual(files, parseChangedFiles(execFileSync("git", ["show", "--name-only", "--format=", sha], { encoding: "utf8" })));
 });
 
-test("deliveredFilesOf: a change-dir-only commit widens to the collected range; a delivery stays narrow", () => {
+test("deliveredFilesOf: a change-dir-only commit widens to the collected range; a delivery stays narrow", (t) => {
+  if (!HAS_PRIVATE_HISTORY) return t.skip("public snapshot lacks private-repo commit shapes");
   const changeId = "tide-ci-snapshot-tiering";
   const changeDir = `openspec/changes/${changeId}/`;
   const trail = execFileSync("git", ["log", "--format=%H", "-40", "--", changeDir], { encoding: "utf8" })
@@ -185,7 +200,8 @@ test("deliveredFilesOf: a change-dir-only commit widens to the collected range; 
   assert.deepEqual(deliveredFilesOf({ change_id: changeId }, null), []);
 });
 
-test("mergeCardRow: the ci_red detail judges the full task, never the bare ledger row", () => {
+test("mergeCardRow: the ci_red detail judges the full task, never the bare ledger row", (t) => {
+  if (!HAS_PRIVATE_HISTORY) return t.skip("public snapshot lacks private-repo commit shapes");
   // judgeableTaskIds selects only (task_id, change_id). On that bare row
   // deliveredFilesOf has no base_sha to widen with, so a change-dir-only
   // collected commit reads as "this delivery touched nothing outside
