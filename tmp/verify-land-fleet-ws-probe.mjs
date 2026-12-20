@@ -27,7 +27,7 @@ const { createFleetRoutes } = await import(path.join(REPO, "server/routes/fleets
 const express = (await import("express")).default;
 const { provisionFleetFromTemplate } = await import(path.join(REPO, "server/fleet-provisioner.js"));
 const { composeDescriptor, deriveSharedWorkspaceUnit } = await import(path.join(REPO, "lib/agent-serving.js"));
-const { materializeAgentHome, sharedClaimPlan, SHARED_CLAIM_MODE, workspaceChildEnv } = await import(path.join(REPO, "agent-runner/compose.js"));
+const { materializeAgentHome, materializePackHome, sharedClaimPlan, SHARED_CLAIM_MODE, workspaceChildEnv } = await import(path.join(REPO, "agent-runner/compose.js"));
 const { resolveTurnFleetWorkspace } = await import(path.join(REPO, "server/fleet-shared-workspace.js"));
 
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), "verify-fleet-ws-"));
@@ -579,6 +579,60 @@ await judgeAsync("S13 旧条目/手写描述符的 tenant 也走同一归一：r
     "空白 tenant 归一后仍判缺失：配了服务即拒写",
   );
   return { claimTenant: plan.tenant, turnTenant: turn.tenant, unit: plan.unit, childTenant: childEnv.FD_WORKSPACE_TENANT };
+});
+
+// S14 之前所有场景的描述符都至少有一个「像样的」root。runner 还消费另一类
+// 描述符：比组合环更老的 registry 条目、或人手写的条目——它们从未经过
+// composeDescriptor 的 trim/判空。这里用真实 FS 入口证明它不会把坏 root
+// 变成一块盘（空白 root 是三个空格的目录，42 是 "42"，两者都无人声明）。
+await judgeAsync("S14 旧条目坏 root 不得开盘：真 FS 入口回落私有 data 目录", async () => {
+  const mkLegacy = (name, shared) => ({
+    packId: "p",
+    agentId: "analyst",
+    version: 1,
+    workspace: { enabled: true, shared },
+  });
+  const runSolo = async (name, shared) => {
+    const homeRoot = path.join(ROOT, `s14-${name}`);
+    const spec = await materializeAgentHome({
+      homeRoot,
+      agentKey: `s14-key-${name}`,
+      entry: { metadata: mkLegacy(name, shared) },
+      skillContents: {},
+      mcpServers: [],
+    });
+    return { spec, privateData: path.join(homeRoot, `s14-key-${name}`, "data") };
+  };
+
+  const observed = [];
+  for (const shared of [{ root: "   ", tenant: "o@x" }, { root: 42, tenant: "o@x" }, { root: "", tenant: "o@x" }]) {
+    const { spec, privateData } = await runSolo(`bad-${String(shared.root).replace(/\W+/g, "_") || "empty"}`, shared);
+    assert.equal(spec.sharedWorkspace, null, `坏 root ${JSON.stringify(shared.root)} 不得开盘`);
+    assert.equal(spec.dataDir, privateData, `坏 root ${JSON.stringify(shared.root)} 必须回落私有 data 目录`);
+    assert.ok(fs.existsSync(privateData), "回落目录必须真实存在（真 FS，不是计算值）");
+    observed.push({ root: shared.root, dataDir: spec.dataDir });
+  }
+
+  // 合法盘根夹空白：去空白后照旧生效，且真盘路径就是去空白后的名字。
+  const diskRoot = path.join(ROOT, "s14-shared-disk");
+  const kept = await runSolo("kept", { root: `  ${diskRoot}  `, tenant: "o@x" });
+  assert.equal(kept.spec.sharedWorkspace?.root, diskRoot, "合法盘根去空白后照旧生效");
+  assert.equal(kept.spec.dataDir, diskRoot);
+
+  // pod 入口独立走一遍：同一个坏 root 不得在 pod 分支开盘。
+  const podHome = path.join(ROOT, "s14-pod");
+  const podSpec = await materializePackHome({
+    homeRoot: podHome,
+    packId: "p",
+    memberSpecs: [{ entry: { metadata: mkLegacy("pod", { root: "   ", tenant: "o@x" }) } }],
+    mcpServers: [],
+    seedHome: null,
+  });
+  assert.equal(podSpec.sharedWorkspace, null, "pod 入口的坏 root 不得开盘");
+  assert.ok(podSpec.dataDir.startsWith(podHome), `pod 必须回落自家私有 data 目录，实际 ${podSpec.dataDir}`);
+  assert.ok(fs.existsSync(podSpec.dataDir), "pod 回落目录必须真实存在");
+
+  return { soloFellBack: observed.map((o) => o.dataDir), keptDisk: kept.spec.dataDir, podDataDir: podSpec.dataDir };
 });
 
 const failed = results.filter((r) => r.status !== "PASS");

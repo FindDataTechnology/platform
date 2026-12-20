@@ -425,8 +425,20 @@ export async function materializeAgentHome({ homeRoot, agentKey, entry, skillCon
   let sharedWorkspace = null;
   if (descriptor.workspace?.enabled === true) {
     if (descriptor.workspace.shared && typeof descriptor.workspace.shared === "object") {
-      const root = String(descriptor.workspace.shared.root || "");
-      const tenant = String(descriptor.workspace.shared.tenant || "");
+      // Only a string root names a disk. The registry entry can be older than
+      // the composition gate (`composeDescriptor`) or hand-written, so this
+      // consumer must apply the same contract: trim before deciding, and a
+      // root that is blank / non-string / absent is NO declaration — otherwise
+      // `String(42)` would materialize a disk named "42" and `"   "` a disk
+      // nobody can name. A rejected declaration falls back to the private data
+      // dir below, never to a directory derived from the bad value.
+      const rawRoot = descriptor.workspace.shared.root;
+      const root = typeof rawRoot === "string" ? rawRoot.trim() : "";
+      const tenant = normalizeWorkspaceTenant(descriptor.workspace.shared.tenant);
+      // The lease key names the DISK: a blank (or non-string) unit is not a
+      // key, so it derives from the root like `lib/agent-serving.js` does.
+      const rawUnit = descriptor.workspace.shared.unit;
+      const unit = typeof rawUnit === "string" ? rawUnit.trim() : "";
       if (root) {
         // The shared root is owned by the workspace host; the runner does NOT
         // create per-member dirs under it — members share one directory.
@@ -436,7 +448,7 @@ export async function materializeAgentHome({ homeRoot, agentKey, entry, skillCon
         // the root — never to `descriptor.agentId`: that keyed two members of one
         // team onto one directory under two leases, each believing it held the
         // lock. Same single rule as lib/agent-serving.js.
-        sharedWorkspace = { root, tenant, unit: String(descriptor.workspace.shared.unit || deriveSharedWorkspaceUnit(root)) };
+        sharedWorkspace = { root, tenant, unit: unit || deriveSharedWorkspaceUnit(root) };
       } else {
         dataDir = path.join(home, "data");
         mkdirSync(dataDir, { recursive: true });
@@ -1014,21 +1026,26 @@ export async function materializePackHome({ homeRoot, packId: _packId, memberSpe
     const ws = spec.entry.metadata?.workspace;
     if (ws?.enabled === true && Number.isInteger(ws.quotaMb) && ws.quotaMb > 0) quotas.push(ws.quotaMb);
   }
-  const sharedMember = memberSpecs.find(
-    (s) => s.entry.metadata?.workspace?.enabled === true
-      && s.entry.metadata?.workspace?.shared && typeof s.entry.metadata.workspace.shared === "object"
-      && String(s.entry.metadata.workspace.shared.root || ""),
-  );
+  // The pod path consumes the same registry-entry shape as the solo path, so
+  // it applies the same contract: a string root is trimmed before deciding,
+  // and a blank / non-string root never opens a disk.
+  const rootOf = (s) => {
+    const shared = s.entry.metadata?.workspace?.shared;
+    if (s.entry.metadata?.workspace?.enabled !== true || !shared || typeof shared !== "object") return "";
+    return typeof shared.root === "string" ? shared.root.trim() : "";
+  };
+  const sharedMember = memberSpecs.find((s) => rootOf(s));
   if (sharedMember) {
     const sw = sharedMember.entry.metadata.workspace.shared;
-    dataDir = String(sw.root);
+    dataDir = rootOf(sharedMember);
+    const unit = typeof sw.unit === "string" ? sw.unit.trim() : "";
     sharedWorkspace = {
       root: dataDir,
-      tenant: String(sw.tenant || ""),
+      tenant: normalizeWorkspaceTenant(sw.tenant),
       // One pod, one disk, one lease key — derived from the disk (not from a
       // member's agent id) so co-hosted members and the single-member path
       // agree on the key the claim loop and the child both use.
-      unit: String(sw.unit || deriveSharedWorkspaceUnit(dataDir)),
+      unit: unit || deriveSharedWorkspaceUnit(dataDir),
     };
     if (quotas.length) dataQuotaMb = Math.max(...quotas);
   } else if (memberSpecs.some((s) => s.entry.metadata?.workspace?.enabled === true)) {
