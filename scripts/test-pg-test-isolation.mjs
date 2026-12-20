@@ -277,6 +277,10 @@ test("A2 pgUrlForLedgerFile: 生产默认路径才走 PG；显式临时路径与
   try {
     const realDir = path.join(os.homedir(), ".facet");
     const realDefault = path.join(realDir, "tide.db");
+    // CI runner 上 ~/.facet 不存在时 symlink 是悬空的：existsSync(link) 跟链失败，
+    // canonicalPath 永远解不到别名（2026-12-21 CI 红）。悬空链接不是真实别名场景，
+    // 让目标目录存在才符合测试意图。
+    fs.mkdirSync(realDir, { recursive: true });
     const link = path.join(tmp, "link");
     fs.symlinkSync(realDir, link, "dir");
     const envWithDb = { ...POISON, TIDE_DB: realDefault };
