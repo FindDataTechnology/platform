@@ -350,11 +350,15 @@ export function publishCard(db, { cellId, fleet, members = [], owner, input, now
     if (!post) {
       return { ok: false, code: "bad_request", error: "reception must be one of this team's posts", field: "reception" };
     }
-    if (post.targetKind !== "a2a") {
+    // Two callable kinds since 2026-12-21: a remote `a2a` post, or a `persona`
+    // post THIS cell runs itself (server/team-dispatch.js → fleet-post-turn.js).
+    // The second is the case that was impossible before and is now the normal
+    // one for an owner's own team being called from another machine (facet).
+    if (post.targetKind !== "a2a" && post.targetKind !== "persona") {
       return {
         ok: false,
         code: "bad_request",
-        error: "reception must be an a2a post (a post that can receive calls)",
+        error: "reception must be an a2a or persona post (a post that can receive calls)",
         field: "reception",
       };
     }

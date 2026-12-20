@@ -15,6 +15,8 @@
 // it by construction (an empty registry must resolve to ok:false, not to a
 // default) as well as by scanning this file for fallback idioms.
 
+import { timingSafeEqual } from "node:crypto";
+
 /** The closed set of identity failure reasons (diagnostics only, never shown raw). */
 export const IDENTITY_FAILURES = Object.freeze(["missing", "malformed", "invalid_or_expired", "no_adapter"]);
 
@@ -98,7 +100,49 @@ export function sessionAdapter({ resolveSession }) {
   };
 }
 
+/**
+ * Owner-issued shared secret: the SECOND adapter, for callers that are not a
+ * browser session — another machine's `facet`, a scheduler, a sibling cell.
+ *
+ * Why this is not the forbidden fallback: the red line forbids *defaulting* to
+ * an identity (no `?? owner`, no anonymous). This adapter only ever claims a
+ * request that carries a Bearer equal to a secret the owner deliberately
+ * configured (`TEAM_A2A_TOKEN`), and it is registered only when that secret is
+ * non-empty. A missing/mismatched credential stays unclaimed and falls through
+ * to the next adapter — the server still answers `unauthorized`.
+ *
+ * A Bearer of the wrong shape is NOT claimed here either: a real session token
+ * must keep being resolved by the session adapter, not rejected by this one.
+ */
+function constantTimeEqual(a, b) {
+  const left = Buffer.from(String(a), "utf8");
+  const right = Buffer.from(String(b), "utf8");
+  if (left.length !== right.length) return false;
+  return timingSafeEqual(left, right);
+}
+
+export function sharedSecretAdapter({ secret, subject, groups = [] } = {}) {
+  const expected = typeof secret === "string" ? secret.trim() : "";
+  if (!expected) return null;
+  return {
+    id: "shared-secret",
+    kind: "session",
+    resolve({ headers }) {
+      const auth = headers?.authorization;
+      if (typeof auth !== "string" || !/^Bearer\s+\S+/i.test(auth)) return null; // not this adapter's credential
+      const presented = auth.replace(/^Bearer\s+/i, "").trim();
+      if (!constantTimeEqual(presented, expected)) return null; // let the session adapter try, then fail honestly
+      if (!subject) {
+        // A secret that stands for nobody is a misconfiguration, not a pass.
+        return { ok: false, reason: "malformed" };
+      }
+      return { ok: true, caller: { kind: "session", subject: String(subject), groups } };
+    },
+  };
+}
+
 /** Build the phase-1 registry in one call (the route's only construction path). */
-export function createPlatformCallerIdentity({ resolveSession }) {
-  return createCallerIdentity({ adapters: [sessionAdapter({ resolveSession })] });
+export function createPlatformCallerIdentity({ resolveSession, sharedSecret = "", subject = null, groups = [] } = {}) {
+  const adapters = [sharedSecretAdapter({ secret: sharedSecret, subject, groups }), sessionAdapter({ resolveSession })].filter(Boolean);
+  return createCallerIdentity({ adapters });
 }

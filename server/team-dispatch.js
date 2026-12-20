@@ -21,15 +21,24 @@
 //     the cockpit, the cost read-face and the run ledger already read. No new
 //     table, no second bookkeeping.
 //
-// WHY A RECEPTION POST MUST BE `a2a`
+// TWO KINDS OF RECEPTION (2026-12-21)
 // ----------------------------------
-// A published team card's serving faces ARE a2a posts (`server/team-card.js`
-// filters `targetKind === "a2a"`), and a cross-user call leaves the cell — it
-// is a remote turn by nature. A reception on a local persona would have to
-// drive the shared dsh child, and that lane (queueing, carrier, model plan)
-// lives inside the cron executor. Rather than half-implement it and pretend,
-// a non-a2a reception is refused BY NAME (`reception_not_remote`) before the
-// remote turn starts: the caller gets a failure, not an empty success.
+// Originally only an `a2a` reception was accepted, because the only turn
+// executor this door had was `runA2aTurn` — a remote HTTP turn. A persona
+// reception was refused BY NAME (`reception_not_remote`) rather than
+// half-implemented. That was right while no in-process executor was reachable
+// from here; it is wrong for the case the owner actually has: a team whose posts
+// are THIS cell's own personas, called from another machine through facet.
+//
+// So the door now has two lanes, and both run a real turn:
+//   • `a2a` reception     → outbound a2a turn (unchanged, remote post)
+//   • `persona` reception  → `runLocalTurn`, i.e. server/fleet-post-turn.js,
+//                            the same in-process turn `POST /api/gateway/sync-turn`
+//                            has served since the Zhiyu rooms — persona compose
+//                            on a fresh session, prompt, collected reply.
+// Anything else is still refused by name, and a persona reception with no
+// executor wired (`runLocalTurn` absent) is ALSO refused by name instead of
+// silently pretending: a caller must get a failure it can act on.
 //
 // DEPTH
 // -----
@@ -75,6 +84,7 @@ export function createTeamDispatch({
   cloudMode = false,
   getEntry = (id) => catalog.getAgentEntry(id),
   runTurn = runA2aTurn,
+  runLocalTurn = null,
   fleetDb = null,
   log = console,
 } = {}) {
@@ -87,12 +97,77 @@ export function createTeamDispatch({
     if (!post) {
       throw namedError("no_reception", "this team publishes a reception post that does not exist any more");
     }
-    if (post.targetKind !== "a2a") {
+    const isLocal = post.targetKind === "persona";
+    if (post.targetKind !== "a2a" && !isLocal) {
       throw namedError(
         "reception_not_remote",
-        `reception post 「${post.title ?? post.id}」 is a ${post.targetKind} post — only a2a receptions can answer a team call`,
+        `reception post 「${post.title ?? post.id}」 is a ${post.targetKind} post — only a2a or persona receptions can answer a team call`,
       );
     }
+    if (isLocal && typeof runLocalTurn !== "function") {
+      throw namedError(
+        "reception_not_remote",
+        `reception post 「${post.title ?? post.id}」 is a local persona post and this cell has no local turn executor wired`,
+      );
+    }
+
+    if (isLocal) {
+      // A persona reception is a turn on THIS cell's own runtime. No outbound
+      // request is built, so there is no delegation depth to add: the chain
+      // stops here instead of amplifying. The row is still recorded, on the
+      // reception post, so the cockpit and the cost read-face see the call.
+      const jobLocal = {
+        id: callId ?? null,
+        prompt: text ?? "",
+        targetType: "persona",
+        preset: post.targetId ?? null,
+        agent: post.targetId ?? null,
+        sessionId: null,
+        origin: { fleet: { fleetId: fleet?.id ?? null, memberId: post.id, depth: 0 } },
+        initiator: { handle: null, caller: caller?.subject ?? null },
+      };
+      // The caller was already authorized by the card (identity + publication +
+      // caller list). The owner the turn must run as is the team's OWN owner:
+      // in a cell that has not stamped `cellUserEmail` yet (a local/self-hosted
+      // boot) the fleet's row is the only true answer, and passing null would
+      // turn every call into `not_found`.
+      const owner = live(ownerEmail) || fleet?.ownerEmail || null;
+      const startedAtLocal = Date.now();
+      let outcomeLocal = null;
+      try {
+        const out = await runLocalTurn({
+          owner,
+          fleetId: fleet?.id ?? null,
+          memberId: post.id,
+          text: text ?? "",
+        });
+        if (!out?.ok) {
+          outcomeLocal = { ok: false, error: redactDetail(out?.error || "local turn failed"), ...(out?.code ? { detail: { errorCode: String(out.code) } } : {}) };
+          throw namedError(out?.code || "turn_failed", redactDetail(out?.error || "local turn failed"));
+        }
+        outcomeLocal = { ok: true, text: out.text ?? "" };
+        if (typeof onDelta === "function" && out.text) {
+          try {
+            onDelta(out.text);
+          } catch {
+            /* a streaming caller that hung up is not a failed turn */
+          }
+        }
+        return { text: out.text ?? "" };
+      } catch (err) {
+        if (!outcomeLocal) {
+          outcomeLocal = { ok: false, error: redactDetail(err?.message || String(err)), ...(err?.code ? { detail: { errorCode: String(err.code) } } : {}) };
+        }
+        throw err;
+      } finally {
+        try {
+          recordTurnEvent(dbFor(), jobLocal, outcomeLocal, { startedAt: startedAtLocal, endedAt: Date.now() });
+        } catch (err) {
+          log.warn?.(`[team-dispatch] could not record local turn for ${callId}: ${err?.message || err}`);
+        }
+      }
+    }
+
     const entry = getEntry(post.targetId);
     if (!entry || entry.mode !== "a2a" || !entry.url) {
       throw namedError("reception_unreachable", `a2a target '${post.targetId}' is not in the catalog (or has no url)`);

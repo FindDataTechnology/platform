@@ -5,7 +5,7 @@ allowed-tools: Bash(tide:*), Bash(facet:*), Bash(git:*), Bash(npx:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.9.0"
+  version: "1.10.0"
 ---
 
 > **入口梯度**：`tide` → `facet tide` → `npx --yes @finddatatechnology/facet tide`（逐级降级，语义等价）；档位与自检见 `tide-onboard`。
@@ -30,7 +30,8 @@ tide status            # 只读探测：当前波次与 change 在途状态
 
 ## Handle states
 
-- **If lane = fix**：不建 change、不派波次——定向修 + 测试 + 提交，说清「症状/根因/验证」，结束。
+- **If lane = fix**：不建 change、不派波次——定向修 + 测试 + 提交，说清「症状/根因/验证」，结束；一行记进 `docs/fix-log.md`。
+- **If 问题是「上线了吗 / 我这能不能用」**：走「特殊处置」（见下节），不当 deep、不当普通 fix。
 - **If lane = demo**：时间盒原型 + `docs/demos/<slug>.md`，结束请用户拍板 go（升 deep）/ no-go（丢弃）。
 - **If lane = deep 且无 flow-state.md**：从第 1 步开始。
 - **If flow-state.md 已存在**：从第一个 `pending`/`running` 步续跑；命中拍板节点且 decision 为空 → 先补拍板。
@@ -126,6 +127,17 @@ openspec archive <change-id>
 
 归档后立刻写 `openspec/changes/<change-id>/next.md`（或在蓝图 history 记一笔）：哪条故事转绿了/证据在哪；距目标契约与世界级判据还差什么；下一个厚 change 是什么（或「目标已达成」）。已批准战役内的下一步 → 交 proposer 或下一轮 `tide-flow` 自动推进；只有目标冲突、预算/WIP 超限或主人叫停才停。
 
+## 特殊处置：发布 × 快修联用（2026-12-21）
+
+触发：用户问「上线了吗 / 现在是什么状态 / 我本地或线上能不能用」，或判定某个能力是否真交付。
+
+规则（全文与反例见 `docs/development-lanes.md` §十）：
+
+1. **线上只认实证**：读 `origin/main` 的部署清单 + 集群/线上实际读数（`kubectl`、用户可见面 `curl`、in-pod 探测）。不拿本地旧克隆或上一次记忆当线上事实。
+2. **完成 = 用户可见面能跑**：能安装、能运行，本地或线上实测过。只进 main / 只在帮助页文案 / 只过单测，都**不算**完成；AC 里至少有一条必须钉在用户可见面。
+3. **tag 是挂载语义**：tag 挂在用户身上、与用户绑定，不是「一个功能一个 tag」；禁止把「新发/改 tag」当作上线前提、完成条件或需求拆分单位来陈述。
+4. **一次走完，不反复请示**：`paas-release`（出片 → ccr 实证 → GitOps 滚清单 → ArgoCD → in-pod 实证）与 fix 车道（定向修 + 定向测试 + 提交）联用一次落地；碰架构/公共接口/安全才升 deep。
+
 ## 人拍板节点
 
 deep 全程只有两次：① **目标契约**（含世界级基准）；② **战役里程碑**。其余自动；人可 veto。
@@ -145,6 +157,7 @@ deep 全程只有两次：① **目标契约**（含世界级基准）；② **�
 - 对话即读面：目标契约、蓝图草稿、战役、next 摘要必须完整打印正文，不得只说「已写入 <路径>」。
 - 不 `git reset --hard` 解冲突；不重派 blocked 卡——先 `tide ask` 补证据。
 - demo/fix 不得借 deep 流程的名目立 change。
+- 不把「发/改 tag」当上线前提或需求颗粒度（tag 挂载在用户身上）；不据本地旧克隆判线上状态；不拿「只在帮助页/只进 main/只过单测」当完成。
 
 ## Entry types
 

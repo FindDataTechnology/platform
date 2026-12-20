@@ -256,6 +256,10 @@ const ctx = createAppContext({
   // CLOUD_MODE / CELL_GATEWAY_SECRET in .env.example).
   CLOUD_MODE: process.env.CLOUD_MODE === "1" || process.env.CLOUD_MODE === "true",
   CELL_GATEWAY_SECRET: process.env.CELL_GATEWAY_SECRET || "",
+  // Owner-issued secret that lets a NON-browser caller (another machine's
+  // `facet`, a scheduler) speak to this cell's team a2a door. Empty = the door
+  // only accepts real platform sessions, exactly as before.
+  TEAM_A2A_TOKEN: process.env.TEAM_A2A_TOKEN || "",
   // This cell's own id (harden-cell-isolation 1.1) — the spawner pins it so a
   // token can be checked against "which cell am I", not just "some cell".
   CELL_ID: process.env.CELL_ID || "",
