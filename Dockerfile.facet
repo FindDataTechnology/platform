@@ -6,7 +6,7 @@
 # (219MB 依赖 + 数百 MB 解包)、/opt/harness-acp (~80MB)、/opt/browser-mcp
 # （chromium ~250MB + playwright 系统库）、平台 SPA 的 web/dist、agent-runner。
 # 2026-12-20 实测线上该片压缩 1.25GB / 展开 ~3.5GB，而 facet 自己的代码只有
-# /app/facet 16MB。市场面被钉在 cheap-8（hostPath + hostNetwork），盘只剩
+# /app/facet 16MB。市场面被 hostPath + hostNetwork 钉在单台节点上，那块盘只剩
 # ~5.5GB，每滚一版都要先驱逐一轮缓存 —— 这是本文件存在的理由。
 #
 # 本镜像只装 facet 跑起来真正需要的东西：
@@ -38,7 +38,7 @@ ARG BASE_IMAGE=node:25-bookworm-slim
 FROM ${BASE_IMAGE} AS builder
 
 # python3/make/g++ 编原生插件；curl/tar 留给可能的资源构建。
-# 国内构建机（cheap-3 Jenkins 回退线）deb.debian.org 只有 ~130KB/s，换阿里源。
+# 国内构建机 deb.debian.org 只有 ~130KB/s，换阿里源。
 RUN sed -i 's|deb.debian.org|mirrors.aliyun.com|g' /etc/apt/sources.list.d/debian.sources \
     && apt-get update \
     && apt-get install -y --no-install-recommends \
