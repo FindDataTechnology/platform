@@ -18,6 +18,7 @@
 
 import { createHash } from "node:crypto";
 import { quotaResetAt } from "./team-serving-policy.js";
+import { isPersonaBackedTargetKind } from "./routes/fleets-db.js";
 
 export const CARD_VISIBILITIES = Object.freeze(["private", "listed", "open"]);
 export const HANDLE_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -354,7 +355,7 @@ export function publishCard(db, { cellId, fleet, members = [], owner, input, now
     // post THIS cell runs itself (server/team-dispatch.js → fleet-post-turn.js).
     // The second is the case that was impossible before and is now the normal
     // one for an owner's own team being called from another machine (facet).
-    if (post.targetKind !== "a2a" && post.targetKind !== "persona") {
+    if (post.targetKind !== "a2a" && !isPersonaBackedTargetKind(post.targetKind)) {
       return {
         ok: false,
         code: "bad_request",
