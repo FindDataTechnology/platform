@@ -303,7 +303,7 @@ test("an old database gains the reception column, NULL, without changing derivat
   assert.equal(derived.availability.callable, false, "no reception → the card says it cannot be called");
 });
 
-test("reception must be one of this team's a2a posts", () => {
+test("reception must be one of this team's a2a or persona posts", () => {
   const db = freshDb();
   const ok = publishCard(db, {
     cellId: CELL, fleet: FLEET, members: MEMBERS, owner: OWNER,
@@ -314,13 +314,14 @@ test("reception must be one of this team's a2a posts", () => {
   assert.equal(ok.card.availability.callable, true);
   assert.equal(ok.card.availability.reception, "m1");
 
+  // 2026-12-21 契约变更（91e9c09d6d）：persona 岗也能当接收入口——owner 本队的
+  // 岗位被别台 facet 调度是常态。m2 是 persona 岗，现在合法。
   const persona = publishCard(db, {
     cellId: CELL, fleet: FLEET, members: MEMBERS, owner: OWNER,
     input: { handle: "cs-team", reception: "m2" }, // persona post
   });
-  assert.equal(persona.ok, false);
-  assert.equal(persona.field, "reception");
-  assert.match(persona.error, /a2a post/);
+  assert.equal(persona.ok, true, JSON.stringify(persona));
+  assert.equal(persona.publication.reception, "m2");
 
   const ghost = publishCard(db, {
     cellId: CELL, fleet: FLEET, members: MEMBERS, owner: OWNER,
@@ -336,8 +337,8 @@ test("reception must be one of this team's a2a posts", () => {
   });
   assert.equal(foreign.ok, false, "another team's post cannot be the entry point");
 
-  // A refused reception does not disturb the effective row.
-  assert.equal(getPublication(db, CELL, "cs-team").reception, "m1");
+  // A refused reception does not disturb the effective row（当前有效行是 persona m2）。
+  assert.equal(getPublication(db, CELL, "cs-team").reception, "m2");
 
   // Explicitly clearing it is legal — the team stays listed but uncallable.
   const cleared = publishCard(db, {
