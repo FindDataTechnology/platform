@@ -113,6 +113,12 @@ test("library script resolution: explicit env > platform root > cli-relative rep
     "/work/server/library-mcp.js",
     "bundled CLI falls back to cwd/server",
   );
+  // 全局安装的 dist 形态：CLI 模块在 <repo>/facet/cli/dist/facet.js，上三级是仓库根（实测 2026-12-21 漏过这份候选 → 知库未挂载）
+  assert.equal(
+    resolveLibraryMcpScript({ env: {}, cwd: "/work", cliDir: "/repo/facet/cli/dist", exists: (p) => p === "/repo/server/library-mcp.js" }),
+    "/repo/server/library-mcp.js",
+    "bundled CLI in facet/cli/dist resolves the repo it lives in",
+  );
   assert.equal(resolveLibraryMcpScript({ env: {}, cwd: "/nowhere", cliDir: "/nowhere/dist", exists: () => false }), null);
 });
 

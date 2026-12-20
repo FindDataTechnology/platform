@@ -6,7 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFile } from "node:child_process";
-import { acpPackMcpServers, acpMcpStartFailureHint } from "./facet.js";
+import { acpPackMcpServers, acpMcpStartFailureHint, packMcpPlan } from "./facet.js";
 
 const CLI = path.join(import.meta.dirname, "facet.js");
 
@@ -272,6 +272,31 @@ test("chat --harness acp --pack: role-token session carries fd-memory + library 
   } finally {
     fs.rmSync(home, { recursive: true, force: true });
   }
+});
+
+test("packMcpPlan: a pack-declared name that collides with an obligation row yields ONE row (obligation wins, unresolved stays 0)", () => {
+  const plan = packMcpPlan({
+    harness: "codex",
+    mcpServers: [
+      { registryName: "fd-memory", resolvedEndpoint: "https://mcp.example/fd-memory" },
+      { registryName: "blueprint-author", resolvedEndpoint: "https://mcp.example/bp" },
+    ],
+    key: "wgk-key",
+    bridge: { available: false, command: null },
+    obligations: {
+      httpRows: [{ type: "http", name: "fd-memory", url: "http://127.0.0.1:49375/mcp", headers: [{ name: "Authorization", value: "Bearer role-tok" }] }],
+      stdioRows: [{ type: "stdio", name: "library", command: "/usr/bin/node", args: ["/repo/server/library-mcp.js"], env: [] }],
+      wired: ["fd-memory", "library"],
+      skipped: [],
+    },
+  });
+  assert.equal(plan.mode, "http");
+  assert.deepEqual(plan.rows.map((r) => r.name), ["blueprint-author", "fd-memory", "library"]);
+  const mem = plan.rows.filter((r) => r.name === "fd-memory");
+  assert.equal(mem.length, 1, "harness keys MCP servers by name — duplicate fd-memory rows lose tools");
+  assert.match(mem[0].headers[0].value, /^Bearer role-tok$/);
+  assert.equal(plan.unresolved, 0);
+  assert.equal(plan.declared, 2);
 });
 
 test("acpMcpStartFailureHint translates doubao's MCP startup failure and ignores everything else", () => {

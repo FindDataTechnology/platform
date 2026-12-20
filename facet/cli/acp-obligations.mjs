@@ -95,7 +95,12 @@ export function resolveLibraryMcpScript({ env = process.env, cwd = process.cwd()
     const value = trimmed(root);
     if (value) candidates.push(path.join(path.resolve(value), "server", "library-mcp.js"));
   }
-  if (cliDir) candidates.push(path.resolve(cliDir, "..", "..", "server", "library-mcp.js"));
+  if (cliDir) {
+    // 源码跑（facet/cli/facet.js）→ 上两级是仓库根；全局安装跑的是构建出的
+    // facet/cli/dist/facet.js（import.meta.dirname=…/facet/cli/dist）→ 上三级。
+    candidates.push(path.resolve(cliDir, "..", "..", "server", "library-mcp.js"));
+    candidates.push(path.resolve(cliDir, "..", "..", "..", "server", "library-mcp.js"));
+  }
   candidates.push(path.join(path.resolve(cwd), "server", "library-mcp.js"));
   for (const candidate of candidates) {
     if (candidate && exists(candidate)) return candidate;

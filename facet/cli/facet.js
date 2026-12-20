@@ -6671,14 +6671,21 @@ export function packMcpPlan({ harness, mcpServers, key = null, bridge = undefine
   const refs = Array.isArray(mcpServers) ? mcpServers : [];
   const rows = acpPackMcpServers(refs, key);
   const ob = obligations ?? platformMcpObligationRows({ harness, env, cwd });
+  // ACP 行以 name 标识服务器：岗位包若也声明了同名条目（tide-coding-roles 就声明
+  // 了 fd-memory），两条同名行会让 harness 只认其一/直接丢工具——包行让位给
+  // 平台义务行（义务行带岗位令牌、URL 由平台钉住），并把它从 declared 分母里
+  // 扣掉（否则 unresolved 会谎报一个「未解析」缺口）。
+  const obNames = new Set([...(ob.httpRows ?? []), ...(ob.stdioRows ?? [])].map((r) => String(r?.name ?? "").trim()).filter(Boolean));
+  const dedupedPack = rows.filter((r) => !obNames.has(String(r?.name ?? "").trim()));
+  const suppressed = rows.length - dedupedPack.length;
   const plan = mcpRowsForHarness({
     harness,
-    rows: [...rows, ...(ob.httpRows ?? [])],
+    rows: [...dedupedPack, ...(ob.httpRows ?? [])],
     stdioRows: ob.stdioRows ?? [],
     bridge: bridge ?? probeMcpBridge(),
-    // 义务 http 行也进 rows，所以 declared 要把它们算进来，unresolved 才仍等于
-    // 「包声明里没上线的个数」（否则义务行会顶掉一个包声明的缺口）。
-    declared: refs.length + (ob.httpRows?.length ?? 0),
+    // 义务 http 行也进 rows，所以 declared 要把它们算进来（被义务行顶掉的同名包行
+    // 不计），unresolved 才仍等于「包声明里没上线的个数」。
+    declared: refs.length + (ob.httpRows?.length ?? 0) - suppressed,
   });
   return { ...plan, declared: refs.length, obligations: { wired: ob.wired ?? [], skipped: ob.skipped ?? [] } };
 }
