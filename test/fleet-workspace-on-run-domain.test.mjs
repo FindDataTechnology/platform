@@ -548,3 +548,54 @@ test("租约键（unit）：舰队级 arm 也按盘定键，turn 与 runner 同�
   const other = await diskOf("fleet-unit-other", compose(agent(null), { fleetWorkspace: { root: "/srv/other-org-disk" }, fleetId: "fleet_A", fleetTenant: "owner@example.com" }));
   assert.notEqual(other.unit, fleetA.unit, "不同盘不得共用一个 unit");
 });
+
+// ── 第十条：agent 级声明的 unit 也不得把同一块盘拆成两把锁 ──────────────
+// 舰队级 arm 与 turn 路径都已把 unit 收敛为「盘的函数」（§9）。但 agent 级
+// arm 仍原样下发部署者手写的 `unit`：同一块盘上，队友 B 用一条 agent 级声明
+// 覆盖（写了 root/tenant/unit）就会拿到 `hand-written-unit`，而队友 A 与 cell
+// turn 拿 `deriveSharedWorkspaceUnit(root)`——三者在 `/v1/tenants/<tenant>/
+// claim/<unit>` 上各持一把别人看不见的锁，正是 shared-agent-workspace 要挡的
+// 并发写无互斥。unit 是内部租约键，不是部署者声明面的一部分；任何声明值都
+// 不得让同盘的两个人分叉。
+test("租约键（unit）：agent 级手写 unit 也不得把同一块盘拆成两把锁", async () => {
+  const diskOf = async (name, descriptor) => {
+    const spec = await materializeAgentHome({
+      homeRoot: path.join(ROOT, `home-${name}`),
+      agentKey: `key-${name}`,
+      entry: { metadata: descriptor },
+      skillContents: {},
+      mcpServers: [],
+    });
+    return spec.sharedWorkspace;
+  };
+  const compose = (agentDef, extra = {}) =>
+    composeDescriptor({ packId: "p", version: 1, manifest: { name: "pack", agents: [] }, agent: agentDef, skillPaths: [], ...extra });
+  const diskRoot = "/srv/handwritten-unit-disk";
+  const fleetArgs = { fleetWorkspace: { root: diskRoot }, fleetId: "fleet_1", fleetTenant: "owner@example.com" };
+
+  const fleetDriven = await diskOf("unit-handwritten-fleet", compose(agent(null), fleetArgs));
+
+  // 同一块盘、同一 owner，但 agent 级声明里手写了 unit（旧的部署者写法）。
+  const agentDeclared = (unit) => ({
+    enabled: true,
+    shared: { root: diskRoot, tenant: "owner@example.com", unit },
+  });
+  const overridden = await diskOf("unit-handwritten-agent", compose(agent(agentDeclared("hand-written-unit")), fleetArgs));
+  assert.equal(overridden.root, fleetDriven.root, "前提：两份声明指向同一块盘");
+  assert.equal(overridden.tenant, fleetDriven.tenant, "前提：同一租约命名空间");
+  assert.equal(
+    overridden.unit,
+    fleetDriven.unit,
+    "同一块盘只能有一个 unit——agent 级手写 unit 不得把队友与 turn 拆成两把锁",
+  );
+
+  // 独立 agent（无舰队声明）手写 unit 也不得让同盘的两个人分叉。
+  const soloA = await diskOf("unit-handwritten-solo-a", compose(agent(agentDeclared("lock-a"))));
+  const soloB = await diskOf("unit-handwritten-solo-b", compose(agent(agentDeclared("lock-b"))));
+  assert.equal(soloB.unit, soloA.unit, "同一块盘的两个独立 agent 必须认同一个 unit");
+  assert.notEqual(soloA.unit, "lock-a", "unit 是盘的函数，不是部署者手写的标签");
+
+  // 空白 unit 不得变成认领键（复现不了的租约）。
+  const blank = await diskOf("unit-handwritten-blank", compose(agent(agentDeclared("   ")), fleetArgs));
+  assert.equal(blank.unit, fleetDriven.unit, "空白 unit 不得当成声明");
+});

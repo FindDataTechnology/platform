@@ -470,6 +470,51 @@ await judgeAsync("S11 舰队级 arm 也按盘定键（同盘同键：两支舰�
   return { fleetAUnit: fleetA.unit, fleetBUnit: fleetB.unit, seatUnit: seat.unit, turnUnit: turn.unit };
 });
 
+
+// ── Scenario 12: agent 级手写 unit 也不得拆锁 ──────────────────────────────
+// S11 修了舰队级 arm 与 turn 路径，但 agent 级 arm 仍原样下发部署者手写的
+// `unit`：同一块盘上 agent 级覆盖用 `hand-written-unit`，舰队队友与 cell turn
+// 用 `deriveSharedWorkspaceUnit(root)`——三者互不可见对方的锁。走真实链路
+// composeDescriptor → materializeAgentHome → sharedClaimPlan 钉住「盘定键」。
+await judgeAsync("S12 agent 级手写 unit 也不得把同一块盘拆成两把锁", async () => {
+  const diskOf = async (name, descriptor) => {
+    const spec = await materializeAgentHome({
+      homeRoot: path.join(ROOT, `s12-${name}`),
+      agentKey: `s12-key-${name}`,
+      entry: { metadata: descriptor },
+      skillContents: {},
+      mcpServers: [],
+    });
+    return spec.sharedWorkspace;
+  };
+  const compose = (agentDef, extra = {}) =>
+    composeDescriptor({ packId: "p", version: 1, manifest: emptyManifest, agent: agentDef, skillPaths: [], ...extra });
+  const diskRoot = "/srv/handwritten-disk";
+  const fleetArgs = { fleetWorkspace: { root: diskRoot }, fleetId: "fleet_1", fleetTenant: "owner@x.com" };
+  const declared = (unit) => ({
+    id: "writer", name: "writer", persona: "p",
+    serving: { protocol: "a2a", workspace: { enabled: true, shared: { root: diskRoot, tenant: "owner@x.com", unit } } },
+  });
+
+  const fleetDriven = await diskOf("fleet", compose(agentOf(null), fleetArgs));
+  const overridden = await diskOf("override", compose(declared("hand-written-unit"), fleetArgs));
+  assert.equal(overridden.root, fleetDriven.root, "前提：同一块盘");
+  assert.equal(overridden.unit, fleetDriven.unit, "agent 级手写 unit 不得把同一块盘拆成两把锁");
+  assert.equal(
+    sharedClaimPlan(overridden, { WORKSPACE_SERVICE_URL: "http://ws" }).unit,
+    sharedClaimPlan(fleetDriven, { WORKSPACE_SERVICE_URL: "http://ws" }).unit,
+    "真实认领计划必须同一 unit",
+  );
+
+  const soloA = await diskOf("solo-a", compose(declared("lock-a")));
+  const soloB = await diskOf("solo-b", compose(declared("lock-b")));
+  assert.equal(soloB.unit, soloA.unit, "同盘的两个独立 agent 必须同一个 unit");
+  assert.notEqual(soloA.unit, "lock-a", "unit 是盘的函数，不是手写标签");
+  const blank = await diskOf("blank", compose(declared("   "), fleetArgs));
+  assert.equal(blank.unit, fleetDriven.unit, "空白 unit 不得成为认领键");
+  return { fleetUnit: fleetDriven.unit, overrideUnit: overridden.unit, soloUnit: soloA.unit };
+});
+
 const failed = results.filter((r) => r.status !== "PASS");
 console.log(`\n── summary: ${results.length - failed.length}/${results.length} PASS, ${failed.length} FAIL`);
 if (failed.length) console.log(`FAILED: ${failed.map((f) => f.id).join(" | ")}`);
