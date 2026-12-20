@@ -5,15 +5,20 @@
 # key in facet/web) froze the paas release. Facet and paas are two products
 # with different owners and release cadences (user ruling 2026-12-14).
 #
-# Trigger: pushes that touch facet/** only fire THIS workflow. paas image
-# workflows ignore facet/** (paths-ignore in image-publish.yml). A push that
-# also touches server/, gateway/ etc still fires the paas pipeline as before.
+# 2026-12-21 分片（slim-facet-image）：本 lane 从「同 Dockerfile、同内容、只换个
+# 镜像名」改成**真正的 facet 片**——`Dockerfile.facet` 只装 facet/index.js 的
+# 339 文件导入闭包 + 薄 SPA（不含 /opt/dsh、harness、chromium、平台 web/dist、
+# agent-runner）。理由：同片 1.25GB（展开 ~3.5GB）压在一台只剩 5.5GB 的
+# hostPath 节点上，市场面每滚一版先驱逐一轮缓存；而 facet 本体只有 16MB。
+# 体积门（SIZE_BUDGET_MB）就是这条边界的执行点，不是建议。
 #
-# Channel: GHA → hkccr (HK) → tcr-relay → ccr (GZ). Same Dockerfile, same
-# image contents, but a separate image name (`facet`) and tag channel so a
-# facet roll cannot overwrite the paas `platform` tag. The facet role runs
-# `node facet/index.js` inside the image; smoke boots that entry directly.
-# Build-only gates (COPY whitelist, route assembly) run before any push.
+# Trigger: pushes touching facet 自身或它闭包依赖的目录（gateway/server/lib/
+# packages/fd-payments/scripts/site-plaza/packs）都重建——少一条，市场面就会
+# 拿旧代码跑新契约。paas image workflows 忽略 facet/** 的规则不变。
+#
+# Channel: GHA → hkccr (HK) → tcr-relay → ccr (GZ). Independent image name
+# (`facet`) and tag channel (`facet-<sha>`) so a facet roll cannot overwrite
+# the paas `platform` tag.
 # NOTE: the registry host literal below needs the same snapshot-shipping
 # allowlist entry image-publish.yml has (scripts/make-public-snapshot.mjs
 # ALLOWED, "internal image registry"). Keep node names and other internal
@@ -26,6 +31,18 @@ on:
     branches: [main]
     paths:
       - "facet/**"
+      - "gateway/**"
+      - "server/**"
+      - "lib/**"
+      - "packages/**"
+      - "fd-payments/**"
+      - "scripts/**"
+      - "site-plaza/**"
+      - "packs/**"
+      - "Dockerfile.facet"
+      - "package.json"
+      - "package-lock.json"
+      - "requirements-office.txt"
       - ".github/workflows/facet-image.yml"
   workflow_dispatch:
 
@@ -43,8 +60,11 @@ env:
   REGISTRY: hkccr.ccs.tencentyun.com
   NAMESPACE: law-bench
   IMAGE_NAME: facet
-  DOCKERFILE: Dockerfile
+  DOCKERFILE: Dockerfile.facet
   CCR_IMAGE: ccr.ccs.tencentyun.com/law-bench/facet
+  # 压缩体积上限（MB）。超了不是"优化建议"：同片 1.25GB 的教训写在 Dockerfile.facet
+  # 头注里——每滚一版都要在 5.5GB 余量的 hostPath 节点上先驱逐一轮缓存。
+  SIZE_BUDGET_MB: "1000"
 
 jobs:
   build-push:
@@ -69,9 +89,10 @@ jobs:
 
       # Offline gates that catch exactly the facet-role regressions this lane
       # exists to isolate: a module imported by facet/index.js missing from the
-      # Dockerfile COPY whitelist crashes ONLY the facet role, not paas smoke.
-      - name: Facet runtime modules in Dockerfile COPY whitelist
-        run: node scripts/check-facet-image-modules.mjs
+      # image. Dockerfile.facet 是整目录 COPY，判据退化为「闭包 ⊆ 目录」；
+      # 平台那份逐文件白名单的片子（Dockerfile）仍然逐名比对。
+      - name: Facet runtime modules in image
+        run: node scripts/check-facet-image-modules.mjs --dockerfile "${{ env.DOCKERFILE }}"
 
       - id: prev
         name: 读 facet:main 当前 digest（内容基线）
@@ -98,41 +119,61 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      - name: Record image size
+      - name: Record image size + budget gate
         run: |
+          set -euo pipefail
           TAG="${{ steps.tag.outputs.tag }}"
-          SIZE="$(docker images --format '{{.Size}}' "${{ env.REGISTRY }}/${{ env.NAMESPACE }}/${{ env.IMAGE_NAME }}:$TAG" | head -1)"
-          echo "facet image size: $SIZE (${TAG})" | tee -a "$GITHUB_STEP_SUMMARY"
+          IMG="${{ env.REGISTRY }}/${{ env.NAMESPACE }}/${{ env.IMAGE_NAME }}:$TAG"
+          BYTES=$(docker image inspect -f '{{.Size}}' "$IMG")
+          MB=$(( BYTES / 1000000 ))
+          echo "facet image size: ${MB}MB ($(( BYTES / 1048576 ))MiB) [${TAG}]" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$MB" -gt "${{ env.SIZE_BUDGET_MB }}" ]; then
+            echo "::error::facet 镜像 ${MB}MB 超出预算 ${{ env.SIZE_BUDGET_MB }}MB —— 有人把平台负重（dsh/harness/chromium/web dist）塞回来了"
+            exit 1
+          fi
 
       # Boot the FACET entry (not the default paas CMD). /api/config is the
       # same unauthenticated discovery route the SPA uses at boot — if the
       # facet module graph is broken, this never answers 200.
-      - name: Facet smoke (node facet/index.js — /api/config)
+      # 起的必须是 facet 角色本身（镜像默认 CMD 就是 `node facet/index.js`，不再
+      # 靠 deployment 覆盖 command）。判据：/api/health 只存在于 facet/index.js，
+      # 且 body.service == "facet" —— 跑错片（platform）在这里直接红。
+      # 再敲一条真实读路由 /api/packs：闭包缺文件时首请求就 ERR_MODULE_NOT_FOUND。
+      - name: Facet smoke (/api/health + /api/packs)
         run: |
           set -e
           TAG="${{ steps.tag.outputs.tag }}"
           docker rm -f facet-smoke >/dev/null 2>&1 || true
           docker run -d --name facet-smoke \
-            -e AUTH_MODE=none -e PORT=3000 -e HOST=0.0.0.0 -e NODE_ENV=production \
-            -e PLATFORM_DATA_DIR=/data \
-            --entrypoint node \
-            "${{ env.REGISTRY }}/${{ env.NAMESPACE }}/${{ env.IMAGE_NAME }}:$TAG" \
-            /app/facet/index.js >/dev/null
+            -e AUTH_MODE=none -e PORT=3200 -e HOST=0.0.0.0 -e NODE_ENV=production \
+            -e FACET_DATA_ROOT=/data/facet \
+            "${{ env.REGISTRY }}/${{ env.NAMESPACE }}/${{ env.IMAGE_NAME }}:$TAG" >/dev/null
           ok=0
           for i in $(seq 1 40); do
             sleep 5
-            if docker exec facet-smoke curl -fsS -m 5 http://127.0.0.1:3000/api/config >/dev/null 2>&1; then
-              ok=1; echo "facet smoke: /api/config healthy after ~$((i*5))s"; break
+            body="$(docker exec facet-smoke curl -fsS -m 5 http://127.0.0.1:3200/api/health 2>/dev/null || true)"
+            if echo "$body" | grep -q '"service":"facet"'; then
+              ok=1; echo "facet smoke: /api/health healthy after ~$((i*5))s: $body"; break
             fi
             if [ "$(docker inspect -f '{{.State.Running}}' facet-smoke 2>/dev/null)" != "true" ]; then
               echo "facet smoke: container exited after ~$((i*5))s"; break
             fi
           done
           if [ "$ok" != "1" ]; then
-            echo "FACET SMOKE FAILED — facet/index.js does not serve /api/config; logs follow"
+            echo "FACET SMOKE FAILED — facet 角色没有答 /api/health（service=facet）；日志如下"
             docker logs facet-smoke 2>&1 | tail -60
             exit 1
           fi
+          code="$(docker exec facet-smoke curl -sS -m 10 -o /tmp/packs.json -w '%{http_code}' http://127.0.0.1:3200/api/packs 2>/dev/null || echo 000)"
+          echo "facet smoke: GET /api/packs -> $code"
+          case "$code" in
+            2*|3*) : ;;
+            401|403) echo "facet smoke: packs 读面要鉴权（AUTH_MODE=none 下匿名预期）";;
+            *) echo "FACET SMOKE FAILED — /api/packs 返回 $code（多半是导入闭包缺文件）"
+               docker exec facet-smoke cat /tmp/packs.json 2>/dev/null | head -c 1000 || true
+               docker logs facet-smoke 2>&1 | tail -40
+               exit 1;;
+          esac
 
       - name: Push image
         run: |
