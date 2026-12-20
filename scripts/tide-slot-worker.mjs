@@ -241,6 +241,38 @@ function runLane(entry) {
   } catch (e) {
     console.log(`[slot ${SLOT_ID}] ⚠ worktree sync failed: ${String(e?.message ?? e).slice(0, 140)}`);
   }
+  if (!syncOk) {
+    // 2026-12-20 #41 硬化：遗留未完成合并/坏 index 让 merge --abort 和 stash 都失败时，
+    // 不做「永久拒绝」，也不在旧树跑——整棵树 mv 到 /tmp 隔离保留现场，旧 HEAD 存
+    // tide-quarantine 分支，再 worktree add -B 重建干净 origin/main 树继续 lane。
+    try {
+      const stamp = Date.now().toString(36);
+      const slug = laneSlug(entry.changeId);
+      let oldHead = null;
+      try { oldHead = execFileSync("git", ["-C", wt, "rev-parse", "HEAD"], { encoding: "utf8", timeout: 10_000 }).trim(); } catch { /* ignore */ }
+      if (oldHead) {
+        try { execFileSync("git", ["-C", repoOfLane, "branch", "-f", `tide-quarantine/${slug}-${stamp}`, oldHead], { stdio: "ignore", timeout: 30_000 }); } catch { /* ignore */ }
+      }
+      const qdir = `/tmp/zombie-wt-${slug}-${stamp}-${process.pid.toString(36)}`;
+      try { execFileSync("mv", [wt, qdir], { stdio: "ignore", timeout: 30_000 }); } catch { /* 挪不动则重建可能失败，下面 fail-closed */ }
+      try { execFileSync("git", ["-C", repoOfLane, "worktree", "prune"], { stdio: "ignore", timeout: 60_000 }); } catch { /* ignore */ }
+      let rebuilt = false;
+      for (const args of [
+        ["-C", repoOfLane, "worktree", "add", wt, "-B", `drive/${slug}`, "origin/main"],
+        ["-C", repoOfLane, "worktree", "add", wt, "-b", `drive/${slug}`, "origin/main"],
+        ["-C", repoOfLane, "worktree", "add", "--detach", wt, "origin/main"],
+      ]) {
+        try { execFileSync("git", args, { stdio: "ignore", timeout: 120_000 }); rebuilt = true; break; } catch { /* 试下一种 */ }
+      }
+      if (rebuilt) {
+        try { execFileSync("ln", ["-sfn", path.join(repoOfLane, "node_modules"), path.join(wt, "node_modules")], { stdio: "ignore" }); } catch { /* ignore */ }
+        syncOk = true;
+        console.log(`[slot ${SLOT_ID}] ⚠ 树 ${wt} 同步失败（未完成合并/坏 index）——整树隔离到 ${qdir}（旧 HEAD 存 ${oldHead ? `tide-quarantine/${slug}-${stamp}` : "?"}），已重建干净 origin/main 树`);
+      }
+    } catch (e) {
+      console.log(`[slot ${SLOT_ID}] ⚠ 树 ${wt} 隔离重建失败: ${String(e?.message ?? e).slice(0, 120)}`);
+    }
+  }
   if (!syncOk) return 1; // fail-closed：不在未同步/旧代码树上起 lane
   const args = [path.join(REPO, "scripts", "tide-run-backlog.mjs"), "--changes", entry.changeId];
   // rework 用普通 lane 重跑（force-redo 列表带上）；steward 是唯一需要 --role 的轮。
