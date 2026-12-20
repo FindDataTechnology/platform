@@ -21,6 +21,8 @@ import { startChatRetentionTimer } from "./server/chat-retention.js";
 import { startCustodyBackupTimer } from "./server/custody-backup.js";
 import { matchPackListing } from "./server/pack-manifest-source.js";
 import { refreshBuiltinPacks } from "./server/builtin-pack-bootstrap.js";
+import { ensureBuiltinFleetPacks } from "./server/builtin-fleet-pack-bootstrap.js";
+import { installPack as installPackFromImage } from "./pack-store.js";
 import * as bots from "./server/bots.js";
 import { attachCronRunner } from "./server/cron-runner.js";
 import * as migrate from "./migrate.js";
@@ -2212,6 +2214,11 @@ if (db.isDbReady()) {
   // Install when absent, refresh when the image's manifest differs from the stored
   // one (see server/builtin-pack-bootstrap.js for the tombstone/provenance rules).
   refreshBuiltinPacks({ db, appDir: APP_DIR });
+  // 自带团队（主理人团队）与上面那三个「只声明入口」的包不同：它的五个岗位是
+  // 真实人设，必须先经安装链落到 catalog，`POST /api/fleets/from-template` 的
+  // `pack-preset` 目标才解析得到。只 upsert 安装行会得到一个「装上了但全员空缺」
+  // 的团队页——那正是「只在展示层」的失败态，所以这里走 installPack 同一条链。
+  await ensureBuiltinFleetPacks({ db, appDir: APP_DIR, installPack: installPackFromImage });
 }
 
 // Documents (local-extraction library) and the dsh agent both depend only on
