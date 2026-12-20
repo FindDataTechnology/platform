@@ -1564,6 +1564,18 @@ async function main(rawArgv) {
       return 2;
     }
     const { mergeGateFor } = await import("../server/tide-task-plan.js");
+    // verify-only 计划（2026-12-21）：实现早于计划存在，tasks.yaml 只声明
+    // verifier 卡（tide-harness-doubao-cdp / tide-harness-three-lane-routing）。
+    // 这类 change 没有 implement 行是计划形态，不是缺证——否则 admit 永远不可满足。
+    let verifyOnlyPlan = false;
+    try {
+      const planFile = path.join(REPO, "openspec", "changes", String(changeId).trim(), "tasks.yaml");
+      if (existsSync(planFile)) {
+        const rawPlan = (await import("js-yaml")).default.load(readFileSync(planFile, "utf8"));
+        const kinds = Array.isArray(rawPlan?.tasks) ? rawPlan.tasks.map((t) => t?.kind) : [];
+        verifyOnlyPlan = kinds.length > 0 && !kinds.includes("implement") && kinds.includes("verify");
+      }
+    } catch { /* unreadable plan → keep the strict answer (an implement row is still owed) */ }
     // The 止血 reader (merge-steward-lane 1.1/1.2): a legacy change carries ONE
     // implement card, so the verify stage has no ROW to read. `mergeGateFor`
     // accepts the same evidence `probe-role-dispatch-compliance` reads — the
@@ -1638,7 +1650,7 @@ async function main(rawArgv) {
         eventError = err;
       }
     };
-    const result = mergeGateFor({ changeId, tasks, reviews, recordEvent, gateDetailOf });
+    const result = mergeGateFor({ changeId, tasks, reviews, recordEvent, gateDetailOf, verifyOnlyPlan });
     // Archiving is reported alongside the verdict, never instead of it
     // (2026-12-19): an archived change keeps its evidence, and a later audit
     // must still be able to read the judgment. `archivedPath` is null while the
