@@ -78,9 +78,13 @@ RUN npm --prefix facet/web run build \
 # 构建树裁剪：runtime 直接整目录 COPY /app/facet，先在这里把非运行物删掉，
 # 免得靠一份会漂移的 allowlist（platform 片那份 40 项清单就是漂移过的：
 # 漏一个 facet 模块 → 只有 facet 角色 crashloop，平台侧 smoke 抓不到）。
-# cli/ 是 npm 上 @finddata/facet 包的源码，不是运行时；web/src、web/node_modules
-# 是构建输入；web 平台 SPA 整棵树本镜像不要。
-RUN rm -rf facet/cli facet/web/src facet/web/node_modules facet/web/public \
+# ⚠️ facet/cli 不能删（只有 772KB，却是运行时代码）：board-dispatch.js 静态 import
+# ./cli/harness-config.mjs，marketplace-repo.js import ./cli/mcp-auth-capability.js，
+# plugin-host.js 读 ./cli/package.json；首片把它当「npm 包源码」删掉，冒烟立刻
+# ERR_MODULE_NOT_FOUND（2026-12-21 实测）。
+# 真正可删的只有构建输入与平台面：web/src、web/node_modules、web/public（dist 里
+# 已带 domains.json）、平台 web/、electron、resources。
+RUN rm -rf facet/web/src facet/web/node_modules facet/web/public \
            web electron resources .git
 
 # ── Runtime ─────────────────────────────────────────────────────────────────
