@@ -30,6 +30,7 @@ export const KNOWN_HARNESS_MODELS = Object.freeze({
   // tide-harness-three-lane-routing（2026-12-20）：三车道拆分——doubao-acp = 官方 ACP CLI
   // （同豆包模型面）；claude-acp = Claude Code ACP（同 claude-code 模型面）。
   "doubao-acp": Object.freeze({ priority: Object.freeze(["DeepSeek V4.1 Flash", "豆包 2.1 Lite"]) }),
+  "codex-acp": Object.freeze({ priority: Object.freeze(["smart", "deepseek-flash", "glm-flash"]) }),
   "claude-acp": Object.freeze({ priority: Object.freeze(["fable", "opus", "sonnet", "haiku"]) }),
   dsh: Object.freeze({ priority: Object.freeze([]) }),
 });

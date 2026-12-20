@@ -193,3 +193,11 @@ test("choose429FallbackHarness: 大卡 doubao-cdp 冷却 → 优先 claude-acp�
   assert.equal(choose429FallbackHarness({ current: "doubao-cdp", ladder, available: ["doubao-acp"], big: true }), "doubao-acp");
   assert.equal(choose429FallbackHarness({ current: "doubao-cdp", ladder, available: [], big: true }), null);
 });
+
+test("choose429FallbackHarness: 阶梯含 codex-acp 时大卡优先 codex-acp，且 40 分钟死线", () => {
+  const ladder = ["doubao-cdp", "doubao-acp", "codex-acp"];
+  const available = ["doubao-acp", "codex-acp"];
+  assert.equal(choose429FallbackHarness({ current: "doubao-cdp", ladder, available, big: true }), "codex-acp");
+  assert.equal(choose429FallbackHarness({ current: "doubao-cdp", ladder, available, big: false }), "doubao-acp");
+  assert.equal(turnDeadlineMsFor("codex-acp", null), 40 * 60 * 1000);
+});
