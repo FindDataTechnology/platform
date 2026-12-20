@@ -167,6 +167,33 @@ function runLane(entry) {
   let syncOk = false;
   try {
     try { execFileSync("git", ["-C", wt, "fetch", "origin", "main", "-q"], { stdio: "ignore", timeout: 30_000 }); } catch { /* 离线时用现有 origin/main */ }
+    // 2026-12-20 #41 补充：旧 worker/旧冲突留下的 MERGE_HEAD 会让 `git stash` 直接失败
+    // （"needs merge" / "could not write index"），fail-closed 后这些 change 永远启动不了。
+    // 起 lane 前先 abort 遗留未完成合并、清掉无持有者且 >60s 的陈旧 index.lock，再 stash。
+    try {
+      const gdir = execFileSync("git", ["-C", wt, "rev-parse", "--absolute-git-dir"], { encoding: "utf8", timeout: 10_000 }).trim();
+      let hasMergeHead = false;
+      try { statSync(path.join(gdir, "MERGE_HEAD")); hasMergeHead = true; } catch { /* no merge in progress */ }
+      if (hasMergeHead) {
+        try {
+          execFileSync("git", ["-C", wt, "merge", "--abort"], { stdio: "ignore", timeout: 60_000 });
+          console.log(`[slot ${SLOT_ID}] ⚠ 树 ${wt} 有遗留未完成合并——已 merge --abort 再同步`);
+        } catch {
+          try { execFileSync("git", ["-C", wt, "reset", "--merge"], { stdio: "ignore", timeout: 60_000 }); } catch { /* 后续 stash 失败则 fail-closed */ }
+        }
+      }
+      try {
+        const lock = path.join(gdir, "index.lock");
+        const st = statSync(lock);
+        if (Date.now() - st.mtimeMs > 60_000) {
+          let held = false;
+          try { held = execFileSync("lsof", ["-t", lock], { encoding: "utf8", timeout: 5_000 }).trim().length > 0; } catch { held = false; }
+          if (!held) {
+            try { unlinkSync(lock); console.log(`[slot ${SLOT_ID}] ⚠ 树 ${wt} 清理陈旧 index.lock（无持有者）`); } catch { /* ignore */ }
+          }
+        }
+      } catch { /* no lock */ }
+    } catch { /* best effort */ }
     let dirty = "";
     try { dirty = execFileSync("git", ["-C", wt, "status", "--porcelain"], { encoding: "utf8", timeout: 15_000 }).trim(); } catch { /* ignore */ }
     let stashed = false;
@@ -213,6 +240,38 @@ function runLane(entry) {
     }
   } catch (e) {
     console.log(`[slot ${SLOT_ID}] ⚠ worktree sync failed: ${String(e?.message ?? e).slice(0, 140)}`);
+  }
+  if (!syncOk) {
+    // 2026-12-20 #41 硬化：遗留未完成合并/坏 index 让 merge --abort 和 stash 都失败时，
+    // 不做「永久拒绝」，也不在旧树跑——整棵树 mv 到 /tmp 隔离保留现场，旧 HEAD 存
+    // tide-quarantine 分支，再 worktree add -B 重建干净 origin/main 树继续 lane。
+    try {
+      const stamp = Date.now().toString(36);
+      const slug = laneSlug(entry.changeId);
+      let oldHead = null;
+      try { oldHead = execFileSync("git", ["-C", wt, "rev-parse", "HEAD"], { encoding: "utf8", timeout: 10_000 }).trim(); } catch { /* ignore */ }
+      if (oldHead) {
+        try { execFileSync("git", ["-C", repoOfLane, "branch", "-f", `tide-quarantine/${slug}-${stamp}`, oldHead], { stdio: "ignore", timeout: 30_000 }); } catch { /* ignore */ }
+      }
+      const qdir = `/tmp/zombie-wt-${slug}-${stamp}-${process.pid.toString(36)}`;
+      try { execFileSync("mv", [wt, qdir], { stdio: "ignore", timeout: 30_000 }); } catch { /* 挪不动则重建可能失败，下面 fail-closed */ }
+      try { execFileSync("git", ["-C", repoOfLane, "worktree", "prune"], { stdio: "ignore", timeout: 60_000 }); } catch { /* ignore */ }
+      let rebuilt = false;
+      for (const args of [
+        ["-C", repoOfLane, "worktree", "add", wt, "-B", `drive/${slug}`, "origin/main"],
+        ["-C", repoOfLane, "worktree", "add", wt, "-b", `drive/${slug}`, "origin/main"],
+        ["-C", repoOfLane, "worktree", "add", "--detach", wt, "origin/main"],
+      ]) {
+        try { execFileSync("git", args, { stdio: "ignore", timeout: 120_000 }); rebuilt = true; break; } catch { /* 试下一种 */ }
+      }
+      if (rebuilt) {
+        try { execFileSync("ln", ["-sfn", path.join(repoOfLane, "node_modules"), path.join(wt, "node_modules")], { stdio: "ignore" }); } catch { /* ignore */ }
+        syncOk = true;
+        console.log(`[slot ${SLOT_ID}] ⚠ 树 ${wt} 同步失败（未完成合并/坏 index）——整树隔离到 ${qdir}（旧 HEAD 存 ${oldHead ? `tide-quarantine/${slug}-${stamp}` : "?"}），已重建干净 origin/main 树`);
+      }
+    } catch (e) {
+      console.log(`[slot ${SLOT_ID}] ⚠ 树 ${wt} 隔离重建失败: ${String(e?.message ?? e).slice(0, 120)}`);
+    }
   }
   if (!syncOk) return 1; // fail-closed：不在未同步/旧代码树上起 lane
   const args = [path.join(REPO, "scripts", "tide-run-backlog.mjs"), "--changes", entry.changeId];
