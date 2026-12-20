@@ -32,8 +32,12 @@
 
 import path from "node:path";
 
-/** Harnesses whose ACP adapter accepts `type:"http"` MCP rows. */
-export const HTTP_MCP_HARNESSES = Object.freeze(["claude", "acp"]);
+/** Harnesses whose ACP adapter accepts `type:"http"` MCP rows.
+ *  codex 于 2026-12-21 加入（change add-acp-obligation-mcp）：codex-acp 0.16.0 原生
+ *  二进制 strings 显示解析 McpServerStdio/Http/Sse/Acp；此前 `harnessMcpTransport("codex")`
+ *  是 unknown → 平台义务 MCP 在这个 429 阶梯终点车道永远拿不到行。真机
+ *  （facet chat --harness codex-acp）实测 http 行进 session/new 并被 codex-acp 接收。 */
+export const HTTP_MCP_HARNESSES = Object.freeze(["claude", "acp", "codex"]);
 /** Harnesses that only speak stdio MCP; they need the supergateway bridge. */
 export const STDIO_MCP_HARNESSES = Object.freeze(["doubao"]);
 
@@ -97,8 +101,9 @@ function noneResult(declared) {
  * Map `acpPackMcpServers` rows to the shape a harness accepts.
  *
  * @param {object} [input]
- * @param {string} [input.harness]  target harness name (`claude`/`acp`/`doubao`)
+ * @param {string} [input.harness]  target harness name (`claude`/`acp`/`codex`/`doubao`)
  * @param {object[]} [input.rows]   rows from `acpPackMcpServers` (never raw refs)
+ * @param {object[]} [input.stdioRows] 原生 stdio 行（平台义务面的 library 等）
  * @param {object} [input.bridge]   `{available:boolean, command:string}` — caller-probed
  * @param {number} [input.declared] how many MCP refs the pack declared in total
  * @returns {{mode:"http"|"stdio"|"none"|"unavailable", rows:object[], unresolved:number, reason?:string}}
@@ -107,14 +112,19 @@ function noneResult(declared) {
  *   it also counts rows we could not bridge; for `none` it is the declaration
  *   count. `rows` is always exactly what may be sent — never a guessed row.
  */
-export function mcpRowsForHarness({ harness, rows, bridge, declared } = {}) {
+export function mcpRowsForHarness({ harness, rows, stdioRows, bridge, declared } = {}) {
   const list = Array.isArray(rows) ? rows : [];
+  // 原生 stdio 行（平台义务 MCP：知库 library-mcp.js）是 ACP 协议的公共子集，
+  // 三种 harness 都能收——不经过 supergateway，也不占 pack 声明的分母。
+  const native = Array.isArray(stdioRows)
+    ? stdioRows.filter((r) => r && r.type === "stdio" && trimmedName(r.name) && typeof r.command === "string" && r.command.trim())
+    : [];
   const declaredCount = Number.isFinite(declared) ? Math.max(0, Math.trunc(declared)) : 0;
 
   // Zero rows: nothing to send, nothing to refuse. This precedes the transport
   // table so an unknown harness with no rows is still a clean "none", and a
   // doubao session with no bridge is not failed when there is nothing to bridge.
-  if (list.length === 0) return noneResult(declaredCount);
+  if (list.length === 0 && native.length === 0) return noneResult(declaredCount);
 
   const transport = harnessMcpTransport(harness);
 
@@ -125,10 +135,14 @@ export function mcpRowsForHarness({ harness, rows, bridge, declared } = {}) {
     // same accounting as the stdio/none branches (review 2.1 §3: it used to be
     // hard-coded 0 and hid the skips).
     const skipped = Math.max(0, declaredCount - list.length);
-    return { mode: "http", rows: list.slice(), unresolved: skipped };
+    return { mode: "http", rows: [...list.slice(), ...native], unresolved: skipped };
   }
 
   if (transport === "stdio") {
+    // 只有原生 stdio 行、没有 http 行 → 不需要桥；直接发。
+    if (list.length === 0) {
+      return { mode: "stdio", rows: native.slice(), unresolved: Math.max(0, declaredCount) };
+    }
     const resolved = bridgeCommand(bridge);
     if (!resolved.ok) return { mode: "unavailable", rows: [], unresolved: 0, reason: resolved.reason };
     const bridged = [];
@@ -142,13 +156,18 @@ export function mcpRowsForHarness({ harness, rows, bridge, declared } = {}) {
     // exists to kill. `declared` may exceed `rows` (upstream skips), and `rows`
     // may exceed what we could bridge, so the honest denominator is the larger.
     const expected = Math.max(declaredCount, list.length);
+    const all = [...bridged, ...native];
     // If nothing survived, the session still opens with an honest "none".
-    if (bridged.length === 0) return noneResult(expected);
+    if (all.length === 0) return noneResult(expected);
     const skipped = expected > bridged.length ? expected - bridged.length : 0;
-    return { mode: "stdio", rows: bridged, unresolved: skipped };
+    return { mode: "stdio", rows: all, unresolved: skipped };
   }
 
   // Unknown harness: neither shape can be assumed, and passing the http rows
   // through would be guessing that it accepts them.
   return { mode: "unavailable", rows: [], unresolved: 0, reason: "unknown-harness" };
+}
+
+function trimmedName(name) {
+  return typeof name === "string" ? name.trim() : "";
 }
