@@ -70,7 +70,7 @@ test("library row: native stdio with absolute node + script path, PLATFORM_DATA_
   const env = {
     YONGYI_TOKEN_CLAUDE_CODE: "tok-role-1",
     FACET_LIBRARY_MCP_SCRIPT: SCRIPT,
-    PLATFORM_DATA_DIR: "/Users/u/.facet/data",
+    PLATFORM_DATA_DIR: "/Users/u/.facet/data", // absolute-ok: fixture literal, never resolved
     LIBRARY_PROJECT_ID: "proj-1",
     LIBRARY_COLLECTIONS: "c1,c2",
     LIBRARY_BOUND: " ",
@@ -84,7 +84,7 @@ test("library row: native stdio with absolute node + script path, PLATFORM_DATA_
     command: "/opt/homebrew/bin/node",
     args: [SCRIPT],
     env: [
-      { name: "PLATFORM_DATA_DIR", value: "/Users/u/.facet/data" },
+      { name: "PLATFORM_DATA_DIR", value: "/Users/u/.facet/data" }, // absolute-ok: fixture literal, never resolved
       { name: "LIBRARY_PROJECT_ID", value: "proj-1" },
       { name: "LIBRARY_COLLECTIONS", value: "c1,c2" },
     ],

@@ -295,7 +295,7 @@ const libraryRow = {
   name: "library",
   command: "/opt/homebrew/bin/node",
   args: ["/repo/server/library-mcp.js"],
-  env: [{ name: "PLATFORM_DATA_DIR", value: "/home/u/.facet/data" }],
+  env: [{ name: "PLATFORM_DATA_DIR", value: "/home/u/.facet/data" }], // absolute-ok: fixture literal, never resolved
 };
 
 test("obligations: http harness sends pack rows + native stdio rows in one array, deep-equal", () => {
