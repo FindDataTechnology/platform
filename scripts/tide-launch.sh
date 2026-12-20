@@ -82,7 +82,10 @@ pgrep -f "node facet/index.js" >/dev/null || { nohup bash "$D/local-board.sh" >>
 # TIDE_SLOT_TARGET 个。坏了/退出的槽位在 15s 内回来。
 slot_up() {
   local want=${TIDE_SLOT_TARGET:-12}
-  local have=$(pgrep -f "tide-slot-worker.mjs" | wc -l | tr -d " ")
+  # Exact process-argv match: `pgrep -f tide-slot-worker.mjs` also counted
+  # facet-chat prompts that merely mention the path in a file whitelist, so
+  # the launcher thought 18 slots were alive while 0 real workers existed.
+  local have=$(pgrep -f '[n]ode .*/scripts/tide-slot-worker\.mjs$' | wc -l | tr -d " ")
   while [ "$have" -lt "$want" ]; do
     TIDE_SLOT_ID="slot-$((have + 1))" nohup node "$REPO/scripts/tide-slot-worker.mjs" >> /tmp/pull-slots.log 2>&1 &
     have=$((have + 1))
