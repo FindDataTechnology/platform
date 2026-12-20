@@ -42,3 +42,24 @@ facet run --pack <包引用> --role steward \
 - persona 接收岗跑的是一轮**独立会话**：persona 组合在新会话上，不动主人当前会话；不流式（流式调用只会收到一份最终文本）。
 - 跨机器调用目前**不做**委托深度累加：persona 接收是链路终点，`depth` 记 0。
 - 团队门一次拒绝只回一个 JSON-RPC 错误，不会带走进程（2026-12-21 修：`message/send` 的 `Promise.race` 已在 try 里）。
+
+## 托管网关（多 cell 拓扑）上的调用面
+
+自托管单机只有一个面（`/api/teams/<handle>/a2a`）；托管部署是多 cell 拓扑，外部
+调用只有网关那一个面，多一段 `cellId`：
+
+```bash
+curl -sS -H "Authorization: Bearer $TEAM_A2A_TOKEN" -H 'content-type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"message/send","params":{"message":{"role":"user","parts":[{"kind":"text","text":"在吗"}]}}}' \
+  https://<host>/api/teams/<cellId>/<handle>/a2a
+```
+
+- `cellId` 是目录卡上那个 `cellId`（`cellIdFor(主人邮箱)` 的哈希），不是邮箱。
+- 网关机器门：`machineTokenMatches` 常量时间比对 `TEAM_A2A_TOKEN`；未配令牌整门
+  不开。命中后以目标 cell 的主人身份转发，`Authorization` 原样带到 cell，团队门
+  自己再判一次（两道门都在）。
+- cell 被空闲回收时，网关按 `cellId` 找到主人、走同一 spawner 唤醒再转发，所以
+  远程调用不必先「热一下」。
+- 失败形状：无令牌/错令牌 `401 {"error":"Authentication required"}`；`cellId` 不
+  存在或该 cell 没有这张卡 `404 {"error":"not found"}`；cell 起来失败
+  `502 {"error":{"code":"internal_error",…}}`。
