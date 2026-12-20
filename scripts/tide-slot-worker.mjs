@@ -167,6 +167,33 @@ function runLane(entry) {
   let syncOk = false;
   try {
     try { execFileSync("git", ["-C", wt, "fetch", "origin", "main", "-q"], { stdio: "ignore", timeout: 30_000 }); } catch { /* 离线时用现有 origin/main */ }
+    // 2026-12-20 #41 补充：旧 worker/旧冲突留下的 MERGE_HEAD 会让 `git stash` 直接失败
+    // （"needs merge" / "could not write index"），fail-closed 后这些 change 永远启动不了。
+    // 起 lane 前先 abort 遗留未完成合并、清掉无持有者且 >60s 的陈旧 index.lock，再 stash。
+    try {
+      const gdir = execFileSync("git", ["-C", wt, "rev-parse", "--absolute-git-dir"], { encoding: "utf8", timeout: 10_000 }).trim();
+      let hasMergeHead = false;
+      try { statSync(path.join(gdir, "MERGE_HEAD")); hasMergeHead = true; } catch { /* no merge in progress */ }
+      if (hasMergeHead) {
+        try {
+          execFileSync("git", ["-C", wt, "merge", "--abort"], { stdio: "ignore", timeout: 60_000 });
+          console.log(`[slot ${SLOT_ID}] ⚠ 树 ${wt} 有遗留未完成合并——已 merge --abort 再同步`);
+        } catch {
+          try { execFileSync("git", ["-C", wt, "reset", "--merge"], { stdio: "ignore", timeout: 60_000 }); } catch { /* 后续 stash 失败则 fail-closed */ }
+        }
+      }
+      try {
+        const lock = path.join(gdir, "index.lock");
+        const st = statSync(lock);
+        if (Date.now() - st.mtimeMs > 60_000) {
+          let held = false;
+          try { held = execFileSync("lsof", ["-t", lock], { encoding: "utf8", timeout: 5_000 }).trim().length > 0; } catch { held = false; }
+          if (!held) {
+            try { unlinkSync(lock); console.log(`[slot ${SLOT_ID}] ⚠ 树 ${wt} 清理陈旧 index.lock（无持有者）`); } catch { /* ignore */ }
+          }
+        }
+      } catch { /* no lock */ }
+    } catch { /* best effort */ }
     let dirty = "";
     try { dirty = execFileSync("git", ["-C", wt, "status", "--porcelain"], { encoding: "utf8", timeout: 15_000 }).trim(); } catch { /* ignore */ }
     let stashed = false;
