@@ -1,0 +1,35 @@
+#!/bin/bash
+# 2026-12-20 #41: 槽位补员必须独立于 launcher 拍（一拍里 4 个 drive 段各可跑满 420s，
+# 原先只在拍首 slot_up，worker 退出后最多 28min 不补，槽位从 18 掉到 10）。
+# 本脚本为常驻单实例：每 10s 精确统计 slot-worker 数量并补足到 TIDE_SLOT_TARGET。
+set -u
+REPO=${TIDE_DRIVE_REPO:-/Users/chengsishi/finddata/paas-tide}  # // absolute-ok: machine-local launchd daemon; these paths ARE the deployment fact
+D=${TIDE_DISPATCH_DIR:-$HOME/.facet/dispatch}
+PIDFILE="$D/slot-supervisor.pid"
+LOG=${TIDE_SLOT_SUPERVISOR_LOG:-/tmp/tide-slot-supervisor.log}
+mkdir -p "$D"
+if [ -f "$PIDFILE" ]; then
+  old=$(cat "$PIDFILE" 2>/dev/null || true)
+  if [ -n "$old" ] && kill -0 "$old" 2>/dev/null && ps -p "$old" -o command= 2>/dev/null | grep -q 'tide-slot-supervisor\.sh'; then
+    exit 0
+  fi
+fi
+echo $$ > "$PIDFILE"
+trap 'rm -f "$PIDFILE"' EXIT INT TERM
+want=${TIDE_SLOT_TARGET:-18}
+interval=${TIDE_SLOT_SUPERVISOR_INTERVAL:-10}
+echo "$(date '+%F %T') supervisor up pid=$$ repo=$REPO want=$want interval=${interval}s" >> "$LOG"
+while true; do
+  want=${TIDE_SLOT_TARGET:-18}
+  have=$(pgrep -f '[n]ode .*/scripts/tide-slot-worker\.mjs$' | wc -l | tr -d ' ')
+  if [ "$have" -lt "$want" ]; then
+    i=0
+    while [ "$have" -lt "$want" ]; do
+      i=$((i + 1))
+      TIDE_SLOT_ID="slot-p$$-$i" nohup node "$REPO/scripts/tide-slot-worker.mjs" >> /tmp/pull-slots.log 2>&1 &
+      have=$((have + 1))
+    done
+    echo "$(date '+%F %T') refilled +$i -> want=$want" >> "$LOG"
+  fi
+  sleep "$interval"
+done

@@ -91,6 +91,18 @@ slot_up() {
     have=$((have + 1))
   done
 }
+# 2026-12-20 #41: worker 补员从 launcher 拍里解耦（drive 单拍最多 4×420s，槽位掉到 10 才补）。
+# 单实例 supervisor 每 10s 补槽；launcher 重启时先收掉旧 supervisor 再起新的，避免旧代码常驻。
+if [ "${TIDE_SLOT_SUPERVISOR:-1}" != "0" ]; then
+  if [ -f "$D/slot-supervisor.pid" ]; then
+    old_sup=$(cat "$D/slot-supervisor.pid" 2>/dev/null || true)
+    if [ -n "$old_sup" ] && kill -0 "$old_sup" 2>/dev/null && ps -p "$old_sup" -o command= 2>/dev/null | grep -q 'tide-slot-supervisor\.sh'; then
+      kill "$old_sup" 2>/dev/null || true
+      sleep 1
+    fi
+  fi
+  ( exec bash "$REPO/scripts/tide-slot-supervisor.sh" ) >> /tmp/tide-slot-supervisor.log 2>&1 &
+fi
 TICK=0
 # 低频维护段（12-15 07:5x b7）：旧布局失败在「串行 tick 被单个 drive 子进程拖死」
 # ——一个 drive 跑 10.6min，后面 mirror sync/land-sweep/archive 全被堵，快照断了
@@ -138,11 +150,7 @@ while true; do
   fi
   # 心跳（tide-pump-heartbeat-and-versioned-launcher 1.1）：拍首也写一次。
   hb_beat
-  # 槽位面：每拍补齐 slot worker（死一个补一个，15s 内回来）
-  # 2026-12-20 #40：原来只在 TICK%4==0 补槽，drive 单拍 3–6min 时几十秒内
-  # 死掉的 worker 要等十几分钟才补（#39 滚动换新后实测掉到 8/18）。每拍补，
-  # 多一次 pgrep 成本可忽略。
-  slot_up
+  # 槽位面：由独立 tide-slot-supervisor.sh 每 10s 补齐（#41），不再依赖本循环拍首。
   # 维护段本体（节流值：镜像 20min / land-sweep 5min / 归档 12min / 看板 20min / 证据 60min）
   maint_run mirror  "bash /Users/chengsishi/finddata/scripts/paas_ci_mirror_sync.sh" 1200  # // absolute-ok: machine-local launchd daemon; these paths ARE the deployment fact
   maint_run landscape "bash \"$D/land-sweep.sh\"" 300
