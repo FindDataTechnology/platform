@@ -68,8 +68,11 @@ export interface StarterTeam {
    * Sequence role. `builder` is the fourth slot (add-team-building-first-run):
    * the Builder crew is not a domain team — it is the "make something" path —
    * so the sequence labels it separately rather than ranking it among products.
+   * `steward` is the new first slot (add-facet-steward-team): the user's
+   * built-in first team — labelled "自带" (self-carried) rather than ranked
+   * among products.
    */
-  role: "preferred" | "secondary" | "advanced" | "builder";
+  role: "steward" | "preferred" | "secondary" | "advanced" | "builder";
   /** One-line positioning shown in the sequence. */
   oneLine: string;
   /** The seed manifest this team is cast from (test alignment source). */
@@ -77,6 +80,18 @@ export interface StarterTeam {
 }
 
 export const STARTER_TEAMS: StarterTeam[] = [
+  // add-facet-steward-team 1.1: 用户自带的第一个团队「主理人团队」——标记「自带」类目，
+  // 排在最前（用户自带 → 首选 → 造队 → …）。五岗自携 pack-preset 1:1，全被动岗无 cadence，
+  // 编排 dispatch×4 + report×4，实化后全队暂停。
+  // packId 是种子 slug：市场 id 在铸造上架时才分配（同一 seedFile 是铸造真源），
+  // 别把它当已上架包的 id 去 fetch。
+  {
+    packId: "facet-steward-team",
+    name: "主理人团队",
+    role: "steward",
+    oneLine: "用户自带的第一个团队：主理人统一入口 + 寻队官发现团队 + 计划官拆计划 + 军师给建议 + 书记做分身大脑",
+    seedFile: "facet-steward-team.seed.json",
+  },
   {
     packId: "EMGW14N8voa1b36LSuTxxw",
     name: "客服班组",

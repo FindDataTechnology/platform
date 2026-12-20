@@ -46,12 +46,16 @@ const STAGED = fs.existsSync(STAGED_PATH)
   ? JSON.parse(fs.readFileSync(STAGED_PATH, "utf8"))
   : null;
 
-test("sequence shape: 5 teams, one preferred, roles covered, seeds exist", () => {
+test("sequence shape: 8 teams, one 自带, one preferred, roles covered, seeds exist", () => {
   // add-team-building-first-run: the sequence gained a 造队 slot. It is NOT a
   // ranked product position — it labels the "build your own" path — so the
   // product ranking (one 首选, two 进阶示范, two 领域进阶) is unchanged.
-  assert.equal(STARTER_TEAMS.length, 7);
+  // add-facet-steward-team: the sequence gained a 自带 slot at the FRONT —
+  // the user's built-in first team, presented before the ranked products.
+  assert.equal(STARTER_TEAMS.length, 8);
   const roles = STARTER_TEAMS.map((t) => t.role);
+  assert.equal(roles.filter((r) => r === "steward").length, 1, "exactly one 自带 slot");
+  assert.equal(STARTER_TEAMS[0].role, "steward", "自带球队 leads the sequence (add-facet-steward-team)");
   assert.equal(roles.filter((r) => r === "preferred").length, 1, "exactly one 首选");
   assert.equal(roles.filter((r) => r === "secondary").length, 2);
   assert.equal(roles.filter((r) => r === "advanced").length, 3);

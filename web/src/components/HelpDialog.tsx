@@ -127,18 +127,26 @@ export function HelpDialog({ open, onOpenChange }: Props) {
             <section className="flex flex-col gap-2" data-testid="help-starter-teams">
               <h3 className="text-sm font-medium text-foreground">{t("help.start.starterTitle")}</h3>
               <ul className="flex flex-col gap-1.5">
-                {STARTER_TEAMS.map((team: { packId: string; name: string; role: "preferred" | "secondary" | "advanced" | "builder"; oneLine: string }) => (
+                {STARTER_TEAMS.map((team: { packId: string; name: string; role: "steward" | "preferred" | "secondary" | "advanced" | "builder"; oneLine: string }) => (
                   <li key={team.packId} className="flex items-start gap-2 text-xs" data-testid={`help-starter-${team.role}`}>
                     <span
                       className={`mt-px shrink-0 rounded-full px-2 py-0.5 text-[10px] ${
-                        team.role === "builder"
-                          ? "border border-primary/40 bg-background font-medium text-primary"
-                          : team.role === "preferred"
-                            ? "bg-primary/15 font-medium text-primary"
-                            : "bg-muted text-muted-foreground"
+                        team.role === "steward"
+                          ? "bg-primary/15 font-medium text-primary"
+                          : team.role === "builder"
+                            ? "border border-primary/40 bg-background font-medium text-primary"
+                            : team.role === "preferred"
+                              ? "bg-primary/15 font-medium text-primary"
+                              : "bg-muted text-muted-foreground"
                       }`}
                     >
-                      {t(`help.start.starterRole.${team.role}`)}
+                      {/* add-facet-steward-team: the locale bundles gain the
+                          `steward` key separately (outside this card's file
+                          whitelist); defaultValue keeps the chip readable as
+                          「自带」 in the meantime instead of leaking the raw key. */}
+                      {t(`help.start.starterRole.${team.role}`, {
+                        defaultValue: team.role === "steward" ? "自带" : undefined,
+                      })}
                     </span>
                     <span className="min-w-0">
                       <span className="font-medium text-foreground">{team.name}</span>
