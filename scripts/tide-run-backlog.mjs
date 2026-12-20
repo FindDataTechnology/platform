@@ -3875,7 +3875,7 @@ for (const change of changeList) {
   }
 }
 
-configureWaveLedgerDb(dbPath);
+configureWaveLedgerDb(dbPath, { explicit: has("db") || argv.some((a) => a.startsWith("--db=")) });
 
 // F17: 注入给 offerTask 的 needs 判定——工厂在模块级，读面由这里注入。
 const needsSatisfied = makeNeedsSatisfied({ getTask, listTaskEvents, latestGateEvent });
