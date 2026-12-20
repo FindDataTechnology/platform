@@ -174,6 +174,16 @@ export const AUTH_EXEMPT_SERVICE = [
   { method: "POST", re: /^\/api\/fleets\/[^/]+\/decisions\/[^/]+\/(approve|reject|reopen|amend)$/ },
   { method: "POST", re: /^\/api\/fleets\/[^/]+\/start$/ },
   { method: "PATCH", re: /^\/api\/fleets\/[^/]+$/ },
+  // Team a2a door (facet-steward-team cross-machine dispatch): a `facet` on
+  // another machine calls `POST /api/teams/<handle>/a2a` over a shared
+  // `TEAM_A2A_TOKEN` bearer, and it has no browser session to offer. The route
+  // is the credential holder — `resolveCallerIdentity` in
+  // server/routes/team-cards.js compares that bearer in constant time and
+  // answers 401 by itself; the shared-secret adapter is only registered when
+  // `TEAM_A2A_TOKEN` is configured. GET is the public card face and returns 404
+  // for a private handle, exactly as it does behind a session today.
+  { method: "POST", re: /^\/api\/teams\/[^/]+\/a2a$/ },
+  { method: "GET", re: /^\/api\/teams\/[^/]+\/a2a$/ },
   // Linked-fleet deletion propagation (propagate-linked-fleet-deletion 4.3):
   // the facet deletes the paired run fleet over the same shared token + owner.
   // Method-precise like the others — only DELETE on the fleet detail skips the
