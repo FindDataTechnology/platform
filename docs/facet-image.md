@@ -13,6 +13,11 @@
 
 三者版本互不绑定：滚 facet 不动 platform，换 pack 数据不动镜像。
 
+**tag 语义**（这条是这次纠正的核心）：facet 的片打在**自己的仓** `law-bench/facet`，
+钉版本用不可变 `facet-<7位sha>`，`main` 只是浮动指针；部署清单钉死 `facet-<sha>`。
+不要再出现「facet 是 platform 片的第二个入口」这种读法——那是历史上的实际状态，
+不是设计。packs 更不是镜像内容：它按账户/组织绑在 `packs.db`，镜像只提供模板骨架。
+
 ## 2. 镜像里到底装了什么
 
 由 `Dockerfile.facet` 构建，runtime 只有：
@@ -48,6 +53,20 @@
 gh workflow run facet-image.yml --ref main    # 或直接推
 gh run watch
 ```
+
+### 特性分支怎么出验证片（别踩 2026-11-14 那条线）
+
+`FindDataTechnology/platform` 是**公开镜像仓**，只收干净快照；把私有分支推上去
+等于把 `AGENTS.md`、`openspec/`、运维文档一起公开（`docs/incident-2026-11-14-private-tree-pushed-to-public-mirror.md`）。
+所以 `workflow_dispatch` 只能对**已经在 GitHub main 上的** ref 生效，特性分支要走：
+
+1. 私有真源推 gitee 分支（`git push gitee feat/facet-own-image`，本地 lint hook 缺 biome 时
+   `SKIP_LINT_HOOK=1`，CI 仍会跑 lint）；
+2. 出片时用 `node scripts/make-public-snapshot.mjs --ref feat/facet-own-image` 生成过滤后的
+   快照，再按 `docs/opensource-release.md` 推到 `scs001/platform-image-verify` 触发构建；
+3. 或等分支合入 main，由 `push: branches:[main]` 自动出片。
+
+⚠️ 私有账号池 2000 分钟/月，本片构建按平台片量级预留 ~40 分钟；出片前先确认本月份额。
 
 三道闸（红则不出片）：
 
@@ -96,7 +115,17 @@ push + ArgoCD refresh。数据面（`/data/facet`、`/srv/facet-site`）两侧�
 
 | 日期 | tag | digest | 压缩体积 | 备注 |
 | --- | --- | --- | --- | --- |
-| 2026-12-21 | `facet-<sha>` | 待回填 | 待回填 | 首个独立瘦身片（本变更） |
+| 2026-12-21 | `facet-<sha>` | 待出片 | 待出片（门 ≤1000MB） | 首个独立瘦身片（本变更，代码在 `feat/facet-own-image`） |
+
+### 本变更的实际进度（2026-12-21）
+
+已完成：`Dockerfile.facet`、`facet-image.yml`（Dockerfile 切换 + paths 扩容 + 体积门 +
+角色自证）、`check-facet-image-modules.mjs` 整目录 COPY 判据、OpenSpec 变更（validate 通过）、
+本文档、`repos.conf` 登记 `law-bench/facet`。
+
+未做（都在上面 §3/§4 的命令里）：首片出片与 ccr 硬门、`facet.yaml` 换镜像、线上验证、
+回填本表。因此**线上此刻仍是 `law-bench/platform:sha-db66aff`**，facet 体积仍是平台片的
+1.25GB —— 这一栏不改成实测数字就说明还没上线。
 
 ## 8. 后续（不在本变更内）
 
