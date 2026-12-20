@@ -139,7 +139,10 @@ while true; do
   # 心跳（tide-pump-heartbeat-and-versioned-launcher 1.1）：拍首也写一次。
   hb_beat
   # 槽位面：每拍补齐 slot worker（死一个补一个，15s 内回来）
-  [ "$((TICK % 4))" = "0" ] && slot_up
+  # 2026-12-20 #40：原来只在 TICK%4==0 补槽，drive 单拍 3–6min 时几十秒内
+  # 死掉的 worker 要等十几分钟才补（#39 滚动换新后实测掉到 8/18）。每拍补，
+  # 多一次 pgrep 成本可忽略。
+  slot_up
   # 维护段本体（节流值：镜像 20min / land-sweep 5min / 归档 12min / 看板 20min / 证据 60min）
   maint_run mirror  "bash /Users/chengsishi/finddata/scripts/paas_ci_mirror_sync.sh" 1200  # // absolute-ok: machine-local launchd daemon; these paths ARE the deployment fact
   maint_run landscape "bash \"$D/land-sweep.sh\"" 300
