@@ -639,6 +639,50 @@ test("租约键（unit）：agent 级手写 unit 也不得把同一块盘拆成�
   assert.equal(blank.unit, fleetDriven.unit, "空白 unit 不得当成声明");
 });
 
+// ── 旧舰队行里的手写 unit 也不得拆锁 ────────────────────────────────────────
+// §10 把 agent 级的手写 unit 收口到盘根派生，但舰队级 arm 仍采信旧行里手写的
+// `unit`（`declaredFleetUnit || deriveSharedWorkspaceUnit(root)`）。这类旧行是
+// 真实可达形状：早期写面只判 truthy string root，没有归一 tenant/unit；桌面
+// 席位与 turn 路径读同一行，却分别按盘派生认领键。于是同一块盘上 runner 认
+// `legacy-hand-written-unit`、cell turn 认 `ws-<hash>`——两个谁也看不见谁的锁。
+test("租约键（unit）：旧舰队行的手写 unit 不得让 runner 与 turn 拆成两把锁", async () => {
+  const diskRoot = "/srv/legacy-fleet-unit-disk";
+  const row = {
+    id: "fleet_L",
+    ownerEmail: "owner@example.com",
+    workspace: { root: diskRoot, members: [], unit: "legacy-hand-written-unit" },
+  };
+  const d = composeDescriptor({
+    packId: "p",
+    version: 1,
+    manifest: { name: "pack", agents: [] },
+    agent: agent(null),
+    skillPaths: [],
+    fleetWorkspace: row.workspace,
+    fleetId: row.id,
+    fleetTenant: row.ownerEmail,
+  });
+  const spec = await materializeAgentHome({
+    homeRoot: path.join(ROOT, "home-legacy-fleet-unit"),
+    agentKey: "key-legacy-fleet-unit",
+    entry: { metadata: d },
+    skillContents: {},
+    mcpServers: [],
+  });
+  assert.equal(spec.dataDir, diskRoot, "前提：这条旧行确实驱动了共享盘");
+  const plan = sharedClaimPlan(spec.sharedWorkspace, { WORKSPACE_SERVICE_URL: "http://ws" });
+  const turn = resolveTurnFleetWorkspace(
+    { sourceTag: { fleetId: "fleet_L", memberId: "m1" } },
+    { db: { getFleet: (id) => (id === "fleet_L" ? row : null) }, env: {} },
+  );
+  assert.equal(turn.error, undefined, `turn 路径必须认得这份声明，实际 ${JSON.stringify(turn)}`);
+  assert.equal(plan.unit, turn.unit, "同一块盘只能有一个 unit——旧行手写 unit 不得把 runner 与 turn 拆成两把锁");
+  assert.notEqual(plan.unit, row.workspace.unit, "unit 是盘的函数，不是旧行手写的标签");
+  assert.equal(plan.unit, deriveSharedWorkspaceUnit(diskRoot), "旧行的 unit 必须按盘根派生");
+  const childEnv = workspaceChildEnv(spec, { WORKSPACE_SERVICE_URL: "http://ws" });
+  assert.equal(childEnv.FD_WORKSPACE_UNIT, plan.unit, "child 的 FD_WORKSPACE_UNIT 必须与认领同一把锁");
+});
+
 // ── 第十一条：runner 侧的 tenant 归一（旧条目 / 手写描述符） ──────────────
 // `composeDescriptor` 交出来的描述符 tenant 已归一（§7）。但 runner 消费的不是
 // 组合期的输出，而是 registry 条目本身：`agent-runner/manager.js` 把

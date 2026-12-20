@@ -635,6 +635,52 @@ await judgeAsync("S14 旧条目坏 root 不得开盘：真 FS 入口回落私有
   return { soloFellBack: observed.map((o) => o.dataDir), keptDisk: kept.spec.dataDir, podDataDir: podSpec.dataDir };
 });
 
+// ── Scenario 15: 旧舰队行的手写 unit 不得让 runner 与 turn 拆锁 ─────────────
+// S11/S12 把舰队级与 agent 级的 unit 收口到盘根派生，但舰队级 arm 仍采信旧行里
+// 手写的 `unit`（`declaredFleetUnit || derive…`）。早期写面只判 truthy string
+// root，没有归一 tenant/unit，所以这是真实可达的行形状：同一行在 runner 侧认
+// `legacy-hand-written-unit`、在 cell turn（resolveTurnFleetWorkspace）认
+// `ws-<hash>`——同一块盘两把谁也看不见谁的锁。本场走真实链路证明收口后同键。
+await judgeAsync("S15 旧舰队行手写 unit 也不得拆锁：runner 与 turn 同盘同键", async () => {
+  const diskRoot = path.join(ROOT, "s15-legacy-fleet-disk");
+  const row = {
+    id: "fleet_L",
+    ownerEmail: "owner@x.com",
+    workspace: { root: diskRoot, members: [], unit: "legacy-hand-written-unit" },
+  };
+  const descriptor = composeDescriptor({
+    packId: "p", version: 1, manifest: emptyManifest, agent: agentOf(null), skillPaths: [],
+    fleetWorkspace: row.workspace, fleetId: row.id, fleetTenant: row.ownerEmail,
+  });
+  const spec = await materializeAgentHome({
+    homeRoot: path.join(ROOT, "s15-legacy"),
+    agentKey: "s15-key",
+    entry: { metadata: descriptor },
+    skillContents: {},
+    mcpServers: [],
+  });
+  assert.equal(spec.dataDir, diskRoot, "前提：这条旧行确实驱动了共享盘");
+  const plan = sharedClaimPlan(spec.sharedWorkspace, { WORKSPACE_SERVICE_URL: "http://ws" });
+  const turn = resolveTurnFleetWorkspace(
+    { sourceTag: { fleetId: "fleet_L", memberId: "m1" } },
+    { db: { getFleet: (id) => (id === "fleet_L" ? row : null) }, env: {} },
+  );
+  assert.equal(turn?.error, undefined, `turn 路径必须认得这份声明，实际 ${JSON.stringify(turn)}`);
+  assert.equal(plan.unit, turn.unit, "runner 与 turn 必须同一把锁（旧行手写 unit 不得拆锁）");
+  assert.notEqual(plan.unit, "legacy-hand-written-unit", "unit 是盘的函数，不是旧行手写的标签");
+  assert.equal(plan.unit, deriveSharedWorkspaceUnit(diskRoot), "旧行的 unit 必须按盘根派生");
+  const childEnv = workspaceChildEnv(spec, { WORKSPACE_SERVICE_URL: "http://ws" });
+  assert.equal(childEnv.FD_WORKSPACE_UNIT, plan.unit, "child 的 FD_WORKSPACE_UNIT 与认领同一把锁");
+
+  // 对照面：没有手写 unit 的同一块盘拿到完全相同的键（旧行与现行声明同键）。
+  const clean = composeDescriptor({
+    packId: "p", version: 1, manifest: emptyManifest, agent: agentOf(null), skillPaths: [],
+    fleetWorkspace: { root: diskRoot, members: [] }, fleetId: row.id, fleetTenant: row.ownerEmail,
+  });
+  assert.equal(clean.workspace.shared.unit, plan.unit, "旧行与现行声明必须得到同一个租约键");
+  return { runnerUnit: plan.unit, turnUnit: turn.unit, childUnit: childEnv.FD_WORKSPACE_UNIT, legacyLabel: row.workspace.unit };
+});
+
 const failed = results.filter((r) => r.status !== "PASS");
 console.log(`\n── summary: ${results.length - failed.length}/${results.length} PASS, ${failed.length} FAIL`);
 if (failed.length) console.log(`FAILED: ${failed.map((f) => f.id).join(" | ")}`);
