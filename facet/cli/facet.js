@@ -48,6 +48,7 @@ import { t, tmsg, tmsgT, setLocale, getLocale } from "./i18n.mjs";
 // Harness → wire-shape mapping for pack MCP rows. Pure, zero IO: it only sees
 // the rows `acpPackMcpServers` already assembled (add-doubao-mcp-parity D1).
 import { mcpRowsForHarness } from "./acp-mcp-rows.mjs";
+import { platformMcpObligationRows, obligationSummary } from "./acp-obligations.mjs";
 export { setLocale, getLocale };
 import { startWireBridge } from "./wire-bridge.mjs";
 import { validateListing } from "@finddatatechnology/run-card";
@@ -6221,7 +6222,7 @@ function packMcpWiringStatement({ mcpMode, mcpUnresolved = 0, mcpReason = null, 
 }
 
 /** The exact system prompt the turn will carry: persona, skills, MCP truth. */
-export function buildPackSystemPrompt({ pack, agent, persona, skills, mcpTools, mcpServers, root, mcpMode = null, mcpUnresolved = 0, mcpReason = null }) {
+export function buildPackSystemPrompt({ pack, agent, persona, skills, mcpTools, mcpServers, root, mcpMode = null, mcpUnresolved = 0, mcpReason = null, obligations = null }) {
   const parts = [];
   if (persona.text) {
     parts.push(persona.text);
@@ -6262,6 +6263,23 @@ export function buildPackSystemPrompt({ pack, agent, persona, skills, mcpTools, 
     parts.push(
       `\n\n## 包声明的 MCP 连接\n${rows.join("\n")}\n` +
       `${packMcpWiringStatement({ mcpMode, mcpUnresolved, mcpReason, declared: mcpServers.length })}；若你的会话实际没有某个工具，不要假装调用，也不要伪造结果。`,
+    );
+  }
+  // 平台义务 MCP（add-acp-obligation-mcp）：知库 + 永忆是固有挂载，不随岗位
+  // 包声明走。只陈述真的进了 session/new rows 的名字（wired）——agent 的 persona
+  // 里没有提过这些工具，没有这段它不会去查永忆/知库。
+  const obWired = Array.isArray(obligations?.wired) ? obligations.wired : [];
+  if (obWired.length > 0) {
+    const lines = [];
+    if (obWired.includes("fd-memory")) {
+      lines.push("- fd-memory（永忆·岗位记忆）：memory_query / memory_read_page / memory_write_page / memory_handoff_begin / memory_handoff_accept / memory_overview / memory_recent / memory_by_domain / memory_handoff_list / memory_handoff_cancel——身份是本会话注入的岗位令牌。");
+    }
+    if (obWired.includes("library")) {
+      lines.push("- library（知库·平台文档库）：list_library / search_library / read_document / fetch_document_file / read_page / write_page / verify_page / link_pages / search_feed / read_feed_page。");
+    }
+    parts.push(
+      `\n\n## 平台固有 MCP（义务挂载，不经岗位包声明）\n${lines.join("\n")}\n` +
+      `${obligationSummary(obligations)}；若你的会话实际没有某个工具，不要假装调用，也不要伪造结果。`,
     );
   }
   return parts.join("");
@@ -6360,6 +6378,7 @@ export async function preparePackTurn({ packRef, pack: preResolved = null, agent
     mcpMode: mcpPlan?.mode ?? null,
     mcpUnresolved: mcpPlan?.unresolved ?? 0,
     mcpReason: mcpPlan?.reason ?? null,
+    obligations: mcpPlan?.obligations ?? null,
   });
   const materialized = await materializePackTurn({ work, pack, agent, persona, skills, mcpServers, mcpTools, report, systemPrompt });
   return { pack, agent, selection, persona, report, skills, mcpServers, mcpTools, root, systemPrompt, materialized };
@@ -6641,11 +6660,27 @@ export function probeMcpBridge(env = process.env) {
 // assembly (never a second resolver); the pure mapper only picks the wire shape
 // those rows travel in. Banner, system prompt and `session/new` all read THIS
 // result, so none of them can state a different truth than the wire carries.
-export function packMcpPlan({ harness, mcpServers, key = null, bridge = undefined }) {
+// 平台义务 MCP（add-acp-obligation-mcp，2026-12-21）：知库 library 与永忆
+// fd-memory 是平台 core 面，不是岗位包声明的 refs——市场对它们只会回
+// builtin-local/无端点，旧路径 0 行。`platformMcpObligationRows` 在带岗位令牌
+// 的 ACP 会话里追加义务行（http: fd-memory；原生 stdio: library），和包行一起
+// 进同一个 plan、同一张 `session/new.mcpServers`。没有令牌/关闸时义务行为空，
+// 与改动前字节等价。`obligations` 可显式传入（CDP 桥等不承载 mcpServers 的
+// 通道由调用方传空集合并记 skipped 原因）。
+export function packMcpPlan({ harness, mcpServers, key = null, bridge = undefined, obligations = undefined, env = process.env, cwd = process.cwd() }) {
   const refs = Array.isArray(mcpServers) ? mcpServers : [];
   const rows = acpPackMcpServers(refs, key);
-  const plan = mcpRowsForHarness({ harness, rows, bridge: bridge ?? probeMcpBridge(), declared: refs.length });
-  return { ...plan, declared: refs.length };
+  const ob = obligations ?? platformMcpObligationRows({ harness, env, cwd });
+  const plan = mcpRowsForHarness({
+    harness,
+    rows: [...rows, ...(ob.httpRows ?? [])],
+    stdioRows: ob.stdioRows ?? [],
+    bridge: bridge ?? probeMcpBridge(),
+    // 义务 http 行也进 rows，所以 declared 要把它们算进来，unresolved 才仍等于
+    // 「包声明里没上线的个数」（否则义务行会顶掉一个包声明的缺口）。
+    declared: refs.length + (ob.httpRows?.length ?? 0),
+  });
+  return { ...plan, declared: refs.length, obligations: { wired: ob.wired ?? [], skipped: ob.skipped ?? [] } };
 }
 
 // Which ACP harnesses actually honor `_meta.systemPrompt.append`? claude's
@@ -6890,8 +6925,19 @@ async function chatRun(opts) {
     ? (opts.preResolvedPack ?? await resolvePack(opts.pack, { base: opts.base }))
     : null;
   const storedKey = opts.pack && acp ? (await loadCredentials())?.key ?? null : null;
-  const mcpPlan = packForTurn && acp
-    ? packMcpPlan({ harness: acpHarness, mcpServers: packForTurn.manifest?.mcpServers, key: storedKey })
+  // CDP 桥（scripts/acp-cdp-bridge.mjs）的 session/new 只记 cwd，session/prompt
+  // 直转 `doubao sessions create …`——它不承载 ACP mcpServers，行会被静默丢弃。
+  // 这条通道上义务 MCP 不装（宁可明说未挂载，也不发被丢的行）。
+  const cdpBridgeAgent = /acp-cdp-bridge/i.test(path.basename(nonEmpty(process.env[CHAT_ACP_BIN_ENV]) ?? ""));
+  const mcpPlan = acp
+    ? packMcpPlan({
+      harness: acpHarness,
+      mcpServers: packForTurn?.manifest?.mcpServers ?? [],
+      key: storedKey,
+      ...(cdpBridgeAgent
+        ? { obligations: { httpRows: [], stdioRows: [], wired: [], skipped: [{ name: "obligations", reason: "cdp-bridge-no-mcp" }] } }
+        : {}),
+    })
     : null;
   const capability = packForTurn
     ? await preparePackTurn({ packRef: opts.pack, pack: packForTurn, agentId: opts.agent, work, base: opts.base, flag: "--agent", mcpPlan })
@@ -6924,6 +6970,18 @@ async function chatRun(opts) {
     });
   }
 
+  // 平台义务 MCP 的真话账本（add-acp-obligation-mcp）：有内容才打一行——
+  // 匿名本地 chat（无岗位令牌）与显式关闸保持安静，与改动前输出等价。
+  const obligation = mcpPlan?.obligations ?? null;
+  if (acp && obligation) {
+    const visibleSkip = obligation.skipped.filter((s) => s.name === "library" || s.reason === "cdp-bridge-no-mcp");
+    if (obligation.wired.length > 0) {
+      say.log(`  MCP·义务  ${obligationSummary(obligation)}（平台固有行，见 session/new mcpServers）`);
+    } else if (visibleSkip.length > 0) {
+      say.log(`  MCP·义务  ${obligationSummary(obligation)}`);
+    }
+  }
+
   // D3: rows that exist but cannot be carried are refused BEFORE `session/new`
   // — never a silent "no MCP" run that the prompt described as connected. The
   // banner already said 未接入 above. Nothing resolvable (`none`) and a missing
@@ -6950,7 +7008,26 @@ async function chatRun(opts) {
     // ACP preference plane: explicit --model > config.models.<harness> > agent default.
     const { resolveHarnessModel } = await import("./harness-config.mjs");
     const acpModel = resolveHarnessModel({ name: acpHarness, explicit: opts.model ?? null, config: loadHarnessConfig() }).model;
-    const opened = await openAcpSession({ work, credential: acpCredential, model: acpModel, systemPrompt: capability?.systemPrompt ?? null, mcpServers: packMcpRows, sessionId: wantSession, harness: acpHarness });
+    let opened;
+    try {
+      opened = await openAcpSession({ work, credential: acpCredential, model: acpModel, systemPrompt: capability?.systemPrompt ?? null, mcpServers: packMcpRows, sessionId: wantSession, harness: acpHarness });
+    } catch (err) {
+      // doubao 2.39.2 macOS 实测（2026-12-21）：acp serve 的 session/new 带任何
+      // stdio MCP 行 → -32603 "MCP server startup failed"（data.reason=
+      // mcp_server_start_failed / HELPER_UNAVAILABLE）；同一台机 `doubao mcp
+      // register` 也回 START_FAILED。这是豆包侧 MCP helper 故障，不是行形状；
+      // 失败发生在会话就绪前，用户什么也看不到——把它翻译成人话 + 三条出路。
+      const msg = String(err?.message ?? "");
+      if (/MCP server startup failed/i.test(msg)) {
+        const names = packMcpRows.map((r) => r?.name).filter(Boolean).join("、") || "(无)";
+        const hint = tmsgT(
+          "ACP_MCP_START_FAILED: harness={0} 的 ACP agent 起不来随 session/new 附带的 MCP 服务器（{1}）——{2}。豆包侧 MCP helper 不可用（本机 `doubao mcp register` 同为 START_FAILED）时，任何 stdio 行都会让 session/new 整单失败。出路：改用 --harness claude / --harness codex-acp（不依赖豆包 helper）；或设置 FACET_MCP_OBLIGATIONS=0 关掉平台义务 MCP 行；或修好豆包 CLI 的 MCP helper 后重试。",
+          [acpHarness, names, msg],
+        );
+        throw Object.assign(new Error(hint), { code: "ACP_MCP_START_FAILED", cause: err });
+      }
+      throw err;
+    }
     if (!opened) throw new Error(acpAgentMissingMessage(acpHarness));
     session = opened.session;
     acpAgent = opened.agent;
