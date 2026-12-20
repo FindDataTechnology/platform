@@ -735,6 +735,65 @@ await judgeAsync("S16 旧 registry 条目手写 unit 不得拆锁：runner 认�
   return { runnerUnit: plan.unit, turnUnit: turn.unit, childUnit: childEnv.FD_WORKSPACE_UNIT, handwritten: descriptor.workspace.shared.unit };
 });
 
+// ── Scenario 17: 超限声明必须拒收，不得静默截断成另一块盘 ────────────────────
+// delta 第一条要求「读回的 workspace 与声明同形——root 原样、members 不丢」。
+// 归一器曾用 `slice(0, 500)` / `slice(0, 50)` 做「截断」，而 root 是盘的**身份**
+// （`deriveSharedWorkspaceUnit` 哈希的就是它）：两条不同的超长声明会被截成同一
+// 个 root，于是两块互不相干的盘拿到同一个认领键；members 被砍掉的人永远不会
+// 共享，部署者却拿到了 201。本场走真 HTTP 建队/PATCH：超限必须 400 且零落库，
+// 边界值（500/256/200）必须原样读回。
+await judgeAsync("S17 超限声明必须拒收（不是截断）：真 HTTP 建队/PATCH 400，边界值原样", async () => {
+  const file = path.join(ROOT, "s17.db");
+  const db = createFleetDatabase({ file });
+  setFleetDatabase(db);
+  const app = express();
+  app.use(express.json());
+  createFleetRoutes(app, { cellUserEmail: "owner@local" });
+  const server = app.listen(0, "127.0.0.1");
+  try {
+    await new Promise((resolve) => server.once("listening", resolve));
+    const base = `http://127.0.0.1:${server.address().port}/api/fleets`;
+    const post = (body) => fetch(base, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+    const longRoot = "/srv/" + "a".repeat(600);
+    const otherLongRoot = "/srv/" + "a".repeat(495) + "-different-tail";
+    // 两条不同的超长声明若被截断，会塌成同一个 root（= 同一把租约键）。
+    const badOne = await post({ name: "TooLongA", workspace: { root: longRoot } });
+    const badTwo = await post({ name: "TooLongB", workspace: { root: otherLongRoot } });
+    assert.equal(badOne.status, 400, `超长 root 建队必须 400（不是 201 + 截断），实际 ${badOne.status}`);
+    assert.equal(badTwo.status, 400, `另一条不同超长声明同样必须 400，实际 ${badTwo.status}`);
+    const landed = db.listFleets({ ownerEmail: "owner@local" }).filter((f) => f.name.startsWith("TooLong"));
+    assert.equal(landed.length, 0, `被拒的声明不得留下舰队行，实际 ${JSON.stringify(landed.map((f) => f.workspace))}`);
+
+    const overMembers = Array.from({ length: 51 }, (_, i) => `m${i}`);
+    const badMembers = await post({ name: "TooManyMembers", workspace: { root: "/srv/x", members: overMembers } });
+    assert.equal(badMembers.status, 400, `members 超上限必须 400（不得静默丢人），实际 ${badMembers.status}`);
+
+    const maxRoot = "/srv/" + "a".repeat(495);
+    assert.equal(maxRoot.length, 500, "前提：边界 root 恰好 500");
+    const maxMembers = Array.from({ length: 50 }, (_, i) => `m${i}`);
+    const exact = await post({ name: "Exact", workspace: { root: maxRoot, members: maxMembers } });
+    assert.equal(exact.status, 201, `边界值必须可落库，实际 ${exact.status}`);
+    const readBack = (await exact.json()).fleet.workspace;
+    assert.equal(readBack.root, maxRoot, "边界 root 必须原样读回（不得截断）");
+    assert.deepEqual(readBack.members, maxMembers, "边界 members 一个都不能丢");
+
+    // PATCH 同一道闸：超限声明不得改动已有声明（零残留）。
+    const id = (await (await post({ name: "Patch", workspace: { root: "/srv/keep" } })).json()).fleet.id;
+    const patch = await fetch(`${base}/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ workspace: { root: longRoot } }),
+    });
+    assert.equal(patch.status, 400, `超长 root PATCH 必须 400，实际 ${patch.status}`);
+    assert.deepEqual(db.getFleet(id).workspace, { root: "/srv/keep", members: [] }, "被拒的 PATCH 不得改动已有声明");
+
+    return { refused: 3, exactRootLen: readBack.root.length, exactMembers: readBack.members.length };
+  } finally {
+    await new Promise((r) => server.close(r));
+  }
+});
+
 const failed = results.filter((r) => r.status !== "PASS");
 console.log(`\n── summary: ${results.length - failed.length}/${results.length} PASS, ${failed.length} FAIL`);
 if (failed.length) console.log(`FAILED: ${failed.map((f) => f.id).join(" | ")}`);

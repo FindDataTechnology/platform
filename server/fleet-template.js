@@ -54,6 +54,20 @@ const TARGET_KIND_TO_MEMBER_KIND = {
 const TOOL_TARGET_SHAPE_RE = /^([A-Za-z0-9][A-Za-z0-9._-]*)::([A-Za-z0-9][A-Za-z0-9._-]*)$/;
 export const TEMPLATE_MEMBER_LIMIT = 50;
 
+// The declaration's own bounds, unchanged from the values the old code applied
+// with `slice(...)`. What changed is the ANSWER to an over-limit declaration:
+// it used to be SILENTLY TRUNCATED, now it is REFUSED (`undefined` — the same
+// answer as any other malformed shape). Truncation was not a smaller store, it
+// was a different declaration: a root is the disk's identity
+// (`deriveSharedWorkspaceUnit` hashes it), so cutting two different roots to
+// the same 500 chars collapses two disks onto one lease key; cutting `members`
+// drops people the deployer named, and the caller still got a 201. The delta
+// says the read-back is same-shaped as the declaration ("root 原样、members 不
+// 丢"), so an over-limit value has no same-shaped storage — refuse it.
+// Exact-limit values pass byte-for-byte.
+export const FLEET_WORKSPACE_ROOT_MAX = 500;
+export const FLEET_WORKSPACE_MEMBERS_MAX = TEMPLATE_MEMBER_LIMIT;
+
 // Fleet-level shared workspace (land-fleet-workspace-on-run-domain): the SAME
 // `{root, members?}` shape the facet stores (`facet/fleets-db.js`), so one
 // declaration crosses both hosts without a second format. Returns null when
@@ -64,10 +78,12 @@ export function normalizeFleetWorkspace(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
   const root = typeof value.root === "string" ? value.root.trim() : "";
   if (!root) return undefined;
+  if (root.length > FLEET_WORKSPACE_ROOT_MAX) return undefined;
   const members = Array.isArray(value.members)
     ? value.members.filter((m) => typeof m === "string" && m.trim()).map((m) => m.trim())
     : [];
-  return { root: root.slice(0, 500), members: members.slice(0, TEMPLATE_MEMBER_LIMIT) };
+  if (members.length > FLEET_WORKSPACE_MEMBERS_MAX) return undefined;
+  return { root, members };
 }
 
 // ── Per-member runtime config (enrich-fleet-template-member-config) ──────────
