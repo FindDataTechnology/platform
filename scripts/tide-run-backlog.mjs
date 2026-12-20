@@ -110,7 +110,7 @@ import {
 } from "../server/tide-task-plan.js";
 import { isEntrypoint } from "./lib/entrypoint.mjs";
 import { collectorGatePlan, runCollectorGates } from "./lib/collector-gates.mjs";
-import { cardTierInputOf, tieredHarnessBySize } from "./lib/harness-tiering.mjs";
+import { cardTierInputOf, tieredHarnessBySize, isBigCardTask, choose429FallbackHarness } from "./lib/harness-tiering.mjs";
 import { canonicalHarnessName, facetHarnessName, legacyHarnessNames } from "../lib/harness-alias.js";
 import { dynamicDeadlineMsFor } from "./lib/dynamic-deadline.mjs";
 import { rolePreferenceFor, ROLE_PACK_REF } from "./lib/role-preference.mjs";
@@ -3426,13 +3426,16 @@ export function noteHarness429(harness, taskId, cooldownMs = HARNESS_429_COOLDOW
 }
 /** resolveCardHarness 的结果过 429 冷却闸：冷却中 → priority 阶梯下一家（未冷却），
  *  没有下一家 → 原样返回（外层 admit 前的冷却闸会拒派）。记账/执行/死线共用这一处。 */
-export function applyHarness429Fallback(resolved, harnessCfg, now = Date.now()) {
+export function applyHarness429Fallback(resolved, harnessCfg, now = Date.now(), { big = false } = {}) {
   const cur = resolved?.harness ?? null;
   if (!cur) return resolved;
   const cdLeft = harness429CooldownMs(cur, now);
   if (cdLeft <= 0) return resolved;
   const ladderNames = Array.isArray(harnessCfg?.priority) ? harnessCfg.priority.map(canonicalHarnessName) : [];
-  const alt = ladderNames.find((h) => typeof h === "string" && h && h !== cur && harness429CooldownMs(h, now) === 0);
+  const available = ladderNames.filter((h) => typeof h === "string" && h && h !== cur && harness429CooldownMs(h, now) === 0);
+  // 2026-12-20 用户裁决：大卡走 doubao-cdp 不行时优先 claude-acp，不先掉回
+  // 同账号的 doubao-acp（兜底次序：claude-acp → 其它可用 → 无）。
+  const alt = choose429FallbackHarness({ current: cur, ladder: ladderNames, available, big });
   if (!alt) return resolved;
   return { ...resolved, harness: alt, rateLimitFallbackFrom: cur, rateLimitCooldownLeftMs: cdLeft };
 }
@@ -3537,6 +3540,18 @@ export function resolveCardHarness(task, {
   });
   // 不换人时这张卡会跑在哪：既是优先级链，也是换人事件里的 from。
   const base = chain;
+  // 2026-12-20 用户裁决：大卡（acc>=3 ∨ files>=4）在 doubao-cdp 不行时优先
+  // claude-acp，不先掉回 doubao-acp（同账号通道）。只在 base 为大卡 CDP 时
+  // 交换阶梯里 doubao-acp / claude-acp 的次序；小卡/声明他家的卡不受影响。
+  const escalationLadder = (() => {
+    if (!isBigCardTask(task) || base?.harness !== "doubao-cdp") return ladder;
+    const order = Array.isArray(ladder?.priority) ? ladder.priority.slice() : [];
+    const iAcp = order.indexOf("doubao-acp");
+    const iClaude = order.indexOf("claude-acp");
+    if (iAcp === -1 || iClaude === -1) return ladder;
+    [order[iAcp], order[iClaude]] = [order[iClaude], order[iAcp]];
+    return { ...ladder, priority: order };
+  })();
 
   let events = [];
   if (typeof listEvents === "function" && task?.taskId) {
@@ -3544,20 +3559,20 @@ export function resolveCardHarness(task, {
   }
   // B 先于二连：末轮 burn 的 turn_timeout 不等第二次超时。
   const escalation = (escalateOnTimeoutEnabled()
-    ? timeoutBurnEscalationOf({ taskId: task?.taskId ?? null, events, baseHarness: base.harness, ladder })
+    ? timeoutBurnEscalationOf({ taskId: task?.taskId ?? null, events, baseHarness: base.harness, ladder: escalationLadder })
     : null)
     ?? escalationFor({
       taskId: task?.taskId ?? null,
       events,
       threshold: escalationThreshold,
       baseHarness: base.harness,
-      ladder,
+      ladder: escalationLadder,
     });
 
   const escalateTo = escalation ? (escalation.event?.detail?.to ?? null) : null;
   const final = escalation
     ? decideCardHarness({ declared, rolePref, ladder, escalate: true, escalateTo })
-    : biasHarnessOnBusy(base, health, { busyTimeoutRate: busyTimeoutRateFromEnv(), ladder });
+    : biasHarnessOnBusy(base, health, { busyTimeoutRate: busyTimeoutRateFromEnv(), ladder: escalationLadder });
   // dispatch-ladder 1.2（tide-dispatch-resilience）：换人阶梯走完 = 没有下一步
   // 可迈时，卡落 blocked(dispatch_exhausted) 而不是无限重派。判据：base 已是
   // 换人终点（阶梯末尾）且仍触发换人 = 全部候选 harness 都失败过。开关
@@ -5059,7 +5074,7 @@ function facetChatRunner() {
         listEvents: listTaskEvents,
         health: harnessHealth,
         agentDecl: agentDeclForTask(task),
-      }), harnessConfig);
+      }), harnessConfig, Date.now(), { big: isBigCardTask(task) });
       const { harness: taskHarnessName, via: taskHarnessVia, rolePref, escalation } = resolvedCardHarness;
       if (resolvedCardHarness.rateLimitFallbackFrom) {
         console.log(`[tide-run-backlog] ${task.taskId}: ${resolvedCardHarness.rateLimitFallbackFrom} 429 冷却中——执行 harness 降档为 ${taskHarnessName}`);
@@ -5712,7 +5727,7 @@ for (const task of toDispatch) {
       role: ROLE_AGENTS[ROLE] ?? null,
       listEvents: runnerKind === "facet" ? listTaskEvents : null,
       health: runnerKind === "facet" ? harnessHealth : null,
-    }), harnessConfig);
+    }), harnessConfig, Date.now(), { big: isBigCardTask(task) });
     // 2026-12-20 巡检 #24 例外热补：解析出的 harness 正在 429 冷却 → 改走 priority
     // 阶梯下一家（claude）。记 task.harness_rate_limit_fallback 留痕；runner 里同名
     // 包装（applyHarness429Fallback）保证 claim/admit/执行三处答同一个 harness。
@@ -5875,7 +5890,7 @@ for (const task of toDispatch) {
               listEvents: runnerKind === "facet" ? listTaskEvents : null,
               health: runnerKind === "facet" ? harnessHealth : null,
               agentDecl: agentDeclForTask(task),
-            }), harnessConfig).harness,
+            }), harnessConfig, Date.now(), { big: isBigCardTask(task) }).harness,
             hardOverrideMs: arg("turn-deadline-ms", null),
             // 历史样本与反馈计数来自台账（同类卡的 done 墙钟 / 连续超时）。
             samples: deadlineSamplesOf(task),
