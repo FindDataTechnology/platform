@@ -400,8 +400,10 @@ const LIMITS = {
   "tide-harness-usage": 45,
   // 2026-12-15 skill-suite 新增（按当前行数 + 余量给定预算；references 后补时移出豁免）
   "tide-role": 80,
+  // 2026-12-20 三车道改造：tide-flow 分道+自迭代重写（142 行）；tide-explore 加目标契约字段（98 行）；新增 tide-goal。
+  "tide-goal": 100,
   "tide-flow": 160,
-  "tide-explore": 95,
+  "tide-explore": 110,
 };
 const BLACKLIST = ["assertMergeAllowed", "MERGE_REQUIRES_CONDUCTOR", "env_gated_pending", "TIDE_SESSION_MAX", "pairId", "queueHealth"];
 
@@ -411,7 +413,7 @@ const BLACKLIST = ["assertMergeAllowed", "MERGE_REQUIRES_CONDUCTOR", "env_gated_
  * LIMITS to sit in exactly one of REFERENCES / NO_REFERENCES, so this is an
  * explicit exemption — never a silent omission.
  */
-const NO_REFERENCES = new Set(["tide-onboard", "tide-role", "tide-flow", "tide-explore"]);
+const NO_REFERENCES = new Set(["tide-onboard", "tide-role", "tide-flow", "tide-explore", "tide-goal"]);
 
 /**
  * Which references file holds each skill's agent-facing detail. Kept as a table

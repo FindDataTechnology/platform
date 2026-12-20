@@ -535,7 +535,7 @@ export function changeAlreadyFiled(repoRoot, changeId) {
  * @param {number} batchSize
  * @returns {{axis: "none"|"gaps"|"shallow"|"carriers"|"evidence", gaps?: string[], shallow?: Array<{domain: string, depthGap: number}>, carriers?: Array<{product: string, unlinked: number, stories: string[]}>, evidence?: Array<{product: string, totalMissingScenarios: number, details: Object[]}>}}
  */
-export function roundPlan(repoRoot, events, batchSize = 2) {
+export function roundPlan(repoRoot, events, batchSize = 2, { retirePaperAxes = false } = {}) {
   const filed = (id) => changeAlreadyFiled(repoRoot, id);
   // Axis priority (2026-12-19): evidence gaps FIRST. The user goal is story
   // evidence chains (verified 82/359); with depthGaps permanently non-empty
@@ -545,6 +545,11 @@ export function roundPlan(repoRoot, events, batchSize = 2) {
   // then carriers.
   const gaps = selectGapsFromEvents(events, batchSize, (d) => filed(`add-domain-${d}`));
   if (gaps.length > 0) return { axis: "gaps", gaps };
+  // 2026-12-20 development-lanes：evidence / shallow / carriers 三条轴是
+  // 「纸面 change 流水线」（story-evidence / deepen-* / carry-*-stories），
+  // 把 BDD 退化成台账。CLI（main）传 retirePaperAxes=true 退场它们——只保留
+  // 缺蓝图领域的骨架；能力切片由提案岗按目标契约立厚 change（见 proposer persona）。
+  if (retirePaperAxes) return { axis: "none" };
   // Evidence axis: a product's NEXT evidence batch is a numbered id (evidence
   // batch 1, 2, …). "Filed" must not block batch N+1 because batch N exists —
   // only an in-flight change for the SAME number counts, and
@@ -624,10 +629,11 @@ async function main() {
     // No ledger → no-op, don't block
   }
 
-  const plan = roundPlan(root, events, batchSize);
+  // 2026-12-20：纸面骨架轴退场（development-lanes）；只留缺蓝图领域。
+  const plan = roundPlan(root, events, batchSize, { retirePaperAxes: true });
 
   if (plan.axis === "none") {
-    console.log("proposer-sweep: no pending gaps, shallow domains, carrier-less stories, or evidence gaps to process");
+    console.log("proposer-sweep: no pending blueprint-gap domains（纸面骨架轴已退场：story-evidence / deepen-* / carry-*-stories 不再自动立账；请按目标契约立厚 change）");
     process.exit(0);
   }
 
