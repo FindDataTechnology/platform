@@ -287,6 +287,9 @@ const EXCLUDE_PATHS = new Set([
   "docs/opensource-release.md", // this feature's private runbook
   "docs/registry-maintenance.md", // internal registry ops runbook (tailnet/jenkins/ips)
   "docs/registry-retirement-ledger.md", // internal registry retirement ledger: cluster node names (cheap-1/cheap-8), same class as registry-maintenance.md
+  "docs/facet-image.md", // 内部出片链文档：cluster node names (cheap-8) + internal registries (hkccr/ccr)，同 registry-maintenance.md 一类
+  "openspec/specs/facet-image/spec.md", // 同上：出片链规则本身就是内部 registry 名（hkccr/tcr-relay/ccr）
+  "scripts/probe-harness-adapter-live.mjs", // 内部运维探针：default tailnet IP (100.64.0.8)；同 handoff 文件一类
   "docs/registry-retirement-ledger.md", // internal ops ledger: names production nodes (cheap-8/cheap-1) and退役顺位
   "docs/supply-store-cutover-runbook.md", // spine cutover ops runbook: fd-infra-deploy paths, cluster node names, gitee remotes (add-supply-store-unification)
   "docs/explore-wanxing-cockpit-projection.md", // internal explore report: cites fd-infra-deploy manifests and internal registry wiring
