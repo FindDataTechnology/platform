@@ -159,6 +159,12 @@ function runLane(entry) {
   // 干活的 lane 天然带未提交改动，于是「跳过」= 绝大多数树永远不更新，旧测试
   // 仍在写生产 PG（wv-rl-a4 夹具复活）。改为 stash -u 全部改动 → merge
   // origin/main → pop 还原；pop 冲突时保留 stash 并以干净新码运行（不冒险跑旧码）。
+  // 2026-12-20 #41：merge 失败也不能「告警后照跑旧码」（fail-open）——
+  // blocked-conclusion-flows-back 旧树 21:29–21:32 又写了 17 张夹具卡。
+  // 现在 merge 冲突/失败时先把旧 HEAD 存到 tide-quarantine/<lane>-<ts> 分支、
+  // 本地改动留在 stash，再 `reset --hard origin/main` 以干净新码运行；
+  // stash 也失败时直接拒绝本轮 lane（fail-closed），绝不在旧树上启动测试。
+  let syncOk = false;
   try {
     try { execFileSync("git", ["-C", wt, "fetch", "origin", "main", "-q"], { stdio: "ignore", timeout: 30_000 }); } catch { /* 离线时用现有 origin/main */ }
     let dirty = "";
@@ -166,33 +172,49 @@ function runLane(entry) {
     let stashed = false;
     if (dirty) {
       try {
-        execFileSync("git", ["-C", wt, "stash", "push", "-u", "-q", "-m", `lane-autosync-${Date.now().toString(36)}`], { stdio: "ignore", timeout: 60_000 });
+        execFileSync("git", ["-C", wt, "stash", "push", "-u", "-q", "-m", `lane-autosync-${Date.now().toString(36)}`], { stdio: "ignore", timeout: 180_000 });
         stashed = true;
       } catch {
-        console.log(`[slot ${SLOT_ID}] ⚠ 树 ${wt} stash 失败，跳过合并 origin/main（可能跑旧代码）`);
+        console.log(`[slot ${SLOT_ID}] ⚠ 树 ${wt} stash 失败——fail-closed，本轮拒绝在旧树启动 lane`);
       }
     }
     if (!dirty || stashed) {
+      let onFreshMain = false;
       try {
-        execFileSync("git", ["-C", wt, "merge", "origin/main", "--no-edit", "-q"], { stdio: "ignore", timeout: 120_000 });
+        execFileSync("git", ["-C", wt, "merge", "origin/main", "--no-edit", "-q"], { stdio: "ignore", timeout: 180_000 });
+        onFreshMain = true;
       } catch {
         try { execFileSync("git", ["-C", wt, "merge", "--abort"], { stdio: "ignore", timeout: 30_000 }); } catch { /* not in merge */ }
-        let behind = "?";
-        try { behind = execFileSync("git", ["-C", wt, "rev-list", "--count", "HEAD..origin/main"], { encoding: "utf8", timeout: 30_000 }).trim(); } catch { /* ignore */ }
-        console.log(`[slot ${SLOT_ID}] ⚠ 树 ${wt} 未能合并 origin/main（behind ${behind}）——本轮可能跑旧代码`);
-      }
-      if (stashed) {
+        const stamp = Date.now().toString(36);
+        const quarantine = `tide-quarantine/${laneSlug(entry.changeId)}-${stamp}`;
         try {
-          execFileSync("git", ["-C", wt, "stash", "pop", "-q"], { stdio: "ignore", timeout: 60_000 });
-        } catch {
-          try { execFileSync("git", ["-C", wt, "reset", "--hard", "HEAD"], { stdio: "ignore", timeout: 30_000 }); } catch { /* 留冲突现场也会大声报 */ }
-          console.log(`[slot ${SLOT_ID}] ⚠ 树 ${wt} 合并后恢复本地改动冲突——改动留在 stash@{0}，本轮以干净 origin/main 运行`);
+          execFileSync("git", ["-C", wt, "branch", "-f", quarantine, "HEAD"], { stdio: "ignore", timeout: 30_000 });
+        } catch { /* 备份失败也继续：stash 仍在 */ }
+        try {
+          execFileSync("git", ["-C", wt, "reset", "--hard", "origin/main"], { stdio: "ignore", timeout: 60_000 });
+          onFreshMain = true;
+          console.log(`[slot ${SLOT_ID}] ⚠ 树 ${wt} 合并 origin/main 失败——旧 HEAD 存到 ${quarantine}${stashed ? "（本地改动在 stash@{0}）" : ""}，已硬重置到 origin/main 后继续`);
+        } catch (e) {
+          console.log(`[slot ${SLOT_ID}] ⚠ 树 ${wt} 合并失败且无法重置到 origin/main——fail-closed，拒绝启动 lane: ${String(e?.message ?? e).slice(0, 120)}`);
         }
+      }
+      if (onFreshMain) {
+        if (stashed) {
+          try {
+            execFileSync("git", ["-C", wt, "stash", "pop", "-q"], { stdio: "ignore", timeout: 60_000 });
+          } catch {
+            try { execFileSync("git", ["-C", wt, "reset", "--hard", "HEAD"], { stdio: "ignore", timeout: 30_000 }); } catch { /* 留冲突现场也会大声报 */ }
+            try { execFileSync("git", ["-C", wt, "clean", "-fd", "-q"], { stdio: "ignore", timeout: 30_000 }); } catch { /* 未跟踪文件也一并清掉，stash@{0} 有备份 */ }
+            console.log(`[slot ${SLOT_ID}] ⚠ 树 ${wt} 恢复本地改动冲突——改动留在 stash@{0}，本轮以干净 origin/main 运行`);
+          }
+        }
+        syncOk = true;
       }
     }
   } catch (e) {
     console.log(`[slot ${SLOT_ID}] ⚠ worktree sync failed: ${String(e?.message ?? e).slice(0, 140)}`);
   }
+  if (!syncOk) return 1; // fail-closed：不在未同步/旧代码树上起 lane
   const args = [path.join(REPO, "scripts", "tide-run-backlog.mjs"), "--changes", entry.changeId];
   // rework 用普通 lane 重跑（force-redo 列表带上）；steward 是唯一需要 --role 的轮。
   if (entry.mode === "steward") args.push("--role", "steward");
