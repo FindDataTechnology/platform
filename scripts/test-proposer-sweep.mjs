@@ -373,6 +373,24 @@ describe("resolveBatchSize", () => {
     assert.strictEqual(resolveBatchSize(["--batch", "99"], {}), 10);
   });
 });
+describe("roundPlan：production 退场纸面骨架轴（development-lanes 2026-12-20）", () => {
+  it("retirePaperAxes=true 时 evidence/shallow/carriers 都不立账，只保留缺蓝图 gaps", () => {
+    const root = setupTestRepo();
+    const ev = (detail) => [{ id: 9, kind: "drive.proposal_suggestions", detail: JSON.stringify(detail) }];
+    const paperEvents = ev({
+      gaps: [],
+      depthGaps: [{ domain: "demo", depthGap: 3 }],
+      storyGaps: [{ product: "demo", unlinked: 2, stories: ["S-a", "S-b"] }],
+      evidenceGaps: [{ product: "demo", totalMissingScenarios: 4, details: [] }],
+    });
+    assert.strictEqual(roundPlan(root, paperEvents, 2).axis !== "none", true, "legacy 纯函数仍可选轴（单测兼容）");
+    assert.deepStrictEqual(roundPlan(root, paperEvents, 2, { retirePaperAxes: true }), { axis: "none" });
+    const gapPlan = roundPlan(root, ev({ gaps: ["brand-new-domain"] }), 2, { retirePaperAxes: true });
+    assert.deepStrictEqual(gapPlan, { axis: "gaps", gaps: ["brand-new-domain"] });
+    teardownTestRepo();
+  });
+});
+
 describe("selectShallowFromEvents / createShallowSkeleton (depth 路径)", () => {
   it("深度缺口按 depthGap 降序取前 N，isTaken 过滤已立案域", async () => {
     const { selectShallowFromEvents } = await import("./tide-proposer-sweep.mjs");

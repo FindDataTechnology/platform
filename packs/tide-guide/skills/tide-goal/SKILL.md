@@ -1,0 +1,81 @@
+---
+name: tide-goal
+description: 目标对齐与分道：先和用户把目标、世界级判据、理念与边界聊透，再让用户选「往深了做（deep）/ 先做个 demo 看（demo）/ 快修（fix）」。当用户提出一个想法、需求、目标，或问「要不要做深/先做个 demo」时，先读本技能。
+allowed-tools: Bash(tide:*), Bash(facet:*), Bash(node:*)
+license: MIT
+metadata:
+  author: finddata
+  version: "1.9.0"
+---
+
+> **入口梯度**：`tide` → `facet tide` → `npx --yes @finddatatechnology/facet tide`（逐级降级，语义等价）；档位与自检见 `tide-onboard`。
+
+# 目标对齐与分道（tide-goal）
+
+> 任何需求进 `tide-flow` 之前先过这里。**不先分道就立 change，是治理成本失控的根源。**
+
+## 第 0 步：入口自检
+
+```bash
+tide status              # 只读探测：有没有在途波次/change
+tide blueprint list      # 只读探测：该领域有没有既有蓝图
+```
+`root:null` 是合法回答，不报错、不建 root。
+
+## Input
+
+- 用户的一句话想法/需求；`--domain <name>` 缺省从话语推断。**歧义或候选多个时列出让用户选，不猜。**
+- 已有 change 续跑（用户点名 change id）→ 不重走本 skill，直接去 `tide-flow`。
+- 明显是缺陷/CI/一行小改 → 不必问，直接按 fix 处理。
+
+## Handle states
+
+- **If 是缺陷、CI 红、小修（≤2 文件且不改公共接口）**：走 fix 车道——直接修+定向测试+提交，不立 change，不写目标契约。
+- **If 目标没说清（要解决什么/给谁/怎样算成）**：进入第 1 步目标对齐（grilling 轮次），每轮 2–4 问、每问给出你的推荐答案；能自己查代码/数据的不问人。
+- **If 用户已选 demo**：定时间盒（≤1 天）与一个问题；产物是 `docs/demos/<slug>.md` + 可运行原型；结束做去/留决策。
+- **If 用户已选 deep**：写目标契约 → 蓝图故事 → 战役（milestones）→ 交 `tide-flow` 推进。
+
+## 第 1 步：目标对齐（deep 必做，grilling 式）
+
+把 7 项聊透，每项写结论（不是「已确认」）：
+
+1. **现实问题**：今天发生什么、代价多大（可量化）。
+2. **给谁**：哪个角色、什么场景。
+3. **为什么现在**：不做的代价。
+4. **成功判据**：哪条用户故事的 Given/When/Then 在真实数据上**先红后绿**。
+5. **世界级基准**：`frontier`（全球最强做法/产品，具名）/ `gap`（我们差在哪）/ `lead_criterion`（凭什么判定领先，可验证）。说不出 → 退回调研或 demo。
+6. **理念/原则**：不可妥协的设计或价值原则。
+7. **不做/反目标**：`out_of_scope` 与 `anti_goals`（做成什么样也算失败）。
+
+## 第 2 步：分道拍板（必须问用户）
+
+> 「这个要**往深了做**（对齐目标→蓝图故事→战役→厚 change），还是**先做个 demo 看**（≤1 天原型，不走 change），还是只是**快修**？」
+
+附上你的推荐与代价。**不得替用户选；用户答完才算分道完成。**
+
+## 第 3 步：deep 落盘（对话即读面）
+
+1. 把目标契约 + 故事草稿**全文打印在对话里**（`benchmark` 三件套、`principles`、`anti_goals`、至少一条带 Given/When/Then 的故事）→ 用户确认或逐条改。
+2. 写/改 `product-blueprints/<domain>.yaml`（可选字段 `benchmark` / `principles` / `anti_goals`）。
+3. 跑 `node scripts/check-product-blueprint.mjs --strict product-blueprints/<domain>.yaml`，非零不宣称完成。
+4. 把目标拆成**战役**：3~6 个能力里程碑（milestone），每个是用户可感知的能力增量（不是台账活）。第一个里程碑交 `tide-flow` 立厚 change。
+
+## Output
+
+完成后向用户报告：
+- 分道结论（deep / demo / fix）+ 一句理由；
+- deep：目标契约摘要（含 `benchmark` 三件套）+ 蓝图路径 + 机检结果 + 战役里程碑列表 + 下一步命令；
+- demo：时间盒与要回答的问题；fix：直接给修复提交。
+
+## Guardrails
+
+- 不替用户分道——「深做还是 demo」必须由用户拍板。
+- 不写代码——本 skill 只产目标契约与蓝图；也不建 change（交 `tide-flow`）。
+- 说不出 `frontier` 与 `lead_criterion` 就不算世界级目标——宁可退回 demo。
+- 不把目标契约只在文件里落盘——必须完整打印在对话正文。
+- 不跳过 `check-product-blueprint --strict`。
+
+## Entry types
+
+- **模糊**（「我有个想法/这个方向该怎么做」）→ 从第 0 步自检 + 第 1 步目标对齐开始。
+- **点名**（「走 tide-goal」「先做个 demo」「目标对齐 <domain>」）→ 直接进对应分支。
