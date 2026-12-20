@@ -2719,6 +2719,11 @@ export async function main() {
     // expansion: exempt it too, or never-registered changes starve forever
     // while live sits at max (b7 23:20 measured: carrier idle 50+ min).
     if (stewardMode || reworkMode || firstDispatchMode) return 0;
+    // 2026-12-20 #42：pull/manual 的计划发布包含 planned + capacityDeferred
+    // （全量 ranked），RESERVED 只影响 push 的直起 lane 切片，却要在每拍对
+    // 50+ merge change 逐个 spawn `tide admit`（实测单次 12-23s，直接跑满
+    // 420s 而写不出 pull-plan）。pull/manual 下直接免掉这段扫描。
+    if (dispatchStrategy.name === "pull" || dispatchStrategy.name === "manual") return 0;
     const v = Number(process.env.TIDE_RESERVED_SLOTS);
     const max = Number.isFinite(v) && v >= 0 ? v : 2;
     // Bill by ADMISSIBLE merge cards, not waiting ones (调度岗 12-12 首轮巡检
