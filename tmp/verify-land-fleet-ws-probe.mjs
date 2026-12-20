@@ -306,6 +306,41 @@ judge("S8 坏声明不得开盘：空白/非字符串 root 两级都丢弃，合
   return { rejected: badFleet.length + badAgent.length, trimmedRoot: kept.workspace.shared.root };
 });
 
+// ── Scenario 9: 同盘同键（tenant 是租约命名空间，不是标签） ─────────────────
+// turn 路径从 `fleet.ownerEmail` 派生 tenant（trim+lower，
+// server/fleet-shared-workspace.js），派生规则只有一处
+// `normalizeWorkspaceTenant`。agent 级声明里的 tenant 由部署者手写，
+// 「Owner@Example.COM」是最常见的写法；原样下发就会在同一个 root 上开出
+// `/v1/tenants/Owner@Example.COM/claim/...` 与 `/v1/tenants/owner@example.com/...`
+// 两个命名空间，两人各自都以为自己持锁。
+judge("S9 同盘同键：agent 级 tenant 走同一归一，两条消费路径给出同一个认领 tenant", () => {
+  const declared = "  Owner@Example.COM ";
+  const agentDriven = composeDescriptor({
+    packId: "p", version: 1, manifest: emptyManifest,
+    agent: agentOf({ enabled: true, shared: { root: "/srv/shared", tenant: declared } }), skillPaths: [],
+  });
+  assert.equal(agentDriven.workspace.workspaceSource, "agent");
+  const agentPlan = sharedClaimPlan(agentDriven.workspace.shared, {});
+  assert.equal(agentPlan.mode, SHARED_CLAIM_MODE.CLAIM, `有名片写法的 tenant 应可认领，实际 ${JSON.stringify(agentPlan)}`);
+  assert.equal(agentPlan.tenant, "owner@example.com", `认领 tenant 必须 trim+lower，实际 ${JSON.stringify(agentPlan.tenant)}`);
+  const fleetDriven = composeDescriptor({
+    packId: "p", version: 1, manifest: emptyManifest, agent: agentOf(null), skillPaths: [],
+    fleetWorkspace: { root: "/srv/shared" }, fleetId: "fleet_1", fleetTenant: declared,
+  });
+  const fleetPlan = sharedClaimPlan(fleetDriven.workspace.shared, {});
+  assert.equal(fleetPlan.tenant, agentPlan.tenant, `同一块盘同一 owner 只能有一个命名空间：agent=${agentPlan.tenant} fleet=${fleetPlan.tenant}`);
+  const blank = composeDescriptor({
+    packId: "p", version: 1, manifest: emptyManifest,
+    agent: agentOf({ enabled: true, shared: { root: "/srv/shared", tenant: "   " } }), skillPaths: [],
+  });
+  assert.equal(
+    sharedClaimPlan(blank.workspace.shared, { WORKSPACE_SERVICE_URL: "http://ws" }).mode,
+    SHARED_CLAIM_MODE.REFUSE,
+    "空白 tenant 归一后仍是缺失：配了服务即拒写，不得变成可用租约",
+  );
+  return { agentTenant: agentPlan.tenant, fleetTenant: fleetPlan.tenant, sameKey: true };
+});
+
 // ── Baseline module for the A/B (extracted from git, never edited) ──────────
 const BASE_DIR = path.join(ROOT, "base");
 fs.mkdirSync(path.join(BASE_DIR, "lib"), { recursive: true });

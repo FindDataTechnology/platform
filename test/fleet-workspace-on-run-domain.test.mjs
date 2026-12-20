@@ -18,7 +18,7 @@ import { createFleetDatabase, setFleetDatabase } from "../server/routes/fleets-d
 import { createFleetRoutes } from "../server/routes/fleets.js";
 import { parseFleetTemplate, normalizeFleetWorkspace } from "../server/fleet-template.js";
 import { provisionFleetFromTemplate } from "../server/fleet-provisioner.js";
-import { composeDescriptor } from "../lib/agent-serving.js";
+import { composeDescriptor, normalizeWorkspaceTenant } from "../lib/agent-serving.js";
 import { materializeAgentHome, sharedClaimPlan } from "../agent-runner/compose.js";
 
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-ws-"));
@@ -224,6 +224,67 @@ test("fleet tenant derives from the fleet owner, same derivation as the turn pat
   // 没有 owner 的时刻（自建、无 cell 身份）：不发明 tenant，留给 runner 拒写。
   const noOwner = composeDescriptor({ ...base, fleetTenant: null });
   assert.equal(noOwner.workspace.shared.tenant, "", "缺 owner 时 tenant 为空，绝不凭空补");
+});
+
+// 租约键（agent 级）：同一块盘上 tenant 只能有一个命名空间。turn 路径从
+// `fleet.ownerEmail` 派生（trim+lower，server/fleet-shared-workspace.js），
+// 派生规则只有一处（`normalizeWorkspaceTenant`）。agent 级声明里的 tenant 是
+// 部署者手写的字符串——「Owner@Example.COM」是最常见的写法（邮箱按名片打）。
+// 若原样下发，runner 会去 `/v1/tenants/Owner@Example.COM/claim/...` 认领，而同一
+// owner 的 cell turn 在 `/v1/tenants/owner@example.com/claim/...`——同一块盘上
+// 两个租约命名空间，各自都以为自己持锁，恰好踩「并发认领只有一个成功」。
+test("租约键：agent 级 tenant 与 turn 路径同一归一（trim+lower），同盘同键", () => {
+  const declared = "  Owner@Example.COM ";
+  const d = composeDescriptor({
+    packId: "p",
+    version: 1,
+    manifest: { name: "pack", agents: [] },
+    agent: agent({ enabled: true, shared: { root: "/srv/shared", tenant: declared } }),
+    skillPaths: [],
+  });
+  assert.equal(d.workspace.workspaceSource, "agent");
+  assert.equal(d.workspace.shared.root, "/srv/shared");
+  assert.equal(
+    d.workspace.shared.tenant,
+    normalizeWorkspaceTenant(declared),
+    "agent 级 tenant 必须走同一归一（trim+lower），不得把名片写法原样下发",
+  );
+  const plan = sharedClaimPlan(d.workspace.shared, {});
+  assert.equal(plan.mode, "claim");
+  assert.equal(plan.tenant, "owner@example.com", "认领键里的 tenant 与 turn 路径同值");
+
+  // 同一 owner、同一块盘：舰队级派生的 tenant 与 agent 级同值声明必须给出
+  // 同一个认领键，否则两个成员在同一 root 上互不看见对方的锁。
+  const fleetDriven = composeDescriptor({
+    packId: "p",
+    version: 1,
+    manifest: { name: "pack", agents: [] },
+    agent: agent(null),
+    skillPaths: [],
+    fleetWorkspace: { root: "/srv/shared" },
+    fleetId: "fleet_1",
+    fleetTenant: declared,
+  });
+  assert.equal(fleetDriven.workspace.workspaceSource, "fleet");
+  assert.equal(
+    sharedClaimPlan(fleetDriven.workspace.shared, {}).tenant,
+    plan.tenant,
+    "同盘同 owner 只能是同一个租约命名空间（两条消费路径同一派生）",
+  );
+
+  // 纯空白 tenant 仍是「缺失」：归一不能把它变成可用租约，只能是空白。
+  const blank = composeDescriptor({
+    packId: "p",
+    version: 1,
+    manifest: { name: "pack", agents: [] },
+    agent: agent({ enabled: true, shared: { root: "/srv/shared", tenant: "   " } }),
+    skillPaths: [],
+  });
+  assert.equal(
+    sharedClaimPlan(blank.workspace.shared, { WORKSPACE_SERVICE_URL: "http://ws" }).mode,
+    "refuse",
+    "空白 tenant 归一后仍判缺失，配了服务即拒写",
+  );
 });
 
 // S2：舰队未声明 workspace 时，成员自带的 agent 级声明照旧生效。

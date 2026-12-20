@@ -72,4 +72,17 @@
 - [x] 6.6 规格面与车道面：`openspec validate land-fleet-workspace-shared-agent-declaration --strict` → `Change 'land-fleet-workspace-shared-agent-declaration' is valid`（RC=0）；delta `grep -c '^### Requirement:'` = 2、`'^#### Scenario:'` = 6。`node --test scripts/test-unit-shard-coverage.mjs` → 8/8（本轮只在既有测试文件内加用例，未新增文件、未动 `UNIT_DIRS`）。
 - 未勾：**1.2** 留给归档轮（`openspec/specs/` 不在本变更写域，手抄会让归档再套一次）；**2.2** 仍 BLOCKED(needs-environment)——本机无真 runner、无声明盘根可 diff，解除条件见 §2。
 
+## 7. 实施轮执行记录（2026-12-20，基线 6a0ccd7da8 = origin/main 已并入车道）
+
+- [x] 7.1 基线复核（先证后改）：本工作树 `HEAD = 6a0ccd7da8`（`Merge remote-tracking branch 'origin/main' into drive/land-fleet-workspace-shared-agent-declaration`），§5/§6 描述的两处修复在本基线已有：`lib/agent-serving.js:453-454`（`rawFleetRoot` → `trim()`）、`:480` 附近 agent 级同判据、`server/routes/fleets.js:4810`（`workspace: fleet.workspace ?? null`）；`test/fleet-workspace-on-run-domain.test.mjs` 起跑 11/11 pass，`node tmp/verify-land-fleet-ws-probe.mjs` → 10/10 PASS。故本轮不重复落旧修，改找未覆盖的一环。
+- [x] 7.2 修出第三条真实缺陷：**同一块盘上两个租约命名空间**。tenant 是租约**命名空间**（`/v1/tenants/<tenant>/claim/<unit>`），而派生规则只有一处 `lib/agent-serving.js::normalizeWorkspaceTenant`（trim+lower，注释自述「both claim paths must agree on」）。舰队级走它；agent 级声明却把部署者手写的 tenant **原样**下发：
+  - **红**：新增 `test/fleet-workspace-on-run-domain.test.mjs:236` 用例，喂真实形状的手写声明 `shared: {root:"/srv/shared", tenant:"  Owner@Example.COM "}` → `AssertionError: agent 级 tenant 必须走同一归一（trim+lower），不得把名片写法原样下发`，actual `'  Owner@Example.COM '` / expected `'owner@example.com'`（12 条里 11 pass / 1 fail）。同一份声明的 runner 认领键为 `tenant:"Owner@Example.COM"`，而 cell turn 路径（`server/fleet-shared-workspace.js` 用 `fleet.ownerEmail.trim().toLowerCase()`）在同一 root 上认 `owner@example.com`——两人各自都以为自己持锁，撞「并发认领只有一个成功」。
+  - **绿**：`lib/agent-serving.js:492`（agent 分支 `tenant: normalizeWorkspaceTenant(agentShared.tenant)`，`:483-491` 是同处注释；空白归一后仍是空白，runner 照旧 `refuse`）→ 该文件 **12/12 pass**；`node --check lib/agent-serving.js` → OK。
+  - 用例同时钉住「舰队级派生 tenant 与 agent 级同值声明必须是同一个认领键」与「空白 tenant 归一后仍判缺失（配服务即拒写）」，不是只断言一个字符串。
+- [x] 7.3 探针补一场并复跑：`tmp/verify-land-fleet-ws-probe.mjs` 新增 `S9`（agent 级手写 tenant → `sharedClaimPlan` 的 `tenant` = `owner@example.com`，与舰队级派生同键；空白仍 `refuse`）。`node tmp/verify-land-fleet-ws-probe.mjs` → **11/11 PASS**（S1–S9 + B1），其中 S5/S6 仍与基线 `3a6976f` 逐字节相同（归一对手写小写照旧是空操作）。
+- [x] 7.4 受影响单文件复跑（逐文件单跑，**未跑全量**）：`test/fleet-workspace-on-run-domain.test.mjs` 12/12、`test/fleet-workspace-roundtrip.test.mjs` 4/4、`test/fleet-turn-shared-workspace.test.mjs` 12/12、`test/hosted-workspace.test.mjs` 10/10、`test/facet-fleet-from-cast.test.mjs` 46/46、`agent-runner/test/shared-claim-lifecycle.test.mjs` 0 pass / 1 skip（该文件自带的既有跳过）、`agent-runner/test/workspace.test.mjs` 1/1、`scripts/test-agent-serving.mjs` 79/79、`test/compose-resident-view.test.mjs` 4/4。合计 **168 pass / 1 skip / 0 fail**。
+- [x] 7.5 闸与规格面：`node --test scripts/test-unit-shard-coverage.mjs` → 8/8（本轮只在既有测试文件内加用例，未新增文件、未动 `UNIT_DIRS`）；`openspec context --json` → 根为本工作树（`role: openspec_root`）；`openspec validate land-fleet-workspace-shared-agent-declaration --strict` → `Change 'land-fleet-workspace-shared-agent-declaration' is valid`（RC=0）；delta 仍 2 条 Requirement / 6 个 Scenario。
+- 未勾：**1.2** 留给归档轮；**2.2** 仍 BLOCKED(needs-environment)——本机无真 runner、无 `/srv/shared` 声明盘根可 diff，只能验到「计算出的落点」，解除条件见 §2。
+
+
 
