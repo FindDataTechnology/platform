@@ -481,6 +481,18 @@ function validateAcceptance(task) {
         "command-succeeds needs the command to run — write it as `command:` (normalized to target) or `target:`; with neither the gate would judge the worker turn, not a command",
       ));
     }
+    // timeoutMs is the only per-assertion budget the evaluator reads (default
+    // 120_000). A non-positive / non-numeric value would be silently replaced
+    // by the default, so refuse it at registration instead of pretending the
+    // author's budget took effect.
+    if (item.timeoutMs != null && !(Number.isFinite(Number(item.timeoutMs)) && Number(item.timeoutMs) > 0)) {
+      errors.push(error(
+        "acceptance_timeout_invalid",
+        task.id,
+        `acceptance[${i}].timeoutMs`,
+        "timeoutMs, when present, must be a positive number of milliseconds",
+      ));
+    }
     if (kind === "file-contains" || kind === "output-contains") {
       if (typeof item.expect !== "string" || !item.expect.trim()) {
         errors.push(error("acceptance_expect_required", task.id, `acceptance[${i}].expect`, `${kind} needs a non-empty expect string`));

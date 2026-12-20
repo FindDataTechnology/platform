@@ -111,6 +111,15 @@ test("normalizeCardAcceptance: command-succeeds accepted", () => {
   assert.equal(r.assertions[0].kind, "command-succeeds");
 });
 
+test("normalizeCardAcceptance: command-succeeds keeps timeoutMs (evaluator reads it; default is 120s)", () => {
+  const r = normalizeCardAcceptance([{ id: "c", kind: "command-succeeds", target: "echo hi", timeoutMs: 1800000 }]);
+  assert.equal(r.errors.length, 0);
+  assert.equal(r.assertions[0].timeoutMs, 1800000, "timeoutMs 不能在这一层被重建丢掉");
+  // 没有 / 非法 → 不凭空写一个字段，evaluator 走 120_000 默认
+  const bare = normalizeCardAcceptance([{ id: "c", kind: "command-succeeds", target: "echo hi", timeoutMs: 0 }]);
+  assert.equal("timeoutMs" in bare.assertions[0], false);
+});
+
 test("normalizeCardAcceptance: output-contains needs expect string", () => {
   const r = normalizeCardAcceptance([{ id: "o", kind: "output-contains" }]);
   assert.ok(r.errors.some((e) => e.error.includes("output-contains")));

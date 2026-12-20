@@ -55,3 +55,5 @@ tide dispatch --changes <change-id>[,<id2>] --repo <仓> --cwd <隔离worktree> 
 - **点名**（「dispatch bl-x --dry-run」）→ 直接执行。
 
 内部判定/flag 全表与完整操作手册见 references/dispatch-internals.md（agent 用）；**选哪个 harness 跑 worker：必读 references/harness-matrix.md**。
+
+**派发是能力不是固定路由**：先跑 `tide dispatch-modes [--change <id>] [--json]` 看 single / small-batch / goal-session 三种机制与现场信号（小 change 合批、大 change 单走），由智能体按实际情况选择；详见 references/execution-modes.md。
