@@ -515,6 +515,72 @@ await judgeAsync("S12 agent 级手写 unit 也不得把同一块盘拆成两把�
   return { fleetUnit: fleetDriven.unit, overrideUnit: overridden.unit, soloUnit: soloA.unit };
 });
 
+// ── Scenario 13: 旧条目/手写描述符的 tenant 归一（runner 侧 choke point） ────
+// S12 之前所有场景的描述符都出自 composeDescriptor，tenant 已经被归一过。
+// 但 runner 消费的是 registry 条目本体（`entry.metadata`），compose.js 的注释
+// 自己点了两种来源：「an older registry entry, a hand-written one」。这类描述符
+// 的 tenant 没经过 composeDescriptor，而 sharedClaimPlan 曾只 trim 不归一小写：
+// 同一块盘上 runner 认 `Owner@Example.COM`、turn 路径认 `owner@example.com`，
+// 认领键是 `/v1/tenants/<tenant>/claim/<unit>` —— 两个命名空间、两把锁。
+await judgeAsync("S13 旧条目/手写描述符的 tenant 也走同一归一：runner 与 turn 同盘同一命名空间", async () => {
+  const diskRoot = "/srv/legacy-tenant-disk";
+  // 真实形状：registry 老条目（无 composeDescriptor 介入）直传 materializeAgentHome。
+  const legacyDescriptor = {
+    packId: "p",
+    agentId: "analyst",
+    version: 1,
+    workspace: { enabled: true, shared: { root: diskRoot, tenant: " Owner@Example.COM " } },
+  };
+  const spec = await materializeAgentHome({
+    homeRoot: path.join(ROOT, "s13-legacy"),
+    agentKey: "s13-key",
+    entry: { metadata: legacyDescriptor },
+    skillContents: {},
+    mcpServers: [],
+  });
+  assert.equal(spec.dataDir, diskRoot, "前提：这条描述符确实驱动了共享盘");
+
+  const plan = sharedClaimPlan(spec.sharedWorkspace, { WORKSPACE_SERVICE_URL: "http://ws" });
+  assert.equal(plan.mode, "claim", "前提：有 tenant 就该认领");
+
+  const turn = resolveTurnFleetWorkspace(
+    { sourceTag: { fleetId: "fleet_L", memberId: "m1" } },
+    {
+      db: {
+        getFleet: (id) =>
+          id === "fleet_L"
+            ? { id: "fleet_L", ownerEmail: "Owner@Example.COM", workspace: { root: diskRoot, members: [] } }
+            : null,
+      },
+      env: {},
+    },
+  );
+  assert.equal(turn?.error, undefined, `turn 路径必须认得这份声明，实际 ${JSON.stringify(turn)}`);
+  assert.equal(plan.unit, turn.unit, "前提：同盘同 unit");
+  assert.equal(plan.tenant, turn.tenant, "runner 与 turn 必须同一个租约命名空间（否则同盘两把锁）");
+  assert.equal(plan.tenant, "owner@example.com", "tenant 归一只有一处：trim+lower");
+
+  // child 侧写盘从同一个决策点取键：它与 runner 的认领必须同一把锁。
+  const childEnv = workspaceChildEnv(spec, { WORKSPACE_SERVICE_URL: "http://ws" });
+  assert.equal(childEnv.FD_WORKSPACE_TENANT, plan.tenant, "child 的 FD_WORKSPACE_TENANT 与认领同一把锁");
+  assert.equal(childEnv.FD_WORKSPACE_UNIT, plan.unit, "child 的 FD_WORKSPACE_UNIT 与认领同一把锁");
+
+  // 反例面：空白 tenant 归一后仍是空白（不是"合法租约"），配了服务即拒写。
+  const blankSpec = await materializeAgentHome({
+    homeRoot: path.join(ROOT, "s13-blank"),
+    agentKey: "s13-blank-key",
+    entry: { metadata: { ...legacyDescriptor, workspace: { enabled: true, shared: { root: "/srv/blank-tenant-disk", tenant: "   " } } } },
+    skillContents: {},
+    mcpServers: [],
+  });
+  assert.equal(
+    sharedClaimPlan(blankSpec.sharedWorkspace, { WORKSPACE_SERVICE_URL: "http://ws" }).mode,
+    SHARED_CLAIM_MODE.REFUSE,
+    "空白 tenant 归一后仍判缺失：配了服务即拒写",
+  );
+  return { claimTenant: plan.tenant, turnTenant: turn.tenant, unit: plan.unit, childTenant: childEnv.FD_WORKSPACE_TENANT };
+});
+
 const failed = results.filter((r) => r.status !== "PASS");
 console.log(`\n── summary: ${results.length - failed.length}/${results.length} PASS, ${failed.length} FAIL`);
 if (failed.length) console.log(`FAILED: ${failed.map((f) => f.id).join(" | ")}`);

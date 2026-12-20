@@ -19,7 +19,7 @@ import { createFleetRoutes } from "../server/routes/fleets.js";
 import { parseFleetTemplate, normalizeFleetWorkspace } from "../server/fleet-template.js";
 import { provisionFleetFromTemplate } from "../server/fleet-provisioner.js";
 import { composeDescriptor, normalizeWorkspaceTenant, deriveSharedWorkspaceUnit } from "../lib/agent-serving.js";
-import { materializeAgentHome, sharedClaimPlan } from "../agent-runner/compose.js";
+import { materializeAgentHome, sharedClaimPlan, workspaceChildEnv } from "../agent-runner/compose.js";
 import { resolveTurnFleetWorkspace } from "../server/fleet-shared-workspace.js";
 
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-ws-"));
@@ -637,4 +637,65 @@ test("租约键（unit）：agent 级手写 unit 也不得把同一块盘拆成�
   // 空白 unit 不得变成认领键（复现不了的租约）。
   const blank = await diskOf("unit-handwritten-blank", compose(agent(agentDeclared("   ")), fleetArgs));
   assert.equal(blank.unit, fleetDriven.unit, "空白 unit 不得当成声明");
+});
+
+// ── 第十一条：runner 侧的 tenant 归一（旧条目 / 手写描述符） ──────────────
+// `composeDescriptor` 交出来的描述符 tenant 已归一（§7）。但 runner 消费的不是
+// 组合期的输出，而是 registry 条目本身：`agent-runner/manager.js` 把
+// `entry.metadata` 直接当 descriptor 交给 `materializeAgentHome`，而 compose.js
+// 自己的注释就点了这两个来源——「an older registry entry, a hand-written one」。
+// 这类描述符的 tenant 没经过 composeDescriptor，`sharedClaimPlan` 又只 trim、
+// 不归一小写，于是同一条 `{root, tenant}` 在 runner 侧认 `Owner@Example.COM`、
+// 在 turn 路径（`server/fleet-shared-workspace.js` 走 trim+lower）认
+// `owner@example.com`。认领键是 `/v1/tenants/<tenant>/claim/<unit>`：两个命名
+// 空间 = 两把谁也看不见谁的锁 = 并发写同一目录无互斥。
+test("租约键（tenant）：旧条目/手写描述符的 tenant 也必须走同一归一，同盘不得两个命名空间", async () => {
+  const diskRoot = "/srv/legacy-tenant-disk";
+  // 真实形状：registry 里的老条目（或手写条目）直接作为 entry.metadata 进来，
+  // 没经过 composeDescriptor —— 部署者写的是名片上的邮箱写法。
+  const legacyDescriptor = {
+    packId: "p",
+    agentId: "analyst",
+    version: 1,
+    workspace: { enabled: true, shared: { root: diskRoot, tenant: " Owner@Example.COM " } },
+  };
+  const spec = await materializeAgentHome({
+    homeRoot: path.join(ROOT, "home-legacy-tenant"),
+    agentKey: "key-legacy-tenant",
+    entry: { metadata: legacyDescriptor },
+    skillContents: {},
+    mcpServers: [],
+  });
+  assert.equal(spec.dataDir, diskRoot, "前提：这条描述符确实驱动了共享盘");
+
+  const plan = sharedClaimPlan(spec.sharedWorkspace, { WORKSPACE_SERVICE_URL: "http://ws" });
+  assert.equal(plan.mode, "claim", "前提：有 tenant 就该认领，不是拒写");
+
+  // turn 路径：同一块盘、同一个 owner（fleet.ownerEmail 是那条链路的源头）。
+  const turnSpec = resolveTurnFleetWorkspace(
+    { sourceTag: { fleetId: "fleet_L", memberId: "m1" } },
+    {
+      db: {
+        getFleet: (id) =>
+          id === "fleet_L"
+            ? { id: "fleet_L", ownerEmail: "Owner@Example.COM", workspace: { root: diskRoot, members: [] } }
+            : null,
+      },
+      env: {},
+    },
+  );
+  assert.equal(turnSpec.error, undefined, `turn 路径必须认得这份声明，实际 ${JSON.stringify(turnSpec)}`);
+
+  assert.equal(plan.unit, turnSpec.unit, "前提：同盘同 unit（§8/§9 已收敛）");
+  assert.equal(
+    plan.tenant,
+    turnSpec.tenant,
+    "runner 与 turn 路径必须认同一个租约命名空间——否则同一块盘上各锁一把",
+  );
+  assert.equal(plan.tenant, normalizeWorkspaceTenant(" Owner@Example.COM "), "tenant 归一只有一处（trim+lower）");
+
+  // child 侧的写盘也走同一个决策点：它拿到的 tenant 必须与 runner 的认领同一把锁。
+  const childEnv = workspaceChildEnv(spec, { WORKSPACE_SERVICE_URL: "http://ws" });
+  assert.equal(childEnv.FD_WORKSPACE_TENANT, plan.tenant, "child 的 FD_WORKSPACE_TENANT 必须与认领同一把锁");
+  assert.equal(childEnv.FD_WORKSPACE_UNIT, plan.unit, "child 的 FD_WORKSPACE_UNIT 必须与认领同一把锁");
 });

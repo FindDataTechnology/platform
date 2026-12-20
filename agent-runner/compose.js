@@ -55,7 +55,7 @@ import { tierRequiredKnobs } from "../lib/pack-manifest.js";
 // (add-deployment-secrets: one definition, two enforcement points — the
 // descriptor arrives from the registry, so the runner never assumes it was
 // validated).
-import { SECRET_NAME_RE, maskSecretRef, deriveSharedWorkspaceUnit } from "../lib/agent-serving.js";
+import { SECRET_NAME_RE, maskSecretRef, deriveSharedWorkspaceUnit, normalizeWorkspaceTenant } from "../lib/agent-serving.js";
 import { computeRuntimeFingerprint } from "../lib/runtime-fingerprint.js";
 
 // ── Home ownership guard (fix-agent-serving-stability 3.1) ───────────────────
@@ -523,9 +523,19 @@ export const SHARED_CLAIM_MODE = Object.freeze({ CLAIM: "claim", REFUSE: "refuse
 export function sharedClaimPlan(sharedWorkspace, env = {}) {
   if (!sharedWorkspace || typeof sharedWorkspace !== "object") return null;
   const unit = String(sharedWorkspace.unit || "");
-  // Blank is missing: a whitespace tenant is not an owner, and claiming under
-  // it would create a lease namespace nobody else can reproduce.
-  const tenant = String(sharedWorkspace.tenant ?? "").trim();
+  // Same ONE normalization as the composition and the turn path
+  // (`normalizeWorkspaceTenant`: trim + lower), NOT a local `trim()`: the tenant
+  // is the lease NAMESPACE (`/v1/tenants/<tenant>/claim/<unit>`), and a runner
+  // that trimmed but kept the case claimed `Owner@Example.COM` while the turn
+  // path claimed `owner@example.com` on the same disk — two namespaces, two
+  // locks, no mutual exclusion. This module hands the descriptor in as
+  // `entry.metadata` (an older registry entry / a hand-written one), so it never
+  // arrives pre-normalized by `composeDescriptor`; a second normalization
+  // written here is exactly how the two paths drifted before.
+  // Blank stays blank: a whitespace tenant is not an owner (claiming under it
+  // would create a lease namespace nobody else can reproduce), so it falls
+  // through to refuse/off below.
+  const tenant = normalizeWorkspaceTenant(sharedWorkspace.tenant);
   if (tenant) return { mode: SHARED_CLAIM_MODE.CLAIM, tenant, unit };
   const serviceConfigured = Boolean(String(env.WORKSPACE_SERVICE_URL || env.FD_WORKSPACE_SERVICE || "").trim());
   return { mode: serviceConfigured ? SHARED_CLAIM_MODE.REFUSE : SHARED_CLAIM_MODE.OFF, tenant: "", unit };
