@@ -6,7 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFile } from "node:child_process";
-import { acpPackMcpServers } from "./facet.js";
+import { acpPackMcpServers, acpMcpStartFailureHint, packMcpPlan } from "./facet.js";
 
 const CLI = path.join(import.meta.dirname, "facet.js");
 
@@ -20,19 +20,24 @@ const _REFS = [
 
 // A fake ACP agent that records the EXACT session/new + session/prompt params
 // (the wire bytes facet chat sends), then answers the turn with "OK".
-function writeFakeAcp(home, { captureNew, capturePrompt }) {
+function writeFakeAcp(home, { captureNew, capturePrompt, failNew = null }) {
   const fake = path.join(home, "fake-acp.js");
   fs.writeFileSync(fake, `#!${process.execPath}
 const { createInterface } = require("node:readline");
 const fs = require("node:fs");
 const CAP_NEW = ${JSON.stringify(captureNew)};
 const CAP_PROMPT = ${JSON.stringify(capturePrompt)};
+const FAIL_NEW = ${JSON.stringify(failNew)};
 const send = (id, result) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id, result }) + "\\n");
 const rl = createInterface({ input: process.stdin });
 rl.on("line", (line) => {
   let msg; try { msg = JSON.parse(line); } catch { return; }
   if (msg.method === "initialize") return send(msg.id, { protocolVersion: 1, agentCapabilities: { loadSession: false } });
-  if (msg.method === "session/new") { fs.writeFileSync(CAP_NEW, JSON.stringify(msg.params || {})); return send(msg.id, { sessionId: "fake-acp-session" }); }
+  if (msg.method === "session/new") {
+    fs.writeFileSync(CAP_NEW, JSON.stringify(msg.params || {}));
+    if (FAIL_NEW) return process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, error: FAIL_NEW }) + "\\n");
+    return send(msg.id, { sessionId: "fake-acp-session" });
+  }
   if (msg.method === "session/prompt") {
     fs.writeFileSync(CAP_PROMPT, JSON.stringify(msg.params || {}));
     process.stdout.write(JSON.stringify({ jsonrpc: "2.0", method: "session/update", params: { sessionId: "fake-acp-session", update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "OK" } } } }) + "\\n");
@@ -69,10 +74,16 @@ function _sandboxEnv(home, extra = {}) {
     PATH: `${path.join(home, "bin")}:${process.env.PATH ?? ""}`,
     NO_PROXY: "127.0.0.1,localhost",
     no_proxy: "127.0.0.1,localhost",
-    ...extra,
   };
   for (const k of ["ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY", "FACET_ACP_BIN"]) delete env[k];
-  return env;
+  // 平台义务 MCP（add-acp-obligation-mcp）以岗位令牌为门：测试沙盒必须剥掉
+  // 宿主进程的令牌（tide worker 会给测试子进程注入 YONGYI_TOKEN_CLAUDE_CODE），
+  // 否则「恰好 1 条行」的既有断言在 tide 里跑就会看到额外义务行。
+  // extra 最后合并：调用方显式给的值（fake bin / 岗位令牌）必须生效。
+  for (const k of Object.keys(env)) {
+    if (k.startsWith("YONGYI_TOKEN_") || k === "FACET_MEMORY_TOKEN" || k === "YONGYI_TOKEN" || k === "FACET_MEMORY_MCP_URL" || k === "YONGYI_URL" || k === "FACET_LIBRARY_MCP_SCRIPT" || k === "FACET_MCP_OBLIGATIONS") delete env[k];
+  }
+  return { ...env, ...extra };
 }
 
 function _runChat(args, env) {
@@ -159,6 +170,9 @@ test("chat --harness acp --pack injects mcpServers + systemPrompt into session/n
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "facet-packctx-"));
   const env = { ...process.env, HOME: home, FACET_HOME: home, NO_PROXY: "127.0.0.1,localhost", no_proxy: "127.0.0.1,localhost" };
   for (const k of ["ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY", "FACET_ACP_BIN"]) delete env[k];
+  for (const k of Object.keys(env)) {
+    if (k.startsWith("YONGYI_TOKEN_") || k === "FACET_MEMORY_TOKEN" || k === "YONGYI_TOKEN" || k === "FACET_MEMORY_MCP_URL" || k === "YONGYI_URL" || k === "FACET_LIBRARY_MCP_SCRIPT" || k === "FACET_MCP_OBLIGATIONS") delete env[k];
+  }
   const capture = path.join(home, "captured.json");
   const fake = path.join(home, "fake-acp.js");
   fs.writeFileSync(fake, `#!${process.execPath}
@@ -208,6 +222,160 @@ rl.on("line", (line) => {
       headers: [{ name: "Authorization", value: "Bearer wgk-testkey" }],
     });
     assert.match(params._meta?.systemPrompt?.append ?? "", /上下文测试岗/, "persona rode _meta.systemPrompt.append");
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+// ── add-acp-obligation-mcp e2e: 平台义务 MCP 真的进 session/new ───────────
+test("chat --harness acp --pack: role-token session carries fd-memory + library obligation rows on session/new", async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "facet-oblig-"));
+  const capture = path.join(home, "captured.json");
+  const fake = writeFakeAcp(home, { captureNew: capture, capturePrompt: path.join(home, "captured-prompt.json") });
+  const libraryScript = path.join(home, "library-mcp.js");
+  fs.writeFileSync(libraryScript, "// dummy; this test only asserts the wire row\n");
+  const packDir = _writePack(home, [{ registryName: "legal", resolvedEndpoint: "https://mcp.example/legal" }]);
+  fs.mkdirSync(path.join(home, ".facet"), { recursive: true });
+  fs.writeFileSync(path.join(home, ".facet", "credentials.json"), JSON.stringify({ key: "wgk-testkey" }), { mode: 0o600 });
+  fs.writeFileSync(path.join(home, ".facet", "provider.json"),
+    JSON.stringify({ baseUrl: "http://127.0.0.1:1", apiKey: "sk-test", model: "test-model" }), { mode: 0o600 });
+  const env = _sandboxEnv(home, {
+    FACET_ACP_BIN: fake,
+    YONGYI_TOKEN_CLAUDE_CODE: "tok-tide-role",
+    FACET_LIBRARY_MCP_SCRIPT: libraryScript,
+    PLATFORM_DATA_DIR: path.join(home, "platform-data"),
+    LIBRARY_PROJECT_ID: "proj-tide",
+  });
+  try {
+    const r = await _runChat(["--harness", "acp", "--pack", packDir, "--prompt", "hi"], env);
+    assert.equal(r.code, 0, r.stderr || r.stdout);
+    const params = JSON.parse(fs.readFileSync(capture, "utf8"));
+    assert.equal(params.mcpServers.length, 3, JSON.stringify(params.mcpServers));
+    assert.deepEqual(params.mcpServers[0], {
+      type: "http", name: "legal", url: "https://mcp.example/legal",
+      headers: [{ name: "Authorization", value: "Bearer wgk-testkey" }],
+    });
+    assert.deepEqual(params.mcpServers[1], {
+      type: "http", name: "fd-memory", url: "http://127.0.0.1:49375/mcp",
+      headers: [{ name: "Authorization", value: "Bearer tok-tide-role" }],
+    });
+    assert.equal(params.mcpServers[2].type, "stdio");
+    assert.equal(params.mcpServers[2].name, "library");
+    assert.equal(params.mcpServers[2].command, process.execPath);
+    assert.deepEqual(params.mcpServers[2].args, [libraryScript]);
+    const envNames = params.mcpServers[2].env.map((e) => e.name).sort();
+    assert.deepEqual(envNames, ["LIBRARY_PROJECT_ID", "PLATFORM_DATA_DIR"], "whitelist only");
+    const prompt = params._meta?.systemPrompt?.append ?? "";
+    assert.match(prompt, /平台固有 MCP/, "prompt tells the agent the obligation tools exist");
+    assert.match(prompt, /fd-memory/);
+    assert.match(prompt, /library/);
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("packMcpPlan: a pack-declared name that collides with an obligation row yields ONE row (obligation wins, unresolved stays 0)", () => {
+  const plan = packMcpPlan({
+    harness: "codex",
+    mcpServers: [
+      { registryName: "fd-memory", resolvedEndpoint: "https://mcp.example/fd-memory" },
+      { registryName: "blueprint-author", resolvedEndpoint: "https://mcp.example/bp" },
+    ],
+    key: "wgk-key",
+    bridge: { available: false, command: null },
+    obligations: {
+      httpRows: [{ type: "http", name: "fd-memory", url: "http://127.0.0.1:49375/mcp", headers: [{ name: "Authorization", value: "Bearer role-tok" }] }],
+      stdioRows: [{ type: "stdio", name: "library", command: "/usr/bin/node", args: ["/repo/server/library-mcp.js"], env: [] }],
+      wired: ["fd-memory", "library"],
+      skipped: [],
+    },
+  });
+  assert.equal(plan.mode, "http");
+  assert.deepEqual(plan.rows.map((r) => r.name), ["blueprint-author", "fd-memory", "library"]);
+  const mem = plan.rows.filter((r) => r.name === "fd-memory");
+  assert.equal(mem.length, 1, "harness keys MCP servers by name — duplicate fd-memory rows lose tools");
+  assert.match(mem[0].headers[0].value, /^Bearer role-tok$/);
+  assert.equal(plan.unresolved, 0);
+  assert.equal(plan.declared, 2);
+});
+
+test("acpMcpStartFailureHint translates doubao's MCP startup failure and ignores everything else", () => {
+  const err = Object.assign(new Error("ACP Internal error: MCP server startup failed."), {
+    code: -32603,
+    data: { reason: "mcp_server_start_failed", servers: [{ state: "FAILED", errorCode: "HELPER_UNAVAILABLE" }] },
+  });
+  const hint = acpMcpStartFailureHint(err, { harness: "doubao", rows: [{ name: "fd-memory" }, { name: "library" }] });
+  assert.match(hint, /^ACP_MCP_START_FAILED: harness=doubao/);
+  assert.match(hint, /fd-memory、library/);
+  assert.match(hint, /errorCode=HELPER_UNAVAILABLE/);
+  assert.match(hint, /--harness codex 或 --harness claude/);
+  assert.equal(acpMcpStartFailureHint(new Error("ACP boom")), null);
+  assert.equal(acpMcpStartFailureHint(null), null);
+});
+
+test("chat --harness acp: session/new MCP startup failure surfaces as ACP_MCP_START_FAILED (human + --json code)", async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "facet-mcp-startfail-"));
+  const capture = path.join(home, "captured.json");
+  const fake = writeFakeAcp(home, {
+    captureNew: capture,
+    capturePrompt: path.join(home, "captured-prompt.json"),
+    failNew: {
+      code: -32603,
+      message: "Internal error: MCP server startup failed.",
+      data: { reason: "mcp_server_start_failed", servers: [{ state: "FAILED", errorCode: "HELPER_UNAVAILABLE" }] },
+    },
+  });
+  const libraryScript = path.join(home, "library-mcp.js");
+  fs.writeFileSync(libraryScript, "// dummy\n");
+  const packDir = _writePack(home, [{ registryName: "legal", resolvedEndpoint: "https://mcp.example/legal" }]);
+  fs.mkdirSync(path.join(home, ".facet"), { recursive: true });
+  fs.writeFileSync(path.join(home, ".facet", "credentials.json"), JSON.stringify({ key: "wgk-testkey" }), { mode: 0o600 });
+  fs.writeFileSync(path.join(home, ".facet", "provider.json"),
+    JSON.stringify({ baseUrl: "http://127.0.0.1:1", apiKey: "sk-test", model: "test-model" }), { mode: 0o600 });
+  const env = _sandboxEnv(home, {
+    FACET_ACP_BIN: fake,
+    YONGYI_TOKEN_CLAUDE_CODE: "tok-tide-role",
+    FACET_LIBRARY_MCP_SCRIPT: libraryScript,
+  });
+  try {
+    const r = await _runChat(["--harness", "acp", "--pack", packDir, "--json", "--prompt", "hi"], env);
+    assert.notEqual(r.code, 0);
+    assert.match(r.stderr, /ACP_MCP_START_FAILED: harness=acp/);
+    assert.match(r.stderr, /legal、fd-memory、library/);
+    const lines = r.stdout.trim().split("\n").filter((l) => l.startsWith("{"));
+    const envl = JSON.parse(lines[lines.length - 1]);
+    assert.equal(envl.ok, false);
+    assert.equal(envl.error.code, "ACP_MCP_START_FAILED");
+    assert.match(envl.error.message, /HELPER_UNAVAILABLE/);
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("chat --harness acp --pack: FACET_MCP_OBLIGATIONS=0 keeps the pre-change single-row wire", async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "facet-oblig-off-"));
+  const capture = path.join(home, "captured.json");
+  const fake = writeFakeAcp(home, { captureNew: capture, capturePrompt: path.join(home, "captured-prompt.json") });
+  const libraryScript = path.join(home, "library-mcp.js");
+  fs.writeFileSync(libraryScript, "// dummy\n");
+  const packDir = _writePack(home, [{ registryName: "legal", resolvedEndpoint: "https://mcp.example/legal" }]);
+  fs.mkdirSync(path.join(home, ".facet"), { recursive: true });
+  fs.writeFileSync(path.join(home, ".facet", "credentials.json"), JSON.stringify({ key: "wgk-testkey" }), { mode: 0o600 });
+  fs.writeFileSync(path.join(home, ".facet", "provider.json"),
+    JSON.stringify({ baseUrl: "http://127.0.0.1:1", apiKey: "sk-test", model: "test-model" }), { mode: 0o600 });
+  const env = _sandboxEnv(home, {
+    FACET_ACP_BIN: fake,
+    YONGYI_TOKEN_CLAUDE_CODE: "tok-tide-role",
+    FACET_LIBRARY_MCP_SCRIPT: libraryScript,
+    FACET_MCP_OBLIGATIONS: "0",
+  });
+  try {
+    const r = await _runChat(["--harness", "acp", "--pack", packDir, "--prompt", "hi"], env);
+    assert.equal(r.code, 0, r.stderr || r.stdout);
+    const params = JSON.parse(fs.readFileSync(capture, "utf8"));
+    assert.equal(params.mcpServers.length, 1);
+    assert.equal(params.mcpServers[0].name, "legal");
+    assert.doesNotMatch(params._meta?.systemPrompt?.append ?? "", /平台固有 MCP/);
   } finally {
     fs.rmSync(home, { recursive: true, force: true });
   }

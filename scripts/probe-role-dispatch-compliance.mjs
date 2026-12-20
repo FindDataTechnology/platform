@@ -58,6 +58,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+import { isPgBackend, syncSqlLines } from "../lib/tide-sync-db.js";
 
 // ── pure judge (no fs/db; exported for unit tests) ──────────────────────────
 
@@ -398,23 +399,47 @@ function main(argv) {
 
   if (!existsSync(dbPath)) emit("unknown", { reason: `ledger not found: ${dbPath}（判不出不是通过）` });
 
-  let Database;
-  try {
-    Database = require("better-sqlite3");
-  } catch (err) {
-    emit("unknown", { reason: `better-sqlite3 unavailable: ${String(err?.message ?? err)}` });
+  // PG-first（2026-12-21 同族修复）：权威台账在 PG 时 SQLite 副本是冻结的，
+  // 读它会给出陈旧判词（实测把 PG 上 queued 的卡判成 done 违规）。syncSqlRows
+  // 与 tide CLI 同源；无 PG 时才走 better-sqlite3。
+  let query;
+  let Database = null;
+  if (isPgBackend()) {
+    query = (sql, params = []) => {
+      const interpolated = params.reduce((acc, v) => acc.replace("?", `'${String(v).replace(/'/g, "''")}'`), sql);
+      const lines = syncSqlLines(interpolated);
+      return lines.map((line) => {
+        const m = interpolated.match(/SELECT (.+?) FROM/i);
+        const cols = m ? m[1].split(",").map((c) => c.trim().replace(/\s+AS\s+\w+$/i, "").split(".").pop()) : ["task_id", "change_id", "status"];
+        const vals = line.split("|");
+        const row = {};
+        cols.forEach((c, i) => { row[c] = vals[i]; });
+        return row;
+      });
+    };
+    query.one = (sql, params = []) => query(sql, params)[0] ?? null;
+  } else {
+    try {
+      Database = require("better-sqlite3");
+    } catch (err) {
+      emit("unknown", { reason: `better-sqlite3 unavailable: ${String(err?.message ?? err)}` });
+    }
   }
 
-  let db;
-  try {
-    db = new Database(dbPath, { readonly: true });
-  } catch (err) {
-    emit("unknown", { reason: `cannot open ledger: ${String(err?.message ?? err)}` });
+  if (!query) {
+    let db;
+    try {
+      db = new Database(dbPath, { readonly: true });
+    } catch (err) {
+      emit("unknown", { reason: `cannot open ledger: ${String(err?.message ?? err)}` });
+    }
+    query = (sql, params = []) => db.prepare(sql).all(...params);
+    query.one = (sql, params = []) => db.prepare(sql).get(...params);
   }
 
   let rows;
   try {
-    rows = db.prepare("SELECT task_id, change_id, status FROM task_ledger WHERE status = 'done'").all();
+    rows = query("SELECT task_id, change_id, status FROM task_ledger WHERE status = 'done'");
   } catch (err) {
     emit("unknown", { reason: `cannot read task_ledger: ${String(err?.message ?? err)}` });
   }
@@ -427,9 +452,7 @@ function main(argv) {
     if (filter.length && !filter.includes(t.change_id ?? "")) continue;
     let detail = null;
     try {
-      const ev = db
-        .prepare("SELECT detail FROM task_events WHERE task_id = ? AND kind = 'task.gate' ORDER BY id DESC LIMIT 1")
-        .get(t.task_id);
+      const ev = query.one("SELECT detail FROM task_events WHERE task_id = ? AND kind = 'task.gate' ORDER BY id DESC LIMIT 1", [t.task_id]);
       if (ev?.detail) detail = JSON.parse(ev.detail);
     } catch { /* unparseable → cannot judge this row, skip (never a false pass) */ }
     if (!detail) continue;

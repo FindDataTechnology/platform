@@ -8,6 +8,7 @@
   },
   "files": [
     "dist/",
+    "http-mcp-stdio-bridge.mjs",
     "README.md",
     "dsh-profile"
   ],

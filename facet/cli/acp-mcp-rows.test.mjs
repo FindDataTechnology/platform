@@ -12,7 +12,7 @@ import { readFileSync } from "node:fs";
 
 import { harnessMcpTransport, mcpRowsForHarness } from "./acp-mcp-rows.mjs";
 
-const BRIDGE = { available: true, command: "/opt/homebrew/bin/npx" };
+const BRIDGE = { available: true, command: "/opt/homebrew/bin/node", script: "/repo/facet/cli/http-mcp-stdio-bridge.mjs" };
 
 const legalRow = {
   type: "http",
@@ -27,12 +27,13 @@ const dataRow = {
   headers: [{ name: "Authorization", value: "Bearer wgk-x" }],
 };
 
-test("transport table: claude/acp http, doubao stdio, anything else unknown", () => {
+test("transport table: claude/acp/codex http, doubao stdio, anything else unknown", () => {
   assert.equal(harnessMcpTransport("claude"), "http");
   assert.equal(harnessMcpTransport("acp"), "http");
+  assert.equal(harnessMcpTransport("codex"), "http", "codex-acp 0.16.0 accepts http rows (add-acp-obligation-mcp)");
   assert.equal(harnessMcpTransport("doubao"), "stdio");
   assert.equal(harnessMcpTransport("  Doubao "), "stdio", "normalized before lookup");
-  assert.equal(harnessMcpTransport("codex"), "unknown");
+  assert.equal(harnessMcpTransport("some-new-agent"), "unknown");
   assert.equal(harnessMcpTransport(undefined), "unknown");
 });
 
@@ -74,7 +75,7 @@ test("http harness never needs a bridge (negative control: no bridge present)", 
   assert.deepEqual(out.rows, [legalRow]);
 });
 
-test("stdio: one row per input row, same name/url, bearer preserved via --oauth2Bearer", () => {
+test("stdio: one row per input row, same name/url, headers preserved as --header args", () => {
   const out = mcpRowsForHarness({ harness: "doubao", rows: [legalRow, dataRow], bridge: BRIDGE, declared: 2 });
   assert.equal(out.mode, "stdio");
   assert.equal(out.rows.length, 2, "same batch, no row dropped");
@@ -82,30 +83,44 @@ test("stdio: one row per input row, same name/url, bearer preserved via --oauth2
   assert.deepEqual(out.rows[0], {
     type: "stdio",
     name: "legal",
-    command: "/opt/homebrew/bin/npx",
-    args: ["-y", "supergateway", "--streamableHttp", "https://mcp.example/x", "--oauth2Bearer", "wgk-x"],
-    // doubao schema 必填（缺则 session/new 直接 -32602）——空数组 = 继承进程环境
+    command: BRIDGE.command,
+    args: [BRIDGE.script, "--url", "https://mcp.example/x", "--header", "Authorization: Bearer wgk-x"],
+    // doubao schema 必填（缺则 session/new 直接 -32602）；空数组够用：绝对 node +
+    // 绝对脚本路径 + 头走 argv，桥不依赖任何环境变量（doubao helper 会清空 env）。
     env: [],
   });
   assert.equal(out.rows[1].name, "data");
   assert.ok(out.rows[1].args.includes("https://mcp.example/data"), "second row hits its own endpoint");
-  assert.equal(new Set(out.rows.map((r) => r.url ?? r.args[3])).size, 2, "two distinct endpoints");
+  assert.equal(new Set(out.rows.map((r) => r.args[r.args.indexOf("--url") + 1])).size, 2, "two distinct endpoints");
 });
 
-test("stdio: missing token is not a failure and adds no bearer arg (negative control)", () => {
+test("stdio: missing token is not a failure and adds no Authorization header (negative control)", () => {
   const row = { type: "http", name: "legal", url: "https://mcp.example/x", headers: [] };
   const out = mcpRowsForHarness({ harness: "doubao", rows: [row], bridge: BRIDGE, declared: 1 });
   assert.equal(out.mode, "stdio");
   assert.notEqual(out.mode, "unavailable");
-  assert.deepEqual(out.rows[0].args, ["-y", "supergateway", "--streamableHttp", "https://mcp.example/x"]);
-  assert.equal(out.rows[0].args.includes("--oauth2Bearer"), false);
+  assert.deepEqual(out.rows[0].args, [BRIDGE.script, "--url", "https://mcp.example/x"]);
+  assert.equal(out.rows[0].args.includes("--header"), false);
 });
 
-test("stdio: non-Bearer Authorization does not become an oauth2 bearer arg", () => {
+test("stdio: non-Bearer Authorization is forwarded verbatim as a header (not dropped)", () => {
   const row = { type: "http", name: "legal", url: "https://mcp.example/x", headers: [{ name: "Authorization", value: "Basic abc" }] };
   const out = mcpRowsForHarness({ harness: "doubao", rows: [row], bridge: BRIDGE, declared: 1 });
   assert.equal(out.mode, "stdio");
-  assert.equal(out.rows[0].args.includes("--oauth2Bearer"), false);
+  assert.deepEqual(out.rows[0].args.slice(-2), ["--header", "Authorization: Basic abc"]);
+});
+
+test("stdio: bridge without an absolute script path -> no-bridge-script, no rows (negative control)", () => {
+  for (const bridge of [
+    { available: true, command: "/opt/homebrew/bin/node" },
+    { available: true, command: "/opt/homebrew/bin/node", script: "  " },
+    { available: true, command: "/opt/homebrew/bin/node", script: "facet/cli/http-mcp-stdio-bridge.mjs" },
+  ]) {
+    const out = mcpRowsForHarness({ harness: "doubao", rows: [legalRow], bridge, declared: 1 });
+    assert.equal(out.mode, "unavailable", JSON.stringify(bridge));
+    assert.equal(out.reason, "no-bridge-script", JSON.stringify(bridge));
+    assert.deepEqual(out.rows, []);
+  }
 });
 
 test("stdio: unavailable bridge -> mode unavailable, no rows (negative control)", () => {
@@ -253,13 +268,14 @@ test("tolerates non-array rows", () => {
   }
 });
 
-test("the token never leaks into name or command — only into the bridge argv", () => {
+test("the token never leaks into name or command — only into the bridge --header argv", () => {
   const token = "wgk-SECRET-should-only-be-in-args";
   const row = { type: "http", name: "legal", url: "https://mcp.example/x", headers: [{ name: "Authorization", value: `Bearer ${token}` }] };
   const [out] = mcpRowsForHarness({ harness: "doubao", rows: [row], bridge: BRIDGE, declared: 1 }).rows;
   assert.equal(out.name.includes(token), false);
   assert.equal(out.command.includes(token), false);
-  assert.equal(out.args.includes(token), true, "token rides argv, same risk surface as the trae bridge");
+  assert.equal(out.args.includes(`Authorization: Bearer ${token}`), true, "token rides the --header argv");
+  assert.equal(JSON.stringify(out.env).includes(token), false, "env stays empty (doubao helper clears it anyway)");
 });
 
 test("it consumes rows only: raw declaration keys and a key argument change nothing (no second resolver)", () => {
@@ -282,4 +298,67 @@ test("input rows are not mutated by mapping", () => {
   mcpRowsForHarness({ harness: "doubao", rows: [legalRow], bridge: BRIDGE, declared: 1 });
   mcpRowsForHarness({ harness: "claude", rows: [legalRow], declared: 1 });
   assert.equal(JSON.stringify([legalRow]), before);
+});
+
+// ── add-acp-obligation-mcp: native stdio rows (知库 library) pass through ──
+// The platform's library MCP is a native stdio server. ACP's McpServerStdio is
+// the common subset every harness accepts, so it rides session/new as-is —
+// never through supergateway, and never inside the pack's `declared` count.
+
+const libraryRow = {
+  type: "stdio",
+  name: "library",
+  command: "/opt/homebrew/bin/node",
+  args: ["/repo/server/library-mcp.js"],
+  env: [{ name: "PLATFORM_DATA_DIR", value: "/home/u/.facet/data" }], // absolute-ok: fixture literal, never resolved
+};
+
+test("obligations: http harness sends pack rows + native stdio rows in one array, deep-equal", () => {
+  const out = mcpRowsForHarness({ harness: "claude", rows: [legalRow], stdioRows: [libraryRow], declared: 1 });
+  assert.equal(out.mode, "http");
+  assert.deepEqual(out.rows, [legalRow, libraryRow]);
+  assert.equal(out.unresolved, 0);
+});
+
+test("obligations: codex (http row + native stdio row) gets both, no bridge needed", () => {
+  const out = mcpRowsForHarness({ harness: "codex", rows: [legalRow], stdioRows: [libraryRow], declared: 1, bridge: { available: false } });
+  assert.equal(out.mode, "http");
+  assert.deepEqual(out.rows, [legalRow, libraryRow]);
+});
+
+test("obligations: doubao bridges the http row and appends the native stdio row untouched", () => {
+  const out = mcpRowsForHarness({ harness: "doubao", rows: [legalRow], stdioRows: [libraryRow], bridge: BRIDGE, declared: 1 });
+  assert.equal(out.mode, "stdio");
+  assert.equal(out.rows.length, 2);
+  assert.equal(out.rows[0].type, "stdio");
+  assert.equal(out.rows[0].name, "legal");
+  assert.equal(out.rows[0].command, BRIDGE.command);
+  assert.deepEqual(out.rows[1], libraryRow, "native stdio row is sent byte-for-byte, not bridged");
+  assert.equal(out.unresolved, 0);
+});
+
+test("obligations: declared counts pack refs only — an obligation row never hides a pack skip", () => {
+  const out = mcpRowsForHarness({ harness: "doubao", rows: [legalRow], stdioRows: [libraryRow], bridge: BRIDGE, declared: 2 });
+  assert.equal(out.mode, "stdio");
+  assert.equal(out.rows.length, 2);
+  assert.equal(out.unresolved, 1, "the one skipped pack ref is still reported");
+});
+
+test("obligations: stdio-only obligations (token missing, library present) need no bridge", () => {
+  const out = mcpRowsForHarness({ harness: "doubao", rows: [], stdioRows: [libraryRow], bridge: { available: false }, declared: 0 });
+  assert.equal(out.mode, "stdio");
+  assert.deepEqual(out.rows, [libraryRow]);
+  assert.equal(out.unresolved, 0);
+});
+
+test("obligations: a malformed native stdio row (no command) is dropped, never sent", () => {
+  const out = mcpRowsForHarness({ harness: "claude", rows: [legalRow], stdioRows: [{ type: "stdio", name: "library" }, null], declared: 1 });
+  assert.deepEqual(out.rows, [legalRow]);
+});
+
+test("obligations: unknown harness with only stdio rows is still unavailable (no guessing)", () => {
+  const out = mcpRowsForHarness({ harness: "some-new-agent", rows: [], stdioRows: [libraryRow], declared: 0 });
+  assert.equal(out.mode, "unavailable");
+  assert.equal(out.reason, "unknown-harness");
+  assert.deepEqual(out.rows, []);
 });
