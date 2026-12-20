@@ -2353,6 +2353,22 @@ export async function main() {
   // 2026-12-16 性能修复：changeIds 来自台账全量（270 个，含已归档的 197 个），
   // 而 map 回调里每个都要跑 5-10 次 SQL + 文件读（实测 200ms+/个）→ 单拍几十秒
   // 全花在已归档 change 上。归档的一律不进本轮（它们的卡不该被派发/返修）。
+  // 2026-12-20 #42：与 forced_redo 同病——原来每个 change 都跑一次
+  // task_events LIKE 前缀全表扫（单条 5-18s × 90+ change = 打满 420s 写不出
+  // pull-plan）。按 change 维度一次 GROUP BY 预算最新 block 时间，循环里查 Map。
+  const lastBlockAtByChange = new Map();
+  try {
+    for (const line of sql(
+      `SELECT t.change_id || char(9) || MAX(e.at)
+         FROM task_events e JOIN task_ledger t ON t.task_id = e.task_id
+        WHERE e.kind='task.gate' AND json_extract(e.detail,'$.verdict')='block'
+          AND e.task_id >= 'bl-' AND e.task_id < 'bm'
+        GROUP BY t.change_id`,
+    )) {
+      const [cid, at] = line.split("\t");
+      if (cid && at) lastBlockAtByChange.set(cid, Number(at) || 0);
+    }
+  } catch { /* probe failure = pre-guard behaviour */ }
   const _archivedPre = new Set();
   for (const id of changeIds) if (archivedOf(id)) _archivedPre.add(id);
   const changes = changeIds.filter((id) => !_archivedPre.has(id)).map((changeId) => {
@@ -2466,9 +2482,7 @@ export async function main() {
     ).map((r) => r.split("|")[0]);
     let treeMovedAfterBlock = true;
     try {
-      const lastBlockAt = Number(sql(
-        `SELECT MAX(at) FROM task_events WHERE kind='task.gate' AND json_extract(detail,'$.verdict')='block' AND task_id LIKE 'bl-${changeId.replace(/'/g, "''")}--%'`,
-      )[0] ?? 0) || 0;
+      const lastBlockAt = lastBlockAtByChange.get(changeId) ?? 0;
       if (lastBlockAt > 0) treeMovedAfterBlock = treeChangedSince(changeId, lastBlockAt, { repo });
     } catch { /* probe failure = pre-guard behaviour */ }
     return { changeId, repo, cards, implementIds, planGaps, orphanOnly, judgeUnreachable, priority, neverRegistered: firstDispatchMode, archived: archivedOf(changeId, { repo }), approval: changeApprovalOf(changeId, { repo }), reviewVerdict: latestReviewVerdictOf(changeId), blockedTaskIds, treeChangedSince: treeMovedAfterBlock };
