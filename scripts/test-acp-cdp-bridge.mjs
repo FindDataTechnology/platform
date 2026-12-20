@@ -18,10 +18,11 @@ function startBridge(env = {}) {
   child.stdout.setEncoding("utf8");
   child.stdout.on("data", (d) => {
     buf += d;
-    let i;
-    while ((i = buf.indexOf("\n")) >= 0) {
+    let i = buf.indexOf("\n");
+    while (i >= 0) {
       const l = buf.slice(0, i);
       buf = buf.slice(i + 1);
+      i = buf.indexOf("\n");
       let msg;
       try { msg = JSON.parse(l); } catch { continue; }
       lines.push(msg);

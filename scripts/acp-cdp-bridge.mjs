@@ -130,11 +130,12 @@ let buf = "";
 process.stdin.setEncoding("utf8");
 process.stdin.on("data", (chunk) => {
   buf += chunk;
-  let idx;
-  while ((idx = buf.indexOf("\n")) >= 0) {
+  let idx = buf.indexOf("\n");
+  while (idx >= 0) {
     const line = buf.slice(0, idx).trim();
     buf = buf.slice(idx + 1);
     if (line) handleLine(line);
+    idx = buf.indexOf("\n");
   }
 });
 process.stdin.on("end", () => process.exit(0));
