@@ -793,8 +793,14 @@ export class AcpHarnessAdapter {
       const rec = await this.#ensureSession(sessionId, cwd);
       // Apply the spawn-time model once per session (the descriptor's effective
       // model; a live switch goes through request("session/set_config_option")).
+      // codex-acp already received `-c model="..."` at spawn; sending the tuple
+      // config option makes it use the JSON array text as the literal model id.
       let modelFromDeclaration = null;
-      if (!rec.model && this.spawnSpec.provider && this.spawnSpec.model) {
+      const bootModelApplied = this.spawnSpec?.acpModelAtBoot === true
+        || (/codex-acp/i.test(String(this.spawnSpec?.command ?? ""))
+          && Array.isArray(this.spawnSpec?.args)
+          && this.spawnSpec.args.some((a) => typeof a === "string" && a.startsWith("model=")));
+      if (!rec.model && this.spawnSpec.provider && this.spawnSpec.model && !bootModelApplied) {
         try {
           await this.setModel(sessionId, this.spawnSpec.provider, this.spawnSpec.model);
           modelFromDeclaration = {
@@ -1017,6 +1023,9 @@ export class AcpHarnessAdapter {
       timer.unref?.();
       proc.once("exit", () => {
         clearTimeout(timer);
+        try { proc.stdout?.destroy?.(); } catch {}
+        try { proc.stderr?.destroy?.(); } catch {}
+        try { proc.stdin?.destroy?.(); } catch {}
         resolve();
       });
     });
