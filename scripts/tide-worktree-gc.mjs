@@ -61,16 +61,29 @@ export function parseWorktrees(porcelain) {
   return out;
 }
 
+/** change id ↔ lane 分支 slug 归一：lane 分支名剥掉了 `tide-` 前缀
+ *  （`scripts/tide-rescue-lane-files.mjs` 的 `replace(/^tide-/, "")`），change id 仍带前缀。
+ *  两边都归一后再比对，否则 `"tide-pull-plan-priority-fidelity".startsWith("pull-plan-priority-fidelity")`
+ *  为 false → 活车道被判成「change gone」→ 树被 GC 腰斩（2026-12-19 16:03 巡检 #10 实测）。 */
+export function normChangeSlug(id) {
+  return String(id ?? "").trim().replace(/^tide-/, "");
+}
+
+/** 归一后「相等或前缀相容」；reverse 额外收「change 比分支短」的一侧（活 lane 判据用）。 */
+export function slugMatches(change, slug, { reverse = false } = {}) {
+  return change === slug || change.startsWith(slug) || (reverse && slug.startsWith(change));
+}
+
 /** 回收判据（纯函数）：已归档或 change 目录不存在 + 无活 lane。脏文件在 apply
  *  时先存档到 wip 分支再删（产物不丢、worktree 可重建——drive 用分支复用重建）。 */
 export function reclaimDecision({ branch, archivedChanges = new Set(), activeChanges = new Set(), liveChanges = new Set(), dirtyPaths = [], inMain = () => false }) {
-  const b = String(branch ?? "").replace(/^drive\//, "");
+  const b = normChangeSlug(String(branch ?? "").replace(/^drive\//, ""));
   if (!b) return { ok: false, why: "no drive branch" };
-  // 分支名是截短的：change 以分支名开头即命中。
-  const active = [...activeChanges].find((c) => c === b || c.startsWith(b));
+  // 分支名是截短的：change 以分支名开头即命中（两边先做 tide- 归一）。
+  const active = [...activeChanges].find((c) => slugMatches(normChangeSlug(c), b));
   if (active) return { ok: false, why: `change still active (${active})` };
-  if ([...liveChanges].some((c) => c === b || c.startsWith(b) || b.startsWith(c))) return { ok: false, why: "lane alive" };
-  const gone = ![...archivedChanges].some((c) => c === b || c.startsWith(b));
+  if ([...liveChanges].some((c) => slugMatches(normChangeSlug(c), b, { reverse: true }))) return { ok: false, why: "lane alive" };
+  const gone = ![...archivedChanges].some((c) => slugMatches(normChangeSlug(c), b));
   const dirty = dirtyPaths.filter(Boolean);
   const notInMain = dirty.filter((p) => !inMain(p));
   // 2026-12-16 磁盘满事故：旧判据要求「脏文件全在 main」才回收 → 146 个

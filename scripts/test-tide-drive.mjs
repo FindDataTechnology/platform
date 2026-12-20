@@ -661,5 +661,6 @@ test("planBuildableOf: 没有 openspec/changes/<id> 目录的幽灵 change 被�
 test("pull slot worker 起 lane 前必须合并 origin/main（不得跑钉死旧代码的 worktree）", () => {
   const slot = fs.readFileSync(new URL("./tide-slot-worker.mjs", import.meta.url), "utf8");
   assert.match(slot, /"merge", "origin\/main", "--no-edit", "-q"/, "复用 worktree 前必须 merge origin/main");
-  assert.match(slot, /RUNTIME_TRACKED = \["\.facet-acp-sessions\.json"\]/, "运行时脏文件需先 stash");
+  assert.match(slot, /"stash", "push", "-u", "-q"/, "运行时脏文件需先 stash -u（fail-closed）");
+  assert.match(slot, /tide-quarantine/, "merge 冲突必须隔离旧 HEAD（不得继续跑钉死旧代码）");
 });

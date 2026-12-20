@@ -2353,6 +2353,22 @@ export async function main() {
   // 2026-12-16 性能修复：changeIds 来自台账全量（270 个，含已归档的 197 个），
   // 而 map 回调里每个都要跑 5-10 次 SQL + 文件读（实测 200ms+/个）→ 单拍几十秒
   // 全花在已归档 change 上。归档的一律不进本轮（它们的卡不该被派发/返修）。
+  // 2026-12-20 #42：与 forced_redo 同病——原来每个 change 都跑一次
+  // task_events LIKE 前缀全表扫（单条 5-18s × 90+ change = 打满 420s 写不出
+  // pull-plan）。按 change 维度一次 GROUP BY 预算最新 block 时间，循环里查 Map。
+  const lastBlockAtByChange = new Map();
+  try {
+    for (const line of sql(
+      `SELECT t.change_id || char(9) || MAX(e.at)
+         FROM task_events e JOIN task_ledger t ON t.task_id = e.task_id
+        WHERE e.kind='task.gate' AND json_extract(e.detail,'$.verdict')='block'
+          AND e.task_id >= 'bl-' AND e.task_id < 'bm'
+        GROUP BY t.change_id`,
+    )) {
+      const [cid, at] = line.split("\t");
+      if (cid && at) lastBlockAtByChange.set(cid, Number(at) || 0);
+    }
+  } catch { /* probe failure = pre-guard behaviour */ }
   const _archivedPre = new Set();
   for (const id of changeIds) if (archivedOf(id)) _archivedPre.add(id);
   const changes = changeIds.filter((id) => !_archivedPre.has(id)).map((changeId) => {
@@ -2466,9 +2482,7 @@ export async function main() {
     ).map((r) => r.split("|")[0]);
     let treeMovedAfterBlock = true;
     try {
-      const lastBlockAt = Number(sql(
-        `SELECT MAX(at) FROM task_events WHERE kind='task.gate' AND json_extract(detail,'$.verdict')='block' AND task_id LIKE 'bl-${changeId.replace(/'/g, "''")}--%'`,
-      )[0] ?? 0) || 0;
+      const lastBlockAt = lastBlockAtByChange.get(changeId) ?? 0;
       if (lastBlockAt > 0) treeMovedAfterBlock = treeChangedSince(changeId, lastBlockAt, { repo });
     } catch { /* probe failure = pre-guard behaviour */ }
     return { changeId, repo, cards, implementIds, planGaps, orphanOnly, judgeUnreachable, priority, neverRegistered: firstDispatchMode, archived: archivedOf(changeId, { repo }), approval: changeApprovalOf(changeId, { repo }), reviewVerdict: latestReviewVerdictOf(changeId), blockedTaskIds, treeChangedSince: treeMovedAfterBlock };
@@ -2535,6 +2549,19 @@ export async function main() {
       }
     }
   }
+  // 2026-12-20 #42：task_events 只有 (task_id,id) btree 且库默认 collation 下
+  // LIKE 前缀用不上索引；循环里每个候选 change 都做一次 LIKE 会全表扫 196MB
+  // task_events（实测单条 10s+，跑满 420s 也写不出 pull-plan → 18 槽空转）。
+  // forced_redo 审计行很少，整表按 kind 取一次到内存，再按前缀判断。
+  let forcedRedoTaskIds = null;
+  const forcedRedoTaskIdsOf = () => {
+    if (forcedRedoTaskIds == null) {
+      try {
+        forcedRedoTaskIds = sql("SELECT task_id FROM task_events WHERE task_id >= 'bl-' AND task_id < 'bm' AND kind='task.forced_redo'").map((r) => String(r).split("|")[0]);
+      } catch { forcedRedoTaskIds = []; }
+    }
+    return forcedRedoTaskIds;
+  };
   for (const c of changes) {
     if (c.mergeSettledByRegate) c.admitOk = false; // merge card gone → planRound skips naturally
   }
@@ -2568,10 +2595,8 @@ export async function main() {
         // A change with zero audited force_redo rows gets one rework first.
         reworkAttempted: (() => {
           try {
-            const n = sql(
-              `SELECT COUNT(*) FROM task_events WHERE kind='task.forced_redo' AND task_id LIKE 'bl-${c.changeId.replace(/'/g, "''")}--%'`,
-            )[0];
-            return Number(n) > 0;
+            const prefix = `bl-${c.changeId}--`;
+            return forcedRedoTaskIdsOf().some((t) => t.startsWith(prefix));
           } catch { return false; }
         })(),
       };
@@ -2694,6 +2719,11 @@ export async function main() {
     // expansion: exempt it too, or never-registered changes starve forever
     // while live sits at max (b7 23:20 measured: carrier idle 50+ min).
     if (stewardMode || reworkMode || firstDispatchMode) return 0;
+    // 2026-12-20 #42：pull/manual 的计划发布包含 planned + capacityDeferred
+    // （全量 ranked），RESERVED 只影响 push 的直起 lane 切片，却要在每拍对
+    // 50+ merge change 逐个 spawn `tide admit`（实测单次 12-23s，直接跑满
+    // 420s 而写不出 pull-plan）。pull/manual 下直接免掉这段扫描。
+    if (dispatchStrategy.name === "pull" || dispatchStrategy.name === "manual") return 0;
     const v = Number(process.env.TIDE_RESERVED_SLOTS);
     const max = Number.isFinite(v) && v >= 0 ? v : 2;
     // Bill by ADMISSIBLE merge cards, not waiting ones (调度岗 12-12 首轮巡检
