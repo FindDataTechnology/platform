@@ -9,10 +9,13 @@
 //   · composeDescriptor dropped a fleet-level declaration entirely
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { createFleetDatabase } from "../server/routes/fleets-db.js";
+import express from "express";
+import { createFleetDatabase, setFleetDatabase } from "../server/routes/fleets-db.js";
+import { createFleetRoutes } from "../server/routes/fleets.js";
 import { parseFleetTemplate, normalizeFleetWorkspace } from "../server/fleet-template.js";
 import { provisionFleetFromTemplate } from "../server/fleet-provisioner.js";
 import { composeDescriptor } from "../lib/agent-serving.js";
@@ -254,4 +257,89 @@ test("shared claim plan: tenant → claim; missing tenant fails closed when a se
     "空白 tenant 视为缺失",
   );
   assert.equal(sharedClaimPlan({ root: "/s", tenant: "", unit: "u" }, {}).mode, "off", "无服务：认领整体禁用（老行为）");
+});
+
+// S1（读面同形）：delta「舰队级共享盘声明在运行域同形可读」要求声明在**读面**
+// 透传、且读回与声明同形。detail 读面（GET /api/fleets/:id）带 workspace，但
+// 列表读面（GET /api/fleets）是逐字段拼行——整列漏掉，舰队声明在列表上静默
+// 消失。只看列表的宿主于是把「声明过的队」看成「没声明」。
+test("HTTP 列表读面：workspace 与声明同形（root 原样、members 不丢；未声明为 null）", async () => {
+  const db = createFleetDatabase({ file: path.join(ROOT, "list-face.db") });
+  db.createFleet({ id: "f_decl", name: "Declared", ownerEmail: "owner@local", workspace: { root: "/srv/disk", members: ["m1", "m2"] } });
+  db.createFleet({ id: "f_legacy", name: "Legacy", ownerEmail: "owner@local" });
+  setFleetDatabase(db);
+  const app = express();
+  app.use(express.json());
+  createFleetRoutes(app, { cellUserEmail: "owner@local" });
+  const server = app.listen(0, "127.0.0.1");
+  try {
+    await once(server, "listening");
+    const res = await fetch(`http://127.0.0.1:${server.address().port}/api/fleets`);
+    assert.equal(res.status, 200);
+    const byId = Object.fromEntries((await res.json()).fleets.map((f) => [f.id, f]));
+    assert.deepEqual(
+      byId.f_decl.workspace,
+      { root: "/srv/disk", members: ["m1", "m2"] },
+      "列表读面必须透传与声明同形的 workspace（root 原样、members 不丢）",
+    );
+    assert.equal(Object.hasOwn(byId.f_decl.workspace, "tenant"), false, "读面不得凭空补 tenant");
+    assert.equal(Object.hasOwn(byId.f_decl.workspace, "unit"), false, "读面不得凭空补 unit");
+    assert.equal(byId.f_legacy.workspace, null, "未声明的旧行必须是 null，不是 {}");
+  } finally {
+    await new Promise((r) => server.close(r));
+  }
+});
+
+// 判据：只有形状完整的声明才配开盘——也就是 `resolveSharedWorkspace` 自己写的
+// 那段契约（agent-serving.js「only a well-formed object with a non-empty string
+// root is a declaration, so the runner never materializes a disk nobody named」）。
+// 真实形状的坏声明：空白 root 曾被当成声明原样下发，而 compose.js 的
+// `if (root)` 只看真值——`"   "` 通过，dataDir 落成一块名为三个空格的盘。
+test("坏声明不得开盘：空白/非字符串 root 在舰队级与 agent 级都被丢弃", () => {
+  const badFleet = [{ root: "" }, { root: "   " }, { root: "\t\n" }, { root: 42 }, { root: null }, {}, "not-an-object", null];
+  for (const fleetWorkspace of badFleet) {
+    const d = composeDescriptor({
+      packId: "p",
+      version: 1,
+      manifest: { name: "pack", agents: [] },
+      agent: agent(null),
+      skillPaths: [],
+      fleetWorkspace,
+      fleetId: "f1",
+      fleetTenant: "o@x",
+    });
+    assert.equal(d.workspace, undefined, `坏声明 ${JSON.stringify(fleetWorkspace)} 不得开盘`);
+  }
+
+  for (const shared of [{ root: "" }, { root: "   " }, { root: 42 }, {}, null]) {
+    const d = composeDescriptor({
+      packId: "p",
+      version: 1,
+      manifest: { name: "pack", agents: [] },
+      agent: agent({ enabled: true, shared }),
+      skillPaths: [],
+    });
+    assert.equal(d.workspace?.shared, undefined, `agent 坏声明 ${JSON.stringify(shared)} 不得开盘`);
+  }
+
+  // 去空白不能把好盘判死：合法盘根夹空白照旧生效（写入面已经 trim，读面同判据）。
+  const kept = composeDescriptor({
+    packId: "p",
+    version: 1,
+    manifest: { name: "pack", agents: [] },
+    agent: agent(null),
+    skillPaths: [],
+    fleetWorkspace: { root: "  /srv/disk  " },
+    fleetId: "f1",
+    fleetTenant: "o@x",
+  });
+  assert.equal(kept.workspace.shared.root, "/srv/disk", "合法盘根去空白后照旧生效");
+  const agentKept = composeDescriptor({
+    packId: "p",
+    version: 1,
+    manifest: { name: "pack", agents: [] },
+    agent: agent({ enabled: true, shared: { root: " /srv/solo " } }),
+    skillPaths: [],
+  });
+  assert.equal(agentKept.workspace.shared.root, "/srv/solo", "agent 合法盘根去空白后照旧生效");
 });

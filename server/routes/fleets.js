@@ -4799,6 +4799,15 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
             defaultModel: fleet.defaultModel ?? null,
             effort: fleet.effort ?? null,
             contextBudget: fleet.contextBudget ?? null,
+            // Fleet-level shared disk (openspec:shared-agent-workspace「舰队级共享盘
+            // 声明在运行域同形可读」): the list is a read face too, so the
+            // declaration rides it verbatim — `root` as declared, `members` not
+            // dropped, and nothing invented (`tenant`/`unit` are composition-time
+            // derivations, not part of the declaration). Undeclared = `null`, so a
+            // host reading only the list can never mistake "no declaration" for
+            // "an empty one". Detail/getFleet already carried it; omitting it here
+            // made the declaration vanish on the surface most hosts read first.
+            workspace: fleet.workspace ?? null,
             // Spend projection mirrors owner/board (same source of truth).
             spend: db.spendProjection(fleet.id),
             // The pending-decision count the nav badge reads (add-fleet-decision-lane

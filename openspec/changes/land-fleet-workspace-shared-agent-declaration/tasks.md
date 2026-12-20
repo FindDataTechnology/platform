@@ -10,7 +10,7 @@
   > 不手抄：`openspec archive` 会把 delta 套进正本，手抄一遍会让归档再套一次、产出重复 requirement；且 `openspec/specs/` 不在本变更写域。留给归档轮执行 `openspec archive land-fleet-workspace-shared-agent-declaration --yes`。
 - [x] 1.3 让运行域发出的字段名与 delta 一致：`lib/agent-serving.js` 的组合记录以 `workspaceSource` 为契约名发出（原 `sharedSource` 留作同值兼容别名——现有断言读它、且那个测试文件不在本变更写域内），优先级判定抽成纯函数 `resolveSharedWorkspace()`，`enabled` 仍是唯一触发器。
 
-  验证：`node --test test/fleet-workspace-on-run-domain.test.mjs` → 9/9 pass（含 convergence 用例读 `workspace.sharedSource`、`workspaceSource` 契约名断言、tenant 派生与 `sharedClaimPlan` 认领计划用例）；纯函数探针 `node --input-type=module -e '...'` 四场景：fleet-only → `workspaceSource:"fleet"`、agent 覆盖 → `"agent"`、agent 单独 → `"agent"`、未声明 → `descriptor.workspace === undefined`（契约名与兼容别名同值）。
+  验证：`node --test test/fleet-workspace-on-run-domain.test.mjs` → **11/11 pass**（该文件当前状态，见 §6.4；本节早先记的 9/9 是当时的文件规模）。含 convergence 用例读 `workspace.sharedSource`、`workspaceSource` 契约名断言、tenant 派生、`sharedClaimPlan` 认领计划，外加 §6.2/§6.3 两条读面与形状判据用例。
 
 ## 2. 验收
 
@@ -53,4 +53,23 @@
 - [x] 5.4 受影响单文件复跑（逐文件单跑，未跑全量）：`test/fleet-workspace-on-run-domain.test.mjs` 30/30、`test/fleet-workspace-roundtrip.test.mjs` 4/4、`test/fleet-turn-shared-workspace.test.mjs` 12/12、`test/hosted-workspace.test.mjs` 10/10、`test/facet-fleet-from-cast.test.mjs` 46/46、`agent-runner/test/shared-claim-lifecycle.test.mjs` 0 pass / 1 skip（该文件自带的既有跳过）。合计 102 pass / 1 skip / 0 fail。`node tmp/verify-land-fleet-ws-probe.mjs` → 8/8 PASS；`node --test scripts/test-unit-shard-coverage.mjs` → 8/8（本轮只改既有文件，未动车道）；`node --check server/routes/fleets.js` → OK。
 - [x] 5.5 规格面复核：`openspec validate land-fleet-workspace-shared-agent-declaration --strict` → `Change 'land-fleet-workspace-shared-agent-declaration' is valid`（RC=0）；delta 仍 2 条 Requirement / 6 个 Scenario。
 - 2.2 仍 BLOCKED(needs-environment)：本机无真 runner、无声明盘根可 diff，只能验到「计算出的落点」（`test/...:1281` legacy-parity 用例已把 turn 路径与 runner 路径对齐到同一 `root`）。解除条件：一台装好依赖的真 runner / CI，在其上 diff 声明盘根与运行时实际 materialized dataDir。1.2 仍由归档轮执行。
+
+## 6. 实施轮执行记录（2026-12-20，基线 10b0604993 = origin/main）
+
+- [x] 6.1 基线事实先证后改（不动别人的分支）：本工作树 `HEAD == origin/main == 10b0604993`（`git rev-list --left-right --count HEAD...origin/main` → `0 0`）。远端车道分支 `origin/drive/land-fleet-workspace-shared-agent-declaration` 比本基线多 **68 个交付提交**（`git rev-list --left-right --count` → `125 68`），其 tip `aec603a864` 已含 §4/§5 描述的两处修复（`git show aec603a864:lib/agent-serving.js | grep -c rawFleetRoot` = 2；同 commit 测试文件 `grep -c 不得开盘` = 3）。
+  - **后果（须主理人裁决，本岗不合并）**：`main` 上的本 `tasks.md` §4.2/§5.2/§5.3 描述了 `:451-452`/`:484-486` 的 trim 与列表读面的 `workspace: fleet.workspace ?? null`，但**这些代码不在本基线的任何提交里**（`git show HEAD:lib/agent-serving.js | grep -c rawFleetRoot` = 0；`git show HEAD:server/routes/fleets.js | grep -c 'workspace: fleet.workspace'` = 0）。即：prose 在 main、代码只在车道分支 —— `git log --all -S rawFleetRoot -- lib/agent-serving.js` 只命中 `e7a0c1915d`（lane），`-S 不得开盘` 只命中 `c5f05de5e0`/`aec603a864`（lane）。本轮按**本基线**重落同样两处，取 lane 已证成的同一修法（同一字段、同一 trim 判据），不自行改基线。
+- [x] 6.2 修出第一条真实缺陷：列表读面丢声明。`server/routes/fleets.js:4810` 的 `GET /api/fleets` 逐字段拼行、无 `workspace`，舰队声明在列表读面静默消失（detail/`getFleet` 有、列表没有）——正撞 delta「读面透传 / 读回同形」。
+  - **红**：`node --test test/fleet-workspace-on-run-domain.test.mjs` → 9 pass / **2 fail**；`AssertionError [ERR_ASSERTION]`，`actual: undefined`，`expected: { root: '/srv/disk', members: [ 'm1', 'm2' ] }`（test:280）。
+  - **绿**：补 `server/routes/fleets.js:4810` `workspace: fleet.workspace ?? null`（同处注释：列表也是读面、`tenant`/`unit` 是组合期派生不得在此凭空补、未声明读回 `null`）。
+  - **变异证红**：把该行删掉复跑 → 同一断言再红（`列表读面必须透传与声明同形的 workspace（root 原样、members 不丢）`，10 pass / 1 fail）；`cmp` 逐字节还原，sha256 `31e65a7d…` 前后一致。
+- [x] 6.3 修出第二条真实缺陷：空白 root 开盘（criterion-must-fire-on-real-data）。`lib/agent-serving.js` 的 `resolveSharedWorkspace()` 自述「only a well-formed object with a non-empty string root is a declaration」，但舰队级只判 `typeof fleetRoot === "string" && fleetRoot`、agent 级只判 `&& agentShared.root`，都不 trim；而唯一开盘守卫 `agent-runner/compose.js:428-430` 是 `if (root)`——`{root:"   "}` 通过真值判断，`dataDir` 落一块名为三个空格的盘。agent 级 `serving.workspace.shared` **不经** `lib/pack-manifest.js::validateWorkspace`（`WORKSPACE_KEYS = ["enabled","quotaMb"]`，`shared` 是 unknown key），只由 `composeDescriptor` 兜底——所以这是运行时真实可达形状，不是构造出来的。
+  - 新增 `test/fleet-workspace-on-run-domain.test.mjs:298` 用例：舰队级 `{root:""}` / `{root:"   "}` / `{root:"\t\n"}` / `{root:42}` / `{root:null}` / `{}` / `"not-an-object"` / `null`，agent 级 `{root:""}` / `{root:"   "}` / `{root:42}` / `{}` / `null`，并钉住「合法盘根夹空白 trim 后照旧生效」。
+  - **红**：修前 → `AssertionError: 坏声明 {"root":"   "} 不得开盘`，actual `{ enabled: true, shared: { root: '   ', tenant: 'o@x', unit: 'f1' }, workspaceSource: 'fleet', sharedSource: 'fleet' }`（test:311）。
+  - **绿**：`lib/agent-serving.js:453-454`（`rawFleetRoot` → `trim()` → 空即无声明）、`:480`（agent 级同判据、`root: agentRoot`）后 11/11 pass；`node --check lib/agent-serving.js` OK。
+  - **变异证红**：把 `:454` 的 `.trim()` 退成裸字符串复跑 → 同一断言再红（`坏声明 {"root":"   "} 不得开盘`，10 pass / 1 fail）；`cmp` 逐字节还原，sha256 `919e1454…` 前后一致。
+- [x] 6.4 受影响单文件复跑（逐文件单跑，**未跑全量**）：`test/fleet-workspace-on-run-domain.test.mjs` 11/11、`test/fleet-workspace-roundtrip.test.mjs` 4/4、`test/fleet-turn-shared-workspace.test.mjs` 12/12、`test/hosted-workspace.test.mjs` 10/10、`test/facet-fleet-from-cast.test.mjs` 46/46、`agent-runner/test/shared-claim-lifecycle.test.mjs` 0 pass / 1 skip（该文件自带的既有跳过）。因 6.2 动了共享列表投影，加跑挂 `createFleetRoutes` 的邻居：`test/trial-residue-filter.test.mjs` 2/2、`test/fleets-room-decision-route.test.mjs` 3/3、`test/fleets-overview-coverage.test.mjs` 3/3、`test/fleet-promotion-running-state.test.mjs` 3/3、`test/acp-report-lands-rows.test.mjs` 5/5、`test/fleets-overview-owner-identity.test.mjs` 4/4、`test/fleet-service-write-allowlist.test.mjs` 7/7。合计 **107 pass / 1 skip / 0 fail**。
+- [x] 6.5 探针补两场并复跑：`tmp/verify-land-fleet-ws-probe.mjs` 新增 `S7`（真 express 路由 + 真 sqlite 文件 + 真 HTTP `GET /api/fleets`，断言列表读面同形、不凭空补 `tenant`/`unit`、未声明为 `null`）与 `S8`（坏声明形态两级都丢弃、合法盘根 trim 后照旧）。`node tmp/verify-land-fleet-ws-probe.mjs` → **10/10 PASS**（S1–S8 + B1；其中 S5/S6 仍与基线 `3a6976f` 逐字节相同 —— 证明 trim 对合法声明是空操作）。
+- [x] 6.6 规格面与车道面：`openspec validate land-fleet-workspace-shared-agent-declaration --strict` → `Change 'land-fleet-workspace-shared-agent-declaration' is valid`（RC=0）；delta `grep -c '^### Requirement:'` = 2、`'^#### Scenario:'` = 6。`node --test scripts/test-unit-shard-coverage.mjs` → 8/8（本轮只在既有测试文件内加用例，未新增文件、未动 `UNIT_DIRS`）。
+- 未勾：**1.2** 留给归档轮（`openspec/specs/` 不在本变更写域，手抄会让归档再套一次）；**2.2** 仍 BLOCKED(needs-environment)——本机无真 runner、无声明盘根可 diff，解除条件见 §2。
+
 

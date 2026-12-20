@@ -22,7 +22,9 @@ const Database = require("better-sqlite3");
 const REPO = path.resolve(new URL("..", import.meta.url).pathname);
 const BASE_SHA = "3a6976f0c75fcaad7d60c7d048d6b1d57e0e4749";
 
-const { createFleetDatabase } = await import(path.join(REPO, "server/routes/fleets-db.js"));
+const { createFleetDatabase, setFleetDatabase } = await import(path.join(REPO, "server/routes/fleets-db.js"));
+const { createFleetRoutes } = await import(path.join(REPO, "server/routes/fleets.js"));
+const express = (await import("express")).default;
 const { provisionFleetFromTemplate } = await import(path.join(REPO, "server/fleet-provisioner.js"));
 const { composeDescriptor } = await import(path.join(REPO, "lib/agent-serving.js"));
 const { materializeAgentHome, sharedClaimPlan, SHARED_CLAIM_MODE, workspaceChildEnv } = await import(path.join(REPO, "agent-runner/compose.js"));
@@ -241,6 +243,67 @@ await judgeAsync("B1 舰队声明（声明内无 tenant）不再被静默跳过�
   assert.equal(Object.hasOwn(envNoOwner, "FD_WORKSPACE_TENANT"), false, "refuse 时不得下发空 tenant 键");
   assert.equal(Object.hasOwn(envNoOwner, "FD_WORKSPACE_UNIT"), false, "refuse 时不得下发 unit 键");
   return { claimTenant: plan.tenant, envKey: envClaim.FD_WORKSPACE_TENANT, missingOwnerMode: planNoOwner.mode, keysWithheld: true };
+});
+
+// ── Scenario 7: 列表读面（GET /api/fleets）透传声明 ─────────────────────────
+// S1 读的是 getFleet（detail 读面）。delta 说的是「读面」——列表是另一个读面，
+// 且是宿主最先读的那个：此前列表逐字段拼行、整列丢掉 workspace，声明在列表上
+// 静默消失。这里走真 HTTP（真 express 路由 + 真 sqlite 文件），不打桩。
+await judgeAsync("S7 列表读面（真 HTTP GET /api/fleets）透传 workspace，未声明为 null", async () => {
+  const file = path.join(ROOT, "s7.db");
+  const db = createFleetDatabase({ file });
+  db.createFleet({ id: "f_decl", name: "Declared", ownerEmail: "owner@local", workspace: { root: "/srv/disk", members: ["m1", "m2"] } });
+  db.createFleet({ id: "f_legacy", name: "Legacy", ownerEmail: "owner@local" });
+  setFleetDatabase(db);
+  const app = express();
+  app.use(express.json());
+  createFleetRoutes(app, { cellUserEmail: "owner@local" });
+  const server = app.listen(0, "127.0.0.1");
+  try {
+    await new Promise((resolve) => server.once("listening", resolve));
+    const res = await fetch(`http://127.0.0.1:${server.address().port}/api/fleets`);
+    assert.equal(res.status, 200, `列表必须 200，实际 ${res.status}`);
+    const byId = Object.fromEntries((await res.json()).fleets.map((f) => [f.id, f]));
+    assert.deepEqual(
+      byId.f_decl.workspace,
+      { root: "/srv/disk", members: ["m1", "m2"] },
+      `列表读面必须与声明同形，实际 ${JSON.stringify(byId.f_decl.workspace)}`,
+    );
+    assert.equal(Object.hasOwn(byId.f_decl.workspace, "tenant"), false, "列表读面不得凭空补 tenant");
+    assert.equal(Object.hasOwn(byId.f_decl.workspace, "unit"), false, "列表读面不得凭空补 unit");
+    assert.equal(byId.f_legacy.workspace, null, `未声明行必须 null，实际 ${JSON.stringify(byId.f_legacy.workspace)}`);
+    return { declared: byId.f_decl.workspace, undeclared: byId.f_legacy.workspace };
+  } finally {
+    await new Promise((r) => server.close(r));
+  }
+});
+
+// ── Scenario 8: 坏声明不得开盘（形状判据） ─────────────────────────────────
+// `resolveSharedWorkspace` 自己写着「only a well-formed object with a non-empty
+// string root is a declaration」；而 compose.js 的开盘守卫只是 `if (root)`。
+// 于是 `{root:"   "}` 曾直接落一块名为三个空格的盘。这里喂真实形状的坏声明。
+judge("S8 坏声明不得开盘：空白/非字符串 root 两级都丢弃，合法盘根 trim 后照旧", () => {
+  const badFleet = [{ root: "" }, { root: "   " }, { root: "\t\n" }, { root: 42 }, { root: null }, {}, "not-an-object", null];
+  for (const fleetWorkspace of badFleet) {
+    const d = composeDescriptor({
+      packId: "p", version: 1, manifest: emptyManifest, agent: agentOf(null), skillPaths: [],
+      fleetWorkspace, fleetId: "f1", fleetTenant: "o@x",
+    });
+    assert.equal(d.workspace, undefined, `坏舰队声明 ${JSON.stringify(fleetWorkspace)} 不得开盘，实际 ${JSON.stringify(d.workspace)}`);
+  }
+  const badAgent = [{ root: "" }, { root: "   " }, { root: 42 }, {}, null];
+  for (const shared of badAgent) {
+    const d = composeDescriptor({
+      packId: "p", version: 1, manifest: emptyManifest, agent: agentOf({ enabled: true, shared }), skillPaths: [],
+    });
+    assert.equal(d.workspace?.shared, undefined, `坏 agent 声明 ${JSON.stringify(shared)} 不得开盘，实际 ${JSON.stringify(d.workspace?.shared)}`);
+  }
+  const kept = composeDescriptor({
+    packId: "p", version: 1, manifest: emptyManifest, agent: agentOf(null), skillPaths: [],
+    fleetWorkspace: { root: "  /srv/disk  " }, fleetId: "f1", fleetTenant: "o@x",
+  });
+  assert.equal(kept.workspace.shared.root, "/srv/disk", `合法盘根去空白后照旧生效，实际 ${JSON.stringify(kept.workspace?.shared?.root)}`);
+  return { rejected: badFleet.length + badAgent.length, trimmedRoot: kept.workspace.shared.root };
 });
 
 // ── Baseline module for the A/B (extracted from git, never edited) ──────────
