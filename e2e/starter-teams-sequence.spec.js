@@ -21,7 +21,7 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."
 const seed = JSON.parse(
   readFileSync(path.join(repoRoot, "docs/fleet-templates/service-desk-fleet.seed.json"), "utf8"),
 );
-const PACK_ID = "EMGW14N8voa1b36LSuTxxw"; // the STARTER_TEAMS[0] pack id (web/src/lib/packGuides.ts)
+const PACK_ID = "EMGW14N8voa1b36LSuTxxw"; // the service-desk (preferred) starter's pack id (web/src/lib/packGuides.ts)
 // The seed carries {{PLACEHOLDER}} ids for the casting step to substitute
 // (same benign fill the template unit tests use) — the raw file does not
 // clear the shared parser.
@@ -54,17 +54,18 @@ test.describe("official starter teams", () => {
 
     const section = page.getByTestId("help-starter-teams");
     await expect(section).toBeVisible();
-    // The sequence must stay complete and ordered: the preferred team first,
-    // then one entry per declared role, each carrying a one-line positioning.
-    // Pinning a literal count made this red the day `builder` was added
-    // (2026-11-21) without saying anything about what broke — so assert the
-    // SHAPE (roles present, preferred is first) and that every row has prose.
+    // The sequence must stay complete and ordered: the built-in steward team
+    // leads (add-facet-steward-team), then one entry per declared role, each
+    // carrying a one-line positioning. Pinning a literal count made this red
+    // the day `builder` was added (2026-11-21) without saying anything about
+    // what broke — so assert the SHAPE (roles present, steward first) and that
+    // every row has prose.
     const rows = section.locator("li");
     const roles = await rows.evaluateAll((els) =>
       els.map((el) => el.getAttribute("data-testid")?.replace("help-starter-", "")),
     );
-    expect(roles[0], "the preferred team leads the sequence").toBe("preferred");
-    for (const role of ["preferred", "builder", "secondary", "advanced"]) {
+    expect(roles[0], "the built-in steward team leads the sequence").toBe("steward");
+    for (const role of ["steward", "preferred", "builder", "secondary", "advanced"]) {
       expect(roles, `the ${role} role is represented`).toContain(role);
     }
     // Every row carries a positioning line (the <span> beside the name).
@@ -74,9 +75,11 @@ test.describe("official starter teams", () => {
       await expect(rows.nth(i).locator("span.min-w-0 > span.text-muted-foreground")).not.toBeEmpty();
     }
     const first = section.locator("li").first();
-    await expect(first).toHaveAttribute("data-testid", "help-starter-preferred");
-    await expect(first).toContainText("客服班组");
-    await expect(first).toContainText("三岗");
+    await expect(first).toHaveAttribute("data-testid", "help-starter-steward");
+    await expect(first).toContainText("主理人团队");
+    const preferred = section.locator('[data-testid="help-starter-preferred"]').first();
+    await expect(preferred).toContainText("客服班组");
+    await expect(preferred).toContainText("三岗");
 
     // No auto-install: the sequence rendered and the fleet count did not move.
     const fleetsAfter = ((await (await page.request.get("/api/fleets")).json()).fleets ?? []).length;
