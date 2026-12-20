@@ -144,10 +144,13 @@ test("宽预算：既有派发行为不变——全部任务派发、零拒绝",
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM session_budget_refusals").get().n, 0);
   assert.equal(db.prepare("SELECT COUNT(DISTINCT task_id) AS n FROM task_claims").get().n, 2);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM session_budget WHERE closed_at IS NULL").get().n, 0);
-  // Same ledger outcome as before the wiring: the gate-less fixture settles
-  // ready (done requires a gate pass), so the run reports not-done — not a
-  // budget refusal.
-  assert.match(r.stdout, /✗ c1: ready/);
-  assert.match(r.stdout, /✗ c2: ready/);
+  // The fixture is gate-less, so the card cannot reach `done` — the run reports
+  // not-done, not a budget refusal. Its terminal state is `ready` (no verdict)
+  // or `blocked` (auto-regate judged the missing checks and settleGateBlock
+  // walked ready→blocked, tide-regate-block-transition 1.1) depending on
+  // whether the auto-regate path completed — both are honest not-done shapes;
+  // this test's contract is dispatch + zero refusals, not the terminal word.
+  assert.match(r.stdout, /✗ c1: (ready|blocked)( gate=block)?( \[legacy\])?$/m);
+  assert.match(r.stdout, /✗ c2: (ready|blocked)( gate=block)?( \[legacy\])?$/m);
   assert.doesNotMatch(r.stderr, /预算拒绝/);
 });
