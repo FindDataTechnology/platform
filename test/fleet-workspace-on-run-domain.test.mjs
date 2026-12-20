@@ -447,3 +447,47 @@ test("HTTP 建队写入口：workspace 与 PATCH 同形（合法落库、坏声�
     await new Promise((r) => server.close(r));
   }
 });
+
+// ── 租约键（unit）：一块盘一个 unit，不是一个人一个 unit ─────────────────────
+// 认领键是 `/v1/tenants/<tenant>/claim/<unit>`。`tenant` 已归一到一处（见上）；
+// `unit` 仍会按 **agent 身份**分叉：agent 级声明没写 unit 时 `composeDescriptor`
+// 不发 unit，`agent-runner/compose.js` 退回 `descriptor.agentId || agentKey`。
+// 于是同一块盘上的两个人各持一把锁（各以为自己持锁的并发写面）：
+//   · 队友 A（只有舰队声明）      → unit = fleetId
+//   · 队友 B（同根 agent 级声明） → unit = agentId      ← 同一块盘，两个租约
+// `unit` 必须是**盘的函数**，不是人的函数：同一 root ⇒ 同一 unit；不同 root ⇒
+// 不同 unit（否则两支队的锁并成一把，互不相干的两块盘互相阻塞）。
+test("租约键（unit）：同一块盘只能有一个 unit，且 unit 不得由 agent 身份决定", async () => {
+  const diskOf = async (name, descriptor) => {
+    const spec = await materializeAgentHome({
+      homeRoot: path.join(ROOT, `home-${name}`),
+      agentKey: `key-${name}`,
+      entry: { metadata: descriptor },
+      skillContents: {},
+      mcpServers: [],
+    });
+    return spec.sharedWorkspace;
+  };
+  const compose = (agentDef, extra = {}) =>
+    composeDescriptor({ packId: "p", version: 1, manifest: { name: "pack", agents: [] }, agent: agentDef, skillPaths: [], ...extra });
+  const fleetArgs = { fleetWorkspace: { root: "/srv/shared" }, fleetId: "fleet_1", fleetTenant: "owner@example.com" };
+  const declared = (id, root) => ({ id, name: id, persona: "p", serving: { protocol: "a2a", workspace: { enabled: true, shared: { root, tenant: "owner@example.com" } } } });
+
+  // 队友 A：只有舰队声明。
+  const diskA = await diskOf("unit-a", compose(agent(null), fleetArgs));
+  // 队友 B：同一块盘、同一 owner，但自带 agent 级声明；部署者只写 root+tenant
+  // （`unit` 是内部租约键，声明面从没要求部署者填）。
+  const diskB = await diskOf("unit-b", compose(declared("writer", "/srv/shared"), fleetArgs));
+  assert.equal(diskB.root, diskA.root, "前提：两人写的是同一块盘");
+  assert.equal(diskB.tenant, diskA.tenant, "前提：同一租约命名空间");
+  assert.equal(diskB.unit, diskA.unit, "同一块盘只能有一个 unit——否则两人各自以为自己持锁");
+
+  // 两个独立 agent（无舰队）声明同一块盘：unit 也只能由盘决定。
+  const soloOne = await diskOf("unit-c", compose(declared("alpha", "/srv/team-disk")));
+  const soloTwo = await diskOf("unit-d", compose(declared("beta", "/srv/team-disk")));
+  assert.equal(soloTwo.unit, soloOne.unit, "同一块盘的两个 agent 必须认同一个 unit");
+
+  // 不同盘 → 不同 unit：把两支队的租约并成一把，会让互不相干的两块盘互相阻塞。
+  const otherDisk = await diskOf("unit-e", compose(declared("alpha", "/srv/other-disk")));
+  assert.notEqual(otherDisk.unit, soloOne.unit, "不同盘不得共用一个 unit");
+});

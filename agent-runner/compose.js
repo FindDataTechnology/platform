@@ -55,7 +55,7 @@ import { tierRequiredKnobs } from "../lib/pack-manifest.js";
 // (add-deployment-secrets: one definition, two enforcement points — the
 // descriptor arrives from the registry, so the runner never assumes it was
 // validated).
-import { SECRET_NAME_RE, maskSecretRef } from "../lib/agent-serving.js";
+import { SECRET_NAME_RE, maskSecretRef, deriveSharedWorkspaceUnit } from "../lib/agent-serving.js";
 import { computeRuntimeFingerprint } from "../lib/runtime-fingerprint.js";
 
 // ── Home ownership guard (fix-agent-serving-stability 3.1) ───────────────────
@@ -431,7 +431,12 @@ export async function materializeAgentHome({ homeRoot, agentKey, entry, skillCon
         // The shared root is owned by the workspace host; the runner does NOT
         // create per-member dirs under it — members share one directory.
         dataDir = root;
-        sharedWorkspace = { root, tenant, unit: String(descriptor.workspace.shared.unit || descriptor.agentId || agentKey) };
+        // The lease key names the DISK, so a descriptor that arrives without a
+        // unit (an older registry entry, a hand-written one) must fall back to
+        // the root — never to `descriptor.agentId`: that keyed two members of one
+        // team onto one directory under two leases, each believing it held the
+        // lock. Same single rule as lib/agent-serving.js.
+        sharedWorkspace = { root, tenant, unit: String(descriptor.workspace.shared.unit || deriveSharedWorkspaceUnit(root)) };
       } else {
         dataDir = path.join(home, "data");
         mkdirSync(dataDir, { recursive: true });
@@ -1010,7 +1015,10 @@ export async function materializePackHome({ homeRoot, packId: _packId, memberSpe
     sharedWorkspace = {
       root: dataDir,
       tenant: String(sw.tenant || ""),
-      unit: String(sw.unit || sharedMember.entry.metadata?.agentId || sharedMember.entry.metadata?.packId || ""),
+      // One pod, one disk, one lease key — derived from the disk (not from a
+      // member's agent id) so co-hosted members and the single-member path
+      // agree on the key the claim loop and the child both use.
+      unit: String(sw.unit || deriveSharedWorkspaceUnit(dataDir)),
     };
     if (quotas.length) dataQuotaMb = Math.max(...quotas);
   } else if (memberSpecs.some((s) => s.entry.metadata?.workspace?.enabled === true)) {

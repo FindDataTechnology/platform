@@ -26,7 +26,7 @@ const { createFleetDatabase, setFleetDatabase } = await import(path.join(REPO, "
 const { createFleetRoutes } = await import(path.join(REPO, "server/routes/fleets.js"));
 const express = (await import("express")).default;
 const { provisionFleetFromTemplate } = await import(path.join(REPO, "server/fleet-provisioner.js"));
-const { composeDescriptor } = await import(path.join(REPO, "lib/agent-serving.js"));
+const { composeDescriptor, deriveSharedWorkspaceUnit } = await import(path.join(REPO, "lib/agent-serving.js"));
 const { materializeAgentHome, sharedClaimPlan, SHARED_CLAIM_MODE, workspaceChildEnv } = await import(path.join(REPO, "agent-runner/compose.js"));
 
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), "verify-fleet-ws-"));
@@ -360,15 +360,24 @@ fs.writeFileSync(
 );
 const baseline = await import(pathToFileURL(path.join(BASE_DIR, "lib/agent-serving.js")).href);
 
-// ── Scenario 5: agent 单独声明照旧生效（A/B 对基线逐字节） ─────────────────
-judge("S5 agent 单独声明照旧生效（与基线 3a6976f 逐字节相同）", () => {
+// ── Scenario 5: agent 单独声明照旧生效（除租约键外与基线逐字节相同） ───────
+// 该场景问的是「盘还是那块盘、触发器还是 enabled、来源还是 agent」——这三样
+// 必须与基线一致。唯一的差集是 `shared.unit`：过去声明不写 unit 时这个键根本
+// 不存在，runner 于是拿 agent 身份当租约键（同一块盘上的人各持一把锁）；现在
+// 它由盘根派生。所以 A/B 改成「剔掉 unit 后逐字节相同 + unit 由盘根派生」。
+judge("S5 agent 单独声明照旧生效（除租约键外与基线 3a6976f 逐字节相同）", () => {
   const args = { packId: "p", version: 1, manifest: emptyManifest, agent: agentOf({ enabled: true, shared: { root: "/srv/agent", tenant: "t" } }), skillPaths: [], fleetId: "f1" };
   const now = composeDescriptor(args);
   const base = baseline.composeDescriptor(args);
-  assert.deepEqual(now, base, "无舰队声明时 descriptor 必须与基线完全一致");
-  assert.equal(now.workspace.shared.root, "/srv/agent");
+  const withoutUnit = { ...now, workspace: { ...now.workspace, shared: { ...now.workspace.shared, unit: undefined } } };
+  // deepEqual 对 undefined 键敏感，用 JSON 往返把该键彻底去掉再比。
+  const stripped = JSON.parse(JSON.stringify(withoutUnit));
+  assert.deepEqual(stripped, base, "除 shared.unit 外 descriptor 必须与基线完全一致");
+  assert.equal(now.workspace.shared.root, "/srv/agent", "盘仍是 agent 声明的那块");
+  assert.equal(now.workspace.shared.tenant, "t", "tenant 归一副作用之外的取值不变");
   assert.equal(now.workspace.workspaceSource, "agent", "workspaceSource 留痕（该字段基线 3a6976f 已有，非本变更新增）");
-  return { byteIdenticalToBaseline: true, workspaceSource: now.workspace.workspaceSource };
+  assert.equal(now.workspace.shared.unit, deriveSharedWorkspaceUnit("/srv/agent"), "租约键由盘根派生，不由 agent 身份决定");
+  return { identicalExceptUnit: true, workspaceSource: now.workspace.workspaceSource, unit: now.workspace.shared.unit };
 });
 
 // ── Scenario 6: 未声明不改变行为 ───────────────────────────────────────────
@@ -379,6 +388,42 @@ judge("S6 未声明不改变行为（descriptor 无 workspace 键）", () => {
   assert.deepEqual(now, base, "未声明时 descriptor 必须与基线逐字节一致");
   assert.equal(Object.hasOwn(now, "workspace"), false, "不得产生空的 workspace.shared");
   return { hasWorkspace: Object.hasOwn(now, "workspace"), byteIdenticalToBaseline: true };
+});
+
+// ── Scenario 10: 一块盘一个租约键（unit 由盘决定，不由 agent 身份决定） ──────
+// 认领键是 `/v1/tenants/<tenant>/claim/<unit>`。`unit` 过去会按 agent 身份分叉：
+// agent 级声明没写 unit 时 compose.js 退回 `descriptor.agentId || agentKey`，于是
+// 同一块盘上的两个人各持一把锁。这里走真实链路（composeDescriptor →
+// materializeAgentHome → sharedClaimPlan）比较认领键，不比对中间变量。
+await judgeAsync("S10 同一块盘一个 unit（agent 身份不得进入租约键）", async () => {
+  const diskOf = async (name, descriptor) => {
+    const spec = await materializeAgentHome({
+      homeRoot: path.join(ROOT, `s10-${name}`),
+      agentKey: `s10-key-${name}`,
+      entry: { metadata: descriptor },
+      skillContents: {},
+      mcpServers: [],
+    });
+    return spec.sharedWorkspace;
+  };
+  const compose = (agentDef, extra = {}) =>
+    composeDescriptor({ packId: "p", version: 1, manifest: emptyManifest, agent: agentDef, skillPaths: [], ...extra });
+  const fleetArgs = { fleetWorkspace: { root: "/srv/shared" }, fleetId: "fleet_1", fleetTenant: "owner@example.com" };
+  const declared = (id, root) => ({ id, name: id, persona: "p", serving: { protocol: "a2a", workspace: { enabled: true, shared: { root, tenant: "owner@example.com" } } } });
+
+  const diskA = await diskOf("fleet-only", compose(agentOf(null), fleetArgs));
+  const diskB = await diskOf("agent-same-root", compose(declared("writer", "/srv/shared"), fleetArgs));
+  assert.equal(diskA.root, diskB.root, "前提：同一块盘");
+  assert.equal(diskA.unit, diskB.unit, "同一块盘只能是同一个 unit（否则各以为自己持锁）");
+  assert.equal(sharedClaimPlan(diskB, { WORKSPACE_SERVICE_URL: "http://ws" }).unit, sharedClaimPlan(diskA, { WORKSPACE_SERVICE_URL: "http://ws" }).unit);
+
+  const soloOne = await diskOf("solo-a", compose(declared("alpha", "/srv/team-disk")));
+  const soloTwo = await diskOf("solo-b", compose(declared("beta", "/srv/team-disk")));
+  assert.equal(soloOne.unit, soloTwo.unit, "同一块盘的两个 agent 必须认同一个 unit");
+  assert.notEqual(soloOne.unit, "alpha", "unit 不得是 agent 身份");
+  const other = await diskOf("solo-other", compose(declared("alpha", "/srv/other-disk")));
+  assert.notEqual(other.unit, soloOne.unit, "不同盘不得共用一个 unit（否则两块盘互相阻塞）");
+  return { sharedDiskUnit: diskA.unit, soloUnit: soloOne.unit, otherDiskUnit: other.unit };
 });
 
 const failed = results.filter((r) => r.status !== "PASS");
