@@ -27,6 +27,10 @@ export const KNOWN_HARNESS_MODELS = Object.freeze({
   // tide 通道正名（tide-harness-doubao-cdp）：doubao-cdp = 桌面端 CDP 桥通道（与
   // doubao 同一账号/同一模型面）——进 KNOWN_HARNESSES 后 tasks.yaml/rolePrefs 可声明。
   "doubao-cdp": Object.freeze({ priority: Object.freeze(["DeepSeek V4.1 Flash", "豆包 2.1 Lite"]) }),
+  // tide-harness-three-lane-routing（2026-12-20）：三车道拆分——doubao-acp = 官方 ACP CLI
+  // （同豆包模型面）；claude-acp = Claude Code ACP（同 claude-code 模型面）。
+  "doubao-acp": Object.freeze({ priority: Object.freeze(["DeepSeek V4.1 Flash", "豆包 2.1 Lite"]) }),
+  "claude-acp": Object.freeze({ priority: Object.freeze(["fable", "opus", "sonnet", "haiku"]) }),
   dsh: Object.freeze({ priority: Object.freeze([]) }),
 });
 

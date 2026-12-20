@@ -84,7 +84,10 @@ export function dynamicDeadlineMsFor({
 } = {}) {
   const hard = Number(hardOverrideMs);
   if (Number.isFinite(hard) && hard > 0) return hard;
-  const envHardKey = (nm) => `TIDE_TURN_DEADLINE_MS_${String(nm ?? "").toUpperCase()}`;
+  // 2026-12-20：通道名带连字符（doubao-cdp）→ env 键必须把非字母数字折成 `_`
+  // （tide-launch.sh 写的是 TIDE_TURN_DEADLINE_MS_DOUBAO_CDP）；旧行为把 `-` 原样
+  // 带进 env 键，永远读不到。
+  const envHardKey = (nm) => `TIDE_TURN_DEADLINE_MS_${String(nm ?? "").toUpperCase().replace(/[^A-Z0-9]+/g, "_")}`;
   let envHard = Number(env?.[envHardKey(harness)]);
   // tide-harness-doubao-cdp：旧 env 名（TIDE_TURN_DEADLINE_MS_DOUBAO）改名后仍对
   // doubao-cdp 生效——tide-launch.sh 的 export 是泵启动时定的，改脚本不回溯已跑进程。

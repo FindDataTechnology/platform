@@ -5,66 +5,73 @@ import os from "node:os";
 import path from "node:path";
 import { tierHarnessForCard, turnDeadlineMsFor, cardTierInputOf, TURN_DEADLINE_MS } from "./lib/harness-tiering.mjs";
 
-test("declared claude small card wins (声明永远优先)", () => {
+// 三车道（2026-12-20 tide-harness-three-lane-routing）：
+//   declared → 规范化名（claude→claude-acp、doubao→doubao-cdp）
+//   大卡（acc>=3 ∨ files>=4）→ doubao-cdp（桌面 CDP 桥）
+//   其余 / 空卡 → doubao-acp（官方 ACP CLI）
+test("declared claude small card → claude-acp (声明永远优先，别名归一)", () => {
   assert.deepEqual(tierHarnessForCard({ acceptance: [{}], files: [{}], declared: "claude" }), {
-    harness: "claude", via: "declared",
+    harness: "claude-acp", via: "declared",
   });
 });
 
-test("declared doubao big card wins (声明永远优先)", () => {
+test("declared doubao big card → doubao-cdp (声明永远优先，别名归一)", () => {
   const acc = Array.from({ length: 5 }, (_, i) => ({ id: `a${i}` }));
   const files = Array.from({ length: 6 }, (_, i) => `f${i}.js`);
   assert.deepEqual(tierHarnessForCard({ acceptance: acc, files, declared: "doubao" }), {
-    harness: "doubao", via: "declared",
+    harness: "doubao-cdp", via: "declared",
   });
 });
 
-test("undeclared big card (acc=3) → claude tiered", () => {
+test("undeclared big card (acc=3) → doubao-cdp tiered", () => {
   const acc = [{ id: "a1" }, { id: "a2" }, { id: "a3" }];
   assert.deepEqual(tierHarnessForCard({ acceptance: acc, files: [], declared: null }), {
-    harness: "claude", via: "tiered",
+    harness: "doubao-cdp", via: "tiered",
   });
 });
 
-test("undeclared big card (files=4) → claude tiered", () => {
+test("undeclared big card (files=4) → doubao-cdp tiered", () => {
   const files = ["a.js", "b.js", "c.js", "d.js"];
   assert.deepEqual(tierHarnessForCard({ acceptance: [], files, declared: null }), {
-    harness: "claude", via: "tiered",
+    harness: "doubao-cdp", via: "tiered",
   });
 });
 
-test("undeclared small card (acc=2, files=3) → doubao tiered (负向对照)", () => {
+test("undeclared small card (acc=2, files=3) → doubao-acp tiered (负向对照)", () => {
   const acc = [{ id: "a1" }, { id: "a2" }];
   const files = ["a.js", "b.js", "c.js"];
   assert.deepEqual(tierHarnessForCard({ acceptance: acc, files, declared: null }), {
-    harness: "doubao", via: "tiered",
+    harness: "doubao-acp", via: "tiered",
   });
 });
 
-test("empty card → doubao tiered (兜底)", () => {
+test("empty card → doubao-acp tiered (兜底)", () => {
   assert.deepEqual(tierHarnessForCard({ acceptance: [], files: [], declared: null }), {
-    harness: "doubao", via: "tiered",
+    harness: "doubao-acp", via: "tiered",
   });
 });
 
 test("undeclared whitespace-only declared is treated as absent", () => {
   assert.deepEqual(tierHarnessForCard({ acceptance: [], files: [], declared: "  " }), {
-    harness: "doubao", via: "tiered",
+    harness: "doubao-acp", via: "tiered",
   });
 });
 // ── Requirement 2: 回合死线跟随卡生效 harness ────────────────────────────────
-test("claude card gets the 40-minute clock, doubao the 20-minute one", () => {
+test("claude-acp card gets the 40-minute clock, doubao lanes the 20-minute one", () => {
+  assert.equal(turnDeadlineMsFor("claude-acp", null), 40 * 60 * 1000);
   assert.equal(turnDeadlineMsFor("claude", null), 40 * 60 * 1000);
+  assert.equal(turnDeadlineMsFor("doubao-cdp", null), 20 * 60 * 1000);
+  assert.equal(turnDeadlineMsFor("doubao-acp", null), 20 * 60 * 1000);
   assert.equal(turnDeadlineMsFor("doubao", null), 20 * 60 * 1000);
 });
 
 test("explicit --turn-deadline-ms wins over the harness fallback", () => {
-  assert.equal(turnDeadlineMsFor("claude", "5000"), 5000);
+  assert.equal(turnDeadlineMsFor("claude-acp", "5000"), 5000);
 });
 
 test("an unusable explicit value falls back to the harness clock (负向对照)", () => {
   for (const bad of [null, undefined, "", 0, -1, Number.NaN, "abc"]) {
-    assert.equal(turnDeadlineMsFor("claude", bad), TURN_DEADLINE_MS.claude, `bad value: ${String(bad)}`);
+    assert.equal(turnDeadlineMsFor("claude-acp", bad), TURN_DEADLINE_MS["claude-acp"], `bad value: ${String(bad)}`);
   }
   // An unknown harness must not inherit claude's longer clock.
   assert.equal(turnDeadlineMsFor("some-new-harness", null), TURN_DEADLINE_MS.doubao);
@@ -77,12 +84,12 @@ test("deadline follows the tiered/decision harness, not the run-level one", () =
   const big = Array.from({ length: 5 }, (_, i) => ({ id: `a${i}` }));
   const files = Array.from({ length: 6 }, (_, i) => `f${i}.js`);
   const tiered = tierHarnessForCard({ acceptance: big, files, declared: null });
-  assert.equal(tiered.harness, "claude");
-  assert.equal(turnDeadlineMsFor(tiered.harness, null), 40 * 60 * 1000);
+  assert.equal(tiered.harness, "doubao-cdp");
+  assert.equal(turnDeadlineMsFor(tiered.harness, null), 20 * 60 * 1000);
 
-  const declared = tierHarnessForCard({ acceptance: big, files, declared: "doubao" });
-  assert.equal(declared.harness, "doubao");
-  assert.equal(turnDeadlineMsFor(declared.harness, null), 20 * 60 * 1000);
+  const declared = tierHarnessForCard({ acceptance: big, files, declared: "claude" });
+  assert.equal(declared.harness, "claude-acp");
+  assert.equal(turnDeadlineMsFor(declared.harness, null), 40 * 60 * 1000);
 });
 
 // ── Requirement 3: drive 逐卡 tier 日志 ──────────────────────────────────────
@@ -108,7 +115,7 @@ test("cardTierLinesOf names each card's harness and its source (declared|tiered)
     "        command: node --test x",
     '  - id: "2.1"',
     "    kind: implement",
-    "    harness: doubao",
+    "    harness: claude",
     "    files:",
     "      - e.mjs",
     "    acceptance:",
@@ -119,10 +126,10 @@ test("cardTierLinesOf names each card's harness and its source (declared|tiered)
 
   const lines = cardTierLinesOf("demo-change", { repo });
   assert.equal(lines.length, 2, lines.join("\n"));
-  // undeclared, 4 whitelist files → tiered claude
-  assert.match(lines[0], /card=1\.1 acc=1 files=4 harness=claude\(tiered\)/);
-  // declared wins regardless of size
-  assert.match(lines[1], /card=2\.1 acc=1 files=1 harness=doubao\(declared\)/);
+  // undeclared, 4 whitelist files → tiered doubao-cdp
+  assert.match(lines[0], /card=1\.1 acc=1 files=4 harness=doubao-cdp\(tiered\)/);
+  // declared wins regardless of size（claude 别名归一 claude-acp）
+  assert.match(lines[1], /card=2\.1 acc=1 files=1 harness=claude-acp\(declared\)/);
 });
 
 test("cardTierLinesOf returns [] for a change with no plan or an unreadable plan", async () => {
@@ -148,11 +155,11 @@ test("cardTierInputOf reads acceptance off a real card (dispatch's actual input)
   assert.equal(input.acceptance.length, 3);
   assert.deepEqual(input.files, ["a.mjs"]);
   const tiered = tierHarnessForCard(input);
-  assert.deepEqual(tiered, { harness: "claude", via: "tiered" });
-  assert.equal(turnDeadlineMsFor(tiered.harness, null), 40 * 60 * 1000);
+  assert.deepEqual(tiered, { harness: "doubao-cdp", via: "tiered" });
+  assert.equal(turnDeadlineMsFor(tiered.harness, null), 20 * 60 * 1000);
 });
 
-test("cardTierInputOf keeps a declared harness on a real card", async () => {
+test("cardTierInputOf keeps a declared harness on a real card (别名归一)", async () => {
   const { buildTideTaskCard } = await import("../server/tide-task-card.js");
   const card = buildTideTaskCard({
     taskId: "tier-probe-declared", prompt: "p", waveId: "w", changeId: "c",
@@ -164,6 +171,6 @@ test("cardTierInputOf keeps a declared harness on a real card", async () => {
   card.source.tide.harness = "doubao";
   const input = cardTierInputOf({ card });
   const tiered = tierHarnessForCard(input);
-  assert.deepEqual(tiered, { harness: "doubao", via: "declared" });
+  assert.deepEqual(tiered, { harness: "doubao-cdp", via: "declared" });
   assert.equal(turnDeadlineMsFor(tiered.harness, null), 20 * 60 * 1000);
 });

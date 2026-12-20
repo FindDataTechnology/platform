@@ -20,7 +20,7 @@ test("tiering result feeds facetChatArgs as a string (never [object Object])", (
   assert.ok(!String(args.join(" ")).includes("[object Object]"));
 });
 
-test("a declared card harness wins and still travels as a string", () => {
+test("a declared card harness wins and still travels as a string (别名归一 claude-acp)", () => {
   const t = tierHarnessForCard({ acceptance: [], files: [], declared: "claude" });
-  assert.deepEqual(t, { harness: "claude", via: "declared" });
+  assert.deepEqual(t, { harness: "claude-acp", via: "declared" });
 });

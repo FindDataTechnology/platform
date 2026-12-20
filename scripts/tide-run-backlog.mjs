@@ -110,8 +110,8 @@ import {
 } from "../server/tide-task-plan.js";
 import { isEntrypoint } from "./lib/entrypoint.mjs";
 import { collectorGatePlan, runCollectorGates } from "./lib/collector-gates.mjs";
-import { cardTierInputOf } from "./lib/harness-tiering.mjs";
-import { canonicalHarnessName, facetHarnessName } from "../lib/harness-alias.js";
+import { cardTierInputOf, tieredHarnessBySize } from "./lib/harness-tiering.mjs";
+import { canonicalHarnessName, facetHarnessName, legacyHarnessNames } from "../lib/harness-alias.js";
 import { dynamicDeadlineMsFor } from "./lib/dynamic-deadline.mjs";
 import { rolePreferenceFor, ROLE_PACK_REF } from "./lib/role-preference.mjs";
 // agent（pack 岗位）级 harness 层（add-agent-harness-layer D1）：纯决策，IO 由本
@@ -3409,7 +3409,8 @@ export function harness429CooldownMs(harness, now = Date.now()) {
   if (!harness) return 0;
   try {
     const st = JSON.parse(readFileSync(HARNESS_429_FILE, "utf8"));
-    const until = Number(st?.[harness]?.until ?? 0);
+    let until = Number(st?.[harness]?.until ?? 0);
+    for (const legacy of legacyHarnessNames(harness)) until = Math.max(until, Number(st?.[legacy]?.until ?? 0));
     return until > now ? until - now : 0;
   } catch { return 0; }
 }
@@ -3430,7 +3431,7 @@ export function applyHarness429Fallback(resolved, harnessCfg, now = Date.now()) 
   if (!cur) return resolved;
   const cdLeft = harness429CooldownMs(cur, now);
   if (cdLeft <= 0) return resolved;
-  const ladderNames = Array.isArray(harnessCfg?.priority) ? harnessCfg.priority : [];
+  const ladderNames = Array.isArray(harnessCfg?.priority) ? harnessCfg.priority.map(canonicalHarnessName) : [];
   const alt = ladderNames.find((h) => typeof h === "string" && h && h !== cur && harness429CooldownMs(h, now) === 0);
   if (!alt) return resolved;
   return { ...resolved, harness: alt, rateLimitFallbackFrom: cur, rateLimitCooldownLeftMs: cdLeft };
@@ -3499,7 +3500,10 @@ export function resolveCardHarness(task, {
   // tide-harness-doubao-cdp（2026-12-20 正名）：tide 通道名 = `<产品>-<接入面>`；
   // 旧名 `doubao` 归一为 `doubao-cdp`——声明/agent/岗位偏好/阶梯同一张脸，一个通道
   // 只落一个桶（限额/429 冷却/健康读数/记账都按归一后的名字分桶）。
-  const declared = canonicalHarnessName(cardTierInputOf(task).declared);
+  const tierInput = cardTierInputOf(task);
+  const declared = canonicalHarnessName(tierInput.declared);
+  // 体量分层（2026-12-20 用户裁决：大卡→doubao-cdp，小卡→doubao-acp；claude-acp 兜底）。
+  const tiered = tieredHarnessBySize(tierInput);
   const rolePrefRaw = rolePreferenceFor({
     role: tide.role ?? role ?? null,
     declaredHarness: declared,
@@ -3522,11 +3526,12 @@ export function resolveCardHarness(task, {
   // 与 rolePref 共用同一份 ladder（其名字也应是阶梯成员）。
   const agentDeclC = agentDecl?.harness ? { ...agentDecl, harness: canonicalHarnessName(agentDecl.harness) } : agentDecl;
   const agentLayer = resolveAgentHarness({ card: { harness: declared }, agent: agentDeclC });
-  // 最终链：声明 > agent > 岗位偏好 > 阶梯主力。体量（tiered）不再决定 harness，
-  // 只由 dynamicDeadlineMsFor 决定死线——这里不把 tiered 传进 harness 决策。
+  // 最终链：声明 > agent > 体量分层 > 岗位偏好 > 阶梯主力（2026-12-20 三车道：
+  // 大卡→doubao-cdp、小卡→doubao-acp，claude-acp=阶梯终点兜底）。
   const chain = decideCardHarness({
     declared,
     agent: agentLayer.via === "agent" ? agentLayer.harness : null,
+    tiered,
     rolePref,
     ladder,
   });
@@ -5105,7 +5110,7 @@ function facetChatRunner() {
       // (586-line frontend = 20min+ measured, 7 cards hit turn_timeout in 40
       // minutes on the claude overflow lane). Default doubles for claude unless
       // the operator pins --turn-deadline-ms explicitly.
-      const DEFAULT_TURN_MS = { claude: 40 * 60 * 1000, doubao: 20 * 60 * 1000, "doubao-cdp": 20 * 60 * 1000 };
+      const DEFAULT_TURN_MS = { claude: 40 * 60 * 1000, "claude-acp": 40 * 60 * 1000, doubao: 20 * 60 * 1000, "doubao-cdp": 20 * 60 * 1000, "doubao-acp": 20 * 60 * 1000 };
       const turnDeadlineMs = (() => {
         const fallback = DEFAULT_TURN_MS[taskHarness.harness] ?? 20 * 60 * 1000;
         const n = Number(arg("turn-deadline-ms", String(fallback)));
@@ -5129,7 +5134,7 @@ function facetChatRunner() {
       {
         const rawBridge = process.env.TIDE_DOUBAO_CDP_BRIDGE;
         const bridgePath = rawBridge === "0" ? "" : (rawBridge || path.join(REPO_ROOT, "scripts", "acp-cdp-bridge.mjs"));
-        if (facetHarnessName(taskHarness.harness) === "doubao" && bridgePath && existsSync(bridgePath)) env.FACET_ACP_BIN = bridgePath;
+        if (taskHarness.harness === "doubao-cdp" && bridgePath && existsSync(bridgePath)) env.FACET_ACP_BIN = bridgePath;
       }
       // ── steward 回合产出探针（tide-steward-agent-execution 1.1 ①）───────────
       // F16：steward 回合零产出（无提交、无 notes、无文件），卡留 queued 直到

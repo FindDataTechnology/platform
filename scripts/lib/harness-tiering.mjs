@@ -1,20 +1,29 @@
+import { canonicalHarnessName } from "../../lib/harness-alias.js";
+
 /**
- * tierHarnessForCard — pure harness-tiering selector (add-harness-tiering D1).
+ * tierHarnessForCard — pure harness-tiering selector (add-harness-tiering D1；
+ * 2026-12-20 tide-harness-three-lane-routing 改去向：大卡 → doubao-cdp（桌面 CDP 桥，
+ * 无 429）；小卡 → doubao-acp（官方 ACP CLI）；claude-acp 是换人阶梯终点兜底）。
  *
- * declared wins unconditionally; otherwise a card is "big" when
- * acceptance.length >= 3 or files.length >= 4 → claude (40min deadline, no
- * hourly cap); small → doubao (20min, ≤30/h).
+ * declared wins unconditionally；否则 a card is "big" when
+ * acceptance.length >= 3 or files.length >= 4（与 dynamic-deadline.sizeOf 同判据）。
  *
  * No IO, no process state — zero-side-effect for node --test coverage.
  */
-export function tierHarnessForCard({ acceptance, files, declared }) {
-  if (typeof declared === "string" && declared.trim()) {
-    return { harness: declared.trim(), via: "declared" };
-  }
+export const SIZE_TIER_HARNESS = Object.freeze({ big: "doubao-cdp", small: "doubao-acp" });
+
+/** 体量 → 车道（纯函数；declared 不在此判）。 */
+export function tieredHarnessBySize({ acceptance, files } = {}) {
   const acc = Array.isArray(acceptance) ? acceptance.length : 0;
   const f = Array.isArray(files) ? files.length : 0;
-  if (acc >= 3 || f >= 4) return { harness: "claude", via: "tiered" };
-  return { harness: "doubao", via: "tiered" };
+  return { harness: acc >= 3 || f >= 4 ? SIZE_TIER_HARNESS.big : SIZE_TIER_HARNESS.small, via: "tiered" };
+}
+
+export function tierHarnessForCard({ acceptance, files, declared }) {
+  if (typeof declared === "string" && declared.trim()) {
+    return { harness: canonicalHarnessName(declared.trim()), via: "declared" };
+  }
+  return tieredHarnessBySize({ acceptance, files });
 }
 
 /**
@@ -24,7 +33,7 @@ export function tierHarnessForCard({ acceptance, files, declared }) {
  * CARD-level one, so a tiered claude card died on doubao's 20min clock (spec
  * Requirement「预算归因与回合死线跟随卡生效 harness」).
  */
-export const TURN_DEADLINE_MS = { claude: 40 * 60 * 1000, doubao: 20 * 60 * 1000 };
+export const TURN_DEADLINE_MS = { claude: 40 * 60 * 1000, "claude-acp": 40 * 60 * 1000, doubao: 20 * 60 * 1000, "doubao-cdp": 20 * 60 * 1000, "doubao-acp": 20 * 60 * 1000 };
 const DEFAULT_TURN_MS = TURN_DEADLINE_MS.doubao;
 
 /**

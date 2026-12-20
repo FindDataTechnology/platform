@@ -68,9 +68,9 @@ const bigCard = () => cardTask({ acceptance: [{ id: "a" }, { id: "b" }, { id: "c
 const convEvents = (n) => Array.from({ length: n }, () => ({ kind: CONVERGENCE_EVENT, detail: { reason: NO_DELIVERABLE_REASON } }));
 const eventsReader = (events) => (taskId) => (taskId === "bl-x--1.1" ? events : []);
 
-test("接线: 卡未声明 + agent 声明 claude 压过档位兜底 → claude(agent)", () => {
+test("接线: 卡未声明 + agent 声明 claude 压过档位兜底 → claude-acp(agent)（别名归一）", () => {
   const got = resolveCardHarness(cardTask(), { agentDecl: { harness: "claude" } });
-  assert.deepEqual({ harness: got.harness, via: got.via }, { harness: "claude", via: "agent" });
+  assert.deepEqual({ harness: got.harness, via: got.via }, { harness: "claude-acp", via: "agent" });
 });
 
 test("接线: 卡声明保持零变化（agent 声明不覆盖卡）→ doubao(declared)", () => {
@@ -83,17 +83,19 @@ test("接线: agent 声明按 D1 顺序压过大卡 claude 保护（agent > tier
   assert.deepEqual({ harness: got.harness, via: got.via }, { harness: "doubao-cdp", via: "agent" });
 });
 
-test("接线: 无 agentDecl → 零依据走阶梯主力 doubao(ladder)", () => {
+test("接线: 无 agentDecl → 空卡小卡走体量分层 doubao-acp(tiered)（三车道）", () => {
   const got = resolveCardHarness(cardTask(), {});
-  assert.deepEqual({ harness: got.harness, via: got.via }, { harness: "doubao-cdp", via: "ladder" });
+  assert.deepEqual({ harness: got.harness, via: got.via }, { harness: "doubao-acp", via: "tiered" });
 });
 
-test("接线: 空转换人压过 agent 层（事实 > 声明）", () => {
+test("接线: 空转换人压过 agent 层（事实 > 声明）：agent doubao→base doubao-cdp，换到阶梯下一家 doubao-acp", () => {
   const got = resolveCardHarness(cardTask(), {
     agentDecl: { harness: "doubao" },
     listEvents: eventsReader(convEvents(DEFAULT_ESCALATION_THRESHOLD)),
   });
-  assert.deepEqual({ harness: got.harness, via: got.via }, { harness: "claude", via: ESCALATE_VIA });
+  assert.deepEqual({ harness: got.harness, via: got.via }, { harness: "doubao-acp", via: ESCALATE_VIA });
+  assert.equal(got.escalation.event.detail.from, "doubao-cdp");
+  assert.equal(got.escalation.event.detail.to, "doubao-acp");
 });
 
 // ── 3. pack manifest 校验 ────────────────────────────────────────────────────

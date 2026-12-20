@@ -111,22 +111,22 @@ test("idle_round_churn + convergence 混合读面共存", () => {
   assert.ok(reasons.includes("idle_round_churn"));
 });
 
-test("escalationFor: base=doubao-cdp + idle 事件 → escalation 指向 claude", () => {
+test("escalationFor: base=doubao-cdp + idle 事件 → escalation 指向阶梯下一家 doubao-acp", () => {
   const events = [idleChurnEvent("t-churn")];
   const result = escalationFor({ taskId: "t-churn", events, baseHarness: "doubao-cdp", threshold: 1 });
   assert.ok(result, "应触发换人");
   assert.equal(result.event.detail.from, "doubao-cdp");
-  assert.equal(result.event.detail.to, "claude");
+  assert.equal(result.event.detail.to, "doubao-acp");
   assert.equal(result.event.detail.reason, "idle_round_churn");
 });
 
-test("escalationFor: base=claude + idle 事件 → null（已claude无可换）", () => {
+test("escalationFor: base=claude-acp + idle 事件 → null（阶梯终点兜底，无可换）", () => {
   const events = [idleChurnEvent("t-churn")];
-  const result = escalationFor({ taskId: "t-churn", events, baseHarness: "claude", threshold: 1 });
-  assert.equal(result, null, "claude 上无换人空间——但 reasons 已读出 idle_round_churn 供 ladderExhausted 判定");
+  const result = escalationFor({ taskId: "t-churn", events, baseHarness: "claude-acp", threshold: 1 });
+  assert.equal(result, null, "claude-acp 是阶梯终点——但 reasons 已读出 idle_round_churn 供 ladderExhausted 判定");
 });
 
-test("escalationFor: base=claude + idle 事件 → convergenceReasonsOf 仍读出 no-deliverable", () => {
+test("escalationFor: base=claude-acp + idle 事件 → convergenceReasonsOf 仍读出 no-deliverable", () => {
   const events = [idleChurnEvent("t-churn")];
   const reasons = convergenceReasonsOf(events);
   // ladderExhausted 判据（tide-run-backlog:3209）用 shouldEscalateHarness(convergenceReasonsOf(events))
