@@ -79,6 +79,15 @@ export function normalizeFleetWorkspace(value) {
   const root = typeof value.root === "string" ? value.root.trim() : "";
   if (!root) return undefined;
   if (root.length > FLEET_WORKSPACE_ROOT_MAX) return undefined;
+  // `members` is an ALLOW-LIST: the turn path reads `[]` as "no allow-list —
+  // every member shares". A non-array value is therefore not "absent": a
+  // deployer who typed `members:"m1"` meant to restrict the disk to m1, and
+  // coercing it to `[]` would fail-OPEN the restricted disk to the whole team
+  // while the caller got a 201. Refuse the bad shape instead of guessing a
+  // more permissive meaning. `undefined` / `null` still mean "no allow-list"
+  // (byte-identical to before); within an array, bad elements are filtered
+  // (the long-standing contract scripts/test-facet-fleets.mjs pins).
+  if (value.members !== undefined && value.members !== null && !Array.isArray(value.members)) return undefined;
   const members = Array.isArray(value.members)
     ? value.members.filter((m) => typeof m === "string" && m.trim()).map((m) => m.trim())
     : [];

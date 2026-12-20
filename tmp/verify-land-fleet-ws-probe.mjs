@@ -794,6 +794,55 @@ await judgeAsync("S17 超限声明必须拒收（不是截断）：真 HTTP 建�
   }
 });
 
+// ── Scenario 18: non-array `members` must be REFUSED, not coerced to [] ──────
+// `members` is an allow-list; the turn path reads [] as "no allow-list — every
+// member shares". `members:"m1"` means "restrict to m1"; coercing it to [] fail-
+// OPENS the restricted disk to the whole team while the caller gets a 201.
+await judgeAsync("S18 非数组 members 必须拒收：不得把受限盘 fail-open 成全员共享", async () => {
+  const { normalizeFleetWorkspace } = await import(path.join(REPO, "server/fleet-template.js"));
+  for (const members of ["m1", { m1: true }, 42, ""]) {
+    assert.equal(
+      normalizeFleetWorkspace({ root: "/srv/restricted", members }),
+      undefined,
+      `members=${JSON.stringify(members)} 不得被压成 []（= 全员共享）`,
+    );
+  }
+  assert.deepEqual(normalizeFleetWorkspace({ root: "/srv/open" }), { root: "/srv/open", members: [] });
+  assert.deepEqual(normalizeFleetWorkspace({ root: "/srv/open", members: null }), { root: "/srv/open", members: [] });
+
+  const file = path.join(ROOT, "s18.db");
+  const db = createFleetDatabase({ file });
+  setFleetDatabase(db);
+  const app = express();
+  app.use(express.json());
+  createFleetRoutes(app, { cellUserEmail: "owner@local" });
+  const server = app.listen(0, "127.0.0.1");
+  try {
+    await new Promise((resolve) => server.once("listening", resolve));
+    const base = `http://127.0.0.1:${server.address().port}/api/fleets`;
+    const bad = await fetch(base, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "Restricted", workspace: { root: "/srv/restricted", members: "m1" } }),
+    });
+    assert.equal(bad.status, 400, `非数组 members 建队必须 400，实际 ${bad.status}`);
+    const landed = db.listFleets({ ownerEmail: "owner@local" }).filter((f) => f.name === "Restricted");
+    assert.equal(landed.length, 0, `被拒的声明不得落库（否则受限盘向全员开放），实际 ${JSON.stringify(landed.map((f) => f.workspace))}`);
+
+    const ok = await fetch(base, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "Open", workspace: { root: "/srv/open", members: null } }),
+    });
+    assert.equal(ok.status, 201, `members:null 仍表示无白名单，照旧可建队，实际 ${ok.status}`);
+    assert.deepEqual((await ok.json()).fleet.workspace, { root: "/srv/open", members: [] });
+
+    return { refusedShapes: 4, postStatus: bad.status, landed: landed.length, nullMembersStatus: ok.status };
+  } finally {
+    await new Promise((r) => server.close(r));
+  }
+});
+
 const failed = results.filter((r) => r.status !== "PASS");
 console.log(`\n── summary: ${results.length - failed.length}/${results.length} PASS, ${failed.length} FAIL`);
 if (failed.length) console.log(`FAILED: ${failed.map((f) => f.id).join(" | ")}`);

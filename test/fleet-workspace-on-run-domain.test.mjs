@@ -522,6 +522,50 @@ test("HTTP 建队写入口：workspace 与 PATCH 同形（合法落库、坏声�
   }
 });
 
+// 非数组的 members 不得静默变成「空名单 = 全员共享」。`members` 是允许名单：
+// `resolveTurnFleetWorkspace` 把 `[]` 读成「没有白名单，所有人都能认领这块盘」。
+// 一份写了 `members:"m1"` 的声明意图是「只给 m1」，若归一把它压成 `[]`，结果是
+// 把一个受限盘向全队**fail-open**放开，而且调用者拿到 201 以为限制生效了。
+// 这与 §16「超限拒不截断」同源：声明形状不对时拒收，不得替部署者猜一个更宽松的
+// 语义。注意：数组里的坏元素过滤是 §13 钉住的既有契约，本用例只判非数组形状。
+test("非数组 members 必须拒收：不得把受限盘 fail-open 成全员共享", async () => {
+  for (const members of ["m1", { m1: true }, 42, ""]) {
+    assert.equal(
+      normalizeFleetWorkspace({ root: "/srv/restricted", members }),
+      undefined,
+      `members=${JSON.stringify(members)} 不得被压成 []（= 全员共享）`,
+    );
+  }
+  // 未声明 members 与显式 null 仍表示「没有白名单」——既有契约不变。
+  assert.deepEqual(normalizeFleetWorkspace({ root: "/srv/open" }), { root: "/srv/open", members: [] });
+  assert.deepEqual(normalizeFleetWorkspace({ root: "/srv/open", members: null }), { root: "/srv/open", members: [] });
+
+  // 真 HTTP 建队写入口：非数组 members 必须 400 且零落库，不能 fail-open 落库。
+  const db = createFleetDatabase({ file: path.join(ROOT, "members-shape-face.db") });
+  setFleetDatabase(db);
+  const app = express();
+  app.use(express.json());
+  createFleetRoutes(app, { cellUserEmail: "owner@local" });
+  const server = app.listen(0, "127.0.0.1");
+  try {
+    await once(server, "listening");
+    const base = `http://127.0.0.1:${server.address().port}/api/fleets`;
+    const bad = await fetch(base, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "Restricted", workspace: { root: "/srv/restricted", members: "m1" } }),
+    });
+    assert.equal(bad.status, 400, "非数组 members 建队必须 400，不得 fail-open 落库");
+    assert.equal(
+      db.listFleets({ ownerEmail: "owner@local" }).filter((f) => f.name === "Restricted").length,
+      0,
+      "被拒的声明不得留下把受限盘向全员开放的舰队行",
+    );
+  } finally {
+    await new Promise((r) => server.close(r));
+  }
+});
+
 // detail 读面（GET /api/fleets/:id）是宿主点开一支舰队时的真相来源。列表
 // 读面已有同形断言（上文），但建队只用 POST 响应体 + db.getFleet 断言过——
 // 没有一条走真实 HTTP detail 读面把声明读回来。若有人把 detail 的投影改成
