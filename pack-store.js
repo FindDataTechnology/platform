@@ -549,9 +549,14 @@ export async function installPack({
   if (benchItem) report.bench = benchItem;
 
   // Provenance (add-offline-pack-supply): the record AND the returned report
-  // carry where the pack came from — market or an offline bundle. Default
-  // keeps every existing caller's behaviour identical.
-  const provenance = source === "bundle" ? "bundle" : "market";
+  // carry where the pack came from — market, an offline bundle, or the image
+  // (`builtin`: the bundle ships the pack, see server/builtin-fleet-pack-bootstrap.js).
+  // The image case has to survive this clamp: `builtin` is what the boot seam
+  // writes and what it later uses to decide the row is its own to refresh — a
+  // clamp to "market" would make the pack's own install look like a stranger's
+  // and freeze its manifest after the first boot. Matches db.js's own
+  // normalisation (bundle|builtin|market). Default keeps every other caller.
+  const provenance = source === "bundle" || source === "builtin" ? source : "market";
   report.source = provenance;
   // Connector binding gate (add-connector-bindings D7): a pack that declares
   // external systems is resolved at install time, per identity. Missing

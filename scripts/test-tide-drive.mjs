@@ -2,6 +2,7 @@
 // 对拍 planRound 的每条 skip/launch 规则，正负例各一。
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 const { planRound } = await import("./tide-drive.mjs");
 
 test("已归档 change 绝不出现在计划里（正例：bel 形态）", () => {
@@ -595,6 +596,7 @@ test("mixed-rank 接线：main() 主轮开 inline 腿、plan-gap 救援仍压过
   assert.match(src, /const inlineRework = !reworkMode && !stewardMode && !firstDispatchMode/, "主轮（非 --rework/--steward/--first-dispatch）必须开 inline 腿");
   assert.match(src, /planRound\(\{ changes, rework: reworkMode, inlineRework,/, "inline 腿必须真接进 planRound");
   assert.match(src, /sliceRound\(\{ ranked: filtered, limit, free \}\)/, "截断必须走 sliceRound（判据与 launch 同一条路径）");
+  assert.match(src, /if \(dispatchStrategy\.publishesPlan && !dryRun\)/, "dry-run 不应写 pull-plan（测试不得污染生产计划文件）");
   assert.match(src, /'ready','queued','offered','blocked'/, "主轮台账清单要能看见只有 blocked 行的 change");
   // plan-gap 救援压过 rework：声明了却没台账行的卡不修永远 admit 不过。
   const { launch } = planRound({
@@ -616,4 +618,49 @@ test("latestGateEvent: requeue 之后的旧 gate 不再算数（负例：无 req
   // gate AFTER requeue (fresh judgement) → returned
   const gate2 = { kind: "task.gate", detail: { verdict: "pass", missing: [], checks: [] } };
   assert.deepEqual(latestGateEvent([gate, requeue, gate2])?.missing, []);
+});
+
+// ── 2026-12-20: deferred pull-plan entries must keep their launch shape ──────
+test("sliceRound: 无空槽时 capacityDeferred 保留 rework 的 mode/redo/priority（不静默降级 pool）", async () => {
+  const { sliceRound } = await import("./tide-drive.mjs");
+  const ranked = [
+    { changeId: "rw-a", mode: "rework", priority: 120, redo: ["bl-rw-a--1.1"] },
+    { changeId: "rw-b", mode: "rework", priority: 80, redo: ["bl-rw-b--2.1", "bl-rw-b--1.2"] },
+    { changeId: "pl-c", mode: "pool", priority: 10 },
+  ];
+  const { planned, capacityDeferred } = sliceRound({ ranked, limit: 6, free: 0 });
+  assert.equal(planned.length, 0, "free=0 时没有名额");
+  assert.equal(capacityDeferred.length, 3);
+  const byId = Object.fromEntries(capacityDeferred.map((d) => [d.changeId, d]));
+  assert.equal(byId["rw-a"].mode, "rework");
+  assert.deepEqual(byId["rw-a"].redo, ["bl-rw-a--1.1"]);
+  assert.equal(byId["rw-a"].priority, 120);
+  assert.equal(byId["rw-b"].mode, "rework");
+  assert.deepEqual(byId["rw-b"].redo, ["bl-rw-b--2.1", "bl-rw-b--1.2"]);
+  assert.equal(byId["pl-c"].mode, "pool");
+  assert.match(byId["rw-a"].reason, /no free slot this round/);
+});
+
+test("planBuildableOf: 没有 openspec/changes/<id> 目录的幽灵 change 被具名拒绝（测试夹具不得派发）", async () => {
+  const { planBuildableOf } = await import("./tide-drive.mjs");
+  const fs = await import("node:fs");
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), "tide-drive-buildable-"));
+  try {
+    const ghost = planBuildableOf("phantom-change", { repo });
+    assert.equal(ghost.ok, false);
+    assert.match(ghost.reason, /change dir missing from repo/);
+    fs.mkdirSync(path.join(repo, "openspec", "changes", "legacy-change"), { recursive: true });
+    assert.equal(planBuildableOf("legacy-change", { repo }).ok, true);
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test("pull slot worker 起 lane 前必须合并 origin/main（不得跑钉死旧代码的 worktree）", () => {
+  const slot = fs.readFileSync(new URL("./tide-slot-worker.mjs", import.meta.url), "utf8");
+  assert.match(slot, /"merge", "origin\/main", "--no-edit", "-q"/, "复用 worktree 前必须 merge origin/main");
+  assert.match(slot, /"stash", "push", "-u", "-q"/, "运行时脏文件需先 stash -u（fail-closed）");
+  assert.match(slot, /tide-quarantine/, "merge 冲突必须隔离旧 HEAD（不得继续跑钉死旧代码）");
 });

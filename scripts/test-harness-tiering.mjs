@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { tierHarnessForCard, turnDeadlineMsFor, cardTierInputOf, TURN_DEADLINE_MS } from "./lib/harness-tiering.mjs";
+import { tierHarnessForCard, turnDeadlineMsFor, cardTierInputOf, TURN_DEADLINE_MS, isBigCardTask, choose429FallbackHarness } from "./lib/harness-tiering.mjs";
 
 // 三车道（2026-12-20 tide-harness-three-lane-routing）：
 //   declared → 规范化名（claude→claude-acp、doubao→doubao-cdp）
@@ -173,4 +173,31 @@ test("cardTierInputOf keeps a declared harness on a real card (别名归一)", a
   const tiered = tierHarnessForCard(input);
   assert.deepEqual(tiered, { harness: "doubao-cdp", via: "declared" });
   assert.equal(turnDeadlineMsFor(tiered.harness, null), 20 * 60 * 1000);
+});
+
+// ── 大卡 fallback 优先 claude-acp（2026-12-20 用户裁决：CDP 不行先派 claude）──
+test("isBigCardTask: acc>=3 或 files>=4 = 大卡；declared 不改变体量判定", () => {
+  const make = (tide, acceptance = []) => ({ card: { source: { tide }, acceptance } });
+  assert.equal(isBigCardTask(make({ acceptance: [{ id: "a" }, { id: "b" }, { id: "c" }] })), true);
+  assert.equal(isBigCardTask(make({ files: ["a", "b", "c", "d"] })), true);
+  assert.equal(isBigCardTask(make({ acceptance: [{ id: "a" }], files: ["a"] }, [{ id: "1" }, { id: "2" }])), false);
+  assert.equal(isBigCardTask(make({ harness: "doubao", acceptance: [{ id: "a" }, { id: "b" }, { id: "c" }] })), true);
+});
+
+test("choose429FallbackHarness: 大卡 doubao-cdp 冷却 → 优先 claude-acp，小卡仍走 doubao-acp", () => {
+  const ladder = ["doubao-cdp", "doubao-acp", "claude-acp"];
+  const available = ["doubao-acp", "claude-acp"];
+  assert.equal(choose429FallbackHarness({ current: "doubao-cdp", ladder, available, big: true }), "claude-acp");
+  assert.equal(choose429FallbackHarness({ current: "doubao-cdp", ladder, available, big: false }), "doubao-acp");
+  // claude 也不可用时，大卡退回剩余可用（doubao-acp）
+  assert.equal(choose429FallbackHarness({ current: "doubao-cdp", ladder, available: ["doubao-acp"], big: true }), "doubao-acp");
+  assert.equal(choose429FallbackHarness({ current: "doubao-cdp", ladder, available: [], big: true }), null);
+});
+
+test("choose429FallbackHarness: 阶梯含 codex-acp 时大卡优先 codex-acp，且 40 分钟死线", () => {
+  const ladder = ["doubao-cdp", "doubao-acp", "codex-acp"];
+  const available = ["doubao-acp", "codex-acp"];
+  assert.equal(choose429FallbackHarness({ current: "doubao-cdp", ladder, available, big: true }), "codex-acp");
+  assert.equal(choose429FallbackHarness({ current: "doubao-cdp", ladder, available, big: false }), "doubao-acp");
+  assert.equal(turnDeadlineMsFor("codex-acp", null), 40 * 60 * 1000);
 });

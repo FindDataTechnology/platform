@@ -101,6 +101,8 @@ tide dispatch --changes <change-id> --repo <repo> --cwd <worktree> --dry-run
 
 派前四件：tasks.yaml 在、--cwd 是隔离 worktree、harness 有凭证、零 worker 有退路。派后：`tide status --wave <waveId>`。
 
+**先看机制再派**：`tide dispatch-modes [--change <id>] [--json]` 列出 single / small-batch / goal-session；智能体按现场自主选择（小 change 合批、大 change 单走，同目标多 change 可 owner 会话统筹）。
+
 ## 第 6 步：验收合并（tide-merge）
 
 ```bash

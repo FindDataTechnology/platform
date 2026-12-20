@@ -19,6 +19,24 @@ export function tieredHarnessBySize({ acceptance, files } = {}) {
   return { harness: acc >= 3 || f >= 4 ? SIZE_TIER_HARNESS.big : SIZE_TIER_HARNESS.small, via: "tiered" };
 }
 
+/** 体量判定（不受 declared 影响）：acc>=3 或 files>=4 = 大卡。 */
+export function isBigCardTask(task) {
+  return tieredHarnessBySize(cardTierInputOf(task)).harness === SIZE_TIER_HARNESS.big;
+}
+
+/** 429 降档候选（纯函数）：大卡从 doubao-cdp 掉下来时优先 codex-acp（旧配置含 claude-acp 时兼容）；小卡保持阶梯序。 */
+export function choose429FallbackHarness({ current, ladder = [], available = null, big = false } = {}) {
+  const list = Array.isArray(ladder) ? ladder : [];
+  const ok = Array.isArray(available) ? list.filter((h) => available.includes(h)) : list;
+  const cands = ok.filter((h) => typeof h === "string" && h && h !== current);
+  if (cands.length === 0) return null;
+  if (big && current === SIZE_TIER_HARNESS.big) {
+    const preferred = cands.find((h) => h === "codex-acp") ?? cands.find((h) => h === "claude-acp");
+    if (preferred) return preferred;
+  }
+  return cands[0];
+}
+
 export function tierHarnessForCard({ acceptance, files, declared }) {
   if (typeof declared === "string" && declared.trim()) {
     return { harness: canonicalHarnessName(declared.trim()), via: "declared" };
@@ -33,7 +51,7 @@ export function tierHarnessForCard({ acceptance, files, declared }) {
  * CARD-level one, so a tiered claude card died on doubao's 20min clock (spec
  * Requirement「预算归因与回合死线跟随卡生效 harness」).
  */
-export const TURN_DEADLINE_MS = { claude: 40 * 60 * 1000, "claude-acp": 40 * 60 * 1000, doubao: 20 * 60 * 1000, "doubao-cdp": 20 * 60 * 1000, "doubao-acp": 20 * 60 * 1000 };
+export const TURN_DEADLINE_MS = { claude: 40 * 60 * 1000, "claude-acp": 40 * 60 * 1000, "codex-acp": 40 * 60 * 1000, doubao: 20 * 60 * 1000, "doubao-cdp": 20 * 60 * 1000, "doubao-acp": 20 * 60 * 1000 };
 const DEFAULT_TURN_MS = TURN_DEADLINE_MS.doubao;
 
 /**

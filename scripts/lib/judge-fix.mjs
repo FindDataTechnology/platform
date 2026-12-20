@@ -121,7 +121,7 @@ export function renderJudgeFixFiles(fix, { snapshotSha = null, createdAt = null 
     ".openspec.yaml": "schema: spec-driven\nskip_specs: true\n",
     "proposal.md": `---
 story: none
-story_exempt_reason: "CI 判官修复——机制面，skip_specs"
+story_exempt_reason: "一次性事故修复：CI 判官红自动立案（tide-ci-reader 自动，skip_specs）"
 ---
 
 # Proposal: ${fix.changeId}

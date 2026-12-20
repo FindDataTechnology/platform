@@ -113,7 +113,7 @@ test("超限拒绝：--limit 4 + maxLive 3 → 第 4 条留 offered，refusal �
   const rows = db.prepare("SELECT task_id, agent, closed_at FROM session_budget ORDER BY task_id").all();
   assert.deepEqual(rows.map((x) => x.task_id), ["bl-c1", "bl-c2", "bl-c3"]);
   assert.ok(rows.every((x) => x.closed_at !== null));
-  assert.ok(rows.every((x) => x.agent === "doubao"), "agent is the resolved harness name");
+  assert.ok(rows.every((x) => x.agent === "doubao-acp"), "agent is the resolved card harness (small-card tier)");
   // Report names the reason.
   assert.match(r.stderr, /预算拒绝 1 条/);
   assert.match(r.stderr, /max-live-sessions/);

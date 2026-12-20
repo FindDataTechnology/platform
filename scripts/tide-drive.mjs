@@ -251,8 +251,16 @@ function changeApprovalOf(changeId, { repo = REPO } = {}) {
 // tick — 1,643 crash attempts in a day (the root cause is fixed in
 // tide-task-plan.js; this preflight is the second line, so ANY future
 // build-time refusal costs one skip line instead of a crash loop).
-function planBuildableOf(changeId, { repo = REPO } = {}) {
-  const planPath = path.join(repo, "openspec", "changes", changeId, "tasks.yaml");
+export function planBuildableOf(changeId, { repo = REPO } = {}) {
+  const changeDir = path.join(repo, "openspec", "changes", changeId);
+  // 2026-12-20: test fixtures (and orphaned ledger rows) used to pass because a
+  // missing tasks.yaml returned ok:true; the pump then dispatched phantom
+  // changes created by tests against production PG. A change is only buildable
+  // when its openspec directory actually exists in the owning repo.
+  if (!existsSync(changeDir)) {
+    return { ok: false, reason: `change dir missing from repo: openspec/changes/${changeId}` };
+  }
+  const planPath = path.join(changeDir, "tasks.yaml");
   if (!existsSync(planPath)) return { ok: true };
   try {
     const plan = loadTaskPlanFile(planPath, { changeId });
@@ -1129,8 +1137,12 @@ export function sliceRound({ ranked, limit, free = limit, reworkShare = Number(p
   const chosenOther = others.slice(0, Math.max(0, cap - chosenRework.length));
   const planned = [...rescues, ...chosenRework, ...chosenOther];
   const deferred = [...reworks.slice(chosenRework.length), ...others.slice(chosenOther.length)];
+  // Preserve the full launch shape (mode/priority/redo/planGaps). Dropping it
+  // here turned deferred rework/steward entries into pool entries and lost the
+  // --force-redo targets the slot worker needs, so blocked cards were retried
+  // without the redo and skipped unchanged forever.
   const capacityDeferred = deferred.map((p) => ({
-    changeId: p.changeId,
+    ...p,
     reason: `no free slot this round (ranked beyond top ${cap}; prioritise or wait)`,
   }));
   return { planned, capacityDeferred };
@@ -1147,6 +1159,24 @@ export function sliceRound({ ranked, limit, free = limit, reworkShare = Number(p
 // 计划文件由协调岗回合（--role dispatcher）产出，drive 只读。
 
 /** 影子模式开关：显式开启词才开（缺省/任何关词 = 不读计划、不进新分支）。 */
+/**
+ * 本拍由 drive 进程（push 侧）直接 spawn 的 entries。
+ * 2026-12-20 #41 根因：原实现只做 modeOwnedBy(handles, mode) 正过滤，而
+ * pull.handles 含全部 mode，于是 PULL 模式 drive 每拍仍直接 spawn lane，
+ * 与 slot-worker 重复派发，并绕过 slot-worker 的 worktree fail-closed 同步
+ * （drive 自身只打 NOT fast-forwarded 告警后照跑旧码）——夹具污染复发源。
+ * - push: 全由 drive 起；
+ * - hybrid: 只起 pull 没接管的 mode（first_dispatch/steward）；
+ * - pull/manual: 一个都不起（pull 全交 slot worker；manual 只出计划）。
+ */
+export function pushPlannedOf(strategy, planned) {
+  if (!Array.isArray(planned) || planned.length === 0) return [];
+  const name = strategy?.name;
+  if (name === "push") return [...planned];
+  if (name === "hybrid") return planned.filter((p) => !modeOwnedBy(strategy.handles, p.mode));
+  return [];
+}
+
 export function scheduleShadowEnabled(env = process.env) {
   const v = String(env?.TIDE_SCHEDULE_SHADOW ?? "").trim().toLowerCase();
   return v === "1" || v === "on" || v === "true" || v === "yes";
@@ -2323,6 +2353,22 @@ export async function main() {
   // 2026-12-16 性能修复：changeIds 来自台账全量（270 个，含已归档的 197 个），
   // 而 map 回调里每个都要跑 5-10 次 SQL + 文件读（实测 200ms+/个）→ 单拍几十秒
   // 全花在已归档 change 上。归档的一律不进本轮（它们的卡不该被派发/返修）。
+  // 2026-12-20 #42：与 forced_redo 同病——原来每个 change 都跑一次
+  // task_events LIKE 前缀全表扫（单条 5-18s × 90+ change = 打满 420s 写不出
+  // pull-plan）。按 change 维度一次 GROUP BY 预算最新 block 时间，循环里查 Map。
+  const lastBlockAtByChange = new Map();
+  try {
+    for (const line of sql(
+      `SELECT t.change_id || char(9) || MAX(e.at)
+         FROM task_events e JOIN task_ledger t ON t.task_id = e.task_id
+        WHERE e.kind='task.gate' AND json_extract(e.detail,'$.verdict')='block'
+          AND e.task_id >= 'bl-' AND e.task_id < 'bm'
+        GROUP BY t.change_id`,
+    )) {
+      const [cid, at] = line.split("\t");
+      if (cid && at) lastBlockAtByChange.set(cid, Number(at) || 0);
+    }
+  } catch { /* probe failure = pre-guard behaviour */ }
   const _archivedPre = new Set();
   for (const id of changeIds) if (archivedOf(id)) _archivedPre.add(id);
   const changes = changeIds.filter((id) => !_archivedPre.has(id)).map((changeId) => {
@@ -2436,9 +2482,7 @@ export async function main() {
     ).map((r) => r.split("|")[0]);
     let treeMovedAfterBlock = true;
     try {
-      const lastBlockAt = Number(sql(
-        `SELECT MAX(at) FROM task_events WHERE kind='task.gate' AND json_extract(detail,'$.verdict')='block' AND task_id LIKE 'bl-${changeId.replace(/'/g, "''")}--%'`,
-      )[0] ?? 0) || 0;
+      const lastBlockAt = lastBlockAtByChange.get(changeId) ?? 0;
       if (lastBlockAt > 0) treeMovedAfterBlock = treeChangedSince(changeId, lastBlockAt, { repo });
     } catch { /* probe failure = pre-guard behaviour */ }
     return { changeId, repo, cards, implementIds, planGaps, orphanOnly, judgeUnreachable, priority, neverRegistered: firstDispatchMode, archived: archivedOf(changeId, { repo }), approval: changeApprovalOf(changeId, { repo }), reviewVerdict: latestReviewVerdictOf(changeId), blockedTaskIds, treeChangedSince: treeMovedAfterBlock };
@@ -2505,6 +2549,19 @@ export async function main() {
       }
     }
   }
+  // 2026-12-20 #42：task_events 只有 (task_id,id) btree 且库默认 collation 下
+  // LIKE 前缀用不上索引；循环里每个候选 change 都做一次 LIKE 会全表扫 196MB
+  // task_events（实测单条 10s+，跑满 420s 也写不出 pull-plan → 18 槽空转）。
+  // forced_redo 审计行很少，整表按 kind 取一次到内存，再按前缀判断。
+  let forcedRedoTaskIds = null;
+  const forcedRedoTaskIdsOf = () => {
+    if (forcedRedoTaskIds == null) {
+      try {
+        forcedRedoTaskIds = sql("SELECT task_id FROM task_events WHERE task_id >= 'bl-' AND task_id < 'bm' AND kind='task.forced_redo'").map((r) => String(r).split("|")[0]);
+      } catch { forcedRedoTaskIds = []; }
+    }
+    return forcedRedoTaskIds;
+  };
   for (const c of changes) {
     if (c.mergeSettledByRegate) c.admitOk = false; // merge card gone → planRound skips naturally
   }
@@ -2538,10 +2595,8 @@ export async function main() {
         // A change with zero audited force_redo rows gets one rework first.
         reworkAttempted: (() => {
           try {
-            const n = sql(
-              `SELECT COUNT(*) FROM task_events WHERE kind='task.forced_redo' AND task_id LIKE 'bl-${c.changeId.replace(/'/g, "''")}--%'`,
-            )[0];
-            return Number(n) > 0;
+            const prefix = `bl-${c.changeId}--`;
+            return forcedRedoTaskIdsOf().some((t) => t.startsWith(prefix));
           } catch { return false; }
         })(),
       };
@@ -2664,6 +2719,11 @@ export async function main() {
     // expansion: exempt it too, or never-registered changes starve forever
     // while live sits at max (b7 23:20 measured: carrier idle 50+ min).
     if (stewardMode || reworkMode || firstDispatchMode) return 0;
+    // 2026-12-20 #42：pull/manual 的计划发布包含 planned + capacityDeferred
+    // （全量 ranked），RESERVED 只影响 push 的直起 lane 切片，却要在每拍对
+    // 50+ merge change 逐个 spawn `tide admit`（实测单次 12-23s，直接跑满
+    // 420s 而写不出 pull-plan）。pull/manual 下直接免掉这段扫描。
+    if (dispatchStrategy.name === "pull" || dispatchStrategy.name === "manual") return 0;
     const v = Number(process.env.TIDE_RESERVED_SLOTS);
     const max = Number.isFinite(v) && v >= 0 ? v : 2;
     // Bill by ADMISSIBLE merge cards, not waiting ones (调度岗 12-12 首轮巡检
@@ -2723,12 +2783,22 @@ export async function main() {
   // 文件（含被 sliceRound 切掉的 capacityDeferred——它们只是没赶上本拍名额，
   // 不是没活），常驻槽位各自原子领取。计划文件在 drive 里合并（新压旧、TTL）。
   try {
-    if (dispatchStrategy.publishesPlan) {
+    if (dispatchStrategy.publishesPlan && !dryRun) {
       const { mergePlan } = await import("./lib/pull-plan.mjs");
       const planPath = dispatchPlanPath();
       const nowMs = Date.now();
       let prev = [];
       try { prev = JSON.parse(readFileSync(planPath, "utf8")).entries ?? []; } catch { /* first beat */ }
+      const planEntryOf = (p) => {
+        const { reason: _deferReason, ...rest } = p;
+        return {
+          ...rest,
+          mode: rest.mode ?? "pool",
+          priority: rest.priority ?? 0,
+          at: nowMs,
+          repo: repoOf(p.changeId),
+        };
+      };
       const next = [
         // `repo` rides the entry so the slot worker can build the lane INSIDE
         // the change's owning repo (satellite-repo-dispatch 2.1). Without it the
@@ -2736,8 +2806,11 @@ export async function main() {
         // change got a `paas-tide-drive-*` tree whose change dir does not exist
         // — the runner degraded to the legacy placeholder triple every tick
         // (measured 2026-12-18: logto-manifest-in-infra regenerated 3×).
-        ...planned.map((p) => ({ changeId: p.changeId, mode: p.mode, priority: p.priority ?? 0, at: nowMs, repo: repoOf(p.changeId), ...(p.redo ? { redo: p.redo } : {}), ...(p.planGaps ? { planGaps: p.planGaps } : {}) })),
-        ...capacityDeferred.map((p) => ({ changeId: p.changeId, mode: p.mode ?? "pool", priority: p.priority ?? 0, at: nowMs, repo: repoOf(p.changeId) })),
+        // Both planned and capacityDeferred entries keep their full launch shape
+        // (redo/planGaps/mode) — with live full, only capacityDeferred is left
+        // and dropping redo there broke every rework round.
+        ...planned.map(planEntryOf),
+        ...capacityDeferred.map(planEntryOf),
       ];
       const entries = mergePlan(prev, next, { now: nowMs });
       mkdirSync(path.dirname(planPath), { recursive: true });
@@ -2806,7 +2879,7 @@ export async function main() {
   }
   // 策略过滤：交给领取方的 mode 不在本进程 spawn（hybrid 下 push 仍管
   // first_dispatch/steward；pull 下本进程一个都不起）。
-  const pushPlanned = planned.filter((p) => modeOwnedBy(dispatchStrategy.handles, p.mode));
+  const pushPlanned = pushPlannedOf(dispatchStrategy, planned);
   const { launches: laneLaunches, batches } = planDispatchBatches({
     // 策略过滤：交给领取方的 mode 不在这里 spawn（hybrid 下 push 仍管
     // first_dispatch/steward；pull 下本进程一个都不起）。push（缺省）下

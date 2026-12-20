@@ -54,7 +54,21 @@ export function modeOwnedBy(handles, mode) {
 
 /** 计划文件位置（与 tide 的 pull-plan 同路径；本文件只定义位置，读写调用方做）。 */
 export function dispatchPlanPath({ env = process.env } = {}) {
-  return env.TIDE_PULL_PLAN || path.join(os.homedir(), ".facet", "dispatch", "pull-plan.json");
+  if (env.TIDE_PULL_PLAN) return env.TIDE_PULL_PLAN;
+  // 2026-12-20: a test with TIDE_DB=<tmp>/tide.db must not publish into the
+  // production ~/.facet/dispatch/pull-plan.json — production slot workers
+  // picked up the fixture entries (legacy-a/b, paas-only-*) and burned real
+  // slots on deleted temp repos. Keep the plan next to the temp ledger.
+  if (env.TIDE_DB) {
+    const abs = path.resolve(env.TIDE_DB);
+    const tmpRoots = [os.tmpdir(), "/tmp", "/private/tmp", "/var/tmp"].map((d) => path.resolve(d));
+    const isTemp = tmpRoots.some((root) => {
+      const rel = path.relative(root, abs);
+      return rel && !rel.startsWith(".." + path.sep) && rel !== ".." && !path.isAbsolute(rel);
+    });
+    if (isTemp) return path.join(path.dirname(abs), "dispatch", "pull-plan.json");
+  }
+  return path.join(os.homedir(), ".facet", "dispatch", "pull-plan.json");
 }
 
 /** 读计划（容错：坏文件=空计划）。 */

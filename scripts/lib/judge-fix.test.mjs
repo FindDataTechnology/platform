@@ -4,8 +4,14 @@
 // judge itself is red. Wrong filings are noisy (duplicate work) or starving
 // (a second change splitting one repair), so the rules are pinned here.
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { planJudgeFixes, renderJudgeFixFiles, workflowSlug } from "./judge-fix.mjs";
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = path.resolve(HERE, "../..");
 
 test("slugify: job-level names collapse to a stable fragment", () => {
   assert.equal(workflowSlug("app-build"), "app-build");
@@ -153,4 +159,78 @@ test("renderJudgeFixFiles：有过失败清单时白名单锚具体文件+所在
   assert.match(withFiles["proposal.md"], /failing test files/);
   const noFiles = renderJudgeFixFiles({ ...fix, failingFiles: [] });
   assert.match(noFiles["tasks.yaml"], /"scripts\/"/, "无失败清单时粗面兜底仍在");
+});
+
+// ── story 豁免理由必须过派发面豁免闸（2026-12-20 巡检 #23）─────────────────────
+// 病历：模板写死自由文本「CI 判官修复——机制面，skip_specs」，不是约束枚举前缀，
+// 派发闸 storyExemptionDispatchGate 对新立案直接 refuse[story_exemption_invalid]
+// —— 三个 12-19 自动立案的 fix-ci change 每 1.5 分钟被 launch 一次、秒级被拒，
+// 8 小时 330 次空转，CI 红无人拥有。断言引真函数（../tide-run-backlog.mjs），
+// 不抄前缀正则：前缀表改一份地方时这里跟着变，抄了就漂移。
+
+/** 取 proposal 文本里 story_exempt_reason 的值（引号内是 JSON 字符串字面量）。 */
+function exemptReasonOf(proposalText) {
+  const line = String(proposalText ?? "").split("\n").find((l) => l.startsWith("story_exempt_reason:"));
+  assert.ok(line, "proposal 必须有 story_exempt_reason 行");
+  return JSON.parse(line.slice(line.indexOf(":") + 1).trim());
+}
+
+test("renderJudgeFixFiles：产出的 story_exempt_reason 过 isLegalStoryExemptReason + 派发闸放行", async () => {
+  const { isLegalStoryExemptReason, storyExemptionDispatchGate } = await import("../tide-run-backlog.mjs");
+  const [fix] = planJudgeFixes(
+    [{ workflow: "CI", path: ".github/workflows/ci.yml", runId: "49508400227", jobs: ["unit"] }],
+    { date: "20261220" },
+  );
+  const files = renderJudgeFixFiles(fix, { snapshotSha: "abc123" });
+
+  // A1：理由过真函数
+  const reason = exemptReasonOf(files["proposal.md"]);
+  assert.equal(isLegalStoryExemptReason(reason), true, `render 出的豁免理由不合法：${reason}`);
+  assert.match(files["proposal.md"], /story: none/, "仍是无故事件，闸才有判的对象");
+
+  // A3：整份 proposal 喂派发闸 → 放行（改前同一条闸会 refuse[story_exemption_invalid]）
+  const gate = storyExemptionDispatchGate({ changeId: fix.changeId, proposalText: files["proposal.md"], env: {} });
+  assert.equal(gate.ok, true, `派发闸拒绝：${JSON.stringify(gate)}`);
+  assert.equal(gate.refused, false);
+
+  // 负例（红必须在真实形状上能出现，否则上面两条是恒绿）：旧模板的自由文本
+  // 被同一条闸拒。字符串拆写，避免本仓 grep「机制面」的探针把夹具当成违规源。
+  const legacyReason = "CI 判官修复——" + "机制" + "面，skip_specs";
+  const legacyProposal = `---\nstory: none\nstory_exempt_reason: "${legacyReason}"\n---\n\n# Proposal: fix-ci-ci-20261219\n`;
+  assert.equal(isLegalStoryExemptReason(legacyReason), false, "旧自由文本必须判非法");
+  const legacyGate = storyExemptionDispatchGate({ changeId: "fix-ci-ci-20261219", proposalText: legacyProposal, env: {} });
+  assert.equal(legacyGate.refused, true, "旧自由文本必须被拒");
+  assert.equal(legacyGate.code, "story_exemption_invalid");
+});
+
+test("A2：现存判官派生 change 的 proposal 豁免理由都过派发闸（在途件；已归档只查存在）", async () => {
+  const { isLegalStoryExemptReason, storyExemptionDispatchGate } = await import("../tide-run-backlog.mjs");
+  const ids = [
+    "fix-ci-ci-20261219",
+    "fix-ci-image-20261219",
+    "fix-ci-image-build-check-20261219",
+    "fix-judge-fix-package-test-faces",
+  ];
+  const archived = fs.existsSync(path.join(REPO_ROOT, "openspec/changes/archive"))
+    ? fs.readdirSync(path.join(REPO_ROOT, "openspec/changes/archive"))
+    : [];
+  const checked = [];
+  for (const id of ids) {
+    const proposalPath = path.join(REPO_ROOT, "openspec/changes", id, "proposal.md");
+    if (!fs.existsSync(proposalPath)) {
+      // 已归档件不再派发，闸不管它；既无在途件也无归档目录才是真缺口。
+      assert.ok(
+        archived.some((name) => name === id || name.endsWith(`-${id}`)),
+        `${id}: 既无在途 proposal.md 也无归档目录`,
+      );
+      continue;
+    }
+    const text = fs.readFileSync(proposalPath, "utf8");
+    const reason = exemptReasonOf(text);
+    assert.equal(isLegalStoryExemptReason(reason), true, `${id} 的豁免理由不合法：${reason}`);
+    const gate = storyExemptionDispatchGate({ changeId: id, proposalText: text, env: {} });
+    assert.equal(gate.ok, true, `${id} 被派发闸拒绝：${JSON.stringify(gate)}`);
+    checked.push(id);
+  }
+  assert.ok(checked.length >= 3, `在途件至少三份要实查，实际只查了 ${checked.join(", ")}`);
 });

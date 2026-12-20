@@ -1,0 +1,45 @@
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-pull-plan-liveness
+    harness: doubao
+    files:
+      - scripts/tide-slot-worker.mjs
+      - scripts/tide-slot-supervisor.sh
+      - scripts/tide-launch.sh
+      - scripts/tide-drive.mjs
+      - scripts/lib/pull-plan.mjs
+      - test/tide-drive-plan-liveness.test.mjs
+      - test/tide-dispatch-strategy-filter.test.mjs
+      - scripts/lib/pull-plan.test.mjs
+      - test/tide-pg-temp-isolation.test.mjs
+    acceptance:
+      - id: slot-sync-and-pull-plan-liveness
+        kind: command-succeeds
+        command: env TIDE_LEDGER_BACKEND=sqlite node --test test/tide-drive-plan-liveness.test.mjs test/tide-dispatch-strategy-filter.test.mjs scripts/lib/pull-plan.test.mjs test/tide-pg-temp-isolation.test.mjs
+        note: |
+          四条回归全绿（不写真实台账）：
+          (A1) slot worker fail-closed：stash push -u → merge origin/main，冲突存 tide-quarantine 后以干净 main 运行；
+          (A2) pull-plan TTL >= 30min：25min 前条目保留、31min 前条目过期、mode 排序不变；
+          (A3) tide-slot-supervisor.sh 存在且按 TIDE_SLOT_TARGET 补足 worker、pidfile 单实例；
+          (A4) tide-drive 规划热路径无逐 change task_events LIKE 全表扫（forced_redo/latest block 一次预计算），
+               pull/manual 跳过 RESERVED admit 扫描。
+          注：修复已由用户授权的特殊流程先行落地并上线（commit 7271bc752a/3f3a816f6e/6cf641bbfd 等）；
+          本卡为审计与回归钉住，若测试红需回修对应实现。
+    cls: codeable
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-pull-plan-liveness
+    needs: ["1.1"]
+    files: []
+    cls: codeable
+    acceptance:
+      - id: delta-valid-and-tests-green
+        kind: command-succeeds
+        command: bash -c 'openspec validate tide-pull-plan-liveness --strict && env TIDE_LEDGER_BACKEND=sqlite node --test test/tide-drive-plan-liveness.test.mjs test/tide-dispatch-strategy-filter.test.mjs scripts/lib/pull-plan.test.mjs test/tide-pg-temp-isolation.test.mjs && env TIDE_LEDGER_BACKEND=sqlite node scripts/test-tide-drive.mjs'
+        note: |
+          spec delta 四场景各有可红可绿证据（A1 槽位同步 / A2 TTL / A3 独立补槽 / A4 规划热路径），
+          strict 过、新回归与 test-tide-drive.mjs 50/50 全绿。

@@ -61,6 +61,17 @@ export function facetModuleClosure(entry, { repo = REPO, seen = new Set() } = {}
   return seen;
 }
 
+/**
+ * 整目录 COPY：`COPY --from=builder /app/facet ./facet`。
+ * Dockerfile.facet（2026-12-21，facet 独立瘦身片）就是这么装的 —— 它装的是
+ * **整棵 facet 树**（构建期已裁掉 cli/web/src），所以「逐文件白名单」的判据在
+ * 这里不适用：没有清单可漏，目录里有什么就发什么。
+ */
+export function shipsFacetWholesale(dockerfile) {
+  const src = fs.readFileSync(dockerfile, "utf8");
+  return src.split("\n").some((l) => /^COPY\s.*\/app\/facet\s+\.\/facet\/?\s*$/.test(l.trim()));
+}
+
 /** Modules named on the Dockerfile's facet COPY line. */
 export function dockerfileFacetModules(dockerfile) {
   const src = fs.readFileSync(dockerfile, "utf8");
@@ -76,6 +87,12 @@ export function dockerfileFacetModules(dockerfile) {
 
 const missingFrom = (repo = REPO, dockerfile = path.join(repo, "Dockerfile")) => {
   const closure = facetModuleClosure("facet/index.js", { repo });
+  // 整目录 COPY 的片子（Dockerfile.facet）：闭包必然是子集，不存在「漏一个
+  // 模块只在 facet role crashloop」这一类缺陷。仍然返回 closure 数字，好让
+  // 日志说清楚这次判的是什么。
+  if (shipsFacetWholesale(dockerfile)) {
+    return { missing: [], shipped: closure.size, closure: closure.size, wholesale: true };
+  }
   const shipped = dockerfileFacetModules(dockerfile);
   if (!shipped) return null;
   // Subdirectory modules ship via a directory COPY (e.g. facet/browser-domain).
@@ -121,6 +138,10 @@ if (isEntrypoint(import.meta.url)) {
     console.log("  → add them to the Dockerfile facet COPY line, or the facet role crashloops on boot");
     process.exit(1);
   }
+  if (r.wholesale) {
+    console.log(`OK: ${dockerfile} copies the whole facet tree (${r.closure} modules reachable from index.js, all shipped)`);
+    process.exit(0);
+  }
   console.log(`OK: all ${r.closure} facet modules reachable from index.js are shipped (${r.shipped} on the COPY line)`);
   process.exit(0);
 }
@@ -154,4 +175,22 @@ test("a module missing from the COPY line is reported", () => {
   );
   const r = missingFrom(repo, path.join(repo, "Dockerfile"));
   assert.deepEqual(r.missing, ["forgotten.js"]);
+});
+
+test("a whole-directory COPY ships every module (Dockerfile.facet)", () => {
+  const repo = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "facetrepo-"));
+  fs.mkdirSync(path.join(repo, "facet"));
+  fs.writeFileSync(path.join(repo, "facet", "index.js"), 'import "./a.js";\nimport "./nested/b.js";\n');
+  fs.writeFileSync(path.join(repo, "facet", "a.js"), "\n");
+  fs.mkdirSync(path.join(repo, "facet", "nested"));
+  fs.writeFileSync(path.join(repo, "facet", "nested", "b.js"), "\n");
+  fs.writeFileSync(
+    path.join(repo, "Dockerfile.facet"),
+    "COPY --chown=node:node --from=builder /app/facet ./facet\n",
+  );
+  const df = path.join(repo, "Dockerfile.facet");
+  assert.equal(shipsFacetWholesale(df), true);
+  const r = missingFrom(repo, df);
+  assert.deepEqual(r.missing, []);
+  assert.equal(r.wholesale, true);
 });

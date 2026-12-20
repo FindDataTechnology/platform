@@ -47,3 +47,11 @@ story_exempt_reason: "纯工具/测试基建：tide harness 三车道路由（�
 
 - 代码在 2026-12-20 15:3x–15:5x 直接写入主树（break-glass：泵在跑、旧两车道语义与用户新指令冲突，先落地再走本 change 留痕）。
 - 验证：`openspec validate tide-harness-three-lane-routing --strict` valid；相关 9 个测试文件全绿（含新增 `tieredHarnessBySize` 用例）；`scripts/test-budget-window-suggestion.mjs`（未跟踪的他人 WIP）与 `scripts/test-fleet-bridge-by-role.mjs`（fleet-packs 外部包新增 `tide-operator` 第 7 岗，早于本轮）失败与本 change 无关。
+
+## 2026-12-20 23:xx 追补（用户拍板：CDP 恢复 + 大卡 fallback 优先 claude）
+
+- 用户原话：「豆包cdp恢复了，你让他开始接受派活，大卡如果豆包cdp不行，优先派claude」。
+- 处置 1（机器配置）：备份 `~/.facet/dispatch/harness-429.json` 为 `harness-429.json.bak-20261220-cdp-reenable`，清掉其中 `doubao-cdp`/`doubao` 冷却键（原 until 23:14:42）；`doubao cdp status --json` 返回 `available: true`（127.0.0.1:9225，浏览器 Chrome/147），CDP 通道立即重新接受派活。
+- 处置 2（代码，break-glass 直改运行文件 + 同 change 留痕）：`scripts/lib/harness-tiering.mjs` 新增 `isBigCardTask` / `choose429FallbackHarness`；`scripts/tide-run-backlog.mjs` 的 `resolveCardHarness` 对大卡（acc≥3 ∨ files≥4）base=doubao-cdp 时，将阶梯里 `doubao-acp` 与 `claude-acp` 交换（失败换人/超时换人/忙时偏置先到 claude-acp），`applyHarness429Fallback(..., { big })` 在 doubao-cdp 429 冷却时优先 claude-acp（claude 也不可用才退其他可用，再不行拒绝）；小卡 doubao-acp 路径不变。
+- 验证：新增/更新 `scripts/test-harness-tiering.mjs`、`lib/no-deliverable-escalation.test.js` 覆盖大卡 429/空转/单次 timeout → claude-acp 与小卡不受影响；相关 4 个测试文件 **89/89 pass**；`openspec validate tide-harness-three-lane-routing --strict` 通过。
+- 说明：三车道缺省阶梯仍 `[doubao-cdp, doubao-acp, claude-acp]`（小卡用），大卡 fallback 仅在 resolver 侧按体量优先 claude-acp，不改全局 priority。

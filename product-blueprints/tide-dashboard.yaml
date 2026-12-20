@@ -1,6 +1,6 @@
 schema: product-blueprint/v1
 version: 10
-updated: 2026-12-13
+updated: 2026-12-19
 vision: pack 携带的看板是 pack 的一部分：装上就能看，卸掉就消失，宿主只提供托管与发现， 不替 pack 写页面；同一份看板产物在 standalone / facet 嵌入 / 壹座 三处行为一致。
 problem: 今天的看板绑死在宿主里：tide 看板是壹座的一个页面（web/src/pages/TideBoardPage.tsx）， facet 的看板要宿主手写，pack 无法自带走板。于是每个新产品面都要宿主改动， 这正是「新增能力=新增插件、核心零改动」要拆掉的形态。
 outcomes:

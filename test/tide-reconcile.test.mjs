@@ -190,6 +190,39 @@ describe("tide-reconcile 分类逻辑", () => {
     ok(findArchivePath("tilde-archived-change", roots.archive, { fs: fsMock }));
   });
 
+  it("snapshot/vendor/未知类型的清单行不进扫描面（快照归档不得判 done）", () => {
+    // 清单只认 `root` / `satellite` 两类行。`snapshot` 是冻结副本、`vendor` 是第三方
+    // 代码，它们目录里的 archive 不代表「已合入本仓」，与其下一层卫星仓一律不收。
+    const snapRoot = join(TEST_ROOT, "snapshot-root");
+    mkdirSync(join(snapRoot, "openspec/changes/archive/2026-12-19-snapshot-archived-change"), { recursive: true });
+    mkdirSync(join(snapRoot, ".git"), { recursive: true });
+    writeFileSync(join(snapRoot, ".git/HEAD"), "ref: refs/heads/main\n");
+    const snapSat = join(snapRoot, "snap-sat");
+    mkdirSync(join(snapSat, "openspec/changes/archive/2026-12-19-snapshot-sat-archived-change"), { recursive: true });
+    mkdirSync(join(snapSat, ".git"), { recursive: true });
+    writeFileSync(join(snapSat, ".git/HEAD"), "ref: refs/heads/main\n");
+    const rootsFile = join(TEST_ROOT, "skip-type-roots.txt");
+    writeFileSync(rootsFile, [
+      `snapshot ${snapRoot}`,
+      `vendor ${snapRoot}`,
+      `mirror ${snapRoot}`, // 未登记的类型同样不收，避免新类型静默扩大判定面
+      ``,
+    ].join("\n"));
+
+    const roots = resolveOpenspecRoots({
+      fs: fsMock, rootsPath: rootsFile, localRepoRoot: fixtures.localRepoRoot,
+    });
+    strictEqual(roots.degraded, false);
+    strictEqual(findArchivePath("snapshot-archived-change", roots.archive, { fs: fsMock }), null,
+      `snapshot 行的归档根不得进扫描面；实际 ${JSON.stringify(roots.archive)}`);
+    strictEqual(findArchivePath("snapshot-sat-archived-change", roots.archive, { fs: fsMock }), null,
+      "snapshot 根下一层卫星仓的归档同样不得进扫描面");
+    ok(!roots.archive.some(p => p.startsWith(snapRoot)),
+      `snapshot/vendor/mirror 根的任何 archive 目录都不应收；实际 ${JSON.stringify(roots.archive)}`);
+    ok(!roots.active.some(p => p.startsWith(snapRoot)),
+      `snapshot/vendor/mirror 根的 active 目录也不应收；实际 ${JSON.stringify(roots.active)}`);
+  });
+
   it("findArchivePath 在归档根中查找 change", () => {
     const p = findArchivePath("local-archived-change", [fixtures.localArchive], { fs: fsMock });
     ok(p && p.includes("local-archived-change"));

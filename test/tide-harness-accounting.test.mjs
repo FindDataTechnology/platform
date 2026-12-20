@@ -38,9 +38,10 @@ console.log(JSON.stringify({ ok: true, text: "fake done", stopReason: "end_turn"
 `;
 
 // A one-card plan. An implement card must name at least one file; keeping the
-// list short (<4) and acceptance short (<3) makes the tier say doubao on its
-// own — so a claude answer can only come from the CARD's declaration, which is
-// exactly the layer this change moves into admit.
+// list short (<4) and acceptance short (<3) makes the three-lane tier say
+// doubao-acp (small card) on its own — so a claude-acp answer can only come
+// from the CARD's declaration, which is exactly the layer this change moves
+// into admit.
 function planYaml(change, { harness = null } = {}) {
   return [
     "tasks:",
@@ -78,13 +79,14 @@ function fixture(changes) {
   return { root, work, fake, home, db: path.join(root, "tide.db") };
 }
 
-// The ACP preference plane: doubao declares ONE new session per hour, claude
-// declares none (the ledger's global default applies). Written to an explicit
-// FACET_HARNESS_CONFIG so an ambient ~/.facet/harness.json can never leak in.
+// The ACP preference plane: doubao-acp (small-card tier) declares ONE new
+// session per hour, claude-acp declares none (the ledger's global default
+// applies). Written to an explicit FACET_HARNESS_CONFIG so an ambient
+// ~/.facet/harness.json can never leak in.
 function writeHarnessConfig(fx) {
   const file = path.join(fx.home, ".facet", "harness.json");
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, JSON.stringify({ limits: { perHarnessPerHour: { doubao: 1 } } }));
+  fs.writeFileSync(file, JSON.stringify({ limits: { perHarnessPerHour: { "doubao-acp": 1 } } }));
   return file;
 }
 
@@ -129,7 +131,7 @@ function runBacklog(fx, { changes, limit, harnessConfigFile }) {
 
 const openDb = (file) => new Database(file);
 
-test("doubao 窗满 + 声明 claude 的卡：claude 记账通过，无声明卡照旧被 doubao 窗拒", () => {
+test("doubao-acp 窗满 + 声明 claude 的卡：claude-acp 记账通过，无声明卡照旧被 doubao-acp 窗拒", () => {
   const fx = fixture(["seed", "plain", "declared"]);
   const cfg = writeHarnessConfig(fx);
   for (const [change, harness] of [["seed", null], ["plain", null], ["declared", "claude"]]) {
@@ -139,53 +141,53 @@ test("doubao 窗满 + 声明 claude 的卡：claude 记账通过，无声明卡�
     );
   }
 
-  // 窗满的制造：一张无声明的卡先花掉 doubao 唯一的名额。它自己必须成功——
-  // 这同时钉住「无声明卡沿用兜底、行为与现状一致」。
+  // 窗满的制造：一张无声明的卡先花掉 doubao-acp 唯一的名额。它自己必须成功——
+  // 这同时钉住「无声明小卡走 doubao-acp、行为与现状一致」。
   const seed = runBacklog(fx, { changes: ["seed"], limit: 1, harnessConfigFile: cfg });
   {
     const db = openDb(fx.db);
     const row = db.prepare("SELECT agent, closed_at FROM session_budget WHERE task_id = ?").get("bl-seed--1.1");
-    assert.equal(row?.agent, "doubao", `seed=${seed.stdout}\n${seed.stderr}`);
+    assert.equal(row?.agent, "doubao-acp", `seed=${seed.stdout}\n${seed.stderr}`);
     assert.ok(row?.closed_at, "seed session closed");
     db.close();
   }
 
-  // 对照 + 正例在同一个 run：plain 会解析到 doubao ⇒ 窗满被拒（证明窗真的满）；
-  // declared 声明 claude ⇒ 按 claude 记账并通过（修复前：轮级 doubao 记账，被同
-  // 一扇 doubao 窗误杀）。
+  // 对照 + 正例在同一个 run：plain 会解析到 doubao-acp ⇒ 窗满被拒（证明窗真的满）；
+  // declared 声明 claude ⇒ 归一 claude-acp 记账并通过（修复前：轮级 doubao 记账，被
+  // 同一扇 doubao 窗误杀）。
   const r = runBacklog(fx, { changes: ["plain", "declared"], limit: 2, harnessConfigFile: cfg });
   const db = openDb(fx.db);
 
-  // 负例对照：无声明卡按 doubao 闸，被小时窗拒，留 offered、无 session 行。
+  // 负例对照：无声明卡按 doubao-acp 闸，被小时窗拒，留 offered、无 session 行。
   const plainRefusals = db.prepare("SELECT task_id, reason FROM session_budget_refusals WHERE task_id = ?").all("bl-plain--1.1");
   assert.equal(plainRefusals.length, 1, `plain refused once — ${r.stderr}`);
-  assert.equal(plainRefusals[0].reason, "max-new-per-hour-for-harness", "doubao 的小时窗真的满了（负例来自真实闸）");
+  assert.equal(plainRefusals[0].reason, "max-new-per-hour-for-harness", "doubao-acp 的小时窗真的满了（负例来自真实闸）");
   // 拒绝成立即事实；波关闭后卡由 stale-offered-reclaim 回收成 queued，
   // 所以断言「不在 live 态」而不是某一个具体驻留态（2026-12-14 shard 红）。
   const plainStatus = db.prepare("SELECT status FROM task_ledger WHERE task_id = ?").get("bl-plain--1.1").status;
   assert.ok(!["running", "done", "blocked"].includes(plainStatus), `plain refused, not dispatched (status=${plainStatus})`);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM session_budget WHERE task_id = ?").get("bl-plain--1.1").n, 0);
 
-  // 正例：声明 claude 的卡按 claude 记账并真的派发（claim + 终态关闭）。
+  // 正例：声明 claude 的卡归一 claude-acp 记账并真的派发（claim + 终态关闭）。
   const row = db.prepare("SELECT agent, closed_at FROM session_budget WHERE task_id = ?").get("bl-declared--1.1");
-  assert.equal(row?.agent, "claude", `declared card must be accounted on claude — ${r.stdout}\n${r.stderr}`);
+  assert.equal(row?.agent, "claude-acp", `declared card must be accounted on claude-acp — ${r.stdout}\n${r.stderr}`);
   assert.ok(row?.closed_at, "declared session closed (no leak)");
   assert.equal(db.prepare("SELECT COUNT(DISTINCT task_id) AS n FROM task_claims WHERE task_id = ?").get("bl-declared--1.1").n, 1, "declared card really dispatched");
   assert.equal(
     db.prepare("SELECT COUNT(*) AS n FROM session_budget_refusals WHERE task_id = ?").get("bl-declared--1.1").n, 0,
-    "doubao 窗满不得拒绝声明 claude 的卡（就是本 change 的病历）",
+    "doubao-acp 窗满不得拒绝声明 claude 的卡（就是本 change 的病历）",
   );
   db.close();
 });
 
-test("doubao 窗有余：无声明卡解析到 doubao 时照常按 doubao 闸派发", () => {
+test("doubao-acp 窗有余：无声明卡解析到 doubao-acp 时照常按 doubao-acp 闸派发", () => {
   const fx = fixture(["plain"]);
   const cfg = writeHarnessConfig(fx);
   fs.writeFileSync(path.join(fx.work, "openspec", "changes", "plain", "tasks.yaml"), planYaml("plain"));
   const r = runBacklog(fx, { changes: ["plain"], limit: 1, harnessConfigFile: cfg });
   const db = openDb(fx.db);
   const row = db.prepare("SELECT agent, closed_at FROM session_budget WHERE task_id = ?").get("bl-plain--1.1");
-  assert.equal(row?.agent, "doubao", `${r.stdout}\n${r.stderr}`);
+  assert.equal(row?.agent, "doubao-acp", `${r.stdout}\n${r.stderr}`);
   assert.ok(row?.closed_at);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM session_budget_refusals").get().n, 0);
   assert.equal(db.prepare("SELECT COUNT(DISTINCT task_id) AS n FROM task_claims WHERE task_id = ?").get("bl-plain--1.1").n, 1);
@@ -254,7 +256,7 @@ test("steward 不再硬编码 doubao，lane 统一取轮级 harness", () => {
   assert.ok(/"--harness", harness\b/.test(src), "lane 的 harness 统一取轮级解析结果");
 });
 
-test("记账一致性：task.claimed 的 agent 必须等于卡级 harness（轮级 doubao + 卡级 claude → 两账都是 claude）", () => {
+test("记账一致性：task.claimed 的 agent 必须等于卡级 harness（轮级 doubao-cdp + 卡级 claude-acp → 两账都是 claude-acp）", () => {
   // 病历（2026-12-19 实测）：轮级 --harness doubao，卡声明 claude，
   // session_budget.agent=claude 但 task.claimed.detail.agent=backlog-doubao。
   // 判据：两张账面必须答出同一个 harness（tide-harness-accounting：预算按卡的
@@ -269,16 +271,16 @@ test("记账一致性：task.claimed 的 agent 必须等于卡级 harness（轮�
   const db = openDb(fx.db);
   try {
     const session = db.prepare("SELECT agent FROM session_budget WHERE task_id = ?").get("bl-declared--1.1");
-    assert.equal(session?.agent, "claude", `session_budget 记为卡级 claude — ${r.stdout}\n${r.stderr}`);
+    assert.equal(session?.agent, "claude-acp", `session_budget 记为卡级 claude-acp — ${r.stdout}\n${r.stderr}`);
 
     const claimEvent = db.prepare(
       "SELECT detail FROM task_events WHERE task_id = ? AND kind = 'task.claimed' ORDER BY at DESC LIMIT 1"
     ).get("bl-declared--1.1");
     assert.ok(claimEvent, "task.claimed 事件存在");
     const claimAgent = JSON.parse(claimEvent.detail).agent;
-    // 负例自证：修复前这里是 backlog-doubao（轮级），与 session 的 claude 分叉。
-    assert.equal(claimAgent, "backlog-claude",
-      `claim 的 agent 必须跟卡级 harness：期望 backlog-claude，实得 ${claimAgent}`);
+    // 负例自证：修复前这里是 backlog-doubao（轮级），与 session 的 claude-acp 分叉。
+    assert.equal(claimAgent, "backlog-claude-acp",
+      `claim 的 agent 必须跟卡级 harness：期望 backlog-claude-acp，实得 ${claimAgent}`);
   } finally {
     db.close();
   }

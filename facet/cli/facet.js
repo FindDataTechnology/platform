@@ -6736,6 +6736,9 @@ async function openAcpSession({ work, credential, model: requestedModel = null, 
       },
       provider: "anthropic",
       model,
+      // codex-acp 通过 argv `-c model=...` 在启动时已拿到模型；ACP set_config_option
+      // 的 tuple 形（["anthropic", model]）会被它当字面模型名，反而弄坏请求。
+      ...(harness === "codex" ? { acpModelAtBoot: true } : {}),
       ...(systemPrompt ? { acpSystemPrompt: systemPrompt } : {}),
       ...(Array.isArray(mcpServers) && mcpServers.length > 0 ? { acpMcpServers: mcpServers } : {}),
     },

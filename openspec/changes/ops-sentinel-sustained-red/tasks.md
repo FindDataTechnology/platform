@@ -1,0 +1,5 @@
+# 任务：ops-sentinel-sustained-red
+
+- [ ] 1.1 canonical `fd-infra-deploy/tools/disk_headroom_sentinel.py`：state v2（`since` / `last_notified_at` / `consecutive_rounds` / `last_rc`，向后兼容读 `{ok, at}`）+ `REPEAT_INTERVAL_HOURS=12`（env `DISK_SENTINEL_REPEAT_HOURS`）+ 持续红重发（subject 带「持续 N 小时」/正文带已持续 X 小时·连续 N 轮）+ 恢复必达 + 发送失败不推进状态；测试 `fd-infra-deploy/tools/test_disk_headroom_sentinel.py`（假 gate / 假 send / 假时钟；A1 超间隔重发与未到不重发；A2 回放 12-15→12-20 60 轮 ≥10 封；A3 翻转恢复 / 失败不推进）
+- [ ] 1.2 同步镜像：`python3 scripts/sync_root_copies.py --from-canonical disk_headroom_sentinel.py`（在 `~/finddata` 跑）使 `~/finddata/scripts/disk_headroom_sentinel.py` 与 canonical 除首行外逐字节一致；notes 记录 fd-infra-deploy 提交 sha 与同步前后 diff 为空
+- [ ] 2.1 验证：`openspec validate ops-sentinel-sustained-red --strict` + `python3 ../fd-infra-deploy/tools/test_disk_headroom_sentinel.py` + 镜像同步 diff 判据

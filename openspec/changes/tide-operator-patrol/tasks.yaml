@@ -1,0 +1,70 @@
+# 机器可读任务计划 —— 派发器唯一读取的任务来源；tasks.md 是本文件的人读投影。
+# 判据来自 product-blueprints/ops.yaml v13 的 us-operator-proactive-patrol（A1/A2/A3）。
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-operator-patrol
+    harness: doubao
+    files:
+      - openspec/changes/tide-operator-patrol/notes/patrol-checklist.md
+      - scripts/check-operator-patrol.mjs
+      - openspec/changes/tide-operator-patrol/notes/
+    acceptance:
+      - id: checklist-five-segments
+        kind: command-succeeds
+        command: node scripts/check-operator-patrol.mjs --checklist-only
+        note: |
+          写 notes/patrol-checklist.md：P1 节点 / P2 公网残留 5xx / P3 主检出同步 / P4 提案池未点火 /
+          P5 外部探针心跳 五段，每段有可复制判据命令 + 数值阈值 + 异常动作（P2 >15 分钟、P3 behind>0、
+          P4 0 行且 mtime>30 分钟、P5 >10 分钟）；含「全绿轮只写一行」规则与 2026-12-20 回放基线
+          （P2：auth/auth-admin/im/paas-admin 502、demo/desk/lawbench 503；P3：behind 37、ff-only 失败 21 次；
+          P4：4 个 change 零台账；P5：探针心跳过期）；无「视情况而定」。
+          写 scripts/check-operator-patrol.mjs（支持 --checklist-only）：对 checklist 做形状校验；
+          对未写 checklist 的负例必须先红（在 notes/ 记录红→绿输出）。
+    cls: codeable
+    priority: 200
+
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: tide-operator-patrol
+    harness: doubao
+    needs: ["1.1"]
+    files:
+      - scripts/tide-launch.sh
+      - scripts/check-operator-patrol.mjs
+    acceptance:
+      - id: launcher-operatorpatrol-wired
+        kind: command-succeeds
+        command: bash -c 'bash -n scripts/tide-launch.sh && grep -q "operatorpatrol" scripts/tide-launch.sh && grep -q "tide-operator-patrol" scripts/tide-launch.sh && node scripts/check-operator-patrol.mjs'
+        note: |
+          scripts/tide-launch.sh 加 maint_run operatorpatrol 行（3600s），照 dispatchinspect 写法：
+          timeout ${TIDE_OPERATOR_PATROL_CAP:-1200} node scripts/tide-run-backlog.mjs
+          --changes tide-operator-patrol --role operator --harness claude
+          --fleet patrol-$(date +%m%d%H) --repo "$REPO" --cwd "$REPO" --allow-in-flight
+          --force-redo bl-tide-operator-patrol--1.1
+          （不抄 dispatchinspect 的 sqlite3 task_ledger 前置判断——那是 sqlite 单库时代的写法）。
+          node scripts/check-operator-patrol.mjs（全量）校验 checklist + launcher 行 + bash -n 全绿。
+    cls: codeable
+    priority: 190
+
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-operator-patrol
+    harness: doubao
+    needs: ["1.2"]
+    files: []
+    cls: codeable
+    priority: 180
+    acceptance:
+      - id: delta-valid-and-checker-green
+        kind: command-succeeds
+        command: bash -c 'export PATH="/opt/homebrew/bin:$PATH"; npx openspec validate tide-operator-patrol --strict && node scripts/check-operator-patrol.mjs && bash -n scripts/tide-launch.sh'
+        note: |
+          核对 specs/operator-patrol/spec.md 每条 Scenario 有真证据：checklist 五段齐且带判据命令与数值阈值、
+          2026-12-20 回放基线点名四类异常、权限分界写进 checklist（权限内当场处置 / 权限外 escalated 点名 owner）、
+          report_status 四槽位齐、launcher 的 operatorpatrol maint_run 行（3600s）；
+          负例自证（未写 checklist / 未接 launcher 时 check-operator-patrol 红）在结论里点名。

@@ -1,6 +1,6 @@
 ---
 story: none
-story_exempt_reason: "纯工具/测试基建：CI 判官修复——机制面，skip_specs"
+story_exempt_reason: "一次性事故修复：CI 判官红自动立案（tide-ci-reader 自动，skip_specs）"
 ---
 
 # Proposal: fix-ci-image-20261219

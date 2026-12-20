@@ -55,3 +55,9 @@ test("repo 字段随条目穿过 mergePlan（槽位建树要归属仓；缺字�
   assert.equal(out.find((e) => e.changeId === "sat").repo, "/w/fd-infra-deploy");
   assert.equal(out.find((e) => e.changeId === "primary").repo, undefined, "缺 repo 的历史条目逐字节不变");
 });
+
+test("默认 TTL 覆盖 drive 长拍（5 分钟前的条目不过期；#41 空槽事故）", () => {
+  const prev = [{ changeId: "p", mode: "pool", at: NOW - 300_000, priority: 0 }];
+  const out = mergePlan(prev, [], { now: NOW });
+  assert.deepEqual(out.map(planKey), ["pool|p"]);
+});

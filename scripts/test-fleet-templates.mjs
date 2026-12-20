@@ -501,6 +501,9 @@ const SEED_ORCHESTRATION_NARRATIVE = {
   // add-team-building-first-run: 架构师分诊到三条造物通道（模板/专家/分身）。
   // 四岗都是被动岗（无 cadence）：建队是被叫醒的动作，不是定时动作。
   "team-builder-fleet.seed.json": { dispatch: 3 },
+  // add-facet-steward-team: 主理人 → 四岗派活（dispatch×4），四岗报数上行主理人
+  // （report×4）。全被动岗：管家团队是叫醒才动的，不是定时动作。
+  "facet-steward-team.seed.json": { dispatch: 4, report: 4 },
 };
 
 test("official seed library: every manifest passes the fleet-section gate", async () => {

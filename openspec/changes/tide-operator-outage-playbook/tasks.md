@@ -1,0 +1,5 @@
+# 任务：tide-operator-outage-playbook
+
+- [ ] 1.1 fleet-packs 改动：`template.json` 新增 skill `tide-control-plane-outage-playbook`（五段：何时用 / 判据命令 / 分级与升级对象 / 带外动作清单 / 恢复后验证 + 证据格式，含「最近实测：2026-12-20」）；挂到 `tide-operator.resources.skills`；`tide-node-incident-playbook` 的「何时用」加交叉引用；`tide-operator` persona 加一句「判据先在集群外成立」；`cast.json` 的 `i18n.{en,ja,es,fr}.skills['tide-control-plane-outage-playbook'].description` 补齐
+- [ ] 1.2 重铸与校验：`cd ../fleet-packs && python3 tooling/cast_fleet_template.py tide/tide-coding-roles --no-registry-check` → `validate_manifest.py` → `check_en_coverage.py`；新增 `scripts/check-operator-outage-playbook.mjs` 钉住「skill 在 manifest 且在 tide-operator 的 skills 里、五段关键词齐、四 locale 有描述、无『视情况而定』」；notes 记录 fleet-packs 提交 sha
+- [ ] 2.1 验证：`openspec validate tide-operator-outage-playbook --strict` + `node scripts/check-operator-outage-playbook.mjs` + `cast_fleet_template.py --check --no-registry-check`
