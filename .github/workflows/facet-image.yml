@@ -39,6 +39,11 @@ on:
       - "scripts/**"
       - "site-plaza/**"
       - "packs/**"
+      # facet/web 的 vite alias 指进 web/src（薄 SPA 复用平台组件），平台组件改了
+      # 这个片也得重铸，否则市场面停在旧组件上。
+      - "web/src/**"
+      - "web/package.json"
+      - "web/package-lock.json"
       - "Dockerfile.facet"
       - "package.json"
       - "package-lock.json"
