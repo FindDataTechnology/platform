@@ -111,7 +111,15 @@ export function normalizeCardAcceptance(acceptance) {
       errors.push({ error: `acceptance '${id}' (browser-steps) needs a non-empty steps array` });
     }
     const extra = item.kind === "browser-steps" ? { steps: item.steps ?? null, provider: item.provider ?? null } : {};
-    asserted.push({ id, kind: item.kind, target: item.target ?? null, expect: item.expect ?? null, ...extra });
+    // timeoutMs: the evaluator's command-succeeds branch already reads
+    // `assertion.timeoutMs` (default 120_000), but this normalizer rebuilt
+    // every extension assertion from {id, kind, target, expect} and silently
+    // dropped it — so a tasks.yaml `timeoutMs: 1800000` never reached the
+    // evaluator and a 16-minute suite was judged fail at the 120s default
+    // (measured 2026-12-20: law-bench add-ontology-event-units 1.5). Carry it
+    // through when it is a positive number; a bad value is not invented here.
+    const timeoutMs = Number(item.timeoutMs) > 0 ? Number(item.timeoutMs) : null;
+    asserted.push({ id, kind: item.kind, target: item.target ?? null, expect: item.expect ?? null, ...(timeoutMs ? { timeoutMs } : {}), ...extra });
   }
   const judged = asserted.filter((a) => a.kind === "llm-judged");
   if (judged.length > JUDGE_ASSERTION_CAP) {

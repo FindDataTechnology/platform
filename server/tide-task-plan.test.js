@@ -297,6 +297,46 @@ test("1.1 NEGATIVE: command-succeeds with neither command nor target is refused"
   );
 });
 
+// timeoutMs is the only per-assertion budget the evaluator reads (default
+// 120_000). Measured 2026-12-20: law-bench add-ontology-event-units 1.5 runs a
+// 16-minute pytest suite; the gate judged it fail at the 120s default because
+// the normalizer (normalizeCardAcceptance) and the run-card whitelist
+// (criterionOf) both rebuilt {id, kind, target, expect} and dropped it. The
+// plan parser must keep it, and refuse a value the evaluator would ignore.
+test("1.1 timeoutMs on a command-succeeds criterion survives parse and card spec", () => {
+  const plan = loadTaskPlan(`tasks:
+  - id: "1.1"
+    kind: implement
+    files: ["lib/x.js"]
+    acceptance:
+      - id: long-suite
+        kind: command-succeeds
+        command: node --test slow.test.js
+        timeoutMs: 1800000
+`, { changeId: "tide-acceptance-timeoutms" });
+  assert.equal(plan.ok, true, JSON.stringify(plan.errors));
+  const [criterion] = plan.tasks[0].acceptance;
+  assert.equal(criterion.timeoutMs, 1800000);
+  const [spec] = planCardSpecs({ plan, changeId: "tide-acceptance-timeoutms" });
+  assert.equal(spec.acceptance[0].timeoutMs, 1800000);
+});
+
+test("1.1 NEGATIVE: non-positive / non-numeric timeoutMs is refused", () => {
+  for (const bad of ["0", "-5", "abc"]) {
+    const text = `tasks:
+  - id: "1.1"
+    kind: implement
+    files: ["lib/x.js"]
+    acceptance: [{ id: a1, kind: command-succeeds, target: "true", timeoutMs: ${bad} }]
+`;
+    assert.throws(
+      () => loadTaskPlan(text, { changeId: "demo" }),
+      (err) => err.errors.some((e) => e.code === "acceptance_timeout_invalid" && e.field === "acceptance[0].timeoutMs"),
+      `timeoutMs=${bad} 应被拒`,
+    );
+  }
+});
+
 // ── 1.1 card-level pack/agent binding (tide-plan-per-card-pack) ────────────
 //
 // A plan card may name its OWN role pack (`pack:`) and pack agent (`agent:`),
