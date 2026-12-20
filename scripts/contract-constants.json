@@ -1,0 +1,293 @@
+[
+  {
+    "file": "facet/fleets-routes.js",
+    "name": "RUN_OWNED_BLOCKS",
+    "required": [
+      "decisions",
+      "kpi",
+      "spend",
+      "stream"
+    ],
+    "forbidden": [
+      "wave",
+      "team"
+    ],
+    "exact": true,
+    "why": "Run-domain overlay ownership: these blocks come from the run console, never local. wave is local (fleet db) and team is MERGED — a merge once rewrote this to include wave and drop decisions."
+  },
+  {
+    "file": "facet/fleets-routes.js",
+    "name": "MERGED_BLOCKS",
+    "required": [
+      "team"
+    ],
+    "forbidden": [
+      "decisions",
+      "kpi",
+      "spend",
+      "stream",
+      "wave"
+    ],
+    "exact": true,
+    "why": "team is merged (org fields local, runtime from run domain), not replaced. Must not drift into a plain run-owned block."
+  },
+  {
+    "file": "lib/error-redaction.js",
+    "name": "SAFE_CODES",
+    "required": [
+      "AbortError",
+      "EACCES",
+      "EAI_AGAIN",
+      "ECONNREFUSED",
+      "ECONNRESET",
+      "ENOENT",
+      "ENOSPC",
+      "ENOTFOUND",
+      "EPERM",
+      "EPIPE",
+      "ETIMEDOUT",
+      "FETCH_TIMEOUT",
+      "busy",
+      "duplicate",
+      "invalid",
+      "invalid_request",
+      "not_found",
+      "only_provider",
+      "demo_capacity",
+      "gateway_unreachable",
+      "file_not_found",
+      "not_a_file",
+      "invalid_path",
+      "invalid_title",
+      "resource_not_found",
+      "binding_not_attached",
+      "candidate_not_found",
+      "invalid_rule",
+      "trial_channel_pending",
+      "script-confirm-required",
+      "market-unavailable",
+      "market-purchase-required",
+      "pack-downgrade-refused",
+      "bundle_bad_input",
+      "bundle_empty",
+      "bundle_too_large",
+      "bundle_unreadable",
+      "bundle_unlisted_entry",
+      "bundle_meta_missing",
+      "bundle_manifest_missing",
+      "bundle_meta_invalid",
+      "bundle_format_unsupported",
+      "bundle_file_missing",
+      "bundle_manifest_invalid",
+      "bundle_digest_mismatch",
+      "bundle_target_mismatch",
+      "bundle_manifest_unverified",
+      "bundle_manifest_mismatch"
+    ],
+    "forbidden": [],
+    "exact": false,
+    "why": "ALLOW-list of codes that survive redaction to the client (publicCode). Dropping a code silently flattens a client-rendered error to internal_error, so required pins every code the client branches on — including `script-confirm-required` (the confirm-prompt 400 code; was the incident). exact:false because ADDING a public code is safe and must not turn the gate red; only a missing pinned code (or a second definition) fails."
+  },
+  {
+    "file": "packages/core/src/store/chat-store.ts",
+    "name": "SESSION_SCOPED_TYPES",
+    "required": [
+      "agent_start",
+      "text",
+      "thinking",
+      "tool_start",
+      "tool_update",
+      "tool_end",
+      "skill_use",
+      "command_use",
+      "retry_scheduled",
+      "retry_started",
+      "error",
+      "done",
+      "queued",
+      "dequeued",
+      "session_changed"
+    ],
+    "forbidden": [],
+    "exact": true,
+    "why": "Run-scoped stream events the client drops when viewing another session (add-reconnect-resync / concurrent-chat-sessions). `user` echoes must NOT be here. Derived from RUN_EVENT_TYPES + done/queued/dequeued/session_changed."
+  },
+  {
+    "file": "lib/publish-tool-gate.js",
+    "name": "FORBIDDEN_GRANT_TOOLS",
+    "required": [
+      "fleet_apply",
+      "fleet_apply_all",
+      "facet_market_pack_publish",
+      "facet_market_pack_visibility"
+    ],
+    "forbidden": [],
+    "exact": false,
+    "why": "BLOCK-list of tools builder-class packs may never be granted (fleet-meta-line: no publish/instantiate from the meta line). required pins each so none is silently dropped (a dropped entry lets a pack self-deploy); exact:false because ADDING to the block-list is safe and must not turn the gate red. The fix for a false positive is prose, never an allowTools grant."
+  },
+  {
+    "file": "packages/core/src/lib/surfaces.ts",
+    "name": "DECLARED_SLUG_OWNERS",
+    "required": [
+      "knowledge",
+      "memory",
+      "zhiyu"
+    ],
+    "forbidden": [],
+    "exact": true,
+    "why": "Pack-declared built-in nav slugs that graduate out of the reserved set (slug -> installed_packs.packId). This is the O377 refactor's derivation source: PUBLIC_NAV_SLUGS = RESERVED slugs + these keys. Adding/removing one changes which slugs a pack may declare, so it is a reviewed contract change."
+  },
+  {
+    "file": "packages/core/src/lib/surfaces.ts",
+    "name": "RESERVED_SURFACES",
+    "required": [
+      "inbox",
+      "chat",
+      "resources",
+      "agents",
+      "tuning",
+      "fleets",
+      "machines",
+      "flows",
+      "fleet",
+      "tasks",
+      "apps",
+      "channels",
+      "blueprints",
+      "tide"
+    ],
+    "forbidden": [
+      "knowledge",
+      "memory",
+      "zhiyu"
+    ],
+    "exact": true,
+    "why": "Kernel-owned nav surfaces no pack may add/remove. knowledge/memory/zhiyu are pack-declared (bootstrap packs), deliberately NOT reserved. O377 may refactor this into DECLARED_SLUG_OWNERS — if the declaration form changes from an array-of-{slug} literal, update the parser."
+  },
+  {
+    "file": "packages/core/src/lib/surfaces.ts",
+    "name": "PUBLIC_NAV_SLUGS",
+    "required": [
+      "inbox",
+      "chat",
+      "resources",
+      "agents",
+      "tuning",
+      "fleets",
+      "machines",
+      "flows",
+      "fleet",
+      "tasks",
+      "apps",
+      "channels",
+      "blueprints",
+      "knowledge",
+      "memory",
+      "zhiyu",
+      "tide"
+    ],
+    "forbidden": [],
+    "exact": true,
+    "why": "Slugs a pack `surfaces` declaration may name (validation gate) = RESERVED_SURFACES slugs + Object.keys(DECLARED_SLUG_OWNERS). Derived, never a second copy (pack-declared-builtin-surfaces 1.2). Changing it moves the reserved/pack-declared boundary."
+  },
+  {
+    "file": "packages/core/src/lib/surfaces.ts",
+    "name": "SURFACE_CONTAINERS",
+    "required": [
+      "nav",
+      "settings",
+      "agentsTabs"
+    ],
+    "forbidden": [],
+    "exact": true,
+    "why": "The surface containers the layout resolver walks; manifest validation rejects any other. A silent add/remove changes where packs may declare surfaces."
+  },
+  {
+    "file": "packages/core/src/lib/surfaces.ts",
+    "name": "MERGED_SURFACE_CONTAINERS",
+    "required": [
+      "nav"
+    ],
+    "forbidden": [
+      "settings",
+      "agentsTabs"
+    ],
+    "exact": true,
+    "why": "Only these containers actually merge pack declarations (Object.keys(SURFACE_MERGERS)). If settings/agentsTabs start merging, that is a contract change review must see."
+  },
+  {
+    "file": "db.js",
+    "name": "PERSONAL_TABLE_ALLOW",
+    "required": [
+      "user_model_bindings",
+      "user_mcp_bindings",
+      "user_registry_credentials",
+      "user_connector_credentials",
+      "user_search_credentials",
+      "user_facet_market_devices",
+      "user_paper_trading_credentials",
+      "user_line_credentials",
+      "user_ciyuan_account"
+    ],
+    "forbidden": [],
+    "exact": true,
+    "why": "The personal-data tables an export/erase touches — one definition for both (export must never reach a table erase forgets). A drifted table leaks or strands personal rows."
+  },
+  {
+    "file": "lib/url-safety.js",
+    "name": "METADATA_HOSTS",
+    "required": [
+      "metadata.google.internal",
+      "metadata"
+    ],
+    "forbidden": [],
+    "exact": true,
+    "why": "SSRF guard: cloud metadata hostnames a user-supplied URL may not reach. Dropping an entry opens a credential-theft SSRF."
+  },
+  {
+    "file": "lib/url-safety.js",
+    "name": "METADATA_IPS",
+    "required": [
+      "169.254.169.254",
+      "100.100.100.200",
+      "fd00:ec2::254"
+    ],
+    "forbidden": [],
+    "exact": true,
+    "why": "SSRF guard: cloud metadata link-local IPs (AWS/Alibaba/Azure IPv6). Dropping one re-opens metadata credential theft."
+  },
+  {
+    "file": "line-credentials.js",
+    "name": "LINES",
+    "required": [
+      "wire-customer",
+      "lex",
+      "wanxing-caller",
+      "wanxing-deployer"
+    ],
+    "forbidden": [],
+    "exact": true,
+    "why": "The product lines with line-credential handling. A silent add/remove reroutes auth for a whole brand (Wire/Lex/萬星)."
+  },
+  {
+    "file": "line-credentials.js",
+    "name": "ID_TOKEN_LINES",
+    "required": [
+      "wire-customer",
+      "lex"
+    ],
+    "forbidden": [],
+    "exact": true,
+    "why": "The subset of LINES whose re-mint is browser-driven (ID token). Adding a line here changes its credential lifecycle."
+  },
+  {
+    "file": "dsh-profile.js",
+    "name": "INTERNAL_ONLY_FACES",
+    "required": [
+      "fleet-architect"
+    ],
+    "forbidden": [],
+    "exact": true,
+    "why": "Faces that must never be exposed on a public/profile surface. Removing this entry makes an internal authoring face public."
+  }
+]

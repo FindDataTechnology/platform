@@ -1,0 +1,207 @@
+# 目标驱动的三车道开发范式（Tide Development Lanes）
+
+> 状态：v1.1（2026-12-21，新增 §十 特殊处置）。本文是 `tide-goal` / `tide-flow` / `tide-explore` 技能、
+> `openspec/config.yaml` 项目规则与 proposer 岗位编制的共同依据。
+> 旧流程不是被推翻，而是被收窄到它真正擅长的场景：**深做（deep）**。
+
+## 一、为什么要改（实测）
+
+2026-12-20 对 `~/.facet/tide.db` 与 `openspec/changes` 的统计：
+
+| 指标 | 实测 |
+|---|---|
+| 近 7 天（12-13 起）完成的 change | **224 个**（≈32/天），平均 3.5 张卡/change |
+| 近 7 天完成卡（可算 claimed→settled 的 576 张） | 中位 **8.1 分钟**；p25 3.7 / p75 19.4 / p90 29.4 |
+| 会话时长分布 | **34% < 5 分钟，57% < 10 分钟，77% < 20 分钟** |
+| 归档总量 / 在途 | 1362 个已归档；当前 **113 个在途**（12-10~12-16 每天归档 24~58 个） |
+| 在途 change 的 `story: none` 豁免 | **50 / 113（44%）**；归档里 99 个 |
+| 归档名含 story-evidence / deepen / evidence | 53 个 |
+| 已有 `tier: quick` 的 change | **0 个**（`server/tide-task-plan.js` 里有解析与计划函数，但没接进 dispatch / admit，是死代码） |
+| 产品蓝图（46 份）里写了 `benchmark` 的 | **0 份** |
+
+结论不是「AI 不够努力」，是**模式错了**：
+
+1. **价值单位错位**：系统的最小工作单位是 OpenSpec change，proposer 按缺口清单机械地
+   一个领域立一个小 change（story-evidence、deepen-*、carry-*-stories）。change 数量成了
+   KPI，产品能力没有相应前进。
+2. **BDD 退化成台账**：用户故事只剩 `stories:` 关联 id 和 `links-and-decl` 式的纸面证据；
+   验收不再回答「哪条真实场景由红转绿」，而是「文件里有没有写那行字」。
+3. **一套重流程套所有场景**：改一行 bug 与造一个核心能力走同样的 7 步
+   （proposal/specs/design/tasks.yaml → implement → review → verify → merge → archive）。
+   224 个 change 的治理开销，正是 57% 会话不到 10 分钟的镜像。
+4. **人拍板拍在了错的地方**：人对每个 change 的「范围/合并」逐次点头，却从来没被问过
+   真正的战略问题——目标是什么、凭什么世界级、往深做还是先做个 demo。
+5. **自进化断在 archive**：归档即结束；下一轮等主人发令，或由 sweep 按缺口数字机械补账。
+
+## 二、六条原则
+
+1. **目标先于任务（Goal before task）**：深做的入口不是 change，是人和 AI 把目标聊透后的
+   **目标契约（Goal Charter）**。聊不出「真实场景判据」和「世界级基准」就不立项。
+2. **先分道，再动手（Route before work）**：任何需求先问一句
+   **「往深了做，还是先做个 demo 看？」**（缺陷/小修直接走快修）。没有默认的「立个 change」。
+3. **change 是能力切片，不是工作单位**：一个 deep change 必须是一块竖直切下的能力增量——
+   让至少一条用户故事的 Given/When/Then 在真实数据上**由红转绿**。纯文档/测试/链接/
+   台账的「纸面 change」不是 deep change。
+4. **人拍板在方向，不在琐事**：deep 车道人只拍两次——**目标契约（含世界级判据）**与
+   **战役路线（milestones）**。之后单个 change 的范围与合并由 AI + 机检闸自动完成，
+   人可随时叫停但不必逐次点头。
+5. **AI 自迭代（Self-evolution）**：目标契约 + 战役立好后，**AI 负责规划并推进下一轮**。
+   每个 change 归档后必须产出「目标差距 → 下一个 change」并自动进队；不等主人下指令。
+6. **世界级判据（World-class bar）**：软件复制成本为零——做不到全球领先的深做不做。
+   目标契约必须写清前沿基线（frontier）、我们的差距（gap）、可验证的领先判据
+   （lead_criterion）。说不出就先 demo 或调研，不立项深做。
+
+## 三、三条车道
+
+| | **deep（深做）** | **demo（先做个 demo 看）** | **fix（快修）** |
+|---|---|---|---|
+| 适用 | 新产品能力、核心体验、架构演进、要长期持有的东西 | 验证一个问题/方向，结果决定要不要深做 | 缺陷、CI 红、小改、文档漂移、批处理杂务 |
+| 入口 | 目标对齐 → 目标契约 → 故事 → 战役 | 主人明确选「先做个 demo 看」+ 一个问题 | 直接派/直接修 |
+| 工件 | `product-blueprints/<domain>.yaml` 的目标契约字段 + 故事；OpenSpec change（proposal/specs/design/tasks.yaml） | 无 OpenSpec change、无 tide 波次；`docs/demos/<slug>.md` 一页记录（问题、做了什么、看到什么、要深做还差什么）+ 可运行原型 | 无 change、无波次；改动 + 定向测试 + 提交信息；多条小修可并成一次维护提交 |
+| 流程 | 目标契约 → 蓝图故事 → 战役（milestones）→ 厚 change → 派发 → 验收/合并 → 归档 → 下一轮 | 时间盒（≤1 天内）写原型 → 给主人看结果 → **升 deep 或丢弃** | 直接改 → 定向测试/CI → 提交；批量记一笔 |
+| 谁拍板 | 目标契约一次；战役路线一次；之后自动 | 主人定时间盒与去留 | 无需拍板（碰架构/接口/安全则升级 deep） |
+| 退出 | story acceptance 由红转绿并被真实证据绑定；归档 + 下一轮提案 | 出 go / no-go 结论，产物不伪装成生产代码 | 测试绿、提交落地 |
+
+### 分道问句（唯一入口）
+
+> **「这个是要往深了做（把目标和理念对齐后做成真正的产品能力），还是先做个 demo 看看？还是只是个小修？」**
+> 每条附上你的推荐与代价（目标契约/战役/厚 change vs 半天原型 vs 直接修）。
+
+- 缺省推荐：会影响核心体验/数据/架构 → **deep**；方向不确定、想先摸一摸 → **demo**；
+  一句话说清的缺陷 → **fix**。
+- 升级：demo 出 go 结论 → 把结论写成目标契约，进 deep。fix 过程中发现碰到模式/API/
+  跨模块（>3 文件或改公共接口）→ 停下，改走 deep。
+- 降级：deep 聊完发现根本不想长期投入 → 改 demo；战役里的小修 → fix。
+
+### 快修（fix）不等于偷偷走重流程
+
+fix 车道**不建 change、不开波次、不走 admit**：在隔离 worktree/分支直接修，跑定向测试，
+提交说明写清「症状 / 根因 / 验证」。同一区域的多条小修并进同一次提交。若需要 audit
+trace，在 `docs/fix-log.md` 记一行即可，不为一行代码造一个 change。
+
+## 四、目标契约（Goal Charter）
+写进 `product-blueprints/<domain>.yaml`（可选字段，机检器校验存在时的合法性）：
+
+```yaml
+benchmark:
+  frontier: "全球最强的现有做法/产品/研究（具名、可核验）"
+  gap: "我们现在差在哪（具体、可度量）"
+  lead_criterion: "凭什么判定我们达到/超过它（真实数据上可验证）"
+principles: ["不可妥协的理念/设计原则"]
+anti_goals: ["做成这样也算失败的样子"]
+```
+
+配合蓝图已有的 `vision` / `problem` / `outcomes` / `out_of_scope` / `user_stories`。
+人与 AI 先用 grilling 式对话把下面 7 项聊清（每问给推荐答案，能自己查的不问人）：
+
+1. 现实问题（可量化）——今天发生什么、代价多大？
+2. 给谁——哪个角色、什么场景？
+3. 为什么现在——不做的代价是什么？
+4. 成功判据——哪条故事/场景会从红变绿（真实数据，不是「能跑通」）？
+5. 世界级基准——frontier / gap / lead_criterion 三件套。
+6. 理念/原则——哪些做法绝不牺牲？
+7. 不做/反目标——out_of_scope 与 anti_goals。
+
+契约全文必须打印在对话里给人确认（**对话即读面**）；确认后才写盘并跑
+`node scripts/check-product-blueprint.mjs --strict product-blueprints/<domain>.yaml`。
+
+## 五、战役（Program）与 change 体量
+
+**战役** = 目标契约之下的里程碑序列。每个 milestone 是一个可独立演示的能力增量，
+落成 1 个（或少数几个）**厚 change**。战役路线一次拍板，之后 AI 逐块推进。
+
+**deep change 的最低体量（不合格就不立项）**：
+
+- 关联至少一条用户故事（proposal frontmatter：`lane: deep` + `stories: [...]` + `## Stories`）；
+- 至少让该故事的一个 Given/When/Then Scenario 在真实数据上由红转绿；
+- 交付能力增量（代码/行为），不是只写文档/测试/链接/规格补记；
+- 预计工作量 ≥ 半天 agent 工时（典型 ≥2 张实质 implement 卡或 ≥4 个文件）；
+  小于此 → 并入同战役的相邻 change，或走 fix；
+- 世界级判据写在 proposal 的 Why 里：这个 change 推进了哪条 `benchmark`/哪个里程碑。
+
+**反碎片（硬约束）**：
+
+- 一个能力切片一个 change；同一战役同时最多 2 个在途 change（其余排队）。
+- 禁止为 `story-evidence` / `deepen-*` / `carry-*-stories` / 纯规格补记单独立 deep change；
+  这些要么是某个能力 change 的副产品，要么是 fix。
+- 不为「先占个坑」立空 change；不做「一行代码 + 全套四件套」。
+
+## 六、自进化回路（AI 自己规划与实现）
+
+1. **立项**：`tide-goal` 产出/确认目标契约与战役（人拍板）。
+2. **推进**：proposer 按「目标契约 vs 现状」选离目标最远的一块，立一个厚 change；
+   `tide dispatch` 派发；gate/admit 通过后 steward 合并归档。
+3. **归档不等于收工**：归档时必须产出 `openspec/changes/<id>/next.md`（或在蓝图 `history`
+   记一笔）：「哪条故事转绿了？离目标还差什么？下一个 change 是什么？」——自动进队。
+4. **不等指令**：proposer 的每一回合优先消费战役里已批准的下一步，自动提案+点火；
+   只有目标冲突、预算/WIP 超限、或主人叫停才停。
+5. **对外汇报**：人看到的是「目标进度 + 证据 + 下一步」，不是逐 change 的审批单。
+
+## 七、治理成本对照
+
+| 场景 | 旧 | 新 |
+|---|---|---|
+| 改一个 bug / 小修 | 立 change + 4 artifact + 3 卡 + admit + archive（小时级流程） | fix：直接修 + 测试 + 提交（分钟级） |
+| 先验证一个想法 | 也要装成正式 change | demo：半天原型 + 一页结论，不污染规格 |
+| 做核心能力 | 拆成 N 个小 change，每个 8 分钟 | 目标契约 → 战役 → 厚 change，一个 change 顶过去 5~10 个 |
+
+## 八、机检与落地位置
+
+- `packs/tide-guide/skills/tide-goal/SKILL.md`：目标对齐 + 分道 + 目标契约定稿。
+- `packs/tide-guide/skills/tide-flow/SKILL.md`：按道分流；deep 是唯一走完整 7 步 + 第 8 步自迭代的道。
+- `packs/tide-guide/skills/tide-explore/SKILL.md`：蓝图共创带目标契约三件套。
+- `openspec/config.yaml`：`context` + `rules`（proposal/specs/design/tasks）注入所有 OpenSpec 工件指导。
+- `lib/blueprint-rules.js`：`benchmark` / `principles` / `anti_goals` 合法性；`lane: deep` 必须关联故事。
+- `fleet-packs/tide/tide-coding-roles`：proposer persona 与岗位技能改为「厚 change + 自迭代 + 拒绝纸面 change」。
+
+## 九、怎么知道改对了（指标）
+
+- **change/日** 从 ~32 降到个位数，且 deep change 的 acceptance 均为故事 Given/When/Then 判据；
+- 完成卡中位会话时长从 8.1 min 提升到 ≥30 min（厚 change 的真实信号）；
+- 在途 change 的 `story: none` 占比从 44% → <10%（且都是合法 fix/基建豁免）；
+- 每份被深做的蓝图都有 `benchmark` 三件套；每个归档 change 都有 `next.md`；
+- 人拍板次数从 3 次/change 降到 ≤2 次/战役。
+
+## 十、特殊处置：发布 × 快修联用（2026-12-21 定）
+
+「这东西上线了吗 / 我这边能不能用」这一类问题不走 deep，也不是普通 fix：**先取实证，再按需补代码，一次走完**。
+
+### 1. 判线上只认实证
+
+判「线上是什么状态」必须读 `origin/main` 的部署清单 + 集群/线上实际读数（`kubectl get deploy`、用户可见面的 `curl`、镜像内 in-pod 探测）。
+**不得**拿本地旧克隆、本地未推送的分支或记忆里的上一次结论当线上事实——本地克隆落后几十个提交是常态，据此下结论必错。
+
+### 2. 「完成」的门槛是用户可见面能跑
+
+完成 = 在用户实际会碰到的那个面上可运行：能安装、能运行，并且本地或线上至少一侧实测过。
+
+以下都**不算**完成：
+
+- 只进了 main / 只推了分支；
+- 只在帮助页、引导文案、市场列表等展示层出现；
+- 只过了单测 / 只过了 lint；
+- 镜像滚了 tag 但功能读面查不到、装不上、跑不动。
+
+AC 是判据不是台账：**至少有一条 AC 必须落在用户可见面**（一条真命令、一次真安装、一段真读数），其余才可以是纯函数与文案。
+
+### 3. tag 是挂载语义，不是需求颗粒度
+
+tag 挂在用户身上、与用户绑定，不是「一个功能一个 tag」。
+因此：**禁止**把「新发 tag / 改 tag」当作上线前提、完成条件或需求拆分单位来陈述；功能该不该上，看的是镜像与清单是否已到用户可见面，不是 tag 有没有新建。
+
+### 4. 处置方式：一次发布 + 一次快修，不反复请示
+
+`paas-release`（出片 → ccr 实证 → GitOps 滚清单 → ArgoCD 同步 → in-pod 实证）与 **fix 车道**（不建 change、定向修 + 定向测试 + 提交）**联用一次走完**，不逐次回来问「要不要发」「要不要改 tag」。
+只有碰到架构/公共接口/安全边界，才按 §三 升级到 deep。
+
+记账：`docs/fix-log.md` 各记一行（症状 / 根因 / 验证）。
+
+### 5. 反例（2026-12-21，主理人团队）
+
+现象：change 的 22 条 AC 全绿、镜像已滚到带前端文案的 tag、帮助页里能看到「主理人团队」，但 `facet search facet-steward-team` 返回无匹配、镜像内没有任何 `*.seed.json`、`POST /api/fleets/from-template` 无从建队——岗位全是空的。
+
+根因：22 条 AC 只验在 lib 纯函数与前端文案上，没有一条验「装起来能跑」；团队包只以 `docs/fleet-templates/*.seed.json` 存在，没进镜像的 `packs/`，启动自举也只 upsert 安装行（那是 `knowledge`/`memory` 这类显示态包的口径），而团队包的五岗是真人设，必须在 catalog 里实化才解析得到。
+
+补法（fix 车道）：团队包随镜像出厂 + 启动经 `installPack` 同一条链安装 + 一条闸（清单合法 / 岗位覆盖 / 种子与包不许两份各写）。
+
+教训一句话：**AC 全绿不等于能用；判据必须有一条钉在用户可见面上。**

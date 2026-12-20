@@ -1,0 +1,264 @@
+#!/bin/bash
+# THE DISPATCH PLANE (user ruling 12-12: 机制处理，不靠会话智力).
+# 12-13 02:30 user: 「为什么需要你手动补呢？我感觉和流水线一样的啊」——
+# 旧版每 180s 扫一轮补一批 = 批量脉冲，回合结束后槽位空转最多 3 分钟。
+# 现版 15s 一拍连续拉取：池子每拍补满全部空槽（回合时长 5-40min，15s 近似无感），
+# 各专业轮（steward/rework/ignition/巡检）按拍数降频。
+REPO=/Users/chengsishi/finddata/paas-tide  # // absolute-ok: machine-local launchd daemon; these paths ARE the deployment fact
+D=/Users/chengsishi/.facet/dispatch  # // absolute-ok: machine-local launchd daemon; these paths ARE the deployment fact
+# 12-14 02:50 user：槽位提到 14，多用 claude——doubao 额度即将耗尽。
+# 12-14 03:15 小时闸 60→120：实测 lane 每个回合内会开子代理会话（占 live 口径
+# 10/14），真实吞吐被双重计数卡住——机制修复走 tide（live 口径只算顶层会话），
+# 配置面先放宽小时闸避免空槽空转。
+# 2026-12-19 21:5x 用户裁决：豆包 ACP 429 限流风暴 → 并发 24→12；harness 切 claude。
+# 2026-12-19 22:4x 用户裁决：claude ACP 容量 12→18（豆包仍 429，全量走 claude）。
+export TIDE_SESSION_MAX_LIVE=18
+# 领取制（tide-dispatch-resilience E，2026-12-16）：1 = drive 只发布计划，槽位
+# worker（tide-slot-worker.mjs × N）原子领取。灰度期先与推制并存；全量切换时
+# 把下方 drive 的 spawn 关掉（TIDE_PULL_ONLY=1）。
+export TIDE_PULL_MODE=1
+export TIDE_LANE_TARGET=18
+export TIDE_SLOT_TARGET=18
+# 2026-12-18 用户裁决「推进到完全处理」：提案岗自动立案恢复（12-16 的暂停已解除）。
+export TIDE_PROPOSER_ENABLED=1
+# 2026-12-16 23:5x 用户点破：「预算拉高啊，我受不了了」——120/时在本机并行
+# 24 槽 × 每槽多子卡时半天就打满（121/120 实证挂住整小时），把小时闸与每会话
+# 子卡上限一起抬高，让池子不再因记账窗口停摆。
+export TIDE_SESSION_MAX_PER_HOUR=400
+export TIDE_SESSION_MAX_CHILDREN=12
+export FACET_BROWSER_BASE_URL=http://127.0.0.1:3155
+export FACET_BROWSER_OWNER=owner@local
+export FACET_EVIDENCE_DIR=/Users/chengsishi/.facet/evidence  # // absolute-ok: machine-local launchd daemon; these paths ARE the deployment fact
+export TIDE_DRIVE_REPO=$REPO
+# 环境总开关（b7 02:08 根因）：storeDir() 在 PLATFORM_DATA_DIR 未设时把全部
+# store 钉到 homebrew 安装目录；设了它全部落用户目录。
+export PLATFORM_DATA_DIR=$HOME/.facet/data
+# 台账后端默认 SQLite；PG 需**显式开启**（2026-12-19 A/B 实测结论）。
+#
+# 历史：根 .env 只有离散 PG_* 变量、没有 URL，而 pgUrl() 曾只认 URL ⇒ 泵静默走了
+# 367MB 的 SQLite（8.7 万事件、20+ 并发写者 = 长时间停摆的土壤）。这条已修（pgUrl
+# 支持离散变量 + configureWaveLedgerDb 不再钉死 .db）。
+#
+# 但**不能因此默认切 PG**：同参数整轮 drive 的 A/B 实测是
+#   SQLite 130.2s  vs  PG 607.2s（4.7×）
+# 根因是 lib/pg-sync.js 的同步桥（worker 往返 + JSON 序列化，稳态 6.6-20ms/查询，
+# 而 SQLite ~0.009ms），一轮 drive 要跑 ~676 次查询。把已知更慢的实现设成默认
+# 等于用回归换迁移——所以默认 SQLite，要试 PG 时显式：
+#   TIDE_PG_HOST=127.0.0.1 TIDE_PG_DATABASE=tide TIDE_PG_USER=... <启动泵>
+# 桥改成批量协议（一次往返跑 N 条）之前，PG 不适合做泵的热路径。
+if [ -n "${TIDE_PG_HOST:-}" ] && [ -n "${TIDE_PG_DATABASE:-}" ]; then
+  export TIDE_PG_PORT=${TIDE_PG_PORT:-5432}
+  export TIDE_PG_USER=${TIDE_PG_USER:-$(id -un)}
+fi
+# 凭证链（02:12）：runner 给 lane 设 FACET_HOME=<worktree>/.facet-home，
+# provider/llm-key 解析跟着它走；显式钉 key 路径绕过隔离。
+export FACET_LLM_KEY_PATH=$HOME/.facet/llm-key.json
+# FACET_BIN 绝对路径（2026-12-16：doubao lane 的 ACP 子进程环境不含 /opt/homebrew/bin，
+# 裸名 `facet` 解析 ENOENT 把卡烙成 failed；显式绝对路径对所有 lane 生效）
+[ -x /opt/homebrew/bin/facet ] && export FACET_BIN=/opt/homebrew/bin/facet
+export LLM_PROVIDERS_STORE=$HOME/.facet/llm-providers.json
+export LLM_DEFAULT_STORE=$HOME/.facet/llm-default.json
+export TIDE_NO_RESUME=1
+# ACP 冷启动在 6-lane 并发下会超 30s 默认（12-13 全队 40+ 例 exit-1 实证；
+# 裸适配器探针健康=不是二进制问题，是并发 spawn 慢）。90s 是分级兜底的配置层。
+export ACP_STARTUP_TIMEOUT_MS=90000
+# 12-15 17:40 豆包高峰排队（用户点问）：峰时模型侧排队 10-15min 吃掉回合预算，
+# doubao 回合 20min 死线内干不完 → turn_timeout 18 起（近 6h）。抬到 35min
+# （排队 + 干活都装得下；burn-detection 仍保底——零进度照样砍）。claude 不动。
+export TIDE_TURN_DEADLINE_MS_DOUBAO=2100000
+export TIDE_TURN_DEADLINE_MS_DOUBAO_CDP=2100000
+# launchd 默认 soft fd 只有 256（``launchctl limit maxfiles`` 实测）——inspect 的
+# board-probe 子进程 + 各 lane 的 socket 一多就 EMFILE（错误形如 kqueue: Too many
+# open files，完全不指向 fd 上限）。抬到 65536，子进程全部继承。
+ulimit -n 65536 2>/dev/null || true
+pgrep -f "$D/archived-recover.sh" >/dev/null || { nohup bash "$D/archived-recover.sh" >> /tmp/archived-recover.out 2>&1 & }
+# steel 运行时（12-14 晚重建）：本地 steel 源码跑在 ~/.facet/steel-browser（durable），
+# 9223 直供。集群隧道只在本地 steel 缺席时兜底——本地优先（loopback 验收卡需要）。
+pgrep -f "steel-browser/api/build/index.js" >/dev/null || { nohup bash "$D/steel-local.sh" >> /tmp/steel-local.log 2>&1 & }
+pgrep -f "node facet/index.js" >/dev/null || { nohup bash "$D/local-board.sh" >> /tmp/facet-board-3210.log 2>&1 & }
+# 槽位 worker 守护（2026-12-18 01:55 实证）：TIDE_PULL_MODE=1 已开，但没有任何
+# 代码负责启动/补足 slot worker——现存 4 个是两天前手动起的孤儿（PPID=1），
+# 死一个就永久少一个槽，52 张 ready 卡挤 4 槽。此刻起 launcher 每拍补齐到
+# TIDE_SLOT_TARGET 个。坏了/退出的槽位在 15s 内回来。
+slot_up() {
+  local want=${TIDE_SLOT_TARGET:-12}
+  # Exact process-argv match: `pgrep -f tide-slot-worker.mjs` also counted
+  # facet-chat prompts that merely mention the path in a file whitelist, so
+  # the launcher thought 18 slots were alive while 0 real workers existed.
+  local have=$(pgrep -f '[n]ode .*/scripts/tide-slot-worker\.mjs$' | wc -l | tr -d " ")
+  while [ "$have" -lt "$want" ]; do
+    TIDE_SLOT_ID="slot-$((have + 1))" nohup node "$REPO/scripts/tide-slot-worker.mjs" >> /tmp/pull-slots.log 2>&1 &
+    have=$((have + 1))
+  done
+}
+# 2026-12-20 #41: worker 补员从 launcher 拍里解耦（drive 单拍最多 4×420s，槽位掉到 10 才补）。
+# 单实例 supervisor 每 10s 补槽；launcher 重启时先收掉旧 supervisor 再起新的，避免旧代码常驻。
+if [ "${TIDE_SLOT_SUPERVISOR:-1}" != "0" ]; then
+  if [ -f "$D/slot-supervisor.pid" ]; then
+    old_sup=$(cat "$D/slot-supervisor.pid" 2>/dev/null || true)
+    if [ -n "$old_sup" ] && kill -0 "$old_sup" 2>/dev/null && ps -p "$old_sup" -o command= 2>/dev/null | grep -q 'tide-slot-supervisor\.sh'; then
+      kill "$old_sup" 2>/dev/null || true
+      sleep 1
+    fi
+  fi
+  ( exec bash "$REPO/scripts/tide-slot-supervisor.sh" ) >> /tmp/tide-slot-supervisor.log 2>&1 &
+fi
+TICK=0
+# 低频维护段（12-15 07:5x b7）：旧布局失败在「串行 tick 被单个 drive 子进程拖死」
+# ——一个 drive 跑 10.6min，后面 mirror sync/land-sweep/archive 全被堵，快照断了
+# 54min。现改为：drive 族每步 timeout 兜底；维护项独立后台段（每秒自旋、
+# 时间戳节流、重入锁），与主泵完全解耦——drive 再慢也不影响快照泵。
+DRIVE_CAP=${TIDE_DRIVE_CAP:-420}
+# 心跳（tide-pump-heartbeat-and-versioned-launcher 1.1）：每越过一个阻塞段写一次
+# epoch ms。2026-12-19 的事故是「进程活着、一拍没动 82 分钟」——KeepAlive 查不出
+# 这种形态，只能靠这个时间戳 + scripts/probe-pump-heartbeat.mjs 的定时读者。
+# 为什么不在循环首尾各写一次就够：一拍墙钟可以是 150-420s（drive 段可跑满
+# DRIVE_CAP），只在拍首写会让健康泵被判 stale。所以**每个有界段之后都补一拍**，
+# 让「心跳陈旧」等价于「某个 timeout 没生效 / 循环卡在无界调用」——那才是要报的。
+# ⚠ macOS 的 BSD date 不认 %N（会打出字面 "N"），先验纯数字再落盘，否则走 python3。
+hb_beat() {
+  local t
+  t=$(date +%s%3N 2>/dev/null)
+  case "$t" in
+    *[!0-9]*|"") t=$(python3 -c 'import time;print(int(time.time()*1000))' 2>/dev/null) ;;
+  esac
+  [ -n "$t" ] && printf '%s\n' "$t" > "$D/pump.heartbeat"
+}
+MAINT_STAMP=$D/maintenance.last-run
+mkdir -p "$D/locks"
+maint_due() { # $1=名字 $2=间隔秒
+  local f="$MAINT_STAMP.$1"
+  local now=$(date +%s)
+  local last=$(cat "$f" 2>/dev/null || echo 0)
+  [ $((now - last)) -ge "$2" ]
+}
+maint_run() { # $1=名字 $2=命令——带时间戳与重入锁，绝不并发自我重叠
+  maint_due "$1" "${3:-300}" || return 0
+  local lock="$D/locks/$1.lock"
+  mkdir "$lock" 2>/dev/null || { [ -d "$lock" ] && [ $(( $(date +%s) - $(stat -f %m "$lock" 2>/dev/null || echo 0) )) -gt 1800 ] && rmdir "$lock" 2>/dev/null; return 0; }
+  date +%s > "$MAINT_STAMP.$1"
+  ( eval "$2" >> /tmp/tide-maint.log 2>&1; rmdir "$lock" 2>/dev/null ) &
+}
+while true; do
+  cd "$REPO" || exit 1
+  # 启动后端自证（2026-12-19）：泵走 SQLite 还是 PG 必须能从日志读出来，不能靠猜。
+  # 第一拍打印一次。macOS 的 `ps eww` 读不到别的进程环境，所以只能由进程自己说。
+  if [ "$TICK" = "0" ]; then
+    _bk=sqlite
+    [ -n "${TIDE_PG_HOST:-}" ] && [ -n "${TIDE_PG_DATABASE:-}" ] && _bk=postgres
+    echo "tide launcher: backend=$_bk TIDE_PG_HOST=${TIDE_PG_HOST:-<unset>} TIDE_PG_PORT=${TIDE_PG_PORT:-<unset>} TIDE_PG_DATABASE=${TIDE_PG_DATABASE:-<unset>} TIDE_PG_USER=${TIDE_PG_USER:-<unset>}" >> /tmp/tide-drive.log
+  fi
+  # 心跳（tide-pump-heartbeat-and-versioned-launcher 1.1）：拍首也写一次。
+  hb_beat
+  # 槽位面：由独立 tide-slot-supervisor.sh 每 10s 补齐（#41），不再依赖本循环拍首。
+  # 维护段本体（节流值：镜像 20min / land-sweep 5min / 归档 12min / 看板 20min / 证据 60min）
+  maint_run mirror  "bash /Users/chengsishi/finddata/scripts/paas_ci_mirror_sync.sh" 1200  # // absolute-ok: machine-local launchd daemon; these paths ARE the deployment fact
+  maint_run landscape "bash \"$D/land-sweep.sh\"" 300
+  maint_run archive "node scripts/tide-archive-sweep.mjs --apply; timeout 60 git push gitee HEAD:integrate/tide -q 2>/dev/null; timeout 60 git push gitee integrate/tide:main -q 2>/dev/null" 720
+  maint_run boardsync "bash \"$D/tide-board-sync.sh\"" 1200
+  # ci-wait 全景（~30min 一拍）：27 等快照 vs 41 真缺口分开报，真缺口落 log 有读者
+  maint_run ciwait "node scripts/probe-ci-wait-panorama.mjs" 1800
+  # steel port-forward 自愈（~5min 一拍）：regate 的浏览器证据必须来自集群 steel
+  # （本地 fallback 的证据不算）。pf 断了就重起；19223 已在 CLUSTER_STEEL_URLS 里。
+  maint_run steelpf "pgrep -f 'port-forward svc/steel' >/dev/null || (nohup kubectl --context cheap -n fd-prod port-forward svc/steel 19223:9223 >/tmp/steel-pf.log 2>&1 &)" 300
+  maint_run evidence  "bash \"$D/tide-evidence-sync.sh\"" 3600
+  # .land-* 残留 worktree 清理（13:15 b7 实捕：steward 前滚用 `worktree add <path> main`，
+  # 任一残留在场就堵住后续所有前滚——merge 卡静默留 ready）。残留即 828c27a04
+  # detached、无进程占用的孤儿；先 prune 再强删。
+  maint_run landleaks "cd /Users/chengsishi/finddata/paas-tide && git worktree prune; for w in \$(git worktree list | grep -oE '^/Users/chengsishi/finddata/\\.land-[^ ]+'); do git worktree remove \"\$w\" --force 2>/dev/null; done" 600  # // absolute-ok: machine-local launchd daemon; these paths ARE the deployment fact
+  # 本机磁盘闸 + 车道工作树 GC（2026-12-16，用户「磁盘满的时候会自动处理吗」）：
+  # 水位 ≥85% 才动手，只回收「已归档/已消失 + 无活 lane + 产物全在 main」的
+  # worktree —— 宁可留着，不可删未收集产物。低于阈值只报告。
+  maint_run worktreegc "cd /Users/chengsishi/finddata/paas-tide && node scripts/tide-worktree-gc.mjs --apply >> /tmp/tide-worktree-gc.log 2>&1" 3600  # // absolute-ok: machine-local launchd daemon; these paths ARE the deployment fact
+  # 交付完整性闸（2026-12-16 普查）：done 卡白名单代码文件必须最终在 main——
+  # collector 漏搬/交付没提交曾积累到 34 个 change；每日一次具名列出待救项。
+  # 交付完整性闸（2026-12-16 用户「经常发生就该机制化」）：探测 → 多来源抢救
+  # → 跑测试验证 → 按 change 提交。五例收编不完整（norm-injection/findings-loop/
+  # image-gate/split-facet-repo/ci-reader-tiering）后的闭环。
+  # 2026-12-17 03:2x：--apply 暂改 dry-run。两夜事故都是这条自动通道把死 lane
+  # 的 wip 测试/整文件倒灌进 main（778bc6a5e 回滚一波、03:17 又重灌 10 个测试，
+  # edd65ba35 撤掉并根修工具）。新语义（只点名/依赖缺失整条拒）未经人审前，
+  # 自动通道只探测：待救项具名进日志，收编由 collector/人按 lane 增量做。
+  maint_run deliveredrescue "cd /Users/chengsishi/finddata/paas-tide && node scripts/tide-rescue-missing-deliveries.mjs >> /tmp/tide-delivered-rescue.log 2>&1" 21600  # // absolute-ok: machine-local launchd daemon; these paths ARE the deployment fact
+  # 公网面探针（2026-12-16 机制化）：paper 5xx 39 小时、cms 容器未启动、
+  # ops-console ImagePullBackOff 16h 都没被发现——缺「公网域名 5xx」与
+  # 「pod 重启次数」这两个面的读者。每小时一次。
+  maint_run publicfaces "cd /Users/chengsishi/finddata/paas-tide && node scripts/probe-public-faces.mjs >> /tmp/tide-public-faces.log 2>&1" 3600  # // absolute-ok: machine-local launchd daemon; these paths ARE the deployment fact
+  # 主树代码就是执行面本身：main 有修复而主树没跟上时，整个泵跑旧码
+  # （12-13 两例：模型修复/自己 drive 修复都曾「在 main 不在跑」）。
+  # 每 50 拍（~12min）ff-only 一次；有本地脏改动或分叉就安静跳过。
+  if [ "$((TICK % 50))" = "0" ]; then
+    # 12-16 13:20 实锤：主树被切到 integrate/tide（领先 main 一个提交），
+    # ff-only 每轮静默失败 → 泵跑了 40 分钟非 main 码。失败必须具名。
+    if timeout 60 git fetch gitee main -q 2>/dev/null && git merge --ff-only gitee/main -q >/dev/null 2>&1; then :;
+    else echo "tide launcher: ⚠ 主树 ff-only 失败（branch=$(git -C "$REPO" branch --show-current 2>/dev/null)）——泵在跑非 main 码" >> /tmp/tide-drive.log; fi
+  fi
+  # 流水线主泵：每拍补满空槽（free 由 maxLive/target/budget 共同裁决，drive 自己算）
+  # 12-15 16:30（用户点问「为什么在排队，槽位没满」）：每轮名额 10 < 候选 20+，
+  # 目标链被判 ranked-beyond-top-10 排不上——名额不该是瓶颈（槽位 24、常空 15+）。
+  # 提到 20；空转 rework 候选由「领卡即退」自耗，不占真槽。
+  timeout "$DRIVE_CAP" node scripts/tide.mjs drive --limit 20 >> /tmp/tide-drive.log 2>&1
+  hb_beat
+  # ignition（~5min 一拍）：零台账行的 plan 文件点火
+  if [ "$((TICK % 20))" = "0" ]; then
+    timeout "$DRIVE_CAP" node scripts/tide.mjs drive --first-dispatch --limit 3 >> /tmp/tide-drive.log 2>&1
+    hb_beat
+  fi
+  # steward（~2min 一拍）：可合 change 的收编
+  if [ "$((TICK % 8))" = "0" ]; then
+    timeout "$DRIVE_CAP" node scripts/tide.mjs drive --steward --limit 2 >> /tmp/tide-drive.log 2>&1
+    hb_beat
+  fi
+  # rework（12-15 06:15 起 ~1min 一拍）：BLOCK 判词回流实施岗
+  if [ "$((TICK % 4))" = "0" ]; then
+    # 12-14 12:40：61 张 acceptance 卡排队而 rework 每拍只发 2（40/h 上限），
+    # 槽位空转 9-16 个。提到 6（120/h）与池并行度对齐；admit 的并发/窗闸仍兜底。
+    # 12-15 05:05 用户点问后复测：46 张 blocked review/verify 积压、rework 轮
+    # free=12 却只发 6——瓶颈是 limit 不是槽位（同 12:40 形态在更高量级重演）。
+    # 提到 10；admit 闸不变。
+    # 12-15 06:15 用户再点：「修打回的优先级应该更高才对」。现状主轮发新活
+    # 每 15s、rework 修旧活每 3min——修旧节奏反比发新慢 12 倍，与
+    # MODE_RANK(rework=0 最前) 的语义相反。拍频 %12→%4（~1min 一拍）。
+    # 机制层（主轮混排 rework candidates）走 tide change 另立。
+    # 12-16 19:20 用户点问「返修为什么这么慢」：实测每轮 5 launch / 220 skip /
+    # free=11~20——名额 limit 10 绑死了发射数（ sliceRound 的 cap=min(limit,free)），
+    # 44 张 blocked 里 18 张 tree_unchanged 因此永锁（树不变因为返修从未发生）。
+    # 放开到 24 与槽位对齐；rework 份额改 0.7（返修优先于新派）。
+    timeout "$DRIVE_CAP" env TIDE_REWORK_SLICE_SHARE=0.7 node scripts/tide.mjs drive --rework --limit 24 >> /tmp/tide-drive.log 2>&1
+    hb_beat
+  fi
+  # CI 快照泵/归档泵/land-sweep 已移入上方维护段（12-15 解耦）。
+  # 蓝图产线（~2h 一拍，用户 2026-12-14：「大量蓝图没有被补齐」）：缺口>0 时起
+  # 提案岗回合，每拍 2 个领域。缺口清零后自停（不空烧）。
+  # 提案泵（用户 2026-12-18「change 的建立现在是自动的吧」「对应的岗位的 agent 建」
+  # ——恢复自动立案：launcher 带 TIDE_PROPOSER_ENABLED=1，每 2h 一拍，提案岗
+  # 按 drive 的 gaps/depthGaps/storyGaps 读数自建 change 骨架；缺口清零自停。
+  # 12-16 的暂停裁决（先消化存量）已被 12-18 的「推进到完全处理」取代。）
+  #
+  # 2026-12-19 泵停摆根因（第三层）：这一行曾是**同步**调用且无 timeout。提案岗
+  # guard 卡开着 --force-redo（只重一次 fork），`tide-run-backlog` 会跑满整个
+  # 90min 回合预算；while 循环被它整个按停，期间一次 drive 都不跑（实测 01:47
+  # 重启后 drive log 沉默 55min，pull-plan 冻在 00:21，62 张 ready 无计划可领）。
+  # 两个放大器：
+  #   ① `[ $((TICK % 480)) = 0 ]` 在 TICK=0 时必真 ⇒ **每次重启第一拍就点火**，
+  #      而它是阻塞的 ⇒ 「重启泵」这个修复动作本身会把泵冻住 90min（观察到的
+  #      「重启后还是不动」就是它）；② 无 timeout ⇒ 回合跑完前不可能让出。
+  # 现在改成与 maint_run 同形的纪律：**时间戳节流 + 重入锁 + 后台 + timeout**，
+  # 与主泵完全解耦——提案岗再慢也不影响 drive 节拍。
+  if [ "${TIDE_PROPOSER_ENABLED:-0}" = "1" ]; then
+    maint_run proposer "PROP_WT=\"\$HOME/finddata/paas-tide-drive-tide-proposer-sweep-wt\"; \
+      if [ ! -d \"\$PROP_WT\" ]; then git -C \"$REPO\" worktree add \"\$PROP_WT\" --detach gitee/main -q 2>/dev/null || true; fi; \
+      if [ -d \"\$PROP_WT\" ]; then \
+        timeout 60 git -C \"\$PROP_WT\" fetch gitee main -q 2>/dev/null && timeout 60 git -C \"\$PROP_WT\" reset --hard gitee/main -q 2>/dev/null; \
+        TIDE_PROPOSER_BATCH=3 timeout \"\${TIDE_PROPOSER_CAP:-3600}\" node scripts/tide-run-backlog.mjs --changes tide-proposer-sweep --role proposer --harness claude --fleet blueprint-sweep-\$(date +%m%d%H) --repo \"\$PROP_WT\" --cwd \"\$PROP_WT\" --allow-in-flight --force-redo bl-tide-proposer-sweep; \
+      else echo 'tide launcher: ⚠ proposer worktree add failed — proposer round skipped (不跑主树)'; fi" 7200
+  fi
+  # 调度岗巡检（~1h 一拍）：判断层巡检是岗位的活，脚本只按点唤醒
+  # 同上（2026-12-19 第三层根因）：也曾是同步 + TICK%240==0（TICK=0 必真）⇒
+  # 重启后第一拍就阻塞。改后台 + timeout；throttle 3600s。
+  if [ "$(sqlite3 ~/.facet/tide.db "SELECT COUNT(*) FROM task_ledger WHERE task_id='bl-tide-dispatcher-inspection--1.1'" 2>/dev/null)" = "1" ]; then
+    maint_run dispatchinspect "timeout \"\${TIDE_DISPATCH_INSPECT_CAP:-1800}\" node scripts/tide-run-backlog.mjs --changes tide-dispatcher-inspection --role dispatcher --harness claude --fleet inspect-\$(date +%m%d%H) --repo \"$REPO\" --cwd \"$REPO\" --allow-in-flight --force-redo bl-tide-dispatcher-inspection--1.1" 3600
+  fi
+  TICK=$((TICK + 1))
+  sleep 15
+done

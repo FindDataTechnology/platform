@@ -1,0 +1,161 @@
+# 产品蓝图：mobile-cloud-dev（移动端云端开发验证 · iOS / Android / 小程序）
+#
+# 依据（2026-12-16 逐条一手核实，非凭记忆）：
+# - GitHub billing 文档原文：公开仓标准 runner 免费（含 macOS）——
+#   ios-macos-lane.yml 注释「macOS 10× 计费」是私有仓口径，在 public 仓不成立
+# - android-emulator-runner README：ubuntu-latest + udev 开 KVM 硬件加速跑模拟器，
+#   比 macOS runner 快 2-3 倍（GitHub 官方 changelog 2023-02-23）
+# - Maestro（Apache-2.0，16.7k★，2026-12 活跃）：takeScreenshot→PNG、
+#   startRecording/stopRecording→MP4；iOS 录屏经 simctl recordVideo（源码
+#   screenrecord.sh 原文：须 SIGINT 收尾、codec 钉 h264 不支持 HEVC）
+# - 微信开放文档：开发者工具 `cli --auto <root> --auto-port 9420` 开 WebSocket 端点；
+#   miniprogram-automator 0.13.0 的 automator.connect({wsEndpoint}) 可指向远端主机
+# - agent-device（Callstack，MIT，5.7k★）：agent 设备层（CLI/MCP/Node API），
+#   `agent-device proxy` 在设备主机跑 daemon，远端经隧道/ssh -L 租设备；
+#   能力矩阵核实：iOS Simulator Screen recording=Yes / Screenshots=Yes
+# - redroid（7.3k★ 活跃）：Linux 上 docker 起云安卓实例，要求内核
+#   binder_linux + ashmem_linux 模块——在自有 k3s 节点上未实测，仅作备选
+# - 资产事实：paas/app 为 Expo/RN、app/.maestro/ 已有 7 份 flow、app-e2e.yml
+#   android 档在跑；paas/miniapp 为 Taro，CI 只到产物闸；mesh 在线 Windows 为
+#   windows-admin(mesh IP) / windows-laptop；chengsi 重装 winserver 待重新入网
+#
+# 校验：node scripts/check-product-blueprint.mjs --strict product-blueprints/mobile-cloud-dev.yaml
+schema: product-blueprint/v1
+version: 2
+updated: 2026-12-16
+
+vision: >-
+  移动端的开发验证不再吃本机内存：设备跑在云端 runner 或自有常驻主机上，
+  agent 与 CI 用同一套 Maestro / automator 流程驱动，截图与录屏作为证据落
+  artifact——形态与 Steel 之于浏览器相同。
+
+problem: >-
+  本机只有 8GB 内存，跑不起 iOS 模拟器和微信开发者工具；三端验证因此停在
+  「CI 只验产物」与「人工走查」两档：iOS 没有运行证据、小程序没有真跑证据、
+  Android 档要人手动 dispatch。而云端能力其实已经具备——公开仓 macOS runner
+  免费、KVM 安卓模拟器免费、小程序自动化支持远端 WebSocket、开源 agent 设备层
+  可把任意主机变成设备云——缺的是把它们接成一条有判据的链。
+
+outcomes:
+  - id: O1
+    text: iOS 模拟器与 Android 模拟器各有一条 CI 链，真跑 .maestro flow 并留截图+录屏 artifact
+  - id: O2
+    text: 小程序能在云端 devtools 上被远端脚本驱动，跑通进页/等待/读元素/截图
+  - id: O3
+    text: agent 可以像调 Steel 一样、经开源设备层对云端模拟器做交互式取证
+
+roles:
+  - id: r-dev
+    name: 开发者
+    wants: 不占本机内存就能在真设备环境里验证改动
+  - id: r-agent
+    name: AI agent
+    wants: 像用 Steel 一样按会话调用云端设备，拿结构化快照与截图录屏
+  - id: r-ops
+    name: 运维
+    wants: 这些链免费或成本可控，且有探针能发现断了
+
+out_of_scope:
+  - 不购买付费云真机（BrowserStack / AWS Device Farm / Appetize）——只用免费额度与自有主机
+  - 不建 iOS 真机农场（无 macOS 常驻主机；真机也非当前验证需求）
+  - 不替代真微信客户端内的人工走查（抽屉导航、真实登录态仍归人）
+  - 本蓝图只立验证设施，不要求改 paas 应用代码
+
+uses:
+  capabilities:
+    - zhiyu-communication
+
+user_stories:
+  - id: us-mcd-ios-sim-evidence
+    title: iOS 模拟器证据链（公开仓 macOS runner，免费）
+    as_a: 开发者
+    i_want: push 后 iOS lane 在 macos-latest 模拟器上真跑 .maestro flow，并拿到截图与录屏
+    so_that: iOS 侧改动有运行证据，而不用在本机 8GB 上跑 Xcode
+    status: ready
+    roles: [r-dev, r-ops]
+    acceptance:
+      - id: A1
+        given: public 仓（platform 快照）macos-latest 上有已接线的 iOS lane
+        when: 手动 dispatch 一次含 takeScreenshot 与 startRecording/stopRecording 的 flow
+        then: run 绿；artifact 里有 .mp4 与 .png；日志里 simctl list 显示真启动的模拟器设备（不是只 build 通过）
+      - id: A2
+        given: 同一条 flow 把一处断言改成必失败
+        when: dispatch
+        then: run 真红且点名失败步骤，同时录屏 artifact 仍被上传（失败也要留证据，不允许只在绿时留）
+      - id: A3
+        given: iOS lane 从未跑过 flow 的现状（ios-macos-lane.yml 注释自述「MINI-PROGRAM iOS GAP」）
+        when: 按本故事接线后复查
+        then: 该 lane 注释与实际能力一致（要么真跑 flow，要么保持明说只 build+boot），不得留过期注释
+
+    links:
+      changes:
+        - mobile-cloud-dev-story-evidence
+  - id: us-mcd-android-cloud
+    title: Android 云端模拟器回归（公开仓 ubuntu KVM，免费）
+    as_a: 开发者
+    i_want: android 档不经手动勾选也能按需跑，同一份 .maestro flow 与 iOS 共用
+    so_that: 一套流程覆盖两端，回归不依赖本机 adb 与内存
+    status: ready
+    roles: [r-dev, r-ops]
+    acceptance:
+      - id: A1
+        given: public 仓 android 档已接 KVM 加速步骤（udev 规则 + emulator -accel on）
+        when: dispatch 一次
+        then: run 绿；artifact 有截图与录屏；所用 flow 文件与 iOS 侧跑的是同一份（diff 为空）
+      - id: A2
+        given: 去掉 KVM 使能步骤的 workflow 变体
+        when: dispatch
+        then: 明确报「硬件加速不可用」并红，不得以慢速软渲染静默跑完冒充绿
+
+    links:
+      changes:
+        - mobile-cloud-dev-story-evidence
+  - id: us-mcd-miniapp-remote-devtools
+    title: 小程序云端 devtools 远控（自有 Windows 主机 + automator wsEndpoint）
+    as_a: 开发者
+    i_want: 微信开发者工具常驻在 windows-admin（或重装后的 chengsi），Mac 上脚本经 ws:// 远控它跑通进页/等待/读 testid
+    so_that: 小程序有真跑证据，且不占用本机内存
+    status: ready
+    roles: [r-dev, r-ops]
+    acceptance:
+      - id: A1
+        given: "windows-admin 上 devtools 以 cli --auto <project> --auto-port 9420 常驻且自动化会话可被保持（交互式桌面会话）"
+        when: "从 Mac 上 automator.connect({ wsEndpoint: 'ws://<windows-admin mesh IP>:9420' }) 执行 reLaunch + waitFor + 读一个 testid"
+        then: 脚本成功返回元素值并落一张 PNG 截图；失败（连不上/会话掉）必须非零退出并点名环节
+      - id: A2
+        given: 脚本指向 app.config.ts 里不存在的页面路径
+        when: 执行
+        then: automator 真报错（页面不存在），不得静默超时或以空元素假装通过
+      - id: A3
+        given: 该链宣称可用（对外可说「小程序云验证跑通」）
+        when: 查链探针登记
+        then: 部署仓的 tools/chain-probes.json 有这条链的探针（四态退出码、证据取 automator/devtools 原生返回）且有每日本地 reader；缺一则不得宣称跑通
+
+  - id: us-mcd-agent-device-layer
+    title: agent 交互式设备层（开源 agent-device，Steel 同款形态）
+    as_a: AI agent
+    i_want: 通过 CLI/MCP 对云端模拟器按会话 open/snapshot/press/screenshot/close
+    so_that: 探索、复现与取证不靠人肉点模拟器，也不占本机内存
+    status: draft
+    roles: [r-agent, r-dev]
+    acceptance:
+      - id: A1
+        given: 设备主机（macOS runner 或接入的模拟器主机）上装好 agent-device
+        when: 跑 doctor 后执行 open→snapshot→screenshot→close 一轮
+        then: doctor 全绿；产出 PNG 证据；close 后无残留 lease（会话超时前清理干净）
+      - id: A2
+        given: 指定一个不存在的设备名
+        when: open
+        then: 明确报错并点名设备，不得静默落到别的设备上执行
+      - id: A3
+        given: 本故事宣称「像 Steel 一样可调」
+        when: 验收时
+        then: 有一条对云端设备主机（proxy 或 ssh -L 路径）的真调用记录可复现；未实测 Windows 原生 host 前不得写进宣称面
+
+history:
+  - version: 2
+    date: '2026-12-17'
+    note: 两条故事挂 mobile-cloud-dev-story-evidence；仅 3 个场景真实可证（ios A3 注释一致 + android KVM 两场景）；ios mp4/simctl flow 与 miniapp devtools 自动化能力不存在，如实除名。
+  - version: 1
+    date: 2026-12-16
+    note: 首版：基于 2026-12-16 一手调研（GitHub billing/KVM/Maestro/automator/agent-device/redroid）立项四条链——iOS 模拟器、Android KVM、小程序远控、agent 设备层；付费云真机明确出界。

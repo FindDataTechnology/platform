@@ -1,0 +1,148 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://facet.finddata.technology/schemas/dashboard-grid.schema.json",
+  "title": "DashboardGrid + KPIRow",
+  "description": "Dashboard shell: KPI metrics with optional sparklines, widgets with spans and refresh cadence, drag reordering persisted per host and a period selector that can mirror `?period=`.",
+  "version": "1.0.0",
+  "type": "object",
+  "properties": {
+    "metrics": {
+      "type": "array",
+      "items": {
+        "$ref": "./definitions.json#/$defs/kpiMetric"
+      }
+    },
+    "widgets": {
+      "type": "array",
+      "items": {
+        "$ref": "./definitions.json#/$defs/widget"
+      }
+    },
+    "columns": {
+      "type": "number",
+      "minimum": 1,
+      "maximum": 4,
+      "description": "Fixed column count; omit for responsive 1/2/3/4."
+    },
+    "gap": {
+      "type": "string"
+    },
+    "reorderable": {
+      "type": "boolean",
+      "default": false
+    },
+    "storageKey": {
+      "type": "string",
+      "description": "localStorage key for the drag order."
+    },
+    "periodSelector": {
+      "type": "boolean",
+      "default": false
+    },
+    "period": {
+      "enum": [
+        "today",
+        "this-week",
+        "this-month",
+        "custom"
+      ]
+    },
+    "periodSyncUrl": {
+      "type": "boolean",
+      "default": false
+    },
+    "testId": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "examples": [
+    {
+      "metrics": [
+        {
+          "label": "密钥数",
+          "value": 128
+        }
+      ],
+      "widgets": []
+    },
+    {
+      "metrics": [
+        {
+          "key": "keys",
+          "label": "密钥数",
+          "value": 128,
+          "trend": {
+            "dir": "up",
+            "pct": 12
+          },
+          "sparkline": [
+            98,
+            104,
+            118,
+            128
+          ]
+        },
+        {
+          "key": "errors",
+          "label": "错误率",
+          "value": "0.4%",
+          "trend": {
+            "dir": "down",
+            "pct": 3
+          }
+        }
+      ],
+      "widgets": [
+        {
+          "id": "traffic",
+          "title": "调用量",
+          "component": "TrafficChart",
+          "colSpan": 2
+        },
+        {
+          "id": "errors",
+          "title": "错误分布",
+          "component": "ErrorPie",
+          "rowSpan": 2
+        }
+      ],
+      "periodSelector": true,
+      "periodSyncUrl": true
+    },
+    {
+      "metrics": [
+        {
+          "label": "服务数",
+          "value": 42
+        }
+      ],
+      "widgets": [
+        {
+          "id": "latency",
+          "title": "P95 延迟",
+          "component": "LatencyChart",
+          "refreshInterval": 60000
+        },
+        {
+          "id": "owners",
+          "title": "负责人",
+          "component": "OwnerTable",
+          "minHeight": 280
+        },
+        {
+          "id": "empty",
+          "title": "告警",
+          "component": "Alerts",
+          "empty": true
+        }
+      ],
+      "reorderable": true,
+      "storageKey": "fc-dashboard:services",
+      "columns": 3
+    }
+  ],
+  "required": [
+    "widgets"
+  ]
+}

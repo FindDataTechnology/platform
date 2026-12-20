@@ -1,0 +1,325 @@
+// ── task-thread-routes tests (openspec: facet-task-conversations 2.2) ──────
+//
+// Route-level tests over the REAL store (temp sqlite) with the turn runner and
+// the ledger seams injected — no agent spawn, no real ledger:
+//
+//   · post lands a human row; clientMsgId replay does not double it;
+//   · hosted posture: writes 403 write_face_hosted and land ZERO rows;
+//   · no worker session + reply → no spawn, a system row code=no_worker_session;
+//   · with session → stubbed turn text lands as kind:ai with meta.sessionId;
+//   · runCwd gone (pod ≠ dispatch machine) + runHostedTurn seam → ai row
+//     meta.path=hosted; a failing seam lands a system row code=session_failed /
+//     no_provider (task-conversation-surface 2.2);
+//   · claim/release flips ownerKind and GET reads it back;
+//   · read cursor advances, and a stale cursor cannot unread.
+import test from "node:test";
+import assert from "node:assert/strict";
+import express from "express";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { registerTaskThreadRoutes } from "./task-thread-routes.js";
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const DEFAULT_RUN_TURN = async () => ({ ok: true, state: "done", text: "ai says hi", meta: { harness: "doux", sessionId: "sid-1" } });
+
+// runTurn: null → registerTaskThreadRoutes' own default runner (the production
+// chain route → defaultRunTurn → runThreadTurn), which the hosted cases pin.
+function freshHarness({ posture = { localMode: true }, runTurn = DEFAULT_RUN_TURN, runHostedTurn = null, getTask = null, listEvents = null, adminGroups = [] } = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "thread-routes-"));
+  const app = express();
+  app.use(express.json());
+  const handle = registerTaskThreadRoutes(app, {
+    resolveUser: (req) =>
+      req.headers["x-user"]
+        ? { email: req.headers["x-user"], groups: String(req.headers["x-groups"] ?? "").split(",").filter(Boolean) }
+        : null,
+    posture,
+    adminGroups,
+    dataRoot: dir,
+    runTurn,
+    runHostedTurn,
+    getTask: getTask ?? (async (id) => ({ taskId: id, card: { source: { tide: { runCwd: dir } } } })),
+    listEvents: listEvents ?? (async () => [{ kind: "task.session", detail: { facetSessionId: "sid-1" } }]),
+  });
+  const server = app.listen(0);
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const close = () => new Promise((r) => server.close(r));
+  return { app, store: handle.store, base, close, dir };
+}
+
+const get = (base, p, user = "me@x") =>
+  fetch(`${base}${p}`, { headers: user ? { "x-user": user } : {} });
+const post = (base, p, body = {}, user = "me@x") =>
+  fetch(`${base}${p}`, { method: "POST", headers: { "content-type": "application/json", ...(user ? { "x-user": user } : {}) }, body: JSON.stringify(body) });
+
+test("anonymous reads are 401, reads with identity work", async () => {
+  const h = freshHarness();
+  try {
+    assert.equal((await get(h.base, "/api/tide/tasks/t1/thread", null)).status, 401);
+    const r = await get(h.base, "/api/tide/tasks/t1/thread");
+    assert.equal(r.status, 200);
+    const body = await r.json();
+    assert.equal(body.ok, true);
+    assert.deepEqual(body.messages, []);
+    assert.equal(body.state.ownerKind, "ai");
+  } finally {
+    await h.close();
+  }
+});
+
+test("post lands a human row; speaking takes ownership", async () => {
+  const h = freshHarness();
+  try {
+    const r = await post(h.base, "/api/tide/tasks/t1/thread", { text: "please fix the gate", reply: false });
+    assert.equal(r.status, 202);
+    const body = await r.json();
+    assert.equal(body.message.kind, "human");
+    assert.equal(body.reply.state, "none");
+    const read = await (await get(h.base, "/api/tide/tasks/t1/thread")).json();
+    assert.equal(read.messages.length, 1);
+    assert.equal(read.state.ownerKind, "human"); // implicit take-over
+    assert.equal(read.state.ownerRef, "me@x");
+  } finally {
+    await h.close();
+  }
+});
+
+test("clientMsgId replay does not double the row", async () => {
+  const h = freshHarness();
+  try {
+    const a = await (await post(h.base, "/api/tide/tasks/t1/thread", { text: "hi", clientMsgId: "c1", reply: false })).json();
+    const b = await (await post(h.base, "/api/tide/tasks/t1/thread", { text: "hi", clientMsgId: "c1", reply: false })).json();
+    assert.equal(b.duplicate, true);
+    assert.equal(b.message.id, a.message.id);
+    const read = await (await get(h.base, "/api/tide/tasks/t1/thread")).json();
+    assert.equal(read.messages.length, 1);
+  } finally {
+    await h.close();
+  }
+});
+
+test("hosted posture: a non-admin writer is 403 write_face_hosted and lands zero rows", async () => {
+  const h = freshHarness({ posture: { localMode: false }, adminGroups: ["platform"] });
+  try {
+    for (const [p, body] of [
+      ["/api/tide/tasks/t1/thread", { text: "x" }],
+      ["/api/tide/tasks/t1/thread/claim", {}],
+      ["/api/tide/tasks/t1/thread/release", {}],
+      ["/api/tide/tasks/t1/thread/read", { cursor: 1 }],
+    ]) {
+      const r = await post(h.base, p, body);
+      assert.equal(r.status, 403, p);
+      assert.equal((await r.json()).code, "write_face_hosted", p);
+    }
+    const read = await (await get(h.base, "/api/tide/tasks/t1/thread")).json();
+    assert.equal(read.messages.length, 0);
+    // hosted can still READ history
+    assert.equal(read.ok, true);
+  } finally {
+    await h.close();
+  }
+});
+
+test("hosted posture: an ADMIN writer works (the production operator lane)", async () => {
+  const h = freshHarness({ posture: { localMode: false }, adminGroups: ["platform"] });
+  try {
+    const r = await fetch(`${h.base}/api/tide/tasks/t1/thread`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-user": "aloadtree@gmail.com", "x-groups": "platform" },
+      body: JSON.stringify({ text: "admin speaking", reply: false }),
+    });
+    assert.equal(r.status, 202);
+    const read = await (await get(h.base, "/api/tide/tasks/t1/thread", "aloadtree@gmail.com")).json();
+    assert.equal(read.messages.length, 1);
+  } finally {
+    await h.close();
+  }
+});
+
+test("no worker session: real replier refuses, zero spawns, system row no_worker_session", async () => {
+  // Inject the REAL replier with a fake exec: the session guard lives there,
+  // and the card has no task.session event, so no process may start.
+  const { runThreadTurn } = await import("./task-thread-replier.js");
+  let spawns = 0;
+  const fakeExec = (_cmd, _args, _opts, cb) => {
+    spawns += 1;
+    cb(null, '{"ok":true,"text":"x"}\n', "");
+  };
+  const h = freshHarness({
+    listEvents: async () => [], // no task.session event
+    runTurn: ({ task, events, text }) => runThreadTurn({ task, events, text, execFileImpl: fakeExec, env: {} }),
+  });
+  try {
+    const r = await post(h.base, "/api/tide/tasks/t1/thread", { text: "anyone?" });
+    assert.equal(r.status, 202);
+    await sleep(80);
+    assert.equal(spawns, 0, "no turn was allowed to run without a session");
+    const read = await (await get(h.base, "/api/tide/tasks/t1/thread")).json();
+    assert.equal(read.messages.find((m) => m.kind === "human").body, "anyone?");
+    const sys = read.messages.find((m) => m.kind === "system");
+    assert.equal(sys.meta.code, "no_worker_session");
+    assert.equal(read.messages.some((m) => m.kind === "ai"), false);
+  } finally {
+    await h.close();
+  }
+});
+
+test("with session: stubbed turn lands kind:ai with meta.sessionId", async () => {
+  const h = freshHarness();
+  try {
+    await post(h.base, "/api/tide/tasks/t1/thread", { text: "status?" });
+    await sleep(80); // let the background turn settle
+    const read = await (await get(h.base, "/api/tide/tasks/t1/thread")).json();
+    const ai = read.messages.find((m) => m.kind === "ai");
+    assert.ok(ai, "an ai row landed");
+    assert.equal(ai.body, "ai says hi");
+    assert.equal(ai.meta.sessionId, "sid-1");
+    assert.equal(read.turnRunning, false);
+  } finally {
+    await h.close();
+  }
+});
+
+test("hosted fallback: runCwd missing + runHostedTurn seam → ai row with meta.path=hosted", async () => {
+  // Production chain, no runner injection: route → defaultRunTurn →
+  // runThreadTurn → hosted seam. The recorded worker session is missing its
+  // worktree (pod ≠ dispatch machine), so the turn runs hosted instead of
+  // refusing work_missing — the seam firing is the forwarding proof.
+  const missing = path.join(os.tmpdir(), `no-such-run-cwd-${Date.now()}`);
+  assert.equal(fs.existsSync(missing), false);
+  let hostedCalls = 0;
+  const runHostedTurn = async ({ prompt }) => {
+    hostedCalls += 1;
+    assert.ok(String(prompt ?? "").includes("任务: t1"), "prompt carries the card context");
+    return { ok: true, text: "hosted says hi", sessionId: "hs-1", harness: "dsh" };
+  };
+  const h = freshHarness({
+    runTurn: null, // module default runner (the production hop)
+    runHostedTurn,
+    getTask: async (id) => ({ taskId: id, card: { source: { tide: { runCwd: missing } } } }),
+  });
+  try {
+    await post(h.base, "/api/tide/tasks/t1/thread", { text: "status?" });
+    await sleep(80);
+    assert.equal(hostedCalls, 1, "the forwarded seam ran exactly once");
+    const read = await (await get(h.base, "/api/tide/tasks/t1/thread")).json();
+    const ai = read.messages.find((m) => m.kind === "ai");
+    assert.ok(ai, "an ai row landed");
+    assert.equal(ai.body, "hosted says hi");
+    assert.equal(ai.meta.path, "hosted");
+    assert.equal(ai.meta.sessionId, "hs-1");
+    assert.equal(read.messages.some((m) => m.kind === "system"), false);
+  } finally {
+    await h.close();
+  }
+});
+
+test("hosted fallback: seam no_provider lands a system row code=no_provider, never ai", async () => {
+  const missing = path.join(os.tmpdir(), `no-such-run-cwd-${Date.now()}`);
+  const h = freshHarness({
+    runTurn: null, // module default runner
+    runHostedTurn: async () => ({ ok: false, code: "no_provider", reason: "进程未配置模型 provider（缺 LLM_BASE_URL、LLM_API_KEY）" }),
+    getTask: async (id) => ({ taskId: id, card: { source: { tide: { runCwd: missing } } } }),
+  });
+  try {
+    await post(h.base, "/api/tide/tasks/t1/thread", { text: "status?" });
+    await sleep(80);
+    const read = await (await get(h.base, "/api/tide/tasks/t1/thread")).json();
+    assert.equal(read.messages.some((m) => m.kind === "ai"), false);
+    const sys = read.messages.find((m) => m.kind === "system");
+    assert.equal(sys.meta.code, "no_provider");
+  } finally {
+    await h.close();
+  }
+});
+
+test("hosted fallback: a throwing seam lands a system row code=session_failed, never ai", async () => {
+  const missing = path.join(os.tmpdir(), `no-such-run-cwd-${Date.now()}`);
+  const h = freshHarness({
+    runTurn: null, // module default runner
+    runHostedTurn: async () => {
+      throw new Error("harness client exploded");
+    },
+    getTask: async (id) => ({ taskId: id, card: { source: { tide: { runCwd: missing } } } }),
+  });
+  try {
+    await post(h.base, "/api/tide/tasks/t1/thread", { text: "status?" });
+    await sleep(80);
+    const read = await (await get(h.base, "/api/tide/tasks/t1/thread")).json();
+    assert.equal(read.messages.some((m) => m.kind === "ai"), false);
+    const sys = read.messages.find((m) => m.kind === "system");
+    assert.equal(sys.meta.code, "session_failed");
+  } finally {
+    await h.close();
+  }
+});
+
+test("a failed turn lands a system row, never an ai row", async () => {
+  const h = freshHarness({
+    runTurn: async () => ({ ok: false, code: "turn_timeout", reason: "timeout" }),
+  });
+  try {
+    await post(h.base, "/api/tide/tasks/t1/thread", { text: "hello" });
+    await sleep(80);
+    const read = await (await get(h.base, "/api/tide/tasks/t1/thread")).json();
+    assert.equal(read.messages.some((m) => m.kind === "ai"), false);
+    const sys = read.messages.find((m) => m.kind === "system");
+    assert.equal(sys.meta.code, "turn_timeout");
+  } finally {
+    await h.close();
+  }
+});
+
+test("a settled turn with empty text records empty_reply instead of dropping", async () => {
+  const h = freshHarness({
+    runTurn: async () => ({ ok: true, state: "done", text: "  ", meta: { sessionId: "sid-1" } }),
+  });
+  try {
+    await post(h.base, "/api/tide/tasks/t1/thread", { text: "hello" });
+    await sleep(80);
+    const read = await (await get(h.base, "/api/tide/tasks/t1/thread")).json();
+    assert.equal(read.messages.some((m) => m.kind === "ai"), false);
+    assert.equal(read.messages.find((m) => m.kind === "system").meta.code, "empty_reply");
+  } finally {
+    await h.close();
+  }
+});
+
+test("claim/release flips ownerKind; GET reads it back", async () => {
+  const h = freshHarness();
+  try {
+    const c = await (await post(h.base, "/api/tide/tasks/t1/thread/claim", {})).json();
+    assert.equal(c.state.ownerKind, "human");
+    assert.equal((await (await get(h.base, "/api/tide/tasks/t1/thread")).json()).state.ownerKind, "human");
+    const rel = await (await post(h.base, "/api/tide/tasks/t1/thread/release", {})).json();
+    assert.equal(rel.state.ownerKind, "ai");
+  } finally {
+    await h.close();
+  }
+});
+
+test("read cursor advances; a stale cursor cannot unread", async () => {
+  const h = freshHarness();
+  try {
+    const a = await (await post(h.base, "/api/tide/tasks/t1/thread", { text: "a", reply: false })).json();
+    const b = await (await post(h.base, "/api/tide/tasks/t1/thread", { text: "b", reply: false })).json();
+    await post(h.base, "/api/tide/tasks/t1/thread/read", { cursor: b.message.id });
+    assert.equal((await (await get(h.base, "/api/tide/tasks/t1/thread")).json()).state.lastReadCursor, b.message.id);
+    await post(h.base, "/api/tide/tasks/t1/thread/read", { cursor: a.message.id });
+    assert.equal((await (await get(h.base, "/api/tide/tasks/t1/thread")).json()).state.lastReadCursor, b.message.id);
+  } finally {
+    await h.close();
+  }
+});
+
+test("validation: empty text and oversized text refused", async () => {
+  const h = freshHarness();
+  try {
+    assert.equal((await post(h.base, "/api/tide/tasks/t1/thread", { text: "  " })).status, 400);
+    assert.equal((await post(h.base, "/api/tide/tasks/t1/thread", { text: "x".repeat(16_001) })).status, 400);
+  } finally {
+    await h.close();
+  }
+});

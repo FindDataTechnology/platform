@@ -1,0 +1,424 @@
+{
+  "questions": [
+    {
+      "id": "q01",
+      "question": "知识页的信任档怎么计算",
+      "expected": [
+        "specs/knowledge-wiki"
+      ],
+      "lang": "zh"
+    },
+    {
+      "id": "q02",
+      "question": "知识库周报和 lint 规则",
+      "expected": [
+        "specs/knowledge-upkeep",
+        "specs/knowledge-health"
+      ],
+      "lang": "zh"
+    },
+    {
+      "id": "q03",
+      "question": "bundle 导出和导入的冲突策略",
+      "expected": [
+        "specs/knowledge-portability"
+      ],
+      "lang": "zh"
+    },
+    {
+      "id": "q04",
+      "question": "团队共享知识页 publish unpublish",
+      "expected": [
+        "specs/knowledge-sharing"
+      ],
+      "lang": "zh"
+    },
+    {
+      "id": "q05",
+      "question": "可复核计算 attester 如何验证数字",
+      "expected": [
+        "specs/attested-computation"
+      ],
+      "lang": "zh"
+    },
+    {
+      "id": "q06",
+      "question": "文档库 MCP 工具 list search read",
+      "expected": [
+        "specs/document-library-tools"
+      ],
+      "lang": "zh"
+    },
+    {
+      "id": "q07",
+      "question": "文档检索索引 FTS trigram",
+      "expected": [
+        "specs/document-search-index"
+      ],
+      "lang": "zh"
+    },
+    {
+      "id": "q08",
+      "question": "策展导入 docs ADR spec 白名单",
+      "expected": [
+        "specs/knowledge-onboarding",
+        "specs/knowledge-portability"
+      ],
+      "lang": "zh"
+    },
+    {
+      "id": "q09",
+      "question": "知识页写作面 house types 模板",
+      "expected": [
+        "specs/knowledge-authoring"
+      ],
+      "lang": "zh"
+    },
+    {
+      "id": "q10",
+      "question": "知识健康检查孤儿断链过期",
+      "expected": [
+        "specs/knowledge-health"
+      ],
+      "lang": "zh"
+    },
+    {
+      "id": "q11",
+      "question": "文档管理界面上传 collections",
+      "expected": [
+        "specs/document-management-ui"
+      ],
+      "lang": "zh"
+    },
+    {
+      "id": "q12",
+      "question": "文档抓取本地抽取不依赖 LLM",
+      "expected": [
+        "specs/document-management"
+      ],
+      "lang": "zh"
+    },
+    {
+      "id": "q13",
+      "question": "多租户用 cells 而不是进程内 ACL",
+      "expected": [
+        "adr/0008-multi-tenancy-is-cells-not-in-process-acls"
+      ],
+      "lang": "zh"
+    },
+    {
+      "id": "q14",
+      "question": "cron 统一进 task engine",
+      "expected": [
+        "adr/0006-cron-unifies-into-task-engine"
+      ],
+      "lang": "zh"
+    },
+    {
+      "id": "q15",
+      "question": "LLM 并发域由平台共享",
+      "expected": [
+        "adr/0016-llm-concurrency-domain-stays-platform-shared"
+      ],
+      "lang": "zh"
+    },
+    {
+      "id": "q16",
+      "question": "集群平台部署步骤",
+      "expected": [
+        "cluster-platform-deployment"
+      ],
+      "lang": "zh"
+    },
+    {
+      "id": "q17",
+      "question": "集群平台快速开始",
+      "expected": [
+        "cluster-platform-quickstart"
+      ],
+      "lang": "zh"
+    },
+    {
+      "id": "q18",
+      "question": "如何创建一个 pack",
+      "expected": [
+        "creating-packs"
+      ],
+      "lang": "zh"
+    },
+    {
+      "id": "q19",
+      "question": "蓝图工作室实现笔记",
+      "expected": [
+        "blueprint-studio-implementation-notes"
+      ],
+      "lang": "zh"
+    },
+    {
+      "id": "q20",
+      "question": "合规开场评估",
+      "expected": [
+        "compliance-opening-assessment"
+      ],
+      "lang": "zh"
+    },
+    {
+      "id": "q21",
+      "question": "连接器角色绑定",
+      "expected": [
+        "connector-role-bindings"
+      ],
+      "lang": "zh"
+    },
+    {
+      "id": "q22",
+      "question": "生态与打包地图",
+      "expected": [
+        "maps/ecosystem"
+      ],
+      "lang": "zh"
+    },
+    {
+      "id": "q23",
+      "question": "全部知识页索引",
+      "expected": [
+        "maps/all"
+      ],
+      "lang": "zh"
+    },
+    {
+      "id": "q24",
+      "question": "平台知识地图",
+      "expected": [
+        "maps/platform"
+      ],
+      "lang": "zh"
+    },
+    {
+      "id": "q25",
+      "question": "决策记录地图",
+      "expected": [
+        "maps/decisions"
+      ],
+      "lang": "zh"
+    },
+    {
+      "id": "q26",
+      "question": "运维与操作地图",
+      "expected": [
+        "maps/operations"
+      ],
+      "lang": "zh"
+    },
+    {
+      "id": "q27",
+      "question": "How is the trust tier of a knowledge page computed?",
+      "expected": [
+        "specs/knowledge-wiki"
+      ],
+      "lang": "en"
+    },
+    {
+      "id": "q28",
+      "question": "Knowledge weekly digest and lint rules",
+      "expected": [
+        "specs/knowledge-upkeep",
+        "specs/knowledge-health"
+      ],
+      "lang": "en"
+    },
+    {
+      "id": "q29",
+      "question": "Bundle export/import conflict policy",
+      "expected": [
+        "specs/knowledge-portability"
+      ],
+      "lang": "en"
+    },
+    {
+      "id": "q30",
+      "question": "Team sharing publish and unpublish",
+      "expected": [
+        "specs/knowledge-sharing"
+      ],
+      "lang": "en"
+    },
+    {
+      "id": "q31",
+      "question": "How does the attester verify an attested computation",
+      "expected": [
+        "specs/attested-computation"
+      ],
+      "lang": "en"
+    },
+    {
+      "id": "q32",
+      "question": "Document library MCP tools list search read",
+      "expected": [
+        "specs/document-library-tools"
+      ],
+      "lang": "en"
+    },
+    {
+      "id": "q33",
+      "question": "Document search index FTS trigram",
+      "expected": [
+        "specs/document-search-index"
+      ],
+      "lang": "en"
+    },
+    {
+      "id": "q34",
+      "question": "Curated import docs ADR spec whitelist",
+      "expected": [
+        "specs/knowledge-onboarding",
+        "specs/knowledge-portability"
+      ],
+      "lang": "en"
+    },
+    {
+      "id": "q35",
+      "question": "Knowledge authoring house types and templates",
+      "expected": [
+        "specs/knowledge-authoring"
+      ],
+      "lang": "en"
+    },
+    {
+      "id": "q36",
+      "question": "Knowledge health orphan unresolved stale checks",
+      "expected": [
+        "specs/knowledge-health"
+      ],
+      "lang": "en"
+    },
+    {
+      "id": "q37",
+      "question": "Document management UI upload collections",
+      "expected": [
+        "specs/document-management-ui"
+      ],
+      "lang": "en"
+    },
+    {
+      "id": "q38",
+      "question": "Local document extraction without LLM",
+      "expected": [
+        "specs/document-management"
+      ],
+      "lang": "en"
+    },
+    {
+      "id": "q39",
+      "question": "Multi-tenancy is cells not in-process ACLs",
+      "expected": [
+        "adr/0008-multi-tenancy-is-cells-not-in-process-acls"
+      ],
+      "lang": "en"
+    },
+    {
+      "id": "q40",
+      "question": "Cron unifies into the task engine",
+      "expected": [
+        "adr/0006-cron-unifies-into-task-engine"
+      ],
+      "lang": "en"
+    },
+    {
+      "id": "q41",
+      "question": "LLM concurrency domain stays platform shared",
+      "expected": [
+        "adr/0016-llm-concurrency-domain-stays-platform-shared"
+      ],
+      "lang": "en"
+    },
+    {
+      "id": "q42",
+      "question": "Cluster platform deployment steps",
+      "expected": [
+        "cluster-platform-deployment"
+      ],
+      "lang": "en"
+    },
+    {
+      "id": "q43",
+      "question": "Cluster platform quick start",
+      "expected": [
+        "cluster-platform-quickstart"
+      ],
+      "lang": "en"
+    },
+    {
+      "id": "q44",
+      "question": "How to create a pack",
+      "expected": [
+        "creating-packs"
+      ],
+      "lang": "en"
+    },
+    {
+      "id": "q45",
+      "question": "Blueprint studio implementation notes",
+      "expected": [
+        "blueprint-studio-implementation-notes"
+      ],
+      "lang": "en"
+    },
+    {
+      "id": "q46",
+      "question": "Compliance opening assessment",
+      "expected": [
+        "compliance-opening-assessment"
+      ],
+      "lang": "en"
+    },
+    {
+      "id": "q47",
+      "question": "Connector role bindings",
+      "expected": [
+        "connector-role-bindings"
+      ],
+      "lang": "en"
+    },
+    {
+      "id": "q48",
+      "question": "Ecosystem and packaging map",
+      "expected": [
+        "maps/ecosystem"
+      ],
+      "lang": "en"
+    },
+    {
+      "id": "q49",
+      "question": "All knowledge pages index",
+      "expected": [
+        "maps/all"
+      ],
+      "lang": "en"
+    },
+    {
+      "id": "q50",
+      "question": "Platform knowledge map",
+      "expected": [
+        "maps/platform"
+      ],
+      "lang": "en"
+    },
+    {
+      "id": "q51",
+      "question": "Decision records map",
+      "expected": [
+        "maps/decisions"
+      ],
+      "lang": "en"
+    },
+    {
+      "id": "q52",
+      "question": "Operations map",
+      "expected": [
+        "maps/operations"
+      ],
+      "lang": "en"
+    }
+  ]
+}

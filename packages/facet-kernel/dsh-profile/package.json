@@ -1,0 +1,11 @@
+{
+  "name": "dsh-profile-facet-kernel",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "dsh": {
+    "profile": {
+      "bundles": ["@deepseek-ai/dsh-sdk-minimal"]
+    }
+  }
+}

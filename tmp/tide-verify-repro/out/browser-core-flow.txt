@@ -1,0 +1,8 @@
+wallet url=[object Promise] body={"owner":"alice","balance":5000,"available":5000,"parked":0,"pendingReceivables":0,"quota":{"pending":0,"rows":[{"id":"pq_000002","owner":"alice","gateway_user_id":42,"amount":10000,"operation":"add","ledger_key":"seed:recharge:1","ref":"","idempotency_key":"push:seed:recharge:1","status":"delivered
+wallet screenshot=/Users/chengsishi/finddata/paas-tide-drive-add-payment-le-wt/tmp/tide-verify-repro/out/wallet-alice-r2.png
+reconcile url=[object Promise] body={"owner":"alice","ok":true,"checkedAt":1797102366964,"formula":{"quote":"Σrecharge − Σconsume − Σsplit = 可用余额 + 挂账","lhs":5000,"rhs":5000,"holds":true},"flows":{"recharge":10000,"consume":2000,"split":3000,"splitOut":3000,"splitIn":0},"ledgerBalance":5000,"walletBalance":5000,"parked":0,"available":
+reconcile screenshot=/Users/chengsishi/finddata/paas-tide-drive-add-payment-le-wt/tmp/tide-verify-repro/out/reconcile-alice-r2.png
+{ taskSpaceId: 9, page: 'p1' }
+
+browser space 9 finished
+

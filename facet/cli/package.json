@@ -1,0 +1,59 @@
+{
+  "name": "@finddatatechnology/facet",
+  "version": "0.5.5",
+  "description": "谦面 Facet CLI — list/search the market, install packs (skills) into editor targets, connect MCP references with a caller key, and return self-hosted packs to the official market (publish).",
+  "type": "module",
+  "bin": {
+    "facet": "dist/facet.js"
+  },
+  "files": [
+    "dist/",
+    "README.md",
+    "dsh-profile"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@deepseek-ai/dsh": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-sdk-client": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-sdk-minimal": "0.2.2-rc.5",
+    "@finddatatechnology/facet-kernel": "^0.1.2",
+    "@finddatatechnology/run-card": "^0.1.1",
+    "better-sqlite3": "^13.2.0",
+    "express": "^4.21.0",
+    "@modelcontextprotocol/sdk": "^1.29.0",
+    "js-yaml": "^4.3.2",
+    "cron-parser": "^4.9.0",
+    "node-schedule": "^2.1.2",
+    "@finddatatechnology/yongyi-client": "^0.1.10"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/FindDataTechnology/platform.git",
+    "directory": "facet/cli"
+  },
+  "keywords": [
+    "skills",
+    "mcp",
+    "claude-code",
+    "cursor",
+    "agent",
+    "marketplace"
+  ],
+  "scripts": {
+    "prepack": "node ../../scripts/build-facet-cli.mjs"
+  },
+  "peerDependencies": {
+    "@finddatatechnology/facet-tide": ">=0.1.4"
+  },
+  "peerDependenciesMeta": {
+    "@finddatatechnology/facet-tide": {
+      "optional": true
+    }
+  }
+}

@@ -1,0 +1,297 @@
+# 产品蓝图：yongyi-memory（永忆 · 记忆 · 能力面）
+#
+# 依据（写文件前逐条复核，2026-12-14）：
+# - site-plaza/capability-domains.json `yongyi-memory`：cluster=collaborate、
+#   entry=https://yongyi.finddatatech.cloud/、summary「组织记得：会话会结束，记忆
+#   不结束——跨会话延续任务、成员共享事实与交接」、boundary「只管记忆，不负责会话
+#   接待与人机对话（归智语）」
+# - 工作区证据：fd-memory MCP（memory_write_page/memory_query/memory_handoff_*、
+#   本 harness 已挂载）、tide 跨会话续跑（lastSessionIdOf 从台账读回会话 id）
+#
+# 注册状态：不在 web/public/domains.json（12 个能力面之一），注册留人裁决。
+schema: product-blueprint/v1
+version: 5
+updated: 2026-12-19
+
+vision: >-
+  会话结束不是记忆结束：任务跨会话接得上，成员共享同一份事实，交接有据可查。
+
+problem: >-
+  智能体每次开新会话都失忆：上次做到哪、为什么这么定、谁承诺了什么——都留在
+  会话记录里随窗口丢弃。组织需要一层不随会话消失的记忆：可写、可查、可交接。
+
+outcomes:
+  - id: O1
+    text: 跨会话延续：新会话能接回上次的任务上下文与结论
+  - id: O2
+    text: 成员共享事实：写下的页对后续会话可召回，去重可更新
+  - id: O3
+    text: 交接有据：会话收尾留一份结构化交接，下一位接手者可认领
+
+roles:
+  - id: r-agent
+    name: 智能体
+    wants: 写下的结论下次会话还在，接得回上下文
+  - id: r-successor
+    name: 接手者
+    wants: 拿到上一位留下的交接，知道做到哪、下一步做什么
+  - id: r-team
+    name: 智能体团队成员
+    wants: 专属区不被兄弟看到，团队共享区按授权可读可写
+  - id: r-operator
+    name: 管理者
+    wants: 分区、授权、临时开放三类操作有明确入口（Portal 或技能）
+
+out_of_scope:
+  - 不负责会话接待与人机对话（capability boundary；归 zhiyu-communication）
+  - 不做通用知识库/文档检索（那是另一类面）
+
+uses:
+  components:
+    - DataTable
+
+user_stories:
+  - id: us-ym-cross-session
+    title: 新会话接回上次的结论
+    as_a: 智能体
+    i_want: 开新会话时能召回上次写下的结论并继续
+    so_that: 不用每次从零解释上下文
+    status: ready
+    links:
+      changes: [yongyi-memory-story-evidence, yongyi-memory-story-evidence-batch1]
+    roles: [r-agent]
+    domains: []
+    acceptance:
+      - id: A1
+        given: 上次会话写下一页结论（带来源）
+        when: 新会话提出相关问题
+        then: 该结论可被召回，并注明其来源会话/时间
+      - id: A2
+        given: 结论已被更新的页更正
+        when: 召回
+        then: 返回更正后的版本并标注「更正」，不把旧结论当现行
+
+  - id: us-ym-handoff
+    title: 会话收尾留结构化交接
+    as_a: 接手者
+    i_want: 上一位在收尾时留下交接（做了什么/未决/下一步/动过的文件）
+    so_that: 接手第一分钟就知道情境
+    status: ready
+    links:
+      changes: [yongyi-memory-story-evidence, yongyi-memory-story-evidence-batch1]
+    roles: [r-successor]
+    domains: []
+    acceptance:
+      - id: A1
+        given: 一个有实质工作的会话结束
+        when: 收尾
+        then: 写出一份交接，含摘要、未决问题、下一步、动过文件
+      - id: A2
+        given: 下一位接手者开工
+        when: 开场查未竟交接
+        then: 指名给自己的交接可被认领并出现在其上下文
+
+  - id: us-ym-agent-private
+    title: 每个智能体有专属记忆区——兄弟互不可见
+    as_a: 智能体团队成员
+    i_want: 我的写入落在自己的 member project（d/<pack>/<agent>），同队其他岗位读不到我的私有页
+    so_that: 岗位各自的草稿、判词、试错不外泄，协作只在被授权的那层发生
+    status: draft
+    roles: [r-agent, r-team]
+    domains: [yongyi-memory]
+    links:
+      changes:
+        - tide-role-memory-scope
+        - yongyi-memory-story-evidence-batch1
+    acceptance:
+      - id: A1
+        given: 两个岗位各持自己的 member token（d/<pack>/<agent> 命名空间）
+        when: 岗位 A 写入一页并召回
+        then: 岗位 B 用其令牌查同一查询词看不到该页
+      - id: A2
+        given: 岗位令牌未配置（回落共享身份）
+        when: lane 启动
+        then: prompt 明示「共享身份：本岗位写入对其他岗位可见」，不静默降级
+
+  - id: us-ym-pack-shared
+    title: 团队层共享记忆——按 grant 读、按 grant 写
+    as_a: 智能体团队成员
+    i_want: pack 共享区（d/<pack>）对我按授权可读（r）或可写（rw），不需要拿到别人的令牌
+    so_that: 团队共识（约定、教训、交接）沉淀一处，新成员开局就能读到
+    status: draft
+    roles: [r-agent, r-team]
+    domains: [yongyi-memory]
+    links:
+      changes:
+        - tide-role-memory-scope
+        - yongyi-memory-story-evidence-batch1
+    acceptance:
+      - id: A1
+        given: 岗位在 memory-scopes.json 的 sharedGrants 为 [{kind:pack, mode:r}]
+        when: 岗位读取共享区
+        then: 能读到 pack 共享页；写共享区被拒（或按 runner 规则不写）
+      - id: A2
+        given: sharedGrants 为空
+        when: 岗位结算（settle）
+        then: 只写 own 区，不写共享区
+
+  - id: us-ym-temp-share
+    title: 临时开放一段记忆——到期自动失效
+    as_a: 智能体 / 人
+    i_want: 给外部协作者或临时任务开一个只读记忆入口，带过期时间（feed key + expires_at）
+    so_that: 临时协作不需要交出自己的 person token，也不会留下永久后门
+    status: draft
+    roles: [r-agent, r-operator]
+    domains: [yongyi-memory]
+    links:
+      changes:
+        - memory-knowledge-admin-surface
+        - yongyi-memory-story-evidence-batch1
+    acceptance:
+      - id: A1
+        given: 管理员创建 feed（yongyi feed create --expires-at <iso>）
+        when: 协作者用 feed key 挂 MCP 读取
+        then: 只看到 feed 切片内的页，读工具限于 read 集合
+      - id: A2
+        given: feed 已过 expires_at
+        when: 用该 feed key 再次读取
+        then: 拒绝（过期失效），且不泄露切片外内容
+
+  - id: us-ym-admin-surface
+    title: 人和 agent 都能快速管理永忆
+    as_a: 管理者（人）或智能体（agent）
+    i_want: 一个技能教 agent 全套管理操作（分区/授权/临时开放/Portal 入口），人在 Portal 一键点
+    so_that: 管理记忆不再靠读源码摸命令
+    status: draft
+    roles: [r-agent, r-operator]
+    domains: [yongyi-memory]
+    links:
+      changes:
+        - memory-knowledge-admin-surface
+        - yongyi-memory-story-evidence-batch1
+    acceptance:
+      - id: A1
+        given: 装了 packs/memory 的 harness
+        when: agent 问「怎么给某岗位开只读记忆」
+        then: 管理技能给出可执行命令（token mint / feed create），不指向源码
+      - id: A2
+        given: 管理面任一环坏（服务面/scope 数据）
+        when: 探针运行
+        then: 三态 rc 如实报（0 通 / 1 断点名 / 2 判不出），不记绿
+
+  - id: us-ym-temporal-truth
+    title: 记忆有双时态——「什么时候是真的」与「什么时候记下的」分开
+    as_a: 智能体
+    i_want: 召回时能区分「这条事实在当时有效」与「这条事实现在还有效」；被推翻的旧事实保留历史但不再作为现行答案
+    so_that: 半年后复盘「当时为什么这么决策」有据可查，而当前回答永远用最新结论
+    status: draft
+    roles: [r-agent]
+    domains: [yongyi-memory]
+    links:
+      changes:
+        - memory-bitemporal-links
+        - yongyi-memory-story-evidence-batch1
+    acceptance:
+      - id: A1
+        given: 一条事实在 T1 写入、在 T2 被更正的页 supersede
+        when: 在 T3 召回该主题
+        then: 返回 T2 后的版本；查询「T1 时的结论」可按 as-of 参数返回旧版并标注已失效
+      - id: A2
+        given: 无 as-of 参数的历史查询
+        when: 召回
+        then: 只返回现行版本，不混入已失效的历史（避免噪音）
+
+  - id: us-ym-links-network
+    title: 记忆是网不是堆——页与页自动链接、按关系召回
+    as_a: 智能体
+    i_want: 新页写入时自动识别与既有页的关联（同一实体/同一主题/矛盾关系）并落双向链接
+    so_that: 召回能沿链接走到相关上下文，而不是只靠全文相似度
+    status: draft
+    roles: [r-agent]
+    domains: [yongyi-memory]
+    links:
+      changes:
+        - memory-bitemporal-links
+        - yongyi-memory-story-evidence-batch1
+    acceptance:
+      - id: A1
+        given: 两页讨论同一实体（如同一 PR 号/同一 change 名）
+        when: 第二页写入
+        then: 两页间有 link 记录（类型 + 依据），召回任一页时可沿链取到另一页
+      - id: A2
+        given: 一页被 supersede
+        when: 沿链召回
+        then: 链接仍指向最新页（链接不断链）
+
+  - id: us-ym-recall-quality
+    title: 召回质量可度量——不是「感觉好用」
+    as_a: 产品拥有者
+    i_want: 一组固定的「记忆问答」基准（写—改—删—问四阶段），每次改动跑它出分
+    so_that: 「达到全球顶级」有分数而非自述；退化会红
+    status: draft
+    roles: [r-operator]
+    domains: [yongyi-memory]
+    links:
+      changes:
+        - memory-recall-bench
+        - yongyi-memory-story-evidence-batch1
+    acceptance:
+      - id: A1
+        given: 基准语料（≥50 条记忆 + 20 问）
+        when: 跑 memory bench
+        then: 输出 recall@k / 时效正确率 / 噪音率三项分数，且与上次基线对比
+      - id: A2
+        given: 人为把一条已被 supersede 的旧结论混入现行召回
+        when: 跑 bench
+        then: 时效正确率下降并被点名该条，不许恒绿
+
+  - id: us-ym-handoff-closure
+    title: 交接有始有终——滞留的交接被点名，交接健康可度量
+    as_a: 协调者
+    i_want: 超过期限无人认领的交接在列表里标 stale 并在总览里计数；认领/取消/滞留三个数随时可查
+    so_that: 交接不是写完就烂的留言板，烂尾会被机制顶到脸上
+    status: draft
+    roles: [r-successor, r-operator]
+    domains: [yongyi-memory]
+    links:
+      changes:
+        - handoff-lifecycle-closure
+        - yongyi-memory-story-evidence-batch1
+    acceptance:
+      - id: A1
+        given: 一份 open 交接超过 TTL（默认 72h）无人认领
+        when: memory_handoff_list / memory_overview 查询
+        then: 该条带「stale」标记与滞留时长；总览给出 open/stale/accepted 三数
+      - id: A2
+        given: 交接被 accept 或 cancel
+        when: 再查总览
+        then: open 计数下降、accepted/cancelled 上升——计数随状态迁移走，不是静态快照
+
+history:
+  - version: 5
+    date: 2026-12-19
+    note: >-
+      yongyi-memory-story-evidence-batch1 的双侧登记：10 条故事补 links.changes →
+      该 change（提案岗骨架只生成了 change 目录与 acceptance.yaml，蓝图侧未登记，
+      于是 20 个场景声明全部 ACCEPTANCE_RELATION_UNREGISTERED、派发被挡）。
+  - version: 4
+    date: 2026-12-16
+    note: >-
+      2 条 ready 故事挂 links.changes → yongyi-memory-story-evidence。实测取证：
+      本地 49375 与云端均 401（鉴权门在）；memory_query 真召回 L1 笔记并带来源
+      路径；中文查询返回 0（召回语言偏置，已作为负例锚记入该 change 的 spec，
+      修复另立 change）。其余 8 条 draft 不动。
+  - version: 3
+    date: 2026-12-17
+    note: >-
+      用户 goal「记忆和知识库长期解决方案」：对照 Zep/Graphiti 双时态、A-MEM 链接网络做差距
+      分析，补 us-ym-temporal-truth / us-ym-links-network / us-ym-recall-quality 三故事。
+  - version: 2
+    date: 2026-12-15
+    note: >-
+      用户 goal「专属记忆/临时开放/分层/管理面」补四故事（us-ym-agent-private /
+      us-ym-pack-shared / us-ym-temp-share / us-ym-admin-surface），衔接
+      tide-role-memory-scope 与 memory-knowledge-admin-surface 两条 change。
+  - version: 1
+    date: 2026-12-14
+    note: 首版：capability-domains yongyi-memory 面首份蓝图（12 未注册面之一）。证据锚 capability-domains.json、fd-memory MCP、tide 跨会话续跑。

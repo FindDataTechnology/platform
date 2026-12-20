@@ -1,0 +1,184 @@
+# 产品蓝图：wire-platform（柏讯线 · B2B 数据平台底座）
+#
+# 依据（写文件前逐条复核，2026-12-14）：
+# - fd-wire/README.md：三面（公开站 `/`、客户控制台 `/console`、MCP 面 `/mcp`），
+#   单域 wire.finddatatech.cloud；2026-10-04 决策从「一个 MCP server 私有镜像」升级为
+#   B2B 自助数据平台（自助开户 → 长命 key → 浏览指标目录 → 建分析 → 提数据需求，
+#   端到端计量计费）；三份 ADR（registry 即 wire 门面 / cell 即企业 / 计量归属双凭据）
+# - fd-wire/docs/customer-onboarding-integration.md：开户=隔离容器(cell)+长命 key
+#   （`wgk-` 前缀、只认 Bearer 头、明文仅交付一次、平台存哈希、吊销即时生效）；
+#   企业间互不可见互不可调；开户幂等可重入
+# - fd-wire git：a733246/85885e9（2026-12-05 看板逐面板取数时间戳 + kept 快照陈旧徽章，
+#   已归档 openspec(archive) 44028fd）——看板口径可复核的实证
+# - 与 investment-research / gov-politics / marketing / education 的关系：那四个蓝图
+#   是「用柏讯数据的下游领域产品」；本文件是柏讯线自身的 **平台底座**（开户/凭据/隔离/
+#   计量/看板基础设施），使用它们的数据面但不重复它们的 user story。
+#
+# 命名：柏讯=Wire（UI 名），domain id 归属由 domains.json 裁决；本底座目前没有独立
+# domain 条目（属 blueprint-discovery-beyond-registry 普查的「能力面」一族），故
+# uses.domains 留空、故事 domains 留空，待注册表裁决后回填。
+schema: product-blueprint/v1
+version: 2
+updated: 2026-12-14
+
+vision: >-
+  一家企业开一个户就拿到一整个隔离的数据世界：一把长命 key 进，专属 cell 与共享
+  业务面都在，企业之间互不可见互不可调，用量按凭据归属如实计量。
+
+problem: >-
+  把开放数据变成应用与 agent 可依赖的能力，中间缺一层 B2B 供给面：每家企业要独立的
+  容器与凭据、要有指标目录可浏览、要能提数据需求、计量与计费要跟凭据走而不是跟人走。
+  2026-10-04 之前柏讯只是「一个 MCP server 的私有镜像」，没有自助开户、没有隔离、
+  没有计量（fd-wire/README.md 决策段）。架构已按三份 ADR 落地（registry 即门面 /
+  cell 即企业 / 双凭据归属），但仓内没有一份产品蓝图回答「为什么造、给谁、做成什么样、
+  明确不做什么」，也没有可逐条判的验收场景——本蓝图补这个缺口。
+
+outcomes:
+  - id: O1
+    text: 开户即隔离：建户=建 cell+授权+铸 key，A 的 key 调不通也列不到 B 的 cell（onboarding 文档 §1）
+  - id: O2
+    text: 凭据纪律：`wgk-` 长命 key 只认 Bearer 头、明文仅交付一次、平台只存哈希、吊销即时生效（§3）
+  - id: O3
+    text: 计量归属跟凭据走：客户 key 的调用计入该企业账，平台侧探索性调用不计（ADR-0003 双凭据）
+  - id: O4
+    text: 看板数据口径可复核：每块面板带自己的取数时间，kept 快照显式标陈旧（2026-12-05 实测，44028fd 归档）
+  - id: O5
+    text: 开户幂等：重跑不重复建容器、不换已有授权，同一企业可安全重入（§2）
+
+roles:
+  - id: r-customer
+    name: 对接方（企业）
+    wants: 一把 key 接完整个数据面，互不串户，凭据泄露有明确处置路径
+  - id: r-agent
+    name: 客户侧 agent
+    wants: 持 key 经 wire 入口访问本企业 cell 与共享业务面，目录只列该看的
+  - id: r-operator
+    name: 柏讯运营
+    wants: 开户幂等可重入，计量按凭据归属，平台侧调用与客户调用可分开对账
+
+out_of_scope:
+  - 不重复下游领域产品：investment-research / gov-politics / marketing / education 各自蓝图独立，本文件只做平台底座
+  - 不做多租户共享 cell：ADR-0002 明确 cell 即企业、cell 内零多租户
+  - 不做永久凭据：长命 key 也会吊销；轮换 = 申请新 key → 更新 Secret → 吊销旧 key
+  - 不把 key 进代码库/日志/聊天记录：明文只交付一次，平台只存哈希
+
+uses:
+  components:
+    - DataTable
+    - FilterBar
+    - KPIRow
+
+user_stories:
+  - id: us-wp-safe-self-serve-onboarding
+    title: 开户幂等可重入，重跑不换凭据
+    as_a: 柏讯运营
+    i_want: 同一企业重跑开户流程时不重复建容器、不换掉已有授权与 key
+    so_that: 开户脚本可以放心重试，客户不会因为一次重跑被换 key 断线
+    status: ready
+    roles: [r-operator]
+    domains: []
+    acceptance:
+      - id: A1
+        given: 企业 <customer_id> 已开过户（cell 已建、key 已铸、授权已下）
+        when: 以同一 customer_id 重跑开户
+        then: 不新建容器、不换已有 key、原有授权原样保留（onboarding 文档 §2「平台侧开户是幂等的」）
+      - id: A2
+        given: customer_id 不合法（非字母数字开头 / 字符集超出 [A-Za-z0-9._-] / 超过 64 位）
+        when: 发起开户
+        then: 开户被拒并指出不合法原因，不产生半开状态的容器
+
+  - id: us-wp-credential-discipline
+    title: key 只认 Bearer 头，明文仅交付一次
+    as_a: 对接方（企业）
+    i_want: 拿到一把只交付一次、平台只存哈希的长命 key，且只能作为 Bearer 头使用
+    so_that: 凭据泄露面最小化，泄露后吊销即拒、重铸一把即可恢复
+    status: ready
+    links:
+      changes: [wire-platform-story-evidence]
+    roles: [r-customer, r-agent]
+    domains: []
+    acceptance:
+      - id: A1
+        given: 客户端持 `wgk-` 长命 key
+        when: 把 key 放在 URL 参数而非 Authorization 头里调用
+        then: 请求被拒（onboarding 文档 §3「只认请求头，不支持 URL 参数传 key」）
+      - id: A2
+        given: 某把 key 已被吊销
+        when: 持旧 key 发起下一次调用
+        then: 立即被拒（不是等过期）；重铸的新 key 可用
+
+  - id: us-wp-tenant-isolation
+    title: 企业之间互不可见、互不可调
+    as_a: 对接方（企业）
+    i_want: 我的 key 只看到共享业务面 + 自己那一个 cell，列不到也调不通别家的 cell
+    so_that: 多企业同平台不担心串户
+    status: ready
+    roles: [r-customer, r-agent]
+    domains: []
+    acceptance:
+      - id: A1
+        given: A、B 两家企业各有一个 cell
+        when: 用 A 的 key 列目录
+        then: 只看到共享业务面 + A 自己的 cell，B 的 cell 不出现在结果里
+      - id: A2
+        given: 已知 B 的 cell 端点
+        when: 用 A 的 key 调 B 的 cell
+        then: 被拒，不返回任何 B 的数据（onboarding 文档 §1「互不可见互不可调」）
+
+  - id: us-wp-metering-follows-credential
+    title: 计量归属跟凭据走，客户与平台调用分开对账
+    as_a: 柏讯运营
+    i_want: 客户 key 的调用计入该企业账单，平台侧探索性调用不进客户账
+    so_that: 月底对账按凭据归属可解释，客户不替平台探索买单
+    status: ready
+    links:
+      changes: [wire-platform-story-evidence]
+    roles: [r-operator]
+    domains: []
+    acceptance:
+      - id: A1
+        given: 一次数据读取经客户 key 发起
+        when: 查该企业账单
+        then: 该调用带 rows_returned 计量戳并计入该企业（ADR-0003 双凭据归属）
+      - id: A2
+        given: 一次同量级读取由平台侧凭据发起
+        when: 查任一客户账单
+        then: 该调用不出现在客户账上
+
+  - id: us-wp-panel-caliber-visible
+    title: 看板每块面板自带取数时间，陈旧显式可见
+    as_a: 对接方（企业）
+    i_want: 看到每块面板的数据是什么时候取的；刷新后仍是旧数据的面板带陈旧徽章
+    so_that: 分享出去的截图不会把 kept 快照冒充成「刚刷新」
+    # 载重这条故事的 change（fd-wire 仓 mark-kept-panels-stale，2026-12-05 归档）
+    # 早于故事登记契约、proposal 无 stories: 行，双侧登记做不到——证据锚在场景
+    # 正文的提交号上，待 fd-wire 侧补登记后回填 links。
+    status: ready
+    roles: [r-customer]
+    domains: []
+    acceptance:
+      - id: A1
+        given: 一次刷新后某面板被 kept（数据未更新）
+        when: 观看或导出该面板
+        then: 面板带陈旧徽章与真实的取数时刻；无取数时刻的快照显式说「时间未知」（2026-12-05 实测，85885e9）
+      - id: A2
+        given: 面板正常刷新拿到新数据
+        when: 观看面板
+        then: 时间戳随新数据更新，不残留上一轮的时刻（a733246）
+
+history:
+  - version: 2
+    date: 2026-12-16
+    note: >-
+      2 条 ready 故事挂 links.changes → wire-platform-story-evidence（凭据纪律/计量
+      跟凭据）。验收锚跨仓既有：wire-ops-mcp 鉴权测试 7 例绿（含匿名拒绝负例）+
+      line-auth-evidence.md 的 Bearer 转发与 wdk 客户凭据语义。另 3 条锚在不存在
+      的 onboarding 文档上——未挂接（应退回 draft 或补文档）。
+  - version: 1
+    date: 2026-12-14
+    note: >-
+      首版：柏讯线自身的平台底座蓝图（此前 19 份蓝图无一覆盖 wire 线的开户/凭据/
+      隔离/计量/看板底座）。5 故事 10 场景，证据锚 fd-wire README + onboarding 文档
+      + 2026-12-05 看板时间戳两提交（已归档）。us-wp-panel-caliber-visible 有已归档
+      change 实证标 verified；其余四条按文档契约标 ready。uses.domains 留空待
+      discovery change 的注册表裁决后回填。

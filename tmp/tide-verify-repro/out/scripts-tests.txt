@@ -1,0 +1,74 @@
+✔ 布置：vendor 注册 + 买家/卖家账户种子 (158.436291ms)
+✔ 发布：免费条目无 pricing、付费条目版本级价格声明（服务端字段） (61.8705ms)
+✔ 匿名浏览可见价格但无 purchased；买家先见未购状态 (3.927709ms)
+✔ 免费条目购买被如实拒 (not-for-sale) (4.16425ms)
+✔ 购买：成交记全字段 + 已结算 + 幂等重放原行 (132.329792ms)
+✔ 供应商收益账：分成投影可重算、抵扣池就位，且只见自己主体 (23.065459ms)
+✔ 抵扣闭环：绑 member 用主体收益减免现金部分（账本应收被兑现后扣减） (11.751709ms)
+✔ 余额不足如实拒：差额呈现、无成交行、无账变 (15.353917ms)
+✔ 账本侧失败挂账 failed（不虚构已结），重试结算幂等键一致 (50.396958ms)
+✔ 拒付抵扣单：反向腿落同一账本（买家现金、供应商应收/分成、平台抽成） (11.614542ms)
+✔ 订阅期条目：期窗幂等桶 + 到期失资格 (87.285959ms)
+✔ 边界回归：市场钱路只走账本端点，不直调网关余额 (5.322041ms)
+✔ 买家读面与供应商读面同源：双方各见同一成交行 (4.348416ms)
+✔ 装前闸：未成交 402 如实拒，已成交放行到既有 manifest 流 (2453.1805ms)
+✔ client: email resolution, key ownership, liveness probe; degraded without key (164.872709ms)
+[packs] billing not linked — ignoring pasted billingKeys for this deploy
+[packs] deployment binding prune for mf_9_86GfzWXXANHdbfe_w: connector_not_configured revoked=0 failed=0
+[agent-serving] port-occupancy listing failed (registry GET /api/agents failed (404)) — collision detection degraded to pure hash for this deploy; a taken slot may surface as a runner-side listener bind failure
+✔ deploy: no sub2api config degrades to keyless; pasted keys are ignored (104.765583ms)
+[packs] auto-mint failed for bill-agent: sub2api POST /api/v1/admin/users/101/api-keys failed (404)
+[packs] deployment binding prune for 0R3WrLo_VTItPdlDRJLrNA: connector_not_configured revoked=0 failed=0
+[agent-serving] port-occupancy listing failed (registry GET /api/agents failed (404)) — collision detection degraded to pure hash for this deploy; a taken slot may surface as a runner-side listener bind failure
+[packs] llm-key fetched by runner (ref pk_f1ddd651ebe385e2d7ef86c1, agent bill-agent)
+[packs] deployment binding prune for 0R3WrLo_VTItPdlDRJLrNA: connector_not_configured revoked=0 failed=0
+[agent-serving] port-occupancy listing failed (registry GET /api/agents failed (404)) — collision detection degraded to pure hash for this deploy; a taken slot may surface as a runner-side listener bind failure
+[packs] deployment binding prune for 0R3WrLo_VTItPdlDRJLrNA: connector_not_configured revoked=0 failed=0
+[agent-serving] port-occupancy listing failed (registry GET /api/agents failed (404)) — collision detection degraded to pure hash for this deploy; a taken slot may surface as a runner-side listener bind failure
+[packs] llm-key fetched by runner (ref pk_aeeeaea2136c8107a6432ca5, agent bill-agent)
+✔ deploy paste flow: no-account 402, key gate, four-layer validation, happy path, distribution (135.784167ms)
+[packs] deployment binding prune for Xvu05XbFXl87UodvrArH5w: connector_not_configured revoked=0 failed=0
+[agent-serving] port-occupancy listing failed (registry GET /api/agents failed (404)) — collision detection degraded to pure hash for this deploy; a taken slot may surface as a runner-side listener bind failure
+[packs] deployment binding prune for Xvu05XbFXl87UodvrArH5w: connector_not_configured revoked=0 failed=0
+[agent-serving] port-occupancy listing failed (registry GET /api/agents failed (404)) — collision detection degraded to pure hash for this deploy; a taken slot may surface as a runner-side listener bind failure
+[packs] deployment binding prune for Xvu05XbFXl87UodvrArH5w: connector_not_configured revoked=0 failed=0
+[agent-serving] port-occupancy listing failed (registry GET /api/agents failed (404)) — collision detection degraded to pure hash for this deploy; a taken slot may surface as a runner-side listener bind failure
+✔ cutover regression: registry descriptor keeps billing_key_ref across repeated deploys (83.225625ms)
+[packs] deployment binding prune for j0pPi5JyJUGCXmVXW3Qr9w: connector_not_configured revoked=0 failed=0
+[agent-serving] port-occupancy listing failed (registry GET /api/agents failed (404)) — collision detection degraded to pure hash for this deploy; a taken slot may surface as a runner-side listener bind failure
+✔ deploy paste flow: one key cannot bind two agents of the same pack (181.642334ms)
+[packs] deployment binding prune for E16_rJh-srtpCEw4_y6jPQ: connector_not_configured revoked=0 failed=0
+[agent-serving] port-occupancy listing failed (registry GET /api/agents failed (404)) — collision detection degraded to pure hash for this deploy; a taken slot may surface as a runner-side listener bind failure
+[packs] deployment binding prune for E16_rJh-srtpCEw4_y6jPQ: connector_not_configured revoked=0 failed=0
+[agent-serving] port-occupancy listing failed (registry GET /api/agents failed (404)) — collision detection degraded to pure hash for this deploy; a taken slot may surface as a runner-side listener bind failure
+✔ binding lifecycle: an agent that stops serving drops its stale binding (113.031791ms)
+[packs] deployment binding prune for r04S4BE3C6xsAPPPpANVVQ: connector_not_configured revoked=0 failed=0
+[agent-serving] port-occupancy listing failed (registry GET /api/agents failed (404)) — collision detection degraded to pure hash for this deploy; a taken slot may surface as a runner-side listener bind failure
+[packs] deployment binding prune for r04S4BE3C6xsAPPPpANVVQ: connector_not_configured revoked=0 failed=0
+[agent-serving] port-occupancy listing failed (registry GET /api/agents failed (404)) — collision detection degraded to pure hash for this deploy; a taken slot may surface as a runner-side listener bind failure
+✔ private pack: owner sees and deploys; strangers 404 everywhere; admin sees (100.301458ms)
+✔ billing board: token-or-admin auth; degraded shape without sub2api (44.299125ms)
+[packs] deployment binding prune for 0qY2eQJR43aSFa9Fe7_S5A: connector_not_configured revoked=0 failed=0
+[agent-serving] port-occupancy listing failed (registry GET /api/agents failed (404)) — collision detection degraded to pure hash for this deploy; a taken slot may surface as a runner-side listener bind failure
+[packs] host-settle wu_chat_1: 3min $0.6 on 0qY2eQJR43aSFa9Fe7_S5A/bill-agent (deployer host@x)
+[packs] host-settle wu_chat_2: 1min $0.1 on 0qY2eQJR43aSFa9Fe7_S5A/bill-agent (deployer host@x)
+[packs] host-settle wu_chat_3: 1min $0.1 on 0qY2eQJR43aSFa9Fe7_S5A/bill-agent (deployer host@x)
+✔ host-settle: gate, shape, happy path, idempotent replay, degraded 503, unkeyed 404 (146.73675ms)
+[packs] deployment binding prune for dLchY6_UnpHIJj_dpk_U5w: connector_not_configured revoked=0 failed=0
+[agent-serving] port-occupancy listing failed (registry GET /api/agents failed (404)) — collision detection degraded to pure hash for this deploy; a taken slot may surface as a runner-side listener bind failure
+✔ host-settle: a keyless deployment answers 409 NO_BILLING_KEY, not a deduction (140.354417ms)
+✔ host-settle: an agent with no deployment row at all still answers 404 (66.915416ms)
+[packs] deployment binding prune for zh1PKelDJUxYRuByFg_dcg: connector_not_configured revoked=0 failed=0
+[agent-serving] port-occupancy listing failed (registry GET /api/agents failed (404)) — collision detection degraded to pure hash for this deploy; a taken slot may surface as a runner-side listener bind failure
+[packs] deployment binding prune for zh1PKelDJUxYRuByFg_dcg: connector_not_configured revoked=0 failed=0
+[agent-serving] port-occupancy listing failed (registry GET /api/agents failed (404)) — collision detection degraded to pure hash for this deploy; a taken slot may surface as a runner-side listener bind failure
+[packs] host-settle wu_multi_1: 2min $1 on zh1PKelDJUxYRuByFg_dcg/bill-agent (deployer b@x)
+✔ host-settle: multiple deployers — deployed_by picks the payer, never the oldest (333.1245ms)
+ℹ tests 26
+ℹ suites 0
+ℹ pass 26
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 14536.040917

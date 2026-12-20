@@ -1,0 +1,280 @@
+# 产品蓝图：ecommerce（演示店面，erp 线）
+#
+# 依据（2026-12-14 复核）：
+# - web/public/domains.json:4170-4600  ecommerce 条目：line=erp、entry=erp.finddatatech.cloud/shop/、
+#   access=web、state=surface-only、dossier.problem（"自有店面要么绑死在某个平台，要么
+#   没有匿名可读的商品面；agent 想读商品目录还得先登录"）、3 条 outcomes（匿名可读商品
+#   目录 API 返回真实在售 SKU / 租户按精确路径隔离读面不泄露他租户 / 商品价格库存同源
+#   可直接被 agent 调用）、boundaries（当前只有 API 没有店面前端 / 边界以实际返回与凭据为准）
+# - solves[0] 实证：/shop/acme/products 匿名 200 返回 3 个真实 SKU
+#   （SKU-DEMO-001/002/003 含价格库存），2026-11-29 实测
+# - solves[1] 实证：租户闸按精确路径清单豁免，/shop/<tenant>/* 仅见该租户数据；
+#   /shop/acme/ 无租户上下文头回 401 属正确形态（api_slice_probe.py 实测）
+# - faces：product platform.finddatatech.cloud/shop/acme/products（2026-11-30）
+# - status.kind=available / last_verified=2026-11-30；evidence public_ok=true 2026-12-06
+
+schema: product-blueprint/v1
+version: 5
+updated: 2026-12-15
+
+vision: >-
+  匿名就能读的自有店面：商品、价格与库存同源，人和 agent 读同一份目录，
+  不被某个电商平台绑死。
+
+problem: >-
+  自有店面要么绑死在某个平台，要么没有匿名可读的商品面；agent 想读商品目录还得先登录
+  （web/public/domains.json:4170-4600 dossier.problem）。演示店面已登记
+  （entry erp.finddatatech.cloud/shop/），2026-11-29 实测匿名 200 返回 3 个真实 SKU，
+  但仓内没有产品蓝图回答「为什么造、给谁、做成什么样、明确不做什么」——本蓝图补这个缺口。
+
+outcomes:
+  - id: O1
+    text: 匿名可读的商品目录 API，返回真实在售 SKU（2026-11-29 实测 3 个 SKU 含价格库存）。
+  - id: O2
+    text: 租户按精确路径隔离，读面不泄露他租户（/shop/<tenant>/* 仅见本租户；无租户头回 401）。
+  - id: O3
+    text: 商品、价格与库存同源，可直接被 agent 调用（与 ERP 账本同一数据底座）。
+
+roles:
+  - id: r-shopper
+    name: 购物者
+    wants: 不登录就能逛商品、看价格与库存
+  - id: r-merchant
+    name: 店面经营者
+    wants: 商品与库存和账本同源，上架一次两边都对
+  - id: r-agent
+    name: AI agent
+    wants: 匿名读商品目录 API，脚本化抓取真实 SKU 做比价/推荐
+
+out_of_scope:
+  - 当前只有 API 没有店面前端（boundaries 第一条）；前端形态不在本版承诺
+  - 不做支付执行：付款指引存在，但资金走持牌通道（与 erp 线同界）
+  - 不做多平台铺货/同步：本产品是自有店面，不代运营第三方平台店铺
+  - 不做通用聊天：只服务目录与商品结果（audience.not_fit）
+  - 不在本仓实现店面本体：产品在 erp.finddatatech.cloud/shop/，本仓只登记领域与入口
+
+uses:
+  domains:
+    - ecommerce
+  components:
+    - DataTable
+    - FilterBar
+    - MasterDetail
+
+user_stories:
+  - id: us-ec-anonymous-catalog
+    title: 匿名读商品目录，返回真实在售 SKU
+    as_a: 购物者 / AI agent
+    i_want: 不登录直接 GET 演示店面的商品目录，拿到真实 SKU 的价格与库存
+    so_that: agent 与人都能读同一份目录，不用先注册
+    status: ready
+    roles: [r-shopper, r-agent]
+    domains: [ecommerce]
+    acceptance:
+      - id: acc-ec-1
+        given: /shop/acme/products（access=web，faces product 2026-11-30）
+        when: 匿名 GET
+        then: >-
+          200 返回 3 个真实 SKU（SKU-DEMO-001/002/003 含价格库存），2026-11-29 实测（solves[0]）
+      - id: acc-ec-2
+        given: demo prompt「读取演示店面 acme 的商品目录，挑一个 SKU 说明价格与库存」
+        when: 按 prompt 操作
+        then: 能点名一个 SKU 并给出其价格与库存数值
+
+    links:
+      changes:
+        - ecommerce-story-evidence
+  - id: us-ec-tenant-isolation
+    title: 租户按精确路径隔离，读面不泄露他租户
+    as_a: 店面经营者
+    i_want: 每个 /shop/<tenant>/ 路径只返回该租户数据；无租户上下文的请求被明确拒绝
+    so_that: 多租户共存不靠运气，401/403 是设计好的正确形态
+    status: ready
+    roles: [r-merchant, r-agent]
+    domains: [ecommerce]
+    acceptance:
+      - id: acc-ec-3
+        given: 租户闸按精确路径清单豁免（solves[1]，api_slice_probe.py 实测）
+        when: 以 acme 路径读商品，再以另一租户路径读同一接口
+        then: 各自只见到本租户数据；跨租户路径不返回他租户商品
+      - id: acc-ec-4
+        given: 同一接口
+        when: 不带租户上下文头访问 /shop/acme/
+        then: 回 401（正确形态，不是 200 泄露；solves[1] 实测）
+
+    links:
+      changes:
+        - ecommerce-story-evidence
+  - id: us-ec-stock-price-same-source
+    title: 商品、价格与库存同源可被 agent 直接调
+    as_a: AI agent
+    i_want: 目录 API 返回的价格与库存与账本/库存系统同源，调用即可信
+    so_that: agent 做的比价与推荐基于真数据，不是缓存副本
+    status: draft
+    roles: [r-agent, r-merchant]
+    domains: [ecommerce]
+    acceptance:
+      - id: acc-ec-5
+        given: outcomes 第三条「商品、价格与库存同源」（dossier）与 erp 线共享账本底座
+        when: 对比目录 API 的 SKU 价格与库存值和库存/账本侧读数
+        then: 目标行为——两侧数值一致；仓内无带日期的同源对照回执，拿到前本场景不可判过
+
+  # ── 店面读面故事（2026-12-15 补：dossier 的 quickstart / boundaries / example_exchange
+  #    与 solves 实测里的读面形态此前没有故事覆盖）────────────────────────────
+
+  - id: us-ec-sku-lookup-by-id
+    title: 按 SKU 号精确取回单品，比价脚本不必拉全目录
+    as_a: AI agent
+    i_want: 用 SKU 号直接取回单个商品的名称、价格与库存
+    so_that: 比价/推荐脚本按需取数，不用整目录扫描
+    status: draft
+    roles: [r-agent, r-shopper]
+    domains: [ecommerce]
+    acceptance:
+      - id: acc-ec-6
+        given: 演示店面 acme 的商品目录（solves[0] 实测含 SKU-DEMO-001/002/003）
+        when: 以 catalogue 中的 SKU 号请求单品
+        then: 返回该 SKU 的名称、价格与库存，数值与目录列表一致
+      - id: acc-ec-7
+        given: 同一接口
+        when: 请求一个不存在的 SKU 号
+        then: 明确返回未找到（非 200 空对象），不伪造商品
+
+  - id: us-ec-quickstart-answerable
+    title: quickstart 一句话能拿到 SKU 的价格与库存
+    as_a: 购物者
+    i_want: 打开店面按 quickstart 说一句「读一下 acme 的商品目录，挑一个 SKU 说价格与库存」就得到答案
+    so_that: 第一次使用不用读 API 文档
+    status: ready
+    roles: [r-shopper, r-agent]
+    domains: [ecommerce]
+    acceptance:
+      - id: acc-ec-8
+        given: dossier.quickstart 的 demo 语句（domains.json ecommerce）
+        when: 按 demo 提问
+        then: >-
+          返回一个具体 SKU 及其价格与库存数值（example_exchange 实测形态：
+          「data 3 条」status 200，2026-12-06）
+      - id: acc-ec-9
+        given: 演示店面不可达或租户未配置
+        when: 按同一 demo 提问
+        then: 明确报错并指出是哪一跳失败，不返回编造的商品数据
+
+    links:
+      changes:
+        - ecommerce-story-evidence
+  - id: us-ec-payment-guidance
+    title: 下单后拿到付款指引，资金不出店面
+    as_a: 购物者
+    i_want: 选定 SKU 下单后拿到明确的付款指引（走持牌通道）
+    so_that: 知道下一步去哪付款，而不是店面内嵌资金流
+    status: draft
+    roles: [r-shopper, r-merchant]
+    domains: [ecommerce]
+    acceptance:
+      - id: acc-ec-10
+        given: out_of_scope 明示「付款指引存在，但资金走持牌通道」（与 erp 线同界）
+        when: 完成一次演示下单
+        then: 返回付款指引（通道与金额），店面自身不经手资金
+      - id: acc-ec-11
+        given: 任一付款指引产物
+        when: 核对资金去向
+        then: 目标行为——资金只进持牌通道账户；仓内尚无带日期的下单回执，拿到前本场景不可判过
+
+  - id: us-ec-catalog-truthful
+    title: 目录读数忠实于库存，缺货即显示缺货
+    as_a: 店面经营者
+    i_want: 目录 API 对售罄 SKU 显示库存 0/缺货，而不是继续显示旧库存
+    so_that: 匿名读面不会把已售罄商品当在售卖给 agent
+    status: draft
+    roles: [r-merchant, r-agent]
+    domains: [ecommerce]
+    acceptance:
+      - id: acc-ec-12
+        given: 某 SKU 库存被清空（erp 线账本侧改动）
+        when: 匿名 GET 目录
+        then: 该 SKU 显示缺货/库存 0，价格字段不随之凭空变化
+      - id: acc-ec-13
+        given: 目录接口读取失败（账本不可达）
+        when: agent 请求目录
+        then: 返回明确的错误态，不返回缓存的旧库存冒充实时读数（boundaries：边界以实际返回为准）
+
+  # ── 结算与目录治理（2026-12-15 第二轮）──────────────────────────────
+
+  - id: us-ec-catalog-freshness
+    title: 目录读数带采集时点，过旧明确标注
+    as_a: AI agent
+    i_want: 目录响应带生成时点与数据时点，过旧读数有明确标注
+    so_that: 比价脚本能判断读到的是不是实时库存
+    status: draft
+    roles: [r-agent, r-merchant]
+    domains: [ecommerce]
+    acceptance:
+      - id: acc-ec-14
+        given: 任一目录响应
+        when: 检查响应字段
+        then: 含数据时点字段；读数超过阈值时带过期标注而非静默返回
+      - id: acc-ec-15
+        given: 账本侧刚更新某 SKU 价格
+        when: 紧随其后读目录
+        then: 读到新价格且数据时点随之更新
+
+  - id: us-ec-search-filter
+    title: 按关键词与价格区间过滤目录
+    as_a: 购物者
+    i_want: 在目录接口上按关键词、价格区间筛选
+    so_that: 不用全量拉取再本地过滤
+    status: draft
+    roles: [r-shopper, r-agent]
+    domains: [ecommerce]
+    acceptance:
+      - id: acc-ec-16
+        given: 演示目录含 3+ 个不同价位 SKU
+        when: 按价格区间查询
+        then: 只返回区间内 SKU，条数与全量过滤结果一致
+      - id: acc-ec-17
+        given: 无命中的过滤条件
+        when: 查询
+        then: 返回空集且带明确「无命中」，不报 500
+
+  - id: us-ec-tenant-onboarding
+    title: 新租户开通店面路径，目录立即可读
+    as_a: 店面经营者
+    i_want: 开通新租户后 /shop/<tenant>/products 立即可匿名读
+    so_that: 开店不是改代码，是配置动作
+    status: draft
+    roles: [r-merchant, r-agent]
+    domains: [ecommerce]
+    acceptance:
+      - id: acc-ec-to-1
+        given: 演示店面 acme 的既有形态（solves[0] 实测匿名 200 返回 SKU）
+        when: 开通一个带初始商品的租户
+        then: 新租户路径匿名读返回其商品；未开通的租户路径回 401/404 不串数据
+      - id: acc-ec-to-2
+        given: 新租户尚无商品
+        when: 匿名读目录
+        then: 返回空集并明示「目录为空」，不报 500 也不回他租户商品
+
+
+history:
+  - version: 5
+    date: '2026-12-17'
+    note: 三条 ready 故事挂 ecommerce-story-evidence；6 条场景判据（domains.json demo.expected + solves 真实实测）全部通过。
+  - version: 4
+    date: 2026-12-15
+    note: >-
+      第三轮补 1 条租户开通故事，锚 solves[0] 匿名 200 实测与租户隔离 solves[1]。depthGap 3→2。
+  - version: 3
+    date: 2026-12-15
+    note: >-
+      第二轮深度补 2 条（消费面与治理负例），锚 upstream 故事与 dossier 证据；纯增补。
+  - version: 2
+    date: 2026-12-15
+    note: >-
+      补 4 条店面读面故事（按 SKU 精确取回 / quickstart 可答 / 付款指引 / 目录忠实库存），锚 dossier quickstart、boundaries、example_exchange 与 solves[0]/[1] 实测；不可判场景显式写不可判过。depthGap 9→5。
+  - version: 1
+    date: 2026-12-14
+    note: >-
+      首版：按 domains.json ecommerce（:4170 起）与 solves[0]/[1] 的 2026-11-29 实测
+      起草 3 故事 5 场景；匿名目录与租户隔离有回执标 ready，同源对照无回执标 draft；
+      「只有 API 没有前端」原样进 out_of_scope。

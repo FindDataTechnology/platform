@@ -1,0 +1,49 @@
+{
+  "id": "audit-ledger",
+  "name": "audit-ledger",
+  "version": "0.1.0",
+  "description": "首个真实 facet 插件（openspec: audit-ledger-plugin）。把插件宿主的装/卸/启停事件落到插件自己的 JSONL 台账，GET /audit/events 读回；GET /audit/ping 是存活探针。装即多一面、卸即摘面，核心零改动。",
+  "tags": [
+    "审计",
+    "audit",
+    "plugin",
+    "facet",
+    "ledger"
+  ],
+  "visibility": "public",
+  "facetPlugin": {
+    "id": "audit",
+    "provides": {
+      "routes": [
+        "/audit/*"
+      ],
+      "surfaces": [
+        "audit-events"
+      ]
+    },
+    "contributes": [
+      "service"
+    ],
+    "requires": {
+      "core": ">=0.5"
+    }
+  },
+  "skills": [
+    {
+      "name": "audit-ledger",
+      "description": "读本插件自己的审计台账（GET /audit/events）：宿主每次 add/enable/disable/remove 都有一行，含时间、动作、插件 id、声明哈希与操作者。当用户问装了谁/卸了谁/声明变没变时使用。",
+      "content": "# audit-ledger\n\n插件宿主的审计台账，落在插件自己的 state dir：`<插件仓根>/state/audit/events.jsonl`。\n\n## 读\n\n`GET /audit/events` → JSON 数组，每行 `{at, action, pluginId, declarationHash, operator}`：\n\n- `at`：宿主记事件的时间（ISO）；`action`：`add` / `enable` / `disable` / `remove`；\n- `pluginId`：被装卸的那个插件；`declarationHash`：那一份声明的 sha256（声明改一个字节就变）；\n- `operator`：宿主记账时的操作者。\n\n`GET /audit/ping` 是存活探针（`{\"ok\":true}`）。\n\n## 判读\n\n1. **一次 `remove` 落两条事件**（先 `disable` 再 `remove`）——这是宿主的纪律，不是重复记账。\n2. **`declarationHash` 变了 = 声明变了**，同一 id 的 `add` 出现两次而哈希不同，说明是替换安装。\n3. 台账只追加、不删改：要「现在的状态」看 `facet plugin list`，要「发生过什么」看这里。\n"
+    }
+  ],
+  "i18n": {
+    "en": {
+      "name": "Audit ledger plugin",
+      "description": "First real facet plugin: records plugin install/enable/disable/remove audit events to its own state-dir JSONL and serves them at GET /audit/events; installed by fleet require? no — install it like any pack (facet plugin add packs/audit-ledger).",
+      "skills": {
+        "audit-ledger": {
+          "description": "读本插件自己的审计台账（GET /audit/events）：宿主每次 add/enable/disable/remove 都有一行，含时间、动作、插件 id、声明哈希与操作者。当用户问装了谁/卸了谁/声明变没变时使用。"
+        }
+      }
+    }
+  }
+}

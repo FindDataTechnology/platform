@@ -1,0 +1,222 @@
+# 产品蓝图：zhiku-knowledge（知库 · 知识 · 能力面）
+#
+# 依据（写文件前逐条复核，2026-12-15）：
+# - fd-knowledge README：可独立安装的知识库核心与存储端口（Markdown 为源、
+#   全文检索、链接图谱、人工审核、MCP/HTTP 双协议、CLI serve/search/get/mcp）。
+# - packs/knowledge/manifest.json：壹座导航壳（显示态契约，后端 ↓ 不动）。
+# - server/routes/knowledge.js：平台进程内 createKnowledgeStore 单例、
+#   REST /api/knowledge/*（含 feeds + expiresAt、review、publish-public）。
+# - 在途 change：knowledge-coverage-for-fleets（舰队回合上下文接线）、
+#   memory-knowledge-admin-surface（管理技能+探针）。
+#
+# 注册状态：与 yongyi-memory 不同，知库尚未在 capability-domains.json 注册
+# 能力面（12 域无 knowledge 条目）；注册留人裁决。
+schema: product-blueprint/v1
+version: 3
+updated: 2026-12-19
+
+vision: >-
+  团队沉淀的知识（ADR、规范、决策记录）不散在仓库角落：可检索、可按岗可见、
+  可人工审核后发布，人和 agent 用同一套入口。
+
+problem: >-
+  知识页有 139 篇却从未进入智能体回合——成员开局不知道平台已定过的规范；
+  对外发布与内部审核没有分档；临时协作要么拿到全库要么什么都拿不到。
+
+outcomes:
+  - id: O1
+    text: 智能体回合带知库命中：成员开工即握有与岗位相关的规范与决策记录
+  - id: O2
+    text: 知识可信：写入先审核（accept/ignore），对外发布两态可控（publish-public）
+  - id: O3
+    text: 临时协作按切片+过期开放，不给全库也不给永久入口
+
+roles:
+  - id: r-team
+    name: 智能体团队成员
+    wants: 回合上下文里有本岗该看的知识页，不混入无关面
+  - id: r-agent
+    name: 智能体
+    wants: 能检索/引用知识页，写入走审核而不是直改
+  - id: r-operator
+    name: 管理者
+    wants: 审核、发布、临时开放三类手势都有明确入口（面板或 CLI）
+
+out_of_scope:
+  - 不做通用记忆与跨会话召回（那是永忆，见 yongyi-memory 蓝图）
+  - 不做文档转换/OCR 流水线本身（只消费其产物与元数据）
+
+uses:
+  components:
+    - DataTable
+
+user_stories:
+  - id: us-zk-fleet-context
+    title: 团队成员回合带知库命中——知识页按岗可见
+    as_a: 智能体团队成员
+    i_want: 每回合的【记忆与知识】段有 ≤3 条与本岗相关的知识页命中（标题+id+摘录）
+    so_that: 不靠人肉粘贴规范，开局即握有平台沉淀
+    status: draft
+    roles: [r-team, r-agent]
+    domains: []
+    links:
+      changes:
+        - knowledge-coverage-for-fleets
+    acceptance:
+      - id: A1
+        given: 平台进程内 fd-knowledge store 有 139 页
+        when: fleet 成员回合构建 fleetContext
+        then: 段含 ≤3 条 `【知库】<标题>（<id>）：<摘录≤120字>`
+      - id: A2
+        given: 舰队显式 knowledge.enabled=false
+        when: 同回合重建
+        then: 段内无【知库】行；检索抛错时腿缺席不失败回合
+
+  - id: us-zk-review-publish
+    title: 知识写入先审核、对外发布两态
+    as_a: 管理者
+    i_want: 新页进入审核队列（accept/ignore），发布对外是显式动作（publish-public 打/撤）
+    so_that: 内部草稿不会意外外泄，对外知识有明确责任人
+    status: draft
+    roles: [r-operator]
+    domains: []
+    links:
+      changes: []
+    acceptance:
+      - id: A1
+        given: 一页待审知识页
+        when: 管理者 accept
+        then: 页进入可用集合；ignore 的页不出现在检索
+      - id: A2
+        given: 一页内部知识页
+        when: 未 publish-public
+        then: 公网读面不可见；publish-public 后可见，撤销（DELETE）后回不可见
+
+  - id: us-zk-temp-share
+    title: 临时开放知识切片——按过期失效
+    as_a: 管理者 / 智能体
+    i_want: 给外部协作者开一个只读、带过期时间的知识切片（feeds API + expiresAt）
+    so_that: 临时协作不需要全库授权，也不会留下永久入口
+    status: draft
+    roles: [r-operator, r-agent]
+    domains: []
+    links:
+      changes:
+        - memory-knowledge-admin-surface
+    acceptance:
+      - id: A1
+        given: POST /api/knowledge/feeds {slice, expiresAt}
+        when: 协作者凭 feed 读取
+        then: 仅见切片内页，超出即不可见
+      - id: A2
+        given: feed 已过期
+        when: 再次读取
+        then: 拒绝；CLI 暂无 feed 子命令（管理技能以 API 配方说明，不伪造命令）
+
+  - id: us-zk-admin-surface
+    title: 人和 agent 都能快速管理知库
+    as_a: 管理者或智能体
+    i_want: 一个技能教 agent 检索/审核/发布/临时开放，人在壹座 /knowledge 面板操作
+    so_that: 管理知识不靠读源码
+    status: draft
+    roles: [r-agent, r-operator]
+    domains: []
+    links:
+      changes:
+        - memory-knowledge-admin-surface
+    acceptance:
+      - id: A1
+        given: 装了 packs/knowledge 的 harness
+        when: agent 问「把某页对外发布」
+        then: 技能给出可执行调用（publish-public），不指向源码
+      - id: A2
+        given: 管理面任一环坏
+        when: 探针运行
+        then: 三态 rc 如实报，不记绿
+
+  - id: us-zk-freshness
+    title: 知识会过期——每条知识有复审周期，过期点名而不是静默腐烂
+    as_a: 团队
+    i_want: 每条知识页带复审周期与「最后核实时间」；过期页按清单被点名要求复核，复核才刷新
+    so_that: 知库里的答案永远有人对过，不是写完就烂在那里
+    status: draft
+    roles: [r-operator]
+    domains: []
+    links:
+      changes:
+        - knowledge-freshness-review
+    acceptance:
+      - id: A1
+        given: 一条知识页超过复审周期未复核
+        when: 查询过期清单
+        then: 该页按过期天数排序出现；复核操作（确认仍有效/标记失效）把它移出清单并刷新时间戳
+      - id: A2
+        given: 一条被标记失效的知识页
+        when: 检索
+        then: 默认不返回；显式带 include-stale 才返回并标注已失效（与记忆的双时态口径一致）
+
+  - id: us-zk-memory-promotion
+    title: 记忆升知识——经过验证的可复用结论从私人记忆晋升为团队知识
+    as_a: 智能体
+    i_want: 一条记忆页被多次召回验证后，可一条命令提名为知识页候选，走审核后升入知库
+    so_that: 好结论从「一个人的记忆」变成「全组织的知识」，不用人工重写
+    status: draft
+    roles: [r-agent, r-operator]
+    domains: []
+    links:
+      changes:
+        - memory-knowledge-promotion
+    acceptance:
+      - id: A1
+        given: 一条带来源的记忆页
+        when: 提名晋升
+        then: 生成知识页草稿（保留 sources 血统），进审核队列；未过审核前检索不可见
+      - id: A2
+        given: 同一条记忆页重复提名
+        when: 再次提名
+        then: 幂等——指向既有候选，不产生重复页
+
+  - id: us-zk-agent-draft-write
+    title: 舰队产物落知库——agent 以草稿+来源写入，走审核
+    as_a: 智能体（舰队成员）
+    i_want: 用 MCP 工具把本回合产物（日报/异常清单/合同初稿）写成知库草稿页，带来源标识与 status=draft
+    so_that: 产物落在原生文档库（可检索、可审核、可发布），不必依赖外部数据源凭据
+    status: draft
+    roles: [r-agent]
+    domains: []
+    links:
+      changes: []
+    acceptance:
+      - id: A1
+        given: 装了 knowledge MCP 写工具的 harness（工具名 create_knowledge_page）
+        when: "agent 写入一页 {title, body, sourceRef, status: draft}"
+        then: 返回页 id；GET /api/knowledge/pages 可见且 status=draft；未审核前检索默认不返回
+      - id: A2
+        given: 同一来源标识（sourceRef）的页已存在
+        when: 再次写入
+        then: 幂等——更新既有页或返回既有 id，不产生重复页
+      - id: A3
+        given: 写入请求缺 sourceRef
+        when: 调用
+        then: 拒绝并点名缺 source_ref（负例自证：缺来源的产物不许进知库）
+
+history:
+  - version: 3
+    date: 2026-12-19
+    note: >-
+      晨报舰队真机点火暴露的缺口：产物写不出去。舰队 manifest 只能声明
+      wire-build-mcp（数据表写面），而日报/异常/合同初稿是文档物种；且 wire 需
+      Logto 凭据（IdP 502 时不可用），知库写面是平台本地零外部依赖。补
+      us-zk-agent-draft-write：给 knowledge MCP 加 create_knowledge_page
+      （草稿+sourceRef+幂等），舰队改引知库而不是 wire。
+  - version: 2
+    date: 2026-12-17
+    note: >-
+      用户 goal「记忆和知识库长期解决方案」：补 us-zk-freshness（复审周期/过期点名）与
+      us-zk-memory-promotion（记忆经审核晋升为知识）。
+  - version: 1
+    date: 2026-12-15
+    note: >-
+      首版：知库能力面蓝图（此前无蓝图直接写了 knowledge-coverage-for-fleets
+      与 memory-knowledge-admin-surface 两条 change；用户 12-15 点问「补蓝图了吗」
+      后补课）。四故事分别承接舰队接线、审核发布、临时开放、管理面。

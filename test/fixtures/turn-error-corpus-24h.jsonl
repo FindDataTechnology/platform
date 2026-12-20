@@ -1,0 +1,35 @@
+{"text":"turn ended without any assistant output (model unavailable or refused)","code":-32005,"source":"agent-runner/harness/dsh.js:548","note":"空回合：finalText 为空且未取消，settle(false) 附 -32005"}
+{"text":"turn ended without any assistant output (model unavailable or refused)","code":-32005,"source":"agent-runner/harness/acp.js:445","note":"ACP 空回合：text_acc 为空抛错，附 -32005；与 dsh.js:548 逐字一致"}
+{"text":"agent runtime exited mid-turn","code":-32002,"source":"agent-runner/harness/dsh.js:555","note":"子进程回合中途退出（中断态，分类落 other）"}
+{"text":"LLM request failed","code":-32003,"source":"agent-runner/harness/dsh.js:606","note":"运行时自报 LLM 请求失败"}
+{"text":"agent paused","code":-32010,"source":"agent-runner/manager.js:1066","note":"成员被暂停，运行时未就绪"}
+{"text":"outbound withheld by disclosure gate: no verdict","code":-32013,"source":"agent-runner/manager.js:1188","note":"披露闸门扣下回合（business_refused）"}
+{"text":"streaming is unavailable for outbound lanes: a disclosure verdict covers the whole message, and deltas leave before it can be obtained","code":-32013,"source":"agent-runner/a2a.js:293","note":"出站车道无流式通道，披露判定覆盖整条消息"}
+{"text":"this harness has no cancel lane; the turn was not stopped","code":-32013,"source":"agent-runner/a2a.js:163","note":"harness 无取消通道，回合未被停止"}
+{"text":"harness adapter 'x' failed to start its runtime (spawn ENOENT)","code":-32004,"source":"agent-runner/manager.js:764","note":"冷启动 spawn 失败，多次 respawn 未起"}
+{"text":"harness adapter 'x' does not support capability 'y'","code":-32006,"source":"server/fleet-events.js:110","note":"不支持的工具能力（tool_permission）"}
+{"text":"cold start failed after 4 attempts","code":-32004,"source":"scripts/test-fleet-turn-events.mjs:240","note":"冷启动 4 次尝试均失败"}
+{"text":"connect ECONNREFUSED 127.0.0.1:32080","source":"scripts/test-fleet-turn-events.mjs:212","note":"本地模型代理掉线（传输层，上游车道；旧裸 refused 正则曾误吞 ECONNREFUSED）"}
+{"text":"read ECONNRESET","source":"scripts/test-fleet-turn-events.mjs:213","note":"连接被对端重置"}
+{"text":"budget_exhausted: all candidate models over daily/monthly budget (model 'x' skipped: budget_exhausted (daily))","source":"scripts/test-fleet-turn-events.mjs:192","note":"2026-11-08 实测语料：全部候选模型超日/月预算"}
+{"text":"could not switch the agent for the scheduled task","source":"scripts/test-fleet-turn-events.mjs:193","note":"定时任务切换不到 agent，运行时未就绪"}
+{"text":"tool call denied: not authorized","source":"scripts/test-fleet-turn-events.mjs:194","note":"工具调用未授权"}
+{"text":"no runnable model for this post","source":"scripts/test-fleet-turn-events.mjs:195","note":"本岗位无可用模型"}
+{"text":"429 quota exceeded at provider","source":"scripts/test-fleet-turn-events.mjs:196","note":"提供方 429 限流/配额"}
+{"text":"503: {\"message\":\"Service temporarily unavailable\",\"type\":\"api_error\"}","source":"scripts/test-fleet-turn-events.mjs:198","note":"上游 503 api_error"}
+{"text":"403 status code (no body)","source":"scripts/test-fleet-turn-events.mjs:202","note":"2026-10-25 sub2api 403 空回包"}
+{"text":"502 status code (no body)","source":"scripts/test-fleet-turn-events.mjs:203","note":"上游 502 空回包"}
+{"text":"report failed (403): permission denied","source":"scripts/test-fleet-turn-events.mjs:205","note":"上报 403 权限拒绝"}
+{"text":"该操作被业务拒绝执行","source":"scripts/test-fleet-turn-events.mjs:206","note":"业务拒绝（中文，新旧正则均命中）"}
+{"text":"refused by policy","source":"scripts/test-fleet-turn-events.mjs:211","note":"策略明确拒绝（真 business_refused，新旧均命中）"}
+{"text":"400: {\"message\":\"积分余额不足\"}","source":"scripts/test-fleet-turn-events.mjs:214","note":"积分余额不足 4xx 支出墙"}
+{"text":"403: {\"code\":\"SUBSCRIPTION_NOT_FOUND\"}","source":"scripts/test-fleet-turn-events.mjs:215","note":"订阅未找到 4xx"}
+{"text":"400 insufficient balance for this account","source":"scripts/test-fleet-turn-events.mjs:216","note":"账户余额不足"}
+{"text":"execution timed out after 10 minutes","source":"scripts/test-fleet-turn-events.mjs:174","note":"回合超时 10 分钟"}
+{"text":"turn stopped early — context pressure (4 compactions)","source":"scripts/test-fleet-turn-events.mjs:180","note":"早停：上下文压力，4 次压缩"}
+{"text":"turn stopped early — context overflow (163631/128000 input tokens)","source":"scripts/test-fleet-turn-events.mjs:187","note":"早停：上下文溢出 163631/128000"}
+{"text":"context_length_exceeded","source":"scripts/test-fleet-turn-events.mjs:189","note":"上下文长度超限"}
+{"text":"pi-ai detected context overflow for model \"deepseek-v4.1-flash\"","source":"scripts/test-fleet-turn-events.mjs:188","note":"pi-ai 上报上下文溢出"}
+{"text":"совершенно неизвестная ошибка","source":"scripts/test-fleet-turn-events.mjs:217","note":"未归类文本，兜底 other"}
+{"text":"","source":"scripts/test-fleet-turn-events.mjs:218","note":"空错误消息，兜底 other"}
+{"text":"runtime stayed busy then timed out","source":"scripts/test-fleet-turn-events.mjs:221","note":"运行时持续忙碌后超时"}

@@ -1,0 +1,98 @@
+# Facet repo mirror — one-way sync from paas to the standalone facet repo.
+#
+# Why this exists: facet is the product with its own repo (FindDataTechnology/facet);
+# paas is one implementation. During the transition (proposal §2), paas keeps the
+# facet/ tree and mirrors the facet face to the facet repo on every push that
+# touches it. The mirror is idempotent and scoped:
+#   - facet/**
+#   - packages/facet-*/**
+#   - .github/workflows/facet-image.yml
+# Everything else in paas (server/, gateway/, other packages) stays behind.
+#
+# Trigger: pushes that touch the facet face only fire THIS workflow (same paths
+# as facet-image.yml). A push that also touches server/, gateway/ etc still
+# fires the paas pipelines as before.
+#
+# The facet repo runs its own CI (facet-image.yml) which is included in the
+# mirrored files. The mirror workflow here does NOT build images — it only
+# syncs source files.
+
+name: facet-own-repo-mirror
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "facet/**"
+      - "packages/facet-*/**"
+      - ".github/workflows/facet-image.yml"
+  workflow_dispatch:
+
+# Fixed group, NOT per-SHA: the mirror force-pushes main, so with per-SHA
+# groups an older run finishing last reverts the facet repo to a stale tree.
+# One group serializes runs in push order (GitHub keeps only the newest pending).
+concurrency:
+  group: facet-mirror
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '25'
+          cache: 'npm'
+
+      - name: Install deps
+        run: npm ci --ignore-scripts
+
+      - name: Mirror facet face to temp dir
+        id: mirror
+        run: |
+          node tools/split-facet-repo.mjs --target /tmp/facet-repo --source .
+          echo "mirrored=/tmp/facet-repo" >> "$GITHUB_OUTPUT"
+
+      - name: Push to FindDataTechnology/facet
+        env:
+          FACET_PUSH_TOKEN: ${{ secrets.FACET_REPO_PUSH_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          cd /tmp/facet-repo
+          git init -b main
+          git config user.name "facet-mirror-bot"
+          git config user.email "facet-mirror@finddatatech.com"
+          # 凭据：secret 优先，缺省回落到 GITHUB_TOKEN（同 org 仓 + contents:write
+          # 权限时足够）。裸 https URL 时 git 无凭据 → 2026-12-16 实测
+          # "could not read Username for 'https://github.com'"。
+          TOKEN="${FACET_PUSH_TOKEN:-$GITHUB_TOKEN}"
+          if [ -z "$TOKEN" ]; then echo "no push credential (FACET_REPO_PUSH_TOKEN or GITHUB_TOKEN)"; exit 1; fi
+          git remote add origin "https://x-access-token:${TOKEN}@github.com/FindDataTechnology/facet.git"
+          # /tmp/facet-repo 里已经有 split-facet-repo 写出的未跟踪镜像文件；若 facet
+          # 仓已有 main，`git checkout -b ... origin/main` 会因「untracked working
+          # tree files would be overwritten」直接 Aborting（2026-12-20 实测 run
+          # 50626893664）。改为只把 HEAD/index 指到 FETCH_HEAD（--mixed 不碰工作树），
+          # 再由下面的 git add -A 把镜像内容暂存成相对 origin/main 的差异。
+          # 首次 facet 仓为空时没有 main，留在空树上直接提交。
+          if git fetch origin main --depth=1 2>/dev/null; then
+            git reset --mixed FETCH_HEAD
+          else
+            echo "facet repo has no main yet — first mirror creates it"
+          fi
+          git add -A
+          if git diff --staged --quiet; then
+            echo "No changes to push"
+            exit 0
+          fi
+          git commit -m "mirror: sync facet face from paas@${GITHUB_SHA::7}"
+          git push origin HEAD:main --force
+          echo "Pushed mirror commit to FindDataTechnology/facet@main"

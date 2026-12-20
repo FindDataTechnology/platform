@@ -1,0 +1,312 @@
+# 产品蓝图：facet-steward-team（facet 主理人团队 · 用户自带的第一个智能体团队）
+#
+# 依据（写文件前逐条核对，2026-12-19）：
+# - 用户 2026-12-19 需求（tide-flow 第 1 步澄清，两轮 interaction_ask 拍板）：
+#   ① 蓝图域 = 新建 facet-steward-team（product-blueprints/facet-steward-team.yaml），
+#      不是 tide 域（tide 只做 coding；系统 ~16 领域各有方案，做智能体有平级团队 Builder 建队队）；
+#   ② 定位 = 用户自带的第一个智能体团队「主理人团队」——用户的管家团 / 秘书团 / 智囊团：
+#      发现并安装系统已有的智能体团队、了解各团队信息、统筹工作计划、给建议、告知系统任务，
+#      并作为个人数字分身的大脑（本期目标：全景记忆 + 偏好 + 委托基础，不做训练/微调）；
+#   ③ 交互三层全包：对其他智能体团队（接活 / 派活 / 收结果，a2a 或团队级端点）+
+#      对主用户（澄清 / 拍板 / 汇报 / 升级）+ 其他协调事项；
+#   ④ 交付形态 = 官方 starter 种子（docs/fleet-templates 官方种子，用户自带、一键实化）；
+#   ⑤ 边界 = 不新建 IM/对话后端、不碰计费、不替人拍板、不改 tide 调度台账与七岗契约。
+# - 既有相关：
+#   - official-starter-teams（官方 starter 序列：成品团队 + Builder 建队队；说明卡与种子同源）
+#   - agent-fleet-templates（模板以 pack 形态经市场分发、安装即实例化、生而全队暂停）
+#   - docs/fleet-templates/*.seed.json（9 枚官方种子：客服班组 / AI 公司 / 内容流水线 / 投研晨会 /
+#     晨报情报站 / 投研交易舱 / Builder 建队队 / 产品介绍 / 个人幕僚团[内部种]）；
+#     scripts/test-fleet-templates.mjs 的官方种子库守恒测试（parseFleetTemplate / agents↔preset 1:1 / 编排叙事）
+#   - team-steward（壹座默认常驻主理人：只提案不写、两轴提案；docs/team-steward.seed.json；
+#     server/steward-mcp.js 的 steward_profile_read / steward_remember / steward_market_search）
+#   - first-run-steward（首启观察卡 + 起步三岔：起一队 / 造一个专家 / 直接聊）
+#   - personal-staff-fleet（个人幕僚团：幕僚长/评审官/侦查官/书记/审计官，内部种子·非公开）
+#   - agent-team-serving（团队级 a2a 端点：一支团队以「一个 agent」身份对外接活）
+#   - agent-team-directory（团队卡目录）
+#   - agent-fleet-orchestration（dispatch / handoff / report / fanout / trigger / event 编导边）
+#   - agent-personal-mandate（委托状：域 × 决策模式 × 动作范围 × 知情范围）
+#   - agent-personal-deputy、fleet-memory、fleet-owner-surface、agent-teams-overview
+#   - builder-team-templates（Builder 建队队四员：只产草稿，不代发布）
+# - 缺口（今日无）：
+#   - 无「主理人团队」团队模板种子；无团队级「发现→推荐→经确认安装」交互契约；
+#   - team-steward 是单人格常驻主理人（只提案不写），不是团队、不自带；
+#   - 无把「用户自带第一个团队 / 管家团 / 秘书团 / 智囊团 / 数字分身大脑」写成可判验收的产品蓝图。
+#
+# 注册状态：domain 名 facet-steward-team 为本蓝图私有 key；不在 web/public/domains.json
+# 与 capability-domains.json（uses 只引用既有 id）。
+schema: product-blueprint/v1
+version: 2
+updated: 2026-12-21
+
+vision: >-
+  facet 给每位用户自带一支「主理人团队」：用户的管家团、秘书团与智囊团，也是系统里
+  第一个向他敞开的智能体团队。它帮用户发现并安装系统已有的智能体团队、读懂每支团队的
+  底细、统筹安排工作计划、给证据化建议、告知系统任务，并作为个人数字分身的大脑——
+  对外是所有其他智能体团队的统一接口，对内只面对主用户一人说清「做什么、为什么、下一步」。
+
+problem: >-
+  今天用户第一次进 facet：官方 starter 序列有六支成品团队与 Builder 建队队，首启只有
+  「起一队 / 造一个专家 / 直接聊」三岔，没有任何一支「用户自带的第一个团队」来当管家。
+  用户要自己逛市场找团队、自己读驾驶舱了解状态、自己排计划盯进度；team-steward 只是
+  一个只提案不写的单人格常驻主理人，personal-staff-fleet 是内部种子（非公开），
+  Builder 建队队只负责造。于是「发现团队 → 安装 → 了解 → 统筹 → 建议 → 分身大脑」这条链
+  没有一个团队级承接者，也没有一份可逐条判红的产品蓝图。
+
+outcomes:
+  - id: O1
+    text: 每位用户自带一支「主理人团队」（官方 starter 种子，一键实化，生而全队暂停）
+  - id: O2
+    text: 主理人团队能帮用户发现并安装系统已有的智能体团队——先推荐后确认，未确认零安装
+  - id: O3
+    text: 主理人团队了解各团队的信息（状态 / 岗位 / 节奏 / 最近活动 / 待拍板），问啥答啥，读数不编造
+  - id: O4
+    text: 主理人团队能替用户统筹工作计划：把目标拆成可查计划，点名缺失依赖，偏离时给结构化选项
+  - id: O5
+    text: 主理人团队像秘书团与智囊团：给带证据的建议，告知系统任务与待拍板项，不凑建议
+  - id: O6
+    text: 三层交互由一个入口承接：对其他智能体团队（接活 / 派活 / 收结果）、对主用户（澄清 / 拍板 / 汇报 / 升级）、其他协调事项
+  - id: O7
+    text: 主理人团队是个人数字分身的大脑——全景记忆 + 偏好 + 委托基础（本期不做训练 / 微调）
+
+roles:
+  - id: r-owner
+    name: 主用户（主人）
+    wants: 一进 facet 就有一支懂我的管家团队：帮我找团队、装团队、盯团队、排计划、给建议，还像我的数字分身一样记得我
+  - id: r-steward-team
+    name: 主理人团队
+    wants: 作为用户自带的第一支团队与统一交互面，对其他团队接活 / 派活 / 收结果，对主用户澄清 / 汇报 / 升级
+  - id: r-peer-team
+    name: 其他智能体团队
+    wants: 通过主理人团队这一个入口与主用户交互：接活、回报、被问到时说清自己的信息
+  - id: r-builder
+    name: Builder 建队队（平级团队）
+    wants: 只负责造团队 / 造专家；造完的团队交给主理人团队去发现、推荐与统筹，不重造一个主理人
+
+out_of_scope:
+  - 不新建 IM / 对话后端：复用既有对话、通知与拍板队列
+  - 不碰计费：不新增计费、结算、定价面
+  - 不替人拍板：安装 / 落地 / 配置改动未经用户确认不生效
+  - 不改 tide 调度台账与七岗契约
+  - 不做模型训练 / 微调流水线（数字分身大脑只做可测的「全景记忆 + 偏好 + 委托」基础）
+  - 不重写智能体市场 / 团队模板分发 / 实化器（复用 agent-fleet-templates、official-starter-teams）
+  - 不替代 Builder 建队队（造队归它）；不重做 team-steward 既有只提案不写纪律
+  - 不做跨用户的团队目录或公开社交面
+
+uses:
+  domains:
+    - facet
+    - yizuo-platform
+  capabilities:
+    - yizuo-cluster
+    - yongyi-memory
+    - zhiyu-communication
+  components:
+    - DashboardGrid
+    - KPIRow
+    - DataTable
+    - FilterBar
+
+user_stories:
+  - id: us-steward-official-starter
+    title: 「主理人团队」是用户自带的官方 starter 团队种子
+    as_a: r-owner
+    i_want: 我的 facet 自带一支「主理人团队」——像官方 starter 团队一样在首启引导 / 官方集合面就能看到，安装实化后生而全队暂停
+    so_that: 我第一次进来就有一支管家团队，不用自己找
+    status: ready
+    roles: [r-owner, r-steward-team]
+    domains: [facet]
+    links:
+      changes: [facet-steward-team]
+    acceptance:
+      - id: A1
+        given: 新用户首次打开 first-run 引导或官方集合面
+        when: 查看官方 starter 序列
+        then: 序列里出现「主理人团队」卡（带类别与一句话定位、岗位构成、凭据要求），且不自动安装或启动任何团队
+      - id: A2
+        given: docs/fleet-templates/facet-steward-team.seed.json 官方种子
+        when: 跑官方种子库守恒测试（parseFleetTemplate 过闸 + agents↔pack-preset 1:1 + 编排叙事登记）
+        then: 全部通过；种子岗位构成与说明卡同源，不出现「卡说 N 岗实为 M 岗」的分叉
+      - id: A3
+        given: 用户安装并实化「主理人团队」
+        when: 实化完成
+        then: 团队按模板编成岗位树且全队暂停（生而全队暂停），不自动触发回合，用户亲手点燃才动
+
+  - id: us-steward-team-discovery
+    title: 主理人团队帮用户发现并安装系统已有的智能体团队
+    as_a: r-owner
+    i_want: 直接对主理人团队说「我想做 X」，它就列出现有市场 / 模板目录里匹配的团队候选，我确认后它才走安装链
+    so_that: 我不用自己逛市场也能找到该装哪支团队
+    status: ready
+    roles: [r-owner, r-steward-team]
+    domains: [facet]
+    links:
+      changes: [facet-steward-team]
+    acceptance:
+      - id: A1
+        given: 系统已有团队模板 / 官方 starter 清单可读
+        when: 用户向主理人团队说出一句需求
+        then: 返回匹配的团队候选（名称、定位、岗位、凭据要求、来源），数据来自既有市场 / 模板目录与宿主事实，不凭空编造
+      - id: A2
+        given: 目录里没有匹配的团队
+        when: 用户向主理人团队说出一句需求
+        then: 如实说「没有匹配」并给出 Builder 建队队 / 自建入口，不硬推不相干的团队
+      - id: A3
+        given: 主理人团队给出候选、用户尚未确认
+        when: 检视团队库与安装记录
+        then: 零安装、零改动；用户确认「装」之后才走既有安装链
+
+  - id: us-steward-team-info
+    title: 主理人团队了解各团队的信息并如实作答
+    as_a: r-owner
+    i_want: 问主理人团队「我现在有哪些团队、谁在跑、卡在哪、等我拍板什么」，它能读真实台账答出来
+    so_that: 我不用自己翻驾驶舱也知道每支团队的底细
+    status: ready
+    roles: [r-owner, r-steward-team]
+    domains: [facet, yizuo-platform]
+    links:
+      changes: [facet-steward-team]
+    acceptance:
+      - id: A1
+        given: 主用户名下有团队且读面可用
+        when: 用户询问团队状态 / 岗位 / 节奏 / 最近活动 / 待拍板
+        then: 答案引用真实读数（团队名、状态、岗位数、待拍板数、最近活动），与既有 fleet 读面（fleet_list / fleet_spec_read / fleet_turns_read 或 agent-teams-overview）同源
+      - id: A2
+        given: 主用户名下无团队，或读面读取失败
+        when: 用户询问团队信息
+        then: 如实说「暂无团队」或「读不到 + 原因」，不编造团队或读数
+      - id: A3
+        given: 读面数据已陈旧（as_of 落后）
+        when: 主理人团队作答
+        then: 标注数据陈旧与 as_of，不冒充实时
+
+  - id: us-steward-work-plan
+    title: 主理人团队替用户统筹安排工作计划
+    as_a: r-owner
+    i_want: 给主理人团队一个目标（如「下周一前出一份行业晨报」），它拆成工作计划：哪支团队、哪个岗位、什么时候、依赖什么，并定期回报进展
+    so_that: 我只需要管目标，不用自己排期盯进度
+    status: ready
+    roles: [r-owner, r-steward-team, r-peer-team]
+    domains: [yizuo-platform]
+    links:
+      changes: [facet-steward-team]
+    acceptance:
+      - id: A1
+        given: 主用户名下已有团队与其真实节奏 / 排期事实
+        when: 用户向主理人团队给出一个目标
+        then: 产出一份可读可查的计划（任务、负责团队 / 岗位、时间、依赖），并落到用户可查的计划台账
+      - id: A2
+        given: 计划引用的团队未安装、凭据未配或依赖缺失
+        when: 主理人团队生成或更新计划
+        then: 逐条点名缺失项与补法，不假装已排好
+      - id: A3
+        given: 计划执行出现偏离（超时 / 失败 / 待拍板）
+        when: 主理人团队向用户汇报
+        then: 说清偏离与原因，并给出 2–6 个结构化选项供用户拍板（沿用 steward 升级对话纪律）
+
+  - id: us-steward-advice-system-tasks
+    title: 秘书团与智囊团——给带证据的建议，告知系统任务
+    as_a: r-owner
+    i_want: 主理人团队按需 / 按节奏告诉我：系统里现在有什么任务在跑、什么等我拍板、什么该做，并给出带证据的建议
+    so_that: 像有位秘书和军师替我把关
+    status: ready
+    roles: [r-owner, r-steward-team]
+    domains: [facet]
+    links:
+      changes: [facet-steward-team]
+    acceptance:
+      - id: A1
+        given: 台账 / 待拍板队列可读
+        when: 用户问「今天有什么要我做」
+        then: 回答列出真实待拍板项与运行中任务（带 id 与出处），与既有读面同源
+      - id: A2
+        given: 主理人团队要给出任何建议
+        when: 输出建议
+        then: 每条建议带可回查证据（团队 / 回合 / 周等标识）；证据不足时明说「证据不足以建议」，不凑数
+      - id: A3
+        given: 主理人团队建议某类改动（加岗 / 装团队 / 改节奏）
+        when: 产出一条改动建议
+        then: 以提案进入既有拍板队列；未获批准前团队配置与安装记录零变化
+
+  - id: us-steward-three-layer-interface
+    title: 三层交互统一入口——对其他智能体团队、对主用户、其他协调事项
+    as_a: r-owner
+    i_want: 主理人团队作为统一交互面：其他智能体团队经它来找我或接活，它能给其他团队派活、收结果；我这边澄清、拍板、汇报、升级也找它
+    so_that: 不管有多少支团队，我只需要面对一个主理人团队
+    status: ready
+    roles: [r-owner, r-steward-team, r-peer-team]
+    domains: [facet, yizuo-platform]
+    links:
+      changes: [facet-steward-team]
+    acceptance:
+      - id: A1
+        given: 其他智能体团队或外部来件提交任务
+        when: 到达主理人团队
+        then: 经团队级 a2a 端点（agent-team-serving 既有契约）由主理人团队入园；身份、授权、配额在入口判定，越权被拒并留痕
+      - id: A2
+        given: 主理人团队要把一项工作派给其他智能体团队
+        when: 派活给其他团队岗位
+        then: 经既有 dispatch 车道（agent-fleet-orchestration）送达，结果回流到主理人团队并留痕
+      - id: A3
+        given: 出现需要主用户拍板的节点
+        when: 主理人团队发起拍板
+        then: 拍板项带结构化选项与证据；未获用户拍板前不代拍、不落地
+      - id: A4
+        given: 对账 / 归档 / 异常升级等其他协调事项
+        when: 事件发生
+        then: 由主理人团队承接并产出结论或入拍板队列，不静默吞掉
+
+  - id: us-steward-digital-twin-brain
+    title: 主理人团队是个人数字分身的大脑（全景记忆 + 偏好 + 委托）
+    as_a: r-owner
+    i_want: 主理人团队记住我的全景（业务档案、偏好、约束、历史决定），在委托状授权范围内替我判断、起草或执行
+    so_that: 它像我的数字分身大脑，越用越像我
+    status: ready
+    roles: [r-owner, r-steward-team]
+    domains: [yizuo-platform]
+    links:
+      changes: [facet-steward-team]
+    acceptance:
+      - id: A1
+        given: 用户曾在会话中说过偏好、约束或决定
+        when: 之后的会话再遇到相关问题
+        then: 从记忆（永忆 / 业务档案）召回并引用，不重复询问同一事实
+      - id: A2
+        given: 业务档案或偏好中某字段从未采集
+        when: 相关问题被问到
+        then: 如实标注「未采集」，不臆测填充
+      - id: A3
+        given: 委托状（agent-personal-mandate）对某域已声明决策模式
+        when: 主理人团队面对该域请求
+        then: 未配置域回落 advise（只给建议、无执行额度）；act-notify 在授权范围内执行并即时通报；越权动作被拒并记审计
+
+  - id: us-steward-cross-machine-dispatch
+    title: 别台机器上的 facet 能直接调度本机的主理人团队
+    as_a: r-owner
+    i_want: 在另一台机器上用 facet 把这个团队的任务派给跑在本机的主理人岗位，拿到真答案
+    so_that: 团队不是只能在同一台机器里自娱自乐——本机就是它的运行地，facet 是它的调度方
+    status: ready
+    roles: [r-owner, r-steward-team]
+    domains: [yizuo-platform]
+    links:
+      changes: [facet-steward-team]
+    acceptance:
+      - id: A1
+        given: 本机以 HOST=0.0.0.0 跑着平台，主理人团队已实化并发布团队卡（接收岗=主理人）
+        when: 另一台机器上的 facet 执行 `facet run --pack <包> --role steward --endpoint http://<本机IP>:<port>/api/teams/<handle>/a2a --a2a-token <团队密钥>`
+        then: facet 走 a2a 路径并拿到主理人岗位的真实回答（实测：本机 192.168.1.2:4899，返回 200 + 真文本），不静默改跑本地会话
+      - id: A2
+        given: 接收岗是本机的 persona 岗位（不是 a2a 远端岗）
+        when: 团队门收到调用
+        then: 由本机运行时跑这一轮（persona 组合在独立会话上，不动主人的当前会话），结果回流给调用方并记一行 turn；无凭据仍 401、未声明接收岗仍 409，且这类拒绝只回错误、不打挂进程
+      - id: A3
+        given: 调用方与团队不在同一台机器
+        when: 平台只监听 localhost 或未配置团队密钥
+        then: 如实失败（连接不通 / 401），不假装成功；部署清单须写明 HOST 与 TEAM_A2A_TOKEN 两项前提
+
+history:
+  - version: 1
+    date: 2026-12-19
+    note: 首版：用户 2026-12-19 需求（facet 新智能体团队「主理人团队」——用户自带的第一个团队 / 管家团 / 秘书团 / 智囊团：发现并安装已有智能体团队、了解团队信息、统筹工作计划、给建议、告知系统任务、作为个人数字分身大脑；三层交互全包；官方 starter 种子）；7 条故事全部挂 change facet-steward-team。
+  - version: 2
+    date: 2026-12-21
+    note: 增 us-steward-cross-machine-dispatch（facet 跨机器调度本机岗位）：团队门的接收岗从「必须是 a2a 远端岗」扩到「a2a 或本机 persona 岗」，persona 接收由本机运行时跑真一轮（抽 server/fleet-post-turn.js，复用 gateway/sync-turn 那条已有能力）；补调用方身份（TEAM_A2A_TOKEN 共享密钥适配器）与「派发拒绝不再打死进程」两处硬化；实测 facet --endpoint 走 a2a 拿到真答案。

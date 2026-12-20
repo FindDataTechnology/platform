@@ -1,0 +1,102 @@
+{
+  "id": "knowledge",
+  "name": "知识库",
+  "description": "把文档、集合与知识页装进壹座：入口由本 pack 声明，后端仍由 fd-knowledge 提供（不搬实现、不搬数据）。装它 → 导航出现「知识库」、/knowledge 可进；卸它 → 入口与路由消失，后端与数据不动（显示态契约）。",
+  "i18n": {
+    "en": {
+      "name": "Knowledge Base",
+      "description": "Bring documents, collections and knowledge pages into Yizuo: this pack declares the entry point while fd-knowledge still provides the backend (nothing is moved, no data is copied). Install it → a “Knowledge Base” nav item appears and /knowledge opens; uninstall it → the entry and route disappear while the backend and data stay untouched (display-state contract).",
+      "skills": {
+        "knowledge-admin": {
+          "description": "Knowledge library admin: search, write and review, publish in two modes, temporary access (with expiry), human/agent entry points."
+        }
+      }
+    }
+  },
+  "tags": [
+    "知识库",
+    "文档",
+    "知识页",
+    "内置入口"
+  ],
+  "visibility": "public",
+  "category": "tool",
+  "surfaces": [
+    {
+      "container": "nav",
+      "slug": "knowledge",
+      "i18nKey": "nav.knowledge",
+      "route": "/knowledge"
+    }
+  ],
+  "instructions": [
+    {
+      "title": "知识库入口",
+      "content": "本 pack 只声明知识库的导航入口与 /knowledge 路由；知识库的 REST/MCP 后端由 fd-knowledge 包在平台启动时接线，卸载本 pack 不会停止其后端、不会删除数据——这是显示态契约，不是生命周期契约。"
+    }
+  ],
+  "skills": [
+    {
+      "name": "knowledge-admin",
+      "description": "知库管理：检索、写入与审核、对外发布两态、临时开放（带过期）、人/agent 两种入口。",
+      "content": "---\nname: knowledge-admin\ndescription: 知库（fd-knowledge 知识库）的管理操作：检索、写入与审核、对外发布两态、临时开放（带过期）、人/agent 两种入口。当用户说「查知识库」「发布知识页」「审核知识」「临时开放知识」「知库怎么管」时使用。\nallowed-tools: Bash(knowledge:*), Bash(curl:*)\nlicense: MIT\n---\n\n# 知库管理（knowledge-admin）\n> **第 0 步：入口自检**：先跑 `command -v knowledge` 与 `knowledge --help` 确认 CLI 在；服务面探 `curl -s -o /dev/null -w '%{http_code}' $KB/api/knowledge/search?q=probe`。任一失败按「状态分支」降级（壹座 /knowledge 面板可替代）。\n\n## 入口分型：两条进入路径\n\n- **模糊进入**（用户没点名，说「记忆/知识怎么管」「开个记忆」这类）：先从缺口判断层——问自己「用户要的是哪一层」（专属/pack/全库；检索/发布/审核），再走对应命令；判不准就读现状（`memory_overview` / `knowledge search`）再决定。\n- **明确点名**（用户说了「给 X 岗位开只读记忆」「把 Y 页发布」「建临时 feed」这类具体动作）：直接走对应章节的命令，不再自行选层。\n\n知库是「Markdown 为源 + 全文检索 + 人工审核 + 双协议暴露」的知识库。\n\n## 一、检索（只读，人人可用）\n\n```bash\nknowledge search \"关键词\" --limit 10     # CLI 全文检索\nknowledge get <id>                        # 按 id 读全文\n```\n\nMCP 面（stdio 或 streamable-http）暴露 4 个只读工具；HTTP REST 在 `/api/knowledge/*`。\n**索引未就绪**时检索返回 `knowledge_index_not_ready`（不是空命中）——先 `knowledge serve`\n或调 `POST /api/knowledge/reindex`。\n\n## 二、写入与审核（写面需鉴权）\n\n- 写入：`POST /api/knowledge/pages`（或 `knowledge create`），新页进入审核队列。\n- 审核：`POST /api/knowledge/review/accept/<id>` 或 `/review/ignore/<id>`。\n- **铁律**：写入不直改正式区；审核通过的页才进入可用集合——ignore 的页不出现在检索。\n- **CLI 没有 feed 子命令**（截至 0.1.3）：临时开放走下面的 REST 配方，别编 `knowledge feed`。\n\n## 三、对外发布（两态）\n\n```bash\n# 打对外（publish-public）：公网读面可见\ncurl -X POST \"$KB/api/knowledge/pages/<id>/publish-public\" -H \"Authorization: Bearer <token>\"\n# 撤销（DELETE）：回不可见\ncurl -X DELETE \"$KB/api/knowledge/pages/<id>/publish-public\" -H \"Authorization: Bearer <token>\"\n```\n\n内部页**默认不对外**；发布是显式动作、撤销也是——没有「自动公开」。\n\n## 四、临时开放（切片 + 过期）\n\n```bash\n# 建 feed：只读切片 + 过期时间\ncurl -X POST \"$KB/api/knowledge/feeds\" -H \"Authorization: Bearer <token>\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"id\":\"tmp-<why>\",\"label\":\"临时协作\",\"slice\":{...},\"expiresAt\":\"2026-12-20T00:00:00Z\"}'\n# 列 / 吊销\ncurl \"$KB/api/knowledge/feeds\" -H \"Authorization: Bearer <token>\"\n```\n\n**负例（禁止）**：不设 expiresAt 的永久 feed；把内部 ADR 放进对外切片。\n\n## 五、人在哪管（可视化面板）\n\n- **壹座** `/knowledge`（权威管理界面：列表/筛选/审核/发布），由 `packs/knowledge` 声明导航入口。\n- 产品站 `knowledge.finddatatech.cloud` 是落地页，不是管理面。\n\n## 六、agent 在回合里看到的知库\n\n舰队成员的回合上下文按 `knowledge_profile.knowledge` 配置注入 ≤3 条命中（`【知库】<标题>（<id>）：<摘录>`）；\n`knowledge.enabled: false` 可关闭；`types` 白名单按岗过滤（避免把内部 ADR 灌进对外岗）。\n\n## 七、纪律\n\n- **先查再写**：`knowledge search` 查重，别重复建页。\n- 写后走审核，不绕过 review 直改正式区。\n- 发布前确认页面无内部信息（publish-public 是公网可见）。\n\n## 输出\n每次管理操作的收尾报告：\n- 做了什么（建了哪个 feed / 改了哪个分区 / 发了哪页）与它的标识（feed-id / namespace / page-id）。\n- 验证结果（healthz 200 / search 命中数 / publish 后读面状态）。\n- 判不出或失败时报告缺什么、下一步是什么，不把「命令跑过」当「已生效」。\n\n## 输入\n需要三件事：**对象**（page id / 检索词 / feed id）+ **动作**（查/写/审/发/临时开）+ **范围**（哪些页面前台可见）。缺省推断：对象缺省从用户给的关键词 search 推断；动作缺省取只读（查）。歧义时：检索多个候选页（ambiguous）必须列出 id 让用户选，询问用户，不猜。\n\n## 状态分支\n- **If 服务不通**（healthz 非 200 / CLI 不在）：不硬磕——报告哪个面不通、建议的恢复动作（`launchctl kickstart gui/$(id -u)/com.finddata.yongyi-server` 对永忆；`knowledge serve` 对知库），并给只读替代（Portal / REST）。\n- **If 令牌/鉴权失败**（401/403）：说明该操作需要什么身份（person token / deployer key / admin），不猜不借别人的。\n- **If 目标不存在**（feed/page/pack 未找到）：先列现状（feed list / search）再让用户点名，不创建重复物。\n"
+    }
+  ],
+  "mcpServers": [
+    {
+      "registryName": "fd-knowledge",
+      "allowTools": [
+        "search",
+        "get",
+        "list",
+        "review"
+      ],
+      "form": "cloud"
+    }
+  ],
+  "notification": {
+    "defaultProfile": "curator",
+    "channels": [
+      "inbox",
+      "email",
+      "mattermost"
+    ]
+  },
+  "knowledge": {
+    "defaultProfile": "curator",
+    "types": [
+      "Decision",
+      "Howto",
+      "Tutorial",
+      "Reference",
+      "Explanation",
+      "Note",
+      "MOC",
+      "Runbook",
+      "Index",
+      "Attested Computation",
+      "Source"
+    ],
+    "feed": {
+      "enabled": true,
+      "curated": true,
+      "maxSlices": 50
+    },
+    "reviewQueue": {
+      "enabled": true,
+      "autoPropose": true
+    },
+    "freshness": {
+      "enabled": true,
+      "staleAfterDays": 90
+    }
+  },
+  "memoryPreset": {
+    "defaultMode": "knowledge-curation",
+    "allowedModes": [
+      "agent-work",
+      "knowledge-curation"
+    ],
+    "plugins": []
+  }
+}

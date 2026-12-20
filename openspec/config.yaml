@@ -1,0 +1,35 @@
+schema: spec-driven
+
+# 项目级 OpenSpec 工件指导（openspec instructions 会把 context / rules 注入每个 artifact 的指令）。
+# 依据：docs/development-lanes.md（目标驱动的三车道开发范式，2026-12-20）。
+context: |
+  Tide 仓库采用「目标驱动的三车道」开发范式（见 docs/development-lanes.md）：
+  - 三条车道：deep（深做）/ demo（先做个 demo 看）/ fix（快修）。OpenSpec change 只服务 deep 车道；
+    demo 不立 change（产物是 docs/demos/<slug>.md + 可运行原型），fix 不立 change（直接修 + 定向测试 + 提交）。
+  - 进任何 change 前先走 tide-goal：和用户把目标对齐（现实问题 / 给谁 / 为什么现在 / 真实数据红→绿的判据 /
+    世界级基准 benchmark{frontier,gap,lead_criterion} / principles / anti_goals），并由用户拍板「深做还是 demo」。
+  - deep change 是一块能力切片（vertical slice），不是工作单位：frontmatter 写 lane: deep 和 stories: [...]，
+    正文写 ## Stories 段且同集；至少让一条用户故事的 Given/When/Then Scenario 在真实数据上由红转绿；
+    交付代码/行为增量；预计至少半天工时（典型 ≥2 张实质 implement 卡或 ≥4 个文件）。
+  - 禁止纸面 change：只为 story-evidence / deepen-* / carry-*-stories / 纯规格补记 / 单文件小改不立 deep change——
+    要么并入同一能力 change，要么走 fix 车道。
+  - 人只在目标契约与战役（milestones）拍板；战役已授权时 AI 自主定范围、派发、合并、归档并写 next.md
+    规划下一轮（自迭代），不为单个 change 逐次请示。
+  - 世界级判据：软件复制成本为零——说不出 frontier / gap / lead_criterion 的目标不立项深做。
+
+rules:
+  proposal:
+    - "frontmatter 必写 lane: deep 与 stories: [<story-id>...]；正文有 ## Stories 段且与 frontmatter 同集（不得用 story: none 豁免）。"
+    - "Why 写明：推进哪条目标契约/世界级判据（benchmark）、对应战役的哪个 milestone、为什么现在，以及非目标清单。"
+    - "一个 proposal 只对应一块能力切片：能让至少一条故事 Scenario 在真实数据上由红转绿；互不相关的切片拆开或回战役重排。"
+    - "小于门槛（1-2 文件、一行修复、纯文档/测试/链接/台账）：不要 proposal——走 fix 车道或并入已有 change。"
+  specs:
+    - "Requirement / Scenario 直接来自用户故事的 Given/When/Then；Scenario 必须是真实数据上可判红的行为（不是『文件存在』『能跑通』『有链接』）。"
+    - "只在外部可观察行为变化时才写 spec delta；不编造 Requirement 凑数。"
+  design:
+    - "写清与全球最强现有做法（benchmark.frontier）的对比与取舍：为什么这样设计能领先、为什么不选更简单的方案。"
+    - "列出做错就判失败的 anti_goals 与回滚/迁移路径。"
+  tasks:
+    - "每张 implement 卡都是能力增量的一部分（不是台账卡）：files/harness/priority 必填，acceptance 用故事 Scenario 的可触发判据。"
+    - "典型 deep change ≥2 张实质 implement 卡或 ≥4 个文件；单卡一行改动说明这不该是 deep change。"
+    - "不生成只为写文档/测试/链接/状态字样的卡——这些是同一能力 change 的副产品，或走 fix。"

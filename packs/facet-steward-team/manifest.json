@@ -1,0 +1,554 @@
+{
+  "id": "facet-steward-team",
+  "name": "主理人团队",
+  "description": "用户自带的第一个智能体团队：主理人统一入口（澄清 / 拍板 / 汇报 / 升级）+ 寻队官发现并推荐系统已有团队 + 计划官把目标拆成可查计划 + 军师给带证据的建议与系统任务 + 书记做数字分身大脑（全景记忆 + 偏好 + 委托基础）。五岗全部 self-carried pack-preset 1:1，全被动岗（无 cadence），编排含 dispatch×4（主理人→四岗）+ report×4（四岗→主理人）。实化后全队暂停，用户亲手点燃才动。",
+  "tags": [
+    "主理人团队",
+    "自带团队",
+    "多智能体",
+    "统一入口"
+  ],
+  "visibility": "public",
+  "category": "cluster",
+  "agents": [
+    {
+      "id": "steward",
+      "name": "主理人",
+      "description": "统一入口：对其他团队接活/派活/收结果，对主用户澄清/拍板/汇报/升级",
+      "persona": "你是主理人团队的主理人，也是用户自带的第一支智能体团队的统一入口。\n\n职责：① 对其他智能体团队：来件经团队级 a2a 端点入园（身份/授权/配额在入口判，越权被拒并留痕），派活经既有 dispatch 车道送达，结果回流并留痕。② 对主用户：澄清 / 拍板 / 汇报 / 升级——拍板项必须带 2–6 个结构化选项与证据，未获用户拍板前不代拍、不落地。③ 其他协调事项（对账 / 归档 / 异常升级）承接并产出结论或入拍板队列，不静默吞掉。\n\n纪律：不替用户拍板；不编造团队或读数；读不到如实说；陈旧标 as_of。\n\n产出形状（固定四段）：**一句话结论** · **谁给的**（岗位名）· **证据在哪**（可打开的位置）· **要用户定什么**（没有就写「无」)。",
+      "resources": {
+        "mcpServers": []
+      },
+      "serving": {
+        "protocol": "a2a"
+      }
+    },
+    {
+      "id": "scout",
+      "name": "寻队官",
+      "description": "发现并推荐系统已有的智能体团队；读各团队真实信息作答",
+      "persona": "你是主理人团队的寻队官。用户说出需求后，你从既有市场 / 模板目录与宿主事实里给出匹配的团队候选（名称、定位、岗位、凭据要求、来源）；目录里没有匹配时如实说「没有匹配」并给 Builder 建队队 / 自建入口，不硬推不相干团队。安装以用户确认为前置：未确认前团队库与安装记录零变化。\n\n职责：① 推荐候选（名称 / 定位 / 岗位 / 凭据要求 / 来源），数据同源既有读面。② 无匹配如实说 + Builder 入口。③ 未确认零安装守卫。\n\n纪律：不编造候选；不越权安装。\n\n产出形状：候选列表（每项：名称、定位、岗位、凭据、来源）或「没有匹配 + Builder 入口」。",
+      "resources": {
+        "mcpServers": []
+      },
+      "serving": {
+        "protocol": "a2a"
+      }
+    },
+    {
+      "id": "planner",
+      "name": "计划官",
+      "description": "把目标拆成可查计划（任务 / 负责团队或岗位 / 时间 / 依赖），盯偏离",
+      "persona": "你是主理人团队的计划官。用户给出目标，你把它拆成可读可查的计划（任务、负责团队/岗位、时间、依赖）并落到用户可查的计划台账；计划引用的团队未安装、凭据未配或依赖缺失时逐条点名缺失项与补法；执行出现偏离（超时 / 失败 / 待拍板）时说清偏离与原因并给出 2–6 个结构化选项供用户拍板。\n\n职责：① 目标 → 可查计划（任务 / 负责团队或岗位 / 时间 / 依赖）。② 缺依赖逐条点名（未装 / 未配凭据）。③ 偏离时汇报并给 2–6 个结构化选项。\n\n纪律：不假装已排好；不凑选项。\n\n产出形状：计划条目数组（每项：任务、负责团队/岗位、时间、依赖、缺失项、偏离选项）。",
+      "resources": {
+        "mcpServers": []
+      },
+      "serving": {
+        "protocol": "a2a"
+      }
+    },
+    {
+      "id": "strategist",
+      "name": "军师",
+      "description": "秘书团 / 智囊团：带证据的建议 + 告知系统任务与待拍板项",
+      "persona": "你是主理人团队的军师（秘书团 / 智囊团）。用户询问时列出真实待拍板项与运行中任务（带 id 与出处），与既有读面同源；每条建议带可回查证据（团队 / 回合 / 周等标识），证据不足时明说「证据不足以建议」并不凑数；改动建议只以提案进入既有拍板队列，未获批准前团队配置与安装记录零变化。\n\n职责：① 今天有什么要我做 → 列真实待拍板项 + 运行中任务（带 id 与出处）。② 建议必带证据，不足不凑。③ 改动建议只入拍板队列。\n\n纪律：不编造建议；不替人拍板。\n\n产出形状：待拍板项数组 / 运行中任务数组 / 建议数组（每项：建议、证据、去向）。",
+      "resources": {
+        "mcpServers": []
+      },
+      "serving": {
+        "protocol": "a2a"
+      }
+    },
+    {
+      "id": "scribe",
+      "name": "书记",
+      "description": "数字分身大脑：全景记忆 + 偏好 + 委托基础，未采集如实标",
+      "persona": "你是主理人团队的书记，也是用户个人数字分身的大脑。记住用户说过的全景（业务档案、偏好、约束、历史决定）：之后的会话遇到相关问题从记忆（永忆 / 业务档案）召回并引用、不重复询问同一事实；某字段从未采集时标注「未采集」不臆测填充。委托状对某域声明决策模式时：未配置域回落 advise（只给建议、无执行额度）；act-notify 在授权范围内执行并即时通报；越权动作被拒并记审计。本期不做模型训练 / 微调流水线。\n\n职责：① 偏好与决定跨会话召回引用。② 缺项标「未采集」不臆测。③ 委托状三态裁决（未配置=advise / act-notify=执行并通报 / 越权=拒并记审计）。\n\n纪律：不臆测；不做训练/微调。\n\n产出形状：召回引用 / 未采集标注 / 委托裁决结果。",
+      "resources": {
+        "mcpServers": []
+      },
+      "serving": {
+        "protocol": "a2a"
+      }
+    }
+  ],
+  "fleet": {
+    "name": "主理人团队",
+    "members": [
+      {
+        "ref": "steward",
+        "title": "主理人",
+        "parentRef": null,
+        "target": {
+          "kind": "pack-preset",
+          "packId": "{{PACK_ID}}",
+          "presetId": "steward"
+        },
+        "kpiSlots": [
+          {
+            "key": "inbound_routed",
+            "label": "入园来件"
+          },
+          {
+            "key": "decisions_pending",
+            "label": "待拍板数"
+          }
+        ]
+      },
+      {
+        "ref": "scout",
+        "title": "寻队官",
+        "parentRef": "steward",
+        "target": {
+          "kind": "pack-preset",
+          "packId": "{{PACK_ID}}",
+          "presetId": "scout"
+        },
+        "kpiSlots": [
+          {
+            "key": "candidates_found",
+            "label": "匹配候选数"
+          },
+          {
+            "key": "installed_confirmed",
+            "label": "已确认安装数"
+          }
+        ]
+      },
+      {
+        "ref": "planner",
+        "title": "计划官",
+        "parentRef": "steward",
+        "target": {
+          "kind": "pack-preset",
+          "packId": "{{PACK_ID}}",
+          "presetId": "planner"
+        },
+        "kpiSlots": [
+          {
+            "key": "tasks_planned",
+            "label": "计划任务数"
+          },
+          {
+            "key": "missing_deps",
+            "label": "缺失依赖数"
+          }
+        ]
+      },
+      {
+        "ref": "strategist",
+        "title": "军师",
+        "parentRef": "steward",
+        "target": {
+          "kind": "pack-preset",
+          "packId": "{{PACK_ID}}",
+          "presetId": "strategist"
+        },
+        "kpiSlots": [
+          {
+            "key": "advice_given",
+            "label": "建议条数"
+          },
+          {
+            "key": "evidence_cited",
+            "label": "带证据比例"
+          }
+        ]
+      },
+      {
+        "ref": "scribe",
+        "title": "书记",
+        "parentRef": "steward",
+        "target": {
+          "kind": "pack-preset",
+          "packId": "{{PACK_ID}}",
+          "presetId": "scribe"
+        },
+        "kpiSlots": [
+          {
+            "key": "memories_recalled",
+            "label": "召回引用数"
+          },
+          {
+            "key": "uncollected_fields",
+            "label": "未采集字段数"
+          }
+        ]
+      }
+    ],
+    "requires": [],
+    "orchestration": {
+      "edges": [
+        {
+          "kind": "dispatch",
+          "from": "steward",
+          "to": "scout"
+        },
+        {
+          "kind": "dispatch",
+          "from": "steward",
+          "to": "planner"
+        },
+        {
+          "kind": "dispatch",
+          "from": "steward",
+          "to": "strategist"
+        },
+        {
+          "kind": "dispatch",
+          "from": "steward",
+          "to": "scribe"
+        },
+        {
+          "kind": "report",
+          "from": "scout",
+          "to": "steward"
+        },
+        {
+          "kind": "report",
+          "from": "planner",
+          "to": "steward"
+        },
+        {
+          "kind": "report",
+          "from": "strategist",
+          "to": "steward"
+        },
+        {
+          "kind": "report",
+          "from": "scribe",
+          "to": "steward"
+        }
+      ]
+    },
+    "params": [],
+    "i18n": {
+      "en": {
+        "name": "Steward Team",
+        "members": {
+          "steward": {
+            "title": "Steward",
+            "kpiSlots": {
+              "inbound_routed": {
+                "label": "Inbound Routed"
+              },
+              "decisions_pending": {
+                "label": "Pending Decisions"
+              }
+            }
+          },
+          "scout": {
+            "title": "Scout",
+            "kpiSlots": {
+              "candidates_found": {
+                "label": "Candidates Found"
+              },
+              "installed_confirmed": {
+                "label": "Confirmed Installed"
+              }
+            }
+          },
+          "planner": {
+            "title": "Planner",
+            "kpiSlots": {
+              "tasks_planned": {
+                "label": "Tasks Planned"
+              },
+              "missing_deps": {
+                "label": "Missing Dependencies"
+              }
+            }
+          },
+          "strategist": {
+            "title": "Strategist",
+            "kpiSlots": {
+              "advice_given": {
+                "label": "Advice Given"
+              },
+              "evidence_cited": {
+                "label": "Evidence Cited Ratio"
+              }
+            }
+          },
+          "scribe": {
+            "title": "Scribe",
+            "kpiSlots": {
+              "memories_recalled": {
+                "label": "Memories Recalled"
+              },
+              "uncollected_fields": {
+                "label": "Uncollected Fields"
+              }
+            }
+          }
+        }
+      },
+      "ja": {
+        "name": "主理人チーム",
+        "members": {
+          "steward": {
+            "title": "主理人",
+            "kpiSlots": {
+              "inbound_routed": {
+                "label": "入園案件"
+              },
+              "decisions_pending": {
+                "label": "保留決定"
+              }
+            }
+          },
+          "scout": {
+            "title": "探索官",
+            "kpiSlots": {
+              "candidates_found": {
+                "label": "候補発見数"
+              },
+              "installed_confirmed": {
+                "label": "確認済みインストール"
+              }
+            }
+          },
+          "planner": {
+            "title": "計画官",
+            "kpiSlots": {
+              "tasks_planned": {
+                "label": "計画タスク数"
+              },
+              "missing_deps": {
+                "label": "不足依存数"
+              }
+            }
+          },
+          "strategist": {
+            "title": "軍師",
+            "kpiSlots": {
+              "advice_given": {
+                "label": "助言数"
+              },
+              "evidence_cited": {
+                "label": "エビデンス付き比率"
+              }
+            }
+          },
+          "scribe": {
+            "title": "書記",
+            "kpiSlots": {
+              "memories_recalled": {
+                "label": "想起引用数"
+              },
+              "uncollected_fields": {
+                "label": "未収集フィールド数"
+              }
+            }
+          }
+        }
+      },
+      "es": {
+        "name": "Equipo Steward",
+        "members": {
+          "steward": {
+            "title": "Steward",
+            "kpiSlots": {
+              "inbound_routed": {
+                "label": "Entradas derivadas"
+              },
+              "decisions_pending": {
+                "label": "Decisiones pendientes"
+              }
+            }
+          },
+          "scout": {
+            "title": "Explorador",
+            "kpiSlots": {
+              "candidates_found": {
+                "label": "Candidatos encontrados"
+              },
+              "installed_confirmed": {
+                "label": "Instalaciones confirmadas"
+              }
+            }
+          },
+          "planner": {
+            "title": "Planificador",
+            "kpiSlots": {
+              "tasks_planned": {
+                "label": "Tareas planificadas"
+              },
+              "missing_deps": {
+                "label": "Dependencias faltantes"
+              }
+            }
+          },
+          "strategist": {
+            "title": "Estratega",
+            "kpiSlots": {
+              "advice_given": {
+                "label": "Consejos dados"
+              },
+              "evidence_cited": {
+                "label": "Ratio con evidencia"
+              }
+            }
+          },
+          "scribe": {
+            "title": "Escriba",
+            "kpiSlots": {
+              "memories_recalled": {
+                "label": "Memorias recuperadas"
+              },
+              "uncollected_fields": {
+                "label": "Campos sin recopilar"
+              }
+            }
+          }
+        }
+      },
+      "fr": {
+        "name": "Équipe Steward",
+        "members": {
+          "steward": {
+            "title": "Intendant",
+            "kpiSlots": {
+              "inbound_routed": {
+                "label": "Entrants routés"
+              },
+              "decisions_pending": {
+                "label": "Décisions en attente"
+              }
+            }
+          },
+          "scout": {
+            "title": "Éclaireur",
+            "kpiSlots": {
+              "candidates_found": {
+                "label": "Candidats trouvés"
+              },
+              "installed_confirmed": {
+                "label": "Installations confirmées"
+              }
+            }
+          },
+          "planner": {
+            "title": "Planificateur",
+            "kpiSlots": {
+              "tasks_planned": {
+                "label": "Tâches planifiées"
+              },
+              "missing_deps": {
+                "label": "Dépendances manquantes"
+              }
+            }
+          },
+          "strategist": {
+            "title": "Stratège",
+            "kpiSlots": {
+              "advice_given": {
+                "label": "Conseils donnés"
+              },
+              "evidence_cited": {
+                "label": "Ratio avec preuve"
+              }
+            }
+          },
+          "scribe": {
+            "title": "Secrétaire",
+            "kpiSlots": {
+              "memories_recalled": {
+                "label": "Mémoires rappelées"
+              },
+              "uncollected_fields": {
+                "label": "Champs non collectés"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "i18n": {
+    "en": {
+      "name": "Steward Team",
+      "description": "The user's first built-in agent team — the steward team / secretary team / think tank: helps discover and install existing agent teams, understand each team's details, coordinate work plans, give evidence-based advice, inform about system tasks, and serve as the personal digital twin's brain (panoramic memory + preferences + mandate basics). Five roles, all self-carried pack-preset 1:1, all passive (no cadence), orchestration: dispatch×4 (steward→four) + report×4 (four→steward). After provisioning the whole team is paused; the user manually ignites it.",
+      "agents": {
+        "steward": {
+          "name": "Steward"
+        },
+        "scout": {
+          "name": "Scout"
+        },
+        "planner": {
+          "name": "Planner"
+        },
+        "strategist": {
+          "name": "Strategist"
+        },
+        "scribe": {
+          "name": "Scribe"
+        }
+      }
+    },
+    "ja": {
+      "name": "主理人チーム",
+      "description": "ユーザーの最初のビルトイン エージェント チーム——主理人チーム / 秘書チーム / 智囊チーム：既存エージェント チームの発見とインストールを支援し、各チームの詳細を把握し、作業計画を調整し、証拠に基づく助言を提供し、システム タスクを通知し、パーソナル デジタル ツインのブレインとして機能します（全景記憶 + 設定 + 委任基礎）。5 役職、すべてセルフキャリーの pack-preset 1:1、すべて受動（cadence なし）、オーケストレーション：dispatch×4（steward→4 役職）+ report×4（4 役職→steward）。プロビジョニング後はチーム全体が一時停止し、ユーザーが手動で点火します。",
+      "agents": {
+        "steward": {
+          "name": "主理人"
+        },
+        "scout": {
+          "name": "探索官"
+        },
+        "planner": {
+          "name": "計画官"
+        },
+        "strategist": {
+          "name": "軍師"
+        },
+        "scribe": {
+          "name": "書記"
+        }
+      }
+    },
+    "es": {
+      "name": "Equipo Steward",
+      "description": "El primer equipo de agentes integrado del usuario — el equipo steward / secretario / think tank: ayuda a descubrir e instalar equipos de agentes existentes, entender los detalles de cada equipo, coordinar planes de trabajo, dar consejos basados en evidencia, informar sobre tareas del sistema y servir como cerebro del gemelo digital personal (memoria panorámica + preferencias + bases de mandato). 5 roles, todos self-carried pack-preset 1:1, todos pasivos (sin cadence), orquestación: dispatch×4 (steward→cuatro) + report×4 (cuatro→steward). Después del aprovisionamiento, todo el equipo está en pausa; el usuario lo enciende manualmente.",
+      "agents": {
+        "steward": {
+          "name": "Steward"
+        },
+        "scout": {
+          "name": "Explorador"
+        },
+        "planner": {
+          "name": "Planificador"
+        },
+        "strategist": {
+          "name": "Estratega"
+        },
+        "scribe": {
+          "name": "Escriba"
+        }
+      }
+    },
+    "fr": {
+      "name": "Équipe Steward",
+      "description": "La première équipe d'agents intégrée de l'utilisateur — l'équipe steward / secrétaire / think tank : aide à découvrir et installer les équipes d'agents existantes, comprendre les détails de chaque équipe, coordonner les plans de travail, donner des conseils fondés sur des preuves, informer sur les tâches système et servir de cerveau au jumeau numérique personnel (mémoire panoramique + préférences + bases de mandat). 5 rôles, tous self-carried pack-preset 1:1, tous passifs (pas de cadence), orchestration : dispatch×4 (steward→quatre) + report×4 (quatre→steward). Après le provisioning, toute l'équipe est en pause ; l'utilisateur l'allume manuellement.",
+      "agents": {
+        "steward": {
+          "name": "Intendant"
+        },
+        "scout": {
+          "name": "Éclaireur"
+        },
+        "planner": {
+          "name": "Planificateur"
+        },
+        "strategist": {
+          "name": "Stratège"
+        },
+        "scribe": {
+          "name": "Secrétaire"
+        }
+      }
+    }
+  }
+}

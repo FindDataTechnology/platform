@@ -1,0 +1,286 @@
+# 产品蓝图：erp（ERP 板块 · 店面/订单/账本，erp 线）
+#
+# 依据（2026-12-14 复核）：
+# - web/public/domains.json:41-460  erp 条目：line=erp、entry=erp.finddatatech.cloud、
+#   access=public、state=surface-only、dossier.problem（"订单、收款与库存各记各的账，
+#   月底对不上；换一个行业又要重做一遍科目与对账规则"）、3 条 outcomes（行业无关复式账本
+#   内核科目余额可查 / 跨境·餐饮等行业模板可套 / 订单·收款·库存三方同口径对账）、
+#   included.packs=["ERP 账本内核能力包","ERP 订单到收款团队"]、
+#   skills=[erp-order-to-cash-discipline, erp-posting-discipline]、
+#   mcp=[fd-erp-ledger-mcp, fd-erp-vertical-api]、
+#   boundaries（不提供资金池/代收代付/分账执行；开票/税务申报不自研不提供；
+#   行业模板只覆盖跨境/餐饮/仓配）
+# - solves[0] 实证：fd-erp-ledger-mcp query_balance 返回 acme 租户科目余额
+#   （1300 借/贷 50/50 余额 0、4000 同），2026-11-29 实测
+# - faces：gateway mcp fd-erp-ledger-mcp（2026-11-30）、erp.finddatatech.cloud（2026-11-30）、
+#   platform workspace 域工作区入口
+# - status.kind=available / last_verified=2026-11-30；evidence public_ok=true 2026-12-06
+
+schema: product-blueprint/v1
+version: 3
+updated: 2026-12-15
+
+vision: >-
+  一张行业无关的复式账本内核：订单、收款、库存按同一口径入账，
+  月底对账是对账本的查询，不是三个表格的手工比对。
+
+problem: >-
+  订单、收款与库存各记各的账，月底对不上；换一个行业又要重做一遍科目与对账规则
+  （web/public/domains.json:41-460 dossier.problem）。ERP 板块已登记且公开可读
+  （access=public），2026-11-29 实测 query_balance 返回真实科目余额，但仓内没有产品
+  蓝图回答「为什么造、给谁、做成什么样、明确不做什么」——本蓝图补这个缺口。
+
+outcomes:
+  - id: O1
+    text: 行业无关的复式账本内核，科目余额可查（2026-11-29 实测：1300 借/贷 50/50 余额 0、4000 同）。
+  - id: O2
+    text: 跨境/餐饮/仓配等行业对账模板可直接套用（科目映射与过账规则）。
+  - id: O3
+    text: 订单·收款·库存三方按同一口径对账——三方差异是账本查询的输出。
+
+roles:
+  - id: r-finance
+    name: 财务与对账人员
+    wants: 月底直接查账本回答「三方对没对上」，不用三张表手工追
+  - id: r-operator
+    name: 业务运营（订单/库存侧）
+    wants: 下单与出入库动作自动过账，不用另建财务表
+  - id: r-agent
+    name: AI agent
+    wants: 经 fd-erp-ledger-mcp 查余额与对账口径，全链可脚本化
+
+out_of_scope:
+  - 不提供资金池、代收代付或分账执行——资金走持牌通道（boundaries :dossier）
+  - 不自研开票/税务申报，当前不提供
+  - 行业模板只覆盖跨境/餐饮/仓配三套——其他行业要么套模板改造，要么不在承诺内
+  - 不做通用聊天：只服务账本与对账结果（audience.not_fit「只需要开票/报税工具的团队」）
+  - 不在本仓实现 ERP 产品本体：产品在 erp.finddatatech.cloud，本仓只登记领域与目录入口
+
+uses:
+  domains:
+    - erp
+  components:
+    - DataTable
+    - FilterBar
+    - DashboardGrid
+    - KPIRow
+
+user_stories:
+  - id: us-erp-ledger-balance
+    title: 演示租户的科目余额可查，借贷自洽
+    as_a: 财务与对账人员
+    i_want: 查一个租户的科目余额，看到每个科目的借贷发生额与余额
+    so_that: 账本自洽（借贷相等、余额=借-贷）是机器可判的事实
+    status: ready
+    roles: [r-finance, r-agent]
+    domains: [erp]
+    acceptance:
+      - id: acc-erp-1
+        given: fd-erp-ledger-mcp（faces 2026-11-30）与演示租户 acme
+        when: 调 query_balance
+        then: >-
+          返回科目余额：2026-11-29 实测 1300 科目借/贷 50/50 余额 0、4000 科目同，
+          memo.invest_decision 字段同值（solves[0]）
+      - id: acc-erp-2
+        given: 账本内核为复式记账
+        when: 对任意租户查询全部科目
+        then: 全部科目借方合计 = 贷方合计（借贷自洽恒成立；负例：构造不平衡分录应被拒）
+
+  - id: us-erp-three-way-match
+    title: 订单·收款·库存三方同口径对账
+    as_a: 财务与对账人员
+    i_want: 一次查询拿到订单金额、收款与库存变动的三方对照，差异逐条列出
+    so_that: 「月底对不上」变成一个可跑的对账查询，而不是人工比对
+    status: ready
+    roles: [r-finance, r-operator]
+    domains: [erp]
+    acceptance:
+      - id: acc-erp-3
+        given: 一个租户有订单、收款与库存流水（demo prompt「解释订单、收款、库存三方如何对上」）
+        when: 运行三方对账查询
+        then: 输出三方对照（订单金额/已收/库存变动价值）与差异清单；差异为 0 时明确报「对平」
+      - id: acc-erp-4
+        given: 过账纪律（erp-posting-discipline skill，dossier.included.skills）
+        when: 下单/收款/出入库任一动作发生
+        then: 对应分录自动生成且科目映射来自租户所选行业模板（跨境/餐饮/仓配之一）
+
+  - id: us-erp-industry-templates
+    title: 换行业用模板，不重做科目与规则
+    as_a: 业务运营
+    i_want: 新租户选一个行业模板（跨境/餐饮/仓配），科目表与过账规则直接可用
+    so_that: 上线新行业是选模板 + 改造，不是从零设计账
+    status: draft
+    roles: [r-operator]
+    domains: [erp]
+    acceptance:
+      - id: acc-erp-5
+        given: 三套行业模板（dossier.outcomes 第二条与 boundaries 第三条）
+        when: 用模板初始化一个新租户
+        then: 目标行为——科目表与映射按模板生成，首笔过账按模板规则落科目；仓内无带日期的新租户模板初始化回执，拿到前本场景不可判过
+
+  - id: us-erp-posting-gap-queue
+    title: 缺过账规则的事件挂「待补」，不硬过账
+    as_a: 业务运营
+    i_want: 下单与出入库事件进入账本时，缺过账规则就挂进待补清单等我确认，而不是被随手挑个科目记上
+    so_that: 每笔分录的科目都是确认过的，月底对不上时不用回头猜哪一笔记错了
+    status: draft
+    roles: [r-operator, r-finance]
+    domains: [erp]
+    acceptance:
+      - id: acc-erp-6
+        given: 一条事件没有匹配的过账规则（dossier.how_it_works 第一条「缺过账规则就挂待补」）
+        when: 该事件进入账本事件流
+        then: 事件出现在待补清单且不生成任何分录；待补条数等于未匹配事件数，不静默丢弃也不默认硬过账
+      - id: acc-erp-7
+        given: 待补清单上的一条事件与一条候选过账规则
+        when: 操作者确认该规则
+        then: 事件按确认规则生成复式分录并离开待补清单；分录借贷相等由数据库约束强制（dossier.how_it_works 第二条）
+
+  - id: us-erp-credit-exposure
+    title: 客户额度、AR 与可用额度一眼看清
+    as_a: 财务与对账人员
+    i_want: 查一个租户的额度、应收、占用与可用，判断下一单还能不能赊
+    so_that: 赊销判断直接用账本读数，不用另建一张应收表
+    status: draft
+    roles: [r-finance, r-operator]
+    domains: [erp]
+    acceptance:
+      - id: acc-erp-8
+        given: fd-erp-ledger-mcp 的演示租户 acme（dossier.example_exchange，2026-11-30 回执）
+        when: 调 query_balance 读额度口径
+        then: 一次返回额度 100,000 / AR 0 / 占用 7.50 / 可用 99,992.50，且可用 = 额度 − AR − 占用 自洽（回执见 example_exchange）
+      - id: acc-erp-9
+        given: 新单金额使该租户「AR + 占用 + 新单」超过额度
+        when: 对该租户下一张赊销单
+        then: 目标行为——明确报「超额度」并给出缺口额，不静默放行；仓内无超额度拒绝回执，拿到前本场景不可判过
+
+  - id: us-erp-balance-drilldown
+    title: 余额能下钻到组成它的每一笔分录
+    as_a: 财务与对账人员
+    i_want: 从任一科目余额下钻到逐笔分录（日期/摘要/借贷/金额），而不是只看到一个汇总数
+    so_that: 被问「这个余额怎么来的」时能逐笔兑现，审计不靠翻另存的流水表
+    status: draft
+    roles: [r-finance, r-agent]
+    domains: [erp]
+    acceptance:
+      - id: acc-erp-10
+        given: 1300 科目的余额读数自带「（2 笔）」（example_exchange 2026-11-30）
+        when: 对 1300 查询分录明细
+        then: 返回逐笔分录且笔数 = 2；逐笔借贷金额求和 = 科目余额（借 50 / 贷 50 / 余额 0）
+      - id: acc-erp-11
+        given: 余额快照与按分录重算的结果不一致
+        when: 触发重算
+        then: 以分录重算为准并报差异，不以快照余额冒充（dossier.how_it_works 第三条「余额由分录重算」）
+
+  - id: us-erp-readonly-agent-access
+    title: 只读凭据接上账本，agent 全链可脚本化
+    as_a: AI agent
+    i_want: 用只读凭据接 fd-erp-ledger-mcp，不改账簿数据就能查余额与对账口径
+    so_that: 给 agent 挂账本能力时不必担心它写坏账，整条查询链可脚本化
+    status: draft
+    roles: [r-agent]
+    domains: [erp]
+    acceptance:
+      - id: acc-erp-12
+        given: 演示账号已配只读凭据（dossier.faq 第一条）
+        when: agent 用该凭据调 query_balance
+        then: 返回余额读数而不要求写权限（example_exchange 2026-11-30 可核）
+      - id: acc-erp-13
+        given: 同一只读凭据
+        when: 尝试过账或修改分录（写操作）
+        then: 目标行为——写操作被明确拒绝（权限错误/403）且账簿数据不变；仓内无只读拒绝回执，拿到前本场景不可判过
+
+  # ── 账本边界与模板面（2026-12-15 补：dossier boundaries 的资金边界负例、
+  #    行业模板可用性与开票边界此前无故事）────────────────────────────────
+
+  - id: us-erp-no-funds-negative
+    title: 资金池/代收代付类请求被明确拒绝
+    as_a: 财务
+    i_want: 有人试图让系统执行资金归集或分账时，得到明确拒绝并指向持牌通道
+    so_that: 「资金走持牌通道」的边界（boundaries 第一条）有可判负例
+    status: draft
+    roles: [r-finance, r-operator]
+    domains: [erp]
+    acceptance:
+      - id: acc-erp-nf-1
+        given: 任一租户的账本环境（boundaries：不提供资金池、代收代付或分账执行）
+        when: 请求资金归集/代收代付/分账执行
+        then: 明确拒绝并说明资金须走持牌通道，账本不产生对应分录
+      - id: acc-erp-nf-2
+        given: 同一账本
+        when: 回查被拒请求前后的科目余额
+        then: 余额与分录均无变化，拒绝无副作用
+
+  - id: us-erp-template-switch
+    title: 行业模板切换后科目与规则成套生效
+    as_a: 运营
+    i_want: 把演示租户从跨境模板换成餐饮模板，科目表与过账规则成套切换
+    so_that: 换行业不是逐条改科目（outcomes 第二条）
+    status: draft
+    roles: [r-operator, r-finance]
+    domains: [erp]
+    acceptance:
+      - id: acc-erp-ts-1
+        given: 演示租户当前为跨境模板（dossier boundaries：模板覆盖跨境/餐饮/仓配）
+        when: 切换到餐饮模板
+        then: 科目表与过账规则成套变化，旧模板专有科目被明确处置（保留余额或迁移，二选一写清）
+      - id: acc-erp-ts-2
+        given: 切换前已有历史分录
+        when: 切换后回查历史科目余额
+        then: 历史分录不被改写；新模板只影响切换后的过账
+
+  - id: us-erp-invoicing-out-of-scope
+    title: 开票/税务申报请求被明确指向域外
+    as_a: 财务
+    i_want: 请求开票或税务申报时被明确告知不在本域
+    so_that: 「开票/税务申报不自研、当前不提供」（boundaries 第二条）不靠文档口头说
+    status: draft
+    roles: [r-finance, r-agent]
+    domains: [erp]
+    acceptance:
+      - id: acc-erp-inv-1
+        given: 账本任一环境
+        when: 请求开票或税务申报动作
+        then: 明确拒绝并说明不属本域，不生成开票单据或申报草稿
+      - id: acc-erp-inv-2
+        given: 一篇引用 ERP 能力的外部说明
+        when: 对照实际工具面
+        then: 说明与工具面无冲突（不宣称开票能力）；冲突时以工具面为准并有责任人修正
+
+  - id: us-erp-demo-tenant-replay
+    title: 演示租户从空账本重放初始化
+    as_a: 运营
+    i_want: 把演示租户重置为初始状态并重放初始化脚本，结果每次一致
+    so_that: 对外演示与验收有可重复的起点（quickstart 的演示租户形态）
+    status: draft
+    roles: [r-operator, r-agent]
+    domains: [erp]
+    acceptance:
+      - id: acc-erp-rp-1
+        given: 演示租户已有若干流水（quickstart demo 的上游）
+        when: 重置并重放初始化
+        then: 科目余额回到初始值，重放两次的余额读数逐项一致
+      - id: acc-erp-rp-2
+        given: 非演示租户
+        when: 发起同样重置
+        then: 被拒绝（重置只作用于演示租户），真实租户账本无变化
+
+
+history:
+  - version: 3
+    date: 2026-12-15
+    note: >-
+      补 4 条边界与模板面故事（资金边界负例 / 模板成套切换 / 开票域外指向 / 演示租户可重放），锚 dossier boundaries 三条与 quickstart。depthGap 5→1。
+  - version: 2
+    date: 2026-12-15
+    note: >-
+      深度增补：故事集 3 条 → 7 条，按闸B 的 id 集合口径 Jaccard 0.43 已过重写阈值，此处声明「重写」；
+      原有 3 条原样保留，只追加不改写。新增待补清单/额度敞口/余额下钻/只读接入四条——落 depthGap 9→5 梯度。
+      额度读数与 1300「2 笔」直接引自 dossier.example_exchange 2026-11-30 回执；超额度拒绝、
+      分录明细接口、只读写拒绝三处无回执，标 draft 待证据。由 deepen-erp 载体承接。
+  - version: 1
+    date: 2026-12-14
+    note: >-
+      首版：按 domains.json erp（:41-460）与 solves[0] 2026-11-29 实测起草 3 故事
+      5 场景；余额查询与三方对账有回执标 ready，行业模板初始化无回执标 draft；
+      边界（不碰资金/不做开票/模板仅三行业）原样进 out_of_scope。

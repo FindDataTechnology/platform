@@ -1,0 +1,5 @@
+# Overlay layer applied above the bundle(s). Empty on purpose: the kernel
+# profile is exactly the standalone SDK bundle, nothing host-specific. A host
+# that needs extra rows (MCP servers, another provider route, persona) adds its
+# own --patch file at spawn time instead of editing this scaffold.
+[]

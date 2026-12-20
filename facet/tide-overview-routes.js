@@ -1,0 +1,584 @@
+// ── Tide progress read face (user 2026-12-10: "tide 的看板看不到进度") ─────
+//
+// The local board's fleet routes read DATA_ROOT/fleets.db, but every tide wave
+// and task lands in the TIDE ledger (~/.facet/tide.db) — two different files,
+// so the board showed nothing. This module serves a STRICTLY read-only
+// projection of the tide ledger so `facet dashboard` can show wave progress.
+//
+// Local mode only (mounted next to registerBoardRoutes): the tide ledger is
+// this machine's operator data, never a hosted surface.
+
+import { existsSync } from "node:fs";
+import { createRequire } from "node:module";
+import { homedir } from "node:os";
+import path from "node:path";
+
+// Human-board read faces (openspec: add-human-tide-board 1.1). The projections
+// live in tide-human-board.js (pure + thin adapters); this module keeps the
+// CORS/auth seams so the three faces cannot drift from the two existing ones.
+import { readAttentionQueue, readActivityFeed, buildStoryPanorama, postureFromIdentity, readBoardScope, scopeBoardStories, scopeDescriptor } from "./tide-human-board.js";
+// D2: the story verdict has ONE implementation. The route re-exports what
+// buildBoard judged; it never recomputes verdicts from the ledger.
+import { buildBoard } from "../scripts/tide-blueprint.mjs";
+// Role-preference plane (user 2026-12-13:「tide 的系统配置其实就是 pack 的配置，
+// 也应该能让人看到和管理」): the same writable face the dispatcher reads.
+import { readRolePrefs, applyRolePrefUpdate } from "./role-prefs.js";
+// Pool policy plane (tide-task-pool 1.4): the same config the pool builder hot-reads.
+import { readPoolPolicy, applyPoolPolicyUpdate } from "../lib/task-pool.mjs";
+
+const require = createRequire(import.meta.url);
+
+const WAVE_LIMIT = 50;
+
+// ── stories TTL cache (add-human-tide-board 2.2 / review BLOCK 2) ───────────
+// buildBoard re-reads every blueprint + per-story ledger verdict: measured
+// 6.5–22s per call, blocking the whole facet event loop (the attention first
+// screen hung 22s behind a stories request). design.md:79 fixes the remedy: an
+// in-memory TTL cache whose `sampledAt` is the CACHE time — a hit must never
+// be stamped as if it had just been read live.
+export const STORIES_TTL_MS = 30_000;
+
+export function createStoriesCache({ ttlMs = STORIES_TTL_MS, now = Date.now } = {}) {
+  let entry = null; // { key, at, board }
+  let pending = null; // { key, promise } — concurrent misses share ONE build
+  const cache = {
+    get(key) {
+      return entry && entry.key === key && now() - entry.at < ttlMs ? entry : null;
+    },
+    /**
+     * Returns { at, board, cached } — `at` is the CACHE time (the moment the
+     * board was built), never the request time. A build in flight is joined,
+     * not duplicated: one 20s build, one event-loop block, not two.
+     */
+    async load(key, build) {
+      const hit = cache.get(key);
+      if (hit) return { ...hit, cached: true };
+      if (pending?.key === key) return { ...(await pending.promise), cached: false };
+      const at = now();
+      const promise = build().then((board) => (entry = { key, at, board }));
+      pending = { key, promise };
+      try {
+        return { ...(await promise), cached: false };
+      } finally {
+        if (pending?.promise === promise) pending = null;
+      }
+    },
+  };
+  return cache;
+}
+
+export function tideDbPath({ env = process.env } = {}) {
+  return env.TIDE_DB || path.join(homedir(), ".facet", "tide.db");
+}
+
+/**
+ * Same-origin discovery payload (tide-portable-onboarding 3.3). Pure.
+ *
+ * The SPA fetches /api/config once at boot, and `boardUrlOf` treats an empty
+ * `tideBoardUrl` as "not connected". A local `facet dashboard` serves BOTH the
+ * SPA and /api/tide/* from this one process, so the honest answer is this
+ * service's own base — that is what lets the board read the machine's own
+ * ledger with zero configuration.
+ *
+ * Precedence: an explicitly configured deployment base (PAAS_BASE_URL) wins;
+ * otherwise loopback plus the port the socket ACTUALLY holds. `PORT=0` binds an
+ * ephemeral port, so the configured value would be a lie (the listening log
+ * carries the same warning).
+ */
+export function tideConfigPayload({ publicBase = "", port = null, env = process.env } = {}) {
+  // Blank is "not configured", not a value: `??` alone would short-circuit on
+  // the "" default and silently drop PAAS_BASE_URL.
+  const explicit = String(publicBase ?? "").trim() || String(env.PAAS_BASE_URL ?? "").trim();
+  const actual = port ?? Number(env.PORT || 8080);
+  return { tideBoardUrl: (explicit || `http://127.0.0.1:${actual}`).replace(/\/+$/, "") };
+}
+
+/**
+ * GET /api/config — read-only, unauthenticated, same-origin discovery.
+ *
+ * Deliberately NOT behind resolveUser: it carries no operator data (only the
+ * base of the process that answered), and the SPA reads it before any identity
+ * exists. Same posture as the gateway's anonymous /api/config.
+ *
+ * Never 5xx: a failed config read degrades the whole SPA to defaults
+ * (app-config-store), so even a broken port getter answers with the configured
+ * PORT instead of an error status.
+ */
+export function registerTideConfigRoute(app, { publicBase = "", getPort = null } = {}) {
+  app.get("/api/config", (_req, res) => {
+    let payload;
+    try {
+      const port = typeof getPort === "function" ? getPort() : null;
+      payload = tideConfigPayload({ publicBase, port });
+    } catch {
+      payload = tideConfigPayload({ publicBase });
+    }
+    res.setHeader("Cache-Control", "no-store");
+    res.json(payload);
+  });
+}
+
+/** Project the ledger rows into the overview the panel renders. Pure. */
+export function buildTideOverview({ waves = [], tasks = [], now = Date.now(), dbFile = null, empty = null } = {}) {
+  const byWave = new Map();
+  for (const t of tasks) {
+    if (!byWave.has(t.wave_id)) byWave.set(t.wave_id, []);
+    byWave.get(t.wave_id).push(t);
+  }
+  const rows = waves.map((w) => {
+    const ts = byWave.get(w.wave_id) ?? [];
+    const counts = {};
+    for (const t of ts) counts[t.status] = (counts[t.status] ?? 0) + 1;
+    return {
+      waveId: w.wave_id,
+      fleetId: w.fleet_id ?? null,
+      status: w.status,
+      startedAt: w.started_at ?? null,
+      closedAt: w.closed_at ?? null,
+      ageMs: w.started_at ? now - w.started_at : null,
+      tasks: ts.map((t) => ({
+        taskId: t.task_id,
+        changeId: t.change_id ?? null,
+        status: t.status,
+        gateVerdict: gateVerdictOf(t.evidence_ref),
+        updatedAt: t.updated_at ?? null,
+      })),
+      counts,
+    };
+  });
+  return { ok: true, db: dbFile, sampledAt: now, waves: rows, empty };
+}
+
+function gateVerdictOf(evidenceRef) {
+  const gate = gateOf(evidenceRef);
+  return gate?.verdict ?? null;
+}
+
+/**
+ * Gate verdict + missing checks off one evidence_ref. Pure; a malformed or
+ * absent evidence object is an honest null, never a guessed "pass".
+ */
+function gateOf(evidenceRef) {
+  if (!evidenceRef) return null;
+  try {
+    const e = JSON.parse(evidenceRef);
+    if (!e || typeof e !== "object") return null;
+    return { verdict: e.gateVerdict ?? e.verdict ?? null, missing: Array.isArray(e.missing) ? e.missing : [] };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Project task_ledger rows into the global task view (facet-board-hardening
+ * D2). Pure over injected rows: change=/status= filters are applied by the
+ * caller (the DB layer already narrows), and `sources` names the tables this
+ * projection reads so a consumer can never mistake it for a live feed.
+ */
+export function buildTideTasks({ tasks = [], now = Date.now(), dbFile = null, db = null } = {}) {
+  // Latest browser evidence per task, harvested from its most-recent task.gate
+  // event's checks[].evidence.browser.artifacts. This is what lets the dashboard
+  // show the 验证岗's screenshots next to the task — organised storage becomes a
+  // visible read face. Absent/old gates simply carry no evidence (never a fake).
+  const evidenceByTask = (() => {
+    if (!db) return {};
+    const out = {};
+    try {
+      for (const t of tasks) {
+        const ev = db
+          .prepare("SELECT detail FROM task_events WHERE task_id = ? AND kind = 'task.gate' ORDER BY id DESC LIMIT 1")
+          .get(t.task_id);
+        if (!ev?.detail) continue;
+        let d;
+        try { d = JSON.parse(ev.detail); } catch { continue; }
+        const shots = [];
+        for (const c of Array.isArray(d?.checks) ? d.checks : []) {
+          // acceptance check evidence is { items: [{id, status, evidence:{browser:{artifacts}}}] };
+          // other checks may carry artifacts directly under evidence.browser.
+          const direct = c?.evidence?.browser?.artifacts;
+          if (Array.isArray(direct)) for (const a of direct) shots.push({ check: c.id, ...a });
+          for (const it of Array.isArray(c?.evidence?.items) ? c.evidence.items : []) {
+            const arts = it?.evidence?.browser?.artifacts;
+            if (Array.isArray(arts)) for (const a of arts) shots.push({ check: c.id, assertion: it.id ?? null, ...a });
+          }
+        }
+        if (shots.length) out[t.task_id] = shots;
+      }
+    } catch { /* best-effort: no evidence on an unreadable ledger */ }
+    return out;
+  })();
+  const rows = tasks.map((t) => {
+    const gate = gateOf(t.evidence_ref);
+    return {
+      taskId: t.task_id,
+      waveId: t.wave_id,
+      changeId: t.change_id ?? null,
+      status: t.status,
+      gateVerdict: gate?.verdict ?? null,
+      gateMissing: gate?.missing ?? [],
+      evidence: evidenceByTask[t.task_id] ?? [],
+      updatedAt: t.updated_at ?? null,
+    };
+  });
+  return {
+    ok: true,
+    db: dbFile,
+    sampledAt: now,
+    sources: ["task_ledger", "task_events"],
+    count: rows.length,
+    tasks: rows,
+  };
+}
+
+export function registerTideOverviewRoutes(app, {
+  resolveUser,
+  dbFile = null,
+  posture = null,
+  // Test seam only: production always gets the one verdict source (D2).
+  buildBoardFn = buildBoard,
+  // Test seam only: the stories TTL window (see createStoriesCache).
+  storiesTtlMs = STORIES_TTL_MS,
+  // tide-board-per-operator 1.1: hosted callers see only their own fleets.
+  // Production index.js already creates fleets.db at DATA_ROOT; this module
+  // reads that same file read-only. Both seams are for isolated route tests.
+  adminGroups = [],
+  fleetDbFile = null,
+  listFleetsFn = null,
+} = {}) {
+  if (typeof resolveUser !== "function") throw new TypeError("registerTideOverviewRoutes requires resolveUser(req)");
+  const file = dbFile || tideDbPath();
+  const storiesCache = createStoriesCache({ ttlMs: storiesTtlMs });
+
+  // Cross-origin read (tide-board-runtime-config): the dashboard may load from
+  // a different origin than the broker. These routes are read-only and
+  // authenticated, so an open CORS read is safe; credentials are NOT allowed.
+  const corsRead = (res) => {
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers", "content-type, authorization, x-facet-token, x-facet-user");
+    res.setHeader("Access-Control-Allow-Credentials", "false");
+  };
+  app.options("/api/tide/tasks", (_req, res) => { corsRead(res); res.sendStatus(204); });
+  app.options("/api/tide/overview", (_req, res) => { corsRead(res); res.sendStatus(204); });
+  for (const route of ["/api/tide/attention", "/api/tide/stories", "/api/tide/activity"]) {
+    app.options(route, (_req, res) => { corsRead(res); res.sendStatus(204); });
+  }
+
+  app.get("/api/tide/overview", (req, res) => {
+    corsRead(res);
+    const user = resolveUser(req);
+    if (!user) {
+      res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" });
+      return;
+    }
+    if (!existsSync(file)) {
+      // "No ledger yet" is a legitimate state, distinct from unreadable.
+      res.json(buildTideOverview({ dbFile: file, empty: { reason: "tide_db_missing", path: file } }));
+      return;
+    }
+    let db = null;
+    try {
+      // Lazy require: the board tree may serve without better-sqlite3 linked.
+      // createRequire returns the constructor itself (no .default wrapper).
+      const Database = require("better-sqlite3");
+      db = new Database(file, { readonly: true, fileMustExist: true });
+      const waves = db.prepare("SELECT wave_id, fleet_id, status, capacity, started_at, closed_at FROM wave_ledger ORDER BY started_at DESC LIMIT ?").all(WAVE_LIMIT);
+      const tasks = db.prepare("SELECT task_id, wave_id, change_id, status, evidence_ref, updated_at FROM task_ledger").all();
+      res.json(buildTideOverview({ waves, tasks, dbFile: file }));
+    } catch (err) {
+      // Loud while this face is new: a silent empty panel reads as "no waves".
+      console.error("[tide-overview] read failed:", err?.message ?? err);
+      res.json(buildTideOverview({ dbFile: file, empty: { reason: "tide_db_unreadable", detail: String(err?.message ?? err).slice(0, 200) } }));
+    } finally {
+      try { db?.close(); } catch { /* read-only */ }
+    }
+  });
+
+  // ── GET /api/tide/tasks ────────────────────────────────────────────────────
+  // Global task view (facet-board-hardening D2): change=/status= filtering over
+  // task_ledger, complementing the wave-level overview. STRICTLY read-only —
+  // the same authentication and the same honest-empty states as the overview.
+  app.get("/api/tide/tasks", (req, res) => {
+    corsRead(res);
+    const user = resolveUser(req);
+    if (!user) {
+      res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" });
+      return;
+    }
+    if (!existsSync(file)) {
+      res.json(buildTideTasks({ dbFile: file, tasks: [], count: 0 }));
+      return;
+    }
+    let db = null;
+    try {
+      const Database = require("better-sqlite3");
+      db = new Database(file, { readonly: true, fileMustExist: true });
+      const change = typeof req.query?.change === "string" ? req.query.change.trim() : null;
+      const status = typeof req.query?.status === "string" ? req.query.status.trim() : null;
+      const where = [];
+      const params = [];
+      if (change) { where.push("change_id = ?"); params.push(change); }
+      if (status) { where.push("status = ?"); params.push(status); }
+      const sql = `SELECT task_id, wave_id, change_id, status, evidence_ref, updated_at
+                   FROM task_ledger ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
+                   ORDER BY updated_at DESC, task_id`;
+      const tasks = db.prepare(sql).all(...params);
+      res.json(buildTideTasks({ tasks, dbFile: file, db }));
+    } catch (err) {
+      console.error("[tide-tasks] read failed:", err?.message ?? err);
+      res.json(buildTideTasks({ dbFile: file, tasks: [], count: 0 }));
+    } finally {
+      try { db?.close(); } catch { /* read-only */ }
+    }
+  });
+
+  // ── the human board's three read faces (add-human-tide-board 1.1) ──────────
+  //
+  // 我现在该关心什么 / 产品做到哪了 / 系统最近在干什么. Same CORS + resolveUser
+  // seams as the two faces above; the honest states differ on purpose: a missing
+  // ledger is 200 + `empty.reason`, an unreadable one is 503 + `error.reason`
+  // with NO counts (a zero must never stand in for "I could not read it").
+  const authFail = (req, res) => {
+    corsRead(res);
+    const user = resolveUser(req);
+    if (!user) {
+      res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" });
+      return null;
+    }
+    return user;
+  };
+
+  // A hosted identity's ledger scope. An explicit fleet/change that is not the
+  // caller's is a 403 + reason — never a 200 empty set (silence would hide a
+  // cross-tenant probe). Local mode cannot fail this check.
+  const scopedRead = (req, res) => {
+    const user = authFail(req, res);
+    if (!user) return null;
+    const postureNow = posture ?? postureFromIdentity(user);
+    const scope = readBoardScope({
+      dbFile: file,
+      user,
+      posture: postureNow,
+      adminGroups,
+      query: req.query,
+      fleetDbFile,
+      listFleetsFn,
+    });
+    if (scope.denial) {
+      res.status(403).json({ ok: false, error: { reason: scope.denial.reason, ...(scope.denial.fleetId ? { fleetId: scope.denial.fleetId } : { changeId: scope.denial.changeId }) } });
+      return null;
+    }
+    return { postureNow, scope };
+  };
+
+  app.get("/api/tide/attention", (req, res) => {
+    const read = scopedRead(req, res);
+    if (!read) return;
+    // An injected posture wins; otherwise derive it from the identity this route
+    // already resolved (index.js mounts without one — see postureFromIdentity).
+    const payload = readAttentionQueue({
+      dbFile: file,
+      posture: read.postureNow,
+      now: Date.now(),
+      scope: read.scope,
+    });
+    res.setHeader("Cache-Control", "no-store");
+    res.status(payload.ok ? 200 : 503).json(payload);
+  });
+
+  app.get("/api/tide/activity", (req, res) => {
+    const read = scopedRead(req, res);
+    if (!read) return;
+    const payload = readActivityFeed({
+      dbFile: file,
+      now: Date.now(),
+      limit: typeof req.query?.limit === "string" ? req.query.limit : null,
+      change: typeof req.query?.change === "string" ? req.query.change : null,
+      since: typeof req.query?.since === "string" ? req.query.since : null,
+      scope: read.scope,
+    });
+    res.setHeader("Cache-Control", "no-store");
+    res.status(payload.ok ? 200 : 503).json(payload);
+  });
+
+  app.get("/api/tide/stories", async (req, res) => {
+    const read = scopedRead(req, res);
+    if (!read) return;
+    const product = typeof req.query?.product === "string" ? req.query.product.trim() || null : null;
+    try {
+      // buildBoard is the ONLY verdict source (D2). A ledger it cannot read is
+      // surfaced as `gateSource: "unavailable: …"` + verdictSource.ok=false,
+      // never as a silent "everything ready".
+      //
+      // A MISSING ledger is not opened at all: wave-ledger's reader CREATES the
+      // file on first use, and a read face must not write. Zero gates is the
+      // honest answer for a machine with no ledger yet.
+      const ledgerExists = existsSync(file);
+      // The TTL cache is shared by every caller: the owner's change set MUST be
+      // part of the key, or B gets A's cached stories for free.
+      const scopeKey = read.scope.scoped
+        ? [...read.scope.ownedChangeIds].sort().join(",")
+        : read.scope.admin ? "*" : "local";
+      const key = `${file}\u0000${product ?? ""}\u0000${ledgerExists ? "ledger" : "noledger"}\u0000${scopeKey}`;
+      const { at, board, cached } = await storiesCache.load(key, () =>
+        buildBoardFn({
+          product,
+          dbPath: ledgerExists ? file : null,
+          gates: ledgerExists ? undefined : new Map(),
+          now: new Date().toISOString(),
+        }),
+      );
+      // sampledAt is the CACHE time — a hit is honestly older than the request,
+      // and the response says so (`cached: true`).
+      const payload = {
+        ...buildStoryPanorama({ board: scopeBoardStories(board, read.scope), now: at, root: board?.root ?? null, scope: scopeDescriptor(read.scope) }),
+        cached,
+      };
+      res.setHeader("Cache-Control", "no-store");
+      res.status(payload.ok ? 200 : 503).json(payload);
+    } catch (err) {
+      console.error("[tide-stories] read failed:", err?.message ?? err);
+      res.status(503).json(buildStoryPanorama({ now: Date.now(), error: { reason: "build_board_failed", detail: String(err?.message ?? err).slice(0, 200) } }));
+    }
+  });
+
+  // ── 验证证据文件面（2026-12-13）：证据落盘了但没有人把文件发出去 ─────────
+  //
+  // The goal: 验证岗的截图/视频要组织化存储、并且能在看板上看到。The WRITE side
+  // already exists (facet/browser-domain/evidence-store.js persists under
+  // FACET_EVIDENCE_DIR/<owner>/<runId>/step-N.png + manifest.json), and
+  // /api/tide/tasks carries the artifact ROWS — but nothing served the FILES,
+  // so every screenshot reference on the board was a path to nowhere.
+  //
+  // GET /api/tide/evidence?path=<rel> serves one file from the evidence root,
+  // strictly: the path must resolve INSIDE the root (no .. escape), and only
+  // the extensions the store writes (png/jpg/webp/gif/mp4/json). Unauthenticated
+  // like every other tide read face (same authFail seam).
+  const evidenceRoot = (() => {
+    try {
+      const { defaultEvidenceRoot } = require("./browser-domain/evidence-store.js");
+      return defaultEvidenceRoot();
+    } catch {
+      return process.env.FACET_EVIDENCE_DIR || null;
+    }
+  })();
+  app.get("/api/tide/evidence", (req, res) => {
+    const user = authFail(req, res);
+    if (!user) return;
+    if (!evidenceRoot) {
+      res.status(503).json({ ok: false, error: { reason: "evidence_root_unset" } });
+      return;
+    }
+    const rel = typeof req.query?.path === "string" ? req.query.path : "";
+    if (!rel) {
+      res.status(400).json({ ok: false, error: { reason: "path_required" } });
+      return;
+    }
+    const rootReal = path.resolve(evidenceRoot);
+    const abs = path.resolve(rootReal, rel);
+    // Containment check on the RESOLVED path: `..` and absolute inputs can
+    // never climb out of the root.
+    if (abs !== rootReal && !abs.startsWith(rootReal + path.sep)) {
+      res.status(400).json({ ok: false, error: { reason: "path_escapes_evidence_root" } });
+      return;
+    }
+    const ext = path.extname(abs).toLowerCase();
+    const MIME = {
+      ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+      ".webp": "image/webp", ".gif": "image/gif", ".mp4": "video/mp4",
+      ".json": "application/json",
+    };
+    if (!MIME[ext]) {
+      res.status(415).json({ ok: false, error: { reason: `extension_not_served: ${ext || "(none)"}` } });
+      return;
+    }
+    if (!existsSync(abs)) {
+      res.status(404).json({ ok: false, error: { reason: "evidence_missing", path: rel } });
+      return;
+    }
+    res.setHeader("Content-Type", MIME[ext]);
+    res.setHeader("Cache-Control", "private, max-age=300");
+    res.sendFile(abs);
+  });
+
+  // ── 岗位/编制配置：读面 + 写面（user 2026-12-13：「tide 的系统配置其实就是
+  // pack（agent teams）的配置，也应该能让人看到和管理」）─────────────────────
+  //
+  // GET  = 当前每个岗位的 harness/model 偏好 + 可选项（catalog 的 ACP 集合，
+  //        每个 harness 带自己的模型列表与 smart 档）。
+  // PUT  = 一次改一个岗位；校验与派发器同一判据（跨家族 model 拒收，未装入口
+  //        允许保存但回 available:false）。
+  // 写面只在 local 模式开放：配置写与「要求返工」同一安全线——托管/非回环
+  // 看板必须没有写入口（与 intervention.available 同一 posture 判断）。
+  const rolePrefsFile = process.env.FACET_HARNESS_CONFIG || null;
+  let availableHarnesses = [];
+  try {
+    const { availableLocalHarnesses } = require("../server/acp-local-harnesses.js");
+    availableHarnesses = availableLocalHarnesses();
+  } catch { /* bundle without server tree: availability stays unknown */ }
+
+  app.options("/api/tide/role-prefs", (_req, res) => { corsRead(res); res.sendStatus(204); });
+  app.get("/api/tide/role-prefs", (req, res) => {
+    const user = authFail(req, res);
+    if (!user) return;
+    const payload = readRolePrefs({ file: rolePrefsFile, available: availableHarnesses });
+    res.setHeader("Cache-Control", "no-store");
+    res.status(200).json(payload);
+  });
+  app.put("/api/tide/role-prefs", (req, res) => {
+    // Body parsing: index.js mounts express.json globally; the standalone
+    // mount sites (tests) may not — a JSON body we cannot read is a 400, never
+    // a silent no-op write.
+    if (!req.body || typeof req.body !== "object") {
+      res.status(400).json({ ok: false, code: "body_required", error: "PUT 需要 JSON body：{role, harness, model}" });
+      return;
+    }
+    const user = authFail(req, res);
+    if (!user) return;
+    const postureNow = posture ?? postureFromIdentity(user);
+    if (!postureNow.localMode) {
+      res.status(403).json({ ok: false, code: "write_face_hosted", error: "岗位配置写面只在 local 模式开放（本机回环、无登录配置）——托管看板只读" });
+      return;
+    }
+    const out = applyRolePrefUpdate({
+      role: req.body?.role,
+      harness: req.body?.harness ?? null,
+      model: req.body?.model ?? null,
+      file: rolePrefsFile,
+      available: availableHarnesses,
+    });
+    res.status(out.ok ? 200 : 400).json(out);
+  });
+
+  // ── 任务池配置：批化规则 + 槽位策略（tide-task-pool 1.4）─────────────────────
+  // GET = 当前 pool-policy（缺文件=内置默认，不 5xx）；PUT = 改一项，写时校验。
+  // 与 role-prefs 同一安全线：写面只在 local 模式开放，托管看板只读。
+  const poolPolicyFile = process.env.FACET_POOL_POLICY || null;
+  app.options("/api/tide/pool-policy", (_req, res) => { corsRead(res); res.sendStatus(204); });
+  app.get("/api/tide/pool-policy", (req, res) => {
+    if (!authFail(req, res)) return;
+    res.setHeader("Cache-Control", "no-store");
+    res.status(200).json(readPoolPolicy({ file: poolPolicyFile, env: process.env }));
+  });
+  app.put("/api/tide/pool-policy", (req, res) => {
+    if (!req.body || typeof req.body !== "object") {
+      res.status(400).json({ ok: false, code: "body_required", error: "PUT 需要 JSON body：{role, rule} 或 {slots}" });
+      return;
+    }
+    const user = authFail(req, res);
+    if (!user) return;
+    const postureNow = posture ?? postureFromIdentity(user);
+    if (!postureNow.localMode) {
+      res.status(403).json({ ok: false, code: "write_face_hosted", error: "任务池配置写面只在 local 模式开放（本机回环、无登录配置）——托管看板只读" });
+      return;
+    }
+    const out = applyPoolPolicyUpdate({
+      role: req.body.role ?? null,
+      rule: req.body.rule ?? null,
+      slots: req.body.slots ?? null,
+      file: poolPolicyFile,
+      env: process.env,
+    });
+    res.status(out.ok ? 200 : 400).json(out);
+  });
+}

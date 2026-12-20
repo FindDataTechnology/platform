@@ -1,0 +1,424 @@
+{
+  "_comment": "显示字段回填审阅数据（refocus-pack-detail-and-backfill-display 4.3）。每条 reviewed=true 才允许发布；文本为逐包作者审阅结果，脚本不生成文案。",
+  "packs": {
+    "wqpd5rPCFl3qIHg6oLDamg": {
+      "reviewed": true,
+      "identity": { "mark": { "kind": "glyph", "value": "复" }, "accent": "wire" },
+      "promise": "把判定变成可审计的历史：落账、结算、反思、体检",
+      "audience": ["investing"],
+      "domain": ["investing"],
+      "outcomes": [
+        { "title": "决策落账", "detail": "追加式、幂等、修订留痕" },
+        { "title": "到期结算", "detail": "按基准结算真实 alpha" },
+        { "title": "反思提炼", "detail": "只注入决策者，不美化历史" },
+        { "title": "持仓体检", "detail": "核查持仓与最近判定的一致性" }
+      ],
+      "examples": [
+        { "title": "记一条判定", "prompt": "把这条 Rating 记入决策账本，再记一次验证幂等" },
+        { "title": "到期复盘", "prompt": "结算这条判定的真实 alpha，并写一段反思" }
+      ]
+    },
+    "FOiQib_-akGSs2Z7A6ptSQ": {
+      "reviewed": true,
+      "identity": { "mark": { "kind": "glyph", "value": "课" }, "accent": "facet" },
+      "promise": "按许可目录备一课，产出课纲、题目与量规",
+      "audience": ["knowledge"],
+      "domain": ["knowledge"],
+      "outcomes": [
+        { "title": "带署名的课纲", "detail": "每节素材与许可风险列清楚" },
+        { "title": "出题与量规", "detail": "每题引用素材与来源" },
+        { "title": "互动课堂", "detail": "生成 OpenMAIC 课堂链接" },
+        { "title": "许可审计", "detail": "逐条核商用许可与署名" }
+      ],
+      "examples": [
+        { "title": "备一课", "prompt": "给初中物理第三单元备一课，先确认学段课时再取料" },
+        { "title": "审许可", "prompt": "审这份课纲的许可，给出课程级可否商用结论" }
+      ]
+    },
+    "I5n-sRpbXuFu6WLbh6PfvQ": {
+      "reviewed": true,
+      "identity": { "mark": { "kind": "glyph", "value": "议" }, "accent": "wire" },
+      "promise": "多头、空头、裁决三角色，把分歧变成可落账的判定",
+      "audience": ["investing"],
+      "domain": ["investing"],
+      "outcomes": [
+        { "title": "多头立论", "detail": "数字只引用证据集，不替对手立论" },
+        { "title": "空头立论", "detail": "对称规则，不扭曲已陈述证据" },
+        { "title": "裁决", "detail": "冲突指强弱，证据不足给 review" }
+      ],
+      "examples": [
+        { "title": "开一次投委会", "prompt": "对这只股票开一次投委会辩论并给裁决" },
+        { "title": "看空头理由", "prompt": "列出这家公司不买的三个理由，每条的 evidence_id 写清" }
+      ]
+    },
+    "azkOwU4q6mmTmbw75Ow7yQ": {
+      "reviewed": true,
+      "identity": { "mark": { "kind": "glyph", "value": "研" }, "accent": "wire" },
+      "promise": "从取数到 13 章报告的完整个股投研链",
+      "audience": ["investing"],
+      "domain": ["investing"],
+      "outcomes": [
+        { "title": "13 章报告", "detail": "缺数据章保留并写明原因" },
+        { "title": "同业对照", "detail": "可比公司筛选与倍数表" },
+        { "title": "估值建模", "detail": "DCF、可比与敏感性分析" },
+        { "title": "方向判定", "detail": "side / conviction / 目标价" }
+      ],
+      "examples": [
+        { "title": "出一份研报", "prompt": "给这家公司出一份完整研究报告，按 13 章装配" },
+        { "title": "同行对比", "prompt": "挑可比公司并做倍数对照，标注数据期数" }
+      ]
+    },
+    "noL2XKaTZP2kiERrC_gtKA": {
+      "reviewed": true,
+      "identity": { "mark": { "kind": "glyph", "value": "轮" }, "accent": "wire" },
+      "promise": "从市场状态到可执行权重向量的行业轮动闭环",
+      "audience": ["investing"],
+      "domain": ["investing"],
+      "outcomes": [
+        { "title": "市场状态", "detail": "进攻 / 中性 / 防守三态" },
+        { "title": "行业排序", "detail": "申万成分股合成强度" },
+        { "title": "组内选股", "detail": "残差动量 + 稳健 Z" },
+        { "title": "风险预算建仓", "detail": "TargetWeights 契约实例" }
+      ],
+      "examples": [
+        { "title": "现在该不该加仓", "prompt": "判断当前 A 股市场状态，给出进攻或防守的依据" },
+        { "title": "给个仓位方案", "prompt": "按轮动排序给出组与组内的仓位方案" }
+      ]
+    },
+    "8edSwnv3lIXcuSAkzS9vvA": {
+      "reviewed": true,
+      "identity": { "mark": { "kind": "glyph", "value": "治" }, "accent": "wire" },
+      "promise": "读表、改错、撤销、查史、导出，原始行永不改写",
+      "audience": ["data-eng"],
+      "domain": ["data-eng"],
+      "outcomes": [
+        { "title": "改错留痕", "detail": "写修正必带来源标记，不代填" },
+        { "title": "可撤销", "detail": "只置回滚标记，基行不改" },
+        { "title": "导出 CSV", "detail": "被行数闸截断时如实告知" }
+      ],
+      "examples": [
+        { "title": "改错一条", "prompt": "把这条记录的地址改正，来源标为新表单" },
+        { "title": "导出数据", "prompt": "把本月表单数据导出 CSV，注明是否被截断" }
+      ]
+    },
+    "cjT2AW1QDGPGbvNIFmLgDg": {
+      "reviewed": true,
+      "identity": { "mark": { "kind": "glyph", "value": "宏" }, "accent": "wire" },
+      "promise": "六域框架定位周期，给出可检验的传导链",
+      "audience": ["investing"],
+      "domain": ["investing"],
+      "outcomes": [
+        { "title": "周期定位", "detail": "产出—通胀四象限" },
+        { "title": "六域景气扫描", "detail": "增长/通胀/货币/财政/外贸/地产" },
+        { "title": "领先滞后分层", "detail": "指标分层与拐点识别" },
+        { "title": "传导链推演", "detail": "到业务变量的逐环路径" }
+      ],
+      "examples": [
+        { "title": "现在是什么周期", "prompt": "判断当前经济周期位置，给出六域依据" },
+        { "title": "拆一条传导链", "prompt": "梳理利率到地产销售的传导链，标出失效信号" }
+      ]
+    },
+    "AlZiwYWeSfbs9hqRI4d-IA": {
+      "reviewed": true,
+      "identity": { "mark": { "kind": "glyph", "value": "估" }, "accent": "wire" },
+      "promise": "DCF、可比公司与三表联动的估值与财报周期分析",
+      "audience": ["investing"],
+      "domain": ["investing"],
+      "outcomes": [
+        { "title": "DCF 估值", "detail": "五年预测、WACC、终值与敏感性" },
+        { "title": "可比公司", "detail": "同业倍数与隐含预期" },
+        { "title": "三表联动", "detail": "利润表、资产负债表、现金流交叉验证" },
+        { "title": "财报前瞻与复盘", "detail": "该盯哪些科目、差异由谁驱动" }
+      ],
+      "examples": [
+        { "title": "算内在价值", "prompt": "做一份 DCF，给出目标价区间与敏感性表" },
+        { "title": "财报前瞻", "prompt": "这次披露该盯哪些科目，超预期可能来自哪" }
+      ]
+    },
+    "Ot03hbO1X73wsm9W3dpzMA": {
+      "reviewed": true,
+      "identity": { "mark": { "kind": "glyph", "value": "宏" }, "accent": "wire" },
+      "promise": "六域宏观框架：周期定位、传导链与拐点识别",
+      "audience": ["investing"],
+      "domain": ["investing"],
+      "outcomes": [
+        { "title": "周期定位", "detail": "产出—通胀四象限" },
+        { "title": "六域扫描", "detail": "增长、通胀、货币、财政、外贸、地产" },
+        { "title": "统计检验", "detail": "相关性与平稳性验证" }
+      ],
+      "examples": [
+        { "title": "宏观简报", "prompt": "出一份中国宏观简报，指标都标注来源与期数" },
+        { "title": "周期判断", "prompt": "判断当前经济周期位置，给出六域依据" }
+      ]
+    },
+    "RMQxRm1LMQoQvWmiJtz94Q": {
+      "reviewed": true,
+      "identity": { "mark": { "kind": "glyph", "value": "估" }, "accent": "wire" },
+      "promise": "DCF、可比公司与财报周期的股票估值",
+      "audience": ["investing"],
+      "domain": ["investing"],
+      "outcomes": [
+        { "title": "内在价值", "detail": "DCF 与敏感性表" },
+        { "title": "相对估值", "detail": "同业倍数对照" },
+        { "title": "财报周期", "detail": "前瞻与复盘" }
+      ],
+      "examples": [
+        { "title": "估值一下", "prompt": "给这家公司做 DCF 与可比公司估值，给目标价区间" },
+        { "title": "财报复盘", "prompt": "复盘这次财报，差异由哪个科目驱动" }
+      ]
+    },
+    "ceuUUWYFYH_HiYnJ6UYqSg": {
+      "reviewed": true,
+      "identity": { "mark": { "kind": "glyph", "value": "策" }, "accent": "wire" },
+      "promise": "把政策叙事变成逐环可检验的统计链",
+      "audience": ["investing"],
+      "domain": ["investing"],
+      "outcomes": [
+        { "title": "政策识别", "detail": "部委条文抽七要素，逐字可核对" },
+        { "title": "行业映射", "detail": "政策→行业→可检验变量" },
+        { "title": "传导检验", "detail": "相关系数与时滞扫描" },
+        { "title": "政策跟踪", "detail": "按部委与工具类型筛条目" }
+      ],
+      "examples": [
+        { "title": "最近有什么新政策", "prompt": "把某部委近一月发布理一下，要素逐条给 item_id" },
+        { "title": "影响哪些行业", "prompt": "给出政策—行业—变量映射表，变量须真实在册" }
+      ]
+    },
+    "tXQaAuRY2F-Kog-rb21bCw": {
+      "reviewed": true,
+      "identity": { "mark": { "kind": "glyph", "value": "冲" }, "accent": "wire" },
+      "promise": "官方信源信息流的结构化解读与影响窗口统计",
+      "audience": ["investing"],
+      "domain": ["investing"],
+      "outcomes": [
+        { "title": "冲击识别", "detail": "按来源与七组类型初筛" },
+        { "title": "冲击解读", "detail": "五要素与原文证据" },
+        { "title": "窗口统计", "detail": "前后窗分位与反例比例" },
+        { "title": "信息流跟踪", "detail": "按来源与类型筛条目" }
+      ],
+      "examples": [
+        { "title": "最近有什么公告", "prompt": "筛一遍今天的信息流，找出可能构成冲击的条目" },
+        { "title": "窗口表现", "prompt": "这类公告前后 20 天的历史分布如何，给样本量与反例比例" }
+      ]
+    },
+    "DNYnRrjjAWINzqR_ArmbjQ": {
+      "reviewed": true,
+      "identity": { "mark": { "kind": "glyph", "value": "差" }, "accent": "wire" },
+      "promise": "互动问答与业绩披露放在同一时间轴上对照",
+      "audience": ["investing"],
+      "domain": ["investing"],
+      "outcomes": [
+        { "title": "问答提取", "detail": "问题与答复逐条带 item_id" },
+        { "title": "线索解读", "detail": "指引、确认、否认、回避、措辞变化" },
+        { "title": "与预告对照", "detail": "问答日 vs 预告日 vs 实际" },
+        { "title": "缺口陈述", "detail": "三档结论各自带证据链" }
+      ],
+      "examples": [
+        { "title": "公司说过什么", "prompt": "整理这家公司在 e 互动的问答，标注 item_id" },
+        { "title": "对得上吗", "prompt": "对照互动口径与业绩预告，给出限定性结论" }
+      ]
+    },
+    "5mqV0jhihj0AhdNPCpc1iw": {
+      "reviewed": true,
+      "identity": { "mark": { "kind": "glyph", "value": "域" }, "accent": "wire" },
+      "promise": "城市与省份的多维指标比较、排名与结构分解",
+      "audience": ["investing"],
+      "domain": ["investing"],
+      "outcomes": [
+        { "title": "横向排名", "detail": "297 城分位定位" },
+        { "title": "结构分解", "detail": "增长贡献拆解" },
+        { "title": "相似城市聚类", "detail": "按指标结构分组" },
+        { "title": "区域差距度量", "detail": "差距与收敛检验" }
+      ],
+      "examples": [
+        { "title": "比较两个城市", "prompt": "比较这两个城市的经济实力与产业结构，先确认变量覆盖" },
+        { "title": "排名分位", "prompt": "这座城市在全省的排名与分位是多少" }
+      ]
+    },
+    "XozWSsRjsA8MxFPkHBJZbw": {
+      "reviewed": true,
+      "identity": { "mark": { "kind": "glyph", "value": "企" }, "accent": "wire" },
+      "promise": "行业景气、产业链传导与企业财务质量的实证分析",
+      "audience": ["investing"],
+      "domain": ["investing"],
+      "outcomes": [
+        { "title": "行业景气", "detail": "上下游传导与格局刻画" },
+        { "title": "企业基本面", "detail": "杜邦分解与财务红旗" },
+        { "title": "面板计量", "detail": "固定效应、聚类稳健与 DID" }
+      ],
+      "examples": [
+        { "title": "行业在什么位置", "prompt": "判断行业景气位置，用上市公司财务面板实证" },
+        { "title": "查财务红旗", "prompt": "给这家公司做三表速览与红旗项排查" }
+      ]
+    },
+    "dxT2HEZ1z8GibrjMAgFJJw": {
+      "reviewed": true,
+      "identity": { "mark": { "kind": "glyph", "value": "链" }, "accent": "wire" },
+      "promise": "把产业链叙事变成可统计的传导链与候选",
+      "audience": ["investing"],
+      "domain": ["investing"],
+      "outcomes": [
+        { "title": "链条映射", "detail": "环节、代表标的与关键变量" },
+        { "title": "传导验证", "detail": "逐环相关与时滞扫描" },
+        { "title": "环节受益", "detail": "候选 universe 与权重" },
+        { "title": "链条景气跟踪", "detail": "分环节变量走势与缺口" }
+      ],
+      "examples": [
+        { "title": "拆这条链", "prompt": "把这个行业拆成上下游，给每环关键变量" },
+        { "title": "传导成不成立", "prompt": "验证上游涨价到中游毛利的传导，给样本量与窗口" }
+      ]
+    },
+    "BX0qjZe26KJU-waLQNVS-A": {
+      "reviewed": true,
+      "identity": { "mark": { "kind": "glyph", "value": "事" }, "accent": "wire" },
+      "promise": "A 股公告的结构化解读与历史反应统计",
+      "audience": ["investing"],
+      "domain": ["investing"],
+      "outcomes": [
+        { "title": "事件识别", "detail": "六组事件类型映射" },
+        { "title": "事件解读", "detail": "金额、比例、期限、主体、条件" },
+        { "title": "历史反应", "detail": "多窗口分布与反例比例" },
+        { "title": "事件跟踪", "detail": "按标的与类型筛公告流" }
+      ],
+      "examples": [
+        { "title": "最近有什么大事", "prompt": "梳理这家公司近三月公告并按事件类型分类" },
+        { "title": "历史上怎么走", "prompt": "这类事件后 20 天的历史分布如何，说明这是分布不是预测" }
+      ]
+    },
+    "mFYxWUfp5oHsPcpRDhxAhw": {
+      "reviewed": true,
+      "identity": { "mark": { "kind": "glyph", "value": "险" }, "accent": "wire" },
+      "promise": "风险预算、回撤体检、止损纪律与再平衡方案",
+      "audience": ["investing"],
+      "domain": ["risk"],
+      "outcomes": [
+        { "title": "风险预算", "detail": "单票与板块上限，产出合规权重" },
+        { "title": "回撤体检", "detail": "最大回撤、波动与集中度" },
+        { "title": "止损纪律", "detail": "只呈现状态，不代下单" },
+        { "title": "再平衡方案", "detail": "差额、股数与成本分项" }
+      ],
+      "examples": [
+        { "title": "资金怎么分", "prompt": "按单票与板块上限给这份资金分配权重" },
+        { "title": "看看回撤", "prompt": "体检这个组合的回撤与集中度，并和沪深300 对比" }
+      ]
+    },
+    "kimcQr9qSyGmbXej3CmeDg": {
+      "reviewed": true,
+      "identity": { "mark": { "kind": "glyph", "value": "因" }, "accent": "wire" },
+      "promise": "把基本面因子变成可回测的横截面策略",
+      "audience": ["investing"],
+      "domain": ["investing"],
+      "outcomes": [
+        { "title": "52 因子库", "detail": "九类清单与口径" },
+        { "title": "暴露与分层", "detail": "IC 与分组收益" },
+        { "title": "选股应用", "detail": "候选 universe 与权重" },
+        { "title": "无未来函数协议", "detail": "披露日、当期成分与决策日" }
+      ],
+      "examples": [
+        { "title": "有哪些因子", "prompt": "列出可用的基本面因子与口径，说明共线剔除" },
+        { "title": "按因子筛一批", "prompt": "用这三个因子打分选前二十只，给出候选持仓" }
+      ]
+    },
+    "DydB2cal-M9l91IMJYHshA": {
+      "reviewed": true,
+      "identity": { "mark": { "kind": "glyph", "value": "拟" }, "accent": "wire" },
+      "promise": "纸面账户、策略回测与行情检查，全程 paper-only",
+      "audience": ["investing"],
+      "domain": ["investing"],
+      "outcomes": [
+        { "title": "对话操作", "detail": "开户、持仓、下单、撤单" },
+        { "title": "策略工作流", "detail": "模板或自定义代码回测" },
+        { "title": "行情检查", "detail": "搜索、K 线与覆盖边界" }
+      ],
+      "examples": [
+        { "title": "看看我的账户", "prompt": "列出纸面账户持仓与浮盈亏，标注数据期数" },
+        { "title": "跑个回测", "prompt": "用 SMA 交叉模板回测这只股票，解读权益曲线" }
+      ]
+    },
+    "_FN7pti9TH5JMg3YnQut0w": {
+      "reviewed": true,
+      "identity": { "mark": { "kind": "glyph", "value": "略" }, "accent": "wire" },
+      "promise": "想清楚权重怎么定、回测怎么读、风控参数意味着什么",
+      "audience": ["investing"],
+      "domain": ["investing"],
+      "outcomes": [
+        { "title": "策略设计", "detail": "universe、权重语义与调仓频率" },
+        { "title": "回测解读", "detail": "五条要求与三条禁止" },
+        { "title": "风控参数", "detail": "含义、量级与局限" },
+        { "title": "模拟盘督导", "detail": "运行事件与权重快照" }
+      ],
+      "examples": [
+        { "title": "想法变策略", "prompt": "把这个想法变成可回测的权重与调仓频率" },
+        { "title": "回测怎么读", "prompt": "解读这份回测结果，说明它不能当未来收益预期" }
+      ]
+    },
+    "aMdkHzCbsc3fPsYiqMDUOA": {
+      "reviewed": true,
+      "identity": { "mark": { "kind": "glyph", "value": "情" }, "accent": "wire" },
+      "promise": "把公告文本变成带原文引用、可追踪的观察维度",
+      "audience": ["investing"],
+      "domain": ["sentiment"],
+      "outcomes": [
+        { "title": "公告审读", "detail": "逐篇打分必带引用与定位" },
+        { "title": "转向追踪", "detail": "转向点附对应文档" },
+        { "title": "描述性对照", "detail": "只陈述时间先后，不断言因果" }
+      ],
+      "examples": [
+        { "title": "这家公司口径如何", "prompt": "给这几篇公告做舆情判断，每条给原文片段" },
+        { "title": "舆情和股价什么关系", "prompt": "做描述性对照，说明不是因果" }
+      ]
+    },
+    "D4ZCg7DsZTMpzIsfuU9wJA": {
+      "reviewed": true,
+      "identity": { "mark": { "kind": "glyph", "value": "舱" }, "accent": "base" }
+    },
+    "3RZRBdc66rKdLV5I8tuKIg": {
+      "reviewed": true,
+      "identity": { "mark": { "kind": "glyph", "value": "餐" }, "accent": "facet" },
+      "promise": "POS 与收款渠道的只读对账连接，未适配如实报出",
+      "audience": ["ops"],
+      "domain": ["ops", "data-eng"],
+      "outcomes": [
+        { "title": "POS 适配器", "detail": "框架一个，厂商逐个插拔" },
+        { "title": "收款渠道", "detail": "微信、支付宝、美团商户流水" },
+        { "title": "未覆盖声明", "detail": "未实测不宣称 live" }
+      ],
+      "examples": [
+        { "title": "对一次门店日结", "prompt": "拉这三家门店的 POS 与收款流水做三方对账" },
+        { "title": "哪些没接通", "prompt": "列出未适配的厂商与导出文件替代通道" }
+      ]
+    },
+    "y8gnMHFMze-Mylsd6JXpkA": {
+      "reviewed": true,
+      "identity": { "mark": { "kind": "glyph", "value": "配" }, "accent": "facet" },
+      "promise": "外部系统对接经萬星连接器，凭证不出库",
+      "audience": ["ops"],
+      "domain": ["ops", "data-eng"],
+      "outcomes": [
+        { "title": "连接器载体唯一", "detail": "多租户、凭证不出库" },
+        { "title": "角色绑定", "detail": "客户在自己的连接器里选实际品牌" },
+        { "title": "只读外部系统", "detail": "推送只留痕，零外部写入" }
+      ],
+      "examples": [
+        { "title": "还差哪些系统", "prompt": "列出本包待选的连接器角色与未接通系统" },
+        { "title": "核对一条连接", "prompt": "这条连接契约读写什么，凭证怎么注入" }
+      ]
+    },
+    "cv0kj9mRHGrz6nNMA7glVg": {
+      "reviewed": true,
+      "identity": { "mark": { "kind": "glyph", "value": "跨" }, "accent": "facet" },
+      "promise": "平台结算流的三方对账连接，未接通如实守界",
+      "audience": ["ecommerce"],
+      "domain": ["ecommerce"],
+      "outcomes": [
+        { "title": "平台对账", "detail": "Shopify、TikTok Shop、淘宝骨架" },
+        { "title": "多币种", "detail": "原币对账与出处汇率" },
+        { "title": "零写入", "detail": "平台侧只读" }
+      ],
+      "examples": [
+        { "title": "对一次平台账", "prompt": "拉本店平台结算流水与订单做三方对账" },
+        { "title": "哪些还没接通", "prompt": "按能力矩阵列出各平台接入状态" }
+      ]
+    }
+  }
+}

@@ -1,0 +1,340 @@
+schema: product-blueprint/v1
+version: 5
+updated: 2026-12-15
+vision: 让「人只描述价值、AI 负责执行与验证」成为日常：产品蓝图与用户故事是唯一的意图来源，开发、验收、合并、面板都从它推导，人随时可介入。
+problem: 现在能动但不能成链：团队蓝图（队伍怎么组成）与平台能力图（有什么可拼）都有，唯独「为什么造、给谁、做成什么样」没有工件；OpenSpec 的 WHEN/THEN 只活在单个 change 的 delta 里，churn 一次就归档；验收判据的单元是 task 而不是 story，于是「这个用户故事到底验没验过」没有一处能回答。
+outcomes:
+- id: O1
+  text: 任意时刻能回答「这个用户故事验没验过」，答案是聚合器算出来的，不是人填的
+- id: O2
+  text: 每条故事都能双向追到落地它的 change（故事→change、change→故事）
+- id: O3
+  text: 主理人打开一块面板就能看到故事总数、verified 比例、blocked 数，无需翻目录
+- id: O4
+  text: 蓝图可以人机共创产出，采用前文件一个字节都不变
+roles:
+- id: R-owner
+  name: 产品拥有者（owner-developer）
+  wants: 用一份蓝图说清产品为什么存在，不被执行细节淹没
+- id: R-steward
+  name: 主理人（合并与发布）
+  wants: 只合并有证据的 change，并能一眼看到故事级验收状态
+- id: R-implementer
+  name: 实施岗
+  wants: 拿到 change 就知道它服务哪条用户故事、验收判据是什么
+- id: R-verifier
+  name: 验证岗
+  wants: 证据能挂回具体场景，unknown 不被当成 pass
+out_of_scope:
+- 不做多产品组合视图（v1 单产品蓝图；跨产品聚合是下一版的事）
+- 不把产品蓝图塞进 openspec/changes（生命周期不同：change 归档不带走蓝图）
+- 不改 tide gate 本体（故事级是 gate 之上的纯函数聚合，不新增第五项检查）
+- 不改团队蓝图 fleet-packs/blueprints（那是「队伍怎么组成」，与本文件无关）
+uses:
+  domains:
+  - yizuo-platform
+  capabilities:
+  - yizuo-cluster
+  components:
+  - DashboardGrid
+  - KPIRow
+  - DataTable
+  - FilterBar
+user_stories:
+- id: S-story-status-one-screen
+  title: 一屏看到所有用户故事的状态
+  as_a: 主理人
+  i_want: 打开一块面板就看到全部用户故事及其状态（verified/blocked/ready/draft）
+  so_that: 每周评审时不用逐个翻 change 目录去猜哪条故事还没验
+  status: ready
+  roles:
+  - R-steward
+  - R-owner
+  domains:
+  - yizuo-platform
+  links:
+    changes:
+    - story-driven-blueprint
+    - yizuo-story-evidence
+  acceptance:
+  - id: A1
+    given: 产品蓝图与 change 台账可读
+    when: 打开 /product-blueprints 面板
+    then: KPI 行显示故事总数、verified 比例、blocked 数，且数字与 `tide blueprint list` 一致
+  - id: A2
+    given: 面板加载失败或没有任何故事
+    when: 页面渲染
+    then: 分别显示 ErrorState 与 EmptyState，不渲染假空表
+- id: S-story-traceable-to-change
+  title: 故事与 change 可双向反查
+  as_a: 产品拥有者
+  i_want: 从一条故事看到落地它的全部 change，也能从 change 看到它服务的全部故事
+  so_that: 迭代时知道改一条故事会牵动哪些 change，而不是靠记忆
+  status: ready
+  roles:
+  - R-owner
+  - R-implementer
+  domains:
+  - yizuo-platform
+  links:
+    changes:
+    - story-driven-blueprint
+    - yizuo-story-evidence
+  acceptance:
+  - id: A1
+    given: 某故事由后端与前端两个 change 共同落地
+    when: 查询该故事
+    then: 返回两个 change 及其各自 gate 状态（读台账实时计算，不维护第三份副本）
+  - id: A2
+    given: 某 change 的 proposal 声称关联故事 S
+    when: 运行 `check-product-blueprint changes --strict`
+    then: 若蓝图侧未登记该 change，校验器非零退出并指名两侧
+- id: S-blueprint-coauthor-draft
+  title: 蓝图人机共创产草稿，采用前文件不变
+  as_a: 产品拥有者
+  i_want: 对 AI 说目标，AI 按蓝图模板分段提问并产出可逐字段采用的草稿
+  so_that: 写蓝图像聊天一样轻，但采用权始终在我手里
+  status: ready
+  roles:
+  - R-owner
+  domains:
+  - yizuo-platform
+  links:
+    changes:
+    - story-driven-blueprint
+    - yizuo-story-evidence
+  acceptance:
+  - id: A1
+    given: AI 建议把某条故事的 so_that 改强
+    when: 人未点采用
+    then: 蓝图文件不变；采用后仅该字段变化，其余字段保原值
+- id: S-story-proposal-inbox
+  title: agent 提议的新故事先进提案箱（未批）
+  as_a: 主理人
+  i_want: 提案岗扫代码与领域发现的缺口以「故事提案」进箱，我逐条批/驳
+  so_that: agent 能主动找活，但不能绕过我把想法写成蓝图
+  status: draft
+  roles:
+  - R-steward
+  domains:
+  - yizuo-platform
+  links:
+    changes: []
+  acceptance:
+  - id: A1
+    given: 提案岗发现一条缺口故事
+    when: 提议写入
+    then: 内容只落提案箱（可审阅），未确认前蓝图文件不变
+- id: us-yz-role-assembled-workspace
+  title: 按角色开 workspace，首配装好套装、专家与首屏
+  as_a: 智能体团队负责人
+  i_want: 选一个角色（如「法律」）开 workspace，首配就装好该角色的套装、专家与首屏
+  so_that: 不用从空面板开始拼装，第一个回合就在正确的工作面上
+  status: ready
+  roles:
+  - R-owner
+  domains:
+  - yizuo-platform
+  acceptance:
+  - id: A1
+    given: 平台内已有角色定义（domains.json yizuo-platform dossier.quickstart「用『法律』角色开一个 workspace」）
+    when: 以某角色开 workspace
+    then: 首配产出该角色的套装（pack）、专家与首屏三件，打开即在工作面上
+  - id: A2
+    given: 某角色没有任何已发布套装
+    when: 以该角色开 workspace
+    then: 明确报告角色配置缺失，不开出半装配的空 workspace
+- id: us-yz-fleet-from-template
+  title: 智能体团队按模板实例化并值守
+  as_a: 智能体团队负责人
+  i_want: 从舰队模板一键实例化一支有角色、有编制、有节奏的智能体团队并让它持续值守
+  so_that: 团队像可复用的组织件，开一支新队不是从零搭
+  status: ready
+  roles:
+  - R-owner
+  domains:
+  - yizuo-platform
+  acceptance:
+  - id: A1
+    given: 某 pack 带 fleet 模板段（server/fleet-template.js 单一解析器校验 members/ref 树/cadence/orchestration）
+    when: 实例化该模板
+    then: 团队按模板成员与编排成立并进入值守（cron 节奏按模板 cadence）
+  - id: A2
+    given: 模板的 ref 树存在环或 cron 不可解析
+    when: 预校验该模板
+    then: 实例化被拒并指出是哪条边/哪个 cron；不成立半支团队
+- id: us-yz-runs-and-usage-visible
+  title: 工作面与运行记录可查，用量可结算
+  as_a: 智能体团队负责人
+  i_want: 团队的 cells、turns 与 usage 在一处可查，按角色记录可结算
+  so_that: 「这支队干了什么、花了多少」有账可对，不靠翻日志
+  status: ready
+  roles:
+  - R-owner
+  - R-steward
+  domains:
+  - yizuo-platform
+  acceptance:
+  - id: A1
+    given: 团队已值守并产生若干回合
+    when: 查看运行记录
+    then: cells、turns、usage 三项均可查且带时间顺序（domains.json solves 实测「运行记录含 cells、turns、usage 可结算」）
+  - id: A2
+    given: 某 workspace 尚无任何回合
+    when: 查看运行记录
+    then: 显示空态而不是伪造的统计数字
+- id: us-yz-invite-gated-entry
+  title: 内部试用按邀请进入，未授权者被明确挡住
+  as_a: 智能体团队负责人
+  i_want: 只有被邀请的账号能进 workspace，未授权访问得到明确拒绝
+  so_that: 内部试用期边界清晰，不靠口头约定
+  status: draft
+  roles:
+  - R-owner
+  - R-steward
+  domains:
+  - yizuo-platform
+  acceptance:
+  - id: A1
+    given: boundaries：内部试用需邀请，没有公开 demo（domains.json yizuo-platform）
+    when: 未获邀请的账号尝试进入 workspace
+    then: 明确拒绝并指向邀请流程，不渲染半截工作台
+  - id: A2
+    given: 已登录但无该 workspace 权限的账号
+    when: 直接访问 workspace 路径
+    then: 返回 401/403 之一，不泄露 workspace 内容
+- id: us-yz-fleet-cadence-visible
+  title: 团队值守节奏与最近回合一眼可查
+  as_a: 智能体团队负责人
+  i_want: 看到每个值守团队的下次触发时间与最近回合结果
+  so_that: 「队在不在岗」有读数可看，不用等出了问题才发现它停了
+  status: draft
+  roles:
+  - R-owner
+  - R-steward
+  domains:
+  - yizuo-platform
+  acceptance:
+  - id: A1
+    given: 某团队已按模板 cadence 值守（us-yz-fleet-from-template 的下游）
+    when: 查看团队列表
+    then: 每队显示下次触发时间与最近回合的结果（成功/失败/进行中）
+  - id: A2
+    given: 某队连续多个回合失败
+    when: 查看团队列表
+    then: 该队被明确标红并给出最近一次失败原因，不显示为正常
+- id: us-yz-usage-settleable
+  title: 用量按角色与周期可结算出账单读数
+  as_a: 智能体团队负责人
+  i_want: 按角色与时间周期汇总 usage，得到可直接对账的结算读数
+  so_that: 内部结算不靠手工翻日志加总
+  status: draft
+  roles:
+  - R-steward
+  - R-owner
+  domains:
+  - yizuo-platform
+  acceptance:
+  - id: A1
+    given: 团队已产生若干回合（us-yz-runs-and-usage-visible 的上游数据）
+    when: 按角色+周期请求用量汇总
+    then: 返回该角色在该周期内的 usage 合计与明细入口，合计等于明细之和
+  - id: A2
+    given: 周期内无任何回合
+    when: 请求用量汇总
+    then: 返回零值并注明「无记录」，不报错也不给出非零数
+- id: us-yz-workspace-export
+  title: 团队编制可整体导出再导入
+  as_a: 智能体团队负责人
+  i_want: 把一支已配好的团队（角色、编制、cadence）整体导出，在另一 workspace 导入复现
+  so_that: 好用的队形可以复制给别的团队，不重新手工搭
+  status: draft
+  roles:
+  - R-owner
+  domains:
+  - yizuo-platform
+  acceptance:
+  - id: A1
+    given: 某 workspace 有一支按模板实例化的团队
+    when: 导出该团队
+    then: 产物含成员、角色引用与 cadence，可被模板解析器（server/fleet-template.js）接受
+  - id: A2
+    given: 导出的团队产物
+    when: 在另一 workspace 导入
+    then: 成立同构团队；若目标环境缺成员的依赖（pack/模型），导入被拒并逐项指出缺什么
+- id: us-yz-workspace-lifecycle
+  title: workspace 归档与恢复——数据不丢、成员可见
+  as_a: 智能体团队负责人
+  i_want: 把不再使用的 workspace 归档，需要时恢复且数据完整
+  so_that: 团队更替不靠删库，历史可回溯
+  status: draft
+  roles:
+  - R-owner
+  - R-steward
+  domains:
+  - yizuo-platform
+  acceptance:
+  - id: A1
+    given: 某 workspace 有团队与运行记录
+    when: 归档该 workspace
+    then: 从默认列表消失；成员访问得到「已归档」明确提示而非 404
+  - id: A2
+    given: 已归档 workspace
+    when: 恢复
+    then: 团队、编制与历史运行记录（us-yz-runs-and-usage-visible 的面）完整回来，无缺项
+- id: us-yz-member-roles
+  title: workspace 成员按角色分权——查看者不能触发运行
+  as_a: 智能体团队负责人
+  i_want: 给成员分配查看者/操作者角色，查看者只能看不能跑
+  so_that: 团队协作有最小权限，不被误操作
+  status: draft
+  roles:
+  - R-owner
+  - R-steward
+  domains:
+  - yizuo-platform
+  acceptance:
+  - id: A1
+    given: 某成员为查看者角色
+    when: 尝试触发团队运行或改编制
+    then: 明确拒绝（403），团队状态无变化
+  - id: A2
+    given: 同一 workspace 的操作者角色成员
+    when: 执行同样操作
+    then: 成功，权限差异可复现
+- id: us-yz-audit-trail
+  title: 团队动作有审计轨迹——谁在何时改了什么
+  as_a: 主理人
+  i_want: 对团队编制、角色与 cadence 的每次变更都有带操作者的记录
+  so_that: 出问题能追到人和时间，不只看到当前状态
+  status: draft
+  roles:
+  - R-steward
+  - R-owner
+  domains:
+  - yizuo-platform
+  acceptance:
+  - id: A1
+    given: 团队 cadence 被修改两次（不同操作者）
+    when: 查看审计轨迹
+    then: 两条记录含操作者、时间与前后值，顺序正确
+  - id: A2
+    given: 任一审计记录
+    when: 核对当前团队状态
+    then: 最新一条审计的前后值与当前状态吻合，无账实不符
+history:
+- version: 5
+  date: '2026-12-17'
+  note: 3 条故事挂 yizuo-story-evidence（5 场景：KPI 行/故事可溯源/蓝图 strict）。
+- version: 4
+  date: 2026-12-15
+  note: 补 3 条 workspace 治理故事（归档恢复 / 成员分权 / 审计轨迹），与平台本体三件套（建队/值守/查账）互补。depthGap 5→3。
+- version: 3
+  date: 2026-12-15
+  note: 补 4 条平台本体故事（邀请门 / 值守节奏可见 / 用量结算 / 编制导出），锚 domains.json yizuo-platform boundaries（内部试用需邀请）与 fleet-template.js 解析器。depthGap 9→5。
+- version: 2
+  date: 2026-12-14
+  note: 补三条壹座产品本体故事（角色装配 workspace / 模板实例化值守 / 运行记录与 结算可查），证据锚 domains.json yizuo-platform dossier 与 paas 仓 server/fleet-template.js + docs/fleet-templates/ 九个 seed 模板。此前 4 条 全是蓝图元系统故事，平台自身产品面零覆盖。
+- version: 1
+  date: 2026-12-11
+  note: 首版：把「故事级验收」这件事本身写成三条故事，用 story-driven-blueprint 落地

@@ -1,0 +1,260 @@
+# 产品蓝图：wanxing（萬星，Constellation 线 · Agent 服务目录）
+#
+# 依据（2026-12-14 复核）：
+# - web/public/domains.json:3393-3700  wanxing 条目：line=constellation、
+#   entry=wanxing.finddatatech.cloud、access=login、state=surface-only、
+#   dossier.problem（"把 agent 变成可调用的服务，要自己处理部署、驻留、门面、鉴权与计费；
+#   没有一个目录能看清有哪些服务可用"）、3 条 outcomes（服务目录可见 / 服务可部署驻留计量 /
+#   控制台按角色展示用量与结算）、included.packs=["萬星机群运营团队"]、mcp=["vaas-wanxing"]、
+#   boundaries（控制台需登录；可用性取决于上游账号与配额 / 边界以实际返回与凭据为准）
+# - solves[0] 实证：vaas-wanxing models_voices 返回可用语音模型列表（model_id、voice_id、
+#   pricing），2026-11-27 实测
+# - faces：gateway mcp vaas-wanxing（2026-11-30）、wanxing.finddatatech.cloud（2026-11-30）
+# - status.kind=available / last_verified=2026-11-30；evidence public_ok=true 2026-12-06
+#
+# 与 video-creation 的边界：剧创消费 vaas-wanxing 做生成（它的蓝图里引用）；
+# 萬星本身是「目录 + 计量 + 驻留」——服务市场，不绑任何单一生成场景。
+
+schema: product-blueprint/v1
+version: 3
+updated: 2026-12-15
+
+vision: >-
+  agent 能力的服务市场：模型、语音与生成服务可查、可调、可按调用计量，
+  不必自己搭部署、门面、鉴权与计费。
+
+problem: >-
+  把 agent 变成可调用的服务，要自己处理部署、驻留、门面、鉴权与计费；没有一个目录
+  能看清有哪些服务可用（web/public/domains.json:3400-3440 dossier.problem）。萬星已登记
+  （:3393-3700，line=constellation，entry wanxing.finddatatech.cloud），2026-11-27 实测
+  models_voices 已返回可用语音模型（model_id/voice_id/pricing），但仓内没有产品蓝图回答
+  「为什么造、给谁、做成什么样、明确不做什么」——本蓝图补这个缺口。
+
+outcomes:
+  - id: O1
+    text: 服务目录可见——模型、语音与生成服务在一处列出，含定价字段（solves[0] 实测 2026-11-27）。
+  - id: O2
+    text: 服务可部署、驻留并按调用计量（dossier.outcomes 第二、三条）。
+  - id: O3
+    text: 控制台按角色展示用量与结算——谁用了多少、应付多少，看板可读。
+
+roles:
+  - id: r-provider
+    name: 服务提供者
+    wants: 把自己的 agent 能力发布成服务，部署一次即常驻，按调用收计量数据
+  - id: r-consumer
+    name: 调用方（人 / agent）
+    wants: 在目录里查到服务、看清定价与调用方式，直接调
+  - id: r-operator
+    name: 平台运营
+    wants: 用量与结算按角色可见，上游账号与配额状态可查
+
+out_of_scope:
+  - 不保证所有服务常开：boundaries 明示「可用性取决于上游账号与配额」（domains.json:3470 区段）
+  - 不做通用聊天：只服务「目录 + 调用 + 计量」这条链（audience.not_fit）
+  - 不做上游模型的训练或托管：萬星是目录与门面，模型能力来自上游 provider
+  - 不在本仓实现萬星本体：产品在 wanxing.finddatatech.cloud，本仓只登记领域与目录入口
+
+uses:
+  domains:
+    - wanxing
+  components:
+    - DataTable
+    - FilterBar
+    - KPIRow
+
+user_stories:
+  - id: us-wx-catalog-browse
+    title: 目录里查得到服务，含定价与调用方式
+    as_a: 调用方
+    i_want: 在萬星目录里列出可用服务，每条带 model_id / voice_id / pricing 与调用方式
+    so_that: 选服务时当场知道能力、价格与怎么调，不用问人
+    status: ready
+    roles: [r-consumer]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-1
+        given: vaas-wanxing MCP（faces gateway_mcp 2026-11-30）
+        when: 调 models_voices 查可用语音模型
+        then: >-
+          返回模型列表含 model_id、voice_id、pricing 三字段（solves[0] 2026-11-27 实测）
+      - id: acc-wx-2
+        given: 目录面 wanxing.finddatatech.cloud（faces 2026-11-30，access=login）
+        when: 打开目录浏览服务
+        then: 服务按类别可筛（模型/语音/生成），每条可展开看调用方式
+
+  - id: us-wx-metering-console
+    title: 控制台按角色展示用量与结算
+    as_a: 服务提供者 / 平台运营
+    i_want: 登录控制台后看到自己服务的调用量、计量单价与结算汇总
+    so_that: 收多少、欠多少是台账事实，不是口头对账
+    status: ready
+    roles: [r-provider, r-operator]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-3
+        given: 控制台需登录（boundaries），dossier.outcomes 第三条承诺「按角色展示用量与结算」
+        when: 以服务提供者身份登录控制台
+        then: 看到本服务调用量与结算汇总；不同角色看到的范围不同（负例：未登录不可见）
+      - id: acc-wx-4
+        given: 一个已部署驻留的服务
+        when: 有调用发生
+        then: 计量行随调用产生（时间、调用方、单价）；对照负例：只读目录浏览不产生计量
+
+  - id: us-wx-deploy-serve
+    title: 服务部署一次即驻留，凭据即门面
+    as_a: 服务提供者
+    i_want: 把一个 agent 能力发布成常驻服务，调用方凭凭据经统一门面访问
+    so_that: 不用每次调用都重搭鉴权与转发
+    status: draft
+    roles: [r-provider]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-5
+        given: 部署面与驻留形态（dossier.outcomes 第二条）
+        when: 发布一个服务并等待驻留
+        then: 目标行为——服务在目录可见、经统一门面可调、调用带鉴权；仓内无带日期的部署-驻留回执，拿到前本场景不可判过
+
+  - id: us-wx-playground-before-buy
+    title: 目录里直接试调一次再决定买不买
+    as_a: 选型中的开发者
+    i_want: 在服务目录里对任一服务发起一次带真实返回的试调（不扣额度或明示扣减），先看实际输出再决定是否接入
+    so_that: 选服务依据是真实返回而不是目录页的宣传语
+    status: draft
+    roles: [r-consumer, r-provider]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-play-1
+        given: 目录里任一在架服务（vaas-wanxing models_voices 等，2026-11-27 实测）
+        when: 从目录发起一次试调
+        then: 返回真实响应体；若试调计费，事先明示额度扣减数
+      - id: acc-wx-play-2
+        given: 服务未开通或凭据缺失
+        when: 发起试调
+        then: 明确报缺什么（开户/凭据/额度），不返回伪造的成功响应
+
+  - id: us-wx-retire-service
+    title: 服务下架有确定的退役路径
+    as_a: 服务提供方
+    i_want: 把某个服务从目录下架时，调用方收到明确信号且存量订阅者有迁移提示
+    so_that: 下架不是让调用方某天突然 404
+    status: draft
+    roles: [r-provider, r-operator]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-retire-1
+        given: 一个已被调用方订阅的服务
+        when: 提供方发起下架
+        then: 目录不再列出该服务；仍在调用它的请求返回结构化的「已下架 + 迁移建议」错误
+      - id: acc-wx-retire-2
+        given: 下架操作已完成
+        when: 查用量与结算
+        then: 下架前的历史账目保持可查，不随下架消失
+
+  - id: us-wx-call-trace
+    title: 每次调用可回查轨迹（谁、何时、花多少）
+    as_a: 运维
+    i_want: 按服务或调用方回查近期的调用轨迹：时间、调用方、结果状态与计量
+    so_that: 账单争议与故障排查都有一手记录，不靠调用方自述
+    status: draft
+    roles: [r-operator]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-trace-1
+        given: 一次经统一门面的调用
+        when: 按调用时间窗回查轨迹
+        then: 记录含时间、调用方凭据、HTTP 状态与计量数；与账单数可对账
+      - id: acc-wx-trace-2
+        given: 一次被鉴权拒绝的调用
+        when: 回查轨迹
+        then: 记录存在且标注拒绝原因，不静默丢弃
+
+  # ── 上架与治理面（2026-12-15 补：dossier outcomes 的定价字段、驻留计量与
+  #    控制台角色读数已有故事，但上架审核、版本与 SLA 读数此前无故事）──────
+
+  - id: us-wx-listing-review
+    title: 服务上架有审核闸，未过审不进目录
+    as_a: 服务提供者
+    i_want: 提交服务上架后经审核才出现在目录，未过审时目录不可见
+    so_that: 目录里的服务都过了同一道闸
+    status: draft
+    roles: [r-provider, r-operator]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-lr-1
+        given: 一份待上架的服务声明（含定价与调用方式字段，us-wx-catalog-browse 的形态）
+        when: 提交上架且审核未通过
+        then: 服务不在公共目录出现；提供者侧可见未过审原因
+      - id: acc-wx-lr-2
+        given: 同一服务审核通过后
+        when: 再查目录
+        then: 服务出现在目录且字段与提交一致
+
+  - id: us-wx-version-pin
+    title: 服务版本可锁定，调用方不被静默升级
+    as_a: 消费者
+    i_want: 调用某服务时可锁定版本，提供者发新版不改变已锁调用的行为
+    so_that: 依赖服务的行为稳定，不被静默升级打破
+    status: draft
+    roles: [r-consumer, r-provider]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-vp-1
+        given: 某服务有 v1 与 v2 两个版本
+        when: 调用方锁定 v1 后提供者发布 v2
+        then: 已锁调用继续走 v1，调用轨迹（us-wx-call-trace）版本字段仍为 v1
+      - id: acc-wx-vp-2
+        given: 提供者下线 v1
+        when: 有调用方仍锁定 v1
+        then: 下线被拒或先通知锁定方，不静默切断
+
+  - id: us-wx-sla-readout
+    title: 每个服务的可用性读数公开可查
+    as_a: 消费者
+    i_want: 在目录里看到每个服务近周期的成功率与延迟读数
+    so_that: 选服务有据可依，不用试错
+    status: draft
+    roles: [r-consumer, r-operator]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-sla-1
+        given: 某服务已运行一段时间（us-wx-call-trace 的轨迹数据）
+        when: 查该服务目录页
+        then: 显示近周期成功率与延迟读数及其统计窗口
+      - id: acc-wx-sla-2
+        given: 某服务刚上架无调用
+        when: 查可用性读数
+        then: 明确显示「暂无数据」，不显示编造的 100%
+
+  - id: us-wx-billing-dispute
+    title: 用量争议可回查原始调用记录
+    as_a: 消费者
+    i_want: 对一笔结算有疑问时，能按时间与调用 id 回查原始记录
+    so_that: 结算不是黑箱（控制台按角色展示用量与结算的上游数据）
+    status: draft
+    roles: [r-consumer, r-operator]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-bd-1
+        given: 控制台某条结算记录
+        when: 点进该记录
+        then: 列出构成它的原始调用（调用 id、时间、计量值），合计等于结算值
+      - id: acc-wx-bd-2
+        given: 一笔调用被标记争议
+        when: 查看该调用的记录
+        then: 争议状态可见且记录不被删除，结算侧同步冻结该项
+
+
+history:
+  - version: 3
+    date: 2026-12-15
+    note: >-
+      补 4 条上架与治理面故事（上架审核闸 / 版本锁定 / SLA 读数 / 结算争议回查），锚 dossier outcomes 定价与计量轴。depthGap 6→2。
+  - version: 2
+    date: 2026-12-15
+    note: 深度增补 3 条故事（目录试调/服务退役/调用轨迹——gap 9→6），draft 态待证据，deepen 链承接（用户 2026-12-15「靠经验持续迭代」）。
+  - version: 1
+    date: 2026-12-14
+    note: >-
+      首版：按 domains.json wanxing（:3393-3700）与 solves[0] 2026-11-27 实测起草
+      3 故事 5 场景；目录与计量面有回执标 ready，部署驻留无带日期回执标 draft。

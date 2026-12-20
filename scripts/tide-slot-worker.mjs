@@ -1,0 +1,331 @@
+#!/usr/bin/env node
+// ── 槽位 worker：领取制（pull）的常驻执行面（2026-12-16, tide-dispatch-resilience）──
+//
+// 用户原话：「派发的时候结合槽位进行操作……槽位相当于是领取任务，而不是等任务
+// 派发到槽位」。本进程就是一个槽位：循环「读计划 → 原子领取 → 跑一条 lane →
+// 回来领下一条」，直到计划空（空等下一拍）或 live 到顶。
+//
+// 与推制的关系：TIDE_PULL_MODE=1 时 drive 只发布计划、不再 spawnLane；本进程
+// 由 launcher 起 N 份（N = 槽位数）。TIDE_PULL_MODE 关（缺省）→ drive 行为与
+// 现在逐字节一致，本文件不参与。
+//
+// 原子性：领取 = 对 `claims` 目录建独占文件（O_EXCL）。槽位崩溃留下的 claim 由
+// 下一个槽位按 mtime TTL 回收（与 plan TTL 同量级），不依赖锁服务。
+import { readFileSync, writeFileSync, mkdirSync, openSync, closeSync, unlinkSync, statSync, readdirSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import os from "node:os";
+import path from "node:path";
+import { claimableEntry, planKey } from "./lib/pull-plan.mjs";
+// 工作tree 规则只此一份（drive 导出的纯函数）；tide-drive 有 isMain 守卫，import 无副作用。
+import { laneSlug, laneWorktreeFor } from "./tide-drive.mjs";
+import { primaryHarness, DEFAULT_LADDER } from "../lib/harness-ladder.js";
+import { isPgBackend, syncSqlLines } from "../lib/tide-sync-db.js";
+const laneWorktreeHelpers = { laneSlug, laneWorktreeFor };
+
+// multi-harness（2026-12-19）：lane 缺省 harness 从配置 priority 派生（阶梯主力），
+// 不写死 doubao。FACET_HARNESS 显式覆盖仍最高。读不到配置 → 默认阶梯主力。
+function defaultHarness() {
+  try {
+    const cfgPath = process.env.FACET_HARNESS_CONFIG || path.join(process.env.FACET_HOME || os.homedir(), ".facet", "harness.json");
+    const cfg = JSON.parse(readFileSync(cfgPath, "utf8"));
+    if (Array.isArray(cfg?.priority) && cfg.priority.length) return primaryHarness({ priority: cfg.priority }) || "doubao";
+  } catch { /* no config → default ladder */ }
+  return primaryHarness(DEFAULT_LADDER) || "doubao";
+}
+
+const REPO = process.env.TIDE_DRIVE_REPO || process.cwd();
+const PLAN = process.env.TIDE_PULL_PLAN || path.join(os.homedir(), ".facet", "dispatch", "pull-plan.json");
+const CLAIMS = path.join(path.dirname(PLAN), "pull-claims");
+const DB = process.env.TIDE_DB || path.join(os.homedir(), ".facet", "tide.db");
+const SLOT_ID = process.env.TIDE_SLOT_ID || `slot-${process.pid}`;
+const MAX_LIVE = Number(process.env.TIDE_SESSION_MAX_LIVE || 24);
+const POLL_MS = Number(process.env.TIDE_PULL_POLL_MS || 5000);
+const CLAIM_TTL_MS = Number(process.env.TIDE_PULL_CLAIM_TTL_MS || 600_000);
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const sql = (q) => {
+  // PG 优先（2026-12-19 直连面迁移）：liveCount 读的是当期台账，不是冻结的 SQLite。
+  if (isPgBackend()) { try { return (syncSqlLines(q)[0] ?? "").trim(); } catch { return ""; } }
+  try { return execFileSync("sqlite3", ["-cmd", ".timeout 5000", DB, q], { encoding: "utf8", timeout: 20_000 }).trim(); } catch { return ""; }
+};
+const liveCount = () => Number(sql("SELECT COUNT(*) FROM session_budget WHERE closed_at IS NULL") || 0);
+
+function readPlan() {
+  try { return JSON.parse(readFileSync(PLAN, "utf8")).entries ?? []; } catch { return []; }
+}
+
+function claimedKeys() {
+  mkdirSync(CLAIMS, { recursive: true });
+  const now = Date.now();
+  const out = new Set();
+  for (const f of readdirSync(CLAIMS)) {
+    const p = path.join(CLAIMS, f);
+    try {
+      if (now - statSync(p).mtimeMs > CLAIM_TTL_MS) { unlinkSync(p); continue; } // 槽位崩溃回收
+      out.add(decodeURIComponent(f));
+    } catch { /* raced */ }
+  }
+  return out;
+}
+
+function inFlight(changeId) {
+  try {
+    const pids = execFileSync("pgrep", ["-f", `tide-run-backlog.mjs --changes ${changeId}`], { encoding: "utf8" }).trim();
+    return Boolean(pids);
+  } catch { return false; }
+}
+
+function tryClaim(key) {
+  mkdirSync(CLAIMS, { recursive: true });
+  const file = path.join(CLAIMS, encodeURIComponent(key));
+  try {
+    const fd = openSync(file, "wx"); // O_EXCL：两个槽位只有一个拿得到
+    writeFileSync(fd, JSON.stringify({ slot: SLOT_ID, at: Date.now(), pid: process.pid }));
+    closeSync(fd);
+    return true;
+  } catch { return false; }
+}
+
+function release(key) {
+  try { unlinkSync(path.join(CLAIMS, encodeURIComponent(key))); } catch { /* already gone */ }
+}
+
+// 快速失败冷却（2026-12-18 01:45 实证）：坏工作树会让 lane 在 0 秒退出，
+// 下一拍立即重领同一张卡——槽位 15s 一轮空烧，ready 卡永远排不进来
+// （budget-ledger-desync 连烧 40+ 分钟）。同一 key 在 COOLDOWN 内失败过就
+// 跳过并让出槽位；冷却后重试一次，仍未变好就等下一次。
+const FAIL_COOLDOWN_MS = Number(process.env.TIDE_SLOT_FAIL_COOLDOWN_MS || 600_000);
+const failures = new Map(); // key → last failedAt
+const cooling = (key) => Date.now() - (failures.get(key) ?? 0) < FAIL_COOLDOWN_MS;
+
+
+/** branch → worktree path, from git (same lookup drive uses; see its 2026-12-16 note). */
+function branchPathOf() {
+  const map = new Map();
+  try {
+    const porcelain = execFileSync("git", ["-C", REPO, "worktree", "list", "--porcelain"], { encoding: "utf8", timeout: 15_000 });
+    let wt = null;
+    for (const line of porcelain.split("\n")) {
+      if (line.startsWith("worktree ")) wt = line.slice("worktree ".length);
+      else if (line.startsWith("branch ") && wt) {
+        const br = line.slice("branch ".length).replace(/^refs\/heads\//, "");
+        if (br.startsWith("drive/") && !map.has(br)) map.set(br, wt);
+      }
+    }
+  } catch { /* fall back to name-derived paths */ }
+  return map;
+}
+
+/** 跑一条 lane 到退出。返回耗时（ms）。 */
+function runLane(entry) {
+  const t0 = Date.now();
+  // worktree 复用 drive 的命名/反查规则（2026-12-16 实测：自行拼名会漏掉
+  // 旧截短命名的工作树，--cwd not found、0s 空跑）。
+  const { laneWorktreeFor, laneSlug } = laneWorktreeHelpers;
+  // 卫星仓（satellite-repo-dispatch 2.1）：计划条目带 repo 时，树建在归属仓里。
+  // 此前这里硬编码 paas-tide，部署仓的 change 每拍都拿到一棵 change dir 不存在的
+  // 错树、退化成 legacy 占位三行（2026-12-18 logto-manifest-in-infra 连生 3 轮）。
+  // 缺 repo 字段的旧计划条目保持历史行为（repoBase=null → paas-tide 前缀不变）。
+  const repoBase = typeof entry.repo === "string" && entry.repo ? entry.repo : null;
+  const repoOfLane = repoBase ?? REPO;
+  let wt = null;
+  try {
+    wt = laneWorktreeFor({ changeId: entry.changeId, changeIds: [], exists: existsDir, branchPathOf: branchPathOf(), repoBase }).wt;
+  } catch { wt = null; }
+  // 坏树自愈（2026-12-18 03:30 实测：77 棵 drive 树 32 棵 git 元数据死亡——
+  // 目录还在但 rev-parse 失败，lane 起不了、秒退空烧槽位）。用前验 git；
+  // 坏了就把树挪去 /tmp 隔离（保留未提交产物），再用正规 worktree add 重建。
+  if (wt && existsDir(wt) && !gitHealthy(wt)) {
+    const quarantine = `/tmp/zombie-wt-${laneSlug(entry.changeId)}-${Date.now().toString(36)}`;
+    try { execFileSync("mv", [wt, quarantine], { stdio: "ignore", timeout: 30_000 }); } catch { try { execFileSync("rm", ["-rf", wt], { stdio: "ignore", timeout: 60_000 }); } catch { /* 下面重建会失败、按 REPO 兜底 */ } }
+    console.log(`[slot ${SLOT_ID}] ⚠ 树 ${wt} git 元数据已死——隔离到 ${quarantine}，重建`);
+    wt = null;
+  }
+  if (!wt || !existsDir(wt) || !gitHealthy(wt)) {
+    wt = path.join(os.homedir(), "finddata", `${repoBase ? path.basename(repoBase) : "paas-tide"}-drive-${laneSlug(entry.changeId)}-wt`);
+    try { execFileSync("git", ["-C", repoOfLane, "worktree", "prune"], { stdio: "ignore", timeout: 60_000 }); } catch { /* 非致命 */ }
+    // 分支已存在则直接挂，否则 -b 新建（三分支形态都实测过）
+    for (const args of [
+      ["-C", repoOfLane, "worktree", "add", wt, `drive/${laneSlug(entry.changeId)}`],
+      ["-C", repoOfLane, "worktree", "add", wt, "-b", `drive/${laneSlug(entry.changeId)}`],
+    ]) {
+      try { execFileSync("git", args, { stdio: "ignore", timeout: 60_000 }); break; } catch { /* 试下一种 */ }
+    }
+    try { execFileSync("ln", ["-sfn", path.join(REPO, "node_modules"), path.join(wt, "node_modules")], { stdio: "ignore" }); } catch { /* 非致命 */ }
+  }
+  // PULL 模式此前从不更新已存在的 worktree：树落后 origin/main 几百提交，
+  // lane 一直跑旧代码（旧测试写生产库、旧调度死循环永远修不掉）。每次起 lane
+  // 前把 origin/main 合进树。2026-12-20 #39：以前遇脏树直接跳过合并——正在
+  // 干活的 lane 天然带未提交改动，于是「跳过」= 绝大多数树永远不更新，旧测试
+  // 仍在写生产 PG（wv-rl-a4 夹具复活）。改为 stash -u 全部改动 → merge
+  // origin/main → pop 还原；pop 冲突时保留 stash 并以干净新码运行（不冒险跑旧码）。
+  // 2026-12-20 #41：merge 失败也不能「告警后照跑旧码」（fail-open）——
+  // blocked-conclusion-flows-back 旧树 21:29–21:32 又写了 17 张夹具卡。
+  // 现在 merge 冲突/失败时先把旧 HEAD 存到 tide-quarantine/<lane>-<ts> 分支、
+  // 本地改动留在 stash，再 `reset --hard origin/main` 以干净新码运行；
+  // stash 也失败时直接拒绝本轮 lane（fail-closed），绝不在旧树上启动测试。
+  let syncOk = false;
+  try {
+    try { execFileSync("git", ["-C", wt, "fetch", "origin", "main", "-q"], { stdio: "ignore", timeout: 30_000 }); } catch { /* 离线时用现有 origin/main */ }
+    // 2026-12-20 #41 补充：旧 worker/旧冲突留下的 MERGE_HEAD 会让 `git stash` 直接失败
+    // （"needs merge" / "could not write index"），fail-closed 后这些 change 永远启动不了。
+    // 起 lane 前先 abort 遗留未完成合并、清掉无持有者且 >60s 的陈旧 index.lock，再 stash。
+    try {
+      const gdir = execFileSync("git", ["-C", wt, "rev-parse", "--absolute-git-dir"], { encoding: "utf8", timeout: 10_000 }).trim();
+      let hasMergeHead = false;
+      try { statSync(path.join(gdir, "MERGE_HEAD")); hasMergeHead = true; } catch { /* no merge in progress */ }
+      if (hasMergeHead) {
+        try {
+          execFileSync("git", ["-C", wt, "merge", "--abort"], { stdio: "ignore", timeout: 60_000 });
+          console.log(`[slot ${SLOT_ID}] ⚠ 树 ${wt} 有遗留未完成合并——已 merge --abort 再同步`);
+        } catch {
+          try { execFileSync("git", ["-C", wt, "reset", "--merge"], { stdio: "ignore", timeout: 60_000 }); } catch { /* 后续 stash 失败则 fail-closed */ }
+        }
+      }
+      try {
+        const lock = path.join(gdir, "index.lock");
+        const st = statSync(lock);
+        if (Date.now() - st.mtimeMs > 60_000) {
+          let held = false;
+          try { held = execFileSync("lsof", ["-t", lock], { encoding: "utf8", timeout: 5_000 }).trim().length > 0; } catch { held = false; }
+          if (!held) {
+            try { unlinkSync(lock); console.log(`[slot ${SLOT_ID}] ⚠ 树 ${wt} 清理陈旧 index.lock（无持有者）`); } catch { /* ignore */ }
+          }
+        }
+      } catch { /* no lock */ }
+    } catch { /* best effort */ }
+    let dirty = "";
+    try { dirty = execFileSync("git", ["-C", wt, "status", "--porcelain"], { encoding: "utf8", timeout: 15_000 }).trim(); } catch { /* ignore */ }
+    let stashed = false;
+    if (dirty) {
+      try {
+        execFileSync("git", ["-C", wt, "stash", "push", "-u", "-q", "-m", `lane-autosync-${Date.now().toString(36)}`], { stdio: "ignore", timeout: 180_000 });
+        stashed = true;
+      } catch {
+        console.log(`[slot ${SLOT_ID}] ⚠ 树 ${wt} stash 失败——fail-closed，本轮拒绝在旧树启动 lane`);
+      }
+    }
+    if (!dirty || stashed) {
+      let onFreshMain = false;
+      try {
+        execFileSync("git", ["-C", wt, "merge", "origin/main", "--no-edit", "-q"], { stdio: "ignore", timeout: 180_000 });
+        onFreshMain = true;
+      } catch {
+        try { execFileSync("git", ["-C", wt, "merge", "--abort"], { stdio: "ignore", timeout: 30_000 }); } catch { /* not in merge */ }
+        const stamp = Date.now().toString(36);
+        const quarantine = `tide-quarantine/${laneSlug(entry.changeId)}-${stamp}`;
+        try {
+          execFileSync("git", ["-C", wt, "branch", "-f", quarantine, "HEAD"], { stdio: "ignore", timeout: 30_000 });
+        } catch { /* 备份失败也继续：stash 仍在 */ }
+        try {
+          execFileSync("git", ["-C", wt, "reset", "--hard", "origin/main"], { stdio: "ignore", timeout: 60_000 });
+          onFreshMain = true;
+          console.log(`[slot ${SLOT_ID}] ⚠ 树 ${wt} 合并 origin/main 失败——旧 HEAD 存到 ${quarantine}${stashed ? "（本地改动在 stash@{0}）" : ""}，已硬重置到 origin/main 后继续`);
+        } catch (e) {
+          console.log(`[slot ${SLOT_ID}] ⚠ 树 ${wt} 合并失败且无法重置到 origin/main——fail-closed，拒绝启动 lane: ${String(e?.message ?? e).slice(0, 120)}`);
+        }
+      }
+      if (onFreshMain) {
+        if (stashed) {
+          try {
+            execFileSync("git", ["-C", wt, "stash", "pop", "-q"], { stdio: "ignore", timeout: 60_000 });
+          } catch {
+            try { execFileSync("git", ["-C", wt, "reset", "--hard", "HEAD"], { stdio: "ignore", timeout: 30_000 }); } catch { /* 留冲突现场也会大声报 */ }
+            try { execFileSync("git", ["-C", wt, "clean", "-fd", "-q"], { stdio: "ignore", timeout: 30_000 }); } catch { /* 未跟踪文件也一并清掉，stash@{0} 有备份 */ }
+            console.log(`[slot ${SLOT_ID}] ⚠ 树 ${wt} 恢复本地改动冲突——改动留在 stash@{0}，本轮以干净 origin/main 运行`);
+          }
+        }
+        syncOk = true;
+      }
+    }
+  } catch (e) {
+    console.log(`[slot ${SLOT_ID}] ⚠ worktree sync failed: ${String(e?.message ?? e).slice(0, 140)}`);
+  }
+  if (!syncOk) {
+    // 2026-12-20 #41 硬化：遗留未完成合并/坏 index 让 merge --abort 和 stash 都失败时，
+    // 不做「永久拒绝」，也不在旧树跑——整棵树 mv 到 /tmp 隔离保留现场，旧 HEAD 存
+    // tide-quarantine 分支，再 worktree add -B 重建干净 origin/main 树继续 lane。
+    try {
+      const stamp = Date.now().toString(36);
+      const slug = laneSlug(entry.changeId);
+      let oldHead = null;
+      try { oldHead = execFileSync("git", ["-C", wt, "rev-parse", "HEAD"], { encoding: "utf8", timeout: 10_000 }).trim(); } catch { /* ignore */ }
+      if (oldHead) {
+        try { execFileSync("git", ["-C", repoOfLane, "branch", "-f", `tide-quarantine/${slug}-${stamp}`, oldHead], { stdio: "ignore", timeout: 30_000 }); } catch { /* ignore */ }
+      }
+      const qdir = `/tmp/zombie-wt-${slug}-${stamp}-${process.pid.toString(36)}`;
+      try { execFileSync("mv", [wt, qdir], { stdio: "ignore", timeout: 30_000 }); } catch { /* 挪不动则重建可能失败，下面 fail-closed */ }
+      try { execFileSync("git", ["-C", repoOfLane, "worktree", "prune"], { stdio: "ignore", timeout: 60_000 }); } catch { /* ignore */ }
+      let rebuilt = false;
+      for (const args of [
+        ["-C", repoOfLane, "worktree", "add", wt, "-B", `drive/${slug}`, "origin/main"],
+        ["-C", repoOfLane, "worktree", "add", wt, "-b", `drive/${slug}`, "origin/main"],
+        ["-C", repoOfLane, "worktree", "add", "--detach", wt, "origin/main"],
+      ]) {
+        try { execFileSync("git", args, { stdio: "ignore", timeout: 120_000 }); rebuilt = true; break; } catch { /* 试下一种 */ }
+      }
+      if (rebuilt) {
+        try { execFileSync("ln", ["-sfn", path.join(repoOfLane, "node_modules"), path.join(wt, "node_modules")], { stdio: "ignore" }); } catch { /* ignore */ }
+        syncOk = true;
+        console.log(`[slot ${SLOT_ID}] ⚠ 树 ${wt} 同步失败（未完成合并/坏 index）——整树隔离到 ${qdir}（旧 HEAD 存 ${oldHead ? `tide-quarantine/${slug}-${stamp}` : "?"}），已重建干净 origin/main 树`);
+      }
+    } catch (e) {
+      console.log(`[slot ${SLOT_ID}] ⚠ 树 ${wt} 隔离重建失败: ${String(e?.message ?? e).slice(0, 120)}`);
+    }
+  }
+  if (!syncOk) return 1; // fail-closed：不在未同步/旧代码树上起 lane
+  const args = [path.join(REPO, "scripts", "tide-run-backlog.mjs"), "--changes", entry.changeId];
+  // rework 用普通 lane 重跑（force-redo 列表带上）；steward 是唯一需要 --role 的轮。
+  if (entry.mode === "steward") args.push("--role", "steward");
+  for (const tid of entry.redo ?? []) args.push("--force-redo", tid);
+  args.push("--harness", process.env.FACET_HARNESS || defaultHarness(),
+    "--fleet", `pull-${entry.mode}-${laneWorktreeHelpers.laneSlug(entry.changeId)}-${Date.now().toString(36).slice(-5)}`,
+    "--repo", wt, "--cwd", wt, "--allow-in-flight");
+  return new Promise((resolve) => {
+    const child = spawn("node", args, { cwd: existsDir(wt) ? wt : REPO, stdio: ["ignore", "inherit", "inherit"], env: process.env });
+    child.on("exit", () => resolve(Date.now() - t0));
+    child.on("error", () => resolve(Date.now() - t0));
+  });
+}
+
+function existsDir(p) { try { return statSync(p).isDirectory(); } catch { return false; } }
+
+/** 树目录还在、但 git 元数据死了（.git 文件指向不存在的 gitdir / worktree 被 prune）的判据。 */
+function gitHealthy(p) {
+  try { execFileSync("git", ["-C", p, "rev-parse", "--short", "HEAD"], { stdio: "ignore", timeout: 15_000 }); return true; } catch { return false; }
+}
+
+async function main() {
+  console.log(`[slot ${SLOT_ID}] pull worker up — plan=${PLAN} maxLive=${MAX_LIVE} poll=${POLL_MS}ms`);
+  for (;;) {
+    if (liveCount() >= MAX_LIVE) { await sleep(POLL_MS); continue; }
+    const entries = readPlan();
+    if (entries.length === 0) { await sleep(POLL_MS); continue; }
+    const claimed = claimedKeys();
+    // 先选后领：claimableEntry 只读，真正的原子性在 tryClaim（O_EXCL）
+    for (;;) {
+      const pick = claimableEntry(entries, { isClaimed: (k) => claimed.has(k) || cooling(k), isInFlight: (c) => inFlight(c) });
+      if (!pick) break;
+      const key = planKey(pick);
+      if (!tryClaim(key)) { claimed.add(key); continue; }
+      console.log(`[slot ${SLOT_ID}] 领到 ${key}（priority=${pick.priority ?? 0}）`);
+      try {
+        const ms = await runLane(pick);
+        if (ms < 30_000) {
+          // 30 秒内退出=未干成活（真回合 5-40min）。记冷却，避免空烧槽位。
+          failures.set(key, Date.now());
+          console.log(`[slot ${SLOT_ID}] ⚠ ${key} ${Math.round(ms / 1000)}s 快速退出——冷却 ${FAIL_COOLDOWN_MS / 60000}min 后再试`);
+        } else {
+          failures.delete(key);
+          console.log(`[slot ${SLOT_ID}] ${key} 跑完 ${Math.round(ms / 1000)}s — 回来领下一条`);
+        }
+      } finally {
+        release(key);
+      }
+      break; // 一轮只领一条：跑完回到顶部重新看 live/计划
+    }
+    await sleep(POLL_MS);
+  }
+}
+
+main().catch((e) => { console.error(`[slot ${SLOT_ID}] fatal: ${e?.message ?? e}`); process.exit(1); });

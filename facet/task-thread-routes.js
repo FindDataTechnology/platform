@@ -1,0 +1,269 @@
+// ── Task thread routes (openspec: facet-task-conversations 2.1) ─────────────
+//
+//   GET  /api/tide/tasks/:id/thread?after=<cursor>&limit=<n>  — messages + state
+//   POST /api/tide/tasks/:id/thread        {text, clientMsgId?, reply?}
+//   POST /api/tide/tasks/:id/thread/claim  {ref?}     — human take-over
+//   POST /api/tide/tasks/:id/thread/release           — hand back to ai
+//   POST /api/tide/tasks/:id/thread/read   {cursor}   — advance read cursor
+//
+// POSTURE follows the sibling tide faces exactly (tide-task-routes.js): reads
+// mount in both postures (anonymous → 401); writes answer 403
+// `write_face_hosted` unless posture.localMode === true. Sending a message can
+// spawn an agent turn (spends money, touches a worktree) — a hosted deployment
+// must refuse it by NAME, never pretend.
+//
+// The thread store lives in facet's own sqlite, NEVER in the tide ledger (see
+// task-threads.js header). Message replies run in the background: the POST
+// answers 202 with the human row and `reply.state:"running"`; the AI/system
+// row lands when the turn settles. One in-flight turn per task (409
+// turn_in_flight) — two prompts against one ACP session corrupt its transcript.
+
+import path from "node:path";
+import { createThreadStore, MAX_MESSAGE_CHARS } from "./task-threads.js";
+
+export const THREAD_ROUTE = "/api/tide/tasks/:id/thread";
+export const THREAD_CLAIM_ROUTE = "/api/tide/tasks/:id/thread/claim";
+export const THREAD_RELEASE_ROUTE = "/api/tide/tasks/:id/thread/release";
+export const THREAD_READ_ROUTE = "/api/tide/tasks/:id/thread/read";
+/** The inbox: every thread with messages, last row + unread count. */
+export const THREADS_INBOX_ROUTE = "/api/tide/threads";
+
+export function registerTaskThreadRoutes(app, {
+  resolveUser,
+  posture = null,
+  adminGroups = [],
+  dbFile = null,
+  dataRoot = null,
+  // Seams (tests inject; production gets the real store + real turn runner).
+  openStore = null,
+  runTurn = null,
+  // Hosted fallback (task-conversation-surface 2.1): injected by index.js via
+  // createHostedTurn; forwarded through to runThreadTurn so a missing worker
+  // runCwd (pod ≠ dispatch machine) runs an in-process turn instead.
+  runHostedTurn = null,
+  turnGate = null,
+  getTask = null,
+  listEvents = null,
+  log = console,
+} = {}) {
+  if (typeof resolveUser !== "function") throw new TypeError("registerTaskThreadRoutes requires resolveUser(req)");
+  const file = path.join(String(dataRoot ?? path.dirname(dbFile ?? ".")), "threads.db");
+  const store = openStore ? openStore({ file }) : createThreadStore({ file });
+  const gate = turnGate ?? defaultGate();
+  const run = runTurn ?? defaultRunTurn();
+
+  const corsRead = (res) => {
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers", "content-type, authorization, x-facet-token, x-facet-user");
+    res.setHeader("Access-Control-Allow-Credentials", "false");
+  };
+  const fail = (res, status, code, reason) => res.status(status).json({ ok: false, code, error: { reason } });
+  // Who may WRITE a thread: the local operator, or a deployment ADMIN. The
+  // wave-dispatch wall (local-only) exists because dispatching bends the whole
+  // board; a thread turn is the same lane as the hosted /api/session endpoint
+  // (any signed-in user runs agent turns there), just scoped to a card — so
+  // admins are the right floor: strictly narrower than /api/session, and the
+  // production operator (ADMIN_GROUPS=platform) can actually converse.
+  const mayWrite = (user) => {
+    if (posture?.localMode === true) return true;
+    const groups = Array.isArray(user?.groups) ? user.groups : [];
+    return (adminGroups ?? []).some((g) => groups.includes(g));
+  };
+  const writeWall = (res) =>
+    fail(res, 403, "write_face_hosted", "托管部署：线程写动作只对管理员开放（本机回环无登录时也开放）");
+
+  const auth = (req, res) => {
+    const user = resolveUser(req);
+    if (!user) {
+      res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" });
+      return null;
+    }
+    return user;
+  };
+
+  app.options(THREAD_ROUTE, (_req, res) => { corsRead(res); res.sendStatus(204); });
+
+  // ── inbox: which conversations changed ────────────────────────────────────
+  app.get(THREADS_INBOX_ROUTE, (req, res) => {
+    corsRead(res);
+    if (!auth(req, res)) return;
+    const limit = Number(req.query?.limit ?? 200) || 200;
+    const inbox = store.listThreads({ limit });
+    res.json({ ...inbox, sampledAt: Date.now() });
+  });
+
+  // ── read: messages window + thread state ──────────────────────────────────
+  app.get(THREAD_ROUTE, (req, res) => {
+    corsRead(res);
+    if (!auth(req, res)) return;
+    const taskId = String(req.params?.id ?? "").trim();
+    if (!taskId) return fail(res, 400, "taskId_required", "需要 taskId");
+    const after = Number(req.query?.after ?? 0) || 0;
+    const limit = Number(req.query?.limit ?? 200) || 200;
+    const page = store.listMessages(taskId, { after, limit });
+    if (!page.ok) return fail(res, 400, page.code, page.code);
+    res.json({
+      ok: true,
+      taskId,
+      state: store.readState(taskId),
+      messages: page.messages,
+      turnRunning: gate.isRunning(taskId),
+      sampledAt: Date.now(),
+    });
+  });
+
+  // ── write: post a message (optionally trigger an AI turn) ─────────────────
+  app.post(THREAD_ROUTE, (req, res) => {
+    const user0 = auth(req, res);
+    if (!user0) return;
+    if (!mayWrite(user0)) return writeWall(res);
+    const taskId = String(req.params?.id ?? "").trim();
+    if (!taskId) return fail(res, 400, "taskId_required", "需要 taskId");
+    const text = String(req.body?.text ?? "");
+    if (!text.trim()) return fail(res, 400, "text_required", "消息不能为空");
+    if (text.length > MAX_MESSAGE_CHARS) return fail(res, 400, "text_too_long", `text 超过 ${MAX_MESSAGE_CHARS} 字符`);
+    const wantReply = req.body?.reply !== false;
+    if (wantReply && gate.isRunning(taskId)) {
+      return fail(res, 409, "turn_in_flight", "该任务已有一个 AI 回合在跑，等它结束再发");
+    }
+    const user = resolveUser(req);
+    const who = user?.email ?? "local";
+    const appended = store.appendMessage({
+      taskId,
+      kind: "human",
+      author: who,
+      body: text,
+      clientMsgId: req.body?.clientMsgId ?? null,
+    });
+    if (!appended.ok) return fail(res, 400, appended.code, appended.code);
+    // Speaking is the implicit take-over (zhiyu room semantics): a human who
+    // talks in an ai-owned thread now owns it until they release.
+    const state = store.readState(taskId);
+    if (state.ownerKind !== "human") store.setOwner(taskId, { ownerKind: "human", ownerRef: who });
+
+    if (!wantReply) {
+      res.status(202).json({ ok: true, message: appended.message, duplicate: appended.duplicate, reply: { state: "none" } });
+      return;
+    }
+    if (appended.duplicate) {
+      // A replay is the same message: the turn already ran (or is running).
+      res.status(202).json({ ok: true, message: appended.message, duplicate: true, reply: { state: gate.isRunning(taskId) ? "running" : "already_answered" } });
+      return;
+    }
+    if (!gate.tryStart(taskId)) {
+      // Lost a race with another request — the message stays, the turn refuses.
+      res.status(202).json({ ok: true, message: appended.message, reply: { state: "refused", code: "turn_in_flight" } });
+      return;
+    }
+    // Fire and forget: the HTTP answer must not wait for a 180s turn.
+    void Promise.resolve()
+      .then(async () => {
+        const task = typeof getTask === "function" ? await getTask(taskId) : null;
+        const events = typeof listEvents === "function" ? await listEvents(taskId) : [];
+        const r = await run({ task, events, text, runHostedTurn });
+        if (r.ok && String(r.text ?? "").trim()) {
+          store.appendMessage({ taskId, kind: "ai", author: r.meta?.harness ?? "ai", body: r.text, meta: r.meta ?? null });
+        } else if (r.ok) {
+          // A settled turn with no text still happened — say so instead of
+          // dropping it (an empty body would be refused by the store).
+          store.appendMessage({
+            taskId,
+            kind: "system",
+            author: "tide",
+            body: "回合结束但未产出文本",
+            meta: { code: "empty_reply", ...(r.meta ?? {}) },
+          });
+        } else {
+          store.appendMessage({
+            taskId,
+            kind: "system",
+            author: "tide",
+            body: r.reason ?? r.code,
+            meta: { code: r.code, durationMs: r.durationMs ?? null },
+          });
+        }
+      })
+      .catch((err) => {
+        log?.error?.(`[task-thread] turn crashed: ${err?.message ?? err}`);
+        store.appendMessage({
+          taskId,
+          kind: "system",
+          author: "tide",
+          body: String(err?.message ?? err).slice(0, 500),
+          meta: { code: "turn_crashed" },
+        });
+      })
+      .finally(() => gate.finish(taskId));
+    res.status(202).json({ ok: true, message: appended.message, reply: { state: "running" } });
+  });
+
+  // ── ownership ─────────────────────────────────────────────────────────────
+  app.post(THREAD_CLAIM_ROUTE, (req, res) => {
+    const user0 = auth(req, res);
+    if (!user0) return;
+    if (!mayWrite(user0)) return writeWall(res);
+    const taskId = String(req.params?.id ?? "").trim();
+    if (!taskId) return fail(res, 400, "taskId_required", "需要 taskId");
+    const r = store.setOwner(taskId, { ownerKind: "human", ownerRef: req.body?.ref ?? resolveUser(req)?.email ?? "local" });
+    if (!r.ok) return fail(res, 400, r.code, r.code);
+    res.json({ ok: true, state: r.state });
+  });
+
+  app.post(THREAD_RELEASE_ROUTE, (req, res) => {
+    const user0 = auth(req, res);
+    if (!user0) return;
+    if (!mayWrite(user0)) return writeWall(res);
+    const taskId = String(req.params?.id ?? "").trim();
+    if (!taskId) return fail(res, 400, "taskId_required", "需要 taskId");
+    const r = store.setOwner(taskId, { ownerKind: "ai" });
+    if (!r.ok) return fail(res, 400, r.code, r.code);
+    res.json({ ok: true, state: r.state });
+  });
+
+  app.post(THREAD_READ_ROUTE, (req, res) => {
+    const user0 = auth(req, res);
+    if (!user0) return;
+    if (!mayWrite(user0)) return writeWall(res);
+    const taskId = String(req.params?.id ?? "").trim();
+    if (!taskId) return fail(res, 400, "taskId_required", "需要 taskId");
+    const cursor = Number(req.body?.cursor ?? 0);
+    if (!Number.isFinite(cursor) || cursor < 0) return fail(res, 400, "cursor_invalid", "cursor 必须是非负数");
+    const r = store.advanceRead(taskId, cursor);
+    if (!r.ok) return fail(res, 400, r.code, r.code);
+    res.json({ ok: true, state: r.state });
+  });
+
+  return {
+    mounted: true,
+    store,
+    routes: [THREAD_ROUTE, THREADS_INBOX_ROUTE, THREAD_CLAIM_ROUTE, THREAD_RELEASE_ROUTE, THREAD_READ_ROUTE],
+  };
+}
+
+// Lazy singletons so tests inject deterministic seams without loading the
+// real ledger/harness machinery at import time.
+function defaultGate() {
+  const running = new Set();
+  return {
+    tryStart(taskId) {
+      const id = String(taskId ?? "").trim();
+      if (!id || running.has(id)) return false;
+      running.add(id);
+      return true;
+    },
+    finish(taskId) {
+      running.delete(String(taskId ?? "").trim());
+    },
+    isRunning(taskId) {
+      return running.has(String(taskId ?? "").trim());
+    },
+  };
+}
+
+function defaultRunTurn() {
+  return async (args) => {
+    const { runThreadTurn } = await import("./task-thread-replier.js");
+    return runThreadTurn(args);
+  };
+}

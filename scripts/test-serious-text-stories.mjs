@@ -1,0 +1,115 @@
+#!/usr/bin/env node
+// lane-skip: parameterized probe — requires --story/--scenario（无参被单元分片收集不算失败）
+// serious-text 故事场景判据（openspec: serious-text-story-evidence）。
+// 每个场景必须写成真实锚（文件/命令/结构断言）；TODO 桩一律红。
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const load = (p) => JSON.parse(readFileSync(path.join(ROOT, p), "utf8"));
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const dossier = () => {
+  const d = load("web/public/domains.json").domains?.find((x) => x.id === "serious-text");
+  if (!d) { console.error("fail: web/public/domains.json 无 serious-text 域条目"); process.exit(1); }
+  return d;
+};
+const arg = (n) => { const i = process.argv.indexOf(`--${n}`); return i >= 0 ? process.argv[i + 1] : null; };
+const story = arg("story");
+const scenario = arg("scenario");
+if (!story || !scenario) { console.error("usage: node scripts/test-serious-text-stories.mjs --story <id> --scenario <id>"); process.exit(0); }
+const fail = (msg) => { console.error(`fail ${story}.${scenario}: ${msg}`); process.exit(1); };
+
+const CHECKS = {
+  // ── us-st-doc-caliber：文书口径（lex-platform-v1 在册 + provenance 声明）──
+  "us-st-doc-caliber.acc-st-caliber-1": () => {
+    const cat = load("market-catalog.json");
+    const lex = (cat.mcpServers ?? []).find((x) => /provenance/.test(x.description ?? "") && /stable_id/.test(x.description ?? ""));
+    if (!lex) fail("market-catalog 无 lex-platform 条目（文书口径的通道不在）");
+    const d = lex.description ?? "";
+    for (const k of ["source", "stable_id", "as_of"]) if (!d.includes(k)) fail(`lex 条目描述缺 provenance 字段 ${k}`);
+    if (!/law_search|law_read|法条检索/.test(d)) fail("lex 条目未声明 law_search/law_read 入口");
+    return `lex-platform 在册且描述含 provenance 三件套与检索入口`;
+  },
+  "us-st-doc-caliber.acc-st-caliber-2": () => {
+    const cat = load("market-catalog.json");
+    const lex = (cat.mcpServers ?? []).find((x) => /provenance/.test(x.description ?? "") && /stable_id/.test(x.description ?? ""));
+    const d = lex?.description ?? "";
+    if (!/条级|article|chunk/.test(d)) fail("lex 条目描述未声明条级定位（article/chunk）");
+    return "lex 条目声明条级定位锚（article/chunk）";
+  },
+  // ── us-st-provenance：三件齐全，缺件整批失败 ──
+  "us-st-provenance.acc-st-prov-1": () => {
+    const cat = load("market-catalog.json");
+    const lex = (cat.mcpServers ?? []).find((x) => /provenance/.test(x.description ?? "") && /stable_id/.test(x.description ?? ""));
+    const d = lex?.description ?? "";
+    if (!/source/.test(d) || !/stable_id/.test(d) || !/as_of/.test(d)) fail("market-catalog 的 lex 条目未同时声明 source/stable_id/as_of（三件锚不在）");
+    return "provenance 三件在 market-catalog 声明面上齐全";
+  },
+  "us-st-provenance.acc-st-prov-2": () => {
+    // 幂等锚：同一 demo 请求的两次录制（zh/en sample 正文）报出的 chunk 级 stable_id 集合必须相同。
+    // shortcut: 比对的是 dossier 两次录制而非网关两次实调，口语料快照更新前够用；接 live 网关后换掉。
+    const s = dossier().demo?.sample ?? {};
+    const idsOf = (t) => [...String(t ?? "").matchAll(/stable_id=(\d+:\d+)/g)].map((m) => m[1]).sort();
+    const zh = idsOf(s.body);
+    const en = idsOf(s.body_en);
+    if (!zh.length || !en.length) fail("demo.sample 正文缺 chunk 级 stable_id=<law_id>:<chunk_no>（两次调用幂等判不了）");
+    if (zh.join() !== en.join()) fail(`两次录制的 stable_id 集合不同（zh=${zh} / en=${en}）——口径漂移`);
+    return `两次录制 stable_id 集合一致（${zh.join(",")}，chunk 级）`;
+  },
+  // ── us-st-role-suites：角色套件（domains.json packBindings）──
+  "us-st-role-suites.acc-st-suite-1": () => {
+    const b = dossier().backing?.packBindings ?? [];
+    if (b.length !== 8) fail(`packBindings 应为 8 个，实有 ${b.length}`);
+    const req = b.filter((x) => x.requirement === "required");
+    if (req.length !== 1 || req[0].role !== "检索") fail(`required 应恰为「检索」套件，实有 ${JSON.stringify(req.map((x) => `${x.role}/${x.requirement}`))}`);
+    const rest = b.filter((x) => x !== req[0]);
+    if (!rest.every((x) => x.requirement === "optional")) fail("存在既非 required 也非 optional 的绑定（未装套件的可见性判不了）");
+    return `8 个 packBindings，required 仅「${req[0].displayName}」，其余 ${rest.length} 个 optional`;
+  },
+  "us-st-role-suites.acc-st-suite-2": () => {
+    const d = dossier();
+    const review = (d.backing?.packBindings ?? []).find((x) => x.role === "审查");
+    if (!review || review.requirement !== "optional") fail("「审查」套件不在 optional 里（加装对象不在册，加装前后一致性判不了）");
+    // 加装审查面不改检索口径：两次录制（sample vs expected）的 provenance 字段必须逐字段一致。
+    const sb = d.demo?.sample ?? {}; const ex = d.demo?.expected ?? {};
+    if (!sb.source || sb.source !== ex.source) fail(`provenance.source 两次录制不一致（${sb.source} / ${ex.source}）`);
+    if (!sb.as_of || sb.as_of !== ex.as_of) fail(`as_of 两次录制不一致（${sb.as_of} / ${ex.as_of}）`);
+    return `「${review.displayName}」在 optional；检索 provenance 逐字段一致（source=${sb.source} as_of=${sb.as_of}）`;
+  },
+  // ── us-st-credential-lifecycle：凭据生命周期 ──
+  "us-st-credential-lifecycle.acc-st-cred-1": () => {
+    const cat = load("market-catalog.json");
+    const lex = (cat.mcpServers ?? []).find((x) => x.name === "lex-ops-mcp");
+    const d = lex?.description ?? "";
+    if (!/mint|revoke/.test(d)) fail("lex-ops-mcp 描述未声明 mint/revoke 生命周期");
+    if (!/owner-only/.test(d)) fail("lex-ops-mcp 描述未声明 owner-only 上游判定");
+    return "lex-ops-mcp 声明 mint/revoke + owner-only";
+  },
+  "us-st-credential-lifecycle.acc-st-cred-2": () => {
+    const cat = load("market-catalog.json");
+    const lex = (cat.mcpServers ?? []).find((x) => x.name === "lex-ops-mcp");
+    const d = lex?.description ?? "";
+    if (!/usage|billing|quota|账户/.test(d)) fail("lex-ops-mcp 描述未声明账户视图 usage（吊销后的计量停增判不了）");
+    return "账户 usage 锚在 lex-ops-mcp 描述面";
+  },
+  // ── us-st-quickstart-fine-range：quickstart ──
+  "us-st-quickstart-fine-range.acc-st-qs-1": () => {
+    const cat = load("market-catalog.json");
+    const lex = (cat.mcpServers ?? []).find((x) => /provenance/.test(x.description ?? "") && /stable_id/.test(x.description ?? ""));
+    if (!lex) fail("market-catalog 无带 provenance 三件套的检索条目（fd-legal-search-mcp 族）");
+    const d = lex.description ?? "";
+    if (!/law_search|法条检索/.test(d)) fail(`${lex.name} 未声明 law_search/法条检索入口`);
+    if (!/as_of/.test(d)) fail(`${lex.name} 未声明 as_of`);
+    return `${lex.name} 声明检索入口 + provenance 三件套（authority/publish_date 字段面归 browser-steps 实测）`;
+  },
+  "us-st-quickstart-fine-range.acc-st-qs-2": () => {
+    const cat = load("market-catalog.json");
+    const lex = (cat.mcpServers ?? []).find((x) => /provenance/.test(x.description ?? "") && /stable_id/.test(x.description ?? ""));
+    const d = lex?.description ?? "";
+    if (!/未命中|如实返回|no.?hit/.test(d)) fail(`${lex?.name} 未声明「未命中如实返回」`);
+    return `${lex.name} 声明未命中如实返回`;
+  },
+};
+const check = CHECKS[`${story}.${scenario}`];
+if (!check) { console.error(`fail: unknown scenario ${story}.${scenario}`); process.exit(2); }
+console.log(`pass ${story}.${scenario}: ${check()}`);

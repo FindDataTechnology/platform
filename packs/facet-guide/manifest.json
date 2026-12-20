@@ -1,0 +1,51 @@
+{
+  "id": "facet-guide",
+  "name": "谦面使用指南",
+  "version": "1.2.0",
+  "description": "在任何 AI harness（Claude Code / Codex / Cursor / Qwen / opencode…）里使用谦面 facet：装市场功能集、铸造调用键连 MCP、跑本地会话、按名选 harness。新装机先跑 facet doctor 体检；装完即得可 /调用的动词技能，不必打开 web 控制台。",
+  "tags": [
+    "谦面",
+    "facet",
+    "使用指南",
+    "guide"
+  ],
+  "visibility": "public",
+  "skills": [
+    {
+      "name": "facet-install",
+      "description": "装一个谦面市场功能集（pack）到当前 harness：技能 + persona + MCP 引用落进 harness 的技能目录。当用户说装功能集/套件/pack、facet install、install a facet pack 时使用。"
+    },
+    {
+      "name": "facet-connect",
+      "description": "铸造 wgk- 调用键并连接谦面 MCP，让本会话能真调 facet 的工具面。当用户说要连谦面 MCP、铸调用键、facet connect、用 facet 的工具时使用。"
+    },
+    {
+      "name": "facet-chat",
+      "description": "在本机跑一轮谦面会话（内建 dsh 或外部 ACP agent，可带 pack 的 persona+技能+MCP，BYOK 不触达平台）。当用户说用 facet 跑一轮、facet chat、本地会话、带 pack 聊时使用。"
+    },
+    {
+      "name": "facet-harness",
+      "description": "配置 facet 用哪个 AI harness：全局默认 / 按 pack / 按 agent 三层。当用户说配 harness、默认用豆包/qwen、按 agent 指定 harness、facet harness 时使用。"
+    }
+  ],
+  "i18n": {
+    "en": {
+      "name": "Facet user guide",
+      "description": "Use 谦面 facet in any AI harness (Claude Code / Codex / Cursor / Qwen / opencode…): install market packs, connect the MCP tool face, run local chats (builtin dsh or external ACP agents), and pick per-pack/agent harnesses.",
+      "skills": {
+        "facet-install": {
+          "description": "Install a facet market pack (skills, persona, MCP refs) into the current harness; inspect installed packs and their on-disk landing."
+        },
+        "facet-connect": {
+          "description": "Mint a wgk- call key and connect the facet MCP so this session can really call facet tools."
+        },
+        "facet-chat": {
+          "description": "Run one facet session locally (builtin dsh or an external ACP agent, pack persona+skills+MCP optional), BYOK without touching the platform."
+        },
+        "facet-harness": {
+          "description": "Configure which AI harness facet uses: global default / per pack / per agent, plus ACP preference plane (models, priority, limits, subagents)."
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,73 @@
+# facet-components publish — npm OIDC trusted publishing (facet-components 12.1).
+#
+# Same shape as facet-cli-publish.yml: no long-lived npm token, publishing only
+# from a tag, provenance when the repository is public. The package must exist on
+# npm once (bootstrap from a maintainer machine) and its npmjs.com settings must
+# register this workflow as a Trusted Publisher before a tag can publish.
+name: facet-components-publish
+
+on:
+  push:
+    branches: [main]
+    tags: ["facet-components-v*"]
+    paths:
+      - "packages/facet-components/**"
+      - ".github/workflows/facet-components-publish.yml"
+  pull_request:
+    paths:
+      - "packages/facet-components/**"
+      - ".github/workflows/facet-components-publish.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/facet-components
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: packages/facet-components/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - name: Types, tests, build, contracts
+        run: npm run ci
+
+  publish:
+    # Tags only; a pull request runs the gates above but never publishes.
+    if: startsWith(github.ref, 'refs/tags/facet-components-v')
+    needs: verify
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/facet-components
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: "https://registry.npmjs.org"
+          cache: npm
+          cache-dependency-path: packages/facet-components/package-lock.json
+      # Trusted publishing needs npm >= 11.5.1 for the OIDC exchange.
+      - name: Ensure npm supports trusted publishing
+        run: npm install -g npm@^11
+      - run: npm ci --no-audit --no-fund
+      # Refuse a tag that does not match package.json — the most common cause of
+      # a published version that differs from its changelog.
+      - name: Tag matches package version
+        run: |
+          TAG="${GITHUB_REF#refs/tags/facet-components-v}"
+          PKG="$(node -p "require('./package.json').version")"
+          test "$TAG" = "$PKG" || { echo "tag $TAG != package $PKG"; exit 1; }
+      - name: Publish @finddatatechnology/facet-components
+        env:
+          PUBLISH_FLAGS: ${{ github.event.repository.visibility == 'public' && '--provenance' || '' }}
+        run: npm publish --access public ${{ env.PUBLISH_FLAGS }}

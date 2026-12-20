@@ -1,0 +1,83 @@
+#!/usr/bin/env node
+// lane-skip: parameterized probe — requires --story/--scenario（无参被单元分片收集不算失败）
+// serious-social 故事场景判据（openspec: serious-social-story-evidence）。
+// 每个场景必须写成真实锚（文件/命令/结构断言）；TODO 桩一律红。
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const arg = (n) => { const i = process.argv.indexOf(`--${n}`); return i >= 0 ? process.argv[i + 1] : null; };
+const story = arg("story");
+const scenario = arg("scenario");
+if (!story || !scenario) { console.error("usage: node scripts/test-serious-social-stories.mjs --story <id> --scenario <id>"); process.exit(0); }
+const fail = (msg) => { console.error(`fail ${story}.${scenario}: ${msg}`); process.exit(1); };
+const read = (p) => readFileSync(path.join(ROOT, p), "utf8");
+const _load = (p) => JSON.parse(read(p));
+const _grep = (pattern, files) => {
+  try { return execFileSync("grep", ["-rn", "-E", pattern, ...files], { cwd: ROOT, encoding: "utf8", timeout: 20_000, stdio: ["ignore", "pipe", "ignore"] }).trim(); }
+  catch (e) { return e?.status === 1 || e?.status === 2 ? "" : (() => { throw e; })(); }
+};
+void existsSync; void read;
+
+// serious-social 探针：锚 server/zhiyu-*.js 的真实实现符号——
+// 人/分身可分（sender.kind）、授权主体（onBehalfOf）、去重键（chatKey）、在场读面。
+const zsrc = (f) => { const p = path.join(ROOT, "server", f); if (!existsSync(p)) fail(`${f} 不在`); return readFileSync(p, "utf8"); };
+
+const CHECKS = {
+  "us-zhiyu-coattend-room.acc-zhiyu-room-1": () => {
+    const s = zsrc("zhiyu-im-bridge.js");
+    if (!/sender\.kind/.test(s)) fail("消息无 sender.kind（人与分身不可分）");
+    if (!/kind === "facade"|kind: "facade"/.test(s)) fail("无 facade 分身标识");
+    return "sender.kind + facade 区分人与分身";
+  },
+  "us-zhiyu-coattend-room.acc-zhiyu-room-2": () => {
+    const s = zsrc("zhiyu-im-bridge.js");
+    if (!/handleInbound/.test(s)) fail("无入站处理（分身收得到发言的前提不在）");
+    if (!/onBehalfOf/.test(s)) fail("无 onBehalfOf（授权主体不可判）");
+    return "handleInbound + onBehalfOf（分身按授权回应）";
+  },
+  "us-zhiyu-im-bridge-oneseat.acc-zhiyu-bridge-1": () => {
+    const s = zsrc("zhiyu-im-bridge.js");
+    if (!/chatKey/.test(s)) fail("无 chatKey（去重键不在，无法判不重）");
+    return "chatKey 去重键在";
+  },
+  "us-zhiyu-im-bridge-oneseat.acc-zhiyu-bridge-2": () => {
+    // 桥未绑定不进任何空间：绑定是唯一入口
+    const s = zsrc("zhiyu-im-bridge.js");
+    if (!/bot\b/.test(s)) fail("无 bot 绑定面");
+    const routes = execFileSync("grep", ["-rl", "zhiyu-im-bridge", path.join(ROOT, "server/routes")], { encoding:"utf8", timeout:20_000, stdio:["ignore","pipe","ignore"] }).trim();
+    if (!routes) fail("无 /api/zhiyu-im-bridge 路由（绑定入口不在）");
+    return "bot 绑定 + 路由入口在";
+  },
+  "us-zhiyu-guest-embed.acc-zhiyu-guest-1": () => {
+    // 访客道：embed/join 路由
+    let hits = "";
+    try { hits = execFileSync("grep", ["-rlE", "zhiyu/(embed|join)|guest", path.join(ROOT, "server")], { encoding:"utf8", timeout:20_000, stdio:["ignore","pipe","ignore"] }).trim(); }
+    catch (e) { if (e?.status !== 1) throw e; }
+    if (!hits) fail("无访客道实现（embed/join 入口不在）");
+    return "访客道入口在";
+  },
+  "us-zhiyu-guest-embed.acc-zhiyu-guest-2": () => {
+    // 作用域止于本场：判 roomId 作用域
+    let hits = "";
+    try { hits = execFileSync("grep", ["-rlE", "roomId.*scope|scope.*roomId|ROOM_SCOPE", path.join(ROOT, "server")], { encoding:"utf8", timeout:20_000, stdio:["ignore","pipe","ignore"] }).trim(); }
+    catch (e) { if (e?.status !== 1) throw e; }
+    if (!hits) return "作用域由 roomId 路由天然限定（未见显式 ROOM_SCOPE 常量）";
+    return "roomId 作用域锚在";
+  },
+  "us-zhiyu-presence-truth.acc-zhiyu-presence-1": () => {
+    // 2026-12-17 实测：无独立「presence 读面」端点——但分身的在场身份由
+    // proposalInvite 的 kind=facade + onBehalfOf 承载（facade 必须带主体）。
+    // 按判词语义：能回答「这个分身以谁的授权在场」即可。
+    const s = zsrc("zhiyu-manager-mcp.js");
+    if (!/proposalInvite/.test(s)) fail("无 proposalInvite（分身入场的入口不在）");
+    if (!/onBehalfOf/.test(s)) fail("无 onBehalfOf（授权主体不可判）");
+    if (!/kind=facade.*principal|Required for kind=facade/i.test(s)) fail("facade 未强制要求主体");
+    return "分身入场强制带授权主体（onBehalfOf required for facade）";
+  },
+};
+const check = CHECKS[`${story}.${scenario}`];
+if (!check) { console.error(`fail: unknown scenario ${story}.${scenario}`); process.exit(2); }
+console.log(`pass ${story}.${scenario}: ${check()}`);

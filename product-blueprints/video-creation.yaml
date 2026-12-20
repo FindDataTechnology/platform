@@ -1,0 +1,287 @@
+# 产品蓝图：video-creation（剧创，萬星 Constellation 线）
+#
+# 依据（写文件前逐条复核，2026-12-14）：
+# - web/public/domains.json:3088-3392  video-creation 条目：line=constellation、
+#   entry=juchuang.finddatatech.cloud（:3095-3100）、access=login、state=surface-only、
+#   dossier.problem（"做一条图生视频要串多个生成服务…没有一条能跑通的创作路径"）、
+#   3 条 outcomes（24 个生成工具 / 任务可提交轮询取回 / 能力探测只读不计费）、
+#   included.packs=["萬星 · 本地内容发布套件"]、mcp=["vaas-wanxing"]、tools=24、
+#   boundaries（生成需登录与额度 / 边界以实际返回与凭据为准）
+# - solves[0] 实证：fd-juchuang-api 编排 POST /api/v1/pipeline/generate 真实出图
+#   （1024×1024 PNG），POST /api/v1/pipeline/video route=i2v 真实产出 4.04s
+#   960×960 mp4（/domain-demo/video-creation/clip-i2v.mp4），2026-12-01 实测
+# - faces：juchuang 首页与 /workbench（2026-12-01）、gateway mcp vaas-wanxing（2026-11-30）
+# - status.kind=available / last_verified=2026-11-30；evidence public_ok=true 2026-12-06
+#
+# 命名：剧创=Juchuang（UI 名），domain id=video-creation（公开契约，不改）。
+# 不写 links（白名单只含本文件；接线归规划岗回合）。
+
+schema: product-blueprint/v1
+version: 4
+updated: 2026-12-15
+
+vision: >-
+  一句话意图变一段真实渲染的视频：剧本→分镜→生成提示词的结构化路径全程可见，
+  出片取回的是真产物而非占位符。
+
+problem: >-
+  做一条图生视频要串多个生成服务、处理鉴权与轮询；能力散在 API 里，没有一条能跑通的
+  创作路径（web/public/domains.json:3106-3110 dossier.problem）。剧创已登记
+  （:3088-3392，line=constellation，entry juchuang.finddatatech.cloud），2026-12-01 实测
+  已能真实出图出片（solves[0]），但仓内没有一份产品蓝图回答「为什么造、给谁、做成什么样、
+  明确不做什么」，也没有可逐条判的验收场景——本蓝图补这个缺口。
+
+outcomes:
+  - id: O1
+    text: 剧本经 MCP 生成工具链拆成分镜与生成提示词，路径结构化可核（24 个生成工具，图/视频/渲染）。
+  - id: O2
+    text: >-
+      生成任务可提交、轮询与取回真实产物——2026-12-01 实测：1024×1024 PNG 与 4.04s
+      960×960 mp4（solves[0] evidence）。
+  - id: O3
+    text: 能力探测只读，不触发计费——先验车道再烧额度。
+
+roles:
+  - id: r-creator
+    name: 内容创作者
+    wants: 一句剧本进、一段真实视频出；中途能看到分镜与提示词，不用自己串服务
+  - id: r-agent
+    name: AI agent
+    wants: 经 vaas-wanxing MCP 提交生成任务、轮询状态、取回产物，全链可脚本化
+  - id: r-operator
+    name: 平台运营
+    wants: 生成额度与车道状态可控可查，探测不花钱
+
+out_of_scope:
+  - 不保证所有生成车道常开：boundaries 明示「生成需要登录与额度；不是所有车道都常开」（domains.json:3168-3172）
+  - 不做通用剪辑器：本产品交付「剧本→分镜→提示词→渲染」这条链，不做时间线剪辑/NLE 功能
+  - 不做真人肖像与版权素材的合规裁决：边界以实际返回与凭据为准，合规判断不属本产品
+  - 不做通用聊天：只服务该领域结果（audience.not_fit「只需要通用聊天的人」）
+  - 不在本仓实现剧创本体：产品在 juchuang.finddatatech.cloud，本仓只登记领域与目录入口
+
+uses:
+  domains:
+    - video-creation
+  components:
+    - MasterDetail
+    - KPIRow
+
+user_stories:
+  - id: us-jc-script-to-shots
+    title: 一句剧本拆成分镜与生成提示词
+    as_a: 内容创作者
+    i_want: 提交一段剧本，拿到结构化的分镜列表与每镜的生成提示词
+    so_that: 不用自己想「这镜头该给生成模型喂什么」，创作路径从一句话开始
+    status: ready
+    roles: [r-creator]
+    domains: [video-creation]
+    acceptance:
+      - id: acc-jc-1
+        given: 剧创入口 juchuang.finddatatech.cloud（domains.json:3095-3100，access=login），24 个生成工具经 vaas-wanxing MCP 暴露（dossier.included，:3120-3135 区段）
+        when: 按 demo prompt 提交「把这个剧本拆成分镜和生成提示词」（:demo.prompt）
+        then: 返回结构化分镜（每镜有序号与提示词）；这是工作台路径（faces /workbench 2026-12-01）
+      - id: acc-jc-2
+        given: 同一分镜列表
+        when: 逐镜提交图像生成
+        then: >-
+          每镜出 1024×1024 真实 PNG（solves[0] 实测资产 fda63304/a6eabf44，2026-12-01）；
+          返回带资产标识可回访，不是占位图
+
+    links:
+      changes:
+        - video-creation-story-evidence
+  - id: us-jc-shot-to-video
+    title: 真出片：分镜经 VAAS 图生视频渲染成 mp4
+    as_a: 内容创作者
+    i_want: 把分镜图喂给图生视频车道，取回真实渲染的 mp4
+    so_that: 拿到的是可直接用的成片，不是「管线已提交」的口头承诺
+    status: ready
+    roles: [r-creator, r-agent]
+    domains: [video-creation]
+    acceptance:
+      - id: acc-jc-3
+        given: 图生视频车道 route=i2v（solves[0] 实测），POST /api/v1/pipeline/video
+        when: 用分镜图提交 i2v 渲染并轮询到完成
+        then: >-
+          取回真实 mp4：2026-12-01 实测 4.04s / 960×960 / asset c4c3c226… /
+          file_path /domain-demo/video-creation/clip-i2v.mp4（solves[0]）
+      - id: acc-jc-4
+        given: 生成需登录与额度（boundaries :3168-3172）
+        when: 额度耗尽或车道未开时提交
+        then: 明确报「额度/车道不可用」，不静默挂起、不返回假产物
+
+    links:
+      changes:
+        - video-creation-story-evidence
+  - id: us-jc-probe-before-burn
+    title: 能力探测只读，先验车道再烧额度
+    as_a: 平台运营
+    i_want: 在真正提交生成前，用只读探测确认车道可用与计费方式
+    so_that: 不花额度也能知道哪条车道此刻能出片
+    status: ready
+    roles: [r-operator, r-agent]
+    domains: [video-creation]
+    acceptance:
+      - id: acc-jc-5
+        given: dossier.outcomes 第三条「能力探测只读不触发计费，可先验车道」（domains.json:3112-3115）
+        when: 调探测面查可用车道
+        then: 返回车道清单与状态；探测调用不产生计费记录（对照：生成调用有额度扣减）
+
+  # ── 剧创生产链故事（2026-12-15 补：dossier solves 的 2026-12-01 实测出图出片、
+  #    24 工具面、产物可核（asset_id/file_path）此前只有 3 条故事覆盖）────────
+
+    links:
+      changes:
+        - video-creation-story-evidence
+  - id: us-jc-asset-verifiable
+    title: 每步产物带 asset_id 与 file_path 可核
+    as_a: 内容创作者
+    i_want: 生成出的每张图/每条视频都带 asset_id 与 file_path，能直接打开核对
+    so_that: 产物可下载可复查，不是只能看界面截图
+    status: ready
+    roles: [r-creator, r-agent]
+    domains: [video-creation]
+    acceptance:
+      - id: acc-jc-4
+        given: solves[0] 实测：出图 asset fda63304…/a6eabf44…（1024×1024 PNG），出片 asset c4c3c226… file_path /domain-demo/video-creation/clip-i2v.mp4（2026-12-01）
+        when: 完成一次生成
+        then: 返回体含 asset_id 与 file_path，按 file_path 可取回同一产物
+      - id: acc-jc-5
+        given: 某次生成失败
+        when: 读取任务结果
+        then: 明确报告失败原因，不返回带 asset_id 的占位产物
+
+    links:
+      changes:
+        - video-creation-story-evidence
+  - id: us-jc-job-submit-poll
+    title: 生成任务可提交、轮询、取回
+    as_a: 内容创作者
+    i_want: 提交生成任务后能轮询进度，完成时取回产物
+    so_that: 长任务不用守在页面，脚本化批量也能跑
+    status: draft
+    roles: [r-agent, r-creator]
+    domains: [video-creation]
+    acceptance:
+      - id: acc-jc-6
+        given: POST /api/v1/pipeline/generate（solves[0]）
+        when: 提交任务并轮询
+        then: 轮询返回进行中→完成的状态转移，完成后可取回 asset
+      - id: acc-jc-7
+        given: 同一任务的轮询间隔
+        when: 任务未完成
+        then: 轮询本身不触发重复计费（outcomes 第三条：探测只读；对生成任务同理，查询不烧额度）
+
+  - id: us-jc-lane-preflight
+    title: 出片前先探车道，不通不烧额度
+    as_a: 内容创作者
+    i_want: 在提交付费生成前先做一次只读能力探测，确认车道可用
+    so_that: 不会为一条注定失败的车道付额度
+    status: ready
+    roles: [r-operator, r-agent]
+    domains: [video-creation]
+    acceptance:
+      - id: acc-jc-8
+        given: outcomes 第三条「能力探测只读不触发计费」（dossier）
+        when: 对某生成车道做探测
+        then: 返回车道可用性，账单无新增记录
+      - id: acc-jc-9
+        given: 探测某条不可用车道的读数
+        when: 随后尝试向该车道提交生成
+        then: 明确报告车道不可用并拒绝提交，不产生半截任务
+
+    links:
+      changes:
+        - video-creation-story-evidence
+  - id: us-jc-quota-honest
+    title: 缺登录或缺额度时明确拒绝，不产出半成品
+    as_a: 内容创作者
+    i_want: 未登录或额度不足时，入口明确告知原因
+    so_that: 不会等到渲染到一半才发现出不了片
+    status: draft
+    roles: [r-creator, r-operator]
+    domains: [video-creation]
+    acceptance:
+      - id: acc-jc-10
+        given: boundaries：生成需要登录与额度，不是所有车道都常开
+        when: 未登录或额度不足时请求生成
+        then: 明确拒绝并说明缺什么（登录态/额度/车道），不创建任务
+      - id: acc-jc-11
+        given: 任一拒绝形态
+        when: 对比账单
+        then: 被拒绝的请求不产生计费记录
+
+  - id: us-jc-script-structured
+    title: 剧本拆解产物结构化可再喂
+    as_a: 内容创作者
+    i_want: 一句剧本拆出的分镜与提示词是结构化数据（分镜号、镜头描述、提示词），可直接作为下一步输入
+    so_that: 拆解不是一次性文本，后续渲染与改写都消费同一份结构
+    status: draft
+    roles: [r-creator, r-agent]
+    domains: [video-creation]
+    acceptance:
+      - id: acc-jc-12
+        given: 一句剧本（quickstart 形态）
+        when: 拆成分镜与生成提示词
+        then: 每镜含镜号、镜头描述与提示词三段，可逐镜提交渲染
+      - id: acc-jc-13
+        given: 拆解产物
+        when: 把其中一镜的提示词直接提交渲染
+        then: 渲染任务接受该提示词并产出对应 asset，无需人工改写格式
+
+  # ── 产物管理与重制（2026-12-15 第二轮）──────────────────────────────
+
+  - id: us-jc-asset-list
+    title: 产物可按批次回查与重下载
+    as_a: 内容创作者
+    i_want: 按批次列出历史产物并重新下载
+    so_that: 出过的片不丢，可复用
+    status: draft
+    roles: [r-creator, r-agent]
+    domains: [video-creation]
+    acceptance:
+      - id: acc-jc-al-1
+        given: 多次生成产生的若干 asset（asset_id/file_path 形态，solves[0]）
+        when: 按批次列出
+        then: 每条带 asset_id、file_path 与生成时点；按 file_path 可重下载
+      - id: acc-jc-al-2
+        given: 某 asset 的 file_path 已失效（存储侧清理）
+        when: 列表回查
+        then: 该条明确标注产物不可取回，不给出 404 空响应冒充可下载
+
+  - id: us-jc-prompt-reproduce
+    title: 提示词与产物成对，可复现同一镜头
+    as_a: 内容创作者
+    i_want: 从一条产物回读当时的提示词与参数，并重跑复现相似结果
+    so_that: 好镜头可迭代，不靠翻聊天记录
+    status: draft
+    roles: [r-creator, r-operator]
+    domains: [video-creation]
+    acceptance:
+      - id: acc-jc-pr-1
+        given: 一条已有产物（us-jc-asset-verifiable 的上游）
+        when: 回读其生成记录
+        then: 返回当时提示词与关键参数（车道、尺寸）
+      - id: acc-jc-pr-2
+        given: 回读出的提示词与参数
+        when: 原样重跑
+        then: 产出新 asset 且生成记录参数与原始一致；参数已不可用（车道下线）时明确说明
+
+history:
+  - version: 4
+    date: '2026-12-17'
+    note: 五条 ready 故事挂 video-creation-story-evidence（双侧登记）；9 条场景判据全部通过。
+  - version: 3
+    date: 2026-12-15
+    note: >-
+      第二轮深度补 2 条（消费面与治理负例），锚 upstream 故事与 dossier 证据；纯增补。
+  - version: 2
+    date: 2026-12-15
+    note: >-
+      补 5 条生产链故事（产物可核 / 任务提交轮询 / 车道预检 / 额度诚实 / 剧本结构化），锚 dossier solves[0] 2026-12-01 实测 asset_id+file_path 与 outcomes 第三条只读探测。depthGap 9→4。
+  - version: 1
+    date: 2026-12-14
+    note: >-
+      首版：按 domains.json video-creation（:3088-3392）与 solves[0] 的 2026-12-01
+      实测（1024 PNG / 4.04s 960×960 mp4）起草 3 故事 5 场景；链路已知处标 ready，
+      额度/车道负例写成 must-report 而非 must-pass。
