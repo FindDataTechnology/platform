@@ -192,6 +192,30 @@ function ledgerRow(changeId, statuses = "'ready','queued','offered','running'") 
   });
 }
 
+/**
+ * Ghost-change guard (tide-ghost-change-dispatch-guard 1.1): a ledger change
+ * with no change directory in ANY openspec root (primary repo OR any satellite
+ * repo, including each root's archive) must never reach planRound. Returns the
+ * named skips for the ghost ids, leaving real changes untouched. Pure: fs and
+ * roots are injectable so tests run on an in-memory fixture.
+ */
+export function ghostChangeSkips(changeIds = [], { repoRoots = [], exists = existsSync, readdir = readdirSync } = {}) {
+  const directoriesOf = (root) => {
+    const found = new Set();
+    for (const base of [path.join(root, "openspec", "changes"), path.join(root, "openspec", "changes", "archive")]) {
+      let entries;
+      try { entries = readdir(base, { withFileTypes: true }); } catch { continue; }
+      for (const entry of entries ?? []) if (entry?.isDirectory?.() && entry.name !== "archive") found.add(entry.name);
+    }
+    return found;
+  };
+  const known = new Set();
+  for (const root of repoRoots) for (const id of directoriesOf(root)) known.add(id);
+  return [...new Set(changeIds)]
+    .filter((id) => id && !known.has(id))
+    .map((changeId) => ({ changeId, reason: "ghost_change_no_dir" }));
+}
+
 function archivedOf(changeId, { repo = REPO } = {}) {
   // An active dir sharing an archived id is ONE of two things, and content
   // identity tells them apart (finddata-39 2026-12-14, resolving the conflict
@@ -2264,6 +2288,15 @@ export async function main() {
   let changeIds = [...new Set(sql(
     `SELECT DISTINCT change_id FROM task_ledger WHERE status IN (${statusFilter}) AND change_id IS NOT NULL`,
   ))];
+  // Ghost guard (tide-ghost-change-dispatch-guard 1.1): ledger rows whose
+  // change directory is absent from EVERY openspec root (primary + satellites,
+  // including archive) are named skips, never launches. The fixture-driven
+  // ghost changes (ch-seed / probe-change / ghost-x …) used to burn 4 slots.
+  const ghostSkips = ghostChangeSkips(changeIds, {
+    repoRoots: [REPO, ...(satelliteInventory.roots ?? []).map((root) => (typeof root === "string" ? root : root?.path)).filter(Boolean)],
+  });
+  const ghostIds = new Set(ghostSkips.map((s) => s.changeId));
+  if (ghostIds.size > 0) changeIds = changeIds.filter((id) => !ghostIds.has(id));
   // Plan-gap sweep (b7 19:10 2026-12-13): a change whose plan declares a card
   // the ledger never had is invisible to EVERY status-filtered round — its
   // existing rows are all done/blocked, so the pool filter above excludes it
@@ -2917,12 +2950,12 @@ export async function main() {
   }
 
   if (asJson) {
-    console.log(JSON.stringify({ db: DB, stewardMode, harness, batchEnabled, free, planned, batches, skipped: [...skip, ...heldBack, ...ignitionSkips, ...satelliteSkips, ...capacityDeferred], dryRun, suggestions: { gaps: suggestions.gaps, findings: suggestions.findings } }, null, 2));
+    console.log(JSON.stringify({ db: DB, stewardMode, harness, batchEnabled, free, planned, batches, skipped: [...skip, ...ghostSkips, ...heldBack, ...ignitionSkips, ...satelliteSkips, ...capacityDeferred], dryRun, suggestions: { gaps: suggestions.gaps, findings: suggestions.findings } }, null, 2));
   } else {
-    console.log(`tide drive${stewardMode ? " (steward)" : ""}${reworkMode ? " (rework)" : ""}${firstDispatchMode ? " (first-dispatch)" : ""}: ${planned.length} launch(es), ${skip.length + heldBack.length + ignitionSkips.length + satelliteSkips.length} skip(s), free=${free}, harness=${harness} (per-card tiering in lane)${batchEnabled ? `, batch=${batches.length}` : ", batch=off"}${dryRun ? " [dry-run]" : ""}`);
+    console.log(`tide drive${stewardMode ? " (steward)" : ""}${reworkMode ? " (rework)" : ""}${firstDispatchMode ? " (first-dispatch)" : ""}: ${planned.length} launch(es), ${skip.length + ghostSkips.length + heldBack.length + ignitionSkips.length + satelliteSkips.length} skip(s), free=${free}, harness=${harness} (per-card tiering in lane)${batchEnabled ? `, batch=${batches.length}` : ", batch=off"}${dryRun ? " [dry-run]" : ""}`);
     for (const p of planned) console.log(launchLineOf(p) + (p.repo && p.repo !== REPO ? ` [${p.repo}]` : ""));
     for (const b of batches) console.log(`  ⇉ batch ${b.changes.join(",")} (${b.harness} via ${b.via})`);
-    for (const s of [...skip, ...heldBack, ...ignitionSkips, ...satelliteSkips, ...capacityDeferred]) console.log(`  ⊘ ${s.changeId}: ${s.reason}`);
+    for (const s of [...skip, ...ghostSkips, ...heldBack, ...ignitionSkips, ...satelliteSkips, ...capacityDeferred]) console.log(`  ⊘ ${s.changeId}: ${s.reason}`);
   }
 
   // 早退在 gap scan 之后（2026-12-16 修回原位：我接策略时把它挪到 scan 前，
