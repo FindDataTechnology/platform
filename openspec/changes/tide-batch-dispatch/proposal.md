@@ -46,3 +46,18 @@ stories: [us-tide-batch-dispatch]
 - 不动 review/verify/merge 段（先做 implement 段批聚合——积压主体）；
 - 不做运行时动态拆批（批在派发时确定）；
 - 排期岗位（我立的第三个 change tide-coordinator-scheduling）不在本 change。
+
+## 2026-12-20 修订：小 change 合批 / 大 change 单走 + 派发机制目录
+
+用户纠正：大 change 混进小批会拖长整条 lane；派发与执行应做成可被智能体自主选择的
+不同机制，而不是写死单一路由。本修订：
+
+1. `batchPlanOf` 新增硬边界：`isBigCard(card)`（acceptance≥3 或 files≥4）直接进入
+   `axis=standalone, size=big` 的单卡批，且 `canShare` 不再接受大卡批；`planDispatchBatches`
+   将单卡批还原成原 standalone launch。小 change 保持既有合批规则。
+2. 新增 `lib/dispatch-modes.js`：只读机制目录（`single` / `small-batch` / `goal-session`）、
+   体量判定与现场建议（`agentChoice: true`，不硬路由），并校验小批不得有大 change。
+3. CLI 新增 `tide dispatch-modes [--change <id>] [--peers <n>] [--goal] [--json]`，
+   让智能体先看能力和现场信号，再自行选择并留痕。
+4. `tide-dispatch` skills 增加 `references/execution-modes.md`，`tide-flow` 第 5 步补充
+   “先看机制再派”；原子化派发/执行机制说明。

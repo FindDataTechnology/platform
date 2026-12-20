@@ -52,6 +52,7 @@ import { primaryHarness as ladderPrimary, DEFAULT_LADDER } from "../lib/harness-
 import { canonicalHarnessName, facetHarnessName } from "../lib/harness-alias.js";
 import { syncSqlRows, syncSqlLines, syncSqlExec } from "../lib/tide-sync-db.js";
 import { pgUrlForLedgerFile } from "../lib/tide-pg-url.js";
+import { DISPATCH_MODE_CATALOG, dispatchModeAdvice, modesForChange } from "../lib/dispatch-modes.js";
 
 // Two different roots, deliberately distinct (measured 2026-12-11):
 //   HOME_DIR — where THIS package's sibling scripts live (scripts/*.mjs next to
@@ -62,7 +63,7 @@ import { pgUrlForLedgerFile } from "../lib/tide-pg-url.js";
 //              and dispatched INTO the package.
 const HOME_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const REPO = process.cwd();
-const TIDE_COMMANDS = ["status", "budget", "list", "show", "events", "watch", "admit", "review-state", "findings", "dispatch", "ask", "cancel", "requeue", "wave", "pair-repair", "env-round", "reconcile", "blueprint", "role", "drive", "inspect", "pool", "prioritize", "change", "digest"];
+const TIDE_COMMANDS = ["status", "budget", "list", "show", "events", "watch", "admit", "review-state", "findings", "dispatch", "ask", "cancel", "requeue", "wave", "pair-repair", "env-round", "reconcile", "blueprint", "role", "drive", "inspect", "pool", "prioritize", "change", "digest", "dispatch-modes"];
 
 /**
  * The exec-type worker scripts this wrapper delegates to. They live in
@@ -265,6 +266,9 @@ export function usageText() {
     "  findings consume <fingerprint> --change <changeId>",
     "                                 标记某条 finding 已被某 change 消费（写 drive.findings_consumed，下一轮建议剔除）；",
     "                                 exit 0=已记 1=该指纹已消费过（幂等，不重复写）2=未知指纹/用法错误",
+    "  dispatch-modes [--change <id>] [--peers <n>] [--goal] [--json]",
+    "                                 派发/执行机制目录与现场信号：single / small-batch / goal-session；",
+    "                                 给智能体按实际情况自主选择（不是固定路由），--change 带该 change 的体量判定",
     "  dispatch --changes a,b --repo <r> --cwd <w> [--runner facet|acp]",
     "           [--harness doubao|claude] [--model <m>] [--pack <ref> [--agent <id>]]",
     "           [--fleet <lane>] [--repos id:path[:branch],...]  # 不同 lane 可并行；--repos 开跨仓成对派发",
@@ -1260,6 +1264,53 @@ async function main(rawArgv) {
     console.log(`limits: maxLive=${limits.maxLive} maxNewPerHour=${limits.maxNewPerHour} maxChildrenPerSession=${limits.maxChildrenPerSession}`);
     if (!refusals.length) console.log("refusals: (none)");
     else for (const r of refusals) console.log(`  ${r.taskId ?? "-"}  ${r.reason}  live=${r.live} openedInWindow=${r.openedInWindow} children=${r.children}`);
+    return 0;
+  }
+
+  if (cmd === "dispatch-modes") {
+    const changeArg = flagValue(argv, "change") ?? flagValue(argv, "changes");
+    const peersRaw = flagValue(argv, "peers");
+    const peerSmallCount = peersRaw == null ? 0 : Number(peersRaw);
+    const sameGoal = hasFlag(argv, "goal") || hasFlag(argv, "same-goal");
+    let advice;
+    let rows = null;
+    let changeId = null;
+    if (changeArg) {
+      changeId = String(changeArg).split(",")[0].trim();
+      try { rows = ledger.listTaskLedgerByChange(changeId); } catch { rows = []; }
+      if (!rows || rows.length === 0) {
+        if (json) console.log(JSON.stringify({ ok: false, code: "no_ledger_rows", changeId, hint: "该 change 在台账中没有任务行；先看 tide status/list 或确认 change 已派发", modes: DISPATCH_MODE_CATALOG }, null, 2));
+        else {
+          console.error(`tide dispatch-modes: 台账里没有 ${changeId} 的任务行（无法判体量）`);
+          console.error("  可用机制: " + DISPATCH_MODE_CATALOG.map((m) => m.id).join(" / ") + "；先 tide dispatch-modes 看完整目录");
+        }
+        return 1;
+      }
+      advice = modesForChange(rows, { peerSmallCount: Number.isFinite(peerSmallCount) ? peerSmallCount : 0, sameGoal });
+      advice.changeId = changeId;
+    } else {
+      advice = dispatchModeAdvice({ peerSmallCount: Number.isFinite(peerSmallCount) ? peerSmallCount : 0, sameGoal });
+    }
+    if (json) {
+      console.log(JSON.stringify({ ok: true, changeId, ...advice }, null, 2));
+      return 0;
+    }
+    console.log("tide dispatch-modes: 派发/执行机制目录（能力清单；智能体按现场自主选择）");
+    if (advice.profile) {
+      const p = advice.profile;
+      console.log(`change=${changeId} size=${p.size} (acceptance=${p.acceptanceCount}, files=${p.fileCount}; 大卡阈值 acceptance≥3 或 files≥4)`);
+      console.log(`建议: ${advice.recommendedMode}（${advice.note}）`);
+    }
+    for (const m of advice.modes) {
+      const mark = m.recommended ? "★" : "·";
+      const avail = m.available ? "" : " [当前不适用]";
+      console.log(`${mark} ${m.id}${avail} — ${m.label}`);
+      console.log(`    入口: ${m.command}`);
+      console.log(`    适用: ${m.whenToUse}`);
+      if (m.reason) console.log(`    现场: ${m.reason}`);
+      if (m.warning) console.log(`    注意: ${m.warning}`);
+      console.log(`    红线: ${m.guardrail}`);
+    }
     return 0;
   }
 
