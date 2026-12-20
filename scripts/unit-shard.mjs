@@ -162,6 +162,22 @@ export const UNIT_DIRS = [
   { dir: "opt/platform", test: (f) => f.endsWith(".test.mjs") },
 ];
 
+/**
+ * tide + facet 子集判据（CI area 档）——与 lib/ci-path-tier.js 的 area 白名单同源：
+ * facet/ 全目录，或文件名含 tide（scripts/tide-*、lib/tide-*、server/tide-*、
+ * scripts/test-tide-*…），或 tide 核心无 tide 字样的文件（wave-ledger / harness-*）。
+ * 2026-12-20 巡检 #24 实测该子集 = 1769 个可跑文件里的 130 个（tide 90 + facet 47 去重）。
+ */
+export function isTideFacetAreaFile(f) {
+  const p = String(f).replace(/\\/g, "/");
+  if (p.startsWith("facet/")) return true;
+  const base = p.split("/").pop() ?? "";
+  if (/tide/i.test(base)) return true;
+  if (base === "wave-ledger.js") return true;
+  if (/^harness-[a-z0-9-]+\.(js|json)$/i.test(base)) return true;
+  return false;
+}
+
 export function unitFiles(repo = REPO) {
   const out = [];
   for (const { dir, test } of UNIT_DIRS) {
@@ -298,6 +314,19 @@ function main(argv) {
   };
   const suite = unitFiles();
   const { files, skipped } = runnableFiles();
+  // 2026-12-20 巡检 #24 例外热补：--area tide-facet —— 只跑 tide + facet 子集
+  // （CI area 档用：ci-path-tier.js area → ci-tiered-plan run_unit ["tide-facet"]
+  // → workflow 给 unit-shard 传这个开关；判据与 lib/ci-path-tier.js 的 area 白名单
+  // 同源，见 isTideFacetAreaFile）。不给 --area 时字节等价于原行为。
+  const areaArg = arg("--area");
+  let scoped = files;
+  if (areaArg !== undefined) {
+    if (areaArg !== "tide-facet") {
+      console.error(`[unit-shard] unknown --area ${JSON.stringify(areaArg)}（只支持 tide-facet）`);
+      process.exit(2);
+    }
+    scoped = files.filter((f) => isTideFacetAreaFile(f));
+  }
   if (skipped.length) {
     console.error(
       `[unit-shard] 跳过 ${skipped.length} 个文件（workspace-only：仓外兄弟不在场；lane-skip：文件自己声明不能在本车道跑）——跳过必须逐个点名，不许静默：\n` +
@@ -306,14 +335,14 @@ function main(argv) {
   }
 
   if (argv.includes("--check-artifacts")) {
-    const problems = checkArtifacts(arg("--check-artifacts"), files);
+    const problems = checkArtifacts(arg("--check-artifacts"), scoped);
     if (problems.length) {
-      console.error(`[unit-shard] 分片并集不等于全集（${files.length} 个文件）：`);
+      console.error(`[unit-shard] 分片并集不等于全集（${scoped.length} 个文件）：`);
       for (const p of problems) console.error(`  · ${p}`);
       process.exit(1);
     }
     console.log(
-      `[unit-shard] ✓ 所有分片并集 == 本次可跑全集（${files.length} 个文件，无重复、无遗漏；套件共 ${suite.length} 个，跳过的 ${skipped.length} 个已在上面点名）`,
+      `[unit-shard] ✓ 所有分片并集 == 本次可跑全集（${scoped.length} 个文件，无重复、无遗漏；套件共 ${suite.length} 个，跳过的 ${skipped.length} 个已在上面点名）`,
     );
     return 0;
   }
@@ -323,35 +352,35 @@ function main(argv) {
     return 0;
   }
   if (argv.includes("--list-runnable")) {
-    console.log(files.join("\n"));
+    console.log(scoped.join("\n"));
     return 0;
   }
 
   // The split alone, with no artifacts — see checkSplit() for why this exists.
   if (argv.includes("--check-split")) {
     const { count } = parseShard(`1/${arg("--check-split")}`);
-    const assigned = Array.from({ length: count }, (_, i) => shardFiles(files, i + 1, count));
-    const problems = checkSplit(assigned, files);
+    const assigned = Array.from({ length: count }, (_, i) => shardFiles(scoped, i + 1, count));
+    const problems = checkSplit(assigned, scoped);
     if (problems.length) {
-      console.error(`[unit-shard] 分片划分不是严格划分（${count} 片 / ${files.length} 个文件）：`);
+      console.error(`[unit-shard] 分片划分不是严格划分（${count} 片 / ${scoped.length} 个文件）：`);
       for (const p of problems) console.error(`  · ${p}`);
       return 1;
     }
     const sizes = assigned.map((a) => a.length);
     const spread = sizes.length ? Math.max(...sizes) - Math.min(...sizes) : 0;
     console.log(
-      `[unit-shard] ✓ ${count} 片是 ${files.length} 个可跑文件的严格划分（无重复、无遗漏，最大差 ${spread} 个文件）`,
+      `[unit-shard] ✓ ${count} 片是 ${scoped.length} 个可跑文件的严格划分（无重复、无遗漏，最大差 ${spread} 个文件）`,
     );
     return 0;
   }
 
   const { index, count } = parseShard(arg("--shard"));
-  const mine = shardFiles(files, index, count);
+  const mine = shardFiles(scoped, index, count);
 
   const manifest = arg("--manifest");
   if (manifest) {
     mkdirSync(path.dirname(manifest), { recursive: true });
-    writeFileSync(manifest, `${JSON.stringify({ shard: index, index, count, total: files.length, files: mine }, null, 2)}\n`);
+    writeFileSync(manifest, `${JSON.stringify({ shard: index, index, count, total: scoped.length, files: mine }, null, 2)}\n`);
   }
 
   if (argv.includes("--run")) {
@@ -360,7 +389,7 @@ function main(argv) {
     const sep = argv.indexOf("--");
     const passthrough = sep === -1 ? [] : argv.slice(sep + 1);
     console.error(
-      `[unit-shard] 分片 ${index}/${count}：${mine.length}/${files.length} 个文件` +
+      `[unit-shard] 分片 ${index}/${count}：${mine.length}/${scoped.length} 个文件` +
         (mine.length === 0 ? "（该分片是空的——分片数超过了文件数？）" : ""),
     );
 

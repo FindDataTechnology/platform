@@ -34,6 +34,13 @@ const EXPECT_DOCS = {
   run_e2e: false,
   run_gates: true,
 };
+const EXPECT_AREA = {
+  tier: "area",
+  suites: ["gates"],
+  run_unit: ["tide-facet"],
+  run_e2e: false,
+  run_gates: true,
+};
 const EXPECT_CODE = {
   tier: "code",
   suites: ["all"],
@@ -95,9 +102,18 @@ test("planForFiles 负例：混合面按最重者 → code 全量", () => {
   assert.deepEqual(planForFiles(["a.md", "packs/x.json"]), EXPECT_DATA);
 });
 
+test("planForFiles: tide/facet 自己的面 → area（tide-facet 子集，e2e skip）", () => {
+  // 2026-12-20 巡检 #24 例外热补：area 档——tide/facet 的改动只跑 tide+facet 测试。
+  assert.deepEqual(planForFiles(["server/tide-gate.js"]), EXPECT_AREA);
+  assert.deepEqual(planForFiles(["scripts/tide-run-backlog.mjs", "facet/cli/init.test.mjs"]), EXPECT_AREA);
+  assert.deepEqual(planForFiles(["lib/wave-ledger.js", "openspec/changes/tide-x/tasks.yaml", "openspec/changes/tide-x/proposal.md"]), EXPECT_AREA);
+  // 混合面 area + code → 仍按最重者 code 全量。
+  assert.deepEqual(planForFiles(["scripts/tide-run-backlog.mjs", "web/src/App.tsx"]), EXPECT_CODE);
+});
+
 test("planForFiles 负例：白名单外路径/空输入 → code 不缩面", () => {
   assert.deepEqual(planForFiles(["unknown/new-dir/x.json"]), EXPECT_CODE);
-  assert.deepEqual(planForFiles(["server/tide-gate.js"]), EXPECT_CODE);
+  assert.deepEqual(planForFiles(["server/tide-gate.js", "server/index.js"]), EXPECT_CODE);
   assert.deepEqual(planForFiles([]), EXPECT_CODE);
   assert.deepEqual(planForFiles(null), EXPECT_CODE);
 });

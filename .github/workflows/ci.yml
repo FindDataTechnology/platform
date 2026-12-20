@@ -98,7 +98,9 @@ jobs:
             ? "all"
             : p.run_unit.includes("pack-contracts")
               ? "pack-contracts"
-              : "none";
+              : p.run_unit.includes("tide-facet")
+                ? "tide-facet"
+                : "none";
           for (const [k, v] of Object.entries({
             tier: p.tier,
             run_unit: JSON.stringify(p.run_unit),
@@ -131,9 +133,10 @@ jobs:
     name: unit (shard ${{ matrix.shard }}/8)
     runs-on: ubuntu-latest
     needs: tier-plan
-    # Only the code tier runs the full suite; data/docs use the subset job
-    # below (or no unit at all). Skipped explicitly, never silently.
-    if: needs.tier-plan.outputs.unit_mode == 'all'
+    # Only the code tier runs the full suite; area (tide/facet) runs the
+    # --area tide-facet subset on the same runners; data/docs run no unit.
+    # Skipped explicitly, never silently.
+    if: needs.tier-plan.outputs.unit_mode == 'all' || needs.tier-plan.outputs.unit_mode == 'tide-facet'
     strategy:
       fail-fast: false
       matrix:
@@ -268,7 +271,9 @@ jobs:
       # reported "shard indexes are 7 but 8 shards were declared", which was
       # true: seven manifests had been overwritten).
       - name: Unit shard ${{ matrix.shard }}/8
-        run: node scripts/unit-shard.mjs --run --shard ${{ matrix.shard }}/8 --manifest "$RUNNER_TEMP/shard-${{ matrix.shard }}.json"
+        # area 档（2026-12-20 巡检 #24）：tide/facet 自己的面只跑 tide+facet 子集
+        # （--area tide-facet，8 片照分）；unit-coverage 只在 unit_mode == 'all' 跑。
+        run: node scripts/unit-shard.mjs --run --shard ${{ matrix.shard }}/8 --manifest "$RUNNER_TEMP/shard-${{ matrix.shard }}.json" ${{ needs.tier-plan.outputs.unit_mode == 'tide-facet' && '--area tide-facet' || '' }}
 
       # Storage-full is not a test result. Measured 2026-11-14 on the private
       # mirror: all eight shards ran the suite and passed, then failed HERE with
@@ -735,6 +740,11 @@ jobs:
   # the free plan's 500 MB, measured 2026-11-14).
   e2e:
     name: e2e (shard ${{ matrix.shard }}/4)
+    needs: tier-plan
+    # 2026-12-20 巡检 #24：run_e2e=false 档（data / area）跳过 e2e（e2e-budget 随
+    # needs: e2e 自动 skip）。此前 run_e2e 只写进 plan 输出，没有任何 job 读它，
+    # 纯数据改动也照样跑 4 片 e2e——这是「tide 的 CI 还要跑 paas 全量」的一半。
+    if: needs.tier-plan.outputs.run_e2e == 'true'
     runs-on: ubuntu-latest
     strategy:
       # One shard's red must not cancel the others: the budget gate needs every

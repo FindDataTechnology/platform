@@ -53,6 +53,17 @@ export function planForFiles(changedFiles) {
       run_gates: true,
     };
   }
+  // area（2026-12-20 巡检 #24）：tide/facet 自己的面只跑 tide+facet 测试子集，
+  // 不骑 paas 全量 1769 文件；unit 分片由 unit-shard.mjs --area tide-facet 过滤。
+  if (tier === "area") {
+    return {
+      tier,
+      suites,
+      run_unit: ["tide-facet"],
+      run_e2e: false,
+      run_gates: true,
+    };
+  }
   // docs：suites 只有 lint，lint 在 gates job 内；unit/e2e 不跑。
   return { tier, suites, run_unit: [], run_e2e: false, run_gates: true };
 }
@@ -173,6 +184,28 @@ export function runSelfCheck() {
         suites: ["lint"],
         run_unit: [],
         run_e2e: false,
+        run_gates: true,
+      },
+    },
+    {
+      name: "area: tide/facet 自己的面 → tide-facet 子集，e2e skip",
+      files: ["scripts/tide-run-backlog.mjs", "lib/wave-ledger.js", "facet/cli/init.test.mjs", "openspec/changes/tide-x/tasks.yaml"],
+      expect: {
+        tier: "area",
+        suites: ["gates"],
+        run_unit: ["tide-facet"],
+        run_e2e: false,
+        run_gates: true,
+      },
+    },
+    {
+      name: "负例：混合面（area + code）→ code 全量",
+      files: ["scripts/tide-run-backlog.mjs", "web/src/App.tsx"],
+      expect: {
+        tier: "code",
+        suites: ["all"],
+        run_unit: ["all"],
+        run_e2e: true,
         run_gates: true,
       },
     },

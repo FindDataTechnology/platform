@@ -3,7 +3,7 @@
 // 契约（openspec: platform-blueprint-catalog）：
 //   · component ← capability-index（9 条）+ agent 指南的 "When to use" 首句；
 //   · domain    ← 16 域，internal 域排除且计数注明；evidence.checked_at 随条目走；
-//   · capability← 12 能力轴，internal entry 保留但标注；
+//   · capability← 13 能力轴（tide-orchestration 计入），internal entry 保留但标注；
 //   · 三投影器纯函数：形状不符 dropped 计数并点名，不造 id；
 //   · 源缺失（null/undefined）→ { entries: [], source: "unavailable" }，不抛错。
 //
@@ -176,9 +176,9 @@ test("domain: human carries the payload's own five-locale posture (zh repeated, 
 
 // ── 1.3 capability ──────────────────────────────────────────────────────────
 
-test("capability: twelve axes in, twelve out, internal entry kept and marked", () => {
+test("capability: thirteen axes in, thirteen out, internal entry kept and marked", () => {
   const out = projectCapabilityEntries(CAPS);
-  assert.equal(out.entries.length, 12);
+  assert.equal(out.entries.length, 13);
   assert.equal(out.entries.length, CAPS.domains.length);
   assert.equal(out.dropped, 0);
   const internal = out.entries.filter((e) => e.entryKind === "internal");

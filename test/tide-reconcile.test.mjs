@@ -154,8 +154,11 @@ describe("tide-reconcile 分类逻辑", () => {
     writeFileSync(join(home, "finddata/degraded-sat/.git/HEAD"), "ref: refs/heads/main\n");
     const laneArchive = join(home, "finddata/degraded-lane/openspec/changes/archive/2026-12-19-degraded-lane-archived-change");
     mkdirSync(laneArchive, { recursive: true });
-    mkdirSync(join(home, "finddata/degraded-lane/.git"), { recursive: true });
-    writeFileSync(join(home, "finddata/degraded-lane/.git/HEAD"), "ref: refs/heads/drive/lane\n");
+    // 未合入 lane 是 `.git` 文件的 worktree（HEAD 指向 drive/* 分支）——用真形状建夹具
+    // （`.git` 目录是 clone，按 isUnmergedLane 的新判据它算可信树，不属于 lane）。
+    mkdirSync(join(home, "gitdirs/degraded-lane"), { recursive: true });
+    writeFileSync(join(home, "gitdirs/degraded-lane/HEAD"), "ref: refs/heads/drive/lane\n");
+    writeFileSync(join(home, "finddata/degraded-lane/.git"), `gitdir: ${join(home, "gitdirs/degraded-lane")}\n`);
 
     const roots = resolveOpenspecRoots({
       fs: fsMock, rootsPath: join(TEST_ROOT, "missing-maintenance-roots.txt"),

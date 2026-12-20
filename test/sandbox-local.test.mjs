@@ -124,7 +124,9 @@ test("create fails loud on a non-darwin platform", async () => {
 });
 
 test("create fails loud when sandbox-exec is missing (no unsandboxed fallback)", async () => {
-  const backend = new LocalSandboxBackend({ sandboxExec: "/nonexistent/sandbox-exec" });
+  // Pin the platform: on Linux the platform guard would fire first and hide the
+  // sandbox-exec fail-loud path this test exists for.
+  const backend = new LocalSandboxBackend({ platform: "darwin", sandboxExec: "/nonexistent/sandbox-exec" });
   await assert.rejects(
     backend.create(normalizeSandboxSpec({ workspace: { hostPath: tmpdir() } })),
     /Seatbelt unavailable.*no unsandboxed fallback/,
@@ -132,7 +134,9 @@ test("create fails loud when sandbox-exec is missing (no unsandboxed fallback)",
 });
 
 test("create rejects a workspace that does not exist", async () => {
-  const backend = new LocalSandboxBackend();
+  // Platform + executable are pinned so the workspace check is what's under test
+  // on every runner (Linux CI has no /usr/bin/sandbox-exec; process.execPath exists everywhere).
+  const backend = new LocalSandboxBackend({ platform: "darwin", sandboxExec: process.execPath });
   await assert.rejects(
     backend.create(normalizeSandboxSpec({ workspace: { hostPath: "/no/such/workspace/xyz" } })),
     /workspace.hostPath does not exist/,
