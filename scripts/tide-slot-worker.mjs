@@ -155,20 +155,24 @@ function runLane(entry) {
   }
   // PULL 模式此前从不更新已存在的 worktree：树落后 origin/main 几百提交，
   // lane 一直跑旧代码（旧测试写生产库、旧调度死循环永远修不掉）。每次起 lane
-  // 前把 origin/main 合进树；runtime 文件先 stash，非 runtime 脏树不冒险 merge。
+  // 前把 origin/main 合进树。2026-12-20 #39：以前遇脏树直接跳过合并——正在
+  // 干活的 lane 天然带未提交改动，于是「跳过」= 绝大多数树永远不更新，旧测试
+  // 仍在写生产 PG（wv-rl-a4 夹具复活）。改为 stash -u 全部改动 → merge
+  // origin/main → pop 还原；pop 冲突时保留 stash 并以干净新码运行（不冒险跑旧码）。
   try {
-    const RUNTIME_TRACKED = [".facet-acp-sessions.json"];
-    const dirtyRuntime = RUNTIME_TRACKED.filter((f) => {
-      try { execFileSync("git", ["-C", wt, "diff", "--quiet", "--", f], { stdio: "ignore", timeout: 10_000 }); return false; } catch { return true; }
-    });
-    if (dirtyRuntime.length) {
-      try { execFileSync("git", ["-C", wt, "stash", "push", "-q", "-m", "lane-runtime-files", "--", ...dirtyRuntime], { stdio: "ignore", timeout: 30_000 }); } catch { /* best effort */ }
-    }
+    try { execFileSync("git", ["-C", wt, "fetch", "origin", "main", "-q"], { stdio: "ignore", timeout: 30_000 }); } catch { /* 离线时用现有 origin/main */ }
     let dirty = "";
-    try { dirty = execFileSync("git", ["-C", wt, "status", "--porcelain", "--untracked-files=no"], { encoding: "utf8", timeout: 15_000 }).trim(); } catch { /* ignore */ }
+    try { dirty = execFileSync("git", ["-C", wt, "status", "--porcelain"], { encoding: "utf8", timeout: 15_000 }).trim(); } catch { /* ignore */ }
+    let stashed = false;
     if (dirty) {
-      console.log(`[slot ${SLOT_ID}] ⚠ 树 ${wt} 有未提交改动，跳过合并 origin/main（可能跑旧代码）`);
-    } else {
+      try {
+        execFileSync("git", ["-C", wt, "stash", "push", "-u", "-q", "-m", `lane-autosync-${Date.now().toString(36)}`], { stdio: "ignore", timeout: 60_000 });
+        stashed = true;
+      } catch {
+        console.log(`[slot ${SLOT_ID}] ⚠ 树 ${wt} stash 失败，跳过合并 origin/main（可能跑旧代码）`);
+      }
+    }
+    if (!dirty || stashed) {
       try {
         execFileSync("git", ["-C", wt, "merge", "origin/main", "--no-edit", "-q"], { stdio: "ignore", timeout: 120_000 });
       } catch {
@@ -176,6 +180,14 @@ function runLane(entry) {
         let behind = "?";
         try { behind = execFileSync("git", ["-C", wt, "rev-list", "--count", "HEAD..origin/main"], { encoding: "utf8", timeout: 30_000 }).trim(); } catch { /* ignore */ }
         console.log(`[slot ${SLOT_ID}] ⚠ 树 ${wt} 未能合并 origin/main（behind ${behind}）——本轮可能跑旧代码`);
+      }
+      if (stashed) {
+        try {
+          execFileSync("git", ["-C", wt, "stash", "pop", "-q"], { stdio: "ignore", timeout: 60_000 });
+        } catch {
+          try { execFileSync("git", ["-C", wt, "reset", "--hard", "HEAD"], { stdio: "ignore", timeout: 30_000 }); } catch { /* 留冲突现场也会大声报 */ }
+          console.log(`[slot ${SLOT_ID}] ⚠ 树 ${wt} 合并后恢复本地改动冲突——改动留在 stash@{0}，本轮以干净 origin/main 运行`);
+        }
       }
     }
   } catch (e) {
