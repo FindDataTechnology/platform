@@ -28,6 +28,7 @@ const express = (await import("express")).default;
 const { provisionFleetFromTemplate } = await import(path.join(REPO, "server/fleet-provisioner.js"));
 const { composeDescriptor, deriveSharedWorkspaceUnit } = await import(path.join(REPO, "lib/agent-serving.js"));
 const { materializeAgentHome, sharedClaimPlan, SHARED_CLAIM_MODE, workspaceChildEnv } = await import(path.join(REPO, "agent-runner/compose.js"));
+const { resolveTurnFleetWorkspace } = await import(path.join(REPO, "server/fleet-shared-workspace.js"));
 
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), "verify-fleet-ws-"));
 const results = [];
@@ -144,7 +145,7 @@ await judgeAsync("S3 舰队声明驱动运行时落盘（real DB provisioner →
   });
   assert.equal(descriptor.workspace?.enabled, true, "enabled 必须由舰队声明打开");
   assert.equal(descriptor.workspace.shared.root, sharedRoot, `descriptor.workspace.shared.root 必须是声明盘根，实际 ${descriptor.workspace?.shared?.root}`);
-  assert.equal(descriptor.workspace.shared.unit, row.id, "同队成员必须同一 unit");
+  assert.equal(descriptor.workspace.shared.unit, deriveSharedWorkspaceUnit(sharedRoot), "同队成员必须同一 unit（且该键由盘根派生，不由队名）");
   assert.equal(descriptor.workspace.shared.tenant, "owner@x.com", "tenant 必须是 owner 归一化（trim+lower），与 turn 路径同源");
   assert.equal(descriptor.workspace.workspaceSource, "fleet", "契约名 workspaceSource 必须留痕");
 
@@ -162,7 +163,7 @@ await judgeAsync("S3 舰队声明驱动运行时落盘（real DB provisioner →
   // Real IO: a write through dataDir must land ON the declared disk.
   fs.writeFileSync(path.join(spec.dataDir, "probe.txt"), "x");
   assert.ok(fs.existsSync(path.join(sharedRoot, "probe.txt")), "写 dataDir 必须真的落到声明盘");
-  assert.equal(spec.sharedWorkspace.unit, row.id);
+  assert.equal(spec.sharedWorkspace.unit, deriveSharedWorkspaceUnit(sharedRoot));
   return { fleetId: row.id, dataDir: spec.dataDir, tenant: descriptor.workspace.shared.tenant, workspaceSource: descriptor.workspace.workspaceSource };
 });
 
@@ -424,6 +425,49 @@ await judgeAsync("S10 同一块盘一个 unit（agent 身份不得进入租约�
   const other = await diskOf("solo-other", compose(declared("alpha", "/srv/other-disk")));
   assert.notEqual(other.unit, soloOne.unit, "不同盘不得共用一个 unit（否则两块盘互相阻塞）");
   return { sharedDiskUnit: diskA.unit, soloUnit: soloOne.unit, otherDiskUnit: other.unit };
+});
+
+// ── Scenario 11: 舰队级 arm 的 unit 也由盘决定 ──────────────────────────────
+// S10 只钉住了 agent 级 arm。舰队级 arm 仍把 fleetId 放进认领键，于是同一位
+// 部署者名下的同一块盘会拿到两个键：两支舰队各一把锁；或者舰队 runner（有
+// fleetId）与同一块盘上的桌面席位（加载声明时没有 fleetId）各一把锁。turn 路径
+// （server/fleet-shared-workspace.js）也必须认同一个键，否则同一支队的 turn 与
+// runner 互相看不见对方的租约。走真实链路：composeDescriptor →
+// materializeAgentHome → sharedClaimPlan，以及真实的 resolveTurnFleetWorkspace。
+await judgeAsync("S11 舰队级 arm 也按盘定键（同盘同键：两支舰队 / 桌面席位 / turn 与 runner）", async () => {
+  const diskOf = async (name, descriptor) => {
+    const spec = await materializeAgentHome({
+      homeRoot: path.join(ROOT, `s11-${name}`),
+      agentKey: `s11-key-${name}`,
+      entry: { metadata: descriptor },
+      skillContents: {},
+      mcpServers: [],
+    });
+    return spec.sharedWorkspace;
+  };
+  const compose = (extra = {}) =>
+    composeDescriptor({ packId: "p", version: 1, manifest: emptyManifest, agent: agentOf(null), skillPaths: [], ...extra });
+  const diskRoot = "/srv/org-disk";
+  const declaredRow = { root: diskRoot, members: [] };
+
+  const fleetA = await diskOf("fleet-a", compose({ fleetWorkspace: declaredRow, fleetId: "fleet_A", fleetTenant: "owner@x.com" }));
+  const fleetB = await diskOf("fleet-b", compose({ fleetWorkspace: declaredRow, fleetId: "fleet_B", fleetTenant: "owner@x.com" }));
+  const seat = await diskOf("seat", compose({ fleetWorkspace: declaredRow, fleetTenant: "owner@x.com" })); // 桌面席位：无 fleetId
+  assert.equal(fleetB.unit, fleetA.unit, "同一块盘的两支舰队必须是同一个 unit（否则各以为自己持锁）");
+  assert.equal(seat.unit, fleetA.unit, "同一块盘的桌面席位与舰队 runner 必须是同一个 unit");
+  assert.equal(fleetA.unit, deriveSharedWorkspaceUnit(diskRoot), "舰队级 unit 必须由盘根派生");
+  assert.notEqual(fleetA.unit, "fleet_A", "unit 不得是舰队身份");
+  assert.equal(sharedClaimPlan(fleetB, { WORKSPACE_SERVICE_URL: "http://ws" }).unit, sharedClaimPlan(fleetA, { WORKSPACE_SERVICE_URL: "http://ws" }).unit);
+
+  // turn 路径：真 DB 形状的舰队行（ownerEmail + workspace），真实 resolveTurnFleetWorkspace。
+  const turn = resolveTurnFleetWorkspace(
+    { sourceTag: { fleetId: "fleet_A", memberId: "m1" } },
+    { db: { getFleet: (id) => (id === "fleet_A" ? { id: "fleet_A", ownerEmail: "owner@x.com", workspace: declaredRow } : null) }, env: {} },
+  );
+  assert.equal(turn?.error, undefined, `turn 路径必须认得这份声明，实际 ${JSON.stringify(turn)}`);
+  assert.equal(turn.unit, fleetA.unit, "turn 路径与 runner 必须是同一个 unit（否则同一块盘上各锁一把）");
+  assert.equal(turn.tenant, fleetA.tenant, "turn 路径与 runner 必须是同一个租约命名空间");
+  return { fleetAUnit: fleetA.unit, fleetBUnit: fleetB.unit, seatUnit: seat.unit, turnUnit: turn.unit };
 });
 
 const failed = results.filter((r) => r.status !== "PASS");

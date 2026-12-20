@@ -18,8 +18,9 @@ import { createFleetDatabase, setFleetDatabase } from "../server/routes/fleets-d
 import { createFleetRoutes } from "../server/routes/fleets.js";
 import { parseFleetTemplate, normalizeFleetWorkspace } from "../server/fleet-template.js";
 import { provisionFleetFromTemplate } from "../server/fleet-provisioner.js";
-import { composeDescriptor, normalizeWorkspaceTenant } from "../lib/agent-serving.js";
+import { composeDescriptor, normalizeWorkspaceTenant, deriveSharedWorkspaceUnit } from "../lib/agent-serving.js";
 import { materializeAgentHome, sharedClaimPlan } from "../agent-runner/compose.js";
+import { resolveTurnFleetWorkspace } from "../server/fleet-shared-workspace.js";
 
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-ws-"));
 const dbAt = (name) => createFleetDatabase({ file: path.join(ROOT, `${name}.db`) });
@@ -112,7 +113,7 @@ test("convergence: fleet workspace → descriptor → materialized dataDir is th
   });
   assert.equal(d.workspace.enabled, true);
   assert.equal(d.workspace.shared.root, "/srv/shared");
-  assert.equal(d.workspace.shared.unit, "fleet_1", "同队成员必须落到同一 unit");
+  assert.equal(d.workspace.shared.unit, deriveSharedWorkspaceUnit("/srv/shared"), "同队成员必须落到同一 unit（且该键由盘根派生，不由队名）");
   // The contract name the delta pins (S1): `workspaceSource`. `sharedSource`
   // is only the same-value compatibility alias.
   assert.equal(d.workspace.workspaceSource, "fleet", "契约名 workspaceSource 必须为 fleet");
@@ -127,7 +128,7 @@ test("convergence: fleet workspace → descriptor → materialized dataDir is th
     mcpServers: [],
   });
   assert.equal(spec.dataDir, "/srv/shared", "运行时落点必须是声明盘根，不是私有 <home>/data");
-  assert.equal(spec.sharedWorkspace.unit, "fleet_1");
+  assert.equal(spec.sharedWorkspace.unit, deriveSharedWorkspaceUnit("/srv/shared"));
 
   // More specific declaration wins, and the descriptor says so.
   const over = composeDescriptor({
@@ -490,4 +491,60 @@ test("租约键（unit）：同一块盘只能有一个 unit，且 unit 不得�
   // 不同盘 → 不同 unit：把两支队的租约并成一把，会让互不相干的两块盘互相阻塞。
   const otherDisk = await diskOf("unit-e", compose(declared("alpha", "/srv/other-disk")));
   assert.notEqual(otherDisk.unit, soloOne.unit, "不同盘不得共用一个 unit");
+});
+
+// ── 舰队级 arm 的 unit 也必须是盘的函数 ─────────────────────────────────────
+// 上一条只钉住了 agent 级 arm。舰队级 arm 仍把 `fleetId` 放进认领键
+// （`resolveSharedWorkspace`：`fleetWorkspace.unit || fleetId || 盘根派生`），
+// 而 `unit` 是**盘**的名字（`/v1/tenants/<tenant>/claim/<unit>`）：同一位部署者
+// 名下的同一块盘会拿到两个键，各持一把别人看不见的锁——
+//   · 同一块盘上的两支舰队   → unit = fleet_A / fleet_B
+//   · 同一块盘上的舰队与桌面席位（桌面席位加载声明时没有 fleetId，只能按盘根
+//     派生——§8 的注释自己写着这条）→ unit = fleet_A / ws-<hash>
+//   · turn 路径（server/fleet-shared-workspace.js）取 unit = fleetId，与 runner
+//     的键必须同一个；两处一起按盘派生，否则同一支队的 turn 与 runner 各锁一把。
+test("租约键（unit）：舰队级 arm 也按盘定键，turn 与 runner 同盘同键", async () => {
+  const diskOf = async (name, descriptor) => {
+    const spec = await materializeAgentHome({
+      homeRoot: path.join(ROOT, `home-${name}`),
+      agentKey: `key-${name}`,
+      entry: { metadata: descriptor },
+      skillContents: {},
+      mcpServers: [],
+    });
+    return spec.sharedWorkspace;
+  };
+  const compose = (agentDef, extra = {}) =>
+    composeDescriptor({ packId: "p", version: 1, manifest: { name: "pack", agents: [] }, agent: agentDef, skillPaths: [], ...extra });
+  const diskRoot = "/srv/org-disk";
+
+  // 两支不同舰队声明同一块盘：unit 只能有一个（否则两队并发写同一目录无互斥）。
+  const fleetA = await diskOf("fleet-unit-a", compose(agent(null), { fleetWorkspace: { root: diskRoot }, fleetId: "fleet_A", fleetTenant: "owner@example.com" }));
+  const fleetB = await diskOf("fleet-unit-b", compose(agent(null), { fleetWorkspace: { root: diskRoot }, fleetId: "fleet_B", fleetTenant: "owner@example.com" }));
+  assert.equal(fleetB.unit, fleetA.unit, "同一块盘的两支舰队必须认同一个 unit——否则各以为自己持锁");
+
+  // 同一块盘上的桌面席位（加载声明时没有 fleetId）：也必须同一个键。
+  const seat = await diskOf("fleet-unit-seat", compose(agent(null), { fleetWorkspace: { root: diskRoot }, fleetTenant: "owner@example.com" }));
+  assert.equal(seat.unit, fleetA.unit, "同一块盘的桌面席位与舰队 runner 必须同一个 unit");
+
+  // unit 是盘的函数，不是队名的函数：舰队身份不得进入这个键。
+  assert.notEqual(fleetA.unit, "fleet_A", "unit 不得是舰队身份（同一块盘换个队名就换锁）");
+  assert.equal(fleetA.unit, deriveSharedWorkspaceUnit(diskRoot), "舰队级 unit 必须由盘根派生");
+
+  // turn 路径与 runner 路径：同一支队的同一块盘，必须认同一个键。
+  const row = { id: "fleet_A", ownerEmail: "owner@example.com", workspace: { root: diskRoot, members: [] } };
+  const turnSpec = resolveTurnFleetWorkspace(
+    { sourceTag: { fleetId: "fleet_A", memberId: "m1" } },
+    { db: { getFleet: (id) => (id === "fleet_A" ? row : null) }, env: {} },
+  );
+  assert.equal(turnSpec.error, undefined, `turn 路径必须认得这份声明，实际 ${JSON.stringify(turnSpec)}`);
+  assert.equal(turnSpec.unit, fleetA.unit, "turn 路径与 runner 必须同一个 unit——否则同一块盘上各锁一把");
+
+  // 声明里带的 unit 若是空白，不得成为认领键（空白键 = 谁也复现不了的租约）。
+  const blank = await diskOf("fleet-unit-blank", compose(agent(null), { fleetWorkspace: { root: diskRoot, unit: "   " }, fleetId: "fleet_A", fleetTenant: "owner@example.com" }));
+  assert.equal(blank.unit, fleetA.unit, "空白 unit 不得当成声明（否则认领键是三个空格）");
+
+  // 不同盘仍必须不同键。
+  const other = await diskOf("fleet-unit-other", compose(agent(null), { fleetWorkspace: { root: "/srv/other-org-disk" }, fleetId: "fleet_A", fleetTenant: "owner@example.com" }));
+  assert.notEqual(other.unit, fleetA.unit, "不同盘不得共用一个 unit");
 });
